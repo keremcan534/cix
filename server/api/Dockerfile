@@ -14,6 +14,8 @@ COPY fx ./fx
 COPY art ./art
 # VIP seti (vip-set.mjs): the VIP 1-10 frames, bubbles and entry effects added to the shop once.
 COPY vip-set ./vip-set
+# Hareketli halkalar: the 30 moving voice waves added at start (anim-waves.mjs).
+COPY anim-waves ./anim-waves
 COPY tools ./tools
 # Oyun masası (tables.mjs): the games' rules.
 COPY tables ./tables

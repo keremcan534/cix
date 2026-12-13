@@ -23,6 +23,7 @@ import {
   TUCK,
   artFit,
   artScaleIn,
+  glowReach,
   ringOf,
   ringReach,
   seatArt,
@@ -297,6 +298,25 @@ describe('Konuşma halkası', () => {
       for (const top of [5, 3, 0]) assert.equal(ringReach(size, seatRoom(size, slot, top)), Math.max(3, Math.min(before(size, slot), top)), `yüz ${size}, yuva ${slot}, üstte ${top}`);
     }
     for (const size of [30, 48, 60, 96]) assert.equal(ringReach(size, seatRoom(size)), before(size));
+  });
+
+  test('hareketli halkanın ışığı daha geniş yayılır ama hücrede kalır, ismin en çok üst yarısına iner', () => {
+    for (const { size, slot } of seats()) {
+      for (const top of [undefined, 25, 10, 3]) {
+        const room = seatRoom(size, slot, top);
+        const glow = glowReach(size, room);
+        const at = `yüz ${size}, yuva ${slot}, üstte ${top}`;
+        assert.ok(glow >= ringReach(size, room), `${at}: konuşma halkasından küçük`);
+        assert.ok(glow <= Math.max(ringReach(size, room), Math.round(size * 0.24)), `${at}: yüzün dörtte birinden fazla`);
+        if (glow > ringReach(size, room)) {
+          assert.ok(glow <= room.side && glow <= room.top, `${at}: yandaki koltuğa ya da üst sıraya taşar`);
+          assert.ok(glow <= NAME_GAP + nameLine(size) / 2, `${at}: ismin üst yarısından aşağı iner`);
+        }
+      }
+    }
+    // A usual seat (52 px face, four to a row on a phone): clearly wider than the speaking ring.
+    const room = seatRoom(52, gridSlot(390, 4));
+    assert.ok(glowReach(52, room) >= 10 && glowReach(52, room) > ringReach(52, room) + 2);
   });
 
   test('aynı yüzde her dalga aynı ölçüde (çerçeveden bağımsız)', () => {

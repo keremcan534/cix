@@ -582,10 +582,10 @@ describe('Yönetim › Mağaza', () => {
   test('yeni dalga stilleri: Ekolayzır ve Ses dalgası 1–4, Yıldız tozu ve Elektrik 1–2, Kuzey ışıkları 2–4, Kuyruklu yıldız, Kalp atışı, Çift yörünge ve Alev çemberi 2 renk alır', async () => {
     await freshAdmin();
     const styles = (await ok(call('GET', '/api/admin/shop', null, admin.session), 'panel')).limits.waveStyles;
-    assert.deepEqual(Object.keys(styles), ['ring', 'double', 'spin', 'ripple', 'sparkle', 'bars', 'dots', 'comet', 'pulse', 'orbit', 'flow', 'flame', 'aurora', 'electric']);
+    assert.deepEqual(Object.keys(styles), ['ring', 'double', 'spin', 'ripple', 'sparkle', 'bars', 'dots', 'comet', 'pulse', 'orbit', 'flow', 'flame', 'aurora', 'electric', 'anim']);
     assert.deepEqual(
       Object.keys(styles).filter((k) => styles[k].newApp),
-      ['bars', 'dots', 'comet', 'pulse', 'orbit', 'flow', 'flame', 'aurora', 'electric'],
+      ['bars', 'dots', 'comet', 'pulse', 'orbit', 'flow', 'flame', 'aurora', 'electric', 'anim'],
       'eski uygulama yalnız ilk beşini çizer',
     );
     const wave = (name, style, colors) => post('', { kind: 'wave', name, price: 1000, days: 0, look: { style, colors } });

@@ -60,7 +60,7 @@ export type BubbleLook = { colors: readonly [string, string]; text: string; art?
  * line, fire, an aurora, electricity); an app from before them reads none of those styles, so it leaves such a wave out
  * of its shop and draws the plain ring for whoever wears one.
  */
-export const WAVE_STYLES = ['ring', 'double', 'spin', 'ripple', 'sparkle', 'bars', 'dots', 'comet', 'pulse', 'orbit', 'flow', 'flame', 'aurora', 'electric'] as const;
+export const WAVE_STYLES = ['ring', 'double', 'spin', 'ripple', 'sparkle', 'bars', 'dots', 'comet', 'pulse', 'orbit', 'flow', 'flame', 'aurora', 'electric', 'anim'] as const;
 export type WaveStyle = (typeof WAVE_STYLES)[number];
 /** How many colours each wave style takes (server/api/shop-items.mjs WAVE_STYLES). */
 const WAVE_COLORS: Record<WaveStyle, readonly [number, number]> = {
@@ -78,9 +78,16 @@ const WAVE_COLORS: Record<WaveStyle, readonly [number, number]> = {
   flame: [2, 2],
   aurora: [2, 4],
   electric: [1, 2],
+  anim: [1, 1],
 };
-/** An admin's voice wave: a style the app draws, its colours, and for the sparkle style a picture for its sparks. */
-export type WaveLook = { style: WaveStyle; colors: readonly string[]; art?: { url: string } };
+/** Hareketli halka's turns a minute (server/api/shop-items.mjs WAVE_SPIN): within these, else the start. */
+export const WAVE_SPIN = { min: -30, max: 30, start: 4 } as const;
+/**
+ * An admin's voice wave: a style the app draws, its colours, and for the sparkle style a picture for its sparks. Hareketli
+ * halka (`anim`, owners 13 Dec 2026): its picture is an animated WebP of the ring the app turns `spin` times a minute;
+ * its colour is the plain ring's.
+ */
+export type WaveLook = { style: WaveStyle; colors: readonly string[]; art?: { url: string }; spin?: number };
 /**
  * How far an admin's frame is really drawn from the hole's centre, as shares of the picture's side (server/api/
  * shop-items.mjs reachOf, measured over the still picture and every frame of the moving one): across (the further of
@@ -223,8 +230,12 @@ export function parseWaveLook(raw: unknown): WaveLook | null {
   const colors = Array.isArray(r.colors) && r.colors.length >= lo && r.colors.length <= hi ? r.colors.map(hex) : null;
   if (!colors || colors.some((c) => !c)) return null;
   const a = obj(r.art);
-  const art = style === 'sparkle' && typeof a.url === 'string' && ART_URL.test(a.url) ? { url: a.url } : undefined;
-  return { style, colors: colors as string[], ...(art ? { art } : {}) };
+  const art = (style === 'sparkle' || style === 'anim') && typeof a.url === 'string' && ART_URL.test(a.url) ? { url: a.url } : undefined;
+  if (style !== 'anim') return { style, colors: colors as string[], ...(art ? { art } : {}) };
+  // A moving ring without its picture is no wave this app can draw.
+  if (!art) return null;
+  const spin = typeof r.spin === 'number' && Number.isFinite(r.spin) && r.spin >= WAVE_SPIN.min && r.spin <= WAVE_SPIN.max ? r.spin : WAVE_SPIN.start;
+  return { style, colors: colors as string[], art, spin };
 }
 
 /**

@@ -121,6 +121,15 @@ export const seatPhotoDisc = (art: Pick<FrameArtSize, 'hole'>, frame: number, av
  */
 export const ringReach = (size: number, room: Pick<SeatRoom, 'ring'>) => Math.max(3, Math.min(Math.round(size / 7), room.ring));
 
+/**
+ * How far (px) past the face a moving ring's light (Hareketli halka, components/room/voice-wave AnimWave) may spread at
+ * full voice: like the examples the owners sent, about a quarter of the face, inside the seat's cell (the slot's edge,
+ * the room above) and down over the top half of the name's line at most (the name is drawn over it). Never less than
+ * the speaking ring's own reach.
+ */
+export const glowReach = (size: number, room: SeatRoom) =>
+  Math.max(ringReach(size, room), Math.min(Math.round(size * 0.24), room.side, room.top, NAME_GAP + Math.floor(nameLine(size) / 2)));
+
 /** Between the face and the speaking ring at rest. */
 export const RING_GAP = 1;
 /**

@@ -581,6 +581,8 @@ const STYLES: Record<WaveStyle, (p: P) => ReactNode> = {
   flame: FlameS,
   aurora: AuroraS,
   electric: ElectricS,
+  // Hareketli halka is a picture (components/room/voice-wave AnimWave); here only its plain ring, should one come.
+  anim: RingS,
 };
 
 /** A wave in its canvas: `look`'s style and colours, following `level` (or talking by itself), within `band`. */

@@ -118,6 +118,10 @@ const SEAT_COLOR_START = SEAT_COLORS.get(SEAT_DEFAULT).color;
  * (inner, outer); a sound wave's line rippling round (1–4 colours flowing); fire (core, tips); an aurora (2–4); crackling
  * electricity (bolt, glow). The first five are drawn in neon there too. `newApp`: an app from before them reads none of
  * these styles, so it leaves such a wave out of its shop and draws the plain ring for whoever wears one (the panel says so).
+ * Hareketli halka (`anim`, owners 13 Dec 2026: "örneklerdeki gibi", the 30 waves of anim-waves.mjs): a ring drawn as a
+ * picture that moves, an animated WebP (its art, `motion`), which the app turns (`spin`, turns a minute) and grows and
+ * brightens with the voice; its colour is the plain ring's ("Efektleri kapat", a phone that can't play it). The APKs
+ * before it read no such style: out of their shop, the plain ring on whoever wears one.
  */
 export const WAVE_STYLES = Object.freeze({
   ring: Object.freeze({ name: 'Halka', colors: [1, 1] }),
@@ -134,7 +138,10 @@ export const WAVE_STYLES = Object.freeze({
   flame: Object.freeze({ name: 'Alev çemberi', colors: [2, 2], newApp: true }),
   aurora: Object.freeze({ name: 'Kuzey ışıkları', colors: [2, 4], newApp: true }),
   electric: Object.freeze({ name: 'Elektrik', colors: [1, 2], newApp: true }),
+  anim: Object.freeze({ name: 'Hareketli halka', colors: [1, 1], newApp: true, motion: true }),
 });
+/** Hareketli halka's turns a minute (minus: the other way); a new one turns at WAVE_SPIN. */
+export const WAVE_SPIN = Object.freeze({ min: -30, max: 30, start: 4 });
 /** The look a new bubble and wave get until the panel changes it. */
 export const LOOK_DEFAULT = Object.freeze({
   bubble: Object.freeze({ colors: Object.freeze(['#7C3AED', '#EC4899']), text: '#FFFFFF' }),
@@ -220,6 +227,7 @@ export const SHOP_LIMITS = Object.freeze({
   sparkServePx: 512,
   sparkServeBytes: 512 * 1024,
   waveStyles: WAVE_STYLES,
+  waveSpin: WAVE_SPIN,
   // The panel's own items (built-in ones don't count). 200 until 8 Dec 2026, when the special days' 22 frames and 22
   // bubbles came on top of the burç seasons' (owners' Sezonluk).
   itemsMax: 10_000,
@@ -479,7 +487,7 @@ function lookOut(x) {
     const s = x.look.slice;
     return { colors: x.look.colors, text: x.look.text, ...(x.art && s ? { art: { url: x.art.url, w: s.w, h: s.h, t: s.t, r: s.r, b: s.b, l: s.l } } : {}) };
   }
-  return { style: x.look.style, colors: x.look.colors, ...(x.art ? { art: { url: x.art.url } } : {}) };
+  return { style: x.look.style, colors: x.look.colors, ...(x.look.spin !== undefined ? { spin: x.look.spin } : {}), ...(x.art ? { art: { url: x.art.url } } : {}) };
 }
 /**
  * GET /api/catalog `shop` (?shop=1): every item in its order as it is now; `off` for one taken off the shelf; an
@@ -903,6 +911,19 @@ async function iconArt(url) {
   if (info.width < lo || info.height < lo || info.width > hi || info.height > hi) throw bad(`İkon her yönde ${lo}–${hi} piksel olmalı (bu ${info.width} × ${info.height})`);
   return served(url, info, SHOP_LIMITS.iconServePx, SHOP_LIMITS.iconServeBytes, 'İkon');
 }
+/**
+ * Hareketli halka's picture: an animated WebP, transparent, square, 128–512 px, up to 3 MB (as a frame's moving
+ * version), the ring round an empty middle where the photo goes; kept as uploaded.
+ */
+async function waveMotionArt(url) {
+  const info = await pictureOf(url, 'Hareketli halkayı', SHOP_LIMITS.motionBytes);
+  if (info.type !== 'webp' || !info.animated) throw bad('Hareketli halka hareketli bir WebP olmalı (GIF, SVGA ya da durağan resim değil)');
+  if (!info.alpha) throw bad('Hareketli halkada saydamlık yok: ortası (fotoğrafın yeri) ve çevresi saydam olmalı');
+  if (Math.abs(info.width - info.height) > Math.max(2, info.width * 0.02)) throw bad(`Hareketli halka kare olmalı (bu ${info.width} × ${info.height})`);
+  const { motionPxMin: lo, motionPxMax: hi } = SHOP_LIMITS;
+  if (info.width < lo || info.width > hi) throw bad(`Hareketli halka ${lo}–${hi} piksel olmalı (bu ${info.width}); telefon onu küçük çizer, büyüğü boşuna yer kaplar`);
+  return { url, px: info.width };
+}
 /** A wave's spark picture: a transparent PNG or WebP, 64–4096 px; phones get at most 512 px and 512 KB. */
 async function sparkArt(url) {
   const info = await pictureOf(url, 'Parıltı resmini', SHOP_LIMITS.sparkBytes);
@@ -948,7 +969,12 @@ function waveLookOf(v) {
   if (!style) throw bad(`Dalganın stili şunlardan biri olmalı: ${Object.values(WAVE_STYLES).map((x) => x.name).join(', ')}`);
   const [lo, hi] = WAVE_STYLES[style].colors;
   if (!Array.isArray(o.colors) || o.colors.length < lo || o.colors.length > hi) throw bad(`${WAVE_STYLES[style].name} ${lo === hi ? lo : `${lo}–${hi}`} renk alır`);
-  return { style, colors: o.colors.map((c, i) => colorOf(c, `Dalganın ${i + 1}. rengi`)) };
+  const colors = o.colors.map((c, i) => colorOf(c, `Dalganın ${i + 1}. rengi`));
+  if (!WAVE_STYLES[style].motion) return { style, colors };
+  const spin = o.spin === undefined || o.spin === null ? WAVE_SPIN.start : Number(o.spin);
+  if (!Number.isFinite(spin) || spin < WAVE_SPIN.min || spin > WAVE_SPIN.max || Math.round(spin * 10) !== spin * 10)
+    throw bad(`Dönüş hızı dakikada ${WAVE_SPIN.min} ile ${WAVE_SPIN.max} tur arası olmalı (en çok bir ondalık; eksi: öbür yöne)`);
+  return { style, colors, spin };
 }
 /**
  * A bubble's or wave's look and picture as they are to be saved. `sent`: the look the panel sent now (undefined: the
@@ -958,7 +984,9 @@ function waveLookOf(v) {
  * sparkle style takes one.
  */
 async function lookAndArt(kind, sent, url, cur) {
-  const lookIn = sent !== undefined ? sent : (cur?.look ?? LOOK_DEFAULT[kind]);
+  // A moving ring's turns stay as they are when the look sent says nothing of them (an older panel's).
+  const keepSpin = sent && typeof sent === 'object' && sent.spin === undefined && cur?.look?.spin !== undefined;
+  const lookIn = sent !== undefined ? (keepSpin ? { ...sent, spin: cur.look.spin } : sent) : (cur?.look ?? LOOK_DEFAULT[kind]);
   const same = url !== null && url === cur?.art?.url;
   if (kind === 'bubble') {
     const look = bubbleLookOf(lookIn);
@@ -968,9 +996,15 @@ async function lookAndArt(kind, sent, url, cur) {
     return { look, art: { url: pic.url, px: pic.px } };
   }
   const look = waveLookOf(lookIn);
+  // The picture kept as it is only for the same style: a spark's picture is not a moving ring, nor the other way.
+  const kept = same && cur?.look?.style === look.style;
+  if (WAVE_STYLES[look.style].motion) {
+    if (url === null) throw bad('Hareketli halkanın hareketli WebP dosyasını yükleyin');
+    return { look, art: kept ? { url, px: cur.art.px } : await waveMotionArt(url) };
+  }
   if (url === null) return { look, art: null };
-  if (look.style !== 'sparkle') throw bad('Resim yalnız Parıltı stilinde kullanılır (halkada dönen şekiller); resmi kaldırın ya da stili Parıltı yapın');
-  return { look, art: same ? { url, px: cur.art.px } : await sparkArt(url) };
+  if (look.style !== 'sparkle') throw bad('Resim yalnız Parıltı ve Hareketli halka stillerinde kullanılır; resmi kaldırın ya da stili değiştirin');
+  return { look, art: kept ? { url, px: cur.art.px } : await sparkArt(url) };
 }
 const idOf = (v) => {
   if (typeof v === 'string' && (OWN_ID.test(v) || APP_BY_ID.has(v))) return v;
@@ -1206,6 +1240,9 @@ const oneItem = async (id) => {
 };
 /** The place before every item of `kind` (a new one goes first). */
 const firstSort = (kind) => Math.min(1, ...allShopItems().filter((x) => x.kind === kind).map((x) => x.sort)) - 1;
+/** For anim-waves.mjs: the sort just above the kind's shelf, and a wave's look checked as the panel's is. */
+export const firstSortOf = firstSort;
+export const waveLook = (v) => waveLookOf(v);
 
 const RESET = ['name', 'price', 'days', 'minVip', 'enabled', 'soon', 'sort', 'look', 'plans'];
 const COLUMN = { name: 'name', price: 'price', days: 'days', minVip: 'min_vip', enabled: 'enabled', soon: 'soon', sort: 'sort', look: 'look', plans: 'plans' };
