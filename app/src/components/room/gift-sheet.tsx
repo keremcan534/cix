@@ -55,15 +55,15 @@ const SHELVES: { key: Shelf; label: string; icon?: keyof typeof Ionicons.glyphMa
   // Global first, the sheet still opens on Popüler (owners, 3 Dec 2026).
   { key: 'global', label: 'Global', icon: 'globe' },
   { key: 'hot', label: 'Popüler' },
-  // Sezonluk (owner, 8 Dec 2026): the burç seasons' and special days' gifts, grouped by the event (lib/season-core);
-  // always there: until the calendar is open (Canlı ayarlar calendar_on) and a gift is linked, it says Yakında.
-  { key: 'season', label: 'Sezonluk', icon: 'calendar' },
   // Şanslı (back on 11 Dec 2026): only while the server has it on (Canlı ayarlar › Şanslı hediye).
   { key: 'lucky', label: 'Şanslı', icon: 'leaf' },
   { key: 'couple', label: 'Çift' },
   { key: 'family', label: 'Aile ve Dost' },
   // Muzip (the owners' name, 20 Nov 2026; Kutlama before): the id stays, an older app keeps its own name.
   { key: 'gameplay', label: 'Muzip' },
+  // Sezonluk (owner, 8 Dec 2026): the burç seasons' and special days' gifts, grouped by the event (lib/season-core);
+  // Right after Muzip (owners, 13 Dec 2026). Always there: until the calendar is open (Canlı ayarlar calendar_on) and a gift is linked, it says Yakında.
+  { key: 'season', label: 'Sezonluk', icon: 'calendar' },
   { key: 'privilege', label: 'Özel' },
   // Rütbe Hediyeleri (Rütbe şartnamesi §15): shown once the team has put a gift there.
   { key: 'rank', label: 'Rütbe' },
