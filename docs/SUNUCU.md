@@ -788,6 +788,7 @@ ve kurulum: [`YUZ_DOGRULAMA.md`](YUZ_DOGRULAMA.md) › Kurulum. Kısaca:
 1. Didit Business hesabı (şirket adına), DPA, işleme bölgesi AB, saklama 1 ay, yüz şablonu saklama kapalı.
 2. İki iş akışı: **KYC** (kimlik + canlılık + yüz eşleşmesi) ve **Biometric Authentication** (canlılık + verilen
    fotoğrafla eşleşme). Kimlikleri GitHub değişkeni `DIDIT_KYC_WORKFLOW`, `DIDIT_FACE_WORKFLOW`.
+   Cinsiyet doğrulaması için üçüncüsü: yalnız Liveness, değişkeni `DIDIT_LIVENESS_WORKFLOW`.
 3. Webhook: `https://<alan>/api/verify/webhook`, olay `status.updated`; gizli anahtarı GitHub sırrı
    `DIDIT_WEBHOOK_SECRET`.
 4. Sırlar: `DIDIT_API_KEY`, `VERIFY_HASH_KEY` (uzun, rastgele, bir kez konur, değiştirilmez: aynı kimliğin iki hesapta

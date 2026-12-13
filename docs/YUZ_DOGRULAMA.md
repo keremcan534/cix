@@ -208,8 +208,11 @@ ileride "doğrulanmış profil" için kalıyor; hangisinin çalışacağını su
 
 - **Açmak için (sizin işiniz):** Didit konsolunda yalnız **Liveness** içeren yeni bir iş akışı açın (Face Match
   yok). Liveness › **Duplicated face** eylemini **Decline**, **Possible duplicated face** eylemini **Review** yapın
-  (aynı yüz kontrolü). İş akışının kimliğini sunucudaki `.env` dosyasına `DIDIT_LIVENESS_WORKFLOW=` olarak girin ve
-  API'yi yeniden başlatın. Bu satır yokken her şey eskisi gibi (fotoğraf eşleştirmesi) çalışır.
+  (aynı yüz kontrolü). İş akışının kimliği GitHub **değişkeni** `DIDIT_LIVENESS_WORKFLOW` olur; sunucuya
+  yükleme onu `.env`'e yazar. Bu değişken yokken her şey eskisi gibi (fotoğraf eşleştirmesi) çalışır.
+- **Kuruldu (14 Ara 2026):** iş akışı "SimilarClub Liveness". Duplicated face › Decline, olası aynı yüz › Review.
+  Eski bir sahte deneme ile aynı yüz, birden çok yüz ve sahte kamera görüntüsü (frame injection) › Review (ekibe
+  düşer; varsayılan Approve'du).
 - **Nasıl çalışır:** Kişi canlı selfie çeker. Aynı yüz başka hesapta doğrulanmışsa reddedilir (ekip panelden yine
   onaylayabilir), belki aynıysa ekibe düşer. Sonra selfiedeki cinsiyet yapay zekâyla okunur (0,10 USD) ve hesaptaki
   cinsiyetle karşılaştırılır: tutarsa onay; tutmazsa ya da emin değilse ekibe düşer.
