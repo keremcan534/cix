@@ -92,6 +92,7 @@ export const isLobby = (url: string) => /^similarclub:\/\/oyunlar\b/i.test(url);
 
 // --- TingU's bridge (its Frontend Integration Guide): the game page calls the app, the app calls the page -------------
 
+const SPLASH_GONE = { similar: 'splash_gone' };
 /** What a game page may ask of the app. Anything else it posts is ignored. */
 export const GAME_CALLS = ['showRecharge', 'eventVibrat', 'closeChangeGameAni', 'closeGame', 'updateAppCoin', 'shareScreenShot'] as const;
 export type GameCall = (typeof GAME_CALLS)[number];
@@ -125,8 +126,50 @@ export const BRIDGE_JS = `(function () {
       if (!window.webkit.messageHandlers[n]) window.webkit.messageHandlers[n] = { postMessage: function (a) { send(n, a); } };
     });
   } catch (e) {}
+  // TingU's own opening (its logo and bar, #splash in each game's page) is never shown (owners, 13 Dec 2026): the
+  // app's cover stays over the page until it is gone, then the game's own loading shows. A page without one says so
+  // once it has loaded.
+  // Before the page exists a style can be lost, so it goes in again once the page is there, and the element itself is
+  // hidden as soon as it shows up.
+  var hide = function () {
+    try {
+      if (!document.getElementById('similar-no-splash') && (document.head || document.body)) {
+        var css = document.createElement('style');
+        css.id = 'similar-no-splash';
+        css.textContent = '#splash{visibility:hidden!important;background:none!important}';
+        (document.head || document.body).appendChild(css);
+      }
+      var el = document.getElementById('splash');
+      if (el) {
+        el.style.setProperty('visibility', 'hidden', 'important');
+        el.style.setProperty('background', 'none', 'important');
+      }
+    } catch (e) {}
+  };
+  try {
+    hide();
+    document.addEventListener('DOMContentLoaded', hide);
+    var seen = new MutationObserver(hide);
+    seen.observe(document, { childList: true, subtree: true });
+  } catch (e) {}
+  try {
+  var started = Date.now();
+  var watch = setInterval(function () {
+    hide();
+    var s = document.getElementById('splash');
+    var gone = s ? s.style.display === 'none' || !s.isConnected : document.readyState !== 'loading';
+    if (gone || Date.now() - started > 30000) {
+      clearInterval(watch);
+      try { seen.disconnect(); } catch (e) {}
+      try { window.ReactNativeWebView.postMessage(${JSON.stringify(JSON.stringify(SPLASH_GONE))}); } catch (e) {}
+    }
+  }, 150);
+  } catch (e) {}
 })();
 true;`;
+
+/** What the page says once TingU's opening is gone (BRIDGE_JS): the app's cover lifts. */
+export const isSplashGone = (data: unknown) => data === JSON.stringify(SPLASH_GONE);
 
 /** A message the page posted, as a call the app knows; null for anything else (any page may post anything). */
 export function gameCallOf(data: unknown): { call: GameCall; arg: unknown } | null {

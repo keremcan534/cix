@@ -22,6 +22,8 @@ const SRC = {
   bag: require('../../assets/icons/bag.png'),
   group: require('../../assets/icons/group.png'),
   userAdd: require('../../assets/icons/user-add.png'),
+  // Oyun merkezi's card on the Ben screen (owners, 13 Dec 2026: the old Oyun Salonu card back).
+  wheel: require('../../assets/icons/wheel.png'),
 } as const;
 export type Icon3DName = keyof typeof SRC;
 
