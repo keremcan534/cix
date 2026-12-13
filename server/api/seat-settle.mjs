@@ -1,5 +1,5 @@
-// Bir mikrofonda tek kişi, her uygulama sürümüyle (owners, 13 Dec 2026, ARTEMİS AJANS: MEYRA 2 numarada oturuyordu,
-// odadaki herkes orada LUCKY STAR'ı görüyordu; MEYRA'nın telefonu kendini gösterdi, ötekiler onu hiç görmedi).
+// Bir mikrofonda tek kişi, her uygulama sürümüyle (owners, 13 Dec 2026: B 2 numarada oturuyordu,
+// odadaki herkes orada A'yı görüyordu; B'nin telefonu kendini gösterdi, ötekiler onu hiç görmedi).
 //
 // A phone with an older voice token (every app so far: live.mjs GET /token without seats=1) writes which mic it sits
 // on as its own `seat` attribute, straight to LiveKit. The server's seat turn (rooms.mjs inTurn) only covers the mics

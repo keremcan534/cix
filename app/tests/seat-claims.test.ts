@@ -55,7 +55,7 @@ describe('seatWinners: iki kişi aynı koltukta', () => {
 
 describe('seatHeal: telefon kendi koltuğunu sunucununkiyle düzeltir', () => {
   const G = 4_000;
-  test('13 Ara: MEYRA 2 numarada sanıyor, sunucu onu indirmiş; 4 sn sonra telefon da indirir', () => {
+  test('13 Ara: B 2 numarada sanıyor, sunucu onu indirmiş; 4 sn sonra telefon da indirir', () => {
     let h = seatHeal(2, null, { since: 0, lastWrite: 0, now: 10_000, graceMs: G });
     assert.deepEqual(h, { act: 'wait', since: 10_000 });
     h = seatHeal(2, null, { since: h.since, lastWrite: 0, now: 12_000, graceMs: G });

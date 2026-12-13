@@ -1,6 +1,6 @@
 // Bir mikrofonda tek kişi (seat-settle.mjs), against a fake LiveKit that keeps its rooms and people: an older app
 // writes its own `seat` attribute, so two can claim one mic; the server keeps one and writes the others off it.
-// 13 Dec 2026, ARTEMİS AJANS: MEYRA sat on mic 2 where everyone else saw LUCKY STAR; her phone showed only her.
+// 13 Dec 2026: B sat on mic 2 where everyone else saw A; B's phone showed only B.
 import { after, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -80,8 +80,8 @@ const seatOf = (room, who) => voice.get(room)?.get(who.user.id)?.attributes.seat
 describe('seatClashes: kim kalır', () => {
   const p = (identity, seat, joinedAt, micOn = false) => ({ identity, seat, joinedAt, micOn });
   test('sunucunun bildiği (önce oturan) kalır, sonradan üstüne oturan iner; mikrofonu açık olsa da', () => {
-    const out = seatClashes([p('lucky', 2, 1000), p('meyra', 2, 5000, true), p('deniz', 3, 2000)], new Map([[2, 'lucky']]));
-    assert.deepEqual([...out], [[2, ['lucky', 'meyra']]]);
+    const out = seatClashes([p('a', 2, 1000), p('b', 2, 5000, true), p('c', 3, 2000)], new Map([[2, 'a']]));
+    assert.deepEqual([...out], [[2, ['a', 'b']]]);
   });
   test('bilinen yoksa her telefonun çizdiği: mikrofonu açık, sonra önce giren, sonra küçük kimlik', () => {
     assert.deepEqual(seatClashes([p('b', 4, 2000), p('a', 4, 1000, true)]).get(4), ['a', 'b']);
@@ -97,31 +97,31 @@ describe('seatClashes: kim kalır', () => {
 });
 
 describe('Bir mikrofonda tek kişi (canlı)', () => {
-  test('13 Ara: eski uygulama dolu 2 numaraya kendi oturdu; sunucu onu indiriyor, LUCKY STAR kalıyor', async () => {
-    const owner = await signUp('Artemis');
-    const lucky = await signUp('Lucky Star');
-    const meyra = await signUp('Meyra');
+  test('13 Ara: eski uygulama dolu 2 numaraya kendi oturdu; sunucu onu indiriyor, A kalıyor', async () => {
+    const owner = await signUp('Sahip');
+    const a_ = await signUp('A');
+    const b_ = await signUp('B');
     const room = `oda-${await openRoom(owner)}`;
     enter(room, owner, { seat: 0 });
-    enter(room, lucky, { seat: 2 });
-    enter(room, meyra);
-    // The server sees LUCKY STAR alone on mic 2 for a while.
+    enter(room, a_, { seat: 2 });
+    enter(room, b_);
+    // The server sees A alone on mic 2 for a while.
     await wait(400);
     const from = lkCalls.length;
-    sitOwn(room, meyra, 2);
-    voice.get(room).get(meyra.user.id).tracks = [{ type: 'AUDIO', source: 'MICROPHONE', muted: false }];
-    assert.ok(await until(() => seatOf(room, meyra) === null), 'MEYRA 2 numaradan indirilmedi');
-    assert.equal(seatOf(room, lucky), '2');
+    sitOwn(room, b_, 2);
+    voice.get(room).get(b_.user.id).tracks = [{ type: 'AUDIO', source: 'MICROPHONE', muted: false }];
+    assert.ok(await until(() => seatOf(room, b_) === null), 'B 2 numaradan indirilmedi');
+    assert.equal(seatOf(room, a_), '2');
     assert.equal(seatOf(room, owner), '0');
     const writes = lkCalls.slice(from).filter((c) => c.method === 'UpdateParticipant');
-    assert.deepEqual(writes.map((c) => [c.body.identity, c.body.attributes]), [[meyra.user.id, { seat: '' }]]);
+    assert.deepEqual(writes.map((c) => [c.body.identity, c.body.attributes]), [[b_.user.id, { seat: '' }]]);
     // Settled: nothing more is written while one sits there.
     await wait(400);
     assert.equal(lkCalls.slice(from).filter((c) => c.method === 'UpdateParticipant').length, 1);
     // Now she sits on a free one: she stays.
-    sitOwn(room, meyra, 5);
+    sitOwn(room, b_, 5);
     await wait(400);
-    assert.deepEqual([seatOf(room, lucky), seatOf(room, meyra)], ['2', '5']);
+    assert.deepEqual([seatOf(room, a_), seatOf(room, b_)], ['2', '5']);
   });
 
   test('yarış: sunucunun verdiği mikrofona eski bir telefon kendi oturdu (boş sandı); sunucunun verdiği kalır', async () => {
