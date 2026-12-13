@@ -363,9 +363,11 @@ describe('E-posta ile giriş', () => {
     assert.equal(j.error, "Bu telefonda zaten bir hesap var. O hesapla giriş yap; e-postanı Ayarlar'dan ekleyebilirsin.");
     assert.equal((await q("SELECT count(*)::int AS n FROM auth_identities WHERE provider = 'email' AND subject = $1", [second]))[0].n, 0);
     // The phone's own account still signs in there.
-    assert.equal((await ok(emailSignIn(first, { deviceInfo: phone(hw) }))).user.id, a.user.id);
+    const back = await ok(emailSignIn(first, { deviceInfo: phone(hw) }));
+    assert.equal(back.user.id, a.user.id);
 
-    await ok(call('DELETE', '/api/me', null, a.session));
+    // Tek cihaz: that sign-in ended the first session; the account goes on with the new one.
+    await ok(call('DELETE', '/api/me', null, back.session));
     await later(second);
     const b = await ok(emailSignIn(second, { deviceInfo: phone(hw) }));
     assert.equal(b.isNew, true, 'silinen hesap telefonu serbest bırakır');

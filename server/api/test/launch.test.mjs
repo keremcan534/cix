@@ -146,15 +146,23 @@ describe('Telefonla giriş', () => {
     assert.equal(r1.isNew, true);
     assert.deepEqual([r2.isNew, r2.user.id], [false, r1.user.id]);
 
-    const [, s] = await call('GET', '/api/sessions', null, r1.session);
+    // Tek cihaz (single-device.mjs): the Pixel's sign-in ended the iPhone's session.
+    const [st1, gone] = await call('GET', '/api/me', null, r1.session);
+    assert.deepEqual([st1, gone.code], [401, 'signed_in_elsewhere']);
+
+    // A session from before that rule (two phones at once) is still listed and can be closed from the other.
+    const old = crypto.randomBytes(32).toString('base64url');
+    await h.sql.query("INSERT INTO sessions (token_hash, user_id, expires_at, device) VALUES ($1, $2, now() + interval '1 day', 'iPhone 15')", [crypto.createHash('sha256').update(old).digest('hex'), r1.user.id]);
+    const [, s] = await call('GET', '/api/sessions', null, r2.session);
     assert.equal(s.sessions.length, 2);
     const mine = s.sessions.find((x) => x.current);
-    assert.equal(mine.device, 'iPhone 15');
+    assert.equal(mine.device, 'Pixel 8');
     const other = s.sessions.find((x) => !x.current);
-    assert.equal((await call('POST', '/api/sessions/revoke', { id: other.id }, r1.session))[1].revoked, true);
-    assert.equal((await call('GET', '/api/me', null, r2.session))[0], 401, 'kapatılan oturum');
-    assert.equal((await call('POST', '/api/auth/logout', {}, r1.session))[1].loggedOut, true);
-    assert.equal((await call('GET', '/api/me', null, r1.session))[0], 401, 'çıkış');
+    assert.equal(other.device, 'iPhone 15');
+    assert.equal((await call('POST', '/api/sessions/revoke', { id: other.id }, r2.session))[1].revoked, true);
+    assert.equal((await call('GET', '/api/me', null, old))[0], 401, 'kapatılan oturum');
+    assert.equal((await call('POST', '/api/auth/logout', {}, r2.session))[1].loggedOut, true);
+    assert.equal((await call('GET', '/api/me', null, r2.session))[0], 401, 'çıkış');
   });
 });
 

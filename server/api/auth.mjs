@@ -13,6 +13,8 @@
 //   POST /api/auth/logout        { all? }                                      → { loggedOut }
 //   GET  /api/sessions                                                         → { sessions }
 //   POST /api/sessions/revoke    { id }                                        → { revoked }
+// Tek cihaz: every sign-in ends the account's other app sessions (single-device.mjs); the old phone's next call gets
+// 401 { code: 'signed_in_elsewhere' } and its open live line hears 'signed_out' at once.
 // Adding an address or a phone number to the signed-in account (never merges two accounts):
 //   POST /api/me/email/start     { email }                                     → { sent, retryAfter, challenge }
 //   POST /api/me/email/verify    { email, code, challenge }                    → { user }
@@ -87,6 +89,7 @@ import { googleClientIds, verifyGoogleIdToken } from './google.mjs';
 import { live } from './live-settings.mjs';
 import { assertDeliverable, assertMailOn, isGmail, mailboxOf, normalizeEmail, sendMail, sendNotice } from './mail.mjs';
 import { welcomeNewAccount } from './referrals.mjs';
+import { endOtherSessions } from './single-device.mjs';
 import { audit, deviceSignals, linkDevice, registerDevice } from './sanctions.mjs';
 import { SMS_PROVIDERS, checkByProvider, codeByProvider, sendCode, smsProvider } from './sms.mjs';
 
@@ -258,7 +261,10 @@ async function signedIn(u, dev, b, more = {}) {
     throw bannedError(ban, { appealSession: await newSession(u.id, b.device, { deviceId: dev?.id ?? null, scope: 'appeal' }) });
   }
   if (more.isNew) u = (await welcomeNewAccount(u.id)) ?? u;
-  return { session: await newSession(u.id, b.device, { deviceId: dev?.id ?? null }), user: await withSignIn(u), ...more };
+  const session = await newSession(u.id, b.device, { deviceId: dev?.id ?? null });
+  // Tek cihaz: the account's other phones are signed out now (single-device.mjs).
+  await endOtherSessions(u.id, sha(session)).catch((e) => console.error('single device', e.message));
+  return { session, user: await withSignIn(u), ...more };
 }
 
 const DEVICE_HAS_ACCOUNT = {

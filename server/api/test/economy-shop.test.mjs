@@ -325,9 +325,10 @@ describe('Giyme ve görünüm', () => {
     assert.equal((await call('GET', '/api/looks?ids=bozuk', null, other.session))[0], 400);
     // The gender colors the speaking ring; a hidden one is never told.
     assert.equal((await looks(other.session, u.user.id))[u.user.id].gender, null, 'cinsiyet yok');
-    await ok(call('PATCH', '/api/me', { gender: 'Kadın' }, u.session));
+    // Tek cihaz: the second sign-in ended the first session; the account goes on with the new one.
+    await ok(call('PATCH', '/api/me', { gender: 'Kadın' }, again.session));
     assert.equal((await looks(other.session, u.user.id))[u.user.id].gender, 'Kadın');
-    await ok(call('PATCH', '/api/me/extras', { genderHidden: true }, u.session));
+    await ok(call('PATCH', '/api/me/extras', { genderHidden: true }, again.session));
     assert.equal((await looks(other.session, u.user.id))[u.user.id].gender, null, 'gizli cinsiyet söylenmez');
   });
 

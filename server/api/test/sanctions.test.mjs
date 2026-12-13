@@ -335,8 +335,10 @@ describe('Yaptırımlar', () => {
       await sanction(mod, { user: a.user.id, type: 'mute_global_text', minutes: 1440 });
       const bKey = rnd(24);
       const bInstall = rnd(20);
-      const [, b] = await signIn(bKey, dev(bInstall, hw), 'Yeni Hesap');
-      await signIn(bKey, dev(bInstall, hw)); // again: still one warning
+      const [, b0] = await signIn(bKey, dev(bInstall, hw), 'Yeni Hesap');
+      // Again: still one warning (and, tek cihaz, the first session ended: b goes on with the new one).
+      const [, b] = await signIn(bKey, dev(bInstall, hw));
+      assert.equal(b.user.id, b0.user.id);
       assert.equal((await call('GET', '/api/sanctions/mine', null, b.session))[1].sanctions.length, 0, 'ceza geçmez');
       const [st, ev] = await call('GET', '/api/admin/sanctions/evasion', null, admin.session);
       assert.equal(st, 200, ev.error);

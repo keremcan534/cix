@@ -210,3 +210,31 @@ describe('Takip ederek gelen', () => {
     pw.forgetRoomPasswords();
   });
 });
+
+describe('Tek cihaz: başka cihazdan giriş', () => {
+  test('401 signed_in_elsewhere: oturum silinir, cihaz kendiliğinden yeniden girmez (öteki cihazı atmaz)', async () => {
+    store.set('similarclub:api-session', 'S10');
+    route = (s) => {
+      if (s.path === '/api/auth/dev') return { body: { session: 'S-again', user: USER } };
+      return { status: 401, body: { error: 'Hesabına başka bir cihazdan giriş yapıldı', code: 'signed_in_elsewhere' } };
+    };
+    const api = await startApp();
+    await assert.rejects(api.serverRooms(), (e: unknown) => e instanceof api.SignedInElsewhere && e instanceof api.SignInAgain);
+    assert.equal(store.get('similarclub:api-session'), undefined, 'kayıtlı oturum gitti');
+    assert.ok(!seen.some((s) => s.path === '/api/auth/dev'), 'cihaz anahtarıyla yeniden giriş denenmedi');
+    // The app start's own check of the saved session says the same, so the welcome screen opens.
+    store.set('similarclub:api-session', 'S11');
+    const api2 = await startApp();
+    await assert.rejects(api2.ensureSignedIn('Ali'), (e: unknown) => e instanceof api2.SignedInElsewhere);
+    assert.ok(!seen.some((s) => s.path === '/api/auth/dev'));
+  });
+
+  test('anlık hattan gelen haber kayıtlı oturumu siler', async () => {
+    store.set('similarclub:api-session', 'S12');
+    route = () => ({ body: { rooms: [] } });
+    const api = await startApp();
+    await api.serverRooms();
+    await api.endedElsewhere();
+    assert.equal(store.get('similarclub:api-session'), undefined);
+  });
+});

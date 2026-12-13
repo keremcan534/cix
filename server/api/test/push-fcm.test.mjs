@@ -117,22 +117,26 @@ describe('Firebase bildirimleri', () => {
 
   test('kapatılan oturumun telefonuna bildirim gitmez; açık oturum ve eski kayıt alır', async () => {
     const a = await signUp('Kayıp Telefonlu');
-    // The same account on a second phone (its own session).
-    const [st, other] = await call('POST', '/api/auth/dev', { deviceKey: a.deviceKey, name: 'Kayıp Telefonlu' });
-    assert.equal(st, 200, other.error);
     const lost = fcmToken();
     const kept = fcmToken();
     const older = fcmToken();
+    const ended = fcmToken();
     await call('POST', '/api/push/register', { token: lost, platform: 'android', kind: 'fcm' }, a.session);
+    // The same account on a second phone: tek cihaz (single-device.mjs) ends the first phone's session, and its
+    // phone hears nothing more for the account.
+    const [st, other] = await call('POST', '/api/auth/dev', { deviceKey: a.deviceKey, name: 'Kayıp Telefonlu' });
+    assert.equal(st, 200, other.error);
     await call('POST', '/api/push/register', { token: kept, platform: 'android', kind: 'fcm' }, other.session);
     await call('POST', '/api/push/register', { token: older, platform: 'android', kind: 'fcm' }, other.session);
     // A row written before tokens knew their session: it keeps getting notifications.
     await h.sql.query('UPDATE push_tokens SET session_hash = NULL WHERE token = $1', [older]);
 
-    // "Tüm oturumları kapat" from the other phone: the lost phone's session ends.
-    const sessions = (await call('GET', '/api/sessions', null, other.session))[1].sessions;
-    const gone = sessions.find((s) => !s.current);
-    assert.ok(gone, 'kayıp telefonun oturumu listede');
+    // A session from before that rule, closed from the other phone ("Aktif oturumlar"): its phone hears nothing either.
+    const old = crypto.randomBytes(32).toString('base64url');
+    await h.sql.query("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + interval '1 day')", [crypto.createHash('sha256').update(old).digest('hex'), a.user.id]);
+    await call('POST', '/api/push/register', { token: ended, platform: 'android', kind: 'fcm' }, old);
+    const gone = (await call('GET', '/api/sessions', null, other.session))[1].sessions.find((s) => !s.current);
+    assert.ok(gone, 'eski oturum listede');
     assert.equal((await call('POST', '/api/sessions/revoke', { id: gone.id }, other.session))[1].revoked, true);
 
     const b = await signUp('Takipçi');
@@ -140,7 +144,8 @@ describe('Firebase bildirimleri', () => {
     const got = (t) => sent.some((m) => m.message.token === t && m.message.data.type === 'follow');
     assert.ok(await until(() => got(kept) && got(older)), 'açık oturum ve eski kayıt bildirim alır');
     await new Promise((r) => setTimeout(r, 200));
-    assert.equal(got(lost), false, 'kapatılan oturumun telefonu bildirim almaz');
+    assert.equal(got(lost), false, 'başka cihazdan girilen telefon bildirim almaz');
+    assert.equal(got(ended), false, 'kapatılan oturumun telefonu bildirim almaz');
   });
 
   test('arama "Aramalar" kanalında çalar, cevapsız arama normal kanalda', async () => {

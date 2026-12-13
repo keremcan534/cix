@@ -15,6 +15,8 @@ describe('Giriş ve cüzdan', () => {
     const b = await signUp('B');
     const [, again] = await call('POST', '/api/auth/dev', { deviceKey: b.deviceKey });
     assert.equal(again.user.id, b.user.id);
+    // Tek cihaz: signing in again ended b's first session (single-device.test.mjs).
+    b.session = again.session;
     assert.equal((await call('GET', '/api/me'))[0], 401);
     const ref = rnd(6);
     assert.equal((await call('POST', '/api/wallet/test-topup', { amount: 5000, ref }, a.session))[1].user.coins, 5000);

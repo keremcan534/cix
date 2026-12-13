@@ -206,7 +206,7 @@ export function notify(userIds, { title, body, data = {}, kind = data.type }) {
     const muted = pushMuteSql(kind, 'p.user_id');
     const r = await db.query(
       `SELECT p.token, p.kind FROM push_tokens p
-        WHERE p.user_id = ANY($1::uuid[]) AND (p.session_hash IS NULL OR EXISTS (SELECT 1 FROM sessions s WHERE s.token_hash = p.session_hash))
+        WHERE p.user_id = ANY($1::uuid[]) AND (p.session_hash IS NULL OR EXISTS (SELECT 1 FROM sessions s WHERE s.token_hash = p.session_hash AND s.replaced_at IS NULL))
           ${muted ? `AND NOT ${muted}` : ''}`,
       [userIds],
     );

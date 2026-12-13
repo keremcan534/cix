@@ -322,7 +322,12 @@ export async function auth(req, { appeal = false, q = db } = {}) {
     'SELECT u.*, s.created_at AS session_created, s.last_seen_at AS session_seen, s.device_id AS session_device, s.scope AS session_scope FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = $1 AND s.expires_at > now() AND u.deleted_at IS NULL',
     [hash],
   );
-  if (!r.rowCount) throw new HttpError(401, 'Oturum geçersiz veya süresi dolmuş');
+  if (!r.rowCount) {
+    // Tek cihaz (single-device.mjs): a sign-in on another phone ended this session; the app says so.
+    const gone = await q.query('SELECT 1 FROM sessions WHERE token_hash = $1 AND replaced_at IS NOT NULL', [hash]);
+    if (gone.rowCount) throw Object.assign(new HttpError(401, 'Hesabına başka bir cihazdan giriş yapıldı'), { extra: { code: 'signed_in_elsewhere' } });
+    throw new HttpError(401, 'Oturum geçersiz veya süresi dolmuş');
+  }
   const u = r.rows[0];
   u.session_hash = hash;
   // "Last used" for the device list; written at most every 5 minutes per session.
