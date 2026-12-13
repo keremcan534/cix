@@ -51,6 +51,7 @@ export const KEEP = {
   event_categories: 'event categories',
   level_rewards: 'level rewards',
   task_rewards: 'task rewards',
+  role_gifts: 'Ajans rol hediyeleri: which items each agency role gets (panel)',
   rank_items: 'Rütbe tier items',
   rank_privilege_versions: 'Rütbe privilege matrix (history kept)',
   room_rocket_config: 'Oda roketi settings',
@@ -92,6 +93,8 @@ export const WIPE_EXTRA = [
   'store_order_events', 'store_webhook_events', 'store_login_codes', 'store_reviews', 'store_actions', 'store_mock_payments',
   // Ödeme güvenliği (247): the test period's finance log (a new chain starts), breaker, account limits, proposals, audits.
   'finance_log', 'payout_breaker', 'payout_limits', 'live_settings_proposals', 'finance_audits',
+  // Ajans rol hediyeleri (253): whose bag is waiting to be squared with their roles.
+  'role_gift_queue',
 ];
 
 /** Every table emptied: the data copy's (users last, by DELETE) and the extra ones. */
