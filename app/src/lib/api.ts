@@ -1183,12 +1183,18 @@ export const pinConversation = (peer: string, pin: boolean) => call<{ pinned: bo
 export const deleteConversations = (peers: string[]) => call<{ deleted: number }>('POST', '/api/conversations/delete', { with: peers });
 export const markDmRead = (peer: string) => call<{ read: number }>('POST', '/api/messages/read', { with: peer });
 /**
- * A refusal the app made before sending (lib/contact-filter), for the moderators' count: the kind and the place,
- * never the text. It counts towards the automatic mute too; the answer (tries left, or that the mute began) goes
- * to the contact filter's note.
+ * A refusal the app made before sending (lib/contact-filter), for the moderators' count: the kind, the place, the
+ * refused text (the server keeps its first 500 characters; staff read it on an automatic mute's evidence) and, in a
+ * room's chat, the room. It counts towards the automatic mute too; the answer (tries left, or that the mute began)
+ * goes to the contact filter's note.
  */
-export async function countContactRefusal(category: string, place: string) {
-  const r = await call<{ counted: boolean } & ContactStrike>('POST', '/api/contact/refusals', { category, place });
+export async function countContactRefusal(category: string, place: string, text?: string, room?: string) {
+  const r = await call<{ counted: boolean } & ContactStrike>('POST', '/api/contact/refusals', {
+    category,
+    place,
+    ...(text ? { text: text.slice(0, 4000) } : {}),
+    ...(room ? { room } : {}),
+  });
   noteContactStrike(r);
   return r;
 }

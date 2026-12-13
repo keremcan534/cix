@@ -44,10 +44,11 @@ export function LiveSync() {
   const name = app.me.name;
 
   // Room and group chats, moments, room polls … are refused on this phone and never reach the server, so the
-  // refusal is reported for the moderators' count: its kind and place only, never the text. Best effort.
+  // refusal is reported for the moderators' count: its kind, place, text and room (staff read the lines that
+  // brought an automatic mute). Best effort.
   useEffect(() => {
     if (!liveMode()) return;
-    return onContactRefusal((r) => void countContactRefusal(r.category, r.place).catch(() => {}));
+    return onContactRefusal((r) => void countContactRefusal(r.category, r.place, r.text, r.room).catch(() => {}));
   }, []);
 
   // Dinamik oda sıralaması: what I do in my room, reported about every minute (lib/live/room-activity).

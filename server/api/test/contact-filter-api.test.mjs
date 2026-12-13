@@ -67,6 +67,13 @@ describe('iletişim filtresi: uçlar', () => {
     await ok(dm('67', c, b), 'başka bir gönderen');
     const places = (await refusals(a)).map((r) => r.place);
     assert.ok(places.includes('dm.sequence'), places.join());
+    // The text kept is the run itself, one part a line (what staff read on a mute's evidence).
+    const seq = await q("SELECT excerpt FROM contact_refusals WHERE user_id = $1 AND place = 'dm.sequence'", [a.user.id]);
+    assert.deepEqual(seq, [{ excerpt: '0532\n123\n45\n67' }]);
+    assert.deepEqual(
+      (await q("SELECT excerpt FROM contact_refusals WHERE user_id = $1 AND place = 'dm' ORDER BY id LIMIT 2", [a.user.id])).map((r) => r.excerpt),
+      ['beni ara 0532 123 45 67', 'TR33 0006 1005 1978 6457 8413 26 buraya at'],
+    );
   });
 
   test('profil: ad, kullanıcı adı, şehir, hakkında', async () => {
@@ -88,7 +95,7 @@ describe('iletişim filtresi: uçlar', () => {
     const [st, j] = await call('POST', '/api/auth/dev', { deviceKey: rnd(24), name: 'instagram ayse_99' });
     assert.equal(st, 200, j.error);
     assert.equal(j.user.name, 'Yeni üye');
-    assert.deepEqual(await q('SELECT category, place FROM contact_refusals WHERE user_id = $1', [j.user.id]), [{ category: 'social', place: 'signin.name' }]);
+    assert.deepEqual(await q('SELECT category, place, excerpt FROM contact_refusals WHERE user_id = $1', [j.user.id]), [{ category: 'social', place: 'signin.name', excerpt: 'instagram ayse_99' }]);
   });
 
   let room;
@@ -160,9 +167,9 @@ describe('iletişim filtresi: uçlar', () => {
     for (const p of ['phone:room.chat', 'social:moment.post', 'phone:tayfa.chat.sequence']) assert.ok(places.includes(p), places.join());
   });
 
-  test('sayaç: yalnızca kim, ne tür, nerede, ne zaman; metin hiçbir yerde', async () => {
+  test('sayaç: kim, ne tür, nerede, ne zaman ve reddedilen metin (yalnız sayaçta)', async () => {
     const cols = (await q("SELECT column_name FROM information_schema.columns WHERE table_name = 'contact_refusals' ORDER BY ordinal_position")).map((r) => r.column_name);
-    assert.deepEqual(cols, ['id', 'user_id', 'category', 'place', 'created_at']);
+    assert.deepEqual(cols, ['id', 'user_id', 'category', 'place', 'created_at', 'excerpt', 'room_id']);
     const mine = await refusals(a);
     // profile.username: no username can be chosen for now (social.mjs USERNAME_OPEN), so none is refused there.
     for (const p of ['dm', 'dm.sequence', 'profile.bio', 'profile.name', 'profile.city', 'room.title', 'room.announcement', 'room.mute']) {

@@ -620,24 +620,38 @@ export const text = (v, min, max, field) => {
 };
 
 // --- Contact filter: no phone numbers, IBANs, e-mails, links or social media accounts (contact-filter.mjs) ---
-// Refused, never masked. Each refusal is counted for moderators (who, which kind, where, when;
-// 017_contact_refusals.sql), and the refused text is not stored or logged anywhere. Too many in an hour mute the
-// person's messages for a while (sanctions.mjs contactStrike, AUTO_MUTE_*).
+// Refused, never masked. Each refusal is counted for moderators (who, which kind, where, when; 017_contact_refusals.sql)
+// with the refused text, its first REFUSAL_TEXT characters, and the room for a room's chat (251_refusal_text.sql;
+// never logged). Too many in an hour mute the person's messages for a while, the refusals copied onto the mute as its
+// evidence (sanctions.mjs contactStrike, AUTO_MUTE_*). Rows, texts included, go after REFUSAL_DAYS.
 const REFUSAL_DAYS = 180;
+export const REFUSAL_TEXT = 500;
+/** The part of a refused text kept (countRefusal): trimmed, at most REFUSAL_TEXT characters, null when empty. */
+export const refusalExcerpt = (v) => {
+  const s = typeof v === 'string' ? v.trim() : '';
+  return s ? Array.from(s).slice(0, REFUSAL_TEXT).join('').trim() || null : null;
+};
 const REFUSALS_PER_MINUTE = 20;
 let refusalsPrunedAt = 0;
 
 /**
  * Counts one refusal (at most 20 a minute per person are written; the rest still count for the automatic mute,
- * sanctions.mjs keeps their times in memory) and applies the automatic mute rule. Answers
+ * sanctions.mjs keeps their times in memory) with the refused `text` (refusalExcerpt) and, for a room's chat, the
+ * `room` id, and applies the automatic mute rule. Answers
  * what the person is told: { strikesLeft, muteMinutes } near the limit, { muted, until, sanction, serverNow } when
  * this refusal started the mute, else {}. Never fails the request, and waits for the rule at most 2 seconds.
  */
-export async function countRefusal(uid, category, place) {
+export async function countRefusal(uid, category, place, { text: said, room } = {}) {
   const written = allow(`contact-refusal:${uid}`, REFUSALS_PER_MINUTE);
   if (written) {
     try {
-      await db.query('INSERT INTO contact_refusals (user_id, category, place) VALUES ($1, $2, $3)', [uid, category, place]);
+      await db.query('INSERT INTO contact_refusals (user_id, category, place, excerpt, room_id) VALUES ($1, $2, $3, $4, $5)', [
+        uid,
+        category,
+        place,
+        refusalExcerpt(said),
+        typeof room === 'string' && UUID.test(room) ? room : null,
+      ]);
       if (Date.now() - refusalsPrunedAt > 3_600_000) {
         refusalsPrunedAt = Date.now();
         await db.query(`DELETE FROM contact_refusals WHERE created_at < now() - interval '${REFUSAL_DAYS} days'`);
@@ -667,7 +681,7 @@ export async function assertClean(s, user, place, field, opts) {
   if (!s) return s;
   const r = checkText(s, undefined, opts);
   if (r.ok) return s;
-  throw contactError(r.category, field, await countRefusal(user.id, r.category, place));
+  throw contactError(r.category, field, await countRefusal(user.id, r.category, place, { text: s }));
 }
 
 /** text() for what other people read: trimmed, `min`–`max` characters, and no contact details. */

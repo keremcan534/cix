@@ -183,9 +183,9 @@ function cleanName(v) {
   // The company's own senders' names (display-name.mjs) aren't taken here either: it starts as 'Yeni üye'.
   if (name && reservedName(name)) return { name: 'Yeni üye', refused: null };
   const r = checkText(name);
-  return r.ok ? { name, refused: null } : { name: '', refused: r.category };
+  return r.ok ? { name, refused: null } : { name: '', refused: r.category, said: name };
 }
-const countNameRefusal = (n, u) => (n.refused ? countRefusal(u.id, n.refused, 'signin.name') : undefined);
+const countNameRefusal = (n, u) => (n.refused ? countRefusal(u.id, n.refused, 'signin.name', { text: n.said }) : undefined);
 const validKey = (k) => typeof k === 'string' && DEVICE_KEY.test(k);
 const codeOf = (v) => (typeof v === 'string' && /^\d{6}$/.test(v) ? v : null);
 const challengeOf = (v) => (typeof v === 'string' && /^[A-Za-z0-9_-]{22}$/.test(v) ? v : null);
