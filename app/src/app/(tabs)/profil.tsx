@@ -268,7 +268,6 @@ export default function ProfileScreen() {
               title="Rütbe"
               sub={noble ? `${noble.emoji} ${noble.name}` : 'Henüz yok'}
               colors={['#7A2E4A', '#3A1A2E']}
-              dot={!noble}
               icon={<Art name={noble?.art ?? NOBLE_TIERS[0].art} size={30} style={!noble && { opacity: 0.6 }} />}
               onPress={() => router.push({ pathname: '/vip', params: { tab: 'noble' } })}
             />
