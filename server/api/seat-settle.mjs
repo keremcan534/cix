@@ -1,0 +1,107 @@
+// Bir mikrofonda tek kişi, her uygulama sürümüyle (owners, 13 Dec 2026: B 2 numarada oturuyordu,
+// odadaki herkes orada A'yı görüyordu; B'nin telefonu kendini gösterdi, ötekiler onu hiç görmedi).
+//
+// A phone with an older voice token (every app so far: live.mjs GET /token without seats=1) writes which mic it sits
+// on as its own `seat` attribute, straight to LiveKit. The server's seat turn (rooms.mjs inTurn) only covers the mics
+// it is asked for; a phone that sits from its own screen (an older app), or puts its mic back after a reconnect, can
+// write a mic someone else holds. Then each phone drew a different person there, and gifts, cilve and PK points went
+// to whoever that phone drew.
+//
+// So every SEAT_SETTLE_MS (3 s; 0 = off) the server reads each open room's people from LiveKit and, where two or more
+// claim one mic, keeps one and writes the others off it (`seat` ""), in the room's seat turn. Their phone follows the
+// server's write, as for an admin's "Mikrofondan indir" (app lib/livekit-engine seatFromServer): this needs no new app.
+// Who keeps it: the room owner on mic 0; else whoever the server last knew alone on it (sat there first, or was given
+// it by the server: noteSeat); else, as every phone draws it (app lib/live/seat-claims), the one whose mic is on, then
+// who came into the room first, then the lower id.
+import { db, env } from './core.mjs';
+import { listVoiceRooms, voiceParticipantsDetail, writeSeat } from './live.mjs';
+import { inTurn } from './rooms.mjs';
+import { seatClashes } from './seat-settle-rules.mjs';
+
+const ROOM = /^oda-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
+
+/** room name → (mic → identity) the server last saw alone on it, or put there itself. */
+const holders = new Map();
+
+/** The server put `identity` on `seat` (null: off its mic) in `room` (live.mjs writeSeat through rooms.mjs seatWrite). */
+export function noteSeat(room, identity, seat) {
+  let m = holders.get(room);
+  for (const [s, id] of m ?? []) if (id === identity) m.delete(s);
+  if (seat === null) return;
+  if (!m) holders.set(room, (m = new Map()));
+  m.set(seat, identity);
+}
+
+/** One room: two on one mic leaves one. Returns how many were written off a mic. */
+export async function settleRoom(name) {
+  const m = ROOM.exec(name);
+  if (!m) return 0;
+  const people = await voiceParticipantsDetail(name);
+  if (!people?.length) {
+    holders.delete(name);
+    return 0;
+  }
+  const known = holders.get(name) ?? new Map();
+  // Who sits alone on a mic now is its holder from here on; a mic nobody claims has none.
+  const claims = new Map();
+  for (const p of people) if (p.seat !== null) claims.set(p.seat, (claims.get(p.seat) ?? 0) + 1);
+  for (const s of [...known.keys()]) if (!claims.has(s)) known.delete(s);
+  for (const p of people) if (p.seat !== null && claims.get(p.seat) === 1) known.set(p.seat, p.identity);
+  holders.set(name, known);
+  if (![...claims.values()].some((n) => n > 1)) return 0;
+  // A clash: read again in the room's seat turn, so a mic the server is giving right now is settled after it.
+  return inTurn(m[1], async () => {
+    const now = await voiceParticipantsDetail(name);
+    const owner = (await db.query('SELECT owner::text FROM rooms WHERE id = $1', [m[1]])).rows[0]?.owner ?? null;
+    let off = 0;
+    for (const [seat, [keep, ...rest]] of seatClashes(now ?? [], holders.get(name) ?? known, owner)) {
+      for (const id of rest) {
+        try {
+          if (await writeSeat(name, id, null)) off++;
+        } catch (e) {
+          console.error('seat settle', name, String(e).slice(0, 200));
+        }
+      }
+      noteSeat(name, keep, seat);
+      console.log('seat settle', name, 'mic', seat, 'kept 1, off', rest.length);
+    }
+    return off;
+  });
+}
+
+/** Every open server room once. */
+export async function settleSeats() {
+  let off = 0;
+  const open = await listVoiceRooms(5_000);
+  const names = new Set(open.map((x) => x.name));
+  for (const n of [...holders.keys()]) if (!names.has(n)) holders.delete(n);
+  for (const x of open) {
+    if (x.people < 2 || !ROOM.test(x.name)) continue;
+    off += await settleRoom(x.name).catch((e) => (console.error('seat settle', x.name, String(e).slice(0, 200)), 0));
+  }
+  return off;
+}
+
+let timer = null;
+/** SEAT_SETTLE_MS: how often (default 3 s; 0 turns it off; tests run it often). One run at a time. */
+export function startSeatSettle() {
+  if (timer || !env.LIVEKIT_API_URL) return;
+  const every = env.SEAT_SETTLE_MS === undefined || env.SEAT_SETTLE_MS === '' ? 3_000 : Number(env.SEAT_SETTLE_MS);
+  if (!Number.isFinite(every) || every <= 0) return;
+  let running = false;
+  timer = setInterval(
+    () => {
+      if (running) return;
+      running = true;
+      settleSeats()
+        .catch((e) => console.error('seat settle', String(e).slice(0, 200)))
+        .finally(() => (running = false));
+    },
+    Math.max(100, every),
+  );
+  timer.unref();
+}
+export function stopSeatSettle() {
+  clearInterval(timer);
+  timer = null;
+}

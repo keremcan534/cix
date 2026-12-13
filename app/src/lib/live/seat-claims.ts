@@ -33,3 +33,24 @@ export function seatWinners(here: ReadonlyMap<string, SeatClaim>, seats: readonl
   for (const [s, list] of bySeat) wins.set(s, list.sort(before)[0][0]);
   return wins;
 }
+
+/**
+ * My mic as this phone has it (`mine`) against my `seat` attribute as the voice server holds it (`there`). They differ
+ * when the server took me off a mic two claimed (server/api/seat-settle.mjs), or moved me, and that write never reached
+ * this phone (missed while reconnecting, or taken for the echo of my own older write); or when my own write never got
+ * there. Owners, 13 Dec 2026: one phone showed its user on mic 2 while every other phone showed someone else there.
+ * Once they have differed for `graceMs` with no write of mine younger than that: the phone takes the server's mic
+ * ('adopt'), or, sitting on none, sends its "off the mic" again ('push'). `since`: when the difference was first seen
+ * (0 = not); the answer says what to keep for the next look.
+ */
+export function seatHeal(
+  mine: number | null,
+  there: number | null,
+  { since, lastWrite, now, graceMs }: { since: number; lastWrite: number; now: number; graceMs: number },
+): { act: 'none' | 'wait' | 'adopt' | 'push'; since: number } {
+  if (mine === there) return { act: 'none', since: 0 };
+  if (now - lastWrite < graceMs) return { act: 'wait', since };
+  if (!since) return { act: 'wait', since: now };
+  if (now - since < graceMs) return { act: 'wait', since };
+  return { act: mine === null ? 'push' : 'adopt', since: 0 };
+}
