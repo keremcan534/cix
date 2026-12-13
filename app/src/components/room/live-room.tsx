@@ -2553,6 +2553,48 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       { text: 'Vazgeç', style: 'cancel' },
       { text: 'Odadan çıkar', style: 'destructive', onPress: () => kickFromRoom(uid) },
     ]);
+  // Kara liste: kept out of the room for good (the server's room ban without an end).
+  const blacklistPerson = (uid: string) => {
+    if (offlineBlocked()) return;
+    const u = userById(uid);
+    const target = real ? toServer(uid) : null;
+    if (real)
+      return target
+        ? staffAction('Kara listeye eklenemedi', () => roomBan(id, target, null), () => {
+            kick(id, 'me', uid, null);
+            staff.reload();
+            addMsg({ system: true, text: `${u.name} oda kara listesine eklendi` });
+            logMod('Kara listeye ekledi', u.name, 'kalıcı');
+          })
+        : undefined;
+    const r = kick(id, 'me', uid, null);
+    if (!r.ok) return showAlert('Kara listeye eklenemedi', r.reason);
+    updateMyRoom({ blacklist: [...new Set([...myRoom.blacklist, uid])], memberIds: myRoom.memberIds.filter((x) => x !== uid) });
+    addMsg({ system: true, text: `${u.name} oda kara listesine eklendi` });
+    logMod('Kara listeye ekledi', u.name, 'kalıcı');
+  };
+  /**
+   * "Yönet" on a person card opened anywhere but their seat: a line in the chat ("X odaya girdi"), the lists, the
+   * contribution board. The room's staff keep it for someone who already left (owners, 13 Dec 2026: "küfür edip
+   * çıktığında oda yöneticisi artık yönetemiyor"): sustur, odadan at (a short entry ban), kara liste. The server takes
+   * these whether or not the person is in the room.
+   */
+  const canManageOffSeat = (uid: string) => canManage && uid !== 'me' && uid !== hostId && (!real || !!toServer(uid));
+  const manageOffSeat = (uid: string) => {
+    const u = userById(uid);
+    if (myRank <= rankOf(uid)) {
+      logMod('Reddedilen deneme: üst role müdahale', u.name);
+      return showAlert('Yetki yok', `${rankOf(uid) === 3 ? 'Oda sahibini' : 'Aynı veya üst rolü'} indiremez, atamaz, susturamazsın.`);
+    }
+    setSheet({
+      title: u.name,
+      options: [
+        ...(real ? [{ label: 'Süreli sustur', icon: 'timer-outline' as const, onPress: () => roomMute.start(uid, u.name) }] : []),
+        { label: `Odadan at · ${KICK_BAN_MIN} dk giriş yasağı`, icon: 'exit-outline' as const, destructive: true, onPress: () => confirmKick(uid) },
+        { label: 'Kara listeye ekle', icon: 'ban-outline' as const, destructive: true, onPress: () => blacklistPerson(uid) },
+      ],
+    });
+  };
   // Server room: switching someone's mic off is a room voice mute the server enforces (components/room/room-mute,
   // asks for how long); switching it back on lifts that mute.
   const serverMicMute = (uid: string, name: string, mute: boolean) => {
@@ -2869,23 +2911,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
             label: 'Kara listeye ekle',
             icon: 'ban-outline',
             destructive: true,
-            onPress: () => {
-              if (offlineBlocked()) return;
-              if (real)
-                return target
-                  ? staffAction('Kara listeye eklenemedi', () => roomBan(id, target, null), () => {
-                      kick(id, 'me', uid, null);
-                      staff.reload();
-                      addMsg({ system: true, text: `${u.name} oda kara listesine eklendi` });
-                      logMod('Kara listeye ekledi', u.name, 'kalıcı');
-                    })
-                  : undefined;
-              const r = kick(id, 'me', uid, null);
-              if (!r.ok) return showAlert('Kara listeye eklenemedi', r.reason);
-              updateMyRoom({ blacklist: [...new Set([...myRoom.blacklist, uid])], memberIds: myRoom.memberIds.filter((x) => x !== uid) });
-              addMsg({ system: true, text: `${u.name} oda kara listesine eklendi` });
-              logMod('Kara listeye ekledi', u.name, 'kalıcı');
-            },
+            onPress: () => blacklistPerson(uid),
           },
         );
       }
@@ -4863,7 +4889,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
           onGift={(uid) => (setGiftTo(uid), setGiftOpen(true))}
           onMention={mention}
           onReport={peopleActions.report}
-          onManage={person.manage}
+          onManage={person.manage ?? (canManageOffSeat(person.uid) ? () => manageOffSeat(person.uid) : undefined)}
         />
       )}
       {moving && (
