@@ -365,7 +365,7 @@ async function walletCall(req, url) {
   if (w.action === 'debit') return debit(p, s, w);
   if (w.action === 'credit') return credit(p, s, w);
   if (w.action === 'rollback') return rollback(p, s, w);
-  const u = (await db.query('SELECT id, name, role, coins, game_coins, birth_date, deleted_at FROM users WHERE id = $1', [s.user_id])).rows[0];
+  const u = (await db.query('SELECT id, name, role, public_no, coins, game_coins, birth_date, deleted_at FROM users WHERE id = $1', [s.user_id])).rows[0];
   if (w.action === 'balance') return { ok: true, balance: await balanceOf(db, u), currency: CURRENCY };
   // authenticate: the launch's player, while the token and the game are open.
   if (!s.live) throw fail(403, 'token_expired');
@@ -412,7 +412,8 @@ async function tinguCall(req, p, op) {
     const s = (await db.query(`SELECT ${SESSION_COLS} FROM game_sessions s JOIN provider_games g ON g.id = s.game WHERE s.token_hash = $1 AND s.provider = $2`, [sha(t.token), p.id])).rows[0];
     if (!s || s.game_code !== t.gameCode) throw fail(403, 'token_invalid');
     if (!s.live) throw fail(403, 'token_expired');
-    const u = (await db.query('SELECT id, name, role, coins, game_coins, game_cents, deleted_at FROM users WHERE id = $1', [s.user_id])).rows[0];
+    // public_no: a Test hesapları account plays a Yalnız yöneticiler game (openTo), here as at the launch and the bets.
+    const u = (await db.query('SELECT id, name, role, public_no, coins, game_coins, game_cents, deleted_at FROM users WHERE id = $1', [s.user_id])).rows[0];
     if (await blocked(db, u)) throw fail(403, 'player_blocked');
     const id = await playerNum(db, p.id, u.id);
     if (id !== t.userNum) throw fail(403, 'token_invalid');
