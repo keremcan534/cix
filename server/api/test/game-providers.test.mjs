@@ -151,6 +151,9 @@ describe('API oyunları: kurallar', () => {
     assert.throws(() => validate('provider_max_bet', 0), /1–1\.000\.000/);
     assert.throws(() => validate('provider_max_win_x', 10_001));
     assert.throws(() => validate('provider_max_win_x', 2.5));
+    assert.deepEqual([DEFAULTS.games_provider_fee_pct, REGISTRY.games_provider_fee_pct.group], [12, 'API oyunları'], 'TingU komisyonu %12');
+    assert.throws(() => validate('games_provider_fee_pct', 51));
+    assert.throws(() => validate('games_provider_fee_pct', -1));
     assert.equal(isBig('provider_max_bet', 10_000, 20_000), true);
     assert.equal(isBig('provider_max_bet', 10_000, 5_000), false);
     assert.equal(isBig('provider_max_win_x', 500, 1_000), true);
@@ -654,6 +657,8 @@ describe('API oyunları sunucuda', () => {
       stakes: stakes / 100,
       payouts: payouts / 100,
       net: (stakes - payouts) / 100,
+      fee: stakes > payouts ? Math.round((stakes - payouts) * 0.12) / 100 : 0,
+      kept: (stakes - payouts - (stakes > payouts ? Math.round((stakes - payouts) * 0.12) : 0)) / 100,
       rtp: Math.round((payouts * 1000) / stakes) / 10,
       wins: rows.filter((x) => x.kind === 'credit' && Number(x.c) > 0).length,
       refunds: rows.filter((x) => x.kind === 'rollback' && Number(x.c) > 0).length,
@@ -662,6 +667,20 @@ describe('API oyunları sunucuda', () => {
     });
     assert.ok(r.totals.stakes > 0 && r.totals.refunds > 0 && r.totals.refused > 0);
     assert.equal(r.test.stakes, 0, 'test hesabı listesi boş');
+    // TingU's share (Canlı ayarlar › games_provider_fee_pct, 12 % by default) of what stayed; none of a loss.
+    assert.equal(r.feePct, 12);
+    for (const x of [r.totals, ...r.days, ...r.games, ...r.top]) {
+      assert.equal(x.fee, x.net > 0 ? Math.round(x.net * 12) / 100 : 0, JSON.stringify(x));
+      assert.equal(Math.round((x.fee + x.kept) * 100), Math.round(x.net * 100));
+    }
+    await setLive({ games_provider_fee_pct: 20 });
+    try {
+      const f = await sum();
+      assert.equal(f.feePct, 20);
+      assert.equal(f.totals.fee, r.totals.net > 0 ? Math.round(r.totals.net * 20) / 100 : 0);
+    } finally {
+      await setLive({ games_provider_fee_pct: null });
+    }
     // Today is one day; the games and the day add up to the total; the report says the same for today.
     assert.deepEqual(r.days.map((d) => d.stakes), [r.totals.stakes]);
     assert.match(r.days[0].day, /^\d{4}-\d{2}-\d{2}$/);

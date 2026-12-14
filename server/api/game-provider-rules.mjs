@@ -274,4 +274,16 @@ export const GAME_API_AMOUNTS = Object.freeze({
     help: 'Bir turun bütün kazançları o turda harcanan jetonun en çok bu kadar katı olabilir; fazlası reddedilir. Sağlayıcının anahtarı çalınsa bile bundan fazla jeton yazılamaz. Yükseltmek iki kez onay ister.',
     text: (a, b) => `Oyunlarda bir turun kazancı en çok harcananın ${a} → ${b} katı.`,
   },
+  // Owners, 14 Dec 2026: the provider takes a share of what stays with us (stakes − wins), never of a loss. Only the
+  // panel's games summary reads it (Oyun kazancı: Kalan, sağlayıcı payı, Bize kalan); no money moves by it.
+  games_provider_fee_pct: {
+    group: GAME_API_GROUP,
+    field: 'gamesProviderFeePct',
+    label: 'Oyunlar: sağlayıcı (TingU) komisyonu',
+    default: 12,
+    bounds: { min: 0, max: 50, step: 1 },
+    unit: '%',
+    help: 'Oyun sağlayıcının net oyun gelirinden aldığı pay. Net oyun geliri bahisler eksi kazançlardır; eksiye düşerse pay yoktur. Panelde Oyun kazancı karesi Bize kalanı bu payı düşerek gösterir.',
+    text: (a, b) => `Oyun sağlayıcının payı %${a} → %${b}.`,
+  },
 });
