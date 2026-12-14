@@ -69,6 +69,10 @@ işlemleri ve sağlayıcıya verilen oyuncu numarasını taşır. Hesap silininc
   `shareScreenShot` yok sayılır. Uygulama → oyun: `recharge_end()`, `application_enter_background()`,
   `application_enter_foreground()`.
 - Yeni APK gerekir (uygulamada OTA yok). Eski APK'lar oyunları görmez.
+- **Kazanç duyurusu** (14 Aralık 2026): tek seferde en az 10.000 jeton (panel: Hediye ve mağaza › Kazanç duyurusu ›
+  Oyun kazancı) ödenen kazanç bütün odalarda küçük bir bantla duyurulur: kazananın adı, oyunun adı ve **kendi ikonu**,
+  kazanç ve turun bahsi biliniyorsa kat. Tekrar gelen aynı çağrı duyurulmaz; test hesaplarınınki hiç duyurulmaz.
+  Ayrıntı: [`HEDIYE_YONETIMI.md`](HEDIYE_YONETIMI.md) › Kazanç duyurusu.
 
 ## Henüz açık olanlar (TingU'ya sorulacak)
 

@@ -37,6 +37,7 @@ import { DEFAULT_ROCKET, PRIZE_ITEM_KINDS, ROCKET_LIMITS, checkRocket, isRocketE
 import { liveKitName } from './rooms.mjs';
 import { allShopItems, shopItem } from './shop-items.mjs';
 import { creditCoins } from './wallet.mjs';
+import { announceRocket } from './win-news.mjs';
 
 const positive = (v, d) => {
   const n = Number(v ?? d);
@@ -250,6 +251,8 @@ export async function launchRockets(roomId, launched) {
   for (const x of launched) {
     try {
       await roomPacket(liveKitName(roomId), { type: 'rocket', event: 'launch', level: x.level, launch: x.id });
+      // Every room hears of it (Kazanç duyurusu, win-news.mjs; owners 14 Dec 2026). Not awaited.
+      void announceRocket({ roomId, launch: x.id, level: x.level });
       const done = await settleLaunch(x.id);
       if (done) await announcePaid(done);
     } catch (e) {

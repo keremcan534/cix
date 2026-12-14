@@ -61,6 +61,7 @@ Sahibin kararları:
   - Efektler kapalıysa gösteri olmaz.
   - "Hareketi azalt" açıksa yalnız yazı çıkar.
 - Roketin resmi şimdilik Roket hediyesinin resmi; her seviyenin rengi farklı. Beş seviyenin kendi resmi çizilecek ([`GORSEL_URETIM_LISTESI.md`](GORSEL_URETIM_LISTESI.md) §26).
+- Bir odada roket patlayınca **bütün odalarda** küçük bir bant çıkar: "Müzik Kulübü odasında 3. seviye roket patladı 🚀 · Lv.3 ›", dokununca o odaya gider (14 Aralık 2026; panelde Hediye ve mağaza › Kazanç duyurusu › Patlayan oda roketi). Şifreli, üyelere özel ya da dinlenen odanın roketi duyurulmaz. Ayrıntı: [`HEDIYE_YONETIMI.md`](HEDIYE_YONETIMI.md) › Kazanç duyurusu.
 
 ## Eski APK'lar
 

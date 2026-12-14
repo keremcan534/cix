@@ -320,6 +320,54 @@ adresi; oda dışı gönderim duyurulmaz; şifreli, özel ve dinlenen odada ve "
 gitmez; aralık ve ×N toplama), `app/tests/global-gift.test.ts` (yönelme eki, olayın
 okunması, bozuk olay, cümle, engel, katalog işaretleri, bant sırası).
 
+## Kazanç duyurusu (14 Aralık 2026)
+
+Sahipler: "Evet, geri getir" ve "bu bantta odalarda patlayan roket bildirimleri de olsun". Eskiden (Güncelleme 5) olan,
+1 Aralık oyun temizliğinde silinen bant geri geldi: biri Şanslı hediyede ya da bir oyunda büyük kazanınca, ya da bir
+odanın roketi patlayınca, uygulaması açık herkesin **bulunduğu odada** üstte küçük bir bant çıkar. Sunucu:
+`server/api/win-news.mjs` (ayarlar `win-news-rules.mjs`, hat `live-line.mjs` `lineWin`); uygulama:
+`app/src/lib/win-news-core.ts`, `app/src/lib/live/win-news.ts`, `app/src/lib/broadcast.ts`,
+`app/src/components/fx/win-banner.tsx`.
+
+| Konu | Karar |
+| --- | --- |
+| Görünüm | Sahipler Codex'in çizimlerinden seçti: kazanç **Gece madalyonu** (gece moru, ince altın çerçeve, köşelerde ışıltı, ortada altın madalyonda kat), roket **Gece ışığı** (gece mavisi, o seviyenin uygulamadaki kendi roketi, Lv rozeti). Sonra "çok büyük ve kalın, daha şirin olsun" dendi: tek, ince bir hap (~38 pt, en çok 300 pt geniş), koltuklar görünür kalır. ~3,5 sn (roket ~4 sn) durur |
+| Şanslı kazancı | "Deniz kazandı! · Altın Nal · ×100 · +50.000" ve hediyenin resmi. Bir gönderimin en büyük katı ve toplam kazancı |
+| Oyun kazancı | "Ayşe kazandı! · Yıldız Slot · +250.000" ve sağda altın çerçevede **oyunun kendi ikonu** (panelde Oyunlar'daki ikon; yoksa kumanda). Tek seferde ödenen kazanç; o turun bahsi biliniyorsa kat = kazanç / bahis (×2 ve üstüyse gösterilir, altındaysa madalyon hiç çıkmaz) |
+| Roket | "Müzik Kulübü odasında · 3. seviye roket patladı 🚀 · Lv.3 ›". Dokununca o odaya gider (oda ekranı mevcut odadan çıkmadan önce sorar). Şifreli, üyelere özel ya da dinlenen odanın roketi duyurulmaz |
+| Kim görür | Kazananın profil ülkesindekiler (roket: oda sahibinin ülkesi); boş ülke TR. Kazananın kendisi de görür. Kazananla engeli olan görmez |
+| İsim | Gizlilik › "Adım genel duyurularda görünmesin" açıksa "Bir kullanıcı" yazar, fotoğrafı ve oda adı gitmez |
+| Oda adı | Şanslı kazancında oda adı global hediyedeki kuralla gider (herkesin girebildiği açık oda, "Bulunduğum odayı göster" açık). Oyunlar odada oynanmadığı için oda adı yok |
+| Test hesapları | Canlı ayarlar › Test hesapları'ndaki ID'lerin kazançları **hiç duyurulmaz** |
+| Sıra | Aynı anda tek bant. Global hediye bekleyen kazançların önüne geçer (gösterilenin önüne geçmez). En çok 6 bekler; dolunca önce en eski bekleyen kazanç düşer. Sırası geldiğinde 30 sn'den eskiyse atlanır. Bekleyen aynı kişinin aynı hediyedeki (ya da oyundaki) kazançları birleşir: jeton toplanır, en büyük kat kalır |
+| Nerede | Odalarda (global hediye bandıyla aynı yerde, odanın üst çubuğunun altında), eskisi gibi. Oda dışındaki ekranlarda çıkmaz: 30 sn içinde bir odaya giren onu görür |
+| Hareket | Ayarlar › "Hareketi azalt" açıkken parıltı, nabız ve ışıltı yok, yalnız yumuşak geçiş |
+
+**Panel:** Hediye ve mağaza › Hediyeler › **Kazanç duyurusu** (yeni sayfa):
+
+| Ayar | Varsayılan |
+| --- | --- |
+| Kazanç duyurusu (hepsi) | Açık |
+| Şanslı hediye kazancı: en az kat | 50 |
+| Şanslı hediye kazancı: en az kazanç | 10.000 jeton |
+| Oyun kazancı (aç/kapa) · tek seferde en az | Açık · 10.000 jeton |
+| Patlayan oda roketi (aç/kapa) · en az seviye | Açık · 1 |
+
+Şanslı'nın iki eşiği birlikte aranır: kat ne kadar nadir olduğunu, jeton ne kadar büyük olduğunu söyler; böylece ucuz
+Şans Yoncası'nın ×200'ü (4.000 jeton) kendi odasında kalır, Altın Nal ×50 (25.000) bütün odalara gider. **Odanın
+kendi şeridi ayrıdır:** Şanslı hediye ayarı › "Duyuru çarpanı" (50x) yalnız kazancın olduğu odadaki kısa şeridi
+yönetir; ikisi ayrı ayarlanır (biri odanın küçük haberi, öteki herkesin).
+
+**Eski APK'lar:** canlı hattı `?wins=1` ile açmazlar, bandı hiç görmezler (bilmedikleri bir olayı "her şeyi yeniden oku"
+sayarlardı); başka bir şey değişmez. Eski APK'dan yapılan kazanç ve roket yeni uygulamalara duyurulur. Bant için
+**sunucu güncellemesi + yeni APK** gerekir.
+
+**Testler:** `server/api/test/win-news.test.mjs` (eşikler, ana anahtar, gizli ad, engel, başka ülke, test hesabı, oda
+adı, şifreli oda, roket ve roket anahtarı, eski hat almaz), `server/api/test/game-providers.test.mjs` "kazanç
+duyurusu" (oyun adı ve ikonu, kat, tekrar çağrı duyurulmaz, eşik, oyun anahtarı, test hesabı),
+`app/tests/win-news.test.ts` (olayın okunması, bozuk olay, sözler, bir kez, birleştirme, global hediye önceliği, en çok 6,
+bayat).
+
 ## Telefona nasıl gider
 
 - `GET /api/catalog` `gifts`: yöneticinin rafta olan hediyeleri **önce**, `custom: true`, `emoji` ve `icon` (bu sunucunun

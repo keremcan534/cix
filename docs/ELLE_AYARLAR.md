@@ -120,6 +120,24 @@ yayıncı, şart tutmazsa 5 puan düşüş, 90 gün pasif yayıncı) Canlı ayar
 
 Kapatınca pist bütün odalardan birkaç saniyede kalkar, çalan müzik sürer. Ayrıntı: [`DANS_PISTI.md`](DANS_PISTI.md).
 
+## Kazanç duyurusu (14 Aralık 2026)
+
+Panelde: Hediye ve mağaza › Hediyeler › Kazanç duyurusu.
+
+| Grup | Ayar | Varsayılan |
+| --- | --- | --- |
+| Kazanç duyurusu | Kazanç duyurusu (1 açık, 0 kapalı) | 1 |
+| Kazanç duyurusu | Kazanç duyurusu: Şanslı en az kat | 50 |
+| Kazanç duyurusu | Kazanç duyurusu: Şanslı en az kazanç | 10.000 jeton |
+| Kazanç duyurusu | Kazanç duyurusu: oyunlar (1 açık, 0 kapalı) | 1 |
+| Kazanç duyurusu | Kazanç duyurusu: oyunda en az kazanç | 10.000 jeton |
+| Kazanç duyurusu | Kazanç duyurusu: oda roketi (1 açık, 0 kapalı) | 1 |
+| Kazanç duyurusu | Kazanç duyurusu: roket en az seviye | 1 |
+
+- Büyük Şanslı ve oyun kazançları ile patlayan oda roketleri bütün odalarda küçük bir bantla duyurulur. Test
+  hesaplarının kazançları duyurulmaz. Odanın kendi Şanslı şeridi ayrıdır (Şanslı hediye ayarı › Duyuru çarpanı).
+  Ayrıntı: [`HEDIYE_YONETIMI.md`](HEDIYE_YONETIMI.md) › Kazanç duyurusu.
+
 ## Global hediye (19 Kasım, Güncelleme 7 madde 12)
 
 | Grup | Ayar | Varsayılan |

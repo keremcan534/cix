@@ -22,6 +22,7 @@ import { checkRoomInvites } from '@/lib/live/room-social';
 import { lineOpen, onLine, startLiveLine } from '@/lib/live/live-line';
 import { refreshVisitors, visitLineNotice } from '@/lib/live/visitors';
 import { takeGlobalGiftEvent } from '@/lib/live/global-gift';
+import { takeWinEvent } from '@/lib/live/win-news';
 import { pollMessages } from '@/lib/live/messages';
 import { loadPrivacy } from '@/lib/live/privacy';
 import { refreshSpendLimit } from '@/lib/live/spend-limit';
@@ -220,6 +221,8 @@ export function LiveSync() {
       }
       // A global gift of my country (lib/live/global-gift): a banner and a chat line, nothing to read again.
       if (takeGlobalGiftEvent(e)) return;
+      // A big win or a rocket launch somewhere (lib/live/win-news): a banner, nothing to read again.
+      if (takeWinEvent(e)) return;
       // News the screens read on their own (calls, read receipts, the room rocket): nothing to read again here.
       if (e.type === 'call' || e.type === 'message_read' || e.type === 'rocket') return;
       // The family chat changed (server/api/family-chat.mjs): its own screen reads it again; nothing else to read.
