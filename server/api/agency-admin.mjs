@@ -9,7 +9,7 @@
 //        | roles | staff | appeals | report | bd-report
 //   POST /api/admin/agency/create | decide | status | rename | rate | tier | parent | assign | settings
 //        | performance/run | commissions/run | income | commissions/reverse | reclaim | penalty | penalty/cancel
-//        | penalty-types | adjust | periods/close
+//        | penalty-types | adjust | periods/close | owner
 //        | payouts/decide | transfers/decide | roles | staff/set | staff/remove | bd | ops-score
 //        | violation | appeals/decide | simulate | jobs/run
 import { HttpError, PLAN_PER_CALL, REF, UUID, auth, clientIp, db, env, liveBan, publicNoOf, readJson, text, tx } from './core.mjs';
@@ -466,7 +466,7 @@ export const agencyAdminRoutes = {
              WHERE sc.agency_id = a.id AND pr.dry_run = false ORDER BY sc.run_id DESC LIMIT 1) z) AS perf,
          (SELECT b.bd_id FROM bd_assignments b WHERE b.agency_id = a.id AND b.ended_at IS NULL) AS bd_id,
          (SELECT row_to_json(z) FROM (SELECT bu.name, bu.public_no::text AS no FROM bd_assignments b JOIN users bu ON bu.id = b.bd_id WHERE b.agency_id = a.id AND b.ended_at IS NULL LIMIT 1) z) AS bd_user,
-         u.public_no AS owner_no,
+         u.public_no AS owner_no, u.deleted_at IS NOT NULL AS owner_deleted,
          (SELECT row_to_json(z) FROM (SELECT ro.id, ro.title, ru.public_no::text AS no FROM rooms ro JOIN users ru ON ru.id = ro.owner WHERE ro.id = a.room_id AND ro.closed_at IS NULL) z) AS room
        FROM agencies a LEFT JOIN users u ON u.id = a.owner_id
       WHERE a.status IN ('approved', 'suspended', 'pending', 'draft') ORDER BY a.level, a.name LIMIT 5000`,
@@ -507,6 +507,8 @@ export const agencyAdminRoutes = {
         bdName: a.bd_user?.name ?? null,
         bdNo: a.bd_user?.no ?? null,
         ownerNo: a.owner_no === null || a.owner_no === undefined ? null : String(a.owner_no),
+        // Sahibini değiştir (14 Dec 2026): the owner deleted their account (the panel offers the change).
+        ownerDeleted: a.owner_deleted === true,
         // Its own room (owners, 25 Nov 2026), while open: { id, title, no }.
         room: a.room ?? null,
       });
@@ -621,7 +623,7 @@ export const agencyAdminRoutes = {
     if (q.get('pendingWith')) where.push(`a.pending_with = $${vals.push(q.get('pendingWith'))}`);
     if (q.get('q')) where.push(`(a.name ILIKE $${vals.push(`%${q.get('q')}%`)} OR a.code = upper($${vals.length}))`);
     const r = await db.query(
-      `SELECT a.*, u.name AS owner_name, p.name AS parent_name FROM agencies a LEFT JOIN users u ON u.id = a.owner_id LEFT JOIN agencies p ON p.id = a.parent_id
+      `SELECT a.*, u.name AS owner_name, u.public_no::text AS owner_no, u.deleted_at IS NOT NULL AS owner_deleted, p.name AS parent_name FROM agencies a LEFT JOIN users u ON u.id = a.owner_id LEFT JOIN agencies p ON p.id = a.parent_id
         ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY a.created_at DESC LIMIT 300`,
       vals,
     );
@@ -634,7 +636,7 @@ export const agencyAdminRoutes = {
         status: a.status,
         pendingWith: a.pending_with,
         parent: a.parent_id ? { id: a.parent_id, name: a.parent_name } : null,
-        owner: a.owner_id ? { id: a.owner_id, name: a.owner_name } : null,
+        owner: a.owner_id ? { id: a.owner_id, name: a.owner_name, no: a.owner_no ?? null, deleted: a.owner_deleted === true } : null,
         country: a.country,
         region: a.region,
         contact: { name: a.contact_name, phone: a.contact_phone, email: a.contact_email },
@@ -772,6 +774,117 @@ export const agencyAdminRoutes = {
       await audit(c, x.u.id, 'agency.rename', 'agency', a.id, { before: { name: a.name }, after: { name } });
       return { name };
     });
+  },
+
+  /**
+   * Sahibini değiştir (owners, 14 Dec 2026): { id, ownerNo, note, resetBalance = true } links the agency to another
+   * account, as when its owner deleted their account and opened a new one. The agency stays as it is (code,
+   * streamers, level, parent and sub-agencies, assistants, ledger history); only agencies.owner_id moves. Refused: a
+   * closed or rejected agency, an unknown or deleted account, the same owner, a person who owns another open agency,
+   * streams in one now or is an agency assistant now, and while a payout of the agency waits (it goes to the owner).
+   * The agency's room moves with it: rooms.owner is the new account (the room's ID is its owner's), opened again if it
+   * closed with the old account, and neither account keeps a Yönetici row in it; refused when the new account has
+   * another open room. resetBalance (agencies.ledger as well): the unpaid commission the old owner earned is zeroed by
+   * 'adjustment' rows, period by period (closed periods' money, fines included, in the newest closed period), so
+   * neither "Çekilebilir" nor "Hesaplanıyor" carries it to the new owner. agency_audit and audit_events keep it.
+   */
+  async 'POST /api/admin/agency/owner'(req) {
+    const b = await readJson(req);
+    const ip = clientIp(req);
+    const done = await tx(async (c) => {
+      const x = await center(c, req, 'agencies.manage');
+      const reset = b.resetBalance !== false;
+      if (reset) await needPlatform(c, x.acc, 'agencies.ledger', req.url);
+      const a = await agencyRow(c, uuid(b.id, 'ajans'), true);
+      if (reset) await notOwnAgency(c, x.u, a.id);
+      if (['closed', 'rejected'].includes(a.status)) throw new HttpError(409, 'Kapalı ya da reddedilmiş ajansın sahibi değişmez');
+      const note = reasonOf(b.note);
+      const who = await whoIs(String(b.ownerNo ?? '').trim(), c);
+      if (!who) throw new HttpError(404, 'Bu ID’de açık bir hesap yok');
+      const to = (await c.query('SELECT id, name, public_no FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [who.id])).rows[0];
+      if (!to) throw new HttpError(404, 'Bu ID’de açık bir hesap yok');
+      if (to.id === a.owner_id) bad('Bu hesap zaten ajansın sahibi');
+      const owns = await c.query("SELECT name FROM agencies WHERE owner_id = $1 AND id <> $2 AND status IN ('draft', 'pending', 'approved', 'suspended')", [to.id, a.id]);
+      if (owns.rowCount) throw new HttpError(409, `Bu hesap zaten ${owns.rows[0].name} ajansının sahibi`);
+      const streams = await c.query('SELECT g.name FROM agency_streamers s JOIN agencies g ON g.id = s.agency_id WHERE s.streamer_id = $1 AND s.ended_at IS NULL', [to.id]);
+      if (streams.rowCount) throw new HttpError(409, `Bu hesap şu an ${streams.rows[0].name} ajansında yayıncı: önce oradan ayrılmalı`);
+      const assists = await c.query('SELECT g.name FROM agency_assistants s JOIN agencies g ON g.id = s.agency_id WHERE s.user_id = $1 AND s.ended_at IS NULL', [to.id]);
+      if (assists.rowCount) throw new HttpError(409, `Bu hesap şu an ${assists.rows[0].name} ajansında asistan: önce asistanlıktan çıkarılmalı`);
+      if ((await c.query("SELECT 1 FROM agency_payouts WHERE agency_id = $1 AND status IN ('pending', 'ready')", [a.id])).rowCount)
+        throw new HttpError(409, 'Ajansın bekleyen bir ödeme talebi var: ödeme eski sahibe gider. Önce onu sonuçlandırın (Ödemeler).');
+      const from = a.owner_id ? (await c.query('SELECT id, name, public_no, deleted_at FROM users WHERE id = $1', [a.owner_id])).rows[0] : null;
+
+      // The room: the new account owns it; opened again if it closed with the old account.
+      let room = null;
+      if (a.room_id) {
+        const r = (await c.query('SELECT id, owner, closed_at FROM rooms WHERE id = $1 FOR UPDATE', [a.room_id])).rows[0];
+        const other = await openRoomOf(to.id, c);
+        if (other && other.id !== a.room_id)
+          throw new HttpError(409, `Yeni hesabın açık bir odası var (${other.title}): ajansın odası ona geçemez. O odayı kapatın ya da sonra Oda bağla ile onu bağlayın.`);
+        await c.query('UPDATE rooms SET owner = $2, closed_at = NULL WHERE id = $1', [r.id, to.id]);
+        // No Yönetici row for the new owner (the owner outranks it) nor the old one (no rank left in the room).
+        const staff = await c.query('DELETE FROM room_admins WHERE room_id = $1 AND user_id = ANY($2::uuid[])', [r.id, [to.id, r.owner]]);
+        // The list pin is the owner's (room-rank.mjs): it follows the room when the new account has none.
+        await c.query('UPDATE room_rank_pins SET owner = $2 WHERE owner = $1 AND NOT EXISTS (SELECT 1 FROM room_rank_pins WHERE owner = $2)', [r.owner, to.id]);
+        room = { id: r.id, reopened: r.closed_at !== null, fromOwner: r.owner, staffRemoved: staff.rowCount };
+      }
+
+      // The new owner holds every agency permission: their staff rows in it end.
+      await c.query('UPDATE staff_assignments SET revoked_at = now(), revoked_by = $3 WHERE agency_id = $1 AND user_id = $2 AND revoked_at IS NULL', [a.id, to.id, x.u.id]);
+      await c.query('UPDATE agencies SET owner_id = $2 WHERE id = $1', [a.id, to.id]);
+
+      // The old owner's unpaid commission, zeroed bucket by bucket (agency-lib.mjs balances).
+      let zeroed = 0;
+      const rows = [];
+      if (reset) {
+        const ledgerNote = (from?.deleted_at ? 'Eski sahip hesabı silindi' : 'Sahip değişti: eski sahibin bakiyesi sıfırlandı').slice(0, 300);
+        const sums = (
+          await c.query(
+            `SELECT CASE WHEN ap.period IS NOT NULL OR l.penalty_id IS NOT NULL THEN NULL ELSE l.period END AS open_period, sum(l.amount) AS s,
+                    max(l.penalty_id) AS penalty, max(l.period) FILTER (WHERE l.penalty_id IS NOT NULL) AS penalty_period
+               FROM agency_ledger l LEFT JOIN agency_periods ap ON ap.period = l.period
+              WHERE l.agency_id = $1 AND l.payout_id IS NULL GROUP BY 1`,
+            [a.id],
+          )
+        ).rows;
+        const stamp = Date.now();
+        for (const s of sums) {
+          const sum = e4(s.s);
+          if (sum === 0) continue;
+          let period = s.open_period;
+          let penalty = null;
+          if (period === null) {
+            // Payable money goes back in the newest closed period; with none closed yet (only fines), on the fine.
+            period = (await c.query('SELECT period FROM agency_periods ORDER BY closed_at DESC LIMIT 1')).rows[0]?.period ?? null;
+            if (period === null) [period, penalty] = [s.penalty_period, Number(s.penalty)];
+          }
+          await c.query("INSERT INTO agency_ledger (agency_id, kind, amount, ref, period, note, created_by, penalty_id) VALUES ($1,'adjustment',$2,$3,$4,$5,$6,$7)", [
+            a.id,
+            fmt4(-sum),
+            `sahip:${stamp}:${period}`,
+            period,
+            ledgerNote,
+            x.u.id,
+            penalty,
+          ]);
+          zeroed += sum;
+          rows.push({ period, amount: d4(-sum / 1e4) });
+        }
+      }
+
+      const before = { owner: from ? { id: from.id, no: from.public_no === null ? null : String(from.public_no), deleted: !!from?.deleted_at } : null };
+      const after = { owner: { id: to.id, no: to.public_no === null ? null : String(to.public_no) }, room, resetBalance: reset, zeroed: d4(zeroed / 1e4), rows };
+      await notice(c, a.id, 'owner', 'Ajansın sahibi değişti', `Yeni sahip: ${to.name}`);
+      await audit(c, x.u.id, 'agency.owner', 'agency', a.id, { before, after, reason: note });
+      await c.query("INSERT INTO audit_events (actor, action, target, detail, ip) VALUES ($1, 'agency.owner_change', $2, $3, $4)", [
+        x.u.id,
+        to.id,
+        JSON.stringify({ agency: a.id, before, after, note, ...panelDetail(x.u) }),
+        ip,
+      ]);
+      return { owner: { id: to.id, name: to.name, no: after.owner.no }, room: room && { id: room.id, reopened: room.reopened }, zeroed: d4(zeroed / 1e4) };
+    });
+    return done;
   },
 
   /** A manual rate correction: from now or a future date, with a reason; optionally held from the engine. */
