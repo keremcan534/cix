@@ -12,7 +12,7 @@ import { Art, type ArtName } from '@/components/Art';
 import { FloatIcon } from '@/components/fx/float';
 import { SCENES } from '@/components/fx/scenes';
 import { Backdrop, DepthCard, EdgeLight, Glass, Gloss, PressableScale, Shine, StillRow, glow } from '@/components/fx/surface';
-import { LUXE_ROUND, LuxeFace, luxeMinWidth } from '@/components/luxe-face';
+import { LuxeFace, luxeMinWidth, useLuxeRound } from '@/components/luxe-face';
 import { icon3dSource } from '@/components/Icon3D';
 import { SimilarityChip } from '@/components/similarity';
 import { Avatar, Button } from '@/components/ui';
@@ -48,6 +48,7 @@ import { openEvents } from '@/components/events/open';
 import { myRoomMark, myRoomRows, type MyRoomRow } from '@/lib/room-follow';
 import { tasksDot } from '@/lib/task-center';
 import { TAB_BAR_HEIGHT, ThemeScope, fonts, makeStyles, useTheme } from '@/theme';
+import { inTone } from '@/lib/tone';
 import { Photo } from '@/components/photo';
 import { RoomCardSkeleton, Skeletons } from '@/components/fx/skeleton';
 
@@ -81,7 +82,8 @@ export default function RoomsScreen() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [headerH, setHeaderH] = useState(64);
   const insets = useSafeAreaInsets();
-  const { colors } = useTheme();
+  const { colors, tone } = useTheme();
+  const luxeRound = useLuxeRound();
   const styles = useStyles();
 
   // Live mode (test APK): only the rooms real people opened on our server; the demo rooms and people stay out.
@@ -257,8 +259,8 @@ export default function RoomsScreen() {
 
       <View style={[styles.fab, { bottom: TAB_BAR_HEIGHT + insets.bottom + 18 }]}>
         <PressableScale to={0.9} onPress={() => router.push('/oda/yeni')} accessibilityLabel="Oda oluştur">
-          <View style={[styles.fabInner, glow('rgba(255,95,162,0.5)', 14, 4)]}>
-            <Image source={LUXE_ROUND} style={[StyleSheet.absoluteFill, { width: '100%', height: '100%' }]} resizeMode="contain" accessibilityIgnoresInvertColors />
+          <View style={[styles.fabInner, glow(inTone(tone, 'rgba(255,95,162,0.5)'), 14, 4)]}>
+            <Image source={luxeRound} style={[StyleSheet.absoluteFill, { width: '100%', height: '100%' }]} resizeMode="contain" accessibilityIgnoresInvertColors />
             <Ionicons name="add" size={30} color="#fff" />
           </View>
         </PressableScale>
