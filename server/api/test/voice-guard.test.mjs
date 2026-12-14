@@ -299,7 +299,9 @@ describe('Ses hakları', () => {
     await refused(call('POST', '/api/rooms/seat', { room, action: 'take', seat: 3 }, b.session), 409, /dolu/);
     await ok(call('POST', '/api/rooms/seat', { room, action: 'lock', seat: 5 }, owner.session), 'kilitle');
     await refused(call('POST', '/api/rooms/seat', { room, action: 'take', seat: 5 }, b.session), 409, /kilitli/);
+    await ok(call('POST', '/api/rooms/update', { id: room, rules: { ownerSeatOnly: true } }, owner.session), '1. koltuk yalnız bana');
     await refused(call('POST', '/api/rooms/seat', { room, action: 'take', seat: 0 }, b.session), 400, /oda sahibine/);
+    await ok(call('POST', '/api/rooms/update', { id: room, rules: { ownerSeatOnly: false } }, owner.session), 'herkese açık');
     await refused(call('POST', '/api/rooms/seat', { room, action: 'take', seat: 2 }, owner.session), 409, /bağlan/);
     assert.equal(updatesOf(from, b).length, 0);
 

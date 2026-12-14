@@ -11,6 +11,7 @@ import { userById } from '@/data/mock';
 import { ROOM_LAYOUTS, ROOM_MODES, type ModeId, type RoomFeature, type RoomLayout } from '@/data/room-layouts';
 import { getRoom, isOnline, resize, roleOf, setLocks, type Result, type RoomLive } from '@/lib/room-presence';
 import { YT_ERRORS, parseYouTubeUrl } from '@/lib/youtube';
+import { freeMic } from '@/lib/crown-seat';
 
 export type PlaybackStatus = 'playing' | 'paused' | 'ended' | 'error';
 /** The room's one shared player. `position` (seconds) is where the video was at `updatedAt` (ms). */
@@ -150,19 +151,23 @@ export const canManageStage = (roomId: string, actorId: string) => stagePermissi
 export const seatsOutside = (r: RoomLive, capacity: number) =>
   r.seats.map((uid, index) => ({ uid, index })).filter((s): s is { uid: string; index: number } => !!s.uid && s.index >= capacity);
 /**
- * Where the people beyond a smaller capacity go: its free, unlocked mics in order, the owner like anyone else (mic 1 is
- * kept for them). Null when there aren't enough. Empty: nobody sits beyond it.
+ * Where the people beyond a smaller capacity go: its free, unlocked mics in order, the owner like anyone else. The
+ * crowned mic 1 goes to the owner first, to anyone else last and only when `crown` (lib/crown-seat: the owner doesn't
+ * keep it). Null when there aren't enough. Empty: nobody sits beyond it.
  */
-export function planInside(seats: (string | null)[], locked: number[], capacity: number, hostId: string): { uid: string; seat: number }[] | null {
+export function planInside(seats: (string | null)[], locked: number[], capacity: number, hostId: string, crown = false): { uid: string; seat: number }[] | null {
   const free = Array.from({ length: capacity }, (_, i) => i).filter((i) => !seats[i] && !locked.includes(i));
   const plan: { uid: string; seat: number }[] = [];
-  for (const uid of seats.slice(capacity)) {
-    if (!uid) continue;
-    const k = free.findIndex((i) => i !== 0 || uid === hostId);
+  const beyond = seats.slice(capacity).filter((uid): uid is string => !!uid);
+  // The owner first, so mic 1 is theirs before anyone else is given it.
+  for (const uid of [...beyond.filter((u) => u === hostId), ...beyond.filter((u) => u !== hostId)]) {
+    const others = free.findIndex((i) => i !== 0);
+    const k = uid === hostId ? (free.length ? 0 : -1) : others >= 0 ? others : crown ? free.indexOf(0) : -1;
     if (k < 0) return null;
     plan.push({ uid, seat: free.splice(k, 1)[0] });
   }
-  return plan;
+  // In the order they sit (the moves are sent one by one).
+  return beyond.map((uid) => plan.find((p) => p.uid === uid)!);
 }
 /** A capacity change is refused while anyone sits beyond the new limit: nobody is moved off a mic silently. */
 export function checkCapacity(roomId: string, capacity: number): Result {
@@ -289,8 +294,9 @@ export function slotStates(r: RoomLive, micOff: (uid: string) => boolean): { sta
   );
   for (const inv of [...r.invites].reverse()) {
     if (inv.status !== 'pending') continue;
-    const asked = inv.seat !== undefined && inv.seat > 0 && out[inv.seat]?.state === 'empty' ? inv.seat : -1;
-    const seat = asked >= 0 ? asked : out.findIndex((x, i) => i > 0 && x.state === 'empty');
+    const asked = inv.seat !== undefined && inv.seat >= 0 && out[inv.seat]?.state === 'empty' ? inv.seat : -1;
+    // An invite to any mic: the one it will take (lib/crown-seat freeMic, mic 1 last).
+    const seat = asked >= 0 ? asked : freeMic(out.map((x) => (x.state === 'empty' ? null : 'x')), [], true);
     if (seat >= 0) out[seat] = { state: 'invited', invitee: inv.toId };
   }
   return out;

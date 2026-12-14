@@ -4,6 +4,7 @@
 import type { FollowerRoomInvite, ServerMicInvite, ServerPoll } from '@/lib/api';
 import { FOLLOWER_INVITE_COOLDOWN_MS, roomInviteText } from '@/lib/room-invites';
 import type { MicInvite } from '@/lib/room-presence';
+import { freeMic } from '@/lib/crown-seat';
 
 // --- Mic invites ---------------------------------------------------------------------------------------------
 /** The presence model's id of a server invite, and back (null: not a server invite). */
@@ -32,10 +33,13 @@ export function localInvite(i: ServerMicInvite, toLocal: (id: string) => string,
   };
 }
 
-/** The mic an accepted invite asks for: the invite's own, else the first free unlocked mic after the owner's. */
-export function inviteSeat(seat: number | undefined, seats: readonly (string | null)[], locked: readonly number[]) {
+/**
+ * The mic an accepted invite asks for: the invite's own, else the first free unlocked mic, the crowned mic 1 last and
+ * only when `crown` (lib/crown-seat: the owner doesn't keep it).
+ */
+export function inviteSeat(seat: number | undefined, seats: readonly (string | null)[], locked: readonly number[], crown = false) {
   if (seat !== undefined) return seat;
-  return seats.findIndex((s, i) => i > 0 && !s && !locked.includes(i));
+  return freeMic(seats, locked, crown);
 }
 
 // --- Poll ----------------------------------------------------------------------------------------------------

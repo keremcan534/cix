@@ -25,7 +25,7 @@ import { HttpError, PLAN_PER_CALL, auth, blockedBetween, db, env, int, limit, pu
 import { presenceTracked, roomService, voiceParticipants, writeSeat } from './live.mjs';
 import { inviteRefusal } from './privacy.mjs';
 import { notify } from './push.mjs';
-import { rulesOf } from './room-rules.mjs';
+import { micFor, rulesOf } from './room-rules.mjs';
 // room-follow.mjs imports this file too; its functions are only used inside handlers, after both have loaded.
 import { openNoticesFor } from './room-follow.mjs';
 // rooms.mjs imports this file too; its functions are only used inside handlers, after both have loaded.
@@ -51,7 +51,6 @@ const BADGE_CACHE_MS = (() => {
   return Number.isSafeInteger(n) && n >= 0 ? n : 60_000;
 })();
 
-const seatNo = (v) => int(v, 1, 99);
 /** SQL: `user` has a running kick or the blacklist in `room` (both SQL expressions). */
 const banOf = (room, user) => `EXISTS (SELECT 1 FROM room_bans rb WHERE rb.room_id = ${room} AND rb.user_id = ${user} AND (rb.until IS NULL OR rb.until > now()))`;
 const banned = async (roomId, uid) => (await db.query(`SELECT ${banOf('$1', '$2')} AS yes`, [roomId, uid])).rows[0].yes;
@@ -286,8 +285,8 @@ export const roomSocialRoutes = {
     const target = userId(b.user);
     if (target === me.id) throw new HttpError(400, 'Kendini davet edemezsin');
     if (target === room.owner || (await rankOf(room, target)) >= rank) throw new HttpError(403, 'Kendi yetkindeki ya da üstündeki birini mikrofona davet edemezsin');
-    const seat = b.seat === undefined || b.seat === null ? null : seatNo(b.seat);
-    if (b.seat != null && seat === null) throw new HttpError(400, 'Geçersiz koltuk');
+    // Mic 0 too, unless the owner keeps it to themself (room-rules.mjs micFor).
+    const seat = b.seat === undefined || b.seat === null ? null : micFor(room, b.seat, target);
     if (seat !== null && (room.locked_seats ?? []).map(Number).includes(seat)) throw new HttpError(409, 'Bu mikrofon kilitli');
     if (await blockedBetween(me.id, target)) throw new HttpError(403, 'Bu kişiyi davet edemezsin');
     if (await banned(room.id, target)) throw new HttpError(403, 'Bu kişi odadan çıkarıldı');
@@ -364,8 +363,7 @@ export const roomSocialRoutes = {
       await settleInvite(inv.id, 'cancelled', 'Odaya giremez');
       throw new HttpError(403, 'Bu odaya giremezsin');
     }
-    const seat = inv.seat ?? seatNo(b.seat);
-    if (seat === null) throw new HttpError(400, 'Geçersiz koltuk');
+    const seat = micFor(room, inv.seat ?? b.seat, me.id);
     if (!env.LIVEKIT_API_URL) throw new HttpError(503, 'Ses sunucusu şu an bağlı değil');
     const name = liveKitName(room.id);
     // In the room's seat turn (rooms.mjs inTurn), with mics taken, moved and given from the queue: the mic is still

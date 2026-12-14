@@ -1003,6 +1003,13 @@ export function RoomSettingsScreen({
           {room.bossSeat && bossOpen && (
             <Row label="Koltuk modu" value={room.bossMode === 'invite' ? 'Davet' : 'Otomatik'} onPress={() => setPicker('bossMode')} locked={ownerLock} />
           )}
+          {/* Off (the default since 14 Dec 2026): the crowned mic 1 is anyone's, the owner coming back moves them (lib/crown-seat). */}
+          <Row
+            label="1. koltuk yalnız bana"
+            hint={room.ownerSeatOnly ? 'Taçlı koltuğa yalnız sen oturursun' : 'Herkes oturur; sen gelince boş mikrofona geçer'}
+            toggle={{ value: !!room.ownerSeatOnly, onChange: (v) => update({ ownerSeatOnly: v }) }}
+            locked={ownerLock}
+          />
 
           <Section title="Oda üyeleri" />
           <Row label="Oda üyesi başvurusu" value={joinLabel[room.joinMode]} onPress={() => setPicker('join')} locked={ownerLock} />

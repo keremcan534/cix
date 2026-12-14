@@ -238,3 +238,78 @@ describe('Sahne odası', () => {
     await refused(call('POST', '/api/rooms/seat', { room: open, action: 'take', seat: 2 }, listener.session), 409, /sırayla/);
   });
 });
+
+/** The server's packets to room `room` since call `from` (live.mjs roomPacket: SendData, base64 JSON). */
+const packetsOf = (room, from) =>
+  lkCalls
+    .slice(from)
+    .filter((c) => c.method === 'SendData' && c.body.room === `oda-${room}`)
+    .map((c) => JSON.parse(Buffer.from(c.body.data, 'base64').toString()));
+
+describe('Taçlı 1. koltuk (14 Ara 2026)', () => {
+  test('herkes oturur; sahip gelince oturan boş mikrofona, boş yoksa Balkona geçer ve haber alır', async () => {
+    const owner = await signUp('Taç Sahip');
+    const guest = await signUp('Taç Misafir');
+    const other = await signUp('Taç Öteki');
+    const room = await openRoom(owner);
+    enter(room, owner);
+    enter(room, guest);
+    enter(room, other, 4);
+
+    assert.equal((await ok(call('POST', '/api/rooms/seat', { room, action: 'take', seat: 0 }, guest.session), 'misafir oturur')).seat, 0);
+    assert.deepEqual(onMic(room, 0), [guest.user.id]);
+    // Someone else than the owner: full is full.
+    await refused(call('POST', '/api/rooms/seat', { room, action: 'take', seat: 0 }, other.session), 409, /dolu/);
+
+    // The owner comes: the guest goes to the free mic the owner's phone asked for.
+    let from = lkCalls.length;
+    assert.equal((await ok(call('POST', '/api/rooms/seat', { room, action: 'take', seat: 0, bump: 2 }, owner.session), 'sahip')).seat, 0);
+    assert.deepEqual([onMic(room, 0), seatOf(room, guest)], [[owner.user.id], '2']);
+    assert.deepEqual(packetsOf(room, from), [{ type: 'ownerSeat', user: guest.user.id, seat: 2 }]);
+
+    // A mic asked for that is taken (or locked, or 0, or none): the Balkon.
+    await ok(call('POST', '/api/rooms/seat', { room, action: 'leave' }, owner.session), 'sahip iner');
+    await ok(call('POST', '/api/rooms/seat', { room, action: 'take', seat: 0 }, guest.session), 'misafir yine oturur');
+    from = lkCalls.length;
+    await ok(call('POST', '/api/rooms/seat', { room, action: 'take', seat: 0, bump: 4 }, owner.session), 'sahip yine');
+    assert.deepEqual([onMic(room, 0), seatOf(room, guest), seatOf(room, other)], [[owner.user.id], null, '4']);
+    assert.deepEqual(packetsOf(room, from), [{ type: 'ownerSeat', user: guest.user.id, seat: null }]);
+
+    // The mic the owner leaves counts as free.
+    await ok(call('POST', '/api/rooms/seat', { room, action: 'take', seat: 3 }, owner.session), 'sahip 3e');
+    await ok(call('POST', '/api/rooms/seat', { room, action: 'take', seat: 0 }, guest.session), 'misafir 0a');
+    await ok(call('POST', '/api/rooms/seat', { room, action: 'take', seat: 0, bump: 3 }, owner.session), 'yer değiştir');
+    assert.deepEqual([seatOf(room, owner), seatOf(room, guest)], ['0', '3']);
+  });
+
+  test('yönetici 1. koltuğa taşır, davet eder, kilitler; kilitliye kimse oturamaz', async () => {
+    const { owner, admin, room } = await queueRoom('Taç Yetki');
+    await ok(call('POST', '/api/rooms/update', { id: room, micQueue: false }, owner.session), 'kuyruk kapalı');
+    const guest = await signUp('Taç Taşınan');
+    enter(room, guest);
+    await ok(call('POST', '/api/rooms/seat', { room, action: 'leave' }, owner.session), 'sahip iner');
+    await ok(call('POST', '/api/rooms/seat', { room, action: 'move', user: guest.user.id, seat: 0 }, admin.session), 'taşı');
+    assert.equal(seatOf(room, guest), '0');
+    await ok(call('POST', '/api/rooms/seat', { room, action: 'remove', user: guest.user.id }, admin.session), 'indir');
+    assert.deepEqual((await ok(call('POST', '/api/rooms/seat', { room, action: 'lock', seat: 0 }, admin.session), 'kilit')).lockedSeats, [0]);
+    await refused(call('POST', '/api/rooms/seat', { room, action: 'take', seat: 0 }, guest.session), 409, /kilitli/);
+    await refused(call('POST', '/api/rooms/seat', { room, action: 'take', seat: 0 }, owner.session), 409, /kilitli/);
+  });
+
+  test('"1. koltuk yalnız bana" açıkken başkası oturamaz, taşınamaz; sahip oturur', async () => {
+    const owner = await signUp('Yalnız Sahip');
+    const guest = await signUp('Yalnız Misafir');
+    const room = await openRoom(owner);
+    const r = await ok(call('POST', '/api/rooms/update', { id: room, rules: { ownerSeatOnly: true } }, owner.session), 'ayar');
+    assert.equal(r.room.rules.ownerSeatOnly, true);
+    enter(room, owner);
+    enter(room, guest);
+    await refused(call('POST', '/api/rooms/seat', { room, action: 'take', seat: 0 }, guest.session), 400, /oda sahibine/);
+    await refused(call('POST', '/api/rooms/seat', { room, action: 'move', user: guest.user.id, seat: 0 }, owner.session), 400, /oda sahibine/);
+    assert.equal((await ok(call('POST', '/api/rooms/seat', { room, action: 'take', seat: 0 }, owner.session), 'sahip')).seat, 0);
+    // An admin may not change it: the owner's alone.
+    const admin = await signUp('Yalnız Yönetici');
+    await ok(call('POST', '/api/rooms/admin', { room, user: admin.user.id }, owner.session), 'yönetici');
+    await refused(call('POST', '/api/rooms/update', { id: room, rules: { ownerSeatOnly: false } }, admin.session), 403);
+  });
+});

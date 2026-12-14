@@ -52,6 +52,7 @@ const RULE = {
   micPermission: 'mikrofon izni',
   bossSeat: 'patron koltuğu',
   bossMode: 'patron koltuğu',
+  ownerSeatOnly: '1. koltuk',
   autoRemoveDays: 'üye temizliği',
   limit: 'kişi sınırı',
   profileVisible: 'profil görünürlüğü',

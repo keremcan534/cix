@@ -101,7 +101,9 @@ describe('Mikrofon daveti', () => {
     assert.equal(await status(call('POST', '/api/rooms/invite', { room, user: away.user.id }, admin.session)), 409, 'odada değil');
     assert.equal(await status(call('POST', '/api/rooms/invite', { room, user: seated.user.id }, admin.session)), 409, 'zaten mikrofonda');
     assert.equal(await status(call('POST', '/api/rooms/invite', { room, user: member.user.id, seat: 2 }, admin.session)), 409, 'dolu mikrofon');
-    assert.equal(await status(call('POST', '/api/rooms/invite', { room, user: member.user.id, seat: 0 }, admin.session)), 400, 'sahibin mikrofonu');
+    assert.equal(await status(call('POST', '/api/rooms/update', { id: room, rules: { ownerSeatOnly: true } }, owner.session)), 200);
+    assert.equal(await status(call('POST', '/api/rooms/invite', { room, user: member.user.id, seat: 0 }, admin.session)), 400, 'yalnız sahibe ayrılmış mikrofon');
+    assert.equal(await status(call('POST', '/api/rooms/update', { id: room, rules: { ownerSeatOnly: false } }, owner.session)), 200);
     await ok(call('POST', '/api/rooms/seat', { room, action: 'lock', seat: 4 }, owner.session), 'kilit');
     assert.equal(await status(call('POST', '/api/rooms/invite', { room, user: member.user.id, seat: 4 }, admin.session)), 409, 'kilitli mikrofon');
     await ok(call('POST', '/api/block', { to: admin.user.id, block: true }, member.session), 'engel');

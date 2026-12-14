@@ -286,7 +286,7 @@ export function leaveSeat(roomId: string, uid: string) {
   put({ ...r, seats: r.seats.map((s) => (s === uid ? null : s)) });
 }
 export const freeSeat = (r: RoomLive, preferred?: number) =>
-  preferred !== undefined && preferred > 0 && preferred < r.seats.length && !r.seats[preferred] && !r.locked.includes(preferred)
+  preferred !== undefined && preferred >= 0 && preferred < r.seats.length && !r.seats[preferred] && !r.locked.includes(preferred)
     ? preferred
     : r.seats.findIndex((s, i) => i > 0 && !s && !r.locked.includes(i));
 

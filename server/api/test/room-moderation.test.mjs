@@ -140,7 +140,12 @@ describe('Oda yönetimi', () => {
       sit(8);
       assert.equal((await move({ seat: 0 }, owner))[0], 200, 'sahip kendini kendi koltuğuna alır');
       inVoice = [{ identity: member.user.id, attributes: { seat: '8' } }];
-      assert.equal((await call('POST', '/api/rooms/seat', { room, action: 'move', user: member.user.id, seat: 0, mics: 6 }, owner.session))[0], 400, 'sahibin koltuğu başkasına verilmez');
+      // Mic 0 is anyone's (14 Dec 2026), unless the owner keeps it ("1. koltuk yalnız bana").
+      assert.equal((await call('POST', '/api/rooms/update', { id: room, rules: { ownerSeatOnly: true } }, owner.session))[0], 200);
+      assert.equal((await call('POST', '/api/rooms/seat', { room, action: 'move', user: member.user.id, seat: 0, mics: 6 }, owner.session))[0], 400, 'yalnız bana açıkken başkasına verilmez');
+      assert.equal((await call('POST', '/api/rooms/update', { id: room, rules: { ownerSeatOnly: false } }, owner.session))[0], 200);
+      assert.equal((await call('POST', '/api/rooms/seat', { room, action: 'move', user: member.user.id, seat: 0, mics: 6 }, owner.session))[0], 200, '1. koltuk herkese açık');
+      inVoice = [{ identity: member.user.id, attributes: { seat: '8' } }];
       inVoice = [];
       assert.equal((await move({ seat: 0, mics: 6 }))[0], 409, 'sesli odada değil');
     } finally {
@@ -165,7 +170,7 @@ describe('Oda yönetimi', () => {
     assert.equal((await call('POST', '/api/rooms/seat', { room, action: 'remove', user: member.user.id }, owner.session))[0], 200);
     assert.deepEqual(callsOf('UpdateParticipant', from)[1].body.attributes, { seat: '' }, 'koltuk boşalır');
 
-    for (const seat of [0, 100, '3', null, 2.5]) assert.equal((await call('POST', '/api/rooms/seat', { room, action: 'move', user: member.user.id, seat }, owner.session))[0], 400, `koltuk ${seat}`);
+    for (const seat of [-1, 100, '3', null, 2.5]) assert.equal((await call('POST', '/api/rooms/seat', { room, action: 'move', user: member.user.id, seat }, owner.session))[0], 400, `koltuk ${seat}`);
     assert.equal((await call('POST', '/api/rooms/seat', { room, action: 'move', user: owner.user.id, seat: 2 }, admin.session))[0], 403, 'yönetici sahibi taşıyamaz');
     const admin2 = await signUp('İkinci Yönetici');
     await call('POST', '/api/rooms/admin', { room, user: admin2.user.id }, owner.session);
@@ -206,7 +211,10 @@ describe('Oda yönetimi', () => {
 
     const [, un] = await call('POST', '/api/rooms/seat', { room, action: 'unlock', seat: 2 }, owner.session);
     assert.deepEqual(un.lockedSeats, [5]);
-    assert.equal((await call('POST', '/api/rooms/seat', { room, action: 'lock', seat: 0 }, owner.session))[0], 400, 'sahibin koltuğu kilitlenmez');
+    assert.deepEqual((await call('POST', '/api/rooms/seat', { room, action: 'lock', seat: 0 }, owner.session))[1].lockedSeats, [0, 5], '1. koltuk da kilitlenir');
+    assert.deepEqual((await call('POST', '/api/rooms/seat', { room, action: 'unlock', seat: 0 }, owner.session))[1].lockedSeats, [5]);
+    assert.equal((await call('POST', '/api/rooms/update', { id: room, rules: { ownerSeatOnly: true } }, owner.session))[0], 200);
+    assert.equal((await call('POST', '/api/rooms/seat', { room, action: 'lock', seat: 0 }, owner.session))[0], 400, 'yalnız sahibe ayrılmış koltuk kilitlenmez');
     assert.equal((await call('POST', '/api/rooms/seat', { room, action: 'lock', seat: 4 }, member.session))[0], 403);
 
     // Nobody in the voice room: the lock is kept on the room and reaches the next phones from GET /api/room.

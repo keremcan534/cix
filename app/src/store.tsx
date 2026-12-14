@@ -133,6 +133,8 @@ export type MyRoom = { title: string; announcement: string; cover: string; passw
   theme: RoomTheme; micCount: number; /** Selected mic layout (data/room-layouts); null = classic grid. */ layoutId: string | null; micPermission: 'everyone' | 'members'; bossSeat: boolean;
   /** Patron koltuğu: Otomatik (gifts decide, lib/patron-seat bossStep) or Davet (the owner seats someone). */
   bossMode: 'auto' | 'invite';
+  /** "1. koltuk yalnız bana" (lib/crown-seat): off (none) = the crowned mic 1 is anyone's. */
+  ownerSeatOnly?: boolean;
   joinMode: 'open' | 'apply' | 'closed'; manageMembers: 'owner' | 'admins'; manageFunctions: 'owner' | 'admins';
   autoRemoveDays: 0 | 7 | 14 | 30; profileVisible: boolean; videoPrivacy: boolean; memberIds: string[]; blacklist: string[];
   /** Oda Süslemesi in the demo (lib/room-decor): the free background, what is chosen over it and what I paid for. `cover` is the card picture (Oda Kapağı). */
