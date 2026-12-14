@@ -163,6 +163,21 @@ function photoOf(v, me) {
 }
 
 /**
+ * A chat photo its writer took back (Geri al): its file (GET /api/media/f/dm/…, index.mjs) is no longer sent, so a
+ * phone that still shows the message (an older app, a chat list that never read the chat again) can't open it. The
+ * file stays in the storage for moderation; one a report holds a copy of (report_messages) is still sent, as the
+ * staff's evidence. A file no message took back, or one another message still shows, goes out as before.
+ */
+export async function photoTakenBack(key) {
+  const base = (env.S3_PUBLIC_URL ?? '').replace(/\/$/, '');
+  if (!base || typeof key !== 'string' || !key.startsWith('dm/')) return false;
+  const url = `${base}/${key}`;
+  const r = await db.query('SELECT bool_or(retracted_at IS NOT NULL) AS back, bool_or(retracted_at IS NULL) AS shown FROM messages WHERE image_url = $1', [url]);
+  if (!r.rows[0]?.back || r.rows[0].shown) return false;
+  return !(await db.query('SELECT 1 FROM report_messages WHERE image_url = $1 LIMIT 1', [url])).rowCount;
+}
+
+/**
  * A number typed a few digits at a time ("0532", "123", "45", "67"): a number-only message is read together
  * with the sender's number-only messages to the same person just before it, within a few minutes.
  */

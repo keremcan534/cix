@@ -22,7 +22,7 @@ import { checkRoomInvites } from '@/lib/live/room-social';
 import { lineOpen, onLine, startLiveLine } from '@/lib/live/live-line';
 import { refreshVisitors, visitLineNotice } from '@/lib/live/visitors';
 import { takeGlobalGiftEvent } from '@/lib/live/global-gift';
-import { pollMessages } from '@/lib/live/messages';
+import { markThreadChanged, pollMessages } from '@/lib/live/messages';
 import { loadPrivacy } from '@/lib/live/privacy';
 import { refreshSpendLimit } from '@/lib/live/spend-limit';
 import { onBag, refreshBag } from '@/lib/live/bag';
@@ -236,6 +236,9 @@ export function LiveSync() {
           .catch(() => {});
         return;
       }
+      // A message taken back (server/api/messages.mjs unsend): its chat is read again even with nothing newer in it, so
+      // the photo or words go and the chat list's line says "Bu mesaj geri alındı" without the chat being opened.
+      if (e.type === 'message_unsent' && typeof e.from === 'string') markThreadChanged(e.from);
       if (e.type === 'follow' || e.type === 'reconnected') resumed = true;
       if (e.type === 'room_invite' || e.type === 'reconnected') invitesDue = true;
       if (e.type === 'level_drop' || e.type === 'reconnected') dropsDue = true;

@@ -155,6 +155,13 @@ export function mergeThread(local: readonly ChatMessage[], server: readonly Serv
   return { messages: drop.size ? out.filter((_, i) => !drop.has(i)) : out, incoming, changed };
 }
 
+/**
+ * What the chat list's read does with one chat: 'chat' reads the chat again (a line newer than the settled one, or a
+ * change the live line told of without a newer line: a message taken back); 'last' applies only the list's own newest
+ * line, so what happened to it (taken back, read) shows here without reading the chat (lib/live/messages pollMessages).
+ */
+export const listRead = (lastId: number, sync: ThreadSync, changed: boolean): 'chat' | 'last' => (lastId > sync.after || changed ? 'chat' : 'last');
+
 /** The thread's new `after` once the given server messages are applied, and the deleted ids still worth keeping. */
 export function settle(sync: ThreadSync, server: readonly ServerDm[]) {
   const after = Math.max(sync.after, ...server.map((d) => d.id));

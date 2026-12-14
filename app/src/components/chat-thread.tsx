@@ -664,7 +664,8 @@ export function ChatThread({
       </Body>
       {report.sheet}
       {gift.sheet}
-      <PhotoViewer uri={viewing} onClose={() => setViewing(null)} />
+      {/* A photo taken back while it is open (its message has no photo any more) closes with it. */}
+      <PhotoViewer uri={viewing && messages.some((m) => m.image === viewing) ? viewing : null} onClose={() => setViewing(null)} />
       <ActionSheet visible={!!picked} options={messageOptions} onClose={() => setPicked(null)} />
       <ActionSheet
         visible={photoChoice}
