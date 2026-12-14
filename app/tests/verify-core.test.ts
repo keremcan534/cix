@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { GENDER_TEXT, kindDone, kindText, canStart, canWithdraw, parseCheck, parseConsent, parseVerifyState, statusText, verifyUrl, womanStrip, type VerifyState } from '@/lib/verify-core';
+import { GENDER_TEXT, kindDone, kindText, canStart, canWithdraw, parseCheck, parseConsent, parseVerifyState, statusText, verifyCard, verifyUrl, womanStrip, type VerifyState } from '@/lib/verify-core';
 
 const consent = { version: 'id-2026-11-26', title: 'Kimlik', lines: ['Bir', 'İki'], accept: 'Onaylıyorum' };
 const base = {
@@ -111,3 +111,34 @@ test('Ben şeridi: yalnız doğrulamamış kadın ve gün ayarlıyken; günden �
     assert.equal(kindDone('face', s), true);
   });
 }
+
+test('cinsiyeti doğrulanmış kadın: eski yarım kayıt "yarıda kaldı" demez, yeniden başlatma yok', () => {
+  const expired = { id: 7, kind: 'face', status: 'expired', at: '2026-12-01T10:00:00Z', decidedAt: null, reasons: [] };
+  // The account the owners saw: the woman check passed, no photo match, an older session left expired.
+  for (const extra of [{ genderVerified: true }, { genderVerified: null }]) {
+    const s = parseVerifyState({ ...base, kinds: ['face'], face: expired, genderCheck: true, womanVerified: true, womanNeeded: false, ...extra })!;
+    const done = kindDone('face', s);
+    assert.equal(done, true);
+    assert.equal(statusText('face', s.face, done, s.genderCheck), GENDER_TEXT.done);
+    assert.equal(canStart('face', s), false, 'Devam et / rıza bölümü yok');
+    assert.equal(canWithdraw('face', s), true, 'rızayı geri alma kalır');
+  }
+  // Not verified yet: the old session may still be restarted.
+  const not = parseVerifyState({ ...base, kinds: ['face'], face: expired, genderCheck: true, genderVerified: false, womanNeeded: true })!;
+  assert.equal(kindDone('face', not), false);
+  assert.equal(statusText('face', not.face, false, true), 'Önceki doğrulama yarıda kaldı. Yeniden başlatabilirsin.');
+  assert.equal(canStart('face', not), true);
+});
+
+test('profil Doğrulama kartı: rozet, cinsiyet doğrulaması, henüz değil', () => {
+  assert.deepEqual(verifyCard({ verified: false, genderVerified: true, gender: 'Kadın', isMe: false }), { done: true, text: 'Kadın hesabı doğrulandı' });
+  assert.deepEqual(verifyCard({ verified: false, genderVerified: true, gender: 'Erkek', isMe: false }), { done: true, text: 'Erkek hesabı doğrulandı' });
+  assert.equal(verifyCard({ verified: false, genderVerified: true, gender: null, isMe: false }).text, 'Cinsiyeti doğrulandı');
+  assert.deepEqual(verifyCard({ verified: false, genderVerified: true, gender: 'Kadın', isMe: true }), { done: true, text: 'Cinsiyetin doğrulandı' });
+  assert.deepEqual(verifyCard({ verified: false, genderVerified: false, gender: 'Kadın', isMe: false }), { done: false, text: 'Bu kullanıcı henüz doğrulanmadı.' });
+  assert.equal(verifyCard({ verified: false, genderVerified: false, gender: 'Erkek', isMe: true }).text, 'Kısa bir selfie ile cinsiyetini doğrula');
+  // The blue badge still says itself; an older server (no genderVerified) as before.
+  assert.equal(verifyCard({ verified: true, genderVerified: false, isMe: false }).text, 'Gerçek kişi doğrulandı · mavi rozet aktif');
+  assert.deepEqual(verifyCard({ verified: false, isMe: false }), { done: false, text: 'Bu kullanıcı henüz doğrulanmadı.' });
+  assert.equal(verifyCard({ verified: false, isMe: true }).text, 'Selfie ile doğrula, mavi rozet al');
+});

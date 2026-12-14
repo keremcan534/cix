@@ -677,7 +677,8 @@ export type ServerMe = ServerUser & ServerProfile & { role?: string; genderHidde
 export type CityDistance = { km: number; sameCity: boolean };
 /** `followers` / `following`: totals; `oneWay`: the same without the people who follow each other (friends), as the
  *  profile shows them (lib/follow-ties tieCounts; an older server sends none). */
-export type PublicUser = { id: string; name: string } & ServerProfile & { followers: number; following: number; oneWay?: { followers: number; following: number }; isFollowing: boolean; blockedByMe: boolean } & Partial<ProfileMore> & { distance?: CityDistance | null } & {
+/** `genderVerified`: their gender check passed (server verify.mjs genderChecked), yes or no; an older server sends none. */
+export type PublicUser = { id: string; name: string } & ServerProfile & { genderVerified?: boolean } & { followers: number; following: number; oneWay?: { followers: number; following: number }; isFollowing: boolean; blockedByMe: boolean } & Partial<ProfileMore> & { distance?: CityDistance | null } & {
   /** Asked with `card` (userProfile): their medal ids; unchecked, lib/person-card medalIds reads them. */
   medals?: unknown;
   /** Ses tanıtımı (server/api/voice-intro.mjs): their clip or null; an older server sends none. Unchecked: lib/voice-intro-core parseVoice. */

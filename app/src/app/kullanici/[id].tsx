@@ -120,6 +120,7 @@ import { PrivateAlbumCard } from '@/components/private-album';
 import { removeVoiceIntro, saveVoiceIntro } from '@/lib/live/voice-intro';
 import { dropDemoVoice, keepDemoVoice, useDemoVoice } from '@/lib/voice-intro-store';
 import type { VoiceIntro } from '@/lib/voice-intro-core';
+import { verifyCard } from '@/lib/verify-core';
 
 // The app's own mark (the sign-in screen's), beside its name in the top bar.
 const LOGO = require('../../../assets/brand/logo.png');
@@ -714,6 +715,9 @@ function UserProfile() {
   const birthday = myBirth ? formatTrDate(myBirth) : extras.birthday;
   const hasPersonal = extras.height > 0 || extras.weight > 0 || !!extras.job || extras.languages.length > 0 || !!extras.zodiac || (user.interests?.length ?? 0) > 0;
   const showsGender = !!user.gender && (isMe || user.showGender !== false);
+  // The "Doğrulama" card: the badge, else the gender check as the server said it with this profile (mine too), else as
+  // this phone last heard it (lib/verify-core verifyCard).
+  const verifyNow = verifyCard({ verified: !!user.verified, genderVerified: counts?.genderVerified ?? user.genderVerified, gender: user.gender, isMe });
   const hasBasics = !live || publicId !== null || !!user.username || showsGender || !!country || (isMe && !!birthday) || !!user.joinedAt || !!extras.relationship || !!extras.education;
   // The interests in Hakkımda (the first four); all of them are in Vitrin › Kişisel Profil.
   const aboutInterests = (user.interests ?? []).slice(0, 4).map(splitInterest);
@@ -975,11 +979,11 @@ function UserProfile() {
                 />
               )}
               <InfoCard
-                icon={user.verified ? 'checkmark-circle' : 'shield-checkmark-outline'}
+                icon={verifyNow.done ? 'checkmark-circle' : 'shield-checkmark-outline'}
                 tone="blue"
                 title="Doğrulama"
-                text={user.verified ? 'Gerçek kişi doğrulandı · mavi rozet aktif' : isMe ? 'Selfie ile doğrula, mavi rozet al' : 'Bu kullanıcı henüz doğrulanmadı.'}
-                onPress={isMe && !user.verified ? (live ? () => router.push('/kimlik-dogrulama') : () => showAlert('Doğrulama gerekli', 'Selfie ile gerçek kişi doğrulaması yap; profilinde mavi rozet görünür.')) : undefined}
+                text={verifyNow.text}
+                onPress={isMe && !verifyNow.done ? (live ? () => router.push('/kimlik-dogrulama') : () => showAlert('Doğrulama gerekli', 'Selfie ile gerçek kişi doğrulaması yap; profilinde mavi rozet görünür.')) : undefined}
               />
 
               {hasBasics && (
