@@ -10,13 +10,12 @@
 import { setAudioModeAsync } from 'expo-audio';
 import { Platform } from 'react-native';
 
-import { voiceAudio } from '@/lib/ios-audio-policy';
+import { ownSoundsMaySetMode, voiceAudio } from '@/lib/ios-audio-policy';
 
 let set = false;
 
 export function mixWithVoices() {
-  if (set && Platform.OS === 'android') return;
-  if (Platform.OS === 'ios' && voiceAudio.held() > 0) return;
+  if (!ownSoundsMaySetMode(Platform.OS, voiceAudio.held(), set)) return;
   set = true;
   void setAudioModeAsync({ interruptionMode: 'mixWithOthers', allowsRecording: true, playsInSilentMode: true, shouldPlayInBackground: false }).catch(() => {});
 }
