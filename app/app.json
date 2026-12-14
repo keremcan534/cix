@@ -92,6 +92,7 @@
       "./plugins/with-app-self-update",
       "./plugins/with-no-media-read",
       "./plugins/with-animated-webp",
+      "./plugins/with-large-heap",
       [
         "expo-secure-store",
         {
