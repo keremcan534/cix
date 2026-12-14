@@ -6,6 +6,7 @@
 //   GET /api/live   (Bearer)  → text/event-stream: "data: {"type":"message","from":"…"}" lines, a comment
 //                               every LIVE_BEAT_MS (20 s) so idle connections stay open and dead ones are found.
 //   GET /api/live?global=1    the same, and the global gifts of my country (lineGlobal, global-gifts.mjs).
+//   GET /api/live?wins=1      the same, and the wins and rocket launches announced to everyone (lineWin, win-news.mjs).
 //   GET /api/live?family=1    the same, and my family chat's changes (lineFamily, family-chat.mjs): a newer app asks;
 //                             an older one would take each line of a busy family for "read everything again".
 //   GET /api/live?dm=1        the same, and every message to me, also those that send me no push (lineMessage): a
@@ -14,8 +15,8 @@
 // Server-Sent Events: plain HTTP, no extra package, and Caddy passes the stream through as it is written. An event
 // says only what changed (its type and ids, never a message's text or a name): the phone reads the thing itself
 // through the usual routes, with their usual checks, so a line can't show anyone anything they couldn't read.
-// One kind is different: a global gift ('global_gift', lineGlobal) carries its banner's names, gift and room, since it
-// is public by design and a read by every phone after every change would cost far more than the line itself.
+// Two kinds are different: a global gift ('global_gift', lineGlobal) and a win or a launch ('win', lineWin) carry their
+// banner's names, gift and room, since they are public by design and a read by every phone after every change would cost far more than the line itself.
 // The lines live in this process's memory (one API process). The polls stay: they cover a line that is down.
 import { auth, limit } from './core.mjs';
 
@@ -23,6 +24,8 @@ import { auth, limit } from './core.mjs';
 const lines = new Map();
 /** The lines of an app that shows the global gifts (global-gifts.mjs; an older one: "read everything again"). */
 const globalLines = new WeakSet();
+/** The lines of an app that shows Kazanç duyurusu's banner (win-news.mjs; an older one: "read everything again"). */
+const winLines = new WeakSet();
 /** The lines of an app that reads the family chat's changes from the line (family-chat.mjs). */
 const familyLines = new WeakSet();
 /** The lines of an app that hears every message to its person on the line (lineMessage). */
@@ -38,6 +41,7 @@ export async function openLine(req, res) {
   const id = String(me.id);
   const ask = new URL(req.url ?? '/', 'http://line').searchParams;
   if (ask.get('global') === '1') globalLines.add(res);
+  if (ask.get('wins') === '1') winLines.add(res);
   if (ask.get('family') === '1') familyLines.add(res);
   if (ask.get('dm') === '1') dmLines.add(res);
   lineSession.set(res, me.session_hash);
@@ -138,6 +142,28 @@ export function lineGlobal(userIds, json) {
   for (const uid of new Set([...userIds].map(String))) {
     for (const res of lines.get(uid) ?? []) {
       if (!globalLines.has(res)) continue;
+      try {
+        res.write(event);
+      } catch {
+        // A line that just broke: its 'close' removes it.
+      }
+    }
+  }
+}
+
+/** Who has a line open that asked for the wins (win-news.mjs picks who of them hears one). */
+export function winListeners() {
+  const out = [];
+  for (const [uid, mine] of lines) if ([...mine].some((res) => winLines.has(res))) out.push(uid);
+  return out;
+}
+/** A win or a rocket launch (win-news.mjs) to these people's lines that asked for it: `json` as it goes. Never throws. */
+export function lineWin(userIds, json) {
+  if (!lines.size || typeof json !== 'string') return;
+  const event = `data: ${json}\n\n`;
+  for (const uid of new Set([...userIds].map(String))) {
+    for (const res of lines.get(uid) ?? []) {
+      if (!winLines.has(res)) continue;
       try {
         res.write(event);
       } catch {

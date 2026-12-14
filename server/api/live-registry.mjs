@@ -22,6 +22,7 @@ import { LEVELS as BOND_LEVELS, levelsOf as bondLevelsOf } from './bond-rules.mj
 import { AUTO_CHAT, AUTO_PARTS, AUTO_PART_LABEL, AUTO_PART_OFF, AUTO_TEXTS, NOTICE_CATEGORIES, NOTICE_LABEL, linesOf } from './auto-chat-rules.mjs';
 import { GLOBAL_GIFT_AMOUNTS } from './global-gift-rules.mjs';
 import { LUCKY_AMOUNTS } from './lucky-live-rules.mjs';
+import { WIN_NEWS_AMOUNTS } from './win-news-rules.mjs';
 import { DANCE_AMOUNTS } from './dance-rules.mjs';
 import { GAME_API_AMOUNTS } from './game-provider-rules.mjs';
 import { RANK_AMOUNTS } from './room-rank-rules.mjs';
@@ -201,6 +202,8 @@ export function defaultsOf(e = process.env) {
     ...Object.fromEntries(Object.entries(GLOBAL_GIFT_AMOUNTS).map(([k, x]) => [k, x.default])),
     // Şanslı hediye (lucky.mjs): off until the owners switch it on (lucky-live-rules.mjs).
     ...Object.fromEntries(Object.entries(LUCKY_AMOUNTS).map(([k, x]) => [k, x.default])),
+    // Kazanç duyurusu (win-news.mjs): on, as before the games left (owners, 14 Dec 2026).
+    ...Object.fromEntries(Object.entries(WIN_NEWS_AMOUNTS).map(([k, x]) => [k, x.default])),
     // Dans Pisti (dance.mjs): off until every level's dance is there.
     ...Object.fromEntries(Object.entries(DANCE_AMOUNTS).map(([k, x]) => [k, x.default])),
     // Destek'te yapay zekâ yanıtı (support-ai-rules.mjs SUPPORT_AI_AMOUNTS): off; its limits in dollars.
@@ -1911,6 +1914,7 @@ export const REGISTRY = {
   ...eventEntries(),
   ...roomEntries(GLOBAL_GIFT_AMOUNTS),
   ...roomEntries(LUCKY_AMOUNTS),
+  ...roomEntries(WIN_NEWS_AMOUNTS),
   ...roomEntries(DANCE_AMOUNTS),
   ...gameApiEntries(SUPPORT_AI_AMOUNTS),
   ...autoEntries(),
@@ -2107,6 +2111,7 @@ export function snapshotOf(rows = [], e = process.env, { v = 0 } = {}) {
     eventRemindersOff: readOnlySet(val('event_reminders_off')),
     ...Object.fromEntries(Object.entries(GLOBAL_GIFT_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
     ...Object.fromEntries(Object.entries(LUCKY_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
+    ...Object.fromEntries(Object.entries(WIN_NEWS_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
     ...Object.fromEntries(Object.entries(DANCE_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
     ...Object.fromEntries(Object.entries(SUPPORT_AI_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
     autoChatOff: readOnlySet(val('auto_chat_off')),

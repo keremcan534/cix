@@ -31,8 +31,8 @@
 // only the gifts, none of the old data), behind Canlı ayarlar › Şanslı hediye (lucky_gifts_on, lucky-live-rules.mjs),
 // off by default. Off: GET /api/lucky answers active: false and no package, /api/config has no `luckyGifts`, the
 // catalog lists none of their videos, and a send is refused (409, code lucky_closed). Acil durum › Hediye stops sends
-// too (503). There is no platform-wide win banner any more (the retired games' live-line win news is gone): a win shows
-// in its own room, on the packet below.
+// too (503). A win shows in its own room, on the packet below (from lucky_config.announceFrom), and a big one in every
+// room too (win-news.mjs, Canlı ayarlar › Kazanç duyurusu: its own floors, owners 14 Dec 2026).
 import crypto from 'node:crypto';
 
 import { assistantToLock, recordIncome } from './agency-lib.mjs';
@@ -56,6 +56,7 @@ import { lockSendAccounts } from './send-locks.mjs';
 import { addHeldRoomXp, holdRoomXp } from './room-xp-add.mjs';
 import { creditCoins, giftCoins, spendCoins } from './wallet.mjs';
 import { noteRoomGift } from './room-contrib.mjs';
+import { announceLuckyWin } from './win-news.mjs';
 
 /** People one send can go to (everyone on the mics of the biggest room, with room to spare). */
 const MAX_TO = 20;
@@ -290,6 +291,8 @@ export const luckyRoutes = {
       // Oda roketi: a level this send filled launches and is paid (not awaited).
       if (rocket) void launchRockets(lkRoom.slice(4), rocket);
     }
+    // Every room hears of a big win (Kazanç duyurusu; not awaited: the answer doesn't wait for the banner).
+    void announceLuckyWin({ uid: me.id, row, gift, icon: luckyArtOf(gift.id).icon, roomId: lkRoom?.slice(4) ?? null });
     return answer(row, false);
   },
 

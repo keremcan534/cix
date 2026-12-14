@@ -72,6 +72,7 @@ import { wealthLevel } from './levels.mjs';
 import { panelDetail } from './panel.mjs';
 import { LOCK_HOURS, creditCoins, paidCoins, spendCoins } from './wallet.mjs';
 import { wealthPoints } from './wealth-points.mjs';
+import { announceGameWin } from './win-news.mjs';
 
 /** Where a provider's server calls: this, then its id. */
 export const GAME_WALLET_PATH = '/api/games/wallet/';
@@ -159,12 +160,14 @@ function replayOf(prior, w, uid) {
 
 /**
  * One money call in one transaction: the account row locked, the txId's replay, then `fn(c, u)` → { row, result },
- * whose row is written with the call and its answer. Two calls with one txId for two accounts at once: the second's
- * insert clashes and gets the first one's answer as a replay, or its conflict.
+ * whose row is written with the call and its answer, then `onPaid(row)` once it committed (never on a replay). Two
+ * calls with one txId for two accounts at once: the second's insert clashes and gets the first one's answer as a
+ * replay, or its conflict.
  */
-async function settle(p, s, w, fn) {
+async function settle(p, s, w, fn, onPaid = null) {
   try {
-    return await tx(async (c) => {
+    let fresh = null;
+    const out = await tx(async (c) => {
       const u = (await c.query('SELECT id, name, role, public_no, coins, game_coins, game_cents, birth_date, deleted_at FROM users WHERE id = $1 FOR UPDATE', [s.user_id])).rows[0];
       const prior = (await c.query('SELECT * FROM game_wallet_tx WHERE provider = $1 AND tx_id = $2', [p.id, w.txId])).rows[0];
       if (prior) return replayOf(prior, w, u.id);
@@ -175,8 +178,12 @@ async function settle(p, s, w, fn) {
         [p.id, w.txId, w.action, u.id, row.game, row.round ?? null, row.amount, row.gameLeg, row.coinLeg, row.refTx ?? null, JSON.stringify(requestOf(w)), JSON.stringify(result), w.cents ?? row.cents ?? null, row.centLeg ?? 0],
       );
       if (row.centLeg) await c.query('UPDATE users SET game_cents = game_cents + $2 WHERE id = $1', [u.id, row.centLeg]);
+      fresh = row;
       return result;
     });
+    // Committed and not a replay: `onPaid(row)` (a win told to every room) never runs for a call that moved nothing.
+    if (fresh && onPaid) onPaid(fresh);
+    return out;
   } catch (e) {
     if (e?.code !== '23505') throw e;
     const prior = (await db.query('SELECT * FROM game_wallet_tx WHERE provider = $1 AND tx_id = $2', [p.id, w.txId])).rows[0];
@@ -233,6 +240,8 @@ function debit(p, s, w) {
  */
 function credit(p, s, w) {
   const ref = ledgerRef(p.id, w.txId);
+  // What this call paid, told to every room once it commits, never on a replay (Kazanç duyurusu, win-news.mjs).
+  let paid = null;
   return settle(p, s, w, async (c, u) => {
     const r = (
       await c.query(
@@ -251,11 +260,12 @@ function credit(p, s, w) {
     const centLeg = exact ? w.cents - amount * 100 : 0;
     if (amount) await creditCoins(c, u.id, [{ channel: 'oyun', amount }], `${s.game_name} kazancı`, ref, null, { detail: { game: `api:${s.game}` } });
     const after = num(u.game_coins) + (await paidCoins(c, u.id));
+    paid = { uid: u.id, coins: exact ? Math.floor(w.cents / 100) : w.amount, wonCents: exact ? w.cents : w.amount * 100, stakedCents: num(r.staked) };
     return {
       row: { game: s.game, round: w.roundId, amount, gameLeg: 0, coinLeg: amount, centLeg },
       result: { ok: true, balance: exact ? centsBalance(after * 100 + had + centLeg) : after, currency: CURRENCY, txId: w.txId },
     };
-  });
+  }, () => paid && void announceGameWin({ ...paid, provider: p.id, txId: w.txId, game: s.game }));
 }
 
 /**
