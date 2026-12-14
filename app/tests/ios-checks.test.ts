@@ -88,4 +88,11 @@ describe('iPhone denetimi', () => {
     const pkg = JSON.parse(readFileSync(resolve(SRC, '../package.json'), 'utf8'));
     assert.ok(pkg.dependencies['expo-image'], 'expo-image bağımlılıklarda');
   });
+
+  test('ağdan gelen fotoğraf iPhone’da saydam kalmaz (yüklendi haberi gelmese de görünür)', () => {
+    const ph = src('components/photo.tsx');
+    assert.match(ph, /export const FADES_IN = Platform\.OS !== 'ios';/);
+    assert.match(ph, /new Animated\.Value\(reduceMotion \|\| !FADES_IN \? 1 : 0\)/);
+    assert.match(ph, /setTimeout\(show, FADE_LATEST_MS\)/, 'yüklendi haberi gelmezse en geç 1,5 sn sonra görünür');
+  });
 });
