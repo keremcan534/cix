@@ -4900,7 +4900,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       )}
       <GiftAir bursts={bursts} flights={flights} />
       {/* Oda roketi and Çiftler Sıralaması: one tap from the room. */}
-      {shortcutsShown && <RoomShortcuts rocket={rocketNow} onRocket={() => setPanel('rocket')} style={[styles.wheelBtn, { bottom: overBar }]} />}
+      {/* Not over the room's games (owners, 14 Dec 2026: the rocket and Çiftler Sıralaması hide while they are open). */}
+      {shortcutsShown && !gamesOpen && <RoomShortcuts rocket={rocketNow} onRocket={() => setPanel('rocket')} style={[styles.wheelBtn, { bottom: overBar }]} />}
       <StageFx stage={fxStage} muted={fxMuted} still={settings.reduceMotion} lite={settings.lowData} onDone={closeCue} />
       <ComboWheel combo={combo} onPress={pressCombo} onExpire={endCombo} />
       {visible && luckyStrips.length > 0 && <LuckyStrips strips={luckyStrips} onDone={(k) => setLuckyStrips((l) => l.filter((x) => x.key !== k))} />}
