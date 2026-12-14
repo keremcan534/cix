@@ -18,8 +18,11 @@ import { callsAvailable, liveCalls, liveMode, loadProfile } from '@/lib/live';
 import { isLiveUser } from '@/lib/live/messages';
 import { usePresenceVersion } from '@/lib/presence';
 import { useApp } from '@/store';
+import { useKeepAwakeWhileFocused } from '@/lib/keep-awake-focus';
 
 export default function ChatScreen() {
+  // The screen stays on while a chat is open (owners, 14 Dec 2026).
+  useKeepAwakeWhileFocused('sohbet');
   const { id } = useLocalSearchParams<{ id: string }>();
   const user = userById(id);
   const { colors } = useTheme();
