@@ -9,7 +9,6 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, View, type ImageSourcePropType } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Icon3D } from '@/components/Icon3D';
 import { Photo } from '@/components/photo';
@@ -41,6 +40,7 @@ import { pickRoomPicture } from '@/lib/room-picture';
 import { MotionCover } from '@/lib/motion-scope';
 import { useApp } from '@/store';
 import { colors } from '@/theme';
+import { ModalSafeArea } from '@/components/modal-safe-area';
 
 export type LookScreen = 'decor' | 'cover' | null;
 /** What the room screen, Oda Ayarları and the room card need of Oda Süslemesi and Oda Kapağı. */
@@ -234,7 +234,7 @@ function Frame({ visible, onClose, onShow, title, ctl, children }: { visible: bo
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose} onShow={onShow}>
       <MotionCover>
-      <SafeAreaView style={s.screen}>
+      <ModalSafeArea style={s.screen}>
         <View style={s.topBar}>
           <Pressable onPress={onClose} hitSlop={10} accessibilityLabel="Geri">
             <Ionicons name="chevron-back" size={26} color="#fff" />
@@ -257,7 +257,7 @@ function Frame({ visible, onClose, onShow, title, ctl, children }: { visible: bo
             <ActivityIndicator color="#fff" />
           </View>
         )}
-      </SafeAreaView>
+      </ModalSafeArea>
       </MotionCover>
     </Modal>
   );

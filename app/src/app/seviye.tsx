@@ -20,6 +20,7 @@ import { useApp } from '@/store';
 import { makeStyles, useTheme } from '@/theme';
 import { goBack } from '@/lib/nav';
 import { fromN } from '@/lib/tr';
+import { ModalSafeArea } from '@/components/modal-safe-area';
 
 const fmt = (n: number) => n.toLocaleString('tr-TR');
 /** The design's colours (Cömertlik Rozetleri design tokens): the screen keeps them in both colour schemes. */
@@ -459,7 +460,7 @@ function Guide({ kind, visible, onClose }: { kind: Kind; visible: boolean; onClo
   const s = useStyles();
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
+      <ModalSafeArea style={{ flex: 1, backgroundColor: colors.bg }}>
         <View style={s.top}>
           <Text style={[s.cardTitle, { flex: 1, fontSize: 18 }]}>{sys.title} Seviyesi rehberi</Text>
           <Pressable onPress={onClose} hitSlop={10} accessibilityLabel="Kapat">
@@ -504,7 +505,7 @@ function Guide({ kind, visible, onClose }: { kind: Kind; visible: boolean; onClo
             ))}
           </View>
         </ScrollView>
-      </SafeAreaView>
+      </ModalSafeArea>
     </Modal>
   );
 }
