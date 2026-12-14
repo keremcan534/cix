@@ -68,4 +68,12 @@ describe('iPhone denetimi', () => {
   test("iPhone bildirimi Apple anahtarıyla kaydolur ('apns')", () => {
     assert.match(src('lib/push.ts'), /Platform\.OS === 'ios' \? 'apns' : 'fcm'/);
   });
+
+  test('hediye videosu oynamazsa iPhone hediyeyi çizimli efektle gösterir', () => {
+    const fx = src('components/fx/video-fx.tsx');
+    assert.match(fx, /const videosWork = \(\) => alphaVideoAvailable && videoFails < VIDEO_FAILS;/);
+    for (const f of ['giftVideoOf', 'entryVideoOf']) assert.match(fx, new RegExp(`export const ${f} = [^\\n]*videosWork\\(\\)`), f);
+    assert.match(fx, /onError=\{failed\}/);
+    assert.match(fx, /playing \? done\.current\(\) : failed\(\)/, 'hiç hazır olmayan da sayılır');
+  });
 });
