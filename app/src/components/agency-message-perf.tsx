@@ -2,12 +2,14 @@
 // messages that can earn them diamonds, one row each, the agency's totals and the change from the period before, the
 // fastest and the lowest. Figures only: the server never sends a message's words here (server/api/agency.mjs
 // GET /api/agency/message-performance, the streamers.view right). A demo build has no such figures.
+import { router, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 
 import { Text } from '@/components/text';
 import { Card } from '@/components/ui';
-import { liveMode, message } from '@/lib/live';
+import { personHref } from '@/lib/agency-person';
+import { liveMode, message, myServerId } from '@/lib/live';
 import { PERIODS, loadAgencyPerformance, secondsText, type AgencyPerformance, type Period } from '@/lib/live/auto-chat';
 import { makeStyles, useTheme } from '@/theme';
 
@@ -83,12 +85,21 @@ export function AgencyMessagePerf({ agencyId }: { agencyId: string }) {
           </Card>
           {d.streamers.map((x) => (
             <Card key={x.id} style={{ gap: 4 }}>
-              <View style={s.rowBetween}>
-                <Text style={s.title} numberOfLines={1}>
+              {/* The name opens her profile (owners, 14 Dec 2026); this tab is shown only on the live server. */}
+              <Pressable
+                onPress={() => {
+                  const href = personHref(x.id, myServerId(), false);
+                  if (href) router.push(href as Href);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={`${x.name}, ${x.online ? 'çevrimiçi' : 'çevrimdışı'}, profili aç`}
+                style={({ pressed }) => [s.rowBetween, pressed && { opacity: 0.6 }]}
+              >
+                <Text style={[s.title, { flexShrink: 1 }]} numberOfLines={1}>
                   {x.name}
                 </Text>
                 <Text style={[s.dim, x.online && { color: colors.green }]}>{x.online ? 'Çevrimiçi' : 'Çevrimdışı'}</Text>
-              </View>
+              </Pressable>
               {!!x.publicNo && <Text style={s.dim}>ID {x.publicNo}</Text>}
               {/* The five answer rates (owners, 26 Nov 2026); an older server keeps the message figures. */}
               {ratesOf(x) ? (
