@@ -31,6 +31,7 @@ import { spin as turn, useCycle, type Cycle } from '@/lib/beat';
 import { useInSight } from '@/lib/motion-scope';
 import { RING_GAP, ringOf } from '@/lib/seat-cell';
 import type { WaveLook, WaveStyle } from '@/lib/shop-live-core';
+import { MovingImage } from '@/components/moving-image';
 import { ANIM_FACE, animScale, insideBand, outsideBand } from '@/lib/wave-motion';
 import { useSettings } from '@/store';
 import { semantic } from '@/theme';
@@ -390,7 +391,8 @@ function AnimWave(props: Props & { look: WaveLook; url: string }) {
         transform: [{ scale: at(rest, full) }, ...(spins ? [{ rotate: turn(clock, spins > 0 ? 1 : -1) }] : [])],
       }}
     >
-      <Image source={{ uri: url }} style={{ width: side, height: side }} resizeMode="contain" />
+      {/* Hareketli halka's animated WebP: iOS plays it only through expo-image (components/moving-image). */}
+      <MovingImage source={{ uri: url }} style={{ width: side, height: side }} resizeMode="contain" />
     </Animated.View>
   );
 }
@@ -509,7 +511,7 @@ function PlainWave({ wave, size, color, level, still, reach = Math.round(size / 
           <View key={deg} style={[StyleSheet.absoluteFill, { alignItems: 'center', transform: [{ rotate: `${deg}deg` }] }]}>
             {/* On the ring, centred on its line; inside a frame's hole, within the ring (the hole would cut it in half). */}
             {pic ? (
-              <Image source={{ uri: pic }} resizeMode="contain" style={{ width: shape, height: shape, marginTop: onLine }} />
+              <MovingImage source={{ uri: pic }} resizeMode="contain" style={{ width: shape, height: shape, marginTop: onLine }} />
             ) : (
               <Animated.Image source={STAR} resizeMode="contain" style={{ width: shape, height: shape, marginTop: onLine, tintColor: tint, transform: [{ scale: still ? 1 : twinkle(i) }] }} />
             )}

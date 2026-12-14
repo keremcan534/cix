@@ -76,4 +76,16 @@ describe('iPhone denetimi', () => {
     assert.match(fx, /onError=\{failed\}/);
     assert.match(fx, /playing \? done\.current\(\) : failed\(\)/, 'hiç hazır olmayan da sayılır');
   });
+
+  test('hareketli çerçeve, Hareketli halka, bağ ve İlişki kalbi iPhone’da expo-image ile oynar', () => {
+    const mi = src('components/moving-image.tsx');
+    assert.match(mi, /export const MOVES_WITH_EXPO_IMAGE = Platform\.OS === 'ios';/);
+    assert.match(mi, /<ExpoImage [^\n]*autoplay/);
+    assert.match(src('components/fx/frame-art.tsx'), /<MovingImage source=\{art\.motion!\}/);
+    assert.match(src('components/room/voice-wave.tsx'), /<MovingImage source=\{\{ uri: url \}\}/);
+    assert.match(src('components/bond-mark.tsx'), /<MovingImage source=\{\{ uri \}\}/);
+    assert.match(src('components/kalp-heart.tsx'), /<MovingImage source=\{uri \? \{ uri \} : artOf\(level\)\[0\]\}/);
+    const pkg = JSON.parse(readFileSync(resolve(SRC, '../package.json'), 'utf8'));
+    assert.ok(pkg.dependencies['expo-image'], 'expo-image bağımlılıklarda');
+  });
 });
