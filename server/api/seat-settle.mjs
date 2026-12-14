@@ -8,7 +8,8 @@
 // to whoever that phone drew.
 //
 // So every SEAT_SETTLE_MS (3 s; 0 = off) the server reads each open room's people from LiveKit and, where two or more
-// claim one mic, keeps one and writes the others off it (`seat` ""), in the room's seat turn. Their phone follows the
+// claim one mic, keeps one and writes the others off it (`seat` ""), in the room's seat turn; whoever sits on a locked
+// mic comes off it too (14 Dec 2026: their phone showed them seated, every other phone the lock and them in the Balkon). Their phone follows the
 // server's write, as for an admin's "Mikrofondan indir" (app lib/livekit-engine seatFromServer): this needs no new app.
 // Who keeps it: the room owner on mic 0; else whoever the server last knew alone on it (sat there first, or was given
 // it by the server: noteSeat); else, as every phone draws it (app lib/live/seat-claims), the one whose mic is on, then
@@ -32,7 +33,13 @@ export function noteSeat(room, identity, seat) {
   m.set(seat, identity);
 }
 
-/** One room: two on one mic leaves one. Returns how many were written off a mic. */
+/** The room's locked mics (rooms.mjs lock | unlock), as numbers. */
+async function lockedSeats(roomId) {
+  const r = await db.query('SELECT locked_seats FROM rooms WHERE id = $1', [roomId]);
+  return new Set((r.rows[0]?.locked_seats ?? []).map(Number));
+}
+
+/** One room: two on one mic leaves one, and nobody stays on a locked mic. Returns how many were written off a mic. */
 export async function settleRoom(name) {
   const m = ROOM.exec(name);
   if (!m) return 0;
@@ -48,12 +55,28 @@ export async function settleRoom(name) {
   for (const s of [...known.keys()]) if (!claims.has(s)) known.delete(s);
   for (const p of people) if (p.seat !== null && claims.get(p.seat) === 1) known.set(p.seat, p.identity);
   holders.set(name, known);
-  if (![...claims.values()].some((n) => n > 1)) return 0;
+  // Someone on a locked mic (their phone wrote it itself, or the mic was locked under them): every other phone draws
+  // the lock and them in the Balkon while their own shows them seated (owners, 14 Dec 2026). They come off it.
+  const locked = await lockedSeats(m[1]);
+  const onLocked = people.some((p) => p.seat !== null && locked.has(p.seat));
+  if (!onLocked && ![...claims.values()].some((n) => n > 1)) return 0;
   // A clash: read again in the room's seat turn, so a mic the server is giving right now is settled after it.
   return inTurn(m[1], async () => {
     const now = await voiceParticipantsDetail(name);
     const owner = (await db.query('SELECT owner::text FROM rooms WHERE id = $1', [m[1]])).rows[0]?.owner ?? null;
     let off = 0;
+    const lockedNow = await lockedSeats(m[1]);
+    for (const p of now ?? []) {
+      if (p.seat === null || !lockedNow.has(p.seat)) continue;
+      try {
+        if (await writeSeat(name, p.identity, null)) off++;
+        noteSeat(name, p.identity, null);
+        console.log('seat settle', name, 'mic', p.seat, 'locked, off 1');
+      } catch (e) {
+        console.error('seat settle', name, String(e).slice(0, 200));
+      }
+      p.seat = null;
+    }
     for (const [seat, [keep, ...rest]] of seatClashes(now ?? [], holders.get(name) ?? known, owner)) {
       for (const id of rest) {
         try {
