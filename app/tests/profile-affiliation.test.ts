@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { AGENCIES, agencyOf } from '@/data/agency';
 import { ME, USERS } from '@/data/mock';
 import { INITIAL_RBAC, initialUserRoles, shownStaffBadge } from '@/data/rbac';
-import { agencyLinkOf, agencyScreensHidden, myCompletion, profileFromServer, rowVisible, streamerCenterVisible, type ServerMeView } from '@/lib/me-view';
+import { agencyLinkOf, agencyScreensHidden, myCompletion, theirAgencyRole, profileFromServer, rowVisible, streamerCenterVisible, type ServerMeView } from '@/lib/me-view';
 import type { Me, MyAgency } from '@/lib/agency-net';
 
 describe('Profil: ajans ve cinsiyet', () => {
@@ -39,6 +39,14 @@ describe('Profil: ajans ve cinsiyet', () => {
 const agency = (id: string, viewer: MyAgency['viewer'], status: MyAgency['status']) => ({ id, name: `Ajans ${id}`, viewer, status }) as unknown as MyAgency;
 const me = (p: Partial<Me>): Me => ({ membership: null, requests: [], transfer: null, agencies: [], platform: [], ...p });
 const membership = { agency: { id: 'm1', name: 'Yayın Ajansı', code: 'YA1', level: 1, parentName: null }, joinedAt: '2026-10-01', method: 'code' };
+
+describe('Canlı: başkasının profilindeki ajans (GET /api/user agency.role)', () => {
+  test('ajans sahibi "Ajans sahibi", yayıncı ve eski sunucu "Yayıncı"', () => {
+    assert.equal(theirAgencyRole('owner'), 'Ajans sahibi');
+    assert.equal(theirAgencyRole('streamer'), 'Yayıncı');
+    assert.equal(theirAgencyRole(undefined), 'Yayıncı');
+  });
+});
 
 describe('Canlı: ajansım sunucudan (GET /api/agency/me)', () => {
   test('onaylı ya da askıdaki sahibi olduğum ajans "owner"', () => {

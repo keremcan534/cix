@@ -14,7 +14,7 @@ import { useStaffRole } from '@/lib/live/admin';
 import { RANKS, RANK_NAME, ROLE_NAME, type FamilyRank } from '@/lib/live/family';
 import { useMyServerAgency } from '@/lib/live/me-stats';
 import { useTies } from '@/lib/live/profile';
-import { AGENCY_ROLE_TEXT, agencyScreensHidden } from '@/lib/me-view';
+import { AGENCY_ROLE_TEXT, agencyScreensHidden, theirAgencyRole } from '@/lib/me-view';
 import { useApp } from '@/store';
 import { makeStyles, themes, useTheme } from '@/theme';
 
@@ -83,7 +83,7 @@ export function useAffiliations(user: User): { agency: Affiliation | null; kabil
         ? { emoji: '🏢', name: server.name, sub: AGENCY_ROLE_TEXT[server.role], ...(!agencyScreensHidden(me.gender, server.role) && { href: '/ajans' as const }) }
         : null
       : a
-        ? { emoji: '🏢', name: a.name, sub: 'Yayıncı' }
+        ? { emoji: '🏢', name: a.name, sub: theirAgencyRole(a.role) }
         : null;
     const f = ties?.family;
     // /aile shows my own family; someone else's opens as a preview there (with join), unless it is mine too.
@@ -113,6 +113,7 @@ export function useAffiliations(user: User): { agency: Affiliation | null; kabil
   const kabile: Affiliation | null = k && {
     emoji: k.emoji,
     name: k.name,
+    ...('level' in k && typeof k.level === 'number' && { level: k.level }),
     sub: [
       'level' in k ? `Lv.${k.level}` : null,
       `${k.members} üye`,
@@ -139,23 +140,29 @@ export function useStaffBadge(userId: string, theirRole?: 'admin' | 'moderator' 
 // Assistants are an internal agency role; publicly they are hosts like everyone else.
 const publicRole = (r: AgencyRole) => (r === 'owner' ? ROLE_LABEL.owner : ROLE_LABEL.member);
 
-/** Compact pills under the name. Empty affiliations are hidden for others; the owner gets a soft "join" prompt. */
+/**
+ * Compact pills under the name: the agency and the Aile. Empty affiliations are hidden for others; the owner gets a
+ * soft "join" prompt, unless `hideEmpty` (the profile screen's header, where an empty pill would only take room).
+ * The Aile shows its short tag, its name and its level; tapping it opens the family (/aile), the agency its page
+ * when it is mine (someone else's agency has no page: information only).
+ */
 /** `glassy`: light glass pills (the profile header of the client's design), the same in either scheme. */
-export function AffiliationPills({ user, glassy }: { user: User; glassy?: boolean }) {
+export function AffiliationPills({ user, glassy, hideEmpty, center }: { user: User; glassy?: boolean; hideEmpty?: boolean; center?: boolean }) {
   const styles = useStyles();
   const { agency, kabile, known } = useAffiliations(user);
   const isMe = user.id === 'me';
-  if (!agency && !kabile && (!isMe || !known)) return null;
+  const joinPrompt = isMe && known && !hideEmpty;
+  if (!agency && !kabile && !joinPrompt) return null;
   return (
-    <View style={styles.pills}>
+    <View style={[styles.pills, center && styles.pillsCenter]}>
       {agency ? (
         <Pill icon="business" label={agency.name} emoji={agency.emoji} a11y={`Ajans: ${agency.name}, ${agency.sub}`} href={agency.href} glassy={glassy} />
       ) : null
       /* No "Ajans yok · Katıl" (owners, 29 Nov 2026): joining an agency is only Ben › Yayıncı ol, for women. */}
       {kabile ? (
-        <Pill icon="people" label={kabile.tag || kabile.name} emoji={kabile.tag ? undefined : kabile.emoji} a11y={`Aile: ${kabile.name}, ${kabile.sub}`} href={kabile.href} glassy={glassy} />
+        <Pill icon="people" label={kabile.name} emoji={kabile.tag ? undefined : kabile.emoji} tag={kabile.tag} level={kabile.level} a11y={`Aile: ${kabile.name}, ${kabile.sub}`} href={kabile.href} glassy={glassy} />
       ) : (
-        isMe && known && <Pill icon="people" label="Aile yok · Katıl" empty a11y="Aile: yok. Bir aileye katıl" href={KABILE_ROUTES.profile} glassy={glassy} />
+        joinPrompt && <Pill icon="people" label="Aile yok · Katıl" empty a11y="Aile: yok. Bir aileye katıl" href={KABILE_ROUTES.profile} glassy={glassy} />
       )}
     </View>
   );
@@ -200,12 +207,13 @@ const useStyles = makeStyles(({ glass, colors }) => ({
   chipTextMd: { fontSize: 14 },
   ageChipText: { color: colors.text },
   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  pillsCenter: { justifyContent: 'center' },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: '100%', backgroundColor: colors.cardAlt, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4 },
   emptyPill: { backgroundColor: 'transparent', borderWidth: 1, borderStyle: 'dashed', borderColor: colors.border },
   glassPill: { backgroundColor: glass.fill, borderWidth: 1, borderColor: glass.rim, paddingHorizontal: 11, paddingVertical: 5 },
   // Empty on glass keeps its light fill (plum on the dark page would be too faint), with a dashed edge.
   glassEmpty: { borderStyle: 'dashed', borderColor: glass.line },
   pillText: { color: colors.text, fontSize: 12, fontWeight: '700', flexShrink: 1 },
-  tag: { color: '#fff', backgroundColor: '#B81F66', fontSize: 9.5, fontWeight: '800', borderRadius: 5, paddingHorizontal: 4, overflow: 'hidden' },
+  tag: { color: '#fff', backgroundColor: glass.solid, fontSize: 9.5, fontWeight: '800', borderRadius: 5, paddingHorizontal: 4, overflow: 'hidden' },
   level: { color: colors.gold, fontSize: 11, fontWeight: '800' },
 }));

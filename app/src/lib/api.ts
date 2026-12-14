@@ -818,7 +818,7 @@ export type ProfilePatch = { name?: string; gender?: 'Kadın' | 'Erkek'; birthDa
 export const updateProfile = (p: ProfilePatch) => call<{ user: ServerMe }>('PATCH', '/api/me', p).then((r) => r.user);
 /** Someone's agency (an approved one they stream in now) and family, on their profile. */
 /** family: rank, tag and level from Aile Faz 1–2 (an older server sends only id, name and role; unchecked, read with care). */
-export type ProfileTies = { agency: { id: string; name: string } | null; family: { id: string; name: string; role: 'owner' | 'helper' | 'member'; rank?: unknown; tag?: unknown; level?: unknown } | null };
+export type ProfileTies = { agency: { id: string; name: string; /** 'owner' or 'streamer'; an older server sends none. */ role?: unknown } | null; family: { id: string; name: string; role: 'owner' | 'helper' | 'member'; rank?: unknown; tag?: unknown; level?: unknown } | null };
 /**
  * Someone by the number they gave me (server/api/public-no.mjs): their own 8-digit ID (their room's too), a special
  * ID they have, or an open room's older 8-digit ID; their room if it is open. 404: nobody (an older server: no such
