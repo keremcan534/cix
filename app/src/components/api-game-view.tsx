@@ -70,6 +70,8 @@ export const ApiGameView = forwardRef<ApiGameViewHandle, Props>(function ApiGame
           // shareScreenShot: no sharing from a game.
         }}
         onShouldStartLoadWithRequest={(r) => {
+          // iPhone asks this for the game's own frames too (about:blank, srcdoc): only the page itself is checked.
+          if (r.isTopFrame === false) return true;
           if (isLobby(r.url)) {
             onExit();
             return false;

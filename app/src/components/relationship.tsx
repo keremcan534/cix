@@ -25,6 +25,7 @@ import { END_TEXTS, KEEP_TEXTS, heartProgressText, proposalConditions, type EndP
 import { useSheetMax } from '@/lib/sheet-space';
 import { useSettings } from '@/store';
 import { SCRIM, makeStyles, useTheme } from '@/theme';
+import { KeyboardAvoid } from '@/components/keyboard-avoid';
 
 const fmt = (n: number) => n.toLocaleString('tr-TR');
 
@@ -182,11 +183,14 @@ export function Sheet({ visible, onClose, children }: { visible: boolean; onClos
   const maxHeight = useSheetMax(0.92);
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={{ flex: 1, backgroundColor: SCRIM }} onPress={onClose} accessibilityLabel="Kapat" />
-      <View style={[styles.sheet, { maxHeight, paddingBottom: Math.max(24, bottom + 10) }]}>
-        <View style={styles.grab} />
-        {children}
-      </View>
+      {/* iPhone: a modal isn't resized for the keyboard, so the note and the send step went under it. */}
+      <KeyboardAvoid style={{ flex: 1 }}>
+        <Pressable style={{ flex: 1, backgroundColor: SCRIM }} onPress={onClose} accessibilityLabel="Kapat" />
+        <View style={[styles.sheet, { maxHeight, paddingBottom: Math.max(24, bottom + 10) }]}>
+          <View style={styles.grab} />
+          {children}
+        </View>
+      </KeyboardAvoid>
     </Modal>
   );
 }

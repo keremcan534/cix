@@ -13,6 +13,7 @@ import { SEEK_STEP_S, expectedPosition, pauseVideo, playVideo, reportPlayer, see
 import type { Result } from '@/lib/room-presence';
 import { thumbnailUrl, watchUrl, ytErrorText } from '@/lib/youtube';
 import { SCRIM, colors, edge, radius, semantic, space, tonedSheet, inMyTone } from '@/theme';
+import { KeyboardAvoid } from '@/components/keyboard-avoid';
 
 const fmt = (sec: number) => {
   const s = Math.max(0, Math.floor(sec));
@@ -234,6 +235,8 @@ function LinkModal({ visible, link, setLink, error, onOpen, onClose }: { visible
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable style={st.backdrop} onPress={onClose} accessibilityLabel="Kapat" />
+      {/* iPhone: a modal isn't resized for the keyboard; the dialog moves up over it. */}
+      <KeyboardAvoid style={{ flex: 1 }}>
       <View style={st.dialog}>
         <Text style={st.dialogTitle}>YouTube bağlantısı</Text>
         <Text style={st.dim}>youtube.com/watch, youtu.be, youtube.com/embed, m.youtube.com veya Shorts bağlantısı yapıştır. Başka sitelerin bağlantıları açılmaz.</Text>
@@ -264,6 +267,7 @@ function LinkModal({ visible, link, setLink, error, onOpen, onClose }: { visible
           </Pressable>
         </View>
       </View>
+      </KeyboardAvoid>
     </Modal>
   );
 }

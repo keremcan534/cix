@@ -22,6 +22,7 @@ import { levelChanges } from '@/lib/live/pace';
 import type { EngineEvent } from '@/lib/room-session';
 import { setAiDenoise, setPhoneNoiseSuppressor } from '../../modules/similar-denoise';
 import { preferDjInput } from '../../modules/similar-dj-input';
+import { micDenied } from '@/lib/mic-denied';
 
 export type LiveKitConfig = {
   /** wss:// address of the LiveKit server. */
@@ -120,8 +121,8 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
     if (on && !grant(r).canPublish) return;
     r.localParticipant.setMicrophoneEnabled(on, on ? capture() : undefined, on ? publishing() : undefined).then(() => void (on && cfg.onMicStarted?.()), (e) => {
       // The phone said no to the microphone: the session shows "Mikrofon izni yok" and keeps the room playing.
-      const name = e instanceof Error ? e.name : '';
-      if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || /permission/i.test(String(e))) tell(r, { type: 'mic_denied' });
+      // The phone's WebRTC rejects with a plain object ({ name: 'SecurityError', message: 'Permission denied.' }), not an Error.
+      if (micDenied(e)) tell(r, { type: 'mic_denied' });
       else fail('Mikrofon', e);
     });
   };

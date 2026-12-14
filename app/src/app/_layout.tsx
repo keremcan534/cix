@@ -164,7 +164,8 @@ const Screens = memo(function Screens({ loggedIn }: { loggedIn: boolean }) {
           <Stack.Screen name="magaza" />
           {/* Oyun merkezi and one game full screen (app/oyunlar, app/oyun): empty while the server has the games off. */}
           <Stack.Screen name="oyunlar" />
-          <Stack.Screen name="oyun" />
+          {/* No edge swipe back on iPhone: a swipe in the game left it; the game has its own close button. */}
+          <Stack.Screen name="oyun" options={{ gestureEnabled: false }} />
           <Stack.Screen name="canta" />
           <Stack.Screen name="bildirimler" />
           <Stack.Screen name="destek" />

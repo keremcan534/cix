@@ -928,7 +928,8 @@ export function RoomSettingsScreen({
           </Pressable>
           <Text style={styles.topTitle}>Oda Ayarları</Text>
         </View>
-        <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
+        {/* iPhone: the room password field and its Kaydet stay above the keyboard. */}
+        <ScrollView contentContainerStyle={{ paddingBottom: 40 }} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled">
           {!standard && <Text style={[styles.dim, { paddingHorizontal: 16, paddingTop: 12 }]}>Odanın kendi ayarlarını oda sahibi ve yöneticiler yönetir. Buradaki ayarlar yalnızca senin ekranın içindir.</Text>}
           {standard && (
             <>

@@ -23,6 +23,7 @@ import { savedAtStart } from '@/lib/room-session-persist';
 import { useApp } from '@/store';
 import { colors, radius, space, tonedSheet } from '@/theme';
 import { BrandLoader } from '@/components/fx/brand-loader';
+import { KeyboardAvoid } from '@/components/keyboard-avoid';
 
 const stepBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
@@ -149,7 +150,9 @@ function PasswordGate({ id, onDone }: { id: string; onDone: () => void }) {
     setRoomPassword(id, p);
     onDone();
   };
+  // iPhone: the keyboard opens at once (autoFocus) and covered "Odaya gir" and "Vazgeç".
   return (
+    <KeyboardAvoid style={{ flex: 1, backgroundColor: colors.bg }}>
     <View style={st.center}>
       <StateIcon name="lock-closed" />
       <Text style={st.title} numberOfLines={2}>
@@ -174,6 +177,7 @@ function PasswordGate({ id, onDone }: { id: string; onDone: () => void }) {
       <Button title="Odaya gir" icon="enter-outline" disabled={!value.trim()} onPress={enter} style={st.wide} />
       <Button title="Vazgeç" variant="ghost" onPress={stepBack} style={st.wide} />
     </View>
+    </KeyboardAvoid>
   );
 }
 

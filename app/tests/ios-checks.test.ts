@@ -1,0 +1,71 @@
+/// <reference types="node" />
+// iPhone-only faults found in the iOS review of 14 Dec 2026: sheets opened while another closes, a refused mic that
+// went unseen, a Güzellik button with no filter behind it, recording beside a call, a silent ringing call, keyboards
+// covering fields in modals, a game left by an edge swipe, and the forced update sending iPhones to Google Play.
+import { describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+import { micDenied } from '@/lib/mic-denied';
+import { mustWaitForSheet } from '@/lib/sheet-gap-core';
+
+const SRC = resolve(import.meta.dirname, '..', 'src');
+const src = (f: string) => readFileSync(resolve(SRC, f), 'utf8');
+
+describe('iPhone denetimi', () => {
+  test('pencere pencereyi beklemeli: iPhone’da biri kapanmadan diğeri açılmaz', () => {
+    assert.equal(mustWaitForSheet('ios', 'menu', 'music'), true);
+    assert.equal(mustWaitForSheet('ios', null, 'music'), false, 'açık pencere yokken hemen');
+    assert.equal(mustWaitForSheet('ios', 'menu', null), false, 'kapatmak hemen');
+    assert.equal(mustWaitForSheet('ios', 'menu', 'menu'), false);
+    assert.equal(mustWaitForSheet('android', 'menu', 'music'), false, 'Android üst üste açar');
+    // The sheets whose buttons open something else wait for themselves to close.
+    for (const f of ['components/ActionSheet.tsx', 'components/room/menu.tsx', 'components/room/quick-controls.tsx']) assert.match(src(f), /afterSheet\(/, f);
+    assert.match(src('components/room/live-room.tsx'), /const \[panel, setPanel\] = useSheetState</);
+  });
+
+  test('reddedilen mikrofon görülür (telefonun WebRTC’si düz nesneyle reddeder)', () => {
+    assert.equal(micDenied({ name: 'SecurityError', message: 'Permission denied.' }), true);
+    assert.equal(micDenied(Object.assign(new Error('x'), { name: 'NotAllowedError' })), true);
+    assert.equal(micDenied({ message: 'Permission denied' }), true);
+    assert.equal(micDenied(new Error('network down')), false);
+    assert.equal(micDenied(undefined), false);
+    assert.match(src('lib/livekit-engine.ts'), /if \(micDenied\(e\)\)/);
+    assert.match(src('components/room/session-ui.tsx'), /Linking\.openSettings\(\)/, 'odada Ayarlar düğmesi');
+  });
+
+  test('Güzellik düğmesi yalnız filtre olan telefonda; görüşmede ses kaydı yok', () => {
+    assert.match(src('components/call-stage.tsx'), /\{hasBeauty && <Tool icon="sparkles"/);
+    for (const f of ['components/voice-intro.tsx', 'components/family-chat-live.tsx']) assert.match(src(f), /if \(voiceAudio\.held\(\) > 0\) return showAlert\('Görüşmedesin'/, f);
+  });
+
+  test('gelen arama iPhone’da da titreşir; oyun kenardan kaydırınca kapanmaz', () => {
+    const ring = src('components/incoming-call.tsx');
+    assert.match(ring, /Platform\.OS !== 'ios'\) return;[\s\S]*setInterval\(buzz, IOS_BUZZ_MS\)/);
+    assert.match(src('app/_layout.tsx'), /<Stack\.Screen name="oyun" options=\{\{ gestureEnabled: false \}\} \/>/);
+    assert.match(src('components/api-game-view.tsx'), /if \(r\.isTopFrame === false\) return true;/);
+  });
+
+  test('klavye pencere içindeki alanları kapatmaz', () => {
+    assert.match(src('components/relationship.tsx'), /<KeyboardAvoid style=\{\{ flex: 1 \}\}>/);
+    assert.match(src('components/room/room-screen.tsx'), /<KeyboardAvoid style=\{\{ flex: 1 \}\}>/);
+    assert.match(src('app/oda/[id].tsx'), /<KeyboardAvoid style=\{\{ flex: 1, backgroundColor: colors\.bg \}\}>/);
+    assert.match(src('components/room/owner.tsx'), /automaticallyAdjustKeyboardInsets/);
+  });
+
+  test('zorunlu güncelleme iPhone’u yalnız App Store sayfasına gönderir', () => {
+    const rc = src('components/remote-control.tsx');
+    assert.match(rc, /if \(Platform\.OS === 'ios' && !config\.updateUrlIos\) return null;/);
+    assert.match(rc, /Platform\.OS === 'ios' \? config\.updateUrlIos : config\.updateUrl/);
+  });
+
+  test('iPad: yalnız iPhone uygulaması (dikey ekran, iPad incelemesi yok)', () => {
+    const app = JSON.parse(readFileSync(resolve(SRC, '..', 'app.json'), 'utf8')).expo;
+    assert.equal(app.ios.supportsTablet, false);
+  });
+
+  test("iPhone bildirimi Apple anahtarıyla kaydolur ('apns')", () => {
+    assert.match(src('lib/push.ts'), /Platform\.OS === 'ios' \? 'apns' : 'fcm'/);
+  });
+});

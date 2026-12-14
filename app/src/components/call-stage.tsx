@@ -18,7 +18,7 @@ import { useReport } from '@/components/report-sheet';
 import { Text } from '@/components/text';
 import { userById } from '@/data/mock';
 import { showAlert } from '@/lib/alert';
-import { applyBeautyStrength, BEAUTY_LEVELS, nextBeautyLevel, useBeautyLevel } from '@/lib/beauty';
+import { applyBeautyStrength, beautyAvailable, BEAUTY_LEVELS, nextBeautyLevel, useBeautyLevel } from '@/lib/beauty';
 import { callGifts } from '@/lib/call-gifts';
 import { flipCallCamera, setCallCamera, setCallMic, useCallMedia } from '@/lib/call-media';
 import { giftById, giftShelf, useLiveCatalog } from '@/lib/live/catalog-live';
@@ -140,6 +140,8 @@ export function CallStage({ call, onEnd, onMinimize, extra, banner }: { call: Ca
   const avatar = call.other.avatarUrl ?? user.avatar;
   // Güzellik filtresi: women's own camera in a video call, at the level they chose (one tap: the next level).
   const me = useApp().me;
+  // Only where the filter exists (none on iPhone): a button that changes nothing is worse than none.
+  const [hasBeauty] = useState(beautyAvailable);
   const beautyMine = video && me.gender === 'Kadın';
   const beauty = useBeautyLevel();
   useEffect(() => applyBeautyStrength(beautyMine, beauty), [beautyMine, beauty]);
@@ -231,9 +233,9 @@ export function CallStage({ call, onEnd, onMinimize, extra, banner }: { call: Ca
           </View>
         ) : null}
 
-        {beautyMine && (
+        {beautyMine && (hasBeauty || hasMask) && (
           <View style={styles.tools}>
-            <Tool icon="sparkles" active={beauty > 0} text="Güzellik" label={`Güzellik: ${BEAUTY_LEVELS[beauty].name}. Değiştirmek için dokun`} onPress={changeBeauty} />
+            {hasBeauty && <Tool icon="sparkles" active={beauty > 0} text="Güzellik" label={`Güzellik: ${BEAUTY_LEVELS[beauty].name}. Değiştirmek için dokun`} onPress={changeBeauty} />}
             {hasMask && <Tool icon="glasses" active={mask !== 'off'} text="Maske" label={`Maske: ${maskName(mask)}. Değiştirmek için dokun`} onPress={changeMask} />}
           </View>
         )}

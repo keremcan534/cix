@@ -42,6 +42,7 @@ import { useLooks } from '@/lib/live/looks';
 import { uploadPhoto } from '@/lib/live/profile';
 import { getSession } from '@/lib/room-session';
 import { makeStyles, useTheme } from '@/theme';
+import { voiceAudio } from '@/lib/ios-audio-policy';
 
 const CHAT_GIFTS = GIFTS.filter((g) => CHAT_GIFT_IDS.includes(g.id));
 const PRESET: RecordingOptions = { ...RecordingPresets.HIGH_QUALITY, numberOfChannels: 1, bitRate: 64_000 };
@@ -237,6 +238,8 @@ export function LiveFamilyChat() {
     // The room holds the microphone: recording beside it would cut voices or the room's own sound.
     const room = getSession().session;
     if (room && room.status !== 'ended') return showAlert('Odadasın', 'Odadayken sesli mesaj kaydedilemez. Önce odadan çık.');
+    // A call holds it the same way (on iPhone recording beside it took the call's sound to the earpiece or failed).
+    if (voiceAudio.held() > 0) return showAlert('Görüşmedesin', 'Görüşme sürerken ses kaydı yapılamaz. Görüşme bitince kaydet.');
     const perm = await requestRecordingPermissionsAsync().catch(() => null);
     if (!perm?.granted)
       return showAlert('Mikrofon izni gerekli', 'Sesli mesaj için mikrofon izni ver.', [

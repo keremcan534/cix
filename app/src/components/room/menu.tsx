@@ -12,6 +12,7 @@ import { useSheetBottom } from '@/components/room/parts';
 import { sheetClosed } from '@/lib/closed-sheet';
 import { useSheetMax } from '@/lib/sheet-space';
 import { SCRIM, colors, edge, fonts, semantic, tonedSheet } from '@/theme';
+import { afterSheet } from '@/lib/sheet-gap';
 
 export type MenuItem = {
   key: string;
@@ -56,7 +57,7 @@ export function RoomMenuSheet({ visible, onClose, sections }: { visible: boolean
                   const press = () => {
                     if (soon) return;
                     onClose();
-                    it.onPress();
+                    afterSheet(it.onPress);
                   };
                   return (
                     <View key={it.key} style={styles.cellBox}>
