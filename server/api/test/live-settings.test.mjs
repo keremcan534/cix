@@ -68,7 +68,7 @@ describe('nothing saved', () => {
   test('/api/config is the .env config plus v: 0; the catalog is whole', async () => {
     A = await h.account('Ayşe Yönetici', 'admin');
     B = await h.account('Bora Yönetici', 'admin');
-    assert.deepEqual(await config(), { minVersion: null, updateUrl: null, notice: null, roomRules: 'Müstehcen, şiddet içeren ve yasa dışı içerik yasak. Görürsen kişinin kartından şikâyet et.', adminSite: null, videoSeats: false, featuresOff: ['dm'], v: 0, ...SIGN_IN });
+    assert.deepEqual(await config(), { minVersion: null, updateUrl: null, updateUrlIos: null, notice: null, roomRules: 'Müstehcen, şiddet içeren ve yasa dışı içerik yasak. Görürsen kişinin kartından şikâyet et.', adminSite: null, videoSeats: false, featuresOff: ['dm'], v: 0, ...SIGN_IN });
     const [st, cat] = await call('GET', '/api/catalog');
     assert.equal(st, 200);
     // 73 gifts: 41 off the shelf for now (catalog.mjs GIFTS_PAUSED), 7 bond gifts only for an app with their shelf.
@@ -493,7 +493,7 @@ describe('LIVE_SAFE_MODE', () => {
       return [r.status, await r.json()];
     };
     try {
-      assert.deepEqual(await (await fetch(`${base}/api/config`)).json(), { minVersion: null, updateUrl: null, notice: null, roomRules: 'Müstehcen, şiddet içeren ve yasa dışı içerik yasak. Görürsen kişinin kartından şikâyet et.', adminSite: null, videoSeats: false, featuresOff: ['dm'], v: 0, ...SIGN_IN });
+      assert.deepEqual(await (await fetch(`${base}/api/config`)).json(), { minVersion: null, updateUrl: null, updateUrlIos: null, notice: null, roomRules: 'Müstehcen, şiddet içeren ve yasa dışı içerik yasak. Görürsen kişinin kartından şikâyet et.', adminSite: null, videoSeats: false, featuresOff: ['dm'], v: 0, ...SIGN_IN });
       const [st, p] = await sc('GET', SETTINGS, null, G.session);
       assert.equal(st, 200);
       assert.equal(p.safeMode, true);
