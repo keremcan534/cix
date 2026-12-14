@@ -3,9 +3,10 @@
 import { AudioSession, registerGlobals, setupIOSAudioManagement } from '@livekit/react-native';
 import { AppRegistry, AppState, Platform } from 'react-native';
 
+import { GUARD_MS, guardCallMode, startDelay } from '@/lib/android-call-mode';
 import { keepSessionForVoices } from '@/lib/audio-mode';
 import { IOS_AUDIO_POLICY, backgroundAudioNow, voiceAudio } from '@/lib/ios-audio-policy';
-import { startRoomService, stopRoomService } from '../../modules/similar-room-service';
+import { restoreCallMode, startRoomService, stopRoomService } from '../../modules/similar-room-service';
 
 let registered = false;
 export function ensureWebRtc() {
@@ -29,17 +30,35 @@ const NOTE_ROOM = 'Odadasın · ses ve mikrofon açık';
 const NOTE_CALL = 'Görüşme sürüyor';
 // On iPhone the voice engine activates and ends the session itself (ensureWebRtc): a second activation from here, made
 // before the engine runs and with whatever category was there (our own sounds'), only got in its way.
+// Android: the room stays in the phone's call mode, where its echo cancellation works (lib/android-call-mode).
+let lastStopAt = 0;
+let guard: ReturnType<typeof setInterval> | undefined;
+const checkCallMode = () => {
+  if (guardCallMode(Platform.OS, voiceAudio.held())) restoreCallMode();
+};
 export async function holdAudio(who: 'room' | 'call') {
   if (voiceAudio.has(who) || voiceAudio.hold(who) > 1) return;
   service = startRoomService(NOTE_TITLE, who === 'call' ? NOTE_CALL : NOTE_ROOM);
-  if (Platform.OS !== 'ios') await AudioSession.startAudioSession();
+  if (Platform.OS !== 'ios') await startSession();
   else keepSessionForVoices();
+}
+async function startSession() {
+  // LiveKit skips a start made before its last stop has run: a moment after it, then.
+  const wait = startDelay(Date.now(), lastStopAt);
+  if (wait > 0) await new Promise((done) => setTimeout(done, wait));
+  if (voiceAudio.held() === 0) return;
+  await AudioSession.startAudioSession();
+  if (guard === undefined && Platform.OS === 'android') guard = setInterval(checkCallMode, GUARD_MS);
 }
 export async function releaseAudio(who: 'room' | 'call') {
   if (voiceAudio.release(who) !== 0) return;
   if (service) stopRoomService();
   service = false;
-  if (Platform.OS !== 'ios') await AudioSession.stopAudioSession();
+  if (guard !== undefined) clearInterval(guard);
+  guard = undefined;
+  if (Platform.OS === 'ios') return;
+  lastStopAt = Date.now();
+  await AudioSession.stopAudioSession();
 }
 
 // Android stops the app's timers in the background unless a headless task runs. The room service holds this one for as
@@ -48,6 +67,7 @@ if (Platform.OS === 'android') AppRegistry.registerHeadlessTask('SimilarKeepAliv
 
 // Android refuses the service while the app is off screen (left during the join): it starts on the way back.
 AppState.addEventListener('change', (next) => {
+  if (next === 'active') checkCallMode();
   if (next !== 'active' || service || voiceAudio.held() === 0) return;
   service = startRoomService(NOTE_TITLE, voiceAudio.has('call') ? NOTE_CALL : NOTE_ROOM);
 });
