@@ -4,7 +4,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRef, useState } from 'react';
 import { Image, Pressable, StyleSheet, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 
-import { LUXE_ROUND, LuxeFace } from '@/components/luxe-face';
+import { LuxeFace, useLuxeRound } from '@/components/luxe-face';
 import { Text } from '@/components/text';
 import { pressHaptic } from '@/lib/haptics';
 
@@ -27,6 +27,7 @@ export function useFabCollapse() {
 }
 
 export function ShareFab({ collapsed, locked, onPress }: { collapsed: boolean; locked?: boolean; onPress: () => void }) {
+  const round = useLuxeRound();
   return (
     <Pressable
       style={({ pressed }) => [s.fab, collapsed ? s.round : s.wide, pressed && { transform: [{ scale: 0.97 }] }]}
@@ -39,7 +40,7 @@ export function ShareFab({ collapsed, locked, onPress }: { collapsed: boolean; l
     >
       {({ pressed }) => (
         <>
-          {collapsed ? <Image source={LUXE_ROUND} style={s.face} accessibilityIgnoresInvertColors /> : <LuxeFace name="hero" h={HEIGHT} down="heroDown" pressed={pressed} />}
+          {collapsed ? <Image source={round} style={s.face} accessibilityIgnoresInvertColors /> : <LuxeFace name="hero" h={HEIGHT} down="heroDown" pressed={pressed} />}
           <Ionicons name={locked ? 'lock-closed' : 'add'} size={locked ? 18 : 22} color="#fff" />
           {!collapsed && <Text style={s.text}>Paylaş</Text>}
         </>

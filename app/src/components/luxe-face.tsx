@@ -3,6 +3,8 @@
 import { useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 
+import { useTheme } from '@/theme';
+
 const FACES = {
   hero: [require('../../assets/luxe/ana-sol.webp'), require('../../assets/luxe/ana-orta.png'), require('../../assets/luxe/ana-sag.webp')],
   heroDown: [require('../../assets/luxe/ana-basili-sol.webp'), require('../../assets/luxe/ana-basili-orta.png'), require('../../assets/luxe/ana-basili-sag.webp')],
@@ -16,14 +18,31 @@ const FACES = {
 
 export type LuxeFaceName = keyof typeof FACES;
 
+/**
+ * The pink and plum faces in the logo's blue, for a man's own app (lib/tone): the same pictures, their pink turned
+ * blue at about the same brightness; the gold rim stays.
+ */
+const FACES_BLUE: Record<LuxeFaceName, readonly [number, number, number]> = {
+  ...FACES,
+  hero: [require('../../assets/luxe/ana-sol-mavi.webp'), require('../../assets/luxe/ana-orta-mavi.png'), require('../../assets/luxe/ana-sag-mavi.webp')],
+  heroDown: [require('../../assets/luxe/ana-basili-sol-mavi.webp'), require('../../assets/luxe/ana-basili-orta-mavi.png'), require('../../assets/luxe/ana-basili-sag-mavi.webp')],
+  plum: [require('../../assets/luxe/koyu-sol-mavi.webp'), require('../../assets/luxe/koyu-orta-mavi.png'), require('../../assets/luxe/koyu-sag-mavi.webp')],
+};
+
 /** The round pink face behind a single icon. */
 export const LUXE_ROUND: number = require('../../assets/luxe/yuvarlak-ana.webp');
+const LUXE_ROUND_BLUE: number = require('../../assets/luxe/yuvarlak-ana-mavi.webp');
+
+/** The round face in my tone: pink, or blue for a man's own app. */
+export function useLuxeRound(): number {
+  return useTheme().tone === 'blue' ? LUXE_ROUND_BLUE : LUXE_ROUND;
+}
 
 /** The narrowest a face of this height can be: its two round ends side by side. */
 export const luxeMinWidth = (height: number) => height * 2;
 
 function Slices({ name, h, hidden }: { name: LuxeFaceName; h: number; hidden?: boolean }) {
-  const [left, mid, right] = FACES[name];
+  const [left, mid, right] = (useTheme().tone === 'blue' ? FACES_BLUE : FACES)[name];
   // A label on two lines makes the button taller: the square ends widen with it, so they stay round, but never past the middle.
   const [endW, setEndW] = useState(h);
   const end = { width: endW, height: '100%' } as const;
