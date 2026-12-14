@@ -62,4 +62,16 @@ describe('iPhone ses oturumu', () => {
     assert.match(src, /mixWithVoices\(\)/);
     assert.doesNotMatch(src, /setAudioModeAsync/);
   });
+
+  test('masa/giriş sesleri bitince iPhone ses oturumu kapanmaz: oda sesi kesilmez', () => {
+    // expo-audio turns the whole session off when a player ends, unless a keepAudioSessionActive player is held.
+    const mode = readFileSync(resolve(APP, 'src/lib/audio-mode.ts'), 'utf8');
+    assert.match(mode, /export function keepSessionForVoices\(\)[\s\S]*Platform\.OS !== 'ios' \|\| keeper/);
+    assert.match(mode, /keepAudioSessionActive: true/);
+    assert.doesNotMatch(mode, /keeper\.(remove|release|pause)\(/, 'hiç bırakılmaz');
+    // Taken with the first room or call on iPhone.
+    const globals = readFileSync(resolve(APP, 'src/lib/webrtc-globals.ts'), 'utf8');
+    const hold = globals.slice(globals.indexOf('export async function holdAudio'), globals.indexOf('export async function releaseAudio'));
+    assert.match(hold, /else keepSessionForVoices\(\)/);
+  });
 });

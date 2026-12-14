@@ -3,6 +3,7 @@
 import { AudioSession, registerGlobals, setupIOSAudioManagement } from '@livekit/react-native';
 import { AppRegistry, AppState, Platform } from 'react-native';
 
+import { keepSessionForVoices } from '@/lib/audio-mode';
 import { IOS_AUDIO_POLICY, backgroundAudioNow, voiceAudio } from '@/lib/ios-audio-policy';
 import { startRoomService, stopRoomService } from '../../modules/similar-room-service';
 
@@ -32,6 +33,7 @@ export async function holdAudio(who: 'room' | 'call') {
   if (voiceAudio.has(who) || voiceAudio.hold(who) > 1) return;
   service = startRoomService(NOTE_TITLE, who === 'call' ? NOTE_CALL : NOTE_ROOM);
   if (Platform.OS !== 'ios') await AudioSession.startAudioSession();
+  else keepSessionForVoices();
 }
 export async function releaseAudio(who: 'room' | 'call') {
   if (voiceAudio.release(who) !== 0) return;
