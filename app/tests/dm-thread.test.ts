@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import type { Conversation } from '@/data/mock';
-import { applyThread, hideIds, markSent, mergeThread, quoteOf, settle, type ChatMessage, type ServerDm } from '@/lib/dm-thread';
+import { applyThread, hideIds, listRead, markSent, mergeThread, quoteOf, settle, type ChatMessage, type ServerDm } from '@/lib/dm-thread';
 import { isTodayTime, messageTime } from '@/data/messages-ui';
 import { noticeHref } from '@/lib/notice-links';
 
@@ -330,5 +330,53 @@ describe('Yanıt tekrar denenince alıntısını korur', () => {
     const src = readFileSync(resolve(import.meta.dirname, '../src/components/chat-thread.tsx'), 'utf8');
     assert.match(src, /deliver\(m\.text, m\.ref, m\.event\?\.id, m\.replyTo\?\.sid\)/);
     assert.match(src, /sendMessage\(user\.id, text, true, undefined, ref, undefined, quote\)/);
+  });
+});
+
+describe('Geri alınan fotoğraf alıcıda da gider (14 Aralık 2026)', () => {
+  const url = 'https://cdn.example.com/dm/p1/foto.jpg';
+  const unsent = dm(7, PEER, 'Bu mesaj geri alındı', { retracted: 'unsent', image: null });
+  const received = (): Conversation[] => applyThread([], PEER, [dm(6, ME, 'selam'), dm(7, PEER, 'Fotoğraf', { image: url })], { peer: PEER, after: 0 }, 1);
+
+  test('sohbet listesinin son satırı (yeni mesaj yok) geri almayı getirir: fotoğraf ve "Fotoğraf" önizlemesi gider', () => {
+    const before = received();
+    assert.equal(before[0].messages.at(-1)?.image, url);
+    // The list's read: nothing newer than the settled id 7, so only its own newest line is applied.
+    const sync = { peer: PEER, after: 7 };
+    assert.equal(listRead(7, sync, false), 'last');
+    const after = applyThread(before, PEER, [unsent], sync, 0);
+    const last = after[0].messages.at(-1)!;
+    assert.deepEqual([last.text, last.image, last.retracted], ['Bu mesaj geri alındı', undefined, 'unsent']);
+    assert.equal(after[0].messages.length, 2, 'mesaj silinmez, "geri alındı" olur');
+    // Again with the same line: nothing changes (the list is read every few seconds).
+    assert.equal(applyThread(after, PEER, [unsent], sync, 0), after);
+  });
+
+  test('canlı hat geri almayı söyleyince sohbet yeni mesaj olmadan da yeniden okunur', () => {
+    const sync = { peer: PEER, after: 9 };
+    assert.equal(listRead(9, sync, false), 'last');
+    assert.equal(listRead(9, sync, true), 'chat', 'geri alınan son satır değilse sohbet okunur');
+    assert.equal(listRead(10, sync, false), 'chat', 'yeni satır');
+    // The chat's page brings the taken-back photo that is no longer the newest line.
+    const before = applyThread(received(), PEER, [dm(8, ME, 'çok güzel'), dm(9, PEER, 'bak')], { peer: PEER, after: 7 }, 0);
+    const after = applyThread(before, PEER, [dm(9, PEER, 'bak'), dm(8, ME, 'çok güzel'), unsent], sync, 0);
+    const m = after[0].messages.find((x) => x.sid === 7)!;
+    assert.deepEqual([m.text, m.image], ['Bu mesaj geri alındı', undefined]);
+  });
+
+  test('listenin son satırı silinmiş ya da bilinmeyen mesajı geri getirmez', () => {
+    // Deleted here (settled, not in the thread any more): the list's line doesn't add it back.
+    const list: Conversation[] = [{ id: `c-${PEER}`, userId: PEER, messages: [{ id: 's6', fromMe: true, text: 'selam', time: '10:06', sid: 6 }], unread: 0 }];
+    assert.equal(applyThread(list, PEER, [unsent], { peer: PEER, after: 7 }, 0), list);
+  });
+
+  test('açık tam ekran fotoğraf geri alınınca kapanır; listenin okuması son satırı uygular', () => {
+    const chat = readFileSync(resolve(import.meta.dirname, '../src/components/chat-thread.tsx'), 'utf8');
+    assert.match(chat, /<PhotoViewer uri=\{viewing && messages\.some\(\(m\) => m\.image === viewing\) \? viewing : null\}/);
+    const live = readFileSync(resolve(import.meta.dirname, '../src/lib/live/messages.ts'), 'utf8');
+    assert.match(live, /listRead\(c\.last\.id, sync, changed\.delete\(peer\)\) === 'chat'/);
+    assert.match(live, /app\.importDms\(toLocal\(peer\), c\.last \? \[c\.last\] : \[\], sync, c\.unread\)/);
+    const sync = readFileSync(resolve(import.meta.dirname, '../src/lib/live/sync.tsx'), 'utf8');
+    assert.match(sync, /e\.type === 'message_unsent' && typeof e\.from === 'string'\) markThreadChanged\(e\.from\)/);
   });
 });

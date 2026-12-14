@@ -11,7 +11,7 @@ import { AppState } from 'react-native';
 
 import * as api from '@/lib/api';
 import { isContactBlocked } from '@/lib/contact-filter';
-import { hideIds, settle, type ServerDm, type ThreadSync } from '@/lib/dm-thread';
+import { hideIds, listRead, settle, type ServerDm, type ThreadSync } from '@/lib/dm-thread';
 import { markChatOpen } from '@/lib/open-chat';
 import { noteRefusal } from '@/lib/sanctions';
 import { liveMode, message, myServerId, rememberUser, toLocal, toServer } from '@/lib/live';
@@ -35,6 +35,15 @@ const THREAD_LINE_MS = 30_000;
 
 type Saved = { seen: Record<string, number>; hidden: Record<string, number[]> };
 let saved: Saved | null = null;
+/**
+ * Chats where a message changed without a newer one coming (the live line's message_unsent: a message taken back):
+ * the next list read reads each of them again, whatever chat is open.
+ */
+const changed = new Set<string>();
+/** The live line said a message of mine with `peer` (their server id) changed: the next list read reads the chat. */
+export function markThreadChanged(peer: string) {
+  changed.add(peer);
+}
 // Bumped on sign-out: a sync that started for the previous account doesn't write into the next one.
 let gen = 0;
 
@@ -67,6 +76,7 @@ const readTimers = new Map<string, ReturnType<typeof setTimeout>>();
 export function forgetSeen() {
   gen++;
   saved = { seen: {}, hidden: {} };
+  changed.clear();
   readTimers.forEach(clearTimeout);
   readTimers.clear();
   forgetAutoChat();
@@ -195,8 +205,10 @@ export function pollMessages(app: Inbox) {
       const peer = c.user.id;
       // Newer servers: the green dot and the "Çevrimiçi" filter (lib/presence).
       applyPresence(peer, c.user, c.user.name);
-      if (c.last.id > (s.seen[peer] ?? 0)) await syncPeer(peer, app, c.unread);
-      else app.importDms(toLocal(peer), [], syncOf(s, peer), c.unread);
+      const sync = syncOf(s, peer);
+      if (listRead(c.last.id, sync, changed.delete(peer)) === 'chat') await syncPeer(peer, app, c.unread);
+      // Nothing newer: the list's own newest line still brings what happened to it (taken back, read) to this phone.
+      else app.importDms(toLocal(peer), c.last ? [c.last] : [], sync, c.unread);
     }
     if (g !== gen) return;
     // Pins and deletes made on any phone (Dec 2026 servers; an older one sends neither).

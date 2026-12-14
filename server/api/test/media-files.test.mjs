@@ -163,6 +163,36 @@ describe('Dosyalar bu sunucudan açılır', () => {
     }
   });
 
+  test('geri alınan sohbet fotoğrafı artık açılmaz (küçüğü de); şikâyet edilmişse yetkililer için kalır', async () => {
+    const [a, b] = await Promise.all([signUp('Foto Geri A'), signUp('Foto Geri B')]);
+    await q('INSERT INTO follows (follower, followee) VALUES ($1, $2), ($2, $1) ON CONFLICT DO NOTHING', [a.user.id, b.user.id]);
+    const chatPhoto = async () => {
+      const up = await ok(call('POST', '/api/media/upload-url', { kind: 'dm', contentType: 'image/jpeg', size: PHOTO.length }, a.session), 'yükleme adresi');
+      assert.equal((await fetch(up.uploadUrl, { method: 'PUT', headers: { 'content-type': 'image/jpeg' }, body: PHOTO })).status, 200);
+      const m = (await ok(call('POST', '/api/messages', { to: b.user.id, ref: rnd(6), image: up.publicUrl }, a.session), 'fotoğraf')).message;
+      assert.equal(m.image, up.publicUrl);
+      return { url: up.publicUrl, id: m.id };
+    };
+    const shown = await chatPhoto();
+    const gone = await chatPhoto();
+    assert.equal((await fetch(gone.url)).status, 200, 'geri alınmadan açılır');
+    await ok(call('POST', '/api/messages/unsend', { id: gone.id }, a.session), 'geri al');
+    const res = await fetch(gone.url);
+    assert.equal(res.status, 404, 'geri alınınca açılmaz');
+    assert.equal(res.headers.get('cache-control'), 'no-store');
+    assert.equal((await fetch(gone.url, { method: 'HEAD' })).status, 404);
+    assert.equal((await fetch(`${gone.url}?w=320`)).status, 404, 'küçük kopyası da');
+    assert.equal((await fetch(shown.url)).status, 200, 'diğer fotoğraf açılır');
+    // The file itself stays in the storage (moderation).
+    assert.ok([...stored.keys()].some((k) => gone.url.endsWith(k)));
+
+    // Reported before it was taken back: the report's copy keeps it open for the staff.
+    const kept = await chatPhoto();
+    await ok(call('POST', '/api/report', { type: 'message', id: String(kept.id), reason: 'Uygunsuz içerik' }, b.session), 'şikâyet');
+    await ok(call('POST', '/api/messages/unsend', { id: kept.id }, a.session), 'geri al');
+    assert.equal((await fetch(kept.url)).status, 200, 'şikâyet kanıtı açılır');
+  });
+
   test('küçük çizilen fotoğraf: ?w=320 küçük WebP, başka ölçü ve okunmayan dosya olduğu gibi; silinince küçüğü de gider', async (t) => {
     const py = process.env.PYTHON || 'python3';
     const make = spawnSync(py, ['-I', '-c', "import sys,io\nfrom PIL import Image\nb=io.BytesIO()\nImage.effect_noise((640,800),60).convert('RGB').save(b,'JPEG',quality=85)\nsys.stdout.buffer.write(b.getvalue())"], { maxBuffer: 1 << 24 });
