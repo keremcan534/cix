@@ -2,6 +2,7 @@ package expo.modules.similarroomservice
 
 import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
 import androidx.core.content.ContextCompat
 import com.facebook.react.ReactApplication
 import com.facebook.react.bridge.Arguments
@@ -56,6 +57,22 @@ class SimilarRoomServiceModule : Module() {
         ContextCompat.startForegroundService(ctx, intent)
         holdTimers(ctx)
         true
+      } catch (e: Exception) {
+        false
+      }
+    }
+
+    // A room or a call is open (lib/webrtc-globals, lib/android-call-mode): put the phone back in call mode, where its
+    // echo cancellation works, when something left it in normal mode. A phone call or another app's call keeps its own
+    // mode. True when it was put back.
+    Function("callMode") {
+      val ctx = appContext.reactContext ?: return@Function false
+      try {
+        val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        if (am.mode == AudioManager.MODE_NORMAL) {
+          am.mode = AudioManager.MODE_IN_COMMUNICATION
+          true
+        } else false
       } catch (e: Exception) {
         false
       }
