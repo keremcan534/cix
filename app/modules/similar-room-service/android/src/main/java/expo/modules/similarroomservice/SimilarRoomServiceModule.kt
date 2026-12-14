@@ -3,7 +3,6 @@ package expo.modules.similarroomservice
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
-import androidx.core.content.ContextCompat
 import com.facebook.react.ReactApplication
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.ReactContext
@@ -54,7 +53,12 @@ class SimilarRoomServiceModule : Module() {
         .putExtra(RoomAudioService.EXTRA_TITLE, title)
         .putExtra(RoomAudioService.EXTRA_TEXT, text)
       try {
-        ContextCompat.startForegroundService(ctx, intent)
+        // A plain start, not startForegroundService: the app is on screen here, so Android allows it, and the service
+        // then goes to the foreground itself. startForegroundService arms a timer that kills the whole app
+        // (ForegroundServiceDidNotStartInTimeException, Play vitals 1.2.1) when the service doesn't reach
+        // startForeground in time: a busy main thread on a slow phone, a refused foreground start, or stop() coming
+        // before the service ran. From the background this throws instead, and the room plays on as without it.
+        ctx.startService(intent)
         holdTimers(ctx)
         true
       } catch (e: Exception) {
