@@ -4,6 +4,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import { readFileSync } from 'node:fs';
 
 import { rnd, startApi } from './harness.mjs';
 
@@ -115,5 +116,25 @@ describe('Tek cihaz oturumu', () => {
     const [st, j] = await call('GET', '/api/me', null, other.session);
     assert.equal(st, 401);
     assert.equal(j.code, undefined);
+  });
+
+  test('kuraldan önce iki telefonda açık kalan hesap: 255 en yeni girişi bırakır, eskisi başka cihaz 401 alır', async () => {
+    const a = await signUp('Önceden İki Telefon');
+    const other = await signUp('Tek Telefon');
+    // Two app sessions of one account from before the rule (no sign-in ended the first), and a web store one.
+    const older = crypto.randomBytes(32).toString('base64url');
+    const store = crypto.randomBytes(32).toString('base64url');
+    await h.sql.query("INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES ($1, $2, now() + interval '20 days', now() - interval '3 days')", [sha(older), a.user.id]);
+    await h.sql.query("INSERT INTO sessions (token_hash, user_id, expires_at, scope) VALUES ($1, $2, now() + interval '5 days', 'store')", [sha(store), a.user.id]);
+    assert.equal((await call('GET', '/api/me', null, older))[0], 200, 'kuraldan önce ikisi de çalışıyordu');
+
+    await h.sql.query(readFileSync(new URL('../migrations/255_single_device_once.sql', import.meta.url), 'utf8'));
+
+    const [st, j] = await call('GET', '/api/me', null, older);
+    assert.equal(st, 401);
+    assert.equal(j.code, 'signed_in_elsewhere', 'eski telefon "başka bir cihazdan giriş" der');
+    assert.equal((await call('GET', '/api/me', null, a.session))[0], 200, 'en yeni giriş açık kalır');
+    assert.equal((await call('GET', '/api/me', null, other.session))[0], 200, 'tek telefonlu hesap etkilenmez');
+    assert.equal((await h.sql.query("SELECT 1 FROM sessions WHERE token_hash = $1 AND expires_at > now() AND scope = 'store'", [sha(store)])).rowCount, 1, 'web mağazası açık');
   });
 });
