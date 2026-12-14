@@ -175,4 +175,30 @@ describe('Bir mikrofonda tek kişi (canlı)', () => {
     assert.ok(await until(() => seatOf(room, x) === null), 'misafir 0 numaradan inmedi');
     assert.equal(seatOf(room, owner), '0');
   });
+
+  test('14 Ara: kilitli mikrofonda oturan (kendi yazdı ya da altında kilitlendi) iner; öteki telefonlar onu Balkon’da, kendisi koltukta görüyordu', async () => {
+    const owner = await signUp('Sahip');
+    const a = await signUp('Kilitte Oturan');
+    const b = await signUp('Serbestte Oturan');
+    const roomId = await openRoom(owner);
+    const room = `oda-${roomId}`;
+    enter(room, owner, { seat: 0 });
+    enter(room, a);
+    enter(room, b, { seat: 4 });
+    await ok(call('POST', '/api/rooms/seat', { room: roomId, action: 'lock', seat: 5 }, owner.session), 'kilit');
+    await wait(300);
+    // An older app writes the locked mic itself; the server's own take refuses it.
+    sitOwn(room, a, 5);
+    assert.ok(await until(() => seatOf(room, a) === null), 'kilitli 5 numaradan inmedi');
+    assert.deepEqual([seatOf(room, owner), seatOf(room, b)], ['0', '4'], 'kilitsiz mikrofonlardakiler yerinde');
+
+    // Locked under someone: they come off it too.
+    await ok(call('POST', '/api/rooms/seat', { room: roomId, action: 'lock', seat: 4 }, owner.session), 'kilit 2');
+    assert.ok(await until(() => seatOf(room, b) === null), 'altında kilitlenen 4 numaradan inmedi');
+    // Unlocked: sitting there again stays.
+    await ok(call('POST', '/api/rooms/seat', { room: roomId, action: 'unlock', seat: 4 }, owner.session), 'kilit aç');
+    sitOwn(room, b, 4);
+    await wait(400);
+    assert.equal(seatOf(room, b), '4');
+  });
 });
