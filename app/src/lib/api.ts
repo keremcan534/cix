@@ -633,7 +633,7 @@ export const resetRoomCilve = (room: string, user: string) => call<RoomCilve>('P
 export const clearRoomChat = (room: string) => call<{ ok: boolean; at: string }>('POST', '/api/rooms/chat/clear', { room });
 
 /** This phone's push token: an Expo one, or Firebase's own (kind 'fcm', lib/push), which the server sends to through Firebase. */
-export const registerPush = (token: string, platform: 'ios' | 'android' | 'web', kind: 'expo' | 'fcm' = 'expo') =>
+export const registerPush = (token: string, platform: 'ios' | 'android' | 'web', kind: 'expo' | 'fcm' | 'apns' = 'expo') =>
   call<{ registered: boolean }>('POST', '/api/push/register', { token, platform, kind });
 export const unregisterPush = (token: string) => call<{ registered: boolean }>('POST', '/api/push/unregister', { token });
 

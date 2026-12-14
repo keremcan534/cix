@@ -1,6 +1,7 @@
 // Push notifications. A phone registers its token after sign-in; sending never blocks or fails the request
 // that caused it. Two kinds of token:
 //   expo  an Expo push token, sent through Expo's push service (older builds)
+//   apns  an iPhone's own APNs device token, sent straight to Apple (HTTP/2, token auth with the team's .p8 key)
 //   fcm   the phone's own Firebase token (app lib/push), sent straight through Firebase Cloud Messaging (HTTP v1)
 //         with the project's service account key. A call rings on the phone's "calls" channel (highest
 //         importance, ringtone), everything else on "default".
@@ -13,6 +14,7 @@
 // it from the FCM_SERVICE_ACCOUNT secret). Without it Firebase tokens are kept but nothing is sent to them.
 // FCM_URL overrides Firebase's address (tests). PUSH_ENABLED=0 turns sending off.
 import crypto from 'node:crypto';
+import http2 from 'node:http2';
 
 import { HttpError, auth, db, env, readJson } from './core.mjs';
 import { line } from './live-line.mjs';
@@ -22,7 +24,9 @@ const URL = env.PUSH_URL ?? 'https://exp.host/--/api/v2/push/send';
 const ENABLED = env.PUSH_ENABLED !== '0';
 const TOKEN = /^(ExponentPushToken|ExpoPushToken)\[[A-Za-z0-9_-]{10,100}\]$/;
 const FCM_TOKEN = /^[A-Za-z0-9_:-]{20,1024}$/;
+const APNS_TOKEN = /^[0-9a-fA-F]{64,200}$/;
 const PLATFORMS = ['ios', 'android', 'web'];
+const KINDS = { expo: TOKEN, fcm: FCM_TOKEN, apns: APNS_TOKEN };
 
 /** The Firebase service account (project_id, client_email, private_key, token_uri), or null when not set. */
 const ACCOUNT = (() => {
@@ -69,6 +73,111 @@ async function newAccessToken() {
   if (!res.ok || typeof j.access_token !== 'string') throw new Error(`firebase auth ${res.status}`);
   access = { token: j.access_token, until: Date.now() + Number(j.expires_in ?? 3600) * 1000 };
   return access.token;
+}
+
+/**
+ * Apple's key for push (token-based auth): APNS_KEY_B64 (the .p8 file, base64), APNS_KEY_ID, APNS_TEAM_ID; APNS_TOPIC
+ * is the app's bundle id. Null (Apple push off) when any is missing.
+ */
+const APNS = (() => {
+  const raw = String(env.APNS_KEY_B64 ?? '').trim();
+  if (!raw || !env.APNS_KEY_ID || !env.APNS_TEAM_ID) return null;
+  try {
+    const key = crypto.createPrivateKey(Buffer.from(raw, 'base64').toString('utf8'));
+    return { key, keyId: String(env.APNS_KEY_ID), team: String(env.APNS_TEAM_ID), topic: String(env.APNS_TOPIC || 'com.similarclub.app') };
+  } catch {
+    console.error('APNS_KEY_B64 is not an Apple .p8 key: Apple push is off');
+    return null;
+  }
+})();
+export const apnsOn = () => !!APNS;
+// Store and TestFlight builds use Apple's production address; APNS_SANDBOX=1 for builds signed for development.
+const APNS_URL = env.APNS_URL ?? (env.APNS_SANDBOX === '1' ? 'https://api.sandbox.push.apple.com' : 'https://api.push.apple.com');
+
+let apnsJwt = null;
+/** Apple's bearer token (ES256, the key id and team), made again every 50 minutes (Apple wants 20–60). */
+function apnsBearer() {
+  const now = Math.floor(Date.now() / 1000);
+  if (apnsJwt && apnsJwt.at > now - 50 * 60) return apnsJwt.token;
+  const part = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const unsigned = `${part({ alg: 'ES256', kid: APNS.keyId })}.${part({ iss: APNS.team, iat: now })}`;
+  const sig = crypto.sign('sha256', Buffer.from(unsigned), { key: APNS.key, dsaEncoding: 'ieee-p1363' }).toString('base64url');
+  apnsJwt = { token: `${unsigned}.${sig}`, at: now };
+  return apnsJwt.token;
+}
+
+/**
+ * Apple's payload for one notification. The app's data travels under `body`, where expo-notifications reads a remote
+ * notification's data on iPhone (lib/push-target sees the same keys as from Expo). A ringing call is time-sensitive,
+ * so a Focus mode lets it through, and is worth showing only while it can still be answered.
+ */
+export function apnsMessage({ title, body, data = {} }) {
+  const ringing = data.type === 'call' && !data.missed;
+  return {
+    payload: { aps: { alert: { title, body: short(body) }, sound: 'default', ...(ringing ? { 'interruption-level': 'time-sensitive' } : {}) }, body: data },
+    expiration: Math.floor(Date.now() / 1000) + (ringing ? 45 : 86400),
+    collapse: ringing ? `call-${data.call}` : null,
+  };
+}
+
+/**
+ * Sends to Apple device tokens over one HTTP/2 connection; tokens Apple reports as gone (410, or 400 BadDeviceToken)
+ * are deleted. A failed phone is counted (one log line) and the others still get theirs.
+ */
+async function sendApns(tokens, n) {
+  const m = apnsMessage(n);
+  const body = JSON.stringify(m.payload);
+  const gone = [];
+  const failed = {};
+  const client = http2.connect(APNS_URL);
+  client.on('error', () => {});
+  const one = (token) =>
+    new Promise((resolve) => {
+      const headers = {
+        ':method': 'POST',
+        ':path': `/3/device/${token}`,
+        authorization: `bearer ${apnsBearer()}`,
+        'apns-topic': APNS.topic,
+        'apns-push-type': 'alert',
+        'apns-priority': '10',
+        'apns-expiration': String(m.expiration),
+        'content-type': 'application/json',
+        ...(m.collapse ? { 'apns-collapse-id': m.collapse } : {}),
+      };
+      let status = 0;
+      let text = '';
+      const req = client.request(headers);
+      req.setTimeout(10_000, () => req.close(http2.constants.NGHTTP2_CANCEL));
+      req.on('response', (h) => (status = Number(h[':status'])));
+      req.on('data', (c) => (text += c));
+      req.on('error', () => resolve('network'));
+      req.on('close', () => {
+        if (status === 200) return resolve(null);
+        let reason = '';
+        try {
+          reason = JSON.parse(text).reason ?? '';
+        } catch {
+          // No answer body.
+        }
+        if (status === 410 || reason === 'BadDeviceToken' || reason === 'Unregistered') {
+          gone.push(token);
+          return resolve(null);
+        }
+        if (status === 403) apnsJwt = null;
+        resolve(status ? `${status}${reason ? ` ${reason}` : ''}` : 'timeout');
+      });
+      req.end(body);
+    });
+  try {
+    for (let i = 0; i < tokens.length; i += FCM_PARALLEL) {
+      const why = await Promise.all(tokens.slice(i, i + FCM_PARALLEL).map(one));
+      for (const w of why) if (w) failed[w] = (failed[w] ?? 0) + 1;
+    }
+  } finally {
+    client.close();
+  }
+  if (gone.length) await db.query('DELETE FROM push_tokens WHERE token = ANY($1::text[])', [gone]);
+  if (Object.keys(failed).length) console.error('apple push failed', JSON.stringify(failed), `of ${tokens.length}`);
 }
 
 const short = (body) => (body.length > 140 ? `${body.slice(0, 139)}…` : body);
@@ -215,6 +324,7 @@ export function notify(userIds, { title, body, data = {}, kind = data.type }) {
     await Promise.all([
       of('expo').length ? sendExpo(of('expo'), n) : null,
       ACCOUNT && of('fcm').length ? sendFcm(of('fcm'), n) : null,
+      APNS && of('apns').length ? sendApns(of('apns'), n) : null,
     ]);
   })().catch((e) => console.error('push failed', String(e).slice(0, 200)));
 }
@@ -223,8 +333,8 @@ export const pushRoutes = {
   async 'POST /api/push/register'(req) {
     const u = await auth(req);
     const { token, platform, kind = 'expo' } = await readJson(req);
-    if (!['expo', 'fcm'].includes(kind)) throw new HttpError(400, 'Geçersiz bildirim anahtarı');
-    if (typeof token !== 'string' || !(kind === 'fcm' ? FCM_TOKEN : TOKEN).test(token)) throw new HttpError(400, 'Geçersiz bildirim anahtarı');
+    if (!Object.hasOwn(KINDS, kind)) throw new HttpError(400, 'Geçersiz bildirim anahtarı');
+    if (typeof token !== 'string' || !KINDS[kind].test(token)) throw new HttpError(400, 'Geçersiz bildirim anahtarı');
     if (!PLATFORMS.includes(platform)) throw new HttpError(400, 'Geçersiz platform');
     // A phone that signs in to another account moves its token there, and to the session it signed in with.
     await db.query(
