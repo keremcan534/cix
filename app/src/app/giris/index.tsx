@@ -19,6 +19,7 @@ import { showAlert } from '@/lib/alert';
 import { liveMode, message } from '@/lib/live';
 import { ApiError, hasDeviceAccount } from '@/lib/api';
 import { appleAvailable } from '@/lib/apple-sign-in';
+import { googleNeedsApple } from '@/lib/sign-in-rules';
 import { forgetEndedSignIn, googleSignInOffered, profileFromServer, signInWithApple, signInWithDevice, signInWithGoogle } from '@/lib/live/account';
 import { deviceAccountText } from '@/lib/verify-code';
 import { refreshRemoteConfig, useRemoteConfig } from '@/lib/remote-control';
@@ -101,8 +102,9 @@ export default function WelcomeScreen() {
   const live = liveMode();
   // A server without the switch has no Apple route either: off.
   const appleOn = live && appleHere && !!flags?.apple;
-  // On the iPhone Google only beside Apple: App Store guideline 4.8 refuses an app that offers Google without Apple.
-  const googleOn = live && googleSignInOffered() && (flags ? flags.google : true) && (Platform.OS !== 'ios' || appleOn);
+  // App Store guideline 4.8 (Google only beside Apple) binds the App Store build only (lib/sign-in-rules): the iPhone
+  // build signed and installed outside the store shows Google alone, while Apple sign-in is off there.
+  const googleOn = live && googleSignInOffered() && (flags ? flags.google : true) && (!googleNeedsApple(Platform.OS) || appleOn);
   const emailOn = live && !!flags?.email;
   const phoneOn = live && !!flags?.phone;
   const deviceOn = live && (flags ? flags.dev : asked && !googleOn);

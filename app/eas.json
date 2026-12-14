@@ -25,6 +25,7 @@
         "EXPO_PUBLIC_LIVEKIT_URL": "wss://130-61-230-94.sslip.io",
         "EXPO_PUBLIC_DEMO": "0",
         "EXPO_PUBLIC_APP_ENV": "production",
+        "EXPO_PUBLIC_IOS_APP_STORE": "1",
         "SENTRY_DISABLE_AUTO_UPLOAD": "true",
         "SENTRY_ALLOW_FAILURE": "true"
       }
