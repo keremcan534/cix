@@ -9,7 +9,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import { FRAME_ART_SIZES } from '@/data/frame-art';
-import { LARGE_BOX_MAX, PREVIEW_ROOM_MICS, PROFILE_FACE, framePreviewSizes } from '@/lib/frame-preview';
+import { LARGE_BOX_MAX, PREVIEW_ROOM_MICS, PROFILE_FACE, framePreviewSizes, waveLargeReach } from '@/lib/frame-preview';
+import { ANIM_FACE, animScale } from '@/lib/wave-motion';
 import { SEAT_TOP, seatArt, seatRoom } from '@/lib/seat-cell';
 import { FACE_STD, fitGrid } from '@/lib/seat-fit';
 
@@ -63,7 +64,7 @@ describe('Çerçeve önizlemesi: boyutlar', () => {
 describe('Çerçeve önizlemesi: ekran', () => {
   test('her çerçeve FramedAvatar ile çizilir; koltukta odanın hücresiyle', () => {
     const src = read('components/frame-preview.tsx');
-    assert.equal((src.match(/<FramedAvatar /g) ?? []).length, 3, 'büyük, koltuk, profil');
+    assert.equal((src.match(/<FramedAvatar /g) ?? []).length, 4, 'büyük, koltuk, profil; ses dalgasının koltuğu');
     assert.match(src, /frameId=\{item\.id\} room=\{seat\.room\}/);
     // The team's frames: the same path as everywhere (components/ui FramedAvatar → frame-art frameArtOf).
     assert.match(read('components/ui.tsx'), /frameArtOf\(/);
@@ -74,8 +75,40 @@ describe('Çerçeve önizlemesi: ekran', () => {
   test('Çarşı çerçeve kartından açar; satın alma Çarşı\'nın kendi yolu', () => {
     const src = read('app/magaza.tsx');
     assert.match(src, /<FramePreviewSheet item=\{framePreview\}/);
-    assert.match(src, /c\.kind === 'frame' \? setFrameShown\(c\.id\) : playPreview\(c\)/);
+    assert.match(src, /sheetKind\(c\.kind\) \? setFrameShown\(c\.id\) : playPreview\(c\)/);
+    assert.match(src, /const sheetKind = \(k: string\) => k === 'frame' \|\| k === 'wave';/);
     assert.match(src, /footer=\{framePreview \? cta\(framePreview/);
     assert.match(src, /onPress=\{\(\) => buy\(c\)\}/);
+  });
+});
+
+describe('Ses dalgası önizlemesi (14 Aralık 2026: ürüne dokununca)', () => {
+  test('kartın resmine ve Önizle düğmesine dokununca pencere açılır', () => {
+    const src = read('app/magaza.tsx');
+    assert.match(src, /disabled=\{!sheetKind\(c\.kind\)\}\s+onPress=\{\(\) => setFrameShown\(c\.id\)\}/);
+    assert.match(src, /c\.id === frameShown && sheetKind\(c\.kind\)/);
+  });
+
+  test('koltuk odanın çizdiği gibi: aynı VoiceWave, aynı erişim, çerçeve deliğinde içeride', () => {
+    const sheet = read('components/frame-preview.tsx');
+    const room = read('components/room/parts.tsx');
+    // The room's seat: the wave behind the face with the cell's reach, or inside a picture frame's hole.
+    assert.match(room, /reach=\{ringReach\(size, room\)\} glow=\{glowReach\(size, room\)\}/);
+    assert.match(sheet, /reach=\{ringReach\(seat\.face, seat\.room\)\} glow=\{glowReach\(seat\.face, seat\.room\)\}/);
+    assert.match(sheet, /level=\{level\} still=\{still\} inside \/>/);
+    assert.match(sheet, /item\.kind === 'wave' \?/);
+    assert.match(sheet, /<MotionCover>/);
+    // Local only: nothing worn, bought or sent from the sheet.
+    assert.doesNotMatch(sheet, /buyCosmetic|equip\(|@\/lib\/api|apiRequest/);
+  });
+
+  test('büyük görünümde hareketli halkanın bütün resmi görünür ve kutuya sığar', () => {
+    for (const width of [280, 360, 390, 430, 1024]) {
+      const { large } = framePreviewSizes(width);
+      const { reach, glow } = waveLargeReach(large.size);
+      assert.ok(reach > 0 && glow >= reach);
+      assert.equal(animScale(large.size, glow).full, 1, `${width}: tam resim`);
+      assert.ok(large.size / ANIM_FACE <= large.box + 16, `${width}: kutuda`);
+    }
   });
 });

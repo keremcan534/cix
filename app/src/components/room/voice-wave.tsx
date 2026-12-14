@@ -520,8 +520,8 @@ function PlainWave({ wave, size, color, level, still, reach = Math.round(size / 
   );
 }
 
-/** The shop's sample: a face talking with this wave (the level flickers the way speech does), drawn as on a seat. */
-export function WavePreview({ wave, uri, color, size = 64, still }: { wave: string; uri: string; color: string; size?: number; still?: boolean }) {
+/** A voice level that flickers the way speech does (the shop's samples: a face talking, with no one talking). */
+export function useTalkLevel(still?: boolean) {
   const [level] = useState(() => new Animated.Value(0));
   useEffect(() => {
     if (still) return;
@@ -530,6 +530,12 @@ export function WavePreview({ wave, uri, color, size = 64, still }: { wave: stri
     talk.start();
     return () => talk.stop();
   }, [still, level]);
+  return level;
+}
+
+/** The shop's sample: a face talking with this wave (the level flickers the way speech does), drawn as on a seat. */
+export function WavePreview({ wave, uri, color, size = 64, still }: { wave: string; uri: string; color: string; size?: number; still?: boolean }) {
+  const level = useTalkLevel(still);
   return (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
       <VoiceWave wave={wave} size={size} color={color} level={level} still={still} sample />

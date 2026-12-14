@@ -35,6 +35,9 @@ type Tab = CosmeticKind | 'emoji' | 'season';
  */
 const TABS: { kind: Tab; label: string; emoji: string }[] = [{ kind: 'season', label: 'Sezonluk', emoji: '🗓️' }, ...COSMETIC_KINDS.filter((k) => k.kind !== 'ride'), { kind: 'emoji', label: 'Çıkartma paketleri', emoji: '' }];
 
+/** The kinds Çarşı's preview sheet shows (components/frame-preview): a touch on the card's picture or Önizle opens it. */
+const sheetKind = (k: string) => k === 'frame' || k === 'wave';
+
 export default function StoreScreen() {
   const { coins, inventory, equipped, buyCosmetic, equip, packUnlocked, buyEmojiPack, vipLevel, settings, me } = useApp();
   // The sticker packs as Yönetim › Emojiler has them now (name, price, VIP level, order, the admins' own).
@@ -57,6 +60,8 @@ export default function StoreScreen() {
   );
   const [preview, setPreview] = useState<EntryShow | null>(null);
   // Çerçeveler: the frame round my own photo, large, on a room seat and on my profile, before I buy it (components/frame-preview).
+  // Ses dalgaları the same (owner, 14 Dec 2026: "ön izleme mağaza ürününe tıklayınca çıksın"): my photo talking with
+  // the wave, large and on a room's mic. `sheetKind`: the kinds a touch on the card's picture opens it for.
   const [frameShown, setFrameShown] = useState<string | null>(null);
   const t = useTheme();
   const styles = useStyles();
@@ -124,7 +129,7 @@ export default function StoreScreen() {
     );
   };
   // The frame the preview sheet shows, as the shop lists it now (it may have left the shelf meanwhile).
-  const framePreview = frameShown ? (shopCosmetics().find((c) => c.id === frameShown && c.kind === 'frame') ?? null) : null;
+  const framePreview = frameShown ? (shopCosmetics().find((c) => c.id === frameShown && sheetKind(c.kind)) ?? null) : null;
 
   const buy = (c: Cosmetic) => {
     const o = chosenOf(c);
@@ -223,10 +228,10 @@ export default function StoreScreen() {
                   {/* A frame's picture opens its preview sheet too (round my photo, large, on a seat, on my profile). */}
                   <Pressable
                     style={styles.previewSlot}
-                    disabled={c.kind !== 'frame'}
+                    disabled={!sheetKind(c.kind)}
                     onPress={() => setFrameShown(c.id)}
-                    accessibilityRole={c.kind === 'frame' ? 'button' : undefined}
-                    accessibilityLabel={c.kind === 'frame' ? `${c.name} önizle` : undefined}
+                    accessibilityRole={sheetKind(c.kind) ? 'button' : undefined}
+                    accessibilityLabel={sheetKind(c.kind) ? `${c.name} önizle` : undefined}
                   >
                     <ItemPreview item={c} avatar={me.avatar} voice={voiceOf(me.gender, me.showGender !== false)} still={settings.reduceMotion} />
                   </Pressable>
@@ -254,15 +259,15 @@ export default function StoreScreen() {
                   {/* Pinned to the card bottom so prices line up when a name wraps to two lines; Önizle beside the
                       button (owners, 30 Nov 2026: "yan yana olsun", the tiles shorter). */}
                   <View style={[styles.cta, styles.ctaRow]}>
-                    {(c.kind === 'entry' || c.kind === 'ride' || c.kind === 'frame') && (
+                    {(c.kind === 'entry' || c.kind === 'ride' || sheetKind(c.kind)) && (
                       <Pressable
-                        onPress={() => (c.kind === 'frame' ? setFrameShown(c.id) : playPreview(c))}
+                        onPress={() => (sheetKind(c.kind) ? setFrameShown(c.id) : playPreview(c))}
                         hitSlop={6}
                         style={styles.previewBtn}
                         accessibilityRole="button"
                         accessibilityLabel={`${c.name} önizle`}
                       >
-                        <Ionicons name={c.kind === 'frame' ? 'eye' : 'play'} size={13} color={t.colors.primaryText} />
+                        <Ionicons name={sheetKind(c.kind) ? 'eye' : 'play'} size={13} color={t.colors.primaryText} />
                         {/* A long price (12.000) or "Ücretsiz" leaves room for the eye alone, so the two stay on one line. */}
                         {(chosenOf(c).price > 0 && chosenOf(c).price.toLocaleString('tr-TR').length <= 5) || inventory.has(c.id) ? <Text style={styles.previewText}>Önizle</Text> : null}
                       </Pressable>
