@@ -203,6 +203,7 @@ const Screens = memo(function Screens({ loggedIn }: { loggedIn: boolean }) {
           <Stack.Screen name="kabile/hazine" />
           <Stack.Screen name="kabile/anit" />
           <Stack.Screen name="coins-bank" />
+          <Stack.Screen name="coins-bank-odeme" />
           <Stack.Screen name="ajans/basvuru" />
           {/* İz önizleme (Yönetim › Hediyeler): the mark kinds on a photo with this phone's drawing; reads only the public
               catalog and changes nothing, so signed in is enough (staff open it from Yönetim). */}

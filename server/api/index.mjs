@@ -87,6 +87,7 @@ import { addAnimWaves } from './anim-waves.mjs';
 import { guardRoutes, startGuardSweep, stopGuardSweep } from './guards.mjs';
 import { FX_PATH, sendFx } from './fx.mjs';
 import { jetonRoutes } from './jeton.mjs';
+import { coinsBankPayRoutes } from './coins-bank-pay.mjs';
 import { liveRoutes } from './live.mjs';
 import { economyRoutes, grantInTx } from './economy.mjs';
 import { levelRewardRoutes } from './level-rewards.mjs';
@@ -396,6 +397,7 @@ const routes = {
   ...hostBonusRoutes,
   ...vipMonthRoutes,
   ...jetonRoutes,
+  ...coinsBankPayRoutes,
   ...refundSyncRoutes,
   ...authRoutes,
   ...whatsappRoutes,

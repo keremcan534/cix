@@ -7,6 +7,7 @@
 // chat deleted. `hidden` holds the ids above `after` that were deleted before the next sync settled them.
 import type { Conversation } from '@/data/mock';
 import { parseDmGift } from '@/lib/dm-gift-fx';
+import { parsePayCard } from '@/lib/pay-info';
 
 export type ChatMessage = Conversation['messages'][number];
 /** A message as GET /api/messages returns it (lib/api DirectMessage). */
@@ -28,6 +29,8 @@ export type ServerDm = {
   replyTo?: unknown;
   retracted?: unknown;
   paidPhoto?: unknown;
+  /** A Coins Bank's WhatsApp number or IBAN, as sent (Dec 2026 servers; lib/pay-info). */
+  card?: unknown;
 };
 /** The card of a server message's event, or undefined. */
 const eventCard = (d: ServerDm) => (d.event && Number.isSafeInteger(d.event.id) ? { event: { id: d.event.id, title: d.event.title ?? 'Etkinlik', startsAt: d.event.startsAt ?? null } } : null);
@@ -43,6 +46,12 @@ const sourceOf = (d: ServerDm) => (typeof d.source === 'string' && SOURCES.inclu
 const giftOf = (d: ServerDm) => {
   const gift = parseDmGift(d.gift);
   return gift ? { gift } : null;
+};
+
+/** A Coins Bank's card (its WhatsApp number or an IBAN), or nothing: the bubble then shows the text. */
+const cardOf = (d: ServerDm) => {
+  const card = parsePayCard(d.card);
+  return card ? { card } : null;
 };
 
 /** The message it answers, quoted over it; nothing when missing or malformed. */
@@ -120,7 +129,8 @@ export function mergeThread(local: readonly ChatMessage[], server: readonly Serv
       const q = replyOf(d, sync.peer);
       if ((r && cur.retracted !== r.retracted) || (p && cur.paidPhoto?.state !== p.paidPhoto.state) || (q && (!cur.replyTo || cur.replyTo.text !== q.replyTo.text))) {
         const { image: _image, ...rest } = cur;
-        out[at] = { ...rest, text: textOf(d, isMine(d, sync.peer)), ...(d.image && { image: d.image }), ...r, ...p, ...q };
+        const { card: _card, ...kept } = rest;
+        out[at] = { ...(r ? kept : rest), text: textOf(d, isMine(d, sync.peer)), ...(d.image && { image: d.image }), ...r, ...p, ...q };
         changed = true;
       }
       continue;
@@ -134,7 +144,7 @@ export function mergeThread(local: readonly ChatMessage[], server: readonly Serv
     // refused (noRetry) was never stored, so it never takes the id.
     let pending = -1;
     // A gift's line is the server's (never sent ahead from this phone), so it matches no local message either.
-    if (mine && !giftOf(d) && !followOf(d) && !missedOf(d)) {
+    if (mine && !giftOf(d) && !followOf(d) && !missedOf(d) && !cardOf(d)) {
       // A photo is never sent ahead on this phone (it comes in from the server), so it matches no local message.
       const unconfirmed = (m: ChatMessage) => !d.image && m.fromMe && m.sid === undefined && !m.noRetry && m.text === d.text;
       pending = out.findIndex((m) => unconfirmed(m) && !m.failed);
@@ -146,7 +156,7 @@ export function mergeThread(local: readonly ChatMessage[], server: readonly Serv
       out[pending] = { ...sent, sid: d.id, at: d.createdAt, ...replyOf(d, sync.peer), ...seen };
       known.set(d.id, pending);
     } else {
-      out.push({ id: `s${d.id}`, fromMe: mine, text: textOf(d, mine), time: clockOf(d.createdAt), at: d.createdAt, sid: d.id, ...(d.image && { image: d.image }), ...eventCard(d), ...sourceOf(d), ...giftOf(d), ...followOf(d), ...missedOf(d), ...replyOf(d, sync.peer), ...retractedOf(d), ...paidOf(d), ...seen });
+      out.push({ id: `s${d.id}`, fromMe: mine, text: textOf(d, mine), time: clockOf(d.createdAt), at: d.createdAt, sid: d.id, ...(d.image && { image: d.image }), ...eventCard(d), ...sourceOf(d), ...giftOf(d), ...followOf(d), ...missedOf(d), ...replyOf(d, sync.peer), ...retractedOf(d), ...paidOf(d), ...cardOf(d), ...seen });
       known.set(d.id, out.length - 1);
       if (!mine) incoming++;
     }

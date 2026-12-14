@@ -63,6 +63,7 @@ export function LiveCoinsBank() {
             failed ? <LoadError text="Coins Bank bilgileri okunamadı." onRetry={retry} /> : <Text style={styles.dim}>Yükleniyor…</Text>
           ) : (
             <>
+              {data.mine && <PayInfoCard />}
               {data.mine && <BankSale stock={data.stock?.coins ?? coins} buyers={data.buyers.filter((b) => !blocked.has(b.id))} />}
               {!data.mine && cashOut && <DiamondSale banks={data.banks} />}
               <Banks banks={data.banks} />
@@ -409,6 +410,21 @@ function Rules() {
         {`Coins Bank jetonuyla gönderilen hediyelerin elması ${RULES.jetonPendingDays} gün, mağaza jetonundan gelenlerinki ${RULES.pendingDays} gün kilitli kalır. Yalnız kilidi açılmış elmas bozdurulabilir. Coins Bank'a bozdurulan elmas karşılığını o hesap öder; uygulama aracılık etmez.`}
       </Text>
     </View>
+  );
+}
+
+/**
+ * A Coins Bank's own WhatsApp number and IBANs (owners, 14 Dec 2026): saved once in Ödeme bilgilerim
+ * (app/coins-bank-odeme.tsx), sent into a chat with the wallet button next to the message box.
+ */
+function PayInfoCard() {
+  const styles = useStyles();
+  return (
+    <Card style={{ gap: 8 }}>
+      <SectionTitle icon="card" title="Ödeme bilgilerim" />
+      <Text style={styles.dim}>WhatsApp numaranı ve IBAN’larını bir kez kaydet; sohbette cüzdan düğmesiyle tek dokunuşla gönder. Alıcı WhatsApp’a tek dokunuşla geçer, IBAN’ı tek dokunuşla kopyalar.</Text>
+      <Button title="Ödeme bilgilerimi düzenle" icon="create-outline" small variant="tonal" onPress={() => router.push('/coins-bank-odeme')} />
+    </Card>
   );
 }
 

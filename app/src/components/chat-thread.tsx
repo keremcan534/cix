@@ -47,7 +47,9 @@ import { incomingWarning, scanMessage } from '@/lib/safety';
 import { messageRefusal, noteSent } from '@/lib/contact-filter';
 import { useIsCoinsBank } from '@/lib/live/admin';
 import { ContactNote } from '@/components/contact-note';
-import { movedPrice, newRef, openPaidPhoto, sendDm, unsendDm } from '@/lib/api';
+import { coinsBankPay, movedPrice, newRef, openPaidPhoto, sendDm, sendPayCard, unsendDm } from '@/lib/api';
+import { PayCardView } from '@/components/pay-card';
+import { parsePayInfo, sendChoices, type PayInfo } from '@/lib/pay-info';
 import { HeartBar, heartOf, paidPair, useChatGift, usePair } from '@/components/one-on-one-bar';
 import { coverColors } from '@/components/relationship-covers';
 import { useCouple } from '@/lib/live/relationships';
@@ -394,6 +396,37 @@ export function ChatThread({
     }
   };
 
+  // Coins Bank ödeme bilgileri (owners, 14 Dec 2026): a bank sends its WhatsApp number or an IBAN as a card with one
+  // tap. Its details are read when the menu opens; none saved yet takes it to Ödeme bilgilerim.
+  const [payInfo, setPayInfo] = useState<PayInfo | null>(null);
+  const [payOpen, setPayOpen] = useState(false);
+  const [sendingCard, setSendingCard] = useState(false);
+  const openPay = () => {
+    if (dmMuted) return showSanction(dmMuted);
+    if (!allowed.ok) return showAlert('Mesaj gönderilemiyor', allowed.reason);
+    setPayOpen(true);
+    coinsBankPay()
+      .then((r) => setPayInfo(parsePayInfo(r)))
+      .catch((e) => {
+        setPayOpen(false);
+        showAlert('Ödeme bilgileri okunamadı', errorText(e));
+      });
+  };
+  const sendPay = async (kind: 'whatsapp' | 'iban' | 'setup', iban?: string) => {
+    if (kind === 'setup') return router.push('/coins-bank-odeme');
+    const to = toServer(user.id);
+    if (!to || sendingCard) return;
+    setSendingCard(true);
+    try {
+      await sendPayCard(to, kind, iban);
+      await syncThread(user.id, { importDms });
+    } catch (e) {
+      showAlert('Gönderilemedi', errorText(e));
+    } finally {
+      setSendingCard(false);
+    }
+  };
+
   // A locked paid photo: its price asked once, then the server takes the coins and shows it.
   const [opening, setOpening] = useState<number | null>(null);
   const openPaid = (m: ChatMessage) => {
@@ -628,6 +661,17 @@ export function ChatThread({
               <Ionicons name="image-outline" size={23} color={colors.textDim} />
             </Pressable>
           )}
+          {real && coinsBank && !isBlocked && !missing && (
+            <Pressable
+              onPress={openPay}
+              disabled={sendingCard}
+              style={[styles.composerIcon, { opacity: sendingCard ? 0.45 : 1 }]}
+              accessibilityLabel="Ödeme bilgisi gönder"
+              accessibilityState={{ busy: sendingCard }}
+              hitSlop={COMPOSER_ICON_SLOP}>
+              <Ionicons name="wallet-outline" size={23} color={colors.gold} />
+            </Pressable>
+          )}
           {quick && wroteToMe && !isBlocked && !dmMuted && (
             <Pressable
               onPress={() => setQuickOpen(true)}
@@ -675,6 +719,22 @@ export function ChatThread({
           { label: `Ücretli gönder · ${paidPrice} jeton`, icon: 'lock-closed-outline' as const, onPress: () => void sendPhoto(true) },
         ]}
         onClose={() => setPhotoChoice(false)}
+      />
+      <ActionSheet
+        visible={payOpen && payInfo !== null}
+        title="Ödeme bilgisi gönder"
+        options={[
+          ...sendChoices(payInfo).map((c) => ({
+            label: c.label,
+            icon: (c.kind === 'whatsapp' ? 'logo-whatsapp' : c.kind === 'iban' ? 'card-outline' : 'add-circle-outline') as 'card-outline',
+            onPress: () => void sendPay(c.kind, c.iban),
+          })),
+          ...(payInfo && (payInfo.whatsapp || payInfo.ibans.length) ? [{ label: 'Ödeme bilgilerimi düzenle', icon: 'create-outline' as const, onPress: () => router.push('/coins-bank-odeme') }] : []),
+        ]}
+        onClose={() => {
+          setPayOpen(false);
+          setPayInfo(null);
+        }}
       />
       {quick && (
         <ActionSheet
@@ -785,7 +845,9 @@ const DmRow = memo(function DmRow({
               <Image source={{ uri: item.image }} style={styles.photo} resizeMode="cover" />
             </Pressable>
           )}
-          {item.gift ? (
+          {item.card ? (
+            <PayCardView card={item.card} />
+          ) : item.gift ? (
             <GiftLine gift={item.gift} text={item.text} onPlay={() => acts.replay(item, item.gift!)} onLongPress={() => acts.pick(item)} />
           ) : (
             !(item.image && item.text === 'Fotoğraf') && <MessageText text={inviteOf(item)?.line ?? item.text} style={[styles.bubbleText, item.retracted && styles.retractedText]} />
@@ -829,7 +891,9 @@ const DmRow = memo(function DmRow({
             <Image source={{ uri: item.image }} style={styles.photo} resizeMode="cover" />
           </Pressable>
         )}
-        {item.gift ? (
+        {item.card ? (
+          <PayCardView card={item.card} theirs />
+        ) : item.gift ? (
           <GiftLine gift={item.gift} text={item.text} theirs onPlay={() => acts.replay(item, item.gift!)} onLongPress={() => acts.pick(item)} />
         ) : (
           !(item.image && item.text === 'Fotoğraf') && item.paidPhoto?.state !== 'locked' && <MessageText text={inviteOf(item)?.line ?? item.text} style={[styles.bubbleText, styles.theirsText, theirDress && { color: '#fff' }, item.retracted && styles.retractedText]} />
@@ -839,7 +903,7 @@ const DmRow = memo(function DmRow({
         <Text style={[styles.time, styles.theirsTime, theirDress && { color: 'rgba(255,255,255,0.8)' }]}>{messageTime(item)}</Text>
       </Pressable>
       {!!extra?.reward && <RewardNote reward={extra.reward} />}
-      <SafetyNote text={item.text} onReport={() => acts.flag(item)} />
+      {!item.card && <SafetyNote text={item.text} onReport={() => acts.flag(item)} />}
     </View>
   );
 });

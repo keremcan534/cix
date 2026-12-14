@@ -69,3 +69,15 @@ Sunucu tarafı doğrulama, yinelenen satın alma/ödeme engeli, atomik bakiye+de
 
 ## Geliştirme sırası
 1) Coins cüzdanı + defter 2) ödeme sağlayıcısı + satın alma doğrulama 3) hediye + Diamonds motoru 4) yayıncı kazanç/çekim 5) ajans hak ediş/çekim 6) BD komisyon/ödeme 7) merkezi finansal kurallar paneli 8) iade, denetim, güvenlik, mutabakat.
+
+## Ödeme bilgileri (14 Aralık 2026)
+
+Coins Bank hesabı **Coins Bank › Ödeme bilgilerim** ekranında WhatsApp numarasını ve en çok 5 IBAN'ını (Ad Soyad, IBAN,
+banka, not) bir kez kaydeder. Sohbette mesaj kutusunun yanındaki **cüzdan** düğmesi "WhatsApp numaramı gönder" ve
+"Ödeme bilgilerini gönder" (birden çok IBAN varsa her biri ayrı) seçeneklerini açar; bilgi yoksa ekleme ekranına götürür.
+Alıcı bunu kart olarak görür: WhatsApp kartında "WhatsApp'tan yaz" (wa.me) ve "Numarayı kopyala", ödeme kartında Ad Soyad,
+banka, dörtlü gruplu IBAN, not ve "IBAN'ı kopyala". Kart gönderildiği anın kopyasıdır; Coins Bank IBAN'ını sonradan
+değiştirse de alıcının elindeki mesaj aynı kalır (alıcı neye ödediğini görür). Eski APK kartı yazı olarak görür. Yalnız
+`coins_bank` rolü kaydeder ve gönderir; bilgileri yalnız kendisi ve yöneticiler görür (panel › Kullanıcılar › Ödeme
+bilgileri). Hesap silinince bilgiler silinir, gönderilmiş kartlar sohbette kalır.
+

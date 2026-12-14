@@ -802,6 +802,8 @@ export type DirectMessage = {
   replyTo?: unknown;
   retracted?: unknown;
   paidPhoto?: unknown;
+  /** A Coins Bank's WhatsApp number or IBAN card (Dec 2026 servers; lib/pay-info parsePayCard). */
+  card?: unknown;
 };
 /** An event sent in a message (Etkinlik Merkezi "Arkadaşına gönder"); older servers never send it. */
 export type SharedEvent = { id: number; title: string | null; startsAt: string | null };
@@ -1486,6 +1488,13 @@ export const jetonTransfers = () => call<{ rows: JetonTransfer[] }>('GET', '/api
 /** `lastAt`: when they last wrote (an older server: none). */
 export type JetonBuyer = UserCard & { lastAt?: string | null };
 export const jetonBuyers = () => call<{ buyers: JetonBuyer[] }>('GET', '/api/jeton/buyers').then((r) => r.buyers);
+/** Coins Bank ödeme bilgileri (server/api/coins-bank-pay.mjs): my WhatsApp number and IBANs (lib/pay-info parses them). */
+export const coinsBankPay = () => call<unknown>('GET', '/api/coins-bank/pay');
+export type PayInfoInput = { whatsapp: string; ibans: { id?: string; holder: string; iban: string; bank: string; note: string }[] };
+export const saveCoinsBankPay = (b: PayInfoInput) => call<unknown>('POST', '/api/coins-bank/pay', b);
+/** Sends my WhatsApp number or one IBAN to `to` as a card (a copy of it as it is now). */
+export const sendPayCard = (to: string, kind: 'whatsapp' | 'iban', iban?: string, ref = newRef()) =>
+  call<{ message: DirectMessage; replay: boolean }>('POST', '/api/coins-bank/send', { to, kind, ...(iban ? { iban } : {}), ref });
 /** A Coins Bank sends coins from its stock to someone who paid it outside the app (paymentRef: the receipt). */
 export const jetonTransfer = (to: string, coins: number, paymentRef: string, note: string, ref = newRef()) =>
   call<{ user: ServerUser; replay: boolean; transfer: JetonTransfer }>('POST', '/api/jeton/transfer', { to, coins, paymentRef, note, ref });

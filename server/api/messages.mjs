@@ -114,6 +114,8 @@ export const out = (m, me = null) => {
   ...(m.event_id && !gone ? { event: { id: Number(m.event_id), title: m.event_title ?? null, startsAt: m.event_starts_at ?? null } } : {}),
   // Only on a gift's line (GIFT_LINE): the gift and how many.
   ...(m.gift_id ? { gift: { id: m.gift_id, count: Number(m.gift_count) } } : {}),
+  // Only on a Coins Bank's card (coins-bank-pay.mjs): its WhatsApp number or an IBAN as sent; older apps show the text.
+  ...(m.card && !gone ? { card: m.card } : {}),
   // Only on an automatic message or a quick reply (auto-chat.mjs): new apps label it, older ones show the text.
   ...(m.source && m.source !== 'manual' ? { source: m.source } : {}),
   // A paid message waiting for its answer (message-holds.mjs): its reward to the streamer, its fee to the payer.
@@ -266,6 +268,44 @@ const priceChanged = (price) =>
   Object.assign(new HttpError(409, `Mesaj ücreti değişti: artık mesaj başı ${price.toLocaleString('tr-TR')} jeton. Yeni ücreti görüp yeniden gönder.`), {
     extra: { code: 'price_changed', price },
   });
+
+/**
+ * A card message the server writes for its sender (a Coins Bank's WhatsApp number or IBAN, coins-bank-pay.mjs): `body`
+ * is the card in words for older apps. The same refusals as a typed message (mute, speed, block, the recipient's
+ * "Bana kimler mesaj gönderebilir?"); no price, as the words are the server's, not typed. A retry of `ref` is answered
+ * with the stored one (replay), never a second copy.
+ */
+export async function sendCard(me, to, body, card, ref) {
+  await assertMay(me, 'dm');
+  limit(`msg:${me.id}`, 30, 'Çok hızlı mesaj gönderiyorsun, biraz bekle');
+  if (to === me.id) throw new HttpError(400, 'Kendine mesaj gönderemezsin');
+  if (!REF.test(ref ?? '')) throw new HttpError(400, 'Geçersiz istek kimliği');
+  const replay = async () => {
+    const r = (await db.query(`${WITH_EVENT} WHERE m.sender = $1 AND m.ref = $2`, [me.id, ref])).rows[0];
+    return r ? { message: out(r, me.id), replay: true } : null;
+  };
+  const before = await replay();
+  if (before) return before;
+  const peer = await db.query('SELECT 1 FROM users WHERE id = $1 AND deleted_at IS NULL', [to]);
+  if (!peer.rowCount) throw new HttpError(404, 'Kullanıcı bulunamadı');
+  if (await blockedBetween(me.id, to)) throw new HttpError(403, 'Bu kişiye mesaj gönderemezsin');
+  const refused = await dmRefusal(db, me.id, to);
+  if (refused) throw Object.assign(new HttpError(403, refused), { extra: { code: 'privacy' } });
+  const row = await tx(async (c) => {
+    await keyLock(c, me.id, to);
+    const r = await c.query(
+      `INSERT INTO messages (sender, recipient, body, ref, source, card) VALUES ($1, $2, $3, $4, 'manual', $5)
+       ON CONFLICT (sender, ref) DO NOTHING RETURNING *`,
+      [me.id, to, body, ref, JSON.stringify(card)],
+    );
+    return r.rows[0] ?? null;
+  });
+  if (!row) return (await replay()) ?? { message: null, replay: true };
+  wantsMessagePush(db, to, me.id)
+    .then((yes) => (yes ? notify([to], { title: me.name, body: card.kind === 'whatsapp' ? '📱 WhatsApp numarasını gönderdi' : '🏦 Ödeme bilgilerini gönderdi', data: { type: 'message', from: me.id } }) : lineMessage([to], { from: me.id })))
+    .catch((e) => console.error('card push', e.message));
+  return { message: out((await db.query(`${WITH_EVENT} WHERE m.id = $1`, [row.id])).rows[0] ?? row, me.id), replay: false };
+}
 
 export const messageRoutes = {
   async 'POST /api/messages'(req) {

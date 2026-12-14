@@ -112,6 +112,8 @@ export async function exportOf(c, uid) {
     'SELECT u.id, u.name, p.pinned_at, p.cleared_upto FROM dm_prefs p JOIN users u ON u.id = p.peer WHERE p.user_id = $1 ORDER BY p.pinned_at DESC NULLS LAST',
     (x) => ({ with: person(x.id, x.name), pinnedAt: x.pinned_at ?? null, deletedUpTo: num(x.cleared_upto) || null }),
   );
+  // Coins Bank ödeme bilgileri (coins-bank-pay.mjs): my WhatsApp number and IBANs, as I saved them.
+  const coinsBankPay = many('SELECT whatsapp, ibans, updated_at FROM coins_bank_pay WHERE user_id = $1', (x) => ({ whatsapp: x.whatsapp ?? null, ibans: x.ibans, updatedAt: x.updated_at }));
   const blocked = many('SELECT u.id, u.name, b.created_at FROM blocks b JOIN users u ON u.id = b.blocked WHERE b.blocker = $1 ORDER BY b.created_at', (x) => ({
     ...person(x.id, x.name),
     since: x.created_at,
@@ -797,6 +799,7 @@ export async function exportOf(c, uid) {
     blocked,
     messages,
     chatPrefs,
+    coinsBankPay,
     moments,
     gifts,
     backpack,
