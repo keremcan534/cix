@@ -116,7 +116,10 @@ export function WinBanner({ news, win: w, top, still }: { news: WinNews; win: Wi
                 </Text>
               </View>
             </View>
-            {w.gift ? (
+            {w.gift?.icon ? (
+              // The package's own icon from the panel (its package page) wins over the app's built-in picture.
+              <Image source={{ uri: w.gift.icon }} style={s.giftIcon} resizeMode="contain" />
+            ) : w.gift ? (
               <GiftArt giftId={w.gift.id} emoji={w.gift.emoji} size={24} textStyle={s.art} />
             ) : (
               // The game's own icon (the panel's, as the games list shows it) in a small gold-ringed tile.
@@ -197,6 +200,7 @@ const s = StyleSheet.create({
   amountRow: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   amount: { color: '#FDE68A', fontSize: 12, fontWeight: '800', fontVariant: ['tabular-nums'] },
   art: { fontSize: 17, lineHeight: 22 },
+  giftIcon: { width: 26, height: 26 },
   gameRing: { width: 28, height: 28, borderRadius: 8, padding: 1.2 },
   gameIcon: { flex: 1, borderRadius: 7 },
   gameNone: { alignItems: 'center', justifyContent: 'center', backgroundColor: '#2A1458' },
