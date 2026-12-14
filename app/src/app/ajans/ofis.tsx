@@ -5,7 +5,7 @@
 // when not allowed. Without a server connection the labelled example data is shown and actions are disabled.
 import { AgencyMessagePerf } from '@/components/agency-message-perf';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { useState } from 'react';
 import { Linking, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -41,7 +41,7 @@ import { SCENES } from '@/components/fx/scenes';
 import { Backdrop, DepthCard } from '@/components/fx/surface';
 import { ChoiceChips, ListGroup, ListRow } from '@/components/list';
 import { Text, TextInput } from '@/components/text';
-import { Button, Header } from '@/components/ui';
+import { Avatar, Button, Header } from '@/components/ui';
 import { demoCommissions, demoOverview, demoPayouts, demoPerformance, demoReport, demoRequests, demoStaff, demoStreamers, demoSubs, demoTransfers } from '@/data/agency-net-demo';
 import {
   CHANGE_TEXT,
@@ -76,7 +76,8 @@ import { initialOf } from '@/lib/emoji-text';
 import { shareCsv } from '@/lib/share-file';
 import { NoAccess } from '@/components/no-access';
 import { showAlert } from '@/lib/alert';
-import { liveMode } from '@/lib/live';
+import { liveMode, myServerId } from '@/lib/live';
+import { personHref } from '@/lib/agency-person';
 import { liveRules } from '@/lib/live/catalog-live';
 import { useApp } from '@/store';
 import { agencyInviteMessage } from '@/lib/invite-view';
@@ -85,6 +86,12 @@ import { colors, fonts, semantic, space, tonedSheet } from '@/theme';
 type Tab = 'summary' | 'streamers' | 'subs' | 'performance' | 'messages' | 'earnings' | 'requests' | 'team' | 'assistants' | 'more';
 type AskFn = (a: Ask) => Promise<{ reason: string; field: string } | null>;
 type Ctx = { o: Overview; id: string; name: string; demo: boolean; reload: () => void; ask: AskFn; can: (p: string) => boolean; acting: boolean };
+
+/** A person's row opens her profile (owners, 14 Dec 2026); a sample build's rows stay put. */
+const profile = (c: Ctx, id: string | null | undefined) => {
+  const href = personHref(id, myServerId(), c.demo);
+  return href ? () => router.push(href as Href) : undefined;
+};
 
 const METHOD_TEXT: Record<string, string> = { code: 'Kod', link: 'Bağlantı', invite: 'Davet', application: 'Başvuru', admin: 'Merkez' };
 
@@ -479,7 +486,7 @@ function Streamers({ c }: { c: Ctx }) {
                   {sorted.map((r) => (
                     <ListRow
                       key={r.id}
-                      leading={<Mono name={r.name} active={r.active} />}
+                      leading={<Mono name={r.name} active={r.active} uri={r.avatarUrl} />}
                       title={r.name}
                       subtitle={[r.no ? `ID ${r.no}` : null, `${fmtDate(r.joinedAt)} · ${METHOD_TEXT[r.method] ?? r.method}`, `${Math.round(r.onlineHours30)} saat yayın`].filter(Boolean).join(' · ')}
                       onPress={() => setOpen((o) => (o?.id === r.id ? null : r))}
@@ -511,7 +518,15 @@ function StreamerLog({ c, s, onClose }: { c: Ctx; s: Streamer; onClose: () => vo
     return { ...d, rows: d.rows.filter((r) => r.streamer?.id === s.id) };
   }, [c.id, s.id]);
   return (
-    <Section title={`Kayıt defteri · ${s.name}`} right={<Button title="Kapat" variant="ghost" small icon="close" onPress={onClose} />}>
+    <Section
+      title={`Kayıt defteri · ${s.name}`}
+      right={
+        <View style={{ flexDirection: 'row', gap: space.xs }}>
+          {profile(c, s.id) && <Button title="Profili aç" variant="ghost" small icon="person-circle-outline" onPress={profile(c, s.id)!} />}
+          <Button title="Kapat" variant="ghost" small icon="close" onPress={onClose} />
+        </View>
+      }
+    >
       <NetState q={led}>
         {(d) =>
           d.rows.length === 0 ? (
@@ -571,7 +586,7 @@ function WeekStreamers({ c }: { c: Ctx }) {
           ) : (
             <ListGroup>
               {shown.slice(0, 50).map((r) => (
-                <ListRow key={r.id} leading={<Mono name={r.name} active={r.active} />} title={r.name} right={<Text style={st.amount}>{fmtD(r.week)}</Text>} />
+                <ListRow key={r.id} leading={<Mono name={r.name} active={r.active} uri={r.avatarUrl} />} title={r.name} right={<Text style={st.amount}>{fmtD(r.week)}</Text>} onPress={profile(c, r.id)} accessibilityLabel={`${r.name}, bu hafta ${fmtD(r.week)}, profili aç`} />
               ))}
             </ListGroup>
           );
@@ -581,10 +596,11 @@ function WeekStreamers({ c }: { c: Ctx }) {
   );
 }
 
-function Mono({ name, active }: { name: string; active?: boolean }) {
+function Mono({ name, active, uri }: { name: string; active?: boolean; uri?: string | null }) {
   return (
     <View style={st.mono}>
-      <Text style={st.monoSmall}>{initialOf(name)}</Text>
+      {/* Her photo when the server sends one (it falls back to the initial while it can't load). */}
+      {uri ? <Avatar uri={uri} name={name} size={36} /> : <Text style={st.monoSmall}>{initialOf(name)}</Text>}
       {active !== undefined && <View style={[st.dot, { backgroundColor: active ? semantic.success : colors.border }]} />}
     </View>
   );
@@ -851,6 +867,8 @@ function Requests({ c }: { c: Ctx }) {
                         <ListRow
                           leading={<Mono name={r.user.name} />}
                           title={r.user.name}
+                          onPress={profile(c, r.user.id)}
+                          accessibilityLabel={`${r.user.name}, profili aç`}
                           subtitle={`${r.kind === 'invite' ? 'Davet edildi' : 'Katılmak istiyor'} · ${METHOD_TEXT[r.method] ?? r.method} · ${fmtDate(r.createdAt)}${r.note ? `\n${r.note}` : ''}`}
                           right={decides ? undefined : <Pill text="Bekliyor" tone="money" />}
                         />
@@ -868,7 +886,7 @@ function Requests({ c }: { c: Ctx }) {
               {done.length > 0 && (
                 <ListGroup label="Sonuçlananlar">
                   {done.map((r) => (
-                    <ListRow key={r.id} leading={<Mono name={r.user.name} />} title={r.user.name} subtitle={`${STATUS_TEXT[r.status as keyof typeof STATUS_TEXT] ?? r.status} · ${fmtDate(r.decidedAt)}`} />
+                    <ListRow key={r.id} leading={<Mono name={r.user.name} />} title={r.user.name} onPress={profile(c, r.user.id)} accessibilityLabel={`${r.user.name}, profili aç`} subtitle={`${STATUS_TEXT[r.status as keyof typeof STATUS_TEXT] ?? r.status} · ${fmtDate(r.decidedAt)}`} />
                   ))}
                 </ListGroup>
               )}
@@ -1028,7 +1046,13 @@ function Team({ c }: { c: Ctx }) {
               d.staff.map((m) => (
                 <Panel key={m.user.id}>
                   <View style={ns.rowBetween}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, flex: 1 }}>
+                    <Pressable
+                      onPress={profile(c, m.user.id)}
+                      disabled={!profile(c, m.user.id)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${m.user.name}, profili aç`}
+                      style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: space.md, flex: 1 }, pressed && { opacity: 0.6 }]}
+                    >
                       <Mono name={m.user.name} />
                       <View style={{ flex: 1 }}>
                         <Text style={[ns.title, { fontSize: 15 }]}>{m.user.name}</Text>
@@ -1036,7 +1060,7 @@ function Team({ c }: { c: Ctx }) {
                           {m.role ?? 'Özel yetkiler'} · {fmtDate(m.since)}
                         </Text>
                       </View>
-                    </View>
+                    </Pressable>
                     <Button title="Çıkar" variant="ghost" small onPress={() => runAction(c.demo, () => agencyNet.removeStaff(c.id, m.user.id), 'Ekipten çıkarıldı.', q.reload)} />
                   </View>
                   <ChoiceChips value={m.roleId ?? -1} onChange={(rid) => runAction(c.demo, () => agencyNet.setStaff(c.id, m.user.id, rid), 'Rol güncellendi.', q.reload)} options={d.roles.map((r) => [r.id, r.name] as [number, string])} />
