@@ -15,6 +15,7 @@
 //   POST /api/admin/games/game             { id, provider?, code?, name?, icon?, category?, launchUrl?, status?, sort?,
 //                                            orientation? } → { game, created }                                  (admins)
 //   GET  /api/admin/games/report           → { periods: { today, week, month, kept } }                            (admins)
+//   GET  /api/admin/games/summary?period=&who=&page= → { totals, test, days, games, top, recent }                    (admins)
 //
 // Money (owners, 12 Dec 2026: the games are part of the app, not a system of their own): what a game takes comes from
 // the account's coins (game coins left from before go first) through spendCoins: their lots, the daily spending limit,
@@ -35,7 +36,7 @@
 // ledger keeps the trail.
 import crypto from 'node:crypto';
 
-import { HttpError, auth, clientIp, db, env, int, limit, liveBan, move, readJson, readRaw, sha, text, tx } from './core.mjs';
+import { HttpError, auth, clientIp, db, env, int, limit, liveBan, move, publicNoOf, readJson, readRaw, sha, text, tx } from './core.mjs';
 import {
   CATEGORIES,
   CURRENCY,
@@ -827,6 +828,124 @@ export const gameProviderRoutes = {
       ),
     };
   },
+
+  /**
+   * Yönetim paneli › Ana panel › Oyunlar (the tile and its window): one period's games in one answer. `period` today
+   * (default), yesterday, 7d, 30d or month (Istanbul days); `who` real (default: without the Test hesapları, Canlı
+   * ayarlar › test_ids), test or all; `page` the recent calls' page (50 a page). Totals: what was staked, paid, the net
+   * (stakes − wins: what stayed with us), players, rounds, bets given back (count, coins) and late bets refused; the
+   * Test hesapları's own totals beside them. Then the days, the games (with RTP), the top players (app ID and name,
+   * never our id) and the latest calls. Read only; rows are kept 180 days.
+   */
+  async 'GET /api/admin/games/summary'(req, url) {
+    await admin(req);
+    const period = url.searchParams.get('period') ?? 'today';
+    if (!Object.hasOwn(SUMMARY_PERIODS, period)) bad('Dönem today, yesterday, 7d, 30d ya da month olmalı');
+    const who = url.searchParams.get('who') ?? 'real';
+    if (!Object.hasOwn(WHO, who)) bad('Kimler real, test ya da all olmalı');
+    const page = int(Number(url.searchParams.get('page') ?? 1), 1, 200) ?? bad('Sayfa 1–200 olmalı');
+    const [from, to] = SUMMARY_PERIODS[period];
+    const ids = testIdsOf(live().testIds) ?? [];
+    const span = `t.created_at >= ${from} AND t.created_at < ${to}`;
+    const base = `FROM game_wallet_tx t JOIN users u ON u.id = t.user_id WHERE ${span}`;
+    const [totals, test, days, games, top, recent, range] = await Promise.all([
+      db.query(`SELECT ${SUMS} ${base} AND ${WHO[who]}`, [ids]),
+      db.query(`SELECT ${SUMS} ${base} AND ${WHO.test}`, [ids]),
+      db.query(
+        `SELECT d.day::date::text AS day, s.* FROM generate_series((${from} AT TIME ZONE '${TZ}')::date, ((${to} - interval '1 second') AT TIME ZONE '${TZ}')::date, interval '1 day') AS d(day)
+           LEFT JOIN (SELECT (t.created_at AT TIME ZONE '${TZ}')::date AS on_day, ${SUMS} ${base} AND ${WHO[who]} GROUP BY 1) s ON s.on_day = d.day::date
+          ORDER BY d.day DESC`,
+        [ids],
+      ),
+      db.query(
+        `SELECT t.game, g.name, coalesce(p.name, t.provider) AS provider, ${SUMS}
+           FROM game_wallet_tx t JOIN users u ON u.id = t.user_id LEFT JOIN provider_games g ON g.id = t.game LEFT JOIN game_providers p ON p.id = t.provider
+          WHERE ${span} AND ${WHO[who]}
+          GROUP BY t.game, g.name, p.name, t.provider ORDER BY stakes DESC, t.game LIMIT 100`,
+        [ids],
+      ),
+      db.query(
+        `SELECT u.public_no, u.name, ${SUMS} ${base} AND ${WHO[who]} GROUP BY u.id, u.public_no, u.name
+          HAVING count(*) FILTER (WHERE t.kind = 'debit' AND t.state = 'ok') > 0 ORDER BY stakes DESC, payouts DESC LIMIT 20`,
+        [ids],
+      ),
+      db.query(
+        `SELECT t.created_at, t.kind, t.state, coalesce(t.cents, t.amount * 100) AS cents, t.round_id, u.public_no, u.name, coalesce(g.name, t.game) AS game
+           FROM game_wallet_tx t JOIN users u ON u.id = t.user_id LEFT JOIN provider_games g ON g.id = t.game
+          WHERE ${span} AND ${WHO[who]} ORDER BY t.created_at DESC, t.tx_id DESC LIMIT 51 OFFSET $2`,
+        [ids, (page - 1) * 50],
+      ),
+      db.query(`SELECT ${from} AS start_at, ${to} AS end_at`),
+    ]);
+    return {
+      period,
+      who,
+      from: range.rows[0].start_at,
+      to: range.rows[0].end_at,
+      testIds: ids.length,
+      totals: sumsOf(totals.rows[0]),
+      test: sumsOf(test.rows[0]),
+      days: days.rows.map((r) => ({ day: r.day, ...sumsOf(r) })),
+      games: games.rows.map((r) => ({ id: r.game, name: r.name ?? r.game, provider: r.provider, ...sumsOf(r) })),
+      top: top.rows.map((r) => ({ publicNo: publicNoOf(r), name: r.name ?? '', ...sumsOf(r) })),
+      recent: {
+        page,
+        more: recent.rows.length > 50,
+        rows: recent.rows.slice(0, 50).map((r) => ({
+          at: r.created_at,
+          publicNo: publicNoOf(r),
+          name: r.name ?? '',
+          game: r.game,
+          kind: r.state === 'tombstone' ? 'refused' : r.kind,
+          coins: num(r.cents) / 100,
+          rolledBack: r.state === 'rolled_back',
+          round: r.round_id,
+        })),
+      },
+    };
+  },
+};
+
+const TZ = 'Europe/Istanbul';
+/** The summary's periods: [from, to) as SQL, Istanbul days. */
+const SUMMARY_PERIODS = {
+  today: [DAY_START, 'now()'],
+  yesterday: [`(${DAY_START} - interval '1 day')`, DAY_START],
+  '7d': [`(${DAY_START} - interval '6 days')`, 'now()'],
+  '30d': [`(${DAY_START} - interval '29 days')`, 'now()'],
+  month: [`(date_trunc('month', now() AT TIME ZONE '${TZ}') AT TIME ZONE '${TZ}')`, 'now()'],
+};
+/** Whose calls ($1: the Test hesapları's app IDs): real people, the Test hesapları, everyone. */
+const WHO = {
+  real: "NOT (coalesce(u.public_no::text, '') = ANY($1::text[]))",
+  test: 'u.public_no::text = ANY($1::text[])',
+  all: 'cardinality($1::text[]) >= 0',
+};
+/** One group's sums, in hundredths of a coin (TingU's amounts have two decimals). */
+const SUMS = `count(DISTINCT (t.user_id, t.round_id)) FILTER (WHERE t.kind = 'debit' AND t.state = 'ok') AS rounds,
+  count(DISTINCT t.user_id) FILTER (WHERE t.kind = 'debit' AND t.state = 'ok') AS players,
+  coalesce(sum(coalesce(t.cents, t.amount * 100)) FILTER (WHERE t.kind = 'debit' AND t.state = 'ok'), 0) AS stakes,
+  coalesce(sum(coalesce(t.cents, t.amount * 100)) FILTER (WHERE t.kind = 'credit'), 0) AS payouts,
+  count(*) FILTER (WHERE t.kind = 'credit' AND coalesce(t.cents, t.amount * 100) > 0) AS wins,
+  count(*) FILTER (WHERE t.kind = 'rollback' AND (t.amount > 0 OR coalesce(t.cents, 0) > 0)) AS refunds,
+  coalesce(sum(coalesce(t.cents, t.amount * 100)) FILTER (WHERE t.kind = 'rollback'), 0) AS refunded,
+  count(*) FILTER (WHERE t.state = 'tombstone') AS refused`;
+/** Coins from hundredths; RTP: what was paid of what was staked, in percent (one decimal), null with no stakes. */
+const sumsOf = (r) => {
+  const stakes = num(r?.stakes);
+  const payouts = num(r?.payouts);
+  return {
+    rounds: num(r?.rounds),
+    players: num(r?.players),
+    stakes: stakes / 100,
+    payouts: payouts / 100,
+    net: (stakes - payouts) / 100,
+    rtp: stakes ? Math.round((payouts * 1000) / stakes) / 10 : null,
+    wins: num(r?.wins),
+    refunds: num(r?.refunds),
+    refunded: num(r?.refunded) / 100,
+    refused: num(r?.refused),
+  };
 };
 
 function bad(message) {

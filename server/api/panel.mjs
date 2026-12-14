@@ -176,6 +176,7 @@ export const PANEL_ROUTES = new Set([
   'POST /api/admin/games/provider/secret',
   'POST /api/admin/games/game',
   'GET /api/admin/games/report',
+  'GET /api/admin/games/summary',
   // The server's state: the warnings (alerts.mjs), the sending to this panel.
   'GET /api/admin/alerts',
   'GET /api/admin/money-check',

@@ -233,6 +233,7 @@ describe('API oyunları sunucuda', () => {
       ['POST', '/api/admin/games/provider/secret'],
       ['POST', '/api/admin/games/game'],
       ['GET', '/api/admin/games/report'],
+      ['GET', '/api/admin/games/summary'],
     ]) {
       await refused(call(m, p, m === 'POST' ? { id: P } : null, a.session), 403, /Yönetici/);
       assert.equal((await call(m, p, m === 'POST' ? { id: P } : null))[0], 401);
@@ -584,6 +585,84 @@ describe('API oyunları sunucuda', () => {
     assert.equal(r.periods.kept.stakes, r.periods.today.stakes);
     assert.deepEqual(Object.keys(r.periods), ['today', 'week', 'month', 'kept']);
     assert.equal(r.periods.today.games.find((g) => g.id === 'bulmaca').stakes, 0);
+  });
+
+  test('özet (panel karesi): dönem, gün, oyun, en çok oynayanlar, son işlemler; test hesapları ayrı', async () => {
+    const s = (await adminOf()).session;
+    const sum = async (qs = '') => ok(call('GET', `/api/admin/games/summary${qs}`, null, s), qs);
+    const rows = await q(
+      `SELECT t.kind, t.state, coalesce(t.cents, t.amount * 100)::bigint AS c, t.user_id, t.round_id, t.game, u.public_no
+         FROM game_wallet_tx t JOIN users u ON u.id = t.user_id
+        WHERE t.created_at >= (date_trunc('day', now() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul')`,
+    );
+    const bets = rows.filter((x) => x.kind === 'debit' && x.state === 'ok');
+    const stakes = bets.reduce((n, x) => n + Number(x.c), 0);
+    const payouts = rows.filter((x) => x.kind === 'credit').reduce((n, x) => n + Number(x.c), 0);
+    const r = await sum();
+    assert.deepEqual([r.period, r.who, r.testIds], ['today', 'real', 0]);
+    assert.deepEqual(r.totals, {
+      rounds: new Set(bets.map((x) => `${x.user_id} ${x.round_id}`)).size,
+      players: new Set(bets.map((x) => x.user_id)).size,
+      stakes: stakes / 100,
+      payouts: payouts / 100,
+      net: (stakes - payouts) / 100,
+      rtp: Math.round((payouts * 1000) / stakes) / 10,
+      wins: rows.filter((x) => x.kind === 'credit' && Number(x.c) > 0).length,
+      refunds: rows.filter((x) => x.kind === 'rollback' && Number(x.c) > 0).length,
+      refunded: rows.filter((x) => x.kind === 'rollback').reduce((n, x) => n + Number(x.c), 0) / 100,
+      refused: rows.filter((x) => x.state === 'tombstone').length,
+    });
+    assert.ok(r.totals.stakes > 0 && r.totals.refunds > 0 && r.totals.refused > 0);
+    assert.equal(r.test.stakes, 0, 'test hesabı listesi boş');
+    // Today is one day; the games and the day add up to the total; the report says the same for today.
+    assert.deepEqual(r.days.map((d) => d.stakes), [r.totals.stakes]);
+    assert.match(r.days[0].day, /^\d{4}-\d{2}-\d{2}$/);
+    assert.equal(r.games.reduce((n, g) => n + g.stakes * 100, 0) / 100, r.totals.stakes);
+    const y = r.games.find((g) => g.id === 'yildiz');
+    const rep = (await ok(call('GET', '/api/admin/games/report', null, s))).periods.today.games.find((g) => g.id === 'yildiz');
+    assert.deepEqual([y.name, y.stakes, y.payouts, y.net, y.rounds], [rep.name, rep.stakes, rep.payouts, rep.net, rep.rounds]);
+    assert.equal(typeof y.provider, 'string');
+    // People by their app ID and name, never our id; the biggest player first.
+    const top = r.top[0];
+    assert.deepEqual(Object.keys(top).slice(0, 2), ['publicNo', 'name']);
+    assert.match(top.publicNo, /^\d+$/);
+    assert.ok(r.top.every((p, i) => !i || r.top[i - 1].stakes >= p.stakes));
+    assert.ok(!JSON.stringify(r).match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/), 'sunucu kimliği yok');
+    // The latest calls, 50 a page, newest first.
+    assert.equal(r.recent.rows.length, Math.min(50, rows.length));
+    assert.equal(r.recent.more, rows.length > 50);
+    assert.ok(r.recent.rows.every((x, i) => !i || Date.parse(r.recent.rows[i - 1].at) >= Date.parse(x.at)));
+    assert.ok(r.recent.rows.some((x) => x.kind === 'debit') && r.recent.rows.every((x) => ['debit', 'credit', 'rollback', 'refused'].includes(x.kind)));
+    if (rows.length > 50) assert.equal((await sum('?page=2')).recent.rows.length, Math.min(50, rows.length - 50));
+    // Every period answers, its days in order; yesterday has nothing (the rows are today's).
+    for (const p of ['yesterday', '7d', '30d', 'month']) {
+      const x = await sum(`?period=${p}`);
+      assert.equal(x.period, p);
+      assert.ok(Date.parse(x.from) < Date.parse(x.to));
+      assert.ok(x.days.length >= 1 && x.days.length <= 31, p);
+    }
+    const yest = await sum('?period=yesterday');
+    assert.deepEqual([yest.totals.stakes, yest.days.length, yest.recent.rows.length], [0, 1, 0]);
+    assert.equal((await sum('?period=7d')).days.length, 7);
+    assert.equal((await sum('?period=7d')).totals.stakes, r.totals.stakes);
+    // A Test hesabı (Canlı ayarlar › test_ids) is apart: out of the real figures, in its own, both in everyone's.
+    const no = String(top.publicNo);
+    await setLive({ test_ids: no });
+    try {
+      const real = await sum();
+      const test = await sum('?who=test');
+      const all = await sum('?who=all');
+      assert.equal(real.testIds, 1);
+      assert.equal(real.test.stakes, top.stakes);
+      assert.equal(real.totals.stakes, Math.round((r.totals.stakes - top.stakes) * 100) / 100);
+      assert.deepEqual(test.top.map((p) => p.publicNo), [no]);
+      assert.ok(test.recent.rows.every((x) => x.publicNo === no));
+      assert.ok(!real.top.some((p) => p.publicNo === no));
+      assert.equal(all.totals.stakes, r.totals.stakes);
+    } finally {
+      await setLive({ test_ids: null });
+    }
+    for (const qs of ['?period=week', '?period=constructor', '?who=x', '?page=0', '?page=abc']) await refused(call('GET', `/api/admin/games/summary${qs}`, null, s), 400);
   });
 
   test('finans paneli: kendi anahtarıyla okur ve değiştirir, denetim kaydında panel kullanıcısı', async () => {
