@@ -1,5 +1,6 @@
 import type { RoomBackground, RoomTheme, RoomType } from '@/data/catalog';
 import { IS_DEMO } from '@/lib/build';
+import type { PayCard } from '@/lib/pay-info';
 
 export type User = {
   id: string;
@@ -184,6 +185,8 @@ export type Conversation = {
     retracted?: 'unsent' | 'expired';
     /** Live mode: an approved streamer's paid photo: locked for the recipient until paid. */
     paidPhoto?: { price: number; state: 'locked' | 'open' | 'expired'; until: string };
+    /** Live mode: a Coins Bank's WhatsApp number or IBAN, as sent (lib/pay-info): drawn as its card. */
+    card?: PayCard;
   }[];
   unread: number;
 };

@@ -204,6 +204,8 @@ export const PANEL_ROUTES = new Set([
   'POST /api/admin/verify/reset',
   'POST /api/admin/verify/manual',
   // Özel albüm (private-album.mjs): a streamer's paid photos, and taking an offensive one down.
+  // Coins Bank ödeme bilgileri (coins-bank-pay.mjs): a bank's WhatsApp number and IBANs, read only.
+  'GET /api/admin/coins-bank/pay',
   'GET /api/admin/private-album',
   'POST /api/admin/private-album/remove',
   // Muzip hediyeler's İz türleri (mark-kinds.mjs): the kinds of mark, their overlay (upload kind markart), minutes, on/off.

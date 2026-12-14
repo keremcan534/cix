@@ -213,6 +213,8 @@ export async function eraseAccount(c, id, phone) {
     // Bildirimler choices (notify-prefs.mjs).
     await c.query('DELETE FROM notify_settings WHERE user_id = $1', [id]);
     await c.query('DELETE FROM call_history_cleared WHERE user_id = $1', [id]);
+    // Coins Bank ödeme bilgileri (coins-bank-pay.mjs): the number and IBANs go; cards already sent stay in the chats.
+    await c.query('DELETE FROM coins_bank_pay WHERE user_id = $1', [id]);
     // Profile extras, the album rows (their files go with removeUserFiles) and the gender choice (profiles.mjs).
     await c.query('DELETE FROM profile_extras WHERE user_id = $1', [id]);
     await c.query('DELETE FROM profile_photos WHERE user_id = $1', [id]);
