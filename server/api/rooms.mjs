@@ -33,10 +33,10 @@
 // LiveKit hands every phone in the room the moment it changes, and again on joining.
 import { HttpError, LIVE_SANCTION, PLAN_PER_CALL, SANCTION_SELECT, UUID, auth, blockedBetween, db, env, filesOut, int, limit, publicText, readJson, sanctionView, sha, text, tx, userId } from './core.mjs';
 // live.mjs imports this file too; its functions are only used inside handlers, after both have loaded.
-import { announceRoom, deleteVoiceRoom, presenceNewer, presenceTracked, removeFromVoice, roomService, voiceCounts, voiceParticipants, writeSeat } from './live.mjs';
+import { announceRoom, deleteVoiceRoom, presenceNewer, presenceTracked, removeFromVoice, roomPacket, roomService, voiceCounts, voiceParticipants, writeSeat } from './live.mjs';
 import { applySanction, applyVoice, audit, liftSanction, videoLayout } from './sanctions.mjs';
 import { notify } from './push.mjs';
-import { adminCap, applyRules, joinModeOf, memberCap, rulesOf } from './room-rules.mjs';
+import { adminCap, applyRules, joinModeOf, memberCap, micFor, rulesOf } from './room-rules.mjs';
 import { ROOM_COVERS, ROOM_THEMES, ROOM_XP_THRESHOLDS, SEAT_DEFAULT } from './catalog.mjs';
 import { hasPerk, pointsAt, roomLevelOf, wealthLevel } from './levels.mjs';
 import { live } from './live-settings.mjs';
@@ -316,9 +316,11 @@ export function inTurn(roomId, fn) {
 }
 /**
  * My own mic (POST /api/rooms/seat take | leave), for an app whose voice token is seat-bound (GET /token?seats=1): the
- * server checks the mic is mine to take and gives the right to speak with it (live.mjs writeSeat). Mic 0 is the
- * owner's; a locked or taken mic is no one's; with the mic queue on (always in a Sahne room) a member off the mics
- * asks there; a members-only mic needs membership; someone taken off for AFK waits out the hold. Staff skip the last
+ * server checks the mic is mine to take and gives the right to speak with it (live.mjs writeSeat). Mic 0 (the crowned
+ * mic 1) is anyone's unless the owner keeps it (room-rules.mjs micFor); a locked or taken mic is no one's, but the owner
+ * coming to mic 0 moves whoever sits there to mic `b.bump` (the owner's phone picks a free one; else the Balkon) and
+ * the room hears of it ('ownerSeat' packet). With the mic queue on (always in a Sahne room) a member off the mics asks
+ * there; a members-only mic needs membership; someone taken off for AFK waits out the hold. Staff skip the last
  * three, as the app lets them. A mute leaves me sitting without the right to speak (sanctions.mjs voicePermission).
  * Answers the mic I am on now (null: none).
  */
@@ -340,11 +342,13 @@ async function ownSeat(room, me, b) {
       if (mine.seat !== null) await seatWrite(name, me, null, mine);
       return null;
     }
-    const seat = room.owner === me ? int(b.seat, 0, 99) : seatNo(b.seat);
-    if (seat === null) throw new HttpError(400, b.seat === 0 ? 'Bu koltuk oda sahibine ayrılmış; boş başka bir mikrofon seç' : 'Geçersiz koltuk');
+    const seat = micFor(room, b.seat, me);
     if (mine.seat === seat) return seat;
-    if ((room.locked_seats ?? []).map(Number).includes(seat)) throw new HttpError(409, 'Bu mikrofon kilitli; başka bir koltuk seç');
-    if (people.some((p) => p.identity !== me && p.seat === seat)) throw new HttpError(409, 'Bu mikrofon dolu; boş başka bir koltuk seç');
+    const locked = (room.locked_seats ?? []).map(Number);
+    if (locked.includes(seat)) throw new HttpError(409, 'Bu mikrofon kilitli; başka bir koltuk seç');
+    const there = people.find((p) => p.identity !== me && p.seat === seat);
+    // The owner's priority on their crowned mic: whoever sits there makes way (ownerBump).
+    if (there && !(seat === 0 && room.owner === me)) throw new HttpError(409, 'Bu mikrofon dolu; boş başka bir koltuk seç');
     if (!(await rankOf(room, me))) {
       if (room.mic_queue && mine.seat === null) throw new HttpError(409, 'Bu odada mikrofon sırayla: el kaldır, yetkili seni mikrofona alsın');
       const member = (await db.query("SELECT 1 FROM room_members WHERE room_id = $1 AND user_id = $2 AND status = 'member'", [room.id, me])).rowCount > 0;
@@ -353,10 +357,30 @@ async function ownSeat(room, me, b) {
       if (hold) throw new HttpError(409, `Mikrofonda AFK kaldığın için ${hold} dakika sonra yeniden mikrofona geçebilirsin`);
     }
     if (!(await seatWrite(name, me, seat, mine))) throw new HttpError(409, 'Önce odanın sesine bağlan, sonra mikrofona geç');
+    if (there) await ownerBump(room, name, there, ownerBumpSeat(b.bump, { people, me, locked }));
     // On a mic now: no longer waiting in the mic queue.
     if ((await db.query('DELETE FROM room_mic_queue WHERE room_id = $1 AND user_id = $2', [room.id, me])).rowCount) await pushRoomMeta(room.id);
     return seat;
   });
+}
+/**
+ * Where someone the owner takes mic 0 from goes: mic `v` the owner's phone asked for (it knows the room's layout) when
+ * it is a mic 1–99, unlocked and free (the mic the owner leaves counts as free), else null: the Balkon.
+ */
+export function ownerBumpSeat(v, { people, me, locked }) {
+  const seat = int(v, 1, 99);
+  if (seat === null || locked.includes(seat)) return null;
+  return people.some((p) => p.identity !== me && p.seat === seat) ? null : seat;
+}
+/**
+ * The owner sat on mic 0 where `there` sat: they go to mic `to` (null: the Balkon), in the same seat turn, and every
+ * phone in the room hears it (app lib/live/room-bus parseOwnerSeat: a line in the chat, a notice on their phone). A
+ * failed write leaves them for seat-settle.mjs, which keeps the owner on mic 0 (an older app keeps no other mic).
+ */
+async function ownerBump(room, name, there, to) {
+  const done = await seatWrite(name, there.identity, to, there).catch(() => false);
+  if (!done && to !== null) await seatWrite(name, there.identity, null, there).catch(() => false);
+  await roomPacket(name, { type: 'ownerSeat', user: there.identity, seat: done ? to : null });
 }
 /**
  * Room staff put `target` on mic `seat` (a move, or up from the mic queue), in the room's seat turn: two staff giving
@@ -386,8 +410,6 @@ function staffSeat(room, target, seat, { mics = null, full = 'Bu mikrofon dolu; 
     return seatWrite(name, target, seat, them);
   });
 }
-/** Mic numbers as the app draws them: 0 is the owner's, 1–99 the others. */
-const seatNo = (v) => int(v, 1, 99);
 
 /**
  * Wrong room passwords, counted per room across everyone: PW_FAILS wrong in PW_WINDOW_MS close the room's password
@@ -1145,9 +1167,8 @@ export const roomRoutes = {
       const mics = b.action === 'move' && b.mics !== undefined ? int(b.mics, 1, 99) : null;
       if (b.action === 'move' && b.mics !== undefined && mics === null) throw new HttpError(400, 'Geçersiz mikrofon sayısı');
       if (target !== me.id && mics === null) await mustOutrank(room, rank, target, 'koltuk işlemi yapamazsın');
-      // Mic 0 is the owner's: only they can be put on it.
-      const seat = b.action === 'move' ? (target === room.owner ? int(b.seat, 0, 99) : seatNo(b.seat)) : null;
-      if (b.action === 'move' && seat === null) throw new HttpError(400, 'Geçersiz koltuk');
+      // Mic 0 too, unless the owner keeps it to themself (room-rules.mjs micFor).
+      const seat = b.action === 'move' ? micFor(room, b.seat, target) : null;
       if (mics !== null && seat >= mics) throw new HttpError(400, 'Geçersiz koltuk');
       limit(`roomseat:${me.id}`, 60, 'Çok sık işlem yaptın, biraz bekle');
       // Off a mic frees one; onto one, it must still be free when written (staffSeat).
@@ -1157,7 +1178,8 @@ export const roomRoutes = {
       return { done: true };
     }
     if (b.action === 'lock' || b.action === 'unlock') {
-      const seat = seatNo(b.seat);
+      // Mic 0 locks like the others while it is open to everyone; kept for the owner, it has nothing to lock.
+      const seat = b.action === 'unlock' ? int(b.seat, 0, 99) : micFor(room, b.seat, null);
       if (seat === null) throw new HttpError(400, 'Geçersiz koltuk');
       limit(`roomseat:${me.id}`, 60, 'Çok sık işlem yaptın, biraz bekle');
       // One statement, so two staff phones locking at once both count. Kept on the room, so an emptied room keeps
@@ -1208,8 +1230,7 @@ export const roomRoutes = {
       if (!(await waiting(target))) throw new HttpError(404, 'Bu kişi kuyrukta değil');
       limit(`roomseat:${me.id}`, 60, 'Çok sık işlem yaptın, biraz bekle');
       if (b.action === 'approve') {
-        const seat = seatNo(b.seat);
-        if (seat === null) throw new HttpError(400, 'Geçersiz koltuk');
+        const seat = micFor(room, b.seat, target);
         if ((room.locked_seats ?? []).map(Number).includes(seat)) throw new HttpError(409, 'Bu mikrofon kilitli');
         // A mic taken meanwhile is refused and they keep waiting; the staff phone, which offers the first free mic,
         // offers the next one when approving again.

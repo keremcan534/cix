@@ -44,6 +44,7 @@ export type RoomRulesLike = {
   micPermission: 'everyone' | 'members';
   bossSeat: boolean;
   bossMode?: 'auto' | 'invite';
+  ownerSeatOnly?: boolean;
   joinMode: 'open' | 'apply' | 'closed';
   manageMembers: 'owner' | 'admins';
   manageFunctions: 'owner' | 'admins';

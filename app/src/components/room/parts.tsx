@@ -60,6 +60,7 @@ function SeatView({
   gender,
   wave,
   host,
+  crown = host,
   vipLevel,
   frameId,
   talkers,
@@ -101,6 +102,11 @@ function SeatView({
   /** Their worn voice wave (shop 'wave' slot, components/room/voice-wave); none: the plain ring. */
   wave?: string | null;
   host: boolean;
+  /**
+   * The host seat's crown and gold frame: while it is empty or its owner sits there. Someone else on it (mic 1 is
+   * anyone's since 14 Dec 2026) sits in the big seat without them, so nobody reads them as the room's owner.
+   */
+  crown?: boolean;
   vipLevel: number;
   frameId?: string;
   /** Who talks in the room now (lib/live/talkers): the seat follows its own person; none: never talking. */
@@ -216,7 +222,7 @@ function SeatView({
     [speaking, pictured, wave, voice, level, still],
   );
   // A capsule may use the slot's edge air (1 px each side instead of 3), so a framed name is cut only 2 px sooner than a plain one.
-  const line = nameRow({ slot: slotWidth, pad: capsule ? 2 + 2 * CAPSULE_PAD : 6, mark: mark + 3, host: !!host, staff: !!user && !!staff, rank: !!user && !!rank?.badge, tick });
+  const line = nameRow({ slot: slotWidth, pad: capsule ? 2 + 2 * CAPSULE_PAD : 6, mark: mark + 3, host: !!crown, staff: !!user && !!staff, rank: !!user && !!rank?.badge, tick });
   const name = {
     fontSize: nameSize(size),
     lineHeight: nameLine(size),
@@ -226,7 +232,7 @@ function SeatView({
   // own photo sits in the gold host frame unless they wear a VIP or shop frame.
   // Standart is the plain glass seat (no cushion), as before the colors.
   const pouf = !user && (locked || !invitee) && !isPlainSeat(seatColor);
-  const hostFrame = host && !mini ? SEAT_ART.hostFrame : undefined;
+  const hostFrame = crown && !mini ? SEAT_ART.hostFrame : undefined;
   const frameSize = Math.round(size * HOST_FRAME_SCALE);
   const muteText = modMuted ? ', yönetim tarafından susturuldu' : muted ? ', mikrofonu kapalı' : '';
   const label = user
@@ -312,10 +318,10 @@ function SeatView({
         </Animated.View>
         {mini ? (
           // Küçült: only the mic's number (the host's crown, a staff member's mark), so the strip stays one short line per row.
-          <View style={styles.miniLabel}>{host ? <Icon3D name="crown" size={11} /> : user && staff ? <RoleIcon mark={staff} size={11} /> : <Text style={styles.miniNum}>{index + 1}</Text>}</View>
+          <View style={styles.miniLabel}>{crown ? <Icon3D name="crown" size={11} /> : user && staff ? <RoleIcon mark={staff} size={11} /> : <Text style={styles.miniNum}>{index + 1}</Text>}</View>
         ) : (
           <View style={[{ flexDirection: 'row', alignItems: 'center', gap: 3 }, capsule && styles.nameCapsule]}>
-            {host && <Icon3D name="crown" size={mark} />}
+            {crown && <Icon3D name="crown" size={mark} />}
             {user && line.staff && <RoleIcon mark={staff} size={mark} />}
             {/* Not scaled with the phone's text size: the stage is fitted to this line's height (lib/seat-fit nameLine). */}
             <Text style={[styles.seatName, name, !user && { color: colors.textDim, fontWeight: '500' }]} numberOfLines={1} maxFontSizeMultiplier={1}>

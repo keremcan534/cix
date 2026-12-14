@@ -137,6 +137,9 @@ const chatClearListeners = new Set<(roomId: string, by: string | null) => void>(
 /** Mikrofonda AFK (server/api/afk-seat-rules.mjs): 'warn' (minutes left) or 'moved', about `user` (a server id). */
 export type AfkNews = { kind: 'warn' | 'moved'; user: string; left: number; until: number | null; again: boolean };
 const afkListeners = new Set<(roomId: string, news: AfkNews) => void>();
+/** The owner took the crowned mic 1 from `user`, who went to mic `seat` (null: the Balkon). */
+export type OwnerSeatNews = { user: string; seat: number | null };
+const ownerSeatListeners = new Set<(roomId: string, news: OwnerSeatNews) => void>();
 /** A bag packet: which bag, and whether it is the draw's (the bag was just drawn) rather than a new bag. */
 /**
  * The room's rocket (server/api/room-rocket.mjs): a level launched, then who won what (a few words per prize, as the
@@ -309,6 +312,9 @@ export function reportSignal(roomId: string, from: string | null, raw: unknown) 
     // Mikrofonda AFK: only the server sends these (server/api/room-rank.mjs).
     const afk = parseAfk(raw);
     if (afk) return afkListeners.forEach((l) => l(roomId, afk));
+    // The owner back on their crowned mic (server/api/rooms.mjs ownerBump, seat-settle.mjs).
+    const bump = parseOwnerSeat(raw);
+    if (bump) return ownerSeatListeners.forEach((l) => l(roomId, bump));
     if (isServerChatClear(raw)) {
       const by = (raw as Record<string, unknown>).by;
       return chatClearListeners.forEach((l) => l(roomId, typeof by === 'string' && by.length <= 64 ? by : null));
@@ -450,6 +456,20 @@ export function parseAfk(raw: unknown): AfkNews | null {
   const left = typeof p.left === 'number' && Number.isFinite(p.left) ? Math.min(60, Math.max(1, Math.round(p.left))) : 5;
   const until = typeof p.until === 'number' && Number.isFinite(p.until) && p.until > 0 ? p.until : null;
   return { kind: p.type === 'afkWarn' ? 'warn' : 'moved', user: p.user, left, until, again: p.again === true };
+}
+/** The server's { type: 'ownerSeat', user, seat } packet (lib/crown-seat); null for anything else. */
+export function parseOwnerSeat(raw: unknown): OwnerSeatNews | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const p = raw as Record<string, unknown>;
+  if (p.type !== 'ownerSeat' || typeof p.user !== 'string' || !p.user || p.user.length > 64) return null;
+  const seat = typeof p.seat === 'number' && Number.isSafeInteger(p.seat) && p.seat >= 1 && p.seat <= 99 ? p.seat : null;
+  return { user: p.user, seat };
+}
+/** The owner took the crowned mic 1 in this room; returns the unsubscribe. */
+export function onServerOwnerSeat(roomId: string, fn: (news: OwnerSeatNews) => void) {
+  const l = (r: string, n: OwnerSeatNews) => r === roomId && fn(n);
+  ownerSeatListeners.add(l);
+  return () => void ownerSeatListeners.delete(l);
 }
 /** Mikrofonda AFK news in this room; returns the unsubscribe. */
 export function onServerAfk(roomId: string, fn: (news: AfkNews) => void) {

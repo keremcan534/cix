@@ -14,7 +14,7 @@
 // it by the server: noteSeat); else, as every phone draws it (app lib/live/seat-claims), the one whose mic is on, then
 // who came into the room first, then the lower id.
 import { db, env } from './core.mjs';
-import { listVoiceRooms, voiceParticipantsDetail, writeSeat } from './live.mjs';
+import { listVoiceRooms, roomPacket, voiceParticipantsDetail, writeSeat } from './live.mjs';
 import { inTurn } from './rooms.mjs';
 import { seatClashes } from './seat-settle-rules.mjs';
 
@@ -57,7 +57,10 @@ export async function settleRoom(name) {
     for (const [seat, [keep, ...rest]] of seatClashes(now ?? [], holders.get(name) ?? known, owner)) {
       for (const id of rest) {
         try {
-          if (await writeSeat(name, id, null)) off++;
+          if (!(await writeSeat(name, id, null))) continue;
+          off++;
+          // The owner came back to their crowned mic (an older app writes it itself): the one there hears why.
+          if (seat === 0 && keep === owner) await roomPacket(name, { type: 'ownerSeat', user: id, seat: null });
         } catch (e) {
           console.error('seat settle', name, String(e).slice(0, 200));
         }

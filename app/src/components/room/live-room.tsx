@@ -122,7 +122,7 @@ import { peerName } from '@/lib/live/peer-name';
 import { newTalkers } from '@/lib/live/talkers';
 import { useRoomTop } from '@/lib/live/room-contrib';
 import { useRoomRocket } from '@/lib/live/room-rocket';
-import { onServerAfk, onServerChatClear, onServerCouple, onServerDance, onServerLook, onServerRoom, sendSignal, useBossNews, useLivePeers, type LuckySignal, type RocketNews, type RoomSignal, type ServerCouple } from '@/lib/live/room-bus';
+import { onServerAfk, onServerOwnerSeat, onServerChatClear, onServerCouple, onServerDance, onServerLook, onServerRoom, sendSignal, useBossNews, useLivePeers, type LuckySignal, type RocketNews, type RoomSignal, type ServerCouple } from '@/lib/live/room-bus';
 import { answerLiveCrossPk, refreshRoomPkSoon, useIncomingCrossPk, useRoomPkJoin, useRoomPkSync } from '@/lib/live/pk';
 import { clearChatForAll, resetCilve, setCilve, useRoomCilve } from '@/lib/live/cilve';
 import { cilveLeaders } from '@/lib/cilve';
@@ -134,6 +134,7 @@ import { useFollowerInvite, useServerMicInvites, useServerPoll } from '@/lib/liv
 import { everyWhileActive } from '@/lib/live/while-active';
 import { useShareTargets } from '@/lib/live/share-targets';
 import { followerInviteAt, inviteSeat as pickInviteSeat, roomShareText, serverInviteId } from '@/lib/room-social';
+import { bumpMic, crownBumpLine, crownBumpNotice, freeMic } from '@/lib/crown-seat';
 import { liveDm } from '@/lib/live/messages';
 import { LiveMusicSheet, useRoomMusicPlayer } from '@/components/room/room-music';
 import { DjLiveBar, DjLiveSheet } from '@/components/room/dj-live';
@@ -390,6 +391,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const serverQueue = useMemo(() => (real ? (liveState?.queue ?? []).map(toLocal) : []), [real, liveState]);
   // A server room's rules (Oda ayarları, Moderasyon), kept on the server and the same on every phone.
   const liveRules = real ? (base!.rules ?? null) : null;
+  // "1. koltuk yalnız bana" (lib/crown-seat): a server that sends none kept mic 1 for the owner.
+  const ownerSeatOnly = real ? (liveRules?.ownerSeatOnly ?? true) : isOwn ? !!myRoom.ownerSeatOnly : false;
   // Giriş efektleri (the owner's choice, Rütbe şartnamesi §9): all, the banner only (no full-screen clip), none. The
   // demo keeps it on this screen.
   const [demoEntryFx, setDemoEntryFx] = useState<RoomEntryFx>('all');
@@ -900,6 +903,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   // Mic 1 is the owner's crowned seat, except where the stage draws it as a plain mic (a team PK, or a layout with
   // no host slot: team rooms, Düğün). There anyone takes it like any other mic.
   const hostSeat = !teamPk && (!layout || layout.layoutSchema.slots.some((x) => x.index === 0 && x.host));
+  // The crowned mic kept for the owner ("1. koltuk yalnız bana"); else it is anyone's, the owner first (lib/crown-seat).
+  const crownKept = hostSeat && ownerSeatOnly;
   /**
    * PK points under a seat, only for people in the PK: team members in Takım PK, everyone on a mic in Normal /
    * cross PK. A server room's Normal PK scores the people in it (server/api/pk.mjs): those it started with and
@@ -1281,6 +1286,17 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   // It only touches cells and refs, which are kept for good.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, real]);
+  // The owner took the crowned mic 1 back (lib/crown-seat): a line in the room, a notice on the phone that sat there.
+  useEffect(() => {
+    if (!real) return;
+    return onServerOwnerSeat(id, (n) => {
+      const who = toLocal(n.user);
+      if (who === 'me') showAlert('Oda sahibi 1. koltuğa geçti', crownBumpNotice(n.seat));
+      addMsg({ system: true, text: crownBumpLine(who === 'me' ? null : userById(who).name, n.seat) });
+    });
+    // The room's add-line and the alert read the latest state each time (as the effects below).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, real]);
   // Mikrofonda AFK: until when I may not take a mic after the server moved me (the server checks it too).
   const afkHoldUntil = useRef(0);
   const afkHoldMin = () => Math.max(0, Math.ceil((afkHoldUntil.current - Date.now()) / 60_000));
@@ -1583,13 +1599,13 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     return r;
   };
   /**
-   * The people sitting beyond a smaller layout's mics move to its free, unlocked mics, the owner too (seat 1 only for
-   * them), then `retry` asks for it again. Null when nobody sits beyond it, there aren't enough free mics, or I may not
+   * The people sitting beyond a smaller layout's mics move to its free, unlocked mics, the owner too (mic 1 theirs
+   * first, anyone else's last: lib/room-modes planInside), then `retry` asks for it again. Null when nobody sits beyond it, there aren't enough free mics, or I may not
    * change the layout.
    */
   const shiftInside = (cap: number, retry: () => Result): Result | null => {
     if (stagePermission(id, 'me')) return null;
-    const plan = planInside(allSeats, lockedSeats, cap, hostId);
+    const plan = planInside(allSeats, lockedSeats, cap, hostId, !crownKept);
     if (!plan?.length) return null;
     if (offlineBlocked()) return null;
     if (!real) {
@@ -1698,6 +1714,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     if (p.micPermission !== undefined) rules.micPermission = p.micPermission;
     if (p.bossSeat !== undefined) rules.bossSeat = p.bossSeat;
     if (p.bossMode !== undefined) rules.bossMode = p.bossMode;
+    if (p.ownerSeatOnly !== undefined) rules.ownerSeatOnly = p.ownerSeatOnly;
     if (p.joinMode !== undefined) rules.joinMode = p.joinMode;
     if (p.manageMembers !== undefined) rules.manageMembers = p.manageMembers;
     if (p.manageFunctions !== undefined) rules.manageFunctions = p.manageFunctions;
@@ -2292,9 +2309,10 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     const t = setInterval(() => setMyQueuePos((p) => (p === null ? p : Math.max(0, p - 1))), 3000);
     return () => clearInterval(t);
   }, [inQueue, real]);
-  const freeSeatIndex = allSeats.findIndex((x, i) => i > 0 && x === null && !lockedSeats.includes(i));
+  // The first free mic for anyone but the owner: mic 1 last, and not while the owner keeps it (lib/crown-seat).
+  const freeSeatIndex = freeMic(allSeats, lockedSeats, !crownKept);
   // My turn came and a mic is free: the room's host approves the request and seats me (presence server).
-  const queueReady = myQueuePos === 0 && freeSeatIndex > 0 && !offline;
+  const queueReady = myQueuePos === 0 && freeSeatIndex >= 0 && !offline;
   useEffect(() => {
     if (!queueReady || real) return;
     const t = setTimeout(() => {
@@ -2349,7 +2367,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   // Used for people who asked to speak (their request is their consent); everyone else gets a mic invite.
   const placeOnSeat = (userId: string, target?: number): boolean => {
     if (offlineBlocked()) return false;
-    const free = target !== undefined && allSeats[target] === null ? target : allSeats.findIndex((s, i) => i > 0 && s === null && !lockedSeats.includes(i));
+    const free = target !== undefined && allSeats[target] === null ? target : freeMic(allSeats, lockedSeats, !crownKept || userId === hostId);
     const why = allSeats.includes(userId) ? `${userById(userId).name} zaten mikrofonda.` : free < 0 ? `Boş koltuk yok: bu oda ${capacity} mikrofonlu.` : null;
     const r = why ? { ok: false as const, reason: why } : seatBy(id, 'me', userId, free);
     if (!r.ok) {
@@ -2366,7 +2384,18 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     if (afkHoldMin() > 0) return showAfkHold();
     // From one mic to another (the Patron seat included) the mic stays as it was: off stays off, on stays on.
     const wasOnMic = amSeated;
+    // The owner's priority on the crowned mic (lib/crown-seat): whoever sits there makes way to a free mic (the one
+    // the owner leaves counts), else to the Balkon; the server moves them and every phone hears it ('ownerSeat').
+    const there = getRoom(id)?.seats[index];
+    const bumped = index === 0 && hostId === 'me' && !!there && there !== 'me' ? there : null;
+    const bump = bumped ? bumpMic(allSeats, lockedSeats, mySeat) : null;
     const sit = () => {
+      if (bumped && getRoom(id)?.seats[0] === bumped) {
+        leaveSeat(id, bumped);
+        if (bump !== null) takeSeat(id, bumped, bump);
+        // A server room's line comes with the server's packet, to every phone.
+        if (!real) addMsg({ system: true, text: crownBumpLine(userById(bumped).name, bump) });
+      }
       const r = takeSeat(id, 'me', index);
       if (!r.ok) return showAlert('Bu mikrofona geçilemedi', r.reason);
       if (!wasOnMic) setMicOn(true);
@@ -2375,11 +2404,10 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     // A server room: the server takes the mic first (server/api/rooms.mjs ownSeat), against the voice server's own list,
     // one seat change at a time. A phone that sat on a mic it only thought free (still connecting, or two at once) spoke
     // from a mic the other phones drew someone else on: heard, never seen (owners, 12 Dec 2026, ARTEMİS AJANS).
-    const local = getRoom(id);
-    if (local?.seats[index] && local.seats[index] !== 'me') return showAlert('Bu mikrofona geçilemedi', 'Bu mikrofon dolu.');
+    if (there && there !== 'me' && !bumped) return showAlert('Bu mikrofona geçilemedi', 'Bu mikrofon dolu.');
     if (seatAsking.current) return;
     seatAsking.current = true;
-    void roomSeat(id, { action: 'take', seat: index })
+    void roomSeat(id, { action: 'take', seat: index, ...(bump !== null && { bump }) })
       .then(sit, (e) => {
         errorHaptic();
         showAlert('Bu mikrofona geçilemedi', errorText(e));
@@ -2772,6 +2800,9 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       // Owner > Süper Yönetici > Yönetici > everyone else: nobody acts on their own rank or higher.
       const outranks = canManage && myRank > rankOf(uid);
       const items: SeatMenuItem[] = [{ key: 'profile', label: 'Profil', icon: 'person-circle-outline', onPress: () => router.push(`/kullanici/${uid}`) }];
+      // The owner's priority on the crowned mic someone else sits on (lib/crown-seat): they make way to a free mic.
+      if (index === 0 && hostSeat && hostId === 'me' && !lockedSeats.includes(0))
+        items.push({ key: 'crown', label: 'Koltuğuma geç', icon: 'enter-outline', onPress: () => sitMe(0) });
       if (outranks) {
         const muted = mutedUsers.has(uid);
         items.push(
@@ -2825,7 +2856,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
             label: 'Koltuk değiştir',
             icon: 'swap-horizontal-outline',
             onPress: () => {
-              if (!allSeats.some((x, i) => i > 0 && x === null && !lockedSeats.includes(i))) return showAlert('Boş koltuk yok', 'Taşımak için önce bir koltuğu boşalt veya kilidini aç.');
+              if (freeMic(allSeats, lockedSeats, !crownKept || uid === hostId) < 0) return showAlert('Boş koltuk yok', 'Taşımak için önce bir koltuğu boşalt veya kilidini aç.');
               setMoving(uid);
             },
           },
@@ -2941,8 +2972,9 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       };
       return setPerson({ uid, note, manage: manage.length ? openManage : undefined });
     }
-    // The owner's mic: in a server room too the owner gets back on it after leaving it; anyone else hears why not.
-    if (index === 0 && hostSeat)
+    // The owner's mic while they keep it ("1. koltuk yalnız bana"): they get back on it, anyone else hears why not.
+    // Open (the default since 14 Dec 2026), it is a mic like the others below.
+    if (index === 0 && crownKept)
       return hostId === 'me' ? sitMe(0) : showAlert('Oda sahibinin koltuğu', 'Taçlı 1. koltuk oda sahibine ayrılmış. Boş başka bir mikrofona dokunabilirsin.');
     if (canManage) {
       const locked = lockedSeats.includes(index);
@@ -2992,7 +3024,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const raiseHand = () => {
     if (devicesBusy()) return;
     if (hostId === 'me' && allSeats[0] === null && !lockedSeats.includes(0)) return sitMe(0);
-    if (freeSeatIndex > 0) return isOwn ? sitMe(freeSeatIndex) : onSeatPress(freeSeatIndex);
+    if (freeSeatIndex >= 0) return isOwn ? sitMe(freeSeatIndex) : onSeatPress(freeSeatIndex);
     if (myRole === 'member' && micPermission === 'members' && membership !== 'member') return onSeatPress(1);
     joinQueue();
   };
@@ -3800,7 +3832,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     const serverId = real ? serverInviteId(myInvite.id) : null;
     if (serverId !== null) {
       // The invite's mic, or for an invite to any mic the first free one here; the server checks it is still free.
-      const seat = pickInviteSeat(myInvite.seat, allSeats, lockedSeats);
+      const seat = pickInviteSeat(myInvite.seat, allSeats, lockedSeats, !crownKept);
       if (accept && seat < 0) return showAlert('Mikrofona geçilemedi', 'Boş mikrofon kalmadı; mikrofona geçilemedi.');
       if (accept) acceptedSeat.current = seat;
       return staffAction(
@@ -3991,6 +4023,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         gender={uid === 'me' ? (app.me.showGender === false ? null : (app.me.gender ?? null)) : uid ? lookFor(uid)?.gender : undefined}
         wave={uid === 'me' ? (equipped.wave ?? micWave(app.micFx)) : uid ? (lookFor(uid)?.wave ?? micWave(lookFor(uid)?.micfx)) : undefined}
         host={host}
+        // Someone else on the crowned mic: no crown or gold frame on them (components/room/parts Seat).
+        crown={host && (!uid || uid === hostId)}
         vipLevel={uid === 'me' ? vipLevel : (uid ? (lookFor(uid)?.vipLevel ?? 0) : 0)}
         frameId={uid === 'me' ? myFrame : uid ? (lookFor(uid)?.frame ?? undefined) : undefined}
         talkers={talkers}
@@ -4000,7 +4034,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         similarity={uid ? simScores.get(uid) : undefined}
         // The owner on the host's mic has the crown by the name already.
         staff={uid && !(host && uid === hostId) ? staffOf(uid) : undefined}
-        locked={!uid && i > 0 && (lockedSeats.includes(i) || (!amSeated && seatAccess(micQueue, myRole) === 'request'))}
+        locked={!uid && (i > 0 || !crownKept) && (lockedSeats.includes(i) || (!amSeated && seatAccess(micQueue, myRole) === 'request'))}
         compact={extra?.compact}
         reactions={settings.seatReactions ? reactions : undefined}
         still={settings.reduceMotion}
@@ -4569,6 +4603,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
                   micPermission,
                   bossSeat: !!liveRules?.bossSeat,
                   bossMode,
+                  ownerSeatOnly,
                   joinMode: liveRules?.joinMode ?? 'open',
                   manageMembers: liveRules?.manageMembers ?? 'admins',
                   manageFunctions: functionsBy,
@@ -4694,7 +4729,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         visible={panel === 'requests'}
         onClose={closePanel}
         requests={queue}
-        freeSeats={allSeats.filter((x, i) => i > 0 && x === null && !lockedSeats.includes(i)).length}
+        freeSeats={allSeats.filter((x, i) => (i > 0 || !crownKept) && x === null && !lockedSeats.includes(i)).length}
         // Server room: the server seats the person (their phone follows its seat) and takes them off the queue.
         onAccept={(uid) => {
           const user = real ? toServer(uid) : null;
@@ -4703,7 +4738,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
             return;
           }
           if (!user) return;
-          if (freeSeatIndex < 1) return showAlert('Boş mikrofon yok', 'Onaylamak için önce bir mikrofonu boşalt veya kilidini aç.');
+          if (freeSeatIndex < 0) return showAlert('Boş mikrofon yok', 'Onaylamak için önce bir mikrofonu boşalt veya kilidini aç.');
           queueCall('Onaylanamadı', { action: 'approve', user, seat: freeSeatIndex }, () => {
             addMsg({ system: true, text: `✅ ${userById(uid).name} ${freeSeatIndex + 1}. mikrofona alındı` });
             logMod('Mikrofon isteğini onayladı', userById(uid).name);

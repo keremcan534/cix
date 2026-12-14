@@ -6,6 +6,9 @@
 //   micPermission  'everyone' | 'members'   who may take a mic (members: the room's members and staff; Lv.4)
 //   bossSeat       boolean                  Patron koltuğu on (Lv.3; boss-seat.mjs)
 //   bossMode       'auto' | 'invite'        Otomatik: gifts decide who sits; Davet: the owner seats someone
+//   ownerSeatOnly  boolean                  the crowned mic 1 (seat 0) only for the owner, as before 14 Dec 2026; off
+//                                           (default): anyone takes it like any other mic, the owner coming back moves
+//                                           them to a free mic (rooms.mjs ownSeat)
 //   joinMode       'open' | 'apply' | 'closed'   how someone becomes a room member
 //   manageMembers  'owner' | 'admins'       who answers and removes members
 //   manageFunctions 'owner' | 'admins'      who uses the room's tools (yavaş mod, kelime filtresi, oyunlar)
@@ -18,7 +21,7 @@
 //   words          string[]                 the room's own forbidden words (chat lines with them are dropped)
 //   entryEffects   'all' | 'light' | 'off'  how much of an entrant's entry effect the room shows (Rütbe şartnamesi §9:
 //                                           the owner limits it): all, the banner only (no full-screen clip), none
-import { HttpError } from './core.mjs';
+import { HttpError, int } from './core.mjs';
 import { roomNumbersOf } from './live-registry.mjs';
 import { live } from './live-settings.mjs';
 
@@ -46,6 +49,7 @@ export const RULE_DEFAULTS = Object.freeze({
   micPermission: 'everyone',
   bossSeat: false,
   bossMode: 'auto',
+  ownerSeatOnly: false,
   joinMode: 'open',
   manageMembers: 'admins',
   manageFunctions: 'admins',
@@ -68,7 +72,7 @@ const ONE_OF = {
   autoRemoveDays: [0, 7, 14, 30],
   entryEffects: ['all', 'light', 'off'],
 };
-const BOOLS = ['bossSeat', 'profileVisible', 'videoPrivacy', 'bot', 'slowMode'];
+const BOOLS = ['bossSeat', 'ownerSeatOnly', 'profileVisible', 'videoPrivacy', 'bot', 'slowMode'];
 /** Rules the room's staff may change (when the owner lets admins run the room's tools); the rest are the owner's. */
 const STAFF_RULES = ['slowMode', 'words'];
 
@@ -82,6 +86,19 @@ const wordOk = (w) => w.length >= 2 && w.length <= 20 && /^[\p{L}\p{N} ]+$/u.tes
  * stays closed.
  */
 export const joinModeOf = (roomType, rules) => (roomType === 'private' && rules.joinMode === 'open' ? 'apply' : rules.joinMode);
+
+/**
+ * The mic someone (`who`) may be put on in `room`, from input: 0–99, 0 being the crowned mic 1. Since 14 Dec 2026 mic 0
+ * is anyone's like the others (owners: events run while the owner is away or waits on the Balkon); the owner may keep
+ * it to themself (ownerSeatOnly), as it was before. Throws a 400 for a wrong number or someone else on a kept mic 0.
+ */
+export function micFor(room, v, who) {
+  const seat = int(v, 0, 99);
+  if (seat === null) throw new HttpError(400, 'Geçersiz koltuk');
+  if (seat === 0 && who !== room.owner && rulesOf(room.rules).ownerSeatOnly) throw new HttpError(400, OWNER_SEAT_KEPT);
+  return seat;
+}
+export const OWNER_SEAT_KEPT = 'Bu koltuk oda sahibine ayrılmış; boş başka bir mikrofon seç';
 
 /** The room's rules as stored, every field filled in (a broken stored value reads as its default). */
 export function rulesOf(raw) {

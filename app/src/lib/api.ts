@@ -765,6 +765,8 @@ export type RoomRules = {
   bossSeat: boolean;
   /** An older server sends none (Otomatik). */
   bossMode?: 'auto' | 'invite';
+  /** "1. koltuk yalnız bana": the crowned mic 1 only for the owner (lib/crown-seat); an older server sends none (it kept it for them). */
+  ownerSeatOnly?: boolean;
   joinMode: 'open' | 'apply' | 'closed';
   manageMembers: 'owner' | 'admins';
   manageFunctions: 'owner' | 'admins';
