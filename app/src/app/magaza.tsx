@@ -35,7 +35,7 @@ type Tab = CosmeticKind | 'emoji' | 'season';
  */
 const TABS: { kind: Tab; label: string; emoji: string }[] = [{ kind: 'season', label: 'Sezonluk', emoji: '🗓️' }, ...COSMETIC_KINDS.filter((k) => k.kind !== 'ride'), { kind: 'emoji', label: 'Çıkartma paketleri', emoji: '' }];
 
-/** The kinds Çarşı's preview sheet shows (components/frame-preview): a touch on the card's picture or Önizle opens it. */
+/** The kinds Çarşı's preview sheet shows (components/frame-preview): a touch on the card opens it. */
 const sheetKind = (k: string) => k === 'frame' || k === 'wave';
 
 export default function StoreScreen() {
@@ -129,6 +129,9 @@ export default function StoreScreen() {
     );
   };
   // The frame the preview sheet shows, as the shop lists it now (it may have left the shelf meanwhile).
+  // A touch on an item's card: frames and voice waves open the preview sheet, entry effects and rides play as in a
+  // room; the rest (bubbles, IDs) show whole on the card already.
+  const previewOf = (c: Cosmetic) => (sheetKind(c.kind) ? () => setFrameShown(c.id) : c.kind === 'entry' || c.kind === 'ride' ? () => playPreview(c) : undefined);
   const framePreview = frameShown ? (shopCosmetics().find((c) => c.id === frameShown && sheetKind(c.kind)) ?? null) : null;
 
   const buy = (c: Cosmetic) => {
@@ -223,18 +226,11 @@ export default function StoreScreen() {
                     {head}
                   </Text>
                 )}
-                <Shelf hue={c.color?.[0] ?? hueAt(i)} on={isEquipped}>
+                <Shelf hue={c.color?.[0] ?? hueAt(i)} on={isEquipped} onPress={previewOf(c)} label={previewOf(c) ? `${c.name} önizle` : undefined}>
                   {/* One height for every kind of preview, so names and durations line up across a row. */}
-                  {/* A frame's picture opens its preview sheet too (round my photo, large, on a seat, on my profile). */}
-                  <Pressable
-                    style={styles.previewSlot}
-                    disabled={!sheetKind(c.kind)}
-                    onPress={() => setFrameShown(c.id)}
-                    accessibilityRole={sheetKind(c.kind) ? 'button' : undefined}
-                    accessibilityLabel={sheetKind(c.kind) ? `${c.name} önizle` : undefined}
-                  >
+                  <View style={styles.previewSlot}>
                     <ItemPreview item={c} avatar={me.avatar} voice={voiceOf(me.gender, me.showGender !== false)} still={settings.reduceMotion} />
-                  </Pressable>
+                  </View>
                   <Text style={styles.name} numberOfLines={2}>
                     {c.name}
                   </Text>
@@ -256,24 +252,9 @@ export default function StoreScreen() {
                       {c.minVip ? ` · VIP ${c.minVip}+` : ''}
                     </Text>
                   )}
-                  {/* Pinned to the card bottom so prices line up when a name wraps to two lines; Önizle beside the
-                      button (owners, 30 Nov 2026: "yan yana olsun", the tiles shorter). */}
-                  <View style={[styles.cta, styles.ctaRow]}>
-                    {(c.kind === 'entry' || c.kind === 'ride' || sheetKind(c.kind)) && (
-                      <Pressable
-                        onPress={() => (sheetKind(c.kind) ? setFrameShown(c.id) : playPreview(c))}
-                        hitSlop={6}
-                        style={styles.previewBtn}
-                        accessibilityRole="button"
-                        accessibilityLabel={`${c.name} önizle`}
-                      >
-                        <Ionicons name={sheetKind(c.kind) ? 'eye' : 'play'} size={13} color={t.colors.primaryText} />
-                        {/* A long price (12.000) or "Ücretsiz" leaves room for the eye alone, so the two stay on one line. */}
-                        {(chosenOf(c).price > 0 && chosenOf(c).price.toLocaleString('tr-TR').length <= 5) || inventory.has(c.id) ? <Text style={styles.previewText}>Önizle</Text> : null}
-                      </Pressable>
-                    )}
-                    {cta(c)}
-                  </View>
+                  {/* Pinned to the card bottom so prices line up when a name wraps to two lines. No Önizle button
+                      (owners, 14 Dec 2026): a touch on the card opens the preview. */}
+                  <View style={[styles.cta, styles.ctaRow]}>{cta(c)}</View>
                 </Shelf>
                 </Fragment>
               );
@@ -298,9 +279,7 @@ export default function StoreScreen() {
 const useStyles = makeStyles((t) => ({
   // Owners, 30 Nov 2026: less room over the picture ("burası az daha daralabilir"): the slot is shorter and sits higher.
   previewSlot: { height: PREVIEW_H - 10, marginTop: -8, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' },
-  previewBtn: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 7, minWidth: 30, justifyContent: 'center', height: 30, borderRadius: 999, backgroundColor: t.dark ? 'rgba(255,95,162,0.18)' : 'rgba(208,46,120,0.11)' },
   ctaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, alignSelf: 'stretch' },
-  previewText: { color: t.colors.primaryText, fontWeight: '700', fontSize: 11 },
   durations: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 4, marginBottom: 2 },
   duration: { paddingHorizontal: 7, paddingVertical: 3, borderRadius: 999, borderWidth: 1, borderColor: t.dark ? 'rgba(255,255,255,0.25)' : 'rgba(0,0,0,0.15)' },
   durationOn: { backgroundColor: t.colors.primaryText, borderColor: t.colors.primaryText },

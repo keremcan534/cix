@@ -75,7 +75,7 @@ describe('Çerçeve önizlemesi: ekran', () => {
   test('Çarşı çerçeve kartından açar; satın alma Çarşı\'nın kendi yolu', () => {
     const src = read('app/magaza.tsx');
     assert.match(src, /<FramePreviewSheet item=\{framePreview\}/);
-    assert.match(src, /sheetKind\(c\.kind\) \? setFrameShown\(c\.id\) : playPreview\(c\)/);
+    assert.match(src, /sheetKind\(c\.kind\) \? \(\) => setFrameShown\(c\.id\) : c\.kind === 'entry' \|\| c\.kind === 'ride' \? \(\) => playPreview\(c\)/);
     assert.match(src, /const sheetKind = \(k: string\) => k === 'frame' \|\| k === 'wave';/);
     assert.match(src, /footer=\{framePreview \? cta\(framePreview/);
     assert.match(src, /onPress=\{\(\) => buy\(c\)\}/);
@@ -83,10 +83,21 @@ describe('Çerçeve önizlemesi: ekran', () => {
 });
 
 describe('Ses dalgası önizlemesi (14 Aralık 2026: ürüne dokununca)', () => {
-  test('kartın resmine ve Önizle düğmesine dokununca pencere açılır', () => {
+  test('Önizle düğmesi yok: ürünün kartına dokununca açılır (14 Aralık 2026)', () => {
     const src = read('app/magaza.tsx');
-    assert.match(src, /disabled=\{!sheetKind\(c\.kind\)\}\s+onPress=\{\(\) => setFrameShown\(c\.id\)\}/);
+    assert.match(src, /<Shelf hue=\{[^}]+\} on=\{isEquipped\} onPress=\{previewOf\(c\)\}/);
     assert.match(src, /c\.id === frameShown && sheetKind\(c\.kind\)/);
+    assert.doesNotMatch(src, /previewBtn|>Önizle</);
+    // The card's touch never hides its own buttons: Shelf wraps the card, the buttons inside answer first.
+    const shelf = read('components/store-item.tsx');
+    assert.match(shelf, /if \(!onPress\) return card;/);
+  });
+
+  test('Çantam: Kullan düğmesi kart boyunca (kolay basılır)', () => {
+    const bag = read('app/canta.tsx');
+    assert.match(bag, /GlossButton label=\{on \? 'Çıkar' : 'Kullan'\} tone=\{on \? 'locked' : 'action'\} small wide \/>/);
+    assert.match(bag, /cta: \{ marginTop: 'auto', alignSelf: 'stretch'/);
+    assert.match(read('components/fx/float.tsx'), /btnWide: \{ alignSelf: 'stretch' \}/);
   });
 
   test('koltuk odanın çizdiği gibi: aynı VoiceWave, aynı erişim, çerçeve deliğinde içeride', () => {
