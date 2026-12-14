@@ -84,6 +84,9 @@ describe('Uzaktan ayar: sunucu yanıtı', () => {
     const c = parseConfig({ minVersion: 'yeni', updateUrl: 'http://example.com', notice: '   ', featuresOff: 'gifts' });
     assert.deepEqual(c, EMPTY_CONFIG);
     assert.equal(parseConfig({ updateUrl: 'javascript:alert(1)' }).updateUrl, null);
+    // iPhone's own page: https only, like the other.
+    assert.equal(parseConfig({ updateUrlIos: 'http://apps.apple.com/x' }).updateUrlIos, null);
+    assert.equal(parseConfig({ updateUrlIos: 'https://apps.apple.com/app/id1' }).updateUrlIos, 'https://apps.apple.com/app/id1');
     assert.equal(parseConfig({ notice: 'x'.repeat(400) }).notice?.length, 300);
   });
 

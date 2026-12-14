@@ -16,6 +16,8 @@ export type VerifyFlags = { sms: boolean; whatsapp: boolean };
 export type RemoteConfig = {
   minVersion: string | null;
   updateUrl: string | null;
+  /** iPhone's (the App Store page); without it an iPhone isn't held by minVersion, as it has nowhere to update. */
+  updateUrlIos: string | null;
   notice: string | null;
   /** The SimilarClub notice on entering a room (Canlı ayarlar › Odalar); null: the app's own (an older server). */
   roomRules: string | null;
@@ -42,7 +44,7 @@ export type RemoteConfig = {
 
 const VERIFY_OFF: VerifyFlags = { sms: false, whatsapp: false };
 /** Nothing set: what the app uses before the first answer, and without a server. */
-export const EMPTY_CONFIG: RemoteConfig = { minVersion: null, updateUrl: null, notice: null, roomRules: null, adminSite: null, videoSeats: true, luckyGifts: false, games: false, featuresOff: [], v: 0, signIn: null, verify: VERIFY_OFF };
+export const EMPTY_CONFIG: RemoteConfig = { minVersion: null, updateUrl: null, updateUrlIos: null, notice: null, roomRules: null, adminSite: null, videoSeats: true, luckyGifts: false, games: false, featuresOff: [], v: 0, signIn: null, verify: VERIFY_OFF };
 
 const isFeature = (v: unknown): v is Feature => typeof v === 'string' && (FEATURES as readonly string[]).includes(v);
 const record = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
@@ -65,10 +67,12 @@ export function parseConfig(raw: unknown): RemoteConfig {
   const str = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
   const min = str(r.minVersion, 20);
   const url = str(r.updateUrl, 500);
+  const urlIos = str(r.updateUrlIos, 500);
   const site = str(r.adminSite, 200);
   return {
     minVersion: min && parseVersion(min) ? min : null,
     updateUrl: url && /^https:\/\/\S+$/.test(url) ? url : null,
+    updateUrlIos: urlIos && /^https:\/\/\S+$/.test(urlIos) ? urlIos : null,
     notice: str(r.notice, 300),
     roomRules: str(r.roomRules, 400),
     adminSite: site && /^https:\/\/[^\s/]+\.\S{2,}$/.test(site) ? site : null,

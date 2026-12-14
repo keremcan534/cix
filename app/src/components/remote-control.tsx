@@ -98,6 +98,8 @@ function NoticeBanner() {
 function UpdateRequired() {
   const config = useRemoteConfig();
   if (!needsUpdate(APP_VERSION, config)) return null;
+  // iPhone: only with its own App Store page; the Android link (Google Play, an APK) would lock it with no way out.
+  if (Platform.OS === 'ios' && !config.updateUrlIos) return null;
   return <UpdateWindow config={config} />;
 }
 
@@ -109,7 +111,7 @@ function UpdateWindow({ config }: { config: ReturnType<typeof useRemoteConfig> }
   const isAdmin = useIsAdmin();
   const [skipped, setSkipped] = useState(false);
   if (skipped) return null;
-  const url = config.updateUrl;
+  const url = Platform.OS === 'ios' ? config.updateUrlIos : config.updateUrl;
   const update = () => {
     if (Platform.OS === 'web') return globalThis.location?.reload();
     if (url) Linking.openURL(url).catch(() => {});
