@@ -5,7 +5,10 @@
 import crypto from 'node:crypto';
 
 export const GAME_API_GROUP = 'API oyunları';
-/** A provider's or a game's status: off for everyone, staff (admin accounts only, to try it), on for everyone. */
+/**
+ * A provider's or a game's status: off for everyone, staff (admin accounts and the Test hesapları of Canlı ayarlar
+ * test_ids, to try it), on for everyone.
+ */
 export const STATUSES = Object.freeze(['off', 'staff', 'on']);
 export const ORIENTATIONS = Object.freeze(['portrait', 'landscape']);
 /** The games section's shelves: id → what the app may write. */
@@ -202,8 +205,13 @@ export function tinguBodyOf(op, f) {
   return { ...out, roundId: `${room}:${f.roundId}`, orderId: f.orderId, cents };
 }
 
-/** Open to `user` now: on for everyone, or staff and an admin account. */
-export const openFor = (status, user) => status === 'on' || (status === 'staff' && user?.role === 'admin');
+/**
+ * Open to `user` now: on for everyone, or staff and an admin account or one of `testers` (the app IDs of Canlı ayarlar ›
+ * Test hesapları, owners, 14 Dec 2026: "coins bank hesabı oyunları da test edebilmek istiyorum": a Coins Bank, or any
+ * account listed there, tries a game before everyone has it).
+ */
+export const openFor = (status, user, testers = []) =>
+  status === 'on' || (status === 'staff' && (user?.role === 'admin' || (user?.public_no != null && testers.includes(String(user.public_no)))));
 
 /**
  * Canlı ayarlar › API oyunları (live-registry.mjs): the smallest and the biggest bet one debit may take, and how many times its stakes
@@ -220,7 +228,7 @@ export const GAME_API_AMOUNTS = Object.freeze({
     default: 0,
     bounds: { min: 0, max: 1, step: 1 },
     unit: '',
-    help: '1: oyunlar uygulamada görünür (odada 3 nokta menüsü, profilde Oyun merkezi) ve oynanır. 0: uygulamada oyunlardan hiçbir şey görünmez, yeni oyun açılmaz. Sağlayıcıların ve oyunların kendi durumları (Kapalı, Yalnız yöneticiler, Herkese açık) ayrıca geçerlidir.',
+    help: '1: oyunlar uygulamada görünür (odada 3 nokta menüsü, profilde Oyun merkezi) ve oynanır. 0: uygulamada oyunlardan hiçbir şey görünmez, yeni oyun açılmaz. Sağlayıcıların ve oyunların kendi durumları (Kapalı, Yöneticiler ve test hesapları, Herkese açık) ayrıca geçerlidir.',
     text: (a, b) => `Oyunlar: ${a === '1' ? 'açık' : 'kapalı'} → ${b === '1' ? 'açık' : 'kapalı'}.`,
   },
   // Owners, 12 Dec 2026: every game asks Cömertlik Lv.10 (an approved agency's owner plays without it).

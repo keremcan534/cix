@@ -65,6 +65,7 @@ import {
   tinguSignError,
   walletBodyOf,
 } from './game-provider-rules.mjs';
+import { testIdsOf } from './live-registry.mjs';
 import { live } from './live-settings.mjs';
 import { wealthLevel } from './levels.mjs';
 import { panelDetail } from './panel.mjs';
@@ -94,8 +95,10 @@ const num = (x) => Number(x ?? 0);
 // --- Games as the app lists them ---------------------------------------------------------------------------------
 const GAME_SELECT = `SELECT g.*, coalesce(g.launch_url, p.launch_url) AS url, p.name AS provider_name, p.status AS provider_status, p.money, p.kind, p.player_salt
                        FROM provider_games g JOIN game_providers p ON p.id = g.provider`;
+/** `status` is open to `user`, counting the Test hesapları (Canlı ayarlar › test_ids) as admins for a staff one. */
+const openTo = (status, user) => openFor(status, user, testIdsOf(live().testIds) ?? []);
 /** The game and its provider are both open to `user`. */
-const playable = (g, user) => openFor(g.status, user) && openFor(g.provider_status, user);
+const playable = (g, user) => openTo(g.status, user) && openTo(g.provider_status, user);
 /**
  * Whether `uid` owns an approved agency: its games ask no Cömertlik level (owners, 12 Dec 2026: the agency's owner
  * plays without it; its streamers, like everyone, need the level).
@@ -143,7 +146,7 @@ const header = (req, name) => {
 /** What a bet could take now: game coins and the coins that may pay outside the shop (not reward coins). */
 const balanceOf = async (c, u) => num(u.game_coins) + (await paidCoins(c, u.id));
 /** Open for a bet now: the games on, the provider and the game open to this account (each has its own status). */
-const gameOpen = (p, s, u) => gamesOn() && openFor(p.status, u) && openFor(s.game_status, u);
+const gameOpen = (p, s, u) => gamesOn() && openTo(p.status, u) && openTo(s.game_status, u);
 const blocked = async (c, u) => !!u.deleted_at || !!(await liveBan(c, u.id));
 
 /** The stored answer of a txId seen before, or the refusal of a different call with it. */
@@ -161,7 +164,7 @@ function replayOf(prior, w, uid) {
 async function settle(p, s, w, fn) {
   try {
     return await tx(async (c) => {
-      const u = (await c.query('SELECT id, name, role, coins, game_coins, game_cents, birth_date, deleted_at FROM users WHERE id = $1 FOR UPDATE', [s.user_id])).rows[0];
+      const u = (await c.query('SELECT id, name, role, public_no, coins, game_coins, game_cents, birth_date, deleted_at FROM users WHERE id = $1 FOR UPDATE', [s.user_id])).rows[0];
       const prior = (await c.query('SELECT * FROM game_wallet_tx WHERE provider = $1 AND tx_id = $2', [p.id, w.txId])).rows[0];
       if (prior) return replayOf(prior, w, u.id);
       const { row, result } = await fn(c, u);

@@ -35,7 +35,7 @@ Finans paneli › **API oyunları** (yetki `app.games`):
 2. **TingU oyunlarını ekle:** TingU'nun bize verdiği listedeki 65 oyunun hepsi **Kapalı** olarak gelir (her biri kendi
    adresi, ikonu ve kategorisiyle). TingU yeni oyun verince **Listeyi yapıştır** (Excel tablosu kopyala-yapıştır):
    yalnız yeniler eklenir.
-3. Her oyunun yanında **Açık/Kapalı düğmesi**: tek tıkla açılır, kapanır. "Yalnız yöneticiler" Düzenle'den seçilir.
+3. Her oyunun yanında **Açık/Kapalı düğmesi**: tek tıkla açılır, kapanır. "Yöneticiler ve test hesapları" Düzenle'den seçilir (yöneticiler ve Canlı ayarlar › Test hesapları'ndaki ID'ler görür).
 4. Sağlayıcıyı da açın, sonra Canlı ayarlar'dan **Oyunlar**'ı açın.
 5. TingU'ya üç adresi verin: `https://<alan adı>/api/games/wallet/tingu/userinfo`, `…/balance`, `…/reimburse`.
 

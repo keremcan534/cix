@@ -325,6 +325,19 @@ describe('API oyunları sunucuda', () => {
     const mod = await signUp('Moderatör');
     await q("UPDATE users SET role = 'moderator' WHERE id = $1", [mod.user.id]);
     assert.deepEqual((await ok(call('GET', '/api/games', null, mod.session))).games, [], 'moderatör seviyeye bakılır');
+    // A Test hesabı (Canlı ayarlar › test_ids; owners, 14 Dec 2026) sees the staff games as an admin does, a Coins Bank
+    // too, and opens them; off the list, the Coins Bank sees only the open ones again.
+    const [{ public_no: bankNo }] = await q('SELECT public_no FROM users WHERE id = $1', [bank.user.id]);
+    await refused(launch(bank.session, 'deneme'), 409, /Deneme Oyunu şu an kapalı/);
+    await setLive({ test_ids: String(bankNo) });
+    try {
+      assert.deepEqual((await ok(call('GET', '/api/games', null, bank.session))).games.map((g) => g.id), ['deneme', 'bulmaca', 'yildiz'], 'test hesabı denenenleri görür');
+      assert.ok((await ok(launch(bank.session, 'deneme'))).url, 'test hesabı deneneni açar');
+      assert.deepEqual((await ok(call('GET', '/api/games', null, mod.session))).games, [], 'listede olmayan görmez');
+    } finally {
+      await setLive({ test_ids: null });
+    }
+    assert.deepEqual((await ok(call('GET', '/api/games', null, bank.session))).games.map((g) => g.id), ['bulmaca', 'yildiz'], 'listeden çıkınca yalnız açıklar');
   });
 
   test('açılış: kapalı ve kilitli reddedilir; adres belirteci, kodu, dili, sağlayıcıya özel oyuncuyu ve dönüşü taşır', async () => {

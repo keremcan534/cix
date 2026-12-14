@@ -1317,7 +1317,7 @@ export const REGISTRY = {
     field: 'testIds',
     group: 'Test hesapları',
     label: 'Test hesapları (uygulama ID)',
-    help: 'Buraya yazılan uygulama ID’lerinin Cömertlik ve Yankı seviyesi en üstte sayılır: seviye isteyen her şey (Şanslı hediye, oda açma, oyunlar…) onlara açılır. Jeton, VIP ve sıralamalar değişmez; profilde de en üst seviye görünür. Virgülle en çok 20 ID. Boş: kimse.',
+    help: 'Buraya yazılan uygulama ID’lerinin Cömertlik ve Yankı seviyesi en üstte sayılır: seviye isteyen her şey (Şanslı hediye, oda açma, oyunlar…) onlara açılır. Oyunlarda “Yöneticiler ve test hesapları” durumundaki sağlayıcı ve oyunları da yöneticiler gibi görürler (Oyunlar açıkken). Jeton, VIP ve sıralamalar değişmez; profilde de en üst seviye görünür. Virgülle en çok 20 ID. Boş: kimse.',
     type: 'text',
     bounds: { max: 300 },
     parse(v) {
