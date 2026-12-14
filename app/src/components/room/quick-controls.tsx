@@ -12,6 +12,7 @@ import { sheetClosed } from '@/lib/closed-sheet';
 import { Text } from '@/components/text';
 import { EdgeLight, PressableScale } from '@/components/fx/surface';
 import { SCRIM, colors, fonts, semantic, tonedSheet } from '@/theme';
+import { afterSheet } from '@/lib/sheet-gap';
 
 export type QuickControl = {
   key: string;
@@ -62,8 +63,9 @@ export function QuickControlsSheet({ visible, onClose, controls, title = 'HÄ±zlÄ
               const lit = c.on !== false;
               const press = () => {
                 if (c.busy) return;
-                if (!c.stay) onClose();
-                c.onPress();
+                if (c.stay) return c.onPress();
+                onClose();
+                afterSheet(c.onPress);
               };
               return (
                 <View key={c.key} style={styles.cellBox}>

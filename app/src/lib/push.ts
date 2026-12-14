@@ -93,7 +93,9 @@ export function startPush(): Promise<void> {
 
 async function send(t: string) {
   token = t;
-  await api.registerPush(t, Platform.OS === 'ios' ? 'ios' : 'android', 'fcm');
+  // iPhone's device token is Apple's (APNs), not Firebase's: the server sends it straight to Apple. Registered as
+  // 'fcm' it was posted to Firebase, which can't deliver to it, so iPhones got no notification at all.
+  await api.registerPush(t, Platform.OS === 'ios' ? 'ios' : 'android', Platform.OS === 'ios' ? 'apns' : 'fcm');
 }
 
 /** Before signing out: this phone stops getting the account's notifications. Best effort. */

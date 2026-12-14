@@ -7,7 +7,6 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, type Href } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Image, Modal, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/text';
 import { Button, Header, VerifiedBadge } from '@/components/ui';
@@ -17,6 +16,7 @@ import { TEAM_KIND_LABEL, markTeamSeen, teamPage, type TeamKind, type TeamNotice
 import { noticeHref } from '@/lib/notice-links';
 import { makeStyles, radius, space, useTheme } from '@/theme';
 import { BrandLoader } from '@/components/fx/brand-loader';
+import { ModalSafeArea } from '@/components/modal-safe-area';
 
 const PAGE = 30;
 const KIND_ICON: Record<TeamKind, keyof typeof Ionicons.glyphMap> = {
@@ -133,7 +133,7 @@ function InboxBody({ onClose, onUnread }: { onClose: () => void; onUnread: (n: n
   };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
+    <ModalSafeArea style={{ flex: 1, backgroundColor: colors.bg }}>
       <Header
         title="SimilarClub Sistem"
         onBack={onClose}
@@ -189,7 +189,7 @@ function InboxBody({ onClose, onUnread }: { onClose: () => void; onUnread: (n: n
         <Ionicons name="lock-closed-outline" size={14} color={colors.textDim} />
         <Text style={s.closedText}>Bu resmî bildirim sohbetine mesaj gönderilemez.</Text>
       </View>
-    </SafeAreaView>
+    </ModalSafeArea>
   );
 }
 

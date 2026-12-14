@@ -7,6 +7,7 @@ import { sheetClosed } from '@/lib/closed-sheet';
 import { useSheetMax } from '@/lib/sheet-space';
 import { SCRIM, makeStyles, useTheme } from '@/theme';
 import { GlyphIcon } from '@/components/UiIcon';
+import { afterSheet } from '@/lib/sheet-gap';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 /** `icon` is an Ionicons glyph. When any option has one, the sheet becomes a left-aligned list with an icon column. */
@@ -43,7 +44,8 @@ export function ActionSheet({ visible, title, titleArt, options, onClose }: { vi
               accessibilityRole="button"
               onPress={() => {
                 onClose();
-                o.onPress();
+                // iPhone: a picker or another sheet opened from here waits until this one has gone (lib/sheet-gap).
+                afterSheet(o.onPress);
               }}
             >
               {listed && (

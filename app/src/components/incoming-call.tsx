@@ -17,8 +17,22 @@ const RING_BUZZ = [0, 600, 400, 600, 1200];
 /** The server ends an unanswered call after 40 s (one-on-one.mjs RING_S): without a connection the phone never hears it. */
 const RING_MAX_MS = 45_000;
 
+/** iPhone ignores a pattern (one short buzz each call): it buzzes again this often instead. */
+const IOS_BUZZ_MS = 1600;
+
 /** Buzzes while the call rings on screen, and never past RING_MAX_MS even if the end of the call doesn't arrive. */
 function useRingBuzz(ringing: boolean) {
+  useEffect(() => {
+    if (!ringing || Platform.OS !== 'ios') return;
+    // iPhone: Vibration takes no pattern or repeat; a ringing call on screen used to make no buzz at all there.
+    const until = Date.now() + RING_MAX_MS;
+    const buzz = () => {
+      if (AppState.currentState === 'active' && Date.now() < until) Vibration.vibrate();
+    };
+    buzz();
+    const t = setInterval(buzz, IOS_BUZZ_MS);
+    return () => clearInterval(t);
+  }, [ringing]);
   useEffect(() => {
     if (!ringing || Platform.OS !== 'android') return;
     const until = Date.now() + RING_MAX_MS;

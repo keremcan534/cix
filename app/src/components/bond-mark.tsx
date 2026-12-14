@@ -10,6 +10,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Image, StyleSheet, View } from 'react-native';
 
+import { MovingImage } from '@/components/moving-image';
+
 import { bondEmblem } from '@/components/bond-art';
 import { Text } from '@/components/text';
 import { BOND_KINDS, bondTier, tierLook, type BondKind } from '@/data/bonds';
@@ -82,7 +84,8 @@ export function BondMark({ kind, level, size, label = true }: { kind: BondKind; 
 function DesignedMark({ uri, size, scale }: { uri: string; size: number; scale: number }) {
   const side = Math.round(size * scale);
   const off = (size - side) / 2;
-  return <Image source={{ uri }} style={{ position: 'absolute', left: off, top: off, width: side, height: side }} resizeMode="contain" accessibilityIgnoresInvertColors />;
+  // The panel's design may move (an animated WebP): iOS plays it only through expo-image (components/moving-image).
+  return <MovingImage source={{ uri }} style={{ position: 'absolute', left: off, top: off, width: side, height: side }} resizeMode="contain" accessibilityIgnoresInvertColors />;
 }
 
 const st = StyleSheet.create({

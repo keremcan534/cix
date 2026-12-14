@@ -20,16 +20,26 @@ import { AlphaVideoView, alphaVideoAvailable } from '../../../modules/similar-al
 
 export type { FxMedia };
 
+/**
+ * Whether this phone's player has shown it can play the clips. The iPhone's player (modules/similar-alpha-video/ios)
+ * had never run on a phone when iPhones got it: a gift whose clip didn't play showed nothing at all. After
+ * VIDEO_FAILS clips in a row that failed (an error, or never ready), this run draws the gifts' and entries' own
+ * effects instead; a clip that plays clears the count.
+ */
+const VIDEO_FAILS = 2;
+let videoFails = 0;
+const videosWork = () => alphaVideoAvailable && videoFails < VIDEO_FAILS;
+
 /** The video a gift plays instead of its show or animation (by gift id, data/mock GIFTS), when it's on the phone. */
-export const giftVideoOf = (giftId?: string): FxMedia | null => (alphaVideoAvailable && giftId ? fxMedia('gift', giftId) : null);
+export const giftVideoOf = (giftId?: string): FxMedia | null => (videosWork() && giftId ? fxMedia('gift', giftId) : null);
 /** The video an entry effect plays under the name banner (by COSMETICS `fx`), when it's on the phone. */
-export const entryVideoOf = (fx?: EntryFx): FxMedia | null => (alphaVideoAvailable && fx ? fxMedia('entry', fx) : null);
+export const entryVideoOf = (fx?: EntryFx): FxMedia | null => (videosWork() && fx ? fxMedia('entry', fx) : null);
 /** An entry show's clip: the team's own (Yönetim › Mağaza, fx entry <id>) or the app's entry effect's. */
 export const entryClipOf = (show: { fx?: EntryFx; clip?: string }): FxMedia | null =>
-  alphaVideoAvailable ? (show.clip ? fxMedia('entry', show.clip) : show.fx ? fxMedia('entry', show.fx) : null) : null;
+  videosWork() ? (show.clip ? fxMedia('entry', show.clip) : show.fx ? fxMedia('entry', show.fx) : null) : null;
 /** The same clip only when it is already on the phone: never starts a download (the person card's entry box). */
 export const entryClipKept = (show: { fx?: EntryFx; clip?: string }): FxMedia | null =>
-  alphaVideoAvailable ? (show.clip ? fxMediaKept('entry', show.clip) : show.fx ? fxMediaKept('entry', show.fx) : null) : null;
+  videosWork() ? (show.clip ? fxMediaKept('entry', show.clip) : show.fx ? fxMediaKept('entry', show.fx) : null) : null;
 
 /** How long the name takes to come in and to go (a plate's `anim`; `none`: at once). */
 const PLATE_IN_MS = 350;
@@ -156,12 +166,21 @@ export function VideoFx({ media, muted = true, onDone, children }: { media: FxMe
     },
     [],
   );
-  const ready = () => requestAnimationFrame(() => requestAnimationFrame(() => live.current && setPlaying(true)));
+  const ready = () => {
+    videoFails = 0;
+    requestAnimationFrame(() => requestAnimationFrame(() => live.current && setPlaying(true)));
+  };
+  const failed = () => {
+    videoFails += 1;
+    done.current();
+  };
   // A player that never gets ready, or never ends, still lets the next effect come.
   const safety = playing ? fxSafetyMs(media.ms) : START_TIMEOUT_MS;
   useEffect(() => {
-    const t = setTimeout(() => done.current(), safety);
+    // Never ready in time counts as a clip that didn't play.
+    const t = setTimeout(() => (playing ? done.current() : failed()), safety);
     return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [safety]);
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none">
@@ -173,7 +192,7 @@ export function VideoFx({ media, muted = true, onDone, children }: { media: FxMe
         pointerEvents="none"
         onReady={ready}
         onEnd={() => done.current()}
-        onError={() => done.current()}
+        onError={failed}
       />
       {playing && children}
     </View>

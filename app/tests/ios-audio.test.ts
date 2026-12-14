@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-import { IOS_AUDIO_POLICY, backgroundAudioNow, voiceAudio } from '@/lib/ios-audio-policy';
+import { IOS_AUDIO_POLICY, backgroundAudioNow, ownSoundsMaySetMode, voiceAudio } from '@/lib/ios-audio-policy';
 
 const APP = resolve(import.meta.dirname, '..');
 
@@ -49,5 +49,29 @@ describe('iPhone ses oturumu', () => {
     assert.equal(voiceAudio.release('room'), -1, 'tutmayan bırakamaz');
     assert.equal(voiceAudio.release('call'), 0);
     assert.equal(voiceAudio.held(), 0);
+  });
+
+  test("okey masası: oda açıkken iPhone'da masa sesleri ses oturumuna dokunmaz", () => {
+    assert.equal(ownSoundsMaySetMode('ios', 1, false), false, 'oda/arama açık');
+    assert.equal(ownSoundsMaySetMode('ios', 1, true), false);
+    assert.equal(ownSoundsMaySetMode('ios', 0, true), true, 'oda dışında her ilk seste, eskisi gibi');
+    assert.equal(ownSoundsMaySetMode('android', 0, false), true, 'Android: açılışta bir kez');
+    assert.equal(ownSoundsMaySetMode('android', 1, true), false);
+    // The table's sounds go through it (lib/table-sound → mixWithVoices), never straight to expo-audio's mode.
+    const src = readFileSync(resolve(APP, 'src/lib/table-sound.ts'), 'utf8');
+    assert.match(src, /mixWithVoices\(\)/);
+    assert.doesNotMatch(src, /setAudioModeAsync/);
+  });
+
+  test('masa/giriş sesleri bitince iPhone ses oturumu kapanmaz: oda sesi kesilmez', () => {
+    // expo-audio turns the whole session off when a player ends, unless a keepAudioSessionActive player is held.
+    const mode = readFileSync(resolve(APP, 'src/lib/audio-mode.ts'), 'utf8');
+    assert.match(mode, /export function keepSessionForVoices\(\)[\s\S]*Platform\.OS !== 'ios' \|\| keeper/);
+    assert.match(mode, /keepAudioSessionActive: true/);
+    assert.doesNotMatch(mode, /keeper\.(remove|release|pause)\(/, 'hiç bırakılmaz');
+    // Taken with the first room or call on iPhone.
+    const globals = readFileSync(resolve(APP, 'src/lib/webrtc-globals.ts'), 'utf8');
+    const hold = globals.slice(globals.indexOf('export async function holdAudio'), globals.indexOf('export async function releaseAudio'));
+    assert.match(hold, /else keepSessionForVoices\(\)/);
   });
 });

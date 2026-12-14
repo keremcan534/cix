@@ -71,13 +71,16 @@ export const listOf = (s) =>
     .filter(Boolean);
 const VERSION_RE = /^\d+(\.\d+){0,2}$/;
 
-/** The app config from `e` (the environment): APP_MIN_VERSION, APP_UPDATE_URL, APP_NOTICE, FEATURES_OFF. Bad values are left out. */
+/** The app config from `e` (the environment): APP_MIN_VERSION, APP_UPDATE_URL(_IOS), APP_NOTICE, FEATURES_OFF. Bad values are left out. */
 export function configOf(e = process.env) {
   const min = String(e.APP_MIN_VERSION ?? '').trim();
   const url = String(e.APP_UPDATE_URL ?? '').trim();
+  const ios = String(e.APP_UPDATE_URL_IOS ?? '').trim();
   return {
     minVersion: VERSION_RE.test(min) ? min : null,
     updateUrl: /^https:\/\/\S+$/.test(url) ? url : null,
+    // iPhone's own (its App Store page): APP_UPDATE_URL is Google Play's or an APK, which an iPhone can't open.
+    updateUrlIos: /^https:\/\/\S+$/.test(ios) ? ios : null,
     notice: String(e.APP_NOTICE ?? '').trim().slice(0, 300) || null,
     featuresOff: [...new Set(listOf(e.FEATURES_OFF).filter((f) => FEATURES.includes(f)))],
   };

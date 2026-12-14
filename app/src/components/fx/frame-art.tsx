@@ -10,6 +10,7 @@ import { FRAME_ART_SIZES, type FrameArtSize } from '@/data/frame-art';
 import { ART_BREATHE, artFit, seatArt, seatPhotoDisc, type SeatRoom } from '@/lib/seat-cell';
 import { swing, useCycle } from '@/lib/beat';
 import { useInSight } from '@/lib/motion-scope';
+import { MovingImage } from '@/components/moving-image';
 import { useSettings } from '@/store';
 
 /**
@@ -18,7 +19,7 @@ import { useSettings } from '@/store';
  * the hole's centre is in the picture when it isn't the middle (a ring under a crown is higher), so the picture is
  * moved to put the hole on the photo.
  */
-type Art = FrameArtSize & { src: ImageSourcePropType; glow: string; motion?: ImageSourcePropType; sheet?: ImageSourcePropType; at?: { x: number; y: number } };
+type Art = FrameArtSize & { src: ImageSourcePropType; glow: string; motion?: { uri: string }; sheet?: ImageSourcePropType; at?: { x: number; y: number } };
 /** The smallest photo a moving frame plays round: in a list's small rows the still one is drawn. */
 const MOVING_MIN = 48;
 /**
@@ -196,12 +197,15 @@ export function ArtFrame({ art, size, still, maxScale = 1.8, room, rim, children
   };
   const picture = moving && art.sheet ? (
     <SheetFrame sheet={art.sheet} frame={frame} style={place} />
+  ) : moving ? (
+    // The moving picture (an animated WebP): iOS plays it only through expo-image (components/moving-image).
+    <MovingImage source={art.motion!} resizeMode="contain" pointerEvents="none" style={place} />
   ) : (
     <Animated.Image
-      source={moving ? art.motion! : art.src}
+      source={art.src}
       resizeMode="contain"
       pointerEvents="none"
-      style={{ ...place, transform: calm || moving ? [{ scale: 1 }] : breath.scale }}
+      style={{ ...place, transform: calm ? [{ scale: 1 }] : breath.scale }}
     />
   );
   const glow = disc * 1.16;

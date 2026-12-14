@@ -7,16 +7,15 @@
 // later asks do nothing. iOS sets it before each first player, as before, but not while a room or a call holds the
 // voice engine's audio (lib/ios-audio-policy): setting the category behind WebRTC's back then left the room's first
 // mic silent until it was turned off and on, and the session is already one our sounds play in (mixed, speaker).
-import { setAudioModeAsync } from 'expo-audio';
+import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
 import { Platform } from 'react-native';
 
-import { voiceAudio } from '@/lib/ios-audio-policy';
+import { ownSoundsMaySetMode, voiceAudio } from '@/lib/ios-audio-policy';
 
 let set = false;
 
 export function mixWithVoices() {
-  if (set && Platform.OS === 'android') return;
-  if (Platform.OS === 'ios' && voiceAudio.held() > 0) return;
+  if (!ownSoundsMaySetMode(Platform.OS, voiceAudio.held(), set)) return;
   set = true;
   void setAudioModeAsync({ interruptionMode: 'mixWithOthers', allowsRecording: true, playsInSilentMode: true, shouldPlayInBackground: false }).catch(() => {});
 }
@@ -24,4 +23,24 @@ export function mixWithVoices() {
 /** At start-up, before any room or call (Android only, see above). */
 export function prepareAudioMode() {
   if (Platform.OS === 'android') mixWithVoices();
+}
+
+/**
+ * iPhone: our own sounds must never end the phone's audio session under a room or a call. expo-audio deactivates the
+ * whole session once one of its players ends or pauses (a table tile's click, the entry music, a voice intro), and
+ * WebRTC's voices, which share that session, stopped both ways with it: at the okey table the room went quiet after
+ * the first move and came and went with the game's sounds (owners, iPhone, 14 Dec 2026). A player made with
+ * keepAudioSessionActive and never let go keeps expo-audio from deactivating it at all; it plays once, silently, when
+ * the first room or call takes the audio (lib/webrtc-globals). The voice engine still ends the session itself.
+ */
+let keeper: AudioPlayer | undefined;
+export function keepSessionForVoices() {
+  if (Platform.OS !== 'ios' || keeper) return;
+  try {
+    keeper = createAudioPlayer(require('../../assets/sfx/tap.wav'), { keepAudioSessionActive: true });
+    keeper.volume = 0;
+    keeper.play();
+  } catch {
+    keeper = undefined;
+  }
 }

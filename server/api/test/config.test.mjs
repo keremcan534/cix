@@ -12,6 +12,7 @@ import { rnd, startApi } from './harness.mjs';
 const h = startApi({
   APP_MIN_VERSION: '1.2.0',
   APP_UPDATE_URL: 'https://example.com/similar.apk',
+  APP_UPDATE_URL_IOS: 'https://apps.apple.com/app/id1',
   APP_NOTICE: '  Bu gece 02:00–02:15 bakım var.  ',
   // Written by the deploy (server.yml) once the finance panel has Yönetim's pages.
   ADMIN_SITE: ' https://panel.ornek.com ',
@@ -32,6 +33,8 @@ describe('app config', () => {
     assert.deepEqual(await r.json(), {
       minVersion: '1.2.0',
       updateUrl: 'https://example.com/similar.apk',
+      // iPhone's own: the APK above can't be opened there.
+      updateUrlIos: 'https://apps.apple.com/app/id1',
       notice: 'Bu gece 02:00–02:15 bakım var.',
       // Canlı ayarlar › Odalar › Odaya girişte SimilarClub uyarısı: the default.
       roomRules: 'Müstehcen, şiddet içeren ve yasa dışı içerik yasak. Görürsen kişinin kartından şikâyet et.',
@@ -49,8 +52,8 @@ describe('app config', () => {
 
   test('configOf: bad values are dropped, empty means nothing set', () => {
     const none = { signIn: { dev: false, google: false, apple: false, email: false, phone: false }, verify: { sms: false, whatsapp: false } };
-    assert.deepEqual(configOf({}), { minVersion: null, updateUrl: null, notice: null, featuresOff: [], ...none });
-    assert.deepEqual(configOf({ APP_MIN_VERSION: 'v1', APP_UPDATE_URL: 'http://insecure', FEATURES_OFF: ' ,dm,dm,games' }), { minVersion: null, updateUrl: null, notice: null, featuresOff: ['dm'], ...none });
+    assert.deepEqual(configOf({}), { minVersion: null, updateUrl: null, updateUrlIos: null, notice: null, featuresOff: [], ...none });
+    assert.deepEqual(configOf({ APP_MIN_VERSION: 'v1', APP_UPDATE_URL: 'http://insecure', APP_UPDATE_URL_IOS: 'http://insecure', FEATURES_OFF: ' ,dm,dm,games' }), { minVersion: null, updateUrl: null, updateUrlIos: null, notice: null, featuresOff: ['dm'], ...none });
     assert.equal(configOf({ APP_NOTICE: 'x'.repeat(400) }).notice.length, 300);
     // Sign-in and phone-check methods: a mail provider needs its key and MAIL_FROM, WhatsApp its number and secret.
     const on = { ALLOW_DEV_AUTH: '1', GOOGLE_CLIENT_IDS: 'x.apps.googleusercontent.com', MAIL_PROVIDERS: 'brevo', BREVO_API_KEY: 'k', SMS_PROVIDER: 'netgsm', WHATSAPP_NUMBER: '+90 555 000 00 00', WHATSAPP_APP_SECRET: 's' };

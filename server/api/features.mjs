@@ -9,6 +9,7 @@
 //
 //   APP_MIN_VERSION  e.g. 1.0.3: older apps show a blocking "Güncelleme gerekli" screen
 //   APP_UPDATE_URL   where that screen sends people (store page or APK download), https only
+//   APP_UPDATE_URL_IOS  the same for iPhones (the App Store page); without it an iPhone isn't held by the minimum
 //   APP_NOTICE       a short banner text shown in the app (empty = none)
 //   FEATURES_OFF     comma list of FEATURES, e.g. gifts,topup; the live settings can't switch these back on
 //
@@ -129,6 +130,6 @@ export const configRoutes = {
     // luckyGifts: Şanslı hediye is on (Canlı ayarlar › Şanslı hediye, lucky.mjs); only then, so an app that reads no
     // such field (or a server without it) shows nothing of it. games: the API games are on (Canlı ayarlar › API
     // oyunları games_on, game-providers.mjs), the same way.
-    return { minVersion: s.minVersion, updateUrl: CONFIG.updateUrl, notice: s.notice, roomRules: s.roomRulesNotice, adminSite: s.adminSite, videoSeats: !!s.roomVideoOn, featuresOff: [...new Set([...CONFIG.featuresOff, ...s.featuresOff])], ...(s.luckyGiftsOn ? { luckyGifts: true } : {}), ...(s.gamesOn ? { games: true } : {}), v: catalogV(s), ...signInOf(env, s.otpPerHour) };
+    return { minVersion: s.minVersion, updateUrl: CONFIG.updateUrl, updateUrlIos: CONFIG.updateUrlIos, notice: s.notice, roomRules: s.roomRulesNotice, adminSite: s.adminSite, videoSeats: !!s.roomVideoOn, featuresOff: [...new Set([...CONFIG.featuresOff, ...s.featuresOff])], ...(s.luckyGiftsOn ? { luckyGifts: true } : {}), ...(s.gamesOn ? { games: true } : {}), v: catalogV(s), ...signInOf(env, s.otpPerHour) };
   },
 };

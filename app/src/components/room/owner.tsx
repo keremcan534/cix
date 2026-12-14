@@ -4,7 +4,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router, type Href } from 'expo-router';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Image, Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type HostInstance } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Switch } from '@/components/luxe-switch';
 import { Text, TextInput } from '@/components/text';
@@ -55,6 +55,7 @@ import { MotionCover } from '@/lib/motion-scope';
 import type { MyRoom } from '@/store';
 import { SCRIM, colors, edge, tonedSheet } from '@/theme';
 import { Photo } from '@/components/photo';
+import { ModalSafeArea } from '@/components/modal-safe-area';
 
 export type GiftLogRow = { id: string; from: string; to: string; emoji: string; name: string; count: number; coins: number; time: string; giftId?: string };
 /**
@@ -920,14 +921,15 @@ export function RoomSettingsScreen({
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
       <MotionCover>
-      <SafeAreaView style={{ flex: 1, backgroundColor: '#1C1B22' }}>
+      <ModalSafeArea style={{ flex: 1, backgroundColor: '#1C1B22' }}>
         <View style={styles.topBar}>
           <Pressable onPress={onClose} hitSlop={10} accessibilityLabel="Ayarlardan geri">
             <Ionicons name="chevron-back" size={26} color="#fff" />
           </Pressable>
           <Text style={styles.topTitle}>Oda Ayarları</Text>
         </View>
-        <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
+        {/* iPhone: the room password field and its Kaydet stay above the keyboard. */}
+        <ScrollView contentContainerStyle={{ paddingBottom: 40 }} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled">
           {!standard && <Text style={[styles.dim, { paddingHorizontal: 16, paddingTop: 12 }]}>Odanın kendi ayarlarını oda sahibi ve yöneticiler yönetir. Buradaki ayarlar yalnızca senin ekranın içindir.</Text>}
           {standard && (
             <>
@@ -1047,7 +1049,7 @@ export function RoomSettingsScreen({
             </View>
           ))}
         </ScrollView>
-      </SafeAreaView>
+      </ModalSafeArea>
 
       <ChoiceSheet
         visible={picker === 'type'}

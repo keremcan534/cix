@@ -39,6 +39,14 @@ export const IOS_AUDIO_POLICY: { recording: Config; recordingWithoutVoiceProcess
  */
 export const backgroundAudioNow = (platform: string, held: number, service: boolean) => service || (platform === 'ios' && held > 0);
 
+/**
+ * Whether our own sounds (expo-audio: table tiles and cards, entry and room music, voice intros) may set the phone's
+ * audio mode now (lib/audio-mode). Android: once, at start-up. iPhone: not while a room or a call holds the voice
+ * engine's audio; setting the category behind WebRTC's back there turned off the call's voice processing, and the
+ * room's voices stopped both ways the moment the first sound played (owners, 14 Dec 2026: at the okey table).
+ */
+export const ownSoundsMaySetMode = (platform: string, held: number, alreadySet: boolean) => !(alreadySet && platform === 'android') && !(platform === 'ios' && held > 0);
+
 /** Rooms and calls holding the voice engine's audio now (lib/webrtc-globals): lib/audio-mode leaves iPhone's session to it. */
 const holders = new Set<string>();
 export const voiceAudio = {

@@ -18,6 +18,7 @@ import { getSession } from '@/lib/room-session';
 import { VOICE_MAX_MS, VOICE_MIN_MS, recordingLeft, voiceBars, voiceClock, type VoiceIntro } from '@/lib/voice-intro-core';
 import { makeStyles, SCRIM, useTheme } from '@/theme';
 import { inTone } from '@/lib/tone';
+import { voiceAudio } from '@/lib/ios-audio-policy';
 
 /** A voice in mono at 64 kbit/s: 15 seconds are about 120 KB (the server takes up to 1 MB), in an AAC .m4a. */
 const PRESET: RecordingOptions = { ...RecordingPresets.HIGH_QUALITY, numberOfChannels: 1, bitRate: 64_000 };
@@ -163,6 +164,8 @@ function RecorderBody({ current, onClose, save, remove }: { current: VoiceIntro 
     // The room holds the microphone: recording beside it would cut voices or the room's own sound.
     const room = getSession().session;
     if (room && room.status !== 'ended') return showAlert('Odadasın', 'Odadayken ses kaydı yapılamaz. Önce odadan çık, sonra kaydet.');
+    // A call holds it the same way (on iPhone recording beside it took the call's sound to the earpiece or failed).
+    if (voiceAudio.held() > 0) return showAlert('Görüşmedesin', 'Görüşme sürerken ses kaydı yapılamaz. Görüşme bitince kaydet.');
     const perm = await requestRecordingPermissionsAsync().catch(() => null);
     if (!perm?.granted)
       return showAlert('Mikrofon izni gerekli', 'Ses tanıtımı kaydetmek için mikrofon izni ver.', [

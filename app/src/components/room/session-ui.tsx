@@ -6,7 +6,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, usePathname } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Animated, Modal, PanResponder, Platform, Pressable, ScrollView, View, useWindowDimensions, type LayoutRectangle } from 'react-native';
+import { Animated, Linking, Modal, PanResponder, Platform, Pressable, ScrollView, View, useWindowDimensions, type LayoutRectangle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { MIC_RING, UiIcon } from '@/components/UiIcon';
@@ -389,6 +389,12 @@ export function SessionBanner({ session }: { session: RoomSession }) {
       <Text style={s.bannerText} numberOfLines={3}>
         {text}
       </Text>
+      {!canRetry && block === 'permission' && text.startsWith('Mikrofon') && (
+        // iPhone asks only once: after "İzin Verme" the only way is the phone's settings.
+        <Pressable onPress={() => void Linking.openSettings()} hitSlop={8} accessibilityRole="button" accessibilityLabel="Ayarları aç">
+          <Text style={s.bannerGo}>Ayarlar</Text>
+        </Pressable>
+      )}
       {canRetry && (
         <Pressable onPress={retryNow} hitSlop={8} accessibilityRole="button" accessibilityLabel="Şimdi yeniden bağlan">
           <Text style={s.bannerGo}>Yeniden dene</Text>

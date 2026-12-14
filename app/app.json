@@ -10,7 +10,7 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "supportsTablet": true,
+      "supportsTablet": false,
       "bundleIdentifier": "com.similarclub.app",
       "buildNumber": "1",
       "usesAppleSignIn": true,
@@ -42,7 +42,7 @@
         "expo-image-picker",
         {
           "photosPermission": "Profil fotoğrafı seçmek için galerine erişmemiz gerekiyor.",
-          "cameraPermission": "Gerçek kişi doğrulaması için selfie çekmen gerekiyor.",
+          "cameraPermission": "Görüntülü arama ve eşleşmede kendini gösterebilmen, kamera koltuğunda görünebilmen ve gerçek kişi doğrulaması için selfie çekebilmen için kameranı kullanmamız gerekiyor.",
           "microphonePermission": "Sesli odalarda konuşabilmen ve sesli/görüntülü arama yapabilmen için mikrofonuna erişmemiz gerekiyor."
         }
       ],
@@ -92,7 +92,12 @@
       "./plugins/with-app-self-update",
       "./plugins/with-no-media-read",
       "./plugins/with-animated-webp",
-      "expo-secure-store",
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": "Similar Club, hesabının güvenliği için Face ID kullanabilir."
+        }
+      ],
       "expo-apple-authentication",
       "./plugins/with-google-ios",
       [

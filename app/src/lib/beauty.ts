@@ -3,7 +3,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
 
-import { setBeautyStrength } from '../../modules/similar-beauty';
+import { registerBeauty, setBeautyStrength } from '../../modules/similar-beauty';
 
 export const BEAUTY_LEVELS = [
   { name: 'Kapalı', strength: 0 },
@@ -46,3 +46,6 @@ export function nextBeautyLevel() {
 export function applyBeautyStrength(on: boolean, lvl: number) {
   setBeautyStrength(on ? (BEAUTY_LEVELS[lvl]?.strength ?? 0) : 0);
 }
+
+/** Whether this phone has the filter (Android's module; none on iPhone or the web): the control shows only then. */
+export const beautyAvailable = () => registerBeauty();

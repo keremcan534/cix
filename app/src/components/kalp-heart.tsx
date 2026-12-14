@@ -7,6 +7,8 @@
 import { useMemo } from 'react';
 import { Animated, Image, View } from 'react-native';
 
+import { MovingImage } from '@/components/moving-image';
+
 import { useCycle } from '@/lib/beat';
 import { useHeartLooks } from '@/lib/live/relationships';
 import { lookAt } from '@/lib/relationship-view';
@@ -55,7 +57,12 @@ export function KalpHeart({ level, size, small = false, still = false }: { level
   return (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }} accessible accessibilityRole="image" accessibilityLabel={`Kalp Seviyesi ${level}`}>
       <Animated.View style={{ transform: [{ scale }] }}>
-        <Image source={uri ? { uri } : plays ? artOf(level)[0] : kalpArt(level, small)} style={{ width: box, height: box }} resizeMode="contain" accessibilityIgnoresInvertColors />
+        {uri || plays ? (
+          // A moving heart (an animated WebP): iOS plays it only through expo-image (components/moving-image).
+          <MovingImage source={uri ? { uri } : artOf(level)[0]} style={{ width: box, height: box }} resizeMode="contain" accessibilityIgnoresInvertColors />
+        ) : (
+          <Image source={kalpArt(level, small)} style={{ width: box, height: box }} resizeMode="contain" accessibilityIgnoresInvertColors />
+        )}
       </Animated.View>
     </View>
   );
