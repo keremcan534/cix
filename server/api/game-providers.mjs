@@ -15,7 +15,7 @@
 //   POST /api/admin/games/game             { id, provider?, code?, name?, icon?, category?, launchUrl?, status?, sort?,
 //                                            orientation? } → { game, created }                                  (admins)
 //   GET  /api/admin/games/report           → { periods: { today, week, month, kept } }                            (admins)
-//   GET  /api/admin/games/summary?period=&who=&page= → { totals, test, days, games, top, recent }                    (admins)
+//   GET  /api/admin/games/summary?period=&who=&page= → { feePct, totals, test, days, games, top, recent }                    (admins)
 //
 // Money (owners, 12 Dec 2026: the games are part of the app, not a system of their own): what a game takes comes from
 // the account's coins (game coins left from before go first) through spendCoins: their lots, the daily spending limit,
@@ -844,7 +844,8 @@ export const gameProviderRoutes = {
    * Yönetim paneli › Ana panel › Oyunlar (the tile and its window): one period's games in one answer. `period` today
    * (default), yesterday, 7d, 30d or month (Istanbul days); `who` real (default: without the Test hesapları, Canlı
    * ayarlar › test_ids), test or all; `page` the recent calls' page (50 a page). Totals: what was staked, paid, the net
-   * (stakes − wins: what stayed with us), players, rounds, bets given back (count, coins) and late bets refused; the
+   * (stakes − wins: what stayed with us), the provider's share of it (fee, Canlı ayarlar › games_provider_fee_pct) and
+   * what is ours (kept), players, rounds, bets given back (count, coins) and late bets refused; the
    * Test hesapları's own totals beside them. Then the days, the games (with RTP), the top players (app ID and name,
    * never our id) and the latest calls. Read only; rows are kept 180 days.
    */
@@ -857,6 +858,8 @@ export const gameProviderRoutes = {
     const page = int(Number(url.searchParams.get('page') ?? 1), 1, 200) ?? bad('Sayfa 1–200 olmalı');
     const [from, to] = SUMMARY_PERIODS[period];
     const ids = testIdsOf(live().testIds) ?? [];
+    const pct = live().gamesProviderFeePct ?? 12;
+    const sumsOf = (r) => sumsAt(r, pct);
     const span = `t.created_at >= ${from} AND t.created_at < ${to}`;
     const base = `FROM game_wallet_tx t JOIN users u ON u.id = t.user_id WHERE ${span}`;
     const [totals, test, days, games, top, recent, range] = await Promise.all([
@@ -894,6 +897,7 @@ export const gameProviderRoutes = {
       from: range.rows[0].start_at,
       to: range.rows[0].end_at,
       testIds: ids.length,
+      feePct: pct,
       totals: sumsOf(totals.rows[0]),
       test: sumsOf(test.rows[0]),
       days: days.rows.map((r) => ({ day: r.day, ...sumsOf(r) })),
@@ -941,16 +945,23 @@ const SUMS = `count(DISTINCT (t.user_id, t.round_id)) FILTER (WHERE t.kind = 'de
   count(*) FILTER (WHERE t.kind = 'rollback' AND (t.amount > 0 OR coalesce(t.cents, 0) > 0)) AS refunds,
   coalesce(sum(coalesce(t.cents, t.amount * 100)) FILTER (WHERE t.kind = 'rollback'), 0) AS refunded,
   count(*) FILTER (WHERE t.state = 'tombstone') AS refused`;
-/** Coins from hundredths; RTP: what was paid of what was staked, in percent (one decimal), null with no stakes. */
-const sumsOf = (r) => {
+/**
+ * Coins from hundredths; RTP: what was paid of what was staked, in percent (one decimal), null with no stakes. `net`
+ * (stakes − wins) is what stayed (Kalan); the provider takes `pct` % of it as `fee` (none of a loss, owners 14 Dec
+ * 2026: Canlı ayarlar › games_provider_fee_pct) and `kept` is ours (Bize kalan).
+ */
+const sumsAt = (r, pct) => {
   const stakes = num(r?.stakes);
   const payouts = num(r?.payouts);
+  const fee = stakes > payouts ? Math.round(((stakes - payouts) * pct) / 100) : 0;
   return {
     rounds: num(r?.rounds),
     players: num(r?.players),
     stakes: stakes / 100,
     payouts: payouts / 100,
     net: (stakes - payouts) / 100,
+    fee: fee / 100,
+    kept: (stakes - payouts - fee) / 100,
     rtp: stakes ? Math.round((payouts * 1000) / stakes) / 10 : null,
     wins: num(r?.wins),
     refunds: num(r?.refunds),
