@@ -57,6 +57,8 @@ export type SocialCounts = { followers: number; following: number; oneWay?: { fo
   look?: CardLook | null;
   /** Ses tanıtımı: their clip, null for none; absent when the server sent none (an older one). */
   voice?: VoiceIntro | null;
+  /** Cinsiyet doğrulaması: their gender check passed (my own too); absent when the server sent none (an older one). */
+  genderVerified?: boolean;
 };
 
 /** My profile as the server keeps it. Empty fields stay empty, so no demo value (a handle, a city) survives. */
@@ -135,6 +137,8 @@ export async function loadPublicProfile(serverId: string, mine = false, visit = 
       ...(serverNo(p.publicNo) && { publicNo: serverNo(p.publicNo)! }),
       // The blue badge as the server says it now (verify.mjs): one that dropped (a new photo) goes too.
       verified: p.verified === true,
+      // Cinsiyet doğrulaması as the server says it now; an older server sends none (the card then goes by the badge).
+      ...(typeof p.genderVerified === 'boolean' && { genderVerified: p.genderVerified }),
       // "Çevrimiçi" / "Son görülme ..." as the server shows it (lib/presence); an older server sends neither.
       ...presenceOf(p),
     });
@@ -156,6 +160,7 @@ export async function loadPublicProfile(serverId: string, mine = false, visit = 
     ...(!mine && p.room && { room: p.room }),
     ...(card && cardPart(p.medals, p.looks)),
     ...voicePart(p.voice),
+    ...(typeof p.genderVerified === 'boolean' && { genderVerified: p.genderVerified }),
   };
 }
 

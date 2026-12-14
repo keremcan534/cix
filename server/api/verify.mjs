@@ -231,12 +231,13 @@ export async function idName(uid, q = db) {
 
 /**
  * Whether `uid`'s gender is verified (Cinsiyet doğrulaması): a "Kadın" account by its woman check; any other by an
- * approved face check whose selfie showed the account's gender or that staff approved.
+ * approved face check whose selfie showed the account's gender or that staff approved. Also on someone's profile
+ * (social.mjs GET /api/user `genderVerified`).
  */
-async function genderChecked(uid, me) {
+export async function genderChecked(uid, me, q = db) {
   if (me.gender === 'Kadın') return !!me.woman_verified_at;
   const want = wantedGender(me.gender);
-  const r = await db.query(
+  const r = await q.query(
     `SELECT 1 FROM identity_checks WHERE user_id = $1 AND kind = 'face' AND status = 'approved' AND NOT 'withdrawn' = ANY(reasons)
         AND (decided_by IS NOT NULL OR ($2::text IS NOT NULL AND gender_estimate = $2) OR $2::text IS NULL) LIMIT 1`,
     [uid, want],

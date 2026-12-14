@@ -41,8 +41,8 @@ import { clearMarks, eraseMarks, profileMarksOf } from './profile-marks.mjs';
 import { endBondOnBlock } from './bonds.mjs';
 import { followersChanged } from './room-follow.mjs';
 import { live } from './live-settings.mjs';
-import { eraseChecks, sweepSoon } from './verify.mjs';
-import { womanOk } from './woman-rule.mjs';
+import { eraseChecks, genderChecked, sweepSoon } from './verify.mjs';
+import { shownGender, womanOk } from './woman-rule.mjs';
 
 /** The interests the app offers (app/src/data/mock.ts INTERESTS). */
 export const INTERESTS = ['🎤 Karaoke', '🎮 Oyun', '💬 Sohbet', '⚽ Spor', '✈️ Seyahat', '🎬 Film', '💃 Dans', '📚 Kitap', '🎧 Müzik', '☕ Kahve'];
@@ -508,6 +508,9 @@ export const socialRoutes = {
       user: {
         ...shown,
         ...(seen && { online: seen.online, lastSeenAt: seen.lastSeenAt }),
+        // Cinsiyet doğrulaması (verify.mjs genderChecked): their gender check passed, a woman's or a man's. Yes or no
+        // only, never the day; false when their gender isn't shown (it would tell it). An added field: older apps read none.
+        genderVerified: !!shownGender(u) && (await genderChecked(u.id, u)),
         followers: Number(x.followers),
         following: Number(x.following),
         // Takipçi and Takip as the profile shows them: one-way only, since someone who follows back is a friend

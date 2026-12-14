@@ -130,8 +130,11 @@ export const GENDER_TEXT = {
 };
 /** The card's words for `kind` as the server runs it now. */
 export const kindText = (kind: VerifyKind, s: Pick<VerifyState, 'genderCheck'>) => (kind === 'face' && s.genderCheck ? GENDER_TEXT : KIND_TEXT[kind]);
-/** Whether `kind` is done for me: the ID check; the gender check; or the photo match (a woman's showing a woman). */
-export const kindDone = (kind: VerifyKind, s: VerifyState) => (kind === 'id' ? s.idVerified : s.genderCheck ? s.genderVerified : s.verified && !s.womanNeeded);
+/**
+ * Whether `kind` is done for me: the ID check; the gender check (a woman's account whose woman check passed counts,
+ * whatever else the answer says: the server refuses her a new one); or the photo match (a woman's showing a woman).
+ */
+export const kindDone = (kind: VerifyKind, s: VerifyState) => (kind === 'id' ? s.idVerified : s.genderCheck ? s.genderVerified || s.womanVerified : s.verified && !s.womanNeeded);
 
 /** What the card says about my latest check of `kind` (null: none yet). */
 export function statusText(kind: VerifyKind, c: VerifyCheck | null, verifiedNow: boolean, genderCheck = false): string | null {
@@ -174,4 +177,18 @@ export function womanStrip(gender: string | undefined, verified: boolean | undef
   if (!Number.isFinite(start)) return null;
   const words = new Date(start).toLocaleDateString('tr-TR', { timeZone: 'Europe/Istanbul', day: 'numeric', month: 'long', year: 'numeric' });
   return now < start ? `${words} tarihine kadar yüzünü doğrula, yoksa profilinde kadın görünmez.` : 'Profilinde kadın görünmüyor: yüzünü doğrula.';
+}
+
+/**
+ * The profile's "Doğrulama" card (kullanici/[id]): the blue badge (the photo match); else the gender check (Cinsiyet
+ * doğrulaması, owners 14 Dec 2026: the only check for now, a woman's or a man's); else an invitation on my own profile
+ * and "not yet" on someone else's. `genderVerified` undefined: an older server, which said only the badge.
+ */
+export function verifyCard(p: { verified: boolean; genderVerified?: boolean; gender?: string | null; isMe: boolean }): { done: boolean; text: string } {
+  if (p.verified) return { done: true, text: 'Gerçek kişi doğrulandı · mavi rozet aktif' };
+  if (p.genderVerified) {
+    if (p.isMe) return { done: true, text: 'Cinsiyetin doğrulandı' };
+    return { done: true, text: p.gender === 'Kadın' ? 'Kadın hesabı doğrulandı' : p.gender === 'Erkek' ? 'Erkek hesabı doğrulandı' : 'Cinsiyeti doğrulandı' };
+  }
+  return { done: false, text: p.isMe ? (p.genderVerified === false ? 'Kısa bir selfie ile cinsiyetini doğrula' : 'Selfie ile doğrula, mavi rozet al') : 'Bu kullanıcı henüz doğrulanmadı.' };
 }

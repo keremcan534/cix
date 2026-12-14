@@ -18,6 +18,8 @@ export type User = {
   gender?: 'Kadın' | 'Erkek';
   /** Live: my face check showed a woman (Kadın yüz doğrulaması). */
   womanVerified?: boolean;
+  /** Live: their gender check passed (Cinsiyet doğrulaması, a woman's or a man's); absent from an older server. */
+  genderVerified?: boolean;
   /** Live: the day the woman check becomes needed ('YYYY-MM-DD'), null when not set. */
   womanVerifyFrom?: string | null;
   interests?: string[];
