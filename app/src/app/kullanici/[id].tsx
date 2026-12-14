@@ -100,7 +100,7 @@ import { SimilarityCard } from '@/components/similarity';
 import { KeyboardAvoid } from '@/components/keyboard-avoid';
 import { ProfileGiftSheet } from '@/components/profile-gift-sheet';
 import { useGiftStage } from '@/components/fx/gift-stage';
-import { FEMALE_FILL, GenderChip, MALE_FILL, useAffiliations, useStaffBadge, type Affiliation } from '@/components/profile-badges';
+import { AffiliationPills, FEMALE_FILL, GenderChip, MALE_FILL, useAffiliations, useStaffBadge, type Affiliation } from '@/components/profile-badges';
 import { Icon3D } from '@/components/Icon3D';
 import { roomLevelArt } from '@/components/RoomArt';
 import { useApp, type FanClub } from '@/store';
@@ -901,6 +901,8 @@ function UserProfile() {
             {user.verified && <VerifiedBadge size={24} />}
             <BondBadge bond={topBondShown} onPress={() => setTab('iliski')} />
           </View>
+          {/* Their agency and Aile under the badges, as on Ben (owner, 14 Dec 2026: they were only in Bağlar). None: no row. */}
+          {showAgency && <AffiliationPills user={user} glassy hideEmpty center />}
 
           {/* Profil izleri: my own mark, who left it, how long it stays and what cleans it. */}
           {isMe && <OwnMarkNote textColor={glass.deep} />}

@@ -483,10 +483,15 @@ export const socialRoutes = {
     );
     const x = r.rows[0];
     if (url.searchParams.get('visit') === '1' && id !== me.id && !x.blocked_by_me) await recordVisit(id, me);
-    // A streamer's agency (an approved one they are in now) and anyone's family, shown on the profile.
+    // Their agency, shown on the profile: the approved one they own, else the one they stream for now (an approved
+    // contract). `role` says which (owner / streamer); an older app reads only id and name.
     const ag = await db.query(
-      `SELECT a.id, a.name FROM agency_streamers s JOIN agencies a ON a.id = s.agency_id
-        WHERE s.streamer_id = $1 AND s.ended_at IS NULL AND s.contract = 'approved' AND a.status = 'approved' LIMIT 1`,
+      `SELECT id, name, role FROM (
+         SELECT a.id, a.name, 'owner' AS role, 0 AS o FROM agencies a WHERE a.owner_id = $1 AND a.status = 'approved'
+         UNION ALL
+         SELECT a.id, a.name, 'streamer', 1 FROM agency_streamers s JOIN agencies a ON a.id = s.agency_id
+          WHERE s.streamer_id = $1 AND s.ended_at IS NULL AND s.contract = 'approved' AND a.status = 'approved'
+       ) x ORDER BY o, name LIMIT 1`,
       [id],
     );
     // "Profilim herkese açık" off: someone they don't follow gets no age, city, bio or interests (privacy.mjs).
@@ -523,7 +528,7 @@ export const socialRoutes = {
       looks,
       // Profil izleri (profile-marks.mjs): the marks on their photo now; on my own profile with who left each.
       marks: id === me.id ? await profileMarksOf(id, true) : (looks?.marks ?? []),
-      agency: ag.rowCount ? { id: String(ag.rows[0].id), name: ag.rows[0].name } : null,
+      agency: ag.rowCount ? { id: String(ag.rows[0].id), name: ag.rows[0].name, role: ag.rows[0].role } : null,
       // Their family as their profile shows it; null when they chose not to show it (family_prefs, Aile Faz 2) to others.
       family: await familyOf(id, undefined, { viewer: me.id }),
       // "Şu an odada" (presence-room.mjs): the room they are in now, as I may see it; null for none, for my own

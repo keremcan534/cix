@@ -36,6 +36,9 @@ export function profileFromServer(u: ServerMeView): Partial<User> {
 export type AgencyLink = { id: string; name: string; role: 'owner' | 'staff' | 'member' };
 export const AGENCY_ROLE_TEXT: Record<AgencyLink['role'], string> = { owner: ROLE_LABEL.owner, staff: 'Ajans ekibi', member: ROLE_LABEL.member };
 
+/** Someone else's place in the agency their profile shows (GET /api/user `agency.role`): its owner, else a streamer. */
+export const theirAgencyRole = (role: unknown) => (role === 'owner' ? ROLE_LABEL.owner : 'Yayıncı');
+
 /**
  * My agency from the server's answer (GET /api/agency/me, the same one /ajans shows): an approved (or suspended)
  * agency I own or work for, else the agency I stream for. A draft or an application still waiting is not one yet.
