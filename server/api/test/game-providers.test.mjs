@@ -736,6 +736,18 @@ describe('API oyunları: TingU', () => {
   test('userinfo: imza, zaman ve adres denetlenir; sayı, maskeli ad, genel avatar, bakiye', async () => {
     const f = { userId: num, gameId: '20004', token, extra: '' };
     assert.deepEqual(await tok(tingu('userinfo', f)), { id: Number(num), nickname: 'Zey**', avatar: '', balance: 2_000 });
+    // A Yalnız yöneticiler game: a Test hesabı (test_ids) gets its userinfo too, as at the launch (TingU, 14 Dec 2026:
+    // its tester's userinfo said game_closed). Off the list, closed.
+    await q("UPDATE provider_games SET status = 'staff' WHERE id = 'zeus'");
+    try {
+      await tno(tingu('userinfo', f), 400, 'game_closed');
+      const [{ public_no: no }] = await q('SELECT public_no FROM users WHERE id = $1', [u.user.id]);
+      await setLive({ test_ids: String(no) });
+      assert.equal((await tok(tingu('userinfo', f), 'test hesabı')).balance, 2_000);
+    } finally {
+      await setLive({ test_ids: null });
+      await q("UPDATE provider_games SET status = 'on' WHERE id = 'zeus'");
+    }
     await tno(tingu('userinfo', f, { key: 'x'.repeat(32) }), 401, 'bad_signature');
     await tno(tingu('userinfo', f, { ts: Date.now() - 301_000 }), 401, 'bad_timestamp');
     await tno(tingu('userinfo', f, { ip: '1.2.3.4' }), 401, 'bad_signature');
