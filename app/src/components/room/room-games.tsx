@@ -1,6 +1,6 @@
 // The room's Oyunlar (owners, 12 Dec 2026: bottom-left ⋯ menu, half screen): the games over the lower half of the
 // room, the room going on above them (its voice, its chat). A game opens in the same half; ✕ goes back to the games,
-// then closes. The game's top-up opens Jeton yükle; back in the room, the game opens again with a fresh session
+// then closes; a tap on the room above closes the games, a game being played too. The game's top-up opens Jeton yükle; back in the room, the game opens again with a fresh session
 // (the balance as the server has it). Only while the server has the games on (lib/live/api-games).
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
@@ -31,10 +31,15 @@ export function RoomGames({ visible, onClose }: { visible: boolean; onClose: () 
     setPlaying(null);
   }, [playing]);
   const topUp = useCallback(() => router.push('/cuzdan'), []);
+  // A tap on the room above closes the games, a game being played too (owners, 14 Dec 2026).
+  const closeAll = useCallback(() => {
+    back();
+    onClose();
+  }, [back, onClose]);
   if (!visible) return null;
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
-      <Pressable style={styles.scrim} onPress={playing ? undefined : onClose} accessibilityLabel="Oyunları kapat" />
+      <Pressable style={styles.scrim} onPress={closeAll} accessibilityLabel="Oyunları kapat" />
       <View style={[styles.sheet, { height: Math.round(height * 0.6) + bottom, paddingBottom: bottom }]}>
         <View style={styles.head}>
           <Text style={styles.title} numberOfLines={1}>
