@@ -326,6 +326,8 @@ export const PANEL_ROUTES = new Set([
   'POST /api/admin/agency/create',
   'POST /api/admin/agency/decide',
   'POST /api/admin/agency/status',
+  // Adı değiştir (14 Dec 2026).
+  'POST /api/admin/agency/rename',
   'POST /api/admin/agency/rate',
   'POST /api/admin/agency/tier',
   'POST /api/admin/agency/parent',

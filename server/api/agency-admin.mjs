@@ -7,7 +7,7 @@
 //   GET  /api/admin/agency/tree | overview | list | members | settings | performance | payouts | transfers | moves | reclaims | penalties
 //        | penalty-types | audit
 //        | roles | staff | appeals | report | bd-report
-//   POST /api/admin/agency/create | decide | status | rate | tier | parent | assign | settings
+//   POST /api/admin/agency/create | decide | status | rename | rate | tier | parent | assign | settings
 //        | performance/run | commissions/run | income | commissions/reverse | reclaim | penalty | penalty/cancel
 //        | penalty-types | adjust | periods/close
 //        | payouts/decide | transfers/decide | roles | staff/set | staff/remove | bd | ops-score
@@ -747,6 +747,30 @@ export const agencyAdminRoutes = {
       await notice(c, a.id, 'status', b.status === 'suspended' ? 'Ajansın askıya alındı' : b.status === 'closed' ? 'Ajansın kapatıldı' : 'Ajansın yeniden aktif', reason);
       await audit(c, x.u.id, 'agency.status', 'agency', a.id, { before: { status: from }, after: { status: b.status, streamersReleased: b.ended ?? 0 }, reason });
       return { status: b.status };
+    });
+  },
+
+  /**
+   * Adı değiştir (owners, 14 Dec 2026): { id, name } renames an agency under the founding rules (2–60 characters; no
+   * other open agency has it, case aside). Every place shows the name from agencies.name, so it changes everywhere at
+   * once (Odalar chip, office, chat, lists); the audit keeps old → new and the agency gets a notice.
+   */
+  async 'POST /api/admin/agency/rename'(req) {
+    const b = await readJson(req);
+    return tx(async (c) => {
+      const x = await center(c, req, 'agencies.manage');
+      const a = await agencyRow(c, uuid(b.id, 'ajans'), true);
+      if (['closed', 'rejected'].includes(a.status)) throw new HttpError(409, 'Kapalı ya da reddedilmiş ajansın adı değişmez');
+      const name = text(b.name, 2, 60, 'Ajans adı');
+      if (name === a.name) bad('Ad zaten böyle');
+      const taken = await c.query("SELECT 1 FROM agencies WHERE lower(name) = lower($1) AND id <> $2 AND status NOT IN ('rejected', 'closed')", [name, a.id]);
+      if (taken.rowCount) throw new HttpError(409, 'Bu adla açık bir ajans var');
+      await c.query('UPDATE agencies SET name = $2 WHERE id = $1', [a.id, name]).catch((e) => {
+        throw e.code === '23505' && e.constraint === 'agencies_open_name' ? new HttpError(409, 'Bu adla açık bir ajans var') : e;
+      });
+      await notice(c, a.id, 'name', `Ajansının adı “${name}” olarak değiştirildi`, `Eski adı: ${a.name}`);
+      await audit(c, x.u.id, 'agency.rename', 'agency', a.id, { before: { name: a.name }, after: { name } });
+      return { name };
     });
   },
 
