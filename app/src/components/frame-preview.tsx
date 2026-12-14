@@ -8,6 +8,10 @@
 // own (Yönetim › Mağaza, components/fx/frame-art frameArtOf), the code-drawn ones and the colour rings, with my VIP
 // badge where it shows. "Hareketi azalt" and "Düşük veri modu" keep it still, as in a room. Local only: nothing is worn,
 // bought or sent from here; the button under it is Çarşı's own (buy with its confirmation, wear, or the VIP lock).
+// Ses dalgaları (owner, 14 Dec 2026: "ön izleme mağaza ürününe tıklayınca çıksın"): the same sheet, two ways: my
+// photo large, talking with the wave, and on a room's mic talking, wearing my own frame, the seat drawn exactly as a
+// room draws a speaker's (components/room/parts Seat: the same VoiceWave, the same reach, inside a picture frame's
+// hole). The sheet stills everything under it (MotionCover), so the moving rings play here, not on the cards behind.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import type { ReactNode } from 'react';
@@ -19,16 +23,19 @@ import { frameArtOf } from '@/components/fx/frame-art';
 import { themeStagePhoto } from '@/components/room/stage-backdrop';
 import { SeatGlass, SeatPouf } from '@/components/room/seat-pouf';
 import { FramedAvatar } from '@/components/ui';
+import { Photo } from '@/components/photo';
+import { VoiceWave, useTalkLevel, voiceOf } from '@/components/room/voice-wave';
+import { MotionCover } from '@/lib/motion-scope';
 import type { Cosmetic } from '@/data/catalog';
 import { isPlainSeat, seatColorOf } from '@/data/seat-colors';
-import { framePreviewSizes } from '@/lib/frame-preview';
-import { NAME_GAP, artFit } from '@/lib/seat-cell';
+import { framePreviewSizes, waveLargeReach, type FramePreviewSizes } from '@/lib/frame-preview';
+import { NAME_GAP, artFit, glowReach, ringReach } from '@/lib/seat-cell';
 import { useApp } from '@/store';
 import { fonts, makeStyles, SCRIM, useTheme } from '@/theme';
 
 /** `footer`: Çarşı's button for this frame (price, Kullan / Çıkar, or the VIP lock). */
 export function FramePreviewSheet({ item, onClose, footer }: { item: Cosmetic | null; onClose: () => void; footer?: ReactNode }) {
-  const { me, vipLevel } = useApp();
+  const { me, vipLevel, equipped } = useApp();
   const { colors } = useTheme();
   const styles = useStyles();
   const { width, height } = useWindowDimensions();
@@ -48,6 +55,7 @@ export function FramePreviewSheet({ item, onClose, footer }: { item: Cosmetic | 
 
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
+      <MotionCover>
       <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Kapat" />
       <View style={[styles.sheet, { maxHeight: Math.round(height * 0.9), paddingBottom: Math.max(16, bottom + 8) }]}>
         <View style={styles.head}>
@@ -63,6 +71,10 @@ export function FramePreviewSheet({ item, onClose, footer }: { item: Cosmetic | 
         </View>
 
         <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
+          {item.kind === 'wave' ? (
+            <WaveViews item={item} sizes={sizes} frameId={equipped.frame} />
+          ) : (
+          <>
           <View style={[styles.large, { height: spread(large.size, large.artScale) + 16 }]} accessibilityLabel={`${item.name}, senin fotoğrafınla`}>
             <FramedAvatar uri={me.avatar} size={large.size} vipLevel={vipLevel} frameId={item.id} artScale={large.artScale} />
           </View>
@@ -105,10 +117,76 @@ export function FramePreviewSheet({ item, onClose, footer }: { item: Cosmetic | 
             </View>
           </View>
           <Text style={styles.note}>Önizleme yalnız sende görünür; satın alıp takınca herkes görür.</Text>
+          </>
+          )}
         </ScrollView>
         {footer && <View style={styles.footer}>{footer}</View>}
       </View>
+      </MotionCover>
     </Modal>
+  );
+}
+
+/** A voice wave: my photo large, talking with it, and on a room's mic talking (the room's own drawing). */
+function WaveViews({ item, sizes, frameId }: { item: Cosmetic; sizes: FramePreviewSizes; frameId?: string }) {
+  const { me, vipLevel, settings } = useApp();
+  const styles = useStyles();
+  const still = settings.reduceMotion;
+  const level = useTalkLevel(still);
+  const voice = voiceOf(me.gender, me.showGender !== false);
+  const { large, seat } = sizes;
+  const big = waveLargeReach(large.size);
+  // As a room's Seat: a picture frame's wearer has the wave inside its hole, every other face round it.
+  const pictured = !!frameArtOf(frameId);
+  const rim = pictured ? (disc: number) => <VoiceWave wave={item.id} size={disc} color={voice} level={level} still={still} inside /> : undefined;
+  const capsule = pictured;
+  const empty = seatColorOf(null).color;
+  const plain = isPlainSeat(null);
+  return (
+    <>
+      <View style={[styles.large, { height: large.box + 16 }]} accessibilityLabel={`${item.name}, senin fotoğrafınla konuşurken`}>
+        <View style={{ width: large.size, height: large.size, alignItems: 'center', justifyContent: 'center' }}>
+          <VoiceWave wave={item.id} size={large.size} color={voice} level={level} still={still} reach={big.reach} glow={big.glow} />
+          <Photo uri={me.avatar} kind="face" style={{ width: large.size, height: large.size, borderRadius: large.size / 2 }} />
+        </View>
+      </View>
+
+      <Text style={styles.label}>Odada konuşurken böyle görünür</Text>
+      <View style={[styles.stage, { paddingTop: seat.top + 6 }]} accessibilityLabel={`Odada mikrofonda konuşurken ${item.name}`}>
+        <Image source={themeStagePhoto('chat')} resizeMode="cover" style={StyleSheet.absoluteFill} />
+        <LinearGradient colors={['rgba(22,14,18,0.35)', 'rgba(22,14,18,0.6)']} style={StyleSheet.absoluteFill} />
+        <View style={styles.seatRow}>
+          {[0, 1, 2].map((i) => (
+            <View key={i} style={{ width: seat.slot, alignItems: 'center', gap: NAME_GAP }}>
+              {i === 1 ? (
+                <View style={{ width: seat.face, height: seat.face, borderRadius: seat.face / 2, alignItems: 'center', justifyContent: 'center' }}>
+                  {!pictured && <VoiceWave wave={item.id} size={seat.face} color={voice} level={level} still={still} reach={ringReach(seat.face, seat.room)} glow={glowReach(seat.face, seat.room)} />}
+                  {vipLevel > 0 || frameId ? (
+                    <FramedAvatar uri={me.avatar} size={seat.face} vipLevel={vipLevel} frameId={frameId} room={seat.room} rim={rim} />
+                  ) : (
+                    <Photo uri={me.avatar} kind="face" style={{ width: seat.face, height: seat.face, borderRadius: seat.face / 2 }} />
+                  )}
+                </View>
+              ) : plain ? (
+                <SeatGlass size={seat.face} />
+              ) : (
+                <SeatPouf color={empty} size={seat.face} />
+              )}
+              <View style={[styles.nameLine, i === 1 && capsule && styles.capsule]}>
+                <Text
+                  style={[styles.seatName, { fontSize: seat.nameSize, lineHeight: seat.nameLine, maxWidth: seat.slot - (i === 1 && capsule ? 8 : 6) }, i !== 1 && styles.seatEmpty]}
+                  numberOfLines={1}
+                  maxFontSizeMultiplier={1}
+                >
+                  {i === 1 ? me.name : String(i + 2)}
+                </Text>
+              </View>
+            </View>
+          ))}
+        </View>
+      </View>
+      <Text style={styles.note}>Önizleme yalnız sende görünür; satın alıp takınca odada konuştuğunda herkes görür.</Text>
+    </>
   );
 }
 

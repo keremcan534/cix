@@ -5,6 +5,9 @@
 //   on this phone's width; lib/seat-cell seatRoom for the seat's cell), so the frame is drawn there as others will
 //   see it on my mic: smaller, its ring over the photo's edge or the photo a little smaller when it is wide.
 // - On the profile: the profile header's size (app/kullanici/[id], what others open), with the same spread.
+// A voice wave (owner, 14 Dec 2026: "mağazada ses dalgası yerine ön izleme koyalım") opens the same sheet: my photo
+// large, talking with the wave, and on a room's mic, the seat drawn with the room's numbers (lib/seat-cell
+// ringReach/glowReach) as everyone sees me when I talk. No profile view: a wave plays only on a mic.
 import { SEAT_TOP, seatRoom, type SeatRoom } from '@/lib/seat-cell';
 import { fitGrid, nameLine, nameSize } from '@/lib/seat-fit';
 
@@ -37,4 +40,9 @@ export function framePreviewSizes(width: number): FramePreviewSizes {
     seat: { face: grid.face, slot: grid.slot, room: seatRoom(grid.face, grid.slot), nameSize: nameSize(grid.face), nameLine: nameLine(grid.face), top: SEAT_TOP },
     profile: { ...PROFILE_FACE },
   };
+}
+
+/** The large view's talking face: how far its ring may grow and its light spread past the photo (the whole picture of a moving ring, lib/wave-motion). */
+export function waveLargeReach(size: number) {
+  return { reach: Math.round(size / 7), glow: Math.ceil(size * 0.24) };
 }

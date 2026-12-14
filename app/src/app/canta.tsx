@@ -136,9 +136,10 @@ export default function BagScreen() {
                 <Text style={styles.source} numberOfLines={1}>
                   {sourceText(x)}
                 </Text>
+                {/* Owners, 14 Dec 2026 ("Kullan'a basmak zor"): the button runs across the card, the card's sides free. */}
                 <View style={styles.cta}>
-                  <PressableScale onPress={() => equip(on ? null : c.id, c.kind)} accessibilityLabel={`${c.name} ${on ? 'çıkar' : 'kullan'}`}>
-                    <GlossButton label={on ? 'Çıkar' : 'Kullan'} tone={on ? 'locked' : 'action'} small />
+                  <PressableScale hitSlop={6} onPress={() => equip(on ? null : c.id, c.kind)} accessibilityLabel={`${c.name} ${on ? 'çıkar' : 'kullan'}`}>
+                    <GlossButton label={on ? 'Çıkar' : 'Kullan'} tone={on ? 'locked' : 'action'} small wide />
                   </PressableScale>
                 </View>
               </Shelf>
@@ -161,7 +162,7 @@ const useStyles = makeStyles((t) => ({
   name: { color: t.colors.text, fontFamily: fonts.display, fontSize: 16, lineHeight: 21, textAlign: 'center' },
   meta: { color: t.colors.textDim, fontSize: 12, textAlign: 'center' },
   source: { color: t.colors.primaryText, fontSize: 11, fontWeight: '700' },
-  cta: { marginTop: 'auto' },
+  cta: { marginTop: 'auto', alignSelf: 'stretch', paddingHorizontal: 4 },
   giftArt: { height: 104, justifyContent: 'center', alignItems: 'center' },
   emptyBox: { width: '100%', alignItems: 'center', gap: 12, paddingTop: 24 },
   empty: { width: '100%', color: t.colors.textDim, fontSize: 14, textAlign: 'center', paddingTop: 12 },

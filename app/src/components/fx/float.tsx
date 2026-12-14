@@ -104,11 +104,11 @@ export function BreakoutCard({
 }
 
 /** The primary call to action on a card: glossy, lit, in the display face. */
-export function GlossButton({ label, tone = 'money', small, icon }: { label: string; tone?: 'money' | 'action' | 'locked'; small?: boolean; /** Drawn before the label, e.g. a coin. */ icon?: ReactNode }) {
+export function GlossButton({ label, tone = 'money', small, icon, wide }: { label: string; tone?: 'money' | 'action' | 'locked'; small?: boolean; /** Drawn before the label, e.g. a coin. */ icon?: ReactNode; /** As wide as its parent (Çantam's Kullan, owners 14 Dec 2026: easier to press). */ wide?: boolean }) {
   const s = useStyles();
   const look = TONES[tone];
   return (
-    <View style={[s.btn, small && s.btnSmall]}>
+    <View style={[s.btn, small && s.btnSmall, wide && s.btnWide]}>
       <LuxeFace name={look.face} h={small ? GLOSS_SMALL : GLOSS_HEIGHT} />
       {icon}
       <Text style={[s.btnText, small && { fontSize: 14 }, { color: look.ink }]}>{label}</Text>
@@ -132,5 +132,6 @@ const useStyles = makeStyles(({ dark }) => ({
   icon: { position: 'absolute', pointerEvents: 'none' },
   btn: { flexDirection: 'row', gap: 4, minHeight: GLOSS_HEIGHT, minWidth: luxeMinWidth(GLOSS_HEIGHT), paddingHorizontal: 20, paddingVertical: 5, alignItems: 'center', justifyContent: 'center', alignSelf: 'flex-start' },
   btnSmall: { minHeight: GLOSS_SMALL, minWidth: luxeMinWidth(GLOSS_SMALL), paddingHorizontal: 14, paddingVertical: 3 },
+  btnWide: { alignSelf: 'stretch' },
   btnText: { fontFamily: fonts.displayBold, fontSize: 15, lineHeight: 21 },
 }));

@@ -4,7 +4,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import type { ReactNode } from 'react';
-import { Image, View } from 'react-native';
+import { Image, Pressable, View } from 'react-native';
 
 import { Text } from '@/components/text';
 import { ENTRY_LOOKS, type EntryFx } from '@/components/fx/entry';
@@ -22,15 +22,18 @@ import { makeStyles, useTheme } from '@/theme';
 
 /** A store item: a card lit in the item's color, its preview standing on a pool of that light. */
 // Like fx/float's BreakoutCard: the item's light over the scheme's card color.
-export function Shelf({ hue, on, children }: { hue: string; on?: boolean; children: ReactNode }) {
+// `onPress` (Çarşı, owners 14 Dec 2026: "Önizle tuşunu kaldırıp ürüne dokununca açılsın"): a touch anywhere on the
+// card opens the item's preview; its own buttons (price, Kullan, durations) still answer for themselves.
+export function Shelf({ hue, on, children, onPress, label }: { hue: string; on?: boolean; children: ReactNode; onPress?: () => void; label?: string }) {
   const { colors, dark } = useTheme();
   const styles = useItemStyles();
-  return (
+  const card = (
     <LinearGradient
       colors={[`${hue}38`, `${hue}0A`, dark ? '#101C30' : '#FFFFFF']}
       locations={[0, 0.5, 1]}
       style={[
         styles.item,
+        onPress && { width: '100%', flexGrow: 1 },
         {
           borderColor: on ? colors.primaryText : `${hue}40`,
           boxShadow: `${dark ? '0 8px 20px rgba(0,0,0,0.35)' : '0 1px 2px rgba(64,20,40,0.05), 0 8px 20px rgba(64,20,40,0.08)'}, 0 0 16px ${hue}1F`,
@@ -44,6 +47,12 @@ export function Shelf({ hue, on, children }: { hue: string; on?: boolean; childr
       {on && <Text style={styles.onTag}>Kullanılıyor</Text>}
       {children}
     </LinearGradient>
+  );
+  if (!onPress) return card;
+  return (
+    <Pressable onPress={onPress} style={({ pressed }) => [styles.tap, pressed && { opacity: 0.85 }]} accessibilityRole="button" accessibilityLabel={label}>
+      {card}
+    </Pressable>
   );
 }
 
@@ -167,6 +176,8 @@ const useItemStyles = makeStyles((t) => ({
   rideArt: { width: 72, height: 72 },
   entryArt: { width: 74, height: 74 },
   entryBadge: { width: 60, height: 60, borderRadius: 30, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)' },
+  // A touchable card: the touch area takes the card's place in the grid, the card fills it (rows stay level).
+  tap: { width: '48.5%' },
   item: { width: '48.5%', borderRadius: 18, paddingHorizontal: 7, paddingVertical: 7, alignItems: 'center', gap: 3, borderWidth: 1.5 },
   halo: { position: 'absolute', top: 14, alignSelf: 'center', width: 90, height: 90 },
   onTag: { position: 'absolute', top: 8, right: 8, color: t.semantic.actionInk, backgroundColor: t.semantic.action, fontSize: 10, fontWeight: '800', borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1, overflow: 'hidden', zIndex: 1 },
