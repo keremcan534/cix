@@ -15,7 +15,7 @@
 //   POST /api/admin/games/game             { id, provider?, code?, name?, icon?, category?, launchUrl?, status?, sort?,
 //                                            orientation? } → { game, created }                                  (admins)
 //   GET  /api/admin/games/report           → { periods: { today, week, month, kept } }                            (admins)
-//   GET  /api/admin/games/summary?period=&who=&page= → { feePct, totals, test, days, games, top, recent }                    (admins)
+//   GET  /api/admin/games/summary?period=&who=&page= → { feePct, totals, test, days, games (every game on), top, recent }   (admins)
 //
 // Money (owners, 12 Dec 2026: the games are part of the app, not a system of their own): what a game takes comes from
 // the account's coins (game coins left from before go first) through spendCoins: their lots, the daily spending limit,
@@ -846,7 +846,7 @@ export const gameProviderRoutes = {
    * ayarlar › test_ids), test or all; `page` the recent calls' page (50 a page). Totals: what was staked, paid, the net
    * (stakes − wins: what stayed with us), the provider's share of it (fee, Canlı ayarlar › games_provider_fee_pct) and
    * what is ours (kept), players, rounds, bets given back (count, coins) and late bets refused; the
-   * Test hesapları's own totals beside them. Then the days, the games (with RTP), the top players (app ID and name,
+   * Test hesapları's own totals beside them. Then the days, the games (with RTP; every game that is on, played or not, and `on` false for one now closed), the top players (app ID and name,
    * never our id) and the latest calls. Read only; rows are kept 180 days.
    */
   async 'GET /api/admin/games/summary'(req, url) {
@@ -862,7 +862,7 @@ export const gameProviderRoutes = {
     const sumsOf = (r) => sumsAt(r, pct);
     const span = `t.created_at >= ${from} AND t.created_at < ${to}`;
     const base = `FROM game_wallet_tx t JOIN users u ON u.id = t.user_id WHERE ${span}`;
-    const [totals, test, days, games, top, recent, range] = await Promise.all([
+    const [totals, test, days, games, top, recent, range, active] = await Promise.all([
       db.query(`SELECT ${SUMS} ${base} AND ${WHO[who]}`, [ids]),
       db.query(`SELECT ${SUMS} ${base} AND ${WHO.test}`, [ids]),
       db.query(
@@ -872,10 +872,10 @@ export const gameProviderRoutes = {
         [ids],
       ),
       db.query(
-        `SELECT t.game, g.name, coalesce(p.name, t.provider) AS provider, ${SUMS}
+        `SELECT t.game, g.name, g.status, coalesce(p.name, t.provider) AS provider, ${SUMS}
            FROM game_wallet_tx t JOIN users u ON u.id = t.user_id LEFT JOIN provider_games g ON g.id = t.game LEFT JOIN game_providers p ON p.id = t.provider
           WHERE ${span} AND ${WHO[who]}
-          GROUP BY t.game, g.name, p.name, t.provider ORDER BY stakes DESC, t.game LIMIT 100`,
+          GROUP BY t.game, g.name, g.status, p.name, t.provider ORDER BY stakes DESC, t.game LIMIT 100`,
         [ids],
       ),
       db.query(
@@ -890,7 +890,12 @@ export const gameProviderRoutes = {
         [ids, (page - 1) * 50],
       ),
       db.query(`SELECT ${from} AS start_at, ${to} AS end_at`),
+      db.query(`SELECT g.id, g.name, coalesce(p.name, g.provider) AS provider FROM provider_games g LEFT JOIN game_providers p ON p.id = g.provider WHERE g.status = 'on'`),
     ]);
+    // Every game that is on has its line, played or not (owners, 15 Dec 2026: "6 oyun aktifken neden 5in datası var"):
+    // the played ones first as they are (a game now closed keeps its line, `on` false), then the unplayed by name.
+    const played = new Set(games.rows.map((r) => r.game));
+    const idle = active.rows.filter((g) => !played.has(g.id)).sort((a, b) => a.name.localeCompare(b.name, 'tr') || a.id.localeCompare(b.id));
     return {
       period,
       who,
@@ -901,7 +906,10 @@ export const gameProviderRoutes = {
       totals: sumsOf(totals.rows[0]),
       test: sumsOf(test.rows[0]),
       days: days.rows.map((r) => ({ day: r.day, ...sumsOf(r) })),
-      games: games.rows.map((r) => ({ id: r.game, name: r.name ?? r.game, provider: r.provider, ...sumsOf(r) })),
+      games: [
+        ...games.rows.map((r) => ({ id: r.game, name: r.name ?? r.game, provider: r.provider, on: r.status === 'on', ...sumsOf(r) })),
+        ...idle.map((g) => ({ id: g.id, name: g.name, provider: g.provider, on: true, ...sumsOf(null) })),
+      ],
       top: top.rows.map((r) => ({ publicNo: publicNoOf(r), name: r.name ?? '', ...sumsOf(r) })),
       recent: {
         page,

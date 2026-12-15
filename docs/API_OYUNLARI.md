@@ -54,7 +54,7 @@ Standart tür (bizim kendi cüzdan belgemiz, aşağıda) da durur: o türde anah
 
 **Rapor:** bugün, hafta, ay, 180 gün; oyun başına tur, oyuncu, harcanan, kazanç, bizde kalan, geri verilen.
 
-**Ana panel › Oyunlar karesi** (14 Ara 2026): seçilen dönemin (bugün, dün, 7 gün, 30 gün, bu ay) bahis, ödenen kazanç ve platform kazancı (bahis − kazanç); tıklayınca günlük döküm, oyunlar (RTP %), en çok oynayanlar (uygulama ID'siyle), son işlemler, iade ve reddedilen geç bahis. Test hesapları (Canlı ayarlar › test_ids) ayrı tutulur, istenirse onlar ya da herkes seçilir (`GET /api/admin/games/summary`).
+**Ana panel › Oyunlar karesi** (14 Ara 2026): seçilen dönemin (bugün, dün, 7 gün, 30 gün, bu ay) bahis, ödenen kazanç ve platform kazancı (bahis − kazanç); tıklayınca günlük döküm, oyunlar (RTP %; açık her oyun, dönemde oynanmasa da 0 ile), en çok oynayanlar (uygulama ID'siyle), son işlemler, iade ve reddedilen geç bahis. Test hesapları (Canlı ayarlar › test_ids) ayrı tutulur, istenirse onlar ya da herkes seçilir (`GET /api/admin/games/summary`).
 
 **Saklama ve hesap silme:** açılışlar 30 gün, cüzdan işlemleri 180 gün saklanır. Verilerimin kopyası açılışları,
 işlemleri ve sağlayıcıya verilen oyuncu numarasını taşır. Hesap silinince bunlar silinir; jeton defteri kalır.
