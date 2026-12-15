@@ -247,6 +247,8 @@ const noTop = () => '';
 const reactionKey = () => Date.now() + Math.random();
 /** A server room's slow mode: one chat line per 10 seconds for everyone but its staff (server/api/room-rules.mjs). */
 const SLOW_MS = 10_000;
+/** Own server room: how long after connecting the owner takes mic 1 (the voice server's list drawn first). */
+const OWNER_ENTRY_WAIT_MS = 1_500;
 /** Room the chat leaves on its right for the sliding shortcut (room-shortcuts, styles.wheelBtn: 54 wide, 10 from the edge). */
 const WHEEL_ROOM = 68;
 /** The header's small buttons: 44 px tall to the finger, without reaching their neighbours across the 8 px gaps. */
@@ -1040,6 +1042,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const gamesOn = useGamesShown();
   const [gamesOpen, setGamesOpen] = useState(false);
   const openTable = useCallback(() => setTableOpen(true), []);
+  // Own server room: mic 1 still to take once the voice server says who sits where (the effect after sitMe below).
+  const ownerEntry = useRef(false);
   // Enter the room (presence) once past the password, and leave it when the screen closes. Own room: the host takes mic 1.
   useEffect(() => {
     if (!unlocked) return;
@@ -1055,8 +1059,14 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     const seats = getRoom(id)?.seats ?? [];
     const back = seats.includes('me');
     if (!joinedInCall && (back || (hostId === 'me' && !seats[0]))) {
-      if (!back) takeSeat(id, 'me', 0);
-      if (!getSession().session?.recovered) setMicWant(true);
+      // A server room: not yet. Mic 1 is anyone's since 14 Dec 2026, and before the voice server's list comes in this
+      // phone draws it empty: writing it here put whoever sat there (agency owners too) on the Balkon each time the
+      // owner came in (owners, 15 Dec 2026). The server takes it once connected (ownerEntry below).
+      if (!back && real) ownerEntry.current = true;
+      else {
+        if (!back) takeSeat(id, 'me', 0);
+        if (!getSession().session?.recovered) setMicWant(true);
+      }
     }
     return () => {
       exitRoom(id, 'me');
@@ -2424,6 +2434,41 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       })
       .finally(() => (seatAsking.current = false));
   };
+  /**
+   * Own server room, just connected: the owner takes the crowned mic 1 through the server (rooms.mjs ownSeat), as a
+   * tap would. Whoever sits there goes to a free mic (bumpMic, the server checks it); with no free mic they stay, and
+   * the owner can still take it from the seat ("Koltuğuma geç"). A moment's wait first, so lib/live/room has drawn the
+   * voice server's list.
+   */
+  const meJoinedAt = roomMeta.meJoinedAt;
+  useEffect(() => {
+    if (!real || !ownerEntry.current || !(meJoinedAt > 0)) return;
+    const t = setTimeout(() => {
+      if (!ownerEntry.current || seatAsking.current) return;
+      ownerEntry.current = false;
+      const r = getRoom(id);
+      if (!r || r.seats.includes('me') || r.locked.includes(0)) return;
+      const there = r.seats[0];
+      const bump = there ? bumpMic(r.seats, r.locked, -1) : null;
+      if (there && bump === null) return;
+      seatAsking.current = true;
+      void roomSeat(id, { action: 'take', seat: 0, ...(bump !== null && { bump }) })
+        .then(
+          () => {
+            if (there && bump !== null && getRoom(id)?.seats[0] === there) {
+              leaveSeat(id, there);
+              takeSeat(id, there, bump);
+            }
+            if (takeSeat(id, 'me', 0).ok && !getSession().session?.recovered) setMicWant(true);
+          },
+          // Refused (taken meanwhile, locked): the owner stays off the mic, as anyone whose tap was refused.
+          () => {},
+        )
+        .finally(() => (seatAsking.current = false));
+    }, OWNER_ENTRY_WAIT_MS);
+    return () => clearTimeout(t);
+    // Once per connection; the rest is read when it runs.
+  }, [real, id, meJoinedAt]);
   /** The holder goes back to the Patron seat: they leave their numbered mic, the mic stays as it was. */
   const sitOnPatron = () => {
     if (bossHolder !== 'me' || mySeat < 0 || devicesBusy() || offlineBlocked()) return;

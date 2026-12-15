@@ -98,7 +98,8 @@ Her sabitleme ve kaldırma denetim kaydına yazılır.
 - Balkon'a alınan kişi 15 dakika mikrofona çıkamaz. Denerse "Uygulamada olmadığın için sistem tarafından mikrofondan indirildin. N dakika sonra mikrofona çıkabilirsin" yazar.
 - Süre dolmadan bir mikrofona oturursa (ör. eski uygulamayla) yeniden indirilir.
 - Bekleme kaydı sunucunun belleğinde tutulur, veritabanına yazılmaz; sunucu yeniden başlarsa bekleme erken biter.
-- Oda sahibi ve Patron koltuğundaki kişi alınmaz.
+- Oda sahibi, Patron koltuğundaki kişi ve onaylı ajans sahipleri (13 Ara 2026) hiçbir mikrofonda alınmaz; taçlı 1. koltuk dahil.
+- **Değişmez sahip kuralları** (15 Ara 2026): bu muafiyetler, "sahip 1. koltuğa gelince oradaki kişi Balkon'a değil boş mikrofona geçer" ve "kilitli mikrofonda kimse kalmaz" kuralları `server/api/test/sahip-kurallari.test.mjs` içinde her koltuk numarası için (1. koltuk dahil) korunur. Koltuk kodunu değiştiren bu testi kırarsa kural bozulmuş demektir; testi değil kodu düzelt. Sahiplerin yeni kalıcı kuralı da buraya eklenir.
 - Eski APK'lar dokunma bilgisi göndermediği için onlara hiç dokunulmaz.
 - Uygulama arka plana geçince telefon bunu hemen bildirir. Son bildirim "arka planda" diyorsa hareketsizlik süresi işlemeye devam eder.
 - Ayarlar: Canlı ayarlar › Oda sıralaması › Mikrofonda AFK: süre 60 dk, bekleme 15 dk; 0 yazılırsa kapanır.
