@@ -168,7 +168,7 @@ describe('Koltuk rengi', () => {
     const lav = (await ok(shop('', { kind: 'seat', name: 'Lavanta', price: 900, days: 0, look: { color: '#b9a7e0' } }), 'lavanta')).item;
     assert.match(lav.id, /^sc[0-9]+$/);
     await sleep(500);
-    assert.deepEqual((await seats()).find((x) => x.sku === lav.id), { sku: lav.id, kind: 'seat', name: 'Lavanta', price: 900, days: null, minVip: 0, look: { color: '#B9A7E0' } });
+    assert.deepEqual((await seats()).find((x) => x.sku === lav.id), { sku: lav.id, kind: 'seat', name: 'Lavanta', price: 900, days: null, minVip: 0, look: { color: '#B9A7E0' }, noGift: true });
     assert.equal((await refused(buy(lav.id, {}), 409)).code, 'update_required');
     await ok(buy(lav.id, { price: 900, days: 0 }), 'lavanta al');
     assert.equal(lastMeta(room).seatColor, lav.id);
