@@ -147,6 +147,9 @@ Kurallar:
   `409 tx_conflict`. Zaman aşımında aynı çağrıyı tekrar göndermek güvenlidir.
 - **`roundId`** bir oyuncunun turudur. `credit` yalnız bu oyuncunun, iade edilmemiş bahsi olan bir turuna yazılır. Bir
   turun kazançlarının toplamı o turun bahislerinin en çok 500 katı (ayar) olabilir.
+  **TingU:** bahsi olmayan bir turla gelen kazanç (oyunun bonusu, ör. Fishing Tycoon'un kurtarma kedisi; her TingU
+  oyunu için) o açılışta bu oyunda bahis varsa ödenir; o açılışın bütün kazançları bahislerinin en çok 500 katı.
+  Bahis yoksa `round_not_found` (15 Ara 2026).
 - **`rollback`**, `refTxId` bahsini tam geldiği yere (oyun jetonu, jeton) iade eder; yalnız o turda henüz hiç `credit`
   yoksa. Aynı bahis ikinci kez iade edilirse `ok` döner, bir şey kımıldamaz. Bilinmeyen bir `refTxId` için de `ok` döner
   ve o `txId` işaretlenir: o bahis sonradan gelirse `409 tx_rolled_back` ile reddedilir, jeton düşmez.
@@ -219,5 +222,7 @@ TingU calls our wallet its own way (its Backend Integration Guide); the money ru
   → `{ balance, orderId, incrId }` (`incrId` always grows).
 - `reimburse` (same fields, `amount > 0`): a known spend is given back once; a known win is a no-op; an unknown
   `orderId` is paid as a missed win when the round has a spend standing, else marked as a timed-out spend.
+- A win (`amount > 0`) on a round with no spend of its own (a game's bonus, any TingU game): paid when the player
+  spent in this game since its launch, all of that launch's wins at most its spends × the cap; else `round_not_found`.
 - Launch: the game's own address from the panel (or the provider's), with `{player}`, `{token}`, `{game}`, `{lang}`.
 - Avatar: `GAMES_AVATAR_URL` (env, one general picture; empty: none). No profile photo goes to the provider.

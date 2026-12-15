@@ -938,12 +938,16 @@ describe('API oyunları: TingU', () => {
     const [lot] = await q("SELECT channel FROM coin_lots WHERE user_id = $1 AND ref = 'gp:tingu:o-2'", [u.user.id]);
     assert.equal(lot.channel, 'oyun');
     assert.equal((await me(u.session)).coins, 2_600);
-    // The win of a round with no bet here, the cap, the funds.
-    await tno(tingu('balance', bal('o-3', '10', '99')), 400, 'round_not_found');
+    // A bonus on its own round (Fishing Tycoon's lucky cat, filled by the shots): paid when this launch has bets, under
+    // that launch's cap (its stakes × 500); a launch with no bet yet gets nothing.
+    assert.equal((await tok(tingu('balance', bal('o-3', '10', '99')))).balance, 2_610);
+    await tno(tingu('balance', bal('o-3b', '1000000', '98')), 400, 'win_limit');
     await tno(tingu('balance', bal('o-4', '-9000', '2')), 403, 'insufficient_funds');
     await tno(tingu('balance', bal('o-5', '-1.555', '2')), 400, 'bad_request');
-    // A room's round is its own: round 1 of room 5 is not round 1 of room 0.
-    await tno(tingu('balance', bal('o-6', '10', '1', { roomId: '5' })), 400, 'round_not_found');
+    // A room's round is its own: round 1 of room 5 is not round 1 of room 0 (a bonus round, paid like o-3).
+    assert.equal((await tok(tingu('balance', bal('o-6', '10', '1', { roomId: '5' })))).balance, 2_620);
+    await ok(launch(u.session, 'zeus'));
+    await tno(tingu('balance', bal('o-6b', '10', '97')), 400, 'round_not_found');
     // A player number nobody has, or a game they never opened.
     await tno(tingu('balance', { ...bal('o-7', '-1'), userId: '1000000001' }), 402, 'token_invalid');
     await tno(tingu('balance', { ...bal('o-8', '-1'), gameId: '20001' }), 402, 'token_invalid');
