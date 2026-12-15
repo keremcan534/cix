@@ -102,4 +102,11 @@ describe('iPhone denetimi', () => {
     assert.deepEqual(bad, []);
     assert.match(src('lib/live/verify.ts'), /import \{ AppState, Linking \} from 'react-native';/);
   });
+
+  test('iPhone: her odada mikrofon ilk açılınca bir kez kapatılıp açılır (oda değişince mik sessiz kalıyordu)', () => {
+    const lk = src('lib/livekit-engine.ts');
+    assert.match(lk, /if \(Platform\.OS !== 'ios' \|\| woken\.has\(r\)\) return;/);
+    assert.match(lk, /await track\.mute\(\);\s*if \(room === r && s\.publishing\) await track\.unmute\(\);/);
+    assert.match(lk, /cfg\.onMicStarted\?\.\(\);\s*void wakeMic\(r\);/);
+  });
 });

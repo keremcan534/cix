@@ -5,7 +5,7 @@
 // The AudioEngine calls are synchronous while joining is not: connect() updates the counters at once and joins
 // in the background (token from our API, then the room). Every async step checks that the room is
 // still the current one, so leaving or switching rooms mid-join never leaves a second connection open.
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import { ConnectionState, DisconnectReason, Room, RoomEvent, Track, VideoPresets, type LocalAudioTrack, type Participant } from 'livekit-client';
 
 import type { AudioEngine, DjMode, EngineStats } from '@/lib/audio-engine';
@@ -115,11 +115,31 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
     const p = r.localParticipant.permissions;
     return { canPublish: p?.canPublish !== false, canChat: p?.canPublishData !== false };
   };
+  // iPhone: the phone's voice engine is one for the whole app, and a mic turned off in the room just left (or on the way
+  // out of it) stayed off in it: in the next room the mic sent nothing until it was turned off and on again by hand
+  // (owners, 16 Dec 2026). The first time my mic starts in a room, it is turned off and on once here, as the hand did.
+  const woken = new WeakSet<Room>();
+  const wakeMic = async (r: Room) => {
+    if (Platform.OS !== 'ios' || woken.has(r)) return;
+    woken.add(r);
+    const track = r.localParticipant.getTrackPublication(Track.Source.Microphone)?.track;
+    if (!track || room !== r) return;
+    try {
+      await track.mute();
+      if (room === r && s.publishing) await track.unmute();
+    } catch (e) {
+      fail('Mikrofon', e);
+    }
+  };
   const setMic = (r: Room, on: boolean) => {
     if (r.state !== ConnectionState.Connected) return;
     // Voice muted by the server: asking LiveKit would only fail (and read as a missing phone permission).
     if (on && !grant(r).canPublish) return;
-    r.localParticipant.setMicrophoneEnabled(on, on ? capture() : undefined, on ? publishing() : undefined).then(() => void (on && cfg.onMicStarted?.()), (e) => {
+    r.localParticipant.setMicrophoneEnabled(on, on ? capture() : undefined, on ? publishing() : undefined).then(() => {
+      if (!on) return;
+      cfg.onMicStarted?.();
+      void wakeMic(r);
+    }, (e) => {
       // The phone said no to the microphone: the session shows "Mikrofon izni yok" and keeps the room playing.
       // The phone's WebRTC rejects with a plain object ({ name: 'SecurityError', message: 'Permission denied.' }), not an Error.
       if (micDenied(e)) tell(r, { type: 'mic_denied' });
