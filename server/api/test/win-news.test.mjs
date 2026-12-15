@@ -244,7 +244,7 @@ describe('Kazanç duyurusu: kimin göreceği', () => {
     await topUp(winner, 20_000);
   });
 
-  test('seviyesi düşük görmez; kazanan kendi bandını, onaylı ajans sahibi, yönetici ve moderatör seviyesiz görür', async () => {
+  test('seviyesi düşük görmez; kazanan kendi bandını, onaylı ajans sahibi ve yönetici seviyesiz görür; moderatör seviyeye bakılır', async () => {
     const low = await signUp('Seviyesiz İzleyici');
     const boss = await signUp('Ajans Patronu');
     const [ag] = await q("INSERT INTO agencies (code, name, level, status, owner_id) VALUES ($1, 'Duyuru Ajansı', 1, 'pending', $2) RETURNING id", [`W${rnd(4).toUpperCase()}`, boss.user.id]);
@@ -258,7 +258,7 @@ describe('Kazanç duyurusu: kimin göreceği', () => {
       assert.deepEqual(await lines.boss.wins(), [], 'onaysız ajansın sahibi sayılmaz');
       assert.equal((await lines.mine.wins()).length, 1, 'kazanan kendi bandını görür');
       assert.equal((await lines.admin.wins()).length, 1, 'yönetici');
-      assert.equal((await lines.mod.wins()).length, 1, 'moderatör');
+      assert.deepEqual(await lines.mod.wins(), [], 'moderatör seviyesiz görmez (sahipler: sadece adminler)');
       await q("UPDATE agencies SET status = 'approved' WHERE id = $1", [ag.id]);
       await send(winner, to);
       assert.equal((await lines.boss.wins()).length, 1, 'onaylı ajans sahibi');

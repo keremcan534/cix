@@ -15,8 +15,8 @@
 //
 // Who sees a win (owners, 15 Dec 2026): a Şanslı win only those at Cömertlik win_news_lucky_see_wealth (2) or Yankı
 // win_news_lucky_see_charm (2), a game win only those at Cömertlik / Yankı win_news_games_see_* (6); either is enough.
-// Always: the winner, an approved agency's owner and the app's staff (role admin or moderator; a room's own admins are
-// no staff). A launch has no level. Decided here, on the server, so an older app's line is held to it as well. The
+// Always: the winner, an approved agency's owner and an admin account (role admin; owners, 15 Dec 2026: "sadece
+// adminler": a moderator, a room's own admins and a Coins Bank need the level). A launch has no level. Decided here, on the server, so an older app's line is held to it as well. The
 // viewers' points are kept for LEVEL_MS (2 min) after a read, so a busy minute of wins reads the ledger once per person.
 //
 // No pacing here: the phones keep at most 6 waiting, skip one older than 30 s and merge one person's run of wins of the
@@ -84,14 +84,14 @@ async function pointsOf(ids) {
 
 /**
  * To the lines that asked for the wins whose owner is of `country`, in no block with `uid` (a launch: none) and, for a
- * win of `event.kind` with a level (winSeeLevel), at that level, the winner, an approved agency's owner or staff.
+ * win of `event.kind` with a level (winSeeLevel), at that level, the winner, an approved agency's owner or an admin.
  */
 async function deliver(event, country, uid = null) {
   const ids = winListeners();
   if (!ids.length) return 0;
   const need = winSeeLevel(event.kind, live());
   const r = await db.query(
-    `SELECT x.id, $4::boolean AND (u.role IN ('admin', 'moderator') OR EXISTS (SELECT 1 FROM agencies a WHERE a.owner_id = x.id AND a.status = 'approved')) AS exempt
+    `SELECT x.id, $4::boolean AND (u.role = 'admin' OR EXISTS (SELECT 1 FROM agencies a WHERE a.owner_id = x.id AND a.status = 'approved')) AS exempt
        FROM unnest($1::uuid[]) AS x(id) LEFT JOIN profile_extras p ON p.user_id = x.id LEFT JOIN users u ON u.id = x.id
       WHERE coalesce(p.country, 'TR') = $2
         AND ($3::uuid IS NULL OR NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker = x.id AND b.blocked = $3) OR (b.blocked = x.id AND b.blocker = $3)))`,

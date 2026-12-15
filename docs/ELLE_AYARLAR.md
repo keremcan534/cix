@@ -141,7 +141,7 @@ Panelde: Hediye ve mağaza › Hediyeler › Kazanç duyurusu.
 - Büyük Şanslı ve oyun kazançları ile patlayan oda roketleri bütün odalarda küçük bir bantla duyurulur. Test
   hesaplarının kazançları duyurulmaz. Odanın kendi Şanslı şeridi ayrıdır (Şanslı hediye ayarı › Duyuru çarpanı).
 - Görme seviyesi (15 Aralık 2026): Şanslı kazancını Cömertlik ya da Yankı 2, oyun kazancını 6 ve üstü görür; kazanan,
-  onaylı ajans sahipleri ve yönetici/moderatör hesapları seviyesiz görür. Roket bandında seviye yok.
+  onaylı ajans sahipleri ve yönetici (admin) hesapları seviyesiz görür; moderatörler seviyeye tabidir. Roket bandında seviye yok.
   Ayrıntı: [`HEDIYE_YONETIMI.md`](HEDIYE_YONETIMI.md) › Kazanç duyurusu.
 
 ## Global hediye (19 Kasım, Güncelleme 7 madde 12)
