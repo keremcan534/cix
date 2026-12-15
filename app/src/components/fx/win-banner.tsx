@@ -89,7 +89,7 @@ export function WinBanner({ news, win: w, top, still }: { news: WinNews; win: Wi
             <View style={s.innerLine} />
             {!still && <Animated.View style={[s.sweep, { transform: [{ translateX: sweepX }, { rotate: '18deg' }] }]} />}
             <Sparkles loop={loop} still={still} />
-            {w.from?.avatar ? <Photo uri={w.from.avatar} kind="face" style={s.avatar} /> : <View style={[s.avatar, s.noFace]}><Ionicons name="person" size={13} color="#E9E4FF" /></View>}
+            <Photo uri={w.from?.avatar || undefined} kind="face" style={s.avatar} />
             <View style={s.who}>
               <Text style={s.name} numberOfLines={1}>
                 {w.from?.name} kazandı!
@@ -188,7 +188,6 @@ const s = StyleSheet.create({
   spTM: { top: 1, left: '62%' },
   spBM: { bottom: 1, left: '20%' },
   avatar: { width: 28, height: 28, borderRadius: 14, borderWidth: 1, borderColor: GOLD },
-  noFace: { alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.12)' },
   who: { flexShrink: 1, minWidth: 0 },
   name: { color: '#FFFFFF', fontSize: 11.5, lineHeight: 14, fontWeight: '800' },
   what: { color: 'rgba(240,230,255,0.8)', fontSize: 10, lineHeight: 12, fontWeight: '600' },

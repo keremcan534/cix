@@ -191,7 +191,7 @@ export default function MyGuard() {
 function Face({ uri, size, ring = '#fff' }: { uri: string | null | undefined; size: number; ring?: string }) {
   return (
     <View style={{ width: size, height: size, borderRadius: size / 2, borderWidth: 3, borderColor: ring, overflow: 'hidden', backgroundColor: '#E9D5FF' }}>
-      {uri ? <Photo uri={uri} kind="face" style={{ width: '100%', height: '100%' }} /> : <Ionicons name="person" size={size * 0.55} color="#fff" style={{ alignSelf: 'center', marginTop: size * 0.2 }} />}
+      <Photo uri={uri ?? undefined} kind="face" style={{ width: '100%', height: '100%' }} />
     </View>
   );
 }

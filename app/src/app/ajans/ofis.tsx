@@ -599,8 +599,8 @@ function WeekStreamers({ c }: { c: Ctx }) {
 function Mono({ name, active, uri }: { name: string; active?: boolean; uri?: string | null }) {
   return (
     <View style={st.mono}>
-      {/* Her photo when the server sends one (it falls back to the initial while it can't load). */}
-      {uri ? <Avatar uri={uri} name={name} size={36} /> : <Text style={st.monoSmall}>{initialOf(name)}</Text>}
+      {/* Her photo, or the app's one placeholder for a person without one (components/photo NoFace). */}
+      <Avatar uri={uri ?? undefined} name={name} size={36} />
       {active !== undefined && <View style={[st.dot, { backgroundColor: active ? semantic.success : colors.border }]} />}
     </View>
   );
@@ -1125,7 +1125,6 @@ const st = tonedSheet({
   small: { color: colors.textDim, fontSize: 11.5, fontVariant: ['tabular-nums'] },
   value: { color: '#fff', fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
   mono: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.cardAlt },
-  monoSmall: { color: '#fff', fontSize: 15, fontFamily: fonts.displayBold },
   track: { height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.06)', overflow: 'hidden' },
   fill: { height: '100%', borderRadius: 3, backgroundColor: SERIES.own },
   dot: { position: 'absolute', right: -1, bottom: -1, width: 11, height: 11, borderRadius: 6, borderWidth: 2, borderColor: colors.card },

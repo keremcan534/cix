@@ -1,16 +1,16 @@
 // A person's or a room's picture with a fallback for when there is none, or when it can't be loaded (no blank
 // hole on the screen). Sample people and rooms carry no stock photos (no real people's faces): a face falls back
-// to a tinted disc with a person glyph, a cover to one of the app's own sea scenes, picked steadily from `seed`
+// to NoFace (the one look of a person without a photo, everywhere), a cover to one of the app's own sea scenes, picked steadily from `seed`
 // so the same room keeps the same picture.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Image, PixelRatio, Platform, StyleSheet, View, type ImageProps, type ImageStyle, type StyleProp } from 'react-native';
+import { Animated, Image, PixelRatio, Platform, StyleSheet, View, type ImageProps, type ImageStyle, type StyleProp, type ViewStyle } from 'react-native';
 
 import { SCENES } from '@/components/fx/scenes';
 import { failedTry, freshTry, retryAfter, showsImage, type ImageTry } from '@/lib/image-retry';
 import { smallPhoto } from '@/lib/small-photo';
 import { useSettings } from '@/store';
-import { useTheme } from '@/theme';
+import { tonedThemes, useTheme } from '@/theme';
 
 /** Whether a network picture fades in: not on iOS, where the load's end may never come (FadeImage). */
 export const FADES_IN = Platform.OS !== 'ios';
@@ -72,6 +72,30 @@ export function useImageRetry(uri: string | undefined) {
   return { show: showsImage(t, uri), key: `try-${cur.fails}`, onError: () => setT((p) => failedTry(p, uri)) };
 }
 
+/**
+ * The one look of a person with no photo (or one that can't load), on every screen (owners, 15 Dec 2026: "çok farklı
+ * gösteriyor her yerde": a pink bust on the profile cover, pink in the chat header, turquoise in the room). A dark disc
+ * with the person glyph centred at half its size, in the dark scheme's colours whatever the screen's scheme and in my
+ * tone (pink, or blue for an Erkek account), like every other accent I see. The caller's style gives its size and shape
+ * (borderRadius); without a number for its size it measures itself.
+ */
+export function NoFace({ size, style }: { size?: number; style?: StyleProp<ViewStyle> }) {
+  const { tone } = useTheme();
+  const dark = tonedThemes[tone].dark;
+  const flat = StyleSheet.flatten(style) ?? {};
+  const given = size ?? (typeof flat.width === 'number' ? flat.width : typeof flat.height === 'number' ? flat.height : undefined);
+  const [measured, setMeasured] = useState(0);
+  const side = given ?? measured;
+  return (
+    <View
+      style={[{ alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }, style, { backgroundColor: dark.colors.cardAlt }]}
+      onLayout={given === undefined ? (e) => setMeasured(Math.min(e.nativeEvent.layout.width, e.nativeEvent.layout.height)) : undefined}
+    >
+      {side > 0 && <Ionicons name="person" size={Math.max(12, Math.round(side * 0.5))} color={dark.semantic.actionText} />}
+    </View>
+  );
+}
+
 const COVERS = Object.values(SCENES).map((s) => s.photo);
 const FILL = { width: '100%', height: '100%' } as const;
 
@@ -86,7 +110,6 @@ const pick = (seed = '') => {
 type Props = Omit<ImageProps, 'source' | 'style'> & { uri?: string; kind: 'face' | 'cover'; seed?: string; style?: StyleProp<ImageStyle> };
 
 export function Photo({ uri, kind, seed, style, onError, ...rest }: Props) {
-  const { colors, semantic } = useTheme();
   // An address that failed to load shows the fallback while it waits for its next try, and for good after the last.
   const img = useImageRetry(uri);
   const flat = StyleSheet.flatten(style) ?? {};
@@ -107,10 +130,5 @@ export function Photo({ uri, kind, seed, style, onError, ...rest }: Props) {
   // A bundled picture brings its own size (a whole screen wide): it fills the box it is given instead, or a box sized
   // by flex alone (the mini room card's cover) would spill out of its frame.
   if (kind === 'cover') return <Image source={pick(seed)} style={[FILL, style]} resizeMode="cover" {...rest} />;
-  const side = typeof flat.width === 'number' ? flat.width : typeof flat.height === 'number' ? flat.height : 40;
-  return (
-    <View style={[style as object, { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.cardAlt, overflow: 'hidden' }]}>
-      <Ionicons name="person" size={Math.max(14, Math.round(side * 0.5))} color={semantic.actionText} />
-    </View>
-  );
+  return <NoFace style={style as StyleProp<ViewStyle>} />;
 }

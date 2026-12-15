@@ -608,7 +608,7 @@ export function Face({ uri, size, ring = GOLD, style }: { uri: string | null | u
   const { glass } = useTheme();
   return (
     <View style={[{ width: size, height: size, borderRadius: size / 2, borderWidth: 2, borderColor: ring, overflow: 'hidden', backgroundColor: glass.well }, style]}>
-      {uri ? <Photo uri={uri} kind="face" style={{ width: '100%', height: '100%' }} /> : <Ionicons name="person" size={size * 0.55} color={glass.plum} style={{ alignSelf: 'center', marginTop: size * 0.2 }} />}
+      <Photo uri={uri ?? undefined} kind="face" style={{ width: '100%', height: '100%' }} />
     </View>
   );
 }

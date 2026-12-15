@@ -79,13 +79,7 @@ export function MatchLobby({ avatar, waiting, status, still, gate, rights, busy,
                   <Radar on={waiting} still={still} />
                   <LinearGradient colors={['#E11D9B', '#F6BD60', '#FF5FA2']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.ring}>
                     <View style={s.ringInner}>
-                      {avatar ? (
-                        <Photo uri={avatar} kind="face" seed="me" style={s.face} />
-                      ) : (
-                        <View style={[s.face, s.noFace]}>
-                          <Ionicons name="person" size={72} color="#F2B5D0" />
-                        </View>
-                      )}
+                      <Photo uri={avatar || undefined} kind="face" seed="me" style={s.face} />
                     </View>
                   </LinearGradient>
                   <LinearGradient colors={['#E0259B', '#A80F6E']} style={s.crown}>
@@ -337,7 +331,6 @@ const s = StyleSheet.create({
   ring: { width: RING, height: RING, borderRadius: RING / 2, padding: 5, boxShadow: '0 6px 22px rgba(225,29,155,0.3)' },
   ringInner: { flex: 1, borderRadius: RING / 2, padding: 3, backgroundColor: '#FFF7F2' },
   face: { width: '100%', height: '100%', borderRadius: RING / 2 },
-  noFace: { alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFE9F3' },
   crown: { position: 'absolute', right: 4, bottom: 4, width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#F6BD60' },
   radar: { position: 'absolute', width: RING, height: RING, borderRadius: RING / 2, borderWidth: 2, borderColor: '#F0468E' },
   waves: { flexDirection: 'row', alignItems: 'center', gap: 6 },

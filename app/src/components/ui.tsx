@@ -10,7 +10,6 @@ import { vipTier } from '@/data/economy';
 import { charmTier } from '@/data/charm';
 import { wealthTier, type LevelTier } from '@/data/wealth';
 import { tierFor, tiersOf } from '@/lib/levels-live-core';
-import { initialOf } from '@/lib/emoji-text';
 import { useLevels } from '@/lib/live/levels-live';
 import { AnimatedFrame, FRAME_LOOKS, type FrameFx } from '@/components/fx/frames';
 import { goBack } from '@/lib/nav';
@@ -22,7 +21,7 @@ import { useSettings } from '@/store';
 import { fonts, makeStyles, useTheme } from '@/theme';
 import { Icon3D } from '@/components/Icon3D';
 import { Art } from '@/components/Art';
-import { FadeImage, useImageRetry } from '@/components/photo';
+import { FadeImage, NoFace, useImageRetry } from '@/components/photo';
 import { RollingNumber } from '@/components/fx/rolling-number';
 import { MarkLayer } from '@/components/profile-mark';
 import { VIP_LEVEL_ART } from '@/components/vip/level-art';
@@ -30,23 +29,19 @@ import { WealthPlate } from '@/components/wealth-art';
 import { LEVEL_ART_TOP, levelArtFor } from '@/lib/vip-screen';
 
 /** Drawn again only when its own values change: a list, a room or a sheet holds dozens of them. */
-export const Avatar = memo(function Avatar({ uri, size = 44, online, ring, name }: { uri?: string; size?: number; online?: boolean; ring?: boolean; name?: string }) {
+// `name` is kept for callers but no longer drawn: a person without a photo looks the same everywhere (NoFace), not an
+// initial on some screens and a glyph on others (owners, 15 Dec 2026).
+export const Avatar = memo(function Avatar({ uri, size = 44, online, ring }: { uri?: string; size?: number; online?: boolean; ring?: boolean; name?: string }) {
   const { colors, semantic, gradient } = useTheme();
   // A photo that can't be loaded counts as none (no blank disc) while it waits to be tried again (components/photo
   // useImageRetry), and for good after the last try; a new address starts over.
   const img = useImageRetry(uri);
-  // No photo (sample people carry none): a tinted disc with the name's initial, or a person glyph.
+  // No photo (sample people carry none): the one placeholder of the app (components/photo NoFace).
   const face = (style: object) =>
     uri && img.show ? (
       <FadeImage key={img.key} source={{ uri: smallPhoto(uri, size, PixelRatio.get()) }} style={style} onError={img.onError} />
     ) : (
-      <View style={[style, { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.cardAlt }]}>
-        {name?.trim() ? (
-          <Text style={{ color: semantic.actionText, fontSize: Math.round(size * 0.42), fontWeight: '800' }}>{initialOf(name)}</Text>
-        ) : (
-          <Ionicons name="person" size={Math.round(size * 0.5)} color={semantic.actionText} />
-        )}
-      </View>
+      <NoFace size={ring ? size - 8 : size} style={style} />
     );
   return (
     <View style={{ width: size, height: size }}>
@@ -283,15 +278,10 @@ export function Header({ title, right, onBack }: { title: string; right?: ReactN
 
 /** The photo, or the person glyph Avatar shows when there is none (new users have no photo yet). */
 function FaceImage({ uri, size, style }: { uri?: string; size: number; style: object }) {
-  const { colors, semantic } = useTheme();
   // A photo that can't be loaded counts as none while it waits to be tried again, as in Avatar.
   const img = useImageRetry(uri);
   if (uri && img.show) return <FadeImage key={img.key} source={{ uri: smallPhoto(uri, size, PixelRatio.get()) }} style={style} onError={img.onError} />;
-  return (
-    <View style={[style, { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.cardAlt }]}>
-      <Ionicons name="person" size={Math.round(size * 0.5)} color={semantic.actionText} />
-    </View>
-  );
+  return <NoFace size={size} style={style} />;
 }
 
 /** Avatar with the nobility (VIP) frame color, if any. */
