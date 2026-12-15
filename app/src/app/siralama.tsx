@@ -24,23 +24,32 @@ import { rankOfServer } from '@/components/rank/use-rank-look';
 import { userById } from '@/data/mock';
 import { BrandLoader } from '@/components/fx/brand-loader';
 import { compact } from '@/lib/compact';
+import { FamilyEmblem } from '@/components/family-ui';
+import * as fam from '@/lib/live/family';
 
-/** Boards the server ranks in a live build: gift totals, agency income, open rooms, and Oda XP (server/api/room-xp.mjs). */
-const LIVE_BOARDS: Board[] = ['zengin', 'yayinci', 'ajans', 'oda', 'odaxp'];
+/**
+ * Boards the server ranks in a live build: gift totals, agency income, open rooms, Oda XP (server/api/room-xp.mjs) and,
+ * last (the owners, 15 Dec 2026), the families (family-compete.mjs: the week's or month's prestige; with Aile rekabeti
+ * off, the week's families by gifts from GET /api/families).
+ */
+const LIVE_BOARDS: Board[] = ['zengin', 'yayinci', 'ajans', 'oda', 'odaxp', 'aile'];
 type Period = 'daily' | 'weekly' | 'monthly';
 const PERIOD_KEYS: Period[] = ['daily', 'weekly', 'monthly'];
 
-type Board = 'zengin' | 'yayinci' | 'oda' | 'ajans' | 'odaxp';
-type Unit = 'coin' | 'diamond' | 'people' | 'xp';
+type Board = 'zengin' | 'yayinci' | 'oda' | 'ajans' | 'odaxp' | 'aile';
+type Unit = 'coin' | 'diamond' | 'people' | 'xp' | 'prestige';
+/** Aileler: weekly and monthly only (the family boards have no day). */
+const FAMILY_PERIODS: Period[] = ['weekly', 'monthly'];
 const BOARDS: { key: Board; label: string; emoji: string; art?: ArtName; unit: Unit; how: string }[] = [
   { key: 'zengin', label: 'Cömertler', emoji: '💰', art: 'siralama-zenginler', unit: 'coin', how: 'Geçerli hediye harcaması' },
   { key: 'yayinci', label: 'Yayıncılar', emoji: '🎙️', art: 'siralama-yayincilar', unit: 'diamond', how: 'Alınan geçerli hediyeler (elmas)' },
   { key: 'oda', label: 'Odalar', emoji: '🔥', art: 'siralama-odalar', unit: 'people', how: 'Tekil katılımcı' },
   { key: 'ajans', label: 'Ajanslar', emoji: '🏢', art: 'siralama-ajanslar', unit: 'diamond', how: 'Ajans yayıncılarının toplam geçerli kazancı' },
   { key: 'odaxp', label: 'Oda XP', emoji: '⭐', art: 'siralama-oda-xp', unit: 'xp', how: 'Doğrulanmış oda deneyim puanı' },
+  { key: 'aile', label: 'Aileler', emoji: '🏠', art: 'oda-ailem', unit: 'prestige', how: 'Aile prestiji' },
 ];
 
-type Row = { id: string; name: string; avatar: string; score: number; user?: User; roomId?: string };
+type Row = { id: string; name: string; avatar: string; score: number; user?: User; roomId?: string; family?: { emblem: string; color: string } };
 
 export default function Leaderboard() {
   const styles = useStyles();
@@ -48,20 +57,37 @@ export default function Leaderboard() {
   // An Odalar banner opens its own board and period (?board=ajans&period=weekly).
   const params = useLocalSearchParams<{ board?: string; period?: string }>();
   const [board, setBoard] = useState<Board>(() => BOARDS.find((b) => b.key === params.board)?.key ?? 'zengin');
-  const [period, setPeriod] = useState<Period>(() => PERIOD_KEYS.find((p) => p === params.period) ?? 'daily');
+  const [picked, setPeriod] = useState<Period>(() => PERIOD_KEYS.find((p) => p === params.period) ?? 'daily');
   const live = liveMode();
-  const boards = live ? BOARDS.filter((b) => LIVE_BOARDS.includes(b.key)) : BOARDS;
+  // Aileler is a live board only (the demo has no families' week).
+  const boards = live ? BOARDS.filter((b) => LIVE_BOARDS.includes(b.key)) : BOARDS.filter((b) => b.key !== 'aile');
+  const periodKeys = board === 'aile' ? FAMILY_PERIODS : PERIOD_KEYS;
+  const period: Period = periodKeys.includes(picked) ? picked : 'weekly';
   const info = BOARDS.find((b) => b.key === board)!;
   // Live: the room list (read every 6 s) only for the Odalar board, the one that shows it.
   const serverRooms = useServerRooms(live && board === 'oda');
   // Live: gift rankings come from the server (null while loading or when it can't be reached).
   // The answer is kept with the board and period it is for, so a tab change shows "loading" until its own answer.
   const key = `${board}:${period}`;
+  // Aileler: rows and their unit (prestige; coins in the fallback list), kept with the period they are for.
+  const [families, setFamilies] = useState<{ key: string; rows: Row[] | null; unit: Unit } | null>(null);
   const [answer, setAnswer] = useState<{ key: string; rows: (RankingRow | AgencyRankingRow | RoomXpRow)[] | null } | null>(null);
-  const serverRows = answer?.key === key ? answer.rows : null;
-  const rankError = answer?.key === key && answer.rows === null;
+  const familyAnswer = board === 'aile' && families?.key === key ? families : null;
+  const serverRows = board === 'aile' ? (familyAnswer ? (familyAnswer.rows ?? []) : null) : answer?.key === key ? answer.rows : null;
+  const rankError = board === 'aile' ? familyAnswer?.rows === null : answer?.key === key && answer.rows === null;
   useEffect(() => {
-    if (!live || board === 'oda') return;
+    if (!live || board !== 'aile') return;
+    let alive = true;
+    const k = `aile:${period}`;
+    familyRows(period)
+      .then((r) => alive && setFamilies({ key: k, ...r }))
+      .catch(() => alive && setFamilies({ key: k, rows: null, unit: 'prestige' }));
+    return () => {
+      alive = false;
+    };
+  }, [live, board, period]);
+  useEffect(() => {
+    if (!live || board === 'oda' || board === 'aile') return;
     let alive = true;
     const p = period === 'daily' ? 'day' : period === 'weekly' ? 'week' : 'month';
     (board === 'ajans' ? agencyRankings(p) : board === 'odaxp' ? roomXpRankings(p) : rankings(board === 'zengin' ? 'wealth' : 'charm', p))
@@ -71,13 +97,15 @@ export default function Leaderboard() {
       alive = false;
     };
   }, [live, board, period]);
-  const unit = info.unit;
+  const unit: Unit = familyAnswer?.unit ?? info.unit;
   const mult = period === 'monthly' ? 4 : 1;
 
   const liveRows = (): Row[] =>
-    board === 'oda'
+    board === 'aile'
+      ? (familyAnswer?.rows ?? [])
+      : board === 'oda'
       ? [...serverRooms].sort((a, b) => b.listeners - a.listeners).map((r) => ({ id: r.id, name: r.title, avatar: r.cover, score: r.listeners, roomId: r.id }))
-      : (serverRows ?? []).map((r) => {
+      : ((serverRows ?? []) as (RankingRow | AgencyRankingRow | RoomXpRow)[]).map((r) => {
           if ('agency' in r) return { id: r.agency.id, name: r.agency.name, avatar: r.agency.avatarUrl ?? '', score: r.score };
           if ('room' in r) {
             const room = roomOf(r.room);
@@ -100,9 +128,12 @@ export default function Leaderboard() {
             .map((r) => ({ id: r.id, name: `${r.title} · LV${r.level ?? 1}`, avatar: r.cover, score: (r.level ?? 1) * 1_750 * mult, roomId: r.id }))
         : board === 'ajans'
           ? AGENCIES.filter((a) => a.status === 'active').map((a, i) => ({ id: a.id, name: `${a.logo} ${a.name}`, avatar: USERS[i].avatar, score: (a.hosts * 9_100 + i * 311) * mult * (period === 'daily' ? 1 : 6) }))
-          : LEADERBOARDS[board][period === 'monthly' ? 'weekly' : period].map((r) => ({ id: r.user.id, name: r.user.name, avatar: r.user.avatar, score: r.score * mult, user: r.user }));
+          : board === 'aile'
+            ? []
+            : LEADERBOARDS[board][period === 'monthly' ? 'weekly' : period].map((r) => ({ id: r.user.id, name: r.user.name, avatar: r.user.avatar, score: r.score * mult, user: r.user }));
 
-  const open = (r: Row) => (r.roomId ? router.push(`/oda/${r.roomId}`) : r.user ? router.push(`/kullanici/${r.id}`) : undefined);
+  const open = (r: Row) =>
+    r.family ? router.push(`/aile?id=${encodeURIComponent(r.id)}`) : r.roomId ? router.push(`/oda/${r.roomId}`) : r.user ? router.push(`/kullanici/${r.id}`) : undefined;
   const first = rows[0];
   // Rütbe rozeti beside the people's names (their looks; rooms and agencies wear none). Ranking points are untouched.
   const peopleIds = live ? rows.flatMap((r) => (r.user && !r.roomId ? [toServer(r.id)].filter((x): x is string => !!x) : [])) : [];
@@ -141,7 +172,7 @@ export default function Leaderboard() {
 
       {/* The five boards in one row, as in the design (a narrow phone scrolls them). */}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0 }} contentContainerStyle={styles.tabs}>
-        {boards.map((b) => {
+        {boards.filter((b) => b.key !== 'aile').map((b) => {
           const on = board === b.key;
           return (
             <Pressable key={b.key} onPress={() => setBoard(b.key)} hitSlop={{ top: 5, bottom: 5 }} style={[styles.tab, on && styles.tabActive]} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={b.label}>
@@ -157,11 +188,25 @@ export default function Leaderboard() {
             <Text style={[styles.tabText, { fontSize: tabFont }]}>💗 Çiftler</Text>
           </Pressable>
         )}
+        {/* Aileler last, after Çiftler (the owners, 15 Dec 2026). */}
+        {boards
+          .filter((b) => b.key === 'aile')
+          .map((b) => {
+            const on = board === b.key;
+            return (
+              <Pressable key={b.key} onPress={() => setBoard(b.key)} hitSlop={{ top: 5, bottom: 5 }} style={[styles.tab, on && styles.tabActive]} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={b.label}>
+                {on && <LinearGradient colors={['#F02AAE', '#B8127F']} start={{ x: 0.3, y: 0 }} end={{ x: 0.7, y: 1 }} style={[FILL, { borderRadius: 999 }]} />}
+                {b.art && <Art name={b.art} size={Math.round(tabFont + 5)} />}
+                <Text style={[styles.tabText, { fontSize: tabFont }]}>{b.label}</Text>
+              </Pressable>
+            );
+          })}
       </ScrollView>
       {/* A live build's Odalar board is the people in each room now: no period to pick (lib/leaderboard-caption). */}
-      {showsPeriods(live, board) && (
+      {/* Aileler with Aile rekabeti off is the week's list only: no month to pick. */}
+      {showsPeriods(live, board) && !(board === 'aile' && unit === 'coin') && (
         <View style={styles.periods}>
-          {PERIOD_KEYS.map((p) => {
+          {periodKeys.map((p) => {
             const on = period === p;
             return (
               <Pressable key={p} onPress={() => setPeriod(p)} hitSlop={{ top: 10, bottom: 10, left: 12, right: 12 }} style={styles.periodItem} accessibilityRole="tab" accessibilityState={{ selected: on }}>
@@ -173,7 +218,7 @@ export default function Leaderboard() {
         </View>
       )}
       <Text style={styles.how}>
-        {boardCaption(live, board, info.how, period)}
+        {board === 'aile' ? familyCaption(period, unit) : boardCaption(live, board, info.how, period)}
       </Text>
 
       <FlatList
@@ -191,7 +236,13 @@ export default function Leaderboard() {
                 </View>
                 <View style={[styles.place, { top: cardH * 0.4144 - face / 2 - 5 }]}>
                   <View style={[styles.goldRing, { borderRadius: face / 2 + 5 }]}>
-                    <Photo uri={first.avatar} kind="face" seed={first.roomId} style={{ width: face, height: face, borderRadius: face / 2 }} />
+                    {first.family ? (
+                      <View style={{ width: face, height: face, borderRadius: face / 2, alignItems: 'center', justifyContent: 'center' }}>
+                        <FamilyEmblem emblem={first.family.emblem} color={first.family.color} size={Math.round(face * 0.7)} />
+                      </View>
+                    ) : (
+                      <Photo uri={first.avatar} kind="face" seed={first.roomId} style={{ width: face, height: face, borderRadius: face / 2 }} />
+                    )}
                   </View>
                 </View>
                 <View style={[styles.place, { top: cardH * 0.61 }]}>
@@ -216,7 +267,7 @@ export default function Leaderboard() {
                   <BrandLoader size={26} />
                 ) : (
                   <Text style={[styles.how, { marginTop: 0, marginBottom: 0 }]}>
-                    {rankError ? 'Sıralama şu an yüklenemedi. Biraz sonra tekrar dene.' : board === 'oda' ? 'Şu an açık oda yok.' : board === 'odaxp' ? 'Bu dönemde henüz XP kazanan oda yok. Odada gönderilen hediyeler odanın XP’si olur.' : 'Bu dönemde henüz kimse yok. İlk hediyeyi sen gönder!'}
+                    {rankError ? 'Sıralama şu an yüklenemedi. Biraz sonra tekrar dene.' : board === 'oda' ? 'Şu an açık oda yok.' : board === 'odaxp' ? 'Bu dönemde henüz XP kazanan oda yok. Odada gönderilen hediyeler odanın XP’si olur.' : board === 'aile' ? 'Bu dönemde henüz sıralamada aile yok.' : 'Bu dönemde henüz kimse yok. İlk hediyeyi sen gönder!'}
                   </Text>
                 )}
               </View>
@@ -228,7 +279,15 @@ export default function Leaderboard() {
           return (
             <Pressable style={[styles.row, place <= 3 && styles.rowTop]} onPress={() => open(item)} accessibilityRole="button" accessibilityLabel={`${place}. ${item.name}`}>
               {place <= 3 ? <Art name={place === 2 ? 'derece-2' : 'derece-3'} size={26} /> : <Text style={styles.rank}>{place}</Text>}
-              {item.roomId ? <Photo uri={item.avatar} kind="cover" seed={item.roomId} style={{ width: 42, height: 42, borderRadius: 12 }} /> : <Avatar uri={item.avatar} size={42} />}
+              {item.family ? (
+                <View style={{ width: 42, height: 42, alignItems: 'center', justifyContent: 'center' }}>
+                  <FamilyEmblem emblem={item.family.emblem} color={item.family.color} size={34} />
+                </View>
+              ) : item.roomId ? (
+                <Photo uri={item.avatar} kind="cover" seed={item.roomId} style={{ width: 42, height: 42, borderRadius: 12 }} />
+              ) : (
+                <Avatar uri={item.avatar} size={42} />
+              )}
               <Text style={[styles.name, { flexShrink: 1 }]} numberOfLines={1}>
                 {item.name}
               </Text>
@@ -240,6 +299,26 @@ export default function Leaderboard() {
       />
     </SafeAreaView>
   );
+}
+
+/**
+ * Aileler's rows: the prestige board (week or month) with Aile rekabeti on; with it off (or an older server) the week's
+ * families by their members' gifts, as Aile › Keşfet › Haftanın lists them (no month there: the week).
+ */
+async function familyRows(period: Period): Promise<{ rows: Row[]; unit: Unit }> {
+  const r = await fam.rankings(period === 'monthly' ? 'month' : 'week');
+  if (r.on) return { unit: 'prestige', rows: r.rows.map((x) => ({ id: x.id, name: x.name, avatar: '', score: x.value, family: { emblem: x.emblem, color: x.color } })) };
+  const list = await fam.families('', 'weekly');
+  return {
+    unit: 'coin',
+    rows: [...list.families].sort((a, b) => b.weekly - a.weekly).map((f) => ({ id: f.id, name: f.name, avatar: '', score: f.weekly, family: { emblem: f.emblem, color: f.color } })),
+  };
+}
+
+/** The line under Aileler. */
+function familyCaption(period: Period, unit: Unit) {
+  if (unit === 'coin') return 'Bu hafta · Ölçüt: Üyelerin bu haftaki geçerli hediyeleri';
+  return `${period === 'monthly' ? 'Bu ay' : 'Bu hafta'} · Ölçüt: Aile prestiji (aktif üyeler, görevler, oda, sohbet, devamlılık ve hediyeler)`;
 }
 
 /** The screen's night, top to bottom (sampled from the design), and where each colour sits. */
@@ -264,7 +343,7 @@ function Score({ unit, n, big }: { unit: Unit; n: number; big?: boolean }) {
       {unit === 'diamond' && <Icon3D name="diamond" size={size} />}
       {unit === 'people' && <Ionicons name="people" size={size - 2} color="rgba(255,255,255,0.75)" />}
       <Text style={[styles.score, big && styles.scoreBig]}>
-        {compact(n)}
+        {unit === 'prestige' ? fam.boardValue('week', n) : compact(n)}
         {unit === 'xp' ? ' XP' : ''}
       </Text>
     </View>

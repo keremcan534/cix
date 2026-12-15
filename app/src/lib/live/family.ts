@@ -512,11 +512,36 @@ export type FamilyOverview = {
   checkedIn: boolean;
   /** Birlikte oynuyor: the other members online now, and the open room each one is in (null: none). Older server: missing. */
   online?: (Short & { room: { id: string; title: string } | null })[];
+  /** Everyone online beside me (online lists the first 20). Older server: missing. */
+  onlineCount?: number;
 };
 export async function overview(): Promise<FamilyOverview> {
   const r = await api.apiRequest<FamilyOverview>('GET', '/api/family/overview');
   for (const x of [...r.highlights, ...r.pairs.flatMap((p) => [p.a, p.b])]) if (x) know({ ...x, gender: null });
   return r;
+}
+/** A member in Aile's "çevrim içi" window: online (room: the open room they are in, or null) or offline (lastSeenAt). */
+export type PresenceMember = Short & { room: { id: string; title: string } | null; lastSeenAt: string | null };
+/**
+ * GET /api/family/presence: my family's other members, online first, then offline with when each was last on (null:
+ * hidden by their privacy or mine). Malformed rows are dropped; null: an older server (404), the caller falls back.
+ */
+export async function presence(): Promise<{ online: PresenceMember[]; offline: PresenceMember[] } | null> {
+  const r = await api.apiRequest<Obj>('GET', '/api/family/presence').catch((e: unknown) => {
+    if ((e as { status?: number })?.status === 404) return null;
+    throw e;
+  });
+  if (!r || typeof r !== 'object') return null;
+  const member = (x: Obj): PresenceMember | null => {
+    if (typeof x.id !== 'string') return null;
+    const at = x.room && typeof x.room === 'object' ? (x.room as Obj) : null;
+    const room = at && typeof at.id === 'string' ? { id: at.id, title: str(at.title) } : null;
+    const m = { id: x.id, name: str(x.name), avatarUrl: typeof x.avatarUrl === 'string' ? x.avatarUrl : null, room, lastSeenAt: typeof x.lastSeenAt === 'string' ? x.lastSeenAt : null };
+    know({ id: m.id, name: m.name, avatarUrl: m.avatarUrl, gender: null });
+    return m;
+  };
+  const list = (v: unknown) => objs(v).map(member).filter((x): x is PresenceMember => !!x);
+  return { online: list(r.online), offline: list(r.offline).map((x) => ({ ...x, room: null })) };
 }
 export const checkIn = () => api.apiRequest<{ checkedIn: true }>('POST', '/api/family/checkin', {});
 

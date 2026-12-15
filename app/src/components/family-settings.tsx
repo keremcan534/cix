@@ -229,6 +229,10 @@ function SettingsBody({ d, setD, load, categories }: { d: fam.FamilyDetail; setD
                   )}
                 </View>
               </View>
+              {/* The cover's size (COVER here; the server takes JPEG, PNG or WEBP up to 2 MB, media.mjs familycover). */}
+              <Text style={styles.dim}>
+                Önerilen ölçü {COVER.width} × {COVER.height} piksel (yatay, 16:9). JPEG, PNG ya da WEBP, en çok 2 MB. Seçtiğin fotoğraf bu orana kırpılır; aile sayfasında kenarları biraz kesilebilir, önemli kısmı ortada tut.
+              </Text>
               <Text style={styles.label}>Arma</Text>
               <View style={styles.chips}>
                 {FAMILY_EMBLEMS.map((e) => (

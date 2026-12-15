@@ -211,12 +211,43 @@ describe('Aile görevleri ve sandıklar', () => {
     const o = await overview(lead.session);
     assert.ok(o.online.some((x) => x.id === member.user.id && x.room === null));
     assert.ok(!o.online.some((x) => x.id === lead.user.id));
+    assert.equal(o.onlineCount, o.online.length, 'çevrim içi sayısı');
 
     const [st] = await call('POST', '/api/report', { type: 'family', id: String(family.id), reason: 'Uygunsuz ad' }, other.session);
     assert.equal(st, 200, 'aile şikâyet edilebilir');
   });
 });
 
+
+describe('Aile üyeleri penceresi (GET /api/family/presence)', () => {
+  test('çevrim içi üyeler üstte, çevrim dışılar son görülmeyle; gizlilik ayarları geçerli; ailesiz 403', async () => {
+    const { family, lead, member } = await familyOf('Pencere');
+    const away = await signUp('Pencere Uzak');
+    const hidden = await signUp('Pencere Gizli');
+    for (const x of [away, hidden]) assert.deepEqual(await ok(call('POST', '/api/family/join', { id: family.id }, x.session), 'katıl'), { joined: true });
+    const awaySince = (u, interval) => h.sql.query(`UPDATE sessions SET last_seen_at = now() - interval '${interval}' WHERE user_id = $1`, [u.user.id]);
+    await awaySince(away, '2 hours');
+    await awaySince(hidden, '3 hours');
+
+    let p = await ok(call('GET', '/api/family/presence', null, lead.session), 'pencere');
+    assert.deepEqual(p.online.map((x) => [x.id, x.room]), [[member.user.id, null]], 'çevrim içi üye');
+    assert.deepEqual(p.offline.map((x) => x.id), [away.user.id, hidden.user.id], 'çevrim dışılar en son görülen önce');
+    assert.ok(p.offline.every((x) => x.lastSeenAt), 'son görülme');
+    assert.ok(!p.online.concat(p.offline).some((x) => x.id === lead.user.id), 'kendim yokum');
+
+    await ok(call('PATCH', '/api/me/privacy', { showLastSeen: false }, hidden.session), 'son görülme gizli');
+    await awaySince(hidden, '3 hours'); // the request above was a visit
+    p = await ok(call('GET', '/api/family/presence', null, lead.session), 'pencere');
+    assert.equal(p.offline.find((x) => x.id === hidden.user.id).lastSeenAt, null, 'gizli son görülme gösterilmez');
+    await ok(call('PATCH', '/api/me/privacy', { showOnline: false }, member.session), 'çevrim içi gizli');
+    p = await ok(call('GET', '/api/family/presence', null, lead.session), 'pencere');
+    assert.equal(p.online.length, 0);
+    assert.equal(p.offline.find((x) => x.id === member.user.id).lastSeenAt, null, 'çevrim içi gizli: zaman da yok');
+
+    const loner = await signUp('Pencere Ailesiz');
+    assert.equal((await call('GET', '/api/family/presence', null, loner.session))[0], 403);
+  });
+});
 
 describe('Aile kuralları panelden (Canlı ayarlar)', () => {
   test('görev puanı ve hedefi, sandığın hedefi, jetonu ve katkı sınırı, tema seviyesi', async () => {
