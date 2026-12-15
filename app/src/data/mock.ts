@@ -12,6 +12,8 @@ export type User = {
   city: string;
   distanceKm: number;
   avatar: string;
+  /** Kapak resmi: the wide picture at the top of the profile; none set, the profile photo is shown there. */
+  cover?: string;
   verified: boolean;
   vip?: boolean;
   bio: string;

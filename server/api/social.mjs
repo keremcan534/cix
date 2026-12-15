@@ -1,6 +1,6 @@
 // Profiles, follows, blocks, reports and account deletion.
 //
-//   PATCH  /api/me      { name?, username?, gender?, birthDate?, city?, bio?, interests?, avatarUrl? } → { user }
+//   PATCH  /api/me      { name?, username?, gender?, birthDate?, city?, bio?, interests?, avatarUrl?, coverUrl? } → { user }
 //   DELETE /api/me                                        → { deleted: true }
 //   GET    /api/user?id=&visit=1                          → { user }  (public profile + counts (oneWay: Takipçi / Takip without friends) + relation; visit=1 from the profile screen records a visit;
 //                                                                       levels, friends, gifts, staff, extras and album: profiles.mjs;
@@ -183,7 +183,7 @@ export async function eraseAccount(c, id, phone) {
     await c.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [id]);
     await c.query(
       `UPDATE users SET name = 'Silinmiş hesap', username = NULL, gender = NULL, birth_date = NULL, city = NULL, bio = '',
-         interests = '{}', avatar_url = NULL, voice_url = NULL, voice_ms = NULL, voice_at = NULL, device_key_hash = NULL, phone = NULL, equipped = '{}',
+         interests = '{}', avatar_url = NULL, cover_url = NULL, voice_url = NULL, voice_ms = NULL, voice_at = NULL, device_key_hash = NULL, phone = NULL, equipped = '{}',
          deleted_at = now() WHERE id = $1`,
       [id],
     );
@@ -427,14 +427,24 @@ export const socialRoutes = {
       if (b.avatarUrl !== null && env.S3_PUBLIC_URL && !/^(avatar|album)\//.test(keyOf(b.avatarUrl, u.id) ?? '')) throw new HttpError(400, 'Profil fotoğrafını uygulamadan yükleyip tekrar dene');
       set.avatar_url = b.avatarUrl;
     }
+    // Kapak resmi: null takes it away (the profile shows the profile photo there again). Only a photo this person
+    // uploaded as a cover, for the avatar's reasons; never their avatar or album file, which is deleted when replaced
+    // or taken out of the album and would leave the cover blank.
+    if (b.coverUrl !== undefined) {
+      if (b.coverUrl !== null && (typeof b.coverUrl !== 'string' || !/^https:\/\/\S{1,490}$/.test(b.coverUrl))) throw new HttpError(400, 'Geçersiz kapak resmi adresi');
+      if (b.coverUrl !== null && env.S3_PUBLIC_URL && !/^cover\//.test(keyOf(b.coverUrl, u.id) ?? '')) throw new HttpError(400, 'Kapak resmini uygulamadan yükleyip tekrar dene');
+      set.cover_url = b.coverUrl;
+    }
     const keys = Object.keys(set);
     if (!keys.length) return { user: await withSignIn(u) };
     // A new photo of ours must really be in the storage, within the avatar's type and size.
     if (set.avatar_url) await verifyUpload(set.avatar_url, 'avatar');
+    if (set.cover_url) await verifyUpload(set.cover_url, 'cover');
     try {
       const r = await db.query(`UPDATE users SET ${keys.map((k, i) => `${k} = $${i + 2}`).join(', ')} WHERE id = $1 RETURNING *`, [u.id, ...keys.map((k) => set[k])]);
       // The photo it replaced leaves the storage (only one this person uploaded).
       if (set.avatar_url !== undefined && u.avatar_url && u.avatar_url !== set.avatar_url) removeFiles([u.avatar_url], u.id);
+      if (set.cover_url !== undefined && u.cover_url && u.cover_url !== set.cover_url) removeFiles([u.cover_url], u.id);
       // A new photo, name or gender: the room they are in shows it on their mic and in the Balkon now.
       const renamed = set.name !== undefined && set.name !== u.name;
       if (renamed || (set.avatar_url !== undefined && set.avatar_url !== u.avatar_url) || (set.gender !== undefined && set.gender !== u.gender)) void announceLook(u.id, renamed ? set.name : undefined);

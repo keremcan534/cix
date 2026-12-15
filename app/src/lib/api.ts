@@ -639,7 +639,7 @@ export const unregisterPush = (token: string) => call<{ registered: boolean }>('
 
 /** A signed address to PUT a photo or video to (with exactly `headers`); save `publicUrl` afterwards. */
 export const uploadUrl = (
-  kind: 'avatar' | 'moment' | 'dm' | 'album' | 'voice' | 'private' | 'notice' | 'music' | 'ticket' | 'roombg' | 'roomcover' | 'eventcover' | 'familycover' | 'familychat' | 'familyvoice' | 'gifticon' | 'giftvideo' | 'giftsource',
+  kind: 'avatar' | 'cover' | 'moment' | 'dm' | 'album' | 'voice' | 'private' | 'notice' | 'music' | 'ticket' | 'roombg' | 'roomcover' | 'eventcover' | 'familycover' | 'familychat' | 'familyvoice' | 'gifticon' | 'giftvideo' | 'giftsource',
   contentType: string,
   size: number,
 ) =>
@@ -669,7 +669,7 @@ export const liveRooms = () => call<{ rooms: { room: string; listeners: number }
 /** `publicNo`: the person's own number (server/api/public-no.mjs), their profile's ID and their room's; an older
  *  server sends none (the app then makes one from the id, data/profile displayId). */
 /** `verified`: the blue badge, their face matched this very photo (server/api/verify.mjs); an older server sends none. */
-export type ServerProfile = { username: string | null; gender: 'Kadın' | 'Erkek' | null; age: number | null; city: string | null; bio: string; interests: string[]; avatarUrl: string | null; publicNo?: string | null; verified?: boolean };
+export type ServerProfile = { username: string | null; gender: 'Kadın' | 'Erkek' | null; age: number | null; city: string | null; bio: string; interests: string[]; avatarUrl: string | null; publicNo?: string | null; verified?: boolean; /** Kapak resmi: null when none is set; an older server sends none. */ coverUrl?: string | null };
 /** `genderHidden`: I chose "Gizli" (others don't get my gender; I still do). */
 export type ServerMe = ServerUser & ServerProfile & { role?: string; genderHidden?: boolean; womanVerified?: boolean; womanVerifyFrom?: string | null };
 /** How far someone is from me by our two profile cities (server/api/city-coords.mjs), rounded: never a location.
@@ -815,7 +815,7 @@ export type ServerConversation = { user: UserCard & { online?: unknown; lastSeen
 export type ServerLock = { id: number; amount: number; channel: string; channelLabel: string; unlockAt: string; createdAt: string; from: { id: string; name: string } | null; gift: { id: string; count: number } | null };
 export type ServerEarnings = { diamonds: number; withdrawable: number; locked: number; lockDays: { store: number; jeton: number }; locks: ServerLock[] };
 
-export type ProfilePatch = { name?: string; gender?: 'Kadın' | 'Erkek'; birthDate?: string; city?: string; bio?: string; interests?: string[]; avatarUrl?: string | null };
+export type ProfilePatch = { name?: string; gender?: 'Kadın' | 'Erkek'; birthDate?: string; city?: string; bio?: string; interests?: string[]; avatarUrl?: string | null; coverUrl?: string | null };
 export const updateProfile = (p: ProfilePatch) => call<{ user: ServerMe }>('PATCH', '/api/me', p).then((r) => r.user);
 /** Someone's agency (an approved one they stream in now) and family, on their profile. */
 /** family: rank, tag and level from Aile Faz 1–2 (an older server sends only id, name and role; unchecked, read with care). */

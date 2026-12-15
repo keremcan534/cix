@@ -17,6 +17,20 @@ export const CoverPills = ({ at = 'top', children }: { at?: 'top' | 'bottom'; ch
   </View>
 );
 
+/** On my own profile, the cover's top left corner: change or take away my cover picture (Kapak resmi). */
+export function CoverEditPill({ onPress, busy }: { onPress: () => void; busy?: boolean }) {
+  return (
+    <View style={[s.corner, s.top]} pointerEvents="box-none">
+      <Pressable onPress={onPress} disabled={busy} hitSlop={4} accessibilityRole="button" accessibilityLabel="Kapak resmini değiştir" accessibilityState={{ busy: !!busy }} style={({ pressed }) => [s.voice, pressed && s.pressed]}>
+        <View style={s.disc}>{busy ? <ActivityIndicator size="small" color="#FFFFFF" /> : <Ionicons name="image" size={14} color="#FFFFFF" />}</View>
+        <Text style={s.voiceText} maxFontSizeMultiplier={1.2}>
+          Kapak
+        </Text>
+      </Pressable>
+    </View>
+  );
+}
+
 /** The voice intro. Without a clip: on my own profile "Kayıt", on someone else's nothing. */
 export function VoicePill({ voice, mine, onEdit }: { voice: VoiceIntro | null; mine: boolean; onEdit?: () => void }) {
   if (voice) return <PlayPill key={voice.url} voice={voice} onEdit={mine ? onEdit : undefined} />;
@@ -67,6 +81,7 @@ export function RoomPill({ title, locked, onPress }: { title: string; locked?: b
 const s = StyleSheet.create({
   // 8 inside the cover's edge; the room oval keeps to the right half (the framed photo rises over the left).
   stack: { position: 'absolute', right: 8, alignItems: 'flex-end', gap: 8, maxWidth: '52%' },
+  corner: { position: 'absolute', left: 8 },
   top: { top: 8 },
   bottom: { bottom: 8 },
   pressed: { opacity: 0.75 },

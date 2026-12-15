@@ -1,7 +1,7 @@
 // Photo and video uploads go straight from the phone to S3-compatible storage (Cloudflare R2, Backblaze B2,
 // AWS S3…); the API only hands out a short-lived signed address, so big files never pass through it.
 //
-//   POST /api/media/upload-url { kind: 'avatar' | 'moment' | 'dm' | 'album' | 'voice' | 'private' | 'notice' | 'evidence' | 'music' | 'ticket' | 'roombg' | 'roomcover' | 'roombgart' | 'eventcover' | 'gifticon' | 'giftvideo' | 'giftsource' | 'stickerart' | 'shopframe' | 'markart' | 'intro' | 'dancemusic', contentType, size } → { uploadUrl, headers, publicUrl, expiresIn }
+//   POST /api/media/upload-url { kind: 'avatar' | 'cover' | 'moment' | 'dm' | 'album' | 'voice' | 'private' | 'notice' | 'evidence' | 'music' | 'ticket' | 'roombg' | 'roomcover' | 'roombgart' | 'eventcover' | 'gifticon' | 'giftvideo' | 'giftsource' | 'stickerart' | 'shopframe' | 'markart' | 'intro' | 'dancemusic', contentType, size } → { uploadUrl, headers, publicUrl, expiresIn }
 //
 // The app PUTs the file to uploadUrl with exactly `headers` (type and size are signed, so a different file
 // is refused by the storage), then saves publicUrl (e.g. PATCH /api/me { avatarUrl }).
@@ -39,6 +39,8 @@ const TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', '
 const AUDIO = { 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/m4a': 'm4a', 'audio/aac': 'aac', 'audio/ogg': 'ogg', 'audio/flac': 'flac', 'audio/wav': 'wav', 'audio/x-wav': 'wav' };
 const KINDS = {
   avatar: { types: ['image/jpeg', 'image/png', 'image/webp', 'image/heic'], max: 5 * 1024 * 1024 },
+  // Kapak resmi (PATCH /api/me coverUrl): a wide photo, shrunk by the app before it uploads (lib/live/profile).
+  cover: { types: ['image/jpeg', 'image/png', 'image/webp', 'image/heic'], max: 5 * 1024 * 1024 },
   // Photos only (the app posts no video). The app shrinks a photo before it uploads (lib/live/profile
   // uploadPhoto), so these caps only stop a file sent around the app.
   moment: { types: ['image/jpeg', 'image/png', 'image/webp', 'image/heic'], max: 8 * 1024 * 1024 },
@@ -199,7 +201,7 @@ const signed = (method, key, query = {}) =>
     expires: 60,
     query,
   });
-const FILE_KEY = /^(avatar|moment|dm|album|voice|private|notice|evidence|music|ticket|roombg|roomcover|roombgart|eventcover|familycover|familychat|familyvoice|gifticon|giftvideo|giftsource|stickerart|shopframe|markart|intro|dancemusic)\/[0-9a-f-]{36}\/[A-Za-z0-9._-]{1,80}$/;
+const FILE_KEY = /^(avatar|cover|moment|dm|album|voice|private|notice|evidence|music|ticket|roombg|roomcover|roombgart|eventcover|familycover|familychat|familyvoice|gifticon|giftvideo|giftsource|stickerart|shopframe|markart|intro|dancemusic)\/[0-9a-f-]{36}\/[A-Za-z0-9._-]{1,80}$/;
 
 /** The storage key of one of our files from its public address (kind/<uploader>/<name>), else null. With
  *  `owner`, only a file that person uploaded. */
@@ -516,7 +518,7 @@ export function removeFiles(urls, owner) {
 export function removeUserFiles(uid) {
   if (!storageOn() || !/^[0-9a-f-]{36}$/.test(String(uid))) return;
   later('storage erase failed', async () => {
-    for (const kind of ['avatar', 'moment', 'dm', 'album', 'voice', 'private', 'music', 'ticket', 'roombg', 'roomcover', 'eventcover', 'familychat', 'familyvoice']) await deleteKeys(await listKeys(`${kind}/${uid}/`));
+    for (const kind of ['avatar', 'cover', 'moment', 'dm', 'album', 'voice', 'private', 'music', 'ticket', 'roombg', 'roomcover', 'eventcover', 'familychat', 'familyvoice']) await deleteKeys(await listKeys(`${kind}/${uid}/`));
   });
 }
 
