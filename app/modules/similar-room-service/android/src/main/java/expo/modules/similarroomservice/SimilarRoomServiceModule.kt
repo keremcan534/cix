@@ -3,6 +3,9 @@ package expo.modules.similarroomservice
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import com.facebook.react.ReactApplication
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.ReactContext
@@ -12,7 +15,11 @@ import com.facebook.react.jstasks.HeadlessJsTaskContext
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
-/** JS: start(title, text) while a room or a call is open (call it while the app is on screen), stop() after. */
+/**
+ * JS: start(title, text) while a room or a call is open (call it while the app is on screen), stop() after.
+ * bubble(on, title, cover, mic): what the room bubble over other apps shows (RoomBubble); its tap and × come back as
+ * the onBubble event. canOverlay() / overlaySettings(): the "Diğer uygulamaların üzerinde göster" permission.
+ */
 class SimilarRoomServiceModule : Module() {
   // The running keep-alive task (lib/webrtc-globals): only touched on the UI thread.
   private var keepAlive: Int? = null
@@ -46,6 +53,52 @@ class SimilarRoomServiceModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("SimilarRoomService")
+
+    Events("onBubble")
+
+    OnCreate {
+      RoomAudioService.events = { action -> sendEvent("onBubble", mapOf("action" to action)) }
+    }
+
+    OnDestroy {
+      RoomAudioService.events = null
+    }
+
+    Function("bubble") { on: Boolean, title: String, cover: String?, mic: String ->
+      UiThreadUtil.runOnUiThread {
+        RoomAudioService.bubbleOn = on
+        RoomAudioService.bubbleTitle = title
+        RoomAudioService.bubbleCover = cover
+        RoomAudioService.bubbleMic = mic
+        RoomAudioService.instance?.refreshBubble()
+      }
+      true
+    }
+
+    Function("canOverlay") {
+      val ctx = appContext.reactContext ?: return@Function false
+      Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(ctx)
+    }
+
+    // The system's own page for this app's overlay permission (the general list where a phone has no per-app page).
+    Function("overlaySettings") {
+      val ctx = appContext.reactContext ?: return@Function false
+      val activity = appContext.currentActivity
+      val page = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + ctx.packageName))
+      try {
+        if (activity != null) activity.startActivity(page)
+        else ctx.startActivity(page.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        true
+      } catch (e: Exception) {
+        try {
+          val all = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)
+          if (activity != null) activity.startActivity(all) else ctx.startActivity(all.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+          true
+        } catch (e2: Exception) {
+          false
+        }
+      }
+    }
 
     Function("start") { title: String, text: String ->
       val ctx = appContext.reactContext ?: return@Function false

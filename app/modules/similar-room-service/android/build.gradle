@@ -21,4 +21,6 @@ android {
 
 dependencies {
   implementation 'com.facebook.react:react-android'
+  // The app going to the background and back (ProcessLifecycleOwner): the room bubble shows only while it is away.
+  implementation 'androidx.lifecycle:lifecycle-process:2.8.7'
 }

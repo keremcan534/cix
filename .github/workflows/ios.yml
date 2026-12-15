@@ -11,6 +11,10 @@ on:
   push:
     branches: [ccr-c62c4a62-jxq901, ccr-0c79d9d5-0hfb46]
     paths: ['.github/workflows/ios.yml']
+  # A pull request that changes the iPhone's own native code (Apple targets, iOS modules) is built as a check: the
+  # archive runs, nothing is published (release below skips it).
+  pull_request:
+    paths: ['.github/workflows/ios.yml', 'app/targets/**', 'app/modules/*/ios/**']
 
 permissions:
   contents: read
@@ -79,6 +83,7 @@ jobs:
 
   release:
     needs: ios
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

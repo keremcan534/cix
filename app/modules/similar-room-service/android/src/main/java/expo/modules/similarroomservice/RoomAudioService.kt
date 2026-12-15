@@ -15,18 +15,79 @@ import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ProcessLifecycleOwner
 
 /**
  * Keeps a voice room (or a call) alive while the app is in the background: Android stops the mic and may stop the
  * sound of an app without a foreground service. Started while the app is on screen (Android 14 allows a mic service
- * only then), stopped when the room closes. Its notification opens the app.
+ * only then), stopped when the room closes. Its notification opens the app. While it runs and the app is in the
+ * background, the room may also float over every app as a bubble (RoomBubble).
  */
 class RoomAudioService : Service() {
   private var wake: PowerManager.WakeLock? = null
   // Already in the foreground: a refresh (the mic allowed later) that Android refuses keeps the service as it was.
   private var foreground = false
+  private var bubble: RoomBubble? = null
+  // The app's screens are off (ProcessLifecycleOwner: every activity stopped, a moment after the last one).
+  private var away = false
+  private val appLife = object : DefaultLifecycleObserver {
+    override fun onStart(owner: LifecycleOwner) {
+      away = false
+      refreshBubble()
+    }
+
+    override fun onStop(owner: LifecycleOwner) {
+      away = true
+      refreshBubble()
+    }
+  }
 
   override fun onBind(intent: Intent?): IBinder? = null
+
+  override fun onCreate() {
+    super.onCreate()
+    instance = this
+    try {
+      ProcessLifecycleOwner.get().lifecycle.addObserver(appLife)
+    } catch (e: Exception) {
+      // No bubble without it; the room plays on.
+    }
+  }
+
+  /** Shown while the room runs in the background with the setting on and the permission granted; hidden otherwise. */
+  fun refreshBubble() {
+    val want = foreground && away && bubbleOn
+    if (!want) {
+      bubble?.hide()
+      return
+    }
+    val b = bubble ?: RoomBubble(this, ::openFromBubble, ::leaveFromBubble).also { bubble = it }
+    b.update(bubbleTitle, bubbleCover, bubbleMic)
+    if (!b.shown && b.allowed()) b.show()
+  }
+
+  // Tap: the app comes back (the same way as the notification) and the room opens full screen (the app hears it).
+  private fun openFromBubble() {
+    bubble?.hide()
+    try {
+      packageManager.getLaunchIntentForPackage(packageName)?.apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+        startActivity(this)
+      }
+    } catch (e: Exception) {
+      // The notification still opens it.
+    }
+    events?.invoke(EVENT_OPEN)
+  }
+
+  // ×: the app leaves the room the same way as its own ×. With no app to hear it (its JS is gone), the room's
+  // service just ends, so no voice or mic runs on without a screen.
+  private fun leaveFromBubble() {
+    val listener = events
+    if (listener != null) listener(EVENT_LEAVE) else stopSelf()
+  }
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     val title = intent?.getStringExtra(EXTRA_TITLE) ?: "Similar Club"
@@ -51,6 +112,7 @@ class RoomAudioService : Service() {
       return START_NOT_STICKY
     }
     foreground = true
+    refreshBubble()
     if (wake == null) {
       wake = (getSystemService(Context.POWER_SERVICE) as PowerManager)
         .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "similarclub:room")
@@ -60,6 +122,15 @@ class RoomAudioService : Service() {
   }
 
   override fun onDestroy() {
+    if (instance === this) instance = null
+    try {
+      ProcessLifecycleOwner.get().lifecycle.removeObserver(appLife)
+    } catch (e: Exception) {
+      // Never added.
+    }
+    bubble?.hide()
+    bubble = null
+    foreground = false
     wake?.let { if (it.isHeld) it.release() }
     wake = null
     super.onDestroy()
@@ -108,5 +179,19 @@ class RoomAudioService : Service() {
     const val NOTIFICATION_ID = 4207
     const val EXTRA_TITLE = "title"
     const val EXTRA_TEXT = "text"
+    const val EVENT_OPEN = "open"
+    const val EVENT_LEAVE = "leave"
+
+    /** The running service (main thread only), to show the bubble's changes at once. */
+    var instance: RoomAudioService? = null
+
+    /** The app's JS hears the bubble's tap and × (SimilarRoomServiceModule); null while no app listens. */
+    var events: ((String) -> Unit)? = null
+
+    // What the bubble shows, set by the app (SimilarRoomServiceModule.bubble) whether or not the service runs yet.
+    var bubbleOn = false
+    var bubbleTitle = ""
+    var bubbleCover: String? = null
+    var bubbleMic = RoomBubble.MIC_NONE
   }
 }

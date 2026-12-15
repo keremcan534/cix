@@ -16,6 +16,7 @@
       "usesAppleSignIn": true,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
+        "NSSupportsLiveActivities": true,
         "UIBackgroundModes": [
           "audio"
         ]
@@ -37,6 +38,7 @@
     },
     "plugins": [
       "expo-router",
+      "@bacons/apple-targets",
       "expo-status-bar",
       [
         "expo-image-picker",
