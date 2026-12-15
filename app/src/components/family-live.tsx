@@ -13,6 +13,8 @@ import { Image, Pressable, ScrollView, Share, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { FoundFamily } from '@/components/family-found';
+import { BrandLoader } from '@/components/fx/brand-loader';
+import { Sheet } from '@/components/relationship';
 import { FamilyRoomsCard } from '@/components/family-rooms-live';
 import { FamilyRankingOr } from '@/components/family-rank-live';
 import { PieceArt } from '@/components/family-eco-live';
@@ -27,6 +29,7 @@ import { Avatar, Card, GradientButton, Header } from '@/components/ui';
 import { colorOf } from '@/data/family-look';
 import { KABILE_CREATE_COST, KABILE_ROUTES } from '@/data/kabile';
 import { FAMILY_XP } from '@/data/rules';
+import { ago } from '@/lib/admin-format';
 import { showAlert } from '@/lib/alert';
 import { message, myServerId, rememberUser } from '@/lib/live';
 import { followRoute } from '@/data/presence';
@@ -547,6 +550,9 @@ function MyFamily({ detail, reload, onRanking }: { detail: fam.FamilyDetail; rel
           detail.myRank === 'reis' ? 'Bir oda açtığında o oda aile odası olur; üyeler buradan girer.' : 'Aile odası, aile reisinin açık odasıdır. Reis odasını açınca buradan girebilirsin.',
         );
   const doneToday = ov ? ov.tasks.filter((t) => t.points > 0).length : 0;
+  // Online now with me: the server's count (a newer one), else the list it sent (at most 20).
+  const online = (ov?.onlineCount ?? ov?.online?.length ?? 0) + 1;
+  const [people, setPeople] = useState(false);
   const leave = () =>
     detail.myRank === 'reis' && detail.members.length > 1
       ? showAlert('Aile Reisi ayrılamaz', 'Ayrılmadan önce reisliği birine devret (Üyeler’de birine dokun) ya da Aile ayarları’ndan aileyi dağıt.', [
@@ -633,7 +639,11 @@ function MyFamily({ detail, reload, onRanking }: { detail: fam.FamilyDetail; rel
           <View style={styles.sep} />
           <View style={styles.rowBetween}>
             <MiniStat value={`${f.members}/${f.capacity}`} label="üye" />
-            <MiniStat value={ov?.online ? String(ov.online.length + 1) : '–'} label="çevrim içi" tone={colors.green} />
+            {/* The members online (me included); a tap opens everyone, online and offline (the owners, 15 Dec 2026:
+                no longer under the family by itself). */}
+            <Pressable onPress={() => setPeople(true)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`${online} üye çevrim içi. Üyeleri gör`}>
+              <MiniStat value={ov?.online ? String(online) : '–'} label="çevrim içi ›" tone={colors.green} />
+            </Pressable>
             <MiniStat value={ov ? `#${ov.rank}` : '–'} label="bu hafta" tone={colors.gold} />
             <MiniStat value={ov ? String(ov.active) : '–'} label="aktif üye" />
           </View>
@@ -693,14 +703,6 @@ function MyFamily({ detail, reload, onRanking }: { detail: fam.FamilyDetail; rel
             ))}
           </Card>
         )}
-        {!!ov?.online?.length && (
-          <Card style={{ gap: 4 }}>
-            <Text style={styles.title}>Birlikte oynuyor · {ov.online.length}</Text>
-            {ov.online.map((m) => (
-              <OnlineRow key={m.id} m={m} />
-            ))}
-          </Card>
-        )}
         <Card style={{ gap: 6 }}>
           <Text style={styles.title}>Aile kuralları</Text>
           {[
@@ -720,33 +722,89 @@ function MyFamily({ detail, reload, onRanking }: { detail: fam.FamilyDetail; rel
           <Text style={styles.leaveText}>Aileden ayrıl</Text>
         </Pressable>
       </ScrollView>
+      <MembersSheet visible={people} onClose={() => setPeople(false)} fallback={ov?.online ?? []} />
     </SafeAreaView>
   );
 }
 
-/** A member online now: where they are, and a way to join them in their room. */
-function OnlineRow({ m }: { m: NonNullable<fam.FamilyOverview['online']>[number] }) {
+type Presence = { online: fam.PresenceMember[]; offline: fam.PresenceMember[] };
+
+/**
+ * Aile's "çevrim içi" window: the members online now (in a room first, with Git) and below them the offline ones,
+ * with when each was last on where their privacy allows. Read each time it opens; an older server (no /presence)
+ * shows the overview's online list alone.
+ */
+function MembersSheet({ visible, onClose, fallback }: { visible: boolean; onClose: () => void; fallback: NonNullable<fam.FamilyOverview['online']> }) {
+  const styles = useStyles();
+  // undefined: loading; null: an older server; false: failed.
+  const [data, setData] = useState<Presence | null | false | undefined>(undefined);
+  const [tries, setTries] = useState(0);
+  useEffect(() => {
+    if (!visible) return;
+    let alive = true;
+    fam.presence().then(
+      (r) => alive && setData(r),
+      () => alive && setData((d) => (d ? d : false)),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [visible, tries]);
+  const online = data === null ? fallback.map((m) => ({ ...m, lastSeenAt: null })) : data ? data.online : [];
+  const offline = data ? data.offline : [];
+  return (
+    <Sheet visible={visible} onClose={onClose}>
+      <Text style={styles.big}>Aile üyeleri</Text>
+      {data === undefined ? (
+        <View style={{ paddingVertical: 30, alignItems: 'center' }}>
+          <BrandLoader size={24} />
+        </View>
+      ) : data === false ? (
+        <Pressable onPress={() => (setData(undefined), setTries((n) => n + 1))} style={{ paddingVertical: 24 }} accessibilityRole="button">
+          <Text style={[styles.dim, { textAlign: 'center' }]}>Üyeler şu an yüklenemedi. Tekrar denemek için dokun.</Text>
+        </Pressable>
+      ) : (
+        <ScrollView style={{ marginTop: 8 }} contentContainerStyle={{ gap: 4, paddingBottom: 8 }}>
+          <Text style={styles.label}>ÇEVRİM İÇİ · {online.length}</Text>
+          {online.length ? online.map((m) => <OnlineRow key={m.id} m={m} onGo={onClose} />) : <Text style={styles.dim}>Şu an senden başka çevrim içi üye yok.</Text>}
+          {offline.length > 0 && (
+            <>
+              <Text style={[styles.label, { marginTop: 12 }]}>ÇEVRİM DIŞI · {offline.length}</Text>
+              {offline.map((m) => (
+                <OnlineRow key={m.id} m={m} offline onGo={onClose} />
+              ))}
+            </>
+          )}
+        </ScrollView>
+      )}
+    </Sheet>
+  );
+}
+
+/** A member: online (where they are, and a way to join them in their room) or offline (when they were last on). */
+function OnlineRow({ m, offline, onGo }: { m: NonNullable<fam.FamilyOverview['online']>[number] & { lastSeenAt?: string | null }; offline?: boolean; onGo?: () => void }) {
   const styles = useStyles();
   const { colors } = useTheme();
-  const room = m.room;
+  const room = offline ? null : m.room;
+  const profile = () => (onGo?.(), openProfile(m.id));
   return (
     <View style={styles.row}>
-      <Pressable onPress={() => openProfile(m.id)} accessibilityLabel={`${m.name} profili`}>
+      <Pressable onPress={profile} accessibilityLabel={`${m.name} profili`} style={offline && { opacity: 0.6 }}>
         <Avatar uri={m.avatarUrl ?? undefined} name={m.name} size={36} />
       </Pressable>
-      <View style={{ flex: 1 }}>
+      <Pressable onPress={profile} style={{ flex: 1 }} accessibilityRole="button">
         <Text style={styles.name} numberOfLines={1}>
           {m.name}
         </Text>
         <Text style={[styles.dim, room && { color: colors.gold }]} numberOfLines={1}>
-          {room ? `${room.title || 'Bir oda'} odasında` : 'Çevrim içi'}
+          {offline ? (m.lastSeenAt ? `Son görülme ${ago(m.lastSeenAt)}` : 'Çevrim dışı') : room ? `${room.title || 'Bir oda'} odasında` : 'Çevrim içi'}
         </Text>
-      </View>
+      </Pressable>
       {room && (
         <Pressable
           style={[styles.pill, { backgroundColor: colors.primary }]}
           // Joining them: the room hears "…, <them>’i takip ederek geldi" while they are still there (lib/follow-room).
-          onPress={() => (rememberUser({ id: m.id, name: m.name, avatarUrl: m.avatarUrl }), router.push(followRoute(room.id, m.id)))}
+          onPress={() => (onGo?.(), rememberUser({ id: m.id, name: m.name, avatarUrl: m.avatarUrl }), router.push(followRoute(room.id, m.id)))}
           accessibilityRole="button"
           accessibilityLabel={`${m.name} odasına git`}
         >

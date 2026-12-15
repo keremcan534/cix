@@ -4,7 +4,8 @@
 // the weekly milestone chests, the family room, the week's ranking and highlights, active members, the Uyum Köşesi
 // pairs.
 //
-//   GET  /api/family/overview                → { tasks, me, chests, week, bonus, rank, room, highlights, active, pairs, checkedIn, online }
+//   GET  /api/family/overview                → { tasks, me, chests, week, bonus, rank, room, highlights, active, pairs, checkedIn, online, onlineCount }
+//   GET  /api/family/presence                → { online: [{ id, name, avatarUrl, room }], offline: [{ id, name, avatarUrl, lastSeenAt }] }
 //   POST /api/family/checkin                 → { checkedIn: true }
 //   POST /api/family/chest   { chest, ref }  → { user, replay, coins }
 //
@@ -18,7 +19,7 @@ import { CP_GIFT_IDS, taskPoints } from './family-rules.mjs';
 import { familyRulesOf } from './live-registry.mjs';
 import { live } from './live-settings.mjs';
 import { WEEK, familyView, membersOf, myMembership } from './families.mjs';
-import { privacyMap } from './privacy.mjs';
+import { presenceOf, privacyMap } from './privacy.mjs';
 import { creditCoins } from './wallet.mjs';
 import { visited } from './family-score.mjs';
 import { ecoOn } from './family-eco.mjs';
@@ -133,24 +134,8 @@ async function overviewOf(uid) {
   const nameOf = Object.fromEntries(members.map((m) => [m.id, { id: m.id, name: m.name, avatarUrl: m.avatarUrl }]));
   const checkedIn = (await db.query(`SELECT 1 FROM family_checkins WHERE user_id = $1 AND day = ${TODAY}`, [uid])).rowCount > 0;
   // Birlikte oynuyor: the other members online now (a session seen in the last 5 minutes) or in an open room.
-  const seen = await db.query(
-    `SELECT fm.user_id AS id, u.name, u.avatar_url, rm.id AS room_id, rm.title AS room_title,
-            (SELECT max(s.last_seen_at) FROM sessions s WHERE s.user_id = fm.user_id) AS seen
-       FROM family_members fm JOIN users u ON u.id = fm.user_id
-       LEFT JOIN LATERAL (SELECT r.id, r.title FROM room_presence p JOIN rooms r ON p.room = 'oda-' || r.id::text AND r.closed_at IS NULL
-                           WHERE p.identity = fm.user_id::text ORDER BY p.joined_at DESC LIMIT 1) rm ON true
-      WHERE fm.family_id = $1 AND fm.user_id <> $2`,
-    [id, uid],
-  );
-  const fresh = Date.now() - 5 * 60_000;
-  // Each one's "Çevrimiçi durumumu göster" and "Bulunduğum odayı göster" (privacy.mjs): hidden, it isn't told here.
-  const shows = await privacyMap(db, seen.rows.map((x) => x.id));
-  const online = seen.rows
-    .map((x) => ({ ...x, room_id: shows.get(x.id).showCurrentRoom ? x.room_id : null, seen: shows.get(x.id).showOnline ? x.seen : null }))
-    .filter((x) => x.room_id || (x.seen && new Date(x.seen).getTime() > fresh))
-    .sort((a, b) => Number(!!b.room_id) - Number(!!a.room_id))
-    .slice(0, 20)
-    .map((x) => ({ id: x.id, name: x.name, avatarUrl: x.avatar_url ?? null, room: x.room_id ? { id: x.room_id, title: x.room_title } : null }));
+  const { online: allOnline } = await presenceIn(id, uid);
+  const online = allOnline.slice(0, 20);
 
   return {
     tasks,
@@ -172,7 +157,46 @@ async function overviewOf(uid) {
     pairs: pairs.rows.map((x) => ({ a: nameOf[x.a], b: nameOf[x.b], kind: x.kind, score: x.score })),
     checkedIn,
     online,
+    // Everyone online beside me (online above shows the first 20); a newer app counts with it. Older apps: ignored.
+    onlineCount: allOnline.length,
   };
+}
+
+/**
+ * My family's other members, as Aile's "çevrim içi" window shows them: online now (in an open room first, with the
+ * room) and the rest offline, with when each was last on. Each one's privacy holds (privacy.mjs): showCurrentRoom off
+ * hides the room, showOnline off shows them offline with no time, showLastSeen off (theirs or mine) no time; a block
+ * either way shows them offline with no time. At most 300 (a family holds far fewer).
+ */
+async function presenceIn(fid, uid) {
+  const r = await db.query(
+    `SELECT fm.user_id AS id, u.name, u.avatar_url, rm.id AS room_id, rm.title AS room_title
+       FROM family_members fm JOIN users u ON u.id = fm.user_id
+       LEFT JOIN LATERAL (SELECT r.id, r.title FROM room_presence p JOIN rooms r ON p.room = 'oda-' || r.id::text AND r.closed_at IS NULL
+                           WHERE p.identity = fm.user_id::text ORDER BY p.joined_at DESC LIMIT 1) rm ON true
+      WHERE fm.family_id = $1 AND fm.user_id <> $2
+      LIMIT 300`,
+    [fid, uid],
+  );
+  const ids = r.rows.map((x) => x.id);
+  const shows = await privacyMap(db, ids);
+  const seen = await presenceOf(db, uid, ids);
+  const people = r.rows.map((x) => {
+    const room = x.room_id && shows.get(x.id).showCurrentRoom ? { id: x.room_id, title: x.room_title } : null;
+    const p = seen.get(x.id) ?? { online: false, lastSeenAt: null };
+    return { id: x.id, name: x.name, avatarUrl: x.avatar_url ?? null, room, online: !!room || p.online, lastSeenAt: room || p.online ? null : (p.lastSeenAt ?? null) };
+  });
+  const byName = (a, b) => a.name.localeCompare(b.name, 'tr');
+  const online = people
+    .filter((x) => x.online)
+    .sort((a, b) => Number(!!b.room) - Number(!!a.room) || byName(a, b))
+    .map(({ id, name, avatarUrl, room }) => ({ id, name, avatarUrl, room }));
+  const time = (x) => (x.lastSeenAt ? new Date(x.lastSeenAt).getTime() : 0);
+  const offline = people
+    .filter((x) => !x.online)
+    .sort((a, b) => time(b) - time(a) || byName(a, b))
+    .map(({ id, name, avatarUrl, lastSeenAt }) => ({ id, name, avatarUrl, lastSeenAt }));
+  return { online, offline };
 }
 
 /**
@@ -186,6 +210,15 @@ async function chestReplay(uid, ref, user = null) {
 }
 
 export const familyMoreRoutes = {
+  /** Aile's "çevrim içi" window: every other member, online first (with their room), then offline (last seen). */
+  async 'GET /api/family/presence'(req) {
+    const me = await auth(req);
+    const mine = await myMembership(me.id);
+    if (!mine) throw new HttpError(403, 'Bir ailede değilsin');
+    limit(`family-presence:${me.id}`, 30, 'Çok hızlı');
+    return presenceIn(mine.family_id, me.id);
+  },
+
   async 'GET /api/family/overview'(req) {
     const me = await auth(req);
     // Aile Faz 3: opening Aile Merkezi is the day's visit (once a day, while the new levels are on).
