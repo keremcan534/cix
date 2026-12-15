@@ -48,8 +48,13 @@ let staff;
 const adminOf = async () => (staff ??= await h.account('Oyun yöneticisi', 'admin'));
 const provider = async (body) => ok(call('POST', '/api/admin/games/provider', body, (await adminOf()).session), 'sağlayıcı');
 const game = async (body) => ok(call('POST', '/api/admin/games/game', body, (await adminOf()).session), 'oyun');
+// Canlı ayar saves are limited per staff member (30 a minute, live-settings.mjs): this file saves more than that, so
+// every 25 saves go through another admin account.
+let liveAdmin;
+let liveSaves = 0;
 async function setLive(changes) {
-  const a = await adminOf();
+  if (!liveAdmin || liveSaves++ % 25 === 24) liveAdmin = await h.account(`Ayar yöneticisi ${liveSaves}`, 'admin');
+  const a = liveAdmin;
   const [, view] = await call('GET', '/api/admin/live-settings', null, a.session);
   const [st, j] = await call('POST', '/api/admin/live-settings', { changes, reason: 'API oyunları testi', baseV: view.v, confirm: true }, a.session);
   assert.ok(st === 200 || j.error === 'Değişiklik yok', `canlı ayar ${j.error ?? ''}`);
