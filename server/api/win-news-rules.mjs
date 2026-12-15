@@ -59,6 +59,49 @@ export const WIN_NEWS_AMOUNTS = {
     help: 'Oyunda tek seferde en az bu kadar jeton kazanılınca duyurulur.',
     text: (a, b) => `Oyun kazancı duyurusu en az ${a} → ${b} jeton.`,
   },
+  // Owners, 15 Dec 2026: "şanslı hediyeler için Cömertlik 2 Yankı 2, oyun kazançları için Cömertlik 6 Yankı 6, bu
+  // seviyeler altında kimse görmesin. Ajans sahipleri ve yöneticiler istisna." Who SEES the banner (win-news.mjs deliver):
+  // Cömertlik or Yankı, either is enough, as the games' and Şanslı's own level gates (games_min_charm, lucky_min_charm).
+  win_news_lucky_see_wealth: {
+    group: WIN_NEWS_GROUP,
+    field: 'winNewsLuckySeeWealth',
+    label: 'Kazanç duyurusu: Şanslı kazancını görmek için Cömertlik seviyesi',
+    default: 2,
+    bounds: { min: 0, max: 50, step: 1 },
+    unit: '',
+    help: 'Şanslı hediye kazancı bandını yalnız Cömertlik seviyesi en az bu kadar olanlar görür (ya da Yankı seviyesi aşağıdaki kadar olanlar: ikisinden biri yeter). Onaylı ajans sahipleri, yöneticiler ve kazananın kendisi her zaman görür. 0: seviye şartı yok, herkes görür.',
+    text: (a, b) => `Şanslı kazanç duyurusunu görmek için Cömertlik Lv.${a} → Lv.${b}.`,
+  },
+  win_news_lucky_see_charm: {
+    group: WIN_NEWS_GROUP,
+    field: 'winNewsLuckySeeCharm',
+    label: 'Kazanç duyurusu: Şanslı kazancını görmek için Yankı seviyesi',
+    default: 2,
+    bounds: { min: 0, max: 50, step: 1 },
+    unit: '',
+    help: 'Cömertlik seviyesi yetmeyen biri, Yankı seviyesi en az bu kadarsa da Şanslı hediye kazancı bandını görür. 0: Yankı ile açılmaz, yalnız Cömertlik.',
+    text: (a, b) => `Şanslı kazanç duyurusunu görmek için Yankı Lv.${a} → Lv.${b}.`,
+  },
+  win_news_games_see_wealth: {
+    group: WIN_NEWS_GROUP,
+    field: 'winNewsGamesSeeWealth',
+    label: 'Kazanç duyurusu: oyun kazancını görmek için Cömertlik seviyesi',
+    default: 6,
+    bounds: { min: 0, max: 50, step: 1 },
+    unit: '',
+    help: 'Oyun kazancı bandını yalnız Cömertlik seviyesi en az bu kadar olanlar görür (ya da Yankı seviyesi aşağıdaki kadar olanlar: ikisinden biri yeter). Onaylı ajans sahipleri, yöneticiler ve kazananın kendisi her zaman görür. 0: seviye şartı yok, herkes görür.',
+    text: (a, b) => `Oyun kazancı duyurusunu görmek için Cömertlik Lv.${a} → Lv.${b}.`,
+  },
+  win_news_games_see_charm: {
+    group: WIN_NEWS_GROUP,
+    field: 'winNewsGamesSeeCharm',
+    label: 'Kazanç duyurusu: oyun kazancını görmek için Yankı seviyesi',
+    default: 6,
+    bounds: { min: 0, max: 50, step: 1 },
+    unit: '',
+    help: 'Cömertlik seviyesi yetmeyen biri, Yankı seviyesi en az bu kadarsa da oyun kazancı bandını görür. 0: Yankı ile açılmaz, yalnız Cömertlik.',
+    text: (a, b) => `Oyun kazancı duyurusunu görmek için Yankı Lv.${a} → Lv.${b}.`,
+  },
   // Owners, 14 Dec 2026: "bu bantta odalarda patlayan roket bildirimleri de olsun".
   win_news_rocket_on: {
     group: WIN_NEWS_GROUP,
@@ -93,6 +136,18 @@ export function gameWinNews(coins, s) {
 /** Whether a rocket launch of `level` is announced. */
 export function rocketNews(level, s) {
   return !!s.winNewsOn && !!s.winNewsRocketOn && Number(level) >= s.winNewsRocketMinLevel;
+}
+/**
+ * The level a viewer needs to see a win of `kind` ({ wealth, charm }, 0: none asked), or null: everyone sees it (a
+ * rocket, or a Cömertlik floor of 0). Cömertlik `wealth` or, when above 0, Yankı `charm`: either is enough.
+ */
+export function winSeeLevel(kind, s) {
+  const [w, c] = kind === 'gift' ? [s.winNewsLuckySeeWealth, s.winNewsLuckySeeCharm] : kind === 'game' ? [s.winNewsGamesSeeWealth, s.winNewsGamesSeeCharm] : [0, 0];
+  return Number(w) > 0 ? { wealth: Number(w), charm: Math.max(0, Number(c) || 0) } : null;
+}
+/** Whether a viewer at Cömertlik `wealth` and Yankı `charm` (levels) reaches `need` (winSeeLevel; null: everyone does). */
+export function seesWin(need, { wealth, charm }) {
+  return !need || Number(wealth) >= need.wealth || (need.charm > 0 && Number(charm) >= need.charm);
 }
 /** A game win's multiple: its coins over the round's stakes (both in hundredths), whole, or null under ×2 / unknown. */
 export function gameMult(wonCents, stakedCents) {

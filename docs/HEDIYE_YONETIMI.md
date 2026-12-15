@@ -336,6 +336,7 @@ odanın roketi patlayınca, uygulaması açık herkesin **bulunduğu odada** üs
 | Oyun kazancı | "Ayşe kazandı! · Yıldız Slot · +250.000" ve sağda altın çerçevede **oyunun kendi ikonu** (panelde Oyunlar'daki ikon; yoksa kumanda). Tek seferde ödenen kazanç; o turun bahsi biliniyorsa kat = kazanç / bahis (×2 ve üstüyse gösterilir, altındaysa madalyon hiç çıkmaz) |
 | Roket | "Müzik Kulübü odasında · 3. seviye roket patladı 🚀 · Lv.3 ›". Dokununca o odaya gider (oda ekranı mevcut odadan çıkmadan önce sorar). Şifreli, üyelere özel ya da dinlenen odanın roketi duyurulmaz |
 | Kim görür | Kazananın profil ülkesindekiler (roket: oda sahibinin ülkesi); boş ülke TR. Kazananın kendisi de görür. Kazananla engeli olan görmez |
+| Seviye şartı (15 Aralık 2026) | Sahipler: "şanslı hediyeler için Cömertlik 2 Yankı 2, oyun kazançları için Cömertlik 6 Yankı 6, bu seviyeler altında kimse görmesin. Ajans sahipleri ve yöneticiler istisna." Şanslı kazancını yalnız Cömertlik **veya** Yankı seviyesi en az 2 olan, oyun kazancını en az 6 olan görür (ikisinden biri yeter). Seviyesiz görenler: kazananın kendisi, **onaylı** ajans sahipleri ve uygulamanın yönetici hesapları (yalnız rol `admin`; sahipler: "sadece adminler". Moderatörler, oda yöneticileri ve Coins Bank seviyeye tabidir). Roket bandında seviye şartı yok. Sunucuda süzülür, eski APK'lar da aynı kurala uyar. Seviye en çok 2 dakika önce okunmuş olabilir: seviye atlayan biri bandı 2 dakika içinde görmeye başlar |
 | İsim | Gizlilik › "Adım genel duyurularda görünmesin" açıksa "Bir kullanıcı" yazar, fotoğrafı ve oda adı gitmez |
 | Oda adı | Şanslı kazancında oda adı global hediyedeki kuralla gider (herkesin girebildiği açık oda, "Bulunduğum odayı göster" açık). Oyunlar odada oynanmadığı için oda adı yok |
 | Test hesapları | Canlı ayarlar › Test hesapları'ndaki ID'lerin kazançları **hiç duyurulmaz** |
@@ -352,6 +353,11 @@ odanın roketi patlayınca, uygulaması açık herkesin **bulunduğu odada** üs
 | Şanslı hediye kazancı: en az kazanç | 10.000 jeton |
 | Oyun kazancı (aç/kapa) · tek seferde en az | Açık · 10.000 jeton |
 | Patlayan oda roketi (aç/kapa) · en az seviye | Açık · 1 |
+| Şanslı kazancını görmek için Cömertlik · Yankı seviyesi | 2 · 2 |
+| Oyun kazancını görmek için Cömertlik · Yankı seviyesi | 6 · 6 |
+
+Görme seviyelerinde Cömertlik 0: şart yok, herkes görür; Yankı 0: Yankı ile açılmaz, yalnız Cömertlik (oyunların ve
+Şanslı hediyenin kendi seviye şartıyla aynı mantık).
 
 Şanslı'nın iki eşiği birlikte aranır: kat ne kadar nadir olduğunu, jeton ne kadar büyük olduğunu söyler; böylece ucuz
 Şans Yoncası'nın ×200'ü (4.000 jeton) kendi odasında kalır, Altın Nal ×50 (25.000) bütün odalara gider. **Odanın
@@ -363,8 +369,10 @@ sayarlardı); başka bir şey değişmez. Eski APK'dan yapılan kazanç ve roket
 **sunucu güncellemesi + yeni APK** gerekir.
 
 **Testler:** `server/api/test/win-news.test.mjs` (eşikler, ana anahtar, gizli ad, engel, başka ülke, test hesabı, oda
-adı, şifreli oda, roket ve roket anahtarı, eski hat almaz), `server/api/test/game-providers.test.mjs` "kazanç
-duyurusu" (oyun adı ve ikonu, kat, tekrar çağrı duyurulmaz, eşik, oyun anahtarı, test hesabı),
+adı, şifreli oda, roket ve roket anahtarı, eski hat almaz; "kimin göreceği": seviyesiz görmez, Cömertlik ya da Yankı
+yeter, Yankı 0, kazanan, onaylı ajans sahibi ve yönetici görür, seviyesiz moderatör görmez, roket seviyesiz), `server/api/test/game-providers.test.mjs` "kazanç
+duyurusu" (oyun adı ve ikonu, kat, tekrar çağrı duyurulmaz, eşik, oyun anahtarı, test hesabı, seviye 6 altı görmez,
+kazanan, ajans sahibi ve yönetici görür),
 `app/tests/win-news.test.ts` (olayın okunması, bozuk olay, sözler, bir kez, birleştirme, global hediye önceliği, en çok 6,
 bayat).
 

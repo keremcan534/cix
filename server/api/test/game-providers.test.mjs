@@ -462,13 +462,27 @@ describe('API oyunları sunucuda', () => {
   // Kazanç duyurusu (win-news.mjs; owners, 14 Dec 2026): a win paid now, from the floor up, goes to every room once,
   // with the game's name and the multiple over the round's stakes; a replay, a win under the floor, the games' switch
   // off and a Test hesabı don't.
+  // Who sees it (owners, 15 Dec 2026): Cömertlik or Yankı 6 (win_news_games_see_*); the winner, staff and an approved
+  // agency's owner whatever their level. The watcher has none: it hears the win only with the level off.
   test('kazanç duyurusu: eşiği geçen kazanç bütün odalara bir kez, oyun adı ve katıyla', async () => {
     const w = await player('Duyurulu Oyuncu', 1_000);
     const watcher = await signUp('Oyun İzleyicisi');
     const line = await openLine(h, watcher.session);
+    const mine = await openLine(h, w.session);
+    const boss = await signUp('Duyuru Ajans Sahibi');
+    await q("INSERT INTO agencies (code, name, level, status, owner_id) VALUES ($1, 'Duyuru Ajansı', 1, 'approved', $2)", [`D${rnd(4).toUpperCase()}`, boss.user.id]);
+    const bossLine = await openLine(h, boss.session);
+    const staffLine = await openLine(h, (await adminOf()).session);
     const t = tokenOf((await ok(launch(w.session, 'yildiz'))).url);
     try {
       await setLive({ win_news_games_min_coins: 500 });
+      await wok(wallet(P, secret, { action: 'debit', token: t, txId: 'wn-d0', roundId: 'wn-r0', amount: 100 }));
+      await wok(wallet(P, secret, { action: 'credit', token: t, txId: 'wn-c0', roundId: 'wn-r0', amount: 600 }));
+      assert.deepEqual(await line.wins(), [], 'Cömertlik ve Yankı 6 altı görmez');
+      assert.equal((await mine.wins()).length, 1, 'kazanan kendi bandını görür');
+      assert.equal((await bossLine.wins()).length, 1, 'onaylı ajans sahibi görür');
+      assert.equal((await staffLine.wins()).length, 1, 'yönetici görür');
+      await setLive({ win_news_games_see_wealth: 0 });
       await wok(wallet(P, secret, { action: 'debit', token: t, txId: 'wn-d1', roundId: 'wn-r1', amount: 100 }));
       await wok(wallet(P, secret, { action: 'credit', token: t, txId: 'wn-c1', roundId: 'wn-r1', amount: 600 }));
       await wok(wallet(P, secret, { action: 'credit', token: t, txId: 'wn-c1', roundId: 'wn-r1', amount: 600 }), 'tekrar');
@@ -501,8 +515,8 @@ describe('API oyunları sunucuda', () => {
       await wok(wallet(P, secret, { action: 'credit', token: t, txId: 'wn-c4', roundId: 'wn-r4', amount: 900 }));
       assert.deepEqual(await line.wins(), [], 'test hesabı');
     } finally {
-      await setLive({ test_ids: null, win_news_games_min_coins: null, win_news_games_on: null });
-      line.close();
+      await setLive({ test_ids: null, win_news_games_min_coins: null, win_news_games_on: null, win_news_games_see_wealth: null });
+      for (const l of [line, mine, bossLine, staffLine]) l.close();
     }
   });
 

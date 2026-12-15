@@ -76,6 +76,8 @@ işlemleri ve sağlayıcıya verilen oyuncu numarasını taşır. Hesap silininc
 - **Kazanç duyurusu** (14 Aralık 2026): tek seferde en az 10.000 jeton (panel: Hediye ve mağaza › Kazanç duyurusu ›
   Oyun kazancı) ödenen kazanç bütün odalarda küçük bir bantla duyurulur: kazananın adı, oyunun adı ve **kendi ikonu**,
   kazanç ve turun bahsi biliniyorsa kat. Tekrar gelen aynı çağrı duyurulmaz; test hesaplarınınki hiç duyurulmaz.
+  15 Aralık 2026'dan beri bandı yalnız Cömertlik ya da Yankı 6 ve üstü görür (kazanan, onaylı ajans sahipleri ve
+  yöneticiler seviyesiz).
   Ayrıntı: [`HEDIYE_YONETIMI.md`](HEDIYE_YONETIMI.md) › Kazanç duyurusu.
 
 ## Henüz açık olanlar (TingU'ya sorulacak)
