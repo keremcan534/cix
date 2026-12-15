@@ -1,4 +1,4 @@
-// Kapak resmi (PATCH /api/me coverUrl, migration 261): the wide picture at the top of a profile, set apart from the
+// Kapak resmi (PATCH /api/me coverUrl, migration 262): the wide picture at the top of a profile, set apart from the
 // profile photo. None set: coverUrl null, and the app shows the profile photo there (as older apps always do).
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
