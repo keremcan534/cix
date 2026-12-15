@@ -689,6 +689,23 @@ describe('API oyunları sunucuda', () => {
     const rep = (await ok(call('GET', '/api/admin/games/report', null, s))).periods.today.games.find((g) => g.id === 'yildiz');
     assert.deepEqual([y.name, y.stakes, y.payouts, y.net, y.rounds], [rep.name, rep.stakes, rep.payouts, rep.net, rep.rounds]);
     assert.equal(typeof y.provider, 'string');
+    // Every game that is on has its line, played or not: the played first, then the unplayed by name, at zero; a
+    // staff-only game that nobody played has none; a played game that is now closed keeps its line, `on` false.
+    const b = r.games.find((g) => g.id === 'bulmaca');
+    assert.deepEqual([b.on, b.rounds, b.stakes, b.payouts, b.net, b.fee, b.kept, b.rtp], [true, 0, 0, 0, 0, 0, 0, null]);
+    const firstIdle = r.games.findIndex((g) => !g.rounds && !g.stakes);
+    assert.ok(firstIdle > 0 && r.games.slice(firstIdle).every((g) => !g.stakes && g.on), 'oynanmayanlar sonda');
+    const idleNames = r.games.slice(firstIdle).map((g) => g.name);
+    assert.deepEqual(idleNames, [...idleNames].sort((a, z) => a.localeCompare(z, 'tr')));
+    assert.ok(!r.games.some((g) => g.id === 'deneme'), 'yalnız personele açık, oynanmamış');
+    assert.equal(y.on, true);
+    await ok(call('POST', '/api/admin/games/game', { id: 'yildiz', status: 'off' }, s));
+    try {
+      const closed = (await sum()).games.find((g) => g.id === 'yildiz');
+      assert.deepEqual([closed.on, closed.stakes], [false, y.stakes]);
+    } finally {
+      await ok(call('POST', '/api/admin/games/game', { id: 'yildiz', status: 'on' }, s));
+    }
     // People by their app ID and name, never our id; the biggest player first.
     const top = r.top[0];
     assert.deepEqual(Object.keys(top).slice(0, 2), ['publicNo', 'name']);
