@@ -837,8 +837,12 @@ function UserProfile() {
             )}
           </Pressable>
           {/* A purchased frame reaches a little past the photo, painted over the cover; the space it takes is kept free,
-              so it never runs over the name or the badges (owners, 4 Dec 2026: "Çerçeve … bu şekilde taşmamalı"). */}
-          <View style={[styles.idRow, framed && { zIndex: 2 }]}>
+              so it never runs over the name or the badges (owners, 4 Dec 2026: "Çerçeve … bu şekilde taşmamalı").
+              The row rises 56 px over the cover's bottom edge, where the room pill sits: its empty space (and the name
+              column's top padding) lets touches through to the cover (box-none). With a frame the row is raised
+              (zIndex), which makes it a real view on the phone: without box-none it swallowed every tap on the pill
+              (owners, 15 Dec 2026: "oda hapı artık basılamıyor"). */}
+          <View style={[styles.idRow, framed && { zIndex: 2 }]} pointerEvents="box-none">
             <View style={[styles.avatarWrap, framed && styles.framedWrap]}>
               {isMe ? (
                 <Pressable onPress={() => pickPhoto(false)} accessibilityLabel="Profil fotoğrafını değiştir">
@@ -868,7 +872,7 @@ function UserProfile() {
                 </Pressable>
               )}
             </View>
-            <View style={styles.idText}>
+            <View style={styles.idText} pointerEvents="box-none">
               <View style={styles.nameRow}>
                 {rank?.style ? (
                   <RankName style={styles.name} styleKey={rank.style} tier={rank.tier}>
