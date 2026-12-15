@@ -45,7 +45,7 @@ import { DEFAULT_CONFIG, MIN_AGE, ODDS_TOTAL, SHARE_PCT, checkConfig, checkShown
 import { luckyArtAdmin, luckyArtOf, luckyArtRoutes, refreshLuckyArt } from './lucky-art.mjs';
 import { announceRoom } from './live.mjs';
 import { live } from './live-settings.mjs';
-import { wealthLevel } from './levels.mjs';
+import { charmLevel, wealthLevel } from './levels.mjs';
 import { wealthPoints } from './wealth-points.mjs';
 import { panelDetail } from './panel.mjs';
 import { scorePkGift } from './pk.mjs';
@@ -54,7 +54,7 @@ import { fuelRocket, launchRockets } from './room-rocket.mjs';
 import { audit } from './sanctions.mjs';
 import { lockSendAccounts } from './send-locks.mjs';
 import { addHeldRoomXp, holdRoomXp } from './room-xp-add.mjs';
-import { creditCoins, giftCoins, spendCoins } from './wallet.mjs';
+import { charmPoints, creditCoins, giftCoins, spendCoins } from './wallet.mjs';
 import { noteRoomGift } from './room-contrib.mjs';
 import { announceLuckyWin } from './win-news.mjs';
 
@@ -103,11 +103,16 @@ async function admin(req) {
   return u;
 }
 
-/** My Cömertlik level reaches Canlı ayarlar › Şanslı hediye için Cömertlik seviyesi (lucky_min_wealth; 0: no level asked). */
+/**
+ * I may send Şanslı hediye by level: my Cömertlik reaches lucky_min_wealth (0: no level asked), or my Yankı reaches
+ * lucky_min_charm (owners, 15 Dec 2026; 0: Yankı opens nothing). Either is enough.
+ */
 async function wealthEnough(uid) {
   const need = live().luckyMinWealth;
   if (!(need > 0)) return true;
-  return wealthLevel(Number(await wealthPoints(db, uid)) || 0) >= need;
+  if (wealthLevel(Number(await wealthPoints(db, uid)) || 0) >= need) return true;
+  const charm = live().luckyMinCharm;
+  return charm > 0 && charmLevel(Number(await charmPoints(db, uid)) || 0) >= charm;
 }
 /** Şanslı hediye is on (Canlı ayarlar › Şanslı hediye, lucky_gifts_on). */
 export const luckyOn = (s = live()) => !!s.luckyGiftsOn;
@@ -170,7 +175,7 @@ export const luckyRoutes = {
     // Şanslı hediye, 409). After the replay: a send that went through keeps its answer.
     assertOn('gifts');
     if (!luckyOn()) throw closed();
-    if (!(await wealthEnough(me.id))) throw Object.assign(new HttpError(403, `Şanslı hediyeler Cömertlik Lv.${live().luckyMinWealth} ve üstü için`), { extra: { code: 'lucky_wealth', need: live().luckyMinWealth } });
+    if (!(await wealthEnough(me.id))) throw Object.assign(new HttpError(403, `Şanslı hediyeler Cömertlik Lv.${live().luckyMinWealth}${live().luckyMinCharm > 0 ? ` ya da Yankı Lv.${live().luckyMinCharm}` : ''} ve üstü için`), { extra: { code: 'lucky_wealth', need: live().luckyMinWealth } });
     for (const t of to) if (await blockedBetween(me.id, t)) throw new HttpError(403, 'Bu kişiye hediye gönderemezsin');
 
     let row;

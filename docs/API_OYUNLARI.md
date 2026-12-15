@@ -8,7 +8,7 @@ oyunu kendi sunucusunda oynanır; bizim sunucumuz yalnız cüzdandır. Sağlayı
 - **Aynı jeton:** oyunda harcanan önce varsa eski oyun jetonundan, sonra jetondan düşer. **Kazanç normal jeton** olur
   (kanal `oyun`): hediyede ve her yerde kullanılır.
 - **Cömertlik:** oyunda harcanan satın alınmış jeton Cömertlik'e sayılır (hediye gibi). Geri verilen harcama düşülür.
-- **Kim oynar:** herkes **Cömertlik Lv.10**'dan (ayar `games_min_wealth`); **onaylı bir ajansın sahibi** seviyesiz.
+- **Kim oynar:** herkes **Cömertlik Lv.10**'dan (ayar `games_min_wealth`) **ya da Yankı Lv.6**'dan (ayar `games_min_charm`, 15 Ara 2026; ikisinden biri yeter); **onaylı bir ajansın sahibi** seviyesiz.
   Yayıncılar da Lv.10 ister. Doğum tarihi sorulmaz.
 - **Nerede:** odada sol alttaki **⋯ menü › Oyunlar**: odanın alt yarısında açılır, oda üstte sürer. **Profil › Oyun
   merkezi**: tam ekran. Ana sayfada kısayol yok.
@@ -47,6 +47,7 @@ Standart tür (bizim kendi cüzdan belgemiz, aşağıda) da durur: o türde anah
 |---|---|---|
 | `games_on` Oyunlar | Kapalı | Açıkken oyunlar uygulamada görünür. Açmak iki kez sorulur. |
 | `games_min_wealth` En az Cömertlik | 10 | Oynamak için gereken seviye (onaylı ajans sahibi seviyesiz). |
+| `games_min_charm` ya da en az Yankı | 6 | Cömertliği yetmeyen bu Yankı seviyesiyle de oynar; 0: Yankı ile açılmaz. |
 | `provider_min_bet` Tek seferde en az | 10 jeton | Bir harcamada en az bu kadar (0: en az yok). |
 | `provider_max_bet` Tek seferde en çok | 5.000 jeton | Bir harcamada en çok bu kadar. Bahis basamaklarını (en çok 6) TingU kendisi seçer; bu aralıktaki her tutar (iki hane) alınır, liste kodda yok. |
 | `provider_max_win_x` Bir turda en çok | 500 kat | Bir turun kazancı o turdaki harcamanın en çok bu kadar katı. |

@@ -133,7 +133,18 @@ describe('Şanslı hediyeler sunucuda', () => {
     assert.deepEqual([info.allowed, info.wealthOk, info.minWealth], [false, false, 2]);
     let [st, j] = await send(a.session, { giftId: 'lk1', to: [b.user.id] });
     assert.equal(st, 403);
-    assert.match(j.error, /Cömertlik Lv\.2/);
+    assert.match(j.error, /Cömertlik Lv\.2 ya da Yankı Lv\.2 ve üstü için/);
+    // Yankı is enough too (lucky_min_charm, default 2; owners, 15 Dec 2026): 200 Yankı from a gift is Lv.3.
+    const fan = await signUp('Seviye Hayranı');
+    await topUp(fan.session, 1000);
+    const [gs, gj] = await call('POST', '/api/gifts/send', { to: a.user.id, giftId: 'g4', count: 1, ref: rnd(6) }, fan.session);
+    assert.equal(gs, 200, JSON.stringify(gj));
+    [, info] = await call('GET', '/api/lucky', null, a.session);
+    assert.deepEqual([info.allowed, info.wealthOk], [true, true], 'Yankı Lv.3 yeter');
+    await h.setLive({ lucky_min_charm: 0 });
+    [, info] = await call('GET', '/api/lucky', null, a.session);
+    assert.equal(info.allowed, false, '0: Yankı açmaz');
+    await h.setLive({ lucky_min_charm: 2 });
     // 0: no level asked; the same person may send.
     await h.setLive({ lucky_min_wealth: 0 });
     [, info] = await call('GET', '/api/lucky', null, a.session);

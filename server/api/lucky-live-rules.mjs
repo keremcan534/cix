@@ -28,4 +28,15 @@ export const LUCKY_AMOUNTS = {
     help: 'Şanslı hediye göndermek için kişinin Cömertlik seviyesi en az bu kadar olmalı. Altındakiler hediye panelinde Şanslı sekmesini hiç görmez; seviyeye ulaşınca sekme kendiliğinden gelir. 0: seviye şartı yok.',
     text: (a, b) => `Şanslı hediye için Cömertlik Lv.${a} → Lv.${b}.`,
   },
+  // Owners, 15 Dec 2026: "yankı seviyesi 2 şanslı hediyeler": Cömertlik or Yankı, either is enough.
+  lucky_min_charm: {
+    group: LUCKY_GROUP,
+    field: 'luckyMinCharm',
+    label: 'Şanslı hediye için Yankı seviyesi',
+    default: 2,
+    bounds: { min: 0, max: 50, step: 1 },
+    unit: '',
+    help: 'Cömertlik seviyesi yetmeyen biri, Yankı seviyesi en az bu kadarsa da Şanslı hediye gönderebilir (ikisinden biri yeter). 0: Yankı ile açılmaz, yalnız Cömertlik.',
+    text: (a, b) => `Şanslı hediye için Yankı Lv.${a} → Lv.${b}.`,
+  },
 };

@@ -242,6 +242,17 @@ export const GAME_API_AMOUNTS = Object.freeze({
     help: 'Oyun oynamak için kişinin Cömertlik seviyesi en az bu kadar olmalı (yayıncılar dahil). Onaylı bir ajansın sahibi seviyeye bakılmadan oynar. 0: seviye şartı yok.',
     text: (a, b) => `Oyunlar için Cömertlik Lv.${a} → Lv.${b}.`,
   },
+  // Owners, 15 Dec 2026: "yankı seviyesi 6 oyun merkezi görüntülenme": Cömertlik or Yankı, either is enough.
+  games_min_charm: {
+    group: GAME_API_GROUP,
+    field: 'gamesMinCharm',
+    label: 'Oyunlar için Yankı seviyesi',
+    default: 6,
+    bounds: { min: 0, max: 50, step: 1 },
+    unit: '',
+    help: 'Cömertlik seviyesi yetmeyen biri, Yankı seviyesi en az bu kadarsa da oyunları görür ve oynar (ikisinden biri yeter). 0: Yankı ile açılmaz, yalnız Cömertlik.',
+    text: (a, b) => `Oyunlar için Yankı Lv.${a} → Lv.${b}.`,
+  },
   // TingU, 12 Dec 2026: the bet steps are the game's own (at most 6); we give only the lowest and the highest bet, and
   // take any amount between them (two decimals). Owners: 10 to 5.000 coins.
   provider_min_bet: {
