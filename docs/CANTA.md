@@ -115,6 +115,39 @@ Panelde **Seviye ve VIP › Seviye ve görev ödülleri** › **Ajans rolleri** 
 - İlk kurallar göçle geldi: AjansSahibi1 ve AjansSahibi2 ajans sahiplerine, Asistan ekip ve asistanlara (yalnız bu
   üç eşya canlıdaki adlarıyla varsa). Göç o an roldeki herkesi sıraya koyar; sunucu açılınca dağıtılır.
 
+## Mağaza hediyesi
+
+Mağazadaki bir eşyayı başkası için almak (`POST /api/shop/gift`, Aralık 2026). Eşya alıcının Çantam'ına gider.
+
+- **Uygulamada:** Mağaza'da hediye edilebilen her kartın sol üst köşesinde küçük bir 🎁 var (sağ üstte "Kullanılıyor"
+  durur, kartın boyu ve fiyat düğmesi değişmez). 🎁 bir alt pencere açar: **Son sohbetler** (en yeni sohbet önce),
+  **Odadakiler** (bir odadayken), **ID ile** (8 ya da 12 haneli uygulama ID'si; kişi gösterilir, sonra seçilir); süre
+  paketleri (7g / 15g / 30g…), isteğe bağlı kısa not (en çok 60 harf), "🎁 Hediye et · <fiyat>" ve bir onay.
+  Profilde (sağ üstteki 🎁) ve odadaki kişi kartında (Profil'in yanındaki **Mağaza**) "Mağazadan hediye et" kısayolu
+  mağazayı o kişi seçili açar (`/magaza?hediye=<kişi>`).
+- **Alıcı:** reddedemez. Bildirim ve push gelir ("🎁 <gönderen> sana hediye gönderdi", Çantam'a götürür); DM
+  gizliliği gönderene izin veriyorsa sohbete kart düşer: "Deniz sana 30 günlük Parıltı hediye etti 🎁", not altında,
+  "Çantamda gör". Çantam'da kaynağı "Hediye · <gönderenin adı>". Eşya kendiliğinden takılmaz. Zaten süreli sahipse
+  süresi uzar; kalıcı sahipse gönderilmez (`409 owned`, jeton düşmez).
+- **Para:** gönderenin jetonu (önce ödül jetonu, kendi alımında olduğu gibi) düşer; defterde karşı taraf yok.
+  **Alıcıya hiçbir şekilde kazanç yazılmaz**: elmas, Yankı, ajans ya da yayıncı geliri, ilişki (İDP) puanı yok
+  (sahiplerin kararı: "çantasına hediye gidecek, kullanacak"). Gönderenin Cömertlik puanı normal mağaza harcaması gibi
+  sayılır. Eşya silinir ya da mağaza alımı iade edilirse kullanılmayan kısmın jetonu **gönderene** döner, eşya alıcıdan
+  geri alınır.
+- **Hangi eşyalar:** çerçeve, giriş efekti, binek, sohbet balonu, ses dalgası. Hediye edilmez: Rütbe (VIP ayrıcalığı),
+  özel ID, koltuk rengi, çıkartma paketi, ücretsiz eşya, satışta olmayan eşya (seviye ödülleri, Kademe eşyaları, doğum
+  günü eşyaları: hepsi yalnız verilir, satın alınmaz) ve panelde **Hediye edilebilir** kapalı olan eşya.
+- **Kilitler:** VIP mağaza kilidi (`minVip`) **gönderene** bakar: o VIP seviyesindeki kişi hediye edebilir, alıcının
+  VIP'i aranmaz ve alıcı takabilir. Mağaza eşyalarında başka kilit alanı yok.
+- **Kurallar:** kendine, engellediği ya da onu engelleyen kişiye, silinmiş hesaba gönderilemez. Not iletişim
+  filtresinden geçer; DM'den susturulan kişi not yazamaz.
+- **Panel:** Mağaza'da eşya başına "Hediye edilebilir" anahtarı (varsayılan açık), satış raporu Kendine / Hediye
+  ayrı (`GET /api/admin/shop/sales`), kişinin kaydında gönderdiği ve aldığı mağaza hediyeleri.
+- **Eski APK:** hediye gönderemez. Aldığı hediyeyi Çantam'ı olan eski sürüm "Çarşı" kaynağıyla gösterir; sohbette kart
+  yerine metni görür. Yeni katalog alanı `noGift` eski uygulamada okunmaz.
+- **Veri:** `entitlements.source = 'gift'`, `giver` (ödeyen), `note`; istek kimliği `gift:<gönderen>:<ref>`. Kişinin
+  veri kopyasında aldıklarının notu ve gönderdikleri (`shopGiftsGiven`, alıcısız). Göç: `260_shop_gifts.sql`.
+
 ## Eski APK'lar
 
 - Eski uygulamada Çantam ekranı yok; Mağaza'sında Binek sekmesi durur, "Mağaza" adıyla.

@@ -24,7 +24,8 @@ import { makeStyles, useTheme } from '@/theme';
 // Like fx/float's BreakoutCard: the item's light over the scheme's card color.
 // `onPress` (Çarşı, owners 14 Dec 2026: "Önizle tuşunu kaldırıp ürüne dokununca açılsın"): a touch anywhere on the
 // card opens the item's preview; its own buttons (price, Kullan, durations) still answer for themselves.
-export function Shelf({ hue, on, children, onPress, label }: { hue: string; on?: boolean; children: ReactNode; onPress?: () => void; label?: string }) {
+/** `corner`: a small button over the card's top-left corner (Mağaza hediyesi's 🎁), drawn beside the card's own press so the two never nest. */
+export function Shelf({ hue, on, children, onPress, label, corner }: { hue: string; on?: boolean; children: ReactNode; onPress?: () => void; label?: string; corner?: ReactNode }) {
   const { colors, dark } = useTheme();
   const styles = useItemStyles();
   const card = (
@@ -48,11 +49,19 @@ export function Shelf({ hue, on, children, onPress, label }: { hue: string; on?:
       {children}
     </LinearGradient>
   );
-  if (!onPress) return card;
-  return (
-    <Pressable onPress={onPress} style={({ pressed }) => [styles.tap, pressed && { opacity: 0.85 }]} accessibilityRole="button" accessibilityLabel={label}>
+  const tapped = onPress ? (
+    <Pressable onPress={onPress} style={({ pressed }) => [corner ? styles.fill : styles.tap, pressed && { opacity: 0.85 }]} accessibilityRole="button" accessibilityLabel={label}>
       {card}
     </Pressable>
+  ) : (
+    card
+  );
+  if (!corner) return tapped;
+  return (
+    <View style={onPress ? styles.tap : styles.cornerHolder}>
+      {onPress ? tapped : <View style={styles.fill}>{card}</View>}
+      {corner}
+    </View>
   );
 }
 
@@ -178,6 +187,8 @@ const useItemStyles = makeStyles((t) => ({
   entryBadge: { width: 60, height: 60, borderRadius: 30, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)' },
   // A touchable card: the touch area takes the card's place in the grid, the card fills it (rows stay level).
   tap: { width: '48.5%' },
+  cornerHolder: { width: '48.5%' },
+  fill: { width: '100%', flexGrow: 1 },
   item: { width: '48.5%', borderRadius: 18, paddingHorizontal: 7, paddingVertical: 7, alignItems: 'center', gap: 3, borderWidth: 1.5 },
   halo: { position: 'absolute', top: 14, alignSelf: 'center', width: 90, height: 90 },
   onTag: { position: 'absolute', top: 8, right: 8, color: t.semantic.actionInk, backgroundColor: t.semantic.action, fontSize: 10, fontWeight: '800', borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1, overflow: 'hidden', zIndex: 1 },

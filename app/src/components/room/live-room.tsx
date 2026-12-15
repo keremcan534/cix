@@ -197,6 +197,7 @@ import { blockedFeature, featureOff, remoteConfig, useRemoteConfig } from '@/lib
 import { ALL_FEATURES, applyServerStage, applyServerVideo, changeLayout, layoutById, modeById, planInside, seedStage, setClassicCapacity, setStageInfo, slotStates, stagePermission, useStages, type PlaybackState, type StageInfo } from '@/lib/room-modes';
 import { shareVideo, videoPlayback } from '@/lib/live/room-video';
 import { MIC_BLOCK_LABEL, endRoom, getSession, micBlock, micSending, reportRoomState, setLeaving, setMicWant, setPlaybackVolume, setRoomCamera, setRoomSound, useRoomSession, type MicBlock } from '@/lib/room-session';
+import { clearRoomPeople, setRoomPeople } from '@/lib/room-people-now';
 import { shareLink } from '@/lib/links';
 import { balconyOnly, canInviteFollowers, defaultMicQueue, followerCount, knownFollowers, roomInviteText, seatAccess } from '@/lib/room-invites';
 import { demoJoinMode, membershipOf, roomPeopleCount, type Membership } from '@/lib/room-follow';
@@ -1163,6 +1164,12 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const seatedKey = [...seatedOthers, bossId && bossId !== 'me' ? bossId : ''].join(',');
   // Balkon: people in the room who are not on a mic (from the presence model, never a separate list).
   const audience = useMemo(() => view.balconyIds.filter((u) => u !== 'me' && !blocked.has(u)).map(userById), [view.balconyIds, blocked]);
+  // Mağaza hediyesi's "Odadakiler" (lib/room-people-now): who is here now, for the shop's gift sheet.
+  const peopleKey = [...allSeats.filter((x): x is string => !!x && x !== 'me'), ...audience.map((u) => u.id)].join(',');
+  useEffect(() => {
+    setRoomPeople(id, peopleKey ? peopleKey.split(',') : []);
+  }, [id, peopleKey]);
+  useEffect(() => () => clearRoomPeople(id), [id]);
   // A server room: everyone's shop look (frame, bubble, mic effect, entry) from the server, for the people shown.
   const lookIds = real ? [...seatedOthers, ...audience.map((u) => u.id), ...(bossId && bossId !== 'me' ? [bossId] : [])].map((u) => toServer(u) ?? '').filter(Boolean) : [];
   const looksVersion = useLooks(lookIds, real);

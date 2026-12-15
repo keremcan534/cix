@@ -30,6 +30,8 @@ export type Cosmetic = {
   soon?: true;
   /** Only given, never sold (Doğum günü, server/api/birthday-rules.mjs): not on the Mağaza's shelf. */
   gift?: true;
+  /** Mağaza hediyesi: can't be bought for someone else (the panel's Hediye edilebilir off; lib/shop-gift-core canGift). */
+  noGift?: true;
   /** Sezonluk (lib/season-core): linked to a calendar event; Mağaza shows it in its Sezonluk tab, not in its kind's. */
   season?: Season;
   /**

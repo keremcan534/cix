@@ -1,6 +1,7 @@
 import type { RoomBackground, RoomTheme, RoomType } from '@/data/catalog';
 import { IS_DEMO } from '@/lib/build';
 import type { PayCard } from '@/lib/pay-info';
+import type { ShopGiftCard } from '@/lib/shop-gift-core';
 
 export type User = {
   id: string;
@@ -190,6 +191,8 @@ export type Conversation = {
     paidPhoto?: { price: number; state: 'locked' | 'open' | 'expired'; until: string };
     /** Live mode: a Coins Bank's WhatsApp number or IBAN, as sent (lib/pay-info): drawn as its card. */
     card?: PayCard;
+    /** Live mode: a Mağaza hediyesi's card (lib/shop-gift-core): the item, its days, the note; a tap opens Çantam. */
+    shopGift?: ShopGiftCard;
   }[];
   unread: number;
 };

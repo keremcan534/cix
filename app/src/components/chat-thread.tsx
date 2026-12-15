@@ -49,6 +49,7 @@ import { useIsCoinsBank } from '@/lib/live/admin';
 import { ContactNote } from '@/components/contact-note';
 import { coinsBankPay, movedPrice, newRef, openPaidPhoto, sendDm, sendPayCard, unsendDm } from '@/lib/api';
 import { PayCardView } from '@/components/pay-card';
+import { ShopGiftView } from '@/components/shop-gift-card';
 import { parsePayInfo, sendChoices, type PayInfo } from '@/lib/pay-info';
 import { HeartBar, heartOf, paidPair, useChatGift, usePair } from '@/components/one-on-one-bar';
 import { coverColors } from '@/components/relationship-covers';
@@ -845,7 +846,9 @@ const DmRow = memo(function DmRow({
               <Image source={{ uri: item.image }} style={styles.photo} resizeMode="cover" />
             </Pressable>
           )}
-          {item.card ? (
+          {item.shopGift ? (
+            <ShopGiftView card={item.shopGift} from={peerName} />
+          ) : item.card ? (
             <PayCardView card={item.card} />
           ) : item.gift ? (
             <GiftLine gift={item.gift} text={item.text} onPlay={() => acts.replay(item, item.gift!)} onLongPress={() => acts.pick(item)} />
@@ -891,7 +894,9 @@ const DmRow = memo(function DmRow({
             <Image source={{ uri: item.image }} style={styles.photo} resizeMode="cover" />
           </Pressable>
         )}
-        {item.card ? (
+        {item.shopGift ? (
+          <ShopGiftView card={item.shopGift} from={peerName} theirs />
+        ) : item.card ? (
           <PayCardView card={item.card} theirs />
         ) : item.gift ? (
           <GiftLine gift={item.gift} text={item.text} theirs onPlay={() => acts.replay(item, item.gift!)} onLongPress={() => acts.pick(item)} />
@@ -903,7 +908,7 @@ const DmRow = memo(function DmRow({
         <Text style={[styles.time, styles.theirsTime, theirDress && { color: 'rgba(255,255,255,0.8)' }]}>{messageTime(item)}</Text>
       </Pressable>
       {!!extra?.reward && <RewardNote reward={extra.reward} />}
-      {!item.card && <SafetyNote text={item.text} onReport={() => acts.flag(item)} />}
+      {!item.card && !item.shopGift && <SafetyNote text={item.text} onReport={() => acts.flag(item)} />}
     </View>
   );
 });

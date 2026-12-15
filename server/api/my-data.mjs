@@ -301,7 +301,7 @@ export async function exportOf(c, uid) {
       reversedDiamonds: x.reversed_amount === null ? null : num(x.reversed_amount),
       reverseReason: x.reverse_reason ?? null,
     })),
-    shopItems: many('SELECT sku, kind, tier, price, starts_at, ends_at, source, origin, revoked_at, revoked_why, created_at FROM entitlements WHERE user_id = $1 ORDER BY id', (x) => ({
+    shopItems: many('SELECT sku, kind, tier, price, starts_at, ends_at, source, origin, note, revoked_at, revoked_why, created_at FROM entitlements WHERE user_id = $1 ORDER BY id', (x) => ({
       sku: x.sku,
       kind: x.kind,
       tier: x.tier,
@@ -310,8 +310,22 @@ export async function exportOf(c, uid) {
       endsAt: x.ends_at,
       source: x.source,
       origin: x.origin ?? null,
+      // Mağaza hediyesi: the note its giver wrote (who gave it is the giver's data; `source` says it was a gift).
+      ...(x.note ? { note: x.note } : {}),
       revokedAt: x.revoked_at,
       revokedWhy: x.revoked_why ?? null,
+      at: x.created_at,
+    })),
+    // Mağaza hediyeleri I bought for someone else (economy.mjs POST /api/shop/gift): the item, what I paid, my note; who
+    // got it is left out (their data).
+    shopGiftsGiven: many('SELECT sku, kind, price, starts_at, ends_at, note, revoked_at, created_at FROM entitlements WHERE giver = $1 ORDER BY id', (x) => ({
+      sku: x.sku,
+      kind: x.kind,
+      price: num(x.price),
+      startsAt: x.starts_at,
+      endsAt: x.ends_at,
+      note: x.note ?? null,
+      revokedAt: x.revoked_at,
       at: x.created_at,
     })),
     // Seviye düşmesi (levels-admin.mjs): each drop, and the Cömertlik / Yankı points the drops took off.

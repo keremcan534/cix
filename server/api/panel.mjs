@@ -98,6 +98,8 @@ export const PANEL_ROUTES = new Set([
   // Mağaza (shop-items.mjs): frames and entry effects, the app's own and the admins' (uploads shopframe, giftvideo,
   // giftsource).
   'GET /api/admin/shop',
+  // Mağaza satış raporu: Kendine / Hediye (economy.mjs).
+  'GET /api/admin/shop/sales',
   'POST /api/admin/shop',
   'POST /api/admin/shop/update',
   'POST /api/admin/shop/reset',

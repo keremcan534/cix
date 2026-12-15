@@ -8,6 +8,7 @@
 import type { Conversation } from '@/data/mock';
 import { parseDmGift } from '@/lib/dm-gift-fx';
 import { parsePayCard } from '@/lib/pay-info';
+import { parseShopGiftCard } from '@/lib/shop-gift-core';
 
 export type ChatMessage = Conversation['messages'][number];
 /** A message as GET /api/messages returns it (lib/api DirectMessage). */
@@ -52,6 +53,12 @@ const giftOf = (d: ServerDm) => {
 const cardOf = (d: ServerDm) => {
   const card = parsePayCard(d.card);
   return card ? { card } : null;
+};
+
+/** A Mağaza hediyesi's card, or nothing (an older server, a malformed one: the bubble shows the text). */
+const shopGiftOf = (d: ServerDm) => {
+  const shopGift = parseShopGiftCard(d.card);
+  return shopGift ? { shopGift } : null;
 };
 
 /** The message it answers, quoted over it; nothing when missing or malformed. */
@@ -129,7 +136,7 @@ export function mergeThread(local: readonly ChatMessage[], server: readonly Serv
       const q = replyOf(d, sync.peer);
       if ((r && cur.retracted !== r.retracted) || (p && cur.paidPhoto?.state !== p.paidPhoto.state) || (q && (!cur.replyTo || cur.replyTo.text !== q.replyTo.text))) {
         const { image: _image, ...rest } = cur;
-        const { card: _card, ...kept } = rest;
+        const { card: _card, shopGift: _shopGift, ...kept } = rest;
         out[at] = { ...(r ? kept : rest), text: textOf(d, isMine(d, sync.peer)), ...(d.image && { image: d.image }), ...r, ...p, ...q };
         changed = true;
       }
@@ -144,7 +151,7 @@ export function mergeThread(local: readonly ChatMessage[], server: readonly Serv
     // refused (noRetry) was never stored, so it never takes the id.
     let pending = -1;
     // A gift's line is the server's (never sent ahead from this phone), so it matches no local message either.
-    if (mine && !giftOf(d) && !followOf(d) && !missedOf(d) && !cardOf(d)) {
+    if (mine && !giftOf(d) && !followOf(d) && !missedOf(d) && !cardOf(d) && !shopGiftOf(d)) {
       // A photo is never sent ahead on this phone (it comes in from the server), so it matches no local message.
       const unconfirmed = (m: ChatMessage) => !d.image && m.fromMe && m.sid === undefined && !m.noRetry && m.text === d.text;
       pending = out.findIndex((m) => unconfirmed(m) && !m.failed);
@@ -156,7 +163,7 @@ export function mergeThread(local: readonly ChatMessage[], server: readonly Serv
       out[pending] = { ...sent, sid: d.id, at: d.createdAt, ...replyOf(d, sync.peer), ...seen };
       known.set(d.id, pending);
     } else {
-      out.push({ id: `s${d.id}`, fromMe: mine, text: textOf(d, mine), time: clockOf(d.createdAt), at: d.createdAt, sid: d.id, ...(d.image && { image: d.image }), ...eventCard(d), ...sourceOf(d), ...giftOf(d), ...followOf(d), ...missedOf(d), ...replyOf(d, sync.peer), ...retractedOf(d), ...paidOf(d), ...cardOf(d), ...seen });
+      out.push({ id: `s${d.id}`, fromMe: mine, text: textOf(d, mine), time: clockOf(d.createdAt), at: d.createdAt, sid: d.id, ...(d.image && { image: d.image }), ...eventCard(d), ...sourceOf(d), ...giftOf(d), ...followOf(d), ...missedOf(d), ...replyOf(d, sync.peer), ...retractedOf(d), ...paidOf(d), ...cardOf(d), ...shopGiftOf(d), ...seen });
       known.set(d.id, out.length - 1);
       if (!mine) incoming++;
     }

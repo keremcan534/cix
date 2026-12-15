@@ -44,6 +44,8 @@ export const ROUTES = {
   // New requests only: cancelling, the list and the owner's decision stay open, so held diamonds can come back.
   'POST /api/wallet/withdraw': ['withdraw'],
   'POST /api/shop/buy': ['shop'],
+  // Mağaza hediyesi (economy.mjs): a buy for someone else, stopped with the buys.
+  'POST /api/shop/gift': ['shop'],
   // İlişki (Faz 6): Merkez's writes. A Çift proposal checks it in bonds.mjs (the route carries every bond kind); ending
   // a relationship, its settings and every read stay open.
   'POST /api/relationships/visit': ['iliski'],

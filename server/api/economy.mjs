@@ -28,10 +28,14 @@
 // without `days`) gets update_required once the item differs from its compiled row, so nobody pays for other days or
 // another price than shown.
 import { itemNotice, systemNotice } from './system-notices.mjs';
-import { HttpError, REF, UUID, anyId, auth, claimRef, clientIp, db, env, idsValue, int, limit, once, readJson, text, tx, userId } from './core.mjs';
+import { HttpError, REF, UUID, anyId, auth, blockedBetween, claimRef, clientIp, db, env, idsValue, int, limit, once, readJson, text, tx, userId } from './core.mjs';
 import { FREE_MICFX, MAX_AHEAD_DAYS, PAID_ONLY, SHOP, SHOP_PAUSED, SLOTS, labelOf } from './catalog.mjs';
 import { nobleItem, vipItemNeed, vipLevelOf } from './levels.mjs';
-import { allShopItems, holdShopItem, ownShopSkus, shopItem } from './shop-items.mjs';
+import { GIFT_KINDS, allShopItems, holdShopItem, ownShopSkus, shopItem } from './shop-items.mjs';
+import { dmRefusal } from './privacy.mjs';
+import { assertMay } from './sanctions.mjs';
+import { CONTACT_MESSAGE, checkText } from './contact-filter.mjs';
+import { lineMessage } from './live-line.mjs';
 import { claimLevelRewards } from './level-rewards.mjs';
 import { birthdaysOf } from './birthday.mjs';
 import { allPacks, holdPack, packByName, packItem, packSkus } from './emoji.mjs';
@@ -72,7 +76,7 @@ const audit = (c, actor, action, target, detail, ip) =>
  */
 export async function statusOf(q, uid) {
   const r = await q.query(
-    `SELECT n.now, e.sku, e.kind, e.tier, e.starts_at, e.ends_at, e.source, e.origin FROM (SELECT now() AS now) n
+    `SELECT n.now, e.sku, e.kind, e.tier, e.starts_at, e.ends_at, e.source, e.origin, e.giver FROM (SELECT now() AS now) n
        LEFT JOIN entitlements e ON e.user_id = $1 AND e.revoked_at IS NULL AND (e.ends_at IS NULL OR e.ends_at > n.now)
       ORDER BY e.starts_at, e.id`,
     [uid],
@@ -92,7 +96,7 @@ export async function statusOf(q, uid) {
       until = x.ends_at === null ? null : Math.max(until, x.ends_at.getTime());
       last = x;
     }
-    items.set(sku, { sku, kind: rows[at].kind, tier: rows[at].tier, until, source: last.source, origin: last.origin ?? null });
+    items.set(sku, { sku, kind: rows[at].kind, tier: rows[at].tier, until, source: last.source, origin: last.origin ?? null, giver: last.giver ?? null });
   }
   const top = [...items.values()].filter((x) => x.kind === 'noble').sort((a, b) => b.tier - a.tier)[0];
   return { now, bySku, items, noble: top ? { tier: top.tier, until: top.until } : null };
@@ -123,7 +127,7 @@ function startOf(item, st, mode, days = item.days) {
  * the stored ends (no rounding to milliseconds). A special ID someone else got first is 'taken': the partial
  * unique index makes the second insert wait, and DO NOTHING then skips it.
  */
-export async function grantInTx(c, uid, item, { ref, source, price, mode = 'buy', actor = null, days = item.days, origin = null }) {
+export async function grantInTx(c, uid, item, { ref, source, price, mode = 'buy', actor = null, days = item.days, origin = null, giver = null, note = null }) {
   await c.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [uid]);
   startOf(item, await statusOf(c, uid), mode, days);
   const taken = () => err(409, 'Bu numara başka birinde', 'taken');
@@ -132,12 +136,12 @@ export async function grantInTx(c, uid, item, { ref, source, price, mode = 'buy'
     if (other.rowCount) throw taken();
   }
   const r = await c.query(
-    `INSERT INTO entitlements (user_id, sku, kind, tier, price, starts_at, ends_at, source, ref, actor, origin)
-     SELECT $1, $2, $3, $4, $5, s, CASE WHEN $6::int IS NULL THEN NULL ELSE s + make_interval(days => $6::int) END, $7, $8, $9, $10
+    `INSERT INTO entitlements (user_id, sku, kind, tier, price, starts_at, ends_at, source, ref, actor, origin, giver, note)
+     SELECT $1, $2, $3, $4, $5, s, CASE WHEN $6::int IS NULL THEN NULL ELSE s + make_interval(days => $6::int) END, $7, $8, $9, $10, $11, $12
        FROM (SELECT CASE WHEN $6::int IS NULL THEN now()
                     ELSE greatest(now(), (SELECT max(ends_at) FROM entitlements WHERE user_id = $1 AND sku = $2 AND revoked_at IS NULL)) END AS s) x
      ON CONFLICT DO NOTHING RETURNING id`,
-    [uid, item.sku, item.kind, item.tier, price, days, source, ref, actor, origin],
+    [uid, item.sku, item.kind, item.tier, price, days, source, ref, actor, origin, giver, note],
   );
   if (!r.rowCount) throw item.kind === 'specialId' ? taken() : err(409, 'Zaten sahipsin', 'owned');
   return Number(r.rows[0].id);
@@ -267,6 +271,83 @@ async function buyInTx(c, uid, item, ref, shown, source, { days, compiled } = {}
   if (SLOTS.includes(item.kind)) await c.query('UPDATE users SET equipped = equipped || jsonb_build_object($2::text, $3::text) WHERE id = $1', [uid, item.kind, item.sku]);
 }
 
+// --- Mağaza hediyesi --------------------------------------------------------------------------------------------
+/**
+ * The item row of a shop gift: the server's ref `gift:<payer>:<payer's ref>`, so no phone's own ref (no ':') can take
+ * it first in the recipient's rows. `spendRefOf` reads the payer's ledger ref back from it (a refund pays them).
+ */
+export const giftRefOf = (giver, ref) => `gift:${giver}:${ref}`;
+export const spendRefOf = (e) => (e.source === 'gift' && typeof e.ref === 'string' ? e.ref.split(':').slice(2).join(':') : e.ref);
+/** A gift's note: up to 60 characters, one line, nothing but spaces is none. */
+export const GIFT_NOTE_MAX = 60;
+const noteOf = (v) => {
+  if (v === undefined || v === null) return null;
+  if (typeof v !== 'string') throw new HttpError(400, 'Not yazı olmalı');
+  const t = v.replace(/\s+/g, ' ').trim();
+  if (t.length > GIFT_NOTE_MAX) throw new HttpError(400, `Not en fazla ${GIFT_NOTE_MAX} karakter olabilir`);
+  return t || null;
+};
+/** Whether `item` (as sold now) may be bought for someone else: its kind, and the panel's Hediye edilebilir. */
+export const giftable = (item) => GIFT_KINDS.includes(item.kind) && (shopItem(item.sku)?.giftable ?? true) !== false;
+/** "30 günlük Parıltı" / "kalıcı Parıltı". */
+const giftWhat = (item, days) => (days ? `${days} günlük ${item.name}` : `kalıcı ${item.name}`);
+
+/**
+ * A shop gift in once()'s transaction (the payer's ref claimed there): `item` (with the days and price of the
+ * duration the phone showed) for `to`. The two accounts are locked in id order first, as a gift locks them, so two
+ * people giving to each other never wait on one another. The payer pays as for their own buy (reward coins first,
+ * Cömertlik counts it as any shop spend); the item goes into the recipient's Çantam after the term they already have.
+ * The recipient earns nothing: no diamonds, no Yankı, no agency or host income (owners, 15 Dec 2026). The VIP level
+ * an item opens at (its mağaza kilidi) is the payer's to have, never the recipient's. A chat line for both of them
+ * (a card in new apps; its words in older ones), unless the recipient doesn't take messages from the payer.
+ */
+async function giftInTx(c, uid, to, item, ref, shown, days, note) {
+  await c.query('SELECT 1 FROM users WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE', [[uid, to]]);
+  const me = (await c.query('SELECT coins, svip_xp FROM users WHERE id = $1', [uid])).rows[0];
+  await claimRef(c, uid, 'coin', ref);
+  const giftRef = giftRefOf(uid, ref);
+  if ((await c.query('SELECT 1 FROM entitlements WHERE user_id = $1 AND ref = $2', [to, giftRef])).rowCount) throw Object.assign(new Error('replay'), { code: '23505' });
+  // Checks that can change come after the ref claim, so a retry of a gift that went through gets its replay.
+  const peer = (await c.query('SELECT name, deleted_at FROM users WHERE id = $1', [to])).rows[0];
+  if (!peer || peer.deleted_at) throw err(404, 'Bu hesap artık yok', 'gone_user');
+  if (await blockedBetween(uid, to, c)) throw err(403, 'Bu kişiye hediye gönderemezsin', 'blocked');
+  if (!giftable(item)) throw err(409, `${item.name} hediye edilemez; kendin için alabilirsin`, 'not_giftable');
+  if (!(await holdShopItem(c, item.sku))) throw err(409, 'Bu ürün artık satışta değil', 'gone');
+  if (!(Number.isSafeInteger(shown) && shown >= item.price)) throw err(409, `Fiyat değişti: şimdi ${fmt(item.price)} jeton`, 'price_changed', { price: item.price, days: item.days ?? 0 });
+  if (days !== (item.days ?? 0)) throw err(409, item.days ? `Süre değişti: şimdi ${item.days} gün` : 'Süre değişti: artık süresiz', 'price_changed', { price: item.price, days: item.days ?? 0 });
+  // A free item is no gift: nothing paid, only a line in someone's chat.
+  if (!(item.price > 0)) throw err(409, 'Ücretsiz eşya hediye edilmez; kendisi alabilir', 'free_item');
+  // Mağaza kilidi: an item VIP level N opens in the shop is given by someone at VIP N; the recipient needs none.
+  const myNoble = (await statusOf(c, uid)).noble;
+  const needVip = vipItemNeed('vip_store', item.minVip);
+  if (needVip && vipLevelOf(me.svip_xp, myNoble?.tier) < needVip) throw err(403, `Bu ürünü VIP ${needVip} ve üzeri hediye edebilir`, 'vip_required');
+  if (Number(me.coins) < item.price) throw err(409, 'Yetersiz jeton', 'insufficient');
+  // The recipient's term after the one they have (365 days ahead at most: 'too_far'); never a for-good one twice.
+  try {
+    await grantInTx(c, to, item, { ref: giftRef, source: 'gift', price: item.price, giver: uid, note });
+  } catch (e) {
+    if (e?.extra?.code === 'owned') throw err(409, `${peer.name} bu eşyaya zaten kalıcı olarak sahip`, 'owned');
+    if (e?.extra?.code === 'too_far') throw err(409, `${peer.name} bu eşyayı zaten uzun süreliğine almış; en fazla ${MAX_AHEAD_DAYS} gün ileriye eklenebilir`, 'too_far');
+    throw e;
+  }
+  // The payer's spend: no counterparty, so nothing reads it as a gift that earns (diamonds, Yankı, rankings).
+  await spendCoins(c, uid, item.price, `Mağaza hediyesi: ${item.name}${item.days ? ` (${item.days} gün)` : ''}`, ref, null, {
+    use: 'items',
+    detail: { sku: item.sku, kind: item.kind, days: item.days, giftTo: to },
+  });
+  const what = giftWhat(item, item.days);
+  let line = false;
+  if (!(await dmRefusal(c, uid, to))) {
+    const card = { kind: 'shopGift', sku: item.sku, itemKind: item.kind, name: item.name, days: item.days ?? null, ...(note ? { note } : {}) };
+    const r = await c.query(
+      `INSERT INTO messages (sender, recipient, body, ref, source, card) VALUES ($1, $2, $3, $4, 'manual', $5) ON CONFLICT (sender, ref) DO NOTHING RETURNING id`,
+      [uid, to, `🎁 Sana ${what} hediye etti${note ? `\n“${note}”` : ''}`, `shopgift:${ref}`, JSON.stringify(card)],
+    );
+    line = r.rowCount > 0;
+  }
+  return { to, name: peer.name, what, line };
+}
+
 /** A ref once() answered as a replay is this buy's only when an item came with it (gifts and bonds share refs). */
 const boughtWith = async (uid, ref) =>
   (
@@ -318,6 +399,10 @@ export async function economyOf(uid, q = db) {
     [uid],
   );
   const iso = (t) => (t === null ? null : new Date(t).toISOString());
+  // Mağaza hediyesi: who gave it, by their name now (a deleted account's is its pseudonym).
+  const givers = [...new Set([...st.items.values()].filter((x) => x.source === 'gift' && x.giver).map((x) => x.giver))];
+  const giverName = new Map(givers.length ? (await q.query('SELECT id, name FROM users WHERE id = ANY($1::uuid[])', [givers])).rows.map((x) => [x.id, x.name]) : []);
+  const originOf = (x) => (x.source === 'gift' ? (giverName.get(x.giver) ?? null) : x.origin);
   return {
     serverNow: iso(st.now),
     shop: [...[...SHOP.keys()].filter((sku) => !sku.startsWith('pack-')), ...ownShopSkus(), ...packSkus()]
@@ -327,7 +412,9 @@ export async function economyOf(uid, q = db) {
     // source and origin: where it came from, for Çantam (an older app reads sku, kind and until only).
     // A role's item (role-gifts.mjs) reads as a staff gift with the role's name ("Yetkili hediyesi · Ajans sahibi"): every
     // app knows that source, so none needs an update to show it.
-    items: [...st.items.values()].map((x) => ({ sku: x.sku, kind: x.kind, until: iso(x.until), source: x.source === 'role' ? 'admin' : x.source, ...(x.origin ? { origin: x.origin } : {}) })),
+    // A gift (Mağaza hediyesi): source 'gift' and its giver's name as the origin; an older app reads an unknown source
+    // as Çarşı's (app lib/bag-core parseBag).
+    items: [...st.items.values()].map((x) => ({ sku: x.sku, kind: x.kind, until: iso(x.until), source: x.source === 'role' ? 'admin' : x.source, ...(originOf(x) ? { origin: String(originOf(x)).slice(0, 60) } : {}) })),
     equipped: wornOf(u.equipped, (slot, sku) => st.items.get(sku)?.kind === slot),
     noble: st.noble && { tier: st.noble.tier, until: iso(st.noble.until) },
     // Their Rütbe runs, but staff suspended its rights (rank-privileges.mjs); an older app doesn't read it.
@@ -470,18 +557,23 @@ export async function refundSpend(c, { uid, spendRef, coins, reason, ref, actor 
  */
 export async function refundOwners(c, sku, { name, actor }) {
   const rows = (
-    await c.query("SELECT id, user_id, price, starts_at, ends_at, ref FROM entitlements WHERE sku = $1 AND revoked_at IS NULL AND (ends_at IS NULL OR ends_at > now()) ORDER BY id", [sku])
+    await c.query("SELECT id, user_id, price, starts_at, ends_at, ref, source, giver FROM entitlements WHERE sku = $1 AND revoked_at IS NULL AND (ends_at IS NULL OR ends_at > now()) ORDER BY id", [sku])
   ).rows;
   if (!rows.length) return { people: 0, coins: 0, paid: [] };
-  await c.query('SELECT id FROM users WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE', [[...new Set(rows.map((r) => r.user_id))]]);
+  // A gift's unused part goes back to whoever paid it (Mağaza hediyesi), never to its recipient: their account is
+  // locked with the owners'.
+  await c.query('SELECT id FROM users WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE', [[...new Set(rows.flatMap((r) => (r.giver ? [r.user_id, r.giver] : [r.user_id])))]]);
   const per = new Map();
   for (const e of rows) {
     // One taken back while this waited for the owners (by staff, or a store refund: each locks the owner first, so
     // it is seen here) went before the delete: left as they left it (a row is revoked once, 020), nothing given back.
     if (!(await c.query("UPDATE entitlements SET revoked_at = now(), revoked_why = 'iade' WHERE id = $1 AND revoked_at IS NULL", [e.id])).rowCount) continue;
     const coins = unusedPart(e.price, e.starts_at, e.ends_at);
-    const got = await refundSpend(c, { uid: e.user_id, spendRef: e.ref, coins, reason: `İade: ${name} kaldırıldı`, ref: `itemdel:${e.id}`, actor, detail: { sku, entitlement: Number(e.id) } });
-    per.set(e.user_id, (per.get(e.user_id) ?? 0) + got);
+    const payer = e.giver ?? e.user_id;
+    const got = await refundSpend(c, { uid: payer, spendRef: spendRefOf(e), coins, reason: `İade: ${name} kaldırıldı`, ref: `itemdel:${e.id}`, actor, detail: { sku, entitlement: Number(e.id) } });
+    per.set(payer, (per.get(payer) ?? 0) + got);
+    // The recipient of a gift hears that it is gone too (with no coins: they paid none).
+    if (e.giver) per.set(e.user_id, per.get(e.user_id) ?? 0);
   }
   const paid = [...per].map(([uid, coins]) => ({ uid, coins }));
   return { people: per.size, coins: paid.reduce((s, x) => s + x.coins, 0), paid };
@@ -523,7 +615,12 @@ export async function refundItems(c, { purchase, buyer, lots, held, actor, ip })
   let revokedItems = 0;
   let reviewItems = 0;
   for (const s of spends.rows) {
-    const items = await c.query("SELECT id, sku, price FROM entitlements WHERE user_id = $1 AND ref IN ($2, 'migrate:' || $3::text) AND revoked_at IS NULL", [s.user_id, s.ref, s.id]);
+    // A shop gift it paid sits in its recipient's Çantam (ref gift:<payer>:<ref>): it goes with the payer's refund.
+    const items = await c.query(
+      `SELECT id, sku, price FROM entitlements
+        WHERE ((user_id = $1 AND ref IN ($2, 'migrate:' || $3::text)) OR (giver = $1 AND ref = 'gift:' || $1::text || ':' || $2)) AND revoked_at IS NULL`,
+      [s.user_id, s.ref, s.id],
+    );
     for (const e of items.rows) {
       if (s.user_id === buyer) {
         await c.query("UPDATE entitlements SET revoked_at = now(), revoked_why = 'iade' WHERE id = $1", [e.id]);
@@ -597,6 +694,20 @@ const itemOf = (e, now) => ({
   state: stateOf(e, now),
 });
 const dbNow = async (q) => (await q.query('SELECT now() AS now')).rows[0].now;
+/** A person's shop gifts for the panel: `given` (they paid, with the recipient) and `received` (with the payer). */
+async function giftsOf(id, now) {
+  const r = await db.query(
+    `SELECT e.*, g.name AS giver_name, u.name AS user_name FROM entitlements e
+       JOIN users g ON g.id = e.giver JOIN users u ON u.id = e.user_id
+      WHERE e.source = 'gift' AND (e.giver = $1 OR e.user_id = $1) ORDER BY e.id DESC LIMIT 400`,
+    [id],
+  );
+  const view = (e) => ({ ...itemOf(e, now), days: e.ends_at ? Math.round((e.ends_at - e.starts_at) / DAY) : null, note: e.note ?? null });
+  return {
+    given: r.rows.filter((e) => e.giver === id).map((e) => ({ ...view(e), to: { id: e.user_id, name: e.user_name } })),
+    received: r.rows.filter((e) => e.user_id === id).map((e) => ({ ...view(e), from: { id: e.giver, name: e.giver_name } })),
+  };
+}
 
 export const economyRoutes = {
   async 'GET /api/economy'(req) {
@@ -648,6 +759,64 @@ export const economyRoutes = {
     // SimilarClub Sistem: a Rütbe renewed or upgraded (rank-lifecycle.mjs), after the purchase committed.
     if (!r.replay && item.kind === 'noble') void import('./rank-lifecycle.mjs').then((m) => m.noteRankBuy(u.id, b.ref));
     return { ...r, economy: await economyOf(u.id) };
+  },
+
+  /**
+   * Mağaza hediyesi: `sku` for `to`, at the duration (`days`, 0 for good) and `price` the phone showed, with an optional
+   * `note` (60 characters, the contact filter's rules). The payer's coins pay as for their own buy; the item goes into
+   * the recipient's Çantam (worn when they choose). The recipient can't refuse one (owners, 15 Dec 2026) and earns
+   * nothing from it. They hear it: a SimilarClub Sistem notice with a push, and a card in the chat between them.
+   */
+  async 'POST /api/shop/gift'(req) {
+    const u = await auth(req);
+    limit(`buy:${u.id}`, 30);
+    limit(`shopgift:${u.id}`, 10, 'Çok hızlı hediye gönderiyorsun, biraz bekle');
+    const b = await readJson(req);
+    const to = typeof b.to === 'string' && UUID.test(b.to) ? b.to : null;
+    if (!to) throw new HttpError(400, 'Kime hediye edeceğini seç');
+    if (to === u.id) throw err(400, 'Kendine hediye edemezsin; kendin için satın al', 'self');
+    const note = noteOf(b.note);
+    if (note) {
+      // A muted person writes no note (their chat is closed); the gift itself goes without one.
+      await assertMay(u, 'dm');
+      if (!checkText(note).ok) throw err(400, CONTACT_MESSAGE, 'contact');
+    }
+    const sold = sellable(b.sku);
+    const waiting = !sold ? shopItem(b.sku) : null;
+    if (waiting?.soon && waiting.enabled !== false) throw new HttpError(409, `${waiting.name} yakında satışa çıkacak`);
+    if (!sold) throw new HttpError(400, 'Bu ürün artık satışta değil');
+    if (!GIFT_KINDS.includes(sold.kind)) throw err(409, `${sold.name} hediye edilemez`, 'not_giftable');
+    // Every phone that gifts shows the days (0: for good): one of its durations, as the buy reads them.
+    if (!(Number.isSafeInteger(b.days) && b.days >= 0)) throw new HttpError(400, 'Süreyi seç');
+    const plan = b.days > 0 && b.days !== sold.days ? plansNow(sold, live()).find((p) => p.days === b.days) : undefined;
+    const item = plan ? Object.freeze({ ...sold, price: plan.price, days: plan.days }) : sold;
+    let done = null;
+    const r = await once(u.id, 'coin', b.ref, async (c) => {
+      if (seasonalOff('shop', item.sku)) throw err(409, `${item.name} dönemi dışında; dönemi gelince yeniden satışa çıkar`, 'off_season');
+      done = await giftInTx(c, u.id, to, item, b.ref, b.price, b.days, note);
+    });
+    if (r.replay && !(await db.query('SELECT 1 FROM entitlements WHERE giver = $1 AND ref = $2', [u.id, giftRefOf(u.id, b.ref)])).rowCount) throw new HttpError(409, 'Geçersiz istek kimliği');
+    if (done) {
+      const sender = u.name ?? 'Biri';
+      void systemNotice({
+        target: to,
+        category: 'bag_gift',
+        ref: `shopgift:${u.id}:${b.ref}`,
+        push: true,
+        title: `🎁 ${sender} sana hediye gönderdi`,
+        body: [`${sender} sana ${done.what} hediye etti 🎁`, ...(note ? [`“${note}”`] : []), 'Hediyen Çantam bölümünde; dilediğinde kullanmaya başlayabilirsin.'].join('\n'),
+        data: { sku: item.sku, name: item.name, kind: item.kind, kindName: REWARD_KIND_NAME[item.kind] ?? item.kind, days: item.days ?? null, from: u.id, status: 'done' },
+        link: '/canta',
+      });
+      if (done.line) {
+        try {
+          lineMessage([to], { from: u.id });
+        } catch (e) {
+          console.error('shop gift line', String(e?.message ?? e).slice(0, 200));
+        }
+      }
+    }
+    return { ...r, gift: done ? { to, name: done.name, sku: item.sku, days: item.days ?? 0 } : null, economy: await economyOf(u.id) };
   },
 
   async 'POST /api/shop/equip'(req) {
@@ -714,6 +883,36 @@ export const economyRoutes = {
     return r;
   },
 
+  /**
+   * Mağaza satış raporu: the shop's sales of the last `days` (1–366, 30 by default) by item, each split into Kendine
+   * (bought for oneself, the old-app bridge too) and Hediye (Mağaza hediyesi): how many and the coins; staff grants and
+   * rewards (no coins) aren't sales. Revoked ones (a refund, a deleted item) count as sold and are shown apart.
+   */
+  async 'GET /api/admin/shop/sales'(req, url) {
+    await admin(req);
+    const days = int(Number(url.searchParams.get('days') ?? 30), 1, 366);
+    if (!days) throw new HttpError(400, 'Gün 1–366 arasında olmalı');
+    const r = await db.query(
+      `SELECT sku, kind, source = 'gift' AS gift, count(*)::int AS n, coalesce(sum(price), 0)::bigint AS coins,
+              count(*) FILTER (WHERE revoked_at IS NOT NULL)::int AS revoked
+         FROM entitlements WHERE source IN ('buy', 'bridge', 'gift') AND price > 0 AND created_at > now() - make_interval(days => $1)
+        GROUP BY sku, kind, source = 'gift'`,
+      [days],
+    );
+    const by = new Map();
+    for (const x of r.rows) {
+      const row = by.get(x.sku) ?? { sku: x.sku, kind: x.kind, name: itemOf({ sku: x.sku }, new Date()).name, own: { count: 0, coins: 0, revoked: 0 }, gift: { count: 0, coins: 0, revoked: 0 } };
+      const side = x.gift ? row.gift : row.own;
+      side.count += x.n;
+      side.coins += Number(x.coins);
+      side.revoked += x.revoked;
+      by.set(x.sku, row);
+    }
+    const items = [...by.values()].sort((a, b) => b.own.coins + b.gift.coins - (a.own.coins + a.gift.coins));
+    const sum = (k) => items.reduce((t, x) => ({ count: t.count + x[k].count, coins: t.coins + x[k].coins, revoked: t.revoked + x[k].revoked }), { count: 0, coins: 0, revoked: 0 });
+    return { days, items, total: { own: sum('own'), gift: sum('gift') } };
+  },
+
   async 'GET /api/admin/economy/user'(req, url) {
     await admin(req);
     const id = userId(url.searchParams.get('id'));
@@ -734,6 +933,8 @@ export const economyRoutes = {
       rewardCoins: Number(reward.rows[0].n),
       rewards: rewards.rows.map((x) => ({ id: Number(x.id), amount: Number(x.amount), reason: x.reason, ref: x.ref, detail: x.detail, createdAt: x.created_at })),
       reviews: reviews.rows.filter((x) => !x.revoked_at).map((x) => ({ id: Number(x.id), ...x.detail, createdAt: x.created_at })),
+      // Mağaza hediyeleri: what they gave (to whom) and what they got (from whom), newest first; an older panel reads none.
+      shopGifts: await giftsOf(id, now),
       // What a staff grant may give (POST /api/admin/economy/grant): the shop's items and the sticker packs, with
       // their own length (days null: for good), for editors outside the app (the finance panel).
       grantable: [
