@@ -275,7 +275,9 @@ export const GAME_API_AMOUNTS = Object.freeze({
     text: (a, b) => `Oyunlarda bir turun kazancı en çok harcananın ${a} → ${b} katı.`,
   },
   // Owners, 14 Dec 2026: the provider takes a share of what stays with us (stakes − wins), never of a loss. Only the
-  // panel's games summary reads it (Oyun kazancı: Kalan, sağlayıcı payı, Bize kalan); no money moves by it.
+  // panel's games summary reads it (Oyun kazancı: Kalan, sağlayıcı payı, Bize kalan); no money moves by it. The finance
+  // panel's cost of it is the provider's tariff there (0.12 per TL of the net finance-sync.mjs sends for 12 %): the same
+  // rate, kept apart.
   games_provider_fee_pct: {
     group: GAME_API_GROUP,
     field: 'gamesProviderFeePct',

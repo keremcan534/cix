@@ -437,6 +437,64 @@ describe('Finans paneline aktarım', () => {
     await new Promise((r) => setTimeout(r, 500));
     assert.equal(panel.events.filter((e) => e.type === 'usage').length, 8);
   });
+
+  test('biten günlerin oyun net kalanı (bahis − kazanç) oyun sağlayıcısı başına panele kullanım olarak gider; panel reddederse gün bekler', async () => {
+    const day = async (n) => (await h.sql.query("SELECT to_char((now() AT TIME ZONE 'Europe/Istanbul')::date - $1::int, 'YYYY-MM-DD') AS d", [n])).rows[0].d;
+    const [d3, d2, d1, d0] = [await day(3), await day(2), await day(1), await day(0)];
+    // The last day a round sends: yesterday, once an hour of today has gone (a bet given back just after midnight).
+    const last = (await h.sql.query("SELECT to_char(((now() AT TIME ZONE 'Europe/Istanbul') - interval '1 hour')::date - 1, 'YYYY-MM-DD') AS d")).rows[0].d;
+    const p = `tg${rnd(6).toLowerCase().replace(/[^a-z0-9]/g, 'x')}`;
+    await h.sql.query("INSERT INTO game_providers (id, name, launch_url, secret, player_salt, status) VALUES ($1, 'Oyun Ortağı', 'https://games.example.com/{token}', $2, $2, 'on')", [p, 's'.repeat(40)]);
+    const who = await signUp('Oyuncu');
+    const at = (d, hh) => `${d} ${hh}:00:00+03`;
+    const tx = (id, kind, cents, created, state = 'ok') =>
+      h.sql.query('INSERT INTO game_wallet_tx (provider, tx_id, kind, user_id, round_id, amount, cents, state, created_at) VALUES ($1, $2, $3, $4, $2, $5, $6, $7, $8)', [p, id, kind, who.user.id, Math.floor(cents / 100), cents, state, created]);
+    // Two days ago: 1000 staked, 250.50 won, a 500 bet given back (it never stood). Yesterday the player won 300 more
+    // than they staked. Today isn't over.
+    await tx('a1', 'debit', 100000, at(d2, '00'));
+    await tx('a2', 'credit', 25050, at(d2, '12'));
+    await tx('a3', 'debit', 50000, at(d2, '23'), 'rolled_back');
+    await tx('b1', 'debit', 10000, at(d1, '10'));
+    await tx('b2', 'credit', 40000, at(d1, '10'));
+    await tx('c1', 'debit', 99900, at(d0, '00'));
+    const sent = () => h.sql.query("SELECT to_char(game_day, 'YYYY-MM-DD') AS day, game_error, last_error, usage_error FROM finance_sync WHERE id = 1").then((r) => r.rows[0]);
+
+    // The panel refuses (no cost provider matched there yet): the day waits, the money feed stays healthy.
+    panel.refuse = 'usage';
+    await h.sql.query('UPDATE finance_sync SET game_day = $1, game_error = NULL WHERE id = 1', [d3]);
+    const waiting = await until(async () => ((await sent()).game_error ? sent() : null));
+    assert.match(waiting.game_error, new RegExp(`^${d2}: Tanımsız`));
+    assert.deepEqual([waiting.day, waiting.last_error], [d3, null]);
+    panel.refuse = null;
+
+    const mine = () => panel.events.filter((e) => e.type === 'usage' && e.game_provider === p);
+    await until(async () => (await sent()).day === last && (await sent()).game_error === null);
+    const ev = Object.fromEntries(mine().map((e) => [e.idempotency_key, e]));
+    assert.deepEqual(ev[`usage-oyun-${p}-${d2}`], {
+      type: 'usage',
+      idempotency_key: `usage-oyun-${p}-${d2}`,
+      occurred_at: `${d2}T20:59:59Z`,
+      game_provider: p,
+      game_provider_name: 'Oyun Ortağı',
+      service: 'oyun_net_kalan',
+      period: d2.slice(0, 7),
+      coins: '749.50',
+      note: 'Similar Club: oyunların net kalanı (bahis − kazanç), jeton',
+    });
+    if (last === d1) assert.equal(ev[`usage-oyun-${p}-${d1}`].coins, '-300.00', 'a day the players won is below zero');
+    assert.ok(!ev[`usage-oyun-${p}-${d0}`], 'bugün bitmedi');
+
+    const a = await signUp('Bakan');
+    await h.sql.query("UPDATE users SET role = 'admin' WHERE id = $1", [a.user.id]);
+    const [, status] = await call('GET', '/api/admin/finance-sync', null, a.session);
+    assert.deepEqual([status.gameDay, status.gameError], [last, null]);
+    const n = mine().length;
+    await new Promise((r) => setTimeout(r, 500));
+    assert.equal(mine().length, n, 'sent days go once');
+    // The rows were typed here, not played (no ledger rows): gone, so the harness's money audit sees none of them.
+    await h.sql.query('DELETE FROM game_wallet_tx WHERE provider = $1', [p]);
+    await h.sql.query("UPDATE game_providers SET status = 'off' WHERE id = $1", [p]);
+  });
 });
 
 describe('Defter satırı → panel olayı', () => {
