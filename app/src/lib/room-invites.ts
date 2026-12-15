@@ -50,6 +50,35 @@ export function canInviteFollowers(role: Role, lastAt: number | undefined, now =
   return { ok: true };
 }
 
+/**
+ * Whom "Odaya davet et" reaches, for its confirmation: everyone who follows the room's account or the room, once each
+ * (server/api/room-social.mjs). `owner` null: my own room.
+ */
+export const followerInviteWho = (owner: string | null) =>
+  owner === null ? 'Hesabını ya da odanı takip eden' : `${owner} hesabını ya da odasını takip eden`;
+
+/** Most people in the Paylaş sheet's "Son mesajlaştıkların" part; the rest of the chats go under it. */
+export const SHARE_RECENT_MAX = 10;
+/**
+ * Who the Paylaş sheet offers, in two parts: the people I last wrote with (newest chat first, by its last message;
+ * chats with no time keep their list order after the dated ones) and then everyone else I chat with or follow, once
+ * each. `ok` drops people the room can't be sent to (blocked, sample people in a server room).
+ */
+export function shareFriendIds(
+  conversations: readonly { userId: string; messages: readonly { at?: string }[] }[],
+  following: Iterable<string>,
+  ok: (id: string) => boolean,
+): { recent: string[]; rest: string[] } {
+  const lastAt = (c: (typeof conversations)[number]) => c.messages[c.messages.length - 1]?.at ?? '';
+  const chats = conversations
+    .map((c, i) => ({ id: c.userId, at: lastAt(c), i }))
+    .sort((a, b) => (a.at && b.at ? b.at.localeCompare(a.at) : a.at ? -1 : b.at ? 1 : a.i - b.i));
+  const seen = new Set<string>();
+  const take = (id: string) => (seen.has(id) || !ok(id) ? false : (seen.add(id), true));
+  const ordered = chats.map((c) => c.id).filter(take);
+  return { recent: ordered.slice(0, SHARE_RECENT_MAX), rest: [...ordered.slice(SHARE_RECENT_MAX), ...[...following].filter(take)] };
+}
+
 /** Follower count shown on profiles (the demo account has 128; others as on their profile page). */
 export const followerCount = (accountId: string) => (accountId === 'me' ? 128 : (userById(accountId).age * 37) % 900);
 /** Followers of the account that we know as users (the rest of the count are people outside the demo data). */

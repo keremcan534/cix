@@ -10,9 +10,12 @@ import {
   canInviteFollowers,
   defaultMicQueue,
   followerInviteLeft,
+  followerInviteWho,
   formatWait,
   knownFollowers,
   seatAccess,
+  SHARE_RECENT_MAX,
+  shareFriendIds,
 } from '@/lib/room-invites';
 import { deriveView, getRoom, join, leave, leaveSeat, resetPresence, seedRoom, setBoss, takeSeat } from '@/lib/room-presence';
 
@@ -109,5 +112,29 @@ describe('Takipçilere oda daveti (oda başına 24 saat)', () => {
 
   test('hesap kendi takipçisi sayılmaz', () => {
     for (const acc of ['me', 'u1', 'u7']) assert.ok(!knownFollowers(acc).includes(acc));
+  });
+});
+
+describe('Odaya davet et: kime gider', () => {
+  test('onay metni hesabın ve odanın takipçilerini birlikte anlatır', () => {
+    assert.equal(followerInviteWho(null), 'Hesabını ya da odanı takip eden');
+    assert.equal(followerInviteWho('Deniz'), 'Deniz hesabını ya da odasını takip eden');
+  });
+});
+
+describe('Odayı paylaş: son mesajlaştıkların', () => {
+  const chat = (userId: string, at?: string) => ({ userId, messages: at === undefined ? [{}] : [{ at }] });
+  test('son mesajı en yeni sohbet üstte; takip edilenler altta, bir kez', () => {
+    const r = shareFriendIds([chat('a', '2026-12-01T10:00:00Z'), chat('b', '2026-12-15T09:00:00Z'), chat('c')], ['b', 'd', 'e'], () => true);
+    assert.deepEqual(r.recent, ['b', 'a', 'c']);
+    assert.deepEqual(r.rest, ['d', 'e']);
+  });
+  test('engelli ya da gönderilemeyen kişi hiç yok; fazlası alttaki listeye geçer', () => {
+    const many = Array.from({ length: SHARE_RECENT_MAX + 2 }, (_, i) => chat(`u${i}`, `2026-12-${String(10 + i).padStart(2, '0')}T00:00:00Z`));
+    const r = shareFriendIds([...many, chat('x', '2026-12-31T00:00:00Z')], ['x', 'f'], (id) => id !== 'x');
+    assert.equal(r.recent.length, SHARE_RECENT_MAX);
+    assert.equal(r.recent[0], `u${SHARE_RECENT_MAX + 1}`);
+    assert.deepEqual(r.rest, ['u1', 'u0', 'f']);
+    assert.ok(![...r.recent, ...r.rest].includes('x'));
   });
 });

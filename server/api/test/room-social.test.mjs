@@ -363,6 +363,48 @@ describe('Takipçilere davet', () => {
     assert.equal((await ok(call('POST', '/api/rooms/invite-followers', { room: room2 }, owner.session), '24 saat sonra')).sent, 3, 'sonradan takip eden de artık sayılır');
   });
 
+  test('davet hem hesabın hem odanın takipçilerine gider, ikisinde olan bir kez sayılır; süzgeçler ikisine de uygulanır', async () => {
+    const owner = await signUp('Birleşik Sahip');
+    const admin = await signUp('Birleşik Yönetici');
+    const both = await signUp('İkisini Takip');
+    const acct = await signUp('Yalnız Hesap');
+    const roomOnly = await signUp('Yalnız Oda');
+    const shy = await signUp('Oda Takipçisi Davet Almaz');
+    const blk = await signUp('Oda Takipçisi Engelli');
+    const gone = await signUp('Oda Takipçisi Silinen');
+    const room = await openRoom(owner);
+    await ok(call('POST', '/api/rooms/admin', { room, user: admin.user.id }, owner.session), 'yönetici');
+    const followAcct = (u) => ok(call('POST', '/api/follow', { to: owner.user.id }, u.session), 'hesabı takip');
+    const followRoom = (u) => ok(call('POST', '/api/rooms/follow', { room }, u.session), 'odayı takip');
+    for (const u of [both, acct]) await followAcct(u);
+    for (const u of [both, roomOnly, shy, blk, gone, admin]) await followRoom(u);
+    await ok(call('PATCH', '/api/me/privacy', { invitesFrom: 'nobody' }, shy.session), 'gizlilik');
+    // A block with the sender (an admin here), not the owner: the room follow stays, the invite still skips them.
+    await ok(call('POST', '/api/block', { to: admin.user.id, block: true }, blk.session), 'yöneticiyi engelle');
+    await ok(call('DELETE', '/api/me', null, gone.session), 'sil');
+
+    const count = async (who) => (await ok(call('GET', `/api/rooms/invite-followers?room=${room}`, null, who.session), 'sayı')).count;
+    assert.equal(await count(owner), 5, 'ikisi + hesap + oda + yöneticiyi engelleyen + yönetici (oda takipçisi), tekilleştirilmiş');
+    assert.equal(await count(admin), 3, 'gönderen kendisi ve onu engelleyen sayılmaz');
+    const sent = await ok(call('POST', '/api/rooms/invite-followers', { room }, admin.session), 'gönder');
+    assert.equal(sent.sent, 3);
+    const row = (await q('SELECT recipients FROM room_follower_invites WHERE owner_id = $1', [owner.user.id])).rows;
+    assert.deepEqual(row, [{ recipients: 3 }], 'tek satır, birleşik sayı');
+
+    const got = async (u) => (await ok(call('GET', '/api/me/room-invites', null, u.session), 'davetler')).invites.filter((i) => (i.kind ?? 'invite') === 'invite');
+    assert.equal((await got(both)).length, 1, 'iki takipte de bir davet');
+    assert.equal((await got(acct)).length, 1);
+    assert.equal((await got(roomOnly)).length, 1, 'yalnız odayı takip eden de alır');
+    assert.equal((await got(shy)).length, 0, 'davet almayan');
+    assert.equal((await got(blk)).length, 0, 'gönderenle engelleşen');
+
+    const late = await signUp('Davetten Sonra Oda Takipçisi');
+    await followRoom(late);
+    assert.equal((await got(late)).length, 0, 'davetten sonra odayı takip eden almaz');
+    await ok(call('POST', '/api/rooms/unfollow', { room }, roomOnly.session), 'bırak');
+    assert.equal((await got(roomOnly)).length, 0, 'takibi bırakan artık görmez');
+  });
+
   test('hesap silinince davetleri, oyları ve anketleri gider', async () => {
     const owner = await signUp('Silinecek Sahip');
     const guest = await signUp('Silinecek Davetli');

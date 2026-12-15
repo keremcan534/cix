@@ -12,7 +12,7 @@
 //   GET  /api/rooms/joined                                      → { rooms }    (rooms I'm a member or an admin of)
 //   GET  /api/rooms/invite-followers?room=                      → { count, lastAt, waitMs }   (owner or admin)
 //   POST /api/rooms/invite-followers { room }                   → { sent, lastAt, waitMs }    (once per 24 h per room account)
-//   GET  /api/me/room-invites                                   → { invites }  (invites from accounts I follow, last 7 days;
+//   GET  /api/me/room-invites                                   → { invites }  (invites from accounts or rooms I follow, last 7 days;
 //                                                                                 and followed rooms that opened: room-follow.mjs)
 //
 // Mic invites and polls reach the room's phones as LiveKit data packets with no sending participant, like the
@@ -247,11 +247,18 @@ export async function withRoomBadges(list) {
 
 // --- Follower invites ------------------------------------------------------------------------------------------
 /**
- * The room account's followers an invite from `sender` reaches: not deleted, no block either way with either, and
- * not someone who takes room invites from nobody (privacy.mjs; a follower passes "only people I follow" by following).
+ * Who an invite from `sender` reaches: everyone who follows the room's account (follows) or the room itself
+ * (room_follows, room-follow.mjs), once each (Dec 2026: the two lists were told apart on screen and the invite reached
+ * only the first). Not deleted, not the sender, no block either way with the account or the sender, and not someone
+ * who takes room invites from nobody (privacy.mjs; following is asking to hear from it, so "only people I follow"
+ * lets them through). `f.created_at` is the earlier of the two follows (the push goes to the newest first).
  */
-const FOLLOWERS = `FROM follows f JOIN users u ON u.id = f.follower
-                  WHERE f.followee = $1 AND u.deleted_at IS NULL AND f.follower <> $2
+const FOLLOWERS = `FROM (SELECT x.follower, min(x.created_at) AS created_at
+                          FROM (SELECT follower, created_at FROM follows WHERE followee = $1
+                                UNION ALL SELECT user_id, created_at FROM room_follows WHERE owner_id = $1) x
+                         GROUP BY x.follower) f
+                  JOIN users u ON u.id = f.follower
+                  WHERE u.deleted_at IS NULL AND f.follower <> $2
                     AND NOT EXISTS (SELECT 1 FROM privacy_settings p WHERE p.user_id = f.follower AND p.invites_from = 'nobody')
                     AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker = f.follower AND b.blocked IN ($1, $2)) OR (b.blocked = f.follower AND b.blocker IN ($1, $2)))`;
 const followerCount = async (owner, sender, q = db) => Number((await q.query(`${PLAN_PER_CALL} SELECT count(*) AS n ${FOLLOWERS}`, [owner, sender])).rows[0].n);
@@ -557,7 +564,7 @@ export const roomSocialRoutes = {
     return { rooms: await withRoomBadges(rows.map(roomOut)) };
   },
 
-  /** For the Paylaş sheet: how many followers the room's account has (that an invite would reach) and the wait. */
+  /** For the Paylaş sheet: how many people an invite would reach (account and room followers, once each) and the wait. */
   async 'GET /api/rooms/invite-followers'(req, url) {
     const me = await auth(req);
     const room = await roomRow(url.searchParams.get('room'));
@@ -566,7 +573,7 @@ export const roomSocialRoutes = {
   },
 
   /**
-   * "Odaya davet et": the owner or an admin invites every follower of the room's account, once every 24 hours per
+   * "Odaya davet et": the owner or an admin invites every follower of the room's account and of the room, once every 24 hours per
    * room account (kept on the account, so closing and reopening the room doesn't start it again). One row per
    * send: each follower's phone turns it into a notice (GET /api/me/room-invites), and they get a push.
    */
@@ -596,7 +603,7 @@ export const roomSocialRoutes = {
   },
 
   /**
-   * Room invites for me as a follower: from accounts I followed before they sent it, in the last 7 days, for rooms
+   * Room invites for me as a follower: from accounts I followed, or whose room I followed, before they sent it, in the last 7 days, for rooms
    * still open, with no block between me and the account or the one who sent it; and the rooms I follow that
    * opened in the last 6 hours. Newest first, at most 20.
    */
@@ -605,9 +612,10 @@ export const roomSocialRoutes = {
     const r = await db.query(
       `SELECT i.id, i.room_id, i.created_at, r.title, o.id AS owner_id, o.name AS owner_name, o.avatar_url AS owner_avatar
          FROM room_follower_invites i
-         JOIN follows f ON f.followee = i.owner_id AND f.follower = $1 AND f.created_at <= i.created_at
          JOIN rooms r ON r.id = i.room_id JOIN users o ON o.id = i.owner_id
         WHERE i.created_at > now() - interval '7 days' AND r.closed_at IS NULL AND o.deleted_at IS NULL AND i.sent_by <> $1
+          AND (EXISTS (SELECT 1 FROM follows f WHERE f.followee = i.owner_id AND f.follower = $1 AND f.created_at <= i.created_at)
+               OR EXISTS (SELECT 1 FROM room_follows f WHERE f.owner_id = i.owner_id AND f.user_id = $1 AND f.created_at <= i.created_at))
           AND NOT EXISTS (SELECT 1 FROM privacy_settings p WHERE p.user_id = $1 AND p.invites_from = 'nobody')
           AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker = $1 AND b.blocked IN (i.owner_id, i.sent_by)) OR (b.blocked = $1 AND b.blocker IN (i.owner_id, i.sent_by)))
         ORDER BY i.id DESC LIMIT 20`,
