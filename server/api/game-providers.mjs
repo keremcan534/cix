@@ -252,8 +252,25 @@ function credit(p, s, w) {
         [p.id, u.id, w.roundId],
       )
     ).rows[0];
-    if (!num(r.bets)) throw fail(409, 'round_not_found', await balanceOf(c, u));
     const exact = w.cents != null;
+    if (!num(r.bets)) {
+      // A TingU win on a round with no bet of its own: a game's bonus paid on its own round (Fishing Tycoon's lucky cat,
+      // filled by the shots; owners, 15 Dec 2026: "kediye tıklayınca kod hatası"). Paid when this player staked in this
+      // game since its launch, under that launch's cap: all its wins ≤ its stakes × the cap. Else refused as before.
+      const o = exact
+        ? (
+            await c.query(
+              `SELECT count(*) FILTER (WHERE kind = 'debit' AND state = 'ok') AS bets,
+                      coalesce(sum(coalesce(cents, amount * 100)) FILTER (WHERE kind = 'debit' AND state = 'ok'), 0) AS staked,
+                      coalesce(sum(coalesce(cents, amount * 100)) FILTER (WHERE kind = 'credit'), 0) AS won
+                 FROM game_wallet_tx WHERE provider = $1 AND user_id = $2 AND game = $3 AND created_at >= $4`,
+              [p.id, u.id, s.game, s.created_at],
+            )
+          ).rows[0]
+        : null;
+      if (!num(o?.bets)) throw fail(409, 'round_not_found', await balanceOf(c, u));
+      Object.assign(r, o);
+    }
     const had = num(u.game_cents);
     if (num(r.won) + (exact ? w.cents : w.amount * 100) > num(r.staked) * live().providerMaxWinX) throw fail(409, 'win_limit', await balanceOf(c, u));
     const amount = exact ? Math.floor((had + w.cents) / 100) : w.amount;
