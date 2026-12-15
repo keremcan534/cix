@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -9,12 +9,15 @@ import { useReport } from '@/components/report-sheet';
 import { Text } from '@/components/text';
 import { ChatThread } from '@/components/chat-thread';
 import { CallButtons } from '@/components/one-on-one-bar';
+import { RoomPill } from '@/components/cover-pills';
 import { Avatar, VerifiedBadge } from '@/components/ui';
 import { userById } from '@/data/mock';
 import { showAlert } from '@/lib/alert';
 import { makeStyles, useTheme } from '@/theme';
 import { goBack } from '@/lib/nav';
-import { callsAvailable, liveCalls, liveMode, loadProfile } from '@/lib/live';
+import { callsAvailable, liveCalls, liveMode, loadProfileRoom } from '@/lib/live';
+import { CHAT_ROOM_EVERY_MS, chatRoomPill } from '@/lib/chat-room-pill';
+import type { HereRoom } from '@/lib/follow-room';
 import { isLiveUser } from '@/lib/live/messages';
 import { usePresenceVersion } from '@/lib/presence';
 import { useApp } from '@/store';
@@ -37,18 +40,32 @@ export default function ChatScreen() {
   const [, setLoaded] = useState(0);
   // "Çevrimiçi" in the header: the open chat's poll brings it from the server every few seconds (lib/presence).
   usePresenceVersion();
-  useEffect(() => {
-    if (!isLiveUser(id)) return;
-    let alive = true;
-    loadProfile(id)
-      .then(() => alive && setLoaded((n) => n + 1))
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [id]);
+  // The room they are in now (the profile's "Şu an odada", lib/chat-room-pill), kept with the id it is for. Read with
+  // the profile when the chat comes into view and every 45 seconds while it stays in view; never per message.
+  const [here, setHere] = useState<{ id: string; room: HereRoom | null } | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      if (!isLiveUser(id)) return;
+      let alive = true;
+      const read = () =>
+        loadProfileRoom(id)
+          .then((room) => {
+            if (!alive) return;
+            setHere({ id, room });
+            setLoaded((n) => n + 1);
+          })
+          .catch(() => {});
+      read();
+      const timer = setInterval(read, CHAT_ROOM_EVERY_MS);
+      return () => {
+        alive = false;
+        clearInterval(timer);
+      };
+    }, [id]),
+  );
 
   const isBlocked = blocked.has(user.id);
+  const roomPill = chatRoomPill({ userId: user.id, live: liveMode(), here: here?.id === id ? here.room : undefined, blocked: isBlocked, missing });
   const menu: SheetOption[] = [
     ...(missing
       ? []
@@ -108,7 +125,7 @@ export default function ChatScreen() {
             <Pressable
               onPress={() => router.push(`/kullanici/${user.id}`)}
               disabled={missing}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1, minWidth: 112 }}
               accessibilityRole="button"
               accessibilityLabel={missing ? 'Kullanıcı bulunamadı' : `${user.name} profilini aç`}
             >
@@ -127,6 +144,12 @@ export default function ChatScreen() {
                 )}
               </View>
             </Pressable>
+            {/* The room they are in now, left of the calls; on a narrow phone it gives way (the photo and name keep 112). */}
+            {roomPill && (
+              <View style={{ flexShrink: 1, minWidth: 0, marginHorizontal: -4 }}>
+                <RoomPill small title={roomPill.title} locked={roomPill.locked} onPress={() => router.push(roomPill.route)} />
+              </View>
+            )}
             {!callsAvailable() ? (
               liveCalls() && pair && !isBlocked && <CallButtons userId={user.id} pair={pair} />
             ) : (
