@@ -24,12 +24,16 @@ Yayıncı olmak birebir mesaj ve aramada kimin ödeyip kimin kazandığını bel
 | Kadın | Evet | Evet | Evet |
 | Ajans sahibi (onaylı ajans) | Evet | Evet | Evet |
 | En az 10 üyeli ailenin sahibi | Evet (bitiş günü kaydedildiyse o güne kadar) | Evet (aynı) | Evet |
+| Ajans asistanı (onaylanmış, süren; onaylı ajansta), erkek de olsa (15 Aralık 2026) | Evet (asistanlık sürdükçe) | Evet (aynı) | Evet |
 | Erkek | Hayır | Hayır | Evet |
 | Cinsiyetini seçmemiş | Önce seçmeli | Önce seçmeli | Evet |
 
 - Sunucu reddeder; eski APK'da düğme görünür ama işlem yapılmaz ve nedeni yazılır.
 - Yeni APK bu hesaplarda Para Çek ve bozdurma düğmelerini göstermez.
 - Yönetimin atadığı Jeton Noktası hesapları cinsiyetten bağımsız jeton satmaya devam eder.
+- Ajans asistanı (sahiplerin kararı, 15 Aralık 2026): erkekler yayıncı olamaz ama ajans asistanı olup yayıncı getirebilir
+  ([`AJANS_ASISTANI.md`](AJANS_ASISTANI.md)); asistanlık sürdükçe kazancını çekebilir ve bozdurabilir. Hak ajans
+  sahibininki gibi bütün elmasları kapsar; asistanlık bitince biter. Kod: `streamer-rule.mjs` `agencyAssistantSql`.
 - Kuraldan önce açılmış bekleyen çekim talepleri olduğu gibi kalır; panelden karara bağlanır.
 - **10 üye sınırı** Canlı ayarlar › Aile › "Aile sahibinin çekim hakkı" ile değişir.
 

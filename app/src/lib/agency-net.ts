@@ -293,8 +293,12 @@ export type Assistant = {
   active: boolean;
   /** Offered, not yet accepted by the person (owners, 26 Nov 2026); none from an older server. */
   pending?: boolean;
-  /** Still one of the agency's own (a streamer of it or on its team); someone who left gets no share. */
+  /** Still counts: one of the agency's own (a streamer of it or on its team) or named from outside it; someone who left gets no share. */
   member: boolean;
+  /** Streamer of the agency, on its team, or from outside it (15 Dec 2026); none from an older server. */
+  relation?: AssistantRelation;
+  /** Named from outside the agency (by ID); none from an older server. */
+  outside?: boolean;
   share: { pct: number; since: string };
   /** A change waiting for next Monday 00:00 (Türkiye). */
   upcoming: { pct: number; from: string } | null;
@@ -321,7 +325,18 @@ export type AssistantRemoval = {
   askedAt: string;
 };
 export type AssistantList = { max: number; open: number; canAdd: boolean; weekStart: string; nextWeek: string; assistants: Assistant[] };
-export type AssistantCandidate = { id: string; name: string; avatarUrl: string | null; role: 'streamer' | 'staff' };
+/** Who an assistant is to the agency: its streamer, on its team, or from outside it (owners, 15 Dec 2026). */
+export type AssistantRelation = 'streamer' | 'staff' | 'outside';
+export type AssistantCandidate = {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+  role: AssistantRelation;
+  /** 8-digit ID (none from an older server). */
+  no?: string | null;
+  /** Why this account can't be named (by-ID search only); null when it can. */
+  why?: string | null;
+};
 export type AssistantRow = { id: number; amount: number; wallet: number; pct: number; basis: number; reversal: boolean; streamer: string | null; at: string };
 /** Asistan merkezi's list (owners, 26 Nov 2026): the streamers I brought; none from an older server. */
 export type BroughtStreamer = { name: string; no: string | null; joinedAt: string; endedAt: string | null; week: number; total: number };
@@ -479,7 +494,9 @@ export const agencyNet = {
 
   // Agency assistants (the owner)
   assistants: (id: string) => get<AssistantList>('/api/agency/assistants', { id }),
-  assistantCandidates: (id: string, q = '') => get<{ users: AssistantCandidate[] }>('/api/agency/assistants/candidates', { id, q }).then((r) => r.users),
+  assistantCandidates: (id: string, q = '') => get<{ users: AssistantCandidate[] }>('/api/agency/assistants/candidates', { id, q }).then((r) => (Array.isArray(r?.users) ? r.users : [])),
+  /** One account by its ID, from outside the agency too. `q` too: an older server searches names with it and finds nobody. */
+  assistantByNo: (id: string, no: string) => get<{ users: AssistantCandidate[] }>('/api/agency/assistants/candidates', { id, no, q: no }).then((r) => (Array.isArray(r?.users) ? r.users : [])),
   addAssistant: (id: string, user: string, pct: number) => post<{ assistant: Assistant }>('/api/agency/assistants/add', { id, user, pct }),
   setAssistantShare: (id: string, assistantId: number, pct: number) => post<{ assistant: Assistant; replay: boolean }>('/api/agency/assistants/share', { id, assistantId, pct }),
   /** The owner asks the assistant (`ask`: this app shows the request; an older one is told by a 409). */

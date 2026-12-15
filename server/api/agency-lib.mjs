@@ -723,7 +723,8 @@ export async function recordIncome(c, streamerId, type, sourceRef, diamonds, occ
 /**
  * The assistant `userId` of agency `agencyId` at time `t`, with the share then: { id, userId, name, pct }, or
  * null. Only while the assignment runs and the person is still one of the agency's own (a streamer of it or on
- * its team): an assistant who left the agency gets nothing from then on, as one the owner removed.
+ * its team): an assistant who left the agency gets nothing from then on, as one the owner removed. One named from
+ * outside the agency (`outside`, owners 15 Dec 2026) needs only the assignment.
  */
 export async function assistantAt(c, agencyId, userId, t) {
   const r = await c.query(
@@ -732,7 +733,8 @@ export async function assistantAt(c, agencyId, userId, t) {
               ORDER BY s.effective_from DESC, s.id DESC LIMIT 1) AS pct
        FROM agency_assistants a JOIN users u ON u.id = a.user_id
       WHERE a.agency_id = $1 AND a.user_id = $2 AND a.accepted_at IS NOT NULL AND a.assigned_at <= $3 AND (a.ended_at IS NULL OR a.ended_at > $3)
-        AND (EXISTS (SELECT 1 FROM agency_streamers m WHERE m.streamer_id = a.user_id AND m.agency_id = a.agency_id AND m.joined_at <= $3 AND (m.ended_at IS NULL OR m.ended_at > $3))
+        AND (a.outside
+          OR EXISTS (SELECT 1 FROM agency_streamers m WHERE m.streamer_id = a.user_id AND m.agency_id = a.agency_id AND m.joined_at <= $3 AND (m.ended_at IS NULL OR m.ended_at > $3))
           OR EXISTS (SELECT 1 FROM staff_assignments s WHERE s.user_id = a.user_id AND s.agency_id = a.agency_id AND s.granted_at <= $3 AND (s.revoked_at IS NULL OR s.revoked_at > $3)))
       ORDER BY a.assigned_at DESC LIMIT 1`,
     [agencyId, userId, t],

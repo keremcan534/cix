@@ -67,7 +67,9 @@ describe('Ajans asistanı', () => {
 
   test('yalnız sahip, yalnız ajansın kendi insanlarından birini ve en fazla 1 asistan atar', async () => {
     refused(await outsider.post('/api/agency/assistants/add', { id: T.id, user: helper.id, pct: 80 }), 403, 'sahip olmayan');
-    refused(await owner.post('/api/agency/assistants/add', { id: T.id, user: outsider.id, pct: 80 }), 409, 'ajansın üyesi değil');
+    // Someone from outside the agency may be named since 15 Dec 2026 (agency-assistant-outside.test.mjs), but not a
+    // streamer of another agency: she belongs to her own.
+    refused(await owner.post('/api/agency/assistants/add', { id: T.id, user: helper2.id, pct: 80 }), 409, 'başka ajansın yayıncısı');
     refused(await owner.post('/api/agency/assistants/add', { id: T.id, user: owner.id, pct: 80 }), 400, 'sahip kendisi');
     refused(await owner.post('/api/agency/assistants/add', { id: T.id, user: helper.id, pct: 101 }), 400, 'pay sınırı');
     refused(await owner.post('/api/agency/assistants/add', { id: T.id, user: helper.id, pct: 12.5 }), 400, 'tam sayı');

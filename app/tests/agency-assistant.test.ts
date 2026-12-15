@@ -5,7 +5,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { assistantExample, assistantSplit, shareIn } from '@/lib/agency-assistant';
+import { assistantExample, assistantSplit, idQuery, relationLabel, shareIn } from '@/lib/agency-assistant';
 import { pushTarget } from '@/lib/push-target';
 
 describe('Ajans asistanı', () => {
@@ -35,5 +35,22 @@ describe('Ajans asistanı', () => {
 
   test('asistan bildirimi ajans ekranını açar', () => {
     assert.equal(pushTarget({ type: 'agency_assistant' }), '/ajans');
+  });
+
+  test('arama kutusu: rakamlar ID, gerisi ad (15 Aralık 2026)', () => {
+    assert.equal(idQuery('12345678'), '12345678');
+    assert.equal(idQuery('1234 5678'), '12345678');
+    assert.equal(idQuery(' 42 '), '42');
+    assert.equal(idQuery('123456789'), null);
+    assert.equal(idQuery('Ela'), null);
+    assert.equal(idQuery('ela12'), null);
+    assert.equal(idQuery(''), null);
+  });
+
+  test('kişinin ajansla ilişkisi: Yayıncı / Ekipte / Ajans dışında', () => {
+    assert.equal(relationLabel('streamer'), 'Yayıncı');
+    assert.equal(relationLabel('staff'), 'Ekipte');
+    assert.equal(relationLabel('outside'), 'Ajans dışında');
+    assert.equal(relationLabel(undefined), 'Yayıncı');
   });
 });
