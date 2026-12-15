@@ -76,6 +76,15 @@ export async function charmPointsOf(c, ids) {
   return finish(c, ids, 'charm', new Map([...raw].map(([id, p]) => [id, Math.max(0, p.charm)])));
 }
 
+/** Cömertlik and Yankı points of many people from one read of the ledger (win-news.mjs): id → { wealth, charm }. */
+export async function levelPointsBoth(c, ids) {
+  const raw = await levelPointsOf(c, ids);
+  const pick = (k) => new Map([...raw].map(([id, p]) => [id, Math.max(0, p[k])]));
+  const wealth = await finish(c, ids, 'wealth', pick('wealth'));
+  const charm = await finish(c, ids, 'charm', pick('charm'));
+  return new Map(ids.map((id) => [id, { wealth: wealth.get(id) ?? 0, charm: charm.get(id) ?? 0 }]));
+}
+
 /** GET /api/me: my Cömertlik and Yankı points (wealthXp, charmXp) from one read of the ledger. */
 export async function myLevelPoints(c, id) {
   const p = (await levelPointsOf(c, [id])).get(id) ?? { wealth: 0, charm: 0 };

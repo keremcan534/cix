@@ -13,6 +13,12 @@
 // hidden), a game win names none (games are played outside rooms), and a launch is announced only from a room anyone
 // may enter (no password, not members-only, not resting): its banner leads there.
 //
+// Who sees a win (owners, 15 Dec 2026): a Şanslı win only those at Cömertlik win_news_lucky_see_wealth (2) or Yankı
+// win_news_lucky_see_charm (2), a game win only those at Cömertlik / Yankı win_news_games_see_* (6); either is enough.
+// Always: the winner, an approved agency's owner and the app's staff (role admin or moderator; a room's own admins are
+// no staff). A launch has no level. Decided here, on the server, so an older app's line is held to it as well. The
+// viewers' points are kept for LEVEL_MS (2 min) after a read, so a busy minute of wins reads the ledger once per person.
+//
 // No pacing here: the phones keep at most 6 waiting, skip one older than 30 s and merge one person's run of wins of the
 // same gift (app lib/broadcast). The event, best effort and sent after the money moved (a failure only loses the banner):
 //   { type: 'win', id ('l<send>' | 'g<provider>:<tx>' | 'r<launch>'), kind ('gift' | 'game' | 'rocket'; a gift with a draw: 'gift'),
@@ -22,7 +28,9 @@ import { db, filesOut } from './core.mjs';
 import { lineWin, winListeners } from './live-line.mjs';
 import { live } from './live-settings.mjs';
 import { testAccountsOf } from './test-admin.mjs';
-import { gameMult, gameWinNews, luckyWinNews, rocketNews } from './win-news-rules.mjs';
+import { charmLevel, wealthLevel } from './levels.mjs';
+import { levelPointsBoth } from './wealth-points.mjs';
+import { gameMult, gameWinNews, luckyWinNews, rocketNews, seesWin, winSeeLevel } from './win-news-rules.mjs';
 
 const clip = (v, n) => (typeof v === 'string' && v ? v.slice(0, n) : null);
 
@@ -58,18 +66,51 @@ async function openRoom(roomId) {
   return r.rows[0] ?? null;
 }
 
-/** To the lines that asked for the wins whose owner is of `country` and in no block with `uid` (a launch: none). */
+const LEVEL_MS = Number.isFinite(Number(process.env.WIN_NEWS_LEVEL_MS)) && process.env.WIN_NEWS_LEVEL_MS !== '' ? Number(process.env.WIN_NEWS_LEVEL_MS) : 120_000;
+/** Viewers' Cömertlik and Yankı points as last read: id → { at, wealth, charm }. */
+const seen = new Map();
+
+/** The points of these viewers, read again (at most 500 at a time) for those not read within LEVEL_MS. */
+async function pointsOf(ids) {
+  const now = Date.now();
+  const stale = ids.filter((id) => !(now - (seen.get(id)?.at ?? -Infinity) < LEVEL_MS));
+  for (let i = 0; i < stale.length; i += 500) {
+    const part = stale.slice(i, i + 500);
+    for (const [id, p] of await levelPointsBoth(db, part)) seen.set(id, { at: now, ...p });
+  }
+  if (seen.size > 50_000) for (const [id, p] of seen) if (now - p.at >= LEVEL_MS) seen.delete(id);
+  return (id) => seen.get(id) ?? { wealth: 0, charm: 0 };
+}
+
+/**
+ * To the lines that asked for the wins whose owner is of `country`, in no block with `uid` (a launch: none) and, for a
+ * win of `event.kind` with a level (winSeeLevel), at that level, the winner, an approved agency's owner or staff.
+ */
 async function deliver(event, country, uid = null) {
   const ids = winListeners();
   if (!ids.length) return 0;
+  const need = winSeeLevel(event.kind, live());
   const r = await db.query(
-    `SELECT x.id FROM unnest($1::uuid[]) AS x(id) LEFT JOIN profile_extras p ON p.user_id = x.id
+    `SELECT x.id, $4::boolean AND (u.role IN ('admin', 'moderator') OR EXISTS (SELECT 1 FROM agencies a WHERE a.owner_id = x.id AND a.status = 'approved')) AS exempt
+       FROM unnest($1::uuid[]) AS x(id) LEFT JOIN profile_extras p ON p.user_id = x.id LEFT JOIN users u ON u.id = x.id
       WHERE coalesce(p.country, 'TR') = $2
         AND ($3::uuid IS NULL OR NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker = x.id AND b.blocked = $3) OR (b.blocked = x.id AND b.blocker = $3)))`,
-    [ids, country, uid],
+    [ids, country, uid, !!need],
   );
-  if (r.rowCount) lineWin(r.rows.map((x) => x.id), filesOut(JSON.stringify(event)));
-  return r.rowCount;
+  let to = r.rows.map((x) => x.id);
+  if (need) {
+    const ask = r.rows.filter((x) => !x.exempt && x.id !== uid).map((x) => x.id);
+    const points = ask.length ? await pointsOf(ask) : null;
+    const below = new Set(
+      ask.filter((id) => {
+        const p = points(id);
+        return !seesWin(need, { wealth: wealthLevel(p.wealth), charm: charmLevel(p.charm) });
+      }),
+    );
+    to = to.filter((id) => !below.has(id));
+  }
+  if (to.length) lineWin(to, filesOut(JSON.stringify(event)));
+  return to.length;
 }
 
 const safe = (what, fn) =>
