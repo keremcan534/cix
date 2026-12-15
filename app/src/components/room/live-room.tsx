@@ -198,7 +198,7 @@ import { ALL_FEATURES, applyServerStage, applyServerVideo, changeLayout, layoutB
 import { shareVideo, videoPlayback } from '@/lib/live/room-video';
 import { MIC_BLOCK_LABEL, endRoom, getSession, micBlock, micSending, reportRoomState, setLeaving, setMicWant, setPlaybackVolume, setRoomCamera, setRoomSound, useRoomSession, type MicBlock } from '@/lib/room-session';
 import { shareLink } from '@/lib/links';
-import { balconyOnly, canInviteFollowers, defaultMicQueue, followerCount, followerInviteWho, knownFollowers, roomInviteText, seatAccess } from '@/lib/room-invites';
+import { balconyOnly, canInviteFollowers, defaultMicQueue, followerCount, followerInviteWho, knownFollowers, shareFriendIds, roomInviteText, seatAccess } from '@/lib/room-invites';
 import { demoJoinMode, membershipOf, roomPeopleCount, type Membership } from '@/lib/room-follow';
 import { BUSY_DEVICES, getMedia, leaveRoom, reportRoom, useMedia } from '@/lib/media';
 import { errorHaptic, micHaptic, successHaptic, tapHaptic } from '@/lib/haptics';
@@ -3521,9 +3521,9 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const shareRoom = () => setPanel('invite');
   const shareExternal = () => shareLink(`Similar Club'da "${title}" odasına gel! 🎙️ Şu an ${listeners} kişi dinliyor.`, `oda/${id}`);
   // A server room: the real people I follow or write to (never sample people); the share goes as a direct message.
-  const friends = real
-    ? [...new Set([...following, ...conversations.map((c) => c.userId)])].filter((uid) => isServerId(uid) && !blocked.has(uid)).map(userById)
-    : USERS.filter((u) => (following.has(u.id) || conversations.some((c) => c.userId === u.id)) && !blocked.has(u.id));
+  // The people I last wrote with come first ("Son mesajlaştıkların"), then the rest of my chats and follows.
+  const shareIds = shareFriendIds(conversations, following, (uid) => !blocked.has(uid) && (real ? isServerId(uid) : USERS.some((u) => u.id === uid)));
+  const friends = [...shareIds.recent, ...shareIds.rest].map(userById);
   const sendToFriend = (uid: string) => {
     if (real) {
       if (offlineBlocked()) return;
@@ -4857,6 +4857,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         visible={panel === 'invite'}
         onClose={closePanel}
         friends={friends}
+        recentCount={shareIds.recent.length}
         showOnline={!real}
         sent={sharedTo}
         onSend={sendToFriend}

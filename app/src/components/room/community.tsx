@@ -645,6 +645,7 @@ export function ShareRoomSheet({
   visible,
   onClose,
   friends,
+  recentCount = 0,
   sent,
   onSend,
   onExternal,
@@ -656,6 +657,8 @@ export function ShareRoomSheet({
   visible: boolean;
   onClose: () => void;
   friends: User[];
+  /** The first this many of `friends` are the people I last wrote with: shown on top as "Son mesajlaştıkların". */
+  recentCount?: number;
   /** False when nobody's online state is known (a server room's friends): no "çevrimiçi / çevrimdışı". */
   showOnline?: boolean;
   /** Friends this room was already sent to during this visit. */
@@ -683,7 +686,24 @@ export function ShareRoomSheet({
     };
   }, [visible, followers?.lastAt]);
   const q = query.trim().toLocaleLowerCase('tr-TR');
-  const list = friends.filter((u) => !q || u.name.toLocaleLowerCase('tr-TR').includes(q));
+  const match = (u: User) => !q || u.name.toLocaleLowerCase('tr-TR').includes(q);
+  const recent = friends.slice(0, recentCount).filter(match);
+  const others = friends.slice(recentCount).filter(match);
+  const friendRow = (u: User) => (
+    <View key={u.id} style={styles.row}>
+      <Avatar uri={u.avatar} size={36} online={showOnline && u.online} />
+      <Text style={{ color: '#fff', flex: 1 }} numberOfLines={1}>
+        {u.name} {showOnline && <Text style={styles.dim}>{u.online ? '· çevrimiçi' : '· çevrimdışı'}</Text>}
+      </Text>
+      {sent.has(u.id) ? (
+        <Text style={{ color: colors.green, fontWeight: '700', fontSize: 12 }}>✓ Gönderildi</Text>
+      ) : (
+        <Pressable onPress={() => onSend(u.id)} style={styles.small} accessibilityRole="button" accessibilityLabel={`${u.name} kişisine oda davetini gönder`}>
+          <Text style={styles.smallText}>Gönder</Text>
+        </Pressable>
+      )}
+    </View>
+  );
   const left = followers ? followerInviteLeft(followers.lastAt, now) : 0;
   if (sheetClosed(visible)) return closedFrame(onClose);
   return (
@@ -728,24 +748,12 @@ export function ShareRoomSheet({
           )}
         </View>
       )}
-      <Text style={styles.label}>Arkadaşlarına gönder</Text>
-      {friends.length > 4 && <TextInput value={query} onChangeText={setQuery} placeholder="Arkadaş ara" placeholderTextColor={colors.textDim} style={styles.input} />}
+      {friends.length > 4 && <TextInput value={query} onChangeText={setQuery} placeholder="Kişi ara" placeholderTextColor={colors.textDim} style={styles.input} />}
       {friends.length === 0 && <Text style={styles.dim}>Henüz arkadaşın yok. Keşfet&apos;ten takip etmeye veya mesajlaşmaya başla.</Text>}
-      {list.map((u) => (
-        <View key={u.id} style={styles.row}>
-          <Avatar uri={u.avatar} size={36} online={showOnline && u.online} />
-          <Text style={{ color: '#fff', flex: 1 }} numberOfLines={1}>
-            {u.name} {showOnline && <Text style={styles.dim}>{u.online ? '· çevrimiçi' : '· çevrimdışı'}</Text>}
-          </Text>
-          {sent.has(u.id) ? (
-            <Text style={{ color: colors.green, fontWeight: '700', fontSize: 12 }}>✓ Gönderildi</Text>
-          ) : (
-            <Pressable onPress={() => onSend(u.id)} style={styles.small} accessibilityRole="button" accessibilityLabel={`${u.name} kişisine oda davetini gönder`}>
-              <Text style={styles.smallText}>Gönder</Text>
-            </Pressable>
-          )}
-        </View>
-      ))}
+      {recent.length > 0 && <Text style={styles.label}>Son mesajlaştıkların</Text>}
+      {recent.map(friendRow)}
+      {others.length > 0 && <Text style={styles.label}>{recentCount > 0 ? 'Diğer arkadaşların' : 'Arkadaşlarına gönder'}</Text>}
+      {others.map(friendRow)}
       <Pressable onPress={onExternal} style={[styles.row, { paddingVertical: 8 }]} accessibilityRole="button" accessibilityLabel="Diğer uygulamalarla paylaş">
         <Ionicons name="share-social-outline" size={20} color={colors.textDim} />
         <Text style={{ color: colors.textDim, flex: 1 }}>Diğer uygulamalarla paylaş</Text>
