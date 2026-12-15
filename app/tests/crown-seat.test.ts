@@ -65,7 +65,7 @@ describe('Taçlı 1. koltuk', () => {
 
   test('oda ekranı: "yalnız bana" kapalıyken 1. koltuğa dokunan uyarı almaz, sahip oturanı kaldırabilir', () => {
     const src = fs.readFileSync(path.join(import.meta.dirname, '..', 'src', 'components', 'room', 'live-room.tsx'), 'utf8');
-    assert.match(src, /if \(index === 0 && crownKept\)\s+return hostId === 'me' \? sitMe\(0\) : showAlert\('Oda sahibinin koltuğu'/);
+    assert.match(src, /if \(index === 0 && crownKept && !crownLocked\)\s+return hostId === 'me' \? sitMe\(0\) : showAlert\('Oda sahibinin koltuğu'/);
     assert.match(src, /label: 'Koltuğuma geç'/);
     assert.match(src, /bump !== null && \{ bump \}/);
     assert.match(src, /crown=\{host && \(!uid \|\| uid === hostId\)\}/);

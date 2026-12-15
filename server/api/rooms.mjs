@@ -344,8 +344,13 @@ async function ownSeat(room, me, b) {
     }
     const seat = micFor(room, b.seat, me);
     if (mine.seat === seat) return seat;
-    const locked = (room.locked_seats ?? []).map(Number);
-    if (locked.includes(seat)) throw new HttpError(409, 'Bu mikrofon kilitli; başka bir koltuk seç');
+    let locked = (room.locked_seats ?? []).map(Number);
+    if (locked.includes(seat)) {
+      if (!(seat === 0 && room.owner === me)) throw new HttpError(409, 'Bu mikrofon kilitli; başka bir koltuk seç');
+      // The owner sitting on their crowned mic lifts its lock (unlockCrown).
+      await unlockCrown(room.id, me);
+      locked = locked.filter((s) => s !== 0);
+    }
     const there = people.find((p) => p.identity !== me && p.seat === seat);
     // The owner's priority on their crowned mic: whoever sits there makes way (ownerBump).
     if (there && !(seat === 0 && room.owner === me)) throw new HttpError(409, 'Bu mikrofon dolu; boş başka bir koltuk seç');
@@ -362,6 +367,20 @@ async function ownSeat(room, me, b) {
     if ((await db.query('DELETE FROM room_mic_queue WHERE room_id = $1 AND user_id = $2', [room.id, me])).rowCount) await pushRoomMeta(room.id);
     return seat;
   });
+}
+/**
+ * The room owner sat on their crowned mic 1 (seat 0) while it was locked: the lock comes off, as the owner would
+ * have done first. Owners, 15 Dec 2026: mic 1 could be locked (an older app's person card locks the mic it takes
+ * someone off, mic 1 too since 14 Dec) but an older app has no way to unlock it, its mic 1 opening no seat menu. The
+ * owner taking it, by a tap (ownSeat) or by their phone on entering the room (seat-settle.mjs), unlocks it for every
+ * app. Returns whether it was locked.
+ */
+export async function unlockCrown(roomId, owner) {
+  const r = await db.query('UPDATE rooms SET locked_seats = array_remove(locked_seats, 0) WHERE id = $1 AND 0 = ANY(locked_seats) RETURNING id', [roomId]);
+  if (!r.rowCount) return false;
+  await pushRoomMeta(roomId);
+  await audit(db, { actor: owner, role: 'room_owner', action: 'room_seat_unlock', detail: { room: roomId, seat: 0, by: 'owner_sat' } });
+  return true;
 }
 /**
  * Where someone the owner takes mic 0 from goes: mic `v` the owner's phone asked for (it knows the room's layout) when

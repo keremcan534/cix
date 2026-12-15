@@ -293,7 +293,8 @@ describe('Taçlı 1. koltuk (14 Ara 2026)', () => {
     await ok(call('POST', '/api/rooms/seat', { room, action: 'remove', user: guest.user.id }, admin.session), 'indir');
     assert.deepEqual((await ok(call('POST', '/api/rooms/seat', { room, action: 'lock', seat: 0 }, admin.session), 'kilit')).lockedSeats, [0]);
     await refused(call('POST', '/api/rooms/seat', { room, action: 'take', seat: 0 }, guest.session), 409, /kilitli/);
-    await refused(call('POST', '/api/rooms/seat', { room, action: 'take', seat: 0 }, owner.session), 409, /kilitli/);
+    // The owner sitting on their locked mic 1 lifts its lock (15 Dec 2026, rooms.mjs unlockCrown; test/sahip-kurallari).
+    assert.equal((await ok(call('POST', '/api/rooms/seat', { room, action: 'take', seat: 0 }, owner.session), 'sahip kilitliye')).seat, 0);
   });
 
   test('"1. koltuk yalnız bana" açıkken başkası oturamaz, taşınamaz; sahip oturur', async () => {
