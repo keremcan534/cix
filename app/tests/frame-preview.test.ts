@@ -85,12 +85,12 @@ describe('Çerçeve önizlemesi: ekran', () => {
 describe('Ses dalgası önizlemesi (14 Aralık 2026: ürüne dokununca)', () => {
   test('Önizle düğmesi yok: ürünün kartına dokununca açılır (14 Aralık 2026)', () => {
     const src = read('app/magaza.tsx');
-    assert.match(src, /<Shelf hue=\{[^}]+\} on=\{isEquipped\} onPress=\{previewOf\(c\)\}/);
+    assert.match(src, /<Shelf\s+hue=\{[^}]+\}\s+on=\{isEquipped\}\s+onPress=\{previewOf\(c\)\}/);
     assert.match(src, /c\.id === frameShown && sheetKind\(c\.kind\)/);
     assert.doesNotMatch(src, /previewBtn|>Önizle</);
     // The card's touch never hides its own buttons: Shelf wraps the card, the buttons inside answer first.
     const shelf = read('components/store-item.tsx');
-    assert.match(shelf, /if \(!onPress\) return card;/);
+    assert.match(shelf, /const tapped = onPress \?[\s\S]*?\) : \(\s*card\s*\);/);
   });
 
   test('Çantam: Kullan düğmesi kart boyunca (kolay basılır)', () => {

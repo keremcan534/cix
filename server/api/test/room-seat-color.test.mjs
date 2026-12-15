@@ -125,7 +125,7 @@ describe('Koltuk rengi', () => {
 
     // The list the phones read: Standart free and first (30 Nov 2026), the others (lilac and silver too) paid.
     const list = await seats();
-    assert.deepEqual(list[0], { sku: 'standart', kind: 'seat', name: 'Standart', price: 0, days: null, minVip: 0, builtin: true, look: { color: SEAT_COLORS.get('standart').color }, default: true });
+    assert.deepEqual(list[0], { sku: 'standart', kind: 'seat', name: 'Standart', price: 0, days: null, minVip: 0, builtin: true, look: { color: SEAT_COLORS.get('standart').color }, default: true, noGift: true });
     assert.deepEqual(list.map((x) => [x.sku, x.price > 0]), [['standart', false], ['lila', true], ['gumus', true], ['pembe', true], ['kirmizi', true], ['turuncu', true], ['yesil', true], ['turkuaz', true]]);
     // Silver was free, then 3.000 in the oldest app: an older app is told to update instead of paying another price.
     assert.equal((await refused(buy('gumus', {}), 409, /güncelle/)).code, 'update_required');
