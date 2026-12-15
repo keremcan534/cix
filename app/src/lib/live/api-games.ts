@@ -2,10 +2,10 @@
 // (Profil › Oyun merkezi, the room menu's Oyunlar), read again when one of them opens. Only while the server says the
 // games are on (GET /api/config `games`, lib/remote-config): off, nothing is shown or read. The demo (no server) and
 // an older server (404) have none. A launch asks the server for a fresh session each time.
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 
 import * as api from '@/lib/api';
-import { NO_GAMES, parseApiGames, parseApiLaunch, type ApiGames, type ApiLaunch } from '@/lib/api-games-core';
+import { NO_GAMES, parseApiGames, parseApiLaunch, parseGameWins, type ApiGames, type ApiLaunch, type ApiWin } from '@/lib/api-games-core';
 import { liveMode, onAccountChange } from '@/lib/live';
 import { useRemoteConfig } from '@/lib/remote-control';
 
@@ -83,4 +83,29 @@ export async function launchApiGame(game: string): Promise<ApiLaunch> {
   const r = parseApiLaunch(await api.apiGameLaunch(game));
   if (!r) throw new Error('Oyun açılamadı. Biraz sonra tekrar dene.');
   return r;
+}
+
+/**
+ * Oyun merkezi's winners line (GET /api/games/wins): read when the screen opens and every minute while it is open;
+ * none while the games are off, in the demo or from an older server.
+ */
+export function useGameWins(): ApiWin[] {
+  const on = useGamesOn();
+  const [wins, setWins] = useState<ApiWin[]>([]);
+  useEffect(() => {
+    if (!on) return;
+    let alive = true;
+    const read = () =>
+      api
+        .apiGameWins()
+        .then((r) => alive && setWins(parseGameWins(r)))
+        .catch(() => {});
+    void read();
+    const t = setInterval(read, 60_000);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, [on]);
+  return on ? wins : [];
 }

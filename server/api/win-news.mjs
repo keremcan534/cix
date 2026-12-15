@@ -179,6 +179,31 @@ export function announceGameWin({ uid, provider, txId, game, coins, wonCents = n
   });
 }
 
+/**
+ * Oyun merkezi's winners line (owners, 15 Dec 2026: the casino hall): the game wins of the last 24 hours that were
+ * announced (gameWinNews: the same switch and floor), newest first, at most 20, told as the banner tells them: the
+ * viewer's own country, nobody in a block with them, no Test hesabı, a hidden name as null. Read only.
+ */
+export async function recentGameWins(viewer) {
+  const s = live();
+  if (!gameWinNews(Math.max(1, s.winNewsGamesMinCoins), s)) return [];
+  const r = await db.query(
+    `SELECT t.user_id, coalesce(t.cents, t.amount * 100) AS cents, t.created_at, u.name, coalesce(p.global_hide_name, false) AS hide, g.name AS game, g.icon
+       FROM game_wallet_tx t JOIN users u ON u.id = t.user_id JOIN provider_games g ON g.id = t.game
+       LEFT JOIN privacy_settings p ON p.user_id = u.id LEFT JOIN profile_extras x ON x.user_id = u.id
+      WHERE t.kind = 'credit' AND t.created_at > now() - interval '24 hours' AND coalesce(t.cents, t.amount * 100) >= $1 AND u.deleted_at IS NULL
+        AND coalesce(x.country, 'TR') = (SELECT coalesce(max(country), 'TR') FROM profile_extras WHERE user_id = $2)
+        AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker = $2 AND b.blocked = t.user_id) OR (b.blocked = $2 AND b.blocker = t.user_id))
+      ORDER BY t.created_at DESC LIMIT 40`,
+    [s.winNewsGamesMinCoins * 100, viewer],
+  );
+  const tests = await testAccountsOf(db, [...new Set(r.rows.map((w) => String(w.user_id).toLowerCase()))]);
+  return r.rows
+    .filter((w) => !tests.has(String(w.user_id).toLowerCase()))
+    .slice(0, 20)
+    .map((w) => ({ name: w.hide ? null : clip(w.name, 60), game: clip(w.game, 40), icon: clip(w.icon, 600), coins: Math.floor(Number(w.cents) / 100), at: w.created_at }));
+}
+
 /** A room's rocket launched (room-rocket.mjs launchRockets): `launch` its id, `level` 1–5. */
 export function announceRocket({ roomId, launch, level }) {
   if (!rocketNews(level, live())) return Promise.resolve();
