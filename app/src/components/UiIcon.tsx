@@ -4,6 +4,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image, View, type ImageStyle, type StyleProp } from 'react-native';
 
+import { useTheme } from '@/theme';
+
 type Glyph = keyof typeof Ionicons.glyphMap;
 
 // The mic pair is the owners' neon set (24 Nov 2026): a whole round button (glass, pink neon ring and glow), the ring
@@ -28,6 +30,21 @@ const SRC = {
   settings: require('../../assets/icons/ui/ayarlar.png'),
 } as const;
 export type UiIconName = keyof typeof SRC;
+
+/**
+ * The pink pictures in the logo's blue, for a man's own app (lib/tone): the same art, its pink turned blue, gold and
+ * white kept. Red ones keep their meaning (exit, ban, the camera's off slash) and stay.
+ */
+const SRC_BLUE: Record<UiIconName, number> = {
+  ...SRC,
+  micOn: require('../../assets/icons/ui/mic-acik-mavi.png'),
+  micOff: require('../../assets/icons/ui/mic-kapali-mavi.png'),
+  hourglass: require('../../assets/icons/ui/kum-saati-mavi.png'),
+  more: require('../../assets/icons/ui/menu-mavi.png'),
+  profile: require('../../assets/icons/ui/profil-mavi.png'),
+  headphones: require('../../assets/icons/ui/kulaklik-mavi.png'),
+  report: require('../../assets/icons/ui/sikayet-mavi.png'),
+};
 
 /** Glyphs whose meaning the 3D set covers one to one. Anything else stays an Ionicons glyph. */
 const FROM_GLYPH: Partial<Record<Glyph, UiIconName>> = {
@@ -66,7 +83,8 @@ const FROM_GLYPH: Partial<Record<Glyph, UiIconName>> = {
 export const uiIconFor = (glyph?: Glyph): UiIconName | undefined => (glyph ? FROM_GLYPH[glyph] : undefined);
 
 export function UiIcon({ name, size = 24, style }: { name: UiIconName; size?: number; style?: StyleProp<ImageStyle> }) {
-  return <Image source={SRC[name]} style={[{ width: size, height: size }, style]} resizeMode="contain" accessibilityIgnoresInvertColors />;
+  const src = useTheme().tone === 'blue' ? SRC_BLUE : SRC;
+  return <Image source={src[name]} style={[{ width: size, height: size }, style]} resizeMode="contain" accessibilityIgnoresInvertColors />;
 }
 
 /**
