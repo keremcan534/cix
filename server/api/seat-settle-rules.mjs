@@ -26,3 +26,20 @@ export function seatClashes(people, known = new Map(), owner = null) {
   }
   return out;
 }
+
+/**
+ * Where someone goes when the room owner's own phone wrote them off the crowned mic 0 (an app that sits the owner from
+ * its own screen: the owner opening their room takes mic 1 without asking the server first). As the server's own take
+ * (rooms.mjs ownerBump): a free mic, the Balkon only when none is. The server doesn't know the room's layout, so only a
+ * mic it knows exists: the one the owner just left (`ownerWas`), else the lowest free one below the highest mic anyone
+ * sits on now (mics are numbered from 0 without gaps). Never a locked mic or one in `taken` (given in this pass).
+ * Owners, 15 Dec 2026: whoever sat on mic 1 (agency owners included) went to the Balkon each time the owner came in.
+ */
+export function crownBumpSeat(people, locked = new Set(), ownerWas = null, taken = new Set()) {
+  const claimed = new Set(people.filter((p) => p.seat !== null).map((p) => p.seat));
+  const free = (s) => Number.isInteger(s) && s >= 1 && !claimed.has(s) && !locked.has(s) && !taken.has(s);
+  if (free(ownerWas)) return ownerWas;
+  const top = Math.max(-1, ...claimed);
+  for (let s = 1; s < top; s++) if (free(s)) return s;
+  return null;
+}

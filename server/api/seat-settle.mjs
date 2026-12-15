@@ -11,13 +11,13 @@
 // claim one mic, keeps one and writes the others off it (`seat` ""), in the room's seat turn; whoever sits on a locked
 // mic comes off it too (14 Dec 2026: their phone showed them seated, every other phone the lock and them in the Balkon). Their phone follows the
 // server's write, as for an admin's "Mikrofondan indir" (app lib/livekit-engine seatFromServer): this needs no new app.
-// Who keeps it: the room owner on mic 0; else whoever the server last knew alone on it (sat there first, or was given
+// Who keeps it: the room owner on mic 0 (the one there goes to a free mic: seat-settle-rules.mjs crownBumpSeat); else whoever the server last knew alone on it (sat there first, or was given
 // it by the server: noteSeat); else, as every phone draws it (app lib/live/seat-claims), the one whose mic is on, then
 // who came into the room first, then the lower id.
 import { db, env } from './core.mjs';
 import { listVoiceRooms, roomPacket, voiceParticipantsDetail, writeSeat } from './live.mjs';
 import { inTurn } from './rooms.mjs';
-import { seatClashes } from './seat-settle-rules.mjs';
+import { crownBumpSeat, seatClashes } from './seat-settle-rules.mjs';
 
 const ROOM = /^oda-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 
@@ -49,6 +49,8 @@ export async function settleRoom(name) {
     return 0;
   }
   const known = holders.get(name) ?? new Map();
+  // The mics the server knew before this look (where the owner sat before they wrote themself onto mic 0).
+  const before = new Map(known);
   // Who sits alone on a mic now is its holder from here on; a mic nobody claims has none.
   const claims = new Map();
   for (const p of people) if (p.seat !== null) claims.set(p.seat, (claims.get(p.seat) ?? 0) + 1);
@@ -77,13 +79,27 @@ export async function settleRoom(name) {
       }
       p.seat = null;
     }
+    const taken = new Set();
     for (const [seat, [keep, ...rest]] of seatClashes(now ?? [], holders.get(name) ?? known, owner)) {
       for (const id of rest) {
         try {
-          if (!(await writeSeat(name, id, null))) continue;
-          off++;
-          // The owner came back to their crowned mic (an older app writes it itself): the one there hears why.
-          if (seat === 0 && keep === owner) await roomPacket(name, { type: 'ownerSeat', user: id, seat: null });
+          // The owner came back to their crowned mic (their phone wrote it itself): the one there goes to a free mic,
+          // as with the server's own take (rooms.mjs ownerBump), the Balkon only when none is known free.
+          const crown = seat === 0 && keep === owner;
+          let to = null;
+          if (crown) {
+            const ownerWas = [...before].find(([s, who]) => who === owner && s !== 0)?.[0] ?? null;
+            to = crownBumpSeat(now ?? [], lockedNow, ownerWas, taken);
+          }
+          let done = await writeSeat(name, id, to);
+          if (!done && to !== null) done = await writeSeat(name, id, (to = null));
+          if (!done) continue;
+          if (to === null) off++;
+          else {
+            taken.add(to);
+            noteSeat(name, id, to);
+          }
+          if (crown) await roomPacket(name, { type: 'ownerSeat', user: id, seat: to });
         } catch (e) {
           console.error('seat settle', name, String(e).slice(0, 200));
         }
