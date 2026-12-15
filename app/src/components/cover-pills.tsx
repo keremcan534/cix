@@ -65,13 +65,22 @@ function PlayPill({ voice, onEdit }: { voice: VoiceIntro; onEdit?: () => void })
   );
 }
 
-/** The room they are in, by its name alone: a tap goes there. */
-export function RoomPill({ title, locked, onPress }: { title: string; locked?: boolean; onPress: () => void }) {
+/**
+ * The room they are in, by its name alone: a tap goes there. `small`: the one-to-one chat's top bar (lib/chat-room-pill),
+ * a lower oval of a fixed height and width cap, so a long or fancy room name ends in "…" and never moves the name.
+ */
+export function RoomPill({ title, locked, onPress, small }: { title: string; locked?: boolean; onPress: () => void; small?: boolean }) {
   return (
-    <Pressable onPress={onPress} hitSlop={4} accessibilityRole="button" accessibilityLabel={`Şu an odada: ${title}${locked ? ', şifreli' : ''}. Odaya git`} style={({ pressed }) => [s.room, pressed && s.pressed]}>
-      <LinearGradient colors={['#5B2BE8', '#7C2FF5', '#A23BFF']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={s.roomFill} />
-      {locked && <Ionicons name="lock-closed" size={11} color="#FFFFFF" />}
-      <Text style={s.roomText} numberOfLines={1} maxFontSizeMultiplier={1.2}>
+    <Pressable
+      onPress={onPress}
+      hitSlop={small ? { top: 9, bottom: 9, left: 4, right: 4 } : 4}
+      accessibilityRole="button"
+      accessibilityLabel={`Şu an odada: ${title}${locked ? ', şifreli' : ''}. Odaya git`}
+      style={({ pressed }) => [s.room, small && s.roomSmall, pressed && s.pressed]}
+    >
+      <LinearGradient colors={['#5B2BE8', '#7C2FF5', '#A23BFF']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[s.roomFill, small && s.roomFillSmall]} />
+      {locked && <Ionicons name="lock-closed" size={small ? 10 : 11} color="#FFFFFF" />}
+      <Text style={[s.roomText, small && s.roomTextSmall]} numberOfLines={1} maxFontSizeMultiplier={1.1}>
         {title}
       </Text>
     </Pressable>
@@ -93,4 +102,8 @@ const s = StyleSheet.create({
   room: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 26, maxWidth: '100%', paddingHorizontal: 12, borderRadius: 13, overflow: 'hidden', boxShadow: '0 2px 8px rgba(60,10,130,0.4)' },
   roomFill: { ...StyleSheet.absoluteFill, borderRadius: 13 },
   roomText: { flexShrink: 1, color: '#FFFFFF', fontSize: 12, lineHeight: 16, fontWeight: '700' },
+  // The chat's top bar: 22 high (under the 38 photo, so the bar keeps its height), at most 112 wide.
+  roomSmall: { height: 22, maxWidth: 112, flexShrink: 1, paddingHorizontal: 9, gap: 3, borderRadius: 11, boxShadow: '0 1px 4px rgba(60,10,130,0.35)' },
+  roomFillSmall: { borderRadius: 11 },
+  roomTextSmall: { fontSize: 11, lineHeight: 14 },
 });

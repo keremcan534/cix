@@ -351,7 +351,20 @@ export function rememberUser(c: { id: string; name: string; avatarUrl?: string |
 
 /** A full profile (age, city, interests, follow state) from the server. */
 export async function loadProfile(id: string) {
+  return putProfile(await api.userProfile(id));
+}
+
+/**
+ * The one-to-one chat's read: their profile (as loadProfile) and the room they are in now as the server lets me see it
+ * ("Şu an odada", lib/chat-room-pill); null: none or not shown (an older server sends none).
+ */
+export async function loadProfileRoom(id: string) {
   const p = await api.userProfile(id);
+  putProfile(p);
+  return p.room;
+}
+
+function putProfile(p: Awaited<ReturnType<typeof api.userProfile>>) {
   putDistance(p.id, p.distance);
   return putServerUser({
     id: p.id,
