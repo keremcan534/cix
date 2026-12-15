@@ -48,6 +48,7 @@ export const NOT_EXPORTED = {
   report_messages: 'staff evidence for a report: the copy of a direct message its recipient reported (the sender’s own messages are in messages)',
   device_bans: 'device recognition for bans',
   evasion_alerts: 'staff warnings: an account signed in on the phone of a sanctioned one (ceza kaçağı şüphesi)',
+  device_signup_refusals: 'staff record of new accounts refused on a phone that already had one (support finds the person by the time)',
   sanction_policies: 'platform rules, set by staff',
   staff_roles: 'platform roles, set by staff',
   staff_assignments: 'staff roles in agencies, set by staff',

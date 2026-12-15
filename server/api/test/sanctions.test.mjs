@@ -391,6 +391,19 @@ describe('Yaptırımlar', () => {
       assert.equal(raw.rowCount, 0);
       assert.ok((await h.sql.query('SELECT device_id FROM sessions WHERE user_id = $1 AND device_id IS NOT NULL', [u.user.id])).rowCount);
     });
+
+    test('cihaz kaydı: iPhone modeli virgülüyle kalır ("Apple iPhone16,1")', async () => {
+      const u = await signUp('iPhone Sahibi');
+      const info = { installId: rnd(20), keychainId: `kc-${rnd(8)}`, platform: 'ios', model: 'Apple iPhone16,1', os: '18.2', app: '1.4.0' };
+      const [st, j] = await call('POST', '/api/devices/register', { deviceInfo: info }, u.session);
+      assert.equal(st, 200, j.error);
+      const model = async () => (await h.sql.query("SELECT d.platform, d.model FROM device_registry d JOIN device_accounts a ON a.device_id = d.id WHERE a.user_id = $1 AND d.platform = 'ios'", [u.user.id])).rows.map((r) => [r.platform, r.model]);
+      assert.deepEqual(await model(), [['ios', 'Apple iPhone16,1']]);
+      // Other signs are still dropped.
+      const [st2, j2] = await call('POST', '/api/devices/register', { deviceInfo: { ...info, model: 'Apple iPhone 15 Pro<b>' } }, u.session);
+      assert.equal(st2, 200, j2.error);
+      assert.deepEqual(await model(), [['ios', 'Apple iPhone 15 Prob']]);
+    });
   });
 
   describe('İtiraz', () => {

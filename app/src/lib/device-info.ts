@@ -20,6 +20,7 @@ function load<T>(get: () => T): T | null {
 }
 const Application = load(() => require('expo-application') as typeof import('expo-application'));
 const SecureStore = load(() => require('expo-secure-store') as typeof import('expo-secure-store'));
+const Device = load(() => require('expo-device') as typeof import('expo-device'));
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 export type DeviceInfo = { installId: string; hardwareId?: string; keychainId?: string; platform: 'android' | 'ios' | 'web'; model?: string; os?: string; app?: string };
@@ -53,13 +54,24 @@ export async function deviceInfo(installId: string, newId: () => string): Promis
     hardwareId = undefined;
   }
   const c = Platform.constants as { Model?: string; Brand?: string } | undefined;
+  // iOS has no Model in Platform.constants: the model comes from expo-device ("iPhone 15 Pro", else "iPhone16,1").
   return {
     installId,
     hardwareId,
     keychainId: await keychainId(newId),
     platform,
-    model: [c?.Brand, c?.Model].filter(Boolean).join(' ') || undefined,
+    model: platform === 'ios' ? iosModel() : [c?.Brand, c?.Model].filter(Boolean).join(' ') || undefined,
     os: String(Platform.Version),
     app: Application?.nativeApplicationVersion ?? undefined,
   };
+}
+
+/** "Apple iPhone 15 Pro" (or the model id when the name is unknown, e.g. a new model); undefined when unread. */
+function iosModel(): string | undefined {
+  try {
+    const name = Device?.modelName || Device?.modelId;
+    return name ? `Apple ${name}` : undefined;
+  } catch {
+    return undefined;
+  }
 }

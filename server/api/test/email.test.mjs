@@ -360,7 +360,32 @@ describe('E-posta ile giriş', () => {
     const [st, j] = await emailSignIn(second, { deviceInfo: phone(hw) });
     assert.equal(st, 409);
     assert.deepEqual({ code: j.code, method: j.method }, { code: 'device_has_account', method: 'email' });
-    assert.equal(j.error, "Bu telefonda zaten bir hesap var. O hesapla giriş yap; e-postanı Ayarlar'dan ekleyebilirsin.");
+    // The account already there, by a part of its ID only: the first 2 and last 3 digits (auth.mjs maskedPublicNo).
+    const no = String((await q('SELECT public_no FROM users WHERE id = $1', [a.user.id]))[0].public_no);
+    const masked = `${no.slice(0, 2)}•••${no.slice(-3)}`;
+    assert.match(masked, /^\d{2}•••\d{3}$/);
+    assert.equal(j.maskedId, masked);
+    assert.equal(j.error, `Bu telefonda zaten bir hesap var (ID: ${masked}). O hesapla giriş yap; e-postanı Ayarlar'dan ekleyebilirsin.`);
+    assert.ok(!JSON.stringify(j).includes(no), 'the whole ID is never sent');
+    // The refusal is kept for support (written after the rollback), once a minute per device and account.
+    const kept = async () => q('SELECT * FROM device_signup_refusals WHERE existing_user_id = $1 ORDER BY id', [a.user.id]);
+    assert.deepEqual((await kept()).map((r) => [r.method_tried, r.existing_method, r.app_version, r.platform]), [['email', 'email', '1.0.0', 'android']]);
+    assert.equal((await emailSignIn(second, { deviceInfo: phone(hw) }))[0], 409);
+    assert.equal((await kept()).length, 1, 'a second try within the minute adds no row');
+    await q("UPDATE device_signup_refusals SET created_at = now() - interval '2 minutes' WHERE existing_user_id = $1", [a.user.id]);
+    assert.equal((await emailSignIn(second, { deviceInfo: phone(hw) }))[0], 409);
+    assert.equal((await kept()).length, 2);
+    // Staff see it: in the person's record and in the list of the last ones (sanction.view), nobody else.
+    const staff = await h.account('Yaptırım Yetkilisi', 'admin');
+    const rec = await ok(call('GET', `/api/admin/sanctions/user?id=${a.user.id}`, null, staff.session));
+    assert.equal(rec.signupRefusals.length, 2);
+    assert.deepEqual([rec.signupRefusals[0].tried, rec.signupRefusals[0].app, rec.signupRefusals[0].account.id], ['email', '1.0.0', a.user.id]);
+    const last = await ok(call('GET', '/api/admin/sanctions/signup-refusals', null, staff.session));
+    const mine = last.refusals.filter((r) => r.account.id === a.user.id);
+    assert.equal(mine.length, 2);
+    assert.equal(mine[0].account.publicNo, no);
+    assert.ok(mine[0].device > 0 && mine[0].at);
+    assert.equal((await call('GET', '/api/admin/sanctions/signup-refusals', null, a.session))[0], 403);
     assert.equal((await q("SELECT count(*)::int AS n FROM auth_identities WHERE provider = 'email' AND subject = $1", [second]))[0].n, 0);
     // The phone's own account still signs in there.
     const back = await ok(emailSignIn(first, { deviceInfo: phone(hw) }));

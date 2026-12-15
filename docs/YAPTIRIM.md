@@ -103,6 +103,22 @@ Uygulama girişte üç işaret gönderir: kurulum kimliği, Android kimliği (An
 (`device_registry`). Web sürümünde yalnızca kurulum kimliği vardır, bu yüzden web'de cihaz banı tarayıcı verisini
 silerek aşılabilir. Play Integrity / App Attest henüz bağlı değildir.
 
+Cihazın modeli de gelir: Android'de marka ve model ("samsung SM-A515F"), iPhone'da `expo-device` ile "Apple iPhone 15
+Pro" (adı bilinmeyen yeni modelde "Apple iPhone16,1"). Bu sürümden önceki iPhone uygulamaları modeli göndermez; panelde
+iPhone'ların modeli boş görünür, yeni sürüme geçen telefon bir sonraki girişte dolar.
+
+## Reddedilen ikinci hesap denemeleri
+
+Telefon başına bir hesap kuralı (`ONE_ACCOUNT_PER_DEVICE`) yeni hesabı reddedince kişi "Bu telefonda zaten bir hesap var
+(ID: 10•••412). O hesapla giriş yap." görür: telefondaki hesabın ID'sinin ilk 2 ve son 3 hanesi, ortası gizli (tam ID
+gönderilmez; yanıtta `maskedId` de var). Mesaj sunucudan geldiği için eski uygulamalarda da görünür.
+
+Her ret `device_signup_refusals`'a yazılır (`258_device_signup_refusals.sql`): cihaz, telefondaki hesap, denenen yöntem
+(Google, Apple, e-posta, telefon), telefondaki hesabın giriş yolu, uygulama sürümü, sistem, zaman. Reddedilen işlem geri
+alındıktan sonra ayrıca yazılır; aynı cihaz ve hesap için dakikada en çok bir satır. Panelde Şikâyet ve ceza ›
+Yaptırımlar › Kişi sekmesinde "Son reddedilen ikinci hesap denemeleri" (son 50, saat İstanbul, "Kaydı aç") ve kişinin
+kaydında "Bu telefondan yeni hesap denemeleri" kartı görünür. Kişi ID vermiyorsa denediği saatten bulunur.
+
 ## Saklama ve silme (UK GDPR)
 
 - Yaptırım, itiraz, kanıt ve işlem kayıtları silinmez; kaldırılan yaptırım `lifted` durumuna geçer, kim ve neden
