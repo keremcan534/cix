@@ -13,10 +13,9 @@ import { LeaveSheet } from '@/components/room/leave-sheet';
 import { EndedDialog, MiniRoom, RecoveryCard, SessionToast, SwitchDialog, expandRoom } from '@/components/room/session-ui';
 import { MotionScope } from '@/lib/motion-scope';
 import { useOnline } from '@/lib/room-presence';
-import { askBubbleIfNeeded, bubbleSupported, useBubblePref } from '@/lib/room-bubble';
+import { askBubbleIfNeeded, bubbleSupported, onRoomOutside, showRoomOutside, useBubblePref } from '@/lib/room-bubble';
 import { bubbleCover, bubbleMic } from '@/lib/room-bubble-rules';
 import { endRoom, getSession, micSending, onAppState, onNetwork, setPersist, setRecovery, useRoomSession } from '@/lib/room-session';
-import { onBubble, setRoomBubble } from '../../../modules/similar-room-service';
 import { loadSavedRoom, saveRoom } from '@/lib/room-session-persist';
 import { ThemeScope, tonedSheet } from '@/theme';
 
@@ -55,26 +54,28 @@ export function RoomHost() {
     onNetwork(online);
   }, [online]);
 
-  // The room bubble over other apps (Android, lib/room-bubble): what it shows follows the session; the app's service
-  // shows it only while the app is away. Its tap opens the room full screen, its × leaves the room like the mini card's.
+  // The room outside the app (lib/room-bubble): the Android bubble over other apps (shown by the app's service only
+  // while the app is away) or the iPhone Live Activity. What it shows follows the session; its tap opens the room full
+  // screen, its × / Çık leaves the room like the mini card's.
   const bubble = useBubblePref();
+  const roomId = session?.roomId ?? '';
   const title = session?.title ?? '';
   const cover = bubbleCover(session?.cover);
   const mic = session ? bubbleMic(session, micSending(session)) : 'none';
   useEffect(() => {
     if (!bubbleSupported) return;
-    setRoomBubble(live && bubble.on, title, cover, mic);
-  }, [live, bubble.on, title, cover, mic]);
-  useEffect(() => () => setRoomBubble(false, '', null, 'none'), []);
+    showRoomOutside({ on: live && bubble.on, roomId, title, cover, mic });
+  }, [live, bubble.on, roomId, title, cover, mic]);
+  useEffect(() => () => showRoomOutside({ on: false, roomId: '', title: '', cover: null, mic: 'none' }), []);
   const fullNow = useRef(full);
   useEffect(() => {
     fullNow.current = full;
   }, [full]);
   useEffect(() => {
     if (!bubbleSupported) return;
-    return onBubble((action) => {
+    return onRoomOutside((action, id) => {
       const s = getSession().session;
-      if (!s) return;
+      if (!s || (id && id !== s.roomId)) return;
       if (action === 'leave') endRoom('left');
       else if (!fullNow.current && s.status !== 'ended') expandRoom(s.roomId);
     });

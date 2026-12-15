@@ -39,3 +39,12 @@ export function bubbleMic(s: { seated: boolean; micWant: boolean }, sending: boo
 export function bubbleCover(uri: string | undefined | null): string | null {
   return uri && /^https?:\/\//.test(uri) ? uri : null;
 }
+
+/**
+ * The room a tap on the iPhone Live Activity opens: similarclub://oda-balon/<id> (targets/room-activity), as the full
+ * address or its path; null for any other address.
+ */
+export function activityRoomOfPath(path: string): string | null {
+  const m = /^(?:similarclub:\/\/|\/)?oda-balon\/([A-Za-z0-9_-]{1,64})\/?(?:[?#].*)?$/.exec(path);
+  return m ? m[1] : null;
+}

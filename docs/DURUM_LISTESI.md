@@ -15,7 +15,7 @@ Son güncelleme: preview-96 sonrası (Küçült, çanta yağmuru, @bahset düzel
 
 ---
 
-## 15 Aralık 2026: oda balonu (Android, yeni APK/AAB ile)
+## 15 Aralık 2026: oda balonu (Android) ve Canlı Etkinlik (iPhone), yeni derlemeyle
 
 - **Telefonda denenmeli:** Odadayken (küçültülmüş ya da oda ekranında) uygulamadan çıkınca oda, ana ekranda, arama
   ekranında ve başka uygulamaların üstünde yuvarlak bir **balon** olarak kalır: oda kapağı (yoksa koyu zemin) üstünde ses
@@ -25,8 +25,12 @@ Son güncelleme: preview-96 sonrası (Küçült, çanta yağmuru, @bahset düzel
 - **İzin:** telefonun "Diğer uygulamaların üzerinde göster" izni gerekir. Oda ilk küçültülünce kısa bir açıklama ve
   **İzin ver** / **Şimdi değil** çıkar; "Şimdi değil" denirse 7 gün sorulmaz, her şey eskisi gibi çalışır (yalnız balon
   çıkmaz). **Ayarlar › Görünüm ve erişilebilirlik › Odayı küçültünce ekranda balon göster** (varsayılan açık).
-- **iPhone'da yok:** iOS hiçbir uygulamaya bütün ekranların üstünde duran pencere izni vermiyor. Apple'ın izin verdiği
-  karşılık Dynamic Island / kilit ekranındaki Canlı Etkinlik'tir; ayrı bir iş olarak bekliyor. Web'de de yok.
+- **iPhone (Canlı Etkinlik), telefonda denenmeli:** iOS hiçbir uygulamaya bütün ekranların üstünde duran pencere izni
+  vermiyor. Onun yerine oda, açık olduğu sürece **kilit ekranında ve Dynamic Island'da** görünür: oda adı, mikrofon
+  durumu; dokununca uygulama odayla açılır; iOS 17 ve üstünde **Çık** düğmesi odadan çıkarır. İzin sorulmaz (iPhone
+  Ayarlar › Similar Club › Canlı Etkinlikler ile kapatılabilir). Ayarlar'daki satır iPhone'da "Odayı kilit ekranında
+  göster" adını taşır. **İmza:** iPhone derlemesinde artık ikinci bir parça (com.similarclub.app.roomactivity) var;
+  kendi imzanızla imzalarken onun için de bir provisioning profili gerekir. Web'de yok.
 - Mini oda kartı her ekranda ekranın kendi kartlarının üstünde çizilir (Android'de katmanı yükseltildi).
 
 ## 8 Aralık 2026: web mağazası (yalnız sunucu, APK'da değişen yok)

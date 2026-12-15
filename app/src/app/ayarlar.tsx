@@ -28,7 +28,7 @@ import { installUpdate, useInstallState } from '@/lib/app-install';
 import { useAppUpdate, versionLabel } from '@/lib/app-update';
 import { APP_VERSION } from '@/lib/reporting';
 import { formatPhone } from '@/lib/verify-code';
-import { bubbleSupported, setBubbleOn, useBubblePref } from '@/lib/room-bubble';
+import { BUBBLE_ROW, bubbleSupported, setBubbleOn, useBubblePref } from '@/lib/room-bubble';
 import { VerifiedPill, VerifySheet } from '@/components/verify-sheet';
 
 type BoolKey = { [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings];
@@ -133,7 +133,7 @@ export default function SettingsScreen() {
   const setPrivacy = usePrivacySetter();
   // Live: Etkinlik hatırlatmaları is the server's (it sends them; lib/live/event-reminders).
   const setEventReminders = useEventReminderSetting();
-  // Android: the room floats over other apps when the app goes to the background (lib/room-bubble).
+  // The room outside the app: the Android bubble, the iPhone Live Activity (lib/room-bubble).
   const bubble = useBubblePref();
 
   return (
@@ -318,8 +318,8 @@ export default function SettingsScreen() {
           {bubbleSupported && (
             <ListSwitch
               icon="radio-outline"
-              title="Odayı küçültünce ekranda balon göster"
-              subtitle="Uygulamadan çıkınca oda, diğer uygulamaların üstünde küçük bir balon olarak kalır. Telefonun izni gerekir."
+              title={BUBBLE_ROW.title}
+              subtitle={BUBBLE_ROW.subtitle}
               value={bubble.on}
               onChange={setBubbleOn}
             />

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { ASK_AGAIN_MS, DEFAULT_PREF, bubbleCover, bubbleMic, parsePref, shouldAsk } from '@/lib/room-bubble-rules';
+import { ASK_AGAIN_MS, DEFAULT_PREF, activityRoomOfPath, bubbleCover, bubbleMic, parsePref, shouldAsk } from '@/lib/room-bubble-rules';
 
 test('the saved setting: on by default, anything damaged is the default', () => {
   assert.deepEqual(parsePref(null), DEFAULT_PREF);
@@ -36,4 +36,16 @@ test('only a web cover goes to the bubble', () => {
   assert.equal(bubbleCover('file:///data/a.jpg'), null);
   assert.equal(bubbleCover(''), null);
   assert.equal(bubbleCover(undefined), null);
+});
+
+test('a tap on the iPhone Live Activity names its room; nothing else does', () => {
+  const id = '0f8e2c1a-1234-4abc-9def-0123456789ab';
+  assert.equal(activityRoomOfPath(`similarclub://oda-balon/${id}`), id);
+  assert.equal(activityRoomOfPath(`/oda-balon/${id}`), id);
+  assert.equal(activityRoomOfPath(`oda-balon/${id}/`), id);
+  assert.equal(activityRoomOfPath(`similarclub://oda/${id}`), null);
+  assert.equal(activityRoomOfPath('similarclub://k/ABC123'), null);
+  assert.equal(activityRoomOfPath('similarclub://oda-balon/'), null);
+  assert.equal(activityRoomOfPath('similarclub://oda-balon/a b'), null);
+  assert.equal(activityRoomOfPath('https://evil.test/oda-balon/x'), null);
 });
