@@ -123,6 +123,7 @@ import { pkRoutes } from './pk.mjs';
 import { crossPkRoutes } from './pk-cross.mjs';
 import { profileRoutes } from './profiles.mjs';
 import { voiceIntroRoutes } from './voice-intro.mjs';
+import { profilePhotoRoutes } from './profile-photos.mjs';
 import { privateAlbumRoutes } from './private-album.mjs';
 import { pushRoutes } from './push.mjs';
 import { roomRoutes } from './rooms.mjs';
@@ -444,6 +445,7 @@ const routes = {
   ...socialRoutes,
   ...profileRoutes,
   ...voiceIntroRoutes,
+  ...profilePhotoRoutes,
   ...privateAlbumRoutes,
   ...supportRoutes,
   ...supportAiRoutes,

@@ -3,6 +3,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
+import { PANEL_ROUTES } from '../panel.mjs';
 import { rnd, startApi } from './harness.mjs';
 
 const CDN = 'https://pub-covers.r2.dev';
@@ -69,5 +70,47 @@ describe('Kapak resmi', () => {
     await ok(call('DELETE', '/api/me', null, a.session), 'hesap silme');
     const r = await h.sql.query('SELECT cover_url FROM users WHERE id = $1', [a.user.id]);
     assert.equal(r.rows[0].cover_url, null);
+  });
+  test('yönetici fotoğrafı ya da kapağı kaldırır, denetime yazılır; üye yapamaz', async () => {
+    const boss = await signUp('Resim Yöneticisi');
+    await h.sql.query("UPDATE users SET role = 'admin' WHERE id = $1", [boss.user.id]);
+    const a = await signUp('Şikâyet Edilen Resim');
+    const member = await signUp('Sıradan Üye');
+    const face = `avatar/${a.user.id}/${rnd(6)}.jpg`;
+    const cover = `cover/${a.user.id}/${rnd(6)}.jpg`;
+    await ok(call('PATCH', '/api/me', { avatarUrl: `${CDN}/${face}`, coverUrl: `${CDN}/${cover}` }, a.session), 'resimler');
+
+    for (const [m, p, body] of [['GET', `/api/admin/photos?user=${a.user.id}`, null], ['POST', '/api/admin/photos/clear', { user: a.user.id, which: 'cover' }]]) {
+      const [st, j] = await call(m, p, body, member.session);
+      assert.equal(st, 403, `üye: ${p}`);
+      assert.match(j.error, /Yönetici/);
+    }
+    const seen = await ok(call('GET', `/api/admin/photos?user=${a.user.id}`, null, boss.session), 'bak');
+    assert.deepEqual([seen.user.id, seen.avatarUrl, seen.coverUrl], [a.user.id, served(face), served(cover)]);
+    assert.equal((await call('POST', '/api/admin/photos/clear', { user: a.user.id, which: 'album' }, boss.session))[0], 400, 'geçersiz tür');
+    assert.equal((await call('POST', '/api/admin/photos/clear', { user: 'yok', which: 'cover' }, boss.session))[0], 400, 'geçersiz kişi');
+
+    assert.deepEqual(await ok(call('POST', '/api/admin/photos/clear', { user: a.user.id, which: 'cover', reason: 'Uygunsuz' }, boss.session), 'kapak'), { cleared: true });
+    let view = await ok(call('GET', `/api/user?id=${a.user.id}`, null, member.session), 'profil');
+    assert.deepEqual([view.user.coverUrl, view.user.avatarUrl], [null, served(face)], 'kapak gitti, profil fotoğrafı kaldı (uygulama onu gösterir)');
+    assert.deepEqual(await ok(call('POST', '/api/admin/photos/clear', { user: a.user.id, which: 'avatar' }, boss.session), 'fotoğraf'), { cleared: true });
+    view = await ok(call('GET', `/api/user?id=${a.user.id}`, null, member.session), 'profil 2');
+    assert.equal(view.user.avatarUrl, null);
+    // Nothing left: answered, and still recorded.
+    assert.deepEqual(await ok(call('POST', '/api/admin/photos/clear', { user: a.user.id, which: 'cover' }, boss.session), 'boşken'), { cleared: false });
+
+    const audit = (await h.sql.query("SELECT actor, detail FROM audit_events WHERE action = 'photo.clear' AND target = $1 ORDER BY id", [a.user.id])).rows;
+    assert.equal(audit.length, 3);
+    assert.equal(audit[0].actor, boss.user.id);
+    assert.deepEqual([audit[0].detail.which, audit[0].detail.reason, audit[0].detail.before.url, audit[0].detail.after], ['cover', 'Uygunsuz', `${CDN}/${cover}`, null]);
+    assert.deepEqual([audit[1].detail.which, audit[1].detail.before.url], ['avatar', `${CDN}/${face}`]);
+    assert.equal(audit[2].detail.before, null);
+
+    // The person can put up a new one afterwards.
+    await ok(call('PATCH', '/api/me', { coverUrl: `${CDN}/cover/${a.user.id}/${rnd(6)}.jpg` }, a.session), 'yeni kapak');
+  });
+
+  test('panel iki yolu çağırabilir', () => {
+    for (const r of ['GET /api/admin/photos', 'POST /api/admin/photos/clear']) assert.ok(PANEL_ROUTES.has(r), r);
   });
 });
