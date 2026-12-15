@@ -100,6 +100,7 @@ Her sabitleme ve kaldırma denetim kaydına yazılır.
 - Bekleme kaydı sunucunun belleğinde tutulur, veritabanına yazılmaz; sunucu yeniden başlarsa bekleme erken biter.
 - Oda sahibi, Patron koltuğundaki kişi ve onaylı ajans sahipleri (13 Ara 2026) hiçbir mikrofonda alınmaz; taçlı 1. koltuk dahil.
 - **Değişmez sahip kuralları** (15 Ara 2026): bu muafiyetler, "sahip 1. koltuğa gelince oradaki kişi Balkon'a değil boş mikrofona geçer" ve "kilitli mikrofonda kimse kalmaz" kuralları `server/api/test/sahip-kurallari.test.mjs` içinde her koltuk numarası için (1. koltuk dahil) korunur. Koltuk kodunu değiştiren bu testi kırarsa kural bozulmuş demektir; testi değil kodu düzelt. Sahiplerin yeni kalıcı kuralı da buraya eklenir.
+- Kilitli 1. koltuk (15 Ara 2026): oda yöneticileri kilitli 1. koltuğa dokununca "Kilidi aç" çıkar ("1. koltuk yalnız bana" açık olsa da). Oda sahibi kilitli 1. koltuğa oturursa (dokunarak ya da odaya girince) kilit kendiliğinden kalkar ve Moderasyon geçmişine yazılır. Eski APK'larda 1. koltuğa dokunmak menü açmadığı için kilit açmanın tek yolu budur. Başkası için kilit aynen geçerlidir.
 - Eski APK'lar dokunma bilgisi göndermediği için onlara hiç dokunulmaz.
 - Uygulama arka plana geçince telefon bunu hemen bildirir. Son bildirim "arka planda" diyorsa hareketsizlik süresi işlemeye devam eder.
 - Ayarlar: Canlı ayarlar › Oda sıralaması › Mikrofonda AFK: süre 60 dk, bekleme 15 dk; 0 yazılırsa kapanır.

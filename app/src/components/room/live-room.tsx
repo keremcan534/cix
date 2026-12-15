@@ -2410,6 +2410,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     const bumped = index === 0 && hostId === 'me' && !!there && there !== 'me' ? there : null;
     const bump = bumped ? bumpMic(allSeats, lockedSeats, mySeat) : null;
     const sit = () => {
+      // The owner on their locked mic 1: the server lifted the lock (rooms.mjs unlockCrown); the room's news follows.
+      if (real && index === 0 && hostId === 'me' && getRoom(id)?.locked.includes(0)) setLocks(id, getRoom(id)!.locked.filter((s) => s !== 0));
       if (bumped && getRoom(id)?.seats[0] === bumped) {
         leaveSeat(id, bumped);
         if (bump !== null) takeSeat(id, bumped, bump);
@@ -2447,7 +2449,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       if (!ownerEntry.current || seatAsking.current) return;
       ownerEntry.current = false;
       const r = getRoom(id);
-      if (!r || r.seats.includes('me') || r.locked.includes(0)) return;
+      // Locked mic 1: the owner sitting there lifts the lock (server/api/rooms.mjs unlockCrown).
+      if (!r || r.seats.includes('me')) return;
       const there = r.seats[0];
       const bump = there ? bumpMic(r.seats, r.locked, -1) : null;
       if (there && bump === null) return;
@@ -2459,6 +2462,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
               leaveSeat(id, there);
               takeSeat(id, there, bump);
             }
+            if (getRoom(id)?.locked.includes(0)) setLocks(id, getRoom(id)!.locked.filter((s) => s !== 0));
             if (takeSeat(id, 'me', 0).ok && !getSession().session?.recovered) setMicWant(true);
           },
           // Refused (taken meanwhile, locked): the owner stays off the mic, as anyone whose tap was refused.
@@ -3029,22 +3033,32 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     }
     // The owner's mic while they keep it ("1. koltuk yalnız bana"): they get back on it, anyone else hears why not.
     // Open (the default since 14 Dec 2026), it is a mic like the others below.
-    if (index === 0 && crownKept)
+    // Locked, the room's managers get its menu to unlock it whatever the rule (owners, 15 Dec 2026: mic 1 could be
+    // locked but not unlocked).
+    const crownLocked = index === 0 && lockedSeats.includes(0) && canManage;
+    if (index === 0 && crownKept && !crownLocked)
       return hostId === 'me' ? sitMe(0) : showAlert('Oda sahibinin koltuğu', 'Taçlı 1. koltuk oda sahibine ayrılmış. Boş başka bir mikrofona dokunabilirsin.');
     if (canManage) {
       const locked = lockedSeats.includes(index);
+      // Mic 1 kept for the owner: only its lock here (nobody else is invited or sat on it); the owner sits by the button.
+      const keptCrown = index === 0 && crownKept;
       const items: SeatMenuItem[] = [
-        {
-          key: 'invite',
-          label: 'Davet et',
-          icon: 'person-add-outline' as const,
-          onPress: () => {
-            if (locked) toggleLock(index, false);
-            setInviteSeat(index);
-            setPeopleOpen(true);
-          },
-        },
-        ...(!locked ? [{ key: 'sit', label: 'Bu koltuğa geç', icon: 'enter-outline' as const, onPress: () => sitMe(index) }] : []),
+        ...(keptCrown && hostId === 'me' ? [{ key: 'sit', label: 'Koltuğuma geç', icon: 'enter-outline' as const, onPress: () => sitMe(0) }] : []),
+        ...(keptCrown
+          ? []
+          : [
+              {
+                key: 'invite',
+                label: 'Davet et',
+                icon: 'person-add-outline' as const,
+                onPress: () => {
+                  if (locked) toggleLock(index, false);
+                  setInviteSeat(index);
+                  setPeopleOpen(true);
+                },
+              },
+            ]),
+        ...(!locked && !keptCrown ? [{ key: 'sit', label: 'Bu koltuğa geç', icon: 'enter-outline' as const, onPress: () => sitMe(index) }] : []),
         { key: 'lock', label: locked ? 'Kilidi aç' : 'Mikrofonu kilitle', icon: locked ? ('lock-open-outline' as const) : ('lock-closed-outline' as const), onPress: () => toggleLock(index, !locked) },
       ];
       return openSeatMenu(index, `${index + 1}. koltuk · ${locked ? 'kilitli' : 'boş'}`, items);
@@ -4089,7 +4103,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         similarity={uid ? simScores.get(uid) : undefined}
         // The owner on the host's mic has the crown by the name already.
         staff={uid && !(host && uid === hostId) ? staffOf(uid) : undefined}
-        locked={!uid && (i > 0 || !crownKept) && (lockedSeats.includes(i) || (!amSeated && seatAccess(micQueue, myRole) === 'request'))}
+        // A locked mic 1 shows its lock whatever the rule, so whoever may unlock it sees why it is empty.
+        locked={!uid && (lockedSeats.includes(i) || ((i > 0 || !crownKept) && !amSeated && seatAccess(micQueue, myRole) === 'request'))}
         compact={extra?.compact}
         reactions={settings.seatReactions ? reactions : undefined}
         still={settings.reduceMotion}

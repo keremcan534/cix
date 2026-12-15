@@ -16,7 +16,7 @@
 // who came into the room first, then the lower id.
 import { db, env } from './core.mjs';
 import { listVoiceRooms, roomPacket, voiceParticipantsDetail, writeSeat } from './live.mjs';
-import { inTurn } from './rooms.mjs';
+import { inTurn, unlockCrown } from './rooms.mjs';
 import { crownBumpSeat, seatClashes } from './seat-settle-rules.mjs';
 
 const ROOM = /^oda-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
@@ -70,6 +70,13 @@ export async function settleRoom(name) {
     const lockedNow = await lockedSeats(m[1]);
     for (const p of now ?? []) {
       if (p.seat === null || !lockedNow.has(p.seat)) continue;
+      // The owner on their own locked crowned mic (their phone sat them there on entering the room): the lock comes
+      // off rather than the owner (rooms.mjs unlockCrown).
+      if (p.seat === 0 && p.identity === owner) {
+        await unlockCrown(m[1], owner).catch((e) => console.error('seat settle', name, String(e).slice(0, 200)));
+        lockedNow.delete(0);
+        continue;
+      }
       try {
         if (await writeSeat(name, p.identity, null)) off++;
         noteSeat(name, p.identity, null);

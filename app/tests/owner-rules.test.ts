@@ -27,4 +27,12 @@ describe('Değişmez sahip kuralları (uygulama)', () => {
     assert.equal(bumpMic(['ajans', 'x', null], [2], -1), null);
     assert.equal(freeMic(['ajans', 'x', 'y'], [], true), -1);
   });
+
+  test('kilitli 1. koltuk: yöneticiye kilidini açacak menü açılır, kilit görünür (kural ne olursa olsun)', () => {
+    assert.match(room, /const crownLocked = index === 0 && lockedSeats\.includes\(0\) && canManage;/);
+    assert.match(room, /if \(index === 0 && crownKept && !crownLocked\)/);
+    assert.match(room, /label: locked \? 'Kilidi aç' : 'Mikrofonu kilitle'/);
+    assert.match(room, /locked=\{!uid && \(lockedSeats\.includes\(i\) \|\|/);
+  });
 });
+

@@ -8,6 +8,8 @@
 //    owners on mic 1 went to the Balkon each time the owner came in, never on mic 2: "bir yeri yaparken niye bu temel
 //    kural gözden kaçıyor".
 // 3. Nobody stays on a locked mic (14 Dec 2026), agency owners included: a lock is the room staff's decision, not AFK.
+//    Except the room owner on their own crowned mic 1: their sitting there lifts its lock (owners, 15 Dec 2026: mic 1
+//    could be locked but an older app had no way to unlock it).
 //
 // Every seat number is tried, 0 first: "1. koltuk" in the app is seat 0 on the server.
 import { after, describe, test } from 'node:test';
@@ -221,5 +223,32 @@ describe('Değişmez sahip kuralları: sunucuda', () => {
     await wait(200);
     await ok(call('POST', '/api/rooms/seat', { room: roomId, action: 'lock', seat: 0 }, owner.session), 'kilit');
     assert.ok(await until(() => seatOf(room, a) === null), 'kilitli 0’dan inmedi');
+  });
+
+  test('kilitli 1. koltuk: sahip oturunca (dokunarak ya da odaya girince) kilit kalkar; başkası için kilit sürer', async () => {
+    const owner = await signUp('Oda Sahibi');
+    const a = await agencyOwner('Ajans Sahibi A');
+    const roomId = await openRoom(owner);
+    const room = `oda-${roomId}`;
+    const locks = async () => (await h.sql.query('SELECT locked_seats FROM rooms WHERE id = $1', [roomId])).rows[0].locked_seats.map(Number);
+    enter(room, owner);
+    enter(room, a);
+    await wait(200);
+    await ok(call('POST', '/api/rooms/seat', { room: roomId, action: 'lock', seat: 0 }, owner.session), 'kilit');
+    // Anyone else: refused.
+    assert.equal((await call('POST', '/api/rooms/seat', { room: roomId, action: 'take', seat: 0 }, a.session))[0], 409);
+    // The owner's tap: seated, the lock gone, written in the Moderasyon geçmişi.
+    assert.equal((await ok(call('POST', '/api/rooms/seat', { room: roomId, action: 'take', seat: 0 }, owner.session), 'sahip')).seat, 0);
+    assert.deepEqual(await locks(), []);
+    const log = await h.sql.query("SELECT detail FROM sanction_audit_logs WHERE action = 'room_seat_unlock' AND actor_role = 'room_owner' AND detail->>'room' = $1", [roomId]);
+    assert.equal(log.rows.length, 1);
+
+    // Locked again with the owner off it; their phone (an older app, on entering the room) writes mic 1 itself.
+    await ok(call('POST', '/api/rooms/seat', { room: roomId, action: 'leave' }, owner.session), 'in');
+    await ok(call('POST', '/api/rooms/seat', { room: roomId, action: 'lock', seat: 0 }, owner.session), 'kilit 2');
+    sitOwn(room, owner, 0);
+    assert.ok(await until(async () => (await locks()).length === 0), 'sahip oturunca kilit kalkmadı');
+    await wait(300);
+    assert.equal(seatOf(room, owner), '0', 'sahip kendi 1. koltuğundan indirildi');
   });
 });
