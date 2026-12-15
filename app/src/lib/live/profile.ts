@@ -79,6 +79,8 @@ export function meFromServer(u: api.ServerMe): Partial<User> {
     // No birth date on the server (age null): a date this phone remembers is not mine (owners, 22 Nov 2026).
     ...(u.age === null && { birthDate: '' }),
     ...(u.avatarUrl && { avatar: u.avatarUrl }),
+    // Kapak resmi: the server's (none: the profile photo there); an older server sends no field, and nothing changes.
+    ...(u.coverUrl !== undefined && { cover: coverOf(u.coverUrl) }),
     ...(u.createdAt && { joinedAt: u.createdAt.slice(0, 10) }),
     // My own number, the ID my profile shows (an older server sends none: data/profile publicIdOf).
     ...(serverNo(u.publicNo) && { publicNo: serverNo(u.publicNo)! }),
@@ -134,6 +136,8 @@ export async function loadPublicProfile(serverId: string, mine = false, visit = 
       ...(p.extras ? { gender: p.gender ?? undefined, country: p.extras.country ?? undefined } : p.gender ? { gender: p.gender } : {}),
       ...(p.username && { username: p.username }),
       ...(p.avatarUrl && { avatar: p.avatarUrl }),
+      // Kapak resmi as the server has it now (one taken away goes); an older server sends none.
+      ...(p.coverUrl !== undefined && { cover: coverOf(p.coverUrl) }),
       ...(serverNo(p.publicNo) && { publicNo: serverNo(p.publicNo)! }),
       // The blue badge as the server says it now (verify.mjs): one that dropped (a new photo) goes too.
       verified: p.verified === true,
@@ -225,7 +229,7 @@ export function imageType(uri: string, picked?: string | null, file?: string) {
 /** A photo the picker returned (expo-image-picker asset). */
 export type PickedImage = { uri: string; mimeType?: string | null; width?: number; height?: number };
 
-type PhotoKind = 'avatar' | 'moment' | 'dm' | 'album' | 'private' | 'notice' | 'ticket' | 'familychat';
+type PhotoKind = 'avatar' | 'cover' | 'moment' | 'dm' | 'album' | 'private' | 'notice' | 'ticket' | 'familychat';
 /**
  * How big a photo is kept, by use: its longest side in pixels and the JPEG quality. A phone photo (about 4000 px,
  * 3–8 MB) becomes 150–300 KB at 1280 px and looks the same on a phone screen, so the storage holds 10–20 times
@@ -233,6 +237,8 @@ type PhotoKind = 'avatar' | 'moment' | 'dm' | 'album' | 'private' | 'notice' | '
  */
 export const PHOTO_KEEP: Record<PhotoKind, { side: number; quality: number }> = {
   avatar: { side: 640, quality: 0.8 },
+  // The profile's wide cover: as wide as a phone screen at its sharpest.
+  cover: { side: 1280, quality: 0.8 },
   moment: { side: 1280, quality: 0.75 },
   dm: { side: 1280, quality: 0.75 },
   album: { side: 1280, quality: 0.75 },
@@ -276,6 +282,19 @@ async function shrinkPhoto(kind: PhotoKind, img: PickedImage): Promise<PickedIma
  */
 export async function uploadAvatar(img: PickedImage): Promise<Partial<User>> {
   return meFromServer(await api.updateProfile({ avatarUrl: await uploadPhoto('avatar', img) }));
+}
+
+/** A cover address from the server: an https one, else none (the profile then shows the profile photo). */
+export const coverOf = (url: unknown): string | undefined => (typeof url === 'string' && /^https?:\/\//.test(url) ? url : undefined);
+
+/** A new cover picture (Kapak resmi), uploaded like the avatar and saved as my cover. Resolves with my profile. */
+export async function uploadCover(img: PickedImage): Promise<Partial<User>> {
+  return meFromServer(await api.updateProfile({ coverUrl: await uploadPhoto('cover', img) }));
+}
+
+/** Takes my cover away: the profile shows my profile photo there again. */
+export async function removeCover(): Promise<Partial<User>> {
+  return { cover: undefined, ...meFromServer(await api.updateProfile({ coverUrl: null })) };
 }
 
 /** The picked photo, made smaller first (shrinkPhoto), put in the app's storage for `kind` (an upload address for

@@ -199,6 +199,9 @@ export const PANEL_ROUTES = new Set([
   // Ses tanıtımı (voice-intro.mjs): a person's profile voice clip, and taking an offensive one off.
   'GET /api/admin/voice',
   'POST /api/admin/voice/clear',
+  // Profil fotoğrafı ve kapak resmi (profile-photos.mjs): a person's two pictures, and taking an offensive one off.
+  'GET /api/admin/photos',
+  'POST /api/admin/photos/clear',
   // Kimlik ve yüz doğrulaması (verify.mjs): the checks staff decide (review), a reset, and the manual check without a
   // face scan (the KVKK alternative).
   'GET /api/admin/verify',

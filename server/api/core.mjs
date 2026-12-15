@@ -286,6 +286,9 @@ export const profileOf = (u) => ({
   bio: u.bio ?? '',
   interests: u.interests ?? [],
   avatarUrl: u.avatar_url ?? null,
+  // Kapak resmi (261): the wide picture at the top of the profile; null when none is set (the app shows the profile
+  // photo there). An added field: older apps read none and keep showing the photo.
+  coverUrl: u.cover_url ?? null,
   // The blue badge: the face was verified against this very profile photo (verify.mjs); it drops when the photo
   // changes. False for a row read without verified_avatar.
   verified: !!u.verified_avatar && u.verified_avatar === u.avatar_url,

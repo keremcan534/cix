@@ -42,7 +42,7 @@ import {
 } from '@/components/profile-design';
 import { CoverPhoto } from '@/components/cover-photo';
 import { PhotoViewer } from '@/components/photo-viewer';
-import { CoverPills, RoomPill, VoicePill } from '@/components/cover-pills';
+import { CoverEditPill, CoverPills, RoomPill, VoicePill } from '@/components/cover-pills';
 import { BirthDatePicker, CityPicker } from '@/components/list-picker';
 import { PROFILE_FACE } from '@/lib/frame-preview';
 import { bondDays } from '@/data/bonds';
@@ -74,7 +74,7 @@ import { HeartCard, HeartPin } from '@/components/heart-level';
 import { loadMyList } from '@/lib/live/follows';
 import { splitTies, tieCounts, tiesOf, type TieSide } from '@/lib/follow-ties';
 import { agoText, feed as momentFeed } from '@/lib/live/moments';
-import { addAlbumPhoto, followOnServer, loadMe, loadPublicProfile, loadShowcase, profilePatch, removeAlbumPhoto, saveMyExtras, saveMyProfile, uploadAvatar, type ProfileEdit, type SocialCounts } from '@/lib/live/profile';
+import { addAlbumPhoto, followOnServer, loadMe, loadPublicProfile, loadShowcase, profilePatch, removeAlbumPhoto, removeCover, saveMyExtras, saveMyProfile, uploadAvatar, uploadCover, type ProfileEdit, type SocialCounts } from '@/lib/live/profile';
 import { lookOf, useLooks } from '@/lib/live/looks';
 import { PROFILE_GIFT_GAP_MS, coalesce } from '@/lib/live/pace';
 import { useSteady } from '@/lib/use-steady';
@@ -134,7 +134,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'onur', label: 'Vitrin' },
   { id: 'iliski', label: 'Bağlar' },
 ];
-type Sheet = 'none' | 'more' | 'report' | 'call' | 'gift';
+type Sheet = 'none' | 'more' | 'report' | 'call' | 'gift' | 'cover';
 /** My Takip ettiklerim / Takipçilerim (friends are Mesajlar › Arkadaşlarım). */
 type OneWay = Exclude<TieSide, 'friends'>;
 // The clock read at render for day counts (react-hooks/purity allows a named helper).
@@ -374,6 +374,43 @@ function UserProfile() {
     } else {
       submitAvatar(asset.uri);
       showAlert('Fotoğraf incelemede', 'Kısa bir kontrolden sonra görünecek.');
+    }
+  };
+
+  // Kapak resmi: the wide picture at the top, set apart from the profile photo (none: the profile photo is shown).
+  const [coverBusy, setCoverBusy] = useState(false);
+  const pickCover = async () => {
+    if (coverBusy) return;
+    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [16, 9], quality: 0.8 });
+    if (res.canceled || !res.assets[0]) return;
+    const asset = res.assets[0];
+    if (!live) {
+      updateMe({ cover: asset.uri });
+      return showAlert('Kapak resmin güncellendi');
+    }
+    setCoverBusy(true);
+    try {
+      updateMe(await uploadCover(asset));
+      successHaptic();
+      showAlert('Kapak resmin güncellendi');
+    } catch (e) {
+      errorHaptic();
+      showAlert('Kapak resmi yüklenemedi', message(e));
+    } finally {
+      setCoverBusy(false);
+    }
+  };
+  const dropCover = async () => {
+    if (coverBusy) return;
+    if (!live) return updateMe({ cover: undefined });
+    setCoverBusy(true);
+    try {
+      updateMe(await removeCover());
+    } catch (e) {
+      errorHaptic();
+      showAlert('Kapak resmi kaldırılamadı', message(e));
+    } finally {
+      setCoverBusy(false);
     }
   };
 
@@ -747,7 +784,10 @@ function UserProfile() {
   const myGuard = !isMe && guardArea.mine && guardArea.guardian?.id !== 'me' ? guardArea.mine : null;
   const partner = bondPartner && { uri: bondPartner.avatar, name: bondPartner.name };
   // The photo the cover shows, opened whole on a tap (none while blocked or before there is one).
-  const shownPhoto = isBlocked ? null : (isMe && pendingAvatar) || user.avatar || null;
+  // The cover shows their cover picture when they set one, else their profile photo (as before covers existed).
+  const coverPic = isBlocked ? null : user.cover || null;
+  const facePhoto = isBlocked ? null : (isMe && pendingAvatar) || user.avatar || null;
+  const shownPhoto = coverPic ?? facePhoto;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -773,7 +813,9 @@ function UserProfile() {
           >
             {/* No photo yet: the cover's own plain fill (their tier's band, or the glass well), no big silhouette; the
                 person's placeholder is the avatar's alone, the same as on every other screen (owners, 15 Dec 2026). */}
-            {(isMe && pendingAvatar) || user.avatar ? (
+            {coverPic ? (
+              <CoverPhoto uri={coverPic} cover />
+            ) : (isMe && pendingAvatar) || user.avatar ? (
               <CoverPhoto uri={(isMe && pendingAvatar) || user.avatar} />
             ) : band ? (
               <LinearGradient colors={band.fill} style={styles.coverEmpty} accessibilityLabel="Fotoğraf yok" />
@@ -782,6 +824,7 @@ function UserProfile() {
             )}
             {rank?.profileAnim && <RankGlow tier={rank.tier} still={settings.reduceMotion || settings.lowData} />}
             {/* Ses tanıtımı in the cover's top right corner, the room they are in in its bottom right (owners, 4 Dec 2026). */}
+            {isMe && <CoverEditPill busy={coverBusy} onPress={() => setSheet('cover')} />}
             {voiceShown && !isBlocked && (
               <CoverPills at="top">
                 <VoicePill voice={voice} mine={isMe} onEdit={isMe ? () => setVoiceOpen(true) : undefined} />
@@ -1304,6 +1347,16 @@ function UserProfile() {
             onPress: () => report.start({ type: 'user', id: user.id, name: user.name, onBlock: isBlocked ? undefined : () => toggleBlock(user.id) }, () => setTimeout(() => setSheet('report'), 300)),
           },
           { label: isBlocked ? 'Engeli kaldır' : 'Engelle', icon: 'ban-outline', destructive: true, onPress: blockUser },
+        ]}
+      />
+      <ActionSheet
+        visible={sheet === 'cover'}
+        title="Kapak resmi"
+        onClose={() => setSheet('none')}
+        options={[
+          { label: me.cover ? 'Kapak resmini değiştir' : 'Kapak resmi seç', icon: 'image-outline', onPress: () => void pickCover() },
+          // Without a cover the profile photo is shown there; taking it away brings that back.
+          ...(me.cover ? [{ label: 'Kapağı kaldır (profil fotoğrafı görünsün)', icon: 'trash-outline', destructive: true, onPress: () => void dropCover() } satisfies SheetOption] : []),
         ]}
       />
       <ActionSheet
