@@ -4,16 +4,19 @@
 // Also connects the session to the OS: app foreground/background, the realtime connection, and the saved
 // room for a restart.
 import { usePathname } from 'expo-router';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { AppState, StyleSheet, View } from 'react-native';
 
 import { FxVideoSync } from '@/components/fx/video-fx';
 import { LiveRoom } from '@/components/room/live-room';
 import { LeaveSheet } from '@/components/room/leave-sheet';
-import { EndedDialog, MiniRoom, RecoveryCard, SessionToast, SwitchDialog } from '@/components/room/session-ui';
+import { EndedDialog, MiniRoom, RecoveryCard, SessionToast, SwitchDialog, expandRoom } from '@/components/room/session-ui';
 import { MotionScope } from '@/lib/motion-scope';
 import { useOnline } from '@/lib/room-presence';
-import { endRoom, getSession, onAppState, onNetwork, setPersist, setRecovery, useRoomSession } from '@/lib/room-session';
+import { askBubbleIfNeeded, bubbleSupported, useBubblePref } from '@/lib/room-bubble';
+import { bubbleCover, bubbleMic } from '@/lib/room-bubble-rules';
+import { endRoom, getSession, micSending, onAppState, onNetwork, setPersist, setRecovery, useRoomSession } from '@/lib/room-session';
+import { onBubble, setRoomBubble } from '../../../modules/similar-room-service';
 import { loadSavedRoom, saveRoom } from '@/lib/room-session-persist';
 import { ThemeScope, tonedSheet } from '@/theme';
 
@@ -51,6 +54,36 @@ export function RoomHost() {
   useEffect(() => {
     onNetwork(online);
   }, [online]);
+
+  // The room bubble over other apps (Android, lib/room-bubble): what it shows follows the session; the app's service
+  // shows it only while the app is away. Its tap opens the room full screen, its × leaves the room like the mini card's.
+  const bubble = useBubblePref();
+  const title = session?.title ?? '';
+  const cover = bubbleCover(session?.cover);
+  const mic = session ? bubbleMic(session, micSending(session)) : 'none';
+  useEffect(() => {
+    if (!bubbleSupported) return;
+    setRoomBubble(live && bubble.on, title, cover, mic);
+  }, [live, bubble.on, title, cover, mic]);
+  useEffect(() => () => setRoomBubble(false, '', null, 'none'), []);
+  const fullNow = useRef(full);
+  useEffect(() => {
+    fullNow.current = full;
+  }, [full]);
+  useEffect(() => {
+    if (!bubbleSupported) return;
+    return onBubble((action) => {
+      const s = getSession().session;
+      if (!s) return;
+      if (action === 'leave') endRoom('left');
+      else if (!fullNow.current && s.status !== 'ended') expandRoom(s.roomId);
+    });
+  }, []);
+  // Minimized for the first time: the permission is asked here, inside the app (at most once a week).
+  const minimized = live && !full;
+  useEffect(() => {
+    if (minimized) askBubbleIfNeeded();
+  }, [minimized]);
 
   // The room is a photo stage: dark in both modes, mini card and session dialogs included.
   return (

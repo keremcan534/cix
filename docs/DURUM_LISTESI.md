@@ -15,6 +15,20 @@ Son güncelleme: preview-96 sonrası (Küçült, çanta yağmuru, @bahset düzel
 
 ---
 
+## 15 Aralık 2026: oda balonu (Android, yeni APK/AAB ile)
+
+- **Telefonda denenmeli:** Odadayken (küçültülmüş ya da oda ekranında) uygulamadan çıkınca oda, ana ekranda, arama
+  ekranında ve başka uygulamaların üstünde yuvarlak bir **balon** olarak kalır: oda kapağı (yoksa koyu zemin) üstünde ses
+  çubukları; mikrofondaysan altında küçük bir mikrofon işareti (açıksa yeşil, kapalıysa gri) ve yeşil/pembe halka.
+  Parmakla sürüklenir, bırakınca en yakın kenara yapışır ve yerini hatırlar; dokununca uygulama odayla açılır; köşedeki
+  × odadan çıkarır. Uygulama öne gelince balon kaybolur, uygulama içindeki mini oda kartı kalır.
+- **İzin:** telefonun "Diğer uygulamaların üzerinde göster" izni gerekir. Oda ilk küçültülünce kısa bir açıklama ve
+  **İzin ver** / **Şimdi değil** çıkar; "Şimdi değil" denirse 7 gün sorulmaz, her şey eskisi gibi çalışır (yalnız balon
+  çıkmaz). **Ayarlar › Görünüm ve erişilebilirlik › Odayı küçültünce ekranda balon göster** (varsayılan açık).
+- **iPhone'da yok:** iOS hiçbir uygulamaya bütün ekranların üstünde duran pencere izni vermiyor. Apple'ın izin verdiği
+  karşılık Dynamic Island / kilit ekranındaki Canlı Etkinlik'tir; ayrı bir iş olarak bekliyor. Web'de de yok.
+- Mini oda kartı her ekranda ekranın kendi kartlarının üstünde çizilir (Android'de katmanı yükseltildi).
+
 ## 8 Aralık 2026: web mağazası (yalnız sunucu, APK'da değişen yok)
 
 - **APK'da yok, olmayacak:** uygulamadan web mağazasına bağlantı yok (Google Play ve App Store yasaklıyor). Mağaza

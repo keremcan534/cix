@@ -28,6 +28,7 @@ import { installUpdate, useInstallState } from '@/lib/app-install';
 import { useAppUpdate, versionLabel } from '@/lib/app-update';
 import { APP_VERSION } from '@/lib/reporting';
 import { formatPhone } from '@/lib/verify-code';
+import { bubbleSupported, setBubbleOn, useBubblePref } from '@/lib/room-bubble';
 import { VerifiedPill, VerifySheet } from '@/components/verify-sheet';
 
 type BoolKey = { [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings];
@@ -132,6 +133,8 @@ export default function SettingsScreen() {
   const setPrivacy = usePrivacySetter();
   // Live: Etkinlik hatırlatmaları is the server's (it sends them; lib/live/event-reminders).
   const setEventReminders = useEventReminderSetting();
+  // Android: the room floats over other apps when the app goes to the background (lib/room-bubble).
+  const bubble = useBubblePref();
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -312,6 +315,15 @@ export default function SettingsScreen() {
           <Toggle k="haptics" icon="pulse-outline" title="Dokunuş titreşimi" />
           <Toggle k="reduceMotion" icon="contrast-outline" title="Hareketi azalt" subtitle="Geçişler ve titreşimli efektler sadeleştirilir." />
           <Toggle k="lowData" icon="cellular-outline" title="Düşük veri modu" subtitle="Düşük çözünürlük, otomatik oynatma kapalı." />
+          {bubbleSupported && (
+            <ListSwitch
+              icon="radio-outline"
+              title="Odayı küçültünce ekranda balon göster"
+              subtitle="Uygulamadan çıkınca oda, diğer uygulamaların üstünde küçük bir balon olarak kalır. Telefonun izni gerekir."
+              value={bubble.on}
+              onChange={setBubbleOn}
+            />
+          )}
         </ListGroup>
 
         <ListGroup label="Bildirimler" footer="Ödeme, güvenlik, hesap ve arama bildirimleri ile ekibin zorunlu duyuruları kapatılamaz ve ertelenmez.">

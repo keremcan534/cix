@@ -464,6 +464,9 @@ export function SessionTestSheet({ visible, session, onClose, onKickMe }: { visi
 }
 
 const shadow = { shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 10 };
+// The mini card and its edge tab are over every screen's own cards (Dec 2026): on Android a higher elevation draws
+// above its siblings whatever their order, so the card takes a higher one than any card a screen draws (they stay ≤ 16).
+const ON_TOP = { zIndex: 1000, elevation: 24 };
 const s = tonedSheet({
   backdrop: { flex: 1, backgroundColor: SCRIM },
   sheet: { backgroundColor: colors.card, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.xl, gap: space.md, ...edge.sheet },
@@ -477,7 +480,7 @@ const s = tonedSheet({
   choiceDesc: { color: colors.textDim, fontSize: type.caption, lineHeight: 17, marginTop: 2 },
   cancel: { alignItems: 'center', paddingVertical: space.md },
   cancelText: { color: colors.textDim, fontWeight: '700', fontSize: type.body },
-  mini: { position: 'absolute', right: space.lg, flexDirection: 'row', alignItems: 'center', gap: space.xs, backgroundColor: colors.card, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, paddingLeft: space.sm, paddingRight: space.xs, paddingVertical: space.sm, zIndex: 50, ...shadow },
+  mini: { position: 'absolute', right: space.lg, flexDirection: 'row', alignItems: 'center', gap: space.xs, backgroundColor: colors.card, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, paddingLeft: space.sm, paddingRight: space.xs, paddingVertical: space.sm, ...shadow, ...ON_TOP },
   miniMain: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: space.sm },
   coverWrap: { width: 44, height: 44, borderRadius: radius.md, borderWidth: 2, padding: 1 },
   cover: { width: '100%', height: '100%', borderRadius: radius.sm },
@@ -491,7 +494,7 @@ const s = tonedSheet({
   statusText: { fontSize: type.caption, fontWeight: '700', flexShrink: 1 },
   miniBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.cardAlt, alignItems: 'center', justifyContent: 'center' },
   miniClose: { width: 28, height: 36, alignItems: 'center', justifyContent: 'center' },
-  edge: { position: 'absolute', right: 0, width: 40, paddingVertical: 6, paddingLeft: 6, borderTopLeftRadius: radius.md, borderBottomLeftRadius: radius.md, backgroundColor: colors.card, borderWidth: 1, borderRightWidth: 0, borderColor: colors.border, zIndex: 50, ...shadow },
+  edge: { position: 'absolute', right: 0, width: 40, paddingVertical: 6, paddingLeft: 6, borderTopLeftRadius: radius.md, borderBottomLeftRadius: radius.md, backgroundColor: colors.card, borderWidth: 1, borderRightWidth: 0, borderColor: colors.border, ...shadow, ...ON_TOP },
   edgeCover: { width: 28, height: 28, borderRadius: radius.sm },
   edgeDot: { position: 'absolute', right: 4, top: 4, width: 10, height: 10, borderRadius: 5, borderWidth: 2, borderColor: colors.card },
   center: { flex: 1, backgroundColor: SCRIM, alignItems: 'center', justifyContent: 'center', padding: space.xl },
