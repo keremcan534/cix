@@ -520,7 +520,7 @@ describe('API oyunları sunucuda', () => {
       assert.deepEqual(await wins(w.session), [], 'test hesabının kazançları görünmez');
       await setLive({ test_ids: null });
       const got2 = await wins(w.session);
-      assert.deepEqual(got2.map((x) => [x.name, x.game, x.coins]), [['Duyurulu Oyuncu', 'Yıldız Slot', 900], ['Duyurulu Oyuncu', 'Yıldız Slot', 900], ['Duyurulu Oyuncu', 'Yıldız Slot', 600]]);
+      assert.deepEqual(got2.map((x) => [x.name, x.game, x.coins]), [['Duyurulu Oyuncu', 'Yıldız Slot', 900], ['Duyurulu Oyuncu', 'Yıldız Slot', 900], ['Duyurulu Oyuncu', 'Yıldız Slot', 600], ['Duyurulu Oyuncu', 'Yıldız Slot', 600]]); // wn-c0 too (seen by its watchers, below level 6 or not)
       assert.equal(got2[0].icon, 'https://cdn.example.com/star.png');
       assert.deepEqual(await wins(watcher.session), [], 'oyunlar gösterilmeyene boş');
       await setLive({ win_news_games_on: 0 });
