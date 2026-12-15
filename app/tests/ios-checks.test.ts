@@ -4,7 +4,7 @@
 // covering fields in modals, a game left by an edge swipe, and the forced update sending iPhones to Google Play.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { micDenied } from '@/lib/mic-denied';
@@ -94,5 +94,12 @@ describe('iPhone denetimi', () => {
     assert.match(ph, /export const FADES_IN = Platform\.OS !== 'ios';/);
     assert.match(ph, /new Animated\.Value\(reduceMotion \|\| !FADES_IN \? 1 : 0\)/);
     assert.match(ph, /setTimeout\(show, FADE_LATEST_MS\)/, 'yüklendi haberi gelmezse en geç 1,5 sn sonra görünür');
+  });
+
+  test("react-native hiçbir yerde sonradan yüklenmez (iPhone'da doğrulama açılmıyordu)", () => {
+    const walk = (d: string): string[] => readdirSync(d).flatMap((f) => (statSync(resolve(d, f)).isDirectory() ? walk(resolve(d, f)) : /\.tsx?$/.test(f) ? [resolve(d, f)] : []));
+    const bad = walk(SRC).filter((f) => /import\(\s*['"]react-native['"]\s*\)/.test(readFileSync(f, 'utf8')));
+    assert.deepEqual(bad, []);
+    assert.match(src('lib/live/verify.ts'), /import \{ AppState, Linking \} from 'react-native';/);
   });
 });

@@ -2,7 +2,7 @@
 // browser under the consent the screen showed, asking again on the way back, and withdrawing consent. The provider's
 // page sends the person back to the app (similarclub://kimlik-dogrulama); the screen asks the server then.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState } from 'react-native';
+import { AppState, Linking } from 'react-native';
 
 import * as api from '@/lib/api';
 import { message } from '@/lib/live';
@@ -48,7 +48,8 @@ const RETURN_URL = 'similarclub://kimlik-dogrulama';
  * when the page sends the person back or with its X; resolves then. A build without the module: the phone's browser.
  */
 export async function openVerifyPage(url: string): Promise<void> {
-  const { Linking } = await import('react-native');
+  // Linking comes with the file's own import: loading react-native later (a dynamic import) read every export of it, and on
+  // iOS one of them throws ("Cannot read property 'default' of undefined"), so the check never opened (15 Dec 2026).
   let browser: typeof import('expo-web-browser') | null = null;
   try {
     browser = await import('expo-web-browser');
