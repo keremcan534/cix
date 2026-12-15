@@ -93,6 +93,11 @@ const REACH_TOOL = path.join(import.meta.dirname, 'tools', 'frame-reach.py');
 // like the app's frames (name, price, days, VIP level, on the shelf, order; owners 25 Nov 2026), never added here.
 // specialId (Özel ID, and the Takma isim beside them; owners 25 Nov 2026): the app's own only too, all "Yakında".
 export const SHOP_KINDS = Object.freeze(['frame', 'entry', 'bubble', 'wave', 'seat', 'ride', 'specialId']);
+/**
+ * Mağaza hediyesi (economy.mjs POST /api/shop/gift): the kinds one person may buy for another. Not a seat color (a
+ * room's), a special ID (one of a kind), a Rütbe (a VIP privilege itself) or a sticker pack.
+ */
+export const GIFT_KINDS = Object.freeze(['frame', 'entry', 'ride', 'bubble', 'wave']);
 const KIND_NAME = { frame: 'Çerçeve', entry: 'Giriş efekti', bubble: 'Sohbet balonu', wave: 'Ses dalgası', seat: 'Koltuk rengi', ride: 'Binek', specialId: 'Özel ID' };
 /** Kinds that are the app's own only: managed here, never added (the app draws them, or the feature is the app's). */
 const APP_ONLY_KINDS = new Set(['ride', 'specialId']);
@@ -300,6 +305,8 @@ const rowOf = (r) =>
     enabled: r.enabled,
     // Yakında: null "as the default" (an app's item: SHOP_SOON_DEFAULT; an admin's: not).
     soon: r.soon ?? null,
+    // Hediye edilebilir: null "as the default" (yes).
+    giftable: r.giftable ?? null,
     sort: num(r.sort),
     plans: planList(r.plans),
     art: r.art_url ? artOf(r) : null,
@@ -398,6 +405,7 @@ const appItemOf = (base, o) =>
     // A birthday item is only given (birthday.mjs), never on sale, whatever the panel saves.
     enabled: BIRTHDAY_SKUS.includes(base.sku) ? false : (o?.enabled ?? !SHOP_PAUSED.has(base.sku)),
     soon: o?.soon ?? SHOP_SOON_DEFAULT.has(base.sku),
+    giftable: o?.giftable ?? true,
     sort: o?.sort ?? APP_SORT.get(base.sku),
     plans: o?.plans ?? Object.freeze([]),
     tier: null,
@@ -421,6 +429,7 @@ const ownItemOf = (r) =>
     minVip: r.minVip,
     enabled: r.enabled,
     soon: r.soon === true,
+    giftable: r.giftable ?? true,
     sort: r.sort,
     plans: r.plans,
     tier: null,
@@ -522,6 +531,8 @@ export function shopCatalog(s, { free = false } = {}) {
         ...(x.enabled && !oldFree && !seasonalOff('shop', x.sku) ? {} : { off: true }),
         // On the shelf with a "Yakında" tag, not sold (an older app shows it as before and is refused at the purchase).
         ...(x.soon ? { soon: true } : {}),
+        // Mağaza hediyesi: the panel kept it out of gifts (economy.mjs giftable); bought for oneself as before.
+        ...(x.giftable === false || !GIFT_KINDS.includes(x.kind) ? { noGift: true } : {}),
         // Sezonluk: the event it waits or sells under; the app shows it in Mağaza › Sezonluk (an older app in its kind).
         ...(seasonOf('shop', x.sku) ? { season: seasonOf('shop', x.sku) } : {}),
         ...(x.kind === 'frame' && x.art
@@ -1181,7 +1192,7 @@ async function owners(skus = null) {
   );
   return new Map(r.rows.map((x) => [x.sku, x.n]));
 }
-const CHANGED = ['name', 'price', 'days', 'minVip', 'enabled', 'soon', 'look'];
+const CHANGED = ['name', 'price', 'days', 'minVip', 'enabled', 'soon', 'giftable', 'look'];
 const changedOf = (r) => (r ? [...CHANGED.filter((k) => r[k] !== null && r[k] !== undefined), ...(r.plans?.length ? ['plans'] : [])] : []);
 /** An item as the panel shows it. */
 function itemView(x, owned) {
@@ -1196,6 +1207,8 @@ function itemView(x, owned) {
     minVip: x.minVip,
     enabled: x.enabled,
     soon: x.soon,
+    // Hediye edilebilir (Mağaza hediyesi): only for the kinds that can be given at all (GIFT_KINDS).
+    giftable: GIFT_KINDS.includes(x.kind) ? x.giftable : null,
     sort: x.sort,
     // Its other durations (Güncelleme 8), each with its price.
     plans: x.plans,
@@ -1220,7 +1233,7 @@ function itemView(x, owned) {
     job: x.job,
     ...(base
       ? {
-          original: { name: base.name, price: base.price, days: base.days, minVip: base.minVip, enabled: !SHOP_PAUSED.has(base.sku), ...(base.kind === 'seat' ? { look: { color: base.color } } : {}) },
+          original: { name: base.name, price: base.price, days: base.days, minVip: base.minVip, enabled: !SHOP_PAUSED.has(base.sku), giftable: true, ...(base.kind === 'seat' ? { look: { color: base.color } } : {}) },
           changed: changedOf(x.row),
         }
       : {}),
@@ -1244,8 +1257,8 @@ const firstSort = (kind) => Math.min(1, ...allShopItems().filter((x) => x.kind =
 export const firstSortOf = firstSort;
 export const waveLook = (v) => waveLookOf(v);
 
-const RESET = ['name', 'price', 'days', 'minVip', 'enabled', 'soon', 'sort', 'look', 'plans'];
-const COLUMN = { name: 'name', price: 'price', days: 'days', minVip: 'min_vip', enabled: 'enabled', soon: 'soon', sort: 'sort', look: 'look', plans: 'plans' };
+const RESET = ['name', 'price', 'days', 'minVip', 'enabled', 'soon', 'giftable', 'sort', 'look', 'plans'];
+const COLUMN = { name: 'name', price: 'price', days: 'days', minVip: 'min_vip', enabled: 'enabled', soon: 'soon', giftable: 'giftable', sort: 'sort', look: 'look', plans: 'plans' };
 
 export const shopRoutes = {
   async 'GET /api/admin/shop'(req) {
@@ -1295,6 +1308,7 @@ export const shopRoutes = {
     if (kind === 'seat' && minVip) throw bad('Koltuk renginde VIP seviyesi olmaz: rengi oda sahibi odası için alır');
     const enabled = b.enabled === undefined ? true : boolOf(b.enabled, 'Açık / kapalı');
     const soon = b.soon === undefined ? null : boolOf(b.soon, 'Yakında');
+    const giftable = b.giftable === undefined || !GIFT_KINDS.includes(kind) ? null : boolOf(b.giftable, 'Hediye edilebilir');
     nameFree(kind, name, null);
     if (allShopItems().filter((x) => !x.builtin).length >= SHOP_LIMITS.itemsMax) throw bad(`En fazla ${SHOP_LIMITS.itemsMax} eşya eklenebilir`);
     let art = null;
@@ -1338,13 +1352,13 @@ export const shopRoutes = {
         const r = await c.query(
           `INSERT INTO shop_items (id, kind, name, price, days, min_vip, enabled, sort, art_url, art_px, hole, video_url, video_bytes, video_ms, video_v, plate,
                                    job_status, job_source, job_fill, job_opaque, look, icon_url, icon_px, motion_url, motion_px, motion_bytes, hole_x, hole_y,
-                                   art_box_l, art_box_t, art_box_r, art_box_b, art_box_of, created_by, updated_by, plans, soon)
+                                   art_box_l, art_box_t, art_box_r, art_box_b, art_box_of, created_by, updated_by, plans, soon, giftable)
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28,
-                   $29, $30, $31, $32, $33, $34, $34, $35, $36) RETURNING *`,
+                   $29, $30, $31, $32, $33, $34, $34, $35, $36, $37) RETURNING *`,
           [id, kind, name, price, days, minVip, enabled, firstSort(kind), art?.url ?? null, art?.px ?? null, hole, stacked?.url ?? null, stacked?.bytes ?? null, stacked?.ms ?? null,
             stacked?.v ?? null, plate ? JSON.stringify(plate) : null, source ? 'processing' : null, source?.url ?? null, source?.fill ?? null, source?.opaque === true,
             look ? JSON.stringify(look) : null, icon?.url ?? null, icon?.px ?? null, motion?.url ?? null, motion?.px ?? null, motion?.bytes ?? null, at?.x ?? null, at?.y ?? null,
-            box.art_box_l, box.art_box_t, box.art_box_r, box.art_box_b, box.art_box_of, a.id, plans.length ? JSON.stringify(plans) : null, soon],
+            box.art_box_l, box.art_box_t, box.art_box_r, box.art_box_b, box.art_box_of, a.id, plans.length ? JSON.stringify(plans) : null, soon, giftable],
         );
         await audited(c, a, 'shop.create', { item: id, before: null, after: auditOf(r.rows[0]) }, req);
         return id;
@@ -1382,6 +1396,10 @@ export const shopRoutes = {
     if (b.minVip !== undefined) cols.min_vip = vipOf(b.minVip);
     if (b.enabled !== undefined) cols.enabled = boolOf(b.enabled, 'Açık / kapalı');
     if (b.soon !== undefined) cols.soon = boolOf(b.soon, 'Yakında');
+    if (b.giftable !== undefined) {
+      if (!GIFT_KINDS.includes(cur.kind)) throw bad(`${KIND_NAME[cur.kind]} hediye edilmez; bu ayar yalnız çerçeve, giriş efekti, binek, sohbet balonu ve ses dalgasında var`);
+      cols.giftable = boolOf(b.giftable, 'Hediye edilebilir');
+    }
     // Its other durations, checked against the main term it will have after this save.
     if (b.plans !== undefined || (cols.days !== undefined && cur.plans.length)) {
       const main = cols.days !== undefined ? cols.days : (cur.days ?? 0);

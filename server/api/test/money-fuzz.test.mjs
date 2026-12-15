@@ -61,6 +61,8 @@ const LABELS = {
   'fotoğraf açma': { refuse: [403, 409, 410] },
   'geri alma': { refuse: [409, 429] },
   'mağaza': { refuse: [409, 429] },
+  // Mağaza hediyesi: 403 blocked (engel races it), 409 too far ahead or not enough coins.
+  'mağaza hediyesi': { refuse: [403, 409, 429] },
   'jeton noktası satışı': { refuse: [] },
   'elmas bozdurma': { refuse: [409], never: true },
   'VIP koruma dönemi': { refuse: [409] },
@@ -379,6 +381,12 @@ describe('Para: aynı anda rastgele işlemler', () => {
       [6, ['mağaza'], async (u) => {
         const [sku, price] = pick(shop);
         return ['mağaza', 'POST', '/api/shop/buy', { sku, price, ref: rnd(6) }, u.session];
+      }],
+      // Mağaza hediyesi (economy.mjs): an item bought for someone else, both accounts locked in id order while gifts,
+      // refunds and their own buys race it.
+      [4, ['mağaza hediyesi'], async (u) => {
+        const [sku, price, days] = pick([['en-sparkle', 200, 7], ['fr-silver', 800, 30]]);
+        return ['mağaza hediyesi', 'POST', '/api/shop/gift', { sku, to: other(u).user.id, price, days, ref: rnd(6) }, u.session];
       }],
       [4, ['jeton noktası satışı'], async (u) => ['jeton noktası satışı', 'POST', '/api/jeton/transfer', { to: u.user.id, coins: pick([500, 1500]), paymentRef: 'HAVALE-1', ref: rnd(6) }, bank.session]],
       // Refused on this play-money server (jeton.mjs: test coins never become TL); sold for real in money-fuzz-prod.test.mjs.

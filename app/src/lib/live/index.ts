@@ -309,6 +309,26 @@ export function liveShopBuy(sku: string, price: number, days: number | undefined
 }
 
 /**
+ * Mağaza hediyesi: `sku` for `to` (api.shopGift), my balance from the answer. The same gift keeps its request id until
+ * the server answers (once), so a retry after a lost answer is never paid twice. Resolves null when it went through, else
+ * the sentence to show; a moved price reads the catalog again.
+ */
+export async function liveShopGift(sku: string, to: string, price: number, days: number, note?: string): Promise<string | null> {
+  if (!liveMode() || !myId) return 'Hediye için internete bağlı olmalısın';
+  try {
+    const r = await once(`shopgift:${sku}:${to}:${days}:${price}:${note ?? ''}`, (ref) => api.shopGift(sku, to, price, days, note, ref));
+    applied(r);
+    return null;
+  } catch (e) {
+    if (e instanceof api.ApiError && e.status === 409 && e.data.code === 'price_changed') void refreshLiveCatalog();
+    refreshWallet().catch(() => {});
+    const off = e instanceof api.ApiError ? offFeatureOf(e.data) : null;
+    if (e instanceof api.ApiError && mayHaveLanded(e.status) && !off) return 'Bağlantı koptu; hediye gitmiş olabilir. Jetonun birkaç saniye içinde sunucudaki hâliyle görünür. Tekrar denersen iki kez ücret alınmaz.';
+    return off ? offMessage(off) : e instanceof Error && e.message ? e.message : 'Hediye gönderilemedi; jetonun yerinde.';
+  }
+}
+
+/**
  * Mirrors a purchase the store already took locally; a refusal re-reads the real balance. One request id per try (once).
  * `settled` hears the answer either way (a sticker pack or mic effect then reads Çantam, which says if it is mine).
  */

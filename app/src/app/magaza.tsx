@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Fragment, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Image, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -22,6 +22,9 @@ import { livePacks } from '@/lib/live/emoji-live';
 import { useApp } from '@/store';
 import { ItemPreview, PREVIEW_H, Shelf } from '@/components/store-item';
 import { FramePreviewSheet } from '@/components/frame-preview';
+import { ShopGiftSheet } from '@/components/shop-gift-sheet';
+import { userById } from '@/data/mock';
+import { canGift } from '@/lib/shop-gift-core';
 import { fonts, makeStyles, useTheme } from '@/theme';
 import { Icon3D } from '@/components/Icon3D';
 import { EMOJI_PACKS_ICON, StickerArt } from '@/components/ReactionArt';
@@ -39,7 +42,13 @@ const TABS: { kind: Tab; label: string; emoji: string }[] = [{ kind: 'season', l
 const sheetKind = (k: string) => k === 'frame' || k === 'wave';
 
 export default function StoreScreen() {
-  const { coins, inventory, equipped, buyCosmetic, equip, packUnlocked, buyEmojiPack, vipLevel, settings, me } = useApp();
+  const { coins, inventory, equipped, buyCosmetic, equip, packUnlocked, buyEmojiPack, vipLevel, settings, me, blocked } = useApp();
+  // Mağaza hediyesi: a profile's or a room card's "Mağazadan hediye et" opens the shop with that person picked
+  // (`?hediye=<id>`); each card's small 🎁 opens the gift sheet (components/shop-gift-sheet).
+  const { hediye } = useLocalSearchParams<{ hediye?: string }>();
+  const [giftFor, setGiftFor] = useState<string | null>(typeof hediye === 'string' && hediye && hediye !== 'me' ? hediye : null);
+  const giftPerson = giftFor && !blocked.has(giftFor) && userById(giftFor)?.name ? { id: giftFor, name: userById(giftFor).name, avatar: userById(giftFor).avatar } : null;
+  const [giftShown, setGiftShown] = useState<string | null>(null);
   // The sticker packs as Yönetim › Emojiler has them now (name, price, VIP level, order, the admins' own).
   const stickerPacks = livePacks(useLiveCatalog());
   const [tab, setTab] = useState<Tab>('frame');
@@ -166,6 +175,17 @@ export default function StoreScreen() {
         </TabFadeScroll>
       </View>
 
+      {giftPerson && (
+        <View style={styles.giftFor}>
+          <Ionicons name="gift" size={14} color={t.semantic.action} />
+          <Text style={styles.giftForText} numberOfLines={1}>
+            {giftPerson.name} için hediye seç: eşyadaki 🎁 simgesine dokun
+          </Text>
+          <Pressable onPress={() => setGiftFor(null)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Hediye seçimini bırak">
+            <Ionicons name="close" size={16} color={t.colors.textDim} />
+          </Pressable>
+        </View>
+      )}
       {settings.effectsOff && (tab === 'entry' || tab === 'ride') && (
         <Text style={styles.warn}>Efektler ayarlardan kapalı: satın aldığın giriş efektleri sende gösterilmez, diğerleri görür.</Text>
       )}
@@ -226,7 +246,20 @@ export default function StoreScreen() {
                     {head}
                   </Text>
                 )}
-                <Shelf hue={c.color?.[0] ?? hueAt(i)} on={isEquipped} onPress={previewOf(c)} label={previewOf(c) ? `${c.name} önizle` : undefined}>
+                <Shelf
+                  hue={c.color?.[0] ?? hueAt(i)}
+                  on={isEquipped}
+                  onPress={previewOf(c)}
+                  label={previewOf(c) ? `${c.name} önizle` : undefined}
+                  // Mağaza hediyesi: a small 🎁 in the corner ("Kullanılıyor" has the other one); the card stays as it was.
+                  corner={
+                    canGift(c) ? (
+                      <Pressable onPress={() => setGiftShown(c.id)} hitSlop={8} style={styles.giftBtn} accessibilityRole="button" accessibilityLabel={`${c.name} hediye et`}>
+                        <Ionicons name="gift-outline" size={13} color={t.semantic.action} />
+                      </Pressable>
+                    ) : undefined
+                  }
+                >
                   {/* One height for every kind of preview, so names and durations line up across a row. */}
                   <View style={styles.previewSlot}>
                     <ItemPreview item={c} avatar={me.avatar} voice={voiceOf(me.gender, me.showGender !== false)} still={settings.reduceMotion} />
@@ -263,6 +296,7 @@ export default function StoreScreen() {
       </View>
       <Text style={styles.footer}>Kozmetik satın alımları komisyon programına dahil değildir.</Text>
       <FramePreviewSheet item={framePreview} onClose={() => setFrameShown(null)} footer={framePreview ? cta(framePreview, () => setFrameShown(null)) : undefined} />
+      {giftShown && <ShopGiftSheet item={shopCosmetics().find((c) => c.id === giftShown && canGift(c)) ?? null} to={giftPerson} onClose={() => setGiftShown(null)} />}
       {preview &&
         (previewMedia ? (
           // A video entry plays its clip as in a room, with the name banner over it; the clip ends the preview.
@@ -300,4 +334,10 @@ const useStyles = makeStyles((t) => ({
   meta: { color: t.colors.textDim, fontSize: 12, textAlign: 'center' },
   owned: { color: t.colors.green, fontWeight: '700', paddingVertical: 7 },
   footer: { color: t.colors.textDim, fontSize: 12, textAlign: 'center', paddingBottom: 12 },
+  giftBtn: {
+    position: 'absolute', top: 7, left: 7, zIndex: 2, width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: t.dark ? 'rgba(16,28,48,0.85)' : 'rgba(255,255,255,0.92)', borderWidth: 1, borderColor: t.dark ? 'rgba(255,255,255,0.18)' : 'rgba(212,83,126,0.28)',
+  },
+  giftFor: { flexDirection: 'row', alignItems: 'center', gap: 6, marginHorizontal: 16, marginBottom: 8, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, ...glassChipOf(t) },
+  giftForText: { flex: 1, color: t.colors.text, fontSize: 12.5, fontWeight: '600' },
 }));

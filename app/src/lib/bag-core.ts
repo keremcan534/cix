@@ -1,8 +1,8 @@
 // Çantam (server/api/economy.mjs GET /api/economy `items`, docs/CANTA.md): what I own on the server, until when, and
-// where each came from (Çarşı, a staff gift, an event, a task, a level reached), read without trusting it. Pure (no
+// where each came from (Çarşı, a staff gift, an event, a task, a level reached, a Mağaza hediyesi: its giver as origin), read without trusting it. Pure (no
 // React, no storage), so the tests run it. An older server sends no `source`: everything reads as Çarşı's.
 
-export type BagSource = 'shop' | 'admin' | 'event' | 'task' | 'level';
+export type BagSource = 'shop' | 'admin' | 'event' | 'task' | 'level' | 'gift';
 /** One item I own: `until` null for good; `origin` a few words of where (the event's title, "VIP 5"). */
 export type BagItem = { sku: string; kind: string; until: number | null; source: BagSource; origin?: string };
 /** `at`: the server's time of the read, so days left don't follow the phone's clock. */
@@ -10,7 +10,7 @@ export type Bag = { items: BagItem[]; at: number };
 
 const obj = (x: unknown): Record<string, unknown> => (x && typeof x === 'object' && !Array.isArray(x) ? (x as Record<string, unknown>) : {});
 const SKU = /^[a-z0-9-]{2,40}$/;
-const SOURCE: Record<string, BagSource> = { buy: 'shop', bridge: 'shop', migrate: 'shop', admin: 'admin', event: 'event', task: 'task', level: 'level' };
+const SOURCE: Record<string, BagSource> = { buy: 'shop', bridge: 'shop', migrate: 'shop', admin: 'admin', event: 'event', task: 'task', level: 'level', gift: 'gift' };
 const DAY = 86_400_000;
 
 /** GET /api/economy as the bag: null when it has no item list. A malformed item is left out. */
@@ -32,7 +32,7 @@ export function parseBag(raw: unknown): Bag | null {
   return { items, at };
 }
 
-const SOURCE_TEXT: Record<BagSource, string> = { shop: 'Çarşı', admin: 'Yetkili hediyesi', event: 'Etkinlik ödülü', task: 'Görev ödülü', level: 'Seviye ödülü' };
+const SOURCE_TEXT: Record<BagSource, string> = { shop: 'Çarşı', admin: 'Yetkili hediyesi', event: 'Etkinlik ödülü', task: 'Görev ödülü', level: 'Seviye ödülü', gift: 'Hediye' };
 /** Where it came from, as the bag says it: "Çarşı", "Yetkili hediyesi", "Seviye ödülü · VIP 5". */
 export const sourceText = (x: Pick<BagItem, 'source' | 'origin'>) => (x.origin && x.source !== 'shop' ? `${SOURCE_TEXT[x.source]} · ${x.origin}` : SOURCE_TEXT[x.source]);
 

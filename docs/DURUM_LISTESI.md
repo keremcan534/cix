@@ -222,6 +222,7 @@ Ayrıntı: [`AILE_FAZ6.md`](AILE_FAZ6.md).
 - **Seviye ödülleri:** panelde bir VIP, Cömertlik ya da Yankı seviyesine eşya bağlanır (Seviye ve VIP › Seviye ve görev ödülleri); o seviyeye gelen Çantam'ında bulur.
 - **Etkinlik ödülleri:** panelde bir etkinliğe eşya bağlanır (Etkinlikler › Ödül); etkinlik sürerken odaya giren herkes etkinlik bitince Çantam'ında bulur. Etkinlik sayfasında "Katılım ödülü" satırı.
 - **Görev ödülleri:** panelde günlük "1 görüntülü arama yap" görevine eşya bağlanır (Seviye ve görev ödülleri › Görev); görevin ödülünü alan Çantam'ında bulur. Görevler ekranında eşyanın adı görünür.
+- **Mağaza hediyesi (yeni APK, Aralık 2026):** Mağaza'daki kartın köşesindeki küçük 🎁 ile eşya başkası için alınır (Son sohbetler, Odadakiler, ID ile; süre, kısa not). Profilde ve odadaki kişi kartında "Mağazadan hediye et" kısayolu. Eşya alıcının Çantam'ına gider; alıcıya elmas ya da kazanç yazılmaz. Alıcıya bildirim ve sohbet kartı. Eski APK gönderemez, aldığını "Çarşı" olarak görür.
 - **Eski APK'lar:** Çantam yok, Binek sekmesi durur; seviye ödülleri güncelleyince gelir.
 - Ayrıntı: [`CANTA.md`](CANTA.md).
 

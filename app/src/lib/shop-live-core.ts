@@ -110,6 +110,8 @@ export type ShopItem = {
   builtin: boolean;
   off: boolean;
   soon?: boolean;
+  /** Mağaza hediyesi: the panel kept it out of gifts, or its kind is never given (server `noGift`). */
+  noGift?: boolean;
   /** Sezonluk: the calendar event it is linked to (lib/season-core). */
   season?: Season;
   /**
@@ -337,6 +339,7 @@ export function parseLiveShop(raw: unknown): LiveShop | null {
       off: r.off === true,
       // "Yakında": on the shelf with the tag, not sold (Yönetim › Mağaza).
       ...(r.soon === true ? { soon: true } : {}),
+      ...(r.noGift === true ? { noGift: true } : {}),
       ...(parseSeason(r.season) ? { season: parseSeason(r.season)! } : {}),
       ...(art ? { art } : {}),
       ...(kind === 'entry' && r.video === true ? { video: true, plate: parsePlate(r.plate), ...(icon ? { icon } : {}) } : {}),
@@ -367,7 +370,7 @@ export function mergeShop(compiled: readonly Cosmetic[], shop: LiveShop | null):
       const base = byId.get(x.sku);
       if (x.builtin && base?.kind === kind) {
         const { retired: _was, soon: _soon, ...rest } = base;
-        out.push({ ...rest, name: x.name, price: x.price, days: x.days, ...(x.plans ? { plans: x.plans } : {}), ...(x.minVip ? { minVip: x.minVip } : { minVip: undefined }), ...(x.off ? { retired: true as const } : {}), ...(x.soon ? { soon: true as const } : {}), ...(x.season ? { season: x.season } : {}) });
+        out.push({ ...rest, name: x.name, price: x.price, days: x.days, ...(x.plans ? { plans: x.plans } : {}), ...(x.minVip ? { minVip: x.minVip } : { minVip: undefined }), ...(x.off ? { retired: true as const } : {}), ...(x.soon ? { soon: true as const } : {}), ...(x.noGift ? { noGift: true as const } : {}), ...(x.season ? { season: x.season } : {}) });
       } else if (!x.builtin && !byId.has(x.sku)) {
         out.push({
           id: x.sku,
@@ -380,6 +383,7 @@ export function mergeShop(compiled: readonly Cosmetic[], shop: LiveShop | null):
           ...(x.minVip ? { minVip: x.minVip } : {}),
           ...(x.off ? { retired: true as const } : {}),
           ...(x.soon ? { soon: true as const } : {}),
+          ...(x.noGift ? { noGift: true as const } : {}),
           ...(x.season ? { season: x.season } : {}),
           remote: {
             ...(x.art ? { art: x.art } : {}),

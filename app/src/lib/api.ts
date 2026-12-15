@@ -1234,6 +1234,12 @@ export const shopBuy = (sku: string, price: number, days?: number, ref = newRef(
   // `days` 0 (for good) is sent as well: a buy without days is one that showed the compiled row (server economy.mjs).
   call<{ user: ServerUser; replay: boolean; economy: unknown }>('POST', '/api/shop/buy', { sku, price, ...(days !== undefined ? { days } : {}), ref });
 /**
+ * Mağaza hediyesi (server/api/economy.mjs): `sku` for `to` at the price and days (0: for good) this phone showed, with an
+ * optional note. My coins pay as for my own buy; the item goes into their Çantam. A moved price is a 409 price_changed.
+ */
+export const shopGift = (sku: string, to: string, price: number, days: number, note: string | undefined, ref = newRef()) =>
+  call<{ user: ServerUser; replay: boolean; gift: { to: string; name: string } | null; economy: unknown }>('POST', '/api/shop/gift', { sku, to, price, days, ...(note ? { note } : {}), ref });
+/**
  * What I own, until when and where each came from (Çantam, lib/bag-core parses it); reading it also gives me the
  * level rewards I've reached (server/api/level-rewards.mjs).
  */

@@ -26,6 +26,8 @@ Sahibin isteği (17 Kasım, koltuk rengi): koltuk rengi kendi kendine değişmes
   - Teknik: `shop-plan-rules.mjs`.
 ## Panelde: Hediye ve mağaza › Mağaza
 
+**Satış raporu:** Mağaza sayfasında son 7 / 30 / 90 günün satışları eşya başına **Kendine** ve **Hediye** ayrı (adet, jeton, geri alınan). Ayrıntı: [`CANTA.md`](CANTA.md) › Mağaza hediyesi.
+
 Beş sekme var: **Giriş efektleri**, **Çerçeveler**, **Sohbet balonları**, **Ses dalgaları** ve **Koltuk renkleri**.
 
 - **Uygulamanın kendi eşyaları:** şunlar değişir ve "Orijinaline dön" ile geri gelir:
@@ -34,6 +36,7 @@ Beş sekme var: **Giriş efektleri**, **Çerçeveler**, **Sohbet balonları**, *
   - süre (0 = süresiz)
   - VIP seviyesi
   - satışta mı
+  - hediye edilebilir mi (Mağaza hediyesi; varsayılan açık, kapatılınca kimse onu başkasına alamaz)
   - sıra
 
   Resimleri, animasyonları ve renkleri uygulamanın içinde; onlar buradan değişmez.

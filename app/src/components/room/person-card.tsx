@@ -268,6 +268,8 @@ export function PersonCard({ uid, note, onClose, onGift, onMention, onReport, on
           <ManageRow
             items={[
               { art: 'kisi', label: 'Profil', onPress: act(() => router.push(`/kullanici/${uid}`)) },
+              // Mağazadan hediye et: the shop opens with them picked (app/magaza ?hediye=).
+              ...(uid !== 'me' ? [{ art: 'hediye' as const, label: 'Mağaza', onPress: act(() => router.push({ pathname: '/magaza', params: { hediye: uid } })) }] : []),
               ...(onManage ? [{ art: 'yonet' as const, label: 'Yönet', onPress: act(onManage) }] : []),
               { art: 'sikayet', label: 'Şikâyet', onPress: act(() => onReport(uid)) },
             ]}

@@ -1232,6 +1232,8 @@ function UserProfile() {
           <Pressable hitSlop={6} onPress={() => goBack()} style={[styles.iconBtn, !collapsed && styles.iconBtnLift]} accessibilityLabel="Geri">
             <Ionicons name="chevron-back" size={22} color={glass.ink} />
           </Pressable>
+          {/* As wide as the 🎁 on the right, so the name between them stays in the middle. */}
+          {!isMe && giftable && !isBlocked && <View style={styles.headSpacer} />}
           {collapsed ? (
             <Text style={styles.topTitle} numberOfLines={1}>
               {user.name}
@@ -1250,9 +1252,17 @@ function UserProfile() {
               <Ionicons name="pencil" size={18} color={glass.ink} />
             </Pressable>
           ) : (
-            <Pressable hitSlop={6} onPress={() => setSheet('more')} style={[styles.iconBtn, !collapsed && styles.iconBtnLift]} accessibilityLabel="Diğer">
-              <Ionicons name="ellipsis-horizontal" size={20} color={glass.ink} />
-            </Pressable>
+            <View style={styles.headRight}>
+              {/* Mağazadan hediye et: the shop opens with them picked (app/magaza ?hediye=). */}
+              {giftable && !isBlocked && (
+                <Pressable hitSlop={6} onPress={() => router.push({ pathname: '/magaza', params: { hediye: user.id } })} style={[styles.iconBtn, !collapsed && styles.iconBtnLift]} accessibilityLabel="Mağazadan hediye et">
+                  <Ionicons name="gift-outline" size={18} color={glass.ink} />
+                </Pressable>
+              )}
+              <Pressable hitSlop={6} onPress={() => setSheet('more')} style={[styles.iconBtn, !collapsed && styles.iconBtnLift]} accessibilityLabel="Diğer">
+                <Ionicons name="ellipsis-horizontal" size={20} color={glass.ink} />
+              </Pressable>
+            </View>
           )}
         </View>
         {collapsed && <TabBar tabs={tabs} tab={tab} onChange={pickTab} />}
@@ -1985,6 +1995,8 @@ const useStyles = makeStyles(({ glass, colors, semantic, lift, dark, edge, tone 
   brandPill: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, paddingLeft: 8, paddingRight: 14, borderRadius: 20, backgroundColor: glass.fill, borderWidth: 1.5, borderColor: glass.rim, boxShadow: glass.shadow },
   brandLogo: { width: 26, height: 26 },
   brandText: { color: glass.ink, fontSize: 18, fontFamily: fonts.display },
+  headRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  headSpacer: { width: 48 },
   iconBtn: { borderRadius: 999, width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   iconBtnLift: { backgroundColor: glass.fill, borderWidth: 1.5, borderColor: glass.rim, boxShadow: glass.shadow },
   // Owner-only numbers.
