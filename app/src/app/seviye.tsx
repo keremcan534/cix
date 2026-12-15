@@ -1,6 +1,7 @@
 // Seviyeler: Cömertlik Seviyesi (spending) and Yankı Seviyesi (others' engagement) share one layout:
 // my progress, the level groups, what each level opens, and a guide with the full points table.
-// Open on the charm tab with /seviye?tab=charm.
+// Open on the charm tab with /seviye?tab=charm. A badge on someone else's profile adds their level (lv=, lib/level-link):
+// the screen opens on that level's group and perks, with a line saying it is theirs (only my own points are known).
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -19,6 +20,7 @@ import { WEALTH_PERKS, levelGiftOf, shownPerks, type LevelPerk, type LevelTier }
 import { useApp } from '@/store';
 import { makeStyles, useTheme } from '@/theme';
 import { goBack } from '@/lib/nav';
+import { linkedLevel } from '@/lib/level-link';
 import { fromN } from '@/lib/tr';
 import { ModalSafeArea } from '@/components/modal-safe-area';
 
@@ -84,9 +86,10 @@ const SYSTEMS = systemsOf(null);
 const TAB_ICON: Record<Kind, ArtName> = { wealth: 'comertlik-simge-akik', charm: 'yanki-simge-safak' };
 
 export default function LevelsScreen() {
-  const params = useLocalSearchParams<{ tab?: string }>();
+  const params = useLocalSearchParams<{ tab?: string; lv?: string }>();
   const app = useApp();
-  const [tab, setTab] = useState<Kind>(params.tab === 'charm' ? 'charm' : 'wealth');
+  const startTab: Kind = params.tab === 'charm' ? 'charm' : 'wealth';
+  const [tab, setTab] = useState<Kind>(startTab);
   const [help, setHelp] = useState(false);
   // A narrow phone (320 points) keeps both tab names whole: smaller words and pictures.
   const narrow = useWindowDimensions().width < 360;
@@ -123,21 +126,23 @@ export default function LevelsScreen() {
           </Pressable>
         </View>
 
-        <LevelPane key={tab} kind={tab} xp={xp} myLevel={level} onGuide={() => setHelp(true)} />
+        <LevelPane key={tab} kind={tab} xp={xp} myLevel={level} theirs={tab === startTab ? params.lv : undefined} onGuide={() => setHelp(true)} />
         <Guide kind={tab} visible={help} onClose={() => setHelp(false)} />
       </SafeAreaView>
     </View>
   );
 }
 
-function LevelPane({ kind, xp, myLevel, onGuide }: { kind: Kind; xp: number; myLevel: number; onGuide: () => void }) {
+function LevelPane({ kind, xp, myLevel, theirs, onGuide }: { kind: Kind; xp: number; myLevel: number; theirs?: string | string[]; onGuide: () => void }) {
   const levels = useLevels();
   const sys = systemsOf(levels)[kind];
   const decay = decayLineOf(levels, kind);
   const { me, svipLevel, svipXp, nobleTier, nobleDays, vipDays } = useApp();
   const { width } = useWindowDimensions();
-  const [level, setLevel] = useState(Math.max(1, myLevel));
   const max = sys.table.length - 1;
+  // Someone else's level from their badge (lib/level-link): the screen opens on it.
+  const shown = linkedLevel(theirs, max);
+  const [level, setLevel] = useState(shown ?? Math.max(1, myLevel));
   const tier = sys.tierOf(level);
   const mine = sys.tierOf(myLevel);
   const next = Math.min(max, myLevel + 1);
@@ -156,10 +161,11 @@ function LevelPane({ kind, xp, myLevel, onGuide }: { kind: Kind; xp: number; myL
   const across = slider && width >= 360 ? 5 : 4;
   const tileW = Math.floor((Math.min(width, 560) - (slider ? 2 * ARROW_W + 8 : 24)) / across);
   const band = useRef<ComponentRef<typeof ScrollView>>(null);
-  // The row opens on my group with the one before it in sight (contentOffset isn't applied on every platform).
+  // The row opens on my group (or the linked level's) with the one before it in sight (contentOffset isn't applied on
+  // every platform).
   const toMine = () =>
     band.current?.scrollTo({
-      x: Math.max(0, (sys.tiers.indexOf(mine) - 1) * tileW),
+      x: Math.max(0, (sys.tiers.indexOf(shown ? sys.tierOf(shown) : mine) - 1) * tileW),
       animated: false,
     });
   // The arrows move it two groups at a time; a dot for each of those steps (the design's ‹ › and dots).
@@ -211,6 +217,15 @@ function LevelPane({ kind, xp, myLevel, onGuide }: { kind: Kind; xp: number; myL
           <Text style={l.meDim}>{myLevel >= max ? 'En yüksek seviyedesin.' : `Lv.${next} için ${fmt(to - xp)} puan daha (${fmt(xp)} / ${fmt(to)})`}</Text>
         </View>
       </View>
+
+      {shown !== null && (
+        <View style={[l.status, l.theirs]}>
+          <Ionicons name="person-circle-outline" size={20} color={LUX.gold} />
+          <Text style={l.statusText}>
+            Baktığın profil: {sys.title} <Text style={{ fontWeight: '900' }}>Lv.{shown}</Text> · {sys.tierOf(shown).name}. Bu seviyenin ayrıcalıkları aşağıda.
+          </Text>
+        </View>
+      )}
 
       <View style={l.bandRow}>
         {slider && (
@@ -578,6 +593,7 @@ const l = StyleSheet.create({
   status: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 9, backgroundColor: 'rgba(245,200,120,0.08)', borderWidth: 1, borderColor: 'rgba(245,200,120,0.25)' },
   statusOk: { backgroundColor: 'rgba(66,229,163,0.08)', borderColor: 'rgba(66,229,163,0.35)' },
   statusText: { color: LUX.white, fontSize: 14, flex: 1 },
+  theirs: { marginHorizontal: 14, marginTop: 12 },
   panel: { backgroundColor: LUX.card, borderRadius: 24, borderWidth: 1.5, borderColor: LUX.goldLine, paddingHorizontal: 16, paddingBottom: 16, paddingTop: 30, marginTop: 14, boxShadow: '0 0 20px rgba(147,67,248,0.15)' },
   ribbonRow: { position: 'absolute', top: -18, left: 14, right: 14, flexDirection: 'row', alignItems: 'center' },
   ribbon: { borderRadius: 14, borderWidth: 1.5, borderColor: LUX.gold, paddingHorizontal: 18, paddingVertical: 6, overflow: 'hidden', maxWidth: '85%' },

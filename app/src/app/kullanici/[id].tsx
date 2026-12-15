@@ -890,6 +890,7 @@ function UserProfile() {
                 charm={levels.charm ?? 0}
                 hideWealth={levels.wealth === null || (isMe && myHidden.wealth)}
                 hideCharm={levels.charm === null || (isMe && myHidden.charm)}
+                link={isMe ? 'mine' : 'theirs'}
               />
             )}
             {isMe ? <VipTitle level={vipLevel} /> : look?.vipLevel ? <VipTitle level={look.vipLevel} /> : user.vip && <VipBadge />}

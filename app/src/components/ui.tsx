@@ -13,6 +13,8 @@ import { tierFor, tiersOf } from '@/lib/levels-live-core';
 import { useLevels } from '@/lib/live/levels-live';
 import { AnimatedFrame, FRAME_LOOKS, type FrameFx } from '@/components/fx/frames';
 import { goBack } from '@/lib/nav';
+import { levelHref, type LevelKind } from '@/lib/level-link';
+import { router, type Href } from 'expo-router';
 import { pressHaptic, tapHaptic } from '@/lib/haptics';
 import { ArtFrame, frameArtOf } from '@/components/fx/frame-art';
 import type { SeatRoom } from '@/lib/seat-cell';
@@ -402,12 +404,52 @@ function TierBadge({ tier: t, level, size, label }: { tier: LevelTier; level: nu
   );
 }
 
-/** Wealth / charm level chips (separate from VIP). */
-export function LevelChips({ wealth, charm, hideWealth, hideCharm, size = 'sm' }: { wealth: number; charm: number; hideWealth?: boolean; hideCharm?: boolean; size?: ChipSize }) {
+/**
+ * A level badge that opens the level screen on its tab (lib/level-link): `mine` on my progress, else on the shown
+ * level. Dims a little while pressed, as the app's other tappable pills do.
+ */
+export function LevelLink({ kind, level, mine, onOpen, children }: { kind: LevelKind; level: number; mine: boolean; onOpen?: () => void; children: ReactNode }) {
+  const name = kind === 'charm' ? 'Yankı' : 'Cömertlik';
+  return (
+    <Pressable
+      onPress={() => {
+        onOpen?.();
+        router.push(levelHref(kind, level, mine) as Href);
+      }}
+      hitSlop={6}
+      style={({ pressed }) => pressed && { opacity: 0.7 }}
+      accessibilityRole="button"
+      accessibilityLabel={`${name} seviyesi ${level}`}
+      accessibilityHint={`${name} seviyesi ekranını açar`}
+    >
+      {children}
+    </Pressable>
+  );
+}
+
+/**
+ * Wealth / charm level chips (separate from VIP). `link`: each chip opens its level screen, on my progress ('mine')
+ * or on this person's level ('theirs').
+ */
+export function LevelChips({ wealth, charm, hideWealth, hideCharm, size = 'sm', link }: { wealth: number; charm: number; hideWealth?: boolean; hideCharm?: boolean; size?: ChipSize; link?: 'mine' | 'theirs' }) {
+  const w = !hideWealth && <WealthBadge level={wealth} size={size} />;
+  const c = !hideCharm && <CharmBadge level={charm} size={size} />;
   return (
     <View style={{ flexDirection: 'row', gap: 6 }}>
-      {!hideWealth && <WealthBadge level={wealth} size={size} />}
-      {!hideCharm && <CharmBadge level={charm} size={size} />}
+      {w && link ? (
+        <LevelLink kind="wealth" level={wealth} mine={link === 'mine'}>
+          {w}
+        </LevelLink>
+      ) : (
+        w
+      )}
+      {c && link ? (
+        <LevelLink kind="charm" level={charm} mine={link === 'mine'}>
+          {c}
+        </LevelLink>
+      ) : (
+        c
+      )}
     </View>
   );
 }

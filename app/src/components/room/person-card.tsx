@@ -24,7 +24,7 @@ import { CardPanel, cardTopperOf } from '@/components/person-card-art';
 import { EntryBox } from '@/components/room/entry-box';
 import { ActionTiles, ClubPills, ManageRow, SHOW, WallLinks, type WallKey } from '@/components/person-showcase';
 import { useSheetBottom } from '@/components/room/parts';
-import { FramedAvatar, VipBadge, VipTitle, WealthBubble } from '@/components/ui';
+import { FramedAvatar, LevelLink, VipBadge, VipTitle, WealthBubble } from '@/components/ui';
 import { userById } from '@/data/mock';
 import { wealthCharmOf } from '@/data/profile';
 import { countryArt } from '@/data/rooms-ui';
@@ -179,8 +179,17 @@ export function PersonCard({ uid, note, onClose, onGift, onMention, onReport, on
   const badgeRows = [
     [
     <GenderChip key="age" user={u} />,
-    charm !== null && <CharmChip key="charm" level={charm} />,
-    wealth !== null && <WealthBubble key="wealth" level={wealth} />,
+    // Each opens its level screen (lib/level-link): mine on my progress, theirs on their level; the card closes first.
+    charm !== null && (
+      <LevelLink key="charm" kind="charm" level={charm} mine={isMe} onOpen={onClose}>
+        <CharmChip level={charm} />
+      </LevelLink>
+    ),
+    wealth !== null && (
+      <LevelLink key="wealth" kind="wealth" level={wealth} mine={isMe} onOpen={onClose}>
+        <WealthBubble level={wealth} />
+      </LevelLink>
+    ),
     ],
     [
     vip > 0 ? <VipTitle key="vip" level={vip} size={BADGE_ROW} /> : u.vip ? <VipBadge key="vip" /> : null,
