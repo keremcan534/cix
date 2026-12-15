@@ -602,8 +602,11 @@ const useStyles = makeStyles(({ glass, colors, lift, dark, edge }) => ({
   photo: { width: 64, height: 64, borderRadius: 16, backgroundColor: glass.well },
   photoOnline: { borderWidth: 2, borderColor: '#F25FA8' },
   onlineDot: { position: 'absolute', right: -2, bottom: -2, width: 16, height: 16, borderRadius: 8, backgroundColor: '#22C55E', borderWidth: 2.5, borderColor: glass.fill },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 4, flexWrap: 'wrap' },
-  name: { color: glass.ink, fontFamily: fonts.display, fontSize: 16, maxWidth: 130 },
+  // One line of fixed height (owners, 15 Dec 2026): a name in decorated letters (tall symbols, other scripts) made the
+  // line taller and pushed that card's chips and photo out of line with the others. The name shrinks and ends in "…";
+  // the badges beside it keep their size and never wrap below it.
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 22, overflow: 'hidden' },
+  name: { color: glass.ink, fontFamily: fonts.display, fontSize: 16, lineHeight: 21, height: 21, maxWidth: 130, flexShrink: 1, includeFontPadding: false },
   chips: { flexDirection: 'row', gap: 5, alignItems: 'center', flexWrap: 'wrap' },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: glass.white, borderWidth: 1, borderColor: glass.line, borderRadius: 999, paddingHorizontal: 6, paddingVertical: 2 },
   chipText: { color: glass.ink, fontSize: 12 },
