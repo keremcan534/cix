@@ -316,12 +316,28 @@ describe('API oyunları sunucuda', () => {
     const [ag] = await q("INSERT INTO agencies (code, name, level, status, owner_id) VALUES ($1, 'Oyun Ajansı', 1, 'pending', $2) RETURNING id", [`G${rnd(4).toUpperCase()}`, boss.user.id]);
     await q("INSERT INTO agency_streamers (streamer_id, agency_id, method) VALUES ($1, $2, 'admin')", [host.user.id, ag.id]);
     assert.deepEqual((await ok(call('GET', '/api/games', null, boss.session))).games, [], 'onaysız ajans sayılmaz');
-    await refused(launch(boss.session, 'yildiz'), 403, /Oyunlar için Cömertlik Lv\.2 gerekli/);
+    await refused(launch(boss.session, 'yildiz'), 403, /Oyunlar için Cömertlik Lv\.2 ya da Yankı Lv\.6 gerekli/);
     await q("UPDATE agencies SET status = 'approved' WHERE id = $1", [ag.id]);
     assert.equal((await ok(call('GET', '/api/games', null, boss.session))).games.find((g) => g.id === 'yildiz').locked, false);
     assert.ok((await ok(launch(boss.session, 'yildiz'))).url, 'ajans sahibi seviyesiz açar');
     assert.deepEqual((await ok(call('GET', '/api/games', null, host.session))).games, [], 'yayıncı seviyeye bakılır');
-    await refused(launch(host.session, 'yildiz'), 403, /Cömertlik Lv\.2 gerekli/);
+    await refused(launch(host.session, 'yildiz'), 403, /Cömertlik Lv\.2 ya da Yankı Lv\.6 gerekli/);
+    // Yankı is enough too (owners, 15 Dec 2026: games_min_charm, default 6; either level): the streamer gets 200 Yankı
+    // (Lv.3) from a gift, below 6; at 3 the games open; at 0 Yankı opens nothing.
+    const fan = await signUp('Yayıncının hayranı');
+    await topUp(fan.session, 1000);
+    await ok(call('POST', '/api/gifts/send', { to: host.user.id, giftId: 'g4', count: 1, ref: rnd(6) }, fan.session), 'hediye');
+    assert.deepEqual((await ok(call('GET', '/api/games', null, host.session))).games, [], 'Yankı Lv.3 < 6');
+    try {
+      await setLive({ games_min_charm: 3 });
+      assert.deepEqual((await ok(call('GET', '/api/games', null, host.session))).games.map((g) => g.id), ['bulmaca', 'yildiz'], 'Yankı Lv.3 görür');
+      assert.ok((await ok(launch(host.session, 'yildiz'))).url, 'Yankı Lv.3 açar');
+      await setLive({ games_min_charm: 0 });
+      assert.deepEqual((await ok(call('GET', '/api/games', null, host.session))).games, [], '0: Yankı açmaz');
+      await refused(launch(host.session, 'yildiz'), 403, /^Oyunlar için Cömertlik Lv\.2 gerekli\./);
+    } finally {
+      await setLive({ games_min_charm: 6 });
+    }
     // Without the level only admins, Coins Bank accounts and approved agency owners (owners, 12 Dec 2026); a moderator needs it.
     const bank = await signUp('Coins Bank');
     await q("UPDATE users SET role = 'coins_bank' WHERE id = $1", [bank.user.id]);
@@ -350,8 +366,8 @@ describe('API oyunları sunucuda', () => {
     await refused(launch(a.session, 'Bozuk Kimlik'), 400);
     await refused(launch(a.session, 'deneme'), 409, /Deneme Oyunu şu an kapalı/);
     const fresh = await signUp('Kilitli');
-    await refused(launch(fresh.session, 'yildiz'), 403, /^Oyunlar için Cömertlik Lv\.2 gerekli\. Hediye göndererek/);
-    await refused(launch(fresh.session, 'bulmaca'), 403, /Cömertlik Lv\.2 gerekli/);
+    await refused(launch(fresh.session, 'yildiz'), 403, /^Oyunlar için Cömertlik Lv\.2 ya da Yankı Lv\.6 gerekli\. Hediye göndererek/);
+    await refused(launch(fresh.session, 'bulmaca'), 403, /Cömertlik Lv\.2 ya da Yankı Lv\.6 gerekli/);
     const r = await ok(launch(a.session, 'yildiz'));
     const u = new URL(r.url);
     assert.equal(u.origin + u.pathname, 'https://games.example.com/play');

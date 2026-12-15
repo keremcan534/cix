@@ -68,9 +68,9 @@ import {
 } from './game-provider-rules.mjs';
 import { testIdsOf } from './live-registry.mjs';
 import { live } from './live-settings.mjs';
-import { wealthLevel } from './levels.mjs';
+import { charmLevel, wealthLevel } from './levels.mjs';
 import { panelDetail } from './panel.mjs';
-import { LOCK_HOURS, creditCoins, paidCoins, spendCoins } from './wallet.mjs';
+import { LOCK_HOURS, charmPoints, creditCoins, paidCoins, spendCoins } from './wallet.mjs';
 import { wealthPoints } from './wealth-points.mjs';
 import { announceGameWin } from './win-news.mjs';
 
@@ -109,15 +109,18 @@ async function agencyOwner(uid) {
   return (await db.query("SELECT 1 FROM agencies WHERE owner_id = $1 AND status = 'approved' LIMIT 1", [uid])).rowCount > 0;
 }
 /**
- * The Cömertlik level `user` has for the games' gate. Past it, whatever their level, only these (owners, 12 Dec 2026:
- * "yöneticiler, coins banklar ve yalnızca ajans sahipleri, başka kimse değil"): admins, Coins Bank accounts and an
- * approved agency's owner. A moderator, a streamer or anyone else needs the level.
+ * Whether `user` passes the games' level gate. Past it, whatever their level (owners, 12 Dec 2026: "yöneticiler, coins
+ * banklar ve yalnızca ajans sahipleri"): admins, Coins Bank accounts and an approved agency's owner. Anyone else needs
+ * Cömertlik games_min_wealth (0: no level asked), or Yankı games_min_charm (owners, 15 Dec 2026: either is enough; 0:
+ * Yankı opens nothing).
  */
-const gateLevel = async (user) =>
-  user.role === 'admin' || user.role === 'coins_bank' || (await agencyOwner(user.id)) ? Infinity : wealthLevel(await wealthPoints(db, user.id));
-
-/** The Cömertlik level every game needs (Canlı ayarlar › API oyunları games_min_wealth), 0 for none. */
-const needLevel = () => Number(live().gamesMinWealth ?? 0);
+async function levelOk(user) {
+  const need = Number(live().gamesMinWealth ?? 0);
+  if (!(need > 0) || user.role === 'admin' || user.role === 'coins_bank' || (await agencyOwner(user.id))) return true;
+  if (wealthLevel(await wealthPoints(db, user.id)) >= need) return true;
+  const charm = Number(live().gamesMinCharm ?? 0);
+  return charm > 0 && charmLevel(Number(await charmPoints(db, user.id)) || 0) >= charm;
+}
 
 let pruned = 0;
 /** Launches 30 days past their end and wallet rows past 180 days go, a few thousand at a time, at most hourly. */
@@ -605,13 +608,13 @@ export const gameProviderRoutes = {
   async 'GET /api/games'(req) {
     const me = await auth(req);
     const rows = gamesOn() ? (await db.query(`${GAME_SELECT} WHERE g.status <> 'off' AND p.status <> 'off' ORDER BY g.sort, g.name, g.id`)).rows.filter((g) => playable(g, me)) : [];
-    const need = needLevel();
-    const level = rows.length && need > 0 ? await gateLevel(me) : 0;
+    const need = Number(live().gamesMinWealth ?? 0);
+    const locked = rows.length > 0 && !(await levelOk(me));
     // Below the level the games are not shown at all (owners, 12 Dec 2026: "kimse görmeyecek cömertlik 10 değilse"):
     // the list is empty, so the app shows no Oyun merkezi and no room Oyunlar; launching is refused as before.
-    const shown = level < need ? [] : rows;
+    const shown = locked ? [] : rows;
     return {
-      games: shown.map((g) => ({ id: g.id, name: g.name, icon: g.icon ?? null, category: g.category, provider: g.provider_name, orientation: g.orientation, chance: g.chance, money: g.money, needLevel: need, locked: level < need })),
+      games: shown.map((g) => ({ id: g.id, name: g.name, icon: g.icon ?? null, category: g.category, provider: g.provider_name, orientation: g.orientation, chance: g.chance, money: g.money, needLevel: need, locked })),
       gameCoins: num(me.game_coins),
       coins: num(me.coins),
     };
@@ -630,9 +633,9 @@ export const gameProviderRoutes = {
     const g = (await db.query(`${GAME_SELECT} WHERE g.id = $1`, [id])).rows[0];
     if (!g) throw new HttpError(404, 'Oyun bulunamadı');
     if (!gamesOn() || !playable(g, me)) throw new HttpError(409, `${g.name} şu an kapalı`);
-    const need = needLevel();
-    if (need > 0 && (await gateLevel(me)) < need) {
-      throw new HttpError(403, `Oyunlar için Cömertlik Lv.${need} gerekli. Hediye göndererek ve mağazada jeton harcayarak seviyeni yükseltebilirsin.`);
+    if (!(await levelOk(me))) {
+      const charm = Number(live().gamesMinCharm ?? 0);
+      throw new HttpError(403, `Oyunlar için Cömertlik Lv.${live().gamesMinWealth}${charm > 0 ? ` ya da Yankı Lv.${charm}` : ''} gerekli. Hediye göndererek ve mağazada jeton harcayarak seviyeni yükseltebilirsin.`);
     }
     const token = crypto.randomBytes(32).toString('base64url');
     const r = await db.query('INSERT INTO game_sessions (token_hash, user_id, provider, game, expires_at) VALUES ($1, $2, $3, $4, now() + make_interval(hours => $5)) RETURNING expires_at', [
