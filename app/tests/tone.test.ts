@@ -96,3 +96,40 @@ describe('rooms and calls follow my tone', () => {
     }
   });
 });
+
+describe('agency and family screens follow my tone', () => {
+  // A pink written while a screen draws (before its style table, which makeStyles/tonedSheet turn already) goes
+  // through inMyTone; a table of state colors (`Name: '#…'`) is toned where it is read. The family's own chosen color
+  // (kabile palette) stays the family's.
+  const SRC = resolve(dirname(fileURLToPath(import.meta.url)), '../src');
+  const files = [
+    'app/aile.tsx',
+    ...readdirSync(resolve(SRC, 'app/kabile')).map((n) => `app/kabile/${n}`),
+    ...readdirSync(resolve(SRC, 'app/ajans')).filter((n) => n.endsWith('.tsx')).map((n) => `app/ajans/${n}`),
+    ...readdirSync(resolve(SRC, 'components')).filter((n) => /^(family|agency)-.*\.tsx$/.test(n)).map((n) => `components/${n}`),
+  ];
+  const pinkish = (r: number, g: number, b: number) => {
+    const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+    if (!d) return false;
+    let h = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    h *= 60;
+    return h >= 300 && h <= 345;
+  };
+  test('no bare pink in their drawing code', () => {
+    const bare: string[] = [];
+    for (const f of files) {
+      const text = readFileSync(resolve(SRC, f), 'utf8');
+      const sheet = text.search(/\n(const|export const) \w+ = (makeStyles|tonedSheet)\(/);
+      const code = sheet < 0 ? text : text.slice(0, sheet);
+      for (const m of code.matchAll(/'(#[0-9A-Fa-f]{6}|rgba?\((\d+),\s*(\d+),\s*(\d+)[^']*)'/g)) {
+        const [r, g, b] = m[1].startsWith('#') ? rgb(m[1]) : [+m[2], +m[3], +m[4]];
+        if (!pinkish(r, g, b)) continue;
+        const before = code.slice(Math.max(0, m.index - 9), m.index);
+        const line = code.slice(code.lastIndexOf('\n', m.index) + 1, code.indexOf('\n', m.index));
+        if (before === 'inMyTone(' || /colorOf\(f\.color\)|^\s+[^\s:]+: '#/.test(line)) continue;
+        bare.push(`${f}: ${m[1]}`);
+      }
+    }
+    assert.deepEqual(bare, []);
+  });
+});

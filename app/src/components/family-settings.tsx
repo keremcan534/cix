@@ -26,7 +26,7 @@ import * as fam from '@/lib/live/family';
 import { putPhoto } from '@/lib/live/profile';
 import { LANGUAGE_OPTIONS } from '@/lib/profile-more';
 import { pickRoomPicture } from '@/lib/room-picture';
-import { makeStyles, useTheme } from '@/theme';
+import { makeStyles, useTheme, inMyTone } from '@/theme';
 
 const ACCESS: fam.FamilyAccess[] = ['open', 'approve', 'invite', 'closed'];
 const DAYS = [0, 7, 30, 90];
@@ -217,7 +217,7 @@ function SettingsBody({ d, setD, load, categories }: { d: fam.FamilyDetail; setD
             <Card style={{ gap: 10 }}>
               <Text style={styles.h3}>Görünüm</Text>
               <View style={styles.coverBox}>
-                {f.coverUrl ? <Image source={{ uri: f.coverUrl }} style={styles.cover} /> : <LinearGradient colors={['#2F1D27', '#160E12']} style={styles.cover} />}
+                {f.coverUrl ? <Image source={{ uri: f.coverUrl }} style={styles.cover} /> : <LinearGradient colors={[inMyTone('#2F1D27'), inMyTone('#160E12')]} style={styles.cover} />}
                 <View style={styles.coverRow}>
                   <Pressable onPress={() => void cover()} style={styles.coverBtn} accessibilityRole="button">
                     <Text style={styles.coverText}>{f.coverUrl ? 'Kapağı değiştir' : 'Kapak ekle'}</Text>

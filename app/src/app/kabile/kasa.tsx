@@ -13,7 +13,7 @@ import { showAlert } from '@/lib/alert';
 import { liveMode } from '@/lib/live';
 import { youLabel } from '@/lib/tr';
 import { useApp } from '@/store';
-import { ThemeScope, makeStyles, useTheme } from '@/theme';
+import { ThemeScope, makeStyles, useTheme, inMyTone } from '@/theme';
 
 // The demo's treasury and its history are sample data; a live build's chests are in Görevler (the server's).
 export default function KabileKasa() {
@@ -71,7 +71,7 @@ function DemoKabileKasa() {
       <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40 }}>
         {/* Brand banner: a dark amber-to-teal gradient in both schemes, so what sits on it keeps the dark look. */}
         <ThemeScope scheme="dark">
-        <LinearGradient colors={['#78350F', '#4A1630']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero}>
+        <LinearGradient colors={['#78350F', inMyTone('#4A1630')]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero}>
           <StateIcon name="wallet-outline" size={72} tone="money" />
           <View style={{ flex: 1, gap: 6 }}>
             <Text style={styles.heroText}>Sandık Değeri {fmt(meta.chestValue)} 🪙</Text>

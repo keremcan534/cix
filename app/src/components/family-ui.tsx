@@ -7,7 +7,7 @@ import { Image, Pressable, View } from 'react-native';
 import { Text } from '@/components/text';
 import { colorOf, emblemOf } from '@/data/family-look';
 import * as fam from '@/lib/live/family';
-import { makeStyles, useTheme } from '@/theme';
+import { makeStyles, useTheme, inMyTone } from '@/theme';
 
 /** The family's emblem: its picture on a shield of its color, a gold rim round it. */
 export function FamilyEmblem({ emblem, color, size = 56 }: { emblem?: string; color?: string; size?: number }) {
@@ -51,7 +51,7 @@ export function FamilyEmblem({ emblem, color, size = 56 }: { emblem?: string; co
 export function LevelChip({ level }: { level: number }) {
   const styles = useStyles();
   return (
-    <LinearGradient colors={['#FF8FC0', '#F0468E']} style={styles.lvl}>
+    <LinearGradient colors={[inMyTone('#FF8FC0'), inMyTone('#F0468E')]} style={styles.lvl}>
       <Text style={styles.lvlText}>Lv.{level}</Text>
     </LinearGradient>
   );

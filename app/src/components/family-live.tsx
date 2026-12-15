@@ -31,7 +31,7 @@ import { showAlert } from '@/lib/alert';
 import { message, myServerId, rememberUser } from '@/lib/live';
 import { followRoute } from '@/data/presence';
 import * as fam from '@/lib/live/family';
-import { makeStyles, useTheme } from '@/theme';
+import { makeStyles, useTheme, inMyTone } from '@/theme';
 
 const fmt = (n: number) => n.toLocaleString('tr-TR');
 const openProfile = (id: string) => (id === myServerId() ? router.push('/(tabs)/profil') : router.push(`/kullanici/${id}`));
@@ -332,7 +332,7 @@ function FamilyList({
           <Text style={[styles.dim, { textAlign: 'center' }]}>Bir kişi aynı anda yalnızca bir ailede olabilir. Aile para kazandırmaz; birlikte vakit geçirmek içindir.</Text>
         </ScrollView>
         {onFound && !loading && !failed && (
-          <LinearGradient colors={['rgba(22,14,18,0)', 'rgba(22,14,18,0.94)']} style={styles.dock} pointerEvents="box-none">
+          <LinearGradient colors={[inMyTone('rgba(22,14,18,0)'), inMyTone('rgba(22,14,18,0.94)')]} style={styles.dock} pointerEvents="box-none">
             <GradientButton title={`Kendi aileni kur · ${price > 0 ? `${fmt(price)} jeton` : 'ücretsiz'}`} icon="add" onPress={onFound} />
           </LinearGradient>
         )}
@@ -466,7 +466,7 @@ function Hero({ f }: { f: fam.LiveFamily }) {
       ) : (
         <LinearGradient colors={[colorOf(f.color).colors[1], '#160E12']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.heroCover} />
       )}
-      <LinearGradient colors={['rgba(22,14,18,0.05)', 'rgba(22,14,18,0.85)']} style={styles.heroShade} />
+      <LinearGradient colors={[inMyTone('rgba(22,14,18,0.05)'), inMyTone('rgba(22,14,18,0.85)')]} style={styles.heroShade} />
       <View style={styles.heroBody}>
         {/* Faz 5: the frame the family wears rings its emblem. */}
         {f.equipped.frame ? (
@@ -621,7 +621,7 @@ function MyFamily({ detail, reload, onRanking }: { detail: fam.FamilyDetail; rel
             <Text style={styles.dim}>{next ? `Sonraki: Lv.${f.level + 1}` : 'En yüksek seviye'}</Text>
           </View>
           <View style={styles.bar}>
-            <LinearGradient colors={['#FF5FA2', '#F6BD60']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[styles.barFill, { width: `${Math.round(progress * 100)}%` }]} />
+            <LinearGradient colors={[inMyTone('#FF5FA2'), '#F6BD60']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[styles.barFill, { width: `${Math.round(progress * 100)}%` }]} />
           </View>
           <View style={styles.rowBetween}>
             <Text style={styles.dim}>

@@ -20,7 +20,7 @@ import { ArtFrame, frameArtOf } from '@/components/fx/frame-art';
 import type { SeatRoom } from '@/lib/seat-cell';
 import { smallPhoto } from '@/lib/small-photo';
 import { useSettings } from '@/store';
-import { fonts, makeStyles, useTheme } from '@/theme';
+import { fonts, inMyTone, makeStyles, useTheme } from '@/theme';
 import { Icon3D } from '@/components/Icon3D';
 import { Art } from '@/components/Art';
 import { FadeImage, NoFace, useImageRetry } from '@/components/photo';
@@ -140,7 +140,7 @@ export function Button({
   const down: LuxeFaceName | undefined = face === 'hero' ? 'heroDown' : face === 'money' ? 'moneyDown' : undefined;
   const faceHeight = small ? BUTTON_SMALL : BUTTON_HEIGHT;
   // Each ink is the one that reads on its face.
-  const fg = face === 'off' ? '#6B4C5A' : variant === 'money' ? semantic.moneyInk : variant === 'tonal' ? semantic.tonalText : variant === 'ghost' ? colors.primaryText : variant === 'danger' ? semantic.actionInk : '#fff';
+  const fg = face === 'off' ? inMyTone('#6B4C5A') : variant === 'money' ? semantic.moneyInk : variant === 'tonal' ? semantic.tonalText : variant === 'ghost' ? colors.primaryText : variant === 'danger' ? semantic.actionInk : '#fff';
   return (
     <Pressable
       onPress={

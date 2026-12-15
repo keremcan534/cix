@@ -45,7 +45,7 @@ import { liveMode } from '@/lib/live';
 import { youLabel } from '@/lib/tr';
 import { copyText } from '@/lib/clipboard';
 import { useApp } from '@/store';
-import { SCRIM, ThemeScope, makeStyles, useTheme } from '@/theme';
+import { SCRIM, ThemeScope, makeStyles, useTheme, inMyTone } from '@/theme';
 
 type Role = 'owner' | 'helper' | 'member';
 type Tab = 'oda' | 'gorev' | 'cift' | 'durum' | 'tema';
@@ -366,7 +366,7 @@ function FamilyHome({ family, role, onLeave }: { family: KabileFamily; role: Rol
             </View>
 
             <View style={styles.cards}>
-              <Pressable style={[styles.miniCard, { backgroundColor: '#D02E78' }]} onPress={() => featured && featured.id !== 'me' && router.push(`/kullanici/${featured.id}`)}>
+              <Pressable style={[styles.miniCard, { backgroundColor: inMyTone('#D02E78') }]} onPress={() => featured && featured.id !== 'me' && router.push(`/kullanici/${featured.id}`)}>
                 <Text style={styles.miniTitle} numberOfLines={1}>
                   Haftanın Öne Çıkan Kişisi
                 </Text>
@@ -382,7 +382,7 @@ function FamilyHome({ family, role, onLeave }: { family: KabileFamily; role: Rol
                   </View>
                 )}
               </Pressable>
-              <Pressable style={[styles.miniCard, { backgroundColor: '#7A1745' }]} onPress={() => setSheet('ranking')}>
+              <Pressable style={[styles.miniCard, { backgroundColor: inMyTone('#7A1745') }]} onPress={() => setSheet('ranking')}>
                 <Text style={styles.miniTitle} numberOfLines={1}>
                   Haftalık Aile Sıralaması
                 </Text>
@@ -447,7 +447,7 @@ function FamilyHome({ family, role, onLeave }: { family: KabileFamily; role: Rol
                             <Text style={{ color: colors.text, fontWeight: '700' }} numberOfLines={1}>
                               {id === 'me' ? youLabel(me.name) : u.name}
                             </Text>
-                            {r !== 'member' && <Text style={[styles.roleBadge, r === 'helper' && { backgroundColor: dark ? 'rgba(255,95,162,0.16)' : 'rgba(208,46,120,0.10)', color: colors.primaryText }]}>{ROLE_LABEL[r]}</Text>}
+                            {r !== 'member' && <Text style={[styles.roleBadge, r === 'helper' && { backgroundColor: dark ? inMyTone('rgba(255,95,162,0.16)') : inMyTone('rgba(208,46,120,0.10)'), color: colors.primaryText }]}>{ROLE_LABEL[r]}</Text>}
                           </View>
                           <Text style={[styles.dim, p?.kind === 'room' && { color: colors.gold }]} numberOfLines={1}>
                             {id === 'me' ? 'Çevrimiçi' : presenceLabel(p, u.online)}
@@ -574,7 +574,7 @@ function FamilyHome({ family, role, onLeave }: { family: KabileFamily; role: Rol
                     <Text style={[styles.th, { width: 60, textAlign: 'right' }]}>Bonus</Text>
                   </View>
                   {FAMILY_XP.map((xp, i) => (
-                    <View key={xp} style={[styles.tableRow, i + 1 === lvl && { backgroundColor: dark ? 'rgba(255,95,162,0.25)' : 'rgba(208,46,120,0.15)', borderRadius: 8 }]}>
+                    <View key={xp} style={[styles.tableRow, i + 1 === lvl && { backgroundColor: dark ? inMyTone('rgba(255,95,162,0.25)') : inMyTone('rgba(208,46,120,0.15)'), borderRadius: 8 }]}>
                       <Text style={[styles.td, { width: 44 }]}>Lv.{i + 1}</Text>
                       <Text style={[styles.td, { flex: 1 }]}>{fmt(xp)}</Text>
                       <Text style={[styles.td, { width: 70 }]}>{familyCapacity(i + 1)}</Text>
@@ -693,7 +693,7 @@ function FamilyHome({ family, role, onLeave }: { family: KabileFamily; role: Rol
             const m = kabileMeta(f.id);
             const mine = f.id === family.id;
             return (
-              <View key={f.id} style={[styles.row, mine && { backgroundColor: dark ? 'rgba(255,95,162,0.2)' : 'rgba(208,46,120,0.12)', borderRadius: 10, paddingHorizontal: 6 }]}>
+              <View key={f.id} style={[styles.row, mine && { backgroundColor: dark ? inMyTone('rgba(255,95,162,0.2)') : inMyTone('rgba(208,46,120,0.12)'), borderRadius: 10, paddingHorizontal: 6 }]}>
                 <Text style={[styles.rank, { width: 40 }]}>No.{m.weeklyRank}</Text>
                 <Text style={{ fontSize: 24 }}>{f.emoji}</Text>
                 <Text style={{ color: colors.text, flex: 1, fontWeight: mine ? '800' : '500' }}>{f.name}</Text>
@@ -733,7 +733,7 @@ function PlayingChip({ u, onPress }: { u: User; onPress: () => void }) {
   return (
     <Pressable style={{ alignItems: 'center', width: 66 }} onPress={onPress} accessibilityLabel={`${u.name} ${presenceLabel(p, u.online)}`}>
       <Avatar uri={u.avatar} size={50} />
-      <Text style={[styles.chip, p?.kind === 'room' ? { backgroundColor: '#F0468E' } : p?.kind === 'call' ? { backgroundColor: '#F59E0B' } : null]} numberOfLines={1}>
+      <Text style={[styles.chip, p?.kind === 'room' ? { backgroundColor: inMyTone('#F0468E') } : p?.kind === 'call' ? { backgroundColor: '#F59E0B' } : null]} numberOfLines={1}>
         {p?.kind === 'room' ? '🎉 Partide' : p?.kind === 'call' ? '📞 Görüşmede' : '💬 Çevrimiçi'}
       </Text>
       <Text style={[styles.dim, { fontSize: 12 }]} numberOfLines={1}>
@@ -806,7 +806,7 @@ function CoupleTab() {
       {/* Brand card: teal-to-pink in both schemes, so its type stays white. */}
       {top && (
         <ThemeScope scheme="dark">
-        <LinearGradient colors={['#9C1857', '#BE185D']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ borderRadius: 18, padding: 16, gap: 10 }}>
+        <LinearGradient colors={[inMyTone('#9C1857'), inMyTone('#BE185D')]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ borderRadius: 18, padding: 16, gap: 10 }}>
           <Text style={[styles.title, { textAlign: 'center', color: '#fff' }]}>💞 En Uyumlu İkili</Text>
           <View style={styles.row}>
             <Avatar uri={userById(top.a).avatar} size={48} />
@@ -817,9 +817,9 @@ function CoupleTab() {
               <Text style={{ color: '#fff', fontWeight: '800' }}>
                 {userById(top.a).name} & {userById(top.b).name}
               </Text>
-              <Text style={[styles.dim, { color: '#CDB3C0' }]}>İkili · Lv.{top.level}</Text>
+              <Text style={[styles.dim, { color: inMyTone('#CDB3C0') }]}>İkili · Lv.{top.level}</Text>
             </View>
-            <Text style={{ color: '#F9A8D4', fontWeight: '900', fontSize: 16 }}>{fmtK(top.score)} ❤</Text>
+            <Text style={{ color: inMyTone('#F9A8D4'), fontWeight: '900', fontSize: 16 }}>{fmtK(top.score)} ❤</Text>
           </View>
         </LinearGradient>
         </ThemeScope>
@@ -835,7 +835,7 @@ function CoupleTab() {
             <Text style={{ color: colors.text, flex: 1 }}>
               {userById(c.a).name} & {userById(c.b).name}
             </Text>
-            <Text style={{ color: dark ? '#F9A8D4' : semantic.socialText, fontWeight: '700' }}>{fmtK(c.score)} ❤</Text>
+            <Text style={{ color: dark ? inMyTone('#F9A8D4') : semantic.socialText, fontWeight: '700' }}>{fmtK(c.score)} ❤</Text>
           </View>
         ))}
         <Text style={styles.dim}>Dostlar aynı ailedeyse aile avantajlarından da yararlanır.</Text>
