@@ -81,7 +81,9 @@ export default function GameCenterScreen() {
       <Backdrop scene={SCENES.games} />
       <Header title="Oyun Merkezi" />
       {on && shelves.length > 1 && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={s.tabs}>
+        // The gap around the strip is the ScrollView's own: a margin on its content isn't measured on Android, and the
+        // strip's bottom (the tabs' letters) was cut by it (owners, 15 Dec 2026).
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.tabsBar} contentContainerStyle={s.tabs}>
           {[{ id: 'all', label: 'Tümü' }, ...shelves.map((x) => ({ id: x.shelf.id, label: x.shelf.tab }))].map((k) => (
             <Pressable key={k.id} onPress={() => setTab(k.id)} style={[s.tab, current === k.id && s.tabOn]} accessibilityRole="tab" accessibilityState={{ selected: current === k.id }}>
               <Text style={[s.tabText, current === k.id && { color: t.semantic.actionInk }]}>{k.label}</Text>
@@ -150,7 +152,8 @@ export default function GameCenterScreen() {
 }
 
 const useStyles = makeStyles((t) => ({
-  tabs: { flexDirection: 'row', gap: 4, marginHorizontal: 16, marginTop: 4, padding: 4, borderRadius: 999, ...glassChipOf(t) },
+  tabsBar: { flexGrow: 0, flexShrink: 0, marginVertical: 6 },
+  tabs: { flexDirection: 'row', gap: 4, marginHorizontal: 16, padding: 4, borderRadius: 999, ...glassChipOf(t) },
   tab: { borderRadius: 999, paddingVertical: 7, paddingHorizontal: 14, alignItems: 'center' },
   tabOn: { backgroundColor: t.semantic.action, boxShadow: '0 3px 12px rgba(255,95,162,0.4)' },
   tabText: { color: t.colors.textDim, fontFamily: fonts.displayBold, fontSize: 13, lineHeight: 18 },
