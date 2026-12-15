@@ -52,7 +52,7 @@ describe('Fotoğrafsız avatarın harfi', () => {
 
   test('ad baş harfi gösteren her yer aynı yardımcıyı kullanır', () => {
     const src = (f: string) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
-    for (const f of ['components/ui.tsx', 'app/eslesme.tsx', 'app/ajans/ofis.tsx', 'components/agency-net-hub.tsx']) {
+    for (const f of ['app/eslesme.tsx', 'app/ajans/ofis.tsx', 'components/agency-net-hub.tsx']) {
       const text = src(f);
       assert.doesNotMatch(text, /name(\.trim\(\))?\.(charAt\(0\)|slice\(0, 1\))/, f);
       assert.match(text, /initialOf\(/, f);

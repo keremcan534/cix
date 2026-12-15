@@ -65,7 +65,7 @@ export function GlobalGiftBanner({ news, gift: g, top, still }: { news: WinNews;
         <Pressable onPress={tap} accessibilityRole="button" accessibilityLabel={label} accessibilityLiveRegion="polite">
           <LinearGradient colors={['#1B1F6B', '#4B2A9E', '#7A1F7A']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.card}>
             {!still && <Animated.View style={[s.sweep, { transform: [{ translateX: sweepX }, { rotate: '18deg' }] }]} />}
-            {g.from.avatar ? <Photo uri={g.from.avatar} kind="face" style={s.avatar} /> : <View style={[s.avatar, s.noFace]}><Ionicons name="person" size={18} color="#E9E4FF" /></View>}
+            <Photo uri={g.from.avatar || undefined} kind="face" style={s.avatar} />
             <View style={s.body}>
               <View style={s.tagRow}>
                 <View style={s.tag}>
@@ -101,7 +101,6 @@ const s = StyleSheet.create({
   card: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 7, paddingLeft: 7, paddingRight: 10, borderRadius: 18, borderWidth: 1, borderColor: colors.gold, overflow: 'hidden' },
   sweep: { position: 'absolute', top: -24, bottom: -24, width: 34, backgroundColor: 'rgba(230,225,255,0.18)' },
   avatar: { width: 38, height: 38, borderRadius: 19, borderWidth: 1.5, borderColor: colors.gold },
-  noFace: { alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.12)' },
   body: { flex: 1, minWidth: 0, gap: 1 },
   tagRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   tag: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 5, height: 15, borderRadius: 5, backgroundColor: colors.gold },

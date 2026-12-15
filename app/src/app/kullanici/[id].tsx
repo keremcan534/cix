@@ -771,17 +771,14 @@ function UserProfile() {
             accessibilityRole={shownPhoto ? 'imagebutton' : undefined}
             accessibilityLabel={shownPhoto ? 'Fotoğrafı büyüt' : undefined}
           >
-            {/* No photo yet: a light portrait silhouette (the face fallback's dark disc would break the glass). */}
+            {/* No photo yet: the cover's own plain fill (their tier's band, or the glass well), no big silhouette; the
+                person's placeholder is the avatar's alone, the same as on every other screen (owners, 15 Dec 2026). */}
             {(isMe && pendingAvatar) || user.avatar ? (
               <CoverPhoto uri={(isMe && pendingAvatar) || user.avatar} />
             ) : band ? (
-              <LinearGradient colors={band.fill} style={styles.coverEmpty} accessibilityLabel="Fotoğraf yok">
-                <Ionicons name="person" size={84} color={band.edge} style={{ marginBottom: -12, opacity: 0.7 }} />
-              </LinearGradient>
+              <LinearGradient colors={band.fill} style={styles.coverEmpty} accessibilityLabel="Fotoğraf yok" />
             ) : (
-              <View style={styles.coverEmpty} accessibilityLabel="Fotoğraf yok">
-                <Ionicons name="person" size={84} color="#F2B5D0" style={{ marginBottom: -12 }} />
-              </View>
+              <View style={styles.coverEmpty} accessibilityLabel="Fotoğraf yok" />
             )}
             {rank?.profileAnim && <RankGlow tier={rank.tier} still={settings.reduceMotion || settings.lowData} />}
             {/* Ses tanıtımı in the cover's top right corner, the room they are in in its bottom right (owners, 4 Dec 2026). */}
