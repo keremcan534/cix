@@ -17,7 +17,7 @@ import { KABILE_ROUTES } from '@/data/kabile';
 import { showAlert } from '@/lib/alert';
 import { message } from '@/lib/live';
 import * as fam from '@/lib/live/family';
-import { makeStyles, useTheme } from '@/theme';
+import { makeStyles, useTheme, inMyTone } from '@/theme';
 
 const fmt = (n: number) => n.toLocaleString('tr-TR');
 type IconName = keyof typeof Ionicons.glyphMap;
@@ -50,7 +50,7 @@ function Bar({ value, tint }: { value: number; tint?: readonly [string, string] 
   const styles = useStyles();
   return (
     <View style={styles.bar}>
-      <LinearGradient colors={tint ?? ['#FF5FA2', '#F6BD60']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[styles.barFill, { width: `${Math.round(Math.max(0, Math.min(1, value)) * 100)}%` }]} />
+      <LinearGradient colors={tint ?? [inMyTone('#FF5FA2'), '#F6BD60']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[styles.barFill, { width: `${Math.round(Math.max(0, Math.min(1, value)) * 100)}%` }]} />
     </View>
   );
 }
@@ -83,7 +83,7 @@ export function FamilyGrowth({ g, onChange }: { g: fam.Growth; onChange: (next: 
       <Header title="Görev Merkezi" />
       <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
         {g.held && <HeldCard />}
-        <LinearGradient colors={['#3B0D3A', '#1F0A2A']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero}>
+        <LinearGradient colors={[inMyTone('#3B0D3A'), '#1F0A2A']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero}>
           <View style={styles.rowBetween}>
             <View style={styles.lvBadge}>
               <Text style={styles.lvText}>Lv.{f.level}</Text>
@@ -110,7 +110,7 @@ export function FamilyGrowth({ g, onChange }: { g: fam.Growth; onChange: (next: 
               <Text style={styles.heroDim}>birlik puanı</Text>
             </View>
             <View style={styles.heroStat}>
-              <Ionicons name="flash-outline" size={16} color="#FF94C2" />
+              <Ionicons name="flash-outline" size={16} color={inMyTone("#FF94C2")} />
               <Text style={styles.heroStatValue}>+{fmt(todayTotal)}</Text>
               <Text style={styles.heroDim}>bugün katkım</Text>
             </View>
@@ -133,7 +133,7 @@ export function FamilyGrowth({ g, onChange }: { g: fam.Growth; onChange: (next: 
               <Text style={[styles.title, { color: colors.gold }]}>+{fmt(me.week)}</Text>
             </View>
           </View>
-          <Bar value={fam.stepProgress(me.akp, me.from, me.next)} tint={['#7C5CFF', '#FF5FA2']} />
+          <Bar value={fam.stepProgress(me.akp, me.from, me.next)} tint={['#7C5CFF', inMyTone('#FF5FA2')]} />
           <Text style={styles.dim}>
             {fmt(me.akp)} katkı{me.next !== null ? ` · ${me.nextName}: ${fmt(me.next)}` : ' · en yüksek seviye'}. Kişisel seviye yetki vermez; ailedeki emeğini gösterir.
           </Text>

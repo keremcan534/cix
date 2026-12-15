@@ -20,7 +20,7 @@ import { Card, Header } from '@/components/ui';
 import { showAlert } from '@/lib/alert';
 import { message } from '@/lib/live';
 import * as fam from '@/lib/live/family';
-import { makeStyles, useTheme } from '@/theme';
+import { makeStyles, useTheme, inMyTone } from '@/theme';
 
 const fmt = (n: number, d = 0) => n.toLocaleString('tr-TR', { maximumFractionDigits: d, minimumFractionDigits: d });
 const MEDAL = ['#F6BD60', '#C0C7D2', '#D08A4E'];
@@ -134,7 +134,7 @@ export function FamilyRanking({ may, mineId, onBack, onOpen }: { may: fam.Family
 function PrestigeCard({ p }: { p: fam.Prestige }) {
   const styles = useStyles();
   return (
-    <LinearGradient colors={['#3B0D3A', '#1F0A2A']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero}>
+    <LinearGradient colors={[inMyTone('#3B0D3A'), '#1F0A2A']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero}>
       <View style={styles.rowBetween}>
         <View>
           <Text style={styles.heroDim}>Bu haftaki prestij</Text>
@@ -175,7 +175,7 @@ function RankLine({ r, board, mine, onPress }: { r: fam.RankRow; board: fam.Rank
   return (
     <Pressable onPress={onPress} style={[styles.line, mine && styles.lineMine]} accessibilityRole="button" accessibilityLabel={`${r.rank}. ${r.name}, ${fam.boardValue(board, r.value)}`}>
       <View style={[styles.pos, r.rank <= 3 && { backgroundColor: MEDAL[r.rank - 1] }]}>
-        <Text style={[styles.posText, r.rank <= 3 && { color: '#3B0D3A' }]}>{r.rank}</Text>
+        <Text style={[styles.posText, r.rank <= 3 && { color: inMyTone('#3B0D3A') }]}>{r.rank}</Text>
       </View>
       <FamilyEmblem emblem={r.emblem} color={r.color} size={38} />
       <View style={{ flex: 1, gap: 2 }}>

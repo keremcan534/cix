@@ -41,7 +41,7 @@ import { lineOpen, onLine } from '@/lib/live/live-line';
 import { useLooks } from '@/lib/live/looks';
 import { uploadPhoto } from '@/lib/live/profile';
 import { getSession } from '@/lib/room-session';
-import { makeStyles, useTheme } from '@/theme';
+import { makeStyles, useTheme, inMyTone } from '@/theme';
 import { voiceAudio } from '@/lib/ios-audio-policy';
 
 const CHAT_GIFTS = GIFTS.filter((g) => CHAT_GIFT_IDS.includes(g.id));
@@ -343,7 +343,7 @@ export function LiveFamilyChat() {
           {theme && <LinearGradient colors={[`${theme.colors[0]}55`, `${theme.colors[1]}22`]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleFill} pointerEvents="none" />}
           {pin && (
             <Pressable onPress={goToPin} style={styles.pinBar} accessibilityRole="button" accessibilityLabel={`Sabit mesaj: ${pin.text}`}>
-              <LinearGradient colors={['rgba(246,189,96,0.22)', 'rgba(255,95,162,0.12)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleFill} />
+              <LinearGradient colors={['rgba(246,189,96,0.22)', inMyTone('rgba(255,95,162,0.12)')]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleFill} />
               <Ionicons name="pin" size={16} color={colors.gold} />
               <View style={{ flex: 1 }}>
                 <Text style={styles.pinHead}>
@@ -560,7 +560,7 @@ function Line({ m, me, names, myName, grouped, rankOf, rankBubble, onLong: onLon
   if (m.kind === 'assistant')
     return (
       <Pressable onLongPress={onLong} style={styles.assistant} accessibilityLabel={`Aile Asistanı: ${m.text}`}>
-        <LinearGradient colors={['rgba(124,92,255,0.16)', 'rgba(255,95,162,0.10)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[StyleFill, { borderRadius: 16 }]} />
+        <LinearGradient colors={['rgba(124,92,255,0.16)', inMyTone('rgba(255,95,162,0.10)')]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[StyleFill, { borderRadius: 16 }]} />
         <View style={styles.assistantHead}>
           <View style={styles.bot}>
             <Ionicons name="sparkles" size={13} color="#fff" />
@@ -705,7 +705,7 @@ function VoiceNote({ url, ms, mine }: { url: string; ms: number | null; mine: bo
       </Pressable>
       <View style={styles.bars} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         {bars.map((b, i) => (
-          <View key={i} style={[styles.bar, { height: `${Math.round(Math.min(1, b) * 100)}%`, backgroundColor: (i + 0.5) / bars.length <= played ? ink : mine ? 'rgba(255,255,255,0.45)' : 'rgba(184,31,102,0.28)' }]} />
+          <View key={i} style={[styles.bar, { height: `${Math.round(Math.min(1, b) * 100)}%`, backgroundColor: (i + 0.5) / bars.length <= played ? ink : mine ? 'rgba(255,255,255,0.45)' : inMyTone('rgba(184,31,102,0.28)') }]} />
         ))}
       </View>
       <Text style={[styles.time, mine && { color: 'rgba(255,255,255,0.85)' }]}>{core.clock(st.playing || at > 0 ? Math.max(0, total - at) : total)}</Text>
@@ -724,7 +724,7 @@ function RoomCard({ room }: { room: { id: string; title: string; open: boolean }
       accessibilityRole="button"
       accessibilityLabel={`${room.title || 'Oda'} odasına git`}
     >
-      <LinearGradient colors={['#7C5CFF', '#FF5FA2']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.roomIcon}>
+      <LinearGradient colors={['#7C5CFF', inMyTone('#FF5FA2')]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.roomIcon}>
         <Ionicons name="radio" size={20} color="#fff" />
       </LinearGradient>
       <View style={{ flex: 1 }}>

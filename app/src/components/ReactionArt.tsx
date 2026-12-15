@@ -24,7 +24,7 @@ import { bigEmojiSize, emojiOnlyCount, emojiRuns } from '@/lib/emoji-text';
 import { mentionRuns } from '@/lib/room-mention';
 import { MIRRORED_ART, MOVE_ART } from '@/lib/room-moves';
 import { stickerIdOf, stickersOf as matchStickers, stickerText } from '@/lib/stickers';
-import { colors, fonts } from '@/theme';
+import { colors, fonts, inMyTone } from '@/theme';
 
 const SRC: Record<string, number> = {
   'temel-gulumseme': require('../../assets/reactions/tepki-temel-gulumseme.webp'),
@@ -429,7 +429,7 @@ export function EmojiText({ text, style, mentions, me }: { text: string; style?:
       <Text style={named.some((r) => !r.name && emojiRuns(r.text).some((x) => x.emoji)) ? roomy(style, base) : style}>
         {named.map((r, i) =>
           r.name ? (
-            <Text key={i} style={same(r.name, me) ? MENTION_ME : MENTION}>
+            <Text key={i} style={same(r.name, me) ? MENTION_ME : inMyTone(MENTION)}>
               {r.text}
             </Text>
           ) : (

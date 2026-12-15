@@ -14,7 +14,7 @@ import { Card } from '@/components/ui';
 import { showAlert } from '@/lib/alert';
 import { message, myServerId } from '@/lib/live';
 import * as fam from '@/lib/live/family';
-import { makeStyles, useTheme } from '@/theme';
+import { makeStyles, useTheme, inMyTone } from '@/theme';
 
 const KIND_HELP: Record<fam.FamilyRoomKind, string> = {
   genel: 'Herkes girebilir; odalar listesinde ailenin adıyla görünür.',
@@ -84,7 +84,7 @@ export function FamilyRoomsCard({ may }: { may: fam.FamilyMay }) {
       ) : (
         rooms.map((r) => (
           <Pressable key={r.id} onPress={() => router.push(`/oda/${r.id}`)} onLongPress={r.linked && (r.owner.id === me || may.rooms) ? () => unlink(r) : undefined} style={styles.row} accessibilityRole="button" accessibilityLabel={`${r.title || 'Oda'}, ${r.kindName}, ${r.listeners} kişi. Gir`}>
-            <LinearGradient colors={r.kind === 'uyeler' ? ['#F6BD60', '#E07A1F'] : r.kind === 'etkinlik' ? ['#3DD6C6', '#2A7FFF'] : ['#7C5CFF', '#FF5FA2']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.icon}>
+            <LinearGradient colors={r.kind === 'uyeler' ? ['#F6BD60', '#E07A1F'] : r.kind === 'etkinlik' ? ['#3DD6C6', '#2A7FFF'] : ['#7C5CFF', inMyTone('#FF5FA2')]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.icon}>
               <Ionicons name={KIND_ICON[r.kind]} size={18} color="#fff" />
             </LinearGradient>
             <View style={{ flex: 1, gap: 2 }}>

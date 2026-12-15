@@ -11,7 +11,7 @@ import { COMMISSIONS, SAMPLE_RATES, networkChildren, type CommissionRow, type Ne
 import { userById } from '@/data/mock';
 import { showAlert } from '@/lib/alert';
 import { useApp } from '@/store';
-import { colors, tonedSheet } from '@/theme';
+import { colors, inMyTone, tonedSheet } from '@/theme';
 
 const STATUS_COLOR: Record<string, string> = {
   Oluşturuldu: colors.textDim,
@@ -141,7 +141,7 @@ function Earnings() {
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {byStatus.map((b) => (
             <View key={b.st} style={styles.statusChip}>
-              <Text style={{ color: STATUS_COLOR[b.st], fontSize: 12, fontWeight: '700' }}>{b.st}</Text>
+              <Text style={{ color: inMyTone(STATUS_COLOR[b.st]), fontSize: 12, fontWeight: '700' }}>{b.st}</Text>
               <Text style={{ color: '#fff', fontWeight: '800' }}>{b.v}</Text>
             </View>
           ))}
@@ -164,7 +164,7 @@ function Earnings() {
                 {c.amount > 0 ? '+' : ''}
                 {c.amount} 💎
               </Text>
-              <Text style={{ color: STATUS_COLOR[c.status], fontSize: 12, fontWeight: '700' }}>{c.status}</Text>
+              <Text style={{ color: inMyTone(STATUS_COLOR[c.status]), fontSize: 12, fontWeight: '700' }}>{c.status}</Text>
             </View>
           </Card>
         </Pressable>

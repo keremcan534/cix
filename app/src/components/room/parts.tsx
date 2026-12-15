@@ -574,7 +574,7 @@ function CompactLine({ msg, name, to, onPerson }: { msg: ChatMsg; onPerson?: (ui
       ? [name, `→ ${to} ${g.name}${g.count > 1 ? ` ×${g.count}` : ''}`, colors.gold]
       : msg.system
         ? [msg.notice ? 'SimilarClub' : null, msg.text, colors.gold]
-        : [name, messagePreview(msg.text), msg.userId === 'me' ? colors.gold : '#FFC2DC'];
+        : [name, messagePreview(msg.text), msg.userId === 'me' ? colors.gold : inMyTone('#FFC2DC')];
   const line = (
     <Text style={[styles.compactLine, msg.system && !msg.notice && { color: '#B9C7DE' }]} numberOfLines={1}>
       {who ? <Text style={[styles.compactWho, { color: tone }]}>{who}: </Text> : null}
@@ -718,7 +718,7 @@ export const ChatLine = memo(function ChatLine({
   // One the team added (Yönetim › Mağaza): its colours or picture, and its text colour.
   const shopLook = bubble?.remote?.bubble;
   const dress = shopDressOf(bubble?.id);
-  const nameColor = msg.userId === 'me' ? colors.gold : '#FFC2DC';
+  const nameColor = msg.userId === 'me' ? colors.gold : inMyTone('#FFC2DC');
   const stickers = stickersOf(msg.text);
   // Avatar, name above, text in its own bubble: who said what reads at a glance, like a group chat.
   const body = stickers ? (

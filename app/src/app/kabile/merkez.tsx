@@ -34,7 +34,7 @@ import { userById } from '@/data/mock';
 import { showAlert } from '@/lib/alert';
 import { liveMode } from '@/lib/live';
 import { useApp } from '@/store';
-import { makeStyles, useTheme } from '@/theme';
+import { makeStyles, useTheme, inMyTone } from '@/theme';
 
 type Counters = { roomMinutes: number; giftsSent: number; spentTotal: number };
 const CHECKIN = KABILE_TASKS.find((t) => t.source === 'checkIn') ?? KABILE_TASKS[0];
@@ -130,7 +130,7 @@ function DemoKabileMerkez() {
       />
       <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40 }}>
         <Pressable onPress={() => router.push(KABILE_ROUTES.kasa)}>
-          <LinearGradient colors={['#4A1630', '#831843']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.treasury}>
+          <LinearGradient colors={[inMyTone('#4A1630'), inMyTone('#831843')]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.treasury}>
             <View style={styles.treasureBadge}>
               <Text style={styles.treasureLabel}>Aile Sandığı</Text>
               <Text style={styles.treasureValue}>🔮 {fmt(treasure)}</Text>

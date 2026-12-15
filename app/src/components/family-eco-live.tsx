@@ -19,7 +19,7 @@ import { Card, Header } from '@/components/ui';
 import { showAlert } from '@/lib/alert';
 import { message } from '@/lib/live';
 import * as fam from '@/lib/live/family';
-import { makeStyles, useTheme } from '@/theme';
+import { makeStyles, useTheme, inMyTone } from '@/theme';
 
 const fmt = (n: number) => n.toLocaleString('tr-TR');
 const SOURCE_TEXT: Record<string, (p: fam.Piece) => string> = {
@@ -104,7 +104,7 @@ export function LiveFamilyTreasury() {
             <ActivityIndicator color={colors.textDim} />
           ) : (
             <>
-              <LinearGradient colors={['#3B0D3A', '#1F0A2A']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero}>
+              <LinearGradient colors={[inMyTone('#3B0D3A'), '#1F0A2A']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero}>
                 <Ionicons name="diamond" size={28} color="#F6BD60" />
                 <View style={{ flex: 1 }}>
                   <Text style={styles.heroDim}>Hazinedeki birlik puanı</Text>
@@ -190,7 +190,7 @@ function Tower({ stages, stage }: { stages: fam.MonumentStage[]; stage: number }
         return (
           <View key={s.n} style={{ alignItems: 'center' }}>
             {lit ? (
-              <LinearGradient colors={s.n === 5 ? ['#F6BD60', '#3DD6C6'] : ['#7C5CFF', '#FF5FA2']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[styles.block, { width: w }]}>
+              <LinearGradient colors={s.n === 5 ? ['#F6BD60', '#3DD6C6'] : ['#7C5CFF', inMyTone('#FF5FA2')]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[styles.block, { width: w }]}>
                 <Text style={styles.blockText}>{s.name}</Text>
               </LinearGradient>
             ) : (
