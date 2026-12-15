@@ -32,11 +32,23 @@ export const roomNumbers = () => roomNumbersOf(live());
 export const ROOM_MEMBER_CAPS = [50, 100, 200, 300, 500, 600, 800, 1_200, 1_350, 1_500, 1_750, 2_000, 2_500, 3_000, 5_000];
 export const memberCap = (level, caps = roomNumbers().caps) => caps[Math.min(Math.max(Number(level) || 1, 1), caps.length) - 1];
 /**
- * Room admins (Yönetici and Süper Yönetici together) a room of each level may have: app data/catalog
- * ROOM_LIMITS[].admins, which the app checks first ("Yönetici kontenjanı dolu"); POST /api/rooms/admin checks it too.
+ * Everyone who runs a room of each level, the owner included (owners, 15 Dec 2026: "1 seviye 3 (1 ajans sahibi 1 süper
+ * yönetici) / 2 seviye 4 / 3 seviye 5 …"): the owner, at most one Süper Yönetici (SUPER_CAP) and Yönetici for the
+ * rest. app data/catalog ROOM_LIMITS[].staff, which the app checks first; POST /api/rooms/admin checks it too, and the
+ * catalog sends it (rooms.staff) so a newer app shows the server's numbers.
  */
-export const ROOM_ADMIN_CAPS = [5, 5, 5, 5, 5, 7, 9, 12, 13, 15, 17, 20, 23, 27, 30];
-export const adminCap = (level) => ROOM_ADMIN_CAPS[Math.min(Math.max(Number(level) || 1, 1), ROOM_ADMIN_CAPS.length) - 1];
+export const ROOM_STAFF_CAPS = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20];
+/** Süper Yönetici a room may have, at every level (inside the total above). */
+export const SUPER_CAP = 1;
+const capAt = (caps, level) => caps[Math.min(Math.max(Number(level) || 1, 1), caps.length) - 1];
+export const staffCap = (level) => capAt(ROOM_STAFF_CAPS, level);
+/** room_admins rows (Yönetici and Süper Yönetici together, the owner is not one) a room of each level may have. */
+export const adminCap = (level) => staffCap(level) - 1;
+/** "Lv.1 odada en fazla 3 yetkili olabilir: sen, 1 Süper Yönetici ve 1 Yönetici" (the refusals and the docs say it). */
+export const staffCapText = (level) => {
+  const n = staffCap(level);
+  return `Lv.${level} odada en fazla ${n} yetkili olabilir: sen, ${SUPER_CAP} Süper Yönetici ve ${n - 1 - SUPER_CAP} Yönetici`;
+};
 /** The people limits Oda ayarları offers (app components/room/owner "Katılımcı limiti"). */
 export const LIMIT_OPTIONS = [50, 100, 200, 300, 500, 1_200, 2_000, 5_000];
 export const MIC_PERMISSION_MIN_LEVEL = 4;

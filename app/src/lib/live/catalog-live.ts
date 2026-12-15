@@ -41,7 +41,7 @@ import { selfExchangeRate } from '@/lib/coins-bank';
 import { parseLiveEmoji, type LiveEmoji } from '@/lib/emoji-live-core';
 import { parseLiveLevels, type LiveLevels } from '@/lib/levels-live-core';
 import { mergeShop, parseLiveShop, type LiveShop } from '@/lib/shop-live-core';
-import { BOSS_SEAT_MIN_LEVEL, COSMETICS, MIC_PERMISSION_MIN_LEVEL, memberLimit, setLiveCosmetics } from '@/data/catalog';
+import { BOSS_SEAT_MIN_LEVEL, COSMETICS, MIC_PERMISSION_MIN_LEVEL, SUPER_ADMIN_CAP, memberLimit, setLiveCosmetics, staffCapText, staffCapacity } from '@/data/catalog';
 import { setLiveSeatColors } from '@/data/seat-colors';
 import { parseRoomBgs, setLiveRoomBgs, type LiveRoomBg } from '@/data/room-bgs';
 import { APP_MARKS, parseMarkRules, type GiftMark, type MarkKind, type MarkRules } from '@/lib/profile-marks';
@@ -123,8 +123,12 @@ export type LiveCatalog = {
   /** İlişki Hediyeleri (İlişki Faz 5): gift id → the Kalp Seviyesi it needs; partners only. Absent: none. */
   relGifts?: Record<string, number>;
 };
-/** The rooms' numbers (server/api/live-registry.mjs roomNumbersOf): mic and boss seat levels, people per level. */
-export type RoomNumbers = { micMinLevel: number; bossMinLevel: number; caps: number[] };
+/**
+ * The rooms' numbers (server/api/live-registry.mjs roomNumbersOf): mic and boss seat levels, people per level; from a
+ * server with the one-Süper-Yönetici rule (15 Dec 2026) also the staff per level, the owner counted, and how many of
+ * them may be Süper Yönetici (both only when sound).
+ */
+export type RoomNumbers = { micMinLevel: number; bossMinLevel: number; caps: number[]; staff?: number[]; superCap?: number };
 /** Koruma's numbers (server/api/guards.mjs guardRules) that the rules page says. */
 export type GuardNumbers = { coinsPerPoint: number; dayMinPoints: number; dropPoints: number; thresholdEveryDays: number };
 /**
@@ -282,7 +286,16 @@ export function parseRoomNumbers(x: unknown): RoomNumbers | null {
   const mic = whole(r.micMinLevel, 1, 15);
   const boss = whole(r.bossMinLevel, 1, 15);
   const caps = Array.isArray(r.caps) && r.caps.length === 15 ? r.caps.map((n) => whole(n, 1, 100_000)) : null;
-  return mic === null || boss === null || !caps || caps.some((n) => n === null) ? null : { micMinLevel: mic, bossMinLevel: boss, caps: caps as number[] };
+  if (mic === null || boss === null || !caps || caps.some((n) => n === null)) return null;
+  const out: RoomNumbers = { micMinLevel: mic, bossMinLevel: boss, caps: caps as number[] };
+  // Each at least 2 (the owner and one more), the Süper Yönetici fitting inside every level's.
+  const superCap = whole(r.superCap, 0, 100);
+  const staff = Array.isArray(r.staff) && r.staff.length === 15 ? r.staff.map((n) => whole(n, 2, 1_000)) : null;
+  if (staff && !staff.some((n) => n === null) && superCap !== null && staff.every((n) => (n as number) - 1 >= superCap)) {
+    out.staff = staff as number[];
+    out.superCap = superCap;
+  }
+  return out;
 }
 /** The room level Mikrofon izni opens at: the server's, else the app's own. */
 export const liveMicMinLevel = (c: LiveCatalog | null = current) => c?.rooms?.micMinLevel ?? MIC_PERMISSION_MIN_LEVEL;
@@ -290,6 +303,15 @@ export const liveMicMinLevel = (c: LiveCatalog | null = current) => c?.rooms?.mi
 export const liveBossMinLevel = (c: LiveCatalog | null = current) => c?.rooms?.bossMinLevel ?? BOSS_SEAT_MIN_LEVEL;
 /** How many people a room of `level` holds: the server's, else the app's own. */
 export const liveMemberLimit = (level: number, c: LiveCatalog | null = current) => c?.rooms?.caps[Math.min(Math.max(level, 1), 15) - 1] ?? memberLimit(level);
+
+/** Everyone who may run a room of `level`, the owner counted: the server's, else the app's own. */
+export const liveStaffLimit = (level: number, c: LiveCatalog | null = current) => c?.rooms?.staff?.[Math.min(Math.max(level, 1), 15) - 1] ?? staffCapacity(level);
+/** Süper Yönetici a room may have: the server's, else the app's own. */
+export const liveSuperCap = (c: LiveCatalog | null = current) => c?.rooms?.superCap ?? SUPER_ADMIN_CAP;
+/** Admins (the owner not counted) a room of `level` may have. */
+export const liveAdminLimit = (level: number, c: LiveCatalog | null = current) => liveStaffLimit(level, c) - 1;
+/** "Lv.1 odada en fazla 3 yetkili olabilir: sen, 1 Süper Yönetici ve 1 Yönetici", with the server's numbers. */
+export const liveStaffCapText = (level: number, c: LiveCatalog | null = current) => staffCapText(level, liveStaffLimit(level, c), liveSuperCap(c));
 
 /** GET /api/catalog as the live catalog; anything malformed is left out (the compiled value is used), never thrown. */
 export function parseLiveCatalog(raw: unknown): LiveCatalog {

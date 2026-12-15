@@ -13,9 +13,12 @@ export type RoomLevelRules = {
   bossMinLevel: number;
   /** The room level whose owner gets the Oda Efsanesi title. */
   titleLevel: number;
+  /** Everyone who runs a room of each level, the owner and one Süper Yönetici included (15 values; absent: the app's). */
+  staff?: number[];
 };
 
-export type RoomLevelRow = { level: number; xp: number; people: number; admins: number; djs: number; mics: number; opens: string[] };
+/** `staff`: everyone who may run the room, the owner and one Süper Yönetici included (owners, 15 Dec 2026). */
+export type RoomLevelRow = { level: number; xp: number; people: number; staff: number; djs: number; mics: number; opens: string[] };
 
 /** One row per level: its XP threshold, its numbers and what opens at it (nothing new: an empty list). */
 export function roomLevelRows(rules: RoomLevelRules, table: readonly number[] = ROOM_XP_THRESHOLDS): RoomLevelRow[] {
@@ -30,7 +33,7 @@ export function roomLevelRows(rules: RoomLevelRules, table: readonly number[] = 
     if (level === rules.micMinLevel) opens.push('“Mikrofonu yalnız üyeler alsın” ayarı');
     for (const b of ROOM_BACKGROUNDS) if (b.minLevel === level) opens.push(`${b.name} arka planı`);
     if (level === rules.titleLevel) opens.push('Oda sahibine Oda Efsanesi unvanı');
-    return { level, xp, people: rules.caps[i] ?? ROOM_LIMITS[i].members, admins: ROOM_LIMITS[i].admins, djs: djCapacity(level), mics, opens };
+    return { level, xp, people: rules.caps[i] ?? ROOM_LIMITS[i].members, staff: rules.staff?.[i] ?? ROOM_LIMITS[i].staff, djs: djCapacity(level), mics, opens };
   });
 }
 
@@ -44,7 +47,7 @@ export function roomLevelGrows(rows: readonly RoomLevelRow[], level: number): st
   if (!row || !was) return [];
   const fmt = (n: number) => n.toLocaleString('tr-TR');
   const of = (now: number, before: number, word: string) => (now > before ? [`${fmt(now)} ${word} (önce ${fmt(before)})`] : []);
-  return [...of(row.people, was.people, 'kişi'), ...of(row.admins, was.admins, 'yönetici'), ...of(row.djs, was.djs, 'DJ')];
+  return [...of(row.people, was.people, 'kişi'), ...of(row.staff, was.staff, 'yetkili'), ...of(row.djs, was.djs, 'DJ')];
 }
 
 /** The room's line when it reaches `level`: what opened, and its new people limit. */

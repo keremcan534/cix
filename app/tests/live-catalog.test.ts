@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { GIFTS } from '@/data/mock';
 import { RULES } from '@/data/rules';
 import { exchangeOwnDiamonds, selfExchangeRate } from '@/lib/coins-bank';
-import { activeCampaign, bagGifts, campaignCoins, liveRules, parseLiveCatalog, parseSavedLiveCatalog, rateChangedMessage, validRate, visibleGifts, type LiveCatalog } from '@/lib/live/catalog-live';
+import { activeCampaign, bagGifts, campaignCoins, liveRules, liveStaffCapText, liveStaffLimit, liveSuperCap, parseLiveCatalog, parseRoomNumbers, parseSavedLiveCatalog, rateChangedMessage, validRate, visibleGifts, type LiveCatalog } from '@/lib/live/catalog-live';
 import { GIFTS_PAUSED } from '@/data/gifts-paused';
 // Plain JavaScript modules of the server; TypeScript reads them through allowJs.
 import * as server from '../../server/api/catalog.mjs';
@@ -214,5 +214,25 @@ describe('Canlı katalog: telefondaki kopya', () => {
   test('eski sunucu: v, kampanya ve kur yok; paketler yine okunur', () => {
     const c = parseLiveCatalog({ gifts: [...(server.GIFTS as Map<string, ServerGift>).values()], packs: [{ id: 'p1', productId: 'coins_1000', coins: 1000, firstBonus: 1000 }] });
     assert.deepEqual(c, { v: 0, giftIds: ids([...(server.GIFTS as Map<string, ServerGift>).values()]), packs: [{ productId: 'coins_1000', coins: 1000, firstBonus: 1000 }], campaign: null, usdTry: null, coinValueTl: null, fx: null, remote: [], shelf: null, app: {}, emoji: null, levels: null, shop: null, guard: null, bonds: null, familyThemes: null, rooms: null, marks: null, roomBgs: null });
+  });
+});
+
+describe('Canlı katalog: odanın yetkili sayıları', () => {
+  const base = { micMinLevel: 4, bossMinLevel: 3, caps: Array.from({ length: 15 }, (_, i) => 50 + i) };
+  const staff = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20];
+  const of = (rooms: unknown) => ({ ...parseLiveCatalog({}), rooms: parseRoomNumbers(rooms) });
+
+  test('sunucunun yetkili sayıları (sahip dahil) ve Süper Yönetici sınırı kullanılır', () => {
+    const c = of({ ...base, staff: staff.map((n) => n + 1), superCap: 1 });
+    assert.deepEqual([liveStaffLimit(1, c), liveStaffLimit(15, c), liveSuperCap(c)], [4, 21, 1]);
+    assert.equal(liveStaffCapText(1, c), 'Lv.1 odada en fazla 4 yetkili olabilir: sen, 1 Süper Yönetici ve 2 Yönetici');
+  });
+
+  test('eski sunucu (alan yok) ya da bozuk değer: uygulamadaki sayılar; kişi sınırları yine okunur', () => {
+    for (const bad of [{}, { staff, superCap: 'x' }, { staff: staff.slice(1), superCap: 1 }, { staff: staff.map((n, i) => (i ? n : 1)), superCap: 1 }, { staff, superCap: 3 }]) {
+      const c = of({ ...base, ...bad });
+      assert.equal(c.rooms?.caps[0], 50, JSON.stringify(bad));
+      assert.deepEqual([liveStaffLimit(1, c), liveStaffLimit(15, c), liveSuperCap(c)], [3, 20, 1], JSON.stringify(bad));
+    }
   });
 });

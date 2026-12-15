@@ -20,6 +20,7 @@ import { Text } from '@/components/text';
 import { ROOM_XP_THRESHOLDS } from '@/data/catalog';
 import { goBack } from '@/lib/nav';
 import { roomTableOf } from '@/lib/levels-live-core';
+import { liveSuperCap } from '@/lib/live/catalog-live';
 import { useLevels } from '@/lib/live/levels-live';
 import { ROOM_XP_HOWTO, roomLevelGrows, roomLevelRows, roomLevelStanding, roomPerksBefore, type RoomLevelRow } from '@/lib/room-level-perks';
 import { liveRoomLevelRules } from '@/lib/room-level-live';
@@ -171,10 +172,12 @@ export default function RoomLevelScreen() {
 
           <View style={s.stats} {...swipe.pan.panHandlers}>
             <Stat icon="people" value={fmt(row.people)} label="Kişi" theme={th} />
-            <Stat icon="shield-checkmark" value={String(row.admins)} label="Yönetici" theme={th} />
+            <Stat icon="shield-checkmark" value={String(row.staff)} label="Yetkili" theme={th} />
             <Stat icon="musical-notes" value={String(row.djs)} label="DJ" theme={th} />
             <Stat icon="mic" value={String(row.mics)} label="Mikrofon" theme={th} />
           </View>
+          {/* Owners, 15 Dec 2026: the owner and one Süper Yönetici are inside the number. */}
+          <Text style={s.staffNote}>{`Yetkili: oda sahibi, ${liveSuperCap()} Süper Yönetici ve ${Math.max(0, row.staff - 1 - liveSuperCap())} Yönetici`}</Text>
 
           <View style={s.headRow} accessibilityRole="header">
             <View style={[s.headLine, { backgroundColor: pal.line }]} />
@@ -385,6 +388,7 @@ const s = StyleSheet.create({
   stat: { flex: 1, alignItems: 'center', gap: 1, paddingVertical: 8, borderRadius: 14, borderWidth: 1 },
   statValue: { color: LEVEL_TEXT.primary, fontSize: 18, fontWeight: '900' },
   statLabel: { color: LEVEL_TEXT.secondary, fontSize: 13, fontWeight: '700' },
+  staffNote: { color: LEVEL_TEXT.secondary, fontSize: 13, textAlign: 'center', paddingHorizontal: 14, marginTop: -4 },
   headRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 20 },
   headLine: { flex: 1, height: 1 },
   headText: { color: LEVEL_TEXT.primary, fontSize: 14, fontWeight: '900', letterSpacing: 0.5 },

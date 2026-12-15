@@ -65,6 +65,32 @@ Arayüz yalnızca yetkili olunan işlemleri gösterir; **her işlem ayrıca sunu
 
 Koltuk menüsündeki "Mikrodan at", "Mikrofonu kilitle", "Odadan at" (artık onaylı), "Mikrofonunu sustur", "Koltuk değiştir" de aynı sunucu kurallarından geçer. Başkasını mikrofona almak (konuşma isteğini kabul, koltuk değiştirme) yönetici ister; mikrofondaki birini taşımak için ondan üst rol gerekir. Gerçek odada sunucu bir mikrofona tek kişi oturtur: mikrofona geçme, taşıma, konuşma isteği onayı ve davet kabulü aynı odada sırayla yapılır. Aynı anda iki yönetici aynı boş mikrofonu verirse ya da biri o arada o mikrofona geçerse yalnız ilki oturur; öbürüne mikrofonun dolduğu söylenir: mikrofona geçmede ve taşımada "Bu mikrofon dolu", konuşma isteği onayında "Bu mikrofon az önce doldu; isteği yeniden onayla", davet kabulünde "Bu mikrofon doldu; mikrofona geçilemedi." İsteği onaylanamayan kişi kuyrukta bekler. Kilitli mikrofona da kimse oturtulamaz: mikrofona geçmede, taşımada ve onayda "Bu mikrofon kilitli" denir (davet kabulünde yine "Bu mikrofon doldu; mikrofona geçilemedi."). Davete aynı anda iki kez "Kabul" dokunulursa kişi bir kez oturur, ikisi de "kabul edildi" yanıtını alır. Eski uygulamalar koltuğunu kendisi yazdığı için (ya da bağlantı kopup gelince koltuğunu yeniden yazdığı için) yine de iki kişi aynı mikrofonda görünebiliyordu (13 Aralık 2026: B, 2 numarada A'nın üstüne oturmuştu; herkes A'yı görüyordu, B'nin telefonu yalnız kendini). Artık sunucu her 3 saniyede açık odaların koltuklarına bakar (`server/api/seat-settle.mjs`, `SEAT_SETTLE_MS`, 0 = kapalı); iki kişi aynı mikrofondaysa birini bırakır, ötekini mikrofondan indirir: 0 numarada oda sahibi, yoksa orada önce oturan (ya da sunucunun oturttuğu), o da bilinmiyorsa mikrofonu açık olan, sonra odaya önce giren kalır. İnen kişinin telefonu bunu yöneticinin "Mikrodan at"ı gibi görür; eski APK'larda da çalışır. Yeni uygulama ayrıca kendi koltuğunu sunucununkiyle karşılaştırır: 4 saniyeden uzun farklıysa sunucununkine geçer (`lib/live/seat-claims` seatHeal).
 
+### Oda yetkilileri kontenjanı (15 Aralık 2026)
+
+Sahiplerin kararı: "1 seviye 3 (1 ajans sahibi 1 süper yönetici) / 2 seviye 4 / 3 seviye 5 … 1 ajans sahibi 1 süper
+yönetici her zaman toplam yönetici sayısının içinde olmalı", "yetki bunların üzerinde olmamalı" (ajans sahibi burada
+oda sahibi).
+
+| Oda seviyesi | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Toplam yetkili (sahip dahil) | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 20 |
+| Bunun içinde Süper Yönetici | en çok 1 | | | | | | | | | | | | | | |
+| Yönetici (en çok) | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 18 |
+
+- Önceki kural: sahip hariç Lv.1–5 5 … Lv.15 30 yönetici, Süper Yönetici sınırsız.
+- Sunucu (`server/api/rooms.mjs` `POST /api/rooms/admin`, `room-rules.mjs` `ROOM_STAFF_CAPS`, `SUPER_CAP`): dolu odaya
+  yeni yönetici "Yetkili kontenjanı dolu. Lv.1 odada en fazla 3 yetkili olabilir: sen, 1 Süper Yönetici ve 1 Yönetici.";
+  odada Süper Yönetici varken ikincisi "Bu odada zaten bir Süper Yönetici var; önce onu Yönetici yap."
+- Sınırı zaten aşan odalar: göç 261 her odada en önce Süper Yönetici yapılanı bırakır, diğerlerini Yönetici yapar ve
+  her birini odanın Moderasyon geçmişine "Otomatik sistem" olarak yazar. Fazla yöneticiler çıkarılmaz; oda sınırın
+  altına inene kadar yeni yönetici eklenemez (derece değiştirmek ve çıkarmak çalışır).
+- Uygulama: Oda ayarları › "Oda yetkilileri" sayısı sahibi de sayar ("2/3"); Oda Seviyesi ekranında "Yetkili" ve
+  altında "oda sahibi, 1 Süper Yönetici ve N Yönetici"; kontenjan uyarısı sunucunun cümlesini söyler; odada Süper
+  Yönetici varken "Süper Yönetici yap (odada var)" düğmesi kimde olduğunu ve önce onu Yönetici yapmayı söyler. Sayılar
+  sunucunun kataloğundan (`rooms.staff`, `rooms.superCap`) gelir, yoksa uygulamanın kendi tablosundan.
+- Eski APK: eski sayıları gösterir (Lv.1'de 5) ve kendi sınırını sorar; sunucu yeni kuralı uygular, fazlası 409'la
+  reddedilir ve hata kutusunda sunucunun cümlesi görünür.
+
 ### Mikrofon daveti akışı
 
 1. Yönetici davet eder (pencereden veya boş koltuğun "Davet et" seçeneğinden, o koltuk için).
