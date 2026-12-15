@@ -253,6 +253,8 @@ export const PANEL_ROUTES = new Set([
   'POST /api/admin/families/recount',
   'GET /api/admin/families/chat',
   'POST /api/admin/families/chat/delete',
+  // A person's wait after leaving a family lifted (a wrong join), with a reason; Kullanıcılar shows it (familyWait).
+  'POST /api/admin/families/cooldown/reset',
   'GET /api/admin/families/score',
   'POST /api/admin/families/score',
   'POST /api/admin/families/score/reverse',

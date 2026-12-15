@@ -12,6 +12,8 @@
 //   POST /api/admin/families/recount { full? }           → { counted }  (the minute's count now; full: Anıt's past days too)
 //   GET  /api/admin/families/chat?id=&before=            → { messages, more }   (Faz 2: the chat with deleted lines)
 //   POST /api/admin/families/chat/delete { id, message, reason } → { ok }       (moderation; audited)
+//   POST /api/admin/families/cooldown/reset { user, reason } → { reset, before } (a person's wait after leaving a family
+//                                                          lifted: a wrong join; owners 15 Dec 2026; audited)
 //
 // Every change writes audit_events (before and after, the panel user) and the family's staff history. Restricted: out of
 // the lists, no new members. Suspended: also no chat and no changes by its members. `until` ends a status by itself.
@@ -51,6 +53,15 @@ async function personOf(v) {
   return u;
 }
 
+/**
+ * A family_cooldowns row ({ family_id, family_name?, until, any_until }) as staff see it: the family left, until when no
+ * other family (a streamer's), until when no family at all (everyone's). Times as they are stored, run out or not.
+ */
+export const waitView = (r) => ({
+  family: r.family_id === null || r.family_id === undefined ? null : { id: String(r.family_id), name: r.family_name ?? null },
+  until: iso(r.until),
+  anyUntil: iso(r.any_until),
+});
 const STATUSES = ['active', 'restricted', 'suspended'];
 const EDITABLE = { name: [2, 24], tag: [0, 8], slogan: [0, 60], description: [0, 300], announcement: [0, 200] };
 
@@ -276,6 +287,36 @@ export const familyAdminRoutes = {
     });
     notify([who.id], { title: name, body: 'Yönetim seni ailenin reisi yaptı', data: { type: 'family_rank', family: String(id) } });
     return { family: await familyView(id) };
+  },
+
+  /**
+   * (admin) Lifts a person's wait after leaving a family (families.mjs leave: everyone `any_until`, a streamer `until`
+   * for other families): someone who joined the wrong family by mistake goes back to theirs (owners, 15 Dec 2026).
+   * `user`: their id or 8-digit number; `reason` required. Answers what was there: { reset, before } — reset: a wait that
+   * still held was lifted; before: the row (family, until, anyUntil) or null when there was none. An audit_events row
+   * with the reason and the old values whenever a row came off.
+   */
+  async 'POST /api/admin/families/cooldown/reset'(req) {
+    const a = await admin(req);
+    const b = await readJson(req, 2048);
+    const who = await personOf(b.user);
+    const reason = text(b.reason, 3, 300, 'Gerekçe');
+    const row = await tx(async (c) => {
+      const r = (
+        await c.query(
+          `WITH d AS (DELETE FROM family_cooldowns WHERE user_id = $1 RETURNING family_id, until, any_until)
+           SELECT d.*, f.name AS family_name FROM d LEFT JOIN families f ON f.id = d.family_id`,
+          [who.id],
+        )
+      ).rows[0];
+      if (!r) return null;
+      const before = waitView(r);
+      await audit(c, a, 'family.cooldown_reset', who.id, { user: who.id, reason, before, after: null }, req);
+      return before;
+    });
+    const now = Date.now();
+    const held = !!row && [row.until, row.anyUntil].some((d) => d && new Date(d).getTime() > now);
+    return { reset: held, before: row };
   },
 
   /**

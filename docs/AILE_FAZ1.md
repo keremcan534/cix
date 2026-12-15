@@ -18,6 +18,8 @@ ailedesin" hatası alıyordu).
 geçici kapalı. Aile kendi koşullarını koyabilir: en düşük seviye, en az hesap yaşı, dil. Koşullar kendi başına
 katılana, başvurana ve davet koduyla gelene uygulanır; yöneticinin gönderdiği davete uygulanmaz. Kendi isteğiyle
 ayrılan herkes 24 saat hiçbir aileye katılamaz; yayıncının 90 günlük kuralı ayrıca sürer. Aileden çıkarılan beklemez.
+Yanlışlıkla başka aileye girip çıkan biri için yönetim bu beklemeyi panelden kaldırabilir: Kullanıcılar'da kişinin
+satırında "Aile beklemesi" ve "Sıfırla" (gerekçe zorunlu, denetim kaydında eski tarihler kalır; 15 Ara 2026).
 Davet kodu 8 harf ve rakamdır, 7 gün geçerlidir, yenisi alınınca eskisi biter; Aileler'de arama kutusuna yazılır.
 
 **Rütbeler.** Aile Reisi (1), Reis Yardımcısı (2), Aile Yöneticisi (5), Kıdemli Üye (sınırsız), Aile Üyesi. Herkes

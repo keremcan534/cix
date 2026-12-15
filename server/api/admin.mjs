@@ -41,6 +41,14 @@ async function owner(req) {
 const TEST_ACCOUNT = `u.role = 'user' AND u.deleted_at IS NULL AND u.name IN ('Test A', 'Test B')
   AND NOT EXISTS (SELECT 1 FROM auth_identities i WHERE i.user_id = u.id)`;
 const PAGE = 50;
+/** A users row's family wait (wait_* columns), the parts still running, or null (GET /api/admin/users). */
+function waitOf(x, now = Date.now()) {
+  const on = (d) => (d && new Date(d).getTime() > now ? new Date(d).toISOString() : null);
+  const until = on(x.wait_until);
+  const anyUntil = on(x.wait_any);
+  if (!until && !anyUntil) return null;
+  return { family: x.wait_family === null || x.wait_family === undefined ? null : { id: String(x.wait_family), name: x.wait_family_name ?? null }, until, anyUntil };
+}
 
 /** Deletes account `id` for admin `me`; refused for staff, yourself and an account already deleted. */
 async function deleteAccount(me, id) {
@@ -174,8 +182,10 @@ export const adminRoutes = {
                 (SELECT r.id FROM rooms r WHERE r.owner = u.id ORDER BY (r.closed_at IS NULL) DESC, r.created_at DESC LIMIT 1) AS room_id,
                 (${TEST_ACCOUNT}) AS test, ${streamerKindSql('u.id')} AS streamer, ${womanSql('u')} AS woman,
                 CASE WHEN ${womanSql('u')} THEN ${deviceHolderSql('u.id')} END AS phone_holder,
-                ag.agency_name, ag.agency_code, ag.agency_method, ag.agency_joined
+                ag.agency_name, ag.agency_code, ag.agency_method, ag.agency_joined,
+                fw.family_id AS wait_family, (SELECT f.name FROM families f WHERE f.id = fw.family_id) AS wait_family_name, fw.until AS wait_until, fw.any_until AS wait_any
            FROM users u
+           LEFT JOIN family_cooldowns fw ON fw.user_id = u.id
            LEFT JOIN LATERAL (SELECT a.name AS agency_name, a.code AS agency_code, s.method AS agency_method, s.joined_at AS agency_joined
                                 FROM agency_streamers s JOIN agencies a ON a.id = s.agency_id
                                WHERE s.streamer_id = u.id AND s.ended_at IS NULL ORDER BY s.joined_at DESC LIMIT 1) ag ON true
@@ -207,6 +217,10 @@ export const adminRoutes = {
         // holds its streamer place (one streamer per phone, streamer-rule.mjs), so she can't; null when free.
         woman: !!x.woman,
         phoneHolder: x.phone_holder === null || x.phone_holder === undefined ? null : String(x.phone_holder),
+        // Their wait after leaving a family (families.mjs leave), only the parts still running: until, no other family
+        // (a streamer's); anyUntil, no family at all. null when none holds. Panel › Kullanıcılar lifts it (owners,
+        // 15 Dec 2026: a streamer who joined the wrong family couldn't go back to theirs).
+        familyWait: waitOf(x),
       })),
       total: Number(count.rows[0].n),
       tests: Number(count.rows[0].tests),
