@@ -192,7 +192,7 @@ describe('Koltuk rengi', () => {
     assert.deepEqual((await ok(shop('/delete', { id: lav.id }), 'sil')).refunded, { people: 1, coins: 900, rooms: 1 });
     assert.equal((await ok(call('GET', `/api/rooms/seat-color?room=${room}`, null, owner.session), 'oku')).color, SEAT_DEFAULT);
     await ok(shop('/reset', { id: 'pembe' }), 'orijinaline dön');
-    assert.deepEqual((await seats()).find((x) => x.sku === 'pembe'), { sku: 'pembe', kind: 'seat', name: 'Açık Pembe', price: PINK, days: null, minVip: 0, builtin: true, look: { color: SEAT_COLORS.get('pembe').color } });
+    assert.deepEqual((await seats()).find((x) => x.sku === 'pembe'), { sku: 'pembe', kind: 'seat', name: 'Açık Pembe', price: PINK, days: null, minVip: 0, builtin: true, look: { color: SEAT_COLORS.get('pembe').color }, noGift: true });
   });
 
   test('odaya giren olunca metadata yeniden yazılır: kaçmış bir yazım koltukları gümüş bırakmaz (oda başına seyrek)', async () => {
