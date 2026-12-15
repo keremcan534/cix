@@ -19,6 +19,7 @@ const STUBS = {
     export const Alert = { alert: (...a) => void (globalThis.__alerts ??= []).push(a) };
     const A = (globalThis.__appState ??= { listeners: new Set() });
     A.change = (state) => [...A.listeners].forEach((l) => l(state));
+    export const Linking = { openURL: async (url) => void (globalThis.__opened ??= []).push(url) };
     export const AppState = {
       currentState: 'active',
       addEventListener: (type, l) => (type === 'change' && A.listeners.add(l), { remove: () => void A.listeners.delete(l) }),
