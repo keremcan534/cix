@@ -80,27 +80,8 @@ jobs:
           EXPO_PUBLIC_LIVEKIT_URL: wss://130-61-230-94.sslip.io
       # SPA fallback so deep links (e.g. /oda/r1) work on Pages.
       - run: cp dist/index.html dist/404.html && touch dist/.nojekyll
-      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
-        with:
-          path: app/dist
-
-  # Publishes the site built above. Only this job may write to Pages, and it runs no package code.
-  pages:
-    needs: web
-    runs-on: ubuntu-latest
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
-    concurrency:
-      group: pages
-      cancel-in-progress: true
-    steps:
-      - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5.0.0
-      - id: deploy
-        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
+      # The web build is only checked here, never published (owners, 15 Dec 2026: the old github.io preview
+      # put server ids and its own address in shared links; GitHub Pages is switched off).
 
   android:
     needs: check
