@@ -79,15 +79,18 @@ export function RoomFollowHeart({ roomId, title, label = false }: { roomId: stri
   );
 }
 
-/** The card's follow line: how many follow the room, and the button for everyone but its owner. */
+/**
+ * The card's follow line: how many follow the room (room_follows, not the owner's account followers: "oda takipçisi"
+ * keeps the two apart), and the button for everyone but its owner. The "room opened" notice goes to these.
+ */
 function FollowLine({ roomId, title, owner }: { roomId: string; title: string; owner: boolean }) {
   const { state } = useRoomFollow(roomId);
   return (
     <View style={styles.followLine}>
       {owner ? <Ionicons name="heart" size={16} color={semantic.social} /> : <RoomFollowHeart roomId={roomId} title={title} label />}
       <Text style={[styles.dim, { flex: 1 }]} numberOfLines={2}>
-        {state ? `${state.followers.toLocaleString('tr-TR')} takipçi` : ''}
-        {owner ? ' · Odana girdiğinde takipçilerine haber gider.' : ''}
+        {state ? `${state.followers.toLocaleString('tr-TR')} oda takipçisi` : ''}
+        {owner ? ' · Odana girdiğinde onlara haber gider.' : ''}
       </Text>
     </View>
   );

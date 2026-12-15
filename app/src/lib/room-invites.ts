@@ -50,6 +50,13 @@ export function canInviteFollowers(role: Role, lastAt: number | undefined, now =
   return { ok: true };
 }
 
+/**
+ * Whom "Odaya davet et" reaches, for its confirmation: everyone who follows the room's account or the room, once each
+ * (server/api/room-social.mjs). `owner` null: my own room.
+ */
+export const followerInviteWho = (owner: string | null) =>
+  owner === null ? 'Hesabını ya da odanı takip eden' : `${owner} hesabını ya da odasını takip eden`;
+
 /** Follower count shown on profiles (the demo account has 128; others as on their profile page). */
 export const followerCount = (accountId: string) => (accountId === 'me' ? 128 : (userById(accountId).age * 37) % 900);
 /** Followers of the account that we know as users (the rest of the count are people outside the demo data). */

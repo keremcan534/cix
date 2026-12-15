@@ -198,7 +198,7 @@ import { ALL_FEATURES, applyServerStage, applyServerVideo, changeLayout, layoutB
 import { shareVideo, videoPlayback } from '@/lib/live/room-video';
 import { MIC_BLOCK_LABEL, endRoom, getSession, micBlock, micSending, reportRoomState, setLeaving, setMicWant, setPlaybackVolume, setRoomCamera, setRoomSound, useRoomSession, type MicBlock } from '@/lib/room-session';
 import { shareLink } from '@/lib/links';
-import { balconyOnly, canInviteFollowers, defaultMicQueue, followerCount, knownFollowers, roomInviteText, seatAccess } from '@/lib/room-invites';
+import { balconyOnly, canInviteFollowers, defaultMicQueue, followerCount, followerInviteWho, knownFollowers, roomInviteText, seatAccess } from '@/lib/room-invites';
 import { demoJoinMode, membershipOf, roomPeopleCount, type Membership } from '@/lib/room-follow';
 import { BUSY_DEVICES, getMedia, leaveRoom, reportRoom, useMedia } from '@/lib/media';
 import { errorHaptic, micHaptic, successHaptic, tapHaptic } from '@/lib/haptics';
@@ -3559,9 +3559,9 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     if (!info || offlineBlocked()) return;
     const check = canInviteFollowers(myRole, followerInviteAt(info.waitMs, info.readAt));
     if (!check.ok) return showAlert('Davet gönderilemedi', check.reason);
-    if (!info.count) return showAlert('Davet edilecek takipçi yok', 'Odanın hesabını takip eden biri olunca davet gönderebilirsin.');
-    const owner = hostId === 'me' ? 'Hesabının' : `${userById(hostId).name} hesabının`;
-    showAlert('Takipçiler davet edilsin mi?', `${owner} ${info.count.toLocaleString('tr-TR')} takipçisine davet gider. Günde bir kez.`, [
+    if (!info.count) return showAlert('Davet edilecek takipçi yok', 'Hesabı ya da odayı takip eden biri olunca davet gönderebilirsin.');
+    const owner = followerInviteWho(hostId === 'me' ? null : userById(hostId).name);
+    showAlert('Takipçiler davet edilsin mi?', `${owner} ${info.count.toLocaleString('tr-TR')} kişiye davet gider. Günde bir kez.`, [
       { text: 'Vazgeç', style: 'cancel' },
       {
         text: 'Davet gönder',
@@ -3582,14 +3582,14 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       },
     ]);
   };
-  // "Odaya davet et" (owner/admins): every follower of the room's account, once every 24 hours per room.
+  // "Odaya davet et" (owner/admins): everyone who follows the room's account or the room, once every 24 hours per room.
   const inviteFollowers = () => {
     if (offlineBlocked()) return;
     const check = canInviteFollowers(myRole, followerInvites[id]);
     if (!check.ok) return showAlert('Davet gönderilemedi', check.reason);
     const count = followerCount(hostId);
-    const owner = hostId === 'me' ? 'Hesabının' : `${userById(hostId).name} hesabının`;
-    showAlert('Takipçiler davet edilsin mi?', `${owner} ${count.toLocaleString('tr-TR')} takipçisine davet gider. Günde bir kez.`, [
+    const owner = followerInviteWho(hostId === 'me' ? null : userById(hostId).name);
+    showAlert('Takipçiler davet edilsin mi?', `${owner} ${count.toLocaleString('tr-TR')} kişiye davet gider. Günde bir kez.`, [
       { text: 'Vazgeç', style: 'cancel' },
       {
         text: 'Davet gönder',

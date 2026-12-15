@@ -10,6 +10,7 @@ import {
   canInviteFollowers,
   defaultMicQueue,
   followerInviteLeft,
+  followerInviteWho,
   formatWait,
   knownFollowers,
   seatAccess,
@@ -109,5 +110,12 @@ describe('Takipçilere oda daveti (oda başına 24 saat)', () => {
 
   test('hesap kendi takipçisi sayılmaz', () => {
     for (const acc of ['me', 'u1', 'u7']) assert.ok(!knownFollowers(acc).includes(acc));
+  });
+});
+
+describe('Odaya davet et: kime gider', () => {
+  test('onay metni hesabın ve odanın takipçilerini birlikte anlatır', () => {
+    assert.equal(followerInviteWho(null), 'Hesabını ya da odanı takip eden');
+    assert.equal(followerInviteWho('Deniz'), 'Deniz hesabını ya da odasını takip eden');
   });
 });

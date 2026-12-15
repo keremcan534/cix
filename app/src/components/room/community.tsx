@@ -695,11 +695,11 @@ export function ShareRoomSheet({
               icon="megaphone"
               colors={['#F59E0B', '#EA580C']}
               title="Odaya davet et"
-              sub={left > 0 ? `Tekrar ${formatWait(left)} sonra` : `${followers.count.toLocaleString('tr-TR')} takipçi`}
+              sub={left > 0 ? `Tekrar ${formatWait(left)} sonra` : `${followers.count.toLocaleString('tr-TR')} kişi`}
               done={false}
               disabled={left > 0}
               onPress={followers.onSend}
-              label={left > 0 ? `Odaya davet et. Tekrar ${formatWait(left)} sonra gönderilebilir` : `Odaya davet et: ${followers.count} takipçiye gönder`}
+              label={left > 0 ? `Odaya davet et. Tekrar ${formatWait(left)} sonra gönderilebilir` : `Odaya davet et: hesabı ya da odayı takip eden ${followers.count} kişiye gönder`}
             />
           )}
           {family && (
