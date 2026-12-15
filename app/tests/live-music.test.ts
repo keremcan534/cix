@@ -232,7 +232,7 @@ describe('odanın müzik çaları', () => {
   test('müzik paneli açıkken oda her saniye çizilmez: panel ve müzik çubuğu saniyeyi kendisi sayar', () => {
     const src = (f: string) => fs.readFileSync(path.resolve(import.meta.dirname, '../src', f), 'utf8');
     const player = src('components/room/room-music.tsx');
-    assert.match(player, /export function useRoomMusicPlayer\(music: RoomMusic \| null, enabled: boolean, volume: number\) \{/);
+    assert.match(player, /export function useRoomMusicPlayer\(music: RoomMusic \| null, enabled: boolean, volume: number, background = false\) \{/);
     assert.doesNotMatch(player, /watching/);
     assert.match(player, /setTimeout\(\(\) => setTick\(\(n\) => n \+ 1\), clockReadIn\(playingNow\(music\)\)\)/);
     // Music coming on here reads the clock at once: the player starts at that point, and the last read can be 10 s old.
@@ -240,7 +240,7 @@ describe('odanın müzik çaları', () => {
     const start = player.indexOf('type Props = {');
     assert.doesNotMatch(player.slice(start, player.indexOf('};', start)), /\bnp\?/, 'panel odanın okumasını almaz');
     const room = src('components/room/live-room.tsx');
-    assert.match(room, /useRoomMusicPlayer\(liveMusic, real && musicEnabled && !callActive && !soundOff, musicVolume\);/);
+    assert.match(room, /useRoomMusicPlayer\(liveMusic, real && musicEnabled && !callActive && !soundOff, musicVolume, musicBar\.background\);/);
     assert.doesNotMatch(room, /np=\{nowMusic\}/);
   });
 });
