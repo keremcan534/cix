@@ -391,6 +391,8 @@ export const PANEL_ROUTES = new Set([
   // Kaçak şüphesi: an account on a sanctioned account's phone (only a warning), and marking one seen.
   'GET /api/admin/sanctions/evasion',
   'POST /api/admin/sanctions/evasion/seen',
+  // Reddedilen ikinci hesap denemeleri: the last refused new accounts on phones that already had one.
+  'GET /api/admin/sanctions/signup-refusals',
   'POST /api/admin/sanctions',
   'POST /api/admin/sanctions/lift',
   'POST /api/admin/sanctions/approve',

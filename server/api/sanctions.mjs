@@ -15,7 +15,8 @@
 // Staff (permissions below; users.role admin holds all, moderator a default set, admin_permissions adds more):
 //   GET  /api/admin/sanctions/meta                         → { reasons, types, presets, policies, perms }
 //   GET  /api/admin/sanctions/search?q=                    → { users }   (id, name, phone, profile ID, device id #, sanction id #)
-//   GET  /api/admin/sanctions/user?id=                     → { user, sanctions, devices, linked, appeals, audit, contactRefusals }
+//   GET  /api/admin/sanctions/user?id=                     → { user, sanctions, devices, linked, appeals, audit, contactRefusals, signupRefusals }
+//   GET  /api/admin/sanctions/signup-refusals              → { refusals }   (the last 50 refused second accounts, any phone)
 //   GET  /api/admin/sanctions/evasion                      → { alerts, open }   (ceza kaçağı şüphesi: same phone as a sanctioned account)
 //   POST /api/admin/sanctions/evasion/seen  { id }         → { ok }
 //   GET  /api/admin/sanctions/pending                      → { sanctions }   (waiting for approval)
@@ -175,7 +176,8 @@ const heavy = (type, minutes) => type === 'device_ban' || (type === 'account_ban
 // --- Devices ---------------------------------------------------------------------------------------------------
 const INSTALL = /^[A-Za-z0-9_-]{32,128}$/;
 const HW = /^[A-Za-z0-9_.:-]{8,128}$/;
-const clip = (v, n) => (typeof v === 'string' ? v.replace(/[^\p{L}\p{N} ._()-]/gu, '').slice(0, n) : '');
+// A comma stays: an iPhone's model id reads "iPhone16,1" (app/src/lib/device-info.ts).
+const clip = (v, n) => (typeof v === 'string' ? v.replace(/[^\p{L}\p{N} ._(),-]/gu, '').slice(0, n) : '');
 
 /**
  * The device signals in a request, hashed: `deviceInfo` { installId, hardwareId?, keychainId?, platform, model?,
@@ -865,6 +867,20 @@ async function linkedAccounts(uid) {
   }));
 }
 
+/** A refused second account (device_signup_refusals) with the account already on that phone. */
+const SIGNUP_REFUSALS = `SELECT r.*, u.name AS existing_name, u.public_no AS existing_public_no, u.deleted_at AS existing_deleted
+  FROM device_signup_refusals r JOIN users u ON u.id = r.existing_user_id`;
+const signupRefusalView = (r) => ({
+  id: Number(r.id),
+  at: r.created_at,
+  device: Number(r.device_id),
+  tried: r.method_tried,
+  existingMethod: r.existing_method,
+  app: r.app_version ?? null,
+  platform: r.platform ?? null,
+  account: { id: r.existing_user_id, name: r.existing_name, publicNo: publicNoOf({ public_no: r.existing_public_no }), deleted: !!r.existing_deleted },
+});
+
 const deviceView = (d) => ({
   id: Number(d.id),
   platform: d.platform,
@@ -1029,6 +1045,16 @@ export const sanctionRoutes = {
     return {
       user: { id: u.id, name: u.name, phone: u.phone, role: u.role, createdAt: u.created_at, deleted: !!u.deleted_at },
       contactRefusals: await contactRefusals(uid),
+      // New accounts refused on this person's phones (theirs, or one of their devices): auth.mjs noteRefusal.
+      signupRefusals: (
+        await db.query(
+          `${SIGNUP_REFUSALS} WHERE r.id IN (
+             (SELECT id FROM device_signup_refusals WHERE existing_user_id = $1 ORDER BY id DESC LIMIT 100)
+             UNION (SELECT id FROM device_signup_refusals WHERE device_id IN (SELECT device_id FROM device_accounts WHERE user_id = $1) ORDER BY id DESC LIMIT 100))
+           ORDER BY r.id DESC LIMIT 100`,
+          [uid],
+        )
+      ).rows.map(signupRefusalView),
       sanctions: await Promise.all(s.rows.map(staffView)),
       deviceSanctions: await Promise.all(onDevices.rows.map(staffView)),
       devices: devices.rows.map(deviceView),
@@ -1279,6 +1305,16 @@ export const sanctionRoutes = {
     await audit(db, { actor: me.id, role: me.role, action: b.grant === true ? 'grant' : 'revoke', target: uid, detail: { permission: b.permission } });
     const u = (await db.query('SELECT id, role FROM users WHERE id = $1', [uid])).rows[0];
     return { permissions: [...(await permsOf(u))] };
+  },
+
+  /**
+   * Reddedilen ikinci hesap denemeleri, any phone: the newest 50, so staff find the person by the time of the try
+   * when they give no ID (owners, 15 Dec 2026).
+   */
+  async 'GET /api/admin/sanctions/signup-refusals'(req) {
+    await staffWith(req, 'sanction.view');
+    const r = await db.query(`${SIGNUP_REFUSALS} ORDER BY r.id DESC LIMIT 50`);
+    return { refusals: r.rows.map(signupRefusalView) };
   },
 
   /** Staff review of a device flag: a shared family phone is marked 'shared' (or back to normal) after a look. */

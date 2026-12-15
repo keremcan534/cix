@@ -231,7 +231,8 @@ export async function withSignIn(u, q = db) {
  */
 async function deviceOf(b) {
   const sig = deviceSignals(b);
-  return sig ? registerDevice(sig) : null;
+  // platform and app go with it for the record of a refused second account (refuseSecondAccount).
+  return sig ? { ...(await registerDevice(sig)), platform: sig.platform, app: sig.app || null } : null;
 }
 
 /**
@@ -268,19 +269,30 @@ async function signedIn(u, dev, b, more = {}) {
 }
 
 const DEVICE_HAS_ACCOUNT = {
-  email: "Bu telefonda zaten bir hesap var. O hesapla giriş yap; e-postanı Ayarlar'dan ekleyebilirsin.",
-  google: 'Bu telefonda zaten bir hesap var. O hesapla giriş yap.',
-  apple: 'Bu telefonda zaten bir hesap var. O hesapla giriş yap.',
-  phone: 'Bu telefonda zaten bir hesap var. O hesapla giriş yap.',
+  email: (id) => `Bu telefonda zaten bir hesap var${id}. O hesapla giriş yap; e-postanı Ayarlar'dan ekleyebilirsin.`,
+  google: (id) => `Bu telefonda zaten bir hesap var${id}. O hesapla giriş yap.`,
+  apple: (id) => `Bu telefonda zaten bir hesap var${id}. O hesapla giriş yap.`,
+  phone: (id) => `Bu telefonda zaten bir hesap var${id}. O hesapla giriş yap.`,
 };
+
+/**
+ * The account ID shown in the refusal, so the person recognises the account (and support can find it): the first 2
+ * and last 3 digits, the rest •••. "10•••412" for 10123412; never the whole number. Null for no number.
+ */
+export function maskedPublicNo(no) {
+  const s = no === null || no === undefined ? '' : String(no);
+  if (!/^\d{6,}$/.test(s)) return null;
+  return `${s.slice(0, 2)}•••${s.slice(-3)}`;
+}
 
 /**
  * ONE_ACCOUNT_PER_DEVICE, inside the transaction that would make a new account: 409 when a live account that can
  * still sign in (by Google, by Apple, by e-mail, or by phone while PHONE_SIGN_IN is on) has used one of these devices. A
  * development account alone does not count: its device key is lost with a reinstall, and test servers only.
  * The devices stay locked until the new account's device row is written, so two sign-ups at once can't both pass.
+ * The refusal carries `refusal` (not sent): the caller records it once the transaction is rolled back (noteRefusal).
  */
-async function refuseSecondAccount(c, dev, message) {
+async function refuseSecondAccount(c, dev, tried) {
   if (!ONE_ACCOUNT_PER_DEVICE || !dev) return;
   for (const id of [...new Set(dev.matched)].sort((a, b) => a - b)) await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`device_account:${id}`]);
   const r = await c.query(
@@ -288,7 +300,7 @@ async function refuseSecondAccount(c, dev, message) {
        SELECT EXISTS (SELECT 1 FROM auth_identities i WHERE i.user_id = u.id AND i.provider = 'google') AS google,
               EXISTS (SELECT 1 FROM auth_identities i WHERE i.user_id = u.id AND i.provider = 'apple') AS apple,
               EXISTS (SELECT 1 FROM auth_identities i WHERE i.user_id = u.id AND i.provider = 'email') AS email,
-              $2::boolean AND u.phone IS NOT NULL AS phone, a.last_seen_at
+              $2::boolean AND u.phone IS NOT NULL AS phone, a.last_seen_at, u.id, u.public_no
          FROM device_accounts a JOIN users u ON u.id = a.user_id
         WHERE a.device_id = ANY($1::bigint[]) AND u.deleted_at IS NULL) x
       WHERE google OR apple OR email OR phone
@@ -296,7 +308,30 @@ async function refuseSecondAccount(c, dev, message) {
     [dev.matched, PHONE_SIGN_IN],
   );
   const o = r.rows[0];
-  if (o) throw Object.assign(new HttpError(409, message), { extra: { code: 'device_has_account', method: o.google ? 'google' : o.apple ? 'apple' : o.email ? 'email' : 'phone' } });
+  if (!o) return;
+  const method = o.google ? 'google' : o.apple ? 'apple' : o.email ? 'email' : 'phone';
+  const maskedId = maskedPublicNo(o.public_no);
+  const e = new HttpError(409, DEVICE_HAS_ACCOUNT[tried](maskedId ? ` (ID: ${maskedId})` : ''));
+  e.extra = { code: 'device_has_account', method, ...(maskedId ? { maskedId } : {}) };
+  Object.defineProperty(e, 'refusal', { value: { device: dev.id, user: o.id, tried, method, app: dev.app ?? null, platform: dev.platform ?? null } });
+  throw e;
+}
+
+/**
+ * Records a refused second account (refuseSecondAccount) after its transaction rolled back, on its own: at most one
+ * row a minute for the same device and account, so tapping again and again adds nothing. Never fails the answer.
+ */
+async function noteRefusal(e) {
+  const x = e?.refusal;
+  if (!x) return;
+  await db
+    .query(
+      `INSERT INTO device_signup_refusals (device_id, existing_user_id, method_tried, existing_method, app_version, platform)
+       SELECT $1, $2, $3, $4, $5, $6
+        WHERE NOT EXISTS (SELECT 1 FROM device_signup_refusals WHERE device_id = $1 AND existing_user_id = $2 AND created_at > now() - interval '1 minute')`,
+      [x.device, x.user, x.tried, x.method, x.app ? String(x.app).slice(0, 30) : null, x.platform],
+    )
+    .catch((err) => console.error('signup refusal', err.message));
 }
 /** The new account's device row, in the same transaction (signedIn's linkDevice then only refreshes it). */
 const claimDevice = (c, dev, uid) =>
@@ -586,7 +621,7 @@ async function accountFor(phone, name, dev, deviceKey, retried = false) {
       // The store reviewers' number is exempt: a reviewer's test phone may already have an account.
       if (!isReview('sms', phone)) {
         if (ONE_ACCOUNT_PER_DEVICE && !dev) throw new HttpError(400, 'Bu cihaz tanınamadı; uygulamayı güncelleyip tekrar dene');
-        await refuseSecondAccount(c, dev, DEVICE_HAS_ACCOUNT.phone);
+        await refuseSecondAccount(c, dev, 'phone');
       }
       const u = (await c.query('INSERT INTO users (name, phone) VALUES ($1, $2) RETURNING *', [n.name || 'Yeni üye', phone])).rows[0];
       await claimDevice(c, dev, u.id);
@@ -596,6 +631,7 @@ async function accountFor(phone, name, dev, deviceKey, retried = false) {
     return out;
   } catch (e) {
     // The same number verified twice at once: the other request created it. Look again.
+    await noteRefusal(e);
     if (e.code !== '23505' || retried) throw e;
     return accountFor(phone, name, dev, deviceKey, true);
   }
@@ -673,7 +709,7 @@ async function accountForEmail(email, dev, deviceKey, retried = false) {
       // The store reviewers' address is exempt: a reviewer's test phone may already have an account.
       if (!isReview('email', email)) {
         if (ONE_ACCOUNT_PER_DEVICE && !dev) throw new HttpError(400, 'Bu cihaz tanınamadı; uygulamayı güncelleyip tekrar dene');
-        await refuseSecondAccount(c, dev, DEVICE_HAS_ACCOUNT.email);
+        await refuseSecondAccount(c, dev, 'email');
       }
       const u = (await c.query("INSERT INTO users (name) VALUES ('Yeni üye') RETURNING *")).rows[0];
       await c.query(link, [email, u.id]);
@@ -682,6 +718,7 @@ async function accountForEmail(email, dev, deviceKey, retried = false) {
     });
   } catch (e) {
     // The same address verified twice at once, or the account was linked meanwhile: look again.
+    await noteRefusal(e);
     if (e.code !== '23505' || retried) throw e;
     return accountForEmail(email, dev, deviceKey, true);
   }
@@ -713,7 +750,7 @@ async function accountForGoogle(g, dev, deviceKey, retried = false) {
         const e = await c.query("SELECT 1 FROM auth_identities i JOIN users u ON u.id = i.user_id WHERE i.provider = 'email' AND i.subject = $1 AND u.deleted_at IS NULL", [email]);
         if (e.rowCount) throw Object.assign(new HttpError(409, 'Bu adresle e-posta koduyla giriş yapan bir hesap var. E-posta koduyla giriş yap.'), { extra: { code: 'use_email' } });
       }
-      await refuseSecondAccount(c, dev, DEVICE_HAS_ACCOUNT.google);
+      await refuseSecondAccount(c, dev, 'google');
       const u = (await c.query('INSERT INTO users (name) VALUES ($1) RETURNING *', [n.name || 'Yeni üye'])).rows[0];
       await c.query(link, [g.sub, u.id, g.email]);
       await claimDevice(c, dev, u.id);
@@ -723,6 +760,7 @@ async function accountForGoogle(g, dev, deviceKey, retried = false) {
     return out;
   } catch (e) {
     // The same Google account signed in twice at once, or the device account was linked meanwhile: look again.
+    await noteRefusal(e);
     if (e.code !== '23505' || retried) throw e;
     return accountForGoogle(g, dev, deviceKey, true);
   }
@@ -753,7 +791,7 @@ async function accountForApple(a, name, dev, deviceKey, retried = false) {
         const e = await c.query("SELECT 1 FROM auth_identities i JOIN users u ON u.id = i.user_id WHERE i.provider = 'email' AND i.subject = $1 AND u.deleted_at IS NULL", [email]);
         if (e.rowCount) throw Object.assign(new HttpError(409, 'Bu adresle e-posta koduyla giriş yapan bir hesap var. E-posta koduyla giriş yap.'), { extra: { code: 'use_email' } });
       }
-      await refuseSecondAccount(c, dev, DEVICE_HAS_ACCOUNT.apple);
+      await refuseSecondAccount(c, dev, 'apple');
       const u = (await c.query('INSERT INTO users (name) VALUES ($1) RETURNING *', [n.name || 'Yeni üye'])).rows[0];
       await c.query(link, [a.sub, u.id, a.email]);
       await claimDevice(c, dev, u.id);
@@ -763,6 +801,7 @@ async function accountForApple(a, name, dev, deviceKey, retried = false) {
     return out;
   } catch (e) {
     // The same Apple account signed in twice at once, or the device account was linked meanwhile: look again.
+    await noteRefusal(e);
     if (e.code !== '23505' || retried) throw e;
     return accountForApple(a, name, dev, deviceKey, true);
   }
