@@ -17,7 +17,6 @@ import { useReport } from '@/components/report-sheet';
 import { useRoomMute } from '@/components/room/room-mute';
 import { EmojiPanel } from '@/components/EmojiPanel';
 import {
-  MusicBar,
   MusicSheet,
   PasswordGate,
   RequestsModal,
@@ -63,6 +62,7 @@ import { newDraft } from '@/lib/room-draft';
 import { insertMention, mentions, stripMentions } from '@/lib/room-mention';
 import { newCell, useCell } from '@/lib/cell';
 import { addMention, seenMentions, type MentionMark } from '@/lib/mention-chip';
+import { useMusicBar } from '@/lib/music-bar';
 import { EntryEffect, type EntryFx, type EntryShow } from '@/components/fx/entry';
 import { entryShowOfPlan } from '@/components/fx/entry-show';
 import { storeArtOf } from '@/components/StoreArt';
@@ -136,6 +136,7 @@ import { useShareTargets } from '@/lib/live/share-targets';
 import { followerInviteAt, inviteSeat as pickInviteSeat, roomShareText, serverInviteId } from '@/lib/room-social';
 import { bumpMic, crownBumpLine, crownBumpNotice, freeMic } from '@/lib/crown-seat';
 import { liveDm } from '@/lib/live/messages';
+import { FloatingMusicBar } from '@/components/room/music-float';
 import { LiveMusicSheet, useRoomMusicPlayer } from '@/components/room/room-music';
 import { DjLiveBar, DjLiveSheet } from '@/components/room/dj-live';
 import { liveDjsOf, useDjState } from '@/lib/live/dj-live';
@@ -1181,7 +1182,9 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const canControlMusic = real ? myRole !== 'member' || djIds.includes('me') : canFunctions;
   // A server room's music, as the room metadata has it, played on this phone at the room's clock.
   const liveMusic = real ? (liveState?.music ?? null) : null;
-  const nowMusic = useRoomMusicPlayer(liveMusic, real && musicEnabled && !callActive && !soundOff, musicVolume);
+  // Played on in the background only when this phone's music bar says so (lib/music-bar).
+  const musicBar = useMusicBar();
+  const nowMusic = useRoomMusicPlayer(liveMusic, real && musicEnabled && !callActive && !soundOff, musicVolume, musicBar.background);
   // Dans Pisti (docs/DANS_PISTI.md): a gift's packet moves the floor at once; the room's metadata, when it changes, is newer.
   const metaDance = liveState?.dance ?? null;
   const [giftDance, setGiftDance] = useState<{ base: Dance; dance: Dance } | null>(null);
@@ -4257,7 +4260,6 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
             onSwipe={typing || emojiOpen ? undefined : switchRoom}
             top={
               <>
-                {musicEnabled && <MusicBar music={shownMusic} canControl={canControlMusic} onOpen={() => setPanel('music')} onToggle={music$.toggle} onClose={music$.close} />}
                 {real && <DjLiveBar names={liveDjNames} me={djMe.on} onOpen={mayDj ? () => setPanel('dj') : undefined} />}
                 {session && <SessionBanner session={session} />}
                 {callActive && (
@@ -4485,6 +4487,18 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
           </View>
         </KeyboardAvoid>
       </SafeAreaView>
+      {/* Over the room, not in its flow: the mics never move when the music comes on (components/room/music-float). */}
+      {musicEnabled && (
+        <FloatingMusicBar
+          music={shownMusic}
+          canControl={canControlMusic}
+          firstTop={insets.top + headerH + 4}
+          floor={roomH ? insets.top + roomH - controlsH : win.height - insets.bottom - 64}
+          onOpen={() => setPanel('music')}
+          onToggle={music$.toggle}
+          onClose={music$.close}
+        />
+      )}
 
       <GiftSheet
         key={giftOpen ? `gift-open-${giftTo}` : 'gift-closed'}

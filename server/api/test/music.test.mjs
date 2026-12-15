@@ -4,6 +4,7 @@
 // what left a library, and goes into the LiveKit metadata. A fake LiveKit records what the API asks of it.
 import { after, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -351,6 +352,39 @@ describe('DJ ve oda müziği', () => {
     assert.equal(m.order.length, 50);
     assert.equal(listOf(m)[0], 'Güz', 'Fener ve Hasat (çalınmışlar) çıktı');
     assert.deepEqual(listOf(m).slice(-2), ['Güz', 'Hasat']);
+  });
+
+  test('oda boşalıp yeniden açılınca: müzik durur, sahibin eklediği parçalar listede kalır, başkalarınınki çıkar', async () => {
+    const owner = await signUp('Kalıcı Liste');
+    const dj = await signUp('Kalıcı Dj');
+    const room = (await ok(call('POST', '/api/rooms', { title: `Kalıcı ${rnd(2)}` }, owner.session), 'oda')).room.id;
+    await ok(call('POST', '/api/rooms/dj', { room, user: dj.user.id, dj: true }, owner.session), 'dj');
+    const a = await addTrack(owner, 'Sahibin Birincisi', 200);
+    const b = await addTrack(dj, 'Dj Parçası', 200);
+    const c = await addTrack(owner, 'Sahibin İkincisi', 200);
+    const play = (who, body) => ok(call('POST', '/api/rooms/music', { room, ...body }, who.session), body.action);
+    await play(owner, { action: 'add', tracks: [a.id] });
+    await play(dj, { action: 'add', tracks: [b.id] });
+    await play(owner, { action: 'add', tracks: [c.id] });
+    await play(owner, { action: 'repeat', mode: 'all' });
+
+    // LiveKit tells the server the voice room opened with nobody in it (a signed webhook).
+    const body = JSON.stringify({ event: 'room_started', id: `EV_${rnd(4)}`, createdAt: String(Math.floor(Date.now() / 1000)), room: { name: `oda-${room}` } });
+    const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+    const claims = { iss: 'testkey', exp: Math.floor(Date.now() / 1000) + 60, sha256: crypto.createHash('sha256').update(body).digest('base64') };
+    const hp = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64(claims)}`;
+    const sig = crypto.createHmac('sha256', 'testsecret').update(hp).digest('base64url');
+    await ok(call('POST', '/api/livekit/webhook', body, null, { authorization: `${hp}.${sig}`, 'content-type': 'application/webhook+json' }), 'webhook');
+
+    const m = await read(room, owner);
+    assert.deepEqual(m.tracks, [], 'hiçbir şey çalmaz');
+    assert.equal(m.startedAt, null);
+    assert.deepEqual(listOf(m), ['Sahibin Birincisi', 'Sahibin İkincisi'], 'sahibin listesi sırasıyla kalır');
+    assert.equal(m.repeat, 'all', 'tekrar ayarı kalır');
+    // The owner presses play: the list starts from the top; the DJ's track is still in the DJ's own library.
+    const on = (await play(owner, { action: 'resume' })).music;
+    assert.deepEqual(titles(on.tracks), ['Sahibin Birincisi', 'Sahibin İkincisi']);
+    assert.ok((await ok(call('GET', '/api/music', null, dj.session), 'dj kütüphanesi')).tracks.some((t) => t.id === b.id), 'DJ’in kütüphanesi yerinde');
   });
 
   test('sanatçı adı kütüphanede ve odada; parçanın sonunda oda bilgisi yeniden yazılır', async () => {

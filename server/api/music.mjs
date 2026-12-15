@@ -38,7 +38,8 @@
 //   and walk it on the clock, so they keep playing what everyone else hears. order: every row's key in list
 //   order; others: the rows that are not in tracks. It also goes into the LiveKit room metadata (rooms.mjs
 //   pushRoomMeta), so every phone in the room follows a change at once. When LiveKit opens the room again
-//   (someone joins it empty), the list starts empty.
+//   (someone joins it empty), nothing plays and only the rows the room's owner added stay on the list
+//   (clearRoomMusic).
 //
 // A library is for people who can play somewhere: the owner of a room, or an admin or DJ of one (media.mjs asks
 // mayKeepMusic before it hands out an upload address). What people add comes from their own phone; the ready-made
@@ -220,12 +221,23 @@ export async function roomMusic(roomId) {
   return view(s);
 }
 
-/** LiveKit opened the room again (nobody was in it): its music starts from nothing. */
+/**
+ * LiveKit opened the room again (nobody was in it): the music is stopped and the rows other people added leave the
+ * list (an admin's or DJ's tracks were for their session), with the floor's ready-made song. The rows the room's
+ * owner added stay, in their order: the owner found their list empty every day and had to add it all again.
+ */
 export async function clearRoomMusic(roomId) {
   clearTimeout(ends.get(roomId));
   ends.delete(roomId);
-  await db.query('DELETE FROM room_music_queue WHERE room_id = $1', [roomId]);
-  await db.query('UPDATE rooms SET music_current = NULL, music_started_at = NULL, music_paused_at = NULL WHERE id = $1', [roomId]);
+  await tx(async (c) => {
+    const r = await c.query('UPDATE rooms SET music_current = NULL, music_started_at = NULL, music_paused_at = NULL WHERE id = $1 RETURNING owner', [roomId]);
+    if (!r.rowCount) return;
+    await c.query(
+      `DELETE FROM room_music_queue q USING music_tracks t
+        WHERE q.room_id = $1 AND t.id = q.track_id AND (q.added_by IS DISTINCT FROM $2 OR t.owner IS NULL OR t.removed_at IS NOT NULL)`,
+      [roomId, r.rows[0].owner],
+    );
+  });
 }
 
 /**

@@ -10,7 +10,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
 import * as DocumentPicker from 'expo-document-picker';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, AppState, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { KeyboardAvoid } from '@/components/keyboard-avoid';
@@ -90,9 +90,15 @@ export function heardAt(key: string): number | null {
  * Plays the room's music on this phone at the point the room's clock gives (`enabled` off or volume 0: silent
  * here only, and no file is loaded). Answers what plays now. It is read again when the track ends, every 10 s (the
  * player is kept on the room's clock then) and when the music comes on here. Never each second: the whole room redraws
- * with each read, and the bar (MusicBar) and the music sheet count the seconds themselves.
+ * with each read, and the bar (components/room/music-float) and the music sheet count the seconds themselves.
+ *
+ * `background`: the music goes on while the app is in the background (the bar's headset button, lib/music-bar).
+ * Without it the music is silent here from the moment the app leaves the screen and comes back at the room's point
+ * when it returns. expo-audio pauses every player of ours as the app leaves the screen (its audio mode is set once
+ * with shouldPlayInBackground off, lib/audio-mode, and is never set again under a room: that would take the voices out
+ * of call mode), so the music's player is started again just after. The room's voices are not touched either way.
  */
-export function useRoomMusicPlayer(music: RoomMusic | null, enabled: boolean, volume: number) {
+export function useRoomMusicPlayer(music: RoomMusic | null, enabled: boolean, volume: number, background = false) {
   const [tick, setTick] = useState(0);
   const active = !!music && music.tracks.length > 0 && music.startedAt !== null;
   useEffect(() => {
@@ -100,7 +106,13 @@ export function useRoomMusicPlayer(music: RoomMusic | null, enabled: boolean, vo
     const t = setTimeout(() => setTick((n) => n + 1), clockReadIn(playingNow(music)));
     return () => clearTimeout(t);
   }, [active, music, tick]);
-  const on = enabled && volume > 0;
+  // On the screen ("inactive" too: a pulled-down shade or an incoming call's banner), or in the background.
+  const [front, setFront] = useState(AppState.currentState !== 'background');
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (st) => setFront(st !== 'background'));
+    return () => sub.remove();
+  }, []);
+  const on = enabled && volume > 0 && (front || background);
   // Music coming on here (the sheet's volume, a call ending) reads the clock at once: the player starts at the read's
   // point, and the last read can be 10 s old.
   const [wasOn, setWasOn] = useState(on);
@@ -161,6 +173,20 @@ export function useRoomMusicPlayer(music: RoomMusic | null, enabled: boolean, vo
     if (!p || !np || !key || np.paused || loaded.current !== np.track.key || !p.isLoaded || p.isBuffering) return;
     if (roundOff(p.currentTime, np.position, np.track.bpm !== undefined ? np.track.seconds : 0) > 2.5) void p.seekTo(np.position).catch(() => {});
   }, [np, key]);
+
+  // Into the background with the music kept on: expo-audio has just paused it (above); started again on the room's
+  // point, twice in case its pause came after the first.
+  useEffect(() => {
+    if (front || !background) return;
+    const again = () => {
+      const p = player.current;
+      const n = at.current;
+      if (!p || !n || n.paused || loaded.current !== n.track.key || p.playing) return;
+      p.play();
+    };
+    const ts = [setTimeout(again, 400), setTimeout(again, 1500)];
+    return () => ts.forEach(clearTimeout);
+  }, [front, background]);
 
   // The Sahne dancers' beat (lib/live/beat): the playlist's loudness, read while someone dances. Android reads it only
   // with the mic permission (else nothing comes and they keep their own time).
