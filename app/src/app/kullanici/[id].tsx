@@ -590,7 +590,7 @@ function UserProfile() {
   // Mine names my server id, so the other phone opens me and not itself; the demo's own profile has no link to give.
   const shareProfile = () => {
     if (isMe && !serverId) return showAlert('Profili paylaş', 'Profil bağlantısı canlı sunucuda çalışır.');
-    shareLink(isMe ? `${user.name} Similar Club'da, profilime göz at!` : `${user.name} Similar Club'da, profiline göz at!`, `kullanici/${isMe ? serverId : user.id}`);
+    shareLink(isMe ? `${user.name} Similar Club'da, profilime göz at!` : `${user.name} Similar Club'da, profiline göz at!`, publicId ? `Similar Club ID: ${publicId}` : null);
   };
   /** Live mode: takes a photo out of my album on the server (its file goes too). */
   const removeFromAlbum = (photoId: number) =>

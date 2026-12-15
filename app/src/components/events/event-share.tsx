@@ -14,7 +14,7 @@ import { Avatar } from '@/components/ui';
 import { USERS, isServerId, userById } from '@/data/mock';
 import { showAlert } from '@/lib/alert';
 import * as api from '@/lib/api';
-import { eventMessageText, eventPath, eventShareText } from '@/lib/events';
+import { eventMessageText, eventShareText } from '@/lib/events';
 import { shareLink } from '@/lib/links';
 import { liveMode } from '@/lib/live';
 import { liveDm } from '@/lib/live/messages';
@@ -70,7 +70,7 @@ export function EventShareSheet({ e, onClose }: { e: api.EventItem; onClose: () 
               <Ionicons name="close" size={22} color={colors.textDim} />
             </Pressable>
           </View>
-          <Pressable onPress={() => shareLink(eventShareText(e), eventPath(e.id))} style={styles.external} accessibilityRole="button">
+          <Pressable onPress={() => shareLink(eventShareText(e))} style={styles.external} accessibilityRole="button">
             <Ionicons name="share-social-outline" size={20} color={colors.primaryText} />
             <View style={{ flex: 1 }}>
               <Text style={styles.name}>Diğer uygulamalarla paylaş</Text>

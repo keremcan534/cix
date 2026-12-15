@@ -3529,7 +3529,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
 
   // Paylaş: in-app friends (people I follow or message), as a chat card that opens the room.
   const shareRoom = () => setPanel('invite');
-  const shareExternal = () => shareLink(`Similar Club'da "${title}" odasına gel! 🎙️ Şu an ${listeners} kişi dinliyor.`, `oda/${id}`);
+  const shareExternal = () => shareLink(`Similar Club'da "${title}" odasına gel! 🎙️ Şu an ${listeners} kişi dinliyor.`, `Oda ID: ${roomIdText({ id, code: serverRoomCode(id) })}`);
   // A server room: the real people I follow or write to (never sample people); the share goes as a direct message.
   // The people I last wrote with come first ("Son mesajlaştıkların"), then the rest of my chats and follows.
   const shareIds = shareFriendIds(conversations, following, (uid) => !blocked.has(uid) && (real ? isServerId(uid) : USERS.some((u) => u.id === uid)));

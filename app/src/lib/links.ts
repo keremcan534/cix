@@ -1,14 +1,14 @@
-// Links people can send each other. The app link opens the installed app (scheme in app.json);
-// the web link opens the preview build for people who don't have the app yet.
+// What a person sends out of the app (WhatsApp and the rest) when they share a profile, a room or an event.
+// Owners, 15 Dec 2026: a shared profile carried the account's server id (a long UUID) and the old preview site's
+// github.io address; neither may ever leave the app again. A share now says only the public number people search
+// the app with (the 8-digit ID, a room's owner's ID) and the official site, where the app is downloaded.
 import { Share } from 'react-native';
 
-const SCHEME = 'similarclub://';
-const WEB = 'https://keremcan534.github.io/cix/';
+import { shareText } from '@/lib/share-text';
 
-export const appLink = (path: string) => `${SCHEME}${path}`;
-export const webLink = (path: string) => `${WEB}${path}`;
+export { SITE, shareText } from '@/lib/share-text';
 
-/** Opens the system share sheet with both links under the message. */
-export function shareLink(message: string, path: string) {
-  Share.share({ message: `${message}\n\nUygulamada aç: ${appLink(path)}\nTarayıcıda aç: ${webLink(path)}` }).catch(() => {});
+/** Opens the system share sheet with the message, its public ID line and the site. */
+export function shareLink(message: string, idLine?: string | null) {
+  Share.share({ message: shareText(message, idLine) }).catch(() => {});
 }
