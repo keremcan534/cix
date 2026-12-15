@@ -105,7 +105,7 @@ describe('Sıralama › Odalar', () => {
 
   test('dönem yokken boş dönem şeridi de çizilmez', () => {
     const src = readFileSync(new URL('../src/app/siralama.tsx', import.meta.url), 'utf8');
-    assert.match(src, /\{showsPeriods\(live, board\) && \(\s*<View style=\{styles\.periods\}>/);
+    assert.match(src, /\{showsPeriods\(live, board\)(?: && !\(board === 'aile' && unit === 'coin'\))? && \(\s*<View style=\{styles\.periods\}>/);
   });
 
   test('diğer panolar ve demo dönemli kalır', () => {
