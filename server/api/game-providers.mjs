@@ -4,6 +4,7 @@
 //
 //   GET  /api/games                        → { games: [{ id, name, icon, category, provider, orientation, chance, money,
 //                                              needLevel, locked }], gameCoins, coins }
+//   GET  /api/games/wins                   → { wins: [{ name, game, icon, coins, at }] }   Oyun merkezi's winners line
 //   POST /api/games/launch { game }        → { url, expiresAt, orientation }
 //   POST /api/games/wallet/<provider>      the provider's server, signed (X-Timestamp, X-Signature):
 //                                          { action, token, txId?, roundId?, amount?, refTxId? } → { ok, balance, currency, … }
@@ -72,7 +73,7 @@ import { charmLevel, wealthLevel } from './levels.mjs';
 import { panelDetail } from './panel.mjs';
 import { LOCK_HOURS, charmPoints, creditCoins, paidCoins, spendCoins } from './wallet.mjs';
 import { wealthPoints } from './wealth-points.mjs';
-import { announceGameWin } from './win-news.mjs';
+import { announceGameWin, recentGameWins } from './win-news.mjs';
 
 /** Where a provider's server calls: this, then its id. */
 export const GAME_WALLET_PATH = '/api/games/wallet/';
@@ -605,6 +606,16 @@ export const gameProviderRoutes = {
    * are off (games_on). needLevel: the Cömertlik level every game needs (games_min_wealth); locked: this account is
    * below it (an approved agency's owner never is).
    */
+  /**
+   * Oyun merkezi's winners line (win-news.mjs recentGameWins): { wins: [{ name (null: hidden), game, icon, coins, at }] };
+   * empty while the games are off or not shown to this account.
+   */
+  async 'GET /api/games/wins'(req) {
+    const me = await auth(req);
+    if (!gamesOn() || !(await levelOk(me))) return { wins: [] };
+    return { wins: await recentGameWins(me.id) };
+  },
+
   async 'GET /api/games'(req) {
     const me = await auth(req);
     const rows = gamesOn() ? (await db.query(`${GAME_SELECT} WHERE g.status <> 'off' AND p.status <> 'off' ORDER BY g.sort, g.name, g.id`)).rows.filter((g) => playable(g, me)) : [];

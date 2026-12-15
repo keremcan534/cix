@@ -1593,6 +1593,8 @@ export const redeemInvite = (code: string) => call<{ mine: MyInvite }>('POST', '
 // API oyunları (server/api/game-providers.mjs), only while the server has them on (GET /api/config `games`): the
 // games providers play by API, read with lib/api-games-core.
 export const apiGames = () => call<unknown>('GET', '/api/games');
+/** Oyun merkezi's winners line: the game wins of the last 24 hours that were announced (GET /api/games/wins). */
+export const apiGameWins = () => call<unknown>('GET', '/api/games/wins');
 /** A session for one game: the address its web view opens (POST /api/games/launch). 409 off or closed, 403 locked. */
 export const apiGameLaunch = (game: string) => call<unknown>('POST', '/api/games/launch', { game });
 /** Sıralama › Oda XP (server/api/room-xp.mjs): open rooms by the room XP their gifts earned in the period. */

@@ -500,6 +500,17 @@ describe('API oyunları sunucuda', () => {
       await wok(wallet(P, secret, { action: 'debit', token: t, txId: 'wn-d4', roundId: 'wn-r4', amount: 100 }));
       await wok(wallet(P, secret, { action: 'credit', token: t, txId: 'wn-c4', roundId: 'wn-r4', amount: 900 }));
       assert.deepEqual(await line.wins(), [], 'test hesabı');
+      // Oyun merkezi's winners line (GET /api/games/wins): the announced ones of 24 hours, newest first; none of a Test
+      // hesabı (the list is read now); none for someone the games aren't shown to, none while game news is off.
+      const wins = async (sess) => (await ok(call('GET', '/api/games/wins', null, sess))).wins;
+      assert.deepEqual(await wins(w.session), [], 'test hesabının kazançları görünmez');
+      await setLive({ test_ids: null });
+      const got2 = await wins(w.session);
+      assert.deepEqual(got2.map((x) => [x.name, x.game, x.coins]), [['Duyurulu Oyuncu', 'Yıldız Slot', 900], ['Duyurulu Oyuncu', 'Yıldız Slot', 900], ['Duyurulu Oyuncu', 'Yıldız Slot', 600]]);
+      assert.equal(got2[0].icon, 'https://cdn.example.com/star.png');
+      assert.deepEqual(await wins(watcher.session), [], 'oyunlar gösterilmeyene boş');
+      await setLive({ win_news_games_on: 0 });
+      assert.deepEqual(await wins(w.session), [], 'oyun duyurusu kapalıyken boş');
     } finally {
       await setLive({ test_ids: null, win_news_games_min_coins: null, win_news_games_on: null });
       line.close();

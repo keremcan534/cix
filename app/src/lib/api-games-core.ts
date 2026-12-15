@@ -72,6 +72,24 @@ export function parseApiGames(v: unknown): ApiGames {
   return { games, gameCoins: whole(r.gameCoins), coins: whole(r.coins) };
 }
 
+/** One line of Oyun merkezi's winners (GET /api/games/wins): `name` null when they hide it from announcements. */
+export type ApiWin = { name: string | null; game: string; icon: string | null; coins: number };
+
+/** GET /api/games/wins as shown: unreadable rows left out, at most 20. */
+export function parseGameWins(v: unknown): ApiWin[] {
+  const r = obj(v);
+  if (!r || !Array.isArray(r.wins)) return [];
+  const out: ApiWin[] = [];
+  for (const x of r.wins.slice(0, 20)) {
+    const w = obj(x);
+    const game = w && str(w.game, 40);
+    const coins = w && whole(w.coins);
+    if (!w || !game || !coins) continue;
+    out.push({ name: str(w.name, 40), game, icon: safeUrl(w.icon, 1000), coins });
+  }
+  return out;
+}
+
 /** POST /api/games/launch: the address to open, or null when the answer can't be opened safely. */
 export function parseApiLaunch(v: unknown): ApiLaunch | null {
   const r = obj(v);
