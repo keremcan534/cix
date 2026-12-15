@@ -23,7 +23,6 @@ import {
   MIC_COUNT_OPTIONS,
   ROOM_THEMES,
   ROOM_TYPES,
-  adminCapacity,
   roomIdText,
   roomThemeInfo,
   type RoomTheme,
@@ -34,7 +33,7 @@ import { RULES, pct } from '@/data/rules';
 import { useCell, type ReadCell } from '@/lib/cell';
 import { sheetClosed } from '@/lib/closed-sheet';
 import { showAlert } from '@/lib/alert';
-import { liveBossMinLevel, liveMemberLimit, liveMicMinLevel } from '@/lib/live/catalog-live';
+import { liveBossMinLevel, liveMemberLimit, liveMicMinLevel, liveStaffCapText, liveStaffLimit } from '@/lib/live/catalog-live';
 import { roomLevelProgress } from '@/lib/room-level-perks';
 import { roomTableOf } from '@/lib/levels-live-core';
 import { useLevels } from '@/lib/live/levels-live';
@@ -1023,7 +1022,7 @@ export function RoomSettingsScreen({
             locked={ownerLock}
           />
           <Row label="Oda işlevlerini yönet" value={who[room.manageFunctions]} onPress={() => setPicker('manageFunctions')} locked={ownerLock} />
-          {!live && <Row label={`Oda yöneticileri`} value={`${room.adminIds.length}/${adminCapacity(level)}`} onPress={() => setPicker('admins')} />}
+          {!live && <Row label="Oda yetkilileri" value={`${room.adminIds.length + 1}/${liveStaffLimit(level)}`} onPress={() => setPicker('admins')} />}
           <Row label="Katılımcı limiti" value={`${room.limit.toLocaleString('tr-TR')} kişi`} onPress={() => setPicker('limit')} locked={ownerLock} />
 
           <Section title="Gizlilik & Güvenlik" />
@@ -1185,7 +1184,8 @@ export function RoomSettingsScreen({
         <Text style={styles.dim}>Koltuktaki birine dokunup &quot;Kara listeye ekle&quot; diyerek kalıcı olarak engelleyebilirsin.</Text>
       </BottomSheet>
 
-      <BottomSheet visible={picker === 'admins'} onClose={close} title={`Oda yöneticileri (${room.adminIds.length}/${adminCapacity(level)})`}>
+      <BottomSheet visible={picker === 'admins'} onClose={close} title={`Oda yetkilileri (${room.adminIds.length + 1}/${liveStaffLimit(level)})`}>
+        <Text style={styles.dim}>{liveStaffCapText(level)}. Sayıya sen de dahilsin.</Text>
         {room.adminIds.length === 0 && <Text style={styles.dim}>Koltuktaki birine dokunup &quot;Yönetici yap&quot; diyebilirsin.</Text>}
         {room.adminIds.map((id) => (
           <View key={id} style={styles.listRow}>

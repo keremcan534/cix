@@ -593,23 +593,24 @@ export const FREE_PACK_IDS = STICKER_PACKS.filter((p) => !p.price && !p.minVip).
 export const STANDARD_MICS = 10;
 export const AGENCY_MICS = 15;
 export const ROOM_XP_THRESHOLDS = [0, 5_000, 10_000, 25_000, 62_500, 187_500, 562_500, 1_687_500, 5_062_500, 17_718_750, 62_015_625, 217_054_688, 759_691_406, 2_658_919_922, 9_306_219_727];
-// Per-level limits and rewards (update doc §1.1–1.2). All values are admin-configurable defaults.
-export const ROOM_LIMITS: { rooms: number; members: number; admins: number; djs: number }[] = [
-  { rooms: 50, members: 50, admins: 5, djs: 3 },
-  { rooms: 100, members: 100, admins: 5, djs: 3 },
-  { rooms: 200, members: 200, admins: 5, djs: 3 },
-  { rooms: 200, members: 300, admins: 5, djs: 3 },
-  { rooms: 200, members: 500, admins: 5, djs: 3 },
-  { rooms: 400, members: 600, admins: 7, djs: 4 },
-  { rooms: 600, members: 800, admins: 9, djs: 5 },
-  { rooms: 1_000, members: 1_200, admins: 12, djs: 7 },
-  { rooms: 1_000, members: 1_350, admins: 13, djs: 8 },
-  { rooms: 1_000, members: 1_500, admins: 15, djs: 9 },
-  { rooms: 1_250, members: 1_750, admins: 17, djs: 10 },
-  { rooms: 1_500, members: 2_000, admins: 20, djs: 12 },
-  { rooms: 1_750, members: 2_500, admins: 23, djs: 14 },
-  { rooms: 2_000, members: 3_000, admins: 27, djs: 16 },
-  { rooms: 2_500, members: 5_000, admins: 30, djs: 18 },
+// Per-level limits and rewards (update doc §1.1–1.2). `staff`: everyone who runs the room, the owner and at most
+// SUPER_ADMIN_CAP Süper Yönetici included (owners, 15 Dec 2026; server/api/room-rules.mjs ROOM_STAFF_CAPS).
+export const ROOM_LIMITS: { rooms: number; members: number; staff: number; djs: number }[] = [
+  { rooms: 50, members: 50, staff: 3, djs: 3 },
+  { rooms: 100, members: 100, staff: 4, djs: 3 },
+  { rooms: 200, members: 200, staff: 5, djs: 3 },
+  { rooms: 200, members: 300, staff: 6, djs: 3 },
+  { rooms: 200, members: 500, staff: 7, djs: 3 },
+  { rooms: 400, members: 600, staff: 8, djs: 4 },
+  { rooms: 600, members: 800, staff: 9, djs: 5 },
+  { rooms: 1_000, members: 1_200, staff: 10, djs: 7 },
+  { rooms: 1_000, members: 1_350, staff: 11, djs: 8 },
+  { rooms: 1_000, members: 1_500, staff: 12, djs: 9 },
+  { rooms: 1_250, members: 1_750, staff: 13, djs: 10 },
+  { rooms: 1_500, members: 2_000, staff: 14, djs: 12 },
+  { rooms: 1_750, members: 2_500, staff: 15, djs: 14 },
+  { rooms: 2_000, members: 3_000, staff: 16, djs: 16 },
+  { rooms: 2_500, members: 5_000, staff: 20, djs: 18 },
 ];
 export const memberLimit = (level: number) => ROOM_LIMITS[level - 1].members;
 export const ROOM_LEVEL_ICONS = ['🥉', '🥉', '🥈', '🥈', '🥇', '🥇', '🏅', '🏅', '🎖️', '💜', '💜', '💎', '💎', '👑', '🔱'];
@@ -633,7 +634,15 @@ export const roomLevel = (xp: number) => {
 /** Mic seats (including the host seat). Absolute max 15. */
 export const micCapacity = (agencyRoom: boolean, level: number) =>
   agencyRoom ? AGENCY_MICS : Math.min(15, STANDARD_MICS + (level >= 8 ? 2 : 0) + (level >= 15 ? 3 : 0));
-export const adminCapacity = (level: number) => ROOM_LIMITS[level - 1].admins;
+/** Süper Yönetici a room may have, at every level, inside its staff (server/api/room-rules.mjs SUPER_CAP). */
+export const SUPER_ADMIN_CAP = 1;
+/** Everyone who may run a room of `level`, the owner counted (Lv.1 3 … Lv.15 20). */
+export const staffCapacity = (level: number) => ROOM_LIMITS[Math.min(Math.max(level, 1), ROOM_LIMITS.length) - 1].staff;
+/** Admins (Yönetici and Süper Yönetici, the owner is not one) a room of `level` may have. */
+export const adminCapacity = (level: number) => staffCapacity(level) - 1;
+/** "Lv.1 odada en fazla 3 yetkili olabilir: sen, 1 Süper Yönetici ve 1 Yönetici" (as the server's refusal says it). */
+export const staffCapText = (level: number, staff = staffCapacity(level), supers = SUPER_ADMIN_CAP) =>
+  `Lv.${level} odada en fazla ${staff} yetkili olabilir: sen, ${supers} Süper Yönetici ve ${Math.max(0, staff - 1 - supers)} Yönetici`;
 /** DJs (only the room's music, nothing else): 3, rising at the admins' rate (server/api/music.mjs DJ_LIMITS). */
 export const djCapacity = (level: number) => ROOM_LIMITS[level - 1].djs;
 // Room settings gates ("Oda Ayarları").

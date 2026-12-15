@@ -102,7 +102,7 @@ import { BOND_KINDS, bondTint, bubbleBondOf, jointEntries, roomBondKey, type Bon
 import { liveRequestBond } from '@/lib/live/bonds';
 import { Avatar } from '@/components/ui';
 import { AGENCIES } from '@/data/agency';
-import { COSMETICS, MUSIC_CATALOG, STANDARD_EMOJI, adminCapacity, cosmeticById, djCapacity, micCapacity, roomIdText, roomLevel, type RoomTheme, type Track } from '@/data/catalog';
+import { COSMETICS, MUSIC_CATALOG, STANDARD_EMOJI, cosmeticById, djCapacity, micCapacity, roomIdText, roomLevel, type RoomTheme, type Track } from '@/data/catalog';
 import { FAMILIES, INCOMING_GIFT_POOL, vipTier } from '@/data/economy';
 import { GATES, nobleInfo } from '@/data/status';
 import { RULES } from '@/data/rules';
@@ -112,7 +112,7 @@ import { roomPassword } from '@/lib/live/room-password';
 import * as api from '@/lib/api';
 import { isLiveRoom, isLockedRoom, isMarkRefusal, liveGift, liveMode, liveRoomAnimation, message as errorText, myServerId, putRoomAnswer, refreshServerRoom, rememberUser, serverRoomsNow, toLocal, toServer, updateServerRoom, useServerRoomRow } from '@/lib/live';
 import { liveBackpackGift } from '@/lib/live/backpack';
-import { giftById, liveBossMinLevel, liveMemberLimit, refreshLiveCatalog, useLiveCatalog } from '@/lib/live/catalog-live';
+import { giftById, liveAdminLimit, liveBossMinLevel, liveMemberLimit, liveStaffCapText, liveStaffLimit, liveSuperCap, refreshLiveCatalog, useLiveCatalog } from '@/lib/live/catalog-live';
 import { levelUpText } from '@/lib/room-level-perks';
 import { liveRoomLevelRules } from '@/lib/room-level-live';
 import { isStageSticker, liveSticker, stageStayOf } from '@/lib/live/emoji-live';
@@ -2669,6 +2669,14 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       })),
     });
   };
+  // One Süper Yönetici per room (owners, 15 Dec 2026; the server refuses a second): while someone else holds the rank
+  // the button stays and says why instead of asking the server.
+  const superTakenBy = (uid: string) => {
+    const others = superIds.filter((x) => x !== uid);
+    return others.length >= liveSuperCap() ? (others[0] ?? null) : null;
+  };
+  const superFull = (holder: string) =>
+    showAlert('Süper Yönetici dolu', `Bu odada zaten bir Süper Yönetici var (${userById(holder).name}); önce onu Yönetici yap. Her odada en çok ${liveSuperCap()} Süper Yönetici olabilir.`);
   // Server room: the admins and their rank, as the server lists them. The owner changes a rank or takes it away.
   const openAdmins = () => {
     setPanel(null);
@@ -2685,6 +2693,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
           if (myRank !== 3 || !target) return;
           const name = userById(uid).name;
           const isSuper = superIds.includes(uid);
+          const holder = isSuper ? null : superTakenBy(uid);
           // ActionSheet calls onClose (back to the settings) and then this: the person's sheet replaces the list
           // instead, and closing it goes back to the settings.
           setPanel(null);
@@ -2693,14 +2702,16 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
             title: label(uid),
             options: [
               {
-                label: isSuper ? 'Süper Yöneticilikten al' : 'Süper Yönetici yap',
+                label: isSuper ? 'Süper Yöneticilikten al' : holder ? 'Süper Yönetici yap (odada var)' : 'Süper Yönetici yap',
                 icon: 'star-half-outline' as const,
-                onPress: () =>
-                  !offlineBlocked() &&
+                onPress: () => {
+                  if (holder) return superFull(holder);
+                  if (offlineBlocked()) return;
                   staffAction('Yetki değişmedi', () => roomSetAdmin(id, target, true, !isSuper), () => {
                     staff.reload();
                     logMod(isSuper ? 'Süper Yöneticilikten aldı' : 'Süper Yönetici yaptı', name);
-                  }),
+                  });
+                },
               },
               {
                 label: 'Yöneticilikten al',
@@ -2903,7 +2914,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
             icon: 'shield-half-outline',
             dividerBefore: true,
             onPress: () => {
-              if (!isAdmin && adminIds.length >= adminCapacity(level)) return showAlert('Yönetici kontenjanı dolu', `Lv.${level} odada en fazla ${adminCapacity(level)} yönetici olabilir.`);
+              if (!isAdmin && adminIds.length >= liveAdminLimit(level)) return showAlert('Yetkili kontenjanı dolu', `${liveStaffCapText(level)}. Oda seviyesi arttıkça yer açılır.`);
               const done = () => {
                 logMod(isAdmin ? 'Yöneticilikten aldı' : 'Yönetici atadı', u.name);
                 addMsg({ system: true, text: isAdmin ? `${u.name} artık yönetici değil` : `🛡️ ${u.name} oda yöneticisi oldu` });
@@ -2924,11 +2935,13 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
             ? [
                 {
                   key: 'super',
-                  label: superIds.includes(uid) ? 'Süper Yöneticilikten al' : 'Süper Yönetici yap',
+                  label: superIds.includes(uid) ? 'Süper Yöneticilikten al' : superTakenBy(uid) ? 'Süper Yönetici yap (odada var)' : 'Süper Yönetici yap',
                   icon: 'star-half-outline' as const,
                   onPress: () => {
-                    if (offlineBlocked()) return;
                     const on = !superIds.includes(uid);
+                    const holder = on ? superTakenBy(uid) : null;
+                    if (holder) return superFull(holder);
+                    if (offlineBlocked()) return;
                     staffAction('Yetki değişmedi', () => roomSetAdmin(id, target, true, on), () => {
                       staff.reload();
                       logMod(on ? 'Süper Yönetici yaptı' : 'Süper Yöneticilikten aldı', u.name);
@@ -3720,7 +3733,14 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
               ...(real
                 ? [
                     { key: 'bans', label: 'Giriş yasakları', value: String(staff.bans?.length ?? 0), hint: 'Odadan atılanlar ve kara liste; yasağı buradan kaldırırsın', onPress: fromSettings(openBans) },
-                    { key: 'admins', label: 'Oda yöneticileri', value: `${staff.admins.length}`, hint: 'Süper Yönetici: oda adı, bülten ve etkinlikler', onPress: fromSettings(openAdmins) },
+                    {
+                      key: 'admins',
+                      label: 'Oda yetkilileri',
+                      // The owner counts (owners, 15 Dec 2026): "2/3" in a Lv.1 room with one admin.
+                      value: `${staff.admins.length + 1}/${liveStaffLimit(level)}`,
+                      hint: `Sen dahil; en çok ${liveSuperCap()} Süper Yönetici (oda adı, bülten ve etkinlikler)`,
+                      onPress: fromSettings(openAdmins),
+                    },
                     ...(myRole === 'owner'
                       ? [
                           { key: 'djs', label: 'DJ’ler', value: `${djIds.length}/${djCapacity(level)}`, hint: 'Odada yalnızca müzik çalarlar; başka yetkileri yok', onPress: fromSettings(openDjs) },

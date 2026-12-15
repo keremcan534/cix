@@ -1,13 +1,14 @@
 // Room staff's limits on the server (rooms.mjs), not only in the app: a kick never changes a ban someone above me gave
 // (else a Yönetici re-kicks the owner's blacklist for a minute and lifts their own); an Özel oda takes members only by
 // application, so its door (members-only, or its password) can't be opened with one call; and a room has at most its
-// level's admins (Lv.1 5 … Lv.15 30, app data/catalog ROOM_LIMITS).
+// level's staff, the owner counted (Lv.1 3 … Lv.14 16, Lv.15 20, app data/catalog ROOM_LIMITS), one of them at most
+// Süper Yönetici (owners, 15 Dec 2026; migration 261 brought rooms with more down to one).
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { ROOM_ADMIN_CAPS, adminCap, joinModeOf, rulesOf } from '../room-rules.mjs';
+import { ROOM_STAFF_CAPS, adminCap, joinModeOf, rulesOf, staffCap, staffCapText } from '../room-rules.mjs';
 import { rnd, startApi } from './harness.mjs';
 
 const h = startApi();
@@ -71,6 +72,7 @@ describe('Oda yasağı: üstün koyduğunu alttaki değiştiremez', () => {
     const adm2 = await signUp('İkinci Yönetici');
     const x = await signUp('Çıkarılan');
     const room = await openRoom(owner);
+    await setLevelXp(owner, 5_000); // Lv.2: the owner, a Süper Yönetici and two Yönetici
     await ok(setAdmin(owner, room, sup, { super: true }), 'süper');
     await ok(setAdmin(owner, room, adm), 'yönetici');
     await ok(setAdmin(owner, room, adm2), 'ikinci yönetici');
@@ -157,45 +159,137 @@ describe('Özel oda: üyelik başvuruyla', () => {
   });
 });
 
-describe('Yönetici kontenjanı sunucuda', () => {
-  test('uygulamadaki seviye tablosuyla aynı', () => {
+describe('Yetkili kontenjanı sunucuda', () => {
+  test('uygulamadaki seviye tablosuyla aynı; sahip ve bir Süper Yönetici toplamın içinde', () => {
     const catalog = fs.readFileSync(path.join(import.meta.dirname, '..', '..', '..', 'app', 'src', 'data', 'catalog.ts'), 'utf8');
-    const admins = [...catalog.slice(catalog.indexOf('export const ROOM_LIMITS')).matchAll(/admins: ([0-9_]+)/g)].slice(0, 15).map((m) => Number(m[1].replace(/_/g, '')));
-    assert.deepEqual(admins, ROOM_ADMIN_CAPS);
-    assert.deepEqual([adminCap(1), adminCap(6), adminCap(15), adminCap(99), adminCap(0)], [5, 7, 30, 30, 5]);
+    const staff = [...catalog.slice(catalog.indexOf('export const ROOM_LIMITS')).matchAll(/staff: ([0-9_]+)/g)].slice(0, 15).map((m) => Number(m[1].replace(/_/g, '')));
+    assert.deepEqual(staff, ROOM_STAFF_CAPS);
+    assert.deepEqual(ROOM_STAFF_CAPS, [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20]);
+    assert.deepEqual([staffCap(1), staffCap(2), staffCap(15), staffCap(99), staffCap(0)], [3, 4, 20, 20, 3]);
+    assert.deepEqual([adminCap(1), adminCap(6), adminCap(15)], [2, 7, 19]);
+    assert.equal(staffCapText(1), 'Lv.1 odada en fazla 3 yetkili olabilir: sen, 1 Süper Yönetici ve 1 Yönetici');
   });
 
-  test('Lv.1 odada en çok 5 yönetici; derece değişikliği ve tekrar sayılmaz; seviye artınca yer açılır', async () => {
+  test('Lv.1 odada sahiple birlikte 3 yetkili; üçüncü yönetici reddedilir; derece değişikliği ve tekrar sayılmaz; seviye artınca yer açılır', async () => {
     const owner = await signUp('Kontenjan Sahibi');
     const room = await openRoom(owner);
     const people = [];
-    for (let i = 0; i < 8; i++) people.push(await signUp(`Aday ${i}`));
-    for (const p of people.slice(0, 5)) await ok(setAdmin(owner, room, p), 'yönetici');
-    const [st, j] = await setAdmin(owner, room, people[5]);
-    assert.deepEqual([st, j.error], [409, 'Yönetici kontenjanı dolu: Lv.1 odada en fazla 5 yönetici olabilir']);
-    assert.equal((await h.sql.query('SELECT 1 FROM room_admins WHERE room_id = $1 AND user_id = $2', [room, people[5].user.id])).rowCount, 0);
+    for (let i = 0; i < 6; i++) people.push(await signUp(`Aday ${i}`));
+    for (const p of people.slice(0, 2)) await ok(setAdmin(owner, room, p), 'yönetici');
+    const [st, j] = await setAdmin(owner, room, people[2]);
+    assert.deepEqual([st, j.error], [409, 'Yetkili kontenjanı dolu. Lv.1 odada en fazla 3 yetkili olabilir: sen, 1 Süper Yönetici ve 1 Yönetici.']);
+    assert.equal((await h.sql.query('SELECT 1 FROM room_admins WHERE room_id = $1 AND user_id = $2', [room, people[2].user.id])).rowCount, 0);
     // Someone already an admin: a rank change and a double tap still go through.
     assert.deepEqual(await ok(setAdmin(owner, room, people[0], { super: true }), 'süper'), { admin: true, super: true });
     assert.deepEqual(await ok(setAdmin(owner, room, people[1]), 'tekrar'), { admin: true, super: false });
     // One leaves: a place opens.
     await ok(setAdmin(owner, room, people[1], { admin: false }), 'yöneticilikten al');
-    await ok(setAdmin(owner, room, people[5]), 'yer açıldı');
-    await refused(setAdmin(owner, room, people[6]), 409, /kontenjanı dolu/);
-    // Lv.6: 7 admins.
-    await setLevelXp(owner, 187_500);
-    await ok(setAdmin(owner, room, people[6]), 'Lv.6 altıncı');
-    await ok(setAdmin(owner, room, people[1]), 'Lv.6 yedinci');
-    await refused(setAdmin(owner, room, people[7]), 409, /Lv\.6 odada en fazla 7/);
+    await ok(setAdmin(owner, room, people[2]), 'yer açıldı');
+    await refused(setAdmin(owner, room, people[3]), 409, /kontenjanı dolu/);
+    // Lv.3: 5 with the owner.
+    await setLevelXp(owner, 10_000);
+    await ok(setAdmin(owner, room, people[3]), 'Lv.3 üçüncü');
+    await ok(setAdmin(owner, room, people[1]), 'Lv.3 dördüncü');
+    await refused(setAdmin(owner, room, people[4]), 409, /Lv\.3 odada en fazla 5 yetkili olabilir: sen, 1 Süper Yönetici ve 3 Yönetici/);
+  });
+
+  test('odada ikinci Süper Yönetici olmaz; önce ilki Yönetici yapılır', async () => {
+    const owner = await signUp('Tek Süper Sahibi');
+    const a = await signUp('Birinci Süper');
+    const b = await signUp('İkinci Süper');
+    const room = await openRoom(owner);
+    await ok(setAdmin(owner, room, a, { super: true }), 'birinci süper');
+    await ok(setAdmin(owner, room, b), 'yönetici');
+    const [st, j] = await setAdmin(owner, room, b, { super: true });
+    assert.deepEqual([st, j.error], [409, 'Bu odada zaten bir Süper Yönetici var; önce onu Yönetici yap.']);
+    assert.equal((await h.sql.query('SELECT super FROM room_admins WHERE room_id = $1 AND user_id = $2', [room, b.user.id])).rows[0].super, false);
+    // A new admin straight in as Süper Yönetici is refused too, and takes no place.
+    await setLevelXp(owner, 5_000);
+    const c = await signUp('Üçüncü Aday');
+    await refused(setAdmin(owner, room, c, { super: true }), 409, /zaten bir Süper Yönetici/);
+    assert.equal((await h.sql.query('SELECT 1 FROM room_admins WHERE room_id = $1 AND user_id = $2', [room, c.user.id])).rowCount, 0);
+    // The first one again as super: nothing to refuse (a double tap).
+    assert.deepEqual(await ok(setAdmin(owner, room, a, { super: true }), 'tekrar'), { admin: true, super: true });
+    await ok(setAdmin(owner, room, a, { super: false }), 'ilki Yönetici');
+    assert.deepEqual(await ok(setAdmin(owner, room, b, { super: true }), 'şimdi ikincisi'), { admin: true, super: true });
+    // Two at once: one of them only.
+    await ok(setAdmin(owner, room, b, { super: false }), 'yine Yönetici');
+    const answers = await Promise.all([a, b].map((p) => setAdmin(owner, room, p, { super: true })));
+    assert.deepEqual(answers.map(([st2]) => st2).sort(), [200, 409]);
+    assert.equal((await h.sql.query('SELECT count(*)::int AS n FROM room_admins WHERE room_id = $1 AND super', [room])).rows[0].n, 1);
+  });
+
+  test('sınırın üstündeki oda (düşük seviyede fazla yönetici) yeni yönetici alamaz, var olanlar kalır', async () => {
+    const owner = await signUp('Fazla Sahip');
+    const room = await openRoom(owner);
+    await setLevelXp(owner, 62_500); // Lv.5: 7 with the owner
+    const old = [];
+    for (let i = 0; i < 5; i++) old.push(await signUp(`Eski ${i}`));
+    for (const p of old) await ok(setAdmin(owner, room, p), 'yönetici');
+    // As if the room were Lv.1 with five admins (before 15 Dec 2026 Lv.1 had five).
+    await setLevelXp(owner, 0);
+    await refused(setAdmin(owner, room, await signUp('Yeni Gelen')), 409, /Lv\.1 odada en fazla 3 yetkili/);
+    assert.equal((await h.sql.query('SELECT count(*)::int AS n FROM room_admins WHERE room_id = $1', [room])).rows[0].n, 5);
+    // A rank change and taking one away still work.
+    await ok(setAdmin(owner, room, old[0], { super: true }), 'süper');
+    await ok(setAdmin(owner, room, old[4], { admin: false }), 'çıkar');
+    await refused(setAdmin(owner, room, old[4]), 409, /kontenjanı dolu/);
+  });
+
+  test('göç 261: birden çok Süper Yöneticili odada en önce atanan kalır, diğerleri Yönetici olur ve kayda geçer', async () => {
+    const owner = await signUp('Göç Sahibi');
+    const room = await openRoom(owner);
+    await setLevelXp(owner, 62_500);
+    const [later, first, noRecord, gone, plain] = await Promise.all(['Sonra Süper', 'İlk Süper', 'Kayıtsız Süper', 'Silinen Süper', 'Düz Yönetici'].map((n) => signUp(n)));
+    for (const p of [later, first, noRecord, gone, plain]) await ok(setAdmin(owner, room, p), 'yönetici');
+    // Ranks as the old rule allowed them: the route's own audit lines, oldest first for `first`; `gone` was made super
+    // before anyone but its account is deleted; `noRecord` has no line at all.
+    const mark = (who) =>
+      h.sql.query(
+        `INSERT INTO sanction_audit_logs (actor, actor_role, action, target_user, detail) VALUES ($1, 'room_owner', 'room_admin_rank', $2, jsonb_build_object('room', $3::text, 'super', true))`,
+        [owner.user.id, who.user.id, room],
+      );
+    await mark(gone);
+    await mark(first);
+    await mark(later);
+    await h.sql.query('UPDATE room_admins SET super = true WHERE room_id = $1 AND user_id = ANY($2::uuid[])', [room, [later, first, noRecord, gone].map((p) => p.user.id)]);
+    await h.sql.query('UPDATE users SET deleted_at = now() WHERE id = $1', [gone.user.id]);
+    // Another room with one Süper Yönetici: untouched.
+    const owner2 = await signUp('Tek Süperli Sahip');
+    const room2 = await openRoom(owner2);
+    const only = await signUp('Tek Süper');
+    await ok(setAdmin(owner2, room2, only, { super: true }), 'tek süper');
+
+    await h.sql.query(fs.readFileSync(path.join(import.meta.dirname, '..', 'migrations', '261_room_one_super.sql'), 'utf8'));
+
+    const ranks = Object.fromEntries((await h.sql.query('SELECT user_id, super FROM room_admins WHERE room_id = $1', [room])).rows.map((r) => [r.user_id, r.super]));
+    assert.deepEqual(
+      [first, later, noRecord, gone, plain].map((p) => ranks[p.user.id]),
+      [true, false, false, false, false],
+      'ilk atanan kalır; herkes yönetici olarak kalır',
+    );
+    const logs = await h.sql.query("SELECT target_user, actor, actor_role, detail FROM sanction_audit_logs WHERE action = 'room_admin_demote_cap' AND detail->>'room' = $1", [room]);
+    assert.deepEqual(logs.rows.map((r) => r.target_user).sort(), [later, noRecord, gone].map((p) => p.user.id).sort());
+    assert.ok(logs.rows.every((r) => r.actor === null && r.actor_role === 'system' && r.detail.super === false && r.detail.super_before === true));
+    assert.equal((await h.sql.query('SELECT super FROM room_admins WHERE room_id = $1 AND user_id = $2', [room2, only.user.id])).rows[0].super, true);
+    assert.equal((await h.sql.query("SELECT count(*)::int AS n FROM sanction_audit_logs WHERE action = 'room_admin_demote_cap' AND detail->>'room' = $1", [room2])).rows[0].n, 0);
+    // The room's own Moderasyon geçmişi says it in words.
+    const log = await ok(call('GET', `/api/room/modlog?room=${room}`, null, owner.session), 'kayıt');
+    assert.ok(log.rows.some((r) => r.action === 'room_admin_demote_cap' && r.by.name === 'Otomatik sistem' && /tek Süper Yönetici/.test(r.text)));
+    // Run again: nothing more to do.
+    await h.sql.query(fs.readFileSync(path.join(import.meta.dirname, '..', 'migrations', '261_room_one_super.sql'), 'utf8'));
+    assert.equal((await h.sql.query("SELECT count(*)::int AS n FROM sanction_audit_logs WHERE action = 'room_admin_demote_cap' AND detail->>'room' = $1", [room])).rows[0].n, 3);
   });
 
   test('aynı anda gelen iki yeni yönetici son yeri ikisi birden alamaz', async () => {
     const owner = await signUp('Yarışan Sahip');
     const room = await openRoom(owner);
-    for (let i = 0; i < 4; i++) await ok(setAdmin(owner, room, await signUp(`Var ${i}`)), 'yönetici');
+    await setLevelXp(owner, 62_500); // Lv.5: 6 admins
+    for (let i = 0; i < 5; i++) await ok(setAdmin(owner, room, await signUp(`Var ${i}`)), 'yönetici');
     const late = await Promise.all([0, 1, 2].map((i) => signUp(`Son Yer ${i}`)));
     const answers = await Promise.all(late.map((p) => setAdmin(owner, room, p)));
     assert.deepEqual(answers.map(([st]) => st).sort(), [200, 409, 409]);
     const n = (await h.sql.query('SELECT count(*)::int AS n FROM room_admins WHERE room_id = $1', [room])).rows[0].n;
-    assert.equal(n, 5);
+    assert.equal(n, 6);
   });
 });

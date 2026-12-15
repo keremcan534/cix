@@ -43,6 +43,7 @@ import { shopCatalog, shopFx } from './shop-items.mjs';
 import { roomBgCatalog } from './room-bgs.mjs';
 import { catalogGifts, checkShownPrice, giftFx, giftOf, giftSoon, replacedClips } from './custom-gifts.mjs';
 import { catalogV } from './catalog-version.mjs';
+import { ROOM_STAFF_CAPS, SUPER_CAP } from './room-rules.mjs';
 import { emojiCatalog } from './emoji.mjs';
 import { fxCatalog } from './fx.mjs';
 import { danceFx, danceGrew, fuelDance } from './dance.mjs';
@@ -235,7 +236,9 @@ export const giftRoutes = {
       ...(marks ? { marks: marksInfo(s, marks) } : {}),
       // Koruma's and Bağlar's numbers as Canlı ayarlar has them, for the screens that say them (an older app says its own).
       guard: guardRules(s),
-      rooms: (({ micMinLevel, bossMinLevel, caps }) => ({ micMinLevel, bossMinLevel, caps }))(roomNumbersOf(s)),
+      // staff: everyone who runs a room of each level, the owner and at most superCap Süper Yönetici included (a newer
+      // app shows them; an older one its compiled numbers, and the server applies these either way).
+      rooms: { ...(({ micMinLevel, bossMinLevel, caps }) => ({ micMinLevel, bossMinLevel, caps }))(roomNumbersOf(s)), staff: ROOM_STAFF_CAPS, superCap: SUPER_CAP },
       family: { themes: Object.fromEntries(familyRulesOf(s).themes.map((t) => [t.id, t.minLevel])) },
       bonds: bondCatalog(s),
       // İlişki (relationships.mjs): the proposal's numbers and gifts (a newer app reads it; an older one ignores it).

@@ -27,7 +27,11 @@ test('her seviye gerçek kurallardan: eşik, kişi, mikrofon, açılanlar', () =
   );
   assert.deepEqual(opensAt(rows, 'arka planı'), [1, 2, 4, 7]);
   assert.equal(rows[14].people, 5_000);
-  assert.equal(rows[14].admins, 30);
+  // Everyone who runs the room, the owner and one Süper Yönetici included (owners, 15 Dec 2026).
+  assert.deepEqual(
+    rows.map((r) => r.staff),
+    [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20],
+  );
   assert.equal(rows[14].djs, 18);
   // Nothing new at Lv.5: an empty list, not a made-up line.
   assert.deepEqual(rows[4].opens, []);
@@ -91,7 +95,10 @@ test('a room that does not tell its XP shows no progress and no amount', () => {
 test('every level above 1 says what grew', () => {
   const rows = roomLevelRows(RULES);
   for (const r of rows.slice(1)) assert.ok(roomLevelGrows(rows, r.level).length || r.opens.length, String(r.level));
-  assert.ok(roomLevelGrows(rows, 6).includes('7 yönetici (önce 5)'));
+  assert.ok(roomLevelGrows(rows, 6).includes('8 yetkili (önce 7)'));
+  assert.ok(roomLevelGrows(rows, 15).includes('20 yetkili (önce 16)'));
+  // The server's numbers when the catalog sends them.
+  assert.equal(roomLevelRows({ ...RULES, staff: RULES.caps.map((_, i) => (i === 0 ? 4 : 5 + i)) })[0].staff, 4);
 });
 
 // Seviye ayarları › Oda (server/api/levels.mjs, since 4 Dec 2026): staff move the thresholds, the server levels rooms by

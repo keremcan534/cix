@@ -36,7 +36,7 @@ import { HttpError, LIVE_SANCTION, PLAN_PER_CALL, SANCTION_SELECT, UUID, auth, b
 import { announceRoom, deleteVoiceRoom, presenceNewer, presenceTracked, removeFromVoice, roomPacket, roomService, voiceCounts, voiceParticipants, writeSeat } from './live.mjs';
 import { applySanction, applyVoice, audit, liftSanction, videoLayout } from './sanctions.mjs';
 import { notify } from './push.mjs';
-import { adminCap, applyRules, joinModeOf, memberCap, micFor, rulesOf } from './room-rules.mjs';
+import { SUPER_CAP, adminCap, applyRules, joinModeOf, memberCap, micFor, rulesOf, staffCapText } from './room-rules.mjs';
 import { ROOM_COVERS, ROOM_THEMES, ROOM_XP_THRESHOLDS, SEAT_DEFAULT } from './catalog.mjs';
 import { hasPerk, pointsAt, roomLevelOf, wealthLevel } from './levels.mjs';
 import { live } from './live-settings.mjs';
@@ -853,9 +853,11 @@ export const roomRoutes = {
     }
     if (b.super !== undefined && typeof b.super !== 'boolean') throw new HttpError(400, 'Süper Yönetici açık ya da kapalı olmalı');
     await mustExist(target);
-    // A new admin takes one of the level's places (app data/catalog ROOM_LIMITS, which the app checks first): else a
-    // changed app adds any number, each with a kick and past the room's people limit. Admins are added one at a time
-    // per room, so two can't both take its last place; a rank change takes none, and admins beyond a lower cap stay.
+    // A new admin takes one of the level's places (room-rules ROOM_STAFF_CAPS, the owner counted; app data/catalog
+    // ROOM_LIMITS, which the app checks first): else a changed app adds any number, each with a kick and past the room's
+    // people limit. Admins are added one at a time per room, so two can't both take its last place; a rank change takes
+    // none, and admins beyond a lower cap stay (no new one until the room is under it). At most SUPER_CAP of them are
+    // Süper Yönetici (owners, 15 Dec 2026); migration 261 brought rooms with more down to one.
     const level = roomLevel(room.owner_room_xp ?? 0);
     const max = adminCap(level);
     // super left out: an admin keeps the rank they have (a new one starts as Yönetici). The upsert itself says what
@@ -865,7 +867,15 @@ export const roomRoutes = {
       await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`room_admins:${room.id}`]);
       if (!(await c.query('SELECT 1 FROM room_admins WHERE room_id = $1 AND user_id = $2', [room.id, target])).rowCount) {
         const n = await c.query('SELECT count(*)::int AS n FROM room_admins a JOIN users u ON u.id = a.user_id WHERE a.room_id = $1 AND a.user_id <> $2 AND u.deleted_at IS NULL', [room.id, room.owner]);
-        if (n.rows[0].n >= max) return null;
+        if (n.rows[0].n >= max) return 'full';
+      }
+      if (b.super === true) {
+        // Someone else already Süper Yönetici (a deleted account's rank doesn't count: nobody sees it to take it back).
+        const s = await c.query(
+          'SELECT count(*)::int AS n FROM room_admins a JOIN users u ON u.id = a.user_id WHERE a.room_id = $1 AND a.super AND a.user_id <> $2 AND u.deleted_at IS NULL',
+          [room.id, target],
+        );
+        if (s.rows[0].n >= SUPER_CAP) return 'super';
       }
       return c.query(
         `INSERT INTO room_admins (room_id, user_id, super) VALUES ($1, $2, coalesce($3::boolean, false))
@@ -875,7 +885,8 @@ export const roomRoutes = {
         [room.id, target, b.super ?? null],
       );
     });
-    if (!up) throw new HttpError(409, `Yönetici kontenjanı dolu: Lv.${level} odada en fazla ${max} yönetici olabilir`);
+    if (up === 'full') throw new HttpError(409, `Yetkili kontenjanı dolu. ${staffCapText(level)}.`);
+    if (up === 'super') throw new HttpError(409, 'Bu odada zaten bir Süper Yönetici var; önce onu Yönetici yap.');
     const changed = up.rows[0] ?? null;
     const r = changed ? up : await db.query('SELECT super FROM room_admins WHERE room_id = $1 AND user_id = $2', [room.id, target]);
     if (!r.rows[0]) throw new HttpError(409, 'Yönetici değişti, tekrar dene');

@@ -6,7 +6,7 @@
 // already writes with detail.room = the room's id: kicks and the blacklist (room_kick, room_unkick), room mutes and
 // their lifting (apply / lift of a mute_room_* sanction), mic moves (room_seat_move / _remove), mic locks
 // (room_seat_lock / _unlock), the mic queue's refusals (room_queue_reject), members (room_member_accept / _refuse /
-// _remove), admins (room_admin_add / _rank / _remove), DJs (room_dj_add / _remove), the room's settings
+// _remove), admins (room_admin_add / _rank / _remove, and room_admin_demote_cap: migration 261's one-Süper-Yönetici rule), DJs (room_dj_add / _remove), the room's settings
 // (room_settings: which ones changed, never the password or the texts), the Patron koltuğu in Davet mode
 // (room_boss_seat / _clear) and its closing (room_close), plus what
 // platform staff took off the room (room_background_remove, room_cover_remove). Refused attempts (result 'denied')
@@ -95,6 +95,8 @@ export function modlogText(x) {
       return d.super ? 'Süper Yönetici yaptı' : 'Yönetici yaptı (Süper Yönetici değil)';
     case 'room_admin_remove':
       return 'Yöneticilikten aldı';
+    case 'room_admin_demote_cap':
+      return 'Yönetici yaptı (odada tek Süper Yönetici olabilir)';
     case 'room_dj_add':
       return 'DJ yaptı';
     case 'room_dj_remove':

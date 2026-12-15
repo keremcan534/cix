@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { ANIMATION_SEED } from '@/data/animations';
-import { COSMETICS, ROOM_BACKGROUNDS, ROOM_LIMITS, ROOM_THEMES, STICKER_PACKS, roomCoverUrl } from '@/data/catalog';
+import { COSMETICS, ROOM_BACKGROUNDS, ROOM_LIMITS, ROOM_THEMES, STICKER_PACKS, SUPER_ADMIN_CAP, adminCapacity, roomCoverUrl, staffCapText } from '@/data/catalog';
 import { GIFTS } from '@/data/mock';
 import { RULES } from '@/data/rules';
 import { SEAT_COLORS, SEAT_DEFAULT } from '@/data/seat-colors';
@@ -221,10 +221,13 @@ describe('Sunucu kataloğu uygulamayla aynı', () => {
     assert.deepEqual(family.FAMILY_RATES, RULES.familyRates);
   });
 
-  test('odanın yönetici kontenjanı seviyeyle sunucudakiyle aynı', () => {
+  test('odanın yetkili kontenjanı (sahip dahil) ve tek Süper Yönetici sunucudakiyle aynı', () => {
     // room-rules.mjs reaches the database through core.mjs, so it is read as text (as live-music.test.ts reads DJ_LIMITS).
     const rules = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'server', 'api', 'room-rules.mjs'), 'utf8');
-    const caps = /export const ROOM_ADMIN_CAPS = \[([^\]]+)\]/.exec(rules)?.[1].split(',').map(Number);
-    assert.deepEqual(caps, ROOM_LIMITS.map((r) => r.admins));
+    const caps = /export const ROOM_STAFF_CAPS = \[([^\]]+)\]/.exec(rules)?.[1].split(',').map(Number);
+    assert.deepEqual(caps, ROOM_LIMITS.map((r) => r.staff));
+    assert.equal(Number(/export const SUPER_CAP = (\d+);/.exec(rules)?.[1]), SUPER_ADMIN_CAP);
+    assert.equal(staffCapText(1), 'Lv.1 odada en fazla 3 yetkili olabilir: sen, 1 Süper Yönetici ve 1 Yönetici');
+    assert.deepEqual([adminCapacity(1), adminCapacity(15)], [2, 19]);
   });
 });
