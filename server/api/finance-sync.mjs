@@ -25,7 +25,7 @@
 //    wait.
 //  - FINANCE_API_KEY empty → off. One API process per server, so a flag is enough to keep rounds apart.
 //
-//   GET /api/admin/finance-sync (admin) → { enabled, lastId, behind, behindSince, queued, lastOkAt, lastError, failed, failures, usageDay, usageError }
+//   GET /api/admin/finance-sync (admin) → { enabled, lastId, behind, behindSince, queued, lastOkAt, lastError, failed, failures, usageDay, usageError, gameDay, gameError }
 //
 // Voice and video minutes (media-minutes.mjs): once a (Turkey) day is over, its person-minutes go to the panel as
 // four usage events (USAGE_SERVICES: room speakers, room listeners, voice calls, video calls) of the provider
@@ -34,6 +34,14 @@
 // day sent, and a day counts as sent once all four are in. The panel's refusal (say the provider isn't defined yet)
 // stays in usage_error and the day is tried again the next round, without touching the money feed's health
 // (last_ok_at, which the stale alert watches).
+//
+// API games (game-providers.mjs, owners 15 Dec 2026: TingU's 12 % "bu depozitodan düşecek"): once a day is over (an
+// hour past midnight, so a bet given back just after it is in), each game provider's net that day (stakes − wins, in
+// coins, below zero when the players won; gameDayNets) goes as a usage event `usage-oyun-<provider>-<day>` with
+// game_provider (the provider's id here) and coins. The panel finds its cost provider by that id (or by name, once),
+// books the coins at its coin value and prices the month's sum with the provider's tariff (12 % → 0.12 per TL); its
+// Depozitolar card takes that out of what was paid to the provider ahead. finance_sync.game_day is the last day sent
+// (none yet: from the first day any game was played), game_error the panel's refusal; apart from the minutes above.
 //
 // Ledger → panel:
 //   store purchase (Google/Apple)  → purchase (pack list price, TRY; what the store charged and its currency when the
@@ -627,6 +635,67 @@ export async function syncUsage() {
   return days.length;
 }
 
+/**
+ * One finished Istanbul day's net (stakes − wins, in hundredths of a coin; below zero when the players won) of every game
+ * provider that is not off or was played that day, everyone's calls (the Test hesapları too: the provider counts them),
+ * summed as the games summary does (game-providers.mjs SUMS: bets that stood, every win). The finance panel books it as the provider's
+ * usage (finance-sync.mjs gameNetEventsOf) and prices it with the provider's share (TingU 12 %).
+ */
+async function gameDayNets(day) {
+  const { rows } = await db.query(
+    `SELECT p.id AS provider, p.name, coalesce(s.stakes, 0) - coalesce(s.payouts, 0) AS cents
+       FROM game_providers p
+       LEFT JOIN (SELECT t.provider,
+                         sum(coalesce(t.cents, t.amount * 100)) FILTER (WHERE t.kind = 'debit' AND t.state = 'ok') AS stakes,
+                         sum(coalesce(t.cents, t.amount * 100)) FILTER (WHERE t.kind = 'credit') AS payouts
+                    FROM game_wallet_tx t
+                   WHERE t.created_at >= ($1::date::timestamp AT TIME ZONE 'Europe/Istanbul') AND t.created_at < (($1::date + 1)::timestamp AT TIME ZONE 'Europe/Istanbul')
+                   GROUP BY t.provider) s ON s.provider = p.id
+      WHERE p.status <> 'off' OR s.provider IS NOT NULL
+      ORDER BY p.id`,
+    [day],
+  );
+  return rows.map((r) => ({ provider: r.provider, name: r.name, cents: Math.round(Number(r.cents)) }));
+}
+
+/** Hundredths of a coin as the panel's decimal text: -1234 → "-12.34". */
+export const coinsText = (cents) => `${cents < 0 ? '-' : ''}${Math.floor(Math.abs(cents) / 100)}.${String(Math.abs(cents) % 100).padStart(2, '0')}`;
+
+/** A finished day's games' net of each game provider as the panel's usage events, at the day's end in Turkey. */
+export const gameNetEventsOf = (day, nets) =>
+  nets.map(({ provider, name, cents }) => ({
+    type: 'usage',
+    idempotency_key: `usage-oyun-${provider}-${day}`,
+    occurred_at: `${day}T20:59:59Z`,
+    game_provider: provider,
+    game_provider_name: name,
+    service: 'oyun_net_kalan',
+    period: day.slice(0, 7),
+    coins: coinsText(cents),
+    note: 'Similar Club: oyunların net kalanı (bahis − kazanç), jeton',
+  }));
+
+/** The finished days (an hour past midnight) after the last one sent, oldest first, a month at most a round. */
+export async function syncGameNets() {
+  const days = (
+    await db.query(
+      `SELECT to_char(d, 'YYYY-MM-DD') AS day
+         FROM finance_sync s,
+              generate_series(coalesce(s.game_day + 1, (SELECT (min(created_at) AT TIME ZONE 'Europe/Istanbul')::date FROM game_wallet_tx))::timestamp,
+                              (((now() AT TIME ZONE 'Europe/Istanbul') - interval '1 hour')::date - 1)::timestamp, interval '1 day') AS d
+        WHERE s.id = 1 ORDER BY d LIMIT 31`,
+    )
+  ).rows.map((r) => r.day);
+  for (const day of days) {
+    const events = gameNetEventsOf(day, await gameDayNets(day));
+    const results = events.length ? await post(events) : [];
+    const refused = results.find((r) => r.status === 'error');
+    if (refused) throw new Error(`${day}: ${refused.error}`);
+    await db.query('UPDATE finance_sync SET game_day = $1, game_error = NULL WHERE id = 1', [day]);
+  }
+  return days.length;
+}
+
 let timer = null;
 let running = false;
 async function round() {
@@ -645,6 +714,12 @@ async function round() {
   } catch (e) {
     console.error('finance sync usage', e.message);
     await db.query('UPDATE finance_sync SET usage_error = $1 WHERE id = 1', [String(e.message).slice(0, 500)]).catch(() => {});
+  }
+  try {
+    await syncGameNets();
+  } catch (e) {
+    console.error('finance sync games', e.message);
+    await db.query('UPDATE finance_sync SET game_error = $1 WHERE id = 1', [String(e.message).slice(0, 500)]).catch(() => {});
   } finally {
     running = false;
   }
@@ -664,10 +739,10 @@ export const financeSyncRoutes = {
   async 'GET /api/admin/finance-sync'(req) {
     const u = await auth(req);
     if (u.role !== 'admin') throw new HttpError(403, 'Yönetici hesabı gerekli');
-    const s = (await db.query("SELECT last_id, last_ok_at, last_error, to_char(usage_day, 'YYYY-MM-DD') AS usage_day, usage_error FROM finance_sync WHERE id = 1")).rows[0];
+    const s = (await db.query("SELECT last_id, last_ok_at, last_error, to_char(usage_day, 'YYYY-MM-DD') AS usage_day, usage_error, to_char(game_day, 'YYYY-MM-DD') AS game_day, game_error FROM finance_sync WHERE id = 1")).rows[0];
     const { behind, behindSince, queued } = await feedLag();
     const failures = (await db.query('SELECT key, error, attempts, next_try FROM finance_sync_failed ORDER BY created_at LIMIT 20')).rows;
     const failed = Number((await db.query('SELECT count(*) AS n FROM finance_sync_failed')).rows[0].n);
-    return { enabled: !!KEY, lastId: Number(s.last_id), behind, behindSince, queued, lastOkAt: s.last_ok_at, lastError: s.last_error, failed, failures, usageDay: s.usage_day, usageError: s.usage_error };
+    return { enabled: !!KEY, lastId: Number(s.last_id), behind, behindSince, queued, lastOkAt: s.last_ok_at, lastError: s.last_error, failed, failures, usageDay: s.usage_day, usageError: s.usage_error, gameDay: s.game_day, gameError: s.game_error };
   },
 };
