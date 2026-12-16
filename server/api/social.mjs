@@ -32,7 +32,7 @@ import { eraseWelcomes } from './rank-room-welcome.mjs';
 import { familyOf, leaveFamily } from './families.mjs';
 import { dropFromQueues } from './music.mjs';
 import { keyOf, removeFiles, removeUserFiles, verifyUpload } from './media.mjs';
-import { presenceOf, shownToViewer } from './privacy.mjs';
+import { presenceOf, privacyMap, privacyOf, shownToViewer } from './privacy.mjs';
 import { cardsMore, medalsOf, privateMore, profileMore } from './profiles.mjs';
 import { cityDistance } from './city-coords.mjs';
 import { eraseDecor } from './room-decor.mjs';
@@ -137,8 +137,9 @@ async function visitorDays(user) {
  * Once an hour, rows past the week (and a day) go.
  */
 async function recordVisit(owner, me) {
-  // "Sessiz ziyaret" (silent visit): where Seviye ayarları give it (VIP 7 until the panel moves it) no trace is left.
-  if (hasPerk('silent_visit', { svipXp: me.svip_xp, nobleTier: await rankTierOf(db, me.id) })) return;
+  // "Sessiz ziyaret" (silent visit): where Seviye ayarları give it (VIP 7 until the panel moves it) no trace is left,
+  // while my Ayarlar › Gizlilik switch is on (on at first; owners, 16 Dec 2026).
+  if (hasPerk('silent_visit', { svipXp: me.svip_xp, nobleTier: await rankTierOf(db, me.id) }) && (await privacyOf(db, me.id)).silentVisit) return;
   const r = await db.query(
     `INSERT INTO profile_visits (owner_id, visitor_id, notified_at) VALUES ($1, $2, now())
      ON CONFLICT (owner_id, visitor_id) DO UPDATE SET
@@ -688,7 +689,10 @@ export const socialRoutes = {
     // Each card's levels and country, for the whole list in a few queries (profiles.mjs); then what each one shows me:
     // "Profilim herkese açık" (no country either) and "Çevrimiçi durumumu göster" (privacy.mjs).
     const more = await cardsMore(rows.map((u) => u.id));
-    const users = await shownToViewer(db, me.id, rows.map((u) => ({ id: u.id, name: u.name, ...profileOf(u), online: !!u.seen && new Date(u.seen).getTime() > fresh, ...more[u.id] })));
+    // "Ana Sayfa'da öne çıkma" turned off (privacy.mjs discoverBoost): their Yankı level doesn't lift them on Ana Sayfa
+    // (the app orders online people by it); `noBoost` only then, so an older app reads nothing new.
+    const choices = await privacyMap(db, rows.map((u) => u.id));
+    const users = await shownToViewer(db, me.id, rows.map((u) => ({ id: u.id, name: u.name, ...profileOf(u), online: !!u.seen && new Date(u.seen).getTime() > fresh, ...more[u.id], ...(choices.get(u.id)?.discoverBoost === false && { noBoost: true }) })));
     // How far each one is from me by our two cities (city-coords.mjs); none where a city is unknown or hidden.
     for (const u of users) u.distance = cityDistance(me.city, u.city);
     return { users: users.map((u) => (u.private ? { ...u, country: null } : u)) };

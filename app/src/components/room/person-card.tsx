@@ -24,7 +24,7 @@ import { CardPanel, cardTopperOf } from '@/components/person-card-art';
 import { EntryBox } from '@/components/room/entry-box';
 import { ActionTiles, ClubPills, ManageRow, SHOW, WallLinks, type WallKey } from '@/components/person-showcase';
 import { useSheetBottom } from '@/components/room/parts';
-import { FramedAvatar, LevelLink, VipBadge, VipTitle, WealthBubble } from '@/components/ui';
+import { FramedAvatar, LevelLink, VipBadge, VipTitle, WealthBubble, vipShown } from '@/components/ui';
 import { userById } from '@/data/mock';
 import { wealthCharmOf } from '@/data/profile';
 import { countryArt } from '@/data/rooms-ui';
@@ -76,7 +76,7 @@ export type PersonCardProps = {
 
 export function PersonCard({ uid, note, onClose, onGift, onMention, onReport, onManage }: PersonCardProps) {
   const myFrame = useMyFrame();
-  const { following, toggleFollow, takeServerSocial, blocked, equipped, vipLevel, nobleTier, charmLevel, wealthLevel } = useApp();
+  const { following, toggleFollow, takeServerSocial, blocked, equipped, vipLevel, nobleTier, charmLevel, wealthLevel, settings } = useApp();
   const u = userById(uid);
   const isMe = uid === 'me';
   const live = liveMode();
@@ -209,7 +209,7 @@ export function PersonCard({ uid, note, onClose, onGift, onMention, onReport, on
               design lays them (the owners' clear design, 22 Nov 2026). */}
           <View style={s.head}>
             <Pressable style={s.avatar} onPress={act(() => router.push(`/kullanici/${uid}`))} accessibilityRole="button" accessibilityLabel={`${u.name}, profilini aç`}>
-              <FramedAvatar uri={u.avatar} size={AVATAR} vipLevel={vip} frameId={frameId ?? undefined} artScale={FRAME_SPREAD} markUid={uid} />
+              <FramedAvatar uri={u.avatar} size={AVATAR} vipLevel={vip} frameId={frameId ?? undefined} artScale={FRAME_SPREAD} markUid={uid} {...vipShown(isMe ? settings : theirs)} />
             </Pressable>
             <View style={s.who}>
               <View style={s.nameRow}>

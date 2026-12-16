@@ -20,6 +20,7 @@ import { ENTRY_MUSICS, NAME_STYLES, RANK_CATEGORIES } from '@/data/rank';
 import { nobleInfo } from '@/data/status';
 import { showAlert } from '@/lib/alert';
 import { liveMode, message } from '@/lib/live';
+import { usePerkChoice } from '@/lib/live/privacy';
 import { saveRankChoice, useMyRank, useRankPrefs } from '@/lib/live/rank';
 import { goBack } from '@/lib/nav';
 import { STATUS_TEXT, daysLeftOf, demoNameStyles, demoRank, type MyRank, type RankPrivilege } from '@/lib/rank-core';
@@ -84,6 +85,9 @@ export default function RankPrivilegesScreen() {
     }
   };
 
+  // Sessiz ziyaret: a VIP or Rütbe right kept with my privacy (server/api/privacy.mjs): the same setting as Ayarlar ›
+  // VIP ayrıcalıklarım, shown here too.
+  const silent = usePerkChoice('silentVisit');
   const styleRight = rank?.privileges.find((p) => p.key === 'RANK_USERNAME_STYLE');
   const art = rank?.tier ? nobleInfo(rank.tier)?.art : undefined;
   return (
@@ -187,6 +191,26 @@ export default function RankPrivilegesScreen() {
                       </View>
                     );
                   })}
+                </View>
+              </View>
+            )}
+
+            {silent.shown && (
+              <View style={s.card}>
+                <Text style={s.cardTitle}>Ziyaret</Text>
+                <View style={s.row}>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={[s.rowName, !silent.open && { color: 'rgba(230,230,230,0.6)' }]}>Sessiz ziyaret</Text>
+                    <Text style={s.rowDesc}>Açıkken profillere girdiğinde ziyaretçilerde görünmezsin, bildirim gitmez. Ayarlar&apos;daki düğmeyle aynıdır.</Text>
+                    <Text style={[s.rowState, silent.value && { color: '#7BE0B0' }]}>{silent.open ? (silent.value ? 'Aktif' : 'Kapalı') : `Kilitli · ${silent.lock}`}</Text>
+                  </View>
+                  {silent.open ? (
+                    <Switch value={silent.value} onValueChange={silent.set} accessibilityLabel={`Sessiz ziyaret ${silent.value ? 'açık' : 'kapalı'}`} trackColor={{ true: '#B8955A', false: '#3A4A50' }} thumbColor={GOLD} />
+                  ) : (
+                    <Pressable onPress={toRankPage} style={s.rowBtn} accessibilityRole="button" accessibilityLabel="Sessiz ziyaret: Rütbeni Yükselt">
+                      <Text style={s.rowBtnText}>Rütbeni Yükselt</Text>
+                    </Pressable>
+                  )}
                 </View>
               </View>
             )}

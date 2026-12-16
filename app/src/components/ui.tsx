@@ -292,12 +292,19 @@ export const FramedAvatar = memo(FramedAvatarBase);
 // `room`: a room seat's cell around the avatar (lib/seat-cell): the frame keeps inside it, off the name and the next seats.
 // `markUid`: whose Profil izleri to draw on the photo (components/profile-mark), under the frame's ring.
 // `rim`: a picture frame's speaking wave, inside its hole over the photo's rim (components/fx/frame-art ArtFrame).
-function FramedAvatarBase({ uri, size = 44, vipLevel = 0, frameId, online, artScale, room, markUid, rim }: { uri: string; size?: number; vipLevel?: number; frameId?: string; online?: boolean; /** How far illustrated frames may spread (see ArtFrame). */ artScale?: number; room?: SeatRoom; markUid?: string; rim?: (disc: number) => ReactNode }) {
+/**
+ * Whether a person's VIP icon and ring are drawn (Ayarlar › VIP ayrıcalıklarım; server privacy.mjs ON_PERKS): from
+ * their look (`vipIcon` / `vipFrame` false only when turned off) or my own settings. Spread into FramedAvatar.
+ */
+export const vipShown = (x: { vipIcon?: boolean; vipFrame?: boolean } | null | undefined) => ({ noVipIcon: x?.vipIcon === false, noVipFrame: x?.vipFrame === false });
+
+function FramedAvatarBase({ uri, size = 44, vipLevel = 0, frameId, online, artScale, room, markUid, rim, noVipIcon, noVipFrame }: { uri: string; size?: number; vipLevel?: number; frameId?: string; online?: boolean; /** How far illustrated frames may spread (see ArtFrame). */ artScale?: number; room?: SeatRoom; markUid?: string; rim?: (disc: number) => ReactNode; /** Their VIP icon / ring turned off (vipShown). */ noVipIcon?: boolean; noVipFrame?: boolean }) {
   const settings = useSettings();
   const { colors } = useTheme();
   const tier = vipTier(vipLevel);
-  // VIP ikonu (a VIP right): the level's icon, only for the VIP levels there are.
-  const icon = vipIconFor(vipLevel, vipLevelCount(useLevels()));
+  // VIP ikonu (a VIP right): the level's icon, only for the VIP levels there are; the icon and the ring each as they chose.
+  const icon = noVipIcon ? null : vipIconFor(vipLevel, vipLevelCount(useLevels()));
+  const ring = noVipFrame ? null : tier;
   const frame = cosmeticById(frameId);
   const art = frameArtOf(frameId);
   const mark = markUid ? <MarkLayer uid={markUid} size={size} /> : null;
@@ -321,12 +328,13 @@ function FramedAvatarBase({ uri, size = 44, vipLevel = 0, frameId, online, artSc
     );
   }
   // A purchased frame overrides the VIP frame color; the VIP badge emoji stays.
-  const frameColors = frame?.color ?? tier?.color;
+  const frameColors = frame?.color ?? ring?.color;
   if (!frameColors)
-    return mark ? (
+    return mark || icon ? (
       <View style={{ width: size, height: size }}>
         <Avatar uri={uri} size={size} online={online} />
         {mark}
+        {icon && <Art name={icon} size={size * 0.38} style={{ position: 'absolute', top: -size * 0.14, right: -size * 0.07 }} />}
       </View>
     ) : (
       <Avatar uri={uri} size={size} online={online} />

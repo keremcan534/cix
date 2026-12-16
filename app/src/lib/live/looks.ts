@@ -28,6 +28,9 @@ export type Look = {
   wave?: string | null;
   noble: number | null;
   vipLevel: number;
+  /** False: they turned off their VIP icon / ring (Ayarlar › VIP ayrıcalıklarım); sent only when off. */
+  vipIcon?: boolean;
+  vipFrame?: boolean;
   /** Colors their speaking ring; none when hidden (an older server sends no field). */
   gender?: 'Kadın' | 'Erkek' | null;
   /** Their name; an older server, or someone who blocked me, sends none. */

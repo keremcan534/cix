@@ -131,6 +131,25 @@ describe('Profil ziyaretçileri', () => {
     assert.equal((await visitors(b)).count, 0);
   });
 
+  test('Sessiz ziyaret bir seçim: açık başlar, kapatınca ziyaret görünür, açınca yine iz yok', async () => {
+    const a = await signUp('Seçen A');
+    const b = await signUp('Seçen B');
+    await subscribe(b);
+    await svip(a, 40_000_000);
+    const first = await ok(call('GET', '/api/me/privacy', null, a.session), 'okuma');
+    assert.equal(first.privacy.silentVisit, true, 'hakkı olanda açık başlar');
+    assert.ok(first.perks.includes('silent_visit'));
+    assert.equal(first.perkLevels.silent_visit.vip, 7);
+    const off = await ok(call('PATCH', '/api/me/privacy', { silentVisit: false }, a.session), 'kapat');
+    assert.equal(off.privacy.silentVisit, false);
+    await visit(a, b);
+    assert.deepEqual((await visitors(b)).visitors.map((v) => v.id), [a.user.id], 'kapalıyken ziyaret görünür');
+    await ok(call('PATCH', '/api/me/privacy', { silentVisit: true }, a.session), 'aç');
+    await backdate(b, a, '20 minutes');
+    await visit(a, b);
+    assert.equal((await visitors(b)).visitors[0].visits, 1, 'açıkken yeni ziyaret sayılmaz');
+  });
+
   test('engellenen kişi listeden çıkar; silinen hesabın ziyaretleri gider', async () => {
     const a = await signUp('Engel A');
     const b = await signUp('Engel B');

@@ -8,7 +8,7 @@ import { putDistance } from '@/lib/live/distances';
 import { uploadPhoto, type PickedImage } from '@/lib/live/profile';
 
 /** `distance`: how far the writer is from me by our two cities (posts only; null when unknown or private). */
-export type MomentAuthor = { id: string; name: string; avatarUrl: string | null; gender: 'Kadın' | 'Erkek' | null; age: number | null; vipLevel: number; frame: string | null; distance?: api.CityDistance | null };
+export type MomentAuthor = { id: string; name: string; avatarUrl: string | null; gender: 'Kadın' | 'Erkek' | null; age: number | null; vipLevel: number; /** False when they turned their VIP icon / ring off (sent only then). */ vipIcon?: boolean; vipFrame?: boolean; frame: string | null; distance?: api.CityDistance | null };
 export type LiveMoment = {
   id: string;
   author: MomentAuthor;

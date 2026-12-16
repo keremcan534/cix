@@ -22,7 +22,7 @@ import { Text } from '@/components/text';
 import { frameArtOf } from '@/components/fx/frame-art';
 import { themeStagePhoto } from '@/components/room/stage-backdrop';
 import { SeatGlass, SeatPouf } from '@/components/room/seat-pouf';
-import { FramedAvatar } from '@/components/ui';
+import { FramedAvatar, vipShown } from '@/components/ui';
 import { Photo } from '@/components/photo';
 import { VoiceWave, useTalkLevel, voiceOf } from '@/components/room/voice-wave';
 import { MotionCover } from '@/lib/motion-scope';
@@ -35,7 +35,7 @@ import { fonts, makeStyles, SCRIM, useTheme } from '@/theme';
 
 /** `footer`: Çarşı's button for this frame (price, Kullan / Çıkar, or the VIP lock). */
 export function FramePreviewSheet({ item, onClose, footer }: { item: Cosmetic | null; onClose: () => void; footer?: ReactNode }) {
-  const { me, vipLevel, equipped } = useApp();
+  const { me, vipLevel, equipped, settings } = useApp();
   const { colors } = useTheme();
   const styles = useStyles();
   const { width, height } = useWindowDimensions();
@@ -76,7 +76,7 @@ export function FramePreviewSheet({ item, onClose, footer }: { item: Cosmetic | 
           ) : (
           <>
           <View style={[styles.large, { height: spread(large.size, large.artScale) + 16 }]} accessibilityLabel={`${item.name}, senin fotoğrafınla`}>
-            <FramedAvatar uri={me.avatar} size={large.size} vipLevel={vipLevel} frameId={item.id} artScale={large.artScale} />
+            <FramedAvatar uri={me.avatar} size={large.size} vipLevel={vipLevel} frameId={item.id} artScale={large.artScale} {...vipShown(settings)} />
           </View>
 
           <Text style={styles.label}>Odada mikrofonda böyle görünür</Text>
@@ -87,7 +87,7 @@ export function FramePreviewSheet({ item, onClose, footer }: { item: Cosmetic | 
               {[0, 1, 2].map((i) => (
                 <View key={i} style={{ width: seat.slot, alignItems: 'center', gap: NAME_GAP }}>
                   {i === 1 ? (
-                    <FramedAvatar uri={me.avatar} size={seat.face} vipLevel={vipLevel} frameId={item.id} room={seat.room} />
+                    <FramedAvatar uri={me.avatar} size={seat.face} vipLevel={vipLevel} frameId={item.id} room={seat.room} {...vipShown(settings)} />
                   ) : (
                     plain ? <SeatGlass size={seat.face} /> : <SeatPouf color={empty} size={seat.face} />
                   )}
@@ -108,7 +108,7 @@ export function FramePreviewSheet({ item, onClose, footer }: { item: Cosmetic | 
           <Text style={styles.label}>Profilinde böyle görünür</Text>
           <View style={styles.profile} accessibilityLabel={`Profilinde ${item.name}`}>
             <View style={{ width: spread(profile.size, profile.artScale), height: spread(profile.size, profile.artScale), alignItems: 'center', justifyContent: 'center' }}>
-              <FramedAvatar uri={me.avatar} size={profile.size} vipLevel={vipLevel} frameId={item.id} artScale={profile.artScale} />
+              <FramedAvatar uri={me.avatar} size={profile.size} vipLevel={vipLevel} frameId={item.id} artScale={profile.artScale} {...vipShown(settings)} />
             </View>
             <View style={styles.namePill}>
               <Text style={styles.profileName} numberOfLines={1}>
@@ -162,7 +162,7 @@ function WaveViews({ item, sizes, frameId }: { item: Cosmetic; sizes: FramePrevi
                 <View style={{ width: seat.face, height: seat.face, borderRadius: seat.face / 2, alignItems: 'center', justifyContent: 'center' }}>
                   {!pictured && <VoiceWave wave={item.id} size={seat.face} color={voice} level={level} still={still} reach={ringReach(seat.face, seat.room)} glow={glowReach(seat.face, seat.room)} />}
                   {vipLevel > 0 || frameId ? (
-                    <FramedAvatar uri={me.avatar} size={seat.face} vipLevel={vipLevel} frameId={frameId} room={seat.room} rim={rim} />
+                    <FramedAvatar uri={me.avatar} size={seat.face} vipLevel={vipLevel} frameId={frameId} room={seat.room} rim={rim} {...vipShown(settings)} />
                   ) : (
                     <Photo uri={me.avatar} kind="face" style={{ width: seat.face, height: seat.face, borderRadius: seat.face / 2 }} />
                   )}

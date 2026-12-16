@@ -25,7 +25,7 @@ import { EmojiIcon, Icon3D } from '@/components/Icon3D';
 import { similarity } from '@/lib/similarity';
 import { Photo } from '@/components/photo';
 import { liveMode, oneOnOneOpen, reloadDiscoverPeople, useDiscoverPeople, useDiscoverState } from '@/lib/live';
-import { levelsOf } from '@/lib/live/levels';
+import { boosts, levelsOf } from '@/lib/live/levels';
 import { cityDistanceText, distanceOf } from '@/lib/live/distances';
 import type { DiscoverList } from '@/lib/api';
 import { MessagePrefsButton } from '@/components/message-prefs';
@@ -42,8 +42,9 @@ const DEFAULT_FILTERS: Filters = { country: 'ALL' };
 const isDefault = (f: Filters) => f.country === 'ALL';
 /** Men see women and women see men; anyone, while either of the two hasn't given a gender. */
 const matches = (me: User, u: User) => !me.gender || !u.gender || me.gender !== u.gender;
-/** Someone's Yankı level: the server's in a live build (lib/live/levels; 0 until sent or when hidden), the demo's offline. */
-const charmOf = (u: User) => (liveMode() ? (levelsOf(u.id)?.charm ?? 0) : wealthCharmOf(u.id).charm);
+/** Someone's Yankı level: the server's in a live build (lib/live/levels; 0 until sent or when hidden), the demo's offline.
+ *  0 when they turned "Ana Sayfa'da öne çıkma" off (the server marks their card). */
+const charmOf = (u: User) => (liveMode() ? (boosts(u.id) ? (levelsOf(u.id)?.charm ?? 0) : 0) : wealthCharmOf(u.id).charm);
 const byOnlineThenCharm = (a: User, b: User) => Number(b.online) - Number(a.online) || charmRankBoost(charmOf(b)) - charmRankBoost(charmOf(a));
 
 export default function DiscoverScreen() {

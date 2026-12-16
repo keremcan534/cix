@@ -16,7 +16,7 @@ import { Icon3D } from '@/components/Icon3D';
 import { Photo } from '@/components/photo';
 import { CONTRIB_PODIUM, CONTRIB_PODIUM_ART, CONTRIB_STAGE_ART, CONTRIB_WREATH_ART, CONTRIB_WREATH_SCALE } from '@/components/RoomArt';
 import { useSheetBottom } from '@/components/room/parts';
-import { FramedAvatar } from '@/components/ui';
+import { FramedAvatar, vipShown } from '@/components/ui';
 import { USERS, userById } from '@/data/mock';
 import { useCell, type ReadCell } from '@/lib/cell';
 import { sheetClosed } from '@/lib/closed-sheet';
@@ -59,7 +59,7 @@ const PLACE = {
   3: { art: 'derece-3', ring: ['#F6C9A0', '#CD7F32', '#7C4419'], light: 'rgba(205,127,50,0.28)', pedestal: 32 },
 } as const satisfies Record<PodiumPlace, { art: ArtName; ring: readonly [string, string, string]; light: string; pedestal: number }>;
 
-type Person = { name: string; avatar: string; frame?: string; vip: number };
+type Person = { name: string; avatar: string; frame?: string; vip: number; /** Whether their VIP icon and ring show (components/ui vipShown). */ vipLook?: { vipIcon?: boolean; vipFrame?: boolean } };
 type GiftRow = { id: string; from: string; to: string; coins: number };
 const NO_SENT: Readonly<Record<string, number>> = {};
 const NO_LOG: readonly GiftRow[] = [];
@@ -138,10 +138,10 @@ function Board({
   const shown = rows.slice(0, CONTRIB_TOP);
   useLooks(real ? shown.map((r) => toServer(r.uid) ?? '').filter(Boolean) : [], visible && real);
   const person = (uid: string): Person => {
-    if (uid === 'me') return { name: me.name, avatar: me.avatar, frame: myFrame, vip: vipLevel };
+    if (uid === 'me') return { name: me.name, avatar: me.avatar, frame: myFrame, vip: vipLevel, vipLook: settings };
     const u = userById(uid);
     const look = real ? lookOf(toServer(uid)) : undefined;
-    return { name: u.name, avatar: u.avatar, frame: look?.frame ?? undefined, vip: look?.vipLevel ?? 0 };
+    return { name: u.name, avatar: u.avatar, frame: look?.frame ?? undefined, vip: look?.vipLevel ?? 0, vipLook: look };
   };
 
   // A new tab or period fades in (not with "Animasyonları azalt").
@@ -320,7 +320,7 @@ const ROW_FRAME_SPREAD = 1.4;
  */
 function Face({ who, size, ring, wreath, spread }: { who: Person; size: number; ring?: readonly [string, string, string]; wreath?: number; spread?: number }) {
   const s = useStyles();
-  if (who.frame || who.vip > 0) return <FramedAvatar uri={who.avatar} size={size} frameId={who.frame} vipLevel={who.vip} artScale={spread} />;
+  if (who.frame || who.vip > 0) return <FramedAvatar uri={who.avatar} size={size} frameId={who.frame} vipLevel={who.vip} artScale={spread} {...vipShown(who.vipLook)} />;
   if (wreath !== undefined) {
     const w = Math.round(size * CONTRIB_WREATH_SCALE);
     return (

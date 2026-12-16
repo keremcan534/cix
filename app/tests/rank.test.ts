@@ -14,7 +14,7 @@ import * as server from '../../server/api/rank-catalog.mjs';
 describe('Rütbe: uygulamanın kopyası sunucunun kataloğuyla aynı', () => {
   test('gruplar, 25 ayrıcalık, kademeleri, hazır olanlar ve kapatılabilenler', () => {
     assert.deepEqual(RANK_CATEGORIES, server.CATEGORIES.map((c: { key: string; name: string }) => ({ ...c })));
-    const theirs = server.PRIVILEGE_LIST.map((p: { key: string; name: string; description: string; category: string; quotaType: string; defaults: (boolean | number | null)[]; status: string; toggle?: boolean }) => ({
+    const theirs = server.PRIVILEGE_LIST.map((p: { key: string; name: string; description: string; category: string; quotaType: string; defaults: (boolean | number | null)[]; status: string; toggle?: boolean; switchName?: string; switchDescription?: string }) => ({
       key: p.key,
       name: p.name,
       description: p.description,
@@ -26,6 +26,8 @@ describe('Rütbe: uygulamanın kopyası sunucunun kataloğuyla aynı', () => {
       })(),
       built: p.status === 'ready' || p.status === 'partial',
       toggle: p.toggle === true,
+      // Rütbe Ayrıcalıklarım's own words for a switch (Rütbemi göster).
+      ...(p.switchName ? { switchName: p.switchName, switchDescription: p.switchDescription } : {}),
     }));
     assert.deepEqual(RANK_PRIVILEGES, theirs);
   });

@@ -35,6 +35,14 @@
 //     their time ends or someone cleans them (the owners' decision; before 105 turning it off took them off).
 //   - globalHideName on ("Adım genel duyurularda görünmesin", off at first): a global gift I send or receive is
 //     announced without my id, name and photo ("Bir kullanıcı", global-gifts.mjs).
+//   - silentVisit ("Sessiz ziyaret", on at first): with the silent_visit right, a profile I open keeps no visit of mine
+//     and tells nobody (social.mjs recordVisit). Off: my visits show like anyone's. Without the right it does nothing
+//     and reads false to me.
+//   - vipIcon, vipFrame (on at first): others' apps draw my VIP level's icon on my photo and its colored ring around it
+//     (economy.mjs looksOf says vipIcon / vipFrame false when I turned one off). The level itself still shows.
+//   - discoverBoost ("Ana Sayfa'da öne çıkma", Yankı's right, on at first): my Yankı level lifts me among the people
+//     online on Keşfet's Ana Sayfa; off, GET /api/discover marks my card noBoost and the app doesn't lift it.
+//   These four are ON_PERKS: only someone with the right may turn one on; off is always mine to choose.
 // A block either way refuses all three. The other person is never told which setting refused them beyond the
 // reason the demo shows ("… yalnızca takip ettiği kişilerden mesaj alıyor").
 import { HttpError, PLAN_PER_CALL, anyId, auth, db, idsValue, limit, readJson } from './core.mjs';
@@ -63,6 +71,10 @@ export const PRIVACY_DEFAULTS = Object.freeze({
   profileMarks: true,
   marksFrom: MARKS_FROM_DEFAULT,
   globalHideName: false,
+  silentVisit: true,
+  vipIcon: true,
+  vipFrame: true,
+  discoverBoost: true,
 });
 const COLUMN = {
   profilePublic: 'profile_public',
@@ -83,6 +95,10 @@ const COLUMN = {
   profileMarks: 'profile_marks',
   marksFrom: 'marks_from',
   globalHideName: 'global_hide_name',
+  silentVisit: 'silent_visit',
+  vipIcon: 'vip_icon',
+  vipFrame: 'vip_frame',
+  discoverBoost: 'discover_boost',
 };
 /**
  * Gizlilik is a VIP / Rütbe right (owners, 26 Nov 2026): each setting below may move off its default only with its
@@ -98,39 +114,62 @@ export const PRIVACY_PERKS = Object.freeze({
   profileMarks: 'privacy_marks',
   profilePublic: 'privacy_profile',
 });
+/**
+ * Rights that work on their own, made choices (owners, 16 Dec 2026): on is the default and the right is what makes each
+ * bite, so turning one on is what needs the right; off past the right goes back to on (the default), so a right that
+ * comes back works as it always did. Sessiz ziyaret from VIP or Rütbe; the VIP icon and ring from VIP alone (Rütbe has
+ * its own switches in Rütbe Ayrıcalıklarım, rank-privileges.mjs).
+ */
+export const ON_PERKS = Object.freeze({ silentVisit: 'silent_visit', vipIcon: 'badge', vipFrame: 'frame', discoverBoost: 'discover_boost' });
+const VIP_ONLY = new Set(['badge', 'frame']);
+const ALL_PERKS = [...new Set([...Object.values(PRIVACY_PERKS), ...Object.values(ON_PERKS)])];
 const offDefault = (k, v) => (k === 'marksFrom' ? v === 'nobody' : v !== PRIVACY_DEFAULTS[k]);
 const perkOf = (k) => (k === 'marksFrom' ? 'privacy_marks' : PRIVACY_PERKS[k]);
 /** The privacy perks `uid` has now (a Set of keys). */
 async function privacyPerksOf(q, uid) {
   // PRIVACY_PERKS=0 (the tests): every choice open, as before the rights.
-  if (process.env.PRIVACY_PERKS === '0') return new Set(Object.values(PRIVACY_PERKS));
+  if (process.env.PRIVACY_PERKS === '0') return new Set(ALL_PERKS);
   // Imported here: tests and modules read this one's rules without the server's (economy and levels reach live.mjs).
-  const [{ rankTierOf }, { hasPerk }] = await Promise.all([import('./rank-privileges.mjs'), import('./levels.mjs')]);
+  const [{ rankTierOf }, { hasPerk }, { charmPointsOf }] = await Promise.all([import('./rank-privileges.mjs'), import('./levels.mjs'), import('./wallet.mjs')]);
   const u = (await q.query('SELECT svip_xp FROM users WHERE id = $1', [uid])).rows[0];
   // The tier rights follow (0 while staff suspended their Rütbe rights; rank-privileges.mjs).
   const noble = await rankTierOf(q, uid);
-  return new Set([...new Set(Object.values(PRIVACY_PERKS))].filter((p) => hasPerk(p, { svipXp: u?.svip_xp ?? 0, nobleTier: noble })));
+  // Yankı points: Ana Sayfa'da öne çıkma is Yankı's right.
+  const charm = (await charmPointsOf(q, [uid])).get(uid) ?? 0;
+  return new Set(ALL_PERKS.filter((p) => hasPerk(p, { svipXp: u?.svip_xp ?? 0, nobleTier: VIP_ONLY.has(p) ? 0 : noble, charm: VIP_ONLY.has(p) ? null : charm })));
 }
 /** Where each privacy perk opens (VIP level, Rütbe tier; null where it isn't given), for the app's lock lines. */
 const perkLevels = async () => {
   const { perkFrom } = await import('./levels.mjs');
-  return Object.fromEntries([...new Set(Object.values(PRIVACY_PERKS))].map((p) => [p, { vip: perkFrom('vip', p), noble: perkFrom('noble', p) }]));
+  // `charm` (a Yankı level) only where Yankı gives the right.
+  return Object.fromEntries(
+    ALL_PERKS.map((p) => {
+      const charm = VIP_ONLY.has(p) ? null : perkFrom('charm', p);
+      return [p, { vip: perkFrom('vip', p), noble: VIP_ONLY.has(p) ? null : perkFrom('noble', p), ...(charm !== null && { charm }) }];
+    }),
+  );
 };
 /** Puts back every setting `uid` no longer has the right to (once; the stored row then agrees everywhere). */
 async function enforcePerks(q, uid, have) {
   const p = await privacyOf(q, uid);
   const back = {};
   for (const k of [...Object.keys(PRIVACY_PERKS), 'marksFrom']) if (offDefault(k, p[k]) && !have.has(perkOf(k))) back[k] = k === 'marksFrom' ? MARKS_FROM_DEFAULT : PRIVACY_DEFAULTS[k];
-  if (!Object.keys(back).length) return p;
+  for (const [k, perk] of Object.entries(ON_PERKS)) if (p[k] === false && !have.has(perk)) back[k] = true;
+  if (!Object.keys(back).length) return mine(p, have);
   if ('marksFrom' in back || 'profileMarks' in back) Object.assign(back, { marksFrom: MARKS_FROM_DEFAULT, profileMarks: true });
   const cols = Object.keys(back).map((k) => COLUMN[k]);
   await q.query(`UPDATE privacy_settings SET ${cols.map((c, i) => `${c} = $${i + 2}`).join(', ')}, updated_at = now() WHERE user_id = $1`, [uid, ...Object.values(back)]);
-  return privacyOf(q, uid);
+  return mine(await privacyOf(q, uid), have);
 }
+/**
+ * My settings as I see them: "Sessiz ziyaret" reads on only while I have its right (it does nothing without). The VIP
+ * icon and ring read as stored: others' apps draw them from my VIP level whatever the right's level says.
+ */
+const mine = (p, have) => ({ ...p, silentVisit: p.silentVisit && have.has(ON_PERKS.silentVisit), discoverBoost: p.discoverBoost && have.has(ON_PERKS.discoverBoost) });
 /** Every user with a setting past a right: put back (the job; a lapsed VIP or Rütbe loses its privacy). */
 export async function enforcePrivacyPerks(q = db) {
   const r = await q.query(`SELECT user_id FROM privacy_settings WHERE NOT profile_public OR NOT show_online OR NOT show_last_seen OR NOT show_current_room
-                             OR global_hide_name OR NOT profile_marks OR marks_from = 'nobody' LIMIT 5000`);
+                             OR global_hide_name OR NOT profile_marks OR marks_from = 'nobody' OR NOT silent_visit OR NOT vip_icon OR NOT vip_frame OR NOT discover_boost LIMIT 5000`);
   for (const { user_id: uid } of r.rows) await enforcePerks(q, uid, await privacyPerksOf(q, uid)).catch(() => {});
 }
 let perkTimer = null;
@@ -144,6 +183,7 @@ export function stopPrivacyPerks() {
   perkTimer = null;
 }
 
+const ON_NAME = { silentVisit: 'Sessiz ziyaret', vipIcon: 'VIP ikonu', vipFrame: 'VIP çerçevesi', discoverBoost: "Ana Sayfa'da öne çıkma" };
 const CHOICES = { dmFrom: ['everyone', 'following', 'mutual'], callsFrom: ['everyone', 'following', 'nobody'], invitesFrom: ['everyone', 'following', 'nobody'], marksFrom: MARKS_FROM };
 /** A session seen this recently is online (as Keşfet has always counted it). */
 export const ONLINE_MS = 5 * 60_000;
@@ -351,6 +391,14 @@ export const privacyRoutes = {
       const where = [at.vip !== null && `VIP ${at.vip}`, at.noble !== null && 'Rütbe'].filter(Boolean).join(' ya da ');
       throw Object.assign(new HttpError(403, `Bu gizlilik ayarı ${where || 'VIP'} ayrıcalığıdır.`), { extra: { code: 'privacy_perk', perk: perkOf(k) } });
     }
+    // Sessiz ziyaret, the VIP icon and ring: on is the one that needs the right (off is always mine to choose).
+    for (const [k, perk] of Object.entries(ON_PERKS)) {
+      if (body?.[k] !== true || have.has(perk)) continue;
+      const at = (await perkLevels())[perk];
+      const where = [at.vip !== null && `VIP ${at.vip}`, at.noble !== null && 'Rütbe', at.charm != null && `Yankı ${at.charm}`].filter(Boolean).join(' ya da ');
+      throw Object.assign(new HttpError(403, `${ON_NAME[k]} ${where || 'VIP'} ayrıcalığıdır.`), { extra: { code: 'privacy_perk', perk } });
+    }
+    const looksWere = 'vip_icon' in set || 'vip_frame' in set ? await privacyOf(db, me.id) : null;
     const cols = Object.keys(set);
     // Profil izleri: who may mark me is in my look (marksFrom, noMarks), which the rooms I'm in hear when it changes.
     const marksWere = 'profile_marks' in set ? (await privacyOf(db, me.id)).marksFrom : null;
@@ -371,6 +419,8 @@ export const privacyRoutes = {
     const privacy = await enforcePerks(db, me.id, have);
     // Imported when needed (profile-marks.mjs reaches this module through its own imports).
     if (marksWere !== null && privacy.marksFrom !== marksWere) void import('./profile-marks.mjs').then((m) => m.announceMarks(me.id)).catch(() => {});
+    // The VIP icon or ring: the rooms I'm in redraw my face (economy.mjs looksOf carries the choice).
+    if (looksWere && (looksWere.vipIcon !== privacy.vipIcon || looksWere.vipFrame !== privacy.vipFrame)) void import('./economy.mjs').then((m) => m.announceLook(me.id)).catch(() => {});
     return { privacy };
   },
 

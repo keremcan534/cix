@@ -201,6 +201,8 @@ export function rightNote(r: ListRight, open: boolean, levelName: string, opensA
   if (!open) return `${opensAt} ile açılır.`;
   if (r.set === 'icon') return `${levelName} ile kullanabilirsin. Fotoğrafının köşesinde seviyene özel VIP ikonu: odada, profilinde ve listelerde görünür.`;
   if (r.set === 'frame' || r.set === 'bubble' || r.set === 'entry') return `${levelName} ile kullanabilirsin. Bu seviyenin ${r.name.toLocaleLowerCase('tr')} Çantam'a gelir; oradan takabilirsin.`;
+  // Sessiz ziyaret is a choice (owners, 16 Dec 2026; server/api/privacy.mjs ON_PERKS): on at first.
+  if (r.art === 'ayricalik-gizli-ziyaret') return `${levelName} ile kullanabilirsin. Ayarlar › VIP ayrıcalıklarım'dan açıp kapatabilirsin.`;
   return `${levelName} ile kullanabilirsin.`;
 }
 

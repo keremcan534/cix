@@ -442,7 +442,7 @@ export async function looksOf(ids, q = db, viewer = null) {
             (SELECT coalesce(array_agg(e.kind || ':' || e.sku), '{}') FROM entitlements e WHERE e.user_id = u.id AND e.kind = ANY($2::text[]) AND ${LIVE}) AS owned,
             (SELECT json_agg(json_build_object('kind', m.kind, 'gift_id', m.gift_id, 'expires_at', m.expires_at) ORDER BY m.id) FROM profile_marks m
               WHERE m.user_id = u.id AND m.cleared_at IS NULL AND m.expires_at > now()) AS marks,
-            p.profile_marks, p.marks_from, rp.prefs AS rank_prefs, rp.choices AS rank_choices,
+            p.profile_marks, p.marks_from, p.vip_icon, p.vip_frame, rp.prefs AS rank_prefs, rp.choices AS rank_choices,
             ($3::uuid IS NOT NULL AND EXISTS (SELECT 1 FROM follows f WHERE f.follower = u.id AND f.followee = $3)) AS follows_viewer
        FROM users u LEFT JOIN privacy_settings p ON p.user_id = u.id LEFT JOIN rank_user_preferences rp ON rp.user_id = u.id
       WHERE ${anyId('u.id', 1, ids)}`,
@@ -469,6 +469,10 @@ export async function looksOf(ids, q = db, viewer = null) {
       // What new apps draw of it: { tier, badge, style, listed, card } or null (rank-privileges.mjs rankLookOf).
       rank,
       vipLevel: vipLevelOf(x.svip_xp, noble),
+      // Their VIP level's icon on their photo and its colored ring, turned off (Ayarlar › VIP ayrıcalıklarım; privacy.mjs
+      // ON_PERKS): sent only when off, so an older app (which draws both from vipLevel) reads nothing new.
+      ...(x.vip_icon === false && { vipIcon: false }),
+      ...(x.vip_frame === false && { vipFrame: false }),
       gender: shownGender(x),
       // Their name and photo: a room knows its people from the voice connection by id and name only, so someone no
       // screen has read yet (a new account) would sit on a mic without their photo.

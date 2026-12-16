@@ -15,11 +15,11 @@ export const RANK_CATEGORIES: { key: RankCategory; name: string }[] = [
 
 export type RankQuotaType = 'none' | 'catalog' | 'days' | 'daily' | 'active_assignments';
 /** A right as the demo shows it: from which tier it opens (null: none), whether it is built, whether one can turn it off. */
-export type RankPrivilegeDef = { key: string; name: string; description: string; category: RankCategory; quotaType: RankQuotaType; from: number | null; built: boolean; toggle: boolean };
+export type RankPrivilegeDef = { key: string; name: string; description: string; /** Rütbe Ayrıcalıklarım's switch words, where the right has its own. */ switchName?: string; switchDescription?: string; category: RankCategory; quotaType: RankQuotaType; from: number | null; built: boolean; toggle: boolean };
 
 /** The owners' matrix (§4), each right's lowest tier; `built` as the server marks it (ready or partial). */
 export const RANK_PRIVILEGES: RankPrivilegeDef[] = [
-  { key: 'RANK_BADGE', name: 'Rütbe rozeti', description: 'Adının yanında rütbe rozetin: profil, oda, mesajlar, sıralamalar.', category: 'identity', quotaType: 'none', from: 1, built: true, toggle: true },
+  { key: 'RANK_BADGE', name: 'Rütbe rozeti', description: 'Adının yanında rütbe rozetin: profil, oda, mesajlar, sıralamalar.', switchName: 'Rütbemi göster', switchDescription: 'Kapatınca rozetin, çerçeven, balonun, giriş efektin, ad stilin gizlenir ve Rütbeliler listesinde görünmezsin.', category: 'identity', quotaType: 'none', from: 1, built: true, toggle: true },
   { key: 'RANK_AVATAR_FRAME', name: 'Özel profil çerçevesi', description: 'Rütbene özel profil çerçevesi; önizle, tak, çıkar.', category: 'identity', quotaType: 'none', from: 1, built: true, toggle: true },
   { key: 'RANK_USERNAME_STYLE', name: 'Özel kullanıcı adı stili', description: 'Renkli, altın tonlu ya da gradyan kullanıcı adı.', category: 'identity', quotaType: 'none', from: 1, built: true, toggle: true },
   { key: 'RANK_PROFILE_CARD', name: 'Özel profil kartı', description: 'Odada açılan kartında rütbe tasarımı.', category: 'identity', quotaType: 'none', from: 1, built: true, toggle: true },
