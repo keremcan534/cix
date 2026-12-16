@@ -78,6 +78,30 @@ describe('itiraz ayrıntısı: karar neye dayanıyor', () => {
     assert.ok(!json.includes(room) && !json.includes(owner.user.id) && !json.includes(mod.user.id));
   });
 
+  test('kanıt satırı yazılmamış eski susturma: o saatteki engeller contact_refusals’tan okunur', async () => {
+    const old = await signUp('Eski Kayıt');
+    // A mute given before refusalEvidence (evidence is never deleted, so it is written as it was then: no lines), and
+    // an older app's room chat refusals with no text before it, the last one with text.
+    for (let i = 0; i < 4; i++) await q("INSERT INTO contact_refusals (user_id, category, place, room_id, created_at) VALUES ($1, 'social', 'room.chat', $2, now() - interval '5 minutes')", [old.user.id, room]);
+    await q("INSERT INTO contact_refusals (user_id, category, place, excerpt, room_id, created_at) VALUES ($1, 'social', 'room.chat', 'dc oldum yine', $2, now() - interval '1 minute')", [old.user.id, room]);
+    const [s] = await q(
+      `INSERT INTO user_sanctions (user_id, sanction_type, scope, reason_code, reason_description, internal_note, expires_at, is_permanent, status, created_role, source)
+       VALUES ($1, 'mute_global_text', 'global', 'contact_sharing', 'İletişim bilgisi', '1 saatte 5 kez', now() + interval '1 hour', false, 'active', 'system', 'auto') RETURNING id`,
+      [old.user.id],
+    );
+    // A refusal from two hours before is outside the rule's window.
+    await q("INSERT INTO contact_refusals (user_id, category, place, excerpt, created_at) VALUES ($1, 'phone', 'dm', 'eski satır', now() - interval '2 hours')", [old.user.id]);
+    const a = await appeal(old, Number(s.id), 'Her yazdığıma hata veriyor.');
+    const d = await detail(a.appeal.id, admin);
+    const lines = d.trigger.contact;
+    assert.equal(lines.length, 5);
+    assert.ok(lines.every((l) => l.fromRefusals && l.place === 'Oda sohbeti' && l.kind === 'Sosyal medya'));
+    assert.equal(lines[0].room, await noOf(owner));
+    assert.deepEqual(lines.slice(0, 4).map((l) => l.text), [null, null, null, null], 'eski uygulama metni göndermemiş');
+    assert.deepEqual([lines[4].text, lines[4].stillRefused], ['dc oldum yine', false], 'bugünkü filtre geçiriyor');
+    assert.ok(!lines.some((l) => l.text === 'eski satır'));
+  });
+
   test('oda susturması: oda sahibinin ID’siyle oda, veren, gerekçe; oda sohbeti saklanmaz', async () => {
     const [, r] = await call('POST', '/api/rooms/mute', { room, user: other.user.id, kind: 'text', minutes: 30, reason: 'disruption', description: 'Sohbeti bölüyor' }, owner.session);
     assert.ok(r.sanction, JSON.stringify(r));

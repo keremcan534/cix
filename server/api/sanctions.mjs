@@ -876,7 +876,34 @@ async function appealDetail(id) {
     reporterDeleted: !!x.deleted_at,
     message: x.body !== null && x.body !== undefined ? { text: x.body, image: x.image_url ?? null, sentAt: x.sent_at } : null,
   }));
-  const contact = s.evidence.map(refusalLineOf).filter(Boolean);
+  let contact = s.evidence.map(refusalLineOf).filter(Boolean);
+  // A contact mute without its lines (given before refusalEvidence, or its copy failed): the refusals counted in the
+  // rule's window before it started, from contact_refusals (kept REFUSAL_DAYS), marked as read back.
+  if (!contact.length && row.reason_code === CONTACT_REASON && row.source === 'auto') {
+    const r = await db.query(
+      `SELECT f.id, f.created_at, f.category, f.place, f.excerpt, o.public_no AS room_no
+         FROM contact_refusals f LEFT JOIN rooms rm ON rm.id = f.room_id LEFT JOIN users o ON o.id = rm.owner
+        WHERE f.user_id = $1 AND f.created_at <= $2::timestamptz AND f.created_at > $2::timestamptz - make_interval(mins => $3::int)
+        ORDER BY f.id DESC LIMIT $4`,
+      [a.user_id, row.start_at, AUTO_MUTE_WINDOW, EVIDENCE_MAX],
+    );
+    contact = r.rows.reverse().map((x) => {
+      const place = refusalPlaceLabel(x.place);
+      const now = x.excerpt ? explainRefusal(x.excerpt, x.place.endsWith('.sequence')) : null;
+      return {
+        evidenceId: null,
+        fromRefusals: true,
+        at: evidenceTime.format(x.created_at),
+        place,
+        room: x.room_no === null || x.room_no === undefined ? null : String(x.room_no),
+        kind: REFUSAL_KIND[x.category] ?? x.category,
+        category: x.category,
+        text: x.excerpt ?? null,
+        match: now && now.category ? { category: now.category, kind: REFUSAL_KIND[now.category] ?? now.category, start: now.start ?? null, end: now.end ?? null } : null,
+        stillRefused: now ? !!now.category : null,
+      };
+    });
+  }
   const hist = await db.query(`${SANCTION_SELECT} WHERE s.user_id = $1 AND s.created_at > now() - interval '90 days' ORDER BY s.id DESC LIMIT 50`, [a.user_id]);
   const appeals = await db.query('SELECT * FROM sanction_appeals WHERE user_id = $1 ORDER BY id DESC LIMIT 30', [a.user_id]);
   return {
