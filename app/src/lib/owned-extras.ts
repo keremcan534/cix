@@ -62,3 +62,9 @@ export function mergeOwned(had: ReadonlySet<string>, server: readonly string[], 
 
 /** The same set (no re-render) or a new one. */
 export const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a.size === b.size && [...a].every((x) => b.has(x));
+
+/** `had` itself when `list` holds the same ids, else a new set of them (a sync that changed nothing redraws nothing). */
+export function keepSet(had: Set<string>, list: Iterable<string>): Set<string> {
+  const next = new Set(list);
+  return sameSet(had, next) ? had : next;
+}

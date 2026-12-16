@@ -35,7 +35,7 @@ import { block as serverBlock, deleteConversations as serverDeleteChats, follow,
 import { bindWallet, forgetLiveAccount, liveEquip, liveMode, liveShopBuy, liveSpend, myServerId, rememberUser, toLocal, toServer } from '@/lib/live';
 import { refreshRank } from '@/lib/live/rank';
 import { refreshBagFresh } from '@/lib/live/bag';
-import { dropSettled, mergeOwned, ownedExtrasOf, sameSet, type Pending } from '@/lib/owned-extras';
+import { dropSettled, keepSet, mergeOwned, ownedExtrasOf, sameSet, type Pending } from '@/lib/owned-extras';
 import { seedsDemoHost } from '@/lib/host-center';
 import { paysOnPhone } from '@/lib/task-center';
 import { fanClubOn, purchaseWait } from '@/lib/demo-only';
@@ -1517,8 +1517,10 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
       setConversations((prev) => dropDeleted(prev, deletedUpTo));
     },
     takeServerSocial: ({ following: f, blocked: b }) => {
-      if (f) setFollowing(new Set(f));
-      if (b) setBlocked(new Set(b));
+      // The same lists keep their sets: each sync used to hand every screen new ones, and the focused screen (Mesajlar's
+      // lists among them) was drawn again for nothing.
+      if (f) setFollowing((had) => keepSet(had, f));
+      if (b) setBlocked((had) => keepSet(had, b));
     },
     ownedAnims,
     micFx,
