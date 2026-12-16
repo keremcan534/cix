@@ -4,6 +4,7 @@
 // in the same slots as Çarşı (an entry effect and a ride together). Live: the server's list (lib/live/bag), read each
 // time the screen comes to the front, which also brings the level rewards I've reached; the demo shows what this
 // phone bought.
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
@@ -19,7 +20,7 @@ import { TabFadeScroll } from '@/components/tab-fade-scroll';
 import { Text } from '@/components/text';
 import { Header } from '@/components/ui';
 import { cosmeticById, type Cosmetic } from '@/data/catalog';
-import { BAG_TABS, sourceText, termText, type BagItem, type BagTab } from '@/lib/bag-core';
+import { BAG_TABS, sourceText, termText, wearNeed, type BagItem, type BagTab } from '@/lib/bag-core';
 import { liveMode } from '@/lib/live';
 import { refreshBackpack, useBackpack } from '@/lib/live/backpack';
 import { useBag } from '@/lib/live/bag';
@@ -38,7 +39,7 @@ const EMPTY: Record<Tab, string> = {
 };
 
 export default function BagScreen() {
-  const { inventory, equipped, equip, me, settings } = useApp();
+  const { inventory, equipped, equip, me, settings, vipLevel } = useApp();
   const live = liveMode();
   const [tab, setTab] = useState<Tab>('frame');
   const bag = useBag(live);
@@ -119,6 +120,8 @@ export default function BagScreen() {
         ) : (
           rows.map(({ x, c }, i) => {
             const on = equipped[c.kind] === c.id;
+            // A VIP item past my VIP level now (it dropped): kept here, locked till the level is back.
+            const need = on ? 0 : wearNeed(c.minVip, vipLevel);
             return (
               <Shelf key={c.id} hue={c.color?.[0] ?? hueAt(i)} on={on}>
                 {/* One height for every kind of preview, so names and durations line up across a row. */}
@@ -138,9 +141,15 @@ export default function BagScreen() {
                 </Text>
                 {/* Owners, 14 Dec 2026 ("Kullan'a basmak zor"): the button runs across the card, the card's sides free. */}
                 <View style={styles.cta}>
-                  <PressableScale hitSlop={6} onPress={() => equip(on ? null : c.id, c.kind)} accessibilityLabel={`${c.name} ${on ? 'çıkar' : 'kullan'}`}>
-                    <GlossButton label={on ? 'Çıkar' : 'Kullan'} tone={on ? 'locked' : 'action'} small wide />
-                  </PressableScale>
+                  {need ? (
+                    <PressableScale hitSlop={6} onPress={() => router.push('/vip')} accessibilityLabel={`${c.name}: VIP ${need} gerekli`}>
+                      <GlossButton label={`VIP ${need} gerekli`} tone="locked" small wide icon={<Ionicons name="lock-closed" size={12} color={t.dark ? '#C7D2E5' : t.colors.textDim} />} />
+                    </PressableScale>
+                  ) : (
+                    <PressableScale hitSlop={6} onPress={() => equip(on ? null : c.id, c.kind)} accessibilityLabel={`${c.name} ${on ? 'çıkar' : 'kullan'}`}>
+                      <GlossButton label={on ? 'Çıkar' : 'Kullan'} tone={on ? 'locked' : 'action'} small wide />
+                    </PressableScale>
+                  )}
                 </View>
               </Shelf>
             );

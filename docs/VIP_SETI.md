@@ -38,7 +38,7 @@ Müşteri: "VIP rozetinin rengiyle ana ekranları eşleştirsin; VIP rozeti tabe
 - **Eski APK'lar** yöneticinin eklediği çerçeve, balon ve giriş efektini çizemez. Ödül onların Çantam'ına da gelir ama görünmesi için yeni APK gerekir. VIP sayfasındaki yeni resimler, rozet ve kişi kartı renkleri de yeni APK ile gelir.
 - Balonun ortası mesaja göre uzar, kenarlardaki süsler olduğu gibi kalır. VIP 10'un ortadaki tacı uzun mesajlarda biraz yayılır.
 - VIP seviyesi 10'dan fazla yapılırsa üst seviyeler VIP 10'un resimlerini gösterir.
-- Seviye düşmesi açılırsa daha önce gelen eşyalar Çantam'da kalır (bütün seviye ödüllerinde böyle).
+- VIP seviyesi düşerse (sahipler, 16 Aralık 2026) eşyalar Çantam'da kalır ama seviyesi yetmeyen takılıysa çıkarılır, "VIP N gerekli" diye kilitli görünür ve takılamaz; seviye geri gelince yeniden takılır (`vip-lapse.mjs`, [`SUNUCU.md`](SUNUCU.md) › VIP düşüşü).
 
 ## Teknik
 

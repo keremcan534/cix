@@ -5,7 +5,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { BAG_TABS, eventRewardText, parseBag, sourceText, taskItemNames, termText } from '@/lib/bag-core';
+import { BAG_TABS, eventRewardText, parseBag, sourceText, taskItemNames, termText, wearNeed, wornAtLevel } from '@/lib/bag-core';
 
 const DAY = 86_400_000;
 const NOW = Date.parse('2026-11-17T12:00:00.000Z');
@@ -85,5 +85,18 @@ describe('Çantam', () => {
         ['wave', ['wave']],
       ],
     );
+  });
+
+  test('VIP düşünce: seviyesi yetmeyen eşya kilitli ("VIP N gerekli"), takılı görünmez; seviye gelince geri gelir', () => {
+    assert.equal(wearNeed(undefined, 0), 0);
+    assert.equal(wearNeed(0, 0), 0);
+    assert.equal(wearNeed(4, 3), 4);
+    assert.equal(wearNeed(4, 4), 0);
+    const minVip: Record<string, number> = { 'fr-gold': 4, 'bb-gold': 5 };
+    const eq = { frame: 'fr-gold', bubble: 'bb-gold', entry: 'en-x' };
+    assert.deepEqual(wornAtLevel(eq, (s) => minVip[s], 4), { frame: 'fr-gold', entry: 'en-x' });
+    assert.deepEqual(wornAtLevel(eq, (s) => minVip[s], 0), { entry: 'en-x' });
+    assert.equal(wornAtLevel(eq, (s) => minVip[s], 5), eq, 'hiçbiri düşmezse aynı nesne');
+    assert.deepEqual(eq, { frame: 'fr-gold', bubble: 'bb-gold', entry: 'en-x' }, 'kayıtlı seçim değişmez');
   });
 });

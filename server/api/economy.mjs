@@ -50,6 +50,7 @@ import { wealthPoints } from './wealth-points.mjs';
 import { plansNow } from './shop-plan-rules.mjs';
 import { seasonalOff } from './calendar.mjs';
 import { shownGender } from './woman-rule.mjs';
+import { mayWearVip, wearNeed } from './vip-lapse.mjs';
 
 const DAY = 86_400_000;
 const SPEND_MAX = 10_000_000;
@@ -388,7 +389,7 @@ export async function economyOf(uid, q = db) {
   const st = await statusOf(q, uid);
   const u = (
     await q.query(
-      `SELECT u.svip_xp, u.equipped,
+      `SELECT u.svip_xp, u.vip_sub_until, u.equipped,
               (SELECT coalesce(sum(remaining), 0) FROM coin_lots WHERE user_id = u.id AND channel = 'odul' AND remaining > 0) AS reward
          FROM users u WHERE u.id = $1`,
       [uid],
@@ -415,7 +416,8 @@ export async function economyOf(uid, q = db) {
     // A gift (Mağaza hediyesi): source 'gift' and its giver's name as the origin; an older app reads an unknown source
     // as Çarşı's (app lib/bag-core parseBag).
     items: [...st.items.values()].map((x) => ({ sku: x.sku, kind: x.kind, until: iso(x.until), source: x.source === 'role' ? 'admin' : x.source, ...(originOf(x) ? { origin: String(originOf(x)).slice(0, 60) } : {}) })),
-    equipped: wornOf(u.equipped, (slot, sku) => st.items.get(sku)?.kind === slot),
+    // A VIP item past my VIP level now isn't worn (vip-lapse.mjs takes it off; till then it reads as off here too).
+    equipped: wornOf(u.equipped, (slot, sku) => st.items.get(sku)?.kind === slot && mayWearVip(u, sku)),
     noble: st.noble && { tier: st.noble.tier, until: iso(st.noble.until) },
     // Their Rütbe runs, but staff suspended its rights (rank-privileges.mjs); an older app doesn't read it.
     rankSuspended: (await q.query(`SELECT NOT ${NOT_SUSPENDED('$1')} AS held`, [uid])).rows[0].held,
@@ -436,7 +438,7 @@ export async function economyOf(uid, q = db) {
 export async function looksOf(ids, q = db, viewer = null) {
   if (!ids.length) return {};
   const r = await q.query(
-    `SELECT u.id, u.name, u.equipped, u.svip_xp, u.gender, u.gender_hidden, u.woman_verified_at, u.woman_check_open, u.avatar_url,
+    `SELECT u.id, u.name, u.equipped, u.svip_xp, u.vip_sub_until, u.gender, u.gender_hidden, u.woman_verified_at, u.woman_check_open, u.avatar_url,
             -- Rütbe as others see it: none while staff suspended their Rütbe rights (rank-privileges.mjs).
             (SELECT max(e.tier) FROM entitlements e WHERE e.user_id = u.id AND e.kind = 'noble' AND ${LIVE} AND ${NOT_SUSPENDED('u.id')}) AS noble,
             (SELECT coalesce(array_agg(e.kind || ':' || e.sku), '{}') FROM entitlements e WHERE e.user_id = u.id AND e.kind = ANY($2::text[]) AND ${LIVE}) AS owned,
@@ -454,7 +456,8 @@ export async function looksOf(ids, q = db, viewer = null) {
   // Imported here: rank-privileges.mjs reads this module (statusOf); its look helper runs only inside the call.
   const { rankLookOf, rankItemsOf } = await import('./rank-privileges.mjs');
   for (const x of r.rows) {
-    const worn = wornOf(x.equipped, (slot, sku) => x.owned.includes(`${slot}:${sku}`));
+    // A VIP item past their VIP level now is left out (vip-lapse.mjs takes it off; a sweep not run yet shows nothing).
+    const worn = wornOf(x.equipped, (slot, sku) => x.owned.includes(`${slot}:${sku}`) && mayWearVip(x, sku));
     // Rütbe as others see it (rank-privileges.mjs): nothing of it when they hid their badge (old apps' `noble` too).
     const rank = x.noble === null ? null : rankLookOf(Number(x.noble), x.rank_prefs ?? {}, x.rank_choices ?? {});
     // Kademe eşyaları: their tier's frame, mic effect and entry effect where they wear nothing of their own.
@@ -830,6 +833,12 @@ export const economyRoutes = {
       const free = slot === 'micfx' && FREE_MICFX.includes(sku);
       const owns = typeof sku === 'string' && (free || (await db.query(`SELECT 1 FROM entitlements e WHERE e.user_id = $1 AND e.kind = $2 AND e.sku = $3 AND ${LIVE}`, [u.id, slot, sku])).rowCount);
       if (!owns) throw new HttpError(403, 'Bu ürün sende yok ya da süresi doldu');
+      // A VIP item stays in Çantam when the level drops, but is worn only at its level (vip-lapse.mjs).
+      const me = (await db.query('SELECT svip_xp, vip_sub_until FROM users WHERE id = $1', [u.id])).rows[0];
+      if (!free && !mayWearVip(me, sku)) {
+        const need = wearNeed(sku);
+        throw err(403, `Bu ürünü takmak için VIP ${need} olmalısın; VIP seviyen yükselince yeniden takabilirsin`, 'vip_required', { need });
+      }
       await db.query('UPDATE users SET equipped = equipped || jsonb_build_object($2::text, $3::text) WHERE id = $1', [u.id, slot, sku]);
     }
     // Worn or taken off in the middle of a room: the others there see it now, not after leaving and coming back.

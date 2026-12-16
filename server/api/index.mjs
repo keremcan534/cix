@@ -169,6 +169,7 @@ import { financeGuardRoutes, startFinanceSweep } from './finance-guard.mjs';
 import { startVerifySweep, stopVerifySweep, verifyRoutes } from './verify.mjs';
 import { hostBonusRoutes, startHostBonus, stopHostBonus } from './host-bonus.mjs';
 import { startVipMonth, stopVipMonth, vipMonthRoutes } from './vip-month.mjs';
+import { startVipLapse, stopVipLapse, vipLapseRoutes } from './vip-lapse.mjs';
 import { refundSyncRoutes, startRefundSync, stopRefundSync } from './refunds.mjs';
 import { refreshOwnSubscription, startVipRecheck, stopVipRecheck, vipRoutes } from './vip.mjs';
 import { referralRoutes } from './referrals.mjs';
@@ -397,6 +398,7 @@ const routes = {
   ...verifyRoutes,
   ...hostBonusRoutes,
   ...vipMonthRoutes,
+  ...vipLapseRoutes,
   ...jetonRoutes,
   ...coinsBankPayRoutes,
   ...refundSyncRoutes,
@@ -713,6 +715,7 @@ function shutdown(signal) {
   stopBondLooks();
   stopHostBonus();
   stopVipMonth();
+  stopVipLapse();
   stopStoreJobs();
   server.close();
   const started = Date.now();
@@ -792,6 +795,8 @@ startRoleGifts();
 startHostBonus();
 // VIP aylık değerlendirme: every account's month judged on the 1st 00:00 (vip-month.mjs).
 startVipMonth();
+// VIP düşüşü: a lapsed VIP level takes off its worn VIP items and its rooms' passwords (vip-lapse.mjs).
+startVipLapse();
 startStoreJobs();
 startGuardSweep();
 startServerLoad();

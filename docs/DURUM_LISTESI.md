@@ -693,6 +693,10 @@ Güncelleme 7'de geldi; 20 Kasım'da "Muzip hediyeler" ile değişti (aşağıda
   canlı yayında" da gerçekte "takip ettiğin oda açıldı" bildirimini yönettiği için adı değişti.
 - **Seviye düşüşü** (VIP, Cömertlik, Yankı) artık uygulamadaki Bildirimler listesinde de görünüyor ("VIP 5 → VIP 4: 30
   gündür jeton yüklemedin…"); dokununca seviye sayfası açılır. İlk açılışta son 7 günün düşüşleri gelir.
+- **VIP düşünce ayrıcalıklar kalkar** (sahipler, 16 Aralık 2026): seviyesi yetmeyen VIP eşyası (mağaza, VIP seti)
+  çıkarılır, Çantam'da "VIP N gerekli" diye kilitli durur, başkaları görmez; seviye gelince yeniden takılır. Kilitleme
+  hakkı kalmayan oda sahibinin oda şifresi kalkar, sahibine bildirim gider. Gizlilik ayarları önceden de sıfırlanıyordu.
+  Sunucu tarafı eski APK'lar için de geçerli; kilitli görünüş yeni APK ile gelir.
 - Uygulama içindeki Bildirimler listesi de aynı anahtarlara uyar: "Takip ettiğin oda açıldı" yalnız **Takip ettiğin
   odalar açılınca**, oda davetleri yalnız **Davetler** kapanınca gizlenir (Sosyal'i kapatmak onları gizlemez).
 - Aile sohbetinde susturulma bildirimi bir yaptırım olduğu için hiç kapanmaz ve ertelenmez (aile sohbeti mesajları
