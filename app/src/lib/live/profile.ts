@@ -10,6 +10,7 @@
 import { useSyncExternalStore } from 'react';
 
 import * as api from '@/lib/api';
+import { openLocal, sendFile, type LocalFile, type Sent } from '@/lib/file-upload';
 import { putServerUser, type User } from '@/data/mock';
 import type { HereRoom } from '@/lib/follow-room';
 import { serverNo } from '@/lib/public-no';
@@ -307,19 +308,23 @@ export async function uploadPhoto(kind: PhotoKind, picked: PickedImage): Promise
 /** A photo already the size it is kept at (uploadPhoto's own, or a room picture cut to its shape: lib/room-picture)
  *  put in the app's storage for `kind`; resolves with its public address. */
 export async function putPhoto(kind: PhotoKind | 'roombg' | 'roomcover' | 'eventcover' | 'familycover', img: PickedImage): Promise<string> {
-  let file: { data: ArrayBuffer; type: string };
+  let file: LocalFile;
   try {
-    file = await api.readFile(img.uri);
+    file = await openLocal(img.uri);
   } catch {
     throw new Error('Fotoğraf okunamadı. Başka bir fotoğraf seç.');
   }
-  const target = await api.uploadUrl(kind, imageType(img.uri, img.mimeType, file.type), file.data.byteLength);
-  let res: Response;
   try {
-    res = await fetch(target.uploadUrl, { method: target.method ?? 'PUT', headers: target.headers, body: file.data });
-  } catch {
-    throw new Error('Fotoğraf yüklenemedi. İnternetini kontrol edip tekrar dene.');
+    const target = await api.uploadUrl(kind, imageType(img.uri, img.mimeType, file.type), file.size);
+    let res: Sent;
+    try {
+      res = await sendFile(file, target);
+    } catch {
+      throw new Error('Fotoğraf yüklenemedi. İnternetini kontrol edip tekrar dene.');
+    }
+    if (!res.ok) throw new Error(`Fotoğraf yüklenemedi (${res.refusal}). Tekrar dene.`);
+    return target.publicUrl;
+  } finally {
+    await file.release();
   }
-  if (!res.ok) throw new Error(`Fotoğraf yüklenemedi (${await api.storageRefusal(res)}). Tekrar dene.`);
-  return target.publicUrl;
 }

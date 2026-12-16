@@ -27,6 +27,7 @@ import { addBeatSource, reportLoudness } from '@/lib/live/beat';
 import {
   LIBRARY_MAX,
   REPEAT_LABEL,
+  checkTrackFile,
   clockReadIn,
   matchTrack,
   mmss,
@@ -44,6 +45,7 @@ import {
   type QueueTrack,
   type RoomMusic,
 } from '@/lib/live/music';
+import { localCopy } from '@/lib/file-upload';
 import { useRoomSheetSpace, useSheetMax } from '@/lib/sheet-space';
 import { useApp } from '@/store';
 import { SCRIM, makeStyles, radius, space, useTheme } from '@/theme';
@@ -796,7 +798,10 @@ function Library({ list, onBack, onAdd }: { list: QueueTrack[]; onBack: () => vo
     if (left <= 0) return showAlert('Kütüphane dolu', `En fazla ${LIBRARY_MAX} parça olabilir; önce birini sil.`);
     let res: DocumentPicker.DocumentPickerResult;
     try {
-      res = await DocumentPicker.getDocumentAsync({ type: ['audio/*'], multiple: true, copyToCacheDirectory: true });
+      // copyToCacheDirectory off: the picker copied every chosen file on the main thread, and a big or cloud-backed
+      // song froze the app until Android called it not responding (Play Console ANR, Dec 2026). Each file is
+      // copied off the main thread below (lib/file-upload localCopy), one at a time, after its checks.
+      res = await DocumentPicker.getDocumentAsync({ type: ['audio/*'], multiple: true, copyToCacheDirectory: false });
     } catch (e) {
       return showAlert('Dosya seçilemedi', message(e));
     }
@@ -805,13 +810,23 @@ function Library({ list, onBack, onAdd }: { list: QueueTrack[]; onBack: () => vo
     const failed: string[] = [];
     setUpload({ done: 0, total: files.length });
     for (const [i, f] of files.entries()) {
+      let copy: Awaited<ReturnType<typeof localCopy>> | null = null;
       try {
-        const seconds = await probeSeconds(f.uri);
+        const picked = { uri: f.uri, name: f.name, size: f.size, mimeType: f.mimeType };
+        checkTrackFile(picked);
+        try {
+          copy = await localCopy(f.uri, f.name);
+        } catch {
+          throw new Error('Dosya okunamadı. Başka bir dosya seç.');
+        }
+        const seconds = await probeSeconds(copy.uri);
         if (seconds === null) throw new Error('Parçanın süresi okunamadı.');
-        const added = await uploadTrack({ uri: f.uri, name: f.name, size: f.size, mimeType: f.mimeType }, seconds);
+        const added = await uploadTrack({ ...picked, uri: copy.uri }, seconds);
         setLib((l) => [added, ...(l ?? [])]);
       } catch (e) {
         failed.push(`${f.name}: ${message(e)}`);
+      } finally {
+        await copy?.release();
       }
       setUpload({ done: i + 1, total: files.length });
     }

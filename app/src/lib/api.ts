@@ -646,7 +646,9 @@ export const uploadUrl = (
   call<{ uploadUrl: string; method: 'PUT'; headers: Record<string, string>; publicUrl: string; expiresIn: number }>('POST', '/api/media/upload-url', { kind, contentType, size });
 
 /**
- * A file picked on the phone, read as bytes with the type the phone gave it ('' when unknown). Bytes, not a Blob:
+ * A file picked on the phone, read as bytes with the type the phone gave it ('' when unknown). Web only: on a phone
+ * the whole file in memory is what ran Android out of memory (Expo's fetch keeps the body twice), so uploads go
+ * through lib/file-upload, which streams the file from disk there. Bytes, not a Blob:
  * Expo's fetch sends a Blob with the Blob's own type, which is empty for files read from the phone, so the type
  * the server was asked for would be lost on the upload.
  */
@@ -658,8 +660,12 @@ export async function readFile(uri: string): Promise<{ data: ArrayBuffer; type: 
 
 /** Why the storage refused an upload: its status, and the reason word it gave when there is one ("403 AccessDenied"). */
 export async function storageRefusal(res: Response): Promise<string> {
-  const code = /<Code>([A-Za-z]{2,40})<\/Code>/.exec(await res.text().catch(() => ''))?.[1];
-  return code ? `${res.status} ${code}` : String(res.status);
+  return refusalOf(res.status, await res.text().catch(() => ''));
+}
+/** storageRefusal from a status and the storage's answer as text (lib/file-upload's native upload gives these). */
+export function refusalOf(status: number, body: string): string {
+  const code = /<Code>([A-Za-z]{2,40})<\/Code>/.exec(body)?.[1];
+  return code ? `${status} ${code}` : String(status);
 }
 
 /** Listener counts of every voice room with people in it (LiveKit room names, e.g. oda-r1). */

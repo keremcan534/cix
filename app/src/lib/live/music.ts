@@ -5,6 +5,7 @@
 // plays the file itself at the position the server's clock gives (nowPlaying). Only lib/api and lib/sanction-time
 // are used, so Node tests can load this; the sheet and the player are in components/room/room-music.
 import * as api from '@/lib/api';
+import { openLocal, sendFile, type LocalFile, type Sent } from '@/lib/file-upload';
 import { LIST_MAX, parseMusic, type MusicRepeat, type QueueTrack, type RoomMusic } from '@/lib/live/room-bus';
 import { serverNow, setServerNow } from '@/lib/sanction-time';
 
@@ -124,30 +125,43 @@ export const removeTrack = (id: string) => api.apiRequest<{ removed: true }>('PO
  * exact type and size, the file PUT there, then the track saved. `seconds` is its length (the player reads it).
  * Throws with a message to show when a step fails (nothing is saved then).
  */
-export async function uploadTrack(a: PickedAudio, seconds: number, name = trackName(a.name)): Promise<LibraryTrack> {
+/**
+ * The checks a picked file passes before anything is read or copied (its type by name or the picker's type, its size
+ * when the picker knows it). Throws with the sentence to show.
+ */
+export function checkTrackFile(a: PickedAudio): string {
   const type = audioType(a.name, a.mimeType);
   if (!type) throw new Error('Bu dosya çalınamıyor. MP3, M4A, AAC, OGG, FLAC ya da WAV seç.');
   if (a.size && a.size > TRACK_MAX_BYTES) throw new Error('Dosya en fazla 20 MB olabilir.');
+  return type;
+}
+
+export async function uploadTrack(a: PickedAudio, seconds: number, name = trackName(a.name)): Promise<LibraryTrack> {
+  const type = checkTrackFile(a);
   const secs = Math.round(seconds);
   if (!(secs >= 5 && secs <= 1200)) throw new Error('Parça 5 saniye ile 20 dakika arası olmalı.');
-  let file: ArrayBuffer;
+  let file: LocalFile;
   try {
-    file = (await api.readFile(a.uri)).data;
+    file = await openLocal(a.uri);
   } catch {
     throw new Error('Dosya okunamadı. Başka bir dosya seç.');
   }
-  const size = file.byteLength;
-  if (!size || size > TRACK_MAX_BYTES) throw new Error('Dosya en fazla 20 MB olabilir.');
-  const target = await api.uploadUrl('music', type, size);
-  let res: Response;
   try {
-    res = await fetch(target.uploadUrl, { method: target.method ?? 'PUT', headers: target.headers, body: file });
-  } catch {
-    throw new Error('Parça yüklenemedi. İnternetini kontrol edip tekrar dene.');
+    const size = file.size;
+    if (!size || size > TRACK_MAX_BYTES) throw new Error('Dosya en fazla 20 MB olabilir.');
+    const target = await api.uploadUrl('music', type, size);
+    let res: Sent;
+    try {
+      res = await sendFile(file, target);
+    } catch {
+      throw new Error('Parça yüklenemedi. İnternetini kontrol edip tekrar dene.');
+    }
+    if (!res.ok) throw new Error(`Parça yüklenemedi (${res.refusal}). Tekrar dene.`);
+    const body = { title: name.title, ...(name.artist ? { artist: name.artist } : {}), url: target.publicUrl, seconds: secs, size };
+    return (await api.apiRequest<{ track: LibraryTrack }>('POST', '/api/music', body)).track;
+  } finally {
+    await file.release();
   }
-  if (!res.ok) throw new Error(`Parça yüklenemedi (${await api.storageRefusal(res)}). Tekrar dene.`);
-  const body = { title: name.title, ...(name.artist ? { artist: name.artist } : {}), url: target.publicUrl, seconds: secs, size };
-  return (await api.apiRequest<{ track: LibraryTrack }>('POST', '/api/music', body)).track;
 }
 
 /** The room's music now and whether I may play there; also sets the server clock the position is read on. */

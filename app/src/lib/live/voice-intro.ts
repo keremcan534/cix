@@ -2,25 +2,31 @@
 // (an upload address for its size, its bytes PUT there), then saved on my profile; the server reads it back and
 // refuses a wrong one with a sentence that says what to do. Taking it off deletes its file there.
 import * as api from '@/lib/api';
+import { openLocal, sendFile, type LocalFile, type Sent } from '@/lib/file-upload';
 import { parseVoice, type VoiceIntro } from '@/lib/voice-intro-core';
 
 /** The recorder's file (an AAC .m4a) on my profile; resolves with the clip as the server keeps it. */
 export async function saveVoiceIntro(uri: string): Promise<VoiceIntro> {
-  let file: { data: ArrayBuffer; type: string };
+  let file: LocalFile;
   try {
-    file = await api.readFile(uri);
+    file = await openLocal(uri);
   } catch {
     throw new Error('Ses kaydı okunamadı. Yeniden kaydet.');
   }
-  if (!file.data.byteLength) throw new Error('Ses kaydı boş. Yeniden kaydet.');
-  const target = await api.uploadUrl('voice', 'audio/mp4', file.data.byteLength);
-  let res: Response;
+  let target: Awaited<ReturnType<typeof api.uploadUrl>>;
   try {
-    res = await fetch(target.uploadUrl, { method: target.method ?? 'PUT', headers: target.headers, body: file.data });
-  } catch {
-    throw new Error('Ses kaydı yüklenemedi. İnternetini kontrol edip tekrar dene.');
+    if (!file.size) throw new Error('Ses kaydı boş. Yeniden kaydet.');
+    target = await api.uploadUrl('voice', 'audio/mp4', file.size);
+    let res: Sent;
+    try {
+      res = await sendFile(file, target);
+    } catch {
+      throw new Error('Ses kaydı yüklenemedi. İnternetini kontrol edip tekrar dene.');
+    }
+    if (!res.ok) throw new Error(`Ses kaydı yüklenemedi (${res.refusal}). Tekrar dene.`);
+  } finally {
+    await file.release();
   }
-  if (!res.ok) throw new Error(`Ses kaydı yüklenemedi (${await api.storageRefusal(res)}). Tekrar dene.`);
   const voice = parseVoice(await api.saveVoice(target.publicUrl));
   if (!voice) throw new Error('Ses kaydı kaydedilemedi. Tekrar dene.');
   return voice;
