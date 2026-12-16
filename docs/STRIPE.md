@@ -77,5 +77,8 @@ Oyunları Stripe'a sormadan açmayın.
 - İade panelden iki kişiyle yapılır, Stripe'a tek istek gider (`refund:<sipariş>`). Stripe panelinden yapılan iade ve
   itiraz (chargeback) da bildirimle gelir, jetonlar Google Play iadesindeki gibi geri alınır. Kısmi iade incelemeye
   düşer.
-- Stripe API sürümü sabitlenmedi: hesap hangi sürümdeyse o kullanılır. 30 Eylül 2026 sürümünde kartla sınırlama
-  `allowed_payment_method_types` ile yapılıyor; kod buna göre yazıldı ve gerçek Stripe test ortamında denendi.
+- Stripe API sürümü sabit: her istek `Stripe-Version: 2026-11-18.endive` ile gider (`STRIPE_VERSION`), hesabın kendi
+  varsayılan sürümü ne olursa olsun. Kartla sınırlama `allowed_payment_method_types` ile yapılıyor.
+- **Managed Payments kapalı gönderilir** (`managed_payments[enabled]=false`). Yeni Stripe hesaplarında varsayılan açık
+  geliyor (Stripe satıcı olarak görünür) ve kartla sınırlamayı reddediyor: 16 Aralık'ta ödeme sayfası bu yüzden
+  açılmıyordu. Satıcı biziz; koşullar, makbuz ve iade bizim.
