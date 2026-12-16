@@ -5,6 +5,7 @@
 // fields: each is read with a fallback, so the screens still open.
 // Only lib/api and data/mock are used, so the unit tests can run this under Node.
 import * as api from '@/lib/api';
+import { openLocal, sendFile, type LocalFile, type Sent } from '@/lib/file-upload';
 import { putServerUser } from '@/data/mock';
 
 export type FamilyRole = 'owner' | 'helper' | 'member';
@@ -635,21 +636,26 @@ export const send = (b: ChatSend) =>
   });
 /** A recorded voice note put in the app's storage for the family chat; resolves with its address for send({ voice }). */
 export async function uploadVoice(uri: string): Promise<string> {
-  let file: { data: ArrayBuffer; type: string };
+  let file: LocalFile;
   try {
-    file = await api.readFile(uri);
+    file = await openLocal(uri);
   } catch {
     throw new Error('Ses kaydı okunamadı. Yeniden kaydet.');
   }
-  if (!file.data.byteLength) throw new Error('Ses kaydı boş. Yeniden kaydet.');
-  const target = await api.uploadUrl('familyvoice', 'audio/mp4', file.data.byteLength);
-  let res: Response;
+  let target: Awaited<ReturnType<typeof api.uploadUrl>>;
   try {
-    res = await fetch(target.uploadUrl, { method: target.method ?? 'PUT', headers: target.headers, body: file.data });
-  } catch {
-    throw new Error('Ses kaydı yüklenemedi. İnternetini kontrol edip tekrar dene.');
+    if (!file.size) throw new Error('Ses kaydı boş. Yeniden kaydet.');
+    target = await api.uploadUrl('familyvoice', 'audio/mp4', file.size);
+    let res: Sent;
+    try {
+      res = await sendFile(file, target);
+    } catch {
+      throw new Error('Ses kaydı yüklenemedi. İnternetini kontrol edip tekrar dene.');
+    }
+    if (!res.ok) throw new Error(`Ses kaydı yüklenemedi (${res.refusal}). Tekrar dene.`);
+  } finally {
+    await file.release();
   }
-  if (!res.ok) throw new Error(`Ses kaydı yüklenemedi (${await api.storageRefusal(res)}). Tekrar dene.`);
   return target.publicUrl;
 }
 export const pin = (id: string, on = true) => api.apiRequest<{ pins: unknown[] }>('POST', '/api/family/chat/pin', { id, pin: on }).then((r) => linesOf(r.pins));

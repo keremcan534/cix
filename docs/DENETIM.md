@@ -423,6 +423,23 @@ Kod taramasında bulundu, testle gösterildi (telefonda ölçülmedi). Eski APK'
 - **Gelir, Yayıncı merkezi ve Coins Bank arka planda ve başka ekranın arkasındayken 30 saniyede bir okumaya devam
   ediyordu.** Artık yalnız ekran öndeyken ve uygulama açıkken okur; aynı cevap ekranı yeniden çizdirmez; elmas değişince
   kazanç iki kez okunmaz.
+### 16 Aralık 2026: Play Console ANR ve bellek kilitlenmeleri (yeni AAB gerekir)
+
+Play'de kullanıcının fark ettiği ANR oranı %1,28 (eşik %0,47; Android 16'da %2,34). Son 28 günün 15 kümesi tek tek okundu:
+
+- **Belge seçici ANR'si (en büyük, 1027–1029'da hâlâ var):** üç örneğin üçü de oda müziği "Telefondan ekle"de çoklu
+  seçim. Seçici seçilen her şarkıyı uygulamanın önbelleğine ana iş parçacığında kopyalıyordu; büyük ya da buluttaki
+  bir dosyada ekran donup Android "yanıt vermiyor" diyordu. Artık seçici kopyalamıyor; her dosya önce tür/boyut
+  denetiminden geçiyor, sonra arka planda tek tek kopyalanıp yükleniyor ve kopya siliniyor.
+- **Bellek yetersizliği (expo fetch ResponseSink, okio.Segment):** yükleme (müzik, profil/aile/oda fotoğrafı, ses
+  kaydı) dosyanın tamamını belleğe okuyup gönderiyordu; Expo'nun fetch'i gövdeyi iki kez tutuyor (20 MB şarkı ≈ 40 MB+).
+  Telefonda artık dosya diskten akıtılarak yükleniyor (`lib/file-upload.native.ts`); belleğe okuma yalnız webde.
+- **Fabric/animasyon OOM ve ANR'leri (importKeys, StyleAnimatedNode, MountItemDispatcher, ReadableMapBuffer):** her
+  biri tek olay, farklı ekran; yığınlar yalnız belleğin dolduğu anı gösteriyor, tek bir sebebe bağlanamadı.
+  Çoğu 1025–1026'da (largeHeap'ten önce). Yeni sürümde tekrar ederse cihaz ve ekranla birlikte bakılacak.
+- **ForegroundServiceDidNotStartInTime:** yalnız 1025'te; #428'den (1029) sonra görünmüyor.
+- **SIGABRT (Huawei P20 lite, Android 9, 1027):** sembolsüz yerel çöküş, tek kişi; iz yetersiz.
+
 ## Bağlar, Güncelleme 7 (19 Kasım 2026, sahiplerin kararları)
 
 Ayrıntı: [`BAGLAR.md`](BAGLAR.md). Bağ hediyesi bağı olana normal hediye olarak tekrar gider, puan hediyesiz gecelerde düşer, 30 gün hediyesiz bağ biter, Aile ve Kanka bağları pratikte sınırsız (1000), her bağ değişikliği SimilarClub Sistem'e yazılır.
