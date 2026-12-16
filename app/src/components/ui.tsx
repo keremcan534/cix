@@ -286,6 +286,15 @@ function FaceImage({ uri, size, style }: { uri?: string; size: number; style: ob
   return <NoFace size={size} style={style} />;
 }
 
+/**
+ * The VIP badge on an avatar's top right (room seats, profile, lists): the VIP screen's badge for the level, the same
+ * picture the VIP tab and Çantam show (`level`: a VIP seti level, levelArtFor). Its square picture keeps the old spot.
+ */
+function VipSeatBadge({ level, size }: { level: number; size: number }) {
+  const side = size * 0.42;
+  return <Image source={VIP_LEVEL_ART[level].badge.source} style={{ position: 'absolute', width: side, height: side, top: -size * 0.16, right: -size * 0.09 }} resizeMode="contain" accessibilityLabel={`VIP ${level}`} />;
+}
+
 /** Avatar with the nobility (VIP) frame color, if any. */
 // Memoized: props are plain values and settings come from their own context, so rows re-render only when they change.
 export const FramedAvatar = memo(FramedAvatarBase);
@@ -296,6 +305,8 @@ function FramedAvatarBase({ uri, size = 44, vipLevel = 0, frameId, online, artSc
   const settings = useSettings();
   const { colors } = useTheme();
   const tier = vipTier(vipLevel);
+  // The VIP badge is the VIP screen's own for the level (VIP seti, components/vip/level-art), never a second set.
+  const badge = levelArtFor(vipLevel);
   const frame = cosmeticById(frameId);
   const art = frameArtOf(frameId);
   const mark = markUid ? <MarkLayer uid={markUid} size={size} /> : null;
@@ -314,17 +325,18 @@ function FramedAvatarBase({ uri, size = 44, vipLevel = 0, frameId, online, artSc
           <FaceImage uri={uri} size={size} style={{ width: '100%', height: '100%' }} />
           {mark}
         </AnimatedFrame>
-        {tier && <Art name={tier.art} size={size * 0.38} style={{ position: 'absolute', top: -size * 0.14, right: -size * 0.07 }} />}
+        {badge && <VipSeatBadge level={badge} size={size} />}
       </View>
     );
   }
   // A purchased frame overrides the VIP frame color; the VIP badge emoji stays.
   const frameColors = frame?.color ?? tier?.color;
   if (!frameColors)
-    return mark ? (
+    return mark || badge ? (
       <View style={{ width: size, height: size }}>
         <Avatar uri={uri} size={size} online={online} />
         {mark}
+        {badge && <VipSeatBadge level={badge} size={size} />}
       </View>
     ) : (
       <Avatar uri={uri} size={size} online={online} />
@@ -335,8 +347,8 @@ function FramedAvatarBase({ uri, size = 44, vipLevel = 0, frameId, online, artSc
         <FaceImage uri={uri} size={size} style={{ flex: 1, borderRadius: size / 2, borderWidth: 2, borderColor: colors.bg }} />
         {mark && <View style={{ position: 'absolute', left: 5, top: 5, right: 5, bottom: 5 }}>{mark}</View>}
       </LinearGradient>
-      {tier ? (
-        <Art name={tier.art} size={size * 0.38} style={{ position: 'absolute', top: -size * 0.14, right: -size * 0.07 }} />
+      {badge ? (
+        <VipSeatBadge level={badge} size={size} />
       ) : (
         frame && <Text style={{ position: 'absolute', top: -size * 0.12, right: -size * 0.05, fontSize: size * 0.3 }}>{frame.emoji}</Text>
       )}
@@ -466,7 +478,7 @@ export function VipTitle({ level, size = VIP_BADGE_SIZE }: { level: number; size
   if (!tier) return null;
   return (
     <LinearGradient colors={tier.color} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[styles.vip, { flexDirection: 'row', alignItems: 'center', gap: 2, paddingLeft: 2 }]}>
-      <Art name={tier.art} size={15} />
+      <Image source={VIP_LEVEL_ART[LEVEL_ART_TOP].badge.source} style={{ width: 15, height: 15 }} resizeMode="contain" />
       <Text style={[styles.vipText, { color: '#fff' }]}>VIP {tier.level}</Text>
     </LinearGradient>
   );

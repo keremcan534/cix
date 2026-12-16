@@ -24,9 +24,7 @@ export const hostLevel = (totalDiamonds: number) => {
 // --- VIP 1–15 ---------------------------------------------------------------
 // Titles/perks follow the product spec (our design, not a competitor's official table).
 // Perks are cumulative: each level includes everything below it.
-export type VipTier = { level: number; name: string; emoji: string; art: ArtName; price: number; color: readonly [string, string]; perk: string };
-/** 3D badge per VIP level (index = level - 1); `emoji` stays as the text fallback. */
-const VIP_ART: ArtName[] = ['vip-01-uye', 'vip-02-bronz', 'vip-03-gumus', 'vip-04-altin', 'vip-05-platin', 'vip-06-safir', 'vip-07-yakut', 'vip-08-zumrut', 'vip-09-elmas', 'vip-10-usta', 'vip-11-asil', 'vip-12-lord', 'vip-13-kont', 'vip-14-duk', 'vip-15-imparator'];
+export type VipTier = { level: number; name: string; emoji: string; price: number; color: readonly [string, string]; perk: string };
 const VIP_DEFS: [string, string, number, string, string, string][] = [
   ['Üye', '🔰', 100, '#64748B', '#94A3B8', 'VIP rozeti'],
   ['Bronz', '🥉', 300, '#B45309', '#D97706', 'İsim rengi'],
@@ -44,7 +42,7 @@ const VIP_DEFS: [string, string, number, string, string, string][] = [
   ['Dük', '👑', 35_000, '#D97706', '#FDE047', 'Nadir kozmetik seçenekleri'],
   ['İmparator', '🦁', 50_000, '#DC2626', '#F97316', 'En üst VIP rozeti ve özel tema'],
 ];
-export const VIP_TIERS: VipTier[] = VIP_DEFS.map(([name, emoji, price, c1, c2, perk], i) => ({ level: i + 1, name, emoji, art: VIP_ART[i], price, color: [c1, c2] as const, perk }));
+export const VIP_TIERS: VipTier[] = VIP_DEFS.map(([name, emoji, price, c1, c2, perk], i) => ({ level: i + 1, name, emoji, price, color: [c1, c2] as const, perk }));
 export const vipTier = (level: number) => VIP_TIERS.find((t) => t.level === level);
 export const vipPerks = (level: number) => VIP_TIERS.filter((t) => t.level <= level).map((t) => t.perk);
 export const VIP_ENTRY_LEVEL = 4; // entry banner unlocks at Altın
