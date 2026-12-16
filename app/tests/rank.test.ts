@@ -46,6 +46,7 @@ describe('Rütbe: uygulamanın kopyası sunucunun kataloğuyla aynı', () => {
       ['RANK_EXCLUSIVE_GIFT', 1, true],
       ['RANK_CHAT_BUBBLE', 2, false],
       ['RANK_PROFILE_CARD', 1, false],
+      ['RANK_PREMIUM_EMOJI', 1, true],
       ['RANK_USERNAME_STYLE', 1, false],
     ]);
     // Lit without a server only when built (Rütbe Hediyeleri: the server lights it once the shelf has a gift).

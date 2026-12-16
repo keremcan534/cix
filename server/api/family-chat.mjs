@@ -21,6 +21,7 @@
 import { HttpError, assertClean, auth, db, env, int, limit, publicText, readJson, text, tx, userId } from './core.mjs';
 import { notify } from './push.mjs';
 import { assertMay } from './sanctions.mjs';
+import { assertRankEmojiText } from './rank-emoji.mjs';
 import { chatChanged } from './family-assistant.mjs';
 import { chatScored } from './family-score.mjs';
 import { iso, lockFamily, logFamily, memberIn, myMembership, rules } from './families.mjs';
@@ -184,6 +185,8 @@ export const familyChatRoutes = {
     const names = typed && String(typed).includes('@') ? (await db.query('SELECT u.name FROM family_members fm JOIN users u ON u.id = fm.user_id WHERE fm.family_id = $1', [id])).rows.map((x) => x.name) : [];
     const written = typed ? text(typed, 1, kind === 'announcement' ? 200 : 500, kind === 'announcement' ? 'Duyuru' : 'Mesaj') : null;
     if (written) await assertClean(stripMentions(written, names), me, 'family.chat', 'text');
+    // Rütbe Emojileri: only a Rütbe that opens them sends one (rank-emoji.mjs).
+    if (written) await assertRankEmojiText(db, me.id, written);
     const body = written
       ? written
       : kind === 'room'

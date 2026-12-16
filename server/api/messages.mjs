@@ -54,6 +54,7 @@ import { dmRefusal, presenceOf } from './privacy.mjs';
 import { line, lineMessage } from './live-line.mjs';
 import { notify } from './push.mjs';
 import { assertMay } from './sanctions.mjs';
+import { assertRankEmojiText } from './rank-emoji.mjs';
 import { womanOk } from './woman-rule.mjs';
 
 const PAGE = 50;
@@ -357,6 +358,9 @@ export const messageRoutes = {
     const refused = await dmRefusal(db, me.id, to);
     if (refused && !(await db.query('SELECT 1 FROM messages WHERE sender = $1 AND ref = $2', [me.id, b.ref])).rowCount)
       throw Object.assign(new HttpError(403, refused), { extra: { code: 'privacy' } });
+    // Rütbe Emojileri (rank-emoji.mjs): only a Rütbe that opens them sends one; a retry of a line already stored (the
+    // Rütbe may have ended meanwhile) gets its replay below.
+    if (!quickNo && !(await db.query('SELECT 1 FROM messages WHERE sender = $1 AND ref = $2', [me.id, b.ref])).rowCount) await assertRankEmojiText(db, me.id, body);
     if (!quickNo && !(image && body === PHOTO_TEXT) && !coinsBank) await assertNoSplitNumber(me, to, body, b.ref);
     if (replyTo) {
       const q = await db.query(

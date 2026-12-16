@@ -235,6 +235,30 @@ Faz 5'in geri kalanı neden yapılmadı:
 - **Kişiselleştirilmiş giriş efekti** (`RANK_CUSTOM_ENTRY_EFFECT`, Dük): Rütbe Ayrıcalıklarım'da 5 şablon (Taç, Aslan, Saray, Anka, Gemi), 6 renk ve en çok 30 karakterlik bir yazı seçilir, önizlenir ve ekibe gönderilir. Panelde onaylanınca odalara girişte bu bant ve yazı görünür ("odaya girdi" yerine). Ret ve kaldırma gerekçeyle, kişiye bildirim gider. Yeni istek beklerken onaylı olan görünmeye devam eder. Tablo `rank_custom_entries` (migration 270; veri kopyasında var, hesap silinince silinir). Şablon ve renkler `rank-catalog.mjs` ↔ `app/src/data/rank.ts` (test ayrılığı yakalar). Eski uygulamalar alanı tanımaz: rütbeli girişi eskisi gibi görür.
 - **Susturma**: hiçbir VIP, rütbe, ajans ya da seviye başkasının odasında susturulmaktan korumaz; oda sahibi kendi odasında susturulamaz; platform yetkilileri (yönetici, moderatör) oda içinden susturulamaz (sahiplerin kararı). `test/room-mute-privilege.test.mjs`.
 
+## Rütbe emojileri ve hediyeleri (16 Aralık)
+
+- **Rütbe Emojileri** (`RANK_PREMIUM_EMOJI`, artık hazır): ekibin çizdiği 20 hareketli emoji (Şövalye Kalkanı … Görkem;
+  özgün, 128 px hareketli WebP, `server/api/tools/rank-art.py` yeniden çizer; Codex ile güzelleştirilebilir, dosya adı
+  ve boyutu aynı kalmak şartıyla). Emoji panelinde **Rütbe** sekmesi: kademe sırayla ilk N'yi açar (Şövalye 3, Vikont 6,
+  Kont 10, Markiz 15, Dük 20; panelden değişir), kilitlinin üstünde kilit, dokununca "Kont ve üzeri rütbelerde açılır",
+  altta "Rütbeni Yükselt".
+  - **Her gönderimi sunucu denetler.** Odada telefon gönderemez: sunucuya sorar (`POST /api/rooms/rank-emoji`), sunucu
+    rütbeyi ve sırayı denetleyip odaya kendisi duyurur; yeni uygulama başka bir telefonun gönderdiği Rütbe emojisini
+    çizmez. Özel mesajda, aile ve ajans sohbetinde satır kaydedilmeden denetlenir. Rütbe bitince ya da askıya alınınca
+    gönderilemez; gönderilmiş olanlar mesajlarda kalır.
+  - Mikrofonda oturan için emoji koltuğun üstünde, oturmayan için sohbet satırıdır (oda susturması geçerli).
+  - **Eski APK'lar** sekmeyi görmez, gönderemez. Gelen bir Rütbe emojisini: sunucunun emoji listesini okuyan APK'lar
+    mesajlarda resmiyle çizer (katalogda kapalı paket); daha eskisi `⟦rutbe-…⟧` yazısını görür. Odada eski APK Rütbe
+    emojisini hiç görmez (sunucunun yeni paketini tanımaz).
+- **Rütbe Hediyeleri** (`RANK_EXCLUSIVE_GIFT`, `RANK_EXCLUSIVE_GIFT_CATALOG`, artık hazır): ekibin 10 hediyesi (her
+  kademeye iki; Dük'ün ikisi Dük kataloğu), görselleri sunucuyla gelir. **Kapalı gelirler**; fiyat önerisi ve açma
+  adımları [`HEDIYE_YONETIMI.md`](HEDIYE_YONETIMI.md) › Rütbe rafı. Hiçbiri rafta değilken Rütbe sayfası bu hakları
+  "Yakında" gösterir (bilerek: boş raf satılmaz); yönetim ilkini rafa koyunca kendiliğinden açılır.
+- Veritabanı: yeni migration yok. 10 hediye sunucu ilk açılışta bir kez ekler (`rank-gift-seed.mjs`, kayıt `shop_seeds` `rank-gifts:1`; yönetim silse ya da adını değiştirse de tekrar eklenmez), her biri denetim kaydıyla.
+- Testler: `server/api/test/rank-emoji.test.mjs`, `rank-gift-seed.test.mjs` (ekibin hediyeleri); `app/tests/rank-emoji.test.ts`.
+- Gerçek telefonda bakılmalı: emoji panelinde Rütbe sekmesi ve hareketli resimler, odada koltuk üstü ve sohbet satırı,
+  hediye panelinde Rütbe rafı (hediyeler rafa konunca).
+
 ## Uçlar
 
 | Uç | Ne yapar |

@@ -6,10 +6,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { ownUrl } from './core.mjs';
 import { FX_PATH } from './fx.mjs';
 
 const DIR = path.join(import.meta.dirname, 'art');
-const KINDS = ['gifts', 'stickers'];
+// rank-emoji, rank-gifts: Rütbe Emojileri and Rütbe Hediyeleri (tools/rank-art.py), which phones do load from here.
+const KINDS = ['gifts', 'stickers', 'rank-emoji', 'rank-gifts'];
 const NAME = /^[a-z0-9-]{1,64}\.webp$/;
 
 /** `<kind>/<file>` → its bytes, read once (about a megabyte in all). */
@@ -28,6 +30,12 @@ function load() {
 
 /** Where the panel opens the picture of `id` (a gift or a sticker of the app's), or null when there is none. */
 export const artUrl = (kind, id) => ((files ?? load()).has(`${kind}/${id}.webp`) ? `${FX_PATH}art/${kind}/${id}.webp` : null);
+
+/**
+ * A gift icon as phones load it: a picture kept here (a Rütbe Hediyesi's, `/api/fx/art/…`, rank-gift-seed.mjs) at this server's
+ * own address (core.mjs ownUrl); any other address as it is.
+ */
+export const phoneArt = (url) => (typeof url === 'string' && url.startsWith(`${FX_PATH}art/`) ? `${ownUrl()}${url}` : url);
 
 /** GET or HEAD /api/fx/art/<kind>/<id>.webp. */
 export function sendArt(req, res, name) {

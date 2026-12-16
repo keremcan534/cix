@@ -228,8 +228,16 @@ export function emojiCatalog() {
     })), ...(GONE_STICKERS[p.id] ?? []).map((s) => ({ ...s, off: true }))],
   }));
   const gone = [...snap.stickers.values()].filter((r) => !r.builtin && r.deleted).map((r) => ({ id: r.id, name: r.name, emoji: r.emoji }));
+  // Packs this list carries that Yönetim › Emojiler doesn't manage (Rütbe Emojileri, rank-emoji.mjs), after the rest.
+  for (const more of EXTRA_PACKS) {
+    const p = more();
+    if (p) packs.push(p);
+  }
   return { packs, gone };
 }
+/** Adds a pack to the catalog's list (index.mjs: Rütbe Emojileri); `pack()` answers it, or null for none now. */
+const EXTRA_PACKS = [];
+export const addCatalogPack = (pack) => void EXTRA_PACKS.push(pack);
 
 /**
  * The shop's item for 'pack-<id>' as the pack is now: one with a price, on the shelves, not Hamle (a Sahne pack may be sold: its tab in the room's panel sells it). null

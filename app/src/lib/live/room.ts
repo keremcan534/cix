@@ -143,6 +143,8 @@ export function useLiveRoomSync(roomId: string, enabled: boolean, mySeat: number
       if (msg.t === 'gift' && msg.mark) reportMarkEvent({ room: roomId, eventId: msg.eventId, from, to: msg.to[0], news: msg.mark });
       // My own gifts and paid Hareketli were drawn when the server said they were paid (no second time).
       if ((gift || msg.t === 'fx') && sender === 'me') return;
+      // So was my own Rütbe emoji, once the server took it (lib/live/rank-emoji).
+      if (msg.t === 'rankEmoji' && sender === 'me') return;
       if (gift && msg.to.some((t) => toLocal(t) === 'me')) walletAfterGift();
       hooksRef.current.onSignal(sender, msg);
     });

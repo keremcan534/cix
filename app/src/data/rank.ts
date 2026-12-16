@@ -38,12 +38,12 @@ export const RANK_PRIVILEGES: RankPrivilegeDef[] = [
   { key: 'RANK_CHAT_BUBBLE', name: 'Özel mesaj balonu', description: 'Mesajlarda ve aile sohbetinde rütbe balonu.', category: 'chat', quotaType: 'none', from: 2, built: true, toggle: true },
   { key: 'RANK_CHAT_THEME', name: 'Özel sohbet teması', description: 'Mesaj ekranında kendi göreceğin rütbe teması.', category: 'chat', quotaType: 'none', from: 2, built: true, toggle: true },
   { key: 'RANK_ROOM_TRANSLATION', name: 'Oda mesaj çevirisi', description: 'Oda mesajlarını "Çevir" ile çevir; günlük ek hak.', category: 'chat', quotaType: 'daily', from: 3, built: false, toggle: false },
-  { key: 'RANK_PREMIUM_EMOJI', name: 'Özel hareketli emojiler', description: 'Rütbe Emojileri sekmesi; kademen yükseldikçe daha çok emoji.', category: 'gifts', quotaType: 'catalog', from: 1, built: false, toggle: false },
-  { key: 'RANK_EXCLUSIVE_GIFT', name: 'Rütbeye özel hediyeler', description: 'Rütbe Hediyeleri kategorisi; jetonla gönderilir, rütbe ücretsiz yapmaz.', category: 'gifts', quotaType: 'none', from: 1, built: false, toggle: false },
+  { key: 'RANK_PREMIUM_EMOJI', name: 'Özel hareketli emojiler', description: 'Rütbe Emojileri sekmesi; kademen yükseldikçe daha çok emoji.', category: 'gifts', quotaType: 'catalog', from: 1, built: true, toggle: false },
+  { key: 'RANK_EXCLUSIVE_GIFT', name: 'Rütbeye özel hediyeler', description: 'Rütbe Hediyeleri kategorisi; jetonla gönderilir, rütbe ücretsiz yapmaz.', category: 'gifts', quotaType: 'none', from: 1, built: true, toggle: false },
   { key: 'RANK_FAMILY_TRANSLATION', name: 'Aile mesaj çevirisi', description: 'Aile sohbetinde "Çevir"; günlük ek hak.', category: 'family', quotaType: 'daily', from: 3, built: false, toggle: false },
   { key: 'RANK_FAMILY_EMBLEM', name: 'Gelişmiş Aile arması seçimi', description: 'Ailende arma yetkin varsa rütbe armaları.', category: 'family', quotaType: 'none', from: 4, built: true, toggle: false },
   { key: 'RANK_CUSTOM_ENTRY_EFFECT', name: 'Kişiselleştirilmiş giriş efekti', description: 'Hazır şablondan rengini ve yazını seç; onaydan sonra aktif.', category: 'collection', quotaType: 'none', from: 5, built: true, toggle: true },
-  { key: 'RANK_EXCLUSIVE_GIFT_CATALOG', name: 'Özel Rütbe hediye kataloğu', description: 'En üst kademeye özel hediye kataloğu.', category: 'collection', quotaType: 'none', from: 5, built: false, toggle: false },
+  { key: 'RANK_EXCLUSIVE_GIFT_CATALOG', name: 'Özel Rütbe hediye kataloğu', description: 'En üst kademeye özel hediye kataloğu.', category: 'collection', quotaType: 'none', from: 5, built: true, toggle: false },
 ];
 
 export type NameStyleKind = 'color' | 'gradient' | 'emblem' | 'glow';
@@ -87,3 +87,31 @@ export const CUSTOM_ENTRY_COLORS: { key: string; name: string; colors: [string, 
   { key: 'gumus', name: 'Gümüş', colors: ['#334155', '#CBD5E1'] },
 ];
 export const CUSTOM_ENTRY_MAX = 30;
+
+/**
+ * Rütbe Emojileri (RANK_PREMIUM_EMOJI; server/api/rank-catalog.mjs RANK_EMOJI, tests/rank.test.ts fails on drift): the
+ * 20 in the order they open, a tier the first N. Their pictures and which are open come from the server (GET
+ * /api/ranks/emoji); this list only names them, so a token in a message is known as a Rütbe emoji.
+ */
+export const RANK_EMOJI: { id: string; name: string; emoji: string }[] = [
+  { id: 'rutbe-kalkan', name: 'Şövalye Kalkanı', emoji: '🛡️' },
+  { id: 'rutbe-kilic', name: 'Çapraz Kılıç', emoji: '⚔️' },
+  { id: 'rutbe-gul', name: 'Saray Gülü', emoji: '🌹' },
+  { id: 'rutbe-yildiz', name: 'Altın Yıldız', emoji: '⭐' },
+  { id: 'rutbe-defne', name: 'Defne Tacı', emoji: '🌿' },
+  { id: 'rutbe-kupa', name: 'Zafer Kupası', emoji: '🏆' },
+  { id: 'rutbe-muhur', name: 'Kraliyet Mührü', emoji: '📜' },
+  { id: 'rutbe-sancak', name: 'Sancak', emoji: '🚩' },
+  { id: 'rutbe-kale', name: 'Kale', emoji: '🏰' },
+  { id: 'rutbe-asa', name: 'Asa', emoji: '🪄' },
+  { id: 'rutbe-yuzuk', name: 'Mühür Yüzüğü', emoji: '💍' },
+  { id: 'rutbe-elmas', name: 'Elmas', emoji: '💎' },
+  { id: 'rutbe-kalp', name: 'Kanatlı Kalp', emoji: '💖' },
+  { id: 'rutbe-fener', name: 'Saray Feneri', emoji: '🏮' },
+  { id: 'rutbe-arma', name: 'Hanedan Arması', emoji: '🛡️' },
+  { id: 'rutbe-kure', name: 'Hükümdar Küresi', emoji: '🔮' },
+  { id: 'rutbe-taht', name: 'Taht', emoji: '👑' },
+  { id: 'rutbe-tac', name: 'Altın Taç', emoji: '👑' },
+  { id: 'rutbe-hanedan', name: 'Hanedan', emoji: '⚜️' },
+  { id: 'rutbe-gorkem', name: 'Görkem', emoji: '✨' },
+];

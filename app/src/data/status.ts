@@ -90,7 +90,8 @@ export const NOBLE_RIGHTS: { name: string; emoji: string; art?: ArtName; perk?: 
   { name: 'Özel profil kartı', emoji: '🪪', art: 'ayricalik-profil-kart-cercevesi', engine: 'RANK_PROFILE_CARD', from: 1 },
   { name: 'Oda kartı', emoji: '🖼️', art: 'ayricalik-bilgi-karti-cercevesi', soon: true },
   { name: 'Oda kenarlığı', emoji: '🔲', art: 'ayricalik-oda-profil-arka-plani', soon: true },
-  { name: 'Özel emoji paketleri', emoji: '😊', soon: true },
+  // Rütbe Emojileri: the emoji panel's Rütbe tab (server/api/rank-emoji.mjs); the server says which tier opens how many.
+  { name: 'Özel emoji paketleri', emoji: '😊', soon: true, engine: 'RANK_PREMIUM_EMOJI', from: 1 },
   { name: 'Hareketli oda kapağı', emoji: '✨', art: 'ayricalik-ozel-oda-kapagi', soon: true },
   { name: 'Renkli kullanıcı adı', emoji: '🌈', art: 'ayricalik-diy-unvani', engine: 'RANK_USERNAME_STYLE', from: 1 },
   { name: 'Sessiz ziyaret', emoji: '🥷', art: 'ayricalik-gizli-ziyaret', perk: 'silent_visit' },

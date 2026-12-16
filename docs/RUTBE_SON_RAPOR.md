@@ -39,8 +39,8 @@ Her PR bir öncekinin üstünde; sırayla birleştirin. **Önce panel**, sonra u
 | 5 | Rütbeliler listesi | R1+ | ✓ | ✓ oda kullanıcı listesinde sekme | ✓ | ✓ | ✓ | **Var** |
 | 6 | Özel profil kartı | R1+ | ✓ | ✓ kademe tasarımı | ✓ | ✓ | ✓ | **Var** |
 | 7 | Mikrofon efekti | R1+ | ✓ | ✓ (Mağaza efekti gibi) | ✓ Kademe eşyaları | ✓ | ✓ | **Panelden efekt bağlanınca açılır**; o güne kadar Yakında |
-| 8 | Hareketli emojiler | R1+ | — | — | ✓ | — | — | **Yakında**: 20 emoji dosyası; gönderim telefondan telefona, sunucu denetimi için tasarım kararı |
-| 9 | Rütbeye özel hediyeler | R1–R5 | ✓ | ✓ Rütbe rafı, kilit | ✓ hediye formu | ✓ | ✓ | **Altyapı var**: raf boşken Yakında; 10 hediyenin görseli ve fiyatı sizden |
+| 8 | Hareketli emojiler | R1+ (3/6/10/15/20) | ✓ | ✓ emoji panelinde Rütbe sekmesi, kilitler | ✓ | ✓ odada sunucu duyurur, mesajda kaydetmeden denetler | ✓ | **Var** (16 Aralık): ekip 20 emojiyi çizdi |
+| 9 | Rütbeye özel hediyeler | R1–R5 | ✓ | ✓ Rütbe rafı, kilit | ✓ hediye formu | ✓ | ✓ | **Hazır, kapalı** (16 Aralık): ekibin 10 hediyesi önerilen fiyatla kapalı; fiyatı onaylayıp panelden rafa koyunca açılır |
 | 10 | Mesaj balonu | R2+ | ✓ | ✓ Mesajlar'da kademe balonu | ✓ | ✓ | ✓ | **Kısmen**: aile sohbeti Aile sistemiyle |
 | 11 | Hareketli profil fotoğrafı | R2+ | — | — | ✓ | — | — | **Yakında**: sunucuda dosya içi doğrulama ve moderasyon |
 | 12 | Sohbet teması | R2+ | ✓ | ✓ kendi Mesajlar ekranında ton | ✓ | ✓ | ✓ | **Var** |
@@ -55,7 +55,7 @@ Her PR bir öncekinin üstünde; sırayla birleştirin. **Önce panel**, sonra u
 | 21 | Oda giriş müziği | R4+ | ✓ | ✓ 5 müzik, dinle ve seç; girişte kısık sesle | ✓ | ✓ | ✓ | **Var** (sesleri ekip üretti) |
 | 22 | Gelişmiş Aile arması | R4+ | ✓ 6 rütbe arması, kademeye göre | ✓ Aile ayarları › Rütbe armaları, kilitliler "X ve üzeri" | ✓ | ✓ rütbe hakkı + aile yetkisi | ✓ | **Var**; rütbe bitince arma ailede kalır |
 | 23 | Kişiselleştirilmiş giriş efekti | R5 | — | — | ✓ | — | — | **Yakında**: şablonlar ve onay kuyruğu |
-| 24 | Özel Rütbe hediye kataloğu | R5 | ✓ | ✓ | ✓ | ✓ | ✓ | **Altyapı var**: Dük hediyeleri eklenince açılır |
+| 24 | Özel Rütbe hediye kataloğu | R5 | ✓ | ✓ | ✓ | ✓ | ✓ | **Hazır, kapalı**: Dük Tacı ve Similar Hanedanı rafa konunca açılır |
 | 25 | Rütbe ayrıcalık ayarları | R1+ | ✓ | ✓ Rütbe Ayrıcalıklarım | ✓ | ✓ | ✓ | **Var** |
 
 Bunlara ek: satın alma, yenileme, yükseltme ve süre bitimi bugünkü gibi; askıya alma (panel) ve **süre bildirimleri**
@@ -104,8 +104,9 @@ hediyeleri listelemez; süre bildirimlerini Similar Ekibi kartı olarak görür;
 ## Sizden beklenen dosyalar
 
 - 5 kademe çerçevesi, 5 mikrofon efekti ve kademe giriş videoları: Mağaza'ya yüklenip panelden kademeye bağlanır
-  (Kademe eşyaları). Rütbe emojileri "Yakında" kaldı.
-- 10 Rütbe hediyesinin görseli/videosu ve **jeton fiyatı**; Dük kataloğu.
+  (Kademe eşyaları). Rütbe emojileri hazır (ekip çizdi, 16 Aralık).
+- Rütbe hediyeleri: görseller hazır (16 Aralık); **jeton fiyatlarının onayı** ve panelden rafa koymak sizde
+  ([`HEDIYE_YONETIMI.md`](HEDIYE_YONETIMI.md) › Rütbe rafı). İsterseniz videoları.
 - İsteğe bağlı: kademe profil arka planı ve profil animasyonu dosyaları (şimdilik kodla çiziliyor).
 - Oda giriş müziği: gerekmiyor, sesleri ekip üretti (`app/scripts/make-entry-music.mjs`).
 

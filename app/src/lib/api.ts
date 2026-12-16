@@ -1248,6 +1248,10 @@ export const economy = () => call<unknown>('GET', '/api/economy');
 export const rankPrivileges = () => call<unknown>('GET', '/api/ranks/me/privileges');
 /** What each Rütbe tier gets of every right (the Rütbe page's grid). */
 export const rankMatrix = () => call<unknown>('GET', '/api/ranks/privilege-matrix');
+/** Rütbe Emojileri (server/api/rank-emoji.mjs): the 20, which my Rütbe opens, the tier each opens at. */
+export const rankEmoji = () => call<unknown>('GET', '/api/ranks/emoji');
+/** One of them in a room: the server checks and tells the room (`seat`: over my mic, else a chat line). */
+export const roomRankEmoji = (room: string, id: string, seat: boolean) => call<{ ok: true }>('POST', '/api/rooms/rank-emoji', { room, id, seat });
 /** My Rütbe choices: on/off per right and the username style, with the styles my tier opens. */
 export const rankPrefs = () => call<unknown>('GET', '/api/ranks/me/preferences');
 /** Changes some of them: `prefs` { RANK_X: true/false }, `choices` { nameStyle: key | null }. */
