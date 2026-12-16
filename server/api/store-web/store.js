@@ -10,6 +10,9 @@
     data = {};
   }
   var W = data.t || {};
+  // The store's root this page was opened under (/store, or /magaza through the website's proxy) and where its calls go.
+  var ROOT = typeof data.root === 'string' && /^\/[a-z0-9-]+$/.test(data.root) ? data.root : '/store';
+  var API = typeof data.api === 'string' && /^\/[a-z0-9/-]+$/.test(data.api) ? data.api : '/api/store';
 
   function t(key, vars) {
     var s = W[key] || key;
@@ -87,7 +90,7 @@
   }
 
   function goLogin() {
-    location.href = '/store/login?next=' + encodeURIComponent(location.pathname);
+    location.href = ROOT + '/login?next=' + encodeURIComponent(location.pathname);
   }
 
   // --- Sign out (any page with the account card) -----------------------------------------------------------
@@ -97,8 +100,8 @@
     var act = el.getAttribute('data-act');
     if (act === 'logout') {
       busy(el, true);
-      api('POST', '/api/store/logout').then(function () {
-        location.href = '/store';
+      api('POST', API + '/logout').then(function () {
+        location.href = ROOT;
       });
     } else if (act === 'print') {
       window.print();
@@ -111,7 +114,7 @@
     if (!box) return;
     var start = $('.login-start', box);
     var verify = $('.login-verify', box);
-    var next = box.getAttribute('data-next') || '/store';
+    var next = box.getAttribute('data-next') || ROOT;
     var challenge = null;
     var lastNo = '';
 
@@ -119,7 +122,7 @@
       var err = $('.form-error', start);
       show(err, '');
       busy(btn, true, t('sending'));
-      return api('POST', '/api/store/login/start', { publicNo: no, lang: data.lang }).then(function (res) {
+      return api('POST', API + '/login/start', { publicNo: no, lang: data.lang }).then(function (res) {
         busy(btn, false);
         if (res.status !== 200) {
           show(verify.hidden ? err : $('.form-error', verify), errorText(res));
@@ -177,7 +180,7 @@
       }
       var btn = $('button[type=submit]', verify);
       busy(btn, true, t('checking'));
-      api('POST', '/api/store/login/verify', { challenge: challenge, code: code }).then(function (res) {
+      api('POST', API + '/login/verify', { challenge: challenge, code: code }).then(function (res) {
         if (res.status === 200) {
           location.replace(next);
           return;
@@ -241,7 +244,7 @@
         consent: { terms: form.elements.terms.checked, instant: form.elements.instant.checked, version: d('terms') },
         lang: data.lang,
       };
-      return api('POST', '/api/store/orders', body).then(function (res) {
+      return api('POST', API + '/orders', body).then(function (res) {
         if (res.status === 200) {
           var url = res.body.checkoutUrl;
           // The same tap of an order that can't be paid any more (failed, ran out): a new order instead.
@@ -254,12 +257,12 @@
             }
             return send(true);
           }
-          if (url && /^(https:\/\/|\/store\/|http:\/\/(127\.0\.0\.1|localhost)[:/])/.test(url)) {
+          if (url && (/^(https:\/\/|http:\/\/(127\.0\.0\.1|localhost)[:/])/.test(url) || url.indexOf(ROOT + '/') === 0)) {
             location.assign(url);
             return;
           }
           if (res.body.order && res.body.order.no) {
-            location.assign('/store/order/' + res.body.order.no);
+            location.assign(ROOT + '/order/' + res.body.order.no);
             return;
           }
           busy(btn, false);
@@ -310,7 +313,7 @@
     var started = Date.now();
     function poll() {
       if (Date.now() - started > 10 * 60 * 1000) return;
-      api('GET', '/api/store/order?no=' + encodeURIComponent(o.no)).then(function (res) {
+      api('GET', API + '/order?no=' + encodeURIComponent(o.no)).then(function (res) {
         if (res.status === 200 && res.body.order && res.body.order.status !== o.status) {
           location.reload();
           return;
@@ -343,7 +346,7 @@
       Array.prototype.forEach.call(box.querySelectorAll('[data-outcome]'), function (b) {
         b.disabled = true;
       });
-      api('POST', '/api/store/mock/settle', body).then(function (res) {
+      api('POST', API + '/mock/settle', body).then(function (res) {
         if (res.status === 200) {
           location.assign(box.getAttribute('data-return'));
           return;

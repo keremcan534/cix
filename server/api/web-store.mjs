@@ -73,17 +73,102 @@ export async function saveSettings(changes, { actor, reason, baseV, detail = {},
   }
 }
 
+// --- The store's address (docs/WEB_MAGAZA.md › Adres) -----------------------------------------------------------
+// The store's pages live under a root: /store at this server's own address, and, once STORE_PUBLIC_URL names one, the
+// path of the public address too (https://similarclub.online/magaza: the website's proxy, website/magaza/index.php,
+// passes similarclub.online/magaza/… on to this server's /magaza/… as it is). A page links within the root it was
+// asked at; links that leave the page (Stripe's way back, WhatsApp previews, the legal texts) use the public address.
+export const STORE_ROOT = '/store';
+
 /**
- * The address buyers reach the store at, with no slash at the end: STORE_PUBLIC_URL, else this server's (PUBLIC_URL
- * or https://DOMAIN). On a machine with neither (tests, a laptop), the request's own host when it is this machine.
+ * STORE_PUBLIC_URL when the store can live there: https and a host (maybe a port), and maybe one path segment, such
+ * as /magaza; http only for this machine (a local test of the proxy). { origin, root }, root '/store' when no path is
+ * given; else null.
+ */
+function storeUrlSet() {
+  const m = /^(https:\/\/[a-z0-9.-]+(?::\d{1,5})?|http:\/\/(?:127\.0\.0\.1|localhost)(?::\d{1,5})?)(\/[a-z0-9-]{1,32})?\/*$/i.exec(String(env.STORE_PUBLIC_URL ?? '').trim());
+  if (!m || /^\/api$/i.test(m[2] ?? '')) return null;
+  return { origin: m[1].toLowerCase(), root: (m[2] ?? STORE_ROOT).toLowerCase() };
+}
+
+/** The public address's root when it is not /store (/magaza), else null. */
+const publicRoot = () => {
+  const set = storeUrlSet();
+  return set && set.root !== STORE_ROOT ? set.root : null;
+};
+
+/** The store root a path is under ('/store', or the public one such as '/magaza'), or null. */
+export function storeRootOf(pathname) {
+  for (const root of [STORE_ROOT, publicRoot()]) if (root && (pathname === root || pathname.startsWith(`${root}/`))) return root;
+  return null;
+}
+
+/** Where the buttons of a page under `root` send their calls: /api/store, or <root>/api through the proxy. */
+export const storeApiOf = (root) => (root === STORE_ROOT ? '/api/store' : `${root}/api`);
+
+/**
+ * A call under the public root's /api (/magaza/api/login/start) as the store's own route (/api/store/login/start), or
+ * null. Never a provider's webhook: those come here directly, signed (STORE_WEBHOOK_PATH).
+ */
+export function storeApiAlias(pathname) {
+  const root = publicRoot();
+  if (!root || !pathname.startsWith(`${root}/api/`)) return null;
+  const rest = pathname.slice(`${root}/api/`.length);
+  return rest && !rest.startsWith('webhook') ? { root, pathname: `/api/store/${rest}` } : null;
+}
+
+let proxyWarnedAt = 0;
+/**
+ * A request the website's proxy passed on (website/magaza/index.php marks it) whose X-Forwarded-For holds one address
+ * only: Caddy didn't trust the proxy, so every buyer shows as the proxy's address (sign-in codes and orders per
+ * address, the risk checks). Logged at most once an hour, with the address to add to Caddy's trusted_proxies.
+ */
+export function noteStoreProxy(req) {
+  if (req.headers['x-store-proxy'] !== '1') return;
+  const xff = String(req.headers['x-forwarded-for'] ?? '');
+  if (xff.includes(',') || Date.now() - proxyWarnedAt < 3_600_000) return;
+  proxyWarnedAt = Date.now();
+  console.log(`store proxy: requests come from ${xff.trim().slice(0, 64) || req.socket?.remoteAddress} without the buyer's address; add it to the Caddyfile's trusted_proxies (docs/WEB_MAGAZA.md › Adres)`);
+}
+
+/**
+ * Where a store page asked for under /store lives now, or '' when it is served here. Only once STORE_PUBLIC_URL names
+ * a public address with its own path (https://similarclub.online/magaza): an old link to /store/… then opens there,
+ * path and query kept. Its files (/store/assets, /store/og: a preview WhatsApp already took) and the order pages a
+ * payment started at the old address comes back to stay here, where the buyer is signed in.
+ */
+export function storeMovedTo(req, url) {
+  const set = storeUrlSet();
+  if (!set || set.root === STORE_ROOT || storeRootOf(url.pathname) !== STORE_ROOT) return '';
+  if (/^\/store\/(assets|og|order|receipt|mock-checkout)\//.test(url.pathname)) return '';
+  return `${set.origin}${set.root}${url.pathname.slice(STORE_ROOT.length) || '/'}${url.search}`;
+}
+
+/**
+ * The scheme and host buyers reach the store at, with no slash at the end: STORE_PUBLIC_URL's, else this server's
+ * (PUBLIC_URL or https://DOMAIN). On a machine with neither (tests, a laptop), the request's own host when it is this
+ * machine.
  */
 export function storeBase(req) {
-  const set = String(env.STORE_PUBLIC_URL ?? '').trim().replace(/\/+$/, '');
-  if (/^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(set)) return set;
+  const set = storeUrlSet();
+  if (set) return set.origin;
+  return serverBase(req);
+}
+
+/** This server's own address (where providers' webhooks come), else the request's host when it is this machine. */
+function serverBase(req) {
   const own = ownUrl();
   if (own) return own;
   const host = String(req?.headers?.host ?? '');
   return /^(127\.0\.0\.1|localhost)(:\d{1,5})?$/.test(host) ? `http://${host}` : '';
+}
+
+/** The store's home page as buyers know it (https://similarclub.online/magaza), or '' when its address isn't known. */
+export function storeHome(req) {
+  const set = storeUrlSet();
+  if (set) return `${set.origin}${set.root}`;
+  const base = serverBase(req);
+  return base ? `${base}${STORE_ROOT}` : '';
 }
 
 /**
@@ -328,12 +413,15 @@ export async function createOrder(u, b, { req, ip, userAgent }) {
   if (order.replay) return { order: orderView(order), checkoutUrl: orderView(order).checkoutUrl, replay: true };
 
   // The provider's payment page, outside the transaction (a network call). A failure leaves the order failed, on record.
-  const base = storeBase(req);
+  // The way back is where the buyer is signed in: the public address when the order came through it (index.mjs sets
+  // req.storeRoot) or there is no other, else this server's /store (a page opened there before the move). The
+  // webhook: this server's own address.
+  const home = req.storeRoot || !publicRoot() ? storeHome(req) : `${serverBase(req)}${STORE_ROOT}`;
   try {
     const co = await provider.createCheckout(order, {
-      base,
-      returnUrl: `${base}/store/order/${order.order_no}`,
-      webhookUrl: `${base}/api/store/webhook/${provider.name}`,
+      home,
+      returnUrl: `${home}/order/${order.order_no}`,
+      webhookUrl: `${serverBase(req)}/api/store/webhook/${provider.name}`,
       lang,
       customer: { id: u.id, name: u.name, publicNo: u.public_no === null ? null : String(u.public_no) },
     });

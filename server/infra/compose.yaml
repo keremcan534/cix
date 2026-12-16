@@ -96,9 +96,11 @@ services:
     restart: unless-stopped
     network_mode: host
     # DOMAIN for the Caddyfile, and nothing else from .env (Caddy faces the internet). Unset or empty → the same
-    # address the Caddyfile falls back to.
+    # address the Caddyfile falls back to. STORE_PROXY_IP: the website's server, whose X-Forwarded-For is kept (the
+    # Caddyfile's trusted_proxies; docs/WEB_MAGAZA.md › Adres).
     environment:
       DOMAIN: ${DOMAIN:-130-61-230-94.sslip.io}
+      STORE_PROXY_IP: ${STORE_PROXY_IP:-92.205.168.240}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data

@@ -18,7 +18,7 @@
 //   eventId      for webhooks: the provider's id of this notification (a copy of it is not processed again)
 //
 // Functions (all async):
-//   createCheckout(order, ctx)        → { providerRef, redirectUrl, expiresAt? }   ctx: { base, returnUrl, webhookUrl, lang, customer }
+//   createCheckout(order, ctx)        → { providerRef, redirectUrl, expiresAt? }   ctx: { home, returnUrl, webhookUrl, lang, customer }   home: the store's page address (https://…/magaza)
 //   verifyPayment(order)              → PaymentEvent   asked of the provider's server before a 'paid' webhook is believed
 //   handleWebhook(rawBody, headers)   → PaymentEvent[] each with eventId; throws WebhookError for a bad signature or an old one
 //   getPaymentStatus(order)           → PaymentEvent   polling (the return page, the reconcile job)

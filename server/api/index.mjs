@@ -60,8 +60,8 @@ import { EXCHANGE, SHOP, exchangeCoins } from './catalog.mjs';
 import { financeSyncRoutes, startFinanceSync, stopFinanceSync } from './finance-sync.mjs';
 import { STORE_WEBHOOK_PATH, storeRoutes, storeWebhook } from './web-store-routes.mjs';
 import { storeAdminRoutes } from './web-store-admin.mjs';
-import { startStoreJobs, stopStoreJobs } from './web-store.mjs';
-import { STORE_PAGES, sendStorePage } from './web-store-pages.mjs';
+import { noteStoreProxy, startStoreJobs, stopStoreJobs, storeApiAlias, storeRootOf } from './web-store.mjs';
+import { sendStorePage } from './web-store-pages.mjs';
 import { FILE_PATH, HttpError, JsonParts, RawText, allow, auth, claimRef, clientIp, db, dbBusy, env, filesOut, int, migrate, once, readJson, sha, tx, userId } from './core.mjs';
 import { giftRoutes } from './gifts.mjs';
 import { auditPanel, panelOf, panelUser } from './panel.mjs';
@@ -536,6 +536,14 @@ const server = http.createServer(async (req, res) => {
   const t0 = performance.now();
   inFlight++;
   const url = new URL(req.url ?? '/', 'http://x');
+  // The web store at its public address's path (https://similarclub.online/magaza, web-store.mjs): the website's proxy
+  // passes /magaza/… on as it is, and its buttons' calls, /magaza/api/X, are the store's own /api/store/X.
+  const storeAlias = storeApiAlias(url.pathname);
+  if (storeAlias) {
+    req.storeRoot = storeAlias.root;
+    url.pathname = storeAlias.pathname;
+    noteStoreProxy(req);
+  }
   const send = (code, data) => {
     if (!res.headersSent && data instanceof RawText) res.writeHead(code, { 'Content-Type': 'text/plain; charset=utf-8' }).end(data.text);
     // Already JSON, in pieces (core.mjs JsonParts: the data copy).
@@ -612,7 +620,8 @@ const server = http.createServer(async (req, res) => {
   }
 
   // The web store's pages (web-store-pages.mjs): HTML, its assets and its preview images, not JSON.
-  if ((req.method === 'GET' || req.method === 'HEAD') && (url.pathname === STORE_PAGES || url.pathname.startsWith(`${STORE_PAGES}/`))) {
+  if ((req.method === 'GET' || req.method === 'HEAD') && storeRootOf(url.pathname)) {
+    noteStoreProxy(req);
     if (!allow(`ip-store-page:${clientIp(req)}`, RATE_STORE_PAGES)) return void res.writeHead(429).end(JSON.stringify({ error: 'Çok fazla istek, biraz bekle' }));
     try {
       await sendStorePage(req, res, url);

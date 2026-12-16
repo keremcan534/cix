@@ -206,6 +206,41 @@ satar; nakit çıkışı, çekiliş ya da şans ürünü yoktur. Web'den alınan
 
 ## Teknik
 
+### Adres
+
+Mağazanın adresi **`https://similarclub.online/magaza`** (sahiplerin kararı, 16 Aralık 2026: `sslip.io` güven
+vermiyor, alt alan adı istenmedi, site GoDaddy'de kalıyor). Mağaza bu sunucuda kalır; sitenin `/magaza` klasöründeki
+küçük bir PHP vekili (`website/magaza/index.php` ve `.htaccess`, web sitesi dalında) aradaki köprüdür:
+
+1. **GoDaddy (cPanel):** `public_html/magaza/` içinde `index.php` ve `.htaccess`. `.htaccess` her `/magaza/…`
+   isteğini `index.php`'ye verir (kökteki `.htaccess`'e dokunmaz); o da isteği olduğu gibi `https://<DOMAIN>/magaza/…`
+   adresine iletir (cURL; yalnız GET, HEAD, POST; gövde en çok 64 KB; yalnız gereken başlıklar ve `sc_*` çerezleri).
+   Cevabın durum kodu, `Set-Cookie`, `Location` ve güvenlik başlıkları aynen döner. Tarayıcı için her şey
+   `similarclub.online`'dadır: oturum çerezi birinci taraf (iPhone Safari'de de), CSP `'self'` ve kaynak kontrolü çalışır.
+2. **Sunucu** (`web-store.mjs`, Adres bölümü): mağaza hem `/store` hem `/magaza` altında açılır; sayfanın bağlantıları
+   açıldığı köke göre. Düğmelerin çağrıları `/magaza/api/X` → `/api/store/X` (sağlayıcı bildirimleri hariç: onlar
+   doğrudan gelir). Oturum ve dil çerezi `/magaza`'da `Path=/magaza`; kaynak kontrolü `similarclub.online`'ı da kabul eder.
+3. **Caddy:** `/magaza`, `/magaza/*` API'ye gider (`/magaza/api/*` 1 MB, sayfalar 64 KB). Alıcının adresi: vekil
+   `X-Forwarded-For` gönderir; Caddy bunu yalnız GoDaddy sunucusundan kabul eder (`trusted_proxies`, `.env`
+   `STORE_PROXY_IP`, varsayılan cPanel'deki paylaşımlı adres `92.205.168.240`), başkası adres uyduramaz. Vekilden gelen
+   istek güvenilmeyen bir adresten gelirse API bunu saatte bir günlüğe yazar (`store proxy: requests come from
+   <adres> …`): o adres `.env` `STORE_PROXY_IP`'ye yazılır ve `docker compose up -d caddy`. Yazılmazsa bütün alıcılar
+   tek adres görünür: adres başına kod ve sipariş sınırları herkes için birlikte dolar.
+4. **`.env`:** `STORE_PUBLIC_URL=https://similarclub.online/magaza`. Ödemeden dönüş (Stripe `success_url` /
+   `cancel_url`), paket bağlantıları, WhatsApp önizlemesi, yasal metinlerdeki adres ve paneldeki bağlantılar bunu
+   kullanır. Stripe bildirimi (`/api/store/webhook/stripe`) sunucunun kendi adresinde kalır.
+5. **Eski adres:** `https://<DOMAIN>/store/…` sayfaları `/magaza`'ya **302** ile gider, yolu ve sorgusuyla
+   (`storeMovedTo`; tarayıcı hatırlamaz, `STORE_PUBLIC_URL` silinince eski adres hemen döner). Gitmeyenler: dosyalar
+   (`/store/assets`, `/store/og`), sipariş ve makbuz sayfaları ve `/api/store/*`: eski adreste başlamış ödemenin dönüşü
+   orada, girişli kalır.
+
+Sıra: önce sunucu (bu kod ve Caddy), sonra GoDaddy'ye `magaza/` klasörü (kimse bağlantı vermediği için zararsız), sonra
+`.env` `STORE_PUBLIC_URL` ve API'nin yeniden başlatılması, en son sitenin "Jeton al" düğmeleri.
+
+Çerez adrese bağlıdır: eski adreste giriş yapmış kişi `/magaza`'da bir kez daha kodla girer. Kalan açık: GoDaddy'nin
+paylaşımlı sunucusundaki başka siteler de aynı adresten istek atıp `X-Forwarded-For` uydurabilir; bunun etkisi adres
+başına sınırlar ve risk puanıyla sınırlıdır (giriş kodu, oturum ya da para değil).
+
 ### Dosyalar
 
 | Dosya | Ne |
@@ -253,7 +288,8 @@ kaldırır, test web alımlarını `test` yapar. Gerçek satıştan sonra geri d
 
 | Değişken | Ne |
 | --- | --- |
-| `STORE_PUBLIC_URL` | Mağazanın adresi (`https://…`); yoksa sunucunun kendi adresi |
+| `STORE_PUBLIC_URL` | Mağazanın adresi (`https://similarclub.online/magaza`: `https://`, ad ve en çok bir yol parçası); yoksa sunucunun kendi adresi + `/store`. Yolu olunca mağaza o yolda da açılır ve `/store` sayfaları oraya gider (yukarıda **Adres**) |
+| `STORE_PROXY_IP` | Caddy'nin: alıcı adresini (`X-Forwarded-For`) kabul ettiği vekil, GoDaddy sunucusu (varsayılan `92.205.168.240`; yukarıda **Adres**) |
 | `STORE_PROVIDERS_APPROVED` | Gerçek para alabilecek sağlayıcılar (ör. `iyzico`): **sahiplerin kararı**, panel açamaz |
 | `STORE_DISABLED=1` | Mağazayı sunucuda tamamen kapatır |
 | `STORE_MOCK=0` | Test sunucusunda bile test sağlayıcısını kaldırır |

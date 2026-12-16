@@ -22,7 +22,7 @@ kod da buna izin vermez (aşağıda "Neden kendiliğinden açılamaz").
 | 7 | **e-Arşiv fatura** (ya da kuruluşun fatura hizmeti) | Her satışa fatura. Mağaza bugün fatura kesmez; kuruluş ya da muhasebe yazılımıyla bağlanmalı. | ⛔ |
 | 8 | **KDV:** fiyatlar KDV dahil mi, oran ne | Mali müşaviriniz söylemeli. Şu an sayfada KDV sözü yok; karar gelince sayfaya ve faturaya yazılır. | ⛔ |
 | 9 | **Fiyat kararı:** web'de 1.000 jeton = 200 TL; Jeton Noktası toptanı 1.000 jeton = 220 TL | Web, bayilerden ucuz satarsa bayiler zarar eder. Panelden değişir; kararı siz verin. | ⛔ |
-| 10 | **Alan adı ve mağaza adresi** (`STORE_PUBLIC_URL`, ör. `https://similarclub.online/store`) | WhatsApp önizlemesi ve paket bağlantıları bu adresi kullanır; `sslip.io` adresi güven vermez. [`YAYIN_HAZIRLIGI.md`](YAYIN_HAZIRLIGI.md) madde 2. | ⛔ |
+| 10 | **Alan adı ve mağaza adresi** (`STORE_PUBLIC_URL=https://similarclub.online/magaza`) | WhatsApp önizlemesi, paket bağlantıları ve ödemeden dönüş bu adresi kullanır; `sslip.io` adresi güven vermez. GoDaddy'de `public_html/magaza/` (PHP vekili) + Caddy + `.env`: [`WEB_MAGAZA.md`](WEB_MAGAZA.md) › Adres. | ⛔ |
 | 11 | **Sunucunun test modundan çıkması** (`TEST_MODE = 0`) | Test sunucusunda jeton bedava olduğu için gerçek para alan sağlayıcı orada **hiç** çalışmaz. Gerçek satış, test modundan çıkmış sunucuda başlar. | ⛔ |
 | 12 | **Kimlik doğrulaması (Didit)** | 30 günde 10.000 TL üstü alım kimlik ister; Didit bağlanmadan bu tutarın üstü alınamaz. [`YAYIN_HAZIRLIGI.md`](YAYIN_HAZIRLIGI.md) madde 18. | ⛔ |
 | 13 | **Panelde ikinci yetkili** (`app.store_money`) | İade, elle yükleme, bekletilen ödemeyi serbest bırakma iki kişi ister. Tek kişiyle bu işler yapılamaz (Süper yönetici kapatabilir, önermiyoruz). | ⛔ |

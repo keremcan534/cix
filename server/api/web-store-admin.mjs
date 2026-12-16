@@ -38,7 +38,7 @@ import { PLAY_MONEY } from './wallet.mjs';
 import { ownAccounts, panelDetail, superAdmin } from './panel.mjs';
 import { providerStates } from './payments/index.mjs';
 import { ORDER_NO, RuleError, STATUSES, applyChange, packageOf, riskyChange } from './web-store-rules.mjs';
-import { ACTIONS, checkOrder, orderView, packageView, recoverable, refuse, runAction, saveSettings, storeBase, storeSettings, storeState } from './web-store.mjs';
+import { ACTIONS, checkOrder, orderView, packageView, recoverable, refuse, runAction, saveSettings, storeBase, storeHome, storeSettings, storeState } from './web-store.mjs';
 import { ogImageOf } from './web-store-pages.mjs';
 
 const STEP_UP_MS = Math.max(1, Number(env.STORE_STEP_UP_MIN ?? 10)) * 60_000;
@@ -455,6 +455,8 @@ export const storeAdminRoutes = {
         storeDisabled: env.STORE_DISABLED === '1',
         approvedProviders: String(env.STORE_PROVIDERS_APPROVED ?? '').split(',').map((x) => x.trim()).filter(Boolean),
         base: storeBase(req) || null,
+        // The store's home page as buyers open it (https://similarclub.online/magaza).
+        home: storeHome(req) || null,
       },
     };
   },
@@ -683,12 +685,12 @@ export const storeAdminRoutes = {
   async 'GET /api/admin/store/links'(req) {
     await staff(req);
     const { s } = await storeSettings({ fresh: true });
-    const base = storeBase(req);
+    const home = storeHome(req);
     const r = await db.query('SELECT * FROM store_packages WHERE retired_at IS NULL ORDER BY sort, coins');
     return {
-      base: base || null,
+      base: home || null,
       whatsapp: { links: s.whatsapp.links, catalog: s.whatsapp.catalog, number: s.whatsapp.number },
-      links: r.rows.map((p) => ({ code: p.code, active: p.active, coins: Number(p.coins), priceKurus: Number(p.price_kurus), url: base ? `${base}/store/package/${p.code}` : null, image: base ? `${base}${ogImageOf(Number(p.coins))}` : null })),
+      links: r.rows.map((p) => ({ code: p.code, active: p.active, coins: Number(p.coins), priceKurus: Number(p.price_kurus), url: home ? `${home}/package/${p.code}` : null, image: home ? `${home}${ogImageOf(Number(p.coins))}` : null })),
     };
   },
 };
