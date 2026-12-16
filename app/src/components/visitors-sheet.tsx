@@ -23,6 +23,8 @@ import { liveMode } from '@/lib/live';
 import { refreshVisitors, useVisitors } from '@/lib/live/visitors';
 import { demoVisitorRows, hiddenVisitorRows, hideVisitorRows, liveVisitorRows, newestVisitMark, type VisitorRow } from '@/lib/visitor-rows';
 import { markVisitorsSeen } from '@/lib/visitors-seen';
+import { hasPerkLive } from '@/lib/levels-live-core';
+import { currentLevels } from '@/lib/live/levels-live';
 import { useApp } from '@/store';
 import { SCRIM, makeStyles, useTheme } from '@/theme';
 
@@ -52,7 +54,8 @@ export function useProfileVisitors(): { count: number | null; rows: VisitorRow[]
     return { count: server?.count ?? null, rows, unlocked: !!list, days: list ? (server?.days ?? null) : null, newest: newestVisitMark(times, server?.count ?? null) };
   }
   const rows = demoVisitorRows(PROFILE_VISITORS, blocked, userById);
-  const unlocked = vipDays > 0 || nobleTier >= 2;
+  // The demo: the Abonelik by the perk table (as the server's seesVisitors), and a Rütbe's own window from its second tier.
+  const unlocked = hasPerkLive(currentLevels(), 'visitors', { sub: vipDays > 0 }) || nobleTier >= 2;
   return { count: rows.length, rows: unlocked ? rows : hideVisitorRows(rows), unlocked, days: null, newest: newestVisitMark([], rows.length) };
 }
 

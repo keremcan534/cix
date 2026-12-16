@@ -5,11 +5,14 @@
 // (its ref names the end it tells of, or the purchase), whatever the number of sweeps or servers; a renewal moves the
 // end, so the new term is told again in its turn. A sweep that missed a step sends only the most pressing one, and a
 // Rütbe that ended more than two days ago is never told. Category `rank` (it rings the phone; Canlı ayarlar
-// "Sistem bildirimleri" switches it off). Nothing here moves money or changes a right.
+// "Sistem bildirimleri" switches it off). A higher tier ending while a lower one runs on is told too ("Dük süren
+// bitti, Kont rütben sürüyor."). Nothing here moves money; an ended or lowered Rütbe has its room lock squared
+// (vip-lapse.mjs squareVip: the password goes when no source gives the right any more).
 import { db, env } from './core.mjs';
 import { statusOf } from './economy.mjs';
 import { systemNotice } from './system-notices.mjs';
 import { tierName } from './rank-privileges.mjs';
+import { squareVip } from './vip-lapse.mjs';
 
 const DAY = 86_400_000;
 /** Where the notice leads: the Rütbe page. */
@@ -57,6 +60,7 @@ export async function sweepRankNotices() {
     });
     if (ok) sent++;
   }
+  const squared = new Set();
   // Whose Rütbe ended in the last two days (none of their terms runs now).
   const ended = await db.query(
     `SELECT DISTINCT ON (user_id) user_id, tier, ends_at FROM entitlements
@@ -73,12 +77,42 @@ export async function sweepRankNotices() {
       category: 'rank',
       ref: `rank:ended:${at}`,
       title: 'Rütbenin süresi bitti',
-      body: `${tierName(x.tier)} rütbenin süresi bitti; rütbe ayrıcalıkların kapandı. Tercihlerin ve kalıcı eşyaların duruyor, rütbeni yenilediğinde geri gelir.`,
+      body: `${tierName(x.tier)} rütbenin süresi bitti; rütbe ayrıcalıkların kapandı. Görünüş tercihlerin ve kalıcı eşyaların duruyor, rütbeni yenilediğinde geri gelir. Rütbeyle açtığın gizlilik ayarları varsayılana döner; yenileyince yeniden açman gerekir. Odanı başka bir hakla kilitleyemiyorsan şifresi kaldırılır.`,
       data: { kind: 'ended', tier: x.tier, endedAt: at },
       link: LINK,
     });
-    if (ok) sent++;
+    if (ok) {
+      sent++;
+      squared.add(x.user_id);
+    }
   }
+  // A higher tier's term ended in the last two days while a lower one runs on: told once ("Dük süren bitti, Kont
+  // rütben sürüyor."). A renewal of the same tier runs on, so it isn't told.
+  const down = await db.query(
+    `SELECT e.user_id, e.tier, e.ends_at, r.now_tier FROM entitlements e
+       CROSS JOIN LATERAL (SELECT max(x.tier) AS now_tier FROM entitlements x
+                            WHERE x.user_id = e.user_id AND x.kind = 'noble' AND x.revoked_at IS NULL AND x.starts_at <= now() AND x.ends_at > now()) r
+      WHERE e.kind = 'noble' AND e.revoked_at IS NULL AND e.ends_at <= now() AND e.ends_at > now() - interval '2 days' AND r.now_tier < e.tier
+      LIMIT 5000`,
+  );
+  for (const x of down.rows) {
+    const at = x.ends_at.toISOString();
+    const ok = await systemNotice({
+      target: x.user_id,
+      category: 'rank',
+      ref: `rank:down:${x.tier}:${at}`,
+      title: 'Rütben değişti',
+      body: `${tierName(x.tier)} süren bitti, ${tierName(x.now_tier)} rütben sürüyor.`,
+      data: { kind: 'down', tier: x.tier, now: x.now_tier, endedAt: at },
+      link: LINK,
+    });
+    if (ok) {
+      sent++;
+      squared.add(x.user_id);
+    }
+  }
+  // Their rights changed: a room locked only by the Rütbe right opens now (vip-lapse.mjs; its sweep would too).
+  for (const id of squared) await squareVip(id).catch((e) => console.error('rank square', String(e?.message ?? e).slice(0, 200)));
   return sent;
 }
 

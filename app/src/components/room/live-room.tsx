@@ -156,7 +156,7 @@ import { emptyEntryLine, pushEntry, shiftEntry, type EntryItem, type EntryLine }
 import { birthdayArrivalLine, entranceView, entryEffectDue, entryPlanOf, rankArrivalLine, rankEntryOf, roomEntryFxOf, type RoomEntryFx } from '@/lib/room-entrance';
 import { parseTakenWelcome, welcomeLine } from '@/lib/room-welcome';
 import { currentLevels } from '@/lib/live/levels-live';
-import { nobleTiersOf } from '@/lib/levels-live-core';
+import { hasPerkLive, nobleTiersOf } from '@/lib/levels-live-core';
 import { followLine, followedHere } from '@/lib/follow-room';
 import { getPk, joinRoomPk, markPkSeen, modeLabel, pkPointsFor, recordGift, reportMismatch, teamOf, usePk } from '@/lib/pk';
 import {
@@ -4731,7 +4731,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
             if (keys.length) logMod('Oda ayarını değiştirdi', keys.join(', '));
           }}
           level={level}
-          vipLevel={Math.max(svipLevel, GATES.roomLock(nobleTier) ? 1 : 0)}
+          lockRight={hasPerkLive(currentLevels(), 'room_password', { svipLevel, nobleTier })}
           maxMics={maxMics}
           modLog={modLog}
           serverLogRoom={real ? id : undefined}

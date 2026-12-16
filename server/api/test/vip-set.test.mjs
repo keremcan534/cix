@@ -90,6 +90,53 @@ describe('VIP seti', () => {
     assert.notEqual(st, 200);
   });
 
+  // Otomatik takma (vip-lapse.mjs, owners 16 Dec 2026): a new VIP level puts its set item on in an empty slot or over a
+  // lower set item; the person's own choice stays; one taken off by hand isn't put back; a drop puts the lower one on.
+  const economy = (u) => ok(call('GET', '/api/economy', null, u.session), 'ekonomi');
+  const worn = async (u) => (await q('SELECT equipped FROM users WHERE id = $1', [u.user.id])).rows[0].equipped;
+  const setOf = (n) => ({ frame: vipSetId('frame', n), bubble: vipSetId('bubble', n), entry: vipSetId('entry', n) });
+
+  test('yeni seviyede set eşyaları boş yuvaya takılır, bildirim “ve takıldı” der; üst seviye alttakinin yerine geçer', async () => {
+    const u = await h.signUp('Otomatik Takan');
+    await vipTo(u, 2);
+    const eco = await economy(u);
+    assert.deepEqual(eco.equipped, setOf(2));
+    assert.deepEqual(await worn(u), setOf(2));
+    const note = (await q("SELECT body FROM team_notices WHERE target = $1 AND body LIKE '%VIP 2 Çerçevesi%'", [u.user.id])).rows;
+    assert.equal(note.length, 1);
+    assert.match(note[0].body, /VIP 2 Çerçevesi kazandın ve takıldı!/);
+    // VIP 1's notes: its items were given but VIP 2's went on.
+    const one = (await q("SELECT body FROM team_notices WHERE target = $1 AND body LIKE '%VIP 1 Çerçevesi%'", [u.user.id])).rows;
+    assert.match(one[0].body, /VIP 1 Çerçevesi kazandın!/);
+    await vipTo(u, 4);
+    assert.deepEqual((await economy(u)).equipped, setOf(4));
+  });
+
+  test('kendi seçtiği eşyaya dokunulmaz; elle çıkarılan her okumada geri takılmaz', async () => {
+    const u = await h.signUp('Kendi Seçen');
+    await q("INSERT INTO entitlements (user_id, sku, kind, price, source, ref) VALUES ($1, 'fr-neon', 'frame', 0, 'admin', $2)", [u.user.id, `admin:vs-${Date.now()}`]);
+    await ok(call('POST', '/api/shop/equip', { slot: 'frame', sku: 'fr-neon' }, u.session), 'tak');
+    await vipTo(u, 3);
+    const eco = await economy(u);
+    assert.deepEqual(eco.equipped, { ...setOf(3), frame: 'fr-neon' });
+    await ok(call('POST', '/api/shop/equip', { slot: 'bubble', sku: null }, u.session), 'çıkar');
+    await economy(u);
+    await economy(u);
+    assert.equal((await worn(u)).bubble, undefined, 'elle çıkarılan geri takılmadı');
+  });
+
+  test('VIP düşünce set eşyası çıkar, yerine hakkı olan en yüksek set eşyası takılır; seviye geri gelince yenisi takılır', async () => {
+    const admin = await h.account('Set Yöneticisi', 'admin');
+    const u = await h.signUp('Düşen Setli');
+    await vipTo(u, 4);
+    assert.deepEqual((await economy(u)).equipped, setOf(4));
+    await vipTo(u, 3);
+    await ok(call('POST', '/api/admin/vip/lapse/run', {}, admin.session), 'süpürme');
+    assert.deepEqual(await worn(u), setOf(3));
+    await vipTo(u, 4);
+    assert.deepEqual((await economy(u)).equipped, setOf(4), 'seviye geri gelince');
+  });
+
   test('yeniden başlayınca bir şey eklenmez; silinen parça geri gelmez', async () => {
     const id = vipSetId('bubble', 10);
     await q('DELETE FROM level_rewards WHERE sku = $1', [id]);

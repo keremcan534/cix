@@ -39,6 +39,7 @@ Müşteri: "VIP rozetinin rengiyle ana ekranları eşleştirsin; VIP rozeti tabe
 - Balonun ortası mesaja göre uzar, kenarlardaki süsler olduğu gibi kalır. VIP 10'un ortadaki tacı uzun mesajlarda biraz yayılır.
 - VIP seviyesi 10'dan fazla yapılırsa üst seviyeler VIP 10'un resimlerini gösterir.
 - VIP seviyesi düşerse (sahipler, 16 Aralık 2026) eşyalar Çantam'da kalır ama seviyesi yetmeyen takılıysa çıkarılır, "VIP N gerekli" diye kilitli görünür ve takılamaz; seviye geri gelince yeniden takılır (`vip-lapse.mjs`, [`SUNUCU.md`](SUNUCU.md) › VIP düşüşü).
+- Seviyeye ulaşınca set eşyaları kendiliğinden takılır (sahipler, 16 Aralık 2026): boş yuvaya ya da alt seviyenin set eşyasının yerine; kişinin kendi seçtiği eşyaya dokunulmaz. Elle çıkarılan, yeni bir seviyeye ulaşılana kadar geri takılmaz. Düşüşte bir alt seviyenin set eşyası takılır.
 
 ## Teknik
 

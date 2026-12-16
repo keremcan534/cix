@@ -15,6 +15,7 @@ import { COSMETICS, FAN_LEVELS, cosmeticById, fanLevel, roomLevel } from '@/data
 import { callPrice } from '@/data/economy';
 import { FOLLOWS_ME, INTERESTS, MOMENTS, ROOMS, isServerId, userById, type Gift, type Moment, type Room, type User } from '@/data/mock';
 import { giftById, giftMarkOf, giftShelf, useLiveCatalog } from '@/lib/live/catalog-live';
+import { hasPerkLive } from '@/lib/levels-live-core';
 import { EMPTY_AREA, loadGuardArea, sendGuardCard } from '@/lib/live/guard';
 import { GUARD_CARD, guardPoints, type GuardArea } from '@/lib/guard-core';
 import { splitInterest } from '@/components/person-showcase';
@@ -178,7 +179,9 @@ function UserProfile() {
     coins, diamonds, wealthXp, charmXp, wealthLevel, charmLevel, vipDays, nobleTier, vipSubUntil, stats, logSafety, pendingAvatar, submitAvatar,
   } = useApp();
   // Gifts the owner hid in Canlı ayarlar are not offered here (the wall below still counts every gift).
-  const giftChoices = giftShelf(useLiveCatalog());
+  const catalogNow = useLiveCatalog();
+  const giftChoices = giftShelf(catalogNow);
+  const liveLevels = catalogNow?.levels ?? null;
   const isMe = id === 'me';
   // Live mode: everything shown comes from the server or is left out; the demo's sample values stay in the demo.
   const live = liveMode();
@@ -274,7 +277,8 @@ function UserProfile() {
   // Me: my real Cömertlik (wealth) and Yankı (charm) levels. Others: the server's (live; none until read, null for one
   // they hide) or the demo's.
   const levels: { wealth: number | null; charm: number | null } | null = user.id === 'me' ? { wealth: wealthLevel, charm: charmLevel } : live ? (counts?.levels ?? null) : wealthCharmOf(user.id);
-  const mayHideLevels = vipDays > 0 || nobleTier > 0 || svipLevel > 0;
+  // "Seviyeleri gizle" as the server decides it (profiles.mjs mayHideLevels): its perk table, any source.
+  const mayHideLevels = hasPerkLive(liveLevels, 'hide_levels', { svipLevel, nobleTier, sub: vipDays > 0 });
   // "Seviyeyi Gizle" on my own profile: live, what the server hides from others now; the demo's local VIP choice.
   const myHidden = live ? { wealth: !!counts?.levelsHidden?.wealth, charm: !!counts?.levelsHidden?.charm } : { wealth: mayHideLevels && settings.hideWealth, charm: mayHideLevels && settings.hideCharm };
   const guardian = guardianOf(user.id);

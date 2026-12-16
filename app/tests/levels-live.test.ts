@@ -14,6 +14,7 @@ import {
   charmLevelFor,
   curvePerkFrom,
   decayLineOf,
+  hasPerkLive,
   nobleChanged,
   nobleRightsCount,
   nobleRightsOf,
@@ -247,5 +248,26 @@ describe('Rütbe paketleri ve hakları', () => {
     assert.equal(live.some((r) => r.perk === 'frame'), false, 'kapalı hak gösterilmez');
     // The rights without a Seviye ayarları perk keep their "Yakında" (a perk right the server leaves out goes, soon or not).
     assert.equal(live.filter((r) => r.soon && !r.perk).length, all.filter((r) => r.soon && !r.perk).length);
+  });
+
+  test('hak kapıları sunucunun tablosuna göre, her kaynaktan (oda kilidi, seviyeleri gizle, ziyaretçiler)', () => {
+    // Without the server's table: its defaults (VIP 1 or any Rütbe tier locks; the Abonelik hides levels, sees visitors).
+    assert.equal(hasPerkLive(null, 'room_password', {}), false);
+    assert.equal(hasPerkLive(null, 'room_password', { svipLevel: 1 }), true);
+    assert.equal(hasPerkLive(null, 'room_password', { nobleTier: 1 }), true);
+    assert.equal(hasPerkLive(null, 'room_password', { sub: true }), false);
+    assert.equal(hasPerkLive(null, 'hide_levels', { sub: true }), true);
+    assert.equal(hasPerkLive(null, 'visitors', { svipLevel: 9 }), false);
+    // The panel moved the lock to VIP 3 and Kont, and took hide_levels off the Abonelik.
+    const l = {
+      vip: { levels: [], perks: [{ key: 'room_password', from: 3 }], decay: null },
+      noble: { levels: [], perks: [{ key: 'room_password', from: 3 }] },
+      sub: { plans: [], perks: [{ key: 'visitors', from: 0 }] },
+    } as unknown as Parameters<typeof hasPerkLive>[0];
+    assert.equal(hasPerkLive(l, 'room_password', { svipLevel: 2, nobleTier: 2 }), false);
+    assert.equal(hasPerkLive(l, 'room_password', { svipLevel: 3 }), true);
+    assert.equal(hasPerkLive(l, 'room_password', { nobleTier: 3 }), true);
+    assert.equal(hasPerkLive(l, 'hide_levels', { sub: true, svipLevel: 5 }), false);
+    assert.equal(hasPerkLive(l, 'visitors', { sub: true }), true);
   });
 });

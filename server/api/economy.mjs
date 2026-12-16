@@ -50,7 +50,7 @@ import { wealthPoints } from './wealth-points.mjs';
 import { plansNow } from './shop-plan-rules.mjs';
 import { seasonalOff } from './calendar.mjs';
 import { shownGender } from './woman-rule.mjs';
-import { mayWearVip, wearNeed } from './vip-lapse.mjs';
+import { mayWearVip, syncVipSet, wearNeed } from './vip-lapse.mjs';
 
 const DAY = 86_400_000;
 const SPEND_MAX = 10_000_000;
@@ -718,12 +718,19 @@ export const economyRoutes = {
     const now = await economyOf(u.id);
     // Seviye ödülleri: a level reached since the last read puts its items in Çantam first (level-rewards.mjs). A
     // failure there never keeps someone from their own items: the next read tries again.
+    let again = false;
     try {
-      if (await claimLevelRewards(u.id, now.vipLevel)) return economyOf(u.id);
+      if (await claimLevelRewards(u.id, now.vipLevel)) again = true;
     } catch (e) {
       console.error('level rewards failed', String(e?.message ?? e).slice(0, 200));
     }
-    return now;
+    // VIP seti: a VIP level reached since the last read (an Abonelik, a level back) puts its set items on (vip-lapse.mjs).
+    try {
+      if ((await syncVipSet(u.id)).length) again = true;
+    } catch (e) {
+      console.error('vip set wear failed', String(e?.message ?? e).slice(0, 200));
+    }
+    return again ? economyOf(u.id) : now;
   },
 
   async 'POST /api/shop/buy'(req) {
