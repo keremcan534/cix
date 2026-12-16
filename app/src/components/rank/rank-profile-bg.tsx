@@ -1,5 +1,5 @@
 // Özel profil arka planı (the owners' Rütbe şartnamesi §19; made whole 16 Dec 2026): the tier's own picture behind the
-// profile's top (app/assets/rank/profil-rutbe-N.webp: night blue with the tier's ornaments, richer toward Dük), fading
+// profile's top (app/assets/rank/profil-rutbe-N.webp, made with Codex: app/scripts/rank-profile-bg-codex.md), fading
 // into the page under the name. Behind everything, never catching a tap. The server says whether it shows
 // (rank.profileBg: their tier opens it and they didn't turn it off).
 import { LinearGradient } from 'expo-linear-gradient';
