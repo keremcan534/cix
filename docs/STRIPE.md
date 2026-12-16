@@ -13,7 +13,8 @@ Web mağazası ([`WEB_MAGAZA.md`](WEB_MAGAZA.md)) Stripe'a bağlandı. Alıcı S
    test anahtarlarını kullanın.
 2. **GitHub sırları** (`keremcan534/cix` › Settings › Secrets and variables › Actions › New repository secret):
    - `STRIPE_SECRET_KEY`: Stripe › Developers › API keys. En iyisi yalnız şu izinleri olan bir **restricted key**
-     (`rk_…`): Checkout Sessions *Write*, PaymentIntents *Read*, Charges *Read*, Refunds *Write*, Disputes *Read*.
+     (`rk_…`): Checkout Sessions *Write*, PaymentIntents *Read*, Charges *Read*, Refunds *Write*, Disputes *Read*;
+     panelin Ana panel › Stripe bakiyesi kutucuğu için Balance *Read* ve Payouts *Read*.
      Tam yetkili `sk_…` da çalışır.
    - `STRIPE_WEBHOOK_SECRET`: aşağıdaki webhook'u ekleyince Stripe'ın gösterdiği `whsec_…`.
    - **Publishable key (`pk_…`) hiçbir yere girilmez:** ödeme Stripe'ın sayfasında, bizim sayfada kart formu yok.

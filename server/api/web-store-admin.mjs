@@ -33,15 +33,20 @@
 //   GET  /api/admin/store/webhooks?outcome=&before=   → { webhooks, next }
 //   GET  /api/admin/store/audit?before=               → { rows, next }
 //   GET  /api/admin/store/links                       → { base, links, whatsapp }
+//   GET  /api/admin/store/stripe-balance?fresh=1      → { configured, mode, available, pending, nextPayout, lastPayout, payoutsError, fetchedAt } | { configured, error }
 import { HttpError, auth, clientIp, db, env, publicNoOf, readJson, text, tx } from './core.mjs';
 import { PLAY_MONEY } from './wallet.mjs';
 import { ownAccounts, panelDetail, superAdmin } from './panel.mjs';
 import { providerStates } from './payments/index.mjs';
+import { stripeBalance } from './payments/stripe.mjs';
 import { ORDER_NO, RuleError, STATUSES, applyChange, packageOf, riskyChange } from './web-store-rules.mjs';
 import { ACTIONS, checkOrder, orderView, packageView, recoverable, refuse, runAction, saveSettings, storeBase, storeHome, storeSettings, storeState } from './web-store.mjs';
 import { ogImageOf } from './web-store-pages.mjs';
 
 const STEP_UP_MS = Math.max(1, Number(env.STORE_STEP_UP_MIN ?? 10)) * 60_000;
+/** Stripe's balance is asked at most this often (Ana panel opens it for everyone who looks); ?fresh=1 asks now. */
+const BALANCE_MS = Math.max(0, Number(env.STORE_BALANCE_CACHE_MS ?? 5 * 60_000));
+let balanceKept = null;
 const PERMS = ['app.store', 'app.store_manage', 'app.store_money'];
 
 /** The store permissions of a staff member: a panel user's from the panel; an admin in the app (the owners), all. */
@@ -514,6 +519,24 @@ export const storeAdminRoutes = {
       `SELECT provider, outcome, count(*) AS n, max(received_at) AS last FROM store_webhook_events WHERE received_at > now() - interval '7 days' GROUP BY provider, outcome ORDER BY provider, outcome`,
     );
     return { providers: providerStates(s), webhooks: w.rows.map((x) => ({ provider: x.provider, outcome: x.outcome, count: Number(x.n), last: x.last })) };
+  },
+
+  // The Stripe account's money (payments/stripe.mjs stripeBalance), kept 5 minutes; a failure is kept a minute so a
+  // broken key doesn't send every look to Stripe. Read only.
+  async 'GET /api/admin/store/stripe-balance'(req, url) {
+    await staff(req);
+    const now = Date.now();
+    const kept = balanceKept;
+    if (kept && url.searchParams.get('fresh') !== '1' && now - kept.at < (kept.value.error ? Math.min(BALANCE_MS, 60_000) : BALANCE_MS)) return kept.value;
+    let value;
+    try {
+      const b = await stripeBalance();
+      value = b ? { configured: true, ...b, fetchedAt: new Date(now).toISOString() } : { configured: false, error: 'Stripe anahtarı girilmemiş (STRIPE_SECRET_KEY)' };
+    } catch (e) {
+      value = { configured: true, error: e.message || 'Stripe’a ulaşılamadı', fetchedAt: new Date(now).toISOString() };
+    }
+    balanceKept = { at: now, value };
+    return value;
   },
 
   async 'GET /api/admin/store/actions'(req, url) {

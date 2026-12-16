@@ -462,6 +462,7 @@ export const PANEL_ROUTES = new Set([
   'GET /api/admin/store/webhooks',
   'GET /api/admin/store/audit',
   'GET /api/admin/store/links',
+  'GET /api/admin/store/stripe-balance',
 ]);
 
 const clean = (v, max) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, max) : '');
