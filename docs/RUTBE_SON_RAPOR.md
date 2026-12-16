@@ -47,7 +47,7 @@ Her PR bir öncekinin üstünde; sırayla birleştirin. **Önce panel**, sonra u
 | 13 | Profil arka planı | R2+ | ✓ | ✓ kademe bandı (kodla çizilir) | ✓ | ✓ | ✓ | **Kısmen**: kademe görselleri gelirse onlarla |
 | 14 | Ziyaretçi geçmişi | R2+ (3/7/15/30 gün) | ✓ | ✓ adıyla + eskiler bulanık | ✓ | ✓ | ✓ | **Var** (ziyaretler 30 gün saklanıyor) |
 | 15 | Profil animasyonu | R3+ | ✓ | ✓ kademe simgesi ışıltısı; "Animasyonları azalt"ta durur | ✓ | ✓ | ✓ | **Kısmen**: animasyon dosyaları gelirse onlarla |
-| 16 | Dinamik oda kapağı | R3+ (1/3/5 oda) | — | — | ✓ | — | — | **Yakında**: hareketli kapak yükleme, doğrulama, moderasyon |
+| 16 | Dinamik oda kapağı | R3+ (1/3/5 oda) | ✓ ffmpeg ile WebP + durağan ilk kare | ✓ Oda Kapağı, Odalar listesi | ✓ kota + kapak kaldırma | ✓ | ✓ | **Var** (Faz 9); eski APK durağan ilk kareyi görür |
 | 17 | Oda karşılama mesajı | R3+ | ✓ | ✓ yazma, önizleme, aç/kapa; girene sistem satırı | ✓ + moderasyon | ✓ | ✓ | **Var** |
 | 18 | Oda mesaj çevirisi | R3+ (50/150/500) | ✓ Google, günlük sınır | ✓ "Çevir" / "Orijinali göster" | ✓ kota ve günlük sınır | ✓ | ✓ | **Google anahtarı girilince açılır** (`GOOGLE_TRANSLATE_KEY`) |
 | 19 | Aile mesaj çevirisi | R3+ | ◐ | — | ✓ | — | — | **Sağlayıcı ve Aile sistemi bekliyor** |

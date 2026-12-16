@@ -20,6 +20,7 @@ import { deviceInfo } from '@/lib/device-info';
 import { parseHereRoom, takeVia } from '@/lib/follow-room';
 import { forgetRoomPassword, roomPassword } from '@/lib/live/room-password';
 import { parseLookup } from '@/lib/public-no';
+import type { MediaLimits, MediaRight } from '@/lib/rank-media';
 
 /**
  * wealthXp: Cömertlik points, charmXp: Yankı points, only in GET /api/me (the server's counts, server/api/wheel.mjs
@@ -721,6 +722,8 @@ export type ServerRoom = {
   bgId?: string | null;
   background?: RoomBackground;
   coverUrl?: string | null;
+  /** Dinamik oda kapağı (Rütbe): the animated card picture while the owner's right holds; coverUrl is its still frame. */
+  coverAnimUrl?: string | null;
   /** Oda ayarları and Moderasyon, the same on every phone (server/api/room-rules.mjs). */
   rules?: RoomRules;
   /** Patron koltuğu's holder while their sitting runs (server/api/boss-seat.mjs; what older apps read). */
@@ -939,7 +942,11 @@ export type RoomDecor = {
   free: RoomDecorFree[];
   paid: { on: boolean; items: RoomDecorPaid[] };
   custom: { on: boolean; price: number; days: number; until: string | null; url: string | null; changesLeft: number; removed: boolean };
-  cover: { url: string | null };
+  /**
+   * `url`: the still cover. Dinamik oda kapağı (Rütbe; an older server sends none): the animated one kept and whether
+   * it shows now, the owner's right (null for a Süper Yönetici) and the limits of what is made.
+   */
+  cover: { url: string | null; animUrl?: string | null; animShown?: boolean; right?: MediaRight | null; limits?: MediaLimits };
 };
 export type RoomDecorFree = { id: string; minLevel: number; open: boolean; name?: string; url?: string | null; onSale?: boolean };
 export type RoomDecorPaid = { sku: string; name: string; price: number; days: number | null; onSale: boolean; until: string | null; owned?: boolean; url?: string | null };
@@ -956,6 +963,9 @@ export const setRoomCustomBackground = (room: string, url: string, price: number
 export const removeRoomCustomBackground = (room: string) => call<DecorAnswer>('POST', '/api/rooms/decor/custom/remove', { room, bgs: 2 });
 /** Oda Kapağı: an uploaded picture (kind 'roomcover') as the room's card picture; null takes it off. */
 export const setRoomCover = (room: string, url: string | null) => call<{ room: ServerRoom }>('POST', '/api/rooms/cover', { room, url }).then((r) => r.room);
+/** Dinamik oda kapağı (Rütbe): the owner's uploaded video or GIF ('animsrc') made into the room's animated cover, or taken off. */
+export const setRoomAnimatedCover = (room: string, url: string) => call<DecorAnswer & { replay: boolean }>('POST', '/api/rooms/cover/animated', { room, url, bgs: 2 });
+export const removeRoomAnimatedCover = (room: string) => call<DecorAnswer & { removed: boolean }>('POST', '/api/rooms/cover/animated/remove', { room, bgs: 2 });
 /** Oda üyeleri (server/api/rooms.mjs): the list, my membership and, for those who answer them, the requests. */
 export const roomMembers = (room: string) => call<RoomMembers>('GET', `/api/rooms/members?room=${encodeURIComponent(room)}`);
 export const joinRoomMembers = (room: string) => call<{ status: 'member' | 'pending' }>('POST', '/api/rooms/members/join', { room });

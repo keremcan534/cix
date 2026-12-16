@@ -454,7 +454,7 @@ export async function exportOf(c, uid) {
     : undefined;
 
   const rooms = {
-    owned: many('SELECT id, title, announcement, room_type, theme, bg_id, cover_url, created_at, closed_at FROM rooms WHERE owner = $1 ORDER BY created_at', (x) => ({
+    owned: many('SELECT id, title, announcement, room_type, theme, bg_id, cover_url, cover_anim_url, created_at, closed_at FROM rooms WHERE owner = $1 ORDER BY created_at', (x) => ({
       id: x.id,
       title: x.title,
       announcement: x.announcement ?? '',
@@ -463,6 +463,8 @@ export async function exportOf(c, uid) {
       // Oda süslemesi and Oda kapağı (room-decor.mjs): the free background and the uploaded card picture.
       background: x.bg_id ?? null,
       coverUrl: x.cover_url ?? null,
+      // Dinamik oda kapağı (Rütbe): the animated card picture kept, whether or not it shows now.
+      animatedCoverUrl: x.cover_anim_url ?? null,
       createdAt: x.created_at,
       closedAt: x.closed_at,
     })),

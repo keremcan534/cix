@@ -20,11 +20,14 @@
 import { makeAnimated } from './anim-media.mjs';
 import { HttpError, auth, clientIp, db, env, limit, readJson } from './core.mjs';
 import { announceLook } from './economy.mjs';
+import { announceRoom } from './live.mjs';
 import { keyOf, removeFiles } from './media.mjs';
 import { PRIVILEGE } from './rank-privilege-rules.mjs';
-import { membershipOf, onRankRightsChanged, privilegeOf, ruleFor, validatePrivilegeAccess } from './rank-privileges.mjs';
+import { membershipOf, onRankRightsChanged, privilegeOf, registerAssignments, ruleFor, validatePrivilegeAccess } from './rank-privileges.mjs';
 
 const AVATAR = 'RANK_ANIMATED_AVATAR';
+export const COVER = 'RANK_DYNAMIC_ROOM_COVER';
+const roomName = (id) => `oda-${id}`;
 
 /** The animated photo's limits now (the matrix's params: seconds, kilobytes, pixels). */
 export const avatarLimits = () => {
@@ -32,15 +35,37 @@ export const avatarLimits = () => {
   return { maxSeconds: x.maxSeconds ?? 5, maxKb: x.maxKb ?? 3072, maxPx: x.maxPx ?? 512 };
 };
 
+/** A dynamic room cover's limits: the matrix's params when staff gave it some, else the photo's (a square card). */
+export const coverLimits = () => {
+  const x = ruleFor(PRIVILEGE.get(COVER)).params ?? {};
+  const a = avatarLimits();
+  return { maxSeconds: x.maxSeconds ?? a.maxSeconds, maxKb: x.maxKb ?? a.maxKb, maxPx: x.maxPx ?? a.maxPx };
+};
+
+// --- How many rooms carry an assignment now (the engine's active_assignments quotas) -----------------------------
+/** Open rooms of theirs showing an animated cover now. */
+export const coverCount = async (q, uid) =>
+  Number((await q.query('SELECT count(*) AS n FROM rooms WHERE owner = $1 AND cover_anim_url IS NOT NULL AND cover_anim_until > now() AND closed_at IS NULL', [uid])).rows[0].n);
 /** The counts the engine reads (rank-privileges.mjs ASSIGNMENTS) and its "rights changed" hook. Not at load: the modules import each other, and the
  *  engine's map exists only once it has loaded, which is before any of this module's microtasks run. */
 let registered = false;
 const registerCounts = () => {
   if (registered) return;
   registered = true;
+  registerAssignments(COVER, coverCount);
   onRankRightsChanged(recheckRankMedia);
 };
 queueMicrotask(registerCounts);
+
+/**
+ * The right checked for an assignment right (a room's cover, a Rütbe background): refused as the engine refuses it,
+ * except that one already counted (`holding`: the same room's cover replaced) needs no free place in the quota.
+ */
+export async function assignmentAccess(q, uid, key, holding, owns) {
+  const v = await privilegeOf(q, uid, key);
+  if (holding && v.available && v.status === 'quota_exhausted') return v;
+  return validatePrivilegeAccess(q, uid, key, { owns });
+}
 
 /** The end of someone's Rütbe as a time (membershipOf gives milliseconds; null: none running, or suspended). */
 export const rankEnd = (m) => (m.status !== 'active' ? null : m.until === null || m.until === undefined ? 'infinity' : new Date(m.until));
@@ -60,12 +85,24 @@ export async function recheckRankMedia(uid) {
   const a = await db.query('UPDATE users SET avatar_anim_until = $2 WHERE id = $1 AND avatar_anim_url IS NOT NULL AND avatar_anim_until IS DISTINCT FROM $2 RETURNING 1', [uid, av.active ? until : null]);
   if (a.rowCount) void announceLook(uid);
 
+  const rooms = (await db.query('SELECT id FROM rooms WHERE owner = $1 AND cover_anim_url IS NOT NULL AND closed_at IS NULL ORDER BY cover_anim_at DESC NULLS LAST', [uid])).rows;
+  if (rooms.length) {
+    const cv = await privilegeOf(db, uid, COVER);
+    // The right holds (a full quota counts these very rooms): the newest within the quota show until the Rütbe ends.
+    const keep = cv.available && cv.status !== 'off';
+    for (const [i, r] of rooms.entries()) {
+      const next = keep && i < (cv.quota ?? 0) ? until : null;
+      const u = await db.query('UPDATE rooms SET cover_anim_until = $2 WHERE id = $1 AND cover_anim_until IS DISTINCT FROM $2 RETURNING 1', [r.id, next]);
+      if (u.rowCount) announceRoom(roomName(r.id));
+    }
+  }
 }
 
 /** Everyone who has one of them, looked at again (a renewal moves the end; staff may have changed the matrix). */
 export async function sweepRankMedia() {
   const r = await db.query(
     `SELECT id FROM users WHERE avatar_anim_url IS NOT NULL
+     UNION SELECT owner FROM rooms WHERE cover_anim_url IS NOT NULL AND closed_at IS NULL
      LIMIT 20000`,
   );
   for (const { id } of r.rows) await recheckRankMedia(id).catch((e) => console.error('rank media', String(e?.message ?? e).slice(0, 200)));

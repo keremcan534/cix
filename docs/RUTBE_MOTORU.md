@@ -147,7 +147,7 @@ Faz 5'in geri kalanı neden yapılmadı:
 
 | Ayrıcalık | Neden bekliyor |
 | --- | --- |
-| Dinamik oda kapağı (R3 1, R4 3, R5 5 oda) | Hareketli kapak yüklemesi: sunucuda dosya içi doğrulama ve moderasyon yok (Faz 0 bulgusu). |
+| Dinamik oda kapağı (R3 1, R4 3, R5 5 oda) | Faz 9'da yapıldı (aşağıda). |
 | Özel oda arka planı (R4 1, R5 3 oda) | Bugün kendi resmini koymak ücretli bir ürün (Oda süslemesi). Rütbeye ücretsiz vermek para kararı; ayrıca yükleme moderasyonu. |
 | Oda giriş müziği (R4+) | Lisanslı ses dosyaları. |
 | Oda ve aile mesaj çevirisi (R3+) | Çeviri sağlayıcısı ve bütçe kararı; aile çevirisi Aile sistemine de bağlı. |
@@ -220,6 +220,16 @@ değişikliği 5 dakikada bir bakılarak işlenir.
   ya da hesap silinince dosya silinir. **Moderasyon:** panel › Kullanıcılar › Fotoğraflar'da üçüncü resim olarak görünür
   ve gerekçeyle kaldırılır (`photo.clear`, `which: 'animated'`); şikâyet edilen kişide de aynı yer. Otomatik içerik
   denetimi yok (profil fotoğrafında da yok).
+- **Dinamik oda kapağı (Kont+; aynı anda Kont 1, Marki 3, Dük 5 açık oda):** yalnız oda sahibi, oda ayarları › Oda Kapağı
+  › "Hareketli kapak (Rütbe)": video ya da GIF seç, değiştir, kaldır. Sunucu hareketli kare WebP'yi ve **ilk karesinden
+  durağan bir JPEG kapak** yapar: eski APK'lar ve hak bitince herkes bu durağan kapağı görür (`coverUrl`, değişmedi);
+  yeni uygulama Odalar listesinde ve "sana en yakın oda" kartında hareketlisini (`coverAnimUrl`) gösterir. Bugün bir
+  kişinin aynı anda tek açık odası olduğu için kota fiilen 1 odadır; sayım açık odalardaki görünen hareketli kapaklardır
+  (oda kapanınca yer boşalır). Aynı odanın kapağını değiştirmek kota istemez. Hak durunca hareketli kapak saklanır, durağan
+  kapak görünür; hak dönünce geri gelir. Düz bir kapak koymak, kapağı kaldırmak, yönetimin kapağı kaldırması
+  (`/api/admin/rooms/cover/remove`, ikisini birden siler, denetim kaydında hareketli kapak da yazar), oda kapanması ve hesap
+  silinmesi hareketli kapağı da götürür. Panelin Şikâyetler › Oda görselleri penceresinde hareketli kapak da görünür.
+  Sınırlar: panel bu hakka ayrı sınır vermediği için hareketli profil fotoğrafınınkiler (5 sn, 3072 KB, 512 px).
 
 ## Uçlar
 
@@ -245,6 +255,7 @@ değişikliği 5 dakikada bir bakılarak işlenir.
 | `GET /api/admin/ranks/items` · `POST /api/admin/ranks/items/save` `{key, tier, sku}` | Yönetici: kademe eşyaları (çerçeve, mikrofon efekti, giriş efekti) ve Mağaza'daki seçenekler; `sku: null` bağı kaldırır (Faz 8). |
 | `POST /api/admin/ranks/welcome/remove` `{owner, reason}` | Yönetici: bir odanın karşılama mesajını gerekçeyle kaldırır (denetim kaydı). |
 | `GET /api/me/animated-avatar` · `POST /api/me/animated-avatar` `{url}` · `POST /api/me/animated-avatar/remove` | Hareketli profil fotoğrafım: durum, yap (yüklenen video ya da GIF'ten), kaldır (Faz 9). |
+| `POST /api/rooms/cover/animated` `{room, url}` · `POST /api/rooms/cover/animated/remove` `{room}` | Odamın hareketli kapağı: yap (yüklenen video ya da GIF'ten; ilk karesi durağan kapak olur), kaldır (durağan kapak kalır) (Faz 9). |
 
 Tanıtım rütbesi vermek ve süreyi gerekçeyle uzatmak mevcut Ekonomi ucundan yapılır (`POST /api/admin/economy/grant`,
 `noble-1` … `noble-5`, gün), böylece satın almadaki zincir kuralları aynen geçer.

@@ -121,6 +121,9 @@ const out = (r) => ({
   bgId: r.bg_id ?? null,
   background: shownBackground(r),
   coverUrl: r.cover_url ?? null,
+  // Dinamik oda kapağı (Rütbe; room-decor.mjs): the owner's animated card picture while their right holds (an older app
+  // reads coverUrl, its still first frame).
+  coverAnimUrl: r.cover_anim_url && (r.cover_anim_until === Infinity || (r.cover_anim_until && new Date(r.cover_anim_until).getTime() > Date.now())) ? r.cover_anim_url : null,
   // Oda ayarları and Moderasyon (room-rules.mjs), the same for every phone; the Patron koltuğu (boss-seat.mjs):
   // boss, the holder (what older apps read), and bossSeat, its mode, sitting and numbers. joinMode is how the room
   // takes members now (an Özel oda's open is by application), so every app's button and Oda ayarları say Başvur.

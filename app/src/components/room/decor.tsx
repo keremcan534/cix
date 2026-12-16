@@ -11,7 +11,9 @@ import { useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, View, type ImageSourcePropType } from 'react-native';
 
 import { Icon3D } from '@/components/Icon3D';
+import { MovingImage } from '@/components/moving-image';
 import { Photo } from '@/components/photo';
+import { useTierName } from '@/components/rank/rank-badge';
 import { ROOM_BG_ART, roomBgSource, themeStagePhoto } from '@/components/room/stage-backdrop';
 import { Text } from '@/components/text';
 import { ROOM_BG_CUSTOM, ROOM_BG_SIZE, ROOM_COVER_SIZE, type RoomBackground, type RoomTheme } from '@/data/catalog';
@@ -22,6 +24,8 @@ import { errorHaptic, successHaptic } from '@/lib/haptics';
 import { message } from '@/lib/live';
 import type { PickedImage } from '@/lib/live/profile';
 import * as server from '@/lib/live/room-decor';
+import { pickMovingSource } from '@/lib/live/rank-media';
+import { lockText } from '@/lib/rank-media';
 import {
   DEMO_ROOM_COVER,
   backgroundName,
@@ -80,6 +84,9 @@ type Ctl = {
   useCustom: (img: PickedImage, price: number, done: () => void) => void;
   removeCustom: () => void;
   setCover: (img: PickedImage | null) => void;
+  /** Dinamik oda kapağı (Rütbe, a server room's owner): a video or GIF picked and made the animated cover, or taken off. */
+  setAnimCover: () => void;
+  removeAnimCover: () => void;
 };
 
 const fmt = (n: number) => n.toLocaleString('tr-TR');
@@ -202,13 +209,21 @@ export function useRoomLook(o: {
       if (o.real)
         return act(what, async () => {
           const url = await server.setCover(id, img);
-          setDecor((d) => d && { ...d, cover: { url } });
+          setDecor((d) => d && { ...d, cover: { ...d.cover, url, animUrl: null, animShown: false } });
         });
       updateMyRoom({ cover: img ? img.uri : DEMO_ROOM_COVER });
       successHaptic();
       o.log(what);
       o.onChanged();
     },
+    setAnimCover: () => {
+      const limits = view?.cover.limits ?? { maxSeconds: 5, maxKb: 3072, maxPx: 512 };
+      if (!o.real || working.current) return;
+      void pickMovingSource(limits)
+        .catch(() => null)
+        .then((src) => src && act('Hareketli oda kapağı koydu', () => server.setAnimatedCover(id, src)));
+    },
+    removeAnimCover: () => o.real && act('Hareketli oda kapağını kaldırdı', () => server.removeAnimatedCover(id)),
   };
 
   return {
@@ -568,7 +583,11 @@ function RoomCoverScreen({ visible, onClose, ctl }: { visible: boolean; onClose:
         };
         return (
           <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40, gap: 14 }}>
-            <Photo uri={view.cover.url ?? ctl.cover} kind="cover" seed={ctl.seed} style={s.cover} />
+            {view.cover.animUrl && view.cover.animShown ? (
+              <MovingImage source={{ uri: view.cover.animUrl }} style={s.cover} resizeMode="cover" accessibilityIgnoresInvertColors />
+            ) : (
+              <Photo uri={view.cover.url ?? ctl.cover} kind="cover" seed={ctl.seed} style={s.cover} />
+            )}
             <Text style={[s.dim, { textAlign: 'center' }]}>
               {uploaded ? 'Yüklediğin kapak' : 'Henüz kapak yüklenmedi; listelerde bu resim görünüyor'}
             </Text>
@@ -598,11 +617,50 @@ function RoomCoverScreen({ visible, onClose, ctl }: { visible: boolean; onClose:
             ) : (
               <Notice text="Oda kapağını oda sahibi veya Süper Yönetici değiştirir." />
             )}
+            {view.cover.right && <AnimatedCoverCard view={view} ctl={ctl} />}
             <Text style={s.small}>Kapak görseli topluluk kurallarına uygun olmalı; kurallara aykırı kapaklar kaldırılır.</Text>
           </ScrollView>
         );
       }}
     </Frame>
+  );
+}
+
+/**
+ * Dinamik oda kapağı (the owner's Rütbe right): a short video or GIF made into the card's moving picture; its first
+ * frame is the still cover older apps, and everyone once the right ends, see. Locked: what opens it.
+ */
+function AnimatedCoverCard({ view, ctl }: { view: RoomDecor; ctl: Ctl }) {
+  const r = view.cover.right!;
+  const need = useTierName(r.requiredRank ?? 0);
+  if (r.status === 'soon') return null;
+  const has = !!view.cover.animUrl;
+  // The quota full with this very room's cover still lets it be replaced.
+  const open = r.active || (r.available && r.status === 'quota_exhausted' && view.cover.animShown);
+  return (
+    <View style={{ gap: 8, padding: 14, borderRadius: 14, backgroundColor: '#2A2931' }}>
+      <Text style={s.h2}>Hareketli kapak (Rütbe)</Text>
+      <Text style={s.dim}>
+        {open
+          ? `Kısa bir video ya da GIF seç; ilk ${view.cover.limits?.maxSeconds ?? 5} saniyesi sessiz ve döngülü kare kapak olur. İlk karesi durağan kapak olarak kalır: eski uygulamalar ve rütben bitince herkes onu görür.`
+          : `🔒 ${lockText(r, need || null)}`}
+      </Text>
+      {has && !view.cover.animShown && <Text style={s.small}>Hareketli kapağın saklanıyor; hakkın açılınca yine görünür.</Text>}
+      {open && <Btn primary disabled={ctl.busy} title={has ? 'Hareketli kapağı değiştir' : 'Video ya da GIF seç'} onPress={ctl.setAnimCover} />}
+      {has && (
+        <Btn
+          danger
+          disabled={ctl.busy}
+          title="Hareketli kapağı kaldır"
+          onPress={() =>
+            showAlert('Hareketli kapak kaldırılsın mı?', 'İlk karesi durağan kapak olarak kalır.', [
+              { text: 'Vazgeç', style: 'cancel' },
+              { text: 'Kaldır', style: 'destructive', onPress: ctl.removeAnimCover },
+            ])
+          }
+        />
+      )}
+    </View>
   );
 }
 

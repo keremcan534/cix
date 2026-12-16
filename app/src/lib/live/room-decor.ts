@@ -6,6 +6,7 @@ import * as api from '@/lib/api';
 import { applyServerUser, once, putRoomAnswer, refreshWallet } from '@/lib/live';
 import { putPhoto, type PickedImage } from '@/lib/live/profile';
 import { parseRoomDecor } from '@/lib/room-decor';
+import { putMovingSource, type PickedSource } from '@/lib/live/rank-media';
 
 const took = (r: { room: api.ServerRoom; decor: api.RoomDecor }) => {
   putRoomAnswer(r.room);
@@ -48,3 +49,13 @@ export async function setCover(room: string, img: PickedImage | null) {
   putRoomAnswer(r);
   return r.coverUrl ?? null;
 }
+
+/**
+ * Dinamik oda kapağı (Rütbe): the picked video or GIF uploaded as it is and made the room's animated cover by the
+ * server (its first frame becomes the still cover). Throws the server's sentence (the right, the file).
+ */
+export async function setAnimatedCover(room: string, src: PickedSource) {
+  return took(await api.setRoomAnimatedCover(room, await putMovingSource(src)));
+}
+/** Takes the animated cover off; its still frame stays the cover. */
+export const removeAnimatedCover = async (room: string) => took(await api.removeRoomAnimatedCover(room));

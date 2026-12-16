@@ -5,6 +5,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { lockText, movingFace, parseAnimatedAvatar, parseLimits, parseMediaRight, sourceType } from '@/lib/rank-media';
+import { parseRoomDecor } from '@/lib/room-decor';
 
 describe('Rütbe görselleri', () => {
   test('hareketli profil fotoğrafı yanıtı', () => {
@@ -48,5 +49,15 @@ describe('Rütbe görselleri', () => {
     assert.equal(sourceType('file:///a/b.webm'), 'video/webm');
     assert.equal(sourceType('file:///a/b.jpg'), null);
     assert.equal(sourceType('file:///a/b', 'image/png'), null);
+  });
+
+  test('dinamik oda kapağı: yeni sunucunun alanları, eski sunucuda yok', () => {
+    const base = { level: 3, canEdit: true, owner: true, free: [], paid: { on: true, items: [] }, custom: { on: true } };
+    const d = parseRoomDecor({ ...base, cover: { url: 'https://x.example/c.jpg', animUrl: 'https://x.example/c.webp', animShown: true, right: { status: 'quota_exhausted', available: true, requiredRank: 3 }, limits: { maxSeconds: 5, maxKb: 3072, maxPx: 512 } } });
+    assert.deepEqual([d.cover.url, d.cover.animUrl, d.cover.animShown, d.cover.right?.status, d.cover.right?.requiredRank], ['https://x.example/c.jpg', 'https://x.example/c.webp', true, 'quota_exhausted', 3]);
+    const old = parseRoomDecor({ ...base, cover: { url: null } });
+    assert.deepEqual([old.cover.animUrl, old.cover.animShown, old.cover.right], [null, false, null]);
+    const bad = parseRoomDecor({ ...base, cover: { url: null, animUrl: 7, animShown: true, right: 'x' } });
+    assert.deepEqual([bad.cover.animUrl, bad.cover.animShown, bad.cover.right], [null, false, null]);
   });
 });
