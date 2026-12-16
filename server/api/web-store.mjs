@@ -73,13 +73,34 @@ export async function saveSettings(changes, { actor, reason, baseV, detail = {},
   }
 }
 
+/** STORE_PUBLIC_URL when it is an address the store can live at (https, a host, maybe a port, nothing after), else ''. */
+function storeUrlSet() {
+  const set = String(env.STORE_PUBLIC_URL ?? '').trim().replace(/\/+$/, '');
+  return /^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(set) ? set : '';
+}
+
+/**
+ * Where a store page asked for at another of this server's addresses lives now, or '' when it is served here. Only
+ * once STORE_PUBLIC_URL names the store's own address (https://magaza.similarclub.online, docs/WEB_MAGAZA.md › Adres):
+ * an old link to https://<DOMAIN>/store/… then opens there, path and query kept. Its files (/store/assets, /store/og: a
+ * preview WhatsApp already took) and the order pages a payment started at the old address comes back to stay here,
+ * where the buyer is signed in.
+ */
+export function storeMovedTo(req, url) {
+  const set = storeUrlSet();
+  if (!set) return '';
+  if (String(req.headers.host ?? '').toLowerCase() === new URL(set).host) return '';
+  if (/^\/store\/(assets|og|order|receipt|mock-checkout)\//.test(url.pathname)) return '';
+  return `${set}${url.pathname}${url.search}`;
+}
+
 /**
  * The address buyers reach the store at, with no slash at the end: STORE_PUBLIC_URL, else this server's (PUBLIC_URL
  * or https://DOMAIN). On a machine with neither (tests, a laptop), the request's own host when it is this machine.
  */
 export function storeBase(req) {
-  const set = String(env.STORE_PUBLIC_URL ?? '').trim().replace(/\/+$/, '');
-  if (/^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(set)) return set;
+  const set = storeUrlSet();
+  if (set) return set;
   const own = ownUrl();
   if (own) return own;
   const host = String(req?.headers?.host ?? '');

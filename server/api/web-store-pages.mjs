@@ -17,7 +17,7 @@ import { PLAY_MONEY } from './wallet.mjs';
 import { LEGAL_ORDER, legalPage } from './web-store-legal.mjs';
 import { ORDER_NO, count, money } from './web-store-rules.mjs';
 import { accountView, cookieOf, storePublic, storeUserOrNull } from './web-store-routes.mjs';
-import { activePackages, checkOrder, orderView, packageView, storeBase, storeSettings } from './web-store.mjs';
+import { activePackages, checkOrder, orderView, packageView, storeBase, storeMovedTo, storeSettings } from './web-store.mjs';
 
 export const STORE_PAGES = '/store';
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'store-web');
@@ -875,6 +875,10 @@ function sendFile(req, res, rel, url) {
 /** GET or HEAD of a /store address (index.mjs). */
 export async function sendStorePage(req, res, url) {
   const p = url.pathname;
+  // An old address of the store (sslip.io): its pages open at the store's own one. 302, not 301: a browser keeps no
+  // memory of it, so taking STORE_PUBLIC_URL away brings the old address back at once.
+  const moved = storeMovedTo(req, url);
+  if (moved) return void res.writeHead(302, { Location: moved, 'Cache-Control': 'no-store', 'Content-Length': 0 }).end();
   if (p.startsWith('/store/assets/')) return sendFile(req, res, p.slice('/store/assets/'.length), url);
   if (p.startsWith('/store/og/')) {
     const name = p.slice('/store/og/'.length);

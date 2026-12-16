@@ -3,6 +3,7 @@
 #   /store, /store/*  → the API too: the web store's pages and pictures (server/api/web-store-pages.mjs)
 #   everything else   → LiveKit (127.0.0.1:7880, WebSocket signalling at /rtc; "/" answers OK)
 # panel.DOMAIN: the finance panel (127.0.0.1:4300).
+# magaza.similarclub.online: the web store alone (/store, /api/store/*).
 {$DOMAIN:130-61-230-94.sslip.io} {
 	encode zstd gzip
 
@@ -42,6 +43,44 @@
 
 	handle {
 		reverse_proxy 127.0.0.1:7880
+	}
+}
+
+# Web mağazası at our own domain (docs/WEB_MAGAZA.md › Adres): GoDaddy DNS has an A record magaza → this server, and
+# .env STORE_PUBLIC_URL=https://magaza.similarclub.online, so the store's links, Stripe's way back and WhatsApp
+# previews use this address, and the store's pages at DOMAIN move here (web-store.mjs storeMovedTo). Only the store:
+# its pages and files (/store/*) and their API (/api/store/*). Stripe's webhook may stay at DOMAIN; it works here too.
+magaza.similarclub.online {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	@storeapi path /api/store/*
+	handle @storeapi {
+		request_body {
+			max_size 1MB
+		}
+		request_header -X-Panel-Key
+		request_header -X-Panel-User
+		reverse_proxy 127.0.0.1:7890
+	}
+
+	@store path /store /store/*
+	handle @store {
+		request_body {
+			max_size 64KB
+		}
+		request_header -X-Panel-Key
+		request_header -X-Panel-User
+		reverse_proxy 127.0.0.1:7890
+	}
+
+	# The bare address (and anything else) opens the store.
+	handle {
+		redir /store 302
 	}
 }
 

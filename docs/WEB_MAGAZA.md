@@ -206,6 +206,24 @@ satar; nakit çıkışı, çekiliş ya da şans ürünü yoktur. Web'den alınan
 
 ## Teknik
 
+### Adres
+
+Mağazanın adresi **`https://magaza.similarclub.online`** (sahiplerin isteği, 16 Aralık 2026: `sslip.io` adresi güven
+vermiyor). Web sitesi `similarclub.online` GoDaddy'de durur ve mağazaya yalnız bağlantı verir; mağaza bu sunucuda kalır:
+
+1. **DNS (GoDaddy):** `A` kaydı, ad `magaza`, değer `130.61.230.94`.
+2. **Caddy** (`server/infra/Caddyfile`, `magaza.similarclub.online` bloğu): sertifikayı kendisi alır; yalnız
+   `/store`, `/store/*` ve `/api/store/*` API'ye gider, çıplak adres `/store`'a açılır.
+3. **`.env`:** `STORE_PUBLIC_URL=https://magaza.similarclub.online`. Ödeme sonrası dönüş (Stripe `success_url` /
+   `cancel_url`), paket bağlantıları, WhatsApp önizlemesi ve paneldeki bağlantılar bu adresi kullanır.
+4. **Eski adres:** `https://<DOMAIN>/store/…` sayfaları yeni adrese **302** ile gider, yolu ve sorgusuyla
+   (`web-store.mjs` `storeMovedTo`; tarayıcı hatırlamaz, `STORE_PUBLIC_URL` silinince eski adres hemen döner).
+   Gitmeyenler: dosyalar (`/store/assets`, `/store/og`), sipariş ve makbuz sayfaları (eski adreste başlamış ödemenin
+   dönüşü orada, girişli kalır) ve bütün API (`/api/store/*`). Stripe'ın bildirim adresi (`/api/store/webhook/stripe`)
+   eski adreste kalabilir; yeni adreste de çalışır.
+
+Çerez adrese bağlıdır: eski adreste giriş yapmış kişi yeni adreste bir kez daha kodla girer.
+
 ### Dosyalar
 
 | Dosya | Ne |
@@ -253,7 +271,7 @@ kaldırır, test web alımlarını `test` yapar. Gerçek satıştan sonra geri d
 
 | Değişken | Ne |
 | --- | --- |
-| `STORE_PUBLIC_URL` | Mağazanın adresi (`https://…`); yoksa sunucunun kendi adresi |
+| `STORE_PUBLIC_URL` | Mağazanın adresi (`https://magaza.similarclub.online`: yalnız `https://` ve ad, yol yok); yoksa sunucunun kendi adresi. Doluyken sunucunun öbür adresindeki mağaza sayfaları buraya gider (aşağıda **Adres**) |
 | `STORE_PROVIDERS_APPROVED` | Gerçek para alabilecek sağlayıcılar (ör. `iyzico`): **sahiplerin kararı**, panel açamaz |
 | `STORE_DISABLED=1` | Mağazayı sunucuda tamamen kapatır |
 | `STORE_MOCK=0` | Test sunucusunda bile test sağlayıcısını kaldırır |
