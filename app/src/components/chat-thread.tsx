@@ -24,9 +24,11 @@ import { onWebEnter } from '@/lib/enter-sends';
 import { ActionSheet, type SheetOption } from '@/components/ActionSheet';
 import { PhotoViewer } from '@/components/photo-viewer';
 import { useReport } from '@/components/report-sheet';
+import { LineReportSheet, type LineReport } from '@/components/line-report-sheet';
+import { liveReport, reportsToServer } from '@/lib/live/account';
 import { Text, TextInput } from '@/components/text';
 import { EmojiPanel } from '@/components/EmojiPanel';
-import { MessageText } from '@/components/ReactionArt';
+import { MessageText, messagePreview } from '@/components/ReactionArt';
 import { stickerIdOf } from '@/lib/stickers';
 import { Avatar } from '@/components/ui';
 import { Icon3D } from '@/components/Icon3D';
@@ -63,7 +65,7 @@ import { BubbleSkin, DRESSED, DressedBubble, rankDressOf } from '@/components/fx
 import type { BubbleDress } from '@/data/bubbles';
 import { sharedRoomInvite } from '@/lib/room-social';
 import type { Pair } from '@/lib/live/one-on-one';
-import { MESSAGE_REPORT_REASONS, isLiveUser, liveDm, reportDm, syncThread, useLiveThread, type SendResult } from '@/lib/live/messages';
+import { isLiveUser, liveDm, reportDm, syncThread, useLiveThread, type SendResult } from '@/lib/live/messages';
 import { sendQuick, serverNowMs, useAutoMe, useRewardLine, useThreadExtras } from '@/lib/live/auto-chat';
 import { feeLine, sourceLabel, type MsgExtra, type MsgReward } from '@/lib/msg-reward';
 import { quoteOf } from '@/lib/dm-thread';
@@ -285,38 +287,33 @@ export function ChatThread({
 
   // Long press on a bubble: copy, report (the other person's message), delete on this phone.
   const reportMessage = (m: ChatMessage) => {
-    if (real && m.sid !== undefined) {
+    if (real && (m.sid !== undefined || reportsToServer('user', user.id))) {
       // The options sheet is still closing: one sheet at a time.
       setTimeout(() => setReporting(m), 300);
       return;
     }
-    // A message the server doesn't know by id (the demo, or kept from an older version): the person is reported
-    // with the message attached; the demo files a support ticket.
+    // Someone the server doesn't know (the demo, a sample person): the demo files a support ticket.
     report.start({ type: 'user', id: user.id, name: user.name, note: `Mesaj: ${m.text}`, onBlock: isBlocked ? undefined : () => toggleBlock(user.id) }, () => {
       const no = createTicket('Şikâyet', `${user.name} (${user.id}) · Mesaj: "${m.text}"`);
       logSafety('Şikâyet etti', user.id, `Mesaj · #${no}`);
       showAlert('Bildirildi', `Talep #${no}. Moderasyon ekibi mesajı inceleyecek.`);
     });
   };
-  const sendReport = async (m: ChatMessage, reason: string) => {
-    if (m.sid === undefined) return;
-    try {
-      await reportDm(m.sid, reason, m.text);
-    } catch (e) {
-      showAlert('Şikâyet gönderilemedi', `${errorText(e)}\n\nBiraz sonra tekrar deneyebilirsin.`);
-      return;
-    }
-    logSafety('Şikâyet etti', user.id, reason);
-    showAlert(
-      'Teşekkürler',
-      'Şikâyetin ekibimize ulaştı. İnceleyip gereğini yapacağız; kimliğin karşı tarafla paylaşılmaz.',
-      isBlocked
-        ? undefined
-        : [
-            { text: 'Tamam', style: 'cancel' },
-            { text: `${user.name} kişisini engelle`, style: 'destructive', onPress: () => toggleBlock(user.id) },
-          ],
-    );
+  // Şikâyet et on one message (owners, 16 Dec 2026): the message itself, who wrote it, quick reasons and a note
+  // (components/line-report-sheet); the server keeps its own copy of the message, so only the id goes.
+  // A message the server doesn't know by id (kept from an older version): the person is reported with it as the note.
+  const lineReport = (m: ChatMessage): LineReport => {
+    const sid = m.sid;
+    const text = messagePreview(m.text);
+    return {
+      name: user.name,
+      photo: user.avatar,
+      publicNo: user.publicNo,
+      text,
+      send: (reason, note) => (sid !== undefined ? reportDm(sid, reason, note) : liveReport('user', user.id, reason, [`Mesaj: ${text}`, note?.trim()].filter(Boolean).join('\n'))),
+      onSent: (reason) => logSafety('Şikâyet etti', user.id, reason),
+      onBlock: isBlocked ? undefined : () => toggleBlock(user.id),
+    };
   };
   // Geri al (owners, 27 Nov 2026): my message within 2 minutes of the server's time, never one that carried money (the
   // server checks; a paid message's fee says so here).
@@ -745,12 +742,7 @@ export function ChatThread({
           onClose={() => setQuickOpen(false)}
         />
       )}
-      <ActionSheet
-        visible={!!reporting}
-        title="Bu mesajı neden şikâyet ediyorsun?"
-        options={MESSAGE_REPORT_REASONS.map((r) => ({ label: r, onPress: () => reporting && void sendReport(reporting, r) }))}
-        onClose={() => setReporting(null)}
-      />
+      <LineReportSheet report={reporting ? lineReport(reporting) : null} onClose={() => setReporting(null)} />
       {!stageProp && ownStage.node}
     </>
   );

@@ -84,7 +84,7 @@ export const WIPE_EXTRA = [
   'level_reward_claims', 'match_queue', 'media_minutes', 'moderation_evidence', 'otp_codes', 'otp_failures',
   'otp_review_lock', 'otp_sends', 'phone_claims', 'points_tally', 'relationship_anniversaries', 'relationship_awards',
   'relationship_days', 'relationship_memories', 'relationship_rank_closings', 'relationship_rank_marks',
-  'relationship_rank_results', 'relationship_task_done', 'relationship_xp_events', 'report_messages', 'room_cilve',
+  'relationship_rank_results', 'relationship_task_done', 'relationship_xp_events', 'report_lines', 'ad_alerts', 'report_messages', 'room_cilve',
   'room_cilve_resets', 'room_cross_pk_gifts', 'room_cross_pks', 'room_dance', 'room_mic_queue', 'room_music_queue', 'room_open_grants',
   'room_pk_gifts', 'room_pks', 'room_presence', 'room_rank', 'room_rank_pins', 'room_returns', 'room_rocket_fuel',
   'room_rocket_launches', 'room_rocket_wins', 'room_rockets', 'room_seat_colors', 'room_xp_pending',

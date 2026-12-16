@@ -625,7 +625,7 @@ export async function policyStep(uid, reason) {
  * marked auto that is a mute starts at once; anything else (bans, steps that need approval) waits for a person.
  * Never fails the report.
  */
-const REPORT_REASON = { 'Taciz / hakaret': 'harassment', 'Uygunsuz içerik': 'inappropriate', 'Uygunsuz görüntü': 'inappropriate', Dolandırıcılık: 'fraud', 'Sahte profil': 'fake_account' };
+const REPORT_REASON = { 'Taciz / hakaret': 'harassment', 'Uygunsuz içerik': 'inappropriate', 'Uygunsuz görüntü': 'inappropriate', Dolandırıcılık: 'fraud', 'Sahte profil': 'fake_account', 'Başka uygulama reklamı': 'advertising' };
 export async function autoFromReports(target, reasonText) {
   if (!UUID.test(target) || !(AUTO_REPORTS > 0)) return null;
   // A direct message its recipient reported counts against its sender (report_messages, social.mjs POST /api/report).

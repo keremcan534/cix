@@ -14,6 +14,9 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { MAX_FONT_SCALE, Text, type TextInput } from '@/components/text';
 import { ActionSheet, type SheetOption } from '@/components/ActionSheet';
 import { useReport } from '@/components/report-sheet';
+import { LineReportSheet, type LineReport } from '@/components/line-report-sheet';
+import { messagePreview } from '@/components/ReactionArt';
+import { liveReport, reportsToServer } from '@/lib/live/account';
 import { useRoomMute } from '@/components/room/room-mute';
 import { EmojiPanel } from '@/components/EmojiPanel';
 import {
@@ -3188,6 +3191,52 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         showAlert('Çevrilemedi', errorText(e));
       });
   }, [translations]);
+  // Şikâyet et on a line (owners, 16 Dec 2026): anyone who taps someone else's words in the chat gets that line's
+  // options, whoever they are in the room. A report sends the line as shown with the room's server id (the server
+  // checks it for an ad, may mute the writer and alerts the staff in the panel; the reporter only hears thanks). A
+  // demo room or a sample person keeps the prototype's way: the same sheet files a support ticket.
+  const [lineReport, setLineReport] = useState<LineReport | null>(null);
+  const reportLine = (m: ChatMsg) => {
+    const uid = m.userId;
+    if (!uid) return;
+    const u = userById(uid);
+    const text = messagePreview(m.text);
+    const live = real && reportsToServer('user', uid);
+    setLineReport({
+      name: u.name,
+      photo: u.avatar,
+      publicNo: u.publicNo,
+      text,
+      send: live
+        ? (reason, note) => liveReport('user', uid, reason, note, { text, room: id, at: m.at })
+        : async (reason, note) => {
+            createTicket('Şikâyet', `Mesaj şikâyeti: ${u.name} (${uid}) · oda ${title} (${id}) · ${reason} · "${text}"${note?.trim() ? ` · Not: ${note.trim()}` : ''}`);
+          },
+      onSent: (reason) => app.logSafety('Şikâyet etti', uid, reason),
+      onBlock: blocked.has(uid) ? undefined : () => app.toggleBlock(uid),
+    });
+  };
+  // The store's functions are new on each of its renders: the chat's lines get one stable callback (ChatLine is
+  // memoised) that reaches the latest reportLine.
+  const reportLineRef = useRef(reportLine);
+  useEffect(() => {
+    reportLineRef.current = reportLine;
+  });
+  const onLine = useCallback(
+    (m: ChatMsg) => {
+      const uid = m.userId;
+      if (!uid) return;
+      const text = messagePreview(m.text);
+      setSheet({
+        title: `${userById(uid).name}: “${text.length > 60 ? `${text.slice(0, 60)}…` : text}”`,
+        options: [
+          { label: 'Şikâyet et', icon: 'flag-outline', destructive: true, onPress: () => reportLineRef.current(m) },
+          { label: 'Kişi kartını aç', icon: 'person-circle-outline', onPress: () => openPerson(uid) },
+        ],
+      });
+    },
+    [openPerson],
+  );
   // Each line gets its own writer's look as values (their bubble id, their Rütbe kept as one object while unchanged), and
   // the room's names only when it has an "@": a look that arrives, someone coming or going, draws only the lines it
   // changes (ChatLine is memoised), not every line in the three lists.
@@ -3206,9 +3255,10 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         rank={item.userId ? rankLookFor(item.userId) : null}
         translation={translations[item.id]}
         onTranslate={canTranslate && !item.system && !item.bot ? translate : undefined}
+        onLine={onLine}
       />
     ),
-    [bubbleOf, retrySend, roomBonds, myName, roomNames, openPerson, rankLookFor, translations, canTranslate, translate],
+    [bubbleOf, retrySend, roomBonds, myName, roomNames, openPerson, rankLookFor, translations, canTranslate, translate, onLine],
   );
   // While typing: the names as the looks have them now (looksVersion), so a look that arrives redraws these lines too;
   // a tap on someone's line still opens their person card (and from it, their profile).
@@ -4602,6 +4652,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       />
       <ActionSheet visible={!!sheet} title={sheet?.title} options={sheet?.options ?? []} onClose={() => (setSheet(null), backToMenu())} />
       {reporting.sheet}
+      <LineReportSheet report={lineReport} onClose={() => setLineReport(null)} />
       {roomMute.sheet}
       <InboxSheet visible={inboxOpen} onClose={() => setInboxOpen(false)} onPerson={(uid) => (setInboxOpen(false), openPerson(uid))} />
       <ParticipantsSheet

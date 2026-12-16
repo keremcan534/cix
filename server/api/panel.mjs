@@ -405,6 +405,7 @@ export const PANEL_ROUTES = new Set([
   'POST /api/admin/sanctions/approve',
   'POST /api/admin/sanctions/evidence',
   'GET /api/admin/appeals',
+  'GET /api/admin/ad-alerts',
   'POST /api/admin/appeals/decide',
   'POST /api/admin/sanction-policies',
   'GET /api/admin/sanction-permissions',

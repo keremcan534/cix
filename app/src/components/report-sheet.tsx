@@ -11,7 +11,7 @@ import { useApp } from '@/store';
 
 /** Short reasons (the server keeps at most 60 characters). */
 const REASONS: Record<ReportType, string[]> = {
-  user: ['Sahte profil', 'Taciz veya hakaret', 'Uygunsuz içerik', 'Dolandırıcılık', 'Spam', '18 yaşından küçük olabilir'],
+  user: ['Başka uygulama reklamı', 'Sahte profil', 'Taciz veya hakaret', 'Uygunsuz içerik', 'Dolandırıcılık', 'Spam', '18 yaşından küçük olabilir'],
   room: ['Uygunsuz içerik', 'Taciz veya hakaret', 'Nefret söylemi', 'Spam veya reklam', 'Dolandırıcılık'],
   moment: ['Uygunsuz içerik', 'Taciz veya hakaret', 'Nefret söylemi', 'Spam veya reklam', 'Dolandırıcılık', 'Başkasının fotoğrafı'],
   comment: ['Taciz veya hakaret', 'Nefret söylemi', 'Spam veya reklam', 'Uygunsuz içerik'],

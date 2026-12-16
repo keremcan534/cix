@@ -30,6 +30,7 @@ import {
   isBig,
   snapshotOf,
   validate,
+  AD_TERMS,
 } from '../live-registry.mjs';
 
 const refused = (fn, re) => assert.throws(fn, (e) => e instanceof LiveError && (!re || re.test(e.message)), String(re ?? ''));
@@ -44,6 +45,7 @@ describe('defaults are today', () => {
       features_off: [],
       test_ids: '',
       room_rules_notice: 'Müstehcen, şiddet içeren ve yasa dışı içerik yasak. Görürsen kişinin kartından şikâyet et.',
+      ad_terms: AD_TERMS,
       notice: null,
       min_version: null,
       admin_site: '',
@@ -500,6 +502,7 @@ describe('defaults are today', () => {
       'features_off',
       'test_ids',
       'room_rules_notice',
+      'ad_terms',
       'notice',
       'campaign',
       'gifts_hidden',

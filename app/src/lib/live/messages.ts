@@ -11,6 +11,7 @@ import { AppState } from 'react-native';
 
 import * as api from '@/lib/api';
 import { isContactBlocked } from '@/lib/contact-filter';
+import { LINE_REPORT_REASONS, dmReportBody } from '@/lib/line-report';
 import { hideIds, listRead, settle, type ServerDm, type ThreadSync } from '@/lib/dm-thread';
 import { markChatOpen } from '@/lib/open-chat';
 import { noteRefusal } from '@/lib/sanctions';
@@ -307,10 +308,12 @@ export function markLiveRead(userId: string) {
   );
 }
 
-/** Reasons for reporting one message (the server keeps at most 60 characters). */
-export const MESSAGE_REPORT_REASONS = ['Taciz veya hakaret', 'Uygunsuz içerik', 'Nefret söylemi', 'Dolandırıcılık', 'Spam'];
-/** Reports one message from a real person to the moderators (POST /api/report, type 'message'). */
+/** Reasons for reporting one message: the same quick list as a room line, the ad reason first (lib/line-report). */
+export const MESSAGE_REPORT_REASONS = LINE_REPORT_REASONS;
+/**
+ * Reports one message from a real person to the moderators (POST /api/report, type 'message'). The server keeps its
+ * own copy of the message, so `note` is only what the reporter wrote.
+ */
 export async function reportDm(sid: number, reason: string, note?: string) {
-  const clean = note?.trim().slice(0, 500);
-  await api.apiRequest('POST', '/api/report', { type: 'message', id: String(sid), reason, ...(clean ? { note: clean } : {}) });
+  await api.apiRequest('POST', '/api/report', dmReportBody(sid, reason, note));
 }

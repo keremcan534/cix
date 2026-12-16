@@ -10,6 +10,7 @@ import { googleAvailable, googleIdToken, googleSignOut } from '@/lib/google-sign
 import { applyServerUser, liveMode, liveSignIn, message, toServer } from '@/lib/live';
 import { stopPush } from '@/lib/push';
 import { retrySeconds, reusableCode, type SentCode } from '@/lib/verify-code';
+import { cleanNote, userReportBody, type ReportedLine } from '@/lib/line-report';
 import { isServerId } from '@/data/mock';
 
 /** "Google ile devam et" on the welcome screen: a live build with the client id and the native module. */
@@ -163,10 +164,17 @@ export type ReportType = 'user' | 'room' | 'moment' | 'comment' | 'family';
 export const reportsToServer = (type: ReportType, id: string) =>
   liveMode() && (type === 'user' ? id !== 'me' && !!toServer(id) : type === 'room' ? isServerId(id) : /^\d{1,18}$/.test(id));
 
-/** A report for the moderators' queue (POST /api/report). The same thing reported twice counts once. */
-export async function liveReport(type: ReportType, id: string, reason: string, note?: string) {
+/**
+ * A report for the moderators' queue (POST /api/report). The same thing reported twice counts once. `line`: a person
+ * reported for something they wrote in a room's chat (owners, 16 Dec 2026), that line goes with it (lib/line-report).
+ */
+export async function liveReport(type: ReportType, id: string, reason: string, note?: string, line?: ReportedLine) {
   const target = type === 'user' ? toServer(id) : id;
   if (!target) throw new Error('Bu kişiye şu an ulaşılamıyor');
-  const clean = note?.trim().slice(0, 500);
+  if (type === 'user') {
+    await api.apiRequest('POST', '/api/report', userReportBody(target, reason, note, line));
+    return;
+  }
+  const clean = cleanNote(note);
   await api.apiRequest('POST', '/api/report', { type, id: target, reason, ...(clean ? { note: clean } : {}) });
 }

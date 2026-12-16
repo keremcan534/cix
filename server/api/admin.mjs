@@ -69,7 +69,8 @@ const EVIDENCE_DAYS = Math.max(1, Math.floor(Number(env.REPORT_EVIDENCE_DAYS)) |
 /**
  * Drops the reported messages' copies past their keeping: the report closed more than EVIDENCE_DAYS ago and no
  * sanction made from it (a sanction's evidence is kept with it). A photo goes with its copy once no message of its
- * sender shows it (media.mjs deleteKeys kept it for the copy when the account was erased). Returns how many went.
+ * sender shows it (media.mjs deleteKeys kept it for the copy when the account was erased); reported room lines too.
+ * Returns how many went.
  */
 export async function sweepReportEvidence() {
   const gone = await db.query(
@@ -77,6 +78,13 @@ export async function sweepReportEvidence() {
       WHERE r.id = x.report_id AND r.status <> 'open' AND r.handled_at < now() - make_interval(days => $1)
         AND NOT EXISTS (SELECT 1 FROM user_sanctions s WHERE s.report_id = r.id)
       RETURNING x.sender, x.image_url`,
+    [EVIDENCE_DAYS],
+  );
+  // A reported room line (report_lines, Reklam şikâyeti) goes by the same rule.
+  const lines = await db.query(
+    `DELETE FROM report_lines x USING reports r
+      WHERE r.id = x.report_id AND r.status <> 'open' AND r.handled_at < now() - make_interval(days => $1)
+        AND NOT EXISTS (SELECT 1 FROM user_sanctions s WHERE s.report_id = r.id)`,
     [EVIDENCE_DAYS],
   );
   const photos = gone.rows.filter((x) => x.image_url);
@@ -87,7 +95,7 @@ export async function sweepReportEvidence() {
     );
     removeFiles(free.rows.map((x) => x.url));
   }
-  return gone.rowCount;
+  return gone.rowCount + lines.rowCount;
 }
 
 let evidenceTimer = null;
@@ -118,6 +126,8 @@ const REPORT_REASON = {
   'Sahte profil': 'fake_account',
   Spam: 'spam',
   'Spam veya reklam': 'spam',
+  // Mesajı şikâyet et (owners, 16 Dec 2026).
+  'Başka uygulama reklamı': 'advertising',
   'Nefret söylemi': 'hate',
 };
 /** The reason a ban is given for: a code from the request, else the report's category, else 'other'. */
@@ -274,7 +284,9 @@ export const adminRoutes = {
               coalesce(mo.body, mc.body) AS content_text, mo.image_url AS content_image, coalesce(mo.deleted_at, mc.deleted_at) AS content_removed_at,
               cw.id AS content_author, cw.name AS content_author_name,
               rm.sender AS msg_author, rm.body AS msg_text, rm.image_url AS msg_image, rm.sent_at AS msg_sent_at,
-              NOT EXISTS (SELECT 1 FROM messages m WHERE m.id = rm.message_id AND m.retracted_at IS NULL) AS msg_gone
+              NOT EXISTS (SELECT 1 FROM messages m WHERE m.id = rm.message_id AND m.retracted_at IS NULL) AS msg_gone,
+              rl.body AS line_text, rl.said_at AS line_said_at, lr.title AS line_room_title, lo.public_no AS line_room_owner_no,
+              ad.hit_source AS ad_source, ad.hit AS ad_hit, ad.sanction_id AS ad_sanction
          FROM reports r JOIN users u ON u.id = r.reporter
          CROSS JOIN LATERAL (SELECT CASE WHEN r.target_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN r.target_id::uuid END AS uuid,
                                     CASE WHEN r.target_id ~ '^[1-9][0-9]{0,17}$' THEN r.target_id::bigint END AS num) k
@@ -285,6 +297,10 @@ export const adminRoutes = {
          LEFT JOIN moment_comments mc ON r.target_type = 'comment' AND mc.id = k.num
          LEFT JOIN families fa ON r.target_type = 'family' AND fa.id = k.num
          LEFT JOIN users cw ON cw.id = coalesce(mo.author, mc.author)
+         LEFT JOIN report_lines rl ON rl.report_id = r.id
+         LEFT JOIN rooms lr ON lr.id = rl.room_id
+         LEFT JOIN users lo ON lo.id = lr.owner
+         LEFT JOIN ad_alerts ad ON ad.report_id = r.id
         WHERE r.status = $1 ORDER BY r.created_at ${status === 'open' ? 'ASC' : 'DESC'} LIMIT 200`,
       [status],
     );
@@ -312,7 +328,14 @@ export const adminRoutes = {
           message: x.msg_author
             ? { text: x.msg_text, imageUrl: x.msg_image ?? null, sentAt: x.msg_sent_at, gone: !!x.msg_gone, author: { id: x.msg_author, name: x.target_name } }
             : null,
+          // A room chat line reported with the person (Mesajı şikâyet et): the reporter's phone's copy (room chat
+          // isn't stored on the server). Null otherwise.
+          line: x.line_text !== null && x.line_text !== undefined
+            ? { text: x.line_text, saidAt: x.line_said_at ?? null, room: x.line_room_title || x.line_room_owner_no ? { title: x.line_room_title ?? null, ownerNo: x.line_room_owner_no ?? null } : null }
+            : null,
         },
+        // The reported line is another app's ad (ad-reports.mjs): the word or filter category, and the mute it brought.
+        ad: x.ad_source ? { source: x.ad_source, word: x.ad_hit, sanctionId: x.ad_sanction ? Number(x.ad_sanction) : null } : null,
         reason: x.reason,
         note: x.note,
         status: x.status,
