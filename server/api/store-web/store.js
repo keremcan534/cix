@@ -216,15 +216,22 @@
     var d = function (k) {
       return form.getAttribute('data-' + k);
     };
-    var storeKey = 'sc-idem:' + d('package') + ':' + d('price');
+    // One key per thing ordered: a custom amount's coins and price change while the buyer types.
+    var storeKey = null;
     var idem = null;
-    try {
-      idem = sessionStorage.getItem(storeKey);
-    } catch (e) {
-      idem = null;
+    function keyFor() {
+      var k = 'sc-idem:' + d('package') + ':' + d('coins') + ':' + d('price');
+      if (k === storeKey) return;
+      storeKey = k;
+      try {
+        idem = sessionStorage.getItem(storeKey);
+      } catch (e) {
+        idem = null;
+      }
     }
 
     function send(retried) {
+      keyFor();
       if (!idem) {
         idem = randomKey();
         try {
@@ -273,6 +280,18 @@
         if (res.status === 401) return goLogin();
         show(err, errorText(res));
         var code = res.body && res.body.code;
+        // Daha fazla satın al: the new rate goes into the calculator, the buyer checks the new amount and pays again.
+        if ((code === 'price_changed' || code === 'custom_unavailable') && d('package') === 'custom' && onCustomChanged) {
+          try {
+            sessionStorage.removeItem(storeKey);
+          } catch (e) {
+            /* nothing kept */
+          }
+          idem = null;
+          onCustomChanged(res.body.custom);
+          show(err, code === 'price_changed' ? t('moreChanged') : errorText(res));
+          return;
+        }
         if (code === 'price_changed' || code === 'terms_changed' || code === 'account_changed') {
           try {
             sessionStorage.removeItem(storeKey);
@@ -295,6 +314,10 @@
     form.addEventListener('submit', function (e) {
       e.preventDefault();
       show(err, '');
+      if (form.getAttribute('data-valid') === '0') {
+        show(err, customProblem || t('moreNeed'));
+        return;
+      }
       if (!form.elements.terms.checked || !form.elements.instant.checked) {
         show(err, t('needConsent'));
         (form.elements.terms.checked ? form.elements.instant : form.elements.terms).focus();
@@ -303,6 +326,119 @@
       busy(btn, true, t('preparing'));
       send(false);
     });
+  }
+
+  // --- Daha fazla satın al: coins or TL typed, the other worked out with the page's rate --------------------------
+  // The same integers as the server (web-store-rules.mjs customQuote): price rounded up, coins for an amount rounded
+  // down, gift = percent of the coins (floor) above the threshold. The server prices the order again and refuses any
+  // difference, so this only shows the buyer what they will pay.
+  var onCustomChanged = null;
+  var customProblem = '';
+
+  function groupDigits(n, sep) {
+    return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, sep);
+  }
+  function coinsText(n) {
+    return groupDigits(n, data.lang === 'en' ? ',' : '.');
+  }
+  function moneyText(kurus) {
+    var whole = Math.floor(kurus / 100);
+    var cents = ('0' + (kurus % 100)).slice(-2);
+    if (data.lang === 'en') return '\u20ba' + groupDigits(whole, ',') + '.' + cents;
+    return groupDigits(whole, '.') + ',' + cents + ' TL';
+  }
+  /** TL as typed ("25.300,50", "25300.5", "25 300") in kuruş; NaN when it is not an amount. */
+  function kurusOf(text) {
+    var s = String(text || '').replace(/\s|TL|\u20ba/gi, '');
+    if (!s) return NaN;
+    if (data.lang === 'en') s = s.replace(/,/g, '');
+    else if (s.indexOf(',') >= 0) s = s.replace(/\./g, '').replace(',', '.');
+    else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+    if (!/^\d+(\.\d{1,2})?$/.test(s)) return NaN;
+    var parts = s.split('.');
+    return Number(parts[0]) * 100 + (parts[1] ? Number((parts[1] + '0').slice(0, 2)) : 0);
+  }
+
+  function initCustom() {
+    var box = $('.more');
+    var c = data.custom;
+    if (!box || !c) return;
+    var coinsIn = box.querySelector('[name=moreCoins]');
+    var tlIn = box.querySelector('[name=moreTl]');
+    var note = $('.more-note', box);
+    var form = $('form.buy', box);
+    var out = function (k) {
+      return box.querySelector('[data-more=' + k + ']');
+    };
+    var bonusRow = box.querySelector('[data-more-row=bonus]');
+
+    function priceOf(coins) {
+      return Math.ceil((coins * c.per1000Kurus) / 1000);
+    }
+    function quote(coins) {
+      return { coins: coins, bonus: coins > c.bonusOverCoins ? Math.floor((coins * c.bonusPercent) / 100) : 0, price: priceOf(coins) };
+    }
+
+    function render(q, problem, typedKurus) {
+      customProblem = problem || '';
+      out('coins').textContent = q ? coinsText(q.coins) : '\u2014';
+      out('bonus').textContent = q && q.bonus ? '+' + coinsText(q.bonus) : '\u2014';
+      if (bonusRow) bonusRow.hidden = !(q && q.bonus);
+      out('total').textContent = q ? coinsText(q.coins + q.bonus) + ' ' + (data.lang === 'en' ? 'coins' : 'jeton') : '\u2014';
+      out('price').textContent = q ? moneyText(q.price) : '\u2014';
+      var noteText = problem || (q && typedKurus && typedKurus !== q.price ? t('moreRounded', { price: moneyText(q.price) }) : '');
+      show(note, noteText);
+      if (note) note.className = problem ? 'field-hint more-note form-error' : 'field-hint more-note';
+      if (!form) return;
+      var ok = !!q && !problem;
+      form.setAttribute('data-valid', ok ? '1' : '0');
+      form.setAttribute('data-coins', ok ? String(q.coins) : '');
+      form.setAttribute('data-bonus', ok ? String(q.bonus) : '0');
+      form.setAttribute('data-price', ok ? String(q.price) : '');
+      var btn = $('button[type=submit]', form);
+      // The button's resting label (busy() keeps a copy) changes with the amount.
+      if (btn && !btn.disabled) btn.removeAttribute('data-label');
+      var sum = $('.btn-sum', form);
+      if (sum) sum.textContent = ok ? moneyText(q.price) : '';
+      show($('.form-error', form), '');
+    }
+
+    function check(coins, typedKurus) {
+      if (!(coins > 0)) return render(null, '', 0);
+      if (coins < c.minCoins) return render(null, t('moreTooFew', { min: coinsText(c.minCoins) }), 0);
+      if (coins > c.maxCoins) return render(null, t('moreTooMany', { max: coinsText(c.maxCoins) }), 0);
+      render(quote(coins), '', typedKurus);
+    }
+
+    coinsIn.addEventListener('input', function () {
+      var digits = String(coinsIn.value || '').replace(/[^0-9]/g, '').slice(0, 12);
+      var coins = digits ? Number(digits) : 0;
+      tlIn.value = coins > 0 ? moneyText(priceOf(coins)).replace(/\s?TL$/, '').replace('\u20ba', '') : '';
+      check(coins, 0);
+    });
+    tlIn.addEventListener('input', function () {
+      var kurus = kurusOf(tlIn.value);
+      if (!(kurus > 0) || kurus > 100000000000) {
+        coinsIn.value = '';
+        return check(0, 0);
+      }
+      var coins = Math.floor((kurus * 1000) / c.per1000Kurus);
+      coinsIn.value = coins > 0 ? coinsText(coins) : '';
+      check(coins, kurus);
+    });
+
+    onCustomChanged = function (fresh) {
+      if (fresh && typeof fresh.per1000Kurus === 'number') c = fresh;
+      else if (!fresh) {
+        render(null, '', 0);
+        return;
+      }
+      var digits = String(coinsIn.value || '').replace(/[^0-9]/g, '');
+      var coins = digits ? Number(digits) : 0;
+      tlIn.value = coins > 0 ? moneyText(priceOf(coins)).replace(/\s?TL$/, '').replace('\u20ba', '') : '';
+      check(coins, 0);
+    };
+    render(null, '', 0);
   }
 
   // --- Order page: wait for the provider's answer ------------------------------------------------------------
@@ -360,6 +496,7 @@
   }
 
   initLogin();
+  initCustom();
   initBuy();
   initOrder();
   initMock();

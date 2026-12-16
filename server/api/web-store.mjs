@@ -25,7 +25,7 @@ import { PLAY_MONEY, TEST_DAILY, creditCoins, paidCoins, playCoinsToday, spendCo
 import { addVipPoints } from './vip-month.mjs';
 import { refundPurchase } from './jeton.mjs';
 import { idVerified } from './verify.mjs';
-import { IDEM, OPEN, RuleError, applyChange, daysSince, money, newOrderNo, riskOf, settingsOf } from './web-store-rules.mjs';
+import { CUSTOM_CODE, IDEM, OPEN, RuleError, applyChange, customMax, customOpen, customQuote, daysSince, money, newOrderNo, riskOf, settingsOf } from './web-store-rules.mjs';
 import { normalizeEvent } from './payments/provider.mjs';
 import { providerNamed, usableProvider } from './payments/index.mjs';
 
@@ -199,6 +199,16 @@ export const packageView = (p, lang = 'tr') => ({
   rev: p.rev,
 });
 
+/**
+ * "Daha fazla satın al" as pages and the catalog show it, or null when it can't be bought now (off, or the single-order
+ * limit is below its least amount): the rate, the least and most coins, the gift rule.
+ */
+export function customView(s) {
+  const c = s.custom;
+  if (!customOpen(c, s.limits.orderMaxKurus)) return null;
+  return { per1000Kurus: c.per1000Kurus, minCoins: c.minCoins, maxCoins: customMax(c, s.limits.orderMaxKurus), bonusOverCoins: c.bonusOverCoins, bonusPercent: c.bonusPercent, currency: 'TRY' };
+}
+
 /** Packages on sale, in shelf order. */
 export async function activePackages() {
   return (await db.query('SELECT * FROM store_packages WHERE active AND retired_at IS NULL ORDER BY sort, coins')).rows;
@@ -323,11 +333,27 @@ export async function createOrder(u, b, { req, ip, userAgent }) {
   if (c0.version !== s.legal.version) throw refuse(409, 'terms_changed', 'Sözleşmeler güncellendi; sayfayı yenileyip yeniden onayla', { version: s.legal.version });
   const lang = b.lang === 'en' ? 'en' : 'tr';
 
-  const pkg = typeof b.package === 'string' ? (await db.query('SELECT * FROM store_packages WHERE code = $1 AND retired_at IS NULL', [b.package])).rows[0] : null;
-  if (!pkg || !pkg.active) throw refuse(409, 'package_unavailable', 'Bu paket şu an satışta değil');
-  // The page sends what it showed: any difference (price, currency, coins) and nothing is ordered.
-  if (b.priceKurus !== Number(pkg.price_kurus) || b.currency !== pkg.currency || b.coins !== Number(pkg.coins) || (b.bonusCoins ?? 0) !== Number(pkg.bonus_coins))
-    throw refuse(409, 'price_changed', 'Paketin fiyatı ya da içeriği değişti; yeni hâlini kontrol et', { package: packageView(pkg, lang) });
+  // "Daha fazla satın al": the coins the buyer typed, priced here (rules.customQuote); the page sends the quote it
+  // showed and any difference is a price_changed, as for a package. It has no store_packages row (package_id NULL).
+  let pkg;
+  if (b.package === CUSTOM_CODE) {
+    let q;
+    try {
+      q = customQuote(s.custom, s.limits.orderMaxKurus, { coins: b.coins });
+    } catch (e) {
+      if (e instanceof RuleError) throw refuse(409, 'custom_unavailable', e.message, { custom: customView(s) });
+      throw e;
+    }
+    if (b.priceKurus !== q.priceKurus || b.currency !== q.currency || (b.bonusCoins ?? 0) !== q.bonusCoins)
+      throw refuse(409, 'price_changed', 'Fiyat ya da hediye jetonu değişti; yeni hâlini kontrol et', { quote: q, custom: customView(s) });
+    pkg = { id: null, code: CUSTOM_CODE, rev: 0, coins: q.coins, bonus_coins: q.bonusCoins, price_kurus: q.priceKurus, currency: q.currency, active: true };
+  } else {
+    pkg = typeof b.package === 'string' ? (await db.query('SELECT * FROM store_packages WHERE code = $1 AND retired_at IS NULL', [b.package])).rows[0] : null;
+    if (!pkg || !pkg.active) throw refuse(409, 'package_unavailable', 'Bu paket şu an satışta değil');
+    // The page sends what it showed: any difference (price, currency, coins) and nothing is ordered.
+    if (b.priceKurus !== Number(pkg.price_kurus) || b.currency !== pkg.currency || b.coins !== Number(pkg.coins) || (b.bonusCoins ?? 0) !== Number(pkg.bonus_coins))
+      throw refuse(409, 'price_changed', 'Paketin fiyatı ya da içeriği değişti; yeni hâlini kontrol et', { package: packageView(pkg, lang) });
+  }
 
   const acct = await accountProblem(db, s, u.id);
   if (!acct.u) throw refuse(403, acct.code, acct.message);
