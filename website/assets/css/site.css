@@ -500,3 +500,58 @@ html { overflow-x: hidden; }
 @keyframes fadeBurst { 0% { opacity: 0; transform: translate(-50%, -50%); } 18%, 75% { opacity: 1; transform: translate(-50%, -50%); } 100% { opacity: 0; transform: translate(-50%, -50%); } }
 @keyframes glowRing { 0%, 100% { opacity: 0.2; } 50% { opacity: 0.9; } }
 @keyframes fadeIn { from { opacity: 0; } }
+/* ---------------------------------------------------------------- coins: the web store (magaza.similarclub.online) */
+.nav__buy { color: var(--gold-hi); border-color: var(--gold-line); }
+.nav__buy img { width: 20px; height: 20px; margin-left: -6px; }
+.nav__buy + .nav__cta { margin-left: -20px; }
+.coins__grid { display: grid; grid-template-columns: 0.92fr 1.08fr; gap: clamp(48px, 7vw, 110px); align-items: center; }
+.coins__art { position: relative; aspect-ratio: 1; width: 100%; max-width: 460px; justify-self: center; }
+.coins__glow { position: absolute; inset: 27%; border-radius: 50%; background: radial-gradient(circle, rgba(227, 192, 122, 0.42), rgba(227, 192, 122, 0.08) 55%, transparent 72%); filter: blur(18px); animation: breathe 6s ease-in-out infinite; }
+.coins__coin { position: absolute; left: 50%; top: 50%; width: 38%; max-width: 192px; transform: translate(-50%, -50%); filter: drop-shadow(0 22px 28px rgba(0, 0, 0, 0.6)); animation: coinFloat 7s ease-in-out infinite; }
+.coins__steps { margin-top: 38px !important; max-width: 560px; }
+.coins__steps li { display: flex; flex-direction: column; gap: 2px; padding-top: 15px; padding-bottom: 16px; }
+.coins__steps b { font-family: var(--serif); font-size: 21px; font-weight: 600; line-height: 1.2; }
+.coins__steps span { color: var(--dim); font-size: 14px; font-weight: 300; line-height: 1.55; }
+.coins__cta { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 22px; margin-top: 36px; }
+.coins__host { display: inline-flex; align-items: center; gap: 8px; font-family: var(--mono); font-size: 11px; letter-spacing: 0.12em; color: var(--dim); }
+.coins__host svg { width: 14px; height: 14px; flex: none; color: var(--gold); }
+.coins__note { margin: 18px 0 0; font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--mute); }
+@keyframes coinFloat { 0%, 100% { transform: translate(-50%, -50%); } 50% { transform: translate(-50%, -54%); } }
+
+@media (max-width: 900px) {
+  /* Phones: "Uygulamayı indir" hides, so "Jeton al" is the header's button, next to the menu. */
+  .nav__buy { margin-left: auto; }
+  .nav__buy ~ .nav__toggle { margin-left: -20px; }
+  .coins__grid { grid-template-columns: 1fr; gap: 28px; }
+  .coins__art { max-width: 280px; }
+}
+/* Small laptops and tablets: the menu and both buttons don't fit; the hero right below has the app buttons. */
+@media (min-width: 901px) and (max-width: 1180px) {
+  .nav__cta { display: none; }
+}
+@media (max-width: 900px) {
+  .nav .brand, .nav__buy, .nav__toggle { flex: none; }
+}
+@media (max-width: 400px) {
+  .nav__inner, .nav.is-scrolled .nav__inner { gap: 12px; }
+  .nav .brand__word { font-size: 22px; }
+  .nav__buy { padding: 0 12px; letter-spacing: 0.14em; }
+  .nav__buy img { display: none; }
+  .nav__buy ~ .nav__toggle { margin-left: 0; }
+}
+@media (max-width: 340px) {
+  .nav .brand__word { display: none; }
+}
+@media (max-width: 640px) {
+  .coins__steps b { font-size: 19px; }
+  .coins__art { max-width: 240px; }
+  .coins__steps li { padding-left: 62px; }
+  .coins__steps li::before { left: 16px; }
+}
+@media (hover: none), (max-width: 900px) {
+  .coins__glow { filter: none; animation: none; opacity: 0.7; }
+  .coins__coin { filter: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .coins__coin, .coins__glow { animation: none; }
+}

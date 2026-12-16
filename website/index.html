@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@300;400;500;600&display=swap">
-  <link rel="stylesheet" href="assets/css/site.css?v=3">
+  <link rel="stylesheet" href="assets/css/site.css?v=4">
   <link rel="preload" as="image" href="assets/img/logo-heart.webp">
   <script>document.documentElement.classList.remove('no-js');</script>
 </head>
@@ -55,6 +55,9 @@
         <a href="#ayricaliklar">Ayrıcalıklar</a>
         <a href="#guven">Güven</a>
       </nav>
+      <a class="btn btn--ghost btn--sm nav__buy" href="https://magaza.similarclub.online/store">
+        <img src="assets/img/jeton.webp" alt="" width="20" height="20">Jeton al
+      </a>
       <a class="btn btn--gold btn--sm nav__cta" href="#indir">Uygulamayı indir</a>
       <button class="nav__toggle" type="button" aria-expanded="false" aria-controls="menu" aria-label="Menüyü aç">
         <span></span><span></span>
@@ -330,11 +333,46 @@
 
       <hr class="hairline">
 
+      <!-- ========================================================= JETON -->
+      <section class="section" id="jeton">
+        <div class="wrap coins__grid">
+          <div class="coins__art reveal" aria-hidden="true">
+            <div class="orbit orbit--1"><span class="orbit__dot"></span></div>
+            <div class="orbit orbit--2"><span class="orbit__dot"></span><span class="orbit__dot orbit__dot--b"></span></div>
+            <div class="orbit orbit--3"></div>
+            <span class="coins__glow"></span>
+            <img class="coins__coin" src="assets/img/jeton.webp" alt="" width="192" height="192" loading="lazy">
+            <span class="spark" style="left:18%;top:22%;animation-delay:.6s"><img src="assets/img/spark.webp" alt=""></span>
+            <span class="spark" style="left:78%;top:30%;animation-delay:2.2s;width:18px;height:18px"><img src="assets/img/spark.webp" alt=""></span>
+            <span class="spark" style="left:70%;top:78%;animation-delay:3.6s;width:16px;height:16px"><img src="assets/img/spark.webp" alt=""></span>
+          </div>
+
+          <div class="coins__copy">
+            <p class="eyebrow reveal">V — Jeton</p>
+            <h2 class="display display--md reveal" style="--d:.08s">Jetonunu <em>kartınla</em> al.</h2>
+            <p class="lead reveal" style="--d:.16s">Kredi ya da banka kartınla Similar Club web mağazasından jeton al. Jetonlar uygulamadaki hesabına yüklenir; hediyede, mağazada, her yerde kullanırsın.</p>
+            <ol class="steps coins__steps">
+              <li class="reveal"><b>Giriş yap</b><span>Similar Club ID'ni yaz; doğrulama kodu uygulamada Mesajlar'a gelir. Şifre istenmez.</span></li>
+              <li class="reveal" style="--d:.06s"><b>Paketini seç</b><span>Jeton paketlerini ve fiyatlarını mağazada görürsün.</span></li>
+              <li class="reveal" style="--d:.12s"><b>Kartınla öde</b><span>Ödeme, ödeme kuruluşunun güvenli sayfasında yapılır. Kart bilgilerin bize gelmez.</span></li>
+              <li class="reveal" style="--d:.18s"><b>Jetonlar hesabında</b><span>Ödeme onaylanınca jetonlar yüklenir; makbuzun Siparişlerim'de kalır.</span></li>
+            </ol>
+            <div class="coins__cta reveal" style="--d:.24s">
+              <a class="btn btn--gold" href="https://magaza.similarclub.online/store">Jeton satın al</a>
+              <span class="coins__host"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>magaza.similarclub.online</span>
+            </div>
+            <p class="coins__note reveal" style="--d:.3s">18 yaşından küçükler satın alma yapamaz.</p>
+          </div>
+        </div>
+      </section>
+
+      <hr class="hairline">
+
       <!-- ========================================================= GUVEN -->
       <section class="section" id="guven">
         <div class="wrap">
           <header class="section__head">
-            <p class="eyebrow reveal">V — Güven</p>
+            <p class="eyebrow reveal">VI — Güven</p>
             <h2 class="display display--md reveal" style="--d:.08s">Lüks, <em>güvenle</em> başlar.</h2>
             <p class="lead reveal" style="--d:.16s">Similar Club yetişkinler için tasarlandı. Kimin sana ulaşabileceğine sen karar verirsin; kuralları çiğneyenler odadan da kulüpten de çıkar.</p>
           </header>
@@ -422,6 +460,7 @@
               <li><a href="#odalar">Odalar</a></li>
               <li><a href="#hediyeler">Hediyeler</a></li>
               <li><a href="#ayricaliklar">Ayrıcalıklar</a></li>
+              <li><a href="https://magaza.similarclub.online/store">Jeton satın al</a></li>
             </ul>
           </div>
           <div>
