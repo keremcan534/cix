@@ -1274,6 +1274,12 @@ export const takeRoomWelcome = (room: string) => call<unknown>('POST', '/api/roo
  */
 export const translateText = (text: string, opId = `tr-${newRef()}`) =>
   call<{ text: string; from: string | null; cached: boolean; remaining: number | null }>('POST', '/api/translate', { text, place: 'room', opId });
+/**
+ * Aile mesaj çevirisi (the same route, place 'family'): the server reads the line `messageId` of my family itself and
+ * answers it in Turkish; its own daily Rütbe quota. Refused with the server's sentence.
+ */
+export const translateFamilyLine = (messageId: string, opId = `tr-${newRef()}`) =>
+  call<{ text: string; from: string | null; cached: boolean; remaining: number | null }>('POST', '/api/translate', { messageId, place: 'family', opId });
 /** Wears a shop item I own in its slot, or takes it off (sku null); others see it in GET /api/looks. */
 export const equipShop = (slot: string, sku: string | null) => call<{ economy: unknown }>('POST', '/api/shop/equip', { slot, sku });
 /** Çevir. `usdTry`: the rate the screen showed; the server never gives less than it, and answers 409 rate_changed

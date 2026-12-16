@@ -150,8 +150,8 @@ Faz 5'in geri kalanı neden yapılmadı:
 | Dinamik oda kapağı (R3 1, R4 3, R5 5 oda) | Hareketli kapak yüklemesi: sunucuda dosya içi doğrulama ve moderasyon yok (Faz 0 bulgusu). |
 | Özel oda arka planı (R4 1, R5 3 oda) | Bugün kendi resmini koymak ücretli bir ürün (Oda süslemesi). Rütbeye ücretsiz vermek para kararı; ayrıca yükleme moderasyonu. |
 | Oda giriş müziği (R4+) | Lisanslı ses dosyaları. |
-| Oda ve aile mesaj çevirisi (R3+) | Çeviri sağlayıcısı ve bütçe kararı; aile çevirisi Aile sistemine de bağlı. |
-| Gelişmiş Aile arması (R4+) | Aile sistemi (ayrı oturum). |
+| Oda ve aile mesaj çevirisi (R3+) | Çeviri sağlayıcısı ve bütçe kararı (sonra Faz 8 ve "Aile ayrıcalıkları"nda yapıldı; anahtar girilince açılır). |
+| Gelişmiş Aile arması (R4+) | Aile sistemi (sonra "Aile ayrıcalıkları"nda yapıldı). |
 | Kişiselleştirilmiş giriş efekti (R5) | Şablonlar ve onay kuyruğu; giriş efekti medyası. |
 
 ## Faz 6: satın alma yaşam döngüsü (29 Kasım)
@@ -196,7 +196,36 @@ Faz 5'in geri kalanı neden yapılmadı:
   - **Açmak için:** Google Cloud'da Translation API'yi açıp bir API anahtarı oluşturun; GitHub › Settings › Secrets ›
     Actions'a `GOOGLE_TRANSLATE_KEY` olarak ekleyin. Sonraki yayında çeviri kendiliğinden açılır; anahtar yokken
     "Yakında".
-  - Aile sohbeti çevirisi Aile sistemiyle gelecek.
+  - Aynı anahtar **aile mesaj çevirisini** de açar (aşağıda); günlük toplam sınır ikisi için birdir.
+
+## Aile ayrıcalıkları (16 Aralık)
+
+- **Gelişmiş Aile arması (Markiz ve üstü):** ailesinde arma değiştirme yetkisi olan (Aile yetkileri › Aile profili;
+  varsayılan Reis ve Reis Yardımcısı) ve rütbesi bu hakkı veren kişi, Aile ayarları › Görünüm › **Rütbe armaları**'ndan
+  ailesine bir rütbe arması seçer. Altı arma, her biri bir kademeden: Şövalye Kalkanı (Şövalye), Vikont Gülü (Vikont),
+  Kont Kalesi (Kont), Markiz Yıldızı (Markiz), Dük Tacı ve Dük Güneşi (Dük); kişi kendi kademesine kadar olanları seçer
+  (varsayılan matriste Markiz dördünü, Dük altısını). Kilitliler "X ve üzeri rütbelerde açılır" yazar. Sunucu seçimde
+  hem rütbe hakkını hem aile yetkisini yeniden kontrol eder.
+  - **Rütbe bitince arma ailede kalır.** Arma ailenindir, bir kez seçilmiştir (adı gibi); değiştirilene kadar herkes onu
+    görür. Rütbesi bitmiş (ya da askıya alınmış) kişi yeni bir rütbe arması seçemez, bıraktığı rütbe armasına geri
+    dönemez; ailenin diğer ayarlarını kaydetmek taşıdığı arma yüzünden hiç reddedilmez; herhangi bir yetkili sıradan bir
+    armaya geçebilir. (Rütbe bitince armanın kendiliğinden düşmesi istenirse küçük bir değişiklik; sahiplerin kararı.)
+  - Kuruluşta da seçilebilir (sunucu aynı kontrolü yapar; hakkı yoksa kuruluş hiçbir ücret alınmadan reddedilir), ama
+    uygulama bunu şimdilik yalnız Aile ayarları'nda gösteriyor.
+  - Görseller kodla çizildi (`app/scripts/rutbe-arma.py`, Python + Pillow; `assets/icons/rutbe-arma-*.png`, 192 px);
+    altın, gül ve gece mavisi; Dük'e doğru zenginleşir. Codex ile güzelleştirilebilir (aynı dosya adları).
+  - **Başkaları ne görür:** ailenin göründüğü her yerde (aile sayfası, listeler, sıralamalar, oda çipleri, profil) yeni
+    APK'lar rütbe armasını çizer. **Eski APK'lar** tanımadıkları arma kimliği için kendi ilk armalarını (Çadır) çizer;
+    bozulmaz. Panel arma adını gösterir.
+- **Aile mesaj çevirisi (Kont 50, Markiz 150, Dük 500 / gün):** aile sohbetinde başkasının yazdığı mesaja ya da duyuruya
+  uzun basınca **Çevir**; çeviri satırın yerine gelir, altında "Orijinali göster". Oda çevirisiyle aynı sağlayıcı,
+  önbellek ve günlük toplam sınır; kendi günlük hakkı vardır (oda hakkından ayrı). Telefon yalnız mesajın kimliğini
+  gönderir, metni sunucu kendi okur (yalnız kişinin kendi ailesinin, silinmemiş, yazılı satırı). Başarısız ya da
+  önbellekten gelen çeviri hak yemez. Hakkı olmayan (Vikont ve altı) menüde kilitli "Çevir · Kont ve üzeri" görür;
+  süresi biten ya da askıdaki rütbede kilitli.
+  - **Anahtar yokken** iki çeviri de "Yakında": menüde Çevir hiç görünmez, istek reddedilir. **Sahiplerin tek adımı:**
+    Google Cloud'da Translation API anahtarını GitHub › Settings › Secrets › Actions'a `GOOGLE_TRANSLATE_KEY` olarak
+    eklemek; sonraki yayında oda ve aile çevirisi birlikte, kendiliğinden açılır. Anahtarı yalnız sahipler girer.
 
 ## Yakında olanlar açıldı (16 Aralık)
 
@@ -227,6 +256,8 @@ Faz 5'in geri kalanı neden yapılmadı:
 | `POST /api/rooms/welcome/remove` `{room}` | Kaldırır (rütbe gerekmez; sahibinkini yalnız sahip). |
 | `POST /api/rooms/welcome/take` `{room}` | Giren telefon bir kez sorar: gösterilecek metin (adıyla) ya da `null`; gösterim sayılır. |
 | `POST /api/translate` `{text, place: 'room', opId}` | Oda mesajını Türkçeye çevirir: `{text, from, cached, remaining}` (Faz 8). |
+| `POST /api/translate` `{messageId, place: 'family', opId}` | Ailemin sohbetindeki bir satırı Türkçeye çevirir (metni sunucu okur; aile çevirisi hakkı). |
+| `GET /api/family/rank-emblems` | Rütbe armaları: hakkımın durumu, hangi kademeden açıldığı, her arma için `unlocked` ve `fromName`. |
 | `GET /api/admin/ranks/items` · `POST /api/admin/ranks/items/save` `{key, tier, sku}` | Yönetici: kademe eşyaları (çerçeve, mikrofon efekti, giriş efekti) ve Mağaza'daki seçenekler; `sku: null` bağı kaldırır (Faz 8). |
 | `POST /api/admin/ranks/welcome/remove` `{owner, reason}` | Yönetici: bir odanın karşılama mesajını gerekçeyle kaldırır (denetim kaydı). |
 
@@ -246,6 +277,9 @@ bir kişinin rozeti eski uygulamalarda da görünmez (`looks.noble` boş gelir).
 
 ## Testler
 
+`server/api/test/rank-family.test.mjs` (rütbe arması: kademe, aile yetkisi, kuruluş, rütbe bitince; aile çevirisi:
+kota, önbellek, başka aile, silinmiş satır, sağlayıcı hatası, askı), `rank-translate.test.mjs` ve
+`rank-translate-off.test.mjs` (anahtar yokken iki çeviri de "Yakında"),
 `server/api/test/rank-privilege-rules.test.mjs` (matris, doğrulama, durumlar, birleşme) ve
 `server/api/test/rank-privileges.test.mjs` (yetki, satın alma, yönetimin verdiği ve süresi biten rütbe, tercihler,
 sürümler ve denetim kaydı, askıya alma ve bugünkü haklar, kişi sayfası, 60 eş zamanlı istekte 50'lik kotanın aşılmaması,

@@ -16,6 +16,7 @@ import { ActionSheet, type SheetOption } from '@/components/ActionSheet';
 import { MemberPicker, useFamilyGift } from '@/components/family-center-live';
 import { RankBadge } from '@/components/family-ui';
 import { rankOfServer } from '@/components/rank/use-rank-look';
+import { useTierName } from '@/components/rank/rank-badge';
 import { KeyboardAvoid } from '@/components/keyboard-avoid';
 import { FadeImage } from '@/components/photo';
 import { PhotoViewer } from '@/components/photo-viewer';
@@ -28,7 +29,7 @@ import { Avatar, GradientButton, Header } from '@/components/ui';
 import { CHAT_GIFT_IDS, KABILE_ROUTES } from '@/data/kabile';
 import { GIFTS } from '@/data/mock';
 import { showAlert } from '@/lib/alert';
-import { ApiError } from '@/lib/api';
+import { ApiError, translateFamilyLine } from '@/lib/api';
 import { mixWithVoices } from '@/lib/audio-mode';
 // A line's time as HH:MM without Intl (about 1 ms a call on Hermes, once per line on every redraw).
 import { clockOf } from '@/lib/dm-thread';
@@ -39,6 +40,7 @@ import { message, myServerId } from '@/lib/live';
 import * as fam from '@/lib/live/family';
 import { lineOpen, onLine } from '@/lib/live/live-line';
 import { useLooks } from '@/lib/live/looks';
+import { refreshRank, useMyRank } from '@/lib/live/rank';
 import { uploadPhoto } from '@/lib/live/profile';
 import { getSession } from '@/lib/room-session';
 import { makeStyles, useTheme, inMyTone } from '@/theme';
@@ -52,9 +54,13 @@ const VOICE_MIN_MS = 1_000;
 const NOBODY: Pick<fam.FamilyMay, 'announce' | 'chat'> = { announce: false, chat: false };
 const sameDay = (a: string, b: string) => new Date(a).toDateString() === new Date(b).toDateString();
 const untilText = (iso: string) => new Date(iso).toLocaleString('tr-TR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+const toRankPage = () => router.push({ pathname: '/vip', params: { tab: 'noble' } });
+/** A line's translation this visit: null text while it is asked; `original`: the original shown again. */
+type Translation = { text: string | null; original: boolean };
 const openProfile = (id: string) => (id === myServerId() ? router.push('/(tabs)/profil') : router.push(`/kullanici/${id}`));
 const ACTION: Record<core.LineAction, { label: string; icon: SheetOption['icon']; destructive?: boolean }> = {
   reply: { label: 'Yanıtla', icon: 'arrow-undo-outline' },
+  translate: { label: 'Çevir', icon: 'language-outline' },
   pin: { label: 'Sabitle', icon: 'pin-outline' },
   unpin: { label: 'Sabitlemeyi kaldır', icon: 'pin' },
   delete: { label: 'Sil', icon: 'trash-outline', destructive: true },
@@ -86,6 +92,13 @@ export function LiveFamilyChat() {
   const [giftPick, setGiftPick] = useState(false);
   const [myRoom, setMyRoom] = useState<fam.MyRoom | null>(null);
   const [pinAt, setPinAt] = useState(0);
+  // Aile mesaj çevirisi (Rütbe, server/api/rank-translate.mjs): "Çevir" in a line's menu while my Rütbe gives it, locked
+  // ("X ve üzeri rütbelerde açılır") when it is built but not mine, absent while it is "Yakında" (no provider key yet).
+  const myRankRights = useMyRank();
+  const trRight = myRankRights?.privileges.find((p) => p.key === 'RANK_FAMILY_TRANSLATION');
+  const translateState = core.translateRight(trRight?.status);
+  const trFrom = useTierName(trRight?.requiredRank ?? 3);
+  const [translations, setTranslations] = useState<Record<string, Translation>>({});
   const list = useRef<FlatList<fam.ChatLine>>(null);
   const shown = useRef<fam.ChatLine[]>([]);
   const readUpTo = useRef(0);
@@ -169,7 +182,8 @@ export function LiveFamilyChat() {
   const suggestions = query === null ? [] : core.matchMembers(members, query, me);
   // A long press on a line opens its options when it has any. The lines get a function that never changes (`onLong`)
   // and reaches this render's check (`longPress`), so they (Row, memo) don't redraw on a keystroke.
-  const check = (m: fam.ChatLine) => void (core.lineActions(m, { me, myRank: detail?.myRank ?? null, may, rankOf, muted }).length && setMenuFor(m));
+  const lineCtx = { me, myRank: detail?.myRank ?? null, may, rankOf, muted, translate: translateState };
+  const check = (m: fam.ChatLine) => void (core.lineActions(m, lineCtx).length && setMenuFor(m));
   const longPress = useRef(check);
   useEffect(() => {
     longPress.current = check;
@@ -253,9 +267,52 @@ export function LiveFamilyChat() {
     if (myRoom) void deliver({ room: myRoom.id });
   };
 
+  /** Why Çevir is locked for me now, in words that say what to do. */
+  const lockedWhy = () =>
+    trRight?.status === 'expired'
+      ? 'Rütbenin süresi bitti; aile mesaj çevirisi için rütbeni yenile.'
+      : trRight?.status === 'suspended'
+        ? 'Rütbe ayrıcalıkların geçici olarak durduruldu; destek ekibine yazabilirsin.'
+        : `Aile mesaj çevirisi ${trFrom} ve üzeri rütbelerde açılır.`;
+  const translate = (m: fam.ChatLine) => {
+    const had = translations[m.id];
+    // Translated before: a tap shows the original again (it is never replaced), another the translation.
+    if (had?.text) return setTranslations((t) => ({ ...t, [m.id]: { ...had, original: !had.original } }));
+    if (had) return;
+    setTranslations((t) => ({ ...t, [m.id]: { text: null, original: false } }));
+    translateFamilyLine(m.id)
+      .then((r) => {
+        setTranslations((t) => ({ ...t, [m.id]: { text: r.text, original: false } }));
+        if (!r.cached) void refreshRank();
+      })
+      .catch((e) => {
+        setTranslations((t) => {
+          const n = { ...t };
+          delete n[m.id];
+          return n;
+        });
+        showAlert('Çevrilemedi', message(e));
+      });
+  };
+  // Set after each render ; the lines get a function that never changes.
+  const translateRef = useRef<(m: fam.ChatLine) => void>(() => undefined);
+  useEffect(() => {
+    translateRef.current = translate;
+  });
+  const onTranslate = useCallback((m: fam.ChatLine) => translateRef.current(m), []);
+  const actionLook = (a: core.LineAction, m: fam.ChatLine): { label: string; icon: SheetOption['icon'] } => {
+    if (a !== 'translate') return ACTION[a];
+    if (translateState === 'locked') return { label: `Çevir · ${trRight?.status === 'rank_required' ? `${trFrom} ve üzeri` : 'kilitli'}`, icon: 'lock-closed-outline' };
+    const t = translations[m.id];
+    return t?.text ? { label: t.original ? 'Çeviriyi göster' : 'Orijinali göster', icon: 'language-outline' } : ACTION.translate;
+  };
   const act = (a: core.LineAction, m: fam.ChatLine) => {
     setMenuFor(null);
     if (a === 'reply') return setReplyTo(m);
+    if (a === 'translate')
+      return translateState === 'locked'
+        ? showAlert('Aile mesaj çevirisi', lockedWhy(), [{ text: 'Tamam', style: 'cancel' }, ...(trRight?.status === 'suspended' ? [] : [{ text: 'Rütbeni Yükselt', onPress: toRankPage }])])
+        : translate(m);
     if (a === 'profile') return m.author && openProfile(m.author.id);
     if (a === 'mute') return setMuteFor(m);
     if (a === 'pin' || a === 'unpin')
@@ -396,7 +453,22 @@ export function LiveFamilyChat() {
               const prev = index > 0 ? (lines ?? [])[index - 1] : null;
               const newDay = !prev || !sameDay(prev.createdAt, m.createdAt);
               const grouped = !newDay && !!prev && !!prev.author && !!m.author && prev.author.id === m.author.id && prev.kind !== 'announcement' && !prev.deleted;
-              return <Row m={m} newDay={newDay} me={me} names={names} myName={myName} grouped={grouped} rankOf={rankOf} rankBubble={bubbleOf(m.author?.id)} onLong={onLong} onImage={setViewing} />;
+              return (
+                <Row
+                  m={m}
+                  newDay={newDay}
+                  me={me}
+                  names={names}
+                  myName={myName}
+                  grouped={grouped}
+                  rankOf={rankOf}
+                  rankBubble={bubbleOf(m.author?.id)}
+                  translation={translations[m.id]}
+                  onTranslate={onTranslate}
+                  onLong={onLong}
+                  onImage={setViewing}
+                />
+              );
             }}
           />
           {muted && mutedUntil ? (
@@ -493,7 +565,7 @@ export function LiveFamilyChat() {
         title={menuFor?.author ? menuFor.author.name : 'Aile Asistanı'}
         options={
           menuFor
-            ? core.lineActions(menuFor, { me, myRank: detail?.myRank ?? null, may, rankOf, muted }).map((a) => ({ label: ACTION[a].label, icon: ACTION[a].icon, destructive: ACTION[a].destructive, onPress: () => act(a, menuFor) }))
+            ? core.lineActions(menuFor, lineCtx).map((a) => ({ ...actionLook(a, menuFor), destructive: ACTION[a].destructive, onPress: () => act(a, menuFor) }))
             : []
         }
         onClose={() => setMenuFor(null)}
@@ -522,6 +594,10 @@ type LineProps = {
   rankOf: (id: string) => fam.FamilyRank | null;
   /** The writer's Rütbe bubble (lib/rank-theme), null without one. */
   rankBubble: BubbleDress | null;
+  /** Its translation this visit (Aile mesaj çevirisi), undefined when not asked. */
+  translation?: Translation;
+  /** A tap under a translated line: original / translation. */
+  onTranslate: (m: fam.ChatLine) => void;
   onLong: (m: fam.ChatLine) => void;
   onImage: (uri: string) => void;
 };
@@ -545,10 +621,20 @@ const Row = memo(function Row({ newDay, ...line }: LineProps & { newDay: boolean
 });
 
 /** One line of the chat, drawn by its kind. */
-function Line({ m, me, names, myName, grouped, rankOf, rankBubble, onLong: onLongLine, onImage }: LineProps) {
+function Line({ m, me, names, myName, grouped, rankOf, rankBubble, translation, onTranslate, onLong: onLongLine, onImage }: LineProps) {
   const styles = useStyles();
   const { colors } = useTheme();
   const onLong = () => onLongLine(m);
+  // A translated line shows the translation (or the original again) and, under it, the way back.
+  const shownText = translation?.text && !translation.original ? translation.text : m.text;
+  const trNote = (onColour: boolean) =>
+    translation && !m.deleted ? (
+      <Pressable onPress={() => onTranslate(m)} disabled={translation.text === null} hitSlop={6} accessibilityRole="button">
+        <Text style={[styles.trNote, onColour && { color: 'rgba(255,255,255,0.8)' }]}>
+          {translation.text === null ? 'Çevriliyor…' : translation.original ? 'Çeviriyi göster' : '🌐 Çevrildi · Orijinali göster'}
+        </Text>
+      </Pressable>
+    ) : null;
   if (m.kind === 'system')
     return (
       <Pressable onLongPress={onLong} style={styles.center}>
@@ -595,7 +681,8 @@ function Line({ m, me, names, myName, grouped, rankOf, rankBubble, onLong: onLon
           {m.pinned && <Ionicons name="pin" size={12} color={colors.gold} />}
           <Text style={[styles.time, { marginLeft: 'auto' }]}>{clockOf(m.createdAt)}</Text>
         </View>
-        <EmojiText text={m.text} style={[styles.msgText, { fontWeight: '600' }]} mentions={names} me={myName} />
+        <EmojiText text={shownText} style={[styles.msgText, { fontWeight: '600' }]} mentions={names} me={myName} />
+        {trNote(false)}
         {m.author && (
           <Pressable onPress={() => openProfile(m.author!.id)} style={styles.announceBy} accessibilityRole="link">
             <Avatar uri={m.author.avatarUrl ?? undefined} name={m.author.name} size={20} />
@@ -654,7 +741,8 @@ function Line({ m, me, names, myName, grouped, rankOf, rankBubble, onLong: onLon
             {m.kind === 'room' && m.room && <RoomCard room={m.room} />}
             {!!caption && (
               <View style={(m.kind === 'image' || m.kind === 'room') && { paddingHorizontal: 8, paddingBottom: 2 }}>
-                <EmojiText text={caption} style={[styles.msgText, onColour && { color: '#fff' }]} mentions={names} me={myName} />
+                <EmojiText text={m.kind === 'text' ? shownText : caption} style={[styles.msgText, onColour && { color: '#fff' }]} mentions={names} me={myName} />
+                {m.kind === 'text' && trNote(onColour)}
                 {m.kind === 'text' && <RoomShareChip text={caption} mine={onColour} />}
               </View>
             )}
@@ -853,6 +941,7 @@ const useStyles = makeStyles(({ colors, semantic, surface }) => ({
   authorRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   author: { color: colors.textDim, fontSize: 11.5, fontWeight: '800' },
   msgText: { color: colors.text, fontSize: 15, lineHeight: 20 },
+  trNote: { color: colors.textDim, fontSize: 11.5, fontWeight: '600', marginTop: 3 },
   deletedText: { fontStyle: 'italic', color: colors.textDim },
   quote: { borderLeftWidth: 3, borderLeftColor: colors.primary, backgroundColor: colors.cardAlt, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4 },
   quoteMine: { borderLeftColor: '#fff', backgroundColor: 'rgba(255,255,255,0.16)' },

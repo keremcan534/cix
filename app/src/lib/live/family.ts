@@ -656,6 +656,30 @@ export const pin = (id: string, on = true) => api.apiRequest<{ pins: unknown[] }
 export const removeLine = (id: string) => api.apiRequest<{ ok: true }>('POST', '/api/family/chat/delete', { id });
 export const markRead = (id: string) => api.apiRequest<{ unread: number }>('POST', '/api/family/chat/read', { id });
 export const mute = (userId: string, hours: number, reason?: string) => api.apiRequest<{ until: string }>('POST', '/api/family/mute', { userId, hours, ...(reason ? { reason } : {}) });
+
+/** A Rütbe arması as GET /api/family/rank-emblems has it for me: whether my Rütbe opens it, else from which tier. */
+export type RankEmblem = { id: string; name: string; fromName: string | null; unlocked: boolean };
+/** The Rütbe armaları section: my right's status (rank-core's names), from which tier it opens, each emblem. */
+export type RankEmblems = { status: string; available: boolean; requiredRankName: string | null; emblems: RankEmblem[] };
+/**
+ * GET /api/family/rank-emblems read defensively: null for an older server or a malformed answer (then the section
+ * hides); only the ids this app draws (`known`, data/family-look RANK_FAMILY_EMBLEMS), each once.
+ */
+export function parseRankEmblems(x: unknown, known: readonly string[]): RankEmblems | null {
+  const o = x && typeof x === 'object' && !Array.isArray(x) ? (x as Record<string, unknown>) : null;
+  if (!o || typeof o.status !== 'string' || !Array.isArray(o.emblems)) return null;
+  const seen = new Set<string>();
+  const emblems: RankEmblem[] = [];
+  for (const e of o.emblems) {
+    const r = e && typeof e === 'object' ? (e as Record<string, unknown>) : null;
+    const id = typeof r?.id === 'string' ? r.id : '';
+    if (!r || !known.includes(id) || seen.has(id)) continue;
+    seen.add(id);
+    emblems.push({ id, name: str(r.name, id), fromName: typeof r.fromName === 'string' && r.fromName ? r.fromName : null, unlocked: r.unlocked === true });
+  }
+  return { status: o.status, available: o.available === true, requiredRankName: typeof o.requiredRankName === 'string' && o.requiredRankName ? o.requiredRankName : null, emblems };
+}
+export const rankEmblems = (known: readonly string[]) => api.apiRequest<unknown>('GET', '/api/family/rank-emblems').then((r) => parseRankEmblems(r, known));
 export const unmute = (userId: string) => api.apiRequest<{ ok: true }>('POST', '/api/family/unmute', { userId });
 
 /** How the family may notify me, and whether my profile shows my family. */

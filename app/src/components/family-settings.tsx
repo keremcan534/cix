@@ -16,7 +16,7 @@ import { SCENES } from '@/components/fx/scenes';
 import { KeyboardAvoid } from '@/components/keyboard-avoid';
 import { Text, TextInput } from '@/components/text';
 import { Card, GradientButton, Header } from '@/components/ui';
-import { FAMILY_CATEGORIES, FAMILY_COLORS, FAMILY_EMBLEMS } from '@/data/family-look';
+import { FAMILY_CATEGORIES, FAMILY_COLORS, FAMILY_EMBLEMS, RANK_FAMILY_EMBLEMS } from '@/data/family-look';
 import { KABILE_ROUTES, KABILE_THEMES } from '@/data/kabile';
 import { INTERESTS } from '@/data/mock';
 import { showAlert } from '@/lib/alert';
@@ -32,6 +32,15 @@ const ACCESS: fam.FamilyAccess[] = ['open', 'approve', 'invite', 'closed'];
 const DAYS = [0, 7, 30, 90];
 const LEVELS = [0, 3, 5, 10, 20];
 const COVER = { width: 1280, height: 720 };
+const RANK_EMBLEM_IDS = RANK_FAMILY_EMBLEMS.map((e) => e.id);
+const toRankPage = () => router.push({ pathname: '/vip', params: { tab: 'noble' } });
+/** The words under Rütbe armaları for my right's status (the server's). */
+function rankEmblemHint(r: fam.RankEmblems): string {
+  if (r.available) return 'Rütben bu armaları ailen için açıyor. Rütben bitse de seçtiğin arma ailede kalır; değiştirene kadar.';
+  if (r.status === 'expired') return 'Rütbenin süresi bitti; yeni bir rütbe arması seçmek için rütbeni yenile. Ailenin taşıdığı arma kalır.';
+  if (r.status === 'suspended' || r.status === 'disabled') return 'Rütbe armaları şu an kullanılamıyor. Ailenin taşıdığı arma kalır.';
+  return r.requiredRankName ? `${r.requiredRankName} ve üzeri rütbelerde açılır.` : 'Rütbe armaları şu an hiçbir rütbede açık değil.';
+}
 const timeText = (iso: string) =>
   new Date(iso).toLocaleString('tr-TR', {
     day: 'numeric',
@@ -83,6 +92,12 @@ function SettingsBody({ d, setD, load, categories }: { d: fam.FamilyDetail; setD
     interests: f.interests,
   }));
   const [note, setNote] = useState(f.announcement);
+  // Rütbe armaları (Gelişmiş Aile arması): what my Rütbe opens, as the server answers (null: none to show).
+  const [rankArms, setRankArms] = useState<fam.RankEmblems | null>(null);
+  useEffect(() => {
+    if (!d.may.profile) return;
+    fam.rankEmblems(RANK_EMBLEM_IDS).then(setRankArms, () => setRankArms(null));
+  }, [d.may.profile]);
   const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -248,6 +263,40 @@ function SettingsBody({ d, setD, load, categories }: { d: fam.FamilyDetail; setD
                   </Pressable>
                 ))}
               </View>
+              {/* Rütbe armaları: shown once the right is built ("Yakında": nothing); locked ones say from which tier. */}
+              {rankArms && rankArms.status !== 'soon' && rankArms.emblems.length > 0 && (
+                <>
+                  <Text style={styles.label}>Rütbe armaları</Text>
+                  <Text style={styles.dim}>{rankEmblemHint(rankArms)}</Text>
+                  <View style={styles.chips}>
+                    {rankArms.emblems.map((e) => {
+                      const locked = !e.unlocked;
+                      const why = e.fromName ? `${e.fromName} ve üzeri rütbelerde açılır.` : rankEmblemHint(rankArms);
+                      return (
+                        <Pressable
+                          key={e.id}
+                          onPress={() =>
+                            locked ? showAlert(e.name, why, [{ text: 'Tamam', style: 'cancel' }, ...(e.fromName ? [{ text: 'Rütbeni Yükselt', onPress: toRankPage }] : [])]) : void save({ emblem: e.id })
+                          }
+                          style={[styles.pick, f.emblem === e.id && { borderColor: colors.primaryText }]}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: f.emblem === e.id, disabled: locked }}
+                          accessibilityLabel={`Rütbe arması: ${e.name}${locked ? `, ${why}` : ''}`}
+                        >
+                          <View style={locked && { opacity: 0.45 }}>
+                            <FamilyEmblem emblem={e.id} color={f.color} size={38} />
+                          </View>
+                          {locked && (
+                            <View style={styles.lock}>
+                              <Ionicons name="lock-closed" size={11} color="#fff" />
+                            </View>
+                          )}
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </>
+              )}
               <Text style={styles.label}>Renk</Text>
               <View style={styles.chips}>
                 {FAMILY_COLORS.map((c) => (
@@ -512,6 +561,7 @@ const useStyles = makeStyles(({ colors, semantic, surface }) => ({
   },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
   prefRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  lock: { position: 'absolute', right: 2, bottom: 2, width: 18, height: 18, borderRadius: 9, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center' },
   pick: {
     padding: 5,
     borderRadius: 12,
