@@ -1304,13 +1304,16 @@ export type ServerPrivacy = {
   globalHideName?: boolean;
   /** Gizlilik › "Sessiz ziyaret" (on at first): reads true only while I have the right. An older server doesn't say. */
   silentVisit?: boolean;
+  /** VIP ayrıcalıklarım: my VIP level's icon on my photo and its colored ring, for others (on at first). */
+  vipIcon?: boolean;
+  vipFrame?: boolean;
 };
 /** Otomatik mesaj's choices (server/api/auto-chat.mjs, saved with the privacy settings); lib/live/auto-chat reads them. */
 export type AutoChoices = { autoReceive?: boolean; autoOpener?: boolean; autoOpenerSeen?: boolean; autoSend?: boolean };
 export const updateAutoChoices = (patch: AutoChoices) => call<{ privacy: ServerPrivacy & AutoChoices }>('PATCH', '/api/me/privacy', patch);
 export const myPrivacy = () => call<{ privacy: ServerPrivacy }>('GET', '/api/me/privacy').then((r) => r.privacy);
 /** With the Gizlilik rights I have (`perks`, 26 Nov 2026; none from an older server). */
-export const myPrivacyAll = () => call<{ privacy: ServerPrivacy; perks?: unknown }>('GET', '/api/me/privacy');
+export const myPrivacyAll = () => call<{ privacy: ServerPrivacy; perks?: unknown; perkLevels?: unknown }>('GET', '/api/me/privacy');
 /** Changes some settings; the answer is all of them as the server has them now. */
 export const updatePrivacy = (patch: Partial<ServerPrivacy>) => call<{ privacy: ServerPrivacy }>('PATCH', '/api/me/privacy', patch).then((r) => r.privacy);
 // Ayarlar › Bildirimler on the account (server/api/notify-prefs.mjs); lib/notify-prefs parses the answers.

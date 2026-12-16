@@ -2,7 +2,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { demoPrivacyPerks, perksFromServer, privacyShown } from '@/lib/privacy-perks';
+import { demoPrivacyPerks, lockLine, perkLevelsFromServer, perksFromServer, privacyShown } from '@/lib/privacy-perks';
 
 describe('Gizlilik: VIP ve Rütbe ayrıcalığı', () => {
   test('normal kullanıcı hiçbirini görmez', () => {
@@ -26,6 +26,24 @@ describe('Gizlilik: VIP ve Rütbe ayrıcalığı', () => {
     assert.equal(privacyShown(demoPrivacyPerks(0, 3), 'silentVisit'), true);
     assert.equal(privacyShown(perksFromServer(['silent_visit']), 'silentVisit'), true);
     assert.equal(privacyShown(undefined, 'silentVisit'), false, 'eski sunucu bu ayarı tanımaz');
+  });
+
+  test('VIP ikonu ve çerçevesi VIP 1 ile açılır, Rütbe vermez (onun kendi düğmeleri var)', () => {
+    assert.equal(privacyShown(demoPrivacyPerks(1, 0), 'vipIcon'), true);
+    assert.equal(privacyShown(demoPrivacyPerks(1, 0), 'vipFrame'), true);
+    assert.equal(privacyShown(demoPrivacyPerks(0, 5), 'vipIcon'), false, 'Dük ama VIP değil');
+    assert.equal(privacyShown(undefined, 'vipFrame'), false, 'eski sunucu tanımaz');
+  });
+
+  test('kilit satırı sunucunun seviyesini yazar; bozuk cevapta varsayılan kalır', () => {
+    const levels = perkLevelsFromServer({ silent_visit: { vip: 5, noble: 2 }, badge: { vip: 2, noble: null }, frame: 'bozuk' });
+    assert.deepEqual(levels.silent_visit, { vip: 5, noble: 2 });
+    assert.deepEqual(levels.frame, { vip: 1, noble: null });
+    const name = (t: number) => ['', 'Şövalye', 'Vikont', 'Kont'][t];
+    assert.equal(lockLine(levels.silent_visit, name), 'VIP 5 ya da Vikont ile açılır');
+    assert.equal(lockLine(levels.badge, name), 'VIP 2 ile açılır');
+    assert.equal(lockLine({ vip: null, noble: null }, name), 'Şu an kapalı');
+    assert.deepEqual(perkLevelsFromServer(null).silent_visit, { vip: 7, noble: 3 });
   });
 
   test('sunucu söylemezse (eski sunucu) hepsi görünür; henüz okunmadıysa hiçbiri', () => {

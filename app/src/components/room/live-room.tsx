@@ -100,7 +100,7 @@ import { FitStage } from '@/components/room/fit-stage';
 import { bondGiftRefused, useRoomBonds } from '@/components/room/room-bonds';
 import { BOND_KINDS, bondTint, bubbleBondOf, jointEntries, roomBondKey, type BondKind, type JointState, type RoomBond } from '@/data/bonds';
 import { liveRequestBond } from '@/lib/live/bonds';
-import { Avatar } from '@/components/ui';
+import { Avatar, vipShown } from '@/components/ui';
 import { AGENCIES } from '@/data/agency';
 import { COSMETICS, MUSIC_CATALOG, STANDARD_EMOJI, cosmeticById, djCapacity, micCapacity, roomIdText, roomLevel, type RoomTheme, type Track } from '@/data/catalog';
 import { FAMILIES, INCOMING_GIFT_POOL, vipTier } from '@/data/economy';
@@ -4115,6 +4115,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         // Someone else on the crowned mic: no crown or gold frame on them (components/room/parts Seat).
         crown={host && (!uid || uid === hostId)}
         vipLevel={uid === 'me' ? vipLevel : (uid ? (lookFor(uid)?.vipLevel ?? 0) : 0)}
+        {...vipShown(uid === 'me' ? settings : uid ? lookFor(uid) : undefined)}
         frameId={uid === 'me' ? myFrame : uid ? (lookFor(uid)?.frame ?? undefined) : undefined}
         talkers={talkers}
         muted={uid === 'me' ? !sending : !!uid && peersMicOff.has(uid)}

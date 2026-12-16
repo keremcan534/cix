@@ -132,6 +132,9 @@ const writer = (x, looks) => ({
   gender: x.gender ?? null,
   age: x.birth_date ? ageOf(x.birth_date) : null,
   vipLevel: looks?.vipLevel ?? 0,
+  // The VIP icon and ring they turned off (economy.mjs looksOf); none when shown.
+  ...(looks?.vipIcon === false && { vipIcon: false }),
+  ...(looks?.vipFrame === false && { vipFrame: false }),
   frame: looks?.frame ?? null,
 });
 

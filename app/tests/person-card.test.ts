@@ -48,6 +48,8 @@ describe('Kişi kartı: ID, madalya, görünüş ve ülke', () => {
     assert.deepEqual(cardLookOf({ frame: 'fr-rose', vipLevel: 7, specialId: 'id-777', entry: 'en-x', noble: null }), { ...none, frame: 'fr-rose', vipLevel: 7, specialId: 'id-777', entry: 'en-x' });
     // The entry box's part: their entry, ride and noble rank, as GET /api/looks has them (economy.mjs looksOf).
     assert.deepEqual(cardLookOf({ frame: null, entry: 'en-dragon', ride: 'rd-sport', noble: 2, vipLevel: 6, bubble: 'bb-x' }), { ...none, vipLevel: 6, entry: 'en-dragon', ride: 'rd-sport', noble: 2 });
+    // VIP ayrıcalıklarım: an icon or ring turned off travels only as false; anything else is not kept.
+    assert.deepEqual(cardLookOf({ vipLevel: 4, vipIcon: false, vipFrame: 'hayır' }), { ...none, vipLevel: 4, vipIcon: false });
     assert.deepEqual(cardLookOf({ frame: null, vipLevel: 0, specialId: null }), none);
     assert.deepEqual(cardLookOf({ frame: 5, vipLevel: 'çok', specialId: {}, entry: 7, ride: '', noble: 'dük' }), none);
     assert.deepEqual(cardLookOf({ vipLevel: -3, noble: -1 }), none);

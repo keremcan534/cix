@@ -248,8 +248,9 @@ const viewOf = (p, rule, member, prefs, used) => {
   const from = minTierOf(rule);
   return {
     key: p.key,
-    displayName: p.name,
-    description: p.description,
+    // The switch's own words where the right has them (Rütbemi göster).
+    displayName: p.switchName ?? p.name,
+    description: p.switchDescription ?? p.description,
     category: p.category,
     requiredRank: from,
     requiredRankName: tierName(from),

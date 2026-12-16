@@ -135,8 +135,8 @@ export function demoRank(tier: number, prefs: Record<string, boolean>): MyRank {
       const status: RankStatus = !p.built ? 'soon' : !has ? 'rank_required' : p.toggle && prefs[p.key] === false ? 'off' : 'available';
       return {
         key: p.key,
-        displayName: p.name,
-        description: p.description,
+        displayName: p.switchName ?? p.name,
+        description: p.switchDescription ?? p.description,
         category: p.category,
         requiredRank: p.from,
         status,

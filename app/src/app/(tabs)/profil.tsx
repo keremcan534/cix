@@ -8,7 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useMyFrame } from '@/components/rank/use-rank-look';
 import { Text } from '@/components/text';
 import { AffiliationPills, GenderChip } from '@/components/profile-badges';
-import { FramedAvatar, LevelChips, VerifiedBadge } from '@/components/ui';
+import { FramedAvatar, LevelChips, VerifiedBadge, vipShown } from '@/components/ui';
 import { cosmeticById, roomCode, roomIdText, roomLevel } from '@/data/catalog';
 import { VisitorsSheet, useProfileVisitors } from '@/components/visitors-sheet';
 import { FollowListSheet, MY_LISTS } from '@/components/follow-list-sheet';
@@ -71,7 +71,7 @@ const SUPPORT: Item[] = [
 
 export default function ProfileScreen() {
   const myFrame = useMyFrame();
-  const { coins, isHost, following, blocked, me, logout, vipLevel, equipped, wealthLevel, charmLevel, agencyId, agencyRole, myRoom, svipLevel, nobleTier, inventory, vipDays } = useApp();
+  const { coins, isHost, following, blocked, me, logout, vipLevel, equipped, wealthLevel, charmLevel, agencyId, agencyRole, myRoom, svipLevel, nobleTier, inventory, vipDays, settings } = useApp();
   const { colors, semantic, dark, tone } = useTheme();
   const styles = useStyles();
   const specialId = cosmeticById(equipped.specialId);
@@ -189,7 +189,7 @@ export default function ProfileScreen() {
         )}
         <View style={styles.top}>
           <Pressable onPress={() => router.push('/kullanici/me')} accessibilityLabel="Profilim">
-            <FramedAvatar uri={me.avatar} size={78} vipLevel={vipLevel} frameId={myFrame} artScale={1.4} markUid="me" />
+            <FramedAvatar uri={me.avatar} size={78} vipLevel={vipLevel} frameId={myFrame} artScale={1.4} markUid="me" {...vipShown(settings)} />
           </Pressable>
           <View style={{ flex: 1, gap: 5 }}>
             <View style={styles.nameRow}>

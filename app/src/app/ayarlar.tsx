@@ -17,8 +17,8 @@ import { IS_DEMO } from '@/lib/build';
 import { openLegal } from '@/lib/legal';
 import { liveMode } from '@/lib/live';
 import { confirmDeleteLiveAccount, liveSignOut } from '@/lib/live/account';
-import { useLivePrivacy, usePrivacyPerks, usePrivacySetter, type PrivacyKey } from '@/lib/live/privacy';
-import { privacyShown } from '@/lib/privacy-perks';
+import { useLivePrivacy, usePerkChoice, usePrivacyPerks, usePrivacySetter, type PrivacyKey } from '@/lib/live/privacy';
+import { privacyShown, type OnChoice } from '@/lib/privacy-perks';
 import { useEventReminderSetting } from '@/lib/live/event-reminders';
 import { useNotifySetter } from '@/lib/live/notify-prefs';
 import { SNOOZE_HOURS, type NotifySwitch } from '@/lib/notify-prefs';
@@ -45,6 +45,16 @@ function PrivacyToggle({ k, invert, ...row }: { k: BoolKey & PrivacyKey; title: 
   const { settings } = useApp();
   const setPrivacy = usePrivacySetter();
   return <ListSwitch {...row} value={invert ? !settings[k] : settings[k]} onChange={(v) => setPrivacy(k, invert ? !v : v)} />;
+}
+
+/**
+ * A VIP ayrıcalıklarım switch (owners, 16 Dec 2026): a right that works on its own, on at first; without the right it
+ * shows locked with where it opens (the server's Seviye ayarları), never on.
+ */
+function PerkToggle({ k, title, subtitle, icon }: { k: OnChoice; title: string; subtitle: string; icon: IconName }) {
+  const c = usePerkChoice(k);
+  if (!c.shown) return null;
+  return <ListSwitch icon={icon} title={title} subtitle={c.open ? subtitle : `${subtitle}\n🔒 ${c.lock}`} value={c.value} disabled={!c.open} onChange={c.set} />;
 }
 
 // Each switch is a push category on the server in a live build (server/api/notify-prefs.mjs PUSH_CATEGORY; lib/live/
@@ -100,8 +110,11 @@ export default function SettingsScreen() {
   const [licenses, setLicenses] = useState(false);
   // Gizlilik is a VIP / Rütbe right: each choice shows only with its right (lib/privacy-perks).
   const privacyPerks = usePrivacyPerks();
+  // VIP ayrıcalıklarım: once my rights are read, from a server that keeps these choices.
+  const vipRows = usePerkChoice('silentVisit').shown;
   const may = (k: Parameters<typeof privacyShown>[1]) => privacyShown(privacyPerks, k);
-  const anyPrivacy = (['profilePublic', 'showOnline', 'showLastSeen', 'showCurrentRoom', 'profileMarks', 'globalHideName', 'silentVisit'] as const).some(may);
+  const anyPrivacy = (['profilePublic', 'showOnline', 'showLastSeen', 'showCurrentRoom', 'profileMarks', 'globalHideName'] as const).some(may);
+
   // Live mode: the account's e-mail and checked number (the ways the server has on, lib/remote-config).
   const { email, phoneVerified } = useApp();
   const { signIn, verify } = useRemoteConfig();
@@ -210,8 +223,6 @@ export default function SettingsScreen() {
           />}
           {/* Global hediye (server/api/global-gifts.mjs): a gift I send or get is announced in every room of the country. */}
           {may('globalHideName') && <PrivacyToggle k="globalHideName" icon="earth-outline" title="Adım genel duyurularda görünmesin" subtitle="Global hediyelerde adın ve fotoğrafın yerine “Bir kullanıcı” yazar, odanın adı da yazmaz." />}
-          {/* Sessiz ziyaret (server/api/social.mjs recordVisit): on at first; off, my visits show like anyone's. */}
-          {may('silentVisit') && <PrivacyToggle k="silentVisit" icon="footsteps-outline" title="Sessiz ziyaret" subtitle="Açıkken profillere girdiğinde ziyaretçilerde görünmezsin, bildirim gitmez." />}
           {!live && (
             <>
               <Toggle k="cityDiscovery" icon="location-outline" title="Aynı şehirde keşfedilebilir ol" subtitle="Yalnız şehir kullanılır." />
@@ -234,6 +245,17 @@ export default function SettingsScreen() {
               chevron={false}
             />
           )}
+        </ListGroup>
+        )}
+
+        {/* VIP ayrıcalıklarım (owners, 16 Dec 2026): VIP rights that worked on their own, each now a switch, on at first
+            (server/api/privacy.mjs ON_PERKS). Locked rows say where they open. Rütbe's own switches stay in Rütbe
+            Ayrıcalıklarım; Sessiz ziyaret shows there too (one setting). Each row hides itself until it is known. */}
+        {vipRows && (
+        <ListGroup label="VIP ayrıcalıklarım" footer={live ? 'Hepsi açık başlar. Hesabında saklanır, başka telefonda da geçerlidir.' : undefined}>
+          <PerkToggle k="silentVisit" icon="footsteps-outline" title="Sessiz ziyaret" subtitle="Açıkken profillere girdiğinde ziyaretçilerde görünmezsin, bildirim gitmez." />
+          <PerkToggle k="vipIcon" icon="diamond-outline" title="VIP ikonumu göster" subtitle="Profil fotoğrafının köşesindeki VIP ikonu. Kapatınca başkaları görmez; VIP seviyen yine görünür." />
+          <PerkToggle k="vipFrame" icon="ellipse-outline" title="VIP çerçevemi göster" subtitle="Fotoğrafının çevresindeki renkli VIP halkası. Çantam'dan taktığın çerçeve bundan etkilenmez." />
         </ListGroup>
         )}
 

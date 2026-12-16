@@ -31,7 +31,7 @@ describe('Gizlilik: VIP ve Rütbe ayrıcalığı', () => {
     const points = (await vipPoints(4)) ?? 1e9;
     await q('UPDATE users SET svip_xp = $2 WHERE id = $1', [u.user.id, points]);
     const vip = await ok(call('GET', '/api/me/privacy', null, u.session), 'VIP 4');
-    assert.deepEqual(new Set(vip.perks), new Set(['privacy_room', 'privacy_global', 'privacy_online']));
+    assert.deepEqual(new Set(vip.perks), new Set(['privacy_room', 'privacy_global', 'privacy_online', 'badge', 'frame']));
     await ok(call('PATCH', '/api/me/privacy', { showCurrentRoom: false, showOnline: false, globalHideName: true }, u.session), 'VIP ile');
     assert.equal((await call('PATCH', '/api/me/privacy', { profilePublic: false }, u.session))[0], 403, 'VIP 6 ayrıcalığı');
 
@@ -63,5 +63,49 @@ describe('Gizlilik: VIP ve Rütbe ayrıcalığı', () => {
     assert.equal((await q('SELECT count(*)::int AS n FROM privacy_settings WHERE user_id = $1 AND NOT silent_visit', [u.user.id]))[0].n, 0, 'düşüşte sıfırlandı');
     await q('UPDATE users SET svip_xp = $2 WHERE id = $1', [u.user.id, points]);
     assert.equal((await ok(call('GET', '/api/me/privacy', null, u.session), 'geri gelince')).privacy.silentVisit, true);
+  });
+
+  test('VIP ikonu ve VIP çerçevesi: açık başlar; VIP kapatabilir ve başkaları görmez; VIP olmayan açamaz; düşünce açığa döner', async () => {
+    const u = await signUp('Vip Görünüş');
+    const viewer = await signUp('Bakan Göz');
+    const looks = async () => (await ok(call('GET', `/api/looks?ids=${u.user.id}`, null, viewer.session), 'görünüş')).looks[u.user.id];
+    const none = await ok(call('GET', '/api/me/privacy', null, u.session), 'okuma');
+    assert.deepEqual([none.privacy.vipIcon, none.privacy.vipFrame], [true, true], 'açık başlar');
+    assert.deepEqual(none.perkLevels.badge, { vip: 1, noble: null }, 'yalnız VIP verir');
+    assert.deepEqual(none.perkLevels.frame, { vip: 1, noble: null });
+    const [st, j] = await call('PATCH', '/api/me/privacy', { vipFrame: true }, u.session);
+    assert.deepEqual([st, j.code, j.perk], [403, 'privacy_perk', 'frame']);
+    assert.match(j.error, /VIP çerçevesi VIP 1 ayrıcalığıdır/);
+    const before = await looks();
+    assert.ok(!('vipIcon' in before) && !('vipFrame' in before), 'açıkken alan gitmez (eski uygulama bir şey görmez)');
+
+    await q('UPDATE users SET svip_xp = $2 WHERE id = $1', [u.user.id, (await vipPoints(3)) ?? 1e9]);
+    const vip = await ok(call('GET', '/api/me/privacy', null, u.session), 'VIP 3');
+    assert.ok(vip.perks.includes('badge') && vip.perks.includes('frame'));
+    const off = await ok(call('PATCH', '/api/me/privacy', { vipIcon: false }, u.session), 'ikonu kapat');
+    assert.deepEqual([off.privacy.vipIcon, off.privacy.vipFrame], [false, true]);
+    let l = await looks();
+    assert.equal(l.vipIcon, false, 'başkaları ikonu görmez');
+    assert.ok(!('vipFrame' in l));
+    assert.ok(l.vipLevel >= 3, 'seviye yine görünür');
+    await ok(call('PATCH', '/api/me/privacy', { vipFrame: false, vipIcon: true }, u.session), 'çerçeveyi kapat, ikonu aç');
+    l = await looks();
+    assert.deepEqual([l.vipIcon, l.vipFrame], [undefined, false]);
+
+    // VIP gone: the choice goes back to the default.
+    await q('UPDATE users SET svip_xp = 0 WHERE id = $1', [u.user.id]);
+    const back = (await ok(call('GET', '/api/me/privacy', null, u.session), 'düşünce')).privacy;
+    assert.deepEqual([back.vipIcon, back.vipFrame], [true, true]);
+    assert.ok(!('vipFrame' in (await looks())));
+  });
+
+  test('Rütbe Ayrıcalıklarım: rozet düğmesinin adı ne kapattığını söyler; Rütbe sayfası hakkın adını korur', async () => {
+    const u = await signUp('Rütbe Metin');
+    const mine = await ok(call('GET', '/api/ranks/me/privileges', null, u.session), 'rütbe ayrıcalıklarım');
+    const badge = (mine.privileges ?? mine).find((p) => p.key === 'RANK_BADGE');
+    assert.equal(badge.displayName, 'Rütbemi göster');
+    assert.match(badge.description, /rozetin, çerçeven, balonun, giriş efektin, ad stilin gizlenir ve Rütbeliler listesinde görünmezsin/);
+    const matrix = await ok(call('GET', '/api/ranks/privilege-matrix', null, u.session), 'rütbe sayfası');
+    assert.equal(matrix.privileges.find((p) => p.key === 'RANK_BADGE').displayName, 'Rütbe rozeti');
   });
 });

@@ -62,6 +62,8 @@ function SeatView({
   host,
   crown = host,
   vipLevel,
+  noVipIcon,
+  noVipFrame,
   frameId,
   talkers,
   muted,
@@ -108,6 +110,9 @@ function SeatView({
    */
   crown?: boolean;
   vipLevel: number;
+  /** Their VIP icon / ring turned off (components/ui vipShown): plain values, so the seat compares them cheaply. */
+  noVipIcon?: boolean;
+  noVipFrame?: boolean;
   frameId?: string;
   /** Who talks in the room now (lib/live/talkers): the seat follows its own person; none: never talking. */
   talkers?: Talkers;
@@ -262,7 +267,7 @@ function SeatView({
               frame's wearer has it inside the frame's hole instead (`rim`). */}
           {speaking && !pictured && <VoiceWave wave={wave} size={size} color={voice} level={level} still={still} reach={ringReach(size, room)} glow={glowReach(size, room)} />}
           {user && !mini && (vipLevel > 0 || frameId) ? (
-            <FramedAvatar uri={user.avatar} size={size} vipLevel={vipLevel} frameId={frameId} room={room} markUid={userId ?? undefined} rim={rim} />
+            <FramedAvatar uri={user.avatar} size={size} vipLevel={vipLevel} frameId={frameId} room={room} markUid={userId ?? undefined} noVipIcon={noVipIcon} noVipFrame={noVipFrame} rim={rim} />
           ) : user ? (
             <>
               <Photo uri={user.avatar} kind="face" style={{ width: size, height: size, borderRadius: size / 2 }} />

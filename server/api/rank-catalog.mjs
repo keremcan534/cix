@@ -28,7 +28,10 @@ export const FEE_HELP = 'Ek jeton ücreti sahiplerin kararıyla açılır; o gü
  */
 export const PRIVILEGE_LIST = [
   // Kimlik ve Prestij
-  { key: 'RANK_BADGE', name: 'Rütbe rozeti', description: 'Adının yanında rütbe rozetin: profil, oda, mesajlar, sıralamalar.', category: 'identity', quotaType: 'none', defaults: on(1), status: 'ready', toggle: true, merge: 'UNION', route: 'rank.badge', linked: 'badge' },
+  { key: 'RANK_BADGE', name: 'Rütbe rozeti', description: 'Adının yanında rütbe rozetin: profil, oda, mesajlar, sıralamalar.', category: 'identity', quotaType: 'none', defaults: on(1), status: 'ready', toggle: true, merge: 'UNION', route: 'rank.badge', linked: 'badge',
+    // Rütbe Ayrıcalıklarım's switch (owners, 16 Dec 2026): off hides all of my Rütbe (rank-privileges.mjs rankLookOf),
+    // so its words say so; the Rütbe page and the panel keep the right's own name.
+    switchName: 'Rütbemi göster', switchDescription: 'Kapatınca rozetin, çerçeven, balonun, giriş efektin, ad stilin gizlenir ve Rütbeliler listesinde görünmezsin.' },
   { key: 'RANK_AVATAR_FRAME', name: 'Özel profil çerçevesi', description: 'Rütbene özel profil çerçevesi; önizle, tak, çıkar.', category: 'identity', quotaType: 'none', defaults: on(1), status: 'ready', toggle: true, merge: 'EXCLUSIVE', route: 'rank.frame', linked: 'frame' },
   { key: 'RANK_USERNAME_STYLE', name: 'Özel kullanıcı adı stili', description: 'Renkli, altın tonlu ya da gradyan kullanıcı adı.', category: 'identity', quotaType: 'none', defaults: on(1), status: 'ready', toggle: true, merge: 'EXCLUSIVE', route: 'rank.name_style' },
   { key: 'RANK_PROFILE_CARD', name: 'Özel profil kartı', description: 'Odada açılan kartında rütbe tasarımı.', category: 'identity', quotaType: 'none', defaults: on(1), status: 'ready', toggle: true, merge: 'EXCLUSIVE', route: 'rank.profile_card' },

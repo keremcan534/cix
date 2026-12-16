@@ -89,6 +89,9 @@ describe('Gizlilik ayarları', () => {
       globalHideName: false,
       // Sessiz ziyaret (social.mjs): on at first; it bites only with its right (every right is open in these tests).
       silentVisit: true,
+      // VIP ikonu and VIP çerçevesi (economy.mjs looksOf): shown at first.
+      vipIcon: true,
+      vipFrame: true,
     });
     const p = await setPrivacy(a.session, { showOnline: false, dmFrom: 'mutual' });
     assert.equal(p.showOnline, false);

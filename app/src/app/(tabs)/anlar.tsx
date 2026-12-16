@@ -13,7 +13,7 @@ import { ActionSheet, type SheetOption } from '@/components/ActionSheet';
 import { Art } from '@/components/Art';
 import { ContactNote } from '@/components/contact-note';
 import { useReport } from '@/components/report-sheet';
-import { FramedAvatar, GradientButton, StateIcon, VerifiedBadge } from '@/components/ui';
+import { FramedAvatar, GradientButton, StateIcon, VerifiedBadge, vipShown } from '@/components/ui';
 import { ProfileGiftSheet } from '@/components/profile-gift-sheet';
 import { ShareFab, useFabCollapse } from '@/components/share-fab';
 import { useGiftStage } from '@/components/fx/gift-stage';
@@ -136,6 +136,7 @@ function DemoMoments() {
               author={author}
               isMe={isMe}
               svip={isMe ? vipLevel : (AUTHOR_SVIP[author.id] ?? 0)}
+              vipLook={isMe ? settings : undefined}
               frameId={isMe ? myFrame : undefined}
               showDistance={settings.cityDiscovery}
               liked={liked.has(item.id)}
@@ -504,6 +505,7 @@ function LiveMoments() {
               author={author}
               isMe={isMe}
               svip={item.author.vipLevel}
+              vipLook={isMe ? settings : item.author}
               frameId={item.author.frame ?? undefined}
               showDistance={settings.cityDiscovery}
               distanceText={cityDistanceText(item.author.distance)}
@@ -709,6 +711,7 @@ function MomentCard({
   author,
   isMe,
   svip,
+  vipLook,
   frameId,
   showDistance,
   distanceText,
@@ -728,6 +731,8 @@ function MomentCard({
   author: User;
   isMe: boolean;
   svip: number;
+  /** Whether their VIP icon and ring show (their look, or my settings): components/ui vipShown. */
+  vipLook?: { vipIcon?: boolean; vipFrame?: boolean };
   frameId?: string;
   showDistance: boolean;
   /** A live build's distance by city ("Aynı şehir", "350 km"; null: none to show); the demo's sample one without it. */
@@ -760,7 +765,7 @@ function MomentCard({
         {/* Every post's photo sits in the same column, and an illustrated frame stays inside it: it never reaches the
             screen's edge or the name, and the names of framed and plain posts line up. */}
         <Pressable onPress={openProfile} style={styles.avatarCol}>
-          <FramedAvatar uri={author.avatar} size={50} vipLevel={svip} frameId={frameId} online={!svip && author.online} artScale={AVATAR_COL / 50} />
+          <FramedAvatar uri={author.avatar} size={50} vipLevel={svip} frameId={frameId} online={!svip && author.online} artScale={AVATAR_COL / 50} {...vipShown(vipLook)} />
           {svip > 0 && (
             <LinearGradient colors={['#F0468E', '#FF6576']} style={styles.svipTag}>
               <Text style={styles.svipText}>VIP {svip}</Text>

@@ -97,6 +97,9 @@ export type Settings = {
   globalHideName: boolean;
   /** Gizlilik › "Sessiz ziyaret" (VIP 7 / Rütbe right; kept on the server in a live build): on at first. */
   silentVisit: boolean;
+  /** VIP ayrıcalıklarım: my VIP icon and ring show on my photo (on at first; kept on the server in a live build). */
+  vipIcon: boolean;
+  vipFrame: boolean;
   profilePublic: boolean;
   notifySocial: boolean;
   notifyFinance: boolean;
@@ -567,6 +570,8 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
       marksFrom: 'following',
       globalHideName: false,
       silentVisit: true,
+      vipIcon: true,
+      vipFrame: true,
       profilePublic: true,
       notifySocial: true,
       notifyFinance: true,
