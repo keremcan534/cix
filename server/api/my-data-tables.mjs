@@ -46,6 +46,8 @@ export const NOT_EXPORTED = {
   sanction_audit_logs: 'staff action log of sanctions',
   moderation_evidence: 'staff evidence for a decision',
   report_messages: 'staff evidence for a report: the copy of a direct message its recipient reported (the sender’s own messages are in messages)',
+  report_lines: 'staff evidence for a report: a room chat line as the reporter’s phone showed it',
+  ad_alerts: 'staff warnings: a reported chat line found to be another app’s ad (ad-reports.mjs)',
   device_bans: 'device recognition for bans',
   evasion_alerts: 'staff warnings: an account signed in on the phone of a sanctioned one (ceza kaçağı şüphesi)',
   device_signup_refusals: 'staff record of new accounts refused on a phone that already had one (support finds the person by the time)',

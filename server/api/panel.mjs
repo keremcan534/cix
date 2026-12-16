@@ -407,6 +407,7 @@ export const PANEL_ROUTES = new Set([
   'GET /api/admin/appeals',
   // One appeal with the sanction's trigger, policy and the person's history (the panel's Karar ver).
   'GET /api/admin/appeals/detail',
+  'GET /api/admin/ad-alerts',
   'POST /api/admin/appeals/decide',
   'POST /api/admin/sanction-policies',
   'GET /api/admin/sanction-permissions',

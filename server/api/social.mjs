@@ -25,6 +25,7 @@ import { assertRecentSignIn, withSignIn } from './auth.mjs';
 import { notify } from './push.mjs';
 import { line } from './live-line.mjs';
 import { autoFromReports } from './sanctions.mjs';
+import { adReport } from './ad-reports.mjs';
 import { announceLook, looksOf, revokeAllForDelete } from './economy.mjs';
 import { hasPerk } from './levels.mjs';
 import { privilegeOf, rankTierOf } from './rank-privileges.mjs';
@@ -62,6 +63,21 @@ const REPORT_TARGETS = {
   comment: { shape: TARGET_NUM, sql: 'SELECT 1 FROM moment_comments WHERE id = $1::bigint', what: 'yorum' },
   family: { shape: TARGET_NUM, sql: 'SELECT 1 FROM families WHERE id = $1::bigint', what: 'aile' },
 };
+/**
+ * The room chat line a report of a person carries (the app's Mesajı şikâyet et, owners 16 Dec 2026):
+ * `line: { text, room?, at? }`, text as the line showed it (1–500 characters), the room's id and when the line came.
+ * Only with a report of a person; null when there is none.
+ */
+function lineOf(b) {
+  if (b.line === undefined || b.line === null) return null;
+  if (b.type !== 'user' || typeof b.line !== 'object' || Array.isArray(b.line)) throw new HttpError(400, 'Geçersiz satır');
+  const lineText = text(b.line.text, 1, 500, 'Satır');
+  if (b.line.room !== undefined && b.line.room !== null && !(typeof b.line.room === 'string' && UUID.test(b.line.room))) throw new HttpError(400, 'Geçersiz oda');
+  // When the line came, as the phone saw it: only a time of the last day (a wrong clock is left out, not refused).
+  const at = typeof b.line.at === 'string' ? new Date(b.line.at) : null;
+  const fair = at && Number.isFinite(at.getTime()) && at.getTime() > Date.now() - 86_400_000 && at.getTime() < Date.now() + 300_000;
+  return { text: lineText, room: b.line.room ?? null, at: fair ? at.toISOString() : null };
+}
 /** Reports one person may send: a minute's (repeats too), and new ones in 24 hours (any status; a repeat isn't new). */
 const REPORTS_PER_MINUTE = 10;
 const REPORTS_PER_DAY = 30;
@@ -753,6 +769,7 @@ export const socialRoutes = {
     if (typeof b.id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(b.id)) throw new HttpError(400, 'Geçersiz hedef');
     const reason = text(b.reason, 1, 60, 'Sebep');
     const note = b.note === undefined ? '' : text(b.note, 0, 500, 'Not');
+    const said = lineOf(b);
     const target = REPORT_TARGETS[b.type];
     if (!target.shape.test(b.id) || !(await db.query(target.sql, [b.id])).rowCount) {
       throw new HttpError(404, `Şikâyet ettiğin ${target.what} bulunamadı, silinmiş olabilir. Sayfayı yenileyip tekrar dene.`);
@@ -780,15 +797,32 @@ export const socialRoutes = {
     // (admin.mjs), whatever later happens to the message (an account deletion erases it). Someone it wasn't sent to
     // copies nothing: a report doesn't open other people's chats to staff.
     let sender = null;
+    let copied = null;
     if (b.type === 'message' && /^\d{1,18}$/.test(b.id)) {
       const copy = await db.query(
         `INSERT INTO report_messages (report_id, message_id, sender, recipient, body, image_url, sent_at)
          SELECT $1, m.id, m.sender, m.recipient, m.body, m.image_url, m.created_at FROM messages m WHERE m.id = $2 AND m.recipient = $3
-         ON CONFLICT (report_id) DO NOTHING RETURNING sender`,
+         ON CONFLICT (report_id) DO NOTHING RETURNING sender, body`,
         [r.rows[0].id, b.id, me.id],
       );
       sender = copy.rows[0]?.sender ?? null;
+      copied = copy.rows[0]?.body ?? null;
     }
+    // A room chat line (Mesajı şikâyet et, owners 16 Dec 2026): kept with the report as the reporter's phone showed it
+    // (room chat isn't stored here); a repeat of the open report keeps the newer line. A room that is gone is left out.
+    let room = null;
+    if (said && b.id !== me.id) {
+      room = said.room && (await db.query('SELECT 1 FROM rooms WHERE id = $1', [said.room])).rowCount ? said.room : null;
+      await db.query(
+        `INSERT INTO report_lines (report_id, sender, room_id, body, said_at) VALUES ($1,$2,$3,$4,$5)
+         ON CONFLICT (report_id) DO UPDATE SET room_id = EXCLUDED.room_id, body = EXCLUDED.body, said_at = EXCLUDED.said_at, copied_at = now()`,
+        [r.rows[0].id, b.id, room, said.text, said.at],
+      );
+    }
+    // Another app's ad in the reported line (ad-reports.mjs): a warning for staff, and the sender muted at once for a
+    // direct message (the server's own copy) or once enough people reported their room lines. Never fails the report.
+    const ad = sender ? { place: 'dm', sender, body: copied } : said && b.id !== me.id ? { place: 'room', sender: b.id, body: said.text, roomId: room } : null;
+    if (ad) await adReport({ reportId: r.rows[0].id, reporter: me.id, ...ad }).catch((e) => console.error('ad report', e.message));
     // Many people reporting one account (or messages it sent): the category's policy step (sanctions.mjs). Never fails the report.
     const accused = b.type === 'user' && b.id !== me.id ? b.id : sender;
     if (accused) await autoFromReports(accused, reason).catch((e) => console.error('auto sanction', e.message));

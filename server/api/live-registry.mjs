@@ -103,6 +103,12 @@ const siteOf = (v) => {
 
 /** The room entry notice as the app had it compiled (app/src/components/room/live-room.tsx, 28 Nov 2026). */
 export const ROOM_RULES_NOTICE = 'Müstehcen, şiddet içeren ve yasa dışı içerik yasak. Görürsen kişinin kartından şikâyet et.';
+/**
+ * Reklam şikâyeti (ad-reports.mjs, owners 16 Dec 2026): what makes a reported chat line "another app's ad", beside the
+ * contact filter. Words and phrases, comma separated; the owners add the other apps' names in the panel. The default
+ * names no app: only the ways people invite others elsewhere.
+ */
+export const AD_TERMS = 'uygulamaya gel, uygulamasına gel, uygulamaya gelin, uygulamayı indir, uygulamasını indir, uygulamayı yükle, davet kodu, referans kodu, davet linki, play store, app store, apk, başka uygulama, bizim uygulama';
 /** Words of chance play the new app must never get from the server (test/app-words.test.mjs has the full list). */
 const STORE_WORDS = /casino|kasino|jackpot|lucky|kumar|bahis|rulet|poker|piyango|gambl|wager|lottery|şanslı|oyun salonu|rüzgâr gülü|pachinko|bilye/iu;
 
@@ -113,6 +119,7 @@ export function defaultsOf(e = process.env) {
     features_off: [],
     test_ids: '',
     room_rules_notice: ROOM_RULES_NOTICE,
+    ad_terms: AD_TERMS,
     notice: cfg.notice,
     min_version: cfg.minVersion,
     // The deploy writes ADMIN_SITE (server.yml) once the finance panel it put up has all of Yönetim's pages.
@@ -1358,6 +1365,31 @@ export const REGISTRY = {
     big: () => false,
     impact: (before, after) => `Odaya girişte şu uyarı görünür: "${after}"`,
   },
+  ad_terms: {
+    field: 'adTerms',
+    group: 'Reklam şikâyeti',
+    label: 'Reklam sayılan kelimeler',
+    help: 'Şikâyet edilen sohbet satırında bunlardan biri geçerse (ya da iletişim filtresine takılırsa) satır reklam sayılır: özel mesajda gönderen hemen susturulur, odada 10 dakika içinde iki farklı kişi şikâyet edince. Virgülle ayır; diğer uygulamaların adlarını buraya ekle. Büyük/küçük harf ve Türkçe harfler fark etmez; 4 harften uzun olanlar araya boşluk ya da nokta konarak yazılsa da yakalanır. Boş bırakılırsa yalnız iletişim filtresi bakılır. En çok 2.000 karakter.',
+    type: 'text',
+    bounds: { max: 2000 },
+    parse(v) {
+      if (typeof v !== 'string') bad('Liste metin olmalı');
+      const xs = v.split(',').map((x) => x.trim().replace(/\s+/g, ' ')).filter(Boolean);
+      if (xs.some((x) => x.length < 2 || x.length > 60)) bad('Her kelime 2–60 karakter olmalı');
+      if (xs.some((x) => CONTROL_ALL.test(x))) bad('Listede özel karakter olamaz');
+      const s = [...new Set(xs)].join(', ');
+      if (s.length > 2000) bad('Liste en çok 2.000 karakter olabilir');
+      return s;
+    },
+    big: () => false,
+    impact: (before, after) => {
+      const a = String(before ?? '').split(', ').filter(Boolean);
+      const b = String(after ?? '').split(', ').filter(Boolean);
+      const add = b.filter((x) => !a.includes(x));
+      const drop = a.filter((x) => !b.includes(x));
+      return [add.length ? `Eklenen: ${add.join(', ')}.` : '', drop.length ? `Çıkan: ${drop.join(', ')}.` : ''].filter(Boolean).join(' ') || (b.length ? 'Liste aynı kalır.' : 'Yalnız iletişim filtresi bakılır.');
+    },
+  },
   notice: {
     field: 'notice',
     group: 'Acil durum',
@@ -2050,6 +2082,7 @@ export function snapshotOf(rows = [], e = process.env, { v = 0 } = {}) {
     notice: notice === '' ? null : notice,
     testIds: val('test_ids'),
     roomRulesNotice: val('room_rules_notice'),
+    adTerms: val('ad_terms'),
     minVersion: val('min_version'),
     adminSite: val('admin_site') || null,
     giftsHidden: readOnlySet(val('gifts_hidden')),

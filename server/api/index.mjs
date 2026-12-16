@@ -128,6 +128,7 @@ import { privateAlbumRoutes } from './private-album.mjs';
 import { pushRoutes } from './push.mjs';
 import { roomRoutes } from './rooms.mjs';
 import { sanctionRoutes, startSanctionSweep, stopSanctionSweep } from './sanctions.mjs';
+import { adReportRoutes } from './ad-reports.mjs';
 import { socialRoutes } from './social.mjs';
 import { supportAiRoutes } from './support-ai.mjs';
 import { supportRoutes } from './support.mjs';
@@ -498,6 +499,7 @@ const routes = {
   ...alertRoutes,
   ...serverLoadRoutes,
   ...sanctionRoutes,
+  ...adReportRoutes,
   ...liveSettingsRoutes,
   ...storeRoutes,
   ...storeAdminRoutes,

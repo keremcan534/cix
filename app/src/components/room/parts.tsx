@@ -13,6 +13,7 @@ import { cosmeticById } from '@/data/catalog';
 import { userById, type Gift } from '@/data/mock';
 import { useCell, type Cell } from '@/lib/cell';
 import type { FeedMsg } from '@/lib/chat-feed';
+import { reportableLine } from '@/lib/line-report';
 import { isStageSticker } from '@/lib/live/emoji-live';
 import { isBigArt } from '@/lib/stage-emoji';
 import { stickerIdOf } from '@/lib/stickers';
@@ -621,6 +622,7 @@ export const ChatLine = memo(function ChatLine({
   rank,
   translation,
   onTranslate,
+  onLine,
 }: {
   msg: ChatMsg;
   /**
@@ -646,6 +648,12 @@ export const ChatLine = memo(function ChatLine({
   translation?: { text: string | null; original: boolean };
   /** "Çevir" under someone else's line (my Rütbe gives the right); a second tap switches original / translation. */
   onTranslate?: (msg: ChatMsg) => void;
+  /**
+   * A tap on someone else's words (owners, 16 Dec 2026: anyone can report a line that advertises another app): the
+   * room's options for that line. Only their own chat lines (lib/line-report reportableLine). A stable callback, so
+   * the memo holds.
+   */
+  onLine?: (msg: ChatMsg) => void;
 } & LinePeople) {
   // Bubbles, stickers and gift pictures come from the live catalog.
   useLiveCatalog();
@@ -763,6 +771,8 @@ export const ChatLine = memo(function ChatLine({
     <View style={[styles.chatBubble, styles.chatGlass]}>{body}</View>
   );
   const who = msg.userId !== 'me' && onPerson ? () => onPerson(msg.userId!) : undefined;
+  const lineTap = onLine && reportableLine(msg) ? () => onLine(msg) : undefined;
+  const shownBubble = mentionsMe ? <View style={styles.chatMention}>{bubbleView}</View> : bubbleView;
   const line = (
     <View style={styles.chatLine} accessibilityLabel={`${name}${mentionsMe ? ', senden bahsetti' : ''}: ${messagePreview(msg.text)}`}>
       <Pressable onPress={who} disabled={!who} hitSlop={4} accessibilityRole={who ? 'button' : undefined} accessibilityLabel={who ? `${name} kişi kartı` : undefined}>
@@ -784,7 +794,19 @@ export const ChatLine = memo(function ChatLine({
           {bond && <BondChip bond={bond} />}
           {mentionsMe && <Text style={styles.chatMentionTag}>senden bahsetti</Text>}
         </Pressable>
-        {mentionsMe ? <View style={styles.chatMention}>{bubbleView}</View> : bubbleView}
+        {lineTap ? (
+          <Pressable
+            onPress={lineTap}
+            style={({ pressed }) => [{ alignSelf: 'flex-start' }, pressed && { opacity: 0.7 }]}
+            accessibilityRole="button"
+            accessibilityLabel={`${name} mesajı: ${messagePreview(msg.text)}`}
+            accessibilityHint="Mesaj seçeneklerini açar, şikâyet edebilirsin"
+          >
+            {shownBubble}
+          </Pressable>
+        ) : (
+          shownBubble
+        )}
         {canTranslate && (
           <Pressable onPress={() => onTranslate!(msg)} disabled={translation?.text === null} hitSlop={6} accessibilityRole="button" accessibilityLabel={translateLabel}>
             <Text style={styles.translate}>
