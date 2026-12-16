@@ -18,7 +18,7 @@
 // Two kinds are different: a global gift ('global_gift', lineGlobal) and a win or a launch ('win', lineWin) carry their
 // banner's names, gift and room, since they are public by design and a read by every phone after every change would cost far more than the line itself.
 // The lines live in this process's memory (one API process). The polls stay: they cover a line that is down.
-import { auth, limit } from './core.mjs';
+import { afterCommit, auth, limit } from './core.mjs';
 
 /** Open lines by user id. A phone that reconnects before its old line is noticed gone has two for a moment. */
 const lines = new Map();
@@ -89,6 +89,17 @@ export function line(userIds, type, data = {}) {
       }
     }
   }
+}
+
+/**
+ * Coins or diamonds taken from these people (a store refund or chargeback, a load or wholesale reversed, an invite
+ * reward revoked): once the transaction on `c` commits, their open phones read the balance again ('wallet'), as they
+ * do for a top-up's notice, instead of at their next poll (about a minute while the line is open). An older app
+ * takes it for "read everything again", the balance included.
+ */
+export function lineWallet(c, userIds) {
+  const ids = [...new Set(userIds.filter(Boolean).map(String))];
+  if (ids.length) afterCommit(c, () => line(ids, 'wallet'));
 }
 
 /** Tells these people's newer phones that their family chat changed ({ family, id }); the phone reads it again. */

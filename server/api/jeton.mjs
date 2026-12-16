@@ -28,7 +28,7 @@
 // wherever a Jeton Noktası passed them, and the diamonds they became that are still locked. Diamonds already
 // unlocked are reported as unrecovered. The agency commission those gifts earned is reversed. Admin only:
 // moderators don't touch money. Google Play refunds also arrive on their own (refunds.mjs).
-import { HttpError, PLAN_PER_CALL, assertClean, auth, blockedBetween, claimRef, clientIp, db, int, move, once, publicNoOf, readJson, selfUser, text, tx, userId } from './core.mjs';
+import { HttpError, PLAN_PER_CALL, afterCommit, assertClean, auth, blockedBetween, claimRef, clientIp, db, int, move, once, publicNoOf, readJson, selfUser, text, tx, userId } from './core.mjs';
 import { addVipPoints } from './vip-month.mjs';
 import { EXCHANGE, diamondValueTl, wholesaleTl } from './catalog.mjs';
 import { CHANNELS, PLAY_MONEY, creditCoins, diamondState, everHadPlayMoney, spendCoins, spendDiamonds } from './wallet.mjs';
@@ -44,6 +44,8 @@ import { hundredths } from './money-math.mjs';
 import { assertCashOutLimits, assertPayoutsOpen, notifyAdmins, reviewOf, reviewText } from './finance-guard.mjs';
 import { financeLog } from './finance-log.mjs';
 import { systemNotice } from './system-notices.mjs';
+import { lineWallet } from './live-line.mjs';
+import { refundNotices } from './refund-notice.mjs';
 
 /** One admin notice per seller an hour for a refused sale (a person retrying doesn't flood the admins). */
 const refusedSaleNotice = new Map();
@@ -258,6 +260,8 @@ export async function refundPurchase(c, id, { actor = null, ip = '', source = 'a
   let diamonds = 0;
   let unrecoveredDiamonds = 0;
   let commissionDiamonds = 0;
+  // The coins taken from each account, for its refund notice (refund-notice.mjs).
+  const taken = new Map();
   // Remaining is read after the rows are locked, so a spend can't slip in between.
   for (const l of lots) {
     const left = Number((await c.query('SELECT remaining FROM coin_lots WHERE id = $1', [l.id])).rows[0].remaining);
@@ -272,6 +276,7 @@ export async function refundPurchase(c, id, { actor = null, ip = '', source = 'a
         actor,
         detail: { purchase: id, lot: Number(l.id), lots: [{ lot: Number(l.id), channel: l.channel, amount: take }] },
       });
+    if (take > 0) taken.set(l.user_id, (taken.get(l.user_id) ?? 0) + take);
     coins += take;
   }
   // Coins the trail's owners hold for a pending bond or a paid message waiting for its answer
@@ -315,6 +320,10 @@ export async function refundPurchase(c, id, { actor = null, ip = '', source = 'a
   // Coins already spent on shop items can't come back as coins: the buyer's items go, others' go to staff review.
   const { revokedItems, reviewItems } = await refundItems(c, { purchase: Number(id), buyer: p.user_id, lots: lots.map((l) => l.id), held, actor, ip });
   await audit(c, actor, 'purchase.refund', p.user_id, { purchase: id, platform: p.platform, transaction: p.transaction_id, coins, escrowCoins, diamonds, unrecoveredDiamonds, ...(lost.size && { unrecoveredBy: [...lost].map(([user, n]) => ({ user, diamonds: n })) }), commissionDiamonds, bonusDiamonds, revokedItems, reviewItems, source }, ip);
+  // Once committed, never before: every account on the trail reads its balance again at once (the store's refund
+  // webhook, Google's voided list and the admin's button alike), and whoever lost coins is told (refund-notice.mjs).
+  lineWallet(c, [p.user_id, ...held]);
+  afterCommit(c, () => refundNotices({ purchase: id, buyer: p.user_id, platform: p.platform, kind, taken }));
   return { coins, diamonds, unrecoveredDiamonds };
 }
 
@@ -635,6 +644,8 @@ export const jetonRoutes = {
       );
       const detail = { transfer: back, reverses: id };
       // Server refs (':'): no phone can take them first.
+      // Both phones read their balance again once this commits (live-line.mjs).
+      lineWallet(c, [load.to_user, load.from_user]);
       await move(c, load.to_user, 'coin', -coins, 'Yanlış jeton yüklemesi geri alındı', `jeton-geri:${id}`, load.from_user, {
         channel: 'jeton_noktasi',
         actor: a.id,
@@ -732,6 +743,7 @@ export const jetonRoutes = {
       const orig = (await c.query("SELECT id, detail FROM ledger WHERE user_id = $1 AND currency = 'coin' AND ref = $2 AND amount > 0", [bank, w.ref])).rows[0];
       const booked = orig?.detail?.priceTl !== undefined;
       // Server ref (':'): no phone can take it first.
+      lineWallet(c, [bank]);
       await move(c, bank, 'coin', -take, 'Toptan üretim geri alındı', `jeton-toptan-geri:${id}`, null, {
         channel: 'toptan',
         actor: a.id,

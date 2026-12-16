@@ -53,6 +53,8 @@ const CATEGORY: Record<string, { icon: keyof typeof Ionicons.glyphMap; color: st
   coins_bank: { icon: 'wallet', color: '#B45309', label: 'Coins Bank jeton yüklemesi' },
   // Doğum günü (server/api/birthday.mjs): the celebration, drawn on its card (BIRTHDAY_CARD).
   birthday: { icon: 'gift', color: '#DB2777', label: 'Doğum günü' },
+  // Coins a store refund took back (server/api/refund-notice.mjs).
+  refund: { icon: 'return-down-back', color: '#B91C1C', label: 'İade' },
 };
 /** The birthday celebration's picture: the women's design or the men's (the notice's data.design). */
 const BIRTHDAY_CARD = { kadin: require('../../assets/dogum/kart-kadin.webp'), erkek: require('../../assets/dogum/kart-erkek.webp') };
