@@ -1,0 +1,8 @@
+# SimilarClub web mağazası: everything under /magaza goes to index.php, which passes it on to the store's server.
+# Only this folder: the site's own .htaccess, one level up, stays as it is.
+<IfModule mod_rewrite.c>
+RewriteEngine On
+RewriteBase /magaza/
+RewriteRule ^index\.php$ - [L]
+RewriteRule ^ index.php [L,QSA]
+</IfModule>
