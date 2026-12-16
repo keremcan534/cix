@@ -144,14 +144,18 @@ describe('Finans paneline aktarım', () => {
     assert.equal((await call('GET', '/api/admin/finance-sync', null, b.session))[0], 403);
   });
 
-  test('0 TL üretim promosyon olarak, geri alınan üretim satışının iadesi olarak gider; takılı kalmış 0 TL satış yeniden kurulur', async () => {
+  test('üretim promosyon (stok), geri alınan üretim harcama olarak gider; bankanın satışı satış değeriyle gelir; takılı kalmış 0 TL satış yeniden kurulur', async () => {
     const admin = await signUp('Finans Yöneticisi');
     await h.sql.query("UPDATE users SET role = 'admin' WHERE id = $1", [admin.user.id]);
     const bank = await signUp('Finans Bankası');
     await ok(call('POST', '/api/admin/jeton/bank', { user: bank.user.id, enabled: true }, admin.session), 'banka');
     await ok(call('POST', '/api/admin/jeton/wholesale', { bank: bank.user.id, coins: 3000, paymentRef: 'BEDAVA-1', priceTl: 0, ref: rnd(6) }, admin.session), 'bedava üretim');
-    const paid = (await ok(call('POST', '/api/admin/jeton/wholesale', { bank: bank.user.id, coins: 10_000, paymentRef: 'URETIM-F', priceTl: 1000, ref: rnd(6) }, admin.session), 'üretim')).transfer;
-    // The free lot was made first, so the 2.000 sold come out of it; all 10.000 of the paid one come back.
+    // Owners, 17 Dec 2026: a coin is money when the bank sells it, so üretim has no price (one would count it twice).
+    const [st, priced] = await call('POST', '/api/admin/jeton/wholesale', { bank: bank.user.id, coins: 10_000, paymentRef: 'URETIM-F', priceTl: 1000, ref: rnd(6) }, admin.session);
+    assert.equal(st, 400);
+    assert.match(priced.error, /fiyatsız/);
+    const paid = (await ok(call('POST', '/api/admin/jeton/wholesale', { bank: bank.user.id, coins: 10_000, paymentRef: 'URETIM-F', ref: rnd(6) }, admin.session), 'üretim')).transfer;
+    // The first lot was made first, so the 2.000 sold come out of it; all 10.000 of the second come back.
     const buyer = await signUp('Finans Alıcısı');
     await ok(call('POST', '/api/jeton/transfer', { to: buyer.user.id, coins: 2000, ref: rnd(8) }, bank.session), 'satış');
     // The sale reaches the panel as coins changing hands: out of the bank, into the buyer, no money.
@@ -162,16 +166,17 @@ describe('Finans paneline aktarım', () => {
     await until(async () => (await h.sql.query('SELECT count(*)::int AS n FROM finance_sync_gaps')).rows[0].n === 0);
     assert.equal(panel.events.filter((e) => e.idempotency_key === moved.idempotency_key).every((e) => JSON.stringify(e) === JSON.stringify(moved)), true);
     const back = await ok(call('POST', '/api/admin/jeton/wholesale/reverse', { transfer: paid.id, reason: 'Yanlış tutar' }, admin.session), 'geri al');
-    assert.deepEqual([back.coins, back.priceTl], [10_000, 1000]);
+    assert.deepEqual([back.coins, back.priceTl], [10_000, 0]);
     const got = await until(() => {
       const e = of(bank.user.id);
-      return panel.events.some((x) => x.type === 'refund' && x.reason === 'Toptan üretim geri alındı' && e.some((p) => p.idempotency_key === x.original_key)) ? e : null;
+      return e.some((x) => x.type === 'coin_spend' && x.item_ref === 'toptan_geri_alindi') && e.some((x) => x.type === 'purchase') ? e : null;
     });
-    assert.deepEqual(got.filter((e) => e.type === 'promotion').map((e) => [e.campaign_ref, e.coins]), [['toptan_ucretsiz', 3000]]);
-    const sale = got.find((e) => e.type === 'purchase');
-    assert.deepEqual([sale.channel, sale.amount, sale.coins], ['jeton_noktasi', '1000.00', 10_000]);
-    const refund = panel.events.find((x) => x.type === 'refund' && x.original_key === sale.idempotency_key);
-    assert.deepEqual([refund.amount, refund.coins_recovered], ['1000.00', 10_000]);
+    assert.deepEqual(got.filter((e) => e.type === 'promotion').map((e) => [e.campaign_ref, e.coins]), [['toptan_ucretsiz', 3000], ['toptan_ucretsiz', 10_000]]);
+    assert.deepEqual(got.filter((e) => e.type === 'coin_spend').map((e) => [e.item_ref, e.coins]), [['toptan_geri_alindi', 10_000]]);
+    // The sale, from the bank, no coins: 2.000 × 0,22 × 0,95 = 418 TL. Nothing of the üretim is a sale.
+    const sales = got.filter((e) => e.type === 'purchase');
+    assert.deepEqual(sales.map((e) => [e.idempotency_key.startsWith('jeton-satis-'), e.channel, e.amount, e.coins]), [[true, 'jeton_noktasi', '418.00', undefined]]);
+    assert.equal(panel.events.some((x) => x.type === 'refund' && got.some((p) => p.idempotency_key === x.original_key)), false);
 
     // A 0 TL wholesale refused before the fix sits in finance_sync_failed as a purchase of 0.00: migration 208 rebuilds
     // it as the promotion the feed sends now, and it goes at once.

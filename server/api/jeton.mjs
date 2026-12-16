@@ -8,7 +8,7 @@
 //   POST /api/jeton/diamond-sales/return { transfer, reason }               (Jeton Noktası) → { transfer, sale, diamonds, valueTl }
 //   GET  /api/jeton/buyers                                                  (Jeton Noktası) → { buyers }
 //   POST /api/admin/jeton/bank      { user, enabled }                       (admin) → { role }
-//   POST /api/admin/jeton/wholesale { bank, coins, paymentRef, note?, priceTl?, ref } (admin) → { user, replay, transfer }
+//   POST /api/admin/jeton/wholesale { bank, coins, paymentRef, note?, ref } (admin) → { user, replay, transfer }   (no price: stock)
 //   GET  /api/admin/jeton/loads?bank=                                       (admin) → { loads, banks, rateTl }
 //   POST /api/admin/jeton/load      { bank, to, coins, valueTl, paymentRef?, note?, ref } (admin) → { replay, transfer }
 //   POST /api/admin/jeton/reverse   { transfer, reason? }                          (admin) → { coins, spent, transfer, escrowCoins }
@@ -16,14 +16,15 @@
 //   GET  /api/admin/jeton/diamond-sales?bank=&limit=                       (admin) → { sales, returnDays }
 //   POST /api/admin/jeton/diamond-sales/return { transfer, reason }         (admin) → { transfer, sale, diamonds, valueTl }
 //   GET  /api/admin/jeton/summary?from=&to=                                 (admin) → { from, to, banks, total }
+//   GET  /api/admin/jeton/sales?from=&to=                                   (admin) → { from, to, rows }   (each sale with its TL value)
 //   POST /api/admin/purchases/refund { purchase }                           (admin) → { coins, diamonds, unrecoveredDiamonds }
 //   GET  /api/admin/wallet/audit?user=                                      (admin) → everything about one account's money
 //
 // A Jeton Noktası sells coins to people who pay it outside the app (payment_ref: its receipt), buys hosts'
 // unlocked diamonds at their value (it pays the host; the diamonds reach it as diamonds, which it turns into coins
 // with Çevir when it wants: owners, 29 Nov 2026; before, it got coins worth the value plus a fee), and buys
-// its stock from management (wholesale, booked by an admin against management's receipt; stock made at 0 TL is
-// management's own, booked as money only as it is sold: queueStockSale). People blocked either way
+// its stock from management (wholesale: management's own coins, made at no price; each coin of it is money only as it
+// is sold: queueSale, at the Coins Bank sale value less the fire). People blocked either way
 // don't see or reach each other here: the list leaves them out, a sale or a diamond sale between them is refused.
 // Every transfer is a coin_transfers row with who gave, who got, who pressed the button, the receipt, the IP and the
 // time; the ledger rows on both sides say the same. Coins a bank passes on are the buyer's 'jeton_noktasi' lots:
@@ -113,44 +114,37 @@ const WHOLESALES_SELECT = `SELECT t.*, b.name AS bank_name, x.id AS back_id, x.c
   FROM coin_transfers t LEFT JOIN users b ON b.id = t.to_user LEFT JOIN coin_transfers x ON x.reverses = t.id
  WHERE t.kind = 'wholesale'`;
 /**
- * Which of the lots `$1` hold coins of management's unpaid stock: each lot's trail (source_lot, up to the lot nothing
- * came before) starts at a wholesale made at 0 TL ("üretim" with no price: management's own coins, which nobody paid for
- * when they were made). A trail that starts at a priced wholesale was booked as a sale when it was made; one that starts
- * at a store purchase, Çevir or anything else never was management's stock.
+ * What a Coins Bank (Jeton Noktası) sale of `coins` to a person brings in, in kuruş (owners, 17 Dec 2026: "satılan jeton
+ * × 0,95 × 0,22"): Canlı ayarlar › Coins Bank satış değeri (jeton_wholesale_tl, TL a 1.000 coins) less the fire
+ * (jeton_fire_pct; 16 Dec: "yüklemede yukarı yuvarlıyoruz"). Every coin a bank sells, wherever it got it: the bank's
+ * stock is management's own (made at no price), so a coin is money once, when it is sold.
  */
-const UNPAID_STOCK = `WITH RECURSIVE up AS (
-    SELECT l.id AS start, l.id, l.channel, l.transfer_id, l.source_lot FROM coin_lots l WHERE l.id = ANY($1::bigint[])
-    UNION ALL SELECT up.start, p.id, p.channel, p.transfer_id, p.source_lot FROM up JOIN coin_lots p ON p.id = up.source_lot)
-  SELECT up.start AS lot FROM up JOIN coin_transfers w ON w.id = up.transfer_id AND w.kind = 'wholesale'
-   WHERE up.source_lot IS NULL AND up.channel = 'toptan' AND coalesce(w.value_tl, 0) = 0`;
-/** How many of `parts` ({ lot, amount }: spendCoins's parts, or lots) are coins of management's unpaid stock. */
-async function unpaidStockCoins(c, parts) {
-  const ids = parts.filter((p) => p.lot !== null && p.lot !== undefined).map((p) => Number(p.lot));
-  if (!ids.length) return 0;
-  const unpaid = new Set((await c.query(UNPAID_STOCK, [ids])).rows.map((r) => Number(r.lot)));
-  return parts.reduce((s, p) => s + (unpaid.has(Number(p.lot)) ? Number(p.amount) : 0), 0);
-}
-/**
- * What a Jeton Noktası's sale of `coins` of unpaid stock brings in, in kuruş: the toptan price in effect less the fire
- * (Canlı ayarlar › jeton_wholesale_tl, jeton_fire_pct; owners, 16 Dec 2026: "%5 fire yaz, yüklemede yukarı yuvarlıyoruz").
- */
-export const stockSaleKurus = (coins, s = live()) => Math.round((hundredths(wholesaleTl(coins, s.wholesaleTl), 'Toptan') * (100 - s.jetonFirePct)) / 100);
+export const bankSaleKurus = (coins, s = live()) => Math.round((hundredths(wholesaleTl(coins, s.wholesaleTl), 'Toptan') * (100 - s.jetonFirePct)) / 100);
 const tlText = (kurus) => (kurus / 100).toFixed(2);
 /**
- * The money a sale of management's unpaid stock brings in, to the finance panel (finance-sync.mjs sends the outbox): a
- * Jeton Noktası's coins made at 0 TL were never a sale, so they become one as they go to people. A purchase on the
- * Jeton Noktası channel from the bank, with no coins (the coins went as the transfer: the panel's coin balances follow
- * that), keyed by the transfer. `kurus` (a management load: what the person paid) or else the toptan price less the fire.
- * Returns the kuruş booked (0: nothing of unpaid stock, or no money).
+ * A Coins Bank sale's money to the finance panel (finance-sync.mjs sends the outbox): a purchase on the Jeton Noktası
+ * channel from the bank, with no coins (the coins went as the transfer: the panel's coin balances follow that), keyed
+ * by the transfer (`jeton-satis-<id>`; a management load `jeton-yukleme-<id>`). Nothing for 0 kuruş.
  */
-async function queueStockSale(c, { key, bank, parts, kurus = null }) {
-  const coins = await unpaidStockCoins(c, parts);
-  if (!coins) return 0;
-  const all = parts.reduce((s, p) => s + Number(p.amount), 0);
-  const amount = kurus === null ? stockSaleKurus(coins) : Math.round((kurus * coins) / all);
-  if (amount <= 0) return 0;
-  await queueEvent(c, { type: 'purchase', idempotency_key: key, occurred_at: new Date().toISOString(), user_ref: bank, channel: 'jeton_noktasi', amount: tlText(amount), currency: 'TRY', product_ref: 'stok_satisi' });
-  return amount;
+async function queueSale(c, { key, bank, kurus }) {
+  if (!(kurus > 0)) return 0;
+  await queueEvent(c, { type: 'purchase', idempotency_key: key, occurred_at: new Date().toISOString(), user_ref: bank, channel: 'jeton_noktasi', amount: tlText(kurus), currency: 'TRY', product_ref: 'stok_satisi' });
+  return kurus;
+}
+/**
+ * The TL each Coins Bank sale (bank_sale) and management load (admin_load) of `$1` (transfer ids) was booked at: the
+ * outbox's purchases for it (`jeton-satis-<id>`, and `jeton-satis-<id>-ek` / `-fark`: migration 295 brought the ones
+ * before 17 Dec 2026 to the sale value) less its refunds. Rows: id, kurus.
+ */
+const SALE_VALUES = `SELECT t.id, coalesce(sum(CASE WHEN o.event->>'type' = 'refund' THEN -1 ELSE 1 END * round((o.event->>'amount')::numeric * 100)), 0) AS kurus
+  FROM coin_transfers t
+  CROSS JOIN LATERAL (SELECT CASE t.kind WHEN 'bank_sale' THEN 'jeton-satis-' ELSE 'jeton-yukleme-' END || t.id AS k) p
+  LEFT JOIN finance_outbox o ON o.key IN (p.k, p.k || '-ek', p.k || '-fark', 'jeton-yukleme-geri-' || t.id)
+ WHERE t.id = ANY($1::bigint[]) GROUP BY t.id`;
+/** Transfer id → the kuruş it was booked at (SALE_VALUES). */
+async function saleValues(ids) {
+  if (!ids.length) return new Map();
+  return new Map((await db.query(SALE_VALUES, [ids])).rows.map((x) => [Number(x.id), Number(x.kurus)]));
 }
 
 const wholesaleOf = (t) => ({
@@ -174,9 +168,22 @@ const dayOf = (v, fallback, field) => {
     throw new HttpError(400, `${field} YYYY-AA-GG biçiminde bir tarih olmalı`);
   return v;
 };
+/** A period of Turkey days from ?from=&to= (both included; default this month so far, at most a year). */
+async function periodOf(url) {
+  const today = (await db.query("SELECT to_char(now() AT TIME ZONE 'Europe/Istanbul', 'YYYY-MM-DD') AS d")).rows[0].d;
+  const to = dayOf(url.searchParams.get('to'), today, 'Bitiş');
+  const from = dayOf(url.searchParams.get('from'), `${to.slice(0, 8)}01`, 'Başlangıç');
+  const days = (Date.parse(to) - Date.parse(from)) / 86_400_000;
+  if (days < 0) throw new HttpError(400, 'Başlangıç bitişten sonra olamaz');
+  if (days > 366) throw new HttpError(400, 'En çok bir yıllık dönem seçilebilir');
+  return { from, to };
+}
+/** A coin_transfers row's created_at inside the period $1–$2 (Turkey days). */
+const IN_PERIOD = "created_at >= ($1::date::timestamp AT TIME ZONE 'Europe/Istanbul') AND created_at < (($2::date + 1)::timestamp AT TIME ZONE 'Europe/Istanbul')";
 /** The figures one bank (or all of them) adds up in GET /api/admin/jeton/summary. */
 const emptySums = () => ({
-  sold: { count: 0, coins: 0 },
+  // tl (added 17 Dec 2026): what the sales were booked at to finance (SALE_VALUES).
+  sold: { count: 0, coins: 0, tl: 0 },
   loads: { count: 0, coins: 0, tl: 0 },
   // tl (added Dec 2026): the share of the loads' TL that came back with the coins.
   loadsBack: { count: 0, coins: 0, tl: 0 },
@@ -539,9 +546,9 @@ export const jetonRoutes = {
       // Each portion keeps the longer lock of where the bank got it (a store purchase stays 7 days).
       const portions = parts.map((p) => ({ channel: 'jeton_noktasi', amount: p.amount, lockHours: p.lockHours, transferId: transfer, sourceLot: p.lot, sourceUser: u.id }));
       await creditCoins(c, to, portions, 'Jeton Noktası yüklemesi', `${b.ref}-in`, u.id, { actor: u.id, detail });
-      // Coins of management's unpaid stock (a 0 TL üretim): the sale is management's money now, at the toptan price less
-      // the fire. Once, with the transfer (a repeated request never gets here).
-      await queueStockSale(c, { key: `jeton-satis-${transfer}`, bank: u.id, parts });
+      // The sale is management's money now: every coin at the Coins Bank sale value less the fire. Once, with the
+      // transfer (a repeated request never gets here).
+      await queueSale(c, { key: `jeton-satis-${transfer}`, bank: u.id, kurus: bankSaleKurus(coins) });
       // VIP points (owners, 24 Nov 2026): coins bought at a Jeton Noktası count as a store purchase does.
       await addVipPoints(c, to, coins, 'jeton_noktasi', b.ref);
     });
@@ -694,7 +701,11 @@ export const jetonRoutes = {
     });
   },
 
-  /** Management sells coins to a Jeton Noktası; booked against management's own receipt. */
+  /**
+   * Management makes coins into a Jeton Noktası's account (the panel's "üretim"), against its own receipt. Stock, at
+   * no price (owners, 17 Dec 2026): a coin of it is money when the bank sells it (queueSale), so a price here would
+   * count it twice. A price other than 0 is refused (an older panel sent one).
+   */
   async 'POST /api/admin/jeton/wholesale'(req) {
     const a = await admin(req);
     const b = await readJson(req);
@@ -703,9 +714,9 @@ export const jetonRoutes = {
     if (!coins) throw new HttpError(400, 'Geçersiz jeton miktarı');
     const paymentRef = text(b.paymentRef, 1, 100, 'Ödeme referansı');
     const note = optional(b.note, 200, 'Not');
-    // What management books for these coins: the price it gives (Yönetim jeton yüklemesi, the panel's "üretim"), or
-    // the wholesale price the panel set (Canlı ayarlar › jeton_wholesale_tl).
-    const priceTl = b.priceTl === undefined || b.priceTl === null || b.priceTl === '' ? wholesaleTl(coins, live().wholesaleTl) : tlOf(b.priceTl, 'Toptan fiyat');
+    if (b.priceTl !== undefined && b.priceTl !== null && b.priceTl !== '' && tlOf(b.priceTl, 'Toptan fiyat') !== 0)
+      throw new HttpError(400, 'Üretim fiyatsız yapılır: Coins Bank bu jetonları sattıkça her satış, satış değerinden fire düşülerek gelir yazılır (Canlı ayarlar › Jeton Noktası).');
+    const priceTl = 0;
     const ip = clientIp(req);
     const out = await once(bank, 'coin', b.ref, async (c) => {
       const rows = await lockUsers(c, [bank]);
@@ -778,8 +789,8 @@ export const jetonRoutes = {
       const parts = await spendCoins(c, bank, coins, 'Yönetim jeton yüklemesi', b.ref, to, { actor: a.id, detail, capped: false });
       const portions = parts.map((p) => ({ channel: 'jeton_noktasi', amount: p.amount, lockHours: p.lockHours, transferId: transfer, sourceLot: p.lot, sourceUser: bank }));
       await creditCoins(c, to, portions, 'Jeton yüklemesi (yönetim)', `${b.ref}-in`, bank, { actor: a.id, detail });
-      // From management's unpaid stock: what the person paid is management's money, for the share of such coins.
-      await queueStockSale(c, { key: `jeton-yukleme-${transfer}`, bank, parts, kurus: hundredths(valueTl, 'Ödenen tutar') });
+      // What the person paid is management's money (the bank's stock is management's own: no coin of it was money yet).
+      await queueSale(c, { key: `jeton-yukleme-${transfer}`, bank, kurus: hundredths(valueTl, 'Ödenen tutar') });
       // VIP points (owners, 24 Nov 2026): a management load counts too; taking it back takes them back (reverse).
       await addVipPoints(c, to, coins, 'admin_load', b.ref);
       await audit(c, a.id, 'jeton.admin_load', to, { transfer, bank, coins, valueTl, paymentRef }, ip);
@@ -875,14 +886,12 @@ export const jetonRoutes = {
         load.to_user,
         { actor: a.id, detail },
       );
-      // The money booked for the load's unpaid stock (queueStockSale) goes back for the share of those coins that came
-      // back: they are the bank's unsold stock again, booked again when it sells them.
+      // The money booked for the load (queueSale) goes back for the share of its coins that came back: they are the
+      // bank's unsold stock again, money again when it sells them.
       const booked = (await c.query('SELECT event FROM finance_outbox WHERE key = $1', [`jeton-yukleme-${id}`])).rows[0];
       if (booked) {
-        const made = await unpaidStockCoins(c, (await c.query('SELECT id AS lot, amount FROM coin_lots WHERE transfer_id = $1 AND user_id = $2', [id, load.to_user])).rows);
-        const backUnpaid = await unpaidStockCoins(c, taken);
         const all = hundredths(Number(booked.event.amount), 'Tutar');
-        const kurus = !made || !backUnpaid ? 0 : backUnpaid >= made ? all : Math.round((all * backUnpaid) / made);
+        const kurus = coins >= Number(load.coins) ? all : Math.round((all * coins) / Number(load.coins));
         if (kurus > 0)
           await queueEvent(c, { type: 'refund', idempotency_key: `jeton-yukleme-geri-${id}`, occurred_at: new Date().toISOString(), original_key: `jeton-yukleme-${id}`, amount: tlText(kurus), reason: 'Yönetim yüklemesi geri alındı' });
       }
@@ -1019,12 +1028,7 @@ export const jetonRoutes = {
    */
   async 'GET /api/admin/jeton/summary'(req, url) {
     await admin(req);
-    const today = (await db.query("SELECT to_char(now() AT TIME ZONE 'Europe/Istanbul', 'YYYY-MM-DD') AS d")).rows[0].d;
-    const to = dayOf(url.searchParams.get('to'), today, 'Bitiş');
-    const from = dayOf(url.searchParams.get('from'), `${to.slice(0, 8)}01`, 'Başlangıç');
-    const days = (Date.parse(to) - Date.parse(from)) / 86_400_000;
-    if (days < 0) throw new HttpError(400, 'Başlangıç bitişten sonra olamaz');
-    if (days > 366) throw new HttpError(400, 'En çok bir yıllık dönem seçilebilir');
+    const { from, to } = await periodOf(url);
     const r = await db.query(
       // A load taken back (admin_reverse) has no TL of its own: it counts its load's TL in the share of coins that came
       // back (all of it when all came back), so the panel can show what the banks really kept.
@@ -1054,9 +1058,49 @@ export const jetonRoutes = {
       addTo(banks.get(x.bank), key, x);
       addTo(total, key, x);
     }
+    // What the sales were booked at to finance, per bank (the rows above carry no TL for a sale).
+    const sales = await db.query(`SELECT id, from_user FROM coin_transfers WHERE kind = 'bank_sale' AND ${IN_PERIOD}`, [from, to]);
+    const values = await saleValues(sales.rows.map((x) => Number(x.id)));
+    for (const x of sales.rows) {
+      const bk = banks.get(x.from_user);
+      if (!bk) continue;
+      const kurus = values.get(Number(x.id)) ?? 0;
+      bk.sold.tl = (hundredths(bk.sold.tl, 'TL') + kurus) / 100;
+      total.sold.tl = (hundredths(total.sold.tl, 'TL') + kurus) / 100;
+    }
     // The balances now: of the banks open today.
     for (const bk of banks.values()) if (bk.active) (total.coins += bk.coins), (total.diamonds += bk.diamonds);
     return { from, to, banks: [...banks.values()], total };
+  },
+
+  /**
+   * Coins Bank sales for a period of Turkey days (from, to: as the summary), newest first, at most 1.000: each Jeton
+   * Noktası sale to a person and each management load, with the TL it was booked at to finance (SALE_VALUES; a load
+   * taken back less what went back). The finance panel's Coins Bank card lists them.
+   */
+  async 'GET /api/admin/jeton/sales'(req, url) {
+    await admin(req);
+    const { from, to } = await periodOf(url);
+    const r = await db.query(
+      `SELECT t.id, t.kind, t.coins, t.created_at, b.name AS bank_name, b.public_no AS bank_no, p.name AS to_name, p.public_no AS to_no
+         FROM coin_transfers t LEFT JOIN users b ON b.id = t.from_user JOIN users p ON p.id = t.to_user
+        WHERE t.kind IN ('bank_sale', 'admin_load') AND ${IN_PERIOD.replaceAll('created_at', 't.created_at')} ORDER BY t.id DESC LIMIT 1000`,
+      [from, to],
+    );
+    const values = await saleValues(r.rows.map((x) => Number(x.id)));
+    return {
+      from,
+      to,
+      rows: r.rows.map((x) => ({
+        id: Number(x.id),
+        kind: x.kind,
+        at: x.created_at,
+        bank: { name: x.bank_name ?? null, publicNo: publicNoOf({ public_no: x.bank_no }) },
+        to: { name: x.to_name ?? null, publicNo: publicNoOf({ public_no: x.to_no }) },
+        coins: Number(x.coins),
+        valueTl: (values.get(Number(x.id)) ?? 0) / 100,
+      })),
+    };
   },
 
   /**

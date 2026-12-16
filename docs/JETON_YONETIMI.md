@@ -70,8 +70,9 @@ Yönetim bir süre Jeton Noktası hizmetini kendisi verecek. Bu sayfayı yalnız
 
 1. **Yönetim hesabı:** Yönetimin kendi Jeton Noktası hesabı seçilir. Hesap önce Para › Jeton Noktası sayfasından
    Jeton Noktası yapılır. Sayfa hesabın stoğunu gösterir.
-2. **Jeton üret:** Hesaba jeton üretilir (uygulamanın toptan satışı). Kaç jeton olduğu, toplam TL fiyatı ve belge
-   numarası yazılır. Fiyat finansa bu stoğun maliyeti olarak gider.
+2. **Jeton üret:** Hesaba jeton üretilir (stok). Kaç jeton olduğu ve belge numarası yazılır; fiyat yoktur (17 Aralık
+   2026). Üretim gelir yazılmaz: Coins Bank bu jetonları sattıkça her satış Coins Bank satış değerinden, fire düşülerek
+   gelir yazılır (`COINS_BANK.md` › Stok ve satış geliri).
 3. **Kişiye yükle:** Kişinin profilindeki ID, 1.000 jetonun TL değeri (toptan fiyattan başlar, değiştirilebilir),
    jeton ya da ödenen TL yazılır; biri yazılınca öteki kendiliğinden hesaplanır. Dekont numarası ve not isteğe bağlıdır.
    **Yükle** önce bir onay penceresi açar: kişinin adı, jeton ve tutar. **Onayla ve yükle** yükler, **Vazgeç** iptal
