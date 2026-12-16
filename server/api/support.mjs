@@ -10,8 +10,8 @@
 //   POST /api/support/human   { id }                                       → { ticket }  (staff only from here on)
 //   POST /api/support/close   { id }                                       → { ticket }
 //   GET  /api/admin/support?status=waiting|answered|ai|closed              → { tickets, waiting }  (staff)
-//   GET  /api/admin/support/ticket?id=                                     → { ticket }  (staff)
-//   POST /api/admin/support/reply  { id, text, close? }                    → { ticket }  (staff)
+//   GET  /api/admin/support/ticket?id=                                     → { ticket, actions }  (staff)
+//   POST /api/admin/support/reply  { id, text, close?, action? }           → { ticket }  (staff)
 //   POST /api/admin/support/status { id, status: open|answered|closed }    → { ticket }  (staff)
 //
 // Limits, so the queue can't be flooded: at most MAX_OPEN tickets that aren't closed, MAX_PER_DAY new ones in 24 hours,
@@ -23,6 +23,8 @@
 // Yapay zekâ (support-ai.mjs): a ticket opened with `ai: true` (only an app that told the person) may get an AI answer to
 // a general question. Its line has no author and `ai: true`, and for the person its text starts with AI_PREFIX, so an
 // older app and the data copy say it too. The queue's 'ai' lists the tickets the AI answered last.
+// Düğme (support-actions.mjs): an answer (the AI's or staff's) may carry `action`, a key from a fixed list the app
+// turns into a button that opens one of its screens; never a link. An older app ignores it and reads the text.
 // Kept: a ticket, its photos and its thread while the account exists. A closed ticket and its photos are deleted
 // RETAIN_DAYS (365) after it was closed; every ticket goes with the account (social.mjs eraseAccount).
 import { HttpError, REF, auth, db, env, int, limit, readJson, text, tx } from './core.mjs';
@@ -30,6 +32,7 @@ import { removeFiles, verifyUpload } from './media.mjs';
 import { notify } from './push.mjs';
 import { offerToAi, pruneAiCalls, supportAiReady } from './support-ai.mjs';
 import { AI_PREFIX } from './support-ai-rules.mjs';
+import { actionList, actionOf } from './support-actions.mjs';
 
 /** The app's categories (app/src/data/catalog.ts TICKET_CATEGORIES). */
 export const CATEGORIES = ['Teknik', 'Üyelik', 'Kazanç', 'Ödeme', 'Güvenlik', 'Ajans', 'Şikâyet', 'İtiraz', 'Moderasyon kararı', 'Hesap kısıtlaması', 'Ajans transferi', 'Oyun sonucu'];
@@ -88,6 +91,7 @@ function view(t, lines, staffView = false) {
       text: m.ai && !staffView ? AI_PREFIX + m.body : m.body,
       createdAt: m.created_at,
       ...(m.ai ? { ai: true } : {}),
+      ...(m.action ? { action: m.action } : {}),
       ...(staffView && m.staff ? { by: { id: m.author, name: m.ai ? 'Yapay zekâ' : m.author_name } } : {}),
     })),
     ai: t.ai,
@@ -127,10 +131,10 @@ const openCount = async (c, uid) => (await c.query("SELECT count(*)::int AS n FR
 const tooMany = () => Object.assign(new HttpError(429, `En fazla ${MAX_OPEN} açık talebin olabilir. Çözülen bir talebini kapatıp tekrar dene.`), { extra: { code: 'tickets_open' } });
 
 /** One line in a ticket's thread (the ticket row locked); refused past MAX_MESSAGES. */
-async function addLine(c, ticket, author, isStaff, body) {
+async function addLine(c, ticket, author, isStaff, body, action = null) {
   const n = (await c.query('SELECT count(*)::int AS n FROM support_messages WHERE ticket_id = $1', [ticket])).rows[0].n;
   if (n >= MAX_MESSAGES) throw new HttpError(409, 'Bu talep çok uzadı; gerekirse yeni bir talep aç');
-  await c.query('INSERT INTO support_messages (ticket_id, author, staff, body) VALUES ($1, $2, $3, $4)', [ticket, author, isStaff, body]);
+  await c.query('INSERT INTO support_messages (ticket_id, author, staff, body, action) VALUES ($1, $2, $3, $4, $5)', [ticket, author, isStaff, body, action]);
 }
 
 /** How often the clean-up runs (SUPPORT_PRUNE_MS; tests run it on every list). */
@@ -318,10 +322,11 @@ export const supportRoutes = {
 
   async 'GET /api/admin/support/ticket'(req, url) {
     await staff(req);
-    return { ticket: await staffTicket(db, idOf(url.searchParams.get('id'))) };
+    // `actions`: the buttons a reply may carry, for the panel's reply form (an older panel ignores it).
+    return { ticket: await staffTicket(db, idOf(url.searchParams.get('id'))), actions: actionList() };
   },
 
-  /** A staff reply; `close` also closes the ticket. The person is told (tellAnswered). */
+  /** A staff reply; `close` also closes the ticket; `action` a button from support-actions.mjs. The person is told (tellAnswered). */
   async 'POST /api/admin/support/reply'(req) {
     const me = await staff(req);
     limit(`support-staff:${me.id}`, 60, 'Çok hızlı yazıyorsun, biraz bekle');
@@ -329,10 +334,12 @@ export const supportRoutes = {
     const id = idOf(b.id);
     const body = text(b.text, 1, 2000, 'Yanıt');
     const close = b.close === true;
+    const action = actionOf(b.action);
+    if (action === undefined) throw new HttpError(400, 'Bu düğme yok; listeden bir düğme seç ya da düğmesiz gönder');
     const tell = await tx(async (c) => {
       const t = (await c.query('SELECT * FROM support_tickets WHERE id = $1 FOR UPDATE', [id])).rows[0];
       if (!t) throw new HttpError(404, 'Talep bulunamadı');
-      await addLine(c, id, me.id, true, body);
+      await addLine(c, id, me.id, true, body, action);
       await c.query(
         `UPDATE support_tickets SET status = $2, updated_at = now(),
                 closed_at = CASE WHEN $2 = 'closed' THEN now() END, closed_by = CASE WHEN $2 = 'closed' THEN $3::uuid END WHERE id = $1`,

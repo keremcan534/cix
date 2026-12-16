@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 
 import { rnd, startApi } from './harness.mjs';
-import { NANO, costNano, worstNano } from '../support-ai-rules.mjs';
+import { HOLD_REPLY, NANO, costNano, worstNano } from '../support-ai-rules.mjs';
 
 const USAGE = { input_tokens: 4_000, output_tokens: 200, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
 const COST = costNano(USAGE);
@@ -179,10 +179,12 @@ describe('Destek yapay zekâsı', () => {
     assert.equal((await mine(u, t.id)).text, text);
   });
 
-  test('model personele bırakırsa ya da yanıtı gösterilemezse talep personelde kalır, parası yazılır', async () => {
+  test('model personele bırakırsa ya da yanıtı gösterilemezse talep personelde kalır, parası yazılır; genel soruda sessiz kalınmaz', async () => {
     await clean();
     const cases = [
       [answerOf({ karar: 'personele', neden: 'hesaba_ozel', yanit: '' }), 'staff', 'hesaba_ozel'],
+      [answerOf({ karar: 'personele', neden: 'bilgide_yok', yanit: '' }), 'staff', 'bilgide_yok'],
+      [answerOf({ karar: 'personele', neden: 'para', yanit: '' }), 'staff', 'para'],
       [answerOf({ yanit: 'En az 50.000 elmas gerekir.' }), 'refused', 'number'],
       [answerOf({ yanit: 'Hesabını kontrol ettik, sorun yok.' }), 'refused', 'promise'],
       [answerOf({ yanit: 'https://ornek.com adresine bak' }), 'refused', 'contact'],
@@ -198,7 +200,9 @@ describe('Destek yapay zekâsı', () => {
       const c = (await doneCalls(t.id))[0];
       assert.deepEqual([c.outcome, c.detail, Number(c.cost_nano)], [outcome, detail, COST], detail);
       const v = await until(async () => { const x = await mine(u, t.id); return x.human ? x : null; }, detail);
-      assert.deepEqual([v.status, v.messages.length], ['open', 0]);
+      // Money, punishment, safety and the account get no word from the AI; the rest a fixed "we'll be back" (HOLD_REPLY).
+      const held = !['hesaba_ozel', 'para'].includes(detail);
+      assert.deepEqual([v.status, v.messages.map((m) => [m.ai, m.text])], ['open', held ? [[true, `Yapay zekâ yanıtı: ${HOLD_REPLY}`]] : []], detail);
       // It is staff's: writing again asks nothing.
       const n = seen.length;
       await ok(call('POST', '/api/support/reply', { id: t.id, text: 'Jeton nasıl yüklenir?' }, u.session), 'yaz');
@@ -482,6 +486,72 @@ describe('yetki, silinen hesap, anahtar', () => {
     assert.equal((await q('SELECT 1 FROM support_tickets WHERE user_id = $1', [u.user.id])).rowCount, 0);
     assert.equal((await q('SELECT 1 FROM support_messages WHERE ticket_id = $1', [t.id])).rowCount, 0);
     assert.ok((await q('SELECT count(*)::int AS n FROM support_ai_calls WHERE ticket_id IS NULL')).rows[0].n >= 2);
+  });
+
+  test('ajans açmak: istem niyeti ayırır, doğru giriş gider, düğme izin listesinden saklanır', async () => {
+    await clean();
+    const OPEN = 'Kendi ajansını açmak için Odalar sekmesinin üstündeki Ajans Başvurusu afişine dokun, bilgileri yazıp Başvuruyu gönder de.';
+    reply = () => answerOf({ yanit: OPEN, baglanti: 'agency_apply' });
+    const u = await person();
+    const t = await open(u, { category: 'Ajans', text: 'Ajans açmak istiyorum' });
+    const v = await answered(u, t.id);
+    assert.deepEqual(v.messages.map((m) => [m.ai, m.action, m.text]), [[true, 'agency_apply', `Yapay zekâ yanıtı: ${OPEN}`]]);
+    // The prompt: the opening entry, the joining entry that says it is not opening, the intent rule and the buttons.
+    const { body } = seen[0];
+    const sys = String(body.system);
+    for (const x of ['Ajans nasıl açılır', 'Ajans Başvurusu afişine', 'Bu, kendi ajansını açmak değildir', 'Niyeti karıştırma', 'agency_apply ("Ajans başvurusu yap")'])
+      assert.ok(sys.includes(x), x);
+    const enumOf = body.output_config.format.schema.properties.baglanti.enum;
+    assert.ok(enumOf.includes('yok') && enumOf.includes('agency_apply'));
+    assert.ok(enumOf.every((k) => /^[a-z_]+$/.test(k)), 'yalnız anahtar, bağlantı yok');
+    assert.ok(body.output_config.format.schema.required.includes('baglanti'));
+    // Staff see the button and the list the panel's reply form offers.
+    const s = await ok(call('GET', `/api/admin/support/ticket?id=${t.id}`, null, staff.session), 'personel');
+    assert.equal(s.ticket.messages[0].action, 'agency_apply');
+    assert.deepEqual(s.actions.find((a) => a.key === 'agency_apply'), { key: 'agency_apply', label: 'Ajans başvurusu yap' });
+    assert.equal((await q('SELECT action FROM support_messages WHERE ticket_id = $1', [t.id])).rows[0].action, 'agency_apply');
+  });
+
+  test('listede olmayan düğme (bağlantı, uydurma anahtar) atılır, yanıt düğmesiz gider', async () => {
+    for (const bad of ['https://kotu.example/ajans', '__proto__', 'toString', 'yok', 42]) {
+      await clean();
+      reply = () => answerOf({ baglanti: bad });
+      const u = await person();
+      const t = await open(u);
+      const v = await answered(u, t.id);
+      assert.equal(v.messages[0].action, undefined, String(bad));
+      assert.equal((await q('SELECT action FROM support_messages WHERE ticket_id = $1', [t.id])).rows[0].action, null);
+    }
+  });
+
+  test('yetkili yanıtına izin listesinden düğme ekler; listede olmayan reddedilir', async () => {
+    await clean();
+    const u = await person();
+    const t = await open(u, { ai: false });
+    const send = (action, text = 'Ben > Ailem ekranından aileni kurabilirsin.') => call('POST', '/api/admin/support/reply', { id: t.id, text, action }, staff.session);
+    for (const bad of ['javascript:alert(1)', 'https://kotu.example', '__proto__', 'AGENCY_APPLY', 7, ['family'], { key: 'family' }]) {
+      const [st, j] = await send(bad);
+      assert.equal(st, 400, JSON.stringify(bad));
+      assert.match(j.error, /düğme/);
+    }
+    assert.equal((await q('SELECT count(*)::int AS n FROM support_messages WHERE ticket_id = $1', [t.id])).rows[0].n, 0, 'reddedilen yanıt yazılmaz');
+    await ok(send('family'), 'düğmeli yanıt');
+    await ok(send(null, 'Başka bir sorun olursa yaz.'), 'düğmesiz yanıt');
+    await ok(send('', 'Boş düğme düğmesiz sayılır.'), 'boş düğme');
+    const v = await mine(u, t.id);
+    assert.deepEqual(v.messages.map((m) => m.action ?? null), ['family', null, null]);
+  });
+
+  test("8 haneli kendi ID'siyle sorulan genel soru yanıtlanır; ID [ID] olarak gider", async () => {
+    await clean();
+    reply = () => answerOf({ yanit: 'Kazancın Ben > Gelir ekranındadır.', baglanti: 'income' });
+    const u = await person();
+    const t = await open(u, { category: 'Kazanç', text: '12345678 benim ID, uygulama hakkında bilgi almak istiyorum yardımcı olur musunuz' });
+    const v = await answered(u, t.id);
+    assert.deepEqual(v.messages.map((m) => [m.ai, m.action]), [[true, 'income']]);
+    const sent = JSON.parse(seen[0].body.messages[0].content).yazisma[0].metin;
+    assert.ok(sent.startsWith('[ID] benim ID') && !sent.includes('12345678'), sent);
+    assert.ok(String(seen[0].body.system).includes('"[ID]" kişinin kendi kullanıcı ID'));
   });
 
   test('anahtar yoksa açık olsa da çalışmaz', async () => {

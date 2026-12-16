@@ -19,6 +19,12 @@ export const qa = () => [
     'Elmas neden kilitli, ne zaman açılır?',
     `Hediyeden gelen elmas bir süre kilitli kalır: mağazadan alınan jetonla gönderildiyse ${days(LOCK_HOURS.store)}, Coins Bank jetonuyla gönderildiyse ${days(LOCK_HOURS.jeton)}. Kilitliyken çekilemez ve çevrilemez. Kalan süre Ben > Gelir ekranındaki Kilitli elmas listesinde yazar.`,
   ],
+  // Kazanç (owners, 16 Dec 2026, TK-10003). Who may cash out: streamer-rule.mjs (women, agency owners, some family
+  // owners); nobody is paid through an agency instead of Para Çek, so the answer doesn't say so.
+  [
+    'Bu uygulamada nasıl kazanılır, kazancım nerede görünür?',
+    "Sana gönderilen hediyeler hesabına elmas olarak geçer. Elmasın ve kazancın Ben > Gelir ekranındadır; oradan elmasını Çevir ile jetona çevirebilir ya da hesabın uygunsa Para Çek'ten çekebilirsin. Yayıncı olmak için ajansı olmayan kadın hesaplar Ben > Yayıncı ol'a dokunur.",
+  ],
   ['Hediye nasıl gönderilir?', 'Odada alttaki Hediye düğmesine ya da birinin profilindeki Hediye düğmesine dokun.'],
   // Para çekme
   ['Para nasıl çekilir, en az kaç elmas gerekir?', `Ben > Gelir > Para Çek ekranında bilgilerini girip Çekim talebi oluştur'a dokun. En az ${n(WITHDRAW.minDiamonds)} elmas gerekir ve aynı anda tek bekleyen talebin olabilir. Üst sınırlar ekranda yazar.`],
@@ -30,17 +36,19 @@ export const qa = () => [
   ['VIP, Abonelik, Rütbe ve seviye nerede?', 'Ben ekranındaki VIP, Abonelik ve Rütbe kartlarına dokun. Seviyelerin Ben > Cömertlik ve Yankı ekranındadır.'],
   ['Çerçeve ya da giriş efekti nereden alınır, nasıl takılır?', "Ben > Çarşı'dan satın al, sonra Kullan'a dokun. Aldıkların Ben > Çantam'dadır; oradan Kullan ya da Çıkar diyebilirsin. Kalan süre her ürünün yanında yazar."],
   // Oda (Lv.4: rooms.mjs LOCK_MIN_LEVEL; 10 dakika: app room-presence.ts KICK_BAN_MIN)
-  ['Oda nasıl açılır?', "Odalar sekmesindeki Oda oluştur'a ya da Ben > Odanı aç'a dokun; oda adı, duyuru ve türü doldurup Odayı aç de."],
+  ['Kendi odamı nasıl açarım (oda oluşturma)?', "Odalar sekmesindeki Oda oluştur'a ya da Ben > Odanı aç'a dokun; oda adı, duyuru ve türü doldurup Odayı aç de."],
+  ['Başkasının odasına nasıl girilir?', 'Odalar sekmesindeki listeden bir odaya dokun. Aradığın odayı üstteki büyüteçle oda adı ya da oda ID ile bulabilirsin. Kilitli bir odaya girmek için şifresini oda sahibinden öğrenmelisin.'],
   ['Odaya şifre nasıl konur?', "Odada üstteki oda adına dokun > Oda ayarları > Oda kilitli'yi aç, şifreyi yazıp Kaydet de. Oda en az Lv.4 olmalı ya da VIP ayrıcalığın olmalı. Şifreyi yalnız oda sahibi değiştirir."],
   ['Mikrofona nasıl çıkılır, nasıl inilir?', "Boş bir koltuğa ya da alttaki mikrofon düğmesine dokun. Odada Mikrofon kuyruğu açıksa yetkilinin onayı gerekir. İnmek için kendi koltuğuna dokunup Koltuktan in de."],
   ['Odada biri nasıl susturulur ya da çıkarılır?', "Koltuktaki kişiye dokun > Yönet; Mikrofonunu sustur, Süreli sustur, Mikrodan at ya da Odadan at'ı seç. Odadan atılan kişi 10 dakika giremez. Kendi rütbendekilere ve üstüne işlem yapamazsın."],
   ['Oda yöneticisi nasıl atanır, giriş yasağı nasıl kaldırılır?', 'Oda sahibi, koltuktaki kişiye dokunup Yönet > Yönetici yap ile atar. Atamalar Oda ayarları > Oda yöneticileri, yasaklar Oda ayarları > Giriş yasakları bölümündedir.'],
   ['Ses gelmiyor ya da bağlantı zayıf', "Odada alttaki Oda sesi düğmesini ve Menü > Efektler ve ses'teki Oda sesini kapat ayarını kontrol et. Zayıf bağlantıda aynı yerden Hafif efektler'i, Ben > Ayarlar'dan Düşük veri modu'nu aç. Düzelmezse buraya yaz, ekip bakar."],
-  // Kişiler
+  // Kişiler (aile: families.mjs POST /api/families refuses someone already in a family)
   ['Biri nasıl engellenir, engel nasıl kaldırılır?', "Profilinde üstteki üç nokta > Engelle. Kaldırmak için aynı yerden Engeli kaldır'a ya da Ben > Ayarlar > Engellenenler'e git."],
   ['Biri nasıl şikâyet edilir?', 'Profilinde üstteki üç nokta > Şikâyet et ve bir neden seç. Kimliğin karşı tarafla paylaşılmaz.'],
   ['Arama ücreti nerede yazar?', "Kişinin profilindeki Ara'ya dokun; açılan menüde dakika ücreti ya da kalan ücretsiz hakkın yazar."],
-  ['Aile nasıl kurulur ya da aileye nasıl katılınır?', "Ben > Ailem. Aile adı, Aile ID ya da davet koduyla ara; Aileye katıl ya da Başvur'a dokun. Kurmak için alttaki Kendi aileni kur düğmesine bas; ücret ve koşullar ekranda yazar."],
+  ['Kendi ailemi nasıl kurarım?', 'Ben > Ailem ekranında alttaki Kendi aileni kur düğmesine bas. Ücret düğmenin üstünde, koşullar kurma ekranında yazar. Zaten bir ailedeysen önce ondan ayrılmalısın.'],
+  ['Var olan bir aileye nasıl katılınır?', "Ben > Ailem. Aile adı, Aile ID ya da davet koduyla ara; açık aileye Aileye katıl, onaylı aileye Başvur'a dokun. Başvurun onaylanınca aileye girersin; bazı aileler yalnız davetle üye alır."],
   ['Aileden nasıl ayrılınır?', 'Ben > Ailem > Aileden ayrıl. Ayrıldıktan sonra bir süre hiçbir aileye katılamazsın; süre onay penceresinde yazar. Aile Reisi önce reisliği devretmeli ya da aileyi dağıtmalı.'],
   ['İlişki (Çift) nasıl kurulur?', 'Kişinin profilinde Bağlar > Bağ kur > İlişki teklifi. İki tarafın da doğum tarihi ekli olmalı ve hesaplar yeterince eski olmalı. Kabul edilmeyen teklifin jetonu geri gelir.'],
   ['İlişki nasıl bitirilir?', 'Kendi profilinde Bağlar > İlişki Merkezi > İlişkiyi bitir. Ücretsizdir, karşı tarafın onayı gerekmez. Aynı kişiyle yeniden kurmak için bekleme süresi ekranda yazar.'],
@@ -57,8 +65,22 @@ export const qa = () => [
   // Görev, davet (00:00: call-log.mjs; 7 gün: referrals.mjs ENTER_DAYS)
   ['Günlük görevler nerede, ne zaman sıfırlanır?', "Ben > Jeton Kazan ile Görev Merkezi açılır; biten görevin ödülünü Al ile alırsın. Görevler her gün 00:00'da (Türkiye saati) sıfırlanır."],
   ['Davet kodu nerede, arkadaşın kodu nereye yazılır?', "Ben > Arkadaşını Getir ekranında Davet kodun yazar. Arkadaşının kodunu aynı ekranda kayıttan sonraki 7 gün içinde yazabilirsin. Ödül jetonu yalnız Çarşı'da kullanılır."],
-  // Ajans
-  ['Ajansa nasıl katılınır?', "Ajansı olmayan kadın hesaplar Ben > Yayıncı ol'a dokunup Davet koduyla katıl bölümüne ajans kodunu yazar. Kodla katılma süresi ekranda yazar. Aynı anda tek ajansa bağlı olabilirsin."],
+  // Ajans: opening one's own agency (agency.mjs POST /api/agency/apply, app ajans?basvuru=1 from the Ajans Başvurusu
+  // banner, migration 143; agencies_open_owner) is not joining one as a streamer (Ben > Yayıncı ol). Keep them apart.
+  [
+    'Ajans nasıl açılır, kendi ajansımı nasıl kurarım (ajans başvurusu)?',
+    'Kendi ajansını açmak için ajans başvurusu yaparsın: Odalar sekmesinin üstündeki Ajans Başvurusu afişine dokun, ajans adını ve bilgilerini yazıp Başvuruyu gönder de. Seni bir ajans getirdiyse onun kodunu Referans ajans kodu alanına yazabilirsin. Başvuruyu yönetim değerlendirir, sonuç bildirim olarak gelir. Aynı anda tek ajansın yöneticisi olabilirsin; afiş bir ajansa bağlı olmayanlara görünür.',
+  ],
+  ['Yayıncı nasıl olunur, var olan bir ajansa nasıl katılınır?', "Var olan bir ajansa yayıncı olarak katılmak için: ajansı olmayan kadın hesaplar Ben > Yayıncı ol'a dokunup Davet koduyla katıl bölümüne ajansın kodunu yazar. Kodla katılma süresi ekranda yazar. Aynı anda tek ajansa bağlı olabilirsin. Bu, kendi ajansını açmak değildir; onun için ajans başvurusu yapılır."],
+  // Genel bilgi, yönetim (owners, 16 Dec 2026, TK-10004: the Yönetim odası is staff's practice, not a screen: "genellikle")
+  [
+    'Uygulama hakkında genel bilgi almak istiyorum, yönetime nasıl ulaşırım?',
+    'Soru ya da sorununu Destek talebiyle yazabilirsin; ekibimiz yanıtlar, yanıt Destek > Taleplerim bölümünde görünür. Yönetim odası genellikle Odalar sekmesinde açık olur; oraya girip ekipten canlı bilgi alabilirsin.',
+  ],
+  [
+    'Başka bir uygulamada ajansım ya da yayıncılığım var, buraya nasıl geçerim?',
+    "Kendi ajansını burada açmak için ajans başvurusu yaparsın: Odalar sekmesinin üstündeki Ajans Başvurusu afişine dokun; başvuruyu yönetim değerlendirir. Var olan bir ajansa yayıncı olarak katılmak için ajansı olmayan kadın hesaplar Ben > Yayıncı ol'a dokunur. Ayrıntı için Odalar sekmesinde genellikle açık olan Yönetim odasında ekipten bilgi alabilirsin.",
+  ],
   // Destek (support.mjs MAX_PHOTOS, MAX_OPEN, MAX_PER_DAY)
   ['Kaç destek talebi açılabilir?', 'Aynı anda en çok 3 açık talebin olabilir, 24 saatte en çok 5 talep açabilirsin; her talebe en çok 3 fotoğraf eklenir. Yanıtlar Destek > Taleplerim bölümündedir.'],
 ];

@@ -4,6 +4,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import type { ServerTicket } from '@/lib/api';
+import { SUPPORT_ACTIONS, supportActionOf } from '@/lib/support-actions';
 import { AI_CATEGORIES, AI_PREFIX, TICKET_STATUS_LABEL, aiNote, ticketProblem, ticketSummary, ticketView } from '@/lib/support-tickets';
 // Plain JavaScript module of the server; TypeScript reads it through allowJs.
 import * as server from '../../server/api/support-ai-rules.mjs';
@@ -38,6 +39,17 @@ describe('Destek talepleri', () => {
       { from: 'support', text: 'İnceliyoruz', time: '10 Kas 09:30' },
       { from: 'me', text: 'Teşekkürler', time: '10 Kas 09:45' },
     ]);
+  });
+
+  test('yanıttaki düğme: yalnız bilinen anahtar, yalnız destek satırında; bağlantı ve bozuk değer düşer', () => {
+    const line = (from: 'user' | 'support', action: unknown, id = '9') => ({ id, from, text: 'Yol', createdAt: at(10), action });
+    const v = ticketView(ticket({ messages: [line('support', 'agency_apply'), line('support', 'family', '10')] }));
+    assert.deepEqual(v.replies.map((r) => r.action), ['agency_apply', 'family']);
+    for (const bad of ['https://kotu.example', '/ajans?basvuru=1', 'yeni_bir_anahtar', '__proto__', 'toString', 3, null, { key: 'vip' }])
+      assert.equal(ticketView(ticket({ messages: [line('support', bad)] })).replies[0].action, undefined, String(bad));
+    assert.equal(ticketView(ticket({ messages: [line('user', 'vip')] })).replies[0].action, undefined, 'kişinin satırında düğme olmaz');
+    assert.equal(SUPPORT_ACTIONS.agency_apply.href, '/ajans?basvuru=1');
+    assert.equal(supportActionOf('agency_apply'), 'agency_apply');
   });
 
   test('durumlar ve bilinmeyen kategori', () => {

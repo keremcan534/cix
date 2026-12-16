@@ -8,7 +8,12 @@ Sahiplerin isteği: destek taleplerini Claude Haiku yanıtlasın, harcama 190 do
 - Para, iade, ceza, şikâyet, güvenlik, yaş ve hesap sorunlarını yanıtlamaz; bunlar personelde kalır. Çoğu Claude'a hiç
   gönderilmez.
 - Yanıtı bilmiyorsa ya da söz veriyor, uydurma sayı ya da bağlantı yazıyorsa yanıt gösterilmez, talep personelde kalır.
-- Hesaba bakamaz, jeton veremez, hiçbir işlem yapamaz. Yalnız yazı yazar.
+  Genel bir soruda kişi sessiz kalmaz (16 Aralık 2026, TK-10003 ve TK-10004 hiç yanıt almamıştı): sabit bir bekleme
+  yanıtı yazılır ("Talebini aldık; ekibimiz en kısa sürede sana dönecek…" ve Yönetim odası yönlendirmesi), talep açık
+  kalır ve yetkili kuyruğunda bekler. Para, ceza, güvenlik ve hesaba özel sorunlarda bu yanıt da yazılmaz.
+- Kişinin kendi 8 haneli kullanıcı ID'si Claude'a "[ID]" olarak gider; ID'li genel bir soru yine yanıtlanır.
+- Hesaba bakamaz, jeton veremez, hiçbir işlem yapamaz. Yalnız yazı yazar; yanıtın altına en çok bir uygulama içi düğme
+  ekleyebilir (aşağıda).
 - Kişi önceden uyarılır, yanıt "Yapay zekâ" etiketiyle görünür, "Yetkiliye aktar" düğmesi vardır.
 - Bir talepte en çok 3, bir kişiye günde en çok 10 kez çalışır.
 - Eski uygulamalardan açılan talepler gönderilmez.
@@ -52,3 +57,19 @@ Alarmlar: `support_ai_limit` (sınır doldu), `support_ai_failing` (anahtar, kre
 
 Claude yalnız `server/api/support-ai-knowledge.mjs` içindeki sorulardan yanıt verir. Bir ekranın adı ya da kural değişince
 orası da değişmeli. `support-ai-rules.test.mjs` sayıları sunucunun kurallarıyla karşılaştırır.
+
+## Yanıttaki düğme (16 Aralık 2026)
+
+Bir yanıtın altında uygulamanın bir ekranını açan tek bir düğme olabilir: "Ajans başvurusu yap" ajans başvuru ekranını
+açar. Dış bağlantı değildir; sunucudaki sabit listeden (`server/api/support-actions.mjs`) bir anahtardır, uygulama o
+anahtarı kendi ekranına çevirir. Yapay zekâ yalnız bu listeden seçebilir; listede olmayan bir şey gelirse düğme atılır,
+yanıt düğmesiz gider. Yetkili de panelde yanıt yazarken aynı listeden düğme ekleyebilir; panel, bir yanıtın hangi düğmeyi
+taşıdığını "Bağlantı: …" diye gösterir.
+
+Liste: Ajans başvurusu yap, Yayıncı ol, Ailem, Oda oluştur, Jeton yükle, Gelir, VIP, Kimlik Doğrulamam, Çarşı, Çantam,
+Jeton Kazan, Arkadaşını Getir, Ayarlar. Yeni bir düğme için anahtar hem `support-actions.mjs`'ye hem uygulamanın
+`app/src/lib/support-actions.ts`'sine eklenir (test ikisini karşılaştırır); eski uygulamalar bilmedikleri düğmeyi
+göstermez. Eski uygulamalar hiç düğme görmez, metin yolu yine tarif eder.
+
+Açmak ile katılmak ayrı sorulardır: ajans açmak (ajans başvurusu) ile ajansa katılmak (Ben > Yayıncı ol), aile kurmak
+ile aileye katılmak, oda açmak ile bir odaya girmek. Yapay zekâya hangisi sorulduysa onu anlatması söylenir.
