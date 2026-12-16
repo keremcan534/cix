@@ -51,6 +51,8 @@ const CATEGORY: Record<string, { icon: keyof typeof Ionicons.glyphMap; color: st
   // Every new withdrawal request, to its owner (server/api/withdraw.mjs): a security notice.
   withdrawal: { icon: 'cash', color: '#15803D', label: 'Para çekme' },
   coins_bank: { icon: 'wallet', color: '#B45309', label: 'Coins Bank jeton yüklemesi' },
+  // Every coin top-up: a purchase on Google Play, the App Store or the web store, a load by the team (server/api/topup-notice.mjs).
+  topup: { icon: 'wallet', color: '#B45309', label: 'Jeton yükleme' },
   // Doğum günü (server/api/birthday.mjs): the celebration, drawn on its card (BIRTHDAY_CARD).
   birthday: { icon: 'gift', color: '#DB2777', label: 'Doğum günü' },
 };

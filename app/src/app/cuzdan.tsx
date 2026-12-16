@@ -1,8 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, FlatList, Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { AppState, FlatList, Image, Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { LoadError } from '@/components/load-error';
@@ -10,11 +11,10 @@ import { Text } from '@/components/text';
 import { RECHARGE_PACKS, type RechargePack } from '@/data/status';
 import { goBack } from '@/lib/nav';
 import { showAlert } from '@/lib/alert';
-import { swing, useCycle } from '@/lib/beat';
-import { useApp, useSettings } from '@/store';
+import { useApp } from '@/store';
 import { makeStyles, useTheme } from '@/theme';
 import { SCENES } from '@/components/fx/scenes';
-import { Backdrop, Shine } from '@/components/fx/surface';
+import { Backdrop } from '@/components/fx/surface';
 import { Art } from '@/components/Art';
 import { AmbientGold } from '@/components/fx/ambient-gold';
 import { GlintIcon } from '@/components/fx/glint-icon';
@@ -40,6 +40,8 @@ import { blockedFeature } from '@/lib/remote-control';
 import { today } from '@/lib/persist';
 import { stampLabel } from '@/lib/tr';
 import { RowSkeleton, Skeletons } from '@/components/fx/skeleton';
+import { openCardStore, refreshCardStore, useCardStore } from '@/lib/live/billing-choice';
+import { useInSight } from '@/lib/motion-scope';
 
 export default function WalletScreen() {
   const { coins, buyPack, firstBuys, ledger, spentToday, settings, svipLevel, svipXp, addCoins } = useApp();
@@ -75,6 +77,27 @@ export default function WalletScreen() {
   useEffect(() => {
     if (live) readWallet();
   }, [live]);
+  // Kredi kartı ile satın al (lib/live/billing-choice): only while the server and Google Play allow it. Back from the
+  // browser (or anywhere), the balance is read again: card coins arrive on the server meanwhile.
+  const card = useCardStore();
+  const [cardOpening, setCardOpening] = useState(false);
+  useEffect(() => {
+    if (!live) return;
+    void refreshCardStore();
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'active') readWallet();
+    });
+    return () => sub.remove();
+  }, [live]);
+  const onCard = () => {
+    if (cardOpening || blockedFeature('purchases')) return;
+    setCardOpening(true);
+    openCardStore()
+      .then((o) => {
+        if (o.kind === 'failed') showAlert('Ödeme sayfası açılamadı', o.message);
+      })
+      .finally(() => setCardOpening(false));
+  };
   const { colors, semantic } = useTheme();
   const styles = useStyles();
   // Jeton Yükle wears the treasury (LUX); its light and coins move unless motion is reduced or effects are off.
@@ -82,27 +105,12 @@ export default function WalletScreen() {
   const calm = settings.reduceMotion || settings.effectsOff;
   const [box, setBox] = useState({ w: 0, h: 0 });
   const onLayout = (e: LayoutChangeEvent) => setBox({ w: Math.round(e.nativeEvent.layout.width), h: Math.round(e.nativeEvent.layout.height) });
-  // The balance counts up when coins arrive (a purchase, a test pack), and gold bursts over the screen.
-  const [shown, setShown] = useState(coins);
+  // Coins arrived (a purchase, a top-up): the balance counts up (Balance) and gold bursts over the screen.
   const [burst, setBurst] = useState(0);
-  const was = useRef(coins);
-  useEffect(() => {
-    const from = was.current;
-    was.current = coins;
-    if (coins <= from || calm || tab !== 'buy') return setShown(coins);
+  const onArrive = useCallback(() => {
     successHaptic();
     setBurst((b) => b + 1);
-    const start = Date.now();
-    let frame = 0;
-    const step = () => {
-      const t = Math.min(1, (Date.now() - start) / 1400);
-      setShown(Math.round(from + (coins - from) * (1 - (1 - t) ** 3)));
-      if (t < 1) frame = requestAnimationFrame(step);
-    };
-    frame = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(frame);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [coins]);
+  }, []);
   // The rim each pack wears by its size among its list, and the one pack that really gives the most per lira.
   const rimOf = (n: number, list: { coins: number }[]) => {
     const sizes = [...new Set(list.map((x) => x.coins))].sort((a, b) => a - b);
@@ -146,6 +154,16 @@ export default function WalletScreen() {
       showAlert('Başarılı 🎉', `${total.toLocaleString('tr-TR')} jeton hesabına eklendi. +${pack.coins.toLocaleString('tr-TR')} VIP puanı. (Demo – gerçek ödeme alınmadı)`);
     }, 1200);
   };
+  // The packs' taps through one stable function each (a tile is drawn again only when its own look changes).
+  const latest = useRef({ buyLive, buy });
+  useLayoutEffect(() => {
+    latest.current = { buyLive, buy };
+  });
+  const onLivePack = useCallback((id: string) => latest.current.buyLive(id), []);
+  const onDemoPack = useCallback((id: string) => {
+    const p = RECHARGE_PACKS.find((x) => x.id === id);
+    if (p) latest.current.buy(p);
+  }, []);
   const rows = ledger.filter((r) => r.currency === filter);
   const day = today();
   // Live mode: today's spending and the limit as the server counts them (server/api/spend-limit.mjs).
@@ -262,12 +280,7 @@ export default function WalletScreen() {
               <Text style={{ color: LUX.dim, fontSize: 15, fontWeight: '600' }}>Jeton bakiyem</Text>
               <Ionicons name="information-circle-outline" size={16} color={LUX.dim} />
             </View>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 2 }}>
-              <GlintIcon source={icon3dSource('coin')} size={46} every={2800} />
-              <Text style={styles.balanceLux} accessibilityLabel={`${coins.toLocaleString('tr-TR')} jeton`}>
-                {shown.toLocaleString('tr-TR')}
-              </Text>
-            </View>
+            <Balance coins={coins} calm={calm} onArrive={onArrive} />
             {live && walletError && <LoadError text="Bakiyen sunucudan güncellenemedi; son bilinen bakiye gösteriliyor." onRetry={readWallet} style={{ marginTop: 8 }} />}
             {IS_DEMO && !live && (
               <Pressable
@@ -284,9 +297,10 @@ export default function WalletScreen() {
               </Pressable>
             )}
           </View>
+          {live && card.on && <PayChoice playImage={card.playImage} opening={cardOpening} onCard={onCard} calm={calm} />}
           <View style={styles.packHead}>
             <Text style={[styles.title, { flex: 1, fontSize: 20, color: LUX.text }]}>Paket seç</Text>
-            <Text style={[styles.currency, { color: LUX.dim }]}>{!live ? 'Fiyatlar TL' : shop.status === 'ready' ? 'Google Play ile' : ''}</Text>
+            <Text style={[styles.currency, { color: LUX.dim }]}>{!live ? 'Fiyatlar TL' : shop.status === 'ready' && !card.on ? 'Google Play ile' : ''}</Text>
           </View>
           {campaign && (
             <View style={styles.campaign} accessibilityRole="summary">
@@ -310,6 +324,7 @@ export default function WalletScreen() {
                   return (
                     <PackTile
                       key={p.productId}
+                      id={p.productId}
                       index={i}
                       rim={rimOf(p.coins, shop.packs)}
                       best={bestLive === p.productId}
@@ -319,8 +334,10 @@ export default function WalletScreen() {
                       first={first > 0}
                       price={p.price}
                       busy={processing === p.productId}
-                      onPress={() => buyLive(p.productId)}
-                      campaign={campaign ? { percent: campaign.percent, extra: campaignCoins(p.coins, campaign.percent) } : undefined}
+                      onBuy={onLivePack}
+                      calm={calm}
+                      campaignPercent={campaign?.percent}
+                      campaignExtra={campaign ? campaignCoins(p.coins, campaign.percent) : undefined}
                     />
                   );
                 })}
@@ -332,7 +349,7 @@ export default function WalletScreen() {
             <View style={styles.grid}>
               {RECHARGE_PACKS.map((p: RechargePack) => {
                 const first = !!p.firstBonus && !firstBuys.has(p.id);
-                return <PackTile key={p.id} index={RECHARGE_PACKS.indexOf(p)} rim={rimOf(p.coins, RECHARGE_PACKS)} best={bestDemo === p.id} coins={p.coins} bonus={first ? p.firstBonus : p.bonus} first={first} price={p.price} busy={processing === p.id} onPress={() => buy(p)} />;
+                return <PackTile key={p.id} id={p.id} index={RECHARGE_PACKS.indexOf(p)} rim={rimOf(p.coins, RECHARGE_PACKS)} best={bestDemo === p.id} coins={p.coins} bonus={first ? p.firstBonus : p.bonus} first={first} price={p.price} busy={processing === p.id} onBuy={onDemoPack} calm={calm} />;
               })}
             </View>
           )}
@@ -344,7 +361,7 @@ export default function WalletScreen() {
               </View>
               <View style={styles.grid}>
                 {testPacks.map((p) => (
-                  <PackTile key={p.id} index={testPacks.indexOf(p)} rim={rimOf(p.coins, testPacks)} coins={p.coins} price="Ücretsiz" busy={processing === p.id} onPress={() => buy(p)} />
+                  <PackTile key={p.id} id={p.id} index={testPacks.indexOf(p)} rim={rimOf(p.coins, testPacks)} coins={p.coins} price="Ücretsiz" busy={processing === p.id} onBuy={onDemoPack} calm={calm} />
                 ))}
               </View>
             </>
@@ -370,7 +387,7 @@ export default function WalletScreen() {
       {/* A purchase that landed: gold bursts up over the screen while the balance counts up. */}
       {burst > 0 && box.w > 0 && (
         <View style={StyleSheet.absoluteFill} pointerEvents="none">
-          <Coins key={burst} kind="fountain" count={36} width={box.w} height={box.h} ms={2200} from={0.3} />
+          <Coins key={burst} kind="fountain" count={24} width={box.w} height={box.h} ms={1800} from={0.3} />
         </View>
       )}
     </SafeAreaView>
@@ -391,13 +408,177 @@ const RIM: Record<PackRim, { rim: readonly [string, string, string]; halo: strin
   royal: { rim: ['#F7D9FF', '#A855F7', '#FFD475'], halo: 'rgba(220,140,255,0.55)' },
 };
 
+/** UI motion's curve: a strong ease-out (lib's animation rules: press, small state changes). */
+const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
+/** How long the balance counts up when coins arrive. */
+const COUNT_MS = 1000;
+
+/** The balance's shining coin: one element, so the count's steps never draw its canvas again. */
+const BALANCE_COIN = <GlintIcon source={icon3dSource('coin')} size={46} every={4200} />;
+
 /**
- * One pack in the grid: its picture shining and floating over a light, the coins in gold, a bonus as coins and as a
- * percentage, and its price on a gold button; the rim grows with the pack (lib/coin-shop-look). `first`: the "Hoş
- * geldin paketi" tag with its first-purchase `bonus`; `campaign`: the running campaign's tag and this pack's extra
- * coins (live store packs only); `best`: the pack that truly gives the most per lira. A press sinks it a little.
+ * The balance with its shining coin. When coins arrive it counts up, here in its own small part: only this number is
+ * drawn again on each step (the whole screen with its packs used to be, some 80 times in a second and a half).
+ * `onArrive`: coins came in (the screen's coin shower and haptic); never with "Hareketi azalt" or effects off.
  */
-function PackTile({
+const Balance = memo(function Balance({ coins, calm, onArrive }: { coins: number; calm: boolean; onArrive: () => void }) {
+  const styles = useStyles();
+  const [shown, setShown] = useState(coins);
+  const was = useRef(coins);
+  useEffect(() => {
+    const from = was.current;
+    was.current = coins;
+    if (coins <= from || calm) return setShown(coins);
+    onArrive();
+    const start = Date.now();
+    let frame = 0;
+    const step = () => {
+      const t = Math.min(1, (Date.now() - start) / COUNT_MS);
+      setShown(Math.round(from + (coins - from) * (1 - (1 - t) ** 3)));
+      if (t < 1) frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [coins]);
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 }}>
+      {BALANCE_COIN}
+      <Text style={styles.balanceLux} accessibilityLabel={`${coins.toLocaleString('tr-TR')} jeton`}>
+        {shown.toLocaleString('tr-TR')}
+      </Text>
+    </View>
+  );
+});
+
+/**
+ * A press that sinks under the finger at once and comes back when it lifts (UI thread, no drawing of the screen); with
+ * "Hareketi azalt" or effects off it only dims a little.
+ */
+function usePress(calm: boolean) {
+  const s = useSharedValue(1);
+  const style = useAnimatedStyle(() => (calm ? { opacity: 1 - (1 - s.get()) * 5 } : { transform: [{ scale: s.get() }] }));
+  return {
+    style,
+    onPressIn: () => s.set(withTiming(0.97, { duration: 110, easing: EASE_OUT })),
+    onPressOut: () => s.set(withTiming(1, { duration: 160, easing: EASE_OUT })),
+  };
+}
+
+/** The two ways to pay wear the same card: Google Play's choice is never shown as the lesser one. */
+const PAY_CARD = ['#2E1245', '#1A0B2A'] as const;
+
+/**
+ * How to pay, side by side (Google Play's billing choice, lib/live/billing-choice): the card on the left as the owners
+ * asked, opening the web store's payment in the browser through Play; Google Play on the right, the packs below it,
+ * with Play's own picture when Play gives one. Both alike, as the program asks. Only while the server and Play allow it.
+ */
+function PayChoice({ playImage, opening, onCard, calm }: { playImage: string | null; opening: boolean; onCard: () => void; calm: boolean }) {
+  const styles = useStyles();
+  const press = usePress(calm);
+  return (
+    <View style={styles.payWrap}>
+      <Text style={styles.payHead}>Nasıl ödemek istersin?</Text>
+      <View style={styles.payRow}>
+        <Pressable onPress={onCard} onPressIn={press.onPressIn} onPressOut={press.onPressOut} disabled={opening} accessibilityRole="button" accessibilityLabel="Kredi kartı ile satın al. Ödeme sayfası tarayıcıda açılır." style={{ flex: 1 }}>
+          <Animated.View style={[press.style, { flex: 1 }]}>
+            <View style={styles.payRim}>
+              <LinearGradient colors={PAY_CARD} style={styles.payCard}>
+                <View style={styles.payIcon}>
+                  <Ionicons name="card" size={19} color={LUX.gold} />
+                </View>
+                <Text style={styles.payTitle} numberOfLines={2}>
+                  Kredi kartı ile satın al
+                </Text>
+                <Text style={styles.paySub} numberOfLines={1}>
+                  {opening ? 'Açılıyor…' : 'Tarayıcıda açılır'}
+                </Text>
+              </LinearGradient>
+            </View>
+          </Animated.View>
+        </Pressable>
+        <View style={{ flex: 1 }} accessible accessibilityLabel="Google Play ile satın al: paketler aşağıda">
+          <View style={styles.payRim}>
+            <LinearGradient colors={PAY_CARD} style={styles.payCard}>
+              {playImage ? (
+                <Image source={{ uri: playImage }} style={styles.playImage} resizeMode="contain" accessibilityIgnoresInvertColors />
+              ) : (
+                <View style={styles.payIcon}>
+                  <Ionicons name="logo-google-playstore" size={19} color={LUX.gold} />
+                </View>
+              )}
+              <Text style={styles.payTitle} numberOfLines={2}>
+                Google Play ile
+              </Text>
+              <Text style={styles.paySub} numberOfLines={1}>
+                Paketler aşağıda
+              </Text>
+            </LinearGradient>
+          </View>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+/** A light passing over the packs worth a look (best value, welcome, campaign) every SHEEN_EVERY_MS, each pass SHEEN_MS. */
+const SHEEN_EVERY_MS = 7000;
+const SHEEN_MS = 1100;
+const SHEEN_KEYS = {
+  from: { transform: [{ translateX: '-25%' }] },
+  to: { transform: [{ translateX: '105%' }] },
+} as const;
+
+/**
+ * The light over one tile, on the UI thread (a Reanimated CSS animation). It is there only while it passes: a CSS
+ * animation that loops costs the UI thread every frame even while it stands still, so each pass is a new short one
+ * and between two passes nothing runs. Rests while the screen is out of sight.
+ */
+function Sheen({ index }: { index: number }) {
+  const styles = useStyles();
+  const inSight = useInSight();
+  const [pass, setPass] = useState(0);
+  useEffect(() => {
+    if (!inSight) return;
+    let t = setTimeout(function next() {
+      setPass((p) => p + 1);
+      t = setTimeout(next, SHEEN_EVERY_MS);
+    }, 700 + index * 140);
+    return () => clearTimeout(t);
+  }, [inSight, index]);
+  useEffect(() => {
+    if (!pass) return;
+    const t = setTimeout(() => setPass(0), SHEEN_MS + 100);
+    return () => clearTimeout(t);
+  }, [pass]);
+  if (!pass) return null;
+  return (
+    <Animated.View
+      key={pass}
+      pointerEvents="none"
+      style={[
+        StyleSheet.absoluteFill,
+        { animationName: SHEEN_KEYS, animationDuration: SHEEN_MS, animationTimingFunction: 'ease-in-out', animationFillMode: 'forwards' },
+      ]}
+    >
+      <LinearGradient colors={['rgba(255,244,214,0)', 'rgba(255,244,214,0.18)', 'rgba(255,244,214,0)']} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={styles.sheenBand} />
+    </Animated.View>
+  );
+}
+
+/**
+ * One pack in the grid: its picture over a soft light, the coins in gold, a bonus as coins and as a percentage, and
+ * its price on a gold button; the rim grows with the pack (lib/coin-shop-look). `first`: the "Hoş geldin paketi" tag
+ * with its first-purchase `bonus`; `campaignPercent`/`campaignExtra`: the running campaign's tag and this pack's extra
+ * coins (live store packs only); `best`: the pack that truly gives the most per lira. A press sinks it a little; over
+ * these three (best, welcome, campaign) a light passes now and then (Sheen), the others stand still. Drawn again only
+ * when its own look changes (memo; `onBuy(id)` is stable).
+ *
+ * Until 16 Dec 2026 each tile had its own Skia canvas (a shining picture), a floating picture and a light on the JS
+ * clock: with nine of them every canvas fell to 15 steps a second and the screen was drawn without a pause.
+ */
+const PackTile = memo(function PackTile({
+  id,
   index,
   rim,
   best,
@@ -406,10 +587,13 @@ function PackTile({
   first,
   price,
   busy,
-  onPress,
-  campaign,
+  onBuy,
+  calm,
+  campaignPercent,
+  campaignExtra,
   extra,
 }: {
+  id: string;
   index: number;
   rim: PackRim;
   best?: boolean;
@@ -420,29 +604,27 @@ function PackTile({
   first?: boolean;
   price: string;
   busy: boolean;
-  onPress: () => void;
-  campaign?: { percent: number; extra: number };
+  onBuy: (id: string) => void;
+  /** "Hareketi azalt" or effects off: no light, a press only dims. */
+  calm: boolean;
+  campaignPercent?: number;
+  campaignExtra?: number;
 }) {
   const styles = useStyles();
-  const { reduceMotion, effectsOff } = useSettings();
-  const calm = reduceMotion || effectsOff;
   const look = RIM[rim];
-  const plus = (bonus ?? 0) + (extra ?? 0) + (campaign?.extra ?? 0);
+  const plus = (bonus ?? 0) + (extra ?? 0) + (campaignExtra ?? 0);
   const pct = bonusPct(coins, plus);
-  const [press] = useState(() => new Animated.Value(1));
-  const t = useCycle(2700, !calm, (2 - (index % 3)) * 0.08);
-  const bob = useMemo(() => swing(t, 2, -4), [t]);
-  const sink = (to: number) => Animated.spring(press, { toValue: to, friction: 5, tension: 260, useNativeDriver: true }).start();
+  const press = usePress(calm);
   return (
     <Pressable
-      onPress={onPress}
-      onPressIn={() => sink(0.94)}
-      onPressOut={() => sink(1)}
+      onPress={() => onBuy(id)}
+      onPressIn={press.onPressIn}
+      onPressOut={press.onPressOut}
       accessibilityRole="button"
-      accessibilityLabel={`${coins.toLocaleString('tr-TR')} jeton${first && bonus ? `, artı ${bonus.toLocaleString('tr-TR')} ilk alım hediyesi` : ''}${extra ? `, artı ${extra.toLocaleString('tr-TR')} ek jeton` : ''}${campaign?.extra ? `, artı ${campaign.extra.toLocaleString('tr-TR')} kampanya jetonu` : ''}, ${price}${best ? ', en avantajlı paket' : ''}`}
+      accessibilityLabel={`${coins.toLocaleString('tr-TR')} jeton${first && bonus ? `, artı ${bonus.toLocaleString('tr-TR')} ilk alım hediyesi` : ''}${extra ? `, artı ${extra.toLocaleString('tr-TR')} ek jeton` : ''}${campaignExtra ? `, artı ${campaignExtra.toLocaleString('tr-TR')} kampanya jetonu` : ''}, ${price}${best ? ', en avantajlı paket' : ''}`}
       style={{ width: '31.3%', margin: '1%', marginTop: 12 }}
     >
-      <Animated.View style={{ transform: [{ scale: press }], opacity: busy ? 0.55 : 1 }}>
+      <Animated.View style={[press.style, { opacity: busy ? 0.55 : 1 }]}>
         <LinearGradient colors={look.rim} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.rim, best && styles.rimBest]}>
           <LinearGradient colors={['#34144D', '#1A0B2A', '#120720']} style={styles.packLux}>
             {/* The same slot on every tile, tag or not, so the coins of a row line up. */}
@@ -454,10 +636,10 @@ function PackTile({
                     Hoş geldin paketi
                   </Text>
                 </View>
-              ) : campaign?.extra ? (
+              ) : campaignExtra ? (
                 <View style={styles.firstTag}>
                   <Text style={styles.firstTagText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
-                    +%{campaign.percent} kampanya
+                    +%{campaignPercent} kampanya
                   </Text>
                 </View>
               ) : extra ? (
@@ -469,10 +651,8 @@ function PackTile({
               ) : null}
             </View>
             <View style={styles.artBox}>
-              <View style={[styles.halo, { backgroundColor: look.halo, boxShadow: `0 0 26px 10px ${look.halo}` }]} />
-              <Animated.View style={{ transform: [{ translateY: bob }] }}>
-                <GlintIcon source={coinPackArtOf(coins)} size={60} every={3400 + (index % 4) * 300} delay={index * 420} />
-              </Animated.View>
+              <View style={[styles.halo, { backgroundColor: look.halo, boxShadow: `0 0 22px 8px ${look.halo}` }]} />
+              <Image source={coinPackArtOf(coins)} style={{ width: 60, height: 60 }} resizeMode="contain" accessibilityIgnoresInvertColors />
             </View>
             <Text style={styles.packCoinsLux} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
               {coins.toLocaleString('tr-TR')}
@@ -496,7 +676,7 @@ function PackTile({
                 {busy ? 'Bekleniyor…' : price}
               </Text>
             </LinearGradient>
-            {!calm && <Shine radius={16} every={5200 + (index % 3) * 700} delay={index * 380} />}
+            {!calm && (best || first || !!campaignExtra) && <Sheen index={index} />}
           </LinearGradient>
         </LinearGradient>
         {best && (
@@ -509,7 +689,7 @@ function PackTile({
       </Animated.View>
     </Pressable>
   );
-}
+});
 
 const useStyles = makeStyles(({ colors, semantic, surface, lift, ink, dark }) => ({
   testBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', marginTop: 8, height: 34, paddingHorizontal: 12, borderRadius: 999, backgroundColor: dark ? 'rgba(255,95,162,0.18)' : 'rgba(208,46,120,0.11)' },
@@ -525,12 +705,23 @@ const useStyles = makeStyles(({ colors, semantic, surface, lift, ink, dark }) =>
   balance: { margin: 16, borderRadius: 20, padding: 20, gap: 6 },
   balanceLabel: { color: ink(0.85) },
   balanceN: { color: colors.text, fontSize: 32, fontWeight: '800' },
-  balanceLux: { color: LUX.gold, fontSize: 36, fontWeight: '900', fontVariant: ['tabular-nums'], textShadowColor: 'rgba(255,196,80,0.85)', textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 16 },
+  // Room round the number for its glow: Android cuts a text's shadow at the text's own box (it showed as a dim box).
+  balanceLux: { color: LUX.gold, fontSize: 36, fontWeight: '900', fontVariant: ['tabular-nums'], textShadowColor: 'rgba(255,196,80,0.7)', textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 10, paddingHorizontal: 6, paddingVertical: 2 },
   rim: { borderRadius: 18, padding: 1.6, boxShadow: '0 6px 18px rgba(0,0,0,0.45)' },
   rimBest: { boxShadow: '0 0 18px rgba(255,95,178,0.75)' },
   packLux: { alignItems: 'center', gap: 4, paddingTop: 8, paddingBottom: 10, paddingHorizontal: 6, borderRadius: 16.5, minHeight: 168, overflow: 'hidden' },
   artBox: { width: 72, height: 66, alignItems: 'center', justifyContent: 'center' },
   halo: { position: 'absolute', width: 40, height: 40, borderRadius: 20 },
+  sheenBand: { position: 'absolute', top: -24, bottom: -24, left: 0, width: 44, transform: [{ rotate: '16deg' }] },
+  payWrap: { paddingHorizontal: 16, marginTop: 14 },
+  payHead: { color: LUX.dim, fontSize: 13, fontWeight: '700', marginBottom: 8, marginLeft: 4 },
+  payRow: { flexDirection: 'row', gap: 10 },
+  payRim: { flex: 1, borderRadius: 16, padding: 1.2, backgroundColor: 'rgba(255,214,120,0.45)' },
+  payCard: { flex: 1, borderRadius: 14.8, paddingHorizontal: 12, paddingVertical: 12, gap: 4, minHeight: 104 },
+  payIcon: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,214,120,0.14)', marginBottom: 2 },
+  playImage: { width: '100%', aspectRatio: 3, marginBottom: 2 },
+  payTitle: { color: LUX.text, fontSize: 14, fontWeight: '800', lineHeight: 18 },
+  paySub: { color: LUX.dim, fontSize: 12, fontWeight: '600' },
   packCoinsLux: { color: LUX.gold, fontSize: 19, fontWeight: '900', fontVariant: ['tabular-nums'], textShadowColor: 'rgba(255,190,60,0.7)', textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 8 },
   bonusRow: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 19, maxWidth: '100%' },
   packBonusLux: { color: '#FFC94A', fontWeight: '900', fontSize: 13, flexShrink: 1 },

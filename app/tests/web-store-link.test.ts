@@ -1,9 +1,11 @@
-// The web coin store (server/api/web-store*.mjs, docs/WEB_MAGAZA.md) is never reached from the app: Google Play and
-// the App Store don't allow an app to send people to a payment outside their billing. No address of the store's pages
-// (/store, /store/package/<code>), none of its routes (/api/store/…), its session cookie or the mock's payment page
-// may appear in the app's code, strings or config. (The in-app Coins Bank screen, coins-bank.tsx, is another thing:
-// people who sell coins by message, not the web store.) Linking to it from the app is a decision for the owners,
-// after the stores' rules are checked, not a change to this test.
+// The web coin store (server/api/web-store*.mjs, docs/WEB_MAGAZA.md) has no address in the app. Since 16 Dec 2026
+// Jeton Yükle can offer "Kredi kartı ile satın al" (lib/live/billing-choice), but only through a switch the owners
+// turn on in the panel (Coins Bank › Ayarlar › Uygulamada kredi kartı, off by default; the store setting appLinks) once
+// the app is enrolled in Google Play's billing choice program for Türkiye, and only through that program's flow (Play's
+// token, its information screen, the link opened by Play: tests/card-store.test.ts). Even then the address comes from
+// the server, as a one-time link: no address of the store's pages (/store, /store/package/<code>), none of its routes
+// (/api/store/…), its session cookie or the mock's payment page may appear in the app's code, strings or config. (The
+// in-app Coins Bank screen, coins-bank.tsx, is another thing: people who sell coins by message, not the web store.)
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
@@ -35,7 +37,7 @@ const hitsIn = (files: string[]) => {
   return hits;
 };
 
-describe('Uygulama web mağazasına bağlantı vermez', () => {
+describe('Uygulamada web mağazasının adresi yok (bağlantıyı açıksa sunucu verir)', () => {
   test('kaynak kodda (yazılar ve yorumlar dahil)', () => {
     assert.deepEqual(hitsIn(walk(join(APP, 'src')).filter((x) => /\.(ts|tsx|js|json)$/.test(x))), []);
   });
