@@ -67,6 +67,8 @@ export async function exportOf(c, uid) {
     id: u.id,
     name: u.name,
     ...profileOf(u),
+    // Hareketli profil fotoğrafı (Rütbe, rank-media.mjs): the one kept, whether or not it shows now.
+    animatedAvatarUrl: u.avatar_anim_url ?? null,
     birthDate: u.birth_date ? new Date(u.birth_date).toISOString().slice(0, 10) : null,
     phone: u.phone ?? null,
     role: u.role,
@@ -457,7 +459,7 @@ export async function exportOf(c, uid) {
     : undefined;
 
   const rooms = {
-    owned: many('SELECT id, title, announcement, room_type, theme, bg_id, cover_url, created_at, closed_at FROM rooms WHERE owner = $1 ORDER BY created_at', (x) => ({
+    owned: many('SELECT id, title, announcement, room_type, theme, bg_id, cover_url, cover_anim_url, created_at, closed_at FROM rooms WHERE owner = $1 ORDER BY created_at', (x) => ({
       id: x.id,
       title: x.title,
       announcement: x.announcement ?? '',
@@ -466,16 +468,20 @@ export async function exportOf(c, uid) {
       // Oda süslemesi and Oda kapağı (room-decor.mjs): the free background and the uploaded card picture.
       background: x.bg_id ?? null,
       coverUrl: x.cover_url ?? null,
+      // Dinamik oda kapağı (Rütbe): the animated card picture kept, whether or not it shows now.
+      animatedCoverUrl: x.cover_anim_url ?? null,
       createdAt: x.created_at,
       closedAt: x.closed_at,
     })),
     // What my room shows over the free background, my own picture and the term I paid for (room-decor.mjs).
-    decoration: many('SELECT pick, custom_url, custom_until, custom_paid_at, custom_price, custom_removed_at FROM room_decor WHERE owner = $1', (x) => ({
+    decoration: many('SELECT pick, custom_url, custom_until, custom_paid_at, custom_price, custom_ref, custom_removed_at FROM room_decor WHERE owner = $1', (x) => ({
       showing: x.pick ?? null,
       customUrl: x.custom_url ?? null,
       customUntil: x.custom_until,
       customPaidAt: x.custom_paid_at,
       customPrice: num(x.custom_price),
+      // Özel oda arka planı (Rütbe): the term came with my Rütbe, free (room-decor.mjs).
+      customFromRank: String(x.custom_ref ?? '').startsWith('rank:'),
       customRemovedByStaffAt: x.custom_removed_at,
     })),
     admin: many('SELECT room_id, super FROM room_admins WHERE user_id = $1', (x) => ({ room: x.room_id, super: x.super })),

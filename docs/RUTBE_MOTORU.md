@@ -147,8 +147,8 @@ Faz 5'in geri kalanı neden yapılmadı:
 
 | Ayrıcalık | Neden bekliyor |
 | --- | --- |
-| Dinamik oda kapağı (R3 1, R4 3, R5 5 oda) | Hareketli kapak yüklemesi: sunucuda dosya içi doğrulama ve moderasyon yok (Faz 0 bulgusu). |
-| Özel oda arka planı (R4 1, R5 3 oda) | Bugün kendi resmini koymak ücretli bir ürün (Oda süslemesi). Rütbeye ücretsiz vermek para kararı; ayrıca yükleme moderasyonu. |
+| Dinamik oda kapağı (R3 1, R4 3, R5 5 oda) | Faz 9'da yapıldı (aşağıda). |
+| Özel oda arka planı (R4 1, R5 3 oda) | Faz 9'da yapıldı (aşağıda; sahiplerin kararı: rütbeye ücretsiz). |
 | Oda giriş müziği (R4+) | Lisanslı ses dosyaları. |
 | Oda ve aile mesaj çevirisi (R3+) | Çeviri sağlayıcısı ve bütçe kararı (sonra Faz 8 ve "Aile ayrıcalıkları"nda yapıldı; anahtar girilince açılır). |
 | Gelişmiş Aile arması (R4+) | Aile sistemi (sonra "Aile ayrıcalıkları"nda yapıldı). |
@@ -259,6 +259,50 @@ Faz 5'in geri kalanı neden yapılmadı:
 - Gerçek telefonda bakılmalı: emoji panelinde Rütbe sekmesi ve hareketli resimler, odada koltuk üstü ve sohbet satırı,
   hediye panelinde Rütbe rafı (hediyeler rafa konunca).
 
+## Faz 9: Rütbe görselleri (16 Aralık)
+
+Ortak yol (`server/api/anim-media.mjs`): telefon kısa bir video ya da GIF seçer ve olduğu gibi depoya yükler (`animsrc`,
+yalnız rütbesi bu hakları verene). Sunucu dosyayı geri okur, ne olduğuna **baytlarından** bakar (MP4/MOV, WebM, GIF;
+telefonun dediğine değil), ffmpeg ile **kare, sessiz, döngülü bir hareketli WebP** yapar (en çok panelin saniyesi,
+kilobaytı ve pikseli; sığmazsa daha düşük kaliteyle yeniden dener, yine sığmazsa "daha kısa ya da daha sade bir video
+seç" der), yaptığını yine baytlarından denetler (WebP, hareketli, kenar ve süre sınırda) ve kaynağı siler. Dönüşümler
+tek tek yapılır (sunucunun tek çekirdeği); kuyruk doluysa "biraz sonra tekrar dene". Sunucuda ffmpeg yoksa (Dockerfile
+kurar) "şu an hazırlanamıyor".
+
+Hakkın ömrü (`server/api/rank-media.mjs`): görselin gösterileceği son an rütbenin bitişi olarak saklanır; rütbe bitince
+o anda durur, iş beklenmez. Kişi kapatınca, yönetim askıya alınca ya da kaldırınca hemen; yenileme ve panelde matris
+değişikliği 5 dakikada bir bakılarak işlenir.
+
+- **Hareketli profil fotoğrafı (Vikont+; panelden 1–5 sn, 256–3072 KB, 128–512 px):** Rütbe Ayrıcalıklarım ›
+  "Hareketli profil fotoğrafı": video ya da GIF seç, değiştir, kaldır; kilitliyse "Vikont ve üzeri rütbelerde açılır" ve
+  "Rütbeni Yükselt". Durağan profil fotoğrafı **değişmez**: eski APK'lar ve hak durunca herkes onu görür. Başkaları
+  profilde ve odadaki görünümde (`avatarAnimUrl`) hareketlisini görür; "Animasyonları azalt" açık telefonda durağan
+  görünür. Hak durunca (rütbe bitti, askıda, kişi kapattı) dosya saklanır, hak geri gelince yine görünür; kişi kaldırınca
+  ya da hesap silinince dosya silinir. **Moderasyon:** panel › Kullanıcılar › Fotoğraflar'da üçüncü resim olarak görünür
+  ve gerekçeyle kaldırılır (`photo.clear`, `which: 'animated'`); şikâyet edilen kişide de aynı yer. Otomatik içerik
+  denetimi yok (profil fotoğrafında da yok).
+- **Dinamik oda kapağı (Kont+; aynı anda Kont 1, Markiz 3, Dük 5 açık oda):** yalnız oda sahibi, oda ayarları › Oda Kapağı
+  › "Hareketli kapak (Rütbe)": video ya da GIF seç, değiştir, kaldır. Sunucu hareketli kare WebP'yi ve **ilk karesinden
+  durağan bir JPEG kapak** yapar: eski APK'lar ve hak bitince herkes bu durağan kapağı görür (`coverUrl`, değişmedi);
+  yeni uygulama Odalar listesinde ve "sana en yakın oda" kartında hareketlisini (`coverAnimUrl`) gösterir. Bugün bir
+  kişinin aynı anda tek açık odası olduğu için kota fiilen 1 odadır; sayım açık odalardaki görünen hareketli kapaklardır
+  (oda kapanınca yer boşalır). Aynı odanın kapağını değiştirmek kota istemez. Hak durunca hareketli kapak saklanır, durağan
+  kapak görünür; hak dönünce geri gelir. Düz bir kapak koymak, kapağı kaldırmak, yönetimin kapağı kaldırması
+  (`/api/admin/rooms/cover/remove`, ikisini birden siler, denetim kaydında hareketli kapak da yazar), oda kapanması ve hesap
+  silinmesi hareketli kapağı da götürür. Panelin Şikâyetler › Oda görselleri penceresinde hareketli kapak da görünür.
+  Sınırlar: panel bu hakka ayrı sınır vermediği için hareketli profil fotoğrafınınkiler (5 sn, 3072 KB, 512 px).
+- **Özel oda arka planı (Markiz+; aynı anda Markiz 1, Dük 3 oda):** oda ayarları › Oda Süslemesi › Kendi görselin: süre
+  dışındaki sahip "Rütbenle ücretsiz kullan" ile kendi görselini **jeton ödemeden** arka plan yapar (sahiplerin kararı,
+  RUTBE_FAZ_PLANI #12; panelin "ek jeton ücreti" 0'da kalır). Süre ücretli süslemenin süresidir (canlı ayar, 30 gün) ama
+  **rütbenin bitişini geçmez**; yenilenen rütbe süreyi 30 güne kadar uzatır. Süre içinde değiştirmek (günde 10) ve
+  kaldırmak ücretli süredeki gibi ücretsizdir. Rütbe biter, askıya alınır ya da yönetim hakkı kapatırsa süre o an biter,
+  oda ücretsiz süslemesine döner ve görsel silinir (askı kalkınca yeni görsel yüklenir). Ücretli alım (5.000 jeton / 30
+  gün) **aynen** duruyor; rütbe süresi sürerken açılmaz, rütbe süresi bitince açılır; ücretli süreye rütbe dokunmaz.
+  Görsel sunucuda baytlarından denetlenir (JPEG/PNG/WebP, hareketsiz, makul boyut). Yönetim Şikâyetler › Oda
+  görselleri'nden kaldırır (ücretli olandaki gibi; panelde "Rütbe hakkıyla" yazar). Eski APK'lar rütbe süresini ücretli
+  bir süre gibi görür (görseli değiştirip kaldırabilir), rütbeyle başlatamaz. Bir kişinin tek açık odası olduğu için kota
+  fiilen 1'dir.
+
 ## Uçlar
 
 | Uç | Ne yapar |
@@ -284,6 +328,9 @@ Faz 5'in geri kalanı neden yapılmadı:
 | `GET /api/family/rank-emblems` | Rütbe armaları: hakkımın durumu, hangi kademeden açıldığı, her arma için `unlocked` ve `fromName`. |
 | `GET /api/admin/ranks/items` · `POST /api/admin/ranks/items/save` `{key, tier, sku}` | Yönetici: kademe eşyaları (çerçeve, mikrofon efekti, giriş efekti) ve Mağaza'daki seçenekler; `sku: null` bağı kaldırır (Faz 8). |
 | `POST /api/admin/ranks/welcome/remove` `{owner, reason}` | Yönetici: bir odanın karşılama mesajını gerekçeyle kaldırır (denetim kaydı). |
+| `GET /api/me/animated-avatar` · `POST /api/me/animated-avatar` `{url}` · `POST /api/me/animated-avatar/remove` | Hareketli profil fotoğrafım: durum, yap (yüklenen video ya da GIF'ten), kaldır (Faz 9). |
+| `POST /api/rooms/cover/animated` `{room, url}` · `POST /api/rooms/cover/animated/remove` `{room}` | Odamın hareketli kapağı: yap (yüklenen video ya da GIF'ten; ilk karesi durağan kapak olur), kaldır (durağan kapak kalır) (Faz 9). |
+| `POST /api/rooms/decor/custom/rank` `{room, url}` | Odamın özel arka planı rütbemle, ücretsiz (Faz 9). |
 
 Tanıtım rütbesi vermek ve süreyi gerekçeyle uzatmak mevcut Ekonomi ucundan yapılır (`POST /api/admin/economy/grant`,
 `noble-1` … `noble-5`, gün), böylece satın almadaki zincir kuralları aynen geçer.

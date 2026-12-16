@@ -60,11 +60,14 @@ describe('Rütbe ayrıcalıkları: başlangıç matrisi (şartname §4)', () => 
   test('bağımlılığı eksik olanlar bitmiş sayılmaz; kademe görünümleri hazır', () => {
     const builtNow = PRIVILEGES.filter((p) => BUILT.includes(p.status)).map((p) => p.key);
     assert.deepEqual(builtNow.sort(), [
+      'RANK_ANIMATED_AVATAR',
       'RANK_AVATAR_FRAME',
       'RANK_BADGE',
       'RANK_CHAT_BUBBLE',
       'RANK_CHAT_THEME',
       'RANK_CUSTOM_ENTRY_EFFECT',
+      'RANK_CUSTOM_ROOM_BACKGROUND',
+      'RANK_DYNAMIC_ROOM_COVER',
       'RANK_ENTRY_EFFECT',
       'RANK_EXCLUSIVE_GIFT',
       'RANK_EXCLUSIVE_GIFT_CATALOG',
@@ -173,7 +176,7 @@ describe('Rütbe ayrıcalıkları: bir kişinin durumu (§6, §36)', () => {
     assert.deepEqual([emoji.quota, emoji.usedQuota, emoji.remainingQuota], [null, null, null], 'katalog: tümü, kullanılıp biten bir şey yok');
     const off = privilegeState(built('RANK_CHAT_BUBBLE'), rule('RANK_CHAT_BUBBLE'), active(3), { pref: false });
     assert.deepEqual([off.available, off.active], [true, false]);
-    const soon = privilegeState(PRIVILEGE.get('RANK_DYNAMIC_ROOM_COVER'), rule('RANK_DYNAMIC_ROOM_COVER'), active(5));
+    const soon = privilegeState(PRIVILEGE.get('RANK_MIC_EFFECT'), rule('RANK_MIC_EFFECT'), active(5));
     assert.deepEqual([soon.status, soon.available, soon.quota], ['soon', false, null]);
   });
 });

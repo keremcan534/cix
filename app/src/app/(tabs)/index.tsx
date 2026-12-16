@@ -50,6 +50,7 @@ import { tasksDot } from '@/lib/task-center';
 import { TAB_BAR_HEIGHT, ThemeScope, fonts, makeStyles, useTheme } from '@/theme';
 import { inTone } from '@/lib/tone';
 import { Photo } from '@/components/photo';
+import { RoomCoverPhoto } from '@/components/room-cover';
 import { RoomCardSkeleton, Skeletons } from '@/components/fx/skeleton';
 
 type MainTab = 'mine' | 'rec';
@@ -291,7 +292,7 @@ function ClosestRoomCard({ match }: { match: RoomMatch }) {
     <PressableScale style={{ marginHorizontal: 16 }} to={0.98} onPress={() => router.push(`/oda/${room.id}`)} accessibilityRole="button" accessibilityLabel={`Sana en yakın oda: ${room.title}, yüzde ${score} benzer. ${reason}. Katıl`}>
       <DepthCard style={[styles.hero, glow('rgba(255,95,162,0.22)', 24, 8)]}>
         <View style={styles.heroCover}>
-          <Photo uri={room.cover} kind="cover" seed={room.id} style={styles.heroImg} />
+          <RoomCoverPhoto room={room} style={styles.heroImg} />
           <LinearGradient colors={['rgba(22,14,18,0.1)', 'rgba(22,14,18,0.25)', 'rgba(22,14,18,0.92)']} style={StyleSheet.absoluteFill} />
           <View style={styles.heroKicker}>
             <Ionicons name="compass" size={12} color={semantic.action} />
@@ -593,7 +594,9 @@ function RoomRowBody({
   return (
     <>
       <View style={styles.coverFrame}>
-        <Photo uri={room.cover} kind="cover" seed={room.id} style={styles.cover} />
+        <RoomCoverPhoto room={room} style={styles.cover}>
+          <Photo uri={room.cover} kind="cover" seed={room.id} style={styles.cover} />
+        </RoomCoverPhoto>
         <EdgeLight inset={8} strength={0.4} />
         {medal && (
           <Text style={styles.medal} accessibilityElementsHidden>

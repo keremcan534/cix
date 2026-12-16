@@ -161,6 +161,7 @@ import { roomOwnerRoutes } from './room-owner.mjs';
 import { roomContribRoutes } from './room-contrib.mjs';
 import { roomRocketRoutes, sendRocketFx, startRocketSweep, stopRocketSweep } from './room-rocket.mjs';
 import { roomDecorRoutes, startDecorSweep, stopDecorSweep } from './room-decor.mjs';
+import { rankMediaRoutes, startRankMedia, stopRankMedia } from './rank-media.mjs';
 import { bossSeatRoutes, startBossSweep, stopBossSweep } from './boss-seat.mjs';
 import { startRoomXpSweep, stopRoomXpSweep } from './room-xp-add.mjs';
 import { startStaffSweep, stopStaffSweep } from './room-autoclose.mjs';
@@ -490,6 +491,7 @@ const routes = {
   ...roomContribRoutes,
   ...roomRocketRoutes,
   ...roomDecorRoutes,
+  ...rankMediaRoutes,
   ...bossSeatRoutes,
   ...roomRoutes,
   ...adminRoutes,
@@ -696,6 +698,7 @@ function shutdown(signal) {
   stopDance();
   stopTables();
   stopDecorSweep();
+  stopRankMedia();
   stopEventSweep();
   stopBossSweep();
   stopRoomXpSweep();
@@ -786,6 +789,8 @@ startLevels();
 startRankPrivileges();
 // Rütbe süresi bildirimleri (rank-lifecycle.mjs): 7 gün, 3 gün, 24 saat kala ve bitince.
 startRankNotices();
+// Rütbe görselleri (rank-media.mjs): an animated photo, a room's animated cover and a Rütbe background last only while the right does.
+startRankMedia();
 startFineDebts();
 // Rütbe Hediyeleri count as built only while the team has a gift on the Rütbe shelf (custom-gifts.mjs).
 registerReadiness('RANK_EXCLUSIVE_GIFT', () => hasRankGifts(), { gate: true });

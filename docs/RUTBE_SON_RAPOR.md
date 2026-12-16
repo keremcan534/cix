@@ -42,16 +42,16 @@ Her PR bir öncekinin üstünde; sırayla birleştirin. **Önce panel**, sonra u
 | 8 | Hareketli emojiler | R1+ (3/6/10/15/20) | ✓ | ✓ emoji panelinde Rütbe sekmesi, kilitler | ✓ | ✓ odada sunucu duyurur, mesajda kaydetmeden denetler | ✓ | **Var** (16 Aralık): ekip 20 emojiyi çizdi |
 | 9 | Rütbeye özel hediyeler | R1–R5 | ✓ | ✓ Rütbe rafı, kilit | ✓ hediye formu | ✓ | ✓ | **Hazır, kapalı** (16 Aralık): ekibin 10 hediyesi önerilen fiyatla kapalı; fiyatı onaylayıp panelden rafa koyunca açılır |
 | 10 | Mesaj balonu | R2+ | ✓ | ✓ Mesajlar'da kademe balonu | ✓ | ✓ | ✓ | **Kısmen**: aile sohbeti Aile sistemiyle |
-| 11 | Hareketli profil fotoğrafı | R2+ | — | — | ✓ | — | — | **Yakında**: sunucuda dosya içi doğrulama ve moderasyon |
+| 11 | Hareketli profil fotoğrafı | R2+ | ✓ ffmpeg ile WebP, baytlardan denetim | ✓ Rütbe Ayrıcalıklarım, profil | ✓ sınırlar + Fotoğraflar'da kaldırma | ✓ | ✓ | **Var** (Faz 9); eski APK durağan fotoğrafı görür |
 | 12 | Sohbet teması | R2+ | ✓ | ✓ kendi Mesajlar ekranında ton | ✓ | ✓ | ✓ | **Var** |
 | 13 | Profil arka planı | R2+ | ✓ | ✓ kademe bandı (kodla çizilir) | ✓ | ✓ | ✓ | **Kısmen**: kademe görselleri gelirse onlarla |
 | 14 | Ziyaretçi geçmişi | R2+ (3/7/15/30 gün) | ✓ | ✓ adıyla + eskiler bulanık | ✓ | ✓ | ✓ | **Var** (ziyaretler 30 gün saklanıyor) |
 | 15 | Profil animasyonu | R3+ | ✓ | ✓ kademe simgesi ışıltısı; "Animasyonları azalt"ta durur | ✓ | ✓ | ✓ | **Kısmen**: animasyon dosyaları gelirse onlarla |
-| 16 | Dinamik oda kapağı | R3+ (1/3/5 oda) | — | — | ✓ | — | — | **Yakında**: hareketli kapak yükleme, doğrulama, moderasyon |
+| 16 | Dinamik oda kapağı | R3+ (1/3/5 oda) | ✓ ffmpeg ile WebP + durağan ilk kare | ✓ Oda Kapağı, Odalar listesi | ✓ kota + kapak kaldırma | ✓ | ✓ | **Var** (Faz 9); eski APK durağan ilk kareyi görür |
 | 17 | Oda karşılama mesajı | R3+ | ✓ | ✓ yazma, önizleme, aç/kapa; girene sistem satırı | ✓ + moderasyon | ✓ | ✓ | **Var** |
 | 18 | Oda mesaj çevirisi | R3+ (50/150/500) | ✓ Google, günlük sınır | ✓ "Çevir" / "Orijinali göster" | ✓ kota ve günlük sınır | ✓ | ✓ | **Google anahtarı girilince açılır** (`GOOGLE_TRANSLATE_KEY`) |
 | 19 | Aile mesaj çevirisi | R3+ (50/150/500) | ✓ Google, oda çevirisiyle aynı günlük sınır | ✓ aile sohbetinde uzun bas › "Çevir" / "Orijinali göster"; hakkı olmayana kilitli | ✓ kota | ✓ | ✓ | **Google anahtarı girilince açılır** (oda çevirisiyle aynı `GOOGLE_TRANSLATE_KEY`) |
-| 20 | Özel oda arka planı | R4 1, R5 3 oda | — | — | ✓ (ek ücret 0) | — | — | **Yakında**: kendi resmini koymak bugün ücretli ürün; rütbeye ücretsiz vermek sizin kararınız |
+| 20 | Özel oda arka planı | R4 1, R5 3 oda | ✓ ücretsiz süre, rütbenin bitişiyle biter | ✓ Oda Süslemesi › Kendi görselin | ✓ kota, ek ücret 0, görsel denetimi | ✓ | ✓ | **Var** (Faz 9); ücretli alım aynen duruyor |
 | 21 | Oda giriş müziği | R4+ | ✓ | ✓ 5 müzik, dinle ve seç; girişte kısık sesle | ✓ | ✓ | ✓ | **Var** (sesleri ekip üretti) |
 | 22 | Gelişmiş Aile arması | R4+ | ✓ 6 rütbe arması, kademeye göre | ✓ Aile ayarları › Rütbe armaları, kilitliler "X ve üzeri" | ✓ | ✓ rütbe hakkı + aile yetkisi | ✓ | **Var**; rütbe bitince arma ailede kalır |
 | 23 | Kişiselleştirilmiş giriş efekti | R5 | — | — | ✓ | — | — | **Yakında**: şablonlar ve onay kuyruğu |

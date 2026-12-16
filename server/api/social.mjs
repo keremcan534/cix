@@ -184,7 +184,7 @@ export async function eraseAccount(c, id, phone) {
     await c.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [id]);
     await c.query(
       `UPDATE users SET name = 'Silinmiş hesap', username = NULL, gender = NULL, birth_date = NULL, city = NULL, bio = '',
-         interests = '{}', avatar_url = NULL, cover_url = NULL, voice_url = NULL, voice_ms = NULL, voice_at = NULL, device_key_hash = NULL, phone = NULL, equipped = '{}',
+         interests = '{}', avatar_url = NULL, cover_url = NULL, avatar_anim_url = NULL, avatar_anim_until = NULL, avatar_anim_src = NULL, voice_url = NULL, voice_ms = NULL, voice_at = NULL, device_key_hash = NULL, phone = NULL, equipped = '{}',
          deleted_at = now() WHERE id = $1`,
       [id],
     );

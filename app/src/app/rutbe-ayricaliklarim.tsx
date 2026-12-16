@@ -13,6 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Art } from '@/components/Art';
 import { CustomEntryCard } from '@/components/rank/custom-entry-card';
+import { MovingImage } from '@/components/moving-image';
 import { playEntryMusic } from '@/components/rank/entry-music';
 import { RankName } from '@/components/rank/rank-name';
 import { useTierName } from '@/components/rank/rank-badge';
@@ -22,6 +23,8 @@ import { nobleInfo } from '@/data/status';
 import { showAlert } from '@/lib/alert';
 import { liveMode, message } from '@/lib/live';
 import { saveRankChoice, useMyRank, useRankPrefs } from '@/lib/live/rank';
+import { pickMovingSource, removeMyAnimatedAvatar, setMyAnimatedAvatar, useMyAnimatedAvatar } from '@/lib/live/rank-media';
+import { lockText } from '@/lib/rank-media';
 import { goBack } from '@/lib/nav';
 import { STATUS_TEXT, daysLeftOf, demoNameStyles, demoRank, type MyRank, type RankPrivilege } from '@/lib/rank-core';
 import { useApp } from '@/store';
@@ -194,6 +197,7 @@ export default function RankPrivilegesScreen() {
             )}
 
             {customRight && customRight.status !== 'soon' && <CustomEntryCard right={customRight} name={app.me.name} />}
+            {live && <AnimatedAvatarCard />}
 
             {RANK_CATEGORIES.map((c) => {
               const list = rank.privileges.filter((p) => p.category === c.key);
@@ -212,6 +216,77 @@ export default function RankPrivilegesScreen() {
         )}
       </SafeAreaView>
     </LinearGradient>
+  );
+}
+
+/**
+ * Hareketli profil fotoğrafı (Vikont and above as the server says): pick a short video or GIF, the server makes a small
+ * looping picture from it; others see it while the right applies, the still photo otherwise (and on older apps).
+ */
+function AnimatedAvatarCard() {
+  const v = useMyAnimatedAvatar();
+  const need = useTierName(v?.right.requiredRank ?? 0);
+  const [busy, setBusy] = useState(false);
+  if (!v || v.right.status === 'soon') return null;
+  const open = v.right.active;
+  const pick = async () => {
+    if (busy) return;
+    if (!open) return showAlert('Hareketli profil fotoğrafı', lockText(v.right, need || null), [{ text: 'Tamam', style: 'cancel' }, { text: 'Rütbeni Yükselt', onPress: toRankPage }]);
+    const src = await pickMovingSource(v.limits).catch(() => null);
+    if (!src) return;
+    setBusy(true);
+    try {
+      await setMyAnimatedAvatar(src);
+      showAlert('Hareketli fotoğrafın hazır', 'Profilinde ve odalarda görünür. Eski uygulamalar durağan fotoğrafını gösterir.');
+    } catch (e) {
+      showAlert('Hazırlanamadı', message(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const remove = () =>
+    showAlert('Hareketli fotoğraf kaldırılsın mı?', 'Durağan profil fotoğrafın kalır.', [
+      { text: 'Vazgeç', style: 'cancel' },
+      {
+        text: 'Kaldır',
+        style: 'destructive',
+        onPress: async () => {
+          setBusy(true);
+          try {
+            await removeMyAnimatedAvatar();
+          } catch (e) {
+            showAlert('Kaldırılamadı', message(e));
+          } finally {
+            setBusy(false);
+          }
+        },
+      },
+    ]);
+  return (
+    <View style={s.card}>
+      <Text style={s.cardTitle}>Hareketli profil fotoğrafı</Text>
+      <Text style={s.dim}>
+        {open
+          ? `Kısa bir video ya da GIF seç; ilk ${v.limits.maxSeconds} saniyesi sessiz ve döngülü, kare olarak kullanılır.`
+          : `🔒 ${lockText(v.right, need || null)}`}
+      </Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+        <View style={s.animFace}>
+          {v.url ? <MovingImage source={{ uri: v.url }} style={{ width: '100%', height: '100%' }} resizeMode="cover" accessibilityIgnoresInvertColors /> : <Ionicons name="film-outline" size={34} color={GOLD} />}
+        </View>
+        <View style={{ flex: 1, gap: 8 }}>
+          {v.url && <Text style={[s.rowState, v.shown && { color: '#7BE0B0' }]}>{v.shown ? 'Profilinde görünüyor' : 'Saklanıyor; hak açılınca yine görünür'}</Text>}
+          <Pressable onPress={pick} disabled={busy} style={[s.topBtn, { alignSelf: 'flex-start' }, !open && { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel={open ? 'Video ya da GIF seç' : 'Hareketli profil fotoğrafı kilitli'}>
+            {busy ? <ActivityIndicator color="#3B2A12" /> : <Text style={s.topBtnText}>{open ? (v.url ? 'Değiştir' : 'Video ya da GIF seç') : 'Rütbeni Yükselt'}</Text>}
+          </Pressable>
+          {v.url && (
+            <Pressable onPress={remove} disabled={busy} style={[s.rowBtn, { alignSelf: 'flex-start' }]} accessibilityRole="button" accessibilityLabel="Hareketli fotoğrafı kaldır">
+              <Text style={s.rowBtnText}>Kaldır</Text>
+            </Pressable>
+          )}
+        </View>
+      </View>
+    </View>
   );
 }
 
@@ -261,6 +336,7 @@ const s = StyleSheet.create({
   rowBtn: { borderWidth: 1, borderColor: GOLD, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6 },
   rowBtnText: { color: GOLD, fontWeight: '800', fontSize: 12 },
   styles: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  animFace: { width: 88, height: 88, borderRadius: 44, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 2, borderColor: GOLD },
   style: { minWidth: '30%', flexGrow: 1, alignItems: 'center', gap: 4, paddingVertical: 10, paddingHorizontal: 8, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 2, borderColor: 'transparent' },
   styleOn: { borderColor: GOLD, backgroundColor: 'rgba(245,215,161,0.12)' },
   styleText: { color: '#FFFFFF', fontSize: 15, fontWeight: '800' },
