@@ -97,6 +97,7 @@ import { familyRoutes } from './families.mjs';
 import { familyMoreRoutes } from './family-more.mjs';
 import { familyManageRoutes } from './family-manage.mjs';
 import { familyChatRoutes } from './family-chat.mjs';
+import { familyRankEmblemRoutes } from './family-rank-emblem.mjs';
 import { familyRoomRoutes } from './family-rooms.mjs';
 import { familyScoreRoutes } from './family-score.mjs';
 import { familyCompeteRoutes } from './family-compete.mjs';
@@ -432,6 +433,7 @@ const routes = {
   ...familyMoreRoutes,
   ...familyManageRoutes,
   ...familyChatRoutes,
+  ...familyRankEmblemRoutes,
   ...familyRoomRoutes,
   ...familyScoreRoutes,
   ...familyCompeteRoutes,

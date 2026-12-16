@@ -200,10 +200,59 @@ describe('Aile Faz 1, canlı istemci', () => {
       ].map((m) => m[1]);
     assert.deepEqual(ids('FAMILY_EMBLEMS'), rules.FAMILY_EMBLEMS);
     assert.deepEqual(ids('FAMILY_COLORS'), rules.FAMILY_COLORS);
+    // Rütbe armaları: the same ids, names and tiers on both sides, each with its picture, none an ordinary emblem's id.
+    const arms = look.slice(look.indexOf('export const RANK_FAMILY_EMBLEMS')).split('];')[0];
+    assert.deepEqual(
+      [...arms.matchAll(/\{ id: '([a-z]+)', name: '([^']+)', minTier: (\d), image: require\('\.\.\/\.\.\/assets\/icons\/rutbe-arma-[a-z]+\.png'\) \}/g)].map((m) => ({ id: m[1], name: m[2], minTier: Number(m[3]) })),
+      rules.RANK_FAMILY_EMBLEMS,
+    );
+    for (const e of rules.RANK_FAMILY_EMBLEMS) {
+      assert.match(e.id, /^[a-z]{1,20}$/, 'families.emblem sütununa sığar');
+      assert.ok(!rules.FAMILY_EMBLEMS.includes(e.id));
+    }
     const cats = /export const FAMILY_CATEGORIES = \[([^\]]+)\]/
       .exec(look)![1]
       .split(',')
       .map((x) => x.trim().replace(/^'|'$/g, ''));
     assert.deepEqual(cats, rules.FAMILY_CATEGORIES);
+  });
+});
+
+describe('Rütbe armaları', () => {
+  test('sunucunun yanıtı savunmayla okunur: bilinmeyen arma, bozuk alanlar, eski sunucu', async () => {
+    const fam = await import('@/lib/live/family');
+    const known = rules.RANK_FAMILY_EMBLEMS.map((e) => e.id);
+    const r = fam.parseRankEmblems(
+      {
+        status: 'available',
+        available: true,
+        requiredRank: 4,
+        requiredRankName: 'Markiz',
+        emblems: [
+          { id: 'rutbekalkan', name: 'Şövalye Kalkanı', unlocked: true, fromName: 'Markiz' },
+          { id: 'rutbetac', name: 'Dük Tacı', unlocked: false, fromName: 'Dük' },
+          { id: 'rutbeyeni', name: 'Bu uygulamanın çizmediği', unlocked: true },
+          { id: 'rutbekalkan', name: 'İkinci kez' },
+          null,
+          'x',
+        ],
+      },
+      known,
+    );
+    assert.deepEqual(r, {
+      status: 'available',
+      available: true,
+      requiredRankName: 'Markiz',
+      emblems: [
+        { id: 'rutbekalkan', name: 'Şövalye Kalkanı', fromName: 'Markiz', unlocked: true },
+        { id: 'rutbetac', name: 'Dük Tacı', fromName: 'Dük', unlocked: false },
+      ],
+    });
+    assert.equal(fam.parseRankEmblems({ error: 'Bulunamadı' }, known), null, 'eski sunucu: bölüm görünmez');
+    assert.equal(fam.parseRankEmblems(null, known), null);
+    assert.deepEqual(fam.parseRankEmblems({ status: 'rank_required', emblems: [{ id: 'rutbegul', unlocked: 'evet' }] }, known)?.emblems, [{ id: 'rutbegul', name: 'rutbegul', fromName: null, unlocked: false }]);
+    const asked = serve({ status: 'soon', available: false, requiredRank: 4, requiredRankName: 'Markiz', emblems: [] });
+    assert.equal((await fam.rankEmblems(known))?.status, 'soon');
+    assert.deepEqual([asked[0].method, asked[0].url], ['GET', 'http://api.test/api/family/rank-emblems']);
   });
 });

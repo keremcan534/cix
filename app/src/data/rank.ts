@@ -41,7 +41,7 @@ export const RANK_PRIVILEGES: RankPrivilegeDef[] = [
   { key: 'RANK_PREMIUM_EMOJI', name: 'Özel hareketli emojiler', description: 'Rütbe Emojileri sekmesi; kademen yükseldikçe daha çok emoji.', category: 'gifts', quotaType: 'catalog', from: 1, built: false, toggle: false },
   { key: 'RANK_EXCLUSIVE_GIFT', name: 'Rütbeye özel hediyeler', description: 'Rütbe Hediyeleri kategorisi; jetonla gönderilir, rütbe ücretsiz yapmaz.', category: 'gifts', quotaType: 'none', from: 1, built: false, toggle: false },
   { key: 'RANK_FAMILY_TRANSLATION', name: 'Aile mesaj çevirisi', description: 'Aile sohbetinde "Çevir"; günlük ek hak.', category: 'family', quotaType: 'daily', from: 3, built: false, toggle: false },
-  { key: 'RANK_FAMILY_EMBLEM', name: 'Gelişmiş Aile arması seçimi', description: 'Ailende arma yetkin varsa rütbe armaları.', category: 'family', quotaType: 'none', from: 4, built: false, toggle: false },
+  { key: 'RANK_FAMILY_EMBLEM', name: 'Gelişmiş Aile arması seçimi', description: 'Ailende arma yetkin varsa rütbe armaları.', category: 'family', quotaType: 'none', from: 4, built: true, toggle: false },
   { key: 'RANK_CUSTOM_ENTRY_EFFECT', name: 'Kişiselleştirilmiş giriş efekti', description: 'Hazır şablondan rengini ve yazını seç; onaydan sonra aktif.', category: 'collection', quotaType: 'none', from: 5, built: false, toggle: true },
   { key: 'RANK_EXCLUSIVE_GIFT_CATALOG', name: 'Özel Rütbe hediye kataloğu', description: 'En üst kademeye özel hediye kataloğu.', category: 'collection', quotaType: 'none', from: 5, built: false, toggle: false },
 ];

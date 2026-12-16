@@ -17,6 +17,18 @@ export const FAMILY_EMBLEMS: { id: string; name: string; image: ImageSourcePropT
   { id: 'grup', name: 'Topluluk', image: require('../../assets/icons/group.png') },
   { id: 'yildiz', name: 'Yıldız', image: require('../../assets/art/rozet-haftanin-yildizi.webp') },
 ];
+/**
+ * Rütbe armaları (server family-rules.mjs RANK_FAMILY_EMBLEMS; the Rütbe right RANK_FAMILY_EMBLEM): drawn in code
+ * (scripts/rutbe-arma.py), each from a Rütbe tier. Anyone sees a family's one; only the server says who may pick one.
+ */
+export const RANK_FAMILY_EMBLEMS: { id: string; name: string; minTier: number; image: ImageSourcePropType }[] = [
+  { id: 'rutbekalkan', name: 'Şövalye Kalkanı', minTier: 1, image: require('../../assets/icons/rutbe-arma-kalkan.png') },
+  { id: 'rutbegul', name: 'Vikont Gülü', minTier: 2, image: require('../../assets/icons/rutbe-arma-gul.png') },
+  { id: 'rutbekale', name: 'Kont Kalesi', minTier: 3, image: require('../../assets/icons/rutbe-arma-kale.png') },
+  { id: 'rutbeyildiz', name: 'Markiz Yıldızı', minTier: 4, image: require('../../assets/icons/rutbe-arma-yildiz.png') },
+  { id: 'rutbetac', name: 'Dük Tacı', minTier: 5, image: require('../../assets/icons/rutbe-arma-tac.png') },
+  { id: 'rutbegunes', name: 'Dük Güneşi', minTier: 5, image: require('../../assets/icons/rutbe-arma-gunes.png') },
+];
 /** The shield's fill, light to dark (a gold rim goes round every one). */
 export const FAMILY_COLORS: { id: string; name: string; colors: readonly [string, string] }[] = [
   { id: 'turkuaz', name: 'Turkuaz', colors: ['#3FD3C2', '#0B5E57'] },
@@ -28,7 +40,8 @@ export const FAMILY_COLORS: { id: string; name: string; colors: readonly [string
   { id: 'kirmizi', name: 'Kırmızı', colors: ['#F87171', '#7F1D1D'] },
   { id: 'gece', name: 'Gece', colors: ['#60A5FA', '#0B1B3F'] },
 ];
-export const emblemOf = (id: string | undefined) => FAMILY_EMBLEMS.find((e) => e.id === id) ?? FAMILY_EMBLEMS[0];
+/** An emblem by id, ordinary or Rütbe arması; one this app doesn't know draws its first (as older apps do). */
+export const emblemOf = (id: string | undefined) => FAMILY_EMBLEMS.find((e) => e.id === id) ?? RANK_FAMILY_EMBLEMS.find((e) => e.id === id) ?? FAMILY_EMBLEMS[0];
 export const colorOf = (id: string | undefined) => FAMILY_COLORS.find((c) => c.id === id) ?? FAMILY_COLORS[0];
 
 /** The first categories (the panel may change them: the server's list wins, GET /api/family/found-check). */

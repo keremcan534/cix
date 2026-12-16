@@ -98,6 +98,7 @@ describe('Rütbe ayrıcalıkları: okuma ve yetki', () => {
       'RANK_CHAT_BUBBLE',
       'RANK_CHAT_THEME',
       'RANK_ENTRY_EFFECT',
+      'RANK_FAMILY_EMBLEM',
       'RANK_MEMBER_LIST',
       'RANK_PRIVILEGE_SETTINGS',
       'RANK_PROFILE_ANIMATION',
