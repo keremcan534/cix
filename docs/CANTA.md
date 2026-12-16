@@ -69,6 +69,12 @@ VIP 1–10'un hazır ödülleri (her seviyenin çerçevesi, balonu ve giriş efe
   çerçeve" eklenirse VIP'i olan herkes alır.
 - Her kişi bir ödülü **bir kez** alır. Seviyesi düşüp yeniden çıkan ikinci kez almaz; seviye düşünce ödül geri
   alınmaz. Eşyayı zaten süresiz olarak elinde tutan kişiye yeniden verilmez (panelde "verilen" sayısına girmez).
+- **VIP seviyesi düşünce** (sahipler, 16 Aralık 2026): eşya Çantam'da kalır, ama VIP seviyesi yetmeyen eşya (mağazanın
+  VIP eşyası, VIP seti) takılıysa çıkarılır, "VIP N gerekli" diye kilitli görünür ve takılamaz; başkaları da görmez.
+  Seviye geri gelince yeniden takılır. Abonelik VIP 1 sayılır. Ayrıntı: [`SUNUCU.md`](SUNUCU.md) › VIP düşüşü.
+  Kural eşya nereden gelirse gelsin aynı (sahipler, 16 Aralık 2026): Mağaza hediyesi, yetkili, etkinlik ile gelen VIP
+  eşyası da satın alınan gibi seviyesi yetmeyince takılamaz. Hediye etmek yine serbest (alıcının VIP olması gerekmez),
+  yalnız takmak seviye ister.
 - **Kaldırma:** kaldırılan ödülü bundan sonra kimse almaz; verilmiş olanlar çantalarda kalır. Gerekirse tek tek
   **Hediye ve mağaza › Mağaza eşyaları (kişiye)** sayfasından geri alınır.
 - Panel her ödülün kaç kişiye verildiğini gösterir. Ekleme ve kaldırma uygulamanın denetim kaydına yazılır
@@ -149,6 +155,9 @@ Mağazadaki bir eşyayı başkası için almak (`POST /api/shop/gift`, Aralık 2
   veri kopyasında aldıklarının notu ve gönderdikleri (`shopGiftsGiven`, alıcısız). Göç: `260_shop_gifts.sql`.
 
 ## Eski APK'lar
+
+- VIP düşüşü: eski APK Çantam'da kilidi göstermez; "Kullan"a basınca sunucu reddeder (eşya takılmaz, telefonda takılı
+  görünebilir ama başkaları görmez). Düşen kişinin eşyasını eski APK'lı kişiler de görmez (görünüş sunucudan gelir).
 
 - Eski uygulamada Çantam ekranı yok; Mağaza'sında Binek sekmesi durur, "Mağaza" adıyla.
 - Görev ödülü eski APK'da da verilir (görevin ödülünü aldığında); eski APK eşyayı göstermez.

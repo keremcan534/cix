@@ -86,6 +86,37 @@ describe('Rütbe süresi bildirimleri', () => {
     assert.deepEqual(await kinds(old), []);
   });
 
+  test('üst kademe biterken alttaki sürüyorsa kısa bildirim gider (bir kez)', async () => {
+    const u = await signUp('Kademesi Düşen');
+    await endIn(u, '20 days', 3);
+    await endIn(u, '-1 hour', 4);
+    assert.deepEqual(await settle(u, 1), ['down']);
+    const n = (await notices(u))[0];
+    assert.deepEqual([n.title, n.body], ['Rütben değişti', 'Markiz süren bitti, Kont rütben sürüyor.']);
+  });
+
+  test('Rütbe bitince oda şifresi kalkar (bildirimle); kilitleme hakkı başka yoldan olanınki kalır', async () => {
+    const lockOf = async (id) => (await q('SELECT password_hash FROM rooms WHERE id = $1', [id])).rows[0].password_hash;
+    const open = async (u) => (await ok(call('POST', '/api/rooms', { title: `Rütbe Odası ${rnd(3)}`, password: '1234' }, u.session), 'şifreli oda')).room.id;
+    const u = await signUp('Kilitli Kont');
+    await endIn(u, '20 days', 3);
+    const room = await open(u);
+    const lv4 = await signUp('Lv4 Kont');
+    await endIn(lv4, '20 days', 3);
+    await q('UPDATE users SET room_xp = 25000 WHERE id = $1', [lv4.user.id]);
+    const room4 = await open(lv4);
+    await endIn(u, '-1 hour', 3);
+    await endIn(lv4, '-1 hour', 3);
+    await settle(u, 1);
+    await settle(lv4, 1);
+    assert.equal(await lockOf(room), null, 'şifre kalktı');
+    assert.notEqual(await lockOf(room4), null, 'Lv.4 oda kilidi kalır');
+    const note = (await q("SELECT body FROM team_notices WHERE target = $1 AND ref LIKE 'viplock:%'", [u.user.id])).rows;
+    assert.equal(note.length, 1);
+    assert.match(note[0].body, /^Rütben sona erdiği için odanın şifresi kaldırıldı\./);
+    assert.match((await notices(u)).at(-1).body, /gizlilik ayarları varsayılana döner/);
+  });
+
   test('yenileme ve yükseltme bildirilir; ilk rütbe ve başarısız alım bildirilmez', async () => {
     const u = await signUp('Yenileyen Vikont');
     await buy(u, 2);

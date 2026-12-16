@@ -36,6 +36,27 @@ const SOURCE_TEXT: Record<BagSource, string> = { shop: 'Çarşı', admin: 'Yetki
 /** Where it came from, as the bag says it: "Çarşı", "Yetkili hediyesi", "Seviye ödülü · VIP 5". */
 export const sourceText = (x: Pick<BagItem, 'source' | 'origin'>) => (x.origin && x.source !== 'shop' ? `${SOURCE_TEXT[x.source]} · ${x.origin}` : SOURCE_TEXT[x.source]);
 
+/**
+ * The VIP level wearing an item needs when mine is below it, else 0 (server/api/vip-lapse.mjs, owners 16 Dec 2026): a
+ * VIP item stays in Çantam when the level drops, locked ("VIP N gerekli") till the level is back.
+ */
+export const wearNeed = (minVip: number | undefined, myVip: number) => (minVip && minVip > 0 && myVip < minVip ? minVip : 0);
+
+/**
+ * What I wear as my phone shows it: a VIP item past my VIP level now left out (the server took it off). The same
+ * object when nothing is left out; the stored choice isn't changed, so a level read late doesn't lose it.
+ */
+export function wornAtLevel<K extends string>(equipped: Partial<Record<K, string>>, minVipOf: (sku: string) => number | undefined, myVip: number): Partial<Record<K, string>> {
+  let out: Partial<Record<K, string>> | null = null;
+  for (const k of Object.keys(equipped) as K[]) {
+    const sku = equipped[k];
+    if (typeof sku !== 'string' || !wearNeed(minVipOf(sku), myVip)) continue;
+    out ??= { ...equipped };
+    delete out[k];
+  }
+  return out ?? equipped;
+}
+
 /** How long it lasts at `now`: "Kalıcı", "12 gün kaldı", "Bugün bitiyor" (its last day), "Bitti". */
 export function termText(until: number | null, now: number): string {
   if (until === null) return 'Kalıcı';

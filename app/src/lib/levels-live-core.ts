@@ -256,6 +256,29 @@ export function nobleRightsOf(l: LiveLevels | null): NobleRight[] {
     return from === undefined ? [] : [{ ...r, level: Math.max(1, from) }];
   });
 }
+/**
+ * The server's own default places (server/api/levels.mjs DEFAULTS) of the rights the app gates on, for when the
+ * catalog didn't say: from which VIP level and Rütbe tier (null: not there), and whether the Abonelik gives it.
+ */
+const PERK_DEFAULTS: Record<string, { vip: number | null; noble: number | null; sub: boolean }> = {
+  room_password: { vip: 1, noble: 1, sub: false },
+  hide_levels: { vip: 1, noble: 1, sub: true },
+  visitors: { vip: null, noble: null, sub: true },
+};
+/**
+ * Whether one with these has `key` from any system that gives it, as the server decides it (levels.mjs hasPerk): VIP
+ * by level, a Rütbe tier (0 while suspended), a running Abonelik. By the server's perk table when it sent one.
+ */
+export function hasPerkLive(l: LiveLevels | null, key: string, who: { svipLevel?: number; nobleTier?: number; sub?: boolean }): boolean {
+  const d = PERK_DEFAULTS[key] ?? { vip: null, noble: null, sub: false };
+  const from = (s: { perks: PerkAt[] } | null | undefined, fallback: number | null) => (s ? (s.perks.find((p) => p.key === key)?.from ?? null) : fallback);
+  const vip = from(l?.vip, d.vip);
+  if (vip !== null && (who.svipLevel ?? 0) >= vip) return true;
+  const noble = from(l?.noble, d.noble);
+  if (noble !== null && (who.nobleTier ?? 0) > 0 && (who.nobleTier ?? 0) >= noble) return true;
+  return !!who.sub && (l?.sub ? l.sub.perks.some((p) => p.key === key) : d.sub);
+}
+
 /** How many of `rights` a tier has (the ones not built yet aside) and how many there are. */
 export const nobleRightsCount = (rights: NobleRight[], tier: number) => ({ have: rights.filter((r) => !r.soon && r.level <= tier).length, all: rights.length });
 /** From which level a Cömertlik / Yankı perk opens (the app's key), or null when the server turned it off; undefined: the server didn't say. */

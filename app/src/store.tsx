@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 import { Appearance as SystemAppearance, AppState as PhoneApp, useColorScheme } from 'react-native';
 
 import { agencyByCode, type AgencyRole } from '@/data/agency';
+import { wornAtLevel, type BagItem } from '@/lib/bag-core';
 import { COSMETIC_KINDS, FREE_PACK_IDS, cosmeticById, ROOM_THEMES, ROOM_TYPES, type CosmeticKind, type RoomTheme, type RoomType, type TicketCategory } from '@/data/catalog';
 import {
   CHECKIN_REWARDS,
@@ -195,7 +196,7 @@ type AppState = {
    */
   /** A read of Çantam (GET /api/economy items, at the server's time `at`): new items join, and the sticker packs and
    * mic effects I own become what the server lists (lib/owned-extras). */
-  takeServerItems: (items: { sku: string; kind: string; until: number | null }[], at?: number, readStarted?: number) => void;
+  takeServerItems: (items: { sku: string; kind: string; until: number | null; source?: BagItem['source']; origin?: string }[], at?: number, readStarted?: number) => void;
   /** Bought sticker pack ids (persisted under the old name, so earlier purchases carry over). */
   emojiPacks: Set<string>;
   /** Owned, free, or opened by the user's VIP level. */
@@ -950,6 +951,8 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
   };
   useEffect(() => bindWallet({ apply: applyServer, locks: applyLocks }));
 
+  // A VIP item past my VIP level now isn't shown as worn (the server took it off: server/api/vip-lapse.mjs).
+  const wornNow = useMemo(() => wornAtLevel(equipped, (sku) => cosmeticById(sku)?.minVip, vipLevel), [equipped, vipLevel]);
   const value: AppState = {
     loggedIn,
     me,
@@ -991,7 +994,7 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
     ledger,
 
     inventory,
-    equipped,
+    equipped: wornNow,
     buyCosmetic: (id, days) => {
       // As Yönetim › Mağaza has it (its name, price, days, VIP level; the team's own items too), else compiled.
       const listed = cosmeticById(id);

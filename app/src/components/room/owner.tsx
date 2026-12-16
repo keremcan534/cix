@@ -849,7 +849,7 @@ export function RoomSettingsScreen({
   room,
   update,
   level,
-  vipLevel,
+  lockRight,
   maxMics,
   modLog,
   bans,
@@ -874,7 +874,8 @@ export function RoomSettingsScreen({
   info?: { id: string; title: string; cover: string };
   update: (p: Partial<MyRoom>) => void;
   level: number;
-  vipLevel: number;
+  /** The `room_password` right from any source (VIP, Rütbe; levels-live-core hasPerkLive), besides a Lv.4 room. */
+  lockRight: boolean;
   maxMics: number;
   modLog: ModLog[];
   bans: { userId: string; until: string }[];
@@ -903,7 +904,7 @@ export function RoomSettingsScreen({
 }) {
   const [picker, setPicker] = useState<Picker>(null);
   const close = () => setPicker(null);
-  const lockOpen = level >= LOCK_MIN_LEVEL || vipLevel >= 1;
+  const lockOpen = level >= LOCK_MIN_LEVEL || lockRight;
   // The levels as the server's catalog says (Canlı ayarlar › Oda seviyeleri), else the app's own.
   const micMin = liveMicMinLevel();
   const bossMin = liveBossMinLevel();

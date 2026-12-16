@@ -183,8 +183,7 @@ export const GATES = {
   invisibleEntry: (noble: number) => hasNobleRight(noble, 'Gizli oda girişi'),
   /** Entry banner: Rütbe "Giriş karşılaması" or VIP (SVIP) "Özel giriş duyurusu" */
   entryBanner: (svip: number, noble: number) => noble >= 1 || svip >= 1,
-  /** Room lock via a Rütbe tier */
-  roomLock: (noble: number) => hasNobleRight(noble, 'Oda kilitleme'),
+  // Room lock: the server's perk table, any source (lib/levels-live-core hasPerkLive 'room_password').
 };
 
 // --- Recharge packs (TRY, store prices) -------------------------------------------------

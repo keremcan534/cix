@@ -16,6 +16,7 @@ import { docsNow, svipLevel } from './levels.mjs';
 import { live } from './live-settings.mjs';
 import { systemNotice } from './system-notices.mjs';
 import { TEST_ADMIN } from './test-admin.mjs';
+import { squareVip } from './vip-lapse.mjs';
 import { spendCoins } from './wallet.mjs';
 
 const fmt = (n) => Number(n).toLocaleString('tr-TR');
@@ -151,6 +152,8 @@ export function runVipMonth(now = new Date()) {
           out[d.result] = (out[d.result] ?? 0) + 1;
           if (d.result !== 'first' || d.level >= 1)
             await systemNotice({ target: id, category: 'vip', ref: `vipay:${d.evalAt.toISOString()}`, ...NOTE[d.result](d), data: { result: d.result, from: d.from, level: d.level, points: d.month, keep: d.keep }, link: '/vip' });
+          // A lower level takes off what it no longer gives: worn VIP items, a room's password (vip-lapse.mjs).
+          if (d.level < Math.max(d.from, d.reached)) await squareVip(id).catch((e) => console.error('vip lapse', id, String(e?.message ?? e).slice(0, 200)));
         }
         if (ids.length < 200) break;
       }

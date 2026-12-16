@@ -25,6 +25,7 @@ import { FramePreviewSheet } from '@/components/frame-preview';
 import { ShopGiftSheet } from '@/components/shop-gift-sheet';
 import { userById } from '@/data/mock';
 import { canGift } from '@/lib/shop-gift-core';
+import { wearNeed } from '@/lib/bag-core';
 import { fonts, makeStyles, useTheme } from '@/theme';
 import { Icon3D } from '@/components/Icon3D';
 import { EMOJI_PACKS_ICON, StickerArt } from '@/components/ReactionArt';
@@ -109,6 +110,13 @@ export default function StoreScreen() {
   const chosenOf = (c: Cosmetic) => durationsOf(c)?.find((o) => o.days === picked[c.id]) ?? { days: c.days, price: c.price };
   const cta = (c: Cosmetic, onLock?: () => void) => {
     const isEquipped = equipped[c.kind] === c.id;
+    // Mine, but past my VIP level now (it dropped): locked, as Çantam shows it (server/api/vip-lapse.mjs).
+    if (inventory.has(c.id) && !isEquipped && wearNeed(c.minVip, vipLevel))
+      return (
+        <PressableScale hitSlop={7} onPress={() => router.push('/vip')}>
+          <GlossButton label={`VIP ${c.minVip}`} tone="locked" small icon={<Ionicons name="lock-closed" size={12} color={t.dark ? '#C7D2E5' : t.colors.textDim} />} />
+        </PressableScale>
+      );
     if (inventory.has(c.id))
       return (
         <PressableScale hitSlop={7} onPress={() => equip(isEquipped ? null : c.id, c.kind)}>

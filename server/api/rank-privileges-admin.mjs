@@ -16,6 +16,7 @@
 
 import { HttpError, auth, clientIp, db, int, limit, readJson, text, tx, userId } from './core.mjs';
 import { panelDetail } from './panel.mjs';
+import { squareVip } from './vip-lapse.mjs';
 import {
   CATEGORIES, DEFAULT_DOC, MERGES, PRIVILEGE, PRIVILEGES, QUOTA_TYPES, STATUSES, TIERS, validateDoc,
 } from './rank-privilege-rules.mjs';
@@ -312,6 +313,8 @@ export const rankPrivilegeAdminRoutes = {
     });
     // What a right keeps for its life (an animated photo, a room's animated cover, a Rütbe background) stops showing now.
     rankRightsChanged(id);
+    // A room locked only by the Rütbe right opens now (vip-lapse.mjs; the 10-minute sweep would too).
+    await squareVip(id).catch((e) => console.error('rank suspend square', String(e?.message ?? e).slice(0, 200)));
     return { ok: true, membership: await membershipOf(db, id) };
   },
 

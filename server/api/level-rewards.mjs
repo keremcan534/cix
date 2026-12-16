@@ -19,6 +19,7 @@ import { grantReward, pickReward, rewardChoices, rewardItem } from './economy.mj
 import { SYSTEM_NAMES, docsNow } from './levels.mjs';
 import { panelDetail } from './panel.mjs';
 import { levelsOf } from './profiles.mjs';
+import { syncVipSet } from './vip-lapse.mjs';
 
 /** The systems a reward can follow: the ones every person climbs (Rütbe is bought, Abonelik paid). */
 export const REWARD_SYSTEMS = Object.freeze(['vip', 'wealth', 'charm']);
@@ -67,11 +68,18 @@ export async function claimLevelRewards(uid, vip) {
     }
     return given;
   });
+  // VIP seti: the new level's set items go on now, so the note can say so (vip-lapse.mjs; the read does it again).
+  let worn = [];
+  try {
+    worn = await syncVipSet(uid);
+  } catch (e) {
+    console.error('vip set wear', String(e?.message ?? e).slice(0, 200));
+  }
   // SimilarClub Sistem, once the items are committed (ref level:<rule>, once each).
   for (const r of told) {
     const item = rewardItem(r.sku);
     const origin = `${SYSTEM_NAMES[r.system]} ${r.level}`;
-    if (item) await itemNotice({ target: uid, ref: `level:${r.id}`, item, days: r.days ?? item.days ?? null, origin, why: `${origin} seviyesine ulaştığın için ${item.name} kazandın!` });
+    if (item) await itemNotice({ target: uid, ref: `level:${r.id}`, item, days: r.days ?? item.days ?? null, origin, why: `${origin} seviyesine ulaştığın için ${item.name} kazandın${worn.includes(r.sku) ? ' ve takıldı' : ''}!` });
   }
   return given;
 }
