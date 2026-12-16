@@ -25,6 +25,12 @@ export const hostLevel = (totalDiamonds: number) => {
 // Titles/perks follow the product spec (our design, not a competitor's official table).
 // Perks are cumulative: each level includes everything below it.
 export type VipTier = { level: number; name: string; emoji: string; price: number; color: readonly [string, string]; perk: string };
+/**
+ * "VIP ikonu", a VIP right of its own (owners, 16 Dec 2026): the icon on an avatar's top right per VIP level (index =
+ * level - 1). Not the VIP screen's level badge (components/vip/level-art). Only the VIP levels that exist show one:
+ * read it through vipIconFor, never by index (the pictures past the live levels wait for levels to be added).
+ */
+export const VIP_ICON_ART: readonly ArtName[] = ['vip-01-uye', 'vip-02-bronz', 'vip-03-gumus', 'vip-04-altin', 'vip-05-platin', 'vip-06-safir', 'vip-07-yakut', 'vip-08-zumrut', 'vip-09-elmas', 'vip-10-usta', 'vip-11-asil', 'vip-12-lord', 'vip-13-kont', 'vip-14-duk', 'vip-15-imparator'];
 const VIP_DEFS: [string, string, number, string, string, string][] = [
   ['Üye', '🔰', 100, '#64748B', '#94A3B8', 'VIP rozeti'],
   ['Bronz', '🥉', 300, '#B45309', '#D97706', 'İsim rengi'],
@@ -44,6 +50,13 @@ const VIP_DEFS: [string, string, number, string, string, string][] = [
 ];
 export const VIP_TIERS: VipTier[] = VIP_DEFS.map(([name, emoji, price, c1, c2, perk], i) => ({ level: i + 1, name, emoji, price, color: [c1, c2] as const, perk }));
 export const vipTier = (level: number) => VIP_TIERS.find((t) => t.level === level);
+/**
+ * The VIP ikonu of a VIP level, or null: none for 0, a broken number, or a level past the VIP levels there are
+ * (`levelCount`: the live list's length, levels-live-core vipLevelCount) or past the last icon. No icon rather than
+ * the last one: a level the list doesn't have is not one the VIP screen shows.
+ */
+export const vipIconFor = (level: number, levelCount: number): ArtName | null =>
+  Number.isInteger(level) && level >= 1 && level <= Math.min(levelCount, VIP_ICON_ART.length) ? VIP_ICON_ART[level - 1] : null;
 export const vipPerks = (level: number) => VIP_TIERS.filter((t) => t.level <= level).map((t) => t.perk);
 export const VIP_ENTRY_LEVEL = 4; // entry banner unlocks at Altın
 export const VIP_INVISIBLE_LEVEL = 9; // invisible entry unlocks at Elmas

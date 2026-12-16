@@ -161,6 +161,8 @@ export function vipLevelsOf(l: LiveLevels | null) {
     return { ...look, level: x.level, xp: x.points, name: x.name, keep: x.keep ?? x.points - (i ? l.vip!.levels[i - 1].points : 0) };
   });
 }
+/** How many VIP levels there are (Seviye ve VIP ayarları; the app's own until the server says): VIP ikonu shows only these. */
+export const vipLevelCount = (l: LiveLevels | null) => (l?.vip ? l.vip.levels.length : SVIP_LEVELS.length);
 /** The VIP (SVIP) level of these purchase points. */
 export const svipLevelFor = (l: LiveLevels | null, xp: number) => (l?.vip ? l.vip.levels.filter((x) => xp >= x.points).length : SVIP_LEVELS.filter((x) => xp >= x.xp).length);
 /** Cömertlik / Yankı thresholds (Lv.0–50). */

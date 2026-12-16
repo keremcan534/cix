@@ -337,8 +337,6 @@ Aşağıdaki her satır için ayrı bir görsel üret. "Ne çizilecek" sütununu
 
 ## 7. VIP, SVIP, Asil, seviyeler (101)
 
-> 16 Ara 2026: VIP 1–15 rozetleri (`vip-01-uye` … `vip-15-imparator`) uygulamadan kaldırıldı. Her yerde (koltuk, profil, listeler) VIP ekranındaki VIP seti rozeti (`assets/vip/levels/badge-N.webp`) görünüyor; aşağıdaki VIP satırları artık üretilmeyecek.
-
 | # | Dosya adı | Ad | Şu an | Ne çizilecek | Öncelik | Not |
 |---|---|---|---|---|---|---|
 | 1 | `vip-01-uye.png` | VIP 1 · Üye | 🔰 | VIP seviye 1 rozeti: Üye | P2 | Taslak teslim (parti 04–12) · ⚠️ yeniden üretilmeli: aynı görsel 5 dosyada |
