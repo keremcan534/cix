@@ -437,8 +437,58 @@ Play'de kullanıcının fark ettiği ANR oranı %1,28 (eşik %0,47; Android 16'd
 - **Fabric/animasyon OOM ve ANR'leri (importKeys, StyleAnimatedNode, MountItemDispatcher, ReadableMapBuffer):** her
   biri tek olay, farklı ekran; yığınlar yalnız belleğin dolduğu anı gösteriyor, tek bir sebebe bağlanamadı.
   Çoğu 1025–1026'da (largeHeap'ten önce). Yeni sürümde tekrar ederse cihaz ve ekranla birlikte bakılacak.
+  17 Aralık ölçümü bunlara uyan bir sebep buldu: dolu odada biriken yerel kopyalar (aşağıda).
 - **ForegroundServiceDidNotStartInTime:** yalnız 1025'te; #428'den (1029) sonra görünmüyor.
 - **SIGABRT (Huawei P20 lite, Android 9, 1027):** sembolsüz yerel çöküş, tek kişi; iz yetersiz.
+
+### 17 Aralık 2026: bellek ölçüldü (Play: toplam bellek P50 424 MB, P90 647 MB; yeni AAB gerekir)
+
+Ölçüm bilgisayardaki sanal telefonda (Pixel 6, 4 GB, x86_64), sürüm derlemesiyle, yerel sunucuya karşı yapıldı. Sayılar
+Play'in "toplam bellek" dediği değer (uygulamanın kendi belleği + takas), MB. Nereye gittiği yerel bellek izlemesiyle
+(hangi kütüphane, hangi çağrı) ve Java yığın dökümüyle bulundu; tahmin yok.
+
+- **Dolu odada bellek durmadan büyüyordu (en büyüğü).** Kendi odamda sohbet, giren çıkan, hediye ve konuşma halkaları
+  akarken uygulama 12 dakikada 234 → 454 MB'a çıktı ve artmaya devam ediyordu; fotoğraflar ve Java tarafı sabitti,
+  büyüyen hep yerel bellekti. Sebep: React Native ekrana çizdiği her kutunun bir kopyasını yerel bellekte tutar; odada
+  saniyede ~2 kez bir şey değişir ve her değişiklik yeni kopyalar bırakır. Eskiler ancak JS motoru (Hermes) toplama
+  yaptığında silinir; motor yalnız kendi küçük yığınını görür, o dolmadığı için dakikalarca toplamaz. Tek bir tam
+  toplama büyümenin çoğunu geri verdi (React Native'in yerel kısmı 60,6 → 27,3 MB). Play'deki Fabric/animasyon bellek
+  çöküşleri de React Native'in bu katmanında.
+  **Yapılan:** uygulama öndeyken dakikada bir, JS boş kalınca ve son dakikada gerçekten çalıştıysa tam toplama; arka
+  plana geçerken bir kez (`lib/native-gc.ts`, `lib/native-gc-core.ts`). Toplama JS'i emülatörde 32–76 ms tutuyor; yavaş
+  telefonda daha uzun olabilir, o an bir dokunuş ya da sohbet satırı kısa gecikebilir (animasyonlar etkilenmez). Duran
+  ekranda hiç çalışmıyor.
+- **Odalar listesinde uygulamanın kendi kapakları tam boy açılıyordu.** Kapağı olmayan odalar uygulamadaki deniz
+  manzaralarını gösteriyor (900×1600, açılınca her biri 5,5 MB). İnternetten gelen fotoğraflar zaten kutu boyunda
+  açılıyordu, bunlar değil: listede yedisi 38 MB tutuyordu. Artık onlar da kutu boyunda (`components/photo.tsx`).
+
+| Akış (canlı derleme, yerel sunucu) | Önce | Sonra |
+| --- | ---: | ---: |
+| Açılış, ana sayfa (40 sn) | 206 | 195 |
+| Odalar listesi | 224 | 207 |
+| Odalar listesi, kaydırdıktan sonra | 226 | 207 |
+| Oda (sessiz, 30 sn) | 220 | 219 |
+| 5 kez odadan çık-gir, sonuncusundan sonra | 243 | 234 |
+| Mesajlar listesi | 243 | 230 |
+| DM sohbeti (40 mesaj) | 247 | 239 |
+| Profil | 250 | 240 |
+| Aile sohbeti (99+ mesaj) | 272 | 278 |
+| Ana sayfaya dönüş, 1 dk sonra | 268 | 258 |
+| **Dolu oda (demo derleme), giriş** | 234 | 205 |
+| **Dolu oda, 6. dakika** | 326 | 311 |
+| **Dolu oda, 12. dakika** | **454** | **311** |
+
+Odalar listesinde fotoğrafların tuttuğu bellek 57 → 41 MB. Dolu odada "sonra" 6. dakikadan 12. dakikaya 311 civarında
+sabit kaldı. Aynı akış iki kez koşunca ±10 MB oynuyor (aile sohbetindeki +6 bu kadar). Odaya 16 kez girip çıkınca
+bellek ~250'de sabitlendi: odadan çıkınca geri verilmeyen bir sızıntı bulunmadı; arkada kalan ekranlar, animasyon
+düğümleri ve sohbet listeleri de büyümüyor (sohbet ve hediye listeleri zaten sınırlı).
+
+**Ölçülemeyenler:** gerçek sesli oda (LiveKit sunucusu ve WebRTC) bu bilgisayarda kurulu değil; sesin kendi belleği
+ölçülmedi, yerine demo oda kullanıldı. Demo odada hediye videoları yok; hediye videosu, Lottie ve Skia efektleri ayrıca
+ölçülmedi. Emülatörün grafik sürücüsü ~13 MB fazladan tutuyor (telefonda yok). Kalan büyük resimler (rütbe
+çerçevelerinin kare sayfaları 5 × 9,8 MB, açılış resmi 7,9 MB) yalnız göründüklerinde yükleniyor; ölçümde öne çıkmadılar.
+
+Eski APK'lar etkilenmez (sunucuda değişiklik yok). Değişiklik yalnız JS: yeni AAB ile gider.
 
 ## Bağlar, Güncelleme 7 (19 Kasım 2026, sahiplerin kararları)
 

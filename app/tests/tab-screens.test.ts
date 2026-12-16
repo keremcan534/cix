@@ -92,3 +92,16 @@ describe('Ben sekmesi', () => {
     assert.ok(minutes >= 1, 'Odam satırı dakikada birden sık okunuyor');
   });
 });
+
+describe('Varsayılan oda kapağı', () => {
+  // A room without its own cover shows one of the app's sea scenes (900 x 1600, 5.5 MB decoded whole). The lists draw
+  // it in an 84 dp box, and Android decodes a bundled picture whole unless told to resize it: the room list held up to
+  // seven whole scenes (emulator, Dec 2026, docs/DENETIM.md › Bellek).
+  test('uygulamanın kendi sahnesi de çizildiği boyda açılır', () => {
+    const src = read('components/photo.tsx');
+    const fallback = src.match(/if \(kind === 'cover'\) return (<Image\b[^>]*\/>)/)?.[1];
+    assert.ok(fallback, 'kapağın yedek resmi bulunamadı');
+    assert.match(fallback, /source=\{pick\(seed\)\}/);
+    assert.match(fallback, /resizeMethod="resize"/);
+  });
+});
