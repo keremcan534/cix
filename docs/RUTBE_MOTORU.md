@@ -209,7 +209,7 @@ Faz 5'in geri kalanı neden yapılmadı:
   - **Rütbe bitince arma ailede kalır.** Arma ailenindir, bir kez seçilmiştir (adı gibi); değiştirilene kadar herkes onu
     görür. Rütbesi bitmiş (ya da askıya alınmış) kişi yeni bir rütbe arması seçemez, bıraktığı rütbe armasına geri
     dönemez; ailenin diğer ayarlarını kaydetmek taşıdığı arma yüzünden hiç reddedilmez; herhangi bir yetkili sıradan bir
-    armaya geçebilir. (Rütbe bitince armanın kendiliğinden düşmesi istenirse küçük bir değişiklik; sahiplerin kararı.)
+    armaya geçebilir. **Sahip kararı (16 Aralık): arma ailede kalır.** `test/rank-family.test.mjs` bunu sabitler.
   - Kuruluşta da seçilebilir (sunucu aynı kontrolü yapar; hakkı yoksa kuruluş hiçbir ücret alınmadan reddedilir), ama
     uygulama bunu şimdilik yalnız Aile ayarları'nda gösteriyor.
   - Görseller kodla çizildi (`app/scripts/rutbe-arma.py`, Python + Pillow; `assets/icons/rutbe-arma-*.png`, 192 px);
