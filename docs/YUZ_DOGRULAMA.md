@@ -223,3 +223,25 @@ ileride "doğrulanmış profil" için kalıyor; hangisinin çalışacağını su
   da "Erkek hesabı doğrulandı" yazar (sunucu `genderVerified`, yalnız evet/hayır). Doğrulanmamışta "Bu kullanıcı henüz
   doğrulanmadı." kalır. Eski APK'lar alanı okumaz; onlarda kart yalnız mavi rozete bakar ve rozetsiz doğrulanmış kişiye
   "henüz doğrulanmadı" demeye devam eder (güncelleyince düzelir).
+
+## Android'de başlamayan doğrulamalar (17 Aralık 2026)
+
+Sahip: "Yüz doğrulamalarındaki problemler Android'de devam ediyor." Canlı veritabanından (salt okunur, son 7 gün,
+yalnız sayılar) bakıldı:
+
+- **Retler 14 Aralık'ta bitti.** 11–13 Aralık'ta Android denemelerinin yarısı Didit'te reddediliyordu (fotoğraf
+  eşleştirmesi); canlı selfie iş akışına geçince ret neredeyse sıfır (14–16 Aralık: 110 denemede 3).
+- **Asıl sorun "hiç başlamadı".** 14 Aralık'tan beri Android'de 104 kişinin 73'ü (%70) doğrulandı; takılan 27 kişinin
+  hepsinde Didit oturumu açılmış ama kişi sayfada hiç başlayamamış (Didit: "Not Started").
+- **Markaya göre:** takılma Samsung'da %17, Xiaomi/Redmi/Poco'da %27, Oppo, Tecno, Huawei, Casper, Omix gibi
+  markalarda %62. Bu telefonlarda varsayılan tarayıcı çoğunlukla üreticinin kendi tarayıcısı; Didit sayfası onun
+  içinde açılıp kamera adımına geçemiyor olmalı (kesin sebebi Didit konsolundaki oturum ayrıntısı söyler).
+- **iPhone:** 13 Aralık'tan beri hiçbir iPhone denemesi başlamadı; sebep 15 Aralık'ta 1.2.4'te düzeltildi, iPhone'da
+  henüz 1.2.4 kullanan yok.
+
+Düzeltme (uygulama): Android'de sayfa, yüklüyse önce Chrome'da açılır (sonra Samsung Internet, Edge, Firefox, Brave);
+üreticinin tarayıcısı ancak başka tarayıcı yoksa kullanılır. Yarım kalan doğrulamanın altında Android'de "Chrome yüklü
+ve güncel olsun, kamera izni açık olsun" ipucu çıkar. Sunucu her denemede platformu, uygulama sürümünü ve tarayıcıyı
+(`client`) kaydeder; böylece bir dahaki sefere tahmin yürütmeden bakılır. Eski APK'lar eskisi gibi açar, `client`
+göndermez.
+

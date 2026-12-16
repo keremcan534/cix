@@ -1,14 +1,15 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/text';
 import { Button, Card, Header, VerifiedBadge } from '@/components/ui';
 import { showAlert } from '@/lib/alert';
 import { liveMode, message } from '@/lib/live';
-import { openVerifyPage, startVerify, useVerifyState, withdrawVerify } from '@/lib/live/verify';
+import { openVerifyPage, startVerify, useVerifyState, verifyBrowser, verifyClient, withdrawVerify } from '@/lib/live/verify';
+import { ANDROID_START_HINT } from '@/lib/verify-browser';
 import { WOMAN_WHY_TEXT, canStart, canWithdraw, kindDone, kindText, statusText, type VerifyKind } from '@/lib/verify-core';
 import { useApp } from '@/store';
 import { makeStyles, useTheme } from '@/theme';
@@ -34,7 +35,9 @@ export default function VerifyScreen() {
   const begin = async (kind: VerifyKind, version: string) => {
     setBusy(kind);
     try {
-      const r = await startVerify(kind, version);
+      // Android: the page opens in a browser that runs its camera step (Chrome first; lib/verify-browser).
+      const pkg = await verifyBrowser();
+      const r = await startVerify(kind, version, await verifyClient(pkg));
       if (r.consentChanged) {
         await load();
         setTicked(false);
@@ -50,7 +53,7 @@ export default function VerifyScreen() {
       pageOpened(kind);
       // The provider's page in a window over the app (owners, 8 Dec 2026: nobody leaves the app); its camera works there.
       // It closes by itself when the page sends the person back (similarclub://kimlik-dogrulama), or with its X.
-      await openVerifyPage(r.url);
+      await openVerifyPage(r.url, pkg);
       pageClosed(kind);
     } catch (e) {
       showAlert('Doğrulama açılamadı', message(e));
@@ -137,6 +140,7 @@ export default function VerifyScreen() {
                 )}
                 {((kind === 'id' && state.payoutNeedsId) || (kind === 'face' && state.payoutNeedsFace)) && !done && <Text style={styles.note}>Para çekmek için bu doğrulama şart.</Text>}
                 {!!text && <Text style={styles.body}>{text}</Text>}
+                {Platform.OS === 'android' && !done && (state[kind]?.status === 'pending' || state[kind]?.status === 'expired') && <Text style={styles.dim}>{ANDROID_START_HINT}</Text>}
                 {!state.on[kind] && !done && <Text style={styles.dim}>Doğrulama şu an kapalı; açılınca buradan yapabilirsin.</Text>}
 
                 {asking === kind && consent ? (

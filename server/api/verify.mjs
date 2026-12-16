@@ -551,6 +551,8 @@ const staffView = (r) => ({
   provider: r.provider,
   providerStatus: r.provider_status,
   sessionId: r.session_id,
+  // Platform, app version and browser that opened it (null: an older app); an added field.
+  client: r.client ?? null,
   doc: r.kind === 'id' ? { name: r.doc_name, sex: r.doc_sex, adult: r.doc_adult, country: r.doc_country } : null,
   avatarUrl: r.avatar_url,
   // The photo the person has now: the checked one is deleted when they change it, so staff see the new one beside it
@@ -572,6 +574,11 @@ const staffView = (r) => ({
 });
 const STAFF_SELECT = `SELECT i.*, u.name AS user_name, u.public_no, u.gender, u.avatar_url AS current_avatar, u.woman_verified_at, u.woman_staff_only, d.public_no AS dup_public_no, d.deleted_at AS dup_deleted_at
   FROM identity_checks i JOIN users u ON u.id = i.user_id LEFT JOIN users d ON d.id = i.dup_user_id`;
+/**
+ * The app's `client` on POST /api/verify/start: platform, app version and the browser the page opens in (Yüz doğrulaması
+ * Android sorunu, 17 Dec 2026), e.g. "android 1.2.5 com.android.chrome". Plain words only, or none (an older app).
+ */
+export const clientOf = (v) => (typeof v === 'string' && /^[a-z0-9][a-z0-9 ._-]{0,79}$/i.test(v.trim()) ? v.trim() : null);
 const noteOf = (v) => (typeof v === 'string' ? v.trim().slice(0, 300) || null : null);
 async function staffAudit(c, a, action, target, detail, req) {
   await c.query('INSERT INTO audit_events (actor, action, target, detail, ip) VALUES ($1, $2, $3, $4, $5)', [a.id, action, target, JSON.stringify({ ...detail, ...panelDetail(a) }), clientIp(req)]);
@@ -636,12 +643,13 @@ export const verifyRoutes = {
     let row;
     try {
       row = (
-        await db.query('INSERT INTO identity_checks (user_id, kind, consent_version, consent_ip, avatar_url) VALUES ($1, $2, $3, $4, $5) RETURNING *', [
+        await db.query('INSERT INTO identity_checks (user_id, kind, consent_version, consent_ip, avatar_url, client) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *', [
           u.id,
           kind,
           consents()[kind].version,
           clientIp(req),
           kind === 'face' && !genderMode(env) ? me.avatar_url : null,
+          clientOf(b.client),
         ])
       ).rows[0];
     } catch (e) {
