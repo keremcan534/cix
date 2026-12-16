@@ -20,6 +20,7 @@ import { LEGAL_ORDER, legalPage } from './web-store-legal.mjs';
 import { ORDER_NO, count, customPriceOf, money } from './web-store-rules.mjs';
 import { accountView, cookieOf, storePublic, storeUserOrNull } from './web-store-routes.mjs';
 import { STORE_ROOT, activePackages, checkOrder, customView, orderView, packageView, storeApiOf, storeBase, storeHome, storeMovedTo, storeRootOf, storeSettings } from './web-store.mjs';
+import { openFromApp } from './web-store-app.mjs';
 
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'store-web');
 
@@ -1015,6 +1016,8 @@ export async function sendStorePage(req, res, url) {
   const moved = storeMovedTo(req, url);
   if (moved) return void res.writeHead(302, { Location: moved, 'Cache-Control': 'no-store', 'Content-Length': 0 }).end();
   if (p.startsWith('/assets/')) return sendFile(req, res, p.slice('/assets/'.length), url);
+  // The app's one-time link (web-store-app.mjs): signs in and goes on to the store's home under the same root.
+  if (p === '/app') return openFromApp(req, res, url, root);
   if (p.startsWith('/og/')) {
     const name = p.slice('/og/'.length);
     return sendFile(req, res, /^tier-\d\.jpg$/.test(name) ? `og/${name}` : 'og/tier-0.jpg', url);

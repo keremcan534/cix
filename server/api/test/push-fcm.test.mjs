@@ -155,4 +155,20 @@ describe('Firebase bildirimleri', () => {
     const missed = fcmMessage('t', { title: 'Ayşe', body: 'Cevapsız sesli arama', data: { type: 'call', call: 7, missed: true } });
     assert.equal(missed.message.android.notification.channel_id, 'default');
   });
+
+  test('jeton yüklemesi "Jeton yükleme" kanalında para sesiyle çalar (Android, iPhone, Expo); diğer sistem mesajları normal', async () => {
+    const { apnsMessage, coinSound, fcmMessage } = await import('../push.mjs');
+    for (const category of ['topup', 'coins_bank']) {
+      const data = { type: 'team', category };
+      assert.equal(coinSound(data), true, category);
+      const m = fcmMessage('t', { title: 'SimilarClub Sistem', body: '🪙 Hesabına jeton yüklendi', data });
+      assert.deepEqual([m.message.android.notification.channel_id, m.message.android.notification.sound, m.message.apns.payload.aps.sound], ['coins', 'kasa', 'kasa.wav'], category);
+      assert.equal(apnsMessage({ title: 'SimilarClub Sistem', body: 'x', data }).payload.aps.sound, 'kasa.wav');
+    }
+    for (const data of [{ type: 'team', category: 'bonus' }, { type: 'team' }, { type: 'message', category: 'topup' }]) {
+      assert.equal(coinSound(data), false, JSON.stringify(data));
+      const m = fcmMessage('t', { title: 'x', body: 'y', data });
+      assert.deepEqual([m.message.android.notification.channel_id, m.message.android.notification.sound], ['default', 'default']);
+    }
+  });
 });

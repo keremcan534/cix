@@ -54,10 +54,14 @@ export function cookieOf(req, name) {
 /** Whether the store is reached over https (directly, or through Caddy). */
 const secure = (req) => storeBase(req).startsWith('https://') || req.headers['x-forwarded-proto'] === 'https';
 
-/** The session cookie: for this whole site, or only the store's path through the website's proxy (/magaza). */
+/**
+ * The session cookie's header value: for this whole site, or only the store's path through the website's proxy
+ * (/magaza, req.storeRoot). Also set by the app's link (web-store-app.mjs).
+ */
+export const storeCookie = (req, value, maxAge) => `${STORE_COOKIE}=${value}; Path=${req.storeRoot ?? '/'}; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure(req) ? '; Secure' : ''}`;
+
 function setCookie(req, value, maxAge) {
-  const v = `${STORE_COOKIE}=${value}; Path=${req.storeRoot ?? '/'}; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure(req) ? '; Secure' : ''}`;
-  req.storeRes?.setHeader('Set-Cookie', v);
+  req.storeRes?.setHeader('Set-Cookie', storeCookie(req, value, maxAge));
 }
 
 /**

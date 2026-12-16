@@ -209,10 +209,48 @@ Her değişiklik, gerekçesiyle uygulamanın denetim kaydına (`audit_events`, `
 
 ## Google Play ve App Store
 
-**Uygulamadan web mağazasına hiçbir bağlantı yok** ve panelden de açılamaz: iki mağaza da uygulama içinden dışarıda
-dijital ürün satmaya yönlendirmeyi yasaklıyor (Türkiye'de istisna yok). APK'da web mağazasının adresi, yolu ya da
-çerezi geçmediğini `app/tests/web-store-link.test.ts` denetler. Web mağazası kendi kanalından (WhatsApp, site, sosyal
-medya) duyurulur. Uygulama içinde "web'den daha ucuz al" gibi bir söz de olmamalı.
+Web mağazası kendi kanalından (WhatsApp, site, sosyal medya) duyurulur. Uygulama içinde "web'den daha ucuz al" gibi bir
+söz olmamalı. APK'da web mağazasının adresi, yolu ya da çerezi geçmez (`app/tests/web-store-link.test.ts`); iPhone'da
+hiçbir zaman bağlantı yok.
+
+### Uygulamadan kartla alma (Android, Türkiye, varsayılan kapalı)
+
+Sahiplerin isteği (16 Aralık 2026): Jeton Yükle'de **"Kredi kartı ile satın al"**, Google Play seçeneğinin **solunda**.
+Google Play Türkiye için **Billing choice** programını **31 Aralık 2026**'da açıyor (Google Türkiye blogu, 20 Kasım 2026;
+Play Console Yardım "Changes to Google Play's billing policy", tarih satırı "December 31, 2026 | KR, TR, ZA"). Düz bir
+bağlantı **yasak**: Google'ın billing choice API'leri (bilgi ekranı, ebeveyn denetimi, işlem raporu) zorunlu. Uygulama
+bunları kullanır:
+
+1. **Anahtar:** Finans paneli › Para › Jeton satışı › Coins Bank (web mağaza) › Ayarlar › **Uygulamada kredi kartı**
+   (`appLinks`, riskli değişiklik, varsayılan kapalı). Kapalıyken uygulama hiçbir şey göstermez; mağaza kapalıysa da.
+2. **Görünür mü?** `GET /api/wallet/card-store` → `{ on }`. Uygulama ayrıca Google Play'e sorar
+   (`isBillingProgramAvailableAndroid('billing-choice')`): kişi için program açık, harici bağlantı izinli ve ekran
+   "developer-rendered" değilse seçenek görünmez. Google Play'in kendi görseli (`getBillingChoiceInfoAndroid`) Google
+   Play seçeneğinde gösterilir.
+3. **Dokununca:** Google Play'den bir **dış işlem jetonu** alınır (`createBillingProgramReportingDetailsAndroid`,
+   `external-link`), Google'ın **tek seferlik bilgi ekranı** gösterilir (`showBillingProgramInformationDialogAndroid`;
+   ebeveyn denetimi de burada). Kişi devam ederse uygulama `POST /api/wallet/card-store/link` ile jetonu sunucuya verir;
+   sunucu **10 dakikalık, tek kullanımlık** bir giriş bileti yazar (`store_app_links`, yalnız özeti saklanır) ve adresi
+   döner: mağazanın adresi + `/app?t=<43 karakter>`, yani `https://similarclub.online/magaza/app?t=…` (`STORE_PUBLIC_URL`
+   yoksa sunucunun `/store/app`; adreste ID, ad ya da telefon yok). Bağlantıyı **Google Play açar**
+   (`launchExternalLinkAndroid`, `link-to-digital-content-offer`, dış tarayıcıda; webview yok).
+4. **Tarayıcıda:** `/magaza/app` (vekil üzerinden) bileti bir kez kullanır (HEAD tüketmez, `Referrer-Policy:
+   no-referrer`), kişiyi zaten girmiş olarak aynı kökün ana sayfasına götürür; çerez `Path=/magaza`, kodla girişteki
+   gibi. Süresi dolmuş, kullanılmış ya da uydurma bilet normal girişe (`/magaza/login`) gider. Eski `/store/app?t=…`
+   bileti yemeden `/magaza/app?t=…`'ya 302 ile gider.
+   Aynı tarayıcıda başka bir kişinin oturumu varsa kapanır. Oturum dış işlem jetonunu taşır; o oturumdan verilen her
+   sipariş `ext_token` ile kaydedilir.
+5. **Raporlama:** jeton yüklenince ve iade/geri çekmede sunucu Google Play Developer API'ye bildirir
+   (`externalTransactions`, iade `:refund`; `server/api/web-store-google.mjs`). Google **24 saat** içinde rapor istiyor:
+   hata olursa uzlaştırma turu yeniden dener; panelde `google: { on, reported, waiting, failing }` sayıları görünür.
+   Tutar KDV'siz ve vergi ayrı (`priceMicros` / `taxMicros`, TRY, `regionCode: TR`).
+
+**Sahiplerin yapacakları (31 Aralık'tan sonra):** Play Console › Hesabı yönet › Play uygulama ayarları › Para kazanma
+ayarları › **Billing choice** kaydı ve şartların kabulü; ekran türü **developer-rendered**; "external web link"
+tercihlerinde mağazanın adresi (`https://similarclub.online/magaza`). Kayıt Google'da onaylanınca paneldeki **Uygulamada kredi kartı** açılır. Google'ın
+ücreti: harici bağlantıyla yapılan satıştan program oranında hizmet bedeli (ilk 1 milyon $ için %10); Google Play ile
+alınan paketler eskisi gibi. Kaynaklar: support.google.com/googleplay/android-developer/answer/16954621, /17161090,
+/17161464; developer.android.com billing choice sayfaları.
 
 ## Yasal sayfalar
 
@@ -273,12 +311,16 @@ başına sınırlar ve risk puanıyla sınırlıdır (giriş kodu, oturum ya da 
 | `server/api/web-store-admin.mjs` | Personel uçları (`/api/admin/store/*`) |
 | `server/api/web-store-pages.mjs` | Sayfalar (sunucuda üretilir), Open Graph, güvenlik başlıkları |
 | `server/api/web-store-legal.mjs` | Yasal metinler |
+| `server/api/web-store-app.mjs` | Uygulamadan kartla alma: seçenek açık mı, tek kullanımlık giriş bileti, `<kök>/app` |
+| `server/api/web-store-google.mjs` | Google Play'e dış işlem raporu ve iadesi (billing choice) |
+| `server/api/topup-notice.mjs` | Her jeton yüklemesinde Similar Ekibi bildirimi (kasa sesiyle) |
 | `server/api/payments/provider.mjs` | `PaymentProvider` arayüzü |
 | `server/api/payments/index.mjs` | Sağlayıcı listesi ve hangisinin ödeme alabileceği |
 | `server/api/payments/mock.mjs` | Test sağlayıcısı (`MockPaymentProvider`) |
 | `server/api/store-web/` | CSS, sayfa betiği, yazı tipleri (OFL), jeton ve paket resimleri, önizleme resimleri |
 | `server/api/tools/store-og.mjs` | Önizleme resimlerini yeniden üretir |
 | `server/api/migrations/235_web_store.sql` | Tablolar; geri dönüş: `migrations/down/235_web_store.down.sql` |
+| `server/api/migrations/285_store_app_links.sql` | Uygulama giriş biletleri, siparişin `ext_token` ve rapor sütunları |
 
 ### Veritabanı (göç 235)
 

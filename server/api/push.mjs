@@ -114,7 +114,7 @@ function apnsBearer() {
 export function apnsMessage({ title, body, data = {} }) {
   const ringing = data.type === 'call' && !data.missed;
   return {
-    payload: { aps: { alert: { title, body: short(body) }, sound: 'default', ...(ringing ? { 'interruption-level': 'time-sensitive' } : {}) }, body: data },
+    payload: { aps: { alert: { title, body: short(body) }, sound: coinSound(data) ? COIN_SOUND_FILE : 'default', ...(ringing ? { 'interruption-level': 'time-sensitive' } : {}) }, body: data },
     expiration: Math.floor(Date.now() / 1000) + (ringing ? 45 : 86400),
     collapse: ringing ? `call-${data.call}` : null,
   };
@@ -185,9 +185,19 @@ const short = (body) => (body.length > 140 ? `${body.slice(0, 139)}…` : body);
 // Firebase refuses a message whose data uses a reserved key: the sender travels as `sender` (app lib/push-target).
 const FCM_DATA_KEY = { from: 'sender' };
 
-/** The Firebase message for one phone: a ringing call on the "calls" channel, the rest on "default". */
+/**
+ * Coin top-ups (topup-notice.mjs, and a Coins Bank's sale) ring with the cash sound: on Android their own channel
+ * "coins" (the app makes it with the sound, lib/push; an older app without it shows them on its default channel), on
+ * an iPhone the sound file in the app (app.json expo-notifications sounds).
+ */
+const COIN_SOUND = new Set(['topup', 'coins_bank']);
+export const COIN_SOUND_FILE = 'kasa.wav';
+export const coinSound = (data) => data?.type === 'team' && COIN_SOUND.has(data.category);
+
+/** The Firebase message for one phone: a ringing call on the "calls" channel, a top-up on "coins", the rest on "default". */
 export function fcmMessage(token, { title, body, data = {} }) {
   const ringing = data.type === 'call' && !data.missed;
+  const coins = coinSound(data);
   return {
     message: {
       token,
@@ -198,9 +208,9 @@ export function fcmMessage(token, { title, body, data = {} }) {
         priority: 'HIGH',
         // A call is only worth ringing while it can still be answered.
         ttl: ringing ? '45s' : '86400s',
-        notification: { channel_id: ringing ? 'calls' : 'default', sound: 'default', ...(ringing ? { tag: `call-${data.call}` } : {}) },
+        notification: { channel_id: ringing ? 'calls' : coins ? 'coins' : 'default', sound: coins ? 'kasa' : 'default', ...(ringing ? { tag: `call-${data.call}` } : {}) },
       },
-      apns: { payload: { aps: { sound: 'default' } } },
+      apns: { payload: { aps: { sound: coins ? COIN_SOUND_FILE : 'default' } } },
     },
   };
 }
@@ -290,7 +300,7 @@ async function sendExpo(tokens, { title, body, data }) {
       ({ j } = await post(
         URL,
         { accept: 'application/json', ...(env.EXPO_ACCESS_TOKEN ? { authorization: `Bearer ${env.EXPO_ACCESS_TOKEN}` } : {}) },
-        JSON.stringify(batch.map((to) => ({ to, title, body: short(body), data, sound: 'default', priority: 'high' }))),
+        JSON.stringify(batch.map((to) => ({ to, title, body: short(body), data, priority: 'high', ...(coinSound(data) ? { sound: COIN_SOUND_FILE, channelId: 'coins' } : { sound: 'default' }) }))),
       ));
     } catch (e) {
       console.error('expo push failed', failure(e), `${batch.length} of ${tokens.length}`);

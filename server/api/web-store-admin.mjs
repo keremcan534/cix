@@ -42,6 +42,7 @@ import { stripeBalance } from './payments/stripe.mjs';
 import { ORDER_NO, RuleError, STATUSES, applyChange, packageOf, riskyChange } from './web-store-rules.mjs';
 import { ACTIONS, checkOrder, orderView, packageView, recoverable, refuse, runAction, saveSettings, storeBase, storeHome, storeSettings, storeState } from './web-store.mjs';
 import { ogImageOf } from './web-store-pages.mjs';
+import { externalFigures } from './web-store-google.mjs';
 
 const STEP_UP_MS = Math.max(1, Number(env.STORE_STEP_UP_MIN ?? 10)) * 60_000;
 /** Stripe's balance is asked at most this often (Ana panel opens it for everyone who looks); ?fresh=1 asks now. */
@@ -463,6 +464,8 @@ export const storeAdminRoutes = {
         // The store's home page as buyers open it (https://similarclub.online/magaza).
         home: storeHome(req) || null,
       },
+      // The app's card option (Google Play billing choice): whether this server reports to Google, and how it goes.
+      google: await externalFigures(),
     };
   },
 

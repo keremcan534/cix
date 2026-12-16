@@ -60,6 +60,7 @@ import { EXCHANGE, SHOP, exchangeCoins } from './catalog.mjs';
 import { financeSyncRoutes, startFinanceSync, stopFinanceSync } from './finance-sync.mjs';
 import { STORE_WEBHOOK_PATH, storeRoutes, storeWebhook } from './web-store-routes.mjs';
 import { storeAdminRoutes } from './web-store-admin.mjs';
+import { storeAppRoutes } from './web-store-app.mjs';
 import { noteStoreProxy, startStoreJobs, stopStoreJobs, storeApiAlias, storeRootOf } from './web-store.mjs';
 import { sendStorePage } from './web-store-pages.mjs';
 import { FILE_PATH, HttpError, JsonParts, RawText, allow, auth, claimRef, clientIp, db, dbBusy, env, filesOut, int, migrate, once, readJson, sha, tx, userId } from './core.mjs';
@@ -516,6 +517,7 @@ const routes = {
   ...liveSettingsRoutes,
   ...storeRoutes,
   ...storeAdminRoutes,
+  ...storeAppRoutes,
 };
 
 // --- Server: CORS, security headers, rate limits, JSON errors, one log line per request ---------------------

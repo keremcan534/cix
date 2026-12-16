@@ -39,7 +39,7 @@ export const AUTO_PART_OFF = {
 };
 
 /** SimilarClub Sistem's categories (system-notices.mjs); each one can be switched off (system_notices_off). */
-export const NOTICE_CATEGORIES = ['voice_call', 'video_call', 'call_paid', 'message_summary', 'message_reward', 'pk', 'rocket', 'event_reward', 'bag_gift', 'bonus', 'performance', 'quota', 'bond', 'vip', 'rank', 'streamer_rights', 'withdrawal', 'birthday', 'coins_bank'];
+export const NOTICE_CATEGORIES = ['voice_call', 'video_call', 'call_paid', 'message_summary', 'message_reward', 'pk', 'rocket', 'event_reward', 'bag_gift', 'bonus', 'performance', 'quota', 'bond', 'vip', 'rank', 'streamer_rights', 'withdrawal', 'birthday', 'coins_bank', 'topup'];
 export const NOTICE_LABEL = {
   vip: 'VIP aylık değerlendirmesi',
   voice_call: 'Sesli arama kazancı',
@@ -66,6 +66,9 @@ export const NOTICE_LABEL = {
   birthday: 'Doğum günü kutlaması',
   // Coins a Coins Bank loaded (jeton.mjs), to the buyer (owners, 12 Dec 2026).
   coins_bank: 'Coins Bank jeton yüklemesi',
+  // Every other coin top-up (topup-notice.mjs): Google Play, App Store, the web store's card payment, a management
+  // load and a Coins Bank's stock. With coins_bank they ring with the cash sound (push.mjs COIN_SOUND).
+  topup: 'Jeton yükleme (satın alma, yönetim yüklemesi)',
 };
 
 /**

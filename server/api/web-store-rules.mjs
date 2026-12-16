@@ -12,7 +12,7 @@ const bad = (msg) => {
 
 /**
  * The store's settings as they are until staff save something (store_settings.value holds only what was changed).
- * Everything that lets money in starts closed: the store (`enabled`), WhatsApp links and any link from the apps.
+ * Everything that lets money in starts closed: the store (`enabled`), WhatsApp links and the apps' card option.
  * Limits are per account in kuruş (100 kuruş = 1 TL), over rolling windows (24 hours, 30 days).
  */
 export const DEFAULT_SETTINGS = Object.freeze({
@@ -48,8 +48,10 @@ export const DEFAULT_SETTINGS = Object.freeze({
   twoPerson: true,
   // WhatsApp: per-package share links on the pages and in the panel; the catalog only after Meta's approval.
   whatsapp: Object.freeze({ links: false, catalog: false, number: '' }),
-  // The apps never link here (Google Play / App Store payment rules). Kept as a setting so the panel shows it; the
-  // server sends it nowhere and the app has no link (app/tests/web-store-link.test.ts).
+  // Jeton Yükle's "Kredi kartı ile satın al" (app/src/app/cuzdan): the Android app offers the store next to Google Play
+  // only while this is on, and only where Google Play's billing choice program says it may on that phone (Türkiye from
+  // 31 Dec 2026, after the app is enrolled in Play Console). Off, the app shows and has nothing of the store
+  // (app/tests/web-store-link.test.ts). Turning it on is a risky change: the reason and a confirm (docs/WEB_MAGAZA.md).
   appLinks: false,
   company: Object.freeze({ name: '', address: '', taxOffice: '', taxNo: '', mersis: '', email: '', phone: '', kep: '', etbis: '' }),
   // Sentences that may need the provider's or a lawyer's approval (a bank's or provider's name, "3D Secure", a
@@ -132,7 +134,7 @@ export function settingsOf(stored = {}) {
       catalog: pick(() => boolOf(s.whatsapp.catalog, ''), d.whatsapp.catalog),
       number: pick(() => phoneOf(s.whatsapp.number), d.whatsapp.number),
     },
-    appLinks: false,
+    appLinks: pick(() => boolOf(s.appLinks, ''), d.appLinks),
     company: {},
     texts: {},
     legal: {
@@ -189,6 +191,7 @@ export function applyChange(stored, changes) {
     },
     orderTtlMin: (v) => intIn(v, [5, 24 * 60], 'Sipariş süresi (dakika)'),
     twoPerson: (v) => boolOf(v, 'İki kişili onay'),
+    appLinks: (v) => boolOf(v, 'Uygulamada kredi kartı seçeneği'),
   };
   const nested = {
     limits: Object.fromEntries(Object.entries(LIMIT_BOUNDS).map(([k, b]) => [k, (v) => intIn(v, b, `Limit ${k}`)])),
@@ -206,11 +209,6 @@ export function applyChange(stored, changes) {
     },
   };
   for (const [k, v] of Object.entries(changes)) {
-    if (k === 'appLinks') {
-      // Never from the panel: a link from the apps to a web payment breaks Google Play's and the App Store's rules.
-      if (v !== false) bad('Uygulamadan web ödemesine bağlantı açılamaz: Google Play ve App Store kuralları (docs/WEB_MAGAZA.md)');
-      continue;
-    }
     if (top[k]) {
       base[k] = top[k](v);
       changed.push(k);
@@ -238,6 +236,8 @@ export function riskyChange(before, after) {
   const up = (k) => after.limits[k] > before.limits[k];
   return (
     (after.enabled && !before.enabled) ||
+    // The app's way to the store: on only after Google Play's billing choice enrollment (Play Console).
+    (after.appLinks && !before.appLinks) ||
     (!after.emergencyStop && before.emergencyStop) ||
     (!after.twoPerson && before.twoPerson) ||
     // 0 is off for the store's daily total and the ID check: turning one off loosens it too.

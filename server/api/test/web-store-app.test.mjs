@@ -1,0 +1,213 @@
+// Jeton Yükle's "Kredi kartı ile satın al" (web-store-app.mjs): off until staff turn the store setting appLinks on;
+// then the Android app gets a one-time link with Google Play's billing choice token, the link signs the browser in once,
+// the orders of that session carry the token and are reported to Google (web-store-google.mjs) with their refunds; and
+// every top-up rings once with the cash sound (topup-notice.mjs).
+import { after, describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import http from 'node:http';
+
+import { startApi } from './harness.mjs';
+import { SECRET, buyer, coinsOf, order, pkg, setStore, settle, staffOf, storeCall, until } from './web-store-kit.mjs';
+
+// Google's Play Developer API, as the server reaches it: a token, and the external transactions it reports.
+const google = { reports: [], refunds: [], fail: 0 };
+const PKG = 'com.similarclub.app';
+const server = http.createServer(async (req, res) => {
+  let body = '';
+  for await (const ch of req) body += ch;
+  const url = new URL(req.url, 'http://x');
+  const send = (status, j) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(j));
+  if (url.pathname === '/token') return send(200, { access_token: 'gtok', expires_in: 3600 });
+  if (req.headers.authorization !== 'Bearer gtok') return send(401, {});
+  const base = `/androidpublisher/v3/applications/${PKG}/externalTransactions`;
+  if (google.fail > 0) return (google.fail--, send(503, { error: { message: 'unavailable' } }));
+  if (url.pathname === base) {
+    const id = url.searchParams.get('externalTransactionId');
+    if (google.reports.some((r) => r.id === id)) return send(409, { error: { status: 'ALREADY_EXISTS' } });
+    google.reports.push({ id, body: JSON.parse(body) });
+    return send(200, { externalTransactionId: id });
+  }
+  const m = new RegExp(`^${base}/([^/:]+):refund$`).exec(url.pathname);
+  if (m) return (google.refunds.push({ id: decodeURIComponent(m[1]), body: JSON.parse(body) }), send(200, {}));
+  return send(404, {});
+});
+await new Promise((r) => server.listen(0, '127.0.0.1', r));
+const G = `http://127.0.0.1:${server.address().port}`;
+after(() => server.close());
+
+const h = startApi({
+  STORE_MOCK_SECRET: SECRET,
+  STORE_RECONCILE_MS: '0',
+  STORE_SETTINGS_CACHE_MS: '0',
+  RATE_STORE_ORDERS: '1000',
+  RATE_STORE_LOGIN: '1000',
+  RATE_CARD_STORE_LINKS: '1000',
+  GOOGLE_SERVICE_ACCOUNT: JSON.stringify({ client_email: 'play@test.iam.gserviceaccount.com', private_key: crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs8', format: 'pem' }) }),
+  GOOGLE_API_URL: G,
+  GOOGLE_TOKEN_URL: `${G}/token`,
+  GOOGLE_VOIDED_POLL_MIN: '0',
+  VIP_RECHECK_MIN: '0',
+});
+const q = async (sql, vals = []) => (await h.sql.query(sql, vals)).rows;
+const TOKEN = 'play-billing-choice-token.0123456789_abcdef';
+
+/** The app's link (POST /api/wallet/card-store/link) for `who`. */
+const linkFor = (who, body = { platform: 'android', extToken: TOKEN }) => h.call('POST', '/api/wallet/card-store/link', body, who.session);
+/** Opens the link as the browser does (no redirect followed): [status, Location, Set-Cookie]. */
+async function open(link, { method = 'GET', cookie = '' } = {}) {
+  const r = await fetch(link.replace(/^https?:\/\/[^/]+/, h.base), { method, redirect: 'manual', headers: cookie ? { cookie } : {} });
+  return [r.status, r.headers.get('location'), r.headers.get('set-cookie') ?? '', r.headers.get('referrer-policy')];
+}
+
+let admin;
+let ada;
+
+describe('Uygulamada kredi kartı seçeneği', () => {
+  test('kapalı başlar: uygulama görmez, bağlantı istenemez', async () => {
+    admin = await staffOf(h);
+    ada = await buyer(h, 'Ada Kart');
+    assert.deepEqual((await h.call('GET', '/api/wallet/card-store', null, ada.session))[1], { on: false });
+    const [st, j] = await linkFor(ada);
+    assert.deepEqual([st, j.code], [403, 'card_store_off']);
+    // The panel's switch alone isn't enough while the store doesn't sell.
+    await setStore(h, admin, { appLinks: true });
+    assert.deepEqual((await h.call('GET', '/api/wallet/card-store', null, ada.session))[1], { on: false });
+    await setStore(h, admin, { enabled: true });
+    assert.deepEqual((await h.call('GET', '/api/wallet/card-store', null, ada.session))[1], { on: true });
+    // Not without an app session.
+    assert.equal((await h.call('GET', '/api/wallet/card-store', null, null))[0], 401);
+  });
+
+  test('bağlantı yalnız Android’e ve Google Play’in jetonuyla; adreste kimlik ya da ad yok', async () => {
+    assert.deepEqual((await linkFor(ada, { platform: 'ios', extToken: TOKEN }))[1].code, 'card_store_platform');
+    assert.equal((await linkFor(ada, { platform: 'android' }))[0], 400);
+    assert.equal((await linkFor(ada, { platform: 'android', extToken: 'kısa' }))[0], 400);
+    const [st, j] = await linkFor(ada);
+    assert.equal(st, 200, j.error);
+    assert.match(j.url, /\/store\/app\?t=[A-Za-z0-9_-]{43}$/);
+    assert.ok(!j.url.includes(ada.no) && !j.url.includes(ada.user.id));
+    const rows = await q('SELECT ticket_hash, ext_token, platform FROM store_app_links WHERE user_id = $1', [ada.user.id]);
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].ext_token, TOKEN);
+    // Only the hash is kept.
+    assert.ok(!rows[0].ticket_hash.includes(j.url.split('t=')[1]));
+  });
+
+  test('bağlantı tarayıcıyı bir kez açar: oturum çerezi, adresten bilet kalkar; ikinci açış ve önizleme kod girişine', async () => {
+    const [, j] = await linkFor(ada);
+    // A link preview (HEAD) uses nothing up.
+    assert.deepEqual((await open(j.url, { method: 'HEAD' })).slice(0, 2), [303, '/store/login']);
+    const [st, to, set, ref] = await open(j.url);
+    assert.deepEqual([st, to, ref], [303, '/store', 'no-referrer']);
+    const cookie = /sc_store=[^;]+/.exec(set)?.[0];
+    assert.ok(cookie, 'mağaza oturumu');
+    const [, me] = await storeCall(h, 'GET', '/api/store/me', null, cookie);
+    assert.equal(me.account.publicNo, ada.no);
+    const again = await open(j.url);
+    assert.deepEqual([again[0], again[1], /sc_store=/.test(again[2])], [303, '/store/login', false]);
+    // A made-up or expired ticket too.
+    assert.equal((await open(`${h.base}/store/app?t=${'x'.repeat(43)}`))[1], '/store/login');
+    const [, old] = await linkFor(ada);
+    await q("UPDATE store_app_links SET expires_at = now() - interval '1 second' WHERE used_at IS NULL");
+    assert.equal((await open(old.url))[1], '/store/login');
+    // The browser already signed in as Ada keeps that session; someone else's session there ends.
+    const [, j2] = await linkFor(ada);
+    const [, , set2] = await open(j2.url, { cookie });
+    assert.equal(set2, '', 'aynı kişinin oturumu kalır');
+    const bora = await buyer(h, 'Bora Kart');
+    const [, j3] = await linkFor(bora);
+    const [, , set3] = await open(j3.url, { cookie });
+    assert.match(set3, /sc_store=/);
+    assert.equal((await storeCall(h, 'GET', '/api/store/me', null, cookie))[0], 401, 'Ada’nın bu tarayıcıdaki oturumu kapandı');
+  });
+
+  test('uygulamanın açtığı oturumdaki sipariş Google jetonunu taşır, Google’a bildirilir; iadesi de; bir kez', async () => {
+    const [, j] = await linkFor(ada);
+    const cookie = /sc_store=[^;]+/.exec((await open(j.url))[2])[0];
+    const p = await pkg(h, '1000');
+    const o = await order(h, cookie, p, ada);
+    const row = (await q('SELECT id, ext_token FROM store_orders WHERE order_no = $1', [o.order.no]))[0];
+    assert.equal(row.ext_token, TOKEN);
+    await settle(h, cookie, o.paymentId, 'paid');
+    // A test server's payments are sandbox and never reported (the round after the credit found nothing): this one is
+    // made a real one to see the report, between the mock's events (which must match the order's sandbox flag).
+    assert.equal(google.reports.length, 0);
+    const real = (on) => q('UPDATE store_orders SET sandbox = $2 WHERE id = $1', [row.id, !on]);
+    // Another credited order asks for a round at once, as the reconcile round does every minute (someone else's: after
+    // a refund, Ada's next order waits for a look).
+    const other = await buyer(h, 'Can Kart');
+    const kick = async () => {
+      const [, k] = await linkFor(other);
+      const c2 = /sc_store=[^;]+/.exec((await open(k.url))[2])[0];
+      const o2 = await order(h, c2, p, other);
+      await settle(h, c2, o2.paymentId, 'paid');
+    };
+    await real(true);
+    google.fail = 1;
+    await kick();
+    // Google unavailable: kept on the order, tried again by the next round.
+    assert.match(await until(async () => (await q('SELECT ext_error FROM store_orders WHERE id = $1', [row.id]))[0].ext_error), /google 503/);
+    await kick();
+    await until(() => google.reports.some((r) => r.id === o.order.no));
+    const rep = google.reports.find((r) => r.id === o.order.no).body;
+    assert.equal(rep.oneTimeTransaction.externalTransactionToken, TOKEN);
+    assert.deepEqual(rep.userTaxAddress, { regionCode: 'TR' });
+    // 200,00 TL with 20 % KDV: 166,67 + 33,33, in micros.
+    assert.deepEqual([rep.originalPreTaxAmount, rep.originalTaxAmount], [{ priceMicros: '166670000', currency: 'TRY' }, { priceMicros: '33330000', currency: 'TRY' }]);
+    assert.ok((await q('SELECT ext_reported_at FROM store_orders WHERE id = $1', [row.id]))[0].ext_reported_at);
+    // The sandbox orders of the other sessions aren't reported.
+    assert.equal(google.reports.length, 1);
+    await real(false);
+    await settle(h, cookie, o.paymentId, 'refund');
+    assert.equal((await q('SELECT status FROM store_orders WHERE id = $1', [row.id]))[0].status, 'refunded');
+    await real(true);
+    await kick();
+    await until(() => google.refunds.some((r) => r.id === o.order.no));
+    assert.deepEqual(Object.keys(google.refunds[0].body).sort(), ['fullRefund', 'refundTime']);
+    await kick();
+    assert.deepEqual([google.reports.length, google.refunds.length], [1, 1], 'bir kez bildirilir');
+    // The panel sees how it goes.
+    const [, view] = await h.call('GET', '/api/admin/store/settings', null, admin.session);
+    assert.deepEqual(view.google, { on: true, reported: 1, waiting: 0, failing: 0 });
+    // A sandbox order again, as its purchase is (the money checks compare them).
+    await real(false);
+  });
+
+  test('her jeton yüklemesi bir kez, para sesli kategoride haber verir (kart, yönetim yüklemesi)', async () => {
+    const notes = async (who) => q("SELECT ref, body, data FROM team_notices WHERE target = $1 AND category = 'topup' ORDER BY id", [who.user.id]);
+    assert.equal((await notes(ada)).length, 1, 'Ada’nın kart ödemesi');
+    // Many new accounts from one address by now: no look before crediting (riskOf).
+    await setStore(h, admin, { risk: { holdScore: 900, blockScore: 1000 } });
+    const deniz = await buyer(h, 'Deniz Kart');
+    const [, j] = await linkFor(deniz);
+    const cookie = /sc_store=[^;]+/.exec((await open(j.url))[2])[0];
+    const o = await order(h, cookie, await pkg(h, '1000'), deniz);
+    await settle(h, cookie, o.paymentId, 'paid');
+    const mine = await until(async () => (await notes(deniz))[0]);
+    assert.match(mine.ref, /^topup:web:\d+$/);
+    assert.match(mine.body, /^Kredi kartıyla aldığın 1\.000 jeton hesabına yüklendi\.\nSipariş: SC-\w+\nBu bir test ödemesi/);
+    assert.equal(mine.data.source, 'web');
+    // A webhook copy, or the same payment again: no second notice.
+    const coins = await coinsOf(h, deniz.user.id);
+    await storeCall(h, 'POST', '/api/store/mock/settle', { id: o.paymentId, outcome: 'paid' }, cookie);
+    await new Promise((r) => setTimeout(r, 200));
+    assert.equal(await coinsOf(h, deniz.user.id), coins);
+    assert.equal((await notes(deniz)).length, 1);
+
+    // A management load through a Coins Bank account, and the bank's stock.
+    const bank = await h.account('Kart Bankası', 'coins_bank');
+    await h.call('POST', '/api/admin/jeton/wholesale', { bank: bank.user.id, coins: 50_000, paymentRef: 'URETIM-K', ref: crypto.randomBytes(4).toString('hex') }, admin.session);
+    const ref = crypto.randomBytes(5).toString('hex');
+    const body = { bank: bank.user.id, to: ada.user.id, coins: 2_500, valueTl: 550, ref };
+    assert.equal((await h.call('POST', '/api/admin/jeton/load', body, admin.session))[0], 200);
+    assert.equal((await h.call('POST', '/api/admin/jeton/load', body, admin.session))[0], 200);
+    const loadsOf = async () => (await notes(ada)).filter((n) => n.ref.startsWith('topup:admin_load:'));
+    await until(async () => (await loadsOf()).length);
+    await new Promise((r) => setTimeout(r, 200));
+    const loads = await loadsOf();
+    assert.equal(loads.length, 1, 'aynı yükleme ikinci kez haber vermez');
+    assert.match(loads[0].body, /^SimilarClub yönetimi hesabına 2\.500 jeton yükledi\./);
+    assert.match((await until(async () => (await notes(bank))[0])).body, /^Coins Bank stoğuna 50\.000 jeton eklendi\./);
+  });
+});

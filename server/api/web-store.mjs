@@ -28,6 +28,8 @@ import { idVerified } from './verify.mjs';
 import { CUSTOM_CODE, IDEM, OPEN, RuleError, applyChange, customMax, customOpen, customQuote, daysSince, money, newOrderNo, riskOf, settingsOf } from './web-store-rules.mjs';
 import { normalizeEvent } from './payments/provider.mjs';
 import { providerNamed, usableProvider } from './payments/index.mjs';
+import { topupNotice } from './topup-notice.mjs';
+import { reportExternalRound } from './web-store-google.mjs';
 
 /** A refusal with a code the page translates (its Turkish sentence is the fallback). */
 export const refuse = (status, code, message, extra = {}) => Object.assign(new HttpError(status, message), { extra: { code, ...extra } });
@@ -318,6 +320,12 @@ async function accountProblem(q, s, userId) {
  * consent: { terms, instant, version }, lang }: the package as the page showed it and the consents it asked for.
  * Returns { order, checkoutUrl, replay }.
  */
+/** Google Play's external transaction token of the app link that opened this store session (the latest), or null. */
+export async function sessionExtToken(q, sessionHash) {
+  const r = await q.query('SELECT ext_token FROM store_app_links WHERE session_hash = $1 AND ext_token IS NOT NULL ORDER BY used_at DESC LIMIT 1', [sessionHash]);
+  return r.rows[0]?.ext_token ?? null;
+}
+
 export async function createOrder(u, b, { req, ip, userAgent }) {
   if (typeof b.idem !== 'string' || !IDEM.test(b.idem)) throw new HttpError(400, 'Geçersiz istek kimliği');
   // The same tap again (a retry, a double tap): the order it made, with its payment page if it can still be paid.
@@ -407,15 +415,18 @@ export async function createOrder(u, b, { req, ip, userAgent }) {
       });
       if (risk.score >= s.risk.blockScore) throw refuse(403, 'risk_blocked', 'Bu satın alma şu an yapılamıyor. Destek ekibimizle iletişime geçebilirsin.');
       const consent = { terms: true, instant: true, version: s.legal.version, at: new Date().toISOString(), ip, lang };
+      // A session the app opened through Google Play's billing choice (web-store-app.mjs): the order carries Play's
+      // token, and is reported to Google once credited.
+      const extToken = u.session_hash ? await sessionExtToken(c, u.session_hash) : null;
       let o;
       for (let i = 0; ; i++) {
         try {
           o = (
             await c.query(
               `INSERT INTO store_orders (order_no, user_id, package_id, package_code, package_rev, coins, bonus_coins, price_kurus, currency, provider, sandbox,
-                                         expires_at, idem_key, ip, user_agent, lang, consent, risk_score, risk_flags)
-               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now() + make_interval(mins => $12), $13, $14, $15, $16, $17, $18, $19) RETURNING *`,
-              [newOrderNo(), u.id, pkg.id, pkg.code, pkg.rev, pkg.coins, pkg.bonus_coins, price, pkg.currency, provider.name, provider.sandbox, s.orderTtlMin, b.idem, ip, userAgent, lang, JSON.stringify(consent), risk.score, risk.flags],
+                                         expires_at, idem_key, ip, user_agent, lang, consent, risk_score, risk_flags, ext_token)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now() + make_interval(mins => $12), $13, $14, $15, $16, $17, $18, $19, $20) RETURNING *`,
+              [newOrderNo(), u.id, pkg.id, pkg.code, pkg.rev, pkg.coins, pkg.bonus_coins, price, pkg.currency, provider.name, provider.sandbox, s.orderTtlMin, b.idem, ip, userAgent, lang, JSON.stringify(consent), risk.score, risk.flags, extToken],
             )
           ).rows[0];
           break;
@@ -504,7 +515,20 @@ export async function applyPayment(orderId, rawEvent, { source, actor = null, ex
     }
     return { order: o, outcome: 'already' };
   });
+  if (out.outcome === 'credited') afterCredit(out.order);
+  else if ((out.outcome === 'refunded' || out.outcome === 'chargeback') && out.order?.ext_token) void reportExternalRound();
   return out;
+}
+
+/**
+ * Once an order's coins are committed: the top-up notice with the cash sound (topup-notice.mjs, once per order), and
+ * the report to Google when the app's link brought it (web-store-google.mjs). Never throws.
+ */
+function afterCredit(o) {
+  if (!o) return;
+  const bonus = Number(o.bonus_coins);
+  void topupNotice({ target: o.user_id, ref: `web:${o.id}`, coins: Number(o.coins), source: 'web', gifts: bonus ? [`+${bonus.toLocaleString('tr-TR')} ek jeton`] : [], sandbox: o.sandbox, order: o.order_no });
+  if (o.ext_token) void reportExternalRound();
 }
 
 /** Why a paid order may not be credited on its own (then it is held), or null. */
@@ -755,12 +779,13 @@ export async function runAction(a, actor) {
     if (!ev || ev.status !== 'paid') throw refuse(409, 'not_paid', 'Sağlayıcı bu ödemeyi şu an ödenmiş göstermiyor');
     if (ev.amountKurus !== Number(o.price_kurus) || ev.currency !== o.currency) throw refuse(409, 'amount_mismatch', 'Ödenen tutar siparişle tutmuyor: onaylanamaz, iade edilmeli');
     const { s } = await storeSettings();
-    return tx(async (c) => {
+    const r = await tx(async (c) => {
       const x = (await c.query('SELECT * FROM store_orders WHERE id = $1 FOR UPDATE', [o.id])).rows[0];
       if (x.status !== 'held') throw refuse(409, 'wrong_state', 'Sipariş artık beklemede değil');
-      const r = await paid(c, x, ev, s, 'admin', actor, { release: true });
-      return { outcome: r.outcome };
+      return paid(c, x, ev, s, 'admin', actor, { release: true });
     });
+    if (r.outcome === 'credited') afterCredit(r.order);
+    return { outcome: r.outcome };
   }
   if (a.kind === 'credit') {
     const r = await checkOrder(o, 'admin', { actor, reconcile: true });
@@ -862,7 +887,12 @@ export async function reconcileRound() {
         WHERE c.notice_id = n.id AND n.body <> 'Bu giriş kodu artık geçersiz.' AND (c.used_at IS NOT NULL OR c.expires_at < now() OR c.tries >= 5)`,
     );
     await db.query("DELETE FROM store_login_codes WHERE created_at < now() - interval '2 days'");
-    return { stuck: stuck.length, checked: due.length, applied, expired: old.length };
+    // The app's links: unused ones go after 2 days, used ones after their session could have ended (their orders keep
+    // Google's token).
+    await db.query("DELETE FROM store_app_links WHERE (used_at IS NULL AND created_at < now() - interval '2 days') OR created_at < now() - interval '30 days'");
+    // Google Play billing choice: what the app's links sold, reported to Google (and refunds).
+    const google = await reportExternalRound();
+    return { stuck: stuck.length, checked: due.length, applied, expired: old.length, google };
   } finally {
     running = false;
   }

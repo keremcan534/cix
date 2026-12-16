@@ -1,6 +1,6 @@
 // Web mağazası's rules that need no database (web-store-rules.mjs) and the payment provider interface
 // (payments/provider.mjs): the settings start closed and a stored row can never open them, every change is checked
-// whole, the panel can't link the apps to the store, packages and money in kuruş, order numbers, the masked name and
+// whole, the app's card option is the panel's risky switch, packages and money in kuruş, order numbers, the masked name and
 // the risk score. Runs without a database or an API.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -28,24 +28,27 @@ describe('Mağaza ayarları', () => {
   });
 
   test('bozuk ya da eski bir kayıt mağazayı açamaz: okunamayan her değer varsayılana döner', () => {
-    for (const stored of [null, 'x', [], 42, { enabled: 'true' }, { enabled: 1 }, { appLinks: true }, { limits: 'çok' }, { limits: { dailyKurus: -5 } }, { minAge: 12 }, { countries: ['tr', 'XX1'] }, { whatsapp: { links: 'evet' } }]) {
+    for (const stored of [null, 'x', [], 42, { enabled: 'true' }, { enabled: 1 }, { appLinks: 'true' }, { appLinks: 1 }, { limits: 'çok' }, { limits: { dailyKurus: -5 } }, { minAge: 12 }, { countries: ['tr', 'XX1'] }, { whatsapp: { links: 'evet' } }]) {
       const s = settingsOf(stored);
       assert.equal(s.enabled, false, JSON.stringify(stored));
       assert.equal(s.appLinks, false, JSON.stringify(stored));
       assert.ok(s.limits.dailyKurus >= 100);
       assert.ok(s.minAge >= 18);
     }
-    // A stored appLinks: true (written by hand, or by an older version) is never read.
-    assert.equal(settingsOf({ appLinks: true, enabled: true }).appLinks, false);
+    // Only a real true, saved through the panel, turns the app's card option on.
+    assert.equal(settingsOf({ appLinks: true }).appLinks, true);
   });
 
-  test('uygulamadan web ödemesine bağlantı panelden açılamaz', () => {
-    refused(() => applyChange({}, { appLinks: true }), /Google Play ve App Store/);
-    refused(() => applyChange({}, { appLinks: 'true' }), /Google Play ve App Store/);
-    // Sending it off is a no-op, never stored.
-    const { stored, changed } = applyChange({}, { appLinks: false, enabled: true });
-    assert.deepEqual(changed, ['enabled']);
-    assert.equal('appLinks' in stored, false);
+  test('uygulamadaki kredi kartı seçeneği: panelden açılır, açmak riskli değişikliktir (gerekçe ve onay), kapatmak değil', () => {
+    refused(() => applyChange({}, { appLinks: 'true' }), /Uygulamada kredi kartı seçeneği açık ya da kapalı/);
+    const on = applyChange({}, { appLinks: true });
+    assert.deepEqual(on.changed, ['appLinks']);
+    assert.equal(on.stored.appLinks, true);
+    assert.equal(on.next.appLinks, true);
+    assert.equal(riskyChange(settingsOf({}), on.next), true);
+    const off = applyChange(on.stored, { appLinks: false });
+    assert.equal(off.next.appLinks, false);
+    assert.equal(riskyChange(on.next, off.next), false);
   });
 
   test('değişiklik bütün olarak denetlenir: sınırlar, türler, bilinmeyen anahtar, kurallar arası tutarlılık', () => {
