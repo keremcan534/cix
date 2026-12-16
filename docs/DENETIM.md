@@ -439,6 +439,15 @@ Play'de kullanıcının fark ettiği ANR oranı %1,28 (eşik %0,47; Android 16'd
   Çoğu 1025–1026'da (largeHeap'ten önce). Yeni sürümde tekrar ederse cihaz ve ekranla birlikte bakılacak.
 - **ForegroundServiceDidNotStartInTime:** yalnız 1025'te; #428'den (1029) sonra görünmüyor.
 - **SIGABRT (Huawei P20 lite, Android 9, 1027):** sembolsüz yerel çöküş, tek kişi; iz yetersiz.
+- **"Bit eşlem resim optimizasyonu" önerisi (1031):** Play'in derlenmiş uygulamayı tarayıp bulduğu bir öneri, kötü
+  davranış uyarısı değil. Gösterdiği 10 "elle indir + çöz" yeri kütüphanelerin içinde (ör. expo-notifications'ın
+  bildirim resmi, expo-audio'nun kilit ekranı kapağı, expo-updates'in yeniden yükleme ekranı); uygulama bunların
+  hiçbirini ağdan resimle kullanmıyor (bildirimlerde resim yok, kilit ekranı oynatıcısı kapalı). Resimler zaten
+  önerilen türden kitaplıklarla yükleniyor (React Native Image › Fresco, expo-image › Glide). Kod değişmedi.
+- **Bellek (28 gün):** bit eşlem P50 27 MB / P90 68 MB, ama toplam bellek P50 424 MB / P90 647 MB: yüksek. Yukarıdaki
+  bellek kilitlenmelerinin zemini bu; telefonda ölçülerek (oda ekranı, sesli oda, hediye videoları) bakılmalı.
+- **Not:** aylık etkin cihaz 6 civarı; tek bir ANR oranı yüzde birlerle oynatıyor. Düzeltmeler yeni sürüm yayılıp
+  28 günlük pencere dolunca görünür.
 
 ## Bağlar, Güncelleme 7 (19 Kasım 2026, sahiplerin kararları)
 
