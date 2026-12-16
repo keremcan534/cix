@@ -51,14 +51,14 @@ export const PRIVILEGE_LIST = [
   { key: 'RANK_CHAT_THEME', name: 'Özel sohbet teması', description: 'Mesaj ekranında kendi göreceğin rütbe teması.', category: 'chat', quotaType: 'none', defaults: on(2), status: 'ready', toggle: true, merge: 'EXCLUSIVE', route: 'rank.chat_theme' },
   { key: 'RANK_ROOM_TRANSLATION', name: 'Oda mesaj çevirisi', description: 'Oda mesajlarını "Çevir" ile çevir; günlük ek hak.', category: 'chat', quotaType: 'daily', defaults: [0, 0, 50, 150, 500], status: 'needs_provider', merge: 'SUM', route: 'rank.translation', needs: 'Google çeviri anahtarı (sunucuda GOOGLE_TRANSLATE_KEY)', params: [param('dailyChars', 'Günlük toplam sınır', 200000, 0, 5000000, ' karakter', 'Bütün kullanıcıların bir günde çevirebileceği toplam karakter; sağlayıcının faturasını sınırlar.')] },
   // Hediyeler ve Emojiler
-  { key: 'RANK_PREMIUM_EMOJI', name: 'Özel hareketli emojiler', description: 'Rütbe Emojileri sekmesi; kademen yükseldikçe daha çok emoji.', category: 'gifts', quotaType: 'catalog', defaults: [3, 6, 10, 15, null], status: 'needs_media', merge: 'UNION', route: 'rank.emoji', needs: '20 hareketli emoji dosyası' },
-  { key: 'RANK_EXCLUSIVE_GIFT', name: 'Rütbeye özel hediyeler', description: 'Rütbe Hediyeleri kategorisi; jetonla gönderilir, rütbe ücretsiz yapmaz.', category: 'gifts', quotaType: 'none', defaults: on(1), status: 'needs_media', merge: 'UNION', route: 'rank.gifts', needs: '10 hediye görseli ve fiyatı' },
+  { key: 'RANK_PREMIUM_EMOJI', name: 'Özel hareketli emojiler', description: 'Rütbe Emojileri sekmesi; kademen yükseldikçe daha çok emoji.', category: 'gifts', quotaType: 'catalog', defaults: [3, 6, 10, 15, null], status: 'ready', merge: 'UNION', route: 'rank.emoji' },
+  { key: 'RANK_EXCLUSIVE_GIFT', name: 'Rütbeye özel hediyeler', description: 'Rütbe Hediyeleri kategorisi; jetonla gönderilir, rütbe ücretsiz yapmaz.', category: 'gifts', quotaType: 'none', defaults: on(1), status: 'ready', merge: 'UNION', route: 'rank.gifts' },
   // Aile Ayrıcalıkları
   { key: 'RANK_FAMILY_TRANSLATION', name: 'Aile mesaj çevirisi', description: 'Aile sohbetinde "Çevir"; günlük ek hak.', category: 'family', quotaType: 'daily', defaults: [0, 0, 50, 150, 500], status: 'needs_provider', merge: 'SUM', route: 'rank.family_translation', needs: 'Çeviri sağlayıcısı ve aile sohbeti' },
   { key: 'RANK_FAMILY_EMBLEM', name: 'Gelişmiş Aile arması seçimi', description: 'Ailende arma yetkin varsa rütbe armaları.', category: 'family', quotaType: 'none', defaults: on(4), status: 'needs_family', merge: 'UNION', route: 'rank.family_emblem', needs: 'Aile sistemi (arma ve aile yetkileri)' },
   // Özel Koleksiyonlar
   { key: 'RANK_CUSTOM_ENTRY_EFFECT', name: 'Kişiselleştirilmiş giriş efekti', description: 'Hazır şablondan rengini ve yazını seç; onaydan sonra aktif.', category: 'collection', quotaType: 'none', defaults: on(5), status: 'soon', toggle: true, moderation: true, merge: 'EXCLUSIVE', route: 'rank.custom_entry' },
-  { key: 'RANK_EXCLUSIVE_GIFT_CATALOG', name: 'Özel Rütbe hediye kataloğu', description: 'En üst kademeye özel hediye kataloğu.', category: 'collection', quotaType: 'none', defaults: on(5), status: 'needs_media', merge: 'UNION', route: 'rank.gift_catalog', needs: 'Hediye görselleri ve fiyatları' },
+  { key: 'RANK_EXCLUSIVE_GIFT_CATALOG', name: 'Özel Rütbe hediye kataloğu', description: 'En üst kademeye özel hediye kataloğu.', category: 'collection', quotaType: 'none', defaults: on(5), status: 'ready', merge: 'UNION', route: 'rank.gift_catalog' },
 ];
 
 
@@ -87,3 +87,32 @@ export const NAME_STYLES = [
   { key: 'aurora', name: 'Kutup ışığı', kind: 'gradient', minTier: 4, colors: ['#7CF7D4', '#6EE0F0', '#6EC8FF', '#B892FF'] },
   { key: 'glow', name: 'Işıltı', kind: 'glow', minTier: 5, colors: ['#FFF4DE', '#F5D7A1'] },
 ];
+
+/**
+ * Rütbe Emojileri (RANK_PREMIUM_EMOJI, rank-emoji.mjs): the 20 the team drew (tools/rank-art.py), in the order they
+ * open, each [id, name, the emoji text lines and older apps fall back to]; a tier opens the first N (its quota).
+ */
+export const RANK_EMOJI = Object.freeze(
+  [
+    ['rutbe-kalkan', 'Şövalye Kalkanı', '🛡️'],
+    ['rutbe-kilic', 'Çapraz Kılıç', '⚔️'],
+    ['rutbe-gul', 'Saray Gülü', '🌹'],
+    ['rutbe-yildiz', 'Altın Yıldız', '⭐'],
+    ['rutbe-defne', 'Defne Tacı', '🌿'],
+    ['rutbe-kupa', 'Zafer Kupası', '🏆'],
+    ['rutbe-muhur', 'Kraliyet Mührü', '📜'],
+    ['rutbe-sancak', 'Sancak', '🚩'],
+    ['rutbe-kale', 'Kale', '🏰'],
+    ['rutbe-asa', 'Asa', '🪄'],
+    ['rutbe-yuzuk', 'Mühür Yüzüğü', '💍'],
+    ['rutbe-elmas', 'Elmas', '💎'],
+    ['rutbe-kalp', 'Kanatlı Kalp', '💖'],
+    ['rutbe-fener', 'Saray Feneri', '🏮'],
+    ['rutbe-arma', 'Hanedan Arması', '🛡️'],
+    ['rutbe-kure', 'Hükümdar Küresi', '🔮'],
+    ['rutbe-taht', 'Taht', '👑'],
+    ['rutbe-tac', 'Altın Taç', '👑'],
+    ['rutbe-hanedan', 'Hanedan', '⚜️'],
+    ['rutbe-gorkem', 'Görkem', '✨'],
+  ].map(([id, name, emoji]) => Object.freeze({ id, name, emoji })),
+);

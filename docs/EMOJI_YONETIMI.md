@@ -60,6 +60,11 @@ ve haber gelir; gönderilmiş çıkartmalar mesajlarda görünmeye devam eder. S
 güncelleniyor", jeton düşmez); o an ödemesi süren alım beklenip o da iade edilir, silindikten sonraki alım reddedilir.
 Sahne ayarı sonradan değiştirilebilir (yalnız kendi paketiniz; Sahne için paketteki bütün çıkartmalar Lottie olmalı). Silinen çıkartma, gönderildiği mesajlarda emojisi ve adıyla görünür.
 
+**Rütbe Emojileri** (16 Aralık 2026) burada yönetilmez: 20 hareketli emoji, Rütbe'nin kendi sekmesi; ayrıntı
+[`RUTBE_MOTORU.md`](RUTBE_MOTORU.md) › Rütbe emojileri ve hediyeleri. Katalogda kapalı bir paket olarak (`rutbe`, `off`)
+listelenir ki sunucunun emoji listesini okuyan eski APK'lar gelen bir Rütbe emojisini resmiyle çizsin; hiçbir panelde
+sunulmaz, satılmaz.
+
 ## Telefona nasıl gider
 
 - `GET /api/catalog?emoji=1` `emoji: { packs, gone }`: bütün paketler sırasıyla, her biri çıkartmalarıyla. Uygulamanın kendi

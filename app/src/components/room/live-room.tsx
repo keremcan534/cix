@@ -206,6 +206,8 @@ import { BUSY_DEVICES, getMedia, leaveRoom, reportRoom, useMedia } from '@/lib/m
 import { errorHaptic, micHaptic, successHaptic, tapHaptic } from '@/lib/haptics';
 import { DUET_LATE_MS, DUET_WAIT_MS, STAGE_GAP_MS, duetOf, type Duet, type DuetSignal } from '@/lib/stage-emoji';
 import { stickerIdOf, stickerToken } from '@/lib/stickers';
+import { hasRankEmoji, isRankEmojiId } from '@/lib/rank-emoji-core';
+import { sendRankEmoji } from '@/lib/live/rank-emoji';
 import { useApp, type MyRoom } from '@/store';
 import { rankOfServer, useMyFrame, useMyRankLook } from '@/components/rank/use-rank-look';
 import { playEntryMusic } from '@/components/rank/entry-music';
@@ -1420,6 +1422,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       // or modified app is dropped here. Not counted: the refusal would be mine, and I only received it.
       if (msg.t === 'chat') {
         if (!checkText(stripMentions(msg.text, roomNamesKey.split('\n'))).ok) return;
+        // A Rütbe emoji only comes from the server, which checked the sender's Rütbe ('rankEmoji' below): a phone's own is dropped.
+        if (hasRankEmoji(msg.text)) return;
         // Slow mode: a line from someone who isn't staff, sooner than the room allows after their last one, is dropped.
         if (liveSlow && !staffIdsKey.split('\n').includes(from)) {
           if (nowMs() - (lastLineFrom.current.get(from) ?? 0) < SLOW_MS - 1_500) return;
@@ -1434,7 +1438,12 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         return addMsg({ id: line, userId: from, text: mask(msg.text) });
       }
       // An emoji over their seat: only one from this phone's own emoji and sticker lists (never free text).
-      if (msg.t === 'react') return seatEmojiOk(msg.emoji) ? react(from, msg.emoji) : undefined;
+      if (msg.t === 'react') return seatEmojiOk(msg.emoji) && !isRankEmojiId(stickerIdOf(msg.emoji)) ? react(from, msg.emoji) : undefined;
+      // A Rütbe emoji the server checked and announced (server/api/rank-emoji.mjs): over their mic, or their chat line.
+      if (msg.t === 'rankEmoji') {
+        if (!isRankEmojiId(msg.id)) return;
+        return msg.seat ? react(from, stickerToken(msg.id)) : addMsg({ id: msgId(), userId: from, text: stickerToken(msg.id) });
+      }
       // A Hamle (lib/room-moves): at most one a second from each person.
       if (msg.t === 'duet') return onDuet(from, msg);
       if (msg.t === 'act') {
@@ -1861,6 +1870,22 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       addMsg({ system: true, kind: 'gift', text: `✨ ${ME.name} ${a.name} efekt hediyesi gönderdi (🪙 ${r.charged.toLocaleString('tr-TR')})` });
       bump('giftsSent', 1);
     }
+  };
+  // Rütbe Emojileri (server/api/rank-emoji.mjs): the server checks my Rütbe and tells the room, so a phone can't show
+  // one it hasn't opened; mine is drawn here once the server took it (its packet back to me is skipped, lib/live/room).
+  const sendRank = async (rid: string) => {
+    if (!real) return showAlert('Gönderilemedi', 'Rütbe emojileri yalnız gerçek odalarda gönderilir.');
+    const seat = amSeated;
+    if (!seat && chatBlocked) return chatMuted ? showSanction(chatMuted) : undefined;
+    setEmojiOpen(false);
+    try {
+      await sendRankEmoji(id, rid, seat);
+    } catch (e) {
+      return showAlert('Gönderilemedi', errorText(e));
+    }
+    tapHaptic();
+    if (seat) react('me', stickerToken(rid));
+    else addMsg({ userId: 'me', text: stickerToken(rid) });
   };
   // Server room: a paid one is taken on the server at its price, and the server tells everyone in the room
   // (server/api/room-fx.mjs); this phone draws it once the server said it was paid. A free one goes from this
@@ -4439,6 +4464,9 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
                   onAnimate={sendAnim}
                   hint={amSeated ? undefined : 'Koltukta değilsin; emoji mesaja eklenir.'}
                   onPick={(e) => {
+                    // A Rütbe emoji goes through the server, which checks it (never phone to phone).
+                    const rankId = stickerIdOf(e);
+                    if (rankId && isRankEmojiId(rankId)) return void sendRank(rankId);
                     // A Hamle pick does something (lib/room-moves); it is never a chat sticker.
                     if (isMovePick(stickerIdOf(e))) {
                       const move = moveOfPick(stickerIdOf(e));

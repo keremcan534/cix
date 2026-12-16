@@ -99,6 +99,8 @@ describe('Rütbe ayrıcalıkları: okuma ve yetki', () => {
       'RANK_CHAT_THEME',
       'RANK_ENTRY_EFFECT',
       'RANK_MEMBER_LIST',
+      // Rütbe Emojileri (rank-emoji.mjs); the Rütbe gifts stay "Yakında" while none is on the shelf (rank-gifts.test.mjs).
+      'RANK_PREMIUM_EMOJI',
       'RANK_PRIVILEGE_SETTINGS',
       'RANK_PROFILE_ANIMATION',
       'RANK_PROFILE_BACKGROUND',

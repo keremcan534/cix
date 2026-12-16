@@ -1,3 +1,4 @@
+import { Image as ExpoImage } from 'expo-image';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { BackHandler, Image, PanResponder, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -19,10 +20,14 @@ import { isStageSticker, livePackOf, livePacks, liveSticker } from '@/lib/live/e
 import { isBigArt } from '@/lib/stage-emoji';
 import { stickerIdOf, stickerToken } from '@/lib/stickers';
 import { showAlert } from '@/lib/alert';
+import { useRankEmoji } from '@/lib/live/rank-emoji';
+import { lockText, type RankEmoji } from '@/lib/rank-emoji-core';
 import { useApp } from '@/store';
 import { makeStyles, useTheme } from '@/theme';
 
 const KIND_NAME: Record<PanelKind, string> = { sabit: 'Sabit', fav: 'Favoriler', vip: 'VIP' };
+/** Rütbe Emojileri's tab, beside the VIP packs (no pack of its own: the server's list, lib/live/rank-emoji). */
+const RANK_TAB: PanelTab = { id: 'rutbe', kind: 'vip' };
 
 /** The panel's sideways swipe (as the gift sheet's ShelfSwipe): made once, it calls the latest handler; up and down stays the list's scroll. */
 class TabSwipe {
@@ -74,8 +79,11 @@ export function EmojiPanel({ onPick, hint, onAnimate, onClose, fill }: { onPick:
   // The packs as Yönetim › Emojiler has them now (the app's own without a server); fixed while the panel is open.
   const catalogNow = useLiveCatalog();
   const [packs] = useState(() => livePacks(catalogNow));
-  const [tabs] = useState(() => panelTabs(room, packs));
-  const [tab, setTab] = useState<PanelTab>(() => openTab(lastTab(), tabs));
+  // Rütbe Emojileri (lib/live/rank-emoji): a tab of their own once the server answered, the locked ones with their tier.
+  const rankList = useRankEmoji(liveMode());
+  const [baseTabs] = useState(() => panelTabs(room, packs));
+  const tabs = rankList ? [...baseTabs, RANK_TAB] : baseTabs;
+  const [tab, setTab] = useState<PanelTab>(() => openTab(lastTab(), baseTabs));
   // Favoriler as it was when the panel opened: a pick counts, but the grid doesn't move under the finger.
   const [counts] = useState(pickCounts);
   const kind = tab.kind;
@@ -135,7 +143,9 @@ export function EmojiPanel({ onPick, hint, onAnimate, onClose, fill }: { onPick:
   const favs = tab.id === 'fav' ? favourites(counts, recentEmojis, canSend) : [];
 
   const tabLabel = (x: PanelTab): { name: string; icon?: number; star?: boolean; lock?: boolean } =>
-    x.id === 'emoji'
+    x.id === RANK_TAB.id
+      ? { name: 'Rütbe', lock: !!rankList && !rankList.emoji.some((e) => e.open) }
+      : x.id === 'emoji'
       ? { name: 'Emoji', icon: EMOJI_PACKS_ICON }
       : x.id === 'fav'
         ? { name: 'Favoriler', star: true }
@@ -169,6 +179,25 @@ export function EmojiPanel({ onPick, hint, onAnimate, onClose, fill }: { onPick:
   const stickerCell = (x: Sticker) => (
     <Pressable key={x.id} onPress={() => pick(stickerToken(x.id))} style={styles.stickerCell} accessibilityLabel={`${x.name} çıkartması${locked ? ', kilitli' : ''}`}>
       <StickerArt id={x.id} size={40} />
+    </Pressable>
+  );
+  /** A Rütbe emoji: an open one is sent (the host sends it through the server); a locked one says its tier. */
+  const rankCell = (x: RankEmoji) => (
+    <Pressable
+      key={x.id}
+      onPress={() => (x.open ? onPick(stickerToken(x.id)) : showAlert(x.name, `${lockText(x)}.`))}
+      style={styles.stickerCell}
+      accessibilityRole="button"
+      accessibilityLabel={`${x.name}${x.open ? '' : `, kilitli: ${lockText(x)}`}`}
+    >
+      <View style={!x.open && { opacity: 0.35 }}>
+        {x.art ? <ExpoImage source={{ uri: x.art }} style={{ width: 40, height: 40 }} contentFit="contain" autoplay={x.open} /> : <Text style={{ fontSize: 30 }}>{x.emoji}</Text>}
+      </View>
+      {!x.open && (
+        <View style={styles.rankLock}>
+          <Ionicons name="lock-closed" size={10} color="#fff" />
+        </View>
+      )}
     </Pressable>
   );
   const animCell = (a: Animation) => (
@@ -293,6 +322,16 @@ export function EmojiPanel({ onPick, hint, onAnimate, onClose, fill }: { onPick:
             <View style={styles.grid}>{catalog.filter((a) => sendable(a) && a.is_free === !paidAnim).map(animCell)}</View>
           </ScrollView>
         </View>
+      ) : tab.id === RANK_TAB.id && rankList ? (
+        <ScrollView style={list} nestedScrollEnabled>
+          <Text style={styles.section}>{rankList.tier ? 'Rütbe Emojileri · kademen yükseldikçe daha çok emoji açılır' : 'Rütbe Emojileri · rütbe alınca açılır'}</Text>
+          <View style={styles.grid}>{rankList.emoji.map(rankCell)}</View>
+          {!rankList.emoji.every((e) => e.open) && (
+            <Pressable onPress={() => router.push({ pathname: '/vip', params: { tab: 'noble' } })} style={styles.unlock} accessibilityRole="button">
+              <Text style={{ color: '#fff', fontWeight: '700' }}>{rankList.tier ? 'Rütbeni Yükselt' : 'Rütbe Al'}</Text>
+            </Pressable>
+          )}
+        </ScrollView>
       ) : tab.id === 'emoji' ? (
         // The faces first, then Müzik and (in a room) Hamle; it scrolls inside the panel, so the room's mics stay.
         <ScrollView style={list} nestedScrollEnabled>
@@ -361,6 +400,7 @@ const useStyles = makeStyles(({ colors, semantic, dark }) => ({
   tabText: { color: colors.text, fontSize: 12, fontWeight: '600' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', padding: 6, minHeight: 60 },
   stickerCell: { width: '20%', alignItems: 'center', paddingVertical: 6 },
+  rankLock: { position: 'absolute', top: 4, right: '22%', width: 16, height: 16, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.55)' },
   moveCell: { width: '33.33%', alignItems: 'center', gap: 4, paddingVertical: 8, paddingHorizontal: 4 },
   moveArrow: { position: 'absolute', bottom: -2, width: 18, height: 18, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: semantic.action },
   moveName: { color: colors.text, fontSize: 11, fontWeight: '600', textAlign: 'center' },

@@ -76,7 +76,9 @@ export type GiftSignal = { t: 'gift'; giftId: string; count: number; to: string[
  * package's own picture from the panel (null: none), `price` its price now.
  */
 export type LuckySignal = { t: 'lucky'; giftId: string; name: string; emoji: string; count: number; to: string[]; eventId: number; best: number; bigWin: number; icon?: string | null; price?: number };
-export type RoomSignal = PeerSignal | GiftSignal | LuckySignal | FxSignal;
+/** A Rütbe emoji the server checked and announced (server/api/rank-emoji.mjs): over the sender's mic, or a chat line. */
+export type RankEmojiSignal = { t: 'rankEmoji'; id: string; seat: boolean };
+export type RoomSignal = PeerSignal | GiftSignal | LuckySignal | FxSignal | RankEmojiSignal;
 
 /** `send` is false when the voice connection isn't up and nothing went out. */
 type Link = { setSeat: (seat: number | null) => void; send: (msg: PeerSignal) => boolean };
@@ -341,6 +343,9 @@ export function reportSignal(roomId: string, from: string | null, raw: unknown) 
     // The room's rocket launched a level, or its prizes were paid (server/api/room-rocket.mjs): play it, read it again.
     const rocket = parseServerRocket(raw);
     if (rocket) return rocketListeners.forEach((l) => l(roomId, rocket));
+    // A Rütbe emoji the server checked (only it sends these; a phone's own copy is dropped by the room).
+    const rank = parseServerRankEmoji(raw);
+    if (rank) return signalListeners.forEach((l) => l(roomId, rank.from, rank.msg));
     const fx = parseServerFx(raw);
     if (fx) {
       if (seenFx.includes(fx.msg.eventId)) return;
@@ -387,6 +392,14 @@ export function parseSignal(raw: unknown): PeerSignal | null {
   if (m.t === 'qpick' && qid) return { t: 'qpick', id: qid };
   if (m.t === 'bye') return { t: 'bye' };
   return null;
+}
+
+/** The server's Rütbe emoji packet: `{ type: 'rankEmoji', id, from, seat }` (server/api/rank-emoji.mjs). */
+export function parseServerRankEmoji(raw: unknown): { from: string; msg: RankEmojiSignal } | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const m = raw as Record<string, unknown>;
+  if (m.type !== 'rankEmoji' || typeof m.id !== 'string' || !/^[a-z0-9-]{1,40}$/.test(m.id) || typeof m.from !== 'string' || !m.from || m.from.length > 64) return null;
+  return { from: m.from, msg: { t: 'rankEmoji', id: m.id, seat: m.seat === true } };
 }
 
 /** The server's paid Hareketli packet: `{ type: 'anim', animationId, from, eventId }` (server/api/room-fx.mjs). */
