@@ -157,14 +157,18 @@ export function Button({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled }}
-      style={({ pressed }) => [{ opacity: disabled && !face ? 0.5 : 1 }, pressed && { transform: [{ scale: 0.97 }] }, style]}
+      style={({ pressed }) => [styles.btnBox, { opacity: disabled && !face ? 0.5 : 1 }, pressed && { transform: [{ scale: 0.97 }] }, style]}
     >
       {({ pressed }) => (
-        <View style={[styles.btn, small && styles.btnSmall, !!face && { minWidth: luxeMinWidth(faceHeight) }]}>
+        <>
+          {/* On the pressable itself, so beside a taller neighbour in a row (a label on two lines) it fills the row's
+              height too, while the words stay centred on it. */}
           {face && <LuxeFace name={face} h={faceHeight} down={down} pressed={pressed} />}
-          {icon && <Ionicons name={icon} size={small ? 15 : 19} color={fg} />}
-          <Text style={[styles.btnText, small && { fontSize: 13 }, { color: fg }]}>{title}</Text>
-        </View>
+          <View style={[styles.btn, small && styles.btnSmall, !!face && { minWidth: luxeMinWidth(faceHeight) }]}>
+            {icon && <Ionicons name={icon} size={small ? 15 : 19} color={fg} />}
+            <Text style={[styles.btnText, small && { fontSize: 13 }, { color: fg }]}>{title}</Text>
+          </View>
+        </>
       )}
     </Pressable>
   );
@@ -195,9 +199,11 @@ export function CoinPill({ coins, onPress }: { coins: number; onPress?: () => vo
 const useStyles = makeStyles(({ colors }) => ({
   vip: { borderRadius: 6, paddingHorizontal: 5, paddingVertical: 1 },
   vipText: { color: '#3B2300', fontSize: 11, fontWeight: '800' },
+  // Never `flexGrow` on the inner row: React Native lays out with Yoga's legacy stretch (errata StretchFlexBasis), which
+  // hands a growing child the whole height still free on the screen, so in a centred column (an empty state) the button
+  // became a tall pill (owners, 16 Dec 2026). The web's flexbox doesn't, so only phones showed it.
+  btnBox: { justifyContent: 'center' },
   btn: {
-    // Beside a taller neighbour (a label on two lines) the face fills the row's height too.
-    flexGrow: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
