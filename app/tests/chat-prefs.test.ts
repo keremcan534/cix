@@ -36,10 +36,13 @@ describe('silinen sohbetler', () => {
 describe('Mesajlar ekranı', () => {
   const screen = readFileSync(new URL('../src/app/(tabs)/mesajlar.tsx', import.meta.url), 'utf8');
   test('uzun basınca Sabitle, Seç, Sil; seçme modunda Tümünü seç ve Sil (N)', () => {
-    for (const w of ["'Sohbeti sabitle'", "'Sabitlemeyi kaldır'", "label: 'Seç'", "'Sohbeti sil'", "'Sohbetleri seç'", 'Tümünü seç', 'Sil (${picked.size})', 'onLongPress={onLongPress}'])
+    for (const w of ["'Sohbeti sabitle'", "'Sabitlemeyi kaldır'", "label: 'Seç'", "'Sohbeti sil'", "'Sohbetleri seç'", 'Tümünü seç', 'Sil (${picked.size})', 'onLongPress={() => onLongPress(conv.userId)}'])
       assert.ok(screen.includes(w), w);
   });
   test('sabitlenenler üstte (Yakınlık sırası hariç)', () => {
-    assert.match(screen, /filter !== 'intimacy' && Object\.keys\(chatPins\)\.length/);
+    // The rule itself is lib/chat-list (tests/chat-list.test.ts); the screen sorts its rows through it.
+    assert.match(screen, /chatListRows\(visibleConvs, filter, chatPins,/);
+    const rule = readFileSync(new URL('../src/lib/chat-list.ts', import.meta.url), 'utf8');
+    assert.match(rule, /filter !== 'intimacy' && Object\.keys\(pins\)\.length/);
   });
 });

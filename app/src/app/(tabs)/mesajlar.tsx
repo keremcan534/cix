@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
-import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { FlatList, Image, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -36,12 +36,21 @@ import { Photo } from '@/components/photo';
 import { VisitorsSheet, useProfileVisitors } from '@/components/visitors-sheet';
 import { PeopleSearch } from '@/components/people-search';
 import { useKeepAwakeWhileFocused } from '@/lib/keep-awake-focus';
+import { chatListRows, visibleChats } from '@/lib/chat-list';
 
 type Tab = 'messages' | 'friends' | 'calls';
 type Filter = 'all' | 'intimacy' | 'online' | 'today';
 /** The heart between us as a Yakınlık row shows it. */
 type Heart = { points: number; level: number };
 const NO_HEART: Heart = { points: 0, level: 0 };
+// The lists' fixed props: a new object or function on every redraw made a list redraw all its rows.
+const PAD_LIST = { paddingBottom: 24 };
+const PAD_PICKING = { paddingBottom: 96 };
+const chatKey = (c: Conversation) => c.id;
+const friendKey = (f: Friend) => f.user.id;
+const callKey = (c: CallRowData) => c.id;
+const renderFriend = ({ item }: { item: Friend }) => <FriendRow friend={item} />;
+const moreCalls = () => void moreLiveCalls().catch(() => {});
 
 // Aramalar: the simulated call history in the demo, the server's in a live build with calls (lib/live oneOnOneOpen).
 const TABS: { key: Tab; label: string }[] = [
@@ -120,27 +129,44 @@ export default function MessagesScreen() {
   // conversation list (lib/presence); a change there redraws the list.
   const presence = usePresenceVersion();
   const live = liveMode();
-  const visibleConvs = conversations.filter((c) => !blocked.has(c.userId));
-  const lastOf = (c: Conversation) => c.messages[c.messages.length - 1];
+  // The lists below are kept as they are while nothing they show changed (same arrays, same callbacks): the app's
+  // shared state changes many times a second in a room (the mini card), the screen redraws with it, and a list given
+  // new rows each time redrew all of them; on Android the list then jumped while being scrolled (16 Dec 2026).
+  const visibleConvs = useMemo(() => visibleChats(conversations, blocked), [conversations, blocked]);
   const hearts = useLiveHearts(live && filter === 'intimacy');
-  const heartWith = (id: string) => (live ? (hearts?.get(id) ?? NO_HEART) : heartView(intimacyOf(id)));
-  let convs = visibleConvs;
-  if (filter === 'intimacy') convs = [...visibleConvs].sort((a, b) => heartWith(b.userId).points - heartWith(a.userId).points);
-  else if (filter === 'online') convs = visibleConvs.filter((c) => userById(c.userId).online);
-  else if (filter === 'today') convs = visibleConvs.filter((c) => lastOf(c) && isTodayTime(lastOf(c)));
-  // Pinned chats on top (the newest pin first); the Yakınlık order stays as it is.
-  if (filter !== 'intimacy' && Object.keys(chatPins).length)
-    convs = [...convs].sort((a, b) => (chatPins[b.userId] ?? '').localeCompare(chatPins[a.userId] ?? ''));
+  const heartWith = useCallback((id: string) => (live ? (hearts?.get(id) ?? NO_HEART) : heartView(intimacyOf(id))), [live, hearts]);
+  const convs = useMemo(
+    () =>
+      chatListRows(visibleConvs, filter, chatPins, {
+        heartPoints: (id) => heartWith(id).points,
+        online: (id) => userById(id).online,
+        today: (c) => {
+          const last = c.messages[c.messages.length - 1];
+          return !!last && isTodayTime(last);
+        },
+      }),
+    // `presence`: who is online changed (lib/presence), which the Çevrimiçi chip reads.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [visibleConvs, filter, chatPins, heartWith, presence],
+  );
   const totalUnread = visibleConvs.reduce((n, c) => n + c.unread, 0);
 
   // Friends: people I follow who follow me back (online first; one-way follows are the Ben tab's two lists). Who
   // follows me is the demo's sample list, or my followers on the server, read each time Mesajlar comes to the front.
   const liveFollowers = useLiveFollowers(live);
-  const friends = friendRows(following, live ? (liveFollowers ?? NOBODY) : FOLLOWS_ME, blocked, userById);
+  const friends = useMemo(
+    () => friendRows(following, live ? (liveFollowers ?? NOBODY) : FOLLOWS_ME, blocked, userById),
+    // `presence`: the online-first order and the green dots.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [following, live, liveFollowers, blocked, presence],
+  );
 
   // Aramalar: the server's history in a live build (null while it is read), the sample one in the demo.
   const liveLog = useLiveCallLog(live && tab === 'calls');
-  const calls: CallRowData[] = (live ? liveCallRows(liveLog?.calls ?? [], toLocal) : clearedCalls ? [] : CALL_HISTORY).filter((c) => !blocked.has(c.userId));
+  const calls: CallRowData[] = useMemo(
+    () => (live ? liveCallRows(liveLog?.calls ?? [], toLocal) : clearedCalls ? [] : CALL_HISTORY).filter((c) => !blocked.has(c.userId)),
+    [live, liveLog, clearedCalls, blocked],
+  );
   const clearCalls = () => (live ? void clearLiveCalls().catch((e) => showAlert('Arama geçmişi temizlenemedi', message(e))) : setClearedCalls(true));
   // Profil ziyaretçileri: from the server in a live build (how many for everyone, who only with VIP), the sample
   // visitors in the demo; the Ben tab shows the same numbers (components/visitors-sheet).
@@ -161,13 +187,14 @@ export default function MessagesScreen() {
   const lastRoomId = recentRooms[0];
   const lastRoom = lastRoomId ? (live ? liveRooms : ROOMS).find((r) => r.id === lastRoomId) : undefined;
   const partyCover = live ? (lastRoom?.cover ?? '') : (lastRoom?.cover ?? (lastRoomId ? myRoom.cover : POPULAR_ROOM.cover));
-  const openParty = () => (lastRoomId && (!live || lastRoom) ? router.push(`/oda/${lastRoomId}`) : router.push('/(tabs)'));
+  const lastRoomOpen = !!lastRoom;
+  const openParty = useCallback(() => (lastRoomId && (!live || lastRoomOpen) ? router.push(`/oda/${lastRoomId}`) : router.push('/(tabs)')), [lastRoomId, live, lastRoomOpen]);
 
   // Open to everyone: without the Abonelik the visits show blurred and the sheet offers it (components/visitors-sheet).
-  const openVisitors = () => {
+  const openVisitors = useCallback(() => {
     setVisitorsSeen(true);
     setVisitorsOpen(true);
-  };
+  }, []);
 
   const markAllRead = () => {
     const unread = visibleConvs.filter((c) => c.unread > 0);
@@ -200,13 +227,16 @@ export default function MessagesScreen() {
       },
     ]);
   };
-  const toggleTick = (userId: string) =>
-    setPicked((p) => {
-      const next = new Set(p ?? []);
-      if (next.has(userId)) next.delete(userId);
-      else next.add(userId);
-      return next;
-    });
+  const toggleTick = useCallback(
+    (userId: string) =>
+      setPicked((p) => {
+        const next = new Set(p ?? []);
+        if (next.has(userId)) next.delete(userId);
+        else next.add(userId);
+        return next;
+      }),
+    [],
+  );
   const rowOptions: SheetOption[] = rowMenu
     ? [
         { label: chatPins[rowMenu] ? 'Sabitlemeyi kaldır' : 'Sohbeti sabitle', icon: chatPins[rowMenu] ? 'pin-outline' : 'pin', onPress: () => togglePin(rowMenu) },
@@ -249,7 +279,10 @@ export default function MessagesScreen() {
     });
   };
 
-  const messagesHeader = (
+  const lastRoomTitle = lastRoom?.title;
+  const lastRoomKey = lastRoom?.id;
+  const messagesHeader = useMemo(
+    () => (
     <View>
       <View style={styles.hubs}>
         {/* SimilarClub Sistem (server/api/system-notices.mjs): Similar Ekibi's announcements and my account's notices. */}
@@ -271,9 +304,9 @@ export default function MessagesScreen() {
             icon={<Ionicons name="mic" size={22} color="#fff" />}
             iconColors={gradientDeep}
             title="Canlı Odalar"
-            subtitle={lastRoom ? `Son girdiğin oda · ${lastRoom.title}` : 'Şu an açık odalara göz at'}
+            subtitle={lastRoomTitle !== undefined ? `Son girdiğin oda · ${lastRoomTitle}` : 'Şu an açık odalara göz at'}
             onPress={openParty}
-            right={live ? <Photo uri={partyCover} kind="cover" seed={lastRoom?.id ?? 'odalar'} style={styles.roomCover} /> : <Image source={{ uri: partyCover }} style={styles.roomCover} />}
+            right={live ? <Photo uri={partyCover} kind="cover" seed={lastRoomKey ?? 'odalar'} style={styles.roomCover} /> : <Image source={{ uri: partyCover }} style={styles.roomCover} />}
           />
           <View style={styles.sep} />
           <SystemRow
@@ -305,7 +338,56 @@ export default function MessagesScreen() {
         </View>
       )}
     </View>
+    ),
+    [styles, colors, gradientDeep, teamNew, agencyHidden, inAgency, live, filter, lastRoomTitle, lastRoomKey, partyCover, openParty, visitorCount, visitorsSeen, openVisitors],
   );
+  const messagesExtra = useMemo(() => [presence, picked, chatPins], [presence, picked, chatPins]);
+  const pressChat = useCallback((userId: string) => (picked ? toggleTick(userId) : setRowMenu(userId)), [picked, toggleTick]);
+  const renderChat = useCallback(
+    ({ item }: { item: Conversation }) => (
+      <ConversationRow
+        conv={item}
+        heart={filter === 'intimacy' ? heartWith(item.userId) : null}
+        pinned={!!chatPins[item.userId]}
+        ticked={picked ? picked.has(item.userId) : null}
+        onTick={toggleTick}
+        onLongPress={pressChat}
+      />
+    ),
+    [filter, heartWith, chatPins, picked, toggleTick, pressChat],
+  );
+  const messagesEmpty = useMemo(
+    () =>
+      filter === 'all' ? (
+        // The Ana Sayfa tab (/kesfet) lists people to greet.
+        <Pressable onPress={() => router.push('/kesfet')} accessibilityRole="link" accessibilityLabel="Ana Sayfa sekmesini aç">
+          <Text style={styles.empty}>
+            Henüz mesaj yok. <Text style={[styles.empty, styles.emptyLink]}>Ana Sayfa</Text>&apos;dan birine selam ver!
+          </Text>
+        </Pressable>
+      ) : (
+        <Text style={styles.empty}>{filter === 'online' ? 'Şu an çevrimiçi sohbet yok.' : filter === 'today' ? 'Bugün mesajlaşmadın.' : 'Henüz sohbet yok.'}</Text>
+      ),
+    [filter, styles],
+  );
+  const onlineFriends = useMemo(() => friends.filter((f) => f.user.online).length, [friends]);
+  const friendsHeader = useMemo(
+    () =>
+      friends.length > 0 ? (
+        <Text style={styles.sectionNote}>
+          {friends.length} arkadaş · {onlineFriends} çevrimiçi
+        </Text>
+      ) : undefined,
+    [friends.length, onlineFriends, styles],
+  );
+  const friendsEmpty = useMemo(() => <Text style={styles.empty}>{'Karşılıklı takipleştiğin kişiler burada görünür.'}</Text>, [styles]);
+  const callsEmpty = useMemo(() => <Text style={styles.empty}>{live && !liveLog ? 'Arama geçmişin yükleniyor…' : 'Arama geçmişin boş.'}</Text>, [styles, live, liveLog]);
+  // A row's Ara button calls the latest callBack without the row being drawn again for a new one.
+  const callBackRef = useRef(callBack);
+  useEffect(() => {
+    callBackRef.current = callBack;
+  });
+  const renderCall = useCallback(({ item }: { item: CallRowData }) => <CallRow call={item} onCallBack={() => callBackRef.current(item)} />, []);
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['top']}>
@@ -356,32 +438,12 @@ export default function MessagesScreen() {
       {tab === 'messages' && (
         <FlatList
           data={convs}
-          keyExtractor={(c) => c.id}
-          extraData={[presence, picked, chatPins]}
+          keyExtractor={chatKey}
+          extraData={messagesExtra}
           ListHeaderComponent={picked ? undefined : messagesHeader}
-          contentContainerStyle={{ paddingBottom: picked ? 96 : 24 }}
-          ListEmptyComponent={
-            filter === 'all' ? (
-              // The Ana Sayfa tab (/kesfet) lists people to greet.
-              <Pressable onPress={() => router.push('/kesfet')} accessibilityRole="link" accessibilityLabel="Ana Sayfa sekmesini aç">
-                <Text style={styles.empty}>
-                  Henüz mesaj yok. <Text style={[styles.empty, styles.emptyLink]}>Ana Sayfa</Text>&apos;dan birine selam ver!
-                </Text>
-              </Pressable>
-            ) : (
-              <Text style={styles.empty}>{filter === 'online' ? 'Şu an çevrimiçi sohbet yok.' : filter === 'today' ? 'Bugün mesajlaşmadın.' : 'Henüz sohbet yok.'}</Text>
-            )
-          }
-          renderItem={({ item }) => (
-            <ConversationRow
-              conv={item}
-              heart={filter === 'intimacy' ? heartWith(item.userId) : null}
-              pinned={!!chatPins[item.userId]}
-              ticked={picked ? picked.has(item.userId) : null}
-              onTick={() => toggleTick(item.userId)}
-              onLongPress={() => (picked ? toggleTick(item.userId) : setRowMenu(item.userId))}
-            />
-          )}
+          contentContainerStyle={picked ? PAD_PICKING : PAD_LIST}
+          ListEmptyComponent={messagesEmpty}
+          renderItem={renderChat}
         />
       )}
       {picked && tab === 'messages' && (
@@ -402,28 +464,22 @@ export default function MessagesScreen() {
       {tab === 'friends' && (
         <FlatList
           data={friends}
-          keyExtractor={(f) => f.user.id}
-          contentContainerStyle={{ paddingBottom: 24 }}
-          ListHeaderComponent={
-            friends.length > 0 ? (
-              <Text style={styles.sectionNote}>
-                {friends.length} arkadaş · {friends.filter((f) => f.user.online).length} çevrimiçi
-              </Text>
-            ) : undefined
-          }
-          ListEmptyComponent={<Text style={styles.empty}>{'Karşılıklı takipleştiğin kişiler burada görünür.'}</Text>}
-          renderItem={({ item }) => <FriendRow friend={item} />}
+          keyExtractor={friendKey}
+          contentContainerStyle={PAD_LIST}
+          ListHeaderComponent={friendsHeader}
+          ListEmptyComponent={friendsEmpty}
+          renderItem={renderFriend}
         />
       )}
 
       {tab === 'calls' && (
         <FlatList
           data={calls}
-          keyExtractor={(c) => c.id}
-          contentContainerStyle={{ paddingBottom: 24 }}
-          ListEmptyComponent={<Text style={styles.empty}>{live && !liveLog ? 'Arama geçmişin yükleniyor…' : 'Arama geçmişin boş.'}</Text>}
-          onEndReached={live ? () => void moreLiveCalls().catch(() => {}) : undefined}
-          renderItem={({ item }) => <CallRow call={item} onCallBack={() => callBack(item)} />}
+          keyExtractor={callKey}
+          contentContainerStyle={PAD_LIST}
+          ListEmptyComponent={callsEmpty}
+          onEndReached={live ? moreCalls : undefined}
+          renderItem={renderCall}
         />
       )}
 
@@ -590,8 +646,9 @@ function ConversationRow({
   pinned: boolean;
   /** Seç: whether it is ticked (null: not choosing, a tap opens the chat). */
   ticked: boolean | null;
-  onTick: () => void;
-  onLongPress: () => void;
+  /** Both get the chat's person; the list hands the same two functions to every row. */
+  onTick: (userId: string) => void;
+  onLongPress: (userId: string) => void;
 }) {
   const u = userById(conv.userId);
   const last = conv.messages[conv.messages.length - 1];
@@ -601,8 +658,8 @@ function ConversationRow({
   return (
     <Pressable
       style={({ pressed }) => [styles.row, (pressed || ticked) && { backgroundColor: colors.card }]}
-      onPress={() => (choosing ? onTick() : router.push(`/sohbet/${u.id}`))}
-      onLongPress={onLongPress}
+      onPress={() => (choosing ? onTick(conv.userId) : router.push(`/sohbet/${u.id}`))}
+      onLongPress={() => onLongPress(conv.userId)}
       delayLongPress={350}
       accessibilityRole={choosing ? 'checkbox' : 'button'}
       accessibilityState={choosing ? { checked: !!ticked } : undefined}
