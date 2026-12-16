@@ -20,7 +20,7 @@ import { TabFadeScroll } from '@/components/tab-fade-scroll';
 import { Text } from '@/components/text';
 import { Header } from '@/components/ui';
 import { cosmeticById, type Cosmetic } from '@/data/catalog';
-import { BAG_TABS, sourceText, termText, wearNeed, type BagItem, type BagTab } from '@/lib/bag-core';
+import { BAG_TABS, sourceText, termText, vipOwnItem, wearNeed, type BagItem, type BagTab } from '@/lib/bag-core';
 import { liveMode } from '@/lib/live';
 import { refreshBackpack, useBackpack } from '@/lib/live/backpack';
 import { useBag } from '@/lib/live/bag';
@@ -120,8 +120,9 @@ export default function BagScreen() {
         ) : (
           rows.map(({ x, c }, i) => {
             const on = equipped[c.kind] === c.id;
-            // A VIP item past my VIP level now (it dropped): kept here, locked till the level is back.
-            const need = on ? 0 : wearNeed(c.minVip, vipLevel);
+            // A VIP item of my own VIP past my VIP level now (it dropped): kept here, locked till the level is back.
+            // One someone gave me is worn at any level.
+            const need = on || !vipOwnItem(x) ? 0 : wearNeed(c.minVip, vipLevel);
             return (
               <Shelf key={c.id} hue={c.color?.[0] ?? hueAt(i)} on={on}>
                 {/* One height for every kind of preview, so names and durations line up across a row. */}

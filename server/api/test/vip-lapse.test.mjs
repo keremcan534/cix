@@ -16,8 +16,16 @@ const ok = async (p, what = '') => {
   return j;
 };
 const vipPoints = async (level) => (await ok(call('GET', '/api/catalog?levels=1'), 'katalog')).levels.vip.levels.find((l) => l.level === level).points;
-const own = (u, sku, kind) =>
-  q("INSERT INTO entitlements (user_id, sku, kind, price, source, ref) VALUES ($1, $2, $3, 0, 'admin', $4)", [u.user.id, sku, kind, `admin:vl-${rnd(6)}`]);
+/** An item of the person's own VIP (a VIP level's reward), or (`source` 'admin') one the staff gave. */
+const own = (u, sku, kind, source = 'level') =>
+  q("INSERT INTO entitlements (user_id, sku, kind, price, source, origin, ref) VALUES ($1, $2, $3, 0, $4, $5, $6)", [
+    u.user.id,
+    sku,
+    kind,
+    source,
+    source === 'level' ? 'VIP 4' : null,
+    `${source}:vl-${rnd(6)}`,
+  ]);
 const equip = (u, slot, sku) => call('POST', '/api/shop/equip', { slot, sku }, u.session);
 const economy = (u) => ok(call('GET', '/api/economy', null, u.session), 'ekonomi');
 const looksOf = async (viewer, u) => (await ok(call('GET', `/api/looks?ids=${u.user.id}`, null, viewer.session), 'görünüş')).looks[u.user.id];
@@ -128,6 +136,16 @@ describe('VIP düşüşü: ayrıcalıklar kalkar', () => {
     assert.equal((await equip(u, 'frame', 'fr-crown-silver'))[0], 403);
     assert.ok((await economy(u)).items.some((x) => x.sku === 'fr-crown-silver'));
     await ok(call('POST', '/api/admin/shop/update', { id: 'fr-crown-silver', minVip: 2 }, admin.session), 'geri al');
+  });
+
+  test('başkasının verdiği VIP eşyası (yetkili, hediye) seviyeden bağımsız takılır ve düşüşte kalır', async () => {
+    const u = await signUp('Hediye Alan');
+    await own(u, 'fr-gold', 'frame', 'admin');
+    await ok(equip(u, 'frame', 'fr-gold'), 'VIP’siz takar');
+    assert.equal((await looksOf(viewer, u)).frame, 'fr-gold');
+    assert.equal((await economy(u)).equipped.frame, 'fr-gold');
+    await sweep();
+    assert.equal((await worn(u)).frame, 'fr-gold', 'süpürme dokunmaz');
   });
 
   test('süpürmeyi yalnız yönetici çalıştırır', async () => {
