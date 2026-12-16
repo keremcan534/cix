@@ -1,9 +1,20 @@
 # /opt/similar/Caddyfile: HTTPS with an automatic Let's Encrypt certificate for DOMAIN (.env).
 #   /api/* and /token → the API (127.0.0.1:7890)
 #   /store, /store/*  → the API too: the web store's pages and pictures (server/api/web-store-pages.mjs)
+#   /magaza, /magaza/* → the API too: the web store as the website's proxy passes it on (similarclub.online/magaza)
 #   everything else   → LiveKit (127.0.0.1:7880, WebSocket signalling at /rtc; "/" answers OK)
 # panel.DOMAIN: the finance panel (127.0.0.1:4300).
-# magaza.similarclub.online: the web store alone (/store, /api/store/*).
+
+# Web mağazası at similarclub.online/magaza (docs/WEB_MAGAZA.md › Adres): the website, on GoDaddy, passes the store's
+# pages and calls on to /magaza here (website/magaza/index.php), with each buyer's address in X-Forwarded-For. Caddy keeps
+# that address only from GoDaddy's server (STORE_PROXY_IP in .env, default its shared address), so the API sees the
+# buyer's own (core.mjs clientIp: sign-in codes and orders per address, the risk checks) and nobody else can claim one.
+{
+	servers {
+		trusted_proxies static {$STORE_PROXY_IP:92.205.168.240}
+	}
+}
+
 {$DOMAIN:130-61-230-94.sslip.io} {
 	encode zstd gzip
 
@@ -30,8 +41,20 @@
 		reverse_proxy 127.0.0.1:7890
 	}
 
+	# Web mağazası through the website (similarclub.online/magaza): its buttons' calls, /magaza/api/* (the API's
+	# /api/store/*), take what /api/* takes.
+	@storeapi path /magaza/api/*
+	handle @storeapi {
+		request_body {
+			max_size 1MB
+		}
+		request_header -X-Panel-Key
+		request_header -X-Panel-User
+		reverse_proxy 127.0.0.1:7890
+	}
+
 	# Web mağazası (docs/WEB_MAGAZA.md): pages only (GET), so a small body; the API sets their own security headers.
-	@store path /store /store/*
+	@store path /store /store/* /magaza /magaza/*
 	handle @store {
 		request_body {
 			max_size 64KB
@@ -43,44 +66,6 @@
 
 	handle {
 		reverse_proxy 127.0.0.1:7880
-	}
-}
-
-# Web mağazası at our own domain (docs/WEB_MAGAZA.md › Adres): GoDaddy DNS has an A record magaza → this server, and
-# .env STORE_PUBLIC_URL=https://magaza.similarclub.online, so the store's links, Stripe's way back and WhatsApp
-# previews use this address, and the store's pages at DOMAIN move here (web-store.mjs storeMovedTo). Only the store:
-# its pages and files (/store/*) and their API (/api/store/*). Stripe's webhook may stay at DOMAIN; it works here too.
-magaza.similarclub.online {
-	encode zstd gzip
-
-	header {
-		Strict-Transport-Security "max-age=31536000"
-		-Server
-	}
-
-	@storeapi path /api/store/*
-	handle @storeapi {
-		request_body {
-			max_size 1MB
-		}
-		request_header -X-Panel-Key
-		request_header -X-Panel-User
-		reverse_proxy 127.0.0.1:7890
-	}
-
-	@store path /store /store/*
-	handle @store {
-		request_body {
-			max_size 64KB
-		}
-		request_header -X-Panel-Key
-		request_header -X-Panel-User
-		reverse_proxy 127.0.0.1:7890
-	}
-
-	# The bare address (and anything else) opens the store.
-	handle {
-		redir /store 302
 	}
 }
 

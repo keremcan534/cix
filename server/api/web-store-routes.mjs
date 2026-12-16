@@ -53,12 +53,17 @@ export function cookieOf(req, name) {
 /** Whether the store is reached over https (directly, or through Caddy). */
 const secure = (req) => storeBase(req).startsWith('https://') || req.headers['x-forwarded-proto'] === 'https';
 
+/** The session cookie: for this whole site, or only the store's path through the website's proxy (/magaza). */
 function setCookie(req, value, maxAge) {
-  const v = `${STORE_COOKIE}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure(req) ? '; Secure' : ''}`;
+  const v = `${STORE_COOKIE}=${value}; Path=${req.storeRoot ?? '/'}; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure(req) ? '; Secure' : ''}`;
   req.storeRes?.setHeader('Set-Cookie', v);
 }
 
-/** A POST the store's own pages sent: the header no other site can send, and our own address when the browser names one. */
+/**
+ * A POST the store's own pages sent: the header no other site can send, and our own address when the browser names
+ * one: this host, or the store's public address (STORE_PUBLIC_URL's https://similarclub.online), whose proxy passes
+ * the call on to this host.
+ */
 export function samePage(req) {
   if (req.headers['x-store-request'] !== '1') throw refuse(403, 'bad_origin', 'İstek bu sayfadan gelmedi; mağazayı yeniden aç');
   if (req.headers['sec-fetch-site'] && !['same-origin', 'none'].includes(req.headers['sec-fetch-site'])) throw refuse(403, 'bad_origin', 'İstek bu sayfadan gelmedi; mağazayı yeniden aç');
@@ -70,7 +75,7 @@ export function samePage(req) {
     } catch {
       // Not an address: refused below.
     }
-    if (!host || host !== req.headers.host) throw refuse(403, 'bad_origin', 'İstek bu sayfadan gelmedi; mağazayı yeniden aç');
+    if (!host || (host !== req.headers.host && origin !== storeBase(req))) throw refuse(403, 'bad_origin', 'İstek bu sayfadan gelmedi; mağazayı yeniden aç');
   }
 }
 

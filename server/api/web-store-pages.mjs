@@ -1,8 +1,10 @@
 // The web store's pages (docs/WEB_MAGAZA.md), rendered here so a page reads without JavaScript and a WhatsApp link
-// shows its preview (Open Graph): /store, /store/package/<code>, /store/login, /store/order/<no>, /store/history,
-// /store/receipt/<no>, /store/legal/<page>, /store/mock-checkout/<id> (test servers), their files under
-// /store/assets/ (store-web/) and the preview pictures under /store/og/. The buttons talk to /api/store/*
-// (web-store-routes.mjs) from store-web/store.js; nothing here moves money.
+// shows its preview (Open Graph): <root>, <root>/package/<code>, <root>/login, <root>/order/<no>, <root>/history,
+// <root>/receipt/<no>, <root>/legal/<page>, <root>/mock-checkout/<id> (test servers), their files under
+// <root>/assets/ (store-web/) and the preview pictures under <root>/og/. The root is /store, or the public address's
+// path (/magaza, web-store.mjs storeRootOf); a page links within the root it was asked at. The buttons talk to
+// /api/store/* (<root>/api/* through the website's proxy; web-store-routes.mjs) from store-web/store.js; nothing here
+// moves money.
 //
 // Every page: a strict Content-Security-Policy (only this site's script, style, fonts; no inline script or style),
 // no framing, no caching of a signed-in page. Turkish or English: ?lang= (kept in the sc_lang cookie), else the
@@ -17,9 +19,8 @@ import { PLAY_MONEY } from './wallet.mjs';
 import { LEGAL_ORDER, legalPage } from './web-store-legal.mjs';
 import { ORDER_NO, count, money } from './web-store-rules.mjs';
 import { accountView, cookieOf, storePublic, storeUserOrNull } from './web-store-routes.mjs';
-import { activePackages, checkOrder, orderView, packageView, storeBase, storeMovedTo, storeSettings } from './web-store.mjs';
+import { STORE_ROOT, activePackages, checkOrder, orderView, packageView, storeApiOf, storeBase, storeHome, storeMovedTo, storeRootOf, storeSettings } from './web-store.mjs';
 
-export const STORE_PAGES = '/store';
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'store-web');
 
 // --- Files ----------------------------------------------------------------------------------------------------
@@ -43,8 +44,8 @@ function readDir(dir, rel = '') {
   }
 }
 readDir(DIR);
-/** A file's address with its version, so it can be cached for good. */
-const asset = (rel) => `/store/assets/${rel}?v=${FILES.get(rel)?.v ?? '0'}`;
+/** A file's address under the page's root, with its version, so it can be cached for good. */
+const asset = (ctx, rel) => `${ctx.root}/assets/${rel}?v=${FILES.get(rel)?.v ?? '0'}`;
 
 /** The coin art of a package by its size (store-web/img/pack-1..9.webp, the app's own coin-pack pictures). */
 const TIERS = [500, 1000, 2500, 5000, 10_000, 25_000, 75_000, 100_000];
@@ -53,8 +54,8 @@ export function tierOf(coins) {
   while (i < TIERS.length && coins > TIERS[i]) i++;
   return i + 1;
 }
-/** The preview picture a shared package link shows (store-web/og/, made by tools/store-og.mjs; no price on it). */
-export const ogImageOf = (coins) => `/store/og/tier-${coins ? tierOf(coins) : 0}.jpg`;
+/** The preview picture a shared package link shows, under the store's root (store-web/og/, made by tools/store-og.mjs; no price on it). */
+export const ogImageOf = (coins) => `/og/tier-${coins ? tierOf(coins) : 0}.jpg`;
 
 // --- HTML -----------------------------------------------------------------------------------------------------
 class Raw {
@@ -425,7 +426,7 @@ function headers(ctx, extra = {}) {
     Vary: 'Cookie, Accept-Language',
     ...extra,
   };
-  if (ctx.setLang) h['Set-Cookie'] = `sc_lang=${ctx.lang}; Path=/store; Max-Age=31536000; SameSite=Lax${ctx.secure ? '; Secure' : ''}`;
+  if (ctx.setLang) h['Set-Cookie'] = `sc_lang=${ctx.lang}; Path=${ctx.root}; Max-Age=31536000; SameSite=Lax${ctx.secure ? '; Secure' : ''}`;
   return h;
 }
 
@@ -440,8 +441,12 @@ function redirect(res, ctx, to) {
   res.end();
 }
 
-/** Where to go after signing in: a store page of this site, never anywhere else. */
-const nextOf = (v) => (typeof v === 'string' && /^\/store(\/[A-Za-z0-9/_-]*)?$/.test(v) && !v.includes('//') ? v : '/store');
+/** Where to go after signing in: a store page of this site (an old /store one under this root), never anywhere else. */
+function nextOf(v, root) {
+  if (typeof v !== 'string' || v.includes('//')) return root;
+  for (const r of [root, STORE_ROOT]) if (v === r || (v.startsWith(`${r}/`) && /^[A-Za-z0-9/_-]*$/.test(v.slice(r.length)))) return `${root}${v.slice(r.length)}`;
+  return root;
+}
 
 // --- Pieces ---------------------------------------------------------------------------------------------------
 function avatar(acc, cls = 'ava') {
@@ -466,8 +471,8 @@ function accountCard(ctx, acc, { signOut = true } = {}) {
 
 function packRow(ctx, p) {
   const t = (k, v) => word(ctx.lang, k, v);
-  return html`<li><a class="pack" href="/store/package/${p.code}">
-    <img class="pack-art" src="${asset(`img/pack-${tierOf(p.coins)}.webp`)}" alt="" width="64" height="64" loading="lazy" decoding="async">
+  return html`<li><a class="pack" href="${ctx.root}/package/${p.code}">
+    <img class="pack-art" src="${asset(ctx, `img/pack-${tierOf(p.coins)}.webp`)}" alt="" width="64" height="64" loading="lazy" decoding="async">
     <span class="pack-main">
       <span class="pack-amount"><span class="foil">${count(p.coins, ctx.lang)}</span> <span class="pack-unit">${t('coins')}</span></span>
       ${p.bonusCoins ? html`<span class="pack-bonus">${t('bonus', { n: count(p.bonusCoins, ctx.lang) })}</span>` : ''}
@@ -494,8 +499,8 @@ function closedText(ctx) {
 function layout(ctx, { title, description, page, body, og = null, noindex = false, data = {} }) {
   const t = (k, v) => word(ctx.lang, k, v);
   const other = ctx.lang === 'tr' ? 'en' : 'tr';
-  const pageData = JSON.stringify({ lang: ctx.lang, page, t: { ...JS_WORDS.tr, ...JS_WORDS[ctx.lang] }, ...data }).replace(/</g, '\\u003c');
-  const base = ctx.base;
+  const pageData = JSON.stringify({ lang: ctx.lang, page, root: ctx.root, api: storeApiOf(ctx.root), t: { ...JS_WORDS.tr, ...JS_WORDS[ctx.lang] }, ...data }).replace(/</g, '\\u003c');
+  const home = ctx.home;
   return html`<!doctype html>
 <html lang="${ctx.lang}">
 <head>
@@ -507,24 +512,24 @@ function layout(ctx, { title, description, page, body, og = null, noindex = fals
 <title>${title}</title>
 <meta name="description" content="${description}">
 ${noindex ? html`<meta name="robots" content="noindex, nofollow">` : ''}
-<link rel="icon" type="image/png" sizes="64x64" href="${asset('img/icon-64.png')}">
-<link rel="apple-touch-icon" href="${asset('img/icon-180.png')}">
-<link rel="preload" href="${asset('fonts/unbounded-latin.woff2')}" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="${asset('store.css')}">
+<link rel="icon" type="image/png" sizes="64x64" href="${asset(ctx, 'img/icon-64.png')}">
+<link rel="apple-touch-icon" href="${asset(ctx, 'img/icon-180.png')}">
+<link rel="preload" href="${asset(ctx, 'fonts/unbounded-latin.woff2')}" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="${asset(ctx, 'store.css')}">
 ${
-  og && base
+  og && home
     ? html`<meta property="og:type" content="website">
 <meta property="og:site_name" content="SimilarClub Coins Bank">
 <meta property="og:title" content="${og.title}">
 <meta property="og:description" content="${og.description}">
-<meta property="og:url" content="${base}${og.path}">
-<meta property="og:image" content="${base}${og.image}">
+<meta property="og:url" content="${home}${og.path}">
+<meta property="og:image" content="${home}${og.image}">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="${og.title}">
 <meta property="og:locale" content="${ctx.lang === 'en' ? 'en_US' : 'tr_TR'}">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="canonical" href="${base}${og.path}">`
+<link rel="canonical" href="${home}${og.path}">`
     : ''
 }
 </head>
@@ -532,22 +537,22 @@ ${
 <a class="skip" href="#main">${t('skip')}</a>
 ${ctx.testServer ? html`<p class="test-strip">${t('testServer')}</p>` : ''}
 <header class="top"><div class="wrap top-in">
-  <a class="brand" href="/store"><img src="${asset('img/logo.webp')}" alt="" width="32" height="32"><span class="brand-name">SimilarClub</span><span class="brand-sub">${t('brandSub')}</span></a>
+  <a class="brand" href="${ctx.root}"><img src="${asset(ctx, 'img/logo.webp')}" alt="" width="32" height="32"><span class="brand-name">SimilarClub</span><span class="brand-sub">${t('brandSub')}</span></a>
   <nav class="top-nav" aria-label="${ctx.lang === 'en' ? 'Store' : 'Mağaza'}">
     <a class="top-link" href="${ctx.path}?lang=${other}" hreflang="${other}" lang="${other}">${t('otherLang')}</a>
-    ${ctx.u ? html`<a class="top-me" href="/store/history">${avatar(ctx.account, 'ava ava-s')}<span class="top-me-label">${t('myOrders')}</span></a>` : html`<a class="top-link top-signin" href="/store/login?next=${encodeURIComponent(ctx.path)}">${t('signIn')}</a>`}
+    ${ctx.u ? html`<a class="top-me" href="${ctx.root}/history">${avatar(ctx.account, 'ava ava-s')}<span class="top-me-label">${t('myOrders')}</span></a>` : html`<a class="top-link top-signin" href="${ctx.root}/login?next=${encodeURIComponent(ctx.path)}">${t('signIn')}</a>`}
   </nav>
 </div></header>
 <main id="main">
 ${body}
 </main>
 <footer class="foot"><div class="wrap">
-  <nav class="foot-links" aria-label="${ctx.lang === 'en' ? 'Legal' : 'Yasal'}">${LEGAL_ORDER.map((k) => html`<a href="/store/legal/${k}">${t(`legal_${k}`)}</a>`)}</nav>
+  <nav class="foot-links" aria-label="${ctx.lang === 'en' ? 'Legal' : 'Yasal'}">${LEGAL_ORDER.map((k) => html`<a href="${ctx.root}/legal/${k}">${t(`legal_${k}`)}</a>`)}</nav>
   ${ctx.s.company.name ? html`<p class="foot-co">${ctx.s.company.name}${ctx.s.company.address ? html`<br>${ctx.s.company.address}` : ''}${ctx.s.company.email ? html`<br><a href="mailto:${ctx.s.company.email}">${ctx.s.company.email}</a>` : ''}</p>` : ''}
   <p class="foot-note">${t('footAge', { age: ctx.s.minAge })} ${t('footApps')}</p>
 </div></footer>
 <script type="application/json" id="sc-data">${new Raw(pageData)}</script>
-<script src="${asset('store.js')}" defer></script>
+<script src="${asset(ctx, 'store.js')}" defer></script>
 </body>
 </html>`;
 }
@@ -562,12 +567,12 @@ async function homePage(ctx) {
     <h1>${t('heroTitle')}</h1>
     <p class="lead">${t('heroLead')}</p>
   </div>
-  <img class="hero-coin" src="${asset('img/coin.webp')}" alt="" width="192" height="192">
+  <img class="hero-coin" src="${asset(ctx, 'img/coin.webp')}" alt="" width="192" height="192">
 </section>
 <div class="wrap split">
   <section class="panel acct-panel" aria-labelledby="acct-title">
     <h2 id="acct-title" class="panel-title">${t('whichAccount')}</h2>
-    ${ctx.u ? html`${accountCard(ctx, ctx.account)}<p class="muted small">${t('coinsGoHere')}</p>` : html`<p class="muted">${t('signInWhy')}</p><a class="btn btn-gold" href="/store/login">${t('signIn')}</a>`}
+    ${ctx.u ? html`${accountCard(ctx, ctx.account)}<p class="muted small">${t('coinsGoHere')}</p>` : html`<p class="muted">${t('signInWhy')}</p><a class="btn btn-gold" href="${ctx.root}/login">${t('signIn')}</a>`}
   </section>
   <section class="board" aria-labelledby="board-title">
     <div class="board-head"><h2 id="board-title">${t('packs')}</h2>${rate ? html`<p class="rate">${rate}</p>` : ''}</div>
@@ -586,7 +591,7 @@ async function homePage(ctx) {
     description: t('description'),
     page: 'home',
     body,
-    og: { title: t('title'), description: t('description'), path: '/store', image: ogImageOf(0) },
+    og: { title: t('title'), description: t('description'), path: '/', image: ogImageOf(0) },
   });
 }
 
@@ -597,19 +602,19 @@ async function packagePage(ctx, code) {
   const p = packageView(row, ctx.lang);
   const priceText = money(p.priceKurus, p.currency, ctx.lang);
   const coinsText = count(p.coins, ctx.lang);
-  const link = ctx.base ? `${ctx.base}/store/package/${p.code}` : '';
+  const link = ctx.home ? `${ctx.home}/package/${p.code}` : '';
   const needsBirth = ctx.u && ctx.s.requireBirthDate && !ctx.u.birth_date;
   const canBuy = ctx.store.open && ctx.u && !needsBirth;
   const L = T[ctx.lang].consentTermsLinks;
   const consent = ctx.lang === 'en'
-    ? html`${L[0]} <a href="/store/legal/on-bilgilendirme" target="_blank" rel="noopener">${L[1]}</a> ${L[2]} <a href="/store/legal/mesafeli-satis" target="_blank" rel="noopener">${L[3]}</a>`
-    : html`<a href="/store/legal/on-bilgilendirme" target="_blank" rel="noopener">${L[0]}</a> ${L[1]} <a href="/store/legal/mesafeli-satis" target="_blank" rel="noopener">${L[2]}</a> ${L[3]}`;
+    ? html`${L[0]} <a href="${ctx.root}/legal/on-bilgilendirme" target="_blank" rel="noopener">${L[1]}</a> ${L[2]} <a href="${ctx.root}/legal/mesafeli-satis" target="_blank" rel="noopener">${L[3]}</a>`
+    : html`<a href="${ctx.root}/legal/on-bilgilendirme" target="_blank" rel="noopener">${L[0]}</a> ${L[1]} <a href="${ctx.root}/legal/mesafeli-satis" target="_blank" rel="noopener">${L[2]}</a> ${L[3]}`;
   const payNote = ctx.s.texts[ctx.lang === 'en' ? 'paymentNoteEn' : 'paymentNoteTr'];
   const bankNote = ctx.s.texts[ctx.lang === 'en' ? 'bankNoteEn' : 'bankNoteTr'];
   const body = html`<div class="wrap narrow">
-  <a class="back" href="/store">${t('allPacks')}</a>
+  <a class="back" href="${ctx.root}">${t('allPacks')}</a>
   <section class="pk-hero">
-    <img class="pk-art" src="${asset(`img/pack-${tierOf(p.coins)}.webp`)}" alt="" width="144" height="144">
+    <img class="pk-art" src="${asset(ctx, `img/pack-${tierOf(p.coins)}.webp`)}" alt="" width="144" height="144">
     <div class="pk-text">
       <h1 class="pk-amount"><span class="foil">${coinsText}</span> <span class="pk-unit">${t('coins')}</span></h1>
       ${p.bonusCoins ? html`<p class="pk-bonus">${t('bonus', { n: count(p.bonusCoins, ctx.lang) })}</p>` : ''}
@@ -642,7 +647,7 @@ async function packagePage(ctx, code) {
     </form>`
         : ctx.u
           ? ''
-          : html`<a class="btn btn-gold btn-wide" href="/store/login?next=${encodeURIComponent(`/store/package/${p.code}`)}">${t('signIn')}</a>`
+          : html`<a class="btn btn-gold btn-wide" href="${ctx.root}/login?next=${encodeURIComponent(`${ctx.root}/package/${p.code}`)}">${t('signIn')}</a>`
     }
   </section>
   ${
@@ -657,7 +662,7 @@ async function packagePage(ctx, code) {
     description: `${priceText}. ${t('description')}`,
     page: 'package',
     body,
-    og: { title: `${coinsText} ${t('coins')}, ${priceText}`, description: t('description'), path: `/store/package/${p.code}`, image: ogImageOf(p.coins) },
+    og: { title: `${coinsText} ${t('coins')}, ${priceText}`, description: t('description'), path: `/package/${p.code}`, image: ogImageOf(p.coins) },
   });
 }
 
@@ -709,14 +714,14 @@ function orderPage(ctx, o) {
   const lead = { pending: 'st_pendingLead', created: 'st_pendingLead', credited: 'st_creditedLead', held: 'st_heldLead', failed: 'st_failedLead', expired: 'st_expiredLead', refunded: 'st_refundedLead', chargeback: 'st_chargebackLead' }[st];
   const waiting = st === 'pending' || st === 'created';
   const body = html`<div class="wrap narrow">
-  <a class="back" href="/store/history">${t('myOrders')}</a>
+  <a class="back" href="${ctx.root}/history">${t('myOrders')}</a>
   <section class="panel state state-${STATUS_ICON[st] ?? 'wait'}" aria-live="polite">
     <span class="state-mark" aria-hidden="true"></span>
     <h1 class="state-title">${t(`st_${st}`, { coins: count(total, ctx.lang) })}</h1>
     <p class="muted">${lead ? t(lead) : ''}</p>
     ${waiting && o.checkoutUrl ? html`<a class="btn btn-ghost" href="${o.checkoutUrl}" rel="noreferrer">${t('backToPay')}</a>` : ''}
-    ${st === 'credited' || st === 'refunded' || st === 'chargeback' ? html`<a class="btn btn-gold" href="/store/receipt/${o.no}">${t('openReceipt')}</a>` : ''}
-    ${st === 'failed' || st === 'expired' ? html`<a class="btn btn-gold" href="/store/package/${o.package}">${t('tryAgain')}</a>` : ''}
+    ${st === 'credited' || st === 'refunded' || st === 'chargeback' ? html`<a class="btn btn-gold" href="${ctx.root}/receipt/${o.no}">${t('openReceipt')}</a>` : ''}
+    ${st === 'failed' || st === 'expired' ? html`<a class="btn btn-gold" href="${ctx.root}/package/${o.package}">${t('tryAgain')}</a>` : ''}
   </section>
   <dl class="lines panel">
     <div><dt>${t('orderNo')}</dt><dd class="num">${o.no}</dd></div>
@@ -748,12 +753,12 @@ async function historyPage(ctx, before) {
     rows.length
       ? html`<ul class="orders">${rows.map((x) => {
           const o = orderView(x);
-          return html`<li><a class="order-row" href="/store/order/${o.no}">
+          return html`<li><a class="order-row" href="${ctx.root}/order/${o.no}">
           <span class="order-main"><span class="order-coins"><span class="foil">${count(o.coins + o.bonusCoins, ctx.lang)}</span> ${t('coins')}</span><span class="order-meta">${dateText(o.createdAt, ctx.lang)}</span><span class="order-meta">${o.no}</span></span>
           <span class="order-side"><span class="order-price">${money(o.priceKurus, o.currency, ctx.lang)}</span>${statusPill(ctx, o)}</span>
         </a></li>`;
-        })}</ul>${next ? html`<p class="more"><a class="btn btn-ghost" href="/store/history?before=${next}">${t('older')}</a></p>` : ''}`
-      : html`<div class="empty"><p>${t('historyEmpty')}</p><a class="btn btn-gold" href="/store">${t('historyEmptyCta')}</a></div>`
+        })}</ul>${next ? html`<p class="more"><a class="btn btn-ghost" href="${ctx.root}/history?before=${next}">${t('older')}</a></p>` : ''}`
+      : html`<div class="empty"><p>${t('historyEmpty')}</p><a class="btn btn-gold" href="${ctx.root}">${t('historyEmptyCta')}</a></div>`
   }
 </div>`;
   return layout(ctx, { title: `${t('historyTitle')} | SimilarClub Coins Bank`, description: t('description'), page: 'history', body, noindex: true });
@@ -765,10 +770,10 @@ async function receiptPage(ctx, x) {
   const ledger = (await db.query("SELECT id, created_at FROM ledger WHERE user_id = $1 AND currency = 'coin' AND ref = $2", [x.user_id, `web:${x.id}`])).rows[0];
   const co = ctx.s.company;
   const body = html`<div class="wrap narrow">
-  <a class="back" href="/store/order/${o.no}">${t('orderTitle', { no: o.no })}</a>
+  <a class="back" href="${ctx.root}/order/${o.no}">${t('orderTitle', { no: o.no })}</a>
   <article class="slip" aria-labelledby="slip-title">
     <header class="slip-head">
-      <img src="${asset('img/logo.webp')}" alt="" width="40" height="40">
+      <img src="${asset(ctx, 'img/logo.webp')}" alt="" width="40" height="40">
       <div><h1 id="slip-title">${t('receiptOf')}</h1><p>SimilarClub Coins Bank</p></div>
     </header>
     <p class="slip-amount"><span>${count(o.coins + o.bonusCoins, ctx.lang)} ${t('coins')}</span><span>${money(o.priceKurus, o.currency, ctx.lang)}</span></p>
@@ -793,10 +798,10 @@ async function receiptPage(ctx, x) {
 
 function legalView(ctx, key) {
   const t = (k, v) => word(ctx.lang, k, v);
-  const doc = legalPage(key, ctx.lang, { company: ctx.s.company, minAge: ctx.s.minAge, version: ctx.s.legal.version, store: ctx.base ? `${ctx.base}/store` : '' });
+  const doc = legalPage(key, ctx.lang, { company: ctx.s.company, minAge: ctx.s.minAge, version: ctx.s.legal.version, store: ctx.home });
   if (!doc) return notFoundPage(ctx);
   const body = html`<div class="wrap narrow">
-  <a class="back" href="/store">${t('backToStore')}</a>
+  <a class="back" href="${ctx.root}">${t('backToStore')}</a>
   <article class="legal">
     <h1 class="page-title">${doc.title}</h1>
     <p class="muted small">${t('legalVersion', { v: ctx.s.legal.version })}</p>
@@ -815,7 +820,7 @@ async function mockPage(ctx, id) {
   const v = orderView(o);
   const open = p && p.status === 'pending' && o.status === 'pending';
   const body = html`<div class="wrap narrow">
-  <section class="panel mock" data-id="${id}" data-return="/store/order/${v.no}">
+  <section class="panel mock" data-id="${id}" data-return="${ctx.root}/order/${v.no}">
     <p class="mock-flag">${t('mockTitle')}</p>
     <h1 class="page-title">${money(v.priceKurus, v.currency, ctx.lang)}</h1>
     <p class="muted">${t('mockLead')}</p>
@@ -834,7 +839,7 @@ async function mockPage(ctx, id) {
       <label class="check"><input type="checkbox" name="short"><span>${t('mockShort')}</span></label>
     </details>
     <p class="form-error" role="alert" hidden></p>`
-        : html`<p class="notice">${t('mockDone')}</p><a class="btn btn-gold" href="/store/order/${v.no}">${t('mockBack')}</a>`
+        : html`<p class="notice">${t('mockDone')}</p><a class="btn btn-gold" href="${ctx.root}/order/${v.no}">${t('mockBack')}</a>`
     }
   </section>
 </div>`;
@@ -843,11 +848,11 @@ async function mockPage(ctx, id) {
 
 function notFoundPage(ctx, lead = null) {
   const t = (k, v) => word(ctx.lang, k, v);
-  const body = html`<div class="wrap narrow"><section class="panel"><h1 class="page-title">${t('notFound')}</h1><p class="muted">${lead ?? t('notFoundLead')}</p><a class="btn btn-gold" href="/store">${t('backToStore')}</a></section></div>`;
+  const body = html`<div class="wrap narrow"><section class="panel"><h1 class="page-title">${t('notFound')}</h1><p class="muted">${lead ?? t('notFoundLead')}</p><a class="btn btn-gold" href="${ctx.root}">${t('backToStore')}</a></section></div>`;
   return Object.assign(layout(ctx, { title: `${t('notFound')} | SimilarClub Coins Bank`, description: t('notFoundLead'), page: 'missing', body, noindex: true }), { status: 404 });
 }
 
-// --- Files under /store/assets and /store/og -------------------------------------------------------------------
+// --- Files under <root>/assets and <root>/og -------------------------------------------------------------------
 function sendFile(req, res, rel, url) {
   const f = FILES.get(rel);
   if (!f) {
@@ -872,53 +877,56 @@ function sendFile(req, res, rel, url) {
 }
 
 // --- The router -----------------------------------------------------------------------------------------------
-/** GET or HEAD of a /store address (index.mjs). */
+/** GET or HEAD of an address under a store root, /store or /magaza (index.mjs, web-store.mjs storeRootOf). */
 export async function sendStorePage(req, res, url) {
-  const p = url.pathname;
-  // An old address of the store (sslip.io): its pages open at the store's own one. 302, not 301: a browser keeps no
-  // memory of it, so taking STORE_PUBLIC_URL away brings the old address back at once.
+  const root = storeRootOf(url.pathname);
+  // The page's own part of the address: '' for the home page, else /package/…, /login and so on.
+  const p = url.pathname.slice(root.length).replace(/^\/$/, '');
+  // The store's old address (/store) once it has a public one with its own path (/magaza): its pages open there.
+  // 302, not 301: a browser keeps no memory of it, so taking STORE_PUBLIC_URL away brings the old address back at once.
   const moved = storeMovedTo(req, url);
   if (moved) return void res.writeHead(302, { Location: moved, 'Cache-Control': 'no-store', 'Content-Length': 0 }).end();
-  if (p.startsWith('/store/assets/')) return sendFile(req, res, p.slice('/store/assets/'.length), url);
-  if (p.startsWith('/store/og/')) {
-    const name = p.slice('/store/og/'.length);
+  if (p.startsWith('/assets/')) return sendFile(req, res, p.slice('/assets/'.length), url);
+  if (p.startsWith('/og/')) {
+    const name = p.slice('/og/'.length);
     return sendFile(req, res, /^tier-\d\.jpg$/.test(name) ? `og/${name}` : 'og/tier-0.jpg', url);
   }
 
   const { s } = await storeSettings();
   const { lang, set } = langOf(req, url);
   const u = await storeUserOrNull(req);
-  const base = storeBase(req);
   const ctx = {
     lang,
     setLang: set,
-    secure: base.startsWith('https://'),
+    secure: storeBase(req).startsWith('https://'),
     s,
     store: storePublic(s, req),
     u,
     account: u ? accountView(u) : null,
-    base,
-    path: p,
+    // Where this page's links go (the root it was asked at), and the store's public home for links that leave it.
+    root,
+    home: storeHome(req),
+    path: url.pathname,
     testServer: PLAY_MONEY,
   };
   const reply = (page) => send(req, res, ctx, page.status ?? 200, page);
-  const mustSignIn = () => redirect(res, ctx, `/store/login?next=${encodeURIComponent(p)}`);
+  const mustSignIn = () => redirect(res, ctx, `${root}/login?next=${encodeURIComponent(url.pathname)}`);
 
-  if (p === '/store' || p === '/store/') return reply(await homePage(ctx));
-  let m = /^\/store\/package\/([^/]+)$/.exec(p);
+  if (p === '') return reply(await homePage(ctx));
+  let m = /^\/package\/([^/]+)$/.exec(p);
   if (m) return reply(await packagePage(ctx, decodeURIComponent(m[1]).toLowerCase()));
-  if (p === '/store/login') return reply(loginPage(ctx, nextOf(url.searchParams.get('next'))));
-  m = /^\/store\/legal\/([a-z-]+)$/.exec(p);
+  if (p === '/login') return reply(loginPage(ctx, nextOf(url.searchParams.get('next'), root)));
+  m = /^\/legal\/([a-z-]+)$/.exec(p);
   if (m) return reply(legalView(ctx, m[1]));
 
-  if (p === '/store/history') return u ? reply(await historyPage(ctx, url.searchParams.get('before'))) : mustSignIn();
-  m = /^\/store\/(order|receipt)\/([^/]+)$/.exec(p);
+  if (p === '/history') return u ? reply(await historyPage(ctx, url.searchParams.get('before'))) : mustSignIn();
+  m = /^\/(order|receipt)\/([^/]+)$/.exec(p);
   if (m) {
     if (!u) return mustSignIn();
     if (!ORDER_NO.test(m[2])) return reply(notFoundPage(ctx));
     let o = (await db.query('SELECT * FROM store_orders WHERE order_no = $1 AND user_id = $2', [m[2], u.id])).rows[0];
     if (!o) return reply(notFoundPage(ctx));
-    if (m[1] === 'receipt') return ['credited', 'refunded', 'chargeback'].includes(o.status) ? reply(await receiptPage(ctx, o)) : redirect(res, ctx, `/store/order/${o.order_no}`);
+    if (m[1] === 'receipt') return ['credited', 'refunded', 'chargeback'].includes(o.status) ? reply(await receiptPage(ctx, o)) : redirect(res, ctx, `${root}/order/${o.order_no}`);
     // Back from the payment page: the provider is asked, server to server (the arrival itself proves nothing).
     if ((o.status === 'pending' || o.status === 'created') && o.provider_ref && (!o.checked_at || Date.now() - new Date(o.checked_at).getTime() > 5_000) && allow(`store-check:${u.id}`, 30)) {
       await checkOrder(o, 'verify');
@@ -926,7 +934,7 @@ export async function sendStorePage(req, res, url) {
     }
     return reply(orderPage(ctx, orderView(o)));
   }
-  m = /^\/store\/mock-checkout\/([A-Za-z0-9_-]{1,80})$/.exec(p);
+  m = /^\/mock-checkout\/([A-Za-z0-9_-]{1,80})$/.exec(p);
   if (m && PROVIDERS.has('mock')) return u ? reply(await mockPage(ctx, m[1])) : mustSignIn();
   return reply(notFoundPage(ctx));
 }

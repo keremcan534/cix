@@ -19,7 +19,7 @@
 
 ## Servisler (`docker compose`, `/opt/similar`)
 - **livekit** (`livekit/livekit-server:v1.9.1`, host ağı): HTTP 7880 yalnızca Caddy arkasında; RTC TCP 7881, medya UDP 50000–54999, TURN UDP 3478 ve TURN aktarma UDP 55000–60000.
-- **caddy** (`caddy:2.10`): 443'te Let's Encrypt sertifikası, `wss://130-61-230-94.sslip.io` → LiveKit. Web mağazası kendi adında da: `https://magaza.similarclub.online` (yalnız `/store` ve `/api/store/*`; [`WEB_MAGAZA.md`](WEB_MAGAZA.md) › Adres).
+- **caddy** (`caddy:2.10`): 443'te Let's Encrypt sertifikası, `wss://130-61-230-94.sslip.io` → LiveKit. Web mağazası sitenin adresinde de: `https://similarclub.online/magaza` (GoDaddy'deki PHP vekili `/magaza/…` isteklerini buraya iletir; alıcı adresi yalnız o sunucudan kabul edilir, `trusted_proxies`; [`WEB_MAGAZA.md`](WEB_MAGAZA.md) › Adres).
 - **postgres** (`postgres:17`): yalnızca `127.0.0.1:5432`, dışarıya kapalı.
 - **api** (`server/api`, Node 22 + `pg`, `127.0.0.1:7890`): Caddy `/api/*` ve `/token` yollarını buna yollar. Açılışta `migrations/*.sql` dosyalarını sırayla bir kez uygular (`schema_migrations`). Sırlar yalnızca sunucudaki `.env` içinde.
 - **finance** (Finance Control, Node 24 + SQLite, `127.0.0.1:4300`, `financedata` birimi): finans paneli, `https://panel.130-61-230-94.sslip.io`. Ayrıntı: aşağıda **Finans paneli**.

@@ -85,10 +85,10 @@ export const mockProvider = {
   hosts: [],
   configured: () => true,
 
-  async createCheckout(order, { base }) {
+  async createCheckout(order, { home }) {
     const id = `mpay_${crypto.randomBytes(18).toString('base64url')}`;
     await db.query("INSERT INTO store_mock_payments (id, order_ref, amount_kurus, currency, status) VALUES ($1, $2, $3, $4, 'pending')", [id, order.order_no, order.price_kurus, order.currency]);
-    return { providerRef: id, redirectUrl: `${base}/store/mock-checkout/${id}` };
+    return { providerRef: id, redirectUrl: `${home}/mock-checkout/${id}` };
   },
 
   async verifyPayment(order) {
