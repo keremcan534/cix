@@ -222,11 +222,24 @@ export function buildForTest(keys) {
 /**
  * A right whose code is there but which needs the team's content to mean anything (the Rütbe gift shelf): built only
  * while `ready()` says the content is there (custom-gifts.mjs hasRankGifts, registered in index.mjs), so the Rütbe page
- * never offers an empty shelf.
+ * never offers an empty shelf. With `gate`, a right marked ready in the catalog is "Yakında" (soon) while it says no:
+ * the team's Rütbe Hediyeleri come off the shelves until staff put them on (rank-gift-seed.mjs).
  */
 const READY_WHEN = new Map();
-export const registerReadiness = (key, ready) => READY_WHEN.set(defOf(key).key, ready);
-const asBuilt = (p) => (builtForTest.has(p.key) || READY_WHEN.get(p.key)?.() === true ? { ...p, status: 'ready' } : p);
+const GATED = new Set();
+export const registerReadiness = (key, ready, { gate = false } = {}) => {
+  const k = defOf(key).key;
+  READY_WHEN.set(k, ready);
+  if (gate) GATED.add(k);
+  else GATED.delete(k);
+};
+function asBuilt(p) {
+  if (builtForTest.has(p.key)) return { ...p, status: 'ready' };
+  const ready = READY_WHEN.get(p.key);
+  if (!ready) return p;
+  if (ready() === true) return { ...p, status: 'ready' };
+  return GATED.has(p.key) && BUILT.includes(p.status) ? { ...p, status: 'soon' } : p;
+}
 
 /**
  * What others see of a person's Rütbe (economy.mjs looksOf `rank`), from their running unsuspended `tier` and their
