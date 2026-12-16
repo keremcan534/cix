@@ -67,6 +67,8 @@ export async function exportOf(c, uid) {
     id: u.id,
     name: u.name,
     ...profileOf(u),
+    // Hareketli profil fotoğrafı (Rütbe, rank-media.mjs): the one kept, whether or not it shows now.
+    animatedAvatarUrl: u.avatar_anim_url ?? null,
     birthDate: u.birth_date ? new Date(u.birth_date).toISOString().slice(0, 10) : null,
     phone: u.phone ?? null,
     role: u.role,

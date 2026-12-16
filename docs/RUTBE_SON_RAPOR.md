@@ -42,7 +42,7 @@ Her PR bir öncekinin üstünde; sırayla birleştirin. **Önce panel**, sonra u
 | 8 | Hareketli emojiler | R1+ | — | — | ✓ | — | — | **Yakında**: 20 emoji dosyası; gönderim telefondan telefona, sunucu denetimi için tasarım kararı |
 | 9 | Rütbeye özel hediyeler | R1–R5 | ✓ | ✓ Rütbe rafı, kilit | ✓ hediye formu | ✓ | ✓ | **Altyapı var**: raf boşken Yakında; 10 hediyenin görseli ve fiyatı sizden |
 | 10 | Mesaj balonu | R2+ | ✓ | ✓ Mesajlar'da kademe balonu | ✓ | ✓ | ✓ | **Kısmen**: aile sohbeti Aile sistemiyle |
-| 11 | Hareketli profil fotoğrafı | R2+ | — | — | ✓ | — | — | **Yakında**: sunucuda dosya içi doğrulama ve moderasyon |
+| 11 | Hareketli profil fotoğrafı | R2+ | ✓ ffmpeg ile WebP, baytlardan denetim | ✓ Rütbe Ayrıcalıklarım, profil | ✓ sınırlar + Fotoğraflar'da kaldırma | ✓ | ✓ | **Var** (Faz 9); eski APK durağan fotoğrafı görür |
 | 12 | Sohbet teması | R2+ | ✓ | ✓ kendi Mesajlar ekranında ton | ✓ | ✓ | ✓ | **Var** |
 | 13 | Profil arka planı | R2+ | ✓ | ✓ kademe bandı (kodla çizilir) | ✓ | ✓ | ✓ | **Kısmen**: kademe görselleri gelirse onlarla |
 | 14 | Ziyaretçi geçmişi | R2+ (3/7/15/30 gün) | ✓ | ✓ adıyla + eskiler bulanık | ✓ | ✓ | ✓ | **Var** (ziyaretler 30 gün saklanıyor) |

@@ -76,6 +76,8 @@ import { splitTies, tieCounts, tiesOf, type TieSide } from '@/lib/follow-ties';
 import { agoText, feed as momentFeed } from '@/lib/live/moments';
 import { addAlbumPhoto, followOnServer, loadMe, loadPublicProfile, loadShowcase, profilePatch, removeAlbumPhoto, removeCover, saveMyExtras, saveMyProfile, uploadAvatar, uploadCover, type ProfileEdit, type SocialCounts } from '@/lib/live/profile';
 import { lookOf, useLooks } from '@/lib/live/looks';
+import { useMyAnimatedAvatar } from '@/lib/live/rank-media';
+import { movingFace } from '@/lib/rank-media';
 import { PROFILE_GIFT_GAP_MS, coalesce } from '@/lib/live/pace';
 import { useSteady } from '@/lib/use-steady';
 import { RankBadge } from '@/components/rank/rank-badge';
@@ -310,6 +312,8 @@ function UserProfile() {
   useLooks(serverId && !isMe ? [serverId] : [], live);
   // Live mode: someone else's look (their frame, VIP level and special ID).
   const look = live && !isMe ? lookOf(serverId) : undefined;
+  // Hareketli profil fotoğrafı: mine as the server keeps it (shown only while my Rütbe gives it).
+  const myMoving = useMyAnimatedAvatar(live && isMe);
   // Their Rütbe badge and name style as the server says others see them (mine the same way).
   const myRank = useMyRankLook();
   const rank = isMe ? myRank : rankLookOf(look?.rank);
@@ -848,7 +852,7 @@ function UserProfile() {
                 <Pressable onPress={() => pickPhoto(false)} accessibilityLabel="Profil fotoğrafını değiştir">
                   {/* A frame from the store wins over the bond frame. */}
                   <BondFrame bond={myFrame ? null : topBondShown} size={96}>
-                    <FramedAvatar uri={pendingAvatar ?? user.avatar} size={96} vipLevel={vipLevel} frameId={myFrame} artScale={FRAME_SPREAD} markUid="me" />
+                    <FramedAvatar uri={pendingAvatar ?? user.avatar} size={96} vipLevel={vipLevel} frameId={myFrame} artScale={FRAME_SPREAD} markUid="me" moving={!pendingAvatar && myMoving?.shown ? myMoving.url : null} />
                   </BondFrame>
                   <View style={styles.cameraBadge}>
                     <Ionicons name="camera" size={14} color="#fff" />
@@ -859,7 +863,7 @@ function UserProfile() {
                   <BondFrame bond={look?.frame ? null : topBondShown} size={96}>
                     {live ? (
                       // Live: the frame and VIP level they wear (their look), with their Profil izleri under it.
-                      <FramedAvatar uri={user.avatar} size={96} vipLevel={look?.vipLevel ?? 0} frameId={look?.frame ?? undefined} artScale={FRAME_SPREAD} markUid={id} />
+                      <FramedAvatar uri={user.avatar} size={96} vipLevel={look?.vipLevel ?? 0} frameId={look?.frame ?? undefined} artScale={FRAME_SPREAD} markUid={id} moving={movingFace(look?.avatarAnimUrl)} />
                     ) : (
                       <View>
                         <Avatar uri={user.avatar} size={96} ring={user.vip && !topBondShown} />

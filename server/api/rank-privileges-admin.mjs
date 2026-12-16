@@ -25,6 +25,7 @@ import {
   NOT_SUSPENDED,
   membershipOf,
   prefsOf,
+  rankRightsChanged,
   privilegesOf,
   RANK_FRAMES,
   rankItemLinks,
@@ -308,6 +309,8 @@ export const rankPrivilegeAdminRoutes = {
       if (!r.rowCount) throw conflict('Bu kişinin rütbe ayrıcalıkları zaten askıda', { code: 'already_suspended' });
       await audited(c, a, 'ranks.suspend', id, { reason, membership: await membershipOf(c, id) }, req);
     });
+    // What a right keeps for its life (an animated photo, a room's animated cover, a Rütbe background) stops showing now.
+    rankRightsChanged(id);
     return { ok: true, membership: await membershipOf(db, id) };
   },
 
@@ -324,6 +327,7 @@ export const rankPrivilegeAdminRoutes = {
       if (!r.rowCount) throw conflict('Bu kişinin rütbe ayrıcalıkları askıda değil', { code: 'not_suspended' });
       await audited(c, a, 'ranks.unsuspend', id, { reason, was: r.rows[0].reason }, req);
     });
+    rankRightsChanged(id);
     return { ok: true, membership: await membershipOf(db, id) };
   },
 };

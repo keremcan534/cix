@@ -236,6 +236,27 @@ export function rankLookOf(tier, prefs, choices) {
   if (!tier || prefs?.RANK_BADGE === false) return null;
   return rankLook(Number(tier), prefsFrom(prefs), choicesFrom(choices), ruleFor, asBuilt);
 }
+/**
+ * Whether right `key` applies to someone whose running, unsuspended tier is `tier` with these stored prefs (a look read
+ * for many people at once: economy.mjs looksOf; no quota is counted).
+ */
+export function rankRightOn(key, tier, prefs) {
+  if (!tier) return false;
+  const p = defOf(key);
+  return privilegeState(asBuilt(p), ruleFor(p), { tier: Number(tier), status: 'active' }, { pref: prefsFrom(prefs)[key] }).active;
+}
+
+/**
+ * Someone's Rütbe rights changed outside a term's end (their own on/off, a suspension, staff lifting it): what a
+ * feature keeps for the right's life (rank-media.mjs: an animated photo, a room's animated cover, a Rütbe background)
+ * is looked at again now. Best effort, never failing the caller.
+ */
+const changeListeners = [];
+export const onRankRightsChanged = (fn) => void changeListeners.push(fn);
+export function rankRightsChanged(uid) {
+  for (const fn of changeListeners) void Promise.resolve().then(() => fn(uid)).catch((e) => console.error('rank rights change', String(e?.message ?? e).slice(0, 200)));
+}
+
 /** The username styles with whether `tier` (0: none) may wear each now. */
 const stylesFor = (tier) => {
   const p = PRIVILEGE.get('RANK_USERNAME_STYLE');
@@ -472,6 +493,7 @@ export const rankPrivilegeRoutes = {
     );
     // Rooms they are in see the change at once (their badge, name style; economy.mjs looksOf).
     void announceLook(u.id);
+    if (Object.keys(given).length) rankRightsChanged(u.id);
     return { prefs: await prefsOf(db, u.id), choices: await choicesOf(db, u.id) };
   },
 };

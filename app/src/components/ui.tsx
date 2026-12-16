@@ -26,6 +26,7 @@ import { Art } from '@/components/Art';
 import { FadeImage, NoFace, useImageRetry } from '@/components/photo';
 import { RollingNumber } from '@/components/fx/rolling-number';
 import { MarkLayer } from '@/components/profile-mark';
+import { MovingImage } from '@/components/moving-image';
 import { VIP_LEVEL_ART } from '@/components/vip/level-art';
 import { WealthPlate } from '@/components/wealth-art';
 import { LEVEL_ART_TOP, levelArtFor } from '@/lib/vip-screen';
@@ -279,9 +280,11 @@ export function Header({ title, right, onBack }: { title: string; right?: ReactN
 }
 
 /** The photo, or the person glyph Avatar shows when there is none (new users have no photo yet). */
-function FaceImage({ uri, size, style }: { uri?: string; size: number; style: object }) {
+function FaceImage({ uri, size, style, moving }: { uri?: string; size: number; style: object; moving?: string | null }) {
   // A photo that can't be loaded counts as none while it waits to be tried again, as in Avatar.
   const img = useImageRetry(uri);
+  // Hareketli profil fotoğrafı (Rütbe): the moving one the server says shows now, drawn where the photo is.
+  if (moving) return <MovingImage source={{ uri: moving }} style={style} resizeMode="cover" accessibilityIgnoresInvertColors />;
   if (uri && img.show) return <FadeImage key={img.key} source={{ uri: smallPhoto(uri, size, PixelRatio.get()) }} style={style} onError={img.onError} />;
   return <NoFace size={size} style={style} />;
 }
@@ -292,8 +295,10 @@ export const FramedAvatar = memo(FramedAvatarBase);
 // `room`: a room seat's cell around the avatar (lib/seat-cell): the frame keeps inside it, off the name and the next seats.
 // `markUid`: whose Profil izleri to draw on the photo (components/profile-mark), under the frame's ring.
 // `rim`: a picture frame's speaking wave, inside its hole over the photo's rim (components/fx/frame-art ArtFrame).
-function FramedAvatarBase({ uri, size = 44, vipLevel = 0, frameId, online, artScale, room, markUid, rim }: { uri: string; size?: number; vipLevel?: number; frameId?: string; online?: boolean; /** How far illustrated frames may spread (see ArtFrame). */ artScale?: number; room?: SeatRoom; markUid?: string; rim?: (disc: number) => ReactNode }) {
+// `moving`: their animated photo (Rütbe; GET /api/looks avatarAnimUrl), drawn in the photo's place unless motion is reduced.
+function FramedAvatarBase({ uri, size = 44, vipLevel = 0, frameId, online, artScale, room, markUid, rim, moving: movingUri }: { uri: string; size?: number; vipLevel?: number; frameId?: string; online?: boolean; /** How far illustrated frames may spread (see ArtFrame). */ artScale?: number; room?: SeatRoom; markUid?: string; rim?: (disc: number) => ReactNode; moving?: string | null }) {
   const settings = useSettings();
+  const moving = settings.reduceMotion ? null : movingUri;
   const { colors } = useTheme();
   const tier = vipTier(vipLevel);
   const frame = cosmeticById(frameId);
@@ -302,7 +307,7 @@ function FramedAvatarBase({ uri, size = 44, vipLevel = 0, frameId, online, artSc
   if (art) {
     return (
       <ArtFrame art={art} size={size} still={settings.reduceMotion} maxScale={artScale} room={room} rim={rim}>
-        <FaceImage uri={uri} size={size} style={{ width: '100%', height: '100%' }} />
+        <FaceImage uri={uri} size={size} style={{ width: '100%', height: '100%' }} moving={moving} />
         {mark}
       </ArtFrame>
     );
@@ -311,7 +316,7 @@ function FramedAvatarBase({ uri, size = 44, vipLevel = 0, frameId, online, artSc
     return (
       <View style={{ width: size, height: size }}>
         <AnimatedFrame fx={frame.fx as FrameFx} size={size} still={settings.reduceMotion} headroom={room?.top}>
-          <FaceImage uri={uri} size={size} style={{ width: '100%', height: '100%' }} />
+          <FaceImage uri={uri} size={size} style={{ width: '100%', height: '100%' }} moving={moving} />
           {mark}
         </AnimatedFrame>
         {tier && <Art name={tier.art} size={size * 0.38} style={{ position: 'absolute', top: -size * 0.14, right: -size * 0.07 }} />}
@@ -320,6 +325,13 @@ function FramedAvatarBase({ uri, size = 44, vipLevel = 0, frameId, online, artSc
   }
   // A purchased frame overrides the VIP frame color; the VIP badge emoji stays.
   const frameColors = frame?.color ?? tier?.color;
+  if (!frameColors && moving)
+    return (
+      <View style={{ width: size, height: size }}>
+        <FaceImage uri={uri} size={size} style={{ width: size, height: size, borderRadius: size / 2 }} moving={moving} />
+        {mark}
+      </View>
+    );
   if (!frameColors)
     return mark ? (
       <View style={{ width: size, height: size }}>
@@ -332,7 +344,7 @@ function FramedAvatarBase({ uri, size = 44, vipLevel = 0, frameId, online, artSc
   return (
     <View style={{ width: size, height: size }}>
       <LinearGradient colors={frameColors} style={{ width: size, height: size, borderRadius: size / 2, padding: 3 }}>
-        <FaceImage uri={uri} size={size} style={{ flex: 1, borderRadius: size / 2, borderWidth: 2, borderColor: colors.bg }} />
+        <FaceImage uri={uri} size={size} style={{ flex: 1, borderRadius: size / 2, borderWidth: 2, borderColor: colors.bg }} moving={moving} />
         {mark && <View style={{ position: 'absolute', left: 5, top: 5, right: 5, bottom: 5 }}>{mark}</View>}
       </LinearGradient>
       {tier ? (

@@ -1,0 +1,52 @@
+// Rütbe görselleri on the phone (lib/rank-media): the server's answers about the animated profile photo, a room's
+// animated cover and the Rütbe background are read defensively (a malformed one is "none", never a crash), a locked
+// right says what opens it, and only a short video or a GIF is sent.
+import { describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import { lockText, movingFace, parseAnimatedAvatar, parseLimits, parseMediaRight, sourceType } from '@/lib/rank-media';
+
+describe('Rütbe görselleri', () => {
+  test('hareketli profil fotoğrafı yanıtı', () => {
+    const v = parseAnimatedAvatar({
+      right: { status: 'available', available: true, active: true, requiredRank: 2, requiredRankName: 'Vikont' },
+      url: 'https://x.example/api/media/f/animavatar/a/b.webp',
+      shown: true,
+      limits: { maxSeconds: 4, maxKb: 2048, maxPx: 256 },
+    });
+    assert.deepEqual(v, {
+      right: { status: 'available', available: true, active: true, requiredRank: 2, requiredRankName: 'Vikont' },
+      url: 'https://x.example/api/media/f/animavatar/a/b.webp',
+      shown: true,
+      limits: { maxSeconds: 4, maxKb: 2048, maxPx: 256 },
+    });
+    // Malformed: none, with safe defaults.
+    assert.equal(parseAnimatedAvatar(null), null);
+    assert.equal(parseAnimatedAvatar({ url: 'x' }), null);
+    const odd = parseAnimatedAvatar({ right: { status: 'nope', requiredRank: 9 }, url: 'javascript:alert(1)', shown: true, limits: { maxSeconds: -1 } });
+    assert.deepEqual(odd, { right: { status: 'soon', available: false, active: false, requiredRank: null, requiredRankName: null }, url: null, shown: false, limits: { maxSeconds: 5, maxKb: 3072, maxPx: 512 } });
+    assert.deepEqual(parseLimits(undefined), { maxSeconds: 5, maxKb: 3072, maxPx: 512 });
+    assert.equal(movingFace('https://a.b/c.webp'), 'https://a.b/c.webp');
+    assert.equal(movingFace(42), null);
+    assert.equal(movingFace('file:///x.webp'), null);
+  });
+
+  test('kilitli hakkın sözü', () => {
+    const r = (status: string, extra = {}) => parseMediaRight({ status, requiredRank: 3, requiredRankName: 'Kont', ...extra });
+    assert.equal(lockText(r('rank_required'), null), 'Kont ve üzeri rütbelerde açılır.');
+    assert.equal(lockText(r('rank_required'), 'Dük'), 'Dük ve üzeri rütbelerde açılır.');
+    assert.equal(lockText(r('rank_required', { requiredRank: null, requiredRankName: null }), null), 'Şu an hiçbir rütbede açık değil.');
+    assert.match(lockText(r('expired'), null), /yenile/);
+    assert.match(lockText(r('suspended'), null), /durduruldu/);
+    assert.match(lockText(r('quota_exhausted'), null), /dolu/);
+  });
+
+  test('yalnız kısa video ve GIF gönderilir', () => {
+    assert.equal(sourceType('file:///a/b.MOV'), 'video/quicktime');
+    assert.equal(sourceType('file:///a/b.mp4?x=1'), 'video/mp4');
+    assert.equal(sourceType('file:///a/b', 'image/gif'), 'image/gif');
+    assert.equal(sourceType('file:///a/b.webm'), 'video/webm');
+    assert.equal(sourceType('file:///a/b.jpg'), null);
+    assert.equal(sourceType('file:///a/b', 'image/png'), null);
+  });
+});

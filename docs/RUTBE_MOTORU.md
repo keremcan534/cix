@@ -198,6 +198,29 @@ Faz 5'in geri kalanı neden yapılmadı:
     "Yakında".
   - Aile sohbeti çevirisi Aile sistemiyle gelecek.
 
+## Faz 9: Rütbe görselleri (16 Aralık)
+
+Ortak yol (`server/api/anim-media.mjs`): telefon kısa bir video ya da GIF seçer ve olduğu gibi depoya yükler (`animsrc`,
+yalnız rütbesi bu hakları verene). Sunucu dosyayı geri okur, ne olduğuna **baytlarından** bakar (MP4/MOV, WebM, GIF;
+telefonun dediğine değil), ffmpeg ile **kare, sessiz, döngülü bir hareketli WebP** yapar (en çok panelin saniyesi,
+kilobaytı ve pikseli; sığmazsa daha düşük kaliteyle yeniden dener, yine sığmazsa "daha kısa ya da daha sade bir video
+seç" der), yaptığını yine baytlarından denetler (WebP, hareketli, kenar ve süre sınırda) ve kaynağı siler. Dönüşümler
+tek tek yapılır (sunucunun tek çekirdeği); kuyruk doluysa "biraz sonra tekrar dene". Sunucuda ffmpeg yoksa (Dockerfile
+kurar) "şu an hazırlanamıyor".
+
+Hakkın ömrü (`server/api/rank-media.mjs`): görselin gösterileceği son an rütbenin bitişi olarak saklanır; rütbe bitince
+o anda durur, iş beklenmez. Kişi kapatınca, yönetim askıya alınca ya da kaldırınca hemen; yenileme ve panelde matris
+değişikliği 5 dakikada bir bakılarak işlenir.
+
+- **Hareketli profil fotoğrafı (Vikont+; panelden 1–5 sn, 256–3072 KB, 128–512 px):** Rütbe Ayrıcalıklarım ›
+  "Hareketli profil fotoğrafı": video ya da GIF seç, değiştir, kaldır; kilitliyse "Vikont ve üzeri rütbelerde açılır" ve
+  "Rütbeni Yükselt". Durağan profil fotoğrafı **değişmez**: eski APK'lar ve hak durunca herkes onu görür. Başkaları
+  profilde ve odadaki görünümde (`avatarAnimUrl`) hareketlisini görür; "Animasyonları azalt" açık telefonda durağan
+  görünür. Hak durunca (rütbe bitti, askıda, kişi kapattı) dosya saklanır, hak geri gelince yine görünür; kişi kaldırınca
+  ya da hesap silinince dosya silinir. **Moderasyon:** panel › Kullanıcılar › Fotoğraflar'da üçüncü resim olarak görünür
+  ve gerekçeyle kaldırılır (`photo.clear`, `which: 'animated'`); şikâyet edilen kişide de aynı yer. Otomatik içerik
+  denetimi yok (profil fotoğrafında da yok).
+
 ## Uçlar
 
 | Uç | Ne yapar |
@@ -221,6 +244,7 @@ Faz 5'in geri kalanı neden yapılmadı:
 | `POST /api/translate` `{text, place: 'room', opId}` | Oda mesajını Türkçeye çevirir: `{text, from, cached, remaining}` (Faz 8). |
 | `GET /api/admin/ranks/items` · `POST /api/admin/ranks/items/save` `{key, tier, sku}` | Yönetici: kademe eşyaları (çerçeve, mikrofon efekti, giriş efekti) ve Mağaza'daki seçenekler; `sku: null` bağı kaldırır (Faz 8). |
 | `POST /api/admin/ranks/welcome/remove` `{owner, reason}` | Yönetici: bir odanın karşılama mesajını gerekçeyle kaldırır (denetim kaydı). |
+| `GET /api/me/animated-avatar` · `POST /api/me/animated-avatar` `{url}` · `POST /api/me/animated-avatar/remove` | Hareketli profil fotoğrafım: durum, yap (yüklenen video ya da GIF'ten), kaldır (Faz 9). |
 
 Tanıtım rütbesi vermek ve süreyi gerekçeyle uzatmak mevcut Ekonomi ucundan yapılır (`POST /api/admin/economy/grant`,
 `noble-1` … `noble-5`, gün), böylece satın almadaki zincir kuralları aynen geçer.

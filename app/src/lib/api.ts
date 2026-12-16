@@ -639,7 +639,7 @@ export const unregisterPush = (token: string) => call<{ registered: boolean }>('
 
 /** A signed address to PUT a photo or video to (with exactly `headers`); save `publicUrl` afterwards. */
 export const uploadUrl = (
-  kind: 'avatar' | 'cover' | 'moment' | 'dm' | 'album' | 'voice' | 'private' | 'notice' | 'music' | 'ticket' | 'roombg' | 'roomcover' | 'eventcover' | 'familycover' | 'familychat' | 'familyvoice' | 'gifticon' | 'giftvideo' | 'giftsource',
+  kind: 'avatar' | 'cover' | 'moment' | 'dm' | 'album' | 'voice' | 'private' | 'notice' | 'music' | 'ticket' | 'roombg' | 'roomcover' | 'eventcover' | 'familycover' | 'familychat' | 'familyvoice' | 'gifticon' | 'giftvideo' | 'giftsource' | 'animsrc',
   contentType: string,
   size: number,
 ) =>
@@ -1250,6 +1250,13 @@ export const rankPrivileges = () => call<unknown>('GET', '/api/ranks/me/privileg
 export const rankMatrix = () => call<unknown>('GET', '/api/ranks/privilege-matrix');
 /** My Rütbe choices: on/off per right and the username style, with the styles my tier opens. */
 export const rankPrefs = () => call<unknown>('GET', '/api/ranks/me/preferences');
+/**
+ * Hareketli profil fotoğrafı (server/api/rank-media.mjs; lib/rank-media parses the answers): mine as my settings show it,
+ * made from my uploaded video or GIF ('animsrc'), or taken off.
+ */
+export const animatedAvatar = () => call<unknown>('GET', '/api/me/animated-avatar');
+export const setAnimatedAvatar = (url: string) => call<unknown>('POST', '/api/me/animated-avatar', { url });
+export const removeAnimatedAvatar = () => call<unknown>('POST', '/api/me/animated-avatar/remove', {});
 /** Changes some of them: `prefs` { RANK_X: true/false }, `choices` { nameStyle: key | null }. */
 export const saveRankPrefs = (body: { prefs?: Record<string, boolean>; choices?: { nameStyle?: string | null; entryMusic?: string | null } }) => call<unknown>('PATCH', '/api/ranks/me/preferences', body);
 /**
