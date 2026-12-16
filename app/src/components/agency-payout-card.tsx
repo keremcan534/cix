@@ -1,6 +1,8 @@
 // Gelir's "Ajans komisyonu" (owners, 26 Nov 2026): an agency's owner (or a team member allowed to ask for payouts)
 // sees the agency's withdrawable commission here, as a streamer sees her own diamonds, and asks for the payout here;
 // the agency office no longer has a Kazanç tab. The server is the same (GET /api/agency/payouts, POST …/request).
+// Payoneer (16 Dec 2026): the owner's card shows whether their Payoneer is linked, or offers to link it; an approved
+// payout can then be sent to it by staff (server payoneer.mjs).
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -11,8 +13,10 @@ import { Button, Card } from '@/components/ui';
 import { bankSaleDiamonds, bankSaleOf, bankSaleState, selfTransferOf } from '@/lib/agency-bank-sale';
 import { showAlert } from '@/lib/alert';
 import { agencyNet, fmtD, fmtDate, fmtUsd, runAction, usdOf, type Me } from '@/lib/agency-net';
-import { canAskPayout, pickPayoutAgency, pickPayoutAgencies, type PayoutPick } from '@/lib/agency-payout-pick';
-import { liveMode, refreshWallet } from '@/lib/live';
+import { canAskPayout, ownedPayoutPick, pickPayoutAgency, pickPayoutAgencies, type PayoutPick } from '@/lib/agency-payout-pick';
+import { liveMode, message, refreshWallet } from '@/lib/live';
+import { linkPayoneer, usePayoneer } from '@/lib/live/payoneer';
+import { payeeStatusText, payoneerReady } from '@/lib/payoneer-rules';
 import { makeStyles, useTheme } from '@/theme';
 
 type Payouts = Awaited<ReturnType<typeof agencyNet.payouts>>;
@@ -26,13 +30,18 @@ export function payoutAgencyOf(me: Me | null) {
 /** One card per agency: the open one, and each closed agency of mine with money left (its last payout). */
 export function AgencyPayoutCard() {
   const [picks, setPicks] = useState<PayoutPick[]>([]);
+  // The first card of an agency I own carries the Payoneer row (one link per person).
+  const [ownerCard, setOwnerCard] = useState<string | null>(null);
   useEffect(() => {
     if (!liveMode()) return;
     let alive = true;
     agencyNet
       .me()
       .then((m) => {
-        if (alive) setPicks(pickPayoutAgencies(m));
+        if (!alive) return;
+        const list = pickPayoutAgencies(m);
+        setPicks(list);
+        setOwnerCard(ownedPayoutPick(m, list)?.id ?? null);
       })
       .catch(() => {});
     return () => {
@@ -42,13 +51,50 @@ export function AgencyPayoutCard() {
   return (
     <>
       {picks.map((p) => (
-        <OnePayoutCard key={p.id} agency={p} />
+        <OnePayoutCard key={p.id} agency={p} payoneer={p.id === ownerCard} />
       ))}
     </>
   );
 }
 
-function OnePayoutCard({ agency }: { agency: PayoutPick }) {
+/**
+ * The owner's Payoneer, while Payoneer is offered: "Bağlı ✓" once Payoneer approved the link, else a button that
+ * opens Payoneer's page (a new account, or one the owner already has) and the link's state in words.
+ */
+function PayoneerRow() {
+  const s = useStyles();
+  const { colors } = useTheme();
+  const pay = usePayoneer();
+  const [busy, setBusy] = useState(false);
+  if (!pay.on) return null;
+  const ready = payoneerReady(pay);
+  const status = ready ? null : payeeStatusText(pay.payee);
+  const link = (existing: boolean) => {
+    setBusy(true);
+    linkPayoneer(existing)
+      .catch((e) => showAlert('Payoneer bağlanamadı', message(e)))
+      .finally(() => setBusy(false));
+  };
+  const ask = () =>
+    showAlert("Payoneer'i bağla", 'Payoneer hesabın var mı? Yoksa yeni bir hesap açıp bağlayabilirsin.', [
+      { text: 'Vazgeç', style: 'cancel' },
+      { text: 'Yeni hesap aç', onPress: () => link(false) },
+      { text: 'Hesabım var', onPress: () => link(true) },
+    ]);
+  return (
+    <View style={{ gap: 4 }}>
+      {ready ? (
+        <Text style={[s.dim, { color: colors.green, fontWeight: '700' }]}>Payoneer: Bağlı ✓</Text>
+      ) : (
+        <Button title="Payoneer'i bağla" variant="tonal" small icon="link-outline" disabled={busy} onPress={ask} style={{ alignSelf: 'flex-start' }} />
+      )}
+      {status && <Text style={s.dim}>{status}</Text>}
+      <Text style={s.dim}>Ajans ödemen onaylanınca Payoneer’e gönderilebilir.</Text>
+    </View>
+  );
+}
+
+function OnePayoutCard({ agency, payoneer }: { agency: PayoutPick; payoneer: boolean }) {
   const s = useStyles();
   const { colors } = useTheme();
   const [d, setD] = useState<Payouts | null>(null);
@@ -124,6 +170,7 @@ function OnePayoutCard({ agency }: { agency: PayoutPick }) {
       )}
       {/* One reason under the buttons: why Hesabıma aktar waits, else (when it can go) nothing about the bank's minimum. */}
       {(mine.show ? mine.why : bank.show ? bank.why : null) && <Text style={s.dim}>{mine.show ? mine.why : bank.why}</Text>}
+      {payoneer && <PayoneerRow />}
       {agency.closed ? (
         <Text style={s.dim}>Ajansın kapatıldı. Kapanmadan önce kazandığın komisyonun son ödemesini isteyebilirsin; alt limit yok. Hesaplanan kısım dönem kapanınca eklenir.</Text>
       ) : (

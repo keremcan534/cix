@@ -2,7 +2,8 @@
 // withdraw.mjs), so a mistake is caught on the phone. The server checks everything again. Pure logic, no React.
 import { RULES } from '@/data/rules';
 
-export type WithdrawMethod = 'iban' | 'other';
+/** `payoneer`: to my linked Payoneer account (lib/payoneer-rules); no holder or account is typed for it. */
+export type WithdrawMethod = 'iban' | 'other' | 'payoneer';
 export type WithdrawStatus = 'pending' | 'paid' | 'rejected' | 'cancelled';
 
 export const WITHDRAW_STATUS_LABEL: Record<WithdrawStatus, string> = {
@@ -47,8 +48,12 @@ export const formatIban = (raw: string) =>
     .replace(/(.{4})/g, '$1 ')
     .trim();
 
-/** Short form for a list: "GB82 •••• 5432" for an IBAN, the start of anything else. */
+/**
+ * Short form for a list: "GB82 •••• 5432" for an IBAN, "Payoneer" for Payoneer (the server stores "Payoneer · <its
+ * id>"; the id isn't shown), the start of anything else.
+ */
 export function maskAccount(method: WithdrawMethod, account: string) {
+  if (method === 'payoneer') return 'Payoneer';
   if (method === 'iban') {
     const c = cleanAccount(account);
     return `${c.slice(0, 4)} •••• ${c.slice(-4)}`;
@@ -68,6 +73,8 @@ export function checkWithdraw(f: WithdrawForm): string | null {
   if (!Number.isSafeInteger(f.diamonds) || f.diamonds < RULES.minWithdrawDiamonds) return `En az ${fmt(RULES.minWithdrawDiamonds)} elmas çekebilirsin.`;
   if (f.diamonds > RULES.maxWithdrawDiamonds) return `Tek talepte en çok ${fmt(RULES.maxWithdrawDiamonds)} elmas çekebilirsin.`;
   if (f.diamonds > f.withdrawable) return 'Çekilebilir elmasın yetmiyor. Kilitli elmaslar süresi dolunca eklenir.';
+  // Payoneer: the server takes the name and the account from my link.
+  if (f.method === 'payoneer') return null;
   const holder = f.holder.trim().replace(/\s+/g, ' ');
   if (holder.length < 3 || holder.length > 80) return 'Hesap sahibinin adını gir.';
   if (f.method === 'iban') {

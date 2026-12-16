@@ -605,6 +605,7 @@ describe('defaults are today', () => {
       'private_album_price',
       'verify_payout_required',
       'withdraw_two_person',
+      'payoneer_on',
       'verify_monthly_usd',
       'vip_extend_price',
       'vip_extend_days',

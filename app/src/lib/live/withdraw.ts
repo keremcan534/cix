@@ -6,7 +6,9 @@ import { useEffect, useSyncExternalStore } from 'react';
 
 import * as api from '@/lib/api';
 import { applyServerUser, expectReturn, liveMode, myServerId, onAccountChange, once } from '@/lib/live';
+import { loadPayoneer, notePayoneer, payoneerReadStarts } from '@/lib/live/payoneer';
 import { everyWhileActive } from '@/lib/live/while-active';
+import { parsePayoneerField, type PayoneerState } from '@/lib/payoneer-rules';
 import { parseCashOut, type CashOut, type WithdrawMethod, type WithdrawStatus } from '@/lib/withdraw-rules';
 
 export type ServerWithdrawal = {
@@ -23,10 +25,11 @@ export type ServerWithdrawal = {
   decidedAt: string | null;
 };
 type Rules = { minDiamonds: number; maxDiamonds: number; weeklyDiamonds: number; weekUsed: number };
-type ListAnswer = { withdrawals: ServerWithdrawal[]; withdrawable: number; locked: number; rules: Rules; cashOut?: unknown };
-export type WithdrawState = { list: ServerWithdrawal[]; withdrawable: number; locked: number; rules: Rules | null; loaded: boolean; cashOut: CashOut | null };
+type ListAnswer = { withdrawals: ServerWithdrawal[]; withdrawable: number; locked: number; rules: Rules; cashOut?: unknown; payoneer?: unknown };
+/** `payoneer`: whether Payoneer is offered and my link (lib/payoneer-rules); null from an older server, which sends none. */
+export type WithdrawState = { list: ServerWithdrawal[]; withdrawable: number; locked: number; rules: Rules | null; loaded: boolean; cashOut: CashOut | null; payoneer: PayoneerState | null };
 
-const EMPTY: WithdrawState = { list: [], withdrawable: 0, locked: 0, rules: null, loaded: false, cashOut: null };
+const EMPTY: WithdrawState = { list: [], withdrawable: 0, locked: 0, rules: null, loaded: false, cashOut: null, payoneer: null };
 let state = EMPTY;
 const listeners = new Set<() => void>();
 const set = (patch: Partial<WithdrawState>) => {
@@ -46,18 +49,22 @@ const put = (w: ServerWithdrawal) => set({ list: [w, ...state.list.filter((x) =>
  */
 export async function loadWithdrawals() {
   const owner = myServerId();
+  const at = payoneerReadStarts();
   const r = await api.apiRequest<ListAnswer>('GET', '/api/wallet/withdrawals');
   // Signed in as someone else meanwhile: this list was theirs.
   if (owner !== myServerId()) return r;
   const wasPending = new Set(state.list.filter((w) => w.status === 'pending').map((w) => w.id));
   const back = r.withdrawals.filter((w) => w.status === 'rejected' && wasPending.has(w.id)).reduce((s, w) => s + w.diamonds, 0);
   if (back) expectReturn(back);
-  const next: WithdrawState = { list: r.withdrawals, withdrawable: r.withdrawable, locked: r.locked, rules: r.rules, loaded: true, cashOut: parseCashOut(r.cashOut) };
+  const payoneer = parsePayoneerField(r.payoneer);
+  const next: WithdrawState = { list: r.withdrawals, withdrawable: r.withdrawable, locked: r.locked, rules: r.rules, loaded: true, cashOut: parseCashOut(r.cashOut), payoneer };
+  // Para çek's Payoneer choice reads lib/live/payoneer: the same state, newer than its last read.
+  if (payoneer) notePayoneer(at, payoneer);
   // The same answer again (every 30 s while a screen shows it): the screens aren't woken for it.
   if (!(state.loaded && snapshot(state) === snapshot(next))) set(next);
   return r;
 }
-const snapshot = (w: WithdrawState) => JSON.stringify([w.list, w.withdrawable, w.locked, w.rules, w.cashOut]);
+const snapshot = (w: WithdrawState) => JSON.stringify([w.list, w.withdrawable, w.locked, w.rules, w.cashOut, w.payoneer]);
 
 let checked = false;
 // Another account on this phone (or none) starts from nothing: never the last one's balance, requests or bank details.
@@ -93,12 +100,21 @@ export function useServerWithdrawals(): WithdrawState {
 
 export type WithdrawRequest = { diamonds: number; method: WithdrawMethod; holder: string; account: string };
 
-/** A new request. The diamonds leave the balance now (the server's answer reaches the wallet). */
+/**
+ * A new request. The diamonds leave the balance now (the server's answer reaches the wallet). Payoneer: no holder or
+ * account is typed (the server takes them from my link); refused because the link isn't usable (any more), the
+ * Payoneer state is read again so the screen shows why.
+ */
 export async function liveWithdraw(w: WithdrawRequest) {
-  const body = { diamonds: w.diamonds, method: w.method, details: { holder: w.holder.trim(), account: w.account.trim() } };
-  const r = await once(`withdraw:${w.diamonds}:${w.method}:${body.details.account}`, (ref) =>
+  const payoneer = w.method === 'payoneer';
+  const details = payoneer ? {} : { holder: w.holder.trim(), account: w.account.trim() };
+  const body = { diamonds: w.diamonds, method: w.method, details };
+  const r = await once(`withdraw:${w.diamonds}:${w.method}:${payoneer ? '' : w.account.trim()}`, (ref) =>
     api.apiRequest<{ user: api.ServerUser; replay: boolean; withdrawal: ServerWithdrawal }>('POST', '/api/wallet/withdraw', { ...body, ref }),
-  );
+  ).catch((e: unknown) => {
+    if (payoneer && e instanceof api.ApiError && (e.data.code === 'payoneer_not_ready' || e.data.code === 'payoneer_off')) void loadPayoneer().catch(() => {});
+    throw e;
+  });
   applyServerUser(r, 'Para çekme talebi');
   put(r.withdrawal);
   void loadWithdrawals().catch(() => {});

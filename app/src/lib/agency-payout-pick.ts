@@ -37,6 +37,17 @@ export function pickPayoutAgencies(me: MeLike): PayoutPick[] {
   return out;
 }
 
+/**
+ * The first card whose agency I own (an open one where I am the owner, or a closed one of mine), or null. An agency's
+ * payout goes to its owner's Payoneer link (server payoneer.mjs), so only the owner's card offers to link it, once.
+ */
+export function ownedPayoutPick(me: MeLike, picks: PayoutPick[]): PayoutPick | null {
+  if (!me) return null;
+  const list = Array.isArray(me.agencies) ? me.agencies : [];
+  const closed = parseClosedAgencies(me.closedAgencies);
+  return picks.find((p) => (p.closed ? closed.some((c) => c.id === p.id) : list.some((a) => a.id === p.id && a.viewer === 'owner'))) ?? null;
+}
+
 /** The first card (the open agency, else a closed one). */
 export function pickPayoutAgency(me: MeLike): PayoutPick | null {
   return pickPayoutAgencies(me)[0] ?? null;

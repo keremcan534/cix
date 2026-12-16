@@ -541,6 +541,9 @@ const ROOM_AMOUNTS = {
   // Para çekme (withdraw.mjs, money audit Dec 2026): two people per payout; whoever started it (Ödemeye başla) can't mark
   // it paid. Only a super admin turns it off (superOff, live-settings.mjs), and turning it off asks twice.
   withdraw_two_person: { group: 'Para çekme sınırları', field: 'withdrawTwoPerson', label: 'Para çekmede iki kişili onay', default: 0, bounds: { min: 0, max: 1, step: 1, big: 1 }, superOff: true, unit: '', help: '1: para çekme talebini Ödemeye başla ile alan yetkili, aynı talebi Ödendi olarak işaretleyemez; havaleyi başka bir yetkili onaylar. 0: tek kişi başlatıp ödendi işaretleyebilir (tek kişilik ekip için). Yalnız Süper yönetici kapatabilir.', text: (a, b) => (b === '1' ? 'Para çekmede iki kişili onay açıldı.' : 'Para çekmede iki kişili onay kapatıldı: tek yetkili ödeyebilir.') },
+  // Payoneer ile ödeme (payoneer.mjs, owners 16 Dec 2026): staff send started withdrawals and approved agency payouts to
+  // the person's linked Payoneer account. Works only with the program's keys in .env (docs/PAYONEER.md); on asks twice.
+  payoneer_on: { group: 'Payoneer', field: 'payoneerOn', label: 'Payoneer ile ödeme', default: 0, bounds: { min: 0, max: 1, step: 1 }, unit: '', help: '1: yayıncılar uygulamada Payoneer hesabını bağlayıp Payoneer ile çekim isteyebilir; yetkililer başlatılmış çekimleri ve onaylı ajans ödemelerini panelden Payoneer ile gönderir, Payoneer ödeyince talep kendiliğinden ödendi olur. 0: Payoneer seçeneği görünmez, yeni gönderim yapılmaz (yoldaki gönderimler izlenmeye devam eder). Payoneer anahtarları yoksa çalışmaz. Eski uygulamalarda Payoneer seçeneği yoktur.', text: (a, b) => (b === '1' ? 'Payoneer ile ödeme açıldı.' : 'Payoneer ile ödeme kapatıldı.') },
   verify_monthly_usd: { group: 'Kimlik doğrulama', field: 'verifyMonthlyUsd', label: 'Aylık doğrulama bütçesi', default: 100, bounds: { min: 0, max: 100_000, step: 1 }, unit: ' USD', help: 'Bir ayda açılan doğrulamaların liste fiyatıyla en çok tutarı (kimlik 0,33 USD, yüz 0,15 USD). Dolunca o ay yeni doğrulama açılmaz. 0: yeni doğrulama kapalı (onaylanmış olanlar geçerli kalır).', text: (a, b) => (b === '0' ? 'Yeni doğrulamalar kapatıldı.' : `Aylık doğrulama bütçesi ${a} → ${b} USD.`) },
   // VIP yükseltme koruma dönemi (vip-month.mjs, owners 24 Nov 2026): an account that kept its VIP level but didn't move
   // up may put the month's evaluation off by `vip_extend_days` for `vip_extend_price` coins, in the last
@@ -903,6 +906,8 @@ export const CRITICAL = Object.freeze({
   diamond_spike_hour: 'up0',
   withdraw_two_person: 'down',
   verify_payout_required: 'down',
+  // Payoneer ile ödeme: turning it on lets staff send money out through Payoneer.
+  payoneer_on: 'up',
 });
 /** True when changing `key` from `before` to `after` (both in effect) needs a second staff member (CRITICAL). */
 export function isCritical(key, before, after) {

@@ -141,7 +141,7 @@ export type AdminWithdrawal = {
   id: number;
   diamonds: number;
   usd: number;
-  method: 'iban' | 'other';
+  method: 'iban' | 'other' | 'payoneer';
   holder: string;
   account: string;
   status: WithdrawalStatus;

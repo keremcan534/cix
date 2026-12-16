@@ -124,6 +124,11 @@ export const PANEL_ROUTES = new Set([
   'POST /api/admin/withdrawals/decide',
   // The numbers (counts, diamonds, USD, TL by status; Turkey days), Para çekme's cards.
   'GET /api/admin/withdrawals/summary',
+  // Payoneer ile ödeme (payoneer.mjs): the link and recent transfers; a started request or an approved agency payout
+  // sent to the person's Payoneer, its status asked, a transfer Payoneer hasn't paid cancelled.
+  'GET /api/admin/payoneer',
+  'POST /api/admin/withdrawals/payoneer',
+  'POST /api/admin/agency/payouts/payoneer',
   // Ödeme güvenliği (finance-guard.mjs): the breaker, account limits, reviews, the finance log and the history audit.
   'GET /api/admin/finance/guard',
   'POST /api/admin/finance/breaker',

@@ -292,6 +292,27 @@ export async function exportOf(c, uid) {
       at: x.created_at,
       decidedAt: x.decided_at,
     })),
+    // Payoneer ile ödeme (payoneer.mjs): my Payoneer links and the transfers sent to them.
+    payoneerLinks: many('SELECT env, payee_id, status, link_at, checked_at, created_at FROM payoneer_payees WHERE user_id = $1 ORDER BY created_at', (x) => ({
+      sandbox: x.env === 'sandbox',
+      payeeId: x.payee_id,
+      status: x.status,
+      linkedAt: x.link_at,
+      checkedAt: x.checked_at,
+      at: x.created_at,
+    })),
+    payoneerPayouts: many('SELECT kind, withdrawal_id, agency_payout_id, amount, currency, status, reason, sandbox, sent_at, done_at FROM payoneer_payouts WHERE user_id = $1 ORDER BY id', (x) => ({
+      kind: x.kind,
+      withdrawal: x.withdrawal_id === null ? null : num(x.withdrawal_id),
+      agencyPayout: x.agency_payout_id === null ? null : num(x.agency_payout_id),
+      amount: num(x.amount),
+      currency: x.currency,
+      status: x.status,
+      reason: x.reason ?? null,
+      sandbox: x.sandbox,
+      sentAt: x.sent_at,
+      doneAt: x.done_at,
+    })),
     // Yayıncı haftalık bonusu (host-bonus.mjs): the weeks I got one, and any taken back.
     hostBonuses: many('SELECT week_start::text AS week, earned, tier_from, bonus, created_at, reversed_at, reversed_amount, reverse_reason FROM host_bonuses WHERE user_id = $1 ORDER BY week_start', (x) => ({
       week: x.week,

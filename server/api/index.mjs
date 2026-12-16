@@ -171,6 +171,7 @@ import { TEST_DAILY, creditCoins, giftCoins, playCoinsToday, spendDiamonds, wall
 import { whatsappRoutes } from './whatsapp.mjs';
 import { closeLines, lineRoutes, openLine } from './live-line.mjs';
 import { withdrawRoutes } from './withdraw.mjs';
+import { RETURN_HTML as PAYONEER_RETURN_HTML, RETURN_PATH as PAYONEER_RETURN, payoneerRoutes, startPayoneerJobs } from './payoneer.mjs';
 import { financeGuardRoutes, startFinanceSweep } from './finance-guard.mjs';
 import { startVerifySweep, stopVerifySweep, verifyRoutes } from './verify.mjs';
 import { hostBonusRoutes, startHostBonus, stopHostBonus } from './host-bonus.mjs';
@@ -399,6 +400,7 @@ const routes = {
   ...taskRewardRoutes,
   ...roleGiftRoutes,
   ...withdrawRoutes,
+  ...payoneerRoutes,
   ...financeGuardRoutes,
   ...streamerPenaltyRoutes,
   ...verifyRoutes,
@@ -622,6 +624,13 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  // The page Payoneer sends a person back to after registering (payoneer.mjs): HTML, nothing in it read.
+  if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === PAYONEER_RETURN) {
+    if (!allow(`ip-store-page:${clientIp(req)}`, RATE_STORE_PAGES)) return void res.writeHead(429).end(JSON.stringify({ error: 'Çok fazla istek, biraz bekle' }));
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }).end(req.method === 'HEAD' ? undefined : PAYONEER_RETURN_HTML);
+    return;
+  }
+
   // A game provider's wallet calls name the provider in the path (game-providers.mjs); a payment provider's
   // webhooks, theirs (web-store-routes.mjs).
   const route =
@@ -783,6 +792,8 @@ startBossSweep();
 startRoomXpSweep();
 // Ajans işi (agency-admin.mjs runJobs): commissions, periods, levels, transfers; after the migrations.
 startAgencyJobs();
+// Payoneer ile ödeme (payoneer.mjs): open transfers and links not active yet, asked again every few minutes.
+startPayoneerJobs();
 startStaffSweep();
 // Bir mikrofonda tek kişi: older apps write their own mic (seat-settle.mjs).
 startSeatSettle();

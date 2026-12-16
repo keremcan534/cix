@@ -13,7 +13,9 @@ import { showAlert } from '@/lib/alert';
 import { liveRules, liveUsd as usd } from '@/lib/live/catalog-live';
 import { diamondValueTl } from '@/lib/coins-bank';
 import { liveMode, message } from '@/lib/live';
+import { linkPayoneer, usePayoneer } from '@/lib/live/payoneer';
 import { cancelWithdraw, liveWithdraw, loadBanks, sellToBank, useServerWithdrawals, type JetonBank, type ServerWithdrawal } from '@/lib/live/withdraw';
+import { payeeStatusText, payoneerReady } from '@/lib/payoneer-rules';
 import { blockedFeature } from '@/lib/remote-control';
 import { suggestedSell, suggestedWithdraw, withdrawLimits, withdrawPresets } from '@/lib/withdraw-form';
 import { checkWithdraw, formatIban, maskAccount, withdrawUsd, type WithdrawMethod } from '@/lib/withdraw-rules';
@@ -21,13 +23,15 @@ import { useApp } from '@/store';
 import { makeStyles, useTheme } from '@/theme';
 
 const fmt = (n: number) => n.toLocaleString('tr-TR');
-/** How the diamonds leave: a payout request (IBAN, other) or straight to a Coins Bank, who pays in TL. */
+/** How the diamonds leave: a payout request (IBAN, other, Payoneer) or straight to a Coins Bank, who pays in TL. */
 type Way = WithdrawMethod | 'jeton';
 const METHODS: [Way, string][] = [
   ['iban', 'IBAN'],
   ['jeton', 'Coins Bank'],
   ['other', 'Diğer'],
 ];
+/** Offered only while the server offers Payoneer (lib/live/payoneer). */
+const WITH_PAYONEER: [Way, string][] = [...METHODS, ['payoneer', 'Payoneer']];
 const tl = (v: number) => `${v.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} TL`;
 /** A USD amount as the server sends it ("$10.01"). */
 const money = (v: number) => `$${v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -55,8 +59,13 @@ export default function Withdraw() {
   const enough = diamonds >= minD;
   // Gelir → Coins Bank opens this screen with the Coins Bank way chosen (?yol=jeton).
   const { yol } = useLocalSearchParams<{ yol?: string }>();
-  const [way, setWay] = useState<Way>(live && yol === 'jeton' ? 'jeton' : 'iban');
+  const [chosen, setWay] = useState<Way>(live && yol === 'jeton' ? 'jeton' : 'iban');
+  // Payoneer: my link's state; switched off meanwhile (or never offered, an older server), the IBAN form is shown.
+  const pay = usePayoneer();
+  const way: Way = chosen === 'payoneer' && !pay.on ? 'iban' : chosen;
   const jeton = way === 'jeton';
+  const payoneer = way === 'payoneer';
+  const payReady = payoneerReady(pay);
   // Coins Bank: no payout limits (it is a sale), only the exchange minimum and the unlocked balance.
   const jetonMin = RULES.exchangeMinDiamonds;
   // A payout: never more than one request's limit or what is left of this week's. Coins Bank: the balance.
@@ -130,8 +139,9 @@ export default function Withdraw() {
     if (live) {
       if (busy || blockedFeature('withdraw')) return;
       if (pending) return showAlert('Bekleyen talebin var', 'Bekleyen talebin sonuçlanınca ya da onu iptal edince yenisini açabilirsin.');
+      if (payoneer && !payReady) return;
       // With the server's limits the amount is checked above; checkWithdraw then checks only the holder and the
-      // account (it gets an amount its compiled limits accept).
+      // account (it gets an amount its compiled limits accept). Payoneer has neither: the server takes them from my link.
       const err =
         amountError(n) ??
         checkWithdraw({
@@ -143,7 +153,7 @@ export default function Withdraw() {
         });
       if (err) return showAlert('Hata', err);
       setBusy(true);
-      liveWithdraw({ diamonds: n, method, holder: name, account: method === 'iban' ? formatIban(account) : account })
+      liveWithdraw({ diamonds: n, method, holder: payoneer ? '' : name, account: payoneer ? '' : method === 'iban' ? formatIban(account) : account })
         .then((w) => showAlert('Talep alındı', `${fmt(w.diamonds)} elmas (${money(w.usd)}) için talebin alındı. Ödeme yapılınca haber vereceğiz.`))
         .catch((e) => showAlert('Talep gönderilemedi', message(e)))
         .finally(() => setBusy(false));
@@ -153,6 +163,15 @@ export default function Withdraw() {
     const err = requestWithdraw(n, account);
     if (err) return showAlert('Hata', err);
     showAlert('Talep alındı', `${usd(n)} en geç 3 iş günü içinde hesabına yatırılacak. (Demo)`);
+  };
+
+  /** Opens Payoneer's page (a new account, or `existing`: one I already have); coming back, the state is asked again. */
+  const linkPay = (existing: boolean) => {
+    if (busy) return;
+    setBusy(true);
+    linkPayoneer(existing)
+      .catch((e) => showAlert('Payoneer bağlanamadı', message(e)))
+      .finally(() => setBusy(false));
   };
 
   const cancel = (w: ServerWithdrawal) =>
@@ -244,8 +263,8 @@ export default function Withdraw() {
         )}
 
         {live && (
-          <View style={{ flexDirection: 'row', gap: 8 }} accessibilityRole="radiogroup">
-            {METHODS.map(([k, l]) => (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }} accessibilityRole="radiogroup">
+            {(pay.on ? WITH_PAYONEER : METHODS).map(([k, l]) => (
               <Pressable key={k} style={[styles.chip, way === k && styles.chipOn]} onPress={() => setWay(k)} accessibilityRole="radio" accessibilityState={{ selected: way === k }}>
                 <Text style={[styles.chipText, way === k && styles.chipTextOn]}>{l}</Text>
               </Pressable>
@@ -276,13 +295,31 @@ export default function Withdraw() {
             )}
             <Text style={styles.dim}>Elmaslar hemen seçtiğin Coins Bank’a geçer. Karşılığını Coins Bank uygulama dışında sana öder; kayıt iki tarafta da görünür.</Text>
           </>
+        ) : payoneer ? (
+          // Payoneer: with an approved link only the amount; otherwise how to link it, and the link's state in words.
+          <>
+            {payReady ? (
+              <Text style={styles.dim}>Ödeme Payoneer hesabına USD olarak gönderilir.</Text>
+            ) : (
+              <Card style={{ gap: 8 }}>
+                <Text style={{ color: colors.text, fontWeight: '700' }}>Payoneer hesabını bağla</Text>
+                {payeeStatusText(pay.payee) && (
+                  <Text style={{ color: pay.payee?.status === 'pending' ? colors.gold : colors.red, fontWeight: '700' }}>{payeeStatusText(pay.payee)}</Text>
+                )}
+                <Text style={styles.dim}>Kazancını Payoneer hesabına USD olarak alabilirsin. Önce hesabını bağla; Payoneer onaylayınca buradan çekim talebi açarsın.</Text>
+                <Button small title="Payoneer hesabı aç ve bağla" icon="person-add-outline" disabled={busy} onPress={() => linkPay(false)} />
+                <Button small variant="tonal" title="Payoneer hesabım var, bağla" icon="link-outline" disabled={busy} onPress={() => linkPay(true)} />
+              </Card>
+            )}
+            {pay.sandbox && <Text style={styles.dim}>Payoneer deneme ortamı: gerçek para gönderilmez.</Text>}
+          </>
         ) : (
           <>
             <Text style={styles.label}>Hesap sahibi</Text>
             <TextInput value={name} onChangeText={setName} placeholder="Ad Soyad" placeholderTextColor={colors.textDim} style={styles.input} />
           </>
         )}
-        {jeton ? null : method === 'iban' ? (
+        {jeton || payoneer ? null : method === 'iban' ? (
           <>
             <Text style={styles.label}>IBAN</Text>
             <TextInput value={formatIban(account)} onChangeText={setAccount} autoCapitalize="characters" autoCorrect={false} style={styles.input} placeholder="Ülke kodu ile, ör. GB82 WEST 1234 …" placeholderTextColor={colors.textDim} />
@@ -294,13 +331,16 @@ export default function Withdraw() {
           </>
         )}
 
-        <Button
-          title={busy ? 'Gönderiliyor…' : jeton ? "Coins Bank'a aktar" : 'Çekim talebi oluştur'}
-          icon={jeton ? 'swap-horizontal' : 'cash'}
-          onPress={submit}
-          disabled={busy || (jeton ? !jetonOk || !bank : !enough)}
-        />
-        {live && !jeton && <Text style={styles.dim}>Talep açılınca elmaslar bakiyenden düşer. Ödeme yapılınca ya da talep reddedilirse haber verilir; reddedilen veya iptal edilen talebin elmasları geri gelir.</Text>}
+        {/* Payoneer without an approved link: the card above has the buttons. */}
+        {!(payoneer && !payReady) && (
+          <Button
+            title={busy ? 'Gönderiliyor…' : jeton ? "Coins Bank'a aktar" : 'Çekim talebi oluştur'}
+            icon={jeton ? 'swap-horizontal' : 'cash'}
+            onPress={submit}
+            disabled={busy || (jeton ? !jetonOk || !bank : !enough)}
+          />
+        )}
+        {live && !jeton && !(payoneer && !payReady) && <Text style={styles.dim}>Talep açılınca elmaslar bakiyenden düşer. Ödeme yapılınca ya da talep reddedilirse haber verilir; reddedilen veya iptal edilen talebin elmasları geri gelir.</Text>}
 
         {live
           ? server.list.length > 0 && (

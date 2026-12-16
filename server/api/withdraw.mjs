@@ -60,6 +60,7 @@ import { assertCashOut, cashOutOf } from './streamer-rule.mjs';
 import { assertAccountVerified, assertCashOutLimits, assertDailyCap, assertPayoutsOpen, cashedOutToday, limitsOf, notifyAdmins, reviewOf, reviewText } from './finance-guard.mjs';
 import { financeLog } from './finance-log.mjs';
 import { systemNotice } from './system-notices.mjs';
+import { assertNoOpenPayoneer, payoneerOfWithdrawals, payoneerState, readyPayee } from './payoneer.mjs';
 import { idName } from './verify.mjs';
 import { holderMatches } from './verify-rules.mjs';
 import { PLAY_MONEY, diamondState, everHadPlayMoney, spendDiamonds } from './wallet.mjs';
@@ -104,7 +105,7 @@ async function ibanOwner(c, userId, account) {
   return r.rows[0] ?? null;
 }
 
-const view = (w) => ({
+export const view = (w) => ({
   id: Number(w.id),
   diamonds: Number(w.diamonds),
   usd: Number(w.usd),
@@ -127,7 +128,7 @@ const view = (w) => ({
   decidedAt: w.decided_at,
 });
 
-async function admin(req) {
+export async function admin(req) {
   const u = await auth(req);
   if (u.role !== 'admin') throw new HttpError(403, 'Yönetici hesabı gerekli');
   return u;
@@ -148,7 +149,7 @@ const weekUsed = async (c, userId) =>
   );
 
 /** Locks the owner's account row, then the request, and returns the request (still pending or not). */
-async function lockRequest(c, id, owner = null) {
+export async function lockRequest(c, id, owner = null) {
   const pre = (await c.query('SELECT user_id FROM withdrawals WHERE id = $1', [id])).rows[0];
   if (!pre || (owner && pre.user_id !== owner)) throw new HttpError(404, 'Talep bulunamadı');
   await c.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [pre.user_id]);
@@ -172,7 +173,7 @@ export const banUntilText = (ban) => (ban.until ? `${new Date(ban.until).toLocal
  * Nobody decides their own payout (panel#7): a request of one of the app accounts the panel says are this staff
  * member's own (X-Panel-User appUsers) is refused; another staff member decides it.
  */
-function notOwnRequest(a, w) {
+export function notOwnRequest(a, w) {
   if (w.user_id === a.id) throw new HttpError(403, 'Kendi çekim talebine karar veremezsin');
   if (ownAccounts(a).includes(w.user_id))
     throw Object.assign(new HttpError(409, 'Bu çekim talebi panelde senin adına kayıtlı bir uygulama hesabının. Kendi talebine karar veremezsin; başka bir yetkili karar versin.'), {
@@ -194,7 +195,7 @@ const reviewCashOut = (w, cash) => {
 };
 
 /** Two people (Canlı ayarlar › withdraw_two_person): the one who started a request doesn't mark it paid. */
-const twoPersonOn = () => live().withdrawTwoPerson !== 0;
+export const twoPersonOn = () => live().withdrawTwoPerson !== 0;
 const SAME_ACTOR = 'Bu talebi sen ödemeye aldın; ödendi olarak başka bir yetkili işaretlesin (iki kişili onay). Parayı gönderdiysen dekontu ona ilet.';
 
 /** A Turkey day (YYYY-MM-DD) from the query, or `fallback`; a malformed one is a 400. */
@@ -216,7 +217,10 @@ export const withdrawRoutes = {
     const range = `Tek seferde en az ${fmt(rules.minDiamonds)}, en çok ${fmt(rules.maxDiamonds)} elmas çekilebilir`;
     const n = int(b.diamonds, WITHDRAW.minDiamonds, WITHDRAW.maxDiamonds);
     if (!n) throw new HttpError(400, range);
-    const { method, holder, account } = payoutDetails(b.method, b.details);
+    // Payoneer (payoneer.mjs): no details typed; the account is the person's linked Payoneer payee, set below once
+    // the ref is claimed (a retry replays), with the name Payoneer pays to.
+    const viaPayoneer = b.method === 'payoneer';
+    let { method, holder, account } = viaPayoneer ? { method: 'payoneer', holder: '', account: '' } : payoutDetails(b.method, b.details);
     // At the diamond's value in effect (Canlı ayarlar › diamonds_per_usd); the request keeps it (usd, per_usd).
     const perUsd = live().diamondsPerUsd;
     const usd = diamondValueUsd(n, perUsd);
@@ -242,7 +246,15 @@ export const withdrawRoutes = {
         throw new HttpError(409, `Bu hafta en çok ${fmt(rules.weeklyDiamonds)} elmas çekilebilir; kalan ${fmt(Math.max(0, rules.weeklyDiamonds - used))} elmas. Sınır Pazartesi 00:00'da yenilenir`);
       // The account's own block and limits, and the daily limit with today's Jeton Noktası sales (finance-guard.mjs).
       const lim = await assertCashOutLimits(c, u.id, n);
-      const match = holderMatches(holder, await idName(u.id, c));
+      const docName = await idName(u.id, c);
+      if (viaPayoneer) {
+        // Payoneer on and this person's link active (409 payoneer_not_ready otherwise); Payoneer checked who they are.
+        const payee = await readyPayee(c, u.id);
+        const name = String(docName || u.name || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+        holder = name.length >= 3 ? name : 'Payoneer hesabı';
+        account = `Payoneer · ${payee.payee_id}`;
+      }
+      const match = viaPayoneer ? null : holderMatches(holder, docName);
       const w = await c.query(
         'INSERT INTO withdrawals (user_id, diamonds, usd, per_usd, method, holder, account, play, ref, ip, holder_matches_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id',
         [u.id, n, usd, perUsd, method, holder, account, PLAY_MONEY, b.ref, ip, match],
@@ -267,7 +279,7 @@ export const withdrawRoutes = {
         category: 'withdrawal',
         ref: `withdraw:${w.id}`,
         title: 'Para çekme talebin alındı',
-        body: `${fmt(Number(w.diamonds))} elmas için çekim talebi açıldı. Ödeme hesabı: ${w.holder}, ${w.method === 'iban' ? 'IBAN ' : ''}${lastFour(w.account)}.${fresh ? ' Bu hesaba ilk kez ödeme isteniyor.' : ''} Bu talebi sen açmadıysan hemen Para Çek ekranından iptal et ve Destek'e yaz.`,
+        body: `${fmt(Number(w.diamonds))} elmas için çekim talebi açıldı. Ödeme hesabı: ${w.method === 'payoneer' ? 'Payoneer hesabın' : `${w.holder}, ${w.method === 'iban' ? 'IBAN ' : ''}${lastFour(w.account)}`}.${fresh ? ' Bu hesaba ilk kez ödeme isteniyor.' : ''} Bu talebi sen açmadıysan hemen Para Çek ekranından iptal et ve Destek'e yaz.`,
         data: { withdrawal: Number(w.id) },
         link: '/yayinci/cek',
       });
@@ -286,6 +298,8 @@ export const withdrawRoutes = {
       // dailyDiamonds / dayUsed (Ödeme güvenliği, new fields): today's limit of requests and Jeton Noktası sales together.
       rules: { ...rulesNow(), weekUsed: await weekUsed(db, u.id), dailyDiamonds: Math.min(live().withdrawDaily, (await limitsOf(db, u.id))?.daily ?? Number.MAX_SAFE_INTEGER), dayUsed: await cashedOutToday(db, u.id) },
       cashOut: await cashOutOf(db, u.id),
+      // Payoneer ile ödeme (payoneer.mjs, new field): whether it is offered and this person's link; older apps ignore it.
+      payoneer: await payoneerState(db, u.id),
     };
   },
 
@@ -380,6 +394,9 @@ export const withdrawRoutes = {
     // A started request keeps the rate fixed then (lockedUsdTry); its tlNow is at that rate, what staff send.
     const rate = live().payoutUsdTry;
     const twoPerson = twoPersonOn();
+    // Payoneer (payoneer.mjs): for requests to a linked Payoneer account, the link, the transfer and whether it can be
+    // sent now. While a transfer is on its way or done, Ödendi by hand is not offered (payable false; decide refuses it).
+    const pz = await payoneerOfWithdrawals(db, r.rows.filter((w) => w.method === 'payoneer'), a.id);
     return {
       playMoney,
       payUsdTry: rate,
@@ -399,7 +416,7 @@ export const withdrawRoutes = {
         // on payable, so it never asks for a transfer of a request that isn't locked.
         startable: w.status === 'pending' && !w.processing_at && !w.play && !playMoney,
         // payable is for the one asking: with the two-person rule, not the one who started it (otherStaff: why not).
-        payable: w.status === 'pending' && !!w.processing_at && !w.play && !playMoney && !(twoPerson && w.processing_by === a.id),
+        payable: w.status === 'pending' && !!w.processing_at && !w.play && !playMoney && !(twoPerson && w.processing_by === a.id) && !pz.get(Number(w.id))?.busy,
         otherStaff: w.status === 'pending' && !!w.processing_at && twoPerson && w.processing_by === a.id,
         processingAt: w.processing_at ?? null,
         // Güvenlik incelemesi (finance-guard.mjs): why the server held it, and who reviewed it. Start refuses one still
@@ -424,6 +441,8 @@ export const withdrawRoutes = {
         // Other accounts (8-digit IDs) with this IBAN, and from the same internet address.
         sameIban: flags.get(Number(w.id))?.sameIban ?? [],
         sameNetwork: flags.get(Number(w.id))?.sameNetwork ?? [],
+        // Only on requests to Payoneer: { payee, payout, sendable, why, deneme } (an older panel ignores it).
+        ...(w.method === 'payoneer' && { payoneer: pz.get(Number(w.id))?.view ?? null }),
       })),
     };
   },
@@ -561,6 +580,8 @@ export const withdrawRoutes = {
           extra: { code: 'processing_other' },
         });
       if (b.approve && twoPersonOn() && w.processing_by === a.id) throw Object.assign(new HttpError(409, SAME_ACTOR), { extra: { code: 'same_actor' } });
+      // A Payoneer transfer on its way (or one Payoneer paid): its answer decides, not a hand (payoneer.mjs).
+      await assertNoOpenPayoneer(c, 'withdrawal', id);
       if (b.approve) {
         // Ödeme güvenliği (finance-guard.mjs), again at the moment the money is confirmed sent.
         await assertPayoutsOpen(c);
@@ -579,38 +600,27 @@ export const withdrawRoutes = {
       if (b.approve && b.payUsdTry !== undefined && b.payUsdTry !== null && !shown(b.payUsdTry)) {
         throw Object.assign(new HttpError(409, 'Ödeme kuru değişti; yeni TL tutarını kontrol et'), { extra: { code: 'rate_changed', payUsdTry: rate, tl: payoutTl(Number(w.usd), rate) } });
       }
-      const done = (
-        await c.query('UPDATE withdrawals SET status = $2, note = $3, decided_by = $4, decided_at = now(), pay_usd_try = $5, pay_tl = $6 WHERE id = $1 RETURNING *', [
-          id,
-          status,
-          note,
-          a.id,
-          b.approve ? rate : null,
-          b.approve ? payoutTl(Number(w.usd), rate) : null,
-        ])
-      ).rows[0];
-      if (!b.approve) await giveBack(c, w, 'Para çekme talebi reddedildi', a.id);
-      // The finance panel books it as paid out (finance-sync.mjs), only once this decision commits.
-      else if (Number(done.pay_tl) > 0) await queueEvent(c, withdrawalPayout(done));
+      if (b.approve) return settleWithdrawal(c, w, { actor: a.id, panel: panelDetail(a), note, ip, rate });
+      const done = (await c.query('UPDATE withdrawals SET status = $2, note = $3, decided_by = $4, decided_at = now(), pay_usd_try = NULL, pay_tl = NULL WHERE id = $1 RETURNING *', [id, status, note, a.id])).rows[0];
+      await giveBack(c, w, 'Para çekme talebi reddedildi', a.id);
       await financeLog(c, {
         actor: a.id,
-        action: b.approve ? 'withdrawal.paid' : 'withdrawal.reject',
+        action: 'withdrawal.reject',
         target: `withdrawal:${id}`,
         before: { status: w.status, processing: !!w.processing_at },
-        after: { status, ...(b.approve && { payUsdTry: rate, payTl: Number(done.pay_tl) }) },
+        after: { status },
         detail: { user: w.user_id, diamonds: Number(w.diamonds), usd: Number(w.usd), note, startedBy: w.processing_by ?? null, ...panelDetail(a) },
         ip,
       });
       await audit(
         c,
         a.id,
-        b.approve ? 'withdrawal.paid' : 'withdrawal.reject',
+        'withdrawal.reject',
         w.user_id,
         {
           withdrawal: id,
           diamonds: Number(w.diamonds),
           usd: Number(w.usd),
-          ...(b.approve && { payUsdTry: rate, payTl: Number(done.pay_tl) }),
           note,
           before: { status: w.status, processing: !!w.processing_at, processingBy: w.processing_by ?? null },
           after: { status },
@@ -620,11 +630,64 @@ export const withdrawRoutes = {
       );
       return done;
     });
-    notify([w.user_id], {
-      title: b.approve ? 'Ödemen yapıldı' : 'Çekim talebin reddedildi',
-      body: b.approve ? `${fmt(Number(w.diamonds))} elmaslık çekim talebin ödendi` : `${fmt(Number(w.diamonds))} elmas hesabına geri döndü${note ? `: ${note}` : ''}`,
-      data: { type: 'withdrawal', id },
-    });
+    if (b.approve) tellPaid(w);
+    else notify([w.user_id], { title: 'Çekim talebin reddedildi', body: `${fmt(Number(w.diamonds))} elmas hesabına geri döndü${note ? `: ${note}` : ''}`, data: { type: 'withdrawal', id } });
     return { withdrawal: view(w) };
   },
 };
+
+/**
+ * Marks a started request paid inside the caller's transaction (the request locked): at `rate` (the one fixed when it
+ * was started), the TL written on it, the finance panel's payout queued, the finance log and the audit. Staff's Ödendi
+ * (decide) and a transfer Payoneer reports paid (payoneer.mjs, the staffer who sent it as actor) both end here.
+ * `extra` goes into both records. Returns the updated row; tell the owner (tellPaid) after the commit.
+ */
+export async function settleWithdrawal(c, w, { actor, panel = {}, note = '', ip = '', rate = rateOf(w), extra = {} }) {
+  const id = Number(w.id);
+  const done = (
+    await c.query("UPDATE withdrawals SET status = 'paid', note = $2, decided_by = $3, decided_at = now(), pay_usd_try = $4, pay_tl = $5 WHERE id = $1 RETURNING *", [
+      id,
+      note,
+      actor,
+      rate,
+      payoutTl(Number(w.usd), rate),
+    ])
+  ).rows[0];
+  // The finance panel books it as paid out (finance-sync.mjs), only once this decision commits.
+  if (Number(done.pay_tl) > 0) await queueEvent(c, withdrawalPayout(done));
+  const payTl = Number(done.pay_tl);
+  await financeLog(c, {
+    actor,
+    action: 'withdrawal.paid',
+    target: `withdrawal:${id}`,
+    before: { status: w.status, processing: !!w.processing_at },
+    after: { status: 'paid', payUsdTry: rate, payTl },
+    detail: { user: w.user_id, diamonds: Number(w.diamonds), usd: Number(w.usd), note, startedBy: w.processing_by ?? null, ...extra, ...panel },
+    ip,
+  });
+  await audit(
+    c,
+    actor,
+    'withdrawal.paid',
+    w.user_id,
+    {
+      withdrawal: id,
+      diamonds: Number(w.diamonds),
+      usd: Number(w.usd),
+      payUsdTry: rate,
+      payTl,
+      note,
+      before: { status: w.status, processing: !!w.processing_at, processingBy: w.processing_by ?? null },
+      after: { status: 'paid' },
+      ...extra,
+      ...panel,
+    },
+    ip,
+  );
+  return done;
+}
+
+/** Tells the owner their request was paid (after the commit). */
+export function tellPaid(w) {
+  notify([w.user_id], { title: 'Ödemen yapıldı', body: `${fmt(Number(w.diamonds))} elmaslık çekim talebin ödendi`, data: { type: 'withdrawal', id: Number(w.id) } });
+}
