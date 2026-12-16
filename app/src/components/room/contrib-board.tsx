@@ -16,7 +16,7 @@ import { Icon3D } from '@/components/Icon3D';
 import { Photo } from '@/components/photo';
 import { CONTRIB_PODIUM, CONTRIB_PODIUM_ART, CONTRIB_STAGE_ART, CONTRIB_WREATH_ART, CONTRIB_WREATH_SCALE } from '@/components/RoomArt';
 import { useSheetBottom } from '@/components/room/parts';
-import { FramedAvatar } from '@/components/ui';
+import { FramedAvatar, framedOverhang } from '@/components/ui';
 import { USERS, userById } from '@/data/mock';
 import { useCell, type ReadCell } from '@/lib/cell';
 import { sheetClosed } from '@/lib/closed-sheet';
@@ -338,6 +338,9 @@ function Face({ who, size, ring, wreath, spread }: { who: Person; size: number; 
   );
 }
 
+/** Air between a frame's ornament and the medal or crown kept off it (px). */
+const MEDAL_CLEAR = 2;
+
 /**
  * One of the first three: `face` the photo's size, `stand` how much of the podium picture is under it (from its
  * step's top surface down); without a picture a gradient step is drawn instead.
@@ -348,6 +351,13 @@ function PodiumSpot({ place, row, who, unit, face, stand, onPress }: { place: Po
   const p = PLACE[place];
   const wreath = CONTRIB_WREATH_ART[place];
   const medal = Math.round(face * 0.42);
+  // A worn frame reaching past the photo (a picture's hanging ornament or an animal's head at its foot, a crown on
+  // top) keeps its ornaments clear: the medal hangs under the frame's lowest point instead of on the photo's rim, the
+  // first place's crown sits over the frame's top (owners, 16 Dec 2026: "Rozet çerçevedeki hayvanın yüzünü kapatıyor").
+  // Without such a frame (a plain photo, the laurel, a ring, an empty place) the medal stays on the rim as designed.
+  const out = who && (who.frame || who.vip > 0) ? framedOverhang(who.frame, face) : { above: 0, below: 0 };
+  const medalTop = out.below > 0 ? face + out.below + MEDAL_CLEAR : face - medal / 2 + 2;
+  const crown = Math.round(face * 0.36);
   return (
     <Pressable
       onPress={onPress}
@@ -356,7 +366,7 @@ function PodiumSpot({ place, row, who, unit, face, stand, onPress }: { place: Po
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityLabel={row && who ? `${place}. ${who.name}, ${contribAmount(row.score)} puan` : `${place}. sıra boş`}
     >
-      {place === 1 && (who?.frame || (who && who.vip > 0) || !who) && <Icon3D name="crown" size={Math.round(face * 0.36)} style={s.crown} />}
+      {place === 1 && (who?.frame || (who && who.vip > 0) || !who) && <Icon3D name="crown" size={crown} style={[s.crown, out.above > 0 && { marginBottom: out.above + MEDAL_CLEAR }]} />}
       <View style={{ width: face, height: face }}>
         {who ? (
           <Face who={who} size={face} ring={p.ring} wreath={wreath} />
@@ -365,9 +375,9 @@ function PodiumSpot({ place, row, who, unit, face, stand, onPress }: { place: Po
             <Ionicons name="person-outline" size={Math.round(face * 0.36)} color={colors.textDim} />
           </View>
         )}
-        <Art name={p.art} size={medal} style={[s.medal, { bottom: -medal / 2 - 2, left: (face - medal) / 2 }]} />
+        <Art name={p.art} size={medal} style={[s.medal, { top: medalTop, left: (face - medal) / 2 }]} />
       </View>
-      <Text style={[s.spotName, { marginTop: medal / 2 + 4 }, !who && s.dim]} numberOfLines={1}>
+      <Text style={[s.spotName, { marginTop: medalTop + medal - face + 2 }, !who && s.dim]} numberOfLines={1}>
         {who ? (row?.uid === 'me' ? youLabel(who.name) : who.name) : 'Boş'}
       </Text>
       {stand === undefined && row && <Amount unit={unit} n={row.score} small />}
