@@ -72,9 +72,9 @@ VIP 1–10'un hazır ödülleri (her seviyenin çerçevesi, balonu ve giriş efe
 - **VIP seviyesi düşünce** (sahipler, 16 Aralık 2026): eşya Çantam'da kalır, ama VIP seviyesi yetmeyen eşya (mağazanın
   VIP eşyası, VIP seti) takılıysa çıkarılır, "VIP N gerekli" diye kilitli görünür ve takılamaz; başkaları da görmez.
   Seviye geri gelince yeniden takılır. Abonelik VIP 1 sayılır. Ayrıntı: [`SUNUCU.md`](SUNUCU.md) › VIP düşüşü.
-  Kural yalnız kişinin kendi VIP'iyle gelen eşyada (Çarşı'dan aldığı, VIP seviye ödülü): başkasının verdiği eşya
-  (Mağaza hediyesi, yetkili, etkinlik, görev, Cömertlik / Yankı ödülü) her seviyede takılır ("alıcının VIP olması
-  gerekmez" kuralı korunur).
+  Kural eşya nereden gelirse gelsin aynı (sahipler, 16 Aralık 2026): Mağaza hediyesi, yetkili, etkinlik ile gelen VIP
+  eşyası da satın alınan gibi seviyesi yetmeyince takılamaz. Hediye etmek yine serbest (alıcının VIP olması gerekmez),
+  yalnız takmak seviye ister.
 - **Kaldırma:** kaldırılan ödülü bundan sonra kimse almaz; verilmiş olanlar çantalarda kalır. Gerekirse tek tek
   **Hediye ve mağaza › Mağaza eşyaları (kişiye)** sayfasından geri alınır.
 - Panel her ödülün kaç kişiye verildiğini gösterir. Ekleme ve kaldırma uygulamanın denetim kaydına yazılır

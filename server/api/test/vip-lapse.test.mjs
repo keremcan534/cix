@@ -16,7 +16,7 @@ const ok = async (p, what = '') => {
   return j;
 };
 const vipPoints = async (level) => (await ok(call('GET', '/api/catalog?levels=1'), 'katalog')).levels.vip.levels.find((l) => l.level === level).points;
-/** An item of the person's own VIP (a VIP level's reward), or (`source` 'admin') one the staff gave. */
+/** An item of a VIP level's reward, or (`source` 'admin') one the staff gave. */
 const own = (u, sku, kind, source = 'level') =>
   q("INSERT INTO entitlements (user_id, sku, kind, price, source, origin, ref) VALUES ($1, $2, $3, 0, $4, $5, $6)", [
     u.user.id,
@@ -138,14 +138,21 @@ describe('VIP düşüşü: ayrıcalıklar kalkar', () => {
     await ok(call('POST', '/api/admin/shop/update', { id: 'fr-crown-silver', minVip: 2 }, admin.session), 'geri al');
   });
 
-  test('başkasının verdiği VIP eşyası (yetkili, hediye) seviyeden bağımsız takılır ve düşüşte kalır', async () => {
+  test('başkasının verdiği VIP eşyası (yetkili, hediye) da seviyeye bağlı: takılamaz, düşüşte çıkar, seviye gelince takılır', async () => {
     const u = await signUp('Hediye Alan');
     await own(u, 'fr-gold', 'frame', 'admin');
-    await ok(equip(u, 'frame', 'fr-gold'), 'VIP’siz takar');
+    const [st, j] = await equip(u, 'frame', 'fr-gold');
+    assert.deepEqual([st, j.code], [403, 'vip_required'], 'VIP’siz takamaz (VIP 4 eşyası)');
+    assert.ok((await economy(u)).items.some((x) => x.sku === 'fr-gold'), 'Çantam’da durur');
+    await q('UPDATE users SET svip_xp = $2 WHERE id = $1', [u.user.id, await vipPoints(4)]);
+    await ok(equip(u, 'frame', 'fr-gold'), 'seviyeyle takar');
     assert.equal((await looksOf(viewer, u)).frame, 'fr-gold');
-    assert.equal((await economy(u)).equipped.frame, 'fr-gold');
+    // The level goes (a refund, say): the sweep takes it off and others no longer see it.
+    await q('UPDATE users SET svip_xp = 0 WHERE id = $1', [u.user.id]);
+    assert.equal((await looksOf(viewer, u)).frame ?? null, null, 'başkaları görmez');
     await sweep();
-    assert.equal((await worn(u)).frame, 'fr-gold', 'süpürme dokunmaz');
+    assert.equal((await worn(u)).frame ?? null, null, 'süpürme çıkarır');
+    assert.ok((await economy(u)).items.some((x) => x.sku === 'fr-gold'), 'yine Çantam’da');
   });
 
   test('süpürmeyi yalnız yönetici çalıştırır', async () => {

@@ -5,7 +5,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { BAG_TABS, eventRewardText, parseBag, sourceText, taskItemNames, termText, vipOwnItem, wearNeed, wornAtLevel } from '@/lib/bag-core';
+import { BAG_TABS, eventRewardText, parseBag, sourceText, taskItemNames, termText, wearNeed, wornAtLevel } from '@/lib/bag-core';
 
 const DAY = 86_400_000;
 const NOW = Date.parse('2026-11-17T12:00:00.000Z');
@@ -100,10 +100,4 @@ describe('Çantam', () => {
     assert.deepEqual(eq, { frame: 'fr-gold', bubble: 'bb-gold', entry: 'en-x' }, 'kayıtlı seçim değişmez');
   });
 
-  test('kilit yalnız kendi VIP’imle gelen eşyada: Çarşı ve VIP ödülü; hediye, yetkili, etkinlik ve Cömertlik ödülü serbest', () => {
-    assert.equal(vipOwnItem({ source: 'shop' }), true);
-    assert.equal(vipOwnItem({ source: 'level', origin: 'VIP 5' }), true);
-    assert.equal(vipOwnItem({ source: 'level', origin: 'Cömertlik 12' }), false);
-    for (const source of ['gift', 'admin', 'event', 'task'] as const) assert.equal(vipOwnItem({ source }), false, source);
-  });
 });

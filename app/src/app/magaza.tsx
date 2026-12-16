@@ -43,7 +43,7 @@ const TABS: { kind: Tab; label: string; emoji: string }[] = [{ kind: 'season', l
 const sheetKind = (k: string) => k === 'frame' || k === 'wave';
 
 export default function StoreScreen() {
-  const { coins, inventory, equipped, buyCosmetic, equip, packUnlocked, buyEmojiPack, vipLevel, settings, me, blocked, givenWear } = useApp();
+  const { coins, inventory, equipped, buyCosmetic, equip, packUnlocked, buyEmojiPack, vipLevel, settings, me, blocked } = useApp();
   // Mağaza hediyesi: a profile's or a room card's "Mağazadan hediye et" opens the shop with that person picked
   // (`?hediye=<id>`); each card's small 🎁 opens the gift sheet (components/shop-gift-sheet).
   const { hediye } = useLocalSearchParams<{ hediye?: string }>();
@@ -111,7 +111,7 @@ export default function StoreScreen() {
   const cta = (c: Cosmetic, onLock?: () => void) => {
     const isEquipped = equipped[c.kind] === c.id;
     // Mine, but past my VIP level now (it dropped): locked, as Çantam shows it (server/api/vip-lapse.mjs).
-    if (inventory.has(c.id) && !isEquipped && !givenWear.has(c.id) && wearNeed(c.minVip, vipLevel))
+    if (inventory.has(c.id) && !isEquipped && wearNeed(c.minVip, vipLevel))
       return (
         <PressableScale hitSlop={7} onPress={() => router.push('/vip')}>
           <GlossButton label={`VIP ${c.minVip}`} tone="locked" small icon={<Ionicons name="lock-closed" size={12} color={t.dark ? '#C7D2E5' : t.colors.textDim} />} />

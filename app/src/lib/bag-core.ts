@@ -43,12 +43,6 @@ export const sourceText = (x: Pick<BagItem, 'source' | 'origin'>) => (x.origin &
 export const wearNeed = (minVip: number | undefined, myVip: number) => (minVip && minVip > 0 && myVip < minVip ? minVip : 0);
 
 /**
- * Whether the item came with my own VIP (bought in Çarşı, a VIP level's reward), so it is worn at its VIP level only
- * (server vip-lapse.mjs VIP_OWN). One someone else gave (a gift, staff, an event, a task) is worn at any level.
- */
-export const vipOwnItem = (x: Pick<BagItem, 'source' | 'origin'>) => x.source === 'shop' || (x.source === 'level' && !!x.origin?.startsWith('VIP '));
-
-/**
  * What I wear as my phone shows it: a VIP item past my VIP level now left out (the server took it off). The same
  * object when nothing is left out; the stored choice isn't changed, so a level read late doesn't lose it.
  */

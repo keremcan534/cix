@@ -7,8 +7,8 @@
 // - VIP eşyaları: a worn item whose VIP level (its own minVip and at least the level Seviye ayarları open `vip_store`
 //   at, levels.mjs vipItemNeed) is above the person's VIP level now comes off. It stays in Çantam (owned as before) and
 //   can be worn again once the level is back. POST /api/shop/equip refuses it meanwhile (403 vip_required) and what
-//   others see (economy.mjs looksOf) leaves it out, so a sweep not run yet shows nothing either. Only what their own VIP
-//   opened (bought, a VIP level's reward: VIP_OWN); an item someone else gave them is worn at any level.
+//   others see (economy.mjs looksOf) leaves it out, so a sweep not run yet shows nothing either. However it came (bought,
+//   a Mağaza hediyesi, staff, an event: owners 16 Dec 2026): giving one needs no VIP, wearing it does.
 // The VIP level is vipLevelNow everywhere here: the purchase points' level, and VIP 1 while an Abonelik runs (the app's
 // rule, app/src/store.tsx vipLevel).
 // - VIP seti (vip-set.mjs, owners 16 Dec 2026): a new VIP level puts its set item on in each of its slots (frame, chat
@@ -31,25 +31,8 @@ export function wearNeed(sku) {
   const item = shopItem(sku) ?? (typeof sku === 'string' ? SHOP.get(sku) : undefined);
   return item ? vipItemNeed('vip_store', item.minVip) : 0;
 }
-/**
- * The grants that come with the person's own VIP: bought by them (an old app's purchase too) or a VIP level's reward.
- * An item someone else gave (a Mağaza hediyesi: "alıcının VIP olması gerekmez", staff, an event, a task, a role, a
- * Cömertlik / Yankı reward) is worn whatever their level: the level gate is for what their own VIP opened.
- */
-export const VIP_OWN = (a = 'e') => `(${a}.source IN ('buy', 'bridge', 'migrate') OR (${a}.source = 'level' AND ${a}.origin LIKE 'VIP %'))`;
-const LIVE_GRANT = (a = 'e') => `${a}.revoked_at IS NULL AND ${a}.starts_at <= now() AND (${a}.ends_at IS NULL OR ${a}.ends_at > now())`;
-/** The skus `uid` wears whatever the level (a live grant not of their own VIP; VIP_OWN). */
-export async function givenSkus(q, uid, skus = null) {
-  const r = await q.query(
-    `SELECT DISTINCT e.sku FROM entitlements e WHERE e.user_id = $1 AND ${LIVE_GRANT()} AND NOT ${VIP_OWN()} AND ($2::text[] IS NULL OR e.sku = ANY($2::text[]))`,
-    [uid, skus],
-  );
-  return new Set(r.rows.map((x) => x.sku));
-}
-/** A grant row (source, origin) of the person's own VIP (VIP_OWN, in JS). */
-export const vipOwnGrant = (x) => ['buy', 'bridge', 'migrate'].includes(x.source) || (x.source === 'level' && typeof x.origin === 'string' && x.origin.startsWith('VIP '));
-/** Whether `u` may wear `sku` by VIP level (`given`: someone else gave it, so any level). */
-export const mayWearVip = (u, sku, given = false, now = Date.now()) => given || vipLevelNow(u, now) >= wearNeed(sku);
+/** Whether `u` may wear `sku` by VIP level now. */
+export const mayWearVip = (u, sku, now = Date.now()) => vipLevelNow(u, now) >= wearNeed(sku);
 
 /** A password lock needs a Lv.4 room (app data/catalog LOCK_MIN_LEVEL) or the `room_password` right (VIP, Rütbe). */
 export const LOCK_MIN_LEVEL = 4;
@@ -145,11 +128,9 @@ export async function squareVip(uid, q = db) {
   if (!u) return { off: [], unlocked: [], on: [] };
   const level = vipLevelNow(u);
   const off = [];
-  const over = SLOTS.map((slot) => u.equipped?.[slot]).filter((sku) => typeof sku === 'string' && wearNeed(sku) > level);
-  const given = over.length ? await givenSkus(q, uid, over) : new Set();
   for (const slot of SLOTS) {
     const sku = u.equipped?.[slot];
-    if (typeof sku !== 'string' || wearNeed(sku) <= level || given.has(sku)) continue;
+    if (typeof sku !== 'string' || wearNeed(sku) <= level) continue;
     // Only while it is still the one worn (the person may have changed it meanwhile).
     const r = await q.query('UPDATE users SET equipped = equipped - $2::text WHERE id = $1 AND equipped ->> $2::text = $3', [uid, slot, sku]);
     if (r.rowCount) off.push({ slot, sku, need: wearNeed(sku) });

@@ -129,7 +129,7 @@ describe('Mağaza hediyesi', () => {
     assert.equal((await rows(c)).length + (await rows(b)).length + (await rows(gone)).length + (await rows(a)).length, 0);
   });
 
-  test('VIP: mağazada VIP ile açılan eşyayı yalnız o seviyedeki gönderen hediye eder; alıcının VIP olması gerekmez', async () => {
+  test('VIP: mağazada VIP ile açılan eşyayı yalnız o seviyedeki gönderen hediye eder; alıcının VIP olması gerekmez, takmak için gerekir', async () => {
     const a = await person('VIP Değil', 20_000);
     const b = await person('Sıradan Alıcı');
     const [st, j] = await gift(a, b, 'fr-crown-silver', 4000, 30);
@@ -141,8 +141,12 @@ describe('Mağaza hediyesi', () => {
     await q('UPDATE users SET svip_xp = 0 WHERE id = $1', [b.user.id]);
     await q('UPDATE users SET svip_xp = $2 WHERE id = $1', [a.user.id, SVIP_XP[9]]);
     await ok(gift(a, b, 'fr-crown-silver', 4000, 30), 'VIP gönderen');
-    // Usable for them as it is: they wear it with no VIP level.
-    await ok(call('POST', '/api/shop/equip', { slot: 'frame', sku: 'fr-crown-silver' }, b.session), 'takar');
+    // Theirs in Çantam, but worn only at its VIP level, as if bought (vip-lapse.mjs, owners 16 Dec 2026).
+    const [st2, j2] = await call('POST', '/api/shop/equip', { slot: 'frame', sku: 'fr-crown-silver' }, b.session);
+    assert.deepEqual([st2, j2.code], [403, 'vip_required']);
+    assert.ok((await rows(b)).length, 'Çantam’da durur');
+    await q('UPDATE users SET svip_xp = $2 WHERE id = $1', [b.user.id, SVIP_XP[9]]);
+    await ok(call('POST', '/api/shop/equip', { slot: 'frame', sku: 'fr-crown-silver' }, b.session), 'seviye gelince takar');
   });
 
   test('kalıcı eşya alıcıda zaten varsa "owned"; aynı ref tek hediye (replay)', async () => {

@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 import { Appearance as SystemAppearance, AppState as PhoneApp, useColorScheme } from 'react-native';
 
 import { agencyByCode, type AgencyRole } from '@/data/agency';
-import { vipOwnItem, wornAtLevel, type BagItem } from '@/lib/bag-core';
+import { wornAtLevel, type BagItem } from '@/lib/bag-core';
 import { COSMETIC_KINDS, FREE_PACK_IDS, cosmeticById, ROOM_THEMES, ROOM_TYPES, type CosmeticKind, type RoomTheme, type RoomType, type TicketCategory } from '@/data/catalog';
 import {
   CHECKIN_REWARDS,
@@ -190,8 +190,6 @@ type AppState = {
   /** A read of Çantam (GET /api/economy items, at the server's time `at`): new items join, and the sticker packs and
    * mic effects I own become what the server lists (lib/owned-extras). */
   takeServerItems: (items: { sku: string; kind: string; until: number | null; source?: BagItem['source']; origin?: string }[], at?: number, readStarted?: number) => void;
-  /** Items someone else gave me (Çantam's last read): worn whatever my VIP level (server vip-lapse.mjs VIP_OWN). */
-  givenWear: Set<string>;
   /** Bought sticker pack ids (persisted under the old name, so earlier purchases carry over). */
   emojiPacks: Set<string>;
   /** Owned, free, or opened by the user's VIP level. */
@@ -544,7 +542,6 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
 
   const [inventory, setInventory] = useState<Set<string>>(new Set(s.inventory));
   const [equipped, setEquipped] = useState<Partial<Record<CosmeticKind, string>>>(s.equipped ?? {});
-  const [givenWear, setGivenWear] = useState<Set<string>>(() => new Set());
   const [emojiPacks, setEmojiPacks] = useState<Set<string>>(new Set([...FREE_PACK_IDS, ...(s.emojiPacks ?? [])]));
   const [recentEmojis, setRecentEmojis] = useState<string[]>(s.recentEmojis ?? []);
 
@@ -944,7 +941,7 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
   useEffect(() => bindWallet({ apply: applyServer, locks: applyLocks }));
 
   // A VIP item past my VIP level now isn't shown as worn (the server took it off: server/api/vip-lapse.mjs).
-  const wornNow = useMemo(() => wornAtLevel(equipped, (sku) => (givenWear.has(sku) ? undefined : cosmeticById(sku)?.minVip), vipLevel), [equipped, vipLevel, givenWear]);
+  const wornNow = useMemo(() => wornAtLevel(equipped, (sku) => cosmeticById(sku)?.minVip, vipLevel), [equipped, vipLevel]);
   const value: AppState = {
     loggedIn,
     me,
@@ -987,7 +984,6 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
 
     inventory,
     equipped: wornNow,
-    givenWear,
     buyCosmetic: (id, days) => {
       // As Yönetim › Mağaza has it (its name, price, days, VIP level; the team's own items too), else compiled.
       const listed = cosmeticById(id);
@@ -1027,8 +1023,6 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
     takeServerItems: (items, at = Date.now(), readStarted) => {
       // The kinds this list holds (sticker packs, mic effects and ranks have their own).
       const kinds = new Set<string>(COSMETIC_KINDS.map((k) => k.kind));
-      const given = new Set(items.filter((x) => x.source && !vipOwnItem({ source: x.source, origin: x.origin })).map((x) => x.sku));
-      if (!sameSet(givenWear, given)) setGivenWear(given);
       const add = items.filter((x) => kinds.has(x.kind) && !inventory.has(x.sku)).map((x) => x.sku);
       if (add.length) setInventory((s) => new Set([...s, ...add]));
       // Sticker packs and mic effects: what the server lists, never this phone's own purchase flags (a staff grant
