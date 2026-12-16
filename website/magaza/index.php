@@ -2,7 +2,7 @@
 // SimilarClub web mağazası at similarclub.online/magaza (docs/WEB_MAGAZA.md › Adres in the app's repository).
 //
 // This file and the .htaccess next to it are the whole bridge: .htaccess hands every request under /magaza to this
-// file, which passes it on as it is to the store on our server (https://130-61-230-94.sslip.io/magaza/...) and sends
+// file, which passes it on as it is to the store on our server (https://api.similarclub.online/magaza/...) and sends
 // the answer back as it is: its status, cookies, redirects and security headers. For the browser everything stays on
 // similarclub.online, so the store's sign-in cookie, its Content-Security-Policy and its origin check work as on any
 // page of the site (iPhone Safari included).
@@ -18,7 +18,7 @@ declare(strict_types=1);
 // A PHP notice printed into a page would break its headers: errors go to the error log only.
 ini_set('display_errors', '0');
 
-const STORE_SERVER = 'https://130-61-230-94.sslip.io';
+const STORE_SERVER = 'https://api.similarclub.online';
 const SITE_HOST = 'similarclub.online';
 const ROOT = '/magaza';
 const MAX_BODY = 65536;
