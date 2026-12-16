@@ -98,7 +98,8 @@ describe('Oda mesaj çevirisi', () => {
     }
     assert.equal((await tr(u, ''))[0], 400);
     assert.equal((await tr(u, 'x'.repeat(501)))[0], 400);
-    assert.equal((await call('POST', '/api/translate', { text: 'Hi', place: 'family', opId: `tr-${rnd(8)}` }, u.session))[0], 400, 'aile sohbeti Aile sistemiyle');
+    assert.equal((await call('POST', '/api/translate', { text: 'Hi', place: 'family', opId: `tr-${rnd(8)}` }, u.session))[0], 400, 'aile çevirisi metni değil mesajın kimliğini alır (rank-family.test.mjs)');
+    assert.equal((await call('POST', '/api/translate', { text: 'Hi', place: 'dm', opId: `tr-${rnd(8)}` }, u.session))[0], 400, 'bilinmeyen yer');
     assert.equal((await call('POST', '/api/translate', { text: 'Hi', place: 'room', opId: 'x' }, u.session))[0], 400);
 
     await setRule((r) => (r.tiers[2].quota = 2));

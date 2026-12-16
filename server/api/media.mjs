@@ -1,7 +1,7 @@
 // Photo and video uploads go straight from the phone to S3-compatible storage (Cloudflare R2, Backblaze B2,
 // AWS S3…); the API only hands out a short-lived signed address, so big files never pass through it.
 //
-//   POST /api/media/upload-url { kind: 'avatar' | 'cover' | 'moment' | 'dm' | 'album' | 'voice' | 'private' | 'notice' | 'evidence' | 'music' | 'ticket' | 'roombg' | 'roomcover' | 'roombgart' | 'eventcover' | 'gifticon' | 'giftvideo' | 'giftsource' | 'stickerart' | 'shopframe' | 'markart' | 'intro' | 'dancemusic', contentType, size } → { uploadUrl, headers, publicUrl, expiresIn }
+//   POST /api/media/upload-url { kind: 'avatar' | 'cover' | 'moment' | 'dm' | 'album' | 'voice' | 'private' | 'notice' | 'evidence' | 'music' | 'ticket' | 'roombg' | 'roomcover' | 'roombgart' | 'eventcover' | 'gifticon' | 'giftvideo' | 'giftsource' | 'stickerart' | 'shopframe' | 'markart' | 'intro' | 'dancemusic' | 'animsrc', contentType, size } → { uploadUrl, headers, publicUrl, expiresIn }
 //
 // The app PUTs the file to uploadUrl with exactly `headers` (type and size are signed, so a different file
 // is refused by the storage), then saves publicUrl (e.g. PATCH /api/me { avatarUrl }).
@@ -34,7 +34,7 @@ import { rankStep } from './family-rules.mjs';
 import { familyRulesOf } from './live-registry.mjs';
 import { live } from './live-settings.mjs';
 
-const TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov', 'application/x-svga': 'svga', 'application/json': 'json' };
+const TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov', 'image/gif': 'gif', 'application/x-svga': 'svga', 'application/json': 'json' };
 // What phones call the usual music files (the app names a file's type from its ending when the phone doesn't).
 const AUDIO = { 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/m4a': 'm4a', 'audio/aac': 'aac', 'audio/ogg': 'ogg', 'audio/flac': 'flac', 'audio/wav': 'wav', 'audio/x-wav': 'wav' };
 const KINDS = {
@@ -100,6 +100,11 @@ const KINDS = {
   intro: { types: ['image/jpeg', 'image/png', 'image/webp'], max: 5 * 1024 * 1024, admin: true },
   // Dans Pisti (dance.mjs), admins only: a ready-made track for the rooms' floors (music the company may play in public).
   dancemusic: { types: Object.keys(AUDIO), max: 20 * 1024 * 1024, admin: true },
+  // Rütbe hareketli görselleri (anim-media.mjs): a short video or GIF the server turns into a small animated WebP (a
+  // profile photo, a room's cover), for people whose Rütbe gives one of them now. Only the way in: the server reads it
+  // back, checks its bytes, converts it and deletes it. What it makes is stored as 'animavatar' / 'animcover', which no
+  // phone may upload.
+  animsrc: { types: ['video/mp4', 'video/quicktime', 'video/webm', 'image/gif'], max: 40 * 1024 * 1024, may: mayAnimate, refused: 'Hareketli görsel rütbe ayrıcalığıdır: Rütbe Ayrıcalıklarım’dan bakabilirsin' },
 };
 /** The largest file of a kind, in bytes; of one type of it when that type has its own (custom-gifts.mjs shows them). */
 export const kindMax = (kind, type) => KINDS[kind]?.typeMax?.[type] ?? KINDS[kind]?.max ?? 0;
@@ -125,6 +130,14 @@ async function albumStreamer(uid) {
     [uid],
   );
   return r.rowCount > 0;
+}
+
+/** Whether `uid`'s Rütbe gives them an animated profile photo or room cover now (rank-privileges.mjs; imported here
+ *  when asked, as that module reads this one's neighbours). */
+async function mayAnimate(uid) {
+  const { privilegeOf } = await import('./rank-privileges.mjs');
+  for (const key of ['RANK_ANIMATED_AVATAR', 'RANK_DYNAMIC_ROOM_COVER']) if ((await privilegeOf(db, uid, key)).available) return true;
+  return false;
 }
 
 /** Whether `uid` has an open room of their own (an owner's own background, room-decor.mjs). */
@@ -201,7 +214,7 @@ const signed = (method, key, query = {}) =>
     expires: 60,
     query,
   });
-const FILE_KEY = /^(avatar|cover|moment|dm|album|voice|private|notice|evidence|music|ticket|roombg|roomcover|roombgart|eventcover|familycover|familychat|familyvoice|gifticon|giftvideo|giftsource|stickerart|shopframe|markart|intro|dancemusic)\/[0-9a-f-]{36}\/[A-Za-z0-9._-]{1,80}$/;
+const FILE_KEY = /^(avatar|cover|moment|dm|album|voice|private|notice|evidence|music|ticket|roombg|roomcover|roombgart|eventcover|familycover|familychat|familyvoice|gifticon|giftvideo|giftsource|stickerart|shopframe|markart|intro|dancemusic|animsrc|animavatar|animcover)\/[0-9a-f-]{36}\/[A-Za-z0-9._-]{1,80}$/;
 
 /** The storage key of one of our files from its public address (kind/<uploader>/<name>), else null. With
  *  `owner`, only a file that person uploaded. */
@@ -335,7 +348,7 @@ export async function writeStored(key, body, type) {
 }
 
 /** What a stored file is sent as: by its ending (which the upload route chose), never by what its uploader said. */
-const SENT_AS = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', heic: 'image/heic', mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', ogg: 'audio/ogg', flac: 'audio/flac', wav: 'audio/wav', json: 'application/json' };
+const SENT_AS = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', heic: 'image/heic', mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', gif: 'image/gif', mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', ogg: 'audio/ogg', flac: 'audio/flac', wav: 'audio/wav', json: 'application/json' };
 
 /** Passes on exactly `n` bytes; more or fewer is an error, so an answer never holds other bytes than it announced. */
 const exactly = (n) => {
@@ -431,6 +444,10 @@ async function deleteKeys(keys) {
     // A room's own background and its card picture stay while they are in use (room-decor.mjs clears the row first).
     if (key.startsWith('roombg/') && (await db.query('SELECT 1 FROM room_decor WHERE position($1 in custom_url) > 0 LIMIT 1', [key])).rowCount) continue;
     if (key.startsWith('roomcover/') && (await db.query('SELECT 1 FROM rooms WHERE position($1 in cover_url) > 0 LIMIT 1', [key])).rowCount) continue;
+    // Rütbe hareketli görselleri (rank-media.mjs, room-decor.mjs): kept while a profile or a room holds them.
+    // (Their own partial indexes find the address.)
+    if (key.startsWith('animavatar/') && (await db.query('SELECT 1 FROM users WHERE avatar_anim_url = $1 LIMIT 1', [storedUrl(key)])).rowCount) continue;
+    if (key.startsWith('animcover/') && (await db.query('SELECT 1 FROM rooms WHERE cover_anim_url = $1 LIMIT 1', [storedUrl(key)])).rowCount) continue;
     // A gift's icon, video, source or refused video's preview stays while a gift that isn't deleted holds it
     // (custom-gifts.mjs clears it first). concat_ws skips the empty ones: an app's own gift changed by staff may have
     // no icon of its own, and a plain || would make the whole text null.
@@ -518,7 +535,7 @@ export function removeFiles(urls, owner) {
 export function removeUserFiles(uid) {
   if (!storageOn() || !/^[0-9a-f-]{36}$/.test(String(uid))) return;
   later('storage erase failed', async () => {
-    for (const kind of ['avatar', 'cover', 'moment', 'dm', 'album', 'voice', 'private', 'music', 'ticket', 'roombg', 'roomcover', 'eventcover', 'familychat', 'familyvoice']) await deleteKeys(await listKeys(`${kind}/${uid}/`));
+    for (const kind of ['avatar', 'cover', 'moment', 'dm', 'album', 'voice', 'private', 'music', 'ticket', 'roombg', 'roomcover', 'eventcover', 'familychat', 'familyvoice', 'animsrc', 'animavatar', 'animcover']) await deleteKeys(await listKeys(`${kind}/${uid}/`));
   });
 }
 

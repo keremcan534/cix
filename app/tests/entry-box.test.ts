@@ -84,7 +84,7 @@ describe('Kişi kartı giriş kutusu: ne gösterir', () => {
 
   test('yalnız binek ya da rütbe de girişte görünür, kutuda da', () => {
     assert.deepEqual(entryBoxShow(entryPlanOf({ ride: 'rd-sport', vipLevel: 0 }), PLAIN), { kind: 'banner', still: false });
-    assert.equal(entryPlanOf({ noble: 2, vipLevel: 0 })?.fx, 'vip');
+    assert.equal(entryPlanOf({ noble: 2, vipLevel: 0 })?.fx, 'rutbe2', 'rütbenin kendi bandı');
     assert.deepEqual(entryBoxShow(entryPlanOf({ noble: 2, vipLevel: 0 }), PLAIN), { kind: 'banner', still: false });
   });
 });

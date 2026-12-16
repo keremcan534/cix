@@ -6,8 +6,11 @@
 //   POST /api/rooms/decor/pick   { room, pick: 'custom' | sku } → { room, decor }  what the owner has: their picture, a paid one
 //   POST /api/rooms/decor/buy    { room, sku, price, days?, bgs?, ref } → { user, replay, room, decor }   (owner; a paid background)
 //   POST /api/rooms/decor/custom { room, url, price?, ref? }   → { user?, replay?, charged, room, decor }   (owner)
+//   POST /api/rooms/decor/custom/rank { room, url }            → { replay, room, decor }         (owner; Rütbe: özel oda arka planı)
 //   POST /api/rooms/decor/custom/remove { room }               → { room, decor }                 (owner)
 //   POST /api/rooms/cover        { room, url | null }          → { room }                        (owner or Süper Yönetici)
+//   POST /api/rooms/cover/animated { room, url }               → { room, decor, replay }         (owner; Rütbe: dinamik oda kapağı)
+//   POST /api/rooms/cover/animated/remove { room }             → { room, decor, removed }        (owner)
 //   GET  /api/admin/rooms/background?room=                     (staff) → { room, owner, url, until }
 //   POST /api/admin/rooms/background/remove { room, reason }   (staff) → { removed }
 //   POST /api/admin/rooms/cover/remove      { room, reason }   (staff) → { removed }
@@ -34,13 +37,29 @@
 // room's cover. Every change tells the phones in the room to read it again (live.mjs announceRoom).
 // What was paid for belongs to the owner, not to one room (room_decor): it follows them into a room they open again.
 // There is no automatic check of what a picture shows: people report the room and staff remove the picture here.
+// Özel oda arka planı (Rütbe RANK_CUSTOM_ROOM_BACKGROUND, rank-media.mjs; the owners' decision, RUTBE_FAZ_PLANI #12):
+//   outside a term, an owner whose Rütbe gives it starts a term with their own picture for free (no coins move; the
+//   matrix's feeCoins stays 0 until the owners decide otherwise). The term is the paid one's (room_decor custom_*,
+//   custom_price 0, custom_ref 'rank:…', which a client's ref can't be): it lasts the live number of days at most and
+//   never past the Rütbe's end (rank-media.mjs keeps it there and ends it when the right goes); inside it the picture is
+//   replaced or removed as in a paid term. Staff remove it as any owner's picture. The paid purchase is unchanged and
+//   isn't open while a Rütbe term runs (already_running), as with a paid one.
+// Dinamik oda kapağı (Rütbe RANK_DYNAMIC_ROOM_COVER, rank-media.mjs): the owner's video or GIF ('animsrc') made into a
+//   short animated WebP for the card (anim-media.mjs), its first frame a JPEG put up as the ordinary cover. Phones read
+//   the animated one in an added field (coverAnimUrl) while the owner's right holds (rooms.cover_anim_until, kept by
+//   rank-media.mjs); older apps and everyone after the right ends see the still cover. A plain cover put up or taken
+//   off, staff removing the cover, the room closing or the owner's account going take the animated one with it.
 // Kept: room_decor while the account exists (the picture as above); deleted with the account (eraseDecor).
-import { HttpError, UUID, auth, claimRef, db, env, limit, once, readJson, text } from './core.mjs';
+import { HttpError, UUID, auth, claimRef, clientIp, db, env, limit, once, readJson, text, tx } from './core.mjs';
 import { grantInTx, statusOf } from './economy.mjs';
 import { assertOn } from './features.mjs';
 import { announceRoom } from './live.mjs';
 import { live } from './live-settings.mjs';
-import { keyOf, removeFiles, verifyUpload } from './media.mjs';
+import { keyOf, kindMax, readStored, removeFiles, verifyUpload } from './media.mjs';
+import { BACKGROUND, COVER, RANK_REF, ahead, assignmentAccess, coverLimits, rankEnd, rightView } from './rank-media.mjs';
+import { imageInfo, makeAnimated } from './anim-media.mjs';
+import { PRIVILEGE } from './rank-privilege-rules.mjs';
+import { membershipOf, privilegeOf, ruleFor } from './rank-privileges.mjs';
 import { allRoomBgs, appRoomBg, buyLock, freeRoomBg, paidRoomBg, roomBgItem, roomBgUrl } from './room-bgs.mjs';
 // rooms.mjs imports this file too; its functions are only used inside handlers, after both have loaded.
 import { liveKitName, rankOf, roomLevel, roomOut, roomRow, withVoiceCounts } from './rooms.mjs';
@@ -140,8 +159,20 @@ async function decorOf(room, rank, full = false) {
       changesLeft: term ? Math.max(0, CUSTOM_CHANGES - (d.changes_today ? d.changes : 0)) : CUSTOM_CHANGES,
       // Staff took the last picture down for breaking the rules (shown until the next purchase).
       removed: !term && !!d?.custom_removed_at,
+      // Özel oda arka planı (Rütbe): the term running is the Rütbe's, and for the owner the right (an older app reads
+      // neither: a Rütbe term looks like a paid one to it, and it replaces or removes the picture as in one).
+      rank: term && String(d.custom_ref ?? '').startsWith(RANK_REF),
+      rankRight: rank === OWNER ? rightView(await privilegeOf(db, room.owner, BACKGROUND)) : null,
     },
-    cover: { url: room.cover_url ?? null },
+    cover: {
+      url: room.cover_url ?? null,
+      // Dinamik oda kapağı (an older app reads `url` only): the animated one kept, whether it shows now, and for the
+      // owner the Rütbe right (null for a Süper Yönetici: it is the owner's) and its limits.
+      animUrl: room.cover_anim_url ?? null,
+      animShown: !!room.cover_anim_url && ahead(room.cover_anim_until),
+      right: rank === OWNER ? rightView(await privilegeOf(db, room.owner, COVER)) : null,
+      limits: coverLimits(),
+    },
   };
 }
 
@@ -171,6 +202,10 @@ const EDITORS = 'Oda süslemesini ve kapağını oda sahibi veya Süper Yönetic
 export async function eraseDecor(c, id) {
   await c.query('DELETE FROM room_decor WHERE owner = $1', [id]);
   await c.query("UPDATE rooms SET cover_url = NULL WHERE cover_url IS NOT NULL AND position('/roomcover/' || $1::text || '/' in cover_url) > 0", [id]);
+  await c.query(
+    "UPDATE rooms SET cover_anim_url = NULL, cover_anim_until = NULL, cover_anim_src = NULL, cover_anim_at = NULL WHERE cover_anim_url IS NOT NULL AND position('/animcover/' || $1::text || '/' in cover_anim_url) > 0",
+    [id],
+  );
 }
 
 /**
@@ -186,11 +221,11 @@ export async function sweepDecor() {
   removeFiles(ended.rows.map((x) => x.url));
   for (const x of ended.rows) await announceOwner(x.owner);
   const closed = await db.query(
-    `UPDATE rooms r SET cover_url = NULL
-       FROM (SELECT id, cover_url FROM rooms WHERE cover_url IS NOT NULL AND closed_at IS NOT NULL LIMIT 200 FOR UPDATE SKIP LOCKED) old
-      WHERE r.id = old.id RETURNING old.cover_url AS url`,
+    `UPDATE rooms r SET cover_url = NULL, cover_anim_url = NULL, cover_anim_until = NULL, cover_anim_src = NULL, cover_anim_at = NULL
+       FROM (SELECT id, cover_url, cover_anim_url FROM rooms WHERE (cover_url IS NOT NULL OR cover_anim_url IS NOT NULL) AND closed_at IS NOT NULL LIMIT 200 FOR UPDATE SKIP LOCKED) old
+      WHERE r.id = old.id RETURNING old.cover_url AS url, old.cover_anim_url AS anim`,
   );
-  removeFiles(closed.rows.map((x) => x.url));
+  removeFiles(closed.rows.flatMap((x) => [x.url, x.anim]).filter(Boolean));
   return ended.rowCount + closed.rowCount;
 }
 
@@ -375,6 +410,67 @@ export const roomDecorRoutes = {
     return { ...out, room: roomOut(fresh), decor: await decorOf(fresh, rank, b.bgs === 2) };
   },
 
+  /**
+   * Özel oda arka planı (Rütbe): outside a term, the owner's own picture (kind 'roombg', checked from its bytes: a
+   * still JPEG, PNG or WebP of a sensible size) becomes the background for free while their Rütbe gives it: the term
+   * lasts the live number of days at most and ends with the Rütbe. Nothing is charged and no `price` is read. The same
+   * picture sent again while its term runs answers as done; another one inside a term goes the paid route's free way.
+   */
+  async 'POST /api/rooms/decor/custom/rank'(req) {
+    const me = await auth(req);
+    const b = await readJson(req);
+    const { room, rank } = await roomFor(me, b.room, OWNER, 'Özel süslemeyi yalnızca oda sahibi yükler');
+    const url = ownUpload(b.url, 'roombg', me);
+    const before = await decorRow(me.id);
+    if (before?.custom_live && before.custom_url === url && String(before.custom_ref ?? '').startsWith(RANK_REF)) {
+      const fresh = await changed(room.id);
+      return { replay: true, room: roomOut(fresh), decor: await decorOf(fresh, rank, b.bgs === 2) };
+    }
+    const drop = () => void (url !== before?.custom_url && removeFiles([url], me.id));
+    try {
+      if (before?.custom_live) throw err(409, 'Özel süslemen zaten sürüyor; görselini ücretsiz değiştirebilirsin', 'already_running');
+      limit(`roombg:${me.id}`, 3, 'Çok sık değiştirdin, biraz bekle');
+      await assignmentAccess(db, me.id, BACKGROUND, false, true);
+      // An added fee would be money: the owners keep it at 0 (rank-privilege-rules.mjs refuses anything else).
+      if (Number(ruleFor(PRIVILEGE.get(BACKGROUND)).params?.feeCoins ?? 0) !== 0) throw err(503, 'Rütbe arka planı şu an verilemiyor', 'fee_not_open');
+      await verifyUpload(url, 'roombg');
+      const info = imageInfo(await readStored(keyOf(url, me.id), kindMax('roombg')));
+      if (!info || info.animated) throw err(400, 'Görsel JPEG, PNG ya da WebP olmalı; başka bir görsel seç', 'bad_image');
+      if (Math.min(info.width, info.height) < 240 || Math.max(info.width, info.height) > 8192) throw err(400, 'Görsel çok küçük ya da çok büyük; başka bir görsel seç', 'bad_image');
+      const days = live().roomBgCustomDays;
+      const ref = `${RANK_REF}${crypto.randomUUID()}`;
+      await tx(async (c) => {
+        // The person's row first, as the purchase does: two at once run one after the other, and the second finds
+        // the term the first one started.
+        await c.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [me.id]);
+        if ((await c.query('SELECT 1 FROM room_decor WHERE owner = $1 AND custom_until > now()', [me.id])).rowCount) throw err(409, 'Özel süslemen zaten sürüyor; görselini ücretsiz değiştirebilirsin', 'already_running');
+        // Checked again under the lock, with the Rütbe's end the term may not pass.
+        await assignmentAccess(c, me.id, BACKGROUND, false, true);
+        const end = rankEnd(await membershipOf(c, me.id));
+        await c.query(
+          `INSERT INTO room_decor (owner, pick, custom_url, custom_until, custom_paid_at, custom_price, custom_ref)
+           VALUES ($1, 'custom', $2, least($3::timestamptz, now() + make_interval(days => $4::int)), now(), 0, $5)
+           ON CONFLICT (owner) DO UPDATE SET pick = 'custom', custom_url = $2, custom_until = least($3::timestamptz, now() + make_interval(days => $4::int)),
+             custom_paid_at = now(), custom_price = 0, custom_ref = $5, custom_removed_at = NULL, changes = 0, changes_day = NULL, updated_at = now()`,
+          [me.id, url, end, days, ref],
+        );
+        await c.query('INSERT INTO audit_events (actor, action, target, detail, ip) VALUES ($1, $2, $1, $3, $4)', [
+          me.id,
+          'rank.room_background',
+          JSON.stringify({ room: room.id, before: before?.custom_url ? { url: before.custom_url } : null, after: { url, days, width: info.width, height: info.height } }),
+          clientIp(req),
+        ]);
+      });
+    } catch (e) {
+      drop();
+      throw e;
+    }
+    // A picture left from a term that ended before the sweep came by.
+    if (before?.custom_url && before.custom_url !== url) removeFiles([before.custom_url], me.id);
+    const fresh = await changed(room.id);
+    return { replay: false, room: roomOut(fresh), decor: await decorOf(fresh, rank, b.bgs === 2) };
+  },
+
   /** The owner takes their picture off: the file is deleted, the room is back on its free background. The term
    *  they paid for runs on, so a new picture costs nothing until it ends. */
   async 'POST /api/rooms/decor/custom/remove'(req) {
@@ -409,8 +505,11 @@ export const roomDecorRoutes = {
       removeFiles([url], me.id);
       throw e;
     }
+    // A new plain cover (or none) takes the animated one's place too: the card shows what was chosen.
     const r = await db.query(
-      'UPDATE rooms r SET cover_url = $2 FROM (SELECT id, cover_url FROM rooms WHERE id = $1 FOR UPDATE) old WHERE r.id = old.id AND r.closed_at IS NULL RETURNING old.cover_url AS url',
+      `UPDATE rooms r SET cover_url = $2, cover_anim_url = NULL, cover_anim_until = NULL, cover_anim_src = NULL, cover_anim_at = NULL
+         FROM (SELECT id, cover_url, cover_anim_url FROM rooms WHERE id = $1 FOR UPDATE) old WHERE r.id = old.id AND r.closed_at IS NULL
+       RETURNING old.cover_url AS url, old.cover_anim_url AS anim`,
       [room.id, url],
     );
     if (!r.rowCount) {
@@ -419,7 +518,68 @@ export const roomDecorRoutes = {
     }
     // Whoever uploaded the old one (the owner or a Süper Yönetici): its file goes.
     if (r.rows[0].url && r.rows[0].url !== url) removeFiles([r.rows[0].url]);
+    if (r.rows[0].anim) removeFiles([r.rows[0].anim]);
     return { room: roomOut(await changed(room.id)) };
+  },
+
+  /**
+   * Dinamik oda kapağı: the owner's uploaded video or GIF ('animsrc') becomes the room's animated cover, its first
+   * frame the still cover older apps and everyone after the right show. The owner's Rütbe right is checked (within
+   * its quota of rooms; the same room's cover is only replaced) before anything is made. The same upload sent again
+   * after its answer was lost answers as done. The covers it replaces leave the storage. Audited.
+   */
+  async 'POST /api/rooms/cover/animated'(req) {
+    const me = await auth(req);
+    const b = await readJson(req);
+    const { room, rank } = await roomFor(me, b.room, OWNER, 'Hareketli kapağı yalnızca oda sahibi koyar');
+    if (typeof b.url !== 'string' || b.url.length > 500) throw new HttpError(400, 'Videoyu ya da GIF’i uygulamadan yükleyip tekrar dene');
+    if (room.cover_anim_url && room.cover_anim_src === b.url) return { replay: true, room: roomOut(await changed(room.id)), decor: await decorOf(room, rank, b.bgs === 2) };
+    if (!keyOf(b.url, me.id)?.startsWith('animsrc/')) throw err(400, 'Videoyu ya da GIF’i uygulamadan yükleyip tekrar dene', 'bad_upload');
+    try {
+      limit(`animcover:${me.id}`, 3, 'Çok sık değiştirdin, biraz bekle');
+      await assignmentAccess(db, me.id, COVER, !!room.cover_anim_url && ahead(room.cover_anim_until), true);
+    } catch (e) {
+      removeFiles([b.url], me.id);
+      throw e;
+    }
+    const made = await makeAnimated(b.url, me.id, coverLimits(), { kind: 'animcover', still: 'roomcover' });
+    const until = rankEnd(await membershipOf(db, me.id));
+    const r = await db.query(
+      `UPDATE rooms r SET cover_url = $2, cover_anim_url = $3, cover_anim_src = $4, cover_anim_until = $5, cover_anim_at = now()
+         FROM (SELECT id, cover_url, cover_anim_url FROM rooms WHERE id = $1 AND owner = $6 FOR UPDATE) old WHERE r.id = old.id AND r.closed_at IS NULL
+       RETURNING old.cover_url AS url, old.cover_anim_url AS anim`,
+      [room.id, made.stillUrl, made.animUrl, b.url, until, me.id],
+    );
+    if (!r.rowCount) {
+      removeFiles([made.animUrl, made.stillUrl], me.id);
+      throw new HttpError(410, 'Oda kapandı');
+    }
+    const old = r.rows[0];
+    removeFiles([old.url, old.anim].filter((x) => x && x !== made.stillUrl && x !== made.animUrl));
+    await db.query('INSERT INTO audit_events (actor, action, target, detail, ip) VALUES ($1, $2, $1, $3, $4)', [
+      me.id,
+      'rank.dynamic_cover',
+      JSON.stringify({ room: room.id, before: old.anim ? { url: old.anim, still: old.url } : null, after: { url: made.animUrl, still: made.stillUrl, ms: made.ms, bytes: made.bytes } }),
+      clientIp(req),
+    ]);
+    const fresh = await changed(room.id);
+    return { replay: false, room: roomOut(fresh), decor: await decorOf(fresh, rank, b.bgs === 2) };
+  },
+
+  /** The owner takes the animated cover off (no Rütbe needed); its still first frame stays as the cover. */
+  async 'POST /api/rooms/cover/animated/remove'(req) {
+    const me = await auth(req);
+    const b = await readJson(req);
+    const { room, rank } = await roomFor(me, b.room, OWNER, 'Hareketli kapağı yalnızca oda sahibi kaldırır');
+    limit(`roomedit:${me.id}`, 30, 'Çok sık değiştirdin, biraz bekle');
+    const r = await db.query(
+      `UPDATE rooms r SET cover_anim_url = NULL, cover_anim_until = NULL, cover_anim_src = NULL, cover_anim_at = NULL
+         FROM (SELECT id, cover_anim_url FROM rooms WHERE id = $1 AND cover_anim_url IS NOT NULL FOR UPDATE) old WHERE r.id = old.id RETURNING old.cover_anim_url AS anim`,
+      [room.id],
+    );
+    if (r.rowCount) removeFiles([r.rows[0].anim]);
+    const fresh = await changed(room.id);
+    return { removed: r.rowCount > 0, room: roomOut(fresh), decor: await decorOf(fresh, rank, b.bgs === 2) };
   },
 
   /** Staff look at a room's own picture before deciding (the report queue's room reports). */
@@ -429,14 +589,14 @@ export const roomDecorRoutes = {
     if (!UUID.test(id)) throw new HttpError(400, 'Geçersiz oda');
     const r = (
       await db.query(
-        `SELECT r.id, r.title, r.owner, r.cover_url, u.name AS owner_name, d.pick, d.custom_url, d.custom_until, d.custom_until > now() AS custom_live
+        `SELECT r.id, r.title, r.owner, r.cover_url, r.cover_anim_url, r.cover_anim_until, u.name AS owner_name, d.pick, d.custom_url, d.custom_until, d.custom_ref, d.custom_until > now() AS custom_live
            FROM rooms r JOIN users u ON u.id = r.owner LEFT JOIN room_decor d ON d.owner = r.owner WHERE r.id = $1`,
         [id],
       )
     ).rows[0];
     if (!r) throw new HttpError(404, 'Oda bulunamadı');
     const has = !!r.custom_live && !!r.custom_url;
-    return { room: { id: r.id, title: r.title }, owner: { id: r.owner, name: r.owner_name }, url: has ? r.custom_url : null, until: has ? iso(r.custom_until) : null, shown: has && r.pick === 'custom', coverUrl: r.cover_url ?? null };
+    return { room: { id: r.id, title: r.title }, owner: { id: r.owner, name: r.owner_name }, url: has ? r.custom_url : null, until: has ? iso(r.custom_until) : null, shown: has && r.pick === 'custom', rank: has && String(r.custom_ref ?? '').startsWith(RANK_REF), coverUrl: r.cover_url ?? null, coverAnimUrl: r.cover_anim_url ?? null, coverAnimShown: !!r.cover_anim_url && ahead(r.cover_anim_until) };
   },
 
   /**
@@ -473,12 +633,14 @@ export const roomDecorRoutes = {
     if (typeof b.room !== 'string' || !UUID.test(b.room)) throw new HttpError(400, 'Geçersiz oda');
     const reason = text(b.reason, 3, 300, 'Neden');
     const r = await db.query(
-      'UPDATE rooms r SET cover_url = NULL FROM (SELECT id, owner, cover_url FROM rooms WHERE id = $1 AND cover_url IS NOT NULL FOR UPDATE) old WHERE r.id = old.id RETURNING old.owner, old.cover_url AS url',
+      `UPDATE rooms r SET cover_url = NULL, cover_anim_url = NULL, cover_anim_until = NULL, cover_anim_src = NULL, cover_anim_at = NULL
+         FROM (SELECT id, owner, cover_url, cover_anim_url FROM rooms WHERE id = $1 AND (cover_url IS NOT NULL OR cover_anim_url IS NOT NULL) FOR UPDATE) old
+        WHERE r.id = old.id RETURNING old.owner, old.cover_url AS url, old.cover_anim_url AS anim`,
       [b.room],
     );
     if (!r.rowCount) throw new HttpError(404, 'Bu odanın yüklenmiş kapağı yok');
-    await audit(db, { actor: me.id, role: me.role, action: 'room_cover_remove', target: r.rows[0].owner, detail: { room: b.room, reason } });
-    removeFiles([r.rows[0].url]);
+    await audit(db, { actor: me.id, role: me.role, action: 'room_cover_remove', target: r.rows[0].owner, detail: { room: b.room, reason, ...(r.rows[0].anim && { animated: r.rows[0].anim }) } });
+    removeFiles([r.rows[0].url, r.rows[0].anim].filter(Boolean));
     announceRoom(liveKitName(b.room));
     return { removed: true };
   },

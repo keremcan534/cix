@@ -147,11 +147,11 @@ Faz 5'in geri kalanı neden yapılmadı:
 
 | Ayrıcalık | Neden bekliyor |
 | --- | --- |
-| Dinamik oda kapağı (R3 1, R4 3, R5 5 oda) | Hareketli kapak yüklemesi: sunucuda dosya içi doğrulama ve moderasyon yok (Faz 0 bulgusu). |
-| Özel oda arka planı (R4 1, R5 3 oda) | Bugün kendi resmini koymak ücretli bir ürün (Oda süslemesi). Rütbeye ücretsiz vermek para kararı; ayrıca yükleme moderasyonu. |
+| Dinamik oda kapağı (R3 1, R4 3, R5 5 oda) | Faz 9'da yapıldı (aşağıda). |
+| Özel oda arka planı (R4 1, R5 3 oda) | Faz 9'da yapıldı (aşağıda; sahiplerin kararı: rütbeye ücretsiz). |
 | Oda giriş müziği (R4+) | Lisanslı ses dosyaları. |
-| Oda ve aile mesaj çevirisi (R3+) | Çeviri sağlayıcısı ve bütçe kararı; aile çevirisi Aile sistemine de bağlı. |
-| Gelişmiş Aile arması (R4+) | Aile sistemi (ayrı oturum). |
+| Oda ve aile mesaj çevirisi (R3+) | Çeviri sağlayıcısı ve bütçe kararı (sonra Faz 8 ve "Aile ayrıcalıkları"nda yapıldı; anahtar girilince açılır). |
+| Gelişmiş Aile arması (R4+) | Aile sistemi (sonra "Aile ayrıcalıkları"nda yapıldı). |
 | Kişiselleştirilmiş giriş efekti (R5) | Şablonlar ve onay kuyruğu; giriş efekti medyası. |
 
 ## Faz 6: satın alma yaşam döngüsü (29 Kasım)
@@ -196,7 +196,112 @@ Faz 5'in geri kalanı neden yapılmadı:
   - **Açmak için:** Google Cloud'da Translation API'yi açıp bir API anahtarı oluşturun; GitHub › Settings › Secrets ›
     Actions'a `GOOGLE_TRANSLATE_KEY` olarak ekleyin. Sonraki yayında çeviri kendiliğinden açılır; anahtar yokken
     "Yakında".
-  - Aile sohbeti çevirisi Aile sistemiyle gelecek.
+  - Aynı anahtar **aile mesaj çevirisini** de açar (aşağıda); günlük toplam sınır ikisi için birdir.
+
+## Aile ayrıcalıkları (16 Aralık)
+
+- **Gelişmiş Aile arması (Markiz ve üstü):** ailesinde arma değiştirme yetkisi olan (Aile yetkileri › Aile profili;
+  varsayılan Reis ve Reis Yardımcısı) ve rütbesi bu hakkı veren kişi, Aile ayarları › Görünüm › **Rütbe armaları**'ndan
+  ailesine bir rütbe arması seçer. Altı arma, her biri bir kademeden: Şövalye Kalkanı (Şövalye), Vikont Gülü (Vikont),
+  Kont Kalesi (Kont), Markiz Yıldızı (Markiz), Dük Tacı ve Dük Güneşi (Dük); kişi kendi kademesine kadar olanları seçer
+  (varsayılan matriste Markiz dördünü, Dük altısını). Kilitliler "X ve üzeri rütbelerde açılır" yazar. Sunucu seçimde
+  hem rütbe hakkını hem aile yetkisini yeniden kontrol eder.
+  - **Rütbe bitince arma ailede kalır.** Arma ailenindir, bir kez seçilmiştir (adı gibi); değiştirilene kadar herkes onu
+    görür. Rütbesi bitmiş (ya da askıya alınmış) kişi yeni bir rütbe arması seçemez, bıraktığı rütbe armasına geri
+    dönemez; ailenin diğer ayarlarını kaydetmek taşıdığı arma yüzünden hiç reddedilmez; herhangi bir yetkili sıradan bir
+    armaya geçebilir. **Sahip kararı (16 Aralık): arma ailede kalır.** `test/rank-family.test.mjs` bunu sabitler.
+  - Kuruluşta da seçilebilir (sunucu aynı kontrolü yapar; hakkı yoksa kuruluş hiçbir ücret alınmadan reddedilir), ama
+    uygulama bunu şimdilik yalnız Aile ayarları'nda gösteriyor.
+  - Görseller kodla çizildi (`app/scripts/rutbe-arma.py`, Python + Pillow; `assets/icons/rutbe-arma-*.png`, 192 px);
+    altın, gül ve gece mavisi; Dük'e doğru zenginleşir. Codex ile güzelleştirilebilir (aynı dosya adları).
+  - **Başkaları ne görür:** ailenin göründüğü her yerde (aile sayfası, listeler, sıralamalar, oda çipleri, profil) yeni
+    APK'lar rütbe armasını çizer. **Eski APK'lar** tanımadıkları arma kimliği için kendi ilk armalarını (Çadır) çizer;
+    bozulmaz. Panel arma adını gösterir.
+- **Aile mesaj çevirisi (Kont 50, Markiz 150, Dük 500 / gün):** aile sohbetinde başkasının yazdığı mesaja ya da duyuruya
+  uzun basınca **Çevir**; çeviri satırın yerine gelir, altında "Orijinali göster". Oda çevirisiyle aynı sağlayıcı,
+  önbellek ve günlük toplam sınır; kendi günlük hakkı vardır (oda hakkından ayrı). Telefon yalnız mesajın kimliğini
+  gönderir, metni sunucu kendi okur (yalnız kişinin kendi ailesinin, silinmemiş, yazılı satırı). Başarısız ya da
+  önbellekten gelen çeviri hak yemez. Hakkı olmayan (Vikont ve altı) menüde kilitli "Çevir · Kont ve üzeri" görür;
+  süresi biten ya da askıdaki rütbede kilitli.
+  - **Anahtar yokken** iki çeviri de "Yakında": menüde Çevir hiç görünmez, istek reddedilir. **Sahiplerin tek adımı:**
+    Google Cloud'da Translation API anahtarını GitHub › Settings › Secrets › Actions'a `GOOGLE_TRANSLATE_KEY` olarak
+    eklemek; sonraki yayında oda ve aile çevirisi birlikte, kendiliğinden açılır. Anahtarı yalnız sahipler girer.
+
+## Yakında olanlar açıldı (16 Aralık)
+
+- **Mikrofon efekti** (`RANK_MIC_EFFECT`): kendi ses dalgası takmayan rütbelinin mikrofonunda kademesinin halkası (Şövalye … Dük, `mf-rutbe-1…5`). Mağazadan aldığı efekt her zaman önce gelir; kapatınca, askıda ya da rütbe bitince kalkar.
+- **Giriş efekti** (`RANK_ENTRY_EFFECT`): kendi giriş efekti yoksa kademenin kendi giriş bandı (Şövalye kalkan, Vikont kılıç, Kont kartal, Markiz ok, Dük aslan ve taç). Eskiden herkes için düz VIP bandıydı.
+- **Profil arka planı ve animasyonu** (`RANK_PROFILE_BACKGROUND`, `RANK_PROFILE_ANIMATION`): profilin üstünde kademenin resmi (Codex ile çizildi, `app/assets/rank/profil-rutbe-N.webp`) ve kademeye göre artan ışık parçacıkları.
+- **Kişiselleştirilmiş giriş efekti** (`RANK_CUSTOM_ENTRY_EFFECT`, Dük): Rütbe Ayrıcalıklarım'da 5 şablon (Taç, Aslan, Saray, Anka, Gemi), 6 renk ve en çok 30 karakterlik bir yazı seçilir, önizlenir ve ekibe gönderilir. Panelde onaylanınca odalara girişte bu bant ve yazı görünür ("odaya girdi" yerine). Ret ve kaldırma gerekçeyle, kişiye bildirim gider. Yeni istek beklerken onaylı olan görünmeye devam eder. Tablo `rank_custom_entries` (migration 270; veri kopyasında var, hesap silinince silinir). Şablon ve renkler `rank-catalog.mjs` ↔ `app/src/data/rank.ts` (test ayrılığı yakalar). Eski uygulamalar alanı tanımaz: rütbeli girişi eskisi gibi görür.
+- **Susturma**: hiçbir VIP, rütbe, ajans ya da seviye başkasının odasında susturulmaktan korumaz; oda sahibi kendi odasında susturulamaz; platform yetkilileri (yönetici, moderatör) oda içinden susturulamaz (sahiplerin kararı). `test/room-mute-privilege.test.mjs`.
+
+## Rütbe emojileri ve hediyeleri (16 Aralık)
+
+- **Rütbe Emojileri** (`RANK_PREMIUM_EMOJI`, artık hazır): ekibin çizdiği 20 hareketli emoji (Şövalye Kalkanı … Görkem;
+  özgün, 128 px hareketli WebP, `server/api/tools/rank-art.py` yeniden çizer; Codex ile güzelleştirilebilir, dosya adı
+  ve boyutu aynı kalmak şartıyla). Emoji panelinde **Rütbe** sekmesi: kademe sırayla ilk N'yi açar (Şövalye 3, Vikont 6,
+  Kont 10, Markiz 15, Dük 20; panelden değişir), kilitlinin üstünde kilit, dokununca "Kont ve üzeri rütbelerde açılır",
+  altta "Rütbeni Yükselt".
+  - **Her gönderimi sunucu denetler.** Odada telefon gönderemez: sunucuya sorar (`POST /api/rooms/rank-emoji`), sunucu
+    rütbeyi ve sırayı denetleyip odaya kendisi duyurur; yeni uygulama başka bir telefonun gönderdiği Rütbe emojisini
+    çizmez. Özel mesajda, aile ve ajans sohbetinde satır kaydedilmeden denetlenir. Rütbe bitince ya da askıya alınınca
+    gönderilemez; gönderilmiş olanlar mesajlarda kalır.
+  - Mikrofonda oturan için emoji koltuğun üstünde, oturmayan için sohbet satırıdır (oda susturması geçerli).
+  - **Eski APK'lar** sekmeyi görmez, gönderemez. Gelen bir Rütbe emojisini: sunucunun emoji listesini okuyan APK'lar
+    mesajlarda resmiyle çizer (katalogda kapalı paket); daha eskisi `⟦rutbe-…⟧` yazısını görür. Odada eski APK Rütbe
+    emojisini hiç görmez (sunucunun yeni paketini tanımaz).
+- **Rütbe Hediyeleri** (`RANK_EXCLUSIVE_GIFT`, `RANK_EXCLUSIVE_GIFT_CATALOG`, artık hazır): ekibin 10 hediyesi (her
+  kademeye iki; Dük'ün ikisi Dük kataloğu), görselleri sunucuyla gelir. **Kapalı gelirler**; fiyat önerisi ve açma
+  adımları [`HEDIYE_YONETIMI.md`](HEDIYE_YONETIMI.md) › Rütbe rafı. Hiçbiri rafta değilken Rütbe sayfası bu hakları
+  "Yakında" gösterir (bilerek: boş raf satılmaz); yönetim ilkini rafa koyunca kendiliğinden açılır.
+- Veritabanı: yeni migration yok. 10 hediye sunucu ilk açılışta bir kez ekler (`rank-gift-seed.mjs`, kayıt `shop_seeds` `rank-gifts:1`; yönetim silse ya da adını değiştirse de tekrar eklenmez), her biri denetim kaydıyla.
+- Testler: `server/api/test/rank-emoji.test.mjs`, `rank-gift-seed.test.mjs` (ekibin hediyeleri); `app/tests/rank-emoji.test.ts`.
+- Gerçek telefonda bakılmalı: emoji panelinde Rütbe sekmesi ve hareketli resimler, odada koltuk üstü ve sohbet satırı,
+  hediye panelinde Rütbe rafı (hediyeler rafa konunca).
+
+## Faz 9: Rütbe görselleri (16 Aralık)
+
+Ortak yol (`server/api/anim-media.mjs`): telefon kısa bir video ya da GIF seçer ve olduğu gibi depoya yükler (`animsrc`,
+yalnız rütbesi bu hakları verene). Sunucu dosyayı geri okur, ne olduğuna **baytlarından** bakar (MP4/MOV, WebM, GIF;
+telefonun dediğine değil), ffmpeg ile **kare, sessiz, döngülü bir hareketli WebP** yapar (en çok panelin saniyesi,
+kilobaytı ve pikseli; sığmazsa daha düşük kaliteyle yeniden dener, yine sığmazsa "daha kısa ya da daha sade bir video
+seç" der), yaptığını yine baytlarından denetler (WebP, hareketli, kenar ve süre sınırda) ve kaynağı siler. Dönüşümler
+tek tek yapılır (sunucunun tek çekirdeği); kuyruk doluysa "biraz sonra tekrar dene". Sunucuda ffmpeg yoksa (Dockerfile
+kurar) "şu an hazırlanamıyor".
+
+Hakkın ömrü (`server/api/rank-media.mjs`): görselin gösterileceği son an rütbenin bitişi olarak saklanır; rütbe bitince
+o anda durur, iş beklenmez. Kişi kapatınca, yönetim askıya alınca ya da kaldırınca hemen; yenileme ve panelde matris
+değişikliği 5 dakikada bir bakılarak işlenir.
+
+- **Hareketli profil fotoğrafı (Vikont+; panelden 1–5 sn, 256–3072 KB, 128–512 px):** Rütbe Ayrıcalıklarım ›
+  "Hareketli profil fotoğrafı": video ya da GIF seç, değiştir, kaldır; kilitliyse "Vikont ve üzeri rütbelerde açılır" ve
+  "Rütbeni Yükselt". Durağan profil fotoğrafı **değişmez**: eski APK'lar ve hak durunca herkes onu görür. Başkaları
+  profilde ve odadaki görünümde (`avatarAnimUrl`) hareketlisini görür; "Animasyonları azalt" açık telefonda durağan
+  görünür. Hak durunca (rütbe bitti, askıda, kişi kapattı) dosya saklanır, hak geri gelince yine görünür; kişi kaldırınca
+  ya da hesap silinince dosya silinir. **Moderasyon:** panel › Kullanıcılar › Fotoğraflar'da üçüncü resim olarak görünür
+  ve gerekçeyle kaldırılır (`photo.clear`, `which: 'animated'`); şikâyet edilen kişide de aynı yer. Otomatik içerik
+  denetimi yok (profil fotoğrafında da yok).
+- **Dinamik oda kapağı (Kont+; aynı anda Kont 1, Markiz 3, Dük 5 açık oda):** yalnız oda sahibi, oda ayarları › Oda Kapağı
+  › "Hareketli kapak (Rütbe)": video ya da GIF seç, değiştir, kaldır. Sunucu hareketli kare WebP'yi ve **ilk karesinden
+  durağan bir JPEG kapak** yapar: eski APK'lar ve hak bitince herkes bu durağan kapağı görür (`coverUrl`, değişmedi);
+  yeni uygulama Odalar listesinde ve "sana en yakın oda" kartında hareketlisini (`coverAnimUrl`) gösterir. Bugün bir
+  kişinin aynı anda tek açık odası olduğu için kota fiilen 1 odadır; sayım açık odalardaki görünen hareketli kapaklardır
+  (oda kapanınca yer boşalır). Aynı odanın kapağını değiştirmek kota istemez. Hak durunca hareketli kapak saklanır, durağan
+  kapak görünür; hak dönünce geri gelir. Düz bir kapak koymak, kapağı kaldırmak, yönetimin kapağı kaldırması
+  (`/api/admin/rooms/cover/remove`, ikisini birden siler, denetim kaydında hareketli kapak da yazar), oda kapanması ve hesap
+  silinmesi hareketli kapağı da götürür. Panelin Şikâyetler › Oda görselleri penceresinde hareketli kapak da görünür.
+  Sınırlar: panel bu hakka ayrı sınır vermediği için hareketli profil fotoğrafınınkiler (5 sn, 3072 KB, 512 px).
+- **Özel oda arka planı (Markiz+; aynı anda Markiz 1, Dük 3 oda):** oda ayarları › Oda Süslemesi › Kendi görselin: süre
+  dışındaki sahip "Rütbenle ücretsiz kullan" ile kendi görselini **jeton ödemeden** arka plan yapar (sahiplerin kararı,
+  RUTBE_FAZ_PLANI #12; panelin "ek jeton ücreti" 0'da kalır). Süre ücretli süslemenin süresidir (canlı ayar, 30 gün) ama
+  **rütbenin bitişini geçmez**; yenilenen rütbe süreyi 30 güne kadar uzatır. Süre içinde değiştirmek (günde 10) ve
+  kaldırmak ücretli süredeki gibi ücretsizdir. Rütbe biter, askıya alınır ya da yönetim hakkı kapatırsa süre o an biter,
+  oda ücretsiz süslemesine döner ve görsel silinir (askı kalkınca yeni görsel yüklenir). Ücretli alım (5.000 jeton / 30
+  gün) **aynen** duruyor; rütbe süresi sürerken açılmaz, rütbe süresi bitince açılır; ücretli süreye rütbe dokunmaz.
+  Görsel sunucuda baytlarından denetlenir (JPEG/PNG/WebP, hareketsiz, makul boyut). Yönetim Şikâyetler › Oda
+  görselleri'nden kaldırır (ücretli olandaki gibi; panelde "Rütbe hakkıyla" yazar). Eski APK'lar rütbe süresini ücretli
+  bir süre gibi görür (görseli değiştirip kaldırabilir), rütbeyle başlatamaz. Bir kişinin tek açık odası olduğu için kota
+  fiilen 1'dir.
 
 ## Uçlar
 
@@ -219,8 +324,13 @@ Faz 5'in geri kalanı neden yapılmadı:
 | `POST /api/rooms/welcome/remove` `{room}` | Kaldırır (rütbe gerekmez; sahibinkini yalnız sahip). |
 | `POST /api/rooms/welcome/take` `{room}` | Giren telefon bir kez sorar: gösterilecek metin (adıyla) ya da `null`; gösterim sayılır. |
 | `POST /api/translate` `{text, place: 'room', opId}` | Oda mesajını Türkçeye çevirir: `{text, from, cached, remaining}` (Faz 8). |
+| `POST /api/translate` `{messageId, place: 'family', opId}` | Ailemin sohbetindeki bir satırı Türkçeye çevirir (metni sunucu okur; aile çevirisi hakkı). |
+| `GET /api/family/rank-emblems` | Rütbe armaları: hakkımın durumu, hangi kademeden açıldığı, her arma için `unlocked` ve `fromName`. |
 | `GET /api/admin/ranks/items` · `POST /api/admin/ranks/items/save` `{key, tier, sku}` | Yönetici: kademe eşyaları (çerçeve, mikrofon efekti, giriş efekti) ve Mağaza'daki seçenekler; `sku: null` bağı kaldırır (Faz 8). |
 | `POST /api/admin/ranks/welcome/remove` `{owner, reason}` | Yönetici: bir odanın karşılama mesajını gerekçeyle kaldırır (denetim kaydı). |
+| `GET /api/me/animated-avatar` · `POST /api/me/animated-avatar` `{url}` · `POST /api/me/animated-avatar/remove` | Hareketli profil fotoğrafım: durum, yap (yüklenen video ya da GIF'ten), kaldır (Faz 9). |
+| `POST /api/rooms/cover/animated` `{room, url}` · `POST /api/rooms/cover/animated/remove` `{room}` | Odamın hareketli kapağı: yap (yüklenen video ya da GIF'ten; ilk karesi durağan kapak olur), kaldır (durağan kapak kalır) (Faz 9). |
+| `POST /api/rooms/decor/custom/rank` `{room, url}` | Odamın özel arka planı rütbemle, ücretsiz (Faz 9). |
 
 Tanıtım rütbesi vermek ve süreyi gerekçeyle uzatmak mevcut Ekonomi ucundan yapılır (`POST /api/admin/economy/grant`,
 `noble-1` … `noble-5`, gün), böylece satın almadaki zincir kuralları aynen geçer.
@@ -238,6 +348,9 @@ bir kişinin rozeti eski uygulamalarda da görünmez (`looks.noble` boş gelir).
 
 ## Testler
 
+`server/api/test/rank-family.test.mjs` (rütbe arması: kademe, aile yetkisi, kuruluş, rütbe bitince; aile çevirisi:
+kota, önbellek, başka aile, silinmiş satır, sağlayıcı hatası, askı), `rank-translate.test.mjs` ve
+`rank-translate-off.test.mjs` (anahtar yokken iki çeviri de "Yakında"),
 `server/api/test/rank-privilege-rules.test.mjs` (matris, doğrulama, durumlar, birleşme) ve
 `server/api/test/rank-privileges.test.mjs` (yetki, satın alma, yönetimin verdiği ve süresi biten rütbe, tercihler,
 sürümler ve denetim kaydı, askıya alma ve bugünkü haklar, kişi sayfası, 60 eş zamanlı istekte 50'lik kotanın aşılmaması,

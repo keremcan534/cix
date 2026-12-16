@@ -76,11 +76,14 @@ import { splitTies, tieCounts, tiesOf, type TieSide } from '@/lib/follow-ties';
 import { agoText, feed as momentFeed } from '@/lib/live/moments';
 import { addAlbumPhoto, followOnServer, loadMe, loadPublicProfile, loadShowcase, profilePatch, removeAlbumPhoto, removeCover, saveMyExtras, saveMyProfile, uploadAvatar, uploadCover, type ProfileEdit, type SocialCounts } from '@/lib/live/profile';
 import { lookOf, useLooks } from '@/lib/live/looks';
+import { useMyAnimatedAvatar } from '@/lib/live/rank-media';
+import { movingFace } from '@/lib/rank-media';
 import { PROFILE_GIFT_GAP_MS, coalesce } from '@/lib/live/pace';
 import { useSteady } from '@/lib/use-steady';
 import { RankBadge } from '@/components/rank/rank-badge';
 import { RankName } from '@/components/rank/rank-name';
 import { RankGlow } from '@/components/rank/rank-glow';
+import { RankProfileBackground } from '@/components/rank/rank-profile-bg';
 import { rankBandOf } from '@/lib/rank-theme';
 import { useMyFrame, useMyRankLook } from '@/components/rank/use-rank-look';
 import { rankLookOf } from '@/lib/rank-core';
@@ -310,6 +313,8 @@ function UserProfile() {
   useLooks(serverId && !isMe ? [serverId] : [], live);
   // Live mode: someone else's look (their frame, VIP level and special ID).
   const look = live && !isMe ? lookOf(serverId) : undefined;
+  // Hareketli profil fotoğrafı: mine as the server keeps it (shown only while my Rütbe gives it).
+  const myMoving = useMyAnimatedAvatar(live && isMe);
   // Their Rütbe badge and name style as the server says others see them (mine the same way).
   const myRank = useMyRankLook();
   const rank = isMe ? myRank : rankLookOf(look?.rank);
@@ -801,6 +806,8 @@ function UserProfile() {
             framed avatar over its edge with the name, handle and status beside it, and the badges (the interests are in Hakkımda). The
             tabs follow at once and stay at the top once scrolled; nothing of this is repeated inside a tab. */}
         <View style={[styles.hero, { paddingTop: insets.top + BAR_H + 4 }]}>
+          {/* Özel profil arka planı: their tier's picture behind the whole top, fading into the page under the name. */}
+          {band && rank && <RankProfileBackground tier={rank.tier} page={colors.bg} />}
           {/* Özel profil arka planı (Rütbe şartnamesi §19): the cover in their tier's band (its edge, and its fill where
               there is no photo); Özel profil animasyonu: the tier's emblem faint in the corner, still on request. */}
           {/* A tap on the cover (and on someone else's avatar) shows the photo at its full size (owners, 12 Dec 2026). */}
@@ -848,7 +855,7 @@ function UserProfile() {
                 <Pressable onPress={() => pickPhoto(false)} accessibilityLabel="Profil fotoğrafını değiştir">
                   {/* A frame from the store wins over the bond frame. */}
                   <BondFrame bond={myFrame ? null : topBondShown} size={96}>
-                    <FramedAvatar uri={pendingAvatar ?? user.avatar} size={96} vipLevel={vipLevel} frameId={myFrame} artScale={FRAME_SPREAD} markUid="me" {...vipShown(settings)} />
+                    <FramedAvatar uri={pendingAvatar ?? user.avatar} size={96} vipLevel={vipLevel} frameId={myFrame} artScale={FRAME_SPREAD} markUid="me" moving={!pendingAvatar && myMoving?.shown ? myMoving.url : null} {...vipShown(settings)} />
                   </BondFrame>
                   <View style={styles.cameraBadge}>
                     <Ionicons name="camera" size={14} color="#fff" />
@@ -859,7 +866,7 @@ function UserProfile() {
                   <BondFrame bond={look?.frame ? null : topBondShown} size={96}>
                     {live ? (
                       // Live: the frame and VIP level they wear (their look), with their Profil izleri under it.
-                      <FramedAvatar uri={user.avatar} size={96} vipLevel={look?.vipLevel ?? 0} frameId={look?.frame ?? undefined} artScale={FRAME_SPREAD} markUid={id} {...vipShown(look)} />
+                      <FramedAvatar uri={user.avatar} size={96} vipLevel={look?.vipLevel ?? 0} frameId={look?.frame ?? undefined} artScale={FRAME_SPREAD} markUid={id} moving={movingFace(look?.avatarAnimUrl)} {...vipShown(look)} />
                     ) : (
                       <View>
                         <Avatar uri={user.avatar} size={96} ring={user.vip && !topBondShown} />

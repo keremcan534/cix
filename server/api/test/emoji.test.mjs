@@ -97,7 +97,9 @@ describe('Yönetim › Emojiler', () => {
     // A Lottie sticker of the app's has no still picture here: the panel shows its emoji.
     assert.equal(p.packs.find((x) => x.id === 'duygu').stickers[0].picture, null);
     const c = await catalog();
-    assert.equal(c.emoji.packs.length, STICKER_PACKS.length);
+    // The app's packs, then Rütbe Emojileri's (rank-emoji.mjs: off, drawn in messages, offered nowhere; not in the panel).
+    assert.equal(c.emoji.packs.length, STICKER_PACKS.length + 1);
+    assert.deepEqual([c.emoji.packs.at(-1).id, c.emoji.packs.at(-1).off, c.emoji.packs.at(-1).custom], ['rutbe', true, true]);
     assert.equal(stickerOf(c, 'vip-tac').art, undefined, 'uygulamanın resmi: adres yok');
     assert.equal(packOf(c, 'basic').off, true);
     assert.equal((await ok(call('GET', '/api/catalog'))).emoji, undefined, 'eski uygulama sormaz');
@@ -253,7 +255,7 @@ describe('Yönetim › Emojiler', () => {
     await post('/packs/order', { ids: want });
     assert.deepEqual(
       (await catalog()).emoji.packs.map((p) => p.id),
-      want,
+      [...want, 'rutbe'],
     );
     await post('/packs/update', { id: 'penguen', price: 175 });
     await post('/packs/reset', { id: 'penguen' });

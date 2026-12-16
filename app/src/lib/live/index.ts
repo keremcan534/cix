@@ -27,6 +27,7 @@ import { keepRows, sameRoom, sameRow } from '@/lib/live/same-rows';
 import { everyWhileActive } from '@/lib/live/while-active';
 import { noteMarksRefused, setLooksSelf } from '@/lib/live/looks';
 import { applyMarkNews } from '@/lib/mark-store';
+import { movingFace } from '@/lib/rank-media';
 import { parseMarkNews } from '@/lib/profile-marks';
 
 export const liveMode = api.apiEnabled;
@@ -468,6 +469,8 @@ export function roomOf(r: api.ServerRoom): Room {
     category: 'Sohbet',
     // Oda kapağı: the uploaded card picture, else what the lists showed before it existed.
     cover: r.coverUrl || roomCoverUrl(r.coverId),
+    // Dinamik oda kapağı: the animated one while the owner's Rütbe gives it (an older server sends none).
+    coverAnim: movingFace(r.coverAnimUrl),
     hostId: toLocal(r.owner.id),
     listeners: r.listeners,
     seatUserIds: Array(9).fill(null),

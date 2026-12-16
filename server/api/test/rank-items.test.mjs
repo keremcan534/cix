@@ -68,6 +68,28 @@ describe('Kademe eşyaları', () => {
     assert.equal((await lookOf(v, kont)).frame, 'fr-rutbe-3', 'yine kendi çerçevesi');
   });
 
+  test('her kademe kendi mikrofon efektini giyer (mf-rutbe-N); bağlanan önce gelir; kapatınca ve askıda yok', async () => {
+    const v = await signUp('Halka Bakan');
+    assert.equal(await soon(v, 'RANK_MIC_EFFECT'), false, 'artık Yakında değil');
+    const sov = await member('Halkalı Şövalye', 1);
+    const duk = await member('Halkalı Dük', 5);
+    const none = await signUp('Rütbesiz');
+    assert.deepEqual([(await lookOf(v, sov)).micfx, (await lookOf(v, duk)).micfx, (await lookOf(v, none)).micfx ?? null], ['mf-rutbe-1', 'mf-rutbe-5', null]);
+    const row = (await view()).rights.find((r) => r.key === 'RANK_MIC_EFFECT');
+    assert.deepEqual(row.tiers.map((t) => [t.worn, t.wornName]), [1, 2, 3, 4, 5].map((n, i) => [`mf-rutbe-${n}`, `${['Şövalye', 'Vikont', 'Kont', 'Markiz', 'Dük'][i]} halkası`]));
+    // Their own shop effect comes first.
+    await ok(call('POST', '/api/shop/equip', { slot: 'micfx', sku: 'an-mic-wave' }, duk.session), 'kendi efekti');
+    assert.equal((await lookOf(v, duk)).micfx, 'an-mic-wave');
+    await ok(call('POST', '/api/shop/equip', { slot: 'micfx', sku: null }, duk.session), 'çıkar');
+    await ok(call('PATCH', '/api/ranks/me/preferences', { prefs: { RANK_MIC_EFFECT: false } }, duk.session), 'kapat');
+    assert.equal((await lookOf(v, duk)).micfx ?? null, null, 'kapalı');
+    await ok(call('PATCH', '/api/ranks/me/preferences', { prefs: { RANK_MIC_EFFECT: true } }, duk.session), 'aç');
+    await ok(call('POST', '/api/admin/ranks/suspend', { userId: duk.user.id, reason: 'İnceleme' }, (await adminOf()).session), 'askı');
+    assert.equal((await lookOf(v, duk)).micfx ?? null, null, 'askıda');
+    await ok(call('POST', '/api/admin/ranks/unsuspend', { userId: duk.user.id, reason: 'Bitti' }, admin.session), 'askı kalktı');
+    assert.equal((await lookOf(v, duk)).micfx, 'mf-rutbe-5');
+  });
+
   test('mikrofon efekti ve giriş efekti de bağlanır; yanlış tür, yetkisiz ve geçersiz istek reddedilir; denetime yazılır', async () => {
     const v = await signUp('Efekt Bakan');
     const { choices } = await view();

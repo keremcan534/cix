@@ -69,12 +69,13 @@ import { sendArt } from './art.mjs';
 import { customGiftRoutes, refreshCustomGifts, sendCustomFx, startCustomGifts, stopCustomGifts, hasRankGifts } from './custom-gifts.mjs';
 import { luckyRoutes } from './lucky.mjs';
 import { refreshLuckyArt, sendLuckyFx, startLuckyArt, stopLuckyArt } from './lucky-art.mjs';
-import { emojiRoutes, refreshEmoji, startEmoji, stopEmoji } from './emoji.mjs';
+import { addCatalogPack, emojiRoutes, refreshEmoji, startEmoji, stopEmoji } from './emoji.mjs';
 import { refreshLevels, roomPoints, startLevels, stopLevels, topPoints } from './levels.mjs';
 import { levelRoutes, startLevelDecay, stopLevelDecay } from './levels-admin.mjs';
 import { rankPrivilegeRoutes, refreshRankPrivileges, startRankPrivileges, stopRankPrivileges } from './rank-privileges.mjs';
 import { rankPrivilegeAdminRoutes } from './rank-privileges-admin.mjs';
 import { rankWelcomeRoutes } from './rank-room-welcome.mjs';
+import { rankCustomEntryRoutes } from './rank-custom-entry.mjs';
 import { birthdayRoutes, startBirthdays, stopBirthdays } from './birthday.mjs';
 import { rankTranslateRoutes } from './rank-translate.mjs';
 import { startRankNotices, stopRankNotices } from './rank-lifecycle.mjs';
@@ -84,6 +85,7 @@ import { ownerShopMoves, ownerShopWaves, refreshShopItems, sendShopFx, shopRoute
 import { refreshRoomBgs, roomBgRoutes, startRoomBgs, stopRoomBgs } from './room-bgs.mjs';
 import { addVipSet } from './vip-set.mjs';
 import { addAnimWaves } from './anim-waves.mjs';
+import { addRankGifts } from './rank-gift-seed.mjs';
 import { guardRoutes, startGuardSweep, stopGuardSweep } from './guards.mjs';
 import { FX_PATH, sendFx } from './fx.mjs';
 import { jetonRoutes } from './jeton.mjs';
@@ -97,6 +99,7 @@ import { familyRoutes } from './families.mjs';
 import { familyMoreRoutes } from './family-more.mjs';
 import { familyManageRoutes } from './family-manage.mjs';
 import { familyChatRoutes } from './family-chat.mjs';
+import { familyRankEmblemRoutes } from './family-rank-emblem.mjs';
 import { familyRoomRoutes } from './family-rooms.mjs';
 import { familyScoreRoutes } from './family-score.mjs';
 import { familyCompeteRoutes } from './family-compete.mjs';
@@ -147,6 +150,7 @@ import { roomSeatColorRoutes, startSeatColorSweep } from './room-seat-color.mjs'
 import { roomRankRoutes, startRoomRank } from './room-rank.mjs';
 import { cilveRoutes } from './cilve.mjs';
 import { roomFxRoutes } from './room-fx.mjs';
+import { rankEmojiPack, rankEmojiRoutes } from './rank-emoji.mjs';
 import { roomEventRoutes } from './room-events.mjs';
 import { eventRoutes, startEventSweep, stopEventSweep } from './events.mjs';
 import { roomSocialRoutes } from './room-social.mjs';
@@ -158,6 +162,7 @@ import { roomOwnerRoutes } from './room-owner.mjs';
 import { roomContribRoutes } from './room-contrib.mjs';
 import { roomRocketRoutes, sendRocketFx, startRocketSweep, stopRocketSweep } from './room-rocket.mjs';
 import { roomDecorRoutes, startDecorSweep, stopDecorSweep } from './room-decor.mjs';
+import { rankMediaRoutes, startRankMedia, stopRankMedia } from './rank-media.mjs';
 import { bossSeatRoutes, startBossSweep, stopBossSweep } from './boss-seat.mjs';
 import { startRoomXpSweep, stopRoomXpSweep } from './room-xp-add.mjs';
 import { startStaffSweep, stopStaffSweep } from './room-autoclose.mjs';
@@ -413,6 +418,7 @@ const routes = {
   ...rankPrivilegeRoutes,
   ...rankPrivilegeAdminRoutes,
   ...rankWelcomeRoutes,
+  ...rankCustomEntryRoutes,
   ...birthdayRoutes,
   ...rankTranslateRoutes,
   ...shopRoutes,
@@ -433,6 +439,7 @@ const routes = {
   ...familyMoreRoutes,
   ...familyManageRoutes,
   ...familyChatRoutes,
+  ...familyRankEmblemRoutes,
   ...familyRoomRoutes,
   ...familyScoreRoutes,
   ...familyCompeteRoutes,
@@ -474,6 +481,7 @@ const routes = {
   ...roomRankRoutes,
   ...cilveRoutes,
   ...roomFxRoutes,
+  ...rankEmojiRoutes,
   ...roomEventRoutes,
   ...roomSocialRoutes,
   ...tableRoutes,
@@ -484,6 +492,7 @@ const routes = {
   ...roomContribRoutes,
   ...roomRocketRoutes,
   ...roomDecorRoutes,
+  ...rankMediaRoutes,
   ...bossSeatRoutes,
   ...roomRoutes,
   ...adminRoutes,
@@ -691,6 +700,7 @@ function shutdown(signal) {
   stopDance();
   stopTables();
   stopDecorSweep();
+  stopRankMedia();
   stopEventSweep();
   stopBossSweep();
   stopRoomXpSweep();
@@ -781,10 +791,14 @@ startLevels();
 startRankPrivileges();
 // Rütbe süresi bildirimleri (rank-lifecycle.mjs): 7 gün, 3 gün, 24 saat kala ve bitince.
 startRankNotices();
+// Rütbe görselleri (rank-media.mjs): an animated photo, a room's animated cover and a Rütbe background last only while the right does.
+startRankMedia();
 startFineDebts();
 // Rütbe Hediyeleri count as built only while the team has a gift on the Rütbe shelf (custom-gifts.mjs).
-registerReadiness('RANK_EXCLUSIVE_GIFT', () => hasRankGifts());
-registerReadiness('RANK_EXCLUSIVE_GIFT_CATALOG', () => hasRankGifts(true));
+registerReadiness('RANK_EXCLUSIVE_GIFT', () => hasRankGifts(), { gate: true });
+registerReadiness('RANK_EXCLUSIVE_GIFT_CATALOG', () => hasRankGifts(true), { gate: true });
+// Rütbe Emojileri: an older app with the server's emoji list draws one it is sent (rank-emoji.mjs).
+addCatalogPack(rankEmojiPack);
 // Gizlilik as a VIP / Rütbe right: a lapsed right puts its setting back (privacy.mjs).
 startPrivacyPerks();
 startLevelDecay();
@@ -808,6 +822,8 @@ ownerShopWaves().catch((e) => console.error('shop owner waves', String(e?.messag
 addVipSet().catch((e) => console.error('vip set', String(e?.message ?? e).slice(0, 200)));
 // Hareketli halkalar: the owners' 30 moving voice waves, added once at 2000 coins (anim-waves.mjs).
 addAnimWaves().catch((e) => console.error('anim waves', String(e?.message ?? e).slice(0, 200)));
+// Rütbe Hediyeleri: the team's ten, added once and off until staff put them on the shelf (rank-gift-seed.mjs).
+addRankGifts().catch((e) => console.error('rank gifts', String(e?.message ?? e).slice(0, 200)));
 startMarkKinds();
 startBondLooks();
 startSeatColorSweep();

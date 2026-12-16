@@ -436,13 +436,15 @@ export async function economyOf(uid, q = db) {
 export async function looksOf(ids, q = db, viewer = null) {
   if (!ids.length) return {};
   const r = await q.query(
-    `SELECT u.id, u.name, u.equipped, u.svip_xp, u.gender, u.gender_hidden, u.woman_verified_at, u.woman_check_open, u.avatar_url,
+    `SELECT u.id, u.name, u.equipped, u.svip_xp, u.gender, u.gender_hidden, u.woman_verified_at, u.woman_check_open, u.avatar_url, u.avatar_anim_url,
             -- Rütbe as others see it: none while staff suspended their Rütbe rights (rank-privileges.mjs).
             (SELECT max(e.tier) FROM entitlements e WHERE e.user_id = u.id AND e.kind = 'noble' AND ${LIVE} AND ${NOT_SUSPENDED('u.id')}) AS noble,
             (SELECT coalesce(array_agg(e.kind || ':' || e.sku), '{}') FROM entitlements e WHERE e.user_id = u.id AND e.kind = ANY($2::text[]) AND ${LIVE}) AS owned,
             (SELECT json_agg(json_build_object('kind', m.kind, 'gift_id', m.gift_id, 'expires_at', m.expires_at) ORDER BY m.id) FROM profile_marks m
               WHERE m.user_id = u.id AND m.cleared_at IS NULL AND m.expires_at > now()) AS marks,
             p.profile_marks, p.marks_from, p.vip_icon, p.vip_frame, rp.prefs AS rank_prefs, rp.choices AS rank_choices,
+            (SELECT json_build_object('template', ce.live_template, 'color', ce.live_color, 'line', ce.live_line) FROM rank_custom_entries ce
+              WHERE ce.user_id = u.id AND ce.live_template IS NOT NULL) AS rank_custom,
             ($3::uuid IS NOT NULL AND EXISTS (SELECT 1 FROM follows f WHERE f.follower = u.id AND f.followee = $3)) AS follows_viewer
        FROM users u LEFT JOIN privacy_settings p ON p.user_id = u.id LEFT JOIN rank_user_preferences rp ON rp.user_id = u.id
       WHERE ${anyId('u.id', 1, ids)}`,
@@ -452,11 +454,11 @@ export async function looksOf(ids, q = db, viewer = null) {
   // Doğum günü (birthday.mjs): who is celebrated today; their arrival in a room says so (an older app ignores it).
   const birthdays = await birthdaysOf(r.rows.map((x) => x.id), q);
   // Imported here: rank-privileges.mjs reads this module (statusOf); its look helper runs only inside the call.
-  const { rankLookOf, rankItemsOf } = await import('./rank-privileges.mjs');
+  const { rankLookOf, rankItemsOf, rankRightOn } = await import('./rank-privileges.mjs');
   for (const x of r.rows) {
     const worn = wornOf(x.equipped, (slot, sku) => x.owned.includes(`${slot}:${sku}`));
     // Rütbe as others see it (rank-privileges.mjs): nothing of it when they hid their badge (old apps' `noble` too).
-    const rank = x.noble === null ? null : rankLookOf(Number(x.noble), x.rank_prefs ?? {}, x.rank_choices ?? {});
+    const rank = x.noble === null ? null : rankLookOf(Number(x.noble), x.rank_prefs ?? {}, x.rank_choices ?? {}, x.rank_custom);
     // Kademe eşyaları: their tier's frame, mic effect and entry effect where they wear nothing of their own.
     if (rank) for (const [slot, sku] of Object.entries(rankItemsOf(rank.tier, x.rank_prefs ?? {}))) worn[slot] ??= sku;
     const noble = rank === null ? null : Number(x.noble);
@@ -478,6 +480,9 @@ export async function looksOf(ids, q = db, viewer = null) {
       // screen has read yet (a new account) would sit on a mic without their photo.
       name: x.name,
       avatarUrl: x.avatar_url ?? null,
+      // Hareketli profil fotoğrafı (Rütbe, rank-media.mjs): decided on this read (their running unsuspended tier gives it,
+      // they didn't turn it off), else null and the still photo shows. An added field: older apps read avatarUrl only.
+      avatarAnimUrl: x.avatar_anim_url && x.noble !== null && rankRightOn('RANK_ANIMATED_AVATAR', Number(x.noble), x.rank_prefs ?? {}) ? x.avatar_anim_url : null,
       // Profil izleri (profile-marks.mjs): the marks on their photo now, who may leave one, and whether a new one
       // would be refused (an app before marksFrom greys its mark gifts by noMarks alone).
       marks: marksView(x.marks ?? []),
@@ -854,6 +859,7 @@ export const economyRoutes = {
       if (!looks[x.blocker]) continue;
       delete looks[x.blocker].name;
       delete looks[x.blocker].avatarUrl;
+      delete looks[x.blocker].avatarAnimUrl;
     }
     return { looks };
   },

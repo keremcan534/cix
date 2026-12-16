@@ -6,6 +6,7 @@
 import { ROOM_BACKGROUNDS, ROOM_BG_CUSTOM, ROOM_BG_PAID, type RoomBackground } from '@/data/catalog';
 import { roomBgName, roomBgUrlOk } from '@/data/room-bgs';
 import type { RoomDecor, RoomDecorFree, RoomDecorPaid } from '@/lib/api';
+import { movingFace, parseLimits, parseMediaRight } from '@/lib/rank-media';
 
 const DAY = 86_400_000;
 
@@ -213,9 +214,17 @@ export function parseRoomDecor(raw: unknown): RoomDecor {
       url: urlOf(custom.url),
       changesLeft: whole(custom.changesLeft, 0, 1000) ?? 0,
       removed: custom.removed === true,
+      rank: custom.rank === true,
+      rankRight: isRecord(custom.rankRight) ? parseMediaRight(custom.rankRight) : null,
     },
-    cover: { url: isRecord(raw.cover) ? urlOf(raw.cover.url) : null },
+    cover: coverOf(raw.cover),
   };
+}
+/** The cover part: the still one and, from a newer server, the animated one (Dinamik oda kapağı) with the right. */
+function coverOf(v: unknown): RoomDecor['cover'] {
+  if (!isRecord(v)) return { url: null, animUrl: null, animShown: false, right: null, limits: parseLimits(null) };
+  const animUrl = movingFace(v.animUrl);
+  return { url: urlOf(v.url), animUrl, animShown: !!animUrl && v.animShown === true, right: isRecord(v.right) ? parseMediaRight(v.right) : null, limits: parseLimits(v.limits) };
 }
 
 /**

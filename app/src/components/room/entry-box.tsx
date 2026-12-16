@@ -103,7 +103,7 @@ function LoopClip({ media, plate, show, w, h, wide, onFail }: { media: FxMedia; 
             {show.badge ? `${show.badge} · ${show.name}` : show.name}
           </Text>
           <Text style={s.wideSub} numberOfLines={1}>
-            {show.ride ? `${show.ride} ile odaya girdi` : 'odaya girdi'}
+            {show.line ?? (show.ride ? `${show.ride} ile odaya girdi` : 'odaya girdi')}
           </Text>
         </View>
       )}
@@ -220,7 +220,7 @@ function MiniBanner({ show, w, h, wide, still }: { show: EntryShow; w: number; h
                 {show.badge ? `${show.badge} · ${show.name}` : show.name}
               </Text>
               <Text style={s.wideSub} numberOfLines={1}>
-                {show.ride ? `${show.ride} ile odaya girdi` : 'odaya girdi'}
+                {show.line ?? (show.ride ? `${show.ride} ile odaya girdi` : 'odaya girdi')}
               </Text>
             </View>
             {!!look.mark && <Text style={s.wideMark}>{look.mark}</Text>}

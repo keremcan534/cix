@@ -96,6 +96,8 @@ export type Room = {
   bgId?: string | null;
   /** A server room's uploaded card picture (Oda Kapağı); null: `cover` is what the lists fall back to. */
   coverUrl?: string | null;
+  /** A server room's animated card picture while its owner's Rütbe gives it (Dinamik oda kapağı); `cover` is its still frame. */
+  coverAnim?: string | null;
   /** A server room: its rules (Oda ayarları, Moderasyon) and its Patron koltuğu holder (server id). */
   rules?: RoomRulesLike;
   bossId?: string | null;

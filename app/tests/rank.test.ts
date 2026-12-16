@@ -5,7 +5,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 
-import { ENTRY_MUSICS, NAME_STYLES, RANK_CATEGORIES, RANK_PRIVILEGES } from '@/data/rank';
+import { CUSTOM_ENTRY_COLORS, CUSTOM_ENTRY_MAX, CUSTOM_ENTRY_TEMPLATES, ENTRY_MUSICS, NAME_STYLES, RANK_CATEGORIES, RANK_PRIVILEGES } from '@/data/rank';
 import { NOBLE_RIGHTS, NOBLE_SHOWN } from '@/data/status';
 import { STATUS_TEXT, daysLeftOf, demoNameStyles, demoRank, parseMyRank, parseRankMatrix, parseRankPrefs, rankLookOf, rankedPeople, withEngine } from '@/lib/rank-core';
 
@@ -35,6 +35,7 @@ describe('Rütbe: uygulamanın kopyası sunucunun kataloğuyla aynı', () => {
   test('kullanıcı adı stilleri: anahtar, ad, tür, kademe, renkler', () => {
     assert.deepEqual(NAME_STYLES, server.NAME_STYLES.map((x: object) => ({ ...x })));
     assert.deepEqual(ENTRY_MUSICS, server.ENTRY_MUSICS.map((x: object) => ({ ...x })), 'giriş müzikleri aynı');
+    assert.deepEqual([CUSTOM_ENTRY_TEMPLATES, CUSTOM_ENTRY_COLORS, CUSTOM_ENTRY_MAX], [server.CUSTOM_ENTRY_TEMPLATES, server.CUSTOM_ENTRY_COLORS, server.CUSTOM_ENTRY_MAX].map((x) => JSON.parse(JSON.stringify(x))), 'kişisel giriş şablonları ve renkleri aynı');
     for (const m of ENTRY_MUSICS) assert.ok(existsSync(new URL(`../assets/sounds/rutbe-giris-${m.key}.wav`, import.meta.url)), m.key);
     for (const s of NAME_STYLES) assert.ok(s.kind === 'emblem' || s.colors.every((c) => /^#[0-9a-fA-F]{6}$/.test(c)), s.key);
   });
@@ -47,6 +48,7 @@ describe('Rütbe: uygulamanın kopyası sunucunun kataloğuyla aynı', () => {
       ['RANK_EXCLUSIVE_GIFT', 1, true],
       ['RANK_CHAT_BUBBLE', 2, false],
       ['RANK_PROFILE_CARD', 1, false],
+      ['RANK_PREMIUM_EMOJI', 1, true],
       ['RANK_USERNAME_STYLE', 1, false],
     ]);
     // Lit without a server only when built (Rütbe Hediyeleri: the server lights it once the shelf has a gift).
@@ -72,6 +74,7 @@ describe('Rütbe: sunucunun yanıtları güvenle okunur', () => {
       profileAnim: false,
       music: null,
       musicWait: 300,
+      customEntry: null,
     });
     assert.deepEqual([rankLookOf({ tier: 4, music: 'kristal', musicWait: 120 })?.music, rankLookOf({ tier: 4, music: 'kristal', musicWait: 120 })?.musicWait], ['kristal', 120]);
     assert.deepEqual([rankLookOf({ tier: 4, music: 'rock', musicWait: 5 })?.music, rankLookOf({ tier: 4, music: 'rock', musicWait: 5 })?.musicWait], [null, 300], 'bilinmeyen müzik yok');
@@ -195,6 +198,46 @@ describe('Rütbe giriş animasyonu (§9)', () => {
     assert.equal(rankEntryOf({ noble: 2 }, true), 2);
     assert.equal(rankEntryOf({ rank: rank(true) }), 3);
     assert.equal(rankEntryOf(undefined), 0);
+  });
+
+  test('kademenin kendi giriş bandı: bağlı ya da kendi efekti yoksa rutbeN, renkleri kademenin', async () => {
+    const { entryPlanOf, rankEntryFx } = await import('@/lib/room-entrance');
+    const rank = (tier: number) => ({ tier, badge: true, style: null, listed: true, card: true, entry: true, entryWait: 60 });
+    for (const t of [1, 2, 3, 4, 5]) {
+      const plan = entryPlanOf({ noble: t, vipLevel: 4, rank: rank(t) });
+      assert.equal(plan?.fx, `rutbe${t}`);
+      assert.equal(plan?.tint, undefined, 'VIP rengi kademe bandını boyamaz');
+    }
+    assert.equal(entryPlanOf({ vipLevel: 4 })?.fx, 'vip', 'rütbesiz: düz bant');
+    assert.equal(entryPlanOf({ entry: 'en-dragon', vipLevel: 0, rank: rank(5) })?.fx, 'dragon', 'kendi efekti önce');
+    assert.deepEqual([rankEntryFx(0), rankEntryFx(6), rankEntryFx(2)], [null, null, 'rutbe2']);
+  });
+
+  test('kişiselleştirilmiş giriş: onaylı şablon, renk ve yazı; bozuk ya da bilinmeyen olursa kademe bandı', async () => {
+    const { entryPlanOf } = await import('@/lib/room-entrance');
+    const { customEntryOf } = await import('@/lib/rank-core');
+    const rank = (customEntry: unknown) => ({ tier: 5, badge: true, style: null, listed: true, card: true, entry: true, entryWait: 60, customEntry });
+    const plan = entryPlanOf({ noble: 5, vipLevel: 2, rank: rank({ template: 'aslan', color: 'gul', colors: ['#BE123C', '#F472B6'], line: 'Hoş bulduk' }) });
+    assert.deepEqual([plan?.fx, plan?.tint, plan?.line], ['aslan', ['#BE123C', '#F472B6'], 'Hoş bulduk']);
+    assert.equal(entryPlanOf({ noble: 5, vipLevel: 0, rank: rank({ template: 'bilinmeyen', colors: ['#000000', '#FFFFFF'], line: 'x' }) })?.fx, 'rutbe5');
+    assert.equal(entryPlanOf({ noble: 5, vipLevel: 0, rank: rank(null) })?.line, undefined);
+    assert.equal(entryPlanOf({ entry: 'en-dragon', vipLevel: 0, rank: rank({ template: 'tac', color: 'altin', line: 'Selam' }) })?.fx, 'dragon', 'kendi efekti önce');
+    assert.deepEqual(customEntryOf({ template: 'tac', color: 'altin', line: 'Selam' })?.colors, ['#B45309', '#FCD34D'], 'renk adından');
+    assert.equal(customEntryOf({ template: 'tac', colors: ['red', 'blue'], line: 'Selam' }), null);
+    assert.equal(customEntryOf({ template: 'tac', color: 'altin', line: '   ' }), null);
+    assert.equal(customEntryOf({ template: 'tac', color: 'altin', line: 'x'.repeat(50) })?.line.length, 30);
+  });
+
+  test('kişiselleştirilmiş giriş ekranı: sunucunun yanıtı güvenle okunur', async () => {
+    const { parseCustomEntryState } = await import('@/lib/rank-core');
+    assert.equal(parseCustomEntryState(null), null);
+    assert.equal(parseCustomEntryState({ entry: null }), null, 'eski sunucu');
+    const st = parseCustomEntryState({
+      right: { active: true, requiredRank: 5 },
+      entry: { live: { template: 'tac', color: 'altin', line: 'Selam' }, draft: { template: 'aslan', color: 'gul', line: 'Yeni', status: 'rejected', reason: 'Uygun değil' } },
+    });
+    assert.deepEqual(st, { open: true, requiredRank: 5, live: { template: 'tac', color: 'altin', line: 'Selam' }, draft: { template: 'aslan', color: 'gul', line: 'Yeni', status: 'rejected', reason: 'Uygun değil' } });
+    assert.equal(parseCustomEntryState({ right: { active: false }, entry: { live: { template: 'yok', color: 'altin', line: 'x' } } })?.live, null);
   });
 
   test('aynı kişinin girişi dakikada bir; oda ayarı; karşılama satırı', async () => {

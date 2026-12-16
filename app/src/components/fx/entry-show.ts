@@ -17,5 +17,6 @@ export function entryShowOfPlan(plan: EntryPlan | null, name: string, avatar: st
     rideArt: storeArtOf(plan.rideId),
     colors: plan.tint === undefined ? undefined : (plan.tint ?? gradient),
     badge: plan.badge,
+    ...(plan.line ? { line: plan.line } : {}),
   };
 }

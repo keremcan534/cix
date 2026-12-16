@@ -93,12 +93,20 @@ describe('Rütbe ayrıcalıkları: okuma ve yetki', () => {
     const badge = m.privileges.find((p) => p.key === 'RANK_BADGE');
     assert.deepEqual([badge.requiredRank, badge.soon], [1, false]);
     assert.deepEqual(m.privileges.filter((p) => !p.soon).map((p) => p.key).sort(), [
+      'RANK_ANIMATED_AVATAR',
       'RANK_AVATAR_FRAME',
       'RANK_BADGE',
       'RANK_CHAT_BUBBLE',
       'RANK_CHAT_THEME',
+      'RANK_CUSTOM_ENTRY_EFFECT',
+      'RANK_CUSTOM_ROOM_BACKGROUND',
+      'RANK_DYNAMIC_ROOM_COVER',
       'RANK_ENTRY_EFFECT',
+      'RANK_FAMILY_EMBLEM',
       'RANK_MEMBER_LIST',
+      'RANK_MIC_EFFECT',
+      // Rütbe Emojileri (rank-emoji.mjs); the Rütbe gifts stay "Yakında" while none is on the shelf (rank-gifts.test.mjs).
+      'RANK_PREMIUM_EMOJI',
       'RANK_PRIVILEGE_SETTINGS',
       'RANK_PROFILE_ANIMATION',
       'RANK_PROFILE_BACKGROUND',

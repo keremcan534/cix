@@ -222,20 +222,54 @@ export function buildForTest(keys) {
 /**
  * A right whose code is there but which needs the team's content to mean anything (the Rütbe gift shelf): built only
  * while `ready()` says the content is there (custom-gifts.mjs hasRankGifts, registered in index.mjs), so the Rütbe page
- * never offers an empty shelf.
+ * never offers an empty shelf. With `gate`, a right marked ready in the catalog is "Yakında" (soon) while it says no:
+ * the team's Rütbe Hediyeleri come off the shelves until staff put them on (rank-gift-seed.mjs).
  */
 const READY_WHEN = new Map();
-export const registerReadiness = (key, ready) => READY_WHEN.set(defOf(key).key, ready);
-const asBuilt = (p) => (builtForTest.has(p.key) || READY_WHEN.get(p.key)?.() === true ? { ...p, status: 'ready' } : p);
+const GATED = new Set();
+export const registerReadiness = (key, ready, { gate = false } = {}) => {
+  const k = defOf(key).key;
+  READY_WHEN.set(k, ready);
+  if (gate) GATED.add(k);
+  else GATED.delete(k);
+};
+function asBuilt(p) {
+  if (builtForTest.has(p.key)) return { ...p, status: 'ready' };
+  const ready = READY_WHEN.get(p.key);
+  if (!ready) return p;
+  if (ready() === true) return { ...p, status: 'ready' };
+  return GATED.has(p.key) && BUILT.includes(p.status) ? { ...p, status: 'soon' } : p;
+}
 
 /**
  * What others see of a person's Rütbe (economy.mjs looksOf `rank`), from their running unsuspended `tier` and their
- * stored prefs and choices: null without a tier or when they hid their badge (then nothing of their Rütbe shows).
+ * stored prefs and choices (and `custom`: their approved custom entrance, rank_custom_entries live_*): null without a tier or when they hid their badge (then nothing of their Rütbe shows).
  */
-export function rankLookOf(tier, prefs, choices) {
+export function rankLookOf(tier, prefs, choices, custom = null) {
   if (!tier || prefs?.RANK_BADGE === false) return null;
-  return rankLook(Number(tier), prefsFrom(prefs), choicesFrom(choices), ruleFor, asBuilt);
+  return rankLook(Number(tier), prefsFrom(prefs), choicesFrom(choices), ruleFor, asBuilt, custom);
 }
+/**
+ * Whether right `key` applies to someone whose running, unsuspended tier is `tier` with these stored prefs (a look read
+ * for many people at once: economy.mjs looksOf; no quota is counted).
+ */
+export function rankRightOn(key, tier, prefs) {
+  if (!tier) return false;
+  const p = defOf(key);
+  return privilegeState(asBuilt(p), ruleFor(p), { tier: Number(tier), status: 'active' }, { pref: prefsFrom(prefs)[key] }).active;
+}
+
+/**
+ * Someone's Rütbe rights changed outside a term's end (their own on/off, a suspension, staff lifting it): what a
+ * feature keeps for the right's life (rank-media.mjs: an animated photo, a room's animated cover, a Rütbe background)
+ * is looked at again now. Best effort, never failing the caller.
+ */
+const changeListeners = [];
+export const onRankRightsChanged = (fn) => void changeListeners.push(fn);
+export function rankRightsChanged(uid) {
+  for (const fn of changeListeners) void Promise.resolve().then(() => fn(uid)).catch((e) => console.error('rank rights change', String(e?.message ?? e).slice(0, 200)));
+}
+
 /** The username styles with whether `tier` (0: none) may wear each now. */
 const stylesFor = (tier) => {
   const p = PRIVILEGE.get('RANK_USERNAME_STYLE');
@@ -473,6 +507,7 @@ export const rankPrivilegeRoutes = {
     );
     // Rooms they are in see the change at once (their badge, name style; economy.mjs looksOf).
     void announceLook(u.id);
+    if (Object.keys(given).length) rankRightsChanged(u.id);
     return { prefs: await prefsOf(db, u.id), choices: await choicesOf(db, u.id) };
   },
 };
@@ -499,6 +534,13 @@ export async function refreshRankItems(q = db) {
  * that tier. Never in the Mağaza; an app without the picture draws no frame.
  */
 export const RANK_FRAMES = Object.freeze(['Şövalye', 'Vikont', 'Kont', 'Markiz', 'Dük'].map((n, i) => ({ tier: i + 1, sku: `fr-rutbe-${i + 1}`, name: `${n} çerçevesi` })));
+/**
+ * The tiers' own mic effects (owners, 16 Dec 2026: "Yakında" no more), drawn in code by the app's speaking ring
+ * (app components/room/voice-wave RANK_WAVES: Şövalye a rose ripple … Dük a gold aurora): worn unless staff linked a
+ * Mağaza effect to the tier. An app from before them doesn't know the id and draws its plain ring.
+ */
+export const RANK_MIC_EFFECTS = Object.freeze(['Şövalye', 'Vikont', 'Kont', 'Markiz', 'Dük'].map((n, i) => ({ tier: i + 1, sku: `mf-rutbe-${i + 1}`, name: `${n} halkası` })));
+const OWN_ITEMS = { RANK_MIC_EFFECT: RANK_MIC_EFFECTS };
 /** What staff linked to each tier of `key` (null where nothing). */
 export const rankItemLinks = (key) => [...(items.byKey.get(key) ?? Array(TIERS).fill(null))];
 /** The item `tier` wears for `key`: a frame: its own tier's link, else its own frame; others: its own tier's link, else the nearest lower tier's; null for none (or a removed item). */
@@ -509,8 +551,10 @@ export function rankItemOf(key, tier) {
     const linked = row[own.tier - 1];
     return linked && rankItemOk(linked, 'frame') ? linked : own.sku;
   }
-  for (let t = Math.min(TIERS, Number(tier) || 0); t >= 1; t--) if (row[t - 1] && rankItemOk(row[t - 1], ITEM_RIGHTS[key])) return row[t - 1];
-  return null;
+  const top = Math.min(TIERS, Number(tier) || 0);
+  for (let t = top; t >= 1; t--) if (row[t - 1] && rankItemOk(row[t - 1], ITEM_RIGHTS[key])) return row[t - 1];
+  // Nothing linked: the tier's own compiled one where the app has it (RANK_MIC_EFFECTS, RANK_ENTRY_EFFECTS).
+  return (OWN_ITEMS[key]?.[top - 1]?.sku ?? null);
 }
 // Built (no longer "Yakında") once staff linked an item to any tier.
 for (const key of Object.keys(ITEM_RIGHTS)) READY_WHEN.set(key, () => rankItemOf(key, TIERS) !== null);

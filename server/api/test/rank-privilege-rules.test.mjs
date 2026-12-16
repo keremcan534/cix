@@ -57,15 +57,24 @@ describe('Rütbe ayrıcalıkları: başlangıç matrisi (şartname §4)', () => 
     assert.equal(rule('RANK_CUSTOM_ROOM_BACKGROUND').params.feeCoins, 0, 'ek ücret varsayılan kapalı');
   });
 
-  test('bağımlılığı eksik olanlar bitmiş sayılmaz; Faz 2 kimlik ayrıcalıkları hazır, giriş kısmen var', () => {
+  test('bağımlılığı eksik olanlar bitmiş sayılmaz; kademe görünümleri hazır', () => {
     const builtNow = PRIVILEGES.filter((p) => BUILT.includes(p.status)).map((p) => p.key);
     assert.deepEqual(builtNow.sort(), [
+      'RANK_ANIMATED_AVATAR',
       'RANK_AVATAR_FRAME',
       'RANK_BADGE',
       'RANK_CHAT_BUBBLE',
       'RANK_CHAT_THEME',
+      'RANK_CUSTOM_ENTRY_EFFECT',
+      'RANK_CUSTOM_ROOM_BACKGROUND',
+      'RANK_DYNAMIC_ROOM_COVER',
       'RANK_ENTRY_EFFECT',
+      'RANK_EXCLUSIVE_GIFT',
+      'RANK_EXCLUSIVE_GIFT_CATALOG',
+      'RANK_FAMILY_EMBLEM',
       'RANK_MEMBER_LIST',
+      'RANK_MIC_EFFECT',
+      'RANK_PREMIUM_EMOJI',
       'RANK_PRIVILEGE_SETTINGS',
       'RANK_PROFILE_ANIMATION',
       'RANK_PROFILE_BACKGROUND',
@@ -75,11 +84,13 @@ describe('Rütbe ayrıcalıkları: başlangıç matrisi (şartname §4)', () => 
       'RANK_USERNAME_STYLE',
       'RANK_VISITOR_HISTORY',
     ]);
-    assert.equal(PRIVILEGE.get('RANK_ENTRY_EFFECT').status, 'partial');
+    assert.equal(PRIVILEGE.get('RANK_ENTRY_EFFECT').status, 'ready', 'kademenin kendi giriş bandı (16 Aralık)');
+    assert.equal(PRIVILEGE.get('RANK_MIC_EFFECT').status, 'ready', 'kademenin kendi halkası (16 Aralık)');
     assert.equal(PRIVILEGE.get('RANK_ROOM_TRANSLATION').status, 'needs_provider');
     assert.equal(PRIVILEGE.get('RANK_ROOM_ENTRY_MUSIC').status, 'ready', 'sesleri ekip üretti (29 Kasım)');
-    assert.equal(PRIVILEGE.get('RANK_PREMIUM_EMOJI').status, 'needs_media');
-    assert.equal(PRIVILEGE.get('RANK_FAMILY_EMBLEM').status, 'needs_family');
+    assert.equal(PRIVILEGE.get('RANK_PREMIUM_EMOJI').status, 'ready');
+    assert.equal(PRIVILEGE.get('RANK_FAMILY_EMBLEM').status, 'ready', 'Aile sistemi geldi: rütbe armaları');
+    assert.equal(PRIVILEGE.get('RANK_FAMILY_TRANSLATION').status, 'needs_provider', 'anahtar girilince kendiliğinden açılır');
     for (const p of PRIVILEGES.filter((x) => x.status.startsWith('needs_'))) assert.ok(p.needs, `${p.key}: neyin eksik olduğu yazılı`);
   });
 });
@@ -165,7 +176,8 @@ describe('Rütbe ayrıcalıkları: bir kişinin durumu (§6, §36)', () => {
     assert.deepEqual([emoji.quota, emoji.usedQuota, emoji.remainingQuota], [null, null, null], 'katalog: tümü, kullanılıp biten bir şey yok');
     const off = privilegeState(built('RANK_CHAT_BUBBLE'), rule('RANK_CHAT_BUBBLE'), active(3), { pref: false });
     assert.deepEqual([off.available, off.active], [true, false]);
-    const soon = privilegeState(PRIVILEGE.get('RANK_DYNAMIC_ROOM_COVER'), rule('RANK_DYNAMIC_ROOM_COVER'), active(5));
+    // Every right is built now (16 Dec 2026): one not built yet is a copy marked so.
+    const soon = privilegeState({ ...PRIVILEGE.get('RANK_MIC_EFFECT'), status: 'soon' }, rule('RANK_MIC_EFFECT'), active(5));
     assert.deepEqual([soon.status, soon.available, soon.quota], ['soon', false, null]);
   });
 });

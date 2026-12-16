@@ -25,8 +25,10 @@ import {
   NOT_SUSPENDED,
   membershipOf,
   prefsOf,
+  rankRightsChanged,
   privilegesOf,
   RANK_FRAMES,
+  RANK_MIC_EFFECTS,
   rankItemLinks,
   rankItemOf,
   rankPrivilegeSettings,
@@ -47,7 +49,7 @@ const conflict = (message, extra) => Object.assign(new HttpError(409, message), 
 /** Kademe eşyaları as the panel shows them. */
 function itemsView() {
   const choices = rankItemChoices();
-  const nameOf = (sku) => choices.find((x) => x.sku === sku)?.name ?? RANK_FRAMES.find((x) => x.sku === sku)?.name ?? null;
+  const nameOf = (sku) => choices.find((x) => x.sku === sku)?.name ?? [...RANK_FRAMES, ...RANK_MIC_EFFECTS].find((x) => x.sku === sku)?.name ?? null;
   return {
     rights: Object.entries(ITEM_RIGHTS).map(([key, kind]) => {
       const links = rankItemLinks(key);
@@ -308,6 +310,8 @@ export const rankPrivilegeAdminRoutes = {
       if (!r.rowCount) throw conflict('Bu kişinin rütbe ayrıcalıkları zaten askıda', { code: 'already_suspended' });
       await audited(c, a, 'ranks.suspend', id, { reason, membership: await membershipOf(c, id) }, req);
     });
+    // What a right keeps for its life (an animated photo, a room's animated cover, a Rütbe background) stops showing now.
+    rankRightsChanged(id);
     return { ok: true, membership: await membershipOf(db, id) };
   },
 
@@ -324,6 +328,7 @@ export const rankPrivilegeAdminRoutes = {
       if (!r.rowCount) throw conflict('Bu kişinin rütbe ayrıcalıkları askıda değil', { code: 'not_suspended' });
       await audited(c, a, 'ranks.unsuspend', id, { reason, was: r.rows[0].reason }, req);
     });
+    rankRightsChanged(id);
     return { ok: true, membership: await membershipOf(db, id) };
   },
 };

@@ -68,6 +68,20 @@ export const JOIN_MODES = ['open', 'approve', 'invite', 'closed'];
 
 /** The emblem's picture (the app's 3B icons, app/src/data/family-look.ts) and the shield's color. */
 export const FAMILY_EMBLEMS = ['cadir', 'tac', 'kupa', 'kilic', 'kalp', 'mikrofon', 'sohbet', 'simsek', 'elmas', 'hediye', 'grup', 'yildiz'];
+/**
+ * Rütbe armaları (Rütbe right RANK_FAMILY_EMBLEM, family-rank-emblem.mjs): extra emblems someone whose Rütbe gives the
+ * right may pick for their family, each from a Rütbe tier (1 Şövalye … 5 Dük), richer toward Dük. The app draws them
+ * (app/src/data/family-look.ts RANK_FAMILY_EMBLEMS, assets/icons/rutbe-arma-*.png); an older app draws its first
+ * emblem (Çadır) for an id it doesn't know. Ids fit families.emblem's check (^[a-z]{1,20}$) and never change.
+ */
+export const RANK_FAMILY_EMBLEMS = [
+  { id: 'rutbekalkan', name: 'Şövalye Kalkanı', minTier: 1 },
+  { id: 'rutbegul', name: 'Vikont Gülü', minTier: 2 },
+  { id: 'rutbekale', name: 'Kont Kalesi', minTier: 3 },
+  { id: 'rutbeyildiz', name: 'Markiz Yıldızı', minTier: 4 },
+  { id: 'rutbetac', name: 'Dük Tacı', minTier: 5 },
+  { id: 'rutbegunes', name: 'Dük Güneşi', minTier: 5 },
+];
 export const FAMILY_COLORS = ['turkuaz', 'pembe', 'mavi', 'turuncu', 'yesil', 'altin', 'kirmizi', 'gece'];
 
 /**

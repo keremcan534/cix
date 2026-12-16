@@ -68,9 +68,25 @@ const OWN_LOOKS: Record<WaveId, (voice: string) => WaveLook> = {
   'wv-rainbow': () => ({ style: 'spin', colors: RAINBOW }),
   'wv-gold': () => ({ style: 'ripple', colors: [GOLD] }),
 };
+/**
+ * Rütbe mikrofon efektleri (server/api/rank-privileges.mjs RANK_MIC_EFFECTS, mf-rutbe-N): each tier's own speaking
+ * ring, worn by the server for a Rütbe that has no Mağaza effect linked to its tier. Richer toward Dük, in the tiers'
+ * frame colours (components/fx/frame-art fr-rutbe-N): a rose ripple, a copper double ring, a night-blue orbit, a rose
+ * comet, a gold aurora. Drawn like every wave: within the seat, behind the frame, off with "Efektleri kapat".
+ */
+export const RANK_WAVES: Record<string, WaveLook> = {
+  'mf-rutbe-1': { style: 'ripple', colors: ['#FF6576'] },
+  'mf-rutbe-2': { style: 'double', colors: ['#E8A08C', '#FFD9C9'] },
+  'mf-rutbe-3': { style: 'orbit', colors: ['#3B82F6', '#BFD9FF'] },
+  'mf-rutbe-4': { style: 'comet', colors: ['#FF5FA2', '#FFD1E6'] },
+  'mf-rutbe-5': { style: 'aurora', colors: ['#F6BD60', '#FFE7A8', '#FFF4DE', '#E0AE64'] },
+};
+export const isRankMicFx = (id: unknown): id is string => typeof id === 'string' && Object.prototype.hasOwnProperty.call(RANK_WAVES, id);
+
 /** How the worn wave is drawn: the app's own, or the team's (taken off the shelf too); null is the plain ring. */
 export function waveLookOf(wave: string | null | undefined, voice: string): WaveLook | null {
   if (isWave(wave)) return OWN_LOOKS[wave](voice);
+  if (isRankMicFx(wave)) return RANK_WAVES[wave];
   return (wave ? cosmeticById(wave)?.remote?.wave : undefined) ?? null;
 }
 

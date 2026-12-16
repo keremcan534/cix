@@ -13,6 +13,7 @@
 import { HttpError, auth, db, limit, publicText, readJson } from './core.mjs';
 import { privacyMap } from './privacy.mjs';
 import { assertMay } from './sanctions.mjs';
+import { assertRankEmojiText } from './rank-emoji.mjs';
 import { shownGender, shownGenderSql } from './woman-rule.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -90,6 +91,8 @@ export const agencyChatRoutes = {
     const g = await groupOf(me.id, b.id);
     await assertMay(me, 'post');
     const body = await publicText(b.text, 1, 500, 'Mesaj', me, 'agency.chat', 'text');
+    // Rütbe Emojileri: only a Rütbe that opens them sends one (rank-emoji.mjs).
+    await assertRankEmojiText(db, me.id, body);
     limit(`agency-chat:${me.id}`, 30, 'Çok hızlı yazıyorsun, biraz bekle');
     const r = await db.query('INSERT INTO agency_messages (agency_id, author, body) VALUES ($1, $2, $3) RETURNING id, created_at', [g.id, me.id, body]);
     return {

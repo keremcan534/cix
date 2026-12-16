@@ -82,6 +82,10 @@ export const PANEL_ROUTES = new Set([
   'POST /api/admin/ranks/welcome/remove',
   'GET /api/admin/ranks/items',
   'POST /api/admin/ranks/items/save',
+  // Kişiselleştirilmiş giriş efekti (rank-custom-entry.mjs): requests to approve, approved ones to take down.
+  'GET /api/admin/ranks/custom-entries',
+  'POST /api/admin/ranks/custom-entries/review',
+  'POST /api/admin/ranks/custom-entries/remove',
   // Seviye ve görev ödülleri (level-rewards.mjs, task-rewards.mjs): an item for a level of VIP, Cömertlik or Yankı, or
   // for a task.
   'GET /api/admin/level-rewards',

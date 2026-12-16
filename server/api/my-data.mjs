@@ -67,6 +67,8 @@ export async function exportOf(c, uid) {
     id: u.id,
     name: u.name,
     ...profileOf(u),
+    // Hareketli profil fotoğrafı (Rütbe, rank-media.mjs): the one kept, whether or not it shows now.
+    animatedAvatarUrl: u.avatar_anim_url ?? null,
     birthDate: u.birth_date ? new Date(u.birth_date).toISOString().slice(0, 10) : null,
     phone: u.phone ?? null,
     role: u.role,
@@ -369,6 +371,11 @@ export async function exportOf(c, uid) {
       'SELECT o.name AS room_owner, w.text, w.enabled, w.updated_at FROM rank_room_welcomes w JOIN users o ON o.id = w.owner_id WHERE w.author_id = $1 ORDER BY w.updated_at',
       (x) => ({ roomOwner: x.room_owner, text: x.text, enabled: x.enabled, at: x.updated_at }),
     ),
+    // Kişiselleştirilmiş giriş efekti (rank-custom-entry.mjs): the approved one and the request.
+    rankCustomEntry: many(
+      'SELECT live_template, live_color, live_line, live_at, draft_template, draft_color, draft_line, draft_status, draft_at, reason FROM rank_custom_entries WHERE user_id = $1',
+      (x) => ({ live: x.live_template ? { template: x.live_template, color: x.live_color, line: x.live_line, at: x.live_at } : null, request: x.draft_template ? { template: x.draft_template, color: x.draft_color, line: x.draft_line, status: x.draft_status, reason: x.reason, at: x.draft_at } : null }),
+    ),
     streamerPenalties: many('SELECT type_name, diamonds, taken, reason, created_at, cancelled_at, cancel_reason, debt_dropped, returned FROM streamer_penalties WHERE user_id = $1 ORDER BY id', (x) => ({ type: x.type_name, diamonds: Number(x.diamonds), taken: Number(x.taken), reason: x.reason, at: x.created_at, cancelledAt: x.cancelled_at, cancelReason: x.cancel_reason, debtDropped: x.debt_dropped === null ? null : Number(x.debt_dropped), returned: x.returned === null ? null : Number(x.returned) })),
     rankSuspensions: many('SELECT reason, created_at, lifted_at, lift_reason FROM rank_suspensions WHERE user_id = $1 ORDER BY id', (x) => ({ reason: x.reason, at: x.created_at, liftedAt: x.lifted_at, liftReason: x.lift_reason })),
     paidOneOnOne: many(
@@ -452,7 +459,7 @@ export async function exportOf(c, uid) {
     : undefined;
 
   const rooms = {
-    owned: many('SELECT id, title, announcement, room_type, theme, bg_id, cover_url, created_at, closed_at FROM rooms WHERE owner = $1 ORDER BY created_at', (x) => ({
+    owned: many('SELECT id, title, announcement, room_type, theme, bg_id, cover_url, cover_anim_url, created_at, closed_at FROM rooms WHERE owner = $1 ORDER BY created_at', (x) => ({
       id: x.id,
       title: x.title,
       announcement: x.announcement ?? '',
@@ -461,16 +468,20 @@ export async function exportOf(c, uid) {
       // Oda süslemesi and Oda kapağı (room-decor.mjs): the free background and the uploaded card picture.
       background: x.bg_id ?? null,
       coverUrl: x.cover_url ?? null,
+      // Dinamik oda kapağı (Rütbe): the animated card picture kept, whether or not it shows now.
+      animatedCoverUrl: x.cover_anim_url ?? null,
       createdAt: x.created_at,
       closedAt: x.closed_at,
     })),
     // What my room shows over the free background, my own picture and the term I paid for (room-decor.mjs).
-    decoration: many('SELECT pick, custom_url, custom_until, custom_paid_at, custom_price, custom_removed_at FROM room_decor WHERE owner = $1', (x) => ({
+    decoration: many('SELECT pick, custom_url, custom_until, custom_paid_at, custom_price, custom_ref, custom_removed_at FROM room_decor WHERE owner = $1', (x) => ({
       showing: x.pick ?? null,
       customUrl: x.custom_url ?? null,
       customUntil: x.custom_until,
       customPaidAt: x.custom_paid_at,
       customPrice: num(x.custom_price),
+      // Özel oda arka planı (Rütbe): the term came with my Rütbe, free (room-decor.mjs).
+      customFromRank: String(x.custom_ref ?? '').startsWith('rank:'),
       customRemovedByStaffAt: x.custom_removed_at,
     })),
     admin: many('SELECT room_id, super FROM room_admins WHERE user_id = $1', (x) => ({ room: x.room_id, super: x.super })),

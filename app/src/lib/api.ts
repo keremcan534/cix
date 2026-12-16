@@ -20,6 +20,7 @@ import { deviceInfo } from '@/lib/device-info';
 import { parseHereRoom, takeVia } from '@/lib/follow-room';
 import { forgetRoomPassword, roomPassword } from '@/lib/live/room-password';
 import { parseLookup } from '@/lib/public-no';
+import type { MediaLimits, MediaRight } from '@/lib/rank-media';
 
 /**
  * wealthXp: Cömertlik points, charmXp: Yankı points, only in GET /api/me (the server's counts, server/api/wheel.mjs
@@ -639,7 +640,7 @@ export const unregisterPush = (token: string) => call<{ registered: boolean }>('
 
 /** A signed address to PUT a photo or video to (with exactly `headers`); save `publicUrl` afterwards. */
 export const uploadUrl = (
-  kind: 'avatar' | 'cover' | 'moment' | 'dm' | 'album' | 'voice' | 'private' | 'notice' | 'music' | 'ticket' | 'roombg' | 'roomcover' | 'eventcover' | 'familycover' | 'familychat' | 'familyvoice' | 'gifticon' | 'giftvideo' | 'giftsource',
+  kind: 'avatar' | 'cover' | 'moment' | 'dm' | 'album' | 'voice' | 'private' | 'notice' | 'music' | 'ticket' | 'roombg' | 'roomcover' | 'eventcover' | 'familycover' | 'familychat' | 'familyvoice' | 'gifticon' | 'giftvideo' | 'giftsource' | 'animsrc',
   contentType: string,
   size: number,
 ) =>
@@ -727,6 +728,8 @@ export type ServerRoom = {
   bgId?: string | null;
   background?: RoomBackground;
   coverUrl?: string | null;
+  /** Dinamik oda kapağı (Rütbe): the animated card picture while the owner's right holds; coverUrl is its still frame. */
+  coverAnimUrl?: string | null;
   /** Oda ayarları and Moderasyon, the same on every phone (server/api/room-rules.mjs). */
   rules?: RoomRules;
   /** Patron koltuğu's holder while their sitting runs (server/api/boss-seat.mjs; what older apps read). */
@@ -944,8 +947,16 @@ export type RoomDecor = {
   showing: RoomBackground;
   free: RoomDecorFree[];
   paid: { on: boolean; items: RoomDecorPaid[] };
-  custom: { on: boolean; price: number; days: number; until: string | null; url: string | null; changesLeft: number; removed: boolean };
-  cover: { url: string | null };
+  /**
+   * `rank`: the term running is the Rütbe's (Özel oda arka planı: free while the owner's Rütbe gives it, ends with it);
+   * `rankRight`: that right for the owner (null for a Süper Yönetici). An older server sends neither.
+   */
+  custom: { on: boolean; price: number; days: number; until: string | null; url: string | null; changesLeft: number; removed: boolean; rank?: boolean; rankRight?: MediaRight | null };
+  /**
+   * `url`: the still cover. Dinamik oda kapağı (Rütbe; an older server sends none): the animated one kept and whether
+   * it shows now, the owner's right (null for a Süper Yönetici) and the limits of what is made.
+   */
+  cover: { url: string | null; animUrl?: string | null; animShown?: boolean; right?: MediaRight | null; limits?: MediaLimits };
 };
 export type RoomDecorFree = { id: string; minLevel: number; open: boolean; name?: string; url?: string | null; onSale?: boolean };
 export type RoomDecorPaid = { sku: string; name: string; price: number; days: number | null; onSale: boolean; until: string | null; owned?: boolean; url?: string | null };
@@ -959,9 +970,14 @@ export const buyRoomBackground = (room: string, sku: string, price: number, days
 /** The owner's own picture (already uploaded, kind 'roombg'): a purchase outside a term (`charged`), a free change inside one. */
 export const setRoomCustomBackground = (room: string, url: string, price: number, ref: string) =>
   call<DecorAnswer & { user?: ServerUser; replay?: boolean; charged: boolean }>('POST', '/api/rooms/decor/custom', { room, url, price, ref, bgs: 2 });
+/** Özel oda arka planı (Rütbe): the owner's own picture (kind 'roombg') as the background for free while the right holds; no coins move. */
+export const setRoomRankBackground = (room: string, url: string) => call<DecorAnswer & { replay: boolean }>('POST', '/api/rooms/decor/custom/rank', { room, url, bgs: 2 });
 export const removeRoomCustomBackground = (room: string) => call<DecorAnswer>('POST', '/api/rooms/decor/custom/remove', { room, bgs: 2 });
 /** Oda Kapağı: an uploaded picture (kind 'roomcover') as the room's card picture; null takes it off. */
 export const setRoomCover = (room: string, url: string | null) => call<{ room: ServerRoom }>('POST', '/api/rooms/cover', { room, url }).then((r) => r.room);
+/** Dinamik oda kapağı (Rütbe): the owner's uploaded video or GIF ('animsrc') made into the room's animated cover, or taken off. */
+export const setRoomAnimatedCover = (room: string, url: string) => call<DecorAnswer & { replay: boolean }>('POST', '/api/rooms/cover/animated', { room, url, bgs: 2 });
+export const removeRoomAnimatedCover = (room: string) => call<DecorAnswer & { removed: boolean }>('POST', '/api/rooms/cover/animated/remove', { room, bgs: 2 });
 /** Oda üyeleri (server/api/rooms.mjs): the list, my membership and, for those who answer them, the requests. */
 export const roomMembers = (room: string) => call<RoomMembers>('GET', `/api/rooms/members?room=${encodeURIComponent(room)}`);
 export const joinRoomMembers = (room: string) => call<{ status: 'member' | 'pending' }>('POST', '/api/rooms/members/join', { room });
@@ -1254,10 +1270,28 @@ export const economy = () => call<unknown>('GET', '/api/economy');
 export const rankPrivileges = () => call<unknown>('GET', '/api/ranks/me/privileges');
 /** What each Rütbe tier gets of every right (the Rütbe page's grid). */
 export const rankMatrix = () => call<unknown>('GET', '/api/ranks/privilege-matrix');
+/** Rütbe Emojileri (server/api/rank-emoji.mjs): the 20, which my Rütbe opens, the tier each opens at. */
+export const rankEmoji = () => call<unknown>('GET', '/api/ranks/emoji');
+/** One of them in a room: the server checks and tells the room (`seat`: over my mic, else a chat line). */
+export const roomRankEmoji = (room: string, id: string, seat: boolean) => call<{ ok: true }>('POST', '/api/rooms/rank-emoji', { room, id, seat });
 /** My Rütbe choices: on/off per right and the username style, with the styles my tier opens. */
 export const rankPrefs = () => call<unknown>('GET', '/api/ranks/me/preferences');
+/**
+ * Hareketli profil fotoğrafı (server/api/rank-media.mjs; lib/rank-media parses the answers): mine as my settings show it,
+ * made from my uploaded video or GIF ('animsrc'), or taken off.
+ */
+export const animatedAvatar = () => call<unknown>('GET', '/api/me/animated-avatar');
+export const setAnimatedAvatar = (url: string) => call<unknown>('POST', '/api/me/animated-avatar', { url });
+export const removeAnimatedAvatar = () => call<unknown>('POST', '/api/me/animated-avatar/remove', {});
 /** Changes some of them: `prefs` { RANK_X: true/false }, `choices` { nameStyle: key | null }. */
 export const saveRankPrefs = (body: { prefs?: Record<string, boolean>; choices?: { nameStyle?: string | null; entryMusic?: string | null } }) => call<unknown>('PATCH', '/api/ranks/me/preferences', body);
+/**
+ * Kişiselleştirilmiş giriş efekti (server/api/rank-custom-entry.mjs; lib/rank-core parseCustomEntryState): mine, a new
+ * request (waits for staff), removing it.
+ */
+export const customEntry = () => call<unknown>('GET', '/api/ranks/me/custom-entry');
+export const saveCustomEntry = (body: { template: string; color: string; line: string }) => call<unknown>('POST', '/api/ranks/me/custom-entry', body);
+export const removeCustomEntry = () => call<unknown>('POST', '/api/ranks/me/custom-entry/remove', {});
 /**
  * Özel oda karşılama mesajı (server/api/rank-room-welcome.mjs; lib/room-welcome parses the answers): the room's
  * welcome for its owner and Süper Yönetici, writing or turning it on (the Rütbe right's), turning it off or removing it,
@@ -1273,6 +1307,12 @@ export const takeRoomWelcome = (room: string) => call<unknown>('POST', '/api/roo
  */
 export const translateText = (text: string, opId = `tr-${newRef()}`) =>
   call<{ text: string; from: string | null; cached: boolean; remaining: number | null }>('POST', '/api/translate', { text, place: 'room', opId });
+/**
+ * Aile mesaj çevirisi (the same route, place 'family'): the server reads the line `messageId` of my family itself and
+ * answers it in Turkish; its own daily Rütbe quota. Refused with the server's sentence.
+ */
+export const translateFamilyLine = (messageId: string, opId = `tr-${newRef()}`) =>
+  call<{ text: string; from: string | null; cached: boolean; remaining: number | null }>('POST', '/api/translate', { messageId, place: 'family', opId });
 /** Wears a shop item I own in its slot, or takes it off (sku null); others see it in GET /api/looks. */
 export const equipShop = (slot: string, sku: string | null) => call<{ economy: unknown }>('POST', '/api/shop/equip', { slot, sku });
 /** Çevir. `usdTry`: the rate the screen showed; the server never gives less than it, and answers 409 rate_changed

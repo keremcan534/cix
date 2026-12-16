@@ -56,7 +56,7 @@ import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import zlib from 'node:zlib';
 
-import { artUrl } from './art.mjs';
+import { artUrl, phoneArt } from './art.mjs';
 import { seasonOf, seasonalOff } from './calendar.mjs';
 import { BOND_GIFTS, GIFTS, GIFTS_PAUSED, GIFTS_SOON } from './catalog.mjs';
 import { HttpError, PLAN_PER_CALL, auth, clientIp, db, env, int, limit, readJson, text, tx } from './core.mjs';
@@ -256,10 +256,10 @@ export function giftOf(id) {
   // A bond gift goes as a bond request (bonds.mjs), which holds its coins until the other person answers.
   if (typeof id !== 'string' || BOND_GIFTS.has(id)) return undefined;
   const app = builtinGift(id);
-  if (app) return { id, name: app.name, emoji: app.emoji, price: app.price, cat: app.cat, minSvip: app.minSvip, builtin: true, mark: app.mark, ...(app.relLevel > 0 ? { relLevel: app.relLevel } : {}), ...(globalNow(app) ? { global: true, icon: app.icon } : {}) };
+  if (app) return { id, name: app.name, emoji: app.emoji, price: app.price, cat: app.cat, minSvip: app.minSvip, builtin: true, mark: app.mark, ...(app.relLevel > 0 ? { relLevel: app.relLevel } : {}), ...(globalNow(app) ? { global: true, icon: phoneArt(app.icon) } : {}) };
   const g = snap.rows.get(id);
   return g && !g.builtin && g.enabled && !g.deleted
-    ? { id: g.id, name: g.name, emoji: g.emoji, price: g.price, cat: g.cat, minSvip: g.minSvip, ...(g.minRank ? { minRank: g.minRank } : {}), custom: true, mark: g.mark ?? null, ...(g.relLevel > 0 ? { relLevel: g.relLevel } : {}), ...(globalNow(g) ? { global: true, icon: g.icon } : {}) }
+    ? { id: g.id, name: g.name, emoji: g.emoji, price: g.price, cat: g.cat, minSvip: g.minSvip, ...(g.minRank ? { minRank: g.minRank } : {}), custom: true, mark: g.mark ?? null, ...(g.relLevel > 0 ? { relLevel: g.relLevel } : {}), ...(globalNow(g) ? { global: true, icon: phoneArt(g.icon) } : {}) }
     : undefined;
 }
 /**
@@ -277,7 +277,7 @@ export const proposalGifts = () => listed().filter((g) => g.proposal === true &&
 /** One of proposalGifts as a proposal holds it ({ id, name, price, emoji, icon }), or undefined. */
 export function proposalGiftOf(id) {
   const g = typeof id === 'string' ? proposalGifts().find((x) => x.id === id) : undefined;
-  return g ? { id: g.id, name: g.name, price: g.price, emoji: g.emoji, icon: g.icon ?? null } : undefined;
+  return g ? { id: g.id, name: g.name, price: g.price, emoji: g.emoji, icon: phoneArt(g.icon) ?? null } : undefined;
 }
 /** A gift's name now, a taken-down or deleted one's too (history lines); null when nothing has this id. */
 export const giftNameOf = (id) => builtinGift(id)?.name ?? snap.rows.get(id)?.name ?? null;
@@ -342,8 +342,8 @@ export function catalogGifts({ app2 = false, hidden = new Set(), family = false,
     const more = season ? { ...relOf, season } : relOf;
     if (g.builtin) {
       if (hidden.has(g.id) || (!family && BOND_GIFTS.has(g.id)) || (!app2 && g.price !== GIFTS.get(g.id).price)) continue;
-      out.push({ id: g.id, name: g.name, emoji: g.emoji, price: g.price, cat, minSvip: g.minSvip, ...(g.icon ? { icon: thumbUrl(g.icon) } : {}), ...(globalNow(g) ? { global: true } : {}), ...(g.soon ? { soon: true } : {}), ...more });
-    } else out.push({ id: g.id, name: g.name, price: g.price, cat, minSvip: g.minSvip, ...(g.minRank ? { minRank: g.minRank } : {}), emoji: g.emoji, icon: thumbUrl(g.icon), custom: true, ...(globalNow(g) ? { global: true } : {}), ...(g.soon ? { soon: true } : {}), ...more });
+      out.push({ id: g.id, name: g.name, emoji: g.emoji, price: g.price, cat, minSvip: g.minSvip, ...(g.icon ? { icon: thumbUrl(phoneArt(g.icon)) } : {}), ...(globalNow(g) ? { global: true } : {}), ...(g.soon ? { soon: true } : {}), ...more });
+    } else out.push({ id: g.id, name: g.name, price: g.price, cat, minSvip: g.minSvip, ...(g.minRank ? { minRank: g.minRank } : {}), emoji: g.emoji, icon: thumbUrl(phoneArt(g.icon)), custom: true, ...(globalNow(g) ? { global: true } : {}), ...(g.soon ? { soon: true } : {}), ...more });
   }
   return out;
 }

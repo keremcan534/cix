@@ -37,6 +37,8 @@ export type Look = {
   name?: string;
   /** Their photo (null: none); an older server sends no field, and the photo known from elsewhere stays. */
   avatarUrl?: string | null;
+  /** Their animated photo while their Rütbe gives it (Hareketli profil fotoğrafı); null or no field: the still one. */
+  avatarAnimUrl?: string | null;
   /** Profil izleri on their photo (lib/profile-marks parseMarks reads it); an older server sends none. */
   marks?: unknown;
   /**

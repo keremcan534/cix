@@ -48,7 +48,7 @@ import { spendCoins } from './wallet.mjs';
 import { familyRulesOf } from './live-registry.mjs';
 import { live } from './live-settings.mjs';
 import { isStreamer } from './streamer-rule.mjs';
-import { FAMILY_COLORS, FAMILY_EMBLEMS, JOIN_MODES, RANK_IDS, rankOfRole, rankStep, roleOfRank } from './family-rules.mjs';
+import { FAMILY_COLORS, FAMILY_EMBLEMS, JOIN_MODES, RANK_FAMILY_EMBLEMS, RANK_IDS, rankOfRole, rankStep, roleOfRank } from './family-rules.mjs';
 import { COUNTRIES, LANGUAGES } from './profile-rules.mjs';
 import { INTERESTS } from './social.mjs';
 import { levelsOf } from './profiles.mjs';
@@ -490,7 +490,8 @@ async function profileFields(b, me) {
     out.interests = [...new Set(b.interests)];
   }
   if (b.emblem !== undefined) {
-    if (!FAMILY_EMBLEMS.includes(b.emblem)) throw new HttpError(400, 'Armayı listeden seç');
+    // A Rütbe arması too: who may pick it is checked where it is written (rankEmblemOk).
+    if (!FAMILY_EMBLEMS.includes(b.emblem) && !RANK_FAMILY_EMBLEMS.some((e) => e.id === b.emblem)) throw new HttpError(400, 'Armayı listeden seç');
     out.emblem = b.emblem;
   }
   if (b.color !== undefined) {
@@ -522,6 +523,14 @@ async function profileFields(b, me) {
     out.join_country = b.joinCountry;
   }
   return out;
+}
+/**
+ * A Rütbe arması in `fields` that the family doesn't wear yet (`was`: its emblem now): my Rütbe must give it
+ * (family-rank-emblem.mjs, loaded here: it imports the Rütbe engine). The one it wears is kept without a check.
+ */
+async function rankEmblemOk(c, uid, fields, was) {
+  if (fields.emblem === undefined || fields.emblem === was || !RANK_FAMILY_EMBLEMS.some((e) => e.id === fields.emblem)) return;
+  await (await import('./family-rank-emblem.mjs')).assertRankEmblem(c, uid, fields.emblem);
 }
 const COLUMNS = ['name', 'tag', 'slogan', 'description', 'category', 'language', 'country', 'interests', 'emblem', 'color', 'join_mode', 'join_min_level', 'join_min_days', 'join_language', 'join_country'];
 /** Writes `fields` (from profileFields) to family `id`. */
@@ -692,6 +701,7 @@ export const familyRoutes = {
       await assertRejoin(c, me.id, null);
       for (const x of await foundConditions(c, me)) if (!x.ok && FOUND_REFUSED[x.id]) throw Object.assign(new HttpError(409, FOUND_REFUSED[x.id](x)), { extra: { code: 'family_condition', condition: x.id } });
       if ((await c.query('SELECT 1 FROM families WHERE lower(name) = lower($1) AND closed_at IS NULL', [name])).rowCount) throw new HttpError(409, 'Bu isimde bir aile var');
+      await rankEmblemOk(c, me.id, fields, null);
       // After the ref check above, so a retry of a founding that went through gets its replay.
       const price = foundPrice(b.price);
       if (price > 0) await spendCoins(c, me.id, price, `Aile kurma: ${name}`, b.ref);
@@ -943,6 +953,7 @@ export const familyRoutes = {
       assertNotSuspended(f);
       if (announcement !== undefined) await memberIn(c, me.id, id, 'announce');
       if (profile) await memberIn(c, me.id, id, 'profile');
+      await rankEmblemOk(c, me.id, fields, f.emblem);
       if (fields.name !== undefined && fields.name.toLocaleLowerCase('tr-TR') !== f.name.toLocaleLowerCase('tr-TR') && (await c.query('SELECT 1 FROM families WHERE lower(name) = lower($1) AND closed_at IS NULL AND id <> $2', [fields.name, id])).rowCount)
         throw new HttpError(409, 'Bu isimde bir aile var');
       if (announcement !== undefined) await c.query('UPDATE families SET announcement = $2 WHERE id = $1', [id, announcement]);

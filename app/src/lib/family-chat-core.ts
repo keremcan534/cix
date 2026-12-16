@@ -66,21 +66,37 @@ export function mentionsIn(text: string, picked: readonly { id: string; name: st
 /** Whether a line names me (it shows highlighted). */
 export const namesMe = (line: Pick<ChatLine, 'mentions'>, me: string | null) => !!me && line.mentions.includes(me);
 
-export type LineAction = 'reply' | 'pin' | 'unpin' | 'delete' | 'mute' | 'profile';
+export type LineAction = 'reply' | 'translate' | 'pin' | 'unpin' | 'delete' | 'mute' | 'profile';
+/**
+ * Aile mesaj çevirisi as my Rütbe has it now (server: RANK_FAMILY_TRANSLATION): 'open' (Çevir), 'locked' (built, but
+ * not mine: the menu says from which tier it opens), null (not built yet, "Yakında": no Çevir at all).
+ */
+export type TranslateRight = 'open' | 'locked' | null;
+/** My right's state from the server's status (available, quota used up, off: shown; soon, disabled: hidden). */
+export function translateRight(status: string | null | undefined): TranslateRight {
+  if (status === 'available' || status === 'quota_exhausted') return 'open';
+  if (status === 'rank_required' || status === 'expired' || status === 'suspended') return 'locked';
+  return null;
+}
+/** A line whose words someone may translate: another person's text or announcement, not deleted. */
+export const translatable = (line: Pick<ChatLine, 'author' | 'deleted' | 'kind' | 'text'>, me: string | null) =>
+  !line.deleted && !!line.author && line.author.id !== me && (line.kind === 'text' || line.kind === 'announcement') && !!line.text.trim();
 
 /**
- * What a long press on `line` offers me: answer it, pin it or take the pin off (announce), delete it (my own; another's
+ * What a long press on `line` offers me: answer it, translate it (my Rütbe's Aile mesaj çevirisi), pin it or take the pin off (announce), delete it (my own; another's
  * when my rank may and theirs is below mine; Aile Asistanı's with the right alone), mute its writer (chat, below my
  * rank) and their profile. A deleted line offers nothing.
  */
 export function lineActions(
-  line: Pick<ChatLine, 'author' | 'deleted' | 'pinned' | 'kind'>,
-  ctx: { me: string | null; myRank: FamilyRank | null; may: Pick<FamilyMay, 'announce' | 'chat'>; rankOf: (id: string) => FamilyRank | null; muted: boolean },
+  line: Pick<ChatLine, 'author' | 'deleted' | 'pinned' | 'kind' | 'text'>,
+  ctx: { me: string | null; myRank: FamilyRank | null; may: Pick<FamilyMay, 'announce' | 'chat'>; rankOf: (id: string) => FamilyRank | null; muted: boolean; translate?: TranslateRight },
 ): LineAction[] {
   if (line.deleted) return [];
   const out: LineAction[] = [];
   const mine = !!line.author && line.author.id === ctx.me;
   if (!ctx.muted) out.push('reply');
+  // Çevir (Rütbe): another person's words, also while muted (reading isn't writing); locked shows from which tier.
+  if (ctx.translate && translatable(line, ctx.me)) out.push('translate');
   if (ctx.may.announce && ctx.myRank) out.push(line.pinned ? 'unpin' : 'pin');
   // Someone no longer in the family counts as the lowest rank (as on the server).
   const theirs = line.author ? (ctx.rankOf(line.author.id) ?? 'uye') : null;

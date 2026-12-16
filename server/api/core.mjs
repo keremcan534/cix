@@ -286,6 +286,10 @@ export const profileOf = (u) => ({
   bio: u.bio ?? '',
   interests: u.interests ?? [],
   avatarUrl: u.avatar_url ?? null,
+  // Hareketli profil fotoğrafı (Rütbe, rank-media.mjs): while the right applies (the server keeps avatar_anim_until at
+  // the end of their Rütbe then, NULL otherwise); null for a row read without it. An added field: older apps show
+  // avatarUrl, the still photo, which it never replaces.
+  avatarAnimUrl: u.avatar_anim_url && (u.avatar_anim_until === Infinity || (u.avatar_anim_until && new Date(u.avatar_anim_until).getTime() > Date.now())) ? u.avatar_anim_url : null,
   // Kapak resmi (261): the wide picture at the top of the profile; null when none is set (the app shows the profile
   // photo there). An added field: older apps read none and keep showing the photo.
   coverUrl: u.cover_url ?? null,

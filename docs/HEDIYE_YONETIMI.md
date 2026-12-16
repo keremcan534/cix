@@ -268,8 +268,33 @@ Panelde hediye formunda raf **Rütbe** seçilince **En düşük rütbe** sorulur
 ve üstündeki rütbeler gönderir; hediye yine jetonla gönderilir (rütbe ücretsiz yapmaz), elmas dönüşümü her hediyedeki
 gibi, alıcıya rütbe şartı yoktur, kendine hediye yasağı aynen. Dük (5) hediyeleri Dük'e özel katalogdur. Uygulamanın
 kendi hediyeleri bu rafa konmaz. Rafta hediye yokken uygulamadaki Rütbe sayfası "Özel hediyeler" hakkını "Yakında"
-gösterir; ilk hediye eklenince kendiliğinden açılır. Eski APK'lar bu rafı bilmez ve hediyeyi göstermez. Şartnamedeki
-10 hediyenin (Altın Gül … Similar Hanedanı) görseli, videosu ve fiyatı sahiplerden gelecek; panelden eklenir.
+gösterir; ilk hediye eklenince kendiliğinden açılır. Eski APK'lar bu rafı bilmez ve hediyeyi göstermez.
+
+**Ekibin 10 Rütbe hediyesi (16 Aralık 2026, sunucu ilk açılışta bir kez ekler, `rank-gift-seed.mjs`):** her kademeye iki hediye; Dük'ün ikisi Dük kataloğudur.
+Görselleri ekip çizdi (özgün, hareketli WebP, 256 px, `server/api/tools/rank-art.py`; dosyalar sunucuyla gelir,
+`server/api/art/rank-gifts/`, depoya yükleme gerekmez). Videoları yok: ikon uçar; isteyen panelden video ekler.
+**Hepsi kapalı gelir:** fiyatlar yalnız öneridir. Sahipler onaylayınca panel › Hediyeler'de her birinin fiyatı
+yazılır ve **Rafta** işaretlenir; ilk hediye rafa çıkınca Rütbe sayfasındaki "Özel hediyeler" (Dük'ün hediyesiyle
+"Özel Rütbe hediye kataloğu" da) "Yakında" olmaktan çıkar. Ad, emoji, ikon, sıra panelden değişir; silinebilir.
+
+Önerilen fiyatlar (**sahiplerin onayı gerekli**):
+
+| Kademe | Hediye | Önerilen fiyat |
+| --- | --- | --- |
+| Şövalye (1) | Altın Gül | 99 jeton |
+| Şövalye (1) | Şövalye Kalkanı | 499 jeton |
+| Vikont (2) | Gümüş Kılıç | 999 jeton |
+| Vikont (2) | Vikont Mührü | 1.999 jeton |
+| Kont (3) | Yıldız Asası | 4.999 jeton |
+| Kont (3) | Saray Feneri | 9.999 jeton |
+| Markiz (4) | Markiz Yelpazesi | 19.999 jeton |
+| Markiz (4) | Kristal Kale | 49.999 jeton |
+| Dük (5) | Dük Tacı | 99.999 jeton |
+| Dük (5) | Similar Hanedanı | 299.999 jeton |
+
+Rütbe hiçbir hediyeyi ücretsiz yapmaz: fiyat her zaman jetonla, sunucunun fiyatıyla alınır; elmas dönüşümü her
+hediyedeki gibi. Panelde aynı adda bir hediye zaten varsa o hediye eklenmez (elle eklenebilir). Eski APK'lar
+açıldıktan sonra da bu hediyeleri göstermez (Rütbe rafını bilmezler).
 
 ## Yakında (22 Kasım 2026)
 

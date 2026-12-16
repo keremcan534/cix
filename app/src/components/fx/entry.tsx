@@ -15,7 +15,13 @@ import type { Plate } from '@/lib/shop-live-core';
 
 // The video entries (Çarşı › Giriş efekti) play their clip full screen (components/fx/video-fx, server/api/fx.mjs
 // FX_VIDEOS.entry); this banner and its look are what shows over it, and alone where the clip can't play.
-export type EntryFx = 'sparkle' | 'thunder' | 'dragon' | 'comet' | 'vip' | 'bond' | 'roket' | 'ayicik' | 'panda' | 'tac' | 'tekboynuz' | 'anka' | 'gemi' | 'saray' | 'otomobil' | 'aslan';
+export type EntryFx = 'sparkle' | 'thunder' | 'dragon' | 'comet' | 'vip' | 'bond' | 'roket' | 'ayicik' | 'panda' | 'tac' | 'tekboynuz' | 'anka' | 'gemi' | 'saray' | 'otomobil' | 'aslan' | RankEntryFx;
+/**
+ * Rütbe giriş efektleri (owners, 16 Dec 2026: the tier's entrance needs no linked item any more): each tier's own
+ * banner in its colours (data/status NOBLE_TIERS), its emblem at the end, richer toward Dük (a creature crossing, Dük's
+ * flash). A Mağaza effect staff link to the tier (server RANK_ENTRY_EFFECT) or the person's own still comes first.
+ */
+export type RankEntryFx = 'rutbe1' | 'rutbe2' | 'rutbe3' | 'rutbe4' | 'rutbe5';
 /** `ride` is the ride's emoji (also used in the text); `rideArt` its picture, drawn instead when there is one. */
 export type EntryShow = {
   name: string;
@@ -28,6 +34,8 @@ export type EntryShow = {
   rideArt?: number;
   colors?: readonly [string, string];
   badge?: string;
+  /** Kişiselleştirilmiş giriş efekti: their own line in place of "odaya girdi" (approved by staff). */
+  line?: string;
   /** Lv8 bond: the two come in together ("Ada & Deniz", both photos); `badge` then names the bond. */
   partner?: { name: string; avatar: string };
 };
@@ -51,6 +59,11 @@ export const ENTRY_LOOKS: Record<EntryFx, Look> = {
   saray: { colors: ['#1E1B4B', '#4C1D95', '#C4B5FD'], particle: ['#E0E7FF', '#FFFFFF', '#A5F3FC'], mark: '💎', creature: '🏰' },
   otomobil: { colors: ['#1C1408', '#8A5A1C', '#F6BD60'], particle: ['#FDE68A', '#FFFFFF', '#F6BD60'], mark: '✨', creature: '🏎️' },
   aslan: { colors: ['#3B2A12', '#B45309', '#F6BD60'], particle: ['#FDE68A', '#FFFFFF', '#FB923C'], mark: '👑', creature: '🦁' },
+  rutbe1: { colors: ['#1E293B', '#475569', '#94A3B8'], particle: ['#E2E8F0', '#FFFFFF', '#FF6576'], mark: '🛡️', creature: '🐎' },
+  rutbe2: { colors: ['#042F2E', '#0F766E', '#2DD4BF'], particle: ['#CCFBF1', '#FFFFFF', '#E8A08C'], mark: '🗡️' },
+  rutbe3: { colors: ['#0B1437', '#1D4ED8', '#60A5FA'], particle: ['#DBEAFE', '#FFFFFF', '#F6BD60'], mark: '⚔️', creature: '🦅' },
+  rutbe4: { colors: ['#3A0A22', '#BE123C', '#F472B6'], particle: ['#FFC1D3', '#FFFFFF', '#F6BD60'], mark: '🏹', creature: '🕊️' },
+  rutbe5: { colors: ['#1C0F05', '#B45309', '#FCD34D'], particle: ['#FDE68A', '#FFFFFF', '#FFF4DE'], mark: '🦁', creature: '👑', flash: true },
 };
 const TOTAL_MS = 3200;
 const BURST = 12;
@@ -106,7 +119,7 @@ function EntryEffectView({ show, still, onDone, top = 104 }: { show: EntryShow; 
   const bannerW = Math.min(width - 24, 420);
   // A status badge (e.g. "VIP 3") leads the line: "VIP 3 · Ada odaya girdi".
   const who = show.partner ? `${show.name} & ${show.partner.name}` : show.badge ? `${show.badge} · ${show.name}` : show.name;
-  const sub = `${show.partner ? `${show.badge ? `${show.badge} · ` : ''}birlikte ` : show.ride ? `${show.ride} ile ` : ''}odaya girdi`;
+  const sub = show.line ?? `${show.partner ? `${show.badge ? `${show.badge} · ` : ''}birlikte ` : show.ride ? `${show.ride} ile ` : ''}odaya girdi`;
   const opacity = exit.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
 
   return (

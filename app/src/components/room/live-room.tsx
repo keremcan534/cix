@@ -80,7 +80,7 @@ import { ROOM, addCue, emptyStage, endCue, resumeCue, type Cue, type Stage } fro
 import { stageRocket } from '@/lib/rocket-stage';
 import { bondParts, gridBeside, type Beside, type SeatCouple } from '@/lib/bond-link';
 import { BAR_BTN, ChatLine, MicBtn, REACTION_MS, RESULT_MS, RoomSoundBtn, RoundBtn, Seat, linePeople, seatFace, type ChatMsg, type RoomRole, type SeatReactionData } from '@/components/room/parts';
-import { micFxWave } from '@/components/room/voice-wave';
+import { isRankMicFx, micFxWave } from '@/components/room/voice-wave';
 import { type StaffMark } from '@/components/room/role-mark';
 import { CrossPkInvitePrompt, PkBoard, PkSetupSheet, SoloPkPill, TeamArena, type ArenaSlot } from '@/components/room/pk';
 import { CrownScreen, PkResultScreen } from '@/components/room/pk-result';
@@ -209,8 +209,10 @@ import { BUSY_DEVICES, getMedia, leaveRoom, reportRoom, useMedia } from '@/lib/m
 import { errorHaptic, micHaptic, successHaptic, tapHaptic } from '@/lib/haptics';
 import { DUET_LATE_MS, DUET_WAIT_MS, STAGE_GAP_MS, duetOf, type Duet, type DuetSignal } from '@/lib/stage-emoji';
 import { stickerIdOf, stickerToken } from '@/lib/stickers';
+import { hasRankEmoji, isRankEmojiId } from '@/lib/rank-emoji-core';
+import { sendRankEmoji } from '@/lib/live/rank-emoji';
 import { useApp, type MyRoom } from '@/store';
-import { rankOfServer, useMyFrame, useMyRankLook } from '@/components/rank/use-rank-look';
+import { rankOfServer, useMyFrame, useMyRankMicFx, useMyRankLook } from '@/components/rank/use-rank-look';
 import { playEntryMusic } from '@/components/rank/entry-music';
 import { refreshRank, useMyRank } from '@/lib/live/rank';
 import { similarity } from '@/lib/similarity';
@@ -363,6 +365,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   // Live mode: reporting a real room or person goes to the moderators (components/report-sheet).
   const reporting = useReport();
   const myFrame = useMyFrame();
+  const myRankMicFx = useMyRankMicFx();
   const { coins, spendCoins, spendBlock, addCoins, receiveDiamonds, bump, vipLevel, svipLevel, nobleTier, blocked, settings, setSetting, equipped, myRoom, updateMyRoom, addRoomXp, agencyId, createTicket, visitRoom, addFanPoints, following, notify, familyId, ownedAgency, conversations, sendMessage, followerInvites, markFollowerInvite } = app;
 
   const base = isOwn ? null : roomById(id);
@@ -1189,7 +1192,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const looksVersion = useLooks(lookIds, real);
   const lookFor = (uid: string): Look | undefined => (real && uid !== 'me' ? lookOf(toServer(uid)) : undefined);
   // A worn mic effect drawn as the seat's ring (voice-wave micFxWave); off with the "Mikrofon efekti" setting.
-  const micWave = (fx: string | null | undefined) => (settings.micAnim && !settings.effectsOff && fx ? micFxWave(animById(fx)?.motion) : null);
+  // A Rütbe tier's own effect (mf-rutbe-N) is its own ring; a shop effect is drawn as the ring its motion is.
+  const micWave = (fx: string | null | undefined) => (settings.micAnim && !settings.effectsOff && fx ? (isRankMicFx(fx) ? fx : micFxWave(animById(fx)?.motion)) : null);
   // Someone here puts on or takes off a frame, buys an item or changes their photo: the server tells the room at once,
   // and their mic and Balkon face are drawn with it (lib/live/looks), with no leaving and coming back.
   useEffect(() => (real ? onServerLook(id, putLook) : undefined), [real, id]);
@@ -1423,6 +1427,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       // or modified app is dropped here. Not counted: the refusal would be mine, and I only received it.
       if (msg.t === 'chat') {
         if (!checkText(stripMentions(msg.text, roomNamesKey.split('\n'))).ok) return;
+        // A Rütbe emoji only comes from the server, which checked the sender's Rütbe ('rankEmoji' below): a phone's own is dropped.
+        if (hasRankEmoji(msg.text)) return;
         // Slow mode: a line from someone who isn't staff, sooner than the room allows after their last one, is dropped.
         if (liveSlow && !staffIdsKey.split('\n').includes(from)) {
           if (nowMs() - (lastLineFrom.current.get(from) ?? 0) < SLOW_MS - 1_500) return;
@@ -1437,7 +1443,12 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         return addMsg({ id: line, userId: from, text: mask(msg.text) });
       }
       // An emoji over their seat: only one from this phone's own emoji and sticker lists (never free text).
-      if (msg.t === 'react') return seatEmojiOk(msg.emoji) ? react(from, msg.emoji) : undefined;
+      if (msg.t === 'react') return seatEmojiOk(msg.emoji) && !isRankEmojiId(stickerIdOf(msg.emoji)) ? react(from, msg.emoji) : undefined;
+      // A Rütbe emoji the server checked and announced (server/api/rank-emoji.mjs): over their mic, or their chat line.
+      if (msg.t === 'rankEmoji') {
+        if (!isRankEmojiId(msg.id)) return;
+        return msg.seat ? react(from, stickerToken(msg.id)) : addMsg({ id: msgId(), userId: from, text: stickerToken(msg.id) });
+      }
       // A Hamle (lib/room-moves): at most one a second from each person.
       if (msg.t === 'duet') return onDuet(from, msg);
       if (msg.t === 'act') {
@@ -1864,6 +1875,22 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       addMsg({ system: true, kind: 'gift', text: `✨ ${ME.name} ${a.name} efekt hediyesi gönderdi (🪙 ${r.charged.toLocaleString('tr-TR')})` });
       bump('giftsSent', 1);
     }
+  };
+  // Rütbe Emojileri (server/api/rank-emoji.mjs): the server checks my Rütbe and tells the room, so a phone can't show
+  // one it hasn't opened; mine is drawn here once the server took it (its packet back to me is skipped, lib/live/room).
+  const sendRank = async (rid: string) => {
+    if (!real) return showAlert('Gönderilemedi', 'Rütbe emojileri yalnız gerçek odalarda gönderilir.');
+    const seat = amSeated;
+    if (!seat && chatBlocked) return chatMuted ? showSanction(chatMuted) : undefined;
+    setEmojiOpen(false);
+    try {
+      await sendRankEmoji(id, rid, seat);
+    } catch (e) {
+      return showAlert('Gönderilemedi', errorText(e));
+    }
+    tapHaptic();
+    if (seat) react('me', stickerToken(rid));
+    else addMsg({ userId: 'me', text: stickerToken(rid) });
   };
   // Server room: a paid one is taken on the server at its price, and the server tells everyone in the room
   // (server/api/room-fx.mjs); this phone draws it once the server said it was paid. A free one goes from this
@@ -4160,7 +4187,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         userId={uid}
         rank={uid ? rankLookFor(uid) : null}
         gender={uid === 'me' ? (app.me.showGender === false ? null : (app.me.gender ?? null)) : uid ? lookFor(uid)?.gender : undefined}
-        wave={uid === 'me' ? (equipped.wave ?? micWave(app.micFx)) : uid ? (lookFor(uid)?.wave ?? micWave(lookFor(uid)?.micfx)) : undefined}
+        wave={uid === 'me' ? (equipped.wave ?? micWave(app.micFx ?? myRankMicFx)) : uid ? (lookFor(uid)?.wave ?? micWave(lookFor(uid)?.micfx)) : undefined}
         host={host}
         // Someone else on the crowned mic: no crown or gold frame on them (components/room/parts Seat).
         crown={host && (!uid || uid === hostId)}
@@ -4490,6 +4517,9 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
                   onAnimate={sendAnim}
                   hint={amSeated ? undefined : 'Koltukta değilsin; emoji mesaja eklenir.'}
                   onPick={(e) => {
+                    // A Rütbe emoji goes through the server, which checks it (never phone to phone).
+                    const rankId = stickerIdOf(e);
+                    if (rankId && isRankEmojiId(rankId)) return void sendRank(rankId);
                     // A Hamle pick does something (lib/room-moves); it is never a chat sticker.
                     if (isMovePick(stickerIdOf(e))) {
                       const move = moveOfPick(stickerIdOf(e));
