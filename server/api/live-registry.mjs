@@ -874,7 +874,10 @@ const FINANCE_AMOUNTS = {
   payout_review_new_days: { group: PAY_GUARD, field: 'reviewNewDays', label: 'İnceleme: yeni hesap (gün)', default: 7, bounds: { min: 0, max: 365, step: 1 }, unit: ' gün', help: 'Bu kadar günden yeni hesabın talebi incelemeye alınır. 0: bu işarete bakılmaz.', text: (a, b) => (b === '0' ? 'Yeni hesap işaretine bakılmaz.' : `Yeni hesap: ilk ${a} → ${b} gün.`) },
   payout_review_ring_pct: { group: PAY_GUARD, field: 'reviewRingPct', label: 'İnceleme: tek kaynaktan gelir', default: 95, bounds: { min: 0, max: 100, step: 1 }, unit: ' %', help: 'Son 30 günün hediye elmasının bu kadarı ya da fazlası tek bir kişiden geldiyse talep incelemeye alınır (iki hesap arasında para döndürme şüphesi). 0: bu işarete bakılmaz.', text: (a, b) => (b === '0' ? 'Tek kaynak işaretine bakılmaz.' : `Tek kaynak: gelirin %${a} → %${b} ve fazlası.`) },
   diamond_spike_hour: { group: PAY_GUARD, field: 'diamondSpikeHour', label: 'Saatlik olağan dışı elmas artışı', default: 5_000_000, bounds: { min: 0, max: 1_000_000_000, step: 10_000 }, unit: ' elmas', help: 'Bir hesaba bir saatte bundan fazla elmas gelirse hesabın nakde çevirmesi (çekim, bozdurma) durdurulur ve yöneticilere bildirilir; bir yetkili inceleyip Hesap limitleri’nden açar. Kazanılan elmas hesapta kalır. 0: bakılmaz.', text: (a, b) => (b === '0' ? 'Saatlik elmas artışına bakılmaz.' : `Saatte ${a} → ${b} elmastan fazla artış durdurulur.`) },
-  finance_two_person: { group: PAY_GUARD, field: 'financeTwoPerson', label: 'Kritik finans ayarlarında çift onay', default: 0, bounds: { min: 0, max: 1, step: 1, big: 1 }, superOff: true, unit: '', help: '1: kur, elmas değeri, jeton değeri, toptan fiyat, yayıncı bonusu, paket ve kampanya ayarlarının her değişikliği ile çekim sınırlarının, ödeme tavanının, inceleme eşiklerinin ve hoş geldin/davet jetonlarının gevşetilmesi ikinci bir yöneticinin onayıyla geçerli olur: ilk kaydeden öneri bırakır, başka bir yönetici aynı değişikliği kaydeder ya da öneriyi onaylar. 0: tek kişi kaydeder (tek kişilik ekip için). Yalnız Süper yönetici kapatabilir; kapatılınca bütün yöneticilere bildirim gider.', text: (a, b) => (b === '1' ? 'Kritik finans ayarlarında çift onay açıldı.' : 'Kritik finans ayarlarında çift onay kapatıldı: tek yönetici kaydedebilir.') },
+  // Owners, 16 Dec 2026: a Jeton Noktası selling management's unpaid stock (a 0 TL üretim) brings in its toptan price
+  // less this much: "Coins Bank yüklemelerinde yukarı yuvarlıyoruz" (jeton.mjs queueStockSale).
+  jeton_fire_pct: { group: 'Jeton Noktası', field: 'jetonFirePct', label: 'Satışta fire', default: 5, bounds: { min: 0, max: 50, step: 1 }, unit: ' %', help: 'Jeton Noktası parası ödenmemiş stoktan (0 TL üretim) bir kişiye jeton sattığında, satış o an toptan fiyattan bu kadar yüzde düşülerek finans paneline gelir yazılır: yüklemede miktar yukarı yuvarlandığı için. Parası baştan ödenmiş stok (fiyatlı üretim) üretimde gelir yazılır; ona dokunmaz. Yapılmış satışlar değişmez. 0: fire düşülmez.', text: (a, b) => `Jeton Noktası satışında fire %${a} → %${b}.` },
+  finance_two_person: { group: PAY_GUARD, field: 'financeTwoPerson', label: 'Kritik finans ayarlarında çift onay', default: 0, bounds: { min: 0, max: 1, step: 1, big: 1 }, superOff: true, unit: '', help: '1: kur, elmas değeri, jeton değeri, toptan fiyat ve satış firesi, yayıncı bonusu, paket ve kampanya ayarlarının her değişikliği ile çekim sınırlarının, ödeme tavanının, inceleme eşiklerinin ve hoş geldin/davet jetonlarının gevşetilmesi ikinci bir yöneticinin onayıyla geçerli olur: ilk kaydeden öneri bırakır, başka bir yönetici aynı değişikliği kaydeder ya da öneriyi onaylar. 0: tek kişi kaydeder (tek kişilik ekip için). Yalnız Süper yönetici kapatabilir; kapatılınca bütün yöneticilere bildirim gider.', text: (a, b) => (b === '1' ? 'Kritik finans ayarlarında çift onay açıldı.' : 'Kritik finans ayarlarında çift onay kapatıldı: tek yönetici kaydedebilir.') },
 };
 
 /**
@@ -887,6 +890,7 @@ export const CRITICAL = Object.freeze({
   exchange_usd_try: 'any',
   coin_value_tl: 'any',
   jeton_wholesale_tl: 'any',
+  jeton_fire_pct: 'any',
   payout_usd_try: 'any',
   diamonds_per_usd: 'any',
   host_weekly_bonus: 'any',
@@ -1590,7 +1594,7 @@ export const REGISTRY = {
     field: 'wholesaleTl',
     group: 'Jeton Noktası',
     label: 'Toptan: 1.000 jeton = ? TL',
-    help: 'Jeton Noktası’nın yönetimden jeton alırken ödediği fiyat; Yönetim jeton yükleme ve jeton üretimi bu orandan başlar (o işlemde elle değiştirilebilir). Yapılmış satışlar değişmez. 1,00–5.000,00 TL; bir kayıtta en çok %50 değişir.',
+    help: 'Jeton Noktası’nın yönetimden jeton alırken ödediği fiyat; Yönetim jeton yükleme ve jeton üretimi bu orandan başlar (o işlemde elle değiştirilebilir). Parası ödenmemiş stoktan (0 TL üretim) yapılan satış da bu fiyattan, fire düşülerek gelir yazılır. Yapılmış satışlar değişmez. 1,00–5.000,00 TL; bir kayıtta en çok %50 değişir.',
     type: 'number',
     bounds: { min: 1, max: 5000, decimals: 2, maxStepPct: 50, bigStepPct: 5 },
     parse: (v) => tlPer1000Of(v, 'Toptan fiyat'),

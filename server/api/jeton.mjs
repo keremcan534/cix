@@ -18,7 +18,8 @@
 // A Jeton Noktası sells coins to people who pay it outside the app (payment_ref: its receipt), buys hosts'
 // unlocked diamonds at their value (it pays the host; the diamonds reach it as diamonds, which it turns into coins
 // with Çevir when it wants: owners, 29 Nov 2026; before, it got coins worth the value plus a fee), and buys
-// its stock from management (wholesale, booked by an admin against management's receipt). People blocked either way
+// its stock from management (wholesale, booked by an admin against management's receipt; stock made at 0 TL is
+// management's own, booked as money only as it is sold: queueStockSale). People blocked either way
 // don't see or reach each other here: the list leaves them out, a sale or a diamond sale between them is refused.
 // Every transfer is a coin_transfers row with who gave, who got, who pressed the button, the receipt, the IP and the
 // time; the ledger rows on both sides say the same. Coins a bank passes on are the buyer's 'jeton_noktasi' lots:
@@ -43,6 +44,7 @@ import { assertCashOut } from './streamer-rule.mjs';
 import { hundredths } from './money-math.mjs';
 import { assertCashOutLimits, assertPayoutsOpen, notifyAdmins, reviewOf, reviewText } from './finance-guard.mjs';
 import { financeLog } from './finance-log.mjs';
+import { queueEvent } from './finance-sync.mjs';
 import { systemNotice } from './system-notices.mjs';
 
 /** One admin notice per seller an hour for a refused sale (a person retrying doesn't flood the admins). */
@@ -103,6 +105,47 @@ const WHOLESALES_SELECT = `SELECT t.*, b.name AS bank_name, x.id AS back_id, x.c
                  SELECT sum(l.remaining) FROM coin_lots l JOIN w ON w.id = l.id WHERE w.user_id = t.to_user), 0) AS unsold
   FROM coin_transfers t LEFT JOIN users b ON b.id = t.to_user LEFT JOIN coin_transfers x ON x.reverses = t.id
  WHERE t.kind = 'wholesale'`;
+/**
+ * Which of the lots `$1` hold coins of management's unpaid stock: each lot's trail (source_lot, up to the lot nothing
+ * came before) starts at a wholesale made at 0 TL ("üretim" with no price: management's own coins, which nobody paid for
+ * when they were made). A trail that starts at a priced wholesale was booked as a sale when it was made; one that starts
+ * at a store purchase, Çevir or anything else never was management's stock.
+ */
+const UNPAID_STOCK = `WITH RECURSIVE up AS (
+    SELECT l.id AS start, l.id, l.channel, l.transfer_id, l.source_lot FROM coin_lots l WHERE l.id = ANY($1::bigint[])
+    UNION ALL SELECT up.start, p.id, p.channel, p.transfer_id, p.source_lot FROM up JOIN coin_lots p ON p.id = up.source_lot)
+  SELECT up.start AS lot FROM up JOIN coin_transfers w ON w.id = up.transfer_id AND w.kind = 'wholesale'
+   WHERE up.source_lot IS NULL AND up.channel = 'toptan' AND coalesce(w.value_tl, 0) = 0`;
+/** How many of `parts` ({ lot, amount }: spendCoins's parts, or lots) are coins of management's unpaid stock. */
+async function unpaidStockCoins(c, parts) {
+  const ids = parts.filter((p) => p.lot !== null && p.lot !== undefined).map((p) => Number(p.lot));
+  if (!ids.length) return 0;
+  const unpaid = new Set((await c.query(UNPAID_STOCK, [ids])).rows.map((r) => Number(r.lot)));
+  return parts.reduce((s, p) => s + (unpaid.has(Number(p.lot)) ? Number(p.amount) : 0), 0);
+}
+/**
+ * What a Jeton Noktası's sale of `coins` of unpaid stock brings in, in kuruş: the toptan price in effect less the fire
+ * (Canlı ayarlar › jeton_wholesale_tl, jeton_fire_pct; owners, 16 Dec 2026: "%5 fire yaz, yüklemede yukarı yuvarlıyoruz").
+ */
+export const stockSaleKurus = (coins, s = live()) => Math.round((hundredths(wholesaleTl(coins, s.wholesaleTl), 'Toptan') * (100 - s.jetonFirePct)) / 100);
+const tlText = (kurus) => (kurus / 100).toFixed(2);
+/**
+ * The money a sale of management's unpaid stock brings in, to the finance panel (finance-sync.mjs sends the outbox): a
+ * Jeton Noktası's coins made at 0 TL were never a sale, so they become one as they go to people. A purchase on the
+ * Jeton Noktası channel from the bank, with no coins (the coins went as the transfer: the panel's coin balances follow
+ * that), keyed by the transfer. `kurus` (a management load: what the person paid) or else the toptan price less the fire.
+ * Returns the kuruş booked (0: nothing of unpaid stock, or no money).
+ */
+async function queueStockSale(c, { key, bank, parts, kurus = null }) {
+  const coins = await unpaidStockCoins(c, parts);
+  if (!coins) return 0;
+  const all = parts.reduce((s, p) => s + Number(p.amount), 0);
+  const amount = kurus === null ? stockSaleKurus(coins) : Math.round((kurus * coins) / all);
+  if (amount <= 0) return 0;
+  await queueEvent(c, { type: 'purchase', idempotency_key: key, occurred_at: new Date().toISOString(), user_ref: bank, channel: 'jeton_noktasi', amount: tlText(amount), currency: 'TRY', product_ref: 'stok_satisi' });
+  return amount;
+}
+
 const wholesaleOf = (t) => ({
   id: Number(t.id),
   bank: { id: t.to_user, name: t.bank_name ?? null },
@@ -360,6 +403,9 @@ export const jetonRoutes = {
       // Each portion keeps the longer lock of where the bank got it (a store purchase stays 7 days).
       const portions = parts.map((p) => ({ channel: 'jeton_noktasi', amount: p.amount, lockHours: p.lockHours, transferId: transfer, sourceLot: p.lot, sourceUser: u.id }));
       await creditCoins(c, to, portions, 'Jeton Noktası yüklemesi', `${b.ref}-in`, u.id, { actor: u.id, detail });
+      // Coins of management's unpaid stock (a 0 TL üretim): the sale is management's money now, at the toptan price less
+      // the fire. Once, with the transfer (a repeated request never gets here).
+      await queueStockSale(c, { key: `jeton-satis-${transfer}`, bank: u.id, parts });
       // VIP points (owners, 24 Nov 2026): coins bought at a Jeton Noktası count as a store purchase does.
       await addVipPoints(c, to, coins, 'jeton_noktasi', b.ref);
     });
@@ -562,6 +608,8 @@ export const jetonRoutes = {
       const parts = await spendCoins(c, bank, coins, 'Yönetim jeton yüklemesi', b.ref, to, { actor: a.id, detail, capped: false });
       const portions = parts.map((p) => ({ channel: 'jeton_noktasi', amount: p.amount, lockHours: p.lockHours, transferId: transfer, sourceLot: p.lot, sourceUser: bank }));
       await creditCoins(c, to, portions, 'Jeton yüklemesi (yönetim)', `${b.ref}-in`, bank, { actor: a.id, detail });
+      // From management's unpaid stock: what the person paid is management's money, for the share of such coins.
+      await queueStockSale(c, { key: `jeton-yukleme-${transfer}`, bank, parts, kurus: hundredths(valueTl, 'Ödenen tutar') });
       // VIP points (owners, 24 Nov 2026): a management load counts too; taking it back takes them back (reverse).
       await addVipPoints(c, to, coins, 'admin_load', b.ref);
       await audit(c, a.id, 'jeton.admin_load', to, { transfer, bank, coins, valueTl, paymentRef }, ip);
@@ -652,6 +700,17 @@ export const jetonRoutes = {
         load.to_user,
         { actor: a.id, detail },
       );
+      // The money booked for the load's unpaid stock (queueStockSale) goes back for the share of those coins that came
+      // back: they are the bank's unsold stock again, booked again when it sells them.
+      const booked = (await c.query('SELECT event FROM finance_outbox WHERE key = $1', [`jeton-yukleme-${id}`])).rows[0];
+      if (booked) {
+        const made = await unpaidStockCoins(c, (await c.query('SELECT id AS lot, amount FROM coin_lots WHERE transfer_id = $1 AND user_id = $2', [id, load.to_user])).rows);
+        const backUnpaid = await unpaidStockCoins(c, taken);
+        const all = hundredths(Number(booked.event.amount), 'Tutar');
+        const kurus = !made || !backUnpaid ? 0 : backUnpaid >= made ? all : Math.round((all * backUnpaid) / made);
+        if (kurus > 0)
+          await queueEvent(c, { type: 'refund', idempotency_key: `jeton-yukleme-geri-${id}`, occurred_at: new Date().toISOString(), original_key: `jeton-yukleme-${id}`, amount: tlText(kurus), reason: 'Yönetim yüklemesi geri alındı' });
+      }
       // A wrong load gives no VIP points: all of it comes off, spent coins too (never below 0).
       await addVipPoints(c, load.to_user, -Number(load.coins), 'admin_reverse', `geri:${id}`);
       // escrowCoins (added Dec 2026; an older panel reads coins, spent and transfer): the part of `coins` that waited in
