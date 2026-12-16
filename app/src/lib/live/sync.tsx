@@ -10,6 +10,7 @@ import { AppState } from 'react-native';
 import { showAlert } from '@/lib/alert';
 import { SignInAgain, SignedInElsewhere, countContactRefusal, endedElsewhere } from '@/lib/api';
 import { onContactRefusal } from '@/lib/contact-filter';
+import { isCoinNotice, playCoinSound } from '@/lib/coin-sound';
 import { liveMode, liveSignIn, message, refreshEarnings, refreshWallet } from '@/lib/live';
 import { signInRetryMs } from '@/lib/live/requests';
 import { resumePurchases } from '@/lib/live/billing';
@@ -227,6 +228,12 @@ export function LiveSync() {
       if (e.type === 'call' || e.type === 'message_read' || e.type === 'rocket') return;
       // The family chat changed (server/api/family-chat.mjs): its own screen reads it again; nothing else to read.
       if (e.type === 'family_chat') return;
+      // Coins came in (a purchase, a load, a Coins Bank sale; server topup-notice.mjs): the cash sound at once and the
+      // balance read again; the notice itself is read with the rest below.
+      if (isCoinNotice(e)) {
+        playCoinSound();
+        void refreshWallet().catch(() => {});
+      }
       // Someone opened my profile again the same day (no notice then): the lists follow at once, quietly.
       if (e.type === 'visitors') {
         void refreshVisitors(true);

@@ -64,5 +64,7 @@ Plus Jakarta Sans, `@expo-google-fonts/plus-jakarta-sans` paketiyle gelir. Lisan
 
 `app/assets/sfx/` (2 Aralık 2026, oyun masası): `card`, `move`, `tap`, `tick`, `win` Kenney ses paketlerinden (CC0, kaynak göstermek gerekmez); `turn` kodla üretildi. Eski oyunların öbür sesleri 28 Kasım 2026'da APK'dan çıktı.
 
+`app/assets/sounds/kasa.wav` (16 Aralık 2026, jeton yükleme bildirimi): kasa sesi, `app/scripts/make-coin-sound.mjs` ile sıfırdan sentezlendi (gürültü tıkı, iki çan vuruşu, bozuk para tıngırtısı; hazır ses ya da örnek yok). Android'de "Jeton yükleme" bildirim kanalının sesi. Durum: doğrulandı.
+
 `app/assets/images/tables/` kart simgeleri: bizim, `app/scripts/make-table-art.py` çizer. Aynı klasördeki `.webp` resimler,
 `katki-cerceve-*.webp` ve `katki-kursu.webp`: sahipler için Codex ile üretildi (3 Aralık 2026).

@@ -146,6 +146,26 @@ describe('Web mağazası sitenin adresinde (/magaza)', () => {
     assert.match(JSON.parse(old.text).checkoutUrl, new RegExp(`^${h.base}/store/mock-checkout/mpay_`));
   });
 
+  test('uygulamanın kart bağlantısı /magaza’da açılır; oturum çerezi /magaza için, eski /store/app bileti yemeden gider', async () => {
+    const admin = await staffOf(h);
+    await setStore(h, admin, { enabled: true, appLinks: true });
+    const [st, j] = await h.call('POST', '/api/wallet/card-store/link', { platform: 'android', extToken: 'play-billing-choice-token.0123456789_abcdef' }, ada.session);
+    assert.equal(st, 200, j.error);
+    assert.match(j.url, new RegExp(`^${HOME}/app\\?t=[A-Za-z0-9_-]{43}$`));
+    const ticket = j.url.split('t=')[1];
+    // The address the app had before the move goes on to /magaza with the ticket, unused.
+    const moved = await get(`/store/app?t=${ticket}`);
+    assert.deepEqual([moved.status, moved.location], [302, `${HOME}/app?t=${ticket}`]);
+    assert.deepEqual((await get(`/magaza/app?t=${ticket}`, { method: 'HEAD' })).location, '/magaza/login');
+    const r = await get(`/magaza/app?t=${ticket}`);
+    assert.deepEqual([r.status, r.location, r.cache], [303, '/magaza', 'no-store']);
+    assert.match(r.cookie, /^sc_store=[A-Za-z0-9_-]{20,}; Path=\/magaza; HttpOnly; SameSite=Lax; Max-Age=\d+; Secure$/);
+    const c = `sc_store=${/sc_store=([^;]+)/.exec(r.cookie)[1]}`;
+    assert.equal((await call('GET', '/magaza/api/me', undefined, c)).json.account.publicNo, ada.no);
+    // Once only.
+    assert.deepEqual([(await get(`/magaza/app?t=${ticket}`)).location], ['/magaza/login']);
+  });
+
   test('vekil sunucu güvenilmezse adresi bir kez günlüğe yazılır', async () => {
     const from = h.logs.length;
     await get('/magaza', { headers: { 'x-store-proxy': '1', 'x-forwarded-for': '203.0.113.7' } });

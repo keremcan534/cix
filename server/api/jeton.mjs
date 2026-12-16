@@ -31,6 +31,7 @@
 // moderators don't touch money. Google Play refunds also arrive on their own (refunds.mjs).
 import { HttpError, PLAN_PER_CALL, assertClean, auth, blockedBetween, claimRef, clientIp, db, int, move, once, publicNoOf, readJson, selfUser, text, tx, userId } from './core.mjs';
 import { addVipPoints } from './vip-month.mjs';
+import { topupNotice } from './topup-notice.mjs';
 import { EXCHANGE, diamondValueTl, wholesaleTl } from './catalog.mjs';
 import { CHANNELS, PLAY_MONEY, creditCoins, diamondState, everHadPlayMoney, spendCoins, spendDiamonds } from './wallet.mjs';
 import { live } from './live-settings.mjs';
@@ -552,7 +553,10 @@ export const jetonRoutes = {
       await creditCoins(c, bank, [{ channel: 'toptan', amount: coins, transferId: transfer }], 'Toptan jeton alımı', b.ref, null, { actor: a.id, detail: { transfer, paymentRef, priceTl } });
       await audit(c, a.id, 'jeton.wholesale', bank, { transfer, coins, priceTl, paymentRef }, ip);
     });
-    return { ...out, transfer: await findTransfer(a.id, b.ref) };
+    const transfer = await findTransfer(a.id, b.ref);
+    // The bank hears of its new stock with the cash sound (topup-notice.mjs), once per transfer.
+    if (!out.replay && transfer?.id) void topupNotice({ target: bank, ref: `wholesale:${transfer.id}`, coins, source: 'stock' });
+    return { ...out, transfer };
   },
 
   /**
@@ -615,7 +619,10 @@ export const jetonRoutes = {
       await audit(c, a.id, 'jeton.admin_load', to, { transfer, bank, coins, valueTl, paymentRef }, ip);
     });
     const t = await db.query(`${LOADS_SELECT} AND t.from_user = $1 AND t.ref = $2`, [bank, b.ref]);
-    return { replay: out.replay, transfer: t.rowCount ? loadOf(t.rows[0]) : null };
+    const load = t.rowCount ? loadOf(t.rows[0]) : null;
+    // The person hears of it with the cash sound (topup-notice.mjs), once per load.
+    if (!out.replay && load?.id) void topupNotice({ target: to, ref: `admin_load:${load.id}`, coins, source: 'admin' });
+    return { replay: out.replay, transfer: load };
   },
 
   /**

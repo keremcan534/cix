@@ -595,6 +595,14 @@ export const agencyRankings = (period: 'day' | 'week' | 'month') =>
 export const verifyPurchase = (proof: StoreProof) =>
   call<{ user: ServerUser; replay: boolean; coins: number; bonus: number; campaignBonus?: number }>('POST', '/api/wallet/purchase', proof);
 
+/**
+ * Jeton Yükle's "Kredi kartı ile satın al" (server/api/web-store-app.mjs): whether the server offers it now (the panel's
+ * switch, off by default), and a one-time link to the card payment page for this person, signed in. Android only,
+ * with Google Play's billing choice token (lib/live/billing-choice); the address comes from the server, never the app.
+ */
+export const cardStoreOn = () => call<{ on: boolean }>('GET', '/api/wallet/card-store').then((r) => r.on === true);
+export const cardStoreLink = (extToken: string) => call<{ url: string; expiresAt: string }>('POST', '/api/wallet/card-store/link', { platform: 'android', extToken });
+
 /** Abonelik (server/api/vip.mjs): the server checks the store's subscription (or, on a test server, gives the plan's days)
  *  and answers with its end. `replay`: this purchase was already counted. */
 export const subscribeVip = (proof: StoreProof) => call<{ user: ServerUser; replay: boolean; until: string | null; days: number }>('POST', '/api/vip/subscribe', proof);

@@ -134,11 +134,16 @@ describe('Finans paneli: yetki, yeniden doğrulama, süper yönetici', () => {
     // A stale form (someone else saved meanwhile) is refused, never silently overwritten.
     const [s4] = await panel('POST', '/api/admin/store/settings', { changes: { limits: { ordersPerHour: 4 } }, reason: 'Eski form', baseV: view.v }, { ...MANAGE, stepUpAt: now() });
     assert.equal(s4, 409);
-    // The panel can never link the apps to the store.
+    // The app's card option (Google Play billing choice) is a risky change: a super admin, with the confirm.
     const [, v3] = await panel('GET', '/api/admin/store/settings', undefined, MANAGE);
-    const [s5, j5] = await panel('POST', '/api/admin/store/settings', { changes: { appLinks: true }, reason: 'Uygulamadan bağlantı', baseV: v3.v, confirm: true }, { ...SUPER, stepUpAt: now() });
-    assert.equal(s5, 400);
-    assert.match(j5.error, /Google Play ve App Store/);
+    const links = { changes: { appLinks: true }, reason: 'Play Console kaydı tamam', baseV: v3.v };
+    const [s5, j5] = await panel('POST', '/api/admin/store/settings', links, { ...SUPER, stepUpAt: now() });
+    assert.deepEqual([s5, j5.code], [409, 'confirm_required']);
+    const [s6, j6] = await panel('POST', '/api/admin/store/settings', { ...links, confirm: true }, { ...SUPER, stepUpAt: now() });
+    assert.equal(s6, 200, j6.error);
+    const [, v4] = await panel('GET', '/api/admin/store/settings', undefined, MANAGE);
+    assert.equal(v4.settings.appLinks, true);
+    assert.equal((await panel('POST', '/api/admin/store/settings', { changes: { appLinks: false }, reason: 'Geri', baseV: v4.v }, { ...MANAGE, stepUpAt: now() }))[0], 200);
   });
 
   test('acil durdurma: herkes anında açar; yalnız süper yönetici, doğrulayıp onaylayarak kaldırır', async () => {

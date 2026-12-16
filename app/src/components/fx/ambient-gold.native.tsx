@@ -1,11 +1,17 @@
-// A treasury's air, drawn on the GPU (Skia, on the UI thread with Reanimated): soft rays of light turning slowly down
-// from the top, a warm glow under them, and gold embers rising all the time, now and then one flaring. Behind the
-// Jeton Yükle screen's packs (app/cuzdan). Decoration only, never catching a tap; a phone that drops frames in the
-// first second draws fewer embers. The web build draws nothing (fx/ambient-gold.tsx).
+// A treasury's air, drawn on the GPU (Skia): soft rays of light falling from the top with a warm glow under them, and
+// a few gold embers rising slowly, now and then one glowing brighter. Behind the Jeton Yükle screen's packs
+// (app/cuzdan). Decoration only, never catching a tap; a phone that drops frames in the first second draws fewer
+// embers. The web build draws nothing (fx/ambient-gold.tsx).
+//
+// The rays are drawn once and stand still: they used to turn, which ran their shader over every pixel of the screen
+// on every step, the screen's dearest part on a slow phone (Jeton Yükle drew all the time and dropped a frame in four,
+// 16 Dec 2026). Only the embers move, a short path drawn again on each step (lib/step-clock): small gold sparks, no
+// blur and no outline (the old lit outline, a wide stroke round each, looked like a grey ring; a blur costs a phone
+// without a strong GPU more than all the rest).
 import { Canvas, Fill, Path, Shader, Skia } from '@shopify/react-native-skia';
-import { useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
-import { useDerivedValue, useFrameCallback, useSharedValue } from 'react-native-reanimated';
+import { useFrameCallback, useSharedValue } from 'react-native-reanimated';
 
 import { makeRising } from '@/components/fx/rising';
 import { useStepPath } from '@/components/fx/step-path.native';
@@ -31,8 +37,10 @@ half4 main(float2 p) {
 }
 `)!;
 
-const HIGH = 64;
-const LOW = 26;
+const HIGH = 30;
+const LOW = 14;
+/** Where the rays stand (the shader's time): a fan that leaves the middle bright and the corners dark. */
+const RAYS_AT = 3.2;
 const EMBERS = makeRising(HIGH, 31);
 
 export function AmbientGold() {
@@ -40,12 +48,29 @@ export function AmbientGold() {
   const onLayout = (e: LayoutChangeEvent) => setBox({ w: Math.round(e.nativeEvent.layout.width), h: Math.round(e.nativeEvent.layout.height) });
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none" onLayout={onLayout}>
-      {box.w > 0 && <Air w={box.w} h={box.h} />}
+      {box.w > 0 && (
+        <>
+          <Rays w={box.w} h={box.h} />
+          <Embers w={box.w} h={box.h} />
+        </>
+      )}
     </View>
   );
 }
 
-function Air({ w, h }: { w: number; h: number }) {
+/** The rays and the glow: no moving value, so the canvas is drawn once. */
+const Rays = memo(function Rays({ w, h }: { w: number; h: number }) {
+  const uniforms = useMemo(() => ({ res: [w, h], time: RAYS_AT }), [w, h]);
+  return (
+    <Canvas style={StyleSheet.absoluteFill}>
+      <Fill>
+        <Shader source={RAYS} uniforms={uniforms} />
+      </Fill>
+    </Canvas>
+  );
+});
+
+function Embers({ w, h }: { w: number; h: number }) {
   const clock = useStepClock(useInSight());
   const count = useSharedValue(HIGH);
   const frames = useSharedValue(0);
@@ -57,41 +82,34 @@ function Air({ w, h }: { w: number; h: number }) {
     if ((f.timeSincePreviousFrame ?? 16) > 26) slow.value += 1;
     if (slow.value > 18) count.value = LOW;
   });
-  const uniforms = useDerivedValue(() => ({ res: [w, h], time: clock.value / 1000 }));
   const embers = useMemo(() => EMBERS, []);
-  // Small embers, and the few flaring at the top of their twinkle (bigger, whiter).
+  // Each ember where it is at time t, its size swelling and fading as it rises.
   const small = useStepPath(clock, (b) => {
     'worklet';
     const t = clock.value;
-    for (let i = 0; i < count.value; i += 1) {
+    for (let i = 0; i < count.value; i++) {
       const e = embers[i];
-      const u = (t / (e.period * 1.6) + e.phase) % 1;
-      const r = e.size * 1.1 * Math.sin(u * Math.PI);
-      if (r > 0.2) b.addCircle(e.x * w + Math.sin(t / 900 + e.phase * 6.28) * e.sway, h * (1.03 - u * 1.08), r);
+      const u = (t / (e.period * 2.2) + e.phase) % 1;
+      const r = e.size * Math.sin(u * Math.PI);
+      if (r > 0.25) b.addCircle(e.x * w + Math.sin(t / 1400 + e.phase * 6.28) * e.sway, h * (1.03 - u * 1.08), r);
     }
   });
-  const flares = useStepPath(clock, (b) => {
+  // One in six glows brighter now and then: a bigger, paler spark.
+  const bright = useStepPath(clock, (b) => {
     'worklet';
     const t = clock.value;
-    for (let i = 0; i < count.value; i += 7) {
+    for (let i = 0; i < count.value; i += 6) {
       const e = embers[i];
-      const u = (t / (e.period * 1.6) + e.phase) % 1;
-      const tw = Math.max(0, Math.sin(t / 260 + i)) ** 6;
-      const r = (1.5 + 2.5 * tw) * Math.sin(u * Math.PI);
-      if (r > 0.4) b.addCircle(e.x * w + Math.sin(t / 900 + e.phase * 6.28) * e.sway, h * (1.03 - u * 1.08), r);
+      const u = (t / (e.period * 2.2) + e.phase) % 1;
+      const tw = Math.max(0, Math.sin(t / 700 + i)) ** 4;
+      const r = (0.8 + 2.2 * tw) * Math.sin(u * Math.PI);
+      if (r > 0.5) b.addCircle(e.x * w + Math.sin(t / 1400 + e.phase * 6.28) * e.sway, h * (1.03 - u * 1.08), r);
     }
   });
   return (
     <Canvas style={StyleSheet.absoluteFill}>
-      <Fill>
-        <Shader source={RAYS} uniforms={uniforms} />
-      </Fill>
-      {/* Each ember's light is its outline drawn again, wider and fainter: a blur over this many was the screen's dearest part. */}
-      <Path path={small} style="stroke" strokeWidth={7} color="#FFC94A" opacity={0.16} />
-      <Path path={small} color="#FFC94A" opacity={0.85} />
-      <Path path={flares} style="stroke" strokeWidth={14} color="#FFF4D6" opacity={0.14} />
-      <Path path={flares} style="stroke" strokeWidth={6} color="#FFF4D6" opacity={0.3} />
-      <Path path={flares} color="#FFF4D6" />
+      <Path path={small} color="#FFD36B" opacity={0.7} />
+      <Path path={bright} color="#FFF1CC" opacity={0.45} />
     </Canvas>
   );
 }

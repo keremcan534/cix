@@ -34,6 +34,7 @@
 //
 // The VIP subscription (Abonelik) goes through the same stores and helpers, with the same rules: vip.mjs.
 import { bonusNotice } from './system-notices.mjs';
+import { topupNotice } from './topup-notice.mjs';
 import { addVipPoints } from './vip-month.mjs';
 import crypto from 'node:crypto';
 
@@ -53,6 +54,8 @@ const APPLE_API = local(env.APPLE_API_URL, 'https://api.storekit.itunes.apple.co
 const APPLE_SANDBOX_API = local(env.APPLE_SANDBOX_API_URL, 'https://api.storekit-sandbox.itunes.apple.com');
 /** The coin channel of each store (wallet.mjs CHANNELS): where the coins came from, in every record. */
 const STORE_CHANNEL = { android: 'google', ios: 'apple', test: 'test' };
+/** How the top-up notice names each store (topup-notice.mjs). */
+const TOPUP_SOURCE = { android: 'google', ios: 'apple', test: 'test' };
 /**
  * Store look-ups one account may ask for per minute (coin packs and the VIP subscription together). The Play
  * Developer API's quota is the app's, shared with consuming, subscriptions and the refund check, so one account
@@ -270,10 +273,12 @@ async function credit(u, platform, pack, transactionId, play, purchaseTime, char
     if (!sandbox) await addVipPoints(c, u.id, pack.coins, 'store', ref);
     return { replay: false, coins: pack.coins, bonus, campaignBonus: kampanya, extra };
   }).catch(taken);
-  // SimilarClub Sistem: the gifts on top of the pack (first purchase, campaign), once the coins are committed.
-  if (!out.replay && (out.bonus || out.campaignBonus || out.extra)) {
+  if (!out.replay) {
     const parts = [out.bonus && `${out.bonus.toLocaleString('tr-TR')} jeton ilk alım hediyesi`, out.extra && `${out.extra.toLocaleString('tr-TR')} ek jeton`, out.campaignBonus && `${out.campaignBonus.toLocaleString('tr-TR')} jeton kampanya hediyesi`].filter(Boolean);
-    void bonusNotice({ target: u.id, ref, origin: out.bonus ? 'İlk alım hediyesi' : out.extra ? 'Paket ek jetonu' : 'Kampanya', what: parts.join(' ve '), detail: [`Satın aldığın paket: ${out.coins.toLocaleString('tr-TR')} jeton.`], data: { coins: out.coins, bonus: out.bonus, campaignBonus: out.campaignBonus, extra: out.extra } });
+    // The top-up notice with the cash sound (topup-notice.mjs), once the coins are committed; it names the gifts too.
+    void topupNotice({ target: u.id, ref, coins: out.coins, source: TOPUP_SOURCE[platform], gifts: parts, sandbox: play });
+    // SimilarClub Sistem: the gifts on top of the pack (first purchase, campaign), in the chat without a second push.
+    if (parts.length) void bonusNotice({ target: u.id, ref, origin: out.bonus ? 'İlk alım hediyesi' : out.extra ? 'Paket ek jetonu' : 'Kampanya', what: parts.join(' ve '), detail: [`Satın aldığın paket: ${out.coins.toLocaleString('tr-TR')} jeton.`], data: { coins: out.coins, bonus: out.bonus, campaignBonus: out.campaignBonus, extra: out.extra }, push: false });
   }
   return out;
 }

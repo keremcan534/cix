@@ -5,12 +5,14 @@
 // either way: from Android 13 the "room is open" notification of a running room needs it too.
 //
 // Calls use their own Android channel (highest importance, the phone's ringtone sound), so a call shows on top
-// and rings; a tap opens the app, where the incoming call card (components/incoming-call) answers it.
+// and rings; a tap opens the app, where the incoming call card (components/incoming-call) answers it. Coin top-ups
+// have theirs too, "Jeton yükleme", ringing with the cash sound (lib/coin-sound; the server sends them on it, push.mjs).
 import { router } from 'expo-router';
 import { Platform } from 'react-native';
 
 import * as api from '@/lib/api';
 import { onAccountChange } from '@/lib/live';
+import { isCoinNotice } from '@/lib/coin-notice';
 import { isOpenChat } from '@/lib/open-chat';
 import { pushTarget } from '@/lib/push-target';
 
@@ -53,12 +55,23 @@ export function startPush(): Promise<void> {
         lockscreenVisibility: N.AndroidNotificationVisibility.PUBLIC,
       });
       await N.setNotificationChannelAsync('default', { name: 'Bildirimler', importance: N.AndroidImportance.HIGH, sound: 'default' });
+      // A channel's sound can't change once made: this one is new, with the cash sound (app.json's notification
+      // sounds put kasa.wav in the app).
+      await N.setNotificationChannelAsync('coins', { name: 'Jeton yükleme', importance: N.AndroidImportance.HIGH, sound: 'kasa.wav', vibrationPattern: [0, 90, 70, 90] });
     }
     // Shown while the app is open as well (a message in another chat, a gift), with its sound; the chat on screen
-    // shows its own messages.
+    // shows its own messages. A coin top-up's shows silently: the app plays the cash sound itself, once with the live
+    // line's news of the same top-up (lib/coin-sound).
     N.setNotificationHandler({
       handleNotification: async (n) => {
-        const show = !isOpenChat(n.request.content.data);
+        const data = n.request.content.data;
+        if (isCoinNotice(data)) {
+          // Loaded here, not at the top: the player module (expo-audio) only when a top-up comes in.
+          // eslint-disable-next-line @typescript-eslint/no-require-imports
+          (require('@/lib/coin-sound') as typeof import('@/lib/coin-sound')).playCoinSound();
+          return { shouldShowBanner: true, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false };
+        }
+        const show = !isOpenChat(data);
         return { shouldShowBanner: show, shouldShowList: show, shouldPlaySound: show, shouldSetBadge: false };
       },
     });

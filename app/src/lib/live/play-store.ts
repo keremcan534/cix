@@ -7,6 +7,7 @@
 import { Platform } from 'react-native';
 import type * as ExpoIap from 'expo-iap';
 
+import type { PlayChoice } from '@/lib/card-choice';
 import type { StoreAdapter, StorePurchase } from '@/lib/live/billing-core';
 import { baseOfferToken, type SubPurchase, type SubsStore } from '@/lib/live/vip-core';
 
@@ -23,6 +24,27 @@ function iap(): typeof ExpoIap | null {
   return lib;
 }
 
+// --- One connection for coins and subscriptions -------------------------------------------------------------------
+// Google Play's billing choice program (Türkiye from 31 Dec 2026; lib/live/billing-choice) is switched on when the
+// connection is made, never later: it is off until the server says Jeton Yükle offers the card (the panel's switch),
+// then the connection is made again with it, Play Console's developer-rendered choice screen (our two options).
+const CHOICE: ExpoIap.InitConnectionConfig = { enableBillingProgramAndroid: 'billing-choice', billingChoiceScreenTypeAndroid: 'developer-rendered' };
+let wantChoice = false;
+let withChoice = false;
+let connecting: Promise<boolean> | null = null;
+function connect(m: typeof ExpoIap): Promise<boolean> {
+  connecting ??= (async () => {
+    if (wantChoice && !withChoice) {
+      // Made before without the program: made again (the purchase listeners stay; they are the module's).
+      await m.endConnection().catch(() => {});
+      withChoice = !!(await m.initConnection(CHOICE));
+      return withChoice;
+    }
+    return !!(await m.initConnection(withChoice ? CHOICE : undefined));
+  })().finally(() => (connecting = null));
+  return connecting;
+}
+
 const toPurchase = (p: ExpoIap.Purchase): StorePurchase => ({
   productId: p.productId,
   token: p.purchaseToken ?? '',
@@ -32,7 +54,7 @@ const toPurchase = (p: ExpoIap.Purchase): StorePurchase => ({
 
 function adapter(m: typeof ExpoIap): StoreAdapter {
   return {
-    connect: async () => !!(await m.initConnection()),
+    connect: () => connect(m),
     async products(ids) {
       const list = ((await m.fetchProducts({ skus: ids, type: 'in-app' })) ?? []) as ExpoIap.Product[];
       return list.map((p) => ({ id: p.id, price: p.displayPrice }));
@@ -77,7 +99,7 @@ function subsAdapter(m: typeof ExpoIap): SubsStore {
     });
   }
   return {
-    connect: async () => !!(await m.initConnection()),
+    connect: () => connect(m),
     products: load,
     async buy(productId, accountId) {
       if (!offers.has(productId)) await load([productId]);
@@ -104,4 +126,54 @@ function subsAdapter(m: typeof ExpoIap): SubsStore {
 export function playSubs(): SubsStore | null {
   const m = iap();
   return m ? subsAdapter(m) : null;
+}
+
+// --- Google Play's billing choice (lib/live/billing-choice) ------------------------------------------------------
+
+/**
+ * Play's billing choice on this phone, the program switched on first: null without Play (or this build's billing
+ * library), linkOut false while Play doesn't allow the link (the app isn't enrolled in Play Console, the person isn't
+ * in Türkiye, the console's choice screen isn't the developer-rendered one).
+ */
+export async function playChoice(): Promise<PlayChoice | null> {
+  const m = iap();
+  if (!m) return null;
+  wantChoice = true;
+  let ok = await connect(m).catch(() => false);
+  // A connection under way when the switch came on was made without the program: once more.
+  if (ok && !withChoice) ok = await connect(m).catch(() => false);
+  if (!ok || !withChoice) return null;
+  const a = await m.isBillingProgramAvailableAndroid('billing-choice').catch(() => null);
+  const linkOut = !!a?.isAvailable && a.isExternalLinkAvailable === true && a.choiceScreenType === 'developer-rendered';
+  if (!linkOut) return { linkOut, image: null };
+  const info = await m.getBillingChoiceInfoAndroid({ billingProgram: 'billing-choice', playBillingChoiceImageLayout: 'rectangular-three-by-one' }).catch(() => null);
+  return { linkOut, image: info?.playBillingChoiceImageUrl || null };
+}
+
+/**
+ * Before the link out: Play's token for this one (reported with every order it leads to, server
+ * web-store-google.mjs) and Google's information screen, which Play shows the first time only. Null when the person
+ * closed that screen or Play refused.
+ */
+export async function playLinkToken(): Promise<string | null> {
+  const m = iap();
+  if (!m || !withChoice) return null;
+  const d = await m.createBillingProgramReportingDetailsAndroid({ program: 'billing-choice', developerBillingType: 'external-link' });
+  const token = d?.externalTransactionToken;
+  if (!token) return null;
+  const r = await m.showBillingProgramInformationDialogAndroid({ billingProgram: 'billing-choice', externalTransactionToken: token });
+  return r?.responseCode === 0 ? token : null;
+}
+
+/** Opens the server's one-time link in the browser through Play (as the program requires): true when opened. */
+export async function playLinkOut(token: string, url: string): Promise<boolean> {
+  const m = iap();
+  if (!m) return false;
+  return !!(await m.launchExternalLinkAndroid({
+    billingProgram: 'billing-choice',
+    externalTransactionToken: token,
+    launchMode: 'launch-in-external-browser-or-app',
+    linkType: 'link-to-digital-content-offer',
+    linkUri: url,
+  }));
 }
