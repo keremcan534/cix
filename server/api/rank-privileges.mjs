@@ -230,11 +230,11 @@ const asBuilt = (p) => (builtForTest.has(p.key) || READY_WHEN.get(p.key)?.() ===
 
 /**
  * What others see of a person's Rütbe (economy.mjs looksOf `rank`), from their running unsuspended `tier` and their
- * stored prefs and choices: null without a tier or when they hid their badge (then nothing of their Rütbe shows).
+ * stored prefs and choices (and `custom`: their approved custom entrance, rank_custom_entries live_*): null without a tier or when they hid their badge (then nothing of their Rütbe shows).
  */
-export function rankLookOf(tier, prefs, choices) {
+export function rankLookOf(tier, prefs, choices, custom = null) {
   if (!tier || prefs?.RANK_BADGE === false) return null;
-  return rankLook(Number(tier), prefsFrom(prefs), choicesFrom(choices), ruleFor, asBuilt);
+  return rankLook(Number(tier), prefsFrom(prefs), choicesFrom(choices), ruleFor, asBuilt, custom);
 }
 /** The username styles with whether `tier` (0: none) may wear each now. */
 const stylesFor = (tier) => {

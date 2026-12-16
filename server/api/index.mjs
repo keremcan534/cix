@@ -75,6 +75,7 @@ import { levelRoutes, startLevelDecay, stopLevelDecay } from './levels-admin.mjs
 import { rankPrivilegeRoutes, refreshRankPrivileges, startRankPrivileges, stopRankPrivileges } from './rank-privileges.mjs';
 import { rankPrivilegeAdminRoutes } from './rank-privileges-admin.mjs';
 import { rankWelcomeRoutes } from './rank-room-welcome.mjs';
+import { rankCustomEntryRoutes } from './rank-custom-entry.mjs';
 import { birthdayRoutes, startBirthdays, stopBirthdays } from './birthday.mjs';
 import { rankTranslateRoutes } from './rank-translate.mjs';
 import { startRankNotices, stopRankNotices } from './rank-lifecycle.mjs';
@@ -412,6 +413,7 @@ const routes = {
   ...rankPrivilegeRoutes,
   ...rankPrivilegeAdminRoutes,
   ...rankWelcomeRoutes,
+  ...rankCustomEntryRoutes,
   ...birthdayRoutes,
   ...rankTranslateRoutes,
   ...shopRoutes,

@@ -2,7 +2,7 @@
 // /api/ranks/me/privileges, /api/ranks/me/preferences, a look's `rank`), the words each state shows (the owners'
 // şartname §6), the demo's own view without a server, and the order of the room's Rütbeliler list (§11). The server
 // decides every right; this only shows what it said.
-import { ENTRY_MUSICS, NAME_STYLES, RANK_PRIVILEGES, type RankCategory, type RankQuotaType } from '@/data/rank';
+import { CUSTOM_ENTRY_COLORS, CUSTOM_ENTRY_MAX, CUSTOM_ENTRY_TEMPLATES, ENTRY_MUSICS, NAME_STYLES, RANK_PRIVILEGES, type RankCategory, type RankQuotaType } from '@/data/rank';
 
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
 const tierOf = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 15 ? v : 0);
@@ -29,7 +29,21 @@ export type RankLook = {
   /** Oda giriş müziği: the tune they picked (null: none), played at most once every `musicWait` seconds per room. */
   music: string | null;
   musicWait: number;
+  /** Kişiselleştirilmiş giriş efekti, approved by staff: the template's banner in their colours with their line. */
+  customEntry?: CustomEntry | null;
 };
+export type CustomEntry = { template: string; colors: readonly [string, string]; line: string };
+const HEX = /^#[0-9a-fA-F]{6}$/;
+/** A look's `rank.customEntry`, or null (none, an unknown template, malformed). */
+export function customEntryOf(x: unknown): CustomEntry | null {
+  const o = obj(x);
+  if (!o || typeof o.template !== 'string' || !CUSTOM_ENTRY_TEMPLATES.some((t) => t.key === o.template)) return null;
+  const line = typeof o.line === 'string' ? o.line.trim().slice(0, CUSTOM_ENTRY_MAX) : '';
+  if (!line) return null;
+  const c = Array.isArray(o.colors) && o.colors.length === 2 && o.colors.every((v) => typeof v === 'string' && HEX.test(v)) ? (o.colors as [string, string]) : CUSTOM_ENTRY_COLORS.find((k) => k.key === o.color)?.colors;
+  if (!c) return null;
+  return { template: o.template, colors: [c[0], c[1]], line };
+}
 /** What each look's `rank` was read as: the same answer gives the same value, so a memoised row is not drawn again. */
 const readLooks = new WeakMap<object, RankLook | null>();
 
@@ -64,6 +78,7 @@ function readRankLook(o: Record<string, unknown>): RankLook | null {
     profileAnim: o.profileAnim === true,
     music: typeof o.music === 'string' && ENTRY_MUSICS.some((m) => m.key === o.music) ? o.music : null,
     musicWait: musicWait !== null && musicWait >= 30 && musicWait <= 3600 ? Math.round(musicWait) : 300,
+    customEntry: customEntryOf(o.customEntry),
   };
 }
 
@@ -248,4 +263,36 @@ export function rankedPeople<T extends { id: string; rank: RankLook | null; join
   return people
     .filter((p) => p.rank && p.rank.listed)
     .sort((a, b) => (b.rank?.tier ?? 0) - (a.rank?.tier ?? 0) || (a.joinedAt ?? Infinity) - (b.joinedAt ?? Infinity) || a.id.localeCompare(b.id));
+}
+
+// --- Kişiselleştirilmiş giriş efekti (server/api/rank-custom-entry.mjs) -----------------------------------------------
+export type CustomEntryPart = { template: string; color: string; line: string };
+export type CustomEntryState = {
+  /** May send a request now (the right applies); else the tier it opens at. */
+  open: boolean;
+  requiredRank: number | null;
+  /** What rooms show (approved), and the request waiting or turned down (with why). */
+  live: CustomEntryPart | null;
+  draft: (CustomEntryPart & { status: 'pending' | 'rejected'; reason: string | null }) | null;
+};
+const partOf = (x: unknown): CustomEntryPart | null => {
+  const o = obj(x);
+  if (!o || typeof o.template !== 'string' || typeof o.color !== 'string' || typeof o.line !== 'string') return null;
+  if (!CUSTOM_ENTRY_TEMPLATES.some((t) => t.key === o.template) || !CUSTOM_ENTRY_COLORS.some((c) => c.key === o.color)) return null;
+  return { template: o.template, color: o.color, line: o.line.slice(0, CUSTOM_ENTRY_MAX) };
+};
+/** GET /api/ranks/me/custom-entry, read defensively (null: malformed or an older server). */
+export function parseCustomEntryState(x: unknown): CustomEntryState | null {
+  const o = obj(x);
+  const right = obj(o?.right);
+  if (!o || !right) return null;
+  const entry = obj(o.entry);
+  const draft = obj(entry?.draft);
+  const d = partOf(draft);
+  return {
+    open: right.active === true,
+    requiredRank: tierOf(right.requiredRank) || null,
+    live: partOf(entry?.live),
+    draft: d && draft ? { ...d, status: draft.status === 'rejected' ? 'rejected' : 'pending', reason: str(draft.reason) } : null,
+  };
 }

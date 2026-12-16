@@ -443,6 +443,8 @@ export async function looksOf(ids, q = db, viewer = null) {
             (SELECT json_agg(json_build_object('kind', m.kind, 'gift_id', m.gift_id, 'expires_at', m.expires_at) ORDER BY m.id) FROM profile_marks m
               WHERE m.user_id = u.id AND m.cleared_at IS NULL AND m.expires_at > now()) AS marks,
             p.profile_marks, p.marks_from, rp.prefs AS rank_prefs, rp.choices AS rank_choices,
+            (SELECT json_build_object('template', ce.live_template, 'color', ce.live_color, 'line', ce.live_line) FROM rank_custom_entries ce
+              WHERE ce.user_id = u.id AND ce.live_template IS NOT NULL) AS rank_custom,
             ($3::uuid IS NOT NULL AND EXISTS (SELECT 1 FROM follows f WHERE f.follower = u.id AND f.followee = $3)) AS follows_viewer
        FROM users u LEFT JOIN privacy_settings p ON p.user_id = u.id LEFT JOIN rank_user_preferences rp ON rp.user_id = u.id
       WHERE ${anyId('u.id', 1, ids)}`,
@@ -456,7 +458,7 @@ export async function looksOf(ids, q = db, viewer = null) {
   for (const x of r.rows) {
     const worn = wornOf(x.equipped, (slot, sku) => x.owned.includes(`${slot}:${sku}`));
     // Rütbe as others see it (rank-privileges.mjs): nothing of it when they hid their badge (old apps' `noble` too).
-    const rank = x.noble === null ? null : rankLookOf(Number(x.noble), x.rank_prefs ?? {}, x.rank_choices ?? {});
+    const rank = x.noble === null ? null : rankLookOf(Number(x.noble), x.rank_prefs ?? {}, x.rank_choices ?? {}, x.rank_custom);
     // Kademe eşyaları: their tier's frame, mic effect and entry effect where they wear nothing of their own.
     if (rank) for (const [slot, sku] of Object.entries(rankItemsOf(rank.tier, x.rank_prefs ?? {}))) worn[slot] ??= sku;
     const noble = rank === null ? null : Number(x.noble);

@@ -170,6 +170,8 @@ export type EntryPlan = {
   /** The team's own entry effect (Yönetim › Mağaza): its clip (fx entry <id>) and the name plate on it. */
   clip?: string;
   plate?: Plate | null;
+  /** Kişiselleştirilmiş giriş efekti: their own line in place of "odaya girdi". */
+  line?: string;
 };
 /** A Rütbe tier's own entry banner (components/fx/entry rutbeN); null outside 1–5. */
 export const rankEntryFx = (tier: number): RankEntryFx | null => (tier >= 1 && tier <= 5 ? (`rutbe${Math.floor(tier)}` as RankEntryFx) : null);
@@ -193,6 +195,9 @@ export function entryPlanOf(look: { entry?: string | null; ride?: string | null;
   const ride = worn(look.ride, 'ride');
   // Their Rütbe's entrance as the server allows it (rankEntryOf); an older server's look has only `noble`.
   const tier = rankEntryOf(look, true);
+  // Kişiselleştirilmiş giriş efekti (approved by staff): its template in their colours with their line, unless they
+  // wear an entry effect of their own.
+  const custom = tier && !entryItem ? (rankLookOf(look.rank)?.customEntry ?? null) : null;
   const noble = tier ? nobleInfo(tier) : undefined;
   const vip = look.vipLevel ?? 0;
   if (!wearing && !ride && !noble && vip < 1) return null;
@@ -200,12 +205,12 @@ export function entryPlanOf(look: { entry?: string | null; ride?: string | null;
   return {
     ...(tier ? { rank: tier } : {}),
     // Nothing of their own: their Rütbe tier's own banner (components/fx/entry rutbeN), else the plain one.
-    fx: (entryItem?.fx as EntryFx | undefined) ?? (tier ? rankEntryFx(tier) : null) ?? 'vip',
+    fx: (entryItem?.fx as EntryFx | undefined) ?? (custom?.template as EntryFx | undefined) ?? (tier ? rankEntryFx(tier) : null) ?? 'vip',
     ...(entryItem?.remote?.video ? { clip: entryItem.id, plate: entryItem.remote.plate ?? null } : {}),
     ...(ride ? { rideId: ride.id, ride: ride.emoji } : {}),
     ...(badge ? { badge } : {}),
     // A tier's banner keeps its own colours; the plain one takes the VIP colour.
-    ...(entryItem || tier ? {} : { tint: vipTier(vip)?.color ?? null }),
+    ...(custom ? { tint: custom.colors, line: custom.line } : entryItem || tier ? {} : { tint: vipTier(vip)?.color ?? null }),
   };
 }
 

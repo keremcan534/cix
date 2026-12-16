@@ -1253,6 +1253,13 @@ export const rankPrefs = () => call<unknown>('GET', '/api/ranks/me/preferences')
 /** Changes some of them: `prefs` { RANK_X: true/false }, `choices` { nameStyle: key | null }. */
 export const saveRankPrefs = (body: { prefs?: Record<string, boolean>; choices?: { nameStyle?: string | null; entryMusic?: string | null } }) => call<unknown>('PATCH', '/api/ranks/me/preferences', body);
 /**
+ * Kişiselleştirilmiş giriş efekti (server/api/rank-custom-entry.mjs; lib/rank-core parseCustomEntryState): mine, a new
+ * request (waits for staff), removing it.
+ */
+export const customEntry = () => call<unknown>('GET', '/api/ranks/me/custom-entry');
+export const saveCustomEntry = (body: { template: string; color: string; line: string }) => call<unknown>('POST', '/api/ranks/me/custom-entry', body);
+export const removeCustomEntry = () => call<unknown>('POST', '/api/ranks/me/custom-entry/remove', {});
+/**
  * Özel oda karşılama mesajı (server/api/rank-room-welcome.mjs; lib/room-welcome parses the answers): the room's
  * welcome for its owner and Süper Yönetici, writing or turning it on (the Rütbe right's), turning it off or removing it,
  * and the newcomer's own one, asked once on entry (null when there's none to show).

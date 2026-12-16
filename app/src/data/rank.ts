@@ -42,7 +42,7 @@ export const RANK_PRIVILEGES: RankPrivilegeDef[] = [
   { key: 'RANK_EXCLUSIVE_GIFT', name: 'Rütbeye özel hediyeler', description: 'Rütbe Hediyeleri kategorisi; jetonla gönderilir, rütbe ücretsiz yapmaz.', category: 'gifts', quotaType: 'none', from: 1, built: false, toggle: false },
   { key: 'RANK_FAMILY_TRANSLATION', name: 'Aile mesaj çevirisi', description: 'Aile sohbetinde "Çevir"; günlük ek hak.', category: 'family', quotaType: 'daily', from: 3, built: false, toggle: false },
   { key: 'RANK_FAMILY_EMBLEM', name: 'Gelişmiş Aile arması seçimi', description: 'Ailende arma yetkin varsa rütbe armaları.', category: 'family', quotaType: 'none', from: 4, built: false, toggle: false },
-  { key: 'RANK_CUSTOM_ENTRY_EFFECT', name: 'Kişiselleştirilmiş giriş efekti', description: 'Hazır şablondan rengini ve yazını seç; onaydan sonra aktif.', category: 'collection', quotaType: 'none', from: 5, built: false, toggle: true },
+  { key: 'RANK_CUSTOM_ENTRY_EFFECT', name: 'Kişiselleştirilmiş giriş efekti', description: 'Hazır şablondan rengini ve yazını seç; onaydan sonra aktif.', category: 'collection', quotaType: 'none', from: 5, built: true, toggle: true },
   { key: 'RANK_EXCLUSIVE_GIFT_CATALOG', name: 'Özel Rütbe hediye kataloğu', description: 'En üst kademeye özel hediye kataloğu.', category: 'collection', quotaType: 'none', from: 5, built: false, toggle: false },
 ];
 
@@ -66,3 +66,24 @@ export const NAME_STYLES: { key: string; name: string; kind: NameStyleKind; minT
   { key: 'glow', name: 'Işıltı', kind: 'glow', minTier: 5, colors: ['#FFF4DE', '#F5D7A1'] },
 ];
 export const nameStyleOf = (key: string | null | undefined) => (key ? NAME_STYLES.find((x) => x.key === key) : undefined);
+
+/**
+ * Kişiselleştirilmiş giriş efekti (server/api/rank-catalog.mjs CUSTOM_ENTRY_*; tests/rank.test.ts fails on drift): the
+ * templates (components/fx/entry banners), the banner colours and the longest line.
+ */
+export const CUSTOM_ENTRY_TEMPLATES: { key: string; name: string }[] = [
+  { key: 'tac', name: 'Taç' },
+  { key: 'aslan', name: 'Aslan' },
+  { key: 'saray', name: 'Saray' },
+  { key: 'anka', name: 'Anka' },
+  { key: 'gemi', name: 'Gemi' },
+];
+export const CUSTOM_ENTRY_COLORS: { key: string; name: string; colors: [string, string] }[] = [
+  { key: 'altin', name: 'Altın', colors: ['#B45309', '#FCD34D'] },
+  { key: 'gul', name: 'Gül', colors: ['#BE123C', '#F472B6'] },
+  { key: 'gece', name: 'Gece', colors: ['#1E3A8A', '#60A5FA'] },
+  { key: 'zumrut', name: 'Zümrüt', colors: ['#065F46', '#34D399'] },
+  { key: 'yakut', name: 'Yakut', colors: ['#7F1D1D', '#F87171'] },
+  { key: 'gumus', name: 'Gümüş', colors: ['#334155', '#CBD5E1'] },
+];
+export const CUSTOM_ENTRY_MAX = 30;

@@ -34,6 +34,8 @@ export type EntryShow = {
   rideArt?: number;
   colors?: readonly [string, string];
   badge?: string;
+  /** Kişiselleştirilmiş giriş efekti: their own line in place of "odaya girdi" (approved by staff). */
+  line?: string;
   /** Lv8 bond: the two come in together ("Ada & Deniz", both photos); `badge` then names the bond. */
   partner?: { name: string; avatar: string };
 };
@@ -117,7 +119,7 @@ function EntryEffectView({ show, still, onDone, top = 104 }: { show: EntryShow; 
   const bannerW = Math.min(width - 24, 420);
   // A status badge (e.g. "VIP 3") leads the line: "VIP 3 · Ada odaya girdi".
   const who = show.partner ? `${show.name} & ${show.partner.name}` : show.badge ? `${show.badge} · ${show.name}` : show.name;
-  const sub = `${show.partner ? `${show.badge ? `${show.badge} · ` : ''}birlikte ` : show.ride ? `${show.ride} ile ` : ''}odaya girdi`;
+  const sub = show.line ?? `${show.partner ? `${show.badge ? `${show.badge} · ` : ''}birlikte ` : show.ride ? `${show.ride} ile ` : ''}odaya girdi`;
   const opacity = exit.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
 
   return (

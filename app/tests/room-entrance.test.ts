@@ -105,8 +105,8 @@ describe('(a) giriş efekti yalnız sahibinin, yalnız kendi girişinde', () => 
     assert.equal(entryPlanOf(undefined), null);
     // Something that isn't an entry or a ride in those places is no effect at all.
     assert.equal(entryPlanOf({ entry: 'fr-neon', ride: 'en-dragon' }), null);
-    // Only status: the VIP banner in the tier's colors, with the noble badge.
-    assert.deepEqual(entryPlanOf({ noble: 2, vipLevel: 3 })?.fx, 'vip');
+    // Only status: the Rütbe tier's own banner (16 Dec 2026), with the noble badge.
+    assert.deepEqual(entryPlanOf({ noble: 2, vipLevel: 3 })?.fx, 'rutbe2');
   });
 
   test('yöneticinin telefonu: başkası girince yöneticinin kendi efekti oynamaz', () => {
@@ -285,7 +285,7 @@ describe('satıştan kalkan giriş efektleri', () => {
     // The drawn ones, and the gift clips that were sold as entries for a few hours.
     for (const entry of ['en-sparkle', 'en-thunder', 'en-comet', 'en-roket', 'en-aslan', 'en-otomobil']) {
       assert.equal(entryPlanOf({ entry, vipLevel: 0 })?.fx, 'vip', entry);
-      assert.equal(entryPlanOf({ entry, noble: 2, vipLevel: 0 })?.fx, 'vip', `${entry} + rütbe`);
+      assert.equal(entryPlanOf({ entry, noble: 2, vipLevel: 0 })?.fx, 'rutbe2', `${entry} + rütbe: kademenin bandı`);
     }
     assert.equal(entryPlanOf({ entry: 'en-dragon', vipLevel: 0 })?.fx, 'dragon');
   });

@@ -11,9 +11,9 @@
 // give their perk (levels.mjs `badge`, `frame`, `entry_greeting`): `linked`, read there, not set twice.
 
 import { HttpError, int } from './core.mjs';
-import { CATEGORIES, ENTRY_MUSICS, FEE_HELP, NAME_STYLES, PRIVILEGE_LIST as LIST, TIERS } from './rank-catalog.mjs';
+import { CATEGORIES, CUSTOM_ENTRY_COLORS, CUSTOM_ENTRY_MAX, CUSTOM_ENTRY_TEMPLATES, ENTRY_MUSICS, FEE_HELP, NAME_STYLES, PRIVILEGE_LIST as LIST, TIERS } from './rank-catalog.mjs';
 
-export { CATEGORIES, NAME_STYLES, TIERS };
+export { CATEGORIES, CUSTOM_ENTRY_COLORS, CUSTOM_ENTRY_MAX, CUSTOM_ENTRY_TEMPLATES, NAME_STYLES, TIERS };
 
 /**
  * How far a right is built (§2's states, as the engine uses them). Only `ready` and `partial` (works where it is built
@@ -213,7 +213,7 @@ export const NAME_STYLE = new Map(NAME_STYLES.map((x) => [x.key, x]));
  * the Rütbe design. Each follows its right (built, on at their tier, not turned off by them). `ruleOf(p)`: a right's
  * rule now. The caller shows nothing of their Rütbe when they hid their badge (`prefs.RANK_BADGE === false`).
  */
-export function rankLook(tier, prefs, choices, ruleOf, defOf = (p) => p) {
+export function rankLook(tier, prefs, choices, ruleOf, defOf = (p) => p, custom = null) {
   const member = { tier, status: 'active' };
   const on = (key) => {
     const p = PRIVILEGE.get(key);
@@ -240,7 +240,17 @@ export function rankLook(tier, prefs, choices, ruleOf, defOf = (p) => p) {
     // effects on), at most once every `musicWait` seconds per room; null without one.
     music: on('RANK_ROOM_ENTRY_MUSIC') && ENTRY_MUSIC.has(choices?.entryMusic) ? choices.entryMusic : null,
     musicWait: ruleOf(PRIVILEGE.get('RANK_ROOM_ENTRY_MUSIC')).params?.cooldownSec ?? 300,
+    // Kişiselleştirilmiş giriş efekti: their approved entrance (template, banner colours, line), or null.
+    customEntry: customEntryOf(custom, on('RANK_CUSTOM_ENTRY_EFFECT')),
   };
+}
+
+const TEMPLATE = new Set(CUSTOM_ENTRY_TEMPLATES.map((x) => x.key));
+const COLOR = new Map(CUSTOM_ENTRY_COLORS.map((x) => [x.key, x]));
+/** An approved custom entrance as rooms draw it: only while the right applies and every part is still known. */
+export function customEntryOf(custom, active) {
+  if (!active || !custom || !TEMPLATE.has(custom.template) || !COLOR.has(custom.color) || typeof custom.line !== 'string') return null;
+  return { template: custom.template, color: custom.color, colors: COLOR.get(custom.color).colors, line: custom.line };
 }
 
 /** SQL: no open suspension of `alias`'s Rütbe rights (alias: the column or parameter holding the user's id). */

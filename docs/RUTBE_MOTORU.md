@@ -198,6 +198,14 @@ Faz 5'in geri kalanı neden yapılmadı:
     "Yakında".
   - Aile sohbeti çevirisi Aile sistemiyle gelecek.
 
+## Yakında olanlar açıldı (16 Aralık)
+
+- **Mikrofon efekti** (`RANK_MIC_EFFECT`): kendi ses dalgası takmayan rütbelinin mikrofonunda kademesinin halkası (Şövalye … Dük, `mf-rutbe-1…5`). Mağazadan aldığı efekt her zaman önce gelir; kapatınca, askıda ya da rütbe bitince kalkar.
+- **Giriş efekti** (`RANK_ENTRY_EFFECT`): kendi giriş efekti yoksa kademenin kendi giriş bandı (Şövalye kalkan, Vikont kılıç, Kont kartal, Markiz ok, Dük aslan ve taç). Eskiden herkes için düz VIP bandıydı.
+- **Profil arka planı ve animasyonu** (`RANK_PROFILE_BACKGROUND`, `RANK_PROFILE_ANIMATION`): profilin üstünde kademenin resmi (Codex ile çizildi, `app/assets/rank/profil-rutbe-N.webp`) ve kademeye göre artan ışık parçacıkları.
+- **Kişiselleştirilmiş giriş efekti** (`RANK_CUSTOM_ENTRY_EFFECT`, Dük): Rütbe Ayrıcalıklarım'da 5 şablon (Taç, Aslan, Saray, Anka, Gemi), 6 renk ve en çok 30 karakterlik bir yazı seçilir, önizlenir ve ekibe gönderilir. Panelde onaylanınca odalara girişte bu bant ve yazı görünür ("odaya girdi" yerine). Ret ve kaldırma gerekçeyle, kişiye bildirim gider. Yeni istek beklerken onaylı olan görünmeye devam eder. Tablo `rank_custom_entries` (migration 270; veri kopyasında var, hesap silinince silinir). Şablon ve renkler `rank-catalog.mjs` ↔ `app/src/data/rank.ts` (test ayrılığı yakalar). Eski uygulamalar alanı tanımaz: rütbeli girişi eskisi gibi görür.
+- **Susturma**: hiçbir VIP, rütbe, ajans ya da seviye başkasının odasında susturulmaktan korumaz; oda sahibi kendi odasında susturulamaz; platform yetkilileri (yönetici, moderatör) oda içinden susturulamaz (sahiplerin kararı). `test/room-mute-privilege.test.mjs`.
+
 ## Uçlar
 
 | Uç | Ne yapar |

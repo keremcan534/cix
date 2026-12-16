@@ -12,6 +12,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, View } fr
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Art } from '@/components/Art';
+import { CustomEntryCard } from '@/components/rank/custom-entry-card';
 import { playEntryMusic } from '@/components/rank/entry-music';
 import { RankName } from '@/components/rank/rank-name';
 import { useTierName } from '@/components/rank/rank-badge';
@@ -85,6 +86,7 @@ export default function RankPrivilegesScreen() {
   };
 
   const styleRight = rank?.privileges.find((p) => p.key === 'RANK_USERNAME_STYLE');
+  const customRight = rank?.privileges.find((p) => p.key === 'RANK_CUSTOM_ENTRY_EFFECT');
   const art = rank?.tier ? nobleInfo(rank.tier)?.art : undefined;
   return (
     <LinearGradient colors={NIGHT} style={{ flex: 1 }}>
@@ -190,6 +192,8 @@ export default function RankPrivilegesScreen() {
                 </View>
               </View>
             )}
+
+            {customRight && customRight.status !== 'soon' && <CustomEntryCard right={customRight} name={app.me.name} />}
 
             {RANK_CATEGORIES.map((c) => {
               const list = rank.privileges.filter((p) => p.category === c.key);

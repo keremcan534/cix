@@ -57,7 +57,7 @@ export const PRIVILEGE_LIST = [
   { key: 'RANK_FAMILY_TRANSLATION', name: 'Aile mesaj çevirisi', description: 'Aile sohbetinde "Çevir"; günlük ek hak.', category: 'family', quotaType: 'daily', defaults: [0, 0, 50, 150, 500], status: 'needs_provider', merge: 'SUM', route: 'rank.family_translation', needs: 'Çeviri sağlayıcısı ve aile sohbeti' },
   { key: 'RANK_FAMILY_EMBLEM', name: 'Gelişmiş Aile arması seçimi', description: 'Ailende arma yetkin varsa rütbe armaları.', category: 'family', quotaType: 'none', defaults: on(4), status: 'needs_family', merge: 'UNION', route: 'rank.family_emblem', needs: 'Aile sistemi (arma ve aile yetkileri)' },
   // Özel Koleksiyonlar
-  { key: 'RANK_CUSTOM_ENTRY_EFFECT', name: 'Kişiselleştirilmiş giriş efekti', description: 'Hazır şablondan rengini ve yazını seç; onaydan sonra aktif.', category: 'collection', quotaType: 'none', defaults: on(5), status: 'soon', toggle: true, moderation: true, merge: 'EXCLUSIVE', route: 'rank.custom_entry' },
+  { key: 'RANK_CUSTOM_ENTRY_EFFECT', name: 'Kişiselleştirilmiş giriş efekti', description: 'Hazır şablondan rengini ve yazını seç; onaydan sonra aktif.', category: 'collection', quotaType: 'none', defaults: on(5), status: 'ready', toggle: true, moderation: true, merge: 'EXCLUSIVE', route: 'rank.custom_entry' },
   { key: 'RANK_EXCLUSIVE_GIFT_CATALOG', name: 'Özel Rütbe hediye kataloğu', description: 'En üst kademeye özel hediye kataloğu.', category: 'collection', quotaType: 'none', defaults: on(5), status: 'needs_media', merge: 'UNION', route: 'rank.gift_catalog', needs: 'Hediye görselleri ve fiyatları' },
 ];
 
@@ -78,6 +78,27 @@ export const ENTRY_MUSICS = [
   { key: 'yildiz', name: 'Yıldız' },
   { key: 'davul', name: 'Davul' },
 ];
+/**
+ * Kişiselleştirilmiş giriş efekti (RANK_CUSTOM_ENTRY_EFFECT): the templates a Dük picks from (app components/fx/entry's
+ * own banners, which every app since the shop's entry effects draws), the colours (top to bottom of the banner) and the
+ * longest line. The line passes the contact filter and staff approve the whole before rooms show it.
+ */
+export const CUSTOM_ENTRY_TEMPLATES = [
+  { key: 'tac', name: 'Taç' },
+  { key: 'aslan', name: 'Aslan' },
+  { key: 'saray', name: 'Saray' },
+  { key: 'anka', name: 'Anka' },
+  { key: 'gemi', name: 'Gemi' },
+];
+export const CUSTOM_ENTRY_COLORS = [
+  { key: 'altin', name: 'Altın', colors: ['#B45309', '#FCD34D'] },
+  { key: 'gul', name: 'Gül', colors: ['#BE123C', '#F472B6'] },
+  { key: 'gece', name: 'Gece', colors: ['#1E3A8A', '#60A5FA'] },
+  { key: 'zumrut', name: 'Zümrüt', colors: ['#065F46', '#34D399'] },
+  { key: 'yakut', name: 'Yakut', colors: ['#7F1D1D', '#F87171'] },
+  { key: 'gumus', name: 'Gümüş', colors: ['#334155', '#CBD5E1'] },
+];
+export const CUSTOM_ENTRY_MAX = 30;
 export const NAME_STYLES = [
   { key: 'rose', name: 'Gül', kind: 'color', minTier: 1, colors: ['#FF7EB3'] },
   { key: 'sky', name: 'Gökyüzü', kind: 'color', minTier: 1, colors: ['#6EC8FF'] },
