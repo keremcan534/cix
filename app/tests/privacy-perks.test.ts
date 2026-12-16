@@ -20,6 +20,14 @@ describe('Gizlilik: VIP ve Rütbe ayrıcalığı', () => {
     assert.deepEqual([privacyShown(kont, 'showOnline'), privacyShown(kont, 'showLastSeen'), privacyShown(kont, 'profilePublic')], [true, true, false]);
   });
 
+  test('Sessiz ziyaret düğmesi VIP 7 ya da Kont ile görünür; eski sunucuda görünmez', () => {
+    assert.equal(privacyShown(demoPrivacyPerks(6, 0), 'silentVisit'), false);
+    assert.equal(privacyShown(demoPrivacyPerks(7, 0), 'silentVisit'), true);
+    assert.equal(privacyShown(demoPrivacyPerks(0, 3), 'silentVisit'), true);
+    assert.equal(privacyShown(perksFromServer(['silent_visit']), 'silentVisit'), true);
+    assert.equal(privacyShown(undefined, 'silentVisit'), false, 'eski sunucu bu ayarı tanımaz');
+  });
+
   test('sunucu söylemezse (eski sunucu) hepsi görünür; henüz okunmadıysa hiçbiri', () => {
     assert.equal(privacyShown(undefined, 'profilePublic'), true);
     assert.equal(privacyShown(null, 'profilePublic'), false);

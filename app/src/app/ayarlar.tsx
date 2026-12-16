@@ -101,7 +101,7 @@ export default function SettingsScreen() {
   // Gizlilik is a VIP / Rütbe right: each choice shows only with its right (lib/privacy-perks).
   const privacyPerks = usePrivacyPerks();
   const may = (k: Parameters<typeof privacyShown>[1]) => privacyShown(privacyPerks, k);
-  const anyPrivacy = (['profilePublic', 'showOnline', 'showLastSeen', 'showCurrentRoom', 'profileMarks', 'globalHideName'] as const).some(may);
+  const anyPrivacy = (['profilePublic', 'showOnline', 'showLastSeen', 'showCurrentRoom', 'profileMarks', 'globalHideName', 'silentVisit'] as const).some(may);
   // Live mode: the account's e-mail and checked number (the ways the server has on, lib/remote-config).
   const { email, phoneVerified } = useApp();
   const { signIn, verify } = useRemoteConfig();
@@ -210,6 +210,8 @@ export default function SettingsScreen() {
           />}
           {/* Global hediye (server/api/global-gifts.mjs): a gift I send or get is announced in every room of the country. */}
           {may('globalHideName') && <PrivacyToggle k="globalHideName" icon="earth-outline" title="Adım genel duyurularda görünmesin" subtitle="Global hediyelerde adın ve fotoğrafın yerine “Bir kullanıcı” yazar, odanın adı da yazmaz." />}
+          {/* Sessiz ziyaret (server/api/social.mjs recordVisit): on at first; off, my visits show like anyone's. */}
+          {may('silentVisit') && <PrivacyToggle k="silentVisit" icon="footsteps-outline" title="Sessiz ziyaret" subtitle="Açıkken profillere girdiğinde ziyaretçilerde görünmezsin, bildirim gitmez." />}
           {!live && (
             <>
               <Toggle k="cityDiscovery" icon="location-outline" title="Aynı şehirde keşfedilebilir ol" subtitle="Yalnız şehir kullanılır." />

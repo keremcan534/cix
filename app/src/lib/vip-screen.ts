@@ -195,6 +195,8 @@ export function withSetRights(rights: readonly ShownRight[]): ListRight[] {
 export function rightNote(r: ListRight, open: boolean, levelName: string, opensAt: string): string {
   if (!open) return `${opensAt} ile açılır.`;
   if (r.set === 'frame' || r.set === 'bubble' || r.set === 'entry') return `${levelName} ile kullanabilirsin. Bu seviyenin ${r.name.toLocaleLowerCase('tr')} Çantam'a gelir; oradan takabilirsin.`;
+  // Sessiz ziyaret is a choice (owners, 16 Dec 2026; server/api/privacy.mjs silentVisit): on at first.
+  if (r.art === 'ayricalik-gizli-ziyaret') return `${levelName} ile kullanabilirsin. Ayarlar › Gizlilik'ten açıp kapatabilirsin.`;
   return `${levelName} ile kullanabilirsin.`;
 }
 

@@ -1302,6 +1302,8 @@ export type ServerPrivacy = {
   /** Gizlilik › "Adım genel duyurularda görünmesin": global gifts I send or receive name me "Bir kullanıcı". An older
    *  server doesn't say. */
   globalHideName?: boolean;
+  /** Gizlilik › "Sessiz ziyaret" (on at first): reads true only while I have the right. An older server doesn't say. */
+  silentVisit?: boolean;
 };
 /** Otomatik mesaj's choices (server/api/auto-chat.mjs, saved with the privacy settings); lib/live/auto-chat reads them. */
 export type AutoChoices = { autoReceive?: boolean; autoOpener?: boolean; autoOpenerSeen?: boolean; autoSend?: boolean };

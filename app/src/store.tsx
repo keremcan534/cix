@@ -95,6 +95,8 @@ export type Settings = {
   marksFrom: 'everyone' | 'following' | 'nobody';
   /** Gizlilik › "Adım genel duyurularda görünmesin" (Global hediye; kept on the server in a live build). */
   globalHideName: boolean;
+  /** Gizlilik › "Sessiz ziyaret" (VIP 7 / Rütbe right; kept on the server in a live build): on at first. */
+  silentVisit: boolean;
   profilePublic: boolean;
   notifySocial: boolean;
   notifyFinance: boolean;
@@ -564,6 +566,7 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
       // The owners' default (20 Nov 2026): only the people I follow.
       marksFrom: 'following',
       globalHideName: false,
+      silentVisit: true,
       profilePublic: true,
       notifySocial: true,
       notifyFinance: true,

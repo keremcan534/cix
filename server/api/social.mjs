@@ -32,7 +32,7 @@ import { eraseWelcomes } from './rank-room-welcome.mjs';
 import { familyOf, leaveFamily } from './families.mjs';
 import { dropFromQueues } from './music.mjs';
 import { keyOf, removeFiles, removeUserFiles, verifyUpload } from './media.mjs';
-import { presenceOf, shownToViewer } from './privacy.mjs';
+import { presenceOf, privacyOf, shownToViewer } from './privacy.mjs';
 import { cardsMore, medalsOf, privateMore, profileMore } from './profiles.mjs';
 import { cityDistance } from './city-coords.mjs';
 import { eraseDecor } from './room-decor.mjs';
@@ -137,8 +137,9 @@ async function visitorDays(user) {
  * Once an hour, rows past the week (and a day) go.
  */
 async function recordVisit(owner, me) {
-  // "Sessiz ziyaret" (silent visit): where Seviye ayarları give it (VIP 7 until the panel moves it) no trace is left.
-  if (hasPerk('silent_visit', { svipXp: me.svip_xp, nobleTier: await rankTierOf(db, me.id) })) return;
+  // "Sessiz ziyaret" (silent visit): where Seviye ayarları give it (VIP 7 until the panel moves it) no trace is left,
+  // while my Ayarlar › Gizlilik switch is on (on at first; owners, 16 Dec 2026).
+  if (hasPerk('silent_visit', { svipXp: me.svip_xp, nobleTier: await rankTierOf(db, me.id) }) && (await privacyOf(db, me.id)).silentVisit) return;
   const r = await db.query(
     `INSERT INTO profile_visits (owner_id, visitor_id, notified_at) VALUES ($1, $2, now())
      ON CONFLICT (owner_id, visitor_id) DO UPDATE SET

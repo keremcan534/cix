@@ -66,7 +66,7 @@ Hazır olanlar (bugünkü yerleriyle):
 | `room_password` | Oda şifresi / kilitleme | VIP 1, Rütbe 1 (ya da oda Lv.4) | evet (`rooms.mjs`) |
 | `vip_store` | VIP mağaza eşyaları (kapı) | VIP 1; her eşyanın kendi VIP seviyesi de geçerli, burada seçilen en düşük sınırdır | evet (`economy.mjs`) |
 | `vip_gifts` | Üyelere özel hediyeler (kapı) | VIP 1; her hediyenin kendi VIP seviyesi de geçerli (Hediyeler sayfası; uygulamanın kendi VIP hediyeleri VIP 2'den başlar), burada seçilen en düşük sınırdır | evet (`gifts.mjs`) |
-| `silent_visit` | Sessiz ziyaret | VIP 7 | evet (`social.mjs`) |
+| `silent_visit` | Sessiz ziyaret | VIP 7 | evet (`social.mjs`; kişi Ayarlar › Gizlilik'ten kapatabilir, açık başlar) |
 | `entry_greeting` | Giriş karşılaması | Rütbe 1 | gösterim |
 | `visitors` | Profiline bakanları gör | Abonelik | evet (`social.mjs`) |
 | `discover_boost` | Ana Sayfa'da öne çıkma | Yankı 1 | telefonda sıralama |

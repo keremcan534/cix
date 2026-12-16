@@ -11,6 +11,8 @@ export const PRIVACY_PERK_OF = {
   profileMarks: 'privacy_marks',
   marksFrom: 'privacy_marks',
   profilePublic: 'privacy_profile',
+  // Sessiz ziyaret (owners, 16 Dec 2026): a choice, on at first; shown only to someone with the right.
+  silentVisit: 'silent_visit',
 } as const;
 export type PrivacyPerkKey = keyof typeof PRIVACY_PERK_OF;
 export type PrivacyPerk = (typeof PRIVACY_PERK_OF)[PrivacyPerkKey];
@@ -22,6 +24,7 @@ export const PRIVACY_PERK_DEFAULTS: Record<PrivacyPerk, { vip: number; noble: nu
   privacy_online: { vip: 4, noble: 3 },
   privacy_marks: { vip: 5, noble: 3 },
   privacy_profile: { vip: 6, noble: 4 },
+  silent_visit: { vip: 7, noble: 3 },
 };
 
 /** The demo's rights from its VIP level and Rütbe tier. */
@@ -38,7 +41,8 @@ export function demoPrivacyPerks(vipLevel: number, nobleTier: number): Set<strin
  * read yet (none, so nothing flashes and then goes).
  */
 export function privacyShown(perks: Set<string> | null | undefined, key: PrivacyPerkKey): boolean {
-  if (perks === undefined) return true;
+  // An older server doesn't keep Sessiz ziyaret as a choice: its switch would be refused there.
+  if (perks === undefined) return key !== 'silentVisit';
   return !!perks && perks.has(PRIVACY_PERK_OF[key]);
 }
 

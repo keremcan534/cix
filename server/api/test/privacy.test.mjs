@@ -87,6 +87,8 @@ describe('Gizlilik ayarları', () => {
       marksFrom: 'following',
       // Global hediye (global-gifts.mjs): my name shows until I hide it.
       globalHideName: false,
+      // Sessiz ziyaret (social.mjs): on at first; it bites only with its right (every right is open in these tests).
+      silentVisit: true,
     });
     const p = await setPrivacy(a.session, { showOnline: false, dmFrom: 'mutual' });
     assert.equal(p.showOnline, false);

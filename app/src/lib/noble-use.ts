@@ -15,7 +15,7 @@ export const RIGHT_USE: Record<string, RightUse> = {
   RANK_CHAT_BUBBLE: { how: 'Mesajlarda ve aile sohbetinde yazıların rütbenin renginde görünür.', to: 'privileges' },
   RANK_PROFILE_CARD: { how: 'Odada adına dokununca açılan kartın rütbe tasarımıyla görünür.', to: 'privileges' },
   RANK_USERNAME_STYLE: { how: 'Adının rengini Ayrıcalıklarım ekranından seçersin.', to: 'privileges' },
-  silent_visit: { how: 'Kendiliğinden çalışır: baktığın profillerde iz ve bildirim kalmaz.' },
+  silent_visit: { how: 'Açıkken baktığın profillerde iz ve bildirim kalmaz. Ayarlar › Gizlilik\'ten açıp kapatabilirsin.', to: 'settings' },
   privacy_online: { how: 'Ayarlar › Gizlilik: çevrimiçi ve son görülme bilgini kapatırsın.', to: 'settings' },
   privacy_room: { how: 'Ayarlar › Gizlilik: bulunduğun odayı gizlersin.', to: 'settings' },
   privacy_global: { how: 'Ayarlar › Gizlilik: genel duyurularda adın görünmez.', to: 'settings' },

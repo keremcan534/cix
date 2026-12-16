@@ -40,4 +40,28 @@ describe('Gizlilik: VIP ve Rütbe ayrıcalığı', () => {
     const back = (await ok(call('GET', '/api/me/privacy', null, u.session), 'düşünce')).privacy;
     assert.deepEqual([back.showCurrentRoom, back.showOnline, back.globalHideName, back.dmFrom], [true, true, false, 'following']);
   });
+
+  test('Sessiz ziyaret: hakkı yokken açılamaz ve kapalı okunur; hak düşünce seçim varsayılana (açık) döner', async () => {
+    const u = await signUp('Sessiz Seçim');
+    const none = await ok(call('GET', '/api/me/privacy', null, u.session), 'okuma');
+    assert.equal(none.privacy.silentVisit, false, 'hakkı yokken işlemez, kapalı görünür');
+    assert.deepEqual(none.perkLevels.silent_visit, { vip: 7, noble: 3 });
+    const [st, j] = await call('PATCH', '/api/me/privacy', { silentVisit: true }, u.session);
+    assert.deepEqual([st, j.code, j.perk], [403, 'privacy_perk', 'silent_visit']);
+    assert.match(j.error, /Sessiz ziyaret VIP 7 ya da Rütbe/);
+    // Off is always allowed (an app shows it off) and changes nothing.
+    await ok(call('PATCH', '/api/me/privacy', { silentVisit: false }, u.session), 'kapalı göndermek serbest');
+
+    const points = (await vipPoints(7)) ?? 1e9;
+    await q('UPDATE users SET svip_xp = $2 WHERE id = $1', [u.user.id, points]);
+    assert.equal((await ok(call('GET', '/api/me/privacy', null, u.session), 'VIP 7')).privacy.silentVisit, true, 'hak gelince açık');
+    await ok(call('PATCH', '/api/me/privacy', { silentVisit: false }, u.session), 'kapat');
+    assert.equal((await q('SELECT silent_visit FROM privacy_settings WHERE user_id = $1', [u.user.id]))[0].silent_visit, false);
+    // The VIP is gone: the choice goes back to the default (on), so a right that comes back starts silent, as before.
+    await q('UPDATE users SET svip_xp = 0 WHERE id = $1', [u.user.id]);
+    assert.equal((await ok(call('GET', '/api/me/privacy', null, u.session), 'düşünce')).privacy.silentVisit, false, 'hakkı yok: işlemez');
+    assert.equal((await q('SELECT count(*)::int AS n FROM privacy_settings WHERE user_id = $1 AND NOT silent_visit', [u.user.id]))[0].n, 0, 'düşüşte sıfırlandı');
+    await q('UPDATE users SET svip_xp = $2 WHERE id = $1', [u.user.id, points]);
+    assert.equal((await ok(call('GET', '/api/me/privacy', null, u.session), 'geri gelince')).privacy.silentVisit, true);
+  });
 });

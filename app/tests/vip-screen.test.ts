@@ -489,6 +489,8 @@ describe('VIP seti: her seviyenin kendi resimleri', () => {
     assert.equal(rightNote(bubble, false, 'VIP 4', 'VIP 1'), 'VIP 1 ile açılır.');
     const other = list.find((r) => !r.set)!;
     assert.equal(rightNote(other, true, 'VIP 4', 'VIP 1'), 'VIP 4 ile kullanabilirsin.');
+    const silent = list.find((r) => r.art === 'ayricalik-gizli-ziyaret');
+    if (silent) assert.match(rightNote(silent, true, 'VIP 7', 'VIP 7'), /Ayarlar › Gizlilik'ten açıp kapatabilirsin/);
   });
 });
 
