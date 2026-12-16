@@ -8,6 +8,10 @@ Sahiplerin isteği: destek taleplerini Claude Haiku yanıtlasın, harcama 190 do
 - Para, iade, ceza, şikâyet, güvenlik, yaş ve hesap sorunlarını yanıtlamaz; bunlar personelde kalır. Çoğu Claude'a hiç
   gönderilmez.
 - Yanıtı bilmiyorsa ya da söz veriyor, uydurma sayı ya da bağlantı yazıyorsa yanıt gösterilmez, talep personelde kalır.
+  Genel bir soruda kişi sessiz kalmaz (16 Aralık 2026, TK-10003 ve TK-10004 hiç yanıt almamıştı): sabit bir bekleme
+  yanıtı yazılır ("Talebini aldık; ekibimiz en kısa sürede sana dönecek…" ve Yönetim odası yönlendirmesi), talep açık
+  kalır ve yetkili kuyruğunda bekler. Para, ceza, güvenlik ve hesaba özel sorunlarda bu yanıt da yazılmaz.
+- Kişinin kendi 8 haneli kullanıcı ID'si Claude'a "[ID]" olarak gider; ID'li genel bir soru yine yanıtlanır.
 - Hesaba bakamaz, jeton veremez, hiçbir işlem yapamaz. Yalnız yazı yazar; yanıtın altına en çok bir uygulama içi düğme
   ekleyebilir (aşağıda).
 - Kişi önceden uyarılır, yanıt "Yapay zekâ" etiketiyle görünür, "Yetkiliye aktar" düğmesi vardır.

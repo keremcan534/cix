@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 
 import { rnd, startApi } from './harness.mjs';
-import { NANO, costNano, worstNano } from '../support-ai-rules.mjs';
+import { HOLD_REPLY, NANO, costNano, worstNano } from '../support-ai-rules.mjs';
 
 const USAGE = { input_tokens: 4_000, output_tokens: 200, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
 const COST = costNano(USAGE);
@@ -179,10 +179,12 @@ describe('Destek yapay zekâsı', () => {
     assert.equal((await mine(u, t.id)).text, text);
   });
 
-  test('model personele bırakırsa ya da yanıtı gösterilemezse talep personelde kalır, parası yazılır', async () => {
+  test('model personele bırakırsa ya da yanıtı gösterilemezse talep personelde kalır, parası yazılır; genel soruda sessiz kalınmaz', async () => {
     await clean();
     const cases = [
       [answerOf({ karar: 'personele', neden: 'hesaba_ozel', yanit: '' }), 'staff', 'hesaba_ozel'],
+      [answerOf({ karar: 'personele', neden: 'bilgide_yok', yanit: '' }), 'staff', 'bilgide_yok'],
+      [answerOf({ karar: 'personele', neden: 'para', yanit: '' }), 'staff', 'para'],
       [answerOf({ yanit: 'En az 50.000 elmas gerekir.' }), 'refused', 'number'],
       [answerOf({ yanit: 'Hesabını kontrol ettik, sorun yok.' }), 'refused', 'promise'],
       [answerOf({ yanit: 'https://ornek.com adresine bak' }), 'refused', 'contact'],
@@ -198,7 +200,9 @@ describe('Destek yapay zekâsı', () => {
       const c = (await doneCalls(t.id))[0];
       assert.deepEqual([c.outcome, c.detail, Number(c.cost_nano)], [outcome, detail, COST], detail);
       const v = await until(async () => { const x = await mine(u, t.id); return x.human ? x : null; }, detail);
-      assert.deepEqual([v.status, v.messages.length], ['open', 0]);
+      // Money, punishment, safety and the account get no word from the AI; the rest a fixed "we'll be back" (HOLD_REPLY).
+      const held = !['hesaba_ozel', 'para'].includes(detail);
+      assert.deepEqual([v.status, v.messages.map((m) => [m.ai, m.text])], ['open', held ? [[true, `Yapay zekâ yanıtı: ${HOLD_REPLY}`]] : []], detail);
       // It is staff's: writing again asks nothing.
       const n = seen.length;
       await ok(call('POST', '/api/support/reply', { id: t.id, text: 'Jeton nasıl yüklenir?' }, u.session), 'yaz');
@@ -536,6 +540,18 @@ describe('yetki, silinen hesap, anahtar', () => {
     await ok(send('', 'Boş düğme düğmesiz sayılır.'), 'boş düğme');
     const v = await mine(u, t.id);
     assert.deepEqual(v.messages.map((m) => m.action ?? null), ['family', null, null]);
+  });
+
+  test("8 haneli kendi ID'siyle sorulan genel soru yanıtlanır; ID [ID] olarak gider", async () => {
+    await clean();
+    reply = () => answerOf({ yanit: 'Kazancın Ben > Gelir ekranındadır.', baglanti: 'income' });
+    const u = await person();
+    const t = await open(u, { category: 'Kazanç', text: '12345678 benim ID, uygulama hakkında bilgi almak istiyorum yardımcı olur musunuz' });
+    const v = await answered(u, t.id);
+    assert.deepEqual(v.messages.map((m) => [m.ai, m.action]), [[true, 'income']]);
+    const sent = JSON.parse(seen[0].body.messages[0].content).yazisma[0].metin;
+    assert.ok(sent.startsWith('[ID] benim ID') && !sent.includes('12345678'), sent);
+    assert.ok(String(seen[0].body.system).includes('"[ID]" kişinin kendi kullanıcı ID'));
   });
 
   test('anahtar yoksa açık olsa da çalışmaz', async () => {

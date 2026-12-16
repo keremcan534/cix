@@ -7,7 +7,7 @@ import fs from 'node:fs';
 
 import { ACTION_KEYS, SUPPORT_ACTIONS, actionList, actionOf } from '../support-actions.mjs';
 import { qa } from '../support-ai-knowledge.mjs';
-import { plain } from '../support-ai-rules.mjs';
+import { HOLD_REASONS, HOLD_REPLY, plain, redact, replyProblem } from '../support-ai-rules.mjs';
 
 test('düğme anahtarı yalnız izin listesinden: bağlantı, uydurma ve nesne adları reddedilir', () => {
   for (const k of ACTION_KEYS) assert.equal(actionOf(k), k);
@@ -49,4 +49,31 @@ test('karışabilecek çiftlerin ikisi de ayrı giriş: aile kurmak/katılmak, o
   assert.equal(entry(/odasina nasil girilir/).length, 1);
   // No question mixes the two any more.
   assert.equal(entry(/kurulur ya da .*katilinir/).length, 0);
+});
+
+test('8 haneli kullanıcı ID\'si [ID] olur; telefon ve diğer uzun sayılar [numara] kalır', () => {
+  assert.equal(redact('12345678 benim ID'), '[ID] benim ID');
+  assert.equal(redact('ID:12345678.'), 'ID:[ID].');
+  assert.equal(redact('05321234567'), '[numara]');
+  assert.equal(redact('+9053212345'), '[numara]');
+  assert.equal(redact('123456789'), '[numara]');
+  assert.equal(redact('ab12345678'), 'ab12345678'.replace(/\d+/, '[numara]'));
+});
+
+test('bekleme yanıtı sabit, söz ve uydurma sayı içermez; para ve güvenlik için yazılmaz', () => {
+  assert.equal(replyProblem(HOLD_REPLY, ''), null);
+  assert.deepEqual(HOLD_REASONS, ['bilgide_yok', 'anlasilmadi', 'diger']);
+});
+
+test('genel bilgi, başka uygulamadan gelen ajans ve kazanç soruları bilgi listesinde; Yönetim odası yönlendirmesiyle', () => {
+  assert.equal(entry(/yonetime nasil ulasirim/).length, 1);
+  assert.match(entry(/yonetime nasil ulasirim/)[0][1], /Yönetim odası genellikle Odalar sekmesinde/);
+  const other = entry(/baska bir uygulamada ajansim/);
+  assert.equal(other.length, 1);
+  assert.match(other[0][1], /Ajans Başvurusu afişine/);
+  assert.match(other[0][1], /Ben > Yayıncı ol/);
+  const earn = entry(/nasil kazanilir/);
+  assert.equal(earn.length, 1);
+  assert.match(earn[0][1], /Ben > Gelir/);
+  assert.doesNotMatch(earn[0][1], /ajans üzerinden/i);
 });

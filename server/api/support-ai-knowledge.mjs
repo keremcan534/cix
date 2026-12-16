@@ -19,6 +19,12 @@ export const qa = () => [
     'Elmas neden kilitli, ne zaman açılır?',
     `Hediyeden gelen elmas bir süre kilitli kalır: mağazadan alınan jetonla gönderildiyse ${days(LOCK_HOURS.store)}, Coins Bank jetonuyla gönderildiyse ${days(LOCK_HOURS.jeton)}. Kilitliyken çekilemez ve çevrilemez. Kalan süre Ben > Gelir ekranındaki Kilitli elmas listesinde yazar.`,
   ],
+  // Kazanç (owners, 16 Dec 2026, TK-10003). Who may cash out: streamer-rule.mjs (women, agency owners, some family
+  // owners); nobody is paid through an agency instead of Para Çek, so the answer doesn't say so.
+  [
+    'Bu uygulamada nasıl kazanılır, kazancım nerede görünür?',
+    "Sana gönderilen hediyeler hesabına elmas olarak geçer. Elmasın ve kazancın Ben > Gelir ekranındadır; oradan elmasını Çevir ile jetona çevirebilir ya da hesabın uygunsa Para Çek'ten çekebilirsin. Yayıncı olmak için ajansı olmayan kadın hesaplar Ben > Yayıncı ol'a dokunur.",
+  ],
   ['Hediye nasıl gönderilir?', 'Odada alttaki Hediye düğmesine ya da birinin profilindeki Hediye düğmesine dokun.'],
   // Para çekme
   ['Para nasıl çekilir, en az kaç elmas gerekir?', `Ben > Gelir > Para Çek ekranında bilgilerini girip Çekim talebi oluştur'a dokun. En az ${n(WITHDRAW.minDiamonds)} elmas gerekir ve aynı anda tek bekleyen talebin olabilir. Üst sınırlar ekranda yazar.`],
@@ -66,6 +72,15 @@ export const qa = () => [
     'Kendi ajansını açmak için ajans başvurusu yaparsın: Odalar sekmesinin üstündeki Ajans Başvurusu afişine dokun, ajans adını ve bilgilerini yazıp Başvuruyu gönder de. Seni bir ajans getirdiyse onun kodunu Referans ajans kodu alanına yazabilirsin. Başvuruyu yönetim değerlendirir, sonuç bildirim olarak gelir. Aynı anda tek ajansın yöneticisi olabilirsin; afiş bir ajansa bağlı olmayanlara görünür.',
   ],
   ['Yayıncı nasıl olunur, var olan bir ajansa nasıl katılınır?', "Var olan bir ajansa yayıncı olarak katılmak için: ajansı olmayan kadın hesaplar Ben > Yayıncı ol'a dokunup Davet koduyla katıl bölümüne ajansın kodunu yazar. Kodla katılma süresi ekranda yazar. Aynı anda tek ajansa bağlı olabilirsin. Bu, kendi ajansını açmak değildir; onun için ajans başvurusu yapılır."],
+  // Genel bilgi, yönetim (owners, 16 Dec 2026, TK-10004: the Yönetim odası is staff's practice, not a screen: "genellikle")
+  [
+    'Uygulama hakkında genel bilgi almak istiyorum, yönetime nasıl ulaşırım?',
+    'Soru ya da sorununu Destek talebiyle yazabilirsin; ekibimiz yanıtlar, yanıt Destek > Taleplerim bölümünde görünür. Yönetim odası genellikle Odalar sekmesinde açık olur; oraya girip ekipten canlı bilgi alabilirsin.',
+  ],
+  [
+    'Başka bir uygulamada ajansım ya da yayıncılığım var, buraya nasıl geçerim?',
+    "Kendi ajansını burada açmak için ajans başvurusu yaparsın: Odalar sekmesinin üstündeki Ajans Başvurusu afişine dokun; başvuruyu yönetim değerlendirir. Var olan bir ajansa yayıncı olarak katılmak için ajansı olmayan kadın hesaplar Ben > Yayıncı ol'a dokunur. Ayrıntı için Odalar sekmesinde genellikle açık olan Yönetim odasında ekipten bilgi alabilirsin.",
+  ],
   // Destek (support.mjs MAX_PHOTOS, MAX_OPEN, MAX_PER_DAY)
   ['Kaç destek talebi açılabilir?', 'Aynı anda en çok 3 açık talebin olabilir, 24 saatte en çok 5 talep açabilirsin; her talebe en çok 3 fotoğraf eklenir. Yanıtlar Destek > Taleplerim bölümündedir.'],
 ];

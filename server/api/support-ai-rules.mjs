@@ -23,6 +23,14 @@ export const MAX_PER_PERSON_DAY = 10;
 export const MAX_REPLY_CHARS = 1_000;
 /** Before an AI line's text for the person (app/src/lib/support-tickets.ts AI_PREFIX takes it off again). */
 export const AI_PREFIX = 'Yapay zekâ yanıtı: ';
+/**
+ * When the AI has no answer for a general question, or its answer can't be shown, the person gets this instead of
+ * silence (owners, 16 Dec 2026: TK-10003, TK-10004 waited with no word). Fixed text, nothing made up; the ticket stays
+ * in the staff queue. The Yönetim odası is the owners' practice, not a screen: "genellikle".
+ */
+export const HOLD_REPLY = 'Talebini aldık; ekibimiz en kısa sürede sana dönecek. Bu arada Odalar sekmesinde genellikle açık olan Yönetim odasına girip ekipten bilgi alabilirsin.';
+/** The model's reasons for handing over after which HOLD_REPLY is written (money, punishment and safety get none). */
+export const HOLD_REASONS = ['bilgide_yok', 'anlasilmadi', 'diger'];
 
 export const SUPPORT_AI_GROUP = 'Destek';
 const onOff = (v) => (v === '1' ? 'açık' : 'kapalı');
@@ -110,13 +118,18 @@ export function staffReason(ticket, texts) {
 }
 
 // --- What is blanked out before sending ---------------------------------------------------------------------------
-/** The text without e-mail addresses, links, handles, IBANs and long numbers. */
+/**
+ * The text without e-mail addresses, links, handles, IBANs and long numbers. A lone 8-digit number is the person's own
+ * user ID (users.public_no): it says "[ID]", so the model reads a general question with an ID in it as one, not as an
+ * account's problem (owners, 16 Dec 2026: TK-10003).
+ */
 export const redact = (s) =>
   String(s ?? '')
     .replace(/[\p{L}\p{N}._%+-]+\s?@\s?[\p{L}\p{N}.-]+\.\p{L}{2,}/gu, '[e-posta]')
     .replace(/(?:https?:\/\/|www\.)\S+/giu, '[bağlantı]')
     .replace(/(?<![\p{L}\p{N}])TR(?:[\s.-]?\d){10,26}/giu, '[IBAN]')
     .replace(/(?<![\p{L}\p{N}])@[\p{L}\p{N}_.]{2,}/gu, '[kullanıcı adı]')
+    .replace(/(?<![\p{L}\p{N}+])\d{8}(?![\p{L}\p{N}])/gu, '[ID]')
     .replace(/\+?\d(?:[\s().\-/]{0,2}\d){6,}/gu, '[numara]');
 
 // --- Which replies are thrown away --------------------------------------------------------------------------------

@@ -14,7 +14,7 @@
 // long numbers (redact). Not the name, the id, the photos or anything else about the person.
 import { HttpError, auth, db, env, tx } from './core.mjs';
 import { live } from './live-settings.mjs';
-import { HARD_TOTAL_USD, MAX_PER_PERSON_DAY, MAX_PROMPT_BYTES, MAX_REPLIES, MAX_TOKENS, MODEL, NANO, costNano, redact, replyProblem, staffReason, worstNano } from './support-ai-rules.mjs';
+import { HARD_TOTAL_USD, HOLD_REASONS, HOLD_REPLY, MAX_PER_PERSON_DAY, MAX_PROMPT_BYTES, MAX_REPLIES, MAX_TOKENS, MODEL, NANO, costNano, redact, replyProblem, staffReason, worstNano } from './support-ai-rules.mjs';
 import { knowledge } from './support-ai-knowledge.mjs';
 import { ACTION_KEYS, SUPPORT_ACTIONS } from './support-actions.mjs';
 
@@ -117,6 +117,7 @@ const RULES = `Sen Similar Club adlı sesli sohbet uygulamasının destek asista
 - Kişi kendi hesabıyla, bakiyesiyle, bir ödemesiyle, bir işlemiyle ya da başka bir kullanıcıyla ilgili bir sorun bildiriyorsa, bir şeyin düzeltilmesini ya da incelenmesini istiyorsa.
 - Konu para kaybı, iade, ceza, ban, şikâyet, itiraz, hesap güvenliği, yaş, hukuk, sağlık, tehdit ya da üzgün veya öfkeli bir kişi ise.
 - Ne istediğini anlamadıysan ya da birkaç konu birden varsa ve biri bu listedeyse.
+Metinde "[ID]" kişinin kendi kullanıcı ID'sidir; tek başına hesaba özel bir sorun değildir. Soru genelse yanıtla.
 
 "yanitla" dersen:
 - Türkçe, kibar, en çok 4 kısa cümle; "sen" diye hitap et. Ekran adlarını BİLGİ'deki gibi yaz (ör. Ben > Yükleme).
@@ -179,6 +180,15 @@ async function ticketNow(q, id, lock = false) {
 /** The ticket is staff's from here on. */
 const toStaff = (q, id) => q.query('UPDATE support_tickets SET human_at = now() WHERE id = $1 AND human_at IS NULL', [id]);
 
+/** HOLD_REPLY on the ticket, unless someone wrote, closed or took it meanwhile; staff's from here on either way. */
+async function hold(id, last) {
+  await tx(async (c) => {
+    const again = await ticketNow(c, id, true);
+    if (again && again.last === last) await c.query('INSERT INTO support_messages (ticket_id, author, staff, ai, body) VALUES ($1, NULL, true, true, $2)', [id, HOLD_REPLY]);
+    await toStaff(c, id);
+  });
+}
+
 async function answer(id, tell) {
   if (!supportAiOn() || Date.now() < pausedUntil) return;
   const now = await ticketNow(db, id);
@@ -226,6 +236,9 @@ async function answer(id, tell) {
   const problem = a.problem ?? (a.reply === undefined ? null : replyProblem(a.reply, facts, asked.join('\n')));
   if (a.staff !== undefined || problem) {
     await settle(call, cost, { outcome: a.staff !== undefined ? 'staff' : 'refused', detail: a.staff ?? problem, usage: r.usage });
+    // A general question with no answer here, or an answer that can't be shown, gets HOLD_REPLY rather than silence;
+    // the ticket stays open in the staff queue.
+    if (problem || HOLD_REASONS.includes(a.staff)) return void (await hold(id, now.last));
     return void (await toStaff(db, id));
   }
   // Someone may have written, closed it or taken it over while the model was thinking.
