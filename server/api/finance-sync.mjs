@@ -73,7 +73,8 @@
 //   agency assistant's share (agency-lib.mjs settleAssistant) → publisher_bonus assistant_share (agency_ref: the
 //                                    agency whose commission it came out of); taken back → reversal: true
 //   wholesale to a Jeton Noktası   → purchase on channel "jeton_noktasi" (the price the bank paid); made at 0 TL →
-//                                    promotion toptan_ucretsiz (free coins, no sale)
+//                                    promotion toptan_ucretsiz (no sale yet: each coin of it becomes one when the bank
+//                                    sells it, from the outbox below)
 //   wholesale taken back           → refund of that sale (its share of the price, coins_recovered); of a free one → coin_spend
 //                                    toptan_geri_alindi
 //   diamonds → coins (Çevir/bozdurma) → bonus_grant (campaign elmas_cevirme / elmas_bozdurma)
@@ -95,6 +96,10 @@
 //   withdrawal marked paid         → payout `withdrawal-<id>` (publisher, the TL sent, its diamonds)
 //   agency payout marked paid      → payout `agency-payout-<id>` (agency, the TL sent, its diamonds)
 //   streamer brought back to her earlier agency (agency-admin.mjs reclaim) → agency_move `agency-reclaim-<id>`
+//   Jeton Noktası sale of management's unpaid stock (coins of a 0 TL wholesale; jeton.mjs queueStockSale) → purchase
+//                                    `jeton-satis-<transfer>` on channel jeton_noktasi from the bank, no coins: the toptan
+//                                    price less the fire (Canlı ayarlar); a management load of it `jeton-yukleme-<transfer>`:
+//                                    what the person paid; that load taken back → refund `jeton-yukleme-geri-<transfer>`
 //   store subscription period      → purchase `vip-<google|apple>-<order>` (no coins; Seviye ayarları' price, or the
 //                                    App Store's charged one); its Google refund → refund or chargeback of that sale
 import { HttpError, auth, db, env } from './core.mjs';
