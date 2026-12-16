@@ -43,7 +43,7 @@ describe('Kişiselleştirilmiş giriş efekti', () => {
     assert.equal((await send(duk, { template: 'tac', color: 'altin', line: 'x'.repeat(31) }))[0], 400);
     const sent = await ok(send(duk, { template: 'tac', color: 'altin', line: 'Dük geldi, selamlar' }), 'gönder');
     assert.deepEqual([sent.entry.live, sent.entry.draft.status], [null, 'pending']);
-    assert.equal((await lookOf(v, duk)).rank.customEntry, null, 'onaydan önce görünmez');
+    assert.equal((await lookOf(v, duk)).rank.customEntry ?? null, null, 'onaydan önce görünmez');
 
     const pending = await ok(call('GET', '/api/admin/ranks/custom-entries', null, admin.session), 'bekleyenler');
     assert.ok(pending.entries.some((e) => e.user.id === duk.user.id && e.draft.line === 'Dük geldi, selamlar'));
@@ -78,7 +78,7 @@ describe('Kişiselleştirilmiş giriş efekti', () => {
     assert.equal((await lookOf(v, duk)).rank.customEntry.template, 'anka');
 
     await ok(call('PATCH', '/api/ranks/me/preferences', { prefs: { RANK_CUSTOM_ENTRY_EFFECT: false } }, duk.session), 'kapat');
-    assert.equal((await lookOf(v, duk)).rank.customEntry, null);
+    assert.equal((await lookOf(v, duk)).rank.customEntry ?? null, null);
     await ok(call('PATCH', '/api/ranks/me/preferences', { prefs: { RANK_CUSTOM_ENTRY_EFFECT: true } }, duk.session), 'aç');
     await ok(call('POST', '/api/admin/ranks/suspend', { userId: duk.user.id, reason: 'İnceleme' }, admin.session), 'askı');
     assert.equal((await lookOf(v, duk)).rank, null, 'askıda rütbe görünmez');
@@ -93,7 +93,7 @@ describe('Kişiselleştirilmiş giriş efekti', () => {
 
     assert.equal((await call('POST', '/api/admin/ranks/custom-entries/remove', { userId: duk.user.id }, admin.session))[0], 400, 'gerekçesiz olmaz');
     await ok(call('POST', '/api/admin/ranks/custom-entries/remove', { userId: duk.user.id, reason: 'Şikâyet üzerine' }, admin.session), 'kaldır');
-    assert.equal((await lookOf(v, duk)).rank.customEntry, null);
+    assert.equal((await lookOf(v, duk)).rank.customEntry ?? null, null);
     assert.equal((await call('POST', '/api/admin/ranks/custom-entries/remove', { userId: duk.user.id, reason: 'Tekrar' }, admin.session))[0], 404);
 
     await ok(send(duk, { template: 'gemi', color: 'gumus', line: 'Selam' }), 'gönder');

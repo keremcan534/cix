@@ -240,10 +240,11 @@ export function rankLook(tier, prefs, choices, ruleOf, defOf = (p) => p, custom 
     // effects on), at most once every `musicWait` seconds per room; null without one.
     music: on('RANK_ROOM_ENTRY_MUSIC') && ENTRY_MUSIC.has(choices?.entryMusic) ? choices.entryMusic : null,
     musicWait: ruleOf(PRIVILEGE.get('RANK_ROOM_ENTRY_MUSIC')).params?.cooldownSec ?? 300,
-    // Kişiselleştirilmiş giriş efekti: their approved entrance (template, banner colours, line), or null.
-    customEntry: customEntryOf(custom, on('RANK_CUSTOM_ENTRY_EFFECT')),
+    // Kişiselleştirilmiş giriş efekti: their approved entrance (template, banner colours, line); left out without one.
+    ...withCustom(customEntryOf(custom, on('RANK_CUSTOM_ENTRY_EFFECT'))),
   };
 }
+const withCustom = (customEntry) => (customEntry ? { customEntry } : {});
 
 const TEMPLATE = new Set(CUSTOM_ENTRY_TEMPLATES.map((x) => x.key));
 const COLOR = new Map(CUSTOM_ENTRY_COLORS.map((x) => [x.key, x]));
