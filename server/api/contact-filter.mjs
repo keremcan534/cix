@@ -939,6 +939,30 @@ export function checkText(text, rules = active, { allowPhone = false } = {}) {
   return OK;
 }
 
+/**
+ * Which part of a refused `text` the contact filter catches today, and as what: the filter run again on the kept
+ * text, then cut down a word at a time from each end while it still refuses it as the same kind, so staff see the
+ * words that did it next to the whole text. { category: null } when today's filter lets the text through (it was
+ * caught by an older rule, by the app's own filter, or only with the pieces before it). `sequence`: pieces sent one
+ * by one, kept one per line; the filter read them joined with spaces (checkSequence).
+ */
+export function explainRefusal(raw, sequence = false, rules = active) {
+  const text = sequence ? raw.replace(/[\r\n]/g, ' ') : raw;
+  const r = checkText(text, rules);
+  if (r.ok) return { category: null };
+  const words = [...text.matchAll(/\S+/g)].map((m) => [m.index, m.index + m[0].length]);
+  if (!words.length) return { category: r.category };
+  const same = (i, j) => {
+    const x = checkText(text.slice(words[i][0], words[j - 1][1]), rules);
+    return !x.ok && x.category === r.category;
+  };
+  let a = 0;
+  let b = words.length;
+  while (b - a > 1 && same(a + 1, b)) a++;
+  while (b - a > 1 && same(a, b - 1)) b--;
+  return { category: r.category, start: words[a][0], end: words[b - 1][1] };
+}
+
 /** A short message of digits, number words and punctuation only ('0532', 'yüz yirmi üç', 'TR33 0006 1005', '45 ve'). */
 export function isNumberOnly(text, rules = active) {
   const C = compile(rules);
