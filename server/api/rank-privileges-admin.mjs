@@ -27,6 +27,7 @@ import {
   prefsOf,
   privilegesOf,
   RANK_FRAMES,
+  RANK_MIC_EFFECTS,
   rankItemLinks,
   rankItemOf,
   rankPrivilegeSettings,
@@ -47,7 +48,7 @@ const conflict = (message, extra) => Object.assign(new HttpError(409, message), 
 /** Kademe eşyaları as the panel shows them. */
 function itemsView() {
   const choices = rankItemChoices();
-  const nameOf = (sku) => choices.find((x) => x.sku === sku)?.name ?? RANK_FRAMES.find((x) => x.sku === sku)?.name ?? null;
+  const nameOf = (sku) => choices.find((x) => x.sku === sku)?.name ?? [...RANK_FRAMES, ...RANK_MIC_EFFECTS].find((x) => x.sku === sku)?.name ?? null;
   return {
     rights: Object.entries(ITEM_RIGHTS).map(([key, kind]) => {
       const links = rankItemLinks(key);

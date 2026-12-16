@@ -77,7 +77,7 @@ import { ROOM, addCue, emptyStage, endCue, resumeCue, type Cue, type Stage } fro
 import { stageRocket } from '@/lib/rocket-stage';
 import { bondParts, gridBeside, type Beside, type SeatCouple } from '@/lib/bond-link';
 import { BAR_BTN, ChatLine, MicBtn, REACTION_MS, RESULT_MS, RoomSoundBtn, RoundBtn, Seat, linePeople, seatFace, type ChatMsg, type RoomRole, type SeatReactionData } from '@/components/room/parts';
-import { micFxWave } from '@/components/room/voice-wave';
+import { isRankMicFx, micFxWave } from '@/components/room/voice-wave';
 import { type StaffMark } from '@/components/room/role-mark';
 import { CrossPkInvitePrompt, PkBoard, PkSetupSheet, SoloPkPill, TeamArena, type ArenaSlot } from '@/components/room/pk';
 import { CrownScreen, PkResultScreen } from '@/components/room/pk-result';
@@ -207,7 +207,7 @@ import { errorHaptic, micHaptic, successHaptic, tapHaptic } from '@/lib/haptics'
 import { DUET_LATE_MS, DUET_WAIT_MS, STAGE_GAP_MS, duetOf, type Duet, type DuetSignal } from '@/lib/stage-emoji';
 import { stickerIdOf, stickerToken } from '@/lib/stickers';
 import { useApp, type MyRoom } from '@/store';
-import { rankOfServer, useMyFrame, useMyRankLook } from '@/components/rank/use-rank-look';
+import { rankOfServer, useMyFrame, useMyRankMicFx, useMyRankLook } from '@/components/rank/use-rank-look';
 import { playEntryMusic } from '@/components/rank/entry-music';
 import { refreshRank, useMyRank } from '@/lib/live/rank';
 import { similarity } from '@/lib/similarity';
@@ -360,6 +360,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   // Live mode: reporting a real room or person goes to the moderators (components/report-sheet).
   const reporting = useReport();
   const myFrame = useMyFrame();
+  const myRankMicFx = useMyRankMicFx();
   const { coins, spendCoins, spendBlock, addCoins, receiveDiamonds, bump, vipLevel, svipLevel, nobleTier, blocked, settings, setSetting, equipped, myRoom, updateMyRoom, addRoomXp, agencyId, createTicket, visitRoom, addFanPoints, following, notify, familyId, ownedAgency, conversations, sendMessage, followerInvites, markFollowerInvite } = app;
 
   const base = isOwn ? null : roomById(id);
@@ -1186,7 +1187,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const looksVersion = useLooks(lookIds, real);
   const lookFor = (uid: string): Look | undefined => (real && uid !== 'me' ? lookOf(toServer(uid)) : undefined);
   // A worn mic effect drawn as the seat's ring (voice-wave micFxWave); off with the "Mikrofon efekti" setting.
-  const micWave = (fx: string | null | undefined) => (settings.micAnim && !settings.effectsOff && fx ? micFxWave(animById(fx)?.motion) : null);
+  // A Rütbe tier's own effect (mf-rutbe-N) is its own ring; a shop effect is drawn as the ring its motion is.
+  const micWave = (fx: string | null | undefined) => (settings.micAnim && !settings.effectsOff && fx ? (isRankMicFx(fx) ? fx : micFxWave(animById(fx)?.motion)) : null);
   // Someone here puts on or takes off a frame, buys an item or changes their photo: the server tells the room at once,
   // and their mic and Balkon face are drawn with it (lib/live/looks), with no leaving and coming back.
   useEffect(() => (real ? onServerLook(id, putLook) : undefined), [real, id]);
@@ -4110,7 +4112,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         userId={uid}
         rank={uid ? rankLookFor(uid) : null}
         gender={uid === 'me' ? (app.me.showGender === false ? null : (app.me.gender ?? null)) : uid ? lookFor(uid)?.gender : undefined}
-        wave={uid === 'me' ? (equipped.wave ?? micWave(app.micFx)) : uid ? (lookFor(uid)?.wave ?? micWave(lookFor(uid)?.micfx)) : undefined}
+        wave={uid === 'me' ? (equipped.wave ?? micWave(app.micFx ?? myRankMicFx)) : uid ? (lookFor(uid)?.wave ?? micWave(lookFor(uid)?.micfx)) : undefined}
         host={host}
         // Someone else on the crowned mic: no crown or gold frame on them (components/room/parts Seat).
         crown={host && (!uid || uid === hostId)}

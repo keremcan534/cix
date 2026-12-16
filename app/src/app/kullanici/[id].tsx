@@ -81,6 +81,7 @@ import { useSteady } from '@/lib/use-steady';
 import { RankBadge } from '@/components/rank/rank-badge';
 import { RankName } from '@/components/rank/rank-name';
 import { RankGlow } from '@/components/rank/rank-glow';
+import { RankProfileBackground } from '@/components/rank/rank-profile-bg';
 import { rankBandOf } from '@/lib/rank-theme';
 import { useMyFrame, useMyRankLook } from '@/components/rank/use-rank-look';
 import { rankLookOf } from '@/lib/rank-core';
@@ -801,6 +802,8 @@ function UserProfile() {
             framed avatar over its edge with the name, handle and status beside it, and the badges (the interests are in Hakkımda). The
             tabs follow at once and stay at the top once scrolled; nothing of this is repeated inside a tab. */}
         <View style={[styles.hero, { paddingTop: insets.top + BAR_H + 4 }]}>
+          {/* Özel profil arka planı: their tier's picture behind the whole top, fading into the page under the name. */}
+          {band && rank && <RankProfileBackground tier={rank.tier} page={colors.bg} />}
           {/* Özel profil arka planı (Rütbe şartnamesi §19): the cover in their tier's band (its edge, and its fill where
               there is no photo); Özel profil animasyonu: the tier's emblem faint in the corner, still on request. */}
           {/* A tap on the cover (and on someone else's avatar) shows the photo at its full size (owners, 12 Dec 2026). */}

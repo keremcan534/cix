@@ -498,6 +498,13 @@ export async function refreshRankItems(q = db) {
  * that tier. Never in the Mağaza; an app without the picture draws no frame.
  */
 export const RANK_FRAMES = Object.freeze(['Şövalye', 'Vikont', 'Kont', 'Markiz', 'Dük'].map((n, i) => ({ tier: i + 1, sku: `fr-rutbe-${i + 1}`, name: `${n} çerçevesi` })));
+/**
+ * The tiers' own mic effects (owners, 16 Dec 2026: "Yakında" no more), drawn in code by the app's speaking ring
+ * (app components/room/voice-wave RANK_WAVES: Şövalye a rose ripple … Dük a gold aurora): worn unless staff linked a
+ * Mağaza effect to the tier. An app from before them doesn't know the id and draws its plain ring.
+ */
+export const RANK_MIC_EFFECTS = Object.freeze(['Şövalye', 'Vikont', 'Kont', 'Markiz', 'Dük'].map((n, i) => ({ tier: i + 1, sku: `mf-rutbe-${i + 1}`, name: `${n} halkası` })));
+const OWN_ITEMS = { RANK_MIC_EFFECT: RANK_MIC_EFFECTS };
 /** What staff linked to each tier of `key` (null where nothing). */
 export const rankItemLinks = (key) => [...(items.byKey.get(key) ?? Array(TIERS).fill(null))];
 /** The item `tier` wears for `key`: a frame: its own tier's link, else its own frame; others: its own tier's link, else the nearest lower tier's; null for none (or a removed item). */
@@ -508,8 +515,10 @@ export function rankItemOf(key, tier) {
     const linked = row[own.tier - 1];
     return linked && rankItemOk(linked, 'frame') ? linked : own.sku;
   }
-  for (let t = Math.min(TIERS, Number(tier) || 0); t >= 1; t--) if (row[t - 1] && rankItemOk(row[t - 1], ITEM_RIGHTS[key])) return row[t - 1];
-  return null;
+  const top = Math.min(TIERS, Number(tier) || 0);
+  for (let t = top; t >= 1; t--) if (row[t - 1] && rankItemOk(row[t - 1], ITEM_RIGHTS[key])) return row[t - 1];
+  // Nothing linked: the tier's own compiled one where the app has it (RANK_MIC_EFFECTS, RANK_ENTRY_EFFECTS).
+  return (OWN_ITEMS[key]?.[top - 1]?.sku ?? null);
 }
 // Built (no longer "Yakında") once staff linked an item to any tier.
 for (const key of Object.keys(ITEM_RIGHTS)) READY_WHEN.set(key, () => rankItemOf(key, TIERS) !== null);

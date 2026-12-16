@@ -57,7 +57,7 @@ describe('Rütbe ayrıcalıkları: başlangıç matrisi (şartname §4)', () => 
     assert.equal(rule('RANK_CUSTOM_ROOM_BACKGROUND').params.feeCoins, 0, 'ek ücret varsayılan kapalı');
   });
 
-  test('bağımlılığı eksik olanlar bitmiş sayılmaz; Faz 2 kimlik ayrıcalıkları hazır, giriş kısmen var', () => {
+  test('bağımlılığı eksik olanlar bitmiş sayılmaz; kademe görünümleri hazır', () => {
     const builtNow = PRIVILEGES.filter((p) => BUILT.includes(p.status)).map((p) => p.key);
     assert.deepEqual(builtNow.sort(), [
       'RANK_AVATAR_FRAME',
@@ -66,6 +66,7 @@ describe('Rütbe ayrıcalıkları: başlangıç matrisi (şartname §4)', () => 
       'RANK_CHAT_THEME',
       'RANK_ENTRY_EFFECT',
       'RANK_MEMBER_LIST',
+      'RANK_MIC_EFFECT',
       'RANK_PRIVILEGE_SETTINGS',
       'RANK_PROFILE_ANIMATION',
       'RANK_PROFILE_BACKGROUND',
@@ -75,7 +76,8 @@ describe('Rütbe ayrıcalıkları: başlangıç matrisi (şartname §4)', () => 
       'RANK_USERNAME_STYLE',
       'RANK_VISITOR_HISTORY',
     ]);
-    assert.equal(PRIVILEGE.get('RANK_ENTRY_EFFECT').status, 'partial');
+    assert.equal(PRIVILEGE.get('RANK_ENTRY_EFFECT').status, 'ready', 'kademenin kendi giriş bandı (16 Aralık)');
+    assert.equal(PRIVILEGE.get('RANK_MIC_EFFECT').status, 'ready', 'kademenin kendi halkası (16 Aralık)');
     assert.equal(PRIVILEGE.get('RANK_ROOM_TRANSLATION').status, 'needs_provider');
     assert.equal(PRIVILEGE.get('RANK_ROOM_ENTRY_MUSIC').status, 'ready', 'sesleri ekip üretti (29 Kasım)');
     assert.equal(PRIVILEGE.get('RANK_PREMIUM_EMOJI').status, 'needs_media');

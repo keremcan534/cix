@@ -195,6 +195,19 @@ describe('Rütbe giriş animasyonu (§9)', () => {
     assert.equal(rankEntryOf(undefined), 0);
   });
 
+  test('kademenin kendi giriş bandı: bağlı ya da kendi efekti yoksa rutbeN, renkleri kademenin', async () => {
+    const { entryPlanOf, rankEntryFx } = await import('@/lib/room-entrance');
+    const rank = (tier: number) => ({ tier, badge: true, style: null, listed: true, card: true, entry: true, entryWait: 60 });
+    for (const t of [1, 2, 3, 4, 5]) {
+      const plan = entryPlanOf({ noble: t, vipLevel: 4, rank: rank(t) });
+      assert.equal(plan?.fx, `rutbe${t}`);
+      assert.equal(plan?.tint, undefined, 'VIP rengi kademe bandını boyamaz');
+    }
+    assert.equal(entryPlanOf({ vipLevel: 4 })?.fx, 'vip', 'rütbesiz: düz bant');
+    assert.equal(entryPlanOf({ entry: 'en-dragon', vipLevel: 0, rank: rank(5) })?.fx, 'dragon', 'kendi efekti önce');
+    assert.deepEqual([rankEntryFx(0), rankEntryFx(6), rankEntryFx(2)], [null, null, 'rutbe2']);
+  });
+
   test('aynı kişinin girişi dakikada bir; oda ayarı; karşılama satırı', async () => {
     const { ENTRY_GAP_MS, entryEffectDue, rankArrivalLine, roomEntryFxOf } = await import('@/lib/room-entrance');
     assert.equal(ENTRY_GAP_MS, 60_000);
