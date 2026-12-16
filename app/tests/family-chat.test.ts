@@ -111,6 +111,20 @@ describe('Aile sohbeti, kurallar', () => {
     // Muted: no answer; a deleted line: nothing.
     assert.deepEqual(core.lineActions(of('m'), ctx('m', { announce: false, chat: false }, true)), ['delete']);
     assert.deepEqual(core.lineActions(of('m', { deleted: true }), ctx('lead', { announce: true, chat: true })), []);
+    // Aile mesaj çevirisi (Rütbe): another person's words; open or locked as the server says; never while "Yakında".
+    const tr = (me: string, translate: 'open' | 'locked' | null, muted = false) => ({ ...ctx(me, { announce: false, chat: false }, muted), translate });
+    assert.deepEqual(core.lineActions(of('lead'), tr('m', 'open')), ['reply', 'translate', 'profile']);
+    assert.deepEqual(core.lineActions(of('lead'), tr('m', 'locked')), ['reply', 'translate', 'profile']);
+    assert.deepEqual(core.lineActions(of('lead'), tr('m', null)), ['reply', 'profile'], 'Yakında: Çevir yok');
+    assert.deepEqual(core.lineActions(of('m'), tr('m', 'open')), ['reply', 'delete'], 'kendi satırım çevrilmez');
+    assert.deepEqual(core.lineActions(of('lead', { kind: 'announcement' }), tr('m', 'open')), ['reply', 'translate', 'profile']);
+    assert.deepEqual(core.lineActions(of('lead', { kind: 'image', text: '' }), tr('m', 'open')), ['reply', 'profile'], 'yazısız satır');
+    assert.deepEqual(core.lineActions(of(null), tr('m', 'open')), ['reply'], 'Aile Asistanı');
+    assert.deepEqual(core.lineActions(of('lead'), tr('m', 'open', true)), ['translate', 'profile'], 'susturulmuş da okur');
+    assert.deepEqual(
+      ['available', 'quota_exhausted', 'rank_required', 'expired', 'suspended', 'soon', 'disabled', 'off', undefined].map(core.translateRight),
+      ['open', 'open', 'locked', 'locked', 'locked', null, null, null, null],
+    );
   });
 
   test('yeni ya da değişen satır gelmezse aynı liste döner; değişmeyen satır aynı kalır (yeniden çizilmez)', async () => {

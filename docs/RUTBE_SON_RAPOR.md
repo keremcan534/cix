@@ -50,10 +50,10 @@ Her PR bir öncekinin üstünde; sırayla birleştirin. **Önce panel**, sonra u
 | 16 | Dinamik oda kapağı | R3+ (1/3/5 oda) | — | — | ✓ | — | — | **Yakında**: hareketli kapak yükleme, doğrulama, moderasyon |
 | 17 | Oda karşılama mesajı | R3+ | ✓ | ✓ yazma, önizleme, aç/kapa; girene sistem satırı | ✓ + moderasyon | ✓ | ✓ | **Var** |
 | 18 | Oda mesaj çevirisi | R3+ (50/150/500) | ✓ Google, günlük sınır | ✓ "Çevir" / "Orijinali göster" | ✓ kota ve günlük sınır | ✓ | ✓ | **Google anahtarı girilince açılır** (`GOOGLE_TRANSLATE_KEY`) |
-| 19 | Aile mesaj çevirisi | R3+ | ◐ | — | ✓ | — | — | **Sağlayıcı ve Aile sistemi bekliyor** |
+| 19 | Aile mesaj çevirisi | R3+ (50/150/500) | ✓ Google, oda çevirisiyle aynı günlük sınır | ✓ aile sohbetinde uzun bas › "Çevir" / "Orijinali göster"; hakkı olmayana kilitli | ✓ kota | ✓ | ✓ | **Google anahtarı girilince açılır** (oda çevirisiyle aynı `GOOGLE_TRANSLATE_KEY`) |
 | 20 | Özel oda arka planı | R4 1, R5 3 oda | — | — | ✓ (ek ücret 0) | — | — | **Yakında**: kendi resmini koymak bugün ücretli ürün; rütbeye ücretsiz vermek sizin kararınız |
 | 21 | Oda giriş müziği | R4+ | ✓ | ✓ 5 müzik, dinle ve seç; girişte kısık sesle | ✓ | ✓ | ✓ | **Var** (sesleri ekip üretti) |
-| 22 | Gelişmiş Aile arması | R4+ | — | — | ✓ | — | — | **Aile sistemi bekliyor** |
+| 22 | Gelişmiş Aile arması | R4+ | ✓ 6 rütbe arması, kademeye göre | ✓ Aile ayarları › Rütbe armaları, kilitliler "X ve üzeri" | ✓ | ✓ rütbe hakkı + aile yetkisi | ✓ | **Var**; rütbe bitince arma ailede kalır |
 | 23 | Kişiselleştirilmiş giriş efekti | R5 | — | — | ✓ | — | — | **Yakında**: şablonlar ve onay kuyruğu |
 | 24 | Özel Rütbe hediye kataloğu | R5 | ✓ | ✓ | ✓ | ✓ | ✓ | **Altyapı var**: Dük hediyeleri eklenince açılır |
 | 25 | Rütbe ayrıcalık ayarları | R1+ | ✓ | ✓ Rütbe Ayrıcalıklarım | ✓ | ✓ | ✓ | **Var** |
