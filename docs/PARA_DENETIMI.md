@@ -118,6 +118,14 @@ incelemedeki çekim talebi (panel "Yine de ödemeye başla" penceresini açar, n
 olmayanlar: acil durdurma, hesap limitleri, finans kaydı, geçmiş denetimi ve incelemedeki **ajans** ödemesinin
 onayı. Bunlar için panelde sayfa gerekiyor.
 
+### Payoneer ile ödeme (16 Aralık 2026)
+
+Para çekme ve ajans ödemeleri Payoneer ile de gönderilebilir ([`PAYONEER.md`](PAYONEER.md)). Kurallar elle
+ödemeyle aynıdır: önce başlatılır ya da onaylanır, iki kişili onay ve Ödendi'nin bütün kontrolleri geçerlidir. Bir
+gönderim önce kaydedilir, sonra Payoneer'e sorulur. Bir talebin aynı anda tek gönderimi olabilir. Talebi yalnız
+Payoneer'in kendi durumu ödendi yapar; bildirimin içeriğine bakılmaz. Her adım finans kaydına yazılır
+(`withdrawal.payoneer_send`, `…_paid`, `…_failed`, `…_cancelled`; ajansta `agency_payout.…`).
+
 ## Denetimin baktığı kurallar (`server/api/money-check.mjs`)
 
 | Kural | Ne demek |

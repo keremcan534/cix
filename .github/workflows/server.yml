@@ -265,6 +265,12 @@ jobs:
           # works only on this test server; a live key needs STORE_PROVIDERS_APPROVED=stripe on a real-money server.
           STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
           STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
+          # Payoneer ile ödeme (server/api/payoneer.mjs, docs/PAYONEER.md): the Mass Payout program's id and API client.
+          # PAYONEER_ENV=sandbox (Payoneer's test environment) works only on this test server; live needs a real-money one.
+          PAYONEER_ENV: ${{ secrets.PAYONEER_ENV }}
+          PAYONEER_PROGRAM_ID: ${{ secrets.PAYONEER_PROGRAM_ID }}
+          PAYONEER_CLIENT_ID: ${{ secrets.PAYONEER_CLIENT_ID }}
+          PAYONEER_CLIENT_SECRET: ${{ secrets.PAYONEER_CLIENT_SECRET }}
           # Push notifications through Firebase (server/api/push.mjs): the service account key's JSON, a secret. It
           # goes into .env base64-encoded (one line, no quotes) as FCM_SERVICE_ACCOUNT_B64, never printed.
           FCM_SERVICE_ACCOUNT: ${{ secrets.FCM_SERVICE_ACCOUNT }}
@@ -359,6 +365,10 @@ jobs:
           # server with test coins, and the store stays closed until staff open it (docs/WEB_MAGAZA.md): made once, kept.
           $SSH 'cd /opt/similar && if ! sudo grep -qE "^STORE_MOCK_SECRET=[0-9a-f]{64}$" .env; then
               sudo sed -i "/^STORE_MOCK_SECRET=/d" .env && printf "STORE_MOCK_SECRET=%s\n" "$(openssl rand -hex 32)" | sudo tee -a .env >/dev/null && echo "set STORE_MOCK_SECRET in .env"; fi'
+          # The key in the address Payoneer sends its notifications to (payoneer.mjs; the panel's Payoneer page shows the
+          # address to paste into Payoneer's Admin Console): made once, kept.
+          $SSH 'cd /opt/similar && if ! sudo grep -qE "^PAYONEER_NOTIFY_KEY=[0-9a-f]{40}$" .env; then
+              sudo sed -i "/^PAYONEER_NOTIFY_KEY=/d" .env && printf "PAYONEER_NOTIFY_KEY=%s\n" "$(openssl rand -hex 20)" | sudo tee -a .env >/dev/null && echo "set PAYONEER_NOTIFY_KEY in .env"; fi'
 
           # Ayarlar › Yönetim in the app opens the website (docs/YONETIM_SITESI.md) once the panel put up here has all of
           # Yönetim's pages (Uygulama › Yaptırımlar came last): ADMIN_SITE, the default of Canlı ayarlar › Yönetim sitesi,
@@ -443,7 +453,7 @@ jobs:
               echo "::add-mask::$GOOGLE_SERVICE_ACCOUNT_B64"
             fi
           fi
-          lines=$(for k in GOOGLE_CLIENT_IDS APPLE_CLIENT_IDS MAIL_PROVIDERS MAIL_FROM BREVO_API_KEY RESEND_API_KEY WHATSAPP_NUMBER WHATSAPP_APP_SECRET WHATSAPP_VERIFY_TOKEN OTP_REVIEW_EMAIL OTP_REVIEW_EMAIL_CODE SMS_PROVIDER PHONE_SIGN_IN TWILIO_VERIFY_CHANNELS TWILIO_SID TWILIO_TOKEN TWILIO_VERIFY_SID OTP_REVIEW_PHONE OTP_REVIEW_CODE S3_ENDPOINT S3_BUCKET S3_KEY S3_SECRET S3_PUBLIC_URL BACKUP_S3_BUCKET BACKUP_S3_KEY BACKUP_S3_SECRET BACKUP_AGE_RECIPIENT BACKUP_PING_URL FCM_SERVICE_ACCOUNT_B64 APNS_KEY_B64 APNS_KEY_ID APNS_TEAM_ID GOOGLE_SERVICE_ACCOUNT_B64 FC_ADMIN_EMAIL FC_ADMIN_PASSWORD DIDIT_API_KEY DIDIT_WEBHOOK_SECRET VERIFY_HASH_KEY DIDIT_KYC_WORKFLOW DIDIT_FACE_WORKFLOW DIDIT_LIVENESS_WORKFLOW STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET GOOGLE_TRANSLATE_KEY ANTHROPIC_API_KEY; do
+          lines=$(for k in GOOGLE_CLIENT_IDS APPLE_CLIENT_IDS MAIL_PROVIDERS MAIL_FROM BREVO_API_KEY RESEND_API_KEY WHATSAPP_NUMBER WHATSAPP_APP_SECRET WHATSAPP_VERIFY_TOKEN OTP_REVIEW_EMAIL OTP_REVIEW_EMAIL_CODE SMS_PROVIDER PHONE_SIGN_IN TWILIO_VERIFY_CHANNELS TWILIO_SID TWILIO_TOKEN TWILIO_VERIFY_SID OTP_REVIEW_PHONE OTP_REVIEW_CODE S3_ENDPOINT S3_BUCKET S3_KEY S3_SECRET S3_PUBLIC_URL BACKUP_S3_BUCKET BACKUP_S3_KEY BACKUP_S3_SECRET BACKUP_AGE_RECIPIENT BACKUP_PING_URL FCM_SERVICE_ACCOUNT_B64 APNS_KEY_B64 APNS_KEY_ID APNS_TEAM_ID GOOGLE_SERVICE_ACCOUNT_B64 FC_ADMIN_EMAIL FC_ADMIN_PASSWORD DIDIT_API_KEY DIDIT_WEBHOOK_SECRET VERIFY_HASH_KEY DIDIT_KYC_WORKFLOW DIDIT_FACE_WORKFLOW DIDIT_LIVENESS_WORKFLOW STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET PAYONEER_ENV PAYONEER_PROGRAM_ID PAYONEER_CLIENT_ID PAYONEER_CLIENT_SECRET GOOGLE_TRANSLATE_KEY ANTHROPIC_API_KEY; do
               v=${!k}
               v=${v#"${v%%[![:space:]]*}"}
               v=${v%"${v##*[![:space:]]}"}

@@ -75,6 +75,7 @@ import { openRoomOf, whoIs } from './public-no.mjs';
 import { banOf, banUntilText } from './withdraw.mjs';
 import { assertAgencyPayoutVerified, assertDailyCap, assertPayoutsOpen, reviewText } from './finance-guard.mjs';
 import { financeLog } from './finance-log.mjs';
+import { agencyPayoneer, assertNoOpenPayoneer } from './payoneer.mjs';
 
 const TEST = env.ALLOW_TEST_TOPUP === '1';
 const bad = (m) => {
@@ -127,9 +128,45 @@ export async function notOwnAgency(c, u, agencyId) {
 }
 
 /** The live ban of agency `agencyId`'s owner (the payout goes to them), as staff see it, or null. */
-async function ownerBan(c, agencyId) {
+export async function ownerBan(c, agencyId) {
   const owner = (await c.query('SELECT owner_id FROM agencies WHERE id = $1', [agencyId])).rows[0]?.owner_id;
   return owner ? banOf(await liveBan(c, owner)) : null;
+}
+
+/**
+ * A closed agency's payout while a reversal came in after it was asked for (an unclaimed negative row): the
+ * agency earns nothing more to pay that back from, so it is not approved or paid as asked. Refused: reject it,
+ * and the owner's next request nets the reversal in (agency.mjs payouts/request).
+ */
+export async function closedDebtOf(c, p) {
+  if ((await c.query('SELECT status FROM agencies WHERE id = $1', [p.agency_id])).rows[0]?.status !== 'closed') return;
+  // FOR UPDATE, so a reversal can't write its rows between this check and the payout's step: commissions/reverse
+  // takes the agency FOR KEY SHARE first (and the rows' key checks KEY SHARE), which only FOR UPDATE conflicts
+  // with. Either it committed before (its negative rows are seen here) or it waits until this decision commits.
+  // Same order as the reversal (the agency, then rows and accounts); only a closed agency, which earns nothing.
+  await c.query('SELECT 1 FROM agencies WHERE id = $1 FOR UPDATE', [p.agency_id]);
+  const r = await c.query('SELECT coalesce(sum(amount), 0) AS debt FROM agency_ledger WHERE agency_id = $1 AND payout_id IS NULL AND amount < 0', [p.agency_id]);
+  const debt = d4(r.rows[0].debt);
+  if (debt < 0)
+    throw Object.assign(new HttpError(409, `Bu kapatılmış ajansın talepten sonra ${(-debt).toLocaleString('tr-TR')} elmaslık geri alınan kaydı var. Talebi reddet; sahibi yeniden istediğinde geri alınan kısım düşülür.`), {
+      extra: { code: 'closed_agency_debt', debt },
+    });
+}
+
+/**
+ * Marks an approved (ready) agency payout paid inside the caller's transaction (the payout locked): its step with the
+ * payment reference, the payout rate in effect and the TL, the finance panel's payout queued, the finance log and the
+ * agency's notice. Staff's Ödendi (decide › pay) and a transfer Payoneer reports paid (payoneer.mjs) both end here.
+ */
+export async function settleAgencyPayout(c, p, { actor, panel = {}, paymentRef, note = '', ip = '', forced = {}, rate = live().payoutUsdTry, extra = {} }) {
+  const tl = payoutTl(n(p.usd), rate);
+  await payoutStep(c, p, 'paid', actor, note, { paymentRef, ...forced });
+  const paid = (await c.query('UPDATE agency_payouts SET pay_usd_try = $2, pay_tl = $3 WHERE id = $1 RETURNING *', [p.id, rate, tl])).rows[0];
+  // The finance panel books it as paid out (finance-sync.mjs), only once this decision commits.
+  if (Number(paid.pay_tl) > 0) await queueEvent(c, agencyPayout(paid));
+  await financeLog(c, { actor, action: 'agency_payout.paid', target: `agency_payout:${p.id}`, before: { status: p.status }, after: { status: 'paid', payUsdTry: rate, payTl: tl }, detail: { agency: p.agency_id, amount: d4(p.amount), usd: n(p.usd), paymentRef, approvedBy: p.approved_by ?? null, note, ...extra, ...panel }, ip });
+  await notice(c, p.agency_id, 'payout', 'Ödemen yapıldı', `${d4(p.amount)} elmas (${n(p.usd)} USD = ${tl.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} TL, kur ${rate.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}), referans ${paymentRef}`);
+  return paid;
 }
 
 // --- Statistics by gift date (stats audit Dec 2026) ----------------------------------------------------------
@@ -1352,6 +1389,8 @@ export const agencyAdminRoutes = {
     // Open ones: a live ban of the agency's owner, for staff to see before approving or paying (null otherwise).
     const bans = new Map();
     for (const id of new Set(r.rows.filter((p) => p.status === 'pending' || p.status === 'ready').map((p) => p.agency_id))) bans.set(id, await ownerBan(db, id));
+    // Payoneer (payoneer.mjs): the owner's link, the transfer and whether it can be sent now; null when Payoneer isn't set up.
+    const pz = await agencyPayoneer(db, r.rows, x);
     return {
       playMoney,
       payUsdTry: rate,
@@ -1384,6 +1423,7 @@ export const agencyAdminRoutes = {
         review: p.review ?? null,
         underReview: (p.status === 'pending' || p.status === 'ready') && !!p.review && !p.released_at,
         releasedAt: p.released_at ?? null,
+        payoneer: pz.get(Number(p.id)) ?? null,
       })),
     };
   },
@@ -1428,25 +1468,9 @@ export const agencyAdminRoutes = {
         ]);
         return { forced: true, banned: ban };
       };
-      /**
-       * A closed agency's payout while a reversal came in after it was asked for (an unclaimed negative row): the
-       * agency earns nothing more to pay that back from, so it is not approved or paid as asked. Refused: reject it,
-       * and the owner's next request nets the reversal in (agency.mjs payouts/request).
-       */
-      const closedDebt = async () => {
-        if ((await c.query('SELECT status FROM agencies WHERE id = $1', [p.agency_id])).rows[0]?.status !== 'closed') return;
-        // FOR UPDATE, so a reversal can't write its rows between this check and the payout's step: commissions/reverse
-        // takes the agency FOR KEY SHARE first (and the rows' key checks KEY SHARE), which only FOR UPDATE conflicts
-        // with. Either it committed before (its negative rows are seen here) or it waits until this decision commits.
-        // Same order as the reversal (the agency, then rows and accounts); only a closed agency, which earns nothing.
-        await c.query('SELECT 1 FROM agencies WHERE id = $1 FOR UPDATE', [p.agency_id]);
-        const r = await c.query('SELECT coalesce(sum(amount), 0) AS debt FROM agency_ledger WHERE agency_id = $1 AND payout_id IS NULL AND amount < 0', [p.agency_id]);
-        const debt = d4(r.rows[0].debt);
-        if (debt < 0)
-          throw Object.assign(new HttpError(409, `Bu kapatılmış ajansın talepten sonra ${(-debt).toLocaleString('tr-TR')} elmaslık geri alınan kaydı var. Talebi reddet; sahibi yeniden istediğinde geri alınan kısım düşülür.`), {
-            extra: { code: 'closed_agency_debt', debt },
-          });
-      };
+      const closedDebt = () => closedDebtOf(c, p);
+      // A Payoneer transfer on its way (or one Payoneer paid): its answer decides, not a hand (payoneer.mjs).
+      if (b.action === 'pay' || b.action === 'reject' || b.action === 'cancel') await assertNoOpenPayoneer(c, 'agency', p.id);
       switch (b.action) {
         case 'approve': {
           await needPlatform(c, x.acc, 'agencies.payouts.approve', String(p.id));
@@ -1487,13 +1511,7 @@ export const agencyAdminRoutes = {
           if (b.payUsdTry !== undefined && b.payUsdTry !== null && !(typeof b.payUsdTry === 'number' && Math.round(b.payUsdTry * 100) === Math.round(rate * 100))) {
             throw Object.assign(new HttpError(409, 'Ödeme kuru değişti; yeni TL tutarını kontrol et'), { extra: { code: 'rate_changed', payUsdTry: rate, tl: payoutTl(n(p.usd), rate) } });
           }
-          const tl = payoutTl(n(p.usd), rate);
-          await payoutStep(c, p, 'paid', x.u.id, note, { paymentRef, ...forced });
-          const paid = (await c.query('UPDATE agency_payouts SET pay_usd_try = $2, pay_tl = $3 WHERE id = $1 RETURNING *', [p.id, rate, tl])).rows[0];
-          // The finance panel books it as paid out (finance-sync.mjs), only once this decision commits.
-          if (Number(paid.pay_tl) > 0) await queueEvent(c, agencyPayout(paid));
-          await financeLog(c, { actor: x.u.id, action: 'agency_payout.paid', target: `agency_payout:${p.id}`, before: { status: p.status }, after: { status: 'paid', payUsdTry: rate, payTl: tl }, detail: { agency: p.agency_id, amount: d4(p.amount), usd: n(p.usd), paymentRef, approvedBy: p.approved_by ?? null, note, ...panelDetail(x.u) }, ip });
-          await notice(c, p.agency_id, 'payout', 'Ödemen yapıldı', `${d4(p.amount)} elmas (${n(p.usd)} USD = ${tl.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} TL, kur ${rate.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}), referans ${paymentRef}`);
+          await settleAgencyPayout(c, p, { actor: x.u.id, panel: panelDetail(x.u), paymentRef, note, ip, forced, rate });
           break;
         }
         case 'reject':
