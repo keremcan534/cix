@@ -100,6 +100,8 @@ export type Settings = {
   /** VIP ayrıcalıklarım: my VIP icon and ring show on my photo (on at first; kept on the server in a live build). */
   vipIcon: boolean;
   vipFrame: boolean;
+  /** "Ana Sayfa'da öne çıkma" (Yankı right; kept on the server in a live build): on at first. */
+  discoverBoost: boolean;
   profilePublic: boolean;
   notifySocial: boolean;
   notifyFinance: boolean;
@@ -572,6 +574,7 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
       silentVisit: true,
       vipIcon: true,
       vipFrame: true,
+      discoverBoost: true,
       profilePublic: true,
       notifySocial: true,
       notifyFinance: true,

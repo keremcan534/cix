@@ -756,7 +756,7 @@ export async function exportOf(c, uid) {
     voice: (await all('SELECT voice_url, voice_ms, voice_at FROM users WHERE id = $1 AND voice_url IS NOT NULL', (x) => ({ url: x.voice_url, ms: x.voice_ms, at: x.voice_at })))[0] ?? null,
   };
   const privacy = {
-    settings: (await all('SELECT profile_public, show_online, show_last_seen, show_current_room, dm_from, calls_from, invites_from, voice_calls, video_calls, message_push, push_close_only, auto_receive, auto_opener, auto_opener_seen, auto_send, profile_marks, marks_from, global_hide_name, silent_visit, vip_icon, vip_frame, updated_at FROM privacy_settings WHERE user_id = $1'))[0] ?? null,
+    settings: (await all('SELECT profile_public, show_online, show_last_seen, show_current_room, dm_from, calls_from, invites_from, voice_calls, video_calls, message_push, push_close_only, auto_receive, auto_opener, auto_opener_seen, auto_send, profile_marks, marks_from, global_hide_name, silent_visit, vip_icon, vip_frame, discover_boost, updated_at FROM privacy_settings WHERE user_id = $1'))[0] ?? null,
     callHistoryClearedAt: (await all('SELECT cleared_at FROM call_history_cleared WHERE user_id = $1'))[0]?.cleared_at ?? null,
     // Ayarlar › Bildirimler (notify-prefs.mjs): which pushes I muted and until when I snoozed them.
     notifications: (await all('SELECT social, live, invites, agency, snooze_until, updated_at FROM notify_settings WHERE user_id = $1'))[0] ?? null,

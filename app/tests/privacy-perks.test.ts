@@ -2,6 +2,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
+import { boosts, putBoost } from '@/lib/live/levels';
 import { demoPrivacyPerks, lockLine, perkLevelsFromServer, perksFromServer, privacyShown } from '@/lib/privacy-perks';
 
 describe('Gizlilik: VIP ve Rütbe ayrıcalığı', () => {
@@ -33,6 +34,26 @@ describe('Gizlilik: VIP ve Rütbe ayrıcalığı', () => {
     assert.equal(privacyShown(demoPrivacyPerks(1, 0), 'vipFrame'), true);
     assert.equal(privacyShown(demoPrivacyPerks(0, 5), 'vipIcon'), false, 'Dük ama VIP değil');
     assert.equal(privacyShown(undefined, 'vipFrame'), false, 'eski sunucu tanımaz');
+  });
+
+  test("Ana Sayfa'da öne çıkma Yankı 1 ile açılır; kilit satırı Yankı'yı yazar", () => {
+    assert.equal(privacyShown(demoPrivacyPerks(0, 0, 0), 'discoverBoost'), false);
+    assert.equal(privacyShown(demoPrivacyPerks(0, 0, 1), 'discoverBoost'), true);
+    assert.equal(privacyShown(demoPrivacyPerks(9, 5, 0), 'discoverBoost'), false, 'VIP ya da Rütbe vermez');
+    assert.equal(privacyShown(perksFromServer(['discover_boost']), 'discoverBoost'), true);
+    assert.equal(privacyShown(undefined, 'discoverBoost'), false, 'eski sunucu tanımaz');
+    const levels = perkLevelsFromServer({ discover_boost: { vip: null, noble: null, charm: 3 } });
+    assert.deepEqual(levels.discover_boost, { vip: null, noble: null, charm: 3 });
+    assert.equal(lockLine(levels.discover_boost, () => ''), 'Yankı 3 ile açılır');
+    assert.deepEqual(perkLevelsFromServer(null).discover_boost, { vip: null, noble: null, charm: 1 });
+  });
+
+  test("Keşfet: sunucu noBoost dediyse Yankı o kişiyi üste taşımaz; sonra açarsa yine taşır", () => {
+    assert.equal(boosts('u1'), true, 'sunucu söylemedikçe taşır (eski sunucu)');
+    putBoost('u1', true);
+    assert.equal(boosts('u1'), false);
+    putBoost('u1', undefined);
+    assert.equal(boosts('u1'), true);
   });
 
   test('kilit satırı sunucunun seviyesini yazar; bozuk cevapta varsayılan kalır', () => {

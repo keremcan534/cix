@@ -256,6 +256,7 @@ export default function SettingsScreen() {
           <PerkToggle k="silentVisit" icon="footsteps-outline" title="Sessiz ziyaret" subtitle="Açıkken profillere girdiğinde ziyaretçilerde görünmezsin, bildirim gitmez." />
           <PerkToggle k="vipIcon" icon="diamond-outline" title="VIP ikonumu göster" subtitle="Profil fotoğrafının köşesindeki VIP ikonu. Kapatınca başkaları görmez; VIP seviyen yine görünür." />
           <PerkToggle k="vipFrame" icon="ellipse-outline" title="VIP çerçevemi göster" subtitle="Fotoğrafının çevresindeki renkli VIP halkası. Çantam'dan taktığın çerçeve bundan etkilenmez." />
+          <PerkToggle k="discoverBoost" icon="trending-up-outline" title="Ana Sayfa'da öne çıkmak" subtitle="Açıkken Yankı seviyen seni Ana Sayfa'da çevrim içi kişiler arasında üste taşır. Kapatınca sıranı Yankı belirlemez." />
         </ListGroup>
         )}
 

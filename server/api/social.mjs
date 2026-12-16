@@ -32,7 +32,7 @@ import { eraseWelcomes } from './rank-room-welcome.mjs';
 import { familyOf, leaveFamily } from './families.mjs';
 import { dropFromQueues } from './music.mjs';
 import { keyOf, removeFiles, removeUserFiles, verifyUpload } from './media.mjs';
-import { presenceOf, privacyOf, shownToViewer } from './privacy.mjs';
+import { presenceOf, privacyMap, privacyOf, shownToViewer } from './privacy.mjs';
 import { cardsMore, medalsOf, privateMore, profileMore } from './profiles.mjs';
 import { cityDistance } from './city-coords.mjs';
 import { eraseDecor } from './room-decor.mjs';
@@ -689,7 +689,10 @@ export const socialRoutes = {
     // Each card's levels and country, for the whole list in a few queries (profiles.mjs); then what each one shows me:
     // "Profilim herkese açık" (no country either) and "Çevrimiçi durumumu göster" (privacy.mjs).
     const more = await cardsMore(rows.map((u) => u.id));
-    const users = await shownToViewer(db, me.id, rows.map((u) => ({ id: u.id, name: u.name, ...profileOf(u), online: !!u.seen && new Date(u.seen).getTime() > fresh, ...more[u.id] })));
+    // "Ana Sayfa'da öne çıkma" turned off (privacy.mjs discoverBoost): their Yankı level doesn't lift them on Ana Sayfa
+    // (the app orders online people by it); `noBoost` only then, so an older app reads nothing new.
+    const choices = await privacyMap(db, rows.map((u) => u.id));
+    const users = await shownToViewer(db, me.id, rows.map((u) => ({ id: u.id, name: u.name, ...profileOf(u), online: !!u.seen && new Date(u.seen).getTime() > fresh, ...more[u.id], ...(choices.get(u.id)?.discoverBoost === false && { noBoost: true }) })));
     // How far each one is from me by our two cities (city-coords.mjs); none where a city is unknown or hidden.
     for (const u of users) u.distance = cityDistance(me.city, u.city);
     return { users: users.map((u) => (u.private ? { ...u, country: null } : u)) };

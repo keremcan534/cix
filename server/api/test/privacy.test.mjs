@@ -92,6 +92,8 @@ describe('Gizlilik ayarları', () => {
       // VIP ikonu and VIP çerçevesi (economy.mjs looksOf): shown at first.
       vipIcon: true,
       vipFrame: true,
+      // Ana Sayfa'da öne çıkma (social.mjs discover noBoost): on at first.
+      discoverBoost: true,
     });
     const p = await setPrivacy(a.session, { showOnline: false, dmFrom: 'mutual' });
     assert.equal(p.showOnline, false);

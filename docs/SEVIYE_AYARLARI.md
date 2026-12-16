@@ -69,7 +69,7 @@ Hazır olanlar (bugünkü yerleriyle):
 | `silent_visit` | Sessiz ziyaret | VIP 7 | evet (`social.mjs`; kişi Ayarlar › VIP ayrıcalıklarım'dan kapatabilir, açık başlar) |
 | `entry_greeting` | Giriş karşılaması | Rütbe 1 | gösterim |
 | `visitors` | Profiline bakanları gör | Abonelik | evet (`social.mjs`) |
-| `discover_boost` | Ana Sayfa'da öne çıkma | Yankı 1 | telefonda sıralama |
+| `discover_boost` | Ana Sayfa'da öne çıkma | Yankı 1 | telefonda sıralama; kişi Ayarlar › VIP ayrıcalıklarım'dan kapatabilir (açık başlar), kapalıyken sunucu Keşfet kartına `noBoost` koyar |
 | `moments_post` | Anlar'da paylaşım (kapı) | Yankı 5 | evet (`moments.mjs`) |
 
 **Kapı** olan haklar (Anlar, VIP hediyeleri, VIP mağaza eşyaları) kapatılamaz; yalnız seviyesi değişir.

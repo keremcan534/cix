@@ -855,7 +855,7 @@ export type HiddenVisitor = { visits: number; lastAt: string };
 export const myVisitors = () => call<{ count: number; visitors: ServerVisitor[] | null; hidden?: HiddenVisitor[]; days?: number }>('GET', '/api/me/visitors');
 export const follow = (to: string, on: boolean) => call<{ following: boolean }>('POST', '/api/follow', { to, follow: on }).then((r) => r.following);
 /** Keşfet: real people, most recently active first, with how far each is from me by city (no location). */
-export type DiscoverUser = { id: string; name: string } & ServerProfile & { online: boolean; levels?: Levels; country?: string | null; distance?: CityDistance | null };
+export type DiscoverUser = { id: string; name: string } & ServerProfile & { online: boolean; levels?: Levels; country?: string | null; distance?: CityDistance | null; /** They turned "Ana Sayfa'da öne çıkma" off: their Yankı doesn't lift them (sent only then). */ noBoost?: boolean };
 /** Keşfet's lists (server/api/social.mjs): most recently active, newest accounts, or who 1v1 lifts. */
 export type DiscoverList = 'home' | 'new' | 'featured';
 export const discover = (list: DiscoverList = 'home') => call<{ users: DiscoverUser[] }>('GET', `/api/discover${list === 'home' ? '' : `?list=${list}`}`).then((r) => r.users);
@@ -1307,6 +1307,8 @@ export type ServerPrivacy = {
   /** VIP ayrıcalıklarım: my VIP level's icon on my photo and its colored ring, for others (on at first). */
   vipIcon?: boolean;
   vipFrame?: boolean;
+  /** "Ana Sayfa'da öne çıkma" (Yankı): my Yankı level lifts me on Ana Sayfa (on at first). */
+  discoverBoost?: boolean;
 };
 /** Otomatik mesaj's choices (server/api/auto-chat.mjs, saved with the privacy settings); lib/live/auto-chat reads them. */
 export type AutoChoices = { autoReceive?: boolean; autoOpener?: boolean; autoOpenerSeen?: boolean; autoSend?: boolean };

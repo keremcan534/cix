@@ -15,15 +15,17 @@ export const PRIVACY_PERK_OF = {
   silentVisit: 'silent_visit',
   vipIcon: 'badge',
   vipFrame: 'frame',
+  // Yankı's "Ana Sayfa'da öne çıkma" (owners, 16 Dec 2026).
+  discoverBoost: 'discover_boost',
 } as const;
 /** The choices that are on at first and need their right to be on (Ayarlar › VIP ayrıcalıklarım; privacy.mjs ON_PERKS). */
-export const ON_CHOICES = ['silentVisit', 'vipIcon', 'vipFrame'] as const;
+export const ON_CHOICES = ['silentVisit', 'vipIcon', 'vipFrame', 'discoverBoost'] as const;
 export type OnChoice = (typeof ON_CHOICES)[number];
 export type PrivacyPerkKey = keyof typeof PRIVACY_PERK_OF;
 export type PrivacyPerk = (typeof PRIVACY_PERK_OF)[PrivacyPerkKey];
 
-/** Where a right opens: VIP level and Rütbe tier (null: that system doesn't give it). */
-export type PerkAt = { vip: number | null; noble: number | null };
+/** Where a right opens: VIP level, Rütbe tier and Yankı level (null or none: that system doesn't give it). */
+export type PerkAt = { vip: number | null; noble: number | null; charm?: number | null };
 /** Where each right opens by default (the server's Seviye ayarları may move them): VIP level and Rütbe tier. */
 export const PRIVACY_PERK_DEFAULTS: Record<PrivacyPerk, PerkAt> = {
   privacy_room: { vip: 2, noble: 1 },
@@ -35,13 +37,14 @@ export const PRIVACY_PERK_DEFAULTS: Record<PrivacyPerk, PerkAt> = {
   // The VIP icon and ring are VIP's (Rütbe has its own switches in Rütbe Ayrıcalıklarım).
   badge: { vip: 1, noble: null },
   frame: { vip: 1, noble: null },
+  discover_boost: { vip: null, noble: null, charm: 1 },
 };
 
 /** The demo's rights from its VIP level and Rütbe tier. */
-export function demoPrivacyPerks(vipLevel: number, nobleTier: number): Set<string> {
+export function demoPrivacyPerks(vipLevel: number, nobleTier: number, charmLevel = 0): Set<string> {
   return new Set(
     Object.entries(PRIVACY_PERK_DEFAULTS)
-      .filter(([, at]) => (at.vip !== null && vipLevel >= at.vip) || (at.noble !== null && nobleTier > 0 && nobleTier >= at.noble))
+      .filter(([, at]) => (at.vip !== null && vipLevel >= at.vip) || (at.noble !== null && nobleTier > 0 && nobleTier >= at.noble) || (at.charm != null && charmLevel >= at.charm))
       .map(([k]) => k),
   );
 }
@@ -72,13 +75,13 @@ export function perkLevelsFromServer(v: unknown): Record<string, PerkAt> {
   for (const [k, at] of Object.entries(v as Record<string, unknown>)) {
     if (!at || typeof at !== 'object') continue;
     const a = at as Record<string, unknown>;
-    out[k] = { vip: lvl(a.vip), noble: lvl(a.noble) };
+    out[k] = { vip: lvl(a.vip), noble: lvl(a.noble), ...(lvl(a.charm) !== null && { charm: lvl(a.charm) }) };
   }
   return out;
 }
 
 /** A locked row's words: "VIP 7 ya da Kont ile açılır" (`tierName`: a Rütbe tier's name). */
 export function lockLine(at: PerkAt | undefined, tierName: (tier: number) => string | undefined): string {
-  const parts = [at?.vip != null && `VIP ${at.vip}`, at?.noble != null && tierName(at.noble)].filter(Boolean);
+  const parts = [at?.vip != null && `VIP ${at.vip}`, at?.noble != null && tierName(at.noble), at?.charm != null && `Yankı ${at.charm}`].filter(Boolean);
   return parts.length ? `${parts.join(' ya da ')} ile açılır` : 'Şu an kapalı';
 }

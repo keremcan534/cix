@@ -16,7 +16,7 @@ import * as api from '@/lib/api';
 import { ROOM_THEMES, roomCoverUrl } from '@/data/catalog';
 import { isServerId, putServerRoom, putServerUser, type Room, type User } from '@/data/mock';
 import { serverNo } from '@/lib/public-no';
-import { levelsOf, putLevels } from '@/lib/live/levels';
+import { boosts, levelsOf, putBoost, putLevels } from '@/lib/live/levels';
 import { distanceOf, putDistance } from '@/lib/live/distances';
 import { giftById, liveRules, noteLiveRate, rateChangedMessage, refreshLiveCatalog } from '@/lib/live/catalog-live';
 import { forgetRoomPasswords } from '@/lib/live/room-password';
@@ -401,6 +401,8 @@ export async function reloadDiscoverPeople(list: DiscoverList = 'home') {
     const next = rows.map((p) => {
       // The card's Yankı badge and the list's order (lib/live/levels).
       putLevels(p.id, p.levels);
+      // Whether their Yankı lifts them on Ana Sayfa (they may turn it off).
+      putBoost(p.id, p.noBoost);
       // The card's "Aynı şehir" or "350 km" (lib/live/distances).
       putDistance(p.id, p.distance);
       return putServerUser({
@@ -421,7 +423,7 @@ export async function reloadDiscoverPeople(list: DiscoverList = 'home') {
     // Someone who hasn't changed keeps their object, so their card isn't drawn again; levels and distances are kept
     // beside the person, so when one moved the list is new with the same people in it.
     const kept = keepRows(was, next, sameRow);
-    const beside = JSON.stringify(kept.map((u) => [levelsOf(u.id), distanceOf(u.id)]));
+    const beside = JSON.stringify(kept.map((u) => [levelsOf(u.id), distanceOf(u.id), boosts(u.id)]));
     people[list] = kept === was && beside !== peopleBeside[list] ? [...kept] : kept;
     peopleBeside[list] = beside;
     peopleState[list] = 'ready';

@@ -3,7 +3,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { startApi } from './harness.mjs';
+import { rnd, startApi } from './harness.mjs';
 
 const h = startApi({ PRIVACY_PERKS: '1' });
 const { call, signUp } = h;
@@ -97,6 +97,35 @@ describe('Gizlilik: VIP ve Rütbe ayrıcalığı', () => {
     const back = (await ok(call('GET', '/api/me/privacy', null, u.session), 'düşünce')).privacy;
     assert.deepEqual([back.vipIcon, back.vipFrame], [true, true]);
     assert.ok(!('vipFrame' in (await looks())));
+  });
+
+  test("Ana Sayfa'da öne çıkma: Yankı'sı olmayan açamaz; Yankı ile kapatınca Keşfet kartında noBoost; düşünce açığa döner", async () => {
+    const u = await signUp('Öne Çıkan');
+    const fan = await signUp('Hediye Veren');
+    const viewer = await signUp('Keşfet Bakan');
+    const card = async () => (await ok(call('GET', '/api/discover?list=new', null, viewer.session), 'keşfet')).users.find((x) => x.id === u.user.id);
+    const none = await ok(call('GET', '/api/me/privacy', null, u.session), 'okuma');
+    assert.equal(none.privacy.discoverBoost, false, 'hakkı yokken işlemez');
+    assert.deepEqual(none.perkLevels.discover_boost, { vip: null, noble: null, charm: 1 });
+    const [st, j] = await call('PATCH', '/api/me/privacy', { discoverBoost: true }, u.session);
+    assert.deepEqual([st, j.perk], [403, 'discover_boost']);
+    assert.match(j.error, /Ana Sayfa'da öne çıkma Yankı 1 ayrıcalığıdır/);
+    assert.ok(!('noBoost' in (await card())), 'açıkken alan gitmez');
+
+    // Yankı 1: diamonds received in gifts.
+    await ok(call('POST', '/api/wallet/test-topup', { amount: 1000, ref: rnd(6) }, fan.session), 'yükleme');
+    await ok(call('POST', '/api/gifts/send', { to: u.user.id, giftId: 'g4', count: 1, ref: rnd(6) }, fan.session), 'hediye');
+    const yanki = await ok(call('GET', '/api/me/privacy', null, u.session), 'Yankı 1');
+    assert.ok(yanki.perks.includes('discover_boost'));
+    assert.equal(yanki.privacy.discoverBoost, true, 'hak gelince açık');
+    await ok(call('PATCH', '/api/me/privacy', { discoverBoost: false }, u.session), 'kapat');
+    assert.equal((await card()).noBoost, true, 'sunucu kartı işaretler');
+    await ok(call('PATCH', '/api/me/privacy', { discoverBoost: true }, u.session), 'aç');
+    assert.ok(!('noBoost' in (await card())));
+    // Someone without the right whose row says off (a lapsed Yankı): the read puts it back on, and the card is plain.
+    await q('INSERT INTO privacy_settings (user_id, discover_boost) VALUES ($1, false)', [viewer.user.id]);
+    await ok(call('GET', '/api/me/privacy', null, viewer.session), 'düşen okur');
+    assert.equal((await q('SELECT discover_boost FROM privacy_settings WHERE user_id = $1', [viewer.user.id]))[0]?.discover_boost ?? true, true, 'açığa döndü');
   });
 
   test('Rütbe Ayrıcalıklarım: rozet düğmesinin adı ne kapattığını söyler; Rütbe sayfası hakkın adını korur', async () => {

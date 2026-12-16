@@ -42,13 +42,13 @@ export function usePerkLevels(): Record<string, PerkAt> {
 
 /** My Gizlilik rights: live, the server's; the demo, from my VIP level and Rütbe tier. */
 export function usePrivacyPerks(): Set<string> | null | undefined {
-  const { svipLevel, nobleTier } = useApp();
+  const { svipLevel, nobleTier, charmLevel } = useApp();
   const live = useSyncExternalStore(
     (l) => (perkListeners.add(l), () => void perkListeners.delete(l)),
     () => perks,
     () => perks,
   );
-  return liveMode() ? live : demoPrivacyPerks(svipLevel, nobleTier);
+  return liveMode() ? live : demoPrivacyPerks(svipLevel, nobleTier, charmLevel);
 }
 
 /** Reads my choices from the server into the store (`put`: the store's setSetting). */
