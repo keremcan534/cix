@@ -475,13 +475,13 @@ describe('VIP seti: her seviyenin kendi resimleri', () => {
     assert.equal(levelArtFor(Number.NaN), null);
   });
 
-  test('liste: rozet ve çerçeve seviyenin resmiyle, sohbet balonu ve giriş efekti sonda bir kez', async () => {
+  test('liste: rozet ve çerçeve seviyenin resmiyle, sohbet balonu, giriş efekti ve VIP ikonu sonda bir kez', async () => {
     const { withSetRights, rightNote } = await import('@/lib/vip-screen');
     const list = withSetRights(vipRightsOf(null));
     assert.equal(list.find((r) => r.art === 'ayricalik-svip-rozeti')?.set, 'badge');
     assert.equal(list.find((r) => r.art === 'ayricalik-profil-cercevesi')?.set, 'frame');
-    assert.deepEqual(list.slice(-2).map((r) => [r.name, r.set, r.level]), [['Sohbet balonu', 'bubble', 1], ['Giriş efekti', 'entry', 1]]);
-    assert.equal(list.length, vipRightsOf(null).length + 2);
+    assert.deepEqual(list.slice(-3).map((r) => [r.name, r.set, r.level]), [['Sohbet balonu', 'bubble', 1], ['Giriş efekti', 'entry', 1], ['VIP ikonu', 'icon', 1]]);
+    assert.equal(list.length, vipRightsOf(null).length + 3);
     // Run again over its own output: nothing doubles.
     assert.equal(withSetRights(list).length, list.length);
     const bubble = list.find((r) => r.set === 'bubble')!;

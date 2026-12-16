@@ -4,8 +4,11 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 
-import { Art } from '@/components/Art';
+import { Art, artSource } from '@/components/Art';
 import { Text } from '@/components/text';
+import { vipIconFor } from '@/data/economy';
+import { vipLevelCount } from '@/lib/levels-live-core';
+import { useLevels } from '@/lib/live/levels-live';
 import { BADGE_COLORS, artGlows, artScaleFor, cardMetrics, gridColumns, levelArtFor, lowerCrownFits, rightArtKey, vipTint, wideSpaces, type ListRight, type VipTint } from '@/lib/vip-screen';
 import { DECO, LOWER_GLOW, PX, RIGHT_ART, SOFT_GLOW } from './assets';
 import { GoldText } from './gold-text';
@@ -89,12 +92,16 @@ export function RightsGrid({
 }
 
 type Metrics = ReturnType<typeof cardMetrics>;
+/** The VIP ikonu pictures' side (assets/art/vip-*.webp). */
+const ICON_PX = 192;
 
 function RightCard({ right, level, tint, open, m, onPress }: { right: ListRight; level: number; tint: VipTint | null; open: boolean; m: Metrics; onPress: () => void }) {
   const key = rightArtKey(right);
   // VIP seti: the picked level's own badge, frame, bubble or entry effect picture, fitted to the picture's box.
   const setLevel = right.set ? levelArtFor(level) : null;
-  const pic = right.set && setLevel ? VIP_LEVEL_ART[setLevel]?.[right.set] : null;
+  // VIP ikonu: the picked level's icon (the one on the person's photo), none past the VIP levels there are.
+  const icon = vipIconFor(level, vipLevelCount(useLevels()));
+  const pic = right.set === 'icon' ? (icon ? { source: artSource(icon), w: ICON_PX, h: ICON_PX } : null) : right.set && setLevel ? VIP_LEVEL_ART[setLevel]?.[right.set] : null;
   const art = pic ? null : key ? RIGHT_ART[key] : null;
   const k = artScaleFor(m.cardW);
   const radius = 14.5;

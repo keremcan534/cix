@@ -12,6 +12,16 @@ Müşterinin paketi (20 Kasım): "vip 1-10lvl sistem". İçinde her VIP seviyesi
 | Giriş efekti | Her seviyenin giriş efekti o seviyeye gelenin **Çantam**'ına gelir. Odaya girenin adı efektin üst kısmında, yumuşak koyu bir bandın üstünde yazar. |
 | Giriş efekti resimleri | VIP sayfasına "Giriş efekti" kartı eklendi, seçilen seviyenin resmini gösterir. Aynı resim mağazada efektin ikonu olarak da kullanılır. |
 
+## VIP ikonu: ayrı bir VIP ayrıcalığı (16 Ara 2026)
+
+Sahibin kararı: fotoğrafın sağ üst köşesindeki küçük VIP ikonları (eski 15'li set, `app/assets/art/vip-01-uye` … `vip-15-imparator`) silinmedi; "VIP ikonu" adıyla ayrı bir ayrıcalık oldu.
+
+- **Nerede görünür:** odadaki koltukta, profilde, kişi kartında ve listelerde fotoğrafın sağ üst köşesinde; yeri ve boyutu eskisi gibi. Resimli çerçeve takılıyken çizilmez (değişmedi).
+- **VIP sayfası:** ayrıcalıklar ızgarasında "VIP ikonu" kartı; kaydırılan seviyenin ikonunu gösterir, VIP 1'den itibaren açık. Kart uygulamanın kendi kartıdır (Sohbet balonu ve Giriş efekti gibi), sunucu ve panel değişmedi.
+- **Yalnız var olan seviyeler:** ikon sadece Seviye ve VIP ayarlarındaki VIP seviyeleri için çıkar (bugün 1–10). Listede olmayan bir seviyede (ör. 11) son ikon değil, hiç ikon çıkmaz. 11–15 görselleri (Asil, Lord, Kont, Dük, İmparator) uygulamada duruyor, ileride seviye eklenirse kendiliğinden görünür.
+- VIP sayfasının büyük seviye rozeti (`app/assets/vip/levels/badge-N`) ayrı bir şeydir; ikisi kodda da ayrı adlandırıldı (`VIP_ICON_ART` / `VIP_LEVEL_ART`).
+- Eski APK'lar ikonu zaten gösteriyor (11+ için de); kart yeni APK ile gelir.
+
 ## VIP sayfası rozet renginde (20 Kasım, akşam)
 
 Müşteri: "VIP rozetinin rengiyle ana ekranları eşleştirsin; VIP rozeti tabeladaki çerçevenin yerine gelsin; hepsi böyle eşleşsin."

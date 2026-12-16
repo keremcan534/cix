@@ -6,10 +6,10 @@ import { Image, PixelRatio, Pressable, View, type StyleProp, type ViewStyle } fr
 import { LuxeFace, luxeMinWidth, type LuxeFaceName } from '@/components/luxe-face';
 import { Text } from '@/components/text';
 import { cosmeticById } from '@/data/catalog';
-import { vipTier } from '@/data/economy';
+import { vipIconFor, vipTier } from '@/data/economy';
 import { charmTier } from '@/data/charm';
 import { wealthTier, type LevelTier } from '@/data/wealth';
-import { tierFor, tiersOf } from '@/lib/levels-live-core';
+import { tierFor, tiersOf, vipLevelCount } from '@/lib/levels-live-core';
 import { useLevels } from '@/lib/live/levels-live';
 import { AnimatedFrame, FRAME_LOOKS, type FrameFx } from '@/components/fx/frames';
 import { goBack } from '@/lib/nav';
@@ -296,6 +296,8 @@ function FramedAvatarBase({ uri, size = 44, vipLevel = 0, frameId, online, artSc
   const settings = useSettings();
   const { colors } = useTheme();
   const tier = vipTier(vipLevel);
+  // VIP ikonu (a VIP right): the level's icon, only for the VIP levels there are.
+  const icon = vipIconFor(vipLevel, vipLevelCount(useLevels()));
   const frame = cosmeticById(frameId);
   const art = frameArtOf(frameId);
   const mark = markUid ? <MarkLayer uid={markUid} size={size} /> : null;
@@ -314,7 +316,7 @@ function FramedAvatarBase({ uri, size = 44, vipLevel = 0, frameId, online, artSc
           <FaceImage uri={uri} size={size} style={{ width: '100%', height: '100%' }} />
           {mark}
         </AnimatedFrame>
-        {tier && <Art name={tier.art} size={size * 0.38} style={{ position: 'absolute', top: -size * 0.14, right: -size * 0.07 }} />}
+        {icon && <Art name={icon} size={size * 0.38} style={{ position: 'absolute', top: -size * 0.14, right: -size * 0.07 }} />}
       </View>
     );
   }
@@ -335,8 +337,8 @@ function FramedAvatarBase({ uri, size = 44, vipLevel = 0, frameId, online, artSc
         <FaceImage uri={uri} size={size} style={{ flex: 1, borderRadius: size / 2, borderWidth: 2, borderColor: colors.bg }} />
         {mark && <View style={{ position: 'absolute', left: 5, top: 5, right: 5, bottom: 5 }}>{mark}</View>}
       </LinearGradient>
-      {tier ? (
-        <Art name={tier.art} size={size * 0.38} style={{ position: 'absolute', top: -size * 0.14, right: -size * 0.07 }} />
+      {icon ? (
+        <Art name={icon} size={size * 0.38} style={{ position: 'absolute', top: -size * 0.14, right: -size * 0.07 }} />
       ) : (
         frame && <Text style={{ position: 'absolute', top: -size * 0.12, right: -size * 0.05, fontSize: size * 0.3 }}>{frame.emoji}</Text>
       )}
@@ -460,13 +462,14 @@ const VIP_BADGE_SIZE = 30;
 export function VipTitle({ level, size = VIP_BADGE_SIZE }: { level: number; size?: number }) {
   const styles = useStyles();
   const tier = vipTier(level);
+  const icon = vipIconFor(level, vipLevelCount(useLevels()));
   // VIP seti: the level's own badge (components/vip/level-art), its "VIP n" drawn in it; the chip for any other level.
   const set = level <= LEVEL_ART_TOP ? levelArtFor(level) : null;
   if (set) return <Image source={VIP_LEVEL_ART[set].badge.source} style={{ width: size, height: size }} resizeMode="contain" accessibilityLabel={`VIP ${set}`} />;
   if (!tier) return null;
   return (
     <LinearGradient colors={tier.color} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[styles.vip, { flexDirection: 'row', alignItems: 'center', gap: 2, paddingLeft: 2 }]}>
-      <Art name={tier.art} size={15} />
+      {icon && <Art name={icon} size={15} />}
       <Text style={[styles.vipText, { color: '#fff' }]}>VIP {tier.level}</Text>
     </LinearGradient>
   );
