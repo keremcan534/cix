@@ -24,6 +24,11 @@ Kişi Payoneer hesabını uygulamadan **bir kez** bağlar. Payoneer kimliğini k
 Ajans ödemesi aynı yoldan gider: **Onayla** (değişmedi), sonra başka bir yetkili **Payoneer ile gönder**. Ödeme
 referansı kendiliğinden `Payoneer sc-ap…` olur.
 
+**Ödeme bilgilerinde Türkçe harf yok, IBAN'da boşluk yok.** Payoneer'e kişinin adı gitmez; yalnız alıcı numarası, tutar
+ve "Similar Club payout" gider. Elle ödenen IBAN / Diğer taleplerinde de ad ve hesap Türkçe harfsiz kaydedilir (ı→i,
+ş→s, ğ→g, ü→u, ö→o, ç→c, İ→I), IBAN boşluksuz ve büyük harfle. Panelden kopyalanan değer bankanın ya da Payoneer'in
+formuna olduğu gibi yapışır. Bu kural eski APK'larla açılan taleplerde de geçerlidir (sunucu yapar).
+
 ### Bir şey ters giderse
 
 | Durum | Ne olur | Siz ne yaparsınız |

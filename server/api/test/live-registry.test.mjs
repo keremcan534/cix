@@ -151,6 +151,7 @@ describe('defaults are today', () => {
       private_album_price: 1_000,
       verify_payout_required: 0,
       withdraw_two_person: 0,
+      payoneer_on: 0,
       verify_monthly_usd: 100,
       vip_extend_price: 0,
       vip_extend_days: 7,

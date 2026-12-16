@@ -4,7 +4,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { validIban } from '../withdraw.mjs';
+import { plainLatin, validIban } from '../withdraw.mjs';
 import { rnd, startApi } from './harness.mjs';
 
 const h = startApi({ LOCK_DAYS_STORE: '0', TEST_TOPUP_DAILY: '1000000', AGENCY_JOBS: '0' });
@@ -39,6 +39,14 @@ describe('para çekme', () => {
     for (const v of ['GB83WEST12345698765432', 'TR', 'TR330006100519786457841327', '1234567890123456', 'GB82-WEST-1234']) assert.ok(!validIban(v), v);
   });
 
+  // Owners, 16 Dec 2026: "türkçe karakter yok ibanda boşluk yok" (the IBAN without spaces: the talep test below).
+  test('ödeme bilgisi: Türkçe harfler düz Latin harfleriyle', () => {
+    assert.equal(plainLatin('Çağrı Şükrü Öğüt İnce'), 'Cagri Sukru Ogut Ince');
+    assert.equal(plainLatin('ışık IŞIK âîû ÂÎÛ'), 'isik ISIK aiu AIU');
+    assert.equal(plainLatin('Papara: Gül, José Müller'), 'Papara: Gul, Jose Muller');
+    assert.equal(plainLatin('Wise: ada@example.com'), 'Wise: ada@example.com');
+  });
+
   test('kurallar: en az, en çok, yöntem, hesap bilgisi', async () => {
     assert.equal((await withdraw(iban(9_999)))[0], 400, 'en az 10.000');
     assert.equal((await withdraw(iban(1_000_001)))[0], 400, 'en çok 1.000.000');
@@ -67,7 +75,8 @@ describe('para çekme', () => {
     assert.equal(j.user.diamonds, 39_995);
     assert.deepEqual(
       { diamonds: first.diamonds, usd: first.usd, method: first.method, holder: first.holder, account: first.account, status: first.status, statusLabel: first.statusLabel },
-      { diamonds: 60_000, usd: 60, method: 'iban', holder: 'Ada Yılmaz', account: IBAN, status: 'pending', statusLabel: 'Beklemede' },
+      // Kept as staff copy it into a bank's or Payoneer's form (owners, 16 Dec 2026): plain Latin letters, an IBAN without spaces.
+      { diamonds: 60_000, usd: 60, method: 'iban', holder: 'Ada Yilmaz', account: 'GB82WEST12345698765432', status: 'pending', statusLabel: 'Beklemede' },
     );
     const again = await ok(withdraw(iban(60_000, r)));
     assert.equal(again.replay, true);
@@ -105,6 +114,7 @@ describe('para çekme', () => {
   test('yönetici: liste, ret elmasları geri verir; test parasıyla ödeme yapılamaz', async () => {
     const w = (await ok(withdraw({ diamonds: 50_000, method: 'other', details: { holder: 'Ada Yılmaz', account: 'Wise: ada@example.com' }, ref: ref() }))).withdrawal;
     assert.equal(w.account, 'Wise: ada@example.com');
+    assert.equal(w.holder, 'Ada Yilmaz');
     assert.equal((await call('GET', '/api/admin/withdrawals', null, host.session))[0], 403);
     assert.equal((await call('POST', '/api/admin/withdrawals/decide', { id: w.id, approve: false, note: 'x' }, host.session))[0], 403);
     const list = await ok(call('GET', '/api/admin/withdrawals?status=pending', null, admin.session));

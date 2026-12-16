@@ -35,7 +35,8 @@
 // The account holder is compared with the name on the person's verified ID document (verify.mjs), when there is
 // one: holder_matches_id (true / false / null), and the document's name, for finance staff before they pay.
 // Payout details stay generic: an IBAN from any country (checked with its mod-97 digits) or another account
-// written out, and the holder's name; they are kept as given.
+// written out, and the holder's name. They are kept in plain Latin letters and an IBAN without spaces (owners, 16 Dec
+// 2026: payoutDetails), as staff copy them into the bank's or Payoneer's form.
 //
 // Ödeme güvenliği (finance-guard.mjs, Dec 2026): a request also fits the account's own block and limits and the daily
 // limit of requests and Jeton Noktası sales together (withdraw_daily_diamonds); one that looks unusual (reviewOf) is
@@ -79,15 +80,31 @@ export function validIban(v) {
   return rest === 1;
 }
 
-/** Method and details from input: trimmed, inner spaces folded, kept as given. */
+/**
+ * Payout details as the owners want them sent (16 Dec 2026: "türkçe karakter yok ibanda boşluk yok"): Turkish letters
+ * as their plain Latin ones (ı→i, ş→s, ğ→g, ü→u, ö→o, ç→c, İ→I…) and other accents dropped, so a bank's or Payoneer's
+ * form takes them as they are copied from the panel.
+ */
+const TR_PLAIN = { ı: 'i', İ: 'I', ş: 's', Ş: 'S', ğ: 'g', Ğ: 'G', ü: 'u', Ü: 'U', ö: 'o', Ö: 'O', ç: 'c', Ç: 'C', â: 'a', Â: 'A', î: 'i', Î: 'I', û: 'u', Û: 'U' };
+export const plainLatin = (s) =>
+  String(s ?? '')
+    .replace(/[ıİşŞğĞüÜöÖçÇâÂîÎûÛ]/g, (ch) => TR_PLAIN[ch])
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .normalize('NFC');
+
+/**
+ * Method and details from input: trimmed, inner spaces folded, then in plain Latin letters (plainLatin); an IBAN
+ * without spaces, in capitals (checked first, as given).
+ */
 function payoutDetails(method, details) {
   if (method !== 'iban' && method !== 'other') throw new HttpError(400, 'Ödeme yöntemi iban veya other olmalı');
   const d = details && typeof details === 'object' ? details : {};
   const fold = (v) => (typeof v === 'string' ? v.replace(/\s+/g, ' ') : v);
-  const holder = text(fold(d.holder), 3, 80, 'Hesap sahibinin adı');
+  const holder = plainLatin(text(fold(d.holder), 3, 80, 'Hesap sahibinin adı'));
   const account = text(fold(d.account), 5, 120, method === 'iban' ? 'IBAN' : 'Hesap bilgisi');
   if (method === 'iban' && !validIban(account)) throw new HttpError(400, 'IBAN geçersiz; ülke kodu ve rakamları kontrol et');
-  return { method, holder, account };
+  return { method, holder, account: method === 'iban' ? ibanKey(account) : plainLatin(account) };
 }
 
 /**
@@ -250,7 +267,7 @@ export const withdrawRoutes = {
       if (viaPayoneer) {
         // Payoneer on and this person's link active (409 payoneer_not_ready otherwise); Payoneer checked who they are.
         const payee = await readyPayee(c, u.id);
-        const name = String(docName || u.name || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+        const name = plainLatin(String(docName || u.name || '').replace(/\s+/g, ' ').trim()).slice(0, 80);
         holder = name.length >= 3 ? name : 'Payoneer hesabı';
         account = `Payoneer · ${payee.payee_id}`;
       }

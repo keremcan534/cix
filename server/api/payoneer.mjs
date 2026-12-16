@@ -28,9 +28,13 @@
 import crypto from 'node:crypto';
 
 import { HttpError, auth, clientIp, db, env, int, limit, ownUrl, publicNoOf, readJson, readRaw, same, tx } from './core.mjs';
-import { center, closedDebtOf, notOwnAgency, ownerBan, settleAgencyPayout } from './agency-admin.mjs';
+// agency-admin.mjs and agency.mjs are loaded when an agency payout is touched, not with this module: withdraw.mjs imports
+// this one, and a static import would pull the room and LiveKit modules into whatever imports withdraw.mjs (tests import
+// validIban, and live.mjs refuses to load without LiveKit keys).
+const agencyAdmin = () => import('./agency-admin.mjs');
+/** agency.mjs's refusal for a payout of test-coin earnings, loaded the same way (agency.mjs pulls the room modules). */
+const playPayout = async () => (await import('./agency.mjs')).PLAY_PAYOUT;
 import { needPlatform, settingsAt } from './agency-lib.mjs';
-import { PLAY_PAYOUT } from './agency.mjs';
 import { assertAccountVerified, assertAgencyPayoutVerified, assertPayoutsOpen, limitsOf, notifyAdmins } from './finance-guard.mjs';
 import { financeLog } from './finance-log.mjs';
 import { live } from './live-settings.mjs';
@@ -228,7 +232,7 @@ export async function agencyPayoneer(q, rows, x) {
     else if (busyOf(t)) not = 'Payoneer ödemesi sürüyor.';
     else if (p.bank_id || p.self_transfer) not = 'Bu ödeme Payoneer’e gönderilmez.';
     else if (why) not = why;
-    else if (await playMoney(q)) not = PLAY_PAYOUT;
+    else if (await playMoney(q)) not = await playPayout();
     else if (payee?.status !== 'active') not = 'Ajans sahibinin Payoneer bağlantısı etkin değil.';
     else if (x.s.payout_policy.two_person && p.approved_by === x.u.id) not = 'İki kişili onay: onaylayan değil, başka bir yetkili göndersin.';
     // deneme: always false here (agency payouts are never paid on a test server); the same shape as a withdrawal's.
@@ -289,7 +293,7 @@ export async function applyState(id, st) {
     const extra = { payoneer: p.client_ref, sandbox: p.sandbox };
     if (next === 'paid' && !p.sandbox) {
       if (w?.status === 'pending') after.paid = await settleWithdrawal(c, w, { actor: p.sent_by, panel, note: `Payoneer ile ödendi (${p.client_ref})`.slice(0, 300), extra });
-      else if (ap?.status === 'ready') await settleAgencyPayout(c, ap, { actor: p.sent_by, panel, paymentRef: `Payoneer ${p.client_ref}`, note: 'Payoneer ile ödendi', extra });
+      else if (ap?.status === 'ready') await (await agencyAdmin()).settleAgencyPayout(c, ap, { actor: p.sent_by, panel, paymentRef: `Payoneer ${p.client_ref}`, note: 'Payoneer ile ödendi', extra });
       else after.alert = `Payoneer ${Number(p.amount)} ${p.currency} ödedi ama talep artık açık değil (${target}). Kayıtları kontrol edin.`;
     }
     if (next !== 'paid') after.alert = `${p.kind === 'withdrawal' ? 'Çekim talebi' : 'Ajans ödemesi'} ${p.kind === 'withdrawal' ? p.withdrawal_id : p.agency_payout_id}: Payoneer ödemesi ${next === 'cancelled' ? 'iptal edildi' : 'başarısız'}${reason ? ` (${reason})` : ''}. Para gönderilmedi; yeniden gönderin ya da reddedin.`;
@@ -387,6 +391,7 @@ async function sendWithdrawal(a, id, ip) {
 
 /** Staff send an approved agency payout to its owner's Payoneer: the checks of decide › pay, then as a withdrawal. */
 async function sendAgency(req, pid, ip) {
+  const { center, closedDebtOf, notOwnAgency, ownerBan } = await agencyAdmin();
   const row = await tx(async (c) => {
     const x = await center(c, req);
     await needPlatform(c, x.acc, 'agencies.payouts.pay', String(pid));
@@ -400,7 +405,7 @@ async function sendAgency(req, pid, ip) {
     if (p.bank_id || p.self_transfer) throw fail(409, 'Bu ödeme Payoneer’e gönderilmez.', 'not_payoneer');
     const why = await blocker(c);
     if (why) throw fail(409, why, offCode());
-    if (PLAY_MONEY || (await everHadPlayMoney(c))) throw fail(409, PLAY_PAYOUT, 'play_money');
+    if (PLAY_MONEY || (await everHadPlayMoney(c))) throw fail(409, await playPayout(), 'play_money');
     const twoPerson = x.s.payout_policy.two_person || (p.approved_at !== null && (await settingsAt(c, p.approved_at)).values.payout_policy.two_person);
     if (twoPerson && p.approved_by === x.u.id) throw new HttpError(403, 'Onaylayan kişi Payoneer ile gönderemez (iki kişili onay)');
     await assertPayoutsOpen(c);
@@ -634,7 +639,12 @@ export const payoneerRoutes = {
   },
 
   async 'POST /api/admin/agency/payouts/payoneer'(req) {
+    // Who asks comes first (401 / 403 before any 400): send checks again inside its transaction.
+    const { center, notOwnAgency } = await agencyAdmin();
+    const x = await center(db, req);
     const b = await readJson(req);
+    // The permission before anything about the payout is learned, as in decide.
+    await needPlatform(db, x.acc, 'agencies.payouts.pay', String(b.payoutId ?? ''));
     const pid = int(b.payoutId, 1, Number.MAX_SAFE_INTEGER);
     if (!pid) throw new HttpError(400, 'Geçersiz ödeme');
     if (!ACTIONS.includes(b.action)) throw new HttpError(400, 'İşlem: send, check, cancel');
@@ -642,8 +652,6 @@ export const payoneerRoutes = {
     let p;
     if (b.action === 'send') p = await sendAgency(req, pid, ip);
     else {
-      const x = await center(db, req);
-      await needPlatform(db, x.acc, 'agencies.payouts.pay', String(pid));
       const ap = (await db.query('SELECT agency_id, requested_by FROM agency_payouts WHERE id = $1', [pid])).rows[0];
       if (!ap) throw new HttpError(404, 'Ödeme talebi bulunamadı');
       if (b.action === 'cancel') await notOwnAgency(db, x.u, ap.agency_id);
