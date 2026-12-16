@@ -484,6 +484,60 @@ describe('yetki, silinen hesap, anahtar', () => {
     assert.ok((await q('SELECT count(*)::int AS n FROM support_ai_calls WHERE ticket_id IS NULL')).rows[0].n >= 2);
   });
 
+  test('ajans açmak: istem niyeti ayırır, doğru giriş gider, düğme izin listesinden saklanır', async () => {
+    await clean();
+    const OPEN = 'Kendi ajansını açmak için Odalar sekmesinin üstündeki Ajans Başvurusu afişine dokun, bilgileri yazıp Başvuruyu gönder de.';
+    reply = () => answerOf({ yanit: OPEN, baglanti: 'agency_apply' });
+    const u = await person();
+    const t = await open(u, { category: 'Ajans', text: 'Ajans açmak istiyorum' });
+    const v = await answered(u, t.id);
+    assert.deepEqual(v.messages.map((m) => [m.ai, m.action, m.text]), [[true, 'agency_apply', `Yapay zekâ yanıtı: ${OPEN}`]]);
+    // The prompt: the opening entry, the joining entry that says it is not opening, the intent rule and the buttons.
+    const { body } = seen[0];
+    const sys = String(body.system);
+    for (const x of ['Ajans nasıl açılır', 'Ajans Başvurusu afişine', 'Bu, kendi ajansını açmak değildir', 'Niyeti karıştırma', 'agency_apply ("Ajans başvurusu yap")'])
+      assert.ok(sys.includes(x), x);
+    const enumOf = body.output_config.format.schema.properties.baglanti.enum;
+    assert.ok(enumOf.includes('yok') && enumOf.includes('agency_apply'));
+    assert.ok(enumOf.every((k) => /^[a-z_]+$/.test(k)), 'yalnız anahtar, bağlantı yok');
+    assert.ok(body.output_config.format.schema.required.includes('baglanti'));
+    // Staff see the button and the list the panel's reply form offers.
+    const s = await ok(call('GET', `/api/admin/support/ticket?id=${t.id}`, null, staff.session), 'personel');
+    assert.equal(s.ticket.messages[0].action, 'agency_apply');
+    assert.deepEqual(s.actions.find((a) => a.key === 'agency_apply'), { key: 'agency_apply', label: 'Ajans başvurusu yap' });
+    assert.equal((await q('SELECT action FROM support_messages WHERE ticket_id = $1', [t.id])).rows[0].action, 'agency_apply');
+  });
+
+  test('listede olmayan düğme (bağlantı, uydurma anahtar) atılır, yanıt düğmesiz gider', async () => {
+    for (const bad of ['https://kotu.example/ajans', '__proto__', 'toString', 'yok', 42]) {
+      await clean();
+      reply = () => answerOf({ baglanti: bad });
+      const u = await person();
+      const t = await open(u);
+      const v = await answered(u, t.id);
+      assert.equal(v.messages[0].action, undefined, String(bad));
+      assert.equal((await q('SELECT action FROM support_messages WHERE ticket_id = $1', [t.id])).rows[0].action, null);
+    }
+  });
+
+  test('yetkili yanıtına izin listesinden düğme ekler; listede olmayan reddedilir', async () => {
+    await clean();
+    const u = await person();
+    const t = await open(u, { ai: false });
+    const send = (action, text = 'Ben > Ailem ekranından aileni kurabilirsin.') => call('POST', '/api/admin/support/reply', { id: t.id, text, action }, staff.session);
+    for (const bad of ['javascript:alert(1)', 'https://kotu.example', '__proto__', 'AGENCY_APPLY', 7, ['family'], { key: 'family' }]) {
+      const [st, j] = await send(bad);
+      assert.equal(st, 400, JSON.stringify(bad));
+      assert.match(j.error, /düğme/);
+    }
+    assert.equal((await q('SELECT count(*)::int AS n FROM support_messages WHERE ticket_id = $1', [t.id])).rows[0].n, 0, 'reddedilen yanıt yazılmaz');
+    await ok(send('family'), 'düğmeli yanıt');
+    await ok(send(null, 'Başka bir sorun olursa yaz.'), 'düğmesiz yanıt');
+    await ok(send('', 'Boş düğme düğmesiz sayılır.'), 'boş düğme');
+    const v = await mine(u, t.id);
+    assert.deepEqual(v.messages.map((m) => m.action ?? null), ['family', null, null]);
+  });
+
   test('anahtar yoksa açık olsa da çalışmaz', async () => {
     await clean();
     delete h.env.ANTHROPIC_API_KEY;

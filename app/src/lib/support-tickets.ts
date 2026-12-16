@@ -3,6 +3,7 @@
 import { TICKET_CATEGORIES, type TicketCategory } from '@/data/catalog';
 import { fmtDate } from '@/lib/admin-format';
 import type { ServerTicket, ServerTicketStatus } from '@/lib/api';
+import { supportActionOf, type SupportAction } from '@/lib/support-actions';
 import type { Ticket } from '@/store';
 
 /** The server's limits (support.mjs), checked here first so the form can say so before sending. */
@@ -23,7 +24,8 @@ export const AI_PREFIX = 'Yapay zekâ yanıtı: ';
 /** The categories the AI may answer (support-ai-rules.mjs AI_CATEGORIES); the others always go to staff. */
 export const AI_CATEGORIES: readonly TicketCategory[] = ['Teknik', 'Üyelik', 'Kazanç', 'Ödeme', 'Ajans'];
 
-export type TicketReply = Ticket['replies'][number] & { ai?: boolean };
+/** `action`: the answer's button (lib/support-actions), only a key this app knows. */
+export type TicketReply = Ticket['replies'][number] & { ai?: boolean; action?: SupportAction };
 /**
  * A ticket on the Destek screen: the demo's shape, with its evidence photos and whether it is feedback. `toStaff`:
  * "Yetkiliye aktar" is offered (the last answer is the AI's); `waitsStaff`: staff will answer it.
@@ -46,6 +48,7 @@ export function ticketView(t: ServerTicket, now = new Date()): TicketView {
       text: m.ai === true && m.text.startsWith(AI_PREFIX) ? m.text.slice(AI_PREFIX.length) : m.text,
       time: fmtDate(m.createdAt, now),
       ...(m.ai === true ? { ai: true } : {}),
+      ...(m.from === 'support' && supportActionOf(m.action) ? { action: supportActionOf(m.action) } : {}),
     })),
     photos: t.photos ?? [],
     feedback: !!t.feedback,

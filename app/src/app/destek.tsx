@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Image, Pressable, ScrollView, Switch, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -17,6 +17,7 @@ import { liveMode, message, myServerId } from '@/lib/live';
 import { type PickedImage } from '@/lib/live/profile';
 import { answerTicket, closeMyTicket, giveToStaff, refreshTickets, sendTicket, useLiveTickets } from '@/lib/live/support';
 import { openSupportMail } from '@/lib/open-mail';
+import { SUPPORT_ACTIONS, supportActionHref } from '@/lib/support-actions';
 import { SUPPORT_EMAIL, supportRequestMail } from '@/lib/support-mail';
 import { TICKET_MAX_PHOTOS, aiNote, ticketProblem, ticketSummary, type TicketReply, type TicketView } from '@/lib/support-tickets';
 import { useApp, type Ticket } from '@/store';
@@ -343,6 +344,13 @@ function TicketCard({ t, live }: { t: CardTicket; live: boolean }) {
                 </View>
               )}
               <Text style={{ color: r.from === 'me' ? '#fff' : colors.text, fontSize: 13 }}>{r.text}</Text>
+              {/* The answer's button (lib/support-actions): one of the app's own screens, never a link. */}
+              {r.action && r.from === 'support' && (
+                <Pressable style={styles.action} onPress={() => router.push(supportActionHref(r.action!))} accessibilityRole="button">
+                  <Text style={styles.actionText}>{SUPPORT_ACTIONS[r.action].label}</Text>
+                  <Ionicons name="chevron-forward" size={14} color="#fff" />
+                </Pressable>
+              )}
               <Text style={[styles.dim, { fontSize: 11 }, r.from === 'me' && !dark && { color: 'rgba(255,255,255,0.8)' }]}>
                 {r.ai ? 'Yapay zekâ' : r.from === 'support' ? 'Destek' : 'Sen'} · {r.time}
               </Text>
@@ -402,5 +410,7 @@ const useStyles = makeStyles(({ colors, lift }) => ({
   reply: { backgroundColor: colors.cardAlt, borderRadius: 12, padding: 10, maxWidth: '90%', gap: 2 },
   aiBox: { gap: 8, backgroundColor: colors.cardAlt, borderRadius: 14, padding: 12 },
   aiBadge: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  action: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 4, marginVertical: 6, backgroundColor: colors.primary, borderRadius: 999, paddingLeft: 14, paddingRight: 10, paddingVertical: 8 },
+  actionText: { color: '#fff', fontWeight: '800', fontSize: 13 },
   secondary: { borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: colors.cardAlt, justifyContent: 'center' },
 }));

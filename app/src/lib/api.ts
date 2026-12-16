@@ -1431,7 +1431,8 @@ export const removeAlbumPhoto = (id: number) => call<{ photos: AlbumPhoto[] }>('
 // Staff lines reach me as 'support', never with a name. Evidence photos go up first (lib/live/profile uploadPhoto 'ticket').
 export type ServerTicketStatus = 'open' | 'answered' | 'reopened' | 'closed';
 /** `ai`: the AI's answer (server/api/support-ai.mjs); for me its text starts with lib/support-tickets AI_PREFIX, and to staff `by.id` is null. */
-export type ServerTicketLine = { id: string; from: 'user' | 'support'; text: string; createdAt: string; ai?: boolean; by?: { id: string | null; name: string } };
+/** `action`: a button under a support answer (server/api/support-actions.mjs), a key; older servers send none. */
+export type ServerTicketLine = { id: string; from: 'user' | 'support'; text: string; createdAt: string; ai?: boolean; action?: unknown; by?: { id: string | null; name: string } };
 export type ServerTicket = {
   id: string; number: string; category: string; feedback: boolean; text: string; photos: string[]; status: ServerTicketStatus;
   createdAt: string; updatedAt: string; closedAt: string | null; messages: ServerTicketLine[];
