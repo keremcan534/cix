@@ -2,13 +2,14 @@
 // their payment pages, history and receipts, and the providers' webhooks. The money core is web-store.mjs; the
 // pages are web-store-pages.mjs.
 //
-//   GET  /api/store/catalog?lang=                      → { store, packages, legal, company, texts }   (public)
+//   GET  /api/store/catalog?lang=                      → { store, packages, custom, legal, company, texts }   (public)
 //   POST /api/store/login/start  { publicNo, lang? }   → { challenge, expiresAt, account }   a code goes into the app
 //   POST /api/store/login/verify { challenge, code }   → { account }   sets the store session cookie (sc_store)
 //   POST /api/store/logout                              → { ok }
 //   GET  /api/store/me                                  → { account, limits, store }
 //   POST /api/store/orders { package, priceKurus, currency, coins, bonusCoins, idem, publicNo, consent, lang }
-//                                                       → { order, checkoutUrl, replay }
+//                                                       → { order, checkoutUrl, replay }   package 'custom': the coins
+//                                                         typed on Daha fazla satın al, with the quote the page showed
 //   GET  /api/store/order?no=                           → { order }   asks the provider when it's still pending
 //   GET  /api/store/orders?before=                      → { orders, next }
 //   GET  /api/store/receipt?no=                         → { receipt }
@@ -26,7 +27,7 @@ import { notify } from './push.mjs';
 import { WebhookError } from './payments/provider.mjs';
 import { PROVIDERS, providerNamed } from './payments/index.mjs';
 import { ORDER_NO, maskName, money } from './web-store-rules.mjs';
-import { activePackages, checkOrder, createOrder, orderView, packageView, processWebhook, refuse, roomLeft, storeBase, storeSettings, storeState } from './web-store.mjs';
+import { activePackages, checkOrder, createOrder, customView, orderView, packageView, processWebhook, refuse, roomLeft, storeBase, storeSettings, storeState } from './web-store.mjs';
 
 export const STORE_COOKIE = 'sc_store';
 export const STORE_WEBHOOK_PATH = '/api/store/webhook/';
@@ -188,6 +189,8 @@ export const storeRoutes = {
     return {
       store: storePublic(s, req),
       packages: off ? [] : (await activePackages()).filter((p) => Number(p.price_kurus) <= s.limits.orderMaxKurus).map((p) => packageView(p, lang)),
+      // "Daha fazla satın al": the rate and the amounts it takes (null when off); the server prices every order again.
+      custom: off ? null : customView(s),
       legal: { version: s.legal.version, approved: s.legal.approved },
       company: s.company,
       texts: { providerName: s.texts.providerName, paymentNote: lang === 'en' ? s.texts.paymentNoteEn : s.texts.paymentNoteTr, bankNote: lang === 'en' ? s.texts.bankNoteEn : s.texts.bankNoteTr },

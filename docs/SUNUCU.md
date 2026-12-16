@@ -469,11 +469,11 @@ Kim yükledi, kim aldı, kim aktardı, kimin adına, hangi IP'den, hangi dekontl
 
 | Çağrı | Ne yapar |
 |---|---|
-| `GET /api/store/catalog?lang=` | Herkese açık: mağazanın durumu, satıştaki paketler, yasal sayfalar, şirket bilgileri, metinler |
+| `GET /api/store/catalog?lang=` | Herkese açık: mağazanın durumu, satıştaki paketler, `custom` (Daha fazla satın al: oran, en az/en çok jeton, hediye kuralı; kapalıysa `null`), yasal sayfalar, şirket bilgileri, metinler |
 | `POST /api/store/login/start` `{publicNo, lang?}` | 8 haneli ID ya da özel ID; 6 haneli kod uygulamaya (Mesajlar › Similar Ekibi + bildirim), 10 dk, 5 deneme; hesap başına saatte 5, IP başına 20 (`STORE_CODES_PER_HOUR`, `STORE_CODES_PER_IP_HOUR`) |
 | `POST /api/store/login/verify` `{challenge, code}` | Mağaza oturumunu açar (7 gün); kişi uygulamada Cihazlarım'da "Web mağazası" olarak görür ve kapatabilir |
 | `POST /api/store/logout`, `GET /api/store/me` | Çıkış; hesap, limitler, mağaza durumu |
-| `POST /api/store/orders` `{package, priceKurus, currency, coins, bonusCoins, idem, publicNo, consent, lang}` | Sipariş: sayfanın gösterdiği fiyat ve jeton; değişmişse 409 `price_changed`. `idem` aynıysa aynı sipariş (`replay`). Limitler, risk puanı, yaş, ülke, KYC eşiği (`kyc_required`). Cevapta kuruluşun ödeme sayfası (`checkoutUrl`) |
+| `POST /api/store/orders` `{package, priceKurus, currency, coins, bonusCoins, idem, publicNo, consent, lang}` | Sipariş: sayfanın gösterdiği fiyat ve jeton; değişmişse 409 `price_changed`. `package: "custom"`: yazılan jeton, fiyatı ve %5 hediyeyi sunucu hesaplar (sınır dışı 409 `custom_unavailable`). `idem` aynıysa aynı sipariş (`replay`). Limitler, risk puanı, yaş, ülke, KYC eşiği (`kyc_required`). Cevapta kuruluşun ödeme sayfası (`checkoutUrl`) |
 | `GET /api/store/order?no=`, `GET /api/store/orders?before=`, `GET /api/store/receipt?no=` | Sipariş durumu (bekliyorsa kuruluşa sorar), geçmiş, makbuz |
 | `POST /api/store/webhook/<sağlayıcı>` | Kuruluşun imzalı bildirimi; imzasız, eski ya da tekrar oynatılan reddedilir ve kaydedilir. Aynı bildirim kaç kez gelirse gelsin bir kez yükler |
 | `GET /api/store/mock/payment?id=`, `POST /api/store/mock/settle` | **Yalnız test sunucusu** (test jetonu açık: `ALLOW_TEST_TOPUP=1` ya da `ALLOW_SANDBOX_PURCHASES=1`; `STORE_MOCK` 0 değil): test ödeme sayfası (başarılı, başarısız, bekliyor, gecikmeli ya da tekrarlanan bildirim) |

@@ -6,10 +6,11 @@
 // and the older apps' spends, room backgrounds and seat colours, staff's own items deleted while people buy them, items
 // staff give and take back, Çantam, the call task, invites, founding a family, Para Çek (asked, cancelled, refused),
 // the weekly bonus (paid and taken back), Jeton Noktası sales, store refunds, API oyunları (a provider's bets, wins and
-// bets given back, a rollback before its bet), the web store (orders, the mock provider's payments with their webhooks now,
-// late and in copies, the buyer's page asking the provider, the provider's refunds and chargebacks, staff's actions with
-// two people and recoveries of spent coins), with some requests sent twice at the same moment. Whatever the order: a
-// request answers only as its label says (LABELS), every label goes through at least once, and the harness's money
+// bets given back, a rollback before its bet), the web store (orders, custom amounts with their gift coins, the mock
+// provider's payments with their webhooks now, late and in copies, the buyer's page asking the provider, the
+// provider's refunds and chargebacks, staff's actions with two people and recoveries of spent coins), with some
+// requests sent twice at the same moment. Whatever the order: a request answers only as its label says (LABELS),
+// every label goes through at least once, and the harness's money
 // checks after this file (money-check.mjs) must find every coin and diamond where the ledger says. Paying out real
 // money (Para Çek paid, agency payouts, Anında bozdur) is in money-fuzz-prod.test.mjs: a server with test coins
 // refuses it.
@@ -21,6 +22,7 @@ import { rnd, startApi } from './harness.mjs';
 import { signatureOf } from '../game-provider-rules.mjs';
 import { weekStartOf } from '../host-bonus-rules.mjs';
 import { SECRET, login, order, orderBody, setStore, settle, storeCall, until } from './web-store-kit.mjs';
+import { DEFAULT_SETTINGS, customQuote } from '../web-store-rules.mjs';
 
 // Locks of 0 days: gifted diamonds can leave at once, so Çevir and diamond sales run on them too.
 const h = startApi({ BOND_SWEEP_MS: '200', ROOM_XP_SWEEP_MS: '200', HOLD_SWEEP_MS: '200', CALL_SWEEP_MS: '200', AUTO_CHAT_SWEEP_MS: '0', HOST_BONUS_JOBS: '0', HOST_BONUS_TEST_CLOCK: '1', HOST_BONUS_TEST_MIN: '100', ROOM_BG_PREVIEW: '1', AUTO_MUTE_REFUSALS: '0', LOCK_DAYS_STORE: '0', LOCK_DAYS_JETON: '0', TEST_TOPUP_DAILY: '100000000', AGENCY_JOBS: '0', S3_ENDPOINT: 'https://acc.r2.cloudflarestorage.com', S3_BUCKET: 'media', S3_KEY: 'testkey', S3_SECRET: 'testsecret', S3_PUBLIC_URL: 'https://cdn.example.com', STORE_MOCK_SECRET: SECRET, STORE_RECONCILE_MS: '0', STORE_SETTINGS_CACHE_MS: '0', RATE_STORE_ORDERS: '1000', RATE_STORE_LOGIN: '1000' });
@@ -113,6 +115,7 @@ const LABELS = {
   // Web mağazası. 409: a price the page showed before (price_changed), the cap on open orders, a day's limit; 429: the
   // orders of an hour, failed payments of a day.
   'web sipariş': { refuse: [409, 429] },
+  'web büyük sipariş': { refuse: [409, 429] },
   'web ödeme': { refuse: [] },
   'web sipariş durumu': { refuse: [] },
   'web sağlayıcı iadesi': { refuse: [] },
@@ -257,7 +260,8 @@ describe('Para: aynı anda rastgele işlemler', () => {
     await setStore(h, storeAdmins[0], {
       enabled: true,
       risk: { holdScore: 900, blockScore: 1000 },
-      limits: { dailyKurus: 100_000_000, monthlyKurus: 1_000_000_000, newAccountDays: 0, ordersPerHour: 100, openOrdersMax: 20, ipOrdersPerHour: 10_000, failedPerDay: 100 },
+      // The single-order limit fits "Daha fazla satın al" (from 100.001 jeton, about 25.300 TL); no ID check in the way.
+      limits: { orderMaxKurus: 4_000_000, dailyKurus: 100_000_000, monthlyKurus: 1_000_000_000, newAccountDays: 0, ordersPerHour: 100, openOrdersMax: 20, ipOrdersPerHour: 10_000, failedPerDay: 100, kycMonthlyKurus: 0 },
     });
     const storePkgs = (await storeCall(h, 'GET', '/api/store/catalog'))[1].packages.filter((x) => x.priceKurus <= 50_000);
     assert.ok(storePkgs.length >= 2, 'web paketleri');
@@ -630,6 +634,14 @@ describe('Para: aynı anda rastgele işlemler', () => {
         const b = pick(storeBuyers);
         const p = pick(storePkgs);
         return ['web sipariş', 'POST', '/api/store/orders', orderBody(p, b, random() < 0.1 ? { priceKurus: p.priceKurus - 100 } : {}), null, storeHeaders(b)];
+      }],
+      // Daha fazla satın al: a typed amount priced by the server, with its gift coins (some with a stale quote: 409).
+      [2, ['web büyük sipariş'], async () => {
+        const b = pick(storeBuyers);
+        const coins = 100_001 + Math.floor(random() * 50_000);
+        const x = customQuote(DEFAULT_SETTINGS.custom, 100_000_000, { coins });
+        const p = { code: 'custom', coins, priceKurus: x.priceKurus - (random() < 0.1 ? 100 : 0), currency: 'TRY', bonusCoins: x.bonusCoins };
+        return ['web büyük sipariş', 'POST', '/api/store/orders', orderBody(p, b), null, storeHeaders(b)];
       }],
       [5, ['web ödeme'], async () => {
         const o = await webOrder("status = 'pending' AND provider_ref IS NOT NULL");

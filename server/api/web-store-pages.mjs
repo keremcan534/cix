@@ -1,5 +1,5 @@
 // The web store's pages (docs/WEB_MAGAZA.md), rendered here so a page reads without JavaScript and a WhatsApp link
-// shows its preview (Open Graph): <root>, <root>/package/<code>, <root>/login, <root>/order/<no>, <root>/history,
+// shows its preview (Open Graph): <root>, <root>/package/<code>, <root>/custom (Daha fazla satın al), <root>/login, <root>/order/<no>, <root>/history,
 // <root>/receipt/<no>, <root>/legal/<page>, <root>/mock-checkout/<id> (test servers), their files under
 // <root>/assets/ (store-web/) and the preview pictures under <root>/og/. The root is /store, or the public address's
 // path (/magaza, web-store.mjs storeRootOf); a page links within the root it was asked at. The buttons talk to
@@ -17,9 +17,9 @@ import { allow, db } from './core.mjs';
 import { PROVIDERS } from './payments/index.mjs';
 import { PLAY_MONEY } from './wallet.mjs';
 import { LEGAL_ORDER, legalPage } from './web-store-legal.mjs';
-import { ORDER_NO, count, money } from './web-store-rules.mjs';
+import { ORDER_NO, count, customPriceOf, money } from './web-store-rules.mjs';
 import { accountView, cookieOf, storePublic, storeUserOrNull } from './web-store-routes.mjs';
-import { STORE_ROOT, activePackages, checkOrder, orderView, packageView, storeApiOf, storeBase, storeHome, storeMovedTo, storeRootOf, storeSettings } from './web-store.mjs';
+import { STORE_ROOT, activePackages, checkOrder, customView, orderView, packageView, storeApiOf, storeBase, storeHome, storeMovedTo, storeRootOf, storeSettings } from './web-store.mjs';
 
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'store-web');
 
@@ -200,6 +200,17 @@ const T = {
     mockCountry: 'Kart ülkesi',
     mockDone: 'Bu ödeme sonuçlandı.',
     mockBack: 'Siparişe dön',
+    moreTitle: 'Daha fazla satın al',
+    moreRow: '{min} jetondan başlayan, istediğin miktar',
+    moreGift: '{over} jetonun üstüne %{pct} hediye',
+    moreLead: 'İstediğin miktarı jeton ya da TL olarak yaz; diğeri hemen hesaplanır.',
+    moreRange: 'En az {min} jeton, en çok {max} jeton.',
+    moreCoins: 'Jeton',
+    moreTl: 'Tutar (TL)',
+    moreGiftLine: 'Hediye jeton (%{pct})',
+    moreTotal: 'Hesabına yüklenecek',
+    morePay: 'Ödenecek',
+    moreGone: 'Daha fazla satın al şu an kapalı.',
   },
   en: {
     skip: 'Skip to content',
@@ -327,6 +338,17 @@ const T = {
     mockCountry: 'Card country',
     mockDone: 'This payment is settled.',
     mockBack: 'Back to the order',
+    moreTitle: 'Buy more',
+    moreRow: 'Any amount from {min} coins',
+    moreGift: '{pct}% extra above {over} coins',
+    moreLead: 'Type the amount in coins or in TL; the other is worked out at once.',
+    moreRange: 'At least {min} coins, at most {max} coins.',
+    moreCoins: 'Coins',
+    moreTl: 'Amount (TL)',
+    moreGiftLine: 'Gift coins ({pct}%)',
+    moreTotal: 'Added to your account',
+    morePay: 'To pay',
+    moreGone: 'Buy more is not available right now.',
   },
 };
 
@@ -344,6 +366,11 @@ const JS_WORDS = {
     codeSent: 'Kod uygulamaya gönderildi.',
     needId: 'SimilarClub ID’ni yaz.',
     needConsent: 'Ödemeden önce iki onay kutusunu da işaretle.',
+    moreTooFew: 'En az {min} jeton yazmalısın.',
+    moreTooMany: 'Tek seferde en çok {max} jeton alınabilir.',
+    moreNeed: 'Almak istediğin jetonu ya da tutarı yaz.',
+    moreRounded: 'Yazdığın tutarla alınabilecek en çok jeton bu; ödenecek tutar {price}.',
+    moreChanged: 'Fiyat ya da hediye değişti; yeni tutarı kontrol edip tekrar öde.',
   },
   en: {
     working: 'Please wait…',
@@ -357,6 +384,12 @@ const JS_WORDS = {
     codeSent: 'The code was sent to the app.',
     needId: 'Enter your SimilarClub ID.',
     needConsent: 'Tick both boxes before paying.',
+    moreTooFew: 'Type at least {min} coins.',
+    moreTooMany: 'At most {max} coins in one order.',
+    moreNeed: 'Type the coins or the amount you want.',
+    moreRounded: 'This is the most coins that amount buys; you pay {price}.',
+    moreChanged: 'The price or the gift changed; check the new amount and pay again.',
+    'err.custom_unavailable': 'This amount cannot be bought right now; check the least and most amounts.',
     'err.no_account': 'No SimilarClub account has this ID. Check the ID under your name on the Me page in the app.',
     'err.account_banned': 'This account is restricted, so it cannot use the store.',
     'err.too_many_codes': 'Too many codes were asked for; try again later.',
@@ -578,6 +611,7 @@ async function homePage(ctx) {
     <div class="board-head"><h2 id="board-title">${t('packs')}</h2>${rate ? html`<p class="rate">${rate}</p>` : ''}</div>
     ${ctx.store.open ? '' : html`<p class="notice" role="status">${closedText(ctx)}</p>`}
     ${packs.length ? html`<ul class="packs">${packs.map((p) => packRow(ctx, p))}</ul>` : html`<p class="empty">${t('noPacks')}</p>`}
+    ${moreRow(ctx)}
   </section>
   <ul class="notes">
     <li>${t('noteCard')}</li>
@@ -595,6 +629,103 @@ async function homePage(ctx) {
   });
 }
 
+/** The home page's way to "Daha fazla satın al", under the packages (nothing when it is off). */
+function moreRow(ctx) {
+  const c = customView(ctx.s);
+  if (!c) return '';
+  const t = (k, v) => word(ctx.lang, k, v);
+  return html`<ul class="packs packs-more"><li><a class="pack pack-more" href="${ctx.root}/custom">
+    <img class="pack-art" src="${asset(ctx, `img/pack-${tierOf(c.minCoins)}.webp`)}" alt="" width="64" height="64" loading="lazy" decoding="async">
+    <span class="pack-main">
+      <span class="pack-amount pack-more-title">${t('moreTitle')}</span>
+      <span class="pack-title">${t('moreRow', { min: count(c.minCoins, ctx.lang) })}</span>
+      ${c.bonusPercent ? html`<span class="pack-bonus">${t('moreGift', { pct: c.bonusPercent, over: count(c.bonusOverCoins, ctx.lang) })}</span>` : ''}
+    </span>
+    <span class="pack-price" aria-hidden="true">›</span>
+  </a></li></ul>`;
+}
+
+/** The two consent boxes' first sentence, with its links. */
+function consentText(ctx) {
+  const L = T[ctx.lang].consentTermsLinks;
+  return ctx.lang === 'en'
+    ? html`${L[0]} <a href="${ctx.root}/legal/on-bilgilendirme" target="_blank" rel="noopener">${L[1]}</a> ${L[2]} <a href="${ctx.root}/legal/mesafeli-satis" target="_blank" rel="noopener">${L[3]}</a>`
+    : html`<a href="${ctx.root}/legal/on-bilgilendirme" target="_blank" rel="noopener">${L[0]}</a> ${L[1]} <a href="${ctx.root}/legal/mesafeli-satis" target="_blank" rel="noopener">${L[2]}</a> ${L[3]}`;
+}
+
+/**
+ * "Daha fazla satın al": the buyer types coins or TL, store.js works out the other with the rate this page gives it
+ * (data.custom) and fills the form's data-coins/-price/-bonus; the order is priced again on the server
+ * (web-store.mjs createOrder), which refuses any difference.
+ */
+function customPage(ctx) {
+  const t = (k, v) => word(ctx.lang, k, v);
+  const c = customView(ctx.s);
+  if (!c) return notFoundPage(ctx, t('moreGone'));
+  const needsBirth = ctx.u && ctx.s.requireBirthDate && !ctx.u.birth_date;
+  const canBuy = ctx.store.open && ctx.u && !needsBirth;
+  const payNote = ctx.s.texts[ctx.lang === 'en' ? 'paymentNoteEn' : 'paymentNoteTr'];
+  const rate = word(ctx.lang, 'rate', { coins: count(1000, ctx.lang), price: money(c.per1000Kurus, c.currency, ctx.lang) });
+  const body = html`<div class="wrap narrow">
+  <a class="back" href="${ctx.root}">${t('allPacks')}</a>
+  <section class="pk-hero">
+    <img class="pk-art" src="${asset(ctx, `img/pack-${tierOf(c.minCoins)}.webp`)}" alt="" width="144" height="144">
+    <div class="pk-text">
+      <h1 class="pk-amount">${t('moreTitle')}</h1>
+      <p class="pk-title">${t('moreLead')}</p>
+      ${c.bonusPercent ? html`<p class="pk-bonus">${t('moreGift', { pct: c.bonusPercent, over: count(c.bonusOverCoins, ctx.lang) })}</p>` : ''}
+      <p class="rate">${rate}</p>
+    </div>
+  </section>
+  <section class="panel summary more" aria-labelledby="sum-title">
+    <h2 id="sum-title" class="panel-title">${t('summary')}</h2>
+    ${ctx.u ? html`<div class="sum-acct"><p class="sum-label">${t('account')}</p>${accountCard(ctx, ctx.account)}</div>` : html`<p class="muted">${t('signInToBuy')}</p>`}
+    <div class="more-calc">
+      <label class="field"><span class="field-label">${t('moreCoins')}</span>
+        <input name="moreCoins" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="14" placeholder="${count(c.minCoins, ctx.lang)}" aria-describedby="more-range">
+      </label>
+      <label class="field"><span class="field-label">${t('moreTl')}</span>
+        <input name="moreTl" inputmode="decimal" autocomplete="off" spellcheck="false" maxlength="18" placeholder="${money(customPriceOf(c, c.minCoins), c.currency, ctx.lang)}" aria-describedby="more-range">
+      </label>
+    </div>
+    <p class="field-hint" id="more-range">${t('moreRange', { min: count(c.minCoins, ctx.lang), max: count(c.maxCoins, ctx.lang) })}</p>
+    <p class="field-hint more-note" role="status" hidden></p>
+    <dl class="lines">
+      <div><dt>${t('moreCoins')}</dt><dd data-more="coins">—</dd></div>
+      <div data-more-row="bonus" hidden><dt>${t('moreGiftLine', { pct: c.bonusPercent })}</dt><dd data-more="bonus">—</dd></div>
+      <div><dt>${t('moreTotal')}</dt><dd data-more="total">—</dd></div>
+      <div><dt>${t('payWith')}</dt><dd>${ctx.s.texts.providerName || t('payDefault')}</dd></div>
+      <div class="line-total"><dt>${t('morePay')}</dt><dd data-more="price">—</dd></div>
+    </dl>
+    ${payNote ? html`<p class="small muted">${payNote}</p>` : ''}
+    ${ctx.store.open ? '' : html`<p class="notice" role="status">${closedText(ctx)}</p>`}
+    ${needsBirth ? html`<p class="notice" role="status">${t('needBirth')}</p>` : ''}
+    ${
+      canBuy
+        ? html`<form class="buy" novalidate data-package="custom" data-price="" data-currency="${c.currency}" data-coins="" data-bonus="0" data-valid="0" data-no="${ctx.account.publicNo}" data-terms="${ctx.s.legal.version}">
+      <label class="check"><input type="checkbox" name="terms" required><span>${consentText(ctx)}</span></label>
+      <label class="check"><input type="checkbox" name="instant" required><span>${t('consentInstant')}</span></label>
+      <p class="form-error" role="alert" hidden></p>
+      <button class="btn btn-gold btn-wide" type="submit">${t('goPay')}<span class="btn-sum"></span></button>
+      <p class="fine">${t('nextIsProvider')}</p>
+    </form>`
+        : ctx.u
+          ? ''
+          : html`<a class="btn btn-gold btn-wide" href="${ctx.root}/login?next=${encodeURIComponent(`${ctx.root}/custom`)}">${t('signIn')}</a>`
+    }
+    <noscript><p class="notice">${t('noJs')}</p></noscript>
+  </section>
+</div>`;
+  return layout(ctx, {
+    title: `${t('moreTitle')} | SimilarClub Coins Bank`,
+    description: `${t('moreLead')} ${rate}.`,
+    page: 'custom',
+    body,
+    og: { title: `${t('moreTitle')} | SimilarClub Coins Bank`, description: t('moreLead'), path: '/custom', image: ogImageOf(c.minCoins) },
+    data: { custom: c },
+  });
+}
+
 async function packagePage(ctx, code) {
   const t = (k, v) => word(ctx.lang, k, v);
   const row = /^[a-z0-9-]{1,32}$/.test(code) ? (await db.query('SELECT * FROM store_packages WHERE code = $1 AND retired_at IS NULL', [code])).rows[0] : null;
@@ -605,10 +736,7 @@ async function packagePage(ctx, code) {
   const link = ctx.home ? `${ctx.home}/package/${p.code}` : '';
   const needsBirth = ctx.u && ctx.s.requireBirthDate && !ctx.u.birth_date;
   const canBuy = ctx.store.open && ctx.u && !needsBirth;
-  const L = T[ctx.lang].consentTermsLinks;
-  const consent = ctx.lang === 'en'
-    ? html`${L[0]} <a href="${ctx.root}/legal/on-bilgilendirme" target="_blank" rel="noopener">${L[1]}</a> ${L[2]} <a href="${ctx.root}/legal/mesafeli-satis" target="_blank" rel="noopener">${L[3]}</a>`
-    : html`<a href="${ctx.root}/legal/on-bilgilendirme" target="_blank" rel="noopener">${L[0]}</a> ${L[1]} <a href="${ctx.root}/legal/mesafeli-satis" target="_blank" rel="noopener">${L[2]}</a> ${L[3]}`;
+  const consent = consentText(ctx);
   const payNote = ctx.s.texts[ctx.lang === 'en' ? 'paymentNoteEn' : 'paymentNoteTr'];
   const bankNote = ctx.s.texts[ctx.lang === 'en' ? 'bankNoteEn' : 'bankNoteTr'];
   const body = html`<div class="wrap narrow">
@@ -721,7 +849,7 @@ function orderPage(ctx, o) {
     <p class="muted">${lead ? t(lead) : ''}</p>
     ${waiting && o.checkoutUrl ? html`<a class="btn btn-ghost" href="${o.checkoutUrl}" rel="noreferrer">${t('backToPay')}</a>` : ''}
     ${st === 'credited' || st === 'refunded' || st === 'chargeback' ? html`<a class="btn btn-gold" href="${ctx.root}/receipt/${o.no}">${t('openReceipt')}</a>` : ''}
-    ${st === 'failed' || st === 'expired' ? html`<a class="btn btn-gold" href="${ctx.root}/package/${o.package}">${t('tryAgain')}</a>` : ''}
+    ${st === 'failed' || st === 'expired' ? html`<a class="btn btn-gold" href="${o.package === 'custom' ? `${ctx.root}/custom` : `${ctx.root}/package/${o.package}`}">${t('tryAgain')}</a>` : ''}
   </section>
   <dl class="lines panel">
     <div><dt>${t('orderNo')}</dt><dd class="num">${o.no}</dd></div>
@@ -915,6 +1043,7 @@ export async function sendStorePage(req, res, url) {
   if (p === '') return reply(await homePage(ctx));
   let m = /^\/package\/([^/]+)$/.exec(p);
   if (m) return reply(await packagePage(ctx, decodeURIComponent(m[1]).toLowerCase()));
+  if (p === '/custom') return reply(customPage(ctx));
   if (p === '/login') return reply(loginPage(ctx, nextOf(url.searchParams.get('next'), root)));
   m = /^\/legal\/([a-z-]+)$/.exec(p);
   if (m) return reply(legalView(ctx, m[1]));

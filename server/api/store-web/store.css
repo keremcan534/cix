@@ -1143,3 +1143,29 @@ dl.panel > div:first-child {
     print-color-adjust: exact;
   }
 }
+
+/* Daha fazla satın al: the home page's row under the packages, and the calculator on its own page. */
+.packs-more {
+  margin-top: 4px;
+  border-top: 1px solid var(--line);
+}
+.pack-more .pack-more-title {
+  font-size: 1.25rem;
+}
+.pack-more .pack-price {
+  padding: 9px 16px;
+  font-size: 1.25rem;
+  line-height: 1;
+}
+.more-calc {
+  display: grid;
+  gap: 14px;
+}
+@media (min-width: 560px) {
+  .more-calc {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.more .lines [hidden] {
+  display: none;
+}

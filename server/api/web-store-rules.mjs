@@ -64,7 +64,16 @@ export const DEFAULT_SETTINGS = Object.freeze({
   // Legal pages (web-store-legal.mjs): their version (an order keeps the one accepted) and whether a lawyer approved
   // them (a record only: the pages show no draft notice, the owners' choice of 9 Dec 2026).
   legal: Object.freeze({ version: '2026-12-08', approved: false }),
+  // "Daha fazla satın al" (owners, 17 Dec 2026): an amount the buyer types, above the packages. The price is
+  // per1000Kurus for 1.000 jeton (Google Play's 0,253 TL a jeton); an order of more than bonusOverCoins gets
+  // bonusPercent extra (floor). The largest amount is the single-order limit (limits.orderMaxKurus).
+  custom: Object.freeze({ enabled: true, per1000Kurus: 25_300, minCoins: 100_001, bonusOverCoins: 100_000, bonusPercent: 5 }),
 });
+
+/** The package code a custom-amount order carries (no store_packages row; packageOf refuses the code). */
+export const CUSTOM_CODE = 'custom';
+/** Bounds of the custom-amount settings. per1000Kurus at most 10.000 TL, so coins × price stays a safe integer. */
+const CUSTOM_BOUNDS = { per1000Kurus: [100, 1_000_000], minCoins: [1, 100_000_000], bonusOverCoins: [0, 100_000_000], bonusPercent: [0, 50] };
 
 /** Number fields: [min, max]. */
 const LIMIT_BOUNDS = {
@@ -130,7 +139,9 @@ export function settingsOf(stored = {}) {
       version: pick(() => versionOf(s.legal.version), d.legal.version),
       approved: pick(() => boolOf(s.legal.approved, ''), d.legal.approved),
     },
+    custom: { enabled: pick(() => boolOf(s.custom.enabled, ''), d.custom.enabled) },
   };
+  for (const [k, b] of Object.entries(CUSTOM_BOUNDS)) out.custom[k] = pick(() => intIn(s.custom[k], b, ''), d.custom[k]);
   for (const [k, b] of Object.entries(LIMIT_BOUNDS)) out.limits[k] = pick(() => intIn(s.limits[k], b, ''), d.limits[k]);
   out.risk.holdScore = pick(() => intIn(s.risk.holdScore, [1, 1000], ''), d.risk.holdScore);
   out.risk.blockScore = pick(() => intIn(s.risk.blockScore, [1, 1000], ''), d.risk.blockScore);
@@ -186,6 +197,13 @@ export function applyChange(stored, changes) {
     company: Object.fromEntries(Object.entries(COMPANY_MAX).map(([k, max]) => [k, (v) => textOf(v, max, `Şirket bilgisi ${k}`)])),
     texts: Object.fromEntries(Object.entries(TEXT_MAX).map(([k, max]) => [k, (v) => textOf(v, max, `Metin ${k}`)])),
     legal: { version: versionOf, approved: (v) => boolOf(v, 'Avukat onayı') },
+    custom: {
+      enabled: (v) => boolOf(v, 'Daha fazla satın al'),
+      per1000Kurus: (v) => intIn(v, CUSTOM_BOUNDS.per1000Kurus, '1.000 jeton fiyatı (kuruş)'),
+      minCoins: (v) => intIn(v, CUSTOM_BOUNDS.minCoins, 'En az jeton'),
+      bonusOverCoins: (v) => intIn(v, CUSTOM_BOUNDS.bonusOverCoins, 'Hediye eşiği (jeton)'),
+      bonusPercent: (v) => intIn(v, CUSTOM_BOUNDS.bonusPercent, 'Hediye yüzdesi'),
+    },
   };
   for (const [k, v] of Object.entries(changes)) {
     if (k === 'appLinks') {
@@ -229,9 +247,45 @@ export function riskyChange(before, after) {
     after.risk.blockScore > before.risk.blockScore ||
     after.countries.some((c) => !before.countries.includes(c)) ||
     after.minAge < before.minAge ||
-    (!after.requireBirthDate && before.requireBirthDate)
+    (!after.requireBirthDate && before.requireBirthDate) ||
+    // More coins for the same money: turning custom amounts on, a lower price, a lower threshold, a bigger gift.
+    (after.custom.enabled && !before.custom.enabled) ||
+    after.custom.per1000Kurus < before.custom.per1000Kurus ||
+    after.custom.minCoins < before.custom.minCoins ||
+    after.custom.bonusOverCoins < before.custom.bonusOverCoins ||
+    after.custom.bonusPercent > before.custom.bonusPercent
   );
 }
+
+// --- Custom amounts ("Daha fazla satın al") ---------------------------------------------------------------------
+/** The price of `coins` at the custom rate, in kuruş, rounded up (the store never takes less than the rate). */
+export const customPriceOf = (c, coins) => Math.ceil((coins * c.per1000Kurus) / 1000);
+/** The coins `kurus` buys at the custom rate, rounded down (never more than paid for). */
+export const customCoinsFor = (c, kurus) => Math.floor((kurus * 1000) / c.per1000Kurus);
+/** The extra coins of an order of `coins`: bonusPercent of it (floor) when it is more than bonusOverCoins. */
+export const customBonusOf = (c, coins) => (coins > c.bonusOverCoins ? Math.floor((coins * c.bonusPercent) / 100) : 0);
+
+/**
+ * A custom-amount quote from what the buyer typed: { coins } or { kurus } (TL in kuruş; the coins it buys, rounded
+ * down, at their own price, which may be a few kuruş less). Returns { coins, bonusCoins, priceKurus, currency } or
+ * throws a RuleError with the Turkish reason (off, below the least, above the single-order limit).
+ * `orderMaxKurus`: the single-order limit.
+ */
+export function customQuote(c, orderMaxKurus, typed) {
+  if (!c.enabled) bad('Daha fazla satın al şu an kapalı');
+  let coins;
+  if (isPlain(typed) && typed.coins !== undefined) coins = Number.isSafeInteger(typed.coins) && typed.coins > 0 ? typed.coins : bad('Jeton miktarı tam sayı olmalı');
+  else if (isPlain(typed) && typed.kurus !== undefined) coins = Number.isSafeInteger(typed.kurus) && typed.kurus > 0 && typed.kurus <= 100_000_000_000 ? customCoinsFor(c, typed.kurus) : bad('Tutar geçersiz');
+  else bad('Jeton ya da tutar yaz');
+  const max = customMax(c, orderMaxKurus);
+  if (coins < c.minCoins) bad(`En az ${count(c.minCoins)} jeton alınabilir`);
+  if (coins > max) bad(max >= c.minCoins ? `Tek seferde en çok ${count(max)} jeton alınabilir` : 'Tek işlem limiti bu alım için yetmiyor');
+  return { coins, bonusCoins: customBonusOf(c, coins), priceKurus: customPriceOf(c, coins), currency: 'TRY' };
+}
+/** The most coins one custom order may have: what the single-order limit buys. */
+export const customMax = (c, orderMaxKurus) => Math.min(100_000_000, customCoinsFor(c, orderMaxKurus));
+/** Whether a custom amount can be bought at all now: on, and the least of it fits in one order. */
+export const customOpen = (c, orderMaxKurus) => c.enabled && customMax(c, orderMaxKurus) >= c.minCoins;
 
 // --- Packages --------------------------------------------------------------------------------------------------
 const CODE = /^[a-z0-9-]{1,32}$/;
@@ -245,6 +299,7 @@ export function packageOf(b, { partial = false } = {}) {
   const has = (k) => b[k] !== undefined;
   const need = (k, label) => (has(k) || partial ? has(k) : bad(`${label} gerekli`));
   if (need('code', 'Bağlantı kodu')) out.code = typeof b.code === 'string' && CODE.test(b.code) ? b.code : bad('Bağlantı kodu küçük harf, rakam ya da tire olmalı (en çok 32)');
+  if (out.code === CUSTOM_CODE) bad(`“${CUSTOM_CODE}” kodu Daha fazla satın al için ayrılmış; başka bir kod seç`);
   if (need('coins', 'Jeton')) out.coins = intIn(b.coins, [1, 100_000_000], 'Jeton');
   if (has('bonusCoins')) out.bonusCoins = intIn(b.bonusCoins, [0, 100_000_000], 'Ek jeton');
   if (need('priceKurus', 'Fiyat')) out.priceKurus = intIn(b.priceKurus, [100, 100_000_000_000], 'Fiyat (kuruş)');
