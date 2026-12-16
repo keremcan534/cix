@@ -148,7 +148,7 @@ Faz 5'in geri kalanı neden yapılmadı:
 | Ayrıcalık | Neden bekliyor |
 | --- | --- |
 | Dinamik oda kapağı (R3 1, R4 3, R5 5 oda) | Faz 9'da yapıldı (aşağıda). |
-| Özel oda arka planı (R4 1, R5 3 oda) | Bugün kendi resmini koymak ücretli bir ürün (Oda süslemesi). Rütbeye ücretsiz vermek para kararı; ayrıca yükleme moderasyonu. |
+| Özel oda arka planı (R4 1, R5 3 oda) | Faz 9'da yapıldı (aşağıda; sahiplerin kararı: rütbeye ücretsiz). |
 | Oda giriş müziği (R4+) | Lisanslı ses dosyaları. |
 | Oda ve aile mesaj çevirisi (R3+) | Çeviri sağlayıcısı ve bütçe kararı; aile çevirisi Aile sistemine de bağlı. |
 | Gelişmiş Aile arması (R4+) | Aile sistemi (ayrı oturum). |
@@ -220,7 +220,7 @@ değişikliği 5 dakikada bir bakılarak işlenir.
   ya da hesap silinince dosya silinir. **Moderasyon:** panel › Kullanıcılar › Fotoğraflar'da üçüncü resim olarak görünür
   ve gerekçeyle kaldırılır (`photo.clear`, `which: 'animated'`); şikâyet edilen kişide de aynı yer. Otomatik içerik
   denetimi yok (profil fotoğrafında da yok).
-- **Dinamik oda kapağı (Kont+; aynı anda Kont 1, Marki 3, Dük 5 açık oda):** yalnız oda sahibi, oda ayarları › Oda Kapağı
+- **Dinamik oda kapağı (Kont+; aynı anda Kont 1, Markiz 3, Dük 5 açık oda):** yalnız oda sahibi, oda ayarları › Oda Kapağı
   › "Hareketli kapak (Rütbe)": video ya da GIF seç, değiştir, kaldır. Sunucu hareketli kare WebP'yi ve **ilk karesinden
   durağan bir JPEG kapak** yapar: eski APK'lar ve hak bitince herkes bu durağan kapağı görür (`coverUrl`, değişmedi);
   yeni uygulama Odalar listesinde ve "sana en yakın oda" kartında hareketlisini (`coverAnimUrl`) gösterir. Bugün bir
@@ -230,6 +230,17 @@ değişikliği 5 dakikada bir bakılarak işlenir.
   (`/api/admin/rooms/cover/remove`, ikisini birden siler, denetim kaydında hareketli kapak da yazar), oda kapanması ve hesap
   silinmesi hareketli kapağı da götürür. Panelin Şikâyetler › Oda görselleri penceresinde hareketli kapak da görünür.
   Sınırlar: panel bu hakka ayrı sınır vermediği için hareketli profil fotoğrafınınkiler (5 sn, 3072 KB, 512 px).
+- **Özel oda arka planı (Markiz+; aynı anda Markiz 1, Dük 3 oda):** oda ayarları › Oda Süslemesi › Kendi görselin: süre
+  dışındaki sahip "Rütbenle ücretsiz kullan" ile kendi görselini **jeton ödemeden** arka plan yapar (sahiplerin kararı,
+  RUTBE_FAZ_PLANI #12; panelin "ek jeton ücreti" 0'da kalır). Süre ücretli süslemenin süresidir (canlı ayar, 30 gün) ama
+  **rütbenin bitişini geçmez**; yenilenen rütbe süreyi 30 güne kadar uzatır. Süre içinde değiştirmek (günde 10) ve
+  kaldırmak ücretli süredeki gibi ücretsizdir. Rütbe biter, askıya alınır ya da yönetim hakkı kapatırsa süre o an biter,
+  oda ücretsiz süslemesine döner ve görsel silinir (askı kalkınca yeni görsel yüklenir). Ücretli alım (5.000 jeton / 30
+  gün) **aynen** duruyor; rütbe süresi sürerken açılmaz, rütbe süresi bitince açılır; ücretli süreye rütbe dokunmaz.
+  Görsel sunucuda baytlarından denetlenir (JPEG/PNG/WebP, hareketsiz, makul boyut). Yönetim Şikâyetler › Oda
+  görselleri'nden kaldırır (ücretli olandaki gibi; panelde "Rütbe hakkıyla" yazar). Eski APK'lar rütbe süresini ücretli
+  bir süre gibi görür (görseli değiştirip kaldırabilir), rütbeyle başlatamaz. Bir kişinin tek açık odası olduğu için kota
+  fiilen 1'dir.
 
 ## Uçlar
 
@@ -256,6 +267,7 @@ değişikliği 5 dakikada bir bakılarak işlenir.
 | `POST /api/admin/ranks/welcome/remove` `{owner, reason}` | Yönetici: bir odanın karşılama mesajını gerekçeyle kaldırır (denetim kaydı). |
 | `GET /api/me/animated-avatar` · `POST /api/me/animated-avatar` `{url}` · `POST /api/me/animated-avatar/remove` | Hareketli profil fotoğrafım: durum, yap (yüklenen video ya da GIF'ten), kaldır (Faz 9). |
 | `POST /api/rooms/cover/animated` `{room, url}` · `POST /api/rooms/cover/animated/remove` `{room}` | Odamın hareketli kapağı: yap (yüklenen video ya da GIF'ten; ilk karesi durağan kapak olur), kaldır (durağan kapak kalır) (Faz 9). |
+| `POST /api/rooms/decor/custom/rank` `{room, url}` | Odamın özel arka planı rütbemle, ücretsiz (Faz 9). |
 
 Tanıtım rütbesi vermek ve süreyi gerekçeyle uzatmak mevcut Ekonomi ucundan yapılır (`POST /api/admin/economy/grant`,
 `noble-1` … `noble-5`, gün), böylece satın almadaki zincir kuralları aynen geçer.

@@ -941,7 +941,11 @@ export type RoomDecor = {
   showing: RoomBackground;
   free: RoomDecorFree[];
   paid: { on: boolean; items: RoomDecorPaid[] };
-  custom: { on: boolean; price: number; days: number; until: string | null; url: string | null; changesLeft: number; removed: boolean };
+  /**
+   * `rank`: the term running is the Rütbe's (Özel oda arka planı: free while the owner's Rütbe gives it, ends with it);
+   * `rankRight`: that right for the owner (null for a Süper Yönetici). An older server sends neither.
+   */
+  custom: { on: boolean; price: number; days: number; until: string | null; url: string | null; changesLeft: number; removed: boolean; rank?: boolean; rankRight?: MediaRight | null };
   /**
    * `url`: the still cover. Dinamik oda kapağı (Rütbe; an older server sends none): the animated one kept and whether
    * it shows now, the owner's right (null for a Süper Yönetici) and the limits of what is made.
@@ -960,6 +964,8 @@ export const buyRoomBackground = (room: string, sku: string, price: number, days
 /** The owner's own picture (already uploaded, kind 'roombg'): a purchase outside a term (`charged`), a free change inside one. */
 export const setRoomCustomBackground = (room: string, url: string, price: number, ref: string) =>
   call<DecorAnswer & { user?: ServerUser; replay?: boolean; charged: boolean }>('POST', '/api/rooms/decor/custom', { room, url, price, ref, bgs: 2 });
+/** Özel oda arka planı (Rütbe): the owner's own picture (kind 'roombg') as the background for free while the right holds; no coins move. */
+export const setRoomRankBackground = (room: string, url: string) => call<DecorAnswer & { replay: boolean }>('POST', '/api/rooms/decor/custom/rank', { room, url, bgs: 2 });
 export const removeRoomCustomBackground = (room: string) => call<DecorAnswer>('POST', '/api/rooms/decor/custom/remove', { room, bgs: 2 });
 /** Oda Kapağı: an uploaded picture (kind 'roomcover') as the room's card picture; null takes it off. */
 export const setRoomCover = (room: string, url: string | null) => call<{ room: ServerRoom }>('POST', '/api/rooms/cover', { room, url }).then((r) => r.room);

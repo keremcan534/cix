@@ -214,6 +214,8 @@ export function parseRoomDecor(raw: unknown): RoomDecor {
       url: urlOf(custom.url),
       changesLeft: whole(custom.changesLeft, 0, 1000) ?? 0,
       removed: custom.removed === true,
+      rank: custom.rank === true,
+      rankRight: isRecord(custom.rankRight) ? parseMediaRight(custom.rankRight) : null,
     },
     cover: coverOf(raw.cover),
   };

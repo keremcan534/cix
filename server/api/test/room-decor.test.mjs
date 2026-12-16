@@ -153,7 +153,18 @@ describe('Oda Süslemesi', () => {
     await topUp(owner);
     await ok(call('POST', '/api/rooms/decor/pick', { room: id, pick: 'free', bgId: 'bg1' }, owner.session), 'ücretsiz');
     let d = await decorOf(id, owner);
-    assert.deepEqual(d.custom, { on: true, price: 5_000, days: 30, until: null, url: null, changesLeft: 10, removed: false });
+    // rank, rankRight: Özel oda arka planı (Rütbe; rank-room-background.test.mjs): a member without a Rütbe.
+    assert.deepEqual(d.custom, {
+      on: true,
+      price: 5_000,
+      days: 30,
+      until: null,
+      url: null,
+      changesLeft: 10,
+      removed: false,
+      rank: false,
+      rankRight: { status: 'rank_required', available: false, active: false, requiredRank: 4, requiredRankName: 'Markiz' },
+    });
 
     const first = file('roombg', owner);
     const ref = rnd(6);

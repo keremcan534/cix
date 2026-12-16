@@ -82,6 +82,8 @@ type Ctl = {
   /** Lets the person choose a picture, cut to the stage's shape; null when they backed out or it failed. */
   choose: (size: { width: number; height: number }) => Promise<PickedImage | null>;
   useCustom: (img: PickedImage, price: number, done: () => void) => void;
+  /** Özel oda arka planı (Rütbe): the picture as the background for free while the owner's Rütbe gives it. */
+  useRankCustom: (img: PickedImage, done: () => void) => void;
   removeCustom: () => void;
   setCover: (img: PickedImage | null) => void;
   /** Dinamik oda kapağı (Rütbe, a server room's owner): a video or GIF picked and made the animated cover, or taken off. */
@@ -203,6 +205,7 @@ export function useRoomLook(o: {
         ? // Inside a paid term the picture is only replaced: nothing to pay.
           !(daysLeft(view?.custom.until, Date.now()) === 0 && short(price)) && act('Özel oda süslemesi yükledi', async () => (await server.setCustomBackground(id, img, price)).decor, done)
         : demo('Özel oda süslemesi yükledi', `Oda süslemesi: özel görsel (${ROOM_BG_CUSTOM.days} gün)`, demoSetCustom(myRoom.decor, img.uri, Date.now()), done),
+    useRankCustom: (img, done) => o.real && act('Rütbe ile özel oda arka planı koydu', () => server.setRankBackground(id, img), done),
     removeCustom: () => (o.real ? act('Özel oda süslemesini kaldırdı', () => server.removeCustomBackground(id)) : demo('Özel oda süslemesini kaldırdı', '', demoRemoveCustom(myRoom.decor))),
     setCover: (img) => {
       const what = img ? 'Oda kapağını değiştirdi' : 'Oda kapağını kaldırdı';
@@ -517,6 +520,16 @@ function CustomTab({ view, ctl, now, draft, setDraft }: { view: RoomDecor; ctl: 
       { text: 'Öde ve kullan', onPress: go },
     ]);
   };
+  // Özel oda arka planı (Rütbe): outside a term, the owner's Rütbe may give the picture for free.
+  const r = c.rankRight;
+  const byRank = !term && !!r && r.active;
+  const useRank = () => {
+    if (!draft) return;
+    showAlert('Rütbenle özel arka plan', `Bu görsel ücretsiz olarak odanın arka planı olur; rütben sürdükçe (en çok ${c.days} gün) kalır, rütben bitince ya da durunca kalkar. Süre içinde ücretsiz değiştirebilir veya kaldırabilirsin. Kurallara aykırı görseller kaldırılır.`, [
+      { text: 'Vazgeç', style: 'cancel' },
+      { text: 'Kullan', onPress: () => ctl.useRankCustom(draft, () => setDraft(null)) },
+    ]);
+  };
   const remove = () =>
     showAlert('Görseli kaldır', `Görselin silinir ve oda ücretsiz süslemesine döner. Süren ${left} gün daha geçerli: bu sürede yeni görseli ücretsiz yüklersin.`, [
       { text: 'Vazgeç', style: 'cancel' },
@@ -545,19 +558,22 @@ function CustomTab({ view, ctl, now, draft, setDraft }: { view: RoomDecor; ctl: 
             Görsel {fmt(ROOM_BG_SIZE.width)} × {fmt(ROOM_BG_SIZE.height)} piksele (dikey) kırpılır.
           </Text>
           {term && view.owner && <Text style={s.dim}>Bugün {c.changesLeft} kez daha değiştirebilirsin.</Text>}
+          {term && c.rank && <Text style={s.dim}>Rütbenle ücretsiz; rütben bitince kalkar.</Text>}
+          {!term && view.owner && r && r.status !== 'soon' && <Text style={s.dim}>{byRank ? 'Rütben bunu ücretsiz veriyor.' : `Rütbeyle ücretsiz: ${lockText(r, null)}`}</Text>}
         </View>
       </View>
       {c.removed && <Notice danger text="Önceki görselin kurallara aykırı bulunduğu için kaldırıldı ve süslemenin süresi bitti. Kaldırılan süsleme için iade yapılmaz." />}
       {!c.on && !term && <Notice text="Özel süsleme şu an satışta değil." />}
       {draft ? (
         <>
-          <Btn primary disabled={ctl.busy} title={term ? 'Bu görseli kullan (ücretsiz)' : `Bu görseli kullan · ${fmt(c.price)} jeton`} onPress={use} />
+          {byRank && <Btn primary disabled={ctl.busy} title="Rütbenle ücretsiz kullan" onPress={useRank} />}
+          {(term || c.on) && <Btn primary={!byRank} disabled={ctl.busy} title={term ? 'Bu görseli kullan (ücretsiz)' : `Bu görseli kullan · ${fmt(c.price)} jeton`} onPress={use} />}
           <Btn disabled={ctl.busy} title="Başka görsel seç" onPress={choose} />
           <Btn disabled={ctl.busy} title="Vazgeç" onPress={() => setDraft(null)} />
         </>
       ) : (
         <>
-          {view.owner && (term || c.on) && <Btn primary disabled={ctl.busy || (term && c.changesLeft === 0)} title={term ? (c.url ? 'Görseli değiştir (ücretsiz)' : 'Görsel seç (ücretsiz)') : 'Görsel seç'} onPress={choose} />}
+          {view.owner && (term || c.on || byRank) && <Btn primary disabled={ctl.busy || (term && c.changesLeft === 0)} title={term ? (c.url ? 'Görseli değiştir (ücretsiz)' : 'Görsel seç (ücretsiz)') : 'Görsel seç'} onPress={choose} />}
           {view.canEdit && term && !!c.url && !showing && <Btn disabled={ctl.busy} title="Odada kullan" onPress={() => ctl.pickOwned('custom')} />}
           {view.owner && term && !!c.url && <Btn danger disabled={ctl.busy} title="Görseli kaldır" onPress={remove} />}
           {!view.owner && <Text style={s.small}>Özel görseli yalnızca oda sahibi satın alır, yükler ve kaldırır.</Text>}

@@ -40,6 +40,11 @@ export async function setCustomBackground(room: string, img: PickedImage, price:
   return { decor: took(r), charged: r.charged };
 }
 
+/** Özel oda arka planı (Rütbe): my picture as the background for free while my Rütbe gives it (no coins move). */
+export async function setRankBackground(room: string, img: PickedImage) {
+  return took(await api.setRoomRankBackground(room, await putPhoto('roombg', img)));
+}
+
 export const removeCustomBackground = async (room: string) => took(await api.removeRoomCustomBackground(room));
 
 /** Oda Kapağı: the picture (already cut to the lists' square) uploaded and put on the room's card; null takes it

@@ -21,12 +21,16 @@ import { makeAnimated } from './anim-media.mjs';
 import { HttpError, auth, clientIp, db, env, limit, readJson } from './core.mjs';
 import { announceLook } from './economy.mjs';
 import { announceRoom } from './live.mjs';
+import { live } from './live-settings.mjs';
 import { keyOf, removeFiles } from './media.mjs';
 import { PRIVILEGE } from './rank-privilege-rules.mjs';
 import { membershipOf, onRankRightsChanged, privilegeOf, registerAssignments, ruleFor, validatePrivilegeAccess } from './rank-privileges.mjs';
 
 const AVATAR = 'RANK_ANIMATED_AVATAR';
 export const COVER = 'RANK_DYNAMIC_ROOM_COVER';
+export const BACKGROUND = 'RANK_CUSTOM_ROOM_BACKGROUND';
+/** A Rütbe background's term is marked by its server-made ref (a client's ref can't hold ':'). */
+export const RANK_REF = 'rank:';
 const roomName = (id) => `oda-${id}`;
 
 /** The animated photo's limits now (the matrix's params: seconds, kilobytes, pixels). */
@@ -46,6 +50,11 @@ export const coverLimits = () => {
 /** Open rooms of theirs showing an animated cover now. */
 export const coverCount = async (q, uid) =>
   Number((await q.query('SELECT count(*) AS n FROM rooms WHERE owner = $1 AND cover_anim_url IS NOT NULL AND cover_anim_until > now() AND closed_at IS NULL', [uid])).rows[0].n);
+/** Their Rütbe background running now (one at most: the decoration is the owner's, for their open room). */
+export const backgroundCount = async (q, uid) =>
+  Number(
+    (await q.query("SELECT count(*) AS n FROM room_decor WHERE owner = $1 AND starts_with(custom_ref, 'rank:') AND custom_url IS NOT NULL AND custom_until > now()", [uid])).rows[0].n,
+  );
 /** The counts the engine reads (rank-privileges.mjs ASSIGNMENTS) and its "rights changed" hook. Not at load: the modules import each other, and the
  *  engine's map exists only once it has loaded, which is before any of this module's microtasks run. */
 let registered = false;
@@ -53,6 +62,7 @@ const registerCounts = () => {
   if (registered) return;
   registered = true;
   registerAssignments(COVER, coverCount);
+  registerAssignments(BACKGROUND, backgroundCount);
   onRankRightsChanged(recheckRankMedia);
 };
 queueMicrotask(registerCounts);
@@ -96,6 +106,22 @@ export async function recheckRankMedia(uid) {
       if (u.rowCount) announceRoom(roomName(r.id));
     }
   }
+
+  // A Rütbe background: its term follows the Rütbe's end (never past the normal term from when it was set); the right
+  // gone (ended, suspended, closed by staff) ends the term now, and its picture leaves with room-decor.mjs sweepDecor.
+  if ((await db.query("SELECT 1 FROM room_decor WHERE owner = $1 AND starts_with(custom_ref, 'rank:') AND custom_until > now()", [uid])).rowCount) {
+    const v = await privilegeOf(db, uid, BACKGROUND);
+    const keep = v.available && v.status !== 'off' && until;
+    const r = keep
+      ? await db.query(
+          `UPDATE room_decor SET custom_until = least($2::timestamptz, custom_paid_at + make_interval(days => $3::int)), updated_at = now()
+            WHERE owner = $1 AND starts_with(custom_ref, 'rank:') AND custom_until > now()
+              AND custom_until IS DISTINCT FROM least($2::timestamptz, custom_paid_at + make_interval(days => $3::int)) RETURNING 1`,
+          [uid, until, live().roomBgCustomDays],
+        )
+      : await db.query("UPDATE room_decor SET custom_until = now(), updated_at = now() WHERE owner = $1 AND starts_with(custom_ref, 'rank:') AND custom_until > now() RETURNING 1", [uid]);
+    if (r.rowCount) for (const x of (await db.query('SELECT id FROM rooms WHERE owner = $1 AND closed_at IS NULL', [uid])).rows) announceRoom(roomName(x.id));
+  }
 }
 
 /** Everyone who has one of them, looked at again (a renewal moves the end; staff may have changed the matrix). */
@@ -103,6 +129,7 @@ export async function sweepRankMedia() {
   const r = await db.query(
     `SELECT id FROM users WHERE avatar_anim_url IS NOT NULL
      UNION SELECT owner FROM rooms WHERE cover_anim_url IS NOT NULL AND closed_at IS NULL
+     UNION SELECT owner FROM room_decor WHERE starts_with(custom_ref, 'rank:') AND custom_until > now()
      LIMIT 20000`,
   );
   for (const { id } of r.rows) await recheckRankMedia(id).catch((e) => console.error('rank media', String(e?.message ?? e).slice(0, 200)));

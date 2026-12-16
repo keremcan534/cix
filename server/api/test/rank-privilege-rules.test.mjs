@@ -65,6 +65,7 @@ describe('Rütbe ayrıcalıkları: başlangıç matrisi (şartname §4)', () => 
       'RANK_BADGE',
       'RANK_CHAT_BUBBLE',
       'RANK_CHAT_THEME',
+      'RANK_CUSTOM_ROOM_BACKGROUND',
       'RANK_DYNAMIC_ROOM_COVER',
       'RANK_ENTRY_EFFECT',
       'RANK_MEMBER_LIST',

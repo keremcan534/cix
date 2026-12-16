@@ -60,4 +60,12 @@ describe('Rütbe görselleri', () => {
     const bad = parseRoomDecor({ ...base, cover: { url: null, animUrl: 7, animShown: true, right: 'x' } });
     assert.deepEqual([bad.cover.animUrl, bad.cover.animShown, bad.cover.right], [null, false, null]);
   });
+
+  test('rütbeyle özel arka plan: süre rütbeden mi, sahibin hakkı; eski sunucuda yok', () => {
+    const base = { level: 3, canEdit: true, owner: true, free: [], paid: { on: true, items: [] }, cover: { url: null } };
+    const d = parseRoomDecor({ ...base, custom: { on: true, price: 5000, days: 30, until: '2027-01-01T00:00:00.000Z', url: 'https://x.example/b.png', rank: true, rankRight: { status: 'quota_exhausted', available: true, requiredRank: 4 } } });
+    assert.deepEqual([d.custom.rank, d.custom.rankRight?.status, d.custom.rankRight?.requiredRank], [true, 'quota_exhausted', 4]);
+    const old = parseRoomDecor({ ...base, custom: { on: true, price: 5000, days: 30 } });
+    assert.deepEqual([old.custom.rank, old.custom.rankRight], [false, null]);
+  });
 });
