@@ -9,7 +9,7 @@
 # that. lk's latest release needs portaudio; v2.4.0 does not.
 set -euo pipefail
 OUT=$(mkdir -p "${1:-./tools}" && cd "${1:-./tools}" && pwd)
-SERVER=v1.9.1
+SERVER=v1.9.11
 LK=v2.4.0
 export GOBIN="$OUT" GOFLAGS=-mod=mod
 
