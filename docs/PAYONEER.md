@@ -43,42 +43,45 @@ referansı ikinci kez kabul etmez. İki yetkili aynı anda bassa da Payoneer'e t
 
 ### Deneme (sandbox)
 
-Payoneer'in deneme ortamı (`PAYONEER_ENV=sandbox`) **yalnız test jetonlu sunucuda** çalışır. Bugünkü sunucu böyledir.
-Burada test jetonundan gelen talep başlatılamaz, ama **Payoneer ile gönder** denenebilir. Payoneer'in "ödendi" demesi
-yalnız kaydedilir; talep ödenmiş sayılmaz. Denemeden sonra **Reddet** ile elmaslar geri verilir. Ajans ödemeleri test
-sunucusunda hiç ödenmediği için denenemez.
+Canlı sunucu gerçek paralıdır: test jetonu kapalıdır (`ALLOW_TEST_TOPUP=0`). Payoneer'in deneme anahtarları
+(`PAYONEER_ENV=sandbox`) yalnız test jetonlu bir sunucuda çalışır, canlı sunucu onları kabul etmez ve Payoneer kapalı
+kalır. Bu yüzden deneme, sunucuda **geçici ve kapalı bir test kopyasında** yapılır (16 Aralık'taki Stripe denemesi
+gibi). Kopyayı deneme anahtarları gelince biz kurarız; deneme bitince kaldırılır. Canlı sunucuya ve verisine dokunmaz.
 
-Gerçek anahtarlar (`PAYONEER_ENV=live`) yalnız gerçek paralı sunucuda çalışır. Test jetonlu sunucuda Payoneer seçeneği
-görünmez.
+Test kopyasında test jetonundan gelen talep başlatılamaz, ama **Payoneer ile gönder** denenebilir. Payoneer'in "ödendi"
+demesi yalnız kaydedilir; talep ödenmiş sayılmaz. Denemeden sonra **Reddet** ile elmaslar geri verilir. Ajans ödemeleri
+test jetonlu sunucuda hiç ödenmediği için orada denenemez.
+
+Gerçek anahtarlar (`PAYONEER_ENV=live`) yalnız gerçek paralı sunucuda çalışır; canlı sunucu böyledir. Test jetonlu
+sunucuda gerçek anahtarlarla Payoneer seçeneği görünmez.
 
 ## Sizin yapacaklarınız
 
-1. **Payoneer'den Mass Payout ve API erişimi isteyin.** Payoneer'deki hesap manager'ınıza ya da Payoneer destek ekibine
+1. **Payoneer'den Mass Payout ve API erişimi isteyin.** Payoneer'deki hesap yöneticinize ya da Payoneer destek ekibine
    yazın: "Mass Payout programı ve API erişimi (client id, client secret, program id), önce sandbox." Payoneer bunları
    e-postayla verir. İki kişili onayı (dual approval) Payoneer tarafında da istiyorsanız aynı yazıda isteyin.
-2. **GitHub sırları** (`keremcan534/cix` › Settings › Secrets and variables › Actions › New repository secret). Önce
-   deneme anahtarlarını girin:
+2. **Deneme (sandbox).** Deneme anahtarları gelince bize haber verin. Sunucuda geçici, kapalı bir test kopyası kurarız.
+   Anahtarları o kopyanın ayar dosyasına siz girersiniz; yerini biz gösteririz. **Deneme anahtarlarını GitHub sırlarına
+   girmeyin:** oraya giren anahtar canlı sunucuya gider, canlı sunucu deneme anahtarını kabul etmez. Test kopyasında
+   bir yayıncı hesabı Payoneer'in deneme sayfasında bağlanır, elmas ister, panelden **Payoneer ile gönder** ›
+   **Durumu yenile** denenir, sonra **Reddet**. Sonucu size yazarız.
+3. **Gerçek anahtarlar** (deneme bittikten sonra). `keremcan534/cix` › Settings › Secrets and variables › Actions ›
+   New repository secret:
 
    | Sır | Ne yazılır |
    | --- | --- |
-   | `PAYONEER_ENV` | `sandbox` (deneme). Gerçek parada `live`. |
-   | `PAYONEER_PROGRAM_ID` | Payoneer'in verdiği program numarası |
-   | `PAYONEER_CLIENT_ID` | API client id |
-   | `PAYONEER_CLIENT_SECRET` | API client secret |
+   | `PAYONEER_ENV` | `live` |
+   | `PAYONEER_PROGRAM_ID` | Payoneer'in verdiği gerçek program numarası |
+   | `PAYONEER_CLIENT_ID` | Gerçek API client id |
+   | `PAYONEER_CLIENT_SECRET` | Gerçek API client secret |
 
-   Sonraki birleştirmede kurulum bunları sunucuya yazar. Anahtarları kimseye ve sohbete yazmayın.
-3. **Bildirim adresi.** Panel › Jeton ve ödemeler › Para çıkışı › **Payoneer** sayfasında "Bildirim adresi" görünür
-   (kurulum adresin anahtarını kendisi üretir). Bu adresi Payoneer Admin Console › Settings › bildirim (IPCN /
+   Sonraki birleştirmede kurulum bunları canlı sunucuya yazar. Anahtarları kimseye ve sohbete yazmayın.
+4. **Bildirim adresi.** Panel › Jeton ve ödemeler › Para çıkışı › **Payoneer** sayfasında "Bildirim adresi" görünür
+   (kurulum adresin anahtarını kendisi üretir). Bu adresi gerçek Payoneer Admin Console › Settings › bildirim (IPCN /
    webhook) adresine yapıştırın. Bildirim gelmese de sistem çalışır, yalnız birkaç dakika geç görür.
-4. **Açın.** Panel › Jeton ve ödemeler › Para çıkışı › **Payoneer açık / kapalı** › 1. Bu kritik bir ayardır: çift onay
-   açıksa ikinci bir yönetici de onaylar.
-5. **Deneyin** (test sunucusunda, deneme anahtarlarıyla). Yeni APK'li bir telefonda Para Çek › Payoneer › bağlayın
-   (Payoneer'in deneme sayfasında kayıt olun). Elmas isteyin. Panelde **Payoneer ile gönder** › **Durumu yenile**.
-   Sonra **Reddet**.
-6. **Gerçek paraya geçiş.** Sunucu gerçek paraya geçtikten sonra (test jetonu kapalı):
-   - GitHub sırlarına gerçek anahtarları ve `PAYONEER_ENV=live` yazın.
-   - Payoneer program bakiyesine para yükleyin. Bakiye, panelin Payoneer sayfasında görünür.
-   - Gerçek Admin Console'a bildirim adresini yeniden yapıştırın.
+5. **Program bakiyesi.** Payoneer program bakiyesine para yükleyin. Bakiye, panelin Payoneer sayfasında görünür.
+6. **Açın.** Panel › Jeton ve ödemeler › Para çıkışı › **Payoneer açık / kapalı** › 1. Bu kritik bir ayardır: çift onay
+   açıksa ikinci bir yönetici de onaylar. Yayıncılar Payoneer'i yalnız yeni APK'de görür (aşağıda).
 
 Payoneer sunucunun IP adresini isterse: `130.61.230.94`.
 
