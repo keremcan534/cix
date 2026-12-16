@@ -1179,7 +1179,8 @@ const autoEntries = () => {
       help: 'SimilarClub Sistem sohbetine (eski uygulamada Similar Ekibi) gitmeyecek bildirim türleri. Para ve ödül işlemleri bildirimden bağımsız yapılır.',
       type: 'set',
       bounds: cats,
-      parse: (v) => setOf(v, cats, 'Kapalı bildirimler'),
+      // A list saved before a category was retired ('pk', 17 Dec 2026) still reads: the retired one drops out.
+      parse: (v, ctx = {}) => setOf(ctx.stored && Array.isArray(v) ? v.filter((c) => NOTICE_CATEGORIES.includes(c)) : v, cats, 'Kapalı bildirimler'),
       big: () => false,
       impact(before, after) {
         const off = added(before, after);

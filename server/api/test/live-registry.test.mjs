@@ -3,10 +3,11 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { EXCHANGE, GIFTS, PACKS, SHOP, WITHDRAW, exchangeCoins } from '../catalog.mjs';
-import { DEFAULT_OPENERS, DEFAULT_QUICK, DEFAULT_TEMPLATES } from '../auto-chat-rules.mjs';
+import { DEFAULT_OPENERS, DEFAULT_QUICK, DEFAULT_TEMPLATES, NOTICE_CATEGORIES, NOTICE_LABEL } from '../auto-chat-rules.mjs';
 import { HOST_BONUS_TIERS } from '../host-bonus-rules.mjs';
 import { DEFAULT_BODY as BIRTHDAY_BODY, DEFAULT_TITLE as BIRTHDAY_TITLE } from '../birthday-rules.mjs';
 import {
@@ -1318,7 +1319,17 @@ describe('Otomatik mesaj', () => {
     refused(() => validate('auto_quick_pool', '\n \n'), /en az bir satır/);
     refused(() => validate('auto_templates_default', Array.from({ length: 11 }, (_, i) => `Şablon ${i}`).join('\n')), /en çok 10 satır/);
     refused(() => validate('auto_opener_pool', 'x'.repeat(301)), /300 karakter/);
-    assert.deepEqual(validate('system_notices_off', ['bonus', 'pk']), ['pk', 'bonus']);
+    assert.deepEqual(validate('system_notices_off', ['bonus', 'rocket']), ['rocket', 'bonus']);
+    // PK sonucu was retired (17 Dec 2026): it can't be picked any more, and a list saved with it still reads.
+    refused(() => validate('system_notices_off', ['bonus', 'pk']), /bilinmeyen/);
+    assert.deepEqual(validate('system_notices_off', ['pk', 'bonus'], { stored: true }), ['bonus']);
+    assert.equal(validate('system_notices_off', ['pk'], { stored: true }), null);
+    assert.deepEqual([...snapshotOf([{ key: 'system_notices_off', value: ['pk', 'bonus'] }]).systemNoticesOff], ['bonus']);
+    // …and nothing sends one: the PK's result is shown only in its room (owner, 17 Dec 2026).
+    assert.equal(NOTICE_CATEGORIES.includes('pk'), false);
+    assert.equal(NOTICE_LABEL.pk, undefined);
+    const notices = readFileSync(path.join(import.meta.dirname, '..', 'system-notices.mjs'), 'utf8');
+    assert.doesNotMatch(notices, /category: 'pk'|sweepPkNotices|'pk'/);
     refused(() => validate('system_notices_off', ['nope']), /bilinmeyen/);
     const s = snapshotOf([{ key: 'auto_chat_off', value: ['quick'] }, { key: 'reply_minutes', value: 0 }]);
     assert.deepEqual([s.autoChatOff.has('quick'), s.replyMinutes, s.autoDaily, s.systemNoticesOff.size], [true, 0, 10, 0]);
