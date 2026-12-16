@@ -220,6 +220,12 @@ export function LiveSync() {
         void endedElsewhere().finally(signedOutElsewhere);
         return;
       }
+      // Coins or diamonds taken back (a store refund, a reversed load; server live-line.mjs lineWallet): the balance is
+      // read again at once, nothing else.
+      if (e.type === 'wallet') {
+        void refreshWallet().catch(() => {});
+        return;
+      }
       // A global gift of my country (lib/live/global-gift): a banner and a chat line, nothing to read again.
       if (takeGlobalGiftEvent(e)) return;
       // A big win or a rocket launch somewhere (lib/live/win-news): a banner, nothing to read again.

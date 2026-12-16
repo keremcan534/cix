@@ -37,6 +37,7 @@ import { HttpError, UUID, auth, blockedBetween, clientIp, db, limit, liveBan, mo
 import { packsSetUp } from './catalog.mjs';
 import { live } from './live-settings.mjs';
 import { notify } from './push.mjs';
+import { lineWallet } from './live-line.mjs';
 import { creditCoins } from './wallet.mjs';
 
 /** How long after sign-up a code may be entered. */
@@ -325,6 +326,8 @@ export const referralRoutes = {
         if (lots.length) await c.query('UPDATE coin_lots SET remaining = 0 WHERE id = ANY($1::bigint[])', [lots.map((l) => l.id)]);
         // detail.lots, as on every coin row (wallet.mjs): the invite lots the coins left (money-check.mjs `moved`).
         const used = lots.map((l) => ({ lot: Number(l.id), channel: l.channel, amount: Number(l.remaining) }));
+        // Their phone reads its balance again once this commits (live-line.mjs).
+        if (take > 0) lineWallet(c, [uid]);
         if (take > 0) await move(c, uid, 'coin', -take, 'Davet ödülü geri alındı', ref(`revoke-${role}`, invitee), null, { channel: lots.every((l) => l.channel === 'odul') ? 'odul' : 'davet', actor: a.id, detail: { reward: 'invite', role, revoked: true, lots: used } });
         back[role] = take;
       }

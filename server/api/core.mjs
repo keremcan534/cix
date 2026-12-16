@@ -222,16 +222,35 @@ export class JsonParts {
   }
 }
 
+/** Work queued by afterCommit, per connection inside tx: run once COMMIT returns, dropped on ROLLBACK. */
+const commitHooks = new WeakMap();
+/**
+ * Runs `fn` once the transaction on `c` has committed (tx), never if it rolls back: telling a phone of a change only
+ * when the change is on record (live-line.mjs lineWallet). Outside tx (no transaction of ours on `c`) it runs at once,
+ * after the current call. `fn` may be async; its failure is only logged.
+ */
+export function afterCommit(c, fn) {
+  const run = () => Promise.resolve().then(fn).catch((e) => console.error('after commit', e?.message ?? e));
+  const hooks = commitHooks.get(c);
+  if (hooks) hooks.push(run);
+  else queueMicrotask(run);
+}
+
 export async function tx(fn) {
   const c = await db.connect();
   // A connection whose ROLLBACK failed (lost, or left in a broken state) is thrown away, not given to the next request.
   let broken;
+  const hooks = [];
+  commitHooks.set(c, hooks);
   try {
     await c.query('BEGIN');
     const out = await fn(c);
     await c.query('COMMIT');
+    commitHooks.delete(c);
+    for (const run of hooks) run();
     return out;
   } catch (e) {
+    commitHooks.delete(c);
     // The request's own error is what it answers, not a failed ROLLBACK's on a connection already lost.
     await c.query('ROLLBACK').catch((r) => (broken = r));
     // Work that must stay although the transaction is undone (a refusal on record, agency-lib refusal), done on

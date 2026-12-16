@@ -24,6 +24,7 @@ import { HttpError, PLAN_PER_CALL, ageOf, db, env, liveBan, ownUrl, tx } from '.
 import { PLAY_MONEY, TEST_DAILY, creditCoins, paidCoins, playCoinsToday, spendCoins } from './wallet.mjs';
 import { addVipPoints } from './vip-month.mjs';
 import { refundPurchase } from './jeton.mjs';
+import { lineWallet } from './live-line.mjs';
 import { idVerified } from './verify.mjs';
 import { CUSTOM_CODE, IDEM, OPEN, RuleError, applyChange, customMax, customOpen, customQuote, daysSince, money, newOrderNo, riskOf, settingsOf } from './web-store-rules.mjs';
 import { normalizeEvent } from './payments/provider.mjs';
@@ -817,6 +818,8 @@ export async function runAction(a, actor) {
       if (!review || Number(review.order_id) !== Number(x.id)) throw refuse(409, 'no_review', 'İnceleme kaydı bu siparişe ait değil');
       const have = await paidCoins(c, x.user_id);
       const take = Math.min(Number(a.amount), left, have);
+      // The buyer's phone reads its balance again once this commits (live-line.mjs).
+      if (take > 0) lineWallet(c, [x.user_id]);
       if (take > 0)
         await spendCoins(c, x.user_id, take, 'Satın alma düzeltmesi: harcanmış jeton geri alındı', `web-recover:${a.id}`, null, {
           actor,

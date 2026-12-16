@@ -126,6 +126,10 @@ Sahiplerin kararı: paketler 100.000 jetona kadar; üstü için kişi istediği 
 - **İade ve ters ibraz (chargeback).** Jetonlar Google Play iadesi gibi geri alınır: harcanmamış jeton nerede olursa,
   hâlâ kilitli hediye elması, ajans komisyonu. Geri alınamayan (harcanmış jeton, kilidi açılmış elmas) **incelemeye**
   düşer; personel iki kişiyle bakiyeden geri alabilir. Ters ibraz geçmişi olan hesap yeni sipariş açamaz (risk +100).
+  İade kaydedilir kaydedilmez açık uygulamalar bakiyeyi yeniden okur (canlı hat `wallet`, `live-line.mjs lineWallet`;
+  önce ~1 dk'lık yoklamayı bekliyordu) ve jetonu alınan her hesaba bir kez SimilarClub Sistem bildirimi gider
+  ("İade: 1.000 jeton hesabından geri alındı", kategori `refund`, kasa sesi yok: `refund-notice.mjs`). Google Play
+  iadesi, yönetici iadesi, yükleme/üretim geri alma ve davet ödülü geri alma da aynı hat olayını gönderir.
 - **Test parası gerçek paraya karışmaz.** Test sağlayıcısının jetonu `test` kanalındadır; test sunucusunda gerçek
   ödeme, gerçek sunucuda test sağlayıcısı çalışmaz.
 
