@@ -73,6 +73,19 @@ export function artFit(art: FrameArtSize, size: number, maxScale: number) {
   return { frame, avatar: frame * 2 * art.hole * TUCK };
 }
 
+/**
+ * How far a frame picture drawn off a seat (ArtFrame with `maxScale`, artFit) reaches past the face's box, breathing
+ * included: px above (a crown) and below (hanging gems, an animal's head at the bottom). A medal or a crown put on
+ * the face keeps outside it, so it never covers the frame's ornament (owners, 16 Dec 2026: the podium's place medal
+ * covered the face at the bottom of a frame).
+ */
+export function artOverhang(art: FrameArtSize, size: number, maxScale: number): { above: number; below: number } {
+  const { frame } = artFit(art, size, maxScale);
+  // `reach` is measured from the hole's centre, which ArtFrame puts on the face's centre.
+  const past = (r: number) => Math.max(0, Math.ceil(frame * r * ART_BREATHE - size / 2));
+  return { above: past(art.reach.top), below: past(art.reach.bottom) };
+}
+
 /** How much of the photo's radius a frame's ring may cover on a seat (rule steps 2 and 3). */
 export const RING_OVER = 0.3;
 /** The smallest photo under a frame on a seat, as a share of the face (rule step 3); smaller would need a cut. */

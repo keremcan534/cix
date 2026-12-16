@@ -17,7 +17,7 @@ import { levelHref, type LevelKind } from '@/lib/level-link';
 import { router, type Href } from 'expo-router';
 import { pressHaptic, tapHaptic } from '@/lib/haptics';
 import { ArtFrame, frameArtOf } from '@/components/fx/frame-art';
-import type { SeatRoom } from '@/lib/seat-cell';
+import { artOverhang, type SeatRoom } from '@/lib/seat-cell';
 import { smallPhoto } from '@/lib/small-photo';
 import { useSettings } from '@/store';
 import { fonts, inMyTone, makeStyles, useTheme } from '@/theme';
@@ -290,6 +290,19 @@ function FaceImage({ uri, size, style }: { uri?: string; size: number; style: ob
   const img = useImageRetry(uri);
   if (uri && img.show) return <FadeImage key={img.key} source={{ uri: smallPhoto(uri, size, PixelRatio.get()) }} style={style} onError={img.onError} />;
   return <NoFace size={size} style={style} />;
+}
+
+/**
+ * How far FramedAvatar's frame reaches past the face's box (px above and below) off a seat, with `artScale` as given
+ * to it: a picture frame's crown or hanging ornament, the "crown" look's floating crown (components/fx/frames: up to
+ * 0.3 of the face above it, 0.05 more while it bobs). A gradient ring and its VIP badge stay within the box. A medal
+ * or a crown laid on the face goes outside this, so it never covers the frame's ornament.
+ */
+export function framedOverhang(frameId: string | undefined, size: number, artScale = 1.8): { above: number; below: number } {
+  const art = frameArtOf(frameId);
+  if (art) return artOverhang(art, size, artScale);
+  if (cosmeticById(frameId)?.fx === 'crown') return { above: Math.ceil(size * 0.35), below: 0 };
+  return { above: 0, below: 0 };
 }
 
 /** Avatar with the nobility (VIP) frame color, if any. */
