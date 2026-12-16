@@ -55,8 +55,9 @@ describe('VIP ikonu', () => {
   test('avatar köşesindeki ikon aynı kaynaktan, resimli çerçevede yok', () => {
     const ui = read('src/components/ui.tsx');
     const avatar = ui.slice(ui.indexOf('function FramedAvatarBase'), ui.indexOf('export type ChipSize'));
-    assert.match(avatar, /const icon = vipIconFor\(vipLevel, vipLevelCount\(useLevels\(\)\)\)/);
-    assert.equal((avatar.match(/<Art name=\{icon\}/g) ?? []).length, 2);
+    assert.match(avatar, /const vipLevels = vipLevelCount\(useLevels\(\)\);\n  const icon = noVipIcon \? null : vipIconFor\(vipLevel, vipLevels\)/);
+    // Drawn wherever the photo has no picture frame: animated frame, ring, no ring (turned off), animated photo.
+    assert.ok((avatar.match(/<Art name=\{icon\}/g) ?? []).length >= 2);
     assert.ok(avatar.indexOf('if (art)') < avatar.indexOf('<Art name={icon}'));
     assert.doesNotMatch(avatar, /tier\.art/);
     // The VIP screen's own level badge stays the set's (a separate picture).

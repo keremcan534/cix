@@ -327,7 +327,8 @@ function FramedAvatarBase({ uri, size = 44, vipLevel = 0, frameId, online, artSc
   const { colors } = useTheme();
   const tier = vipTier(vipLevel);
   // VIP ikonu (a VIP right): the level's icon, only for the VIP levels there are; the icon and the ring each as they chose.
-  const icon = noVipIcon ? null : vipIconFor(vipLevel, vipLevelCount(useLevels()));
+  const vipLevels = vipLevelCount(useLevels());
+  const icon = noVipIcon ? null : vipIconFor(vipLevel, vipLevels);
   const ring = noVipFrame ? null : tier;
   const frame = cosmeticById(frameId);
   const art = frameArtOf(frameId);

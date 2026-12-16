@@ -5,6 +5,7 @@
 import * as ImagePicker from 'expo-image-picker';
 
 import * as api from '@/lib/api';
+import { openLocal, sendFile, type LocalFile, type Sent } from '@/lib/file-upload';
 import { focusStore } from '@/lib/live/focus-store';
 import { loadLooks } from '@/lib/live/looks';
 import { liveMode, myServerId } from '@/lib/live';
@@ -26,23 +27,28 @@ export async function pickMovingSource(limits: MediaLimits): Promise<PickedSourc
 
 /** The picked file put in the storage as it is (kind 'animsrc'); resolves with its address. Throws a sentence. */
 export async function putMovingSource(src: PickedSource): Promise<string> {
-  let file: { data: ArrayBuffer; type: string };
+  // Through lib/file-upload: on a phone the file is streamed from disk, never held in memory (Play OOM, Dec 2026).
+  let file: LocalFile;
   try {
-    file = await api.readFile(src.uri);
+    file = await openLocal(src.uri);
   } catch {
     throw new Error('Dosya okunamadı. Başka bir video ya da GIF seç.');
   }
-  const type = sourceType(src.uri, src.mimeType ?? file.type);
-  if (!type) throw new Error('Bu dosya kullanılamaz. Kısa bir video (MP4, MOV) ya da GIF seç.');
-  const target = await api.uploadUrl('animsrc', type, file.data.byteLength);
-  let res: Response;
   try {
-    res = await fetch(target.uploadUrl, { method: target.method ?? 'PUT', headers: target.headers, body: file.data });
-  } catch {
-    throw new Error('Dosya yüklenemedi. İnternetini kontrol edip tekrar dene.');
+    const type = sourceType(src.uri, src.mimeType ?? file.type);
+    if (!type) throw new Error('Bu dosya kullanılamaz. Kısa bir video (MP4, MOV) ya da GIF seç.');
+    const target = await api.uploadUrl('animsrc', type, file.size);
+    let res: Sent;
+    try {
+      res = await sendFile(file, target);
+    } catch {
+      throw new Error('Dosya yüklenemedi. İnternetini kontrol edip tekrar dene.');
+    }
+    if (!res.ok) throw new Error(`Dosya yüklenemedi (${res.refusal}). Tekrar dene.`);
+    return target.publicUrl;
+  } finally {
+    await file.release();
   }
-  if (!res.ok) throw new Error(`Dosya yüklenemedi (${await api.storageRefusal(res)}). Tekrar dene.`);
-  return target.publicUrl;
 }
 
 const mine = focusStore(async () => parseAnimatedAvatar(await api.animatedAvatar()));
