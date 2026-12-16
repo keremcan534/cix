@@ -25,6 +25,9 @@ const KEY = String(env.STRIPE_SECRET_KEY ?? '').trim();
 const WEBHOOK_SECRET = String(env.STRIPE_WEBHOOK_SECRET ?? '').trim();
 const API = String(env.STRIPE_API_BASE || 'https://api.stripe.com').replace(/\/+$/, '');
 const MODE = /^(?:sk|rk)[a-z]*_(live|test)_[A-Za-z0-9]{8,}$/.exec(KEY)?.[1] ?? null;
+// The API version every call asks for, so an account's own default (newer or older) can't change what we send or
+// read. 2026-11-18.endive: the version this code was tried on end to end against Stripe's test mode (16 Dec 2026).
+export const STRIPE_VERSION = '2026-11-18.endive';
 // Stripe: a Checkout Session lives 30 minutes to 24 hours.
 const MIN_SESSION_S = 31 * 60;
 const MAX_SESSION_S = 23 * 60 * 60;
@@ -49,6 +52,7 @@ async function stripe(method, path, params, { idempotencyKey } = {}) {
     method,
     headers: {
       authorization: `Bearer ${KEY}`,
+      'stripe-version': STRIPE_VERSION,
       ...(body !== undefined && { 'content-type': 'application/x-www-form-urlencoded' }),
       ...(idempotencyKey && { 'idempotency-key': idempotencyKey }),
     },
@@ -192,6 +196,9 @@ export const stripeProvider = {
           },
         ],
         allowed_payment_method_types: ['card'],
+        // Stripe's Managed Payments (Stripe as the seller of record) is on by default on new accounts and refuses
+        // allowed_payment_method_types. We are the seller: our own terms, receipts and refunds, cards only.
+        managed_payments: { enabled: false },
         payment_method_options: { card: { request_three_d_secure: 'any' } },
         client_reference_id: order.order_no,
         metadata: { order_no: order.order_no },

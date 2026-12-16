@@ -47,7 +47,7 @@ const server = http.createServer(async (req, res) => {
     res.end(JSON.stringify(j));
   };
   const url = new URL(req.url, 'http://x');
-  fake.requests.push({ method: req.method, path: url.pathname, auth: req.headers.authorization, idem: req.headers['idempotency-key'] ?? null, body: parseForm(body), query: url.search });
+  fake.requests.push({ method: req.method, path: url.pathname, auth: req.headers.authorization, version: req.headers['stripe-version'] ?? null, idem: req.headers['idempotency-key'] ?? null, body: parseForm(body), query: url.search });
   if (req.headers.authorization !== `Bearer ${KEY}`) return send(401, { error: { message: 'Invalid API Key provided' } });
   if (fake.down) return send(500, { error: { message: 'Something went wrong' } });
   if (req.method === 'POST' && url.pathname === '/v1/checkout/sessions') {
@@ -201,6 +201,9 @@ describe('Stripe: ödeme', () => {
     assert.equal(p.line_items[0].price_data.currency, 'try');
     assert.equal(p.line_items[0].price_data.product_data.name, '500 jeton');
     assert.deepEqual(p.allowed_payment_method_types, ['card']);
+    assert.equal(p.managed_payments.enabled, 'false');
+    // Every call names the API version, whatever the account's default is.
+    assert.ok(fake.requests.length > 0 && fake.requests.every((r) => r.version === '2026-11-18.endive'), 'stripe-version on every call');
     assert.equal(p.payment_method_options.card.request_three_d_secure, 'any');
     assert.equal(p.client_reference_id, o.order.no);
     assert.equal(p.payment_intent_data.metadata.order_no, o.order.no);
