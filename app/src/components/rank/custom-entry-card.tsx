@@ -4,10 +4,10 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { ENTRY_LOOKS, type EntryFx } from '@/components/fx/entry';
-import { Text } from '@/components/text';
+import { Text, TextInput } from '@/components/text';
 import { CUSTOM_ENTRY_COLORS, CUSTOM_ENTRY_MAX, CUSTOM_ENTRY_TEMPLATES } from '@/data/rank';
 import { nobleInfo } from '@/data/status';
 import * as api from '@/lib/api';
