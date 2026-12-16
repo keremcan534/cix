@@ -84,9 +84,13 @@ export const DEFAULT_RULES = {
     ],
     tango: ['dans', 'pist', 'kurs', 'muzik', 'sarki', 'arjantin', 'orkestra', 'vals', 'salsa'],
     tele: ['izle', 'kumanda', 'degistir', 'dizi', 'film', 'reklam', 'haber', 'program', 'ekran', 'sesini', 'kapat'],
-    face: ['krem', 'maske', 'cilt', 'makyaj', 'serum', 'tonik', 'temizle', 'peeling', '=id', '=yuz', 'yuzum', 'yuzun'],
-    dc: ['film', 'comics', 'marvel', 'evren', 'kahraman', 'batman', 'superman', 'joker', 'cizgi', 'dizi', 'akim', 'adaptor', 'sarj', 'volt', 'motor'],
+    face: ['krem', 'maske', 'cilt', 'makyaj', 'serum', 'tonik', 'temizle', 'peeling', '=id', '=yuz', 'yuzum', 'yuzun', '=to'],
+    dc: ['film', 'comics', 'marvel', 'evren', 'kahraman', 'batman', 'superman', 'joker', 'cizgi', 'dizi', 'akim', 'adaptor', 'sarj', 'volt', 'motor',
+      '=oldum', '=oldu', '=oluyorum', '=oluyor', '=atiyor', '=atti', '=atmis', 'koptu', 'kopuyor', 'internet', '=net', 'baglanti', 'dustum', 'dustu', 'dusuyor', '=lag', '=ping'],
     azar: ['isit', '=yedi', '=yedim', '=yedin', 'yiyor', 'ettim', '=etti', 'ediyor', '=eder', 'anne', 'baba', 'ogretmen', 'patron'],
+    // İtiraz incelemesi (16 Dec 2026): room chat lines refused as 'social' for a phone's "signal yok", the gamers'
+    // "dc oldum" (disconnected, in dc above) and "face to face" (face above).
+    signal: ['=yok', 'zayif', 'cekmiyor', '=cekmez', 'gitti', 'gelmiyor', 'kesil', 'kotu', 'sebeke', '=bar', 'internet', 'kopuyor', 'full'],
   },
   // Everyday words that a channel name plus a suffix would read as ('iğde' is a tree, not 'ig' + 'de'); typed
   // with an apostrophe ('ig'de', 'tantan'a') they are the channel again.
@@ -937,6 +941,30 @@ export function checkText(text, rules = active, { allowPhone = false } = {}) {
   if (handleIn(lower)) return refused('handle');
   if (words.has('social')) return refused('social');
   return OK;
+}
+
+/**
+ * Which part of a refused `text` the contact filter catches today, and as what: the filter run again on the kept
+ * text, then cut down a word at a time from each end while it still refuses it as the same kind, so staff see the
+ * words that did it next to the whole text. { category: null } when today's filter lets the text through (it was
+ * caught by an older rule, by the app's own filter, or only with the pieces before it). `sequence`: pieces sent one
+ * by one, kept one per line; the filter read them joined with spaces (checkSequence).
+ */
+export function explainRefusal(raw, sequence = false, rules = active) {
+  const text = sequence ? raw.replace(/[\r\n]/g, ' ') : raw;
+  const r = checkText(text, rules);
+  if (r.ok) return { category: null };
+  const words = [...text.matchAll(/\S+/g)].map((m) => [m.index, m.index + m[0].length]);
+  if (!words.length) return { category: r.category };
+  const same = (i, j) => {
+    const x = checkText(text.slice(words[i][0], words[j - 1][1]), rules);
+    return !x.ok && x.category === r.category;
+  };
+  let a = 0;
+  let b = words.length;
+  while (b - a > 1 && same(a + 1, b)) a++;
+  while (b - a > 1 && same(a, b - 1)) b--;
+  return { category: r.category, start: words[a][0], end: words[b - 1][1] };
 }
 
 /** A short message of digits, number words and punctuation only ('0532', 'yüz yirmi üç', 'TR33 0006 1005', '45 ve'). */

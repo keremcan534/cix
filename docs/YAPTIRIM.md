@@ -119,6 +119,17 @@ alındıktan sonra ayrıca yazılır; aynı cihaz ve hesap için dakikada en ço
 Yaptırımlar › Kişi sekmesinde "Son reddedilen ikinci hesap denemeleri" (son 50, saat İstanbul, "Kaydı aç") ve kişinin
 kaydında "Bu telefondan yeni hesap denemeleri" kartı görünür. Kişi ID vermiyorsa denediği saatten bulunur.
 
+## İtiraz kararı: neye dayanır
+
+Sahipler (16 Ara 2026): "neye göre karar vereceğiz". `GET /api/admin/appeals/detail?id=` (panelde Yaptırımlar ›
+İtirazlar › Karar ver) kararın dayandığı her şeyi tek yanıtta verir: kişi (8 haneli ID, hesap yaşı), yaptırım (veren
+rol ve ID'si; oda, sahibinin ID'siyle), kademe (kategorinin adımları, pencere, önceki ihlal sayısı; iletişim
+filtresinde otomatik kural), tetikleyen (filtrenin yakaladığı satırlar; her metin bugünkü filtreyle yeniden
+denetlenir ve eşleşen kısım `match` ile döner, bugün geçiyorsa `stillRefused: false` olası yanlış pozitif demektir;
+şikâyetten gelende şikâyetler ve şikâyet edenlerin ID'si; oda susturmasında oda) ve kişinin son 90 günü ile bütün
+itirazları. Kişinin kendisinden başka kimsenin sunucu kimliği yanıtta yoktur. Oda sohbeti sunucuda saklanmadığından
+oda susturmasının kanıtı oda, veren ve gerekçedir. Liste (`GET /api/admin/appeals`) kişiyi `userNo` ile verir.
+
 ## Saklama ve silme (UK GDPR)
 
 - Yaptırım, itiraz, kanıt ve işlem kayıtları silinmez; kaldırılan yaptırım `lifted` durumuna geçer, kim ve neden

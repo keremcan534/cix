@@ -26,6 +26,7 @@
 //   POST /api/admin/sanctions/approve { id, approve, note }→ { sanction }
 //   POST /api/admin/sanctions/evidence { id, kind, content } → { evidence }
 //   GET  /api/admin/appeals?status=open                    → { appeals }
+//   GET  /api/admin/appeals/detail?id=                     → { appeal, user, sanction, policy, trigger, history }   (what the decision rests on)
 //   POST /api/admin/appeals/decide    { id, outcome, note, minutes? } → { appeal, sanction }
 //   POST /api/admin/sanction-policies { reason, steps }    → { policies }
 //   GET  /api/admin/sanction-permissions?user=             → { permissions }
@@ -67,6 +68,7 @@ import { isPanelActor } from './panel.mjs';
 import { deleteVoiceRoom, openVoiceRooms, participantOf, removeFromVoice, roomService, voiceRoomsNow } from './live.mjs';
 import { live as liveNow } from './live-settings.mjs';
 import { whoIs } from './public-no.mjs';
+import { explainRefusal } from './contact-filter.mjs';
 
 export const TYPES = Object.keys(SANCTION_LABEL);
 const MUTES = ['mute_room_text', 'mute_room_voice', 'mute_global_text', 'mute_global_voice', 'mute_all'];
@@ -789,6 +791,153 @@ async function refusalEvidence(uid, since) {
   }));
 }
 
+// --- What an appeal is decided on (owners, 16 Dec 2026: "neye göre karar vereceğiz") ---------------------------
+const KIND_CODE = Object.fromEntries(Object.entries(REFUSAL_KIND).map(([k, v]) => [v, k]));
+/**
+ * A refusal line of an automatic mute's evidence (refusalEvidence) read back: when, where, the room's owner's ID,
+ * the kind it was refused as, the text (null when none was kept), and what today's filter catches in it
+ * (explainRefusal). null for any other evidence.
+ */
+export function refusalLineOf(e) {
+  if (e.kind !== 'message' || typeof e.content !== 'string' || !e.content.startsWith('İletişim filtresi · ')) return null;
+  const [head, ...rest] = e.content.split('\n');
+  const parts = head.split(' · ').slice(1);
+  if (parts.length < 3) return null;
+  const room = parts.length > 3 && /^Oda \S+$/.test(parts[2]) ? parts[2].slice(4) : null;
+  const said = rest.join('\n');
+  const text = said && said !== NO_REFUSAL_TEXT ? said : null;
+  const kind = parts.at(-1);
+  const now = text ? explainRefusal(text, parts[1].endsWith('(parça parça)')) : null;
+  return {
+    evidenceId: e.id ?? null,
+    at: parts[0],
+    place: parts[1],
+    room,
+    kind,
+    category: KIND_CODE[kind] ?? null,
+    text,
+    match: now && now.category ? { category: now.category, kind: REFUSAL_KIND[now.category] ?? now.category, start: now.start ?? null, end: now.end ?? null } : null,
+    stillRefused: now ? !!now.category : null,
+  };
+}
+
+/**
+ * Everything an appeal's decision rests on, for staff: the appeal; the person (public ID, account age); the
+ * sanction as staff see it; its policy (the category's steps, its window, how many earlier violations counted);
+ * what triggered it (the contact filter's lines with what today's filter catches, the reports behind it, the room
+ * and who muted there); the person's last 90 days of sanctions and every appeal with its outcome. No UUID of
+ * anyone but the person is needed to read it (the panel shows IDs).
+ */
+async function appealDetail(id) {
+  const a = (
+    await db.query(
+      `SELECT a.*, u.name AS user_name, u.public_no AS user_public_no, r.name AS reviewer_name FROM sanction_appeals a JOIN users u ON u.id = a.user_id
+         LEFT JOIN users r ON r.id = a.reviewed_by WHERE a.id = $1`,
+      [id],
+    )
+  ).rows[0];
+  if (!a) throw new HttpError(404, 'İtiraz bulunamadı');
+  const row = await sanctionRow(db, a.sanction_id);
+  const s = await staffView(row);
+  const u = (await db.query('SELECT name, public_no, role, created_at, deleted_at FROM users WHERE id = $1', [a.user_id])).rows[0];
+  // The category's steps and how many earlier violations of it counted when this one was given (policyStep's rule).
+  const steps = (await db.query('SELECT * FROM sanction_policies WHERE reason_code = $1 ORDER BY step', [row.reason_code])).rows;
+  const windowDays = steps[0]?.window_days ?? null;
+  const before = windowDays
+    ? Number(
+        (
+          await db.query(
+            `SELECT count(*) AS n FROM user_sanctions s WHERE s.user_id = $1 AND s.reason_code = $2 AND s.id <> $3 AND s.status IN ('active', 'lifted')
+                AND s.created_at < $4 AND s.created_at > $4::timestamptz - make_interval(days => $5::int)
+                AND NOT EXISTS (SELECT 1 FROM sanction_appeals x WHERE x.sanction_id = s.id AND x.status = 'lifted')`,
+            [a.user_id, row.reason_code, row.id, row.created_at, windowDays],
+          )
+        ).rows[0].n,
+      )
+    : null;
+  // Reports: the one it was given for, or (the system's own from reports) those inside the day before it.
+  const fromReports = row.source === 'auto' && row.reason_code !== CONTACT_REASON;
+  const reports = (
+    await db.query(
+      `SELECT r.id, r.created_at, r.reason, r.note, r.target_type, p.public_no, p.deleted_at, m.body, m.image_url, m.sent_at
+         FROM reports r JOIN users p ON p.id = r.reporter LEFT JOIN report_messages m ON m.report_id = r.id
+        WHERE r.id = $1 OR ($2 AND ((r.target_type = 'user' AND r.target_id = $3) OR m.sender::text = $3)
+                             AND r.created_at <= $4 AND r.created_at > $4::timestamptz - interval '1 day')
+        ORDER BY r.id LIMIT 20`,
+      [row.report_id ?? 0, fromReports, a.user_id, row.created_at],
+    )
+  ).rows.map((x) => ({
+    id: Number(x.id),
+    at: x.created_at,
+    reason: x.reason,
+    note: x.note || null,
+    target: x.target_type,
+    reporterNo: publicNoOf(x),
+    reporterDeleted: !!x.deleted_at,
+    message: x.body !== null && x.body !== undefined ? { text: x.body, image: x.image_url ?? null, sentAt: x.sent_at } : null,
+  }));
+  let contact = s.evidence.map(refusalLineOf).filter(Boolean);
+  // A contact mute without its lines (given before refusalEvidence, or its copy failed): the refusals counted in the
+  // rule's window before it started, from contact_refusals (kept REFUSAL_DAYS), marked as read back.
+  if (!contact.length && row.reason_code === CONTACT_REASON && row.source === 'auto') {
+    const r = await db.query(
+      `SELECT f.id, f.created_at, f.category, f.place, f.excerpt, o.public_no AS room_no
+         FROM contact_refusals f LEFT JOIN rooms rm ON rm.id = f.room_id LEFT JOIN users o ON o.id = rm.owner
+        WHERE f.user_id = $1 AND f.created_at <= $2::timestamptz AND f.created_at > $2::timestamptz - make_interval(mins => $3::int)
+        ORDER BY f.id DESC LIMIT $4`,
+      [a.user_id, row.start_at, AUTO_MUTE_WINDOW, EVIDENCE_MAX],
+    );
+    contact = r.rows.reverse().map((x) => {
+      const place = refusalPlaceLabel(x.place);
+      const now = x.excerpt ? explainRefusal(x.excerpt, x.place.endsWith('.sequence')) : null;
+      return {
+        evidenceId: null,
+        fromRefusals: true,
+        at: evidenceTime.format(x.created_at),
+        place,
+        room: x.room_no === null || x.room_no === undefined ? null : String(x.room_no),
+        kind: REFUSAL_KIND[x.category] ?? x.category,
+        category: x.category,
+        text: x.excerpt ?? null,
+        match: now && now.category ? { category: now.category, kind: REFUSAL_KIND[now.category] ?? now.category, start: now.start ?? null, end: now.end ?? null } : null,
+        stillRefused: now ? !!now.category : null,
+      };
+    });
+  }
+  const hist = await db.query(`${SANCTION_SELECT} WHERE s.user_id = $1 AND s.created_at > now() - interval '90 days' ORDER BY s.id DESC LIMIT 50`, [a.user_id]);
+  const appeals = await db.query('SELECT * FROM sanction_appeals WHERE user_id = $1 ORDER BY id DESC LIMIT 30', [a.user_id]);
+  return {
+    appeal: appealView(a),
+    user: { name: u.name, publicNo: publicNoOf(u), role: u.role, createdAt: u.created_at, deleted: !!u.deleted_at },
+    sanction: s,
+    policy: {
+      windowDays,
+      steps: steps.map((p) => ({ step: p.step, type: p.sanction_type, minutes: p.minutes, auto: p.auto, requiresApproval: p.requires_approval })),
+      step: row.policy_step ?? null,
+      violationsBefore: before,
+      // The contact filter's own rule (contactStrike), not a policy step.
+      contactRule: row.reason_code === CONTACT_REASON && row.source === 'auto' ? { refusals: AUTO_MUTE_REFUSALS, windowMinutes: AUTO_MUTE_WINDOW, minutes: AUTO_MUTE_MINUTES } : null,
+    },
+    trigger: {
+      kind: row.reason_code === CONTACT_REASON && row.source === 'auto' ? 'contact_filter' : row.report_id || fromReports ? 'reports' : row.room_id ? 'room' : row.source === 'auto' ? 'system' : 'staff',
+      contact,
+      reports,
+      // Room chat is never kept on the server: a room mute's evidence is the room, who gave it and their reason.
+      roomChatKept: false,
+    },
+    history: {
+      sanctions: hist.rows.map((x) => ({
+        ...sanctionView(x),
+        live: live(x),
+        source: x.source,
+        createdAt: x.created_at,
+        appealStatus: appeals.rows.find((y) => Number(y.sanction_id) === Number(x.id))?.status ?? null,
+      })),
+      appeals: appeals.rows.map((y) => ({ id: Number(y.id), sanctionId: Number(y.sanction_id), status: y.status, note: y.decision_note, createdAt: y.created_at, decidedAt: y.decided_at })),
+    },
+  };
+}
+
 // --- Input -----------------------------------------------------------------------------------------------------
 function minutesOf(v) {
   if (v === null) return null;
@@ -815,9 +964,10 @@ const DECIDED = 'Bu yaptırım artık onay beklemiyor: başka bir yetkili az ön
 /** Staff view of a sanction: everything, notes and evidence included. */
 async function staffView(s) {
   const ev = await db.query('SELECT e.*, u.name AS by_name FROM moderation_evidence e LEFT JOIN users u ON u.id = e.added_by WHERE e.sanction_id = $1 ORDER BY e.id', [s.id]);
-  const names = await db.query('SELECT id, name FROM users WHERE id = ANY($1::uuid[])', [[s.created_by, s.revoked_by, s.approved_by].filter(Boolean)]);
+  const names = await db.query('SELECT id, name, public_no FROM users WHERE id = ANY($1::uuid[])', [[s.created_by, s.revoked_by, s.approved_by].filter(Boolean)]);
   const name = (id) => names.rows.find((x) => x.id === id)?.name ?? null;
-  const room = s.room_id ? (await db.query('SELECT title FROM rooms WHERE id = $1', [s.room_id])).rows[0] : null;
+  // A room is named by its owner's ID in the panel (never its UUID), the way people find it in the app.
+  const room = s.room_id ? (await db.query('SELECT r.title, o.name AS owner_name, o.public_no FROM rooms r LEFT JOIN users o ON o.id = r.owner WHERE r.id = $1', [s.room_id])).rows[0] : null;
   const appeal = (await db.query('SELECT status FROM sanction_appeals WHERE sanction_id = $1 ORDER BY id DESC LIMIT 1', [s.id])).rows[0];
   return {
     ...sanctionView(s),
@@ -829,11 +979,13 @@ async function staffView(s) {
     reportId: s.report_id ? Number(s.report_id) : null,
     // Given without evidence: only a Süper yönetici approves it (Güncelleme 8).
     needsSuper: !!s.needs_super,
-    room: s.room_id ? { id: s.room_id, title: room?.title ?? null } : null,
+    room: s.room_id ? { id: s.room_id, title: room?.title ?? null, ownerName: room?.owner_name ?? null, ownerNo: publicNoOf(room) } : null,
     deviceId: s.device_registry_id ? Number(s.device_registry_id) : null,
     includeDm: !!s.include_dm,
     includeCalls: !!s.include_calls,
-    createdBy: s.created_by ? { id: s.created_by, name: name(s.created_by), role: s.created_role } : { id: null, name: 'Otomatik sistem', role: 'system' },
+    createdBy: s.created_by
+      ? { id: s.created_by, name: name(s.created_by), role: s.created_role, publicNo: publicNoOf(names.rows.find((x) => x.id === s.created_by)) }
+      : { id: null, name: 'Otomatik sistem', role: 'system', publicNo: null },
     createdAt: s.created_at,
     approvedBy: s.approved_by ? { id: s.approved_by, name: name(s.approved_by) } : null,
     revokedBy: s.revoked_by ? { id: s.revoked_by, name: name(s.revoked_by) } : null,
@@ -900,6 +1052,7 @@ const appealView = (a) => ({
   sanctionId: Number(a.sanction_id),
   userId: a.user_id,
   userName: a.user_name ?? null,
+  userNo: publicNoOf({ public_no: a.user_public_no }),
   text: a.body,
   status: a.status,
   reviewedBy: a.reviewer_name ?? null,
@@ -1203,13 +1356,19 @@ export const sanctionRoutes = {
     const statuses = st === 'open' ? ['open', 'needs_review'] : st === 'decided' ? ['upheld', 'reduced', 'lifted'] : null;
     if (!statuses) throw new HttpError(400, 'Geçersiz durum');
     const r = await db.query(
-      `SELECT a.*, u.name AS user_name, r.name AS reviewer_name FROM sanction_appeals a JOIN users u ON u.id = a.user_id LEFT JOIN users r ON r.id = a.reviewed_by
+      `SELECT a.*, u.name AS user_name, u.public_no AS user_public_no, r.name AS reviewer_name FROM sanction_appeals a JOIN users u ON u.id = a.user_id LEFT JOIN users r ON r.id = a.reviewed_by
         WHERE a.status = ANY($1::text[]) ORDER BY a.id ${st === 'open' ? 'ASC' : 'DESC'} LIMIT 200`,
       [statuses],
     );
     const out = [];
     for (const a of r.rows) out.push({ ...appealView(a), sanction: await staffView(await sanctionRow(db, a.sanction_id)) });
     return { appeals: out };
+  },
+
+  /** One appeal with what its decision rests on (appealDetail): the panel's "Karar ver" window. */
+  async 'GET /api/admin/appeals/detail'(req, url) {
+    await staffWith(req, 'sanction.appeal');
+    return appealDetail(idOf(url.searchParams.get('id'), 'itiraz'));
   },
 
   async 'POST /api/admin/appeals/decide'(req) {

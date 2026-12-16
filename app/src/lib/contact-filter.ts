@@ -145,9 +145,13 @@ export const DEFAULT_RULES: ContactRules = {
     ],
     tango: ['dans', 'pist', 'kurs', 'muzik', 'sarki', 'arjantin', 'orkestra', 'vals', 'salsa'],
     tele: ['izle', 'kumanda', 'degistir', 'dizi', 'film', 'reklam', 'haber', 'program', 'ekran', 'sesini', 'kapat'],
-    face: ['krem', 'maske', 'cilt', 'makyaj', 'serum', 'tonik', 'temizle', 'peeling', '=id', '=yuz', 'yuzum', 'yuzun'],
-    dc: ['film', 'comics', 'marvel', 'evren', 'kahraman', 'batman', 'superman', 'joker', 'cizgi', 'dizi', 'akim', 'adaptor', 'sarj', 'volt', 'motor'],
+    face: ['krem', 'maske', 'cilt', 'makyaj', 'serum', 'tonik', 'temizle', 'peeling', '=id', '=yuz', 'yuzum', 'yuzun', '=to'],
+    dc: ['film', 'comics', 'marvel', 'evren', 'kahraman', 'batman', 'superman', 'joker', 'cizgi', 'dizi', 'akim', 'adaptor', 'sarj', 'volt', 'motor',
+      '=oldum', '=oldu', '=oluyorum', '=oluyor', '=atiyor', '=atti', '=atmis', 'koptu', 'kopuyor', 'internet', '=net', 'baglanti', 'dustum', 'dustu', 'dusuyor', '=lag', '=ping'],
     azar: ['isit', '=yedi', '=yedim', '=yedin', 'yiyor', 'ettim', '=etti', 'ediyor', '=eder', 'anne', 'baba', 'ogretmen', 'patron'],
+    // İtiraz incelemesi (16 Dec 2026): room chat lines refused as 'social' for a phone's "signal yok", the gamers'
+    // "dc oldum" (disconnected, in dc above) and "face to face" (face above).
+    signal: ['=yok', 'zayif', 'cekmiyor', '=cekmez', 'gitti', 'gelmiyor', 'kesil', 'kotu', 'sebeke', '=bar', 'internet', 'kopuyor', 'full'],
   },
   // Everyday words that a channel name plus a suffix would read as ('iğde' is a tree, not 'ig' + 'de'); typed
   // with an apostrophe ('ig'de', 'tantan'a') they are the channel again.
