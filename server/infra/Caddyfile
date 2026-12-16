@@ -4,6 +4,8 @@
 #   /magaza, /magaza/* → the API too: the web store as the website's proxy passes it on (similarclub.online/magaza)
 #   everything else   → LiveKit (127.0.0.1:7880, WebSocket signalling at /rtc; "/" answers OK)
 # panel.DOMAIN: the finance panel (127.0.0.1:4300).
+# Our own names answer next to the sslip.io ones (DNS A records at GoDaddy → this machine): api.similarclub.online
+# for the app server, yonetim.similarclub.online for the panel. The sslip.io names stay while older app builds use them.
 
 # Web mağazası at similarclub.online/magaza (docs/WEB_MAGAZA.md › Adres): the website, on GoDaddy, passes the store's
 # pages and calls on to /magaza here (website/magaza/index.php), with each buyer's address in X-Forwarded-For. Caddy keeps
@@ -15,7 +17,7 @@
 	}
 }
 
-{$DOMAIN:130-61-230-94.sslip.io} {
+{$DOMAIN:130-61-230-94.sslip.io}, api.similarclub.online {
 	encode zstd gzip
 
 	header {
@@ -71,7 +73,7 @@
 
 # The finance panel (Finance Control, compose service "finance"). Only reachable through here; its own
 # login (with 2FA) guards it. sslip.io answers for panel.<ip>.sslip.io too, so no DNS record is needed.
-panel.{$DOMAIN:130-61-230-94.sslip.io} {
+panel.{$DOMAIN:130-61-230-94.sslip.io}, yonetim.similarclub.online {
 	encode zstd gzip
 
 	header {
