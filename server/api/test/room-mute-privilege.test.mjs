@@ -1,7 +1,7 @@
 // No privilege keeps someone from being silenced in another person's room (owners, 16 Dec 2026): VIP, Rütbe, level or
 // agency give nothing against room staff. Only the room's own ranks count (owner > Süper Yönetici > Yönetici), and the
-// owner can't be muted, kicked or taken off a mic in their own room. Platform staff stay out of room moderation
-// (rooms.mjs), a separate rule this file doesn't touch.
+// owner can't be muted, kicked or taken off a mic in their own room. Platform staff (admin, moderator) can't be muted
+// from inside a room (rooms.mjs; kept by the owners, 16 Dec 2026).
 import { before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -54,6 +54,16 @@ describe('Ayrıcalık susturmadan korumaz', () => {
     const [bs, bj] = await call('POST', '/api/rooms/ban', { room, user: star.user.id, minutes: 5 }, roomAdmin.session);
     assert.equal(bs, 200, bj.error);
     await call('POST', '/api/rooms/unban', { room, user: star.user.id }, owner.session);
+  });
+
+  test('platform yetkilisi (yönetici, moderatör) başkasının odasında oda içinden susturulamaz (sahiplerin kararı, 16 Ara 2026)', async () => {
+    for (const role of ['admin', 'moderator']) {
+      const staff = await h.account(`Platform ${role} ${rnd(3)}`, role);
+      for (const kind of ['voice', 'text']) {
+        const [st, j] = await call('POST', '/api/rooms/mute', { room, user: staff.user.id, kind, minutes: 5, reason: 'disruption' }, owner.session);
+        assert.equal(st, 403, `${role} ${kind}: ${j.error}`);
+      }
+    }
   });
 
   test('kendi odasında ise susturulamaz ve çıkarılamaz', async () => {
