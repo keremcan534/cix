@@ -159,6 +159,42 @@ export function verifySignature(raw, header, secret = WEBHOOK_SECRET, now = Date
   return t;
 }
 
+/**
+ * The Stripe account's money, for staff (the panel's Ana panel › Stripe bakiyesi; web-store-admin.mjs): what can be
+ * paid out now (available) and what is still on its way in (pending), per currency in its smallest unit (kuruş for
+ * TRY), the next payout on its way to the bank and the last one that arrived. Read only: GET /v1/balance and
+ * GET /v1/payouts (a restricted key needs Balance Read and Payouts Read). Without the payouts permission the balance
+ * still comes, `payoutsError` says why. Null when no key is set. Errors say Stripe's status, never its message (a
+ * restricted key's refusal names part of the key).
+ */
+export async function stripeBalance() {
+  if (!MODE) return null;
+  const [b, p] = await Promise.allSettled([stripe('GET', '/v1/balance'), stripe('GET', '/v1/payouts', { limit: 10 })]);
+  if (b.status === 'rejected') throw stripeReadError(b.reason, 'bakiye', 'Balance');
+  const sums = (list) => (Array.isArray(list) ? list : []).filter((x) => Number.isSafeInteger(x?.amount)).map((x) => ({ currency: upper(x.currency), amountMinor: x.amount }));
+  const payout = (x) => (x ? { amountMinor: x.amount, currency: upper(x.currency), arrivalDate: new Date(x.arrival_date * 1000).toISOString(), status: x.status } : null);
+  const list = p.status === 'fulfilled' && Array.isArray(p.value?.data) ? p.value.data : [];
+  // Stripe lists payouts newest first: of those still on their way, the oldest arrives next.
+  const next = list.filter((x) => x.status === 'pending' || x.status === 'in_transit').at(-1) ?? null;
+  return {
+    mode: MODE,
+    available: sums(b.value.available),
+    pending: sums(b.value.pending),
+    nextPayout: payout(next),
+    lastPayout: payout(list.find((x) => x.status === 'paid')),
+    payoutsError: p.status === 'rejected' ? stripeReadError(p.reason, 'ödemeler', 'Payouts').message : null,
+  };
+}
+/** A Stripe read that failed, in words staff can act on. */
+function stripeReadError(e, what, perm) {
+  const st = Number(e?.status);
+  const out = new Error(
+    st === 401 ? 'Stripe anahtarı geçersiz' : st === 403 ? `Stripe anahtarının ${what} okuma izni yok (Stripe › Developers › API keys: ${perm} Read)` : st ? `Stripe ${what} okunamadı (${st})` : 'Stripe’a ulaşılamadı',
+  );
+  out.status = st || null;
+  return out;
+}
+
 const SESSION_EVENTS = new Set(['checkout.session.completed', 'checkout.session.async_payment_succeeded', 'checkout.session.async_payment_failed', 'checkout.session.expired']);
 const CHARGE_EVENTS = new Set(['charge.refunded', 'charge.refund.updated', 'charge.dispute.created', 'charge.dispute.closed']);
 

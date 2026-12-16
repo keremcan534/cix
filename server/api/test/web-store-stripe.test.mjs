@@ -15,7 +15,7 @@ const WHSEC = 'whsec_test_0123456789abcdef0123456789abcdef';
 const KEY = 'sk_test_fake0123456789abcdefghij';
 
 // --- The fake Stripe -------------------------------------------------------------------------------------------
-const fake = { sessions: new Map(), charges: new Map(), requests: [], idem: new Map(), down: false, refunds: [] };
+const fake = { sessions: new Map(), charges: new Map(), requests: [], idem: new Map(), down: false, refunds: [], balance: null, payouts: [], refuse: {} };
 
 /** Stripe's form body back into an object (a[b][0][c]=v). */
 function parseForm(text) {
@@ -97,6 +97,12 @@ const server = http.createServer(async (req, res) => {
     fake.refunds.push({ ...r, idem });
     if (idem) fake.idem.set(idem, r);
     return send(200, r);
+  }
+  // The account's money (stripeBalance). fake.refuse[path]: a restricted key without that permission (Stripe's message
+  // names part of the key: it must never reach staff).
+  if (req.method === 'GET' && (url.pathname === '/v1/balance' || url.pathname === '/v1/payouts')) {
+    if (fake.refuse[url.pathname]) return send(403, { error: { type: 'invalid_request_error', message: `The provided key '${KEY}' does not have the required permissions for this endpoint.` } });
+    return send(200, url.pathname === '/v1/balance' ? fake.balance : { object: 'list', data: fake.payouts, has_more: false });
   }
   send(404, { error: { message: 'unknown route' } });
 });
@@ -373,5 +379,62 @@ describe('Stripe: ödeme', () => {
     }
     const [, view] = await h.call('GET', '/api/admin/store/settings', null, admin.session);
     assert.ok(!JSON.stringify(view).includes(KEY) && !JSON.stringify(view).includes(WHSEC));
-  });
-});
+  });
+  test('Stripe bakiyesi: kullanılabilir, yolda, sonraki ve son ödeme; saklanır; izin yoksa anlaşılır hata, anahtar hiç görünmez', async () => {
+    fake.balance = { object: 'balance', livemode: false, available: [{ amount: 1_234_550, currency: 'try' }], pending: [{ amount: 99_900, currency: 'try' }] };
+    // Newest first, as Stripe lists them: of the two on their way, the older (in_transit) arrives next.
+    fake.payouts = [
+      { id: 'po_3', object: 'payout', amount: 50_000, currency: 'try', arrival_date: 1_766_361_600, status: 'pending' },
+      { id: 'po_2', object: 'payout', amount: 70_000, currency: 'try', arrival_date: 1_766_275_200, status: 'in_transit' },
+      { id: 'po_1', object: 'payout', amount: 80_000, currency: 'try', arrival_date: 1_766_016_000, status: 'paid' },
+    ];
+    const ask = (fresh = true) => h.call('GET', `/api/admin/store/stripe-balance${fresh ? '?fresh=1' : ''}`, null, admin.session);
+    let [st, j] = await ask();
+    assert.equal(st, 200, j.error);
+    assert.deepEqual(
+      { configured: j.configured, mode: j.mode, available: j.available, pending: j.pending, next: j.nextPayout, last: j.lastPayout, payoutsError: j.payoutsError },
+      {
+        configured: true,
+        mode: 'test',
+        available: [{ currency: 'TRY', amountMinor: 1_234_550 }],
+        pending: [{ currency: 'TRY', amountMinor: 99_900 }],
+        next: { amountMinor: 70_000, currency: 'TRY', arrivalDate: new Date(1_766_275_200_000).toISOString(), status: 'in_transit' },
+        last: { amountMinor: 80_000, currency: 'TRY', arrivalDate: new Date(1_766_016_000_000).toISOString(), status: 'paid' },
+        payoutsError: null,
+      },
+    );
+    assert.ok(j.fetchedAt);
+    // Kept: the next look doesn't ask Stripe again.
+    const asked = () => fake.requests.filter((r) => r.path === '/v1/balance').length;
+    const n0 = asked();
+    [st, j] = await ask(false);
+    assert.equal(st, 200);
+    assert.equal(asked(), n0);
+    assert.equal(j.available[0].amountMinor, 1_234_550);
+    // A key without the balance permission: words staff can act on, nothing of the key.
+    fake.refuse['/v1/balance'] = true;
+    try {
+      [st, j] = await ask();
+      assert.equal(st, 200);
+      assert.match(j.error, /bakiye okuma izni yok/);
+      assert.ok(!JSON.stringify(j).includes(KEY.slice(-8)));
+    } finally {
+      delete fake.refuse['/v1/balance'];
+    }
+    // Without the payouts permission the balance still comes.
+    fake.refuse['/v1/payouts'] = true;
+    try {
+      [st, j] = await ask();
+      assert.equal(j.available[0].amountMinor, 1_234_550);
+      assert.equal(j.nextPayout, null);
+      assert.match(j.payoutsError, /ödemeler okuma izni yok/);
+      assert.ok(!JSON.stringify(j).includes(KEY.slice(-8)));
+    } finally {
+      delete fake.refuse['/v1/payouts'];
+    }
+    // Staff only.
+    const plain = await h.account('Sıradan Kişi', 'user');
+    [st] = await h.call('GET', '/api/admin/store/stripe-balance', null, plain.session);
+    assert.equal(st, 403);
+  });
+});
