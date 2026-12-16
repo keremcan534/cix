@@ -17,7 +17,7 @@ import { EventFormView } from '@/components/events/event-form';
 import { EventReportSheet } from '@/components/events/event-report';
 import { closeEvents, useEventsOpen, type CenterOpen, type CenterTab } from '@/components/events/open';
 import { Text, TextInput } from '@/components/text';
-import { Button } from '@/components/ui';
+import { Button, StateIcon } from '@/components/ui';
 import { ROOMS, userById } from '@/data/mock';
 import { showAlert } from '@/lib/alert';
 import * as api from '@/lib/api';
@@ -213,13 +213,14 @@ function EventCenter({ open }: { open: NonNullable<CenterOpen> }) {
       <ActivityIndicator color={colors.primaryText} style={{ marginTop: 40 }} />
     ) : failed ? (
       <View style={styles.emptyBox}>
+        <StateIcon name="cloud-offline-outline" size={56} />
         <Text style={styles.emptyTitle}>Etkinlikler yüklenemedi</Text>
         <Text style={styles.emptyText}>İnternetini kontrol edip tekrar dene.</Text>
-        <Button title="Tekrar dene" icon="refresh" small variant="tonal" onPress={refresh} />
+        <Button title="Tekrar dene" icon="refresh" small variant="tonal" onPress={refresh} style={styles.emptyAction} />
       </View>
     ) : (
       <View style={styles.emptyBox}>
-        <Ionicons name="calendar-clear-outline" size={40} color={colors.textDim} />
+        <StateIcon name="calendar-clear-outline" size={56} />
         <Text style={styles.emptyTitle}>{query ? 'Aramana uyan etkinlik yok' : changed ? 'Bu filtrelere uyan etkinlik yok' : 'Şu an yayında etkinlik yok'}</Text>
         <Text style={styles.emptyText}>{query ? 'Başka bir kelimeyle ara ya da filtreleri temizle.' : 'Yeni etkinlikler onaylandıkça burada görünür.'}</Text>
       </View>
@@ -386,8 +387,9 @@ function MineTab({
   if (live && !mine) {
     return failed ? (
       <View style={styles.emptyBox}>
+        <StateIcon name="cloud-offline-outline" size={56} />
         <Text style={styles.emptyTitle}>Yüklenemedi</Text>
-        <Button title="Tekrar dene" icon="refresh" small variant="tonal" onPress={onRetry} />
+        <Button title="Tekrar dene" icon="refresh" small variant="tonal" onPress={onRetry} style={styles.emptyAction} />
       </View>
     ) : (
       <ActivityIndicator color={colors.primaryText} style={{ marginTop: 40 }} />
@@ -445,10 +447,10 @@ function MineTab({
           })
         ) : (
           <View style={styles.emptyBox}>
-            <Ionicons name="sparkles-outline" size={36} color={colors.textDim} />
+            <StateIcon name="sparkles-outline" size={56} />
             <Text style={styles.emptyTitle}>{hasRoom ? 'Odanın henüz etkinliği yok' : 'Etkinlik düzenlemek için bir oda aç'}</Text>
             <Text style={styles.emptyText}>{hasRoom ? '“Etkinlik Oluştur” ile ilk başvurunu yap; onaylanınca herkes görür.' : 'Açık odası olan oda sahipleri etkinlik başvurusu yapabilir.'}</Text>
-            {!hasRoom && <Button title="Oda aç" icon="add" small variant="tonal" onPress={onOpenRoom} />}
+            {!hasRoom && <Button title="Oda aç" icon="add" small variant="tonal" onPress={onOpenRoom} style={styles.emptyAction} />}
           </View>
         ))}
       {past.length > 0 && (
@@ -479,7 +481,9 @@ const useStyles = makeStyles(({ colors, semantic }) => ({
   chipTextOn: { color: semantic.actionInk },
   clear: { paddingHorizontal: 10, justifyContent: 'center' },
   clearText: { color: colors.primaryText, fontSize: 13, fontWeight: '700' },
-  emptyBox: { alignItems: 'center', gap: 8, paddingVertical: 36, paddingHorizontal: 24 },
+  emptyBox: { alignItems: 'center', gap: 8, paddingVertical: 32, paddingHorizontal: 24 },
+  // A little more air above the action than between the words.
+  emptyAction: { marginTop: 8 },
   emptyTitle: { color: colors.text, fontSize: 16, fontWeight: '800', textAlign: 'center' },
   emptyText: { color: colors.textDim, fontSize: 13.5, lineHeight: 19, textAlign: 'center' },
   fabWrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
