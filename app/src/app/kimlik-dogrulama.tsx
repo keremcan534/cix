@@ -1,15 +1,17 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Linking, Platform, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/text';
+import { VerifyWeb } from '@/components/verify-web';
 import { Button, Card, Header, VerifiedBadge } from '@/components/ui';
 import { showAlert } from '@/lib/alert';
 import { liveMode, message } from '@/lib/live';
 import { openVerifyPage, startVerify, useVerifyState, verifyBrowser, verifyClient, withdrawVerify } from '@/lib/live/verify';
-import { ANDROID_START_HINT } from '@/lib/verify-browser';
+import { ANDROID_START_HINT, VERIFY_WEB_TEXT } from '@/lib/verify-browser';
 import { WOMAN_WHY_TEXT, canStart, canWithdraw, kindDone, kindText, statusText, type VerifyKind } from '@/lib/verify-core';
 import { useApp } from '@/store';
 import { makeStyles, useTheme } from '@/theme';
@@ -31,13 +33,29 @@ export default function VerifyScreen() {
   const [busy, setBusy] = useState<VerifyKind | null>(null);
   const [asking, setAsking] = useState<VerifyKind | null>(null);
   const [ticked, setTicked] = useState(false);
+  // Android: the provider's page in the app's own window (components/verify-web).
+  const [web, setWeb] = useState<{ kind: VerifyKind; url: string; title: string } | null>(null);
+  const closeWeb = () => {
+    if (!web) return;
+    setWeb(null);
+    pageClosed(web.kind);
+  };
+  // The window couldn't load the page: a browser instead (Chrome first; lib/live/verify verifyBrowser).
+  const webToBrowser = async (url: string) => {
+    const kind = web?.kind;
+    setWeb(null);
+    await openVerifyPage(url, await verifyBrowser());
+    if (kind) pageClosed(kind);
+  };
 
   const begin = async (kind: VerifyKind, version: string) => {
     setBusy(kind);
     try {
-      // Android: the page opens in a browser that runs its camera step (Chrome first; lib/verify-browser).
-      const pkg = await verifyBrowser();
-      const r = await startVerify(kind, version, await verifyClient(pkg));
+      // Android: the page opens in the app's own window (components/verify-web), which needs the camera permission
+      // first: without it the session isn't even opened, and the person hears why in Turkish.
+      const inApp = Platform.OS === 'android';
+      if (inApp && !(await cameraAllowed())) return;
+      const r = await startVerify(kind, version, await verifyClient(inApp ? 'webview' : undefined));
       if (r.consentChanged) {
         await load();
         setTicked(false);
@@ -51,9 +69,14 @@ export default function VerifyScreen() {
         return;
       }
       pageOpened(kind);
-      // The provider's page in a window over the app (owners, 8 Dec 2026: nobody leaves the app); its camera works there.
-      // It closes by itself when the page sends the person back (similarclub://kimlik-dogrulama), or with its X.
-      await openVerifyPage(r.url, pkg);
+      if (inApp) {
+        // Closed by the page's way back or the X: onClose below asks the server then.
+        setWeb({ kind, url: r.url, title: kindText(kind, state ?? { genderCheck: false }).title });
+        return;
+      }
+      // iPhone: the provider's page in a window over the app (owners, 8 Dec 2026: nobody leaves the app); its camera works
+      // there. It closes by itself when the page sends the person back (similarclub://kimlik-dogrulama), or with its X.
+      await openVerifyPage(r.url);
       pageClosed(kind);
     } catch (e) {
       showAlert('Doğrulama açılamadı', message(e));
@@ -187,10 +210,30 @@ export default function VerifyScreen() {
               </Card>
             );
           })}
+        <VerifyWeb url={web?.url ?? null} title={web?.title} onClose={closeWeb} onBrowser={(u) => void webToBrowser(u)} />
         {state && <Text style={styles.small}>Doğrulamayı bizim adımıza Didit yapar. Fotoğrafların ve yüz verin bizde tutulmaz; ayrıntı Gizlilik Politikası’nda.</Text>}
       </ScrollView>
     </SafeAreaView>
   );
+}
+
+/**
+ * Android: whether the app may use the camera, asked now if it hasn't been; a refusal is told in Turkish with the way to
+ * the phone's settings (the provider's page would otherwise show its own message, which owners saw in English).
+ */
+async function cameraAllowed(): Promise<boolean> {
+  try {
+    const p = await ImagePicker.requestCameraPermissionsAsync();
+    if (p.granted) return true;
+  } catch {
+    // No answer from the phone: the page's own request still gets a chance.
+    return true;
+  }
+  showAlert(VERIFY_WEB_TEXT.cameraTitle, VERIFY_WEB_TEXT.camera, [
+    { text: 'Vazgeç', style: 'cancel' },
+    { text: VERIFY_WEB_TEXT.settings, onPress: () => void Linking.openSettings() },
+  ]);
+  return false;
 }
 
 const useStyles = makeStyles(({ colors }) => ({

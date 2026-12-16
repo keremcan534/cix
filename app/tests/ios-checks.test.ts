@@ -100,7 +100,7 @@ describe('iPhone denetimi', () => {
     const walk = (d: string): string[] => readdirSync(d).flatMap((f) => (statSync(resolve(d, f)).isDirectory() ? walk(resolve(d, f)) : /\.tsx?$/.test(f) ? [resolve(d, f)] : []));
     const bad = walk(SRC).filter((f) => /import\(\s*['"]react-native['"]\s*\)/.test(readFileSync(f, 'utf8')));
     assert.deepEqual(bad, []);
-    assert.match(src('lib/live/verify.ts'), /import \{ AppState, Linking \} from 'react-native';/);
+    assert.match(src('lib/live/verify.ts'), /import \{ AppState, Linking(, Platform)? \} from 'react-native';/);
   });
 
   test('iPhone: her odada mikrofon ilk açılınca bir kez kapatılıp açılır (oda değişince mik sessiz kalıyordu)', () => {

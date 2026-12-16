@@ -4,7 +4,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { ANDROID_START_HINT, GOOD_BROWSERS, clientText, pickBrowser } from '@/lib/verify-browser';
+import { readFileSync } from 'node:fs';
+
+import { ANDROID_START_HINT, GOOD_BROWSERS, VERIFY_RETURN, VERIFY_WEB_TEXT, VERIFY_WEB_UA, clientText, pageNav, pickBrowser } from '@/lib/verify-browser';
 
 test('tarayıcı: varsayılan iyiyse o, değilse yüklü ilk iyi tarayıcı, hiçbiri yoksa telefonun seçimi', () => {
   // A Xiaomi with Mi Browser as default and Chrome installed: Chrome.
@@ -31,7 +33,35 @@ test('client: platform, sürüm, tarayıcı; bozuk değer düz kalır', () => {
   assert.match(clientText('android', '1.2.5', 'com.android.chrome'), /^[a-z0-9][a-z0-9 ._-]{0,79}$/i, 'the server takes it as it is');
 });
 
-test('ipucu Chrome ve kamera izni der', () => {
-  assert.match(ANDROID_START_HINT, /Chrome/);
-  assert.match(ANDROID_START_HINT, /kamera izni/);
+test('ipucu kamera iznini nereden açacağını der', () => {
+  assert.match(ANDROID_START_HINT, /kamera iznini/);
+  assert.match(ANDROID_START_HINT, /Ayarlar/);
+});
+
+test('uygulama penceresi: dönüş adresi kapatır, yalnız https yüklenir, başka şema engellenir', () => {
+  assert.equal(VERIFY_RETURN, 'similarclub://kimlik-dogrulama');
+  assert.equal(pageNav('similarclub://kimlik-dogrulama?verificationSessionId=x&status=Approved'), 'back');
+  assert.equal(pageNav('similarclub://kimlik-dogrulama'), 'back');
+  assert.equal(pageNav('https://verify.didit.me/session/abc'), 'load');
+  assert.equal(pageNav('about:blank'), 'load');
+  for (const bad of ['http://verify.didit.me/x', 'intent://scan#Intent;end', 'file:///sdcard/x', 'similarclub://cuzdan', 'javascript:alert(1)', '']) assert.equal(pageNav(bad), 'block', bad);
+  assert.match(VERIFY_WEB_UA, /Android .* Chrome\/\d+.* Mobile Safari/);
+});
+
+test('pencerenin bütün yazıları Türkçe', () => {
+  const english = /\b(camera|permission|denied|error|failed|retry|close|loading|open|settings|browser|not available)\b/i;
+  for (const [k, v] of Object.entries(VERIFY_WEB_TEXT)) assert.doesNotMatch(v, english, k);
+  assert.match(VERIFY_WEB_TEXT.camera, /kamera izni/);
+});
+
+test('Android: kamera izni oturumdan önce istenir, sayfa uygulamanın penceresinde, Türkçe dil sunucudan', () => {
+  const screen = readFileSync(new URL('../src/app/kimlik-dogrulama.tsx', import.meta.url), 'utf8');
+  const begin = screen.slice(screen.indexOf('const begin'), screen.indexOf('const withdraw'));
+  assert.ok(begin.indexOf('cameraAllowed()') > 0 && begin.indexOf('cameraAllowed()') < begin.indexOf('startVerify('), 'izin önce');
+  assert.match(begin, /setWeb\(/);
+  assert.match(screen, /<VerifyWeb /);
+  const web = readFileSync(new URL('../src/components/verify-web.tsx', import.meta.url), 'utf8');
+  for (const prop of ['mediaCapturePermissionGrantType="grant"', 'mediaPlaybackRequiresUserAction={false}', 'allowsInlineMediaPlayback', 'domStorageEnabled', 'userAgent={VERIFY_WEB_UA}']) assert.ok(web.includes(prop), prop);
+  const server = readFileSync(new URL('../../server/api/verify.mjs', import.meta.url), 'utf8');
+  assert.match(server, /language: 'tr'/);
 });

@@ -1,7 +1,8 @@
-// Which browser opens the verification page on Android (Yüz doğrulaması Android sorunu, 17 Dec 2026). On the live
-// server a third of Android checks never started, most on phones whose own browser is the default (Oppo, Tecno,
-// Huawei, Xiaomi's Mi Browser): their Custom Tabs open the provider's page but its camera step doesn't run. A browser
-// known to run it goes first when the phone has one; else the phone's own choice. Pure: tests/verify-browser.test.ts.
+// The verification page on Android (Yüz doğrulaması Android sorunu, 17 Dec 2026). On the live server a third of
+// Android checks never started, most on phones whose own browser is the default (Oppo, Tecno, Huawei, Xiaomi's Mi
+// Browser), and owners saw the camera never open, an English message instead. The page now opens in the app's own
+// window (components/verify-web: a WebView with the camera granted, as the provider advises), after the app has the
+// camera permission; a browser is only the fallback, Chrome first. Pure: tests/verify-browser.test.ts.
 
 /** Browsers whose Custom Tab runs the provider's live camera step, best first. */
 export const GOOD_BROWSERS = [
@@ -37,4 +38,33 @@ export function clientText(os: string, version: string | null | undefined, brows
 }
 
 /** Said under a check that was opened but never started, on Android: how to get the camera step to run. */
-export const ANDROID_START_HINT = 'Sayfa açılmadıysa ya da kamera çalışmadıysa: telefonunda Google Chrome yüklü ve güncel olsun, Chrome’un kamera izni açık olsun; sonra tekrar dene.';
+export const ANDROID_START_HINT = 'Kamera açılmadıysa: telefonun Ayarlar › Uygulamalar › Similar Club › İzinler bölümünden kamera iznini aç, sonra tekrar dene.';
+
+/** The app's own words around the provider's page (Android shows it in the app's window): all Turkish. */
+export const VERIFY_WEB_TEXT = {
+  title: 'Cinsiyet doğrulaması',
+  loading: 'Doğrulama açılıyor…',
+  cameraTitle: 'Kamera izni gerekli',
+  camera: 'Doğrulama kısa bir canlı selfie ister. Similar Club’a kamera izni ver; izin vermediysen telefonun Ayarlar bölümünden açabilirsin.',
+  failed: 'Doğrulama sayfası açılamadı. Bağlantını kontrol edip tekrar dene.',
+  retry: 'Tekrar dene',
+  browser: 'Tarayıcıda aç',
+  close: 'Kapat',
+  settings: 'Ayarları aç',
+};
+
+/** Where the provider's page sends the person back when it is done (server/api/verify.mjs VERIFY_CALLBACK). */
+export const VERIFY_RETURN = 'similarclub://kimlik-dogrulama';
+/**
+ * What the app's window does with a page the provider's flow opens: the way back closes it ('back'), https pages load,
+ * anything else (another app's scheme, intent:, file:, http) is refused.
+ */
+export function pageNav(url: string): 'back' | 'load' | 'block' {
+  if (typeof url !== 'string') return 'block';
+  if (url === VERIFY_RETURN || url.startsWith(`${VERIFY_RETURN}?`) || url.startsWith(`${VERIFY_RETURN}/`)) return 'back';
+  if (/^https:\/\/[^\s]+$/i.test(url) || url === 'about:blank') return 'load';
+  return 'block';
+}
+
+/** The browser the provider tells apps to name in a WebView (a plain mobile Chrome), so its camera step runs. */
+export const VERIFY_WEB_UA = 'Mozilla/5.0 (Linux; Android 10; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36';

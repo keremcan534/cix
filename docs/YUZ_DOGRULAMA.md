@@ -239,9 +239,15 @@ yalnız sayılar) bakıldı:
 - **iPhone:** 13 Aralık'tan beri hiçbir iPhone denemesi başlamadı; sebep 15 Aralık'ta 1.2.4'te düzeltildi, iPhone'da
   henüz 1.2.4 kullanan yok.
 
-Düzeltme (uygulama): Android'de sayfa, yüklüyse önce Chrome'da açılır (sonra Samsung Internet, Edge, Firefox, Brave);
-üreticinin tarayıcısı ancak başka tarayıcı yoksa kullanılır. Yarım kalan doğrulamanın altında Android'de "Chrome yüklü
-ve güncel olsun, kamera izni açık olsun" ipucu çıkar. Sunucu her denemede platformu, uygulama sürümünü ve tarayıcıyı
+Sahip (aynı gün): "Kamera hiç açılmıyor, yerine İngilizce bir yazı çıkıyor."
+
+Düzeltme (uygulama): Android'de sayfa artık tarayıcıda değil, uygulamanın kendi penceresinde açılır (Didit'in
+uygulamalar için önerdiği WebView: kamera isteği verilir, video sayfa içinde oynar, sayfaya sade bir mobil Chrome
+olduğu söylenir). Oturum açılmadan önce uygulama kamera iznini ister; izin yoksa Türkçe "Kamera izni gerekli" uyarısı
+ve "Ayarları aç" düğmesi çıkar, oturum hiç açılmaz. Pencerenin başlığı, yükleniyor ve hata yazıları Türkçe; sayfa
+yüklenmezse "Tekrar dene" ya da "Tarayıcıda aç" (o zaman yüklüyse önce Chrome, sonra Samsung Internet, Edge, Firefox,
+Brave). Didit sayfasının dili sunucudan Türkçe (`language: 'tr'`). Yarım kalan doğrulamanın altında Android'de kamera
+iznini nereden açacağı yazar. iPhone eskisi gibi (1.2.4 düzeltmesi). Sunucu her denemede platformu, uygulama sürümünü ve tarayıcıyı
 (`client`) kaydeder; böylece bir dahaki sefere tahmin yürütmeden bakılır. Eski APK'lar eskisi gibi açar, `client`
 göndermez.
 
