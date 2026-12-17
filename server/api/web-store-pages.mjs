@@ -17,7 +17,7 @@ import { allow, db } from './core.mjs';
 import { PROVIDERS } from './payments/index.mjs';
 import { PLAY_MONEY } from './wallet.mjs';
 import { LEGAL_ORDER, legalPage } from './web-store-legal.mjs';
-import { ORDER_NO, count, customPriceOf, money } from './web-store-rules.mjs';
+import { ORDER_NO, count, customPriceOf, customQuote, giftPctOf, money, packsGiftPct } from './web-store-rules.mjs';
 import { accountView, cookieOf, storePublic, storeUserOrNull } from './web-store-routes.mjs';
 import { STORE_ROOT, activePackages, checkOrder, customView, orderView, packageView, storeApiOf, storeBase, storeHome, storeMovedTo, storeRootOf, storeSettings } from './web-store.mjs';
 import { openFromApp } from './web-store-app.mjs';
@@ -95,7 +95,16 @@ const T = {
     packs: 'Jeton paketleri',
     rate: '{coins} jeton = {price}',
     coins: 'jeton',
-    bonus: '+{n} ek jeton',
+    gift: '+{n} hediye',
+    giftCoins: '+{n} hediye jeton',
+    giftLine: 'Hediye jeton',
+    giftLinePct: 'Hediye jeton (%{pct})',
+    giftBand: 'Kartla alımlarda %{pct} hediye jeton',
+    giftBandAny: 'Kartla alımlarda hediye jeton',
+    giftBandLead: 'Hediye jetonlar, paketin jetonlarıyla birlikte hesabına yüklenir.',
+    packTotal: 'Toplam {n} jeton',
+    packTotalLead: 'Hesabına toplam {n} jeton yüklenir.',
+    totalCoins: 'Toplam jeton',
     badge_popular: 'Çok tercih edilen',
     badge_best: 'Avantajlı',
     badge_new: 'Yeni',
@@ -110,8 +119,6 @@ const T = {
     summary: 'Sipariş özeti',
     account: 'Hesap',
     pack: 'Paket',
-    extra: 'Ek jeton',
-    total: 'Toplam',
     payWith: 'Ödeme',
     payDefault: 'Ödeme kuruluşunun sayfasında',
     signInToBuy: 'Satın almak için önce giriş yap. Jetonlar giriş yaptığın hesaba yüklenir.',
@@ -203,12 +210,15 @@ const T = {
     mockBack: 'Siparişe dön',
     moreTitle: 'Daha fazla satın al',
     moreRow: '{min} jetondan başlayan, istediğin miktar',
-    moreGift: '{over} jetonun üstüne %{pct} hediye',
+    moreGift: '{over} jetonun üstündeki alımlara %{pct} hediye',
+    moreGiftAll: '%{pct} hediye jeton',
+    moreChip: '%{pct} hediye',
+    moreQuick: 'Kaç jeton istiyorsun?',
+    moreGo: 'Devam et',
     moreLead: 'İstediğin miktarı jeton ya da TL olarak yaz; diğeri hemen hesaplanır.',
     moreRange: 'En az {min} jeton, en çok {max} jeton.',
     moreCoins: 'Jeton',
     moreTl: 'Tutar (TL)',
-    moreGiftLine: 'Hediye jeton (%{pct})',
     moreTotal: 'Hesabına yüklenecek',
     morePay: 'Ödenecek',
     moreGone: 'Daha fazla satın al şu an kapalı.',
@@ -233,7 +243,16 @@ const T = {
     packs: 'Coin packages',
     rate: '{coins} coins = {price}',
     coins: 'coins',
-    bonus: '+{n} extra coins',
+    gift: '+{n} gift',
+    giftCoins: '+{n} gift coins',
+    giftLine: 'Gift coins',
+    giftLinePct: 'Gift coins ({pct}%)',
+    giftBand: '{pct}% gift coins on card purchases',
+    giftBandAny: 'Gift coins on card purchases',
+    giftBandLead: 'Gift coins are added to your account together with the package’s coins.',
+    packTotal: '{n} coins in total',
+    packTotalLead: '{n} coins in total go to your account.',
+    totalCoins: 'Total coins',
     badge_popular: 'Often chosen',
     badge_best: 'Good value',
     badge_new: 'New',
@@ -248,8 +267,6 @@ const T = {
     summary: 'Order summary',
     account: 'Account',
     pack: 'Package',
-    extra: 'Extra coins',
-    total: 'Total',
     payWith: 'Payment',
     payDefault: 'On the payment institution’s page',
     signInToBuy: 'Sign in first to buy. The coins go to the account you sign in with.',
@@ -341,12 +358,15 @@ const T = {
     mockBack: 'Back to the order',
     moreTitle: 'Buy more',
     moreRow: 'Any amount from {min} coins',
-    moreGift: '{pct}% extra above {over} coins',
+    moreGift: '{pct}% gift coins on orders above {over} coins',
+    moreGiftAll: '{pct}% gift coins',
+    moreChip: '{pct}% gift',
+    moreQuick: 'How many coins do you want?',
+    moreGo: 'Continue',
     moreLead: 'Type the amount in coins or in TL; the other is worked out at once.',
     moreRange: 'At least {min} coins, at most {max} coins.',
     moreCoins: 'Coins',
     moreTl: 'Amount (TL)',
-    moreGiftLine: 'Gift coins ({pct}%)',
     moreTotal: 'Added to your account',
     morePay: 'To pay',
     moreGone: 'Buy more is not available right now.',
@@ -503,13 +523,53 @@ function accountCard(ctx, acc, { signOut = true } = {}) {
   ${signOut ? html`<button class="linkish" type="button" data-act="logout">${t('notYou')}</button>` : ''}`;
 }
 
+// --- Gift coins: a package's bonus_coins and "Daha fazla satın al"'s percentage, both from the panel -------------
+const GIFT = new Raw(
+  '<svg class="gift-ico" viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M2 6.6h7v3H2zM11 6.6h7v3h-7zM3.4 10.6H9V18H3.4zM11 10.6h5.6V18H11zM10 6.3C8.7 3.6 5.8 2.7 5.1 4.4c-.6 1.6 2 2.2 4.9 1.9zM10 6.3c1.3-2.7 4.2-3.6 4.9-1.9.6 1.6-2 2.2-4.9 1.9z"/></svg>',
+);
+
+/** A percentage as the page's language writes it, without its sign: 5, 7,5 (tr) or 7.5 (en). */
+const pctText = (p, lang) => Number(p).toLocaleString(lang === 'en' ? 'en-US' : 'tr-TR', { maximumFractionDigits: 1 });
+
+/** The gold ribbon of gift coins: "+50 hediye" (or another key's words around the number). */
+function giftChip(ctx, n, key = 'gift') {
+  return html`<span class="gift">${GIFT}<span>${word(ctx.lang, key, { n: count(n, ctx.lang) })}</span></span>`;
+}
+
+/** A sentence with the coin count in bold: "Toplam <b>1.050</b> jeton". */
+function withCount(ctx, key, n) {
+  const [before, after = ''] = String(T[ctx.lang][key] ?? T.tr[key]).split('{n}');
+  return html`${before}<b>${count(n, ctx.lang)}</b>${after}`;
+}
+
+/** The summary's gift line label: "Hediye jeton (%5)" when the bonus is a clean percentage of the coins. */
+function giftLabel(ctx, coins, bonus) {
+  const p = giftPctOf(coins, bonus);
+  return p === null ? word(ctx.lang, 'giftLine') : word(ctx.lang, 'giftLinePct', { pct: pctText(p, ctx.lang) });
+}
+
+/** An order's or a package's coin lines: the coins, the gift coins and what reaches the account (a <dl>'s rows). */
+function coinLines(ctx, coins, bonus, { packLabel = 'pack', totalLabel = 'totalCoins' } = {}) {
+  const t = (k, v) => word(ctx.lang, k, v);
+  return html`<div><dt>${t(packLabel)}</dt><dd>${count(coins, ctx.lang)} ${t('coins')}</dd></div>
+      ${
+        bonus
+          ? html`<div class="line-gift"><dt>${giftLabel(ctx, coins, bonus)}</dt><dd>+${count(bonus, ctx.lang)} ${t('coins')}</dd></div>
+      <div><dt>${t(totalLabel)}</dt><dd>${count(coins + bonus, ctx.lang)} ${t('coins')}</dd></div>`
+          : ''
+      }`;
+}
+
 function packRow(ctx, p) {
   const t = (k, v) => word(ctx.lang, k, v);
   return html`<li><a class="pack" href="${ctx.root}/package/${p.code}">
     <img class="pack-art" src="${asset(ctx, `img/pack-${tierOf(p.coins)}.webp`)}" alt="" width="64" height="64" loading="lazy" decoding="async">
     <span class="pack-main">
-      <span class="pack-amount"><span class="foil">${count(p.coins, ctx.lang)}</span> <span class="pack-unit">${t('coins')}</span></span>
-      ${p.bonusCoins ? html`<span class="pack-bonus">${t('bonus', { n: count(p.bonusCoins, ctx.lang) })}</span>` : ''}
+      <span class="pack-line">
+        <span class="pack-amount"><span class="foil">${count(p.coins, ctx.lang)}</span> <span class="pack-unit">${t('coins')}</span></span>
+        ${p.bonusCoins ? giftChip(ctx, p.bonusCoins) : ''}
+      </span>
+      ${p.bonusCoins ? html`<span class="pack-total">${withCount(ctx, 'packTotal', p.coins + p.bonusCoins)}</span>` : ''}
       ${p.title ? html`<span class="pack-title">${p.title}</span>` : ''}
       ${p.badge ? html`<span class="pack-badge">${t(`badge_${p.badge}`)}</span>` : ''}
     </span>
@@ -517,9 +577,9 @@ function packRow(ctx, p) {
   </a></li>`;
 }
 
-/** "1.000 jeton 200,00 TL" when every package on sale has the same price per coin (and no extra coins). */
+/** "1.000 jeton = 253,00 TL" when every package on sale has the same price per coin (gift coins are on top of it). */
 function rateLine(ctx, packs) {
-  if (packs.length < 2 || packs.some((p) => p.bonusCoins || p.currency !== packs[0].currency)) return null;
+  if (packs.length < 2 || packs.some((p) => p.currency !== packs[0].currency)) return null;
   const per = packs[0].priceKurus / packs[0].coins;
   if (packs.some((p) => Math.abs(p.priceKurus / p.coins - per) > 1e-9)) return null;
   const k = Math.round(per * 1000);
@@ -596,6 +656,8 @@ async function homePage(ctx) {
   const t = (k, v) => word(ctx.lang, k, v);
   const packs = (await activePackages()).filter((p) => Number(p.price_kurus) <= ctx.s.limits.orderMaxKurus).map((p) => packageView(p, ctx.lang));
   const rate = rateLine(ctx, packs);
+  const gift = packsGiftPct(packs);
+  const custom = customView(ctx.s);
   const body = html`<section class="hero wrap">
   <div class="hero-copy">
     <h1>${t('heroTitle')}</h1>
@@ -610,9 +672,14 @@ async function homePage(ctx) {
   </section>
   <section class="board" aria-labelledby="board-title">
     <div class="board-head"><h2 id="board-title">${t('packs')}</h2>${rate ? html`<p class="rate">${rate}</p>` : ''}</div>
+    ${
+      gift !== null && packs.length
+        ? html`<div class="gift-band"><span class="gift-band-ico">${GIFT}</span><p><strong>${gift ? t('giftBand', { pct: pctText(gift, ctx.lang) }) : t('giftBandAny')}</strong> <span>${t('giftBandLead')}</span></p></div>`
+        : ''
+    }
     ${ctx.store.open ? '' : html`<p class="notice" role="status">${closedText(ctx)}</p>`}
     ${packs.length ? html`<ul class="packs">${packs.map((p) => packRow(ctx, p))}</ul>` : html`<p class="empty">${t('noPacks')}</p>`}
-    ${moreRow(ctx)}
+    ${moreCard(ctx, custom)}
   </section>
   <ul class="notes">
     <li>${t('noteCard')}</li>
@@ -627,23 +694,48 @@ async function homePage(ctx) {
     page: 'home',
     body,
     og: { title: t('title'), description: t('description'), path: '/', image: ogImageOf(0) },
+    data: custom ? { custom } : {},
   });
 }
 
-/** The home page's way to "Daha fazla satın al", under the packages (nothing when it is off). */
-function moreRow(ctx) {
-  const c = customView(ctx.s);
+/** "%7 hediye jeton" when every custom amount gets the gift, else "100.000 jetonun üstündeki alımlara %7 hediye". */
+function moreGiftText(ctx, c) {
+  const pct = pctText(c.bonusPercent, ctx.lang);
+  return c.minCoins > c.bonusOverCoins ? word(ctx.lang, 'moreGiftAll', { pct }) : word(ctx.lang, 'moreGift', { pct, over: count(c.bonusOverCoins, ctx.lang) });
+}
+
+/**
+ * The home page's "Daha fazla satın al" card under the packages (nothing when it is off): its gift, and a coin count
+ * that store.js prices as it is typed (what to pay, the gift, the total) with the rate the page gives it (data.custom).
+ * The form is a plain GET to the custom page, which opens with the count filled in, with or without JavaScript.
+ */
+function moreCard(ctx, c) {
   if (!c) return '';
   const t = (k, v) => word(ctx.lang, k, v);
-  return html`<ul class="packs packs-more"><li><a class="pack pack-more" href="${ctx.root}/custom">
-    <img class="pack-art" src="${asset(ctx, `img/pack-${tierOf(c.minCoins)}.webp`)}" alt="" width="64" height="64" loading="lazy" decoding="async">
-    <span class="pack-main">
-      <span class="pack-amount pack-more-title">${t('moreTitle')}</span>
-      <span class="pack-title">${t('moreRow', { min: count(c.minCoins, ctx.lang) })}</span>
-      ${c.bonusPercent ? html`<span class="pack-bonus">${t('moreGift', { pct: c.bonusPercent, over: count(c.bonusOverCoins, ctx.lang) })}</span>` : ''}
-    </span>
-    <span class="pack-price" aria-hidden="true">›</span>
-  </a></li></ul>`;
+  const pct = pctText(c.bonusPercent, ctx.lang);
+  return html`<section class="more-card" aria-labelledby="more-title">
+    <div class="more-head">
+      <img class="pack-art" src="${asset(ctx, `img/pack-${tierOf(c.minCoins)}.webp`)}" alt="" width="64" height="64" loading="lazy" decoding="async">
+      <div class="more-head-text">
+        <h3 id="more-title" class="more-title"><a href="${ctx.root}/custom">${t('moreTitle')}</a></h3>
+        <p class="pack-title">${t('moreRow', { min: count(c.minCoins, ctx.lang) })}</p>
+        ${c.bonusPercent && c.minCoins <= c.bonusOverCoins ? html`<p class="pack-title">${moreGiftText(ctx, c)}</p>` : ''}
+      </div>
+      ${c.bonusPercent ? html`<span class="gift gift-l">${GIFT}<span>${t('moreChip', { pct })}</span></span>` : ''}
+    </div>
+    <form class="more-quick" method="get" action="${ctx.root}/custom" novalidate>
+      <label class="field"><span class="field-label">${t('moreQuick')}</span>
+        <input name="coins" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="14" placeholder="${count(c.minCoins, ctx.lang)}" aria-describedby="more-quick-note">
+      </label>
+      <dl class="more-sum">
+        <div><dt>${t('morePay')}</dt><dd data-more="price">—</dd></div>
+        ${c.bonusPercent ? html`<div class="line-gift"><dt>${t('giftLinePct', { pct })}</dt><dd data-more="bonus">—</dd></div>` : ''}
+        <div><dt>${t('moreTotal')}</dt><dd data-more="total">—</dd></div>
+      </dl>
+      <p class="field-hint more-note" id="more-quick-note" role="status">${t('moreRange', { min: count(c.minCoins, ctx.lang), max: count(c.maxCoins, ctx.lang) })}</p>
+      <button class="btn btn-ghost btn-wide" type="submit">${t('moreGo')}</button>
+    </form>
+  </section>`;
 }
 
 /** The two consent boxes' first sentence, with its links. */
@@ -659,7 +751,7 @@ function consentText(ctx) {
  * (data.custom) and fills the form's data-coins/-price/-bonus; the order is priced again on the server
  * (web-store.mjs createOrder), which refuses any difference.
  */
-function customPage(ctx) {
+function customPage(ctx, typed) {
   const t = (k, v) => word(ctx.lang, k, v);
   const c = customView(ctx.s);
   if (!c) return notFoundPage(ctx, t('moreGone'));
@@ -667,6 +759,18 @@ function customPage(ctx) {
   const canBuy = ctx.store.open && ctx.u && !needsBirth;
   const payNote = ctx.s.texts[ctx.lang === 'en' ? 'paymentNoteEn' : 'paymentNoteTr'];
   const rate = word(ctx.lang, 'rate', { coins: count(1000, ctx.lang), price: money(c.per1000Kurus, c.currency, ctx.lang) });
+  // The count the home page's card sent (?coins=), filled in and priced here too; store.js prices it again as typed.
+  const digits = String(typed ?? '').replace(/\D/g, '').slice(0, 12);
+  const want = digits ? Number(digits) : 0;
+  let q = null;
+  if (want) {
+    try {
+      q = customQuote(ctx.s.custom, ctx.s.limits.orderMaxKurus, { coins: want });
+    } catch {
+      q = null;
+    }
+  }
+  const coinsWord = t('coins');
   const body = html`<div class="wrap narrow">
   <a class="back" href="${ctx.root}">${t('allPacks')}</a>
   <section class="pk-hero">
@@ -674,7 +778,7 @@ function customPage(ctx) {
     <div class="pk-text">
       <h1 class="pk-amount">${t('moreTitle')}</h1>
       <p class="pk-title">${t('moreLead')}</p>
-      ${c.bonusPercent ? html`<p class="pk-bonus">${t('moreGift', { pct: c.bonusPercent, over: count(c.bonusOverCoins, ctx.lang) })}</p>` : ''}
+      ${c.bonusPercent ? html`<p class="pk-gift"><span class="gift gift-l">${GIFT}<span>${moreGiftText(ctx, c)}</span></span></p>` : ''}
       <p class="rate">${rate}</p>
     </div>
   </section>
@@ -683,20 +787,20 @@ function customPage(ctx) {
     ${ctx.u ? html`<div class="sum-acct"><p class="sum-label">${t('account')}</p>${accountCard(ctx, ctx.account)}</div>` : html`<p class="muted">${t('signInToBuy')}</p>`}
     <div class="more-calc">
       <label class="field"><span class="field-label">${t('moreCoins')}</span>
-        <input name="moreCoins" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="14" placeholder="${count(c.minCoins, ctx.lang)}" aria-describedby="more-range">
+        <input name="moreCoins" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="14" placeholder="${count(c.minCoins, ctx.lang)}" aria-describedby="more-range"${want ? html` value="${count(want, ctx.lang)}"` : ''}>
       </label>
       <label class="field"><span class="field-label">${t('moreTl')}</span>
-        <input name="moreTl" inputmode="decimal" autocomplete="off" spellcheck="false" maxlength="18" placeholder="${money(customPriceOf(c, c.minCoins), c.currency, ctx.lang)}" aria-describedby="more-range">
+        <input name="moreTl" inputmode="decimal" autocomplete="off" spellcheck="false" maxlength="18" placeholder="${money(customPriceOf(c, c.minCoins), c.currency, ctx.lang)}" aria-describedby="more-range"${q ? html` value="${money(q.priceKurus, c.currency, ctx.lang).replace(/\s?TL$/, '').replace('₺', '')}"` : ''}>
       </label>
     </div>
     <p class="field-hint" id="more-range">${t('moreRange', { min: count(c.minCoins, ctx.lang), max: count(c.maxCoins, ctx.lang) })}</p>
     <p class="field-hint more-note" role="status" hidden></p>
     <dl class="lines">
-      <div><dt>${t('moreCoins')}</dt><dd data-more="coins">—</dd></div>
-      <div data-more-row="bonus" hidden><dt>${t('moreGiftLine', { pct: c.bonusPercent })}</dt><dd data-more="bonus">—</dd></div>
-      <div><dt>${t('moreTotal')}</dt><dd data-more="total">—</dd></div>
+      <div><dt>${t('moreCoins')}</dt><dd data-more="coins">${q ? count(q.coins, ctx.lang) : '—'}</dd></div>
+      <div class="line-gift" data-more-row="bonus"${q && q.bonusCoins ? '' : html` hidden`}><dt>${t('giftLinePct', { pct: pctText(c.bonusPercent, ctx.lang) })}</dt><dd data-more="bonus">${q && q.bonusCoins ? `+${count(q.bonusCoins, ctx.lang)}` : '—'}</dd></div>
+      <div><dt>${t('moreTotal')}</dt><dd data-more="total">${q ? `${count(q.coins + q.bonusCoins, ctx.lang)} ${coinsWord}` : '—'}</dd></div>
       <div><dt>${t('payWith')}</dt><dd>${ctx.s.texts.providerName || t('payDefault')}</dd></div>
-      <div class="line-total"><dt>${t('morePay')}</dt><dd data-more="price">—</dd></div>
+      <div class="line-total"><dt>${t('morePay')}</dt><dd data-more="price">${q ? money(q.priceKurus, c.currency, ctx.lang) : '—'}</dd></div>
     </dl>
     ${payNote ? html`<p class="small muted">${payNote}</p>` : ''}
     ${ctx.store.open ? '' : html`<p class="notice" role="status">${closedText(ctx)}</p>`}
@@ -746,7 +850,7 @@ async function packagePage(ctx, code) {
     <img class="pk-art" src="${asset(ctx, `img/pack-${tierOf(p.coins)}.webp`)}" alt="" width="144" height="144">
     <div class="pk-text">
       <h1 class="pk-amount"><span class="foil">${coinsText}</span> <span class="pk-unit">${t('coins')}</span></h1>
-      ${p.bonusCoins ? html`<p class="pk-bonus">${t('bonus', { n: count(p.bonusCoins, ctx.lang) })}</p>` : ''}
+      ${p.bonusCoins ? html`<p class="pk-gift">${giftChip(ctx, p.bonusCoins, 'giftCoins')}</p><p class="pk-total">${withCount(ctx, 'packTotalLead', p.coins + p.bonusCoins)}</p>` : ''}
       ${p.title ? html`<p class="pk-title">${p.title}</p>` : ''}
       <p class="pk-price">${priceText}</p>
     </div>
@@ -755,10 +859,9 @@ async function packagePage(ctx, code) {
     <h2 id="sum-title" class="panel-title">${t('summary')}</h2>
     ${ctx.u ? html`<div class="sum-acct"><p class="sum-label">${t('account')}</p>${accountCard(ctx, ctx.account)}</div>` : html`<p class="muted">${t('signInToBuy')}</p>`}
     <dl class="lines">
-      <div><dt>${t('pack')}</dt><dd>${coinsText} ${t('coins')}</dd></div>
-      ${p.bonusCoins ? html`<div><dt>${t('extra')}</dt><dd>${count(p.bonusCoins, ctx.lang)} ${t('coins')}</dd></div>` : ''}
+      ${coinLines(ctx, p.coins, p.bonusCoins, { totalLabel: 'moreTotal' })}
       <div><dt>${t('payWith')}</dt><dd>${ctx.s.texts.providerName || t('payDefault')}</dd></div>
-      <div class="line-total"><dt>${t('total')}</dt><dd>${priceText}</dd></div>
+      <div class="line-total"><dt>${t('morePay')}</dt><dd>${priceText}</dd></div>
     </dl>
     ${payNote ? html`<p class="small muted">${payNote}</p>` : ''}
     ${bankNote ? html`<p class="small muted">${bankNote}</p>` : ''}
@@ -791,7 +894,7 @@ async function packagePage(ctx, code) {
     description: `${priceText}. ${t('description')}`,
     page: 'package',
     body,
-    og: { title: `${coinsText} ${t('coins')}, ${priceText}`, description: t('description'), path: `/package/${p.code}`, image: ogImageOf(p.coins) },
+    og: { title: `${coinsText} ${t('coins')}${p.bonusCoins ? ` ${t('gift', { n: count(p.bonusCoins, ctx.lang) })}` : ''}, ${priceText}`, description: t('description'), path: `/package/${p.code}`, image: ogImageOf(p.coins) },
   });
 }
 
@@ -854,7 +957,7 @@ function orderPage(ctx, o) {
   </section>
   <dl class="lines panel">
     <div><dt>${t('orderNo')}</dt><dd class="num">${o.no}</dd></div>
-    <div><dt>${t('pack')}</dt><dd>${count(o.coins, ctx.lang)} ${t('coins')}${o.bonusCoins ? html` + ${count(o.bonusCoins, ctx.lang)}` : ''}</dd></div>
+    ${coinLines(ctx, o.coins, o.bonusCoins, { packLabel: o.package === 'custom' ? 'moreCoins' : 'pack' })}
     <div><dt>${t('amount')}</dt><dd>${money(o.priceKurus, o.currency, ctx.lang)}</dd></div>
     ${o.refundKurus ? html`<div><dt>${t('refunded')}</dt><dd>${money(o.refundKurus, o.currency, ctx.lang)}</dd></div>` : ''}
     <div><dt>${t('date')}</dt><dd>${dateText(o.createdAt, ctx.lang)}</dd></div>
@@ -883,7 +986,7 @@ async function historyPage(ctx, before) {
       ? html`<ul class="orders">${rows.map((x) => {
           const o = orderView(x);
           return html`<li><a class="order-row" href="${ctx.root}/order/${o.no}">
-          <span class="order-main"><span class="order-coins"><span class="foil">${count(o.coins + o.bonusCoins, ctx.lang)}</span> ${t('coins')}</span><span class="order-meta">${dateText(o.createdAt, ctx.lang)}</span><span class="order-meta">${o.no}</span></span>
+          <span class="order-main"><span class="order-coins"><span class="foil">${count(o.coins + o.bonusCoins, ctx.lang)}</span> ${t('coins')}</span>${o.bonusCoins ? html`<span class="order-gift">${t('gift', { n: count(o.bonusCoins, ctx.lang) })}</span>` : ''}<span class="order-meta">${dateText(o.createdAt, ctx.lang)}</span><span class="order-meta">${o.no}</span></span>
           <span class="order-side"><span class="order-price">${money(o.priceKurus, o.currency, ctx.lang)}</span>${statusPill(ctx, o)}</span>
         </a></li>`;
         })}</ul>${next ? html`<p class="more"><a class="btn btn-ghost" href="${ctx.root}/history?before=${next}">${t('older')}</a></p>` : ''}`
@@ -913,7 +1016,7 @@ async function receiptPage(ctx, x) {
       ${ledger ? html`<div><dt>${t('ledger')}</dt><dd>${String(ledger.id)}</dd></div>` : ''}
       <div><dt>${t('date')}</dt><dd>${dateText(o.creditedAt ?? o.createdAt, ctx.lang)}</dd></div>
       <div><dt>${t('account')}</dt><dd>${ctx.account.name}, ${t('id')} ${groupId(ctx.account.publicNo)}</dd></div>
-      <div><dt>${t('pack')}</dt><dd>${count(o.coins, ctx.lang)} ${t('coins')}${o.bonusCoins ? html` + ${count(o.bonusCoins, ctx.lang)} ${t('extra').toLowerCase()}` : ''}</dd></div>
+      ${coinLines(ctx, o.coins, o.bonusCoins, { packLabel: o.package === 'custom' ? 'moreCoins' : 'pack' })}
       <div><dt>${t('payWith')}</dt><dd>${ctx.s.texts.providerName || o.provider}${o.sandbox && !/test/i.test(ctx.s.texts.providerName || o.provider) ? ' (test)' : ''}</dd></div>
       ${o.refundKurus ? html`<div><dt>${t('refunded')}</dt><dd>${money(o.refundKurus, o.currency, ctx.lang)}</dd></div>` : ''}
       <div><dt>${t('seller')}</dt><dd>${co.name || 'SimilarClub'}${co.address ? html`<br>${co.address}` : ''}${co.taxNo ? html`<br>${co.taxOffice} ${co.taxNo}` : ''}${co.mersis ? html`<br>MERSİS ${co.mersis}` : ''}</dd></div>
@@ -1046,7 +1149,7 @@ export async function sendStorePage(req, res, url) {
   if (p === '') return reply(await homePage(ctx));
   let m = /^\/package\/([^/]+)$/.exec(p);
   if (m) return reply(await packagePage(ctx, decodeURIComponent(m[1]).toLowerCase()));
-  if (p === '/custom') return reply(customPage(ctx));
+  if (p === '/custom') return reply(customPage(ctx, url.searchParams.get('coins')));
   if (p === '/login') return reply(loginPage(ctx, nextOf(url.searchParams.get('next'), root)));
   m = /^\/legal\/([a-z-]+)$/.exec(p);
   if (m) return reply(legalView(ctx, m[1]));

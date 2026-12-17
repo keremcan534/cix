@@ -193,10 +193,13 @@ describe('Daha fazla satın al: mağaza', () => {
     const home = await page('/store');
     assert.match(home.text, /href="\/store\/custom"/);
     assert.match(home.text, /100\.001 jetondan başlayan/);
-    assert.match(home.text, /100\.000 jetonun üstüne %5 hediye/);
+    // Every custom amount is above the gift threshold (100.001 > 100.000): the card says only the percentage.
+    assert.match(home.text, /<span class="gift gift-l">[\s\S]*?%5 hediye<\/span>/);
+    assert.doesNotMatch(home.text, /jetonun üstündeki alımlara/);
     const anon = await page('/store/custom');
     assert.equal(anon.status, 200);
     assert.match(anon.text, /1\.000 jeton = 253,00 TL/);
+    assert.match(anon.text, /%5 hediye jeton/);
     assert.match(anon.text, /En az 100\.001 jeton, en çok 197\.628 jeton/);
     assert.doesNotMatch(anon.text, /<form class="buy"/);
     assert.match(anon.text, /login\?next=%2Fstore%2Fcustom/);
