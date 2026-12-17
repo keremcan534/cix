@@ -219,6 +219,23 @@ async function latest(uid, q = db) {
   return Object.fromEntries(KINDS.map((k) => [k, r.rows.find((x) => x.kind === k) ?? null]));
 }
 
+/**
+ * Panel › Kullanıcılar › Kişi kartı (user-card.mjs): where `uid` stands, as staff read it. Each kind's latest check
+ * (status, when, decided when; no session link), the blue badge on the current photo, an approved ID check, and the
+ * gender check (genderChecked). `u`: the users row already read.
+ */
+export async function verifyStateOf(uid, u) {
+  const l = await latest(uid);
+  const view = (r) => r && { status: r.status, label: STATUS_LABEL[r.status] ?? r.status, at: r.created_at, decidedAt: r.decided_at, manual: !!r.decided_by };
+  return {
+    face: view(l.face),
+    id: view(l.id),
+    badge: !!u.verified_avatar && u.verified_avatar === u.avatar_url,
+    idVerified: await idVerified(uid),
+    genderVerified: await genderChecked(uid, u),
+  };
+}
+
 /** Whether `uid` has an approved ID check (the cash-out requirement, streamer-rule.mjs). */
 export async function idVerified(uid, q = db) {
   return (await q.query("SELECT 1 FROM identity_checks WHERE user_id = $1 AND kind = 'id' AND status = 'approved' LIMIT 1", [uid])).rowCount > 0;

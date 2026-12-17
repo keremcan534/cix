@@ -35,6 +35,7 @@ import http from 'node:http';
 // First, so its console.error hook is in place before anything else runs.
 import { failed } from './reporting.mjs';
 import { adminRoutes, startReportEvidenceSweep, stopReportEvidenceSweep } from './admin.mjs';
+import { userCardRoutes } from './user-card.mjs';
 import { lookupRoutes } from './public-no.mjs';
 import { alertRoutes, warningCodes } from './alerts.mjs';
 import { serverLoadRoutes, startServerLoad, stopServerLoad } from './server-load.mjs';
@@ -502,6 +503,7 @@ const routes = {
   ...bossSeatRoutes,
   ...roomRoutes,
   ...adminRoutes,
+  ...userCardRoutes,
   ...lookupRoutes,
   ...financeSyncRoutes,
   ...agencyRoutes,
