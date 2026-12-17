@@ -47,6 +47,8 @@ export const NOT_EXPORTED = {
   moderation_evidence: 'staff evidence for a decision',
   report_messages: 'staff evidence for a report: the copy of a direct message its recipient reported (the sender’s own messages are in messages)',
   report_lines: 'staff evidence for a report: a room chat line as the reporter’s phone showed it',
+  report_room_lines: 'staff evidence for a report: the reported person’s room chat lines as the reporter’s phone showed them',
+  report_chats: 'staff evidence for a report: copies of the last direct messages between the reporter and the person reported (each side’s own messages are in messages)',
   ad_alerts: 'staff warnings: a reported chat line found to be another app’s ad (ad-reports.mjs)',
   device_bans: 'device recognition for bans',
   evasion_alerts: 'staff warnings: an account signed in on the phone of a sanctioned one (ceza kaçağı şüphesi)',

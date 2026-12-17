@@ -15,8 +15,11 @@
 //   GET    /api/following · GET /api/followers            → { users }  (mine only; ?user= naming anyone else: 403)
 //   POST   /api/block   { to, block }                     → { blocked }
 //   GET    /api/blocks                                    → { users }
-//   POST   /api/report  { type, id, reason, note? }       → { reported: true, updated }  (of something that exists, else 404;
-//                                                                       10 a minute and 30 new in 24 hours a person: 429)
+//   POST   /api/report  { type, id, reason, note?, line?, lines?, room?, photos? } → { reported: true, updated }  (of something that
+//                                                                       exists, else 404; 10 a minute and 30 new in 24 hours a person: 429;
+//                                                                       evidence: photos (≤3, media kind report), a person's room
+//                                                                       lines (≤10), the room; the last 20 direct messages between
+//                                                                       the two are copied by the server)
 //   POST   /api/contact/refusals { category, place }      → { counted: true, strikesLeft?, muted?, until? }  (a refusal the app made on its own)
 import { HttpError, PLAN_PER_CALL, UUID, ageOf, allow, assertClean, auth, blockedBetween, countRefusal, db, env, limit, profileOf, publicNoOf, publicText, readJson, selfUser, subActive, text, tx, userId } from './core.mjs';
 import { cleanDisplayName, reservedName } from './display-name.mjs';
@@ -74,10 +77,47 @@ function lineOf(b) {
   if (b.type !== 'user' || typeof b.line !== 'object' || Array.isArray(b.line)) throw new HttpError(400, 'Geçersiz satır');
   const lineText = text(b.line.text, 1, 500, 'Satır');
   if (b.line.room !== undefined && b.line.room !== null && !(typeof b.line.room === 'string' && UUID.test(b.line.room))) throw new HttpError(400, 'Geçersiz oda');
-  // When the line came, as the phone saw it: only a time of the last day (a wrong clock is left out, not refused).
-  const at = typeof b.line.at === 'string' ? new Date(b.line.at) : null;
+  return { text: lineText, room: b.line.room ?? null, at: fairAt(b.line.at) };
+}
+/** When a line came, as the phone saw it: only a time of the last day (a wrong clock is left out, not refused). */
+function fairAt(v) {
+  const at = typeof v === 'string' ? new Date(v) : null;
   const fair = at && Number.isFinite(at.getTime()) && at.getTime() > Date.now() - 86_400_000 && at.getTime() < Date.now() + 300_000;
-  return { text: lineText, room: b.line.room ?? null, at: fair ? at.toISOString() : null };
+  return fair ? at.toISOString() : null;
+}
+/** Evidence a report may carry (owners, 17 Dec 2026): screenshots, the person's room lines, direct messages copied. */
+const REPORT_PHOTOS = 3;
+const REPORT_LINES = 10;
+const REPORT_CHAT = 20;
+/**
+ * The reported person's last room chat lines the reporter's phone had: `lines: [{ text, at? }]`, oldest first, at most
+ * REPORT_LINES, each 1–500 characters. Only with a report of a person; [] when there are none.
+ */
+function linesOf(b) {
+  if (b.lines === undefined || b.lines === null) return [];
+  if (b.type !== 'user' || !Array.isArray(b.lines) || b.lines.length > REPORT_LINES) throw new HttpError(400, `En fazla ${REPORT_LINES} sohbet satırı eklenebilir`);
+  return b.lines.map((l) => {
+    if (!l || typeof l !== 'object' || Array.isArray(l)) throw new HttpError(400, 'Geçersiz satır');
+    return { text: text(l.text, 1, 500, 'Satır'), at: fairAt(l.at) };
+  });
+}
+/** The room the report was made in (`room`, a person reported from a room): its id, or null. */
+function roomOf(b) {
+  const v = b.room ?? (b.line && typeof b.line === 'object' ? b.line.room : null);
+  if (v === undefined || v === null) return null;
+  if (b.type !== 'user' || typeof v !== 'string' || !UUID.test(v)) throw new HttpError(400, 'Geçersiz oda');
+  return v.toLowerCase();
+}
+/** Screenshots: only files this person put in the storage for a report (report/<their id>/…), at most REPORT_PHOTOS. */
+function reportPhotosOf(v, me) {
+  if (v === undefined || v === null) return [];
+  if (!Array.isArray(v) || v.length > REPORT_PHOTOS) throw new HttpError(400, `En fazla ${REPORT_PHOTOS} ekran görüntüsü eklenebilir`);
+  const base = (env.S3_PUBLIC_URL ?? '').replace(/\/$/, '');
+  const mine = `${base}/report/${me.id}/`;
+  for (const p of v) {
+    if (!base || typeof p !== 'string' || p.length > 500 || !p.startsWith(mine) || !/^[A-Za-z0-9._-]+$/.test(p.slice(mine.length))) throw new HttpError(400, 'Geçersiz ekran görüntüsü');
+  }
+  return [...new Set(v)];
 }
 /** Reports one person may send: a minute's (repeats too), and new ones in 24 hours (any status; a repeat isn't new). */
 const REPORTS_PER_MINUTE = 10;
@@ -773,6 +813,9 @@ export const socialRoutes = {
     const reason = text(b.reason, 1, 60, 'Sebep');
     const note = b.note === undefined ? '' : text(b.note, 0, 500, 'Not');
     const said = lineOf(b);
+    const lines = linesOf(b);
+    const photos = reportPhotosOf(b.photos, me);
+    let inRoom = roomOf(b);
     const target = REPORT_TARGETS[b.type];
     if (!target.shape.test(b.id) || !(await db.query(target.sql, [b.id])).rowCount) {
       throw new HttpError(404, `Şikâyet ettiğin ${target.what} bulunamadı, silinmiş olabilir. Sayfayı yenileyip tekrar dene.`);
@@ -787,15 +830,39 @@ export const socialRoutes = {
         });
       }
     }
+    // A screenshot must really be in the storage, within the type and size of a report's photo; checked before
+    // anything is written, so a bad one leaves no report behind.
+    for (const p of photos) await verifyUpload(p, 'report');
+    if (inRoom && !(await db.query('SELECT 1 FROM rooms WHERE id = $1', [inRoom])).rowCount) inRoom = null;
     // One open report per person and target (reports_open_once): reporting it again while it is open keeps the
     // newer reason (and note, if one is given) instead of dropping it. updated: it was such a repeat.
     const r = await db.query(
-      `INSERT INTO reports (reporter, target_type, target_id, reason, note) VALUES ($1,$2,$3,$4,$5)
+      `INSERT INTO reports (reporter, target_type, target_id, reason, note, room_id) VALUES ($1,$2,$3,$4,$5,$6)
        ON CONFLICT (reporter, target_type, target_id) WHERE status = 'open'
-       DO UPDATE SET reason = EXCLUDED.reason, note = CASE WHEN EXCLUDED.note <> '' THEN EXCLUDED.note ELSE reports.note END, created_at = now()
+       DO UPDATE SET reason = EXCLUDED.reason, note = CASE WHEN EXCLUDED.note <> '' THEN EXCLUDED.note ELSE reports.note END,
+                     room_id = coalesce(EXCLUDED.room_id, reports.room_id), created_at = now()
        RETURNING id, (xmax::text <> '0') AS updated`,
-      [me.id, b.type, b.id, reason, note],
+      [me.id, b.type, b.id, reason, note, inRoom],
     );
+    const reportId = r.rows[0].id;
+    // Screenshots (Ekran görüntüsü ekle): a repeat that brings photos replaces the earlier ones, whose files go
+    // once nothing holds them (media.mjs keeps a file a report still holds).
+    if (photos.length) {
+      const old = await db.query('DELETE FROM report_photos WHERE report_id = $1 RETURNING url', [reportId]);
+      await db.query('INSERT INTO report_photos (report_id, n, url) SELECT $1, o.n, o.url FROM unnest($2::text[]) WITH ORDINALITY o(url, n)', [reportId, photos]);
+      const dropped = old.rows.map((x) => x.url).filter((u) => !photos.includes(u));
+      if (dropped.length) removeFiles(dropped);
+    }
+    // The person's last room lines as the reporter's phone had them (a report of someone else from a room); a repeat
+    // that brings lines replaces them.
+    if (lines.length && b.id !== me.id) {
+      await db.query('DELETE FROM report_room_lines WHERE report_id = $1', [reportId]);
+      await db.query(
+        `INSERT INTO report_room_lines (report_id, n, sender, room_id, body, said_at)
+         SELECT $1, o.n, $2, $3, o.body, o.said_at FROM unnest($4::text[], $5::timestamptz[]) WITH ORDINALITY o(body, said_at, n)`,
+        [reportId, b.id, inRoom, lines.map((l) => l.text), lines.map((l) => l.at)],
+      );
+    }
     // A direct message reported by the person it was sent to: a copy stays with the report as the staff's evidence
     // (admin.mjs), whatever later happens to the message (an account deletion erases it). Someone it wasn't sent to
     // copies nothing: a report doesn't open other people's chats to staff.
@@ -806,10 +873,26 @@ export const socialRoutes = {
         `INSERT INTO report_messages (report_id, message_id, sender, recipient, body, image_url, sent_at, voice_url, voice_ms)
          SELECT $1, m.id, m.sender, m.recipient, m.body, m.image_url, m.created_at, m.voice_url, m.voice_ms FROM messages m WHERE m.id = $2 AND m.recipient = $3
          ON CONFLICT (report_id) DO NOTHING RETURNING sender, body`,
-        [r.rows[0].id, b.id, me.id],
+        [reportId, b.id, me.id],
       );
       sender = copy.rows[0]?.sender ?? null;
       copied = copy.rows[0]?.body ?? null;
+    }
+    // Its sender, also on a repeat (the copy is already there): whose chat with the reporter is copied below.
+    const dmWith = b.type === 'message' ? (sender ?? (await db.query('SELECT sender FROM report_messages WHERE report_id = $1 AND recipient = $2', [reportId, me.id])).rows[0]?.sender ?? null) : null;
+    // The last direct messages between the reporter and the person reported (or the sender of the reported message):
+    // the reporter's own chat, both directions, copied so staff read what was said whatever happens to the messages
+    // later. Each repeat adds what came since; a message already copied stays as it was.
+    const other = b.type === 'user' ? (b.id !== me.id ? b.id : null) : dmWith;
+    if (other) {
+      await db.query(
+        `INSERT INTO report_chats (report_id, message_id, sender, recipient, body, image_url, voice_url, voice_ms, sent_at, retracted_at)
+         SELECT $1, m.id, m.sender, m.recipient, m.body, m.image_url, m.voice_url, m.voice_ms, m.created_at, m.retracted_at FROM messages m
+          WHERE LEAST(m.sender, m.recipient) = LEAST($2::uuid, $3::uuid) AND GREATEST(m.sender, m.recipient) = GREATEST($2::uuid, $3::uuid)
+          ORDER BY m.id DESC LIMIT $4
+         ON CONFLICT (report_id, message_id) DO NOTHING`,
+        [reportId, me.id, other, REPORT_CHAT],
+      );
     }
     // A room chat line (Mesajı şikâyet et, owners 16 Dec 2026): kept with the report as the reporter's phone showed it
     // (room chat isn't stored here); a repeat of the open report keeps the newer line. A room that is gone is left out.

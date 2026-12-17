@@ -12,6 +12,7 @@ import { AppState } from 'react-native';
 import * as api from '@/lib/api';
 import { isContactBlocked } from '@/lib/contact-filter';
 import { LINE_REPORT_REASONS, dmReportBody } from '@/lib/line-report';
+import type { PickedImage } from '@/lib/live/profile';
 import { hideIds, listRead, settle, type ServerDm, type ThreadSync } from '@/lib/dm-thread';
 import { markChatOpen } from '@/lib/open-chat';
 import { noteRefusal } from '@/lib/sanctions';
@@ -314,6 +315,8 @@ export const MESSAGE_REPORT_REASONS = LINE_REPORT_REASONS;
  * Reports one message from a real person to the moderators (POST /api/report, type 'message'). The server keeps its
  * own copy of the message, so `note` is only what the reporter wrote.
  */
-export async function reportDm(sid: number, reason: string, note?: string) {
-  await api.apiRequest('POST', '/api/report', dmReportBody(sid, reason, note));
+export async function reportDm(sid: number, reason: string, note?: string, photos: readonly PickedImage[] = []) {
+  // Screenshots first (lib/live/account), then the report; the server copies the chat around the message itself.
+  const { uploadReportPhotos } = await import('@/lib/live/account');
+  await api.apiRequest('POST', '/api/report', dmReportBody(sid, reason, note, await uploadReportPhotos(photos)));
 }

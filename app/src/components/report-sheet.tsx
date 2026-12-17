@@ -1,11 +1,13 @@
 // Reporting a real person or room in a live build (Google Play's user content policy): the person picks a reason,
-// it goes to the moderators' queue (lib/live/account liveReport) and a calm thank-you follows. For anyone or
-// anything that isn't on the server (the prototype, demo people) the screen's own flow runs unchanged.
+// says what happened (required for the serious reasons, lib/line-report reportProblem), may attach up to 3
+// screenshots, and it goes to the moderators' queue (lib/live/account liveReport) with a calm thank-you after. A person
+// reported from a room carries the room and their last lines there (Şikâyet kanıtları, owners 17 Dec 2026); the server
+// copies the last direct messages between the two itself. For anyone or anything that isn't on the server (the
+// prototype, demo people) the screen's own flow runs unchanged.
 import { useState } from 'react';
 
-import { ActionSheet } from '@/components/ActionSheet';
-import { showAlert } from '@/lib/alert';
-import { message } from '@/lib/live';
+import { LineReportSheet, type LineReport } from '@/components/line-report-sheet';
+import { cleanNote, type PersonLine } from '@/lib/line-report';
 import { liveReport, reportsToServer, type ReportType } from '@/lib/live/account';
 import { useApp } from '@/store';
 
@@ -17,11 +19,26 @@ const REASONS: Record<ReportType, string[]> = {
   comment: ['Taciz veya hakaret', 'Nefret söylemi', 'Spam veya reklam', 'Uygunsuz içerik'],
   family: ['Uygunsuz ad veya duyuru', 'Taciz veya hakaret', 'Nefret söylemi', 'Spam veya reklam', 'Dolandırıcılık'],
 };
+const TITLES: Record<ReportType, string> = { user: 'Kişiyi şikâyet et', room: 'Odayı şikâyet et', moment: 'Anı şikâyet et', comment: 'Yorumu şikâyet et', family: 'Aileyi şikâyet et' };
 
-/** What is reported. `note` adds context for the moderators (e.g. the message); `onBlock` offers blocking after. */
-export type ReportTarget = { type: ReportType; id: string; name: string; note?: string; onBlock?: () => void };
+/**
+ * What is reported. `note` adds context for the moderators when the person writes nothing (e.g. the room's name);
+ * `onBlock` offers blocking after. A person reported from a room: `room` (its server id) and `lines` (their last lines
+ * there, lib/line-report personLines); `photo` and `publicNo` show who it is.
+ */
+export type ReportTarget = {
+  type: ReportType;
+  id: string;
+  name: string;
+  note?: string;
+  onBlock?: () => void;
+  photo?: string;
+  publicNo?: string | null;
+  room?: string;
+  lines?: readonly PersonLine[];
+};
 
-/** `start(target, prototype)` opens the reason sheet for a server target, else runs `prototype`; render `sheet`. */
+/** `start(target, prototype)` opens the report sheet for a server target, else runs `prototype`; render `sheet`. */
 export function useReport() {
   const { logSafety } = useApp();
   const [target, setTarget] = useState<ReportTarget | null>(null);
@@ -32,33 +49,25 @@ export function useReport() {
     setTimeout(() => setTarget(t), 300);
   };
 
-  const send = async (t: ReportTarget, reason: string) => {
-    try {
-      await liveReport(t.type, t.id, reason, t.note);
-    } catch (e) {
-      showAlert('Şikâyet gönderilemedi', `${message(e)}\n\nBiraz sonra tekrar deneyebilirsin.`);
-      return;
-    }
-    if (t.type === 'user') logSafety('Şikâyet etti', t.id, reason);
-    showAlert(
-      'Teşekkürler',
-      'Şikâyetin ekibimize ulaştı. İnceleyip gereğini yapacağız; kimliğin karşı tarafla paylaşılmaz.',
-      t.onBlock
-        ? [
-            { text: 'Tamam', style: 'cancel' },
-            { text: `${t.name} kişisini engelle`, style: 'destructive', onPress: t.onBlock },
-          ]
-        : undefined,
-    );
-  };
+  const report: LineReport | null = target
+    ? {
+        title: TITLES[target.type],
+        reasons: REASONS[target.type],
+        name: target.name,
+        photo: target.photo,
+        publicNo: target.publicNo,
+        person: target.type === 'user',
+        photos: true,
+        // What the person wrote, else the context the screen gave (the room's name).
+        send: (reason, note, photos) =>
+          liveReport(target.type, target.id, reason, cleanNote(note) ?? target.note, undefined, { photos, room: target.room, lines: target.lines }),
+        onSent: (reason) => {
+          if (target.type === 'user') logSafety('Şikâyet etti', target.id, reason);
+        },
+        onBlock: target.onBlock,
+      }
+    : null;
 
-  const sheet = (
-    <ActionSheet
-      visible={!!target}
-      title={target?.type === 'room' ? 'Bu odayı neden şikâyet ediyorsun?' : target?.type === 'moment' ? 'Bu anı neden şikâyet ediyorsun?' : target?.type === 'comment' ? 'Bu yorumu neden şikâyet ediyorsun?' : target?.type === 'family' ? 'Bu aileyi neden şikâyet ediyorsun?' : 'Neden şikâyet ediyorsun?'}
-      onClose={() => setTarget(null)}
-      options={(target ? REASONS[target.type] : []).map((r) => ({ label: r, onPress: () => target && void send(target, r) }))}
-    />
-  );
+  const sheet = <LineReportSheet report={report} onClose={() => setTarget(null)} />;
   return { start, sheet };
 }

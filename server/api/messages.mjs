@@ -183,7 +183,7 @@ function photoOf(v, me) {
 /**
  * A chat photo its writer took back (Geri al): its file (GET /api/media/f/dm/…, index.mjs) is no longer sent, so a
  * phone that still shows the message (an older app, a chat list that never read the chat again) can't open it. The
- * file stays in the storage for moderation; one a report holds a copy of (report_messages) is still sent, as the
+ * file stays in the storage for moderation; one a report holds a copy of (report_messages, report_chats) is still sent, as the
  * staff's evidence. A file no message took back, or one another message still shows, goes out as before.
  */
 export async function photoTakenBack(key) {
@@ -195,7 +195,7 @@ export async function photoTakenBack(key) {
   const url = `${base}/${key}`;
   const r = await db.query(`SELECT bool_or(retracted_at IS NOT NULL) AS back, bool_or(retracted_at IS NULL) AS shown FROM messages WHERE ${col} = $1`, [url]);
   if (!r.rows[0]?.back || r.rows[0].shown) return false;
-  return !(await db.query(`SELECT 1 FROM report_messages WHERE ${col} = $1 LIMIT 1`, [url])).rowCount;
+  return !(await db.query(`SELECT 1 FROM report_messages WHERE ${col} = $1 UNION ALL SELECT 1 FROM report_chats WHERE ${col} = $1 LIMIT 1`, [url])).rowCount;
 }
 
 /** Only a recording this person put in the storage for a chat (media.mjs: dmvoice/<their id>/….m4a), or null for none. */

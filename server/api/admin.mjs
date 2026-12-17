@@ -69,7 +69,8 @@ const EVIDENCE_DAYS = Math.max(1, Math.floor(Number(env.REPORT_EVIDENCE_DAYS)) |
 /**
  * Drops the reported messages' copies past their keeping: the report closed more than EVIDENCE_DAYS ago and no
  * sanction made from it (a sanction's evidence is kept with it). A photo goes with its copy once no message of its
- * sender shows it (media.mjs deleteKeys kept it for the copy when the account was erased); reported room lines too.
+ * sender shows it (media.mjs deleteKeys kept it for the copy when the account was erased); reported room lines, a
+ * report's screenshots and its copied chat (migration 296) too.
  * Returns how many went.
  */
 export async function sweepReportEvidence() {
@@ -87,6 +88,14 @@ export async function sweepReportEvidence() {
         AND NOT EXISTS (SELECT 1 FROM user_sanctions s WHERE s.report_id = r.id)`,
     [EVIDENCE_DAYS],
   );
+  // Şikâyet kanıtları (migration 296): the room lines, screenshots and copied chats by the same rule.
+  const keep = `USING reports r WHERE r.id = x.report_id AND r.status <> 'open' AND r.handled_at < now() - make_interval(days => $1)
+                  AND NOT EXISTS (SELECT 1 FROM user_sanctions s WHERE s.report_id = r.id)`;
+  const roomLines = await db.query(`DELETE FROM report_room_lines x ${keep}`, [EVIDENCE_DAYS]);
+  const shots = await db.query(`DELETE FROM report_photos x ${keep} RETURNING x.url`, [EVIDENCE_DAYS]);
+  if (shots.rowCount) removeFiles(shots.rows.map((x) => x.url));
+  const chats = await db.query(`DELETE FROM report_chats x ${keep} RETURNING x.sender, x.image_url, x.voice_url`, [EVIDENCE_DAYS]);
+  gone.rows.push(...chats.rows);
   const photos = gone.rows.filter((x) => x.image_url);
   if (photos.length) {
     const free = await db.query(
@@ -104,7 +113,7 @@ export async function sweepReportEvidence() {
     );
     removeFiles(free.rows.map((x) => x.url));
   }
-  return gone.rowCount + lines.rowCount;
+  return gone.rowCount + lines.rowCount + roomLines.rowCount + shots.rowCount + chats.rowCount;
 }
 
 let evidenceTimer = null;
@@ -295,7 +304,13 @@ export const adminRoutes = {
               rm.sender AS msg_author, rm.body AS msg_text, rm.image_url AS msg_image, rm.voice_url AS msg_voice, rm.voice_ms AS msg_voice_ms, rm.sent_at AS msg_sent_at,
               NOT EXISTS (SELECT 1 FROM messages m WHERE m.id = rm.message_id AND m.retracted_at IS NULL) AS msg_gone,
               rl.body AS line_text, rl.said_at AS line_said_at, lr.title AS line_room_title, lo.public_no AS line_room_owner_no,
-              ad.hit_source AS ad_source, ad.hit AS ad_hit, ad.sanction_id AS ad_sanction
+              ad.hit_source AS ad_source, ad.hit AS ad_hit, ad.sanction_id AS ad_sanction,
+              er.title AS in_room_title, eo.public_no AS in_room_owner_no,
+              (SELECT json_agg(p.url ORDER BY p.n) FROM report_photos p WHERE p.report_id = r.id) AS ev_photos,
+              (SELECT json_agg(json_build_object('text', l.body, 'saidAt', l.said_at) ORDER BY l.n) FROM report_room_lines l WHERE l.report_id = r.id) AS ev_lines,
+              (SELECT json_agg(json_build_object('id', c.message_id, 'fromReporter', c.sender = r.reporter, 'text', c.body, 'imageUrl', c.image_url, 'voiceUrl', c.voice_url,
+                                                 'voiceMs', c.voice_ms, 'sentAt', c.sent_at, 'takenBack', c.retracted_at IS NOT NULL) ORDER BY c.sent_at, c.message_id)
+                 FROM report_chats c WHERE c.report_id = r.id) AS ev_chat
          FROM reports r JOIN users u ON u.id = r.reporter
          CROSS JOIN LATERAL (SELECT CASE WHEN r.target_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN r.target_id::uuid END AS uuid,
                                     CASE WHEN r.target_id ~ '^[1-9][0-9]{0,17}$' THEN r.target_id::bigint END AS num) k
@@ -310,6 +325,8 @@ export const adminRoutes = {
          LEFT JOIN rooms lr ON lr.id = rl.room_id
          LEFT JOIN users lo ON lo.id = lr.owner
          LEFT JOIN ad_alerts ad ON ad.report_id = r.id
+         LEFT JOIN rooms er ON er.id = r.room_id
+         LEFT JOIN users eo ON eo.id = er.owner
         WHERE r.status = $1 ORDER BY r.created_at ${status === 'open' ? 'ASC' : 'DESC'} LIMIT 200`,
       [status],
     );
@@ -353,6 +370,24 @@ export const adminRoutes = {
         },
         // The reported line is another app's ad (ad-reports.mjs): the word or filter category, and the mute it brought.
         ad: x.ad_source ? { source: x.ad_source, word: x.ad_hit, sanctionId: x.ad_sanction ? Number(x.ad_sanction) : null } : null,
+        // Şikâyet kanıtları (owners, 17 Dec 2026; migration 296), for the panel's Kanıtlar: the room it was made in,
+        // the reporter's screenshots, the person's last room lines as the reporter's phone had them (oldest first) and
+        // the last direct messages between the two (fromReporter: the reporter wrote it; takenBack: its writer took it
+        // back, Geri al). Empty lists when there are none (an older app, a report made elsewhere).
+        evidence: {
+          room: x.in_room_title || x.in_room_owner_no ? { title: x.in_room_title ?? null, ownerNo: x.in_room_owner_no ?? null } : null,
+          photos: x.ev_photos ?? [],
+          lines: x.ev_lines ?? [],
+          chat: (x.ev_chat ?? []).map((c) => ({
+            id: Number(c.id),
+            fromReporter: !!c.fromReporter,
+            text: c.text,
+            imageUrl: c.imageUrl ?? null,
+            voice: c.voiceUrl ? { url: c.voiceUrl, ms: Number(c.voiceMs) || 0 } : null,
+            sentAt: c.sentAt,
+            takenBack: !!c.takenBack,
+          })),
+        },
         reason: x.reason,
         note: x.note,
         status: x.status,

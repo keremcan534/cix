@@ -740,3 +740,16 @@ Sahiplerin isteğiyle Ayarlar'dan şunlar kalktı:
 - Panel: Canlı ayarlar › Oda kuralları › Oda › "Yönetici kapanan odayı açar" (varsayılan açık).
 - Eski APK'lar listeyi görmez; yönetici odaya girince oda yine açılır (bu zaten vardı).
 - Telefonda denenmedi; sunucu ve uygulama testleri geçiyor. [`CANLI_ODA.md`](CANLI_ODA.md)
+
+## Şikâyet kanıtları (17 Aralık 2026, yeni APK)
+
+- Şikâyet penceresi her yerde aynı: neden, "Ne oldu?" ve en çok 3 ekran görüntüsü. Dolandırıcılık ve Taciz veya
+  hakaret seçilince "Ne oldu?" zorunlu (en az 10 karakter); diğer nedenlerde isteğe bağlı. Listede "Tehdit" adlı bir
+  neden yok; eklenirse o da zorunlu olur.
+- Odada kişi kartından ya da sohbet satırından yapılan şikâyet, o kişinin telefonda görünen son 10 oda satırını (saatiyle)
+  ve odayı kendiliğinden ekler.
+- İki kişi arasında özel mesaj varsa sunucu son 20 mesajı şikâyete kopyalar (geri alınanlar işaretli); mesaj sonra
+  silinse de kanıt kalır. Bu sunucu canlıya çıkınca eski APK'ların şikâyetlerinde de olur.
+- Panel: Şikâyetler › her satırda **Kanıtlar** (kanıtı olanda sayısıyla).
+- Eski APK: şikâyeti önceki gibi gönderir (açıklama ve fotoğraf yok, not "Oda: …").
+- Telefonda denenmedi; sunucu, uygulama ve panel testleri geçiyor. [`SUNUCU.md`](SUNUCU.md)

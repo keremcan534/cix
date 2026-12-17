@@ -312,7 +312,9 @@ export function ChatThread({
       photo: user.avatar,
       publicNo: user.publicNo,
       text,
-      send: (reason, note) => (sid !== undefined ? reportDm(sid, reason, note) : liveReport('user', user.id, reason, [`Mesaj: ${text}`, note?.trim()].filter(Boolean).join('\n'))),
+      photos: true,
+      send: (reason, note, photos) =>
+        sid !== undefined ? reportDm(sid, reason, note, photos) : liveReport('user', user.id, reason, [`Mesaj: ${text}`, note?.trim()].filter(Boolean).join('\n'), undefined, { photos }),
       onSent: (reason) => logSafety('Şikâyet etti', user.id, reason),
       onBlock: isBlocked ? undefined : () => toggleBlock(user.id),
     };
