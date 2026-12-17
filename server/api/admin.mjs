@@ -25,7 +25,7 @@ import { HttpError, LIVE_SANCTION, SANCTION_SELECT, auth, db, env, int, publicNo
 import { whoIs } from './public-no.mjs';
 import { deviceHolderSql, streamerKindSql } from './streamer-rule.mjs';
 import { womanSql } from './woman-rule.mjs';
-import { applySanction, audit, liftSanction, mayLift, permsOf, sanctionRole } from './sanctions.mjs';
+import { applySanction, audit, liftSanction, mayLift, permsOf, staffActor } from './sanctions.mjs';
 import { eraseAccount } from './social.mjs';
 import { removeFiles, removeUserFiles } from './media.mjs';
 import { announceRoom } from './live.mjs';
@@ -141,7 +141,7 @@ async function ban(me, target, days, { permanent = false, reason = 'other', repo
   const t = (await db.query('SELECT id, role FROM users WHERE id = $1 AND deleted_at IS NULL', [target])).rows[0];
   if (!t || RANK[t.role] >= 1) throw new HttpError(404, 'Kullanıcı bulunamadı veya yetkili hesabı');
   const perms = await permsOf(me);
-  const actor = { id: me.id, role: sanctionRole(me) === 'admin' ? 'admin' : 'moderator' };
+  const actor = staffActor(me);
   if (days === null && !permanent) {
     const live = await db.query(`${SANCTION_SELECT} WHERE s.user_id = $1 AND s.sanction_type = 'account_ban' AND ${LIVE_SANCTION}`, [target]);
     const need = live.rows.some((s) => s.is_permanent) ? 'sanction.ban_permanent' : 'sanction.lift';
