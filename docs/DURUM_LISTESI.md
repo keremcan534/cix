@@ -729,3 +729,14 @@ Sahiplerin isteğiyle Ayarlar'dan şunlar kalktı:
   depoda yapılıyor. Telefonda denenmeden `dance_on` açılmamalı.
 - Eski APK'lar şarkıyı duyar, pisti görmez.
 - Telefonda ve iPhone'da denenmedi; sunucu ve uygulama testleri geçiyor. [`DANS_PISTI.md`](DANS_PISTI.md)
+
+## Yönetici odayı açar (17 Aralık 2026, yeni APK)
+
+- Odalar › Odalarım › Katıl'da yönetici olduğum odalar hep listede (boş ya da kapalıyken de; kapalıysa kapakta
+  "Kapalı"). Kapalı odaya tek dokunuş: oda sahibinin odası olarak açılır ve yönetici içeri girer. Açılamayan odada
+  dokununca nedeni yazar.
+- Açılmaz: kalıcı kapatılmış oda, sahibi askıda ya da silinmiş oda, yöneticinin yasaklı olduğu ya da sahiple
+  engelleştiği oda.
+- Panel: Canlı ayarlar › Oda kuralları › Oda › "Yönetici kapanan odayı açar" (varsayılan açık).
+- Eski APK'lar listeyi görmez; yönetici odaya girince oda yine açılır (bu zaten vardı).
+- Telefonda denenmedi; sunucu ve uygulama testleri geçiyor. [`CANLI_ODA.md`](CANLI_ODA.md)

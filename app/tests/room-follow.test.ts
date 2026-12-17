@@ -86,6 +86,31 @@ describe('Odalarım › Katıl', () => {
     assert.deepEqual(myRoomRows([], []), []);
     assert.deepEqual(myRoomRows([a], []).map((r) => r.room.id), ['a']);
   });
+
+  test('yönetici olduğum odalar hep listede: dinlenen oda kapalı ama açılabilir, kapalı takip ettiklerimden önce', () => {
+    const a = room('a', 3);
+    const s1 = room('s1', 0);
+    const s2 = room('s2', 9);
+    const s3 = room('s3', 0);
+    const f = room('f', 0);
+    const rows = myRoomRows(
+      [a, s2],
+      [{ room: f, closed: true }, { room: s1, closed: true }],
+      [
+        { room: s1, mine: 'super', paused: true, canOpen: true, why: null },
+        { room: s2, mine: 'admin', paused: false, canOpen: false, why: null },
+        { room: s3, mine: 'admin', paused: true, canOpen: false, why: 'Bu odaya giremezsin' },
+      ],
+    );
+    assert.deepEqual(rows.map((r) => [r.room.id, r.closed, r.staff ?? null, r.canOpen ?? null, r.why ?? null]), [
+      ['s2', false, 'admin', false, null],
+      ['a', false, null, null, null],
+      ['s1', true, 'super', true, null],
+      ['s3', true, 'admin', false, 'Bu odaya giremezsin'],
+      ['f', true, null, null, null],
+    ]);
+    assert.deepEqual(rows.map(myRoomMark), ['Yönetici', 'Üye', 'Süper Yönetici · Takipte', 'Yönetici', 'Takipte']);
+  });
 });
 
 describe('Üyelik düğmesi', () => {

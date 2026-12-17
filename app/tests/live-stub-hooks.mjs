@@ -56,6 +56,7 @@ const STUBS = {
     export const liveCalls = () => true;
     export const refreshWallet = async () => {};
     export const roomOf = (r) => r;
+    export const refreshServerRoom = async (id) => ({ id });
     // lib/live's own reads of my Gelir numbers (refreshEarnings): the test hands them over (globalThis.__live.earnings).
     L.earnings ??= new Set();
     export const onEarningsRead = (l) => (L.earnings.add(l), () => void L.earnings.delete(l));`,

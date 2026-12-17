@@ -284,6 +284,8 @@ describe('values as the admin reads them', () => {
     assert.equal(valueText('packs_hidden', ['p1'], { names }), 'Gizli: p1 paketi');
     assert.equal(valueText('min_version', null), 'Zorunlu sürüm yok');
     assert.equal(valueText('room_staff_away_minutes', 5), '5 dakika sonra kapanır');
+    assert.equal(valueText('room_admin_open', 1), 'Açık: yöneticiler de açar');
+    assert.equal(valueText('room_admin_open', 0), 'Kapalı: yalnız oda sahibi');
     assert.equal(valueText('boss_seat_coins', 25_000), 'Tek seferde 25.000 jeton');
     assert.equal(valueText('boss_seat_minutes', 10), '10 dakika');
     assert.equal(valueText('dj_live_kbps', 0), 'DJ modu kapalı');

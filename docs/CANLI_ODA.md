@@ -150,6 +150,27 @@ Davranış:
 | Bağlantı kopması / yeniden bağlanma | Yukarıdaki kurallar. |
 | Uzun mesaj, çok katılımcı | Satırlar sarılır; listeler sanallaştırılmış; Balkon şeridi en fazla 5 avatar gösterir. |
 
+## Yönetici odayı açar (17 Aralık 2026)
+
+Sahiplerin isteği: oda sahibi odada yokken oda kapanıyor (dinleniyor) ve oda açma Cömertlik Lv.10 ile sınırlı; odanın
+yöneticileri, sahibi yokken odayı açabilsin.
+
+- Odalar › Odalarım › Katıl listesinde, yönetici olduğum odalar üye olduklarım gibi **hep görünür**; oda boşken ve
+  kapalıyken de. Satırda "Yönetici" / "Süper Yönetici" etiketi; kapalı odanın kapağında küçük **Kapalı** etiketi.
+  Kapalı satıra **tek dokunuş** odayı açar ve içine girer (ayrı düğme, onay yok). Açılamayan odada dokununca nedeni
+  yazar. Profilde ayrı bir bölüm yok (sahibin düzeltmesi, 17 Aralık 2026).
+- Oda, sahibinin odası olarak açılır (adı, kapağı, ayarları, seviyesi). Açan yönetici içeride kalır; sahip gelince
+  her zamanki yetkileri geçer. Yönetici çıkınca kimse yetkili kalmazsa oda eskisi gibi kapanır.
+- Kenar durumları (kararı bu çalışmada verildi):
+  - Sahibin kendisi ya da yönetim kapattıysa (kalıcı kapanış) oda açılmaz.
+  - Sahibi askıdaysa ya da hesabını sildiyse oda açılmaz.
+  - O odadan yasaklı ya da oda sahibiyle engelleşmiş yönetici açamaz.
+  - İki yönetici aynı anda açarsa oda bir kez açılır, ikisi de içeri girer; kayıt bir kez yazılır.
+- Panel: Canlı ayarlar › Oda kuralları › Oda › **Yönetici kapanan odayı açar** (`room_admin_open`, varsayılan açık).
+  Kapalıyken yalnız oda sahibi açar.
+- Eski APK: listeyi görmez; ama yönetici zaten odaya girince oda açılıyordu, bu sürüyor (ayar kapalıysa açamaz).
+- Sunucu: [`SUNUCU.md`](SUNUCU.md) › Yetkilisiz oda, `GET /api/rooms/managed`, `POST /api/rooms/open`.
+
 ## Testler
 
 `cd app && npm test` — `tests/room-presence.test.ts` (sayım, Balkon/mikrofon geçişleri, ayrılma, tekrar olaylar, çevrimdışı görüntü, gizli giriş, kapasite azalması, yetkiler, odadan çıkarma ve yasak süresi, mikrofon susturma, davet kabul/ret/zaman aşımı/sınır/dolan mikrofon/iptal) ve `tests/chat-feed.test.ts` (sınıflandırma, filtrelerin kaynağı değiştirmemesi, tekilleştirme, yoğun sohbette hediye geçmişi, yeniden bağlanmada sıra).

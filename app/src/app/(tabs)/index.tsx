@@ -43,7 +43,7 @@ import { similarity } from '@/lib/similarity';
 import { useApp } from '@/store';
 import { isLockedRoom, liveMode, message as errorText, oneOnOneOpen, reloadServerRooms, rememberUser, toLocal, useServerRooms, useServerRoomsState } from '@/lib/live';
 import { setRoomFollow, useFollowedRooms } from '@/lib/live/room-follow';
-import { useJoinedRooms } from '@/lib/live/room-social';
+import { openStaffRoom, useJoinedRooms, useManagedRooms } from '@/lib/live/room-social';
 import { openEvents } from '@/components/events/open';
 import { myRoomMark, myRoomRows, type MyRoomRow } from '@/lib/room-follow';
 import { tasksDot } from '@/lib/task-center';
@@ -93,6 +93,8 @@ export default function RoomsScreen() {
   const roomsState = useServerRoomsState();
   // Live: Odalarım › Katıl and the calendar from the server (server/api/room-social.mjs); null until read.
   const joinedLive = useJoinedRooms();
+  // Live: the rooms I'm staff of, also while they rest with nobody in (owners, 17 Dec 2026); one tap opens one.
+  const staffLive = useManagedRooms();
   // The rooms I follow (live: the server's, open or closed; the demo: the sample rooms I followed).
   const followedRooms = useFollowedRooms();
   const visible = (live ? serverRooms : ROOMS).filter((r) => !blocked.has(r.hostId));
@@ -111,7 +113,7 @@ export default function RoomsScreen() {
 
   // Odalarım › Katıl: the rooms I'm a member of and the rooms I follow as one list (lib/room-follow): open ones
   // first with their people count, a followed room that is closed after them, marked as closed.
-  const myRows = myRoomRows(live ? (joinedLive ?? []) : visible.filter((r) => isMemberRoom(r.id, agencyId, familyId)), followedRooms ?? []).filter((x) => !blocked.has(x.room.hostId));
+  const myRows = myRoomRows(live ? (joinedLive ?? []) : visible.filter((r) => isMemberRoom(r.id, agencyId, familyId)), followedRooms ?? [], live ? (staffLive ?? []) : []).filter((x) => !blocked.has(x.room.hostId));
   const myRowOf = new Map(myRows.map((x) => [x.room.id, x]));
   const mineRooms =
     mineTab === 'recent'
@@ -546,16 +548,29 @@ const RoomRow = memo(function RoomRow({
   const rank = !closed && (x.top === 1 || x.top === 2 || x.top === 3) ? x.top : null;
   const top = rank ? { ...TOP_LOOK[rank], ...(dark ? {} : TOP_LOOK_LIGHT[rank]) } : null;
   const content = <RoomRowBody room={room} match={match} pk={x.pk && !closed} mark={mine ? myRoomMark(mine) : undefined} closed={closed} medal={top?.medal} />;
-  // A closed room can't be entered: the row says so, and is where its follow can be taken back.
+  // A resting room I'm staff of opens with this one tap (as its owner's room) and I go in; a closed room I'm not
+  // staff of can't be entered: the row says so, and is where its follow can be taken back.
+  const staffOpen = closed && !!mine?.staff;
   const open = () =>
-    closed
+    staffOpen
+      ? mine?.canOpen
+        ? void openStaffRoom(room.id).then(
+            (went) => went && router.push(`/oda/${room.id}`),
+            (e) => showAlert('Oda açılamadı', errorText(e)),
+          )
+        : showAlert('Oda şu an açılamaz', mine?.why ?? 'Bu oda şu an açılamaz.')
+      : closed
       ? showAlert('Oda şu an kapalı', `"${room.title}" odası açıldığında sana haber veririz.`, [
           { text: 'Takibi bırak', style: 'destructive', onPress: () => void setRoomFollow(room.id, false).catch((e) => showAlert('Takip bırakılamadı', errorText(e))) },
           { text: 'Tamam', style: 'cancel' },
         ])
       : router.push(`/oda/${room.id}`);
   return (
-    <PressableScale style={[{ marginHorizontal: 16 }, closed && { opacity: 0.6 }]} to={0.98} onPress={open} accessibilityHint={closed ? 'Oda kapalı' : top ? top.hint : undefined}>
+    <PressableScale
+      style={[{ marginHorizontal: 16 }, closed && { opacity: staffOpen && mine?.canOpen ? 0.85 : 0.6 }]}
+      to={0.98}
+      onPress={open}
+      accessibilityHint={staffOpen && mine?.canOpen ? 'Oda kapalı; dokununca açılır ve girersin' : closed ? 'Oda kapalı' : top ? top.hint : undefined}>
       {top ? (
         <DepthCard tint={top.bg} style={[styles.roomCard, { borderColor: top.edge }, glow(top.glow, 22, 6)]}>
           {/* Dark theme: night cards, read in the dark scheme. Light theme: soft tints, the light scheme as is. */}
