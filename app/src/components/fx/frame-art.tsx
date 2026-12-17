@@ -101,25 +101,32 @@ function SheetFrame({ sheet, frame, style }: { sheet: ImageSourcePropType; frame
   );
 }
 const made = (id: string, src: ImageSourcePropType, glow: string, sheet?: ImageSourcePropType): Art => ({ ...FRAME_ART_SIZES[id], src, glow, ...(sheet ? { sheet } : {}) });
-// The Rütbe tiers' frames move: light runs round the ring, the gems pulse, and each has its own motion (Şövalye's plume
-// and ribbons, Vikont's leaves, Kont's wings, Markiz's petals, Dük's wings and gold dust).
+// Every frame of the app's own moves (cerceveler v4, tools/frames): its sheet plays light running round the ring and over
+// its pattern, the gems lighting up in turn; the Rütbe tiers' and the birthday's keep their own motion under it. The
+// code-drawn frames (Ses halkası, Yörünge, Aurora, Ateş, Altın Taç) are pictures too now: an older app draws them in
+// code (components/fx/frames).
 const ART: Record<string, Art> = {
-  'fr-silver': made('fr-silver', require('../../../assets/frames/fr-silver.png'), '#CBD5E1'),
-  'fr-frost': made('fr-frost', require('../../../assets/frames/fr-frost.png'), '#7DD3FC'),
-  'fr-rose': made('fr-rose', require('../../../assets/frames/fr-rose.png'), '#FF6576'),
-  'fr-laurel': made('fr-laurel', require('../../../assets/frames/fr-laurel.png'), '#F6BD60'),
-  'fr-crown-silver': made('fr-crown-silver', require('../../../assets/frames/fr-crown-silver.png'), '#13D9DF'),
-  'fr-crown-gold': made('fr-crown-gold', require('../../../assets/frames/fr-crown-gold.png'), '#F6BD60'),
-  'fr-wing-rose': made('fr-wing-rose', require('../../../assets/frames/fr-wing-rose.png'), '#FF5FA2'),
-  'fr-wing-coral': made('fr-wing-coral', require('../../../assets/frames/fr-wing-coral.png'), '#FF6576'),
-  'fr-wing-sky': made('fr-wing-sky', require('../../../assets/frames/fr-wing-sky.png'), '#13D9DF'),
-  'fr-dogum-kadin': made('fr-dogum-kadin', require('../../../assets/frames/fr-dogum-kadin.webp'), '#FF8FC0'),
-  'fr-dogum-erkek': made('fr-dogum-erkek', require('../../../assets/frames/fr-dogum-erkek.webp'), '#F6BD60'),
+  'fr-silver': made('fr-silver', require('../../../assets/frames/fr-silver.webp'), '#CBD5E1', require('../../../assets/frames/fr-silver-kareler.webp')),
+  'fr-frost': made('fr-frost', require('../../../assets/frames/fr-frost.webp'), '#7DD3FC', require('../../../assets/frames/fr-frost-kareler.webp')),
+  'fr-rose': made('fr-rose', require('../../../assets/frames/fr-rose.webp'), '#FF6576', require('../../../assets/frames/fr-rose-kareler.webp')),
+  'fr-laurel': made('fr-laurel', require('../../../assets/frames/fr-laurel.webp'), '#F6BD60', require('../../../assets/frames/fr-laurel-kareler.webp')),
+  'fr-crown-silver': made('fr-crown-silver', require('../../../assets/frames/fr-crown-silver.webp'), '#13D9DF', require('../../../assets/frames/fr-crown-silver-kareler.webp')),
+  'fr-crown-gold': made('fr-crown-gold', require('../../../assets/frames/fr-crown-gold.webp'), '#F6BD60', require('../../../assets/frames/fr-crown-gold-kareler.webp')),
+  'fr-wing-rose': made('fr-wing-rose', require('../../../assets/frames/fr-wing-rose.webp'), '#FF5FA2', require('../../../assets/frames/fr-wing-rose-kareler.webp')),
+  'fr-wing-coral': made('fr-wing-coral', require('../../../assets/frames/fr-wing-coral.webp'), '#FF6576', require('../../../assets/frames/fr-wing-coral-kareler.webp')),
+  'fr-wing-sky': made('fr-wing-sky', require('../../../assets/frames/fr-wing-sky.webp'), '#13D9DF', require('../../../assets/frames/fr-wing-sky-kareler.webp')),
+  'fr-dogum-kadin': made('fr-dogum-kadin', require('../../../assets/frames/fr-dogum-kadin.webp'), '#FF8FC0', require('../../../assets/frames/fr-dogum-kadin-kareler.webp')),
+  'fr-dogum-erkek': made('fr-dogum-erkek', require('../../../assets/frames/fr-dogum-erkek.webp'), '#F6BD60', require('../../../assets/frames/fr-dogum-erkek-kareler.webp')),
   'fr-rutbe-1': made('fr-rutbe-1', require('../../../assets/frames/fr-rutbe-1.webp'), '#FF6576', require('../../../assets/frames/fr-rutbe-1-kareler.webp')),
   'fr-rutbe-2': made('fr-rutbe-2', require('../../../assets/frames/fr-rutbe-2.webp'), '#E8A08C', require('../../../assets/frames/fr-rutbe-2-kareler.webp')),
   'fr-rutbe-3': made('fr-rutbe-3', require('../../../assets/frames/fr-rutbe-3.webp'), '#3B82F6', require('../../../assets/frames/fr-rutbe-3-kareler.webp')),
   'fr-rutbe-4': made('fr-rutbe-4', require('../../../assets/frames/fr-rutbe-4.webp'), '#FF5FA2', require('../../../assets/frames/fr-rutbe-4-kareler.webp')),
   'fr-rutbe-5': made('fr-rutbe-5', require('../../../assets/frames/fr-rutbe-5.webp'), '#F6BD60', require('../../../assets/frames/fr-rutbe-5-kareler.webp')),
+  'fr-neon': made('fr-neon', require('../../../assets/frames/fr-neon.webp'), '#13D9DF', require('../../../assets/frames/fr-neon-kareler.webp')),
+  'fr-ocean': made('fr-ocean', require('../../../assets/frames/fr-ocean.webp'), '#38BDF8', require('../../../assets/frames/fr-ocean-kareler.webp')),
+  'fr-aurora': made('fr-aurora', require('../../../assets/frames/fr-aurora.webp'), '#13D9DF', require('../../../assets/frames/fr-aurora-kareler.webp')),
+  'fr-fire': made('fr-fire', require('../../../assets/frames/fr-fire.webp'), '#F97316', require('../../../assets/frames/fr-fire-kareler.webp')),
+  'fr-gold': made('fr-gold', require('../../../assets/frames/fr-gold.webp'), '#F6BD60', require('../../../assets/frames/fr-gold-kareler.webp')),
 };
 /**
  * The team's own frames (Yönetim › Mağaza, data/catalog `remote.art`), made once per picture: reach is the drawn part the
