@@ -404,7 +404,10 @@ export const SALE_RETURN_DAYS = 7;
 /** Diamond sales with their seller, their bank and their return (if any). */
 const SALE_SELECT = `SELECT t.id, t.from_user, t.to_user, t.diamonds, t.value_tl, t.agency_id, t.created_at,
        f.name AS from_name, f.public_no AS from_no, f.deleted_at AS from_deleted, b.name AS bank_name, b.public_no AS bank_no,
-       x.id AS back_id, x.created_at AS back_at, x.actor AS back_actor, x.note AS back_note
+       x.id AS back_id, x.created_at AS back_at, x.actor AS back_actor, x.note AS back_note,
+       -- Given back by hand (a ledger row 'manual-refund:diamond_sale:<id>' with no return row: migration 290 adds
+       -- those it finds; this keeps one made later from being given back again).
+       EXISTS (SELECT 1 FROM ledger m WHERE m.user_id = t.from_user AND m.currency = 'diamond' AND m.ref = 'manual-refund:diamond_sale:' || t.id) AS manual_back
   FROM coin_transfers t JOIN users b ON b.id = t.to_user LEFT JOIN users f ON f.id = t.from_user LEFT JOIN coin_transfers x ON x.reverses = t.id
  WHERE t.kind = 'diamond_sale'`;
 
@@ -413,7 +416,7 @@ const SALE_SELECT = `SELECT t.id, t.from_user, t.to_user, t.diamonds, t.value_tl
  * `bankDiamonds`: the diamonds the bank may take out now.
  */
 function saleReturnBlock(s, { bank = false, bankDiamonds = null } = {}) {
-  if (s.back_id) return 'Bu bozdurma zaten iade edildi';
+  if (s.back_id || s.manual_back) return 'Bu bozdurma zaten iade edildi';
   if (s.agency_id) return 'Ajans hak edişi aktarımı buradan iade edilmez: ajans ödemesi olarak kayıtlı';
   if (!s.from_user || s.from_deleted) return 'Satıcının hesabı silinmiş; iade edilemez';
   if (bank && Date.now() - new Date(s.created_at).getTime() > SALE_RETURN_DAYS * 86_400_000) return `${SALE_RETURN_DAYS} günden eski bozdurmayı yalnız yönetim iade edebilir`;
@@ -449,7 +452,7 @@ async function reverseDiamondSale(id, { actor, bankSelf, reason, ip }) {
     const s = (await c.query(`${SALE_SELECT} AND t.id = $1`, [id])).rows[0];
     const before = await diamondState(c, s.to_user);
     const block = saleReturnBlock(s, { bank: bankSelf, bankDiamonds: before.withdrawable });
-    if (block) throw Object.assign(new HttpError(409, block), { extra: { code: s.back_id ? 'already_returned' : 'not_returnable' } });
+    if (block) throw Object.assign(new HttpError(409, block), { extra: { code: s.back_id || s.manual_back ? 'already_returned' : 'not_returnable' } });
     const diamonds = Number(s.diamonds);
     const valueTl = n(s.value_tl);
     const key = `bozdurma-iade:${id}`;

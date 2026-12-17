@@ -7,6 +7,7 @@
 // route needs a server with no test coins and a seller who may cash out (test/hardening.test.mjs runs it).
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 
 import { rnd, startApi } from './harness.mjs';
 import { PANEL_ROUTES } from '../panel.mjs';
@@ -178,5 +179,32 @@ describe('Elmas bozdurma iadesi', () => {
     for (const r of ['GET /api/admin/jeton/diamond-sales', 'POST /api/admin/jeton/diamond-sales/return']) assert.ok(PANEL_ROUTES.has(r), r);
     // No new table: the return is a coin_transfers row, already in the data copy and the reset (reset-data.mjs).
     assert.ok(EXPORTED.includes('coin_transfers'));
+  });
+
+  test('elle iade edilmiş bozdurma (manual-refund defter satırı): göç 290 iade satırını yazar, ikinci iade olmaz', async () => {
+    // As done by hand on 17 Dec 2026: the sale, then the seller's +diamonds and the bank's -diamonds ledger rows, no
+    // coin_transfers row.
+    const id = await sale(seller, bank, 342);
+    const manual = await sale(seller, bank, 500);
+    await credit(seller, 342, 'Elle iade', `manual-refund:diamond_sale:${id}`, 'bozdurma');
+    await credit(bank, -342, 'Elle iade', `manual-refund:diamond_sale:${id}-out`, 'bozdurma');
+    // Before the backfill (a hand refund made after the deploy): already refused.
+    const s0 = (await call('GET', '/api/jeton/diamond-sales', null, bank.session))[1].sales.find((x) => x.id === id);
+    assert.deepEqual([s0.returnable, s0.why], [false, 'Bu bozdurma zaten iade edildi']);
+    assert.equal(refused(await staffBack(id), 409).code, 'already_returned');
+    // The migration, run again here (the test database ran it before these rows), twice: one return row.
+    const sql = fs.readFileSync(new URL('../migrations/290_bozdurma_iade.sql', import.meta.url), 'utf8');
+    const [sd, bd] = [await diamondsOf(seller), await diamondsOf(bank)];
+    await h.sql.query(sql);
+    await h.sql.query(sql);
+    const back = await q('SELECT * FROM coin_transfers WHERE reverses = $1', [id]);
+    assert.equal(back.length, 1);
+    assert.deepEqual([back[0].kind, back[0].from_user, back[0].to_user, Number(back[0].diamonds), back[0].ref], ['diamond_sale_reverse', bank.user.id, seller.user.id, 342, `manual-refund:diamond_sale:${id}`]);
+    assert.deepEqual([await diamondsOf(seller), await diamondsOf(bank)], [sd, bd], 'bakiyelere dokunmaz');
+    assert.equal((await q('SELECT count(*)::int AS n FROM coin_transfers WHERE reverses = $1', [manual]))[0].n, 0, 'elle iade edilmeyen dokunulmaz');
+    const s1 = (await call('GET', '/api/jeton/diamond-sales', null, bank.session))[1].sales.find((x) => x.id === id);
+    assert.deepEqual([s1.returnable, !!s1.returned], [false, true]);
+    assert.equal(refused(await giveBack(bank, id), 409).code, 'already_returned');
+    assert.equal(refused(await staffBack(id), 409).code, 'already_returned');
   });
 });
