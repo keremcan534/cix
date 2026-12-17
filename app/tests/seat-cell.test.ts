@@ -129,21 +129,27 @@ describe('Koltuk çerçeveleri', () => {
         }
       }
     }
-    // The one picture the cell leaves short: the gold crown (the tallest crown and the smallest hole) gets its photo
-    // drawn a pixel or so smaller (under 3%) rather than cut; Dük's frame (crown, wings and lions) up to 12% smaller;
-    // the men's birthday frame (the gift box on top) under 2%.
+    // The pictures the cell leaves short rather than cut: the gold crown (the tallest crown and the smallest hole)
+    // a pixel or so (under 3%); the higher Rütbe frames (wide wings, crowns, lions: tools/frames v4 crops them
+    // tight round all of it) up to 9%, Dük's up to 14%; the men's birthday frame (the gift box on top) under 4%.
     assert.deepEqual(shrunk, [
-      'fr-crown-gold, 360 px, sırada 5: 50.8/52',
-      'fr-rutbe-5, 360 px, sırada 5: 46.7/52',
-      'fr-dogum-erkek, 360 px, sırada 5: 51.1/52',
-      'fr-rutbe-5, 360 px, sırada 6: 38.7/43',
-      'fr-dogum-erkek, 360 px, sırada 6: 42.4/43',
-      'fr-crown-gold, 390 px, sırada 5: 50.8/52',
-      'fr-rutbe-5, 390 px, sırada 5: 51.1/52',
-      'fr-crown-gold, 390 px, sırada 6: 47.4/48',
-      'fr-rutbe-3, 390 px, sırada 6: 47.1/48',
-      'fr-rutbe-5, 390 px, sırada 6: 42.3/48',
-      'fr-dogum-erkek, 390 px, sırada 6: 46.4/48',
+      'fr-crown-gold, 360 px, sırada 5: 51.5/52',
+      'fr-rutbe-3, 360 px, sırada 5: 49.4/52',
+      'fr-rutbe-4, 360 px, sırada 5: 48.3/52',
+      'fr-rutbe-5, 360 px, sırada 5: 44.7/52',
+      'fr-dogum-erkek, 360 px, sırada 5: 50.8/52',
+      'fr-rutbe-3, 360 px, sırada 6: 40.9/43',
+      'fr-rutbe-4, 360 px, sırada 6: 40.0/43',
+      'fr-rutbe-5, 360 px, sırada 6: 37.0/43',
+      'fr-dogum-erkek, 360 px, sırada 6: 42.1/43',
+      'fr-crown-gold, 390 px, sırada 5: 51.5/52',
+      'fr-rutbe-5, 390 px, sırada 5: 48.9/52',
+      'fr-wing-rose, 390 px, sırada 6: 47.3/48',
+      'fr-rutbe-2, 390 px, sırada 6: 46.9/48',
+      'fr-rutbe-3, 390 px, sırada 6: 44.7/48',
+      'fr-rutbe-4, 390 px, sırada 6: 43.7/48',
+      'fr-rutbe-5, 390 px, sırada 6: 40.5/48',
+      'fr-dogum-erkek, 390 px, sırada 6: 46.0/48',
     ]);
   });
 
@@ -240,7 +246,7 @@ describe('Koltuk çerçeveleri', () => {
 
   test('çerçeve resmi oda dışında (profil, listeler) eski ölçüsünde; artScaleIn hücrede tutar', () => {
     const silver = FRAME_ART_SIZES['fr-silver'];
-    assert.equal(artFit(silver, 96, 1.8).avatar, 96, 'profil: 1.8 sınırıyla');
+    assert.ok(Math.abs(artFit(silver, 96, 1.8).avatar - 96) < 1e-9, 'profil: 1.8 sınırıyla');
     const roomy = { side: 200, top: 200, bottom: 200 };
     assert.ok(Math.abs(artFit(silver, 60, Math.min(1.8, artScaleIn(silver, 60, roomy))).avatar - 60) < 1e-9);
     for (const { size, slot } of seats()) {
