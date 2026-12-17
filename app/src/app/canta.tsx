@@ -12,6 +12,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { GiftArt } from '@/components/GiftArt';
 import { GlossButton, hueAt } from '@/components/fx/float';
+import { LoadError } from '@/components/load-error';
 import { SCENES } from '@/components/fx/scenes';
 import { Backdrop, PressableScale, glassChipOf } from '@/components/fx/surface';
 import { voiceOf } from '@/components/room/voice-wave';
@@ -22,8 +23,8 @@ import { Header } from '@/components/ui';
 import { cosmeticById, type Cosmetic } from '@/data/catalog';
 import { BAG_TABS, sourceText, termText, wearNeed, type BagItem, type BagTab } from '@/lib/bag-core';
 import { liveMode } from '@/lib/live';
-import { refreshBackpack, useBackpack } from '@/lib/live/backpack';
-import { useBag } from '@/lib/live/bag';
+import { refreshBackpack, useBackpack, useBackpackFailed } from '@/lib/live/backpack';
+import { refreshBag, useBag, useBagFailed } from '@/lib/live/bag';
 import { giftById } from '@/lib/live/catalog-live';
 import { useApp } from '@/store';
 import { fonts, makeStyles, useTheme } from '@/theme';
@@ -44,6 +45,10 @@ export default function BagScreen() {
   const [tab, setTab] = useState<Tab>('frame');
   const bag = useBag(live);
   const gifts = useBackpack(live && tab === 'gift');
+  // A read that failed with nothing held: say so with "Tekrar dene", not "Yükleniyor…" for ever (no connection).
+  const bagFailed = useBagFailed(live && tab !== 'gift');
+  const giftsFailed = useBackpackFailed(live && tab === 'gift');
+  const failed = bagFailed || giftsFailed;
   const t = useTheme();
   const styles = useStyles();
   const kinds: readonly string[] = BAG_TABS.find((x) => x.key === tab)?.kinds ?? [];
@@ -85,7 +90,13 @@ export default function BagScreen() {
       <ScrollView contentContainerStyle={styles.grid}>
         {tab === 'gift' && <Text style={styles.note}>Çantandaki hediyeler bir odada, hediye panelindeki çanta simgesine dokunarak ücretsiz gönderilir.</Text>}
         {tab === 'entry' && <Text style={styles.note}>Bir giriş efekti ve bir binek birlikte takılır.</Text>}
-        {waiting ? (
+        {waiting && failed ? (
+          <LoadError
+            text="Çantan şu an yüklenemedi. İnternetini kontrol edip tekrar dene."
+            onRetry={() => void (tab === 'gift' ? refreshBackpack() : refreshBag())}
+            style={styles.loadError}
+          />
+        ) : waiting ? (
           <Text style={styles.empty}>Yükleniyor…</Text>
         ) : tab === 'gift' ? (
           (gifts?.items ?? []).filter((g) => g.count > 0).length === 0 ? (
@@ -173,6 +184,7 @@ const useStyles = makeStyles((t) => ({
   source: { color: t.colors.primaryText, fontSize: 11, fontWeight: '700' },
   cta: { marginTop: 'auto', alignSelf: 'stretch', paddingHorizontal: 4 },
   giftArt: { height: 104, justifyContent: 'center', alignItems: 'center' },
+  loadError: { width: '100%', marginTop: 12 },
   emptyBox: { width: '100%', alignItems: 'center', gap: 12, paddingTop: 24 },
   empty: { width: '100%', color: t.colors.textDim, fontSize: 14, textAlign: 'center', paddingTop: 12 },
 }));

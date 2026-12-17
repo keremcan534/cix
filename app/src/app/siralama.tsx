@@ -75,6 +75,13 @@ export default function Leaderboard() {
   const familyAnswer = board === 'aile' && families?.key === key ? families : null;
   const serverRows = board === 'aile' ? (familyAnswer ? (familyAnswer.rows ?? []) : null) : answer?.key === key ? answer.rows : null;
   const rankError = board === 'aile' ? familyAnswer?.rows === null : answer?.key === key && answer.rows === null;
+  // "Tekrar dene" after a failed read: drops the failed answer (the loader shows) and reads again.
+  const [attempt, setAttempt] = useState(0);
+  const retry = () => {
+    setFamilies(null);
+    setAnswer(null);
+    setAttempt((n) => n + 1);
+  };
   useEffect(() => {
     if (!live || board !== 'aile') return;
     let alive = true;
@@ -85,7 +92,7 @@ export default function Leaderboard() {
     return () => {
       alive = false;
     };
-  }, [live, board, period]);
+  }, [live, board, period, attempt]);
   useEffect(() => {
     if (!live || board === 'oda' || board === 'aile') return;
     let alive = true;
@@ -96,7 +103,7 @@ export default function Leaderboard() {
     return () => {
       alive = false;
     };
-  }, [live, board, period]);
+  }, [live, board, period, attempt]);
   const unit: Unit = familyAnswer?.unit ?? info.unit;
   const mult = period === 'monthly' ? 4 : 1;
 
@@ -267,8 +274,14 @@ export default function Leaderboard() {
                   <BrandLoader size={26} />
                 ) : (
                   <Text style={[styles.how, { marginTop: 0, marginBottom: 0 }]}>
-                    {rankError ? 'Sıralama şu an yüklenemedi. Biraz sonra tekrar dene.' : board === 'oda' ? 'Şu an açık oda yok.' : board === 'odaxp' ? 'Bu dönemde henüz XP kazanan oda yok. Odada gönderilen hediyeler odanın XP’si olur.' : board === 'aile' ? 'Bu dönemde henüz sıralamada aile yok.' : 'Bu dönemde henüz kimse yok. İlk hediyeyi sen gönder!'}
+                    {rankError ? 'Sıralama şu an yüklenemedi. İnternetini kontrol edip tekrar dene.' : board === 'oda' ? 'Şu an açık oda yok.' : board === 'odaxp' ? 'Bu dönemde henüz XP kazanan oda yok. Odada gönderilen hediyeler odanın XP’si olur.' : board === 'aile' ? 'Bu dönemde henüz sıralamada aile yok.' : 'Bu dönemde henüz kimse yok. İlk hediyeyi sen gönder!'}
                   </Text>
+                )}
+                {rankError && (
+                  <Pressable onPress={retry} style={styles.retry} hitSlop={6} accessibilityRole="button">
+                    <Ionicons name="refresh" size={14} color="#fff" />
+                    <Text style={styles.retryText}>Tekrar dene</Text>
+                  </Pressable>
                 )}
               </View>
             )}
@@ -367,6 +380,8 @@ const useStyles = makeStyles(() => ({
   periodActive: { color: '#FFE6FA', fontWeight: '800', textShadowColor: 'rgba(255,90,220,0.8)', textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 8 },
   periodBar: { height: 3, alignSelf: 'stretch', marginHorizontal: -8, borderRadius: 2, backgroundColor: 'transparent' },
   periodBarOn: { backgroundColor: '#FF4FD8', boxShadow: '0 0 8px rgba(255,60,210,0.95)' },
+  retry: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10, paddingHorizontal: 14, paddingVertical: 6, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(255,255,255,0.55)', backgroundColor: 'rgba(255,255,255,0.08)' },
+  retryText: { color: '#fff', fontSize: 12.5, fontWeight: '800' },
   how: { color: '#C2B4F0', fontSize: 12.5, lineHeight: 17, textAlign: 'center', paddingHorizontal: 18, marginTop: 10, marginBottom: 12 },
   place: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
   goldRing: { padding: 2, borderWidth: 3, borderColor: '#FFC24A', boxShadow: '0 0 16px rgba(255,180,50,0.9)' },
