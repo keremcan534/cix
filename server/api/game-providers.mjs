@@ -258,17 +258,19 @@ function credit(p, s, w) {
     ).rows[0];
     const exact = w.cents != null;
     if (!num(r.bets)) {
-      // A TingU win on a round with no bet of its own: a game's bonus paid on its own round (Fishing Tycoon's lucky cat,
-      // filled by the shots; owners, 15 Dec 2026: "kediye tıklayınca kod hatası"). Paid when this player staked in this
-      // game since its launch, under that launch's cap: all its wins ≤ its stakes × the cap. Else refused as before.
+      // A TingU win on a round with no bet of its own: a game's bonus paid on its own round, whenever the game pays it
+      // (Fishing Tycoon's lucky cat, 15 Dec 2026; its Kumbara, yesterday's shots paid today in a new launch, 17 Dec 2026;
+      // owners: "her gün bunu düzeltmeye gerek kalmasın"). So no day, launch or game window: paid when this player has
+      // ever staked with this provider, under that whole cap: all their wins there ≤ all their stakes there × the cap.
+      // Someone who never staked there gets nothing, as before.
       const o = exact
         ? (
             await c.query(
               `SELECT count(*) FILTER (WHERE kind = 'debit' AND state = 'ok') AS bets,
                       coalesce(sum(coalesce(cents, amount * 100)) FILTER (WHERE kind = 'debit' AND state = 'ok'), 0) AS staked,
                       coalesce(sum(coalesce(cents, amount * 100)) FILTER (WHERE kind = 'credit'), 0) AS won
-                 FROM game_wallet_tx WHERE provider = $1 AND user_id = $2 AND game = $3 AND created_at >= $4`,
-              [p.id, u.id, s.game, s.created_at],
+                 FROM game_wallet_tx WHERE provider = $1 AND user_id = $2`,
+              [p.id, u.id],
             )
           ).rows[0]
         : null;
