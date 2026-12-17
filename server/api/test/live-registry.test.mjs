@@ -1330,6 +1330,8 @@ describe('Otomatik mesaj', () => {
     assert.equal(NOTICE_LABEL.pk, undefined);
     const notices = readFileSync(path.join(import.meta.dirname, '..', 'system-notices.mjs'), 'utf8');
     assert.doesNotMatch(notices, /category: 'pk'|sweepPkNotices|'pk'/);
+    // The old ones are hidden from SimilarClub Sistem too (list and unread count).
+    assert.match(readFileSync(path.join(import.meta.dirname, '..', 'team.mjs'), 'utf8'), /const MINE = "[^"]*n\.category IS DISTINCT FROM 'pk'";/);
     refused(() => validate('system_notices_off', ['nope']), /bilinmeyen/);
     const s = snapshotOf([{ key: 'auto_chat_off', value: ['quick'] }, { key: 'reply_minutes', value: 0 }]);
     assert.deepEqual([s.autoChatOff.has('quick'), s.replyMinutes, s.autoDaily, s.systemNoticesOff.size], [true, 0, 10, 0]);
