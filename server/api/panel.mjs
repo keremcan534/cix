@@ -198,6 +198,8 @@ export const PANEL_ROUTES = new Set([
   'GET /api/admin/finance-sync',
   // Kullanıcılar (admin.mjs, referrals.mjs): search, ban and lifting it, room level, deleting, an invite's coins back.
   'GET /api/admin/users',
+  // Kişi kartı (user-card.mjs): one person's levels, ties, money, loads, sanctions and checks in one read.
+  'GET /api/admin/users/card',
   // An account by the person's own number, for every field of the panel that takes an account (public-no.mjs).
   'GET /api/admin/lookup',
   'POST /api/admin/users/delete',
