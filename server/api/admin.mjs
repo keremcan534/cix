@@ -77,7 +77,7 @@ export async function sweepReportEvidence() {
     `DELETE FROM report_messages x USING reports r
       WHERE r.id = x.report_id AND r.status <> 'open' AND r.handled_at < now() - make_interval(days => $1)
         AND NOT EXISTS (SELECT 1 FROM user_sanctions s WHERE s.report_id = r.id)
-      RETURNING x.sender, x.image_url`,
+      RETURNING x.sender, x.image_url, x.voice_url`,
     [EVIDENCE_DAYS],
   );
   // A reported room line (report_lines, Reklam şikâyeti) goes by the same rule.
@@ -92,6 +92,15 @@ export async function sweepReportEvidence() {
     const free = await db.query(
       'SELECT p.url FROM unnest($1::text[], $2::uuid[]) p(url, sender) WHERE NOT EXISTS (SELECT 1 FROM messages m WHERE m.sender = p.sender AND m.image_url = p.url)',
       [photos.map((x) => x.image_url), photos.map((x) => x.sender)],
+    );
+    removeFiles(free.rows.map((x) => x.url));
+  }
+  // A reported voice message's recording (Sesli mesaj): the same, by voice_url.
+  const voices = gone.rows.filter((x) => x.voice_url);
+  if (voices.length) {
+    const free = await db.query(
+      'SELECT p.url FROM unnest($1::text[], $2::uuid[]) p(url, sender) WHERE NOT EXISTS (SELECT 1 FROM messages m WHERE m.sender = p.sender AND m.voice_url = p.url)',
+      [voices.map((x) => x.voice_url), voices.map((x) => x.sender)],
     );
     removeFiles(free.rows.map((x) => x.url));
   }
@@ -283,7 +292,7 @@ export const adminRoutes = {
               (SELECT count(*) FROM reports x WHERE x.target_type = r.target_type AND x.target_id = r.target_id) AS reports_on_target,
               coalesce(mo.body, mc.body) AS content_text, mo.image_url AS content_image, coalesce(mo.deleted_at, mc.deleted_at) AS content_removed_at,
               cw.id AS content_author, cw.name AS content_author_name,
-              rm.sender AS msg_author, rm.body AS msg_text, rm.image_url AS msg_image, rm.sent_at AS msg_sent_at,
+              rm.sender AS msg_author, rm.body AS msg_text, rm.image_url AS msg_image, rm.voice_url AS msg_voice, rm.voice_ms AS msg_voice_ms, rm.sent_at AS msg_sent_at,
               NOT EXISTS (SELECT 1 FROM messages m WHERE m.id = rm.message_id AND m.retracted_at IS NULL) AS msg_gone,
               rl.body AS line_text, rl.said_at AS line_said_at, lr.title AS line_room_title, lo.public_no AS line_room_owner_no,
               ad.hit_source AS ad_source, ad.hit AS ad_hit, ad.sanction_id AS ad_sanction
@@ -326,7 +335,15 @@ export const adminRoutes = {
           // message; gone: no longer in the chat (taken back, or erased with an account). Not in `content`, which
           // offers taking an Anlar post down. Null otherwise.
           message: x.msg_author
-            ? { text: x.msg_text, imageUrl: x.msg_image ?? null, sentAt: x.msg_sent_at, gone: !!x.msg_gone, author: { id: x.msg_author, name: x.target_name } }
+            ? {
+                text: x.msg_text,
+                imageUrl: x.msg_image ?? null,
+                // A voice message (Sesli mesaj): its recording, for staff to listen to; null otherwise.
+                voice: x.msg_voice ? { url: x.msg_voice, ms: Number(x.msg_voice_ms) || 0 } : null,
+                sentAt: x.msg_sent_at,
+                gone: !!x.msg_gone,
+                author: { id: x.msg_author, name: x.target_name },
+              }
             : null,
           // A room chat line reported with the person (Mesajı şikâyet et): the reporter's phone's copy (room chat
           // isn't stored on the server). Null otherwise.

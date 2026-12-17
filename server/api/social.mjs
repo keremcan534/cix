@@ -802,8 +802,8 @@ export const socialRoutes = {
     let copied = null;
     if (b.type === 'message' && /^\d{1,18}$/.test(b.id)) {
       const copy = await db.query(
-        `INSERT INTO report_messages (report_id, message_id, sender, recipient, body, image_url, sent_at)
-         SELECT $1, m.id, m.sender, m.recipient, m.body, m.image_url, m.created_at FROM messages m WHERE m.id = $2 AND m.recipient = $3
+        `INSERT INTO report_messages (report_id, message_id, sender, recipient, body, image_url, sent_at, voice_url, voice_ms)
+         SELECT $1, m.id, m.sender, m.recipient, m.body, m.image_url, m.created_at, m.voice_url, m.voice_ms FROM messages m WHERE m.id = $2 AND m.recipient = $3
          ON CONFLICT (report_id) DO NOTHING RETURNING sender, body`,
         [r.rows[0].id, b.id, me.id],
       );

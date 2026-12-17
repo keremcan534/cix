@@ -70,6 +70,8 @@ import { sendQuick, serverNowMs, useAutoMe, useRewardLine, useThreadExtras } fro
 import { feeLine, sourceLabel, type MsgExtra, type MsgReward } from '@/lib/msg-reward';
 import { quoteOf } from '@/lib/dm-thread';
 import { uploadPhoto } from '@/lib/live/profile';
+import { uploadVoice } from '@/lib/live/family';
+import { DmVoiceNote, VoiceHoldMic, VoiceStrip, type VoiceRecording } from '@/components/dm-voice';
 import { useApp } from '@/store';
 import { makeStyles, useTheme } from '@/theme';
 import { inTone } from '@/lib/tone';
@@ -334,7 +336,7 @@ export function ChatThread({
     ? [
         ...(canReply(picked) ? [{ label: 'Yanıtla', icon: 'arrow-undo-outline' as const, onPress: () => setReplying(picked) }] : []),
         ...(canUnsend(picked) ? [{ label: 'Geri al', icon: 'refresh-outline' as const, onPress: () => void unsend(picked) }] : []),
-        ...(picked.retracted ? [] : [{ label: 'Kopyala', icon: 'copy-outline' as const, onPress: () => void copyText(picked.text, 'Mesaj') }]),
+        ...(picked.retracted || picked.voice ? [] : [{ label: 'Kopyala', icon: 'copy-outline' as const, onPress: () => void copyText(picked.text, 'Mesaj') }]),
         ...(picked.fromMe ? [] : [{ label: 'Şikâyet et', icon: 'flag-outline' as const, onPress: () => reportMessage(picked) }]),
         {
           label: 'Sil',
@@ -391,6 +393,54 @@ export function ChatThread({
       showAlert('Fotoğraf gönderilemedi', errorText(e));
     } finally {
       setSendingPhoto(false);
+    }
+  };
+
+  // Sesli mesaj (owners, 17 Dec 2026): the microphone shows while the server's pair.voice is open and nothing is typed;
+  // hold to record, let go to send (components/dm-voice). The recording goes to the storage, then as a message priced
+  // as a typed one; the thread then reads it back from the server, as a photo.
+  const voiceOpen = real && !!pair?.voice?.open && !isBlocked && !missing;
+  const [recording, setRecording] = useState<VoiceRecording>(null);
+  const [sendingVoice, setSendingVoice] = useState(false);
+  const [micHint, setMicHint] = useState(false);
+  const hintTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => void (hintTimer.current && clearTimeout(hintTimer.current)), []);
+  const showMicHint = () => {
+    setMicHint(true);
+    if (hintTimer.current) clearTimeout(hintTimer.current);
+    hintTimer.current = setTimeout(() => setMicHint(false), 2500);
+  };
+  const mayRecord = () => {
+    if (sendingVoice) return false;
+    if (dmMuted) return (showSanction(dmMuted), false);
+    if (!allowed.ok) return (showAlert('Mesaj gönderilemiyor', allowed.reason), false);
+    if (!mutual && coins < price) {
+      showAlert('Yetersiz jeton', `Karşılıklı takip olmadan mesaj başı ${price} jeton.`, [
+        { text: 'Vazgeç', style: 'cancel' },
+        { text: 'Jeton yükle', onPress: () => router.push('/cuzdan') },
+      ]);
+      return false;
+    }
+    setEmojiOpen(false);
+    Keyboard.dismiss();
+    return true;
+  };
+  const sendVoice = async (uri: string) => {
+    const to = toServer(user.id);
+    if (!to) return;
+    setSendingVoice(true);
+    try {
+      const url = await uploadVoice(uri, 'dmvoice');
+      await sendDm(to, '', newRef(), undefined, undefined, { voice: url, replyTo: real ? replying?.sid : undefined, price });
+      setReplying(null);
+      await syncThread(user.id, { importDms });
+      reload();
+      void refreshWallet().catch(() => {});
+    } catch (e) {
+      if (movedPrice(e) !== undefined) reload();
+      showAlert('Sesli mesaj gönderilemedi', errorText(e));
+    } finally {
+      setSendingVoice(false);
     }
   };
 
@@ -631,7 +681,16 @@ export function ChatThread({
             </Pressable>
           </View>
         )}
+        {!recording && micHint && (
+          <View style={{ paddingHorizontal: 10, paddingTop: 6 }}>
+            <VoiceStrip rec={null} hint />
+          </View>
+        )}
         <View style={styles.inputRow}>
+          {recording ? (
+            <VoiceStrip rec={recording} hint={false} />
+          ) : (
+          <>
           {/* The panel and the keyboard take turns: together they leave no room for the messages on a small phone. */}
           <Pressable
             onPress={() => {
@@ -697,11 +756,24 @@ export function ChatThread({
             style={styles.input}
             returnKeyType="send"
           />
-          <Pressable onPress={() => send()} accessibilityLabel="Gönder" hitSlop={4}>
-            <LinearGradient colors={gradientDeep} style={styles.sendBtn}>
-              <Ionicons name="send" size={18} color="#fff" />
-            </LinearGradient>
-          </Pressable>
+          </>
+          )}
+          {/* Nothing typed: the microphone (hold to record) in the send button's place, as long as it is held. */}
+          {voiceOpen && (recording || (!draft.trim() && !dmMuted)) ? (
+            sendingVoice ? (
+              <View style={[styles.sendBtn, { backgroundColor: colors.primary }]} accessibilityLabel="Sesli mesaj gönderiliyor">
+                <ActivityIndicator color="#fff" />
+              </View>
+            ) : (
+              <VoiceHoldMic seconds={pair?.voice?.seconds} mayRecord={mayRecord} onState={setRecording} onRecorded={(uri) => void sendVoice(uri)} onTap={showMicHint} />
+            )
+          ) : (
+            <Pressable onPress={() => send()} accessibilityLabel="Gönder" hitSlop={4}>
+              <LinearGradient colors={gradientDeep} style={styles.sendBtn}>
+                <Ionicons name="send" size={18} color="#fff" />
+              </LinearGradient>
+            </Pressable>
+          )}
         </View>
       </Body>
       {report.sheet}
@@ -838,7 +910,9 @@ const DmRow = memo(function DmRow({
               <Image source={{ uri: item.image }} style={styles.photo} resizeMode="cover" />
             </Pressable>
           )}
-          {item.shopGift ? (
+          {item.voice && !item.retracted ? (
+            <DmVoiceNote url={item.voice.url} ms={item.voice.ms} mine onLongPress={() => acts.pick(item)} />
+          ) : item.shopGift ? (
             <ShopGiftView card={item.shopGift} from={peerName} />
           ) : item.card ? (
             <PayCardView card={item.card} />
@@ -886,7 +960,9 @@ const DmRow = memo(function DmRow({
             <Image source={{ uri: item.image }} style={styles.photo} resizeMode="cover" />
           </Pressable>
         )}
-        {item.shopGift ? (
+        {item.voice && !item.retracted ? (
+          <DmVoiceNote url={item.voice.url} ms={item.voice.ms} mine={!!theirDress} onLongPress={() => acts.pick(item)} />
+        ) : item.shopGift ? (
           <ShopGiftView card={item.shopGift} from={peerName} theirs />
         ) : item.card ? (
           <PayCardView card={item.card} theirs />
@@ -900,7 +976,7 @@ const DmRow = memo(function DmRow({
         <Text style={[styles.time, styles.theirsTime, theirDress && { color: 'rgba(255,255,255,0.8)' }]}>{messageTime(item)}</Text>
       </Pressable>
       {!!extra?.reward && <RewardNote reward={extra.reward} />}
-      {!item.card && !item.shopGift && <SafetyNote text={item.text} onReport={() => acts.flag(item)} />}
+      {!item.card && !item.shopGift && !item.voice && <SafetyNote text={item.text} onReport={() => acts.flag(item)} />}
     </View>
   );
 });

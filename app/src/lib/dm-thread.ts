@@ -32,6 +32,8 @@ export type ServerDm = {
   paidPhoto?: unknown;
   /** A Coins Bank's WhatsApp number or IBAN, as sent (Dec 2026 servers; lib/pay-info). */
   card?: unknown;
+  /** A voice message (Sesli mesaj, servers from 17 Dec 2026): its recording and length in ms. */
+  voice?: unknown;
 };
 /** The card of a server message's event, or undefined. */
 const eventCard = (d: ServerDm) => (d.event && Number.isSafeInteger(d.event.id) ? { event: { id: d.event.id, title: d.event.title ?? 'Etkinlik', startsAt: d.event.startsAt ?? null } } : null);
@@ -61,6 +63,15 @@ const shopGiftOf = (d: ServerDm) => {
   return shopGift ? { shopGift } : null;
 };
 
+/** A voice message's recording and length, or nothing (a typed message, an older server, a malformed field). */
+export const voiceOf = (d: Pick<ServerDm, 'voice'>) => {
+  const v = d.voice as { url?: unknown; ms?: unknown } | null | undefined;
+  if (!v || typeof v !== 'object' || typeof v.url !== 'string' || !v.url) return null;
+  return { voice: { url: v.url, ms: typeof v.ms === 'number' && v.ms > 0 ? v.ms : 0 } };
+};
+/** What this app calls a voice message in words (the bubble's label, the chat list, a quote). */
+export const VOICE_LABEL = '🎤 Sesli mesaj';
+
 /** The message it answers, quoted over it; nothing when missing or malformed. */
 const replyOf = (d: ServerDm, peer: string) => {
   const q = d.replyTo as { id?: unknown; from?: unknown; text?: unknown; photo?: unknown } | null | undefined;
@@ -87,7 +98,9 @@ const paidOf = (d: ServerDm) => {
 /** What the bubble and the chat list say: a locked paid photo in this app's words (the server's are for older apps). */
 const textOf = (d: ServerDm, mine: boolean) => {
   const p = paidOf(d)?.paidPhoto;
-  return p && p.state === 'locked' && !mine ? `🔒 Ücretli fotoğraf · ${p.price} jeton` : d.text;
+  if (p && p.state === 'locked' && !mine) return `🔒 Ücretli fotoğraf · ${p.price} jeton`;
+  // The server's words for a voice message ask older apps to update; this one plays it.
+  return voiceOf(d) ? VOICE_LABEL : d.text;
 };
 /** A paid photo that went unopened is gone from the recipient's chat (owners, 27 Nov 2026: "mesaj silinsin"). */
 const goneForMe = (d: ServerDm, mine: boolean) => !mine && d.retracted === 'expired';
@@ -135,9 +148,9 @@ export function mergeThread(local: readonly ChatMessage[], server: readonly Serv
       const p = paidOf(d);
       const q = replyOf(d, sync.peer);
       if ((r && cur.retracted !== r.retracted) || (p && cur.paidPhoto?.state !== p.paidPhoto.state) || (q && (!cur.replyTo || cur.replyTo.text !== q.replyTo.text))) {
-        const { image: _image, ...rest } = cur;
+        const { image: _image, voice: _voice, ...rest } = cur;
         const { card: _card, shopGift: _shopGift, ...kept } = rest;
-        out[at] = { ...(r ? kept : rest), text: textOf(d, isMine(d, sync.peer)), ...(d.image && { image: d.image }), ...r, ...p, ...q };
+        out[at] = { ...(r ? kept : rest), text: textOf(d, isMine(d, sync.peer)), ...(d.image && { image: d.image }), ...voiceOf(d), ...r, ...p, ...q };
         changed = true;
       }
       continue;
@@ -153,7 +166,8 @@ export function mergeThread(local: readonly ChatMessage[], server: readonly Serv
     // A gift's line is the server's (never sent ahead from this phone), so it matches no local message either.
     if (mine && !giftOf(d) && !followOf(d) && !missedOf(d) && !cardOf(d) && !shopGiftOf(d)) {
       // A photo is never sent ahead on this phone (it comes in from the server), so it matches no local message.
-      const unconfirmed = (m: ChatMessage) => !d.image && m.fromMe && m.sid === undefined && !m.noRetry && m.text === d.text;
+      // A voice message neither: it goes to the storage first and comes back from the server.
+      const unconfirmed = (m: ChatMessage) => !d.image && !voiceOf(d) && m.fromMe && m.sid === undefined && !m.noRetry && m.text === d.text;
       pending = out.findIndex((m) => unconfirmed(m) && !m.failed);
       if (pending < 0) pending = out.findIndex(unconfirmed);
     }
@@ -163,7 +177,7 @@ export function mergeThread(local: readonly ChatMessage[], server: readonly Serv
       out[pending] = { ...sent, sid: d.id, at: d.createdAt, ...replyOf(d, sync.peer), ...seen };
       known.set(d.id, pending);
     } else {
-      out.push({ id: `s${d.id}`, fromMe: mine, text: textOf(d, mine), time: clockOf(d.createdAt), at: d.createdAt, sid: d.id, ...(d.image && { image: d.image }), ...eventCard(d), ...sourceOf(d), ...giftOf(d), ...followOf(d), ...missedOf(d), ...replyOf(d, sync.peer), ...retractedOf(d), ...paidOf(d), ...cardOf(d), ...shopGiftOf(d), ...seen });
+      out.push({ id: `s${d.id}`, fromMe: mine, text: textOf(d, mine), time: clockOf(d.createdAt), at: d.createdAt, sid: d.id, ...(d.image && { image: d.image }), ...voiceOf(d), ...eventCard(d), ...sourceOf(d), ...giftOf(d), ...followOf(d), ...missedOf(d), ...replyOf(d, sync.peer), ...retractedOf(d), ...paidOf(d), ...cardOf(d), ...shopGiftOf(d), ...seen });
       known.set(d.id, out.length - 1);
       if (!mine) incoming++;
     }

@@ -56,6 +56,8 @@ export type Pair = {
   photo?: { open: boolean; why: string | null };
   /** Ücretli fotoğraf: its price when I (a streamer) may send one to this person; 0 or missing (an older server): none. */
   paidPhoto?: number;
+  /** Sesli mesaj (17 Dec 2026 servers): the microphone shows while open; a recording stops at `seconds`. Missing (an older server): none. */
+  voice?: { open: boolean; seconds: number };
 };
 export type MatchRights = { streamer: boolean; free: number; freeLeft: number; nextFreeAt: string | null; seconds: number; price: { voice: number; video: number } };
 export type MatchAnswer = { state: 'idle' | 'waiting' | 'matched'; mode?: CallMode | null; call: CallView | null; rights: MatchRights };

@@ -635,7 +635,8 @@ export const send = (b: ChatSend) =>
     return m;
   });
 /** A recorded voice note put in the app's storage for the family chat; resolves with its address for send({ voice }). */
-export async function uploadVoice(uri: string): Promise<string> {
+/** A recorded voice note to the storage: the family chat's (familyvoice) or a direct message's (dmvoice, Sesli mesaj). */
+export async function uploadVoice(uri: string, kind: 'familyvoice' | 'dmvoice' = 'familyvoice'): Promise<string> {
   let file: LocalFile;
   try {
     file = await openLocal(uri);
@@ -645,7 +646,7 @@ export async function uploadVoice(uri: string): Promise<string> {
   let target: Awaited<ReturnType<typeof api.uploadUrl>>;
   try {
     if (!file.size) throw new Error('Ses kaydı boş. Yeniden kaydet.');
-    target = await api.uploadUrl('familyvoice', 'audio/mp4', file.size);
+    target = await api.uploadUrl(kind, 'audio/mp4', file.size);
     let res: Sent;
     try {
       res = await sendFile(file, target);
