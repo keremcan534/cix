@@ -30,6 +30,7 @@ import { MarkLayer } from '@/components/profile-mark';
 import { MovingImage } from '@/components/moving-image';
 import { VIP_LEVEL_ART } from '@/components/vip/level-art';
 import { WealthPlate } from '@/components/wealth-art';
+import { LevelMark } from '@/components/level-marks';
 import { LEVEL_ART_TOP, levelArtFor } from '@/lib/vip-screen';
 
 /** Drawn again only when its own values change: a list, a room or a sheet holds dozens of them. */
@@ -402,35 +403,38 @@ const CHIP: Record<ChipSize, { height: number; left: number; right: number; dot:
 /** Cömertlik Seviyesi badge: the level group's colors and symbol plus the level number (groups as Seviye ve VIP ayarları name them). */
 export function WealthBadge({ level, size = 'sm' }: { level: number; size?: ChipSize }) {
   const levels = useLevels();
-  return <TierBadge tier={levels?.wealth ? tierFor(tiersOf(levels, 'wealth'), level) : wealthTier(level)} level={level} size={size} label={`Cömertlik seviyesi ${level}`} />;
+  return <TierBadge kind="wealth" tier={levels?.wealth ? tierFor(tiersOf(levels, 'wealth'), level) : wealthTier(level)} level={level} size={size} label={`Cömertlik seviyesi ${level}`} />;
 }
 /**
- * Cömertlik as a small plain bubble in its group's color, the level alone in it (owners, 3 Dec 2026: the jeweled plate
- * was too big for the person card; the level screen still shows it).
+ * A Cömertlik or Yankı level as a small bubble: the one badge for both levels on the person card, the profile, Ben, the
+ * lists and the room-open notice (owners, 17 Dec 2026: one rule for both, Cömertlik first). The same 20 tall as the
+ * gender chip (owners, 3 Dec 2026: the jeweled plate was too big there; the level screen still shows the plates). Only
+ * the mark (💎 / Yankı's sound wave, components/level-marks) and the colours differ: the level's group (Kuvars, Opal…
+ * / Kıvılcım, Işıltı…), its range and name as the panel's Seviye ayarları set them (useLevels), its colours the app's
+ * for the group in that place (data/wealth WEALTH_TIERS, data/charm CHARM_TIERS: outline, fill).
  */
-export function WealthBubble({ level }: { level: number }) {
-  const levels = useLevels();
-  const t = levels?.wealth ? tierFor(tiersOf(levels, 'wealth'), level) : wealthTier(level);
+export function LevelBubble({ kind, level }: { kind: LevelKind; level: number }) {
+  const t = tierFor(tiersOf(useLevels(), kind), level);
   return (
     <View
       style={{ flexDirection: 'row', alignItems: 'center', height: 20, gap: 3, paddingHorizontal: 8, borderRadius: 10, borderWidth: 1, borderColor: t.colors[0], backgroundColor: t.colors[1] }}
-      accessibilityLabel={`Cömertlik seviyesi ${level}, ${t.name}`}
+      accessibilityLabel={`${kind === 'charm' ? 'Yankı' : 'Cömertlik'} seviyesi ${level}, ${t.name}`}
     >
-      <Ionicons name="diamond" size={11} color="#fff" />
-      <Text style={{ color: '#fff', fontSize: 12, fontWeight: '800', includeFontPadding: false, textAlignVertical: 'center' }}>{level}</Text>
+      <LevelMark kind={kind} size={11} />
+      <Text style={{ color: '#fff', fontSize: 12, lineHeight: 16, fontWeight: '800', includeFontPadding: false, textAlignVertical: 'center' }}>{level}</Text>
     </View>
   );
 }
 /** Yankı Seviyesi badge (same shape, its own colors and symbols). */
 export function CharmBadge({ level, size = 'sm' }: { level: number; size?: ChipSize }) {
   const levels = useLevels();
-  return <TierBadge tier={levels?.charm ? tierFor(tiersOf(levels, 'charm'), level) : charmTier(level)} level={level} size={size} label={`Yankı seviyesi ${level}`} />;
+  return <TierBadge kind="charm" tier={levels?.charm ? tierFor(tiersOf(levels, 'charm'), level) : charmTier(level)} level={level} size={size} label={`Yankı seviyesi ${level}`} />;
 }
-function TierBadge({ tier: t, level, size, label }: { tier: LevelTier; level: number; size: ChipSize; label: string }) {
+function TierBadge({ kind, tier: t, level, size, label }: { kind: LevelKind; tier: LevelTier; level: number; size: ChipSize; label: string }) {
   const styles = useStyles();
   const c = CHIP[size];
-  // Cömertlik: the group's designed plate with the level written in it (components/wealth-art).
-  if (t.look) return <WealthPlate look={t.look} level={level} height={c.height} label={`${label}, ${t.name}`} />;
+  // The group's designed plate with the level, after its mark (💎 / Yankı's sound wave), in it (components/wealth-art).
+  if (t.look) return <WealthPlate look={t.look} level={level} kind={kind} height={c.height} label={`${label}, ${t.name}`} />;
   return (
     <LinearGradient
       colors={t.colors}
@@ -443,6 +447,7 @@ function TierBadge({ tier: t, level, size, label }: { tier: LevelTier; level: nu
         {/* The group's picture fills the dot (the art keeps its own margin); the Ionicons glyph is the fallback. */}
         {t.art ? <Art name={t.art} size={c.dot} /> : <Ionicons name={t.icon} size={c.glyph} color={t.colors[1]} />}
       </View>
+      <LevelMark kind={kind} size={c.glyph} color={t.ink} />
       <Text style={[styles.wealthNum, { color: t.ink, fontSize: c.text }]}>{level}</Text>
     </LinearGradient>
   );
@@ -472,12 +477,12 @@ export function LevelLink({ kind, level, mine, onOpen, children }: { kind: Level
 }
 
 /**
- * Wealth / charm level chips (separate from VIP). `link`: each chip opens its level screen, on my progress ('mine')
- * or on this person's level ('theirs').
+ * Cömertlik then Yankı level bubbles (LevelBubble; separate from VIP). `link`: each opens its level screen, on my
+ * progress ('mine') or on this person's level ('theirs').
  */
-export function LevelChips({ wealth, charm, hideWealth, hideCharm, size = 'sm', link }: { wealth: number; charm: number; hideWealth?: boolean; hideCharm?: boolean; size?: ChipSize; link?: 'mine' | 'theirs' }) {
-  const w = !hideWealth && <WealthBadge level={wealth} size={size} />;
-  const c = !hideCharm && <CharmBadge level={charm} size={size} />;
+export function LevelChips({ wealth, charm, hideWealth, hideCharm, link }: { wealth: number; charm: number; hideWealth?: boolean; hideCharm?: boolean; link?: 'mine' | 'theirs' }) {
+  const w = !hideWealth && <LevelBubble kind="wealth" level={wealth} />;
+  const c = !hideCharm && <LevelBubble kind="charm" level={charm} />;
   return (
     <View style={{ flexDirection: 'row', gap: 6 }}>
       {w && link ? (

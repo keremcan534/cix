@@ -10,6 +10,7 @@ import { Image, Pressable, StyleSheet, View } from 'react-native';
 
 import { Text } from '@/components/text';
 import { CardArt, DIVIDER_ART, DIVIDER_ART_BLUE, SlicePill, type CardArtName } from '@/components/person-card-art';
+import { EchoMark } from '@/components/level-marks';
 import { useAffiliations, type Affiliation } from '@/components/profile-badges';
 import type { User } from '@/data/mock';
 import { inMyTone, tonedSheet, useTheme } from '@/theme';
@@ -34,7 +35,7 @@ export const SHOW: typeof SHOW_PINK = new Proxy(SHOW_PINK, { get: (o, k) => inMy
 
 // --- Name line ------------------------------------------------------------------------------------------------
 
-/** "♥ N" on the crowned pill: their Yankı level (no "Lv.", owners 24 Nov 2026). */
+/** Yankı's sound wave and N on the crowned pill: their Yankı level (no "Lv.", owners 24 Nov 2026; the wave, components/level-marks, 17 Dec 2026). */
 export function LevelPill({ level, h = LEVEL_H }: { level: number; h?: number }) {
   return (
     // The crown makes the picture taller above its pink pill than below: the margins put the pill itself on the row's
@@ -43,7 +44,7 @@ export function LevelPill({ level, h = LEVEL_H }: { level: number; h?: number })
       <CardArt name="seviye-rozet" h={h} />
       {/* The pink part of the picture, under its crown. */}
       <View style={s.level}>
-        <CardArt name="kalp" h={Math.round(h * 0.27)} />
+        <EchoMark size={Math.round(h * 0.27)} />
         <Text style={[s.levelText, { fontSize: Math.round(h * 0.34), lineHeight: Math.round(h * 0.42) }]} numberOfLines={1}>
           {level}
         </Text>

@@ -24,7 +24,7 @@ import { CardPanel, cardTopperOf } from '@/components/person-card-art';
 import { EntryBox } from '@/components/room/entry-box';
 import { ActionTiles, ClubPills, ManageRow, SHOW, WallLinks, type WallKey } from '@/components/person-showcase';
 import { useSheetBottom } from '@/components/room/parts';
-import { FramedAvatar, LevelLink, VipBadge, VipTitle, WealthBubble, vipShown } from '@/components/ui';
+import { FramedAvatar, LevelBubble, LevelLink, VipBadge, VipTitle, vipShown } from '@/components/ui';
 import { userById } from '@/data/mock';
 import { wealthCharmOf } from '@/data/profile';
 import { countryArt } from '@/data/rooms-ui';
@@ -180,14 +180,15 @@ export function PersonCard({ uid, note, onClose, onGift, onMention, onReport, on
     [
     <GenderChip key="age" user={u} />,
     // Each opens its level screen (lib/level-link): mine on my progress, theirs on their level; the card closes first.
-    charm !== null && (
-      <LevelLink key="charm" kind="charm" level={charm} mine={isMe} onOpen={onClose}>
-        <CharmChip level={charm} />
-      </LevelLink>
-    ),
+    // Cömertlik first, then Yankı (owners, 17 Dec 2026), one bubble for both (components/ui LevelBubble).
     wealth !== null && (
       <LevelLink key="wealth" kind="wealth" level={wealth} mine={isMe} onOpen={onClose}>
-        <WealthBubble level={wealth} />
+        <LevelBubble kind="wealth" level={wealth} />
+      </LevelLink>
+    ),
+    charm !== null && (
+      <LevelLink key="charm" kind="charm" level={charm} mine={isMe} onOpen={onClose}>
+        <LevelBubble kind="charm" level={charm} />
       </LevelLink>
     ),
     ],
@@ -285,20 +286,6 @@ export function PersonCard({ uid, note, onClose, onGift, onMention, onReport, on
   );
 }
 
-/**
- * Yankı in the badge row: a pink bubble with the level alone (owners, 4 Dec 2026: no heart in it either), the same 20 tall as the gender chip and Cömertlik's
- * bubble beside it (owners, 4 Dec 2026: "O taç kalksın hizayı bozuyor, burada göstermeye gerek yok": no crown here).
- */
-function CharmChip({ level }: { level: number }) {
-  return (
-    <View style={s.charm} accessibilityLabel={`Yankı seviyesi ${level}`}>
-      <Text style={s.charmText} numberOfLines={1}>
-        {level}
-      </Text>
-    </View>
-  );
-}
-
 /** A badge row's height, and VIP's and Rütbe's marks in it. */
 const BADGE_ROW = 24;
 
@@ -320,8 +307,6 @@ const s = tonedSheet({
   avatar: { width: AVATAR_BOX, height: AVATAR_BOX, alignItems: 'center', justifyContent: 'center' },
   // 8 from the name, against the card's right side (owners, 4 Dec 2026: "sağa yasla").
   entryAt: { marginLeft: ENTRY_BOX.gap - CARD_HEAD.gap, marginRight: ENTRY_BOX.closeCol },
-  charm: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', height: 20, minWidth: 28, paddingHorizontal: 8, borderRadius: 10, borderWidth: 1, borderColor: '#F5C542', backgroundColor: '#E8178A' },
-  charmText: { color: '#fff', fontSize: 12, fontWeight: '800', includeFontPadding: false, textAlignVertical: 'center' },
   who: { flex: 1, minWidth: 0, gap: 4, alignItems: 'flex-start' },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'stretch' },
   nameAt: { flexShrink: 1, minWidth: 0 },

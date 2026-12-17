@@ -7,8 +7,10 @@
 // LevelTier.look), so the groups the server sends keep the pictures of the app's group in the same place.
 import { Image, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
+import { LevelMark } from '@/components/level-marks';
 import { Text } from '@/components/text';
 import type { TierLook } from '@/data/wealth';
+import type { LevelKind } from '@/lib/level-link';
 
 /**
  * Each group's pictures: the emblem (`ratio` its width over height) and the plate (`ratio`, and where its number
@@ -57,9 +59,10 @@ export function WealthEmblem({ look, width, dim = false }: { look: TierLook; wid
 /**
  * The group's plate with the person's level in its number field, `height` points tall. The plate's art reaches a
  * little above and below its pill (the stone's points, a glow), so it is drawn `bleed` times the row's height and
- * hangs over the row by as much: the row keeps the height it had with the old chip.
+ * hangs over the row by as much: the row keeps the height it had with the old chip. `kind`: the level's mark (💎 or
+ * Yankı's sound wave, components/level-marks) goes before the number, so the two plates side by side read apart.
  */
-export function WealthPlate({ look, level, height, label, style }: { look: TierLook; level: number; height: number; label: string; style?: StyleProp<ViewStyle> }) {
+export function WealthPlate({ look, level, height, label, kind, style }: { look: TierLook; level: number; height: number; label: string; kind?: LevelKind; style?: StyleProp<ViewStyle> }) {
   const a = ART[look];
   const h = Math.round(height * BLEED);
   const w = Math.round(h * a.plateRatio);
@@ -70,13 +73,13 @@ export function WealthPlate({ look, level, height, label, style }: { look: TierL
     <View style={[{ width: w, height, marginVertical: 0 }, style]} accessibilityRole="image" accessibilityLabel={label}>
       <Image source={a.plate} style={{ position: 'absolute', left: 0, top: -over, width: w, height: h }} resizeMode="contain" accessibilityIgnoresInvertColors />
       <View pointerEvents="none" style={[StyleSheet.absoluteFill, { top: -over, height: h }]}>
-        <Text
-          style={[s.num, { fontSize: font, lineHeight: Math.round(font * 1.15), position: 'absolute', left: a.cx * w - w * 0.2, width: w * 0.4, top: a.cy * h - font * 0.6 }]}
-          numberOfLines={1}
-          allowFontScaling={false}
-        >
-          {level}
-        </Text>
+        {/* The mark and the number side by side, centred on the number field. */}
+        <View style={[s.field, { left: a.cx * w - w * 0.25, width: w * 0.5, top: a.cy * h - font * 0.6, height: Math.round(font * 1.15), gap: Math.max(1, Math.round(font * 0.15)) }]}>
+          {kind && <LevelMark kind={kind} size={Math.round(font * 0.72)} color="#FFF4E2" />}
+          <Text style={[s.num, { fontSize: font, lineHeight: Math.round(font * 1.15) }]} numberOfLines={1} allowFontScaling={false}>
+            {level}
+          </Text>
+        </View>
       </View>
     </View>
   );
@@ -86,6 +89,7 @@ export function WealthPlate({ look, level, height, label, style }: { look: TierL
 const BLEED = 1.45;
 
 const s = StyleSheet.create({
+  field: { position: 'absolute', flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
   num: {
     color: '#FFF4E2',
     fontWeight: '900',
