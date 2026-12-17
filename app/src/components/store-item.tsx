@@ -34,7 +34,9 @@ export function Shelf({ hue, on, children, onPress, label, corner }: { hue: stri
       locations={[0, 0.5, 1]}
       style={[
         styles.item,
-        onPress && { width: '100%', flexGrow: 1 },
+        // Inside its touch area or its corner holder (which take the grid slot), the card fills that slot: a card
+        // with a 🎁 but no preview (Sohbet balonu) was 48.5% of 48.5%, so its bubble's words broke letter by letter.
+        (!!onPress || !!corner) && { width: '100%', flexGrow: 1 },
         {
           borderColor: on ? colors.primaryText : `${hue}40`,
           boxShadow: `${dark ? '0 8px 20px rgba(0,0,0,0.35)' : '0 1px 2px rgba(64,20,40,0.05), 0 8px 20px rgba(64,20,40,0.08)'}, 0 0 16px ${hue}1F`,
@@ -136,18 +138,18 @@ function PreviewBody({ item, avatar, voice, still }: { item: Cosmetic; avatar: s
   if (shopBubble)
     // One the team added: its colours, or its picture stretched round the message as in a room.
     return (
-      <View style={{ height: PREVIEW_H, justifyContent: 'center', alignItems: 'center' }} accessibilityLabel={`${item.name} sohbet balonu`}>
+      <View style={styles.bubbleSlot} accessibilityLabel={`${item.name} sohbet balonu`}>
         <ShopBubble look={shopBubble} style={styles.shopBubblePreview}>
-          <Text style={{ color: shopBubble.text, fontSize: 13 }}>Merhaba! 👋</Text>
+          <Text style={[styles.bubbleText, { color: shopBubble.text }]}>Merhaba! 👋</Text>
         </ShopBubble>
       </View>
     );
   const dress = item.kind === 'bubble' ? shopDressOf(item.id) : null;
   if (dress)
     return (
-      <View style={{ height: PREVIEW_H, justifyContent: 'center', alignItems: 'center' }} accessibilityLabel={`${item.name} sohbet balonu`}>
+      <View style={styles.bubbleSlot} accessibilityLabel={`${item.name} sohbet balonu`}>
         <DressedBubble dress={dress} style={styles.shopBubblePreview}>
-          <Text style={{ color: '#fff', fontSize: 13 }}>Merhaba! 👋</Text>
+          <Text style={styles.bubbleText}>Merhaba! 👋</Text>
         </DressedBubble>
       </View>
     );
@@ -159,8 +161,8 @@ function PreviewBody({ item, avatar, voice, still }: { item: Cosmetic; avatar: s
     );
     if (!pic) return bubble;
     return (
-      <View style={styles.artStack}>
-        <Image source={pic} style={styles.artIcon} accessibilityLabel={item.name} />
+      <View style={[styles.artStack, { gap: 2 }]}>
+        <Image source={pic} style={styles.bubbleArt} accessibilityLabel={item.name} />
         {bubble}
       </View>
     );
@@ -181,7 +183,6 @@ const useItemStyles = makeStyles((t) => ({
   entryPreviewSmall: { height: 32, marginVertical: 0 },
   entryPreviewText: { color: '#fff', fontWeight: '800', fontSize: 12, flexShrink: 1 },
   artStack: { alignItems: 'center', gap: 4 },
-  artIcon: { width: 56, height: 56 },
   rideArt: { width: 72, height: 72 },
   entryArt: { width: 74, height: 74 },
   entryBadge: { width: 60, height: 60, borderRadius: 30, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)' },
@@ -195,9 +196,15 @@ const useItemStyles = makeStyles((t) => ({
   framePreview: { width: 64, height: 64, borderRadius: 32, padding: 4 },
   frameInner: { flex: 1, borderRadius: 28, backgroundColor: t.colors.cardAlt, alignItems: 'center', justifyContent: 'center' },
   bubblePreview: { height: 64, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 16, marginVertical: 0 },
-  bubblePreviewSmall: { height: 32 },
-  // The team's bubble as a room draws it (components/room/parts chatBubble): its own size round the message.
-  shopBubblePreview: { maxWidth: '100%', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 14, borderTopLeftRadius: 4 },
+  // Under its picture (Şeker, Galaksi, Altın): picture + gap + pill fit the preview's height, clear of the name.
+  bubblePreviewSmall: { height: 28 },
+  bubbleArt: { width: 46, height: 46 },
+  // A dressed or team bubble's slot: the card's whole width, so the bubble's maxWidth has a width to measure against, and
+  // a little lower than centre so the card's 🎁 (top left) stays clear of the words.
+  bubbleSlot: { height: PREVIEW_H, alignSelf: 'stretch', justifyContent: 'center', alignItems: 'center', paddingTop: 12 },
+  // The bubble as a room draws it (components/room/parts chatBubble, chatText): its own size round the message.
+  shopBubblePreview: { maxWidth: '100%', paddingHorizontal: 11, paddingVertical: 7, borderRadius: 14, borderTopLeftRadius: 4 },
+  bubbleText: { color: '#fff', fontSize: 14, lineHeight: 19 },
   idPreview: { color: t.colors.gold, fontSize: 30, fontWeight: '900', height: 64, textAlignVertical: 'center', letterSpacing: 2, paddingTop: 12 },
   idPreviewSmall: { fontSize: 20, height: 26, paddingTop: 0 },
   idArt: { width: 44, height: 44 },
