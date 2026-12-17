@@ -18,7 +18,7 @@ import { isStageSticker } from '@/lib/live/emoji-live';
 import { isBigArt } from '@/lib/stage-emoji';
 import { stickerIdOf } from '@/lib/stickers';
 import { micHaptic, pressHaptic, tapHaptic } from '@/lib/haptics';
-import { SCRIM, colors, edge, fonts, semantic, tonedSheet, inMyTone } from '@/theme';
+import { SCRIM, colors, edge, fonts, semantic, tonedSheet, inMyTone, useTheme } from '@/theme';
 import { Icon3D } from '@/components/Icon3D';
 import { Art } from '@/components/Art';
 import { HOST_FRAME_SCALE, SEAT_ART } from '@/components/RoomArt';
@@ -944,8 +944,13 @@ export function MicBtn({ state, queuePos, caption: captionOverride, hint, onPres
   );
 }
 
+/** The muted speaker's glyph in a man's own app: the logo's blue, as light as the soft red it replaces. */
+const SOUND_OFF_BLUE = '#8BE9EC';
+
 /** "Oda sesi", next to the mic: the room goes quiet on this phone only; my own mic keeps going out. */
 export function RoomSoundBtn({ muted, onPress }: { muted: boolean; onPress: () => void }) {
+  // A man's own app (lib/tone): the quiet room in the logo's blue, not the soft red.
+  const blue = useTheme().tone === 'blue';
   return (
     <Pressable
       onPress={() => {
@@ -959,8 +964,8 @@ export function RoomSoundBtn({ muted, onPress }: { muted: boolean; onPress: () =
       hitSlop={BAR_SLOP}
       style={({ pressed }) => ({ transform: [{ scale: pressed ? 0.9 : 1 }] })}
     >
-      <View style={[styles.round, styles.glassRound, muted && styles.soundRoundOff]}>
-        <Ionicons name={muted ? 'volume-mute' : 'volume-high'} size={BAR_GLYPH} color={muted ? '#FCA5A5' : '#fff'} />
+      <View style={[styles.round, styles.glassRound, muted && (blue ? styles.soundRoundOffBlue : styles.soundRoundOff)]}>
+        <Ionicons name={muted ? 'volume-mute' : 'volume-high'} size={BAR_GLYPH} color={muted ? (blue ? SOUND_OFF_BLUE : '#FCA5A5') : '#fff'} />
       </View>
     </Pressable>
   );
@@ -1090,6 +1095,7 @@ const styles = tonedSheet({
   giftRound: { backgroundColor: 'rgba(246,189,96,0.16)', borderWidth: 2, borderColor: semantic.money, overflow: 'hidden', boxShadow: '0 0 16px rgba(246,189,96,0.45)' },
   glassRound: { backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)', borderTopColor: 'rgba(255,255,255,0.28)' },
   soundRoundOff: { backgroundColor: 'rgba(252,165,165,0.14)', borderColor: 'rgba(252,165,165,0.45)' },
+  soundRoundOffBlue: { backgroundColor: 'rgba(19,217,223,0.14)', borderColor: 'rgba(19,217,223,0.45)' },
   micGlowHand: { boxShadow: '0 4px 16px rgba(8,122,128,0.7)' },
   tagWrap: { position: 'absolute', left: -18, right: -18, bottom: -7, alignItems: 'center' },
   tag: { color: '#fff', fontSize: 8, lineHeight: 12, fontWeight: '800', letterSpacing: 0.3, paddingHorizontal: 5, borderRadius: 6, overflow: 'hidden', backgroundColor: 'rgba(12,8,20,0.92)' },
