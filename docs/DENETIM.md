@@ -576,8 +576,8 @@ Her koşu yeni açılmış bir sanal telefonda. Aynı 4 tur, ardından aynı oda
 | Oda roketi: kalkış gösterisi, oda duyurusu, ödül duyurusu | oynadı, 6,2 sn | oynadı, 6,2 sn |
 | Combo sayacı (Tatlı Ayıcık videosu ile) | x1 → x4, video oynadı | x1 → x4, video oynadı |
 | Takım PK: geri sayım, takım alanı, puanlar; PK sürerken video, gösteri, pop, emoji | hepsi göründü | hepsi göründü (1. koşu) |
-| PK sonuç ekranı | açılırken sanal telefon kapandı | 1. koşuda aynı şekilde kapandı |
-| Lottie çıkartma (4 GB'lık sanal telefon) | başladı, yarım saniye sonra sanal telefon kapandı (yanında başka sanal telefon yokken) | aynı koşulda denenemedi: o sırada başka bir ölçüm iki sanal telefon açtı |
+| PK sonuç ekranı ve Taç Kazandıranlar (4 GB, ekran kartı) | göründü | göründü, aynı |
+| Lottie çıkartma (4 GB) | başladı, yarım saniye içinde sanal telefon kapandı (yazılım ve ekran kartı; yanında başka sanal telefon yokken) | başladı, yarım saniye içinde kapandı (ekran kartı) |
 | JS'in 50 ms'yi aşan kareleri (4 turda) | 514 | 390 ve 392 |
 | Efektin ortasında toplama | yok (tabanda toplama yok) | 0 |
 
@@ -588,10 +588,18 @@ toplayıcı zaten atlıyor. Sanal telefon PK sırasında her iki sürümde de ka
 - düzeltilmiş dalın 2. koşusunda takım alanı açılırken;
 - düzeltilmiş dalın ekran kartıyla yapılan ilk denemesinde, PK sürerken bir gösteride.
 
-Lottie çıkartma ve PK sonuç ekranı bu yüzden sanal telefonda iki sürümde de sonuna kadar görülemedi. Ekran kartıyla
-çizen 4 GB'lık sanal telefonda taban Lottie'yi bir kez göstermişti (ilk ölçüm). Bu koşulda iki sürüm, bilgisayarda başka
-sanal telefon yokken yeniden denenecek. Dal bu iki parçanın koduna dokunmuyor (değişen dosyalar: toplayıcı, efekt
-sayacı, video, giriş, Hareketli, oda efektleri ve kapak boyutu).
+PK ve Lottie, ekran kartıyla çizen 4 GB'lık sanal telefonda iki sürümde ayrıca denendi:
+- **PK:** iki sürümde de baştan sona göründü. PK sürerken Roket videosu, Masal Kalesi gösterisi ve pop aynı sürelerle
+  oynadı (video 5,5 sn, gösteri 5,2 sn, pop 2,5–3,2 sn). Ardından PK Sonuçları (Mavi Takım, 99,99k'ya 9,77k) ve Taç
+  Kazandıranlar ekranları geldi. JS'in 50 ms'yi aşan kareleri PK boyunca: tabanda 36, dalda 34.
+- **Lottie çıkartma:** bu sanal telefonda her sürümde ve iki çizim ayarında da başladıktan yarım saniye sonra sanal
+  telefonu kapatıyor. Taban da kapandı, yanında başka sanal telefon yokken (dal denenirken başka bir ölçümün sanal
+  telefonu açıktı). İlk ölçümde tabanda bir kez ekranda görülmüştü. Bu sanal telefonun sınırı: Lottie'nin iki sürümde
+  aynı oynadığı ancak gerçek telefonda görülebilir.
+
+Dal Lottie ve PK kodlarına dokunmuyor. Değişen dosyalar: toplayıcı, efekt sayacı, video, giriş, Hareketli, oda efektleri
+ve kapak boyutu. Lottie çıkartma toplamayı bekletmiyor; animasyon telefonun kendi tarafında oynuyor, JS'teki kısa bir
+duraklama onu durdurmaz.
 
 ## Bağlar, Güncelleme 7 (19 Kasım 2026, sahiplerin kararları)
 
