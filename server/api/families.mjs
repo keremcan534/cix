@@ -659,7 +659,9 @@ export const familyRoutes = {
     const s = live();
     return {
       family,
-      members: await membersOf(id),
+      // Who its members are: for its own members only (and the app's staff); someone outside it sees the family's card
+      // (name, emblem, level, member count in `family`) and no list (owners, 17 Dec 2026), on older apps too.
+      members: myRole || me.role === 'admin' || me.role === 'moderator' ? await membersOf(id) : [],
       myRole,
       myRank,
       requested,

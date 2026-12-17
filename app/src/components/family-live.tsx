@@ -438,17 +438,11 @@ function FamilyView({ id, onBack, onJoined }: { id: string; onBack: () => void; 
                   </Text>
                 )}
               </Card>
-              <Card style={{ gap: 4 }}>
-                <Text style={styles.title}>Üyeler · {d.members.length}</Text>
-                {d.members.slice(0, 30).map((m) => (
-                  <Pressable key={m.id} style={styles.row} onPress={() => openProfile(m.id)} accessibilityLabel={`${m.name}, ${d.ranks.find((r) => r.id === m.rank)?.name ?? fam.RANK_NAME[m.rank]}`}>
-                    <Avatar uri={m.avatarUrl ?? undefined} name={m.name} size={36} />
-                    <Text style={[styles.name, { flex: 1 }]} numberOfLines={1}>
-                      {m.name}
-                    </Text>
-                    {m.rank !== 'uye' && <RankBadge rank={m.rank} name={d.ranks.find((r) => r.id === m.rank)?.name} />}
-                  </Pressable>
-                ))}
+              {/* Someone else's family: its card only (level and member count), never who its members are (owners, 17 Dec
+                  2026; the server sends no list to someone outside it either). */}
+              <Card style={styles.rowBetween}>
+                <MiniStat value={`Lv.${f.level}`} label={f.levelName ?? 'aile seviyesi'} tone={colors.gold} />
+                <MiniStat value={`${f.members}/${f.capacity}`} label="üye" />
               </Card>
             </>
           )}
