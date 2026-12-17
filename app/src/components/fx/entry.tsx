@@ -11,6 +11,7 @@ import { Animated, Easing, StyleSheet, View, useWindowDimensions } from 'react-n
 
 import { Text } from '@/components/text';
 import { Photo } from '@/components/photo';
+import { useFxPlaying } from '@/lib/fx-busy';
 import type { Plate } from '@/lib/shop-live-core';
 
 // The video entries (Çarşı › Giriş efekti) play their clip full screen (components/fx/video-fx, server/api/fx.mjs
@@ -85,6 +86,7 @@ function EntryEffectView({ show, still, onDone, top = 104 }: { show: EntryShow; 
   useEffect(() => {
     done.current = onDone;
   });
+  useFxPlaying();
 
   useEffect(() => {
     if (still) {

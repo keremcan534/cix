@@ -31,6 +31,7 @@ import { ME } from '@/data/mock';
 import { prepareAudioMode } from '@/lib/audio-mode';
 import { IS_DEMO } from '@/lib/build';
 import { installCrashGuard, markStarted } from '@/lib/crash-guard';
+import { startNativeGc } from '@/lib/native-gc';
 import { preloadState } from '@/lib/persist';
 import { initReporting } from '@/lib/reporting';
 import { readInstallReferrer } from '@/lib/invite-pending';
@@ -57,6 +58,10 @@ void readInstallReferrer();
 
 // A stray error in a timer or a button handler no longer closes the app once it is up (lib/crash-guard).
 installCrashGuard();
+
+// What React drew and then replaced is given back to the phone once a minute, not only when the JS engine's own heap
+// fills; in a busy room that took minutes and hundreds of MB (lib/native-gc-core).
+startNativeGc();
 
 // Keep the splash up until the saved state is loaded, so the app doesn't flash the login screen first. It then fades
 // out in SPLASH_FADE (Android's default is 400 ms, iOS cuts; the web has no native splash) over the opening's first

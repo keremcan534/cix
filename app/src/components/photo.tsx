@@ -128,7 +128,9 @@ export function Photo({ uri, kind, seed, style, onError, ...rest }: Props) {
     );
   }
   // A bundled picture brings its own size (a whole screen wide): it fills the box it is given instead, or a box sized
-  // by flex alone (the mini room card's cover) would spill out of its frame.
-  if (kind === 'cover') return <Image source={pick(seed)} style={[FILL, style]} resizeMode="cover" {...rest} />;
+  // by flex alone (the mini room card's cover) would spill out of its frame. It is decoded at about that box's size:
+  // the sea scenes are 900 x 1600, 5.5 MB each when decoded whole, and a room list showed up to seven of them in
+  // 84 dp boxes (emulator, Dec 2026: 59 MB of bitmaps on the list; docs/DENETIM.md › Bellek).
+  if (kind === 'cover') return <Image source={pick(seed)} style={[FILL, style]} resizeMode="cover" resizeMethod="resize" {...rest} />;
   return <NoFace style={style as StyleProp<ViewStyle>} />;
 }

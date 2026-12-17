@@ -16,6 +16,7 @@ import type { Animation } from '@/data/animations';
 import type { GiftShow } from '@/data/gift-shows';
 import { ME, userById, type Gift } from '@/data/mock';
 import { useCell, type Cell } from '@/lib/cell';
+import { useFxPlaying } from '@/lib/fx-busy';
 import { cueCount, cueTo, type Stage } from '@/lib/fx-queue';
 import { giftById, useLiveCatalog } from '@/lib/live/catalog-live';
 import { luckyGift, useLucky } from '@/lib/lucky';
@@ -43,6 +44,7 @@ export type Combo = ComboSpec & { count: number; key: number };
 export const GiftAir = memo(function GiftAir({ bursts, flights }: { bursts: Cell<Burst[]>; flights: Cell<Flight[]> }) {
   const b = useCell(bursts);
   const f = useCell(flights);
+  useFxPlaying(b.length > 0 || f.length > 0);
   return (
     <>
       {b.length > 0 && <GiftBursts bursts={b} onDone={(k) => bursts.set((l) => l.filter((x) => x.key !== k))} />}
@@ -55,6 +57,7 @@ export const GiftAir = memo(function GiftAir({ bursts, flights }: { bursts: Cell
 export const StageFx = memo(function StageFx({ stage, muted, still, lite, onDone }: { stage: Cell<Stage<StagePlay>>; muted: boolean; still: boolean; lite: boolean; onDone: (key: string) => void }) {
   const cue = useCell(stage, nowOf);
   const win = useWindowDimensions();
+  useFxPlaying(!!cue);
   if (!cue) return null;
   const p = cue.payload;
   const done = () => onDone(cue.key);
