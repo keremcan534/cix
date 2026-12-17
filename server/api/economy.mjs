@@ -208,11 +208,17 @@ export function rankItemChoices() {
   for (const x of SHOP.values()) if (!out.has(x.sku)) out.set(x.sku, x);
   return [...out.values()]
     .map((x) => rewardItem(x.sku))
-    .filter((x) => x && RANK_ITEM_KINDS.includes(x.kind))
-    .map((x) => ({ sku: x.sku, kind: x.kind, kindName: REWARD_KIND_NAME[x.kind], name: x.name }));
+    .filter((x) => x && (RANK_ITEM_KINDS.includes(x.kind) || x.kind === 'wave'))
+    // A voice wave is a tier's mic effect too (rank-waves.mjs: the tiers' own moving ones), listed with them.
+    .map((x) => ({ sku: x.sku, kind: x.kind === 'wave' ? 'micfx' : x.kind, kindName: REWARD_KIND_NAME[x.kind], name: x.name }));
 }
-/** Whether `sku` is a shop item of `kind` now (a removed one isn't worn). */
-export const rankItemOk = (sku, kind) => rewardItem(sku)?.kind === kind;
+/** Whether `sku` is a shop item of `kind` now (a removed one isn't worn); a voice wave counts as a mic effect. */
+export const rankItemOk = (sku, kind) => {
+  const k = rewardItem(sku)?.kind;
+  return k === kind || (kind === 'micfx' && k === 'wave');
+};
+/** The slot a tier's item of `kind` is worn in: a voice wave linked as a mic effect goes in the wave slot. */
+export const rankItemSlot = (sku, kind) => (kind === 'micfx' && rewardItem(sku)?.kind === 'wave' ? 'wave' : kind);
 /** The panel's reward of `sku` for `days` (empty: the shop's term): the item and the days to keep, or a 400 saying what to fix. */
 export function pickReward(sku, days) {
   const item = rewardItem(sku);
@@ -463,7 +469,12 @@ export async function looksOf(ids, q = db, viewer = null) {
     // Rütbe as others see it (rank-privileges.mjs): nothing of it when they hid their badge (old apps' `noble` too).
     const rank = x.noble === null ? null : rankLookOf(Number(x.noble), x.rank_prefs ?? {}, x.rank_choices ?? {}, x.rank_custom);
     // Kademe eşyaları: their tier's frame, mic effect and entry effect where they wear nothing of their own.
-    if (rank) for (const [slot, sku] of Object.entries(rankItemsOf(rank.tier, x.rank_prefs ?? {}))) worn[slot] ??= sku;
+    // A tier's voice wave (its mic effect) only where they wear no mic effect of their own either.
+    if (rank)
+      for (const [slot, sku] of Object.entries(rankItemsOf(rank.tier, x.rank_prefs ?? {}))) {
+        if (slot === 'wave' && worn.micfx) continue;
+        worn[slot] ??= sku;
+      }
     const noble = rank === null ? null : Number(x.noble);
     const marksFrom = marksRuleOf(x.profile_marks ?? true, x.marks_from);
     const refused = marksFrom === 'nobody' || (viewer !== null && viewer !== x.id && !marksAllow(marksFrom, x.follows_viewer));

@@ -19,7 +19,7 @@
 // the owners decide (rank-privilege-rules.mjs FEE_HELP).
 
 import { HttpError, auth, db, env, limit, readJson } from './core.mjs';
-import { LIVE, announceLook, rankItemOk, statusOf } from './economy.mjs';
+import { LIVE, announceLook, rankItemOk, rankItemSlot, statusOf } from './economy.mjs';
 import { nobleTierOf, perkFrom } from './levels.mjs';
 import {
   BUILT, CATEGORIES, CONSUMED, DEFAULT_DOC, ENTRY_MUSIC, NAME_STYLE, NAME_STYLES, NOT_SUSPENDED, OP_ID, PRIVILEGE, PRIVILEGES, TIERS, linkedRule, minTierOf, privilegeState, rankLook,
@@ -571,7 +571,7 @@ export function rankItemsOf(tier, prefs) {
     const p = PRIVILEGE.get(key);
     if (!privilegeState(asBuilt(p), ruleFor(p), member, { pref: mine[key] }).active) continue;
     const sku = rankItemOf(key, member.tier);
-    if (sku) out[slot] = sku;
+    if (sku) out[rankItemSlot(sku, slot)] = sku;
   }
   return out;
 }

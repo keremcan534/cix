@@ -118,6 +118,7 @@ export function startApi(extraEnv = {}, { moneyCheck = true } = {}) {
       VIP_SET: '0',
       // The 30 moving voice waves (anim-waves.mjs) likewise (test/anim-waves.test.mjs).
       ANIM_WAVES: '0',
+      RANK_WAVES: '0',
       // The team's ten Rütbe gifts (rank-gift-seed.mjs) likewise: every test's gift list starts empty (test/rank-gift-seed.test.mjs).
       RANK_GIFTS: '0',
       // Opening a room needs Cömertlik Lv.10 (rooms.mjs mayOpenRoom); the tests open rooms with new accounts.
