@@ -69,6 +69,7 @@ import { deleteVoiceRoom, openVoiceRooms, participantOf, removeFromVoice, roomSe
 import { live as liveNow } from './live-settings.mjs';
 import { whoIs } from './public-no.mjs';
 import { explainRefusal } from './contact-filter.mjs';
+import { reportReasonCode } from './report-reasons.mjs';
 
 export const TYPES = Object.keys(SANCTION_LABEL);
 const MUTES = ['mute_room_text', 'mute_room_voice', 'mute_global_text', 'mute_global_voice', 'mute_all'];
@@ -648,7 +649,6 @@ export async function policyStep(uid, reason) {
  * marked auto that is a mute starts at once; anything else (bans, steps that need approval) waits for a person.
  * Never fails the report.
  */
-const REPORT_REASON = { 'Taciz / hakaret': 'harassment', 'Uygunsuz içerik': 'inappropriate', 'Uygunsuz görüntü': 'inappropriate', Dolandırıcılık: 'fraud', 'Sahte profil': 'fake_account', 'Başka uygulama reklamı': 'advertising' };
 export async function autoFromReports(target, reasonText) {
   if (!UUID.test(target) || !(AUTO_REPORTS > 0)) return null;
   // A direct message its recipient reported counts against its sender (report_messages, social.mjs POST /api/report).
@@ -673,7 +673,7 @@ export async function autoFromReports(target, reasonText) {
   if (recent.rowCount) return null;
   const u = (await db.query('SELECT role FROM users WHERE id = $1 AND deleted_at IS NULL', [target])).rows[0];
   if (!u || RANK[u.role] > 0) return null;
-  const reason = REPORT_REASON[reasonText] ?? 'other';
+  const reason = reportReasonCode(reasonText);
   const step = await policyStep(target, reason);
   if (!step) return null;
   const pending = !(step.auto && !step.requires_approval && MUTES.includes(step.sanction_type) && !heavy(step.sanction_type, step.minutes));
