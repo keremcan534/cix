@@ -14,7 +14,7 @@
 // Modal's own, so the video isn't cut by the sheet); otherwise over this thread's screen.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
+import { router } from '@/lib/router';
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as ImagePicker from 'expo-image-picker';
 import { ActivityIndicator, FlatList, Image, Keyboard, Platform, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';

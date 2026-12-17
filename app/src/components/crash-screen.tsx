@@ -6,7 +6,7 @@
 // useTheme() falls back to the dark scheme, inside it (a screen boundary) the screen follows the active scheme.
 // Both report the error (lib/reporting) when crash reporting is on.
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router, type ErrorBoundaryProps } from 'expo-router';
+import { type ErrorBoundaryProps } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
@@ -15,6 +15,7 @@ import { Text as T } from '@/components/text';
 import { showAlert } from '@/lib/alert';
 import { errorMessage } from '@/lib/crash-guard';
 import { reportError } from '@/lib/reporting';
+import { isRouterNotReady, router } from '@/lib/router';
 import { resetLocalData, useApp } from '@/store';
 import { makeStyles, useTheme } from '@/theme';
 
@@ -64,12 +65,27 @@ const confirmReset = (onConfirm: () => void) =>
   ]);
 
 /** The root layout's error boundary: the app itself failed, often because of what was saved on the device. */
+// Navigation that wasn't up yet (lib/router) is no reason to stop the app: the tree is drawn again on its own, a few
+// times at most, and only a failure that stays shows this screen. Counted per run, so a real loop still ends here.
+let quietRetries = 0;
+const QUIET_RETRIES = 3;
+
 export function RootCrashScreen({ error, retry }: ErrorBoundaryProps) {
+  const quiet = isRouterNotReady(error) && quietRetries < QUIET_RETRIES;
+  const s = useStyles();
   // The splash screen may still be up if the failure came before the first screen.
   useEffect(() => {
+    if (quiet) return;
     SplashScreen.hideAsync().catch(() => {});
-  }, []);
+  }, [quiet]);
   useEffect(() => reportError(error, { boundary: 'root' }), [error]);
+  useEffect(() => {
+    if (!quiet) return;
+    quietRetries += 1;
+    const t = setTimeout(() => void retry(), 150);
+    return () => clearTimeout(t);
+  }, [quiet, retry]);
+  if (quiet) return <View style={s.page} />;
   return (
     <CrashLayout
       error={error}

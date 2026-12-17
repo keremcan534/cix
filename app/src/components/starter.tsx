@@ -3,7 +3,8 @@
 // finishing all of them pays a one-time reward. Closable; disappears once the reward is claimed.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router, type Href } from 'expo-router';
+import { type Href } from 'expo-router';
+import { router } from '@/lib/router';
 import { useState } from 'react';
 import { Image, Modal, Pressable, View } from 'react-native';
 

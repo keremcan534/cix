@@ -2,7 +2,7 @@
 // (lib/follow-ties): another person's Takipçi and Takip are numbers only. The list is handed in as a loader so the
 // Ben tab and my profile screen (live: the server; demo: the sample people) share it.
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router } from 'expo-router';
+import { router } from '@/lib/router';
 import { useEffect, useState } from 'react';
 import { FlatList, Modal, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

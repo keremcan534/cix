@@ -3,7 +3,7 @@
 // then closes; a tap on the room above closes the games, a game being played too. The game's top-up opens Jeton yükle; back in the room, the game opens again with a fresh session
 // (the balance as the server has it). Only while the server has the games on (lib/live/api-games).
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router } from 'expo-router';
+import { router } from '@/lib/router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

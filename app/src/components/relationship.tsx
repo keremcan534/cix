@@ -5,7 +5,7 @@
 // Kalp Seviyesi looks. The chat's turquoise Sohbet Kalbi (components/heart-level) is another thing.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
+import { router } from '@/lib/router';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Animated, Image, Modal, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

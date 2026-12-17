@@ -3,7 +3,7 @@
 // greeting (and can't farm the greetings task). A greeting to a real person goes through the server like any
 // other message (lib/live/messages liveDm); it counts for the greetings task once the server took it, and if it
 // didn't go, the chat shows why (with "Tekrar dene" when a retry can help).
-import { router } from 'expo-router';
+import { router } from '@/lib/router';
 
 import type { User } from '@/data/mock';
 import { showAlert } from '@/lib/alert';

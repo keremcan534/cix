@@ -4,7 +4,8 @@
 // part shows only to the ranks Canlı ayarlar › Aile yetkileri allow; the server checks again.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router, useFocusEffect } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
+import { router } from '@/lib/router';
 import { useCallback, useEffect, useState } from 'react';
 import { Image, Pressable, ScrollView, Switch, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';

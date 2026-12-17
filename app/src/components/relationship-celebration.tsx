@@ -6,7 +6,8 @@
 // each phone played (POST /api/relationships/celebrated), so it never plays twice, on this phone or after a reinstall.
 // It waits while a call is open. With "Animasyonları azalt" or "Efektleri kapat" the hearts stand still.
 import { LinearGradient } from 'expo-linear-gradient';
-import { router, usePathname } from 'expo-router';
+import { usePathname } from 'expo-router';
+import { router } from '@/lib/router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, AppState, Easing, Modal, Pressable, StyleSheet, View } from 'react-native';
 

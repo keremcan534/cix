@@ -2,7 +2,8 @@
 // incoming match card (accept / decline, also inside a room) and short result notices, and opens the
 // call screen once the call is connected.
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router, usePathname } from 'expo-router';
+import { usePathname } from 'expo-router';
+import { router } from '@/lib/router';
 import { useEffect, useState } from 'react';
 import { Modal, Pressable, View } from 'react-native';
 

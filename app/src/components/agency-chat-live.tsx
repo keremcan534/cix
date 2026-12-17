@@ -2,7 +2,8 @@
 // while open, and its members with who is online, in which room and when they were last seen. Only the agency's
 // streamers, its owner and its staff get in (the server decides); everyone else sees the closed note.
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
+import { router } from '@/lib/router';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, ScrollView, View, type ListRenderItem } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';

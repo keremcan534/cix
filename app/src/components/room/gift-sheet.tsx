@@ -14,7 +14,7 @@
 // Çantam: free gifts from rewards. A live build shows the server's backpack (lib/live/backpack), read each time the
 // sheet opens; the server takes the gifts out when it sends them. The demo keeps its sample stock on this phone.
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router } from 'expo-router';
+import { router } from '@/lib/router';
 import { Fragment, memo, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Modal, PanResponder, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

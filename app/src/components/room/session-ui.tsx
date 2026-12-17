@@ -4,7 +4,8 @@
 // recovery card and the in-room connection banner. Everything reads lib/room-session; nothing here owns
 // the connection.
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router, usePathname } from 'expo-router';
+import { usePathname } from 'expo-router';
+import { router } from '@/lib/router';
 import { useEffect, useState } from 'react';
 import { Animated, Linking, Modal, PanResponder, Platform, Pressable, ScrollView, View, useWindowDimensions, type LayoutRectangle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

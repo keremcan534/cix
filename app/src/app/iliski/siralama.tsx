@@ -7,7 +7,8 @@
 // stage top to bottom in both schemes; each board has its own light (BOARD_LOOK), the first three stand on a lit podium.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router, useIsFocused } from 'expo-router';
+import { useIsFocused } from 'expo-router';
+import { router } from '@/lib/router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, Image, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';

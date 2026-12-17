@@ -7,7 +7,8 @@
 // - FeatureNotice: the same card inline, for a screen that wants it in its own layout.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router, useLocalSearchParams, useRoute } from 'expo-router';
+import { useLocalSearchParams, useRoute } from 'expo-router';
+import { router } from '@/lib/router';
 import * as Updates from 'expo-updates';
 import { useEffect, useState, type ReactNode } from 'react';
 import { AppState, Linking, Modal, Platform, Pressable, View } from 'react-native';

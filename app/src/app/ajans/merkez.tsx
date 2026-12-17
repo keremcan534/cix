@@ -3,7 +3,8 @@
 // decisions, the commission rules with their history and a simulator, and the audit log. Everything comes from the
 // server (centerNet in lib/agency-net); every decision carries a written reason and never applies to past earnings.
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router, type Href } from 'expo-router';
+import { type Href } from 'expo-router';
+import { router } from '@/lib/router';
 import { useState, type ReactNode } from 'react';
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';

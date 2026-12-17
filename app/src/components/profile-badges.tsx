@@ -1,6 +1,7 @@
 // Gender chip and agency / Aile pills shared by the Profil tab and the user profile screen.
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router, type Href } from 'expo-router';
+import { type Href } from 'expo-router';
+import { router } from '@/lib/router';
 import { Pressable, View } from 'react-native';
 
 import { Text } from '@/components/text';

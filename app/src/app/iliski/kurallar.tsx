@@ -2,7 +2,7 @@
 // rules now (GET /api/relationships/me today.help, written from Canlı ayarlar): what earns, what each night takes, the
 // level going down, the end at 0 and after the quiet days. Live mode only; without the text there is nothing to show.
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router } from 'expo-router';
+import { router } from '@/lib/router';
 import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 

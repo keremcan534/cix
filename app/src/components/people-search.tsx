@@ -3,7 +3,8 @@
 // and calls; everyone in the demo) are matched here, and a number none of them has is asked of the server once the typing
 // pauses (GET /api/lookup, server/api/public-no.mjs). Nothing here assumes the ID's length.
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router, type Href } from 'expo-router';
+import { type Href } from 'expo-router';
+import { router } from '@/lib/router';
 import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 

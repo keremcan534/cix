@@ -2,7 +2,7 @@
 // günlük Parıltı hediye etti 🎁", the note under it, and "Çantamda gör" (the recipient's) that opens Çantam. My own copy
 // says what I gave. Nothing here is earnings: the item is only to wear.
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router } from 'expo-router';
+import { router } from '@/lib/router';
 import { Pressable, View } from 'react-native';
 
 import { Text } from '@/components/text';

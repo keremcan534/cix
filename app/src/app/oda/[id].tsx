@@ -2,7 +2,8 @@
 // RoomHost above the stack (components/room/room-host.tsx), so leaving this route never ends the session.
 // System back, the room's close button or any navigation that would remove this route asks first:
 // "Odayı küçült" (stay in the room, mini card) or "Odadan çık".
-import { router, useIsFocused, useLocalSearchParams, usePreventRemove } from 'expo-router';
+import { useIsFocused, useLocalSearchParams, usePreventRemove } from 'expo-router';
+import { router } from '@/lib/router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 

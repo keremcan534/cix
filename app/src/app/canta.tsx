@@ -5,7 +5,7 @@
 // time the screen comes to the front, which also brings the level rewards I've reached; the demo shows what this
 // phone bought.
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router } from 'expo-router';
+import { router } from '@/lib/router';
 import { useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';

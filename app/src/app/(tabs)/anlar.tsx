@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
+import { router } from '@/lib/router';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, FlatList, Image, Keyboard, Modal, Pressable, RefreshControl, ScrollView, Share, View, type AlertButton } from 'react-native';
 import { KeyboardAvoid } from '@/components/keyboard-avoid';

@@ -4,7 +4,7 @@
 // passed, and the owner's report of their rooms: components/events/event-report). The owner of an open room applies
 // from here. Ben › Etkinliklerim opens it on this tab. Every list is the server's (server/api/events.mjs); the demo shows sample events.
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router } from 'expo-router';
+import { router } from '@/lib/router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Image, Modal, Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

@@ -3,7 +3,7 @@
 // visits, messages, time in a room together, approved memories), never this phone; a task needs both partners, gives
 // its İDP once and counts for Çift Sıralaması. A task whose source isn't built yet is marked "yakında".
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router } from 'expo-router';
+import { router } from '@/lib/router';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 

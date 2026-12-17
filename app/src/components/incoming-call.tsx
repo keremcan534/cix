@@ -1,7 +1,8 @@
 // A call that rings for me, on every screen (live build, lib/live/one-on-one): who calls, voice or video, what it
 // earns or costs, answer or decline. Answering opens the call screen. Also starts reading the open call.
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router, usePathname } from 'expo-router';
+import { usePathname } from 'expo-router';
+import { router } from '@/lib/router';
 import { useEffect, useState } from 'react';
 import { AppState, Platform, Pressable, Vibration, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
