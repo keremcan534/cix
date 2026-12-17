@@ -25,6 +25,7 @@ import { EntryBox } from '@/components/room/entry-box';
 import { ActionTiles, ClubPills, ManageRow, SHOW, WallLinks, type WallKey } from '@/components/person-showcase';
 import { useSheetBottom } from '@/components/room/parts';
 import { FramedAvatar, LevelLink, VipBadge, VipTitle, WealthBubble, vipShown } from '@/components/ui';
+import { EchoMark } from '@/components/level-marks';
 import { userById } from '@/data/mock';
 import { wealthCharmOf } from '@/data/profile';
 import { countryArt } from '@/data/rooms-ui';
@@ -286,12 +287,14 @@ export function PersonCard({ uid, note, onClose, onGift, onMention, onReport, on
 }
 
 /**
- * Yankı in the badge row: a pink bubble with the level alone (owners, 4 Dec 2026: no heart in it either), the same 20 tall as the gender chip and Cömertlik's
- * bubble beside it (owners, 4 Dec 2026: "O taç kalksın hizayı bozuyor, burada göstermeye gerek yok": no crown here).
+ * Yankı in the badge row: a pink bubble with Yankı's sound-wave mark and the level (owners, 4 Dec 2026: no heart in it;
+ * 17 Dec 2026: the number alone read as part of Cömertlik's "💎 N" beside it), the same 20 tall as the gender chip and
+ * Cömertlik's bubble (owners, 4 Dec 2026: "O taç kalksın hizayı bozuyor, burada göstermeye gerek yok": no crown here).
  */
 function CharmChip({ level }: { level: number }) {
   return (
     <View style={s.charm} accessibilityLabel={`Yankı seviyesi ${level}`}>
+      <EchoMark size={10} />
       <Text style={s.charmText} numberOfLines={1}>
         {level}
       </Text>
@@ -320,7 +323,7 @@ const s = tonedSheet({
   avatar: { width: AVATAR_BOX, height: AVATAR_BOX, alignItems: 'center', justifyContent: 'center' },
   // 8 from the name, against the card's right side (owners, 4 Dec 2026: "sağa yasla").
   entryAt: { marginLeft: ENTRY_BOX.gap - CARD_HEAD.gap, marginRight: ENTRY_BOX.closeCol },
-  charm: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', height: 20, minWidth: 28, paddingHorizontal: 8, borderRadius: 10, borderWidth: 1, borderColor: '#F5C542', backgroundColor: '#E8178A' },
+  charm: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3, height: 20, minWidth: 28, paddingHorizontal: 8, borderRadius: 10, borderWidth: 1, borderColor: '#F5C542', backgroundColor: '#E8178A' },
   charmText: { color: '#fff', fontSize: 12, fontWeight: '800', includeFontPadding: false, textAlignVertical: 'center' },
   who: { flex: 1, minWidth: 0, gap: 4, alignItems: 'flex-start' },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'stretch' },

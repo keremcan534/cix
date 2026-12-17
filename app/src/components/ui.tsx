@@ -29,6 +29,7 @@ import { MarkLayer } from '@/components/profile-mark';
 import { MovingImage } from '@/components/moving-image';
 import { VIP_LEVEL_ART } from '@/components/vip/level-art';
 import { WealthPlate } from '@/components/wealth-art';
+import { LevelMark } from '@/components/level-marks';
 import { LEVEL_ART_TOP, levelArtFor } from '@/lib/vip-screen';
 
 /** Drawn again only when its own values change: a list, a room or a sheet holds dozens of them. */
@@ -401,7 +402,7 @@ const CHIP: Record<ChipSize, { height: number; left: number; right: number; dot:
 /** Cömertlik Seviyesi badge: the level group's colors and symbol plus the level number (groups as Seviye ve VIP ayarları name them). */
 export function WealthBadge({ level, size = 'sm' }: { level: number; size?: ChipSize }) {
   const levels = useLevels();
-  return <TierBadge tier={levels?.wealth ? tierFor(tiersOf(levels, 'wealth'), level) : wealthTier(level)} level={level} size={size} label={`Cömertlik seviyesi ${level}`} />;
+  return <TierBadge kind="wealth" tier={levels?.wealth ? tierFor(tiersOf(levels, 'wealth'), level) : wealthTier(level)} level={level} size={size} label={`Cömertlik seviyesi ${level}`} />;
 }
 /**
  * Cömertlik as a small plain bubble in its group's color, the level alone in it (owners, 3 Dec 2026: the jeweled plate
@@ -415,7 +416,7 @@ export function WealthBubble({ level }: { level: number }) {
       style={{ flexDirection: 'row', alignItems: 'center', height: 20, gap: 3, paddingHorizontal: 8, borderRadius: 10, borderWidth: 1, borderColor: t.colors[0], backgroundColor: t.colors[1] }}
       accessibilityLabel={`Cömertlik seviyesi ${level}, ${t.name}`}
     >
-      <Ionicons name="diamond" size={11} color="#fff" />
+      <LevelMark kind="wealth" size={11} />
       <Text style={{ color: '#fff', fontSize: 12, fontWeight: '800', includeFontPadding: false, textAlignVertical: 'center' }}>{level}</Text>
     </View>
   );
@@ -423,13 +424,13 @@ export function WealthBubble({ level }: { level: number }) {
 /** Yankı Seviyesi badge (same shape, its own colors and symbols). */
 export function CharmBadge({ level, size = 'sm' }: { level: number; size?: ChipSize }) {
   const levels = useLevels();
-  return <TierBadge tier={levels?.charm ? tierFor(tiersOf(levels, 'charm'), level) : charmTier(level)} level={level} size={size} label={`Yankı seviyesi ${level}`} />;
+  return <TierBadge kind="charm" tier={levels?.charm ? tierFor(tiersOf(levels, 'charm'), level) : charmTier(level)} level={level} size={size} label={`Yankı seviyesi ${level}`} />;
 }
-function TierBadge({ tier: t, level, size, label }: { tier: LevelTier; level: number; size: ChipSize; label: string }) {
+function TierBadge({ kind, tier: t, level, size, label }: { kind: LevelKind; tier: LevelTier; level: number; size: ChipSize; label: string }) {
   const styles = useStyles();
   const c = CHIP[size];
-  // Cömertlik: the group's designed plate with the level written in it (components/wealth-art).
-  if (t.look) return <WealthPlate look={t.look} level={level} height={c.height} label={`${label}, ${t.name}`} />;
+  // The group's designed plate with the level, after its mark (💎 / Yankı's sound wave), in it (components/wealth-art).
+  if (t.look) return <WealthPlate look={t.look} level={level} kind={kind} height={c.height} label={`${label}, ${t.name}`} />;
   return (
     <LinearGradient
       colors={t.colors}
@@ -442,6 +443,7 @@ function TierBadge({ tier: t, level, size, label }: { tier: LevelTier; level: nu
         {/* The group's picture fills the dot (the art keeps its own margin); the Ionicons glyph is the fallback. */}
         {t.art ? <Art name={t.art} size={c.dot} /> : <Ionicons name={t.icon} size={c.glyph} color={t.colors[1]} />}
       </View>
+      <LevelMark kind={kind} size={c.glyph} color={t.ink} />
       <Text style={[styles.wealthNum, { color: t.ink, fontSize: c.text }]}>{level}</Text>
     </LinearGradient>
   );
