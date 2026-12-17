@@ -43,7 +43,7 @@ const COUNTED_CHARM = `l.currency = 'diamond' AND l.counterparty IS NOT NULL AND
  * coins from before lots existed (`legacy`, kept as they always counted). Never counted: the first-purchase and campaign
  * gifts, reward coins, Oda roketi prizes, room hand-outs, coins turned from diamonds (Çevir, bozdurma).
  */
-export const PAID_CHANNELS = ['google', 'apple', 'test', 'jeton_noktasi', 'toptan', 'legacy'];
+export const PAID_CHANNELS = ['google', 'apple', 'web', 'test', 'jeton_noktasi', 'toptan', 'legacy'];
 const PAID_SQL = PAID_CHANNELS.map((x) => `'${x}'`).join(', ');
 /**
  * The part of ledger row `l` (its detail.lots) that never counts: coins of a channel nobody bought, or of a refunded
@@ -103,9 +103,9 @@ async function finish(c, ids, system, points) {
  * Bump when COUNTED_SPEND, COUNTED_RETURN, COUNTED_CHARM or the lot rule below changes, or when a migration rewrites
  * ledger rows they read (as 183 did): every kept total is then counted again from the start on its next read.
  * 2: purchased coins only (PAID_CHANNELS, 4 Dec 2026). 3: coins that came back count off (COUNTED_RETURN), and a load
- * or wholesale taken back and management's loads are no spending (5 Dec 2026).
+ * or wholesale taken back and management's loads are no spending (5 Dec 2026). 4: card purchases (web) count (17 Dec 2026).
  */
-export const TALLY_RULE = 3;
+export const TALLY_RULE = 4;
 /** New ledger rows of an account a read adds without saving; from this many on, the read keeps its total. */
 const FOLD_MIN = 50;
 

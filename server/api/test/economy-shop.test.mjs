@@ -398,7 +398,7 @@ describe('Ödül jetonları sadece mağazada', () => {
       await ok(buy(u.session, 'pack-fun', 50));
       assert.equal((await economy(u.session)).wealthXp, 0, channel);
     }
-    for (const channel of ['test', 'jeton_noktasi', 'toptan']) {
+    for (const channel of ['test', 'web', 'jeton_noktasi', 'toptan']) {
       const u = await person(`Alınmış ${channel}`, 100, channel);
       await ok(buy(u.session, 'pack-fun', 50));
       assert.equal((await economy(u.session)).wealthXp, 50, channel);
