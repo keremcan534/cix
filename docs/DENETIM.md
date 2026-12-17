@@ -461,7 +461,8 @@ kütüphane, hangi çağrı) ve Java yığın dökümüyle bulundu; tahmin yok.
   **Yapılan:** uygulama öndeyken dakikada bir, JS boşken, o dakika JS çalıştıysa ve Hermes o dakika kendisi tam
   toplama yapmadıysa bir tam toplama; arka plana geçerken bir kez (`lib/native-gc.ts`, `lib/native-gc-core.ts`). Sesli
   odada hiç devreye girmedi (12 dakikada 0); demo odada 9 kez, her biri JS'i 23–59 ms tuttu (yavaş telefonda daha uzun;
-  o an bir dokunuş ya da sohbet satırı kısa gecikebilir, animasyonlar etkilenmez). İlk denenen hâli (her dakika, Hermes
+  o an bir dokunuş ya da sohbet satırı kısa gecikebilir; hediye ve efekt oynarken artık yapılmıyor: aşağıda "Hediye
+  efektleri ve dakikalık toplama"). İlk denenen hâli (her dakika, Hermes
   toplasa da) sesli odada belleği düşürmeden JS'i 30–150 ms tutuyordu; bu yüzden "Hermes kendisi topladıysa atla"
   kuralı eklendi.
 - **Odalar listesinde uygulamanın kendi kapakları tam boy açılıyordu.** Kapağı olmayan odalar uygulamadaki deniz
@@ -509,8 +510,8 @@ eklenmiyor (sesli odada 3 tur, sessiz odada 16 tur): odaya bağlı bir sızınt�
 düğümleri ve sohbet listeleri de büyümüyor (sohbet ve hediye listeleri zaten sınırlı). Ses bağlantısının kendisi (WebRTC)
 8 konuşanla ~3,5 MB.
 
-**Ölçülemeyenler:** hediye videolarının ve Lottie/Skia efektlerinin oynayıp oynamadığı görülemedi (oda penceresi ekran
-görüntüsüne kapalı); botların pahalı hediyeleri bunları tetiklemiş olabilir, ayrıca ölçülmedi. Emülatörün grafik
+**Ölçülemeyenler:** hediye videolarının ve Lottie/Skia efektlerinin oynayıp oynamadığı bu ölçümde görülemedi (oda
+penceresi ekran görüntüsüne kapalı); sonradan ayrıca ölçüldü: aşağıda "Hediye efektleri ve dakikalık toplama". Emülatörün grafik
 sürücüsü 13–50 MB fazladan tutuyor (telefonda yok). Kalan büyük resimler (rütbe çerçevelerinin kare sayfaları
 5 × 9,8 MB, açılış resmi 7,9 MB) yalnız göründüklerinde yükleniyor; ölçümde öne çıkmadılar.
 
@@ -530,7 +531,8 @@ Aynı sanal telefonda (Android 16), izleme (malloc debug) kapalı, kendi yerel s
 - **Yapılan:** oda ya da görüşme sesi bırakınca 5 sn sonra, JS boştayken bir tam toplama, ardından ayırıcının boş
   sayfaları telefona geri veriliyor. Geri verme yeni küçük yerel modülde (`modules/similar-memory`): Android 14+'da
   `mallopt(M_PURGE_ALL)`, daha eskide `M_PURGE` (Android 9+), Android 8 ve öncesinde hiçbir şey. O arada başka oda
-  açıldıysa yapılmaz. Arka plana geçerken de toplamadan sonra geri veriliyor; dakikalık toplamada verilmiyor (oda o
+  açıldıysa yapılmaz; ekranda bir hediye ya da efekt oynuyorsa, dakikalık toplamadaki gibi bitmesi beklenir (2 sn'de
+  bir yeniden denenir). Arka plana geçerken de toplamadan sonra geri veriliyor; dakikalık toplamada verilmiyor (oda o
   sayfaları yeniden kullanıyor). Geri verme JS'i tutmuyor (ayrı iş parçacığında, 9–56 ms). Toplama JS'i bir kez kısa süre tutuyor
   (önceki ölçümde bir tam toplama 23–59 ms), çıkıştan 5 sn sonra, oda listesindeyken.
 
@@ -554,6 +556,90 @@ yok (orada çıkışta toplama da yapılmıyor; ayrı iş olabilir).
 
 Eski APK'lar etkilenmez: modülü olmayan APK'da (aynı sürüme gelen yeni JS dahil) bu adımlar hiç çalışmaz. Yerel kod
 eklendiği için yeni AAB gerekir.
+
+### 17 Aralık 2026: Hediye efektleri ve dakikalık toplama (sahipler: "hediyeler çıkmazsa büyük sıkıntı olur")
+
+Yukarıdaki dakikalık toplama birleşmeden önce, hediyelerin gerçekten oynadığı üç sürümde aynı koşulda denendi: **taban**
+(toplama yok), **dal** (dakikalık toplama) ve **zorla** (dal + her efektin 600. ms'sinde bir tam toplama: en kötü an).
+Yalnız yerel ölçüm APK'sında oda ekranının ekran koruması kapatıldı (commit edilmedi); kanıt ekran görüntüleri, uygulamaya
+eklenen geçici ölçüm satırları (efekt başladı/bitti, video hazır/bitti, toplama ve JS duraklaması) ve `dumpsys gfxinfo`.
+Sesli oda: yerel LiveKit + 28 bot, 4 tur; her turda 8 sn'de bir sırayla video hediye, çıkartma, büyük hediye gösterisi,
+tam ekran Hareketli, VIP girişi (2'si ejderha videosu), küçük Hareketli, emoji. Demo oda: odanın kendi demo botları, 4 tur.
+
+| Sesli oda, tür (adet) | Taban | Dal | Zorla toplama | Düzeltilmiş dal* |
+| --- | --- | --- | --- | --- |
+| Hediye videosu (8) | 8 oynadı, 4,6–9,2 sn | 8 oynadı, 4,5–9,1 sn | 8 oynadı; çoğu 150–900 ms uzadı, ilk Roket 1,8. sn'de ekranda yoktu | 8 oynadı, 3,9–8,6 sn |
+| Büyük hediye gösterisi (8) | 8, 4,6–5,7 sn | 8, 4,6–5,7 sn | 8, 4,7–5,7 sn (fark yok) | 8, 4,6–5,6 sn |
+| Tam ekran Hareketli (4) | 4, 2,7–3,2 sn | 4, 2,6–3,2 sn | 4, 2,6–3,2 sn | 4, 2,6–3,3 sn |
+| Giriş efekti (4; 2 ejderha videosu) | 4, 3,2–5,4 sn | 4, 3,2–5,7 sn | 4, 3,3–5,5 sn | 4, 3,2–5,3 sn |
+| Küçük Hareketli, penguen çıkartma, emoji, hediye şeridi, sohbet satırı | görüntülerde hepsi var | hepsi var | hepsi var | hepsi var |
+| Efektin ortasında toplama | 0 | 2 toplamadan 1'i, VIP gösterisinin ve uçan hediyenin ortasında: JS 135 ms durdu | 24/24, JS 57–676 ms durdu | 0 |
+
+\* İkinci turda eklendi (aşağıdaki tablo): iki koşunun toplamı, sanal telefon yazılımla çiziyordu.
+
+| Demo oda | Taban | Dal | Zorla | Düzeltilmiş dal |
+| --- | --- | --- | --- | --- |
+| Hediye (pop) | 31/31, 2,5–3,9 sn | 31/31, 2,5–2,8 sn | 30/30, 2,5–3,0 sn | 33/33, 2,5–2,8 sn |
+| Giriş efekti | 10/10 | 10/10 | 4/4 | 8/8 |
+| Toplama | 0 | 5 (24–70 ms), biri bir hediyenin son anında | 57, hepsi bir hediyenin ortasında (30–202 ms) | 3 (24–68 ms), hiçbiri bir efekt sürerken değil |
+| JS'in 50 ms'yi aşan kareleri | 311 | 247 | 1780 | 114 |
+
+**Sonuç:** toplama hiçbir hediyeyi kesmedi; her tür üç sürümde de sonuna kadar oynadı. Ama JS'i tuttuğu için
+videoları uzattı, bir kez de videonun ekrana gelişini geciktirdi; gerçek dal da sesli odada bir kez büyük bir hediyenin
+ortasına denk geldi. **Yapılan:** toplama, bir hediye videosu, büyük hediye gösterisi, pop, uçan hediye, giriş efekti ya
+da Hareketli ekrandayken bekliyor ve 2 saniyede bir yeniden deneniyor (`lib/fx-busy.ts`, `lib/native-gc-core.ts`);
+arka plana geçişteki toplama değişmedi, kendi mikrofon efektim toplamayı bekletmiyor. Koltuk üstündeki emoji ve
+çıkartmalar bekletmiyor (sık ve küçük; hepsi beklerse yoğun odada toplama hiç yapılamaz).
+
+**Sınırlar:** ölçüm 2 GB'lık küçük bir sanal telefonda, bilgisayarda başka bir sanal telefon da çalışırken yapıldı; kare
+süreleri (ortanca ~60–90 ms) her sürümde kötü ve sürümleri ayırmıyor, bu yüzden tabloda süreler ve JS duraklamaları var.
+Lottie çıkartması bu sanal telefonun grafik sürücüsünü her sürümde (taban dahil) düşürüyor; turlarda çizim sayfalı
+penguen çıkartmalar kullanıldı, Lottie en sonda tek başına oynadı (başladı, ardından sanal telefon kapandı). 4 GB'lık
+sanal telefondaki önceki denemede Lottie çıkartma tabanda ekranda görüldü. Ayrıca görülen, daldan bağımsız: yoğun odada
+sohbet kendiliğinden en alta gitmeyi bırakıp "↓ N yeni" düğmesi gösterebiliyor (tabanda da var).
+
+**İkinci tur (17 Aralık): düzeltilmiş dal sesli odada; PK, Oda roketi, combo.** Düzeltme hediye parçalarına dokunduğu
+için (video, gösteri, giriş, Hareketli, uçan hediye) düzeltilmiş dal sesli odada da ölçüldü, taban yanında aynı koşulda
+yeniden ölçüldü. Bu turda sanal telefon ekran kartı yerine yazılımla çiziyordu: ekran kartıyla PK sırasında kapandı.
+Her koşu yeni açılmış bir sanal telefonda. Aynı 4 tur, ardından aynı odada botlar sohbet ederken:
+- Oda roketi kalkışı: yalnız bu makinenin veritabanında açıldı, sonraki seviye 1.000 jeton uzaktaydı, bir hediye kaldırdı.
+- Telefonun kendi combo tekerleği: hediye panelinden Tatlı Ayıcık gönderildi, tekerleğe 3 kez dokunuldu.
+- Takım PK: 4'e 4, PK sürerken takımlara video, gösteri ve pop hediyesi ile emoji; sonra bitişi öne çekildi.
+
+| Sesli oda, aynı koşul | Taban | Düzeltilmiş dal (2 koşu) |
+| --- | --- | --- |
+| Hediye videosu (8) | 8 oynadı, 4,0–9,3 sn | 8 + 8 oynadı, 3,9–8,6 sn |
+| Büyük hediye gösterisi (8) | 8, 4,6–5,6 sn | 8 + 8, 4,6–5,6 sn |
+| Tam ekran Hareketli (4) | 4, 2,6–3,3 sn | 4 + 4, 2,6–3,3 sn |
+| Giriş efekti (4; 2 ejderha videosu) | 4, 3,2–5,3 sn | 4 + 4, 3,2–5,3 sn |
+| Küçük Hareketli, penguen çıkartma, emoji, hediye şeridi | görüntülerde hepsi var | hepsi var |
+| Oda roketi: kalkış gösterisi, oda duyurusu, ödül duyurusu | oynadı, 6,2 sn | oynadı, 6,2 sn |
+| Combo sayacı (Tatlı Ayıcık videosu ile) | x1 → x4, video oynadı | x1 → x4, video oynadı |
+| Takım PK: geri sayım, takım alanı, puanlar; PK sürerken video, gösteri, pop, emoji | hepsi göründü | hepsi göründü (1. koşu) |
+| PK sonuç ekranı ve Taç Kazandıranlar (4 GB, ekran kartı) | göründü | göründü, aynı |
+| Lottie çıkartma (4 GB) | başladı, yarım saniye içinde sanal telefon kapandı (yazılım ve ekran kartı; yanında başka sanal telefon yokken) | başladı, yarım saniye içinde kapandı (ekran kartı) |
+| JS'in 50 ms'yi aşan kareleri (4 turda) | 514 | 390 ve 392 |
+| Efektin ortasında toplama | yok (tabanda toplama yok) | 0 |
+
+Düzeltilmiş dalda bu turlarda dakikalık toplama hiç çalışmadı: Hermes her dakika kendisi topladı (9 kez), bu durumda
+toplayıcı zaten atlıyor. Sanal telefon PK sırasında her iki sürümde de kapandı (sanal telefonun kendisi, uygulama değil):
+- tabanda sonuç ekranı açılırken;
+- düzeltilmiş dalın 1. koşusunda sonuç ekranı açılırken;
+- düzeltilmiş dalın 2. koşusunda takım alanı açılırken;
+- düzeltilmiş dalın ekran kartıyla yapılan ilk denemesinde, PK sürerken bir gösteride.
+
+PK ve Lottie, ekran kartıyla çizen 4 GB'lık sanal telefonda iki sürümde ayrıca denendi:
+- **PK:** iki sürümde de baştan sona göründü. PK sürerken Roket videosu, Masal Kalesi gösterisi ve pop aynı sürelerle
+  oynadı (video 5,5 sn, gösteri 5,2 sn, pop 2,5–3,2 sn). Ardından PK Sonuçları (Mavi Takım, 99,99k'ya 9,77k) ve Taç
+  Kazandıranlar ekranları geldi. JS'in 50 ms'yi aşan kareleri PK boyunca: tabanda 36, dalda 34.
+- **Lottie çıkartma:** bu sanal telefonda her sürümde ve iki çizim ayarında da başladıktan yarım saniye sonra sanal
+  telefonu kapatıyor. Taban da kapandı, yanında başka sanal telefon yokken (dal denenirken başka bir ölçümün sanal
+  telefonu açıktı). İlk ölçümde tabanda bir kez ekranda görülmüştü. Bu sanal telefonun sınırı: Lottie'nin iki sürümde
+  aynı oynadığı ancak gerçek telefonda görülebilir.
+
+Dal Lottie ve PK kodlarına dokunmuyor. Değişen dosyalar: toplayıcı, efekt sayacı, video, giriş, Hareketli, oda efektleri
+ve kapak boyutu. Lottie çıkartma toplamayı bekletmiyor; animasyon telefonun kendi tarafında oynuyor, JS'teki kısa bir
+duraklama onu durdurmaz.
 
 ## Bağlar, Güncelleme 7 (19 Kasım 2026, sahiplerin kararları)
 

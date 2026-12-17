@@ -15,16 +15,24 @@
 // background, where the phone ends apps that hold the most memory first. Measured the same way with this on: 205 MB on
 // entering, then level at about 311 MB from the sixth minute to the twelfth.
 //
+// Never while a gift or an effect plays (lib/fx-busy): a full collection holds the JS thread, and forced in the middle
+// of each effect on an emulator (Dec 2026, docs/DENETIM.md › Hediye efektleri) it held it 57 to 676 ms and once kept a
+// gift's video off the screen past the moment it shows without one. The minute's collection is tried again every
+// `BUSY_RETRY_MS` until the screen is free of them.
+//
 // Freed is not yet given back: the memory allocator keeps freed pages for later, and Android (and Google Play's "total
 // memory") still counts them as the app's. After a busy voice room the live native memory fell to 161 MB while Android
 // counted 288. So when a room or a call has let the voice go and the app has settled (`SETTLE_MS`, the room's screen
 // gone), a full collection and then the allocator's free pages back to the phone (`purge`, modules/similar-memory),
-// unless a voice session started again meanwhile (another room); and the same purge after the collection on going to
-// the background. Not every minute: the pages a room uses again would only be taken back from the phone.
+// unless a voice session started again meanwhile (another room), and like the minute's one never over a playing gift
+// or effect; and the same purge after the collection on going to the background. Not every minute: the pages a room
+// uses again would only be taken back from the phone.
 
 export const COLLECT_EVERY_MS = 60_000;
 /** How much the engine must have worked since the last collection for the next one (Hermes: young collections). */
 export const MIN_WORK = 8;
+/** How soon a collection put off by a playing gift or effect is tried again. */
+export const BUSY_RETRY_MS = 2_000;
 /** After a room or call let the voice go: the room's screen is gone and its voice connection closed by then. */
 export const SETTLE_MS = 5_000;
 
@@ -43,9 +51,11 @@ export type CollectorDeps = {
   work?: () => number | null;
   /** The engine's full collections so far, ours included (Hermes: old-generation ones); null where unknown. */
   full?: () => number | null;
+  /** Whether a gift or an effect plays now (lib/fx-busy): the collection waits until none does. */
+  busy?: () => boolean;
   /** Gives the memory allocator's free pages back to the phone (off the JS thread); null where there is none. */
   purge?: (() => void) | null;
-  /** Calls `fn` once after `ms`; returns the cancel. */
+  /** Calls `fn` once after `ms`; returns the cancel. Without it a collection put off by `busy` waits for the next minute. */
   after?: (fn: () => void, ms: number) => () => void;
 };
 
@@ -97,18 +107,35 @@ export function startCollector(d: CollectorDeps): Collector {
     const collectedItself = f !== null && fullAtLast !== null && f > fullAtLast;
     return worked && !collectedItself;
   };
-  let cancelIdle: (() => void) | null = null;
-  const stopEvery = d.every(() => {
-    if (cancelIdle || d.state() !== 'active') return;
-    cancelIdle = d.idle(() => {
-      cancelIdle = null;
+  const busy = () => {
+    try {
+      return !!d.busy?.();
+    } catch {
+      return false;
+    }
+  };
+  // The minute's collection waiting: for the JS thread to be idle, or for a playing effect to end.
+  let cancelWait: (() => void) | null = null;
+  const attempt = () => {
+    cancelWait = d.idle(() => {
+      cancelWait = null;
       if (d.state() !== 'active') return;
+      if (busy()) {
+        // Not decided: this minute's work stays counted for the try after the effect.
+        if (d.after) cancelWait = d.after(attempt, BUSY_RETRY_MS);
+        return;
+      }
       if (needed()) collect();
       else mark();
     });
+  };
+  const stopEvery = d.every(() => {
+    if (cancelWait || d.state() !== 'active') return;
+    attempt();
   }, COLLECT_EVERY_MS);
   let last = d.state();
   const stopState = d.onState((next) => {
+    // Nothing is seen in the background: a playing effect doesn't hold this one.
     if (next === 'background' && last !== 'background') {
       collect();
       giveBack();
@@ -119,34 +146,42 @@ export function startCollector(d: CollectorDeps): Collector {
   let cancelSettle: (() => void) | null = null;
   const voiceEnded = (held: () => boolean) => {
     // Only for the purge: where there is none (iOS, the web, older APKs) nothing changes.
-    if (!d.after || !d.purge) return;
+    const after = d.after;
+    if (!after || !d.purge) return;
     cancelSettle?.();
-    let cancelWait: () => void = () => {};
-    const stopAfter = d.after(() => {
-      cancelWait = d.idle(() => {
-        cancelSettle = null;
+    // The wait's current step (the settle time, the idle moment, a retry after an effect); cancelSettle cancels it.
+    let cancel: () => void = () => {};
+    const settle = () => {
+      cancel = d.idle(() => {
         let again = false;
         try {
           again = held();
         } catch {
           // Unknown: given back as if nothing runs (the pages a room takes again are taken again).
         }
-        if (again) return;
+        if (again) {
+          cancelSettle = null;
+          return;
+        }
+        // Never over a playing gift or effect, like the minute's collection: tried again a little later.
+        if (busy()) {
+          cancel = after(settle, BUSY_RETRY_MS);
+          return;
+        }
+        cancelSettle = null;
         collect();
         giveBack();
       });
-    }, SETTLE_MS);
-    cancelSettle = () => {
-      stopAfter();
-      cancelWait();
     };
+    cancel = after(settle, SETTLE_MS);
+    cancelSettle = () => cancel();
   };
   return {
     stop: () => {
       stopEvery();
       stopState();
-      cancelIdle?.();
-      cancelIdle = null;
+      cancelWait?.();
+      cancelWait = null;
       cancelSettle?.();
       cancelSettle = null;
     },
