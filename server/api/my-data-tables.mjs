@@ -125,6 +125,7 @@ export const NOT_EXPORTED = {
   store_settings_log: 'the web store’s settings history; actor names the staff member',
   store_order_events: 'an order’s change log (provider answers, staff steps); the order itself is in store_orders',
   store_login_codes: 'a web sign-in code’s hash, kept two days',
+  store_app_links: 'a one-time link from the app into the web store: only its hash, Google’s billing-choice token for that session',
   store_reviews: 'staff review of a refund or chargeback (resolved_by names the staff member); the order is in store_orders',
   store_actions: 'staff money actions on an order (who asked and approved); the order and its ledger rows are in the copy',
 };

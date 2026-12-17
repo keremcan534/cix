@@ -90,7 +90,7 @@ export const WIPE_EXTRA = [
   'room_rocket_launches', 'room_rocket_wins', 'room_rockets', 'room_seat_colors', 'room_xp_pending',
   'rank_room_welcome_seen', 'sanction_audit_logs', 'server_load', 'staff_assignments', 'support_ai_calls',
   'system_notice_failures', 'translation_cache', 'translation_daily', 'user_mute_records', 'voice_tracks',
-  'store_order_events', 'store_webhook_events', 'store_login_codes', 'store_reviews', 'store_actions', 'store_mock_payments',
+  'store_order_events', 'store_webhook_events', 'store_login_codes', 'store_app_links', 'store_reviews', 'store_actions', 'store_mock_payments',
   // Ödeme güvenliği (247): the test period's finance log (a new chain starts), breaker, account limits, proposals, audits.
   'finance_log', 'payout_breaker', 'payout_limits', 'live_settings_proposals', 'finance_audits',
   // Ajans rol hediyeleri (253): whose bag is waiting to be squared with their roles.
