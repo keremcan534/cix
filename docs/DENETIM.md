@@ -423,6 +423,81 @@ Kod taramasında bulundu, testle gösterildi (telefonda ölçülmedi). Eski APK'
 - **Gelir, Yayıncı merkezi ve Coins Bank arka planda ve başka ekranın arkasındayken 30 saniyede bir okumaya devam
   ediyordu.** Artık yalnız ekran öndeyken ve uygulama açıkken okur; aynı cevap ekranı yeniden çizdirmez; elmas değişince
   kazanç iki kez okunmaz.
+
+### 17 Aralık 2026: sesli odada React çizimleri (yeni APK/AAB gerekir)
+
+Dolu bir sesli odada bellek dakikalarca tırmanıyordu. Bunun bir sebebi şu: odadaki her React çizimi (commit),
+Fabric'te gölge düğüm kopyaları üretiyor ve bunlar Hermes toplayana kadar bellekte kalıyor. Bu turda hangi bileşenin
+ne sıklıkla çizdiği bilgisayardaki sanal telefonda ölçüldü. En sık üç sebep kaldırıldı; görüntü değişmedi:
+
+- **Konuşanların ses seviyesi animasyonu her bitişinde koltuğu React'te yeniden çizdiriyordu.** React Native 0.88'de
+  telefon tarafında (native driver) çalışan bir animasyon bitince, ona bağlı bileşen bir kez daha React'te çiziliyor. Ses
+  seviyesi her LiveKit okumasında (konuşan başına saniyede birkaç kez) yeni bir animasyon başlatıyordu. Ölçümde
+  odadaki çizimlerin en büyük payı buydu (`PlainWave`). Artık animasyon döngü gibi başlatılıyor: bitişi React'e gitmiyor,
+  değer yine yerinde (`lib/live/voice-level.ts`).
+- **Koltuk, konuşma her başlayıp durduğunda baştan çiziliyor, ses halkası takılıp sökülüyordu.** Artık halka kişinin
+  son sözünden sonra 6 saniye daha takılı kalıyor. Görünüp sönmesi telefonun kendi tarafında, 140 ms'lik bir solmayla
+  oluyor (`lib/live/talkers.ts` `useRingShown`, `voice-level.ts` `reportTalking`). Halka yine konuşurken görünüyor,
+  susunca sönüyor.
+- **Sohbetin kapalı iki sekmesi de her yeni satırda yeniden çiziliyordu** (Tümü, Hediyeler ve Sohbet'ten açık olmayan
+  ikisi). Artık yalnız açık sekme çiziliyor. Kapalı sekme açılınca arada gelen satırları bir kerede gösteriyor
+  (`room/chat-feed.tsx`).
+
+Ölçüm düzeni: bilgisayardaki sanal telefon (Android 16), yerel sunucu ve LiveKit. Bot odasında 28 kişi vardı: 8 konuşan,
+sohbet, emoji, hediye, giriş-çıkış. Her sürüm aynı ayarla 12 dakika çalıştı; ölçülen aralık 3. dakikadan sonrası.
+
+| | Önce | Sonra |
+| --- | --- | --- |
+| React çizimi / sn | 7,7 | 4,3 (−%43) |
+| Yeni + kopyalanan yerel düğüm / sn | 184 | 80 (−%56) |
+| Odadaki JS toplamaları (3–12. dk) | 291 | 264 |
+| Bellek, 8–12. dk ortalaması (PSS / RSS / yerel yığın) | 440 / 596 / 246 MB | 431 / 587 / 231 MB |
+| Bellek, 8–12. dk en yüksek PSS | 456 MB | 461 MB |
+
+Çizim sayısı belirgin düştü. Bellek bandı ise yalnız ~10 MB (yerel yığın ~15 MB) indi; bu, iki ölçüm arasındaki
+oynamanın içinde. Yani odadaki bellek tırmanışının asıl sebebi gölge düğümler değil. Geri kalanı (görüntüler, video,
+ses, hediye dosyaları) ayrı bir ölçüm ister.
+Kalan çizimlerin çoğu hediye katmanından (koltuklarda emoji, uçan hediye, sahne) ve sohbet listesinden geliyor. Hediye
+katmanına sahiplerin şartı gereği dokunulmadı. Sohbet listesi de yeni satırları göstermek için çizilmek zorunda.
+
+**Hediyeler eskisiyle aynı oynuyor (sahiplerin 17 Aralık şartı).** Aynı bot odasında eski ve yeni sürüm sırayla denendi.
+Botlar sürekli hediye gönderdi: 7 dakikalık senaryoda her 8 saniyede bir efekt, arada 5–8 saniyede bir standart hediye,
+30 saniyede bir ×5 combo, PK ve roket. Telefon da kendi panelinden hediye gönderip combo'ya 4 kez bastı. İki çift
+(eski→yeni, sonra yeni→eski) çalıştı. Sayılar iki turun toplamı; "başladı" telefonun efekti ekrana koyduğu an:
+
+| Tür | Eski | Yeni | Sonuç |
+| --- | --- | --- | --- |
+| Tam ekran video hediye | 24/24 başladı, 24 bitti, hata 0 | 24/24, 24 bitti, hata 0 | oynadı |
+| Gösteri hediyesi | 24/24 başladı, 23 bitti | 24/24, 24 bitti | oynadı |
+| Lottie çıkartma | 23/23 | 24/24 | oynadı |
+| Animasyon (tam ekran / küçük) | 12/12, 12/12 | 12/12, 12/12 | oynadı |
+| Giriş efekti | 10/12 | 10/12 | oynadı (aynı ejderha girişi iki sürümde de oynamıyor, eski davranış) |
+| Uçan emoji (koltuklarda) | ekran görüntülerinde var | var | oynadı |
+| Standart hediye (sahne) | 143/170 (%84) | 146/173 (%84) | oynadı; sıra doluyken ucuz olan düşüyor, kural aynı (`fx-queue` en çok 6 bekleyen) |
+| Botların ×5 combo'su | 26/30 | 23/30 | aynı kural (art arda aynı hediye birleşir, sıra doluysa ucuz olan düşer) |
+| Kendi combo sayacı | ×1→×5, 2/2 | ×1→×5, 2/2 | oynadı |
+| PK çubukları ve sonuç ekranı | 2/2 | 2/2 | oynadı |
+| Roket fırlatma | 5/5 | 5/5 | oynadı |
+| Oynama süresi (video / gösteri / standart) | 5,22–5,29 / 5,22 / 2,49 sn | 5,27–5,30 / 5,21 / 2,49 sn | takılma yok |
+| JS'in en uzun durması (tur 1 / tur 2) | 378 / 416 ms | 232 / 402 ms | |
+| Takılan kare (ortalama, tur 1 / tur 2) | %3,3 / %2,8 | %1,8 / %2,6 | |
+
+Başlama gecikmeleri iki sürümde de sıranın o anki doluluğuna göre 0–18 saniye arasında değişti; sürüme bağlı bir fark
+görülmedi.
+
+Sohbet sekmeleri emülatörde dokunarak denenemedi. İki sürümde de (eskisinde de) "Hediyeler" sekmesine dokununca
+sekme açılmadı; onun yerine sohbet satırlarından birinin menüsü (Şikâyet et / Kişi kartını aç) ya da kişi kartı açıldı.
+Kapalı sekme açıldığı çizimde güncel listeyi alıyor; bu kural metin testiyle korunuyor (`room-redraws.test.ts`).
+**Ayrı bulgu, bu değişiklikten önce de var:** dolu odada sohbet sekmesine dokunmak yanlış satıra gidebiliyor. Gerçek bir
+telefonda bakılmalı; doğrulanırsa ayrı bir düzeltme gerekir.
+
+Eski APK'lar etkilenmiyor: yalnız uygulama değişti, sunucu ve cevaplar aynı. Kazanç yeni APK/AAB ile geliyor.
+Ölçülmeyenler: gerçek telefon ve iOS. Patron koltuğu ve bağ kalbi (MicMark) hâlâ konuşma başına çiziliyor; bu odada
+yoktular.
+Ölçüm sırasında görülen emülatör çökmeleri (uygulamanın değil, bilgisayardaki emülatörün): emülatör, bilgisayarın video
+çözücüsüyle video hediyelerde (`-feature -HardwareDecoder` ile geçti) ve yazılım grafikte (swiftshader) "duygu-kahkaha"
+çıkartmasında çöktü. Hediye turları bu yüzden ekran kartıyla (`-gpu host`) yapıldı.
+
 ### 16 Aralık 2026: Play Console ANR ve bellek kilitlenmeleri (yeni AAB gerekir)
 
 Play'de kullanıcının fark ettiği ANR oranı %1,28 (eşik %0,47; Android 16'da %2,34). Son 28 günün 15 kümesi tek tek okundu:
