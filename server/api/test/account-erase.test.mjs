@@ -113,7 +113,7 @@ describe('Şikâyet edilen mesaj', () => {
     assert.equal(byVictim.target.name, sender.user.name, 'gönderenin adı görünür');
     assert.deepEqual(
       { ...byVictim.target.message, sentAt: undefined },
-      { text: 'Seni rahat bırakmayacağım', imageUrl: null, gone: false, sentAt: undefined, author: { id: sender.user.id, name: sender.user.name } },
+      { text: 'Seni rahat bırakmayacağım', imageUrl: null, voice: null, gone: false, sentAt: undefined, author: { id: sender.user.id, name: sender.user.name } },
     );
     assert.ok(byVictim.target.message.sentAt);
     assert.equal(byVictim.target.content, null, 'eski panel mesajda "Anı kaldır" göstermez');
