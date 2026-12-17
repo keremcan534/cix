@@ -136,6 +136,13 @@ describe('Aile', () => {
     assert.equal(seen.requested, true);
     assert.equal(seen.myRole, null);
     assert.deepEqual(seen.requests, [], 'istekleri yalnız yönetenler görür');
+    // Someone outside the family sees its card (name, level, member count), not who its members are.
+    assert.deepEqual(seen.members, [], 'dışarıdan üye listesi yok');
+    assert.equal(seen.family.members, 1);
+    assert.equal(typeof seen.family.level, 'number');
+    const staff = await signUp('Yetkili');
+    await h.sql.query("UPDATE users SET role = 'moderator' WHERE id = $1", [staff.user.id]);
+    assert.deepEqual((await ok(call('GET', `/api/family?id=${family.id}`, null, staff.session), 'yetkili')).members.map((m) => m.name), ['Başkan'], 'uygulama yetkilisi görür');
 
     const mine = await ok(call('GET', '/api/family', null, lead.session), 'ailem');
     assert.equal(mine.myRole, 'owner');
@@ -143,6 +150,7 @@ describe('Aile', () => {
     assert.equal((await call('POST', '/api/family/request', { userId: x.user.id, accept: true }, x.session))[0], 403, 'istek sahibi kendini kabul edemez');
     const acc = await ok(call('POST', '/api/family/request', { userId: x.user.id, accept: true }, lead.session), 'kabul');
     assert.deepEqual(acc.members.map((m) => [m.name, m.role]), [['Başkan', 'owner'], ['Üye1', 'member']]);
+    assert.deepEqual((await ok(call('GET', `/api/family?id=${family.id}`, null, x.session), 'üye olunca')).members.map((m) => m.name), ['Başkan', 'Üye1'], 'üye kendi ailesinin üyelerini görür');
 
     await ok(call('POST', '/api/family/settings', { joinMode: 'open' }, lead.session), 'açık katılım');
     assert.equal((await call('POST', '/api/family/settings', { joinMode: 'approve' }, x.session))[0], 403, 'üye ayar değiştiremez');
