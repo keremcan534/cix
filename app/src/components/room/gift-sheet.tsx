@@ -64,7 +64,7 @@ const SHELVES: { key: Shelf; label: string; icon?: keyof typeof Ionicons.glyphMa
   // Sezonluk (owner, 8 Dec 2026): the burç seasons' and special days' gifts, grouped by the event (lib/season-core);
   // Right after Muzip (owners, 13 Dec 2026). Always there: until the calendar is open (Canlı ayarlar calendar_on) and a gift is linked, it says Yakında.
   { key: 'season', label: 'Sezonluk', icon: 'calendar' },
-  { key: 'privilege', label: 'Özel' },
+  { key: 'privilege', label: 'VIP' },
   // Rütbe Hediyeleri (Rütbe şartnamesi §15): shown once the team has put a gift there.
   { key: 'rank', label: 'Rütbe' },
   { key: 'fav', label: 'Favoriler', icon: 'star' },

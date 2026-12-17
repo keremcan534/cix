@@ -161,7 +161,7 @@ describe('Yönetim › Hediyeler: uygulamanın kendi hediyeleri', () => {
     assert.deepEqual(g.changed, ['cat']);
     await refused(send('c3', { price: 99_999 }), 403, /VIP 4/);
     const c = await newApp();
-    assert.equal(shelf(c, 'privilege')[0], 'c3', 'Özel rafının başında');
+    assert.equal(shelf(c, 'privilege')[0], 'c3', 'VIP rafının başında');
     assert.ok(!shelf(c, 'couple').includes('c3'));
     // A compiled Özel gift taken to Popüler needs no VIP there.
     const v6 = (await update({ id: 'v6', cat: 'hot' })).gift;
