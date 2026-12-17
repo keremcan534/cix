@@ -526,14 +526,16 @@ eklenen geçici ölçüm satırları (efekt başladı/bitti, video hazır/bitti,
 Sesli oda: yerel LiveKit + 28 bot, 4 tur; her turda 8 sn'de bir sırayla video hediye, çıkartma, büyük hediye gösterisi,
 tam ekran Hareketli, VIP girişi (2'si ejderha videosu), küçük Hareketli, emoji. Demo oda: odanın kendi demo botları, 4 tur.
 
-| Sesli oda, tür (adet) | Taban | Dal | Zorla toplama |
-| --- | --- | --- | --- |
-| Hediye videosu (8) | 8 oynadı, 4,6–9,2 sn | 8 oynadı, 4,5–9,1 sn | 8 oynadı; çoğu 150–900 ms uzadı, ilk Roket 1,8. sn'de ekranda yoktu |
-| Büyük hediye gösterisi (8) | 8, 4,6–5,7 sn | 8, 4,6–5,7 sn | 8, 4,7–5,7 sn (fark yok) |
-| Tam ekran Hareketli (4) | 4, 2,7–3,2 sn | 4, 2,6–3,2 sn | 4, 2,6–3,2 sn |
-| Giriş efekti (4; 2 ejderha videosu) | 4, 3,2–5,4 sn | 4, 3,2–5,7 sn | 4, 3,3–5,5 sn |
-| Küçük Hareketli, penguen çıkartma, emoji, hediye şeridi, sohbet satırı | görüntülerde hepsi var | hepsi var | hepsi var |
-| Efektin ortasında toplama | 0 | 2 toplamadan 1'i, VIP gösterisinin ve uçan hediyenin ortasında: JS 135 ms durdu | 24/24, JS 57–676 ms durdu |
+| Sesli oda, tür (adet) | Taban | Dal | Zorla toplama | Düzeltilmiş dal* |
+| --- | --- | --- | --- | --- |
+| Hediye videosu (8) | 8 oynadı, 4,6–9,2 sn | 8 oynadı, 4,5–9,1 sn | 8 oynadı; çoğu 150–900 ms uzadı, ilk Roket 1,8. sn'de ekranda yoktu | 8 oynadı, 3,9–8,6 sn |
+| Büyük hediye gösterisi (8) | 8, 4,6–5,7 sn | 8, 4,6–5,7 sn | 8, 4,7–5,7 sn (fark yok) | 8, 4,6–5,6 sn |
+| Tam ekran Hareketli (4) | 4, 2,7–3,2 sn | 4, 2,6–3,2 sn | 4, 2,6–3,2 sn | 4, 2,6–3,3 sn |
+| Giriş efekti (4; 2 ejderha videosu) | 4, 3,2–5,4 sn | 4, 3,2–5,7 sn | 4, 3,3–5,5 sn | 4, 3,2–5,3 sn |
+| Küçük Hareketli, penguen çıkartma, emoji, hediye şeridi, sohbet satırı | görüntülerde hepsi var | hepsi var | hepsi var | hepsi var |
+| Efektin ortasında toplama | 0 | 2 toplamadan 1'i, VIP gösterisinin ve uçan hediyenin ortasında: JS 135 ms durdu | 24/24, JS 57–676 ms durdu | 0 |
+
+\* İkinci turda eklendi (aşağıdaki tablo): iki koşunun toplamı, sanal telefon yazılımla çiziyordu.
 
 | Demo oda | Taban | Dal | Zorla | Düzeltilmiş dal |
 | --- | --- | --- | --- | --- |
@@ -555,6 +557,41 @@ Lottie çıkartması bu sanal telefonun grafik sürücüsünü her sürümde (ta
 penguen çıkartmalar kullanıldı, Lottie en sonda tek başına oynadı (başladı, ardından sanal telefon kapandı). 4 GB'lık
 sanal telefondaki önceki denemede Lottie çıkartma tabanda ekranda görüldü. Ayrıca görülen, daldan bağımsız: yoğun odada
 sohbet kendiliğinden en alta gitmeyi bırakıp "↓ N yeni" düğmesi gösterebiliyor (tabanda da var).
+
+**İkinci tur (17 Aralık): düzeltilmiş dal sesli odada; PK, Oda roketi, combo.** Düzeltme hediye parçalarına dokunduğu
+için (video, gösteri, giriş, Hareketli, uçan hediye) düzeltilmiş dal sesli odada da ölçüldü, taban yanında aynı koşulda
+yeniden ölçüldü. Bu turda sanal telefon ekran kartı yerine yazılımla çiziyordu: ekran kartıyla PK sırasında kapandı.
+Her koşu yeni açılmış bir sanal telefonda. Aynı 4 tur, ardından aynı odada botlar sohbet ederken:
+- Oda roketi kalkışı: yalnız bu makinenin veritabanında açıldı, sonraki seviye 1.000 jeton uzaktaydı, bir hediye kaldırdı.
+- Telefonun kendi combo tekerleği: hediye panelinden Tatlı Ayıcık gönderildi, tekerleğe 3 kez dokunuldu.
+- Takım PK: 4'e 4, PK sürerken takımlara video, gösteri ve pop hediyesi ile emoji; sonra bitişi öne çekildi.
+
+| Sesli oda, aynı koşul | Taban | Düzeltilmiş dal (2 koşu) |
+| --- | --- | --- |
+| Hediye videosu (8) | 8 oynadı, 4,0–9,3 sn | 8 + 8 oynadı, 3,9–8,6 sn |
+| Büyük hediye gösterisi (8) | 8, 4,6–5,6 sn | 8 + 8, 4,6–5,6 sn |
+| Tam ekran Hareketli (4) | 4, 2,6–3,3 sn | 4 + 4, 2,6–3,3 sn |
+| Giriş efekti (4; 2 ejderha videosu) | 4, 3,2–5,3 sn | 4 + 4, 3,2–5,3 sn |
+| Küçük Hareketli, penguen çıkartma, emoji, hediye şeridi | görüntülerde hepsi var | hepsi var |
+| Oda roketi: kalkış gösterisi, oda duyurusu, ödül duyurusu | oynadı, 6,2 sn | oynadı, 6,2 sn |
+| Combo sayacı (Tatlı Ayıcık videosu ile) | x1 → x4, video oynadı | x1 → x4, video oynadı |
+| Takım PK: geri sayım, takım alanı, puanlar; PK sürerken video, gösteri, pop, emoji | hepsi göründü | hepsi göründü (1. koşu) |
+| PK sonuç ekranı | açılırken sanal telefon kapandı | 1. koşuda aynı şekilde kapandı |
+| Lottie çıkartma (4 GB'lık sanal telefon) | başladı, yarım saniye sonra sanal telefon kapandı (yanında başka sanal telefon yokken) | aynı koşulda denenemedi: o sırada başka bir ölçüm iki sanal telefon açtı |
+| JS'in 50 ms'yi aşan kareleri (4 turda) | 514 | 390 ve 392 |
+| Efektin ortasında toplama | yok (tabanda toplama yok) | 0 |
+
+Düzeltilmiş dalda bu turlarda dakikalık toplama hiç çalışmadı: Hermes her dakika kendisi topladı (9 kez), bu durumda
+toplayıcı zaten atlıyor. Sanal telefon PK sırasında her iki sürümde de kapandı (sanal telefonun kendisi, uygulama değil):
+- tabanda sonuç ekranı açılırken;
+- düzeltilmiş dalın 1. koşusunda sonuç ekranı açılırken;
+- düzeltilmiş dalın 2. koşusunda takım alanı açılırken;
+- düzeltilmiş dalın ekran kartıyla yapılan ilk denemesinde, PK sürerken bir gösteride.
+
+Lottie çıkartma ve PK sonuç ekranı bu yüzden sanal telefonda iki sürümde de sonuna kadar görülemedi. Ekran kartıyla
+çizen 4 GB'lık sanal telefonda taban Lottie'yi bir kez göstermişti (ilk ölçüm). Bu koşulda iki sürüm, bilgisayarda başka
+sanal telefon yokken yeniden denenecek. Dal bu iki parçanın koduna dokunmuyor (değişen dosyalar: toplayıcı, efekt
+sayacı, video, giriş, Hareketli, oda efektleri ve kapak boyutu).
 
 ## Bağlar, Güncelleme 7 (19 Kasım 2026, sahiplerin kararları)
 
