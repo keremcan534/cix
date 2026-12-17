@@ -277,8 +277,9 @@ vermiyor, alt alan adı istenmedi, site GoDaddy'de kalıyor). Mağaza bu sunucud
 küçük bir PHP vekili (`website/magaza/index.php` ve `.htaccess`, web sitesi dalında) aradaki köprüdür:
 
 1. **GoDaddy (cPanel):** `public_html/magaza/` içinde `index.php` ve `.htaccess`. `.htaccess` her `/magaza/…`
-   isteğini `index.php`'ye verir (kökteki `.htaccess`'e dokunmaz); o da isteği olduğu gibi `https://<DOMAIN>/magaza/…`
-   adresine iletir (cURL; yalnız GET, HEAD, POST; gövde en çok 64 KB; yalnız gereken başlıklar ve `sc_*` çerezleri).
+   isteğini `index.php`'ye verir (kökteki `.htaccess`'e dokunmaz); o da isteği olduğu gibi sunucuya,
+   `https://api.similarclub.online/magaza/…` adresine iletir (cURL; yalnız GET, HEAD, POST; gövde en çok 64 KB; yalnız
+   gereken başlıklar ve `sc_*` çerezleri).
    Cevabın durum kodu, `Set-Cookie`, `Location` ve güvenlik başlıkları aynen döner. Tarayıcı için her şey
    `similarclub.online`'dadır: oturum çerezi birinci taraf (iPhone Safari'de de), CSP `'self'` ve kaynak kontrolü çalışır.
 2. **Sunucu** (`web-store.mjs`, Adres bölümü): mağaza hem `/store` hem `/magaza` altında açılır; sayfanın bağlantıları
@@ -286,14 +287,16 @@ küçük bir PHP vekili (`website/magaza/index.php` ve `.htaccess`, web sitesi d
    doğrudan gelir). Oturum ve dil çerezi `/magaza`'da `Path=/magaza`; kaynak kontrolü `similarclub.online`'ı da kabul eder.
 3. **Caddy:** `/magaza`, `/magaza/*` API'ye gider (`/magaza/api/*` 1 MB, sayfalar 64 KB). Alıcının adresi: vekil
    `X-Forwarded-For` gönderir; Caddy bunu yalnız GoDaddy sunucusundan kabul eder (`trusted_proxies`, `.env`
-   `STORE_PROXY_IP`, varsayılan cPanel'deki paylaşımlı adres `92.205.168.240`), başkası adres uyduramaz. Vekilden gelen
+   `STORE_PROXY_IP`, varsayılan cPanel'deki paylaşımlı adres `92.205.168.240`; Caddy'nin bütün adlarında geçerli:
+   `api.similarclub.online` ve sslip.io), başkası adres uyduramaz. Vekilden gelen
    istek güvenilmeyen bir adresten gelirse API bunu saatte bir günlüğe yazar (`store proxy: requests come from
    <adres> …`): o adres `.env` `STORE_PROXY_IP`'ye yazılır ve `docker compose up -d caddy`. Yazılmazsa bütün alıcılar
    tek adres görünür: adres başına kod ve sipariş sınırları herkes için birlikte dolar.
 4. **`.env`:** `STORE_PUBLIC_URL=https://similarclub.online/magaza`. Ödemeden dönüş (Stripe `success_url` /
    `cancel_url`), paket bağlantıları, WhatsApp önizlemesi, yasal metinlerdeki adres ve paneldeki bağlantılar bunu
    kullanır. Stripe bildirimi (`/api/store/webhook/stripe`) sunucunun kendi adresinde kalır.
-5. **Eski adres:** `https://<DOMAIN>/store/…` sayfaları `/magaza`'ya **302** ile gider, yolu ve sorgusuyla
+5. **Eski adres:** `https://<DOMAIN>/store/…` (ve `https://api.similarclub.online/store/…`) sayfaları `/magaza`'ya
+   **302** ile gider, yolu ve sorgusuyla
    (`storeMovedTo`; tarayıcı hatırlamaz, `STORE_PUBLIC_URL` silinince eski adres hemen döner). Gitmeyenler: dosyalar
    (`/store/assets`, `/store/og`), sipariş ve makbuz sayfaları ve `/api/store/*`: eski adreste başlamış ödemenin dönüşü
    orada, girişli kalır.
