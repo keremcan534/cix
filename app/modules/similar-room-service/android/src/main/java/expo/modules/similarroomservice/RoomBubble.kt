@@ -48,6 +48,8 @@ class RoomBubble(private val ctx: Context, private val onOpen: () -> Unit, priva
 
   private var root: FrameLayout? = null
   private var face: Face? = null
+  private var close: Close? = null
+  private var onRight = true
   private var params: WindowManager.LayoutParams? = null
   private var snap: ValueAnimator? = null
 
@@ -113,21 +115,21 @@ class RoomBubble(private val ctx: Context, private val onOpen: () -> Unit, priva
     val size = dp(BUBBLE_DP)
     val frame = FrameLayout(ctx)
     val f = Face(ctx).apply { contentDescription = "Canlı oda: $title" }
-    frame.addView(f, FrameLayout.LayoutParams(size, size, Gravity.BOTTOM or Gravity.START).apply { topMargin = dp(8f); marginEnd = dp(8f) })
-    val close = Close(ctx).apply {
+    frame.addView(f, FrameLayout.LayoutParams(size, size))
+    val closeView = Close(ctx).apply {
       contentDescription = "Odadan çık"
       setOnClickListener {
         hide()
         onLeave()
       }
     }
-    frame.addView(close, FrameLayout.LayoutParams(dp(22f), dp(22f), Gravity.TOP or Gravity.END))
+    frame.addView(closeView, FrameLayout.LayoutParams(dp(CLOSE_TOUCH_DP), dp(CLOSE_TOUCH_DP)))
 
     val type =
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
       else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
     val screen = ctx.resources.displayMetrics
-    val total = size + dp(8f)
+    val total = frameSize()
     val lp = WindowManager.LayoutParams(
       WindowManager.LayoutParams.WRAP_CONTENT,
       WindowManager.LayoutParams.WRAP_CONTENT,
@@ -139,7 +141,8 @@ class RoomBubble(private val ctx: Context, private val onOpen: () -> Unit, priva
       // The last place it was let go (a share of the screen, so a turned phone keeps it on its side); right, upper
       // third the first time.
       val right = prefs.getBoolean(KEY_RIGHT, true)
-      x = if (right) screen.widthPixels - total else 0
+      x = if (right) screen.widthPixels - total - dp(EDGE_DP) else dp(EDGE_DP)
+      place(f, closeView, right)
       y = (prefs.getFloat(KEY_Y, 0.3f) * screen.heightPixels).toInt().coerceIn(0, max(0, screen.heightPixels - total))
     }
 
@@ -194,6 +197,7 @@ class RoomBubble(private val ctx: Context, private val onOpen: () -> Unit, priva
     }
     root = frame
     face = f
+    close = closeView
     params = lp
   }
 
@@ -209,9 +213,18 @@ class RoomBubble(private val ctx: Context, private val onOpen: () -> Unit, priva
   /** Let go: it glides to the nearest side and keeps that place for the next time. */
   private fun stick(lp: WindowManager.LayoutParams) {
     val screen = ctx.resources.displayMetrics
-    val total = dp(BUBBLE_DP) + dp(8f)
-    val right = lp.x + total / 2 > screen.widthPixels / 2
-    val toX = if (right) screen.widthPixels - total else 0
+    val total = frameSize()
+    // Where the face is now, so moving the × to the other side does not move the face.
+    val faceX = lp.x + (if (onRight) total - dp(BUBBLE_DP) else 0)
+    val right = faceX + dp(BUBBLE_DP) / 2 > screen.widthPixels / 2
+    if (right != onRight) {
+      val f = face
+      val x = close
+      if (f != null && x != null) place(f, x, right)
+      lp.x = faceX - (if (right) total - dp(BUBBLE_DP) else 0)
+      relayout(lp)
+    }
+    val toX = if (right) screen.widthPixels - total - dp(EDGE_DP) else dp(EDGE_DP)
     lp.y = lp.y.coerceIn(0, max(0, screen.heightPixels - total))
     prefs.edit().putBoolean(KEY_RIGHT, right).putFloat(KEY_Y, lp.y.toFloat() / max(1, screen.heightPixels)).apply()
     snap?.cancel()
@@ -226,12 +239,44 @@ class RoomBubble(private val ctx: Context, private val onOpen: () -> Unit, priva
     }
   }
 
+  /** The window: the face and, on its inner top corner, the ×'s whole touch square. */
+  private fun frameSize() = dp(BUBBLE_DP + CLOSE_REACH_DP)
+
+  /**
+   * The × sits on the face's top corner that looks into the screen (top-right on the left side, top-left on the
+   * right side), just outside the ring; its touch square reaches past the face, so the window is that much bigger.
+   */
+  private fun place(f: Face, x: Close, right: Boolean) {
+    onRight = right
+    val reach = dp(CLOSE_REACH_DP)
+    val touch = dp(CLOSE_TOUCH_DP)
+    // The ×'s middle, from the face's middle, along the diagonal.
+    val off = dp(CLOSE_OFFSET_DP)
+    val r = dp(BUBBLE_DP) / 2
+    (f.layoutParams as FrameLayout.LayoutParams).apply {
+      gravity = Gravity.TOP or Gravity.START
+      leftMargin = if (right) reach else 0
+      topMargin = reach
+      f.layoutParams = this
+    }
+    val faceLeft = if (right) reach else 0
+    val cx = faceLeft + r + (if (right) -off else off)
+    val cy = reach + r - off
+    (x.layoutParams as FrameLayout.LayoutParams).apply {
+      gravity = Gravity.TOP or Gravity.START
+      leftMargin = cx - touch / 2
+      topMargin = cy - touch / 2
+      x.layoutParams = this
+    }
+  }
+
   fun hide() {
     snap?.cancel()
     snap = null
     val r = root ?: return
     root = null
     face = null
+    close = null
     params = null
     try {
       wm.removeView(r)
@@ -319,28 +364,48 @@ class RoomBubble(private val ctx: Context, private val onOpen: () -> Unit, priva
     }
   }
 
-  /** The small × on the bubble's corner. */
+  /**
+   * The small × by the bubble's corner (owners, Dec 2026: the first one was too big and sat on the ring). Drawn small in
+   * the middle of a 44dp touch square; a touch that lands on the face goes to the face (drag, open), never to the ×.
+   */
   private inner class Close(c: Context) : View(c) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
     init {
       importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
       isClickable = true
+      // Above the face, so it is drawn on top and asked first about a touch.
       elevation = dp(7f).toFloat()
     }
 
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+      if (e.actionMasked == MotionEvent.ACTION_DOWN) {
+        val f = face
+        if (f != null) {
+          val r = f.width / 2f
+          val dx = left + e.x - (f.left + r)
+          val dy = top + e.y - (f.top + r)
+          if (dx * dx + dy * dy < r * r) return false
+        }
+      }
+      return super.onTouchEvent(e)
+    }
+
     override fun onDraw(canvas: Canvas) {
-      val r = min(width, height) / 2f
+      val r = dp(CLOSE_DP) / 2f
+      val cx = width / 2f
+      val cy = height / 2f
       paint.style = Paint.Style.FILL
-      paint.color = Color.parseColor("#1E293B")
-      canvas.drawCircle(width / 2f, height / 2f, r, paint)
+      paint.color = Color.parseColor("#CC1E293B")
+      canvas.drawCircle(cx, cy, r, paint)
       paint.style = Paint.Style.STROKE
       paint.color = Color.WHITE
-      paint.strokeWidth = r * 0.18f
+      paint.strokeWidth = r * 0.2f
       paint.strokeCap = Paint.Cap.ROUND
-      val d = r * 0.38f
-      canvas.drawLine(width / 2f - d, height / 2f - d, width / 2f + d, height / 2f + d, paint)
-      canvas.drawLine(width / 2f + d, height / 2f - d, width / 2f - d, height / 2f + d, paint)
+      val d = r * 0.4f
+      canvas.drawLine(cx - d, cy - d, cx + d, cy + d, paint)
+      canvas.drawLine(cx + d, cy - d, cx - d, cy + d, paint)
     }
   }
 
@@ -349,6 +414,15 @@ class RoomBubble(private val ctx: Context, private val onOpen: () -> Unit, priva
     const val MIC_OFF = "off"
     const val MIC_NONE = "none"
     private const val BUBBLE_DP = 56f
+    /** The ×: drawn 15dp (was 22dp), touched in a 44dp square. */
+    /** A little air between the face and the screen's side. */
+    private const val EDGE_DP = 6f
+    private const val CLOSE_DP = 15f
+    private const val CLOSE_TOUCH_DP = 44f
+    /** Its middle from the face's middle on each axis: ring (28) + half the × (7.5) + 3dp gap, along the diagonal. */
+    private const val CLOSE_OFFSET_DP = 27f
+    /** How far the touch square reaches past the face: offset + half the square - the face's half. */
+    private const val CLOSE_REACH_DP = CLOSE_OFFSET_DP + CLOSE_TOUCH_DP / 2f - BUBBLE_DP / 2f
     private const val PREFS = "similar_room_bubble"
     private const val KEY_RIGHT = "right"
     private const val KEY_Y = "y"
