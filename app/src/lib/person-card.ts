@@ -11,15 +11,15 @@ export type ShownId = { id: string | null; special: boolean };
 
 /**
  * The ID on someone's profile and card. The demo (`live` false): the one made from their id. Live: a special ID they
- * wear (a shop 'specialId' item, its name without "ID "), else their own number from the server (an older server: the
- * one made from their server id, data/profile publicIdOf), which agency invites, the room search and the panel take.
+ * wear (a shop 'specialId' item, its name without "ID "), else their own number from the server (none until it is
+ * known, data/profile publicIdOf), which agency invites, the room search and the panel take.
  * The same rule as the profile screen's ID line (app/kullanici/[id].tsx publicId).
  */
 export function shownPublicId(live: boolean, user: { id: string; publicNo?: string | null }, serverId: string | null, specialSku?: string | null): ShownId {
   if (!live) return { id: displayId(user.id), special: false };
   const item = cosmeticById(specialSku);
   if (item?.kind === 'specialId') return { id: item.name.replace('ID ', ''), special: true };
-  return { id: publicIdOf(user, serverId), special: false };
+  return { id: publicIdOf(user), special: false };
 }
 
 /** The medal ids in GET /api/user's answer (`medals=1`); undefined when the server sent none (an older one). */

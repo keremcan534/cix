@@ -33,7 +33,7 @@
 // set for someone else (taken off the mic, moved, or let up from the mic queue). The room's locked mics, layout,
 // mic count and mic queue are kept here and written into the LiveKit room's metadata (pushRoomMeta), which
 // LiveKit hands every phone in the room the moment it changes, and again on joining.
-import { HttpError, LIVE_SANCTION, PLAN_PER_CALL, SANCTION_SELECT, UUID, auth, blockedBetween, db, env, filesOut, int, limit, publicText, readJson, sanctionView, sha, text, tx, userId } from './core.mjs';
+import { HttpError, LIVE_SANCTION, PLAN_PER_CALL, SANCTION_SELECT, UUID, auth, blockedBetween, db, env, filesOut, int, limit, publicNoOf, publicText, readJson, sanctionView, sha, text, tx, userId } from './core.mjs';
 // live.mjs imports this file too; its functions are only used inside handlers, after both have loaded.
 import { announceRoom, deleteVoiceRoom, presenceNewer, presenceTracked, removeFromVoice, roomPacket, roomService, voiceCounts, voiceParticipants, writeSeat } from './live.mjs';
 import { applySanction, applyVoice, audit, liftSanction, videoLayout } from './sanctions.mjs';
@@ -1129,19 +1129,19 @@ export const roomRoutes = {
     const me = await auth(req);
     const room = await roomRow(url.searchParams.get('room'));
     const admins = await db.query(
-      'SELECT u.id, u.name, u.avatar_url, a.super FROM room_admins a JOIN users u ON u.id = a.user_id WHERE a.room_id = $1 AND u.deleted_at IS NULL ORDER BY a.super DESC, u.name, u.id',
+      'SELECT u.id, u.name, u.avatar_url, u.public_no, a.super FROM room_admins a JOIN users u ON u.id = a.user_id WHERE a.room_id = $1 AND u.deleted_at IS NULL ORDER BY a.super DESC, u.name, u.id',
       [room.id],
     );
     const djs = await db.query(
-      'SELECT u.id, u.name, u.avatar_url FROM room_djs d JOIN users u ON u.id = d.user_id WHERE d.room_id = $1 AND u.deleted_at IS NULL ORDER BY d.created_at, u.id',
+      'SELECT u.id, u.name, u.avatar_url, u.public_no FROM room_djs d JOIN users u ON u.id = d.user_id WHERE d.room_id = $1 AND u.deleted_at IS NULL ORDER BY d.created_at, u.id',
       [room.id],
     );
     const staff = room.owner === me.id || admins.rows.some((a) => a.id === me.id);
     // avatarUrl (Güncelleme 7, item 1): Oda ayarları shows these lists with faces; an older app reads id and name.
     const result = {
       owner: room.owner,
-      admins: admins.rows.map((a) => ({ id: a.id, name: a.name, avatarUrl: a.avatar_url ?? null, super: a.super })),
-      djs: djs.rows.map((d) => ({ id: d.id, name: d.name, avatarUrl: d.avatar_url ?? null })),
+      admins: admins.rows.map((a) => ({ id: a.id, name: a.name, avatarUrl: a.avatar_url ?? null, publicNo: publicNoOf(a), super: a.super })),
+      djs: djs.rows.map((d) => ({ id: d.id, name: d.name, avatarUrl: d.avatar_url ?? null, publicNo: publicNoOf(d) })),
     };
     if (!staff) return result;
     const bans = await db.query(
@@ -1166,7 +1166,7 @@ export const roomRoutes = {
     const rank = await rankOf(room, me.id);
     const canManage = mayManageMembers(rules, rank);
     const people = await db.query(
-      `SELECT p.user_id, p.rank, m.created_at, u.name, u.avatar_url
+      `SELECT p.user_id, p.rank, m.created_at, u.name, u.avatar_url, u.public_no
          FROM (${ROOM_PEOPLE}) p JOIN users u ON u.id = p.user_id
          LEFT JOIN room_members m ON m.room_id = $1 AND m.user_id = p.user_id AND m.status = 'member'
         WHERE u.deleted_at IS NULL
@@ -1179,7 +1179,7 @@ export const roomRoutes = {
         ORDER BY m.created_at, m.user_id LIMIT 1000`,
       [room.id, me.id, canManage],
     );
-    const person = (x) => ({ id: x.user_id, name: x.name, avatarUrl: x.avatar_url ?? null, since: x.created_at ?? null });
+    const person = (x) => ({ id: x.user_id, name: x.name, avatarUrl: x.avatar_url ?? null, publicNo: publicNoOf(x), since: x.created_at ?? null });
     return {
       members: people.rows.map(person),
       total: await peopleCount(room.id),

@@ -14,12 +14,12 @@ import { Photo } from '@/components/photo';
 import type { User } from '@/data/mock';
 import { displayId, publicIdOf } from '@/data/profile';
 import { lookup } from '@/lib/api';
-import { liveMode, rememberUser, toLocal, toServer } from '@/lib/live';
+import { liveMode, rememberUser, toLocal } from '@/lib/live';
 import type { Lookup } from '@/lib/public-no';
 import { makeStyles, useTheme } from '@/theme';
 
 /** The ID a person's profile shows (live: their own number), never their server id. */
-const idOf = (u: User) => (liveMode() ? publicIdOf(u, toServer(u.id)) : displayId(u.id));
+const idOf = (u: User) => (liveMode() ? publicIdOf(u) : displayId(u.id));
 
 export function PeopleSearch({ visible, people, onClose }: { visible: boolean; people: readonly User[]; onClose: () => void }) {
   const { colors } = useTheme();

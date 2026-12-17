@@ -22,7 +22,7 @@
 // Every phone in the room reads the same answer, so one room's read is kept a moment for everyone (pk-cache.mjs):
 // a gift, a start, a join and a cancel drop it, and it is never kept past the PK's end. A read writes nothing,
 // except the first one after a PK's end, which closes it.
-import { HttpError, REF, UUID, auth, db, env, int, limit, readJson, tx } from './core.mjs';
+import { HttpError, REF, UUID, auth, db, env, int, limit, publicNoOf, readJson, tx } from './core.mjs';
 import { bossOf } from './boss-seat.mjs';
 import { roomService, voiceParticipants } from './live.mjs';
 import { forgetRoomPk, keptRoomPk } from './pk-cache.mjs';
@@ -81,7 +81,7 @@ async function view(row) {
     [row.id],
   );
   const named = [...new Set([...row.participants, ...pairs.rows.flatMap((p) => [p.sender, p.recipient])])];
-  const people = await db.query('SELECT id, name, avatar_url FROM users WHERE id = ANY($1::uuid[])', [named]);
+  const people = await db.query('SELECT id, name, avatar_url, public_no FROM users WHERE id = ANY($1::uuid[])', [named]);
   return {
     id: String(row.id),
     room: row.room_id,
@@ -97,7 +97,7 @@ async function view(row) {
     endAt: row.end_at.toISOString(),
     cancelled: row.status === 'cancelled',
     pairs: pairs.rows.map((p) => ({ from: p.sender, to: p.recipient, team: p.team, points: Number(p.points), gifts: p.gifts })),
-    people: people.rows.map((u) => ({ id: u.id, name: u.name, avatarUrl: u.avatar_url ?? null })),
+    people: people.rows.map((u) => ({ id: u.id, name: u.name, avatarUrl: u.avatar_url ?? null, publicNo: publicNoOf(u) })),
   };
 }
 const answer = async (row) => ({ pk: await view(row), now: new Date().toISOString() });

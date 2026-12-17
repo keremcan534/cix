@@ -7,6 +7,7 @@ import { MOMENTS, type User } from '@/data/mock';
 import { profileCompletion, profileExtras, type ProfileExtras } from '@/data/profile';
 import type { Me } from '@/lib/agency-net';
 import type { ServerMe } from '@/lib/api';
+import { serverNo } from '@/lib/public-no';
 
 /** /api/me as it may grow: a verified flag and the birth date are read when the server sends them. */
 export type ServerMeView = ServerMe & { verified?: boolean; birthDate?: string | null };
@@ -29,6 +30,8 @@ export function profileFromServer(u: ServerMeView): Partial<User> {
     birthDate: u.birthDate ? u.birthDate.slice(0, 10) : '',
     joinedAt: u.createdAt ? u.createdAt.slice(0, 10) : '',
     verified: u.verified === true,
+    // My own number from the sign-in answer itself, so the ID shows at once (none: another account's never stays).
+    publicNo: serverNo(u.publicNo) ?? undefined,
   };
 }
 

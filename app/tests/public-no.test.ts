@@ -20,18 +20,18 @@ describe('Kimlik numarası', () => {
       assert.equal(serverNo(v), null, String(v));
   });
 
-  test('profil sunucunun verdiği numarayı gösterir; eski sunucuda id’den yapılanı', () => {
-    assert.equal(publicIdOf({ publicNo: '10100001' }, ID), '10100001');
-    assert.equal(publicIdOf({}, ID), displayId(ID));
-    assert.equal(publicIdOf({ publicNo: null }, ID), displayId(ID));
-    assert.equal(publicIdOf({ publicNo: 'bozuk' }, ID), displayId(ID));
-    assert.equal(publicIdOf(null, null), null);
+  test('profil yalnız sunucunun verdiği numarayı gösterir; gelene kadar hiçbirini (telefonda uydurulan 12 haneli yok)', () => {
+    assert.equal(publicIdOf({ publicNo: '10100001' }), '10100001');
+    assert.equal(publicIdOf({}), null);
+    assert.equal(publicIdOf({ publicNo: null }), null);
+    assert.equal(publicIdOf({ publicNo: 'bozuk' }), null);
+    assert.equal(publicIdOf({ publicNo: '100000007919' }), null, 'eski 12 haneli biçim');
+    assert.equal(publicIdOf(null), null);
   });
 
-  test('id’den yapılan numara sunucunun biçiminde (082 app_public_no ile aynı formül)', () => {
-    const n = Number(displayId(ID));
-    assert.ok(n >= 100_000_000_000 && n <= 107_999_999_999);
-    assert.equal((n - 100_000_000_000) % 7919, 0);
+  test('demonun uydurma numarası sunucunun biçiminde: 8 hane', () => {
+    assert.match(displayId(ID), /^\d{8}$/);
+    assert.ok(Number(displayId(ID)) >= 10_100_000);
   });
 
   test('oda ID’si sahibinin numarası; eski sunucuda odanın kendi kodu', () => {

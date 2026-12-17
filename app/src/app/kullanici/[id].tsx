@@ -312,7 +312,7 @@ function UserProfile() {
   const loadList = (side: OneWay) =>
     live ? loadMyList(side) : (myDemo?.[side] ?? []).map(({ id: uid }) => { const u = userById(uid); return { id: u.id, name: u.name, avatarUrl: u.avatar || null }; });
   // Live mode: their public ID, the one their own Ben tab shows: a special ID they wear, else their own number from
-  // the server (an older server: the one made from their server id, data/profile publicIdOf), which agency invites,
+  // the server (none until it is known: data/profile publicIdOf), which agency invites,
   // the room search and the panel take. Someone else's look is read here.
   useLooks(serverId && !isMe ? [serverId] : [], live);
   // Live mode: someone else's look (their frame, VIP level and special ID).
@@ -324,7 +324,7 @@ function UserProfile() {
   const rank = isMe ? myRank : rankLookOf(look?.rank);
   const band = rank?.profileBg ? rankBandOf(rank.tier) : null;
   const special = live ? cosmeticById(isMe ? equipped.specialId : look?.specialId) : undefined;
-  const publicId = !live ? displayId(user.id) : special?.kind === 'specialId' ? special.name.replace('ID ', '') : publicIdOf(user, serverId);
+  const publicId = !live ? displayId(user.id) : special?.kind === 'specialId' ? special.name.replace('ID ', '') : publicIdOf(user);
   const can = (a: Action) => checkInteraction(a, user, { blocked, following, myAge: me.age });
   const guard = (a: Action, run: () => void) => {
     const c = can(a);

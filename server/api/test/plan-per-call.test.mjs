@@ -45,10 +45,10 @@ const MARKED = {
     '`${PLAN_PER_CALL} SELECT v.visitor_id, u.name, v.visits, v.last_at FROM profile_visits v',
     '`${PLAN_PER_CALL} SELECT u.id, u.name, f.created_at FROM room_follows f JOIN users u ON u.id = f.user_id WHERE f.owner_id = $1',
   ],
-  'privacy.mjs': ['`${PLAN_PER_CALL} SELECT u.id, u.name, u.avatar_url, bool_or(f.follower = $1) AS i_follow'],
+  'privacy.mjs': ['`${PLAN_PER_CALL} SELECT u.id, u.name, u.avatar_url, u.public_no, bool_or(f.follower = $1) AS i_follow'],
   'social.mjs': [
     '`${PLAN_PER_CALL} SELECT u.*, f.created_at AS followed_at FROM follows f JOIN users u ON u.id = f.${other}',
-    '`${PLAN_PER_CALL} SELECT v.visitor_id AS id, u.name, u.avatar_url, v.visits, v.last_at, count(*) OVER () AS total',
+    '`${PLAN_PER_CALL} SELECT v.visitor_id AS id, u.name, u.avatar_url, u.public_no, v.visits, v.last_at, count(*) OVER () AS total',
     // Keşfet's 'new' list only (its 'home' list by ids and 'featured' were measured: their kept plans are fine).
     "`${list === 'new' ? `${PLAN_PER_CALL} ` : ''}${f ? 'WITH f AS",
   ],

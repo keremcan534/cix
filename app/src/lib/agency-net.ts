@@ -599,7 +599,7 @@ export async function inviteStreamer(agencyId: string, raw: string, note?: strin
     const who = await personByNumber(t.publicId);
     if (who) return agencyNet.invite(agencyId, { user: who.id }, note);
     const [following, nearby] = await Promise.all([followingList().catch(() => []), discover().catch(() => [])]);
-    const hits = pickByPublicId(t.publicId, [...following, ...nearby], (u) => publicIdOf(u, u.id));
+    const hits = pickByPublicId(t.publicId, [...following, ...nearby], (u) => publicIdOf(u));
     if (hits.length === 1) return agencyNet.invite(agencyId, { user: hits[0].id }, note);
   }
   try {
@@ -633,7 +633,7 @@ export async function findInvitees(agencyId: string, raw: string): Promise<Invit
     const who = await personByNumber(t.publicId);
     if (who) return [{ id: who.id, name: who.name, username: null, avatarUrl: who.avatarUrl ?? null, agency: null }];
     const [following, nearby] = await Promise.all([followingList().catch(() => []), discover().catch(() => [])]);
-    const hits = pickByPublicId(t.publicId, [...following, ...nearby], (u) => publicIdOf(u, u.id));
+    const hits = pickByPublicId(t.publicId, [...following, ...nearby], (u) => publicIdOf(u));
     if (hits.length) return hits.map((u) => ({ id: u.id, name: u.name, username: null, avatarUrl: u.avatarUrl ?? null, agency: null }));
   }
   return agencyNet.inviteSearch(agencyId, t.username);

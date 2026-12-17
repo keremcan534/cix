@@ -151,6 +151,13 @@ describe('Canlı: profilim sunucudan (GET /api/me)', () => {
     assert.equal(profileFromServer(serverMe()).joinedAt, '2026-10-20');
   });
 
+  test('girişin cevabındaki kendi numaram hemen gelir; numara yoksa öncekinin numarası kalmaz', () => {
+    assert.equal(profileFromServer(serverMe({ publicNo: '10100042' })).publicNo, '10100042');
+    const none = profileFromServer(serverMe({ publicNo: null }));
+    assert.ok('publicNo' in none && none.publicNo === undefined, 'başka hesabın numarası üstüne yazılır');
+    assert.equal(profileFromServer(serverMe({ publicNo: '100000007919' })).publicNo, undefined, 'eski 12 haneli biçim');
+  });
+
   test('sunucunun gönderdiği alanlar olduğu gibi gelir', () => {
     const p = profileFromServer(serverMe({ username: 'ayse.k', gender: 'Kadın', age: 24, city: 'İzmir', birthDate: '2002-03-14T00:00:00.000Z', verified: true }));
     assert.equal(p.username, 'ayse.k');
