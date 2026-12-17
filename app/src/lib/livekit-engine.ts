@@ -324,6 +324,9 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
     r.on(RoomEvent.Reconnected, () => {
       // A mic tap during the drop couldn't reach the connection: what the screen shows is what is sent.
       setMic(r, s.publishing);
+      // The phone's audio may restart with the connection: the voices play again at the chosen volume (0 while
+      // "Oda sesi" is off), not at full.
+      applyVolume(r);
       if (seat !== null) pushSeat(r);
       tell(r, { type: 'connected' });
     });

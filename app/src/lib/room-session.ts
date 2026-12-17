@@ -69,7 +69,7 @@ type State = {
   switchTo: { roomId: string; title: string; cover: string; via?: string } | null;
   notice: Notice | null;
   /** Last session found after a restart (the app was closed while in a room). */
-  recovery: { roomId: string; title: string } | null;
+  recovery: { roomId: string; title: string; soundOff?: boolean } | null;
 };
 
 /** Reconnect waits (ms): 1, 2, 4, 8, 16 s, then the session shows "disconnected" with a retry. */
@@ -92,7 +92,7 @@ function stopTimers() {
   connectTimer = undefined;
 }
 let noticeSeq = 0;
-let persist: (s: { roomId: string; title: string } | null) => void = () => {};
+let persist: (s: { roomId: string; title: string; soundOff?: boolean } | null) => void = () => {};
 let pendingLeave: (() => void) | null = null;
 
 const emit = (patch: Partial<State>) => {
@@ -175,7 +175,7 @@ export type OpenResult = 'started' | 'same' | 'confirm';
  * Opens a room, or brings back the one already open (no reconnect, no new join). Opening another room while
  * one is live asks first (the old one would be left).
  */
-export function openRoom(roomId: string, info: { title: string; cover: string; via?: string; recovered?: boolean }): OpenResult {
+export function openRoom(roomId: string, info: { title: string; cover: string; via?: string; recovered?: boolean; soundOff?: boolean }): OpenResult {
   const cur = state.session;
   if (cur && cur.status !== 'ended' && cur.roomId === roomId) {
     if (cur.miniHidden) patchSession({ miniHidden: false });
@@ -188,7 +188,7 @@ export function openRoom(roomId: string, info: { title: string; cover: string; v
   start(roomId, info);
   return 'started';
 }
-function start(roomId: string, info: { title: string; cover: string; via?: string; recovered?: boolean }) {
+function start(roomId: string, info: { title: string; cover: string; via?: string; recovered?: boolean; soundOff?: boolean }) {
   stopTimers();
   const session: RoomSession = {
     roomId,
@@ -210,7 +210,8 @@ function start(roomId: string, info: { title: string; cover: string; via?: strin
     route: engine.stats().route,
     appState: 'active',
     audioSuspended: false,
-    soundOff: false,
+    // Back in the same room after the phone ended the app in the background: "Oda sesi" stays as it was left.
+    soundOff: !!info.recovered && !!info.soundOff,
     reconnectAttempt: 0,
     everConnected: false,
     miniHidden: false,
@@ -219,7 +220,7 @@ function start(roomId: string, info: { title: string; cover: string; via?: strin
   wantVia(roomId, info.via);
   engine.connect(roomId);
   emit({ session, switchTo: null, recovery: null });
-  persist({ roomId, title: info.title });
+  persist({ roomId, title: info.title, soundOff: session.soundOff });
   if (info.recovered) notify('Odaya döndün; mikrofonun kapalı.');
   connectTimer = setTimeout(() => {
     connectTimer = undefined;
@@ -290,6 +291,8 @@ export function setRoomSound(on: boolean) {
   const s = state.session;
   if (!s || s.status === 'ended' || s.soundOff === !on) return;
   patchSession({ soundOff: !on });
+  // Kept on the device too: if the phone ends the app in the background, the room comes back as it was set.
+  persist({ roomId: s.roomId, title: s.title, soundOff: !on });
 }
 
 // --- Leave dialog, mini card ---------------------------------------------------------------------------
@@ -347,7 +350,7 @@ export function onAppState(next: 'active' | 'background') {
   if (next === 'background') {
     patchSession({ appState: 'background', audioSuspended: !engine.capabilities.backgroundAudio });
     // The OS may end the process while in the background: keep the room on disk for a safe reconnect.
-    persist({ roomId: s.roomId, title: s.title });
+    persist({ roomId: s.roomId, title: s.title, soundOff: s.soundOff });
     return;
   }
   const wasSuspended = s.audioSuspended;

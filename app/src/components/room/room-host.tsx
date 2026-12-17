@@ -30,7 +30,7 @@ export function RoomHost() {
     setPersist(saveRoom);
     let cancelled = false;
     loadSavedRoom().then((saved) => {
-      if (!cancelled && saved && !getSession().session) setRecovery({ roomId: saved.roomId, title: saved.title });
+      if (!cancelled && saved && !getSession().session) setRecovery({ roomId: saved.roomId, title: saved.title, soundOff: saved.soundOff });
     });
     return () => {
       cancelled = true;

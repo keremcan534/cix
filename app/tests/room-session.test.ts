@@ -104,7 +104,7 @@ describe('Odadan çıkış', () => {
     endRoom('left');
     assert.deepEqual([stats().publishing, stats().disconnects, stats().concurrent], [false, 1, 0]);
     assert.equal(getSession().session, null);
-    assert.deepEqual(saved, [{ roomId: 'r1', title: 'Gece Sohbeti' }, null]);
+    assert.deepEqual(saved, [{ roomId: 'r1', title: 'Gece Sohbeti', soundOff: false }, null]);
   });
 
   test('sunucunun sonlandırması: oturum "bitti" olarak kalır ve nedeni gösterilir; kapatınca temizlenir', () => {
@@ -180,7 +180,21 @@ describe('Bitiş nedenleri ve mini görünüm', () => {
     setPersist((x) => saved.push(x));
     talking();
     onAppState('background');
-    assert.deepEqual(saved, [{ roomId: 'r1', title: 'Gece Sohbeti' }, { roomId: 'r1', title: 'Gece Sohbeti' }]);
+    assert.deepEqual(saved, [{ roomId: 'r1', title: 'Gece Sohbeti', soundOff: false }, { roomId: 'r1', title: 'Gece Sohbeti', soundOff: false }]);
+  });
+  test('"Oda sesi" kapalı diske yazılır; telefon uygulamayı kapatıp oda geri açılınca kapalı gelir', () => {
+    const saved: unknown[] = [];
+    setPersist((x) => saved.push(x));
+    talking();
+    setRoomSound(false);
+    onAppState('background');
+    assert.deepEqual(saved.at(-1), { roomId: 'r1', title: 'Gece Sohbeti', soundOff: true });
+    resetSession();
+    openRoom('r1', { ...info, recovered: true, soundOff: true });
+    assert.equal(s()?.soundOff, true, 'kapalı kalır');
+    resetSession();
+    openRoom('r1', { ...info, soundOff: true });
+    assert.equal(s()?.soundOff, false, 'yeni girişte oda sesi açık');
   });
 });
 
