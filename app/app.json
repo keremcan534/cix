@@ -12,6 +12,7 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.similarclub.app",
+      "appleTeamId": "7QWR5YB8YQ",
       "buildNumber": "1",
       "usesAppleSignIn": true,
       "infoPlist": {
