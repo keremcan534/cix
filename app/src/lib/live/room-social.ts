@@ -13,9 +13,11 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 
 import type { Room } from '@/data/mock';
 import * as api from '@/lib/api';
-import { liveMode, myServerId, rememberUser, roomOf, toLocal } from '@/lib/live';
+import { liveMode, myServerId, refreshServerRoom, rememberUser, roomOf, toLocal } from '@/lib/live';
 import { onServerInvite, onServerPoll } from '@/lib/live/room-bus';
 import { everyWhileActive } from '@/lib/live/while-active';
+import { parseManaged } from '@/lib/managed-rooms';
+import type { StaffRoom } from '@/lib/room-follow';
 import { livePoll, localInvite, roomInviteNotices, type LivePoll } from '@/lib/room-social';
 import { setServerInvites } from '@/lib/room-presence';
 import type { Notice } from '@/store';
@@ -166,6 +168,41 @@ const joined = focusStore(() => api.joinedRooms().then((rooms) => rooms.filter((
 export const useUpcomingEvents = upcoming.useList;
 /** Odalarım › Katıl: the open rooms I'm a member or an admin of (null until read). */
 export const useJoinedRooms: () => Room[] | null = joined.useList;
+const managed = focusStore(() =>
+  api.managedRooms().then((raw) => {
+    const rows = new Map<string, api.ServerRoom>();
+    const all = raw && typeof raw === 'object' ? (raw as { rooms?: unknown }).rooms : null;
+    if (Array.isArray(all)) all.forEach((r) => r && typeof r === 'object' && typeof r.id === 'string' && rows.set(r.id, r as api.ServerRoom));
+    return parseManaged(raw).flatMap((m): StaffRoom[] => {
+      try {
+        const r = rows.get(m.id);
+        return r ? [{ room: roomOf(r), mine: m.mine, paused: m.paused, canOpen: m.canOpen, why: m.why }] : [];
+      } catch {
+        return [];
+      }
+    });
+  }),
+);
+/** Odalarım › Katıl: the rooms I'm staff of, resting ones too (null until read); read again after I opened one. */
+export const useManagedRooms: () => StaffRoom[] | null = managed.useList;
+const opening = new Set<string>();
+/**
+ * One tap on a resting room I'm staff of (Odalarım › Katıl): opens it as its owner's room (POST /api/rooms/open) and
+ * reads it, so its screen has it. False: a tap on it is already on its way (go nowhere twice). Throws the server's
+ * refusal.
+ */
+export async function openStaffRoom(id: string): Promise<boolean> {
+  if (opening.has(id)) return false;
+  opening.add(id);
+  try {
+    await api.openManagedRoom(id);
+    await refreshServerRoom(id).catch(() => {});
+    return true;
+  } finally {
+    opening.delete(id);
+    void managed.refresh();
+  }
+}
 
 // --- Room invites from accounts I follow ----------------------------------------------------------------------
 const seenKey = (me: string) => `canli:oda-davet-son:${me}`;

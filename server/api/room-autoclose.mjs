@@ -88,17 +88,22 @@ export async function sweepStaff() {
     return 0;
   }
   // The rooms whose owner or one of whose admins is in the voice room.
-  const staffed = (
+  const present = (
     await db.query(
-      `SELECT DISTINCT r.id FROM unnest($1::uuid[], $2::text[]) h(room, identity) JOIN rooms r ON r.id = h.room
-        WHERE h.identity = r.owner::text OR EXISTS (SELECT 1 FROM room_admins a WHERE a.room_id = r.id AND a.user_id::text = h.identity)`,
+      `SELECT r.id, bool_or(h.identity = r.owner::text) AS owner FROM unnest($1::uuid[], $2::text[]) h(room, identity) JOIN rooms r ON r.id = h.room
+        WHERE h.identity = r.owner::text OR EXISTS (SELECT 1 FROM room_admins a WHERE a.room_id = r.id AND a.user_id::text = h.identity)
+        GROUP BY r.id`,
       [seen.here.map((x) => x[0]), seen.here.map((x) => x[1])],
     )
-  ).rows.map((x) => x.id);
+  ).rows;
+  const staffed = present.map((x) => x.id);
+  // A resting room opens again for its owner; for an admin only while Canlı ayarlar › room_admin_open lets admins
+  // open it (rooms.mjs openRefusal, owners 17 Dec 2026).
+  const opens = live().roomAdminOpen ? staffed : present.filter((x) => x.owner).map((x) => x.id);
   // Staff here, or not known: the count stops (it starts again from the next look that knows).
   const stop = [...staffed, ...seen.unknown];
   await setRooms('no_staff_since = NULL', 'no_staff_since IS NOT NULL AND id = ANY($1::uuid[])', [stop]);
-  await setRooms('paused_at = NULL', 'paused_at IS NOT NULL AND closed_at IS NULL AND id = ANY($1::uuid[])', [staffed]);
+  await setRooms('paused_at = NULL', 'paused_at IS NOT NULL AND closed_at IS NULL AND id = ANY($1::uuid[])', [opens]);
   await setRooms('no_staff_since = now()', 'no_staff_since IS NULL AND closed_at IS NULL AND paused_at IS NULL AND NOT (id = ANY($1::uuid[]))', [stop]);
   const due = await db.query(
     // Never a room this very look found staffed or couldn't read, even if its count changed meanwhile.

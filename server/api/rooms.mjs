@@ -6,6 +6,8 @@
 //   GET  /api/rooms                                                         → { rooms }   (open, fullest first; with room-social.mjs badges)
 //   GET  /api/room?id=                                                      → { room }
 //   POST /api/rooms/close  { id }                                           → { closed }
+//   GET  /api/rooms/managed                                                 → { rooms, adminOpen } (rooms I'm an admin of)
+//   POST /api/rooms/open   { room }                                         → { opened, room } (owner or admin opens a resting room)
 //   POST /api/rooms/update { id, title?, announcement?, password?, micCount?, layoutId?, micQueue?, coverId?, theme?, giftEffects? } → { room }
 //                          (title, bulletin: owner or Süper Yönetici; password (null = no lock): owner; mic count,
 //                          layout and the mic queue on/off: owner or any room admin; the room's phones see it at once)
@@ -169,6 +171,40 @@ export async function roomRow(id) {
   return r.rows[0];
 }
 const isAdmin = async (roomId, uid) => (await db.query('SELECT 1 FROM room_admins WHERE room_id = $1 AND user_id = $2', [roomId, uid])).rowCount > 0;
+/**
+ * Why `uid` (the owner or one of the room's admins) can't open the room now that it rests for lack of staff
+ * (room-autoclose.mjs), as [status, Turkish sentence], or null. Owners, 17 Dec 2026: an admin opens it while the owner
+ * is away (Canlı ayarlar › Odalar room_admin_open, on by default); it opens as the owner's room. Never: a room its owner
+ * or staff closed for good (closed_at), the room of an owner whose account is deleted or suspended (account_ban), for
+ * someone kicked from it or blocked with its owner.
+ */
+async function openRefusal(room, uid) {
+  if (room.closed_at) return [410, 'Bu oda kapatıldı; yeniden açılamaz'];
+  const owner = room.owner === uid;
+  if (!owner && !(await isAdmin(room.id, uid))) return [403, 'Odayı yalnızca oda sahibi ve yöneticileri açabilir'];
+  if (owner) return null;
+  if (!live().roomAdminOpen) return [403, 'Kapanan odayı şu an yalnızca oda sahibi açabilir'];
+  const o = await db.query(
+    `SELECT u.deleted_at IS NOT NULL OR EXISTS (SELECT 1 FROM user_sanctions s WHERE s.user_id = u.id AND s.sanction_type = 'account_ban' AND ${LIVE_SANCTION}) AS out
+       FROM users u WHERE u.id = $1`,
+    [room.owner],
+  );
+  if (!o.rowCount || o.rows[0].out) return [403, 'Oda sahibinin hesabı askıda; oda şu an açılamaz'];
+  if ((await db.query('SELECT 1 FROM room_bans WHERE room_id = $1 AND user_id = $2 AND (until IS NULL OR until > now())', [room.id, uid])).rowCount) return [403, 'Bu odaya giremezsin'];
+  if (await blockedBetween(room.owner, uid)) return [403, 'Bu odaya giremezsin'];
+  return null;
+}
+/**
+ * Opens a resting room for its owner or admin `uid` (openRefusal said yes). Two admins at once: one opens it, the
+ * other finds it open; the one that opened it is audited ('room_open', with who: owner or admin). True when it opened.
+ */
+async function openResting(room, uid) {
+  const r = await db.query('UPDATE rooms SET paused_at = NULL, no_staff_since = NULL WHERE id = $1 AND paused_at IS NOT NULL AND closed_at IS NULL RETURNING id', [room.id]);
+  if (!r.rowCount) return false;
+  const owner = room.owner === uid;
+  await audit(db, { actor: uid, role: owner ? 'room_owner' : 'room_admin', action: 'room_open', target: owner ? null : room.owner, detail: { room: room.id, by: owner ? 'owner' : 'admin' } });
+  return true;
+}
 /** Owner 3, Süper Yönetici 2, Yönetici 1, anyone else 0. */
 const OWNER = 3;
 const SUPER = 2;
@@ -486,7 +522,10 @@ export async function voiceAccess(name, u, password) {
   const staff = room.owner === u.id || (await isAdmin(room.id, u.id));
   if (room.paused_at) {
     if (!staff) throw new HttpError(410, 'Oda şu an kapalı: yetkilisi gelince açılır');
-    await db.query('UPDATE rooms SET paused_at = NULL, no_staff_since = NULL WHERE id = $1', [room.id]);
+    // The owner always; an admin as POST /api/rooms/open allows it (older apps open it just by coming in).
+    const no = await openRefusal(room, u.id);
+    if (no) throw new HttpError(no[0] === 410 ? 410 : 403, no[1]);
+    await openResting(room, u.id);
   }
   const member = !staff && (await db.query("SELECT 1 FROM room_members WHERE room_id = $1 AND user_id = $2 AND status = 'member'", [room.id, u.id])).rowCount > 0;
   // A private room (Özel oda): its staff and members come in; anyone else only with its password, if it has one.
@@ -768,6 +807,46 @@ export const roomRoutes = {
     // Everyone still in the call leaves now, not when their token runs out.
     await deleteVoiceRoom(liveKitName(room.id));
     return { closed: true };
+  },
+
+  /**
+   * "Yönetici olduğum odalar" (owners, 17 Dec 2026): the open or resting rooms I'm a Yönetici or Süper Yönetici of,
+   * whose owner's account is there; each with my rank and whether I can open it now (`canOpen`, else `why`). A
+   * resting room (`paused`) opens with POST /api/rooms/open. `adminOpen`: the Canlı ayar is on.
+   */
+  async 'GET /api/rooms/managed'(req) {
+    const me = await auth(req);
+    const r = await db.query(
+      `${SELECT} WHERE r.id IN (SELECT room_id FROM room_admins WHERE user_id = $1) AND r.closed_at IS NULL AND u.deleted_at IS NULL
+         ORDER BY r.paused_at IS NOT NULL, r.created_at DESC LIMIT 50`,
+      [me.id],
+    );
+    const ranks = new Map((await db.query('SELECT room_id, super FROM room_admins WHERE user_id = $1', [me.id])).rows.map((x) => [x.room_id, x.super]));
+    const rows = r.rows.map((x) => ({ ...x, my_super: ranks.get(x.id) === true }));
+    const listed = await withVoiceCounts(rows);
+    const rooms = [];
+    for (const x of listed) {
+      const no = x.paused_at ? await openRefusal(x, me.id) : null;
+      rooms.push({ ...out(x), mine: x.my_super ? 'super' : 'admin', canOpen: !!x.paused_at && !no, ...(no ? { why: no[1] } : {}) });
+    }
+    return { rooms, adminOpen: !!live().roomAdminOpen };
+  },
+
+  /**
+   * The owner or an admin opens a room resting for lack of staff (room-autoclose.mjs): it is live again as the owner's
+   * room (its name, cover, rules and level), the opener goes in with a voice token next. Nobody stays: it rests again
+   * after Canlı ayarlar' minutes, as before. Already open: `opened` false, nothing changes. Refusals: openRefusal.
+   */
+  async 'POST /api/rooms/open'(req) {
+    const me = await auth(req);
+    const b = await readJson(req);
+    limit(`roomopen:${me.id}`, 20, 'Çok sık denedin, biraz bekle');
+    const room = await roomRow(b.room);
+    const no = await openRefusal(room, me.id);
+    if (no) throw new HttpError(no[0], no[1]);
+    const opened = room.paused_at ? await openResting(room, me.id) : false;
+    const [fresh] = await withVoiceCounts([await roomRow(room.id)]);
+    return { opened, room: out(fresh) };
   },
 
   /**

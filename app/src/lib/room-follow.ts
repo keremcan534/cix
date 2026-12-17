@@ -34,23 +34,38 @@ export const toggledFollow = (now: RoomFollow): RoomFollow => ({ following: !now
 export const demoFollowers = (room: Pick<Room, 'id' | 'listeners'>) => Math.round(room.listeners * 2.4) + ((Number(room.id.replace(/\D/g, '')) || 0) % 7) * 3;
 
 // --- Odalarım › Katıl ------------------------------------------------------------------------------------------
-export type MyRoomRow = { room: Room; member: boolean; followed: boolean; closed: boolean };
+/**
+ * `staff`: I'm its Süper Yönetici or Yönetici (owners, 17 Dec 2026: such a room is always listed, also while it rests
+ * with nobody in it, and one tap opens it and goes in). `canOpen` / `why`: a resting staff room I can open, or the
+ * server's reason I can't.
+ */
+export type MyRoomRow = { room: Room; member: boolean; followed: boolean; closed: boolean; staff?: 'super' | 'admin'; canOpen?: boolean; why?: string | null };
+/** A room I'm staff of, as lib/live/room-social useManagedRooms reads it. */
+export type StaffRoom = { room: Room; mine: 'super' | 'admin'; paused: boolean; canOpen: boolean; why: string | null };
 /**
  * The rooms I'm a member (or an admin) of and the rooms I follow as one list, each once: the open rooms first,
- * fullest first, then the closed ones in the order given (only a followed room is ever listed closed).
+ * fullest first, then the closed ones: my resting staff rooms, then the followed ones in the order given.
  */
-export function myRoomRows(joined: readonly Room[], followed: readonly { room: Room; closed: boolean }[]): MyRoomRow[] {
+export function myRoomRows(joined: readonly Room[], followed: readonly { room: Room; closed: boolean }[], staff: readonly StaffRoom[] = []): MyRoomRow[] {
   const rows = new Map<string, MyRoomRow>();
   joined.forEach((room) => rows.set(room.id, { room, member: true, followed: false, closed: false }));
+  staff.forEach((s) => rows.set(s.room.id, { room: s.room, member: true, followed: false, closed: s.paused, staff: s.mine, canOpen: s.paused && s.canOpen, why: s.paused ? s.why : null }));
   followed.forEach(({ room, closed }) => {
     const had = rows.get(room.id);
     rows.set(room.id, had ? { ...had, followed: true } : { room, member: false, followed: true, closed });
   });
   const list = [...rows.values()];
-  return [...list.filter((r) => !r.closed).sort((a, b) => b.room.listeners - a.room.listeners), ...list.filter((r) => r.closed)];
+  return [
+    ...list.filter((r) => !r.closed).sort((a, b) => b.room.listeners - a.room.listeners),
+    ...list.filter((r) => r.closed && r.staff),
+    ...list.filter((r) => r.closed && !r.staff),
+  ];
 }
 /** The small mark on a row of that list: why the room is on it (that it is closed shows on its cover). */
-export const myRoomMark = (r: Pick<MyRoomRow, 'member' | 'followed'>) => (r.member && r.followed ? 'Üye · Takipte' : r.member ? 'Üye' : 'Takipte');
+export const myRoomMark = (r: Pick<MyRoomRow, 'member' | 'followed' | 'staff'>) => {
+  const why = r.staff === 'super' ? 'Süper Yönetici' : r.staff ? 'Yönetici' : r.member ? 'Üye' : 'Takipte';
+  return r.followed && why !== 'Takipte' ? `${why} · Takipte` : why;
+};
 
 // --- Membership ------------------------------------------------------------------------------------------------
 /** 'staff': a Yönetici or Süper Yönetici, a member of the room as its staff (nothing to join or leave). */

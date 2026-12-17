@@ -1432,6 +1432,11 @@ export const closeRoomPoll = (id: number) => call<{ poll: ServerPoll }>('POST', 
 export type UpcomingEvent = { id: number; title: string; when: string; type: string; room: { id: string; title: string }; attendees: number; going: boolean; createdAt: string };
 export const upcomingEvents = () => call<{ events: UpcomingEvent[] }>('GET', '/api/rooms/events/upcoming').then((r) => r.events);
 export const joinedRooms = () => call<{ rooms: ServerRoom[] }>('GET', '/api/rooms/joined').then((r) => r.rooms);
+/** Yönetici olduğum odalar: the rooms I'm staff of, raw (lib/managed-rooms parseManaged reads it). */
+export const managedRooms = () => call<unknown>('GET', '/api/rooms/managed');
+/** Opens a room I'm staff of while it rests (its owner away): it opens as the owner's room. `opened`: false when it
+ *  was already open (another admin was quicker), which is fine too. */
+export const openManagedRoom = (room: string) => call<{ opened: boolean; room: ServerRoom }>('POST', '/api/rooms/open', { room });
 /** `waitMs`: how long until the room's account may invite its followers again (0: now). */
 export type FollowerInviteInfo = { count: number; lastAt: string | null; waitMs: number };
 export const followerInviteInfo = (room: string) => call<FollowerInviteInfo>('GET', `/api/rooms/invite-followers?room=${encodeURIComponent(room)}`);
@@ -1735,7 +1740,7 @@ export type LiveKey =
   | RoomKey
   | EventKey;
 /** Odalar (server/api/live-registry.mjs, "Odalar"): when a room without its staff closes, and the Patron koltuğu's coins and minutes. */
-export type RoomKey = 'room_open_min_wealth' | 'room_staff_away_minutes' | 'boss_seat_coins' | 'room_owner_bonus_pct' | 'boss_seat_minutes' | 'dj_live_kbps' | 'room_video_on' | 'dj_live_per_room';
+export type RoomKey = 'room_open_min_wealth' | 'room_staff_away_minutes' | 'room_admin_open' | 'boss_seat_coins' | 'room_owner_bonus_pct' | 'boss_seat_minutes' | 'dj_live_kbps' | 'room_video_on' | 'dj_live_per_room';
 /** Etkinlik Merkezi (server/api/live-registry.mjs, "Etkinlikler"): who may apply, how far ahead, how long and big, the grace, strikes. */
 export type EventKey =
   | 'event_min_room_level'
