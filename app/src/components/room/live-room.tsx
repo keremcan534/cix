@@ -212,7 +212,7 @@ import { stickerIdOf, stickerToken } from '@/lib/stickers';
 import { hasRankEmoji, isRankEmojiId } from '@/lib/rank-emoji-core';
 import { sendRankEmoji } from '@/lib/live/rank-emoji';
 import { useApp, type MyRoom } from '@/store';
-import { rankOfServer, useMyFrame, useMyRankMicFx, useMyRankLook } from '@/components/rank/use-rank-look';
+import { rankOfServer, useMyFrame, useMyRankMicFx, useMyRankLook, useMyRankWave } from '@/components/rank/use-rank-look';
 import { playEntryMusic } from '@/components/rank/entry-music';
 import { refreshRank, useMyRank } from '@/lib/live/rank';
 import { similarity } from '@/lib/similarity';
@@ -366,6 +366,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const reporting = useReport();
   const myFrame = useMyFrame();
   const myRankMicFx = useMyRankMicFx();
+  const myRankWave = useMyRankWave();
   const { coins, spendCoins, spendBlock, addCoins, receiveDiamonds, bump, vipLevel, svipLevel, nobleTier, blocked, settings, setSetting, equipped, myRoom, updateMyRoom, addRoomXp, agencyId, createTicket, visitRoom, addFanPoints, following, notify, familyId, ownedAgency, conversations, sendMessage, followerInvites, markFollowerInvite } = app;
 
   const base = isOwn ? null : roomById(id);
@@ -4187,7 +4188,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         userId={uid}
         rank={uid ? rankLookFor(uid) : null}
         gender={uid === 'me' ? (app.me.showGender === false ? null : (app.me.gender ?? null)) : uid ? lookFor(uid)?.gender : undefined}
-        wave={uid === 'me' ? (equipped.wave ?? micWave(app.micFx ?? myRankMicFx)) : uid ? (lookFor(uid)?.wave ?? micWave(lookFor(uid)?.micfx)) : undefined}
+        wave={uid === 'me' ? (equipped.wave ?? micWave(app.micFx ?? myRankMicFx) ?? myRankWave) : uid ? (lookFor(uid)?.wave ?? micWave(lookFor(uid)?.micfx)) : undefined}
         host={host}
         // Someone else on the crowned mic: no crown or gold frame on them (components/room/parts Seat).
         crown={host && (!uid || uid === hostId)}

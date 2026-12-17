@@ -93,7 +93,9 @@ describe('Kademe eşyaları', () => {
   test('mikrofon efekti ve giriş efekti de bağlanır; yanlış tür, yetkisiz ve geçersiz istek reddedilir; denetime yazılır', async () => {
     const v = await signUp('Efekt Bakan');
     const { choices } = await view();
-    const mic = choices.find((c) => c.kind === 'micfx');
+    // A Mağaza mic effect (the list has the voice waves too, as mic effects: kindName Ses dalgası).
+    const mic = choices.find((c) => c.kind === 'micfx' && c.kindName === 'Mikrofon efekti');
+    const wave = choices.find((c) => c.kind === 'micfx' && c.kindName === 'Ses dalgası');
     const entry = choices.find((c) => c.kind === 'entry');
     const frame = choices.find((c) => c.kind === 'frame');
     assert.ok(mic && entry, 'mağazada mikrofon ve giriş efekti var');
@@ -103,6 +105,13 @@ describe('Kademe eşyaları', () => {
     const l = await lookOf(v, duk);
     assert.deepEqual([l.micfx, l.entry, l.rank.entry], [mic.sku, entry.sku, true]);
     assert.equal(await soon(v, 'RANK_MIC_EFFECT'), false);
+    // A voice wave linked as the mic effect: worn in the wave slot.
+    if (wave) {
+      await ok(link('RANK_MIC_EFFECT', 5, wave.sku), 'dalga');
+      const w = await lookOf(v, duk);
+      assert.deepEqual([w.wave, w.micfx], [wave.sku, null]);
+      await ok(link('RANK_MIC_EFFECT', 5, mic.sku), 'mikrofon');
+    }
 
     assert.equal((await link('RANK_MIC_EFFECT', 5, frame.sku))[0], 400, 'çerçeve mikrofon efekti olamaz');
     assert.equal((await link('RANK_BADGE', 1, frame.sku))[0], 400, 'rozete eşya bağlanmaz');

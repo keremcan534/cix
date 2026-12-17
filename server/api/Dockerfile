@@ -16,6 +16,8 @@ COPY art ./art
 COPY vip-set ./vip-set
 # Hareketli halkalar: the 30 moving voice waves added at start (anim-waves.mjs).
 COPY anim-waves ./anim-waves
+# Rütbe mikrofon efektleri: the five tiers' moving waves (rank-waves.mjs).
+COPY rank-waves ./rank-waves
 COPY tools ./tools
 # Oyun masası (tables.mjs): the games' rules.
 COPY tables ./tables

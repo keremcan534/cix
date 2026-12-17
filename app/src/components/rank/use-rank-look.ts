@@ -53,3 +53,13 @@ export function useMyRankMicFx(): string | null {
   if (!liveMode()) return `mf-rutbe-${rank.tier}`;
   return lookOf(myServerId())?.micfx ?? null;
 }
+
+/**
+ * The moving voice wave my Rütbe puts on me as its mic effect (server rank-waves.mjs: Şövalye Yemini … Dük Görkemi, in the
+ * look's wave slot where I wear no wave or mic effect of my own), as others see it; none in the demo.
+ */
+export function useMyRankWave(): string | null {
+  const rank = useMyRankLook();
+  if (!rank || !liveMode()) return null;
+  return lookOf(myServerId())?.wave ?? null;
+}

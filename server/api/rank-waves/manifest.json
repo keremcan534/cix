@@ -1,0 +1,7 @@
+[
+  { "file": "r1-sovalye.webp", "tier": 1, "name": "Şövalye Yemini", "color": "#CBD5E1", "spin": 2 },
+  { "file": "r2-vikont.webp", "tier": 2, "name": "Vikont Defnesi", "color": "#E8A08C", "spin": 3 },
+  { "file": "r3-kont.webp", "tier": 3, "name": "Kont Kanadı", "color": "#60A5FA", "spin": 3 },
+  { "file": "r4-markiz.webp", "tier": 4, "name": "Markiz Gülü", "color": "#FF5FA2", "spin": 3 },
+  { "file": "r5-duk.webp", "tier": 5, "name": "Dük Görkemi", "color": "#F6BD60", "spin": 4 }
+]

@@ -86,6 +86,7 @@ import { ownerShopMoves, ownerShopWaves, refreshShopItems, sendShopFx, shopRoute
 import { refreshRoomBgs, roomBgRoutes, startRoomBgs, stopRoomBgs } from './room-bgs.mjs';
 import { addVipSet } from './vip-set.mjs';
 import { addAnimWaves } from './anim-waves.mjs';
+import { addRankWaves } from './rank-waves.mjs';
 import { addRankGifts } from './rank-gift-seed.mjs';
 import { guardRoutes, startGuardSweep, stopGuardSweep } from './guards.mjs';
 import { FX_PATH, sendFx } from './fx.mjs';
@@ -849,6 +850,8 @@ ownerShopWaves().catch((e) => console.error('shop owner waves', String(e?.messag
 addVipSet().catch((e) => console.error('vip set', String(e?.message ?? e).slice(0, 200)));
 // Hareketli halkalar: the owners' 30 moving voice waves, added once at 2000 coins (anim-waves.mjs).
 addAnimWaves().catch((e) => console.error('anim waves', String(e?.message ?? e).slice(0, 200)));
+// Rütbe mikrofon efektleri: the five tiers' own moving waves, added and linked to their tiers once (rank-waves.mjs).
+addRankWaves().catch((e) => console.error('rank waves', String(e?.message ?? e).slice(0, 200)));
 // Rütbe Hediyeleri: the team's ten, added once and off until staff put them on the shelf (rank-gift-seed.mjs).
 addRankGifts().catch((e) => console.error('rank gifts', String(e?.message ?? e).slice(0, 200)));
 startMarkKinds();
