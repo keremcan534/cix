@@ -25,12 +25,11 @@ Needs Python 3 with Pillow (WebP), numpy and scipy, and ffmpeg for the preview v
    stays (an ornament the artist hung over the edge). Anything else is cleared, with a soft edge:
    a spark, a bolt, or a beast's head that covered the face for part of the loop. When the moving
    version covers the face most of the time, the painted still picture gives the ring.
-3. **Its own animation is kept, a fake one is not.** A frame that already moves keeps its frames
-   and timing. One that didn't gets a 3 s loop. A "motion" that only turns the whole picture left
-   and right (owners, 17 Dec 2026: "resmi sağa sola eğmek hareketlendirme demek değil") is
-   dropped with `"sway": true`: the painted still gets the light instead. `sallanma.py` lists
-   the candidates (the drawn width changes while the height stays); check them by eye, as
-   flapping wings widen a picture too.
+3. **Its own animation is kept.** A frame that already moves keeps its frames and timing. One
+   that didn't gets a 3 s loop. `"sway": true` drops a motion that only turns the picture left
+   and right (`sallanma.py` lists candidates). On 17 Dec 2026 the owners tried that on 21 frames
+   and chose to keep the old versions of all of them. Use it only when the owners ask for it.
+   A frame the owners want left as it is gets `"keep_old": true`, and its files are never uploaded.
 4. **Light, only on the frame** (owners, 17 Dec 2026). A sweep runs round the ring once a loop,
    on the metal's relief and catching its fine pattern, with a thin bright arc on the ring's
    inner line. Gems and glowing eyes light up in turn, and small sparks come and go. Nothing is
