@@ -66,6 +66,16 @@ describe('compose.yaml', () => {
     const own = docker.indexOf(`chown node:node ${dir}`);
     assert.ok(own > 0 && own < docker.indexOf('USER node'), `${dir}: made and given to node before USER node`);
   });
+
+  it('runs a LiveKit with the app client\'s one-connection join (/rtc/v1, v1.9.10 or newer), the load test the same', () => {
+    // The app's livekit-client 2.23 joins on /rtc/v1 first; v1.9.1 has no such path, so every join failed there, was
+    // checked on /rtc/v1/validate and made again with two connections (17 Dec 2026: room voices ~5 s after going in).
+    const v = /image: livekit\/livekit-server:v(\d+)\.(\d+)\.(\d+)\s*$/m.exec(svc.livekit);
+    assert.ok(v, 'livekit image with a version');
+    const [maj, min, patch] = v.slice(1).map(Number);
+    assert.ok(maj > 1 || min > 9 || (min === 9 && patch >= 10), `livekit v${v.slice(1).join('.')}: /rtc/v1 needs v1.9.10 or newer`);
+    has(read('server/infra/loadtest/build-tools.sh'), new RegExp(`^SERVER=v${v.slice(1).join('\\.')}\\s*$`, 'm'));
+  });
 });
 
 describe('Server workflow', () => {

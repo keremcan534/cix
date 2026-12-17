@@ -18,7 +18,7 @@
 | Şablonlar | `server/infra/`: bu dosyaların git'teki hali ve yeni sunucu kurulumu (`setup.sh`). `compose.yaml`, `Caddyfile` ve `backup.sh` otomatik kurulumla (`server.yml`) git'teki hale getirilir; önceki hali `<dosya>.bak` olarak kalır. `.env` ve `livekit.yaml`'a dokunulmaz. |
 
 ## Servisler (`docker compose`, `/opt/similar`)
-- **livekit** (`livekit/livekit-server:v1.9.1`, host ağı): HTTP 7880 yalnızca Caddy arkasında; RTC TCP 7881, medya UDP 50000–54999, TURN UDP 3478 ve TURN aktarma UDP 55000–60000.
+- **livekit** (`livekit/livekit-server:v1.9.11`, host ağı; v1.9.10 ve sonrası: istemcinin `/rtc/v1` tek bağlantılı girişi, 17 Ara 2026): HTTP 7880 yalnızca Caddy arkasında; RTC TCP 7881, medya UDP 50000–54999, TURN UDP 3478 ve TURN aktarma UDP 55000–60000.
 - **caddy** (`caddy:2.10`): 443'te Let's Encrypt sertifikası, `wss://130-61-230-94.sslip.io` → LiveKit. Web mağazası sitenin adresinde de: `https://similarclub.online/magaza` (GoDaddy'deki PHP vekili `/magaza/…` isteklerini `https://api.similarclub.online`'a iletir; alıcı adresi yalnız o sunucudan kabul edilir, `trusted_proxies`; [`WEB_MAGAZA.md`](WEB_MAGAZA.md) › Adres).
 - **postgres** (`postgres:17`): yalnızca `127.0.0.1:5432`, dışarıya kapalı.
 - **api** (`server/api`, Node 22 + `pg`, `127.0.0.1:7890`): Caddy `/api/*` ve `/token` yollarını buna yollar. Açılışta `migrations/*.sql` dosyalarını sırayla bir kez uygular (`schema_migrations`). Sırlar yalnızca sunucudaki `.env` içinde.
