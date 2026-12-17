@@ -99,7 +99,7 @@ test('bellek: toplama olmayan yerde (web) hiçbir şey kurulmaz; hata uygulamay�
   assert.equal(tries, 2);
 });
 
-test('bellek: son toplamadan beri JS çalışmadıysa (ekran duruyor) toplanmaz; çalıştıysa toplanır', () => {
+test('bellek: o dakika JS çalışmadıysa (ekran duruyor) toplanmaz; çalıştıysa toplanır', () => {
   let runs = 0;
   let work = 100;
   const p = phone(() => {
@@ -121,6 +121,10 @@ test('bellek: son toplamadan beri JS çalışmadıysa (ekran duruyor) toplanmaz;
   work += 1;
   p.tick();
   p.idle();
+  assert.equal(runs, 1, 'her dakika kendi işine bakar: önceki dakikaların azı birikmez');
+  work += MIN_WORK;
+  p.tick();
+  p.idle();
   assert.equal(runs, 2);
   p.go('background');
   assert.equal(runs, 3, 'arka plana geçişte iş az olsa da toplanır');
@@ -139,4 +143,48 @@ test('bellek: son toplamadan beri JS çalışmadıysa (ekran duruyor) toplanmaz;
   broken.tick();
   assert.doesNotThrow(() => broken.idle());
   assert.equal(runs, 5);
+});
+
+test('bellek: Hermes o dakika kendi tam toplamasını yaptıysa (dolu sesli oda) bizimki yapılmaz', () => {
+  let runs = 0;
+  let work = 0;
+  let full = 3;
+  const p = phone(() => {
+    runs++;
+    work++;
+    full++; // ours counts as a full collection too
+  });
+  startCollector({ ...p.deps, work: () => work, full: () => full });
+  work += 50;
+  full += 2;
+  p.tick();
+  p.idle();
+  assert.equal(runs, 0, 'Hermes kendisi topladı');
+  work += 50;
+  full += 1;
+  p.tick();
+  p.idle();
+  assert.equal(runs, 0);
+  work += 50;
+  p.tick();
+  p.idle();
+  assert.equal(runs, 1, "iş var, Hermes'in kendi tam toplaması yok");
+  work += 50;
+  p.tick();
+  p.idle();
+  assert.equal(runs, 2, "bizim toplamamız Hermes'inki sayılmaz");
+  full += 1;
+  p.go('background');
+  assert.equal(runs, 3, 'arka plana geçişte yine toplanır');
+  const q = phone(() => runs++);
+  startCollector({
+    ...q.deps,
+    work: () => null,
+    full: () => {
+      throw new Error('stats');
+    },
+  });
+  q.tick();
+  assert.doesNotThrow(() => q.idle());
+  assert.equal(runs, 4, 'sayılar bilinmeyen motorda her dakika toplanır');
 });

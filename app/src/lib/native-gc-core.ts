@@ -2,17 +2,18 @@
 //
 // React Native keeps everything it draws twice: a small JS object, which Hermes counts, and a copy in native memory
 // (the "shadow node": props, layout, children), which Hermes doesn't. Every commit (a chat line, a gift, a talking ring,
-// someone joining) replaces copies, and the old ones are freed only when Hermes collects their small JS objects. Hermes
-// collects its older objects when its own heap fills, and a busy room's JS garbage is a few kilobytes a commit, so it
-// hardly ever does: measured on an emulator in a busy room (Dec 2026, docs/DENETIM.md › Bellek), the app went from 234
-// to 454 MB in 12 minutes, while one full collection gave back most of what had grown. Play's numbers for the app
-// (P50 424 MB, crashes out of memory in Fabric and Animated frames) look like the same thing.
+// someone joining) replaces copies, and the old ones are freed only when Hermes collects their small JS objects in a
+// full (old-generation) collection. Hermes starts one when its own heap fills; a room whose JS makes little garbage of
+// its own hardly ever fills it: measured on an emulator in such a room (Dec 2026, docs/DENETIM.md › Bellek), the app
+// went from 234 to 454 MB in 12 minutes, while one full collection gave back most of what had grown. In a busy voice
+// room the voice connection's own JS work fills the heap and Hermes collects by itself; a collection of ours there
+// gave nothing back and only held the JS thread (30 to 150 ms on the emulator).
 //
 // So, while the app is in front, a full collection once every `COLLECT_EVERY_MS`, when the JS thread is idle (not in
-// the middle of a gesture or a transition) and only if the JS engine has worked since the last one (a screen standing
-// still makes no such copies, and a collection holds the JS thread: 50 to 76 ms on the emulator); and one when the
-// app goes to the background, where the phone ends apps that hold the most memory first. Measured the same way with
-// this on: 205 MB on entering, then level at about 311 MB from the sixth minute to the twelfth.
+// the middle of a gesture or a transition), only if the JS engine has worked in that minute (a screen standing still
+// makes no such copies) and Hermes made no full collection of its own in it; and one when the app goes to the
+// background, where the phone ends apps that hold the most memory first. Measured the same way with this on: 205 MB on
+// entering, then level at about 311 MB from the sixth minute to the twelfth.
 
 export const COLLECT_EVERY_MS = 60_000;
 /** How much the engine must have worked since the last collection for the next one (Hermes: young collections). */
@@ -29,40 +30,55 @@ export type CollectorDeps = {
   state: () => string;
   /** Calls `fn` with each new state; returns the stop. */
   onState: (fn: (state: string) => void) => () => void;
-  /** A count that goes up as the JS engine works (Hermes: its young collections); null where unknown: always collect. */
+  /** A count that goes up as the JS engine works (Hermes: its collections); null where unknown: always collect. */
   work?: () => number | null;
+  /** The engine's full collections so far, ours included (Hermes: old-generation ones); null where unknown. */
+  full?: () => number | null;
 };
 
 /** Starts the collections; returns their stop. */
 export function startCollector(d: CollectorDeps): () => void {
   const gc = d.gc;
   if (!gc) return () => {};
-  const work = () => {
+  const read = (f: (() => number | null) | undefined) => {
     try {
-      return d.work?.() ?? null;
+      return f?.() ?? null;
     } catch {
       return null;
     }
   };
+  const work = () => read(d.work);
+  const full = () => read(d.full);
+  // What the engine had done at the last decision (or collection): each minute is judged on its own.
   let workAtLast = work();
+  let fullAtLast = full();
+  const mark = () => {
+    workAtLast = work();
+    fullAtLast = full();
+  };
   const collect = () => {
     try {
       gc();
     } catch {
       // A failed collection is only memory not given back yet.
     }
-    workAtLast = work();
+    mark();
   };
-  const worked = () => {
-    const now = work();
-    return now === null || workAtLast === null || now - workAtLast >= MIN_WORK;
+  const needed = () => {
+    const w = work();
+    const f = full();
+    const worked = w === null || workAtLast === null || w - workAtLast >= MIN_WORK;
+    const collectedItself = f !== null && fullAtLast !== null && f > fullAtLast;
+    return worked && !collectedItself;
   };
   let cancelIdle: (() => void) | null = null;
   const stopEvery = d.every(() => {
     if (cancelIdle || d.state() !== 'active') return;
     cancelIdle = d.idle(() => {
       cancelIdle = null;
-      if (d.state() === 'active' && worked()) collect();
+      if (d.state() !== 'active') return;
+      if (needed()) collect();
+      else mark();
     });
   }, COLLECT_EVERY_MS);
   let last = d.state();

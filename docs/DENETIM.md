@@ -444,23 +444,34 @@ Play'de kullanıcının fark ettiği ANR oranı %1,28 (eşik %0,47; Android 16'd
 ### 17 Aralık 2026: bellek ölçüldü (Play: toplam bellek P50 424 MB, P90 647 MB; yeni AAB gerekir)
 
 Ölçüm bilgisayardaki sanal telefonda (Pixel 6, 4 GB, x86_64), sürüm derlemesiyle, yerel sunucuya karşı yapıldı. Sayılar
-Play'in "toplam bellek" dediği değer (uygulamanın kendi belleği + takas), MB. Nereye gittiği yerel bellek izlemesiyle
-(hangi kütüphane, hangi çağrı) ve Java yığın dökümüyle bulundu; tahmin yok.
+Play'in "toplam bellek" dediği değer (uygulamanın kendi belleği + takas), MB. Gerçek sesli oda için yerelde LiveKit 1.9.1
+(üretimdeki sürüm) ve 28 bot: 8'i mikrofonda konuşuyor (gerçek ses), sohbet ~3,5 sn'de, emoji ~7 sn'de, ücretli hediye
+~6 sn'de bir (her dördüncüsü pahalı), 20 sn'de bir biri çıkıp giriyor. Nereye gittiği yerel bellek izlemesiyle (hangi
+kütüphane, hangi çağrı) ve Java yığın dökümüyle bulundu; tahmin yok.
 
-- **Dolu odada bellek durmadan büyüyordu (en büyüğü).** Kendi odamda sohbet, giren çıkan, hediye ve konuşma halkaları
-  akarken uygulama 12 dakikada 234 → 454 MB'a çıktı ve artmaya devam ediyordu; fotoğraflar ve Java tarafı sabitti,
-  büyüyen hep yerel bellekti. Sebep: React Native ekrana çizdiği her kutunun bir kopyasını yerel bellekte tutar; odada
-  saniyede ~2 kez bir şey değişir ve her değişiklik yeni kopyalar bırakır. Eskiler ancak JS motoru (Hermes) toplama
-  yaptığında silinir; motor yalnız kendi küçük yığınını görür, o dolmadığı için dakikalarca toplamaz. Tek bir tam
-  toplama büyümenin çoğunu geri verdi (React Native'in yerel kısmı 60,6 → 27,3 MB). Play'deki Fabric/animasyon bellek
-  çöküşleri de React Native'in bu katmanında.
-  **Yapılan:** uygulama öndeyken dakikada bir, JS boş kalınca ve son dakikada gerçekten çalıştıysa tam toplama; arka
-  plana geçerken bir kez (`lib/native-gc.ts`, `lib/native-gc-core.ts`). Toplama JS'i emülatörde 32–76 ms tutuyor; yavaş
-  telefonda daha uzun olabilir, o an bir dokunuş ya da sohbet satırı kısa gecikebilir (animasyonlar etkilenmez). Duran
-  ekranda hiç çalışmıyor.
+- **Odada büyüyen, React Native'in çizdiklerinin yerel kopyaları.** React Native ekrana çizdiği her kutunun bir kopyasını
+  yerel bellekte tutar; odada bir şey değiştikçe (sohbet satırı, hediye, konuşma halkası, giren çıkan) yeni kopyalar
+  yapılır, eskiler ancak JS motoru (Hermes) tam toplama yaptığında silinir. Motor yalnız kendi yığınını görür:
+  - **Sesli odada** sesin kendi JS işi yığını doldurduğu için Hermes 30–60 sn'de bir kendisi topluyor (12 dakikada 18
+    kez). Yine de kopyalar hızlı birikiyor: 9. dakikada tek bir tam toplama 41 MB kopya geri verdi. Bellek ~4. dakikadan
+    sonra 350–390 bandında kalıyor; büyümeye devam etmiyor, ama girişteki 230'a da dönmüyor.
+  - **Sesi olmayan ama çizimi yoğun odada** (demo oda) Hermes hiç toplamıyor: 12 dakikada 234 → 454 MB, artmaya devam
+    ediyordu; tek bir tam toplama React Native'in yerel kısmını 60,6 → 27,3 MB'a indirdi.
+  Play'deki Fabric/animasyon bellek çöküşleri de React Native'in bu katmanında.
+  **Yapılan:** uygulama öndeyken dakikada bir, JS boşken, o dakika JS çalıştıysa ve Hermes o dakika kendisi tam
+  toplama yapmadıysa bir tam toplama; arka plana geçerken bir kez (`lib/native-gc.ts`, `lib/native-gc-core.ts`). Sesli
+  odada hiç devreye girmedi (12 dakikada 0); demo odada 9 kez, her biri JS'i 23–59 ms tuttu (yavaş telefonda daha uzun;
+  o an bir dokunuş ya da sohbet satırı kısa gecikebilir, animasyonlar etkilenmez). İlk denenen hâli (her dakika, Hermes
+  toplasa da) sesli odada belleği düşürmeden JS'i 30–150 ms tutuyordu; bu yüzden "Hermes kendisi topladıysa atla"
+  kuralı eklendi.
 - **Odalar listesinde uygulamanın kendi kapakları tam boy açılıyordu.** Kapağı olmayan odalar uygulamadaki deniz
   manzaralarını gösteriyor (900×1600, açılınca her biri 5,5 MB). İnternetten gelen fotoğraflar zaten kutu boyunda
   açılıyordu, bunlar değil: listede yedisi 38 MB tutuyordu. Artık onlar da kutu boyunda (`components/photo.tsx`).
+- **Odadan çıkınca bellek telefona tam dönmüyor (açık).** Dolu sesli odadan çıktıktan 30 sn sonra canlı yerel bellek
+  161 MB'a iniyor, Android'in saydığı ise 288 MB'ta kalıyor (izleme açıkken ölçüldü): boşalan sayfalar bellek ayırıcıda
+  bekliyor. Odadan çıkışta onları geri vermek yerel (Kotlin/C++) bir değişiklik ister; ayrı iş.
+- **Sesli odanın asıl çaresi (açık):** odanın saniyede kaç kez yeniden çizildiğini azaltmak (konuşma halkaları, sohbet
+  satırları, hediye şeridi); kopyaları azaltan tek şey bu. Dakikalık toplama sesli odada bandı aşağı çekmiyor.
 
 | Akış (canlı derleme, yerel sunucu) | Önce | Sonra |
 | --- | ---: | ---: |
@@ -474,19 +485,34 @@ Play'in "toplam bellek" dediği değer (uygulamanın kendi belleği + takas), MB
 | Profil | 250 | 240 |
 | Aile sohbeti (99+ mesaj) | 272 | 278 |
 | Ana sayfaya dönüş, 1 dk sonra | 268 | 258 |
-| **Dolu oda (demo derleme), giriş** | 234 | 205 |
-| **Dolu oda, 6. dakika** | 326 | 311 |
-| **Dolu oda, 12. dakika** | **454** | **311** |
 
-Odalar listesinde fotoğrafların tuttuğu bellek 57 → 41 MB. Dolu odada "sonra" 6. dakikadan 12. dakikaya 311 civarında
-sabit kaldı. Aynı akış iki kez koşunca ±10 MB oynuyor (aile sohbetindeki +6 bu kadar). Odaya 16 kez girip çıkınca
-bellek ~250'de sabitlendi: odadan çıkınca geri verilmeyen bir sızıntı bulunmadı; arkada kalan ekranlar, animasyon
-düğümleri ve sohbet listeleri de büyümüyor (sohbet ve hediye listeleri zaten sınırlı).
+| Dolu sesli oda (LiveKit, 28 bot) | Önce | Sonra |
+| --- | ---: | ---: |
+| Giriş | 232 | 225 |
+| 3. dakika | 349 | 351 |
+| 6. dakika | 349 | 391 |
+| 9. dakika | 364 | 363 |
+| 12. dakika | 388 | 485 |
+| 4.–12. dakika arası en düşük / en yüksek | 349 / 388 | 347 / 485 |
+| 3 kez çıkıp girdikten sonra, çıkış +30 sn | 330 | 333 |
 
-**Ölçülemeyenler:** gerçek sesli oda (LiveKit sunucusu ve WebRTC) bu bilgisayarda kurulu değil; sesin kendi belleği
-ölçülmedi, yerine demo oda kullanıldı. Demo odada hediye videoları yok; hediye videosu, Lottie ve Skia efektleri ayrıca
-ölçülmedi. Emülatörün grafik sürücüsü ~13 MB fazladan tutuyor (telefonda yok). Kalan büyük resimler (rütbe
-çerçevelerinin kare sayfaları 5 × 9,8 MB, açılış resmi 7,9 MB) yalnız göründüklerinde yükleniyor; ölçümde öne çıkmadılar.
+| Dolu demo oda (sessiz, çizim yoğun) | Önce | Sonra |
+| --- | ---: | ---: |
+| Giriş | 234 | 200 |
+| 6. dakika | 326 | 265 |
+| 12. dakika | **454** | **326** |
+
+Odalar listesinde fotoğrafların tuttuğu bellek 57 → 41 MB. Sesli odada okumalar dakikadan dakikaya ±40 MB oynuyor
+(toplamadan hemen önce mi sonra mı okunduğuna göre); iki sürüm aynı bantta, bu PR sesli odayı düşürmüyor. Aynı sessiz
+akış iki kez koşunca ±10 MB oynuyor (aile sohbetindeki +6 bu kadar). Odaya defalarca girip çıkınca her girişte bellek
+eklenmiyor (sesli odada 3 tur, sessiz odada 16 tur): odaya bağlı bir sızıntı bulunmadı; arkada kalan ekranlar, animasyon
+düğümleri ve sohbet listeleri de büyümüyor (sohbet ve hediye listeleri zaten sınırlı). Ses bağlantısının kendisi (WebRTC)
+8 konuşanla ~3,5 MB.
+
+**Ölçülemeyenler:** hediye videolarının ve Lottie/Skia efektlerinin oynayıp oynamadığı görülemedi (oda penceresi ekran
+görüntüsüne kapalı); botların pahalı hediyeleri bunları tetiklemiş olabilir, ayrıca ölçülmedi. Emülatörün grafik
+sürücüsü 13–50 MB fazladan tutuyor (telefonda yok). Kalan büyük resimler (rütbe çerçevelerinin kare sayfaları
+5 × 9,8 MB, açılış resmi 7,9 MB) yalnız göründüklerinde yükleniyor; ölçümde öne çıkmadılar.
 
 Eski APK'lar etkilenmez (sunucuda değişiklik yok). Değişiklik yalnız JS: yeni AAB ile gider.
 

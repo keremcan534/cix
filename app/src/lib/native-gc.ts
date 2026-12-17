@@ -1,11 +1,11 @@
-// Hermes's full collection at most once a minute while the app is in front and busy, and once on going to the
-// background, so the native copies of what React drew are given back (lib/native-gc-core says why). Started once by
+// Hermes's full collection at most once a minute while the app is in front and busy (and Hermes made none of its own
+// in that minute), and once on going to the background, so the native copies of what React drew are given back (lib/native-gc-core says why). Started once by
 // the root layout.
 import { AppState } from 'react-native';
 
 import { startCollector } from '@/lib/native-gc-core';
 
-declare const HermesInternal: { getInstrumentedStats?: () => Record<string, number | undefined> } | undefined;
+declare const HermesInternal: { getInstrumentedStats?: () => Record<string, unknown> } | undefined;
 
 type IdleHandle = unknown;
 const g = globalThis as unknown as {
@@ -15,6 +15,15 @@ const g = globalThis as unknown as {
 };
 
 let stop: (() => void) | null = null;
+
+// A count from Hermes's stats: at the top (js_numGCs), or among its collector's own (js_gcSpecific: Hades's
+// old-generation collections). null when this engine doesn't give it.
+const stat = (key: string) => {
+  const s = typeof HermesInternal !== 'undefined' ? HermesInternal?.getInstrumentedStats?.() : undefined;
+  const own = s?.js_gcSpecific;
+  const n = s?.[key] ?? (own && typeof own === 'object' ? (own as Record<string, unknown>)[key] : undefined);
+  return typeof n === 'number' ? n : null;
+};
 
 export function startNativeGc(): void {
   if (stop) return;
@@ -34,11 +43,10 @@ export function startNativeGc(): void {
       const t = setTimeout(fn, 0);
       return () => clearTimeout(t);
     },
-    // Hermes counts its young collections: they follow the JS work that also replaces drawn views.
-    work: () => {
-      const n = typeof HermesInternal !== 'undefined' ? HermesInternal?.getInstrumentedStats?.().js_numGCs : undefined;
-      return typeof n === 'number' ? n : null;
-    },
+    // Hermes counts its collections: they follow the JS work that also replaces drawn views.
+    work: () => stat('js_numGCs'),
+    // Hades (the phones' Hermes collector) counts its old-generation collections apart: the ones that free the copies.
+    full: () => stat('js_numOGCollections'),
     state: () => AppState.currentState ?? 'active',
     onState: (fn) => {
       const sub = AppState.addEventListener('change', fn);
