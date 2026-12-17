@@ -319,7 +319,7 @@ export function packageOf(b, { partial = false } = {}) {
   if (need('code', 'Bağlantı kodu')) out.code = typeof b.code === 'string' && CODE.test(b.code) ? b.code : bad('Bağlantı kodu küçük harf, rakam ya da tire olmalı (en çok 32)');
   if (out.code === CUSTOM_CODE) bad(`“${CUSTOM_CODE}” kodu Daha fazla satın al için ayrılmış; başka bir kod seç`);
   if (need('coins', 'Jeton')) out.coins = intIn(b.coins, [1, 100_000_000], 'Jeton');
-  if (has('bonusCoins')) out.bonusCoins = intIn(b.bonusCoins, [0, 100_000_000], 'Ek jeton');
+  if (has('bonusCoins')) out.bonusCoins = intIn(b.bonusCoins, [0, 100_000_000], 'Hediye jeton');
   if (need('priceKurus', 'Fiyat')) out.priceKurus = intIn(b.priceKurus, [100, 100_000_000_000], 'Fiyat (kuruş)');
   if (has('currency')) out.currency = b.currency === 'TRY' ? 'TRY' : bad('Para birimi şimdilik yalnız TRY');
   if (has('active')) out.active = boolOf(b.active, 'Satış');

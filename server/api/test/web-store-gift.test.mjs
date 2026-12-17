@@ -129,6 +129,17 @@ describe('Hediye jetonu: sayfalar', () => {
     assert.match(r, /<dt>Toplam jeton<\/dt><dd>1\.050 jeton<\/dd>/);
     assert.match((await page(`/store/receipt/${o.order.no}?lang=en`, cookie)).text, /Gift coins \(5%\)<\/dt><dd>\+50 coins/);
     assert.match((await page('/store/history', cookie)).text, /<span class="order-gift">\+50 hediye<\/span>/);
+    // In the app: the wallet's history line and the top-up notice say "hediye jeton" too.
+    const id = (await h.sql.query('SELECT id FROM store_orders WHERE order_no = $1', [o.order.no])).rows[0].id;
+    const led = await h.sql.query(`SELECT reason FROM ledger WHERE ref = $1 AND currency = 'coin'`, [`web:${id}`]);
+    assert.deepEqual(led.rows.map((x) => x.reason), ['Jeton satın alma (+50 hediye jeton)']);
+    let note;
+    for (let i = 0; i < 50 && !note; i++) {
+      note = (await h.sql.query(`SELECT body FROM team_notices WHERE category = 'topup' AND ref = $1`, [`topup:web:${id}`])).rows[0];
+      if (!note) await new Promise((r) => setTimeout(r, 100));
+    }
+    assert.match(note?.body ?? '', /Kredi kartıyla aldığın 1\.000 jeton hesabına yüklendi\.\nHediye: \+50 hediye jeton\./);
+    assert.doesNotMatch(note.body, /ek jeton/);
   });
 
   test('Daha fazla satın al: ana sayfa kartında panelin yüzdesi ve hesaplayıcı, ?coins= ile dolu sayfa', async () => {

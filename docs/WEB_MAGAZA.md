@@ -93,7 +93,7 @@ Sahiplerin kararı: paketler 100.000 jetona kadar; üstü için kişi istediği 
 - En az **100.001 jeton**, en çok tek sipariş limitinin (`limits.orderMaxKurus`) aldığı kadar. Tek sipariş limiti
   100.001 jetonun fiyatından (25.300,26 TL) düşükse kart hiç görünmez.
 - **100.000 jetonun üstündeki her alıma hediye jeton**, yüzdesi panelden (varsayılan %5; sahiplerin 17 Aralık kararı
-  %7), aşağı yuvarlanır: %7'de 150.000 jeton → +10.500. Hediye, paketlerin ek jetonu gibi yüklenir; iade ve ters
+  %7), aşağı yuvarlanır: %7'de 150.000 jeton → +10.500. Hediye, paketlerin hediye jetonu gibi yüklenir; iade ve ters
   ibrazda jetonla birlikte geri alınır.
 - Fiyatı ve hediyeyi **sunucu hesaplar**; sayfa gösterdiğini gönderir, farklıysa 409 `price_changed` (yeni teklifle),
   sınır dışıysa 409 `custom_unavailable`. Limitler, risk puanı, ilk alım kuralı, KYC paketlerdeki gibi işler; 30 günde
@@ -124,6 +124,8 @@ kodda sayı yok: panelde değişince sayfa da değişir.
 - **Sipariş, makbuz, Siparişlerim:** Paket (özel miktarda "Jeton"), Hediye jeton (%5) +50 jeton, Toplam jeton. Yüzde,
   hediye jetonun temiz bir yüzdesiyse yazılır (`giftPctOf`, bir ondalık), değilse yalnız "Hediye jeton".
 - Uygulamadan gelen bağlantı (`/magaza/app`) ana sayfaya açılır, aynı görünüm.
+- Uygulamada da aynı ad: yükleme bildirimi "Hediye: +50 hediye jeton.", cüzdan hareketi "Jeton satın alma (+50 hediye
+  jeton)" (eskiden "ek jeton"; eski hareketler olduğu gibi kalır). Panelin paket alanının adı "ek jeton" kalır.
 
 ---
 

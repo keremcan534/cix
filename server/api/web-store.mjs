@@ -528,7 +528,7 @@ export async function applyPayment(orderId, rawEvent, { source, actor = null, ex
 function afterCredit(o) {
   if (!o) return;
   const bonus = Number(o.bonus_coins);
-  void topupNotice({ target: o.user_id, ref: `web:${o.id}`, coins: Number(o.coins), source: 'web', gifts: bonus ? [`+${bonus.toLocaleString('tr-TR')} ek jeton`] : [], sandbox: o.sandbox, order: o.order_no });
+  void topupNotice({ target: o.user_id, ref: `web:${o.id}`, coins: Number(o.coins), source: 'web', gifts: bonus ? [`+${bonus.toLocaleString('tr-TR')} hediye jeton`] : [], sandbox: o.sandbox, order: o.order_no });
   if (o.ext_token) void reportExternalRound();
 }
 
@@ -598,7 +598,7 @@ async function credit(c, o, source, actor, fields = {}) {
       { channel: o.sandbox ? 'test' : 'web', amount: Number(o.coins), purchaseId },
       { channel: 'bonus', amount: Number(o.bonus_coins), purchaseId },
     ],
-    Number(o.bonus_coins) ? `Jeton satın alma (+${Number(o.bonus_coins)} ek jeton)` : 'Jeton satın alma',
+    Number(o.bonus_coins) ? `Jeton satın alma (+${Number(o.bonus_coins).toLocaleString('tr-TR')} hediye jeton)` : 'Jeton satın alma',
     ref,
     null,
     { actor, detail: { purchase: purchaseId, platform: 'web', product, transaction, order: o.order_no, ...(o.sandbox && { sandbox: true }) } },
