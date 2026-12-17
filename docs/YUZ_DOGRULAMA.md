@@ -223,3 +223,31 @@ ileride "doğrulanmış profil" için kalıyor; hangisinin çalışacağını su
   da "Erkek hesabı doğrulandı" yazar (sunucu `genderVerified`, yalnız evet/hayır). Doğrulanmamışta "Bu kullanıcı henüz
   doğrulanmadı." kalır. Eski APK'lar alanı okumaz; onlarda kart yalnız mavi rozete bakar ve rozetsiz doğrulanmış kişiye
   "henüz doğrulanmadı" demeye devam eder (güncelleyince düzelir).
+
+## Android'de başlamayan doğrulamalar (17 Aralık 2026)
+
+Sahip: "Yüz doğrulamalarındaki problemler Android'de devam ediyor." Canlı veritabanından (salt okunur, son 7 gün,
+yalnız sayılar) bakıldı:
+
+- **Retler 14 Aralık'ta bitti.** 11–13 Aralık'ta Android denemelerinin yarısı Didit'te reddediliyordu (fotoğraf
+  eşleştirmesi); canlı selfie iş akışına geçince ret neredeyse sıfır (14–16 Aralık: 110 denemede 3).
+- **Asıl sorun "hiç başlamadı".** 14 Aralık'tan beri Android'de 104 kişinin 73'ü (%70) doğrulandı; takılan 27 kişinin
+  hepsinde Didit oturumu açılmış ama kişi sayfada hiç başlayamamış (Didit: "Not Started").
+- **Markaya göre:** takılma Samsung'da %17, Xiaomi/Redmi/Poco'da %27, Oppo, Tecno, Huawei, Casper, Omix gibi
+  markalarda %62. Bu telefonlarda varsayılan tarayıcı çoğunlukla üreticinin kendi tarayıcısı; Didit sayfası onun
+  içinde açılıp kamera adımına geçemiyor olmalı (kesin sebebi Didit konsolundaki oturum ayrıntısı söyler).
+- **iPhone:** 13 Aralık'tan beri hiçbir iPhone denemesi başlamadı; sebep 15 Aralık'ta 1.2.4'te düzeltildi, iPhone'da
+  henüz 1.2.4 kullanan yok.
+
+Sahip (aynı gün): "Kamera hiç açılmıyor, yerine İngilizce bir yazı çıkıyor."
+
+Düzeltme (uygulama): Android'de sayfa artık tarayıcıda değil, uygulamanın kendi penceresinde açılır (Didit'in
+uygulamalar için önerdiği WebView: kamera isteği verilir, video sayfa içinde oynar, sayfaya sade bir mobil Chrome
+olduğu söylenir). Oturum açılmadan önce uygulama kamera iznini ister; izin yoksa Türkçe "Kamera izni gerekli" uyarısı
+ve "Ayarları aç" düğmesi çıkar, oturum hiç açılmaz. Pencerenin başlığı, yükleniyor ve hata yazıları Türkçe; sayfa
+yüklenmezse "Tekrar dene" ya da "Tarayıcıda aç" (o zaman yüklüyse önce Chrome, sonra Samsung Internet, Edge, Firefox,
+Brave). Didit sayfasının dili sunucudan Türkçe (`language: 'tr'`). Yarım kalan doğrulamanın altında Android'de kamera
+iznini nereden açacağı yazar. iPhone eskisi gibi (1.2.4 düzeltmesi). Sunucu her denemede platformu, uygulama sürümünü ve tarayıcıyı
+(`client`) kaydeder; böylece bir dahaki sefere tahmin yürütmeden bakılır. Eski APK'lar eskisi gibi açar, `client`
+göndermez.
+

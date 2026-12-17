@@ -2,12 +2,13 @@
 // browser under the consent the screen showed, asking again on the way back, and withdrawing consent. The provider's
 // page sends the person back to the app (similarclub://kimlik-dogrulama); the screen asks the server then.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Linking } from 'react-native';
+import { AppState, Linking, Platform } from 'react-native';
 
 import * as api from '@/lib/api';
 import { message } from '@/lib/live';
 import { retryPendingInvite } from '@/lib/invite-pending';
 import { useSteady } from '@/lib/use-steady';
+import { clientText, pickBrowser } from '@/lib/verify-browser';
 import { parseCheck, parseVerifyState, verifyUrl, type VerifyCheck, type VerifyKind, type VerifyState } from '@/lib/verify-core';
 
 const readOrThrow = (v: unknown): VerifyState => {
@@ -30,9 +31,9 @@ export async function loadVerify(): Promise<VerifyState | null> {
  * Opens a session for `kind` under consent `version`: { url } to open, or { check } when it is already decided or
  * waits for staff (no page). A changed consent text comes back as { consentChanged } with the new state to show.
  */
-export async function startVerify(kind: VerifyKind, version: string): Promise<{ url: string | null; check: VerifyCheck | null; consentChanged?: true }> {
+export async function startVerify(kind: VerifyKind, version: string, client?: string): Promise<{ url: string | null; check: VerifyCheck | null; consentChanged?: true }> {
   try {
-    const r = await api.verifyStart(kind, version);
+    const r = await api.verifyStart(kind, version, client);
     return { url: verifyUrl(r.url), check: parseCheck(r.check) };
   } catch (e) {
     if (e instanceof api.ApiError && e.status === 409 && (e.data as { code?: string }).code === 'consent_changed') return { url: null, check: null, consentChanged: true };
@@ -44,10 +45,37 @@ export async function startVerify(kind: VerifyKind, version: string): Promise<{ 
 const RETURN_URL = 'similarclub://kimlik-dogrulama';
 
 /**
- * Opens the provider's page in a window over the app (Chrome Custom Tab / Safari view; expo-web-browser), which closes
- * when the page sends the person back or with its X; resolves then. A build without the module: the phone's browser.
+ * Android: the browser the provider's page opens in (lib/verify-browser pickBrowser: Chrome first, never a phone
+ * maker's own browser when a good one is installed); undefined elsewhere, or when the phone can't say. Asked each time:
+ * the person may have installed Chrome after the hint.
  */
-export async function openVerifyPage(url: string): Promise<void> {
+export async function verifyBrowser(): Promise<string | undefined> {
+  if (Platform.OS !== 'android') return undefined;
+  try {
+    const b = await import('expo-web-browser');
+    return pickBrowser(await b.getCustomTabsSupportingBrowsersAsync());
+  } catch {
+    return undefined;
+  }
+}
+
+/** What POST /api/verify/start records as `client` (platform, app version, browser), so staff can tell phones apart. */
+export async function verifyClient(browser: string | undefined): Promise<string> {
+  let version: string | null = null;
+  try {
+    version = (await import('expo-application')).nativeApplicationVersion;
+  } catch {
+    version = null;
+  }
+  return clientText(Platform.OS, version, browser);
+}
+
+/**
+ * Opens the provider's page in a window over the app (Chrome Custom Tab / Safari view; expo-web-browser), which closes
+ * when the page sends the person back or with its X; resolves then. `pkg`: Android's browser package to open it in
+ * (verifyBrowser); if that one won't open, the phone's own choice. A build without the module: the phone's browser.
+ */
+export async function openVerifyPage(url: string, pkg?: string): Promise<void> {
   // Linking comes with the file's own import: loading react-native later (a dynamic import) read every export of it, and on
   // iOS one of them throws ("Cannot read property 'default' of undefined"), so the check never opened (15 Dec 2026).
   let browser: typeof import('expo-web-browser') | null = null;
@@ -59,6 +87,14 @@ export async function openVerifyPage(url: string): Promise<void> {
   if (!browser?.openAuthSessionAsync) {
     await Linking.openURL(url);
     return;
+  }
+  if (pkg) {
+    try {
+      await browser.openAuthSessionAsync(url, RETURN_URL, { showInRecents: true, browserPackage: pkg });
+      return;
+    } catch {
+      // Gone since it was picked, or it refused: the phone's own choice below.
+    }
   }
   try {
     await browser.openAuthSessionAsync(url, RETURN_URL, { showInRecents: true });

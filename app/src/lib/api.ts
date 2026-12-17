@@ -1463,7 +1463,9 @@ export const showcase = (id: string) => call<Showcase>('GET', `/api/user/showcas
 /** Kimlik ve yüz doğrulaması (server/api/verify.mjs). Unchecked: lib/verify-core parseVerifyState / parseCheck. */
 export const verifyState = () => call<unknown>('GET', '/api/verify');
 /** Opens the provider's page for `kind` under the consent text's version the screen showed (409 consent_changed). */
-export const verifyStart = (kind: 'id' | 'face', consent: string) => call<{ url?: unknown; check?: unknown }>('POST', '/api/verify/start', { kind, consent });
+/** `client`: platform, app version and browser ("android 1.2.5 com.android.chrome"); an older server ignores it. */
+export const verifyStart = (kind: 'id' | 'face', consent: string, client?: string) =>
+  call<{ url?: unknown; check?: unknown }>('POST', '/api/verify/start', { kind, consent, ...(client && { client }) });
 /** Back from the provider's page: the server asks the provider now. */
 export const verifyRefresh = (kind: 'id' | 'face') => call<{ check?: unknown; verified?: unknown; idVerified?: unknown }>('POST', '/api/verify/refresh', { kind });
 /** Consent withdrawn: my checks of that kind and the provider's copy go. */

@@ -118,6 +118,18 @@ describe('Cinsiyet doğrulaması', () => {
     assert.equal(j.code, 'already');
   });
 
+  test('uygulama platformu, sürümü ve tarayıcıyı yazar; bozuk değer ve eski uygulama boş', async () => {
+    const s = await person('Android A', 'Kadın');
+    const j = await ok(call('POST', '/api/verify/start', { kind: 'face', consent: GENDER_CONSENT.version, client: 'android 1.2.5 com.android.chrome' }, s.session), 'başlat');
+    const sid = j.url.split('/').pop();
+    assert.equal((await q('SELECT client FROM identity_checks WHERE session_id = $1', [sid])).rows[0].client, 'android 1.2.5 com.android.chrome');
+    for (const [name, client] of [['Android B', 'android; DROP TABLE'], ['Android C', 'x'.repeat(81)], ['Eski D', undefined], ['Sayı E', 5]]) {
+      const t = await person(name, 'Kadın');
+      const r = await ok(call('POST', '/api/verify/start', { kind: 'face', consent: GENDER_CONSENT.version, ...(client !== undefined && { client }) }, t.session), name);
+      assert.equal((await q('SELECT client FROM identity_checks WHERE session_id = $1', [r.url.split('/').pop()])).rows[0].client, null, name);
+    }
+  });
+
   test('erkek, selfie erkek: onay; kadın sayılmaz', async () => {
     const s = await person('Erkek Yayıncı', 'Erkek');
     const sid = await check(s, 'male');
