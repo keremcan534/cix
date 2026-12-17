@@ -4,7 +4,7 @@
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 
 import { Text } from '@/components/text';
-import { Button, WealthBadge } from '@/components/ui';
+import { Button, LevelBubble } from '@/components/ui';
 import { type RoomWealthNeed, wealthNeedText, wealthProgress } from '@/lib/live/room-open';
 import { SCRIM, makeStyles, radius, space } from '@/theme';
 
@@ -19,7 +19,7 @@ export function RoomWealthNotice({ need, onClose }: { need: RoomWealthNeed | nul
       <View style={s.center} pointerEvents="box-none">
         <View style={s.card} accessibilityViewIsModal>
           <View style={s.badge}>
-            <WealthBadge level={need.need} size="lg" />
+            <LevelBubble kind="wealth" level={need.need} />
           </View>
           <Text style={s.title} accessibilityRole="header">
             {t.title}

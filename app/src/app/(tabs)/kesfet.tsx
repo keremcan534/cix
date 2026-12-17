@@ -10,7 +10,7 @@ import { Art } from '@/components/Art';
 import { countryArt } from '@/data/rooms-ui';
 import { SCENES } from '@/components/fx/scenes';
 import { Backdrop, StillRow } from '@/components/fx/surface';
-import { Button, CharmBadge, StateIcon, VerifiedBadge, VipBadge } from '@/components/ui';
+import { Button, LevelBubble, StateIcon, VerifiedBadge, VipBadge } from '@/components/ui';
 import { roomById, USERS, userById, type User } from '@/data/mock';
 import { COUNTRIES, DISCOVER_PROMO, DISCOVER_SHORTCUTS, REAL_PERSON, countryOf, preciseKm } from '@/data/social-ui';
 import { charmRankBoost } from '@/data/charm';
@@ -409,8 +409,8 @@ const UserRow = memo(function UserRow({
             user.verified && <VerifiedBadge size={16} />
           )}
           {user.vip && <VipBadge />}
-          {/* Small, beside the name (the owners, 25 Nov 2026); level 0 has nothing to show. */}
-          {charm > 0 && <CharmBadge level={charm} size="xs" />}
+          {/* Beside the name (the owners, 25 Nov 2026), the same bubble as everywhere (17 Dec 2026); level 0 has nothing to show. */}
+          {charm > 0 && <LevelBubble kind="charm" level={charm} />}
         </View>
         <View style={styles.chips}>
           {!!distance && (
