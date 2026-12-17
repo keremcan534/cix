@@ -145,11 +145,11 @@ async function setLimits(c, userId, change, { source, note, actor = null, until 
   return limitView(row);
 }
 
-/** Diamonds this person turned into money today (Turkey time): open and paid requests, and their own sales to a Jeton Noktası. */
+/** Diamonds this person turned into money today (Turkey time): open and paid requests, and their own sales to a Jeton Noktası (not one given back: migration 290). */
 export async function cashedOutToday(q, userId) {
   const r = await q.query(
     `SELECT coalesce((SELECT sum(diamonds) FROM withdrawals WHERE user_id = $1 AND status IN ('pending', 'paid') AND created_at >= ${DAY_START}), 0)
-          + coalesce((SELECT sum(diamonds) FROM coin_transfers WHERE from_user = $1 AND kind = 'diamond_sale' AND agency_id IS NULL AND created_at >= ${DAY_START}), 0) AS n`,
+          + coalesce((SELECT sum(t.diamonds) FROM coin_transfers t WHERE t.from_user = $1 AND t.kind = 'diamond_sale' AND t.agency_id IS NULL AND NOT EXISTS (SELECT 1 FROM coin_transfers x WHERE x.reverses = t.id) AND t.created_at >= ${DAY_START}), 0) AS n`,
     [userId],
   );
   return Number(r.rows[0].n);
@@ -159,7 +159,7 @@ async function cashedOutWeek(q, userId) {
   const week = "(date_trunc('week', now() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul')";
   const r = await q.query(
     `SELECT coalesce((SELECT sum(diamonds) FROM withdrawals WHERE user_id = $1 AND status IN ('pending', 'paid') AND created_at >= ${week}), 0)
-          + coalesce((SELECT sum(diamonds) FROM coin_transfers WHERE from_user = $1 AND kind = 'diamond_sale' AND agency_id IS NULL AND created_at >= ${week}), 0) AS n`,
+          + coalesce((SELECT sum(t.diamonds) FROM coin_transfers t WHERE t.from_user = $1 AND t.kind = 'diamond_sale' AND t.agency_id IS NULL AND NOT EXISTS (SELECT 1 FROM coin_transfers x WHERE x.reverses = t.id) AND t.created_at >= ${week}), 0) AS n`,
     [userId],
   );
   return Number(r.rows[0].n);

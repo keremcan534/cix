@@ -438,6 +438,9 @@ export const PANEL_ROUTES = new Set([
   'GET /api/admin/jeton/loads',
   'POST /api/admin/jeton/load',
   'POST /api/admin/jeton/reverse',
+  // Elmas bozdurmaları: who sold diamonds to which bank, and giving a mistaken one back (jeton.mjs reverseDiamondSale).
+  'GET /api/admin/jeton/diamond-sales',
+  'POST /api/admin/jeton/diamond-sales/return',
   // Coins Bank (Web mağaza), web-store-admin.mjs: figures, orders, packages, settings, the emergency stop, money actions
   // (two people) and reviews. Each checks the panel user's app.store* permission and, to change something, step-up.
   'GET /api/admin/store/summary',
