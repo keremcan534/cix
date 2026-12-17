@@ -577,7 +577,7 @@ Her koşu yeni açılmış bir sanal telefonda. Aynı 4 tur, ardından aynı oda
 | Combo sayacı (Tatlı Ayıcık videosu ile) | x1 → x4, video oynadı | x1 → x4, video oynadı |
 | Takım PK: geri sayım, takım alanı, puanlar; PK sürerken video, gösteri, pop, emoji | hepsi göründü | hepsi göründü (1. koşu) |
 | PK sonuç ekranı ve Taç Kazandıranlar (4 GB, ekran kartı) | göründü | göründü, aynı |
-| Lottie çıkartma (4 GB) | başladı, yarım saniye içinde sanal telefon kapandı (yazılım ve ekran kartı; yanında başka sanal telefon yokken) | başladı, yarım saniye içinde kapandı (ekran kartı) |
+| Lottie çıkartma (4 GB, `-gpu host`; 4 farklı çıkartma) | 4/4 koltuğun üstünde göründü | 4/4 göründü, aynı |
 | JS'in 50 ms'yi aşan kareleri (4 turda) | 514 | 390 ve 392 |
 | Efektin ortasında toplama | yok (tabanda toplama yok) | 0 |
 
@@ -592,10 +592,10 @@ PK ve Lottie, ekran kartıyla çizen 4 GB'lık sanal telefonda iki sürümde ayr
 - **PK:** iki sürümde de baştan sona göründü. PK sürerken Roket videosu, Masal Kalesi gösterisi ve pop aynı sürelerle
   oynadı (video 5,5 sn, gösteri 5,2 sn, pop 2,5–3,2 sn). Ardından PK Sonuçları (Mavi Takım, 99,99k'ya 9,77k) ve Taç
   Kazandıranlar ekranları geldi. JS'in 50 ms'yi aşan kareleri PK boyunca: tabanda 36, dalda 34.
-- **Lottie çıkartma:** bu sanal telefonda her sürümde ve iki çizim ayarında da başladıktan yarım saniye sonra sanal
-  telefonu kapatıyor. Taban da kapandı, yanında başka sanal telefon yokken (dal denenirken başka bir ölçümün sanal
-  telefonu açıktı). İlk ölçümde tabanda bir kez ekranda görülmüştü. Bu sanal telefonun sınırı: Lottie'nin iki sürümde
-  aynı oynadığı ancak gerçek telefonda görülebilir.
+- **Lottie çıkartma:** sanal telefon ekran kartını doğrudan kullanınca (`-gpu host`) iki sürümde de çöktürmeden oynadı.
+  Gülmekten öldüm, Vuruldum, Alkış ve Alev alev sırayla dört koltuğun üstünde 0,9, 2 ve 3,5. saniyede görüldü,
+  bilgisayarda başka sanal telefon yokken. Bu ayarı kardeş ölçüm buldu. Yazılım çizimi ve `-gpu auto` ise Lottie
+  başlar başlamaz sanal telefonu iki sürümde de (taban dahil) kapatıyor; bu sanal telefonun sınırı, uygulamanın değil.
 
 Dal Lottie ve PK kodlarına dokunmuyor. Değişen dosyalar: toplayıcı, efekt sayacı, video, giriş, Hareketli, oda efektleri
 ve kapak boyutu. Lottie çıkartma toplamayı bekletmiyor; animasyon telefonun kendi tarafında oynuyor, JS'teki kısa bir
