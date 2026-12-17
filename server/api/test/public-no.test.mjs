@@ -128,4 +128,25 @@ describe('Herkesin kendi numarası', () => {
     assert.deepEqual((await ok(call('GET', `/api/admin/users?q=${old}`, null, admin.session), 'kapalı oda')).users.map((u) => u.id), [c.user.id]);
     assert.deepEqual((await ok(call('GET', `/api/admin/sanctions/search?q=${old}`, null, admin.session), 'yaptırımda kapalı oda')).users.map((u) => u.id), [c.user.id]);
   });
+
+  test('girişin cevabı ve kişi listeleri numarayı taşır: uygulama beklemez, numara uydurmaz', async () => {
+    const a = await h.signUp('Listeli Ayla');
+    const b = await h.signUp('Listeli Bora');
+    const noA = await noOf(a.user.id);
+    const noB = await noOf(b.user.id);
+    assert.equal(a.user.publicNo, noA, 'kayıt/giriş cevabı');
+    // Takip listeleri ve Arkadaşlar.
+    await ok(call('POST', '/api/follow', { to: b.user.id, follow: true }, a.session), 'takip');
+    await ok(call('POST', '/api/follow', { to: a.user.id, follow: true }, b.session), 'geri takip');
+    assert.equal((await ok(call('GET', '/api/following', null, a.session), 'takip ettiklerim')).users.find((u) => u.id === b.user.id)?.publicNo, noB);
+    assert.equal((await ok(call('GET', '/api/followers', null, a.session), 'takipçilerim')).users.find((u) => u.id === b.user.id)?.publicNo, noB);
+    assert.equal((await ok(call('GET', '/api/me/friends', null, a.session), 'arkadaşlar')).friends.find((u) => u.id === b.user.id)?.publicNo, noB);
+    // Odanın yetkilileri ve kişileri.
+    const room = (await ok(call('POST', '/api/rooms', { title: 'Listeli Oda' }, a.session), 'oda')).room;
+    await ok(call('POST', '/api/rooms/admin', { room: room.id, user: b.user.id, admin: true }, a.session), 'yetkili');
+    const staff = await ok(call('GET', `/api/rooms/staff?room=${room.id}`, null, a.session), 'yetkililer');
+    assert.equal(staff.admins.find((x) => x.id === b.user.id)?.publicNo, noB);
+    const members = await ok(call('GET', `/api/rooms/members?room=${room.id}`, null, a.session), 'oda kişileri');
+    for (const m of members.members) assert.match(String(m.publicNo), /^\d{8}$/, m.name);
+  });
 });

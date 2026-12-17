@@ -27,7 +27,7 @@ import { inTone } from '@/lib/tone';
 import { Icon3D, type Icon3DName } from '@/components/Icon3D';
 import { openEvents } from '@/components/events/open';
 import { IS_DEMO } from '@/lib/build';
-import { liveMode, myServerId, reloadServerRooms, useServerRoomList } from '@/lib/live';
+import { liveMode, reloadServerRooms, useServerRoomList } from '@/lib/live';
 import { useApiGames } from '@/lib/live/api-games';
 import { everyWhileActive } from '@/lib/live/while-active';
 import { womanStrip } from '@/lib/verify-core';
@@ -122,10 +122,9 @@ export default function ProfileScreen() {
   }, [ziyaretciler]);
   const completion = myCompletion(me, live);
   useMyMarks(live);
-  // My public id: the one others see on my profile, my own number from the server (an older server: the one made
-  // from my server id, data/profile publicIdOf); none until known.
-  const serverId = server.stats?.serverId ?? myServerId();
-  const publicId = specialId ? specialId.name.replace('ID ', '') : live ? publicIdOf(me, serverId) : '10284731';
+  // My public id: the one others see on my profile, my own number from the server (kept with my saved state, so it
+  // shows at once on the next start); none until known, never a made-up one (data/profile publicIdOf).
+  const publicId = specialId ? specialId.name.replace('ID ', '') : live ? publicIdOf(me) : '10284731';
 
   // Oyun merkezi: the card under Odam, only while the server has the games on and lists some for me (none below the
   // Cömertlik level); its tiles are the first four I can open, in the panel's order.

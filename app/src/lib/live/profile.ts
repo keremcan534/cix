@@ -83,7 +83,7 @@ export function meFromServer(u: api.ServerMe): Partial<User> {
     // Kapak resmi: the server's (none: the profile photo there); an older server sends no field, and nothing changes.
     ...(u.coverUrl !== undefined && { cover: coverOf(u.coverUrl) }),
     ...(u.createdAt && { joinedAt: u.createdAt.slice(0, 10) }),
-    // My own number, the ID my profile shows (an older server sends none: data/profile publicIdOf).
+    // My own number, the ID my profile shows (none until the server sends it: data/profile publicIdOf).
     ...(serverNo(u.publicNo) && { publicNo: serverNo(u.publicNo)! }),
   };
 }

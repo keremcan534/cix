@@ -682,7 +682,7 @@ export const liveRooms = () => call<{ rooms: { room: string; listeners: number }
 
 // --- Live mode (lib/live): profile, people, rooms, messages, follows and the Gelir wallet on the server.
 /** `publicNo`: the person's own number (server/api/public-no.mjs), their profile's ID and their room's; an older
- *  server sends none (the app then makes one from the id, data/profile displayId). */
+ *  server sends none (the app then shows none, data/profile publicIdOf). */
 /** `verified`: the blue badge, their face matched this very photo (server/api/verify.mjs); an older server sends none. */
 export type ServerProfile = { username: string | null; gender: 'Kadın' | 'Erkek' | null; age: number | null; city: string | null; bio: string; interests: string[]; avatarUrl: string | null; publicNo?: string | null; verified?: boolean; /** Kapak resmi: null when none is set; an older server sends none. */ coverUrl?: string | null };
 /** `genderHidden`: I chose "Gizli" (others don't get my gender; I still do). */

@@ -31,13 +31,13 @@ describe('Yayıncı davet hedefi', () => {
     assert.deepEqual(pickByPublicId('999999999', people, idOf), []);
   });
 
-  test('someone the server gave another number is matched by that number, not the one made from their id', () => {
+  test('someone is matched only by the number the server gave them, never one made from their id', () => {
     const id = 'bbbbbbbb-0000-4000-8000-000000000002';
-    const idOf = (p: { id: string; publicNo?: string | null }) => publicIdOf(p, p.id);
+    const idOf = (p: { id: string; publicNo?: string | null }) => publicIdOf(p);
     const moved = { id, publicNo: '10100001' };
     assert.notEqual(displayId(id), '10100001');
-    assert.deepEqual(pickByPublicId(displayId(id), [moved], idOf), [], 'their old-shaped number belongs to an older account');
+    assert.deepEqual(pickByPublicId(displayId(id), [moved], idOf), []);
     assert.deepEqual(pickByPublicId('10100001', [moved], idOf), [moved]);
-    assert.deepEqual(pickByPublicId(displayId(id), [{ id }], idOf), [{ id }], 'an older server sends no number: the one made from the id');
+    assert.deepEqual(pickByPublicId(displayId(id), [{ id }], idOf), [], 'no number from the server: nobody');
   });
 });

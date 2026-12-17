@@ -18,7 +18,7 @@
 //   POST   /api/report  { type, id, reason, note? }       → { reported: true, updated }  (of something that exists, else 404;
 //                                                                       10 a minute and 30 new in 24 hours a person: 429)
 //   POST   /api/contact/refusals { category, place }      → { counted: true, strikesLeft?, muted?, until? }  (a refusal the app made on its own)
-import { HttpError, PLAN_PER_CALL, UUID, ageOf, allow, assertClean, auth, blockedBetween, countRefusal, db, env, limit, profileOf, publicText, readJson, selfUser, subActive, text, tx, userId } from './core.mjs';
+import { HttpError, PLAN_PER_CALL, UUID, ageOf, allow, assertClean, auth, blockedBetween, countRefusal, db, env, limit, profileOf, publicNoOf, publicText, readJson, selfUser, subActive, text, tx, userId } from './core.mjs';
 import { cleanDisplayName, reservedName } from './display-name.mjs';
 import { CATEGORIES } from './contact-filter.mjs';
 import { assertRecentSignIn, withSignIn } from './auth.mjs';
@@ -90,7 +90,8 @@ const MIN_AGE = 18;
 const APP_PLACE = /^(?:dm|profile|room|moment|tayfa|agency)(?:\.[a-z_]{2,20}){0,2}$/;
 
 /** A public profile row for lists. */
-const card = (u) => ({ id: u.id, name: u.name, avatarUrl: u.avatar_url ?? null });
+// publicNo: the ID on their profile, so a list never makes the app wait (or guess) for it (owners, 17 Dec 2026).
+const card = (u) => ({ id: u.id, name: u.name, avatarUrl: u.avatar_url ?? null, publicNo: publicNoOf(u) });
 
 /**
  * One side of my follows (the app splits them into Takipçilerim, Takip ettiklerim and Arkadaşlar; the "Yeni takipçi"
@@ -582,7 +583,7 @@ export const socialRoutes = {
     const me = await auth(req);
     const days = await visitorDays(me);
     const r = await db.query(
-      `${PLAN_PER_CALL} SELECT v.visitor_id AS id, u.name, u.avatar_url, v.visits, v.last_at, count(*) OVER () AS total
+      `${PLAN_PER_CALL} SELECT v.visitor_id AS id, u.name, u.avatar_url, u.public_no, v.visits, v.last_at, count(*) OVER () AS total
          FROM profile_visits v JOIN users u ON u.id = v.visitor_id
         WHERE v.owner_id = $1 AND v.last_at > now() - make_interval(days => $2::int) AND u.deleted_at IS NULL
           AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker = $1 AND b.blocked = v.visitor_id) OR (b.blocker = v.visitor_id AND b.blocked = $1))
@@ -594,7 +595,7 @@ export const socialRoutes = {
     const older = days ? r.rows.filter((x) => x.last_at.getTime() <= since) : r.rows;
     return {
       count: Number(r.rows[0]?.total ?? 0),
-      visitors: days ? named.map((x) => ({ id: x.id, name: x.name, avatarUrl: x.avatar_url ?? null, visits: x.visits, lastAt: x.last_at })) : null,
+      visitors: days ? named.map((x) => ({ id: x.id, name: x.name, avatarUrl: x.avatar_url ?? null, publicNo: publicNoOf(x), visits: x.visits, lastAt: x.last_at })) : null,
       hidden: older.map((x) => ({ visits: x.visits, lastAt: new Date(Math.floor(x.last_at.getTime() / 60_000) * 60_000) })),
       days,
     };

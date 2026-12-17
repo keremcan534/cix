@@ -20,7 +20,7 @@
 // ({ type: 'pk' }, which makes the phones read the PK again), and a scored gift nudges the other room the same way.
 // `cross` is the room's open cross-room PK, or its last one for RESULT_MS after it ended (the result screen). The read
 // (pk.mjs) is kept a moment for everyone in the room (pk-cache.mjs); every change here drops it in both rooms.
-import { HttpError, REF, UUID, auth, db, env, int, limit, readJson, tx } from './core.mjs';
+import { HttpError, REF, UUID, auth, db, env, int, limit, publicNoOf, readJson, tx } from './core.mjs';
 import { presenceTracked, roomService } from './live.mjs';
 import { forgetRoomPk } from './pk-cache.mjs';
 import { mayInvite } from './privacy.mjs';
@@ -149,7 +149,7 @@ async function sharedView(row, q = db) {
     [row.id],
   );
   const named = [...new Set(pairs.rows.flatMap((p) => [p.sender, p.recipient]))];
-  const people = named.length ? (await q.query('SELECT id, name, avatar_url FROM users WHERE id = ANY($1::uuid[])', [named])).rows : [];
+  const people = named.length ? (await q.query('SELECT id, name, avatar_url, public_no FROM users WHERE id = ANY($1::uuid[])', [named])).rows : [];
   const iso = (t) => (t ? t.toISOString() : null);
   return {
     id: String(row.id),
@@ -164,7 +164,7 @@ async function sharedView(row, q = db) {
     red: { room: roomOf.get(row.red_room) ?? null, score: score('red') },
     blue: { room: roomOf.get(row.blue_room) ?? null, score: score('blue') },
     pairs: pairs.rows.map((p) => ({ from: p.sender, to: p.recipient, side: p.side, points: Number(p.points), gifts: p.gifts })),
-    people: people.map((u) => ({ id: u.id, name: u.name, avatarUrl: u.avatar_url ?? null })),
+    people: people.map((u) => ({ id: u.id, name: u.name, avatarUrl: u.avatar_url ?? null, publicNo: publicNoOf(u) })),
   };
 }
 /**

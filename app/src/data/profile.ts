@@ -11,15 +11,14 @@ export const seedOf = (id: string) => [...id].reduce((h, c) => (h * 31 + c.charC
 
 const pick = <T>(list: readonly T[], id: string, salt = 0) => list[(seedOf(id) + salt * 7) % list.length];
 
+/** The demo's ID for a made-up person (the demo has no server): 8 digits, the server's shape (users.public_no). */
+export const displayId = (id: string) => String(10_100_000 + ((seedOf(id) * 7919) % 89_900_000));
 /**
- * The 12-digit public ID the app made from an account's id before the server gave everyone their own number. Not
- * unique (about a million values); only what an older server's accounts show (the server's numbers are 8 digits since
- * its migration 238).
+ * The ID a live profile shows: the server's own number for the account (8 digits), else none until the server sends it.
+ * Never a number made on the phone: one made from the server id (as before) showed a 12-digit ID that changed to the
+ * real one a moment later (owners, 17 Dec 2026).
  */
-export const displayId = (id: string) => String(100_000_000_000 + ((seedOf(id) * 7919) % 900_000_000_000));
-/** The ID a live profile shows: the server's own number for the account, else (an older server) the one made from its id. */
-export const publicIdOf = (u: { publicNo?: string | null } | null | undefined, serverId: string | null | undefined): string | null =>
-  serverNo(u?.publicNo) ?? (serverId ? displayId(serverId) : null);
+export const publicIdOf = (u: { publicNo?: string | null } | null | undefined): string | null => serverNo(u?.publicNo);
 
 // --- Personal profile --------------------------------------------------------
 export const ZODIACS = ['Koç', 'Boğa', 'İkizler', 'Yengeç', 'Aslan', 'Başak', 'Terazi', 'Akrep', 'Yay', 'Oğlak', 'Kova', 'Balık'] as const;
