@@ -880,9 +880,9 @@ const FINANCE_AMOUNTS = {
   payout_review_new_days: { group: PAY_GUARD, field: 'reviewNewDays', label: 'İnceleme: yeni hesap (gün)', default: 7, bounds: { min: 0, max: 365, step: 1 }, unit: ' gün', help: 'Bu kadar günden yeni hesabın talebi incelemeye alınır. 0: bu işarete bakılmaz.', text: (a, b) => (b === '0' ? 'Yeni hesap işaretine bakılmaz.' : `Yeni hesap: ilk ${a} → ${b} gün.`) },
   payout_review_ring_pct: { group: PAY_GUARD, field: 'reviewRingPct', label: 'İnceleme: tek kaynaktan gelir', default: 95, bounds: { min: 0, max: 100, step: 1 }, unit: ' %', help: 'Son 30 günün hediye elmasının bu kadarı ya da fazlası tek bir kişiden geldiyse talep incelemeye alınır (iki hesap arasında para döndürme şüphesi). 0: bu işarete bakılmaz.', text: (a, b) => (b === '0' ? 'Tek kaynak işaretine bakılmaz.' : `Tek kaynak: gelirin %${a} → %${b} ve fazlası.`) },
   diamond_spike_hour: { group: PAY_GUARD, field: 'diamondSpikeHour', label: 'Saatlik olağan dışı elmas artışı', default: 5_000_000, bounds: { min: 0, max: 1_000_000_000, step: 10_000 }, unit: ' elmas', help: 'Bir hesaba bir saatte bundan fazla elmas gelirse hesabın nakde çevirmesi (çekim, bozdurma) durdurulur ve yöneticilere bildirilir; bir yetkili inceleyip Hesap limitleri’nden açar. Kazanılan elmas hesapta kalır. 0: bakılmaz.', text: (a, b) => (b === '0' ? 'Saatlik elmas artışına bakılmaz.' : `Saatte ${a} → ${b} elmastan fazla artış durdurulur.`) },
-  // Owners, 16 Dec 2026: a Jeton Noktası selling management's unpaid stock (a 0 TL üretim) brings in its toptan price
-  // less this much: "Coins Bank yüklemelerinde yukarı yuvarlıyoruz" (jeton.mjs queueStockSale).
-  jeton_fire_pct: { group: 'Jeton Noktası', field: 'jetonFirePct', label: 'Satışta fire', default: 5, bounds: { min: 0, max: 50, step: 1 }, unit: ' %', help: 'Jeton Noktası parası ödenmemiş stoktan (0 TL üretim) bir kişiye jeton sattığında, satış o an toptan fiyattan bu kadar yüzde düşülerek finans paneline gelir yazılır: yüklemede miktar yukarı yuvarlandığı için. Parası baştan ödenmiş stok (fiyatlı üretim) üretimde gelir yazılır; ona dokunmaz. Yapılmış satışlar değişmez. 0: fire düşülmez.', text: (a, b) => `Jeton Noktası satışında fire %${a} → %${b}.` },
+  // Owners, 16–17 Dec 2026: every coin a Jeton Noktası sells brings in the Coins Bank sale value less this much:
+  // "Coins Bank yüklemelerinde yukarı yuvarlıyoruz" (jeton.mjs bankSaleKurus).
+  jeton_fire_pct: { group: 'Jeton Noktası', field: 'jetonFirePct', label: 'Coins Bank satışında fire', default: 5, bounds: { min: 0, max: 50, step: 1 }, unit: ' %', help: 'Coins Bank (Jeton Noktası) bir kişiye jeton sattığında satış, o an Coins Bank satış değerinden bu kadar yüzde düşülerek finans paneline gelir yazılır: yüklemede miktar yukarı yuvarlandığı için. Örnek: 1.000 jeton = 220 TL ve %5 fire ile her satılan jeton 0,209 TL. Değişiklik sonraki satışlara uygulanır; yapılmış satışlar değişmez. 0: fire düşülmez.', text: (a, b) => `Coins Bank satışında fire %${a} → %${b}.` },
   finance_two_person: { group: PAY_GUARD, field: 'financeTwoPerson', label: 'Kritik finans ayarlarında çift onay', default: 0, bounds: { min: 0, max: 1, step: 1, big: 1 }, superOff: true, unit: '', help: '1: kur, elmas değeri, jeton değeri, toptan fiyat ve satış firesi, yayıncı bonusu, paket ve kampanya ayarlarının her değişikliği ile çekim sınırlarının, ödeme tavanının, inceleme eşiklerinin ve hoş geldin/davet jetonlarının gevşetilmesi ikinci bir yöneticinin onayıyla geçerli olur: ilk kaydeden öneri bırakır, başka bir yönetici aynı değişikliği kaydeder ya da öneriyi onaylar. 0: tek kişi kaydeder (tek kişilik ekip için). Yalnız Süper yönetici kapatabilir; kapatılınca bütün yöneticilere bildirim gider.', text: (a, b) => (b === '1' ? 'Kritik finans ayarlarında çift onay açıldı.' : 'Kritik finans ayarlarında çift onay kapatıldı: tek yönetici kaydedebilir.') },
 };
 
@@ -1600,15 +1600,15 @@ export const REGISTRY = {
   jeton_wholesale_tl: {
     field: 'wholesaleTl',
     group: 'Jeton Noktası',
-    label: 'Toptan: 1.000 jeton = ? TL',
-    help: 'Jeton Noktası’nın yönetimden jeton alırken ödediği fiyat; Yönetim jeton yükleme ve jeton üretimi bu orandan başlar (o işlemde elle değiştirilebilir). Parası ödenmemiş stoktan (0 TL üretim) yapılan satış da bu fiyattan, fire düşülerek gelir yazılır. Yapılmış satışlar değişmez. 1,00–5.000,00 TL; bir kayıtta en çok %50 değişir.',
+    label: 'Coins Bank satış değeri: 1.000 jeton = ? TL',
+    help: 'Coins Bank’ın (Jeton Noktası) bir kişiye sattığı her jeton, satış anında bu değerden Coins Bank satışında fire kadar düşülerek finans paneline gelir yazılır (220 TL = jeton başı 0,22 TL). Üretim (stok) gelir yazılmaz; gelir satışta. Yönetim jeton yüklemesinin hesaplayıcısı da bu orandan başlar. Değişiklik sonraki satışlara uygulanır; yapılmış satışlar değişmez. 1,00–5.000,00 TL; bir kayıtta en çok %50 değişir.',
     type: 'number',
     bounds: { min: 1, max: 5000, decimals: 2, maxStepPct: 50, bigStepPct: 5 },
     parse: (v) => tlPer1000Of(v, 'Toptan fiyat'),
     change: (before, after) => stepCheck(before, after, 'Toptan fiyat'),
     big: (before, after) => after !== null && Math.abs(cents(after) - cents(before)) * 100 > cents(before) * REGISTRY.jeton_wholesale_tl.bounds.bigStepPct,
     impact: (before, after) =>
-      `1.000 jeton toptan ${rateText(before)} → ${rateText(after)} TL (${pctText(((after - before) / before) * 100)}); 100.000 jeton ${rateText(wholesaleTl(100_000, before))} → ${rateText(wholesaleTl(100_000, after))} TL. Yapılmış satışlar değişmez.`,
+      `Coins Bank satış değeri: 1.000 jeton ${rateText(before)} → ${rateText(after)} TL (${pctText(((after - before) / before) * 100)}); 100.000 jeton ${rateText(wholesaleTl(100_000, before))} → ${rateText(wholesaleTl(100_000, after))} TL (fire düşülmeden). Yapılmış satışlar değişmez.`,
   },
   host_weekly_bonus: {
     field: 'hostBonus',

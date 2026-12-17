@@ -4,7 +4,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { exchangeCoins, wholesaleTl } from '../catalog.mjs';
+import { exchangeCoins } from '../catalog.mjs';
 import { rnd, startApi } from './harness.mjs';
 
 const h = startApi({ TEST_TOPUP_DAILY: '50000' });
@@ -107,7 +107,7 @@ describe('Jeton Noktası', () => {
     assert.equal((await h.sql.query("SELECT count(*)::int AS n FROM audit_events WHERE action LIKE 'jeton.bank.%' AND target = $1", [u.user.id])).rows[0].n, 2);
   });
 
-  test('toptan alım: dekont zorunlu, parti toptan, fiyat sunucuda, tek kez', async () => {
+  test('toptan alım: dekont zorunlu, parti toptan, fiyatsız (stok), tek kez', async () => {
     const admin = await staff('admin');
     const bank = await bankOf(admin);
     const plain = await signUp('Banka değil');
@@ -120,8 +120,8 @@ describe('Jeton Noktası', () => {
     assert.deepEqual(both.map(([, j]) => j.replay).sort(), [false, true]);
     assert.equal((await me(bank.session)).coins, 1_000_000);
     const t = both[0][1].transfer;
-    assert.deepEqual([t.kind, t.from, t.to.id, t.coins, t.valueTl, t.actor], ['wholesale', null, bank.user.id, 1_000_000, wholesaleTl(1_000_000), admin.user.id]);
-    assert.equal(t.valueTl, 220_000, '1.000.000 jeton, toptan 1.000 jeton = 220 TL');
+    // Stock (owners, 17 Dec 2026): no price; each coin is money as the bank sells it (jeton.mjs queueSale).
+    assert.deepEqual([t.kind, t.from, t.to.id, t.coins, t.valueTl, t.actor], ['wholesale', null, bank.user.id, 1_000_000, 0, admin.user.id]);
     assert.match(t.paymentRef, /^DEKONT-/);
     assert.deepEqual((await coinLots(bank.session)).channels, [{ channel: 'toptan', label: 'Toptan alım', remaining: 1_000_000 }]);
     const other = await bankOf(admin, 'Başka banka');

@@ -72,11 +72,12 @@
 //                                    back by staff or by a store refund of the week's gifts → the same, reversal: true
 //   agency assistant's share (agency-lib.mjs settleAssistant) → publisher_bonus assistant_share (agency_ref: the
 //                                    agency whose commission it came out of); taken back → reversal: true
-//   wholesale to a Jeton Noktası   → purchase on channel "jeton_noktasi" (the price the bank paid); made at 0 TL →
-//                                    promotion toptan_ucretsiz (no sale yet: each coin of it becomes one when the bank
-//                                    sells it, from the outbox below)
-//   wholesale taken back           → refund of that sale (its share of the price, coins_recovered); of a free one → coin_spend
-//                                    toptan_geri_alindi
+//   wholesale to a Jeton Noktası   → promotion toptan_ucretsiz (stock, no sale: each coin of it becomes one when the bank
+//                                    sells it, from the outbox below; since 17 Dec 2026 every üretim is made at 0 TL).
+//                                    One made with a price before that → purchase on channel "jeton_noktasi" (the
+//                                    price), refunded by migration 295 (jeton-uretim-stok-<id>)
+//   wholesale taken back           → coin_spend toptan_geri_alindi; of a priced one, a refund of that sale (its share of
+//                                    the price, coins_recovered)
 //   diamonds → coins (Çevir/bozdurma) → bonus_grant (campaign elmas_cevirme / elmas_bozdurma)
 //   test top-up / test purchase    → promotion (campaign test_yukleme / test_satin_alma); store sandbox the same
 //   reward coins ('odul')          → bonus_grant (hos_geldin, davet_odulu, gorev_odulu, aile_sandigi); taken back → coin_spend
@@ -96,10 +97,11 @@
 //   withdrawal marked paid         → payout `withdrawal-<id>` (publisher, the TL sent, its diamonds)
 //   agency payout marked paid      → payout `agency-payout-<id>` (agency, the TL sent, its diamonds)
 //   streamer brought back to her earlier agency (agency-admin.mjs reclaim) → agency_move `agency-reclaim-<id>`
-//   Jeton Noktası sale of management's unpaid stock (coins of a 0 TL wholesale; jeton.mjs queueStockSale) → purchase
-//                                    `jeton-satis-<transfer>` on channel jeton_noktasi from the bank, no coins: the toptan
-//                                    price less the fire (Canlı ayarlar); a management load of it `jeton-yukleme-<transfer>`:
-//                                    what the person paid; that load taken back → refund `jeton-yukleme-geri-<transfer>`
+//   Jeton Noktası sale to a person (jeton.mjs queueSale) → purchase `jeton-satis-<transfer>` on channel jeton_noktasi
+//                                    from the bank, no coins: every coin at the Coins Bank sale value less the fire
+//                                    (Canlı ayarlar › Jeton Noktası); a management load `jeton-yukleme-<transfer>`: what
+//                                    the person paid; that load taken back → refund `jeton-yukleme-geri-<transfer>`.
+//                                    Migration 295 brought the ones before 17 Dec 2026 to that (`…-ek`, `…-fark`)
 //   store subscription period      → purchase `vip-<google|apple>-<order>` (no coins; Seviye ayarları' price, or the
 //                                    App Store's charged one); its Google refund → refund or chargeback of that sale
 import { HttpError, auth, db, env } from './core.mjs';

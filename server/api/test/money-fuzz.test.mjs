@@ -410,9 +410,9 @@ describe('Para: aynı anda rastgele işlemler', () => {
         const t = pick(held.length ? held : await q("SELECT id FROM coin_transfers WHERE kind = 'admin_load'"));
         return t ? ['yükleme geri alma', 'POST', '/api/admin/jeton/reverse', { transfer: Number(t.id) }, admin.session] : null;
       }],
-      // Small wholesales (free ones too) and one of them taken back while the bank sells and loads: never the first, big
-      // stock, which the sales above count on.
-      [2, ['toptan üretim'], async () => ['toptan üretim', 'POST', '/api/admin/jeton/wholesale', { bank: bank.user.id, coins: pick([1000, 3000]), paymentRef: 'DEKONT-2', priceTl: pick([0, 45.5]), ref: rnd(6) }, admin.session]],
+      // Small wholesales (stock, at no price since 17 Dec 2026) and one of them taken back while the bank sells and loads:
+      // never the first, big stock, which the sales above count on.
+      [2, ['toptan üretim'], async () => ['toptan üretim', 'POST', '/api/admin/jeton/wholesale', { bank: bank.user.id, coins: pick([1000, 3000]), paymentRef: 'DEKONT-2', priceTl: 0, ref: rnd(6) }, admin.session]],
       [2, ['toptan geri alma'], async () => {
         const t = pick(await q("SELECT id FROM coin_transfers WHERE kind = 'wholesale' AND id > (SELECT min(id) FROM coin_transfers WHERE kind = 'wholesale')"));
         return t ? ['toptan geri alma', 'POST', '/api/admin/jeton/wholesale/reverse', { transfer: Number(t.id), reason: 'Fuzz' }, admin.session] : null;

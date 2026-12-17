@@ -436,6 +436,8 @@ export const PANEL_ROUTES = new Set([
   // A wrong wholesale taken back (its unsold part), and the banks' figures for a period (read-only).
   'POST /api/admin/jeton/wholesale/reverse',
   'GET /api/admin/jeton/summary',
+  // Coins Bank sales one by one with the TL each was booked at (the finance panel's Coins Bank card).
+  'GET /api/admin/jeton/sales',
   // Yönetim jeton yüklemesi: management's loads to people and taking a wrong one back (the panel's Süper yönetici).
   'GET /api/admin/jeton/loads',
   'POST /api/admin/jeton/load',
