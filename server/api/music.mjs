@@ -38,7 +38,7 @@
 //   and walk it on the clock, so they keep playing what everyone else hears. order: every row's key in list
 //   order; others: the rows that are not in tracks. It also goes into the LiveKit room metadata (rooms.mjs
 //   pushRoomMeta), so every phone in the room follows a change at once. When LiveKit opens the room again
-//   (someone joins it empty), nothing plays and only the rows the room's owner added stay on the list
+//   (someone joins it empty), nothing plays and the rows the room's owner, admins and DJs added stay on the list
 //   (clearRoomMusic).
 //
 // A library is for people who can play somewhere: the owner of a room, or an admin or DJ of one (media.mjs asks
@@ -222,9 +222,9 @@ export async function roomMusic(roomId) {
 }
 
 /**
- * LiveKit opened the room again (nobody was in it): the music is stopped and the rows other people added leave the
- * list (an admin's or DJ's tracks were for their session), with the floor's ready-made song. The rows the room's
- * owner added stay, in their order: the owner found their list empty every day and had to add it all again.
+ * LiveKit opened the room again (nobody was in it): the music is stopped and the floor's ready-made song leaves the
+ * list. The rows the room's owner, its admins and its DJs added stay, in their order: they found their lists empty
+ * every day and had to add it all again (owners, 17 Dec 2026). Rows of someone who is no longer one of them leave.
  */
 export async function clearRoomMusic(roomId) {
   clearTimeout(ends.get(roomId));
@@ -234,7 +234,11 @@ export async function clearRoomMusic(roomId) {
     if (!r.rowCount) return;
     await c.query(
       `DELETE FROM room_music_queue q USING music_tracks t
-        WHERE q.room_id = $1 AND t.id = q.track_id AND (q.added_by IS DISTINCT FROM $2 OR t.owner IS NULL OR t.removed_at IS NOT NULL)`,
+        WHERE q.room_id = $1 AND t.id = q.track_id
+          AND (t.owner IS NULL OR t.removed_at IS NOT NULL
+               OR (q.added_by IS DISTINCT FROM $2
+                   AND NOT EXISTS (SELECT 1 FROM room_admins a WHERE a.room_id = $1 AND a.user_id = q.added_by)
+                   AND NOT EXISTS (SELECT 1 FROM room_djs d WHERE d.room_id = $1 AND d.user_id = q.added_by)))`,
       [roomId, r.rows[0].owner],
     );
   });

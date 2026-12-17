@@ -354,7 +354,7 @@ describe('DJ ve oda müziği', () => {
     assert.deepEqual(listOf(m).slice(-2), ['Güz', 'Hasat']);
   });
 
-  test('oda boşalıp yeniden açılınca: müzik durur, sahibin eklediği parçalar listede kalır, başkalarınınki çıkar', async () => {
+  test('oda boşalıp yeniden açılınca: müzik durur, sahibin ve DJ’in eklediği parçalar kalır; DJ’liği alınanınki çıkar', async () => {
     const owner = await signUp('Kalıcı Liste');
     const dj = await signUp('Kalıcı Dj');
     const room = (await ok(call('POST', '/api/rooms', { title: `Kalıcı ${rnd(2)}` }, owner.session), 'oda')).room.id;
@@ -369,17 +369,25 @@ describe('DJ ve oda müziği', () => {
     await play(owner, { action: 'repeat', mode: 'all' });
 
     // LiveKit tells the server the voice room opened with nobody in it (a signed webhook).
-    const body = JSON.stringify({ event: 'room_started', id: `EV_${rnd(4)}`, createdAt: String(Math.floor(Date.now() / 1000)), room: { name: `oda-${room}` } });
-    const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
-    const claims = { iss: 'testkey', exp: Math.floor(Date.now() / 1000) + 60, sha256: crypto.createHash('sha256').update(body).digest('base64') };
-    const hp = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64(claims)}`;
-    const sig = crypto.createHmac('sha256', 'testsecret').update(hp).digest('base64url');
-    await ok(call('POST', '/api/livekit/webhook', body, null, { authorization: `${hp}.${sig}`, 'content-type': 'application/webhook+json' }), 'webhook');
+    const reopen = async () => {
+      const body = JSON.stringify({ event: 'room_started', id: `EV_${rnd(4)}`, createdAt: String(Math.floor(Date.now() / 1000)), room: { name: `oda-${room}` } });
+      const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+      const claims = { iss: 'testkey', exp: Math.floor(Date.now() / 1000) + 60, sha256: crypto.createHash('sha256').update(body).digest('base64') };
+      const hp = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64(claims)}`;
+      const sig = crypto.createHmac('sha256', 'testsecret').update(hp).digest('base64url');
+      await ok(call('POST', '/api/livekit/webhook', body, null, { authorization: `${hp}.${sig}`, 'content-type': 'application/webhook+json' }), 'webhook');
+    };
+    await reopen();
 
-    const m = await read(room, owner);
+    let m = await read(room, owner);
     assert.deepEqual(m.tracks, [], 'hiçbir şey çalmaz');
     assert.equal(m.startedAt, null);
-    assert.deepEqual(listOf(m), ['Sahibin Birincisi', 'Sahibin İkincisi'], 'sahibin listesi sırasıyla kalır');
+    assert.deepEqual(listOf(m), ['Sahibin Birincisi', 'Dj Parçası', 'Sahibin İkincisi'], 'sahibin ve DJ’in listesi sırasıyla kalır');
+    // The owner takes the DJ role away: at the next reopen that person's rows leave the list.
+    await ok(call('POST', '/api/rooms/dj', { room, user: dj.user.id, dj: false }, owner.session), 'dj kaldır');
+    await reopen();
+    m = await read(room, owner);
+    assert.deepEqual(listOf(m), ['Sahibin Birincisi', 'Sahibin İkincisi'], 'DJ’liği alınanın parçası çıkar');
     assert.equal(m.repeat, 'all', 'tekrar ayarı kalır');
     // The owner presses play: the list starts from the top; the DJ's track is still in the DJ's own library.
     const on = (await play(owner, { action: 'resume' })).music;
