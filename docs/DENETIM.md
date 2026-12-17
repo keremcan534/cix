@@ -467,9 +467,9 @@ kütüphane, hangi çağrı) ve Java yığın dökümüyle bulundu; tahmin yok.
 - **Odalar listesinde uygulamanın kendi kapakları tam boy açılıyordu.** Kapağı olmayan odalar uygulamadaki deniz
   manzaralarını gösteriyor (900×1600, açılınca her biri 5,5 MB). İnternetten gelen fotoğraflar zaten kutu boyunda
   açılıyordu, bunlar değil: listede yedisi 38 MB tutuyordu. Artık onlar da kutu boyunda (`components/photo.tsx`).
-- **Odadan çıkınca bellek telefona tam dönmüyor (açık).** Dolu sesli odadan çıktıktan 30 sn sonra canlı yerel bellek
-  161 MB'a iniyor, Android'in saydığı ise 288 MB'ta kalıyor (izleme açıkken ölçüldü): boşalan sayfalar bellek ayırıcıda
-  bekliyor. Odadan çıkışta onları geri vermek yerel (Kotlin/C++) bir değişiklik ister; ayrı iş.
+- **Odadan çıkınca bellek telefona tam dönmüyor.** Dolu sesli odadan çıktıktan 30 sn sonra canlı yerel bellek 161 MB'a
+  iniyor, Android'in saydığı ise 288 MB'ta kalıyordu (izleme açıkken ölçüldü). İzleme kapalıyken tekrar ölçüldü ve
+  düzeltildi: aşağıda, "Odadan çıkınca bellek geri veriliyor".
 - **Sesli odanın asıl çaresi (açık):** odanın saniyede kaç kez yeniden çizildiğini azaltmak (konuşma halkaları, sohbet
   satırları, hediye şeridi); kopyaları azaltan tek şey bu. Dakikalık toplama sesli odada bandı aşağı çekmiyor.
 
@@ -515,6 +515,45 @@ sürücüsü 13–50 MB fazladan tutuyor (telefonda yok). Kalan büyük resimler
 5 × 9,8 MB, açılış resmi 7,9 MB) yalnız göründüklerinde yükleniyor; ölçümde öne çıkmadılar.
 
 Eski APK'lar etkilenmez (sunucuda değişiklik yok). Değişiklik yalnız JS: yeni AAB ile gider.
+
+#### Odadan çıkınca bellek geri veriliyor (17 Aralık 2026; yerel kod, yeni AAB gerekir)
+
+Aynı sanal telefonda (Android 16), izleme (malloc debug) kapalı, kendi yerel sunucu + LiveKit + 28 botla dolu sesli oda:
+6 dakika odada, sonra "Odadan çık". Üç derleme yalnız tek bir JS satırıyla ayrılıyor; yerel kodları aynı.
+
+- **Ayırıcının tuttuğu, sanılandan az.** İzleme kapalıyken Android'in saydığı yerel bellek ile canlı yerel bellek
+  arasındaki fark çıkıştan sonra 13–31 MB; 288'e 161'lik fark büyük ölçüde izlemenin kendi kaydıydı. Bellek
+  ayırıcı (scudo) boşalan sayfaların çoğunu ~30 sn içinde kendisi geri veriyor.
+- **Asıl kayıp: odadan çıkınca kimse toplamıyordu.** Odanın yerel kopyaları ancak Hermes tam toplama yapınca siliniyor.
+  Odadan çıkınca JS boşta kaldığı için dakikalık toplama da çalışmıyordu: canlı yerel bellek çıkıştan 3 dakika sonra
+  hâlâ 218 MB'tı (odada 244). Kopyalar, odaya yeniden girene ya da uygulama arka plana geçene kadar telefonda kalıyordu.
+- **Yapılan:** oda ya da görüşme sesi bırakınca 5 sn sonra, JS boştayken bir tam toplama, ardından ayırıcının boş
+  sayfaları telefona geri veriliyor. Geri verme yeni küçük yerel modülde (`modules/similar-memory`): Android 14+'da
+  `mallopt(M_PURGE_ALL)`, daha eskide `M_PURGE` (Android 9+), Android 8 ve öncesinde hiçbir şey. O arada başka oda
+  açıldıysa yapılmaz. Arka plana geçerken de toplamadan sonra geri veriliyor; dakikalık toplamada verilmiyor (oda o
+  sayfaları yeniden kullanıyor). Geri verme JS'i tutmuyor (ayrı iş parçacığında, 9–56 ms). Toplama JS'i bir kez kısa süre tutuyor
+  (önceki ölçümde bir tam toplama 23–59 ms), çıkıştan 5 sn sonra, oda listesindeyken.
+
+| Dolu sesli oda, 6 dk, sonra çık (Play toplam / Android'in saydığı yerel / canlı yerel, MB) | Önce | Yalnız toplama | Toplama + geri verme |
+| --- | ---: | ---: | ---: |
+| Odada 6. dakika | 370 / 247 / 244 | 374 / 246 / 239 | 393 / 269 / 272 |
+| Çıkış +15 sn | 350 / 231 / 216 | 310 / 206 / 175 | **302 / 198 / 173** |
+| Çıkış +30 sn | 350 / 231 / 217 | 311 / 191 / 175 | **303 / 186 / 172** |
+| Çıkış +3 dk | 351 / 231 / 218 | 312 / 192 / 176 | **304 / 188 / 174** |
+| Odaya tekrar gir (1 dk), çık, +30 sn | 317 / 201 / 185 | 305 / 194 / 174 | **299 / 183 / 168** |
+| Arka plana geçiş +10 sn | 299 / 186 / 163 | 300 / 191 / 163 | **292 / 179 / 160** |
+
+Çıkıştan sonra Play'in saydığı bellek 350 → 303 MB (−47); bunun ~39'u toplamadan, ~8'i geri vermeden. Android'in
+saydığı yerel bellek canlı belleğe 14 MB yaklaştı (186'ya 172); kalan, içinde hâlâ canlı bir parça olan sayfalar.
+"Sonra" koşusunda odada bellek daha yüksekti (393), yani kazanç az gösteriliyor. Tek koşu: aynı akış ±10 MB oynar.
+
+**Ölçülemeyenler:** yalnız Android 16 (scudo) ölçüldü; Android 9–13'teki ayırıcılarda (jemalloc, eski scudo) geri
+vermenin payı farklı olabilir. Bu ölçümde emülatörün grafiği yazılımla çiziliyordu (hediye videolarında çökmemesi
+için): sayılar yukarıdaki tablolarla birebir karşılaştırılamaz, kendi aralarında karşılaştırılır. iPhone'da değişiklik
+yok (orada çıkışta toplama da yapılmıyor; ayrı iş olabilir).
+
+Eski APK'lar etkilenmez: modülü olmayan APK'da (aynı sürüme gelen yeni JS dahil) bu adımlar hiç çalışmaz. Yerel kod
+eklendiği için yeni AAB gerekir.
 
 ## Bağlar, Güncelleme 7 (19 Kasım 2026, sahiplerin kararları)
 
