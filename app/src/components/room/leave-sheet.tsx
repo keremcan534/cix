@@ -24,7 +24,7 @@ import { roomPassword } from '@/lib/live/room-password';
 import { popularRooms } from '@/lib/room-picks';
 import { closeLeaveDialog, continueLeave, endRoom, leaveForRoom, useRoomSession } from '@/lib/room-session';
 import { useApp } from '@/store';
-import { fonts, makeStyles, radius, space, type, useTheme } from '@/theme';
+import { fonts, makeStyles, radius, space, type, useTheme, inMyTone } from '@/theme';
 
 const GAP = 10;
 const MAX_W = 560;
@@ -93,7 +93,7 @@ export function LeaveSheet() {
         </View>
         <View style={s.actions}>
           <Choice still={still} label="Küçült" note="Oda arkada sürer" onPress={minimize}>
-            <Orb icon="contract" fill={['#FF5CBC', '#E0218F', '#93105E']} glow="rgba(255,60,170,0.75)" rim="rgba(255,190,230,0.9)" />
+            <Orb icon="contract" fill={[inMyTone('#FF5CBC'), inMyTone('#E0218F'), inMyTone('#93105E')]} glow={inMyTone('rgba(255,60,170,0.75)')} rim={inMyTone('rgba(255,190,230,0.9)')} />
           </Choice>
           <Choice still={still} label="Çıkış" note="Odadan ayrıl" onPress={leave} danger>
             <Orb icon="log-out-outline" fill={['#FF8A72', '#EC3F5C', '#A0143E']} glow="rgba(255,90,100,0.7)" rim="rgba(255,200,190,0.9)" />

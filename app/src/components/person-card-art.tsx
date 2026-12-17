@@ -4,6 +4,8 @@ import { useState, type ReactNode } from 'react';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Image, StyleSheet, View, type ImageSourcePropType, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
 
+import { inMyTone, tonedSheet, useTheme } from '@/theme';
+
 const ART = {
   iliski: [require('../../assets/person-card/iliski.png'), 1.737],
   hediye: [require('../../assets/person-card/hediye.png'), 1],
@@ -24,15 +26,27 @@ const ART = {
 
 export type CardArtName = keyof typeof ART;
 
+/** The pink pictures in the logo's blue, for a man's own app (lib/tone); gift, relationship, Koruma and badges stay. */
+const ART_BLUE: Partial<Record<CardArtName, ImageSourcePropType>> = {
+  bina: require('../../assets/person-card/bina-mavi.png'),
+  grup: require('../../assets/person-card/grup-mavi.png'),
+  kisi: require('../../assets/person-card/kisi-mavi.png'),
+  yonet: require('../../assets/person-card/yonet-mavi.png'),
+  sikayet: require('../../assets/person-card/sikayet-mavi.png'),
+};
+
 /** One picture of the set, `h` points tall. */
 export function CardArt({ name, h }: { name: CardArtName; h: number }) {
-  const [source, ratio] = ART[name];
+  const blue = useTheme().tone === 'blue' ? ART_BLUE[name] : undefined;
+  const [pink, ratio] = ART[name];
+  const source = blue ?? pink;
   return <Image source={source} style={{ width: h * ratio, height: h }} resizeMode="contain" accessibilityIgnoresInvertColors />;
 }
 
 /** The tile behind an action; the lit one is the action that is on. */
 export const TILE_ART = { off: require('../../assets/person-card/aksiyon-dugme.webp'), on: require('../../assets/person-card/aksiyon-aktif.webp') } as const;
 export const DIVIDER_ART = require('../../assets/person-card/ayirici.webp');
+export const DIVIDER_ART_BLUE = require('../../assets/person-card/ayirici-mavi.webp');
 
 /**
  * VIP 1–10 kişi kartı süsleri (the owners' package, 21 Nov 2026: "aynı düzen, farklı VIP üst süslemeleri"; 1 ice
@@ -77,7 +91,7 @@ export function CardPanel({ children, style, vip = 0, rank = 0 }: { children: Re
   const ornament = top && wide ? toppedOf(top, wide) : null;
   return (
     <View style={[s.panel, tier && { borderColor: tier.edge, boxShadow: `0 0 16px ${tier.glow}` }, style]} onLayout={onLayout}>
-      <LinearGradient colors={tier ? tier.fill : PANEL_FILL} locations={[0, 0.45, 1]} start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 1 }} style={s.fill} pointerEvents="none" />
+      <LinearGradient colors={tier ? tier.fill : inMyTone(PANEL_FILL)} locations={[0, 0.45, 1]} start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 1 }} style={s.fill} pointerEvents="none" />
       {/* The neon's inner light: a soft pink line just inside the edge. */}
       <View style={[s.inner, tier && { borderColor: tier.inner }]} pointerEvents="none" />
       {children}
@@ -117,7 +131,7 @@ export function toppedOf(t: { ratio: number; left: number; top: number; width: n
   return { box: { width, height, left: Math.round(wide * t.left), top: Math.round(wide * t.top) } };
 }
 
-const s = StyleSheet.create({
+const s = tonedSheet({
   panel: {
     borderRadius: PANEL_RADIUS,
     borderWidth: 1.5,
@@ -134,6 +148,10 @@ const PILLS = {
   kulup: [require('../../assets/person-card/kulup-dugme-sol.webp'), require('../../assets/person-card/kulup-dugme-orta.png'), require('../../assets/person-card/kulup-dugme-sag.webp')],
   duvar: [require('../../assets/person-card/duvar-dugme-sol.webp'), require('../../assets/person-card/duvar-dugme-orta.png'), require('../../assets/person-card/duvar-dugme-sag.webp')],
 } as const;
+const PILLS_BLUE: Record<keyof typeof PILLS, readonly ImageSourcePropType[]> = {
+  kulup: [require('../../assets/person-card/kulup-dugme-sol-mavi.webp'), require('../../assets/person-card/kulup-dugme-orta-mavi.png'), require('../../assets/person-card/kulup-dugme-sag-mavi.webp')],
+  duvar: [require('../../assets/person-card/duvar-dugme-sol-mavi.webp'), require('../../assets/person-card/duvar-dugme-orta-mavi.png'), require('../../assets/person-card/duvar-dugme-sag-mavi.webp')],
+};
 /** A pill end's width over its height. */
 const PILL_END = 0.788;
 
@@ -144,7 +162,7 @@ const PILL_END = 0.788;
  * ratio win over the height. The slices are clipped to the pill, so nothing ever paints outside it.
  */
 export function SlicePill({ kind, h, children, style }: { kind: keyof typeof PILLS; h: number; children: ReactNode; style?: StyleProp<ViewStyle> }) {
-  const [left, mid, right] = PILLS[kind];
+  const [left, mid, right] = (useTheme().tone === 'blue' ? PILLS_BLUE : PILLS)[kind];
   const [tall, setTall] = useState(h);
   const end = Math.round(Math.max(h, tall) * PILL_END);
   const onLayout = (e: LayoutChangeEvent) => {
