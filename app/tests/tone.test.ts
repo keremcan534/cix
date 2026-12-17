@@ -97,13 +97,14 @@ describe('rooms and calls follow my tone', () => {
   });
 });
 
-describe('agency and family screens follow my tone', () => {
+describe('agency, family and leave screens follow my tone', () => {
   // A pink written while a screen draws (before its style table, which makeStyles/tonedSheet turn already) goes
   // through inMyTone; a table of state colors (`Name: '#…'`) is toned where it is read. The family's own chosen color
-  // (kabile palette) stays the family's.
+  // (kabile palette) stays the family's; the exit orb (log-out-outline) stays red.
   const SRC = resolve(dirname(fileURLToPath(import.meta.url)), '../src');
   const files = [
     'app/aile.tsx',
+    'components/room/leave-sheet.tsx',
     ...readdirSync(resolve(SRC, 'app/kabile')).map((n) => `app/kabile/${n}`),
     ...readdirSync(resolve(SRC, 'app/ajans')).filter((n) => n.endsWith('.tsx')).map((n) => `app/ajans/${n}`),
     ...readdirSync(resolve(SRC, 'components')).filter((n) => /^(family|agency)-.*\.tsx$/.test(n)).map((n) => `components/${n}`),
@@ -126,10 +127,20 @@ describe('agency and family screens follow my tone', () => {
         if (!pinkish(r, g, b)) continue;
         const before = code.slice(Math.max(0, m.index - 9), m.index);
         const line = code.slice(code.lastIndexOf('\n', m.index) + 1, code.indexOf('\n', m.index));
-        if (before === 'inMyTone(' || /colorOf\(f\.color\)|^\s+[^\s:]+: '#/.test(line)) continue;
+        if (before === 'inMyTone(' || /colorOf\(f\.color\)|log-out-outline|^\s+[^\s:]+: '#/.test(line)) continue;
         bare.push(`${f}: ${m[1]}`);
       }
     }
     assert.deepEqual(bare, []);
+  });
+});
+
+describe('the person card follows my tone', () => {
+  const SRC = resolve(dirname(fileURLToPath(import.meta.url)), '../src');
+  test('its pink pictures have blue twins on disk', () => {
+    const art = readFileSync(resolve(SRC, 'components/person-card-art.tsx'), 'utf8');
+    const blue = [...art.matchAll(/require\('\.\.\/\.\.\/(assets\/person-card\/[^']+-mavi\.\w+)'\)/g)].map((m) => m[1]);
+    assert.ok(blue.length >= 12, `${blue.length} blue pictures`);
+    for (const f of blue) assert.ok(readFileSync(resolve(SRC, '..', f)).length > 0, f);
   });
 });

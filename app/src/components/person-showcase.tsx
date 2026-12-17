@@ -9,14 +9,15 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 
 import { Text } from '@/components/text';
-import { CardArt, DIVIDER_ART, SlicePill, type CardArtName } from '@/components/person-card-art';
+import { CardArt, DIVIDER_ART, DIVIDER_ART_BLUE, SlicePill, type CardArtName } from '@/components/person-card-art';
 import { useAffiliations, type Affiliation } from '@/components/profile-badges';
 import type { User } from '@/data/mock';
+import { inMyTone, tonedSheet, useTheme } from '@/theme';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
 /** The package's colors (shared/design-tokens.json): the panel looks the same in light and dark mode. */
-export const SHOW = {
+const SHOW_PINK = {
   bg: '#21101F',
   panel: '#281329',
   tile: 'rgba(255,255,255,0.06)',
@@ -28,6 +29,8 @@ export const SHOW = {
   dim: '#E8B4D1',
   blue: '#68CAFF',
 } as const;
+/** Read where a card draws, so a man's own app gets the blue (style tables are toned by tonedSheet). */
+export const SHOW: typeof SHOW_PINK = new Proxy(SHOW_PINK, { get: (o, k) => inMyTone(o[k as keyof typeof SHOW_PINK]) });
 
 // --- Name line ------------------------------------------------------------------------------------------------
 
@@ -112,7 +115,7 @@ export function ActionTiles({ tiles }: { tiles: Tile[] }) {
           accessibilityState={t.on !== undefined ? { selected: t.on } : undefined}
         >
           {/* A ground drawn the same on both sides (the stretched picture's light ran to one corner). */}
-          <LinearGradient colors={t.on ? ['rgba(255,57,196,0.42)', 'rgba(150,20,105,0.38)'] : ['rgba(255,255,255,0.10)', 'rgba(120,24,92,0.20)']} start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 1 }} style={[StyleSheet.absoluteFill, s.tileGround, t.on && s.tileOn]} />
+          <LinearGradient colors={t.on ? [inMyTone('rgba(255,57,196,0.42)'), inMyTone('rgba(150,20,105,0.38)')] : ['rgba(255,255,255,0.10)', inMyTone('rgba(120,24,92,0.20)')]} start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 1 }} style={[StyleSheet.absoluteFill, s.tileGround, t.on && s.tileOn]} />
           <View style={s.tileArt}>
             <CardArt name={t.art} h={16} />
           </View>
@@ -127,9 +130,10 @@ export function ActionTiles({ tiles }: { tiles: Tile[] }) {
 
 /** Profili gör · Yönet · Şikâyet et under a thin line (Yönet only with the server's permission; the caller leaves it out). */
 export function ManageRow({ items }: { items: { art: CardArtName; label: string; onPress: () => void }[] }) {
+  const blue = useTheme().tone === 'blue';
   return (
     <View>
-      <Image source={DIVIDER_ART} style={s.divider} resizeMode="stretch" />
+      <Image source={blue ? DIVIDER_ART_BLUE : DIVIDER_ART} style={s.divider} resizeMode="stretch" />
       <View style={s.manage}>
         {items.map((it, i) => (
           <View key={it.label} style={s.manageCell}>
@@ -162,7 +166,7 @@ export function WallLinks({ onOpen }: { onOpen: (w: WallKey) => void }) {
     <View style={s.links}>
       {(Object.keys(WALLS) as WallKey[]).map((k) => (
         <Pressable key={k} style={s.linkAt} hitSlop={{ top: 4, bottom: 4 }} onPress={() => onOpen(k)} accessibilityRole="button" accessibilityLabel={WALLS[k].label}>
-          <LinearGradient colors={WALLS[k].pill} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={[StyleSheet.absoluteFill, s.linkGround, { borderColor: WALLS[k].colors[0] }]} />
+          <LinearGradient colors={inMyTone(WALLS[k].pill)} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={[StyleSheet.absoluteFill, s.linkGround, { borderColor: inMyTone(WALLS[k].colors[0]) }]} />
           <View style={s.link}>
             <Text style={s.linkText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1}>
               {WALLS[k].label}
@@ -178,7 +182,7 @@ const LEVEL_H = 44;
 /** A club pill's height: the card's badge rows are as tall. */
 const CLUB_H = 24;
 
-const s = StyleSheet.create({
+const s = tonedSheet({
   levelWrap: { flexShrink: 0 },
   level: { position: 'absolute', left: '13%', right: '13%', top: '49%', bottom: '11%', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3 },
   levelText: { color: '#fff', fontSize: 12, lineHeight: 15, fontWeight: '800' },
