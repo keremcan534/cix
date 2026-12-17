@@ -342,6 +342,8 @@ export default function WalletScreen() {
                   );
                 })}
               </View>
+            ) : shop.status === 'offline' ? (
+              <LoadError text={SHOP_NOTICE.offline} onRetry={() => void openShop()} style={{ marginHorizontal: 16, marginTop: 4 }} />
             ) : (
               <Text style={styles.shopNotice}>{SHOP_NOTICE[shop.status]}</Text>
             )
@@ -734,7 +736,8 @@ const useStyles = makeStyles(({ colors, semantic, surface, lift, ink, dark }) =>
   section: { color: colors.text, fontWeight: '700', fontSize: 16, paddingHorizontal: 16, marginBottom: 10 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 10 },
   packHead: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, marginTop: 18, marginBottom: 8 },
-  shopNotice: { color: colors.text, fontSize: 14, lineHeight: 20, paddingHorizontal: 20, paddingVertical: 18 },
+  // On the wallet's night background (LUX), not the page's ink.
+  shopNotice: { color: LUX.dim, fontSize: 14, lineHeight: 20, paddingHorizontal: 20, paddingVertical: 18 },
   pack: { flex: 1, alignItems: 'center', gap: 6, paddingTop: 12, paddingBottom: 16, paddingHorizontal: 3, borderRadius: 16, minHeight: 130, borderWidth: 1, borderColor: surface.rim, ...(dark ? {} : { boxShadow: '0 1px 2px rgba(64,20,40,0.05), 0 6px 16px rgba(64,20,40,0.06)' }) },
   packFirst: { borderColor: 'rgba(246,189,96,0.75)' },
   tagSlot: { height: 20, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' },

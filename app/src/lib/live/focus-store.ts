@@ -7,15 +7,22 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { liveMode, myServerId } from '@/lib/live';
 
 export function focusStore<T>(read: () => Promise<T>) {
-  type Snap = { owner: string | null; data: T | null };
-  let snap: Snap = { owner: null, data: null };
+  // `failedFor`: whose last read failed (cleared when a read starts or one comes back), so a screen with nothing yet
+  // can say so with "Tekrar dene" instead of "Yükleniyor…" forever.
+  type Snap = { owner: string | null; data: T | null; failedFor: string | null };
+  let snap: Snap = { owner: null, data: null, failedFor: null };
   const listeners = new Set<() => void>();
   const subscribe = (l: () => void) => {
     listeners.add(l);
     return () => void listeners.delete(l);
   };
   const put = (data: T | null) => {
-    snap = { owner: myServerId(), data };
+    snap = { owner: myServerId(), data, failedFor: null };
+    listeners.forEach((l) => l());
+  };
+  const setFailed = (failedFor: string | null) => {
+    if (snap.failedFor === failedFor) return;
+    snap = { ...snap, failedFor };
     listeners.forEach((l) => l());
   };
   let reading: Promise<void> | null = null;
@@ -23,12 +30,13 @@ export function focusStore<T>(read: () => Promise<T>) {
   const refresh = (): Promise<void> => {
     if (!liveMode()) return Promise.resolve();
     reading ??= (async () => {
+      setFailed(null);
       const owner = myServerId();
       const data = await read();
       // Signed in as someone else meanwhile: this answer was theirs.
       if (owner === myServerId()) put(data);
     })()
-      .catch(() => {})
+      .catch(() => setFailed(myServerId() ?? ''))
       .finally(() => (reading = null));
     return reading;
   };
@@ -47,5 +55,12 @@ export function focusStore<T>(read: () => Promise<T>) {
     const me = myServerId();
     return !on || (me && s.owner && s.owner !== me) ? null : s.data;
   }
-  return { useData, refresh, refreshFresh, put, current: () => (snap.owner === myServerId() ? snap.data : null) };
+  /** True when the last read failed and nothing of mine is held: the screen shows its error and "Tekrar dene". */
+  function useFailed(on = true): boolean {
+    const s = useSyncExternalStore(subscribe, () => snap, () => snap);
+    const me = myServerId() ?? '';
+    const mine = s.data !== null && (!s.owner || !me || s.owner === me);
+    return on && liveMode() && s.failedFor === me && !mine;
+  }
+  return { useData, useFailed, refresh, refreshFresh, put, current: () => (snap.owner === myServerId() ? snap.data : null) };
 }

@@ -20,6 +20,8 @@ const store = focusStore(async () => {
 
 /** My items as the server has them; null until read (and always without a server). */
 export const useBag = (on = true) => store.useData(on);
+/** The last read failed and nothing is held: Çantam says so with "Tekrar dene". */
+export const useBagFailed = (on = true) => store.useFailed(on);
 /** Reads it again now (signing in). */
 export const refreshBag = store.refresh;
 /** Reads it with a read asked now or after the one on its way, never only that one (a purchase's answer just came). */

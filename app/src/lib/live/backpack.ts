@@ -10,6 +10,8 @@ const store = focusStore(api.backpack);
 
 /** My backpack and its sources as the server has them; null until read (and always without a server). */
 export const useBackpack = (on = true) => store.useData(on);
+/** The last read failed and nothing is held. */
+export const useBackpackFailed = (on = true) => store.useFailed(on);
 /** Reads it again now (the gift panel opening). */
 export const refreshBackpack = store.refresh;
 

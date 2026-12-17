@@ -23,7 +23,7 @@ import { nobleInfo } from '@/data/status';
 import { showAlert } from '@/lib/alert';
 import { liveMode, message } from '@/lib/live';
 import { usePerkChoice } from '@/lib/live/privacy';
-import { saveRankChoice, useMyRank, useRankPrefs } from '@/lib/live/rank';
+import { refreshRank, saveRankChoice, useMyRank, useMyRankFailed, useRankPrefs } from '@/lib/live/rank';
 import { pickMovingSource, removeMyAnimatedAvatar, setMyAnimatedAvatar, useMyAnimatedAvatar } from '@/lib/live/rank-media';
 import { lockText } from '@/lib/rank-media';
 import { goBack } from '@/lib/nav';
@@ -39,6 +39,7 @@ export default function RankPrivilegesScreen() {
   const live = liveMode();
   const app = useApp();
   const server = useMyRank(live);
+  const failed = useMyRankFailed(live);
   const serverPrefs = useRankPrefs(live);
   // The demo's own choices (no server): kept on this phone while the screen is open.
   const [demoPrefs, setDemoPrefs] = useState<Record<string, boolean>>({});
@@ -107,7 +108,20 @@ export default function RankPrivilegesScreen() {
           </Text>
           <View style={{ width: 26 }} />
         </View>
-        {!rank ? (
+        {!rank && failed ? (
+          // No connection: a compact box that says so and tries again, not "yükleniyor" for ever.
+          <View style={s.center}>
+            <View style={s.errorBox} accessibilityRole="alert">
+              <Ionicons name="cloud-offline-outline" size={28} color={GOLD} />
+              <Text style={s.errorTitle}>Bağlantı kurulamadı</Text>
+              <Text style={[s.dim, { textAlign: 'center' }]}>Ayrıcalıkların şu an yüklenemedi. İnternetini kontrol edip tekrar dene.</Text>
+              <Pressable onPress={() => void refreshRank()} style={s.retry} hitSlop={6} accessibilityRole="button">
+                <Ionicons name="refresh" size={15} color={GOLD} />
+                <Text style={s.retryText}>Tekrar dene</Text>
+              </Pressable>
+            </View>
+          </View>
+        ) : !rank ? (
           <View style={s.center}>
             <ActivityIndicator color={GOLD} />
             <Text style={s.dim}>Ayrıcalıkların yükleniyor…</Text>
@@ -344,6 +358,10 @@ const s = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 10 },
   title: { color: GOLD, fontSize: 19, fontWeight: '900' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10 },
+  errorBox: { alignItems: 'center', gap: 8, marginHorizontal: 32, paddingVertical: 20, paddingHorizontal: 20, borderRadius: 18, borderWidth: 1, borderColor: 'rgba(245,215,161,0.3)', backgroundColor: 'rgba(255,255,255,0.05)' },
+  errorTitle: { color: GOLD, fontSize: 16, fontWeight: '800' },
+  retry: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4, paddingHorizontal: 16, paddingVertical: 7, borderRadius: 999, borderWidth: 1, borderColor: GOLD },
+  retryText: { color: GOLD, fontSize: 13, fontWeight: '800' },
   dim: { color: 'rgba(245,215,161,0.75)', fontSize: 13, lineHeight: 18 },
   note: { color: '#FFD7A8', fontSize: 13, lineHeight: 18, backgroundColor: 'rgba(229,72,77,0.18)', borderRadius: 12, padding: 10 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: 'rgba(0,0,0,0.25)', borderRadius: 18, padding: 14, borderWidth: 1, borderColor: 'rgba(245,215,161,0.35)' },

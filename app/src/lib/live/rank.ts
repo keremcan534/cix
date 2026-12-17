@@ -29,6 +29,8 @@ const store = focusStore(async () => {
 });
 /** My Rütbe and its rights (null until read, and always without a server). */
 export const useMyRank = (on = true) => store.useData(on);
+/** The last read failed and nothing is held: Rütbe Ayrıcalıklarım says so with "Tekrar dene". */
+export const useMyRankFailed = (on = true) => store.useFailed(on);
 /** Reads it again now (signing in, after a purchase). */
 export const refreshRank = store.refresh;
 /** `fn` hears every read (the store takes my tier and days from it); returns the unsubscribe. */
