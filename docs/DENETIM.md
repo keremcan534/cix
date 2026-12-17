@@ -557,6 +557,38 @@ yok (orada çıkışta toplama da yapılmıyor; ayrı iş olabilir).
 Eski APK'lar etkilenmez: modülü olmayan APK'da (aynı sürüme gelen yeni JS dahil) bu adımlar hiç çalışmaz. Yerel kod
 eklendiği için yeni AAB gerekir.
 
+**Hediyeler eskisiyle aynı oynuyor mu (sahiplerin şartı, 17 Aralık).** İki sanal telefon (Android 16, 3 GB, ekran
+kartıyla çiziyor, video çözücü yazılımda) aynı sesli odada **yan yana, aynı anda**: biri play-bellek'in son hali
+(4e2eee19, "eski"), öteki bu dal (play-bellek ile birleşmiş hali, "yeni"). Yalnız yerel ölçüm APK'larında efekt kaydı
+eklendi ve ekran koruması kapatıldı (commit edilmedi). Yerel sunucu + LiveKit, 28 bot, 8 tur × 80 sn: 8 sn'de bir
+sıradaki efekt (hediye videosu, Lottie çıkartma, büyük gösteri, tam ekran ve küçük Hareketli, VIP girişi, 4 kişiden
+uçan emoji), 5–8 sn'de bir küçük hediye, 30 sn'de bir 5'li combo, baştan sona Normal PK (sonu öne çekildi) ve düşük
+hedefli Oda roketi. Değişikliğin çalıştığı anlar da denendi: iki telefon 4. dakikada odadan çıktı, 28 sn sonra geri
+girdi (yeni olan arada topladı ve sayfaları geri verdi: 36 ms), 7. dakikada 15 sn arka plana gitti (yeni: 46 ms) ve döndü.
+
+| Tür (telefonlar odadayken gönderilen) | Eski | Yeni | Sonuç |
+| --- | --- | --- | --- |
+| Tam ekran hediye videosu (14) | 14 oynadı; ekrana 0,14 sn'de, 5,2 sn | 14 oynadı; 0,13 sn'de, 5,2 sn | oynadı, aynı |
+| Büyük hediye gösterisi (15) | 15 oynadı; 0,23 sn'de, 5,6 sn | 15 oynadı; 0,24 sn'de, 5,6 sn | oynadı, aynı |
+| Lottie çıkartma, koltuk üstü (15) | 15 oynadı | 15 oynadı | oynadı, aynı |
+| Hareketli, tam ekran (6) / küçük (6) | 6 / 6 oynadı | 6 / 6 oynadı | oynadı, aynı |
+| Giriş efekti (6: 2 Ejderha videosu, VIP) | 5 oynadı, 3,2 sn | 5 oynadı, 3,2 sn | aynı; araçlı giriş ikisinde de yok (botun aracı satıştan kalkmış) |
+| Küçük hediye, hediye şeridi (101) | 88 sahnede, 2,5 sn | 88 sahnede, 2,5 sn | aynı; ikisinde de aynı 13'ü yoğunlukta sahneye çıkmadı |
+| Combo, aynı hediye 5 kez (18 seri) | 17 | 17 | aynı |
+| Uçan emoji, 4 kişi birden (8) | 6 | 6 | aynı |
+| Oda roketi kalkışı ve duyurusu (3) | 3 oynadı, 6,2 sn | 3 oynadı, 6,2 sn | oynadı, aynı |
+| PK: başlangıç, puan çubukları, sonuç ekranı, Taç Kazandıranlar | göründü | göründü | aynı (ekran görüntüleri) |
+| Odaya dönünce ilk hediyeler (video, gösteri, combo, emoji) | video 0,54 sn'de, gösteri 2,7 sn'de | video 0,54 sn'de, gösteri 2,7 sn'de | aynı |
+| Arka plandan dönünce ilk hediyeler | combo hemen, gösteri 1,8 sn'de | combo hemen, gösteri 1,8 sn'de | aynı |
+
+Kare süreleri de aynı: JS'in 50 ms'yi aşan kareleri odada 14'e 15, odaya dönünce 3'e 1, arka plandan dönünce 13'e 14;
+ekranın takılan kare oranı turlarda %1,4–3,1 ikisinde de (odaya yeniden girilen turda ikisinde de ~%12, oda yüklenirken).
+Arka plandan dönerken en uzun JS duraklaması eskide 102, yenide 121 ms (uygulama öne gelirken, ikisinde de bir kez).
+Takılma yok, oynamayan yok; sahneye çıkmayan küçük hediyeler iki sürümde de aynılar (eski davranış, bu değişiklikten
+değil). Geri verme yalnız oda kapandıktan 5 sn sonra, ekranda efekt yokken ve arka planda yapıldığı için odadaki
+hediyelere değmiyor. Kanıt (üst sıra eski, alt sıra yeni ekran görüntüleri; efekt kayıtları; `gfxinfo`) ölçüm
+makinesinde `D:/android/run/gvfx/pair2`. Sınır: sanal telefon, tek koşu.
+
 ### 17 Aralık 2026: Hediye efektleri ve dakikalık toplama (sahipler: "hediyeler çıkmazsa büyük sıkıntı olur")
 
 Yukarıdaki dakikalık toplama birleşmeden önce, hediyelerin gerçekten oynadığı üç sürümde aynı koşulda denendi: **taban**
