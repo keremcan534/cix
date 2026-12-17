@@ -47,11 +47,16 @@ jobs:
           sudo xcode-select -s "$X"
           xcodebuild -version
       - run: npm ci
-      - name: Build number
+      - name: Build number, push for the App Store
         run: |
           BUILD=$((100 + BUILD_NO))
           echo "BUILD=$BUILD" >> "$GITHUB_ENV"
-          node -e "const f='app.json',fs=require('fs'),j=JSON.parse(fs.readFileSync(f,'utf8'));j.expo.ios.buildNumber=String(process.argv[1]);fs.writeFileSync(f,JSON.stringify(j,null,2))" "$BUILD"
+          # The App Store build's push entitlement is "production" (expo-notifications writes "development" otherwise).
+          node -e "
+            const f='app.json',fs=require('fs'),j=JSON.parse(fs.readFileSync(f,'utf8'));
+            j.expo.ios.buildNumber=String(process.argv[1]);
+            j.expo.plugins=j.expo.plugins.map(p=>Array.isArray(p)&&p[0]==='expo-notifications'?[p[0],{...p[1],mode:'production'}]:p);
+            fs.writeFileSync(f,JSON.stringify(j,null,2))" "$BUILD"
           echo "version $(node -p "require('./app.json').expo.version") build $BUILD"
       - name: Native iOS project
         run: npx expo prebuild --platform ios --clean
@@ -62,13 +67,52 @@ jobs:
           test -n "$ASC_KEY_P8" || { echo "ASC_KEY_P8 secret is missing"; exit 1; }
           printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/AuthKey.p8"
           chmod 600 "$RUNNER_TEMP/AuthKey.p8"
-      # The archive is only signed locally ("-", entitlements kept): a development signature would need a registered
-      # iPhone, and the team has none. The export below signs it for the App Store (Apple's cloud distribution
-      # certificate and App Store profiles, made through the API key; those need no device).
-      - name: Signed archive
+          python3 -m pip install --quiet --break-system-packages 'pyjwt[crypto]==2.10.1' || python3 -m pip install --quiet 'pyjwt[crypto]==2.10.1'
+      # Signing: a distribution certificate and App Store profiles made for this run through the API key
+      # (.github/scripts/asc-signing.py), in a keychain of this run; removed again at the end. No device is needed and
+      # nothing is stored between runs.
+      - name: Certificate and profiles for this run
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_PATH: ${{ runner.temp }}/AuthKey.p8
+        run: |
+          P12_PASSWORD=$(openssl rand -hex 16)
+          echo "::add-mask::$P12_PASSWORD"
+          export P12_PASSWORD
+          python3 ../.github/scripts/asc-signing.py setup "$RUNNER_TEMP/sign" com.similarclub.app com.similarclub.app.roomactivity
+          KC="$RUNNER_TEMP/sign/ci.keychain-db"
+          KCPW=$(openssl rand -hex 16)
+          security create-keychain -p "$KCPW" "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p "$KCPW" "$KC"
+          security import "$RUNNER_TEMP/sign/cert.p12" -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k "$KC"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KCPW" "$KC" > /dev/null
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          security find-identity -v -p codesigning "$KC" | sed 's/[0-9A-F]\{40\}/<id>/'
+          rm -f "$RUNNER_TEMP/sign/cert.p12"
+      - name: Manual signing in the project
+        run: |
+          ruby -rxcodeproj -e 1 2>/dev/null || sudo gem install xcodeproj --no-document
+          ruby -rxcodeproj -rjson -e '
+            prof = JSON.parse(File.read(ARGV[1]))
+            pr = Xcodeproj::Project.open(ARGV[0])
+            attrs = (pr.root_object.attributes["TargetAttributes"] ||= {})
+            pr.targets.each do |t|
+              t.build_configurations.each do |c|
+                bid = c.build_settings["PRODUCT_BUNDLE_IDENTIFIER"].to_s.delete(%q("))
+                puts "#{t.name} #{c.name}: #{bid}"
+                next unless prof[bid]
+                c.build_settings["CODE_SIGN_STYLE"] = "Manual"
+                c.build_settings["DEVELOPMENT_TEAM"] = "7QWR5YB8YQ"
+                c.build_settings["CODE_SIGN_IDENTITY"] = "Apple Distribution"
+                c.build_settings["CODE_SIGN_IDENTITY[sdk=iphoneos*]"] = "Apple Distribution"
+                c.build_settings["PROVISIONING_PROFILE_SPECIFIER"] = prof[bid]
+                (attrs[t.uuid] ||= {})["ProvisioningStyle"] = "Manual"
+              end
+            end
+            pr.save' "$(ls -d ios/*.xcodeproj | head -1)" "$RUNNER_TEMP/sign/profiles.json"
+      - name: Signed archive
         run: |
           cd ios
           WS=$(ls -d *.xcworkspace | head -1)
@@ -76,20 +120,18 @@ jobs:
           echo "workspace $WS, scheme $SCHEME"
           set -o pipefail
           xcodebuild -workspace "$WS" -scheme "$SCHEME" -configuration Release -destination 'generic/platform=iOS' \
-            -archivePath "$RUNNER_TEMP/app.xcarchive" archive \
-            -allowProvisioningUpdates -authenticationKeyPath "$RUNNER_TEMP/AuthKey.p8" \
-            -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
-            CURRENT_PROJECT_VERSION="$BUILD" DEVELOPMENT_TEAM=7QWR5YB8YQ \
-            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO PROVISIONING_PROFILE_SPECIFIER="" \
+            -archivePath "$RUNNER_TEMP/app.xcarchive" archive CURRENT_PROJECT_VERSION="$BUILD" \
             > "$RUNNER_TEMP/xcodebuild.log" 2>&1 \
-            || { echo "--- lines with errors ---"; grep -inE "error|fatal|provision|signing|FAILED" "$RUNNER_TEMP/xcodebuild.log" | grep -v "^[0-9]*:note:" | head -150 | sed 's/^/E /'; echo "--- last lines ---"; tail -80 "$RUNNER_TEMP/xcodebuild.log" | sed 's/^/T /'; exit 1; }
-          tail -20 "$RUNNER_TEMP/xcodebuild.log"
+            || { echo "--- lines with errors ---"; grep -inE " error:|FAILED|fatal" "$RUNNER_TEMP/xcodebuild.log" | head -60 | sed 's/^/E /'; echo "--- last lines ---"; tail -40 "$RUNNER_TEMP/xcodebuild.log" | sed 's/^/T /'; exit 1; }
+          tail -10 "$RUNNER_TEMP/xcodebuild.log"
       - name: Upload to TestFlight
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
         run: |
-          cat > "$RUNNER_TEMP/export.plist" <<'PLIST'
+          APP=$(node -p "require('$RUNNER_TEMP/sign/profiles.json')['com.similarclub.app']")
+          EXT=$(node -p "require('$RUNNER_TEMP/sign/profiles.json')['com.similarclub.app.roomactivity']")
+          cat > "$RUNNER_TEMP/export.plist" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0">
@@ -97,7 +139,13 @@ jobs:
             <key>method</key><string>app-store-connect</string>
             <key>destination</key><string>upload</string>
             <key>teamID</key><string>7QWR5YB8YQ</string>
-            <key>signingStyle</key><string>automatic</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>signingCertificate</key><string>Apple Distribution</string>
+            <key>provisioningProfiles</key>
+            <dict>
+              <key>com.similarclub.app</key><string>$APP</string>
+              <key>com.similarclub.app.roomactivity</key><string>$EXT</string>
+            </dict>
             <key>uploadSymbols</key><true/>
             <key>manageAppVersionAndBuildNumber</key><false/>
           </dict>
@@ -108,6 +156,13 @@ jobs:
             -exportPath "$RUNNER_TEMP/export" -allowProvisioningUpdates -authenticationKeyPath "$RUNNER_TEMP/AuthKey.p8" \
             -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" 2>&1 | tail -60
           echo "Uploaded build $BUILD; it shows in App Store Connect › TestFlight after Apple's processing (about 10-30 min)."
-      - name: Remove the key
+      - name: Remove this run's certificate, profiles and key
         if: always()
-        run: rm -f "$RUNNER_TEMP/AuthKey.p8"
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_PATH: ${{ runner.temp }}/AuthKey.p8
+        run: |
+          if [ -f "$ASC_KEY_PATH" ]; then python3 ../.github/scripts/asc-signing.py cleanup "$RUNNER_TEMP/sign" || true; fi
+          security delete-keychain "$RUNNER_TEMP/sign/ci.keychain-db" 2>/dev/null || true
+          rm -rf "$RUNNER_TEMP/sign" "$RUNNER_TEMP/AuthKey.p8"
