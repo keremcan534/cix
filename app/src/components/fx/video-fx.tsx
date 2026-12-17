@@ -10,6 +10,7 @@ import { Animated, Easing, StyleSheet, View, type LayoutChangeEvent, type TextSt
 
 import { Text } from '@/components/text';
 import type { EntryFx } from '@/components/fx/entry';
+import { useFxPlaying } from '@/lib/fx-busy';
 import { fxMedia, fxMediaKept, setFxVideos, type FxMedia } from '@/lib/fx-videos';
 import { fxSafetyMs } from '@/lib/fx-videos-core';
 import { plateLayout, plateText, type Plate } from '@/lib/shop-live-core';
@@ -155,6 +156,7 @@ export function VideoFx({ media, muted = true, onDone, children }: { media: FxMe
   useEffect(() => {
     done.current = onDone;
   });
+  useFxPlaying();
   // The clip waits, paused on its first frame, until its player is ready and the screen has drawn two more frames,
   // then plays from the start with its banner. Started as soon as it was ready, a clip opening on a busy screen (a
   // room coming up) ran on unseen while the phone was stuck and showed up halfway through.

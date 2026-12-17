@@ -1,8 +1,9 @@
 // Hermes's full collection at most once a minute while the app is in front and busy (and Hermes made none of its own
-// in that minute), and once on going to the background, so the native copies of what React drew are given back (lib/native-gc-core says why). Started once by
-// the root layout.
+// in that minute), never while a gift or an effect plays, and once on going to the background, so the native copies of
+// what React drew are given back (lib/native-gc-core says why). Started once by the root layout.
 import { AppState } from 'react-native';
 
+import { fxPlaying } from '@/lib/fx-busy';
 import { startCollector } from '@/lib/native-gc-core';
 
 declare const HermesInternal: { getInstrumentedStats?: () => Record<string, unknown> } | undefined;
@@ -47,6 +48,12 @@ export function startNativeGc(): void {
     work: () => stat('js_numGCs'),
     // Hades (the phones' Hermes collector) counts its old-generation collections apart: the ones that free the copies.
     full: () => stat('js_numOGCollections'),
+    // Never in the middle of a gift or an effect (lib/fx-busy): tried again a little later.
+    busy: fxPlaying,
+    after: (fn, ms) => {
+      const t = setTimeout(fn, ms);
+      return () => clearTimeout(t);
+    },
     state: () => AppState.currentState ?? 'active',
     onState: (fn) => {
       const sub = AppState.addEventListener('change', fn);

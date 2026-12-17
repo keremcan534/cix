@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 
-import { COLLECT_EVERY_MS, MIN_WORK, startCollector, type CollectorDeps } from '@/lib/native-gc-core';
+import { fxBegin, fxPlaying } from '@/lib/fx-busy';
+import { BUSY_RETRY_MS, COLLECT_EVERY_MS, MIN_WORK, startCollector, type CollectorDeps } from '@/lib/native-gc-core';
 
 /** A phone in a test: its clock, its idle moments and its app state are turned by hand. */
 function phone(gc: (() => void) | null) {
   const ticks: (() => void)[] = [];
   const idles: (() => void)[] = [];
+  const laters: { fn: () => void; ms: number }[] = [];
   const listeners: ((s: string) => void)[] = [];
   let everyMs = 0;
   let state = 'active';
@@ -21,6 +25,11 @@ function phone(gc: (() => void) | null) {
       idles.push(fn);
       return () => void idles.splice(idles.indexOf(fn), 1);
     },
+    after: (fn, ms) => {
+      const it = { fn, ms };
+      laters.push(it);
+      return () => void laters.splice(laters.indexOf(it), 1);
+    },
     state: () => state,
     onState: (fn) => {
       listeners.push(fn);
@@ -33,11 +42,14 @@ function phone(gc: (() => void) | null) {
     tick: () => ticks.forEach((f) => f()),
     idle: () => idles.splice(0).forEach((f) => f()),
     idlesWaiting: () => idles.length,
+    /** The delayed calls waiting, with their delays; `later()` runs them. */
+    laterMs: () => laters.map((x) => x.ms),
+    later: () => laters.splice(0).forEach((x) => x.fn()),
     go: (next: string) => {
       state = next;
       listeners.forEach((f) => f(next));
     },
-    started: () => ticks.length + listeners.length,
+    started: () => ticks.length + listeners.length + laters.length,
   };
 }
 
@@ -187,4 +199,94 @@ test('bellek: Hermes o dakika kendi tam toplamasını yaptıysa (dolu sesli oda)
   q.tick();
   assert.doesNotThrow(() => q.idle());
   assert.equal(runs, 4, 'sayılar bilinmeyen motorda her dakika toplanır');
+});
+
+test('bellek: bir hediye ya da efekt oynarken toplama yapılmaz, bitince yapılır', () => {
+  let runs = 0;
+  let work = 0;
+  const p = phone(() => {
+    runs++;
+    work++;
+  });
+  assert.equal(fxPlaying(), false);
+  const stop = startCollector({ ...p.deps, work: () => work, busy: fxPlaying });
+  work += MIN_WORK;
+  const video = fxBegin();
+  p.tick();
+  p.idle();
+  assert.equal(runs, 0, 'hediye videosu oynuyor');
+  assert.deepEqual(p.laterMs(), [BUSY_RETRY_MS], 'biraz sonra yeniden denenir');
+  assert.ok(BUSY_RETRY_MS >= 500 && BUSY_RETRY_MS <= 10_000, String(BUSY_RETRY_MS));
+  const entry = fxBegin();
+  video();
+  video(); // ending twice doesn't end the entry effect playing with it
+  assert.equal(fxPlaying(), true, 'giriş efekti hâlâ oynuyor');
+  p.later();
+  p.idle();
+  assert.equal(runs, 0, 'giriş efekti bitmedi');
+  p.tick();
+  assert.equal(p.idlesWaiting(), 0, 'yeni dakika ikinci bir bekleyen kurmaz');
+  entry();
+  assert.equal(fxPlaying(), false);
+  p.later();
+  assert.equal(runs, 0, 'efekt bitince de JS boşta kalınca');
+  p.idle();
+  assert.equal(runs, 1, 'efekt bitince toplanır; o dakikanın işi unutulmaz');
+  assert.deepEqual(p.laterMs(), []);
+  // Ends with the stop: nothing waits behind it.
+  const show = fxBegin();
+  work += MIN_WORK;
+  p.tick();
+  p.idle();
+  stop();
+  assert.equal(p.started(), 0, 'durdurulunca bekleyen deneme de kalkar');
+  show();
+});
+
+test('bellek: efekt oynarken arka plana geçişte yine toplanır; efekt sorusu bozulursa toplama bilinen yoldan yürür', () => {
+  let runs = 0;
+  const p = phone(() => runs++);
+  startCollector({ ...p.deps, busy: () => true });
+  p.tick();
+  p.idle();
+  assert.equal(runs, 0);
+  p.go('background');
+  assert.equal(runs, 1, 'arka planda ekranda bir şey görünmez');
+  p.later();
+  p.idle();
+  assert.equal(runs, 1, 'arka planda bekleyen deneme toplamaz');
+  p.go('active');
+  p.tick();
+  assert.equal(p.idlesWaiting(), 1, 'öne dönünce dakika yine kurulur');
+  const q = phone(() => runs++);
+  startCollector({
+    ...q.deps,
+    busy: () => {
+      throw new Error('fx');
+    },
+  });
+  q.tick();
+  assert.doesNotThrow(() => q.idle());
+  assert.equal(runs, 2);
+  const noLater = phone(() => runs++);
+  startCollector({ ...noLater.deps, after: undefined, busy: () => true });
+  noLater.tick();
+  noLater.idle();
+  assert.equal(runs, 2, 'gecikme kurulamayan yerde bir sonraki dakikayı bekler');
+  noLater.tick();
+  assert.equal(noLater.idlesWaiting(), 1);
+});
+
+test('bellek: hediye ve efekt parçaları oynarken toplayıcıya bildirir', () => {
+  const read = (path: string) => readFileSync(join(resolve(import.meta.dirname, '../src'), path), 'utf8');
+  // Each piece that draws a gift or an effect over the room marks itself while it plays (lib/fx-busy).
+  const pieces: [string, RegExp][] = [
+    ['components/room/room-air.tsx', /useFxPlaying\(b\.length > 0 \|\| f\.length > 0\)/], // gifts flying to the seats
+    ['components/room/room-air.tsx', /useFxPlaying\(!!cue\)/], // the stage: video, show, pop, full-screen Hareketli, rocket
+    ['components/fx/video-fx.tsx', /useFxPlaying\(\)/], // gift and entry videos
+    ['components/fx/entry.tsx', /useFxPlaying\(\)/], // entry banners
+    ['components/fx/anim-layer.tsx', /useFxPlaying\(/], // seat Hareketli
+  ];
+  for (const [file, mark] of pieces) assert.match(read(file), mark, file);
+  assert.match(read('lib/native-gc.ts'), /busy: fxPlaying/);
 });

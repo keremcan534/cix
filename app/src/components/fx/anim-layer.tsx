@@ -12,6 +12,7 @@ import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { AnimPlay, type Pt } from '@/components/fx/anim-player';
 import type { Animation } from '@/data/animations';
 import { animById, subscribeRoom, type RoomAnimEvent } from '@/lib/animations';
+import { useFxPlaying } from '@/lib/fx-busy';
 
 export const MAX_FULLSCREEN = 1;
 export const MAX_SMALL = 6;
@@ -118,6 +119,9 @@ export function AnimLayer({
     return () => clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [micId, micActive]);
+
+  // My own mic effect plays on and off while I talk: it doesn't hold the memory collector (lib/fx-busy); the others do.
+  useFxPlaying(!off && playing.some((x) => !x.key.startsWith('mic-')));
 
   if (off || playing.length === 0) return null;
   return (

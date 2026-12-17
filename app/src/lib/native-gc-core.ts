@@ -14,10 +14,17 @@
 // makes no such copies) and Hermes made no full collection of its own in it; and one when the app goes to the
 // background, where the phone ends apps that hold the most memory first. Measured the same way with this on: 205 MB on
 // entering, then level at about 311 MB from the sixth minute to the twelfth.
+//
+// Never while a gift or an effect plays (lib/fx-busy): a full collection holds the JS thread, and forced in the middle
+// of each effect on an emulator (Dec 2026, docs/DENETIM.md › Hediye efektleri) it held it 57 to 676 ms and once kept a
+// gift's video off the screen past the moment it shows without one. The minute's collection is tried again every
+// `BUSY_RETRY_MS` until the screen is free of them.
 
 export const COLLECT_EVERY_MS = 60_000;
 /** How much the engine must have worked since the last collection for the next one (Hermes: young collections). */
 export const MIN_WORK = 8;
+/** How soon a collection put off by a playing gift or effect is tried again. */
+export const BUSY_RETRY_MS = 2_000;
 
 export type CollectorDeps = {
   /** The engine's full collection; null where there is none (the web, an engine without it): nothing is started. */
@@ -34,6 +41,10 @@ export type CollectorDeps = {
   work?: () => number | null;
   /** The engine's full collections so far, ours included (Hermes: old-generation ones); null where unknown. */
   full?: () => number | null;
+  /** Whether a gift or an effect plays now (lib/fx-busy): the collection waits until none does. */
+  busy?: () => boolean;
+  /** Calls `fn` once after `ms`; returns the cancel. Without it a collection put off by `busy` waits for the next minute. */
+  after?: (fn: () => void, ms: number) => () => void;
 };
 
 /** Starts the collections; returns their stop. */
@@ -71,25 +82,42 @@ export function startCollector(d: CollectorDeps): () => void {
     const collectedItself = f !== null && fullAtLast !== null && f > fullAtLast;
     return worked && !collectedItself;
   };
-  let cancelIdle: (() => void) | null = null;
-  const stopEvery = d.every(() => {
-    if (cancelIdle || d.state() !== 'active') return;
-    cancelIdle = d.idle(() => {
-      cancelIdle = null;
+  const busy = () => {
+    try {
+      return !!d.busy?.();
+    } catch {
+      return false;
+    }
+  };
+  // The minute's collection waiting: for the JS thread to be idle, or for a playing effect to end.
+  let cancelWait: (() => void) | null = null;
+  const attempt = () => {
+    cancelWait = d.idle(() => {
+      cancelWait = null;
       if (d.state() !== 'active') return;
+      if (busy()) {
+        // Not decided: this minute's work stays counted for the try after the effect.
+        if (d.after) cancelWait = d.after(attempt, BUSY_RETRY_MS);
+        return;
+      }
       if (needed()) collect();
       else mark();
     });
+  };
+  const stopEvery = d.every(() => {
+    if (cancelWait || d.state() !== 'active') return;
+    attempt();
   }, COLLECT_EVERY_MS);
   let last = d.state();
   const stopState = d.onState((next) => {
+    // Nothing is seen in the background: a playing effect doesn't hold this one.
     if (next === 'background' && last !== 'background') collect();
     last = next;
   });
   return () => {
     stopEvery();
     stopState();
-    cancelIdle?.();
-    cancelIdle = null;
+    cancelWait?.();
+    cancelWait = null;
   };
 }
