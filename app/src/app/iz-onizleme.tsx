@@ -9,7 +9,8 @@
 // PREVIEW_KEY). ?tur=<kind>&zemin=acik|koyu open it on one. In a live build only admins open it (Yönetim's button); the
 // demo opens it for anyone (no server, sample people).
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
+import { router } from '@/lib/router';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

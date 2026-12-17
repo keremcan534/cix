@@ -4,7 +4,7 @@
 // decides and charges; this only shows it.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
+import { router } from '@/lib/router';
 import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 

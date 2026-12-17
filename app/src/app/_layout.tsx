@@ -6,11 +6,11 @@ import {
   PlusJakartaSans_700Bold,
   PlusJakartaSans_800ExtraBold,
 } from '@expo-google-fonts/plus-jakarta-sans';
-import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
+import { DarkTheme, Stack, ThemeProvider, useRootNavigationState } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
-import { memo } from 'react';
+import { memo, useEffect } from 'react';
 
 import { RootCrashScreen, ScreenCrashScreen } from '@/components/crash-screen';
 import { Intro, introReady, preloadIntro, splashGone } from '@/components/fx/intro';
@@ -35,6 +35,7 @@ import { startNativeGc } from '@/lib/native-gc';
 import { preloadState } from '@/lib/persist';
 import { initReporting } from '@/lib/reporting';
 import { readInstallReferrer } from '@/lib/invite-pending';
+import { setNavigationReady } from '@/lib/router';
 import { SPLASH_FADE, SPLASH_WAIT } from '@/lib/splash';
 import { setupVoice } from '@/lib/voice-setup';
 import { liveMode } from '@/lib/live';
@@ -90,6 +91,18 @@ const theme = {
   colors: { ...DarkTheme.colors, background: colors.bg, card: colors.bg, primary: colors.primaryText, border: colors.border },
 };
 
+/** Tells lib/router when navigation is up: its waiting navigations run once the root navigation has its state, and
+ *  calls wait again from the moment this tree is gone (Android ended the Activity in the background; JS goes on). */
+function NavigationReady() {
+  const key = useRootNavigationState()?.key;
+  useEffect(() => {
+    if (!key) return;
+    setNavigationReady(true);
+    return () => setNavigationReady(false);
+  }, [key]);
+  return null;
+}
+
 export default function RootLayout() {
   // The brand typeface, one file per weight (components/text picks it from fontWeight). A failed load falls back
   // to the system font instead of blocking the app.
@@ -100,9 +113,10 @@ export default function RootLayout() {
     JakartaBold: PlusJakartaSans_700Bold,
     JakartaExtraBold: PlusJakartaSans_800ExtraBold,
   });
-  if (!fontsLoaded && !fontError) return null;
+  if (!fontsLoaded && !fontError) return <NavigationReady />;
   return (
     <AppProvider onReady={hideSplash}>
+      <NavigationReady />
       <ThemeProvider value={theme}>
         <StatusBar style="light" />
         {/* A touch anywhere: the room ranking's AFK check (lib/room-activity-core); the touch goes on as before. */}

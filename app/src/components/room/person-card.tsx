@@ -11,7 +11,7 @@
 // heart are the server's (lib/live/profile with `card`, lib/live/one-on-one), as on the profile screen; their frame,
 // VIP level and special ID are the ones the room read (lib/live/looks), else the profile answer's.
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router } from 'expo-router';
+import { router } from '@/lib/router';
 import { useEffect, useState } from 'react';
 import { Modal, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 

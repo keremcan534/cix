@@ -5,7 +5,7 @@
 // "Rütbe kuralları" explains the rules. Rütbe is a system of its own: it adds nothing to the VIP level.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
+import { router } from '@/lib/router';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Image, Modal, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

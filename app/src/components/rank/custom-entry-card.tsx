@@ -2,7 +2,7 @@
 // colour and a short line, see it as rooms would, send it to staff. What rooms show now and the request waiting (or
 // turned down, with why) are the server's. Locked below the right's tier; without a server (the demo) it only previews.
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
+import { router } from '@/lib/router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 

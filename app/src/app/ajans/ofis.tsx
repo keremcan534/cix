@@ -5,7 +5,8 @@
 // when not allowed. Without a server connection the labelled example data is shown and actions are disabled.
 import { AgencyMessagePerf } from '@/components/agency-message-perf';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router, useLocalSearchParams, type Href } from 'expo-router';
+import { useLocalSearchParams, type Href } from 'expo-router';
+import { router } from '@/lib/router';
 import { useState } from 'react';
 import { Linking, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';

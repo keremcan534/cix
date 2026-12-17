@@ -4,7 +4,7 @@
 // A server room reads the list from the server a page at a time (lib/live/room-follow, server/api/room-members.mjs);
 // a sample room builds it from the sample people, so the demo shows the same screens.
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router } from 'expo-router';
+import { router } from '@/lib/router';
 import { useState } from 'react';
 import { FlatList, Modal, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

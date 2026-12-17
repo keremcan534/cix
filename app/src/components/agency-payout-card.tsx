@@ -4,7 +4,7 @@
 // Payoneer (16 Dec 2026): the owner's card shows whether their Payoneer is linked, or offers to link it; an approved
 // payout can then be sent to it by staff (server payoneer.mjs).
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router } from 'expo-router';
+import { router } from '@/lib/router';
 import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 

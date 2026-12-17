@@ -21,6 +21,11 @@ module.exports = defineConfig([
               importNames: ['Text', 'TextInput'],
               message: "Text ve TextInput'u '@/components/text' içinden al: marka yazı tipi orada kalınlığa göre uygulanır.",
             },
+            {
+              name: 'expo-router',
+              importNames: ['router', 'useRouter'],
+              message: "router'ı '@/lib/router' içinden al: gezinme hazır değilken (Android Activity'yi kapatıp açınca) çağrı beklesin, uygulama hata ekranına düşmesin.",
+            },
           ],
         },
       ],

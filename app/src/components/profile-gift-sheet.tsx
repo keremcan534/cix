@@ -4,7 +4,7 @@
 // "Jeton yükle" before the tap instead of failing after it. The sender (onSend) does the real check and the
 // sending (the server in live mode) and says whether it went; the sheet closes once it did.
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router } from 'expo-router';
+import { router } from '@/lib/router';
 import { useState } from 'react';
 import { Modal, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

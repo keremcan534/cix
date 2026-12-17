@@ -1,7 +1,7 @@
 // Yayıncı Merkezi's way into Otomatik Mesajlarım and Mesaj Performansım (docs/OTOMATIK_MESAJ.md): shown only to a woman
 // streamer the server says may use them (lib/live/auto-chat useAutoMe), with today's rights at a glance.
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router } from 'expo-router';
+import { router } from '@/lib/router';
 import { Pressable, View } from 'react-native';
 
 import { Text } from '@/components/text';

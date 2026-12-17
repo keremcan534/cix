@@ -2,7 +2,7 @@
 // invite line with the room's ID (lib/room-social roomShareText), and under it this button opens the room. The room is
 // found by its ID among the open rooms (the room list); a closed or unknown one says so.
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router } from 'expo-router';
+import { router } from '@/lib/router';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet } from 'react-native';
 

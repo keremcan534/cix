@@ -1,5 +1,5 @@
 import { Image as ExpoImage } from 'expo-image';
-import { router } from 'expo-router';
+import { router } from '@/lib/router';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { BackHandler, Image, PanResponder, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 

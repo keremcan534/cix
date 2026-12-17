@@ -2,7 +2,8 @@
 // rank may do (give a rank below mine, hand the family over, put someone out with a reason), the requests with their
 // notes, and inviting: the people I follow and the family's invite code. The server checks every step again.
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router, useFocusEffect } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
+import { router } from '@/lib/router';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, Share, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';

@@ -1,7 +1,7 @@
 // The room's right-side sliding icon (owners, 3 Dec 2026): first the Oda roketi while the room's rocket is on, second the
 // Çiftler Sıralaması. It slides by itself every few seconds and with a finger; a tap opens what it shows. With one icon,
 // or with reduced motion, it doesn't slide by itself.
-import { router } from 'expo-router';
+import { router } from '@/lib/router';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Image, Pressable, ScrollView, View } from 'react-native';
 

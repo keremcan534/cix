@@ -1,7 +1,7 @@
 // One "no access" state for a staff or agency screen the server refused (403), shown once instead of an error block
 // per section, with a way back.
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router } from 'expo-router';
+import { router } from '@/lib/router';
 
 import { Panel, ns } from '@/components/agency-net';
 import { Text } from '@/components/text';

@@ -3,7 +3,8 @@
 // Opened from Gelir's "Ajans komisyonu" card and the agency office's Ödemeler. The amount is the server's: all that is
 // payable now, whole diamonds (the fraction stays for later). One request id per visit, so a retry is answered once.
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
+import { router } from '@/lib/router';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';

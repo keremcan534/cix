@@ -4,7 +4,7 @@
 // then the photos, for good. Live mode only; nothing shows when there is nothing to show (lib/private-album-core).
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as ImagePicker from 'expo-image-picker';
-import { router } from 'expo-router';
+import { router } from '@/lib/router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useCallback, useEffect, useState } from 'react';
 import { Image, Pressable, ScrollView, View } from 'react-native';

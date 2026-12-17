@@ -3,7 +3,8 @@
 // person's video (or photo), how long it has been and, for the earner, what it has brought; mic and hang up are on it
 // and a tap opens the whole screen. When the call ends while small, it says so with what it brought, and closes.
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router, usePathname } from 'expo-router';
+import { usePathname } from 'expo-router';
+import { router } from '@/lib/router';
 import { useEffect, useRef, useState } from 'react';
 import { Animated, PanResponder, Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

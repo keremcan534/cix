@@ -6,7 +6,8 @@
 // is the server's (server/api/agency.mjs); without a server connection the labelled example data is shown.
 // An agency owner lands on their own agency's panel (ajans/ofis); everything else here is its "Diğer" tab.
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router, type Href } from 'expo-router';
+import { type Href } from 'expo-router';
+import { router } from '@/lib/router';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';

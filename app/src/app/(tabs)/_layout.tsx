@@ -1,6 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { DarkTheme, DefaultTheme, ThemeProvider, router, useIsFocused, usePathname } from 'expo-router';
+import { DarkTheme, DefaultTheme, ThemeProvider, useIsFocused, usePathname } from 'expo-router';
+import { router } from '@/lib/router';
 import { useEffect, type ReactNode } from 'react';
 import { Tabs } from 'expo-router/js-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

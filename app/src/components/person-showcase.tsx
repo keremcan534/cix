@@ -4,7 +4,7 @@
 // Koruma (the profile draws the walls themselves, components/profile-design). The card is drawn with the designer's picture set
 // (components/person-card-art); every name, number and photo on it is the person's own.
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router } from 'expo-router';
+import { router } from '@/lib/router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 

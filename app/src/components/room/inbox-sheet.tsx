@@ -3,7 +3,7 @@
 // blocked people are hidden and every reply goes through ChatThread. A gift's animation in a chat here plays over the
 // whole Modal (components/fx/gift-stage), not inside the sheet, which would cut the video.
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router } from 'expo-router';
+import { router } from '@/lib/router';
 import { useEffect, useState } from 'react';
 import { FlatList, Modal, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

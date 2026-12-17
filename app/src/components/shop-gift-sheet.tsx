@@ -4,7 +4,7 @@
 // an optional short note, and one button with the total. A confirmation says it all once more before anything is paid.
 // The recipient earns nothing from it: the item goes into their Çantam to wear.
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router } from 'expo-router';
+import { router } from '@/lib/router';
 import { useState } from 'react';
 import { Modal, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

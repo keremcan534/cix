@@ -7,7 +7,7 @@
 // Calls use their own Android channel (highest importance, the phone's ringtone sound), so a call shows on top
 // and rings; a tap opens the app, where the incoming call card (components/incoming-call) answers it. Coin top-ups
 // have theirs too, "Jeton yükleme", ringing with the cash sound (lib/coin-sound; the server sends them on it, push.mjs).
-import { router } from 'expo-router';
+import { router } from '@/lib/router';
 import { Platform } from 'react-native';
 
 import * as api from '@/lib/api';

@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router } from '@/lib/router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { View } from 'react-native';
 

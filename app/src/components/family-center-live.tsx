@@ -4,7 +4,8 @@
 // when the server saw it happen and a chest pays reward coins once per person and week. There is no weekly family
 // bonus (the owners, 29 Nov 2026: a family gives no money), so none is shown.
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router, useFocusEffect } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
+import { router } from '@/lib/router';
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';

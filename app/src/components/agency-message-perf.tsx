@@ -2,7 +2,8 @@
 // messages that can earn them diamonds, one row each, the agency's totals and the change from the period before, the
 // fastest and the lowest. Figures only: the server never sends a message's words here (server/api/agency.mjs
 // GET /api/agency/message-performance, the streamers.view right). A demo build has no such figures.
-import { router, type Href } from 'expo-router';
+import { type Href } from 'expo-router';
+import { router } from '@/lib/router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 

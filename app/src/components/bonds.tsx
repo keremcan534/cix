@@ -8,7 +8,7 @@
 // either scheme; the profile screen puts the tab's Koruma, İlişki Duvarı, Ajans, Aile and connections above it.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
+import { router } from '@/lib/router';
 import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Image, Pressable, View } from 'react-native';
 
