@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { register } from 'node:module';
+import { resolve } from 'node:path';
 import { test } from 'node:test';
 
-import { COLLECT_EVERY_MS, MIN_WORK, startCollector, type CollectorDeps } from '@/lib/native-gc-core';
+import { COLLECT_EVERY_MS, MIN_WORK, SETTLE_MS, startCollector, type CollectorDeps } from '@/lib/native-gc-core';
+
+register('./native-stub-hooks.mjs', import.meta.url);
+const APP = resolve(import.meta.dirname, '..');
 
 /** A phone in a test: its clock, its idle moments and its app state are turned by hand. */
 function phone(gc: (() => void) | null) {
@@ -44,7 +50,7 @@ function phone(gc: (() => void) | null) {
 test('bellek: uygulama öndeyken dakikada bir, JS boşta kalınca toplanır', () => {
   let runs = 0;
   const p = phone(() => runs++);
-  const stop = startCollector(p.deps);
+  const { stop } = startCollector(p.deps);
   assert.equal(p.everyMs(), COLLECT_EVERY_MS);
   assert.ok(COLLECT_EVERY_MS >= 30_000 && COLLECT_EVERY_MS <= 120_000, String(COLLECT_EVERY_MS));
   p.tick();
@@ -187,4 +193,166 @@ test('bellek: Hermes o dakika kendi tam toplamasını yaptıysa (dolu sesli oda)
   q.tick();
   assert.doesNotThrow(() => q.idle());
   assert.equal(runs, 4, 'sayılar bilinmeyen motorda her dakika toplanır');
+});
+
+/** The same phone with the allocator's free pages (purge) and a one-off timer (after); `log` keeps their order. */
+function purgingPhone() {
+  const log: string[] = [];
+  const timers: { fn: () => void; ms: number }[] = [];
+  const p = phone(() => void log.push('gc'));
+  const deps: CollectorDeps = {
+    ...p.deps,
+    purge: () => void log.push('purge'),
+    after: (fn, ms) => {
+      const t = { fn, ms };
+      timers.push(t);
+      return () => {
+        const i = timers.indexOf(t);
+        if (i >= 0) timers.splice(i, 1);
+      };
+    },
+  };
+  return {
+    ...p,
+    deps,
+    log,
+    waits: () => timers.map((t) => t.ms),
+    /** The timers run out (not the minute's tick). */
+    later: () => timers.splice(0).forEach((t) => t.fn()),
+  };
+}
+
+test('bellek: oda (ya da görüşme) bitince uygulama durulunca toplanır, sonra boş sayfalar telefona geri verilir', () => {
+  const p = purgingPhone();
+  const c = startCollector(p.deps);
+  c.voiceEnded(() => false);
+  assert.deepEqual(p.waits(), [SETTLE_MS]);
+  assert.ok(SETTLE_MS >= 2_000 && SETTLE_MS <= 15_000, String(SETTLE_MS));
+  assert.deepEqual(p.log, [], 'hemen değil: odanın ekranı ve ses bağlantısı önce kapanır');
+  p.later();
+  assert.deepEqual(p.log, [], 'süre dolunca da boş anı beklenir');
+  p.idle();
+  assert.deepEqual(p.log, ['gc', 'purge'], 'önce toplama (kopyalar serbest), sonra geri verme');
+  p.later();
+  p.idle();
+  assert.deepEqual(p.log, ['gc', 'purge'], 'bir bitişe bir kez');
+});
+
+test('bellek: o arada başka oda açıldıysa (ses yine tutuluyor) geri verilmez; ikinci bitiş beklemeyi baştan başlatır', () => {
+  const p = purgingPhone();
+  const c = startCollector(p.deps);
+  let held = false;
+  c.voiceEnded(() => held);
+  held = true;
+  p.later();
+  p.idle();
+  assert.deepEqual(p.log, [], 'yeni oda açık: sayfalar ona lazım');
+  held = false;
+  c.voiceEnded(() => held);
+  c.voiceEnded(() => held);
+  assert.equal(p.waits().length, 1, 'aynı anda tek bekleme');
+  p.later();
+  p.idle();
+  assert.deepEqual(p.log, ['gc', 'purge']);
+  c.voiceEnded(() => {
+    throw new Error('state');
+  });
+  p.later();
+  assert.doesNotThrow(() => p.idle());
+  assert.deepEqual(p.log, ['gc', 'purge', 'gc', 'purge'], 'bilinmeyen durumda geri verilir (oda açılırsa sayfaları yeniden alır)');
+  c.voiceEnded(() => false);
+  c.stop();
+  p.later();
+  p.idle();
+  assert.equal(p.log.length, 4, 'durdurulunca bekleyen geri verme yapılmaz');
+});
+
+test('bellek: arka plana geçerken toplamadan sonra boş sayfalar da geri verilir; dakikalık toplamada verilmez', () => {
+  const p = purgingPhone();
+  startCollector(p.deps);
+  p.tick();
+  p.idle();
+  assert.deepEqual(p.log, ['gc'], 'dakikalık toplama sayfaları tutar (oda onları yeniden kullanır)');
+  p.go('background');
+  assert.deepEqual(p.log, ['gc', 'gc', 'purge']);
+  p.go('active');
+  p.go('background');
+  assert.deepEqual(p.log, ['gc', 'gc', 'purge', 'gc', 'purge']);
+  const bad = purgingPhone();
+  startCollector({
+    ...bad.deps,
+    purge: () => {
+      throw new Error('purge');
+    },
+  }).voiceEnded(() => false);
+  bad.later();
+  assert.doesNotThrow(() => bad.idle());
+  assert.doesNotThrow(() => bad.go('background'));
+  assert.deepEqual(bad.log, ['gc', 'gc'], 'geri verme hatası toplamayı ve uygulamayı durdurmaz');
+});
+
+test('bellek: geri verme olmayan yerde (iOS, web, eski APK) oda bitince hiçbir şey yapılmaz; arka planda yalnız toplanır', () => {
+  const p = purgingPhone();
+  const c = startCollector({ ...p.deps, purge: null });
+  c.voiceEnded(() => false);
+  assert.deepEqual(p.waits(), []);
+  p.go('background');
+  assert.deepEqual(p.log, ['gc']);
+  const web = purgingPhone();
+  const w = startCollector({ ...web.deps, gc: null });
+  w.voiceEnded(() => false);
+  web.go('background');
+  assert.deepEqual(web.waits(), []);
+  assert.deepEqual(web.log, [], 'toplaması olmayan motorda geri verme de yok');
+});
+
+type FreePages = typeof import('../modules/similar-memory');
+let loads = 0;
+/** A new copy of modules/similar-memory: it looks its native module up once, when the app starts. */
+const loadFreePages = (): Promise<FreePages> => import(`../modules/similar-memory/index.ts?load=${++loads}`);
+
+test('bellek modülü: sonucu okunur, bozuk cevap "none", hata ve modülsüz APK null (iOS, web, eski APK)', async () => {
+  const g = globalThis as { __nativeModules?: Record<string, unknown> };
+  let answer: unknown = { how: 'all', ms: 12 };
+  g.__nativeModules = { SimilarMemory: { purge: async () => answer } };
+  const m = await loadFreePages();
+  assert.equal(m.freePagesAvailable, true);
+  assert.deepEqual(await m.giveBackFreePages(), { how: 'all', ms: 12 });
+  answer = { how: 'purge' };
+  assert.deepEqual(await m.giveBackFreePages(), { how: 'purge', ms: 0 });
+  answer = 'tuhaf';
+  assert.deepEqual(await m.giveBackFreePages(), { how: 'none', ms: 0 });
+  answer = { how: 'her şey', ms: Number.NaN };
+  assert.deepEqual(await m.giveBackFreePages(), { how: 'none', ms: 0 });
+  g.__nativeModules = {
+    SimilarMemory: {
+      purge: async () => {
+        throw new Error('native');
+      },
+    },
+  };
+  const failing = await loadFreePages();
+  assert.equal(await failing.giveBackFreePages(), null);
+  g.__nativeModules = {};
+  const none = await loadFreePages();
+  assert.equal(none.freePagesAvailable, false);
+  assert.equal(await none.giveBackFreePages(), null);
+});
+
+test('bellek: yerel taraf sayfaları JS iş parçacığı dışında geri verir; yeni Android tamamını, eskisi bildiğini; 16 KB hizalı', () => {
+  const dir = resolve(APP, 'modules/similar-memory/android/src/main');
+  const kt = readFileSync(resolve(dir, 'java/expo/modules/similarmemory/SimilarMemoryModule.kt'), 'utf8');
+  assert.match(kt, /AsyncFunction\("purge"\)/, 'JS iş parçacığını tutmaz');
+  const c = readFileSync(resolve(dir, 'cpp/similar_memory_jni.c'), 'utf8');
+  assert.match(c, /PURGE_ALL \(-104\)/);
+  assert.match(c, /PURGE \(-101\)/);
+  assert.ok(c.indexOf('opt(PURGE_ALL') < c.indexOf('opt(PURGE,'), 'önce M_PURGE_ALL, olmazsa M_PURGE');
+  assert.match(c, /dlsym\(RTLD_DEFAULT, "mallopt"\)/, "mallopt'u olmayan eski Android'de bağlanmaz, çağrılmaz");
+  assert.match(readFileSync(resolve(dir, 'cpp/CMakeLists.txt'), 'utf8'), /max-page-size=16384/, 'Play 16 KB sayfa ister');
+  const config = JSON.parse(readFileSync(resolve(APP, 'modules/similar-memory/expo-module.config.json'), 'utf8'));
+  assert.deepEqual(config.platforms, ['android']);
+  const globals = readFileSync(resolve(APP, 'src/lib/webrtc-globals.ts'), 'utf8');
+  assert.match(globals, /afterVoiceEnded\(\(\) => voiceAudio\.held\(\) > 0\)/, 'ses bırakılınca, yeni oda açılmadıysa');
+  const gc = readFileSync(resolve(APP, 'src/lib/native-gc.ts'), 'utf8');
+  assert.match(gc, /purge: freePagesAvailable \?/);
 });

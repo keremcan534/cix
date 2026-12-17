@@ -6,6 +6,7 @@ import { AppRegistry, AppState, Platform } from 'react-native';
 import { GUARD_MS, guardCallMode, startDelay } from '@/lib/android-call-mode';
 import { keepSessionForVoices } from '@/lib/audio-mode';
 import { IOS_AUDIO_POLICY, backgroundAudioNow, voiceAudio } from '@/lib/ios-audio-policy';
+import { afterVoiceEnded } from '@/lib/native-gc';
 import { restoreCallMode, startRoomService, stopRoomService } from '../../modules/similar-room-service';
 
 let registered = false;
@@ -56,6 +57,8 @@ export async function releaseAudio(who: 'room' | 'call') {
   service = false;
   if (guard !== undefined) clearInterval(guard);
   guard = undefined;
+  // The room's (or call's) memory back to the phone once the app has settled, unless another one started (lib/native-gc).
+  afterVoiceEnded(() => voiceAudio.held() > 0);
   if (Platform.OS === 'ios') return;
   lastStopAt = Date.now();
   await AudioSession.stopAudioSession();
