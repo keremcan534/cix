@@ -334,7 +334,7 @@ export async function streamerPolicyJobs(s) {
   if (s.streamer_policy.women_only) {
     const r = await db.query("UPDATE agency_streamers m SET ended_at = now(), end_reason = 'policy_gender' FROM users u WHERE u.id = m.streamer_id AND m.ended_at IS NULL AND u.gender = 'Erkek' RETURNING m.agency_id");
     out.policyGender = r.rowCount;
-    for (const id of new Set(r.rows.map((x) => x.agency_id))) await notice(db, id, 'status', 'Erkek hesaplar ajanstan çıkarıldı', 'Ajanslarda yalnız kadın hesaplar yayıncı olabilir; erkek hesaplar katkısını Aile üyesi olarak verir.');
+    for (const id of new Set(r.rows.map((x) => x.agency_id))) await notice(db, id, 'status', 'Erkek hesaplar ajanstan çıkarıldı', 'Ajanslarda yalnız kadın hesaplar yayıncı olabilir; erkek hesaplar katkısını Aile üyesi olarak verir. Bir erkeği ajans asistanı yapabilirsin: getirdiği yayıncıların kazancından komisyon payı alır.');
   }
   if (!s.streamer_policy.one_agency_per_person) return out;
   const dup = await db.query(

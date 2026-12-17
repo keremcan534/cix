@@ -1,6 +1,7 @@
 // Ajans asistanı (güncelleme 4, item 17; server/api/agency-assistants.mjs, docs/AJANS_ASISTANI.md): the owner's
 // "Asistanlar" tab in the agency panel (ajans/ofis) and the assistant's own card on the agency screen (the hub).
-// The owner names an assistant among the agency's own people, sets the share (whole percent of the owner's own
+// The owner names an assistant among the agency's own people or, by their 8-digit ID, from outside the agency (owners,
+// 15 Dec 2026: men can't stream but may bring streamers), sets the share (whole percent of the owner's own
 // commission from the streamers the assistant brought), changes it once a calendar week (it starts next Monday
 // 00:00, Türkiye) and can end it. Every number and every rule is the server's; these screens only show and send.
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -14,7 +15,7 @@ import { KeyboardAvoid } from '@/components/keyboard-avoid';
 import { ListGroup, ListRow } from '@/components/list';
 import { Text, TextInput } from '@/components/text';
 import { Avatar, Button } from '@/components/ui';
-import { assistantExample, shareIn } from '@/lib/agency-assistant';
+import { assistantExample, idQuery, relationLabel, shareIn } from '@/lib/agency-assistant';
 import { agencyNet, errorText, fmtD, fmtDate, fmtDateTime, runAction, useNet, type Assistant, type AssistantCandidate, type AssistantList, type MyAssistant } from '@/lib/agency-net';
 import { showAlert } from '@/lib/alert';
 import { AssistantOfferCard, AssistantRemovalCard, NoteSheet, removalStateText } from '@/components/assistant-removal';
@@ -87,7 +88,7 @@ export function AssistantsTab({ agencyId, rate, demo, name }: { agencyId: string
             </View>
             {d.assistants.length === 0 ? (
               <Panel>
-                <Empty icon="people-circle-outline" text="Henüz asistanın yok. Ajansının yayıncılarından ya da ekibinden birini asistan yapabilirsin." />
+                <Empty icon="people-circle-outline" text="Henüz asistanın yok. Ajansının yayıncılarından, ekibinden ya da ID ile ajans dışından birini (erkek hesaplar da olur) asistan yapabilirsin." />
                 {d.canAdd && <Button title="Asistan ekle" icon="person-add-outline" onPress={() => setSheet({ kind: 'add' })} />}
               </Panel>
             ) : (
@@ -126,6 +127,7 @@ function AssistantCard({ a, onShare: _onShare, onRemove, onDispute }: { a: Assis
             {a.user.name}
           </Text>
           <Text style={st.foot} numberOfLines={1}>
+            {a.relation ? `${relationLabel(a.relation)} · ` : ''}
             {fmtDate(a.assignedAt)} · Kod {a.code} · Pay %{a.share.pct}
           </Text>
         </View>
@@ -203,13 +205,14 @@ function AddSheet({ agencyId, rate, demo, onClose, onDone }: { agencyId: string;
   const [pct, setPct] = useState('50');
   const [busy, setBusy] = useState(false);
   const q = term.trim();
-  // The agency's own people (its streamers and its team); searched by name once the typing pauses.
+  const no = idQuery(q);
+  // By name: the agency's own people (its streamers and its team). By ID (digits): that one account, from outside the
+  // agency too (15 Dec 2026). Searched once the typing pauses.
   useEffect(() => {
     if (demo) return;
     let alive = true;
     const t = setTimeout(() => {
-      agencyNet
-        .assistantCandidates(agencyId, q)
+      (no ? agencyNet.assistantByNo(agencyId, no) : agencyNet.assistantCandidates(agencyId, q))
         .then((users) => alive && setFound({ q, users, error: null }))
         .catch((e) => alive && setFound({ q, users: [], error: errorText(e) }));
     }, 250);
@@ -217,7 +220,7 @@ function AddSheet({ agencyId, rate, demo, onClose, onDone }: { agencyId: string;
       alive = false;
       clearTimeout(t);
     };
-  }, [agencyId, q, demo]);
+  }, [agencyId, q, no, demo]);
   const value = shareIn(pct);
   const save = async () => {
     if (!pick || value === null || busy) return;
@@ -229,8 +232,8 @@ function AddSheet({ agencyId, rate, demo, onClose, onDone }: { agencyId: string;
   const users = found?.q === q ? found.users : [];
   return (
     <Sheet title="Asistan ekle" onClose={onClose}>
-      <Text style={st.msg}>Ajansının yayıncılarından ya da ekibinden birini seç.</Text>
-      <TextInput value={term} onChangeText={(t) => (setTerm(t), setPick(null))} placeholder="Ada göre ara" placeholderTextColor={colors.textDim} autoCapitalize="none" autoCorrect={false} maxLength={40} style={ns.input} accessibilityLabel="Ada göre ara" />
+      <Text style={st.msg}>Ajansının yayıncılarından ya da ekibinden birini seç. Ajans dışından birini (erkek hesaplar da olur) 8 haneli ID’siyle bul.</Text>
+      <TextInput value={term} onChangeText={(t) => (setTerm(t), setPick(null))} placeholder="Ad ya da ID" placeholderTextColor={colors.textDim} autoCapitalize="none" autoCorrect={false} maxLength={40} style={ns.input} accessibilityLabel="Ada ya da ID’ye göre ara" />
       <ScrollView style={{ maxHeight: 160 }} nestedScrollEnabled keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: space.xs }}>
         {demo ? (
           <Text style={st.hint}>Sunucuya bağlanılamadığı için liste gösterilemiyor.</Text>
@@ -239,18 +242,31 @@ function AddSheet({ agencyId, rate, demo, onClose, onDone }: { agencyId: string;
         ) : found?.error ? (
           <Text style={[st.hint, { color: semantic.danger }]}>{found.error}</Text>
         ) : users.length === 0 ? (
-          <Text style={st.hint}>{q ? 'Bu adla ajansında kimse yok.' : 'Asistan yapılabilecek kimse yok.'}</Text>
+          <Text style={st.hint}>{no ? 'Bu ID’de bir hesap yok.' : q ? 'Bu adla ajansında kimse yok. Ajans dışından biri için ID’sini yaz.' : 'Asistan yapılabilecek kimse yok.'}</Text>
         ) : (
           users.map((u) => {
             const on = pick?.id === u.id;
+            const why = typeof u.why === 'string' && u.why ? u.why : null;
             return (
-              <Pressable key={u.id} onPress={() => setPick(on ? null : u)} style={[st.row, on && st.rowOn]} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={u.name}>
+              <Pressable
+                key={u.id}
+                onPress={() => !why && setPick(on ? null : u)}
+                disabled={!!why}
+                style={[st.row, on && st.rowOn]}
+                accessibilityRole="button"
+                accessibilityState={{ selected: on, disabled: !!why }}
+                accessibilityLabel={u.name}
+              >
                 <Avatar uri={u.avatarUrl ?? undefined} name={u.name} size={36} />
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={st.name} numberOfLines={1}>
                     {u.name}
                   </Text>
-                  <Text style={st.sub}>{u.role === 'staff' ? 'Ekipte' : 'Yayıncı'}</Text>
+                  <Text style={st.sub}>
+                    {relationLabel(u.role)}
+                    {u.no ? ` · ID ${u.no}` : ''}
+                  </Text>
+                  {!!why && <Text style={[st.sub, { color: semantic.danger }]}>{why}</Text>}
                 </View>
                 {on && <Ionicons name="checkmark-circle" size={22} color={semantic.actionText} />}
               </Pressable>
@@ -293,13 +309,14 @@ function ShareSheet({ agencyId, rate, a, demo, onClose, onDone }: { agencyId: st
 
 function RulesSheet({ max, rate, onClose }: { max: number; rate: number; onClose: () => void }) {
   const rules = [
-    'Asistan, ajansına yeni yayıncı getirmene yardım eden kişidir. Ajansının yayıncılarından ya da ekibinden birini asistan yapabilirsin.',
+    'Asistan, ajansına yeni yayıncı getirmene yardım eden kişidir. Ajansının yayıncılarından ya da ekibinden birini ya da ID’siyle ajans dışından birini (erkek hesaplar da olur) asistan yapabilirsin. Başka bir ajansın sahibi, yayıncısı ya da ekibinden biri olamaz.',
+    'Ajans dışından gelen asistan ajansında yalnız asistandır: yönetim yetkisi olmaz, yalnız getirdiği yayıncılardan pay alır.',
     `Aynı anda en fazla ${max} asistanın olabilir. Bu sınırı merkez belirler; daha fazlası gerekirse merkeze başvur.`,
     'Asistanın getirdiği yayıncılar: asistanın kendi davet koduyla ajansına katılanlar ve asistanın uygulamadan gönderdiği daveti kabul edenler.',
     'Bu yayıncılar kazandıkça, onlardan aldığın ajans komisyonunun belirlediğin yüzdesi asistanın hesabına elmas olarak geçer. Yayıncının kendi kazancından bir şey kesilmez.',
     'Pay %0 ile %100 arasıdır. Her takvim haftasında bir kez değiştirilebilir; yeni pay sonraki pazartesi 00:00’da (Türkiye saati) başlar. Geçmiş kazançlar değişmez.',
     'Asistanı çıkarmak için ona istek gönderirsin: onaylarsa asistanlığı biter, reddederse sürer. Reddederse ya da itiraz ederse konu yönetime geçer; yönetim iki tarafla iletişime geçip karar verir.',
-    'Asistanlık bittiğinde ya da asistan ajanstan ayrılırsa o andan sonra pay yazılmaz. Getirdiği yayıncılar ajansında kalır, komisyonun tamamı sana yazılır. Çıkan kişiyi aynı hafta yeniden ekleyemezsin.',
+    'Asistanlık bittiğinde ya da asistan ajanstan ayrılırsa (ajans dışından gelen asistan başka bir ajansa yayıncı olursa) o andan sonra pay yazılmaz. Getirdiği yayıncılar ajansında kalır, komisyonun tamamı sana yazılır. Çıkan kişiyi aynı hafta yeniden ekleyemezsin.',
     'Bir hediye iade edilirse asistanın o hediyeden aldığı pay da geri alınır.',
     'Küsuratlar birikir, tam elmas olunca asistanın hesabına geçer. Bu elmaslar hediye elmasları gibi bir süre kilitli kalır.',
     'Destekçilerin jeton yüklemelerinden ajansa komisyon yazılmaz; bu yüzden asistan payı yalnız yayıncı kazancından hesaplanır.',
@@ -345,6 +362,7 @@ export function MyAssistantCard({ a, onChange }: { a: MyAssistant; onChange?: ()
           <Line label="Bu ay payın" value={`${fmtD(a.month.share)} elmas`} />
           <Line label="Hesabına geçen toplam" value={`${fmtD(a.total.wallet)} elmas`} strong />
         </View>
+        {live && a.outside && a.relation === 'outside' && <Text style={st.foot}>Ajans dışından asistansın: ajansın yönetim yetkileri sende olmaz; payın yalnız getirdiğin yayıncılardan gelir.</Text>}
         <Text style={st.foot}>
           {live
             ? `Getirdiğin yayıncılar kazandıkça ajansın onlardan aldığı komisyonun %${a.share.pct}’i sana elmas olarak geçer. Yayıncının kendi kazancından kesilmez. Küsuratlar birikir, tam elmas olunca hesabına eklenir.`

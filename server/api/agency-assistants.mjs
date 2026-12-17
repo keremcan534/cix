@@ -1,5 +1,6 @@
 // Ajans asistanı (güncelleme 4, item 17; docs/AJANS_ASISTANI.md). An agency owner names assistants among the agency's
-// own people (its streamers or its team), at most assistant_policy.max at once (1 by default, a centre setting). The
+// own people (its streamers or its team) or, since 15 Dec 2026 (owners), from outside the agency by their 8-digit ID
+// (men can't stream, but may bring streamers and earn this share), at most assistant_policy.max at once (1 by default, a centre setting). The
 // streamers an assistant brings in (an invite they sent and the streamer accepted, or the assistant's own code)
 // give the assistant a share of the agency's own commission on their income, in whole percent. The split itself is
 // in the commission engine (agency-lib.mjs calcEvent, bookAssistantShare): the share leaves the owner's commission
@@ -7,6 +8,7 @@
 //
 //   GET  /api/agency/assistants?id=                        → { max, open, canAdd, weekStart, nextWeek, assistants }
 //   GET  /api/agency/assistants/candidates?id=&q=          → { users }            (the agency's own people)
+//   GET  /api/agency/assistants/candidates?id=&no=         → { users }            (one account by its ID, anyone: relation, why)
 //   POST /api/agency/assistants/add    { id, user, pct }   → { assistant }
 //   POST /api/agency/assistants/share  { id, assistantId, pct } → { assistant, replay }   (management only, 26 Nov 2026)
 //   POST /api/agency/assistants/offer/answer { assistantId, answer: accept|reject } → { assistant }   (the person named)
@@ -20,8 +22,12 @@
 // Rules, all here on the server:
 //  - Only the agency's owner names an assistant, with the share agreed (the centre may remove one). The person named
 //    accepts or refuses it first (owners, 26 Nov 2026): until then nothing is written and the code doesn't work. The
-//    share is not changed afterwards by the owner; management may correct it. The person must be
-//    one of the agency's own now, not its owner, and not an assistant anywhere else.
+//    share is not changed afterwards by the owner; management may correct it. The person must not be its owner, nor an
+//    assistant anywhere else. One of the agency's own (a streamer of it or on its team) is named as before; anyone
+//    else ("ajans dışından", `outside`) only if they own no agency, stream for no other agency and are on no other
+//    agency's team (a streamer belongs to her own agency). An outside assistant gets no team rights (accessOf reads
+//    staff_assignments only) and, not being a streamer, no commission of their own: only the share of the streamers
+//    they bring. Joining another agency as a streamer ends it (linkStreamer, endOutsideElsewhere).
 //  - The first share starts with the assignment. A change starts the next Monday 00:00 (Türkiye) and comes at most
 //    once a calendar week. Shares never change backwards.
 //  - Removed (or gone from the agency, or the account deleted): no share from then on; the streamers they brought
@@ -34,6 +40,7 @@
 //  - Supporters' top-ups give an agency no commission (only streamers' income does), so there is no supporter share.
 import { HttpError, UUID, auth, db, readJson, text, tx } from './core.mjs';
 import { JOIN_CODE, accessOf, agencyRow, audit, d4, freeJoinCode, needPlatform, nextWeekStart, notice, refusal, settingsAt, weekStart } from './agency-lib.mjs';
+import { whoIs } from './public-no.mjs';
 import { notify } from './push.mjs';
 
 const bad = (m) => {
@@ -49,6 +56,45 @@ const OFFERS_PER_WEEK = 3;
 /** The person is one of the agency's own now: an open streamer membership in it or an open place on its team. */
 const MEMBER = `(EXISTS (SELECT 1 FROM agency_streamers m WHERE m.streamer_id = u.id AND m.agency_id = $1 AND m.ended_at IS NULL)
               OR EXISTS (SELECT 1 FROM staff_assignments s WHERE s.user_id = u.id AND s.agency_id = $1 AND s.revoked_at IS NULL))`;
+
+/**
+ * Why `userId` can't be an outside assistant of agency `agencyId` now (owners, 15 Dec 2026), or null: they own an
+ * agency, stream for another one, or are on another agency's team. (Their own agency's people are named as members.)
+ */
+export async function outsideWhy(c, userId, agencyId, { self = false } = {}) {
+  const r = (
+    await c.query(
+      `SELECT (SELECT g.name FROM agencies g WHERE g.owner_id = $1 AND g.id <> $2 AND g.status IN ('draft', 'pending', 'approved', 'suspended') LIMIT 1) AS owns,
+              (SELECT g.name FROM agency_streamers m JOIN agencies g ON g.id = m.agency_id WHERE m.streamer_id = $1 AND m.agency_id <> $2 AND m.ended_at IS NULL LIMIT 1) AS streams,
+              (SELECT g.name FROM staff_assignments s JOIN agencies g ON g.id = s.agency_id WHERE s.user_id = $1 AND s.agency_id <> $2 AND s.revoked_at IS NULL LIMIT 1) AS staff`,
+      [userId, agencyId],
+    )
+  ).rows[0];
+  // `self`: said to the person answering the offer.
+  if (r.owns) return self ? `${r.owns} ajansının sahibisin; başka bir ajansın asistanı olamazsın.` : `Bu kişi ${r.owns} ajansının sahibi; başka bir ajansın sahibi asistan olamaz.`;
+  if (r.streams)
+    return self ? `${r.streams} ajansında yayıncısın; yayıncı yalnız kendi ajansına bağlıdır, başka ajansın asistanı olamazsın.` : `Bu kişi ${r.streams} ajansında yayıncı; yayıncı yalnız kendi ajansına bağlıdır, başka ajansın asistanı olamaz.`;
+  if (r.staff) return self ? `${r.staff} ajansının ekibindesin; başka bir ajansın asistanı olamazsın.` : `Bu kişi ${r.staff} ajansının ekibinde; başka bir ajansın asistanı olamaz.`;
+  return null;
+}
+
+/**
+ * Ends the open outside assignments of `userId` in agencies other than `agencyId` (they joined it as a streamer: a
+ * streamer belongs to her own agency). The streamers they brought stay where they are.
+ */
+export async function endOutsideElsewhere(c, userId, agencyId) {
+  const r = await c.query(
+    "UPDATE agency_assistants SET ended_at = now(), end_reason = 'left' WHERE user_id = $1 AND agency_id <> $2 AND outside AND ended_at IS NULL RETURNING id, agency_id, accepted_at",
+    [userId, agencyId],
+  );
+  if (!r.rowCount) return 0;
+  await closeStale(c, 'r.user_id = $1', [userId]);
+  const who = (await c.query('SELECT name FROM users WHERE id = $1', [userId])).rows[0]?.name ?? 'Asistan';
+  for (const x of r.rows) {
+    if (x.accepted_at) await notice(c, x.agency_id, 'team', `${who} artık ajans asistanı değil`, 'Başka bir ajansa yayıncı olarak katıldı. Getirdiği yayıncılar ajansta kalır; kazançlarından komisyonun tamamı ajansa yazılır.');
+  }
+  return r.rowCount;
+}
 
 async function ctx(c, req) {
   const u = await auth(req, { q: c });
@@ -85,6 +131,37 @@ export async function resolveJoinCode(c, code) {
   return { agency, assistant: { userId, name } };
 }
 
+/** GET candidates by ID: the one account with that ID (or none), how it relates to agency `a` and why it can't be named. */
+async function byNo(q, a, no) {
+  const s = String(no ?? '').trim();
+  if (!/^\d{1,8}$/.test(s)) bad('ID en fazla 8 haneli bir sayı olmalı');
+  const found = await whoIs(s, q);
+  if (!found) return [];
+  const r = (
+    await q.query(
+      `SELECT u.id, u.name, u.avatar_url, u.public_no::text AS public_no,
+              EXISTS (SELECT 1 FROM agency_streamers m WHERE m.streamer_id = u.id AND m.agency_id = $1 AND m.ended_at IS NULL) AS streamer,
+              EXISTS (SELECT 1 FROM staff_assignments s WHERE s.user_id = u.id AND s.agency_id = $1 AND s.revoked_at IS NULL) AS staff,
+              (SELECT x.agency_id FROM agency_assistants x WHERE x.user_id = u.id AND x.ended_at IS NULL LIMIT 1) AS assists
+         FROM users u WHERE u.id = $2 AND u.deleted_at IS NULL`,
+      [a.id, found.id],
+    )
+  ).rows[0];
+  if (!r) return [];
+  const relation = r.streamer ? 'streamer' : r.staff ? 'staff' : 'outside';
+  const why =
+    r.id === a.owner_id
+      ? 'Ajans sahibi kendi asistanı olamaz.'
+      : r.assists
+        ? r.assists === a.id
+          ? 'Bu kişi zaten ajansının asistanı ya da teklifin onu bekliyor.'
+          : 'Bu kişi şu an başka bir ajansın asistanı.'
+        : relation === 'outside'
+          ? await outsideWhy(q, r.id, a.id)
+          : null;
+  return [{ id: r.id, name: r.name, avatarUrl: r.avatar_url ?? null, no: r.public_no ?? null, role: relation, relation, why }];
+}
+
 const SHARE_NOW = `(SELECT s.streamer_pct FROM agency_assistant_shares s WHERE s.assistant_id = x.id AND s.effective_from <= now() ORDER BY s.effective_from DESC, s.id DESC LIMIT 1)`;
 
 /** One assignment with its numbers, for the owner's list and the assistant's own card. */
@@ -108,8 +185,8 @@ async function viewOf(q, row) {
            AND l.created_at >= date_trunc('month', now() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul') AS share_month,
          (SELECT coalesce(sum(l.amount), 0) FROM agency_assistant_ledger l WHERE l.assistant_id = $1) AS share_total,
          (SELECT coalesce(sum(l.wallet), 0) FROM agency_assistant_ledger l WHERE l.assistant_id = $1) AS wallet_total,
-         (EXISTS (SELECT 1 FROM agency_streamers m WHERE m.streamer_id = $2 AND m.agency_id = $3 AND m.ended_at IS NULL)
-           OR EXISTS (SELECT 1 FROM staff_assignments s WHERE s.user_id = $2 AND s.agency_id = $3 AND s.revoked_at IS NULL)) AS member`,
+         EXISTS (SELECT 1 FROM agency_streamers m WHERE m.streamer_id = $2 AND m.agency_id = $3 AND m.ended_at IS NULL) AS streamer,
+         EXISTS (SELECT 1 FROM staff_assignments s WHERE s.user_id = $2 AND s.agency_id = $3 AND s.revoked_at IS NULL) AS staff`,
       [row.id, row.user_id, row.agency_id, wk, nextWeekStart(wk)],
     )
   ).rows[0];
@@ -124,7 +201,11 @@ async function viewOf(q, row) {
     active: !row.ended_at && !!row.accepted_at,
     // Named, not yet accepted by the person (owners, 26 Nov 2026).
     pending: !row.ended_at && !row.accepted_at,
-    member: r.member,
+    // Counts (and earns): one of the agency's own, or named from outside it (an older app shows `member` false as "left").
+    member: r.streamer || r.staff || !!row.outside,
+    // Why: 'streamer' (a streamer of the agency), 'staff' (on its team) or 'outside' (neither; 15 Dec 2026).
+    relation: r.streamer ? 'streamer' : r.staff ? 'staff' : 'outside',
+    outside: !!row.outside,
     share: inForce ? { pct: inForce.streamer_pct, since: inForce.effective_from } : { pct: 0, since: row.assigned_at },
     upcoming: upcoming ? { pct: upcoming.streamer_pct, from: upcoming.effective_from } : null,
     canChange: !row.ended_at && !changedThisWeek,
@@ -219,11 +300,14 @@ export async function myAssistant(q, userId) {
   };
 }
 
-/** Ends the open assignments in an agency whose person is no longer one of its own (they left; shares already stopped). */
+/**
+ * Ends the open assignments in an agency whose person is no longer one of its own (they left; shares already stopped).
+ * One named from outside the agency never was one of its own: it stays.
+ */
 async function endGone(c, agencyId) {
   await c.query(
     `UPDATE agency_assistants x SET ended_at = now(), end_reason = 'left' FROM users u
-      WHERE u.id = x.user_id AND x.agency_id = $1 AND x.ended_at IS NULL AND NOT ${MEMBER}`,
+      WHERE u.id = x.user_id AND x.agency_id = $1 AND x.ended_at IS NULL AND NOT x.outside AND NOT ${MEMBER}`,
     [agencyId],
   );
   await closeStale(c, 'r.agency_id = $1', [agencyId]);
@@ -244,11 +328,14 @@ export const agencyAssistantRoutes = {
   async 'GET /api/agency/assistants/candidates'(req, url) {
     const x = await ctx(db, req);
     const a = await ownerOf(db, x, url.searchParams.get('id'));
+    // By the 8-digit ID (15 Dec 2026): one account, anyone, with how it relates to the agency and why it can't be
+    // named (null when it can). Only newer apps send `no`; a name search stays within the agency's own people.
+    if (url.searchParams.has('no')) return { users: await byNo(db, a, url.searchParams.get('no')) };
     const q = (url.searchParams.get('q') ?? '').trim();
     if (q.length > 40) bad('Arama en fazla 40 karakter olabilir');
     const esc = q.replace(/[\\%_]/g, (m) => `\\${m}`);
     const r = await db.query(
-      `SELECT u.id, u.name, u.avatar_url,
+      `SELECT u.id, u.name, u.avatar_url, u.public_no::text AS public_no,
               EXISTS (SELECT 1 FROM staff_assignments s WHERE s.user_id = u.id AND s.agency_id = $1 AND s.revoked_at IS NULL) AS staff
          FROM users u
         WHERE u.deleted_at IS NULL AND u.id <> $2 AND ${MEMBER}
@@ -257,7 +344,7 @@ export const agencyAssistantRoutes = {
         ORDER BY u.name, u.id LIMIT 30`,
       [a.id, a.owner_id, q, `%${esc}%`],
     );
-    return { users: r.rows.map((u) => ({ id: u.id, name: u.name, avatarUrl: u.avatar_url ?? null, role: u.staff ? 'staff' : 'streamer' })) };
+    return { users: r.rows.map((u) => ({ id: u.id, name: u.name, avatarUrl: u.avatar_url ?? null, no: u.public_no ?? null, role: u.staff ? 'staff' : 'streamer', relation: u.staff ? 'staff' : 'streamer', why: null })) };
   },
 
   async 'POST /api/agency/assistants/add'(req) {
@@ -272,7 +359,12 @@ export const agencyAssistantRoutes = {
       if (user === a.owner_id) bad('Ajans sahibi kendi asistanı olamaz');
       const p = await c.query(`SELECT u.id, u.name, ${MEMBER} AS member FROM users u WHERE u.id = $2 AND u.deleted_at IS NULL`, [a.id, user]);
       if (!p.rowCount) throw new HttpError(404, 'Kullanıcı bulunamadı');
-      if (!p.rows[0].member) throw new HttpError(409, 'Asistan, ajansının yayıncılarından ya da ekibinden biri olmalı');
+      // Not one of the agency's own: named from outside it (owners, 15 Dec 2026), if they belong to no other agency.
+      const outside = !p.rows[0].member;
+      if (outside) {
+        const why = await outsideWhy(c, user, a.id);
+        if (why) throw new HttpError(409, why);
+      }
       await endGone(c, a.id);
       const max = x.s.assistant_policy.max;
       const open = (await c.query('SELECT count(*)::int AS n FROM agency_assistants WHERE agency_id = $1 AND ended_at IS NULL', [a.id])).rows[0].n;
@@ -299,7 +391,7 @@ export const agencyAssistantRoutes = {
         const code = await freeJoinCode(c);
         try {
           await c.query('SAVEPOINT asst');
-          row = (await c.query('INSERT INTO agency_assistants (agency_id, user_id, code, assigned_by) VALUES ($1, $2, $3, $4) RETURNING *', [a.id, user, code, x.u.id])).rows[0];
+          row = (await c.query('INSERT INTO agency_assistants (agency_id, user_id, code, assigned_by, outside) VALUES ($1, $2, $3, $4, $5) RETURNING *', [a.id, user, code, x.u.id, outside])).rows[0];
           await c.query('RELEASE SAVEPOINT asst');
         } catch (e) {
           await c.query('ROLLBACK TO SAVEPOINT asst');
@@ -309,7 +401,7 @@ export const agencyAssistantRoutes = {
       }
       if (!row) throw new HttpError(500, 'Asistan kodu üretilemedi');
       await c.query('INSERT INTO agency_assistant_shares (assistant_id, streamer_pct, effective_from, initial, set_by) VALUES ($1, $2, $3, true, $4)', [row.id, pct, row.assigned_at, x.u.id]);
-      await audit(c, x.u.id, 'assistant.add', 'agency', a.id, { after: { assistant: Number(row.id), user, pct } });
+      await audit(c, x.u.id, 'assistant.add', 'agency', a.id, { after: { assistant: Number(row.id), user, pct, outside } });
       await notice(c, a.id, 'team', `${p.rows[0].name} kişisine asistanlık teklifi gitti`, `Pay: getirdiği yayıncıların kazancından ajans komisyonunun %${pct}'i. Onaylayınca başlar.`);
       const v = (await c.query(`${ROW} WHERE x.id = $1`, [row.id])).rows[0];
       return { assistant: await viewOf(c, v), notify: { user, agency: a.name, pct } };
@@ -399,6 +491,11 @@ export const agencyAssistantRoutes = {
       if (row.end_reason === 'declined' && answer === 'reject') return { assistant: await viewOf(c, row), replay: true };
       if (row.ended_at || row.accepted_at) throw new HttpError(409, 'Bu teklife artık cevap verilemez');
       if (answer === 'accept') {
+        // Named from outside the agency: still nobody else's (they may have joined or founded one since the offer).
+        if (row.outside && !(await c.query(`SELECT 1 FROM users u WHERE u.id = $2 AND ${MEMBER}`, [row.agency_id, u.id])).rowCount) {
+          const why = await outsideWhy(c, u.id, row.agency_id, { self: true });
+          if (why) throw new HttpError(409, why);
+        }
         await c.query('UPDATE agency_assistants SET accepted_at = now(), assigned_at = now() WHERE id = $1', [row.id]);
         // The agreed share (written when offered; shares are never changed) applies from now: nothing earlier counts.
         await notice(c, row.agency_id, 'team', `${row.user_name} ajans asistanı oldu`, 'Asistanlık teklifini onayladı.');

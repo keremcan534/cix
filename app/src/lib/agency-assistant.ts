@@ -21,3 +21,15 @@ export function assistantExample(rate: number, pct: number) {
 
 /** A share as typed: a whole number 0–100, else null. */
 export const shareIn = (v: string) => (/^\d{1,3}$/.test(v.trim()) && Number(v) <= 100 ? Number(v) : null);
+
+/**
+ * The owner's search box (owners, 15 Dec 2026): digits only (spaces allowed, as IDs are often written "1234 5678") is
+ * an ID, up to 8 digits; anything else is a name. Returns the ID's digits, or null for a name search.
+ */
+export function idQuery(v: string): string | null {
+  const s = v.replace(/\s+/g, '');
+  return /^\d{1,8}$/.test(s) ? s : null;
+}
+
+/** "Yayıncı" / "Ekipte" / "Ajans dışında": who a candidate or an assistant is to the agency; an unknown value reads as a streamer. */
+export const relationLabel = (r: string | null | undefined) => (r === 'staff' ? 'Ekipte' : r === 'outside' ? 'Ajans dışında' : 'Yayıncı');

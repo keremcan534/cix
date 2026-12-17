@@ -52,6 +52,24 @@ yetmezse alınabildiği kadar alınır; kalan borç olarak kalır ve sonraki pay
 - **Çıkarma onayı (sahiplerin kararı, 25 Kasım 2026):** sahip “Asistanlıktan çıkar” deyince asistana istek gider (bildirim; Ben sekmesinde ve ajans ekranında kart). Asistan **Onayla** derse asistanlık biter, **Reddet** derse sürer, **İtiraz et** derse konu yönetime geçer. Asistan reddederse sahip yönetime itiraz edebilir. Yönetim iki tarafla iletişime geçip panelde “kalsın” ya da “çıkarılsın” der; iki tarafa bildirim gider. Bir asistan için aynı anda tek açık istek olur; retten sonra yeni istek değil itiraz açılır. Her adım `agency_audit`e yazılır (`assistant.remove_*`).
 - **Kim asistan olur:** ajansın şu anki yayıncılarından ya da ekibinden biri; sahibin kendisi olamaz; kişi aynı anda
   tek ajansta asistan olabilir.
+- **Ajans dışından asistan (sahiplerin kararı, 15 Aralık 2026):** erkekler yayıncı olamaz ama ajans asistanı olup
+  yayıncı getirebilir ve komisyondan pay kazanabilir. Sahip, Asistanlar › Ekle'de kişiyi **8 haneli ID'siyle** bulur
+  (ad araması yalnız ajansın kendi insanlarını gösterir) ve teklif gönderir; kişinin önce ajansın yayıncısı ya da
+  ekibinden olması gerekmez. Sonuç satırında **Yayıncı / Ekipte / Ajans dışında** yazar; teklif gönderilemiyorsa nedeni
+  de. Teklif, onay, ret, haftalık sınırlar ve çıkarma onayı aynıdır. Kişi onaylayınca ajansa yalnız **Asistan** olarak
+  bağlanır: ajansın yönetim yetkilerini almaz (ekip rolü yok), kendisi yayıncı olmadığı için kendinden komisyon doğmaz;
+  payı yalnız getirdiği yayıncılardan gelir. Kayıtta `agency_assistants.outside` (migration 264) işaretlidir; "ajanstan
+  ayrıldı" kuralı bu kayda uygulanmaz.
+  - Ajans dışından olamaz: **başka bir ajansın sahibi**, **başka bir ajansın yayıncısı** (yayıncı kendi ajansına
+    bağlıdır) ve **başka bir ajansın ekibinden** biri. Teklif sırasında ve onay anında yeniden bakılır (arada ajans
+    kurduysa onaylayamaz).
+  - Asistanlık sürerken başka bir ajansın ekibine alınamaz ve ajans kuramaz (önce asistanlığın bitmesi gerekir).
+    Başka bir ajansa **yayıncı olarak katılırsa** (kadın hesap) asistanlığı o anda biter (`end_reason` `left`); ajansa
+    bildirim gider.
+  - Asistanlık bitince (çıkarma onayı, merkez, hesap silme) bağ da biter.
+  - **Para çekme:** onaylanmış ve süren asistanlık (onaylı bir ajansta) para çekme ve Jeton Noktası'na bozdurma hakkı
+    verir; erkek hesaplar dahil (`streamer-rule.mjs`, `YAYINCI_KURALLARI.md`). Yüz doğrulaması şartı açıksa o da
+    gerekir. Asistanlık bitince hak da biter; o güne kadar açılmış talep ötekiler gibi karara bağlanır.
 - **Sınır:** aynı anda en fazla `assistant_policy.max` asistan (varsayılan 1, en çok 10). Merkez, finans panelinde
   Ajans Merkezi › Kurallar'dan elle değiştirir; önce 1, sonra 3, sonra 5 gibi kademeli açılabilir. Sınır düşürülürse
   görevdeki asistanlar kalır, yalnız yenisi eklenemez.
@@ -78,7 +96,8 @@ edilmedi; destekçi payı yalnız kurallar sayfasında açıklandı.
 | Uç nokta | İş |
 |---|---|
 | `GET /api/agency/assistants?id=` | Sahip (ve merkez): sınır, asistanlar, payları, sayılar |
-| `GET /api/agency/assistants/candidates?id=&q=` | Asistan yapılabilecek kişiler (ajansın yayıncıları ve ekibi) |
+| `GET /api/agency/assistants/candidates?id=&q=` | Asistan yapılabilecek kişiler (ajansın yayıncıları ve ekibi); her birinde `no`, `relation`, `why: null` |
+| `GET /api/agency/assistants/candidates?id=&no=` | 15 Aralık 2026: ID ile tek hesap, ajans dışından da: `{ users: [{ id, name, avatarUrl, no, role, relation: streamer\|staff\|outside, why }] }`; `why` teklif gönderilemiyorsa nedeni (yoksa `null`). Yalnız yeni uygulama `no` gönderir |
 | `POST /api/agency/assistants/add` `{ id, user, pct }` | Asistanlık teklifi gönder; kişi onaylayınca ilk pay başlar. 409: yer dolu, bu hafta çıkarılan ya da teklifi reddeden kişi, aynı kişiye bu hafta 3 teklif |
 | `POST /api/agency/assistants/share` `{ id, assistantId, pct }` | Payı değiştir (haftada bir, pazartesiden geçerli) |
 | `POST /api/agency/assistants/remove` `{ id, assistantId, ask }` | Sahip: asistana çıkarma isteği gönderir (`{ removed: false, request }`). Merkez: anında bitirir. `ask` göndermeyen eski uygulamaya 409 “İsteğin gönderildi… güncelle” döner, istek yine açılır |
@@ -86,6 +105,7 @@ edilmedi; destekçi payı yalnız kurallar sayfasında açıklandı.
 | `POST /api/agency/assistants/removal/dispute` `{ requestId, note }` | Sahip: reddedilen isteğe itiraz (yönetime geçer) |
 | `GET /api/admin/agency/assistant-removals[?status=all]`, `POST /api/admin/agency/assistant-removals/resolve` `{ requestId, outcome: remove|keep, note }` | Yönetim (panel › Ajanslar › Asistan itirazları): itirazları görür, iki tarafla görüşüp karar verir |
 | `GET /api/agency/me` → `assistant` | Asistanın kendi kartı: pay, kod, getirdikleri, kazancı, son paylar |
+| (asistan kaydı) `member`, `relation`, `outside` | `member`: sayılır mı (ajansın insanı ya da ajans dışından asistan; eski uygulama `false`u "Ayrıldı" gösterir). `relation`: `streamer` / `staff` / `outside` (15 Aralık 2026). `outside`: ID ile ajans dışından atandı |
 | `GET /api/agency/lookup?code=` | Asistan kodunda `assistant.name` döner |
 | `GET /api/wallet/income` | Asistan olan ya da olmuş kişide "Ajans asistanı payı" satırı |
 
@@ -96,6 +116,10 @@ edilmedi; destekçi payı yalnız kurallar sayfasında açıklandı.
   elmasları da kilitli gösterebilir (para çıkmaz, yalnız erken çıkamaz).
 - Ajans hesabındaki elmas (1.000 elmas = 1 USD, ajans ödemesiyle) ile cüzdan elması aynı sayıyla taşınır; cüzdan
   elmasının çekim değeri cüzdan kurallarındadır.
+- Eski uygulamalar ID ile aramayı bilmez: ajans dışından asistanı yalnız yeni uygulama ekler. Eski uygulama böyle
+  bir asistanı listesinde ve kendi kartında normal "Asistan" olarak görür (`member: true`).
+- Ajans dışından asistanın para çekme hakkı bütün elmaslarını kapsar (yalnız asistan payını değil), ajans sahibininki
+  gibi. Bir ajansın kendisini sırf çekim için asistan yaptırması riski: yönetim ajans başına asistan sınırını tutar.
 - Ajanstan ayrılan asistanın kaydı, sahip yeni asistan ekleyene ya da çıkarana kadar "Ajanstan ayrıldı" olarak görünür;
   pay ayrıldığı andan itibaren zaten yazılmaz.
 - Merkezin asistanlar için ayrı bir ekranı yok; merkez API ile görür ve çıkarır, sınırı Kurallar'dan değiştirir.

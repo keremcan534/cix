@@ -804,7 +804,7 @@ export const agencyRoutes = {
       if (open.rowCount) throw new HttpError(409, open.rows[0].agency_id === a.id ? 'Bu yayıncı zaten ajansında' : 'Bu yayıncı başka bir ajansa bağlı; ancak kendi transfer talebiyle geçebilir');
       const st = await streamerState(c, target.rows[0].id, x.s);
       if (st.womanNeeded) throw new HttpError(409, 'Bu kişi henüz yüzünü doğrulamadı; doğrulayınca davet edebilirsin');
-      if (!st.eligible) throw new HttpError(409, st.gender ? 'Ajanslarda yalnız kadın hesaplar yayıncı olabilir' : 'Bu kişi profilinde cinsiyetini seçmemiş');
+      if (!st.eligible) throw new HttpError(409, st.gender ? 'Ajanslarda yalnız kadın hesaplar yayıncı olabilir. Erkek bir hesabı Asistanlar bölümünden ID ile asistan yapabilirsin.' : 'Bu kişi profilinde cinsiyetini seçmemiş');
       if (st.held) throw new HttpError(409, 'Bu kişinin ajans seçme süresi doldu; ancak kendi transfer talebiyle katılabilir');
       try {
         await c.query('SAVEPOINT i');
@@ -954,6 +954,9 @@ export const agencyRoutes = {
       if (!x.acc.owned.has(a.id) && granted.some((p) => !mine.has(p))) throw new HttpError(403, 'Sahip olmadığın bir yetkiyi veremezsin');
       const u = await c.query('SELECT id, name FROM users WHERE id = $1 AND deleted_at IS NULL', [user]);
       if (!u.rowCount) throw new HttpError(404, 'Kullanıcı bulunamadı');
+      // An assistant of another agency named from outside it belongs to no agency's team (owners, 15 Dec 2026).
+      const asst = await c.query('SELECT g.name FROM agency_assistants s JOIN agencies g ON g.id = s.agency_id WHERE s.user_id = $1 AND s.agency_id <> $2 AND s.outside AND s.ended_at IS NULL', [user, a.id]);
+      if (asst.rowCount) throw new HttpError(409, `Bu kişi ${asst.rows[0].name} ajansının asistanı; başka bir ajansın ekibine giremez.`);
       const before = await c.query('UPDATE staff_assignments SET revoked_at = now(), revoked_by = $3 WHERE user_id = $1 AND agency_id = $2 AND revoked_at IS NULL RETURNING role_id, extra, denied', [user, a.id, x.u.id]);
       await c.query('INSERT INTO staff_assignments (user_id, agency_id, role_id, extra, denied, granted_by) VALUES ($1,$2,$3,$4,$5,$6)', [user, a.id, b.roleId ?? null, extra, denied, x.u.id]);
       await audit(c, x.u.id, 'staff.set', 'agency', a.id, { before: before.rows[0] ?? null, after: { user, roleId: b.roleId ?? null, extra, denied } });
@@ -1296,6 +1299,11 @@ export async function insertAgency(c, b, { parent, owner, actor, status, pending
   const country = opt(b.country, 60, 'Ülke');
   const region = opt(b.region, 60, 'Bölge');
   if (screen) for (const [v, field] of [[name, 'name'], [country, 'country'], [region, 'region']]) await assertClean(v, screen, `agency.${field}`, field);
+  // An agency's owner can't be an assistant of another one named from outside it (owners, 15 Dec 2026).
+  if (owner) {
+    const asst = await c.query('SELECT g.name FROM agency_assistants x JOIN agencies g ON g.id = x.agency_id WHERE x.user_id = $1 AND x.outside AND x.accepted_at IS NOT NULL AND x.ended_at IS NULL', [owner]);
+    if (asst.rowCount) throw new HttpError(409, `Bu hesap şu an ${asst.rows[0].name} ajansının asistanı. Ajans kurmak için önce asistanlığın bitmeli: ajans sahibinden çıkarma isteği iste ya da destekle görüş.`);
+  }
   for (let i = 0; i < 5; i++) {
     try {
       await c.query('SAVEPOINT ins');

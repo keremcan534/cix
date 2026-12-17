@@ -316,6 +316,7 @@ function StreamerJoin({ d, demo, reload, askFor }: { d: Me; demo: boolean; reloa
       <Panel>
         <Text style={ns.title}>Ajanslar kadın yayıncılar için</Text>
         <Text style={ns.dim}>Ajanslarda yalnız kadın hesaplar yayıncı olabilir. Erkek hesaplar katkısını Aile üyesi olarak verir.</Text>
+        <Text style={ns.dim}>Ajans asistanı olabilirsin: ajansa yayıncı getirir, onların kazancından ajans komisyonunun payını elmas olarak alırsın ve çekebilirsin. Ajans sahibine 8 haneli ID’ni ver; sana asistanlık teklifi gönderir.</Text>
         <Button title="Aileye git" variant="tonal" icon="people-outline" onPress={() => router.push('/aile' as Href)} />
       </Panel>
     );

@@ -3,6 +3,7 @@
 // happens completely or not at all.
 import { HttpError } from './core.mjs';
 import { audit, d4, e4, fmt4, notice, periodOf, settingsAt } from './agency-lib.mjs';
+import { endOutsideElsewhere } from './agency-assistants.mjs';
 import { deviceTakenSql } from './streamer-rule.mjs';
 import { spendDiamonds } from './wallet.mjs';
 import { WOMAN_CODE, WOMAN_WHY, womanSql } from './woman-rule.mjs';
@@ -100,11 +101,17 @@ export async function streamerState(c, userId, s, at = new Date()) {
   };
 }
 
+/**
+ * What a man hears where only women can be streamers (owners, 15 Dec 2026: men may be agency assistants instead, bring
+ * streamers and earn a share of the agency's commission).
+ */
+export const MEN_WHY = 'Ajanslarda yalnız kadın hesaplar yayıncı olabilir; erkek hesaplar katkısını Aile üyesi olarak verir. Ajans asistanı olarak ajansa yayıncı getirip komisyondan pay kazanabilirsin.';
+
 export function assertEligible(st) {
   if (st.eligible) return;
   if (st.womanNeeded) throw Object.assign(new HttpError(403, WOMAN_WHY), { extra: { code: WOMAN_CODE } });
   if (st.taken) throw new HttpError(403, 'Bu telefonda zaten bir yayıncı hesabı var; aynı telefondaki başka bir hesap yayıncı olamaz');
-  throw new HttpError(403, st.gender ? 'Ajanslarda yalnız kadın hesaplar yayıncı olabilir; erkek hesaplar katkısını Aile üyesi olarak verir' : 'Önce profilinde cinsiyetini seç');
+  throw new HttpError(403, st.gender ? MEN_WHY : 'Önce profilinde cinsiyetini seç');
 }
 
 /**
@@ -151,6 +158,8 @@ export async function linkStreamer(c, streamerId, agency, method, actor, transfe
     const r = await c.query('INSERT INTO agency_streamers (streamer_id, agency_id, method, transfer_id, created_by, invited_by) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *', [streamerId, agency.id, method, transferId, actor, by]);
     await c.query('RELEASE SAVEPOINT link');
     await c.query("UPDATE agency_requests SET status = 'cancelled', decided_at = now() WHERE user_id = $1 AND status = 'pending' AND agency_id <> $2", [streamerId, agency.id]);
+    // A streamer belongs to her own agency: an assistantship she held in another one from outside it ends (15 Dec 2026).
+    await endOutsideElsewhere(c, streamerId, agency.id);
     await audit(c, actor, 'streamer.link', 'streamer', streamerId, { after: { agency: agency.id, method } });
     return r.rows[0];
   } catch (e) {

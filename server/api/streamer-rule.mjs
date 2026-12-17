@@ -3,7 +3,9 @@
 // A streamer: an agency's owner and the owner of a family of at least `family_cashout_members` people, whatever their
 // gender; a woman with an approved place in an agency; a woman held by the centre, who chose no agency in the first
 // pick_days days after signing up or left one (agency-ops.mjs streamerState calls her "held").
-// Taking money out (Para Çek, and selling diamonds to a Jeton Noktası): women, agency owners and those family owners.
+// Taking money out (Para Çek, and selling diamonds to a Jeton Noktası): women, agency owners and those family owners,
+// and agency assistants while their assignment runs and was accepted, in an approved agency (owners, 15 Dec 2026: men
+// may be assistants, bring streamers and cash out what they earn). An assistant who is no longer one can't.
 // Family owners only until Canlı ayarlar › Aile › family_owner_streamer_ends, when one is set (owners, 29 Nov 2026):
 // from that day (00:00 in Istanbul) leading a family makes nobody a streamer. What was earned stays: diamonds are never
 // touched, a withdrawal asked for before the day is decided as any other, and a paid message or call that started
@@ -62,6 +64,10 @@ export const deviceHolderSql = (x) =>
 
 /** Whether account `x` (an SQL expression) owns an approved agency. */
 export const agencyOwnerSql = (x) => `EXISTS (SELECT 1 FROM agencies a WHERE a.owner_id = ${x} AND a.status = 'approved')`;
+
+/** Whether account `x` is an agency assistant now: accepted, not ended, in an approved agency (agency-assistants.mjs). */
+export const agencyAssistantSql = (x) =>
+  `EXISTS (SELECT 1 FROM agency_assistants s JOIN agencies g ON g.id = s.agency_id WHERE s.user_id = ${x} AND s.accepted_at IS NOT NULL AND s.ended_at IS NULL AND g.status = 'approved')`;
 
 /** Whether account `x` streams for an agency now (contract approved). */
 const agencyStreamerSql = (x) => `EXISTS (SELECT 1 FROM agency_streamers s WHERE s.streamer_id = ${x} AND s.ended_at IS NULL AND s.contract = 'approved')`;
@@ -132,25 +138,25 @@ export async function cashOutOf(q, uid, { id = true } = {}) {
   const members = live().familyCashoutMembers;
   const ends = familyStreamerEnds();
   const ended = familyStreamerEnded();
-  const r = (await q.query(`SELECT u.gender, ${womanSql('u')} AS woman, u.role, ${agencyOwnerSql('u.id')} AS agency, ${leadsFamilySql('u.id', members)} AS leads, ${ID_OK} AS id_ok FROM users u WHERE u.id = $1`, [uid])).rows[0];
+  const r = (await q.query(`SELECT u.gender, ${womanSql('u')} AS woman, u.role, ${agencyOwnerSql('u.id')} AS agency, ${leadsFamilySql('u.id', members)} AS leads, ${agencyAssistantSql('u.id')} AS assistant, ${ID_OK} AS id_ok FROM users u WHERE u.id = $1`, [uid])).rows[0];
   if (!r) throw new HttpError(404, 'Kullanıcı bulunamadı');
   // A Coins Bank's diamonds are the ones hosts sold it (jeton.mjs sell-diamonds): it turns them into coins with Çevir,
   // never takes them out as money or sells them to another bank (owners, 29 Nov 2026).
   if (r.role === 'coins_bank') return { allowed: false, code: 'coins_bank', why: 'Coins Bank hesabındaki elmaslar çekilmez ve bozdurulmaz; Gelir › Çevir ile jetona çevrilir.', endsOn: null };
   const family = r.leads && !ended;
-  if (r.agency || family || r.woman) {
+  if (r.agency || family || r.woman || r.assistant) {
     if (id && !r.id_ok && idRequired()) return { allowed: false, code: 'id_required', why: ID_WHY, endsOn: null };
-    return { allowed: true, code: null, why: null, endsOn: !r.agency && !r.woman && ends ? ends : null };
+    return { allowed: true, code: null, why: null, endsOn: !r.agency && !r.woman && !r.assistant && ends ? ends : null };
   }
   if (r.gender === 'Erkek') {
     return {
       allowed: false,
       code: 'men_no_cashout',
       why: !ended
-        ? `Erkek hesaplar para çekemez ve elmas bozduramaz; ajans sahipleri ile en az ${members} üyeli ailenin sahibi hariç. Elmaslarını Çevir ile jetona çevirebilirsin.`
+        ? `Erkek hesaplar para çekemez ve elmas bozduramaz; ajans sahipleri, ajans asistanları ile en az ${members} üyeli ailenin sahibi hariç. Elmaslarını Çevir ile jetona çevirebilirsin.`
         : r.leads
           ? `Erkek hesaplar para çekemez ve elmas bozduramaz: aile liderlerinin bu hakkı ${dayWords(ends)} tarihinde sona erdi. Kazandığın elmaslar hesabında kalır, Çevir ile jetona çevirebilirsin; bu tarihten önce açtığın çekim talebi olduğu gibi işlenir.`
-          : 'Erkek hesaplar para çekemez ve elmas bozduramaz; ajans sahipleri hariç. Elmaslarını Çevir ile jetona çevirebilirsin.',
+          : 'Erkek hesaplar para çekemez ve elmas bozduramaz; ajans sahipleri ve ajans asistanları hariç. Elmaslarını Çevir ile jetona çevirebilirsin.',
       endsOn: null,
     };
   }
