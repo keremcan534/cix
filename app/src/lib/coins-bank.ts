@@ -112,14 +112,22 @@ export function diamondSaleError(diamonds: number, withdrawable: number, r: Rule
 
 /** A transfer as the server lists it (GET /api/jeton/transfers). */
 export type TransferLike = {
-  kind: 'bank_sale' | 'diamond_sale' | 'wholesale' | 'wholesale_reverse' | 'admin_load' | 'admin_reverse';
-  from: { id: string; name: string | null } | null;
-  to: { id: string; name: string | null };
+  kind: 'bank_sale' | 'diamond_sale' | 'diamond_sale_reverse' | 'wholesale' | 'wholesale_reverse' | 'admin_load' | 'admin_reverse';
+  from: { id: string; name: string | null; publicNo?: string | null } | null;
+  to: { id: string; name: string | null; publicNo?: string | null };
   coins: number;
   diamonds: number | null;
   valueTl: number | null;
   paymentRef: string | null;
+  /** The row that gave it back (a diamond sale returned, Dec 2026), if any. */
+  returnedBy?: number | null;
 };
+
+/** A person as a bank's lines name them: their name and, when known, the number on their profile. */
+export function personLabel(p: { name: string | null; publicNo?: string | null } | null | undefined, fallback: string): string {
+  const name = p?.name ?? fallback;
+  return p?.publicNo ? `${name} (ID ${spacedNo(p.publicNo) || p.publicNo})` : name;
+}
 
 /** How a transfer reads for me (`me`: my server id): what it was, with whom, and what moved on my side. */
 export function transferLine(t: TransferLike, me: string | null): { title: string; detail: string; amount: string; incoming: boolean } {
@@ -131,10 +139,16 @@ export function transferLine(t: TransferLike, me: string | null): { title: strin
   if (t.kind === 'wholesale_reverse') return { title: 'Toptan alım geri alındı', detail: 'Yönetim', amount: `-${tr(t.coins)} jeton`, incoming: false };
   if (t.kind === 'diamond_sale') {
     // The host sold diamonds; the bank owes the host their value outside the app. Since 29 Nov 2026 the bank gets the
-    // diamonds themselves (coins 0) and turns them into coins with Çevir; before, coins.
-    if (mine(t.from?.id)) return { title: 'Elmas bozdurdun', detail: `${t.to.name ?? 'Coins Bank'}${tl(t.valueTl)}`, amount: `-${tr(t.diamonds ?? 0)} elmas`, incoming: false };
-    if (!t.coins) return { title: 'Elmas bozdurma', detail: `${t.from?.name ?? 'Yayıncı'}${tl(t.valueTl)} · Gelir › Çevir ile jetona çevir`, amount: `+${tr(t.diamonds ?? 0)} elmas`, incoming: true };
-    return { title: 'Elmas bozdurma', detail: `${t.from?.name ?? 'Yayıncı'} · ${tr(t.diamonds ?? 0)} elmas${tl(t.valueTl)}`, amount: `+${tr(t.coins)} jeton`, incoming: true };
+    // diamonds themselves (coins 0) and turns them into coins with Çevir; before, coins. Given back since: said so.
+    const back = t.returnedBy ? ' · İade edildi' : '';
+    if (mine(t.from?.id)) return { title: 'Elmas bozdurdun', detail: `${t.to.name ?? 'Coins Bank'}${tl(t.valueTl)}${back}`, amount: `-${tr(t.diamonds ?? 0)} elmas`, incoming: false };
+    if (!t.coins) return { title: 'Elmas bozdurma', detail: `${personLabel(t.from, 'Yayıncı')}${tl(t.valueTl)}${back || ' · Gelir › Çevir ile jetona çevir'}`, amount: `+${tr(t.diamonds ?? 0)} elmas`, incoming: true };
+    return { title: 'Elmas bozdurma', detail: `${personLabel(t.from, 'Yayıncı')} · ${tr(t.diamonds ?? 0)} elmas${tl(t.valueTl)}`, amount: `+${tr(t.coins)} jeton`, incoming: true };
+  }
+  // A diamond sale given back (Dec 2026): the bank → the seller, the same diamonds.
+  if (t.kind === 'diamond_sale_reverse') {
+    if (mine(t.from?.id)) return { title: 'Bozdurma iade edildi', detail: `${personLabel(t.to, 'Yayıncı')}${tl(t.valueTl)}`, amount: `-${tr(t.diamonds ?? 0)} elmas`, incoming: false };
+    return { title: 'Bozdurma iadesi', detail: `${t.from?.name ?? 'Coins Bank'} elmaslarını geri yükledi`, amount: `+${tr(t.diamonds ?? 0)} elmas`, incoming: true };
   }
   if (mine(t.from?.id)) return { title: 'Jeton satışı', detail: `${t.to.name ?? 'Alıcı'}${ref}`, amount: `-${tr(t.coins)} jeton`, incoming: false };
   return { title: 'Coins Bank yüklemesi', detail: t.from?.name ?? 'Coins Bank', amount: `+${tr(t.coins)} jeton`, incoming: true };

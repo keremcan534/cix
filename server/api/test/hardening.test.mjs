@@ -240,7 +240,7 @@ describe('yayın sunucusu', () => {
     assert.deepEqual([t.kind, t.from.id, t.to.id, t.diamonds, t.coins, t.valueTl], ['diamond_sale', host.user.id, bank.user.id, 1000, 0, 49]);
     // No gift: no Yankı points (no counterparty on the bank's row).
     assert.deepEqual(await q("SELECT counterparty, channel, reason FROM ledger WHERE user_id = $1 AND currency = 'diamond'", [bank.user.id]), [
-      { counterparty: null, channel: 'bozdurma', reason: 'Elmas bozdurma: alınan elmas' },
+      { counterparty: null, channel: 'bozdurma', reason: `Elmas bozdurma: Yayıncı (ID ${(await q('SELECT public_no FROM users WHERE id = $1', [host.user.id]))[0].public_no})` },
     ]);
     // The bank can't take them out or sell them on to another bank; it turns them into coins with Çevir.
     const other = await h.account('İkinci Banka');

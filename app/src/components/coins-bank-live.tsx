@@ -18,12 +18,12 @@ import { Text, TextInput } from '@/components/text';
 import { Avatar, Button, Card, Header } from '@/components/ui';
 import { RULES } from '@/data/rules';
 import { showAlert } from '@/lib/alert';
-import { lookup as lookupNo, type JetonBuyer, type JetonTransfer, type UserCard } from '@/lib/api';
-import { bankSaleError, diamondSaleError, diamondValueTl, filterBuyers, spacedNo, transferLine, wroteAgo } from '@/lib/coins-bank';
+import { lookup as lookupNo, type DiamondSaleIn, type JetonBuyer, type JetonTransfer, type UserCard } from '@/lib/api';
+import { bankSaleError, diamondSaleError, diamondValueTl, filterBuyers, personLabel, spacedNo, transferLine, wroteAgo } from '@/lib/coins-bank';
 import { liveRules, liveUsd as usd } from '@/lib/live/catalog-live';
 import { message, myServerId, rememberUser } from '@/lib/live';
 import { useLiveEarnings } from '@/lib/live/earnings';
-import { jetonNow, refreshJeton, sellCoins, sellDiamonds, useJeton, type JetonStock } from '@/lib/live/jeton';
+import { jetonNow, refreshJeton, returnDiamondSale, sellCoins, sellDiamonds, useJeton, type JetonStock } from '@/lib/live/jeton';
 import { useServerWithdrawals } from '@/lib/live/withdraw';
 import { offersCashOut } from '@/lib/withdraw-rules';
 import { blockedFeature } from '@/lib/remote-control';
@@ -65,6 +65,7 @@ export function LiveCoinsBank() {
             <>
               {data.mine && <PayInfoCard />}
               {data.mine && <BankSale stock={data.stock?.coins ?? coins} buyers={data.buyers.filter((b) => !blocked.has(b.id))} />}
+              {data.mine && data.sales && <IncomingSales sales={data.sales} returnDays={data.returnDays} />}
               {!data.mine && cashOut && <DiamondSale banks={data.banks} />}
               <Banks banks={data.banks} />
               <History rows={data.transfers} />
@@ -333,6 +334,105 @@ function DiamondSale({ banks }: { banks: UserCard[] }) {
       <TextInput value={amount} onChangeText={(t) => setAmount(digits(t))} keyboardType="number-pad" placeholder={`En az ${fmt(RULES.exchangeMinDiamonds)} elmas`} placeholderTextColor={colors.textDim} style={styles.input} />
       {n > 0 && <Text style={[styles.dim, { color: error ? colors.red : colors.green }]}>{error ?? `Coins Bank sana ödeyecek: ≈ ${tl(diamondValueTl(n, liveRules()))}`}</Text>}
       <Button title={busy ? 'Gönderiliyor…' : "Coins Bank'a bozdur"} icon="flash-outline" onPress={sell} disabled={busy || !bank || !!error || banks.length === 0} />
+    </Card>
+  );
+}
+
+/** Reasons a bank picks with one tap (any other can be typed). */
+const RETURN_REASONS = ['Yanlışlıkla bozduruldu', 'Ödeme yapılmadı', 'Satıcı vazgeçti'];
+
+/**
+ * A Coins Bank's incoming diamond sales (Dec 2026): who sold (name and ID), the diamonds, their TL and the time, and
+ * İade et / Reddet for one sold by mistake, while the bank hasn't paid the seller (server jeton.mjs reverseDiamondSale:
+ * in full, once, within `returnDays` days, while the bank still holds the diamonds).
+ */
+function IncomingSales({ sales, returnDays }: { sales: DiamondSaleIn[]; returnDays: number }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
+  const [open, setOpen] = useState<number | null>(null);
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [all, setAll] = useState(false);
+  const shown = all ? sales : sales.slice(0, 10);
+  const give = (s: DiamondSaleIn) => {
+    if (busy) return;
+    const why = reason.trim();
+    if (!why) return showAlert('Neden yaz', 'İadenin nedenini seç ya da yaz; satıcıya da gider.');
+    showAlert(
+      'Bozdurma iade edilsin mi?',
+      `${personLabel(s.from, 'Satıcı')} kişisinin ${fmt(s.diamonds)} elmasını iade et? Elmaslar hemen hesabından çıkar ve ona geri yüklenir${s.valueTl !== null ? ` (${tl(s.valueTl)} ödemen kalkar)` : ''}. Ona ödeme yaptıysan iade etme. Bu işlem geri alınamaz.`,
+      [
+        { text: 'Vazgeç', style: 'cancel' },
+        {
+          text: 'İade et',
+          style: 'destructive',
+          onPress: () => {
+            setBusy(true);
+            returnDiamondSale(s.id, why)
+              .then(() => {
+                showAlert('İade edildi', `${fmt(s.diamonds)} elmas ${s.from?.name ?? 'satıcının'} hesabına geri yüklendi; kendisine bildirim gitti.`);
+                setOpen(null);
+                setReason('');
+              })
+              .catch((e) => showAlert('İade edilemedi', message(e)))
+              .finally(() => setBusy(false));
+          },
+        },
+      ],
+    );
+  };
+  return (
+    <Card style={{ gap: 4 }}>
+      <SectionTitle icon="diamond" title="Gelen bozdurmalar" />
+      <Text style={styles.dim}>{`Sana elmas bozduranlar. Yanlış gelen bir bozdurmayı, satıcıya ödeme yapmadıysan ${returnDays} gün içinde İade et ile geri gönderebilirsin; elmaslar hesabında durmalı.`}</Text>
+      {sales.length === 0 ? (
+        <Text style={[styles.dim, { paddingVertical: 8 }]}>Henüz sana elmas bozduran olmadı.</Text>
+      ) : (
+        shown.map((s) => (
+          <View key={s.id} style={{ paddingVertical: 6, gap: 6 }}>
+            <View style={styles.row}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.rowTitle} numberOfLines={1}>
+                  {personLabel(s.from, 'Silinmiş hesap')}
+                </Text>
+                <Text style={styles.dim} numberOfLines={2}>
+                  {[s.valueTl !== null ? tl(s.valueTl) : null, dateOf(s.createdAt), s.agency ? 'Ajans hak edişi' : null, s.returned ? `İade edildi${s.returned.byBank ? '' : ' (yönetim)'}` : null].filter(Boolean).join(' · ')}
+                </Text>
+              </View>
+              <Text style={[styles.amount, { color: s.returned ? colors.textDim : colors.green }]}>{`${s.returned ? '' : '+'}${fmt(s.diamonds)} 💎`}</Text>
+            </View>
+            {!s.returned && s.returnable && open !== s.id && (
+              <Pressable onPress={() => (setOpen(s.id), setReason(''))} accessibilityRole="button" accessibilityLabel={`${s.from?.name ?? 'Satıcı'} bozdurmasını iade et`}>
+                <Text style={styles.link}>İade et / Reddet</Text>
+              </Pressable>
+            )}
+            {!s.returned && !s.returnable && !!s.why && <Text style={styles.dim}>{s.why}</Text>}
+            {open === s.id && (
+              <View style={{ gap: 8 }}>
+                <View style={styles.chips}>
+                  {RETURN_REASONS.map((r) => (
+                    <Chip key={r} label={r} on={reason === r} onPress={() => setReason(r)} />
+                  ))}
+                </View>
+                <TextInput value={reason} onChangeText={setReason} maxLength={150} placeholder="İade nedeni" placeholderTextColor={colors.textDim} style={styles.input} />
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <View style={{ flex: 1 }}>
+                    <Button title="Vazgeç" small variant="tonal" onPress={() => setOpen(null)} disabled={busy} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Button title={busy ? 'İade ediliyor…' : 'İade et'} icon="arrow-undo" small variant="danger" onPress={() => give(s)} disabled={busy || !reason.trim()} />
+                  </View>
+                </View>
+              </View>
+            )}
+          </View>
+        ))
+      )}
+      {sales.length > shown.length && (
+        <Pressable onPress={() => setAll(true)} accessibilityRole="button">
+          <Text style={styles.link}>Tümünü göster ({sales.length})</Text>
+        </Pressable>
+      )}
     </Card>
   );
 }

@@ -1,0 +1,182 @@
+// Elmas bozdurma iadesi (jeton.mjs reverseDiamondSale, migration 290): a host sold diamonds to a Jeton Noktası by
+// mistake; the bank sees who sold (name and number), and gives the sale back in full, once, while it still holds the
+// diamonds and within its days; staff (the panel's Jeton Noktası page) at any time. The diamonds reach the seller
+// again unlocked; an audit row, a finance log entry and the seller's system notice are written.
+//
+// The sales here are written as POST /api/jeton/sell-diamonds writes them (transfer row, both ledger rows): the real
+// route needs a server with no test coins and a seller who may cash out (test/hardening.test.mjs runs it).
+import { describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import { rnd, startApi } from './harness.mjs';
+import { PANEL_ROUTES } from '../panel.mjs';
+import { EXPORTED } from '../my-data-tables.mjs';
+
+const h = startApi({ ALLOW_TEST_TOPUP: '0' });
+const { call } = h;
+const q = async (sql, vals = []) => (await h.sql.query(sql, vals)).rows;
+const ref = () => `t${rnd(8)}`;
+const ok = ([st, j], msg = '') => {
+  assert.equal(st, 200, `${msg} ${j?.error ?? ''}`);
+  return j;
+};
+const refused = ([st, j], code, msg = '') => {
+  assert.equal(st, code, `${msg}: beklenen ${code}, gelen ${st} ${JSON.stringify(j).slice(0, 200)}`);
+  return j;
+};
+const diamondsOf = async (u) => Number((await q('SELECT diamonds FROM users WHERE id = $1', [u.user.id]))[0].diamonds);
+const noOf = async (u) => String((await q('SELECT public_no FROM users WHERE id = $1', [u.user.id]))[0].public_no);
+/** A diamond ledger row with the balance after it, as core.mjs move writes it. */
+const credit = (u, amount, reason, r = ref(), channel = null) =>
+  q(
+    `WITH x AS (UPDATE users SET diamonds = diamonds + $2 WHERE id = $1 RETURNING diamonds)
+     INSERT INTO ledger (user_id, currency, amount, balance, reason, ref, channel, detail) SELECT $1, 'diamond', $2, diamonds, $3, $4, $5, '{}' FROM x`,
+    [u.user.id, amount, reason, r, channel],
+  );
+/** A finished sale of `diamonds` from `seller` to `bank` (the seller earned them first), `daysAgo` days ago. */
+async function sale(seller, bank, diamonds, { daysAgo = 0, agency = null } = {}) {
+  await credit(seller, diamonds, 'Test: kazanç');
+  const r = ref();
+  const id = Number(
+    (
+      await q(
+        `INSERT INTO coin_transfers (kind, from_user, to_user, coins, diamonds, value_tl, actor, ip, ref, created_at, agency_id)
+         VALUES ('diamond_sale', $1, $2, 0, $3, $4, $1, '', $5, now() - make_interval(days => $6), $7) RETURNING id`,
+        [seller.user.id, bank.user.id, diamonds, (diamonds * 49) / 1000, r, daysAgo, agency],
+      )
+    )[0].id,
+  );
+  await credit(seller, -diamonds, "Jeton Noktası'na bozduruldu", r, 'bozdurma');
+  await credit(bank, diamonds, 'Elmas bozdurma: alınan elmas', `${r}-in`, 'bozdurma');
+  return id;
+}
+const giveBack = (who, transfer, reason = 'Yanlışlıkla bozduruldu') => call('POST', '/api/jeton/diamond-sales/return', { transfer, reason }, who.session);
+const staffBack = (transfer, reason = 'Coins Bank ödemediğini yazdı') => call('POST', '/api/admin/jeton/diamond-sales/return', { transfer, reason }, admin.session);
+
+let admin, bank, other, seller, stranger;
+
+describe('Elmas bozdurma iadesi', () => {
+  test('kurulum: iki Jeton Noktası, satıcı', async () => {
+    admin = await h.account('Merkez', 'admin');
+    [bank, other, seller, stranger] = await Promise.all(['Banka Bir', 'Banka İki', 'Satıcı', 'Yabancı'].map((n) => h.account(n)));
+    for (const b of [bank, other]) ok(await call('POST', '/api/admin/jeton/bank', { user: b.user.id, enabled: true }, admin.session));
+  });
+
+  test('banka kimden geldiğini görür: ad, ID, elmas, TL, zaman; iade edilebilir', async () => {
+    const id = await sale(seller, bank, 1000);
+    const d = ok(await call('GET', '/api/jeton/diamond-sales', null, bank.session));
+    assert.equal(d.returnDays, 7);
+    const s = d.sales.find((x) => x.id === id);
+    assert.deepEqual([s.from.id, s.from.name, s.from.publicNo, s.diamonds, s.valueTl, s.returnable, s.returned], [seller.user.id, 'Satıcı', await noOf(seller), 1000, 49, true, null]);
+    assert.ok(Date.parse(s.createdAt) > Date.now() - 60_000);
+    // İşlemlerim too: the seller's number on each side.
+    const t = ok(await call('GET', '/api/jeton/transfers?kinds=3', null, bank.session)).rows.find((x) => x.id === id);
+    assert.deepEqual([t.from.publicNo, t.returnedBy], [await noOf(seller), null]);
+    // Staff see the same with the bank named (the panel's Jeton Noktası page).
+    const a = ok(await call('GET', `/api/admin/jeton/diamond-sales?bank=${bank.user.id}`, null, admin.session)).sales.find((x) => x.id === id);
+    assert.deepEqual([a.from.publicNo, a.bank.id, a.bank.publicNo, a.returnable], [await noOf(seller), bank.user.id, await noOf(bank), true]);
+    // Only a bank reads its own list.
+    refused(await call('GET', '/api/jeton/diamond-sales', null, stranger.session), 403);
+  });
+
+  test('banka iade eder: elmaslar satıcıya kilitsiz döner, kayıtlar yazılır, yalnız bir kez', async () => {
+    const id = await sale(seller, bank, 2000);
+    const [s0, b0] = [await diamondsOf(seller), await diamondsOf(bank)];
+    // Another bank's sale, and a plain account: no.
+    refused(await giveBack(other, id), 404, 'başka banka');
+    refused(await giveBack(stranger, id), 403, 'sıradan hesap');
+    refused(await giveBack(bank, id, ''), 400, 'neden zorunlu');
+    // Two presses at once: one return.
+    const both = await Promise.all([giveBack(bank, id), giveBack(bank, id)]);
+    assert.deepEqual(both.map(([st]) => st).sort(), [200, 409]);
+    const r = both.find(([st]) => st === 200)[1];
+    assert.deepEqual([r.sale, r.diamonds, r.valueTl], [id, 2000, 98]);
+    assert.deepEqual([await diamondsOf(seller), await diamondsOf(bank)], [s0 + 2000, b0 - 2000], 'iki tarafın bakiyesi');
+    // Unlocked: no lock was written for the seller.
+    assert.equal((await q('SELECT count(*)::int AS n FROM diamond_locks WHERE user_id = $1', [seller.user.id]))[0].n, 0);
+    const back = await q('SELECT * FROM coin_transfers WHERE reverses = $1', [id]);
+    assert.equal(back.length, 1);
+    assert.deepEqual([back[0].kind, back[0].from_user, back[0].to_user, Number(back[0].diamonds), Number(back[0].coins), back[0].note, back[0].actor], [
+      'diamond_sale_reverse',
+      bank.user.id,
+      seller.user.id,
+      2000,
+      0,
+      'Yanlışlıkla bozduruldu',
+      bank.user.id,
+    ]);
+    assert.deepEqual(
+      (await q("SELECT user_id, amount, reason, channel FROM ledger WHERE ref LIKE $1 ORDER BY id", [`bozdurma-iade:${id}%`])).map((x) => [x.user_id, Number(x.amount), x.reason, x.channel]),
+      [
+        [bank.user.id, -2000, 'Elmas bozdurma iade edildi', 'bozdurma'],
+        [seller.user.id, 2000, 'Elmas bozdurma iadesi', 'bozdurma'],
+      ],
+    );
+    const audit = await q("SELECT actor, target, detail FROM audit_events WHERE action = 'jeton.diamond_sale_reverse' AND detail->>'sale' = $1", [String(id)]);
+    assert.deepEqual([audit.length, audit[0].actor, audit[0].target, audit[0].detail.by, audit[0].detail.reason], [1, bank.user.id, seller.user.id, 'bank', 'Yanlışlıkla bozduruldu']);
+    const log = await q("SELECT detail FROM finance_log WHERE action = 'sale.diamonds_reverse' AND target = $1", [`transfer:${id}`]);
+    assert.equal(log.length, 1);
+    const notice = await q('SELECT body, category FROM team_notices WHERE target = $1 AND ref = $2', [seller.user.id, `bozdurma-iade:${id}`]);
+    assert.equal(notice.length, 1);
+    assert.equal(notice[0].category, 'coins_bank');
+    assert.match(notice[0].body, /^2\.000 elmas iade edildi: Banka Bir/);
+    assert.match(notice[0].body, /Neden: Yanlışlıkla bozduruldu/);
+    // Again, by the bank or by staff: refused, nothing moves.
+    assert.equal(refused(await giveBack(bank, id), 409).code, 'already_returned');
+    assert.equal(refused(await staffBack(id), 409).code, 'already_returned');
+    assert.deepEqual([await diamondsOf(seller), await diamondsOf(bank)], [s0 + 2000, b0 - 2000]);
+    // The lists say so; an older app (kinds=2) doesn't get the return row, a newer one does, on both sides.
+    const s = ok(await call('GET', '/api/jeton/diamond-sales', null, bank.session)).sales.find((x) => x.id === id);
+    assert.deepEqual([s.returnable, s.returned.byBank, s.returned.reason], [false, true, 'Yanlışlıkla bozduruldu']);
+    const old = ok(await call('GET', '/api/jeton/transfers?kinds=2', null, seller.session)).rows;
+    assert.ok(!old.some((x) => x.kind === 'diamond_sale_reverse'));
+    const now = ok(await call('GET', '/api/jeton/transfers?kinds=3', null, seller.session)).rows;
+    assert.equal(now.find((x) => x.reverses === id)?.kind, 'diamond_sale_reverse');
+    assert.equal(now.find((x) => x.id === id)?.returnedBy, back[0].id * 1);
+  });
+
+  test('bankanın elmasları harcanmışsa (Çevir) iade reddedilir, hiçbir şey kımıldamaz', async () => {
+    const id = await sale(seller, bank, 3000);
+    // The bank turned what it holds into coins but 1.000 (as Çevir takes the diamonds).
+    const keep = 1000;
+    await credit(bank, keep - (await diamondsOf(bank)), 'Elmas çevrildi (test)', ref(), 'cevir');
+    const [s0, b0] = [await diamondsOf(seller), await diamondsOf(bank)];
+    const listed = ok(await call('GET', '/api/jeton/diamond-sales', null, bank.session)).sales.find((x) => x.id === id);
+    assert.equal(listed.returnable, false);
+    assert.match(listed.why, /elmas kalmadı/);
+    const j = refused(await giveBack(bank, id), 409, 'banka');
+    assert.equal(j.code, 'not_returnable');
+    assert.match(j.error, /elmas kalmadı/);
+    refused(await staffBack(id), 409, 'yönetim de');
+    assert.deepEqual([await diamondsOf(seller), await diamondsOf(bank)], [s0, b0]);
+    assert.equal((await q('SELECT count(*)::int AS n FROM coin_transfers WHERE reverses = $1', [id]))[0].n, 0);
+  });
+
+  test('7 günden eski bozdurmayı banka değil yönetim iade eder; ajans aktarımı iade edilmez', async () => {
+    const id = await sale(seller, other, 1500, { daysAgo: 8 });
+    const s0 = await diamondsOf(seller);
+    assert.match(refused(await giveBack(other, id), 409).error, /7 günden eski/);
+    const r = ok(await staffBack(id));
+    assert.equal(r.diamonds, 1500);
+    assert.equal(await diamondsOf(seller), s0 + 1500);
+    // Staff's return tells the bank too.
+    assert.equal((await q('SELECT count(*)::int AS n FROM team_notices WHERE target = $1 AND ref = $2', [other.user.id, `bozdurma-iade:${id}`]))[0].n, 1);
+    const listed = ok(await call('GET', '/api/admin/jeton/diamond-sales', null, admin.session)).sales.find((x) => x.id === id);
+    assert.equal(listed.returned.byBank, false);
+
+    // An agency's earnings sent to a bank are an agency payout (paid at once): not here.
+    const A = ok(await call('POST', '/api/admin/agency/create', { name: `Aktaran ${rnd(3)}`, owner: stranger.user.id }, admin.session)).agency;
+    const ag = await sale(stranger, other, 1000, { agency: A.id });
+    assert.match(refused(await staffBack(ag), 409).error, /Ajans/);
+    assert.equal(ok(await call('GET', '/api/jeton/diamond-sales', null, other.session)).sales.find((x) => x.id === ag).agency, true);
+  });
+
+  test("dönem rakamları iadeyi ayrı sayar; panel uçları PANEL_ROUTES'ta; veri kopyası listesi aynı", async () => {
+    const s = ok(await call('GET', '/api/admin/jeton/summary', null, admin.session));
+    assert.equal(s.total.diamondBack.count, 2);
+    assert.equal(s.total.diamondBack.diamonds, 3500);
+    for (const r of ['GET /api/admin/jeton/diamond-sales', 'POST /api/admin/jeton/diamond-sales/return']) assert.ok(PANEL_ROUTES.has(r), r);
+    // No new table: the return is a coin_transfers row, already in the data copy and the reset (reset-data.mjs).
+    assert.ok(EXPORTED.includes('coin_transfers'));
+  });
+});

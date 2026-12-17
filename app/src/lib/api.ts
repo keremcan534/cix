@@ -1540,21 +1540,45 @@ export const backpackSend = (to: string, giftId: string, count: number, room: st
   call<{ user: ServerUser; replay: boolean; total: number; items: BackpackItem[] }>('POST', '/api/backpack/send', { to, giftId, count, room, ref });
 
 /** Coins Bank (server/api/jeton.mjs). `mine`: this account is a Coins Bank. Blocks either way are left out. */
+/** One side of a transfer; publicNo: the number on their profile (a server before Dec 2026: none). */
+export type JetonPerson = { id: string; name: string | null; publicNo?: string | null };
 export type JetonTransfer = {
   id: number;
-  kind: 'bank_sale' | 'diamond_sale' | 'wholesale' | 'wholesale_reverse' | 'admin_load' | 'admin_reverse';
-  from: { id: string; name: string | null } | null;
-  to: { id: string; name: string | null };
+  kind: 'bank_sale' | 'diamond_sale' | 'diamond_sale_reverse' | 'wholesale' | 'wholesale_reverse' | 'admin_load' | 'admin_reverse';
+  from: JetonPerson | null;
+  to: JetonPerson;
   coins: number;
   diamonds: number | null;
   valueTl: number | null;
   paymentRef: string | null;
   note: string | null;
   createdAt: string;
+  /** The row that gave it back (a diamond sale returned), if any. */
+  returnedBy?: number | null;
 };
 export const jetonBanks = () => call<{ banks: UserCard[]; mine?: boolean }>('GET', '/api/jeton/banks');
-/** `kinds=2`: wholesale take-backs too (an older APK doesn't get them: it has no line for them). */
-export const jetonTransfers = () => call<{ rows: JetonTransfer[] }>('GET', '/api/jeton/transfers?kinds=2').then((r) => r.rows);
+/** `kinds=3`: wholesale take-backs and diamond sale returns too (an older APK doesn't get them: it has no line for them). */
+export const jetonTransfers = () => call<{ rows: JetonTransfer[] }>('GET', '/api/jeton/transfers?kinds=3').then((r) => r.rows);
+/** A diamond sale that reached my Coins Bank (server jeton.mjs GET /api/jeton/diamond-sales). */
+export type DiamondSaleIn = {
+  id: number;
+  from: JetonPerson | null;
+  bank: JetonPerson;
+  diamonds: number;
+  valueTl: number | null;
+  /** An agency's earnings sent to me: only staff can give it back. */
+  agency: boolean;
+  createdAt: string;
+  returned: { id: number; at: string; byBank: boolean; reason: string | null } | null;
+  /** Whether I may give it back now; `why` says why not. */
+  returnable: boolean;
+  why: string | null;
+};
+/** My Coins Bank's incoming diamond sales; `returnDays`: how long I may give one back myself. */
+export const jetonDiamondSales = () => call<{ sales: DiamondSaleIn[]; returnDays: number }>('GET', '/api/jeton/diamond-sales');
+/** İade et / Reddet: a diamond sale given back in full (the diamonds go back to the seller); once. */
+export const jetonReturnSale = (transfer: number, reason: string) =>
+  call<{ transfer: number; sale: number; diamonds: number; valueTl: number | null }>('POST', '/api/jeton/diamond-sales/return', { transfer, reason });
 /** A Coins Bank's buyers: who wrote to it lately (blocks either way left out). */
 /** `lastAt`: when they last wrote (an older server: none). */
 export type JetonBuyer = UserCard & { lastAt?: string | null };
