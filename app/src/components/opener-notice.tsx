@@ -37,7 +37,7 @@ export function OpenerNotice() {
         <Text style={s.title}>Sohbet başlatmana yardım edelim</Text>
       </View>
       <Text style={s.text}>
-        SimilarClub senin adına günde en çok {o.total} ücretsiz sohbet başlangıcı (“Merhaba, nasılsın?” gibi) gönderebilir. Mesaj karşı tarafta otomatik olarak işaretlenir ve senden jeton
+        SimilarClub senin adına günde en çok {o.total} ücretsiz sohbet başlangıcı (“Merhaba, nasılsın?” gibi) gönderebilir. Senden jeton
         düşmez. Sonraki mesajların her zamanki gibidir. İstediğin zaman Mesaj tercihlerinden kapatabilirsin.
       </Text>
       <View style={{ flexDirection: 'row', gap: 8 }}>

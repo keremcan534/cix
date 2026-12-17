@@ -62,10 +62,13 @@ export function feeLine(f: MsgFee): string {
   return f.returned > 0 ? `Cevap gelmedi · ${fmt(f.returned)} jeton iade edildi` : 'Cevap gelmedi';
 }
 
-/** The small label over an automatic message or a quick reply (spec §5.4, §6.2: never shown as a person's own act). */
+/**
+ * The small label over an automatic message or a quick reply, shown only to the one whose message it is (spec §5.4,
+ * §6.2). The one receiving it sees no label (owners, 17 Dec 2026: "otomatik mesaj ibaresi belirtilmesin").
+ */
 export function sourceLabel(source: MsgSource | undefined, mine: boolean): string | null {
-  if (source === 'auto_streamer') return mine ? 'Otomatik mesajın' : 'Otomatik mesaj';
-  if (source === 'auto_opener') return mine ? 'Senin adına gönderilen ücretsiz sohbet başlangıcı' : 'Otomatik sohbet başlangıcı';
+  if (source === 'auto_streamer') return mine ? 'Otomatik mesajın' : null;
+  if (source === 'auto_opener') return mine ? 'Senin adına gönderilen ücretsiz sohbet başlangıcı' : null;
   if (source === 'quick_reply') return mine ? 'Hazır cevap' : null;
   return null;
 }

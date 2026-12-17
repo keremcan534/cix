@@ -102,7 +102,7 @@ export default function AutoMessages() {
                 />
               </View>
               <Text style={s.dim}>
-                Sistem, çevrimiçi olduğun zamanlarda şablonlarından birini sana uygun yeni kullanıcılara gönderir. Mesaj karşı tarafta “Otomatik mesaj” olarak görünür.
+                Sistem, çevrimiçi olduğun zamanlarda şablonlarından birini sana uygun yeni kullanıcılara gönderir. Karşı taraf mesajı senden gelmiş olarak görür.
               </Text>
             </Card>
             {data.templates.map((t) => {

@@ -42,9 +42,9 @@ describe('Elmas göstergesi (lib/msg-reward)', () => {
   });
 
   test('otomatik mesaj işaretli; kendi yazdığın düz mesajda etiket yok', () => {
-    assert.equal(sourceLabel('auto_streamer', false), 'Otomatik mesaj');
+    assert.equal(sourceLabel('auto_streamer', false), null);
     assert.equal(sourceLabel('auto_opener', true), 'Senin adına gönderilen ücretsiz sohbet başlangıcı');
-    assert.equal(sourceLabel('auto_opener', false), 'Otomatik sohbet başlangıcı');
+    assert.equal(sourceLabel('auto_opener', false), null);
     assert.equal(sourceLabel('quick_reply', true), 'Hazır cevap');
     assert.equal(sourceLabel(undefined, true), null);
   });
