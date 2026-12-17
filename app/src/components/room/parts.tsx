@@ -36,8 +36,8 @@ import { glowReach, ringReach, seatRoom } from '@/lib/seat-cell';
 import { PILL_GAP, pkPillBox, pkPillFill, pkPointsText } from '@/lib/pk';
 import { compact } from '@/lib/compact';
 import { useLiveCatalog } from '@/lib/live/catalog-live';
-import { useTalking, type Talkers } from '@/lib/live/talkers';
-import { levelsLive, voiceLevel } from '@/lib/live/voice-level';
+import { useRingShown, type Talkers } from '@/lib/live/talkers';
+import { levelsLive, talkValue, voiceLevel } from '@/lib/live/voice-level';
 import { RollingNumber } from '@/components/fx/rolling-number';
 import { BounceBadge } from '@/components/fx/bounce-badge';
 import { AssetView } from '@/components/fx/anim-player';
@@ -177,12 +177,16 @@ function SeatView({
 }) {
   // The name's frame, badge and crown pictures may come from the team's catalog.
   useLiveCatalog();
-  const speaking = useTalking(talkers, userId);
+  // The speaking ring stays drawn a while after its person goes quiet, and shows and hides meanwhile on the native side
+  // (lib/live/talkers useRingShown, lib/live/voice-level talkValue): a speaker's pauses don't draw the seat again.
+  const ring = useRingShown(talkers, userId);
+  const talk = talkValue(userId ?? '');
+  const talkLayer = useMemo(() => [StyleSheet.absoluteFill, { opacity: talk }], [talk]);
   // The ring around a speaker grows and glows with their voice (lib/live/voice-level). The demo's rooms have no
   // voices: while someone "talks" there, the level flickers the way speech does.
   const level = userId ? voiceLevel(userId) : voiceLevel('');
   useEffect(() => {
-    if (!speaking || still || levelsLive()) return;
+    if (!ring || still || levelsLive()) return;
     const steps = [0.55, 0.2, 0.85, 0.35, 0.7, 0.15, 0.95, 0.4];
     const talk = Animated.loop(Animated.sequence(steps.map((toValue, i) => Animated.timing(level, { toValue, duration: 110 + (i % 3) * 45, useNativeDriver: true }))));
     talk.start();
@@ -190,7 +194,7 @@ function SeatView({
       talk.stop();
       level.setValue(0);
     };
-  }, [speaking, still, level]);
+  }, [ring, still, level]);
   // The wave on entering, and the face sinking a little under the finger.
   const [appear] = useState(() => new Animated.Value(enterDelay === undefined || still ? 1 : 0));
   useEffect(() => {
@@ -224,8 +228,15 @@ function SeatView({
   // rim under the picture (owners, 28 Nov 2026: "çerçeveler ses dalgalarını kapamasın ama dikkat et": the frame
   // never covers the wave, the wave never covers the frame, nothing leaves the seat). Every other face: round it.
   const rim = useMemo(
-    () => (speaking && pictured ? (disc: number) => <VoiceWave wave={wave} size={disc} color={voice} level={level} still={still} inside /> : undefined),
-    [speaking, pictured, wave, voice, level, still],
+    () =>
+      ring && pictured
+        ? (disc: number) => (
+            <Animated.View pointerEvents="none" style={talkLayer}>
+              <VoiceWave wave={wave} size={disc} color={voice} level={level} still={still} inside />
+            </Animated.View>
+          )
+        : undefined,
+    [ring, pictured, wave, voice, level, still, talkLayer],
   );
   // A capsule may use the slot's edge air (1 px each side instead of 3), so a framed name is cut only 2 px sooner than a plain one.
   const line = nameRow({ slot: slotWidth, pad: capsule ? 2 + 2 * CAPSULE_PAD : 6, mark: mark + 3, host: !!crown, staff: !!user && !!staff, rank: !!user && !!rank?.badge, tick });
@@ -266,7 +277,11 @@ function SeatView({
           {/* Behind the photo and its frame, round the face: the same ring for every speaker (components/room/voice-wave).
               The owners' call (güncelleme 5, "dalgalar çerçeveyi kesiyor"): the ring never covers a frame. A picture
               frame's wearer has it inside the frame's hole instead (`rim`). */}
-          {speaking && !pictured && <VoiceWave wave={wave} size={size} color={voice} level={level} still={still} reach={ringReach(size, room)} glow={glowReach(size, room)} />}
+          {ring && !pictured && (
+            <Animated.View pointerEvents="none" style={talkLayer}>
+              <VoiceWave wave={wave} size={size} color={voice} level={level} still={still} reach={ringReach(size, room)} glow={glowReach(size, room)} />
+            </Animated.View>
+          )}
           {user && !mini && (vipLevel > 0 || frameId) ? (
             <FramedAvatar uri={user.avatar} size={size} vipLevel={vipLevel} frameId={frameId} room={room} markUid={userId ?? undefined} noVipIcon={noVipIcon} noVipFrame={noVipFrame} rim={rim} />
           ) : user ? (

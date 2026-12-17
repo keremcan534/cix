@@ -81,6 +81,16 @@ describe('Oda: sohbet', () => {
     assert.doesNotMatch(list, /=\{\(|=\{\{/);
     assert.match(room, /onTouch=\{emojiOpen \? closeEmoji : undefined\}/);
   });
+
+  test('yeni satır yalnız açık sekmenin listesinde çizilir; kapalı sekme açılınca yetişir', () => {
+    const feed = src('components/room/chat-feed.tsx');
+    const list = part(feed, 'function FeedList(', '\nconst s = tonedSheet(');
+    assert.match(list, /if \(active && kept !== data\) setKept\(data\);/);
+    assert.match(list, /const rows = active \? data : kept;/);
+    assert.match(part(list, '<FlatList\n', '/>'), /data=\{rows\}/);
+    // Nothing else in the list reads the open tab's lines while it is closed.
+    assert.doesNotMatch(list, /[^.]data(\.length|\.findIndex|\[0\])/);
+  });
 });
 
 describe('Oda: girişler', () => {
@@ -126,5 +136,26 @@ describe('Giriş kutusu (kişi kartı)', () => {
     const made = part(banner, 'const moves = useMemo(() => {', '}, [t, size, w, face, flip]);');
     assert.ok(count(made, '.interpolate(') > 0);
     assert.equal(count(banner, '.interpolate('), count(made, '.interpolate('), 'her interpolate useMemo içinde');
+  });
+});
+
+describe('Oda: konuşma halkaları React çizimi yapmaz (17 Aralık 2026, sesli oda ölçümü)', () => {
+  test('ses seviyesi ve konuşma animasyonları bitince halkayı React\'te yeniden çizdirmez', () => {
+    // React Native draws an animated view again in React when its native animation ends or is cut short, unless the
+    // animation is started as a loop's step: a commit per speaker per level report.
+    const level = src('lib/live/voice-level.ts');
+    const timings = level.split('Animated.timing(').slice(1);
+    assert.ok(timings.length >= 2);
+    for (const t of timings) assert.match(t.slice(0, t.indexOf(';')), /\.start\(undefined, NATIVE\)$/, t.slice(0, 80));
+  });
+
+  test('koltuk, konuşanın her başlayıp susmasında çizilmez: halka bir süre kalır, telefonda açılıp kapanır', () => {
+    const seat = part(src('components/room/parts.tsx'), 'function SeatView(', '\nexport const Seat = memo(');
+    assert.doesNotMatch(seat, /useTalking\(/);
+    assert.match(seat, /const ring = useRingShown\(talkers, userId\);/);
+    assert.match(seat, /const talkLayer = useMemo\(\(\) => \[StyleSheet\.absoluteFill, \{ opacity: talk \}\], \[talk\]\);/);
+    // Every ring the seat draws is under the talking layer.
+    assert.equal(count(seat, '<VoiceWave '), count(seat, '<Animated.View pointerEvents="none" style={talkLayer}>'));
+    assert.match(room, /useState\(\(\) => newTalkers\(reportTalking\)\)/);
   });
 });

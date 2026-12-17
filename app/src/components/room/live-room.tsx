@@ -123,6 +123,7 @@ import { useLiveRoomSync } from '@/lib/live/room';
 import { newPeerBudget } from '@/lib/live/peer-budget';
 import { peerName } from '@/lib/live/peer-name';
 import { newTalkers } from '@/lib/live/talkers';
+import { reportTalking } from '@/lib/live/voice-level';
 import { useRoomTop } from '@/lib/live/room-contrib';
 import { useRoomRocket } from '@/lib/live/room-rocket';
 import { onServerAfk, onServerOwnerSeat, onServerChatClear, onServerCouple, onServerDance, onServerLook, onServerRoom, sendSignal, useBossNews, useLivePeers, type LuckySignal, type RocketNews, type RoomSignal, type ServerCouple } from '@/lib/live/room-bus';
@@ -613,7 +614,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const [inboxOpen, setInboxOpen] = useState(false);
   const inboxUnread = useInboxUnread();
   // Who is talking: each seat follows its own person, so talking never draws the whole room again (lib/live/talkers).
-  const [talkers] = useState(newTalkers);
+  // Each start and stop fades that person's ring on the native side (lib/live/voice-level reportTalking).
+  const [talkers] = useState(() => newTalkers(reportTalking));
   // Entry banners on screen, one at a time (lib/entry-queue): mine when I come in, then the entrances I see while I'm
   // here, each with the entering person's own look (or a bonded pair's joint banner), never mine.
   const [entries, setEntries] = useState<EntryLine<EntryShow>>(() => emptyEntryLine());

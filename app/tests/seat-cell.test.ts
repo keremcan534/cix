@@ -336,10 +336,11 @@ describe('Konuşma halkası', () => {
     // ("çerçeveler ses dalgalarını kapamasın ama dikkat et"): a picture frame covered the ring, so its wearer's wave is
     // inside the frame's hole, over the photo's rim and under the picture.
     const parts = readFileSync(resolve(SRC, 'components/room/parts.tsx'), 'utf8');
-    const ring = parts.indexOf('{speaking && !pictured && <VoiceWave ');
+    // The ring stays drawn a while after its person goes quiet (lib/live/talkers useRingShown), under its talking layer.
+    const ring = parts.indexOf('{ring && !pictured && (');
     const framed = parts.indexOf('<FramedAvatar uri={user.avatar}');
     assert.ok(ring > 0 && framed > ring, 'konuşma halkası çerçeveden önce (arkasında) çizilir');
-    assert.match(parts, /speaking && pictured \? \(disc: number\) => <VoiceWave [^\n]*\binside \/>/);
+    assert.match(parts, /ring && pictured\s*\? \(disc: number\) => \(\s*<Animated\.View pointerEvents="none" style=\{talkLayer\}>\s*<VoiceWave [^\n]*\binside \/>/);
     assert.match(parts, /<FramedAvatar [^\n]*rim=\{rim\} \/>/);
     assert.equal(parts.match(/<VoiceWave /g)?.length, 2, 'bir yüzde tek halka: ya çevresinde ya çerçevenin deliğinde');
     const fa = readFileSync(resolve(SRC, 'components/fx/frame-art.tsx'), 'utf8');

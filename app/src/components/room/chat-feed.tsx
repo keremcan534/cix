@@ -362,22 +362,28 @@ function FeedList({
   /** Scroll to this line and light it up (a new `n` each time). */
   jump: { id: string; n: number } | null;
 }) {
+  // A tab out of sight keeps the lines it had: a new line draws a row only in the open tab's list, not in all three
+  // (each row and each list drawn is native views and copies made). Opened, the tab takes the lines that came
+  // meanwhile, at its reading place (maintainVisibleContentPosition).
+  const [kept, setKept] = useState(data);
+  if (active && kept !== data) setKept(data);
+  const rows = active ? data : kept;
   const ref = useRef<FlatList<FeedMsg>>(null);
   const [away, setAway] = useState(false);
   const [unread, setUnread] = useState(0);
-  const [newest, setNewest] = useState(data[0]?.id);
+  const [newest, setNewest] = useState(rows[0]?.id);
   // The lines on screen (FlatList's viewability; its callback must stay the same function), told while this tab is open.
   const shown = useRef<ReadonlySet<string>>(NO_IDS);
-  const live = useRef({ active, onScreen, data });
+  const live = useRef({ active, onScreen, data: rows });
   useEffect(() => {
-    live.current = { active, onScreen, data };
+    live.current = { active, onScreen, data: rows };
   });
   const [onViewable] = useState(() => ({ viewableItems }: { viewableItems: ListViewToken[] }) => {
     shown.current = new Set(viewableItems.map((v) => v.key));
     if (live.current.active) live.current.onScreen(shown.current);
   });
   useEffect(() => {
-    if (active) live.current.onScreen(data.length ? shown.current : NO_IDS);
+    if (active) live.current.onScreen(rows.length ? shown.current : NO_IDS);
     // Only as the tab opens; the viewability callback tells the rest.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active]);
@@ -429,21 +435,21 @@ function FeedList({
     },
     [away],
   );
-  if (data[0]?.id !== newest) {
+  if (rows[0]?.id !== newest) {
     // Derived transition: count what arrived while the reader was scrolled up.
-    const before = data.findIndex((m) => m.id === newest);
-    setNewest(data[0]?.id);
+    const before = rows.findIndex((m) => m.id === newest);
+    setNewest(rows[0]?.id);
     if (away) setUnread((n) => n + (before > 0 ? before : 1));
   }
   return (
     <View style={[{ flex: 1 }, !active && s.hidden]} accessibilityElementsHidden={!active} importantForAccessibility={active ? 'auto' : 'no-hide-descendants'}>
-      {data.length === 0 ? (
+      {rows.length === 0 ? (
         <Text style={s.empty}>{empty}</Text>
       ) : (
         <FlatList
           ref={ref}
           strictMode
-          data={data}
+          data={rows}
           inverted
           keyExtractor={keyOf}
           renderItem={drawRow}

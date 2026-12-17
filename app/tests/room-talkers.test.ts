@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { getLivePeers, getTalking, onTalking, reportPeers, reportRoomMeta, type LivePeer } from '@/lib/live/room-bus';
-import { newTalkers } from '@/lib/live/talkers';
+import { followRing, newTalkers } from '@/lib/live/talkers';
 import { takeActivity } from '@/lib/room-activity-core';
 
 const peer = (identity: string, speaking: boolean, seat: number | null = null): LivePeer => ({ identity, name: identity, seat, speaking, micOn: true });
@@ -67,4 +67,58 @@ test('konuşanlar: aynı kişiler haber vermez, bırakan dinleyici çağrılmaz'
   off();
   t.set(new Set());
   assert.equal(n, 2);
+});
+
+test('konuşanlar: başlayan ve bırakan her kişi bir kez söylenir (halkası telefonda açılıp kapanır)', () => {
+  const told: string[] = [];
+  const t = newTalkers((uid, on) => told.push(`${uid}:${on ? 1 : 0}`));
+  t.set(new Set(['u1', 'me']));
+  t.set(new Set(['me', 'u1'])); // the same people
+  t.set(new Set(['u2', 'me']));
+  t.set(new Set());
+  assert.deepEqual(told, ['u1:1', 'me:1', 'u1:0', 'u2:1', 'u2:0', 'me:0']);
+});
+
+test('konuşma halkası: susunca hemen değil, 6 sn sessizlikten sonra kalkar; arada konuşmak koltuğu çizdirmez', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const talkers = newTalkers();
+  let shown = false;
+  const draws: boolean[] = [];
+  const stop = followRing(talkers, 'u1', 6_000, () => shown, (v) => {
+    shown = v;
+    draws.push(v);
+  });
+  assert.deepEqual(draws, [], 'susan biri için halka çizilmez');
+  talkers.set(new Set(['u1']));
+  assert.deepEqual(draws, [true]);
+  // Short pauses and others talking: nothing is drawn again.
+  for (let i = 0; i < 5; i++) {
+    talkers.set(new Set());
+    t.mock.timers.tick(2_000);
+    talkers.set(new Set(['u1', 'u2']));
+    t.mock.timers.tick(3_000);
+  }
+  assert.deepEqual(draws, [true], 'kısa aralar koltuğu çizdirmez');
+  talkers.set(new Set(['u2']));
+  t.mock.timers.tick(5_999);
+  assert.deepEqual(draws, [true]);
+  t.mock.timers.tick(1);
+  assert.deepEqual(draws, [true, false], '6 sn sessizlik: halka kalkar');
+  // Talking again draws it once; leaving the seat (stop) ends the wait.
+  talkers.set(new Set(['u1']));
+  talkers.set(new Set());
+  stop();
+  t.mock.timers.tick(10_000);
+  assert.deepEqual(draws, [true, false, true]);
+});
+
+test('konuşma halkası: koltuğa başka biri gelince eskisinin halkası kalmaz', () => {
+  const talkers = newTalkers();
+  talkers.set(new Set(['u1']));
+  let shown = true; // u1's ring
+  const stop = followRing(talkers, 'u2', 6_000, () => shown, (v) => (shown = v));
+  assert.equal(shown, false);
+  talkers.set(new Set(['u2']));
+  assert.equal(shown, true);
+  stop();
 });
