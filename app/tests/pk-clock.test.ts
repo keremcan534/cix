@@ -12,7 +12,7 @@ import type { PkSession } from '@/lib/pk';
 
 const { createElement } = await import('react');
 const { mount } = await import('./react-root.mjs');
-const { CLOCK_TICK_MS, clockText, pillClock, plainClock, pkTicking, useClockNow } = await import('@/lib/pk-clock');
+const { CLOCK_TICK_MS, clockText, endedPkFor, pillClock, plainClock, pkTicking, useClockNow } = await import('@/lib/pk-clock');
 
 type Clock = Pick<PkSession, 'status' | 'inviteExpiresAt' | 'startAt' | 'endAt'>;
 const shown: string[] = [];
@@ -121,4 +121,22 @@ test('arena, oda panosu, Normal PK hapı ve ayrıntı kartı saati kendileri tut
   assert.match(body('PkBoard'), /<PkTimer pk=\{pk\} \/>/);
   assert.match(body('PkDetail'), /<PkTimer pk=\{pk\} \/>/);
   assert.match(pkSrc, /function PkTimer\(\{ pk \}: \{ pk: PkSession \}\) \{\n  const now = useClockNow\(plainClock, pk, pkTicking\(pk\)\);/);
+});
+
+test('PK sonucu yalnız PK sırasında odada olana: çıkan ya da sonradan giren görmez', () => {
+  const pk = (status: PkSession['status']) => ({ id: 'p1', status });
+  const watched = new Set(['p1']);
+  assert.deepEqual(endedPkFor(pk('done'), watched), pk('done'));
+  assert.deepEqual(endedPkFor(pk('cancelled'), watched), pk('cancelled'));
+  assert.equal(endedPkFor(pk('active'), watched), null, 'sürerken sonuç yok');
+  assert.equal(endedPkFor(pk('done'), new Set()), null, 'PK bitince odada değildi');
+  assert.equal(endedPkFor(pk('done'), new Set(['p0'])), null, 'başka bir PK’yı izlemişti');
+  assert.equal(endedPkFor(null, watched), null);
+  assert.equal(endedPkFor(undefined, watched), null);
+
+  // The room keeps what this visit saw running and draws the result (and the "bitti" line) only from it.
+  const room = readFileSync(new URL('../src/components/room/live-room.tsx', import.meta.url), 'utf8');
+  assert.match(room, /if \(pk && !watchedPks\.has\(pk\.id\)\) setWatchedPks\(/);
+  assert.match(room, /const pkEnded = endedPkFor\(lastPk, watchedPks\);/);
+  assert.match(room, /if \(text\[lastPk\.status\] && \(pkTicking\(lastPk\) \|\| watchedPks\.has\(lastPk\.id\)\)\)/);
 });

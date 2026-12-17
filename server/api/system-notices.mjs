@@ -20,7 +20,7 @@ export const SYSTEM_NAME = 'SimilarClub Sistem';
 /** The Similar Ekibi kind an older APK draws each category with (its icon and label). */
 const KIND = { event_reward: 'event', performance: 'notice', quota: 'notice', bond: 'notice', vip: 'notice', rank: 'notice', streamer_rights: 'notice', withdrawal: 'notice', penalty: 'notice', refund: 'notice' };
 /** Categories that also ring the phone; the rest only wait in the chat. */
-const PUSH = new Set(['voice_call', 'video_call', 'message_reward', 'pk', 'rocket', 'event_reward', 'bag_gift', 'bonus', 'performance', 'vip', 'rank', 'streamer_rights', 'withdrawal', 'birthday', 'coins_bank', 'topup', 'refund']);
+const PUSH = new Set(['voice_call', 'video_call', 'message_reward', 'rocket', 'event_reward', 'bag_gift', 'bonus', 'performance', 'vip', 'rank', 'streamer_rights', 'withdrawal', 'birthday', 'coins_bank', 'topup', 'refund']);
 
 const fmt = (n) => Number(n).toLocaleString('tr-TR');
 /** "4 dk 05 sn", "45 sn", "1 sa 02 dk". */
@@ -179,60 +179,9 @@ export async function sweepCallNotices() {
 }
 
 // --- PK ----------------------------------------------------------------------------------------------------------
-/**
- * The result of each Oda içi PK whose time is up (pk.mjs), to everyone who competed: their place or their team's,
- * and their points. PK points move no money and the server gives no PK reward, so no reward or diamonds are claimed
- * (the spec, §17.2). A cancelled PK tells nothing. Sent first, then marked, like the calls.
- */
-export async function sweepPkNotices() {
-  const r = await db.query(
-    `SELECT p.id, p.mode, p.status, p.participants, p.red, p.blue, p.end_at, r.title AS room_title,
-            coalesce((SELECT json_object_agg(g.recipient, g.points) FROM (SELECT recipient, sum(points)::bigint AS points FROM room_pk_gifts WHERE pk_id = p.id GROUP BY 1) g), '{}') AS points
-       FROM room_pks p JOIN rooms r ON r.id = p.room_id
-      WHERE p.notice_at IS NULL AND p.end_at <= now() - interval '5 seconds' ORDER BY p.end_at LIMIT 50`,
-  );
-  for (const p of r.rows) {
-    if (p.status !== 'cancelled') {
-      const pts = (u) => Number(p.points[u] ?? 0);
-      const name = `“${p.room_title}” odasında ${p.mode === 'team' ? 'Takım PK' : 'PK'}`;
-      if (p.mode === 'team') {
-        const red = p.red.reduce((n, u) => n + pts(u), 0);
-        const blue = p.blue.reduce((n, u) => n + pts(u), 0);
-        for (const u of [...p.red, ...p.blue]) {
-          const isRed = p.red.includes(u);
-          const a = isRed ? red : blue;
-          const b = isRed ? blue : red;
-          const result = a > b ? 'Takımın kazandı 🎉' : a < b ? 'Takımın kaybetti' : 'Berabere';
-          await systemNotice({
-            target: u,
-            category: 'pk',
-            ref: `pk:${p.id}`,
-            title: '🏆 PK Sonucu',
-            body: [`Katıldığın PK karşılaşması tamamlandı.`, `Karşılaşma: ${name}`, `Sonuç: ${result} (${isRed ? 'Kırmızı' : 'Mavi'} ${fmt(a)} – ${fmt(b)})`, `Senin puanın: ${fmt(pts(u))}`].join('\n'),
-            data: { pk: Number(p.id), mode: p.mode, team: isRed ? 'red' : 'blue', result: a > b ? 'win' : a < b ? 'lose' : 'draw', points: pts(u), score: [a, b], reward: null },
-          });
-        }
-      } else {
-        const order = [...p.participants].sort((x, y) => pts(y) - pts(x));
-        for (const u of p.participants) {
-          const place = order.filter((x) => pts(x) > pts(u)).length + 1;
-          const top = pts(order[0]);
-          const result = pts(u) === top && top > 0 ? (order.filter((x) => pts(x) === top).length > 1 ? 'Berabere birinci' : 'Birinci oldun 🎉') : `${place}. oldun`;
-          await systemNotice({
-            target: u,
-            category: 'pk',
-            ref: `pk:${p.id}`,
-            title: '🏆 PK Sonucu',
-            body: [`Katıldığın PK karşılaşması tamamlandı.`, `Karşılaşma: ${name}`, `Sonuç: ${result} (${p.participants.length} kişi)`, `Senin puanın: ${fmt(pts(u))}`].join('\n'),
-            data: { pk: Number(p.id), mode: p.mode, place, of: p.participants.length, points: pts(u), reward: null },
-          });
-        }
-      }
-    }
-    await db.query('UPDATE room_pks SET notice_at = now() WHERE id = $1', [p.id]);
-  }
-  return r.rowCount;
-}
+// No PK notice since 17 Dec 2026 (owner): "PK Sonucu" no longer comes to SimilarClub Sistem. Whoever is in the room
+// sees the result there (the app's result screen, from GET /api/rooms/pk); whoever left before the end sees nothing.
+// The old PK notices stay in the chat as they were; room_pks.notice_at is no longer written.
 
 // --- Admin -------------------------------------------------------------------------------------------------------
 export const systemNoticeRoutes = {
@@ -261,7 +210,6 @@ export function startCallNoticeSweep() {
   if (timer) return;
   const run = async () => {
     await sweepCallNotices().catch((e) => console.error('call notice sweep', e.message));
-    await sweepPkNotices().catch((e) => console.error('pk notice sweep', e.message));
   };
   const every = Number(env.CALL_NOTICE_SWEEP_MS);
   timer = setInterval(run, Number.isFinite(every) && every >= 100 ? every : 10_000);

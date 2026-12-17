@@ -18,6 +18,14 @@ export const mmss = (ms: number) => {
 export const PK_STATUS_LABEL: Record<PkSession['status'], string> = { invite: 'Davet bekleniyor', prep: 'Hazırlanıyor', active: 'Aktif', done: 'Tamamlandı', cancelled: 'İptal edildi' };
 /** Whether the PK's clock still moves. */
 export const pkTicking = (pk: Pick<PkSession, 'status'>) => pk.status !== 'done' && pk.status !== 'cancelled';
+/**
+ * Dec 2026 (owner): a PK's result is shown only in its room, to whoever was in it while the PK ran. `watched`: the
+ * PKs this visit to the room saw before their end (live-room keeps it; leaving the room drops it), so someone who
+ * left before the end, or comes in after it, gets no result screen and no "bitti" line. No SimilarClub Sistem
+ * message either (server: system-notices.mjs).
+ */
+export const endedPkFor = <T extends Pick<PkSession, 'id' | 'status'>>(last: T | null | undefined, watched: ReadonlySet<string>): T | null =>
+  last && !pkTicking(last) && watched.has(last.id) ? last : null;
 
 /** Timer text; at 0:00 the client waits for the server's result instead of deciding anything itself. */
 export function clockText(pk: Pick<PkSession, 'status' | 'inviteExpiresAt' | 'startAt' | 'endAt'>, now: number) {

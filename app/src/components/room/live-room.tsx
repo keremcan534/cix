@@ -162,6 +162,7 @@ import { currentLevels } from '@/lib/live/levels-live';
 import { hasPerkLive, nobleTiersOf } from '@/lib/levels-live-core';
 import { followLine, followedHere } from '@/lib/follow-room';
 import { getPk, joinRoomPk, markPkSeen, modeLabel, pkPointsFor, recordGift, reportMismatch, teamOf, usePk } from '@/lib/pk';
+import { endedPkFor, pkTicking } from '@/lib/pk-clock';
 import {
   KICK_BAN_MIN,
   activeBans,
@@ -889,6 +890,10 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const pkStore = useLatched(usePk(), offline);
   const pk = pkStore.sessions.find((x) => ['invite', 'prep', 'active'].includes(x.status) && (x.roomId === id || x.opponentRoomId === id)) ?? null;
   const lastPk = pkStore.sessions.find((x) => x.roomId === id || x.opponentRoomId === id);
+  // The PKs this visit saw running: only their end is shown here (lib/pk-clock endedPkFor). Leaving the room unmounts
+  // it, so a PK that ends while someone is away is never shown to them.
+  const [watchedPks, setWatchedPks] = useState<ReadonlySet<string>>(() => new Set());
+  if (pk && !watchedPks.has(pk.id)) setWatchedPks(new Set([...watchedPks, pk.id]));
   const [pkSetup, setPkSetup] = useState(false);
   // Something opened from the room menu (a panel, a list) goes back to the menu when it is closed
   // (back, X or a tap outside), not straight to the room. The same for a sheet opened from the room settings or
@@ -2408,7 +2413,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         cancelled: `✖️ ${label} başlamadı/iptal edildi`,
       };
       // Keyed by PK and status: the same change is announced once.
-      if (text[lastPk.status]) feed.set((m) => mergeFeed(m, [{ id: `pk:${pkKey}`, system: true, at: Date.now(), text: text[lastPk.status]! }]));
+      // An end is told only to whoever saw the PK run in this visit.
+      if (text[lastPk.status] && (pkTicking(lastPk) || watchedPks.has(lastPk.id))) feed.set((m) => mergeFeed(m, [{ id: `pk:${pkKey}`, system: true, at: Date.now(), text: text[lastPk.status]! }]));
     }
     // `pkKey` is the PK and its status: a score alone announces nothing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -4069,7 +4075,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   };
 
   // PK end: the result once per viewer, then the crown screen (cancelled PKs have no crowns).
-  const pkEnded = lastPk && (lastPk.status === 'done' || lastPk.status === 'cancelled') ? lastPk : null;
+  const pkEnded = endedPkFor(lastPk, watchedPks);
   const showPkResult = !!pkEnded && full && !pkStore.seen.includes(pkEnded.id);
   const showCrowns = !!pkEnded && full && pkEnded.status === 'done' && pkStore.seen.includes(pkEnded.id) && !pkStore.seen.includes(`${pkEnded.id}:crowns`);
   const closePkResult = () => {

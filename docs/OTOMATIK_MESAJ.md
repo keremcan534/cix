@@ -165,7 +165,6 @@ Mesajlar'daki **Similar Ekibi** büyütüldü. Şartnamenin "aynı işlev varsa 
 | Görüşme tamamlandı | Ödeyen | Aynı anda. Yalnız süre ve kendi ödediği jeton |
 | 💎 Mesaj kazanç özeti | Yayıncı | Her gece, önceki gün için |
 | 💎 Anlık mesaj kazancı | Yayıncı | Bir cevap eşiği aşan elmas getirince (varsayılan kapalı: 0) |
-| 🏆 PK sonucu | PK'ya katılanlar | PK süresi bitince. Sıra ya da takım sonucu ve puan. Sunucuda PK ödülü yok, ödül ya da elmas yazılmaz |
 | 🚀 Roket ödülü | Kazananlar | Ödül gerçekten verilince |
 | 🎁 Etkinlik ödülü | Katılanlar | Ödül çantaya girince. Tür ve süre |
 | 🎁 Çanta hediyesi | Alan | Yönetimin verdiği çerçeve, giriş efekti, emoji paketi; seviye ödülleri |
@@ -181,6 +180,7 @@ Kurallar:
 - Her tür Canlı ayarlar › SimilarClub Sistem › Kapalı bildirimler ile ayrı kapanır.
 - Önemli olanlar telefona da bildirim olarak gelir. Hak bitti ve görüşme bilgisi gelmez.
 - Eski APK aynı bildirimleri Similar Ekibi'nde ödül ya da duyuru kartı olarak gösterir.
+- **PK sonucu artık gelmez (17 Aralık 2026, sahip):** PK'nın sonucu yalnız odada, PK sırasında odada olanlara sonuç ekranıyla gösterilir; PK bitmeden odadan çıkan ya da bittikten sonra giren görmez. Eski PK bildirimleri sohbette olduğu gibi kalır, panelin Kapalı bildirimler listesinden de kalktı. PK puanı para taşımaz; hediyelerin elması eskisi gibi yazılır.
 
 ## Yönetim
 

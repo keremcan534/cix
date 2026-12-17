@@ -38,8 +38,11 @@ export const AUTO_PART_OFF = {
   quick: 'Hazır cevap düğmesi çalışmaz; yayıncılar yazarak cevap verir.',
 };
 
-/** SimilarClub Sistem's categories (system-notices.mjs); each one can be switched off (system_notices_off). */
-export const NOTICE_CATEGORIES = ['voice_call', 'video_call', 'call_paid', 'message_summary', 'message_reward', 'pk', 'rocket', 'event_reward', 'bag_gift', 'bonus', 'performance', 'quota', 'bond', 'vip', 'rank', 'streamer_rights', 'withdrawal', 'birthday', 'coins_bank', 'topup', 'refund'];
+/**
+ * SimilarClub Sistem's categories (system-notices.mjs); each one can be switched off (system_notices_off). 'pk' (PK
+ * sonucu) was retired on 17 Dec 2026: a PK's result is shown only in its room (owner); its old notices stay as they are.
+ */
+export const NOTICE_CATEGORIES = ['voice_call', 'video_call', 'call_paid', 'message_summary', 'message_reward', 'rocket', 'event_reward', 'bag_gift', 'bonus', 'performance', 'quota', 'bond', 'vip', 'rank', 'streamer_rights', 'withdrawal', 'birthday', 'coins_bank', 'topup', 'refund'];
 export const NOTICE_LABEL = {
   vip: 'VIP aylık değerlendirmesi',
   voice_call: 'Sesli arama kazancı',
@@ -47,7 +50,6 @@ export const NOTICE_LABEL = {
   call_paid: 'Görüşme işlem bilgisi (ödeyen)',
   message_summary: 'Günlük mesaj kazanç özeti',
   message_reward: 'Anlık mesaj kazancı (eşiği aşan)',
-  pk: 'PK sonucu',
   rocket: 'Roket ödülü',
   event_reward: 'Etkinlik ödülü',
   bag_gift: 'Çanta hediyesi (çerçeve, giriş efekti, emoji)',

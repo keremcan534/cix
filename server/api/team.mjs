@@ -51,7 +51,9 @@ const view = (x) => ({
 });
 
 /** Notices I can read: everyone's and mine, not removed. */
-const MINE = '(n.target IS NULL OR n.target = $1) AND n.removed_at IS NULL';
+// PK notices (category 'pk', until 17 Dec 2026) are no longer shown, the old ones too (owner: the room is enough); they
+// stay in the table (Verilerim keeps them).
+const MINE = "(n.target IS NULL OR n.target = $1) AND n.removed_at IS NULL AND n.category IS DISTINCT FROM 'pk'";
 
 async function unread(me) {
   const r = await db.query(
