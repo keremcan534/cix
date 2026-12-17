@@ -179,6 +179,9 @@ export async function pairOf(c, me, other) {
     dmPrice: payer === me && !mutual && !x.me_staff && !x.me_bank ? s.dmPrice : 0,
     heart: { points, level, next: HEART_LEVELS[level + 1] ?? null, floor: HEART_LEVELS[level], voiceAt: s.heartVoice, videoAt: s.heartVideo, photoAt: PHOTO_HEART_LEVEL },
     calls: { voice: closed('voice', call('voice')), video: closed('video', call('video')) },
+    // Sesli mesaj (messages.mjs): whether the chat offers the microphone and a voice message's longest length. It is a
+    // message like a typed one (its price is dmPrice), so nothing else gates it here.
+    voice: { open: !!s.dmVoiceOn, seconds: s.dmVoiceSeconds },
     // Ücretli fotoğraf (messages.mjs): its price when I, a streamer, may send one to this person (they pay me); else 0.
     paidPhoto: paid && x.me_s ? s.dmPhotoPrice : 0,
     // A photo in the chat: with a streamer from the heart level, otherwise between people who follow each other. A

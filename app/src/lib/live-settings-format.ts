@@ -151,6 +151,8 @@ export const ROOM_NUMBER_KEYS: { key: RoomKey; unit: string }[] = [
 export const ONE_ON_ONE_KEYS: { key: OneOnOneKey; unit: string }[] = [
   { key: 'dm_price', unit: ' jeton' },
   { key: 'dm_photo_price', unit: ' jeton' },
+  { key: 'dm_voice_on', unit: '' },
+  { key: 'dm_voice_seconds', unit: ' saniye' },
   { key: 'call_voice_price', unit: ' jeton' },
   { key: 'call_video_price', unit: ' jeton' },
   { key: 'call_charge_after_seconds', unit: ' saniye' },
@@ -303,6 +305,10 @@ export function valueText(key: LiveKey, v: LiveValue, { stored = false, names = 
       return typeof v === 'number' ? (v === 0 ? 'DJ modu kapalı' : `${fmtNum(v)} kbps`) : String(v);
     case 'room_video_on':
       return v === 1 ? 'Açık' : v === 0 ? 'Kapalı (Yakında)' : String(v);
+    case 'dm_voice_on':
+      return v === 1 ? 'Açık' : v === 0 ? 'Kapalı' : String(v);
+    case 'dm_voice_seconds':
+      return typeof v === 'number' ? `En çok ${fmtNum(v)} saniye` : String(v);
     case 'dj_live_per_room':
       return typeof v === 'number' ? `Aynı anda ${fmtNum(v)} DJ` : String(v);
     case 'event_min_room_level':

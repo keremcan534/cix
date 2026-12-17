@@ -39,6 +39,13 @@
 //     recipient sees a locked card (paidPhoto { price, state, until }; no photo, older apps a line of text), and
 //   POST /api/messages/open { id, price } → { message, coins }   pays dm_photo_price coins (her diamonds, as a paid
 //     message's) and shows it. Not opened within PAID_PHOTO_SECONDS (2 min) it is gone (retracted: 'expired').
+//
+// Sesli mesaj (owners, 17 Dec 2026): { voice: a recording this person put in the storage for a chat (media.mjs kind
+// 'dmvoice', dmvoice/<their id>/….m4a) }. The server reads the file back and keeps it only if it is an MP4 sound file
+// of 1 s to dm_voice_seconds (voice-intro.mjs voiceCheck, its length from the file itself); the message carries
+// voice { url, ms } and the text VOICE_TEXT. It is a message like a typed one: the same block, "Bana kimler mesaj
+// gönderebilir?", mute, message price and hold, Geri al and report (the report's copy keeps the recording for staff).
+// dm_voice_on 0 refuses new ones (403, code voice_off); those sent stay. Older apps read OLD_APP_VOICE_TEXT.
 import { HttpError, PLAN_PER_CALL, REF, auth, blockedBetween, contactError, countRefusal, db, env, int, limit, publicText, readJson, tx, userId } from './core.mjs';
 import { noteAutoReply, quickAfter, quickReplyOf, takeQuota } from './auto-chat.mjs';
 import { live } from './live-settings.mjs';
@@ -48,7 +55,8 @@ import { bondTalk } from './bonds.mjs';
 import { messageXp } from './relationship-xp.mjs';
 import { checkSequence, getRules, isNumberOnly } from './contact-filter.mjs';
 import { DUP_LIMIT, DUP_MESSAGE, QUALITY_MESSAGE, checkQuality, dupKey } from './message-quality.mjs';
-import { verifyUpload } from './media.mjs';
+import { keyOf, readStored, removeFiles, storageOn, verifyUpload } from './media.mjs';
+import { voiceCheck } from './voice-intro.mjs';
 import { pairOf, payOneOnOne, wantsMessagePush } from './one-on-one.mjs';
 import { dmRefusal, presenceOf } from './privacy.mjs';
 import { line, lineMessage } from './live-line.mjs';
@@ -73,6 +81,11 @@ export const UNSEND_SECONDS = 120;
 export const PAID_PHOTO_SECONDS = 120;
 export const UNSENT_TEXT = 'Bu mesaj geri alındı';
 export const EXPIRED_TEXT = 'Ücretli fotoğraf açılmadı, süresi doldu';
+/** A voice message's stored text (the conversation list, a quoted voice message), and what older apps show instead. */
+export const VOICE_TEXT = '🎤 Sesli mesaj';
+export const OLD_APP_VOICE_TEXT = '🎤 Sesli mesaj — dinlemek için uygulamayı güncelle';
+/** The largest voice file read back (media.mjs dmvoice). */
+const VOICE_BYTES = 3 * 1024 * 1024;
 const snippet = (t, n) => {
   const s = String(t ?? '').replace(/\s+/g, ' ').trim();
   return s.length > n ? `${s.slice(0, n - 1)}…` : s;
@@ -104,8 +117,10 @@ export const out = (m, me = null) => {
   from: m.sender,
   to: m.recipient,
   // Older apps show only this: a taken-back message, a locked or expired paid photo in words.
-  text: gone === 'unsent' ? UNSENT_TEXT : gone === 'expired' ? EXPIRED_TEXT : locked ? `🔒 Ücretli fotoğraf (${price} jeton). Açmak için uygulamayı güncelle.` : m.body,
+  text: gone === 'unsent' ? UNSENT_TEXT : gone === 'expired' ? EXPIRED_TEXT : locked ? `🔒 Ücretli fotoğraf (${price} jeton). Açmak için uygulamayı güncelle.` : m.voice_url ? OLD_APP_VOICE_TEXT : m.body,
   image: gone || locked ? null : (m.image_url ?? null),
+  // Only on a voice message still shown (Sesli mesaj): its recording and length; newer apps play it.
+  ...(m.voice_url && !gone ? { voice: { url: m.voice_url, ms: Number(m.voice_ms) || 0 } } : {}),
   createdAt: m.created_at,
   readAt: m.read_at,
   ...(gone ? { retracted: gone } : {}),
@@ -173,11 +188,24 @@ function photoOf(v, me) {
  */
 export async function photoTakenBack(key) {
   const base = (env.S3_PUBLIC_URL ?? '').replace(/\/$/, '');
-  if (!base || typeof key !== 'string' || !key.startsWith('dm/')) return false;
+  if (!base || typeof key !== 'string') return false;
+  // A chat photo (image_url) or a voice message's recording (voice_url, Sesli mesaj): the same rule.
+  const col = key.startsWith('dm/') ? 'image_url' : key.startsWith('dmvoice/') ? 'voice_url' : null;
+  if (!col) return false;
   const url = `${base}/${key}`;
-  const r = await db.query('SELECT bool_or(retracted_at IS NOT NULL) AS back, bool_or(retracted_at IS NULL) AS shown FROM messages WHERE image_url = $1', [url]);
+  const r = await db.query(`SELECT bool_or(retracted_at IS NOT NULL) AS back, bool_or(retracted_at IS NULL) AS shown FROM messages WHERE ${col} = $1`, [url]);
   if (!r.rows[0]?.back || r.rows[0].shown) return false;
-  return !(await db.query('SELECT 1 FROM report_messages WHERE image_url = $1 LIMIT 1', [url])).rowCount;
+  return !(await db.query(`SELECT 1 FROM report_messages WHERE ${col} = $1 LIMIT 1`, [url])).rowCount;
+}
+
+/** Only a recording this person put in the storage for a chat (media.mjs: dmvoice/<their id>/….m4a), or null for none. */
+function voiceOf(v, me) {
+  if (v === undefined || v === null || v === '') return null;
+  const base = (env.S3_PUBLIC_URL ?? '').replace(/\/$/, '');
+  const mine = `${base}/dmvoice/${me.id}/`;
+  if (!base || typeof v !== 'string' || v.length > 500 || !v.startsWith(mine) || !/^[A-Za-z0-9._-]+\.m4a$/.test(v.slice(mine.length)))
+    throw new HttpError(400, 'Geçersiz ses kaydı');
+  return v;
 }
 
 /**
@@ -327,22 +355,41 @@ export const messageRoutes = {
     if (b.quick !== undefined && b.quick !== null && !quickNo) throw new HttpError(400, 'Geçersiz hazır cevap');
     const image = quickNo ? null : photoOf(b.image, me);
     if (image) await verifyUpload(image, 'dm');
+    // Sesli mesaj: never with a photo, an event or a quick reply; read back and checked here (its length from the file).
+    const voice = quickNo || image ? null : voiceOf(b.voice, me);
+    if (image && b.voice !== undefined && b.voice !== null) throw new HttpError(400, 'Fotoğraf ve sesli mesaj ayrı gönderilir');
+    let voiceMs = null;
+    if (voice) {
+      const sent = (await db.query('SELECT 1 FROM messages WHERE sender = $1 AND ref = $2', [me.id, b.ref])).rowCount > 0;
+      // A retry of one already stored gets its replay below, even if the switch went off meanwhile.
+      if (!sent && !live().dmVoiceOn) throw Object.assign(new HttpError(403, 'Sesli mesaj şu an kapalı'), { extra: { code: 'voice_off' } });
+      if (!storageOn()) throw new HttpError(503, 'Sesli mesaj şu an gönderilemiyor');
+      await verifyUpload(voice, 'dmvoice');
+      const check = voiceCheck(await readStored(keyOf(voice, me.id), VOICE_BYTES), live().dmVoiceSeconds * 1000);
+      if (!check.ok) {
+        if (!sent) removeFiles([voice], me.id);
+        throw new HttpError(400, check.why);
+      }
+      voiceMs = check.ms;
+    }
     // Coins Bank accounts may share a phone number in private messages (owners, 11 Dec 2026): their buyers call them.
     const coinsBank = me.role === 'coins_bank';
     const paidPhoto = b.paid === true;
     if (paidPhoto && !image) throw new HttpError(400, 'Ücretli gönderim yalnız fotoğrafla olur');
     const replyTo = b.replyTo === undefined || b.replyTo === null ? null : int(b.replyTo, 1, Number.MAX_SAFE_INTEGER);
     if (b.replyTo !== undefined && b.replyTo !== null && !replyTo) throw new HttpError(400, 'Geçersiz yanıt');
-    const ev = image || quickNo ? null : await eventOf(b.event);
+    const ev = image || quickNo || voice ? null : await eventOf(b.event);
     const body = quickNo
       ? await quickReplyOf(me, to, quickNo)
-      : image && (b.text === undefined || b.text === null || String(b.text).trim() === '')
+      : voice
+        ? VOICE_TEXT
+        : image && (b.text === undefined || b.text === null || String(b.text).trim() === '')
         ? PHOTO_TEXT
         : await publicText(b.text, 1, 1000, 'Mesaj', me, 'dm', 'text', { allowPhone: coinsBank });
     // The look of a gift's line, typed (a fake gift to lure someone): nothing is stored or charged.
     if (!quickNo && fakeGiftLine(body)) throw Object.assign(new HttpError(400, FAKE_GIFT_LINE), { extra: { code: 'fake_gift' } });
     // Spam (owners, 26 Nov 2026): one letter or digit, a run of one character; the same words a third time in a row.
-    const typed = !quickNo && !(image && body === PHOTO_TEXT);
+    const typed = !quickNo && !voice && !(image && body === PHOTO_TEXT);
     if (typed && !checkQuality(body).ok) throw Object.assign(new HttpError(400, QUALITY_MESSAGE), { extra: { code: 'spam' } });
     if (typed) {
       const last = await db.query(`${PLAN_PER_CALL} SELECT body, ref FROM messages WHERE sender = $1 AND recipient = $2 ORDER BY id DESC LIMIT $3`, [me.id, to, DUP_LIMIT]);
@@ -360,8 +407,8 @@ export const messageRoutes = {
       throw Object.assign(new HttpError(403, refused), { extra: { code: 'privacy' } });
     // Rütbe Emojileri (rank-emoji.mjs): only a Rütbe that opens them sends one; a retry of a line already stored (the
     // Rütbe may have ended meanwhile) gets its replay below.
-    if (!quickNo && !(await db.query('SELECT 1 FROM messages WHERE sender = $1 AND ref = $2', [me.id, b.ref])).rowCount) await assertRankEmojiText(db, me.id, body);
-    if (!quickNo && !(image && body === PHOTO_TEXT) && !coinsBank) await assertNoSplitNumber(me, to, body, b.ref);
+    if (!quickNo && !voice && !(await db.query('SELECT 1 FROM messages WHERE sender = $1 AND ref = $2', [me.id, b.ref])).rowCount) await assertRankEmojiText(db, me.id, body);
+    if (typed && !coinsBank) await assertNoSplitNumber(me, to, body, b.ref);
     if (replyTo) {
       const q = await db.query(
         `SELECT 1 FROM messages WHERE id = $1 AND retracted_at IS NULL AND source NOT IN ('follow', 'call')
@@ -386,10 +433,10 @@ export const messageRoutes = {
     }
     const insert = (c) =>
       c.query(
-        `INSERT INTO messages (sender, recipient, body, image_url, ref, event_id, source, template_no, reply_to, paid_price, paid_until)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10, CASE WHEN $10::int IS NULL THEN NULL ELSE now() + make_interval(secs => $11) END)
+        `INSERT INTO messages (sender, recipient, body, image_url, ref, event_id, source, template_no, reply_to, paid_price, paid_until, voice_url, voice_ms)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10, CASE WHEN $10::int IS NULL THEN NULL ELSE now() + make_interval(secs => $11) END, $12, $13)
          ON CONFLICT (sender, ref) DO NOTHING RETURNING *`,
-        [me.id, to, body, image, b.ref, ev?.id ?? null, source, quickNo, replyTo, paidPrice, PAID_PHOTO_SECONDS],
+        [me.id, to, body, image, b.ref, ev?.id ?? null, source, quickNo, replyTo, paidPrice, PAID_PHOTO_SECONDS, voice, voiceMs],
       );
     const stored = async (id) => (await db.query(`${WITH_EVENT} WHERE m.id = $1`, [id])).rows[0];
     const replay = async () => ({ message: out((await db.query(`${WITH_EVENT} WHERE m.sender = $1 AND m.ref = $2`, [me.id, b.ref])).rows[0], me.id), replay: true });
@@ -453,7 +500,7 @@ export const messageRoutes = {
     wantsMessagePush(db, to, me.id)
       .then((yes) =>
         yes
-          ? notify([to], { title: me.name, body: paidPrice ? `🔒 Ücretli fotoğraf gönderdi (${paidPrice} jeton)` : image ? `${PHOTO_TEXT} gönderdi` : body, data: { type: 'message', from: me.id } })
+          ? notify([to], { title: me.name, body: paidPrice ? `🔒 Ücretli fotoğraf gönderdi (${paidPrice} jeton)` : image ? `${PHOTO_TEXT} gönderdi` : voice ? `${VOICE_TEXT} gönderdi` : body, data: { type: 'message', from: me.id } })
           : lineMessage([to], { from: me.id }),
       )
       .catch((e) => console.error('message push', e.message));

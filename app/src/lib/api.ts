@@ -648,7 +648,7 @@ export const unregisterPush = (token: string) => call<{ registered: boolean }>('
 
 /** A signed address to PUT a photo or video to (with exactly `headers`); save `publicUrl` afterwards. */
 export const uploadUrl = (
-  kind: 'avatar' | 'cover' | 'moment' | 'dm' | 'album' | 'voice' | 'private' | 'notice' | 'music' | 'ticket' | 'roombg' | 'roomcover' | 'eventcover' | 'familycover' | 'familychat' | 'familyvoice' | 'gifticon' | 'giftvideo' | 'giftsource' | 'animsrc',
+  kind: 'avatar' | 'cover' | 'moment' | 'dm' | 'album' | 'voice' | 'private' | 'notice' | 'music' | 'ticket' | 'roombg' | 'roomcover' | 'eventcover' | 'familycover' | 'familychat' | 'familyvoice' | 'dmvoice' | 'gifticon' | 'giftvideo' | 'giftsource' | 'animsrc',
   contentType: string,
   size: number,
 ) =>
@@ -824,6 +824,8 @@ export type DirectMessage = {
   paidPhoto?: unknown;
   /** A Coins Bank's WhatsApp number or IBAN card (Dec 2026 servers; lib/pay-info parsePayCard). */
   card?: unknown;
+  /** A voice message's recording and length (17 Dec 2026 servers; lib/dm-thread voiceOf). */
+  voice?: unknown;
 };
 /** An event sent in a message (Etkinlik Merkezi "Arkadaşına gönder"); older servers never send it. */
 export type SharedEvent = { id: number; title: string | null; startsAt: string | null };
@@ -1213,7 +1215,7 @@ export const relationshipPairs = (users: string[]) => call<{ pairs?: unknown }>(
  * `opts.price`: what a message costs me as the chat shows it (0 too: free, or not read yet). When it would be paid at
  * another price, the server refuses it (409 price_changed, movedPrice) and takes nothing.
  */
-export const sendDm = (to: string, text: string, ref = newRef(), image?: string, event?: number, opts: { replyTo?: number; paid?: boolean; price?: number } = {}) =>
+export const sendDm = (to: string, text: string, ref = newRef(), image?: string, event?: number, opts: { replyTo?: number; paid?: boolean; price?: number; voice?: string } = {}) =>
   call<{ message: DirectMessage; replay: boolean }>('POST', '/api/messages', {
     to,
     text,
@@ -1223,6 +1225,7 @@ export const sendDm = (to: string, text: string, ref = newRef(), image?: string,
     ...(opts.replyTo && { replyTo: opts.replyTo }),
     ...(opts.paid && { paid: true }),
     ...(opts.price !== undefined && { price: opts.price }),
+    ...(opts.voice && { voice: opts.voice }),
   }).then((r) => r.message);
 /** Takes my message back (within 2 minutes; never one that carried money): POST /api/messages/unsend. */
 export const unsendDm = (id: number) => call<{ message: DirectMessage }>('POST', '/api/messages/unsend', { id }).then((r) => r.message);
@@ -1728,6 +1731,8 @@ export type RewardKey = 'rewards_off' | 'welcome_coins' | 'invite_coins' | 'invi
 export type OneOnOneKey =
   | 'dm_price'
   | 'dm_photo_price'
+  | 'dm_voice_on'
+  | 'dm_voice_seconds'
   | 'call_voice_price'
   | 'call_video_price'
   | 'call_free'

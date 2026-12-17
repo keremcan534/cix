@@ -587,8 +587,8 @@ const server = http.createServer(async (req, res) => {
       // Not a key: answered 404 by sendFile.
     }
     try {
-      // A chat photo taken back (messages.mjs photoTakenBack): gone for everyone, as its message says.
-      if (key.startsWith('dm/') && (await photoTakenBack(key))) return void res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }).end('Bulunamadı');
+      // A chat photo or voice message taken back (messages.mjs photoTakenBack): gone for everyone, as its message says.
+      if ((key.startsWith('dm/') || key.startsWith('dmvoice/')) && (await photoTakenBack(key))) return void res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }).end('Bulunamadı');
       if (wantsThumb(key, url.searchParams.get('w'))) await sendThumb(req, res, key);
       else await sendFile(req, res, key);
     } catch (e) {
