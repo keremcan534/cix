@@ -360,17 +360,12 @@
   }
 
   function initCustom() {
-    var box = $('.more');
     var c = data.custom;
-    if (!box || !c) return;
-    var coinsIn = box.querySelector('[name=moreCoins]');
-    var tlIn = box.querySelector('[name=moreTl]');
-    var note = $('.more-note', box);
-    var form = $('form.buy', box);
-    var out = function (k) {
-      return box.querySelector('[data-more=' + k + ']');
-    };
-    var bonusRow = box.querySelector('[data-more-row=bonus]');
+    if (!c) return;
+    var box = $('.more');
+    if (box) initCalc(box);
+    var quick = $('.more-quick');
+    if (quick) initQuick(quick);
 
     function priceOf(coins) {
       return Math.ceil((coins * c.per1000Kurus) / 1000);
@@ -378,67 +373,124 @@
     function quote(coins) {
       return { coins: coins, bonus: coins > c.bonusOverCoins ? Math.floor((coins * c.bonusPercent) / 100) : 0, price: priceOf(coins) };
     }
-
-    function render(q, problem, typedKurus) {
-      customProblem = problem || '';
-      out('coins').textContent = q ? coinsText(q.coins) : '\u2014';
-      out('bonus').textContent = q && q.bonus ? '+' + coinsText(q.bonus) : '\u2014';
-      if (bonusRow) bonusRow.hidden = !(q && q.bonus);
-      out('total').textContent = q ? coinsText(q.coins + q.bonus) + ' ' + (data.lang === 'en' ? 'coins' : 'jeton') : '\u2014';
-      out('price').textContent = q ? moneyText(q.price) : '\u2014';
-      var noteText = problem || (q && typedKurus && typedKurus !== q.price ? t('moreRounded', { price: moneyText(q.price) }) : '');
-      show(note, noteText);
-      if (note) note.className = problem ? 'field-hint more-note form-error' : 'field-hint more-note';
-      if (!form) return;
-      var ok = !!q && !problem;
-      form.setAttribute('data-valid', ok ? '1' : '0');
-      form.setAttribute('data-coins', ok ? String(q.coins) : '');
-      form.setAttribute('data-bonus', ok ? String(q.bonus) : '0');
-      form.setAttribute('data-price', ok ? String(q.price) : '');
-      var btn = $('button[type=submit]', form);
-      // The button's resting label (busy() keeps a copy) changes with the amount.
-      if (btn && !btn.disabled) btn.removeAttribute('data-label');
-      var sum = $('.btn-sum', form);
-      if (sum) sum.textContent = ok ? moneyText(q.price) : '';
-      show($('.form-error', form), '');
+    /** The problem with `coins` (too few, too many), '' when it can be bought. */
+    function problemOf(coins) {
+      if (coins < c.minCoins) return t('moreTooFew', { min: coinsText(c.minCoins) });
+      if (coins > c.maxCoins) return t('moreTooMany', { max: coinsText(c.maxCoins) });
+      return '';
+    }
+    function digitsOf(input) {
+      var d = String(input.value || '').replace(/[^0-9]/g, '').slice(0, 12);
+      return d ? Number(d) : 0;
+    }
+    /** Fills a box's [data-more=…] outputs with a quote, or dashes. */
+    function fill(root, q) {
+      var out = function (k) {
+        return root.querySelector('[data-more=' + k + ']');
+      };
+      var set = function (k, v) {
+        if (out(k)) out(k).textContent = v;
+      };
+      set('coins', q ? coinsText(q.coins) : '—');
+      set('bonus', q && q.bonus ? '+' + coinsText(q.bonus) : '—');
+      set('total', q ? coinsText(q.coins + q.bonus) + ' ' + (data.lang === 'en' ? 'coins' : 'jeton') : '—');
+      set('price', q ? moneyText(q.price) : '—');
     }
 
-    function check(coins, typedKurus) {
-      if (!(coins > 0)) return render(null, '', 0);
-      if (coins < c.minCoins) return render(null, t('moreTooFew', { min: coinsText(c.minCoins) }), 0);
-      if (coins > c.maxCoins) return render(null, t('moreTooMany', { max: coinsText(c.maxCoins) }), 0);
-      render(quote(coins), '', typedKurus);
+    // The custom page: coins or TL, the other worked out, and the buy form's data-* for initBuy.
+    function initCalc(box) {
+      var coinsIn = box.querySelector('[name=moreCoins]');
+      var tlIn = box.querySelector('[name=moreTl]');
+      var note = $('.more-note', box);
+      var form = $('form.buy', box);
+      var bonusRow = box.querySelector('[data-more-row=bonus]');
+
+      function render(q, problem, typedKurus) {
+        customProblem = problem || '';
+        fill(box, q);
+        if (bonusRow) bonusRow.hidden = !(q && q.bonus);
+        var noteText = problem || (q && typedKurus && typedKurus !== q.price ? t('moreRounded', { price: moneyText(q.price) }) : '');
+        show(note, noteText);
+        if (note) note.className = problem ? 'field-hint more-note form-error' : 'field-hint more-note';
+        if (!form) return;
+        var ok = !!q && !problem;
+        form.setAttribute('data-valid', ok ? '1' : '0');
+        form.setAttribute('data-coins', ok ? String(q.coins) : '');
+        form.setAttribute('data-bonus', ok ? String(q.bonus) : '0');
+        form.setAttribute('data-price', ok ? String(q.price) : '');
+        var btn = $('button[type=submit]', form);
+        // The button's resting label (busy() keeps a copy) changes with the amount.
+        if (btn && !btn.disabled) btn.removeAttribute('data-label');
+        var sum = $('.btn-sum', form);
+        if (sum) sum.textContent = ok ? moneyText(q.price) : '';
+        show($('.form-error', form), '');
+      }
+
+      function check(coins, typedKurus) {
+        if (!(coins > 0)) return render(null, '', 0);
+        var problem = problemOf(coins);
+        if (problem) return render(null, problem, 0);
+        render(quote(coins), '', typedKurus);
+      }
+
+      function fromCoins() {
+        var coins = digitsOf(coinsIn);
+        tlIn.value = coins > 0 ? moneyText(priceOf(coins)).replace(/\s?TL$/, '').replace('₺', '') : '';
+        check(coins, 0);
+      }
+      coinsIn.addEventListener('input', fromCoins);
+      tlIn.addEventListener('input', function () {
+        var kurus = kurusOf(tlIn.value);
+        if (!(kurus > 0) || kurus > 100000000000) {
+          coinsIn.value = '';
+          return check(0, 0);
+        }
+        var coins = Math.floor((kurus * 1000) / c.per1000Kurus);
+        coinsIn.value = coins > 0 ? coinsText(coins) : '';
+        check(coins, kurus);
+      });
+
+      onCustomChanged = function (fresh) {
+        if (fresh && typeof fresh.per1000Kurus === 'number') c = fresh;
+        else if (!fresh) {
+          render(null, '', 0);
+          return;
+        }
+        fromCoins();
+      };
+      // A count the home page's card sent (?coins=, filled in by the server).
+      if (coinsIn.value) fromCoins();
+      else render(null, '', 0);
     }
 
-    coinsIn.addEventListener('input', function () {
-      var digits = String(coinsIn.value || '').replace(/[^0-9]/g, '').slice(0, 12);
-      var coins = digits ? Number(digits) : 0;
-      tlIn.value = coins > 0 ? moneyText(priceOf(coins)).replace(/\s?TL$/, '').replace('\u20ba', '') : '';
-      check(coins, 0);
-    });
-    tlIn.addEventListener('input', function () {
-      var kurus = kurusOf(tlIn.value);
-      if (!(kurus > 0) || kurus > 100000000000) {
-        coinsIn.value = '';
-        return check(0, 0);
+    // The home page's card: a coin count priced as it is typed; its form opens the custom page with the count.
+    function initQuick(form) {
+      var input = form.querySelector('[name=coins]');
+      var note = $('.more-note', form);
+      var rest = note ? note.textContent : '';
+      function update() {
+        var coins = digitsOf(input);
+        var problem = coins > 0 ? problemOf(coins) : '';
+        fill(form, coins > 0 && !problem ? quote(coins) : null);
+        if (note) {
+          note.textContent = problem || rest;
+          note.className = problem ? 'field-hint more-note form-error' : 'field-hint more-note';
+        }
+        return { coins: coins, problem: problem };
       }
-      var coins = Math.floor((kurus * 1000) / c.per1000Kurus);
-      coinsIn.value = coins > 0 ? coinsText(coins) : '';
-      check(coins, kurus);
-    });
-
-    onCustomChanged = function (fresh) {
-      if (fresh && typeof fresh.per1000Kurus === 'number') c = fresh;
-      else if (!fresh) {
-        render(null, '', 0);
-        return;
-      }
-      var digits = String(coinsIn.value || '').replace(/[^0-9]/g, '');
-      var coins = digits ? Number(digits) : 0;
-      tlIn.value = coins > 0 ? moneyText(priceOf(coins)).replace(/\s?TL$/, '').replace('\u20ba', '') : '';
-      check(coins, 0);
-    };
-    render(null, '', 0);
+      input.addEventListener('input', update);
+      form.addEventListener('submit', function (e) {
+        var s = update();
+        if (s.problem) {
+          e.preventDefault();
+          input.focus();
+          return;
+        }
+        // The plain count in the address: /custom?coins=150000.
+        input.value = s.coins > 0 ? String(s.coins) : '';
+      });
+      update();
+    }
   }
 
   // --- Order page: wait for the provider's answer ------------------------------------------------------------

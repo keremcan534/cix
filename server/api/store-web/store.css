@@ -392,10 +392,21 @@ ul {
   font: 500 0.875rem var(--text);
   letter-spacing: 0;
 }
-.pack-bonus,
-.pk-bonus {
-  color: var(--gold);
+.pack-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.pack-total,
+.pk-total {
+  color: var(--lilac);
   font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.pack-total b,
+.pk-total b {
+  color: var(--ivory);
   font-weight: 600;
 }
 .pack-title {
@@ -437,9 +448,30 @@ ul {
     font-size: 1.75rem;
   }
 }
+/* A phone: the price under the coins, so the amount, its gift and the total keep the row's whole width. */
+@media (max-width: 560px) {
+  .pack {
+    grid-template-columns: 52px minmax(0, 1fr);
+    grid-template-areas: 'art main' 'art price';
+    row-gap: 8px;
+  }
+  .pack .pack-art {
+    grid-area: art;
+    width: 52px;
+    height: 52px;
+  }
+  .pack-main {
+    grid-area: main;
+  }
+  .pack-price {
+    grid-area: price;
+    justify-self: start;
+    padding: 7px 16px;
+  }
+}
 @media (max-width: 360px) {
   .pack {
-    gap: 10px;
+    column-gap: 10px;
     padding: 10px 6px;
   }
   .pack-amount {
@@ -761,6 +793,11 @@ ul {
   color: var(--ivory);
   font-weight: 600;
 }
+.lines .line-gift dt,
+.lines .line-gift dd {
+  color: var(--gold);
+  font-weight: 600;
+}
 .line-total dd {
   font: 700 1.25rem var(--display);
   color: var(--gold);
@@ -938,6 +975,12 @@ dl.panel > div:first-child {
 .order-coins {
   font: 700 1.125rem/1.2 var(--display);
 }
+.order-gift {
+  color: var(--gold);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
 .order-meta {
   color: var(--lilac);
   font-size: 0.8125rem;
@@ -972,7 +1015,8 @@ dl.panel > div:first-child {
   background: rgba(188, 169, 217, 0.14);
   color: var(--lilac);
 }
-.more {
+/* The centred link or button under a list (older orders, print): not the custom page's .more section. */
+p.more {
   text-align: center;
 }
 
@@ -1031,6 +1075,11 @@ dl.panel > div:first-child {
   text-align: right;
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
+}
+.slip-lines .line-gift dt,
+.slip-lines .line-gift dd {
+  color: #9a6408;
+  font-weight: 600;
 }
 .slip .pill-wait,
 .slip .pill-back {
@@ -1130,7 +1179,7 @@ dl.panel > div:first-child {
   .top,
   .foot,
   .back,
-  .more,
+  p.more,
   .skip {
     display: none !important;
   }
@@ -1144,18 +1193,181 @@ dl.panel > div:first-child {
   }
 }
 
-/* Daha fazla satın al: the home page's row under the packages, and the calculator on its own page. */
-.packs-more {
-  margin-top: 4px;
-  border-top: 1px solid var(--line);
+/* --- Gift coins: a gold ribbon for the gift on a package, and the band that says every card purchase gets one --- */
+.gift {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: fit-content;
+  padding: 3px 15px 3px 8px;
+  border-radius: 6px 0 0 6px;
+  background: linear-gradient(180deg, var(--gold-hi), var(--gold) 58%, #e9a945);
+  color: #2a1405;
+  font: 700 0.8125rem/1.3 var(--text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  /* The ribbon's cut end. */
+  clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 50%, 100% 100%, 0 100%);
 }
-.pack-more .pack-more-title {
-  font-size: 1.25rem;
+.gift-ico {
+  flex: none;
+  width: 14px;
+  height: 14px;
 }
-.pack-more .pack-price {
-  padding: 9px 16px;
-  font-size: 1.25rem;
-  line-height: 1;
+.gift-l {
+  padding: 5px 19px 5px 11px;
+  font-size: 0.9375rem;
+}
+.gift-l .gift-ico {
+  width: 17px;
+  height: 17px;
+}
+.gift-band {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 6px 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--line-gold);
+  border-radius: var(--r-m);
+  background: linear-gradient(100deg, rgba(246, 189, 96, 0.17), rgba(246, 189, 96, 0.03) 72%);
+}
+.gift-band-ico {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, var(--gold-hi), var(--gold) 58%, #e0a43f);
+  color: #2a1405;
+  box-shadow: 0 8px 20px -10px rgba(246, 189, 96, 0.85);
+}
+.gift-band-ico .gift-ico {
+  width: 21px;
+  height: 21px;
+}
+.gift-band p {
+  color: var(--lilac);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+.gift-band strong {
+  display: block;
+  color: var(--gold-hi);
+  font-size: 1rem;
+  font-weight: 650;
+}
+.pk-gift {
+  margin-top: 10px;
+}
+.pk-total {
+  margin-top: 6px;
+  font-size: 0.9375rem;
+}
+
+/* Daha fazla satın al: the home page's card under the packages (a coin count priced as it is typed), and the
+   calculator on its own page. */
+.more-card {
+  margin: 10px 6px 6px;
+  padding: 16px;
+  border: 1px solid var(--line-gold);
+  border-radius: var(--r-m);
+  background: linear-gradient(180deg, rgba(246, 189, 96, 0.08), rgba(246, 189, 96, 0.015));
+}
+.more-head {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 14px;
+}
+.more-head .pack-art {
+  grid-row: span 2;
+}
+.more-head-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.more-title {
+  font: 700 1.25rem/1.15 var(--display);
+  letter-spacing: -0.02em;
+}
+.more-title a {
+  text-decoration: none;
+}
+.more-title a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.more-quick {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+}
+.more-sum {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.more-sum > div {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-s);
+  background: rgba(20, 10, 34, 0.45);
+}
+.more-sum dt {
+  color: var(--lilac);
+  font-size: 0.8125rem;
+}
+.more-sum dd {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.more-sum .line-gift dd {
+  color: var(--gold);
+}
+.more-quick .btn {
+  border-color: var(--line-gold);
+}
+.more-quick .btn:hover {
+  border-color: var(--gold);
+  background: rgba(246, 189, 96, 0.1);
+}
+@media (max-width: 560px) {
+  .more-card {
+    padding: 14px 12px;
+  }
+  .more-head {
+    grid-template-columns: 52px minmax(0, 1fr);
+  }
+  .more-head .pack-art {
+    width: 52px;
+    height: 52px;
+  }
+  .more-head > .gift {
+    grid-column: 2;
+  }
+  .more-title {
+    font-size: 1.125rem;
+  }
+  .more-sum {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .more-sum > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 9px 2px;
+    border: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 0;
+    background: none;
+  }
 }
 .more-calc {
   display: grid;

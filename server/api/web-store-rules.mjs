@@ -282,6 +282,24 @@ export function customQuote(c, orderMaxKurus, typed) {
   if (coins > max) bad(max >= c.minCoins ? `Tek seferde en çok ${count(max)} jeton alınabilir` : 'Tek işlem limiti bu alım için yetmiyor');
   return { coins, bonusCoins: customBonusOf(c, coins), priceKurus: customPriceOf(c, coins), currency: 'TRY' };
 }
+/**
+ * The gift percentage `bonus` coins are of `coins` (5 for 50 on 1.000), to one decimal, when that percentage of the coins
+ * (rounded down or to the nearest) gives exactly the bonus; null otherwise or without a bonus.
+ */
+export function giftPctOf(coins, bonus) {
+  if (!(coins > 0) || !(bonus > 0)) return null;
+  const p = Math.round((bonus * 1000) / coins) / 10;
+  const exact = (coins * p) / 100;
+  return p > 0 && (Math.floor(exact) === bonus || Math.round(exact) === bonus) ? p : null;
+}
+
+/** The store's home page band (web-store-pages.mjs): the one percentage every package on sale gives; 0 when they differ; null when none gives any. */
+export function packsGiftPct(packs) {
+  if (!packs.some((p) => p.bonusCoins > 0)) return null;
+  const pcts = packs.map((p) => giftPctOf(p.coins, p.bonusCoins));
+  return pcts.every((x) => x !== null && x === pcts[0]) ? pcts[0] : 0;
+}
+
 /** The most coins one custom order may have: what the single-order limit buys. */
 export const customMax = (c, orderMaxKurus) => Math.min(100_000_000, customCoinsFor(c, orderMaxKurus));
 /** Whether a custom amount can be bought at all now: on, and the least of it fits in one order. */

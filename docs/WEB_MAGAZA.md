@@ -34,7 +34,7 @@ Gerçek ödeme için bir ödeme kuruluşunun onayı, sözleşmesi ve sahiplerin 
    telefonuna gelir. Parola yoktur, web'de saklanan bir şifre yoktur.
 3. **Hesap doğrulama:** sayfa kişinin adını (gizlenmiş: `A** Y*****`), ID'sini ve fotoğrafını gösterir; kişi doğru hesap
    olduğunu görür. Sipariş, sayfanın gösterdiği ID'yi de gönderir; arada oturum değişmişse sipariş açılmaz.
-4. **Paket seçimi ve özet:** jeton, ek jeton, fiyat, ödeme kuruluşu. (Fiyatın yanında "KDV dahil" yazıp yazmayacağını
+4. **Paket seçimi ve özet:** jeton, hediye jeton, fiyat, ödeme kuruluşu. (Fiyatın yanında "KDV dahil" yazıp yazmayacağını
    mali müşaviriniz söylemeli; şu an sayfada KDV sözü yok.)
 5. **Onaylar:** mesafeli satış sözleşmesi + ön bilgilendirme, ve "jetonlar hemen yüklenir; yüklendikten sonra cayma
    hakkı kalkar" onayı. İkisi işaretlenmeden ödeme düğmesi çalışmaz; onaylanan sözleşme sürümü siparişe yazılır.
@@ -85,15 +85,16 @@ kararınız**, paneldeki paket fiyatından değişir.
 
 Sahiplerin kararı: paketler 100.000 jetona kadar; üstü için kişi istediği miktarı yazar.
 
-- Ana sayfada paketlerin altında **Daha fazla satın al** satırı; sayfası `/store/custom` (ya da `/magaza/custom`).
-  Kişi **jeton** ya da **TL** yazar, diğeri hemen hesaplanır; ödemeden önce jeton, hediye jeton, yüklenecek toplam ve
-  ödenecek tutar görünür.
+- Ana sayfada paketlerin altında **Daha fazla satın al** kartı (aşağıda, Hediye jetonu sayfalarda); sayfası
+  `/store/custom` (ya da `/magaza/custom`). Kişi **jeton** ya da **TL** yazar, diğeri hemen hesaplanır; ödemeden önce
+  jeton, hediye jeton, yüklenecek toplam ve ödenecek tutar görünür.
 - Oran: **1.000 jeton = 253,00 TL** (Google Play ile aynı, jeton başı 0,253 TL). Fiyat kuruşa yukarı, TL yazılınca
   jeton aşağı yuvarlanır: kimse ödediğinden fazla jeton almaz, ödenecek tutar yazılandan birkaç kuruş az olabilir.
 - En az **100.001 jeton**, en çok tek sipariş limitinin (`limits.orderMaxKurus`) aldığı kadar. Tek sipariş limiti
-  100.001 jetonun fiyatından (25.300,26 TL) düşükse satır hiç görünmez.
-- **100.000 jetonun üstündeki her alıma %5 hediye jeton** (aşağı yuvarlanır): 150.000 jeton → +7.500. Hediye, paketlerin
-  ek jetonu gibi yüklenir; iade ve ters ibrazda jetonla birlikte geri alınır.
+  100.001 jetonun fiyatından (25.300,26 TL) düşükse kart hiç görünmez.
+- **100.000 jetonun üstündeki her alıma hediye jeton**, yüzdesi panelden (varsayılan %5; sahiplerin 17 Aralık kararı
+  %7), aşağı yuvarlanır: %7'de 150.000 jeton → +10.500. Hediye, paketlerin ek jetonu gibi yüklenir; iade ve ters
+  ibrazda jetonla birlikte geri alınır.
 - Fiyatı ve hediyeyi **sunucu hesaplar**; sayfa gösterdiğini gönderir, farklıysa 409 `price_changed` (yeni teklifle),
   sınır dışıysa 409 `custom_unavailable`. Limitler, risk puanı, ilk alım kuralı, KYC paketlerdeki gibi işler; 30 günde
   10.000 TL üstü alım (varsayılan) onaylı kimlik ister, yani her "Daha fazla satın al" siparişi kimlik doğrulaması ister.
@@ -102,6 +103,27 @@ Sahiplerin kararı: paketler 100.000 jetona kadar; üstü için kişi istediği 
 - Ayarlar panelde (Coins Bank › Ayarlar › Daha fazla satın al): açık/kapalı, 1.000 jeton fiyatı, en az jeton, hediye
   eşiği, hediye yüzdesi. Açmak, ucuzlatmak, eşiği ya da en az jetonu düşürmek, hediyeyi artırmak **riskli değişiklik**:
   Süper yönetici ve onay ister. Varsayılanı açık; görünmesi için tek sipariş limitinin yükseltilmesi gerekir.
+
+### Hediye jetonu sayfalarda (17 Aralık 2026)
+
+Sahiplerin kararı: kartla satılan her pakette **%5 hediye jeton** (paketin panelde yazan ek jetonu, jeton × 0,05),
+fiyatlar Google Play ile aynı (1.000 jeton = 253 TL). Sayfalar hediyeyi ve yüzdesini **paketten ve ayardan okur**,
+kodda sayı yok: panelde değişince sayfa da değişir.
+
+- **Ana sayfa:** paketlerin üstünde bant, "Kartla alımlarda %5 hediye jeton". Yüzde, satıştaki bütün paketlerin
+  hediyesi aynı yüzdeyse yazılır (`packsGiftPct`); farklıysa yüzdesiz "Kartla alımlarda hediye jeton", hiçbirinde
+  yoksa bant yok. Oran satırı ("1.000 jeton = 253,00 TL") hediye olsa da görünür.
+- **Her paket:** asıl jeton, altın şerit "+50 hediye", altında "Toplam 1.050 jeton", fiyat. Telefonda (560 px altı)
+  fiyat yazıların altına iner; yazılar satırın bütün genişliğini kullanır.
+- **Paket sayfası:** "+50 hediye jeton", "Hesabına toplam 1.050 jeton yüklenir."; özette Paket, Hediye jeton (%5),
+  Hesabına yüklenecek, Ödenecek.
+- **Daha fazla satın al kartı:** panelin yüzdesiyle "%7 hediye" şeridi ve "Kaç jeton istiyorsun?" kutusu; yazdıkça
+  ödenecek TL, hediye ve toplam jeton hesaplanır (`store.js`, sunucunun yuvarlamasıyla). "Devam et"
+  `…/custom?coins=150000` açar (betiksiz de): sayı doldurulmuş ve hesaplanmış gelir, sipariş yine sunucuda fiyatlanır.
+  Sınır dışı sayı yazılınca kutunun altında neden yazar ve form gitmez.
+- **Sipariş, makbuz, Siparişlerim:** Paket (özel miktarda "Jeton"), Hediye jeton (%5) +50 jeton, Toplam jeton. Yüzde,
+  hediye jetonun temiz bir yüzdesiyse yazılır (`giftPctOf`, bir ondalık), değilse yalnız "Hediye jeton".
+- Uygulamadan gelen bağlantı (`/magaza/app`) ana sayfaya açılır, aynı görünüm.
 
 ---
 
@@ -380,6 +402,7 @@ Alarm kodları (`/api/health`): `store_webhook_rejected`, `store_webhook_failing
 | `server/api/test/web-store.test.mjs` | Giriş, sipariş, ödeme, 100 kez gelen bildirim, imza ve tekrar, eşzamanlı sipariş, tutar farkı, iade, ters ibraz, acil durdurma, mutabakat, yetkisiz değişiklik, KYC |
 | `server/api/test/web-store-rules.test.mjs` | Saf kurallar |
 | `server/api/test/web-store-custom.test.mjs` | Daha fazla satın al: yuvarlama, sınırlar, hediye, sunucu fiyatı, iade, sayfa, panel ayarı |
+| `server/api/test/web-store-gift.test.mjs` | Hediye jetonu sayfalarda: bant, şerit ve toplam, paket sayfası, panelden değişiklik, sipariş ve makbuz, Daha fazla satın al kartı ve `?coins=` |
 | `server/api/test/web-store-pages.test.mjs` | Sayfa güvenliği (CSP, satır içi betik yok, kaçış), dil, önizleme, giriş yönlendirmesi |
 | `server/api/test/web-store-prod.test.mjs` | Gerçek para sunucusu gibi: test sağlayıcısı yok, panel yetkileri, kimlik doğrulama süresi |
 | `server/api/test/web-store-rollback.test.mjs` | Yarıda kalan yükleme, para denetiminin bozuk kaydı yakalaması, geri dönüş göçü |
