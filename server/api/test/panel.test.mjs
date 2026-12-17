@@ -230,10 +230,15 @@ describe('Finans paneli API’de', () => {
     assert.equal((await q('SELECT created_role FROM user_sanctions WHERE id = $1', [gj.sanctions[0].id])).rows[0].created_role, 'moderator');
     const [as, aj] = await h.call('POST', '/api/admin/sanctions/lift', { id: gj.sanctions[0].id, reason: 'Yanlışlıkla verildi' }, appMod.session);
     assert.equal(as, 200, aj.error);
-    // The panel's full sanctions role still acts as an admin.
+    // An app admin is a Süper yönetici (STAFF_RANK): a panel role below it can't lift their ban either, even with the
+    // full sanctions; a Süper yönetici can.
     const [fs, fj] = await panel('POST', '/api/admin/sanctions/lift', { id: banId, reason: 'İnceledim, kaldırıyorum' }, {}, FULL);
-    assert.equal(fs, 200, fj.error);
-    assert.equal(fj.sanction.status, 'lifted');
+    assert.equal(fs, 403);
+    assert.equal(fj.error, 'Bu yaptırımı senden üst yetkili biri verdi; yalnızca o seviyede biri kaldırabilir');
+    const SUPER = { id: 17, email: 'super3@panel.test', name: 'Süper 3', role: 'super_admin', perms: ['app.sanctions_full'] };
+    const [ss, sj] = await panel('POST', '/api/admin/sanctions/lift', { id: banId, reason: 'İnceledim, kaldırıyorum' }, {}, SUPER);
+    assert.equal(ss, 200, sj.error);
+    assert.equal(sj.sanction.status, 'lifted');
   });
 
   // Güncelleme 8, madde 9: a sanction needs evidence; without it only a Süper yönetici gives it at once, anyone else's
@@ -270,14 +275,16 @@ describe('Finans paneli API’de', () => {
   });
 
   test('iki panel kullanıcısı iki kişidir: ömür boyu yasak önerisini öneren değil, öbürü onaylar', async () => {
+    // A panel role below Operasyon yöneticisi (one made in the panel) with the full sanctions: its lifetime ban waits.
+    const LOW = { id: 16, email: 'tam3@panel.test', name: 'Tam Yetkili 3', role: 'moderation', perms: ['app.sanctions_full'] };
     const target = await h.account('Yasaklanacak');
     const meta = (await panel('GET', '/api/admin/sanctions/meta'))[1];
     const reason = meta.reasons[0].code;
-    const [ps, proposed] = await panel('POST', '/api/admin/sanctions', { evidence: [{ kind: 'screenshot', content: 'https://ornek.test/ekran.png' }], user: target.user.id, type: 'account_ban', minutes: null, reason, description: 'Tekrarlayan dolandırıcılık' });
+    const [ps, proposed] = await panel('POST', '/api/admin/sanctions', { evidence: [{ kind: 'screenshot', content: 'https://ornek.test/ekran.png' }], user: target.user.id, type: 'account_ban', minutes: null, reason, description: 'Tekrarlayan dolandırıcılık' }, {}, LOW);
     assert.equal(ps, 200, proposed.error);
     const id = (await q("SELECT id, status, created_by FROM user_sanctions WHERE user_id = $1 AND sanction_type = 'account_ban'", [target.user.id])).rows[0];
-    assert.deepEqual([id.status, id.created_by], ['pending', ME], 'ikinci kişiyi bekler');
-    const [own, oj] = await panel('POST', '/api/admin/sanctions/approve', { id: Number(id.id), approve: true, note: 'Kendim onaylıyorum' });
+    assert.deepEqual([id.status, id.created_by], ['pending', panelActorId(LOW.id)], 'ikinci kişiyi bekler');
+    const [own, oj] = await panel('POST', '/api/admin/sanctions/approve', { id: Number(id.id), approve: true, note: 'Kendim onaylıyorum' }, {}, LOW);
     assert.equal(own, 403);
     assert.match(oj.error, /başka bir yetkili onaylamalı/);
     const [as, aj] = await panel('POST', '/api/admin/sanctions/approve', { id: Number(id.id), approve: true, note: 'Kanıtlar yeterli' }, {}, OTHER);

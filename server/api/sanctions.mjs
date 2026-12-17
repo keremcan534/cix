@@ -128,6 +128,26 @@ const PANEL_SANCTION_PERMS = { 'app.sanctions_full': ROLE_PERMS.admin, 'app.sanc
 export const isSuper = (u) => (u?.panel ? u.panel.role === 'super_admin' : u?.role === 'admin');
 
 /**
+ * Staff order in sanctions (owners, 17 Dec 2026), from the finance panel's roles (finance-control
+ * server/bootstrap.ts SYSTEM_ROLES): Süper yönetici > Operasyon yöneticisi > Moderatör. The one place it is written;
+ * two rules read it:
+ *   - from Operasyon yöneticisi up a sanction starts at once, with no second person (DIRECT_RANK); below it the
+ *     heavy ones and the steps that ask for it wait for approval. Without evidence it still waits for a Süper yönetici.
+ *   - nobody lifts, shortens, approves or rejects, or decides the appeal of a sanction given from higher up than
+ *     themselves (mayTouch); an equal or higher one may.
+ * The app's own accounts sit on it too: an admin in the app's Yönetim is a Süper yönetici (isSuper), an app moderator
+ * a Moderatör. Any other panel role (one made in Panel kullanıcıları, always below whoever made it) counts as a
+ * Moderatör. Room staff and the automatic system are 0: their sanctions keep their own rules.
+ */
+export const STAFF_RANK = { super_admin: 3, operations_manager: 2, moderator: 1 };
+const DIRECT_RANK = STAFF_RANK.operations_manager;
+/** Where `u` stands in STAFF_RANK (0: not staff). */
+export const staffRank = (u) =>
+  u?.panel ? (STAFF_RANK[u.panel.role] ?? STAFF_RANK.moderator) : u?.role === 'admin' ? STAFF_RANK.super_admin : u?.role === 'moderator' ? STAFF_RANK.moderator : 0;
+/** The actor applySanction records for staff member `u`: the rank given with, and their panel role. */
+export const staffActor = (u) => ({ id: u.id, role: sanctionRole(u) === 'admin' ? 'admin' : 'moderator', panelRole: u.panel ? u.panel.role || null : null });
+
+/**
  * The role `u` acts with in sanctions (rank, and the rank a sanction is given with). A finance panel user's account
  * is an admin here, but one whose panel role gives only a moderator's sanctions (no 'app.sanctions_full') acts as a
  * moderator, so the rank and issuer rules hold for them as for the app's moderators (audit authz#3).
@@ -519,7 +539,7 @@ const live = (s) => s.status === 'active' && new Date(s.start_at) <= new Date() 
  *            includeCalls?, deviceIds?, evidence?, source, reportId?, policyStep?, pending?,
  *            guard? (async (c) => boolean, run first inside the transaction: false writes nothing and returns []),
  *            effectLater? (true: answers once the sanction is written; starting it (voice rooms) goes on after) }
- *   actor: { id (null = system), role }
+ *   actor: { id (null = system), role, panelRole? (a finance panel user's role: STAFF_RANK; staffActor) }
  */
 export async function applySanction(actor, input) {
   const { type, minutes } = input;
@@ -541,8 +561,8 @@ export async function applySanction(actor, input) {
       const s = (
         await c.query(
           `INSERT INTO user_sanctions (user_id, sanction_type, scope, room_id, reason_code, reason_description, internal_note, expires_at, is_permanent, status,
-                                       created_by, created_role, source, report_id, policy_step, needs_super)
-           VALUES ($1,$2,$3,$4,$5,$6,$7, CASE WHEN $8::int IS NULL THEN NULL ELSE now() + make_interval(mins => $8::int) END, $8::int IS NULL, $9, $10, $11, $12, $13, $14, $15) RETURNING *`,
+                                       created_by, created_role, source, report_id, policy_step, needs_super, created_panel_role)
+           VALUES ($1,$2,$3,$4,$5,$6,$7, CASE WHEN $8::int IS NULL THEN NULL ELSE now() + make_interval(mins => $8::int) END, $8::int IS NULL, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING *`,
           [
             target.id,
             type,
@@ -559,6 +579,7 @@ export async function applySanction(actor, input) {
             input.reportId ?? null,
             input.policyStep ?? null,
             !!(input.pending && input.needsSuper),
+            actor.panelRole ?? null,
           ],
         )
       ).rows[0];
@@ -828,7 +849,7 @@ export function refusalLineOf(e) {
  * and who muted there); the person's last 90 days of sanctions and every appeal with its outcome. No UUID of
  * anyone but the person is needed to read it (the panel shows IDs).
  */
-async function appealDetail(id) {
+async function appealDetail(id, me = null) {
   const a = (
     await db.query(
       `SELECT a.*, u.name AS user_name, u.public_no AS user_public_no, r.name AS reviewer_name FROM sanction_appeals a JOIN users u ON u.id = a.user_id
@@ -838,7 +859,7 @@ async function appealDetail(id) {
   ).rows[0];
   if (!a) throw new HttpError(404, 'İtiraz bulunamadı');
   const row = await sanctionRow(db, a.sanction_id);
-  const s = await staffView(row);
+  const s = await staffView(row, me);
   const u = (await db.query('SELECT name, public_no, role, created_at, deleted_at FROM users WHERE id = $1', [a.user_id])).rows[0];
   // The category's steps and how many earlier violations of it counted when this one was given (policyStep's rule).
   const steps = (await db.query('SELECT * FROM sanction_policies WHERE reason_code = $1 ORDER BY step', [row.reason_code])).rows;
@@ -961,10 +982,14 @@ const idOf = (v, what = 'yaptırım') => {
 /** A pending sanction someone else decided (or lifted) between our read and our write. */
 const DECIDED = 'Bu yaptırım artık onay beklemiyor: başka bir yetkili az önce karar verdi ya da kaldırdı. Listeyi yenile.';
 
-/** Staff view of a sanction: everything, notes and evidence included. */
-async function staffView(s) {
+/**
+ * Staff view of a sanction: everything, notes and evidence included. With `me` (the staff member who reads it),
+ * higher: it was given from higher up than them (STAFF_RANK), so they can't lift, shorten, approve, reject or decide
+ * its appeal (mayTouch); the panel shows its buttons shut.
+ */
+async function staffView(s, me = null) {
   const ev = await db.query('SELECT e.*, u.name AS by_name FROM moderation_evidence e LEFT JOIN users u ON u.id = e.added_by WHERE e.sanction_id = $1 ORDER BY e.id', [s.id]);
-  const names = await db.query('SELECT id, name, public_no FROM users WHERE id = ANY($1::uuid[])', [[s.created_by, s.revoked_by, s.approved_by].filter(Boolean)]);
+  const names = await db.query('SELECT id, name, public_no, role FROM users WHERE id = ANY($1::uuid[])', [[s.created_by, s.revoked_by, s.approved_by].filter(Boolean)]);
   const name = (id) => names.rows.find((x) => x.id === id)?.name ?? null;
   // A room is named by its owner's ID in the panel (never its UUID), the way people find it in the app.
   const room = s.room_id ? (await db.query('SELECT r.title, o.name AS owner_name, o.public_no FROM rooms r LEFT JOIN users o ON o.id = r.owner WHERE r.id = $1', [s.room_id])).rows[0] : null;
@@ -979,6 +1004,7 @@ async function staffView(s) {
     reportId: s.report_id ? Number(s.report_id) : null,
     // Given without evidence: only a Süper yönetici approves it (Güncelleme 8).
     needsSuper: !!s.needs_super,
+    higher: !!me && givenRank(s, names.rows.find((x) => x.id === s.created_by)?.role) > staffRank(me),
     room: s.room_id ? { id: s.room_id, title: room?.title ?? null, ownerName: room?.owner_name ?? null, ownerNo: publicNoOf(room) } : null,
     deviceId: s.device_registry_id ? Number(s.device_registry_id) : null,
     includeDm: !!s.include_dm,
@@ -1092,32 +1118,56 @@ async function contactRefusals(uid) {
   return out;
 }
 
-/** The rank a sanction was given with (room staff and the system: 0). */
-const ISSUER_RANK = { moderator: 1, admin: 2 };
+/**
+ * Where the one who gave `s` stands in STAFF_RANK (room staff and the system: 0); giverRole is their app role now.
+ * A panel user's: the panel role it was given with (created_panel_role); one given before that was kept counts as an
+ * Operasyon yöneticisi's (or a Moderatör's, given with a moderator's rank). An app account's: the rank it was given
+ * with, or the giver's role now if higher.
+ */
+export function givenRank(s, giverRole) {
+  if (s.created_panel_role) return STAFF_RANK[s.created_panel_role] ?? STAFF_RANK.moderator;
+  const asRole = (r) => (r === 'admin' ? STAFF_RANK.super_admin : r === 'moderator' ? STAFF_RANK.moderator : 0);
+  if (s.created_by && isPanelActor(s.created_by)) return s.created_role === 'admin' ? STAFF_RANK.operations_manager : asRole(s.created_role);
+  return Math.max(asRole(s.created_role), s.created_by ? asRole(giverRole) : 0);
+}
+const giverRoleOf = async (s) => (s.created_by ? (await db.query('SELECT role FROM users WHERE id = $1', [s.created_by])).rows[0]?.role : undefined);
+
 const LIFT_REFUSED = {
   self: 'Kendi yaptırımını kaldıramazsın',
   rank: 'Kendi yetki seviyende veya üstündeki birinin yaptırımını kaldıramazsın',
   issuer: 'Bu yaptırımı senden üst yetkili biri verdi; yalnızca o seviyede biri kaldırabilir',
 };
+/** mayTouch's refusals, by what was tried. */
+const TOUCH_REFUSED = {
+  lift: LIFT_REFUSED.issuer,
+  approve: 'Bu öneriyi senden üst yetkili biri yaptı; onaylamak ya da reddetmek onun seviyesinde ya da üstünde birinin işi',
+  reject: 'Bu öneriyi senden üst yetkili biri yaptı; onaylamak ya da reddetmek onun seviyesinde ya da üstünde birinin işi',
+  appeal: 'Bu yaptırımı senden üst yetkili biri verdi; itirazına onun seviyesinde ya da üstünde biri karar verir',
+};
+
+/**
+ * Nobody acts on a sanction given from higher up than themselves (STAFF_RANK): lifting or shortening it, approving
+ * or rejecting it while it waits, deciding its appeal. An equal or higher one may. A refusal is audited (as `action`)
+ * and answers 403.
+ */
+export async function mayTouch(me, s, action, kind = action) {
+  if (givenRank(s, await giverRoleOf(s)) <= staffRank(me)) return;
+  await audit(db, { actor: me.id, role: me.role, action, sanction: s.id, target: s.user_id, result: 'denied', detail: { why: 'issuer' } });
+  throw new HttpError(403, TOUCH_REFUSED[kind]);
+}
 
 /**
  * Whether `me` may lift `s`, with the rules of applying one (staffTarget): never one's own; a staff member's
- * only from a higher rank (an admin may lift another admin's); never one given by a higher rank than `me` (the
- * rank it was given with, or the giver's role now if higher). A refusal is audited and answers 403.
+ * only from a higher rank (an admin may lift another admin's); never one given from higher up than `me` (mayTouch).
+ * A refusal is audited and answers 403.
  */
 export async function mayLift(me, s) {
   const role = sanctionRole(me);
   const mine = RANK[role] ?? 0;
-  const roles = await db.query('SELECT id, role FROM users WHERE id = ANY($1::uuid[])', [[s.user_id, s.created_by].filter(Boolean)]);
-  const roleOf = (id) => roles.rows.find((x) => x.id === id)?.role;
-  // A panel user's account is an admin whatever their panel role: for them the rank given with counts.
-  const giver = s.created_by && !isPanelActor(s.created_by) ? (RANK[roleOf(s.created_by)] ?? 0) : 0;
-  const issuer = Math.max(ISSUER_RANK[s.created_role] ?? 0, giver);
   let why = null;
   if (s.user_id === me.id) why = 'self';
-  else if (role !== 'admin' && (RANK[roleOf(s.user_id)] ?? 0) >= mine) why = 'rank';
-  else if (issuer > mine) why = 'issuer';
-  if (!why) return;
+  else if (role !== 'admin' && (RANK[(await db.query('SELECT role FROM users WHERE id = $1', [s.user_id])).rows[0]?.role] ?? 0) >= mine) why = 'rank';
+  if (!why) return mayTouch(me, s, 'lift');
   await audit(db, { actor: me.id, role: me.role, action: 'lift', sanction: s.id, target: s.user_id, result: 'denied', detail: { why } });
   throw new HttpError(403, LIFT_REFUSED[why]);
 }
@@ -1173,7 +1223,7 @@ export const sanctionRoutes = {
   },
 
   async 'GET /api/admin/sanctions/user'(req, url) {
-    await staffWith(req, 'sanction.view');
+    const { u: me } = await staffWith(req, 'sanction.view');
     const uid = userId(url.searchParams.get('id'));
     const u = (await db.query('SELECT id, name, phone, role, created_at, deleted_at FROM users WHERE id = $1', [uid])).rows[0];
     if (!u) throw new HttpError(404, 'Kullanıcı bulunamadı');
@@ -1208,8 +1258,8 @@ export const sanctionRoutes = {
           [uid],
         )
       ).rows.map(signupRefusalView),
-      sanctions: await Promise.all(s.rows.map(staffView)),
-      deviceSanctions: await Promise.all(onDevices.rows.map(staffView)),
+      sanctions: await Promise.all(s.rows.map((x) => staffView(x, me))),
+      deviceSanctions: await Promise.all(onDevices.rows.map((x) => staffView(x, me))),
       devices: devices.rows.map(deviceView),
       linked,
       appeals: appeals.rows.map(appealView),
@@ -1218,9 +1268,9 @@ export const sanctionRoutes = {
   },
 
   async 'GET /api/admin/sanctions/pending'(req) {
-    await staffWith(req, 'sanction.view');
+    const { u: me } = await staffWith(req, 'sanction.view');
     const r = await db.query(`${SANCTION_SELECT} WHERE s.status = 'pending' ORDER BY s.id LIMIT 200`);
-    return { sanctions: await Promise.all(r.rows.map(staffView)) };
+    return { sanctions: await Promise.all(r.rows.map((x) => staffView(x, me))) };
   },
 
   async 'POST /api/admin/sanctions'(req) {
@@ -1250,7 +1300,8 @@ export const sanctionRoutes = {
     // only proposes, and a Süper yönetici decides.
     const needsSuper = !evidence.length && !b.reportId && !isSuper(me);
     // Waiting for a Süper yönetici widens nothing: who may propose what stays as it was.
-    const approval = (!!step && (step.requires_approval || heavy(type, minutes))) || (HEAVY_APPROVAL && heavy(type, minutes));
+    // From Operasyon yöneticisi up (STAFF_RANK) nothing waits for a second person; below it the heavy ones do.
+    const approval = staffRank(me) < DIRECT_RANK && ((!!step && (step.requires_approval || heavy(type, minutes))) || (HEAVY_APPROVAL && heavy(type, minutes)));
     const pending = needsSuper || approval;
     // A step that waits for approval may be proposed with the timed permission; whoever approves needs the full one.
     const base = type === 'account_ban' ? 'sanction.ban' : type === 'device_ban' ? 'sanction.device_ban' : need;
@@ -1267,7 +1318,7 @@ export const sanctionRoutes = {
     if (!description && !note) throw new HttpError(400, 'Gerekçe zorunlu: kullanıcıya gösterilecek gerekçe veya iç not yaz');
     const deviceIds = type === 'device_ban' ? (Array.isArray(b.deviceIds) ? b.deviceIds.map((x) => idOf(x, 'cihaz')) : []) : [];
     const rows = await applySanction(
-      { id: me.id, role: sanctionRole(me) === 'admin' ? 'admin' : 'moderator' },
+      staffActor(me),
       {
         user: target.id,
         type,
@@ -1287,7 +1338,7 @@ export const sanctionRoutes = {
         pending,
       },
     );
-    return { sanctions: await Promise.all(rows.map(staffView)) };
+    return { sanctions: await Promise.all(rows.map((x) => staffView(x, me))) };
   },
 
   async 'POST /api/admin/sanctions/lift'(req) {
@@ -1315,6 +1366,7 @@ export const sanctionRoutes = {
     if (!s || s.status !== 'pending') throw new HttpError(404, 'Onay bekleyen yaptırım bulunamadı');
     if (s.created_by === me.id) throw new HttpError(403, 'Kendi önerdiğin yaptırımı başka bir yetkili onaylamalı');
     if (s.needs_super && !isSuper(me)) throw new HttpError(403, 'Kanıtsız verilen yaptırımı yalnız Süper yönetici onaylar ya da reddeder');
+    await mayTouch(me, s, b.approve === true ? 'approve' : 'reject');
     const minutes = s.expires_at ? Math.round((new Date(s.expires_at) - new Date(s.start_at)) / 60_000) : null;
     if (!perms.has(permFor(s.sanction_type, minutes))) throw new HttpError(403, 'Bu yaptırımı onaylama yetkin yok');
     const note = text(b.note, 3, 300, 'Onay notu');
@@ -1351,7 +1403,7 @@ export const sanctionRoutes = {
   },
 
   async 'GET /api/admin/appeals'(req, url) {
-    await staffWith(req, 'sanction.appeal');
+    const { u: me } = await staffWith(req, 'sanction.appeal');
     const st = url.searchParams.get('status') ?? 'open';
     const statuses = st === 'open' ? ['open', 'needs_review'] : st === 'decided' ? ['upheld', 'reduced', 'lifted'] : null;
     if (!statuses) throw new HttpError(400, 'Geçersiz durum');
@@ -1361,14 +1413,14 @@ export const sanctionRoutes = {
       [statuses],
     );
     const out = [];
-    for (const a of r.rows) out.push({ ...appealView(a), sanction: await staffView(await sanctionRow(db, a.sanction_id)) });
+    for (const a of r.rows) out.push({ ...appealView(a), sanction: await staffView(await sanctionRow(db, a.sanction_id), me) });
     return { appeals: out };
   },
 
   /** One appeal with what its decision rests on (appealDetail): the panel's "Karar ver" window. */
   async 'GET /api/admin/appeals/detail'(req, url) {
-    await staffWith(req, 'sanction.appeal');
-    return appealDetail(idOf(url.searchParams.get('id'), 'itiraz'));
+    const { u: me } = await staffWith(req, 'sanction.appeal');
+    return appealDetail(idOf(url.searchParams.get('id'), 'itiraz'), me);
   },
 
   async 'POST /api/admin/appeals/decide'(req) {
@@ -1379,6 +1431,8 @@ export const sanctionRoutes = {
     if (!['upheld', 'reduced', 'lifted', 'needs_review'].includes(b.outcome)) throw new HttpError(400, 'Karar: upheld, reduced, lifted veya needs_review');
     const note = text(b.note, 3, 500, 'Karar gerekçesi');
     const s = await sanctionRow(db, a.sanction_id);
+    // Ek inceleme passes it on; any decision on it is for the giver's rank or higher.
+    if (b.outcome !== 'needs_review') await mayTouch(me, s, `appeal_${b.outcome}`, 'appeal');
     if (b.outcome === 'reduced' || b.outcome === 'lifted') {
       if (!perms.has('sanction.appeal_decide')) {
         await audit(db, { actor: me.id, role: me.role, action: `appeal_${b.outcome}`, sanction: s.id, target: s.user_id, result: 'denied' });
