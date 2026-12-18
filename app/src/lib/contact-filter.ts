@@ -22,6 +22,7 @@
 //
 //   checkText(text)                   → { ok: true } | { ok: false, category }
 //   checkSequence(previous, current)  → same, for a number typed over several short messages
+//   checkRival(previous, current)     → same, for another app's name after talk of an app
 //   isNumberOnly(text)                → whether a message is only digits and number words
 //   setRules(overrides), resetRules() → live settings over DEFAULT_RULES (lists and thresholds)
 // App only (not in the server module):
@@ -47,10 +48,17 @@ export type ContactVerdict = { ok: true } | { ok: false; category: ContactCatego
 
 type WordCategory = 'iban' | 'payment' | 'email' | 'link' | 'social';
 type Ambiguity = 'place' | 'of' | 'gg' | 'named';
+/** 'rival' and 'name': rivalApps and rivalNames below. */
+type Mode = Ambiguity | 'rival' | 'name';
 
 export type ContactRules = {
   words: Record<WordCategory, string[]>;
   ambiguous: Record<string, Ambiguity>;
+  rivalApps: string[];
+  rivalNames: string[];
+  rivalWords: string[];
+  rivalTalk: string;
+  rivalMaxWords: number;
   placeTriggers: string[];
   ofTriggers: string[];
   ordinary: Record<string, string[]>;
@@ -121,6 +129,12 @@ export const DEFAULT_RULES: ContactRules = {
       'soulchill', 'kwai', 'omegle', 'ometv',
       'tinder', 'bumble', 'badoo', 'onlyfans', 'fansly', 'of',
       'linkedin', 'pinterest', 'reddit', 'vk', 'vkontakte',
+      // Other voice, live and video chat apps with a name that is no word here (owners, 19 Dec 2026: the store's
+      // searches in Turkey and the BTK lists of 2025-26); the ones that are also words or names are in rivalApps.
+      'sugo', 'welive', 'chatspin', 'camsea', 'livu', 'streamkar', 'buzzcast', 'olamet', 'guroja', 'gogolive', 'vocoo', 'blindid',
+      'tanchat', 'fofochat', 'wyak', 'witok', 'funup', 'oichat', 'cheero', 'lopme', 'liveme', 'joychat', 'aveola', 'matchpub',
+      'plamfy', 'chattygo', 'vivolive', 'fogolive', 'matemet', 'tenderu', 'siberalem', 'somatch', 'voxparty', 'songora', 'vparty',
+      'chingari', 'bunchat', 'hiparty', 'haloparty', 'yoparti', 'aloparty', 'lohachat', 'potalive', 'zaffalive', 'nimotv', 'weparty',
     ],
   },
   // Words that are also ordinary words or abbreviations:
@@ -133,11 +147,27 @@ export const DEFAULT_RULES: ContactRules = {
     tele: 'place', kick: 'place', line: 'place', bip: 'place', tango: 'place', azar: 'place', yalla: 'place',
     of: 'of', wp: 'gg', mail: 'named', email: 'named', eposta: 'named',
   },
-  placeTriggers: ['uygulama', 'app', 'esles', 'goruntulu', 'hesap', 'hesab', 'profil', 'ludo', 'yayin', 'kanal', 'grup', 'grub', 'kullanici', 'sunucu', '=id', '=idm', '=idim', '=idsi'],
+  // Other apps whose names are also words, syllables or people's names. Typed alone they pass ('Zili'); they count
+  // beside an app word ('zili uygulaması', 'zili indir') or, as a short message, after one in the same talk
+  // (checkRival: 'Uygulama' … 'Zili'). rivalNames are also given names: only right before 'uygulaması' or 'app'.
+  rivalApps: [
+    'zili', 'hiya', 'yoho', 'falla', 'voya', 'viya', 'higo', 'tigo', 'migo', 'saada', 'soyo', 'yoso', 'yula', 'jaco', 'jado', 'kiko',
+    'kito', 'chato', 'bling', 'linko', 'lama', 'ume', 'omega', 'papaya', 'winko', 'ohla', 'hiyo', 'meego', 'vividi', 'tumile', 'halive',
+    'helloyo', 'minichat', 'hichat', 'partyyou', 'partystar', 'gameparty', 'hijoy', 'youstar', 'weplay', 'catchii', 'yapie', 'toptop',
+    'hovarda', 'hornet', 'yohib', 'chamoji', 'zeetok', 'talkin', 'habi',
+  ],
+  rivalNames: ['layla', 'xena', 'laika', 'mory', 'amar', 'elele'],
+  rivalWords: ['uygulama', '=app', '=appi', '=appte', 'aplikasyon', 'platform', '=indir', '=indirsene', '=indirin', '=indirip', '=indirdin', '=indirdim'],
+  // 'zil' is a bell: 'okul zili çaldı', 'telefonun zili'.
+  rivalTalk: '(?<![a-z0-9])(?:uygulama|aplikasyon|platform|app(?![a-z])|bas?ka\\s+(?:bir?\\s+)?yer)',
+  rivalMaxWords: 4,
+  placeTriggers: ['uygulama', 'app', '=indir', 'esles', 'goruntulu', 'hesap', 'hesab', 'profil', 'ludo', 'yayin', 'kanal', 'grup', 'grub', 'kullanici', 'sunucu', '=id', '=idm', '=idim', '=idsi'],
   ofTriggers: ['link', 'hesap', 'hesab', 'abone', 'sayfam', 'sayfan', 'sayfas', 'icerik', 'uyelik', 'profil', 'kanal'],
   // A channel word does not count when the text has one of these words for its everyday meaning: 'FB kazandı
   // mı?' (Fenerbahçe), 'tangoda dans ettik', 'face kremi', 'DC filmleri', 'tele kanal değiştir'.
   ordinary: {
+    zili: ['kapi', 'okul', 'caldi', 'caliyor', 'calsin', 'calinca', 'telefon', 'duy', 'ders', 'teneffus', 'alarm', 'melodi', 'bisiklet', 'bas'],
+    lama: ['hayvan', 'deve', 'tukur'],
     fb: [
       '=gs', '=bjk', '=ts', '=mac', '=maci', '=macta', '=mactan', '=gol', '=lig', '=skor', 'derbi', 'taraftar', 'fener', 'galatasaray',
       'besiktas', 'trabzon', 'sampiyon', 'futbol', '=kazandi', '=kazanir', 'kazanacak', '=kaybetti', '=yendi', '=yenildi', 'yenilg',
@@ -347,7 +377,7 @@ type Keyword = {
   w: string;
   category: WordCategory;
   short: boolean;
-  mode: Ambiguity | null;
+  mode: Mode | null;
   split: boolean;
   re: RegExp;
   reSkel: RegExp | null;
@@ -363,6 +393,8 @@ type Compiled = {
   fuzzyByFirst: Map<string, Set<Keyword>>;
   placeTriggers: RegExp;
   ofTriggers: RegExp;
+  rivalWords: RegExp;
+  rivalTalk: RegExp;
   ordinary: Map<string, RegExp>;
   allowWords: RegExp;
   phrases: { category: WordCategory; re: RegExp }[];
@@ -421,9 +453,12 @@ function compile(R: ContactRules): Compiled {
   let C = cache.get(R);
   if (C) return C;
   const fuzzy = new Set(R.fuzzy);
+  const rivals = new Set(R.rivalApps);
+  const names = new Set(R.rivalNames);
   const words: Keyword[] = [];
   for (const category of WORD_CATEGORIES) {
-    for (const w of R.words[category] ?? []) {
+    const list = category === 'social' ? [...R.words.social, ...R.rivalApps, ...R.rivalNames] : (R.words[category] ?? []);
+    for (const w of list) {
       const short = w.length < R.leetMinLength;
       const suffix = short ? R.shortSuffix : R.suffix;
       const kc = collapse(w);
@@ -431,7 +466,7 @@ function compile(R: ContactRules): Compiled {
         w,
         category,
         short,
-        mode: R.ambiguous[w] ?? null,
+        mode: rivals.has(w) ? 'rival' : names.has(w) ? 'name' : (R.ambiguous[w] ?? null),
         split: w.length >= R.splitMinLength,
         re: new RegExp(`^(${runs(w)})(${suffix})$`),
         reSkel: short ? null : new RegExp(`^(${runs(w.replace(/l/g, 'i'))})(${suffix})$`),
@@ -467,6 +502,8 @@ function compile(R: ContactRules): Compiled {
     fuzzyByFirst,
     placeTriggers: wordTest(R.placeTriggers),
     ofTriggers: wordTest(R.ofTriggers),
+    rivalWords: wordTest(R.rivalWords),
+    rivalTalk: new RegExp(R.rivalTalk),
     ordinary: new Map(Object.entries(R.ordinary).map(([w, list]): [string, RegExp] => [w, wordTest(list)])),
     allowWords: wordTest(R.allowWords),
     phrases: Object.entries(R.phrases).flatMap(([category, list]) => (list ?? []).map((p) => ({ category: category as WordCategory, re: new RegExp(`(?<![a-z0-9])(?:${p})`) }))),
@@ -512,13 +549,18 @@ const nameLike = (t: Token, next: Token | undefined) => (t.letters && /\d/.test(
 type Hit = { kw: Keyword; start: number; end: number; suffix: string };
 
 /** Does this hit of a channel word count? */
-function counts(C: Compiled, hit: Hit, tokens: Token[]) {
+function counts(C: Compiled, hit: Hit, tokens: Token[], appTalk: boolean) {
   const ordinary = C.ordinary.get(hit.kw.w);
   if (ordinary && tokens.some((t, k) => (k < hit.start || k > hit.end) && ordinary.test(t.t))) return false;
   if (!hit.kw.mode) return true;
   const after = tokens.slice(hit.end + 1, hit.end + 4);
   switch (hit.kw.mode) {
+    case 'rival':
+      return appTalk || after.some((t) => C.rivalWords.test(t.t)) || tokens.slice(Math.max(0, hit.start - 3), hit.start).some((t) => C.rivalWords.test(t.t));
+    case 'name':
+      return /^(?:uygulamasi|app)/.test(after[0]?.t ?? '');
     case 'place':
+      if (appTalk) return true;
       return /^(?:y?[ae]|n?[dt][ae](?:n|ki)?)/.test(hit.suffix) || after.some((t) => C.placeTriggers.test(t.t));
     case 'of':
       if (/^(?:[dt]a(?:n|ki)?)$/.test(hit.suffix)) return true;
@@ -554,8 +596,8 @@ const holdsWhole = (near: Set<Keyword>, flat: string, flatSkel: string) => {
   return false;
 };
 
-/** Categories of the channel names in the text. */
-function wordHits(C: Compiled, tokens: Token[]) {
+/** Categories of the channel names in the text. `appTalk`: the talk just before was about another app (checkRival). */
+function wordHits(C: Compiled, tokens: Token[], appTalk = false) {
   const found = new Set<WordCategory>();
   const R = C.R;
   const typoAllowed = (t: string) => R.fuzzyAllow.some((w) => t.startsWith(w));
@@ -640,7 +682,7 @@ function wordHits(C: Compiled, tokens: Token[]) {
     }
     for (const c of cands) {
       for (const { kw, suffix } of matchesOf(c, near)) {
-        if (!found.has(kw.category) && counts(C, { kw, start: i, end: c.end, suffix }, tokens)) found.add(kw.category);
+        if (!found.has(kw.category) && counts(C, { kw, start: i, end: c.end, suffix }, tokens, appTalk)) found.add(kw.category);
       }
     }
     // One typo away, one word only.
@@ -662,7 +704,7 @@ function wordHits(C: Compiled, tokens: Token[]) {
           if (p > v.length) break;
           if (closeTo(v.slice(0, p), target) && kw.suffixRe.test(v.slice(p))) suffix = v.slice(p);
         }
-        if (suffix !== null && counts(C, { kw, start: i, end: i, suffix }, tokens)) {
+        if (suffix !== null && counts(C, { kw, start: i, end: i, suffix }, tokens, appTalk)) {
           found.add(kw.category);
           break;
         }
@@ -1095,6 +1137,20 @@ export function checkSequence(previous: readonly string[], current: string, rule
   return checkText([...streak, current].join(' '), rules);
 }
 
+/**
+ * Another app's name sent on its own after the talk turned to another app ('Başka bir yer kullanmak ister misin' …
+ * 'Uygulama' … 'Zili'; owners, 19 Dec 2026). `previous` are the lines of the same conversation just before it, either
+ * side's; `current` counts only when it is a few words (rivalMaxWords). 'Zili çaldı' and a lone 'Zili' pass.
+ * `previous` null: whether the answer depends on the lines before (so the caller need not read them otherwise).
+ */
+export function checkRival(previous: readonly string[] | null, current: unknown, rules: ContactRules = active): ContactVerdict {
+  const C = compile(rules);
+  const tokens = wordsOf(normalizeText(current));
+  if (!tokens.length || tokens.length > C.R.rivalMaxWords || !wordHits(C, tokens, true).has('social')) return OK;
+  if (previous && !previous.some((p) => C.rivalTalk.test(normalizeText(p)))) return OK;
+  return refused('social');
+}
+
 // --- App side ----------------------------------------------------------------------------------------------
 // Not in the server module: what a screen calls before it sends, and how it reads the server's refusal.
 
@@ -1193,7 +1249,8 @@ export function messageRefusal(thread: string, text: string, place: string, now 
     return CONTACT_MESSAGE;
   }
   const before = lately(thread, now).map((m) => m.text);
-  const r = checkSequence(before, text);
+  const number = checkSequence(before, text);
+  const r = number.ok ? checkRival(before, text) : number;
   if (r.ok) return null;
   announce({ category: r.category, place: `${place}.sequence`, at: now, text: [...before, text].join('\n'), ...roomOf(thread) });
   return CONTACT_MESSAGE;

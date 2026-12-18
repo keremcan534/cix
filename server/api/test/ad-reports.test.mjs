@@ -5,7 +5,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { adHit, adTermsOf } from '../ad-check.mjs';
+import { adHit, adInvite, adTermsOf } from '../ad-check.mjs';
 import { AD_TERMS } from '../live-registry.mjs';
 import { startApi } from './harness.mjs';
 
@@ -25,6 +25,10 @@ describe('reklam satırı: neye reklam denir', () => {
   });
   test('sıradan sohbet, emoji ve adlar reklam değildir; kısa kelime kelimenin ortasında aranmaz', () => {
     for (const s of ['Merhaba nasılsın', 'bugün çok güzel bir gün 🌸🌸', 'Ayşe hanım hoş geldin', 'kapkara bir gece', 'uygulama çok güzel olmuş', '']) assert.equal(adHit(s, terms), null, s);
+  });
+  test('davet cümlesi: başka uygulamaya çağırır; başka yer, oda ya da telefondaki uygulama değil', () => {
+    for (const s of ['Başka bir yer kullanmak istermisin', 'başka uygulamada konuşalım mı', 'bu uygulama dışında görüşelim', 'uygulamayı indirsene', 'başka uygulama var mı kullandığın']) assert.equal(adInvite(s), true, s);
+    for (const s of ['başka yere gidelim', 'başka bir yerde mi çalışıyorsun', 'başka odaya geçelim', 'uygulamayı yeni indirdim', 'uygulama dondu', 'başka zaman konuşalım', '']) assert.equal(adInvite(s), false, s);
   });
   test('varsayılan liste hiçbir uygulamanın adını taşımaz, yalnız davet kalıplarını', () => {
     const d = adTermsOf(AD_TERMS);
@@ -167,5 +171,39 @@ describe('reklam şikâyeti: uyarı ve otomatik susturma', () => {
   test('uyarılar yalnız yaptırım görebilene açık', async () => {
     const [st] = await call('GET', '/api/admin/ad-alerts', null, r1.session);
     assert.equal(st, 403);
+  });
+});
+
+describe('başka uygulamaya davet ve parça parça reklam (19 Dec 2026)', () => {
+  let boss, sender, host;
+  const say = (from, to, text) => call('POST', '/api/messages', { to: to.user.id, text, ref: rnd(10) }, from.session);
+  test('davet cümlesi gider, kimse susturulmaz, yöneticiye bir uyarı düşer; günde bir', async () => {
+    [boss, sender, host] = await Promise.all(['Yönetici İki', 'Davet Eden', 'Davet Alan'].map((n) => signUp(n)));
+    await q("UPDATE users SET role = 'admin' WHERE id = $1", [boss.user.id]);
+    await ok(say(sender, host, 'Başka bir yer kullanmak istermisin'), 'davet');
+    await ok(say(sender, host, 'başka uygulamada konuşalım mı'), 'ikinci davet');
+    const no = await noOf(sender);
+    let mine = [];
+    for (let i = 0; i < 40 && !mine.length; i++) {
+      mine = (await alerts(boss)).alerts.filter((a) => a.hit.source === 'invite' && String(a.sender.publicNo) === no);
+      if (!mine.length) await new Promise((r) => setTimeout(r, 50));
+    }
+    assert.equal(mine.length, 1);
+    assert.equal(mine[0].text, 'Başka bir yer kullanmak istermisin');
+    assert.deepEqual([mine[0].reporterNo, mine[0].sanction, mine[0].place, mine[0].hit.label], [null, null, 'dm', 'başka uygulamaya davet']);
+    assert.equal((await mutes(sender)).length, 0);
+  });
+  test('ardından gelen ad engellenir, karşı taraf yazsa da; sıradan mesaj gider', async () => {
+    await ok(say(sender, host, 'Uygulama'), 'uygulama');
+    for (const [from, to] of [[sender, host], [host, sender]]) {
+      const [st, j] = await say(from, to, 'Zili');
+      assert.equal(st, 400);
+      assert.deepEqual([j.code, j.category], ['contact_blocked', 'social']);
+    }
+    await ok(say(sender, host, 'peki canım'), 'sıradan');
+    const kept = await q("SELECT excerpt FROM contact_refusals WHERE user_id = $1 AND place = 'dm.rival'", [host.user.id]);
+    assert.deepEqual(kept.map((x) => x.excerpt), ['Zili'], 'başkasının satırı kaydedilmez');
+    const other = await signUp('Başka Biri');
+    await ok(say(other, host, 'Zili'), 'uygulama konuşulmamış');
   });
 });

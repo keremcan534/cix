@@ -13,6 +13,7 @@ import {
   CONTACT_MESSAGE,
   CONTACT_TITLE,
   DEFAULT_RULES,
+  checkRival,
   checkSequence,
   checkText,
   contactRefusal,
@@ -244,4 +245,15 @@ describe('İletişim filtresi: ekranların kullandığı yardımcılar', () => {
     assert.ok(!isContactBlocked(Object.assign(new Error('Susturuldun'), { status: 403, data: { code: 'muted' } })));
     assert.ok(!isContactBlocked(null) && !isContactBlocked({ data: { code: 'contact_blocked' } }));
   });
+});
+
+test('başka uygulamanın adı parça parça yazılınca: sunucuyla aynı sonuç, ekran göndermez', () => {
+  const talk = ['Başka bir yer kullanmak istermisin', 'Uygulama'];
+  for (const t of ['Zili', 'z i l i', 'Tango', 'Zili çaldı', 'Ne', 'zili uygulaması']) {
+    assert.deepEqual(checkRival(talk, t), server.checkRival(talk, t), t);
+    assert.deepEqual(checkText(t), server.checkText(t), t);
+  }
+  assert.equal(messageRefusal('dm:reklam', 'Zili', 'dm'), null);
+  noteSent('dm:reklam', 'Uygulama');
+  assert.equal(messageRefusal('dm:reklam', 'Zili', 'dm'), CONTACT_MESSAGE);
 });
