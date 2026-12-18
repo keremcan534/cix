@@ -23,6 +23,7 @@ import type { EngineEvent } from '@/lib/room-session';
 import { setAiDenoise, setPhoneNoiseSuppressor } from '../../modules/similar-denoise';
 import { preferDjInput } from '../../modules/similar-dj-input';
 import { micDenied } from '@/lib/mic-denied';
+import { MIC_BACK_MS, holdSender, micHeld, senderHeld, type MicSender } from '@/lib/mic-yield';
 
 export type LiveKitConfig = {
   /** wss:// address of the LiveKit server. */
@@ -41,6 +42,11 @@ export type LiveKitConfig = {
   backgroundAudio?: () => boolean;
   /** Native: my mic track is on (the background service then keeps the mic going too). */
   onMicStarted?: () => void;
+  /**
+   * Native: while the app is in the background the mic is let go for other apps (lib/mic-yield). Tells when another app
+   * starts and stops recording, until the returned stop.
+   */
+  shareMic?: (listener: (others: boolean) => void) => () => void;
   /** Web: the browser records a stereo input in stereo (a phone's voice engine records mono). DJ modu sends it so. */
   stereoCapture?: boolean;
 };
@@ -131,11 +137,71 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
       fail('Mikrofon', e);
     }
   };
+  // The phone's microphone for other apps while ours is in the background (lib/mic-yield).
+  let away = false;
+  let others = false;
+  let micBack: ReturnType<typeof setTimeout> | undefined;
+  let unwatchMics: (() => void) | undefined;
+  const micSender = (r: Room) => r.localParticipant.getTrackPublication(Track.Source.Microphone)?.track?.sender as MicSender | undefined;
+  const micHeldNext = (sender: MicSender) => micHeld({ platform: Platform.OS, away, want: s.publishing, others }, senderHeld(sender));
+  // One change after another, each by what is wanted when its turn comes.
+  let holding: Promise<void> = Promise.resolve();
+  const syncHold = (r: Room) => {
+    if (!cfg.shareMic) return holding;
+    holding = holding
+      .then(() => {
+        const sender = room === r ? micSender(r) : undefined;
+        return sender && holdSender(sender, micHeldNext(sender));
+      })
+      .catch((e) => fail('Mikrofon', e));
+    return holding;
+  };
+  const stopWatching = () => {
+    unwatchMics?.();
+    unwatchMics = undefined;
+    clearTimeout(micBack);
+    others = false;
+  };
+  const setAway = (next: boolean) => {
+    if (next === away) return;
+    away = next;
+    stopWatching();
+    const r = room;
+    if (!r) return;
+    if (away)
+      unwatchMics = cfg.shareMic?.((on) => {
+        clearTimeout(micBack);
+        const set = () => {
+          others = on;
+          if (room) void syncHold(room);
+        };
+        if (on) set();
+        else micBack = setTimeout(set, MIC_BACK_MS);
+      });
+    void syncHold(r);
+  };
+  if (cfg.shareMic) AppState.addEventListener('change', (next) => {
+    if (next === 'active') setAway(false);
+    else if (next === 'background') setAway(true);
+  });
+
   const setMic = (r: Room, on: boolean) => {
     if (r.state !== ConnectionState.Connected) return;
     // Voice muted by the server: asking LiveKit would only fail (and read as a missing phone permission).
     if (on && !grant(r).canPublish) return;
+    // Let go in the background: the recording starts again first, then the mic opens, if it is still wanted by then.
+    const sender = on && cfg.shareMic ? micSender(r) : undefined;
+    if (sender && !senderHeld(sender) && micHeldNext(sender)) {
+      void syncHold(r).then(() => {
+        if (room === r && s.publishing) sendMic(r, true);
+      });
+    } else sendMic(r, on);
+  };
+  const sendMic = (r: Room, on: boolean) => {
+    if (r.state !== ConnectionState.Connected) return;
     r.localParticipant.setMicrophoneEnabled(on, on ? capture() : undefined, on ? publishing() : undefined).then(() => {
+      // A mic turned off while away is let go; one published anew (a reconnect) records until told otherwise.
+      if (away) void syncHold(r);
       if (!on) return;
       cfg.onMicStarted?.();
       void wakeMic(r);
@@ -470,6 +536,7 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
       if (!s.roomId) return;
       const r = room;
       room = null;
+      stopWatching();
       s.publishing = false;
       s.roomId = null;
       seat = null;
