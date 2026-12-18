@@ -12,6 +12,7 @@ export const RIGHT_USE: Record<string, RightUse> = {
   hide_levels: { how: 'Cömertlik ve Yankı seviyeni başkalarından gizlersin. Anahtarı Abonelik sekmesinin altında.', to: 'levels' },
   RANK_AVATAR_FRAME: { how: 'Rütbenin çerçevesi profil fotoğrafında görünür.', to: 'privileges' },
   RANK_EXCLUSIVE_GIFT: { how: 'Hediye panelinde Rütbe hediyeleri açılır; jetonla gönderilir.' },
+  RANK_MIC_EFFECT: { how: 'Koltuktayken ve konuşurken rütbene özel mikrofon efekti görünür.', to: 'privileges' },
   RANK_PREMIUM_EMOJI: { how: 'Emoji panelinde Rütbe sekmesi: kademen yükseldikçe daha çok hareketli emoji açılır.' },
   RANK_CHAT_BUBBLE: { how: 'Mesajlarda ve aile sohbetinde yazıların rütbenin renginde görünür.', to: 'privileges' },
   RANK_PROFILE_CARD: { how: 'Odada adına dokununca açılan kartın rütbe tasarımıyla görünür.', to: 'privileges' },

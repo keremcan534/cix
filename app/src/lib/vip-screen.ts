@@ -207,6 +207,17 @@ export function rightNote(r: ListRight, open: boolean, levelName: string, opensA
 }
 
 /** How many of the rights a level has. */
+/**
+ * The VIP and Rütbe pages' order (owners, 18 Dec 2026): the rights open at the level shown first, the others after
+ * them; `rank` (lower first) splits the rest further (Rütbe: a higher tier's before a "Yakında" one). Stable: the
+ * list's own order stays within each part.
+ */
+export function activeFirst<T>(rights: readonly T[], rank: (r: T) => number): T[] {
+  return rights
+    .map((r, i) => ({ r, i, k: rank(r) }))
+    .sort((a, b) => a.k - b.k || a.i - b.i)
+    .map((x) => x.r);
+}
 export const rightsOpen = (rights: readonly Pick<ShownRight, 'level'>[], level: number) => rights.filter((r) => r.level <= level).length;
 
 /** Empty cells left on the grid's last row (0 when it is full). They stay empty: no filler cards. */

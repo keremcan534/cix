@@ -9,7 +9,7 @@ import { Text } from '@/components/text';
 import { vipIconFor } from '@/data/economy';
 import { vipLevelCount } from '@/lib/levels-live-core';
 import { useLevels } from '@/lib/live/levels-live';
-import { BADGE_COLORS, artGlows, artScaleFor, cardMetrics, gridColumns, levelArtFor, lowerCrownFits, rightArtKey, vipTint, wideSpaces, type ListRight, type VipTint } from '@/lib/vip-screen';
+import { BADGE_COLORS, activeFirst, artGlows, artScaleFor, cardMetrics, gridColumns, levelArtFor, lowerCrownFits, rightArtKey, vipTint, wideSpaces, type ListRight, type VipTint } from '@/lib/vip-screen';
 import { DECO, LOWER_GLOW, PX, RIGHT_ART, SOFT_GLOW } from './assets';
 import { GoldText } from './gold-text';
 import { VIP_LEVEL_ART } from './level-art';
@@ -79,7 +79,8 @@ export function RightsGrid({
         />
       )}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: m.gap, rowGap: m.rowGap }}>
-        {rights.map((r) => (
+        {/* Open at this level first, the locked after them (owners, 18 Dec 2026). */}
+        {activeFirst(rights, (r) => (r.level <= level ? 0 : 1)).map((r) => (
           <RightCard key={r.name} right={r} level={level} tint={tint} open={r.level <= level} m={m} onPress={() => onPress(r, r.level <= level)} />
         ))}
       </View>

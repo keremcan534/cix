@@ -45,10 +45,11 @@ describe('Rütbe: uygulamanın kopyası sunucunun kataloğuyla aynı', () => {
     assert.deepEqual(engine.map((r) => [r.engine, r.level, !!r.soon]), [
       ['RANK_MEMBER_LIST', 1, false],
       ['RANK_AVATAR_FRAME', 1, false],
+      ['RANK_MIC_EFFECT', 1, false],
       ['RANK_EXCLUSIVE_GIFT', 1, true],
       ['RANK_CHAT_BUBBLE', 2, false],
       ['RANK_PROFILE_CARD', 1, false],
-      ['RANK_PREMIUM_EMOJI', 1, true],
+      ['RANK_PREMIUM_EMOJI', 1, false],
       ['RANK_USERNAME_STYLE', 1, false],
     ]);
     // Lit without a server only when built (Rütbe Hediyeleri: the server lights it once the shelf has a gift).
