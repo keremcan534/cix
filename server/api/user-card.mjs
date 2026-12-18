@@ -13,7 +13,7 @@
 //   (Google Play, App Store, the web store's card payments) and Jeton Noktası sales and management loads.
 // People appear by their own number (publicNo), never by the server's ids, apart from the card's own `user.id` the
 // panel already holds from the list.
-import { HttpError, LIVE_SANCTION, SANCTION_SELECT, auth, db, publicNoOf, sanctionView, subUntil, userId } from './core.mjs';
+import { HttpError, LIVE_SANCTION, SANCTION_SELECT, ageOf, auth, db, publicNoOf, sanctionView, subUntil, userId } from './core.mjs';
 import { docsNow, pointsAt, roomLevelOf, roomPoints } from './levels.mjs';
 import { levelPointsBoth } from './wealth-points.mjs';
 import { monthOf } from './vip-month.mjs';
@@ -28,6 +28,8 @@ import { verifyStateOf } from './verify.mjs';
 const no = (v) => (v === null || v === undefined ? null : String(v));
 const iso = (t) => (t ? new Date(t).toISOString() : null);
 const num = (v) => Number(v ?? 0);
+/** A date column as 'YYYY-MM-DD': pg reads it as local midnight, so the local parts (toISOString can be a day early). */
+const dayOf = (d) => (d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : null);
 
 /**
  * A level system's standing for `points` by the live settings: level, its group's name (Cömertlik, Yankı), and the
@@ -116,6 +118,9 @@ async function cardOf(id) {
       username: u.username ?? null,
       role: u.role,
       gender: u.gender ?? null,
+      // The birth date (users.birth_date is a date) and the age the app shows; the panel corrects it (admin.mjs).
+      birthDate: dayOf(u.birth_date),
+      age: u.birth_date ? ageOf(u.birth_date) : null,
       signIn: [...(signIn?.list ?? []), ...(u.phone ? ['phone'] : [])],
       createdAt: iso(u.created_at),
       lastSeenAt: iso(seen?.at),
