@@ -26,8 +26,8 @@ const STUBS = {
       const r = await globalThis.__upload(url, { body: fs.readFileSync(at(uri)), ...options });
       return { status: r.status, body: r.body ?? '', headers: {} };
     }
-    export async function downloadAsync(url, uri) {
-      const r = await globalThis.__download(url);
+    export async function downloadAsync(url, uri, options) {
+      const r = await globalThis.__download(url, options);
       if (r.body) fs.writeFileSync(at(uri), r.body);
       return { status: r.status, uri, headers: {} };
     }`,

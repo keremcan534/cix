@@ -28,7 +28,9 @@ const server = new Map<string, Buffer>([
   [ejderha.url, clip(400)],
 ]);
 const asked: string[] = [];
-(globalThis as { __download?: (url: string) => Promise<{ status: number; body?: Buffer }> }).__download = async (url) => {
+(globalThis as { __download?: (url: string, options?: { sessionType?: number }) => Promise<{ status: number; body?: Buffer }> }).__download = async (url, options) => {
+  // FOREGROUND: the iPhone's background downloader (the default) dropped the clips.
+  assert.equal(options?.sessionType, 1);
   const p = url.replace('http://api.test', '');
   asked.push(p);
   await new Promise((r) => setTimeout(r, 2));

@@ -17,6 +17,10 @@ const DIR = FileSystem.documentDirectory ? `${FileSystem.documentDirectory}fx/` 
 /** After a failed download the same clip is not tried again for this long (no network, a full disk). */
 const RETRY_MS = 10 * 60_000;
 
+// The iPhone's default is its system's background downloader: on some phones it dropped every clip the moment the
+// answer began (19 Dec 2026, the server's log), so no gift or entry video ever arrived. The app fetches them itself.
+const DOWNLOAD = { sessionType: FileSystem.FileSystemSessionType.FOREGROUND };
+
 export type FxMedia = { uri: string; ms: number };
 export type FxState = { list: FxVideo[]; ready: ReadonlySet<string>; loading: ReadonlySet<string> };
 
@@ -60,7 +64,7 @@ async function pump() {
       let ok = false;
       try {
         await FileSystem.makeDirectoryAsync(DIR, { intermediates: true }).catch(() => {});
-        const r = await FileSystem.downloadAsync(`${BASE}${v.url}`, part);
+        const r = await FileSystem.downloadAsync(`${BASE}${v.url}`, part, DOWNLOAD);
         const info = r.status === 200 ? await FileSystem.getInfoAsync(part) : null;
         // A cut-off download is never played: only a whole file of the listed size becomes the clip.
         if (info?.exists && info.size === v.bytes) {
@@ -159,7 +163,7 @@ export async function previewFx(url: string, ms: number): Promise<FxMedia | null
   try {
     if (!(await FileSystem.getInfoAsync(file)).exists) {
       await FileSystem.makeDirectoryAsync(dir, { intermediates: true }).catch(() => {});
-      const r = await FileSystem.downloadAsync(`${BASE}${url}`, `${file}.part`);
+      const r = await FileSystem.downloadAsync(`${BASE}${url}`, `${file}.part`, DOWNLOAD);
       if (r.status !== 200) return null;
       await FileSystem.moveAsync({ from: `${file}.part`, to: file });
     }
