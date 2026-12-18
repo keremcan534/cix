@@ -6,6 +6,7 @@ import { apiEnabled, ensureSignedIn, voiceToken } from '@/lib/api';
 import { createLiveKitEngine } from '@/lib/livekit-engine';
 import { engineEvent, setEngine } from '@/lib/room-session';
 import { audioInBackground, ensureWebRtc, holdAudio, micStarted, releaseAudio } from '@/lib/webrtc-globals';
+import { watchOtherMics } from '../../modules/similar-room-service';
 
 export function setupVoice(name: () => string) {
   const url = process.env.EXPO_PUBLIC_LIVEKIT_URL;
@@ -26,6 +27,7 @@ export function setupVoice(name: () => string) {
       onRoomClosed: () => releaseAudio('room'),
       backgroundAudio: audioInBackground,
       onMicStarted: micStarted,
+      shareMic: watchOtherMics,
     }),
   );
 }

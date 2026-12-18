@@ -1,0 +1,205 @@
+/// <reference types="node" />
+// The phone's mic let go for other apps while ours is in the background (lib/mic-yield, lib/livekit-engine,
+// modules/similar-room-service OtherMics): owners' report 18 Dec 2026, WhatsApp voice notes silent while in a room.
+import { afterEach, beforeEach, describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { register } from 'node:module';
+import { resolve } from 'node:path';
+
+import { MIC_BACK_MS, holdSender, micHeld, senderHeld } from '@/lib/mic-yield';
+
+register('./mic-engine-hooks.mjs', import.meta.url);
+
+const APP = resolve(import.meta.dirname, '..');
+const read = (f: string) => readFileSync(resolve(APP, f), 'utf8');
+
+describe('mikrofon başka uygulamalara: karar', () => {
+  const base = { platform: 'android', away: false, want: false, others: false };
+
+  test('ekrandayken hiçbir şey değişmez; açık mikrofon hep bizde', () => {
+    assert.equal(micHeld(base, true), true);
+    assert.equal(micHeld(base, false), false, 'kapalıyken kendiliğinden kayda başlamaz');
+    assert.equal(micHeld({ ...base, want: true, others: true }, false), true);
+  });
+
+  test('arka planda mikrofonum kapalıysa kayıt bırakılır (iki platformda)', () => {
+    for (const platform of ['android', 'ios']) assert.equal(micHeld({ ...base, platform, away: true }, true), false);
+  });
+
+  test('arka planda mikrofonum açıksa göndermeye devam; başka uygulama kaydederken ona bırakılır', () => {
+    assert.equal(micHeld({ ...base, away: true, want: true }, true), true);
+    assert.equal(micHeld({ ...base, away: true, want: true, others: true }, true), false);
+    assert.equal(micHeld({ ...base, away: true, want: true }, false), true);
+  });
+
+  test('iPhone arka planda kayda başlatmaz, süren kaydı da kesmez', () => {
+    const ios = { ...base, platform: 'ios', away: true, want: true };
+    assert.equal(micHeld(ios, true), true);
+    assert.equal(micHeld(ios, false), false);
+  });
+
+  test('gönderici: başarısız değişiklik geri alınır, aynı durumda çağrı yapılmaz', async () => {
+    const enc = { active: true };
+    let calls = 0;
+    const sender = { getParameters: () => ({ encodings: [enc] }), setParameters: async () => void (calls++, assert.fail('yok')) };
+    await holdSender(sender, true);
+    assert.equal(calls, 0);
+    await assert.rejects(holdSender(sender, false));
+    assert.equal(senderHeld(sender), true);
+  });
+});
+
+type G = { __os?: string; __appState: (s: string) => void; __newRoom: () => unknown };
+const g = globalThis as unknown as G;
+const settle = () => new Promise<void>((done) => setTimeout(done, 5));
+
+/** The real engine in a fake room: `rec` is what the phone records for the room, `open` what the room hears. */
+async function enter() {
+  const enc = { active: true };
+  const sender = { getParameters: () => ({ encodings: [enc] }), setParameters: async () => {} };
+  const track = { sender, muted: false, mute: async () => void (track.muted = true), unmute: async () => void (track.muted = false) };
+  let pub: { track: typeof track } | undefined;
+  const me = {
+    permissions: {}, attributes: {}, getTrackPublication: () => pub, setAttributes: async () => {}, publishData: async () => {},
+    setMicrophoneEnabled: async (on: boolean) => {
+      if (on && !pub) pub = { track };
+      if (pub) track.muted = !on;
+    },
+  };
+  const r = {
+    state: 'Disconnected', remoteParticipants: new Map(), localParticipant: me, on: () => r, prepareConnection: async () => {}, startAudio: async () => {},
+    connect: async () => void (r.state = 'Connected'), disconnect: async () => void (r.state = 'Disconnected'),
+  };
+  g.__newRoom = () => r;
+  let others: ((on: boolean) => void) | undefined;
+  const { createLiveKitEngine } = await import('@/lib/livekit-engine');
+  const engine = createLiveKitEngine({
+    url: 'wss://x', getToken: async () => 't', attachAudio: false,
+    shareMic: (l) => ((others = l), () => void (others = undefined)),
+  });
+  engine.connect('1');
+  await settle();
+  return {
+    engine,
+    mic: async (on: boolean) => (engine.setPublishing(on), settle()),
+    app: async (s: 'active' | 'background') => (g.__appState(s), settle()),
+    other: async (on: boolean) => (others?.(on), settle()),
+    watching: () => others !== undefined,
+    rec: () => pub !== undefined && enc.active,
+    open: () => pub !== undefined && enc.active && !track.muted,
+  };
+}
+
+describe('mikrofon başka uygulamalara: ses motoru', () => {
+  const timer = globalThis.setInterval;
+  // The engine's own 2 s seat check would keep the test running.
+  beforeEach(() => void (globalThis.setInterval = ((f: () => void, ms: number) => timer(f, ms).unref()) as typeof setInterval));
+  afterEach(() => {
+    globalThis.setInterval = timer;
+    g.__os = 'android';
+    g.__appState('active');
+  });
+
+  test('kapatılmış mikrofon arka planda kaydı bırakır; dönünce kendiliğinden açılmaz, dokununca açılır', async () => {
+    const p = await enter();
+    await p.mic(true);
+    await p.mic(false);
+    assert.equal(p.rec(), true, 'ekrandayken eskisi gibi');
+    await p.app('background');
+    assert.equal(p.rec(), false);
+    await p.app('active');
+    assert.equal(p.rec(), false);
+    await p.mic(true);
+    assert.equal(p.open(), true);
+    p.engine.disconnect();
+  });
+
+  test('açık mikrofon: başka uygulama kaydederken bırakılır, bitince arka planda geri gelir', async () => {
+    const p = await enter();
+    await p.mic(true);
+    await p.app('background');
+    assert.equal(p.open(), true, 'arka planda göndermeye devam');
+    await p.other(true);
+    assert.equal(p.rec(), false);
+    await p.other(false);
+    assert.equal(p.rec(), false, 'hemen değil');
+    await new Promise((done) => setTimeout(done, MIC_BACK_MS + 50));
+    assert.equal(p.open(), true);
+    await p.app('active');
+    assert.equal(p.watching(), false);
+    p.engine.disconnect();
+  });
+
+  test('başka uygulama hâlâ kaydederken uygulamaya dönülürse mikrofon hemen geri gelir', async () => {
+    const p = await enter();
+    await p.mic(true);
+    await p.app('background');
+    await p.other(true);
+    await p.app('active');
+    assert.equal(p.open(), true);
+    p.engine.disconnect();
+  });
+
+  test('bırakılmışken kapatılan mikrofon kayıt bitince açılmaz', async () => {
+    const p = await enter();
+    await p.mic(true);
+    await p.app('background');
+    await p.other(true);
+    await p.mic(false);
+    await p.other(false);
+    await new Promise((done) => setTimeout(done, MIC_BACK_MS + 50));
+    assert.equal(p.rec(), false);
+    p.engine.disconnect();
+  });
+
+  test('geri alınırken hızlı aç-kapa: son söz kapalıysa kapalı kalır', async () => {
+    const p = await enter();
+    await p.mic(true);
+    await p.mic(false);
+    await p.app('background');
+    await p.app('active');
+    p.engine.setPublishing(true);
+    p.engine.setPublishing(false);
+    await settle();
+    assert.equal(p.open(), false);
+    p.engine.disconnect();
+  });
+
+  test('odadan çıkınca başka uygulamalar izlenmez', async () => {
+    const p = await enter();
+    await p.app('background');
+    assert.equal(p.watching(), true);
+    p.engine.disconnect();
+    assert.equal(p.watching(), false);
+  });
+
+  test('iPhone: açık mikrofon arka planda kesilmez', async () => {
+    g.__os = 'ios';
+    const p = await enter();
+    await p.mic(true);
+    await p.app('background');
+    assert.equal(p.open(), true);
+    p.engine.disconnect();
+  });
+});
+
+describe('mikrofon başka uygulamalara: yerel modül', () => {
+  const dir = 'modules/similar-room-service/';
+  const kt = `${dir}android/src/main/java/expo/modules/similarroomservice/`;
+
+  test('Android kayıtları dinler, kendi kaydımızı ayırır, okuyamazsa mikrofona dokunmaz', () => {
+    const src = read(`${kt}OtherMics.kt`);
+    assert.match(src, /registerAudioRecordingCallback/);
+    assert.match(src, /unregisterAudioRecordingCallback/);
+    assert.match(src, /clientAudioSessionId !in ours/);
+    assert.match(src, /catch \(e: Throwable\) \{[\s\S]*?false\s*\}/);
+    assert.match(read(`${kt}SimilarRoomServiceModule.kt`), /Events\("onBubble", "onOtherMic"\)[\s\S]*Function\("watchMics"\)/);
+    assert.match(read(`${dir}index.ts`), /typeof native\?\.watchMics !== 'function'/);
+  });
+
+  test('odaya bağlı; görüşme modu ve arka plan servisi yerinde', () => {
+    assert.match(read('src/lib/voice-setup.ts'), /shareMic: watchOtherMics/);
+    assert.match(read('src/lib/webrtc-globals.ts'), /restoreCallMode\(\)/);
+  });
+});

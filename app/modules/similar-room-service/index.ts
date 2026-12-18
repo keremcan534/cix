@@ -5,6 +5,7 @@ import { requireOptionalNativeModule } from 'expo';
 
 type BubbleAction = 'open' | 'leave';
 // bubble, canOverlay, overlaySettings and onBubble came with the room bubble (Dec 2026): an older build has none.
+// watchMics and onOtherMic came later in Dec 2026 (lib/mic-yield).
 const native = requireOptionalNativeModule<{
   start(title: string, text: string): boolean;
   stop(): boolean;
@@ -12,7 +13,8 @@ const native = requireOptionalNativeModule<{
   bubble?(on: boolean, title: string, cover: string | null, mic: string): boolean;
   canOverlay?(): boolean;
   overlaySettings?(): boolean;
-  addListener?(event: 'onBubble', listener: (e: { action?: unknown }) => void): { remove(): void };
+  watchMics?(on: boolean): boolean;
+  addListener?(event: 'onBubble' | 'onOtherMic', listener: (e: { action?: unknown; on?: unknown }) => void): { remove(): void };
 }>('SimilarRoomService');
 
 /** This build can keep a room's audio going in the background. */
@@ -84,6 +86,28 @@ export function onBubble(listener: (action: BubbleAction) => void): () => void {
       if (e?.action === 'open' || e?.action === 'leave') listener(e.action);
     });
     return () => sub?.remove();
+  } catch {
+    return () => {};
+  }
+}
+
+/**
+ * Another app records the microphone (true) or none does any more (false), from now until the returned stop. Nothing is
+ * reported on builds without it, on iPhone and on the web.
+ */
+export function watchOtherMics(listener: (on: boolean) => void): () => void {
+  if (typeof native?.watchMics !== 'function') return () => {};
+  try {
+    const sub = native.addListener?.('onOtherMic', (e) => listener(e?.on === true));
+    native.watchMics(true);
+    return () => {
+      sub?.remove();
+      try {
+        native.watchMics?.(false);
+      } catch {
+        // Already gone.
+      }
+    };
   } catch {
     return () => {};
   }

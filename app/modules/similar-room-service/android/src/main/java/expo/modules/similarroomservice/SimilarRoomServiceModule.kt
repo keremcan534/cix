@@ -24,6 +24,9 @@ class SimilarRoomServiceModule : Module() {
   // The running keep-alive task (lib/webrtc-globals): only touched on the UI thread.
   private var keepAlive: Int? = null
 
+  // Other apps' recordings, watched while a room is open in the background (OtherMics): only touched on the UI thread.
+  private var otherMics: OtherMics? = null
+
   private fun react(ctx: Context): ReactContext? =
     (ctx.applicationContext as? ReactApplication)?.reactHost?.currentReactContext ?: ctx as? ReactContext
 
@@ -54,7 +57,7 @@ class SimilarRoomServiceModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("SimilarRoomService")
 
-    Events("onBubble")
+    Events("onBubble", "onOtherMic")
 
     OnCreate {
       RoomAudioService.events = { action -> sendEvent("onBubble", mapOf("action" to action)) }
@@ -62,6 +65,24 @@ class SimilarRoomServiceModule : Module() {
 
     OnDestroy {
       RoomAudioService.events = null
+      UiThreadUtil.runOnUiThread {
+        otherMics?.stop()
+        otherMics = null
+      }
+    }
+
+    // While on, onOtherMic { on } says when another app starts and stops recording (lib/mic-yield).
+    Function("watchMics") { on: Boolean ->
+      val ctx = appContext.reactContext ?: return@Function false
+      UiThreadUtil.runOnUiThread {
+        try {
+          otherMics?.stop()
+          otherMics = if (on) OtherMics(ctx) { busy -> sendEvent("onOtherMic", mapOf("on" to busy)) }.also { it.start() } else null
+        } catch (e: Exception) {
+          // Not watched: the room's mic goes on as before.
+        }
+      }
+      true
     }
 
     Function("bubble") { on: Boolean, title: String, cover: String?, mic: String ->
