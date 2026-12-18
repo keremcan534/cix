@@ -13,7 +13,6 @@ import { Animated, Image, StyleSheet, View, type ImageSourcePropType } from 'rea
 import { bondSkin } from '@/components/bond-art';
 import { BondMark } from '@/components/bond-mark';
 import { KalpHeart, kalpArt } from '@/components/kalp-heart';
-import { Text } from '@/components/text';
 import { spin, useCycle, type Cycle } from '@/lib/beat';
 import type { BondKind } from '@/data/bonds';
 import { bondStage, heartTier } from '@/lib/bond-link';
@@ -145,12 +144,13 @@ const VoiceLight = memo(function VoiceLight({ level, skin, size, span, left, rig
 /** Where a mark stands: between the faces of `left` and `right`; `span`: the px between the two faces' edges. */
 type Between = { size: number; span: number; left: string | null; right: string | null; talkers?: Talkers };
 
-/** The heart of `level` (null: the partners hide it: a Lv1 heart, no number), `size` px. */
+/** The heart of `level` (null: the partners hide it: a Lv1 heart), `size` px. Only the picture: no level is
+ * written between two people on the mics (owners, 19 Dec 2026). */
 export function MicHeart({ level, ...at }: Between & { level: number | null }) {
   const lv = Math.min(10, Math.max(1, Math.floor(level ?? 1) || 1));
   const heart = Math.round(at.size * heartTier(lv).scale);
   return (
-    <MicMark {...at} lv={lv} skin={HEARTS[lv - 1]} heart={heart} label={level === null ? null : <Text style={[st.lv, { bottom: -9 - (heart - at.size) / 2 }]}>Lv{level}</Text>}>
+    <MicMark {...at} lv={lv} skin={HEARTS[lv - 1]} heart={heart}>
       <KalpHeart level={lv} size={heart} />
     </MicMark>
   );
@@ -160,17 +160,17 @@ export function MicHeart({ level, ...at }: Between & { level: number | null }) {
 export function MicBond({ kind, level, ...at }: Between & { kind: BondKind; level: number }) {
   const lv = bondStage(level);
   const skin = bondSkin(kind);
-  if (!skin) return <BondMark kind={kind} level={level} size={at.size} />;
+  if (!skin) return <BondMark kind={kind} level={level} size={at.size} label={false} />;
   const heart = Math.round(at.size * heartTier(lv).scale);
   return (
-    <MicMark {...at} lv={lv} skin={skin} heart={heart} label={<Text style={[st.lv, { backgroundColor: '#1D0F24', bottom: -9 - (heart - at.size) / 2 }]}>Lv{level}</Text>}>
+    <MicMark {...at} lv={lv} skin={skin} heart={heart}>
       <BondMark kind={kind} level={level} size={heart} label={false} />
     </MicMark>
   );
 }
 
 /** The mark itself (`children`, `heart` px) with its stage's effects. */
-function MicMark({ lv, skin, heart, size, span, left, right, talkers, label, children }: Between & { lv: number; skin: Skin; heart: number; label: ReactNode; children: ReactNode }) {
+function MicMark({ lv, skin, heart, size, span, left, right, talkers, children }: Between & { lv: number; skin: Skin; heart: number; children: ReactNode }) {
   const settings = useSettings();
   const calm = settings.reduceMotion || settings.effectsOff;
   const leftSpeaks = useTalking(talkers, left);
@@ -202,7 +202,6 @@ function MicMark({ lv, skin, heart, size, span, left, right, talkers, label, chi
           <VoiceLight level={lv} skin={skin} size={heart} span={span} left={leftSpeaks} right={rightSpeaks} />
         </View>
       )}
-      {label}
     </View>
   );
 }
@@ -309,5 +308,4 @@ const st = StyleSheet.create({
   ring: { borderWidth: 1.5 },
   ray: { position: 'absolute', left: -1.5, width: 3, opacity: 0.8 },
   spark: { position: 'absolute', borderRadius: 3, backgroundColor: '#fff' },
-  lv: { position: 'absolute', color: '#fff', fontSize: 8, fontWeight: '900', backgroundColor: '#C2185B', borderRadius: 6, paddingHorizontal: 3, overflow: 'hidden' },
 });

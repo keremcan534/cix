@@ -5,7 +5,7 @@
 //  - the LEFT seat draws the line first, before its own face: its frame covers the line's left end, and the right
 //    seat, drawn later, covers its right end;
 //  - the RIGHT seat draws the mark last, after its own face: nothing drawn later reaches it, so it is over both frames.
-// The mark (components/bond-mark) is the bond kind's picture in a ring that grows with the level, with a "Lv" label.
+// The mark (components/bond-mark) is the bond kind's picture in a ring that grows with the level; the level itself is not written.
 // A relationship's Çift mikrofon bağlantısı (Faz 5, from Kalp Lv4: the server says which seated people are such a
 // couple) is this same line in its level's look, so it too is drawn ONLY between two partners side by side on one row:
 // seats 3 and 4, never 1 and 30, nor across rows, nor from a row's end to the next row's start (the owners, 30 Nov
