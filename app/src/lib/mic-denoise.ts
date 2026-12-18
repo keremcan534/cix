@@ -1,4 +1,4 @@
-// "Mikrofon denoise" on a phone with real voice (Efektler ve ses). The voice engine's own noise suppression (the
+// "Gürültü Engelleme" on a phone with real voice (Efektler ve ses). The voice engine's own noise suppression (the
 // phone's built-in one where it has it, WebRTC's otherwise), echo cancellation and gain control are always on, as in
 // a phone call; the switch adds the AI cleaning (modules/similar-denoise, DeepFilterNet or RNNoise on Android) on top of them.
 import type { AiDenoiseStatus } from '../../modules/similar-denoise';
@@ -18,7 +18,7 @@ function kind(s: AiDenoiseStatus): string {
  */
 export function denoiseLine(on: boolean, status: AiDenoiseStatus | null, before?: number): DenoiseLine | null {
   if (!on || !status) return null;
-  if (!status.attached) return { text: 'Bu telefonda yapay zekâ temizleme başlatılamadı; temel gürültü engelleme açık.', tone: 'bad' };
+  if (!status.attached) return { text: 'Bu telefonda yapay zekâ temizleme başlatılamadı; temel temizleme açık.', tone: 'bad' };
   // `before`: the count a second ago (the sheet reads it every second). The count only grows (since the app started),
   // so "working" means it grew just now: the mic is on and its sound goes through the cleaning (güncelleme 6).
   const running = before === undefined ? status.frames > 0 : status.frames > before;

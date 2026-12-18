@@ -612,7 +612,7 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
     settingsRef.current = settings;
     setHapticsEnabled(settings.haptics);
   }, [settings]);
-  // "Mikrofon denoise" (Efektler ve ses): the AI cleaning on every mic this phone sends, rooms and 1v1 calls alike.
+  // "Gürültü Engelleme" (Efektler ve ses): the AI cleaning on every mic this phone sends, rooms and 1v1 calls alike.
   useEffect(() => setNoiseSuppression(settings.micDenoise), [settings.micDenoise]);
   useEffect(() => setRawMic(settings.micRaw), [settings.micRaw]);
   // The demo starts with three sample notices about sample people and rooms. A live build starts empty, and

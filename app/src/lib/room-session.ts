@@ -536,7 +536,7 @@ export function setEngine(next: AudioEngine) {
   played = -1;
   syncVolume();
 }
-// "Mikrofon denoise" (settings.micDenoise): kept here so a new engine starts with it.
+// "Gürültü Engelleme" (settings.micDenoise): kept here so a new engine starts with it.
 let denoise = true;
 export function setNoiseSuppression(on: boolean) {
   denoise = on;

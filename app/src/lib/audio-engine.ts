@@ -48,7 +48,7 @@ export interface AudioEngine {
   disconnect(bye?: boolean): void;
   setPublishing(on: boolean): void;
   setRoute(route: AudioRoute): void;
-  /** "Mikrofon denoise": the AI cleaning on the live mic, on top of the always-on noise suppression (engines without a real mic skip it). */
+  /** "Gürültü Engelleme": the AI cleaning on the live mic, on top of the always-on noise suppression (engines without a real mic skip it). */
   setNoiseSuppression?(on: boolean): void;
   /** "Ham mikrofon": no voice processing at all (no noise suppression, echo cancellation or gain control), for singing. */
   setRawMic?(on: boolean): void;

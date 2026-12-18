@@ -3859,7 +3859,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       ],
     },
     // Oda kartı, Oda ayarları, Yayına Katılma Modu, Odadakiler and Katkı sıralaması open from the room's top bar
-    // and its card, so the menu doesn't repeat them. Ses and Mikrofon denoise live in Efektler. Hemen Tanış has
+    // and its card, so the menu doesn't repeat them. Ses and Gürültü Engelleme live in Efektler. Hemen Tanış has
     // its own way in, so it isn't here. Günlük görev comes last: the row ends on the right, by the right thumb.
     {
       title: 'Oda',

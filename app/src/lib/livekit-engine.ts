@@ -80,7 +80,7 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
   const fail = (what: string, e: unknown) => cfg.onError?.(`${what}: ${e instanceof Error ? e.message : String(e)}`);
   // The mic is always captured with noise suppression, echo cancellation and gain control, as in a phone call. On
   // Android that is the phone's own voice processing where it has one (often several mics; LiveKit's default since
-  // Android 10), WebRTC's otherwise. "Mikrofon denoise" adds the AI cleaning on top (modules/similar-denoise, DeepFilterNet
+  // Android 10), WebRTC's otherwise. "Gürültü Engelleme" adds the AI cleaning on top (modules/similar-denoise, DeepFilterNet
   // on Android): it is switched on the live mic, so a change takes no new mic track. The phone's own suppressor can't
   // be switched while the mic records (WebRTC refuses), which is why it is no longer tied to the switch.
   let denoise = true;

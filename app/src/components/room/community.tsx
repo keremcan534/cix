@@ -459,7 +459,7 @@ export function EffectsSheet({
       <Text style={styles.label}>Ses</Text>
       <SwitchRow
         label="Oda sesini kapat"
-        hint="Konuşanları ve odanın müziğini duymazsın; mikrofonun açıksa seni duymaya devam ederler. Odaya yeniden girince ses açık gelir."
+        hint="Konuşanları ve odanın müziğini duymazsın; mikrofonun açıksa seni duymaya devam ederler. Sen açana kadar kapalı kalır, odadan çıkıp dönsen de."
         value={soundOff}
         onChange={setSoundOff}
       />
@@ -469,8 +469,8 @@ export function EffectsSheet({
           settings={settings}
           set={set}
           k="micDenoise"
-          label="Mikrofon denoise"
-          hint="Arka plan gürültüsünü (fan, trafik, klavye) yapay zekâyla temizler. Ham mikrofon kapalıyken temel gürültü engelleme her zaman açıktır."
+          label="Gürültü Engelleme"
+          hint="Arka plan gürültüsünü (fan, trafik, klavye) yapay zekâyla temizler. Kapatsan da temel temizleme açık kalır (Ham mikrofon hariç)."
           note={settings.micRaw ? null : denoiseNote}
           off={settings.micRaw}
         />
@@ -808,7 +808,7 @@ const styles = tonedSheet({
   picked: { backgroundColor: 'rgba(251,191,36,0.15)', borderRadius: 10, paddingHorizontal: 6 },
 });
 
-/** The line under "Mikrofon denoise", read again every second while `active` (lib/mic-denoise denoiseLine). */
+/** The line under "Gürültü Engelleme", read again every second while `active` (lib/mic-denoise denoiseLine). */
 function useDenoiseNote(active: boolean, on: boolean) {
   const [line, setLine] = useState<ReturnType<typeof denoiseLine>>(null);
   useEffect(() => {

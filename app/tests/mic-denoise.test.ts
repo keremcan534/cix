@@ -1,5 +1,5 @@
 /// <reference types="node" />
-// "Mikrofon denoise": the line under the switch says whether the AI cleaning really runs on this phone.
+// "Gürültü Engelleme": the line under the switch says whether the AI cleaning really runs on this phone.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
