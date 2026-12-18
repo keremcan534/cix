@@ -12,7 +12,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text } from '@/components/text';
 import { Button, Card, Header } from '@/components/ui';
 import { showAlert } from '@/lib/alert';
-import { bankSaleDiamonds, bankSaleOf, bankSaleState } from '@/lib/agency-bank-sale';
+import { bankSaleDiamonds, bankSaleMinShort, bankSaleMinText, bankSaleOf, bankSaleState } from '@/lib/agency-bank-sale';
 import { agencyNet, type Payouts } from '@/lib/agency-net';
 import { newRef } from '@/lib/api';
 import { diamondValueTl } from '@/lib/coins-bank';
@@ -57,6 +57,8 @@ export default function AgencyToCoinsBank() {
   const open = !!d?.payouts.some((p) => p.status === 'pending' || p.status === 'ready' || p.status === 'approved');
   const state = bankSaleState(sale, available, open);
   const value = diamondValueTl(n, liveRules());
+  // Under the least that goes (Canlı ayarlar › sell_min_usd, 10 USD; owners, 18 Dec 2026): the button says so.
+  const under = !!sale && n > 0 && n < sale.min;
 
   const send = () => {
     if (busy || !id || blockedFeature('exchange')) return;
@@ -94,7 +96,7 @@ export default function AgencyToCoinsBank() {
               </Text>
               <Text style={styles.big}>{fmt(n)} 💎</Text>
               {n > 0 && <Text style={styles.receive}>Coins Bank ajansına ödeyecek: ≈ {tl(value)}</Text>}
-              <Text style={styles.dim}>Kapanmış dönemlerin ödenmemiş hak edişinin tamamı gider; cezalar düşülür. Elmasın küsuratı sonraki ödemeye kalır.</Text>
+              <Text style={styles.dim}>Kapanmış dönemlerin ödenmemiş hak edişinin tamamı gider; cezalar düşülür. Elmasın küsuratı sonraki ödemeye kalır.{sale ? ` ${bankSaleMinText(sale)} aktarılabilir.` : ''}</Text>
             </Card>
 
             <Text style={styles.label}>Coins Bank</Text>
@@ -120,7 +122,7 @@ export default function AgencyToCoinsBank() {
             <Text style={styles.dim}>Elmaslar hemen seçtiğin Coins Bank’a geçer. Karşılığını Coins Bank uygulama dışında ajansına öder; kayıt ajansın ödemelerinde görünür.</Text>
 
             {state.why && <Text style={styles.warn}>{state.why}</Text>}
-            <Button title={busy ? 'Gönderiliyor…' : "Coins Bank'a aktar"} icon="swap-horizontal" variant="money" onPress={send} disabled={busy || !state.ready || !bank} />
+            <Button title={busy ? 'Gönderiliyor…' : under && sale ? bankSaleMinShort(sale) : "Coins Bank'a aktar"} icon="swap-horizontal" variant="money" onPress={send} disabled={busy || !state.ready || !bank} />
           </>
         )}
       </ScrollView>

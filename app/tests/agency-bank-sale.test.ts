@@ -4,7 +4,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { bankSaleDiamonds, bankSaleOf, bankSaleState, selfTransferOf } from '@/lib/agency-bank-sale';
+import { bankSaleDiamonds, bankSaleMinShort, bankSaleOf, bankSaleState, selfTransferOf } from '@/lib/agency-bank-sale';
 
 describe("Ajans hak edişi Coins Bank'a", () => {
   test('sunucunun cevabı: eksik ya da bozuksa yok', () => {
@@ -34,6 +34,12 @@ describe("Ajans hak edişi Coins Bank'a", () => {
     const low = bankSaleState(owner, 99.5, false);
     assert.equal(low.ready, false);
     assert.match(low.why ?? '', /En az 100 elmas/);
+    // Elmas bozdurma alt sınırı (sell_min_usd, 18 Ara 2026): the server's USD minimum is said too.
+    const usd = bankSaleOf({ on: true, owner: true, min: 10_000, minUsd: 10, debt: 0 });
+    assert.deepEqual(usd, { on: true, owner: true, min: 10_000, minUsd: 10, debt: 0 });
+    assert.equal(bankSaleState(usd, 9_999.5, false).why, 'En az 10 USD (10.000 elmas) aktarılabilir. Dönem kapanınca kazanç eklenir.');
+    assert.equal(bankSaleState(usd, 10_000, false).ready, true);
+    assert.equal(bankSaleMinShort(usd!), 'En az 10 USD');
     const open = bankSaleState(owner, 5000, true);
     assert.equal(open.ready, false);
     assert.match(open.why ?? '', /Bekleyen ödeme talebin/);
