@@ -17,7 +17,9 @@ pub struct Denoiser {
 
 impl Denoiser {
     pub fn new() -> Option<Self> {
-        let df = DfTract::new(DfParams::default(), &RuntimeParams::default_with_ch(1)).ok()?;
+        // The thresholds of DeepFilterNet's own program (enhance_wav), whose output the owners listened to and chose.
+        let params = RuntimeParams::default_with_ch(1).with_thresholds(-15., 35., 35.);
+        let df = DfTract::new(DfParams::default(), &params).ok()?;
         (df.hop_size == FRAME && df.sr == 48_000).then(|| Self { df, input: [0.; FRAME], output: [0.; FRAME] })
     }
 
