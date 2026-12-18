@@ -51,13 +51,13 @@
 // never reach Finance Control. A request marked paid does: finance-sync.mjs withdrawalPayout queues it as a payout
 // (TL at the rate written on it) in the same transaction, and the panel books it once.
 import { HttpError, auth, claimRef, clientIp, db, int, liveBan, move, once, readJson, selfUser, text, tx } from './core.mjs';
-import { WITHDRAW, diamondValueUsd, payoutTl } from './catalog.mjs';
+import { WITHDRAW, diamondValueTl, diamondValueUsd, payoutTl } from './catalog.mjs';
 import { queueEvent, withdrawalPayout } from './finance-sync.mjs';
 import { istanbulDay } from './live-registry.mjs';
 import { live } from './live-settings.mjs';
 import { notify } from './push.mjs';
 import { ownAccounts, panelDetail } from './panel.mjs';
-import { assertCashOut, cashOutOf } from './streamer-rule.mjs';
+import { assertCashOut, cashOutOf, streamerSql } from './streamer-rule.mjs';
 import { assertAccountVerified, assertCashOutLimits, assertDailyCap, assertPayoutsOpen, cashedOutToday, limitsOf, notifyAdmins, reviewOf, reviewText } from './finance-guard.mjs';
 import { financeLog } from './finance-log.mjs';
 import { systemNotice } from './system-notices.mjs';
@@ -471,6 +471,9 @@ export const withdrawRoutes = {
    * rate written on each, started at the rate fixed then, the others at the payout rate in effect.
    * On a play-money server (playMoney) nothing can be paid (start and decide refuse it), so every request not already
    * paid counts as play there, even one stored play = false: `real` never shows money the server won't let staff send.
+   * balance (now, whatever the dates): the diamonds of everyone who may cash out (streamerSql: agency streamers and
+   * owners, family owners, the women the centre holds; owners, 18 Dec 2026) not yet asked for, at the payout rate; the
+   * finance panel's Ana panel › Bekleyen yayıncı hakedişleri is this plus the open requests.
    */
   async 'GET /api/admin/withdrawals/summary'(req, url) {
     await admin(req);
@@ -496,11 +499,19 @@ export const withdrawRoutes = {
          FROM withdrawals GROUP BY 1`,
       [from, to, rate, playMoney],
     );
+    const [bal] = (
+      await db.query(
+        `SELECT count(*)::int AS people, coalesce(sum(u.diamonds), 0)::bigint AS diamonds FROM users u
+          WHERE u.diamonds > 0 AND u.deleted_at IS NULL AND u.role IS DISTINCT FROM 'coins_bank' AND ${streamerSql('u.id')}`,
+      )
+    ).rows;
+    const balDiamonds = Number(bal.diamonds);
+    const balance = { people: bal.people, diamonds: balDiamonds, usd: diamondValueUsd(balDiamonds), tl: diamondValueTl(balDiamonds, rate) };
     const of = (play) => {
       const row = r.rows.find((x) => x.play === play);
       return Object.fromEntries(['pending', 'processing', 'requested', 'paid', 'rejected', 'cancelled'].map((k) => [k, bucket(row, k)]));
     };
-    return { from, to, asOf: new Date().toISOString(), payUsdTry: rate, playMoney, twoPerson: twoPersonOn(), real: of(false), play: of(true) };
+    return { from, to, asOf: new Date().toISOString(), payUsdTry: rate, playMoney, twoPerson: twoPersonOn(), real: of(false), play: of(true), balance };
   },
 
   /**

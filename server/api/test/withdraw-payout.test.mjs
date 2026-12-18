@@ -298,6 +298,14 @@ describe('para çekme ödemesi', () => {
     assert.deepEqual([s0.real.paid.count, s0.real.paid.tl], [db0.n, db0.tl]);
     const [open] = await q("SELECT count(*)::int AS n FROM withdrawals WHERE status = 'pending' AND processing_at IS NULL AND NOT play");
     assert.equal(s0.real.pending.count, open.n);
+    // Bekleyen yayıncı hakedişleri (Ana panel): the diamonds of those who may cash out now, at the payout rate; a man's
+    // diamonds (no right to cash out) are not in it.
+    assert.ok(s0.balance.people >= 0 && s0.balance.diamonds >= 0);
+    assert.equal(s0.balance.usd, Math.round(s0.balance.diamonds / 10) / 100);
+    const man = await h.account('Özet Erkek');
+    await q("UPDATE users SET gender = 'Erkek' WHERE id = $1", [man.user.id]);
+    await h.credit(man.user.id, 70_000, { currency: 'diamond' });
+    assert.deepEqual((await sum()).balance, s0.balance, 'erkeğin elması sayılmaz');
 
     const gul = await host('Özet Gül');
     const w1 = await request(gul, 30_000, iban());

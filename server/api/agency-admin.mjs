@@ -556,7 +556,10 @@ export const agencyAdminRoutes = {
   /**
    * Ajans merkezi at a glance. The last 30 days by gift date, as the report counts them: commission30 with each week's
    * level top-up and without reversed commissions, bd30 with the BD's share of the top-ups; levelPendingBase30, the
-   * diamonds of weeks still open (their top-up comes when the week closes).
+   * diamonds of weeks still open (their top-up comes when the week closes). unpaid: what the agencies have earned and
+   * no payout has claimed yet, each agency's own balance (agency_ledger without payout_id) counted only when above 0,
+   * so one agency's debt doesn't hide another's earnings; with payouts_open it is what the agencies are owed now
+   * (the finance panel's Ana panel › Bekleyen ajans hakedişleri).
    */
   async 'GET /api/admin/agency/overview'(req) {
     const x = await center(db, req, 'agencies.view');
@@ -570,12 +573,15 @@ export const agencyAdminRoutes = {
                 m.base30, m.commission30, m.bd30, m.level_pending30,
                 (SELECT coalesce(sum(amount), 0) FROM agency_payouts WHERE status IN ('pending', 'ready')) AS payouts_open,
                 (SELECT count(*) FROM agency_payouts WHERE status IN ('pending', 'ready'))::int AS payouts_open_count,
+                u.unpaid, u.unpaid_agencies,
                 (SELECT count(*) FROM agency_transfers WHERE status = 'pending' AND 'center' = ANY(needs) AND NOT (approvals ? 'center'))::int AS transfers_waiting,
                 (SELECT count(*) FROM agency_appeals WHERE status = 'open')::int AS appeals_open,
                 (SELECT count(*) FROM income_events WHERE calc_status = 'pending')::int AS calc_pending
            FROM (SELECT coalesce(sum(k.base_diamonds), 0) AS base30, coalesce(sum(${COMMISSION_OF}), 0) AS commission30, coalesce(sum(bd.own + bd.topup), 0) AS bd30,
                         coalesce(sum(k.base_diamonds) FILTER (WHERE NOT x.rev AND k.level_week IS NOT NULL AND x.topup IS NULL), 0) AS level_pending30
-                   FROM agency_commissions k ${LEVEL_OF} ${BD_OF} WHERE k.reclaimed_at IS NULL AND k.occurred_at > now() - interval '30 days') m`,
+                   FROM agency_commissions k ${LEVEL_OF} ${BD_OF} WHERE k.reclaimed_at IS NULL AND k.occurred_at > now() - interval '30 days') m,
+                (SELECT coalesce(sum(bal), 0) AS unpaid, count(*)::int AS unpaid_agencies
+                   FROM (SELECT sum(amount) AS bal FROM agency_ledger WHERE payout_id IS NULL GROUP BY agency_id) b WHERE bal > 0) u`,
       )
     ).rows[0];
     return {
@@ -585,7 +591,8 @@ export const agencyAdminRoutes = {
       bd30: d4(r.bd30),
       levelPendingBase30: n(pending30),
       payouts_open: d4(r.payouts_open),
-      usd: { base30: usdOf(r.base30), commission30: usdOf(r.commission30) },
+      unpaid: d4(r.unpaid),
+      usd: { base30: usdOf(r.base30), commission30: usdOf(r.commission30), unpaid: usdOf(r.unpaid), payoutsOpen: usdOf(r.payouts_open) },
       poolCap: x.s.pool_cap,
     };
   },

@@ -496,6 +496,11 @@ describe('Askı, personel, BD, ödemeler, raporlar', () => {
     const ov = ok(await admin.get('/api/admin/agency/overview'));
     assert.equal(ov.tops, 3, 'Yıldız, bağımsızlaşan Güneş ve yeni ajans');
     assert.equal(ov.subs, 1);
+    // Bekleyen ajans hakedişleri (Ana panel): each agency's unclaimed balance above 0, as the ledger has it.
+    const [u] = await q(`SELECT coalesce(sum(bal), 0) AS s, count(*)::int AS n FROM (SELECT sum(amount) AS bal FROM agency_ledger WHERE payout_id IS NULL GROUP BY agency_id) b WHERE bal > 0`);
+    assert.equal(ov.unpaid, Math.round(Number(u.s) * 1e4) / 1e4);
+    assert.equal(ov.unpaid_agencies, u.n);
+    assert.ok(ov.unpaid > 0 && typeof ov.usd.unpaid === 'number');
     // The finance panel's lists: every agency with its code and rate, its upper agency, every streamer with their agency.
     const roster = ok(await admin.get('/api/admin/agency/finance-roster'));
     const ra = Object.fromEntries(roster.agencies.map((a) => [a.id, a]));
