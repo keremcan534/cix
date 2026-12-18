@@ -118,6 +118,7 @@ export function defaultsOf(e = process.env) {
   return {
     features_off: [],
     test_ids: '',
+    kasa_bank_ids: '10100002',
     room_rules_notice: ROOM_RULES_NOTICE,
     ad_terms: AD_TERMS,
     notice: cfg.notice,
@@ -1366,6 +1367,28 @@ export const REGISTRY = {
       return b.length ? `Seviye kilitleri şu ID’lere açık: ${b.join(', ')}${a.length ? ` (önce: ${a.join(', ')})` : ''}.` : 'Test hesabı kalmadı.';
     },
   },
+  // Kasa'nın Coins Bank'ı (owners, 18 Dec 2026: "şuanda biz coins bank işletiyoruz"; only this ID, not every Jeton
+  // Noktası): what these banks pay sellers outside the app is the company's cash. A sale to one marked paid (jeton.mjs
+  // markSalePaid) goes to the panel as a payout (Kasa: çıkan); one not paid yet is owed (withdrawals summary kasaSales).
+  kasa_bank_ids: {
+    field: 'kasaBankIds',
+    group: 'Para çekme sınırları',
+    label: 'Kasadan ödeyen Coins Bank (uygulama ID)',
+    help: 'Şirketin işlettiği Coins Bank hesaplarının uygulama ID’leri. Bunlara yapılan elmas bozdurma ve ajans hak edişi aktarımı Gelen bozdurmalar’da Kabul et ile ödendi işaretlenince TL karşılığı panelde Kasa’dan çıkan olarak düşer; beklerken Kasa’da Ödenecekler’de durur. Başka Jeton Noktası’na yapılanlar kasaya girmez. Önceden kabul edilmiş bozdurmalar değişmez. Virgülle en çok 20 ID. Boş: hiçbiri.',
+    type: 'text',
+    bounds: { max: 300 },
+    parse(v) {
+      const ids = testIdsOf(v);
+      if (!ids) bad('Kasadan ödeyen Coins Bank: virgülle ayrılmış uygulama ID’leri yaz (her biri 6–12 rakam, en çok 20 tane)');
+      return ids.join(', ');
+    },
+    big: () => true,
+    impact: (before, after) => {
+      const a = testIdsOf(before) ?? [];
+      const b = testIdsOf(after) ?? [];
+      return b.length ? `Kasadan ödeyen Coins Bank: ${b.join(', ')}${a.length ? ` (önce: ${a.join(', ')})` : ''}.` : 'Hiçbir Coins Bank’ın bozdurması kasaya girmez.';
+    },
+  },
   // Yönetim shows Odalar as numbers (live-settings-format ROOM_NUMBER_KEYS).
   room_rules_notice: {
     field: 'roomRulesNotice',
@@ -2102,6 +2125,7 @@ export function snapshotOf(rows = [], e = process.env, { v = 0 } = {}) {
     featuresOff: readOnlySet([...envOff, ...val('features_off').filter((f) => !envOff.includes(f))]),
     notice: notice === '' ? null : notice,
     testIds: val('test_ids'),
+    kasaBankIds: val('kasa_bank_ids'),
     roomRulesNotice: val('room_rules_notice'),
     adTerms: val('ad_terms'),
     minVersion: val('min_version'),
