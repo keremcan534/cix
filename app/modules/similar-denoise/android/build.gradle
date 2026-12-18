@@ -1,4 +1,5 @@
-// "Mikrofon denoise" (AI): RNNoise built with CMake (src/main/cpp) and handed to LiveKit as the mic's
+// "Mikrofon denoise" (AI): DeepFilterNet built with Cargo (../rust, build-deepfilter.sh) and RNNoise built with CMake
+// (src/main/cpp), handed to LiveKit as the mic's
 // post-processor (AiDenoise). Only the architectures the app is built for (reactNativeArchitectures).
 plugins {
   id 'com.android.library'
@@ -35,4 +36,37 @@ android {
   lintOptions {
     abortOnError false
   }
+  sourceSets {
+    main {
+      jniLibs.srcDir layout.buildDirectory.dir("deepfilter/jniLibs").get().asFile
+    }
+  }
+}
+
+// DeepFilterNet needs rustup. Without it a build at home goes on with RNNoise only; on CI (CI=true) it fails, so an
+// app never ships without the strong cleaning by accident.
+def hasRustup = {
+  try {
+    return new ProcessBuilder("rustup", "--version").redirectErrorStream(true).start().waitFor() == 0
+  } catch (IOException ignored) {
+    return false
+  }
+}
+
+def buildDeepFilter = tasks.register("buildDeepFilter", Exec) {
+  onlyIf {
+    if (System.getenv("CI") || hasRustup()) return true
+    logger.warn("rustup not found: building without DeepFilterNet (the mic is cleaned by RNNoise only).")
+    return false
+  }
+  inputs.dir("../rust/src")
+  inputs.files("../rust/Cargo.toml", "../rust/Cargo.lock", "../rust/rust-toolchain.toml", "build-deepfilter.sh")
+  inputs.property("abis", reactNativeArchitectures().join(","))
+  def out = layout.buildDirectory.dir("deepfilter").get().asFile
+  outputs.dir("$out/jniLibs")
+  commandLine(["bash", file("build-deepfilter.sh").path, androidComponents.sdkComponents.ndkDirectory.get().asFile.path, "$out/jniLibs", "$out/target"] + reactNativeArchitectures().toList())
+}
+
+tasks.named("preBuild") {
+  dependsOn(buildDeepFilter)
 }

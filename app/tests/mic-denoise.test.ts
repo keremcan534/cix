@@ -27,3 +27,12 @@ test('güncelleme 6: "çalışıyor" yalnızca sayaç şu an artıyorsa (mikrofo
   assert.equal(denoiseLine(true, { attached: true, frames: 600 }, 600)?.tone, 'wait', 'mikrofon kapalı: sayaç durdu');
   assert.match(denoiseLine(true, { attached: true, frames: 600 }, 500)!.text, /karşı taraf duyar/);
 });
+
+test('hangi temizlemenin çalıştığı yazılır; eski APK bunu bildirmezse yazı eskisi gibi kalır', () => {
+  const s = { attached: true, frames: 600 };
+  assert.match(denoiseLine(true, { ...s, engine: 'strong', strongMs: 2.84 }, 500)!.text, /\(güçlü temizleme, yük %28\)/);
+  assert.match(denoiseLine(true, { ...s, engine: 'strong', strongMs: 0 }, 500)!.text, /\(güçlü temizleme\)/);
+  assert.match(denoiseLine(true, { ...s, engine: 'light', tooHeavy: false }, 500)!.text, /\(hafif temizleme\)/);
+  assert.match(denoiseLine(true, { ...s, engine: 'light', tooHeavy: true }, 500)!.text, /ağır geldi/);
+  assert.match(denoiseLine(true, s, 500)!.text, /temizleniyor\. Farkı/);
+});

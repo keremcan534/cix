@@ -16,4 +16,7 @@ final class Rnnoise {
 
   /** Denoises the first 480 floats of a direct buffer in place; the voice probability, or -1 if it couldn't. */
   static native float process(long state, ByteBuffer buffer);
+
+  /** The native address of a direct buffer with room for a frame (DeepFilter.processAt), or 0. */
+  static native long address(ByteBuffer buffer);
 }

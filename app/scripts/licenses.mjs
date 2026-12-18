@@ -29,6 +29,11 @@ const entries = Object.keys(app.dependencies)
     const url = repoUrl(pkg);
     return { name, version: pkg.version, license, ...(url ? { url } : {}) };
   });
+// Built from source into the phone's own code (modules/similar-denoise), so not in package.json.
+entries.push(
+  { name: 'DeepFilterNet', version: '0.5.6', license: 'MIT OR Apache-2.0', url: 'https://github.com/Rikorose/DeepFilterNet' },
+  { name: 'RNNoise', version: '0.1.1', license: 'BSD-3-Clause', url: 'https://github.com/xiph/rnnoise' },
+);
 
 const FONT_DIR = 'node_modules/@expo-google-fonts/plus-jakarta-sans';
 const fontText = readFileSync(join(root, FONT_DIR, 'LICENSE_FONT'), 'utf8').trim();

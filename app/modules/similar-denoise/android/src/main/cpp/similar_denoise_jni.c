@@ -36,3 +36,10 @@ JNIEXPORT jfloat JNICALL Java_expo_modules_similardenoise_Rnnoise_process(JNIEnv
   }
   return vad;
 }
+
+// The address of a direct buffer with room for a frame, for DeepFilter.processAt (Rust, ../../../../rust); 0 otherwise.
+JNIEXPORT jlong JNICALL Java_expo_modules_similardenoise_Rnnoise_address(JNIEnv *env, jclass cls, jobject buf) {
+  (void)cls;
+  if (!buf || (*env)->GetDirectBufferCapacity(env, buf) < (jlong)(FRAME * sizeof(float))) return 0;
+  return (jlong)(intptr_t)(*env)->GetDirectBufferAddress(env, buf);
+}

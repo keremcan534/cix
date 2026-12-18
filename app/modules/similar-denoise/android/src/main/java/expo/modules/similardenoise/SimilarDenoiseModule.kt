@@ -5,7 +5,7 @@ import expo.modules.kotlin.modules.ModuleDefinition
 
 /**
  * JS: setEnabled(on) → true once the AI denoise is in the mic's path (AiDenoise); status() → whether it is and how
- * many 10 ms frames it has cleaned, so a phone where it doesn't run can be seen (Efektler ve ses); setPhoneNs(on) →
+ * many 10 ms frames it has cleaned, with which cleaning and how long a frame takes, so a phone where it doesn't run can be seen (Efektler ve ses); setPhoneNs(on) →
  * the phone's own noise suppressor for "Ham mikrofon" (PhoneNoiseSuppressor).
  */
 class SimilarDenoiseModule : Module() {
@@ -21,7 +21,13 @@ class SimilarDenoiseModule : Module() {
     }
 
     Function("status") {
-      mapOf("attached" to AiDenoise.isAttached(), "frames" to AiDenoise.frames().toDouble())
+      mapOf(
+        "attached" to AiDenoise.isAttached(),
+        "frames" to AiDenoise.frames().toDouble(),
+        "engine" to AiDenoise.engine(),
+        "tooHeavy" to AiDenoise.isTooHeavy(),
+        "strongMs" to AiDenoise.strongMs().toDouble(),
+      )
     }
   }
 }
