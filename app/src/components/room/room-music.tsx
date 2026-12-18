@@ -177,9 +177,9 @@ export function useRoomMusicPlayer(music: RoomMusic | null, enabled: boolean, vo
   }, [np, key]);
 
   // Into the background with the music kept on: expo-audio has just paused it (above); started again on the room's
-  // point, twice in case its pause came after the first.
+  // point, twice in case its pause came after the first. Never while the music is off here (Oda sesi, a call, volume 0).
   useEffect(() => {
-    if (front || !background) return;
+    if (front || !background || !on) return;
     const again = () => {
       const p = player.current;
       const n = at.current;
@@ -188,7 +188,7 @@ export function useRoomMusicPlayer(music: RoomMusic | null, enabled: boolean, vo
     };
     const ts = [setTimeout(again, 400), setTimeout(again, 1500)];
     return () => ts.forEach(clearTimeout);
-  }, [front, background]);
+  }, [front, background, on]);
 
   // The Sahne dancers' beat (lib/live/beat): the playlist's loudness, read while someone dances. Android reads it only
   // with the mic permission (else nothing comes and they keep their own time).
