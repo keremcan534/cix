@@ -37,7 +37,7 @@
 import { HttpError, PLAN_PER_CALL, afterCommit, assertClean, auth, blockedBetween, claimRef, clientIp, db, int, move, once, publicNoOf, readJson, selfUser, text, tx, userId } from './core.mjs';
 import { addVipPoints } from './vip-month.mjs';
 import { topupNotice } from './topup-notice.mjs';
-import { EXCHANGE, diamondValueTl, wholesaleTl } from './catalog.mjs';
+import { diamondValueTl, sellMinDiamonds, sellMinText, wholesaleTl } from './catalog.mjs';
 import { CHANNELS, PLAY_MONEY, creditCoins, diamondState, everHadPlayMoney, spendCoins, spendDiamonds } from './wallet.mjs';
 import { live } from './live-settings.mjs';
 import { recordIncome } from './agency-lib.mjs';
@@ -577,11 +577,12 @@ export const jetonRoutes = {
     const b = await readJson(req);
     const bank = userId(b.bank, 'Coins Bank');
     if (bank === u.id) throw new HttpError(400, 'Kendi Coins Bank hesabına bozduramazsın');
-    const diamonds = int(b.diamonds, EXCHANGE.minDiamonds, DIAMONDS_MAX);
-    if (!diamonds) throw new HttpError(400, `En az ${EXCHANGE.minDiamonds} elmas bozdurulabilir`);
     // The host is paid at the payout rate (Canlı ayarlar › payout_usd_try); the bank's coins, at the coin value in
-    // effect, are worth what it pays plus its fee.
+    // effect, are worth what it pays plus its fee. At least Canlı ayarlar › sell_min_usd of diamonds (catalog.mjs
+    // sellMinDiamonds; owners, 18 Dec 2026: 10 USD).
     const s = live();
+    const diamonds = int(b.diamonds, sellMinDiamonds(s), DIAMONDS_MAX);
+    if (!diamonds) throw new HttpError(400, sellMinText(s));
     const valueTl = diamondValueTl(diamonds, s.payoutUsdTry, s.diamondsPerUsd);
     if (await blockedBetween(u.id, bank)) throw new HttpError(403, 'Bu Coins Bank ile işlem yapamazsın');
     const ip = clientIp(req);

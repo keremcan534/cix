@@ -1,7 +1,7 @@
 // The owners' rules of 18 Nov (streamer-rule.mjs, families.mjs, docs/YAYINCI_KURALLARI.md): who is a streamer, who may
 // take money out, a streamer's wait after leaving a family, and the Aile ve Dost shelf. The end of the family leader's
 // streamer right (owners, 29 Nov 2026: Canlı ayarlar family_owner_streamer_ends, family-streamer.mjs) is last.
-import { describe, test } from 'node:test';
+import { before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { dayStartMs, dayWords, firstEndDay, istanbulDay } from '../live-registry.mjs';
@@ -46,6 +46,9 @@ async function familyOf(owner, members) {
 
 let admin, bank;
 describe('para çekme kuralı', () => {
+  // Elmas bozdurma alt sınırı (Canlı ayarlar › sell_min_usd, 10 USD) off for the whole file: the sales here are of
+  // 1.000 diamonds or so and test other rules (the limit itself: sell-min.test.mjs).
+  before(() => h.setLive({ sell_min_usd: 0 }));
   test('hazırlık', async () => {
     admin = await person('Merkez');
     bank = await person('Bayi', 'Erkek');

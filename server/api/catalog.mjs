@@ -231,6 +231,22 @@ export const VIP_SUB_BY_PRODUCT = new Map(VIP_SUBS.map((p) => [p.productId, p]))
  */
 // Owners, 24 Nov 2026: 1.000 💎 = 1 USD (was 5.000); the live value is Canlı ayarlar › diamonds_per_usd.
 export const EXCHANGE = { diamondsPerUsd: 1_000, usdTry: 50.62, minDiamonds: 100, bankFee: 0.03 };
+/**
+ * Elmas bozdurma alt sınırı (owners, 18 Dec 2026: "yayıncılar 10usd altında işlem yapamamalı"): the fewest diamonds a host
+ * may sell to a Jeton Noktası at once (jeton.mjs sell-diamonds), and an agency's owner may send it of the agency's
+ * payable diamonds (agency.mjs payouts/bank; "Evet, ona da koy"; a closed agency still sends any whole diamond): Canlı ayarlar › sell_min_usd at the live diamond value,
+ * never under EXCHANGE.minDiamonds. `s` is live() (sellMinUsd, diamondsPerUsd); 0 USD leaves only EXCHANGE.minDiamonds.
+ */
+export const sellMinDiamonds = (s) => Math.max(EXCHANGE.minDiamonds, Math.ceil((Number(s?.sellMinUsd) || 0) * (Number(s?.diamondsPerUsd) || EXCHANGE.diamondsPerUsd)));
+/**
+ * What a sale under sellMinDiamonds is told: "En az 10 USD (10.000 elmas) bozdurulabilir" (`verb`: an agency's
+ * transfer, agency.mjs payouts/bank, says "aktarılabilir").
+ */
+export const sellMinText = (s, verb = 'bozdurulabilir') => {
+  const n = sellMinDiamonds(s).toLocaleString('tr-TR');
+  const usd = Number(s?.sellMinUsd) || 0;
+  return usd > 0 ? `En az ${usd.toLocaleString('tr-TR')} USD (${n} elmas) ${verb}` : `En az ${n} elmas ${verb}`;
+};
 // Exact (money-math.mjs): diamonds / perUsd × usdTry × 1000 / coinValueTl on integers, rounded down once. The float sum
 // it replaces could land a hair under a whole coin and give one coin less.
 export const exchangeCoins = (diamonds, usdTry = EXCHANGE.usdTry, coinValueTl = COIN_VALUE_TL, perUsd = EXCHANGE.diamondsPerUsd) =>

@@ -1,7 +1,7 @@
 // A server set up like production, against a real Postgres (harness.mjs) and a local stand-in for the stores
 // and LiveKit (fake-stores.mjs): no development sign-in, no test coins, store test purchases refused, paid
 // withdrawals, Google Play refunds read on a timer, the sign-in code limits and voice rooms that end and kick.
-import { describe, test } from 'node:test';
+import { before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { fakeStores } from './fake-stores.mjs';
@@ -47,6 +47,9 @@ const me = async (s) => (await ok(call('GET', '/api/me', null, s))).user;
 let admin, buyer, host, bank;
 
 describe('yayın sunucusu', () => {
+  // Elmas bozdurma alt sınırı (Canlı ayarlar › sell_min_usd, 10 USD) off for the whole file: the sales here are of
+  // 1.000 diamonds or so and test other rules (the limit itself: sell-min.test.mjs).
+  before(() => h.setLive({ sell_min_usd: 0 }));
   test('geliştirme girişi kapalı; test jetonu, test satın alması ve serbest test hediyesi yok', async () => {
     [admin, buyer, host] = await Promise.all([h.account('Yönetici', 'admin'), h.account('Alıcı'), h.account('Yayıncı')]);
     const [devSt, dev] = await call('POST', '/api/auth/dev', { deviceKey: rnd(24), name: 'Deneme' });

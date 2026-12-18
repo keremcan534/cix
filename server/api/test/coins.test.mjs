@@ -1,7 +1,7 @@
 // Coin sources, diamond locks, Jeton Noktası and store refunds (wallet.mjs, jeton.mjs) against a real Postgres
 // (harness.mjs). Tests in this file run in order; the last one checks that every account's lots add up.
 //   PGHOST=127.0.0.1 PGPORT=5432 POSTGRES_USER=postgres POSTGRES_PASSWORD=… npm test
-import { describe, test } from 'node:test';
+import { before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { exchangeCoins } from '../catalog.mjs';
@@ -40,6 +40,9 @@ const wholesale = (admin, bank, coins, ref = rnd(6)) => call('POST', '/api/admin
 const transfer = (bank, to, coins, ref = rnd(6), paymentRef = 'HAVALE-1') => call('POST', '/api/jeton/transfer', { to: to.user.id, coins, paymentRef, ref }, bank.session);
 
 describe('Jeton kaynağı', () => {
+  // Elmas bozdurma alt sınırı (Canlı ayarlar › sell_min_usd, 10 USD) off for the whole file: the sales here are of
+  // 1.000 diamonds or so and test other rules (the limit itself: sell-min.test.mjs).
+  before(() => h.setLive({ sell_min_usd: 0 }));
   test('mağaza alımı: kanal ve ilk alım hediyesi ayrı partide, defterde ayrıntı', async () => {
     const a = await signUp('Alıcı');
     const out = await buy(a.session, 'coins_1000');

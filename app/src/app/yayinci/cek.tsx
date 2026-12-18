@@ -11,8 +11,8 @@ import { Text, TextInput } from '@/components/text';
 import { Button, Card, Header } from '@/components/ui';
 import { RULES } from '@/data/rules';
 import { showAlert } from '@/lib/alert';
-import { liveRules, liveUsd as usd } from '@/lib/live/catalog-live';
-import { diamondValueTl } from '@/lib/coins-bank';
+import { liveRules, liveSellMin, liveUsd as usd } from '@/lib/live/catalog-live';
+import { diamondValueTl, saleMinShort, saleMinText } from '@/lib/coins-bank';
 import { liveMode, message } from '@/lib/live';
 import { linkPayoneer, usePayoneer } from '@/lib/live/payoneer';
 import { cancelWithdraw, liveWithdraw, loadBanks, sellToBank, useServerWithdrawals, type JetonBank, type ServerWithdrawal } from '@/lib/live/withdraw';
@@ -67,8 +67,10 @@ export default function Withdraw() {
   const jeton = way === 'jeton';
   const payoneer = way === 'payoneer';
   const payReady = payoneerReady(pay);
-  // Coins Bank: no payout limits (it is a sale), only the exchange minimum and the unlocked balance.
-  const jetonMin = RULES.exchangeMinDiamonds;
+  // Coins Bank: no payout limits (it is a sale), only the sale minimum (Canlı ayarlar › sell_min_usd; owners, 18 Dec
+  // 2026: 10 USD; an older server's 100 diamonds) and the unlocked balance.
+  const saleMin = liveSellMin();
+  const jetonMin = saleMin.diamonds;
   // A payout: never more than one request's limit or what is left of this week's. Coins Bank: the balance.
   const suggested = jeton ? suggestedSell(diamonds, jetonMin) : suggestedWithdraw(diamonds, formRules, weekLeft);
   const [typed, setTyped] = useState<string | null>(null);
@@ -118,7 +120,7 @@ export default function Withdraw() {
   const sell = () => {
     if (busy || blockedFeature('withdraw')) return;
     if (!bank) return showAlert('Coins Bank seç', 'Elmaslarını aktaracağın Coins Bank’ı seç.');
-    if (!Number.isSafeInteger(n) || n < jetonMin) return showAlert('Hata', `En az ${fmt(jetonMin)} elmas aktarabilirsin.`);
+    if (!Number.isSafeInteger(n) || n < jetonMin) return showAlert('Hata', `${saleMinText(saleMin)} aktarabilirsin.`);
     if (n > diamonds) return showAlert('Hata', 'Çekilebilir elmasın yetmiyor. Kilitli elmaslar süresi dolunca eklenir.');
     showAlert(`${bank.name} Coins Bank`, `${fmt(n)} elmas hemen ${bank.name} hesabına geçer. Karşılığı yaklaşık ${tl(diamondValueTl(n, liveRules()))}; ödemeyi Coins Bank uygulama dışında yapar. Onaylıyor musun?`, [
       { text: 'Vazgeç', style: 'cancel' },
@@ -218,7 +220,7 @@ export default function Withdraw() {
           <Art name="finans-para-cekme" size={56} />
           <Text style={styles.dim}>Çekilebilir bakiye</Text>
           <Text style={styles.big}>💎 {diamonds.toLocaleString('tr-TR')}</Text>
-          <Text style={styles.dim}>≈ {usd(diamonds)} · Minimum {minD.toLocaleString('tr-TR')} elmas</Text>
+          <Text style={styles.dim}>≈ {usd(diamonds)} · {jeton ? saleMinText(saleMin) : `Minimum ${minD.toLocaleString('tr-TR')} elmas`}</Text>
           {limits && (
             <Text style={[styles.dim, { textAlign: 'center' }]}>
               Tek talepte en çok {fmt(limits.maxDiamonds)} elmas · Haftada (Pzt–Paz) en çok {fmt(limits.weeklyDiamonds)} elmas{Number.isFinite(weekLeft) ? ` (kalan ${fmt(weekLeft)})` : ''}
@@ -238,7 +240,7 @@ export default function Withdraw() {
           onChangeText={(t) => setAmount(t.replace(/\D/g, ''))}
           keyboardType="number-pad"
           style={styles.input}
-          placeholder={`En az ${fmt(RULES.minWithdrawDiamonds)}`}
+          placeholder={jeton ? saleMinText(saleMin) : `En az ${fmt(RULES.minWithdrawDiamonds)}`}
           placeholderTextColor={colors.textDim}
         />
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -254,7 +256,11 @@ export default function Withdraw() {
           )}
         </View>
         {jeton ? (
-          jetonOk && <Text style={styles.receive}>Coins Bank sana ödeyecek: ≈ {tl(diamondValueTl(n, liveRules()))}</Text>
+          jetonOk ? (
+            <Text style={styles.receive}>Coins Bank sana ödeyecek: ≈ {tl(diamondValueTl(n, liveRules()))}</Text>
+          ) : (
+            n > 0 && n < jetonMin && <Text style={[styles.dim, { color: colors.red }]}>{saleMinText(saleMin)} bozdurulabilir.</Text>
+          )
         ) : !enough ? (
           <Text style={styles.dim}>
             Para çekmek için en az {fmt(RULES.minWithdrawDiamonds)} çekilebilir elmas gerekli; {fmt(RULES.minWithdrawDiamonds - diamonds)} elmas daha biriktirmelisin.
@@ -335,7 +341,7 @@ export default function Withdraw() {
         {/* Payoneer without an approved link: the card above has the buttons. */}
         {!(payoneer && !payReady) && (
           <Button
-            title={busy ? 'Gönderiliyor…' : jeton ? "Coins Bank'a aktar" : 'Çekim talebi oluştur'}
+            title={busy ? 'Gönderiliyor…' : jeton ? (n > 0 && n < jetonMin ? saleMinShort(saleMin) : "Coins Bank'a aktar") : 'Çekim talebi oluştur'}
             icon={jeton ? 'swap-horizontal' : 'cash'}
             onPress={submit}
             disabled={busy || (jeton ? !jetonOk || !bank : !enough)}

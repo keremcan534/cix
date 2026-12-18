@@ -14,7 +14,7 @@
 // checks after this file (money-check.mjs) must find every coin and diamond where the ledger says. Paying out real
 // money (Para Çek paid, agency payouts, Anında bozdur) is in money-fuzz-prod.test.mjs: a server with test coins
 // refuses it.
-import { describe, test } from 'node:test';
+import { before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { assertFuzz, runFuzz, seeded } from './fuzz-run.mjs';
@@ -127,6 +127,9 @@ const LABELS = {
 };
 
 describe('Para: aynı anda rastgele işlemler', () => {
+  // Elmas bozdurma alt sınırı (Canlı ayarlar › sell_min_usd, 10 USD) off for the whole file: the sales here are of
+  // 1.000 diamonds or so and test other rules (the limit itself: sell-min.test.mjs).
+  before(() => h.setLive({ sell_min_usd: 0 }));
   test(`${OPS} işlem, 8'er 8'er aynı anda: her cevap beklenen, her işlem türü geçer, para yerinde kalır`, async () => {
     const admin = await signUp('Yönetici');
     await q("UPDATE users SET role = 'admin' WHERE id = $1", [admin.user.id]);

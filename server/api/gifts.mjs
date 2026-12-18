@@ -37,7 +37,7 @@ import { systemNotice } from './system-notices.mjs';
 import { forgetCilve } from './cilve.mjs';
 import { noteRoomGift } from './room-contrib.mjs';
 import { HttpError, auth, blockedBetween, claimRef, db, env, int, once, readJson, userId } from './core.mjs';
-import { EXCHANGE, GIFT_COUNTS, VIP_SUBS, packsSetUp } from './catalog.mjs';
+import { EXCHANGE, GIFT_COUNTS, VIP_SUBS, packsSetUp, sellMinDiamonds } from './catalog.mjs';
 import { docsNow, levelsPayload, svipLevel, vipItemNeed } from './levels.mjs';
 import { shopCatalog, shopFx } from './shop-items.mjs';
 import { roomBgCatalog } from './room-bgs.mjs';
@@ -217,7 +217,9 @@ export const giftRoutes = {
       purchases: purchaseOptions(),
       // Only while it runs by the server's clock; a purchase gets it by the store's purchase time (purchases.mjs).
       campaign: c && Date.parse(c.startsAt) <= now && now < Date.parse(c.endsAt) ? { percent: c.percent, startsAt: c.startsAt, endsAt: c.endsAt, label: c.label } : null,
-      exchange: { usdTry: s.usdTry, coinValueTl: s.coinValueTl, payoutUsdTry: s.payoutUsdTry, diamondsPerUsd: s.diamondsPerUsd, minDiamonds: EXCHANGE.minDiamonds },
+      // minDiamonds: Çevir's; sellMinDiamonds/sellMinUsd: a sale to a Jeton Noktası's (Canlı ayarlar › sell_min_usd; an
+      // older app ignores them and the server refuses under it anyway).
+      exchange: { usdTry: s.usdTry, coinValueTl: s.coinValueTl, payoutUsdTry: s.payoutUsdTry, diamondsPerUsd: s.diamondsPerUsd, minDiamonds: EXCHANGE.minDiamonds, sellMinDiamonds: sellMinDiamonds(s), sellMinUsd: s.sellMinUsd },
       // The gift and entry videos the phones download and keep (fx.mjs, and the admins' gifts'); an older app ignores it.
       // Şanslı packages' videos (lucky-art.mjs) only for an app that plays them (lucky=1), and only while Şanslı hediye is
       // on (Canlı ayarlar › Şanslı hediye).

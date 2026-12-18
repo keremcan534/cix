@@ -102,10 +102,20 @@ export function bankSaleError({ to, coins, stock, paymentRef }: { to: string | n
   return null;
 }
 
-/** A host selling unlocked diamonds to a Coins Bank: at least the exchange minimum, at most what is withdrawable. */
-export function diamondSaleError(diamonds: number, withdrawable: number, r: Rules = RULES): string | null {
+/** A Coins Bank sale's minimum: `diamonds` at least, `usd` of them in USD (0: none; Canlı ayarlar › sell_min_usd). */
+export type SaleMin = { diamonds: number; usd: number };
+/** "En az 10 USD (10.000 elmas)", or "En az 100 elmas" with no USD minimum. */
+export const saleMinText = (m: SaleMin) => (m.usd > 0 ? `En az ${tr(m.usd)} USD (${tr(m.diamonds)} elmas)` : `En az ${tr(m.diamonds)} elmas`);
+/** "En az 10 USD" for a button, or "En az 100 elmas". */
+export const saleMinShort = (m: SaleMin) => (m.usd > 0 ? `En az ${tr(m.usd)} USD` : `En az ${tr(m.diamonds)} elmas`);
+
+/**
+ * A host selling unlocked diamonds to a Coins Bank: at least the sale minimum (`min`, the server's: lib/live/catalog-live
+ * liveSellMin; owners, 18 Dec 2026: 10 USD), at most what is withdrawable.
+ */
+export function diamondSaleError(diamonds: number, withdrawable: number, r: Rules = RULES, min: SaleMin = { diamonds: r.exchangeMinDiamonds, usd: 0 }): string | null {
   if (!Number.isSafeInteger(diamonds) || diamonds <= 0) return 'Geçerli bir elmas miktarı gir.';
-  if (diamonds < r.exchangeMinDiamonds) return `En az ${tr(r.exchangeMinDiamonds)} elmas bozdurabilirsin.`;
+  if (diamonds < min.diamonds) return `${saleMinText(min)} bozdurabilirsin.`;
   if (diamonds > withdrawable) return 'Çekilebilir elmasın yetmiyor. Kilitli elmaslar süresi dolunca eklenir.';
   return null;
 }

@@ -57,7 +57,8 @@ describe("Ajans hak edişi Jeton Noktası'na", () => {
 
   test('dönem kapanmadan aktarılamaz; listede düğmenin bilgisi gelir', async () => {
     const d = ok(await owner.get(`/api/agency/payouts?id=${A.id}`));
-    assert.deepEqual([d.bankSale.on, d.bankSale.owner, d.bankSale.min], [true, true, 100]);
+    // Elmas bozdurma alt sınırı (Canlı ayarlar › sell_min_usd, 10 USD at 1.000 💎 = 1 USD).
+    assert.deepEqual([d.bankSale.on, d.bankSale.owner, d.bankSale.min, d.bankSale.minUsd], [true, true, 10_000, 10]);
     assert.equal(ok(await clerk.get(`/api/agency/payouts?id=${A.id}`)).bankSale.owner, false);
     const r = refused(await owner.post('/api/agency/payouts/bank', { id: A.id, bank: bank.id, ref: ref() }), 409, 'açık dönem');
     assert.match(r.error, /dönem kapanınca/);
@@ -65,6 +66,11 @@ describe("Ajans hak edişi Jeton Noktası'na", () => {
 
   test('yalnız sahip; Jeton Noktası olmayan hesaba ve engelliye olmaz', async () => {
     await closePeriods();
+    // 3.999 elmas, 10 USD'nin altında: aktarılmaz. Sınır 0'a inince (yalnız 100 elmas) aşağıdaki akış sınanır.
+    const under = refused(await owner.post('/api/agency/payouts/bank', { id: A.id, bank: bank.id, ref: ref() }), 409, '10 USD altı');
+    assert.equal(under.error, 'En az 10 USD (10.000 elmas) aktarılabilir');
+    await h.setLive({ sell_min_usd: 0 });
+    assert.deepEqual((({ min, minUsd }) => [min, minUsd])(ok(await owner.get(`/api/agency/payouts?id=${A.id}`)).bankSale), [100, 0]);
     refused(await clerk.post('/api/agency/payouts/bank', { id: A.id, bank: bank.id, ref: ref() }), 403, 'ödeme yetkili personel');
     refused(await stranger.post('/api/agency/payouts/bank', { id: A.id, bank: bank.id, ref: ref() }), 403, 'yabancı');
     refused(await owner.post('/api/agency/payouts/bank', { id: A.id, bank: stranger.id, ref: ref() }), 404, 'banka değil');

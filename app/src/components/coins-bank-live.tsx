@@ -19,8 +19,8 @@ import { Avatar, Button, Card, Header } from '@/components/ui';
 import { RULES } from '@/data/rules';
 import { showAlert } from '@/lib/alert';
 import { lookup as lookupNo, type DiamondSaleIn, type JetonBuyer, type JetonTransfer, type UserCard } from '@/lib/api';
-import { bankSaleError, diamondSaleError, diamondValueTl, filterBuyers, personLabel, spacedNo, transferLine, wroteAgo } from '@/lib/coins-bank';
-import { liveRules, liveUsd as usd } from '@/lib/live/catalog-live';
+import { bankSaleError, diamondSaleError, diamondValueTl, filterBuyers, personLabel, saleMinShort, saleMinText, spacedNo, transferLine, wroteAgo } from '@/lib/coins-bank';
+import { liveRules, liveSellMin, liveUsd as usd } from '@/lib/live/catalog-live';
 import { message, myServerId, rememberUser } from '@/lib/live';
 import { useLiveEarnings } from '@/lib/live/earnings';
 import { jetonNow, refreshJeton, returnDiamondSale, sellCoins, sellDiamonds, useJeton, type JetonStock } from '@/lib/live/jeton';
@@ -287,7 +287,10 @@ function DiamondSale({ banks }: { banks: UserCard[] }) {
   // Someone without diamonds has nothing to sell: the card stays out of the way.
   if (free <= 0 && locked <= 0 && !app.isHost) return null;
   const n = Number(amount) || 0;
-  const error = diamondSaleError(n, free);
+  // The server's minimum (Canlı ayarlar › sell_min_usd; owners, 18 Dec 2026: 10 USD); an older server's 100 diamonds.
+  const min = liveSellMin();
+  const error = diamondSaleError(n, free, liveRules(), min);
+  const under = n > 0 && n < min.diamonds;
   const sell = () => {
     if (busy || blockedFeature('jeton')) return;
     if (!bank) return showAlert('Coins Bank seç', 'Elmaslarını bozduracağın Coins Bank’ı seç.');
@@ -314,7 +317,7 @@ function DiamondSale({ banks }: { banks: UserCard[] }) {
     <Card style={{ gap: 8 }}>
       <SectionTitle icon="flash" title="Anında bozdur" />
       <Text style={styles.dim}>
-        Çekilebilir: {fmt(free)} 💎 (≈ {usd(free)}){locked > 0 ? ` · ${fmt(locked)} elmasın kilidi henüz açılmadı` : ''}. Coins Bank elmasının resmi değerini hemen öder; senden ücret kesilmez.
+        Çekilebilir: {fmt(free)} 💎 (≈ {usd(free)}){locked > 0 ? ` · ${fmt(locked)} elmasın kilidi henüz açılmadı` : ''}. Coins Bank elmasının resmi değerini hemen öder; senden ücret kesilmez. {saleMinText(min)} bozdurulabilir.
       </Text>
       {banks.length === 0 ? (
         <Text style={[styles.dim, { color: colors.gold }]}>Şu an aktif Coins Bank yok.</Text>
@@ -326,14 +329,14 @@ function DiamondSale({ banks }: { banks: UserCard[] }) {
         </View>
       )}
       <View style={styles.chips}>
-        {DIAMOND_PRESETS.filter((p) => p >= RULES.exchangeMinDiamonds && p <= free).map((p) => (
+        {DIAMOND_PRESETS.filter((p) => p >= min.diamonds && p <= free).map((p) => (
           <Chip key={p} label={fmt(p)} on={n === p} onPress={() => setAmount(String(p))} />
         ))}
-        {free >= RULES.exchangeMinDiamonds && <Chip label="Tümü" on={n === free} onPress={() => setAmount(String(free))} />}
+        {free >= min.diamonds && <Chip label="Tümü" on={n === free} onPress={() => setAmount(String(free))} />}
       </View>
-      <TextInput value={amount} onChangeText={(t) => setAmount(digits(t))} keyboardType="number-pad" placeholder={`En az ${fmt(RULES.exchangeMinDiamonds)} elmas`} placeholderTextColor={colors.textDim} style={styles.input} />
+      <TextInput value={amount} onChangeText={(t) => setAmount(digits(t))} keyboardType="number-pad" placeholder={saleMinText(min)} placeholderTextColor={colors.textDim} style={styles.input} />
       {n > 0 && <Text style={[styles.dim, { color: error ? colors.red : colors.green }]}>{error ?? `Coins Bank sana ödeyecek: ≈ ${tl(diamondValueTl(n, liveRules()))}`}</Text>}
-      <Button title={busy ? 'Gönderiliyor…' : "Coins Bank'a bozdur"} icon="flash-outline" onPress={sell} disabled={busy || !bank || !!error || banks.length === 0} />
+      <Button title={busy ? 'Gönderiliyor…' : under ? saleMinShort(min) : "Coins Bank'a bozdur"} icon="flash-outline" onPress={sell} disabled={busy || !bank || !!error || banks.length === 0} />
     </Card>
   );
 }

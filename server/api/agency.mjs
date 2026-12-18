@@ -28,7 +28,7 @@
 //   GET  /api/agency/notices?id=
 import { agencyMessagePerformance, periodOf } from './auto-chat.mjs';
 import { HttpError, PLAN_PER_CALL, REF, UUID, assertClean, auth, blockedBetween, clientIp, db, env, liveBan, move, readJson, text, tx } from './core.mjs';
-import { EXCHANGE, diamondValueTl } from './catalog.mjs';
+import { diamondValueTl, sellMinDiamonds, sellMinText } from './catalog.mjs';
 import { live } from './live-settings.mjs';
 import {
   AGENCY_PERMS,
@@ -1003,7 +1003,7 @@ export const agencyRoutes = {
       // fields: an older app reads neither, and shows such a payout as a paid TRY one with its note.
       // Hak edişi kendi hesabına (payouts/self, 11 Dec 2026): whether this person may. An older app reads nothing.
       selfTransfer: { on: x.s.payout_policy.self_transfer !== false, owner: a.owner_id === x.u.id, debt: Math.abs(d4(owed / 1e4)) },
-      bankSale: { on: x.s.payout_policy.bank_sale !== false, owner: a.owner_id === x.u.id, min: a.status === 'closed' ? 1 : EXCHANGE.minDiamonds, usdTry: live().payoutUsdTry, debt: Math.abs(d4(owed / 1e4)) },
+      bankSale: { on: x.s.payout_policy.bank_sale !== false, owner: a.owner_id === x.u.id, min: a.status === 'closed' ? 1 : sellMinDiamonds(live()), minUsd: a.status === 'closed' ? 0 : live().sellMinUsd, usdTry: live().payoutUsdTry, debt: Math.abs(d4(owed / 1e4)) },
       payouts: p.rows.map((r) => ({
         bank: r.bank_id ? { id: r.bank_id, name: r.bank_name } : null,
         valueTl: r.bank_id && r.pay_tl !== null ? Number(r.pay_tl) : null,
@@ -1121,8 +1121,10 @@ export const agencyRoutes = {
       const { rows, exact } = await claimWhole(c, a, closed);
       const whole = Math.floor(exact / 1e4);
       if (whole <= 0) throw new HttpError(409, 'Aktarılabilir kazanç yok (dönem kapanınca aktarılabilir olur)');
-      if (!closed && whole < EXCHANGE.minDiamonds) throw new HttpError(409, `En az ${EXCHANGE.minDiamonds.toLocaleString('tr-TR')} elmas aktarılabilir`);
+      // At least Canlı ayarlar › sell_min_usd of diamonds, as a host's sale (catalog.mjs sellMinDiamonds; owners, 18 Dec
+      // 2026); a closed agency sends what is left, any whole diamond.
       const s = live();
+      if (!closed && whole < sellMinDiamonds(s)) throw new HttpError(409, sellMinText(s, 'aktarılabilir'));
       const valueTl = diamondValueTl(whole, s.payoutUsdTry, s.diamondsPerUsd);
       // Unusual (the agency's first payout, or many times its biggest): asked for as a payout instead, which staff look at.
       const review = [...((await limitsOf(c, a.owner_id))?.review ? [{ code: 'flagged', text: 'Ajans sahibinin hesabı incelemede' }] : []), ...(await agencyReviewOf(c, a.id, usdOf(whole)))];
