@@ -47,5 +47,12 @@ export function saveRoom(room: { roomId: string; title: string; soundOff?: boole
   write.catch(() => {});
 }
 
+// "Oda sesi" as last left on this phone (lib/room-session): unlike the room above it never expires.
+const SOUND_KEY = 'similarclub:room-sound-off:v1';
+export const loadRoomSoundOff = () => AsyncStorage.getItem(SOUND_KEY).then((v) => v === '1', () => false);
+export function saveRoomSoundOff(off: boolean) {
+  (off ? AsyncStorage.setItem(SOUND_KEY, '1') : AsyncStorage.removeItem(SOUND_KEY)).catch(() => {});
+}
+
 // Read once as early as possible (module load), before any room screen can open.
 loadSavedRoom().catch(() => {});

@@ -15,8 +15,8 @@ import { MotionScope } from '@/lib/motion-scope';
 import { useOnline } from '@/lib/room-presence';
 import { askBubbleIfNeeded, bubbleSupported, onRoomOutside, showRoomOutside, useBubblePref } from '@/lib/room-bubble';
 import { bubbleCover, bubbleMic } from '@/lib/room-bubble-rules';
-import { endRoom, getSession, micSending, onAppState, onNetwork, setPersist, setRecovery, useRoomSession } from '@/lib/room-session';
-import { loadSavedRoom, saveRoom } from '@/lib/room-session-persist';
+import { endRoom, getSession, micSending, onAppState, onNetwork, restoreRoomSound, setPersist, setPersistSound, setRecovery, useRoomSession } from '@/lib/room-session';
+import { loadRoomSoundOff, loadSavedRoom, saveRoom, saveRoomSoundOff } from '@/lib/room-session-persist';
 import { ThemeScope, tonedSheet } from '@/theme';
 
 export function RoomHost() {
@@ -28,6 +28,8 @@ export function RoomHost() {
   // Restart: the room saved by the last run (if the OS ended the app while in it) is offered, never rejoined silently.
   useEffect(() => {
     setPersist(saveRoom);
+    setPersistSound(saveRoomSoundOff);
+    loadRoomSoundOff().then(restoreRoomSound);
     let cancelled = false;
     loadSavedRoom().then((saved) => {
       if (!cancelled && saved && !getSession().session) setRecovery({ roomId: saved.roomId, title: saved.title, soundOff: saved.soundOff });

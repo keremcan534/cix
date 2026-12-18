@@ -103,8 +103,16 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
   let restarting: Promise<void> = Promise.resolve();
   // "Konuşma sesi", or 0 while "Oda sesi" is off (lib/room-session): every remote voice plays at this volume, new ones too.
   let volume = 1;
-  const applyVolume = (r: Room) =>
-    r.remoteParticipants.forEach((p) => p.audioTrackPublications.forEach((pub) => (pub.track as { setVolume?: (v: number) => void } | undefined)?.setVolume?.(volume)));
+  // At 0 the voice is switched off too, not only turned down: a phone that resets its volume by itself (a new
+  // connection, back from the background) still plays nothing.
+  const playAt = (track: unknown) => {
+    const t = track as { setVolume?: (v: number) => void; mediaStreamTrack?: { enabled: boolean }; isMuted?: boolean } | undefined;
+    if (!t) return;
+    t.setVolume?.(volume);
+    const on = volume > 0 && !t.isMuted;
+    if (t.mediaStreamTrack && t.mediaStreamTrack.enabled !== on) t.mediaStreamTrack.enabled = on;
+  };
+  const applyVolume = (r: Room) => r.remoteParticipants.forEach((p) => p.audioTrackPublications.forEach((pub) => playAt(pub.track)));
   /** Only for the room still current: a late answer from a room we already left says nothing. */
   const tell = (r: Room, e: EngineEvent) => {
     if (room === r && s.roomId) cfg.onEvent?.(s.roomId, e);
@@ -388,7 +396,7 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
     });
     // A new voice starts at the volume I chose (the phone build plays it without an element).
     r.on(RoomEvent.TrackSubscribed, (track) => {
-      if (track.kind === Track.Kind.Audio) (track as { setVolume?: (v: number) => void }).setVolume?.(volume);
+      if (track.kind === Track.Kind.Audio) playAt(track);
     });
     // A voice that comes back (unmuted, or the phone's audio restarted after the background) plays at the chosen
     // volume again, not at full: owners, 18 Dec 2026 ("Oda sesi" off, back from the background, the voices were heard).
@@ -400,7 +408,7 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
     r.on(RoomEvent.TrackSubscribed, (track) => {
       if (track.kind !== Track.Kind.Audio) return;
       const el = track.attach();
-      (track as { setVolume?: (v: number) => void }).setVolume?.(volume);
+      playAt(track);
       el.style.display = 'none';
       document.body.appendChild(el);
     });
