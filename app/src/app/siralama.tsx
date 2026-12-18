@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams } from 'expo-router';
 import { router } from '@/lib/router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { FlatList, Image, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -17,6 +17,8 @@ import { makeStyles } from '@/theme';
 import { goBack } from '@/lib/nav';
 import { Photo } from '@/components/photo';
 import { boardCaption, showsPeriods } from '@/lib/leaderboard-caption';
+import { swipeStop } from '@/lib/leaderboard-swipe';
+import { SideSwipe } from '@/lib/side-swipe';
 import { agencyRankings, rankings, roomXpRankings, type AgencyRankingRow, type RankingRow, type RoomXpRow } from '@/lib/api';
 import { liveMode, rememberUser, roomOf, toLocal, toServer, useServerRooms } from '@/lib/live';
 import { useLooks } from '@/lib/live/looks';
@@ -107,6 +109,26 @@ export default function Leaderboard() {
   }, [live, board, period, attempt]);
   const unit: Unit = familyAnswer?.unit ?? info.unit;
   const mult = period === 'monthly' ? 4 : 1;
+  // The periods a board lets one pick: none for a live Odalar; Aileler with Aile rekabeti off has the week only.
+  const periodsOf = (b: Board): Period[] =>
+    !showsPeriods(live, b) ? [] : b !== 'aile' ? PERIOD_KEYS : board === 'aile' && unit === 'coin' ? ['weekly'] : FAMILY_PERIODS;
+  // A sideways swipe under the boards' row: the next period, then the next board (lib/leaderboard-swipe).
+  const [swipe] = useState(() => new SideSwipe());
+  useEffect(() =>
+    swipe.set((dir) => {
+      const to = swipeStop(boards.map((b) => ({ key: b.key, periods: periodsOf(b.key) })), board, period, dir);
+      if (!to) return;
+      setBoard(to.board);
+      if (to.period) setPeriod(to.period);
+    }),
+  );
+  // The boards' row follows the picked board (a narrow phone shows only a part of it).
+  const row = useRef<ComponentRef<typeof ScrollView>>(null);
+  const chips = useRef<Partial<Record<Board, { x: number; width: number }>>>({});
+  useEffect(() => {
+    const at = chips.current[board];
+    if (at) row.current?.scrollTo({ x: Math.max(0, at.x + at.width / 2 - width / 2), animated: true });
+  }, [board, width]);
 
   const liveRows = (): Row[] =>
     board === 'aile'
@@ -179,11 +201,11 @@ export default function Leaderboard() {
       </View>
 
       {/* The five boards in one row, as in the design (a narrow phone scrolls them). */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0 }} contentContainerStyle={styles.tabs}>
+      <ScrollView ref={row} horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0 }} contentContainerStyle={styles.tabs}>
         {boards.filter((b) => b.key !== 'aile').map((b) => {
           const on = board === b.key;
           return (
-            <Pressable key={b.key} onPress={() => setBoard(b.key)} hitSlop={{ top: 5, bottom: 5 }} style={[styles.tab, on && styles.tabActive]} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={b.label}>
+            <Pressable key={b.key} onLayout={(e) => void (chips.current[b.key] = e.nativeEvent.layout)} onPress={() => setBoard(b.key)} hitSlop={{ top: 5, bottom: 5 }} style={[styles.tab, on && styles.tabActive]} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={b.label}>
               {on && <LinearGradient colors={['#F02AAE', '#B8127F']} start={{ x: 0.3, y: 0 }} end={{ x: 0.7, y: 1 }} style={[FILL, { borderRadius: 999 }]} />}
               {b.art && <Art name={b.art} size={Math.round(tabFont + 5)} />}
               <Text style={[styles.tabText, { fontSize: tabFont }]}>{b.art ? b.label : `${b.emoji} ${b.label}`}</Text>
@@ -202,7 +224,7 @@ export default function Leaderboard() {
           .map((b) => {
             const on = board === b.key;
             return (
-              <Pressable key={b.key} onPress={() => setBoard(b.key)} hitSlop={{ top: 5, bottom: 5 }} style={[styles.tab, on && styles.tabActive]} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={b.label}>
+              <Pressable key={b.key} onLayout={(e) => void (chips.current[b.key] = e.nativeEvent.layout)} onPress={() => setBoard(b.key)} hitSlop={{ top: 5, bottom: 5 }} style={[styles.tab, on && styles.tabActive]} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={b.label}>
                 {on && <LinearGradient colors={['#F02AAE', '#B8127F']} start={{ x: 0.3, y: 0 }} end={{ x: 0.7, y: 1 }} style={[FILL, { borderRadius: 999 }]} />}
                 {b.art && <Art name={b.art} size={Math.round(tabFont + 5)} />}
                 <Text style={[styles.tabText, { fontSize: tabFont }]}>{b.label}</Text>
@@ -210,6 +232,7 @@ export default function Leaderboard() {
             );
           })}
       </ScrollView>
+      <View style={{ flex: 1 }} {...swipe.pan.panHandlers}>
       {/* A live build's Odalar board is the people in each room now: no period to pick (lib/leaderboard-caption). */}
       {/* Aileler with Aile rekabeti off is the week's list only: no month to pick. */}
       {showsPeriods(live, board) && !(board === 'aile' && unit === 'coin') && (
@@ -311,6 +334,7 @@ export default function Leaderboard() {
           );
         }}
       />
+      </View>
     </SafeAreaView>
   );
 }
