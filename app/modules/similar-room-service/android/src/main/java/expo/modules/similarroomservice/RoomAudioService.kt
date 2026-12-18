@@ -1,6 +1,7 @@
 package expo.modules.similarroomservice
 
 import android.Manifest
+import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -11,8 +12,11 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.PowerManager
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.DefaultLifecycleObserver
@@ -123,6 +127,7 @@ class RoomAudioService : Service() {
 
   override fun onDestroy() {
     if (instance === this) instance = null
+    main.removeCallbacks(endIfTaskGone)
     try {
       ProcessLifecycleOwner.get().lifecycle.removeObserver(appLife)
     } catch (e: Exception) {
@@ -138,11 +143,42 @@ class RoomAudioService : Service() {
 
   // The app swiped away from recents: the room ends with it. The process goes too, or the voices and the mic would
   // run on with no screen to stop them; the next start offers the way back into the room.
+  // Only when the app's task is really gone, a moment later: Samsung phones (One UI, seen on a Galaxy M33 with
+  // Android 16, Dec 2026) also call this when the user just goes Home, and the app then closed at once on every Home
+  // press in a room (no crash report: the process ended itself).
   override fun onTaskRemoved(rootIntent: Intent?) {
-    stopSelf()
     super.onTaskRemoved(rootIntent)
+    Log.i(TAG, "task removed")
+    main.removeCallbacks(endIfTaskGone)
+    main.postDelayed(endIfTaskGone, TASK_CHECK_MS)
+  }
+
+  private val main = Handler(Looper.getMainLooper())
+  private val endIfTaskGone = Runnable {
+    if (appTaskAlive()) {
+      Log.i(TAG, "task removed, but the app's task is still there: the room plays on")
+      return@Runnable
+    }
+    stopSelf()
     android.os.Process.killProcess(android.os.Process.myPid())
   }
+
+  /** The app still has a task (in recents or on screen). Unsure: true, so the room is never ended by mistake. */
+  private fun appTaskAlive(): Boolean =
+    try {
+      val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+      am.appTasks.any { task ->
+        try {
+          task.taskInfo
+          true
+        } catch (e: IllegalArgumentException) {
+          // This task is gone.
+          false
+        }
+      }
+    } catch (e: Exception) {
+      true
+    }
 
   // The status bar draws only the icon's shape: the transparent one expo-notifications generates, not the app icon.
   private fun smallIcon(): Int {
@@ -175,6 +211,9 @@ class RoomAudioService : Service() {
   }
 
   companion object {
+    private const val TAG = "SimilarRoomService"
+    /** How long after onTaskRemoved the app's task is looked for (a real swipe has removed it by then). */
+    private const val TASK_CHECK_MS = 700L
     const val CHANNEL = "room_audio"
     const val NOTIFICATION_ID = 4207
     const val EXTRA_TITLE = "title"
