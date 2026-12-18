@@ -181,6 +181,72 @@ describe('Elmas bozdurma iadesi', () => {
     assert.ok(EXPORTED.includes('coin_transfers'));
   });
 
+  test('Ödendi: banka kendi gelen bozdurmasını bir kez işaretler; sonra iade edilmez, listeler ve rakamlar söyler', async () => {
+    const id = await sale(seller, bank, 4000);
+    const paid = (who, transfer, note) => call('POST', '/api/jeton/diamond-sales/paid', { transfer, ...(note !== undefined && { note }) }, who.session);
+    const s0 = ok(await call('GET', '/api/jeton/diamond-sales', null, bank.session)).sales.find((x) => x.id === id);
+    assert.deepEqual([s0.paidAt, s0.paidBy, s0.payable], [null, null, true]);
+    const before = ok(await call('GET', '/api/admin/jeton/summary', null, admin.session)).banks.find((b) => b.id === bank.user.id);
+    // Another bank's sale, a plain account: no.
+    refused(await paid(other, id), 404, 'başka banka');
+    refused(await paid(stranger, id), 403, 'sıradan hesap');
+    // Two presses at once: one mark.
+    const both = await Promise.all([paid(bank, id, 'IBAN ile ödendi'), paid(bank, id, 'IBAN ile ödendi')]);
+    assert.deepEqual(both.map(([st]) => st).sort(), [200, 409]);
+    const r = both.find(([st]) => st === 200)[1];
+    assert.equal(r.sale, id);
+    assert.ok(Date.parse(r.paidAt) > Date.now() - 60_000);
+    assert.equal(refused(await paid(bank, id), 409).code, 'already_paid');
+    assert.equal(refused(await call('POST', '/api/admin/jeton/diamond-sales/paid', { transfer: id }, admin.session), 409).code, 'already_paid');
+    // Nothing moved: diamonds stay where they are.
+    const rows = await q('SELECT * FROM diamond_sale_paid WHERE transfer = $1', [id]);
+    assert.deepEqual([rows.length, rows[0].paid_by, rows[0].note], [1, bank.user.id, 'IBAN ile ödendi']);
+    // Append-only: the mark is not changed or taken away.
+    await assert.rejects(h.sql.query('UPDATE diamond_sale_paid SET note = $2 WHERE transfer = $1', [id, 'x']));
+    await assert.rejects(h.sql.query('DELETE FROM diamond_sale_paid WHERE transfer = $1', [id]));
+    const audit = await q("SELECT actor, target, detail FROM audit_events WHERE action = 'jeton.diamond_sale_paid' AND detail->>'sale' = $1", [String(id)]);
+    assert.deepEqual([audit.length, audit[0].actor, audit[0].target, audit[0].detail.by], [1, bank.user.id, seller.user.id, 'bank']);
+    assert.equal((await q("SELECT count(*)::int AS n FROM finance_log WHERE action = 'sale.diamonds_paid' AND target = $1", [`transfer:${id}`]))[0].n, 1);
+    // A paid sale is not given back, by the bank or by staff.
+    const b0 = await diamondsOf(bank);
+    assert.equal(refused(await giveBack(bank, id), 409).code, 'already_paid');
+    assert.equal(refused(await staffBack(id), 409).code, 'already_paid');
+    assert.equal(await diamondsOf(bank), b0);
+    // The lists say so: when, by whom (the bank), the note; not returnable.
+    const s1 = ok(await call('GET', '/api/jeton/diamond-sales', null, bank.session)).sales.find((x) => x.id === id);
+    assert.deepEqual([s1.paidBy.byBank, s1.paidBy.name, s1.paidBy.publicNo, s1.paidNote, s1.payable, s1.returnable], [true, 'Banka Bir', await noOf(bank), 'IBAN ile ödendi', false, false]);
+    assert.match(s1.why, /ödendi/);
+    const a1 = ok(await call('GET', '/api/admin/jeton/diamond-sales', null, admin.session)).sales.find((x) => x.id === id);
+    assert.equal(a1.paidAt, s1.paidAt);
+    // Figures: paid leaves "Elmas için ödenecek" and is counted apart.
+    const after = ok(await call('GET', '/api/admin/jeton/summary', null, admin.session)).banks.find((b) => b.id === bank.user.id);
+    assert.deepEqual([after.diamondPaid.count - before.diamondPaid.count, after.diamondPaid.diamonds - before.diamondPaid.diamonds, after.diamondPaid.tl - before.diamondPaid.tl], [1, 4000, 196]);
+    assert.deepEqual([after.diamondOwed.count - before.diamondOwed.count, after.diamondOwed.diamonds - before.diamondOwed.diamonds], [-1, -4000]);
+  });
+
+  test('Ödendi: yönetim her bankanınkini işaretler (ajans aktarımı da); iade edilmiş olan işaretlenmez', async () => {
+    const staffPaid = (transfer, note) => call('POST', '/api/admin/jeton/diamond-sales/paid', { transfer, note }, admin.session);
+    // An agency's earnings sent to a bank: paid outside the app too.
+    const A = ok(await call('POST', '/api/admin/agency/create', { name: `Ödenen ${rnd(3)}`, owner: seller.user.id }, admin.session)).agency;
+    const ag = await sale(seller, other, 1200, { agency: A.id });
+    ok(await staffPaid(ag, 'Banka dekontu geldi'));
+    const s = ok(await call('GET', '/api/jeton/diamond-sales', null, other.session)).sales.find((x) => x.id === ag);
+    assert.deepEqual([s.agency, s.paidBy.byBank, s.paidNote, s.payable], [true, false, 'Banka dekontu geldi', false]);
+    const audit = await q("SELECT detail FROM audit_events WHERE action = 'jeton.diamond_sale_paid' AND detail->>'sale' = $1", [String(ag)]);
+    assert.deepEqual([audit[0].detail.by, audit[0].detail.agency], ['staff', true]);
+    // Given back first: no mark.
+    const id = await sale(seller, bank, 800);
+    ok(await giveBack(bank, id));
+    assert.equal(refused(await staffPaid(id), 409).code, 'already_returned');
+    assert.equal(refused(await call('POST', '/api/jeton/diamond-sales/paid', { transfer: id }, bank.session), 409).code, 'already_returned');
+    assert.equal(ok(await call('GET', '/api/jeton/diamond-sales', null, bank.session)).sales.find((x) => x.id === id).payable, false);
+    // Not a staff account: no.
+    refused(await call('POST', '/api/admin/jeton/diamond-sales/paid', { transfer: id }, bank.session), 403);
+    refused(await staffPaid(0), 400);
+    refused(await staffPaid(999_999_999), 404);
+    assert.ok(PANEL_ROUTES.has('POST /api/admin/jeton/diamond-sales/paid'));
+  });
+
   test('elle iade edilmiş bozdurma (manual-refund defter satırı): göç 290 iade satırını yazar, ikinci iade olmaz', async () => {
     // As done by hand on 17 Dec 2026: the sale, then the seller's +diamonds and the bank's -diamonds ledger rows, no
     // coin_transfers row.

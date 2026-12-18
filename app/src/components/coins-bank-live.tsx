@@ -23,7 +23,7 @@ import { bankSaleError, diamondSaleError, diamondValueTl, filterBuyers, personLa
 import { liveRules, liveUsd as usd } from '@/lib/live/catalog-live';
 import { message, myServerId, rememberUser } from '@/lib/live';
 import { useLiveEarnings } from '@/lib/live/earnings';
-import { jetonNow, refreshJeton, returnDiamondSale, sellCoins, sellDiamonds, useJeton, type JetonStock } from '@/lib/live/jeton';
+import { jetonNow, markSalePaid, refreshJeton, returnDiamondSale, sellCoins, sellDiamonds, useJeton, type JetonStock } from '@/lib/live/jeton';
 import { useServerWithdrawals } from '@/lib/live/withdraw';
 import { offersCashOut } from '@/lib/withdraw-rules';
 import { blockedFeature } from '@/lib/remote-control';
@@ -381,10 +381,30 @@ function IncomingSales({ sales, returnDays }: { sales: DiamondSaleIn[]; returnDa
       ],
     );
   };
+  const pay = (s: DiamondSaleIn) => {
+    if (busy) return;
+    showAlert(
+      'Ödendi olarak işaretlensin mi?',
+      `${personLabel(s.from, 'Satıcı')} kişisine ${fmt(s.diamonds)} elmasın karşılığını${s.valueTl !== null ? ` (${tl(s.valueTl)})` : ''} ödedin mi? Ödendi işaretlenen bozdurma artık iade edilemez. Bu işlem geri alınamaz.`,
+      [
+        { text: 'Vazgeç', style: 'cancel' },
+        {
+          text: 'Ödendi',
+          onPress: () => {
+            setBusy(true);
+            markSalePaid(s.id)
+              .then(() => showAlert('Ödendi', 'Bozdurma ödendi olarak işaretlendi.'))
+              .catch((e) => showAlert('İşaretlenemedi', message(e)))
+              .finally(() => setBusy(false));
+          },
+        },
+      ],
+    );
+  };
   return (
     <Card style={{ gap: 4 }}>
       <SectionTitle icon="diamond" title="Gelen bozdurmalar" />
-      <Text style={styles.dim}>{`Sana elmas bozduranlar. Yanlış gelen bir bozdurmayı, satıcıya ödeme yapmadıysan ${returnDays} gün içinde İade et ile geri gönderebilirsin; elmaslar hesabında durmalı.`}</Text>
+      <Text style={styles.dim}>{`Sana elmas bozduranlar. Satıcıya ödemeyi yapınca Ödendi ile işaretle. Yanlış gelen bir bozdurmayı, ödeme yapmadıysan ${returnDays} gün içinde İade et ile geri gönderebilirsin; elmaslar hesabında durmalı.`}</Text>
       {sales.length === 0 ? (
         <Text style={[styles.dim, { paddingVertical: 8 }]}>Henüz sana elmas bozduran olmadı.</Text>
       ) : (
@@ -398,15 +418,29 @@ function IncomingSales({ sales, returnDays }: { sales: DiamondSaleIn[]; returnDa
                 <Text style={styles.dim} numberOfLines={2}>
                   {[s.valueTl !== null ? tl(s.valueTl) : null, dateOf(s.createdAt), s.agency ? 'Ajans hak edişi' : null, s.returned ? `İade edildi${s.returned.byBank ? '' : ' (yönetim)'}` : null].filter(Boolean).join(' · ')}
                 </Text>
+                {!!s.paidAt && (
+                  <Text style={[styles.dim, { color: colors.green }]} numberOfLines={1}>
+                    {`✓ Ödendi · ${dateOf(s.paidAt)}${s.paidBy && !s.paidBy.byBank ? ' (yönetim)' : ''}`}
+                  </Text>
+                )}
               </View>
               <Text style={[styles.amount, { color: s.returned ? colors.textDim : colors.green }]}>{`${s.returned ? '' : '+'}${fmt(s.diamonds)} 💎`}</Text>
             </View>
-            {!s.returned && s.returnable && open !== s.id && (
-              <Pressable onPress={() => (setOpen(s.id), setReason(''))} accessibilityRole="button" accessibilityLabel={`${s.from?.name ?? 'Satıcı'} bozdurmasını iade et`}>
-                <Text style={styles.link}>İade et / Reddet</Text>
-              </Pressable>
+            {open !== s.id && (s.payable || (!s.returned && !s.paidAt && s.returnable)) && (
+              <View style={{ flexDirection: 'row', gap: 16 }}>
+                {s.payable && (
+                  <Pressable onPress={() => pay(s)} disabled={busy} accessibilityRole="button" accessibilityLabel={`${s.from?.name ?? 'Satıcı'} bozdurmasını ödendi işaretle`}>
+                    <Text style={styles.link}>Ödendi</Text>
+                  </Pressable>
+                )}
+                {!s.returned && !s.paidAt && s.returnable && (
+                  <Pressable onPress={() => (setOpen(s.id), setReason(''))} accessibilityRole="button" accessibilityLabel={`${s.from?.name ?? 'Satıcı'} bozdurmasını iade et`}>
+                    <Text style={styles.link}>İade et / Reddet</Text>
+                  </Pressable>
+                )}
+              </View>
             )}
-            {!s.returned && !s.returnable && !!s.why && <Text style={styles.dim}>{s.why}</Text>}
+            {!s.returned && !s.paidAt && !s.returnable && !!s.why && <Text style={styles.dim}>{s.why}</Text>}
             {open === s.id && (
               <View style={{ gap: 8 }}>
                 <View style={styles.chips}>

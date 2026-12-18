@@ -33,6 +33,7 @@ export const NOT_EXPORTED = {
   finance_outbox: 'events for the finance panel (finance-sync.mjs: payouts, store subscription sales): the withdrawals and subscriptions themselves are in the copy',
   family_cooldowns: 'the date a rule lets someone join another family again; the families they were in are in family_members',
   audit_events: 'staff action log (who on the staff did what)',
+  diamond_sale_paid: 'a Jeton Noktası’s (or staff’s) mark that it paid a diamond sale outside the app; the sale itself is in coin_transfers',
   finance_log: 'the chained finance log (finance-log.mjs): staff decisions on settings and payouts; the person’s own requests and their state are in withdrawals',
   payout_breaker: 'the payout breaker’s history (finance-guard.mjs): who stopped or reopened payouts for everyone',
   payout_limits: 'staff security controls on an account’s cash-outs (limits, a block, a review; finance-guard.mjs), not the person’s own data: their requests are in withdrawals',
