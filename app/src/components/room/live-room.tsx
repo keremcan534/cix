@@ -16,6 +16,7 @@ import { MAX_FONT_SCALE, Text, type TextInput } from '@/components/text';
 import { ActionSheet, type SheetOption } from '@/components/ActionSheet';
 import { useReport } from '@/components/report-sheet';
 import { LineReportSheet, type LineReport } from '@/components/line-report-sheet';
+import { personLines } from '@/lib/line-report';
 import { messagePreview } from '@/components/ReactionArt';
 import { liveReport, reportsToServer } from '@/lib/live/account';
 import { useRoomMute } from '@/components/room/room-mute';
@@ -3242,8 +3243,10 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       photo: u.avatar,
       publicNo: u.publicNo,
       text,
+      photos: live,
+      // With the line: the room and the writer's last lines in it here (Şikâyet kanıtları), and any screenshots.
       send: live
-        ? (reason, note) => liveReport('user', uid, reason, note, { text, room: id, at: m.at })
+        ? (reason, note, photos) => liveReport('user', uid, reason, note, { text, room: id, at: m.at }, { photos, room: id, lines: personLines(feed.get(), uid, messagePreview) })
         : async (reason, note) => {
             createTicket('Şikâyet', `Mesaj şikâyeti: ${u.name} (${uid}) · oda ${title} (${id}) · ${reason} · "${text}"${note?.trim() ? ` · Not: ${note.trim()}` : ''}`);
           },
@@ -4069,7 +4072,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     },
     block: (uid) => app.toggleBlock(uid),
     report: (uid) =>
-      reporting.start({ type: 'user', id: uid, name: userById(uid).name, note: `Oda: ${title}` }, () => {
+      // From the person card: the room and their last lines in its chat on this phone go with it (Şikâyet kanıtları).
+      reporting.start({ type: 'user', id: uid, name: userById(uid).name, photo: userById(uid).avatar, publicNo: userById(uid).publicNo, note: `Oda: ${title}`, room: real ? id : undefined, lines: personLines(feed.get(), uid, messagePreview) }, () => {
         const no = createTicket('Şikâyet', `Kullanıcı şikâyeti: ${userById(uid).name} (${uid}) · oda ${title} (${id})`);
         showAlert('Şikâyet alındı', `Talep numaran #${no}. Durumu Destek ekranından izleyebilirsin.`);
       }),

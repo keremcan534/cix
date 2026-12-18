@@ -648,7 +648,7 @@ export const unregisterPush = (token: string) => call<{ registered: boolean }>('
 
 /** A signed address to PUT a photo or video to (with exactly `headers`); save `publicUrl` afterwards. */
 export const uploadUrl = (
-  kind: 'avatar' | 'cover' | 'moment' | 'dm' | 'album' | 'voice' | 'private' | 'notice' | 'music' | 'ticket' | 'roombg' | 'roomcover' | 'eventcover' | 'familycover' | 'familychat' | 'familyvoice' | 'dmvoice' | 'gifticon' | 'giftvideo' | 'giftsource' | 'animsrc',
+  kind: 'avatar' | 'cover' | 'moment' | 'dm' | 'album' | 'voice' | 'private' | 'notice' | 'music' | 'ticket' | 'report' | 'roombg' | 'roomcover' | 'eventcover' | 'familycover' | 'familychat' | 'familyvoice' | 'dmvoice' | 'gifticon' | 'giftvideo' | 'giftsource' | 'animsrc',
   contentType: string,
   size: number,
 ) =>

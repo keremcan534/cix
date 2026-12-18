@@ -10,7 +10,8 @@ import { googleAvailable, googleIdToken, googleSignOut } from '@/lib/google-sign
 import { applyServerUser, liveMode, liveSignIn, message, toServer } from '@/lib/live';
 import { stopPush } from '@/lib/push';
 import { retrySeconds, reusableCode, type SentCode } from '@/lib/verify-code';
-import { cleanNote, userReportBody, type ReportedLine } from '@/lib/line-report';
+import { cleanNote, evidenceOf, userReportBody, type PersonLine, type ReportedLine } from '@/lib/line-report';
+import { uploadPhoto, type PickedImage } from '@/lib/live/profile';
 import { isServerId } from '@/data/mock';
 
 /** "Google ile devam et" on the welcome screen: a live build with the client id and the native module. */
@@ -164,17 +165,31 @@ export type ReportType = 'user' | 'room' | 'moment' | 'comment' | 'family';
 export const reportsToServer = (type: ReportType, id: string) =>
   liveMode() && (type === 'user' ? id !== 'me' && !!toServer(id) : type === 'room' ? isServerId(id) : /^\d{1,18}$/.test(id));
 
+/** Evidence picked or gathered on the phone (owners, 17 Dec 2026): screenshots, and from a room its id and the person's lines. */
+export type ReportExtras = { photos?: readonly PickedImage[]; room?: string; lines?: readonly PersonLine[] };
+
+/** The screenshots put in the storage (made smaller, lib/live/profile 'report'), in order; their addresses. */
+export async function uploadReportPhotos(photos: readonly PickedImage[] = []) {
+  const out: string[] = [];
+  for (const p of photos) out.push(await uploadPhoto('report', p));
+  return out;
+}
+
 /**
  * A report for the moderators' queue (POST /api/report). The same thing reported twice counts once. `line`: a person
  * reported for something they wrote in a room's chat (owners, 16 Dec 2026), that line goes with it (lib/line-report).
+ * `extras`: screenshots (uploaded first) and, for a person reported from a room, the room and their last lines there;
+ * the server copies the last direct messages between us itself.
  */
-export async function liveReport(type: ReportType, id: string, reason: string, note?: string, line?: ReportedLine) {
+export async function liveReport(type: ReportType, id: string, reason: string, note?: string, line?: ReportedLine, extras?: ReportExtras) {
   const target = type === 'user' ? toServer(id) : id;
   if (!target) throw new Error('Bu kişiye şu an ulaşılamıyor');
+  const photos = await uploadReportPhotos(extras?.photos);
+  const evidence = { room: extras?.room, lines: extras?.lines, photos };
   if (type === 'user') {
-    await api.apiRequest('POST', '/api/report', userReportBody(target, reason, note, line));
+    await api.apiRequest('POST', '/api/report', userReportBody(target, reason, note, line, evidence));
     return;
   }
   const clean = cleanNote(note);
-  await api.apiRequest('POST', '/api/report', { type, id: target, reason, ...(clean ? { note: clean } : {}) });
+  await api.apiRequest('POST', '/api/report', { type, id: target, reason, ...(clean ? { note: clean } : {}), ...evidenceOf(type, evidence) });
 }

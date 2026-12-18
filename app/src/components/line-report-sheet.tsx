@@ -4,9 +4,13 @@
 // each, and an optional short note. The caller sends (a room line with lib/live/account liveReport, a DM with
 // lib/live/messages reportDm); the server checks the line for ads and may mute the writer, which the reporter is
 // never told: they get the same calm thank-you as every other report (components/report-sheet).
+// Şikâyet kanıtları (owners, 17 Dec 2026): the same sheet reports a person, room, Anlar post or family
+// (components/report-sheet useReport) without a quoted line. A serious reason (Dolandırıcılık, taciz, tehdit) asks
+// "Ne oldu?" before it sends (lib/line-report reportProblem), and up to 3 screenshots can go with any report.
 import Ionicons from '@expo/vector-icons/Ionicons';
+import * as ImagePicker from 'expo-image-picker';
 import { useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Image, Modal, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { KeyboardAvoid } from '@/components/keyboard-avoid';
@@ -15,7 +19,8 @@ import { Avatar, Button } from '@/components/ui';
 import { showAlert } from '@/lib/alert';
 import { sheetClosed } from '@/lib/closed-sheet';
 import { message } from '@/lib/live';
-import { LINE_REPORT_REASONS, NOTE_MAX } from '@/lib/line-report';
+import { EXPLAIN_MIN, LINE_REPORT_REASONS, NOTE_MAX, REPORT_PHOTOS_MAX, explainRequired, reportProblem } from '@/lib/line-report';
+import type { PickedImage } from '@/lib/live/profile';
 import { serverNo } from '@/lib/public-no';
 import { afterSheet } from '@/lib/sheet-gap';
 import { useSheetMax } from '@/lib/sheet-space';
@@ -23,14 +28,21 @@ import { SCRIM, makeStyles, useTheme } from '@/theme';
 
 /** What is reported and how it is sent. `send` throws on failure (the sheet stays open to try again). */
 export type LineReport = {
-  /** The writer as this phone shows them. */
+  /** The writer (or the room, post, family reported) as this phone shows them. */
   name: string;
   photo?: string;
   /** Their own 8-digit number (users.public_no); anything else (an id, nothing) shows no ID. */
   publicNo?: string | null;
-  /** The line as it was shown. */
-  text: string;
-  send: (reason: string, note?: string) => Promise<void>;
+  /** The line as it was shown; none when a person, room or post is reported as a whole. */
+  text?: string;
+  /** The sheet's title (default: Mesajı şikâyet et) and its reasons (default: a chat line's). */
+  title?: string;
+  reasons?: readonly string[];
+  /** A person (their photo shows); false for a room, post or family. */
+  person?: boolean;
+  /** Screenshots can be attached (a live build: they go to the storage). */
+  photos?: boolean;
+  send: (reason: string, note: string | undefined, photos: PickedImage[]) => Promise<void>;
   /** After the server took it (the safety log). */
   onSent?: (reason: string) => void;
   /** Offered after the thank-you, where the other report flows offer it. */
@@ -43,7 +55,7 @@ export function LineReportSheet({ report, onClose }: { report: LineReport | null
   return (
     <Modal visible={!!report} transparent animationType="slide" onRequestClose={onClose}>
       {/* Its own state per report: a second report never starts with the first one's reason or note. */}
-      {report && <Body key={`${report.name}:${report.text}`} report={report} onClose={onClose} />}
+      {report && <Body key={`${report.title ?? ''}:${report.name}:${report.text ?? ''}`} report={report} onClose={onClose} />}
     </Modal>
   );
 }
@@ -57,16 +69,29 @@ function Body({ report, onClose }: { report: LineReport; onClose: () => void }) 
   const [reason, setReason] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
+  const [photos, setPhotos] = useState<PickedImage[]>([]);
   const no = serverNo(report.publicNo);
+  const reasons = report.reasons ?? LINE_REPORT_REASONS;
+  const must = explainRequired(reason);
+  const problem = reportProblem(reason, note);
+  const short = must && note.trim().length < EXPLAIN_MIN;
+
+  const addPhoto = async () => {
+    if (busy || photos.length >= REPORT_PHOTOS_MAX) return;
+    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.8 });
+    if (res.canceled || !res.assets?.[0]) return;
+    const a = res.assets[0];
+    setPhotos((p) => [...p, { uri: a.uri, mimeType: a.mimeType, width: a.width, height: a.height }].slice(0, REPORT_PHOTOS_MAX));
+  };
 
   const close = () => {
     if (!busy) onClose();
   };
   const send = async () => {
-    if (!reason || busy) return;
+    if (!reason || problem || busy) return;
     setBusy(true);
     try {
-      await report.send(reason, note);
+      await report.send(reason, note, photos);
     } catch (e) {
       setBusy(false);
       showAlert('Şikâyet gönderilemedi', `${message(e)}\n\nBiraz sonra tekrar deneyebilirsin.`);
@@ -95,12 +120,12 @@ function Body({ report, onClose }: { report: LineReport; onClose: () => void }) 
       <Pressable style={styles.backdrop} onPress={close} accessibilityLabel="Kapat" />
       <View style={[styles.sheet, { maxHeight, paddingBottom: Math.max(24, bottom + 8) }]}>
         <Text style={styles.title} accessibilityRole="header">
-          Mesajı şikâyet et
+          {report.title ?? 'Mesajı şikâyet et'}
         </Text>
         <ScrollView style={{ flexGrow: 0 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 14, paddingBottom: 4 }}>
-          <View style={styles.card} accessible accessibilityLabel={`Şikâyet edilen mesaj. ${report.name}${no ? `, ID ${no}` : ''}: ${report.text}`}>
+          <View style={styles.card} accessible accessibilityLabel={report.text ? `Şikâyet edilen mesaj. ${report.name}${no ? `, ID ${no}` : ''}: ${report.text}` : `Şikâyet edilen: ${report.name}${no ? `, ID ${no}` : ''}`}>
             <View style={styles.who}>
-              <Avatar uri={report.photo} size={36} />
+              {report.person !== false && <Avatar uri={report.photo} size={36} />}
               <View style={{ flexShrink: 1 }}>
                 <Text style={styles.name} numberOfLines={1}>
                   {report.name}
@@ -108,17 +133,19 @@ function Body({ report, onClose }: { report: LineReport; onClose: () => void }) 
                 {no && <Text style={styles.dim}>ID {no}</Text>}
               </View>
             </View>
-            <View style={styles.quote}>
-              <Text style={styles.quoteText} numberOfLines={4}>
-                {report.text}
-              </Text>
-            </View>
+            {!!report.text && (
+              <View style={styles.quote}>
+                <Text style={styles.quoteText} numberOfLines={4}>
+                  {report.text}
+                </Text>
+              </View>
+            )}
           </View>
 
           <View style={{ gap: 8 }}>
             <Text style={styles.label}>Neden şikâyet ediyorsun?</Text>
             <View style={styles.chips} accessibilityRole="radiogroup">
-              {LINE_REPORT_REASONS.map((r) => {
+              {reasons.map((r) => {
                 const on = reason === r;
                 return (
                   <Pressable
@@ -139,20 +166,54 @@ function Body({ report, onClose }: { report: LineReport; onClose: () => void }) 
           </View>
 
           <View style={{ gap: 6 }}>
-            <Text style={styles.label}>Not (isteğe bağlı)</Text>
+            <Text style={styles.label}>{must ? 'Ne oldu? (gerekli)' : 'Ne oldu? (isteğe bağlı)'}</Text>
             <TextInput
               value={note}
               onChangeText={setNote}
-              placeholder="Ekibe eklemek istediğin kısa bir not"
+              placeholder={must ? 'Ne oldu, ne zaman? Ne istedi, ne yazdı? Ekibimiz buna bakarak karar verir.' : 'Ekibe eklemek istediğin kısa bir not'}
               placeholderTextColor={colors.textDim}
               multiline
               maxLength={NOTE_MAX}
               editable={!busy}
-              style={styles.input}
-              accessibilityLabel="Not, isteğe bağlı"
+              style={[styles.input, must && { minHeight: 88 }]}
+              accessibilityLabel={must ? `Ne oldu, gerekli, en az ${EXPLAIN_MIN} karakter` : 'Ne oldu, isteğe bağlı'}
             />
-            {note.length > NOTE_MAX - 100 && <Text style={[styles.dim, { alignSelf: 'flex-end' }]}>{`${note.length}/${NOTE_MAX}`}</Text>}
+            {short ? (
+              <Text style={styles.dim}>{`En az ${EXPLAIN_MIN} karakter yaz (${note.trim().length}/${EXPLAIN_MIN}).`}</Text>
+            ) : (
+              note.length > NOTE_MAX - 100 && <Text style={[styles.dim, { alignSelf: 'flex-end' }]}>{`${note.length}/${NOTE_MAX}`}</Text>
+            )}
           </View>
+
+          {report.photos && (
+            <View style={{ gap: 8 }}>
+              {photos.length > 0 && (
+                <View style={styles.photos}>
+                  {photos.map((p, i) => (
+                    <View key={p.uri}>
+                      <Image source={{ uri: p.uri }} style={styles.photo} accessibilityLabel={`Ekran görüntüsü ${i + 1}`} />
+                      <Pressable
+                        onPress={() => setPhotos((xs) => xs.filter((x) => x.uri !== p.uri))}
+                        disabled={busy}
+                        hitSlop={8}
+                        style={styles.photoRemove}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Ekran görüntüsü ${i + 1} kaldır`}
+                      >
+                        <Ionicons name="close" size={14} color="#fff" />
+                      </Pressable>
+                    </View>
+                  ))}
+                </View>
+              )}
+              {photos.length < REPORT_PHOTOS_MAX && (
+                <Pressable onPress={() => void addPhoto()} disabled={busy} style={styles.attach} accessibilityRole="button" accessibilityLabel={`Ekran görüntüsü ekle, ${photos.length} / ${REPORT_PHOTOS_MAX}`}>
+                  <Ionicons name="image-outline" size={18} color={colors.textDim} />
+                  <Text style={styles.dim}>{`Ekran görüntüsü ekle (isteğe bağlı · ${photos.length}/${REPORT_PHOTOS_MAX})`}</Text>
+                </Pressable>
+              )}
+            </View>
+          )}
         </ScrollView>
 
         <View style={{ gap: 4, marginTop: 12 }}>
@@ -162,7 +223,7 @@ function Body({ report, onClose }: { report: LineReport; onClose: () => void }) 
               <Text style={styles.dim}>Gönderiliyor…</Text>
             </View>
           ) : (
-            <Button title="Gönder" icon="flag-outline" onPress={() => void send()} disabled={!reason} accessibilityLabel={reason ? 'Şikâyeti gönder' : 'Şikâyeti gönder, önce bir neden seç'} />
+            <Button title="Gönder" icon="flag-outline" onPress={() => void send()} disabled={!!problem} accessibilityLabel={problem ? `Şikâyeti gönder. ${problem}` : 'Şikâyeti gönder'} />
           )}
           <Pressable style={styles.cancel} onPress={close} disabled={busy} accessibilityRole="button">
             <Text style={[styles.cancelText, { color: colors.textDim }]}>Vazgeç</Text>
@@ -189,6 +250,10 @@ const useStyles = makeStyles(({ colors, edge }) => ({
   chip: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 36, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card },
   chipText: { color: colors.text, fontSize: 14, fontWeight: '600' },
   input: { minHeight: 64, maxHeight: 120, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.cardAlt, color: colors.text, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14, textAlignVertical: 'top' },
+  photos: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  photo: { width: 72, height: 72, borderRadius: 10, backgroundColor: colors.cardAlt },
+  photoRemove: { position: 'absolute', top: 4, right: 4, width: 20, height: 20, borderRadius: 10, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center' },
+  attach: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.border },
   busy: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 48 },
   cancel: { paddingVertical: 12, alignItems: 'center', borderRadius: 14 },
   cancelText: { fontSize: 16, fontWeight: '600' },
