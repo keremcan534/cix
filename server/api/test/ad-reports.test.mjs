@@ -158,6 +158,12 @@ describe('reklam şikâyeti: uyarı ve otomatik susturma', () => {
     assert.ok(s, 'yeni kelimeyle susturuldu');
   });
 
+  test('uyarılar: panelin sorduğu ?limit=50 ile gelir, sınır dışı sayı 400', async () => {
+    const j = await ok(call('GET', '/api/admin/ad-alerts?limit=50', null, admin.session), 'limit=50');
+    assert.ok(Array.isArray(j.alerts), JSON.stringify(j).slice(0, 200));
+    for (const bad of ['0', '201', 'abc']) assert.equal((await call('GET', `/api/admin/ad-alerts?limit=${bad}`, null, admin.session))[0], 400, bad);
+  });
+
   test('uyarılar yalnız yaptırım görebilene açık', async () => {
     const [st] = await call('GET', '/api/admin/ad-alerts', null, r1.session);
     assert.equal(st, 403);

@@ -146,7 +146,8 @@ export const adReportRoutes = {
   async 'GET /api/admin/ad-alerts'(req, url) {
     const u = await auth(req);
     if (!(await permsOf(u)).has('sanction.view')) throw new HttpError(403, 'Bu işlem için yaptırım yetkin yok');
-    const n = int(url.searchParams.get('limit') ?? 50, 1, 200);
+    // From the address it is text (the panel asks ?limit=50): read as a number, or every call is a 400.
+    const n = int(Number(url.searchParams.get('limit') ?? 50), 1, 200);
     if (n === null) throw new HttpError(400, 'Geçersiz sayı');
     const rows = (await db.query(`${ALERT_SELECT} ORDER BY a.id DESC LIMIT $1`, [n])).rows;
     // How many reporters each sender's open room window has (for "1 kişi daha şikâyet ederse susturulur").
