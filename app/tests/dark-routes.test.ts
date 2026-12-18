@@ -4,6 +4,8 @@
 // /eslesme (gorsel-22 g).
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 import { isDarkRoute } from '@/components/fx/dark-routes';
 
@@ -14,6 +16,7 @@ describe('Koyu ekranlar', () => {
       assert.equal(isDarkRoute('oda/[id]', calls), true);
       assert.equal(isDarkRoute('ajans', calls), true);
       assert.equal(isDarkRoute('ajans/basvuru', calls), true);
+      assert.equal(isDarkRoute('asistan', calls), true);
     }
   });
 
@@ -22,6 +25,16 @@ describe('Koyu ekranlar', () => {
     assert.equal(isDarkRoute('arama/[id]', true), true);
     assert.equal(isDarkRoute('tanis', false), false);
     assert.equal(isDarkRoute('arama/[id]', false), false);
+  });
+
+  // tonedSheet is the fixed dark palette: on a screen that follows the light theme its white words vanish on white cards.
+  test('sabit koyu renkle çizilen her ekran koyu açılır', () => {
+    const dir = resolve(import.meta.dirname, '../src/app');
+    const screens = readdirSync(dir, { recursive: true, encoding: 'utf8' })
+      .map((f) => f.replaceAll('\\', '/'))
+      .filter((f) => f.endsWith('.tsx') && !f.endsWith('_layout.tsx') && /= tonedSheet\(/.test(readFileSync(resolve(dir, f), 'utf8')));
+    assert.ok(screens.includes('asistan.tsx'), 'taranan ekranlar');
+    for (const f of screens) assert.equal(isDarkRoute(f.replace(/\.tsx$/, '').replace(/\/index$/, ''), true), true, f);
   });
 
   test('diğer ekranlar temayı izler; benzer adlar karışmaz', () => {
