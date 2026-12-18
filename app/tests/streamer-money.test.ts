@@ -10,7 +10,8 @@ import { resolve } from 'node:path';
 
 import { DEFAULT_RULES, RULES, usd, usdText } from '@/data/rules';
 import { agencyCommissionOf, commissionLine } from '@/lib/host-center';
-import { liveRules, liveUsd, parseLiveCatalog } from '@/lib/live/catalog-live';
+import { liveRules, liveSellMin, liveUsd, parseLiveCatalog, parseSavedLiveCatalog } from '@/lib/live/catalog-live';
+import { diamondSaleError, saleMinShort, saleMinText } from '@/lib/coins-bank';
 import { rowsUsd, suggestedSell, suggestedWithdraw, withdrawLimits } from '@/lib/withdraw-form';
 
 describe('Ajans komisyonu: sunucunun oranı', () => {
@@ -106,5 +107,27 @@ describe('Kaynak: komisyon yalnız Yayıncı Merkezi ister, en az sunucunun', ()
     const gelir = src('app/gelir/index.tsx');
     assert.doesNotMatch(gelir, /en az \$\{fmt\(RULES\.minWithdrawDiamonds\)\}/);
     assert.match(gelir, /withdrawLimits\(withdrawState\.rules\)\.minDiamonds/);
+  });
+});
+
+describe('elmas bozdurma alt sınırı (Canlı ayarlar › sell_min_usd; sahipler, 18 Ara 2026: 10 USD)', () => {
+  test('sunucunun en azı okunur; vermeyen eski sunucuda eski 100 elmas', () => {
+    const c = parseLiveCatalog({ gifts: [], exchange: { diamondsPerUsd: 1_000, minDiamonds: 100, sellMinDiamonds: 10_000, sellMinUsd: 10 } });
+    assert.deepEqual(liveSellMin(c), { diamonds: 10_000, usd: 10 });
+    assert.deepEqual(liveSellMin(parseLiveCatalog({ gifts: [], exchange: { minDiamonds: 100 } })), { diamonds: RULES.exchangeMinDiamonds, usd: 0 }, 'eski sunucu');
+    assert.deepEqual(liveSellMin(parseLiveCatalog({ gifts: [], exchange: { sellMinDiamonds: -5, sellMinUsd: 10 } })), { diamonds: RULES.exchangeMinDiamonds, usd: 0 }, 'bozuk değer');
+    assert.deepEqual(liveSellMin(null), { diamonds: RULES.exchangeMinDiamonds, usd: 0 }, 'demo');
+    // Kept on the phone and read back the same.
+    const saved = parseSavedLiveCatalog(JSON.stringify({ ...c, fetchedAt: 1 }));
+    assert.deepEqual(liveSellMin(saved?.catalog), { diamonds: 10_000, usd: 10 });
+  });
+
+  test('altında: hata ve düğme yazısı "En az 10 USD"; tam sınırda geçer', () => {
+    const min = { diamonds: 10_000, usd: 10 };
+    assert.equal(diamondSaleError(9_999, 50_000, DEFAULT_RULES, min), 'En az 10 USD (10.000 elmas) bozdurabilirsin.');
+    assert.equal(diamondSaleError(10_000, 50_000, DEFAULT_RULES, min), null);
+    assert.equal(saleMinShort(min), 'En az 10 USD');
+    assert.equal(saleMinText({ diamonds: 100, usd: 0 }), 'En az 100 elmas');
+    assert.equal(suggestedSell(9_000, min.diamonds), 0, 'en azın altında: boş');
   });
 });

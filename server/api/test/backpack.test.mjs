@@ -2,7 +2,7 @@
 // a send from it costs no coins, takes the stock down once, and is a gift event like any gift (stage, Yankı, boards),
 // with the recipient's diamonds locked as free coins' are and no agency commission. Also the Jeton Noktası block
 // rules (jeton.mjs). Against a real Postgres.
-import { describe, test } from 'node:test';
+import { before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { GIFTS } from '../catalog.mjs';
@@ -56,6 +56,9 @@ async function setLive(changes) {
 }
 
 describe('Çantam', () => {
+  // Elmas bozdurma alt sınırı (Canlı ayarlar › sell_min_usd, 10 USD) off for the whole file: the sales here are of
+  // 1.000 diamonds or so and test other rules (the limit itself: sell-min.test.mjs).
+  before(() => h.setLive({ sell_min_usd: 0 }));
   test('görev ödülü çantaya bir Kalp koyar, günde bir kez; çanta ve kaynak sunucudan', async () => {
     admin = await h.account('Yönetici', 'admin');
     const a = await signUp('Görevli Aslı');

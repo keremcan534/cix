@@ -65,6 +65,7 @@ describe('defaults are today', () => {
       withdraw_weekly_diamonds: WITHDRAW.weeklyDiamonds,
       // Ödeme güvenliği (finance-guard.mjs): generous enough that nothing that passes today is refused.
       withdraw_daily_diamonds: 5_000_000,
+      sell_min_usd: 10,
       payout_daily_usd: 25_000,
       payout_review_usd: 300,
       payout_review_spike_x: 5,
@@ -524,6 +525,7 @@ describe('defaults are today', () => {
       'withdraw_max_diamonds',
       'withdraw_weekly_diamonds',
       'withdraw_daily_diamonds',
+      'sell_min_usd',
       'payout_daily_usd',
       'payout_review_usd',
       'payout_review_spike_x',

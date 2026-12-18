@@ -84,6 +84,8 @@ export type LiveCatalog = {
   payoutUsdTry?: number | null;
   /** 1 USD = ? 💎 (Canlı ayarlar › diamonds_per_usd); null: the app's own (RULES.diamondsPerUsd). */
   diamondsPerUsd?: number | null;
+  /** Elmas bozdurma alt sınırı (Canlı ayarlar › sell_min_usd; owners, 18 Dec 2026: 10 USD); missing from an older server. */
+  sellMin?: SellMin | null;
   /** The videos the server hands out (server/api/fx.mjs); null when it didn't say (an older server). */
   fx: FxVideo[] | null;
   /** The admins' gifts the server lists, in its order; [] from an older server. */
@@ -157,6 +159,19 @@ export const validCoinValue = (x: unknown): x is number => typeof x === 'number'
 export const validPayoutRate = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x) && x >= 30 && x <= 100;
 /** A diamond value the server may send: 100–100.000 diamonds per USD, whole (server/api/live-registry.mjs diamonds_per_usd). */
 export const validDiamondValue = (x: unknown): x is number => typeof x === 'number' && Number.isInteger(x) && x >= 100 && x <= 100_000;
+
+/** The fewest diamonds a host may sell to a Coins Bank at once, and that minimum in USD (0: no USD minimum). */
+export type SellMin = { diamonds: number; usd: number };
+/** The server's sale minimum (catalog `exchange.sellMinDiamonds`, `sellMinUsd`); null when missing or out of range. */
+export function sellMinOf(diamonds: unknown, usd: unknown): SellMin | null {
+  if (typeof diamonds !== 'number' || !Number.isInteger(diamonds) || diamonds < 1 || diamonds > 100_000_000) return null;
+  return { diamonds, usd: typeof usd === 'number' && Number.isFinite(usd) && usd >= 0 && usd <= 1_000_000 ? usd : 0 };
+}
+/** `{ sellMin }` when the server gave one, else nothing (an older server's catalog stays as it was). */
+const sellMinPart = (diamonds: unknown, usd: unknown) => {
+  const m = sellMinOf(diamonds, usd);
+  return m ? { sellMin: m } : {};
+};
 
 /** A list of gift ids; null when it is empty or any entry is malformed (then nothing is hidden). */
 function idList(list: unknown, idOf: (x: unknown) => unknown): string[] | null {
@@ -332,6 +347,7 @@ export function parseLiveCatalog(raw: unknown): LiveCatalog {
     coinValueTl: validCoinValue(coinValue) ? coinValue : null,
     ...(validPayoutRate(payout) ? { payoutUsdTry: payout } : {}),
     ...(validDiamondValue(perUsd) ? { diamondsPerUsd: perUsd } : {}),
+    ...sellMinPart(obj(r.exchange).sellMinDiamonds, obj(r.exchange).sellMinUsd),
     fx: parseFxList(r.fx),
     remote,
     shelf: r.giftsFormat === 2 ? shelfOf(r.gifts, app, remote) : null,
@@ -397,6 +413,7 @@ export function parseSavedLiveCatalog(raw: string | null): { catalog: LiveCatalo
       coinValueTl: validCoinValue(r.coinValueTl) ? r.coinValueTl : null,
       ...(validPayoutRate(r.payoutUsdTry) ? { payoutUsdTry: r.payoutUsdTry } : {}),
       ...(validDiamondValue(r.diamondsPerUsd) ? { diamondsPerUsd: r.diamondsPerUsd } : {}),
+      ...sellMinPart(obj(r.sellMin).diamonds, obj(r.sellMin).usd),
       fx: parseFxList(r.fx),
       remote,
       shelf,
@@ -565,6 +582,12 @@ export function liveRules(c: LiveCatalog | null = current): Rules {
     rulesMemo = { rate, value, payout, perUsd, rules: { ...RULES, usdTry: rate, coinValueTl: value, coinsBankRetailCoinsPerTl: 1000 / value, payoutUsdTry: payout, diamondsPerUsd: perUsd } };
   return rulesMemo.rules;
 }
+
+/**
+ * Elmas bozdurma alt sınırı: the server's (Canlı ayarlar › sell_min_usd at the live diamond value); an older server
+ * that sends none, or the demo, gets the old one (RULES.exchangeMinDiamonds, no USD minimum). The server checks again.
+ */
+export const liveSellMin = (c: LiveCatalog | null = current): SellMin => c?.sellMin ?? { diamonds: RULES.exchangeMinDiamonds, usd: 0 };
 
 /** Diamonds in USD ("$1.25") at the server's diamond value (Canlı ayarlar › diamonds_per_usd); the app's own in the demo. */
 export const liveUsd = (diamonds: number, c: LiveCatalog | null = current) => usd(diamonds, liveRules(c).diamondsPerUsd);

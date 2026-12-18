@@ -4,7 +4,7 @@
 // gifts, Çevir, bonds, the weekly bonus and staff corrections move the same accounts. A request answers only as its
 // label says (LABELS), every label goes through, and the money checks after this file must find every coin and
 // diamond. Beside them: a paid request never came back, each was started first and is told to the finance panel once.
-import { describe, test } from 'node:test';
+import { before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { fakeStores } from './fake-stores.mjs';
@@ -78,6 +78,9 @@ const LABELS = {
 };
 
 describe('Para: ödeme yapan sunucuda aynı anda rastgele işlemler', () => {
+  // Elmas bozdurma alt sınırı (Canlı ayarlar › sell_min_usd, 10 USD) off for the whole file: the sales here are of
+  // 1.000 diamonds or so and test other rules (the limit itself: sell-min.test.mjs).
+  before(() => h.setLive({ sell_min_usd: 0 }));
   test(`${OPS} işlem, 8'er 8'er aynı anda: çekim ve ajans ödemesi gerçekten ödenir, her cevap beklenen, para yerinde kalır`, async () => {
     const admins = await Promise.all(['Yönetici Bir', 'Yönetici İki', 'Yönetici Üç'].map((n) => h.account(n, 'admin')));
     const people = await Promise.all(Array.from({ length: 8 }, (_, i) => h.account(`Kişi ${i}`)));

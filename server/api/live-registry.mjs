@@ -874,6 +874,10 @@ const BADGE_AMOUNTS = {
 const PAY_GUARD = 'Ödeme güvenliği';
 const FINANCE_AMOUNTS = {
   withdraw_daily_diamonds: { group: 'Para çekme sınırları', field: 'withdrawDaily', label: 'Günlük en çok (çekim + bozdurma)', default: 5_000_000, bounds: { min: 10_000, max: 10_000_000, step: 10_000 }, unit: ' elmas', help: 'Bir kişinin bir günde (00:00–23:59, Türkiye saati) Para Çek talebi ve Jeton Noktası’na bozdurma ile en çok nakde çevirebileceği elmas. Reddedilen ve iptal edilen talepler sayılmaz. Hesaba özel daha düşük sınır Ödeme güvenliği › Hesap limitleri’nden verilir. Çift onay açıksa artırmak ikinci bir yöneticinin onayını ister.', text: (a, b) => `Günde en çok ${a} → ${b} elmas nakde çevrilebilir (çekim + bozdurma).` },
+  // Owners, 18 Dec 2026: "yayıncılar 10usd altında işlem yapamamalı": a host's sale to a Jeton Noktası (jeton.mjs
+  // sell-diamonds) is at least this many USD of diamonds (catalog.mjs sellMinDiamonds). Çevir and agency payouts keep
+  // EXCHANGE.minDiamonds.
+  sell_min_usd: { group: 'Para çekme sınırları', field: 'sellMinUsd', label: 'Elmas bozdurma: en az', default: 10, bounds: { min: 0, max: 1_000, step: 1 }, unit: ' USD', help: 'Bir yayıncının Jeton Noktası’na (Coins Bank) tek seferde bozdurabileceği en az elmas, USD olarak: elmas sayısı o anki elmas değeriyle hesaplanır (1 USD = 1.000 elmas iken 10 USD = 10.000 elmas). Altında bozdurma yapılamaz; uygulama düğmeyi kapatır. Çevir ve ajans hak edişi aktarımı etkilenmez. 0: yalnız 100 elmas alt sınırı kalır. Çift onay açıksa düşürmek ikinci bir yöneticinin onayını ister.', text: (a, b) => (b === '0' ? 'Elmas bozdurmada USD alt sınırı kalktı (en az 100 elmas).' : `Elmas bozdurma en az ${a} → ${b} USD.`) },
   payout_daily_usd: { group: PAY_GUARD, field: 'payoutDailyUsd', label: 'Platformun günlük ödeme tavanı', default: 25_000, bounds: { min: 100, max: 10_000_000, step: 100 }, unit: ' USD', help: 'Ekibin bir günde (Türkiye saati) ödemeye alabileceği toplam: Ödemeye başla denen çekim talepleri ve onaylanan ajans ödemeleri birlikte. Dolunca o gün yenisi ödemeye alınamaz; ertesi gün açılır. Yanlış kur ya da hatalı bakiye fark edilmeden çok para çıkmasın diye. Çift onay açıksa artırmak ikinci bir yöneticinin onayını ister.', text: (a, b) => `Günlük ödeme tavanı ${a} → ${b} USD.` },
   payout_review_usd: { group: PAY_GUARD, field: 'reviewUsd', label: 'İnceleme: en az talep', default: 300, bounds: { min: 0, max: 100_000, step: 10 }, unit: ' USD', help: 'Bu tutardan küçük çekim talepleri ani kazanç, yeni hesap ve tek kaynak işaretlerine bakılmadan geçer. Daha büyük talepte işaret varsa talep incelemeye alınır: başka bir yetkili serbest bırakmadan ödemeye alınamaz; yöneticilere bildirim gider. 0: her talep işaretlere bakılır.', text: (a, b) => `İnceleme ${a} → ${b} USD ve üstü taleplere bakar.` },
   payout_review_spike_x: { group: PAY_GUARD, field: 'reviewSpikeX', label: 'İnceleme: ani kazanç katı', default: 5, bounds: { min: 0, max: 100, step: 1 }, unit: ' kat', help: 'Son 24 saatte kazanılan elmas, önceki 30 günün günlük ortalamasının bu kadar katından fazlaysa talep incelemeye alınır (hiç geçmişi olmayan hesapta son 24 saat de yeterli sayılır). 0: bu işarete bakılmaz.', text: (a, b) => (b === '0' ? 'Ani kazanç işaretine bakılmaz.' : `Ani kazanç: günlük ortalamanın ${a} → ${b} katı.`) },
@@ -912,6 +916,7 @@ export const CRITICAL = Object.freeze({
   payout_review_usd: 'up',
   payout_review_spike_x: 'up0',
   payout_review_new_days: 'down',
+  sell_min_usd: 'down',
   payout_review_ring_pct: 'up0',
   diamond_spike_hour: 'up0',
   withdraw_two_person: 'down',
