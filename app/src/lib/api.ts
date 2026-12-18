@@ -1583,12 +1583,21 @@ export type DiamondSaleIn = {
   /** Whether I may give it back now; `why` says why not. */
   returnable: boolean;
   why: string | null;
+  /** Ödendi (Dec 2026): when I (or staff) marked that I paid the seller outside the app; an older server: undefined. */
+  paidAt?: string | null;
+  paidBy?: { name: string | null; publicNo: string | null; byBank: boolean } | null;
+  paidNote?: string | null;
+  /** Whether it may be marked paid now (not paid, not given back). */
+  payable?: boolean;
 };
 /** My Coins Bank's incoming diamond sales; `returnDays`: how long I may give one back myself. */
 export const jetonDiamondSales = () => call<{ sales: DiamondSaleIn[]; returnDays: number }>('GET', '/api/jeton/diamond-sales');
 /** İade et / Reddet: a diamond sale given back in full (the diamonds go back to the seller); once. */
 export const jetonReturnSale = (transfer: number, reason: string) =>
   call<{ transfer: number; sale: number; diamonds: number; valueTl: number | null }>('POST', '/api/jeton/diamond-sales/return', { transfer, reason });
+/** Ödendi: I paid the seller of this diamond sale outside the app; once, and it can't be given back after. */
+export const jetonSalePaid = (transfer: number, note?: string) =>
+  call<{ sale: number; paidAt: string }>('POST', '/api/jeton/diamond-sales/paid', { transfer, ...(note ? { note } : {}) });
 /** A Coins Bank's buyers: who wrote to it lately (blocks either way left out). */
 /** `lastAt`: when they last wrote (an older server: none). */
 export type JetonBuyer = UserCard & { lastAt?: string | null };

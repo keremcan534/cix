@@ -165,4 +165,85 @@ describe("Ajans hak edişi Jeton Noktası'na", () => {
     assert.match(r.error, /işlem yapamıyor/);
     assert.equal((await q('SELECT count(*)::int AS n FROM agency_payouts WHERE agency_id = $1 AND bank_id = $2', [A.id, other.id]))[0].n, 0);
   });
+  test('Reddet (18 Ara 2026): Jeton Noktası ajans hak edişini reddeder; ödeme reddedilir, kazanç ödenmemişe döner', async () => {
+    const before = ok(await owner.get(`/api/agency/payouts?id=${A.id}`)).balances;
+    const r = ok(await owner.post('/api/agency/payouts/bank', { id: A.id, bank: bank.id, ref: ref() }));
+    assert.equal(r.payout.amount, 300, '0,9 + 300 = 300,9 → 300');
+    const [t] = await q('SELECT id FROM coin_transfers WHERE agency_id = $1 ORDER BY id DESC LIMIT 1', [A.id]);
+    const sale = Number(t.id);
+    const listed = ok(await bank.get('/api/jeton/diamond-sales')).sales.find((x) => x.id === sale);
+    assert.deepEqual([listed.agency, listed.returnable, listed.payable], [true, true, true]);
+    const [b0, o0] = [await diamondsOf(bank), await diamondsOf(owner)];
+    refused(await bank.post('/api/jeton/diamond-sales/return', { transfer: sale, reason: '' }), 400, 'neden zorunlu');
+    const back = ok(await bank.post('/api/jeton/diamond-sales/return', { transfer: sale, reason: 'Ödeme bilgisi yanlış' }));
+    assert.equal(back.diamonds, 300);
+    assert.equal(await diamondsOf(bank), b0 - 300, 'elmas Jeton Noktası’ndan çıkar');
+    assert.equal(await diamondsOf(owner), o0, 'sahibin cüzdanına gitmez');
+    // The payout is rejected and its rows unpaid again: available back to what it was.
+    const [p] = await q('SELECT status, bank_id FROM agency_payouts WHERE id = $1', [r.payout.id]);
+    assert.deepEqual([p.status, p.bank_id], ['rejected', bank.id]);
+    assert.equal((await q('SELECT count(*)::int AS n FROM agency_ledger WHERE payout_id = $1', [r.payout.id]))[0].n, 0);
+    const after = ok(await owner.get(`/api/agency/payouts?id=${A.id}`)).balances;
+    assert.equal(after.available, before.available);
+    assert.equal(after.paid, before.paid);
+    const hist = await q('SELECT from_status, to_status, actor_id, note FROM agency_payout_history WHERE payout_id = $1 ORDER BY id', [r.payout.id]);
+    assert.deepEqual(hist.at(-1), { from_status: 'paid', to_status: 'rejected', actor_id: bank.id, note: 'Jeton Noktası reddetti: Ödeme bilgisi yanlış' });
+    // The agency and its owner are told, with the reason.
+    const n = await q("SELECT body FROM agency_notices WHERE agency_id = $1 AND title = 'Hak edişin Jeton Noktası tarafından reddedildi'", [A.id]);
+    assert.equal(n.length, 1);
+    assert.match(n[0].body, /Neden: Ödeme bilgisi yanlış/);
+    const sys = await q('SELECT title, body FROM team_notices WHERE target = $1 AND ref = $2', [owner.id, `bozdurma-iade:${sale}`]);
+    assert.equal(sys.length, 1);
+    assert.match(sys[0].title, /Hak edişin Jeton Noktası tarafından reddedildi/);
+    assert.match(sys[0].body, /Neden: Ödeme bilgisi yanlış/);
+    // Once: again (bank or staff) refused; nothing moves.
+    assert.equal(refused(await bank.post('/api/jeton/diamond-sales/return', { transfer: sale, reason: 'x' }), 409).code, 'already_returned');
+    assert.equal(refused(await admin.post('/api/admin/jeton/diamond-sales/return', { transfer: sale, reason: 'x' }), 409).code, 'already_returned');
+    assert.equal(await diamondsOf(bank), b0 - 300);
+
+    // The earnings go again; Kabul et (ödendi) then no Reddet, by the bank or staff.
+    const r2 = ok(await owner.post('/api/agency/payouts/bank', { id: A.id, bank: bank.id, ref: ref() }));
+    assert.equal(r2.payout.amount, 300);
+    const [t2] = await q('SELECT id FROM coin_transfers WHERE agency_id = $1 ORDER BY id DESC LIMIT 1', [A.id]);
+    ok(await bank.post('/api/jeton/diamond-sales/paid', { transfer: Number(t2.id) }));
+    assert.equal(refused(await bank.post('/api/jeton/diamond-sales/return', { transfer: Number(t2.id), reason: 'Geç kaldı' }), 409).code, 'already_paid');
+    assert.equal(refused(await admin.post('/api/admin/jeton/diamond-sales/return', { transfer: Number(t2.id), reason: 'Geç kaldı' }), 409).code, 'already_paid');
+    assert.equal((await q('SELECT status FROM agency_payouts WHERE id = $1', [r2.payout.id]))[0].status, 'paid');
+  });
+
+  test('Reddet: yönetim her zaman (7 günden eski de); Jeton Noktası 7 gün geçince ve elmas kalmayınca reddedemez', async () => {
+    ok(await admin.post('/api/admin/agency/income', { streamer: star.id, type: 'gift', diamonds: 1000, ref: ref() }));
+    await closePeriods();
+    const r = ok(await owner.post('/api/agency/payouts/bank', { id: A.id, bank: bank.id, ref: ref() }));
+    const [t] = await q('SELECT id FROM coin_transfers WHERE agency_id = $1 ORDER BY id DESC LIMIT 1', [A.id]);
+    const sale = Number(t.id);
+    // Eight days old (as written then): the bank no longer, staff yes.
+    await q('ALTER TABLE coin_transfers DISABLE TRIGGER coin_transfers_append_only');
+    await q("UPDATE coin_transfers SET created_at = now() - interval '8 days' WHERE id = $1", [sale]);
+    await q('ALTER TABLE coin_transfers ENABLE TRIGGER coin_transfers_append_only');
+    assert.match(refused(await bank.post('/api/jeton/diamond-sales/return', { transfer: sale, reason: 'Yanlış' }), 409).error, /7 günden eski/);
+    const b0 = await diamondsOf(bank);
+    ok(await admin.post('/api/admin/jeton/diamond-sales/return', { transfer: sale, reason: 'Ajans itiraz etti' }));
+    assert.equal(await diamondsOf(bank), b0 - r.payout.amount);
+    assert.equal((await q('SELECT status FROM agency_payouts WHERE id = $1', [r.payout.id]))[0].status, 'rejected');
+    assert.equal((await q("SELECT count(*)::int AS n FROM agency_notices WHERE agency_id = $1 AND title = 'Hak edişin yönetim tarafından reddedildi'", [A.id]))[0].n, 1);
+
+    // The bank turned the diamonds into coins (as Çevir takes them): no Reddet, by the bank or staff; nothing moves.
+    ok(await admin.post('/api/admin/agency/income', { streamer: star.id, type: 'gift', diamonds: 1000, ref: ref() }));
+    await closePeriods();
+    const r4 = ok(await owner.post('/api/agency/payouts/bank', { id: A.id, bank: bank.id, ref: ref() }));
+    const [t4] = await q('SELECT id FROM coin_transfers WHERE agency_id = $1 ORDER BY id DESC LIMIT 1', [A.id]);
+    const left = 10;
+    await q(
+      `WITH x AS (UPDATE users SET diamonds = $2 WHERE id = $1 RETURNING diamonds)
+       INSERT INTO ledger (user_id, currency, amount, balance, reason, ref, channel, detail) SELECT $1, 'diamond', $2 - $3::bigint, diamonds, 'Elmas çevrildi (test)', $4, 'cevir', '{}' FROM x`,
+      [bank.id, left, await diamondsOf(bank), ref()],
+    );
+    const j = refused(await bank.post('/api/jeton/diamond-sales/return', { transfer: Number(t4.id), reason: 'Yanlış' }), 409);
+    assert.equal(j.code, 'not_returnable');
+    assert.match(j.error, /elmas kalmadı/);
+    refused(await admin.post('/api/admin/jeton/diamond-sales/return', { transfer: Number(t4.id), reason: 'Yanlış' }), 409);
+    assert.equal(await diamondsOf(bank), left);
+    assert.equal((await q('SELECT status FROM agency_payouts WHERE id = $1', [r4.payout.id]))[0].status, 'paid');
+  });
 });

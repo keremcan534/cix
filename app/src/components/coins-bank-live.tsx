@@ -23,7 +23,7 @@ import { bankSaleError, diamondSaleError, diamondValueTl, filterBuyers, personLa
 import { liveRules, liveSellMin, liveUsd as usd } from '@/lib/live/catalog-live';
 import { message, myServerId, rememberUser } from '@/lib/live';
 import { useLiveEarnings } from '@/lib/live/earnings';
-import { jetonNow, refreshJeton, returnDiamondSale, sellCoins, sellDiamonds, useJeton, type JetonStock } from '@/lib/live/jeton';
+import { jetonNow, markSalePaid, refreshJeton, returnDiamondSale, sellCoins, sellDiamonds, useJeton, type JetonStock } from '@/lib/live/jeton';
 import { useServerWithdrawals } from '@/lib/live/withdraw';
 import { offersCashOut } from '@/lib/withdraw-rules';
 import { blockedFeature } from '@/lib/remote-control';
@@ -343,11 +343,15 @@ function DiamondSale({ banks }: { banks: UserCard[] }) {
 
 /** Reasons a bank picks with one tap (any other can be typed). */
 const RETURN_REASONS = ['Yanlışlıkla bozduruldu', 'Ödeme yapılmadı', 'Satıcı vazgeçti'];
+/** For an agency's earnings sent to me. */
+const AGENCY_REASONS = ['Ödeme bilgisi yanlış', 'Ödeme yapılmadı', 'Ajans vazgeçti'];
 
 /**
  * A Coins Bank's incoming diamond sales (Dec 2026): who sold (name and ID), the diamonds, their TL and the time, and
- * İade et / Reddet for one sold by mistake, while the bank hasn't paid the seller (server jeton.mjs reverseDiamondSale:
- * in full, once, within `returnDays` days, while the bank still holds the diamonds).
+ * Kabul et / Reddet (owners, 18 Dec 2026: "kabul ettiyse ödendiğini anlarız"). Kabul et: the bank paid (jeton.mjs
+ * markSalePaid; no Reddet after). Reddet: in full, once, within `returnDays` days, while the bank still holds the
+ * diamonds (reverseDiamondSale): a host's go back to them, an agency's earnings to the agency's unpaid earnings.
+ * Neither yet: Bekliyor.
  */
 function IncomingSales({ sales, returnDays }: { sales: DiamondSaleIn[]; returnDays: number }) {
   const { colors } = useTheme();
@@ -360,24 +364,52 @@ function IncomingSales({ sales, returnDays }: { sales: DiamondSaleIn[]; returnDa
   const give = (s: DiamondSaleIn) => {
     if (busy) return;
     const why = reason.trim();
-    if (!why) return showAlert('Neden yaz', 'İadenin nedenini seç ya da yaz; satıcıya da gider.');
+    if (!why) return showAlert('Neden yaz', 'Reddetme nedenini seç ya da yaz; karşı tarafa da gider.');
+    const owe = s.valueTl !== null ? ` (${tl(s.valueTl)} ödemen kalkar)` : '';
     showAlert(
-      'Bozdurma iade edilsin mi?',
-      `${personLabel(s.from, 'Satıcı')} kişisinin ${fmt(s.diamonds)} elmasını iade et? Elmaslar hemen hesabından çıkar ve ona geri yüklenir${s.valueTl !== null ? ` (${tl(s.valueTl)} ödemen kalkar)` : ''}. Ona ödeme yaptıysan iade etme. Bu işlem geri alınamaz.`,
+      s.agency ? 'Ajans hak edişi reddedilsin mi?' : 'Bozdurma reddedilsin mi?',
+      s.agency
+        ? `${personLabel(s.from, 'Ajans sahibi')} ajansının ${fmt(s.diamonds)} elmaslık hak edişini reddet? Elmaslar hemen hesabından çıkar ve ajansın ödenmemiş kazancına döner${owe}. Ödeme yaptıysan reddetme. Bu işlem geri alınamaz.`
+        : `${personLabel(s.from, 'Satıcı')} kişisinin ${fmt(s.diamonds)} elmasını reddet? Elmaslar hemen hesabından çıkar ve ona geri yüklenir${owe}. Ona ödeme yaptıysan reddetme. Bu işlem geri alınamaz.`,
       [
         { text: 'Vazgeç', style: 'cancel' },
         {
-          text: 'İade et',
+          text: 'Reddet',
           style: 'destructive',
           onPress: () => {
             setBusy(true);
             returnDiamondSale(s.id, why)
               .then(() => {
-                showAlert('İade edildi', `${fmt(s.diamonds)} elmas ${s.from?.name ?? 'satıcının'} hesabına geri yüklendi; kendisine bildirim gitti.`);
+                showAlert(
+                  'Reddedildi',
+                  s.agency
+                    ? `${fmt(s.diamonds)} elmas ajansın ödenmemiş kazancına döndü; ajans sahibine bildirim gitti.`
+                    : `${fmt(s.diamonds)} elmas ${s.from?.name ?? 'satıcının'} hesabına geri yüklendi; kendisine bildirim gitti.`,
+                );
                 setOpen(null);
                 setReason('');
               })
-              .catch((e) => showAlert('İade edilemedi', message(e)))
+              .catch((e) => showAlert('Reddedilemedi', message(e)))
+              .finally(() => setBusy(false));
+          },
+        },
+      ],
+    );
+  };
+  const pay = (s: DiamondSaleIn) => {
+    if (busy) return;
+    showAlert(
+      'Kabul edilsin mi?',
+      `${personLabel(s.from, s.agency ? 'Ajans sahibi' : 'Satıcı')} kişisine ${fmt(s.diamonds)} elmasın karşılığını${s.valueTl !== null ? ` (${tl(s.valueTl)})` : ''} ödedin mi? Kabul edilen bozdurma ödendi sayılır ve artık reddedilemez. Bu işlem geri alınamaz.`,
+      [
+        { text: 'Vazgeç', style: 'cancel' },
+        {
+          text: 'Kabul et',
+          onPress: () => {
+            setBusy(true);
+            markSalePaid(s.id)
+              .then(() => showAlert('Kabul edildi', 'Bozdurma kabul edildi, ödendi sayılıyor.'))
+              .catch((e) => showAlert('Kabul edilemedi', message(e)))
               .finally(() => setBusy(false));
           },
         },
@@ -387,7 +419,7 @@ function IncomingSales({ sales, returnDays }: { sales: DiamondSaleIn[]; returnDa
   return (
     <Card style={{ gap: 4 }}>
       <SectionTitle icon="diamond" title="Gelen bozdurmalar" />
-      <Text style={styles.dim}>{`Sana elmas bozduranlar. Yanlış gelen bir bozdurmayı, satıcıya ödeme yapmadıysan ${returnDays} gün içinde İade et ile geri gönderebilirsin; elmaslar hesabında durmalı.`}</Text>
+      <Text style={styles.dim}>{`Sana elmas bozduranlar ve ajans hak edişleri. Ödemeyi yapınca Kabul et; yanlış geleni, ödeme yapmadıysan ${returnDays} gün içinde Reddet. Reddetmek için elmaslar hesabında durmalı.`}</Text>
       {sales.length === 0 ? (
         <Text style={[styles.dim, { paddingVertical: 8 }]}>Henüz sana elmas bozduran olmadı.</Text>
       ) : (
@@ -399,31 +431,50 @@ function IncomingSales({ sales, returnDays }: { sales: DiamondSaleIn[]; returnDa
                   {personLabel(s.from, 'Silinmiş hesap')}
                 </Text>
                 <Text style={styles.dim} numberOfLines={2}>
-                  {[s.valueTl !== null ? tl(s.valueTl) : null, dateOf(s.createdAt), s.agency ? 'Ajans hak edişi' : null, s.returned ? `İade edildi${s.returned.byBank ? '' : ' (yönetim)'}` : null].filter(Boolean).join(' · ')}
+                  {[s.valueTl !== null ? tl(s.valueTl) : null, dateOf(s.createdAt), s.agency ? 'Ajans hak edişi' : null, s.returned ? `Reddedildi${s.returned.byBank ? '' : ' (yönetim)'}` : null].filter(Boolean).join(' · ')}
                 </Text>
+                {!!s.paidAt && (
+                  <Text style={[styles.dim, { color: colors.green }]} numberOfLines={1}>
+                    {`✓ Kabul edildi · Ödendi · ${dateOf(s.paidAt)}${s.paidBy && !s.paidBy.byBank ? ' (yönetim)' : ''}`}
+                  </Text>
+                )}
+                {!s.paidAt && !s.returned && s.payable !== undefined && (
+                  <Text style={[styles.dim, { color: colors.gold }]} numberOfLines={1}>
+                    Bekliyor
+                  </Text>
+                )}
               </View>
               <Text style={[styles.amount, { color: s.returned ? colors.textDim : colors.green }]}>{`${s.returned ? '' : '+'}${fmt(s.diamonds)} 💎`}</Text>
             </View>
-            {!s.returned && s.returnable && open !== s.id && (
-              <Pressable onPress={() => (setOpen(s.id), setReason(''))} accessibilityRole="button" accessibilityLabel={`${s.from?.name ?? 'Satıcı'} bozdurmasını iade et`}>
-                <Text style={styles.link}>İade et / Reddet</Text>
-              </Pressable>
+            {open !== s.id && (s.payable || (!s.returned && !s.paidAt && s.returnable)) && (
+              <View style={{ flexDirection: 'row', gap: 16 }}>
+                {s.payable && (
+                  <Pressable onPress={() => pay(s)} disabled={busy} accessibilityRole="button" accessibilityLabel={`${s.from?.name ?? 'Satıcı'} bozdurmasını kabul et`}>
+                    <Text style={styles.link}>Kabul et</Text>
+                  </Pressable>
+                )}
+                {!s.returned && !s.paidAt && s.returnable && (
+                  <Pressable onPress={() => (setOpen(s.id), setReason(''))} accessibilityRole="button" accessibilityLabel={`${s.from?.name ?? 'Satıcı'} bozdurmasını reddet`}>
+                    <Text style={[styles.link, { color: colors.red }]}>Reddet</Text>
+                  </Pressable>
+                )}
+              </View>
             )}
-            {!s.returned && !s.returnable && !!s.why && <Text style={styles.dim}>{s.why}</Text>}
+            {!s.returned && !s.paidAt && !s.returnable && !!s.why && <Text style={styles.dim}>{s.why}</Text>}
             {open === s.id && (
               <View style={{ gap: 8 }}>
                 <View style={styles.chips}>
-                  {RETURN_REASONS.map((r) => (
+                  {(s.agency ? AGENCY_REASONS : RETURN_REASONS).map((r) => (
                     <Chip key={r} label={r} on={reason === r} onPress={() => setReason(r)} />
                   ))}
                 </View>
-                <TextInput value={reason} onChangeText={setReason} maxLength={150} placeholder="İade nedeni" placeholderTextColor={colors.textDim} style={styles.input} />
+                <TextInput value={reason} onChangeText={setReason} maxLength={150} placeholder="Reddetme nedeni" placeholderTextColor={colors.textDim} style={styles.input} />
                 <View style={{ flexDirection: 'row', gap: 8 }}>
                   <View style={{ flex: 1 }}>
                     <Button title="Vazgeç" small variant="tonal" onPress={() => setOpen(null)} disabled={busy} />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Button title={busy ? 'İade ediliyor…' : 'İade et'} icon="arrow-undo" small variant="danger" onPress={() => give(s)} disabled={busy || !reason.trim()} />
+                    <Button title={busy ? 'Reddediliyor…' : 'Reddet'} icon="arrow-undo" small variant="danger" onPress={() => give(s)} disabled={busy || !reason.trim()} />
                   </View>
                 </View>
               </View>

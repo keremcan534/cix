@@ -6,6 +6,7 @@
 //   GET  /api/jeton/transfers?kinds=3                                       → { rows }   (own, sent and received; kinds=2: wholesale take-backs too; 3: diamond sale returns too)
 //   GET  /api/jeton/diamond-sales                                           (Jeton Noktası) → { sales, returnDays }
 //   POST /api/jeton/diamond-sales/return { transfer, reason }               (Jeton Noktası) → { transfer, sale, diamonds, valueTl }
+//   POST /api/jeton/diamond-sales/paid   { transfer, note? }                (Jeton Noktası) → { sale, paidAt }   (own incoming, once)
 //   GET  /api/jeton/buyers                                                  (Jeton Noktası) → { buyers }
 //   POST /api/admin/jeton/bank      { user, enabled }                       (admin) → { role }
 //   POST /api/admin/jeton/wholesale { bank, coins, paymentRef, note?, ref } (admin) → { user, replay, transfer }   (no price: stock)
@@ -15,6 +16,7 @@
 //   POST /api/admin/jeton/wholesale/reverse { transfer, reason }           (admin) → { coins, sold, priceTl, transfer }
 //   GET  /api/admin/jeton/diamond-sales?bank=&limit=                       (admin) → { sales, returnDays }
 //   POST /api/admin/jeton/diamond-sales/return { transfer, reason }         (admin) → { transfer, sale, diamonds, valueTl }
+//   POST /api/admin/jeton/diamond-sales/paid   { transfer, note? }          (admin) → { sale, paidAt }   (once)
 //   GET  /api/admin/jeton/summary?from=&to=                                 (admin) → { from, to, banks, total }
 //   GET  /api/admin/jeton/sales?from=&to=                                   (admin) → { from, to, rows }   (each sale with its TL value)
 //   POST /api/admin/purchases/refund { purchase }                           (admin) → { coins, diamonds, unrecoveredDiamonds }
@@ -40,7 +42,8 @@ import { topupNotice } from './topup-notice.mjs';
 import { diamondValueTl, sellMinDiamonds, sellMinText, wholesaleTl } from './catalog.mjs';
 import { CHANNELS, PLAY_MONEY, creditCoins, diamondState, everHadPlayMoney, spendCoins, spendDiamonds } from './wallet.mjs';
 import { live } from './live-settings.mjs';
-import { recordIncome } from './agency-lib.mjs';
+import { notice as agencyNotice, recordIncome } from './agency-lib.mjs';
+import { payoutStep } from './agency-ops.mjs';
 import { voidRefundedBonds, withdrawLoadBonds } from './bonds.mjs';
 import { tellStatus } from './bond-life.mjs';
 import { reverseGiftXp } from './relationship-xp.mjs';
@@ -192,6 +195,10 @@ const emptySums = () => ({
   wholesaleBack: { count: 0, coins: 0, tl: 0 },
   // Diamond sales given back (migration 290): the diamonds and the TL the banks no longer owe.
   diamondBack: { count: 0, diamonds: 0, tl: 0 },
+  // Of the period's diamond sales not given back (migration 297): those marked Ödendi, and those the banks still owe
+  // (Elmas için ödenecek). By the sale's own time, so paid + owed = the sales kept.
+  diamondPaid: { count: 0, diamonds: 0, tl: 0 },
+  diamondOwed: { count: 0, diamonds: 0, tl: 0 },
 });
 /** coin_transfers kind → the figure it adds to (the bank is from_user for bank_sale, admin_load, wholesale_reverse, diamond_sale_reverse). */
 const SUMMARY_KINDS = Object.freeze({
@@ -402,8 +409,10 @@ export async function refundPurchase(c, id, { actor = null, ip = '', source = 'a
 // in full, once: the same diamonds leave the bank and reach the host again, unlocked, as a diamond_sale_reverse row
 // (migration 290) with the reason. Only while the bank still holds that many diamonds it may take out (diamondState
 // withdrawable: not turned into coins with Çevir, not used) and has not paid the host. The payment is made outside
-// the app, so nothing here records it: the bank's own press says it has not paid, for SALE_RETURN_DAYS days after the
-// sale; later, and for an agency payout sent to a bank (paid at once, agency.mjs payouts/bank), only staff decide.
+// the app: the bank (or staff) accepts it, Kabul et = Ödendi (markSalePaid, migration 297; then no return). Unaccepted,
+// the bank's own Reddet says it has not paid, for SALE_RETURN_DAYS days after the sale; later, only staff. An agency's
+// earnings sent to a bank (agency.mjs payouts/bank) are rejected the same way (owners, 18 Dec 2026): the diamonds leave
+// the bank and the payout they were booked as is rejected, so the agency's earnings are unpaid again.
 // Staff (the panel's Jeton Noktası page, app.jeton) can return a host's own sale at any time, with a reason.
 /** Days a Jeton Noktası may give a diamond sale back itself (İade et / Reddet); after that, panel staff. */
 export const SALE_RETURN_DAYS = 7;
@@ -414,8 +423,14 @@ const SALE_SELECT = `SELECT t.id, t.from_user, t.to_user, t.diamonds, t.value_tl
        x.id AS back_id, x.created_at AS back_at, x.actor AS back_actor, x.note AS back_note,
        -- Given back by hand (a ledger row 'manual-refund:diamond_sale:<id>' with no return row: migration 290 adds
        -- those it finds; this keeps one made later from being given back again).
-       EXISTS (SELECT 1 FROM ledger m WHERE m.user_id = t.from_user AND m.currency = 'diamond' AND m.ref = 'manual-refund:diamond_sale:' || t.id) AS manual_back
+       EXISTS (SELECT 1 FROM ledger m WHERE m.user_id = t.from_user AND m.currency = 'diamond' AND m.ref = 'manual-refund:diamond_sale:' || t.id) AS manual_back,
+       -- Marked paid (migration 297): when, by whom (the bank itself or staff), the note.
+       p.paid_at, p.paid_by, p.note AS paid_note, pb.name AS paid_name, pb.public_no AS paid_no,
+       -- An agency's earnings sent to the bank (agency.mjs payouts/bank): its payout, and the agency's owner now.
+       ap.id AS payout_id, ap.status AS payout_status, ag.owner_id AS agency_owner, ag.name AS agency_name
   FROM coin_transfers t JOIN users b ON b.id = t.to_user LEFT JOIN users f ON f.id = t.from_user LEFT JOIN coin_transfers x ON x.reverses = t.id
+       LEFT JOIN diamond_sale_paid p ON p.transfer = t.id LEFT JOIN users pb ON pb.id = p.paid_by
+       LEFT JOIN agency_payouts ap ON t.agency_id IS NOT NULL AND ap.transfer_id = t.id LEFT JOIN agencies ag ON ag.id = t.agency_id
  WHERE t.kind = 'diamond_sale'`;
 
 /**
@@ -424,8 +439,11 @@ const SALE_SELECT = `SELECT t.id, t.from_user, t.to_user, t.diamonds, t.value_tl
  */
 function saleReturnBlock(s, { bank = false, bankDiamonds = null } = {}) {
   if (s.back_id || s.manual_back) return 'Bu bozdurma zaten iade edildi';
-  if (s.agency_id) return 'Ajans hak edişi aktarımı buradan iade edilmez: ajans ödemesi olarak kayıtlı';
-  if (!s.from_user || s.from_deleted) return 'Satıcının hesabı silinmiş; iade edilemez';
+  if (s.paid_at) return 'Bu bozdurma kabul edildi (ödendi); reddedilemez';
+  // An agency's earnings (18 Dec 2026, owners: "ajans kazancı da olsa kabul red çıksın"): the diamonds go back to the
+  // agency's unpaid earnings, not to a person, so the payout must still be the paid one this sale made.
+  if (s.agency_id && (!s.payout_id || s.payout_status !== 'paid')) return 'Bu ajans aktarımının ödeme kaydı bulunamadı; reddedilemez';
+  if (!s.agency_id && (!s.from_user || s.from_deleted)) return 'Satıcının hesabı silinmiş; iade edilemez';
   if (bank && Date.now() - new Date(s.created_at).getTime() > SALE_RETURN_DAYS * 86_400_000) return `${SALE_RETURN_DAYS} günden eski bozdurmayı yalnız yönetim iade edebilir`;
   if (bankDiamonds !== null && bankDiamonds < Number(s.diamonds)) return "Coins Bank'ta bu kadar elmas kalmadı (Çevir ile jetona çevrilmiş ya da kullanılmış); iade edilemez";
   return null;
@@ -442,7 +460,43 @@ const saleOf = (s, block) => ({
   returned: s.back_id ? { id: Number(s.back_id), at: s.back_at, byBank: s.back_actor === s.to_user, reason: s.back_note || null } : null,
   returnable: block === null,
   why: block,
+  // Ödendi (migration 297): the bank paid the seller outside the app; who marked it (name and number, the bank or staff).
+  paidAt: s.paid_at ?? null,
+  paidBy: s.paid_at ? { name: s.paid_name ?? null, publicNo: publicNoOf({ public_no: s.paid_no }), byBank: s.paid_by === s.to_user } : null,
+  paidNote: s.paid_note || null,
+  payable: !s.paid_at && !s.back_id && !s.manual_back,
 });
+
+/**
+ * Ödendi: the bank paid diamond sale `id` (a host's own, or an agency's earnings sent to it) outside the app. Once; a
+ * sale given back can't be, and a paid one can't be given back after (saleReturnBlock). `bankSelf`: the bank marks its
+ * own incoming sale; otherwise `actor` is staff (app.jeton). Returns { sale, paidAt }.
+ */
+async function markSalePaid(id, { actor, bankSelf, note, ip }) {
+  return tx(async (c) => {
+    const first = (await c.query(`${SALE_SELECT} AND t.id = $1`, [id])).rows[0];
+    if (!first || (bankSelf && first.to_user !== actor)) throw new HttpError(404, 'Bozdurma bulunamadı');
+    // The same locks as a return (both accounts, id order): a return and a mark at once can't both happen.
+    const rows = await lockUsers(c, [first.to_user, first.from_user].filter(Boolean));
+    if (bankSelf && rows.get(actor)?.role !== 'coins_bank') throw new HttpError(403, 'Yalnızca Coins Bank hesapları');
+    const s = (await c.query(`${SALE_SELECT} AND t.id = $1`, [id])).rows[0];
+    if (s.paid_at) throw Object.assign(new HttpError(409, 'Bu bozdurma zaten ödendi olarak işaretli'), { extra: { code: 'already_paid' } });
+    if (s.back_id || s.manual_back) throw Object.assign(new HttpError(409, 'İade edilen bozdurma ödendi işaretlenemez'), { extra: { code: 'already_returned' } });
+    let paidAt;
+    try {
+      paidAt = (await c.query('INSERT INTO diamond_sale_paid (transfer, paid_by, note, ip) VALUES ($1, $2, $3, $4) RETURNING paid_at', [id, actor, note || null, ip])).rows[0].paid_at;
+    } catch (e) {
+      if (e.code === '23505') throw Object.assign(new HttpError(409, 'Bu bozdurma zaten ödendi olarak işaretli'), { extra: { code: 'already_paid' } });
+      throw e;
+    }
+    const diamonds = Number(s.diamonds);
+    const valueTl = n(s.value_tl);
+    const by = bankSelf ? 'bank' : 'staff';
+    await audit(c, actor, 'jeton.diamond_sale_paid', s.from_user, { sale: id, bank: s.to_user, diamonds, valueTl, agency: !!s.agency_id, note, by }, ip);
+    await financeLog(c, { actor, action: 'sale.diamonds_paid', target: `transfer:${id}`, after: { paidAt, diamonds, valueTl }, detail: { bank: s.to_user, seller: s.from_user, agency: !!s.agency_id, note, by }, ip });
+    return { sale: id, paidAt };
+  });
+}
 
 /**
  * Gives diamond sale `id` back in full (see above). `bankSelf`: the bank pressed it (`actor` must be the sale's bank);
@@ -456,10 +510,12 @@ async function reverseDiamondSale(id, { actor, bankSelf, reason, ip }) {
     // diamond the bank spends waits for this one.
     const rows = await lockUsers(c, [first.to_user, first.from_user].filter(Boolean));
     if (bankSelf && rows.get(actor)?.role !== 'coins_bank') throw new HttpError(403, 'Yalnızca Coins Bank hesapları');
+    // An agency's earnings: its row too (after the accounts, as payouts/bank), so no payout claims them meanwhile.
+    if (first.agency_id) await c.query('SELECT 1 FROM agencies WHERE id = $1 FOR UPDATE', [first.agency_id]);
     const s = (await c.query(`${SALE_SELECT} AND t.id = $1`, [id])).rows[0];
     const before = await diamondState(c, s.to_user);
     const block = saleReturnBlock(s, { bank: bankSelf, bankDiamonds: before.withdrawable });
-    if (block) throw Object.assign(new HttpError(409, block), { extra: { code: s.back_id || s.manual_back ? 'already_returned' : 'not_returnable' } });
+    if (block) throw Object.assign(new HttpError(409, block), { extra: { code: s.back_id || s.manual_back ? 'already_returned' : s.paid_at ? 'already_paid' : 'not_returnable' } });
     const diamonds = Number(s.diamonds);
     const valueTl = n(s.value_tl);
     const key = `bozdurma-iade:${id}`;
@@ -471,36 +527,60 @@ async function reverseDiamondSale(id, { actor, bankSelf, reason, ip }) {
     const detail = { transfer: back, reverses: id, valueTl, reason };
     // Server refs (':'): no phone can take them first. Both balances reach open phones at once (live-line.mjs).
     lineWallet(c, [s.to_user, s.from_user]);
-    await spendDiamonds(c, s.to_user, diamonds, 'Elmas bozdurma iade edildi', key, s.from_user, { channel: 'bozdurma', actor, detail });
-    // The same diamonds back, unlocked (no diamond_locks row), as the sale took them.
-    await move(c, s.from_user, 'diamond', diamonds, 'Elmas bozdurma iadesi', `${key}:geri`, s.to_user, { channel: 'bozdurma', actor, detail });
+    const agency = !!s.agency_id;
+    await spendDiamonds(c, s.to_user, diamonds, agency ? 'Ajans hak edişi reddedildi' : 'Elmas bozdurma iade edildi', key, s.from_user, { channel: 'bozdurma', actor, detail });
     const by = bankSelf ? 'bank' : 'staff';
-    await audit(c, actor, 'jeton.diamond_sale_reverse', s.from_user, { sale: id, transfer: back, bank: s.to_user, diamonds, valueTl, reason, by, bankBefore: before.withdrawable }, ip);
-    await financeLog(c, { actor, action: 'sale.diamonds_reverse', target: `transfer:${id}`, before: { diamonds, valueTl }, after: { returned: back }, detail: { bank: s.to_user, seller: s.from_user, reason, by }, ip });
-    return { transfer: back, sale: id, diamonds, valueTl, seller: s.from_user, bank: s.to_user, bankName: s.bank_name };
+    if (agency) {
+      // Reddet on an agency's earnings (18 Dec 2026): the payout it was booked as is rejected, so its ledger rows are
+      // the agency's unpaid earnings again (payoutStep: payout_id cleared, history, agency audit); nobody's diamonds.
+      const who = bankSelf ? 'Jeton Noktası' : 'Yönetim';
+      await payoutStep(c, { id: s.payout_id, status: 'paid' }, 'rejected', actor, `${who} reddetti: ${reason}`, { transfer: id, bank: s.to_user, by });
+      await agencyNotice(c, s.agency_id, 'payout', `Hak edişin ${who === 'Yönetim' ? 'yönetim' : 'Jeton Noktası'} tarafından reddedildi`, `${diamonds.toLocaleString('tr-TR')} elmas ${s.bank_name ?? 'Jeton Noktası'} hesabından ajansın ödenmemiş kazancına geri döndü. Neden: ${reason}`);
+    } else {
+      // The same diamonds back, unlocked (no diamond_locks row), as the sale took them.
+      await move(c, s.from_user, 'diamond', diamonds, 'Elmas bozdurma iadesi', `${key}:geri`, s.to_user, { channel: 'bozdurma', actor, detail });
+    }
+    const ag = agency ? { agency: s.agency_id, payout: Number(s.payout_id) } : {};
+    await audit(c, actor, 'jeton.diamond_sale_reverse', s.from_user, { sale: id, transfer: back, bank: s.to_user, diamonds, valueTl, reason, by, bankBefore: before.withdrawable, ...ag }, ip);
+    await financeLog(c, { actor, action: 'sale.diamonds_reverse', target: `transfer:${id}`, before: { diamonds, valueTl }, after: { returned: back, ...(agency && { payout: 'rejected' }) }, detail: { bank: s.to_user, seller: s.from_user, reason, by, ...ag }, ip });
+    return { transfer: back, sale: id, diamonds, valueTl, seller: agency ? (s.agency_owner ?? s.from_user) : s.from_user, bank: s.to_user, bankName: s.bank_name, agency };
   });
   // The seller reads it in Mesajlar › SimilarClub Sistem, with a push; once per sale (ref). Staff's return: the bank too.
   const amount = out.diamonds.toLocaleString('tr-TR');
   const why = reason ? ` Neden: ${reason}` : '';
-  await systemNotice({
-    target: out.seller,
-    category: 'coins_bank',
-    ref: `bozdurma-iade:${id}`,
-    title: '💎 Elmasların iade edildi',
-    body: `${amount} elmas iade edildi: ${out.bankName ?? 'Coins Bank'} hesabına bozdurduğun elmaslar hesabına geri yüklendi.${why}`,
-    data: { diamonds: out.diamonds, transfer: out.transfer, sale: id },
-    link: '/cuzdan',
-  });
+  await systemNotice(
+    out.agency
+      ? {
+          // The agency's owner now (it may have changed since the transfer).
+          target: out.seller,
+          category: 'coins_bank',
+          ref: `bozdurma-iade:${id}`,
+          title: `💎 Hak edişin ${bankSelf ? 'Jeton Noktası' : 'yönetim'} tarafından reddedildi`,
+          body: `${amount} elmaslık ajans hak edişin ${out.bankName ?? 'Coins Bank'} hesabından ajansının ödenmemiş kazancına geri döndü; yeniden aktarabilir ya da ödeme isteyebilirsin.${why}`,
+          data: { diamonds: out.diamonds, transfer: out.transfer, sale: id },
+        }
+      : {
+          target: out.seller,
+          category: 'coins_bank',
+          ref: `bozdurma-iade:${id}`,
+          title: '💎 Elmasların iade edildi',
+          body: `${amount} elmas iade edildi: ${out.bankName ?? 'Coins Bank'} hesabına bozdurduğun elmaslar hesabına geri yüklendi.${why}`,
+          data: { diamonds: out.diamonds, transfer: out.transfer, sale: id },
+          link: '/cuzdan',
+        },
+  );
   if (!bankSelf)
     await systemNotice({
       target: out.bank,
       category: 'coins_bank',
       ref: `bozdurma-iade:${id}`,
       title: '💎 Bozdurma iade edildi',
-      body: `Yönetim #${id} bozdurmayı iade etti: ${amount} elmas hesabından satıcıya geri döndü.${why}`,
+      body: out.agency
+        ? `Yönetim #${id} ajans hak edişi aktarımını reddetti: ${amount} elmas hesabından ajansa geri döndü.${why}`
+        : `Yönetim #${id} bozdurmayı iade etti: ${amount} elmas hesabından satıcıya geri döndü.${why}`,
       data: { diamonds: out.diamonds, transfer: out.transfer, sale: id },
     });
-  const { seller, bank, bankName, ...rest } = out;
+  const { seller, bank, bankName, agency, ...rest } = out;
   return rest;
 }
 
@@ -685,6 +765,17 @@ export const jetonRoutes = {
     if (!id) throw new HttpError(400, 'Geçersiz bozdurma');
     const reason = text(b.reason, 1, 150, 'Neden');
     return reverseDiamondSale(id, { actor: u.id, bankSelf: true, reason, ip: clientIp(req) });
+  },
+
+  /** Ödendi: the bank paid one of its incoming diamond sales outside the app (once; no return after). */
+  async 'POST /api/jeton/diamond-sales/paid'(req) {
+    const u = await auth(req);
+    if (u.role !== 'coins_bank') throw new HttpError(403, 'Yalnızca Coins Bank hesapları');
+    const b = await readJson(req);
+    const id = int(b.transfer, 1, Number.MAX_SAFE_INTEGER);
+    if (!id) throw new HttpError(400, 'Geçersiz bozdurma');
+    const note = optional(b.note, 150, 'Not');
+    return markSalePaid(id, { actor: u.id, bankSelf: true, note, ip: clientIp(req) });
   },
 
   /** Turns an account into a Jeton Noktası (or back). Staff accounts can't be. */
@@ -1021,6 +1112,16 @@ export const jetonRoutes = {
     return reverseDiamondSale(id, { actor: a.id, bankSelf: false, reason, ip: clientIp(req) });
   },
 
+  /** Ödendi for staff: a bank paid this diamond sale outside the app (any bank's, once; no return after). */
+  async 'POST /api/admin/jeton/diamond-sales/paid'(req) {
+    const a = await admin(req);
+    const b = await readJson(req);
+    const id = int(b.transfer, 1, Number.MAX_SAFE_INTEGER);
+    if (!id) throw new HttpError(400, 'Geçersiz bozdurma');
+    const note = optional(b.note, 150, 'Not');
+    return markSalePaid(id, { actor: a.id, bankSelf: false, note, ip: clientIp(req) });
+  },
+
   /**
    * Jeton Noktası figures for a period of Turkey days (from, to: YYYY-MM-DD, both included; default this month so far):
    * per bank and in total, the coins sold to people, management's loads (with what the people paid) and their
@@ -1056,6 +1157,21 @@ export const jetonRoutes = {
     for (const x of r.rows) {
       const key = SUMMARY_KINDS[x.kind];
       if (!key || !banks.has(x.bank)) continue;
+      addTo(banks.get(x.bank), key, x);
+      addTo(total, key, x);
+    }
+    // Ödendi / ödenecek: the period's diamond sales not given back, paid or not (migration 297).
+    const owed = await db.query(
+      `SELECT t.to_user AS bank, (p.transfer IS NOT NULL) AS paid, count(*) AS n, coalesce(sum(t.diamonds), 0) AS diamonds, coalesce(sum(t.value_tl), 0) AS tl
+         FROM coin_transfers t LEFT JOIN diamond_sale_paid p ON p.transfer = t.id
+        WHERE t.kind = 'diamond_sale' AND ${IN_PERIOD.replaceAll('created_at', 't.created_at')}
+          AND NOT EXISTS (SELECT 1 FROM coin_transfers x WHERE x.reverses = t.id)
+        GROUP BY 1, 2`,
+      [from, to],
+    );
+    for (const x of owed.rows) {
+      const key = x.paid ? 'diamondPaid' : 'diamondOwed';
+      if (!banks.has(x.bank)) continue;
       addTo(banks.get(x.bank), key, x);
       addTo(total, key, x);
     }

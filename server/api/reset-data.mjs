@@ -95,6 +95,8 @@ export const WIPE_EXTRA = [
   'finance_log', 'payout_breaker', 'payout_limits', 'live_settings_proposals', 'finance_audits',
   // Ajans rol hediyeleri (253): whose bag is waiting to be squared with their roles.
   'role_gift_queue',
+  // Elmas bozdurması ödendi (297): which diamond sales the banks marked paid.
+  'diamond_sale_paid',
 ];
 
 /** Every table emptied: the data copy's (users last, by DELETE) and the extra ones. */

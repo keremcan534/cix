@@ -48,6 +48,13 @@ export async function sellDiamonds(bank: string, diamonds: number) {
   return t;
 }
 
+/** A Coins Bank marks a diamond sale paid (it paid the seller outside the app): once; no İade et after. */
+export async function markSalePaid(sale: number, note?: string) {
+  const r = await api.jetonSalePaid(sale, note?.trim() || undefined);
+  void refreshJeton();
+  return r;
+}
+
 /** A Coins Bank gives a diamond sale back (it hasn't paid the seller): the diamonds leave it and reach the seller again. */
 export async function returnDiamondSale(sale: number, reason: string) {
   const r = await api.jetonReturnSale(sale, reason.trim());
