@@ -94,12 +94,15 @@ function stopTimers() {
 let noticeSeq = 0;
 let persist: (s: { roomId: string; title: string; soundOff?: boolean } | null) => void = () => {};
 let pendingLeave: (() => void) | null = null;
-// "Oda sesi" as it was last left on this phone (owners, 19 Dec 2026: it came back on at every entry and the room was
-// heard out loud). It holds for every room and every entry until it is turned on again, across app restarts too.
-let soundOffPref = false;
-/** Turned on or off in this run: a late read of the saved choice no longer changes it. */
-let soundPicked = false;
-let persistSound: (off: boolean) => void = () => {};
+// The rooms whose "Oda sesi" was turned off on this phone (owners, 19 Dec 2026): each stays off at every entry until it
+// is turned on there again, across app restarts too. Any other room opens with its sound on. The latest is last.
+let soundOffRooms: string[] = [];
+const SOUND_OFF_KEPT = 50;
+/** Rooms turned on or off in this run: a late read of the saved choice no longer changes them. */
+const soundPicked = new Set<string>();
+/** Between two rooms the engine keeps the last room's silence, so nothing is heard on the way out. */
+let lastSoundOff = false;
+let persistSound: (rooms: string[]) => void = () => {};
 
 const emit = (patch: Partial<State>) => {
   state = { ...state, ...patch };
@@ -216,14 +219,15 @@ function start(roomId: string, info: { title: string; cover: string; via?: strin
     route: engine.stats().route,
     appState: 'active',
     audioSuspended: false,
-    // "Oda sesi" stays as it was last left, in this room or another.
-    soundOff: soundOffPref || (!soundPicked && !!info.recovered && !!info.soundOff),
+    // "Oda sesi" stays as it was last left in this room; another room's choice doesn't follow me here.
+    soundOff: soundOffRooms.includes(roomId) || (!soundPicked.has(roomId) && !!info.recovered && !!info.soundOff),
     reconnectAttempt: 0,
     everConnected: false,
     miniHidden: false,
   };
   // Came following someone from their profile: this visit's first voice token names them (lib/follow-room).
   wantVia(roomId, info.via);
+  lastSoundOff = session.soundOff;
   engine.connect(roomId);
   emit({ session, switchTo: null, recovery: null });
   persist({ roomId, title: info.title, soundOff: session.soundOff });
@@ -294,13 +298,15 @@ export function setMicWant(on: boolean) {
   patchSession({ micWant: on });
 }
 const SOUND_OFF_NOTE = 'Oda sesi kapalı. Açmak için hoparlöre dokun.';
-/** "Oda sesi" on or off (the speaker button, Efektler ve ses); remembered for the next entries. */
+/** "Oda sesi" on or off (the speaker button, Efektler ve ses); remembered for this room. */
 export function setRoomSound(on: boolean) {
   const s = state.session;
   if (!s || s.status === 'ended' || s.soundOff === !on) return;
-  soundOffPref = !on;
-  soundPicked = true;
-  persistSound(!on);
+  soundOffRooms = soundOffRooms.filter((r) => r !== s.roomId);
+  if (!on) soundOffRooms = [...soundOffRooms, s.roomId].slice(-SOUND_OFF_KEPT);
+  soundPicked.add(s.roomId);
+  lastSoundOff = !on;
+  persistSound(soundOffRooms);
   patchSession({ soundOff: !on });
   // Kept on the device too: if the phone ends the app in the background, the room comes back as it was set.
   persist({ roomId: s.roomId, title: s.title, soundOff: !on });
@@ -516,12 +522,14 @@ export function setPermission(granted: boolean) {
 // --- Restart recovery ------------------------------------------------------------------------------------
 export const setPersist = (fn: typeof persist) => (persist = fn);
 export const setPersistSound = (fn: typeof persistSound) => (persistSound = fn);
-/** The "Oda sesi" choice saved on the phone, read at startup; a room opened before the read finished follows it too. */
-export function restoreRoomSound(off: boolean) {
-  if (soundPicked || off === soundOffPref) return;
-  soundOffPref = off;
+/** The rooms saved with "Oda sesi" off, read at startup; a room opened before the read finished follows it too. */
+export function restoreRoomSound(rooms: string[]) {
+  soundOffRooms = [...rooms.filter((r) => !soundPicked.has(r) && !soundOffRooms.includes(r)), ...soundOffRooms].slice(-SOUND_OFF_KEPT);
+  // A choice made before this read was saved without the older rooms: both go to the phone now.
+  if (soundPicked.size) persistSound(soundOffRooms);
   const s = state.session;
-  if (!off || !s || s.status === 'ended' || s.soundOff) return;
+  if (!s || s.status === 'ended' || s.soundOff || !soundOffRooms.includes(s.roomId)) return;
+  lastSoundOff = true;
   patchSession({ soundOff: true });
   notify(SOUND_OFF_NOTE);
 }
@@ -562,7 +570,7 @@ export function setPlaybackVolume(v: number) {
 let played = -1;
 /** Silent during a 1v1 call and while the room sound is off; otherwise "Konuşma sesi". */
 function syncVolume() {
-  const v = callHold || (state.session ? state.session.soundOff : soundOffPref) ? 0 : volume;
+  const v = callHold || (state.session ? state.session.soundOff : lastSoundOff) ? 0 : volume;
   if (v === played) return;
   played = v;
   engine.setPlaybackVolume?.(v);
@@ -589,8 +597,9 @@ export function holdForCall(on: boolean) {
 }
 export function resetSession() {
   callHold = false;
-  soundOffPref = false;
-  soundPicked = false;
+  soundOffRooms = [];
+  soundPicked.clear();
+  lastSoundOff = false;
   persistSound = () => {};
   volume = 1;
   played = -1;
