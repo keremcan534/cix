@@ -355,6 +355,11 @@ export function onAppState(next: 'active' | 'background') {
   }
   const wasSuspended = s.audioSuspended;
   patchSession({ appState: 'active', audioSuspended: false });
+  // Back from the background the phone may play the voices at full again (Android restarts its audio): the
+  // chosen volume is given once more, 0 while "Oda sesi" is off.
+  resyncVolume();
+  // Once more a moment later: the phone may restart its audio only after the app is back on screen.
+  setTimeout(resyncVolume, 1500);
   if (wasSuspended) notify('Uygulama arka plandayken oda sesi durdu.', 'warn');
   if (!isOnline()) lostConnection();
   // Dropped for good while away: back in the app it tries again without waiting for a tap.
@@ -434,6 +439,7 @@ export function engineEvent(roomId: string, e: EngineEvent) {
       stopRetry();
       if (s.status === 'connected') return;
       patchSession({ status: 'connected', reconnectAttempt: 0 });
+      resyncVolume();
       if (s.everConnected && (s.status === 'reconnecting' || s.status === 'disconnected')) notify('Oda bağlantısı yeniden kuruldu.');
       return;
     }
@@ -537,6 +543,11 @@ function syncVolume() {
   if (v === played) return;
   played = v;
   engine.setPlaybackVolume?.(v);
+}
+/** Gives the engine the volume again even if unchanged: the phone's audio may have reset it. */
+function resyncVolume() {
+  played = -1;
+  syncVolume();
 }
 /** My camera in the room (a Video layout's camera seat): the room screen decides when; only a real engine sends it. */
 export const setRoomCamera = (on: boolean) => engine.setCamera?.(on);
