@@ -1,5 +1,5 @@
 # DeepFilterNet3 (https://github.com/Rikorose/DeepFilterNet, MIT/Apache-2.0) behind a small JNI bridge:
-# libsimilardeepfilter.so. Built by ../android/build.gradle (build-android.sh); its model ships inside the library.
+# libsimilardeepfilter.so. Built by ../android/build.gradle (build-android.sh); its model (model/) ships inside the library.
 [package]
 name = "similardeepfilter"
 version = "1.0.0"
@@ -11,12 +11,31 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 # v0.5.6, by commit: a moved tag can't change what the phones run.
-deep_filter = { git = "https://github.com/Rikorose/DeepFilterNet", rev = "978576aa8400552a4ce9730838c635aa30db5e61", default-features = false, features = ["tract", "default-model"] }
+deep_filter = { git = "https://github.com/Rikorose/DeepFilterNet", rev = "978576aa8400552a4ce9730838c635aa30db5e61", default-features = false, features = ["tract"] }
 ndarray = "0.15"
 
 [profile.release]
 opt-level = 3
-lto = "thin"
+lto = "fat"
+codegen-units = 1
 strip = true
 # Unwinding stays on: a panic in the model is caught at the bridge (src/lib.rs), never taking the app down.
 panic = "unwind"
+
+# Only the model's arithmetic needs speed; everything that merely loads it is built small.
+[profile.release.package."*"]
+opt-level = "z"
+[profile.release.package.tract-linalg]
+opt-level = 3
+[profile.release.package.tract-core]
+opt-level = "s"
+[profile.release.package.tract-data]
+opt-level = "s"
+[profile.release.package.ndarray]
+opt-level = 3
+[profile.release.package.rustfft]
+opt-level = 3
+[profile.release.package.realfft]
+opt-level = 3
+[profile.release.package.deep_filter]
+opt-level = 3

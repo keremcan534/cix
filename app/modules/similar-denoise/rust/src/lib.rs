@@ -9,6 +9,9 @@ use ndarray::{ArrayView2, ArrayViewMut2};
 
 pub const FRAME: usize = 480;
 
+/// The official DeepFilterNet3 with shortened weights (model/slim.py): 3.3 MB instead of 8.
+static MODEL: &[u8] = include_bytes!("../model/DeepFilterNet3_slim.tar.gz");
+
 pub struct Denoiser {
     df: DfTract,
     input: [f32; FRAME],
@@ -19,7 +22,7 @@ impl Denoiser {
     pub fn new() -> Option<Self> {
         // The thresholds of DeepFilterNet's own program (enhance_wav), whose output the owners listened to and chose.
         let params = RuntimeParams::default_with_ch(1).with_thresholds(-15., 35., 35.);
-        let df = DfTract::new(DfParams::default(), &params).ok()?;
+        let df = DfTract::new(DfParams::from_bytes(MODEL).ok()?, &params).ok()?;
         (df.hop_size == FRAME && df.sr == 48_000).then(|| Self { df, input: [0.; FRAME], output: [0.; FRAME] })
     }
 

@@ -60,6 +60,7 @@ def buildDeepFilter = tasks.register("buildDeepFilter", Exec) {
     return false
   }
   inputs.dir("../rust/src")
+  inputs.dir("../rust/model")
   inputs.files("../rust/Cargo.toml", "../rust/Cargo.lock", "../rust/rust-toolchain.toml", "build-deepfilter.sh")
   inputs.property("abis", reactNativeArchitectures().join(","))
   def out = layout.buildDirectory.dir("deepfilter").get().asFile
