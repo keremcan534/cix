@@ -34,8 +34,9 @@ export function RoomHost() {
     });
     return () => {
       cancelled = true;
-      // Logged out: the room is left properly (mic, connection, membership).
-      endRoom('left');
+      // Not left here: Android takes the whole screen tree down when it rebuilds the app's window while the app is in
+      // the background (Samsung, Dec 2026), and the user came back to the home screen out of the room. The session
+      // lives outside React: the next RoomHost shows it again. A sign-out leaves it (app/_layout RootStack).
     };
   }, []);
 

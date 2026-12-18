@@ -10,6 +10,7 @@ import {
   activeBans,
   answerInvite,
   deriveView,
+  dropScreen,
   enterRoom,
   exitRoom,
   forceLeaveSeat,
@@ -246,6 +247,19 @@ describe('İnceleme düzeltmeleri', () => {
     assert.equal(getRoom(R)!.seats[6], 'me', 'mikrofon korunur');
     exitRoom(R, 'me');
     assert.ok(!getRoom(R)!.members.includes('me'), 'son ekran kapanınca ayrılır');
+  });
+
+  test('Android pencereyi yeniden kurunca ekran gider ama kişi ve mikrofonu odada kalır', () => {
+    smallRoom();
+    assert.equal(enterRoom(R, 'me').ok, true);
+    takeSeat(R, 'me', 6);
+    dropScreen(R, 'me'); // the screen tree went down, the session goes on
+    assert.ok(getRoom(R)!.members.includes('me'));
+    assert.equal(getRoom(R)!.seats[6], 'me', 'mikrofon korunur');
+    assert.equal(enterRoom(R, 'me').ok, true); // the screen again
+    assert.equal(getRoom(R)!.seats[6], 'me');
+    exitRoom(R, 'me');
+    assert.ok(!getRoom(R)!.members.includes('me'), 'odadan çıkınca ayrılır: sayaç sızmaz');
   });
 
   test('patron koltuğundaki kişi mikrofonda sayılır, Balkon’da değil', () => {

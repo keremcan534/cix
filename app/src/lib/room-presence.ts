@@ -246,6 +246,16 @@ export function exitRoom(roomId: string, uid: string) {
   screens.delete(key);
   leave(roomId, uid);
 }
+/**
+ * The screen went away while I am still in the room (Android rebuilt the app's window in the background): only its
+ * count goes, the person and their mic stay, so the next screen finds them as they were (components/room/live-room).
+ */
+export function dropScreen(roomId: string, uid: string) {
+  const key = `${roomId}|${uid}`;
+  const open = screens.get(key) ?? 0;
+  if (open > 1) screens.set(key, open - 1);
+  else screens.delete(key);
+}
 function withoutUser(r: RoomLive, uid: string, note: string): RoomLive {
   const invites = r.invites.map((i) => (i.status === 'pending' && (i.toId === uid || i.fromId === uid) ? { ...i, status: 'cancelled' as const, note } : i));
   return { ...r, members: r.members.filter((m) => m !== uid), seats: r.seats.map((s) => (s === uid ? null : s)), boss: r.boss === uid ? null : r.boss, hidden: r.hidden.filter((h) => h !== uid), micMuted: r.micMuted.filter((m) => m !== uid), invites };

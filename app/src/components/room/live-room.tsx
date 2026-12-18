@@ -171,6 +171,7 @@ import {
   answerInvite,
   deriveView,
   enterRoom,
+  dropScreen,
   exitRoom,
   forceLeaveSeat,
   freeSeat,
@@ -483,7 +484,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     return { text, show };
   }, [vipLevel, svipLevel, nobleTier, myRankLook, equipped.entry, equipped.ride, app.me.avatar]);
 
-  const [unlocked, setUnlocked] = useState(!password);
+  // Already in this room (the screen mounted again after Android rebuilt the app's window): no password again.
+  const [unlocked, setUnlocked] = useState(() => !password || (getSession().session?.roomId === id && !!getSession().session?.joined));
   // Entering a room while a one-to-one call is live: join as a listener, never on a mic (lib/media).
   const [joinedInCall] = useState(() => !!getMedia().call);
   // Room stage (lib/room-modes): mode, mic layout and the shared YouTube player. Seeded once, like the presence;
@@ -1083,7 +1085,10 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       }
     }
     return () => {
-      exitRoom(id, 'me');
+      // Still in this room (the session goes on): only the screen went, Android rebuilt the app's window.
+      const s = getSession().session;
+      if (s?.roomId === id && s.status !== 'ended') dropScreen(id, 'me');
+      else exitRoom(id, 'me');
       setConnection('online');
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1128,9 +1133,11 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   // Removed from the room by its managers (the presence server dropped me): the session ends, it says why.
   const joined = !!session?.joined;
   const inRoom = live.members.includes('me');
+  // Read again here: when this screen is mounted again for a room I am in (Android rebuilt the app's window), the first
+  // drawing is from before the enter effect above put me back, which is not a removal.
   useEffect(() => {
-    if (joined && !inRoom && !offline) endRoom('kicked');
-  }, [joined, inRoom, offline]);
+    if (joined && !inRoom && !offline && !getRoom(id)?.members.includes('me')) endRoom('kicked');
+  }, [joined, inRoom, offline, id]);
   // Derived transition when a call starts or ends: I stay in the room, but the call owns mic and camera.
   const [sawCall, setSawCall] = useState(callActive);
   // Its line in the chat, written once the change is on the screen (the chat is never set while drawing).

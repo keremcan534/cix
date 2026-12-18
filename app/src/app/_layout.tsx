@@ -42,6 +42,7 @@ import { liveMode } from '@/lib/live';
 import { View } from 'react-native';
 import { LiveSync } from '@/lib/live/sync';
 import { noteTouch } from '@/lib/room-activity-core';
+import { endRoom } from '@/lib/room-session';
 import { AppProvider, useApp } from '@/store';
 import { colors } from '@/theme';
 
@@ -135,6 +136,11 @@ export default function RootLayout() {
 /** The screens' list is built again only on a sign-in or sign-out, not with every change in the store. */
 function RootStack() {
   const { loggedIn } = useApp();
+  // Signed out: the room is left properly (mic, connection, membership). Here and not in RoomHost's unmount, which
+  // also runs when Android rebuilds the app's window in the background (components/room/room-host).
+  useEffect(() => {
+    if (!loggedIn) endRoom('left');
+  }, [loggedIn]);
   return <Screens loggedIn={loggedIn} />;
 }
 
