@@ -17,6 +17,10 @@
 //        each user's `streamer`: agency | management | agency_owner | family_owner | null)
 //   POST /api/admin/users/delete { id } | { tests: true } → { deleted }
 //   POST /api/admin/users/room-level { id, level }  (1–15)  → { level, xp }   sets the owner's room level
+//   POST /api/admin/users/birth-date { id, birthDate, reason }  → { birthDate, age, before }   corrects a birth date
+//     (the app takes it once, PATCH /api/me; owners, 18 Dec 2026: streamers who entered it wrong ask support). The
+//     app's checks (social.mjs checkBirthDate), a reason of 5–300 characters, the old and new date audited
+//     ('birth_date_fix'). Not one of your own accounts; a staff account's only from higher up (sanctions.mjs staffRank).
 // The search also takes a number (public-no.mjs whoIs): someone's own (their profile's ID and their room's), a special
 // ID, or an older app's 8-digit room ID, of a room closed since too: that person is listed.
 // A staff account and your own can't be deleted here. `tests: true` deletes the accounts smoke-test.mjs makes:
@@ -25,8 +29,9 @@ import { HttpError, LIVE_SANCTION, SANCTION_SELECT, auth, db, env, int, publicNo
 import { whoIs } from './public-no.mjs';
 import { deviceHolderSql, streamerKindSql } from './streamer-rule.mjs';
 import { womanSql } from './woman-rule.mjs';
-import { applySanction, audit, liftSanction, mayLift, permsOf, staffActor } from './sanctions.mjs';
-import { eraseAccount } from './social.mjs';
+import { STAFF_RANK, applySanction, audit, liftSanction, mayLift, permsOf, staffActor, staffRank } from './sanctions.mjs';
+import { checkBirthDate, eraseAccount } from './social.mjs';
+import { isPanelActor, ownAccounts, panelDetail } from './panel.mjs';
 import { removeFiles, removeUserFiles } from './media.mjs';
 import { announceRoom } from './live.mjs';
 import { ROOM_MAX_LEVEL, liveKitName, roomCode, roomLevel } from './rooms.mjs';
@@ -285,6 +290,32 @@ export const adminRoutes = {
     });
     if (Number(before) !== xp) for (const r of (await db.query('SELECT id FROM rooms WHERE owner = $1 AND closed_at IS NULL', [id])).rows) announceRoom(liveKitName(r.id));
     return { level, xp };
+  },
+
+  async 'POST /api/admin/users/birth-date'(req) {
+    const me = await owner(req);
+    const b = await readJson(req);
+    const id = userId(b.id);
+    const birthDate = typeof b.birthDate === 'string' ? b.birthDate.trim() : b.birthDate;
+    const age = checkBirthDate(birthDate);
+    const reason = typeof b.reason === 'string' ? b.reason.trim().replace(/\s+/g, ' ') : '';
+    if (reason.length < 5 || reason.length > 300) throw new HttpError(400, 'Gerekçe 5–300 karakter olmalı');
+    if (ownAccounts(me).includes(id)) throw new HttpError(409, 'Kendi hesabının doğum tarihini düzeltemezsin; başka bir yetkili düzeltsin');
+    const before = await tx(async (c) => {
+      // As text: pg reads a date as local midnight, which toISOString can put on the day before.
+      const t = (await c.query("SELECT role, to_char(birth_date, 'YYYY-MM-DD') AS birth FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE", [id])).rows[0];
+      if (!t || isPanelActor(id)) throw new HttpError(404, 'Kullanıcı bulunamadı');
+      // A staff account: only from higher up (an app admin's from nobody here).
+      const rank = t.role === 'admin' ? STAFF_RANK.super_admin : t.role === 'moderator' ? STAFF_RANK.moderator : 0;
+      if (rank && staffRank(me) <= rank) throw new HttpError(403, 'Kendi yetki seviyende veya üstündeki birinin doğum tarihini düzeltemezsin');
+      const old = t.birth ?? null;
+      if (old === birthDate) throw new HttpError(400, 'Doğum tarihi zaten bu');
+      await c.query('UPDATE users SET birth_date = $2 WHERE id = $1', [id, birthDate]);
+      await audit(c, { actor: me.id, role: me.role, action: 'birth_date_fix', target: id, detail: { before: old, after: birthDate, reason, ...panelDetail(me) } });
+      return old;
+    });
+    // Nothing keeps a birth date: the person's next /api/me (and their profile) reads the new age.
+    return { birthDate, age, before };
   },
 
   async 'GET /api/admin/reports'(req, url) {

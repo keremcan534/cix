@@ -124,6 +124,17 @@ const REPORTS_PER_MINUTE = 10;
 const REPORTS_PER_DAY = 30;
 const MIN_AGE = 18;
 /**
+ * A birth date as the app may hold it: 'YYYY-MM-DD', at least MIN_AGE and at most 100 years old (core.mjs ageOf).
+ * PATCH /api/me and the panel's correction (admin.mjs POST /api/admin/users/birth-date) both check with it.
+ */
+export function checkBirthDate(d) {
+  if (typeof d !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(d) || Number.isNaN(Date.parse(d))) throw new HttpError(400, 'Doğum tarihi YYYY-AA-GG olmalı');
+  const age = ageOf(d);
+  if (age < MIN_AGE) throw new HttpError(403, `Uygulamayı kullanmak için ${MIN_AGE} yaşından büyük olmalısın`);
+  if (age > 100) throw new HttpError(400, 'Geçersiz doğum tarihi');
+  return age;
+}
+/**
  * Where the app refuses contact details on its own, named like the server's places ('room.chat', 'moment.post',
  * 'tayfa.announcement', 'dm.sequence' …).
  */
@@ -465,11 +476,9 @@ export const socialRoutes = {
       set.gender = b.gender;
     }
     if (b.birthDate !== undefined) {
-      if (typeof b.birthDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(b.birthDate) || Number.isNaN(Date.parse(b.birthDate))) throw new HttpError(400, 'Doğum tarihi YYYY-AA-GG olmalı');
-      const age = ageOf(b.birthDate);
-      if (age < MIN_AGE) throw new HttpError(403, `Uygulamayı kullanmak için ${MIN_AGE} yaşından büyük olmalısın`);
-      if (age > 100) throw new HttpError(400, 'Geçersiz doğum tarihi');
-      // The birth date is set once (age gates depend on it); support can correct it.
+      checkBirthDate(b.birthDate);
+      // The birth date is set once (age gates depend on it); support corrects it in the panel (admin.mjs
+      // POST /api/admin/users/birth-date).
       if (u.birth_date && new Date(u.birth_date).toISOString().slice(0, 10) !== b.birthDate) throw new HttpError(409, 'Doğum tarihi bir kez girilir; değişiklik için destekle iletişime geç');
       set.birth_date = b.birthDate;
     }

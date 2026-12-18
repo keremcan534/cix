@@ -204,6 +204,8 @@ export const PANEL_ROUTES = new Set([
   'GET /api/admin/lookup',
   'POST /api/admin/users/delete',
   'POST /api/admin/users/room-level',
+  // Doğum tarihini düzelt (admin.mjs): the app takes it once; the panel corrects it with a reason, audited.
+  'POST /api/admin/users/birth-date',
   // Profil izleri (profile-marks.mjs): a person's marks, and taking the ones showing off (an offensive one, a complaint).
   'GET /api/admin/marks',
   'POST /api/admin/marks/clear',
