@@ -248,6 +248,8 @@ export const PANEL_ROUTES = new Set([
   // Destek (support.mjs, support-ai.mjs).
   'GET /api/admin/support',
   'GET /api/admin/support/ai',
+  // Sesli mesaj taraması (dm-voice-scan.mjs): read only, the key never answered.
+  'GET /api/admin/dm-voice-scan',
   'GET /api/admin/support/ticket',
   'POST /api/admin/support/reply',
   'POST /api/admin/support/status',

@@ -1772,6 +1772,7 @@ export type OneOnOneKey =
   | 'dm_price'
   | 'dm_photo_price'
   | 'dm_voice_on'
+  | 'dm_voice_scan_on'
   | 'dm_voice_seconds'
   | 'call_voice_price'
   | 'call_video_price'

@@ -46,6 +46,9 @@
 // voice { url, ms } and the text VOICE_TEXT. It is a message like a typed one: the same block, "Bana kimler mesaj
 // gönderebilir?", mute, message price and hold, Geri al and report (the report's copy keeps the recording for staff).
 // dm_voice_on 0 refuses new ones (403, code voice_off); those sent stay. Older apps read OLD_APP_VOICE_TEXT.
+// Its words are read by the contact filter as a typed message's are (dm-voice-scan.mjs, owners 18 Dec 2026): a
+// recording that shares a number or an account is refused (400 contact_blocked, field 'voice', place 'dm.voice'); one
+// the speech-to-text service could not read in time goes through and is scanned later (voice_scan_due).
 import { HttpError, PLAN_PER_CALL, REF, auth, blockedBetween, contactError, countRefusal, db, env, int, limit, publicText, readJson, tx, userId } from './core.mjs';
 import { noteAutoReply, quickAfter, quickReplyOf, takeQuota } from './auto-chat.mjs';
 import { live } from './live-settings.mjs';
@@ -57,6 +60,7 @@ import { checkSequence, getRules, isNumberOnly } from './contact-filter.mjs';
 import { DUP_LIMIT, DUP_MESSAGE, QUALITY_MESSAGE, checkQuality, dupKey } from './message-quality.mjs';
 import { keyOf, readStored, removeFiles, storageOn, verifyUpload } from './media.mjs';
 import { voiceCheck } from './voice-intro.mjs';
+import { scanVoice, voiceRefusal, voiceScanOn } from './dm-voice-scan.mjs';
 import { pairOf, payOneOnOne, wantsMessagePush } from './one-on-one.mjs';
 import { dmRefusal, presenceOf } from './privacy.mjs';
 import { line, lineMessage } from './live-line.mjs';
@@ -359,21 +363,26 @@ export const messageRoutes = {
     const voice = quickNo || image ? null : voiceOf(b.voice, me);
     if (image && b.voice !== undefined && b.voice !== null) throw new HttpError(400, 'Fotoğraf ve sesli mesaj ayrı gönderilir');
     let voiceMs = null;
+    // Coins Bank accounts may share a phone number in private messages (owners, 11 Dec 2026): their buyers call them.
+    const coinsBank = me.role === 'coins_bank';
+    // A recording the speech-to-text service could not read as it was sent: scanned later (dm-voice-scan.mjs).
+    let scanLater = false;
+    let voiceFile = null;
     if (voice) {
       const sent = (await db.query('SELECT 1 FROM messages WHERE sender = $1 AND ref = $2', [me.id, b.ref])).rowCount > 0;
       // A retry of one already stored gets its replay below, even if the switch went off meanwhile.
       if (!sent && !live().dmVoiceOn) throw Object.assign(new HttpError(403, 'Sesli mesaj şu an kapalı'), { extra: { code: 'voice_off' } });
       if (!storageOn()) throw new HttpError(503, 'Sesli mesaj şu an gönderilemiyor');
       await verifyUpload(voice, 'dmvoice');
-      const check = voiceCheck(await readStored(keyOf(voice, me.id), VOICE_BYTES), live().dmVoiceSeconds * 1000);
+      const file = await readStored(keyOf(voice, me.id), VOICE_BYTES);
+      const check = voiceCheck(file, live().dmVoiceSeconds * 1000);
       if (!check.ok) {
         if (!sent) removeFiles([voice], me.id);
         throw new HttpError(400, check.why);
       }
       voiceMs = check.ms;
+      if (!sent) voiceFile = file;
     }
-    // Coins Bank accounts may share a phone number in private messages (owners, 11 Dec 2026): their buyers call them.
-    const coinsBank = me.role === 'coins_bank';
     const paidPhoto = b.paid === true;
     if (paidPhoto && !image) throw new HttpError(400, 'Ücretli gönderim yalnız fotoğrafla olur');
     const replyTo = b.replyTo === undefined || b.replyTo === null ? null : int(b.replyTo, 1, Number.MAX_SAFE_INTEGER);
@@ -431,12 +440,22 @@ export const messageRoutes = {
       const gate = (await pairOf(db, me.id, to)).photo;
       if (!gate.open) throw new HttpError(403, gate.why);
     }
+    // A recording's words through the contact filter, once every other check has passed (a retry of one already
+    // stored was scanned as it was sent). Waits at most the scan's timeout; a failure only scans it later.
+    if (voiceFile && voiceScanOn()) {
+      const s = await scanVoice(voiceFile, { allowPhone: coinsBank });
+      if (s.state === 'hit') {
+        removeFiles([voice], me.id);
+        throw await voiceRefusal(me.id, s, 'dm.voice');
+      }
+      scanLater = s.state === 'failed';
+    }
     const insert = (c) =>
       c.query(
-        `INSERT INTO messages (sender, recipient, body, image_url, ref, event_id, source, template_no, reply_to, paid_price, paid_until, voice_url, voice_ms)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10, CASE WHEN $10::int IS NULL THEN NULL ELSE now() + make_interval(secs => $11) END, $12, $13)
+        `INSERT INTO messages (sender, recipient, body, image_url, ref, event_id, source, template_no, reply_to, paid_price, paid_until, voice_url, voice_ms, voice_scan_due)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10, CASE WHEN $10::int IS NULL THEN NULL ELSE now() + make_interval(secs => $11) END, $12, $13, CASE WHEN $14 THEN now() END)
          ON CONFLICT (sender, ref) DO NOTHING RETURNING *`,
-        [me.id, to, body, image, b.ref, ev?.id ?? null, source, quickNo, replyTo, paidPrice, PAID_PHOTO_SECONDS, voice, voiceMs],
+        [me.id, to, body, image, b.ref, ev?.id ?? null, source, quickNo, replyTo, paidPrice, PAID_PHOTO_SECONDS, voice, voiceMs, scanLater],
       );
     const stored = async (id) => (await db.query(`${WITH_EVENT} WHERE m.id = $1`, [id])).rows[0];
     const replay = async () => ({ message: out((await db.query(`${WITH_EVENT} WHERE m.sender = $1 AND m.ref = $2`, [me.id, b.ref])).rows[0], me.id), replay: true });
