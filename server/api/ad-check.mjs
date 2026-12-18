@@ -18,6 +18,22 @@ export function adTermsOf(list) {
     .filter((x) => x.plain);
 }
 
+// An invitation to another app ('Başka bir yer kullanmak ister misin', 'başka uygulamada konuşalım'; owners,
+// 19 Dec 2026): it may be innocent, so it is sent, and staff get a warning (ad-reports.mjs adInviteAlert).
+const GO = '(?:kullan|gec|gel|git|gid|konus|yaz|bulus|tasin|indir|var mi|varmi|takil|yayin)';
+const INVITES = [
+  new RegExp(`\\bbaska (?:bir? |hangi )?(?:uygulama|app|aplikasyon|platform)\\w*(?: \\w+){0,4}? ${GO}`),
+  // 'yer' alone is also a room, a city or a job: only with using it, or going on there to talk or stream.
+  /\bbaska (?:bir? )?yer(?:i|de|den|e)? (?:\w+ )?(?:kullan|konus|yazis|yayin)/,
+  /\b(?:bu|burdaki|buradaki) uygulama (?:disinda|haricinde)(?: \w+){0,3}? (?:konus|yaz|bulus|gorus|kullan)/,
+  /\b(?:uygulamayi|uygulamasini) indir(?:sene|ir misin|irmisin|in| )/,
+  /\b(?:bizim|diger|oteki) (?:uygulama|app|platform)\w*(?: \w+){0,2}? (?:gel|gec|indir|yayin)/,
+];
+export function adInvite(text) {
+  const p = plain(text);
+  return p.length <= 400 && INVITES.some((re) => re.test(p));
+}
+
 /**
  * Is this line an ad? { source: 'list', hit: <the list's word> } when a word of the list starts a word of the line
  * (Turkish endings allowed: "apk" in "apkyı"), or a long one is there written with gaps ("b.e.n.z.e.r"); else

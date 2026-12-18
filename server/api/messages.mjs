@@ -56,10 +56,11 @@ import { HOLD_COLUMNS, answerHolds, holdMessage, holdView, replySeconds } from '
 import { systemNotice } from './system-notices.mjs';
 import { bondTalk } from './bonds.mjs';
 import { messageXp } from './relationship-xp.mjs';
-import { checkSequence, getRules, isNumberOnly } from './contact-filter.mjs';
+import { checkRival, checkSequence, getRules, isNumberOnly } from './contact-filter.mjs';
 import { DUP_LIMIT, DUP_MESSAGE, QUALITY_MESSAGE, checkQuality, dupKey } from './message-quality.mjs';
 import { keyOf, readStored, removeFiles, storageOn, verifyUpload } from './media.mjs';
 import { voiceCheck } from './voice-intro.mjs';
+import { adInviteAlert } from './ad-reports.mjs';
 import { scanVoice, voiceRefusal, voiceScanOn } from './dm-voice-scan.mjs';
 import { pairOf, payOneOnOne, wantsMessagePush } from './one-on-one.mjs';
 import { dmRefusal, presenceOf } from './privacy.mjs';
@@ -229,6 +230,30 @@ async function assertNoSplitNumber(me, to, body, ref) {
   if (verdict.ok) return;
   const said = [...r.rows.map((m) => m.body).reverse(), body].join('\n');
   throw contactError(verdict.category, 'text', await countRefusal(me.id, verdict.category, 'dm.sequence', { text: said }));
+}
+
+/**
+ * Another app's name sent on its own after talk of another app ("Uygulama" … "Zili"; contact-filter.mjs checkRival):
+ * read with the last lines of the talk, both sides' (the answer to "hangi uygulama?" is the same ad). The lines are
+ * read only for a short message that holds such a name.
+ */
+const RIVAL_WINDOW_SECONDS = 600;
+const RIVAL_LINES = 12;
+async function assertNoRivalName(me, to, body, ref) {
+  if (checkRival(null, body).ok) return;
+  const r = await db.query(
+    `${PLAN_PER_CALL} SELECT body, sender = $1 AS mine FROM messages
+      WHERE LEAST(sender, recipient) = LEAST($1::uuid, $2::uuid) AND GREATEST(sender, recipient) = GREATEST($1::uuid, $2::uuid)
+        AND NOT (sender = $1 AND ref = $3) AND source IN ('manual', 'quick_reply') AND created_at > now() - make_interval(secs => $4)
+      ORDER BY id DESC LIMIT $5`,
+    [me.id, to, ref, RIVAL_WINDOW_SECONDS, RIVAL_LINES],
+  );
+  const before = r.rows.reverse();
+  const verdict = checkRival(before.map((m) => m.body), body);
+  if (verdict.ok) return;
+  // Only the sender's own lines are kept with the refusal.
+  const said = [...before.filter((m) => m.mine).map((m) => m.body), body].slice(-6).join('\n');
+  throw contactError(verdict.category, 'text', await countRefusal(me.id, verdict.category, 'dm.rival', { text: said }));
 }
 
 /**
@@ -418,6 +443,7 @@ export const messageRoutes = {
     // Rütbe may have ended meanwhile) gets its replay below.
     if (!quickNo && !voice && !(await db.query('SELECT 1 FROM messages WHERE sender = $1 AND ref = $2', [me.id, b.ref])).rowCount) await assertRankEmojiText(db, me.id, body);
     if (typed && !coinsBank) await assertNoSplitNumber(me, to, body, b.ref);
+    if (typed) await assertNoRivalName(me, to, body, b.ref);
     if (replyTo) {
       const q = await db.query(
         `SELECT 1 FROM messages WHERE id = $1 AND retracted_at IS NULL AND source NOT IN ('follow', 'call')
@@ -523,6 +549,8 @@ export const messageRoutes = {
           : lineMessage([to], { from: me.id }),
       )
       .catch((e) => console.error('message push', e.message));
+    // An invitation to another app: staff get a warning (ad-reports.mjs); never fails the message.
+    if (typed) adInviteAlert(me, body).catch((e) => console.error('ad invite', e.message));
     // Talking back and forth raises a bond; never fails the message.
     bondTalk(me.id, to, Number(row.id)).catch((e) => console.error('bond talk', e.message));
     // Partners writing to each other count for their İlişki Deneyimi (relationship-xp.mjs); never fails the message.

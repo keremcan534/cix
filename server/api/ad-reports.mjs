@@ -11,11 +11,13 @@
 // The mute is the platform's own text mute covering DMs (mute_global_text + include_dm), reason 'advertising', made by
 // the system, with the reported lines as its evidence: the person sees why and for how long and can appeal it. Its
 // length is the advertising policy's step when that step is an automatic mute, else AD_MUTE_MINUTES (default 60).
+// A direct message that only invites to another app ('başka bir yer kullanmak ister misin') is a warning without a
+// report (adInviteAlert, hit_source 'invite'): it is sent and nobody is muted.
 // Staff are never muted; someone who already can't write gets no second mute (the warning still comes).
 //
 //   GET /api/admin/ad-alerts ?limit=50 → { alerts: [...], serverNow }   (sanction.view; the panel's Reklam notice)
 import { HttpError, auth, db, env, int } from './core.mjs';
-import { adHit, adTermsOf } from './ad-check.mjs';
+import { adHit, adInvite, adTermsOf } from './ad-check.mjs';
 import { live } from './live-settings.mjs';
 import { applySanction, muteFor, permsOf, policyStep } from './sanctions.mjs';
 
@@ -33,12 +35,12 @@ const AD_MUTE_MAX = 7 * 24 * 60;
 
 const evidenceTime = new Intl.DateTimeFormat('tr-TR', { timeZone: 'Europe/Istanbul', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
 const HIT_KIND = { phone: 'telefon numarası', iban: 'IBAN', payment: 'ödeme hesabı', email: 'e-posta', link: 'bağlantı', handle: 'kullanıcı adı', social: 'sosyal medya' };
-const hitText = (source, hit) => (source === 'list' ? `"${hit}"` : `iletişim filtresi: ${HIT_KIND[hit] ?? hit}`);
+const hitText = (source, hit) => (source === 'invite' ? 'başka uygulamaya davet' : source === 'list' ? `"${hit}"` : `iletişim filtresi: ${HIT_KIND[hit] ?? hit}`);
 
 /** The ad warnings' lines with their text, place and reporter: one query for the panel and the mute's evidence. */
 const ALERT_SELECT = `
   SELECT a.id, a.report_id, a.reporter, a.place, a.hit_source, a.hit, a.sanction_id, a.created_at, a.sender,
-         coalesce(l.body, m.body) AS body, coalesce(l.said_at, m.sent_at) AS said_at,
+         coalesce(l.body, m.body, a.body) AS body, coalesce(l.said_at, m.sent_at) AS said_at,
          su.name AS sender_name, su.public_no AS sender_no, su.deleted_at IS NOT NULL AS sender_deleted,
          ru.public_no AS reporter_no, rm.title AS room_title, ro.public_no AS room_owner_no,
          s.sanction_type, s.status AS sanction_status, s.expires_at AS sanction_until, s.revoked_at AS sanction_lifted
@@ -46,7 +48,7 @@ const ALERT_SELECT = `
     LEFT JOIN report_lines l ON l.report_id = a.report_id
     LEFT JOIN report_messages m ON m.report_id = a.report_id
     JOIN users su ON su.id = a.sender
-    JOIN users ru ON ru.id = a.reporter
+    LEFT JOIN users ru ON ru.id = a.reporter
     LEFT JOIN rooms rm ON rm.id = a.room_id
     LEFT JOIN users ro ON ro.id = rm.owner
     LEFT JOIN user_sanctions s ON s.id = a.sanction_id`;
@@ -122,6 +124,23 @@ export async function adReport({ reportId, reporter, sender, place, roomId = nul
   if (!s) return { alert, muted: false };
   await db.query('UPDATE ad_alerts SET sanction_id = $1 WHERE id = ANY($2::bigint[]) AND sanction_id IS NULL', [s.id, lines.map((x) => x.id)]);
   return { alert, muted: true, sanction: Number(s.id) };
+}
+
+/**
+ * A direct message that invites the other person to another app (ad-check.mjs adInvite; owners, 19 Dec 2026): the
+ * message is sent and nobody is muted, staff get a warning with the line and decide. One per sender a day, none for
+ * staff and Coins Bank accounts. Never throws at the message: the caller catches.
+ */
+export async function adInviteAlert(sender, body) {
+  if (sender.role === 'moderator' || sender.role === 'admin' || sender.role === 'coins_bank' || !adInvite(body)) return null;
+  const r = await db.query(
+    `INSERT INTO ad_alerts (sender, place, hit_source, hit, body)
+     VALUES ($1, 'dm', 'invite', 'invite', $2)
+     ON CONFLICT (sender, ((created_at AT TIME ZONE 'Europe/Istanbul')::date)) WHERE hit_source = 'invite' DO NOTHING
+     RETURNING id`,
+    [sender.id, body.slice(0, 500)],
+  );
+  return r.rows[0] ? Number(r.rows[0].id) : null;
 }
 
 /** A warning as the panel shows it (people by their public 8-digit number, never a UUID). */

@@ -101,6 +101,8 @@ export async function sweepReportEvidence() {
   if (shots.rowCount) removeFiles(shots.rows.map((x) => x.url));
   const chats = await db.query(`DELETE FROM report_chats x ${keep} RETURNING x.sender, x.image_url, x.voice_url`, [EVIDENCE_DAYS]);
   gone.rows.push(...chats.rows);
+  // A warning made without a report (adInviteAlert) keeps the line itself.
+  await db.query("DELETE FROM ad_alerts WHERE hit_source = 'invite' AND created_at < now() - make_interval(days => $1)", [EVIDENCE_DAYS]);
   const photos = gone.rows.filter((x) => x.image_url);
   if (photos.length) {
     const free = await db.query(
