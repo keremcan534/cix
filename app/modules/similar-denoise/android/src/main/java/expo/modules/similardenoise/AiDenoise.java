@@ -39,7 +39,6 @@ public final class AiDenoise implements InvocationHandler {
   /** Turns it on or off; attaches it to LiveKit the first time that can be done. True once attached. */
   public static synchronized boolean setEnabled(boolean on) {
     enabled = on;
-    if (on) DeepFilter.prepare();
     if (!attached) attached = attach();
     return attached;
   }
@@ -129,7 +128,11 @@ public final class AiDenoise implements InvocationHandler {
   private static boolean strong(ByteBuffer buffer) {
     if (tooHeavy) return false;
     long df = DeepFilter.current();
-    if (df == 0) return false;
+    if (df == 0) {
+      // The first sound from the mic loads it: someone who only listens never pays for its memory.
+      DeepFilter.prepare();
+      return false;
+    }
     long at = System.nanoTime();
     boolean done = DeepFilter.process(df, buffer);
     if (!done || load.tooSlow(System.nanoTime() - at)) {

@@ -10,13 +10,14 @@ import java.nio.ByteBuffer;
  */
 final class DeepFilter {
   private static final String TAG = "SimilarDenoise";
-  private static boolean asked = false;
+  private static volatile boolean asked = false;
   /** Set once by the loading thread; used by the audio thread only. 0: not loaded (yet, or this phone can't). */
   private static volatile long state = 0;
 
   private DeepFilter() {}
 
-  static synchronized void prepare() {
+  /** Called by the audio thread only, with every frame until it is loaded. */
+  static void prepare() {
     if (asked) return;
     asked = true;
     Thread t = new Thread(() -> {
