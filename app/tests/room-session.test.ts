@@ -268,7 +268,7 @@ describe('Kesintiler ve ses çıkışı', () => {
   });
 });
 
-describe('Oda sesi: son seçim o oda için hatırlanır', () => {
+describe('Oda sesi: kapatılan odaya hemen dönünce hatırlanır', () => {
   /** The voices' volume each time the session gives the engine one; the last one is what plays now. */
   let volumes: number[] = [];
   const playing = () => volumes.at(-1);
@@ -314,9 +314,9 @@ describe('Oda sesi: son seçim o oda için hatırlanır', () => {
     assert.deepEqual([s().soundOff, playing()], [true, 0]);
   });
 
-  test('odadan çıkıp dönünce kapalı kalır; başka odada ses açık gelir; ilk odaya dönünce yine kapalıdır, açınca açık kalır', () => {
-    const kept: string[][] = [];
-    setPersistSound((rooms) => kept.push(rooms));
+  test('odadan çıkıp dönünce kapalı kalır; başka odada ve oradan ilk odaya dönünce ses açık gelir', () => {
+    const kept: (string | null)[] = [];
+    setPersistSound((room) => kept.push(room));
     talking();
     setRoomSound(false);
     const before = volumes.length;
@@ -331,17 +331,19 @@ describe('Oda sesi: son seçim o oda için hatırlanır', () => {
     assert.deepEqual([s().roomId, s().soundOff, playing()], ['r2', false, 0.6], 'başka odada ses gelir');
     endRoom('left');
     talking();
-    assert.deepEqual([s().roomId, s().soundOff, playing()], ['r1', true, 0], 'kapattığım odada hâlâ kapalı');
+    assert.deepEqual([s().roomId, s().soundOff, playing()], ['r1', false, 0.6], 'başka odadan dönünce ses gelir');
+    assert.deepEqual(kept, ['r1', null]);
 
+    setRoomSound(false);
     setRoomSound(true);
     endRoom('left');
     talking();
-    assert.deepEqual([s().soundOff, playing()], [false, 0.6]);
-    assert.deepEqual(kept, [['r1'], []]);
+    assert.deepEqual([s().soundOff, playing()], [false, 0.6], 'açınca açık kalır');
+    assert.deepEqual(kept, ['r1', null, 'r1', null]);
   });
 
   test('uygulama yeniden açılınca kayıtlı seçim geçerli; okuma geç biterse açık oda da susar, yeni seçim ezilmez', () => {
-    restoreRoomSound(['r1']);
+    restoreRoomSound('r1');
     talking();
     assert.deepEqual([s().soundOff, playing()], [true, 0]);
 
@@ -350,12 +352,12 @@ describe('Oda sesi: son seçim o oda için hatırlanır', () => {
     setEngine({ ...e, name: e.name, capabilities: e.capabilities, setPlaybackVolume: (v) => void volumes.push(v) });
     talking();
     assert.equal(s().soundOff, false);
-    restoreRoomSound(['r2']);
+    restoreRoomSound('r2');
     assert.equal(s().soundOff, false, 'başka odanın seçimi bu odayı susturmaz');
-    restoreRoomSound(['r1']);
+    restoreRoomSound('r1');
     assert.deepEqual([s().soundOff, playing()], [true, 0], 'okuma odaya girdikten sonra bitti');
     setRoomSound(true);
-    restoreRoomSound(['r1']);
+    restoreRoomSound('r1');
     assert.equal(s().soundOff, false, 'kişinin yeni seçimi kalır');
   });
 

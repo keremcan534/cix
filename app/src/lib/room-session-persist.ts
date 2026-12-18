@@ -47,18 +47,11 @@ export function saveRoom(room: { roomId: string; title: string; soundOff?: boole
   write.catch(() => {});
 }
 
-// The rooms left with "Oda sesi" off on this phone (lib/room-session): unlike the room above they never expire.
-const SOUND_KEY = 'similarclub:room-sound-off:v2';
-export async function loadRoomSoundOff(): Promise<string[]> {
-  try {
-    const v: unknown = JSON.parse((await AsyncStorage.getItem(SOUND_KEY)) ?? '[]');
-    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
-  } catch {
-    return [];
-  }
-}
-export function saveRoomSoundOff(rooms: string[]) {
-  (rooms.length ? AsyncStorage.setItem(SOUND_KEY, JSON.stringify(rooms)) : AsyncStorage.removeItem(SOUND_KEY)).catch(() => {});
+// The room left with "Oda sesi" off on this phone (lib/room-session): unlike the room above it never expires.
+const SOUND_KEY = 'similarclub:room-sound-off:v3';
+export const loadRoomSoundOff = () => AsyncStorage.getItem(SOUND_KEY).catch(() => null);
+export function saveRoomSoundOff(room: string | null) {
+  (room ? AsyncStorage.setItem(SOUND_KEY, room) : AsyncStorage.removeItem(SOUND_KEY)).catch(() => {});
 }
 
 // Read once as early as possible (module load), before any room screen can open.
