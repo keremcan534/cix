@@ -116,6 +116,7 @@ import { sendThumb, wantsThumb } from './thumbs.mjs';
 import { messageRoutes, photoTakenBack } from './messages.mjs';
 import { autoChatRoutes, startAutoChat, stopAutoChat } from './auto-chat.mjs';
 import { startHoldSweep, stopHoldSweep } from './message-holds.mjs';
+import { startVoiceScanSweep, stopVoiceScanSweep, voiceScanRoutes } from './dm-voice-scan.mjs';
 import { startCallNoticeSweep, stopCallNoticeSweep, systemNoticeRoutes } from './system-notices.mjs';
 import { startFamilyStreamerSweep, stopFamilyStreamerSweep } from './family-streamer.mjs';
 import { startWomanNoticeSweep, stopWomanNoticeSweep } from './woman-notices.mjs';
@@ -464,6 +465,7 @@ const routes = {
   ...privateAlbumRoutes,
   ...supportRoutes,
   ...supportAiRoutes,
+  ...voiceScanRoutes,
   ...myDataRoutes,
   ...spendLimitRoutes,
   ...referralRoutes,
@@ -716,6 +718,7 @@ function shutdown(signal) {
   stopVerifySweep();
   stopCallSweep();
   stopHoldSweep();
+  stopVoiceScanSweep();
   stopAutoChat();
   stopCallNoticeSweep();
   stopFamilyStreamerSweep();
@@ -792,6 +795,7 @@ startOtpSweep();
 startVerifySweep();
 startCallSweep();
 startHoldSweep();
+startVoiceScanSweep();
 startAutoChat();
 startCallNoticeSweep();
 startFamilyStreamerSweep();

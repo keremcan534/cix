@@ -28,6 +28,7 @@ import { iso, lockFamily, logFamily, memberIn, myMembership, rules } from './fam
 import { rankStep, stripMentions } from './family-rules.mjs';
 import { keyOf, readStored, removeFiles, storageOn, verifyUpload } from './media.mjs';
 import { voiceCheck } from './voice-intro.mjs';
+import { scanVoice, voiceRefusal, voiceScanOn } from './dm-voice-scan.mjs';
 import { shownGender, shownGenderSql } from './woman-rule.mjs';
 
 const PLACEHOLDER = { image: '📷 Fotoğraf', voice: '🎤 Sesli mesaj' };
@@ -167,12 +168,21 @@ export const familyChatRoutes = {
       if (!storageOn()) throw new HttpError(503, 'Sesli mesaj şu an gönderilemiyor');
       media = ownUpload(b.voice, 'familyvoice', me);
       await verifyUpload(media, 'familyvoice');
-      const check = voiceCheck(await readStored(keyOf(media, me.id), 3 * 1024 * 1024), r.voiceSeconds * 1000);
+      const file = await readStored(keyOf(media, me.id), 3 * 1024 * 1024);
+      const check = voiceCheck(file, r.voiceSeconds * 1000);
       if (!check.ok) {
         removeFiles([media], me.id);
         throw new HttpError(400, check.why);
       }
       mediaMs = check.ms;
+      // Its words through the contact filter, as a typed line's (dm-voice-scan.mjs); a scan that fails lets it go.
+      if (voiceScanOn()) {
+        const s = await scanVoice(file);
+        if (s.state === 'hit') {
+          removeFiles([media], me.id);
+          throw await voiceRefusal(me.id, s, 'family.voice');
+        }
+      }
     } else if (b.room !== undefined && b.room !== null) {
       kind = 'room';
       const x = typeof b.room === 'string' && /^[0-9a-f-]{36}$/.test(b.room) ? (await db.query('SELECT id, title FROM rooms WHERE id = $1 AND closed_at IS NULL', [b.room])).rows[0] : null;

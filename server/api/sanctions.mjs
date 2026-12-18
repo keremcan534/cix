@@ -773,7 +773,7 @@ export async function contactStrike(uid, skipped = false) {
 
 // What staff read about a refusal copied onto an automatic mute (refusalEvidence).
 const REFUSAL_KIND = { phone: 'Telefon numarası', iban: 'IBAN', payment: 'Ödeme hesabı', email: 'E-posta', link: 'Bağlantı', handle: 'Kullanıcı adı', social: 'Sosyal medya' };
-const REFUSAL_PLACE = { dm: 'Özel mesaj', 'room.chat': 'Oda sohbeti', 'signin.name': 'Girişteki ad' };
+const REFUSAL_PLACE = { dm: 'Özel mesaj', 'dm.voice': 'Özel mesaj (sesli mesaj)', 'room.chat': 'Oda sohbeti', 'signin.name': 'Girişteki ad', 'family.voice': 'Aile sohbeti (sesli mesaj)' };
 const PLACE_PART = {
   dm: 'Özel mesaj', room: 'Oda', profile: 'Profil', moment: 'An', tayfa: 'Aile', agency: 'Ajans', group: 'Grup', signin: 'Giriş',
   chat: 'sohbet', title: 'adı', announcement: 'duyuru', welcome: 'karşılama', poll: 'anket', event: 'etkinlik', question: 'soru', mute: 'susturma gerekçesi',
