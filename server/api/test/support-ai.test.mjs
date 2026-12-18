@@ -87,6 +87,8 @@ const quiet = async (n) => {
 };
 let staff;
 const clean = async () => {
+  // A call of the test before may still be settling: its price would land in the budget set here (older ones never answer).
+  await until(async () => !(await q("SELECT 1 FROM support_ai_calls WHERE outcome IS NULL AND created_at > now() - interval '2 seconds' LIMIT 1")).rowCount, 'önceki çağrılar bitti');
   reply = () => answerOf();
   gate = null;
   seen.length = 0;
