@@ -93,7 +93,7 @@ describe('Canlı ayarlar para uçlarında', () => {
     // Nor Kaka and Su to an app without Profil izleri (profile-mark-rules.mjs MARK_GIFTS).
     assert.equal(cat.gifts.length, GIFTS.size - GIFTS_PAUSED.size - BOND_GIFTS.size - MARK_GIFTS.size);
     assert.equal(cat.packs.length, PACKS.length);
-    assert.deepEqual(cat.exchange, { usdTry: EXCHANGE.usdTry, coinValueTl: COIN_VALUE_TL, payoutUsdTry: PAYOUT_USD_TRY, diamondsPerUsd: EXCHANGE.diamondsPerUsd, minDiamonds: EXCHANGE.minDiamonds });
+    assert.deepEqual(cat.exchange, { usdTry: EXCHANGE.usdTry, coinValueTl: COIN_VALUE_TL, payoutUsdTry: PAYOUT_USD_TRY, diamondsPerUsd: EXCHANGE.diamondsPerUsd, minDiamonds: EXCHANGE.minDiamonds, sellMinDiamonds: 10_000, sellMinUsd: 10 });
     assert.equal(cat.campaign, null);
     assert.equal(cat.v, 0);
   });
