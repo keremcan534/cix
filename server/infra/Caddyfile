@@ -3,7 +3,7 @@
 #   /store, /store/*  → the API too: the web store's pages and pictures (server/api/web-store-pages.mjs)
 #   /magaza, /magaza/* → the API too: the web store as the website's proxy passes it on (similarclub.online/magaza)
 #   everything else   → LiveKit (127.0.0.1:7880, WebSocket signalling at /rtc; "/" answers OK)
-# panel.DOMAIN: the finance panel (127.0.0.1:4300).
+# yonetim.similarclub.online: the finance panel (127.0.0.1:4300); panel.DOMAIN, its old address, sends people there.
 # Our own names answer next to the sslip.io ones (DNS A records at GoDaddy → this machine): api.similarclub.online
 # for the app server, yonetim.similarclub.online for the panel. The sslip.io names stay while older app builds use them.
 
@@ -71,9 +71,15 @@
 	}
 }
 
+# The finance panel's old address (panel.<ip>.sslip.io) shows the server's IP: it only sends people on to
+# yonetim.similarclub.online, the same page (308 keeps a form's POST a POST).
+panel.{$DOMAIN:130-61-230-94.sslip.io} {
+	redir https://yonetim.similarclub.online{uri} 308
+}
+
 # The finance panel (Finance Control, compose service "finance"). Only reachable through here; its own
-# login (with 2FA) guards it. sslip.io answers for panel.<ip>.sslip.io too, so no DNS record is needed.
-panel.{$DOMAIN:130-61-230-94.sslip.io}, yonetim.similarclub.online {
+# login (with 2FA) guards it.
+yonetim.similarclub.online {
 	encode zstd gzip
 
 	header {
