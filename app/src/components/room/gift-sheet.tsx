@@ -15,13 +15,13 @@
 // sheet opens; the server takes the gifts out when it sends them. The demo keeps its sample stock on this phone.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from '@/lib/router';
-import { Fragment, memo, useEffect, useRef, useState, type ComponentRef } from 'react';
+import { Fragment, memo, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Modal, PanResponder, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/text';
 import { nobleInfo } from '@/data/status';
-import { Avatar, Button } from '@/components/ui';
+import { Avatar, Button, VipTitle } from '@/components/ui';
 import { BOND_KINDS, bondGiftMode, bondPointsOf, type RoomBond } from '@/data/bonds';
 import { GIFTS, isBondGift, userById, type Gift, type GiftCat } from '@/data/mock';
 import { sheetClosed } from '@/lib/closed-sheet';
@@ -47,8 +47,20 @@ import { serverNow } from '@/lib/sanction-time';
 import { UiIcon } from '@/components/UiIcon';
 import { useCouple } from '@/lib/live/relationships';
 import { useSteady } from '@/lib/use-steady';
+import { isPrivilegeGift, privilegeOpen, privilegeShelf, privilegesOf, type PrivilegeHold, type PrivilegeKey } from '@/lib/privilege-gifts';
+import { RankBadge } from '@/components/rank/rank-badge';
 
-type Shelf = GiftCat | 'lucky' | 'fav' | 'bag' | 'global' | 'season';
+/**
+ * A privilege's badge, as the app draws it elsewhere: the VIP level's own shield (ui VipTitle) or the Rütbe tier's
+ * emblem (rank RankBadge). A new privilege source adds its badge here.
+ */
+const MARK: Record<PrivilegeKey, (level: number) => ReactNode> = {
+  vip: (level) => <VipTitle level={level} size={22} />,
+  rank: (level) => <RankBadge tier={level} size={20} />,
+};
+const PrivilegeMark = ({ kind, level }: { kind: PrivilegeKey; level: number }) => <>{MARK[kind](level)}</>;
+
+type Shelf = GiftCat | 'lucky' | 'fav' | 'bag' | 'global' | 'season' | 'ayricalik';
 type PriceSort = 'default' | 'asc' | 'desc';
 
 const SHELVES: { key: Shelf; label: string; icon?: keyof typeof Ionicons.glyphMap }[] = [
@@ -63,16 +75,17 @@ const SHELVES: { key: Shelf; label: string; icon?: keyof typeof Ionicons.glyphMa
   { key: 'gameplay', label: 'Muzip' },
   // Sezonluk (owner, 8 Dec 2026): the burç seasons' and special days' gifts, grouped by the event (lib/season-core);
   // Right after Muzip (owners, 13 Dec 2026). Always there: until the calendar is open (Canlı ayarlar calendar_on) and a gift is linked, it says Yakında.
+  // Ayrıcalık (owners, 18 Dec 2026): right before Sezonluk, every gift a privilege opens (VIP, Rütbe; lib/privilege-gifts),
+  // the open ones first, each with the badge of where it comes from. It takes the old VIP and Rütbe shelves' place; their
+  // server categories stay, so an older app keeps its own two shelves.
+  { key: 'ayricalik', label: 'Ayrıcalık', icon: 'diamond' },
   { key: 'season', label: 'Sezonluk', icon: 'calendar' },
-  { key: 'privilege', label: 'VIP' },
-  // Rütbe Hediyeleri (Rütbe şartnamesi §15): shown once the team has put a gift there.
-  { key: 'rank', label: 'Rütbe' },
   { key: 'fav', label: 'Favoriler', icon: 'star' },
   // Drawn as the 3D bag with its count (the label is for screen readers).
   { key: 'bag', label: 'Çantam' },
 ];
 /** The shelves that are a gift category: one with no gift left on it (all off the shelf for now) isn't shown. */
-const CATEGORY_SHELVES = new Set<Shelf>(['hot', 'couple', 'family', 'gameplay', 'privilege', 'rank']);
+const CATEGORY_SHELVES = new Set<Shelf>(['hot', 'couple', 'family', 'gameplay']);
 /** One neutral line that explains the shelf; no countdowns, no "spend more" nudges. */
 /** Şanslı's line, with the recipient's share as the server set it now. */
 const luckyNote = () => `Her gönderimde bir çekiliş yapılır. Ödül garanti değildir. Alıcıya ve PK puanına hediye değerinin ${pctOf(luckyShare())} yazılır.`;
@@ -88,6 +101,7 @@ const SHELF_NOTE: Record<Shelf, string> = {
   family: 'Koruma Kartı koruyucu yapar. Bağ hediyesi istek olur, kabul edilmezse jeton döner; bağın varsa puan getirir.',
   privilege: 'VIP üyelerine özel hediyeler.',
   rank: 'Rütbelere özel hediyeler: rütben açıyorsa jetonla gönderirsin. Alıcıya rütbe şartı yok.',
+  ayricalik: 'VIP seviyenin ve rütbenin açtığı hediyeler; jetonla gönderilir, alıcıya şart yok.',
   global: 'Gönderince ülkendeki bütün odalarda adınla duyurulur. Adını Ayarlar › Gizlilik’ten gizleyebilirsin.',
   fav: 'Bir hediyeye uzun basarak favorilere ekle veya çıkar.',
   bag: 'Görev ve giriş ödüllerin. Gönderirken jeton harcanmaz.',
@@ -120,7 +134,7 @@ const backpackStock: Record<string, number> = { g1: 7, g3: 2, p3: 3, g2: 1 };
 const fmt = (n: number) => n.toLocaleString('tr-TR');
 const levelOf = (spent: number) => LEVEL_XP.filter((x) => spent >= x).length;
 /** A gift my VIP level or my Rütbe tier (the server's; 0: none) doesn't send yet. */
-const isLocked = (g: Gift, svip: number, rank = 0) => (g.minSvip ?? 0) > svip || (g.minRank ?? 0) > rank;
+const isLocked = (g: Gift, svip: number, rank = 0) => !privilegeOpen(g, { svipLevel: svip, nobleTier: rank });
 
 /** `shown`: the gifts the server still offers (giftShelf); `inBag`: what the backpack may send (bagGifts). */
 /** The gift grid's sideways swipe: made once, it calls the latest handler. Up and down stays the grid's scroll. */
@@ -137,8 +151,10 @@ class ShelfSwipe {
   });
 }
 
-function shelfGifts(shown: Gift[], shelf: Shelf, sort: PriceSort, favs: Set<string>, bag: Record<string, number>, inBag: Gift[], catalog: LiveCatalog | null) {
+function shelfGifts(shown: Gift[], shelf: Shelf, sort: PriceSort, favs: Set<string>, bag: Record<string, number>, inBag: Gift[], catalog: LiveCatalog | null, hold: PrivilegeHold) {
   if (shelf === 'lucky') return [];
+  // Ayrıcalık: the open ones first, then the locked (lib/privilege-gifts); a seasonal one stays on Sezonluk.
+  if (shelf === 'ayricalik') return privilegeShelf(shown.filter((g) => !giftSeason(g.id, catalog)), hold, sort);
   if (shelf === 'fav') return shown.filter((g) => favs.has(g.id));
   if (shelf === 'bag') return inBag.filter((g) => (bag[g.id] ?? 0) > 0);
   // Sezonluk: every seasonal gift, by its event; a seasonal gift isn't on its own shelf too.
@@ -185,6 +201,7 @@ export function GiftSheet({
   bonds?: readonly RoomBond[];
 }) {
   const { svipLevel, spentTotal, spendBlock, nobleTier } = useApp();
+  const hold: PrivilegeHold = { svipLevel, nobleTier };
   // Android modals draw edge to edge: the Gönder row must sit above the navigation bar.
   const { top: statusBar, bottom: navBar } = useSafeAreaInsets();
   const { width: screenW } = useWindowDimensions();
@@ -247,7 +264,7 @@ export function GiftSheet({
   const isLucky = shelf === 'lucky' && !!lg;
   // ×777 is Şanslı's only: back on a plain gift's shelf the count is ×1 again.
   const count = isLucky || COUNTS.includes(chosenCount) ? chosenCount : 1;
-  const list = shelfGifts(shown, shelf, sort, favs, bag, inBag, catalog);
+  const list = shelfGifts(shown, shelf, sort, favs, bag, inBag, catalog, hold);
   const muzipNote = shelf === 'gameplay' ? marksShelfNote() : null;
   // A pick from Çantam may be a gift off the shelf for now (Kalp from the call task).
   const gift = (sel.bag ? inBag : shown).find((g) => g.id === sel.id) ?? shown[0];
@@ -299,6 +316,8 @@ export function GiftSheet({
       ? shown.some((g) => isGlobalGift(g.id, catalog))
       : s.key === 'season'
         ? true
+        : s.key === 'ayricalik'
+        ? shown.some((g) => isPrivilegeGift(g) && !giftSeason(g.id, catalog))
         : !CATEGORY_SHELVES.has(s.key) || shown.some((g) => (g.cat ?? 'hot') === s.key && !giftSeason(g.id, catalog)),
   );
   // The picked shelf's tab is kept in sight in its bar (after a swipe, it may be one off the screen).
@@ -311,7 +330,7 @@ export function GiftSheet({
   const pickShelf = (s: Shelf) => {
     tapHaptic();
     setShelf(s);
-    const l = shelfGifts(shown, s, sort, favs, bag, inBag, catalog);
+    const l = shelfGifts(shown, s, sort, favs, bag, inBag, catalog, hold);
     const keep = l.some((g) => g.id === sel.id) && sel.bag === (s === 'bag');
     if (!keep && l[0]) setSel({ id: l[0].id, bag: s === 'bag' });
   };
@@ -556,7 +575,7 @@ export function GiftSheet({
         {!compact && shelf !== 'lucky' && (
         <View style={g.noteRow}>
           <Text style={[g.dim, { flex: 1 }]} numberOfLines={2}>
-            {shelf === 'family' || shelf === 'global' || (shelf === 'gameplay' && muzipNote) ? '' : shelf === 'privilege' ? `${SHELF_NOTE.privilege} Senin seviyen: VIP ${svipLevel}.` : shelf === 'bag' && live ? LIVE_BAG_NOTE : SHELF_NOTE[shelf]}
+            {shelf === 'family' || shelf === 'global' || (shelf === 'gameplay' && muzipNote) ? '' : shelf === 'ayricalik' ? `Açtıkların önde. Sen: ${svipLevel ? `VIP ${svipLevel}` : 'VIP yok'} · ${nobleTier ? (nobleInfo(nobleTier)?.name ?? 'Rütbe') : 'rütbe yok'}.` : shelf === 'bag' && live ? LIVE_BAG_NOTE : SHELF_NOTE[shelf]}
           </Text>
           {sortBtn}
         </View>
@@ -612,6 +631,9 @@ export function GiftSheet({
                 global={isGlobalGift(it.id, catalog)}
                 soon={shelf !== 'bag' && isSoonGift(it.id, catalog)}
                 stock={shelf === 'bag' ? bag[it.id] : undefined}
+                svip={svipLevel}
+                rank={nobleTier}
+                source={shelf === 'ayricalik'}
                 onPick={pickTile}
                 onFav={favTile}
               />
@@ -785,6 +807,9 @@ function GiftTileView({
   global,
   soon = false,
   stock,
+  svip = 0,
+  rank = 0,
+  source = false,
   onPick,
   onFav,
 }: {
@@ -799,6 +824,11 @@ function GiftTileView({
   /** Yakında (owners, 22 Nov 2026): greyed with the word instead of its price; not sent. */
   soon?: boolean;
   stock?: number;
+  /** My VIP level and Rütbe tier, for the lock's words and the source badges. */
+  svip?: number;
+  rank?: number;
+  /** Ayrıcalık: the badge of each privilege the gift comes from (its VIP level, its Rütbe tier) down the right side. */
+  source?: boolean;
   onPick: (gift: Gift) => void;
   onFav: (id: string) => void;
 }) {
@@ -808,7 +838,11 @@ function GiftTileView({
   // the important fact is never crowded out.
   // A bond gift (Bağ hediyesi) carries a chain (owners, 26 Nov 2026), so it reads as one at a glance.
   const badge = global ? 'global' : locked ? null : isBondGift(gift.id) ? 'bond' : gift.badge === '3D' ? gift.badge : null;
-  const a11y = `${gift.name}, ${stock !== undefined ? `ücretsiz, ${stock} adet` : gift.price ? `${fmt(gift.price)} jeton` : 'ücretsiz'}${global ? ', global hediye' : ''}${isBondGift(gift.id) ? ', bağ hediyesi' : ''}${locked ? `, VIP ${gift.minSvip} gerekli` : ''}${muted ? ', alıcı iz kabul etmiyor' : ''}${favorite ? ', favori' : ''}${soon ? ', yakında' : ''}`;
+  const privileges = privilegesOf(gift, { svipLevel: svip, nobleTier: rank });
+  // The lock says what opens it: "VIP 3" or the tier's name ("Kont").
+  const need = privileges.find((p) => !p.open);
+  const lockWord = need?.source.key === 'rank' ? (nobleInfo(need.level)?.name ?? 'Rütbe') : `VIP ${need?.level ?? gift.minSvip ?? 1}`;
+  const a11y = `${gift.name}, ${stock !== undefined ? `ücretsiz, ${stock} adet` : gift.price ? `${fmt(gift.price)} jeton` : 'ücretsiz'}${global ? ', global hediye' : ''}${isBondGift(gift.id) ? ', bağ hediyesi' : ''}${source && privileges.length ? `, ${privileges.map((p) => (p.source.key === 'rank' ? `${nobleInfo(p.level)?.name ?? 'Rütbe'} rütbesi` : `VIP ${p.level}`)).join(' ve ')} ayrıcalığı` : ''}${locked ? `, ${lockWord} gerekli` : ''}${muted ? ', alıcı iz kabul etmiyor' : ''}${favorite ? ', favori' : ''}${soon ? ', yakında' : ''}`;
   const faded = locked || muted || soon;
   return (
     <Pressable onPress={() => onPick(gift)} onLongPress={() => onFav(gift.id)} delayLongPress={350} style={g.tileWrap} accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={a11y} accessibilityHint="Uzun bas: favorilere ekle veya çıkar">
@@ -828,7 +862,9 @@ function GiftTileView({
         ) : locked ? (
           <View style={g.lockPill}>
             <Ionicons name="lock-closed" size={10} color={colors.gold} />
-            <Text style={g.lockText}>VIP {gift.minSvip}</Text>
+            <Text style={g.lockText} numberOfLines={1}>
+              {lockWord}
+            </Text>
           </View>
         ) : giftRelLevel(gift.id) > 0 ? (
           // İlişki Hediyesi: the partner's gift from its Kalp Seviyesi (the sheet's footer says why it can't go).
@@ -868,6 +904,15 @@ function GiftTileView({
             <Text style={g.badgeText}>{badge}</Text>
           </View>
         ) : null}
+        {source && privileges.length > 0 && (
+          <View style={g.sourceMarks} pointerEvents="none">
+            {privileges.map((p) => (
+              <View key={p.source.key} style={!p.open && { opacity: 0.55 }}>
+                <PrivilegeMark kind={p.source.key} level={p.level} />
+              </View>
+            ))}
+          </View>
+        )}
         {favorite && <Ionicons name="star" size={12} color={colors.gold} style={g.favMark} />}
         {selected && <Ionicons name="checkmark-circle" size={16} color={colors.primaryText} style={g.check} />}
       </View>
@@ -958,6 +1003,8 @@ const g = tonedSheet({
   globalBadgeText: { color: '#1A1014', fontSize: 10, lineHeight: 13, fontWeight: '900' },
   // The left corner, clear of the name: the selection above, the favourite star under it.
   favMark: { position: 'absolute', top: 20, left: 4 },
+  // Ayrıcalık: the source badges on the right, under the corner badge, as the favourite star on the left.
+  sourceMarks: { position: 'absolute', top: 17, right: 2, alignItems: 'flex-end', gap: 2 },
   check: { position: 'absolute', top: 2, left: 2 },
   footer: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, paddingHorizontal: space.lg, paddingTop: space.md, gap: space.sm },
   summary: { flexDirection: 'row', alignItems: 'center', gap: space.md },

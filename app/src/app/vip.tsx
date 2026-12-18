@@ -22,7 +22,8 @@ import { loadPublicProfile } from '@/lib/live/profile';
 import { buyVip, openPlaySubscriptions, openVipShop, useVipShop } from '@/lib/live/vip';
 import { vipProductOf } from '@/lib/live/vip-core';
 import { featureOff } from '@/lib/remote-control';
-import { SUB_BUY_TITLE, defaultPlanDays, demoBuyText, rightNote, rightsOpen, startIndex, subStatusText, testBuyText, withSetRights, type VipTint } from '@/lib/vip-screen';
+import { SUB_BUY_TITLE, defaultPlanDays, demoBuyText, rightNote, rightsOpen, startIndex, stepIndex, subStatusText, testBuyText, withSetRights, type VipTint } from '@/lib/vip-screen';
+import { SideSwipe } from '@/lib/side-swipe';
 import { VipHeroCarousel } from '@/components/vip/vip-hero';
 import { RightsGrid, RightsHeading, VipPointsInfo, tintOfLevel } from '@/components/vip/vip-rights';
 import { PrivilegeTopBar, VipSubTabs } from '@/components/vip/vip-tabs';
@@ -158,6 +159,9 @@ function Svip({ onLevel }: { onLevel: (level: number) => void }) {
   const lv = list[Math.min(index, list.length - 1)];
   const picked = lv?.level ?? 0;
   useEffect(() => onLevel(picked), [picked, onLevel]);
+  // A sideways swipe anywhere under the cards goes to the level before or after (the carousel and its dots follow).
+  const [swipe] = useState(() => new SideSwipe());
+  useEffect(() => swipe.set((dir) => setIndex((i) => stepIndex(i, dir, list.length))));
   if (!lv) return null;
   return (
     <ScrollView contentContainerStyle={{ width: contentW, alignSelf: 'center', paddingBottom: 28 }}>
@@ -174,6 +178,7 @@ function Svip({ onLevel }: { onLevel: (level: number) => void }) {
           onLoad={() => router.push('/cuzdan')}
         />
       </View>
+      <View {...swipe.pan.panHandlers}>
       {/* Just under the carousel's dots (not in the design), where the design has the heading; the cards where the
           design has them. */}
       <View style={{ marginTop: 1.5, marginBottom: 18.5 }}>
@@ -195,6 +200,7 @@ function Svip({ onLevel }: { onLevel: (level: number) => void }) {
       <VipPointsInfo decay={decay} width={contentW} level={lv.level} />
       {month && <VipMonthCard m={month} level={lv.level} onExtend={live ? extend : undefined} busy={extending} />}
       <VipKeepTable levels={list} mine={svipLevel} level={lv.level} />
+      </View>
     </ScrollView>
   );
 }

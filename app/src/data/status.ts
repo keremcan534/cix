@@ -81,7 +81,9 @@ export const NOBLE_RIGHTS: { name: string; emoji: string; art?: ArtName; perk?: 
   { name: 'Giriş ekranı', emoji: '🌟', art: 'ayricalik-giris-ekrani', perk: 'entry_greeting' },
   { name: 'Oda kilitleme', emoji: '🔒', art: 'ayricalik-oda-kilitleme', perk: 'room_password' },
   { name: 'Seviyeleri gizle', emoji: '🙈', art: 'ayricalik-gizemli-kisi-kimligi', perk: 'hide_levels' },
-  { name: 'Odada rütbe koltuğu', emoji: '🛋️', art: 'ayricalik-asil-koltugu', soon: true },
+  // The tier's own ring on the seat (server RANK_MIC_EFFECT, components/room/voice-wave mf-rutbe-N): open since Faz 3,
+  // so no "Yakında" (owners, 18 Dec 2026).
+  { name: 'Odada rütbe koltuğu', emoji: '🛋️', art: 'ayricalik-asil-koltugu', engine: 'RANK_MIC_EFFECT', from: 1 },
   { name: 'Özel arka plan', emoji: '🏞️', art: 'ayricalik-ozel-arka-plan', soon: true },
   // Rütbe Hediyeleri: lit by the server once the team has put a gift on the Rütbe shelf (until then "Yakında").
   { name: 'Özel hediyeler', emoji: '🎁', art: 'ayricalik-ozel-hediyeler', soon: true, engine: 'RANK_EXCLUSIVE_GIFT', from: 1 },
@@ -91,7 +93,7 @@ export const NOBLE_RIGHTS: { name: string; emoji: string; art?: ArtName; perk?: 
   { name: 'Oda kartı', emoji: '🖼️', art: 'ayricalik-bilgi-karti-cercevesi', soon: true },
   { name: 'Oda kenarlığı', emoji: '🔲', art: 'ayricalik-oda-profil-arka-plani', soon: true },
   // Rütbe Emojileri: the emoji panel's Rütbe tab (server/api/rank-emoji.mjs); the server says which tier opens how many.
-  { name: 'Özel emoji paketleri', emoji: '😊', soon: true, engine: 'RANK_PREMIUM_EMOJI', from: 1 },
+  { name: 'Özel emoji paketleri', emoji: '😊', engine: 'RANK_PREMIUM_EMOJI', from: 1 },
   { name: 'Hareketli oda kapağı', emoji: '✨', art: 'ayricalik-ozel-oda-kapagi', soon: true },
   { name: 'Renkli kullanıcı adı', emoji: '🌈', art: 'ayricalik-diy-unvani', engine: 'RANK_USERNAME_STYLE', from: 1 },
   { name: 'Sessiz ziyaret', emoji: '🥷', art: 'ayricalik-gizli-ziyaret', perk: 'silent_visit' },

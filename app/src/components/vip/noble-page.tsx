@@ -21,6 +21,7 @@ import { useMyRank, useRankMatrix } from '@/lib/live/rank';
 import { withEngine } from '@/lib/rank-core';
 import { rankOffer, rightsOpened } from '@/lib/rank-offer';
 import { USE_BUTTON, rightUseOf } from '@/lib/noble-use';
+import { activeFirst } from '@/lib/vip-screen';
 import { useApp, useSettings } from '@/store';
 import { SCRIM } from '@/theme';
 
@@ -213,7 +214,8 @@ export function NoblePage({ onTier }: { onTier?: (tier: number) => void } = {}) 
                 </View>
 
                 <View style={[s.grid, { width: pageW }]}>
-                  {rights.map((r) => {
+                  {/* The tier's open rights first, then a higher tier's, the "Yakında" ones last (owners, 18 Dec 2026). */}
+                  {activeFirst(rights, (r) => (r.soon ? 2 : r.level <= t.tier ? 0 : 1)).map((r) => {
                     const on = !r.soon && r.level <= t.tier;
                     const need = tiers.find((x) => x.tier === r.level);
                     // The design's own picture for this tier; one cut with its "Yakında" label only while the right is still

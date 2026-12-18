@@ -53,9 +53,29 @@ export function VipHeroCarousel({
   // The content width the carousel was last placed for: placed once it has a size, and again when a turned phone
   // or a resized window changes the card width, so the same card stays in view.
   const placedFor = useRef(0);
-  const select = (i: number) => {
-    onIndex(i);
+  // The card the carousel shows now. A level picked elsewhere (a swipe over the page under it) slides the carousel
+  // there; one the carousel itself reaches only updates it (no scroll back into a drag).
+  const shown = useRef(index);
+  // While the carousel slides itself to a card (a tap, a swipe over the page), the cards it passes aren't picked.
+  const sliding = useRef<number | null>(null);
+  const slideTo = (i: number) => {
+    sliding.current = settings.reduceMotion ? null : i;
     carousel.current?.scrollTo({ x: i * step, animated: !settings.reduceMotion });
+  };
+  useEffect(() => {
+    if (shown.current === index) return;
+    shown.current = index;
+    slideTo(index);
+  });
+  const reach = (i: number) => {
+    if (shown.current === i) return;
+    shown.current = i;
+    onIndex(i);
+  };
+  const select = (i: number) => {
+    shown.current = i;
+    onIndex(i);
+    slideTo(i);
   };
   // The web has no momentum end and no snapping to an interval: once a swipe has been still for a moment, the
   // nearest card is picked and slid to the middle there.
@@ -66,13 +86,21 @@ export function VipHeroCarousel({
     },
     [],
   );
-  const onWebScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+  // The dots and the rights under the card follow the card nearest the middle while the finger moves, not only when
+  // the swipe ends (owners, 18 Dec 2026).
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const x = e.nativeEvent.contentOffset.x;
+    if (sliding.current !== null) {
+      if (Math.abs(x - sliding.current * step) < 2) sliding.current = null;
+      return;
+    }
+    reach(snapIndex(x, step, levels.length));
+    if (Platform.OS !== 'web') return;
     if (settle.current) clearTimeout(settle.current);
     settle.current = setTimeout(() => {
       settle.current = null;
       const i = snapIndex(x, step, levels.length);
-      onIndex(i);
+      reach(i);
       if (Math.abs(x - i * step) > 1) carousel.current?.scrollTo({ x: i * step, animated: !settings.reduceMotion });
     }, 150);
   };
@@ -93,9 +121,15 @@ export function VipHeroCarousel({
         }}
         style={{ marginVertical: -glowPad }}
         contentContainerStyle={{ paddingHorizontal: pad, paddingVertical: glowPad, gap }}
-        onMomentumScrollEnd={(e) => onIndex(snapIndex(e.nativeEvent.contentOffset.x, step, levels.length))}
-        onScroll={Platform.OS === 'web' ? onWebScroll : undefined}
-        scrollEventThrottle={Platform.OS === 'web' ? 32 : undefined}>
+        onScrollBeginDrag={() => {
+          sliding.current = null;
+        }}
+        onMomentumScrollEnd={(e) => {
+          sliding.current = null;
+          reach(snapIndex(e.nativeEvent.contentOffset.x, step, levels.length));
+        }}
+        onScroll={onScroll}
+        scrollEventThrottle={32}>
         {levels.map((l, i) => (
           <VipHero
             key={l.level}

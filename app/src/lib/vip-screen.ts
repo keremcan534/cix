@@ -100,6 +100,15 @@ export function startIndex(myLevel: number, levels: readonly { level: number }[]
 }
 
 /** The card a swipe stopped on. */
+/**
+ * A sideways swipe over the VIP page (owners, 18 Dec 2026: "sağa/sola kaydırınca seviye değişmiyor"): taken only when
+ * the finger moves clearly sideways, so up and down stays the page's scroll; `sideSwipeStep` is the level it goes to
+ * (a swipe to the left: the next one), or null for a short or slow one.
+ */
+export const isSideMove = (dx: number, dy: number) => Math.abs(dx) > 18 && Math.abs(dx) > Math.abs(dy) * 2;
+export const sideSwipeStep = (dx: number, vx: number): 1 | -1 | null => (Math.abs(dx) > 60 || Math.abs(vx) > 0.5 ? (dx < 0 ? 1 : -1) : null);
+/** The index a swipe leads to, kept within the list. */
+export const stepIndex = (index: number, dir: 1 | -1, count: number) => Math.max(0, Math.min(count - 1, index + dir));
 export const snapIndex = (offsetX: number, step: number, count: number) => (step > 0 && count > 0 ? Math.max(0, Math.min(count - 1, Math.round(offsetX / step))) : 0);
 
 /**
@@ -207,6 +216,17 @@ export function rightNote(r: ListRight, open: boolean, levelName: string, opensA
 }
 
 /** How many of the rights a level has. */
+/**
+ * The VIP and Rütbe pages' order (owners, 18 Dec 2026): the rights open at the level shown first, the others after
+ * them; `rank` (lower first) splits the rest further (Rütbe: a higher tier's before a "Yakında" one). Stable: the
+ * list's own order stays within each part.
+ */
+export function activeFirst<T>(rights: readonly T[], rank: (r: T) => number): T[] {
+  return rights
+    .map((r, i) => ({ r, i, k: rank(r) }))
+    .sort((a, b) => a.k - b.k || a.i - b.i)
+    .map((x) => x.r);
+}
 export const rightsOpen = (rights: readonly Pick<ShownRight, 'level'>[], level: number) => rights.filter((r) => r.level <= level).length;
 
 /** Empty cells left on the grid's last row (0 when it is full). They stay empty: no filler cards. */

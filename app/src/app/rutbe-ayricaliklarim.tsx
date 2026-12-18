@@ -18,6 +18,7 @@ import { playEntryMusic } from '@/components/rank/entry-music';
 import { RankName } from '@/components/rank/rank-name';
 import { useTierName } from '@/components/rank/rank-badge';
 import { Text } from '@/components/text';
+import { activeFirst } from '@/lib/vip-screen';
 import { ENTRY_MUSICS, NAME_STYLES, RANK_CATEGORIES } from '@/data/rank';
 import { nobleInfo } from '@/data/status';
 import { showAlert } from '@/lib/alert';
@@ -237,7 +238,11 @@ export default function RankPrivilegesScreen() {
             {live && <AnimatedAvatarCard />}
 
             {RANK_CATEGORIES.map((c) => {
-              const list = rank.privileges.filter((p) => p.category === c.key);
+              // Mine now first (on or off by my choice), then the ones my tier doesn't open yet, "Yakında" last (owners, 18 Dec 2026).
+              const list = activeFirst(
+                rank.privileges.filter((p) => p.category === c.key),
+                (p) => (p.status === 'available' || p.status === 'off' ? 0 : p.status === 'soon' ? 2 : 1),
+              );
               if (!list.length) return null;
               return (
                 <View key={c.key} style={s.card}>
