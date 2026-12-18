@@ -290,6 +290,20 @@ describe('Oda sesi: bu ziyarete ait', () => {
     assert.deepEqual([s().soundOff, playing(), hearing(s())], [false, 0.6, true]);
   });
 
+  test('arka plandan dönünce telefon sesi sıfırlamış olabilir: oda sesi kapalıysa motor yine 0 alır', () => {
+    talking();
+    setRoomSound(false);
+    onAppState('background');
+    volumes = [];
+    onAppState('active');
+    assert.deepEqual(volumes, [0], 'aynı değer olsa da yeniden verilir');
+    setRoomSound(true);
+    onAppState('background');
+    volumes = [];
+    onAppState('active');
+    assert.deepEqual(volumes, [0.6]);
+  });
+
   test('küçültmek, mini kartı gizlemek, arka plana geçmek aynı ziyarettir: oda sesi kapalı kalır', () => {
     talking();
     setRoomSound(false);

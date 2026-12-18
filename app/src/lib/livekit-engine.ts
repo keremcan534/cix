@@ -390,6 +390,11 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
     r.on(RoomEvent.TrackSubscribed, (track) => {
       if (track.kind === Track.Kind.Audio) (track as { setVolume?: (v: number) => void }).setVolume?.(volume);
     });
+    // A voice that comes back (unmuted, or the phone's audio restarted after the background) plays at the chosen
+    // volume again, not at full: owners, 18 Dec 2026 ("Oda sesi" off, back from the background, the voices were heard).
+    r.on(RoomEvent.TrackUnmuted, (pub) => {
+      if (pub.kind === Track.Kind.Audio) applyVolume(r);
+    });
     if (cfg.attachAudio === false) return r;
     // Remote voices play through hidden <audio> elements, removed when the track goes away.
     r.on(RoomEvent.TrackSubscribed, (track) => {
