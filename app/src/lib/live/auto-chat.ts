@@ -22,6 +22,7 @@ import {
   type Period,
   type QuickResult,
 } from '@/lib/auto-chat-core';
+import { everyWhileActive } from '@/lib/live/while-active';
 import { rewardLine, type MsgReward, type RewardLine } from '@/lib/msg-reward';
 
 export * from '@/lib/auto-chat-core';
@@ -53,6 +54,21 @@ export function useAutoMe() {
     };
   }, []);
   return v;
+}
+
+/** How often Ben reads my rights again while it stays open. */
+export const AUTO_ME_EVERY_MS = 60_000;
+/**
+ * Ben in front: my rights read again at once, then every AUTO_ME_EVERY_MS and when the app comes back on screen.
+ * Returns how to stop. A tab stays mounted, so useAutoMe's one read there was the answer until the app was restarted:
+ * a woman accepted into an agency meanwhile (or a first read that failed) never saw Yayıncı Merkezi (owners, 18 Dec 2026).
+ */
+export function watchAutoMe(): () => void {
+  const read = () => {
+    if (liveMode()) void loadAutoMe(true).catch(() => {});
+  };
+  read();
+  return everyWhileActive(read, AUTO_ME_EVERY_MS);
 }
 
 /** One of my choices (privacy.mjs keys); the state is read again after. */
