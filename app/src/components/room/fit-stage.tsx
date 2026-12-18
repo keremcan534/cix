@@ -10,7 +10,7 @@
 // The stage's height is a number worked out from the room, never what is left over: a keyboard (the room's own or a
 // sheet's), the emoji panel, a note over the controls or the chat itself can't shrink it, cut it or move it. The
 // emoji panel (`overlay`) lies over the chat, under the Balkon bar, never over it.
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { LayoutAnimation, PanResponder, ScrollView, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
 
 import { STAGE_PAD, fitMics, stageHeight } from '@/lib/room-split';
@@ -119,7 +119,13 @@ export function FitStage({
   const [topH, setTopH] = useState(0);
   const [drawn, setDrawn] = useState(0);
   const [basis, setBasis] = useState(-1);
-  const measure = (set: (n: number) => void) => (e: LayoutChangeEvent) => set(Math.round(e.nativeEvent.layout.height));
+  // A change of a point or less is kept out: on a phone whose scale isn't a whole number (Xiaomi Redmi Note 13: 2.75)
+  // the stage's height, worked out from these, lands between two pixels, and each measure moved it back and forth,
+  // so the mics, the Balkon bar and the tabs shook without end. The first measure (from 0) always counts.
+  const measure = (set: Dispatch<SetStateAction<number>>) => (e: LayoutChangeEvent) => {
+    const n = Math.round(e.nativeEvent.layout.height);
+    set((was) => (was > 0 && n > 0 && Math.abs(n - was) <= 1 ? was : n));
+  };
 
   const box = steadyBox > 0 ? steadyBox : own;
   const known = box > 0 && basis >= 0;
