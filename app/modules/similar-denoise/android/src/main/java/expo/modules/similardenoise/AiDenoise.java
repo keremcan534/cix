@@ -8,7 +8,8 @@ import java.lang.reflect.Proxy;
 import java.nio.ByteBuffer;
 
 /**
- * "Mikrofon denoise" (AI): RNNoise on the phone's mic, as LiveKit's capture post-processor
+ * "Mikrofon denoise" (AI): DeepFilterNet3 on the phone's mic, or RNNoise while it loads and on a phone it is too heavy
+ * for (LoadWatch), as LiveKit's capture post-processor
  * (com.livekit.reactnative.LiveKitReactNative.audioProcessingController), so it cleans every voice this phone sends
  * (rooms and 1v1 calls) after WebRTC's own processing. Reached by reflection: a LiveKit update that moves it leaves
  * the switch doing nothing (logged) rather than breaking the build. Only full 10 ms frames at 48 kHz (480 samples)
@@ -22,6 +23,12 @@ public final class AiDenoise implements InvocationHandler {
   /** 10 ms frames cleaned since the app started: shows on the phone whether the cleaning really runs. */
   private static volatile long frames = 0;
   private static AiDenoise instance;
+
+  /** What cleaned the last frame ("strong": DeepFilterNet, "light": RNNoise, "none" so far). */
+  private static volatile String engine = "none";
+  /** The phone couldn't keep up with the strong cleaning: the light one for the rest of this run. */
+  private static volatile boolean tooHeavy = false;
+  private static final LoadWatch load = new LoadWatch();
 
   /** Used on WebRTC's audio thread only. */
   private long state = 0;
@@ -42,6 +49,19 @@ public final class AiDenoise implements InvocationHandler {
 
   public static long frames() {
     return frames;
+  }
+
+  public static String engine() {
+    return engine;
+  }
+
+  public static boolean isTooHeavy() {
+    return tooHeavy;
+  }
+
+  /** Average time to clean a 10 ms frame with the strong cleaning, in ms. */
+  public static float strongMs() {
+    return load.averageMs();
   }
 
   private static boolean attach() {
@@ -68,7 +88,7 @@ public final class AiDenoise implements InvocationHandler {
       case "isEnabled":
         return enabled && !broken;
       case "getName":
-        return "similar-rnnoise";
+        return "similar-denoise";
       case "processAudio":
         process((Integer) args[0], (Integer) args[1], (ByteBuffer) args[2]);
         return null;
@@ -87,12 +107,38 @@ public final class AiDenoise implements InvocationHandler {
   private void process(int numBands, int numFrames, ByteBuffer buffer) {
     if (!enabled || broken || numFrames != FRAME || buffer == null || !buffer.isDirect() || buffer.capacity() < FRAME * 4) return;
     try {
+      if (strong(buffer)) {
+        engine = "strong";
+        frames++;
+        return;
+      }
       if (state == 0) state = Rnnoise.create();
-      if (state != 0 && Rnnoise.process(state, buffer) >= 0) frames++;
+      if (state != 0 && Rnnoise.process(state, buffer) >= 0) {
+        engine = "light";
+        frames++;
+      }
     } catch (Throwable t) {
       // Never take the mic down: off for the rest of this run.
       broken = true;
       Log.e(TAG, "AI denoise failed, turned off", t);
     }
+  }
+
+  /** Cleans the frame with DeepFilterNet; false when it isn't loaded, is too heavy for this phone or failed. */
+  private static boolean strong(ByteBuffer buffer) {
+    if (tooHeavy) return false;
+    long df = DeepFilter.current();
+    if (df == 0) {
+      // The first sound from the mic loads it: someone who only listens never pays for its memory.
+      DeepFilter.prepare();
+      return false;
+    }
+    long at = System.nanoTime();
+    boolean done = DeepFilter.process(df, buffer);
+    if (!done || load.tooSlow(System.nanoTime() - at)) {
+      tooHeavy = true;
+      Log.w(TAG, (done ? "DeepFilterNet too slow on this phone (" + load.averageMs() + " ms a frame)" : "DeepFilterNet failed") + ": RNNoise from here");
+    }
+    return done;
   }
 }

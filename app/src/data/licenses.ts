@@ -314,6 +314,18 @@ export const LICENSES: LicenseEntry[] = [
     "version": "0.13.0",
     "license": "MIT",
     "url": "https://github.com/software-mansion/react-native-reanimated"
+  },
+  {
+    "name": "DeepFilterNet",
+    "version": "0.5.6",
+    "license": "MIT OR Apache-2.0",
+    "url": "https://github.com/Rikorose/DeepFilterNet"
+  },
+  {
+    "name": "RNNoise",
+    "version": "0.1.1",
+    "license": "BSD-3-Clause",
+    "url": "https://github.com/xiph/rnnoise"
   }
 ];
 

@@ -1,10 +1,20 @@
-// "Mikrofon denoise" (AI, Android): RNNoise on the phone's mic (android/, AiDenoise), cleaning background noise
+// "Mikrofon denoise" (AI, Android): DeepFilterNet3 on the phone's mic (android/, AiDenoise; RNNoise while it loads and
+// on a phone it is too heavy for), cleaning background noise
 // (fans, traffic, keyboards, a TV) from every voice this phone sends, after the phone's own noise suppression. Not on
 // iOS or the web: there is no switch there, the voice engine's own noise suppression is always on.
 import { requireOptionalNativeModule } from 'expo';
 
 /** In the mic's path yet, and how many 10 ms frames it has cleaned since the app started. */
-export type AiDenoiseStatus = { attached: boolean; frames: number };
+export type AiDenoiseStatus = {
+  attached: boolean;
+  frames: number;
+  /** What cleaned the last frame: DeepFilterNet ("strong") or RNNoise ("light"). Missing from an older APK. */
+  engine?: 'strong' | 'light' | 'none';
+  /** The phone couldn't keep up with the strong cleaning; the light one cleans until the app is opened again. */
+  tooHeavy?: boolean;
+  /** The strong cleaning's average time for a 10 ms frame, in ms. */
+  strongMs?: number;
+};
 
 const native = requireOptionalNativeModule<{ setEnabled(on: boolean): boolean; status?(): AiDenoiseStatus; setPhoneNs?(on: boolean): boolean }>('SimilarDenoise');
 
