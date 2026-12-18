@@ -39,9 +39,7 @@ import {
   retryNow,
   setMicWant,
   setPermission,
-  restoreRoomSound,
   setPersist,
-  setPersistSound,
   setMiniHidden,
   setEngine,
   setPlaybackVolume,
@@ -106,7 +104,7 @@ describe('Odadan çıkış', () => {
     endRoom('left');
     assert.deepEqual([stats().publishing, stats().disconnects, stats().concurrent], [false, 1, 0]);
     assert.equal(getSession().session, null);
-    assert.deepEqual(saved, [{ roomId: 'r1', title: 'Gece Sohbeti', soundOff: false }, null]);
+    assert.deepEqual(saved, [{ roomId: 'r1', title: 'Gece Sohbeti' }, null]);
   });
 
   test('sunucunun sonlandırması: oturum "bitti" olarak kalır ve nedeni gösterilir; kapatınca temizlenir', () => {
@@ -182,18 +180,15 @@ describe('Bitiş nedenleri ve mini görünüm', () => {
     setPersist((x) => saved.push(x));
     talking();
     onAppState('background');
-    assert.deepEqual(saved, [{ roomId: 'r1', title: 'Gece Sohbeti', soundOff: false }, { roomId: 'r1', title: 'Gece Sohbeti', soundOff: false }]);
+    assert.deepEqual(saved, [{ roomId: 'r1', title: 'Gece Sohbeti' }, { roomId: 'r1', title: 'Gece Sohbeti' }]);
   });
-  test('"Oda sesi" kapalı diske yazılır; telefon uygulamayı kapatıp oda geri açılınca kapalı gelir', () => {
-    const saved: unknown[] = [];
-    setPersist((x) => saved.push(x));
+  test('uygulama kapanıp oda geri açılınca oda sesi açık gelir', () => {
     talking();
     setRoomSound(false);
     onAppState('background');
-    assert.deepEqual(saved.at(-1), { roomId: 'r1', title: 'Gece Sohbeti', soundOff: true });
     resetSession();
-    openRoom('r1', { ...info, recovered: true, soundOff: true });
-    assert.equal(s()?.soundOff, true, 'kapalı kalır');
+    openRoom('r1', { ...info, recovered: true });
+    assert.equal(s()?.soundOff, false);
   });
 });
 
@@ -314,51 +309,31 @@ describe('Oda sesi: kapatılan odaya hemen dönünce hatırlanır', () => {
     assert.deepEqual([s().soundOff, playing()], [true, 0]);
   });
 
-  test('odadan çıkıp dönünce kapalı kalır; başka odada ve oradan ilk odaya dönünce ses açık gelir', () => {
-    const kept: (string | null)[] = [];
-    setPersistSound((room) => kept.push(room));
+  test('bağlantı kopup gelince, uygulama arka plandayken de: oda sesi kapalı kalır, bir an bile ses verilmez', () => {
     talking();
     setRoomSound(false);
+    onAppState('background');
     const before = volumes.length;
-    endRoom('left');
-    talking();
+    onNetwork(false);
+    onNetwork(true);
+    onAppState('active');
     assert.deepEqual([s().soundOff, playing()], [true, 0]);
-    assert.equal(volumes.slice(before).some((v) => v > 0), false, 'çıkışta ve girişte bir an bile ses verilmez');
-    assert.match(getSession().notice?.text ?? '', /Oda sesi kapalı/);
-
-    assert.equal(openRoom('r2', info), 'confirm');
-    confirmSwitch();
-    assert.deepEqual([s().roomId, s().soundOff, playing()], ['r2', false, 0.6], 'başka odada ses gelir');
-    endRoom('left');
-    talking();
-    assert.deepEqual([s().roomId, s().soundOff, playing()], ['r1', false, 0.6], 'başka odadan dönünce ses gelir');
-    assert.deepEqual(kept, ['r1', null]);
-
-    setRoomSound(false);
-    setRoomSound(true);
-    endRoom('left');
-    talking();
-    assert.deepEqual([s().soundOff, playing()], [false, 0.6], 'açınca açık kalır');
-    assert.deepEqual(kept, ['r1', null, 'r1', null]);
+    assert.equal(volumes.slice(before).some((v) => v > 0), false);
   });
 
-  test('uygulama yeniden açılınca kayıtlı seçim geçerli; okuma geç biterse açık oda da susar, yeni seçim ezilmez', () => {
-    restoreRoomSound('r1');
+  test('odaya her yeni girişte ses açık gelir: çıkıp dönünce, başka odada, oradan ilk odaya dönünce', () => {
     talking();
-    assert.deepEqual([s().soundOff, playing()], [true, 0]);
-
-    resetSession();
-    const e = createSimulatedEngine(() => isOnline());
-    setEngine({ ...e, name: e.name, capabilities: e.capabilities, setPlaybackVolume: (v) => void volumes.push(v) });
+    setRoomSound(false);
+    endRoom('left');
     talking();
-    assert.equal(s().soundOff, false);
-    restoreRoomSound('r2');
-    assert.equal(s().soundOff, false, 'başka odanın seçimi bu odayı susturmaz');
-    restoreRoomSound('r1');
-    assert.deepEqual([s().soundOff, playing()], [true, 0], 'okuma odaya girdikten sonra bitti');
-    setRoomSound(true);
-    restoreRoomSound('r1');
-    assert.equal(s().soundOff, false, 'kişinin yeni seçimi kalır');
+    assert.deepEqual([s().soundOff, playing()], [false, 0.6], 'çıkıp aynı odaya dönünce');
+    setRoomSound(false);
+    assert.equal(openRoom('r2', info), 'confirm');
+    confirmSwitch();
+    assert.deepEqual([s().roomId, s().soundOff, playing()], ['r2', false, 0.6], 'başka odada');
+    endRoom('left');
+    talking();
+    assert.deepEqual([s().roomId, s().soundOff, playing()], ['r1', false, 0.6], 'ilk odaya dönünce');
   });
 
   test('bire bir görüşme odayı susturur; bitince oda sesi bu ziyaretteki ayarına döner', () => {

@@ -208,10 +208,8 @@ function RoomOpen() {
     }
     // After a restart (recovery card, deep link or reload into the same room) the mic starts off.
     const rec = getSession().recovery;
-    const saved = rec?.roomId === id ? rec : savedAtStart()?.roomId === id ? savedAtStart() : null;
-    const recovered = !!saved;
-    // "Oda sesi" comes back as it was left (off stays off).
-    openRoom(id, { title: base.title, cover: base.cover, via, recovered, soundOff: !!saved?.soundOff });
+    const recovered = rec?.roomId === id || savedAtStart()?.roomId === id;
+    openRoom(id, { title: base.title, cover: base.cover, via, recovered });
     setLeaving(false);
     const unregister = registerOpener(id);
     return () => {

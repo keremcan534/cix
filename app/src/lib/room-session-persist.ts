@@ -1,5 +1,5 @@
 // The live room the user was in, kept on the device so a restart after the OS ended the app can offer a
-// safe reconnect. Only the room id, title and "Oda sesi" (off or on) are stored: nothing about the voice connection
+// safe reconnect. Only the room id and title are stored: nothing about the voice connection
 // is assumed to have survived, and the mic always starts off after a restart.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
@@ -7,7 +7,7 @@ const KEY = 'similarclub:room-session:v1';
 /** Older than this, the room has most likely moved on; no recovery is offered. */
 export const RECOVERY_MAX_AGE_MS = 30 * 60_000;
 
-export type SavedRoom = { roomId: string; title: string; at: number; soundOff?: boolean };
+export type SavedRoom = { roomId: string; title: string; at: number };
 
 let checked: SavedRoom | null | undefined;
 /**
@@ -33,25 +33,18 @@ async function readSaved(now: number): Promise<SavedRoom | null> {
       await AsyncStorage.removeItem(KEY);
       return null;
     }
-    return { roomId, title, at, ...(saved?.soundOff === true ? { soundOff: true } : null) };
+    return { roomId, title, at };
   } catch {
     return null;
   }
 }
 
 /** Called by the session on start, when the app goes to the background, and with null when the session ends. */
-export function saveRoom(room: { roomId: string; title: string; soundOff?: boolean } | null) {
+export function saveRoom(room: { roomId: string; title: string } | null) {
   // A session started or ended in this run: the startup record no longer describes a restart.
   checked = null;
   const write = room ? AsyncStorage.setItem(KEY, JSON.stringify({ ...room, at: Date.now() })) : AsyncStorage.removeItem(KEY);
   write.catch(() => {});
-}
-
-// The room left with "Oda sesi" off on this phone (lib/room-session): unlike the room above it never expires.
-const SOUND_KEY = 'similarclub:room-sound-off:v3';
-export const loadRoomSoundOff = () => AsyncStorage.getItem(SOUND_KEY).catch(() => null);
-export function saveRoomSoundOff(room: string | null) {
-  (room ? AsyncStorage.setItem(SOUND_KEY, room) : AsyncStorage.removeItem(SOUND_KEY)).catch(() => {});
 }
 
 // Read once as early as possible (module load), before any room screen can open.

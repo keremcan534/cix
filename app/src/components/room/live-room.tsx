@@ -522,7 +522,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const canStage = stageDeny === null;
   const [layoutsOpen, setLayoutsOpen] = useState(false);
   // "Konuşma sesi" (Efektler ve ses): how loud the others play on this phone. "Oda sesi" (on or off) is kept
-  // by the session (lib/room-session soundOff) and stays off when I come straight back to the room; another room opens with it on.
+  // by the session (lib/room-session soundOff) for this visit: every entry opens with it on.
   useEffect(() => setPlaybackVolume(settings.voiceVolume), [settings.voiceVolume]);
   // My own room keeps its layout across app restarts (saved with the room settings).
   const stageLayoutId = stage?.layoutId ?? null;

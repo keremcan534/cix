@@ -459,7 +459,7 @@ export function EffectsSheet({
       <Text style={styles.label}>Ses</Text>
       <SwitchRow
         label="Oda sesini kapat"
-        hint="Konuşanları ve odanın müziğini duymazsın; mikrofonun açıksa seni duymaya devam ederler. Çıkıp bu odaya dönersen kapalı kalır; başka odaya girince ses açılır."
+        hint="Konuşanları ve odanın müziğini duymazsın; mikrofonun açıksa seni duymaya devam ederler. Odadan çıkmadığın sürece kapalı kalır, uygulama arka plandayken de. Odaya yeniden girince ses açık gelir."
         value={soundOff}
         onChange={setSoundOff}
       />
