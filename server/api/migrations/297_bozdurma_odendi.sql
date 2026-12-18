@@ -14,3 +14,8 @@ DROP TRIGGER IF EXISTS diamond_sale_paid_append_only ON diamond_sale_paid;
 CREATE TRIGGER diamond_sale_paid_append_only BEFORE UPDATE OR DELETE ON diamond_sale_paid FOR EACH ROW EXECUTE FUNCTION append_only();
 DROP TRIGGER IF EXISTS diamond_sale_paid_no_truncate ON diamond_sale_paid;
 CREATE TRIGGER diamond_sale_paid_no_truncate BEFORE TRUNCATE ON diamond_sale_paid FOR EACH STATEMENT EXECUTE FUNCTION append_only();
+
+-- Reddet on an agency's earnings sent to a bank (owners, 18 Dec 2026: "ajans kazancı da olsa kabul red çıksın"): its
+-- payout (agency.mjs payouts/bank, bank_id set) goes from paid to rejected and the earnings are unpaid again.
+ALTER TABLE agency_payouts DROP CONSTRAINT agency_payouts_bank_paid;
+ALTER TABLE agency_payouts ADD CONSTRAINT agency_payouts_bank_paid CHECK (bank_id IS NULL OR (status IN ('paid', 'rejected') AND transfer_id IS NOT NULL));

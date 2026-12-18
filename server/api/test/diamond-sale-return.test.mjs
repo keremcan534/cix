@@ -165,10 +165,11 @@ describe('Elmas bozdurma iadesi', () => {
     const listed = ok(await call('GET', '/api/admin/jeton/diamond-sales', null, admin.session)).sales.find((x) => x.id === id);
     assert.equal(listed.returned.byBank, false);
 
-    // An agency's earnings sent to a bank are an agency payout (paid at once): not here.
+    // An agency's earnings sent to a bank are given back only with the payout they were booked as (a real one:
+    // test/agency-bank-sale.test.mjs); a sale row with none is refused.
     const A = ok(await call('POST', '/api/admin/agency/create', { name: `Aktaran ${rnd(3)}`, owner: stranger.user.id }, admin.session)).agency;
     const ag = await sale(stranger, other, 1000, { agency: A.id });
-    assert.match(refused(await staffBack(ag), 409).error, /Ajans/);
+    assert.match(refused(await staffBack(ag), 409).error, /ajans aktarımının ödeme kaydı/);
     assert.equal(ok(await call('GET', '/api/jeton/diamond-sales', null, other.session)).sales.find((x) => x.id === ag).agency, true);
   });
 
