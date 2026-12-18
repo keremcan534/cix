@@ -94,6 +94,12 @@ function stopTimers() {
 let noticeSeq = 0;
 let persist: (s: { roomId: string; title: string; soundOff?: boolean } | null) => void = () => {};
 let pendingLeave: (() => void) | null = null;
+// "Oda sesi" as it was last left on this phone (owners, 19 Dec 2026: it came back on at every entry and the room was
+// heard out loud). It holds for every room and every entry until it is turned on again, across app restarts too.
+let soundOffPref = false;
+/** Turned on or off in this run: a late read of the saved choice no longer changes it. */
+let soundPicked = false;
+let persistSound: (off: boolean) => void = () => {};
 
 const emit = (patch: Partial<State>) => {
   state = { ...state, ...patch };
@@ -210,8 +216,8 @@ function start(roomId: string, info: { title: string; cover: string; via?: strin
     route: engine.stats().route,
     appState: 'active',
     audioSuspended: false,
-    // Back in the same room after the phone ended the app in the background: "Oda sesi" stays as it was left.
-    soundOff: !!info.recovered && !!info.soundOff,
+    // "Oda sesi" stays as it was last left, in this room or another.
+    soundOff: soundOffPref || (!soundPicked && !!info.recovered && !!info.soundOff),
     reconnectAttempt: 0,
     everConnected: false,
     miniHidden: false,
@@ -221,7 +227,8 @@ function start(roomId: string, info: { title: string; cover: string; via?: strin
   engine.connect(roomId);
   emit({ session, switchTo: null, recovery: null });
   persist({ roomId, title: info.title, soundOff: session.soundOff });
-  if (info.recovered) notify('Odaya döndün; mikrofonun kapalı.');
+  if (info.recovered) notify(session.soundOff ? 'Odaya döndün; mikrofonun ve oda sesi kapalı.' : 'Odaya döndün; mikrofonun kapalı.');
+  else if (session.soundOff) notify(SOUND_OFF_NOTE);
   connectTimer = setTimeout(() => {
     connectTimer = undefined;
     if (state.session?.roomId !== roomId || state.session.status !== 'connecting') return;
@@ -286,10 +293,14 @@ export function setMicWant(on: boolean) {
   if (!s || s.status === 'ended' || s.micWant === on) return;
   patchSession({ micWant: on });
 }
-/** "Oda sesi" on or off for this visit (the speaker button, Efektler ve ses). */
+const SOUND_OFF_NOTE = 'Oda sesi kapalı. Açmak için hoparlöre dokun.';
+/** "Oda sesi" on or off (the speaker button, Efektler ve ses); remembered for the next entries. */
 export function setRoomSound(on: boolean) {
   const s = state.session;
   if (!s || s.status === 'ended' || s.soundOff === !on) return;
+  soundOffPref = !on;
+  soundPicked = true;
+  persistSound(!on);
   patchSession({ soundOff: !on });
   // Kept on the device too: if the phone ends the app in the background, the room comes back as it was set.
   persist({ roomId: s.roomId, title: s.title, soundOff: !on });
@@ -440,6 +451,8 @@ export function engineEvent(roomId: string, e: EngineEvent) {
       if (s.status === 'connected') return;
       patchSession({ status: 'connected', reconnectAttempt: 0 });
       resyncVolume();
+      // Once more a moment later: the phone may restart its audio only after the connection is back.
+      setTimeout(resyncVolume, 1500);
       if (s.everConnected && (s.status === 'reconnecting' || s.status === 'disconnected')) notify('Oda bağlantısı yeniden kuruldu.');
       return;
     }
@@ -502,6 +515,16 @@ export function setPermission(granted: boolean) {
 
 // --- Restart recovery ------------------------------------------------------------------------------------
 export const setPersist = (fn: typeof persist) => (persist = fn);
+export const setPersistSound = (fn: typeof persistSound) => (persistSound = fn);
+/** The "Oda sesi" choice saved on the phone, read at startup; a room opened before the read finished follows it too. */
+export function restoreRoomSound(off: boolean) {
+  if (soundPicked || off === soundOffPref) return;
+  soundOffPref = off;
+  const s = state.session;
+  if (!off || !s || s.status === 'ended' || s.soundOff) return;
+  patchSession({ soundOff: true });
+  notify(SOUND_OFF_NOTE);
+}
 export const setRecovery = (recovery: State['recovery']) => emit({ recovery });
 
 // --- Engine and test support -------------------------------------------------------------------------------
@@ -537,9 +560,9 @@ export function setPlaybackVolume(v: number) {
 }
 /** The voices' volume the engine was last given (-1: none yet); given again only when it changes. */
 let played = -1;
-/** Silent during a 1v1 call and while this visit's room sound is off; otherwise "Konuşma sesi". */
+/** Silent during a 1v1 call and while the room sound is off; otherwise "Konuşma sesi". */
 function syncVolume() {
-  const v = callHold || state.session?.soundOff ? 0 : volume;
+  const v = callHold || (state.session ? state.session.soundOff : soundOffPref) ? 0 : volume;
   if (v === played) return;
   played = v;
   engine.setPlaybackVolume?.(v);
@@ -566,6 +589,9 @@ export function holdForCall(on: boolean) {
 }
 export function resetSession() {
   callHold = false;
+  soundOffPref = false;
+  soundPicked = false;
+  persistSound = () => {};
   volume = 1;
   played = -1;
   stopTimers();

@@ -521,8 +521,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const stageDeny = stagePermission(id, 'me');
   const canStage = stageDeny === null;
   const [layoutsOpen, setLayoutsOpen] = useState(false);
-  // "Konuşma sesi" (Efektler ve ses): how loud the others play on this phone. "Oda sesi" (on or off) is this visit's
-  // own, kept by the session (lib/room-session soundOff), so it comes back on when the room is entered again.
+  // "Konuşma sesi" (Efektler ve ses): how loud the others play on this phone. "Oda sesi" (on or off) is kept
+  // by the session (lib/room-session soundOff) and stays as it was last left, in every room.
   useEffect(() => setPlaybackVolume(settings.voiceVolume), [settings.voiceVolume]);
   // My own room keeps its layout across app restarts (saved with the room settings).
   const stageLayoutId = stage?.layoutId ?? null;
@@ -1043,7 +1043,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   // --- Mic/camera arbitration with one-to-one calls (Hemen Tanış spec §3–4, lib/media) -----------------
   const media = useMedia();
   const callActive = !!media.call;
-  // "Oda sesi" off for this visit: nothing the room plays is heard here (voices, music, the shared screen, effects).
+  // "Oda sesi" off: nothing the room plays is heard here (voices, music, the shared screen, effects).
   const soundOff = !!session?.soundOff;
   // The video gifts and entries play their sound unless the room's sound or gift sounds are off, or a call is on.
   const fxMuted = soundOff || !settings.giftSounds || callActive;
