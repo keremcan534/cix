@@ -565,6 +565,23 @@ export const agencyPayout = (p) => ({
   diamonds: Math.round(Number(p.amount)),
 });
 
+/**
+ * A diamond sale to the company's own Coins Bank (Canlı ayarlar › kasa_bank_ids) marked paid (jeton.mjs markSalePaid):
+ * the bank paid the seller its TL outside the app, from the company's cash. An agency's earnings sent there are the
+ * agency's payout; a person's sale is that person's. via tells the panel's Kasa it was paid by the Coins Bank.
+ */
+export const diamondSalePayout = (s, paidAt) => ({
+  type: 'payout',
+  idempotency_key: `diamond-sale-${s.id}`,
+  occurred_at: new Date(paidAt).toISOString(),
+  beneficiary_type: s.agency_id ? 'agency' : 'publisher',
+  party_ref: s.agency_id ?? s.from_user,
+  amount: money(s.value_tl),
+  currency: 'TRY',
+  diamonds: Number(s.diamonds),
+  via: 'coins_bank',
+});
+
 /** The key of a store subscription period's sale: one per store order (each renewal is a new order). */
 /**
  * A streamer brought back to her earlier agency (agency-admin.mjs POST reclaim): the panel moves the agency and BD

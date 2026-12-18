@@ -45,6 +45,7 @@ describe('defaults are today', () => {
     assert.deepEqual(defaultsOf({}), {
       features_off: [],
       test_ids: '',
+      kasa_bank_ids: '10100002',
       room_rules_notice: 'Müstehcen, şiddet içeren ve yasa dışı içerik yasak. Görürsen kişinin kartından şikâyet et.',
       ad_terms: AD_TERMS,
       notice: null,
@@ -508,6 +509,7 @@ describe('defaults are today', () => {
     assert.deepEqual(Object.keys(REGISTRY), [
       'features_off',
       'test_ids',
+      'kasa_bank_ids',
       'room_rules_notice',
       'ad_terms',
       'notice',

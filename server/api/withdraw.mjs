@@ -53,7 +53,7 @@
 import { HttpError, auth, claimRef, clientIp, db, int, liveBan, move, once, readJson, selfUser, text, tx } from './core.mjs';
 import { WITHDRAW, diamondValueTl, diamondValueUsd, payoutTl } from './catalog.mjs';
 import { queueEvent, withdrawalPayout } from './finance-sync.mjs';
-import { istanbulDay } from './live-registry.mjs';
+import { istanbulDay, testIdsOf } from './live-registry.mjs';
 import { live } from './live-settings.mjs';
 import { notify } from './push.mjs';
 import { ownAccounts, panelDetail } from './panel.mjs';
@@ -507,11 +507,28 @@ export const withdrawRoutes = {
     ).rows;
     const balDiamonds = Number(bal.diamonds);
     const balance = { people: bal.people, diamonds: balDiamonds, usd: diamondValueUsd(balDiamonds), tl: diamondValueTl(balDiamonds, rate) };
+    // Owed by the company's own Coins Bank (Canlı ayarlar › kasa_bank_ids; owners, 18 Dec 2026): diamond sales and
+    // agency earnings sent to it, not given back and not marked paid yet, at the TL each was sold for. Once marked paid
+    // they reach the panel as payouts (jeton.mjs markSalePaid); a seller's diamonds left their balance at the sale.
+    const kasaNos = testIdsOf(live().kasaBankIds) ?? [];
+    const [ks] = (
+      await db.query(
+        `SELECT count(*)::int AS n, coalesce(sum(t.diamonds), 0)::bigint AS diamonds, coalesce(sum(t.value_tl), 0) AS tl,
+                count(*) FILTER (WHERE t.agency_id IS NOT NULL)::int AS agency_n, coalesce(sum(t.value_tl) FILTER (WHERE t.agency_id IS NOT NULL), 0) AS agency_tl
+           FROM coin_transfers t JOIN users b ON b.id = t.to_user
+          WHERE t.kind = 'diamond_sale' AND b.public_no::text = ANY($1::text[])
+            AND NOT EXISTS (SELECT 1 FROM coin_transfers x WHERE x.reverses = t.id)
+            AND NOT EXISTS (SELECT 1 FROM diamond_sale_paid p WHERE p.transfer = t.id)
+            AND NOT EXISTS (SELECT 1 FROM ledger m WHERE m.user_id = t.from_user AND m.currency = 'diamond' AND m.ref = 'manual-refund:diamond_sale:' || t.id)`,
+        [kasaNos],
+      )
+    ).rows;
+    const kasaSales = { banks: kasaNos, count: ks.n, diamonds: Number(ks.diamonds), tl: Number(ks.tl), agency: { count: ks.agency_n, tl: Number(ks.agency_tl) } };
     const of = (play) => {
       const row = r.rows.find((x) => x.play === play);
       return Object.fromEntries(['pending', 'processing', 'requested', 'paid', 'rejected', 'cancelled'].map((k) => [k, bucket(row, k)]));
     };
-    return { from, to, asOf: new Date().toISOString(), payUsdTry: rate, playMoney, twoPerson: twoPersonOn(), real: of(false), play: of(true), balance };
+    return { from, to, asOf: new Date().toISOString(), payUsdTry: rate, playMoney, twoPerson: twoPersonOn(), real: of(false), play: of(true), balance, kasaSales };
   },
 
   /**

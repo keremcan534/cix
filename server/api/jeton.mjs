@@ -53,7 +53,8 @@ import { assertCashOut } from './streamer-rule.mjs';
 import { hundredths } from './money-math.mjs';
 import { assertCashOutLimits, assertPayoutsOpen, notifyAdmins, reviewOf, reviewText } from './finance-guard.mjs';
 import { financeLog } from './finance-log.mjs';
-import { queueEvent } from './finance-sync.mjs';
+import { diamondSalePayout, queueEvent } from './finance-sync.mjs';
+import { testIdsOf } from './live-registry.mjs';
 import { systemNotice } from './system-notices.mjs';
 import { lineWallet } from './live-line.mjs';
 import { refundNotices } from './refund-notice.mjs';
@@ -467,6 +468,9 @@ const saleOf = (s, block) => ({
   payable: !s.paid_at && !s.back_id && !s.manual_back,
 });
 
+/** Whether the bank with this app ID is one the company runs (Canlı ayarlar › kasa_bank_ids): its payments are Kasa's. */
+export const isKasaBank = (publicNo) => publicNo !== null && publicNo !== undefined && (testIdsOf(live().kasaBankIds) ?? []).includes(String(publicNo));
+
 /**
  * Ödendi: the bank paid diamond sale `id` (a host's own, or an agency's earnings sent to it) outside the app. Once; a
  * sale given back can't be, and a paid one can't be given back after (saleReturnBlock). `bankSelf`: the bank marks its
@@ -494,6 +498,8 @@ async function markSalePaid(id, { actor, bankSelf, note, ip }) {
     const by = bankSelf ? 'bank' : 'staff';
     await audit(c, actor, 'jeton.diamond_sale_paid', s.from_user, { sale: id, bank: s.to_user, diamonds, valueTl, agency: !!s.agency_id, note, by }, ip);
     await financeLog(c, { actor, action: 'sale.diamonds_paid', target: `transfer:${id}`, after: { paidAt, diamonds, valueTl }, detail: { bank: s.to_user, seller: s.from_user, agency: !!s.agency_id, note, by }, ip });
+    // Paid from the company's cash when the bank is its own (Canlı ayarlar › kasa_bank_ids): the panel's Kasa books it.
+    if (isKasaBank(s.bank_no) && Number(s.value_tl) > 0 && (s.agency_id || s.from_user)) await queueEvent(c, diamondSalePayout(s, paidAt));
     return { sale: id, paidAt };
   });
 }

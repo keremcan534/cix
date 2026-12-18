@@ -248,6 +248,53 @@ describe('Elmas bozdurma iadesi', () => {
     assert.ok(PANEL_ROUTES.has('POST /api/admin/jeton/diamond-sales/paid'));
   });
 
+  test("Kasa'nın Coins Bank'ı (kasa_bank_ids): bekleyen bozdurma ödenecektir, Kabul et panele ödeme gönderir; başka banka göndermez", async () => {
+    const setKasa = async (v) => {
+      const [, view] = await call('GET', '/api/admin/live-settings', null, admin.session);
+      const [st, j] = await call('POST', '/api/admin/live-settings', { changes: { kasa_bank_ids: v }, reason: 'Kasa testi', baseV: view.v, confirm: true }, admin.session);
+      assert.ok(st === 200 || j.error === 'Değişiklik yok', `canlı ayar ${j.error ?? ''}`);
+    };
+    const owed = async () => ok(await call('GET', '/api/admin/withdrawals/summary', null, admin.session)).kasaSales;
+    const outbox = async (id) => (await q('SELECT event FROM finance_outbox WHERE key = $1', [`diamond-sale-${id}`])).map((r) => (typeof r.event === 'string' ? JSON.parse(r.event) : r.event));
+    await setKasa(await noOf(bank));
+    try {
+      const k0 = await owed();
+      assert.deepEqual(k0.banks, [await noOf(bank)]);
+      const boss = await h.account('Kasa ajans sahibi');
+      const A = ok(await call('POST', '/api/admin/agency/create', { name: `Kasa ${rnd(3)}`, owner: boss.user.id }, admin.session)).agency;
+      const own = await sale(seller, bank, 2000);
+      const ag = await sale(boss, bank, 1000, { agency: A.id });
+      const elsewhere = await sale(seller, other, 3000);
+      // Waiting: owed, the agency's apart; another bank's is not the company's.
+      const k1 = await owed();
+      assert.deepEqual([k1.count - k0.count, k1.diamonds - k0.diamonds, Math.round((k1.tl - k0.tl) * 100), k1.agency.count - k0.agency.count, Math.round((k1.agency.tl - k0.agency.tl) * 100)], [2, 3000, 14700, 1, 4900]);
+      // Kabul et: the payout goes to the panel once, the person's as a publisher's, the agency's as the agency's.
+      ok(await call('POST', '/api/jeton/diamond-sales/paid', { transfer: own }, bank.session));
+      ok(await call('POST', '/api/admin/jeton/diamond-sales/paid', { transfer: ag }, admin.session));
+      ok(await call('POST', '/api/jeton/diamond-sales/paid', { transfer: elsewhere }, other.session));
+      const [e1] = await outbox(own);
+      assert.deepEqual([e1.type, e1.beneficiary_type, e1.party_ref, e1.amount, e1.currency, e1.diamonds, e1.via], ['payout', 'publisher', seller.user.id, '98.00', 'TRY', 2000, 'coins_bank']);
+      const [e2] = await outbox(ag);
+      assert.deepEqual([e2.beneficiary_type, e2.party_ref, e2.amount], ['agency', A.id, '49.00']);
+      assert.equal((await outbox(elsewhere)).length, 0, 'başka Jeton Noktası kasaya girmez');
+      const k2 = await owed();
+      assert.deepEqual([k2.count, k2.diamonds], [k0.count, k0.diamonds]);
+      // Given back instead of paid: owed no more, nothing sent.
+      const back = await sale(seller, bank, 500);
+      assert.equal((await owed()).count, k0.count + 1);
+      ok(await giveBack(bank, back));
+      assert.equal((await owed()).count, k0.count);
+      // Empty setting: no bank is the company's.
+      await setKasa('');
+      assert.deepEqual((await owed()).banks, []);
+      const later = await sale(seller, bank, 700);
+      ok(await call('POST', '/api/jeton/diamond-sales/paid', { transfer: later }, bank.session));
+      assert.equal((await outbox(later)).length, 0);
+    } finally {
+      await setKasa(null);
+    }
+  });
+
   test('elle iade edilmiş bozdurma (manual-refund defter satırı): göç 290 iade satırını yazar, ikinci iade olmaz', async () => {
     // As done by hand on 17 Dec 2026: the sale, then the seller's +diamonds and the bank's -diamonds ledger rows, no
     // coin_transfers row.
