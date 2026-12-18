@@ -372,12 +372,13 @@ jobs:
 
           # Ayarlar › Yönetim in the app opens the website (docs/YONETIM_SITESI.md) once the panel put up here has all of
           # Yönetim's pages (Uygulama › Yaptırımlar came last): ADMIN_SITE, the default of Canlı ayarlar › Yönetim sitesi,
-          # is then the panel's address (Caddyfile: panel.DOMAIN). A panel without those pages takes it away again; a
+          # is then the panel's address (Caddyfile: yonetim.similarclub.online; the old panel.DOMAIN shows the server's
+          # IP and only sends people there). A panel without those pages takes it away again; a
           # panel that could not be read changes nothing. A value saved in Canlı ayarlar wins over this one.
           if [ "$FINANCE_OK" = true ] && [ -f finance-pkg/package.json ]; then
             site=
             domain=$($SSH "sudo sed -n 's/^DOMAIN=//p' /opt/similar/.env" | tail -1 | tr -d "\"' \t\r")
-            if [ -f finance-pkg/web/pages/app-sanctions.js ] && [[ "$domain" =~ ^[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]]; then site="https://panel.$domain"; fi
+            if [ -f finance-pkg/web/pages/app-sanctions.js ] && [[ "$domain" =~ ^[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]]; then site="https://yonetim.similarclub.online"; fi
             if [ -n "$site" ]; then
               $SSH "cd /opt/similar && if ! sudo grep -qx 'ADMIN_SITE=$site' .env; then sudo sed -i '/^ADMIN_SITE=/d' .env; echo 'ADMIN_SITE=$site' | sudo tee -a .env >/dev/null; echo 'set ADMIN_SITE=$site'; fi"
             else
@@ -561,7 +562,7 @@ jobs:
         if: steps.key.outputs.ready == 'true' && env.FINANCE_OK == 'true'
         working-directory: .
         run: |
-          url="https://panel.$SITE/"
+          url="https://yonetim.similarclub.online/"
           for i in $(seq 1 40); do
             code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$url" || true)
             if [ "$code" = 200 ]; then echo "Panel is up: $url"; exit 0; fi

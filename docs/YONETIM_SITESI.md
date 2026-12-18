@@ -57,7 +57,7 @@ Rolleri ve yetkileri sitede Ayarlar › Panel kullanıcıları ve rolleri'nden d
      Yönetim ekranı da açık kalır. Hemen kurmak için: GitHub › Actions › Server › Run workflow.
 2. **Gerisi kendiliğinden olur.**
    - Kurulum, panelde Yönetim sayfalarını görünce Canlı ayarlar › Yönetim › **Yönetim sitesi**'ne panelin adresini yazar:
-     `https://panel.<alan adı>`, bugün `https://panel.130-61-230-94.sslip.io`.
+     `https://yonetim.similarclub.online`. Eski `panel.130-61-230-94.sslip.io` adresi sunucunun IP'sini gösterdiği için yalnızca bu adrese yönlendirir.
    - Yeni APK'da Ayarlar › Yönetim bu siteyi açar. Siteye panelin giriş adınız ve parolanızla girersiniz.
    - Eski APK'larda ekran açık kalır. Sunucu, işlemi kim yaparsa yapsın aynı kurallarla denetler.
 3. **Başka çalışanınız varsa sitede hesap açın.**
