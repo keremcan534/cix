@@ -32,7 +32,7 @@ import { liveMode, reloadServerRooms, useServerRoomList } from '@/lib/live';
 import { useApiGames } from '@/lib/live/api-games';
 import { everyWhileActive } from '@/lib/live/while-active';
 import { womanStrip } from '@/lib/verify-core';
-import { useAutoMe } from '@/lib/live/auto-chat';
+import { useAutoMe, watchAutoMe } from '@/lib/live/auto-chat';
 import { liveSignOut } from '@/lib/live/account';
 import { loadMyList } from '@/lib/live/follows';
 import { refreshMeStats, useMeStats } from '@/lib/live/me-stats';
@@ -164,6 +164,8 @@ export default function ProfileScreen() {
   const hasAgency = live ? (server.agency === undefined ? null : !!server.agency) : !!agencyId;
   // Yayıncı Merkezi: a woman streamer only (live: the server's answer, lib/live/auto-chat; demo: my own switch).
   const auto = useAutoMe();
+  // Read again each time Ben comes to the front: she may have become a streamer since the app started.
+  useFocusEffect(useCallback(() => (live ? watchAutoMe() : undefined), [live]));
   const streamerCenter = streamerCenterVisible(me.gender, live ? (auto ? auto.tools === true : null) : isHost);
   // A woman who streams for an agency sees none of its screens.
   const agencyHidden = agencyScreensHidden(me.gender, live ? server.agency?.role : agencyId ? (agencyRole === 'owner' ? 'owner' : agencyRole === 'assistant' ? 'staff' : 'member') : null);
