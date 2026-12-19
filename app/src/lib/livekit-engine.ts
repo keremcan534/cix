@@ -118,7 +118,18 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
     const on = volume > 0 && !t.isMuted;
     if (t.mediaStreamTrack && t.mediaStreamTrack.enabled !== on) t.mediaStreamTrack.enabled = on;
   };
-  const applyVolume = (r: Room) => r.remoteParticipants.forEach((p) => p.audioTrackPublications.forEach((pub) => playAt(pub.track)));
+  // At 0 the voice server also stops sending the voice to this phone (nobody else is affected): the phone's own volume
+  // and switch can land on an old track of the same voice, or the voice can have no track here at all, and it was heard
+  // with "Oda sesi" off (owners, Android 1.2.6, 19 Dec 2026). Said again when already off: a connection that came back
+  // may have forgotten it.
+  const playPub = (pub: unknown) => {
+    const p = pub as { track?: unknown; isEnabled?: boolean; setEnabled?: (on: boolean) => void; emitTrackUpdate?: () => void };
+    const on = volume > 0;
+    if (p.isEnabled !== on) p.setEnabled?.(on);
+    else if (!on) p.emitTrackUpdate?.();
+    playAt(p.track);
+  };
+  const applyVolume = (r: Room) => r.remoteParticipants.forEach((p) => p.audioTrackPublications.forEach(playPub));
   /** Only for the room still current: a late answer from a room we already left says nothing. */
   const tell = (r: Room, e: EngineEvent) => {
     if (room === r && s.roomId) cfg.onEvent?.(s.roomId, e);
@@ -264,6 +275,8 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
       if (room !== r) return;
       await r.connect(cfg.url, token);
       if (room !== r) return void r.disconnect();
+      // Those already on a mic when I come in give no TrackPublished: turned off before the join, they are told here.
+      if (volume === 0) applyVolume(r);
       // The AI denoise goes into the mic's path once the voice engine has started (Android; no-op elsewhere).
       // Not in "Ham mikrofon": it used to come back on for singers at every room they joined (güncelleme 6).
       setAiDenoise(denoise && !raw && !dj);
@@ -461,13 +474,19 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
       reportSignal(s.roomId, participant ? participant.identity : null, raw);
     });
     // A new voice starts at the volume I chose (the phone build plays it without an element).
-    r.on(RoomEvent.TrackSubscribed, (track) => {
-      if (track.kind === Track.Kind.Audio) playAt(track);
+    r.on(RoomEvent.TrackSubscribed, (track, pub) => {
+      if (track.kind !== Track.Kind.Audio) return;
+      playAt(track);
+      playPub(pub);
+    });
+    // Someone takes a mic while the sound is off: the server is told before their voice has a track here.
+    r.on(RoomEvent.TrackPublished, (pub) => {
+      if (pub.kind === Track.Kind.Audio) playPub(pub);
     });
     // A voice that comes back (unmuted, or the phone's audio restarted after the background) plays at the chosen
     // volume again, not at full: owners, 18 Dec 2026 ("Oda sesi" off, back from the background, the voices were heard).
     r.on(RoomEvent.TrackUnmuted, (pub) => {
-      if (pub.kind === Track.Kind.Audio) applyVolume(r);
+      if (pub.kind === Track.Kind.Audio && pub !== r.localParticipant.getTrackPublication(Track.Source.Microphone)) playPub(pub);
     });
     if (cfg.attachAudio === false) return r;
     // Remote voices play through hidden <audio> elements, removed when the track goes away.
