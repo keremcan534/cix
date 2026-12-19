@@ -99,7 +99,7 @@ export async function exportOf(c, uid) {
        FROM device_accounts a JOIN device_registry d ON d.id = a.device_id WHERE a.user_id = $1 ORDER BY a.first_seen_at`,
     (x) => ({ platform: x.platform, model: x.model, osVersion: x.os_version, appVersion: x.app_version, firstSeenAt: x.first_seen_at, lastSeenAt: x.last_seen_at }),
   );
-  const pushTokens = many('SELECT platform, kind, updated_at FROM push_tokens WHERE user_id = $1', (x) => ({ platform: x.platform, kind: x.kind, updatedAt: x.updated_at }));
+  const pushTokens = many('SELECT platform, kind, lang, updated_at FROM push_tokens WHERE user_id = $1', (x) => ({ platform: x.platform, kind: x.kind, lang: x.lang, updatedAt: x.updated_at }));
 
   const following = many(
     `${PLAN_PER_CALL} SELECT u.id, u.name, f.created_at FROM follows f JOIN users u ON u.id = f.followee WHERE f.follower = $1 AND u.deleted_at IS NULL AND ${NOT_BLOCKED('u.id')} ORDER BY f.created_at`,

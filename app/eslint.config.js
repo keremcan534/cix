@@ -8,6 +8,11 @@ module.exports = defineConfig([
     ignores: ['dist/*'],
   },
   {
+    // Build scripts that Node runs itself.
+    files: ['i18n/*.js'],
+    languageOptions: { globals: { __dirname: 'readonly' } },
+  },
+  {
     // Text and TextInput come from components/text, which applies the brand typeface by weight.
     files: ['src/**/*.{ts,tsx}'],
     ignores: ['src/components/text.tsx'],

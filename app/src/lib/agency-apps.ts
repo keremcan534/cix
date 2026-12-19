@@ -12,6 +12,7 @@ import { AGENCIES } from '@/data/agency';
 import { USERS } from '@/data/mock';
 import { REGIONS, resolve, type PermissionKey, type RbacState, type Scope } from '@/data/rbac';
 import { RULES } from '@/data/rules';
+import { shown } from '@/lib/i18n';
 
 // --- Types (one per suggested table) ----------------------------------------------
 
@@ -223,7 +224,7 @@ const DAY = 86_400_000;
 const T0 = Date.now();
 const form = (f: Partial<ApplicationForm>): ApplicationForm => ({ ...EMPTY_FORM, consent: true, ...f });
 const hist = (entries: [number, AppStatus | null, AppStatus, string, string?][]): StatusChange[] =>
-  entries.map(([ago, from, to, actor, note], i) => ({ id: `H-seed-${i}-${to}`, at: stamp(T0 - ago * DAY), from, to, actor, note }));
+  entries.map(([ago, from, to, actor, note], i) => ({ id: `H-seed-${i}-${shown(to)}`, at: stamp(T0 - ago * DAY), from, to, actor, note }));
 
 const SEED_APPS: Application[] = [
   {
@@ -751,7 +752,7 @@ export function resumeApplication(ctx: Ctx, appId: string): string | null {
   if (a.status !== 'Askıya Alındı') return 'Başvuru askıda değil.';
   const back = a.resumeTo ?? 'Ön İncelemede';
   patchApp(appId, (x) => ({ ...move({ ...x, resumeTo: undefined }, back, ctx.actor, 'Askı kaldırıldı'), decisionReason: undefined }));
-  log(ctx.actor, 'Askı kaldırıldı', a.number, `→ ${back}`);
+  log(ctx.actor, 'Askı kaldırıldı', a.number, `→ ${shown(back)}`);
   set({ ...state });
   return null;
 }
@@ -795,7 +796,7 @@ export function setStaff(ctx: Ctx, agencyId: string, userId: string, role: Staff
     const users = x.users.filter((u) => u.userId !== userId);
     return { ...x, users: role ? [...users, { userId, role, at: t, by: ctx.actor }] : users };
   });
-  log(ctx.actor, role ? `Ajans yetkilisi: ${role}` : 'Ajans yetkilisi kaldırıldı', `${ag.name} (${ag.id})`, personName(userId));
+  log(ctx.actor, role ? `Ajans yetkilisi: ${shown(role)}` : 'Ajans yetkilisi kaldırıldı', `${ag.name} (${ag.id})`, personName(userId));
   set({ ...state });
   return null;
 }

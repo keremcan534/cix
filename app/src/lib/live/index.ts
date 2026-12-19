@@ -13,6 +13,7 @@ import { useIsFocused } from 'expo-router';
 import { useEffect, useSyncExternalStore } from 'react';
 
 import * as api from '@/lib/api';
+import { raw } from '@/lib/i18n';
 import { ROOM_THEMES, roomCoverUrl } from '@/data/catalog';
 import { isServerId, putServerRoom, putServerUser, type Room, type User } from '@/data/mock';
 import { serverNo } from '@/lib/public-no';
@@ -213,7 +214,7 @@ export async function liveGift(to: string, giftId: string, count: number, room?:
   const id = toServer(to);
   if (!id) throw new Error('Bu kişiye şu an ulaşılamıyor');
   try {
-    const r = applied(await once(`gift:${id}:${giftId}:${count}:${room ?? place ?? ''}`, (ref) => api.sendGift(id, giftId, count, room, ref, place, price)), 'Hediye gönderildi');
+    const r = applied(await once(`gift:${id}:${giftId}:${count}:${room ?? place ?? ''}`, (ref) => api.sendGift(id, giftId, count, room, ref, place, price)), raw('Hediye gönderildi'));
     // Profil izleri: a mark left or cleaned outside a room shows on their photo here at once (in a room, the room's
     // packet does it for every phone; lib/live/room).
     const news = room ? null : parseMarkNews((r as { mark?: unknown }).mark);
@@ -231,7 +232,7 @@ export const isMarkRefusal = (e: unknown) => e instanceof api.ApiError && e.stat
 
 /** A paid Hareketli in a server room, at the server's price; the server tells the room (server/api/room-fx.mjs). */
 export async function liveRoomAnimation(room: string, animationId: string) {
-  return applied(await once(`anim:${room}:${animationId}`, (ref) => api.roomAnimation(room, animationId, ref)), 'Animasyon');
+  return applied(await once(`anim:${room}:${animationId}`, (ref) => api.roomAnimation(room, animationId, ref)), raw('Animasyon'));
 }
 
 /**
@@ -466,7 +467,7 @@ export function roomOf(r: api.ServerRoom): Room {
     // Its ID: the owner's own number (an older server sends none: data/catalog roomIdText makes one).
     ...(serverNo(r.code) && { code: serverNo(r.code)! }),
     title: r.title,
-    category: 'Sohbet',
+    category: raw('Sohbet'),
     // Oda kapağı: the uploaded card picture, else what the lists showed before it existed.
     cover: r.coverUrl || roomCoverUrl(r.coverId),
     // Dinamik oda kapağı: the animated one while the owner's Rütbe gives it (an older server sends none).
@@ -596,7 +597,7 @@ export type NewRoomOptions = { roomType?: string; password?: string };
 export async function openServerRoom(title: string, announcement: string, opts: NewRoomOptions = {}) {
   try {
     const password = opts.password?.trim() || undefined;
-    const r = roomOf(await api.createRoom(title.trim().slice(0, 40) || 'Odam', announcement.trim().slice(0, 200), opts.roomType ?? 'free', password));
+    const r = roomOf(await api.createRoom(title.trim().slice(0, 40) || raw('Odam'), announcement.trim().slice(0, 200), opts.roomType ?? 'free', password));
     setRooms([r, ...rooms.filter((x) => x.id !== r.id)]);
     return r;
   } catch (e) {

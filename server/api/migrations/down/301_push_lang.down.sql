@@ -1,0 +1,1 @@
+ALTER TABLE push_tokens DROP COLUMN IF EXISTS lang;

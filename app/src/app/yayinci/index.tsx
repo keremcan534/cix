@@ -33,6 +33,7 @@ import { useApp } from '@/store';
 import { makeStyles, useTheme } from '@/theme';
 import { Icon3D } from '@/components/Icon3D';
 import { MessageToolsCard } from '@/components/message-tools-card';
+import { shown as inLang } from '@/lib/i18n';
 
 /**
  * "Bu hafta": the app's week (owners, 24 Nov 2026), Monday 00:00 to Sunday 23:59:59, Türkiye time. Live: the
@@ -318,7 +319,7 @@ function Dashboard() {
               <View key={e.id} style={styles.earning}>
                 {EARNING_ART[e.source] ? <Art name={EARNING_ART[e.source]!} size={23} /> : <Text style={{ fontSize: 18 }}>⭐</Text>}
                 <Text style={{ color: colors.text, flex: 1 }}>
-                  {e.source}
+                  {inLang(e.source)}
                   {e.fromId ? ` · ${userById(e.fromId).name}` : ''}
                 </Text>
                 <Text style={styles.dim}>{e.time}</Text>
@@ -343,7 +344,7 @@ function ServerEarning({ e }: { e: LedgerEntry }) {
     <View style={styles.earning}>
       {gift ? <Art name="finans-hediyelerden-kazan" size={23} /> : <Text style={{ fontSize: 18 }}>⭐</Text>}
       <Text style={{ color: colors.text, flex: 1 }} numberOfLines={1}>
-        {gift ? `Hediye · ${e.counterparty ? userById(e.counterparty).name : 'Similar Club'}` : e.reason}
+        {gift ? `Hediye · ${e.counterparty ? userById(e.counterparty).name : 'Similar Club'}` : e.shown}
       </Text>
       <Text style={styles.dim}>{ledgerTime(e.createdAt)}</Text>
       <Text style={{ color: semantic.diamondText, fontWeight: '700', width: 70, textAlign: 'right' }}>+{e.amount.toLocaleString('tr-TR')}</Text>

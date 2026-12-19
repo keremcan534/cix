@@ -8,7 +8,7 @@ import { AppState } from 'react-native';
 
 import { showAlert } from '@/lib/alert';
 import { agencyNet } from '@/lib/agency-net';
-import { ApiError } from '@/lib/api';
+import { ApiError, rawMessage } from '@/lib/api';
 import { joinOutcome } from '@/lib/invite-link';
 import { clearPendingInvite, onPendingInvite, pendingInvite, retryPendingInvite } from '@/lib/invite-pending';
 import type { PendingInvite } from '@/lib/invite-link';
@@ -32,7 +32,7 @@ export function InviteLinkJoin() {
         const name = r.membership?.agency.name;
         if (name) showAlert('Ajansa katıldın 🎉', `${name} ajansına yayıncı olarak katıldın.`);
       } catch (e) {
-        const err = e instanceof ApiError ? { status: e.status, code: typeof e.data.code === 'string' ? e.data.code : undefined, message: e.message } : null;
+        const err = e instanceof ApiError ? { status: e.status, code: typeof e.data.code === 'string' ? e.data.code : undefined, message: rawMessage(e) } : null;
         const what = joinOutcome(err, ME.gender);
         if (what !== 'keep') clearPendingInvite();
         if (what === 'tell') showAlert('Ajans daveti', e instanceof Error ? e.message : 'Ajansa katılınamadı.');

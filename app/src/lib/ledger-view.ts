@@ -10,12 +10,14 @@ export type LedgerEntry = {
   amount: number;
   balance: number;
   reason: string;
+  /** The same in the phone's language, to read. */
+  shown: string;
   ref: string;
   counterparty: string | null;
   channel: string | null;
   createdAt: string;
 };
-export type RawLedgerRow = Omit<LedgerEntry, 'createdAt' | 'channel'> & { channel?: string | null; created_at: string };
+export type RawLedgerRow = Omit<LedgerEntry, 'createdAt' | 'channel' | 'shown'> & { reasonShown?: string; channel?: string | null; created_at: string };
 
 /**
  * A history line as shown: Coins Bank was "Jeton Noktası" (renamed in the app, 29 Nov 2026). The server keeps writing
@@ -29,6 +31,7 @@ export const toLedgerEntry = (r: RawLedgerRow): LedgerEntry => ({
   amount: Number(r.amount),
   balance: Number(r.balance),
   reason: shownReason(r.reason),
+  shown: r.reasonShown ?? shownReason(r.reason),
   ref: r.ref,
   counterparty: r.counterparty ?? null,
   channel: r.channel ?? null,

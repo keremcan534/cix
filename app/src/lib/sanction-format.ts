@@ -2,6 +2,7 @@
 // / ay / yıl, which types and lengths a staff member may give (the server's permissions and limits,
 // server/api/sanctions.mjs permFor / LIMIT), a sanction's state, policy grouping and the apply form's checks.
 // Pure functions and types only, so the tests can import it; the server checks everything again.
+import { lowerWords } from '@/lib/i18n';
 
 // --- Shapes the server sends (GET /api/admin/sanctions/*) -----------------------------------------------------
 export type SanctionType = 'mute_room_text' | 'mute_room_voice' | 'mute_global_text' | 'mute_global_voice' | 'mute_all' | 'account_ban' | 'device_ban';
@@ -390,6 +391,6 @@ export const needsConfirm = (f: Pick<ApplyForm, 'type' | 'usePolicy'>) => f.useP
 export function applyResult(rows: Pick<StaffSanction, 'status' | 'label'>[]) {
   if (!rows.length) return 'Yaptırım kaydedildi';
   const pending = rows.every((r) => r.status === 'pending');
-  const what = rows.length > 1 ? `${rows.length} ${rows[0].label.toLocaleLowerCase('tr-TR')}` : rows[0].label;
+  const what = rows.length > 1 ? `${rows.length} ${lowerWords(rows[0].label)}` : rows[0].label;
   return pending ? `${what} onaya gönderildi` : `${what} uygulandı`;
 }

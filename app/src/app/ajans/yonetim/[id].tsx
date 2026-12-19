@@ -38,6 +38,7 @@ import {
   type Application,
 } from '@/lib/agency-apps';
 import { errorHaptic, successHaptic } from '@/lib/haptics';
+import { shown as inLang } from '@/lib/i18n';
 import { useApp } from '@/store';
 import { colors } from '@/theme';
 
@@ -240,7 +241,7 @@ export default function ApplicationDetail() {
                     {d.name}
                   </Text>
                   <Text style={s.mono}>
-                    {d.kind} · {d.size} · {d.at}
+                    {inLang(d.kind)} · {d.size} · {d.at}
                   </Text>
                 </View>
                 <Button
@@ -266,7 +267,7 @@ export default function ApplicationDetail() {
           {app.reviews.map((r) => (
             <View key={r.id} style={{ gap: 2, paddingVertical: 4 }}>
               <View style={s.row}>
-                <Text style={[s.label, { flex: 1 }]}>{r.kind}</Text>
+                <Text style={[s.label, { flex: 1 }]}>{inLang(r.kind)}</Text>
                 <Text style={s.mono}>{r.at}</Text>
               </View>
               <Text style={s.body}>{r.text}</Text>
@@ -287,7 +288,7 @@ export default function ApplicationDetail() {
           <Section title="Atama geçmişi" icon="git-branch">
             {myAssignments.map((x) => (
               <Text key={x.id} style={s.dim}>
-                {x.at} · {x.kind}: {personName(x.bdId)} · {personName(x.by)} tarafından{x.note ? ` · ${x.note}` : ''}
+                {x.at} · {inLang(x.kind)}: {personName(x.bdId)} · {personName(x.by)} tarafından{x.note ? ` · ${x.note}` : ''}
               </Text>
             ))}
           </Section>

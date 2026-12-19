@@ -153,7 +153,7 @@ export default function ServerAccount() {
           {rows.map((r) => (
             <View key={r.id} style={s.ledgerRow}>
               <View style={{ flex: 1 }}>
-                <Text style={{ color: colors.text }}>{r.reason}</Text>
+                <Text style={{ color: colors.text }}>{r.reasonShown ?? r.reason}</Text>
                 <Text style={s.dim}>
                   {new Date(r.created_at).toLocaleString('tr-TR')} · bakiye {fmt(r.balance)}
                 </Text>

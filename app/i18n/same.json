@@ -1,0 +1,759 @@
+{
+ "({0} gün)": [],
+ "18 yaşından küçük olabilir": [],
+ "Admin Onayı Bekleniyor": [
+  "app/ajans/yonetim/[id].tsx",
+  "app/ajans/yonetim/index.tsx",
+  "lib/agency-apps.ts"
+ ],
+ "Admin’e gönderildi": [
+  "lib/agency-apps.ts"
+ ],
+ "Aile bonusu": [
+  "app/gelir/detay.tsx"
+ ],
+ "Aile kurallarına uymadı": [],
+ "Aileye zarar veren davranış": [],
+ "Ajans": [
+  "app/ajans/index.tsx",
+  "app/ajans/panel.tsx",
+  "data/catalog.ts",
+  "lib/agency-export.ts",
+  "lib/agency-net.ts",
+  "lib/support-tickets.ts"
+ ],
+ "Ajans bonusu": [
+  "app/gelir/detay.tsx"
+ ],
+ "Ajans transferi": [
+  "data/catalog.ts"
+ ],
+ "Ajans vazgeçti": [],
+ "Akrep": [
+  "data/profile.ts"
+ ],
+ "Aktif": [
+  "app/ajans/ag.tsx",
+  "app/ajans/panel.tsx",
+  "app/rutbe-ayricaliklarim.tsx",
+  "data/kabile.ts",
+  "lib/agency-apps.ts"
+ ],
+ "Aktif ajans": [
+  "data/rules.ts"
+ ],
+ "Ana Sayfa": [
+  "app/(tabs)/kesfet.tsx"
+ ],
+ "Animasyon": [
+  "lib/live/index.ts"
+ ],
+ "Arama": [
+  "app/gelir/detay.tsx",
+  "lib/diamond-locks.ts",
+  "store.tsx"
+ ],
+ "Arama bonusu": [
+  "app/gelir/detay.tsx",
+  "lib/diamond-locks.ts"
+ ],
+ "Arkadaşlar": [
+  "app/(tabs)/anlar.tsx"
+ ],
+ "Arkadaşlık": [
+  "data/catalog.ts"
+ ],
+ "Asistan": [
+  "app/ajans/hesap/[id].tsx"
+ ],
+ "Askıda": [],
+ "Askıya Alındı": [
+  "lib/agency-apps.ts"
+ ],
+ "Aslan": [
+  "data/profile.ts"
+ ],
+ "Atama": [
+  "lib/agency-apps.ts"
+ ],
+ "Açık": [
+  "app/oda-seviye.tsx",
+  "components/room/live-room.tsx",
+  "lib/support-tickets.ts",
+  "store.tsx"
+ ],
+ "BD Değerlendirmesinde": [
+  "app/ajans/yonetim/[id].tsx",
+  "app/ajans/yonetim/index.tsx",
+  "lib/agency-apps.ts"
+ ],
+ "Balık": [
+  "data/profile.ts"
+ ],
+ "Ban": [
+  "app/yetki.tsx"
+ ],
+ "Ban kaldırma": [],
+ "Basketbol": [],
+ "Başak": [
+  "data/profile.ts"
+ ],
+ "Başarılı": [
+  "store.tsx"
+ ],
+ "Başarısız": [],
+ "Başka uygulama reklamı": [
+  "lib/line-report.ts"
+ ],
+ "Başkasının fotoğrafı": [],
+ "Başvuru Alındı": [
+  "app/ajans/yonetim/index.tsx",
+  "lib/agency-apps.ts"
+ ],
+ "Başvuru sahibi yanıtı": [
+  "lib/agency-apps.ts"
+ ],
+ "Başvuru İptal Edildi": [
+  "app/ajans/yonetim/index.tsx",
+  "lib/agency-apps.ts"
+ ],
+ "Bekar": [
+  "data/profile.ts"
+ ],
+ "Beklemede": [
+  "app/ajans/ag.tsx",
+  "data/agency.ts",
+  "store.tsx"
+ ],
+ "Bekleyen": [
+  "app/ajans/index.tsx",
+  "lib/agency-apps.ts"
+ ],
+ "Bekliyor": [
+  "app/ajans/panel.tsx",
+  "store.tsx"
+ ],
+ "Belirtilmemiş": [
+  "data/profile.ts"
+ ],
+ "Binekler": [],
+ "Bir oda": [
+  "lib/family-chat-core.ts"
+ ],
+ "Bire bir görüşme": [
+  "components/call-stage.tsx"
+ ],
+ "Blokaj": [
+  "lib/bank.ts"
+ ],
+ "Blokaj çözüldü": [],
+ "Boğa": [
+  "data/profile.ts"
+ ],
+ "Bugün 21:00": [
+  "components/room/community.tsx"
+ ],
+ "Bulunamadı": [],
+ "Cazibe bonusu": [
+  "lib/diamond-locks.ts",
+  "store.tsx"
+ ],
+ "Cmt 22:00": [
+  "components/room/community.tsx"
+ ],
+ "Dans": [],
+ "Deneyim kanıtı": [
+  "app/ajans/basvuru.tsx",
+  "lib/agency-apps.ts"
+ ],
+ "Destek": [
+  "data/status.ts"
+ ],
+ "Deutsch": [
+  "data/profile.ts",
+  "lib/profile-more.ts"
+ ],
+ "Devir": [
+  "lib/agency-apps.ts"
+ ],
+ "Değerlendirme notu": [
+  "lib/agency-apps.ts"
+ ],
+ "Diğer": [
+  "app/ajans/basvuru.tsx",
+  "components/room/owner.tsx",
+  "lib/agency-apps.ts"
+ ],
+ "Dolandırıcılık": [
+  "app/kullanici/[id].tsx",
+  "app/tanis.tsx",
+  "lib/line-report.ts"
+ ],
+ "Dolu odaya girme": [],
+ "Doğrulamada": [
+  "app/ajans/ag.tsx",
+  "data/agency.ts"
+ ],
+ "Doğrulandı": [
+  "lib/agency-apps.ts",
+  "lib/bank.ts",
+  "lib/pk.ts"
+ ],
+ "Doğrulanmadı": [
+  "lib/agency-apps.ts",
+  "lib/bank.ts"
+ ],
+ "Doğrulanıyor": [
+  "lib/bank.ts"
+ ],
+ "Düzeltme": [
+  "data/agency.ts"
+ ],
+ "Ek Bilgi Bekleniyor": [
+  "app/ajans/yonetim/index.tsx",
+  "lib/agency-apps.ts"
+ ],
+ "Ek bilgi talebi": [
+  "lib/agency-apps.ts"
+ ],
+ "Engeli kaldırdı": [
+  "store.tsx"
+ ],
+ "Engelledi": [
+  "store.tsx"
+ ],
+ "English": [
+  "data/profile.ts",
+  "lib/profile-more.ts"
+ ],
+ "Erkek": [
+  "app/eslesme.tsx",
+  "app/giris/profil.tsx",
+  "app/kullanici/[id].tsx",
+  "components/agency-net-hub.tsx"
+ ],
+ "Esprili": [],
+ "Eğlence": [],
+ "Fotoğraf": [],
+ "Fotoğraf incelemeye gönderildi": [
+  "store.tsx"
+ ],
+ "Fotoğraf onaylandı": [
+  "store.tsx"
+ ],
+ "Français": [
+  "lib/profile-more.ts"
+ ],
+ "Gece kuşu": [],
+ "Geri alındı": [
+  "app/ajans/ag.tsx",
+  "data/agency.ts"
+ ],
+ "Gezgin": [],
+ "Giriş ekranı": [],
+ "Görev": [
+  "app/aile.tsx",
+  "app/gelir/detay.tsx"
+ ],
+ "Görüntülü": [
+  "data/presence.ts",
+  "data/rooms-ui.ts"
+ ],
+ "Görünüm": [
+  "data/status.ts"
+ ],
+ "Güvenlik": [
+  "app/destek.tsx",
+  "data/catalog.ts"
+ ],
+ "Haftalık": [
+  "data/rules.ts"
+ ],
+ "Hareketli oda kapağı": [],
+ "Hediye": [
+  "app/gelir/detay.tsx",
+  "components/room/live-room.tsx",
+  "lib/diamond-locks.ts",
+  "store.tsx"
+ ],
+ "Hediye gönderildi": [
+  "lib/live/index.ts"
+ ],
+ "Hediye gönderildi: {0}": [],
+ "Herkes": [
+  "app/eslesme.tsx",
+  "lib/match.ts"
+ ],
+ "Hesap kısıtlaması": [
+  "app/destek.tsx",
+  "data/catalog.ts"
+ ],
+ "IBAN": [],
+ "Jeton hediye et": [],
+ "Kadın": [
+  "app/eslesme.tsx",
+  "app/giris/profil.tsx",
+  "app/kullanici/[id].tsx",
+  "components/agency-net-hub.tsx"
+ ],
+ "Kahve": [],
+ "Karaoke": [],
+ "Karar": [],
+ "Karma": [],
+ "Karşı ailenin puanlarında hile şüphesi var, incelenmesini istiyoruz.": [
+  "components/family-rank-live.tsx"
+ ],
+ "Kazanç": [
+  "app/ajans/panel.tsx",
+  "app/destek.tsx",
+  "app/gelir/index.tsx",
+  "data/catalog.ts",
+  "lib/support-tickets.ts"
+ ],
+ "Kedisever": [],
+ "Kesinleşti": [
+  "lib/agency-apps.ts"
+ ],
+ "Kimlik": [
+  "app/ajans/basvuru.tsx"
+ ],
+ "Kitap kurdu": [],
+ "Koruma nasıl sürer?": [],
+ "Kova": [
+  "data/profile.ts"
+ ],
+ "Koç": [
+  "data/profile.ts"
+ ],
+ "Kullanıcı": [
+  "lib/bank.ts"
+ ],
+ "Kurdî": [
+  "lib/profile-more.ts"
+ ],
+ "Kurulum": [
+  "lib/agency-apps.ts"
+ ],
+ "Kültür ve sanat": [],
+ "Lisans": [
+  "data/profile.ts"
+ ],
+ "Lise": [
+  "data/profile.ts"
+ ],
+ "Mangal": [],
+ "Manuel inceleme": [
+  "app/coins-bank.tsx",
+  "lib/bank.ts"
+ ],
+ "Mağaza: {0}{1}": [],
+ "Mesaj: {0}": [],
+ "Mikrofon efekti: {0}": [],
+ "Moderasyon kararı": [
+  "app/ayarlar.tsx",
+  "data/catalog.ts"
+ ],
+ "Moderatör": [
+  "data/rbac.ts"
+ ],
+ "Mühendis": [
+  "data/profile.ts"
+ ],
+ "Müzik": [
+  "components/room/community.tsx",
+  "components/room/live-room.tsx",
+  "data/catalog.ts"
+ ],
+ "Müzisyen": [
+  "data/profile.ts"
+ ],
+ "Nederlands": [
+  "lib/profile-more.ts"
+ ],
+ "Nefret söylemi": [
+  "lib/line-report.ts"
+ ],
+ "Oda kartı": [],
+ "Oda kenarlığı": [],
+ "Oda kilitleme": [],
+ "Oda sahibi bonusu": [
+  "app/gelir/detay.tsx",
+  "components/room/live-room.tsx",
+  "lib/diamond-locks.ts"
+ ],
+ "Oda: {0}": [],
+ "Odada": [
+  "data/status.ts"
+ ],
+ "Odada rütbe koltuğu": [],
+ "Odam": [
+  "lib/live/index.ts"
+ ],
+ "Oluşturuldu": [],
+ "Onaylandı": [
+  "app/ajans/ag.tsx",
+  "app/ajans/yonetim/index.tsx",
+  "data/agency.ts",
+  "lib/agency-apps.ts",
+  "lib/bank.ts",
+  "store.tsx"
+ ],
+ "Otomatik onay": [
+  "app/coins-bank.tsx",
+  "lib/bank.ts"
+ ],
+ "Oyun": [
+  "components/room/community.tsx"
+ ],
+ "Oyun sonucu": [
+  "data/catalog.ts"
+ ],
+ "Oyuncu": [],
+ "Oğlak": [
+  "data/profile.ts"
+ ],
+ "PK": [
+  "components/room/live-room.tsx",
+  "data/catalog.ts",
+  "data/rooms-ui.ts"
+ ],
+ "Parça": [
+  "lib/live/music.ts"
+ ],
+ "Platform faaliyeti": [
+  "app/ajans/ag.tsx",
+  "data/agency.ts"
+ ],
+ "Popüler": [
+  "app/(tabs)/index.tsx",
+  "data/economy.ts",
+  "data/rooms-ui.ts"
+ ],
+ "Profil çerçevesi": [],
+ "Punk": [],
+ "Reddedildi": [
+  "app/ajans/ag.tsx",
+  "app/ajans/panel.tsx",
+  "app/ajans/yonetim/index.tsx",
+  "app/yetki.tsx",
+  "data/agency.ts",
+  "lib/agency-apps.ts",
+  "lib/pk.ts"
+ ],
+ "Rekabet": [],
+ "Renkli kullanıcı adı": [],
+ "Rütbe etiketi": [],
+ "Rütbe nişanı": [],
+ "Rütbe: {0} ({1} gün)": [],
+ "Rütbeliler listesi": [],
+ "Sahip": [
+  "app/ajans/hesap/[id].tsx",
+  "lib/agency-apps.ts"
+ ],
+ "Sahne": [
+  "components/EmojiPanel.tsx",
+  "data/rooms-ui.ts"
+ ],
+ "Sahte profil": [
+  "app/kullanici/[id].tsx",
+  "app/tanis.tsx"
+ ],
+ "Satıcı vazgeçti": [],
+ "Satış": [
+  "data/profile.ts"
+ ],
+ "Sağlık": [
+  "data/profile.ts"
+ ],
+ "Sen": [
+  "app/pk-yonetimi.tsx",
+  "components/room/balcony.tsx",
+  "components/room/members.tsx",
+  "components/room/pk.tsx",
+  "components/tables/kit.tsx",
+  "components/tables/result.tsx",
+  "data/rbac.ts",
+  "lib/pk.ts",
+  "lib/tr.ts"
+ ],
+ "Serbest": [
+  "data/profile.ts"
+ ],
+ "Sessiz ziyaret": [],
+ "Seviyeleri gizle": [],
+ "Sistem": [
+  "lib/agency-apps.ts",
+  "lib/bank.ts"
+ ],
+ "Sohbet": [
+  "components/agency-chat-live.tsx",
+  "components/room/community.tsx",
+  "data/catalog.ts",
+  "lib/live/index.ts"
+ ],
+ "Sohbet balonu": [],
+ "Sohbet ve arkadaşlık": [],
+ "Son": [
+  "app/(tabs)/anlar.tsx"
+ ],
+ "Soru-cevap": [
+  "components/room/community.tsx"
+ ],
+ "Sosyal": [
+  "data/status.ts"
+ ],
+ "Sosyal dayanışma": [],
+ "Spam": [
+  "lib/line-report.ts"
+ ],
+ "Spam veya reklam": [],
+ "Susturma": [
+  "app/yetki.tsx"
+ ],
+ "Süresi doldu": [],
+ "Taciz veya hakaret": [
+  "lib/line-report.ts"
+ ],
+ "Takip ettin": [],
+ "Takipte": [
+  "lib/room-follow.ts"
+ ],
+ "Tamamlandı": [
+  "app/kabile/merkez.tsx",
+  "store.tsx"
+ ],
+ "Tasarımcı": [
+  "data/profile.ts"
+ ],
+ "Taslak": [
+  "lib/agency-apps.ts"
+ ],
+ "Tehdit": [],
+ "Teknik": [
+  "app/destek.tsx",
+  "data/catalog.ts",
+  "lib/support-tickets.ts"
+ ],
+ "Terazi": [
+  "data/profile.ts"
+ ],
+ "Ters kayıt": [
+  "lib/agency-apps.ts"
+ ],
+ "Türkiye": [
+  "components/agency-net-hub.tsx",
+  "data/rooms-ui.ts",
+  "lib/agency-apps.ts"
+ ],
+ "Uyarı": [
+  "app/yetki.tsx"
+ ],
+ "Uygulandı": [
+  "app/yetki.tsx",
+  "lib/agency-apps.ts"
+ ],
+ "Uygunsuz ad veya duyuru": [],
+ "Uygunsuz içerik": [
+  "app/kullanici/[id].tsx",
+  "lib/line-report.ts"
+ ],
+ "Uzun süredir aileye uğramıyor": [],
+ "Veri dökümü istedi": [
+  "store.tsx"
+ ],
+ "Yakındakiler": [
+  "app/(tabs)/kesfet.tsx"
+ ],
+ "Yanlışlıkla bozduruldu": [],
+ "Yanıtlandı": [
+  "lib/support-tickets.ts",
+  "store.tsx"
+ ],
+ "Yarın 20:00": [
+  "components/room/community.tsx"
+ ],
+ "Yay": [
+  "data/profile.ts"
+ ],
+ "Yengeç": [
+  "data/profile.ts"
+ ],
+ "Yeni kullanıcılar": [
+  "app/(tabs)/kesfet.tsx"
+ ],
+ "Yeni üye": [],
+ "Yeniden açıldı": [
+  "lib/support-tickets.ts",
+  "store.tsx"
+ ],
+ "Yetersiz bakiye.": [
+  "store.tsx"
+ ],
+ "Yönetici": [
+  "app/ajans/hesap/[id].tsx",
+  "components/room/live-room.tsx",
+  "data/rbac.ts",
+  "lib/agency-apps.ts",
+  "lib/room-follow.ts"
+ ],
+ "Yüksek lisans": [
+  "data/profile.ts"
+ ],
+ "görüntülü": [
+  "app/(tabs)/mesajlar.tsx",
+  "data/presence.ts"
+ ],
+ "süresi doldu": [
+  "lib/relationship-view.ts"
+ ],
+ "Çevrim içi": [
+  "app/(tabs)/kesfet.tsx"
+ ],
+ "Çözüldü": [
+  "app/destek.tsx",
+  "lib/support-tickets.ts"
+ ],
+ "Çıkartma paketi: {0}": [],
+ "Ödeme": [
+  "app/cuzdan.tsx",
+  "app/destek.tsx",
+  "data/catalog.ts",
+  "lib/support-tickets.ts"
+ ],
+ "Ödeme bilgisi yanlış": [],
+ "Ödeme yapılmadı": [],
+ "Ödeme çıkışı": [],
+ "Ödendi": [
+  "app/ajans/ag.tsx",
+  "data/agency.ts",
+  "lib/agency-apps.ts"
+ ],
+ "Ödenebilir": [
+  "app/ajans/ag.tsx",
+  "data/agency.ts"
+ ],
+ "Ön lisans": [
+  "data/profile.ts"
+ ],
+ "Ön İncelemede": [
+  "app/ajans/yonetim/[id].tsx",
+  "app/ajans/yonetim/index.tsx",
+  "lib/agency-apps.ts"
+ ],
+ "Öne çıkanlar": [
+  "app/(tabs)/kesfet.tsx"
+ ],
+ "Önerilen": [
+  "app/(tabs)/anlar.tsx"
+ ],
+ "Özel arka plan": [],
+ "Özel emoji paketleri": [],
+ "Özel hediyeler": [],
+ "Özel profil kartı": [],
+ "Öğrenci": [
+  "data/profile.ts"
+ ],
+ "Öğretmen": [
+  "data/profile.ts"
+ ],
+ "Ücretli": [
+  "components/room/decor.tsx",
+  "store.tsx"
+ ],
+ "Ücretli onaylandı": [
+  "app/ajans/panel.tsx"
+ ],
+ "Ücretsiz": [
+  "app/magaza.tsx",
+  "components/call-stage.tsx",
+  "components/match-lobby.tsx",
+  "components/relationship.tsx",
+  "components/room/decor.tsx",
+  "components/room/gift-sheet.tsx",
+  "store.tsx"
+ ],
+ "Ücretsiz onaylandı": [
+  "app/ajans/panel.tsx"
+ ],
+ "Üye kazanımı": [
+  "app/ajans/ag.tsx",
+  "data/agency.ts"
+ ],
+ "Üyelik": [
+  "app/destek.tsx",
+  "data/catalog.ts",
+  "lib/support-tickets.ts"
+ ],
+ "İade": [],
+ "İade edildi": [
+  "lib/pk.ts"
+ ],
+ "İkili": [
+  "app/aile.tsx",
+  "app/kabile/iliski.tsx",
+  "data/rooms-ui.ts"
+ ],
+ "İkizler": [
+  "data/profile.ts"
+ ],
+ "İlişkisi var": [
+  "data/profile.ts"
+ ],
+ "İmza bekliyor": [
+  "lib/agency-apps.ts"
+ ],
+ "İmzalandı": [
+  "lib/agency-apps.ts"
+ ],
+ "İncelemede": [
+  "lib/agency-apps.ts"
+ ],
+ "İnceleniyor": [],
+ "İptal edildi": [
+  "store.tsx"
+ ],
+ "İstanbul": [
+  "app/giris/profil.tsx"
+ ],
+ "İtiraz": [
+  "app/ajans/ag.tsx",
+  "app/ajans/basvuru.tsx",
+  "app/ajans/index.tsx",
+  "data/catalog.ts"
+ ],
+ "İşletme belgesi": [
+  "app/ajans/basvuru.tsx",
+  "lib/agency-apps.ts"
+ ],
+ "Şikâyet": [
+  "app/aile.tsx",
+  "app/destek.tsx",
+  "app/kullanici/[id].tsx",
+  "app/sohbet/[id].tsx",
+  "app/tanis.tsx",
+  "components/chat-thread.tsx",
+  "components/room/live-room.tsx",
+  "data/catalog.ts"
+ ],
+ "Şikâyet etti": [
+  "app/kullanici/[id].tsx",
+  "app/sohbet/[id].tsx",
+  "app/tanis.tsx",
+  "components/chat-thread.tsx",
+  "components/report-sheet.tsx",
+  "components/room/live-room.tsx"
+ ],
+ "🎙️ Seni \"{0}\" odasına davet ediyorum!": [],
+ "🎤 Sesli mesaj": [
+  "lib/dm-thread.ts"
+ ],
+ "🎧 Müzik": [],
+ "🎧 Müzik 🎮 Oyun": [
+  "app/giris/index.tsx"
+ ],
+ "🎮 Oyun": [],
+ "💬 Sohbet": [
+  "components/GroupChat.tsx"
+ ],
+ "📷 Fotoğraf": []
+}

@@ -46,6 +46,7 @@ import { Photo } from '@/components/photo';
 import { PhotoViewer } from '@/components/photo-viewer';
 import { BrandLoader } from '@/components/fx/brand-loader';
 import { PostSkeleton, Skeletons } from '@/components/fx/skeleton';
+import { shown as inLang } from '@/lib/i18n';
 
 const TABS = ['Önerilen', 'Arkadaşlar', 'Son'] as const;
 type Tab = (typeof TABS)[number];
@@ -569,7 +570,7 @@ function FeedHeader({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) {
       >
         {TABS.map((t) => (
           <Pressable key={t} onPress={() => onTab(t)} style={styles.tabBtn}>
-            <Text style={[styles.tab, t === tab && styles.tabActive]}>{t}</Text>
+            <Text style={[styles.tab, t === tab && styles.tabActive]}>{inLang(t)}</Text>
             <View style={[styles.underline, t !== tab && { opacity: 0 }]} />
           </Pressable>
         ))}

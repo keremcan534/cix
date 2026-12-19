@@ -3,6 +3,7 @@
 import { TICKET_CATEGORIES, type TicketCategory } from '@/data/catalog';
 import { fmtDate } from '@/lib/admin-format';
 import type { ServerTicket, ServerTicketStatus } from '@/lib/api';
+import { raw } from '@/lib/i18n';
 import { supportActionOf, type SupportAction } from '@/lib/support-actions';
 import type { Ticket } from '@/store';
 
@@ -19,10 +20,10 @@ export const TICKET_STATUS_LABEL: Record<ServerTicketStatus, Ticket['status']> =
 };
 
 /** The server puts this before an AI line's text (support.mjs AI_PREFIX), so an older app shows it too; here a badge does. */
-export const AI_PREFIX = 'Yapay zekâ yanıtı: ';
+export const AI_PREFIX = raw('Yapay zekâ yanıtı: ');
 
 /** The categories the AI may answer (support-ai-rules.mjs AI_CATEGORIES); the others always go to staff. */
-export const AI_CATEGORIES: readonly TicketCategory[] = ['Teknik', 'Üyelik', 'Kazanç', 'Ödeme', 'Ajans'];
+export const AI_CATEGORIES: readonly TicketCategory[] = raw(['Teknik', 'Üyelik', 'Kazanç', 'Ödeme', 'Ajans']);
 
 /** `action`: the answer's button (lib/support-actions), only a key this app knows. */
 export type TicketReply = Ticket['replies'][number] & { ai?: boolean; action?: SupportAction };

@@ -6,7 +6,7 @@
 //         with the project's service account key. A call rings on the phone's "calls" channel (highest
 //         importance, ringtone), everything else on "default".
 //
-//   POST /api/push/register   { token, platform, kind? }   → { registered }
+//   POST /api/push/register   { token, platform, kind?, lang? }   → { registered }   lang: 'en' | 'az', the language its pushes come in
 //   POST /api/push/unregister { token }                    → { registered: false }
 //
 // PUSH_URL overrides Expo's address (tests); EXPO_ACCESS_TOKEN is sent when push security is turned on in the
@@ -17,6 +17,7 @@ import crypto from 'node:crypto';
 import http2 from 'node:http2';
 
 import { HttpError, auth, db, env, readJson } from './core.mjs';
+import { cleanLang, pushIn } from './i18n.mjs';
 import { line } from './live-line.mjs';
 import { pushMuteSql } from './notify-prefs.mjs';
 
@@ -324,33 +325,39 @@ export function notify(userIds, { title, body, data = {}, kind = data.type }) {
     // Only phones whose session still exists (a revoked or signed-out one gets nothing); older rows have none.
     const muted = pushMuteSql(kind, 'p.user_id');
     const r = await db.query(
-      `SELECT p.token, p.kind FROM push_tokens p
+      `SELECT p.token, p.kind, p.lang FROM push_tokens p
         WHERE p.user_id = ANY($1::uuid[]) AND (p.session_hash IS NULL OR EXISTS (SELECT 1 FROM sessions s WHERE s.token_hash = p.session_hash AND s.replaced_at IS NULL))
           ${muted ? `AND NOT ${muted}` : ''}`,
       [userIds],
     );
-    const of = (kind) => r.rows.filter((x) => x.kind === kind).map((x) => x.token);
-    const n = { title, body, data };
-    await Promise.all([
-      of('expo').length ? sendExpo(of('expo'), n) : null,
-      ACCOUNT && of('fcm').length ? sendFcm(of('fcm'), n) : null,
-      APNS && of('apns').length ? sendApns(of('apns'), n) : null,
-    ]);
+    // Each phone in its own language (push_tokens.lang; older apps name none: Turkish).
+    const langs = [...new Set(r.rows.map((x) => cleanLang(x.lang)))];
+    await Promise.all(
+      langs.flatMap((lang) => {
+        const of = (kind) => r.rows.filter((x) => x.kind === kind && cleanLang(x.lang) === lang).map((x) => x.token);
+        const n = lang === 'tr' ? { title, body, data } : pushIn({ title, body, data }, lang);
+        return [
+          of('expo').length ? sendExpo(of('expo'), n) : null,
+          ACCOUNT && of('fcm').length ? sendFcm(of('fcm'), n) : null,
+          APNS && of('apns').length ? sendApns(of('apns'), n) : null,
+        ];
+      }),
+    );
   })().catch((e) => console.error('push failed', String(e).slice(0, 200)));
 }
 
 export const pushRoutes = {
   async 'POST /api/push/register'(req) {
     const u = await auth(req);
-    const { token, platform, kind = 'expo' } = await readJson(req);
+    const { token, platform, kind = 'expo', lang } = await readJson(req);
     if (!Object.hasOwn(KINDS, kind)) throw new HttpError(400, 'Geçersiz bildirim anahtarı');
     if (typeof token !== 'string' || !KINDS[kind].test(token)) throw new HttpError(400, 'Geçersiz bildirim anahtarı');
     if (!PLATFORMS.includes(platform)) throw new HttpError(400, 'Geçersiz platform');
     // A phone that signs in to another account moves its token there, and to the session it signed in with.
     await db.query(
-      `INSERT INTO push_tokens (token, user_id, platform, kind, session_hash) VALUES ($1, $2, $3, $4, $5)
-       ON CONFLICT (token) DO UPDATE SET user_id = EXCLUDED.user_id, platform = EXCLUDED.platform, kind = EXCLUDED.kind, session_hash = EXCLUDED.session_hash, updated_at = now()`,
-      [token, u.id, platform, kind, u.session_hash ?? null],
+      `INSERT INTO push_tokens (token, user_id, platform, kind, session_hash, lang) VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (token) DO UPDATE SET user_id = EXCLUDED.user_id, platform = EXCLUDED.platform, kind = EXCLUDED.kind, session_hash = EXCLUDED.session_hash, lang = EXCLUDED.lang, updated_at = now()`,
+      [token, u.id, platform, kind, u.session_hash ?? null, cleanLang(lang)],
     );
     return { registered: true };
   },

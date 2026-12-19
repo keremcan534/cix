@@ -6,6 +6,7 @@
 // Only lib/api and data/mock are used, so the unit tests can run this under Node.
 import * as api from '@/lib/api';
 import { openLocal, sendFile, type LocalFile, type Sent } from '@/lib/file-upload';
+import { raw } from '@/lib/i18n';
 import { putServerUser } from '@/data/mock';
 
 export type FamilyRole = 'owner' | 'helper' | 'member';
@@ -177,7 +178,7 @@ export function normalizeFamily(f: LiveFamily): LiveFamily {
     slogan: str(x.slogan),
     description: str(x.description),
     category: str(x.category),
-    language: str(x.language, 'Türkçe'),
+    language: str(x.language, raw('Türkçe')),
     country: str(x.country, 'TR'),
     interests: Array.isArray(x.interests) ? x.interests.filter((i): i is string => typeof i === 'string') : [],
     emblem: str(x.emblem, 'cadir'),

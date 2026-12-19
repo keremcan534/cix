@@ -19,6 +19,7 @@ import { KeyboardAvoid } from '@/components/keyboard-avoid';
 import { Text, TextInput } from '@/components/text';
 import { Card, Header } from '@/components/ui';
 import { showAlert } from '@/lib/alert';
+import { raw } from '@/lib/i18n';
 import { message } from '@/lib/live';
 import * as fam from '@/lib/live/family';
 import { makeStyles, useTheme, inMyTone } from '@/theme';
@@ -235,7 +236,7 @@ function Challenges({ data, may, mineId, reload }: { data: Awaited<ReturnType<ty
   const dispute = (x: fam.Challenge) =>
     showAlert('İtiraz', 'İtirazını Aile sohbetinde değil, burada yaz: yönetim inceler ve karar verir. En az 10 harf.', [
       { text: 'Vazgeç', style: 'cancel' },
-      { text: 'Hile şüphesi', onPress: () => void run(() => fam.disputeChallenge(x.id, 'Karşı ailenin puanlarında hile şüphesi var, incelenmesini istiyoruz.'), 'İtirazın yönetime iletildi.') },
+      { text: 'Hile şüphesi', onPress: () => void run(() => fam.disputeChallenge(x.id, raw('Karşı ailenin puanlarında hile şüphesi var, incelenmesini istiyoruz.')), 'İtirazın yönetime iletildi.') },
     ]);
   return (
     <View style={{ gap: 14 }}>

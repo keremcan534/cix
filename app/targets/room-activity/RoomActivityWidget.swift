@@ -13,11 +13,28 @@ private func roomURL(_ roomId: String) -> URL? {
   URL(string: "similarclub://oda-balon/\(roomId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? "")")
 }
 
+/// The phone's language as the app picks it (lib/i18n-core langOf): the country's (always Turkish in Türkiye), else the phone's own, else English.
+private func words(_ tr: String, _ en: String, _ az: String) -> String {
+  let all = Locale.preferredLanguages.map { $0.lowercased().split(separator: "-").map(String.init) }
+  let known = ["tr", "en", "az"]
+  let countries = all.compactMap { $0.dropFirst().last } + [(Locale.current as NSLocale).countryCode?.lowercased() ?? ""]
+  let zone = TimeZone.current.identifier
+  let lang: String
+  if ["Europe/Istanbul", "Asia/Istanbul", "Turkey"].contains(zone) || countries.contains("tr") {
+    lang = "tr"
+  } else if zone == "Asia/Baku" || countries.contains("az") {
+    lang = "az"
+  } else {
+    lang = all.compactMap { $0.first }.first { known.contains($0) } ?? "en"
+  }
+  return lang == "tr" ? tr : lang == "az" ? az : en
+}
+
 private func statusText(_ mic: String) -> String {
   switch mic {
-  case "on": return "Mikrofonun açık"
-  case "off": return "Mikrofonun kapalı"
-  default: return "Dinliyorsun"
+  case "on": return words("Mikrofonun açık", "Your mic is on", "Mikrofonun açıqdır")
+  case "off": return words("Mikrofonun kapalı", "Your mic is off", "Mikrofonun bağlıdır")
+  default: return words("Dinliyorsun", "Listening", "Dinləyirsən")
   }
 }
 
@@ -36,7 +53,7 @@ private struct LeaveButton: View {
   var body: some View {
     if #available(iOS 17.0, *) {
       Button(intent: LeaveRoomIntent()) {
-        Label("Çık", systemImage: "xmark")
+        Label(words("Çık", "Leave", "Çıx"), systemImage: "xmark")
           .font(.caption.weight(.semibold))
       }
       .tint(Color(red: 0.94, green: 0.27, blue: 0.27))

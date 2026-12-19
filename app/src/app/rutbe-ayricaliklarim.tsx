@@ -22,6 +22,7 @@ import { activeFirst } from '@/lib/vip-screen';
 import { ENTRY_MUSICS, NAME_STYLES, RANK_CATEGORIES } from '@/data/rank';
 import { nobleInfo } from '@/data/status';
 import { showAlert } from '@/lib/alert';
+import { shown } from '@/lib/i18n';
 import { liveMode, message } from '@/lib/live';
 import { usePerkChoice } from '@/lib/live/privacy';
 import { refreshRank, saveRankChoice, useMyRank, useMyRankFailed, useRankPrefs } from '@/lib/live/rank';
@@ -134,7 +135,7 @@ export default function RankPrivilegesScreen() {
               <View style={{ flex: 1, gap: 2 }}>
                 <Text style={s.topName}>{rank.tier ? tierName : 'Rütben yok'}</Text>
                 <Text style={s.dim}>
-                  {MEMBER_TEXT[rank.status]}
+                  {shown(MEMBER_TEXT[rank.status])}
                   {rank.status === 'active' && rank.expiresAt ? ` · ${daysLeftOf(rank.expiresAt)} gün kaldı` : rank.status === 'active' && !live ? ` · ${app.nobleDays} gün kaldı` : ''}
                 </Text>
               </View>

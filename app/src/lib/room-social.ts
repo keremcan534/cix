@@ -2,9 +2,10 @@
 // already draw for the demo: a server mic invite as the presence model's invite, the server poll as the poll card's,
 // follower invites as notices, the room share's message. Pure, so the node tests check it.
 import type { FollowerRoomInvite, ServerMicInvite, ServerPoll } from '@/lib/api';
-import { FOLLOWER_INVITE_COOLDOWN_MS, roomInviteText } from '@/lib/room-invites';
+import { FOLLOWER_INVITE_COOLDOWN_MS, roomInviteShown, roomInviteText } from '@/lib/room-invites';
 import type { MicInvite } from '@/lib/room-presence';
 import { freeMic } from '@/lib/crown-seat';
+import { raw } from '@/lib/i18n';
 
 // --- Mic invites ---------------------------------------------------------------------------------------------
 /** The presence model's id of a server invite, and back (null: not a server invite). */
@@ -123,7 +124,7 @@ export function roomInviteNotices(invites: readonly FollowerRoomInvite[], seen: 
  * The room share as a direct message: the invite line and the room's public number (the room search finds it). No
  * link: links don't pass the contact filter in messages; the sender's own chat shows the room card.
  */
-export const roomShareText = (title: string, code: string) => `${roomInviteText(title)} Oda ID: ${code}`;
+export const roomShareText = (title: string, code: string) => raw(`${roomInviteText(title)} Oda ID: ${code}`);
 /** The room ID in a shared room's message (roomShareText), for the family and agency chats' "Odaya git"; null in any other text. */
 export function sharedRoomCode(text: string): string | null {
   const m = /Oda ID: (\d{8})(?!\d)/.exec(text);
@@ -134,6 +135,7 @@ export function sharedRoomInvite(text: string): { code: string; line: string; ti
   const code = sharedRoomCode(text);
   if (!code) return null;
   const line = text.replace(/\s*Oda ID: \d{8}(?!\d)/, '').trim();
-  const title = /"(.+)" odasına/.exec(line)?.[1] ?? 'Oda';
-  return { code, line, title };
+  const title = /"(.+)" odasına/.exec(line)?.[1];
+  // Sent in Turkish by every phone (older apps read it too), shown in this one's language.
+  return { code, line: title && line === roomInviteText(title) ? roomInviteShown(title) : line, title: title ?? 'Oda' };
 }

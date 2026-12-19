@@ -59,6 +59,7 @@ import { makeStyles, useTheme, type Theme } from '@/theme';
 import { Icon3D } from '@/components/Icon3D';
 import { Art, type ArtName } from '@/components/Art';
 import { RollingNumber } from '@/components/fx/rolling-number';
+import { shown } from '@/lib/i18n';
 
 type Tab = 'wallet' | 'creator' | 'agency' | 'bd';
 const TABS: { key: Tab; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
@@ -238,7 +239,7 @@ function WalletTab() {
           rows.map((r) => (
             <View key={r.id} style={styles.row}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.rowTitle}>{r.reason}</Text>
+                <Text style={styles.rowTitle}>{shown(r.reason)}</Text>
                 <Text style={styles.mono}>
                   {r.ref} · Bugün {r.time}
                 </Text>
@@ -307,7 +308,7 @@ function CreatorTab() {
       <PayoutForm scope="creator" available={available} legacyWeekly={legacySum} />
       <PayoutHistory scope="creator">
         {withdrawals.map((w) => (
-          <MockPayoutRow key={w.id} p={{ ref: `WD-${w.id.slice(-6).replace('.', '')}`, diamonds: w.diamonds, status: w.status === 'Onaylandı' ? 'Ödendi' : 'Beklemede', time: `Bugün ${w.time}`, account: `IBAN •••• ${w.iban.replace(/\s/g, '').slice(-4)}`, note: `Klasik çekim (/yayinci/cek) · ${w.status}` }} />
+          <MockPayoutRow key={w.id} p={{ ref: `WD-${w.id.slice(-6).replace('.', '')}`, diamonds: w.diamonds, status: w.status === 'Onaylandı' ? 'Ödendi' : 'Beklemede', time: `Bugün ${w.time}`, account: `IBAN •••• ${w.iban.replace(/\s/g, '').slice(-4)}`, note: `Klasik çekim (/yayinci/cek) · ${shown(w.status)}` }} />
         ))}
       </PayoutHistory>
     </>
@@ -353,7 +354,7 @@ function AgencyTab() {
         <SectionTitle icon="calculator" title="Komisyon kuralı" />
         <KV k="Taban" v="Bağlı yayıncıların uygun elmas kazancı (hediye + arama). Platform bonusları hariç." />
         <KV k="Oran" v={`${pct(rules.agencyCommission)} · kural v${rules.version}`} />
-        <KV k="Geçerlilik" v={`${rules.period} dönem · ${CURRENT_PERIOD} (${PERIOD_RANGE[CURRENT_PERIOD]})`} />
+        <KV k="Geçerlilik" v={`${shown(rules.period)} dönem · ${CURRENT_PERIOD} (${PERIOD_RANGE[CURRENT_PERIOD]})`} />
         <KV k="Değişiklik" v="Yeni oran yalnızca açık dönemden itibaren geçerlidir; kapanmış satırlar kendi oran ve sürümünü saklar." />
         <Note text={`Örnek: yayıncı ${dia(100_000)} = ${usd(ex.streamer)} kazanır. Ajans ${pct(rules.agencyCommission)} = ${usd(ex.commission)} ayrıca ödenir. Yayıncının kazancı azalmaz.`} />
       </Card>
@@ -715,7 +716,7 @@ function PayoutItem({ p, open, onToggle }: { p: Payout; open: boolean; onToggle:
             {dia(p.diamonds)} · {usd(p.diamonds)}
           </Text>
           <Text style={styles.mono}>
-            {p.ref} · {p.created} · {p.review} · v{p.ruleVersion}
+            {p.ref} · {p.created} · {shown(p.review)} · v{p.ruleVersion}
           </Text>
         </View>
         <Badge text={p.status} />
@@ -730,7 +731,7 @@ function PayoutItem({ p, open, onToggle }: { p: Payout; open: boolean; onToggle:
               <View style={styles.stepDot} />
               <View style={{ flex: 1 }}>
                 <Text style={styles.stepText}>
-                  {s.time} · {s.label} <Text style={styles.dim}>({s.actor})</Text>
+                  {s.time} · {s.label} <Text style={styles.dim}>({shown(s.actor)})</Text>
                 </Text>
                 {s.note && <Text style={styles.mono}>{s.note}</Text>}
               </View>
@@ -810,7 +811,7 @@ function Badge({ text }: { text: string }) {
   const c = statusColors(t)[text] ?? t.colors.textDim;
   return (
     <View style={[styles.badge, { borderColor: c }]}>
-      <Text style={[styles.badgeText, { color: c }]}>{text}</Text>
+      <Text style={[styles.badgeText, { color: c }]}>{shown(text)}</Text>
     </View>
   );
 }

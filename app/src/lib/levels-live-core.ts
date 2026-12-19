@@ -12,6 +12,7 @@ import { ROOM_XP_THRESHOLDS } from '@/data/catalog';
 import { CHARM_TIERS, CHARM_XP } from '@/data/charm';
 import { NOBLE_DAYS, NOBLE_SHOWN, NOBLE_TIERS, nobleDefaultPlans, type NobleRight, SVIP_LEVELS, SVIP_SHOWN, VIP_COMPARE, VIP_PERKS, VIP_PLANS, type ShownRight } from '@/data/status';
 import { WEALTH_TIERS, WEALTH_XP, levelFromTable, type LevelTier } from '@/data/wealth';
+import { shown as inLang } from '@/lib/i18n';
 
 export type LevelSystem = 'vip' | 'noble' | 'wealth' | 'charm' | 'sub';
 /** A Rütbe tier as Seviye ayarları sell it: its main term and its other packages (`plans`, absent from an older server). */
@@ -206,14 +207,14 @@ export function nobleTiersOf(l: LiveLevels | null) {
   return NOBLE_TIERS.map((t, i) => {
     const s = l?.noble?.levels[i];
     const main = { price: s?.price ?? t.price, days: s?.days ?? NOBLE_DAYS };
-    return { ...t, name: s?.name ?? t.name, ...main, plans: noblePlansOf(main, s?.plans) };
+    return { ...t, name: s ? inLang(s.name) : t.name, ...main, plans: noblePlansOf(main, s?.plans) };
   });
 }
 /** Whether the server sells a tier other than the compiled one (another name, price or days). */
 export function nobleChanged(l: LiveLevels | null, tier: number) {
   const s = l?.noble?.levels[tier - 1];
   const t = NOBLE_TIERS[tier - 1];
-  return !!s && !!t && (s.name !== t.name || s.price !== t.price || s.days !== NOBLE_DAYS);
+  return !!s && !!t && (inLang(s.name) !== t.name || s.price !== t.price || s.days !== NOBLE_DAYS);
 }
 
 // --- Perks ------------------------------------------------------------------------------------------------------

@@ -13,6 +13,7 @@ import { CardArt, DIVIDER_ART, DIVIDER_ART_BLUE, SlicePill, type CardArtName } f
 import { EchoMark } from '@/components/level-marks';
 import { useAffiliations, type Affiliation } from '@/components/profile-badges';
 import type { User } from '@/data/mock';
+import { shown } from '@/lib/i18n';
 import { inMyTone, tonedSheet, useTheme } from '@/theme';
 
 type IconName = keyof typeof Ionicons.glyphMap;
@@ -94,6 +95,12 @@ export function ClubPills({ user, onOpen }: { user: User; onOpen?: () => void })
 export const splitInterest = (i: string) => {
   const m = /^(\p{Extended_Pictographic}[️‍\p{Extended_Pictographic}]*)\s*(.+)$/u.exec(i.trim());
   return m ? { emoji: m[1], label: m[2] } : { emoji: '•', label: i.trim() };
+};
+
+/** An interest as it is read: the saved words ("🎮 Oyun") in the phone's language. */
+export const interestWords = (i: string) => {
+  const x = splitInterest(i);
+  return x.emoji === '•' ? shown(x.label) : `${x.emoji} ${shown(x.label)}`;
 };
 
 // --- Actions --------------------------------------------------------------------------------------------------

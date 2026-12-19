@@ -21,6 +21,7 @@ COPY rank-waves ./rank-waves
 COPY tools ./tools
 # Oyun masası (tables.mjs): the games' rules.
 COPY tables ./tables
+COPY i18n ./i18n
 COPY migrations ./migrations
 # Web mağazası: its page files (web-store-pages.mjs) and the payment providers (payments/).
 COPY store-web ./store-web

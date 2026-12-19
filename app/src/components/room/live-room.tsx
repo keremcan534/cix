@@ -149,7 +149,7 @@ import { liveDjsOf, useDjState } from '@/lib/live/dj-live';
 import { SeatColorSheet } from '@/components/room/seat-color-sheet';
 import { useSeatCouples } from '@/components/room/couple-links';
 import { roomSeatColorShown, seatColorName } from '@/data/seat-colors';
-import { roomUnmute } from '@/lib/api';
+import { rawMessage, roomUnmute } from '@/lib/api';
 import { showAlert } from '@/lib/alert';
 import { checkText, messageRefusal, noteSent, refusalTitle } from '@/lib/contact-filter';
 import { ContactNote } from '@/components/contact-note';
@@ -212,6 +212,7 @@ import { balconyOnly, canInviteFollowers, defaultMicQueue, followerCount, follow
 import { demoJoinMode, membershipOf, roomPeopleCount, type Membership } from '@/lib/room-follow';
 import { BUSY_DEVICES, getMedia, leaveRoom, reportRoom, useMedia } from '@/lib/media';
 import { errorHaptic, micHaptic, successHaptic, tapHaptic } from '@/lib/haptics';
+import { raw } from '@/lib/i18n';
 import { DUET_LATE_MS, DUET_WAIT_MS, STAGE_GAP_MS, duetOf, type Duet, type DuetSignal } from '@/lib/stage-emoji';
 import { stickerIdOf, stickerToken } from '@/lib/stickers';
 import { hasRankEmoji, isRankEmojiId } from '@/lib/rank-emoji-core';
@@ -1408,8 +1409,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         const birthday = !followed && !!sid && lookOf(sid)?.birthday === true;
         // A tap on the arrival line opens the newcomer's person card (owners, 11 Dec 2026).
         const about = sid ? toLocal(sid) : undefined;
-        if (birthday) return addMsg({ system: true, tone: 'birthday', about, text: birthdayArrivalLine(who, tier ? rankArrivalLine(tier, who, tierName) : undefined) });
-        addMsg({ system: true, about, text: followed ? `👣 ${followLine(who, userById(toLocal(followed)).name)}` : tier ? rankArrivalLine(tier, who, tierName) : `${who} odaya girdi` });
+        if (birthday) return addMsg({ system: true, join: true, tone: 'birthday', about, text: birthdayArrivalLine(who, tier ? rankArrivalLine(tier, who, tierName) : undefined) });
+        addMsg({ system: true, join: !followed && !tier, about, text: followed ? `👣 ${followLine(who, userById(toLocal(followed)).name)}` : tier ? rankArrivalLine(tier, who, tierName) : `${who} odaya girdi` });
       };
       if (!sid) return writeLine();
       if (!v.line && !v.effect) return;
@@ -2214,7 +2215,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         if (!joinPresence(id, guest, { eventId: `join:${guest}` }).ok) return;
         arrivals.set(guest, Date.now());
         const g = userById(guest);
-        addMsg({ system: true, about: g.id, text: `${g.name} odaya girdi${isOwn && myRoom.joinSounds ? ' 🔔' : ''}` });
+        addMsg({ system: true, join: true, about: g.id, text: `${g.name} odaya girdi${isOwn && myRoom.joinSounds ? ' 🔔' : ''}` });
         // Some joiners own an entry effect; show it if nothing else is playing.
         if (visibleRef.current && entryOn && Math.random() < 0.4) {
           const ride = Math.random() < 0.3 ? pick(BOT_RIDES) : undefined;
@@ -3615,7 +3616,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       errorHaptic();
       stopCombo(spec);
       const text = errorText(e);
-      showAlert('Şanslı hediye gönderilemedi', text, /Yetersiz/i.test(text) ? [{ text: 'Tamam', style: 'cancel' }, { text: 'Jeton yükle', onPress: () => router.push('/cuzdan') }] : undefined);
+      showAlert('Şanslı hediye gönderilemedi', text, /Yetersiz/i.test(rawMessage(e)) ? [{ text: 'Tamam', style: 'cancel' }, { text: 'Jeton yükle', onPress: () => router.push('/cuzdan') }] : undefined);
       // Switched off, a closed package or the day's limit: the sheet shows it from now on.
       void refreshLucky().catch(() => {});
       return false;
@@ -3741,7 +3742,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       if (Math.random() < 0.5 || getRoom(id)?.members.includes(uid)) return;
       if (!joinPresence(id, uid, { eventId: `share:${uid}:${msgId()}` }).ok) return;
       arrivals.set(uid, Date.now());
-      addMsg({ system: true, about: uid, text: `📨 ${userById(uid).name} davetinle odaya girdi` });
+      addMsg({ system: true, join: true, about: uid, text: `📨 ${userById(uid).name} davetinle odaya girdi` });
     }, 2500);
   };
   // A server room: the server counts the followers, sends the notices and keeps the 24 hours (server/api/room-social.mjs).
@@ -3799,7 +3800,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
               setTimeout(() => {
                 if (!joinPresence(id, uid, { eventId: `followers:${uid}:${msgId()}` }).ok) return;
                 arrivals.set(uid, Date.now());
-                addMsg({ system: true, about: uid, text: `📨 ${userById(uid).name} takipçi davetiyle odaya girdi` });
+                addMsg({ system: true, join: true, about: uid, text: `📨 ${userById(uid).name} takipçi davetiyle odaya girdi` });
               }, 3000 * (i + 1)),
             );
         },
@@ -4061,7 +4062,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
 
   // Chat: message settings apply to the Tümü tab.
   const visibleInAll = useCallback(
-    (m: FeedMsg) => (msgFilter.bot || !m.bot) && (msgFilter.joins || !(m.system && m.text.includes('odaya girdi'))) && (msgFilter.gifts || kindOf(m) !== 'gift'),
+    (m: FeedMsg) => (msgFilter.bot || !m.bot) && (msgFilter.joins || !m.join) && (msgFilter.gifts || kindOf(m) !== 'gift'),
     [msgFilter],
   );
   const mentionsSeen = useCallback((ids: string[]) => setUnseenMentions((l) => seenMentions(l, ids)), []);
@@ -4097,7 +4098,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     block: (uid) => app.toggleBlock(uid),
     report: (uid) =>
       // From the person card: the room and their last lines in its chat on this phone go with it (Şikâyet kanıtları).
-      reporting.start({ type: 'user', id: uid, name: userById(uid).name, photo: userById(uid).avatar, publicNo: userById(uid).publicNo, note: `Oda: ${title}`, room: real ? id : undefined, lines: personLines(feed.get(), uid, messagePreview) }, () => {
+      reporting.start({ type: 'user', id: uid, name: userById(uid).name, photo: userById(uid).avatar, publicNo: userById(uid).publicNo, note: raw(`Oda: ${title}`), room: real ? id : undefined, lines: personLines(feed.get(), uid, messagePreview) }, () => {
         const no = createTicket('Şikâyet', `Kullanıcı şikâyeti: ${userById(uid).name} (${uid}) · oda ${title} (${id})`);
         showAlert('Şikâyet alındı', `Talep numaran #${no}. Durumu Destek ekranından izleyebilirsin.`);
       }),

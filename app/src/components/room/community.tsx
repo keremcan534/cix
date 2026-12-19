@@ -15,6 +15,7 @@ import { userById, type User } from '@/data/mock';
 import { sheetClosed } from '@/lib/closed-sheet';
 import { showAlert } from '@/lib/alert';
 import { CONTACT_TITLE, contactRefusal } from '@/lib/contact-filter';
+import { raw, shown } from '@/lib/i18n';
 import { useKeyboardOpen } from '@/lib/keyboard-open';
 import { denoiseLine, type DenoiseLine } from '@/lib/mic-denoise';
 import { followerInviteLeft, formatWait } from '@/lib/room-invites';
@@ -264,8 +265,8 @@ export function EventsSheet({
 }) {
   const [title, setTitle] = useState('');
   const [desc, setDesc] = useState('');
-  const [when, setWhen] = useState('Bugün 21:00');
-  const [type, setType] = useState('Sohbet');
+  const [when, setWhen] = useState(raw('Bugün 21:00'));
+  const [type, setType] = useState(raw('Sohbet'));
   const create = () => {
     if (title.trim().length < 3) return showAlert('Etkinlik adı gerekli');
     const refusal = contactRefusal([title.trim(), desc.trim()], 'room.event');
@@ -285,7 +286,7 @@ export function EventsSheet({
             {e.title}
           </Text>
           <Text style={styles.dim}>
-            {e.when} · {e.type} · {e.attendees + (e.going ? 1 : 0)} katılımcı · oluşturan {userById(e.by).name}
+            {shown(e.when)} · {shown(e.type)} · {e.attendees + (e.going ? 1 : 0)} katılımcı · oluşturan {userById(e.by).name}
           </Text>
           {!!e.desc && <Text style={{ color: '#fff', fontSize: 13 }}>{e.desc}</Text>}
           {!e.cancelled && (
@@ -312,19 +313,19 @@ export function EventsSheet({
           <TextInput value={desc} onChangeText={setDesc} placeholder="Açıklama" placeholderTextColor={colors.textDim} style={styles.input} />
           <Chips
             items={[
-              { v: 'Bugün 21:00', label: 'Bugün 21:00' },
-              { v: 'Yarın 20:00', label: 'Yarın 20:00' },
-              { v: 'Cmt 22:00', label: 'Cmt 22:00' },
+              { v: raw('Bugün 21:00'), label: 'Bugün 21:00' },
+              { v: raw('Yarın 20:00'), label: 'Yarın 20:00' },
+              { v: raw('Cmt 22:00'), label: 'Cmt 22:00' },
             ]}
             value={when}
             onChange={setWhen}
           />
           <Chips
             items={[
-              { v: 'Sohbet', label: 'Sohbet' },
-              { v: 'Müzik', label: 'Müzik' },
-              { v: 'Oyun', label: 'Oyun' },
-              { v: 'Soru-cevap', label: 'Soru-cevap' },
+              { v: raw('Sohbet'), label: 'Sohbet' },
+              { v: raw('Müzik'), label: 'Müzik' },
+              { v: raw('Oyun'), label: 'Oyun' },
+              { v: raw('Soru-cevap'), label: 'Soru-cevap' },
             ]}
             value={type}
             onChange={setType}

@@ -26,6 +26,7 @@ import { showAlert } from '@/lib/alert';
 import { updateProfile } from '@/lib/api';
 import { CONTACT_TITLE, contactRefusal } from '@/lib/contact-filter';
 import { initialOf } from '@/lib/emoji-text';
+import { raw, shown } from '@/lib/i18n';
 import { useApp } from '@/store';
 import { colors, fonts, semantic, space, tonedSheet } from '@/theme';
 
@@ -363,7 +364,7 @@ function StreamerJoin({ d, demo, reload, askFor }: { d: Me; demo: boolean; reloa
 /** The gender is chosen once (the server refuses a change); only women's accounts can join an agency. */
 function PickGender({ demo, reload }: { demo: boolean; reload: () => void }) {
   const pick = (g: 'Kadın' | 'Erkek') =>
-    showAlert('Cinsiyetin: ' + g, 'Cinsiyet bir kez seçilir ve sonradan değiştirilemez. Emin misin?', [
+    showAlert(`Cinsiyetin: ${shown(g)}`, 'Cinsiyet bir kez seçilir ve sonradan değiştirilemez. Emin misin?', [
       { text: 'Vazgeç', style: 'cancel' },
       { text: 'Onayla', onPress: () => void runAction(demo, () => updateProfile({ gender: g }), undefined, reload) },
     ]);
@@ -473,7 +474,7 @@ function Apply({ demo, reload }: { demo: boolean; reload: () => void }) {
         agencyNet.apply({
           name: f.name.trim(),
           parentCode: f.parentCode.trim().toUpperCase() || undefined,
-          country: 'Türkiye',
+          country: raw('Türkiye'),
           region: f.region.trim() || undefined,
           contactName: f.contactName.trim() || undefined,
           contactPhone: f.contactPhone.trim() || undefined,

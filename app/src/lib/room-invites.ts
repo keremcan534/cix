@@ -3,6 +3,7 @@
 // once-a-day invite to every follower of the room's account).
 import type { RoomType } from '@/data/catalog';
 import { FOLLOWS_ME, USERS, userById } from '@/data/mock';
+import { raw } from '@/lib/i18n';
 import type { Role, RoomView } from '@/lib/room-presence';
 
 // --- Mic queue -------------------------------------------------------------------------------------
@@ -27,7 +28,9 @@ export function balconyOnly(ids: string[], view: RoomView): string[] {
 // --- Room invites ----------------------------------------------------------------------------------
 export const FOLLOWER_INVITE_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 
-export const roomInviteText = (title: string) => `🎙️ Seni "${title}" odasına davet ediyorum!`;
+export const roomInviteText = (title: string) => raw(`🎙️ Seni "${title}" odasına davet ediyorum!`);
+/** The same line in this phone's language, for reading. */
+export const roomInviteShown = (title: string) => `🎙️ Seni "${title}" odasına davet ediyorum!`;
 
 /** Time left before the room can invite its account's followers again (0 = can send now). */
 export const followerInviteLeft = (lastAt: number | undefined, now = Date.now()) =>

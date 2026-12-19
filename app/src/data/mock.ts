@@ -1,6 +1,7 @@
 import type { RoomBackground, RoomTheme, RoomType } from '@/data/catalog';
 import { IS_DEMO } from '@/lib/build';
 import { noteName } from '@/lib/former-names';
+import { shown } from '@/lib/i18n';
 import type { PayCard } from '@/lib/pay-info';
 import type { ShopGiftCard } from '@/lib/shop-gift-core';
 
@@ -331,7 +332,7 @@ export const userById = (id: string): User =>
   id === 'me'
     ? ME
     : (USERS.find((u) => u.id === id) ??
-      (isGuestId(id) ? guestUser(id) : (serverUsers.get(id) ?? (isServerId(id) ? putServerUser({ id, name: 'Üye' }) : USERS[0]))));
+      (isGuestId(id) ? guestUser(id) : (serverUsers.get(id) ?? (isServerId(id) ? putServerUser({ id, name: shown('Üye') }) : USERS[0]))));
 
 export const ROOMS: Room[] = [
   { id: 'r1', title: 'Gece Sohbeti 🌙', category: 'Sohbet', cover: photo('night'), hostId: 'u1', listeners: 248, seatUserIds: ['u1', 'u2', 'u5', null, 'u7', null, 'u9', null, null], tags: ['Sohbet', 'Gece'], level: 6, roomType: 'free', announcement: 'Gece sohbetine hoş geldin, saygı her şeyden önce 🌙' },

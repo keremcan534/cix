@@ -6,6 +6,7 @@ import { Image, Pressable, View } from 'react-native';
 
 import { Text } from '@/components/text';
 import { colorOf, emblemOf } from '@/data/family-look';
+import { shown } from '@/lib/i18n';
 import * as fam from '@/lib/live/family';
 import { makeStyles, useTheme, inMyTone } from '@/theme';
 
@@ -121,7 +122,7 @@ export function FamilyCard({ f, onPress, onJoin, mine, rank }: { f: fam.LiveFami
           <View style={styles.line}>
             <LevelChip level={f.level} />
             <Text style={[styles.dim, { flexShrink: 1 }]} numberOfLines={1}>
-              {f.category || f.slogan || fam.ACCESS_NAME[f.access]}
+              {shown(f.category) || f.slogan || fam.ACCESS_NAME[f.access]}
             </Text>
           </View>
           <View style={styles.line}>

@@ -10,6 +10,7 @@ import { Avatar, Card, GradientButton, Header, StateIcon } from '@/components/ui
 import { COMMISSIONS, SAMPLE_RATES, networkChildren, type CommissionRow, type NetNode } from '@/data/agency';
 import { userById } from '@/data/mock';
 import { showAlert } from '@/lib/alert';
+import { shown } from '@/lib/i18n';
 import { useApp } from '@/store';
 import { colors, inMyTone, tonedSheet } from '@/theme';
 
@@ -80,7 +81,7 @@ function Tree() {
           ] as const
         ).map(([k, l]) => (
           <Pressable key={k} onPress={() => setFilter(k)} style={[styles.chip, filter === k && { backgroundColor: colors.primary }]}>
-            <Text style={styles.chipText}>{l}</Text>
+            <Text style={styles.chipText}>{shown(l)}</Text>
           </Pressable>
         ))}
       </View>
@@ -153,7 +154,7 @@ function Earnings() {
           <Card style={[styles.rowCard, { padding: 12 }]}>
             <View style={{ flex: 1 }}>
               <Text style={{ color: '#fff', fontWeight: '600' }}>
-                {c.source} · Seviye {c.level}
+                {shown(c.source)} · Seviye {c.level}
               </Text>
               <Text style={styles.dim}>
                 {c.ref} · kural {c.rule} · {c.period}
@@ -164,7 +165,7 @@ function Earnings() {
                 {c.amount > 0 ? '+' : ''}
                 {c.amount} 💎
               </Text>
-              <Text style={{ color: inMyTone(STATUS_COLOR[c.status]), fontSize: 12, fontWeight: '700' }}>{c.status}</Text>
+              <Text style={{ color: inMyTone(STATUS_COLOR[c.status]), fontSize: 12, fontWeight: '700' }}>{shown(c.status)}</Text>
             </View>
           </Card>
         </Pressable>
@@ -184,7 +185,7 @@ function Earnings() {
       </Card>
       <ActionSheet
         visible={!!detail}
-        title={detail ? `${detail.source} · ${detail.amount} 💎 · ${detail.status}` : ''}
+        title={detail ? `${shown(detail.source)} · ${detail.amount} 💎 · ${shown(detail.status)}` : ''}
         onClose={() => setDetail(null)}
         options={
           detail

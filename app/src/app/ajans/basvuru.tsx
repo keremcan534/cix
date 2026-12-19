@@ -38,6 +38,7 @@ import {
   type Experience,
 } from '@/lib/agency-apps';
 import { errorHaptic, successHaptic } from '@/lib/haptics';
+import { shown } from '@/lib/i18n';
 import { liveMode } from '@/lib/live';
 import { useApp } from '@/store';
 import { colors, semantic } from '@/theme';
@@ -158,7 +159,7 @@ function ApplicationFormView({ draft }: { draft?: Application }) {
             <KV k="Ad soyad" v={f.fullName} />
             <KV k="E-posta" v={`${f.email} ✓`} />
             <KV k="Telefon" v={`${f.phone} ✓`} />
-            <KV k="Ülke / şehir" v={`${f.country} · ${f.city}`} />
+            <KV k="Ülke / şehir" v={`${shown(f.country)} · ${f.city}`} />
             <KV k="Bölge" v={regionName(f.country, f.city)} />
           </Section>
           <Section title="Deneyim" icon="ribbon" right={<EditLink onPress={() => setStep('form')} />}>
@@ -172,7 +173,7 @@ function ApplicationFormView({ draft }: { draft?: Application }) {
             <KV k="Yayıncı planı" v={f.recruitPlan} />
             <KV k="Büyüme hedefi" v={f.growthGoals} />
             <KV k="Ek açıklama" v={f.notes} />
-            <KV k="Belgeler" v={docs.length ? docs.map((d) => `${d.kind}: ${d.name}`).join('\n') : 'Yok'} />
+            <KV k="Belgeler" v={docs.length ? docs.map((d) => `${shown(d.kind)}: ${d.name}`).join('\n') : 'Yok'} />
           </Section>
           <Check done={f.consent} label="Gizlilik bildirimi ve veri işleme onayı verildi" />
           <Button title="Başvuruyu gönder" icon="send" onPress={submit} />
@@ -213,7 +214,7 @@ function ApplicationFormView({ draft }: { draft?: Application }) {
             <Text style={s.label}>
               Faaliyet gösterilecek ülke<Text style={{ color: colors.primaryText }}> *</Text>
             </Text>
-            <Chips options={COUNTRIES.map((c) => ({ key: c, label: c }))} value={f.country} onChange={(v) => up('country', v)} />
+            <Chips options={COUNTRIES.map((c) => ({ key: c, label: shown(c) }))} value={f.country} onChange={(v) => up('country', v)} />
             <Field label="Şehir veya faaliyet bölgesi" required value={f.city} onChange={(v) => up('city', v)} placeholder="Örn. İstanbul" />
           </Section>
 
@@ -245,12 +246,12 @@ function ApplicationFormView({ draft }: { draft?: Application }) {
 
           <Section title="4. Belge veya kanıt" icon="document-attach">
             <Text style={s.dim}>Gerekli görülürse kimlik, işletme belgesi veya önceki ajans deneyimini gösteren ekran görüntüsü ekleyebilirsin.</Text>
-            <Chips options={DOC_KINDS.map((k) => ({ key: k, label: k }))} value={docKind} onChange={setDocKind} />
+            <Chips options={DOC_KINDS.map((k) => ({ key: k, label: shown(k) }))} value={docKind} onChange={setDocKind} />
             {docs.map((d) => (
               <View key={d.id} style={s.row}>
                 <Ionicons name="document-text" size={18} color={colors.primaryText} />
                 <Text style={[s.body, { flex: 1 }]} numberOfLines={1}>
-                  {d.kind}: {d.name}
+                  {shown(d.kind)}: {d.name}
                 </Text>
                 <Text style={s.mono}>{d.size}</Text>
                 <Pressable onPress={() => setDocs((x) => x.filter((y) => y.id !== d.id))} hitSlop={10} accessibilityLabel={`${d.name} kaldır`}>
@@ -394,7 +395,7 @@ function Tracking({ app, onNew }: { app: Application; onNew?: () => void }) {
               <View key={p} style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: app.status === 'Reddedildi' || app.status === 'Başvuru İptal Edildi' ? colors.border : i <= stepIndex ? semantic.success : colors.border }} />
             ))}
           </View>
-          <Text style={s.dim}>{MAIN_PATH.map((p, i) => (i <= stepIndex ? `✓ ${p}` : p)).join('  ›  ')}</Text>
+          <Text style={s.dim}>{MAIN_PATH.map((p, i) => (i <= stepIndex ? `✓ ${shown(p)}` : p)).join('  ›  ')}</Text>
         </View>
 
         {app.status === 'Ek Bilgi Bekleniyor' && open && (
@@ -454,7 +455,7 @@ function Tracking({ app, onNew }: { app: Application; onNew?: () => void }) {
           <KV k="Ad soyad" v={app.form.fullName} />
           <KV k="E-posta" v={app.form.email} />
           <KV k="Telefon" v={app.form.phone} />
-          <KV k="Ülke / şehir" v={`${app.form.country} · ${app.form.city}`} />
+          <KV k="Ülke / şehir" v={`${shown(app.form.country)} · ${app.form.city}`} />
           <KV k="Deneyim" v={app.form.experience ? EXPERIENCE_LABEL[app.form.experience] : ''} />
           <KV k="Tahmini yayıncı" v={app.form.estimatedHosts} />
           <KV k="Belgeler" v={app.docs.length ? app.docs.map((d) => d.name).join('\n') : 'Yok'} />

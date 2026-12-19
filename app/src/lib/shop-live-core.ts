@@ -16,6 +16,7 @@
 // owner buys one for the room, not a person for themselves.
 import type { Cosmetic, CosmeticKind } from '@/data/catalog';
 import type { SeatColor } from '@/data/seat-colors';
+import { shown } from '@/lib/i18n';
 import { parseSeason, type Season } from '@/lib/season-core';
 
 /** How the name comes in and goes (server/api/shop-items.mjs PLATE_ANIMS): at once, fading, growing, rising. */
@@ -370,7 +371,7 @@ export function mergeShop(compiled: readonly Cosmetic[], shop: LiveShop | null):
       const base = byId.get(x.sku);
       if (x.builtin && base?.kind === kind) {
         const { retired: _was, soon: _soon, ...rest } = base;
-        out.push({ ...rest, name: x.name, price: x.price, days: x.days, ...(x.plans ? { plans: x.plans } : {}), ...(x.minVip ? { minVip: x.minVip } : { minVip: undefined }), ...(x.off ? { retired: true as const } : {}), ...(x.soon ? { soon: true as const } : {}), ...(x.noGift ? { noGift: true as const } : {}), ...(x.season ? { season: x.season } : {}) });
+        out.push({ ...rest, name: shown(x.name), price: x.price, days: x.days, ...(x.plans ? { plans: x.plans } : {}), ...(x.minVip ? { minVip: x.minVip } : { minVip: undefined }), ...(x.off ? { retired: true as const } : {}), ...(x.soon ? { soon: true as const } : {}), ...(x.noGift ? { noGift: true as const } : {}), ...(x.season ? { season: x.season } : {}) });
       } else if (!x.builtin && !byId.has(x.sku)) {
         out.push({
           id: x.sku,

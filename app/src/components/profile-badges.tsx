@@ -1,6 +1,7 @@
 // Gender chip and agency / Aile pills shared by the Profil tab and the user profile screen.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { type Href } from 'expo-router';
+import { shown } from '@/lib/i18n';
 import { router } from '@/lib/router';
 import { Pressable, View } from 'react-native';
 
@@ -47,7 +48,7 @@ export function GenderChip({ user, owner, size = 'sm' }: { user: User; owner?: b
   return (
     <View
       style={[styles.chip, { backgroundColor: female ? FEMALE_FILL : MALE_FILL }, hidden && styles.hiddenChip, md && styles.chipMd]}
-      accessibilityLabel={`${user.gender}${age === null ? '' : `, ${age} yaş`}${hidden ? ', gizli: yalnızca sen görüyorsun' : ''}`}
+      accessibilityLabel={`${shown(user.gender)}${age === null ? '' : `, ${age} yaş`}${hidden ? ', gizli: yalnızca sen görüyorsun' : ''}`}
     >
       <Ionicons name={female ? 'female' : 'male'} size={icon} color="#fff" />
       {age !== null && <Text style={[styles.chipText, md && styles.chipTextMd]}>{age}</Text>}

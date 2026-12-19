@@ -5,6 +5,7 @@
 //  - Odalarım › Katıl: the rooms I'm a member of and the rooms I follow, as one list.
 //  - The room card's membership button and the member list: its rows, order, filters and labels.
 import type { Room } from '@/data/mock';
+import { shown as inLang } from '@/lib/i18n';
 
 // --- What the phone knows about following ----------------------------------------------------------------------
 export type RoomFollow = { following: boolean; followers: number };
@@ -64,7 +65,7 @@ export function myRoomRows(joined: readonly Room[], followed: readonly { room: R
 /** The small mark on a row of that list: why the room is on it (that it is closed shows on its cover). */
 export const myRoomMark = (r: Pick<MyRoomRow, 'member' | 'followed' | 'staff'>) => {
   const why = r.staff === 'super' ? 'Süper Yönetici' : r.staff ? 'Yönetici' : r.member ? 'Üye' : 'Takipte';
-  return r.followed && why !== 'Takipte' ? `${why} · Takipte` : why;
+  return r.followed && why !== 'Takipte' ? `${inLang(why)} · Takipte` : why;
 };
 
 // --- Membership ------------------------------------------------------------------------------------------------

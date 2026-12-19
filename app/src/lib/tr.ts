@@ -1,5 +1,6 @@
 // Small Turkish text helpers: the suffix a number takes, and leaderboard period labels built from today's
 // date instead of a fixed one.
+import { LANG } from '@/lib/i18n';
 
 const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
 
@@ -9,6 +10,7 @@ const TENS = ['', 'dan', 'den', 'dan', 'tan', 'den', 'tan', 'ten', 'den', 'dan']
 
 /** "5’ten", "6’dan", "40’tan", "100’den": a whole number with its "from" suffix. */
 export function fromN(n: number): string {
+  if (LANG !== 'tr') return String(n);
   const v = Math.abs(Math.trunc(n));
   const suffix = v === 0 ? 'dan' : v % 10 ? UNITS[v % 10] : v % 100 ? TENS[(v % 100) / 10] : 'den'; // yüz, bin → den
   return `${n}’${suffix}`;
@@ -90,4 +92,4 @@ export function locative(place: string): string {
 }
 
 /** "İstanbul’dasınız", "İzmir’desiniz": you (plural) are in that place. */
-export const youAreIn = (place: string) => `${locative(place)}${isBack(place) ? 'sınız' : 'siniz'}`;
+export const youAreIn = (place: string) => (LANG === 'tr' ? `${locative(place)}${isBack(place) ? 'sınız' : 'siniz'}` : `${place} şehrindesiniz`);

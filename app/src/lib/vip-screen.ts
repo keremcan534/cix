@@ -2,6 +2,7 @@
 // The look follows the client's design (SimilarClub VIP Uygulama Paketi, 841 px wide source); the levels, points
 // and rights stay the server's (lib/levels-live-core).
 import type { ShownRight } from '@/data/status';
+import { lowerWords } from '@/lib/i18n';
 
 // --- Hero ("tabela") ------------------------------------------------------------------------------------------------
 /** One background per VIP level (assets/vip/hero-1…10.webp); levels past the last reuse it. */
@@ -209,7 +210,7 @@ export function withSetRights(rights: readonly ShownRight[]): ListRight[] {
 export function rightNote(r: ListRight, open: boolean, levelName: string, opensAt: string): string {
   if (!open) return `${opensAt} ile açılır.`;
   if (r.set === 'icon') return `${levelName} ile kullanabilirsin. Fotoğrafının köşesinde seviyene özel VIP ikonu: odada, profilinde ve listelerde görünür.`;
-  if (r.set === 'frame' || r.set === 'bubble' || r.set === 'entry') return `${levelName} ile kullanabilirsin. Bu seviyenin ${r.name.toLocaleLowerCase('tr')} Çantam'a gelir; oradan takabilirsin.`;
+  if (r.set === 'frame' || r.set === 'bubble' || r.set === 'entry') return `${levelName} ile kullanabilirsin. Bu seviyenin ${lowerWords(r.name)} Çantam'a gelir; oradan takabilirsin.`;
   // Sessiz ziyaret is a choice (owners, 16 Dec 2026; server/api/privacy.mjs ON_PERKS): on at first.
   if (r.art === 'ayricalik-gizli-ziyaret') return `${levelName} ile kullanabilirsin. Ayarlar › VIP ayrıcalıklarım'dan açıp kapatabilirsin.`;
   return `${levelName} ile kullanabilirsin.`;

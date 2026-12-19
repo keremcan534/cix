@@ -119,8 +119,19 @@
           "enableBackgroundPlayback": false,
           "microphonePermission": "Sesli odalarda, aramalarda ve eşleşmede konuşabilmen için mikrofonuna erişmemiz gerekiyor."
         }
+      ],
+      [
+        "expo-localization",
+        {
+          "supportedLocales": ["tr", "en", "az"]
+        }
       ]
     ],
+    "locales": {
+      "tr": "./i18n/native/tr.json",
+      "en": "./i18n/native/en.json",
+      "az": "./i18n/native/az.json"
+    },
     "scheme": "similarclub",
     "experiments": {
       "typedRoutes": true

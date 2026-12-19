@@ -20,7 +20,7 @@ import { Avatar } from '@/components/ui';
 import { BOND_DECAY, BOND_KINDS, BOND_ORDER, BOND_REWARDS, bondDays, bondEndText, bondPointsOf, bondRulesText, bondTier, demoBondsOf, hasReward, levelFloor, sortBonds, tierLook, topBond, type Bond, type BondKind } from '@/data/bonds';
 import { isServerId, userById, type User } from '@/data/mock';
 import { showAlert } from '@/lib/alert';
-import { ApiError } from '@/lib/api';
+import { ApiError, rawMessage } from '@/lib/api';
 import { liveMode, message, toServer } from '@/lib/live';
 import { bondsSource } from '@/lib/demo-only';
 import { bondLevelsNow, isSoonGift, liveCatalog, useLiveCatalog } from '@/lib/live/catalog-live';
@@ -215,7 +215,7 @@ export function BondsTab({ user, isMe, state, isBlocked, onMeetInvite }: { user:
       await run();
       if (done) showAlert(done);
     } catch (e) {
-      if (e instanceof ApiError && e.status === 409 && /Bakiye/.test(e.message)) noCoins();
+      if (e instanceof ApiError && e.status === 409 && /Bakiye/.test(rawMessage(e))) noCoins();
       else showAlert('Olmadı', message(e));
     } finally {
       setBusy(false);

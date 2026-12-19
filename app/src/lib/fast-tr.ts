@@ -3,7 +3,25 @@
 // the root layout. The web's own is fast.
 import { Platform } from 'react-native';
 
-import { isTr, lowerTr, plainLetters, upperTr, wholeTr } from '@/lib/fast-tr-core';
+import { isTr, lowerTr, plainLetters, upperTr, wholeTr, writeEnglish } from '@/lib/fast-tr-core';
+import { LANG } from '@/lib/i18n';
+import { LOCALE_OF } from '@/lib/i18n-core';
+
+// The screens ask for 'tr-TR' dates and numbers: in another language they get that language's. Lower and upper case stay
+// Turkish, as names and what people type are searched with them (words on screen: lib/i18n upperWords).
+if (LANG !== 'tr') {
+  writeEnglish(LANG === 'en');
+  const here = LOCALE_OF[LANG];
+  const swap = (on: object, name: string) => {
+    const own = (on as Record<string, (...a: unknown[]) => string>)[name];
+    const value = function (this: unknown, locale?: unknown, ...rest: unknown[]) {
+      return own.call(this, isTr(locale) ? here : locale, ...rest);
+    };
+    Object.defineProperty(on, name, { value, writable: true, configurable: true, enumerable: false });
+  };
+  swap(Number.prototype, 'toLocaleString');
+  for (const name of ['toLocaleString', 'toLocaleDateString', 'toLocaleTimeString']) swap(Date.prototype, name);
+}
 
 if (Platform.OS !== 'web') {
   const number = Number.prototype.toLocaleString;

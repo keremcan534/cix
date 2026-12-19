@@ -18,6 +18,7 @@ import type { RoomBackground } from '@/data/catalog';
 import { noteContactStrike, type ContactStrike } from '@/lib/contact-filter';
 import { deviceInfo } from '@/lib/device-info';
 import { parseHereRoom, takeVia } from '@/lib/follow-room';
+import { LANG } from '@/lib/i18n';
 import { forgetRoomPassword, roomPassword } from '@/lib/live/room-password';
 import { parseLookup } from '@/lib/public-no';
 import type { MediaLimits, MediaRight } from '@/lib/rank-media';
@@ -35,7 +36,7 @@ export type ServerUser = {
   // Only in GET/PATCH /api/me and the sign-in and add-address answers; wallet answers leave them out.
   email?: string | null; identities?: string[]; phoneVerified?: boolean;
 };
-export type ServerLedgerRow = { id: number; currency: 'coin' | 'diamond'; amount: number; balance: number; reason: string; ref: string; counterparty: string | null; created_at: string };
+export type ServerLedgerRow = { id: number; currency: 'coin' | 'diamond'; amount: number; balance: number; reason: string; /** The reason in the phone's language. */ reasonShown?: string; ref: string; counterparty: string | null; created_at: string };
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? '';
 const DEVICE_KEY = 'similarclub:device-key';
@@ -64,6 +65,8 @@ export type SanctionView = {
 export type SanctionCode = 'muted' | 'account_banned' | 'device_banned';
 export type ErrorData = {
   error?: string;
+  /** The refusal's Turkish words when `error` is in the phone's language (server/api/i18n.mjs). */
+  errorTr?: string;
   code?: SanctionCode | string;
   sanction?: SanctionView;
   serverNow?: string;
@@ -91,6 +94,8 @@ export class ApiError extends Error {
     this.data = data;
   }
 }
+/** A refusal's words as the server wrote them, in Turkish whatever the phone's language: for code that looks into them. */
+export const rawMessage = (e: unknown) => (e instanceof ApiError && e.data.errorTr) || (e instanceof Error ? e.message : '');
 /**
  * The price now when the server refused a price this screen showed (409 price_changed: nothing was taken), else
  * undefined (another refusal, or a malformed answer).
@@ -217,7 +222,7 @@ async function call<T>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string
   try {
     res = await fetch(`${BASE}${path}`, {
       method,
-      headers: { 'Content-Type': 'application/json', ...(sent ? { Authorization: `Bearer ${sent}` } : {}) },
+      headers: { 'Content-Type': 'application/json', ...(LANG !== 'tr' && { 'X-App-Lang': LANG }), ...(sent ? { Authorization: `Bearer ${sent}` } : {}) },
       body: body ? JSON.stringify(body) : undefined,
       signal: ctrl.signal,
     });
@@ -643,7 +648,7 @@ export const clearRoomChat = (room: string) => call<{ ok: boolean; at: string }>
 
 /** This phone's push token: an Expo one, or Firebase's own (kind 'fcm', lib/push), which the server sends to through Firebase. */
 export const registerPush = (token: string, platform: 'ios' | 'android' | 'web', kind: 'expo' | 'fcm' | 'apns' = 'expo') =>
-  call<{ registered: boolean }>('POST', '/api/push/register', { token, platform, kind });
+  call<{ registered: boolean }>('POST', '/api/push/register', { token, platform, kind, ...(LANG !== 'tr' && { lang: LANG }) });
 export const unregisterPush = (token: string) => call<{ registered: boolean }>('POST', '/api/push/unregister', { token });
 
 /** A signed address to PUT a photo or video to (with exactly `headers`); save `publicUrl` afterwards. */

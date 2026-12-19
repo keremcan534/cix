@@ -13,7 +13,7 @@ const row = (p: Partial<RawLedgerRow>): LedgerEntry =>
 describe('Sunucu cüzdan kayıtları', () => {
   test('server rows keep their ref and time; numbers arrive as numbers', () => {
     const e = toLedgerEntry({ id: '12' as unknown as number, currency: 'coin', amount: '500' as unknown as number, balance: '900' as unknown as number, reason: 'Jeton yüklendi', ref: 'gp:abc', counterparty: null, created_at: '2026-11-06T09:00:00.000Z' });
-    assert.deepEqual(e, { id: 12, currency: 'coin', amount: 500, balance: 900, reason: 'Jeton yüklendi', ref: 'gp:abc', counterparty: null, channel: null, createdAt: '2026-11-06T09:00:00.000Z' });
+    assert.deepEqual(e, { id: 12, currency: 'coin', amount: 500, balance: 900, reason: 'Jeton yüklendi', shown: 'Jeton yüklendi', ref: 'gp:abc', counterparty: null, channel: null, createdAt: '2026-11-06T09:00:00.000Z' });
   });
 
   test('gift reasons as the server writes them', () => {

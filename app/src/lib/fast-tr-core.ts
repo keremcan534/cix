@@ -2,13 +2,20 @@
 // go out to the system's language service every time: a millisecond or so for one price, and a gift sheet, a list of
 // people or a room's counters write dozens of them on every draw (lib/fast-tr puts these in their place).
 
+let thousand = '.';
+let comma = ',';
+/** English writes the two marks the other way round; set once, at launch (lib/fast-tr). Azerbaijani writes as Turkish. */
+export function writeEnglish(on: boolean) {
+  [thousand, comma] = on ? [',', '.'] : ['.', ','];
+}
+
 /** A whole number with its thousands apart ("1.999"), as 'tr-TR' writes it; null for what the system should write. */
 export function wholeTr(n: number): string | null {
   if (!Number.isSafeInteger(n) || Object.is(n, -0)) return null;
   const digits = String(Math.abs(n));
   if (digits.length < 4) return n < 0 ? `-${digits}` : digits;
   let out = digits.slice(0, digits.length % 3);
-  for (let i = digits.length % 3; i < digits.length; i += 3) out += (out ? '.' : '') + digits.slice(i, i + 3);
+  for (let i = digits.length % 3; i < digits.length; i += 3) out += (out ? thousand : '') + digits.slice(i, i + 3);
   return n < 0 ? `-${out}` : out;
 }
 
@@ -39,7 +46,7 @@ export function decimalTr(n: number, max: number, min = 0): string | null {
   if (whole === null) return null;
   let frac = digits.slice(digits.length - max);
   while (frac.length > min && frac.endsWith('0')) frac = frac.slice(0, -1);
-  return `${n < 0 ? '-' : ''}${whole}${frac ? `,${frac}` : ''}`;
+  return `${n < 0 ? '-' : ''}${whole}${frac ? `${comma}${frac}` : ''}`;
 }
 
 /** Turkish has two i's: "i" is "İ" in capitals and "ı" is "I". */

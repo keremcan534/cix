@@ -16,7 +16,7 @@ import { coverColors } from '@/components/relationship-covers';
 import { Text, TextInput } from '@/components/text';
 import { Avatar } from '@/components/ui';
 import { showAlert } from '@/lib/alert';
-import { ApiError } from '@/lib/api';
+import { ApiError, rawMessage } from '@/lib/api';
 import { useCycle } from '@/lib/beat';
 import { message } from '@/lib/live';
 import { liveEndBond, liveRequestBond } from '@/lib/live/bonds';
@@ -225,7 +225,7 @@ export function ProposalSheet({ visible, to, me, onClose, onSent }: { visible: b
       onSent();
       showAlert('Teklifin gitti 💗', `${to.name} ${rules.answerHours} saat içinde kabul eder ya da reddeder.${chosen.free ? '' : ' Reddederse ya da süresi dolarsa jetonun geri gelir.'}`);
     } catch (e) {
-      if (e instanceof ApiError && e.status === 409 && /Bakiye/.test(e.message)) {
+      if (e instanceof ApiError && e.status === 409 && /Bakiye/.test(rawMessage(e))) {
         showAlert('Yetersiz jeton', `${chosen.name} ${fmt(chosen.price)} jeton. Jeton yükleyebilir ya da ücretsiz teklif seçebilirsin.`, [
           { text: 'Vazgeç', style: 'cancel' },
           { text: 'Jeton yükle', onPress: () => router.push('/cuzdan') },

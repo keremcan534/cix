@@ -390,7 +390,7 @@ export function SessionBanner({ session }: { session: RoomSession }) {
       <Text style={s.bannerText} numberOfLines={3}>
         {text}
       </Text>
-      {!canRetry && block === 'permission' && text.startsWith('Mikrofon') && (
+      {!canRetry && block === 'permission' && !line && !session.interruption && (
         // iPhone asks only once: after "İzin Verme" the only way is the phone's settings.
         <Pressable onPress={() => void Linking.openSettings()} hitSlop={8} accessibilityRole="button" accessibilityLabel="Ayarları aç">
           <Text style={s.bannerGo}>Ayarlar</Text>

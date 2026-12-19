@@ -5,6 +5,7 @@ import { Pressable, View } from 'react-native';
 
 import { Text, TextInput } from '@/components/text';
 import { EDUCATION, PERSONALITY_TAGS, RELATIONSHIP, ZODIACS } from '@/data/profile';
+import { shown } from '@/lib/i18n';
 import { EXTRA_LIMITS, LANGUAGE_OPTIONS, toggleIn, type ExtrasDraft, type ExtrasErrors } from '@/lib/profile-more';
 import { makeStyles, useTheme } from '@/theme';
 
@@ -40,16 +41,16 @@ export function ProfileExtrasForm({ draft, errors, onChange }: { draft: ExtrasDr
       <Chips options={LANGUAGE_OPTIONS.map((l) => [l, l])} on={(v) => draft.languages.includes(v)} onPress={(v) => set('languages', toggleIn(draft.languages, v, EXTRA_LIMITS.languages))} />
 
       <Text style={styles.label}>Burç</Text>
-      <Chips options={ZODIACS.map((z) => [z, z])} on={(v) => draft.zodiac === v} onPress={(v) => pick('zodiac', v)} />
+      <Chips options={ZODIACS.map((z) => [z, shown(z)])} on={(v) => draft.zodiac === v} onPress={(v) => pick('zodiac', v)} />
 
       <Text style={styles.label}>{`Kişilik Etiketleri · ${draft.tags.length}/${EXTRA_LIMITS.tags}`}</Text>
-      <Chips options={PERSONALITY_TAGS.map((t) => [t.label, `${t.emoji} ${t.label}`])} on={(v) => draft.tags.includes(v)} onPress={(v) => set('tags', toggleIn(draft.tags, v, EXTRA_LIMITS.tags))} />
+      <Chips options={PERSONALITY_TAGS.map((t) => [t.label, `${t.emoji} ${shown(t.label)}`])} on={(v) => draft.tags.includes(v)} onPress={(v) => set('tags', toggleIn(draft.tags, v, EXTRA_LIMITS.tags))} />
 
       <Text style={styles.label}>İlişki Durumu</Text>
-      <Chips options={RELATIONSHIP.map((r) => [r, r])} on={(v) => draft.relationship === v} onPress={(v) => pick('relationship', v)} />
+      <Chips options={RELATIONSHIP.map((r) => [r, shown(r)])} on={(v) => draft.relationship === v} onPress={(v) => pick('relationship', v)} />
 
       <Text style={styles.label}>Eğitim</Text>
-      <Chips options={EDUCATION.map((x) => [x, x])} on={(v) => draft.education === v} onPress={(v) => pick('education', v)} />
+      <Chips options={EDUCATION.map((x) => [x, shown(x)])} on={(v) => draft.education === v} onPress={(v) => pick('education', v)} />
 
       <Text style={styles.label}>{`Arkadaşlık Sloganı · ${draft.slogan.length}/${EXTRA_LIMITS.slogan}`}</Text>
       <TextInput

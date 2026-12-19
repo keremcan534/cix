@@ -21,6 +21,7 @@ import { mixWithVoices } from '@/lib/audio-mode';
 import { VOICE_LABEL } from '@/lib/dm-thread';
 import { audioBusy, barsOf, clock, maxMsOf, onRelease, slidOff, takeTurn } from '@/lib/dm-voice-core';
 import { tapHaptic } from '@/lib/haptics';
+import { shown } from '@/lib/i18n';
 import { voiceAudio } from '@/lib/ios-audio-policy';
 import { getSession } from '@/lib/room-session';
 import { makeStyles, useTheme } from '@/theme';
@@ -280,7 +281,7 @@ export function DmVoiceNote({ url, ms, mine, onLongPress }: { url: string; ms: n
   const bars = useMemo(() => barsOf(url), [url]);
   const ink = mine ? '#fff' : colors.primary;
   return (
-    <Pressable onLongPress={onLongPress} delayLongPress={350} style={styles.voice} accessibilityLabel={`${VOICE_LABEL}, ${clock(total)}`}>
+    <Pressable onLongPress={onLongPress} delayLongPress={350} style={styles.voice} accessibilityLabel={`${shown(VOICE_LABEL)}, ${clock(total)}`}>
       <Pressable onPress={toggle} style={[styles.play, { backgroundColor: mine ? 'rgba(255,255,255,0.22)' : colors.cardAlt }]} hitSlop={6} accessibilityRole="button" accessibilityLabel={st.playing ? 'Sesli mesajı durdur' : 'Sesli mesajı dinle'}>
         {!st.isLoaded && st.isBuffering ? <ActivityIndicator color={ink} /> : <Ionicons name={failed ? 'alert' : st.playing ? 'pause' : 'play'} size={18} color={ink} style={!st.playing && !failed && { marginLeft: 2 }} />}
       </Pressable>

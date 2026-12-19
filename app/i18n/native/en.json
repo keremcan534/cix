@@ -1,0 +1,8 @@
+{
+  "ios": {
+    "NSCameraUsageDescription": "We need your camera so you can be seen in video calls and matches, appear on a camera seat and take a selfie to verify you are a real person.",
+    "NSMicrophoneUsageDescription": "We need your microphone so you can talk in voice rooms and make voice and video calls.",
+    "NSPhotoLibraryUsageDescription": "We need access to your photos so you can choose a profile picture.",
+    "NSFaceIDUsageDescription": "Similar Club can use Face ID to keep your account secure."
+  }
+}

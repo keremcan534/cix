@@ -40,6 +40,7 @@
     "expo-keep-awake": "58.0.3",
     "expo-linear-gradient": "~58.0.3",
     "expo-linking": "~58.0.14",
+    "expo-localization": "~58.0.5",
     "expo-notifications": "58.1.6",
     "expo-router": "~58.0.26",
     "expo-screen-capture": "~58.0.6",
@@ -76,6 +77,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "expo lint",
     "test": "node --experimental-strip-types --no-warnings --import ./tests/register.mjs --test tests/*.test.ts",
+    "i18n": "node i18n/collect.js && node i18n/collect-server.js",
+    "i18n:same": "node i18n/same.js",
     "test:sim": "SIM_FULL=1 npm test",
     "update": "node scripts/ota.mjs"
   },

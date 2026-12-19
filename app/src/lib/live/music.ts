@@ -6,6 +6,7 @@
 // are used, so Node tests can load this; the sheet and the player are in components/room/room-music.
 import * as api from '@/lib/api';
 import { openLocal, sendFile, type LocalFile, type Sent } from '@/lib/file-upload';
+import { raw } from '@/lib/i18n';
 import { LIST_MAX, parseMusic, type MusicRepeat, type QueueTrack, type RoomMusic } from '@/lib/live/room-bus';
 import { serverNow, setServerNow } from '@/lib/sanction-time';
 
@@ -91,7 +92,7 @@ const bareName = (name: string) =>
     .replace(/\s+/g, ' ')
     .trim();
 /** "gece_mavisi-01.mp3" → "gece mavisi-01": the file's name without its extension, at most 80 characters. */
-export const trackTitle = (name: string) => (bareName(name) || 'Parça').slice(0, 80);
+export const trackTitle = (name: string) => (bareName(name) || raw('Parça')).slice(0, 80);
 
 /**
  * "Sezen Aksu - Gülümse.mp3" → { artist: 'Sezen Aksu', title: 'Gülümse' }: music files are mostly named

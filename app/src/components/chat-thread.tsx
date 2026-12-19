@@ -69,6 +69,7 @@ import { isLiveUser, liveDm, reportDm, syncThread, useLiveThread, type SendResul
 import { sendQuick, serverNowMs, useAutoMe, useRewardLine, useThreadExtras } from '@/lib/live/auto-chat';
 import { feeLine, sourceLabel, type MsgExtra, type MsgReward } from '@/lib/msg-reward';
 import { quoteOf } from '@/lib/dm-thread';
+import { raw } from '@/lib/i18n';
 import { uploadPhoto } from '@/lib/live/profile';
 import { uploadVoice } from '@/lib/live/family';
 import { DmVoiceNote, VoiceHoldMic, VoiceStrip, type VoiceRecording } from '@/components/dm-voice';
@@ -295,7 +296,7 @@ export function ChatThread({
       return;
     }
     // Someone the server doesn't know (the demo, a sample person): the demo files a support ticket.
-    report.start({ type: 'user', id: user.id, name: user.name, note: `Mesaj: ${m.text}`, onBlock: isBlocked ? undefined : () => toggleBlock(user.id) }, () => {
+    report.start({ type: 'user', id: user.id, name: user.name, note: raw(`Mesaj: ${m.text}`), onBlock: isBlocked ? undefined : () => toggleBlock(user.id) }, () => {
       const no = createTicket('Şikâyet', `${user.name} (${user.id}) · Mesaj: "${m.text}"`);
       logSafety('Şikâyet etti', user.id, `Mesaj · #${no}`);
       showAlert('Bildirildi', `Talep #${no}. Moderasyon ekibi mesajı inceleyecek.`);
@@ -314,7 +315,7 @@ export function ChatThread({
       text,
       photos: true,
       send: (reason, note, photos) =>
-        sid !== undefined ? reportDm(sid, reason, note, photos) : liveReport('user', user.id, reason, [`Mesaj: ${text}`, note?.trim()].filter(Boolean).join('\n'), undefined, { photos }),
+        sid !== undefined ? reportDm(sid, reason, note, photos) : liveReport('user', user.id, reason, [raw(`Mesaj: ${text}`), note?.trim()].filter(Boolean).join('\n'), undefined, { photos }),
       onSent: (reason) => logSafety('Şikâyet etti', user.id, reason),
       onBlock: isBlocked ? undefined : () => toggleBlock(user.id),
     };
@@ -560,7 +561,7 @@ export function ChatThread({
     openPaid,
     // A suspicious message (lib/safety): a reason, then the moderators' queue (the message goes with it as the note).
     flag: (m) =>
-      report.start({ type: 'user', id: user.id, name: user.name, note: `Mesaj: ${m.text}`, onBlock: isBlocked ? undefined : () => toggleBlock(user.id) }, () => {
+      report.start({ type: 'user', id: user.id, name: user.name, note: raw(`Mesaj: ${m.text}`), onBlock: isBlocked ? undefined : () => toggleBlock(user.id) }, () => {
         const no = createTicket('Şikâyet', `${user.name} (${user.id}) · Şüpheli mesaj: "${m.text}"`);
         logSafety('Şikâyet etti', user.id, `Şüpheli mesaj · #${no}`);
         showAlert('Bildirildi', `Talep #${no}. Moderasyon ekibi mesajı inceleyecek.`, [

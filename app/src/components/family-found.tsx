@@ -15,6 +15,7 @@ import { Text, TextInput } from '@/components/text';
 import { Card, GradientButton, Header } from '@/components/ui';
 import { FAMILY_CATEGORIES, FAMILY_COLORS, FAMILY_EMBLEMS } from '@/data/family-look';
 import { showAlert } from '@/lib/alert';
+import { raw, shown } from '@/lib/i18n';
 import { applyServerUser, message, once } from '@/lib/live';
 import * as fam from '@/lib/live/family';
 import { LANGUAGE_OPTIONS } from '@/lib/profile-more';
@@ -32,7 +33,7 @@ export function FoundFamily({ price: shownPrice, onBack, onDone }: { price: numb
   const [tag, setTag] = useState('');
   const [slogan, setSlogan] = useState('');
   const [category, setCategory] = useState('');
-  const [language, setLanguage] = useState('Türkçe');
+  const [language, setLanguage] = useState(raw('Türkçe'));
   const [access, setAccess] = useState<fam.FamilyAccess>('approve');
   const [emblem, setEmblem] = useState('cadir');
   const [color, setColor] = useState('turkuaz');
@@ -117,7 +118,7 @@ export function FoundFamily({ price: shownPrice, onBack, onDone }: { price: numb
           <Field label="Ailenin dili">
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
               {LANGUAGE_OPTIONS.map((l) => (
-                <Chip key={l} label={l} on={language === l} onPress={() => setLanguage(l)} />
+                <Chip key={l} label={shown(l)} on={language === l} onPress={() => setLanguage(l)} />
               ))}
             </ScrollView>
           </Field>
@@ -159,7 +160,7 @@ export function FoundFamily({ price: shownPrice, onBack, onDone }: { price: numb
           <Text style={styles.h3}>Kategori</Text>
           <View style={styles.chips}>
             {categories.map((c) => (
-              <Chip key={c} label={c} on={category === c} onPress={() => setCategory(category === c ? '' : c)} />
+              <Chip key={c} label={shown(c)} on={category === c} onPress={() => setCategory(category === c ? '' : c)} />
             ))}
           </View>
 

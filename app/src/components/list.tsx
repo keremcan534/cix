@@ -9,6 +9,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Switch } from '@/components/luxe-switch';
 import { Text } from '@/components/text';
 import { tapHaptic } from '@/lib/haptics';
+import { upperWords } from '@/lib/i18n';
 import { makeStyles, radius, space, useTheme, type Theme } from '@/theme';
 
 type IconName = keyof typeof Ionicons.glyphMap;
@@ -31,7 +32,7 @@ export function ListGroup({ label, footer, children }: { label?: string; footer?
   const rows = Children.toArray(children).filter(isValidElement);
   return (
     <View style={s.section}>
-      {!!label && <Text style={s.label}>{label.toLocaleUpperCase('tr-TR')}</Text>}
+      {!!label && <Text style={s.label}>{upperWords(label)}</Text>}
       <View style={s.group}>
         {rows.map((row, i) => (
           <Fragment key={row.key ?? i}>

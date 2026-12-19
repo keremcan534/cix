@@ -2,6 +2,7 @@
 // In the app these are fixed, read-only defaults. Editing them (versioned, effective only from their
 // start time — past ledger rows keep the rule they were made with) is done on the separate
 // Finance Control platform, not in the mobile app.
+import { LANG } from '@/lib/i18n';
 
 export type Rules = {
   version: number;
@@ -106,6 +107,7 @@ const ONES = ['', 'i', 'si', 'ü', 'ü', 'i', 'sı', 'si', 'i', 'u'];
 const TENS = ['', 'u', 'si', 'u', 'ı', 'si', 'ı', 'i', 'i', 'ı'];
 /** "%10’u", "%20’si", "%15’i": a percent with its possessive ending (whole percents; others "’i"). */
 export const pctOf = (r: number) => {
+  if (LANG !== 'tr') return pct(r);
   const n = Math.round(r * 100);
   const end = Math.abs(r * 100 - n) > 1e-9 ? 'i' : n === 100 ? 'ü' : n === 0 ? 'ı' : n % 10 ? ONES[n % 10] : TENS[(n / 10) % 10];
   return `${pct(r)}’${end}`;

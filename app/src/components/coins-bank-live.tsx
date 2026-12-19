@@ -20,6 +20,7 @@ import { RULES } from '@/data/rules';
 import { showAlert } from '@/lib/alert';
 import { lookup as lookupNo, type DiamondSaleIn, type JetonBuyer, type JetonTransfer, type UserCard } from '@/lib/api';
 import { bankSaleError, diamondSaleError, diamondValueTl, filterBuyers, personLabel, saleMinShort, saleMinText, spacedNo, transferLine, wroteAgo } from '@/lib/coins-bank';
+import { raw, shown as inLang } from '@/lib/i18n';
 import { liveRules, liveSellMin, liveUsd as usd } from '@/lib/live/catalog-live';
 import { message, myServerId, rememberUser } from '@/lib/live';
 import { useLiveEarnings } from '@/lib/live/earnings';
@@ -342,9 +343,9 @@ function DiamondSale({ banks }: { banks: UserCard[] }) {
 }
 
 /** Reasons a bank picks with one tap (any other can be typed). */
-const RETURN_REASONS = ['Yanlışlıkla bozduruldu', 'Ödeme yapılmadı', 'Satıcı vazgeçti'];
+const RETURN_REASONS = raw(['Yanlışlıkla bozduruldu', 'Ödeme yapılmadı', 'Satıcı vazgeçti']);
 /** For an agency's earnings sent to me. */
-const AGENCY_REASONS = ['Ödeme bilgisi yanlış', 'Ödeme yapılmadı', 'Ajans vazgeçti'];
+const AGENCY_REASONS = raw(['Ödeme bilgisi yanlış', 'Ödeme yapılmadı', 'Ajans vazgeçti']);
 
 /**
  * A Coins Bank's incoming diamond sales (Dec 2026): who sold (name and ID), the diamonds, their TL and the time, and
@@ -465,7 +466,7 @@ function IncomingSales({ sales, returnDays }: { sales: DiamondSaleIn[]; returnDa
               <View style={{ gap: 8 }}>
                 <View style={styles.chips}>
                   {(s.agency ? AGENCY_REASONS : RETURN_REASONS).map((r) => (
-                    <Chip key={r} label={r} on={reason === r} onPress={() => setReason(r)} />
+                    <Chip key={r} label={inLang(r)} on={reason === r} onPress={() => setReason(r)} />
                   ))}
                 </View>
                 <TextInput value={reason} onChangeText={setReason} maxLength={150} placeholder="Reddetme nedeni" placeholderTextColor={colors.textDim} style={styles.input} />
