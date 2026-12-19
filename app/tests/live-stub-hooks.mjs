@@ -74,7 +74,10 @@ const STUBS = {
     export const liveRules = () => null;
     export const noteLiveRate = () => {};
     export const rateChangedMessage = () => '';
-    export const refreshLiveCatalog = async () => {};`,
+    export const refreshLiveCatalog = async () => {};
+    export const restoreLiveCatalog = async () => {};
+    export const liveCatalogStale = () => false;
+    export const liveCatalogV = () => 0;`,
   '@/lib/live/looks': `
     export const noteMarksRefused = () => {};
     export const setLooksSelf = () => {};`,
