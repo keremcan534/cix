@@ -70,7 +70,7 @@ export const agencyAssistantSql = (x) =>
   `EXISTS (SELECT 1 FROM agency_assistants s JOIN agencies g ON g.id = s.agency_id WHERE s.user_id = ${x} AND s.accepted_at IS NOT NULL AND s.ended_at IS NULL AND g.status = 'approved')`;
 
 /** Whether account `x` streams for an agency now (contract approved). */
-const agencyStreamerSql = (x) => `EXISTS (SELECT 1 FROM agency_streamers s WHERE s.streamer_id = ${x} AND s.ended_at IS NULL AND s.contract = 'approved')`;
+export const agencyStreamerSql = (x) => `EXISTS (SELECT 1 FROM agency_streamers s WHERE s.streamer_id = ${x} AND s.ended_at IS NULL AND s.contract = 'approved')`;
 
 /** The day leading a family stops making a streamer ('YYYY-MM-DD', Canlı ayarlar family_owner_streamer_ends), or null. */
 export const familyStreamerEnds = () => live().familyOwnerStreamerEnds ?? null;

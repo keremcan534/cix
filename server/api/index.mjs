@@ -36,6 +36,7 @@ import http from 'node:http';
 import { failed } from './reporting.mjs';
 import { adminRoutes, startReportEvidenceSweep, stopReportEvidenceSweep } from './admin.mjs';
 import { userCardRoutes } from './user-card.mjs';
+import { userSummaryRoutes } from './user-summary.mjs';
 import { lookupRoutes } from './public-no.mjs';
 import { alertRoutes, warningCodes } from './alerts.mjs';
 import { serverLoadRoutes, startServerLoad, stopServerLoad } from './server-load.mjs';
@@ -506,6 +507,7 @@ const routes = {
   ...roomRoutes,
   ...adminRoutes,
   ...userCardRoutes,
+  ...userSummaryRoutes,
   ...lookupRoutes,
   ...financeSyncRoutes,
   ...agencyRoutes,

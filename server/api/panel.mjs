@@ -200,6 +200,8 @@ export const PANEL_ROUTES = new Set([
   'GET /api/admin/users',
   // Kişi kartı (user-card.mjs): one person's levels, ties, money, loads, sanctions and checks in one read.
   'GET /api/admin/users/card',
+  // Ana panel › Kullanıcılar (user-summary.mjs): sign-ups, women, men, agencies, who came back, in counts.
+  'GET /api/admin/users/summary',
   // An account by the person's own number, for every field of the panel that takes an account (public-no.mjs).
   'GET /api/admin/lookup',
   'POST /api/admin/users/delete',
