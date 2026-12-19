@@ -3,6 +3,7 @@ package expo.modules.similarroomservice
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import android.view.Choreographer
 import com.facebook.react.bridge.LifecycleEventListener
 import com.facebook.react.bridge.ReactContext
 import com.facebook.react.common.LifecycleState
@@ -19,15 +20,18 @@ import com.facebook.react.uimanager.common.UIManagerType
  * 1.2.1 to 1.2.5, Dec 2026).
  *
  * About once a second the screen's manager is resumed for a few frames, its own way of catching up, and paused again.
- * Nothing is drawn meanwhile: the window is not on screen. It is paused only while the app is really away
+ * The frames are counted, not timed: on a slow phone they come late, and a turn without one would apply nothing.
+ * Nothing is drawn meanwhile: the window is not on screen. The manager is paused only while the app is really away
  * (lifecycleState): pausing it on screen would stop the screen. Main thread only.
  */
 internal class BackgroundFrames(private val react: () -> ReactContext?) {
   private val main = Handler(Looper.getMainLooper())
   private var away = false
-  private var opened = false
-  private val open = Runnable { turn(true) }
-  private val close = Runnable { turn(false) }
+  // Frames left in this turn; 0: the manager is paused.
+  private var left = 0
+  private var clock: Choreographer? = null
+  private val open = Runnable { turn() }
+  private val frame = Choreographer.FrameCallback { counted() }
 
   /** The app left the screen. */
   fun start() {
@@ -41,23 +45,35 @@ internal class BackgroundFrames(private val react: () -> ReactContext?) {
     if (!away) return
     away = false
     main.removeCallbacks(open)
-    main.removeCallbacks(close)
-    if (opened && !onScreen()) set(false)
-    opened = false
+    clock?.removeFrameCallback(frame)
+    if (left > 0 && !onScreen()) manager(false)
+    left = 0
   }
 
-  private fun turn(on: Boolean) {
+  private fun turn() {
     // Back on screen without stop(): React Native has resumed its manager itself, and it stays so.
     if (onScreen()) return stop()
-    set(on)
-    main.postDelayed(if (on) close else open, if (on) OPEN_MS else EVERY_MS)
+    manager(true)
+    left = FRAMES
+    clock = Choreographer.getInstance().also { it.postFrameCallback(frame) }
   }
 
-  private fun set(on: Boolean) {
-    opened = on
+  private fun counted() {
+    if (!away) return
+    if (onScreen()) return stop()
+    left--
+    if (left > 0) {
+      clock?.postFrameCallback(frame)
+      return
+    }
+    manager(false)
+    main.postDelayed(open, EVERY_MS)
+  }
+
+  private fun manager(on: Boolean) {
     try {
-      val manager = react()?.let { UIManagerHelper.getUIManager(it, UIManagerType.FABRIC) } as? LifecycleEventListener
-      if (on) manager?.onHostResume() else manager?.onHostPause()
+      val screen = react()?.let { UIManagerHelper.getUIManager(it, UIManagerType.FABRIC) } as? LifecycleEventListener
+      if (on) screen?.onHostResume() else screen?.onHostPause()
     } catch (e: Exception) {
       // The changes wait for the way back, as they did before.
       Log.w(TAG, "background frames: $e")
@@ -69,7 +85,7 @@ internal class BackgroundFrames(private val react: () -> ReactContext?) {
   private companion object {
     const val TAG = "SimilarRoomService"
     const val EVERY_MS = 1_000L
-    // Three frames or so: one applies what waits, the next what that one asked for.
-    const val OPEN_MS = 50L
+    // One frame applies what waits, the next ones what that one asked for.
+    const val FRAMES = 3
   }
 }

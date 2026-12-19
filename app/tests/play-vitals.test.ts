@@ -52,10 +52,13 @@ describe('arka planda biriken ekran değişiklikleri (dönüşte donma, bellek t
   });
 
   test('ekran açıkken React Native’in çizimini asla durdurmaz', () => {
-    assert.match(frames, /private fun turn\(on: Boolean\) \{[^}]*?if \(onScreen\(\)\) return stop\(\)\s+set\(on\)/);
-    assert.match(frames, /if \(opened && !onScreen\(\)\) set\(false\)/);
+    // Every place that pauses it has just asked whether the app is on screen.
+    assert.match(frames, /private fun turn\(\) \{[^}]*?if \(onScreen\(\)\) return stop\(\)\s+manager\(true\)/);
+    assert.match(frames, /private fun counted\(\) \{\s+if \(!away\) return\s+if \(onScreen\(\)\) return stop\(\)/);
+    assert.match(frames, /if \(left > 0 && !onScreen\(\)\) manager\(false\)/);
     assert.match(frames, /lifecycleState == LifecycleState\.RESUMED/);
     assert.equal(frames.match(/onHostPause\(\)/g)?.length, 1);
+    assert.equal(frames.match(/manager\(false\)/g)?.length, 2);
   });
 });
 
