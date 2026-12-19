@@ -71,7 +71,12 @@ describe('açılamayan mikrofon uygulamayı kapatmaz (Android 9 ve öncesi)', ()
     assert.match(guard, /catch \(e: Throwable\)/);
   });
 
-  test('yansımayla ulaşılan WebRTC sınıfları küçültmede adını korur', () => {
-    assert.match(read('plugins/with-android-release-build.js'), /-keep class livekit\.org\.webrtc\.\*\* \{ \*; \}/);
+  test('adıyla ulaştığı sınıfların hepsi yayın derlemesinde adını korur', () => {
+    // The release build renames what no rule keeps: the first version of the guard looked for a renamed field, found
+    // nothing and did nothing (seen on the virtual phone, 19 Dec 2026).
+    const rules = read('plugins/with-android-release-build.js');
+    assert.match(rules, /-keep class livekit\.org\.webrtc\.\*\* \{ \*; \}/);
+    assert.match(rules, /-keep class com\.livekit\.reactnative\.LiveKitReactNative \{ \*; \}/);
+    assert.deepEqual([...read(`${KT}MicStartGuard.kt`).matchAll(/Class\.forName\("([^"]+)"\)/g)].map((m) => m[1]), ['com.livekit.reactnative.LiveKitReactNative']);
   });
 });
