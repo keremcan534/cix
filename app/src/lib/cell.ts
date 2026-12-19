@@ -33,6 +33,26 @@ export function newCell<T>(first: T): Cell<T> {
   };
 }
 
+/**
+ * The same cell for a piece that is only looked at: while `away` (the app in the background; `change` tells when that
+ * changes) it keeps its last value and wakes nobody, and the way back shows the present one at once. The cell itself
+ * goes on as before. A room left open in the background drew every chat line for nobody to see.
+ */
+export function stillWhileAway<T>(cell: ReadCell<T>, away: () => boolean, change: (listener: () => void) => () => void): ReadCell<T> {
+  let seen = cell.get();
+  return {
+    get: () => (away() ? seen : (seen = cell.get())),
+    sub: (listener) => {
+      const off = cell.sub(() => away() || listener());
+      const offChange = change(() => away() || listener());
+      return () => {
+        off();
+        offChange();
+      };
+    },
+  };
+}
+
 /** The cell's value, or what `pick` takes of it (a plain value or a kept object): drawn again only when that changes. */
 export function useCell<T>(cell: ReadCell<T>): T;
 export function useCell<T, R>(cell: ReadCell<T>, pick: (v: T) => R): R;

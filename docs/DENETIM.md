@@ -628,12 +628,32 @@ var: bir iki kişi bile oranı oynatır. Sorun eski telefonlar değil; çökenle
   "yanıt vermiyor" der ("No focused window": `drainPreallocateViewsQueue`, `dispatchMountItems`, `NativeAnimatedModule`),
   ya da bellek daha önce biter (`folly::dynamic::destroy`, `operator new`, `ReadableNativeMap`). 16 Aralık'ta "tek bir
   sebebe bağlanamadı" denen Fabric/animasyon kümeleri bunlar; 17 Aralık ölçümü yalnız uygulama öndeyken yapılmıştı.
-  **Yapılan:** arka plandayken bekleyen değişiklikler saniyede bir, birkaç karede uygulanır
-  (`modules/similar-room-service` `BackgroundFrames`). Ekran açıkken hiçbir şeyi durdurmaz.
+  **Yapılan:** (1) arka plandayken bekleyen değişiklikler saniyede bir, birkaç karede uygulanır
+  (`modules/similar-room-service` `BackgroundFrames`); ekran açıkken hiçbir şeyi durdurmaz. (2) Oda sohbeti arka planda
+  çizilmez (`lib/cell.ts` `stillWhileAway`): satırlar yine kaydedilir, dönüşte hepsi birden görünür; en alttaki okuyan en
+  yeni mesajda kalır (`lib/chat-feed.ts` `cameAtOnce`). Yalnız (1) denendiğinde donma gitti ama işlemci %16 yerine %85 oldu;
+  (2) bunu bugünkünün de altına indirdi.
+  **Ölçüm:** iki sanal telefon (Pixel 6, Android 16, 4 GB, x86_64), sürüm derlemesi, demo oda, sohbet 10 kat
+  hızlandırılmış (3 satır/sn), 8 dakika arka planda, aynı anda. Geçici ölçüm derlemesi commit edilmedi.
+
+  | Arka planda 8 dakika | Önce (1. / 2. koşu) | Sonra |
+  | --- | ---: | ---: |
+  | Dönüşte ekranın tek seferde donması | **9,2 sn / 8,1 sn** | yarım saniyeyi aşan yok |
+  | Uygulanmayı bekleyen değişiklik | 1.276 / 1.354 | 6 |
+  | Toplam bellek, odadayken → 8. dakika | 339 → 553 / 259 → 487 MB | 367 → 310 MB |
+  | İşlemci, arka planda 30 sn (bir çekirdek) | %16 | %6 |
+
+  Sınır: demo odada gerçek ses ve sunucu yok, sohbet hızlandırılmış; süreler gerçek telefonda farklı olur, birikmenin
+  kendisi aynı koddan gelir.
 - **Açılamayan mikrofon (Huawei P20 lite, Android 9: 1 kişi, 4 çökme, 1.2.2).** İz yalnız WebRTC'nin "ölümcül hata"
   işlevini gösteriyor; buna uyan bilinen sebep libwebrtc#343: başka uygulama mikrofonu tutarken kayıt başlayamaz, ikinci
-  deneme uygulamayı kapatır. Bu sürümün kodunda da aynı hata var. **Yapılan:** `MicStartGuard` işareti geri alır.
-  Sebep kesin değil, muhtemel.
+  deneme uygulamayı kapatır. Bu sürümün kodunda da aynı hata var. **Yapılan:** `MicStartGuard` işareti geri alır
+  (sanal telefonda, sürüm derlemesinde denendi: korumasız ikinci deneme hata fırlatıyor, korumayla fırlatmıyor). Bu
+  kişinin çöküşünün bundan olduğu kesin değil, muhtemel.
+- **Ayrı iş (yapılmadı): adla aranan üç mikrofon özelliği yayında çalışmıyor.** Ham mikrofonda telefonun gürültü
+  temizlemesini kapatma, DJ'de mikser girişi seçme, başka uygulama kayıt yaparken mikrofonu bırakma:
+  `WebRTCModuleOptions.audioDeviceModule` alanının adı yayın derlemesinde değişiyor, arama sessizce boş dönüyor (14 Aralık
+  APK'sının içinden doğrulandı). Çökmeyle ilgisi yok; ilk kez gerçekten çalışacakları için ayrıca denenmeli.
 - **Honor Pad X8b (1 kişi, 8 çökme, 1.2.1): açıklanamadı.** Çöken yer Android'in kendi çizim kütüphanesi (`libhwui`),
   bizim kodumuzdan iz yok, başka cihazda görülmedi. Kişi hâlâ 1.2.1'de. Yeni sürümde tekrar ederse bakılacak.
 - **Önceden düzeltilmiş olanlar:** belge seçici ve yükleme belleği (16 Aralık, 1.2.5), ForegroundServiceDidNotStartInTime

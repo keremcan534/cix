@@ -52,10 +52,17 @@ describe('arka planda biriken ekran değişiklikleri (dönüşte donma, bellek t
   });
 
   test('ekran açıkken React Native’in çizimini asla durdurmaz', () => {
-    assert.match(frames, /private fun turn\(on: Boolean\) \{[^}]*?if \(onScreen\(\)\) return stop\(\)\s+set\(on\)/);
-    assert.match(frames, /if \(opened && !onScreen\(\)\) set\(false\)/);
+    // Every place that pauses it has just asked whether the app is on screen.
+    assert.match(frames, /private fun turn\(\) \{[^}]*?if \(onScreen\(\)\) return stop\(\)\s+manager\(true\)/);
+    assert.match(frames, /private fun counted\(\) \{\s+if \(!away\) return\s+if \(onScreen\(\)\) return stop\(\)/);
+    assert.match(frames, /if \(left > 0 && !onScreen\(\)\) manager\(false\)/);
     assert.match(frames, /lifecycleState == LifecycleState\.RESUMED/);
     assert.equal(frames.match(/onHostPause\(\)/g)?.length, 1);
+    assert.equal(frames.match(/manager\(false\)/g)?.length, 2);
+  });
+
+  test('oda sohbeti arka plandayken çizilmez (tests/cell.test.ts)', () => {
+    assert.match(read('src/components/room/room-air.tsx'), /stillWhileAway\(feed, appAway, onAppChange\)/);
   });
 });
 
@@ -68,7 +75,12 @@ describe('açılamayan mikrofon uygulamayı kapatmaz (Android 9 ve öncesi)', ()
     assert.match(guard, /catch \(e: Throwable\)/);
   });
 
-  test('yansımayla ulaşılan WebRTC sınıfları küçültmede adını korur', () => {
-    assert.match(read('plugins/with-android-release-build.js'), /-keep class livekit\.org\.webrtc\.\*\* \{ \*; \}/);
+  test('adıyla ulaştığı sınıfların hepsi yayın derlemesinde adını korur', () => {
+    // The release build renames what no rule keeps: the first version of the guard looked for a renamed field, found
+    // nothing and did nothing (seen on the virtual phone, 19 Dec 2026).
+    const rules = read('plugins/with-android-release-build.js');
+    assert.match(rules, /-keep class livekit\.org\.webrtc\.\*\* \{ \*; \}/);
+    assert.match(rules, /-keep class com\.livekit\.reactnative\.LiveKitReactNative \{ \*; \}/);
+    assert.deepEqual([...read(`${KT}MicStartGuard.kt`).matchAll(/Class\.forName\("([^"]+)"\)/g)].map((m) => m[1]), ['com.livekit.reactnative.LiveKitReactNative']);
   });
 });
