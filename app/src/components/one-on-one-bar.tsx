@@ -19,6 +19,7 @@ import { myMinutePrice } from '@/lib/call-link';
 import { heartShare, heartTitle, heartView, lvAt, nextLookText, type HeartView } from '@/lib/heart-tiers';
 import { liveGift, liveMode, message, toServer } from '@/lib/live';
 import { giftShelf, useLiveCatalog } from '@/lib/live/catalog-live';
+import { offeredInSmall } from '@/lib/privilege-gifts';
 import { loadPair, MODE_NAME, type CallGate, type CallMode, type Pair } from '@/lib/live/one-on-one';
 import { useApp } from '@/store';
 import { makeStyles, radius, useTheme } from '@/theme';
@@ -161,8 +162,8 @@ export function CallButtons({ userId, pair }: { userId: string; pair: Pair }) {
  * `stage` (components/fx/gift-stage): the gift's animation plays there once it went.
  */
 export function useChatGift(user: User, onSent: () => void, stage?: GiftStage) {
-  const { coins, svipLevel, spendCoins, spendBlock, recordGift, bump, sendMessage, me } = useApp();
-  const gifts = giftShelf(useLiveCatalog());
+  const { coins, svipLevel, nobleTier, vipDays, spendCoins, spendBlock, recordGift, bump, sendMessage, me } = useApp();
+  const gifts = offeredInSmall(giftShelf(useLiveCatalog()), { svipLevel, nobleTier, sub: vipDays > 0 });
   const [open, setOpen] = useState(false);
   const toWallet = { text: 'Jeton yükle', onPress: () => router.push('/cuzdan') };
   const send = async (g: Gift): Promise<boolean> => {

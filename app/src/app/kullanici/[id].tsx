@@ -16,6 +16,7 @@ import { COSMETICS, FAN_LEVELS, cosmeticById, fanLevel, roomLevel } from '@/data
 import { callPrice } from '@/data/economy';
 import { FOLLOWS_ME, INTERESTS, MOMENTS, ROOMS, isServerId, userById, type Gift, type Moment, type Room, type User } from '@/data/mock';
 import { giftById, giftMarkOf, giftShelf, useLiveCatalog } from '@/lib/live/catalog-live';
+import { offeredInSmall } from '@/lib/privilege-gifts';
 import { hasPerkLive } from '@/lib/levels-live-core';
 import { EMPTY_AREA, loadGuardArea, sendGuardCard } from '@/lib/live/guard';
 import { GUARD_CARD, guardPoints, type GuardArea } from '@/lib/guard-core';
@@ -184,7 +185,7 @@ function UserProfile() {
   } = useApp();
   // Gifts the owner hid in Canlı ayarlar are not offered here (the wall below still counts every gift).
   const catalogNow = useLiveCatalog();
-  const giftChoices = giftShelf(catalogNow);
+  const giftChoices = offeredInSmall(giftShelf(catalogNow), { svipLevel, nobleTier, sub: vipDays > 0 });
   const liveLevels = catalogNow?.levels ?? null;
   const isMe = id === 'me';
   // Live mode: everything shown comes from the server or is left out; the demo's sample values stay in the demo.

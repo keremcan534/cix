@@ -5,7 +5,7 @@
 import type { Gift, GiftCat } from '@/data/mock';
 
 /** What I hold in each privilege system (the store's svipLevel, nobleTier; 0: none). */
-export type PrivilegeHold = { svipLevel: number; nobleTier: number };
+export type PrivilegeHold = { svipLevel: number; nobleTier: number; /** The Abonelik is running. */ sub?: boolean };
 export type PrivilegeKey = 'vip' | 'rank';
 export type PrivilegeSource = {
   key: PrivilegeKey;
@@ -40,6 +40,17 @@ export function privilegesOf(g: Gift, hold: PrivilegeHold): GiftPrivilege[] {
 export const isPrivilegeGift = (g: Gift) => PRIVILEGE_CATS.has(g.cat ?? 'hot') || PRIVILEGE_SOURCES.some((s) => s.need(g) > 0);
 /** Whether every privilege the gift asks for is mine now. */
 export const privilegeOpen = (g: Gift, hold: PrivilegeHold) => privilegesOf(g, hold).every((p) => p.open);
+
+/** Whether I hold any privilege now: a VIP level, a Rütbe or the Abonelik. */
+export const hasPrivilege = (h: PrivilegeHold) => h.sub === true || PRIVILEGE_SOURCES.some((s) => s.have(h) > 0);
+/**
+ * The gifts offered to me (owners, 19 Dec 2026: only those with a VIP level, a Rütbe or another privilege see these):
+ * without any privilege none of them, so the room's Ayrıcalık shelf isn't there either. Only what I may pick; a gift
+ * someone else sends is still drawn (catalog-live giftById).
+ */
+export const offeredGifts = (gifts: Gift[], hold: PrivilegeHold) => (hasPrivilege(hold) ? gifts : gifts.filter((g) => !isPrivilegeGift(g)));
+/** The same for the small panels (profile, chat, call, Anlar, family), which draw a VIP lock but no Rütbe's: a Rütbe gift only once mine. */
+export const offeredInSmall = (gifts: Gift[], hold: PrivilegeHold) => offeredGifts(gifts, hold).filter((g) => (g.minRank ?? 0) <= hold.nobleTier);
 
 /**
  * The shelf: the open gifts first, the locked after them; within each, by system (the registry's order) and the level

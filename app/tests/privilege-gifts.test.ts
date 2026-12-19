@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { Gift } from '@/data/mock';
-import { PRIVILEGE_CATS, isPrivilegeGift, privilegeOpen, privilegeShelf, privilegesOf } from '@/lib/privilege-gifts';
+import { PRIVILEGE_CATS, isPrivilegeGift, offeredGifts, offeredInSmall, privilegeOpen, privilegeShelf, privilegesOf } from '@/lib/privilege-gifts';
 
 const G = (id: string, x: Partial<Gift>): Gift => ({ id, name: id, emoji: '🎁', price: 100, ...x }) as Gift;
 const gifts = [
@@ -37,4 +37,13 @@ test('rozet bilgisi: hangi ayrıcalık, hangi seviye, açık mı', () => {
   assert.deepEqual(privilegesOf(both, hold).map((p) => p.source.key), ['vip', 'rank']);
   assert.equal(privilegeOpen(both, hold), false);
   assert.equal(privilegeOpen(both, { svipLevel: 3, nobleTier: 2 }), true);
+});
+
+test('raf yalnız ayrıcalığı olana: VIP, rütbe ya da abonelik; hiçbiri yoksa bu hediyeler hiç gelmez (19 Ara 2026)', () => {
+  const none = { svipLevel: 0, nobleTier: 0, sub: false };
+  assert.deepEqual(offeredGifts(gifts, none).map((g) => g.id), ['hot']);
+  for (const hold of [{ ...none, svipLevel: 1 }, { ...none, nobleTier: 1 }, { ...none, sub: true }]) assert.equal(offeredGifts(gifts, hold).length, gifts.length);
+  // Küçük paneller rütbe kilidi çizmez: rütbe hediyesi yalnız açılmışsa.
+  assert.deepEqual(offeredInSmall(gifts, { ...none, nobleTier: 1 }).map((g) => g.id), ['hot', 'v5', 'v2', 'r1', 'hotVip']);
+  assert.deepEqual(offeredInSmall(gifts, none).map((g) => g.id), ['hot']);
 });

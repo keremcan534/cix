@@ -35,6 +35,7 @@ import { newRef } from '@/lib/api';
 import { contactRefusal } from '@/lib/contact-filter';
 import { liveGift, liveMode, message, toLocal } from '@/lib/live';
 import { giftShelf, useLiveCatalog } from '@/lib/live/catalog-live';
+import { offeredInSmall } from '@/lib/privilege-gifts';
 import * as live from '@/lib/live/moments';
 import { cityDistanceText } from '@/lib/live/distances';
 import type { PickedImage } from '@/lib/live/profile';
@@ -607,9 +608,9 @@ function ComposeBar({ me, onPress, lockedBelow }: { me: User; onPress: () => voi
  * plays over the screen once it went (components/fx/gift-stage; `sheet` draws it too).
  */
 function useMomentGift() {
-  const { coins, svipLevel, spendCoins, spendBlock, recordGift, bump, me } = useApp();
+  const { coins, svipLevel, nobleTier, vipDays, spendCoins, spendBlock, recordGift, bump, me } = useApp();
   const stage = useGiftStage();
-  const gifts = giftShelf(useLiveCatalog());
+  const gifts = offeredInSmall(giftShelf(useLiveCatalog()), { svipLevel, nobleTier, sub: vipDays > 0 });
   const [to, setTo] = useState<User | null>(null);
   const toWallet = { text: 'Jeton yükle', onPress: () => router.push('/cuzdan') };
   const send = async (g: Gift): Promise<boolean> => {

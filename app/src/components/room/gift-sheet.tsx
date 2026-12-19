@@ -47,7 +47,7 @@ import { serverNow } from '@/lib/sanction-time';
 import { UiIcon } from '@/components/UiIcon';
 import { useCouple } from '@/lib/live/relationships';
 import { useSteady } from '@/lib/use-steady';
-import { isPrivilegeGift, privilegeOpen, privilegeShelf, privilegesOf, type PrivilegeHold, type PrivilegeKey } from '@/lib/privilege-gifts';
+import { isPrivilegeGift, offeredGifts, privilegeOpen, privilegeShelf, privilegesOf, type PrivilegeHold, type PrivilegeKey } from '@/lib/privilege-gifts';
 import { RankBadge } from '@/components/rank/rank-badge';
 
 /**
@@ -200,8 +200,8 @@ export function GiftSheet({
   /** The room's bonds (room-bonds useRoomBonds): a bond gift to someone I have that bond with goes as a gift (onSend). */
   bonds?: readonly RoomBond[];
 }) {
-  const { svipLevel, spentTotal, spendBlock, nobleTier } = useApp();
-  const hold: PrivilegeHold = { svipLevel, nobleTier };
+  const { svipLevel, spentTotal, spendBlock, nobleTier, vipDays } = useApp();
+  const hold: PrivilegeHold = { svipLevel, nobleTier, sub: vipDays > 0 };
   // Android modals draw edge to edge: the Gönder row must sit above the navigation bar.
   const { top: statusBar, bottom: navBar } = useSafeAreaInsets();
   const { width: screenW } = useWindowDimensions();
@@ -219,7 +219,8 @@ export function GiftSheet({
   const lucky = useLucky();
   const catalog = useLiveCatalog();
   // The admins' gifts (Yönetim › Hediyeler) lead their shelves; then the compiled ones the server still lists.
-  const shown = roomGiftShelf(catalog);
+  // Ayrıcalık gifts only for someone with a privilege (lib/privilege-gifts offeredGifts).
+  const shown = offeredGifts(roomGiftShelf(catalog), hold);
   const inBag = bagGifts(GIFTS, catalog);
   // Şanslı: only in a live build whose server has it on (GET /api/config `luckyGifts`; absent: off). The server draws
   // and pays (lib/live/lucky).

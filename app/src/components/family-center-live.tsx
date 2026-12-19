@@ -25,6 +25,7 @@ import { showAlert } from '@/lib/alert';
 import type { GiftPlace } from '@/lib/api';
 import { applyServerUser, liveGift, message, myServerId, once } from '@/lib/live';
 import { useLiveCatalog, visibleGifts } from '@/lib/live/catalog-live';
+import { offeredInSmall } from '@/lib/privilege-gifts';
 import * as fam from '@/lib/live/family';
 import { useApp } from '@/store';
 import { makeStyles, useTheme } from '@/theme';
@@ -98,9 +99,9 @@ function NoFamily({ title, state, onRetry }: { title: string; state: 'loading' |
  * went (components/fx/gift-stage; `sheet` draws it too).
  */
 export function useFamilyGift(list: Gift[], place: GiftPlace | undefined, onSent: () => void) {
-  const { coins, svipLevel, spendBlock, recordGift, bump, me } = useApp();
+  const { coins, svipLevel, nobleTier, vipDays, spendBlock, recordGift, bump, me } = useApp();
   const stage = useGiftStage();
-  const gifts = visibleGifts(list, useLiveCatalog());
+  const gifts = offeredInSmall(visibleGifts(list, useLiveCatalog()), { svipLevel, nobleTier, sub: vipDays > 0 });
   const [to, setTo] = useState<{ id: string; name: string } | null>(null);
   const send = async (g: Gift): Promise<boolean> => {
     if (!to) return false;
