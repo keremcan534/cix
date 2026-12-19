@@ -37,7 +37,8 @@ Odadaki herkes üstte **🎧 Canlı DJ: ad** şeridini görür.
   stereo için ses motorunun uygulama açılışında stereo kurulması gerekir; bu herkesin konuşma sesini etkileyebileceği için
   gerçek cihazda denenmeden yapılmadı.
 - **Bluetooth giriş:** listede görünür ama önerilmez (gecikir, sesi sıkıştırır).
-- Telefonda denenmeli: USB ses kartıyla giriş seçimi (`modules/similar-dj-input`) yeni APK'da gelir.
+- Giriş seçimi (`modules/similar-dj-input`) 19 Aralık 2026'ya kadar yayındaki APK'larda çalışmıyordu (Android girişi kendisi
+  seçiyordu); düzeltmesi sonraki APK ile gelir ([`DENETIM.md`](DENETIM.md)). Gerçek telefonda USB ses kartıyla denenmeli.
 
 ## Teknik
 

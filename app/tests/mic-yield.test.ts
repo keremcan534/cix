@@ -54,17 +54,28 @@ type G = { __os?: string; __appState: (s: string) => void; __newRoom: () => unkn
 const g = globalThis as unknown as G;
 const settle = () => new Promise<void>((done) => setTimeout(done, 5));
 
-/** The real engine in a fake room: `rec` is what the phone records for the room, `open` what the room hears. */
+/**
+ * The real engine in a fake room: `rec` is whether the mic is held for the room, `open` what the room hears, `phone`
+ * whether the phone records. As Android's WebRTC does it: a mic that opens starts the recording even when it is let go.
+ */
 async function enter() {
   const enc = { active: true };
-  const sender = { getParameters: () => ({ encodings: [enc] }), setParameters: async () => {} };
-  const track = { sender, muted: false, mute: async () => void (track.muted = true), unmute: async () => void (track.muted = false) };
+  let phone = false;
+  const sender = { getParameters: () => ({ encodings: [enc] }), setParameters: async () => void (phone = enc.active && !track.muted) };
+  const track = {
+    sender, muted: false,
+    mute: async () => void ((track.muted = true), (phone = false)),
+    unmute: async () => void (track.muted && ((track.muted = false), (phone = true))),
+  };
   let pub: { track: typeof track } | undefined;
   const me = {
     permissions: {}, attributes: {}, getTrackPublication: () => pub, setAttributes: async () => {}, publishData: async () => {},
     setMicrophoneEnabled: async (on: boolean) => {
-      if (on && !pub) pub = { track };
-      if (pub) track.muted = !on;
+      if (on && !pub) {
+        pub = { track };
+        phone = true;
+      }
+      if (pub) await (on ? track.unmute() : track.mute());
     },
   };
   const r = {
@@ -88,6 +99,7 @@ async function enter() {
     watching: () => others !== undefined,
     rec: () => pub !== undefined && enc.active,
     open: () => pub !== undefined && enc.active && !track.muted,
+    phone: () => phone,
   };
 }
 
@@ -150,6 +162,37 @@ describe('mikrofon başka uygulamalara: ses motoru', () => {
     await p.other(false);
     await new Promise((done) => setTimeout(done, MIC_BACK_MS + 50));
     assert.equal(p.rec(), false);
+    p.engine.disconnect();
+  });
+
+  test('başka uygulama kaydederken kapatılıp açılan mikrofon onu susturmaz; o bitince açılır', async () => {
+    // The room bubble over the other app turns my mic off and on. Found on a release build, 19 Dec 2026: the phone
+    // recorded for the room again, and the other app's voice note went silent.
+    const p = await enter();
+    await p.mic(true);
+    await p.app('background');
+    await p.other(true);
+    await p.mic(false);
+    await p.mic(true);
+    assert.equal(p.phone(), false, 'telefon o uygulama için kaydeder');
+    await p.other(false);
+    await new Promise((done) => setTimeout(done, MIC_BACK_MS + 50));
+    assert.equal(p.phone(), true);
+    assert.equal(p.open(), true);
+    p.engine.disconnect();
+  });
+
+  test('o kaydederken açılan mikrofon, uygulamaya dönünce hemen açılır', async () => {
+    const p = await enter();
+    await p.mic(true);
+    await p.mic(false);
+    await p.app('background');
+    await p.other(true);
+    await p.mic(true);
+    assert.equal(p.phone(), false);
+    await p.app('active');
+    assert.equal(p.phone(), true);
+    assert.equal(p.open(), true);
     p.engine.disconnect();
   });
 

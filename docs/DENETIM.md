@@ -642,6 +642,39 @@ var: bir iki kişi bile oranı oynatır. Sorun eski telefonlar değil; çökenle
 **Oran ne zaman düşer:** Play 28 günlük ortalama gösterir; eski sürümlerin kayıtları o pencereden çıkana kadar sayar.
 Ses çökmesi sunucu yayınıyla herkeste durur; donma düzeltmesi yalnız yeni sürümü alanlarda.
 
+### 19 Aralık 2026: yayında sessizce çalışmayan mikrofon özellikleri (yeni APK / AAB gerekir)
+
+Yayın derlemesi (R8) korunmayan her sınıfın ve alanın adını değiştirir. Dört yerel özellik ses motoruna adıyla ulaşıyordu
+(`com.oney.WebRTCModule.WebRTCModuleOptions`, alan `audioDeviceModule`) ve bu adı koruyan kural yoktu: arama boş dönüyor,
+günlüğe bir satır yazılıyor, özellik hiçbir şey yapmıyordu. Deneme derlemesinde görünmez. **Yapılan:** sınıf adıyla korunur
+(`plugins/with-android-release-build.js`); adıyla aranan ama korunmayan bir sınıf artık testi kırar
+(`tests/release-names.test.ts`; `app/modules` içindeki öteki aramaların hepsi zaten korunuyordu).
+
+| Özellik | Yayında önce | Şimdi |
+| --- | --- | --- |
+| Başka uygulama kayıt yaparken (ör. WhatsApp sesli mesajı) odanın mikrofonu ona bırakılır | Çalışmıyordu: o uygulamanın kaydı sessizdi | O uygulama sesi alır; bitince yaklaşık 1 saniyede oda mikrofonu geri gelir |
+| DJ modunda seçilen giriş | Hiç seçilmiyordu | Ses seçilen girişten gelir, kapanınca telefonun mikrofonu döner |
+| Ham mikrofonda telefonun gürültü engelleyicisi | Adıyla arama çalışmıyordu, ama WebRTC mikrofonu yeniden açarken kendisi kapatıyordu | Aynı sonuç; mikrofon açıkken hemen kapanır |
+| Açılamayan mikrofon koruması (`MicStartGuard`, Android 9 ve öncesi) | Bağlanmıyordu | Bağlanır |
+
+İlk kez gerçekten çalışacakları için denendiler; yalnız adı korumak üç yeni hata getirecekti, üçü de düzeltildi:
+- **DJ girişi geri verilmiyordu.** WebRTC'nin `setPreferredInputDevice` işlevi boş değerde hata veriyor: DJ modundan sonra
+  her oda mikserin girişinden kaydederdi. Giriş artık kaydedicinin kendisinden geri verilir (`DjInput`).
+- **Mikrofonu kapatıp açmak öteki uygulamayı yine susturuyordu.** Odanın balonundan kapat-aç yapılınca WebRTC, mikrofon
+  bırakılmışken de kayda başlıyor. Açılan mikrofon artık o uygulama bitene kadar bekler (`lib/livekit-engine.ts`).
+- **Android 10'dan eski telefonlar.** LiveKit orada telefonun engelleyicisini kullanmaz; Ham mikrofondan sonra açık kalıp her
+  odada ikinci bir temizleme yapardı. Artık dokunulmaz (koddan görüldü, eski telefonda denenmedi).
+
+**Ölçüm:** sanal telefon (Pixel 6, Android 16, x86_64), küçültülmüş yayın derlemesi; önce, yalnız kural ve son hâl ayrı ayrı.
+Uygulamanın gerçek ses motoru çalıştı, yalnız ses sunucusu yerine telefonun içinde bir karşı taraf vardı. Kim kaydediyor,
+susturuldu mu, hangi giriş ve efekt: Android'in kendi kayıtlarından okundu. Normal odada yankı engelleme ve gürültü azaltma hep
+açık; Ham mikrofonda ve DJ'de kapalı, çıkınca yeniden açık. Art arda iki sesli mesaj, kayıttayken kapatılan uygulama, öne gelip
+geri çıkma ve kayıt sürerken odadan çıkma da denendi.
+
+**Gerçek telefonda denenmeli:** USB ses kartı ya da mikser (sanal telefonda başka bir girişle denendi), üreticinin kendi gürültü
+engelleyicisi, WhatsApp'ın kendisi. **Bilinmeli:** arka planda sürekli mikrofon dinleyen bir uygulama varsa (ör. arama
+kaydedici), Similar Club arka plandayken açık mikrofon ona bırakılır; kişi uygulamaya dönünce hemen geri gelir.
+
 ## Bağlar, Güncelleme 7 (19 Kasım 2026, sahiplerin kararları)
 
 Ayrıntı: [`BAGLAR.md`](BAGLAR.md). Bağ hediyesi bağı olana normal hediye olarak tekrar gider, puan hediyesiz gecelerde düşer, 30 gün hediyesiz bağ biter, Aile ve Kanka bağları pratikte sınırsız (1000), her bağ değişikliği SimilarClub Sistem'e yazılır.

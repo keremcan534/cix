@@ -5,6 +5,7 @@ import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
 import android.util.Log;
 
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -16,7 +17,7 @@ import java.util.Map;
  * input; it is reached by reflection, as modules/similar-denoise reaches it: a WebRTC build without the call leaves
  * the phone's own choice (logged) rather than breaking the build. Android itself usually records from a USB sound
  * card as soon as one is plugged in; picking it here makes sure, and lets a DJ pick the phone's mic or a cable
- * instead. The choice applies from the next time the mic opens (the engine opens it again when DJ modu changes).
+ * instead. The choice applies to the mic open now and every time it opens again, until it is given back (-1).
  */
 final class DjInput {
   private static final String TAG = "SimilarDjInput";
@@ -81,7 +82,13 @@ final class DjInput {
       Object instance = options.getMethod("getInstance").invoke(null);
       Object adm = options.getField("audioDeviceModule").get(instance);
       if (adm == null) return false;
-      adm.getClass().getMethod("setPreferredInputDevice", AudioDeviceInfo.class).invoke(adm, pick);
+      // On the module's recorder, not the module: the module's own setPreferredInputDevice reads the id of what it is
+      // given, so it fails on null, and the DJ's input would stay picked in every room after DJ modu.
+      Object input = adm.getClass().getField("audioInput").get(adm);
+      if (input == null) return false;
+      Method set = input.getClass().getDeclaredMethod("setPreferredDevice", AudioDeviceInfo.class);
+      set.setAccessible(true);
+      set.invoke(input, pick);
       Log.i(TAG, "preferred input " + (pick == null ? "the phone's choice" : kindOf(pick.getType()) + " " + pick.getProductName()));
       return true;
     } catch (Throwable t) {

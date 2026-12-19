@@ -41,7 +41,8 @@ export function aiDenoiseStatus(): AiDenoiseStatus | null {
 
 /**
  * The phone's own noise suppressor (Android's, which the voice engine starts with the mic): off for "Ham mikrofon".
- * True when the phone took it; false while the mic records (it follows from the next room), or without the module.
+ * True when the phone took it, at once; false while the mic is closed (the next mic opens as it is captured), on a phone
+ * without one or older than Android 10, or without the module.
  */
 export function setPhoneNoiseSuppressor(on: boolean): boolean {
   try {
