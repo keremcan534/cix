@@ -49,11 +49,14 @@ async function person(name, tier) {
   return u;
 }
 let easy = null;
+/** Plain names: random letters now and then read as an account or a link, and the contact filter refuses them. */
+let families = 0;
+const familyName = () => `Deneme Ailesi ${(families += 1)}`;
 /** `lead` founds an open family (the founding conditions off), `others` join it. */
 async function familyOf(lead, others = [], extra = {}) {
   await (easy ??= h.setLive({ family_found_min_level: 0, family_found_min_days: 0 }));
   await h.credit(lead.user.id, 5_000);
-  const { family } = await ok(call('POST', '/api/families', { name: `Aile ${rnd(5)}`, ref: rnd(8), price: 5000, access: 'open', ...extra }, lead.session), 'kur');
+  const { family } = await ok(call('POST', '/api/families', { name: familyName(), ref: rnd(8), price: 5000, access: 'open', ...extra }, lead.session), 'kur');
   for (const m of others) await ok(call('POST', '/api/family/join', { id: family.id }, m.session), 'katıl');
   return family;
 }
@@ -118,7 +121,7 @@ describe('Gelişmiş Aile arması', () => {
     const none = await person('Kurucu Rütbesiz', 0);
     await h.credit(none.user.id, 5_000);
     const before = (await ok(call('GET', '/api/me', null, none.session), 'ben')).user.coins;
-    await refused(call('POST', '/api/families', { name: `Aile ${rnd(5)}`, ref: rnd(8), price: 5000, emblem: 'rutbekalkan' }, none.session), 403, 'rank_required');
+    await refused(call('POST', '/api/families', { name: familyName(), ref: rnd(8), price: 5000, emblem: 'rutbekalkan' }, none.session), 403, 'rank_required');
     assert.equal((await ok(call('GET', '/api/me', null, none.session), 'ben')).user.coins, before, 'ücret alınmadı');
     const duk = await person('Kurucu Dük', 5);
     const f = await familyOf(duk, [], { emblem: 'rutbegunes' });

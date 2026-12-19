@@ -667,7 +667,9 @@ export const agencyAdminRoutes = {
     if (q.get('pendingWith')) where.push(`a.pending_with = $${vals.push(q.get('pendingWith'))}`);
     if (q.get('q')) where.push(`(a.name ILIKE $${vals.push(`%${q.get('q')}%`)} OR a.code = upper($${vals.length}))`);
     const r = await db.query(
-      `SELECT a.*, u.name AS owner_name, u.public_no::text AS owner_no, u.deleted_at IS NOT NULL AS owner_deleted, p.name AS parent_name FROM agencies a LEFT JOIN users u ON u.id = a.owner_id LEFT JOIN agencies p ON p.id = a.parent_id
+      `SELECT a.*, u.name AS owner_name, u.public_no::text AS owner_no, u.deleted_at IS NOT NULL AS owner_deleted, p.name AS parent_name,
+              (SELECT h.note FROM agency_status_history h WHERE h.agency_id = a.id AND h.to_status = 'closed' AND a.status = 'closed' ORDER BY h.id DESC LIMIT 1) AS close_reason
+         FROM agencies a LEFT JOIN users u ON u.id = a.owner_id LEFT JOIN agencies p ON p.id = a.parent_id
         ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY a.created_at DESC LIMIT 300`,
       vals,
     );
@@ -691,6 +693,9 @@ export const agencyAdminRoutes = {
         // Aday ajans ended (24 Nov 2026): none, so no card shows it.
         activity: null,
         createdAt: a.created_at,
+        // When and why it was closed (the panel's Kapananlar list); null while it is open.
+        closedAt: a.closed_at ?? null,
+        closeReason: a.close_reason || null,
       })),
     };
   },

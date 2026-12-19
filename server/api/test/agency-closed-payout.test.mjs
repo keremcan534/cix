@@ -51,6 +51,12 @@ describe('Kapatılan ajansın son ödemesi', () => {
     }
     ok(await admin.post('/api/admin/agency/status', { id: C.id, status: 'closed', reason: 'Sözleşme bitti' }));
     ok(await admin.post('/api/admin/agency/status', { id: S.id, status: 'suspended', reason: 'İnceleme' }));
+    // The panel's Kapananlar list: when and why; an agency that is not closed has neither.
+    const shut = ok(await admin.get('/api/admin/agency/list?status=closed')).agencies.find((x) => x.id === C.id);
+    assert.equal(shut.closeReason, 'Sözleşme bitti');
+    assert.ok(shut.closedAt);
+    const held = ok(await admin.get('/api/admin/agency/list?status=suspended')).agencies.find((x) => x.id === S.id);
+    assert.deepEqual([held.closedAt, held.closeReason], [null, null]);
     // The period ends (in production the job closes it after its grace days).
     for (const { period } of await q('SELECT DISTINCT period FROM agency_ledger')) await q('INSERT INTO agency_periods (period) VALUES ($1) ON CONFLICT DO NOTHING', [period]);
   });
