@@ -601,6 +601,47 @@ Dal Lottie ve PK kodlarına dokunmuyor. Değişen dosyalar: toplayıcı, efekt s
 ve kapak boyutu. Lottie çıkartma toplamayı bekletmiyor; animasyon telefonun kendi tarafında oynuyor, JS'teki kısa bir
 duraklama onu durdurmaz.
 
+### 19 Aralık 2026: Play'deki çökme ve donmaların kök sebebi (sunucu + yeni AAB)
+
+Play: çökme %1,20, ANR %0,97 (ANR eşiği %0,47). Son 28 günün 33 kümesinin hepsi tek tek okundu. Aylık 261 etkin cihaz
+var: bir iki kişi bile oranı oynatır. Sorun eski telefonlar değil; çökenler arasında POCO X7 Pro ve Xiaomi 13T Pro da var.
+1.2.4 ve 1.2.5'teki kayıtların hepsi iki sebebe çıkıyor:
+
+- **Oda sesi çökmesi (en büyük: 7 kişi, 11 çökme; 17 Aralık'ta başladı, 1.2.2–1.2.5'in hepsinde).** 17 Aralık 14:06'da
+  ses sunucusu odaya girişi hızlandırmak için yükseltildi (LiveKit v1.9.11). Uygulamanın LiveKit istemcisi bununla "tek
+  bağlantı" moduna (`/rtc/v1`) geçti. Bu modda Android'in WebRTC kütüphanesi, bir ses kalkarken tanımadığı bir yayını
+  silmeye çalışıp bütün uygulamayı kapatıyor. Çöken satır kütüphanenin içinden okundu: `peer_connection.cc:440`,
+  "unexpected stream". LiveKit'te bilinen hata: libwebrtc#291 (17 Aralık'ta düzeltildi, henüz sürümü yok),
+  client-sdk-react-native#512. Aynı modun ikinci zararı: sonradan konuşan bazı kişilerin sesi hiç gelmiyor, hata da
+  vermiyor (client-sdk-js#2194).
+  **Yapılan:** Caddy `/rtc/v1`'i kapatıyor (404). Telefonlardaki bütün sürümler bunu "eski sunucu" sayıp iki bağlantılı
+  girişe kendisi dönüyor (gerçek istemciyle denendi); düzeltme uygulama güncellemesi beklemez. Yeni uygulama
+  doğrudan iki bağlantı ister (`lib/voice-connection.ts`).
+  **Bedeli:** odaya girince sesler, 17 Aralık öncesindeki gibi, yüklü sürümlerde ~1,1 sn, yeni sürümde ~0,8 sn daha geç gelir.
+  **Yayın anı:** Caddy yeni ayarı alırken o sırada odada olanların bağlantısı kopar. Tek bağlantıyla girmiş olanlar
+  kendiliğinden dönemez: yarım dakika sonra "Oda bağlantısı kurulamadı" görürler, yeniden denemek ya da odaya tekrar
+  girmek yeter. Bir kez olur; sakin bir saatte yayınlamak iyi olur.
+  **Ne zaman geri açılır:** `@livekit/react-native-webrtc` #291'i içeren bir WebRTC ile çıkınca ve o sürüm herkeste olunca.
+- **Arka planda biriken ekran değişiklikleri (dönüşteki ANR'ler ve bellek çöküşleri).** React Native, uygulama ekrandan
+  çıkınca değişiklikleri uygulamayı bırakır ama oda açıkken JS çalışmaya devam eder: her sohbet satırı, hediye ve koltuk
+  değişikliği sınırsız kuyruklarda bekler. Dönüşte hepsi tek seferde çalışır; ekran 5 saniyeden uzun donunca Android
+  "yanıt vermiyor" der ("No focused window": `drainPreallocateViewsQueue`, `dispatchMountItems`, `NativeAnimatedModule`),
+  ya da bellek daha önce biter (`folly::dynamic::destroy`, `operator new`, `ReadableNativeMap`). 16 Aralık'ta "tek bir
+  sebebe bağlanamadı" denen Fabric/animasyon kümeleri bunlar; 17 Aralık ölçümü yalnız uygulama öndeyken yapılmıştı.
+  **Yapılan:** arka plandayken bekleyen değişiklikler saniyede bir, birkaç karede uygulanır
+  (`modules/similar-room-service` `BackgroundFrames`). Ekran açıkken hiçbir şeyi durdurmaz.
+- **Açılamayan mikrofon (Huawei P20 lite, Android 9: 1 kişi, 4 çökme, 1.2.2).** İz yalnız WebRTC'nin "ölümcül hata"
+  işlevini gösteriyor; buna uyan bilinen sebep libwebrtc#343: başka uygulama mikrofonu tutarken kayıt başlayamaz, ikinci
+  deneme uygulamayı kapatır. Bu sürümün kodunda da aynı hata var. **Yapılan:** `MicStartGuard` işareti geri alır.
+  Sebep kesin değil, muhtemel.
+- **Honor Pad X8b (1 kişi, 8 çökme, 1.2.1): açıklanamadı.** Çöken yer Android'in kendi çizim kütüphanesi (`libhwui`),
+  bizim kodumuzdan iz yok, başka cihazda görülmedi. Kişi hâlâ 1.2.1'de. Yeni sürümde tekrar ederse bakılacak.
+- **Önceden düzeltilmiş olanlar:** belge seçici ve yükleme belleği (16 Aralık, 1.2.5), ForegroundServiceDidNotStartInTime
+  (14 Aralık, 1.2.3). 1.2.5'te hiçbiri yok.
+
+**Oran ne zaman düşer:** Play 28 günlük ortalama gösterir; eski sürümlerin kayıtları o pencereden çıkana kadar sayar.
+Ses çökmesi sunucu yayınıyla herkeste durur; donma düzeltmesi yalnız yeni sürümü alanlarda.
+
 ## Bağlar, Güncelleme 7 (19 Kasım 2026, sahiplerin kararları)
 
 Ayrıntı: [`BAGLAR.md`](BAGLAR.md). Bağ hediyesi bağı olana normal hediye olarak tekrar gider, puan hediyesiz gecelerde düşer, 30 gün hediyesiz bağ biter, Aile ve Kanka bağları pratikte sınırsız (1000), her bağ değişikliği SimilarClub Sistem'e yazılır.

@@ -27,6 +27,9 @@ class SimilarRoomServiceModule : Module() {
   // Other apps' recordings, watched while a room is open in the background (OtherMics): only touched on the UI thread.
   private var otherMics: OtherMics? = null
 
+  // The screen's changes go on being applied while the app is in the background: only touched on the UI thread.
+  private val backgroundFrames = BackgroundFrames { appContext.reactContext?.let { react(it) } }
+
   private fun react(ctx: Context): ReactContext? =
     (ctx.applicationContext as? ReactApplication)?.reactHost?.currentReactContext ?: ctx as? ReactContext
 
@@ -63,9 +66,18 @@ class SimilarRoomServiceModule : Module() {
       RoomAudioService.events = { action -> sendEvent("onBubble", mapOf("action" to action)) }
     }
 
+    // Called on the UI thread, inside the activity's own pause and resume: never posted for later, as a pause that
+    // lands after the way back would stop the screen (BackgroundFrames checks for that too).
+    OnActivityEntersBackground { backgroundFrames.start() }
+
+    OnActivityEntersForeground { backgroundFrames.stop() }
+
+    OnActivityDestroys { backgroundFrames.stop() }
+
     OnDestroy {
       RoomAudioService.events = null
       UiThreadUtil.runOnUiThread {
+        backgroundFrames.stop()
         otherMics?.stop()
         otherMics = null
       }
@@ -123,6 +135,7 @@ class SimilarRoomServiceModule : Module() {
 
     Function("start") { title: String, text: String ->
       val ctx = appContext.reactContext ?: return@Function false
+      MicStartGuard.install()
       val intent = Intent(ctx, RoomAudioService::class.java)
         .putExtra(RoomAudioService.EXTRA_TITLE, title)
         .putExtra(RoomAudioService.EXTRA_TEXT, text)

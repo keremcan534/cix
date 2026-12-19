@@ -67,14 +67,27 @@ describe('compose.yaml', () => {
     assert.ok(own > 0 && own < docker.indexOf('USER node'), `${dir}: made and given to node before USER node`);
   });
 
-  it('runs a LiveKit with the app client\'s one-connection join (/rtc/v1, v1.9.10 or newer), the load test the same', () => {
-    // The app's livekit-client 2.23 joins on /rtc/v1 first; v1.9.1 has no such path, so every join failed there, was
-    // checked on /rtc/v1/validate and made again with two connections (17 Dec 2026: room voices ~5 s after going in).
-    const v = /image: livekit\/livekit-server:v(\d+)\.(\d+)\.(\d+)\s*$/m.exec(svc.livekit);
+  it('runs a LiveKit of a set version, the load test the same', () => {
+    const v = /image: livekit\/livekit-server:v(\d+\.\d+\.\d+)\s*$/m.exec(svc.livekit);
     assert.ok(v, 'livekit image with a version');
-    const [maj, min, patch] = v.slice(1).map(Number);
-    assert.ok(maj > 1 || min > 9 || (min === 9 && patch >= 10), `livekit v${v.slice(1).join('.')}: /rtc/v1 needs v1.9.10 or newer`);
-    has(read('server/infra/loadtest/build-tools.sh'), new RegExp(`^SERVER=v${v.slice(1).join('\\.')}\\s*$`, 'm'));
+    has(read('server/infra/loadtest/build-tools.sh'), new RegExp(`^SERVER=v${v[1].replaceAll('.', '\\.')}\\s*$`, 'm'));
+  });
+});
+
+describe('Caddyfile', () => {
+  const caddy = read('server/infra/Caddyfile');
+
+  it('keeps the one-connection join of the voice server shut: it crashed Android phones (17-19 Dec 2026)', () => {
+    // A 404 on both paths is what sends the app's LiveKit client to /rtc with two connections, every version on the
+    // phones included. Open it only with a @livekit/react-native-webrtc that has livekit/libwebrtc#291 (docs/DENETIM.md).
+    const shut = /@oneconnection path (.+)\r?\n\thandle @oneconnection \{\r?\n([\s\S]*?)\n\t\}/.exec(caddy);
+    assert.ok(shut, 'the @oneconnection block');
+    assert.deepEqual(shut[1].trim().split(/\s+/), ['/rtc/v1', '/rtc/v1/*']);
+    has(shut[2], /^\t\trespond 404\r?$/m);
+    has(shut[2], /Access-Control-Allow-Origin \*/);
+    hasNot(shut[2], /reverse_proxy/);
+    // handle blocks are tried in order: before the one that passes everything else on to LiveKit.
+    assert.ok(shut.index < caddy.indexOf('reverse_proxy 127.0.0.1:7880'), 'before the LiveKit proxy');
   });
 });
 

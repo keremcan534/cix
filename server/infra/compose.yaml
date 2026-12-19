@@ -51,8 +51,8 @@ services:
     logging: *logging
 
   livekit:
-    # v1.9.10 or newer: the app's LiveKit client (2.23) joins on /rtc/v1 with one connection. On v1.9.1 every join first
-    # failed there, asked /rtc/v1/validate and joined again with two connections: about 1.1 s more (17 Dec 2026).
+    # v1.9.10 and newer also take a join with one connection (/rtc/v1); the Caddyfile keeps that path shut, as it
+    # crashed Android phones (17-19 Dec 2026, docs/DENETIM.md).
     image: livekit/livekit-server:v1.9.11
     restart: unless-stopped
     network_mode: host

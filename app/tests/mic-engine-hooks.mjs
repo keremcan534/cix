@@ -13,7 +13,7 @@ const STUBS = {
     export const ConnectionState = names(), DisconnectReason = names(), RoomEvent = names();
     export const Track = { Source: names(), Kind: names() };
     export const VideoPresets = { h360: { resolution: {} } };
-    export class Room { constructor() { return globalThis.__newRoom(); } }`,
+    export class Room { constructor(options) { return globalThis.__newRoom(options); } }`,
 };
 export async function resolve(specifier, context, next) {
   if (specifier in STUBS) return { url: 'data:text/javascript,' + encodeURIComponent(STUBS[specifier]), shortCircuit: true };
