@@ -53,7 +53,7 @@ gider (`push_tokens.lang`, göç 301). Reddin Türkçesi `errorTr`, cüzdan sat�
 ## Çevrilmeyenler
 
 - İnsanların yazdıkları: mesaj, oda adı, kural, biyografi.
-- Panelden girilenler: hediye adları, duyurular, panelde adı değişen ürünler.
+- Tek kişiye gönderilen duyuru (kişisel olabilir, çeviriye gönderilmez).
 - Panel, yasal sayfalar, web mağazası ve yalnız ekibin gördüğü sunucu yazıları.
 - Resmin içine çizilmiş yazılar: Cömertlik ve Yankı taşlarının adları. Ana sayfanın dört kısayolu çevrilir: öbür dillerde
   yazısız resmin (`*-yazisiz.webp`) üstüne ad yazılır.
@@ -64,3 +64,17 @@ Ana sayfanın dört kısayol kutusu (`app/assets/home/kisayol`) ve Odalar banner
 resmin içinde taşır. Türkçede bu resimler aynen kullanılır; öbür dillerde `-yazisiz.webp` kopyası çizilir, yazısı üstüne
 kodla yazılır (`PLAIN_TILES`, `PLAIN_ART`). Böyle yeni bir resim eklenince yazısız kopyası da eklenir. Panelden yüklenen
 banner resmi olduğu gibi görünür.
+
+## Panelde yazılanlar kendiliğinden çevrilir
+
+Ekip panelde yalnız Türkçe yazar; ayrı dil kutusu yoktur. Hediye, mağaza ürünü, oda arka planı, iz türü ve çıkartma paketi
+adları, bannerlar, açılış ekranı ve herkese giden duyurular için sunucu 20 saniyede bir yeni yazı arar, İngilizce ve
+Azerbaycancasını Claude'a yazdırır ve `auto_words` tablosunda (göç 302) saklar (`server/api/auto-words.mjs`). Çeviri gelene
+kadar ya da gelmezse yazı Türkçe görünür. Yazı değişince yeniden çevrilir. Sayısı ya da bağlantısı değişmiş çeviri
+kullanılmaz, en çok 5 kez denenir.
+
+- Anahtar destek yapay zekâsınınki (`ANTHROPIC_API_KEY`); harcama onun bütçesinden (Canlı ayarlar) düşer. Anahtar yoksa ya
+  da bütçe dolmuşsa yazılar Türkçe kalır.
+- 20 Aralık 2026'da yayında olan adlar ve duyurular elle çevrildi: `server/api/i18n/names.json`. Beğenilmeyen bir çeviri de
+  buraya yazılarak düzeltilir; bu dosya her zaman önce gelir.
+- Adlar kataloğun sürümünü büyütür, açık telefonlar yeni adı kendiliğinden okur.

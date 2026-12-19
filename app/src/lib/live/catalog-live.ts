@@ -47,6 +47,7 @@ import { parseRoomBgs, setLiveRoomBgs, type LiveRoomBg } from '@/data/room-bgs';
 import { APP_MARKS, parseMarkRules, type GiftMark, type MarkKind, type MarkRules } from '@/lib/profile-marks';
 import { setServerNow } from '@/lib/sanction-time';
 import { parseFxList, type FxVideo } from '@/lib/fx-videos-core';
+import { LANG } from '@/lib/i18n';
 import { parseGlobalIds, parseSoonIds } from '@/lib/global-gift-core';
 import { parseSeasonGifts, type Season } from '@/lib/season-core';
 import { parseCatalog, type CatalogPack } from '@/lib/live/billing-core';
@@ -530,6 +531,12 @@ export function giftById(id: string | null | undefined, c: LiveCatalog | null = 
 }
 
 /**
+ * A gift another phone or the server named (an announcement), under the name this phone knows it by: the catalog's is in
+ * the app's language. The name it came with when the gift isn't known here, and in Turkish always.
+ */
+export const named = <G extends { id: string; name: string }>(gift: G): G => (LANG === 'tr' ? gift : { ...gift, name: giftById(gift.id)?.name ?? gift.name });
+
+/**
  * A bond kind with its bond gift's name and price as the catalog says now (bag-<kind>: Yönetim › Hediyeler can change
  * them, server/api/bonds.mjs charges that price). The app's own (data/bonds) without a catalog or for a bad price.
  */
@@ -637,10 +644,16 @@ const publish = (next: LiveCatalog) => {
 // Storage failures never matter here: the next answer replaces the copy.
 async function persist() {
   if (!current) return;
-  const saved: Saved = { ...current, fetchedAt };
+  const saved: Saved & { lang: string } = { ...current, fetchedAt, lang: LANG };
   try {
     await AsyncStorage.setItem(KEY, JSON.stringify(saved));
   } catch {}
+}
+
+/** The language a kept copy's names are in (none said: Turkish). */
+function savedLang(kept: string | null): string {
+  const lang = obj(JSON.parse(kept ?? '{}')).lang;
+  return typeof lang === 'string' ? lang : 'tr';
 }
 
 let restoring: Promise<void> | null = null;
@@ -648,7 +661,13 @@ let restoring: Promise<void> | null = null;
 export function restoreLiveCatalog(): Promise<void> {
   restoring ??= (async () => {
     try {
-      const saved = parseSavedLiveCatalog(await AsyncStorage.getItem(KEY));
+      const kept = await AsyncStorage.getItem(KEY);
+      const saved = parseSavedLiveCatalog(kept);
+      // Kept while the app was in another language: its names are read again at once (v 0 is never the server's).
+      if (saved && savedLang(kept) !== LANG) {
+        saved.catalog.v = 0;
+        saved.fetchedAt = 0;
+      }
       // A fresh answer that came in meanwhile wins over the saved one.
       if (saved && !current) {
         fetchedAt = saved.fetchedAt;
@@ -681,7 +700,7 @@ export function fetchLiveCatalog(): Promise<unknown> {
       // bondlooks=1: Bağ işaretleri as staff designed them (server/api/bond-looks.mjs).
       // roombg=1: the rooms' backgrounds as Mağaza › Oda arka planı has them (server/api/room-bgs.mjs).
       // lucky=1: the Şanslı packages' videos (server/api/lucky-art.mjs), listed only while Şanslı hediye is on.
-      const res = await fetch(`${BASE}/api/catalog?gifts=2&family=1&emoji=1&levels=1&shop=1&shopfree=1&marks=1&marks=2&bondlooks=1&soon=1&rel=1&free=1&roombg=1&lucky=1`, { signal: ctrl.signal });
+      const res = await fetch(`${BASE}/api/catalog?gifts=2&family=1&emoji=1&levels=1&shop=1&shopfree=1&marks=1&marks=2&bondlooks=1&soon=1&rel=1&free=1&roombg=1&lucky=1`, { signal: ctrl.signal, ...(LANG !== 'tr' && { headers: { 'X-App-Lang': LANG } }) });
       if (!res.ok) throw new Error(`Sunucu hatası (${res.status})`);
       const body: unknown = await res.json();
       fetchedAt = Date.now();

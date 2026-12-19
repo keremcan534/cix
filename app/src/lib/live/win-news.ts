@@ -3,6 +3,7 @@
 // components/fx/win-banner). The server leaves out phones of another country, anyone in a block with the winner and
 // the Test hesapları; my own wins come too, so this phone shows them the moment the others do.
 import { announceWin } from '@/lib/broadcast';
+import { named } from '@/lib/live/catalog-live';
 import type { LineEvent } from '@/lib/live/line-events';
 import { winOfLine } from '@/lib/win-news-core';
 
@@ -14,6 +15,6 @@ export function takeWinEvent(e: LineEvent): boolean {
   if (!w || seen.includes(w.id)) return true;
   seen.push(w.id);
   if (seen.length > 200) seen.shift();
-  announceWin(w);
+  announceWin(w.gift ? { ...w, gift: named(w.gift) } : w);
   return true;
 }

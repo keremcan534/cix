@@ -1,0 +1,2722 @@
+{
+ "Pasta": {
+  "en": "Cake",
+  "az": "Tort"
+ },
+ "Demli Çay": {
+  "en": "Strong Tea",
+  "az": "Tünd Çay"
+ },
+ "Zipi Sihirbaz": {
+  "en": "Zipi the Wizard",
+  "az": "Sehrbaz Zipi"
+ },
+ "Zipi Bando": {
+  "en": "Zipi's Band",
+  "az": "Zipi Orkestrı"
+ },
+ "Çiçek Yolu": {
+  "en": "Flower Path",
+  "az": "Çiçək Yolu"
+ },
+ "Tura Çıkalım": {
+  "en": "Let's Go for a Ride",
+  "az": "Gəl Gəzək"
+ },
+ "Zipi Oryantal": {
+  "en": "Belly Dancer Zipi",
+  "az": "Rəqqasə Zipi"
+ },
+ "Lili & Pıtı": {
+  "en": "Lili & Pıtı",
+  "az": "Lili və Pıtı"
+ },
+ "Şeftali Şaplak": {
+  "en": "Peach Smack",
+  "az": "Şaftalı Şapalağı"
+ },
+ "Bira": {
+  "en": "Beer",
+  "az": "Pivə"
+ },
+ "Sihirli Küre": {
+  "en": "Magic Orb",
+  "az": "Sehrli Kürə"
+ },
+ "Sakura Ağacı": {
+  "en": "Sakura Tree",
+  "az": "Sakura Ağacı"
+ },
+ "Şarap Gecesi": {
+  "en": "Wine Night",
+  "az": "Şərab Gecəsi"
+ },
+ "Beni Affet": {
+  "en": "Forgive Me",
+  "az": "Məni Bağışla"
+ },
+ "Pandacık": {
+  "en": "Little Panda",
+  "az": "Balaca Panda"
+ },
+ "Kozmik Patlama": {
+  "en": "Cosmic Burst",
+  "az": "Kosmik Partlayış"
+ },
+ "Kalp Gülü": {
+  "en": "Heart Rose",
+  "az": "Ürək Gülü"
+ },
+ "Büyülü Orkestra": {
+  "en": "Enchanted Orchestra",
+  "az": "Sehrli Orkestr"
+ },
+ "Karanlık Işıltı": {
+  "en": "Dark Glow",
+  "az": "Qaranlıq Parıltı"
+ },
+ "Efsanevi Unicorn": {
+  "en": "Legendary Unicorn",
+  "az": "Əfsanəvi Təkbuynuz"
+ },
+ "Şiire Saygı": {
+  "en": "Ode to Poetry",
+  "az": "Şeirə Hörmət"
+ },
+ "Günaydın": {
+  "en": "Good Morning",
+  "az": "Sabahın Xeyir"
+ },
+ "İyi Geceler": {
+  "en": "Good Night",
+  "az": "Gecən Xeyrə"
+ },
+ "Büyülü Kelebek": {
+  "en": "Enchanted Butterfly",
+  "az": "Sehrli Kəpənək"
+ },
+ "Bahar Ekspresi": {
+  "en": "Spring Express",
+  "az": "Bahar Ekspresi"
+ },
+ "Altın Otomobil": {
+  "en": "Golden Car",
+  "az": "Qızıl Avtomobil"
+ },
+ "Sahne Sultanı": {
+  "en": "Queen of the Stage",
+  "az": "Səhnə Sultanı"
+ },
+ "Korsan Gemisi": {
+  "en": "Pirate Ship",
+  "az": "Pirat Gəmisi"
+ },
+ "Peri Lumina": {
+  "en": "Fairy Lumina",
+  "az": "Pəri Lumina"
+ },
+ "Tatlı Öpücük": {
+  "en": "Sweet Kiss",
+  "az": "Şirin Öpüş"
+ },
+ "Çiçek Kuşağı": {
+  "en": "Flower Sash",
+  "az": "Çiçək Kəməri"
+ },
+ "Tavus Kraliçesi": {
+  "en": "Peacock Queen",
+  "az": "Tovuz Kraliçası"
+ },
+ "Azerbaycan": {
+  "en": "Azerbaijan",
+  "az": "Azərbaycan"
+ },
+ "Türkiye": {
+  "en": "Türkiye",
+  "az": "Türkiyə"
+ },
+ "Sürpriz Doğum Günü": {
+  "en": "Surprise Birthday",
+  "az": "Sürpriz Ad Günü"
+ },
+ "Liva İki Yüz": {
+  "en": "Two-Faced Liva",
+  "az": "İkiüzlü Liva"
+ },
+ "Masum Günah": {
+  "en": "Innocent Sin",
+  "az": "Məsum Günah"
+ },
+ "Süper Otomobil": {
+  "en": "Supercar",
+  "az": "Superkar"
+ },
+ "Renk Kraliçesi": {
+  "en": "Queen of Colors",
+  "az": "Rənglər Kraliçası"
+ },
+ "Zeus": {
+  "en": "Zeus",
+  "az": "Zevs"
+ },
+ "Kar Kraliçesi": {
+  "en": "Snow Queen",
+  "az": "Qar Kraliçası"
+ },
+ "Amed Spor": {
+  "en": "Amedspor",
+  "az": "Amedspor"
+ },
+ "Bursa Spor": {
+  "en": "Bursaspor",
+  "az": "Bursaspor"
+ },
+ "Trabzon Spor": {
+  "en": "Trabzonspor",
+  "az": "Trabzonspor"
+ },
+ "Fenerbahçe": {
+  "en": "Fenerbahçe",
+  "az": "Fənərbağça"
+ },
+ "Beşiktaş": {
+  "en": "Beşiktaş",
+  "az": "Beşiktaş"
+ },
+ "Galatasaray": {
+  "en": "Galatasaray",
+  "az": "Qalatasaray"
+ },
+ "Çiçek Tırcısı": {
+  "en": "Flower Trucker",
+  "az": "Çiçək Daşıyan Tır"
+ },
+ "Çifte Güvercin": {
+  "en": "Pair of Doves",
+  "az": "Cüt Göyərçin"
+ },
+ "Titanic": {
+  "en": "Titanic",
+  "az": "Titanik"
+ },
+ "Anka Kraliçesi": {
+  "en": "Phoenix Queen",
+  "az": "Simurq Kraliçası"
+ },
+ "Çiçek Balonu": {
+  "en": "Flower Balloon",
+  "az": "Çiçək Şarı"
+ },
+ "Zirve": {
+  "en": "Summit",
+  "az": "Zirvə"
+ },
+ "PATRON": {
+  "en": "BOSS",
+  "az": "PATRON"
+ },
+ "ARTEMİS": {
+  "en": "ARTEMIS",
+  "az": "ARTEMİDA"
+ },
+ "Artemis": {
+  "en": "Artemis",
+  "az": "Artemida"
+ },
+ "Aynaların Esiri": {
+  "en": "Prisoner of Mirrors",
+  "az": "Güzgülərin Əsiri"
+ },
+ "Kardan Adam": {
+  "en": "Snowman",
+  "az": "Qar Adam"
+ },
+ "Toksik İlişki": {
+  "en": "Toxic Love",
+  "az": "Toksik Münasibət"
+ },
+ "İçimdeki Canavar": {
+  "en": "The Beast Within",
+  "az": "İçimdəki Canavar"
+ },
+ "Ejder Kraliçesi": {
+  "en": "Dragon Queen",
+  "az": "Əjdaha Kraliçası"
+ },
+ "İyi ki Doğdun": {
+  "en": "Happy Birthday",
+  "az": "Ad Günün Mübarək"
+ },
+ "Sonsuzluk Gülü": {
+  "en": "Eternity Rose",
+  "az": "Sonsuzluq Gülü"
+ },
+ "Daima Sen": {
+  "en": "Always You",
+  "az": "Daim Sən"
+ },
+ "Kalp Hırsızı": {
+  "en": "Heart Thief",
+  "az": "Ürək Oğrusu"
+ },
+ "Kader İpi": {
+  "en": "Thread of Fate",
+  "az": "Tale İpi"
+ },
+ "Çifte Şans": {
+  "en": "Double Luck",
+  "az": "İkiqat Şans"
+ },
+ "Son Çilek": {
+  "en": "The Last Strawberry",
+  "az": "Son Çiyələk"
+ },
+ "Dilek Kavanozu": {
+  "en": "Wish Jar",
+  "az": "Arzu Bankası"
+ },
+ "Şampanya": {
+  "en": "Champagne",
+  "az": "Şampan"
+ },
+ "Ada Masalı": {
+  "en": "Island Tale",
+  "az": "Ada Nağılı"
+ },
+ "Kristal Kolye": {
+  "en": "Crystal Necklace",
+  "az": "Kristal Boyunbağı"
+ },
+ "Nişan Yüzüğü": {
+  "en": "Engagement Ring",
+  "az": "Nişan Üzüyü"
+ },
+ "Kalbim Seninle": {
+  "en": "My Heart Is with You",
+  "az": "Qəlbim Səninlə"
+ },
+ "Lunapark Randevusu": {
+  "en": "Funfair Date",
+  "az": "Lunaparkda Görüş"
+ },
+ "Seni Seviyorum": {
+  "en": "I Love You",
+  "az": "Səni Sevirəm"
+ },
+ "Masal Kalesi": {
+  "en": "Fairy-Tale Castle",
+  "az": "Nağıl Qalası"
+ },
+ "Kar Gülü": {
+  "en": "Snow Rose",
+  "az": "Qar Gülü"
+ },
+ "Evlilik Teklifi": {
+  "en": "Marriage Proposal",
+  "az": "Evlilik Təklifi"
+ },
+ "Kozmik Aşk": {
+  "en": "Cosmic Love",
+  "az": "Kosmik Eşq"
+ },
+ "Kanka Kilidi": {
+  "en": "Bestie Lock",
+  "az": "Dostluq Kilidi"
+ },
+ "Kardeşlik Bağı": {
+  "en": "Sibling Bond",
+  "az": "Qardaşlıq Bağı"
+ },
+ "Can Bacım": {
+  "en": "Dear Sister",
+  "az": "Can Bacım"
+ },
+ "Can Ağabey": {
+  "en": "Dear Big Brother",
+  "az": "Can Qardaşım"
+ },
+ "Ablamın Işığı": {
+  "en": "My Big Sister's Light",
+  "az": "Bacımın İşığı"
+ },
+ "Yenge Bizden Biri": {
+  "en": "Sister-in-Law, One of Us",
+  "az": "Gəlin Bizdəndir"
+ },
+ "Enişte Makamı": {
+  "en": "Brother-in-Law's Seat",
+  "az": "Yeznə Məqamı"
+ },
+ "Kar Topu": {
+  "en": "Snowball",
+  "az": "Qar Topu"
+ },
+ "kartopu": {
+  "en": "Snowball",
+  "az": "Qartopu"
+ },
+ "Büyülü Meşale": {
+  "en": "Enchanted Torch",
+  "az": "Sehrli Məşəl"
+ },
+ "Temizlik Suyu": {
+  "en": "Cleansing Water",
+  "az": "Təmizlik Suyu"
+ },
+ "Gül Topu": {
+  "en": "Rose Ball",
+  "az": "Gül Topu"
+ },
+ "Yürekten Sarılma": {
+  "en": "Heartfelt Hug",
+  "az": "Ürəkdən Qucaq"
+ },
+ "Kokoş": {
+  "en": "Glam Girl",
+  "az": "Bəzəkli Qız"
+ },
+ "Geçit Kızı": {
+  "en": "Gate Girl",
+  "az": "Keçid Qızı"
+ },
+ "Yıldız Geçidi": {
+  "en": "Star Gate",
+  "az": "Ulduz Keçidi"
+ },
+ "Zehir": {
+  "en": "Poison",
+  "az": "Zəhər"
+ },
+ "Markiz Yelpazesi": {
+  "en": "Marquis's Fan",
+  "az": "Markiz Yelpiyi"
+ },
+ "Peri Kızı": {
+  "en": "Fairy Girl",
+  "az": "Pəri Qızı"
+ },
+ "Asi": {
+  "en": "Rebel",
+  "az": "Asi"
+ },
+ "Ateş Koçu": {
+  "en": "Fire Ram",
+  "az": "Od Qoçu"
+ },
+ "Çiçekli Boğa": {
+  "en": "Flower Bull",
+  "az": "Çiçəkli Buğa"
+ },
+ "İkiz Yıldızlar": {
+  "en": "Twin Stars",
+  "az": "Əkiz Ulduzlar"
+ },
+ "Ay Yengeci": {
+  "en": "Moon Crab",
+  "az": "Ay Xərçəngi"
+ },
+ "Taçlı Aslan": {
+  "en": "Crowned Lion",
+  "az": "Taclı Şir"
+ },
+ "Başak Perisi": {
+  "en": "Virgo Fairy",
+  "az": "Sünbül Pərisi"
+ },
+ "Kalp Terazisi": {
+  "en": "Scales of the Heart",
+  "az": "Ürək Tərəzisi"
+ },
+ "Mücevher Akrep": {
+  "en": "Jeweled Scorpion",
+  "az": "Cəvahir Əqrəb"
+ },
+ "Yıldızlı Yay": {
+  "en": "Starry Bow",
+  "az": "Ulduzlu Kaman"
+ },
+ "Kar Oğlağı": {
+  "en": "Snow Goat",
+  "az": "Qar Oğlağı"
+ },
+ "Bereket Testisi": {
+  "en": "Pitcher of Plenty",
+  "az": "Bərəkət Səhəngi"
+ },
+ "İkiz Balıklar": {
+  "en": "Twin Fish",
+  "az": "Əkiz Balıqlar"
+ },
+ "Kar Küresi": {
+  "en": "Snow Globe",
+  "az": "Qar Kürəsi"
+ },
+ "Aşk Ayıcığı": {
+  "en": "Love Teddy",
+  "az": "Eşq Ayıcığı"
+ },
+ "Mor Buket": {
+  "en": "Purple Bouquet",
+  "az": "Bənövşəyi Buket"
+ },
+ "Bayram Uçurtması": {
+  "en": "Holiday Kite",
+  "az": "Bayram Çərpələngi"
+ },
+ "Çalışkan Arı": {
+  "en": "Busy Bee",
+  "az": "Çalışqan Arı"
+ },
+ "Anneme Çiçek": {
+  "en": "Flowers for Mom",
+  "az": "Anama Çiçək"
+ },
+ "Gençlik Meşalesi": {
+  "en": "Torch of Youth",
+  "az": "Gənclik Məşəli"
+ },
+ "Baba Kupası": {
+  "en": "Dad's Cup",
+  "az": "Ata Kuboku"
+ },
+ "Zafer Çelengi": {
+  "en": "Victory Wreath",
+  "az": "Zəfər Əklili"
+ },
+ "Cumhuriyet Bayrağı": {
+  "en": "Republic Flag",
+  "az": "Cümhuriyyət Bayrağı"
+ },
+ "Öğretmene Elma": {
+  "en": "Apple for the Teacher",
+  "az": "Müəllimə Alma"
+ },
+ "Ramazan Feneri": {
+  "en": "Ramadan Lantern",
+  "az": "Ramazan Fənəri"
+ },
+ "Bayram Şekeri": {
+  "en": "Holiday Candy",
+  "az": "Bayram Konfeti"
+ },
+ "Bayram Lalesi": {
+  "en": "Holiday Tulip",
+  "az": "Bayram Laləsi"
+ },
+ "Regaip Lambası": {
+  "en": "Raghaib Lamp",
+  "az": "Rəğaib Çırağı"
+ },
+ "Miraç Hilali": {
+  "en": "Miraj Crescent",
+  "az": "Merac Hilalı"
+ },
+ "Berat Lambası": {
+  "en": "Baraat Lamp",
+  "az": "Bərat Çırağı"
+ },
+ "Kadir Feneri": {
+  "en": "Qadr Lantern",
+  "az": "Qədr Fənəri"
+ },
+ "Mevlid Gülü": {
+  "en": "Mawlid Rose",
+  "az": "Mövlud Gülü"
+ },
+ "Sulu Balonu": {
+  "en": "Water Balloon",
+  "az": "Su Şarı"
+ },
+ "Phoneix": {
+  "en": "Phoenix",
+  "az": "Simurq"
+ },
+ "Işık Kraliçesi": {
+  "en": "Queen of Light",
+  "az": "İşıq Kraliçası"
+ },
+ "Kozmik Öpücük": {
+  "en": "Cosmic Kiss",
+  "az": "Kosmik Öpüş"
+ },
+ "Deniz Kızı": {
+  "en": "Mermaid",
+  "az": "Su Pərisi"
+ },
+ "Kalp Fişeği": {
+  "en": "Heart Firework",
+  "az": "Ürək Fişəngi"
+ },
+ "Tavşan Kız": {
+  "en": "Bunny Girl",
+  "az": "Dovşan Qız"
+ },
+ "Kalp Kalbe": {
+  "en": "Heart to Heart",
+  "az": "Ürək-Ürəyə"
+ },
+ "Prenses": {
+  "en": "Princess",
+  "az": "Şahzadə Xanım"
+ },
+ "Rock Kraliçesi": {
+  "en": "Queen of Rock",
+  "az": "Rok Kraliçası"
+ },
+ "Aşk Yağmuru": {
+  "en": "Rain of Love",
+  "az": "Eşq Yağışı"
+ },
+ "Duygular+": {
+  "en": "Feelings+",
+  "az": "Duyğular+"
+ },
+ "DJ Ahtapot": {
+  "en": "DJ Octopus",
+  "az": "DJ Səkkizayaq"
+ },
+ "Yakutun Nabzı": {
+  "en": "Ruby Pulse",
+  "az": "Yaqutun Nəbzi"
+ },
+ "Ateş Dalgası": {
+  "en": "Fire Wave",
+  "az": "Od Dalğası"
+ },
+ "Patron Aura": {
+  "en": "Boss Aura",
+  "az": "Patron Aurası"
+ },
+ "Krem": {
+  "en": "Cream",
+  "az": "Krem"
+ },
+ "Dük çerçevesi": {
+  "en": "Duke frame",
+  "az": "Hersoq çərçivəsi"
+ },
+ "Markiz çerçevesi": {
+  "en": "Marquis frame",
+  "az": "Markiz çərçivəsi"
+ },
+ "Kont çerçevesi": {
+  "en": "Count frame",
+  "az": "Qraf çərçivəsi"
+ },
+ "Vikont çerçevesi": {
+  "en": "Viscount frame",
+  "az": "Vikont çərçivəsi"
+ },
+ "Şövalye çerçevesi": {
+  "en": "Knight frame",
+  "az": "Cəngavər çərçivəsi"
+ },
+ "Işıltılı Karşılama": {
+  "en": "Sparkling Welcome",
+  "az": "Parıltılı Qarşılama"
+ },
+ "Bisiklet": {
+  "en": "Bicycle",
+  "az": "Velosiped"
+ },
+ "Yakut Halka": {
+  "en": "Ruby Ring",
+  "az": "Yaqut Halqa"
+ },
+ "AjansSahibi1": {
+  "en": "Agency Owner 1",
+  "az": "Agentlik Sahibi 1"
+ },
+ "AjansSahibi2": {
+  "en": "Agency Owner 2",
+  "az": "Agentlik Sahibi 2"
+ },
+ "Uçan Halı": {
+  "en": "Flying Carpet",
+  "az": "Uçan Xalça"
+ },
+ "Sahne Patlaması": {
+  "en": "Stage Burst",
+  "az": "Səhnə Partlayışı"
+ },
+ "Sunucu": {
+  "en": "Host",
+  "az": "Aparıcı"
+ },
+ "Ses Dalgası": {
+  "en": "Sound Wave",
+  "az": "Səs Dalğası"
+ },
+ "İstanbul Ekspresi": {
+  "en": "Istanbul Express",
+  "az": "İstanbul Ekspresi"
+ },
+ "Yıldız Tozu": {
+  "en": "Stardust",
+  "az": "Ulduz Tozu"
+ },
+ "Kalp Atışı": {
+  "en": "Heartbeat",
+  "az": "Ürək Döyüntüsü"
+ },
+ "Güvenlik Konvoyu": {
+  "en": "Security Convoy",
+  "az": "Mühafizə Korteji"
+ },
+ "Renk Dalgası": {
+  "en": "Color Wave",
+  "az": "Rəng Dalğası"
+ },
+ "Boğaz’ın Sahibi": {
+  "en": "Lord of the Bosphorus",
+  "az": "Boğazın Sahibi"
+ },
+ "Helikopter Operasyonu": {
+  "en": "Helicopter Operation",
+  "az": "Helikopter Əməliyyatı"
+ },
+ "Çita": {
+  "en": "Cheetah",
+  "az": "Hepard"
+ },
+ "Formula Pit": {
+  "en": "Formula Pit Stop",
+  "az": "Formula Pit-stop"
+ },
+ "Fırtına Kartalı": {
+  "en": "Storm Eagle",
+  "az": "Fırtına Qartalı"
+ },
+ "Elektrik": {
+  "en": "Electric",
+  "az": "Elektrik"
+ },
+ "Çift Yörünge": {
+  "en": "Double Orbit",
+  "az": "Cüt Orbit"
+ },
+ "Dalga Avcısı": {
+  "en": "Wave Hunter",
+  "az": "Dalğa Ovçusu"
+ },
+ "Kuzey Işıkları": {
+  "en": "Northern Lights",
+  "az": "Şimal Parıltısı"
+ },
+ "Gece Yarışçısı": {
+  "en": "Night Racer",
+  "az": "Gecə Yarışçısı"
+ },
+ "Alev Çemberi": {
+  "en": "Ring of Flame",
+  "az": "Alov Halqası"
+ },
+ "Mavi Alev": {
+  "en": "Blue Flame",
+  "az": "Mavi Alov"
+ },
+ "Altın Frekans": {
+  "en": "Golden Frequency",
+  "az": "Qızıl Tezlik"
+ },
+ "Ateş Böceği": {
+  "en": "Firefly",
+  "az": "Atəşböcəyi"
+ },
+ "Kırmızı Halı": {
+  "en": "Red Carpet",
+  "az": "Qırmızı Xalça"
+ },
+ "Ekolayzır": {
+  "en": "Equalizer",
+  "az": "Ekvalayzer"
+ },
+ "Gümüş Pençe": {
+  "en": "Silver Claw",
+  "az": "Gümüş Pəncə"
+ },
+ "Gece Yarısı Nabzı": {
+  "en": "Midnight Pulse",
+  "az": "Gecəyarısı Nəbzi"
+ },
+ "Kraliyet Masalı": {
+  "en": "Royal Tale",
+  "az": "Kral Nağılı"
+ },
+ "Prizma Kırılması": {
+  "en": "Prism Refraction",
+  "az": "Prizma Sınması"
+ },
+ "Zümrüt İpek": {
+  "en": "Emerald Silk",
+  "az": "Zümrüd İpək"
+ },
+ "Hilal Rüyası": {
+  "en": "Crescent Dream",
+  "az": "Hilal Yuxusu"
+ },
+ "Yeniçeri": {
+  "en": "Janissary",
+  "az": "Yeniçəri"
+ },
+ "Altın Sis": {
+  "en": "Golden Mist",
+  "az": "Qızıl Duman"
+ },
+ "Çılgın Tırcı": {
+  "en": "Crazy Trucker",
+  "az": "Dəli Tır Sürücüsü"
+ },
+ "Kozmik Yörünge": {
+  "en": "Cosmic Orbit",
+  "az": "Kosmik Orbit"
+ },
+ "Porche": {
+  "en": "Porsche",
+  "az": "Porsche"
+ },
+ "Lav Akıntısı": {
+  "en": "Lava Flow",
+  "az": "Lava Axını"
+ },
+ "Buzul Işıltısı": {
+  "en": "Glacier Glow",
+  "az": "Buzlaq Parıltısı"
+ },
+ "Aslanların Efendisi": {
+  "en": "Master of Lions",
+  "az": "Şirlərin Ağası"
+ },
+ "Siber Devre": {
+  "en": "Cyber Circuit",
+  "az": "Kiber Dövrə"
+ },
+ "Atlı Kadın": {
+  "en": "Horsewoman",
+  "az": "Atlı Qadın"
+ },
+ "Atlı Erkek": {
+  "en": "Horseman",
+  "az": "Atlı Kişi"
+ },
+ "Galaksi Girdabı": {
+  "en": "Galaxy Vortex",
+  "az": "Qalaktika Burulğanı"
+ },
+ "Ejder Nefesi": {
+  "en": "Dragon's Breath",
+  "az": "Əjdaha Nəfəsi"
+ },
+ "Okyanus Köpüğü": {
+  "en": "Ocean Foam",
+  "az": "Okean Köpüyü"
+ },
+ "İsimli Hüküm Mührü": {
+  "en": "Named Seal of Rule",
+  "az": "Adlı Hökm Möhürü"
+ },
+ "Hüküm Mührü": {
+  "en": "Seal of Rule",
+  "az": "Hökm Möhürü"
+ },
+ "Yakut Kalpler": {
+  "en": "Ruby Hearts",
+  "az": "Yaqut Ürəklər"
+ },
+ "Spektrum": {
+  "en": "Spectrum",
+  "az": "Spektr"
+ },
+ "Mor Şimşek": {
+  "en": "Purple Lightning",
+  "az": "Bənövşəyi Şimşək"
+ },
+ "Kutup Perdesi": {
+  "en": "Polar Curtain",
+  "az": "Qütb Pərdəsi"
+ },
+ "Elmas Işıltısı": {
+  "en": "Diamond Sparkle",
+  "az": "Almaz Parıltısı"
+ },
+ "Güneş Tacı": {
+  "en": "Solar Crown",
+  "az": "Günəş Tacı"
+ },
+ "Kelebek Dansı": {
+  "en": "Butterfly Dance",
+  "az": "Kəpənək Rəqsi"
+ },
+ "Gümüş Duman": {
+  "en": "Silver Smoke",
+  "az": "Gümüş Tüstü"
+ },
+ "Plazma Çekirdeği": {
+  "en": "Plasma Core",
+  "az": "Plazma Nüvəsi"
+ },
+ "Şafak Pembesi": {
+  "en": "Dawn Pink",
+  "az": "Şəfəq Çəhrayısı"
+ },
+ "Yıldız Kapısı": {
+  "en": "Stargate",
+  "az": "Ulduz Qapısı"
+ },
+ "Asit Yeşili": {
+  "en": "Acid Green",
+  "az": "Turşu Yaşılı"
+ },
+ "Kadife Gece": {
+  "en": "Velvet Night",
+  "az": "Məxmər Gecə"
+ },
+ "Yakut Hükümdarı": {
+  "en": "Ruby Ruler",
+  "az": "Yaqut Hökmdarı"
+ },
+ "Holografik Rüya": {
+  "en": "Holographic Dream",
+  "az": "Holoqrafik Yuxu"
+ },
+ "Turkuaz Çini": {
+  "en": "Turquoise Tile",
+  "az": "Firuzəyi Kaşı"
+ },
+ "Nazar Işığı": {
+  "en": "Evil Eye Light",
+  "az": "Göz Muncuğu İşığı"
+ },
+ "Sonsuz Döngü": {
+  "en": "Infinite Loop",
+  "az": "Sonsuz Dövrə"
+ },
+ "Çarklar": {
+  "en": "Gears",
+  "az": "Çarxlar"
+ },
+ "Şövalye Yemini": {
+  "en": "Knight's Oath",
+  "az": "Cəngavər Andı"
+ },
+ "Efesin Mirası": {
+  "en": "Legacy of Ephesus",
+  "az": "Efesin Mirası"
+ },
+ "Vikont Defnesi": {
+  "en": "Viscount's Laurel",
+  "az": "Vikont Dəfnəsi"
+ },
+ "Kont Kanadı": {
+  "en": "Count's Wing",
+  "az": "Qraf Qanadı"
+ },
+ "Sıcak Çay": {
+  "en": "Hot Tea",
+  "az": "İsti Çay"
+ },
+ "Markiz Gülü": {
+  "en": "Marquis's Rose",
+  "az": "Markiz Gülü"
+ },
+ "Dük Görkemi": {
+  "en": "Duke's Splendor",
+  "az": "Hersoq Əzəməti"
+ },
+ "Kara Şövalye": {
+  "en": "Black Knight",
+  "az": "Qara Cəngavər"
+ },
+ "Kahvenin Hatırı": {
+  "en": "For the Love of Coffee",
+  "az": "Qəhvənin Xətri"
+ },
+ "AlaGeyik": {
+  "en": "Fallow Deer",
+  "az": "Ala Maral"
+ },
+ "Zeytin Tacı": {
+  "en": "Olive Crown",
+  "az": "Zeytun Tacı"
+ },
+ "Deniz Atı": {
+  "en": "Seahorse",
+  "az": "Dəniz Atı"
+ },
+ "Sakura Kalbi": {
+  "en": "Sakura Heart",
+  "az": "Sakura Ürəyi"
+ },
+ "İnci Fısıltısı": {
+  "en": "Pearl Whisper",
+  "az": "İnci Pıçıltısı"
+ },
+ "Gül Tacı": {
+  "en": "Rose Crown",
+  "az": "Gül Tacı"
+ },
+ "Kelebek Aşkı": {
+  "en": "Butterfly Love",
+  "az": "Kəpənək Eşqi"
+ },
+ "Yakut Buluşması": {
+  "en": "Ruby Rendezvous",
+  "az": "Yaqut Görüşü"
+ },
+ "Aşkın Kanatları": {
+  "en": "Wings of Love",
+  "az": "Eşqin Qanadları"
+ },
+ "Kristal Bahçe": {
+  "en": "Crystal Garden",
+  "az": "Kristal Bağ"
+ },
+ "Ayışığı Aşkı": {
+  "en": "Moonlight Love",
+  "az": "Ay İşığı Eşqi"
+ },
+ "Ebedi İhtişam": {
+  "en": "Eternal Splendor",
+  "az": "Əbədi Ehtişam"
+ },
+ "İnci Dalgası": {
+  "en": "Pearl Wave",
+  "az": "İnci Dalğası"
+ },
+ "Mercan Tacı": {
+  "en": "Coral Crown",
+  "az": "Mərcan Tacı"
+ },
+ "Safir Akıntı": {
+  "en": "Sapphire Current",
+  "az": "Sapfir Axını"
+ },
+ "Deniz Yıldızı": {
+  "en": "Starfish",
+  "az": "Dəniz Ulduzu"
+ },
+ "Sedef Rüyası": {
+  "en": "Mother-of-Pearl Dream",
+  "az": "Sədəf Yuxusu"
+ },
+ "Yunus Dansı": {
+  "en": "Dolphin Dance",
+  "az": "Delfin Rəqsi"
+ },
+ "Denizatı Zarafeti": {
+  "en": "Seahorse Grace",
+  "az": "Dəniz Atı Zərifliyi"
+ },
+ "Okyanus Kanatları": {
+  "en": "Ocean Wings",
+  "az": "Okean Qanadları"
+ },
+ "Atlantis Hazinesi": {
+  "en": "Treasure of Atlantis",
+  "az": "Atlantida Xəzinəsi"
+ },
+ "Okyanus Hükümdarı": {
+  "en": "Ocean Ruler",
+  "az": "Okean Hökmdarı"
+ },
+ "Yakut Tahtı": {
+  "en": "Ruby Throne",
+  "az": "Yaqut Taxt"
+ },
+ "Altın Sancak": {
+  "en": "Golden Banner",
+  "az": "Qızıl Sancaq"
+ },
+ "Aslan Hükmü": {
+  "en": "Lion's Rule",
+  "az": "Şir Hökmü"
+ },
+ "Kartal Kudreti": {
+  "en": "Eagle's Might",
+  "az": "Qartal Qüdrəti"
+ },
+ "Platin Muhafız": {
+  "en": "Platinum Guardian",
+  "az": "Platin Mühafiz"
+ },
+ "Kara Kraliyet Kanatları": {
+  "en": "Black Royal Wings",
+  "az": "Qara Kral Qanadları"
+ },
+ "Ebedi Saltanat": {
+  "en": "Eternal Reign",
+  "az": "Əbədi Səltənət"
+ },
+ "Mutlak İhtişam": {
+  "en": "Absolute Splendor",
+  "az": "Mütləq Ehtişam"
+ },
+ "Baykuş": {
+  "en": "Owl",
+  "az": "Bayquş"
+ },
+ "Pembe Çiçekler": {
+  "en": "Pink Flowers",
+  "az": "Çəhrayı Çiçəklər"
+ },
+ "Gök Börü": {
+  "en": "Sky Wolf",
+  "az": "Göy Börü"
+ },
+ "İmparator Alevi": {
+  "en": "Emperor's Flame",
+  "az": "İmperator Alovu"
+ },
+ "Mai Aslan": {
+  "en": "Blue Lion",
+  "az": "Mavi Şir"
+ },
+ "Lotus Çiçeği": {
+  "en": "Lotus Flower",
+  "az": "Lotus Çiçəyi"
+ },
+ "Zümrüt Ejder": {
+  "en": "Emerald Dragon",
+  "az": "Zümrüd Əjdaha"
+ },
+ "Safir Kanatlar": {
+  "en": "Sapphire Wings",
+  "az": "Sapfir Qanadlar"
+ },
+ "Galata Gecesi": {
+  "en": "Galata Night",
+  "az": "Qalata Gecəsi"
+ },
+ "Anadolu Gelini": {
+  "en": "Anatolian Bride",
+  "az": "Anadolu Gəlini"
+ },
+ "Mardin Güneşi": {
+  "en": "Mardin Sun",
+  "az": "Mardin Günəşi"
+ },
+ "Kapadokya Masalı": {
+  "en": "Cappadocia Tale",
+  "az": "Kapadokiya Nağılı"
+ },
+ "İznik Hazinesi": {
+  "en": "Iznik Treasure",
+  "az": "İznik Xəzinəsi"
+ },
+ "Selçuklu Kartalı": {
+  "en": "Seljuk Eagle",
+  "az": "Səlcuqlu Qartalı"
+ },
+ "Van İncisi": {
+  "en": "Pearl of Van",
+  "az": "Van İncisi"
+ },
+ "Minotor": {
+  "en": "Minotaur",
+  "az": "Minotavr"
+ },
+ "Hidra": {
+  "en": "Hydra",
+  "az": "Hidra"
+ },
+ "Kerberos": {
+  "en": "Cerberus",
+  "az": "Serber"
+ },
+ "Şahmeran": {
+  "en": "Shahmaran",
+  "az": "Şahmaran"
+ },
+ "Grifon": {
+  "en": "Griffin",
+  "az": "Qrifon"
+ },
+ "Medusa": {
+  "en": "Medusa",
+  "az": "Meduza"
+ },
+ "Pegasus": {
+  "en": "Pegasus",
+  "az": "Peqas"
+ },
+ "Alev Kuşu": {
+  "en": "Flame Bird",
+  "az": "Alov Quşu"
+ },
+ "Hüküm Kartalı": {
+  "en": "Eagle of Rule",
+  "az": "Hökm Qartalı"
+ },
+ "Zümrüt Hüküm": {
+  "en": "Emerald Rule",
+  "az": "Zümrüd Hökm"
+ },
+ "Ay Işığında": {
+  "en": "In the Moonlight",
+  "az": "Ay İşığında"
+ },
+ "Özelid": {
+  "en": "Special ID",
+  "az": "Xüsusi ID"
+ },
+ "Çürük Domates": {
+  "en": "Rotten Tomato",
+  "az": "Çürük Pomidor"
+ },
+ "Yılbaşı Balonu": {
+  "en": "New Year Bubble",
+  "az": "Yeni İl Köpüyü"
+ },
+ "Yılbaşı Çerçevesi": {
+  "en": "New Year Frame",
+  "az": "Yeni İl Çərçivəsi"
+ },
+ "Sevgililer Çerçevesi": {
+  "en": "Valentine's Frame",
+  "az": "Sevgililər Çərçivəsi"
+ },
+ "Kadınlar Günü Çerçevesi": {
+  "en": "Women's Day Frame",
+  "az": "Qadınlar Günü Çərçivəsi"
+ },
+ "Çanakkale Çerçevesi": {
+  "en": "Çanakkale Frame",
+  "az": "Çanaqqala Çərçivəsi"
+ },
+ "23 Nisan Çerçevesi": {
+  "en": "April 23 Frame",
+  "az": "23 Aprel Çərçivəsi"
+ },
+ "1 Mayıs Çerçevesi": {
+  "en": "May 1 Frame",
+  "az": "1 May Çərçivəsi"
+ },
+ "Anneler Günü Çerçevesi": {
+  "en": "Mother's Day Frame",
+  "az": "Analar Günü Çərçivəsi"
+ },
+ "19 Mayıs Çerçevesi": {
+  "en": "May 19 Frame",
+  "az": "19 May Çərçivəsi"
+ },
+ "Babalar Günü Çerçevesi": {
+  "en": "Father's Day Frame",
+  "az": "Atalar Günü Çərçivəsi"
+ },
+ "15 Temmuz Çerçevesi": {
+  "en": "July 15 Frame",
+  "az": "15 İyul Çərçivəsi"
+ },
+ "Zafer Bayramı Çerçevesi": {
+  "en": "Victory Day Frame",
+  "az": "Zəfər Bayramı Çərçivəsi"
+ },
+ "Cumhuriyet Çerçevesi": {
+  "en": "Republic Frame",
+  "az": "Cümhuriyyət Çərçivəsi"
+ },
+ "10 Kasım Çerçevesi": {
+  "en": "November 10 Frame",
+  "az": "10 Noyabr Çərçivəsi"
+ },
+ "Ramazan Çerçevesi": {
+  "en": "Ramadan Frame",
+  "az": "Ramazan Çərçivəsi"
+ },
+ "Kurban Bayramı Çerçevesi": {
+  "en": "Eid al-Adha Frame",
+  "az": "Qurban Bayramı Çərçivəsi"
+ },
+ "Regaip Kandili Çerçevesi": {
+  "en": "Laylat al-Raghaib Frame",
+  "az": "Rəğaib Gecəsi Çərçivəsi"
+ },
+ "Miraç Kandili Çerçevesi": {
+  "en": "Laylat al-Miraj Frame",
+  "az": "Merac Gecəsi Çərçivəsi"
+ },
+ "Berat Kandili Çerçevesi": {
+  "en": "Laylat al-Baraat Frame",
+  "az": "Bərat Gecəsi Çərçivəsi"
+ },
+ "Kadir Gecesi Çerçevesi": {
+  "en": "Laylat al-Qadr Frame",
+  "az": "Qədr Gecəsi Çərçivəsi"
+ },
+ "Mevlid Kandili Çerçevesi": {
+  "en": "Mawlid Frame",
+  "az": "Mövlud Gecəsi Çərçivəsi"
+ },
+ "Öğretmenler Çerçevesi": {
+  "en": "Teachers' Frame",
+  "az": "Müəllimlər Çərçivəsi"
+ },
+ "Şeker Bayramı Çerçevesi": {
+  "en": "Eid al-Fitr Frame",
+  "az": "Ramazan Bayramı Çərçivəsi"
+ },
+ "Zirvedeki Ajanslar": {
+  "en": "Top Agencies",
+  "az": "Zirvədəki Agentliklər"
+ },
+ "Haftanın en çok desteklenen yayıncıları": {
+  "en": "The week's most supported hosts",
+  "az": "Həftənin ən çox dəstəklənən yayımçıları"
+ },
+ "Cömertliğin zirvesindekiler": {
+  "en": "The most generous of all",
+  "az": "Səxavətin zirvəsindəkilər"
+ },
+ "Yayıncılarının kazandığı elmasla": {
+  "en": "By the diamonds their hosts earned",
+  "az": "Yayımçılarının qazandığı almazlarla"
+ },
+ "Kendi ajansını kur": {
+  "en": "Start your own agency",
+  "az": "Öz agentliyini qur"
+ },
+ "Çok Yakında": {
+  "en": "Coming Soon",
+  "az": "Tezliklə"
+ },
+ "Hoş Geldin": {
+  "en": "Welcome",
+  "az": "Xoş Gəldin"
+ },
+ "Başlangıca kalan": {
+  "en": "Starts in",
+  "az": "Başlanğıca qalan"
+ },
+ "VIP 1 Girişi": {
+  "en": "VIP 1 Entrance",
+  "az": "VIP 1 Girişi"
+ },
+ "VIP 1 Çerçevesi": {
+  "en": "VIP 1 Frame",
+  "az": "VIP 1 Çərçivəsi"
+ },
+ "VIP 1 Balonu": {
+  "en": "VIP 1 Bubble",
+  "az": "VIP 1 Köpüyü"
+ },
+ "VIP 2 Girişi": {
+  "en": "VIP 2 Entrance",
+  "az": "VIP 2 Girişi"
+ },
+ "VIP 2 Çerçevesi": {
+  "en": "VIP 2 Frame",
+  "az": "VIP 2 Çərçivəsi"
+ },
+ "VIP 2 Balonu": {
+  "en": "VIP 2 Bubble",
+  "az": "VIP 2 Köpüyü"
+ },
+ "VIP 3 Girişi": {
+  "en": "VIP 3 Entrance",
+  "az": "VIP 3 Girişi"
+ },
+ "VIP 3 Çerçevesi": {
+  "en": "VIP 3 Frame",
+  "az": "VIP 3 Çərçivəsi"
+ },
+ "VIP 3 Balonu": {
+  "en": "VIP 3 Bubble",
+  "az": "VIP 3 Köpüyü"
+ },
+ "VIP 4 Girişi": {
+  "en": "VIP 4 Entrance",
+  "az": "VIP 4 Girişi"
+ },
+ "VIP 4 Çerçevesi": {
+  "en": "VIP 4 Frame",
+  "az": "VIP 4 Çərçivəsi"
+ },
+ "VIP 4 Balonu": {
+  "en": "VIP 4 Bubble",
+  "az": "VIP 4 Köpüyü"
+ },
+ "VIP 5 Girişi": {
+  "en": "VIP 5 Entrance",
+  "az": "VIP 5 Girişi"
+ },
+ "VIP 5 Çerçevesi": {
+  "en": "VIP 5 Frame",
+  "az": "VIP 5 Çərçivəsi"
+ },
+ "VIP 5 Balonu": {
+  "en": "VIP 5 Bubble",
+  "az": "VIP 5 Köpüyü"
+ },
+ "VIP 6 Girişi": {
+  "en": "VIP 6 Entrance",
+  "az": "VIP 6 Girişi"
+ },
+ "VIP 6 Çerçevesi": {
+  "en": "VIP 6 Frame",
+  "az": "VIP 6 Çərçivəsi"
+ },
+ "VIP 6 Balonu": {
+  "en": "VIP 6 Bubble",
+  "az": "VIP 6 Köpüyü"
+ },
+ "VIP 7 Girişi": {
+  "en": "VIP 7 Entrance",
+  "az": "VIP 7 Girişi"
+ },
+ "VIP 7 Çerçevesi": {
+  "en": "VIP 7 Frame",
+  "az": "VIP 7 Çərçivəsi"
+ },
+ "VIP 7 Balonu": {
+  "en": "VIP 7 Bubble",
+  "az": "VIP 7 Köpüyü"
+ },
+ "VIP 8 Girişi": {
+  "en": "VIP 8 Entrance",
+  "az": "VIP 8 Girişi"
+ },
+ "VIP 8 Çerçevesi": {
+  "en": "VIP 8 Frame",
+  "az": "VIP 8 Çərçivəsi"
+ },
+ "VIP 8 Balonu": {
+  "en": "VIP 8 Bubble",
+  "az": "VIP 8 Köpüyü"
+ },
+ "VIP 9 Girişi": {
+  "en": "VIP 9 Entrance",
+  "az": "VIP 9 Girişi"
+ },
+ "VIP 9 Çerçevesi": {
+  "en": "VIP 9 Frame",
+  "az": "VIP 9 Çərçivəsi"
+ },
+ "VIP 9 Balonu": {
+  "en": "VIP 9 Bubble",
+  "az": "VIP 9 Köpüyü"
+ },
+ "VIP 10 Girişi": {
+  "en": "VIP 10 Entrance",
+  "az": "VIP 10 Girişi"
+ },
+ "VIP 10 Çerçevesi": {
+  "en": "VIP 10 Frame",
+  "az": "VIP 10 Çərçivəsi"
+ },
+ "VIP 10 Balonu": {
+  "en": "VIP 10 Bubble",
+  "az": "VIP 10 Köpüyü"
+ },
+ "Koç Balonu": {
+  "en": "Aries Bubble",
+  "az": "Qoç Köpüyü"
+ },
+ "Koç Çerçevesi": {
+  "en": "Aries Frame",
+  "az": "Qoç Çərçivəsi"
+ },
+ "Koç Burcu": {
+  "en": "Aries",
+  "az": "Qoç Bürcü"
+ },
+ "Boğa Balonu": {
+  "en": "Taurus Bubble",
+  "az": "Buğa Köpüyü"
+ },
+ "Boğa Çerçevesi": {
+  "en": "Taurus Frame",
+  "az": "Buğa Çərçivəsi"
+ },
+ "Boğa Burcu": {
+  "en": "Taurus",
+  "az": "Buğa Bürcü"
+ },
+ "İkizler Balonu": {
+  "en": "Gemini Bubble",
+  "az": "Əkizlər Köpüyü"
+ },
+ "İkizler Çerçevesi": {
+  "en": "Gemini Frame",
+  "az": "Əkizlər Çərçivəsi"
+ },
+ "İkizler Burcu": {
+  "en": "Gemini",
+  "az": "Əkizlər Bürcü"
+ },
+ "Yengeç Balonu": {
+  "en": "Cancer Bubble",
+  "az": "Xərçəng Köpüyü"
+ },
+ "Yengeç Çerçevesi": {
+  "en": "Cancer Frame",
+  "az": "Xərçəng Çərçivəsi"
+ },
+ "Yengeç Burcu": {
+  "en": "Cancer",
+  "az": "Xərçəng Bürcü"
+ },
+ "Aslan Balonu": {
+  "en": "Leo Bubble",
+  "az": "Şir Köpüyü"
+ },
+ "Aslan Çerçevesi": {
+  "en": "Leo Frame",
+  "az": "Şir Çərçivəsi"
+ },
+ "Aslan Burcu": {
+  "en": "Leo",
+  "az": "Şir Bürcü"
+ },
+ "Başak Balonu": {
+  "en": "Virgo Bubble",
+  "az": "Qız Köpüyü"
+ },
+ "Başak Çerçevesi": {
+  "en": "Virgo Frame",
+  "az": "Qız Çərçivəsi"
+ },
+ "Başak Burcu": {
+  "en": "Virgo",
+  "az": "Qız Bürcü"
+ },
+ "Terazi Balonu": {
+  "en": "Libra Bubble",
+  "az": "Tərəzi Köpüyü"
+ },
+ "Terazi Çerçevesi": {
+  "en": "Libra Frame",
+  "az": "Tərəzi Çərçivəsi"
+ },
+ "Terazi Burcu": {
+  "en": "Libra",
+  "az": "Tərəzi Bürcü"
+ },
+ "Akrep Balonu": {
+  "en": "Scorpio Bubble",
+  "az": "Əqrəb Köpüyü"
+ },
+ "Akrep Çerçevesi": {
+  "en": "Scorpio Frame",
+  "az": "Əqrəb Çərçivəsi"
+ },
+ "Akrep Burcu": {
+  "en": "Scorpio",
+  "az": "Əqrəb Bürcü"
+ },
+ "Yay Balonu": {
+  "en": "Sagittarius Bubble",
+  "az": "Oxatan Köpüyü"
+ },
+ "Yay Çerçevesi": {
+  "en": "Sagittarius Frame",
+  "az": "Oxatan Çərçivəsi"
+ },
+ "Yay Burcu": {
+  "en": "Sagittarius",
+  "az": "Oxatan Bürcü"
+ },
+ "Oğlak Balonu": {
+  "en": "Capricorn Bubble",
+  "az": "Oğlaq Köpüyü"
+ },
+ "Oğlak Çerçevesi": {
+  "en": "Capricorn Frame",
+  "az": "Oğlaq Çərçivəsi"
+ },
+ "Oğlak Burcu": {
+  "en": "Capricorn",
+  "az": "Oğlaq Bürcü"
+ },
+ "Kova Balonu": {
+  "en": "Aquarius Bubble",
+  "az": "Dolça Köpüyü"
+ },
+ "Kova Çerçevesi": {
+  "en": "Aquarius Frame",
+  "az": "Dolça Çərçivəsi"
+ },
+ "Kova Burcu": {
+  "en": "Aquarius",
+  "az": "Dolça Bürcü"
+ },
+ "Balık Balonu": {
+  "en": "Pisces Bubble",
+  "az": "Balıqlar Köpüyü"
+ },
+ "Balık Çerçevesi": {
+  "en": "Pisces Frame",
+  "az": "Balıqlar Çərçivəsi"
+ },
+ "Balık Burcu": {
+  "en": "Pisces",
+  "az": "Balıqlar Bürcü"
+ },
+ "13 Aralık 2026 | Güncelleme Notları": {
+  "en": "13 December 2026 | Update Notes",
+  "az": "13 dekabr 2026 | Yenilənmə Qeydləri"
+ },
+ "💜 Similar Club Seninle Güzelleşiyor!\n\n13 Aralık 2026 | Güncelleme Notları\n\nDaha keyifli bir Similar Club deneyimi için yeniliklerimiz devam ediyor!\n\n🎙️ Sesli Sohbet: Mikrofon hareketleri, konuşmacı koltukları ve odadan ayrılan kullanıcılar artık daha doğru ve anlık görüntüleniyor.\n\n✨ Oda Deneyimi: Kontrol düğmeleri ve odadan ayrılma ekranı sadeleştirildi.\n\n💬 Yeni Dostluklar: Oda sohbetinde kullanıcı adına dokunarak profil kartına ulaşabilirsin.\n\n🎁 Davet Ödülleri: Arkadaşlarını davet ederek kazandığın jetonlarla artık hediye gönderebilirsin.\n\n🪙 Anlık Bildirim: Jeton Noktası üzerinden yapılan yüklemelerde artık bildirim alacaksın.\n\n🌙 Görsel Yenilikler: Koyu tema, oda listeleri ve çeşitli ekranlar iyileştirildi.\n\n🚀 Google Play üzerinden uygulamanı güncellemeyi unutma! Görüşlerinle geleceğimizi birlikte şekillendirelim.\n\nİyi ki buradasın! 💜\n\nSevgilerimizle,\nSimilar Club Ekibi": {
+  "en": "💜 Similar Club Is Better with You!\n\n13 December 2026 | Update Notes\n\nWe keep bringing you new things for an even more enjoyable Similar Club!\n\n🎙️ Voice Chat: Mic changes, speaker seats and people leaving the room now show more accurately and instantly.\n\n✨ Rooms: The control buttons and the leave-room screen are simpler.\n\n💬 New Friendships: Tap a name in the room chat to open that person's profile card.\n\n🎁 Invite Rewards: You can now send gifts with the coins you earn by inviting friends.\n\n🪙 Instant Alerts: You now get a notification for top-ups made through a Coin Point.\n\n🌙 A Better Look: The dark theme, room lists and several screens have been improved.\n\n🚀 Don't forget to update the app on Google Play! Let's shape our future together with your feedback.\n\nWe're so glad you're here! 💜\n\nWith love,\nThe Similar Club Team",
+  "az": "💜 Similar Club Səninlə Gözəlləşir!\n\n13 dekabr 2026 | Yenilənmə Qeydləri\n\nDaha zövqlü bir Similar Club üçün yeniliklərimiz davam edir!\n\n🎙️ Səsli Söhbət: Mikrofon dəyişiklikləri, danışan yerləri və otaqdan çıxanlar artıq daha dəqiq və dərhal görünür.\n\n✨ Otaq Təcrübəsi: İdarə düymələri və otaqdan çıxış ekranı sadələşdirildi.\n\n💬 Yeni Dostluqlar: Otaq söhbətində istifadəçinin adına toxunaraq profil kartını aça bilərsən.\n\n🎁 Dəvət Mükafatları: Dostlarını dəvət edərək qazandığın jetonlarla artıq hədiyyə göndərə bilərsən.\n\n🪙 Anında Bildiriş: Jeton Nöqtəsi vasitəsilə edilən yükləmələrdə artıq bildiriş alacaqsan.\n\n🌙 Görünüş Yenilikləri: Tünd tema, otaq siyahıları və müxtəlif ekranlar yaxşılaşdırıldı.\n\n🚀 Tətbiqi Google Play-dən yeniləməyi unutma! Rəylərinlə gələcəyimizi birlikdə quraq.\n\nYaxşı ki buradasan! 💜\n\nSevgilərlə,\nSimilar Club Komandası"
+ },
+ "✨ Similar Club Yenilendi!": {
+  "en": "✨ Similar Club Has a New Look!",
+  "az": "✨ Similar Club Yeniləndi!"
+ },
+ "✨ Similar Club Yenilendi!\nSizlerden gelen geri bildirimlerle uygulamamızı geliştirdik. İşte yenilikler:\n\n🎙️ 30 yeni hareketli ses halkası!\n💙 Erkek kullanıcılarımıza özel mavi tema!\n🪑 Mikrofon senkronizasyon sorunları giderildi.\n💬 Sohbetleri sabitleme, silme ve toplu temizleme özelliği eklendi.\n🛡️ Oda yöneticilerine yeni yönetim kolaylıkları!\n🎁 Hediye Kutusu kategorileri yeniden düzenlendi.\n🏠 Oda ve ajans listelerinde görüntüleme iyileştirildi.\n🌙 Koyu tema ve bildirim düzenlemeleri yapıldı.\n💜 Daha iyi bir Similar Club için çalışmaya devam ediyoruz!\n📲 Yenilikleri keşfetmek için uygulamanızı Google Play'den güncelleyin.\n\nSevgilerimizle,\nSimilar Club Ekibi": {
+  "en": "✨ Similar Club Has a New Look!\nWe improved the app with your feedback. Here's what's new:\n\n🎙️ 30 new animated voice rings!\n💙 A blue theme just for our male users!\n🪑 Mic sync problems are fixed.\n💬 You can now pin, delete and bulk-clear chats.\n🛡️ New management tools for room admins!\n🎁 The Gift Box categories have been rearranged.\n🏠 Room and agency lists look better.\n🌙 Dark theme and notification improvements.\n💜 We keep working for a better Similar Club!\n📲 Update the app on Google Play to discover what's new.\n\nWith love,\nThe Similar Club Team",
+  "az": "✨ Similar Club Yeniləndi!\nSizdən gələn rəylərlə tətbiqimizi inkişaf etdirdik. Yeniliklər:\n\n🎙️ 30 yeni hərəkətli səs halqası!\n💙 Kişi istifadəçilərimizə özəl mavi tema!\n🪑 Mikrofon sinxronlaşma problemləri aradan qaldırıldı.\n💬 Söhbətləri sabitləmə, silmə və toplu təmizləmə əlavə edildi.\n🛡️ Otaq idarəçiləri üçün yeni idarəetmə imkanları!\n🎁 Hədiyyə Qutusunun bölmələri yenidən düzənləndi.\n🏠 Otaq və agentlik siyahılarının görünüşü yaxşılaşdırıldı.\n🌙 Tünd tema və bildirişlər üzrə düzəlişlər edildi.\n💜 Daha yaxşı bir Similar Club üçün çalışmağa davam edirik!\n📲 Yenilikləri kəşf etmək üçün tətbiqi Google Play-dən yeniləyin.\n\nSevgilərlə,\nSimilar Club Komandası"
+ },
+ "15 Aralık 2026 | Güncelleme Notları": {
+  "en": "15 December 2026 | Update Notes",
+  "az": "15 dekabr 2026 | Yenilənmə Qeydləri"
+ },
+ "💜 Similar Club Seninle Güzelleşiyor!\n\n👀 Çarşı: Ses dalgalarını ve çerçeveleri satın almadan önce inceleyebilirsin.\n\n🏆 Büyük kazançlar: Şanslı hediye ve oyunlardaki büyük kazançlar tüm odalarda duyuruluyor.\n\n👑 Taçlı koltuk: 1. koltuk artık herkese açık. Oda sahibi isterse kendisine özel yapabilir.\n\n🖼️ Anlar: Fotoğrafları tam ekran açabilir ve yakınlaştırabilirsin.\n\n💬 Mesajlar: Ekranın artık kararmaz. Geri aldığın fotoğraflar karşı taraftan da silinir.\n\n🏠 Odalar: Oda kartlarında odanın kendi kapak fotoğrafı gösteriliyor.\n\n💳 Coins Bank: WhatsApp'a ulaşmak ve IBAN kopyalamak artık çok daha kolay.\n\n🏢 Ajanslar: Ajans merkezinden yayıncı profillerine doğrudan ulaşabilirsin.\n\n🪪 Profiller: Ajans, aile ve cinsiyet doğrulama bilgileri görüntüleniyor.\n\n🔊 Daha kaliteli sohbet: Ses yankısı giderildi, donma ve kapanmalar azaltıldı.\n\n🚀 Google Play'den güncelle, yenilikleri hemen keşfet!\n\nİyi ki buradasın! 💜\nSimilar Club Ekibi": {
+  "en": "💜 Similar Club Is Better with You!\n\n👀 Store: You can now preview voice waves and frames before you buy them.\n\n🏆 Big wins: Big wins from lucky gifts and games are announced in every room.\n\n👑 Crowned seat: Seat 1 is now open to everyone. The room owner can keep it for themselves if they like.\n\n🖼️ Moments: You can open photos full screen and zoom in.\n\n💬 Messages: Your screen no longer dims. Photos you take back are removed for the other person too.\n\n🏠 Rooms: Room cards now show the room's own cover photo.\n\n💳 Coins Bank: Reaching WhatsApp and copying the IBAN is now much easier.\n\n🏢 Agencies: You can open host profiles right from the agency center.\n\n🪪 Profiles: Agency, family and gender verification details are shown.\n\n🔊 Better sound: Voice echo is gone, with fewer freezes and crashes.\n\n🚀 Update on Google Play and discover what's new right away!\n\nWe're so glad you're here! 💜\nThe Similar Club Team",
+  "az": "💜 Similar Club Səninlə Gözəlləşir!\n\n👀 Mağaza: Səs dalğalarına və çərçivələrə almadan əvvəl baxa bilərsən.\n\n🏆 Böyük qazanclar: Şanslı hədiyyə və oyunlardakı böyük qazanclar bütün otaqlarda elan olunur.\n\n👑 Taclı yer: 1-ci yer artıq hamıya açıqdır. Otaq sahibi istəsə, onu özünə saxlaya bilər.\n\n🖼️ Anlar: Fotoları tam ekranda aça və böyüdə bilərsən.\n\n💬 Mesajlar: Ekranın artıq qaralmır. Geri götürdüyün fotolar qarşı tərəfdən də silinir.\n\n🏠 Otaqlar: Otaq kartlarında otağın öz üz qabığı fotosu göstərilir.\n\n💳 Coins Bank: WhatsApp-a keçmək və IBAN-ı kopyalamaq artıq çox daha asandır.\n\n🏢 Agentliklər: Agentlik mərkəzindən yayımçı profillərinə birbaşa keçə bilərsən.\n\n🪪 Profillər: Agentlik, ailə və cins təsdiqi məlumatları göstərilir.\n\n🔊 Daha keyfiyyətli söhbət: Səs əks-sədası aradan qaldırıldı, donma və bağlanmalar azaldıldı.\n\n🚀 Google Play-dən yenilə, yenilikləri dərhal kəşf et!\n\nYaxşı ki buradasan! 💜\nSimilar Club Komandası"
+ },
+ "16 Aralık 2026 | Güncelleme Notları": {
+  "en": "16 December 2026 | Update Notes",
+  "az": "16 dekabr 2026 | Yenilənmə Qeydləri"
+ },
+ "💜 Similar Club Seninle Güzelleşiyor!\n\n🎁 Mağazadan hediye gönder: Çerçeve, Giriş Efekti ve ses dalgalarını artık arkadaşlarına da hediye edebilirsin.\n\n🖼️ Profilini kişiselleştir: Profiline özel kapak fotoğrafı ekleyebilirsin.\n\n💬 Arkadaşına katıl: Mesajlaştığın kişinin bulunduğu odayı gör, tek dokunuşla yanına git.\n\n🎵 Kesintisiz müzik: Müzik çubuğunu istediğin yere taşı, uygulama arka plandayken de müziğin devam etsin.\n\n🫧 Oda balonu: Uygulamayı arka plana al, küçük oda balonuyla kolayca geri dön.\n\n📨 Kolay davet: Seni ve odanı takip edenleri tek listeden davet et.\n\n👨‍👩‍👧 Aileler: Çevrim içi aile üyelerini gör, aile sıralamalarını keşfet.\n\n🏅 Seviye takibi: Cömertlik ve Yankı rozetlerine dokunarak seviyeni incele.\n\n⚡ Daha iyi deneyim: Profildeki oda kartı düzeltildi, paylaşım ekranı iyileştirildi.\n\n🚀 Google Play'den güncelle, yenilikleri hemen keşfet!\n\nİyi ki buradasın! 💜\nSimilar Club Ekibi": {
+  "en": "💜 Similar Club Is Better with You!\n\n🎁 Send gifts from the store: You can now give frames, entry effects and voice waves to your friends too.\n\n🖼️ Make your profile yours: You can add your own cover photo to your profile.\n\n💬 Join your friend: See which room the person you're chatting with is in, and join them with one tap.\n\n🎵 Nonstop music: Move the music bar wherever you like, and your music keeps playing while the app is in the background.\n\n🫧 Room bubble: Put the app in the background and come back easily with the small room bubble.\n\n📨 Easy invites: Invite the people who follow you and your room from a single list.\n\n👨‍👩‍👧 Families: See family members who are online and explore the family rankings.\n\n🏅 Level tracking: Tap the Generosity and Echo badges to see your level.\n\n⚡ A better experience: The room card on profiles is fixed and the share screen is improved.\n\n🚀 Update on Google Play and discover what's new right away!\n\nWe're so glad you're here! 💜\nThe Similar Club Team",
+  "az": "💜 Similar Club Səninlə Gözəlləşir!\n\n🎁 Mağazadan hədiyyə göndər: Çərçivə, Giriş Effekti və səs dalğalarını artıq dostlarına da hədiyyə edə bilərsən.\n\n🖼️ Profilini fərdiləşdir: Profilinə özəl üz qabığı fotosu əlavə edə bilərsən.\n\n💬 Dostuna qoşul: Yazışdığın şəxsin olduğu otağı gör, bir toxunuşla yanına get.\n\n🎵 Fasiləsiz musiqi: Musiqi zolağını istədiyin yerə çək, tətbiq arxa fonda olanda da musiqin davam etsin.\n\n🫧 Otaq balonu: Tətbiqi arxa fona al, kiçik otaq balonu ilə asanlıqla geri qayıt.\n\n📨 Asan dəvət: Səni və otağını izləyənləri bir siyahıdan dəvət et.\n\n👨‍👩‍👧 Ailələr: Onlayn ailə üzvlərini gör, ailə reytinqlərini kəşf et.\n\n🏅 Səviyyə izləmə: Səxavət və Əks-səda nişanlarına toxunaraq səviyyənə bax.\n\n⚡ Daha yaxşı təcrübə: Profildəki otaq kartı düzəldildi, paylaşım ekranı yaxşılaşdırıldı.\n\n🚀 Google Play-dən yenilə, yenilikləri dərhal kəşf et!\n\nYaxşı ki buradasan! 💜\nSimilar Club Komandası"
+ },
+ "💜 Similar Club daha da güçleniyor!": {
+  "en": "💜 Similar Club is getting even stronger!",
+  "az": "💜 Similar Club daha da güclənir!"
+ },
+ "💜 Similar Club daha da güçleniyor!\n\nSana daha hızlı, akıcı ve keyifli bir deneyim sunmak için sunucularımızı güçlendiriyoruz. ✨\n\nBu gece saat 05.00'te yaklaşık 5 dakikalık kısa bir bakım molası vereceğiz. Bu sırada açık odalar kapanabilir ve uygulamaya geçici olarak erişilemeyebilir.\n\nMerak etme, çok kısa bir aranın ardından yeniden birlikteyiz! 🫶\n\nAnlayışın ve bizimle olduğun için teşekkür ederiz.\n\nSevgiler, Similar Club Ekibi 💜": {
+  "en": "💜 Similar Club is getting even stronger!\n\nWe're upgrading our servers to give you a faster, smoother and more enjoyable experience. ✨\n\nTonight at 05:00 we'll take a short maintenance break of about 5 minutes. During this time, open rooms may close and the app may be temporarily unavailable.\n\nDon't worry, we'll be back together after a very short break! 🫶\n\nThank you for your understanding and for being with us.\n\nWith love, The Similar Club Team 💜",
+  "az": "💜 Similar Club daha da güclənir!\n\nSənə daha sürətli, axıcı və zövqlü bir təcrübə təqdim etmək üçün serverlərimizi gücləndiririk. ✨\n\nBu gecə saat 05:00-da təxminən 5 dəqiqəlik qısa bir texniki fasilə verəcəyik. Bu müddətdə açıq otaqlar bağlana və tətbiqə müvəqqəti olaraq giriş mümkün olmaya bilər.\n\nNarahat olma, çox qısa bir fasilədən sonra yenidən birlikdəyik! 🫶\n\nAnlayışın və bizimlə olduğun üçün təşəkkür edirik.\n\nSevgilərlə, Similar Club Komandası 💜"
+ },
+ "🎉 Similar Club’da Büyük Yenilik!": {
+  "en": "🎉 Big News at Similar Club!",
+  "az": "🎉 Similar Club-da Böyük Yenilik!"
+ },
+ "Artık kredi kartı ile kolayca coin satın alabilirsiniz! 💳✨\nSizlerden ricamız, bu güzel gelişmeyi tüm yayıncı ve kullanıcı arkadaşlarınızla paylaşarak onları da bilgilendirmenizdir.\n\nCoin satın almak için:\n1. https://similarclub.online/magaza/ adresine giriş yapın.\n2. Kullanıcı ID’nizi girin.\n3. Uygulamadaki SimilarClub Sistem hesabından gelen doğrulama koduyla giriş yapın.\n4. İstediğiniz coins paketini seçin.\n5. Kredi kartı bilgilerinizi girerek ödemenizi tamamlayın.\n\n🚀 Artık coin satın almak çok daha kolay! Bu yeniliği herkesle paylaşmayı unutmayın. ❤️": {
+  "en": "You can now easily buy coins by credit card! 💳✨\nPlease share this great news with all your host and user friends so they know about it too.\n\nTo buy coins:\n1. Go to https://similarclub.online/magaza/\n2. Enter your user ID.\n3. Sign in with the verification code sent by the SimilarClub Sistem account in the app.\n4. Choose the coin pack you want.\n5. Enter your credit card details and complete your payment.\n\n🚀 Buying coins is now much easier! Don't forget to share this news with everyone. ❤️",
+  "az": "Artıq kredit kartı ilə asanlıqla jeton ala bilərsiniz! 💳✨\nSizdən xahişimiz budur ki, bu gözəl yeniliyi bütün yayımçı və istifadəçi dostlarınızla paylaşaraq onları da məlumatlandırasınız.\n\nJeton almaq üçün:\n1. https://similarclub.online/magaza/ ünvanına daxil olun.\n2. İstifadəçi ID-nizi yazın.\n3. Tətbiqdəki SimilarClub Sistem hesabından gələn təsdiq kodu ilə daxil olun.\n4. İstədiyiniz jeton paketini seçin.\n5. Kredit kartı məlumatlarınızı daxil edərək ödənişi tamamlayın.\n\n🚀 Artıq jeton almaq çox daha asandır! Bu yeniliyi hamı ilə paylaşmağı unutmayın. ❤️"
+ },
+ "Afalladım": {
+  "en": "Stunned",
+  "az": "Çaşıb qaldım"
+ },
+ "Afiyet Olsun": {
+  "en": "Enjoy your meal",
+  "az": "Nuş olsun"
+ },
+ "Ajans Başvurusu": {
+  "en": "Agency application",
+  "az": "Agentlik müraciəti"
+ },
+ "Alev": {
+  "en": "Flame",
+  "az": "Alov"
+ },
+ "Alev alev": {
+  "en": "Blazing",
+  "az": "Alov-alov"
+ },
+ "Alevli Elmas": {
+  "en": "Flaming diamond",
+  "az": "Alovlu almaz"
+ },
+ "Alkış": {
+  "en": "Applause",
+  "az": "Alqış"
+ },
+ "Alkış Yağmuru": {
+  "en": "Round of applause",
+  "az": "Alqış yağışı"
+ },
+ "Altın Alkış": {
+  "en": "Golden applause",
+  "az": "Qızıl alqış"
+ },
+ "Altın Mikrofon": {
+  "en": "Golden mic",
+  "az": "Qızıl mikrofon"
+ },
+ "Altın Yıldız": {
+  "en": "Gold Star",
+  "az": "Qızıl Ulduz"
+ },
+ "Amigo Civciv": {
+  "en": "Cheerleader chick",
+  "az": "Azarkeş cücə"
+ },
+ "Animasyonlu": {
+  "en": "Animated",
+  "az": "Animasiyalı"
+ },
+ "Anka": {
+  "en": "Phoenix",
+  "az": "Simurq"
+ },
+ "Ankara Misketi": {
+  "en": "Ankara misket",
+  "az": "Ankara misketi"
+ },
+ "Arı": {
+  "en": "Bee",
+  "az": "Arı"
+ },
+ "Asa": {
+  "en": "Scepter",
+  "az": "Əsa"
+ },
+ "Asistan": {
+  "en": "Assistant",
+  "az": "Assistent"
+ },
+ "Aslan": {
+  "en": "Lion",
+  "az": "Şir"
+ },
+ "Aurora": {
+  "en": "Aurora",
+  "az": "Avrora"
+ },
+ "Ağlama": {
+  "en": "Crying",
+  "az": "Ağlama"
+ },
+ "Ağzım sulandı": {
+  "en": "Mouth-watering",
+  "az": "Ağzım sulandı"
+ },
+ "Aşık": {
+  "en": "In love",
+  "az": "Aşiq"
+ },
+ "Barışalım mı": {
+  "en": "Shall we make up",
+  "az": "Barışaqmı"
+ },
+ "Baş üstüne": {
+  "en": "Yes, chief",
+  "az": "Baş üstə"
+ },
+ "Başım döndü": {
+  "en": "Dizzy",
+  "az": "Başım gicəlləndi"
+ },
+ "Beynim Yandı": {
+  "en": "Mind blown",
+  "az": "Beynim yandı"
+ },
+ "Beynim yandı": {
+  "en": "Mind blown",
+  "az": "Beynim yandı"
+ },
+ "Beğendim": {
+  "en": "Like",
+  "az": "Bəyəndim"
+ },
+ "Beğenmeme": {
+  "en": "Thumbs down",
+  "az": "Bəyənməmə"
+ },
+ "Bir Çayımı İç": {
+  "en": "Have tea with me",
+  "az": "Bir çayımı iç"
+ },
+ "Birinci": {
+  "en": "First",
+  "az": "Birinci"
+ },
+ "Buhar Oldum": {
+  "en": "Steaming mad",
+  "az": "Hirsdən partladım"
+ },
+ "Buz Kristali": {
+  "en": "Ice crystal",
+  "az": "Buz kristalı"
+ },
+ "Civciv Shuffle": {
+  "en": "Chick shuffle",
+  "az": "Cücə shuffle"
+ },
+ "Coşku": {
+  "en": "Excitement",
+  "az": "Coşqu"
+ },
+ "DJ": {
+  "en": "DJ",
+  "az": "DJ"
+ },
+ "Dans": {
+  "en": "Dance",
+  "az": "Rəqs"
+ },
+ "Dansçı Ayıcık": {
+  "en": "Dancing teddy",
+  "az": "Rəqqas ayıcıq"
+ },
+ "Davul": {
+  "en": "Drum",
+  "az": "Nağara"
+ },
+ "Defne Tacı": {
+  "en": "Laurel Crown",
+  "az": "Dəfnə Tacı"
+ },
+ "Deli dolu": {
+  "en": "Goofy",
+  "az": "Dəlidolu"
+ },
+ "Derin Mavi": {
+  "en": "Deep blue",
+  "az": "Tünd mavi"
+ },
+ "Dinliyorum": {
+  "en": "Listening",
+  "az": "Dinləyirəm"
+ },
+ "Dinozor": {
+  "en": "Dinosaur",
+  "az": "Dinozavr"
+ },
+ "Disco Kedi": {
+  "en": "Disco cat",
+  "az": "Disko pişik"
+ },
+ "Disco Penguen": {
+  "en": "Disco penguin",
+  "az": "Disko pinqvin"
+ },
+ "Disko": {
+  "en": "Disco",
+  "az": "Disko"
+ },
+ "Disko Topu": {
+  "en": "Disco ball",
+  "az": "Disko topu"
+ },
+ "Disko topu": {
+  "en": "Disco ball",
+  "az": "Disko topu"
+ },
+ "Dondum": {
+  "en": "Freezing",
+  "az": "Dondum"
+ },
+ "Doğum Günü": {
+  "en": "Birthday",
+  "az": "Ad günü"
+ },
+ "Dudak izi": {
+  "en": "Lip mark",
+  "az": "Dodaq izi"
+ },
+ "Duygulandım": {
+  "en": "Touched",
+  "az": "Duyğulandım"
+ },
+ "Duygular": {
+  "en": "Emotions",
+  "az": "Duyğular"
+ },
+ "Duymadım": {
+  "en": "Didn't hear that",
+  "az": "Eşitmədim"
+ },
+ "Dönen Kalpler": {
+  "en": "Spinning hearts",
+  "az": "Fırlanan ürəklər"
+ },
+ "Düşünüyorum": {
+  "en": "Thinking",
+  "az": "Düşünürəm"
+ },
+ "Efsanevi Tek Boynuz": {
+  "en": "Legendary unicorn",
+  "az": "Əfsanəvi təkbuynuz"
+ },
+ "Ejderha": {
+  "en": "Dragon",
+  "az": "Əjdaha"
+ },
+ "Eller havaya": {
+  "en": "Hands up",
+  "az": "Əllər yuxarı"
+ },
+ "Elmas": {
+  "en": "Diamonds",
+  "az": "Almaz"
+ },
+ "En Çok Hediye Alanlar": {
+  "en": "Top gift receivers",
+  "az": "Ən çox hədiyyə alanlar"
+ },
+ "En Çok Hediye Gönderenler": {
+  "en": "Top gift senders",
+  "az": "Ən çox hədiyyə göndərənlər"
+ },
+ "Eridim": {
+  "en": "I melted",
+  "az": "Əridim"
+ },
+ "Eriyorum": {
+  "en": "I'm melting",
+  "az": "Əriyirəm"
+ },
+ "Esniyorum": {
+  "en": "Yawning",
+  "az": "Əsnəyirəm"
+ },
+ "Galaksi": {
+  "en": "Galaxy",
+  "az": "Qalaktika"
+ },
+ "Gezegen": {
+  "en": "Planet",
+  "az": "Planet"
+ },
+ "Geçmiş Olsun": {
+  "en": "Get well soon",
+  "az": "Keçmiş olsun"
+ },
+ "Gitar": {
+  "en": "Guitar",
+  "az": "Gitara"
+ },
+ "Görkem": {
+  "en": "Splendor",
+  "az": "Əzəmət"
+ },
+ "Göz Devirme": {
+  "en": "Eye roll",
+  "az": "Göz devirmə"
+ },
+ "Göz kırp": {
+  "en": "Wink",
+  "az": "Göz vur"
+ },
+ "Göz ucuyla": {
+  "en": "Side eye",
+  "az": "Gözucu"
+ },
+ "Gülmekten öldüm": {
+  "en": "Dying laughing",
+  "az": "Gülməkdən öldüm"
+ },
+ "Gülümseme": {
+  "en": "Smile",
+  "az": "Gülümsəmə"
+ },
+ "Haki": {
+  "en": "Khaki",
+  "az": "Xaki"
+ },
+ "Halay": {
+  "en": "Halay",
+  "az": "Halay"
+ },
+ "Halay Çek (eşli)": {
+  "en": "Dance halay (duo)",
+  "az": "Halay çək (cüt)"
+ },
+ "Hamle": {
+  "en": "Move",
+  "az": "Gediş"
+ },
+ "Hanedan": {
+  "en": "Dynasty",
+  "az": "Sülalə"
+ },
+ "Hanedan Arması": {
+  "en": "Dynasty Crest",
+  "az": "Sülalə Gerbi"
+ },
+ "Hapşu": {
+  "en": "Achoo",
+  "az": "Apçxi"
+ },
+ "Hastayım": {
+  "en": "I'm sick",
+  "az": "Xəstəyəm"
+ },
+ "Havalı": {
+  "en": "Cool",
+  "az": "Karizmatik"
+ },
+ "Hayalet": {
+  "en": "Ghost",
+  "az": "Kabus"
+ },
+ "Hayran kaldım": {
+  "en": "In awe",
+  "az": "Heyran qaldım"
+ },
+ "Hayvanlar": {
+  "en": "Animals",
+  "az": "Heyvanlar"
+ },
+ "Hediye Geldi": {
+  "en": "A gift arrived",
+  "az": "Hədiyyə gəldi"
+ },
+ "Hmm": {
+  "en": "Hmm",
+  "az": "Hmm"
+ },
+ "Horon": {
+  "en": "Horon",
+  "az": "Horon"
+ },
+ "Horon Çek (eşli)": {
+  "en": "Dance horon (duo)",
+  "az": "Horon oyna (cüt)"
+ },
+ "Hükümdar Küresi": {
+  "en": "Sovereign's Orb",
+  "az": "Hökmdar Kürəsi"
+ },
+ "Hüngür hüngür": {
+  "en": "Sobbing",
+  "az": "Hönkür-hönkür"
+ },
+ "Hıçkırarak Ağlama": {
+  "en": "Sobbing",
+  "az": "Hönkürtü"
+ },
+ "Kafam Karışık": {
+  "en": "I'm confused",
+  "az": "Başım qarışıb"
+ },
+ "Kahkaha": {
+  "en": "Laughter",
+  "az": "Qəhqəhə"
+ },
+ "Kahkaha Bulaşıcıdır": {
+  "en": "Laughter is contagious",
+  "az": "Gülüş yoluxucudur"
+ },
+ "Kahve": {
+  "en": "Coffee",
+  "az": "Qəhvə"
+ },
+ "Kahve Falı": {
+  "en": "Coffee reading",
+  "az": "Qəhvə falı"
+ },
+ "Kahvesiz Olmaz": {
+  "en": "Not without coffee",
+  "az": "Qəhvəsiz olmaz"
+ },
+ "Kaka": {
+  "en": "Poop",
+  "az": "Kaka"
+ },
+ "Kaka İzi": {
+  "en": "Poop mark",
+  "az": "Nəcis izi"
+ },
+ "Kalbim": {
+  "en": "My heart",
+  "az": "Ürəyim"
+ },
+ "Kalbim Kırıldı": {
+  "en": "My heart is broken",
+  "az": "Ürəyim qırıldı"
+ },
+ "Kale": {
+  "en": "Castle",
+  "az": "Qala"
+ },
+ "Kalp": {
+  "en": "Heart",
+  "az": "Ürək"
+ },
+ "Kalp Eller": {
+  "en": "Heart hands",
+  "az": "Ürək əllər"
+ },
+ "Kanatlı Kalp": {
+  "en": "Winged Heart",
+  "az": "Qanadlı Ürək"
+ },
+ "Kar Tanesi": {
+  "en": "Snowflake",
+  "az": "Qar dənəsi"
+ },
+ "Kavga": {
+  "en": "Fight",
+  "az": "Dava"
+ },
+ "Kedi": {
+  "en": "Cat",
+  "az": "Pişik"
+ },
+ "Kedi Kostümü": {
+  "en": "Cat costume",
+  "az": "Pişik kostyumu"
+ },
+ "Kelebek": {
+  "en": "Butterfly",
+  "az": "Kəpənək"
+ },
+ "Kelebekler": {
+  "en": "Butterflies",
+  "az": "Kəpənəklər"
+ },
+ "Keman": {
+  "en": "Violin",
+  "az": "Skripka"
+ },
+ "Kolay Gelsin": {
+  "en": "Keep it up",
+  "az": "İşin avand olsun"
+ },
+ "Kolbastı": {
+  "en": "Kolbastı",
+  "az": "Kolbastı"
+ },
+ "Konfeti": {
+  "en": "Confetti",
+  "az": "Konfeti"
+ },
+ "Konser Sahnesi": {
+  "en": "Concert stage",
+  "az": "Konsert səhnəsi"
+ },
+ "Kor Alev": {
+  "en": "Ember flame",
+  "az": "Köz alovu"
+ },
+ "Kraliyet Mührü": {
+  "en": "Royal Seal",
+  "az": "Kral Möhürü"
+ },
+ "Kristal Gül": {
+  "en": "Crystal rose",
+  "az": "Kristal gül"
+ },
+ "Kristal Saray": {
+  "en": "Crystal palace",
+  "az": "Kristal saray"
+ },
+ "Kupa": {
+  "en": "Trophy",
+  "az": "Kubok"
+ },
+ "Kurbağa": {
+  "en": "Frog",
+  "az": "Qurbağa"
+ },
+ "Kutlama": {
+  "en": "Celebration",
+  "az": "Qeyd etmə"
+ },
+ "Kutlu Olsun": {
+  "en": "Happy celebrations",
+  "az": "Mübarək olsun"
+ },
+ "Köpek": {
+  "en": "Dog",
+  "az": "İt"
+ },
+ "Kıkır kıkır": {
+  "en": "Giggling",
+  "az": "Qıh-qıh"
+ },
+ "Kırık Cam": {
+  "en": "Broken glass",
+  "az": "Sınıq şüşə"
+ },
+ "Kıskandım": {
+  "en": "I'm jealous",
+  "az": "Qısqandım"
+ },
+ "Kızgın": {
+  "en": "Angry",
+  "az": "Hirsli"
+ },
+ "Lila": {
+  "en": "Lilac",
+  "az": "Yasəməni"
+ },
+ "Lokum": {
+  "en": "Turkish delight",
+  "az": "Lokum"
+ },
+ "Lotus": {
+  "en": "Lotus",
+  "az": "Lotos"
+ },
+ "Lütfeeen": {
+  "en": "Pleeease",
+  "az": "Nə oluuur"
+ },
+ "Marakas": {
+  "en": "Maracas",
+  "az": "Marakas"
+ },
+ "Maskot Hayvanlar": {
+  "en": "Mascot animals",
+  "az": "Maskot heyvanlar"
+ },
+ "Masum Bakış": {
+  "en": "Puppy eyes",
+  "az": "Məsum baxış"
+ },
+ "Maytap": {
+  "en": "Sparkler",
+  "az": "Benqal odu"
+ },
+ "Melek Kalp · Pembe": {
+  "en": "Angel heart · Pink",
+  "az": "Mələk ürək · Çəhrayı"
+ },
+ "Melek Kalp · Turkuaz": {
+  "en": "Angel heart · Turquoise",
+  "az": "Mələk ürək · Firuzəyi"
+ },
+ "Melodi": {
+  "en": "Melody",
+  "az": "Melodiya"
+ },
+ "Mikrofonda": {
+  "en": "On mic",
+  "az": "Mikrofonda"
+ },
+ "Mini Aslan": {
+  "en": "Mini lion",
+  "az": "Mini şir"
+ },
+ "Minik Ejderha": {
+  "en": "Little dragon",
+  "az": "Balaca əjdaha"
+ },
+ "Minik Kedi": {
+  "en": "Little cat",
+  "az": "Balaca pişik"
+ },
+ "Monoklu Göz Kırpma": {
+  "en": "Monocle wink",
+  "az": "Monokllu göz vurma"
+ },
+ "Mutlu": {
+  "en": "Happy",
+  "az": "Xoşbəxt"
+ },
+ "Muzip": {
+  "en": "Cheeky",
+  "az": "Dəcəl"
+ },
+ "Mühür Yüzüğü": {
+  "en": "Signet Ring",
+  "az": "Möhür Üzüyü"
+ },
+ "Nazar Değmesin": {
+  "en": "Away, evil eye",
+  "az": "Göz dəyməsin"
+ },
+ "Neon Sokak": {
+  "en": "Neon street",
+  "az": "Neon küçə"
+ },
+ "Neşeli": {
+  "en": "Cheerful",
+  "az": "Şən"
+ },
+ "Notalar": {
+  "en": "Music notes",
+  "az": "Notlar"
+ },
+ "Of ya": {
+  "en": "Ugh",
+  "az": "Uf ya"
+ },
+ "Oklu Kalp": {
+  "en": "Heart with arrow",
+  "az": "Oxlu ürək"
+ },
+ "Okyanus": {
+  "en": "Ocean",
+  "az": "Okean"
+ },
+ "Olamaz": {
+  "en": "No way",
+  "az": "Ola bilməz"
+ },
+ "Onay": {
+  "en": "Thumbs up",
+  "az": "Təsdiq"
+ },
+ "PK Hazır": {
+  "en": "Ready for PK",
+  "az": "PK hazır"
+ },
+ "Palyaço": {
+  "en": "Clown",
+  "az": "Təlxək"
+ },
+ "Panda": {
+  "en": "Panda",
+  "az": "Panda"
+ },
+ "Parti": {
+  "en": "Party",
+  "az": "Parti"
+ },
+ "Parti Başlasın": {
+  "en": "Let the party start",
+  "az": "Parti başlasın"
+ },
+ "Patlama": {
+  "en": "Explosion",
+  "az": "Partlayış"
+ },
+ "Penguen": {
+  "en": "Penguin",
+  "az": "Pinqvin"
+ },
+ "Ritim Düeti": {
+  "en": "Rhythm duet",
+  "az": "Ritm dueti"
+ },
+ "Rock": {
+  "en": "Rock",
+  "az": "Rok"
+ },
+ "Roket": {
+  "en": "Rocket",
+  "az": "Raket"
+ },
+ "Roman Havası": {
+  "en": "Roman dance",
+  "az": "Roman havası"
+ },
+ "Sahne": {
+  "en": "Stage",
+  "az": "Səhnə"
+ },
+ "Sahne Senin": {
+  "en": "The stage is yours",
+  "az": "Səhnə sənindir"
+ },
+ "Saksafon": {
+  "en": "Saxophone",
+  "az": "Saksofon"
+ },
+ "Sancak": {
+  "en": "Banner",
+  "az": "Sancaq"
+ },
+ "Saray Feneri": {
+  "en": "Palace Lantern",
+  "az": "Saray Fənəri"
+ },
+ "Saray Gülü": {
+  "en": "Palace Rose",
+  "az": "Saray Qızılgülü"
+ },
+ "Sarıl bana": {
+  "en": "Hug me",
+  "az": "Qucaqla məni"
+ },
+ "Sarılma": {
+  "en": "Hug",
+  "az": "Qucaqlama"
+ },
+ "Saygı Selamı": {
+  "en": "Salute",
+  "az": "Hörmət salamı"
+ },
+ "Sağa yumruk": {
+  "en": "Punch to the right",
+  "az": "Sağa yumruq"
+ },
+ "Sağa öpücük": {
+  "en": "Kiss to the right",
+  "az": "Sağa öpüş"
+ },
+ "Scooter": {
+  "en": "Scooter",
+  "az": "Skuter"
+ },
+ "Selam": {
+  "en": "Say hi",
+  "az": "Salam"
+ },
+ "Sessiz Ol": {
+  "en": "Be quiet",
+  "az": "Səssiz ol"
+ },
+ "Sessizdeyim": {
+  "en": "I'm on mute",
+  "az": "Səssizəm"
+ },
+ "Sevgi": {
+  "en": "Affection",
+  "az": "Sevgi"
+ },
+ "Sevgi dolu": {
+  "en": "Full of love",
+  "az": "Sevgi dolu"
+ },
+ "Sevimli Panda": {
+  "en": "Lovely panda",
+  "az": "Sevimli panda"
+ },
+ "Sevinçten Ağlıyorum": {
+  "en": "Tears of joy",
+  "az": "Sevincdən ağlayıram"
+ },
+ "Simit": {
+  "en": "Simit",
+  "az": "Simit"
+ },
+ "Sinirlendim": {
+  "en": "Got mad",
+  "az": "Əsəbiləşdim"
+ },
+ "Sola yumruk": {
+  "en": "Punch to the left",
+  "az": "Sola yumruq"
+ },
+ "Sola öpücük": {
+  "en": "Kiss to the left",
+  "az": "Sola öpüş"
+ },
+ "Spor Araba": {
+  "en": "Sports Car",
+  "az": "İdman Avtomobili"
+ },
+ "Standart": {
+  "en": "Standard",
+  "az": "Standart"
+ },
+ "Söylemem": {
+  "en": "Not telling",
+  "az": "Demərəm"
+ },
+ "Söz İstiyorum": {
+  "en": "I want to speak",
+  "az": "Söz istəyirəm"
+ },
+ "Süper": {
+  "en": "Super",
+  "az": "Super"
+ },
+ "Sürpriz Kutusu": {
+  "en": "Surprise box",
+  "az": "Sürpriz qutusu"
+ },
+ "Sıralamayı Gör": {
+  "en": "See ranking",
+  "az": "Sıralamaya bax"
+ },
+ "Sırıttım": {
+  "en": "Grinning",
+  "az": "Hırıldadım"
+ },
+ "Taht": {
+  "en": "Throne",
+  "az": "Taxt"
+ },
+ "Tam puan": {
+  "en": "Full marks",
+  "az": "Tam bal"
+ },
+ "Tatlı tatlı": {
+  "en": "Sweetly",
+  "az": "Şirin-şirin"
+ },
+ "Tavşan": {
+  "en": "Rabbit",
+  "az": "Dovşan"
+ },
+ "Taçlı Kalp": {
+  "en": "Crowned heart",
+  "az": "Taclı ürək"
+ },
+ "Taş Kağıt Makas": {
+  "en": "Rock paper scissors",
+  "az": "Daş, kağız, qayçı"
+ },
+ "Tebrikler": {
+  "en": "Congratulations",
+  "az": "Təbriklər"
+ },
+ "Tek Boynuzlu At": {
+  "en": "Unicorn",
+  "az": "Təkbuynuz at"
+ },
+ "Temel": {
+  "en": "Basic",
+  "az": "Əsas"
+ },
+ "Teras Partisi": {
+  "en": "Terrace party",
+  "az": "Terras partisi"
+ },
+ "Ters Gülüş": {
+  "en": "Upside-down smile",
+  "az": "Tərs gülüş"
+ },
+ "Teşekkürler": {
+  "en": "Thank you",
+  "az": "Təşəkkürlər"
+ },
+ "Tilki": {
+  "en": "Fox",
+  "az": "Tülkü"
+ },
+ "Trompet": {
+  "en": "Trumpet",
+  "az": "Truba"
+ },
+ "Turuncu": {
+  "en": "Orange",
+  "az": "Narıncı"
+ },
+ "Utandım": {
+  "en": "I'm shy",
+  "az": "Utandım"
+ },
+ "Utanma": {
+  "en": "Blushing",
+  "az": "Utanma"
+ },
+ "Uyku": {
+  "en": "Sleep",
+  "az": "Yuxu"
+ },
+ "Uykucu Koala": {
+  "en": "Sleepy koala",
+  "az": "Yuxucul koala"
+ },
+ "Uykulu": {
+  "en": "Sleepy",
+  "az": "Yuxulu"
+ },
+ "Uykulu Hilal": {
+  "en": "Sleepy crescent",
+  "az": "Yuxulu aypara"
+ },
+ "Uyuyakaldım": {
+  "en": "Fell asleep",
+  "az": "Yuxuya getdim"
+ },
+ "Uzay Diskosu": {
+  "en": "Space disco",
+  "az": "Kosmos diskosu"
+ },
+ "VIP": {
+  "en": "VIP",
+  "az": "VIP"
+ },
+ "Vuruldum": {
+  "en": "Smitten",
+  "az": "Vuruldum"
+ },
+ "Yanıyorum": {
+  "en": "I'm on fire",
+  "az": "Yanıram"
+ },
+ "Yerlere Yatarak Gülme": {
+  "en": "Rolling with laughter",
+  "az": "Gülməkdən yerə yıxılma"
+ },
+ "Yerlere yattım": {
+  "en": "Rolling on the floor",
+  "az": "Uğunub getdim"
+ },
+ "Yıldızsın": {
+  "en": "You're a star",
+  "az": "Ulduzsan"
+ },
+ "Zafer Kupası": {
+  "en": "Victory Cup",
+  "az": "Zəfər Kuboku"
+ },
+ "Zambak Arması": {
+  "en": "Fleur-de-lis",
+  "az": "Zanbaq gerbi"
+ },
+ "Zar at": {
+  "en": "Roll a die",
+  "az": "Zər at"
+ },
+ "Zeybek": {
+  "en": "Zeybek",
+  "az": "Zeybək"
+ },
+ "Zıp Zıp Tavşan": {
+  "en": "Bouncy bunny",
+  "az": "Hoppanan dovşan"
+ },
+ "Çak Beşlik": {
+  "en": "High five",
+  "az": "Beşliyi vur"
+ },
+ "Çapraz Kılıç": {
+  "en": "Crossed Swords",
+  "az": "Çarpaz Qılınc"
+ },
+ "Çay İster misin": {
+  "en": "Want some tea",
+  "az": "Çay istəyirsən"
+ },
+ "Çiftler Sıralaması": {
+  "en": "Couple Ranking",
+  "az": "Cütlük Sıralaması"
+ },
+ "Çılgın": {
+  "en": "Crazy",
+  "az": "Dəli"
+ },
+ "Öpücük": {
+  "en": "Kiss",
+  "az": "Öpüş"
+ },
+ "Öpücük At": {
+  "en": "Blow a kiss",
+  "az": "Öpüş göndər"
+ },
+ "Öpücük at": {
+  "en": "Blow a kiss",
+  "az": "Öpüş göndər"
+ },
+ "Üzgün": {
+  "en": "Sad",
+  "az": "Kədərli"
+ },
+ "İğrenç": {
+  "en": "Gross",
+  "az": "İyrənc"
+ },
+ "Şarkı Söyle": {
+  "en": "Sing",
+  "az": "Mahnı oxu"
+ },
+ "Şarkıcı Kurbağa": {
+  "en": "Singing frog",
+  "az": "Müğənni qurbağa"
+ },
+ "Şaşkın": {
+  "en": "Surprised",
+  "az": "Təəccüblü"
+ },
+ "Şerefe": {
+  "en": "Cheers",
+  "az": "Sağlığına"
+ },
+ "Şeytan": {
+  "en": "Devil",
+  "az": "Şeytan"
+ },
+ "Şşş": {
+  "en": "Shh",
+  "az": "Şşş"
+ },
+ "ACM David": {
+  "en": "ACM David",
+  "az": "ACM David"
+ },
+ "BMW Girl": {
+  "en": "BMW Girl",
+  "az": "BMW Girl"
+ },
+ "DJ Panda": {
+  "en": "DJ Panda",
+  "az": "DJ Panda"
+ },
+ "Dj Diva": {
+  "en": "Dj Diva",
+  "az": "Dj Diva"
+ },
+ "EjderYA": {
+  "en": "EjderYA",
+  "az": "EjderYA"
+ },
+ "HelloKitty": {
+  "en": "HelloKitty",
+  "az": "HelloKitty"
+ },
+ "ID 1001": {
+  "en": "ID 1001",
+  "az": "ID 1001"
+ },
+ "ID 2026": {
+  "en": "ID 2026",
+  "az": "ID 2026"
+ },
+ "Jetpack": {
+  "en": "Jetpack",
+  "az": "Jetpack"
+ },
+ "Kraken": {
+  "en": "Kraken",
+  "az": "Kraken"
+ },
+ "Kuromi": {
+  "en": "Kuromi",
+  "az": "Kuromi"
+ },
+ "Mivi": {
+  "en": "Mivi",
+  "az": "Mivi"
+ },
+ "Mupi": {
+  "en": "Mupi",
+  "az": "Mupi"
+ },
+ "Neon Diva": {
+  "en": "Neon Diva",
+  "az": "Neon Diva"
+ },
+ "Nitro Rider": {
+  "en": "Nitro Rider",
+  "az": "Nitro Rider"
+ },
+ "Piko": {
+  "en": "Piko",
+  "az": "Piko"
+ },
+ "Pipu": {
+  "en": "Pipu",
+  "az": "Pipu"
+ },
+ "Pisi Pisi": {
+  "en": "Pisi Pisi",
+  "az": "Pisi Pisi"
+ },
+ "Pofi": {
+  "en": "Pofi",
+  "az": "Pofi"
+ },
+ "Tulu": {
+  "en": "Tulu",
+  "az": "Tulu"
+ },
+ "Urban Flip": {
+  "en": "Urban Flip",
+  "az": "Urban Flip"
+ },
+ "VIP1": {
+  "en": "VIP1",
+  "az": "VIP1"
+ },
+ "VIP10": {
+  "en": "VIP10",
+  "az": "VIP10"
+ },
+ "VIP2": {
+  "en": "VIP2",
+  "az": "VIP2"
+ },
+ "VIP5": {
+  "en": "VIP5",
+  "az": "VIP5"
+ },
+ "bune": {
+  "en": "bune",
+  "az": "bune"
+ }
+}

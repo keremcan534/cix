@@ -69,6 +69,7 @@ import { FILE_PATH, HttpError, JsonParts, RawText, allow, auth, claimRef, client
 import { giftRoutes } from './gifts.mjs';
 import { auditPanel, panelOf, panelUser } from './panel.mjs';
 import { sendArt } from './art.mjs';
+import { refreshAutoWords, startAutoWords, stopAutoWords } from './auto-words.mjs';
 import { customGiftRoutes, refreshCustomGifts, sendCustomFx, startCustomGifts, stopCustomGifts, hasRankGifts } from './custom-gifts.mjs';
 import { luckyRoutes } from './lucky.mjs';
 import { refreshLuckyArt, sendLuckyFx, startLuckyArt, stopLuckyArt } from './lucky-art.mjs';
@@ -736,6 +737,7 @@ function shutdown(signal) {
   stopStaffSweep();
   stopSeatSettle();
   stopCustomGifts();
+  stopAutoWords();
   stopLuckyArt();
   stopEmoji();
   stopLevels();
@@ -771,6 +773,7 @@ process.on('SIGINT', () => shutdown('SIGINT'));
 await migrate();
 await refreshLive();
 await refreshCustomGifts();
+await refreshAutoWords();
 await refreshLuckyArt();
 await refreshEmoji();
 await refreshLevels();
@@ -817,6 +820,7 @@ startStaffSweep();
 // Bir mikrofonda tek kişi: older apps write their own mic (seat-settle.mjs).
 startSeatSettle();
 startCustomGifts();
+startAutoWords();
 startLuckyArt();
 startEmoji();
 startLevels();

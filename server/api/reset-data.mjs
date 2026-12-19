@@ -32,6 +32,7 @@ export const KEEP = {
   calendar_state: 'Takvim: açık satışların tek satırlık durumu',
   agency_penalty_types: 'Ajans ceza türleri set by staff',
   streamer_penalty_types: 'Yayıncı ceza türleri set by staff',
+  auto_words: 'the translations of what staff wrote in the panel',
   custom_gifts: 'the gift catalog',
   emoji_packs: 'the emoji panel',
   emoji_stickers: 'the emoji panel',

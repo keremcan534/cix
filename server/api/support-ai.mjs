@@ -14,7 +14,7 @@
 // long numbers (redact). Not the name, the id, the photos or anything else about the person.
 import { HttpError, auth, db, env, tx } from './core.mjs';
 import { live } from './live-settings.mjs';
-import { HARD_TOTAL_USD, HOLD_REASONS, HOLD_REPLY, MAX_PER_PERSON_DAY, MAX_PROMPT_BYTES, MAX_REPLIES, MAX_TOKENS, MODEL, NANO, costNano, redact, replyProblem, staffReason, worstNano } from './support-ai-rules.mjs';
+import { HARD_TOTAL_USD, HOLD_REASONS, HOLD_REPLY, MAX_PER_PERSON_DAY, MAX_PROMPT_BYTES, MAX_REPLIES, MAX_TOKENS, MODEL, NANO, PRICE, costNano, redact, replyProblem, staffReason, worstNano } from './support-ai-rules.mjs';
 import { knowledge } from './support-ai-knowledge.mjs';
 import { ACTION_KEYS, SUPPORT_ACTIONS } from './support-actions.mjs';
 
@@ -138,6 +138,40 @@ async function anthropic() {
   const { default: Anthropic } = await import('@anthropic-ai/sdk');
   client ??= new Anthropic({ apiKey: keyOf(), ...(env.SUPPORT_AI_URL ? { baseURL: env.SUPPORT_AI_URL } : {}), maxRetries: 0, timeout: TIMEOUT_MS, logLevel: 'off' });
   return { client, Anthropic };
+}
+
+/**
+ * One question outside the tickets (auto-words.mjs), held in the same budget: the answer as an object, {} when it can't
+ * be used, null when nothing was asked (no key, a pause, a limit).
+ */
+export async function askClaude({ system, content, schema, maxTokens, what }) {
+  if (!keyOf() || Date.now() < pausedUntil) return null;
+  const bytes = Buffer.byteLength(system) + Buffer.byteLength(content) + Buffer.byteLength(JSON.stringify(schema)) + 2_000;
+  const { client: api, Anthropic } = await anthropic();
+  const call = await budget(null, worstNano(bytes) + Math.max(0, maxTokens - MAX_TOKENS) * PRICE.output);
+  if (!call) return null;
+  let r;
+  try {
+    r = await api.messages.create(
+      { model: MODEL, max_tokens: maxTokens, output_config: { effort: 'low', format: { type: 'json_schema', schema } }, system, messages: [{ role: 'user', content }] },
+      { timeout: Math.max(TIMEOUT_MS, 90_000) },
+    );
+  } catch (e) {
+    const f = failureOf(e, Anthropic);
+    console.error(what, f.detail);
+    await settle(call, f.billed ? null : 0, { outcome: f.billed ? 'unknown' : 'error', detail: `${what} ${f.detail}` });
+    if (f.pause) {
+      pausedUntil = Math.max(pausedUntil, Date.now() + f.pause);
+      return null;
+    }
+    return {};
+  }
+  let out = {};
+  try {
+    if (r.stop_reason === 'end_turn') out = JSON.parse(r.content.find((b) => b?.type === 'text')?.text ?? '{}') ?? {};
+  } catch {}
+  await settle(call, costNano(r?.usage), { outcome: 'answer', detail: what, usage: r.usage });
+  return out;
 }
 
 /** A failure of the API: whether it can have cost something, and how long to stop asking. */

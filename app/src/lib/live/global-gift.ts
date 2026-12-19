@@ -9,6 +9,7 @@ import { useEffect, useRef } from 'react';
 
 import { announceGlobal } from '@/lib/broadcast';
 import { globalChatLine, globalGiftBlocked, globalGiftOfLine, type GlobalGift } from '@/lib/global-gift-core';
+import { named } from '@/lib/live/catalog-live';
 import type { LineEvent } from '@/lib/live/line-events';
 
 const seen: number[] = [];
@@ -17,8 +18,9 @@ const listeners = new Set<(g: GlobalGift) => void>();
 /** A live line event: a global gift joins the banners and the chat of the room I am in. True when it was one. */
 export function takeGlobalGiftEvent(e: LineEvent): boolean {
   if (e.type !== 'global_gift') return false;
-  const g = globalGiftOfLine(e);
-  if (!g || seen.includes(g.id)) return true;
+  const said = globalGiftOfLine(e);
+  if (!said || seen.includes(said.id)) return true;
+  const g = { ...said, gift: named(said.gift) };
   seen.push(g.id);
   if (seen.length > 200) seen.shift();
   announceGlobal(g);

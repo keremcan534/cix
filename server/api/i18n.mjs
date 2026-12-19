@@ -47,7 +47,7 @@ function load(lang) {
         return '([^\\n]*?)';
       })
       .join('');
-    patterns.push({ re: new RegExp(`^${re}$`, 'u'), order, text, size: bare.length, start: key.slice(0, key.indexOf('{')) });
+    patterns.push({ re: new RegExp(`^${re}$`, 'u'), order, text, bare, size: bare.length, start: key.slice(0, key.indexOf('{')) });
   }
   // The most particular sentence first.
   patterns.sort((a, b) => b.size - a.size);
@@ -56,6 +56,17 @@ function load(lang) {
 const loaded = {};
 const book = (lang) => (loaded[lang] ??= load(lang));
 const KEEP = 4000;
+
+/** What staff wrote in the panel and its translations (auto-words.mjs): the Turkish text → { en, az }. */
+let ownWords = new Map();
+export function setOwnWords(map) {
+  ownWords = map;
+  for (const b of Object.values(loaded)) b.seen.clear();
+}
+/** Whether `text` has its words already, whole. */
+export const known = (text) => ownWords.has(text) || book('en').words.has(text);
+/** A sentence that names a gift or an item: only there is a part read as one, since a person may be called "Zeus". */
+const NAMES_ITEM = /hediye|mağaza|çerçeve|giriş|çanta/i;
 
 /** One sentence (or several lines) of the server in `lang`; the Turkish text itself when the dictionary lacks it. */
 export function say(text, lang) {
@@ -69,9 +80,11 @@ export function say(text, lang) {
   return out;
 }
 
-function find(text, lang, b, depth) {
+function find(text, lang, b, depth, items = true) {
   const key = text.trim();
   if (!key) return null;
+  const mine = items ? ownWords.get(key)?.[lang] : undefined;
+  if (mine) return text.replace(key, () => mine);
   const whole = b.words.get(key);
   if (whole !== undefined) return text.replace(key, () => whole);
   if (key.length > 1000) return null;
@@ -80,15 +93,15 @@ function find(text, lang, b, depth) {
     const m = p.re.exec(key);
     if (!m) continue;
     const args = [];
-    p.order.forEach((n, i) => (args[n] = part(m[i + 1], lang, b, depth)));
+    p.order.forEach((n, i) => (args[n] = part(m[i + 1], lang, b, depth, NAMES_ITEM.test(p.bare))));
     return p.text.replace(HOLE, (h, n, one, many) => (args[n] === undefined ? h : one === undefined ? args[n] : args[n] === '1' ? one : many));
   }
   return null;
 }
 
 /** What stood in a hole: one of our own words, a date or a number is written as the language does; a name stays. */
-function part(s, lang, b, depth) {
-  const own = depth < 2 ? find(s, lang, b, depth + 1) : null;
+function part(s, lang, b, depth, items) {
+  const own = depth < 2 ? find(s, lang, b, depth + 1, items) : null;
   let out = own ?? s;
   out = out.replace(DATE, (_, d, m) => `${d} ${MONTHS_IN[lang][MONTHS.indexOf(m)]}`);
   // 1.234,5 → 1,234.5
@@ -97,8 +110,15 @@ function part(s, lang, b, depth) {
 }
 
 /** The routes whose answers hold the server's own words besides a refusal, and the fields they are in. */
-const ROUTES = /^\/api\/(team|ranks|levels|wallet|ledger|relationships|bonds|guards|verify|withdraw|payoneer|support|sanctions|appeals|vip|noble|bag|backpack|events|families|family|agency|agencies|rooms\/(modlog|level|rank|xp|decor|rocket)|privacy|profile-marks|tasks|economy|streamer|host-bonus|referrals|me|notify-prefs|calls?)(\/|$)/;
-const FIELD = new Set(['title', 'body', 'label', 'description', 'subtitle', 'note', 'why', 'what', 'origin', 'kindName', 'reasonTitle', 'publicText', 'detail', 'lock', 'hint', 'unit']);
+const ROUTES = /^\/api\/(team|room-banners|intro|ranks|levels|wallet|ledger|relationships|bonds|guards|verify|withdraw|payoneer|support|sanctions|appeals|vip|noble|bag|backpack|events|families|family|agency|agencies|rooms\/(modlog|level|rank|xp|decor|rocket)|privacy|profile-marks|tasks|economy|streamer|host-bonus|referrals|me|notify-prefs|calls?)(\/|$)/;
+/** The lists in GET /api/catalog whose names staff give. */
+const NAMED = ['gifts', 'shop', 'roomBgs', 'marks', 'emoji', 'relationship'];
+const catalogIn = (data, lang) => {
+  const out = { ...data };
+  for (const k of NAMED) if (data[k]) out[k] = JSON.parse(JSON.stringify(data[k], (key, v) => (key === 'name' && typeof v === 'string' ? say(v, lang) : v)));
+  return JSON.stringify(out);
+};
+const FIELD = new Set(['title', 'body', 'label', 'cta', 'countdownLabel', 'description', 'subtitle', 'note', 'why', 'what', 'origin', 'kindName', 'reasonTitle', 'publicText', 'detail', 'lock', 'hint', 'unit']);
 
 /**
  * The answer as JSON in the phone's language. Nothing in `data` is changed (answers are cached and shared). A refusal
@@ -107,6 +127,7 @@ const FIELD = new Set(['title', 'body', 'label', 'description', 'subtitle', 'not
 export function answer(data, lang, path) {
   if (lang === 'tr' || !data || typeof data !== 'object') return JSON.stringify(data);
   if (typeof data.error === 'string') return JSON.stringify({ ...data, error: say(data.error, lang), errorTr: data.error });
+  if (path === '/api/catalog') return catalogIn(data, lang);
   if (!ROUTES.test(path)) return JSON.stringify(data);
   return JSON.stringify(data, function (key, value) {
     // A wallet row's reason is read by the apps ("Hediye alındı: Gül ×5"), so it stays and its words go beside it.
