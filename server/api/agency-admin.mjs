@@ -1389,8 +1389,9 @@ export const agencyAdminRoutes = {
     if (!['agencies.payouts.approve', 'agencies.payouts.pay', 'agencies.ledger'].some((p) => x.acc.admin || x.acc.platform.has(p))) await needPlatform(db, x.acc, 'agencies.payouts.approve');
     const st = url.searchParams.get('status');
     const r = await db.query(
-      `SELECT p.*, a.name AS agency_name, a.code, a.status AS agency_status, u.name AS requested_by_name, ap.name AS approved_by_name, bk.name AS bank_name, bk.public_no::text AS bank_no
+      `SELECT p.*, a.name AS agency_name, a.code, a.status AS agency_status, u.name AS requested_by_name, ap.name AS approved_by_name, bk.name AS bank_name, bk.public_no::text AS bank_no, dp.paid_at AS bank_paid_at
          FROM agency_payouts p JOIN agencies a ON a.id = p.agency_id JOIN users u ON u.id = p.requested_by LEFT JOIN users ap ON ap.id = p.approved_by LEFT JOIN users bk ON bk.id = p.bank_id
+         LEFT JOIN diamond_sale_paid dp ON dp.transfer = p.transfer_id
         ${st ? 'WHERE p.status = $1' : ''} ORDER BY p.id DESC LIMIT 200`,
       st ? [st] : [],
     );
@@ -1419,7 +1420,8 @@ export const agencyAdminRoutes = {
         statusLabel: STATUS_LABEL[p.status],
         // Sent to a Jeton Noktası by the agency's owner (agency.mjs payouts/bank, Dec 2026): paid by the bank, in TL,
         // outside the app; nothing for staff to approve or pay. An older panel doesn't read it (it shows the note).
-        bank: p.bank_id ? { id: p.bank_id, name: p.bank_name, no: p.bank_no ?? null } : null,
+        // sale / paidAt: its diamond sale, and when the bank's payment was marked (jeton.mjs markSalePaid; null: not yet).
+        bank: p.bank_id ? { id: p.bank_id, name: p.bank_name, no: p.bank_no ?? null, sale: p.transfer_id === null ? null : Number(p.transfer_id), paidAt: p.bank_paid_at ?? null } : null,
         // Moved into the owner's own diamonds (agency.mjs payouts/self, 11 Dec 2026): no money sent; the owner's withdrawal is.
         self: p.self_transfer === true,
         requestedBy: p.requested_by_name,

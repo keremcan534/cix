@@ -186,4 +186,41 @@ describe('Coins Bank satış değeri', () => {
     await q(sql);
     assert.equal(await count(), before);
   });
+
+  test('migration 300: 19 Aralık öncesi satışları %2 fireye getirir, yönetime ikramı gelirden çıkarır; iki kez yazmaz', async () => {
+    const { bank, make, sell } = await setup();
+    await make(20_000);
+    const old = await sell(5000);
+    const treat = await sell(3000);
+    const fan = await sell(1000);
+    const after = await sell(1000);
+    // Transfers are never changed (a trigger refuses it); the test sets the clock and the notes back without it.
+    const alter = (set, ids) => q(`SET session_replication_role = replica; UPDATE coin_transfers SET ${set} WHERE id IN (${ids.map(Number).join()}); RESET session_replication_role`);
+    await alter("created_at = '2026-12-15T10:00:00Z'", [old.transfer, treat.transfer, fan.transfer]);
+    // Only a treat to the staff was unpaid: the same note on a sale to a person is still a sale.
+    await q("UPDATE users SET role = 'moderator' WHERE id = $1", [treat.buyer.user.id]);
+    await alter("note = 'İkram için jeton'", [treat.transfer, fan.transfer]);
+    const sql = readFileSync(new URL('../migrations/300_coins_bank_fire2.sql', import.meta.url), 'utf8');
+    await q(sql);
+    // 5.000 × 0,22 = 1.100 TL: 1.045 booked (5 %), 1.078 at 2 %, 33 more, at the sale's own time and from the bank.
+    assert.deepEqual(await outbox(`jeton-satis-${old.transfer}-fire`), {
+      type: 'purchase', idempotency_key: `jeton-satis-${old.transfer}-fire`, occurred_at: '2026-12-15T10:00:00.000Z',
+      user_ref: bank.user.id, channel: 'jeton_noktasi', amount: '33.00', currency: 'TRY', product_ref: 'stok_satisi',
+    });
+    assert.deepEqual(await outbox(`jeton-satis-${treat.transfer}-ikram`), {
+      type: 'refund', idempotency_key: `jeton-satis-${treat.transfer}-ikram`, occurred_at: '2026-12-15T10:00:00.000Z',
+      original_key: `jeton-satis-${treat.transfer}`, amount: '627.00', coins_recovered: 0, reason: 'İkram jetonu: bedeli alınmadı',
+    });
+    assert.equal(await outbox(`jeton-satis-${treat.transfer}-fire`), null);
+    assert.equal((await outbox(`jeton-satis-${fan.transfer}-fire`)).amount, '6.60');
+    assert.equal(await outbox(`jeton-satis-${fan.transfer}-ikram`), null);
+    const list = await q("SELECT count(*)::int AS n FROM finance_outbox WHERE key ~ '-(fire|ikram)$'");
+    await q(sql);
+    assert.deepEqual((await q("SELECT count(*)::int AS n FROM finance_outbox WHERE key ~ '-(fire|ikram)$'")).rows, list.rows);
+    // A sale made after the setting changed is left as it was booked (whatever its fire).
+    await alter("created_at = '2026-12-19T00:00:16Z'", [after.transfer]);
+    await q('DELETE FROM finance_outbox WHERE key = $1', [`jeton-satis-${after.transfer}-fire`]);
+    await q(sql);
+    assert.equal(await outbox(`jeton-satis-${after.transfer}-fire`), null);
+  });
 });

@@ -101,7 +101,8 @@
 //                                    from the bank, no coins: every coin at the Coins Bank sale value less the fire
 //                                    (Canlı ayarlar › Jeton Noktası); a management load `jeton-yukleme-<transfer>`: what
 //                                    the person paid; that load taken back → refund `jeton-yukleme-geri-<transfer>`.
-//                                    Migration 295 brought the ones before 17 Dec 2026 to that (`…-ek`, `…-fark`)
+//                                    Migration 295 brought the ones before 17 Dec 2026 to that (`…-ek`, `…-fark`),
+//                                    300 the ones before 19 Dec to the 2 % fire (`…-fire`; treats back `…-ikram`)
 //   store subscription period      → purchase `vip-<google|apple>-<order>` (no coins; Seviye ayarları' price, or the
 //                                    App Store's charged one); its Google refund → refund or chargeback of that sale
 import { HttpError, auth, db, env } from './core.mjs';

@@ -138,12 +138,13 @@ async function queueSale(c, { key, bank, kurus }) {
 /**
  * The TL each Coins Bank sale (bank_sale) and management load (admin_load) of `$1` (transfer ids) was booked at: the
  * outbox's purchases for it (`jeton-satis-<id>`, and `jeton-satis-<id>-ek` / `-fark`: migration 295 brought the ones
- * before 17 Dec 2026 to the sale value) less its refunds. Rows: id, kurus.
+ * before 17 Dec 2026 to the sale value; `-fire` / `-ikram`: migration 300 brought the ones before 19 Dec to the 2 %
+ * fire and took the treats out) less its refunds. Rows: id, kurus.
  */
 const SALE_VALUES = `SELECT t.id, coalesce(sum(CASE WHEN o.event->>'type' = 'refund' THEN -1 ELSE 1 END * round((o.event->>'amount')::numeric * 100)), 0) AS kurus
   FROM coin_transfers t
   CROSS JOIN LATERAL (SELECT CASE t.kind WHEN 'bank_sale' THEN 'jeton-satis-' ELSE 'jeton-yukleme-' END || t.id AS k) p
-  LEFT JOIN finance_outbox o ON o.key IN (p.k, p.k || '-ek', p.k || '-fark', 'jeton-yukleme-geri-' || t.id)
+  LEFT JOIN finance_outbox o ON o.key IN (p.k, p.k || '-ek', p.k || '-fark', p.k || '-fire', p.k || '-ikram', 'jeton-yukleme-geri-' || t.id)
  WHERE t.id = ANY($1::bigint[]) GROUP BY t.id`;
 /** Transfer id → the kuruş it was booked at (SALE_VALUES). */
 async function saleValues(ids) {

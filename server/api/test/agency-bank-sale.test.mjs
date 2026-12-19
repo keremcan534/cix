@@ -205,7 +205,13 @@ describe("Ajans hak edişi Jeton Noktası'na", () => {
     const r2 = ok(await owner.post('/api/agency/payouts/bank', { id: A.id, bank: bank.id, ref: ref() }));
     assert.equal(r2.payout.amount, 300);
     const [t2] = await q('SELECT id FROM coin_transfers WHERE agency_id = $1 ORDER BY id DESC LIMIT 1', [A.id]);
+    // The panel's Ajans ödemeleri: the bank still owes it (paidAt null) until the mark, whatever the payout's status.
+    const inPanel = async () => ok(await admin.get('/api/admin/agency/payouts')).payouts.find((x) => x.id === r2.payout.id);
+    const owed = await inPanel();
+    assert.equal(owed.status, 'paid');
+    assert.deepEqual([owed.bank.sale, owed.bank.paidAt], [Number(t2.id), null]);
     ok(await bank.post('/api/jeton/diamond-sales/paid', { transfer: Number(t2.id) }));
+    assert.ok((await inPanel()).bank.paidAt);
     assert.equal(refused(await bank.post('/api/jeton/diamond-sales/return', { transfer: Number(t2.id), reason: 'Geç kaldı' }), 409).code, 'already_paid');
     assert.equal(refused(await admin.post('/api/admin/jeton/diamond-sales/return', { transfer: Number(t2.id), reason: 'Geç kaldı' }), 409).code, 'already_paid');
     assert.equal((await q('SELECT status FROM agency_payouts WHERE id = $1', [r2.payout.id]))[0].status, 'paid');
