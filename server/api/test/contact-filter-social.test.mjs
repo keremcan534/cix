@@ -46,3 +46,15 @@ test('parça parça reklam: uygulama konuşulurken tek başına gelen ad', () =>
   assert.equal(checkRival(null, 'Zili').ok, false, 'öncesine bakmak gerekir');
   assert.equal(checkRival(null, 'nasılsın').ok, true, 'öncesine bakılmaz');
 });
+
+test('sesli harfsiz yazılan ad ve "sosyal medya ver" (19 Ara 2026)', () => {
+  for (const t of ['İnsgrm', 'insgrm var mı', 'Tigrm', 'tlgrm', 'whtsp', 'Bana sosyal medya verir misin', 'sosyal medya hesabını alabilir miyim', 'sosyal medyan var mı']) social(t);
+  for (const t of ['sosyal medyada çok vakit geçiriyorum', 'sosyal medyada reklam verdik', 'sosyal medyayı bıraktım', 'sosyal medya yorucu', 'kilogram', 'program', 'anagram', 'trigonometri']) passes(t);
+});
+
+test('numara istemek yalnız istenen yerde reddedilir; oda, koltuk, sipariş numarası değil', () => {
+  const asks = (t) => checkText(t, undefined, { noAsk: true }).category;
+  for (const t of ['Telefon numaranı alabilir miyim?', 'numaranı yazsana', 'telefon numaran ne', 'tel no ver', 'telefonunu verir misin']) assert.equal(asks(t), 'phone', t);
+  for (const t of ['oda numaranı yaz', 'koltuk numaranı söyle', 'sipariş numaranı ver', 'numara yapma', 'telefonum bozuldu', 'telefonunu şarja tak']) assert.equal(asks(t), undefined, t);
+  passes('Telefon numaranı alabilir miyim?');
+});

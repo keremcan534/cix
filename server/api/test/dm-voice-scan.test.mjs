@@ -167,6 +167,19 @@ describe('Sesli mesaj taraması', () => {
     await ok(send(bank.session, b.user.id, { voice: rec(bank).url }), 'Coins Bank numarası');
   });
 
+  test('numara istemek de reddedilir: sesli ve yazılı; Coins Bank’tan istenebilir (19 Ara 2026)', async () => {
+    const [a, b, bank] = await Promise.all([signUp('İsteyen A'), signUp('İsteyen B'), signUp('İsteyen Banka')]);
+    await friends(a, b);
+    await friends(a, bank);
+    await q("UPDATE users SET role = 'coins_bank' WHERE id = $1", [bank.user.id]);
+    mode = 'ok';
+    heard = 'Telefon numaranı alabilir miyim?';
+    await refused(send(a.session, b.user.id, { voice: rec(a).url }), 400, /telefon numarası/, 'sesli');
+    await refused(send(a.session, b.user.id, { text: 'numaranı yazsana' }), 400, /telefon numarası/, 'yazılı');
+    await ok(send(a.session, bank.user.id, { voice: rec(a).url }), 'Coins Bank’a sesli');
+    await ok(send(a.session, bank.user.id, { text: 'telefon numaranı yazar mısın' }), 'Coins Bank’a yazılı');
+  });
+
   test('servis düşük ya da yavaş: mesaj gider, sonra taranır; numara çıkarsa iki taraftan geri alınır', async () => {
     const [a, b] = await Promise.all([signUp('Sonra A'), signUp('Sonra B')]);
     await friends(a, b);

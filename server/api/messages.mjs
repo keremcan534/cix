@@ -390,6 +390,8 @@ export const messageRoutes = {
     let voiceMs = null;
     // Coins Bank accounts may share a phone number in private messages (owners, 11 Dec 2026): their buyers call them.
     const coinsBank = me.role === 'coins_bank';
+    // Asking for a phone number is refused too, but not to or from a Coins Bank (contact-filter.mjs ASKS_PHONE).
+    const noAsk = !coinsBank && (await db.query('SELECT role FROM users WHERE id = $1', [to])).rows[0]?.role !== 'coins_bank';
     // A recording the speech-to-text service could not read as it was sent: scanned later (dm-voice-scan.mjs).
     let scanLater = false;
     let voiceFile = null;
@@ -419,7 +421,7 @@ export const messageRoutes = {
         ? VOICE_TEXT
         : image && (b.text === undefined || b.text === null || String(b.text).trim() === '')
         ? PHOTO_TEXT
-        : await publicText(b.text, 1, 1000, 'Mesaj', me, 'dm', 'text', { allowPhone: coinsBank });
+        : await publicText(b.text, 1, 1000, 'Mesaj', me, 'dm', 'text', { allowPhone: coinsBank, noAsk });
     // The look of a gift's line, typed (a fake gift to lure someone): nothing is stored or charged.
     if (!quickNo && fakeGiftLine(body)) throw Object.assign(new HttpError(400, FAKE_GIFT_LINE), { extra: { code: 'fake_gift' } });
     // Spam (owners, 26 Nov 2026): one letter or digit, a run of one character; the same words a third time in a row.
@@ -469,7 +471,7 @@ export const messageRoutes = {
     // A recording's words through the contact filter, once every other check has passed (a retry of one already
     // stored was scanned as it was sent). Waits at most the scan's timeout; a failure only scans it later.
     if (voiceFile && voiceScanOn()) {
-      const s = await scanVoice(voiceFile, { allowPhone: coinsBank });
+      const s = await scanVoice(voiceFile, { allowPhone: coinsBank, noAsk });
       if (s.state === 'hit') {
         removeFiles([voice], me.id);
         throw await voiceRefusal(me.id, s, 'dm.voice');

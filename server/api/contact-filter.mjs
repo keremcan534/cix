@@ -47,6 +47,8 @@ export const DEFAULT_RULES = {
     link: ['linktree', 'tinyurl', 'shorturl', 'tme', 'wame', 'xcom'],
     social: [
       'instagram', 'insta', 'inst', 'ig',
+      // Typed without its vowels to get past (owners, 19 Dec 2026: 'İnsgrm', 'Tigrm').
+      'insgrm', 'insgram', 'instgrm', 'instgr', 'insgr', 'ingrm', 'tigrm', 'tlgrm', 'telgrm', 'tgrm', 'tligrm', 'whtsp', 'whtsapp', 'wtsp', 'wtsapp', 'vtsp', 'snpchat', 'snpcht', 'fcbk', 'fcbook',
       'whatsapp', 'whatsap', 'watsap', 'vatsap', 'vatsab', 'wp', 'wsp', 'wa',
       'telegram', 'tele', 'tg', 'tlg',
       'snapchat', 'snap', 'sc',
@@ -138,7 +140,7 @@ export const DEFAULT_RULES = {
     '(?:ki)?(?:yim|yum|yiz|yuz|dir|dur|tir|tur)?',
   shortSuffix: '(?:m|im|um)?(?:daki|deki|taki|teki|dan|den|tan|ten|da|de|ta|te|yla|yle|la|le|yi|yu|ya|ye|a|e)?',
   // Euphemisms for a channel ('yeşil uygulamadan yaz'), as regular expressions over the normalised text.
-  phrases: { social: ['(?:yesil|mavi|mor|pembe|sari|siyah|turuncu)\\s*(?:uygulama|uyg(?![a-z])|app(?![a-z]))'] },
+  phrases: { social: ['(?:yesil|mavi|mor|pembe|sari|siyah|turuncu)\\s*(?:uygulama|uyg(?![a-z])|app(?![a-z]))', '(?:sosyal|sosyel|sosyl)\\s*(?:medya|media|hesa[bp])(?!(?:d[ae]|yi|yla)(?![a-z]))[a-z]*\\s+(?:[a-z]+\\s+){0,2}(?:ver|alabil|alay|alsam|at(?![a-z])|atar|atsana|yaz|soyle|paylas|gonder|ne(?![a-z])|nedir|var(?![a-z]))'] },
   // Phone numbers in other shapes count only with one of these words nearby, and not next to a bank word
   // ('kart numaram 5528 7900 1234 5672' is a card).
   phoneContext: ['=tel', 'telefon', 'numara', '=no', '=cep', '=gsm', '=hat', 'hatt', '=ara', 'aray', 'ulas', 'kaydet', 'whatsapp', '=wp'],
@@ -946,11 +948,19 @@ const OK = Object.freeze({ ok: true });
 const refused = (category) => ({ ok: false, category });
 
 /**
+ * Asking for a phone number ("telefon numaranı alabilir miyim", "numaranı yazsana"), not another kind of number (a
+ * room's, a seat's, an order's). Only where the caller says so (checkText `noAsk`: private messages, typed or spoken,
+ * owners 19 Dec 2026), never with a Coins Bank, which people ask for its number to buy from.
+ */
+const ASKS_PHONE =
+  /(?<![a-z0-9])(?<!(?:oda|id|sira|koltuk|hesap|kart|kimlik|masa|siparis|talep|destek|forma|ayakkabi|beden|bilet|aile|ajans)(?:nin|in)?\s+)(?:(?:telefon|tel|cep)\s*(?:numara(?:n|ni|nizi|niz|si|sini)?|no(?:n|nu|nuzu)?)|telefonunu(?:zu)?|numaran(?:i|izi|iz)?)\s+(?:[a-z]+\s+){0,2}(?:ver(?!gi)|alabil|alay|alsam|alir|at(?![a-z])|atar|atsan|atabil|yaz|soyle|paylas|gonder|ne(?![a-z])|nedir|var(?![a-z])|istiyo|lazim)/;
+
+/**
  * Whether `text` may be shown to other people; if not, the kind of contact detail it carries. `allowPhone`: a phone
  * number passes (Coins Bank accounts in private messages, owners 11 Dec 2026); its digits are then not read as an
  * account number either, while an IBAN, a link, an e-mail and the rest are still refused.
  */
-export function checkText(text, rules = active, { allowPhone = false } = {}) {
+export function checkText(text, rules = active, { allowPhone = false, noAsk = false } = {}) {
   const C = compile(rules);
   const cased = toLatin(text);
   const lower = cased.toLowerCase().replace(/ı/g, 'i');
@@ -964,6 +974,7 @@ export function checkText(text, rules = active, { allowPhone = false } = {}) {
   const runs = numberRuns(C, masked);
   const phone = phoneIn(C, runs, { phone: has(C.phoneContext), bank: has(C.bankContext) });
   if (phone && !allowPhone) return refused('phone');
+  if (noAsk && ASKS_PHONE.test(lower)) return refused('phone');
   if (spans.length || (!phone && accountIn(C, runs, has(C.accountContext) || C.accountPhrase.test(lower), has(C.accountWeak)))) return refused('iban');
   const words = wordHits(C, tokens);
   for (const p of C.phrases) if (p.re.test(lower)) words.add(p.category);

@@ -115,6 +115,8 @@ export const DEFAULT_RULES: ContactRules = {
     link: ['linktree', 'tinyurl', 'shorturl', 'tme', 'wame', 'xcom'],
     social: [
       'instagram', 'insta', 'inst', 'ig',
+      // Typed without its vowels to get past (owners, 19 Dec 2026: 'İnsgrm', 'Tigrm').
+      'insgrm', 'insgram', 'instgrm', 'instgr', 'insgr', 'ingrm', 'tigrm', 'tlgrm', 'telgrm', 'tgrm', 'tligrm', 'whtsp', 'whtsapp', 'wtsp', 'wtsapp', 'vtsp', 'snpchat', 'snpcht', 'fcbk', 'fcbook',
       'whatsapp', 'whatsap', 'watsap', 'vatsap', 'vatsab', 'wp', 'wsp', 'wa',
       'telegram', 'tele', 'tg', 'tlg',
       'snapchat', 'snap', 'sc',
@@ -206,7 +208,7 @@ export const DEFAULT_RULES: ContactRules = {
     '(?:ki)?(?:yim|yum|yiz|yuz|dir|dur|tir|tur)?',
   shortSuffix: '(?:m|im|um)?(?:daki|deki|taki|teki|dan|den|tan|ten|da|de|ta|te|yla|yle|la|le|yi|yu|ya|ye|a|e)?',
   // Euphemisms for a channel ('yeşil uygulamadan yaz'), as regular expressions over the normalised text.
-  phrases: { social: ['(?:yesil|mavi|mor|pembe|sari|siyah|turuncu)\\s*(?:uygulama|uyg(?![a-z])|app(?![a-z]))'] },
+  phrases: { social: ['(?:yesil|mavi|mor|pembe|sari|siyah|turuncu)\\s*(?:uygulama|uyg(?![a-z])|app(?![a-z]))', '(?:sosyal|sosyel|sosyl)\\s*(?:medya|media|hesa[bp])(?!(?:d[ae]|yi|yla)(?![a-z]))[a-z]*\\s+(?:[a-z]+\\s+){0,2}(?:ver|alabil|alay|alsam|at(?![a-z])|atar|atsana|yaz|soyle|paylas|gonder|ne(?![a-z])|nedir|var(?![a-z]))'] },
   // Phone numbers in other shapes count only with one of these words nearby, and not next to a bank word
   // ('kart numaram 5528 7900 1234 5672' is a card).
   phoneContext: ['=tel', 'telefon', 'numara', '=no', '=cep', '=gsm', '=hat', 'hatt', '=ara', 'aray', 'ulas', 'kaydet', 'whatsapp', '=wp'],
