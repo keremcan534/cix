@@ -18,7 +18,7 @@ const voice = (withTrack = true) => {
   return { track, pub };
 };
 
-async function enter(pubs: ReturnType<typeof voice>['pub'][]) {
+async function enter(pubs: ReturnType<typeof voice>['pub'][], before = 1) {
   const on = new Map<string, ((...a: unknown[]) => void)[]>();
   const me = { permissions: {}, attributes: {}, getTrackPublication: () => undefined, setAttributes: async () => {}, publishData: async () => {}, setMicrophoneEnabled: async () => {} };
   const r = {
@@ -31,6 +31,7 @@ async function enter(pubs: ReturnType<typeof voice>['pub'][]) {
   (globalThis as unknown as { __newRoom: () => unknown }).__newRoom = () => r;
   const { createLiveKitEngine } = await import('@/lib/livekit-engine');
   const engine = createLiveKitEngine({ url: 'wss://x', getToken: async () => 't', attachAudio: false });
+  engine.setPlaybackVolume?.(before);
   engine.connect('1');
   await settle();
   return { engine, fire: (e: string, ...a: unknown[]) => on.get(e)?.forEach((l) => l(...a)) };
@@ -52,6 +53,13 @@ describe('oda sesi kapalı: ses sunucudan hiç gelmez', () => {
     p.engine.setPlaybackVolume?.(0.6);
     assert.deepEqual([a.pub.told, lost.pub.told], [[false, true], [false, true]]);
     assert.deepEqual([a.track.volume, a.track.mediaStreamTrack.enabled], [0.6, true]);
+    p.engine.disconnect();
+  });
+
+  test('bağlanmadan önce kapatıldıysa odada zaten mikrofonda olanlar da susar', async () => {
+    const lost = voice(false);
+    const p = await enter([lost.pub], 0);
+    assert.deepEqual(lost.pub.told, [false]);
     p.engine.disconnect();
   });
 

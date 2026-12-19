@@ -275,6 +275,8 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
       if (room !== r) return;
       await r.connect(cfg.url, token);
       if (room !== r) return void r.disconnect();
+      // Those already on a mic when I come in give no TrackPublished: turned off before the join, they are told here.
+      if (volume === 0) applyVolume(r);
       // The AI denoise goes into the mic's path once the voice engine has started (Android; no-op elsewhere).
       // Not in "Ham mikrofon": it used to come back on for singers at every room they joined (güncelleme 6).
       setAiDenoise(denoise && !raw && !dj);
