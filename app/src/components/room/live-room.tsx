@@ -64,7 +64,8 @@ import { noteLuckyIcon } from '@/lib/lucky-art';
 import { SeatMenu, type Rect, type SeatMenuItem } from '@/components/room/seat-menu';
 import { PersonCard } from '@/components/room/person-card';
 import { newDraft } from '@/lib/room-draft';
-import { insertMention, mentions, stripMentions } from '@/lib/room-mention';
+import { formerNames, noteName } from '@/lib/former-names';
+import { insertMention, mentions, renameMentions, stripMentions } from '@/lib/room-mention';
 import { newCell, useCell } from '@/lib/cell';
 import { addMention, seenMentions, type MentionMark } from '@/lib/mention-chip';
 import { useMusicBar } from '@/lib/music-bar';
@@ -1260,6 +1261,11 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     .sort()
     .join('\n');
   const roomNames = useMemo(() => roomNamesKey.split('\n'), [roomNamesKey]);
+  // Someone who changed their name while I was here: a line's "@former name" reads as their name now. As text, so the
+  // lines draw again only when one of these changes.
+  useEffect(() => noteName('me', app.me.name), [app.me.name]);
+  const formerKey = JSON.stringify(formerNames(['me', ...view.micIds, ...view.balconyIds].filter((u, i, l) => l.indexOf(u) === i), roomNames));
+  const former = useMemo(() => JSON.parse(formerKey) as [string, string][], [formerKey]);
   // Someone wrote my name (@bahset): a short buzz and a note over the chat, so I don't miss it.
   const [mentionNote, setMentionNote] = useState<{ name: string; n: number } | null>(null);
   // The lines naming me not seen yet (lib/mention-chip): the chat's "Senden bahsedildi" chip goes to them. Kept here, so
@@ -1441,7 +1447,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       // Room chat goes phone to phone and the server never reads it, so a line with contact details from an older
       // or modified app is dropped here. Not counted: the refusal would be mine, and I only received it.
       if (msg.t === 'chat') {
-        if (!checkText(stripMentions(msg.text, roomNamesKey.split('\n'))).ok) return;
+        if (!checkText(stripMentions(renameMentions(msg.text, former), roomNamesKey.split('\n'))).ok) return;
         // A Rütbe emoji only comes from the server, which checked the sender's Rütbe ('rankEmoji' below): a phone's own is dropped.
         if (hasRankEmoji(msg.text)) return;
         // Slow mode: a line from someone who isn't staff, sooner than the room allows after their last one, is dropped.
@@ -1450,7 +1456,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
           lastLineFrom.current.set(from, nowMs());
         }
         const line = msgId();
-        if (mentions(msg.text, app.me.name)) {
+        if (mentions(renameMentions(msg.text, former), app.me.name)) {
           successHaptic();
           setMentionNote((n) => ({ name: userById(from).name, n: (n?.n ?? 0) + 1 }));
           setUnseenMentions((l) => addMention(l, { id: line, from }));
@@ -1483,7 +1489,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       }
       // Soru-cevap: anyone's question (never with contact details), a pick only from the room's staff.
       if (msg.t === 'q') {
-        if (!checkText(stripMentions(msg.text, roomNamesKey.split('\n'))).ok) return;
+        if (!checkText(stripMentions(renameMentions(msg.text, former), roomNamesKey.split('\n'))).ok) return;
         return setQuestions((l) => (l.some((x) => x.id === msg.id) ? l : [...l.slice(-49), { id: msg.id, userId: from, text: msg.text, picked: false }]));
       }
       if (msg.t === 'qpick') {
@@ -3167,7 +3173,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     // sees room chat, so this is the check on the way out: refused, and the line stays in the input.
     const thread = `room:${id}`;
     // A mention of someone in the room ("@Ayşe") is no social media handle: checked as the plain name.
-    const checked = sticker ? text : stripMentions(text, roomNamesKey.split('\n'));
+    const checked = sticker ? text : stripMentions(renameMentions(text, former), roomNamesKey.split('\n'));
     const refusal = sticker ? null : messageRefusal(thread, checked, 'room.chat');
     if (refusal) return setChatRefused(refusal);
     // A server room in slow mode: one line per 10 seconds for everyone but its staff.
@@ -3286,7 +3292,10 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   // the room's names only when it has an "@": a look that arrives, someone coming or going, draws only the lines it
   // changes (ChatLine is memoised), not every line in the three lists.
   const renderChat = useCallback(
-    ({ item }: { item: ChatMsg }) => (
+    ({ item: line }: { item: ChatMsg }) => {
+      const text = renameMentions(line.text, former);
+      const item = text === line.text ? line : { ...line, text };
+      return (
       <ChatLine
         {...linePeople(item)}
         msg={item}
@@ -3302,8 +3311,9 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         onTranslate={canTranslate && !item.system && !item.bot ? translate : undefined}
         onLine={onLine}
       />
-    ),
-    [bubbleOf, retrySend, roomBonds, myName, roomNames, openPerson, rankLookFor, translations, canTranslate, translate, onLine],
+      );
+    },
+    [bubbleOf, retrySend, roomBonds, myName, roomNames, former, openPerson, rankLookFor, translations, canTranslate, translate, onLine],
   );
   // While typing: the names as the looks have them now (looksVersion), so a look that arrives redraws these lines too;
   // a tap on someone's line still opens their person card (and from it, their profile).
@@ -5028,7 +5038,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         canManage={myRole !== 'member'}
         onAsk={(text) => {
           // A question is public: no contact details (the others check it again when it arrives).
-          const refusal = messageRefusal(`room:${id}`, stripMentions(text, roomNamesKey.split('\n')), 'room.chat');
+          const refusal = messageRefusal(`room:${id}`, stripMentions(renameMentions(text, former), roomNamesKey.split('\n')), 'room.chat');
           if (refusal) return showAlert('Soru gönderilemedi', refusal);
           const qid = `q${msgId().replace('.', '')}`;
           if (real && !sendSignal({ t: 'q', id: qid, text })) return showAlert('Soru gönderilemedi', 'Oda bağlantısı yok, biraz sonra tekrar dene.');

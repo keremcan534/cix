@@ -71,6 +71,15 @@ function namePattern(names: readonly string[]) {
   return made;
 }
 
+/** The line with each "@former name" written as that person's name now (lib/former-names). */
+export function renameMentions(text: string, former: readonly (readonly [string, string])[]): string {
+  if (!former.length || !text.includes('@')) return text;
+  const names = former.map(([old]) => old);
+  return mentionRuns(text, names)
+    .map((r) => (r.name === undefined ? r.text : `@${former.find(([old]) => lower(old.trim()) === lower(r.name!))?.[1] ?? r.name}`))
+    .join('');
+}
+
 /**
  * The line cut where it names someone in `names` ("@Name", longest names first, as stripMentions reads them), so
  * the feed can draw those names in their own color. Each piece keeps its text; a mention also says whose name.
