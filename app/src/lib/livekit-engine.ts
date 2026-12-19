@@ -24,6 +24,7 @@ import { setAiDenoise, setPhoneNoiseSuppressor } from '../../modules/similar-den
 import { preferDjInput } from '../../modules/similar-dj-input';
 import { micDenied } from '@/lib/mic-denied';
 import { MIC_BACK_MS, holdSender, micHeld, senderHeld, type MicSender } from '@/lib/mic-yield';
+import { TWO_CONNECTIONS } from '@/lib/voice-connection';
 
 export type LiveKitConfig = {
   /** wss:// address of the LiveKit server. */
@@ -403,7 +404,7 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
   });
 
   function newRoom() {
-    const r = new Room({ dynacast: true, audioCaptureDefaults: capture() });
+    const r = new Room({ ...TWO_CONNECTIONS, dynacast: true, audioCaptureDefaults: capture() });
     const update = () => snapshotSoon();
     [RoomEvent.ParticipantConnected, RoomEvent.ParticipantDisconnected, RoomEvent.ParticipantAttributesChanged, RoomEvent.ParticipantNameChanged, RoomEvent.ActiveSpeakersChanged, RoomEvent.TrackMuted, RoomEvent.TrackUnmuted, RoomEvent.TrackPublished, RoomEvent.TrackUnpublished, RoomEvent.Reconnected].forEach((ev) => r.on(ev, update));
     const cams = () => showCams(r);

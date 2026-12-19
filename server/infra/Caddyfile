@@ -66,6 +66,18 @@
 		reverse_proxy 127.0.0.1:7890
 	}
 
+	# The voice server's one-connection join is shut, and the app's client, which tries it first, joins on /rtc with two
+	# connections instead: this 404 is what it got from servers without it (RTCEngine.join, "v1 RTC path not found").
+	# On such a connection Android's WebRTC ends the whole app when a voice goes away (peer_connection.cc:440,
+	# "unexpected stream", livekit/libwebrtc#291: 7 people, 11 crashes in the two days it was open, 17-19 Dec 2026), and
+	# some voices are never heard (livekit/client-sdk-js#2194). Every app version on the phones is safe this way; open it
+	# only once they all carry a WebRTC with the fix (docs/DENETIM.md). The header lets the web build read the answer.
+	@oneconnection path /rtc/v1 /rtc/v1/*
+	handle @oneconnection {
+		header Access-Control-Allow-Origin *
+		respond 404
+	}
+
 	handle {
 		reverse_proxy 127.0.0.1:7880
 	}

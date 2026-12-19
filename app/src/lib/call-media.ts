@@ -11,6 +11,7 @@ import { useSyncExternalStore } from 'react';
 import { beginCall, endCall } from '@/lib/media';
 import { holdForCall } from '@/lib/room-session';
 import { videoEffects } from '../../modules/similar-beauty';
+import { TWO_CONNECTIONS } from '@/lib/voice-connection';
 import { ensureWebRtc, holdAudio, micStarted, playRemote, releaseAudio } from '@/lib/webrtc-globals';
 
 /** What a video view shows (the shape of @livekit/components-react's TrackReference). */
@@ -75,7 +76,7 @@ export async function joinCallMedia(callId: number, token: string, video: boolea
   effectsOnNewCameras();
   endCall();
   beginCall({ kind: 'direct', mode: video ? 'video' : 'voice', peerId: peer });
-  const r = new Room({ adaptiveStream: true, dynacast: true });
+  const r = new Room({ ...TWO_CONNECTIONS, adaptiveStream: true, dynacast: true });
   room = r;
   patch({ ...IDLE, callId, status: 'connecting', camOn: video });
   r.on(RoomEvent.TrackSubscribed, (track: RemoteTrack) => {
