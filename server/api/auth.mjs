@@ -82,6 +82,7 @@
 import crypto from 'node:crypto';
 
 import { checkText } from './contact-filter.mjs';
+import { checkSwear } from './swear-filter.mjs';
 import { cleanDisplayName, reservedName } from './display-name.mjs';
 import { HttpError, auth, bannedError, clientIp, countRefusal, db, env, liveBan, newSession, readJson, same, selfUser, sha, tx } from './core.mjs';
 import { appleClientIds, verifyAppleIdToken } from './apple.mjs';
@@ -186,6 +187,8 @@ function cleanName(v) {
   // The company's own senders' names (display-name.mjs) aren't taken here either: it starts as 'Yeni üye'.
   if (name && reservedName(name)) return { name: 'Yeni üye', refused: null };
   const r = checkText(name);
+  // A name that swears is dropped the same way, and not counted (swear-filter.mjs).
+  if (r.ok && !checkSwear(name)) return { name: 'Yeni üye', refused: null };
   return r.ok ? { name, refused: null } : { name: '', refused: r.category, said: name };
 }
 const countNameRefusal = (n, u) => (n.refused ? countRefusal(u.id, n.refused, 'signin.name', { text: n.said }) : undefined);
