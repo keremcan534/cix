@@ -50,6 +50,20 @@ export const TAB_KINDS: Record<FeedTab, readonly FeedKind[]> = { all: ['chat', '
 export const inTab = (m: FeedMsg, tab: FeedTab) => TAB_KINDS[tab].includes(kindOf(m));
 export const filterFeed = (list: FeedMsg[], tab: FeedTab) => (tab === 'all' ? list : list.filter((m) => inTab(m, tab)));
 
+/** More new lines than this at once: the list starts again from the newest (cameAtOnce). */
+const AT_ONCE = 5;
+/**
+ * Whether many lines came at once above the one that was newest (`newest`, then `next`), newest first: back from the
+ * background, where the chat stands still, or after a lost connection. A list that follows the newest line keeps its old
+ * place then and would show "↓ N yeni" to someone who was reading the newest. A newest line that was only deleted
+ * (`next` is first now) is no news.
+ */
+export function cameAtOnce(list: readonly { id: string }[], newest: string | undefined, next: string | undefined): boolean {
+  if (newest === undefined || list.length <= AT_ONCE) return false;
+  const before = list.findIndex((m) => m.id === newest);
+  return before < 0 ? list[0].id !== next : before > AT_ONCE;
+}
+
 /** Newest events kept per kind. */
 export const FEED_CAPS: Record<FeedKind, number> = { chat: 300, gift: 200, system: 150, bot: 40 };
 

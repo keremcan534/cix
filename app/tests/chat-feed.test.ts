@@ -4,7 +4,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { FEED_CAPS, filterFeed, inTab, kindOf, mergeFeed, type FeedMsg } from '@/lib/chat-feed';
+import { FEED_CAPS, cameAtOnce, filterFeed, inTab, kindOf, mergeFeed, type FeedMsg } from '@/lib/chat-feed';
 
 const chat = (id: string, at = 0): FeedMsg => ({ id, userId: 'u1', text: 'selam', at });
 const giftMsg = (id: string, at = 0): FeedMsg => ({ id, system: true, text: '🎁', gift: { fromId: 'u1', toIds: ['u2'], emoji: '🌹', name: 'Gül', count: 1 }, at });
@@ -109,4 +109,16 @@ describe('Üst üste hediye (sahipler, 1 Ara 2026: tekrar çarkı)', () => {
     const list = mergeFeed([], [g('a', 1, {}, 1000), g('b', 1, {}, 1000 + 61_000)]);
     assert.equal(list.length, 2);
   });
+});
+
+test('çok satır birden gelince (arka plandan dönüş) en alttaki okuyan en yeniye gider; tek tek gelenler ve silinen satır listeyi yenilemez', () => {
+  const lines = (from: number, to: number) => Array.from({ length: from - to + 1 }, (_, i) => ({ id: `m${from - i}` }));
+  const was = ['m10', 'm9'] as const;
+  assert.equal(cameAtOnce(lines(11, 1), ...was), false, 'tek satır');
+  assert.equal(cameAtOnce(lines(15, 1), ...was), false, 'beş satır');
+  assert.equal(cameAtOnce(lines(16, 1), ...was), true);
+  assert.equal(cameAtOnce(lines(400, 101), ...was), true, 'eski satır artık geçmişte yok');
+  assert.equal(cameAtOnce(lines(9, 1), ...was), false, 'en yeni satır silindi');
+  assert.equal(cameAtOnce(lines(20, 1), undefined, undefined), false, 'ilk açılış');
+  assert.equal(cameAtOnce([], ...was), false, 'sohbet temizlendi');
 });

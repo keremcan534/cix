@@ -13,14 +13,14 @@ import java.util.concurrent.atomic.AtomicBoolean
  * crashes of 1.2.2 in Play vitals, Dec 2026). WebRTC tells its error listener about the refusal before it returns: ours
  * takes the mark back there, so the next try is a first one again.
  *
- * Reached by reflection, as OtherMics reaches the engine: where a newer WebRTC has no such mark, or a listener of its
- * own, nothing is changed.
+ * Reached by reflection, through the LiveKit class the release build keeps by name (plugins/with-android-release-build):
+ * where a newer WebRTC has no such mark, or a listener of its own, nothing is changed.
  */
 internal object MicStartGuard {
   fun install() {
     try {
-      val options = Class.forName("com.oney.WebRTCModule.WebRTCModuleOptions")
-      val module = options.getField("audioDeviceModule").get(options.getMethod("getInstance").invoke(null)) ?: return
+      val kit = Class.forName("com.livekit.reactnative.LiveKitReactNative")
+      val module = kit.getMethod("getAudioDeviceModule").invoke(kit.getField("INSTANCE").get(null)) ?: return
       val input = module.javaClass.getField("audioInput").get(module) ?: return
       val listener = input.javaClass.getDeclaredField("errorCallback").apply { isAccessible = true }
       if (listener.get(input) != null) return

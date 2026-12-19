@@ -15,7 +15,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Animated, AppState, FlatList, PanResponder, Pressable, View, useWindowDimensions, type ListRenderItem, type ListViewToken } from 'react-native';
 
 import { Text } from '@/components/text';
-import { filterFeed, type FeedMsg, type FeedTab } from '@/lib/chat-feed';
+import { cameAtOnce, filterFeed, type FeedMsg, type FeedTab } from '@/lib/chat-feed';
 import { FLASH_MS, chipLabel, mentionChip, type MentionMark } from '@/lib/mention-chip';
 import { CHAT_DEFAULT, CHAT_MAX, CHAT_MIN, clampChatShare, getChatShare, isLargeChat, setChatShare, toggledChatShare } from '@/lib/room-chat-size';
 import { colors, fonts, semantic, tonedSheet } from '@/theme';
@@ -366,6 +366,9 @@ function FeedList({
   const [away, setAway] = useState(false);
   const [unread, setUnread] = useState(0);
   const [newest, setNewest] = useState(data[0]?.id);
+  const [next, setNext] = useState(data[1]?.id);
+  // A new list for each time many lines came at once while this one followed the newest.
+  const [round, setRound] = useState(0);
   // The lines on screen (FlatList's viewability; its callback must stay the same function), told while this tab is open.
   const shown = useRef<ReadonlySet<string>>(NO_IDS);
   const live = useRef({ active, onScreen, data });
@@ -433,7 +436,9 @@ function FeedList({
     // Derived transition: count what arrived while the reader was scrolled up.
     const before = data.findIndex((m) => m.id === newest);
     setNewest(data[0]?.id);
+    setNext(data[1]?.id);
     if (away) setUnread((n) => n + (before > 0 ? before : 1));
+    else if (cameAtOnce(data, newest, next)) setRound((n) => n + 1);
   }
   return (
     <View style={[{ flex: 1 }, !active && s.hidden]} accessibilityElementsHidden={!active} importantForAccessibility={active ? 'auto' : 'no-hide-descendants'}>
@@ -441,6 +446,7 @@ function FeedList({
         <Text style={s.empty}>{empty}</Text>
       ) : (
         <FlatList
+          key={round}
           ref={ref}
           strictMode
           data={data}

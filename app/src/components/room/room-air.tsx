@@ -2,7 +2,7 @@
 // repeat wheel, and the chat's lines. A gift tap changes several of them a few times a second; each draws only itself,
 // not the room with its mics and sheets.
 import { memo, useMemo, type ComponentProps } from 'react';
-import { useWindowDimensions } from 'react-native';
+import { AppState, useWindowDimensions } from 'react-native';
 
 import { AnimPlay } from '@/components/fx/anim-player';
 import { GiftBursts, GiftFlights, type Burst, type Flight, type Point } from '@/components/fx/gift-flight';
@@ -15,7 +15,7 @@ import { RocketShow } from '@/components/room/room-rocket';
 import type { Animation } from '@/data/animations';
 import type { GiftShow } from '@/data/gift-shows';
 import { ME, userById, type Gift } from '@/data/mock';
-import { useCell, type Cell } from '@/lib/cell';
+import { stillWhileAway, useCell, type Cell } from '@/lib/cell';
 import { useFxPlaying } from '@/lib/fx-busy';
 import { cueCount, cueTo, type Stage } from '@/lib/fx-queue';
 import { giftById, useLiveCatalog } from '@/lib/live/catalog-live';
@@ -101,13 +101,20 @@ export const ComboWheel = memo(function ComboWheel({ combo, onPress, onExpire }:
   );
 });
 
+const appAway = () => AppState.currentState === 'background';
+const onAppChange = (listener: () => void) => {
+  const sub = AppState.addEventListener('change', listener);
+  return () => sub.remove();
+};
+
 /**
- * The room's chat over its lines. `mentions`: only the unseen lines still in the feed (a line buffered offline joins it
+ * The room's chat over its lines, still while the app is in the background (lib/cell stillWhileAway). `mentions`: only the unseen lines still in the feed (a line buffered offline joins it
  * later). Memoised: the room drawn again for something else (a seat, a gift's effect) doesn't draw the chat's three
  * lists and every line in them; its props are kept values (cells, kept functions).
  */
 export const RoomFeed = memo(function RoomFeed({ feed, mentions, ...rest }: { feed: Cell<ChatMsg[]>; mentions: MentionMark[] } & Omit<ComponentProps<typeof ChatFeed>, 'messages' | 'mentions'>) {
-  const messages = useCell(feed);
+  const shown = useMemo(() => stillWhileAway(feed, appAway, onAppChange), [feed]);
+  const messages = useCell(shown);
   const chips = useMemo(() => (mentions.length ? mentionsIn(mentions, new Set(messages.map((m) => m.id))) : mentions), [mentions, messages]);
   return <ChatFeed {...rest} messages={messages} mentions={chips} />;
 });
