@@ -60,6 +60,10 @@ describe('arka planda biriken ekran değişiklikleri (dönüşte donma, bellek t
     assert.equal(frames.match(/onHostPause\(\)/g)?.length, 1);
     assert.equal(frames.match(/manager\(false\)/g)?.length, 2);
   });
+
+  test('oda sohbeti arka plandayken çizilmez (tests/cell.test.ts)', () => {
+    assert.match(read('src/components/room/room-air.tsx'), /stillWhileAway\(feed, appAway, onAppChange\)/);
+  });
 });
 
 describe('açılamayan mikrofon uygulamayı kapatmaz (Android 9 ve öncesi)', () => {
