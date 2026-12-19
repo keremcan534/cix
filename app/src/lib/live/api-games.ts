@@ -6,8 +6,8 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 
 import * as api from '@/lib/api';
 import { NO_GAMES, parseApiGames, parseApiLaunch, parseGameWins, type ApiGames, type ApiLaunch, type ApiWin } from '@/lib/api-games-core';
-import { liveMode, onAccountChange } from '@/lib/live';
-import { useRemoteConfig } from '@/lib/remote-control';
+import { liveMode, myServerId, onAccountChange } from '@/lib/live';
+import { remoteConfig, useRemoteConfig } from '@/lib/remote-control';
 
 let state: ApiGames = NO_GAMES;
 let loading: Promise<void> | null = null;
@@ -17,9 +17,14 @@ const set = (s: ApiGames) => {
   state = s;
   listeners.forEach((l) => l());
 };
+// Another account: its own list. The first answer of a run names the account too, after a room may have read the list
+// already: a screen still open reads it again, or its Oyunlar would stay away (owners, 19 Dec 2026, iPhone). An answer
+// on its way for the account before is dropped (`loading` is no longer its read).
 onAccountChange(() => {
   readAt = 0;
+  loading = null;
   set(NO_GAMES);
+  if (myServerId() && listeners.size > 0 && remoteConfig().games) void refreshApiGames(true);
 });
 
 /** Whether this phone shows the games at all: a live build whose server says they are on (absent: off). */
@@ -33,23 +38,25 @@ export function refreshApiGames(force = false): Promise<void> {
   if (!liveMode()) return Promise.resolve();
   if (loading) return loading;
   if (!force && Date.now() - readAt < 20_000) return Promise.resolve();
-  loading = api
+  const read: Promise<void> = api
     .apiGames()
     .then((r) => {
+      if (loading !== read) return;
       readAt = Date.now();
       set(parseApiGames(r));
     })
     .catch((e) => {
       // An older server has no such call: no games.
-      if (e instanceof api.ApiError && e.status === 404) {
+      if (loading === read && e instanceof api.ApiError && e.status === 404) {
         readAt = Date.now();
         set(NO_GAMES);
       }
     })
     .finally(() => {
-      loading = null;
+      if (loading === read) loading = null;
     });
-  return loading;
+  loading = read;
+  return read;
 }
 
 /** The list now (empty while the games are off); reads it when a screen using it opens. */
