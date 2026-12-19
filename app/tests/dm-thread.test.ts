@@ -380,3 +380,15 @@ describe('Geri alınan fotoğraf alıcıda da gider (14 Aralık 2026)', () => {
     assert.match(sync, /e\.type === 'message_unsent' && typeof e\.from === 'string'\) markThreadChanged\(e\.from\)/);
   });
 });
+
+describe('Bildirimi gelen mesaj sohbette kaybolmaz (19 Ara 2026)', () => {
+  const have = (id: number, fromMe: boolean): ChatMessage => ({ id: `s${id}`, fromMe, text: `m${id}`, time: '', sid: id });
+  test('alındı sayılmış ama ekranda olmayan, sunucuda okunmamış mesaj yerine gelir', () => {
+    const r = mergeThread([have(1, true), have(3, true)], [dm(3, ME, 'm3'), dm(2, PEER, 'kayıp', { readAt: null }), dm(1, ME, 'm1')], { peer: PEER, after: 3 });
+    assert.deepEqual([r.messages.map((m) => m.sid), r.incoming], [[1, 2, 3], 1]);
+  });
+  test('okunmuş (burada silinmiş), gizlenmiş ya da benim olan geri gelmez', () => {
+    const server = [dm(1, PEER, 'a', { readAt: '2026-11-06T10:05:00.000Z' }), dm(2, PEER, 'b', { readAt: null }), dm(3, ME, 'c', { readAt: null })];
+    assert.equal(mergeThread([], server, { peer: PEER, after: 3, hidden: [2] }).changed, false);
+  });
+});

@@ -115,6 +115,13 @@ export function clockOf(iso: string) {
 const isMine = (d: ServerDm, peer: string) => d.from !== peer;
 const withoutFailure = ({ failed: _failed, noRetry: _noRetry, ...m }: ChatMessage): ChatMessage => m;
 
+/** The server's messages in the server's order; one it doesn't know yet (on its way, failed) stays after the one it follows. */
+function inPlace(list: ChatMessage[]) {
+  let at = 0;
+  const keyed = list.map((m, i) => ({ m, i, k: (at = m.sid ?? at) }));
+  return keyed.sort((a, b) => a.k - b.k || a.i - b.i).map((x) => x.m);
+}
+
 /**
  * Adds the server's messages that this phone hasn't settled yet, both directions, with the server's time. My own
  * message that this phone sent but never heard back about (the app closed before the answer) is matched by its
@@ -128,6 +135,7 @@ export function mergeThread(local: readonly ChatMessage[], server: readonly Serv
   out.forEach((m, i) => m.sid !== undefined && known.set(m.sid, i));
   let incoming = 0;
   let changed = false;
+  let late = false;
   const drop = new Set<number>();
   for (const d of [...server].sort((a, b) => a.id - b.id)) {
     const at = known.get(d.id);
@@ -155,8 +163,12 @@ export function mergeThread(local: readonly ChatMessage[], server: readonly Serv
       }
       continue;
     }
-    if (d.id <= sync.after || hidden.has(d.id)) continue;
+    if (hidden.has(d.id)) continue;
     const mine = isMine(d, sync.peer);
+    // Settled before, so deleted here since. But theirs that the server still has as unread was never on this screen:
+    // it got lost on the way in, and it comes in now, in its place.
+    const lost = d.id <= sync.after && !mine && d.readAt === null;
+    if (d.id <= sync.after && !lost) continue;
     if (goneForMe(d, mine)) continue;
     const seen = mine && d.readAt ? { read: true } : null;
     // My message still waiting for its answer, else one whose send failed without an answer (the server may have
@@ -181,9 +193,11 @@ export function mergeThread(local: readonly ChatMessage[], server: readonly Serv
       known.set(d.id, out.length - 1);
       if (!mine) incoming++;
     }
+    if (lost) late = true;
     changed = true;
   }
-  return { messages: drop.size ? out.filter((_, i) => !drop.has(i)) : out, incoming, changed };
+  const kept = drop.size ? out.filter((_, i) => !drop.has(i)) : out;
+  return { messages: late ? inPlace(kept) : kept, incoming, changed };
 }
 
 /**

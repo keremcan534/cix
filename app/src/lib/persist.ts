@@ -15,6 +15,16 @@ export function preloadState() {
   early ??= readState();
 }
 
+/**
+ * Writes what still waits and answers once it is on the disk. Before the store reads its save: the screens can be built
+ * again in a running app (Android closed the window and a tap on a notification opens it), and the older save would
+ * take the last seconds' changes back.
+ */
+export async function settleSave() {
+  flushState();
+  await writing;
+}
+
 /** The saved state: the read started at launch the first time, a new read after that (or once a save was written). */
 export function loadState<T>(): Promise<T | null> {
   const got = early ?? readState();
@@ -38,8 +48,21 @@ export const SAVE_DELAY_MS = 3_000;
 export const SAVE_MAX_MS = 10_000;
 
 let timer: ReturnType<typeof setTimeout> | undefined;
+/** The last write, done or failed. */
+let writing: Promise<unknown> = Promise.resolve();
 /** The newest state not written yet, and when the first change not written came. */
-let waiting: { build: () => unknown; since: number } | null = null;
+let waiting: { build: () => unknown; since: number; done: (() => void)[] } | null = null;
+
+const riders = new Set<() => () => void>();
+/**
+ * A note kept beside the save that must never be ahead of it on the disk (lib/live/messages: which messages are in).
+ * `take` runs with each state handed in and returns what to write once that state is on the disk; a save that fails or
+ * never happens writes no note.
+ */
+export function rideSave(take: () => () => void) {
+  riders.add(take);
+  return () => void riders.delete(take);
+}
 
 function drop() {
   clearTimeout(timer);
@@ -48,11 +71,11 @@ function drop() {
 
 /** Writes what waits now; nothing when all of it is written. */
 export function flushState() {
-  const build = waiting?.build;
+  const now = waiting;
   drop();
-  if (!build) return;
+  if (!now) return;
   early = null;
-  AsyncStorage.setItem(KEY, fitSave(build())).catch((e) => console.warn('[kayıt] yazılamadı', e));
+  writing = AsyncStorage.setItem(KEY, fitSave(now.build())).then(() => now.done.forEach((f) => f())).catch((e) => console.warn('[kayıt] yazılamadı', e));
 }
 
 /**
@@ -60,7 +83,7 @@ export function flushState() {
  * (lib/save-fit: a too-big save cuts its chats down; Android can't read a value above about 2 MB).
  */
 export function saveState(build: () => unknown) {
-  waiting = { build, since: waiting?.since ?? Date.now() };
+  waiting = { build, since: waiting?.since ?? Date.now(), done: [...riders].map((take) => take()) };
   clearTimeout(timer);
   timer = setTimeout(flushState, Math.max(0, Math.min(SAVE_DELAY_MS, waiting.since + SAVE_MAX_MS - Date.now())));
 }

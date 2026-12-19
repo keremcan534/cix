@@ -35,6 +35,9 @@ storage.multiSet = async (pairs) => (writes++, multiSet(pairs));
 const { createElement } = await import('react');
 const { mount } = await import('./react-root.mjs');
 const messages = await import('@/lib/live/messages');
+const persist = await import('@/lib/persist');
+/** The store saved its chats (its effect after a change), and the write is done. */
+const storeSaved = async (state: unknown = {}) => (persist.saveState(() => state), persist.flushState(), await settled());
 const line = (globalThis as unknown as { __line: { open: boolean; emit: (e: Record<string, unknown>) => void } }).__line;
 const inbox = { importDms: () => {} };
 const settled = () => new Promise((r) => setTimeout(r, 40));
@@ -59,13 +62,36 @@ beforeEach(() => {
 describe('Açık sohbetin telefondaki kaydı', () => {
   test('değişmeyen sohbet telefona yeniden yazılmaz', async () => {
     await messages.syncThread(PEER, inbox);
+    assert.equal(writes, 0, '"görüldü" sohbetin kaydını bekler');
+    await storeSaved();
     assert.equal(writes, 1, 'ilk okuma "görüldü"yü taşır');
     await messages.syncThread(PEER, inbox);
     await messages.syncThread(PEER, inbox);
+    await storeSaved();
     assert.equal(writes, 1, 'yeni bir şey yok: yazılmaz');
     rows = [row(11), row(10)];
     await messages.syncThread(PEER, inbox);
+    await storeSaved();
     assert.equal(writes, 2, 'yeni mesaj yazılır');
+  });
+
+  test('mesaj kaydedilmeden ekran yeniden kurulursa mesaj yeniden gelir (bildirime dokunma, 19 Ara 2026)', async () => {
+    const after: number[] = [];
+    const box = { importDms: (_u: string, _d: readonly unknown[], s: { after: number }) => void after.push(s.after) };
+    await messages.syncThread(PEER, box);
+    await storeSaved();
+    // Arka planda gelen mesaj: okundu ama sohbetin kaydı yazılmadı.
+    rows = [row(11), row(10)];
+    await messages.syncThread(PEER, box);
+    messages.restartSeen();
+    await messages.syncThread(PEER, box);
+    assert.deepEqual(after, [0, 10, 10], '11 hâlâ yeni sayılır');
+  });
+
+  test('ekran yeniden kurulurken bekleyen kayıt önce yazılır, sonra okunur', async () => {
+    persist.saveState(() => ({ coins: 7 }));
+    await persist.settleSave();
+    assert.deepEqual(await persist.loadState(), { coins: 7 });
   });
 
   test('silme, gizlenecek yeni bir şey yoksa yazmaz', async () => {

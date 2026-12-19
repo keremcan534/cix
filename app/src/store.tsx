@@ -20,7 +20,7 @@ import { charmBonusPct } from '@/data/charm';
 import { showAlert } from '@/lib/alert';
 import { exchangeOwnDiamonds } from '@/lib/coins-bank';
 import { addLock, diamondSplit, fromServerLock, lockMs, lockedReason, locksFor, unlistedLocked, type DiamondLock } from '@/lib/diamond-locks';
-import { clearState, loadState, saveState, saveWhenLeaving, today, trDay } from '@/lib/persist';
+import { clearState, loadState, saveState, saveWhenLeaving, settleSave, today, trDay } from '@/lib/persist';
 import { validAnyIban } from '@/lib/withdraw-rules';
 import { DEMO_DECOR, DEMO_ROOM_COVER, demoDecorOf, type DemoDecor } from '@/lib/room-decor';
 import { isFiniteNumber, oneOf, withDefaults } from '@/lib/saved-state';
@@ -44,7 +44,7 @@ import { featureOff } from '@/lib/remote-control';
 import { offMessage } from '@/lib/remote-config';
 import { charmLevelFor, nobleChanged, nobleTiersOf, svipLevelFor, wealthLevelFor } from '@/lib/levels-live-core';
 import { currentLevels, useLevels } from '@/lib/live/levels-live';
-import { forgetSeen, hideDms, markLiveRead } from '@/lib/live/messages';
+import { forgetSeen, hideDms, markLiveRead, restartSeen } from '@/lib/live/messages';
 import { dropDeleted, dropKeys, sameRecord } from '@/lib/chat-prefs';
 import { noteSpent, serverLimitBlock } from '@/lib/live/spend-limit';
 import { daysLeft, liveUntil } from '@/lib/live/vip-core';
@@ -410,12 +410,14 @@ export function AppProvider({ children, onReady }: { children: ReactNode; onRead
   useEffect(() => {
     // Whatever goes wrong reading the save, the app still starts (with the defaults); a rejected promise here
     // would leave the splash screen up for good.
-    loadState<unknown>()
+    settleSave()
+      .then(() => loadState<unknown>())
       .then(readSnapshot)
       .catch(() => null)
       .then((initial) => {
         // Prototype shortcut: mock lookups (userById('me')) read the shared ME object.
         if (initial?.me) Object.assign(ME, initial.me);
+        restartSeen();
         setBoot({ gen: 0, initial });
       });
   }, []);

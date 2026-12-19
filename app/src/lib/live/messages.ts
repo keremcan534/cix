@@ -15,6 +15,7 @@ import { LINE_REPORT_REASONS, dmReportBody } from '@/lib/line-report';
 import type { PickedImage } from '@/lib/live/profile';
 import { hideIds, listRead, settle, type ServerDm, type ThreadSync } from '@/lib/dm-thread';
 import { markChatOpen } from '@/lib/open-chat';
+import { rideSave } from '@/lib/persist';
 import { noteRefusal } from '@/lib/sanctions';
 import { liveMode, message, myServerId, rememberUser, toLocal, toServer } from '@/lib/live';
 import { lineOpen, onLine } from '@/lib/live/live-line';
@@ -38,6 +39,12 @@ const THREAD_LINE_MS = 30_000;
 type Saved = { seen: Record<string, number>; hidden: Record<string, number[]> };
 let saved: Saved | null = null;
 /**
+ * What the disk has. "Seen" goes there only after the chats it speaks of (lib/persist rideSave): written first, an app
+ * closed in between (a message read in the background, where the timer of the chats' save stands still) came back with
+ * the message marked as in but not in the chat, and never asked for it again (the owners' screenshots, 19 Dec 2026).
+ */
+let disk: Saved = { seen: {}, hidden: {} };
+/**
  * Chats where a message changed without a newer one coming (the live line's message_unsent: a message taken back):
  * the next list read reads each of them again, whatever chat is open.
  */
@@ -58,18 +65,32 @@ async function load(): Promise<Saved> {
   try {
     const [seen, hidden] = await Promise.all([AsyncStorage.getItem(SEEN_KEY), AsyncStorage.getItem(HIDDEN_KEY)]);
     saved = { seen: record<number>(seen), hidden: record<number[]>(hidden) };
+    disk = copyOf(saved);
   } catch {
     saved = { seen: {}, hidden: {} };
   }
   return saved;
 }
-function save() {
-  const s = saved ?? { seen: {}, hidden: {} };
+const copyOf = (s: Saved): Saved => ({ seen: { ...s.seen }, hidden: { ...s.hidden } });
+function write(s: Saved) {
+  disk = s;
   void AsyncStorage.multiSet([
     [SEEN_KEY, JSON.stringify(s.seen)],
     [HIDDEN_KEY, JSON.stringify(s.hidden)],
   ]).catch(() => {});
 }
+/** "Seen" or the hidden ids moved since the disk's copy. */
+let moved = false;
+rideSave(() => {
+  if (!moved || !saved) return () => {};
+  const g = gen;
+  const s = copyOf(saved);
+  return () => {
+    if (g !== gen) return;
+    moved = !!saved && JSON.stringify(saved) !== JSON.stringify(s);
+    write(s);
+  };
+});
 const syncOf = (s: Saved, peer: string): ThreadSync => ({ peer, after: s.seen[peer] ?? 0, hidden: s.hidden[peer] ?? [] });
 
 const readTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -78,6 +99,8 @@ const readTimers = new Map<string, ReturnType<typeof setTimeout>>();
 export function forgetSeen() {
   gen++;
   saved = { seen: {}, hidden: {} };
+  disk = { seen: {}, hidden: {} };
+  moved = false;
   changed.clear();
   readTimers.forEach(clearTimeout);
   readTimers.clear();
@@ -85,6 +108,17 @@ export function forgetSeen() {
   forgetGiftFx();
   forgetPresence();
   void AsyncStorage.multiRemove([SEEN_KEY, HIDDEN_KEY]).catch(() => {});
+}
+
+/**
+ * The store starts from its save (the app opened, or its screens built again in a running app): "seen" too, so it never
+ * speaks of a message the save doesn't have. A read on its way for the store before it is dropped.
+ */
+export function restartSeen() {
+  gen++;
+  saved = null;
+  moved = false;
+  waiting.clear();
 }
 
 /** A chat with a real person (free, no demo replies, sent through the server). */
@@ -190,7 +224,7 @@ async function syncPeer(peer: string, app: Inbox, unread: number | null) {
   s.seen[peer] = next.after;
   if (next.hidden.length) s.hidden[peer] = next.hidden;
   else delete s.hidden[peer];
-  save();
+  moved = true;
 }
 const sameIds = (a: readonly number[], b: readonly number[] = []) => a.length === b.length && a.every((id, i) => id === b[i]);
 
@@ -289,9 +323,9 @@ export async function hideDms(userId: string, sids: readonly (number | undefined
   const hidden = hideIds(syncOf(s, peer), sids);
   // Nothing new to hide (already seen, or hidden before): nothing to write.
   if (sameIds(hidden, was)) return;
-  if (hidden.length) s.hidden[peer] = hidden;
-  else delete s.hidden[peer];
-  save();
+  s.hidden[peer] = hidden;
+  // At once, beside the "seen" the disk has: those it still holds for this chat stay hidden too.
+  write({ seen: disk.seen, hidden: { ...disk.hidden, [peer]: [...new Set([...(disk.hidden[peer] ?? []), ...hidden])] } });
 }
 
 /** A chat with a real person was read here: the server hears it shortly after (one call for a burst of reads). */
