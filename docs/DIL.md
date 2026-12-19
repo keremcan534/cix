@@ -57,3 +57,10 @@ gider (`push_tokens.lang`, göç 301). Reddin Türkçesi `errorTr`, cüzdan sat�
 - Panel, yasal sayfalar, web mağazası ve yalnız ekibin gördüğü sunucu yazıları.
 - Resmin içine çizilmiş yazılar: Cömertlik ve Yankı taşlarının adları. Ana sayfanın dört kısayolu çevrilir: öbür dillerde
   yazısız resmin (`*-yazisiz.webp`) üstüne ad yazılır.
+
+## Yazısı resme çizili görseller
+
+Ana sayfanın dört kısayol kutusu (`app/assets/home/kisayol`) ve Odalar bannerları (`app/assets/banners`) Türkçe yazıyı
+resmin içinde taşır. Türkçede bu resimler aynen kullanılır; öbür dillerde `-yazisiz.webp` kopyası çizilir, yazısı üstüne
+kodla yazılır (`PLAIN_TILES`, `PLAIN_ART`). Böyle yeni bir resim eklenince yazısız kopyası da eklenir. Panelden yüklenen
+banner resmi olduğu gibi görünür.
