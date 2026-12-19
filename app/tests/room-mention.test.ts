@@ -4,7 +4,8 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { checkText } from '@/lib/contact-filter';
-import { insertMention, mentionPicks, mentionQuery, mentionRuns, mentions, stripMentions } from '@/lib/room-mention';
+import { formerNames, noteName } from '@/lib/former-names';
+import { insertMention, mentionPicks, mentionQuery, mentionRuns, mentions, renameMentions, stripMentions } from '@/lib/room-mention';
 
 describe('@bahset', () => {
   test('yazılan "@…" bulunur; e-posta gibi bitişik "@" sayılmaz', () => {
@@ -82,5 +83,28 @@ describe('@bahset: satırda adlar renkli', () => {
     assert.equal(reads, 1, 'aynı ad listesi bir kez okunur');
     // A new list (someone came in) is read again: its new name is coloured.
     assert.deepEqual(mentionRuns('@Kişi 7 selam', [...room, 'Yeni']).map((r) => r.name ?? null), ['Kişi 7', null]);
+  });
+});
+
+describe('@bahset: adını değiştiren kişi', () => {
+  test('eski adla yazılan etiket yeni adı gösterir', () => {
+    noteName('a', 'Üye');
+    noteName('a', '✦⃝Deniz');
+    noteName('a', '✦⃝Denizz');
+    noteName('b', 'Can');
+    const former = formerNames(['a', 'b'], ['✦⃝Denizz', 'Can']);
+    assert.deepEqual(former, [['✦⃝Deniz', '✦⃝Denizz']], 'okunmamış ad sayılmaz');
+    assert.equal(renameMentions('@✦⃝Deniz ne yazdı', former), '@✦⃝Denizz ne yazdı');
+    assert.equal(renameMentions('@✦⃝Denizz ne yazdı', former), '@✦⃝Denizz ne yazdı', 'yeni ad aynı kalır');
+    assert.equal(renameMentions('✦⃝Deniz ve @Can', former), '✦⃝Deniz ve @Can', 'yalnız etiket değişir');
+    assert.equal(checkText(stripMentions(renameMentions('@✦⃝Deniz selam', former), ['✦⃝Denizz'])).ok, true);
+  });
+
+  test('eski adı şimdi başkası taşıyorsa etiket ona kalır; eski ada dönünce değişmez', () => {
+    noteName('c', 'Ece');
+    noteName('c', 'Ela');
+    assert.deepEqual(formerNames(['c'], ['Ela', 'ece']), []);
+    noteName('c', 'Ece');
+    assert.deepEqual(formerNames(['c'], ['Ece']), [['Ela', 'Ece']]);
   });
 });

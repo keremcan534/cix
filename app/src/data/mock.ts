@@ -1,5 +1,6 @@
 import type { RoomBackground, RoomTheme, RoomType } from '@/data/catalog';
 import { IS_DEMO } from '@/lib/build';
+import { noteName } from '@/lib/former-names';
 import type { PayCard } from '@/lib/pay-info';
 import type { ShopGiftCard } from '@/lib/shop-gift-core';
 
@@ -312,6 +313,7 @@ export function putServerUser(p: Partial<User> & { id: string; name: string }): 
   const prev = serverUsers.get(p.id);
   const u: User = { age: 0, city: '', distanceKm: 0, avatar: NO_PHOTO, verified: false, bio: '', online: false, country: 'TR', showGender: true, ...prev, ...p };
   serverUsers.set(p.id, u);
+  noteName(p.id, u.name);
   return u;
 }
 /** A known real person's photo as the server has it now (their room look); someone not known yet is left alone. */
