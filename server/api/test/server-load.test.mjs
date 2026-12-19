@@ -13,22 +13,28 @@ import { cpuTimes, memUse, netBytes } from '../server-load-core.mjs';
 
 const PROC = fs.mkdtempSync(path.join(os.tmpdir(), 'proc-'));
 fs.mkdirSync(path.join(PROC, 'net'));
+/** A sample file swapped in whole: the server, reading between an empty file and its text, saw 0 memory. */
+function put(name, text) {
+  const f = path.join(PROC, name);
+  fs.writeFileSync(`${f}.new`, text);
+  fs.renameSync(`${f}.new`, f);
+}
 let tick = 0;
 /** The counters move on: 25 % of the processor busy, 60 MB out and 6 MB in per step. */
 function step() {
   tick += 1;
   const busy = 1000 * tick;
   const idle = 3000 * tick;
-  fs.writeFileSync(path.join(PROC, 'stat'), `cpu  ${busy} 0 0 ${idle} 0 0 0 0 0 0\ncpu0 1 0 0 1\n`);
-  fs.writeFileSync(
-    path.join(PROC, 'net/dev'),
+  put('stat', `cpu  ${busy} 0 0 ${idle} 0 0 0 0 0 0\ncpu0 1 0 0 1\n`);
+  put(
+    'net/dev',
     'Inter-|   Receive                                                |  Transmit\n' +
       ' face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed\n' +
       `    lo: ${99e9} 0 0 0 0 0 0 0 ${99e9} 0 0 0 0 0 0 0\n` +
       `enp0s6: ${6e6 * tick} 0 0 0 0 0 0 0 ${60e6 * tick} 0 0 0 0 0 0 0\n` +
       `docker0: ${5e9} 0 0 0 0 0 0 0 ${5e9 * tick} 0 0 0 0 0 0 0\n`,
   );
-  fs.writeFileSync(path.join(PROC, 'meminfo'), 'MemTotal:       25165824 kB\nMemFree:  1 kB\nMemAvailable:   18874368 kB\n');
+  put('meminfo', 'MemTotal:       25165824 kB\nMemFree:  1 kB\nMemAvailable:   18874368 kB\n');
 }
 step();
 const mover = setInterval(step, 150);
