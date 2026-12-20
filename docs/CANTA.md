@@ -41,6 +41,12 @@ Yapılış sırası: 1) Çantam, Çarşı ve ortak ödül yolu, 2) seviye ve VIP
 - Çantam sunucudan okunur: girişte ve Çantam her açıldığında. Önceden uygulama sahip olunan eşyaları yalnız kendi
   telefonunda tutuyordu; başka telefonda alınan ya da yetkilinin verdiği eşya görünmüyordu. Artık sunucudaki her eşya
   telefonun listesine de eklenir; Çarşı ve odalar onları tanır.
+- **Süresi biten eşya** (20 Aralık 2026): telefondaki sahiplik listesi sunucununkiyle aynı olur; süresi biten, geri alınan
+  ya da rolü biten eşya listeden düşer, Çarşı'da yeniden fiyatıyla satılır ve yeni süresi alındığı an başlar. Takılıysa
+  çıkar. Liste girişte, Çarşı ve Çantam her açıldığında, bir eşyanın süresi uygulama açıkken bittiğinde (`lib/live/bag`
+  `watchEnds`) ve sunucu "sende yok" dediğinde okunur. Cevabı bekleyen satın alma ve eski özel ID'ler düşmez. Önceden
+  telefon yalnız ekliyordu: biten eşya Çarşı'da "Kullan" kalıyor, yeniden alınamıyordu. **1.2.7 (1039) ve öncesi böyle
+  kalır**; sunucu liste göndererek bunu düzeltemez (o sürümler hiç silmez), yeni sürüm gerekir.
 - Ödül eşyası kendiliğinden takılmaz: Çantam'a gelir, kişi "Kullan" der.
 
 ## Sunucuda: tek ödül yolu

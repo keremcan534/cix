@@ -32,6 +32,18 @@ export function parseBag(raw: unknown): Bag | null {
   return { items, at };
 }
 
+/** The longest wait between two looks at the clock (a longer timer isn't safe on phones). */
+const MAX_WAIT_MS = 3_600_000;
+/**
+ * How long until the bag is worth looking at again, `elapsed` ms after it arrived: the soonest end among its items (a
+ * second after it, so the server has ended it too), at most an hour; 0 when one has ended; null when none ever ends.
+ */
+export function nextEndIn(bag: Bag, elapsed: number): number | null {
+  const ends = bag.items.flatMap((x) => (x.until === null ? [] : [x.until]));
+  if (!ends.length) return null;
+  return Math.min(MAX_WAIT_MS, Math.max(0, Math.min(...ends) + 1000 - bag.at - elapsed));
+}
+
 const SOURCE_TEXT: Record<BagSource, string> = { shop: 'Çarşı', admin: 'Yetkili hediyesi', event: 'Etkinlik ödülü', task: 'Görev ödülü', level: 'Seviye ödülü', gift: 'Hediye' };
 /** Where it came from, as the bag says it: "Çarşı", "Yetkili hediyesi", "Seviye ödülü · VIP 5". */
 export const sourceText = (x: Pick<BagItem, 'source' | 'origin'>) => (x.origin && x.source !== 'shop' ? `${SOURCE_TEXT[x.source]} · ${x.origin}` : SOURCE_TEXT[x.source]);

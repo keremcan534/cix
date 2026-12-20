@@ -2,6 +2,8 @@
 // { sku: 'pack-<id>', kind: 'sticker' } and { sku: '<animation id>', kind: 'micfx' }). In live mode these lists on the
 // phone follow the server on every read: a staff grant, an event reward or a purchase on another phone opens here, a
 // revoked or expired one closes. A purchase on this phone stays open until a read asked after its answer came says whether it is mine.
+// Çarşı's items (frames, entry effects, rides, bubbles, voice waves) follow the server the same way (ownedCosmeticsOf):
+// the phone's list used only to grow, so an item whose term had ended stayed "Kullan" in Çarşı and couldn't be bought again.
 // Pure (no React, no storage), so the tests run it.
 
 /** The parts of a bag item this needs (lib/bag-core BagItem). */
@@ -28,6 +30,24 @@ export function ownedExtrasOf(items: unknown, at: number): OwnedExtras | null {
     else if (x.kind === 'micfx' && x.sku) micfx.add(x.sku);
   }
   return { packs: [...packs], micfx: [...micfx] };
+}
+
+/** The skus among `items` of one of `kinds` that run at the server's time `at` (malformed and ended rows left out). */
+export function ownedCosmeticsOf(items: unknown, at: number, kinds: ReadonlySet<string>): string[] {
+  if (!Array.isArray(items)) return [];
+  const out = new Set<string>();
+  for (const raw of items) {
+    if (!raw || typeof raw !== 'object') continue;
+    const x = raw as Partial<Item>;
+    if (typeof x.sku !== 'string' || !x.sku || typeof x.kind !== 'string' || !kinds.has(x.kind)) continue;
+    if (x.until === null || (typeof x.until === 'number' && x.until > at)) out.add(x.sku);
+  }
+  return [...out];
+}
+
+/** The worn items that aren't mine any more (their term ended, taken back): [slot, sku]. `stay`: slots not looked at. */
+export function wornGone<K extends string>(equipped: Partial<Record<K, string>>, mine: ReadonlySet<string>, stay: (slot: K) => boolean): [K, string][] {
+  return (Object.entries(equipped) as [K, string | undefined][]).filter((x): x is [K, string] => typeof x[1] === 'string' && !stay(x[0]) && !mine.has(x[1]));
 }
 
 /** How long a purchase on this phone stays open without the server listing it, if its answer never comes. */

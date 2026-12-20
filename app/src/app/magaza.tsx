@@ -17,6 +17,7 @@ import { CoinPill, Header } from '@/components/ui';
 import { COSMETIC_KINDS, shopCosmetics, type Cosmetic, type CosmeticKind } from '@/data/catalog';
 import { showAlert } from '@/lib/alert';
 import { liveMode } from '@/lib/live';
+import { useBag } from '@/lib/live/bag';
 import { useLiveCatalog } from '@/lib/live/catalog-live';
 import { bySeason } from '@/lib/season-core';
 import { livePacks } from '@/lib/live/emoji-live';
@@ -76,6 +77,9 @@ export default function StoreScreen() {
   const [frameShown, setFrameShown] = useState<string | null>(null);
   const t = useTheme();
   const styles = useStyles();
+  // What I own, read again each time Çarşı comes to the front (the store takes it: `inventory`), so an item whose term
+  // ended has its price again.
+  useBag(liveMode());
   const playPreview = (c: Cosmetic) => {
     const fx = c.kind === 'entry' ? ((c.fx as EntryFx | undefined) ?? 'vip') : 'vip';
     // The team's own entry effect (Yönetim › Mağaza): its clip and the plate my name is written on.
