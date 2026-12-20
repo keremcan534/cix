@@ -14,7 +14,6 @@ const VOICE_TEXT = '🎤 Sesli mesaj';
 const OLD_APP_VOICE_TEXT = '🎤 Sesli mesaj — dinlemek için uygulamayı güncelle';
 /** The bucket: key → { body, type }. Signed requests only. */
 const stored = new Map();
-const S3_PORT = 33000 + (process.pid % 900);
 const bucket = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
   if (!u.searchParams.get('X-Amz-Signature')) return res.writeHead(403).end();
@@ -31,14 +30,15 @@ const bucket = http.createServer((req, res) => {
   if (req.method === 'GET') return res.writeHead(200, head).end(f.body);
   res.writeHead(400).end();
 });
-bucket.listen(S3_PORT, '127.0.0.1');
+// A port the system says is free: one picked from the pid can be taken by another test (GitHub, 20 Dec 2026).
+await new Promise((r) => bucket.listen(0, '127.0.0.1', r));
+const S3_PORT = bucket.address().port;
 after(() => bucket.close());
 
 // --- OpenAI's speech-to-text, stood in: answers what `heard` says, or fails / stays silent as `mode` says. ---
 let mode = 'ok';
 let heard = 'merhaba nasılsın';
 const calls = [];
-const AI_PORT = 34000 + (process.pid % 900);
 const ai = http.createServer((req, res) => {
   const chunks = [];
   req.on('data', (c) => chunks.push(c));
@@ -50,7 +50,8 @@ const ai = http.createServer((req, res) => {
     res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ text: heard }));
   });
 });
-ai.listen(AI_PORT, '127.0.0.1');
+await new Promise((r) => ai.listen(0, '127.0.0.1', r));
+const AI_PORT = ai.address().port;
 after(() => ai.close());
 
 const h = startApi({
