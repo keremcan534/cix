@@ -11,6 +11,7 @@ import { agencyNet, type AssistantRemoval, type Me } from '@/lib/agency-net';
 import { tieCounts } from '@/lib/follow-ties';
 import { liveMode, myServerId } from '@/lib/live';
 import { putTies } from '@/lib/live/profile';
+import { readWhileShown } from '@/lib/live/while-active';
 import { agencyCommissionOf, type AgencyCommission } from '@/lib/host-center';
 import { agencyLinkOf, type AgencyLink } from '@/lib/me-view';
 
@@ -80,12 +81,16 @@ const useSnap = () => {
   return id && s.owner && s.owner !== id ? EMPTY : s;
 };
 
-/** Ben tab: my server counts and id (null until read, and always without a server); read again on focus. */
+/**
+ * Ben tab: my server counts and id (null until read, and always without a server); read again on focus, when the app
+ * comes back, and a few times more while a read brings nothing (lib/live/while-active readWhileShown).
+ */
 export function useMeStats() {
   const s = useSnap();
   const focused = useIsFocused();
   useEffect(() => {
-    if (liveMode() && focused) void refreshMeStats().catch(() => {});
+    if (!liveMode() || !focused) return;
+    return readWhileShown(refreshMeStats, () => !!snap.stats && snap.owner === myServerId());
   }, [focused]);
   return { stats: s.stats, agency: s.agency, removal: s.removal ?? null, assistant: s.assistant === true, offer: s.offer ?? null, deviceTaken: s.deviceTaken === true };
 }
