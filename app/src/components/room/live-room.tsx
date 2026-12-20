@@ -136,7 +136,7 @@ import { cilveLeaders } from '@/lib/cilve';
 import { QuickControlsSheet, type QuickControl } from '@/components/room/quick-controls';
 import { useOwnerStats } from '@/lib/live/owner-stats';
 import { banLeft, roomBan, roomQueue, roomSeat, roomSetAdmin, roomSetDj, roomUnban, useRoomStaff, type QueueAction, type SeatAction } from '@/lib/live/room-staff';
-import { roomMusicAction, type MusicAction } from '@/lib/live/music';
+import { TALK_LEVEL, lowerTap, roomLevelOf, roomMusicAction, type MusicAction } from '@/lib/live/music';
 import { useFollowerInvite, useServerMicInvites, useServerPoll } from '@/lib/live/room-social';
 import { everyWhileActive } from '@/lib/live/while-active';
 import { useShareTargets } from '@/lib/live/share-targets';
@@ -1236,6 +1236,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const liveMusic = real ? (liveState?.music ?? null) : null;
   // Played on in the background only when this phone's music bar says so (lib/music-bar).
   const musicBar = useMusicBar();
+  /** The room's level before I turned it down with the bar (0–100). */
+  const musicBefore = useRef<number | null>(null);
   const nowMusic = useRoomMusicPlayer(liveMusic, real && musicEnabled && !callActive && !soundOff, musicVolume, musicBar.background);
   // Dans Pisti (docs/DANS_PISTI.md): a gift's packet moves the floor at once; the room's metadata, when it changes, is newer.
   const metaDance = liveState?.dance ?? null;
@@ -3702,6 +3704,13 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   };
 
   const liveMusicAct = (body: MusicAction) => void roomMusicAction(id, body).catch((e) => showAlert('Müzik değişmedi', errorText(e)));
+  // The bar's "kıs": the room's music down while I talk, and back to where it was with the next tap.
+  const lowerMusic = () => {
+    const level = roomLevelOf(liveMusic);
+    const to = lowerTap(level, musicBefore.current);
+    if (to === TALK_LEVEL) musicBefore.current = Math.round(level * 100);
+    liveMusicAct({ action: 'volume', level: to });
+  };
   const music$ = {
     toggle: () => (real ? liveMusicAct({ action: nowMusic?.paused ? 'resume' : 'pause' }) : setMusic((m) => ({ ...m, playing: !m.playing }))),
     next: () => (real ? liveMusicAct({ action: 'skip' }) : setMusic((m) => ({ queue: m.queue.slice(1), playing: m.queue.length > 1, position: 0 }))),
@@ -4708,6 +4717,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
           onOpen={() => setPanel('music')}
           onToggle={music$.toggle}
           onClose={music$.close}
+          onLower={real ? lowerMusic : undefined}
+          lowered={Math.round(roomLevelOf(liveMusic) * 100) <= TALK_LEVEL}
         />
       )}
 

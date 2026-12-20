@@ -30,15 +30,15 @@ const deps = {
   useState: React.useState, useEffect: React.useEffect, useMemo: React.useMemo, useRef: React.useRef, AppState,
   createAudioPlayer: () => (player = makePlayer()),
   mixWithVoices() {}, dropPlayer: (p: { pause(): void } | null) => p?.pause(), addBeatSource: () => () => {}, reportLoudness() {},
-  roundOff: () => 0, clockReadIn: () => 10_000_000,
+  roomLevelOf: (m: { volume?: number } | null) => m?.volume ?? 1, FADE_STEPS: 8, FADE_MS: 50, roundOff: () => 0, clockReadIn: () => 10_000_000,
   playingNow: (m: { tracks: unknown[] } | null) => (m ? { track: m.tracks[0], lap: 0, paused: false, position: 5 } : null),
 };
 const useRoomMusicPlayer = new Function(...Object.keys(deps), `let hearing = null; ${hookText}; return useRoomMusicPlayer;`)(...Object.values(deps));
 
 const music = { tracks: [{ key: 'a', url: 'u', seconds: 100 }], startedAt: 1 };
-type P = { enabled: boolean; background: boolean };
-function Probe({ enabled, background }: P) {
-  useRoomMusicPlayer(music, enabled, 0.6, background);
+type P = { enabled: boolean; background: boolean; level?: number };
+function Probe({ enabled, background, level }: P) {
+  useRoomMusicPlayer(React.useMemo(() => (level === undefined ? music : { ...music, volume: level }), [level]), enabled, 0.6, background);
   return null;
 }
 let root: { render(node: React.ReactNode): void; unmount(): void };
@@ -82,6 +82,26 @@ describe('Oda müziği: arka planda çalma ve Oda sesi', () => {
     await show({ enabled: false, background: true });
     await go('background');
     assert.equal(player?.playing, false);
+  });
+
+  test('odadaki müziğin sesi: yavaşça kısılır ve geri açılır, parça durmaz; Oda sesi kapalıyken çalmaz', async () => {
+    await show({ enabled: true, background: false });
+    const full = player!.volume;
+    assert.ok(Math.abs(full - 0.36) < 1e-9, 'bu telefonun sesi');
+    const same = player;
+    await show({ enabled: true, background: false, level: 0.35 });
+    assert.equal(player!.volume, full, 'birden düşmez');
+    await React.act(() => new Promise<void>((r) => setTimeout(r, 700)));
+    assert.ok(Math.abs(player!.volume - (0.6 * 0.35) ** 2) < 1e-9);
+    assert.equal(player, same);
+    assert.equal(player!.playing, true);
+    await show({ enabled: true, background: false, level: 1 });
+    await React.act(() => new Promise<void>((r) => setTimeout(r, 700)));
+    assert.ok(Math.abs(player!.volume - full) < 1e-9);
+    await show({ enabled: false, background: false, level: 1 });
+    assert.equal(player!.playing, false);
+    await show({ enabled: false, background: false, level: 0.35 });
+    assert.equal(player!.playing, false, 'ses değişince kapalı müzik başlamaz');
   });
 
   test('Oda sesi açıkken: düğme açıksa arka planda çalar, kapalıysa susar ve dönünce sürer', async () => {

@@ -3,7 +3,7 @@
 // under them: previous, play/pause, next and repeat for the owner, the room's admins and its DJs; the progress
 // and this phone's volume for everyone. "Müzik ekle" opens Kütüphanem: my tracks, several of them picked at once
 // and put on the list, more added from the phone, or deleted. The server keeps the list and its clock (every phone
-// plays the same thing); this only shows it, asks the server for changes and plays the file at the point the clock
+// plays the same thing, as loud as whoever runs the music set it for the room); this only shows it, asks the server for changes and plays the file at the point the clock
 // gives. What is on the list comes from people's own phones, or from Dans Pisti's ready-made songs (components/room/
 // dance-sheet, opened from here): one of those goes round and round and the room's floor dances to it.
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -35,6 +35,7 @@ import {
   nextRepeat,
   playingNow,
   removeTrack,
+  roomLevelOf,
   roomMusicAction,
   roomMusicGet,
   uploadTrack,
@@ -49,6 +50,10 @@ import { localCopy } from '@/lib/file-upload';
 import { useRoomSheetSpace, useSheetMax } from '@/lib/sheet-space';
 import { useApp } from '@/store';
 import { SCRIM, makeStyles, radius, space, useTheme } from '@/theme';
+
+/** A change of volume is heard as a fade, in this many steps of FADE_MS. */
+const FADE_STEPS = 8;
+const FADE_MS = 50;
 
 /** This phone's volume when it comes back from silent and had none before. */
 const DEFAULT_VOLUME = 0.65;
@@ -215,10 +220,29 @@ export function useRoomMusicPlayer(music: RoomMusic | null, enabled: boolean, vo
     [],
   );
 
+  // This phone's volume times the room's (whoever runs the music turns it down to talk over it). Only this player's
+  // own volume: the voices, the mic and its cleaning are not touched. A new track starts at it, a change fades in.
+  const roomLevel = roomLevelOf(music);
+  const fadedKey = useRef<string | null>(null);
   useEffect(() => {
+    const p = player.current;
+    if (!p) return;
     // The ear hears loudness, not amplitude: squared, half way on the slider sounds about half as loud.
-    if (player.current) player.current.volume = volume * volume;
-  }, [volume, key]);
+    const to = (volume * roomLevel) ** 2;
+    if (fadedKey.current !== key) {
+      fadedKey.current = key;
+      p.volume = to;
+      return;
+    }
+    const was = p.volume;
+    let n = 0;
+    const t = setInterval(() => {
+      n += 1;
+      if (player.current === p) p.volume = n >= FADE_STEPS ? to : was + ((to - was) * n) / FADE_STEPS;
+      if (n >= FADE_STEPS) clearInterval(t);
+    }, FADE_MS);
+    return () => clearInterval(t);
+  }, [volume, roomLevel, key]);
 
   useEffect(
     () => () => {
@@ -334,6 +358,18 @@ export function LiveMusicSheet({ visible, onClose, room, music, canPlay, enabled
     }
   };
 
+  // The room's level, for who plays: shown where it was let go until the server answers.
+  const [asked, setAsked] = useState<number | null>(null);
+  const roomLevel = asked ?? roomLevelOf(shown);
+  const setRoomLevel = (v: number) => {
+    const base = music;
+    setAsked(v);
+    roomMusicAction(room, { action: 'volume', level: Math.round(v * 100) })
+      .then((m) => setAnswer({ base, music: m }))
+      .catch((e) => showAlert('Müziğin sesi değişmedi', message(e)))
+      .finally(() => setAsked(null));
+  };
+
   const close = () => {
     setView('list');
     setQuery('');
@@ -420,7 +456,7 @@ export function LiveMusicSheet({ visible, onClose, room, music, canPlay, enabled
                 }
               />
 
-              <Player music={shown} np={np} may={may} busy={busy} act={act} level={level} setLevel={setLevel} onMute={toggleMute} compact={compactPlayer} />
+              <Player music={shown} np={np} may={may} busy={busy} act={act} level={level} setLevel={setLevel} onMute={toggleMute} roomLevel={roomLevel} setRoomLevel={setRoomLevel} compact={compactPlayer} />
             </>
           )}
         </View>
@@ -525,6 +561,8 @@ function Player({
   level,
   setLevel,
   onMute,
+  roomLevel,
+  setRoomLevel,
   compact,
 }: {
   music: RoomMusic;
@@ -535,6 +573,9 @@ function Player({
   level: number;
   setLevel: (v: number) => void;
   onMute: () => void;
+  /** How loud it is for everyone in the room (0–1); who plays sets it. */
+  roomLevel: number;
+  setRoomLevel: (v: number) => void;
   /** Over the room (the sheet stops at the Balkon line): three short rows. */
   compact?: boolean;
 }) {
@@ -597,6 +638,21 @@ function Player({
       <View style={[s.barFill, { width: track ? `${Math.min(100, (pos / track.seconds) * 100)}%` : '0%' }]} />
     </View>
   );
+  // For everyone in the room: turned down, whoever talks on a mic is heard over it.
+  const inRoom = (
+    <>
+      <Ionicons name="people" size={20} color={roomLevel === 0 ? t.colors.textDim : t.semantic.actionText} />
+      <VolumeSlider value={roomLevel} onChange={setRoomLevel} label="Odadaki herkes için müziğin sesi" />
+      <Text style={s.volumeNote}>Odada</Text>
+    </>
+  );
+  const here = (
+    <>
+      {muteBtn}
+      <VolumeSlider value={level} onChange={setLevel} />
+      <Text style={s.volumeNote}>Bu telefonda</Text>
+    </>
+  );
   // Music someone's mic picks up comes with the voices, out of the music's own slider's reach (owners, 3 Dec 2026).
   const voices = (
     <View style={s.volume}>
@@ -630,12 +686,9 @@ function Player({
               {skipBtn}
             </>
           )}
-          <View style={s.volumeInline}>
-            {muteBtn}
-            <VolumeSlider value={level} onChange={setLevel} />
-            {!may && <Text style={s.volumeNote}>Bu telefonda</Text>}
-          </View>
+          <View style={s.volumeInline}>{may ? inRoom : here}</View>
         </View>
+        {may && <View style={s.volume}>{here}</View>}
         {voices}
       </View>
     );
@@ -668,11 +721,8 @@ function Player({
         </View>
       )}
 
-      <View style={s.volume}>
-        {muteBtn}
-        <VolumeSlider value={level} onChange={setLevel} />
-        <Text style={s.volumeNote}>Bu telefonda</Text>
-      </View>
+      {may && <View style={s.volume}>{inRoom}</View>}
+      <View style={s.volume}>{here}</View>
       {voices}
     </View>
   );

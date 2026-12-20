@@ -109,6 +109,12 @@ describe('odanın saati', () => {
     assert.deepEqual(m?.tracks.map((t) => t.key), ['2', '3']);
     assert.equal(m?.repeat, 'all');
     // Nothing plays but the list stays; an odd repeat is off.
+    // The room's own level: whoever runs the music turns it down for everyone; missing or odd: as it was.
+    const { TALK_LEVEL, lowerTap, roomLevelOf } = await music();
+    const at = (volume?: unknown) => roomLevelOf(parseMusic({ tracks: [T('2', 60)], startedAt: 1, volume }));
+    assert.deepEqual([at(), at(35), at(0), at(100), at(-5), at('35')], [1, 0.35, 0, 1, 1, 1]);
+    assert.equal(roomLevelOf(null), 1);
+    assert.deepEqual([lowerTap(1, null), lowerTap(0.8, null), lowerTap(0.35, 80), lowerTap(0.35, null), lowerTap(0, 20)], [TALK_LEVEL, TALK_LEVEL, 80, 100, 100]);
     const idle = parseMusic({ tracks: [], others: [a], order: ['1'], startedAt: null, pausedAt: null, repeat: 'hep' });
     assert.deepEqual([idle?.list.map((t) => t.key), idle?.startedAt, idle?.repeat], [['1'], null, 'off']);
     // A row that plays but is missing from order still shows.

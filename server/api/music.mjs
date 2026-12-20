@@ -20,6 +20,8 @@
 //     pause | resume         ("Durdur"); resume with nothing playing starts the list from the top
 //     repeat { mode }        off | one | all
 //     dance { track }        a ready-made track (dance.mjs) now, round and round: the room's Dans Pisti opens with it
+//     volume { level }       how loud the music is in the room, 0–100 (100: as each phone has it), so the people on the
+//                            mics are heard over it; the voices are not touched
 //     stop                   the music stops for everyone, the list stays (the bar's "Kapat")
 //     clear                  the list empties and the music stops ("Listeyi boşalt"; older apps' "Kapat")
 //   POST /api/rooms/dj { room, user, dj }    → { dj }                   (owner only; DJ_LIMITS by the room's level)
@@ -32,7 +34,8 @@
 // row (repeat one), the top of the list (repeat all) or nowhere (the end, repeat off), so no phone has to tell the
 // server. At each track's end a timer also writes the new state into the LiveKit metadata (endTimer).
 //
-// music: { tracks, startedAt, pausedAt, repeat, order, others } (server ms; null: nothing playing / not paused).
+// music: { tracks, startedAt, pausedAt, repeat, order, others, volume? } (server ms; null: nothing playing / not
+//   paused). volume: the room's level when it is under 100; each phone multiplies its own volume by it.
 //   tracks: what plays from startedAt on, in order: the playing row first, then the rest of the list (with repeat
 //   all the list goes round, with repeat one only the playing row). Apps from before the playlist read only this
 //   and walk it on the clock, so they keep playing what everyone else hears. order: every row's key in list
@@ -103,7 +106,7 @@ async function mayPlay(room, uid) {
  * when nothing plays.
  */
 async function settle(c, roomId, now = Date.now()) {
-  const r = (await c.query('SELECT music_started_at, music_paused_at, music_current, music_repeat FROM rooms WHERE id = $1 FOR UPDATE', [roomId])).rows[0];
+  const r = (await c.query('SELECT music_started_at, music_paused_at, music_current, music_repeat, music_volume FROM rooms WHERE id = $1 FOR UPDATE', [roomId])).rows[0];
   const list = (
     await c.query(
       `SELECT q.id, q.pos, q.added_by, t.title, t.artist, t.url, t.seconds, t.bpm, t.beat_ms, t.owner IS NULL AS ready, u.name AS by_name
@@ -139,7 +142,7 @@ async function settle(c, roomId, now = Date.now()) {
   const current = index < 0 ? null : String(list[index].id);
   if (current !== (r.music_current === null ? null : String(r.music_current)) || started !== ms(r.music_started_at) || paused !== ms(r.music_paused_at))
     await setClock(c, roomId, current, started, paused);
-  return { list, index, started, paused, repeat };
+  return { list, index, started, paused, repeat, volume: r.music_volume };
 }
 /** Row `current` plays from `started` (server ms), paused since `paused`; null for all three: nothing plays. */
 const setClock = (c, roomId, current, started, paused) =>
@@ -163,7 +166,7 @@ const trackOut = (t) => ({
   byName: t.by_name,
   ...(t.ready && { bpm: Number(t.bpm), beatMs: t.beat_ms }),
 });
-const view = ({ list, index, started, paused, repeat: set }) => {
+const view = ({ list, index, started, paused, repeat: set, volume }) => {
   const repeat = index >= 0 && list[index].ready ? 'one' : set;
   // The walk older apps make on the clock (they know no list and no repeat).
   const walk = index < 0 ? [] : repeat === 'one' ? [list[index]] : repeat === 'all' ? [...list.slice(index), ...list.slice(0, index)] : list.slice(index);
@@ -175,6 +178,7 @@ const view = ({ list, index, started, paused, repeat: set }) => {
     repeat,
     order: list.map((t) => String(t.id)),
     others: list.filter((t) => !inWalk.has(String(t.id))).map(trackOut),
+    ...(volume < 100 && { volume }),
   };
 };
 
@@ -435,6 +439,10 @@ export const musicRoutes = {
       } else if (b.action === 'repeat') {
         if (!REPEAT.includes(b.mode)) throw new HttpError(400, 'Geçersiz tekrar');
         await c.query('UPDATE rooms SET music_repeat = $2 WHERE id = $1', [room.id, b.mode]);
+      } else if (b.action === 'volume') {
+        const level = int(b.level, 0, 100);
+        if (level === null) throw new HttpError(400, 'Geçersiz ses');
+        await c.query('UPDATE rooms SET music_volume = $2 WHERE id = $1', [room.id, level]);
       } else if (b.action === 'stop') {
         if (cur) await setClock(c, room.id, null, null, null);
       } else if (b.action === 'clear') {
