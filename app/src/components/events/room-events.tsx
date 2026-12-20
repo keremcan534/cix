@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Animated, Image, Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { themeRoomArt } from '@/components/events/event-art';
+import { eventTypeArt, themeRoomArt } from '@/components/events/event-art';
 import { openEvents } from '@/components/events/open';
 import { Text } from '@/components/text';
 import { Button } from '@/components/ui';
@@ -57,7 +57,7 @@ export function EventRoomBanner({ data, rank, onChanged }: { data: RoomEvents | 
   return (
     <Pressable onPress={() => openEvents({ id: e.id })} accessibilityRole="button" accessibilityLabel={`${running ? 'Süren etkinlik' : 'Yaklaşan etkinlik'}: ${e.title}`}>
       <LinearGradient colors={[`${look.colors[0]}E6`, `${look.colors[1]}E6`]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.banner}>
-        <Ionicons name={look.icon} size={18} color="#fff" />
+        {e.theme === 'pk' ? <Image source={eventTypeArt('pk')!} style={styles.crest} resizeMode="contain" accessibilityIgnoresInvertColors /> : <Ionicons name={look.icon} size={18} color="#fff" />}
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={styles.kicker} numberOfLines={1}>
             {running ? `CANLI ETKİNLİK · ${elapsedText(now - new Date(running.startedAt ?? running.startsAt).getTime())}` : start > now ? `YAKLAŞAN · ${spanText(start - now)} sonra` : 'BAŞLAMAK ÜZERE'}
@@ -227,6 +227,8 @@ export function RoomEventsSheet({ visible, onClose, data, roomId, isOwner }: { v
 
 const useStyles = makeStyles(({ colors, edge }) => ({
   banner: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 12, marginTop: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 14 },
+  // PK: its gold crest, standing a little over the strip (it takes no more height than the words).
+  crest: { width: 54, height: 54, marginVertical: -12, marginLeft: -4 },
   kicker: { color: 'rgba(255,255,255,0.85)', fontSize: 10.5, fontWeight: '800', letterSpacing: 0.6, fontVariant: ['tabular-nums'] },
   title: { color: '#fff', fontSize: 14.5, fontWeight: '800' },
   start: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#fff', paddingHorizontal: 11, paddingVertical: 6, borderRadius: 999 },

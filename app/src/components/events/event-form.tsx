@@ -9,13 +9,13 @@ import { Image, Modal, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Switch } from '@/components/luxe-switch';
-import { themeCoverArt } from '@/components/events/event-art';
+import { ThemePreview, ThemeThumb } from '@/components/events/event-preview';
 import { KeyboardAvoid } from '@/components/keyboard-avoid';
 import { Text, TextInput } from '@/components/text';
 import { Button } from '@/components/ui';
 import { showAlert } from '@/lib/alert';
 import * as api from '@/lib/api';
-import { DURATIONS, THEME_LOOK, clock, dayLabel, firstStart, lookOf, whenText } from '@/lib/events';
+import { DURATIONS, clock, dayLabel, firstStart, lookOf, whenText } from '@/lib/events';
 import { putPhoto, type PickedImage } from '@/lib/live/profile';
 import { pickRoomPicture } from '@/lib/room-picture';
 import { makeStyles, useTheme } from '@/theme';
@@ -54,6 +54,8 @@ export function EventFormView({ meta, room: roomId, edit, onClose, onSaved }: Pr
   const [reservation, setReservation] = useState(edit?.reservation ?? true);
   const [visibility, setVisibility] = useState<'public' | 'room'>(edit?.visibility ?? 'public');
   const [busy, setBusy] = useState(false);
+  // The theme shown in a room (a card was tapped); "Bu temayı seç" there picks it.
+  const [preview, setPreview] = useState<api.EventTheme | null>(null);
 
   // Left unchosen, the type's theme while the room has reached it, else the plain one (as the server does).
   const catTheme = meta.categories.find((c) => c.id === category)?.theme ?? 'sade';
@@ -153,31 +155,34 @@ export function EventFormView({ meta, room: roomId, edit, onClose, onSaved }: Pr
                 )}
               </View>
             </Field>
-            <Field label="Tema" hint="Odanın seviyesi yükseldikçe yeni temalar açılır">
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingRight: 8 }}>
+            <Field label="Tema" hint="Dokun, odanda nasıl duracağını gör">
+              <View style={styles.themes}>
                 {meta.themes.map((t) => {
-                  const look = THEME_LOOK[t.id] ?? lookOf(t.id);
-                  const art = themeCoverArt(t.id);
                   const locked = t.minLevel > level;
                   const on = t.id === shownTheme;
                   return (
                     <Pressable
                       key={t.id}
-                      onPress={() => (locked ? showAlert(t.name, `Bu tema Oda Lv.${t.minLevel} ve üstünde açılır. Odan şu an Lv.${level}.`) : setTheme(t.id))}
+                      onPress={() => setPreview(t)}
                       style={[styles.theme, on && { borderColor: colors.primaryText }]}
                       accessibilityRole="radio"
                       aria-checked={on}
-                      accessibilityLabel={`${t.name}${locked ? `, Oda Lv.${t.minLevel} ile açılır` : ''}`}
+                      accessibilityLabel={`${t.name}, ${lookOf(t.id).blurb}${locked ? `, Oda Lv.${t.minLevel} ile açılır` : ''}`}
                     >
-                      <LinearGradient colors={look.colors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.themeArt, locked && { opacity: 0.45 }]}>
-                        {art ? <Image source={art} style={StyleFill} resizeMode="cover" /> : <Ionicons name={look.icon} size={26} color="#fff" />}
-                      </LinearGradient>
-                      <Text style={styles.themeName} numberOfLines={1}>
-                        {t.name}
-                      </Text>
-                      <View style={styles.lvRow}>
-                        {locked && <Ionicons name="lock-closed" size={10} color={colors.textDim} />}
-                        <Text style={styles.themeLv}>Oda Lv.{t.minLevel}</Text>
+                      <View style={locked && { opacity: 0.45 }}>
+                        <ThemeThumb theme={t.id} height={92} />
+                      </View>
+                      <View style={styles.themeText}>
+                        <Text style={styles.themeName} numberOfLines={1}>
+                          {t.name}
+                        </Text>
+                        <Text style={styles.themeFor} numberOfLines={2}>
+                          {lookOf(t.id).blurb}
+                        </Text>
+                        <View style={styles.lvRow}>
+                          {locked && <Ionicons name="lock-closed" size={10} color={colors.textDim} />}
+                          <Text style={styles.themeLv}>{t.minLevel > 1 ? `Oda Lv.${t.minLevel}` : 'Her oda'}</Text>
+                        </View>
                       </View>
                       {on && (
                         <View style={styles.check}>
@@ -187,8 +192,7 @@ export function EventFormView({ meta, room: roomId, edit, onClose, onSaved }: Pr
                     </Pressable>
                   );
                 })}
-              </ScrollView>
-              <Text style={styles.hint}>{lookOf(shownTheme).blurb}</Text>
+              </View>
             </Field>
             <Field label="Kapak görseli" hint="İsteğe bağlı · 16:9">
               <Pressable onPress={pick} style={styles.cover} accessibilityRole="button" accessibilityLabel="Kapak görseli seç">
@@ -267,6 +271,17 @@ export function EventFormView({ meta, room: roomId, edit, onClose, onSaved }: Pr
             <Button title={busy ? 'Gönderiliyor…' : 'İncelemeye gönder'} icon="send" onPress={() => save(false)} disabled={busy} style={{ flex: 2 }} />
           </View>
         </View>
+        {preview && (
+          <ThemePreview
+            theme={preview}
+            level={level}
+            onClose={() => setPreview(null)}
+            onPick={() => {
+              setTheme(preview.id);
+              setPreview(null);
+            }}
+          />
+        )}
       </KeyboardAvoid>
     </Modal>
   );
@@ -306,9 +321,11 @@ const useStyles = makeStyles(({ colors, semantic }) => ({
   chipOn: { backgroundColor: semantic.action, borderColor: semantic.action },
   chipText: { color: colors.text, fontSize: 13.5, fontWeight: '700' },
   chipTextOn: { color: semantic.actionInk },
-  theme: { width: 104, padding: 6, borderRadius: 16, borderWidth: 2, borderColor: 'transparent', backgroundColor: colors.card, gap: 4 },
-  themeArt: { height: 64, borderRadius: 12, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
-  themeName: { color: colors.text, fontSize: 12.5, fontWeight: '800' },
+  themes: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10 },
+  theme: { width: '48.5%', borderRadius: 16, borderWidth: 2, borderColor: 'transparent', backgroundColor: colors.card, overflow: 'hidden' },
+  themeText: { paddingHorizontal: 10, paddingVertical: 8, gap: 2 },
+  themeName: { color: colors.text, fontSize: 13.5, fontWeight: '800' },
+  themeFor: { color: colors.textDim, fontSize: 12, lineHeight: 16, minHeight: 32 },
   themeLv: { color: colors.textDim, fontSize: 11 },
   lvRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   check: { position: 'absolute', right: 10, top: 10, width: 20, height: 20, borderRadius: 10, backgroundColor: semantic.action, alignItems: 'center', justifyContent: 'center' },

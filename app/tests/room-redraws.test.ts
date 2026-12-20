@@ -62,7 +62,7 @@ describe('Oda: sohbet', () => {
     const line = part(src('components/room/parts.tsx'), 'export const ChatLine = memo(', '} & LinePeople) {');
     assert.doesNotMatch(line, /bubbleOf|rankOf/);
     const render = part(room, 'const renderChat = useCallback(', '\n  );\n');
-    assert.match(render, /bubbleId=\{bubbleOf\(item\.userId\)\}/);
+    assert.match(render, /bubbleId=\{item\.userId && eventDress \? eventDress : bubbleOf\(item\.userId\)\}/);
     assert.match(render, /rank=\{item\.userId \? rankLookFor\(item\.userId\) : null\}/);
     // Only a line with an "@" gets the room's names.
     assert.match(render, /mentionNames=\{item\.text\.includes\('@'\) \? roomNames : undefined\}/);

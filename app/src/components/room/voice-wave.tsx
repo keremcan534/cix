@@ -25,6 +25,7 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import { Animated, Image, Platform, StyleSheet, View, type ViewStyle } from 'react-native';
 
 import { Photo } from '@/components/photo';
+import { eventWaveOf } from '@/components/events/event-dress-art';
 import { SKIA_WAVES, SkiaWave } from '@/components/room/wave-skia';
 import { cosmeticById } from '@/data/catalog';
 import { spin as turn, useCycle, type Cycle } from '@/lib/beat';
@@ -87,7 +88,8 @@ export const isRankMicFx = (id: unknown): id is string => typeof id === 'string'
 export function waveLookOf(wave: string | null | undefined, voice: string): WaveLook | null {
   if (isWave(wave)) return OWN_LOOKS[wave](voice);
   if (isRankMicFx(wave)) return RANK_WAVES[wave];
-  return (wave ? cosmeticById(wave)?.remote?.wave : undefined) ?? null;
+  // A running event's theme, worn by everyone on a mic (data/event-dress).
+  return eventWaveOf(wave) ?? (wave ? cosmeticById(wave)?.remote?.wave : undefined) ?? null;
 }
 
 /**
@@ -345,7 +347,7 @@ export function VoiceWave(props: Props) {
   const { wave, size, color, level, still, reach = Math.round(size / 7), inside, sample } = props;
   const { effectsOff, lowData } = useSettings();
   const look = waveLookOf(wave, color);
-  if (look?.style === 'anim') return look.art && !effectsOff && !lowData && !still ? <AnimWave {...props} look={look} url={look.art.url} /> : <PlainWave {...props} />;
+  if (look?.style === 'anim') return look.art && !effectsOff && !lowData && !still ? <AnimWave {...props} look={look} source={look.art.src ?? { uri: look.art.url }} /> : <PlainWave {...props} />;
   if (!SKIA_WAVES || effectsOff || !look || look.art || VIEW_STYLES.has(look.style)) return <PlainWave {...props} />;
   const w = ringOf(size, reach).width;
   const { side, band } = inside ? insideBand(size, w) : outsideBand(size, reach, w, RING_GAP);
@@ -384,8 +386,8 @@ function useAnimPlace(want: boolean) {
   return useSyncExternalStore(animWatch, among, among) && want;
 }
 
-function AnimWave(props: Props & { look: WaveLook; url: string }) {
-  const { size, level, reach = Math.round(size / 7), glow = reach, inside, look, url } = props;
+function AnimWave(props: Props & { look: WaveLook; source: number | { uri: string } }) {
+  const { size, level, reach = Math.round(size / 7), glow = reach, inside, look, source } = props;
   const inSight = useInSight();
   const plays = useAnimPlace(inSight);
   const spins = look.spin ?? 0;
@@ -408,7 +410,7 @@ function AnimWave(props: Props & { look: WaveLook; url: string }) {
       }}
     >
       {/* Hareketli halka's animated WebP: iOS plays it only through expo-image (components/moving-image). */}
-      <MovingImage source={{ uri: url }} style={{ width: side, height: side }} resizeMode="contain" />
+      <MovingImage source={source} style={{ width: side, height: side }} resizeMode="contain" />
     </Animated.View>
   );
 }

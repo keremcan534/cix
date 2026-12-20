@@ -11,10 +11,13 @@ export const THEMES = [
   { id: 'sade', name: 'Sade', minLevel: 1 },
   { id: 'ilk-selam', name: 'İlk Selam', minLevel: 1 },
   { id: 'pasta', name: 'Pasta ve Mum', minLevel: 1 },
+  { id: 'siir', name: 'Şiir Gecesi', minLevel: 1 },
   { id: 'sahne', name: 'Sahne Işığı', minLevel: 2 },
   { id: 'yildiz', name: 'Yıldız Gecesi', minLevel: 2 },
+  { id: 'sarki', name: 'Şarkı Gecesi', minLevel: 2 },
   { id: 'kupa', name: 'Kupa Gecesi', minLevel: 3 },
   { id: 'iki-kalp', name: 'İki Kalp', minLevel: 3 },
+  { id: 'pk', name: 'PK Arenası', minLevel: 3 },
   { id: 'ocak', name: 'Ocak Başı', minLevel: 4 },
   { id: 'altin-gala', name: 'Altın Gala', minLevel: 5 },
 ];

@@ -14,6 +14,7 @@ import { eventTypeArt } from '@/components/events/event-art';
 import { EventCard } from '@/components/events/event-card';
 import { EventDetailView } from '@/components/events/event-detail';
 import { EventFormView } from '@/components/events/event-form';
+import { EventGuide } from '@/components/events/event-guide';
 import { EventReportSheet } from '@/components/events/event-report';
 import { closeEvents, useEventsOpen, type CenterOpen, type CenterTab } from '@/components/events/open';
 import { Text, TextInput } from '@/components/text';
@@ -55,6 +56,7 @@ function EventCenter({ open }: { open: NonNullable<CenterOpen> }) {
   const [failed, setFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [report, setReport] = useState(false);
+  const [guide, setGuide] = useState(false);
   const busy = useRef(false);
   const [now, setNow] = useState(() => Date.now());
   const seq = useRef(0);
@@ -235,7 +237,7 @@ function EventCenter({ open }: { open: NonNullable<CenterOpen> }) {
             <Ionicons name="chevron-back" size={24} color={colors.text} />
           </Pressable>
           <Text style={styles.heading}>Etkinlikler</Text>
-          <Pressable onPress={() => showAlert('Etkinlik Merkezi', HELP)} hitSlop={10} accessibilityLabel="Nasıl çalışır" style={styles.back}>
+          <Pressable onPress={() => setGuide(true)} hitSlop={10} accessibilityLabel="Nasıl çalışır" style={styles.back}>
             <Ionicons name="help-circle-outline" size={24} color={colors.text} />
           </Pressable>
         </View>
@@ -281,6 +283,7 @@ function EventCenter({ open }: { open: NonNullable<CenterOpen> }) {
           />
         ) : (
           <MineTab
+            onGuide={() => setGuide(true)}
             live={live}
             mine={mine}
             demoReserved={demo.filter((e) => demoMine.has(e.id))}
@@ -324,6 +327,7 @@ function EventCenter({ open }: { open: NonNullable<CenterOpen> }) {
         />
       )}
       {report && <EventReportSheet onClose={() => setReport(false)} />}
+      {guide && <EventGuide meta={meta} onClose={() => setGuide(false)} />}
       {form && meta && (
         <EventFormView
           meta={meta}
@@ -343,9 +347,6 @@ function EventCenter({ open }: { open: NonNullable<CenterOpen> }) {
     </Modal>
   );
 }
-
-const HELP =
-  'Etkinlik Alanı’nda onaylanmış etkinlikleri bulur, başlamadan yerini ayırtırsın. Başlayan etkinliğe odasına girerek katılırsın.\n\nOda sahibiysen “Etkinlik Oluştur” ile başvurursun; yönetim onaylayınca etkinliğin yayınlanır. Zamanı gelince odanı aç ve etkinliği başlat. Başlangıç saatinden sonra başlatılmayan etkinlik sona erer ve tekrarı başvuru hakkını bir süre kısıtlar. Etkinlik sırasında oda kapanırsa etkinlik de biter.';
 
 const SECTIONS: [api.EventState, string][] = [
   ['live', 'Devam ediyor'],
@@ -368,6 +369,7 @@ function MineTab({
   now,
   onOpenRoom,
   onReport,
+  onGuide,
 }: {
   live: boolean;
   mine: { events: api.EventItem[]; reserved: api.EventItem[] } | null;
@@ -380,6 +382,8 @@ function MineTab({
   onOpenRoom: () => void;
   /** The owner's report of their rooms. */
   onReport: () => void;
+  /** "Etkinlik nasıl yapılır?" (components/events/event-guide). */
+  onGuide: () => void;
 }) {
   const { colors } = useTheme();
   const styles = useStyles();
@@ -418,6 +422,14 @@ function MineTab({
   );
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 18, paddingBottom: insets.bottom + 110 }}>
+      <Pressable onPress={onGuide} style={({ pressed }) => [styles.row, pressed && { opacity: 0.85 }]} accessibilityRole="button">
+        <Ionicons name="book-outline" size={20} color={colors.primaryText} />
+        <View style={{ flex: 1, gap: 3 }}>
+          <Text style={styles.rowTitle}>Etkinlik nasıl yapılır?</Text>
+          <Text style={styles.rowSub}>Adımlar, etkinlik sırasında neler olur, temalar</Text>
+        </View>
+        <Ionicons name="chevron-forward" size={16} color={colors.textDim} />
+      </Pressable>
       {live && hasRoom && (
         <Pressable onPress={onReport} style={({ pressed }) => [styles.row, pressed && { opacity: 0.85 }]} accessibilityRole="button">
           <Ionicons name="bar-chart-outline" size={20} color={colors.primaryText} />

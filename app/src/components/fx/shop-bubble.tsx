@@ -25,7 +25,7 @@ export function ShopBubble({ look, style, children }: { look: BubbleLook; style?
     <View style={[style, slice.pad, slice.min, { borderRadius: 0, backgroundColor: 'transparent', borderWidth: 0 }]}>
       {slice.pieces.map((p, i) => (
         <View key={i} pointerEvents="none" style={p.box}>
-          <Image source={{ uri: art.url }} resizeMode="stretch" style={p.image} onError={() => setFailed(art.url)} />
+          <Image source={art.src ?? { uri: art.url }} resizeMode="stretch" style={p.image} onError={() => setFailed(art.url)} />
         </View>
       ))}
       {children}
