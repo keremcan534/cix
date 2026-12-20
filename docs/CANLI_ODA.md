@@ -186,3 +186,7 @@ Playwright (web, 390/360/320 px): sayaç ve pencere başlığı tutarlılığı,
 - Kişisel sessiz şu an oturum boyunca geçerli; kalıcı olsun mu?
 - Engellenen kişiler sayılara dahil (odadalar); listede "engelledin" diye işaretli ve soluk görünüyorlar.
 - Oda kartındaki "N dinleyici" ile odanın içindeki sayı, odaya girildikten sonra simüle katılma/ayrılmalarla farklılaşabilir; gerçek sunucuda ikisi aynı kaynaktan gelmeli.
+
+## Odadaki müziğin sesi
+
+Müzik mikrofondan gitmez: her telefon şarkıyı kendisi çalar. Müziği yöneten (oda sahibi, yönetici, DJ) müzik penceresindeki **Odada** çubuğuyla müziği herkes için kısar (`POST /api/rooms/music`, `action: 'volume'`, 0–100; `rooms.music_volume`). Müzik çubuğundaki hoparlör düğmesi tek dokunuşla konuşma sesine (35) indirir, ikinci dokunuş eski yerine getirir. Her telefon kendi müzik sesini bununla çarpar (0,4 sn yumuşak geçiş). Konuşma sesine, mikrofona, gürültü ve yankı engellemeye, Oda sesine dokunmaz. Eski uygulamalar kısılmayı bilmez, müziği eskisi gibi duyar.

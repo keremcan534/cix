@@ -70,15 +70,20 @@ type Props = {
   onOpen: () => void;
   onToggle: () => void;
   onClose: () => void;
+  /** The people who run the music turn it down for the whole room to talk, and back up; missing: no button. */
+  onLower?: () => void;
+  /** It is turned down now. */
+  lowered?: boolean;
 };
 
-export function FloatingMusicBar({ music, canControl, firstTop, floor, onOpen, onToggle, onClose }: Props) {
+export function FloatingMusicBar({ music, canControl, firstTop, floor, onOpen, onToggle, onClose, onLower, lowered = false }: Props) {
   const prefs = useMusicBar();
   const insets = useSafeAreaInsets();
   const win = useWindowDimensions();
   const track = music.queue[0];
-  // The pill holds the corner button, then play/pause and × (or the note).
-  const w = prefs.mini ? (canControl ? 120 : 84) : Math.min(win.width - 16, BAR_MAX_W);
+  // The pill holds the corner button, then kıs, play/pause and × (or the note).
+  const pillW = !canControl ? 84 : onLower ? 158 : 120;
+  const w = prefs.mini ? pillW : Math.min(win.width - 16, BAR_MAX_W);
   const h = prefs.mini ? PILL_H : BAR_H;
   const area = useMemo(() => barArea(win.width, insets.top, floor, w, h), [win.width, insets.top, floor, w, h]);
   // Its place: where it was left, else under the header (the whole bar in the middle, the pill on the right).
@@ -106,11 +111,23 @@ export function FloatingMusicBar({ music, canControl, firstTop, floor, onOpen, o
   // Small ↔ whole: the pill keeps the bar's right edge, the bar the pill's (so it stays under the finger's side).
   const resize = (mini: boolean) => {
     const right = drag.now.x + w;
-    const nw = mini ? (canControl ? 120 : 84) : Math.min(win.width - 16, BAR_MAX_W);
+    const nw = mini ? pillW : Math.min(win.width - 16, BAR_MAX_W);
     const nh = mini ? PILL_H : BAR_H;
     const p = clampBar({ x: right - nw, y: drag.now.y }, barArea(win.width, insets.top, floor, nw, nh));
     setMusicBar({ mini, at: { x: Math.round(p.x), y: Math.round(p.y) } });
   };
+
+  const lowerBtn = canControl && onLower && (
+    <Pressable
+      onPress={onLower}
+      hitSlop={6}
+      style={[s.round, lowered && s.roundOn]}
+      accessibilityRole="button"
+      accessibilityLabel={lowered ? 'Odadaki müziğin sesini geri aç' : 'Konuşmak için odadaki müziği kıs'}
+    >
+      <Ionicons name={lowered ? 'volume-low' : 'volume-high'} size={17} color="#fff" />
+    </Pressable>
+  );
 
   if (!track) return null;
   const style = [s.float, { width: w, transform: drag.xy.getTranslateTransform() }];
@@ -123,6 +140,7 @@ export function FloatingMusicBar({ music, canControl, firstTop, floor, onOpen, o
           </Pressable>
           {canControl ? (
             <>
+              {lowerBtn}
               <Pressable onPress={onToggle} hitSlop={6} style={[s.round, music.playing && s.roundOn]} accessibilityRole="button" accessibilityLabel={music.playing ? 'Müziği durdur' : 'Müziğe devam et'}>
                 <Ionicons name={music.playing ? 'pause' : 'play'} size={17} color="#fff" />
               </Pressable>
@@ -160,6 +178,7 @@ export function FloatingMusicBar({ music, canControl, firstTop, floor, onOpen, o
         </Pressable>
         {canControl && (
           <>
+            {lowerBtn}
             <Pressable onPress={onToggle} hitSlop={6} style={s.round} accessibilityRole="button" accessibilityLabel={music.playing ? 'Müziği durdur' : 'Müziğe devam et'}>
               <Ionicons name={music.playing ? 'pause' : 'play'} size={17} color="#fff" />
             </Pressable>

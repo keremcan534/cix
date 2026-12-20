@@ -112,8 +112,9 @@ export type MusicRepeat = 'off' | 'one' | 'all';
  * taken out): the playing row first, then what follows it (round the list with repeat all, only itself with
  * repeat one); `pausedAt` is when it was paused (null: playing). Both null when nothing plays. `list` is the whole
  * playlist in its order, played rows included (the sheet shows it).
+ * `volume`: how loud it is in the room (0–1), set by whoever runs the music; missing: 1.
  */
-export type RoomMusic = { tracks: QueueTrack[]; startedAt: number | null; pausedAt: number | null; repeat: MusicRepeat; list: QueueTrack[] };
+export type RoomMusic = { tracks: QueueTrack[]; startedAt: number | null; pausedAt: number | null; repeat: MusicRepeat; list: QueueTrack[]; volume?: number };
 /** `meJoinedAt`: when this phone came into the room on this connection, on the voice server's clock (0: not yet). */
 type Snapshot = { roomId: string | null; peers: LivePeer[]; meJoinedAt: number; lockedSeats: number[]; state: RoomState | null };
 
@@ -267,7 +268,7 @@ export function parseMusic(raw: unknown): RoomMusic | null {
   // Rows in tracks that order leaves out (it can't, but a list must show what plays) go at the end.
   const keys = [...new Set([...order, ...tracks.map((t) => t.key)])];
   const list = keys.map((k) => byKey.get(k)!);
-  return { tracks, startedAt, pausedAt: startedAt === null ? null : stamp(m.pausedAt), repeat, list };
+  return { tracks, startedAt, pausedAt: startedAt === null ? null : stamp(m.pausedAt), repeat, list, ...(typeof m.volume === 'number' && m.volume >= 0 && m.volume < 100 && { volume: m.volume / 100 }) };
 }
 
 /** The shared YouTube screen (server/api/room-video.mjs, lib/live/room-video). */

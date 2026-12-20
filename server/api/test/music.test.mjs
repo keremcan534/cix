@@ -295,6 +295,26 @@ describe('DJ ve oda müziği', () => {
     for (const body of [{ action: 'top', key: keyOf(m, 'Bulut') }, { action: 'prev' }, { action: 'repeat', mode: 'all' }]) assert.equal(await status(play(body, member)), 403);
   });
 
+  test('odadaki ses: müziği yöneten herkes için kısar, oda bilgisiyle gider, çalan parça yerinde kalır', async () => {
+    const owner = await signUp('Ses Sahibi');
+    const dj = await signUp('Ses DJ');
+    const guest = await signUp('Ses Misafir');
+    const room = (await ok(call('POST', '/api/rooms', { title: `Ses ${rnd(2)}` }, owner.session), 'oda')).room.id;
+    await ok(call('POST', '/api/rooms/dj', { room, user: dj.user.id, dj: true }, owner.session), 'dj');
+    const t = await addTrack(owner, 'Sesli', 120);
+    const play = (who, body) => call('POST', '/api/rooms/music', { room, ...body }, who.session);
+    const before = (await ok(play(owner, { action: 'add', tracks: [t.id] }), 'ekle')).music;
+    assert.ok(!('volume' in before), 'kısılmadıkça eskisi gibi');
+    const low = (await ok(play(dj, { action: 'volume', level: 35 }), 'kıs')).music;
+    assert.deepEqual(low, { ...before, volume: 35 }, 'parça ve saati değişmez');
+    assert.equal(lastMeta(room).music.volume, 35, 'odadaki bütün telefonlara gider');
+    assert.equal((await read(room, guest)).volume, 35);
+    assert.equal(await status(play(guest, { action: 'volume', level: 100 })), 403, 'dinleyici değiştiremez');
+    for (const level of [-1, 101, 2.5, '50', null]) assert.equal(await status(play(owner, { action: 'volume', level })), 400, String(level));
+    assert.equal((await ok(play(owner, { action: 'volume', level: 0 }), 'sessiz')).music.volume, 0);
+    assert.deepEqual((await ok(play(owner, { action: 'volume', level: 100 }), 'aç')).music, before);
+  });
+
   test('tekrar: bir (aynı parça), hepsi (liste başa döner), kapalı (liste biter, satırlar kalır)', async () => {
     const owner = await signUp('Tekrar Sahibi');
     const room = (await ok(call('POST', '/api/rooms', { title: `Tekrar ${rnd(2)}` }, owner.session), 'oda')).room.id;

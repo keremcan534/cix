@@ -20,6 +20,7 @@ export type PickedAudio = { uri: string; name: string; size?: number | null; mim
  * What the owner, admins and DJs do to the room's music (server/api/music.mjs): add tracks of my library to the
  * list; play one now (older apps' "Çal"); a row now (jump), next (top) or off the list (remove); next, previous,
  * pause, resume; the repeat mode; stop (the music stops, the list stays: "Kapat"); clear (the list empties too);
+ * volume: how loud the music is for everyone in the room (0–100);
  * dance: a ready-made song (lib/live/dance) now, round and round, and the room's Dans Pisti with it.
  */
 export type MusicAction =
@@ -27,12 +28,22 @@ export type MusicAction =
   | { action: 'play' | 'add' | 'dance'; track: string }
   | { action: 'jump' | 'top' | 'remove'; key: string }
   | { action: 'skip' | 'prev' | 'pause' | 'resume' | 'stop' | 'clear' }
-  | { action: 'repeat'; mode: MusicRepeat };
+  | { action: 'repeat'; mode: MusicRepeat }
+  | { action: 'volume'; level: number };
 
 /** The server's limits (music.mjs, media.mjs). */
 export const LIBRARY_MAX = 50;
 export const TRACK_MAX_BYTES = 20 * 1024 * 1024;
 export const NO_MUSIC: RoomMusic = { tracks: [], startedAt: null, pausedAt: null, repeat: 'off', list: [] };
+
+/** How loud the music is in the room (0–1). */
+export const roomLevelOf = (m: RoomMusic | null) => m?.volume ?? 1;
+/** The bar's "kıs" button: low enough to talk over (0–100 of the room's level), about a third as loud. */
+export const TALK_LEVEL = 35;
+/** What a tap on it asks for: down to TALK_LEVEL, or back to where it was (`before`, 0–100; everything when unknown). */
+export function lowerTap(level: number, before: number | null): number {
+  return Math.round(level * 100) > TALK_LEVEL ? TALK_LEVEL : before !== null && before > TALK_LEVEL ? before : 100;
+}
 
 /**
  * What plays at `now` (server ms): the track the room's clock is in and how far into it (seconds), or null when
