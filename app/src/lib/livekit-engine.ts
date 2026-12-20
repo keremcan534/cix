@@ -82,13 +82,13 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
   // The mic is always captured with noise suppression, echo cancellation and gain control, as in a phone call. On
   // Android that is the phone's own voice processing where it has one (often several mics; LiveKit's default since
   // Android 10), WebRTC's otherwise. "Gürültü Engelleme" adds the AI cleaning on top (modules/similar-denoise, DeepFilterNet
-  // on Android): it is switched on the live mic, so a change takes no new mic track. The phone's own suppressor can't
-  // be switched while the mic records (WebRTC refuses), which is why it is no longer tied to the switch.
+  // on Android): it is switched on the live mic, so a change takes no new mic track. The phone's own suppressor stays on
+  // whatever the switch says.
   let denoise = true;
   const CAPTURE = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
   // "Ham mikrofon" (singing): no noise suppression, echo cancellation or gain control at all, no AI cleaning and,
-  // where the phone lets it, its own noise suppressor off too (it can't change while the mic records: then it
-  // follows from the next room). The mic in use is captured again with it at once.
+  // where the phone lets it, its own noise suppressor off too (at once on a mic that records; one opened later is
+  // captured without it). The mic in use is captured again with it at once.
   let raw = false;
   const RAW = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
   // DJ modu (lib/live/dj-live, server/api/dj-live.mjs): a mixer through the mic, sent as it is (RAW), at music quality,
@@ -169,9 +169,13 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
   const syncHold = (r: Room) => {
     if (!cfg.shareMic) return holding;
     holding = holding
-      .then(() => {
+      .then(async () => {
         const sender = room === r ? micSender(r) : undefined;
-        return sender && holdSender(sender, micHeldNext(sender));
+        if (!sender) return;
+        const was = senderHeld(sender);
+        await holdSender(sender, micHeldNext(sender));
+        // Turned on while it was let go (setMic): it opens now that the phone records for the room again.
+        if (!was && senderHeld(sender) && room === r && s.publishing) setMic(r, true);
       })
       .catch((e) => fail('Mikrofon', e));
     return holding;
@@ -209,13 +213,12 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
     if (r.state !== ConnectionState.Connected) return;
     // Voice muted by the server: asking LiveKit would only fail (and read as a missing phone permission).
     if (on && !grant(r).canPublish) return;
-    // Let go in the background: the recording starts again first, then the mic opens, if it is still wanted by then.
+    // Let go in the background: the mic opens once the phone records for the room again (syncHold), if it is still wanted
+    // by then: at once, or when the other app's recording ends. Opened before that, the phone's WebRTC would record in
+    // spite of the hold, and silence the other app.
     const sender = on && cfg.shareMic ? micSender(r) : undefined;
-    if (sender && !senderHeld(sender) && micHeldNext(sender)) {
-      void syncHold(r).then(() => {
-        if (room === r && s.publishing) sendMic(r, true);
-      });
-    } else sendMic(r, on);
+    if (sender && !senderHeld(sender)) void syncHold(r);
+    else sendMic(r, on);
   };
   const sendMic = (r: Room, on: boolean) => {
     if (r.state !== ConnectionState.Connected) return;
@@ -514,7 +517,7 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
         if (room !== r || r.state !== ConnectionState.Connected) return;
         const track = r.localParticipant.getTrackPublication(Track.Source.Microphone)?.track as LocalAudioTrack | undefined;
         if (track) await r.localParticipant.unpublishTrack(track, true);
-        // The phone's own suppressor and the preferred input can't change while the mic records: again now it is off.
+        // Said again now the old mic is closed: the next one opens from the picked input.
         voiceProcessing();
         preferDjInput(dj?.nativeInput ?? -1);
         if (room === r && s.publishing) setMic(r, true);

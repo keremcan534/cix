@@ -2,15 +2,18 @@
 // WhatsApp voice note or a video recorded in another app had no sound). Pure, so tests can read it; lib/livekit-engine
 // applies it.
 //
-// Turning my mic off only mutes it: WebRTC goes on recording (and throws the sound away) until the room is left.
+// Turning my mic off only mutes it: WebRTC may go on recording (and throw the sound away) until the room is left
+// (Android's of Dec 2026 stops by itself).
 // Android silences every other app's recording while the app that holds the call mode (MODE_IN_COMMUNICATION, the
 // room's echo cancellation needs it) records, whatever that app does with the sound. So the recording itself has to
 // stop. It does when nothing is sent: the mic's sender is made inactive, and active again later; the room, its voices
-// and the published mic stay as they are.
+// and the published mic stay as they are. A mic turned on while it is let go waits for that: Android's WebRTC starts to
+// record whenever a mic is opened, let go or not (seen on a release build, 19 Dec 2026).
 //
 // - Away with my mic off: the recording stops. It starts again when I next turn the mic on, not before.
 // - Away with my mic on: it keeps sending. Once another app records (Android tells us: modules/similar-room-service
-//   watchMics), ours stops until that one ends, or until our app is back on screen.
+//   watchMics), ours stops until that one ends, or until our app is back on screen; off and on again meanwhile (the
+//   room bubble) doesn't take it back sooner.
 // - On screen nothing changes: the mic is ours, and off/on stays instant.
 
 export type MicHold = {

@@ -3,7 +3,10 @@
 //   classes from native code, so R8 must not strip or rename them (it failed with
 //   "Missing class livekit.org.jni_zero.JniZeroJni"). The AI denoise (modules/similar-denoise)
 //   reaches LiveKit's audio processing by reflection, and the beauty filter (modules/similar-beauty) the
-//   WebRTC library's video effects: kept too.
+//   WebRTC library's video effects: kept too. So is WebRTCModuleOptions, through which "Ham mikrofon", DJ modu, the mic
+//   let go for other apps and the mic start guard (modules/similar-denoise, similar-dj-input, similar-room-service)
+//   reach the voice engine's audio device: without it R8 renamed its field, and all four did nothing in a release
+//   build until Dec 2026. tests/release-names.test.ts fails when a class looked up by name has no rule here.
 // - More Gradle memory: the release build ran out of JVM metaspace on CI.
 const { withDangerousMod, withGradleProperties } = require('expo/config-plugins');
 const fs = require('fs');
@@ -23,6 +26,7 @@ ${MARKER}
 -keep class expo.modules.similardenoise.** { *; }
 -keep class expo.modules.similarbeauty.** { *; }
 -keep class com.oney.WebRTCModule.videoEffects.** { *; }
+-keep class com.oney.WebRTCModule.WebRTCModuleOptions { *; }
 `;
 
 const JVM_ARGS = '-Xmx4096m -XX:MaxMetaspaceSize=1024m';
