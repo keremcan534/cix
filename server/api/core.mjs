@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import pg from 'pg';
 import { CONTACT_MESSAGE, checkText } from './contact-filter.mjs';
+import { SWEAR_MESSAGE, checkSwear } from './swear-filter.mjs';
 import { shownGender, womanDay } from './woman-rule.mjs';
 
 export const env = process.env;
@@ -705,13 +706,23 @@ export const contactError = (category, field, strike = {}) =>
   Object.assign(new HttpError(400, CONTACT_MESSAGE), { extra: { code: 'contact_blocked', category, ...(field ? { field } : {}), ...strike } });
 
 /**
- * Refuses `s` when it shares contact details, counting it for `user` at `place` (e.g. 'profile.bio');
+ * Places where swearing passes: a reason or an appeal may quote what was said ("… diye küfretti"), and a song keeps
+ * its own title. app/src/lib/swear-filter.ts has no such list: the app leaves these to the server.
+ */
+const SWEAR_PLACES = new Set(['room.mute', 'room.music', 'family.kick', 'family.mute', 'family.challenge', 'family.appeal', 'agency.leave']);
+
+/**
+ * Refuses `s` when it shares contact details, counting it for `user` at `place` (e.g. 'profile.bio'), or when it
+ * swears (swear-filter.mjs; owners, 20 Dec 2026: 400 text_blocked, not counted and never a mute);
  * `field` is the request's key, for the app to point at the input. Returns `s`.
  */
 export async function assertClean(s, user, place, field, opts) {
   if (!s) return s;
   const r = checkText(s, undefined, opts);
-  if (r.ok) return s;
+  if (r.ok) {
+    if (SWEAR_PLACES.has(place) || checkSwear(s)) return s;
+    throw Object.assign(new HttpError(400, SWEAR_MESSAGE), { extra: { code: 'text_blocked', category: 'swear', ...(field ? { field } : {}) } });
+  }
   throw contactError(r.category, field, await countRefusal(user.id, r.category, place, { text: s }));
 }
 

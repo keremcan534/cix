@@ -152,6 +152,7 @@ import { roomSeatColorShown, seatColorName } from '@/data/seat-colors';
 import { roomUnmute } from '@/lib/api';
 import { showAlert } from '@/lib/alert';
 import { checkText, messageRefusal, noteSent, refusalTitle } from '@/lib/contact-filter';
+import { checkSwear } from '@/lib/swear-filter';
 import { ContactNote } from '@/components/contact-note';
 import { animById, getAnimations, isLive, isSentAnim, newAnimRequestId, playRoomAnim, sendAnimation, simulateRemoteSend, subscribeRoom } from '@/lib/animations';
 import { loadLooks, lookOf, putLook, useLooks, type Look } from '@/lib/live/looks';
@@ -1455,6 +1456,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       // or modified app is dropped here. Not counted: the refusal would be mine, and I only received it.
       if (msg.t === 'chat') {
         if (!checkText(stripMentions(renameMentions(msg.text, former), roomNamesKey.split('\n'))).ok) return;
+        // Swearing from an older app is dropped the same way (lib/swear-filter; owners, 20 Dec 2026).
+        if (!checkSwear(msg.text)) return;
         // A Rütbe emoji only comes from the server, which checked the sender's Rütbe ('rankEmoji' below): a phone's own is dropped.
         if (hasRankEmoji(msg.text)) return;
         // Slow mode: a line from someone who isn't staff, sooner than the room allows after their last one, is dropped.
@@ -1496,7 +1499,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       }
       // Soru-cevap: anyone's question (never with contact details), a pick only from the room's staff.
       if (msg.t === 'q') {
-        if (!checkText(stripMentions(renameMentions(msg.text, former), roomNamesKey.split('\n'))).ok) return;
+        if (!checkSwear(msg.text) || !checkText(stripMentions(renameMentions(msg.text, former), roomNamesKey.split('\n'))).ok) return;
         return setQuestions((l) => (l.some((x) => x.id === msg.id) ? l : [...l.slice(-49), { id: msg.id, userId: from, text: msg.text, picked: false }]));
       }
       if (msg.t === 'qpick') {

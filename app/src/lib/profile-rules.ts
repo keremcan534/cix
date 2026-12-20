@@ -4,15 +4,13 @@
 // can run as often as a screen likes; the save that it turns down is counted once, with noteProfileRefusal.
 import { USERS } from '@/data/mock';
 import { CONTACT_MESSAGE, checkText, contactRefusal, usernameText } from '@/lib/contact-filter';
+import { checkSwear } from '@/lib/swear-filter';
 import { trCalendar } from '@/lib/tr';
 
 export const LIMITS = { name: 20, bio: 150, city: 30, interests: 5, photos: 6 } as const;
 const RESERVED = ['admin', 'yonetici', 'moderator', 'destek', 'similarclub', 'similar', 'sistem', 'support', 'official', 'resmi'];
-// Small demo list; production uses the moderation service's dictionary and image checks.
-const BANNED = ['amk', 'aq', 'siktir', 'orospu', 'piç', 'yavşak', 'gerizekalı', 'şerefsiz', 'pezevenk'];
-
-const words = (t: string) => t.toLocaleLowerCase('tr-TR').split(/[^a-zçğıöşü0-9]+/i);
-export const hasProfanity = (t: string) => words(t).some((w) => BANNED.includes(w));
+/** Swearing, as the server refuses it (lib/swear-filter). */
+export const hasProfanity = (t: string) => !checkSwear(t);
 
 /**
  * The age on Türkiye's calendar, as the server counts it (core.mjs ageOf): an 18th birthday starts at 00:00 Türkiye,
@@ -67,7 +65,7 @@ export function validateProfile(d: ProfileDraft, selfId = 'me', today = new Date
   else if (/[._]{2}|[._]$/.test(u)) e.username = 'Nokta/alt çizgi art arda veya sonda olamaz.';
   else if (RESERVED.some((r) => u.includes(r))) e.username = 'Bu kullanıcı adı ayrılmış; başka bir tane seç.';
   else if (USERS.some((x) => x.id !== selfId && x.username === u)) e.username = 'Bu kullanıcı adı alınmış.';
-  else if (hasProfanity(u)) e.username = 'Bu kullanıcı adı topluluk kurallarına uymuyor.';
+  else if (hasProfanity(usernameText(u))) e.username = 'Bu kullanıcı adı topluluk kurallarına uymuyor.';
   else if (hasContact(d, 'username')) e.username = CONTACT_MESSAGE;
 
   const bio = d.bio.trim();

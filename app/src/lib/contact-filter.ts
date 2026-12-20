@@ -36,6 +36,7 @@
 //                                       automatic mute (5 in an hour → 1 hour without messages), or that it began
 
 import type { SanctionView } from '@/lib/api';
+import { SWEAR_MESSAGE, checkSwear } from '@/lib/swear-filter';
 
 export const CONTACT_MESSAGE = 'Güvenliğin için telefon numarası, IBAN, e-posta, bağlantı veya sosyal medya hesabı paylaşılamaz.';
 /** Title of the alert on screens that show errors as alerts. */
@@ -1189,15 +1190,27 @@ export function onContactRefusal(listener: (r: ContactRefusal) => void) {
   };
 }
 
+/** SWEAR_MESSAGE for a text that swears (lib/swear-filter), else null. Not counted: the last refusal's warning goes. */
+function swearRefusal(text: string): string | null {
+  if (checkSwear(text)) return null;
+  noteContactStrike(null);
+  return SWEAR_MESSAGE;
+}
+
 /**
  * What a screen calls before it sends or saves text other people will see: CONTACT_MESSAGE when one of
- * `texts` must not go out (the screen keeps the text and shows it), else null. The refusal is counted at `place`.
+ * `texts` must not go out (the screen keeps the text and shows it), SWEAR_MESSAGE when one swears, else null.
+ * A contact refusal is counted at `place`.
  */
 export function contactRefusal(texts: string | readonly (string | null | undefined)[], place: string): string | null {
   for (const t of typeof texts === 'string' ? [texts] : texts) {
     if (!t) continue;
     const r = checkText(t);
-    if (r.ok) continue;
+    if (r.ok) {
+      const swear = swearRefusal(t);
+      if (swear) return swear;
+      continue;
+    }
     announce({ category: r.category, place, at: Date.now(), text: t });
     return CONTACT_MESSAGE;
   }
@@ -1213,7 +1226,7 @@ export function contactRefusal(texts: string | readonly (string | null | undefin
 export function fieldRefusal() {
   let counted: string | null = null;
   return (text: string, place: string): string | null => {
-    if (text && text === counted) return checkText(text).ok ? null : CONTACT_MESSAGE;
+    if (text && text === counted) return checkText(text).ok ? swearRefusal(text) : CONTACT_MESSAGE;
     const refusal = contactRefusal(text, place);
     counted = refusal ? text : null;
     return refusal;
@@ -1241,7 +1254,7 @@ export function messageRefusal(thread: string, text: string, place: string, now 
   if (allowPhone) {
     // A Coins Bank account: a phone number passes, and so does one typed over several messages.
     const r = checkText(text, active, { allowPhone: true });
-    if (r.ok) return null;
+    if (r.ok) return swearRefusal(text);
     announce({ category: r.category, place, at: now, text, ...roomOf(thread) });
     return CONTACT_MESSAGE;
   }
@@ -1253,7 +1266,7 @@ export function messageRefusal(thread: string, text: string, place: string, now 
   const before = lately(thread, now).map((m) => m.text);
   const number = checkSequence(before, text);
   const r = number.ok ? checkRival(before, text) : number;
-  if (r.ok) return null;
+  if (r.ok) return swearRefusal(text);
   announce({ category: r.category, place: `${place}.sequence`, at: now, text: [...before, text].join('\n'), ...roomOf(thread) });
   return CONTACT_MESSAGE;
 }
