@@ -1075,7 +1075,7 @@ export type EventTheme = { id: string; name: string; minLevel: number };
 export type EventMeta = {
   categories: EventCategory[];
   themes: EventTheme[];
-  rules: { minRoomLevel: number; minLeadMinutes: number; maxMinutes: number; maxCapacity: number; graceMinutes: number };
+  rules: { minRoomLevel: number; minLeadMinutes: number; maxMinutes: number; maxCapacity: number; graceMinutes: number; /** Older servers leave these out (lib/events guideRules). */ earlyMinutes?: number; strikeLimit?: number; blockDays?: number; reminders?: ReminderKind[] };
   rooms: { id: string; title: string; level: number }[];
   blockedUntil: string | null;
 };

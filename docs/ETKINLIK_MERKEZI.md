@@ -16,7 +16,7 @@
 | 6. Yetkiler | ✅ | Başvuru/düzenleme/iptal: oda sahibi. Başlat/bitir: sahip ve Süper Yönetici. Katılımcıları görme: oda yöneticileri. Onay/ret/kaldırma: platform yöneticisi |
 | 7. Rezervasyon (kimlik, açık mı, kapasite, mükerrer, iptal) | ✅ | Bekleme listesi için `waiting` durumu ayrıldı, açılmadı; ücretli rezervasyon yok |
 | 9. Canlı oda: başlık, süre, katılımcı, tema, bitiş, oda kapanınca bitme | ✅ | `components/events/room-events.tsx`; sunucuda her 30 sn kontrol |
-| 10. Tema ve efektler, kapatılabilir | ✅ (geçici görünüm) | 9 tema, oda seviyesiyle açılır; "Efektleri kapat" ve "Animasyonları azalt" efekti kapatır. Görseller: GORSEL_URETIM_LISTESI § 20 |
+| 10. Tema ve efektler, kapatılabilir | ✅ | 12 tema (aşağıda "Etkinlik görünümü"), oda seviyesiyle açılır; "Efektleri kapat" ve "Animasyonları azalt" efekti kapatır. Görseller: GORSEL_URETIM_LISTESI § 20 |
 | 11. Odamın Etkinlikleri: başvuru, inceleme, yaklaşan, süren, biten, iptal | ✅ | Ayrıca "Yer ayırttıklarım" |
 | 12. Kurallar: aynı saatte tek etkinlik, kapasite, geç başlatma yaptırımı | ✅ | Tolerans, süre, kapasite, ihlal sınırı ve kısıt Canlı ayarlar › Etkinlikler'de |
 | 15. Yönetim paneli: kuyruk, onay, ret, kaldırma, arama, türler, kurallar | ✅ | Yönetim › Etkinlikler; kurallar Canlı ayarlar'da; tema atama türün varsayılan teması olarak |
@@ -61,12 +61,41 @@ Sahibin isteği (17 Kasım): etkinliklerden kazanılan çerçeve, giriş efekti,
 - **Yönetim kaydı:** onay ve ret (`event.review`), yayından kaldırma (`event.remove`), tür ekleme/değiştirme (`event_category`) ve tür silme (`event_category_remove`) `audit_events`'e önceki ve sonraki hâliyle, panelden yapıldıysa panel kullanıcısıyla ve isteğin geldiği adresle yazılır. Onay, ret ve kaldırma satırı etkinliğin sahibini de gösterir (`target`).
 - **Hız:** biten etkinlikler "onaylı" kaldığı için zamanlayıcı (30 saniyede bir), hatırlatmalar, oda içindeki etkinlik şeridi (`GET /api/room`) ve Odamın Etkinlikleri her seferinde bugüne kadarki bütün etkinlikleri okuyordu. `222_events_open.sql` yalnız açık etkinlikleri tutan bir dizin ekledi; hatırlatmalar önce açık etkinlikleri, Odamın Etkinlikleri önce kişinin kendi odalarının etkinliklerini okur. 200.000 geçmiş etkinlikle ölçüm: zamanlayıcının iki okuması ~60 ms'den 1 ms'nin altına, hatırlatmalar ~150 ms'den 1 ms'nin altına, 3.000 geçmiş etkinliği olan odanın şeridi 0,8 ms'den 0,05 ms'ye; Odamın Etkinlikleri ~120 ms'den (sorgu derlenince 1 saniyeyi aşıyordu) ~6 ms'ye. Cevaplar aynı.
 
+## Etkinlik görünümü (20 Aralık 2026)
+
+Süren etkinliğin teması odayı baştan sona giydirir: **arka plan**, mikrofondakilerin (ve Patron koltuğunun) **çerçevesi**, konuşurken **ses dalgası**, odadaki mesajların **balonu**. PK temasında etkinlik şeridinde altın PK arması durur.
+
+| Tema | Ne için | Oda |
+|---|---|---|
+| Sade | Odan değişmez, yalnız etkinlik başlığı çıkar | her oda |
+| İlk Selam | Tanışma geceleri | her oda |
+| Pasta ve Mum | Doğum günü ve kutlama | her oda |
+| Şiir Gecesi (yeni) | Şiir okuma geceleri | her oda |
+| Sahne Işığı | Canlı müzik ve konser | Lv.2 |
+| Yıldız Gecesi | Eğlence ve sohbet | Lv.2 |
+| Şarkı Gecesi (yeni) | Şarkı söyleme geceleri | Lv.2 |
+| Kupa Gecesi | Yarışma ve turnuva | Lv.3 |
+| İki Kalp | Çiftlere özel geceler | Lv.3 |
+| PK Arenası (yeni) | İki tarafın yarıştığı PK | Lv.3 |
+| Ocak Başı | Aile buluşmaları | Lv.4 |
+| Altın Gala | Büyük, özel geceler | Lv.5 |
+
+- **Yazılmaz, yalnız çizilir.** Telefon, odanın süren etkinliğinin temasına bakar (`data/event-dress.ts`); kişinin kayıtlı çerçevesi, balonu, dalgası ve odanın kayıtlı arka planı değişmez. Bu yüzden etkinlik bitince, erken bitirilince, oda kapanınca, sunucu yeniden başlayınca, kişi mikrofondan inince ya da odadan çıkınca her şey kendiliğinden eski hâline döner.
+- **Etkinlik sırasında değişiklik:** kişi çerçevesini, balonunu ya da dalgasını, oda sahibi arka planı değiştirirse seçim hemen kaydedilir, etkinlik bitince görünür.
+- Kişi kartı ve profil kişinin kendi çerçevesini gösterir; mikrofonda olmayanın fotoğrafı değişmez. "Animasyonları azalt" ve "Efektleri kapat" burada da geçerlidir.
+- **Eski uygulama:** etkinlikte yalnız eski arka planlar değişir; çerçeve, balon ve dalga herkesin kendisininki kalır. Yeni üç tema orada Sade gibi görünür, türler adı ve simgesiyle çıkar.
+- **Açıklamalar ve önizleme:** başvuru formunda her temanın kartında arka plan, çerçeve, ne için olduğu ve gereken oda seviyesi yazar; karta dokununca tema örnek bir odada açılır, "Bu temayı seç" seçer (`event-preview.tsx`). Örnek oda gerçek odanın çerçeve, dalga ve balonunu çizer.
+- **Rehber:** Etkinlik Merkezi'nin soru işareti ve Odamın Etkinlikleri › "Etkinlik nasıl yapılır?" (`event-guide.tsx`): başvurudan bitişe beş adım, etkinlikte neler olur, önce/sırasında/bitince, temalar. Sayılar canlı kurallardan gelir (`GET /api/events/meta` `rules`).
+- Türler: Şiir, Şarkı, PK (`306_event_types_poem_song_pk.sql`); tür seçilince teması hazır gelir.
+- Görseller: `app/assets/events/` (`tema/`: çerçeve, 26 kareli hareketli tabaka, 50 kareli dalga, balon). Test: `app/tests/event-dress.test.ts`, `server/api/test/event-types.test.mjs`.
+
+**Panel:** "Odalar ve oyunlar › Etkinlikler" → **Etkinlikler › Etkinlik başvuruları**; "Odalar ve oyunlar › Etkinlik kuralları" → **Etkinlikler › Etkinlik kuralları**. Bekleyen başvuru sayısı menüde +1, +2 diye görünür.
+
 ## Sonraya kalanlar
 
-- **Aşama 5:** temaya özel çerçeve ve sohbet balonu ("kıyafet"), yarışma sıralaması, gelişmiş istatistikler (gün/saat dağılımı, oda karşılaştırma, rapor dışa aktarma), bekleme listesi (`waiting` durumu hazır), takvimden tarih seçme.
+- **Aşama 5:** yarışma sıralaması, gelişmiş istatistikler (gün/saat dağılımı, oda karşılaştırma, rapor dışa aktarma), bekleme listesi (`waiting` durumu hazır), takvimden tarih seçme.
 - Hatırlatma saatleri (1 saat / 15 dk) sabit; yalnız açık/kapalı ayarlanır. Kişiye özel hatırlatma saati yok.
 - Paylaşım bağlantısı giriş yapmamış kişide giriş ekranından sonra etkinliği açmaz (bildirim bağlantılarıyla aynı davranış).
-- Tema ve tür görselleri ChatGPT ile çizilecek (GORSEL_URETIM_LISTESI § 20); o zamana kadar renk geçişi ve simge.
 - Etkinlik Alanı listesi (`GET /api/events`) hâlâ son 30 günün yanında bütün geçmiş onaylı etkinlikleri tarar: 200.000 geçmiş etkinlikte açılış başına ~100–130 ms. Etkinlik sayısı on binleri geçince bu liste için de bir dizin gerekir.
 
 ## Kurallar (varsayılan, Canlı ayarlar › Etkinlikler)

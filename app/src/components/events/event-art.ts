@@ -9,7 +9,10 @@ const COVER: Record<string, number> = {
   sade: require('../../../assets/events/etkinlik-kapak-sade.jpg'),
   'ilk-selam': require('../../../assets/events/etkinlik-kapak-ilk-selam.jpg'),
   pasta: require('../../../assets/events/etkinlik-kapak-pasta.jpg'),
+  siir: require('../../../assets/events/etkinlik-kapak-siir.jpg'),
   sahne: require('../../../assets/events/etkinlik-kapak-sahne.jpg'),
+  sarki: require('../../../assets/events/etkinlik-kapak-sarki.jpg'),
+  pk: require('../../../assets/events/etkinlik-kapak-pk.jpg'),
   yildiz: require('../../../assets/events/etkinlik-kapak-yildiz.jpg'),
   kupa: require('../../../assets/events/etkinlik-kapak-kupa.jpg'),
   'iki-kalp': require('../../../assets/events/etkinlik-kapak-iki-kalp.jpg'),
@@ -17,11 +20,14 @@ const COVER: Record<string, number> = {
   'altin-gala': require('../../../assets/events/etkinlik-kapak-altin-gala.jpg'),
 };
 
-/** Room backgrounds while the event runs, 720 × 1080 JPEG. Sade has none: it keeps the room's own look. */
+/** Room backgrounds while the event runs, 720 × 1280 JPEG. Sade has none: it keeps the room's own look. */
 const ROOM: Record<string, number> = {
   'ilk-selam': require('../../../assets/events/etkinlik-oda-ilk-selam.jpg'),
   pasta: require('../../../assets/events/etkinlik-oda-pasta.jpg'),
+  siir: require('../../../assets/events/etkinlik-oda-siir.jpg'),
   sahne: require('../../../assets/events/etkinlik-oda-sahne.jpg'),
+  sarki: require('../../../assets/events/etkinlik-oda-sarki.jpg'),
+  pk: require('../../../assets/events/etkinlik-oda-pk.jpg'),
   yildiz: require('../../../assets/events/etkinlik-oda-yildiz.jpg'),
   kupa: require('../../../assets/events/etkinlik-oda-kupa.jpg'),
   'iki-kalp': require('../../../assets/events/etkinlik-oda-iki-kalp.jpg'),
@@ -39,6 +45,9 @@ const TYPE: Record<string, number> = {
   aile: require('../../../assets/events/etkinlik-tur-aile.png'),
   cift: require('../../../assets/events/etkinlik-tur-cift.png'),
   diger: require('../../../assets/events/etkinlik-tur-diger.png'),
+  siir: require('../../../assets/events/etkinlik-tur-siir.png'),
+  sarki: require('../../../assets/events/etkinlik-tur-sarki.png'),
+  pk: require('../../../assets/events/etkinlik-tur-pk.png'),
 };
 
 /** A theme the app doesn't know looks like Sade (as lib/events lookOf). */

@@ -18,7 +18,9 @@ import type { RoomLook } from '@/components/room/decor';
 import { RoomMembersSection } from '@/components/room/members';
 import { PkPoints, SeatReactionOf, type SeatReactions } from '@/components/room/parts';
 import { KeyboardAvoid } from '@/components/keyboard-avoid';
-import { Avatar } from '@/components/ui';
+import { VoiceWave } from '@/components/room/voice-wave';
+import { Avatar, FramedAvatar } from '@/components/ui';
+import { voiceLevel } from '@/lib/live/voice-level';
 import {
   LOCK_MIN_LEVEL,
   MIC_COUNT_OPTIONS,
@@ -1318,6 +1320,7 @@ export function BossSeat({
   still,
   anchor,
   pkPoints,
+  dress,
 }: {
   userId: string | null;
   /** Who talks in the room now (lib/live/talkers). */
@@ -1330,11 +1333,14 @@ export function BossSeat({
   still?: boolean;
   /** The ring's view, for what flies to or from this seat (measured like the numbered mics). */
   anchor?: (v: HostInstance | null) => void;
+  /** The running event's theme worn on the mics (data/event-dress eventDressId): its frame in the gold ring's place. */
+  dress?: string;
   /** A PK runs and the holder is in it (a speaking seat): their points under the name, like on any mic. */
   pkPoints?: number;
 }) {
   const speaking = useTalking(talkers, userId);
   const u = userId ? userById(userId) : null;
+  const rim = speaking && dress && userId ? (disc: number) => <VoiceWave wave={dress} size={disc} color="#FFFFFF" level={voiceLevel(userId)} still={still} inside /> : undefined;
   if (mini) {
     const ring = mini.size + 6;
     return (
@@ -1360,8 +1366,10 @@ export function BossSeat({
   return (
     <Pressable onPress={onPress} style={{ alignItems: 'center', gap: 4, width: 96 }} accessibilityLabel="Patron koltuğu">
       <View ref={anchor} collapsable={false}>
-      <LinearGradient colors={speaking ? ['#FDE68A', '#FF6576'] : ['#FDE68A', '#B45309']} style={styles.bossRing}>
-        {u ? (
+      <LinearGradient colors={u && dress ? ['transparent', 'transparent'] : speaking ? ['#FDE68A', '#FF6576'] : ['#FDE68A', '#B45309']} style={styles.bossRing}>
+        {u && dress ? (
+          <FramedAvatar uri={u.avatar} size={62} frameId={dress} artScale={1.5} rim={rim} />
+        ) : u ? (
           <Photo uri={u.avatar} kind="face" style={{ width: 62, height: 62, borderRadius: 31 }} />
         ) : (
           <View style={styles.bossEmpty}>

@@ -52,7 +52,19 @@ export const PLATE_SHADOW: PlatePaint = { color: '#000000', size: 0.1 };
 /** What a plate the server sent without its look and timing (an older server, an older plate) is read with. */
 export const PLATE_LOOK = { show: true, upper: false, spacing: 0, shadow: PLATE_SHADOW, outline: null, back: null, from: 0, to: 0, anim: 'none' } as const satisfies Partial<Plate>;
 /** A chat bubble's picture: its size and how far in (its px) from each edge the corners go, kept as they are. */
-export type BubbleArt = { url: string; w: number; h: number; t: number; r: number; b: number; l: number };
+export type BubbleArt = {
+  url: string;
+  w: number;
+  h: number;
+  t: number;
+  r: number;
+  b: number;
+  l: number;
+  /** The app's own picture instead of an address (an event theme's, components/events/event-dress-art). */
+  src?: number;
+  /** The words' room when it isn't the corners' (px): in from each side, and added to the corners' above and below. */
+  pad?: { x: number; y: number };
+};
 /** An admin's chat bubble: two colours (left to right), the text's colour, and a picture if it has one. */
 export type BubbleLook = { colors: readonly [string, string]; text: string; art?: BubbleArt };
 /**
@@ -88,7 +100,7 @@ export const WAVE_SPIN = { min: -30, max: 30, start: 4 } as const;
  * halka (`anim`, owners 13 Dec 2026): its picture is an animated WebP of the ring the app turns `spin` times a minute;
  * its colour is the plain ring's.
  */
-export type WaveLook = { style: WaveStyle; colors: readonly string[]; art?: { url: string }; spin?: number };
+export type WaveLook = { style: WaveStyle; colors: readonly string[]; art?: { url: string; /** The app's own picture instead of an address. */ src?: number }; spin?: number };
 /**
  * How far an admin's frame is really drawn from the hole's centre, as shares of the picture's side (server/api/
  * shop-items.mjs reachOf, measured over the still picture and every frame of the moving one): across (the further of
@@ -435,7 +447,8 @@ export function nineSlice(a: BubbleArt, k: number) {
       };
     }),
   );
-  return { pad: { paddingTop: T, paddingRight: R, paddingBottom: B, paddingLeft: L }, min: { minWidth: L + R + 1, minHeight: T + B + 1 }, pieces };
+  const pad = a.pad ? { paddingTop: T + a.pad.y, paddingRight: a.pad.x, paddingBottom: B + a.pad.y, paddingLeft: a.pad.x } : { paddingTop: T, paddingRight: R, paddingBottom: B, paddingLeft: L };
+  return { pad, min: { minWidth: L + R + 1, minHeight: T + B + 1 }, pieces };
 }
 
 /**

@@ -41,6 +41,7 @@ import { levelsLive, voiceLevel } from '@/lib/live/voice-level';
 import { RollingNumber } from '@/components/fx/rolling-number';
 import { BounceBadge } from '@/components/fx/bounce-badge';
 import { AssetView } from '@/components/fx/anim-player';
+import { eventBubbleOf } from '@/components/events/event-dress-art';
 import { DressedBubble, shopDressOf } from '@/components/fx/dressed-bubble';
 import { ShopBubble } from '@/components/fx/shop-bubble';
 import type { Asset } from '@/data/animations';
@@ -729,7 +730,8 @@ export const ChatLine = memo(function ChatLine({
   }
   const bubble = msg.userId ? cosmeticById(bubbleId) : undefined;
   // One the team added (Yönetim › Mağaza): its colours or picture, and its text colour.
-  const shopLook = bubble?.remote?.bubble;
+  // While the room's event runs: its theme's bubble (data/event-dress).
+  const shopLook = eventBubbleOf(bubbleId) ?? bubble?.remote?.bubble;
   const dress = shopDressOf(bubble?.id);
   const nameColor = msg.userId === 'me' ? colors.gold : inMyTone('#FFC2DC');
   const stickers = stickersOf(msg.text);
