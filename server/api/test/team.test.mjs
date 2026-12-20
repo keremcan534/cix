@@ -63,6 +63,44 @@ describe('Similar Ekibi', () => {
     assert.ok(!(await ok(call('GET', '/api/team', null, b.session), 'akış')).notices.some((n) => n.id === ev.id));
   });
 
+  test('ajans sahiplerine duyuru: yalnız onaylı ajansın sahibi okur ve sayar; banner ya da tek kişi olmaz', async () => {
+    const boss = await signUp('Merkez4');
+    const owner = await signUp('Onaylı Sahip');
+    const closed = await signUp('Kapalı Sahip');
+    const star = await signUp('Ajansın Yayıncısı');
+    const other = await signUp('Ajanssız');
+    await h.sql.query("UPDATE users SET role = 'admin' WHERE id = $1", [boss.user.id]);
+    await h.sql.query("UPDATE users SET gender = 'Kadın' WHERE id = $1", [star.user.id]);
+    const agency = async (u, name) => (await ok(call('POST', '/api/admin/agency/create', { name, owner: u.user.id }, boss.session), name)).agency;
+    const a = await agency(owner, 'Açık Ajans');
+    const c = await agency(closed, 'Askıda Ajans');
+    await ok(call('POST', '/api/admin/agency/assign', { streamer: star.user.id, agencyId: a.id, reason: 'Sözleşme imzalandı' }, boss.session), 'atama');
+    await h.sql.query("UPDATE agencies SET status = 'suspended' WHERE id = $1", [c.id]);
+    const before = Object.fromEntries(await Promise.all([owner, closed, star, other].map(async (u) => [u.user.id, (await ok(call('GET', '/api/team/unread', null, u.session), 'sayı')).unread])));
+
+    const send = (body) => call('POST', '/api/admin/team', { kind: 'notice', title: 'Ajanslara duyuru', audience: 'agency_owners', ...body }, boss.session);
+    assert.equal(await status(send({ bannerDays: 3 })), 400, 'banner');
+    assert.equal(await status(send({ target: owner.user.id })), 400, 'hem grup hem kişi');
+    assert.equal(await status(send({ audience: 'herkes' })), 400, 'olmayan grup');
+    assert.equal(await status(send({ audience: 'constructor' })), 400, 'olmayan grup');
+    const n = (await ok(send({ body: 'Toplantı cuma 20:00' }), 'duyuru')).notice;
+
+    const reads = async (u) => (await ok(call('GET', '/api/team', null, u.session), 'akış')).notices.some((x) => x.id === n.id);
+    const isNew = async (u) => (await ok(call('GET', '/api/team/unread', null, u.session), 'sayı')).unread - before[u.user.id];
+    assert.deepEqual([await reads(owner), await isNew(owner)], [true, 1]);
+    for (const [u, who] of [[closed, 'askıdaki ajansın sahibi'], [star, 'yayıncı'], [other, 'ajanssız']]) assert.deepEqual([await reads(u), await isNew(u)], [false, 0], who);
+    // Seen can't go past what one may read.
+    await ok(call('POST', '/api/team/seen', { upTo: n.id }, other.session), 'okundu');
+    assert.ok(Number((await h.sql.query('SELECT last_id FROM team_notice_seen WHERE user_id = $1', [other.user.id])).rows[0].last_id) < Number(n.id));
+
+    const list = await ok(call('GET', '/api/admin/team', null, boss.session), 'liste');
+    assert.deepEqual([list.notices.find((x) => x.id === n.id).audience, list.notices.find((x) => x.id === n.id).target], ['agency_owners', null]);
+    const count = (await h.sql.query("SELECT count(DISTINCT owner_id)::int AS n FROM agencies WHERE status = 'approved'")).rows[0].n;
+    assert.deepEqual(list.audiences, [{ key: 'agency_owners', count }]);
+    await ok(call('POST', '/api/admin/team/remove', { id: n.id }, boss.session), 'kaldır');
+    assert.equal(await reads(owner), false);
+  });
+
   test('geçersiz duyurular reddedilir', async () => {
     const boss = await signUp('Merkez2');
     const a = await signUp('Can');
