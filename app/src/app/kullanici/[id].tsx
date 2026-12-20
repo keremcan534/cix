@@ -816,7 +816,8 @@ function UserProfile() {
           {band && rank && <RankProfileBackground tier={rank.tier} page={colors.bg} />}
           {/* Özel profil arka planı (Rütbe şartnamesi §19): the cover in their tier's band (its edge, and its fill where
               there is no photo); Özel profil animasyonu: the tier's emblem faint in the corner, still on request. */}
-          {/* A tap on the cover (and on someone else's avatar) shows the photo at its full size (owners, 12 Dec 2026). */}
+          {/* A tap on the cover shows what the cover shows, a tap on someone else's avatar their profile photo, at full size
+              (owners, 12 and 20 Dec 2026: with a cover set, the avatar opened the cover too). */}
           <Pressable
             style={[styles.cover, band && { borderColor: band.edge, boxShadow: `0 0 14px ${band.edge}66` }]}
             onPress={shownPhoto ? () => setViewing(shownPhoto) : undefined}
@@ -868,7 +869,7 @@ function UserProfile() {
                   </View>
                 </Pressable>
               ) : (
-                <Pressable onPress={shownPhoto ? () => setViewing(shownPhoto) : undefined} disabled={!shownPhoto} accessibilityLabel="Profil fotoğrafını büyüt">
+                <Pressable onPress={facePhoto ? () => setViewing(facePhoto) : undefined} disabled={!facePhoto} accessibilityLabel="Profil fotoğrafını büyüt">
                   <BondFrame bond={look?.frame ? null : topBondShown} size={96}>
                     {live ? (
                       // Live: the frame and VIP level they wear (their look), with their Profil izleri under it.

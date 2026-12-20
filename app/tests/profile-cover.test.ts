@@ -32,6 +32,8 @@ describe('Kapak resmi', () => {
     const screen = src('app/kullanici/[id].tsx');
     assert.match(screen, /const shownPhoto = coverPic \?\? facePhoto;/);
     assert.match(screen, /\{coverPic \? \(\s*<CoverPhoto uri=\{coverPic\} cover \/>/);
+    // Someone else's avatar opens their profile photo, never the cover (owners, 20 Dec 2026).
+    assert.match(screen, /setViewing\(facePhoto\) : undefined\} disabled=\{!facePhoto\} accessibilityLabel="Profil fotoğrafını büyüt"/);
     assert.match(screen, /\{isMe && <CoverEditPill /);
     assert.match(screen, /uploadCover\(asset\)/);
     assert.match(screen, /removeCover\(\)/);
