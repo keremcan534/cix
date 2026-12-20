@@ -197,6 +197,7 @@ test('yetkilisiz kalan oda: sunucunun kapanış notu okunur, başkası okunmaz',
   assert.equal(n?.title, 'Oda kapandı');
   assert.match(n?.body ?? '', /^Odada 5 dakikadır oda sahibi ya da yönetici yoktu, bu yüzden oda kapandı\. Yetkilisi gelince oda yeniden açılır\.$/);
   assert.doesNotMatch(parseServerClosed({ type: 'closed', reason: 'no_staff', minutes: 'beş' })?.body ?? '', /dakika/);
+  assert.deepEqual(parseServerClosed({ type: 'closed', reason: 'agency_closed' }), { title: 'Oda kapandı', body: 'Bu odanın ajansı kapandığı için oda kapandı.' });
   assert.equal(parseServerClosed({ type: 'closed', reason: 'owner' }), null);
   assert.equal(parseServerClosed({ type: 'room' }), null);
   assert.equal(parseServerClosed(null), null);

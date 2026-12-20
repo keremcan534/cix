@@ -72,6 +72,9 @@ import { applyTier, calcPending, runPerformance } from './agency-perf.mjs';
 import { PLAY_PAYOUT, insertAgency, playMoneyOn } from './agency.mjs';
 import { ownAccounts, panelDetail } from './panel.mjs';
 import { openRoomOf, whoIs } from './public-no.mjs';
+import { releaseRooms } from './agency-room-hold.mjs';
+import { closeFamilyOfAgency, tellAgencyFamilyClosed } from './families.mjs';
+import { closeHeldRooms } from './room-autoclose.mjs';
 import { banOf, banUntilText } from './withdraw.mjs';
 import { assertAgencyPayoutVerified, assertDailyCap, assertPayoutsOpen, reviewText } from './finance-guard.mjs';
 import { financeLog } from './finance-log.mjs';
@@ -386,11 +389,19 @@ export function startAgencyJobs() {
 }
 
 // --- Routes ------------------------------------------------------------------------------------------------
-/** Links the open room `no` names (the room's ID, its owner's) to agency `agencyId`; a 404 or 409 that says why. */
+/** A closed or rejected agency gets no room: its room stays shut (agency-room-hold.mjs). */
+const mayHaveRoom = (a) => {
+  if (['closed', 'rejected'].includes(a.status)) throw new HttpError(409, 'Kapalı ya da reddedilmiş ajansa oda bağlanmaz');
+};
+/**
+ * Links the open room `no` names (the room's ID, its owner's) to agency `agencyId`; a 404 or 409 that says why. A
+ * closed agency that still held it lets it go, so it opens again as the new agency's room.
+ */
 async function linkRoom(c, agencyId, no) {
   const owner = await whoIs(String(no ?? ''), c);
   const room = owner ? await openRoomOf(owner.id, c) : null;
   if (!room) throw new HttpError(404, 'Bu ID’de açık bir oda yok: odanın ID’sini (oda sahibinin ID’si) yazın');
+  await releaseRooms(owner.id, c);
   const taken = await c.query('SELECT name FROM agencies WHERE room_id = $1 AND id <> $2', [room.id, agencyId]);
   if (taken.rowCount) throw new HttpError(409, `Bu oda zaten ${taken.rows[0].name} ajansına bağlı`);
   await c.query('UPDATE agencies SET room_id = $2 WHERE id = $1', [agencyId, room.id]);
@@ -668,7 +679,8 @@ export const agencyAdminRoutes = {
     if (q.get('q')) where.push(`(a.name ILIKE $${vals.push(`%${q.get('q')}%`)} OR a.code = upper($${vals.length}))`);
     const r = await db.query(
       `SELECT a.*, u.name AS owner_name, u.public_no::text AS owner_no, u.deleted_at IS NOT NULL AS owner_deleted, p.name AS parent_name,
-              (SELECT h.note FROM agency_status_history h WHERE h.agency_id = a.id AND h.to_status = 'closed' AND a.status = 'closed' ORDER BY h.id DESC LIMIT 1) AS close_reason
+              (SELECT h.note FROM agency_status_history h WHERE h.agency_id = a.id AND h.to_status = 'closed' AND a.status = 'closed' ORDER BY h.id DESC LIMIT 1) AS close_reason,
+              (SELECT row_to_json(z) FROM (SELECT ro.title, ru.public_no::text AS no FROM rooms ro JOIN users ru ON ru.id = ro.owner WHERE ro.id = a.room_id AND a.status = 'closed') z) AS held_room
          FROM agencies a LEFT JOIN users u ON u.id = a.owner_id LEFT JOIN agencies p ON p.id = a.parent_id
         ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY a.created_at DESC LIMIT 300`,
       vals,
@@ -696,20 +708,25 @@ export const agencyAdminRoutes = {
         // When and why it was closed (the panel's Kapananlar list); null while it is open.
         closedAt: a.closed_at ?? null,
         closeReason: a.close_reason || null,
+        // The room it still holds, shut while it does (agency-room-hold.mjs): { title, no }; null for an open agency.
+        room: a.held_room ?? null,
       })),
     };
   },
 
   /**
    * An agency's own room (owners, 25 Nov 2026): { agencyId, roomNo } links the open room that ID names (the room's ID
-   * is its owner's); roomNo null takes the link off. Odalar shows the room under the agency's name.
+   * is its owner's); roomNo null takes the link off. Odalar shows the room under the agency's name. Taken off a closed
+   * agency, the room is its owner's own again and opens (agency-room-hold.mjs); a closed agency gets no new one.
    */
   async 'POST /api/admin/agency/room'(req) {
     const b = await readJson(req);
     return tx(async (c) => {
       const x = await center(c, req, 'agencies.manage');
       const a = await agencyRow(c, uuid(b.agencyId, 'ajans'), true);
-      const room = b.roomNo === null || b.roomNo === '' ? null : await linkRoom(c, a.id, b.roomNo);
+      const off = b.roomNo === null || b.roomNo === '';
+      if (!off) mayHaveRoom(a);
+      const room = off ? null : await linkRoom(c, a.id, b.roomNo);
       if (!room) await c.query('UPDATE agencies SET room_id = NULL WHERE id = $1', [a.id]);
       await audit(c, x.u.id, 'agency.room', 'agency', a.id, { before: { room: a.room_id ?? null }, after: { room: room?.id ?? null } });
       return { room };
@@ -727,6 +744,7 @@ export const agencyAdminRoutes = {
     return tx(async (c) => {
       const x = await center(c, req, 'agencies.manage');
       const a = await agencyRow(c, uuid(b.agencyId, 'ajans'), true);
+      mayHaveRoom(a);
       const who = b.ownerNo ? await whoIs(String(b.ownerNo).trim(), c) : a.owner_id ? { id: a.owner_id } : null;
       if (!who) throw new HttpError(404, b.ownerNo ? 'Bu ID’de kullanıcı yok' : 'Ajansın yöneticisi yok: odanın kimin olacağını ID ile yazın');
       const u = (await c.query('SELECT id, public_no FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [who.id])).rows[0];
@@ -777,7 +795,7 @@ export const agencyAdminRoutes = {
 
   async 'POST /api/admin/agency/status'(req) {
     const b = await readJson(req);
-    return tx(async (c) => {
+    const done = await tx(async (c) => {
       const x = await center(c, req, 'agencies.manage');
       const a = await agencyRow(c, uuid(b.id, 'ajans'), true);
       const reason = reasonOf(b.reason);
@@ -795,10 +813,16 @@ export const agencyAdminRoutes = {
       } else bad('Durum: suspended, approved veya closed');
       // Financial history stays as it is: ledger, commissions and payouts are never touched by a status change.
       await setStatus(c, a, b.status, x.u.id, reason);
+      // Its owner's family ends with it (owners, 20 Dec 2026).
+      const family = b.status === 'closed' && a.owner_id ? await closeFamilyOfAgency(c, a.owner_id, x.u.id) : null;
       await notice(c, a.id, 'status', b.status === 'suspended' ? 'Ajansın askıya alındı' : b.status === 'closed' ? 'Ajansın kapatıldı' : 'Ajansın yeniden aktif', reason);
-      await audit(c, x.u.id, 'agency.status', 'agency', a.id, { before: { status: from }, after: { status: b.status, streamersReleased: b.ended ?? 0 }, reason });
-      return { status: b.status };
+      await audit(c, x.u.id, 'agency.status', 'agency', a.id, { before: { status: from }, after: { status: b.status, streamersReleased: b.ended ?? 0, ...(family && { familyClosed: family.name, familyMembers: family.members.length }) }, reason });
+      return { status: b.status, family };
     });
+    // Its room shuts now, not at the next sweep, and nobody opens it (agency-room-hold.mjs).
+    if (done.family) tellAgencyFamilyClosed(done.family);
+    if (done.status === 'closed') await closeHeldRooms().catch((e) => console.error('closed agency room', e.message));
+    return { status: done.status, familyClosed: done.family?.name ?? null };
   },
 
   /**

@@ -63,6 +63,7 @@ import { shownBackground } from './room-decor.mjs';
 import { bossOf, bossRulesChanged, clearBoss } from './boss-seat.mjs';
 import { activePins, afkHoldLeft, rankOf as roomRankOf } from './room-rank.mjs';
 import { rankOrder } from './room-rank-rules.mjs';
+import { HELD_OWNER, HELD_ROOM, heldByClosedAgency } from './agency-room-hold.mjs';
 
 const TYPES = ['free', 'stage', 'qa', 'music', 'event', 'private'];
 /** LiveKit room name of a server room. */
@@ -176,10 +177,12 @@ const isAdmin = async (roomId, uid) => (await db.query('SELECT 1 FROM room_admin
  * (room-autoclose.mjs), as [status, Turkish sentence], or null. Owners, 17 Dec 2026: an admin opens it while the owner
  * is away (Canlı ayarlar › Odalar room_admin_open, on by default); it opens as the owner's room. Never: a room its owner
  * or staff closed for good (closed_at), the room of an owner whose account is deleted or suspended (account_ban), for
- * someone kicked from it or blocked with its owner.
+ * someone kicked from it or blocked with its owner; nor, for anyone, its owner included, the room of a closed agency
+ * (agency-room-hold.mjs, owners, 20 Dec 2026).
  */
 async function openRefusal(room, uid) {
   if (room.closed_at) return [410, 'Bu oda kapatıldı; yeniden açılamaz'];
+  if (await heldByClosedAgency(room.owner)) return [403, HELD_ROOM];
   const owner = room.owner === uid;
   if (!owner && !(await isAdmin(room.id, uid))) return [403, 'Odayı yalnızca oda sahibi ve yöneticileri açabilir'];
   if (owner) return null;
@@ -504,6 +507,7 @@ function passwordFailed(room, now = Date.now()) {
  * Whether `u` may join the LiveKit room `name`: a server room that exists and is open, not banned there, the
  * right password for a private room (owner and admins skip it). Other names only with ALLOW_PROTOTYPE_ROOMS=1.
  * A room resting for lack of staff (room-autoclose.mjs) lets only its owner and admins in, and their coming opens it.
+ * The room of a closed agency lets nobody in (agency-room-hold.mjs).
  */
 export async function voiceAccess(name, u, password) {
   const m = /^oda-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/.exec(name);
@@ -516,6 +520,7 @@ export async function voiceAccess(name, u, password) {
   if (!r.rowCount) throw new HttpError(404, 'Oda bulunamadı');
   const room = r.rows[0];
   if (room.closed_at) throw new HttpError(410, 'Oda kapandı');
+  if (await heldByClosedAgency(room.owner)) throw new HttpError(410, HELD_ROOM);
   const ban = await db.query('SELECT until FROM room_bans WHERE room_id = $1 AND user_id = $2 AND (until IS NULL OR until > now())', [room.id, u.id]);
   if (ban.rowCount) throw new HttpError(403, ban.rows[0].until ? 'Bu odadan geçici olarak çıkarıldın' : 'Bu odaya giremezsin');
   if (await blockedBetween(room.owner, u.id)) throw new HttpError(403, 'Bu odaya giremezsin');
@@ -643,7 +648,7 @@ function refreshRoomVoices(roomId, only = null) {
  * Whether someone already in the LiveKit room `name` may stay (checked when LiveKit says they joined, since
  * LiveKit renews a connected person's token without asking us): the room is still open, they aren't banned
  * from it or from the app, and the owner hasn't blocked them. 'closed' when the room itself should end. While the
- * room rests for lack of staff (room-autoclose.mjs) only its owner and admins stay.
+ * room rests for lack of staff (room-autoclose.mjs) only its owner and admins stay; in a closed agency's, nobody.
  */
 export async function mayStay(name, identity) {
   // A 1v1 call (one-on-one.mjs): its two people, while it is live.
@@ -657,7 +662,7 @@ export async function mayStay(name, identity) {
   const m = /^oda-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/.exec(name);
   if (!m) return PROTOTYPE_ROOMS ? 'yes' : 'closed';
   const r = await db.query('SELECT id, owner, closed_at, paused_at, room_type, password_hash FROM rooms WHERE id = $1', [m[1]]);
-  if (!r.rowCount || r.rows[0].closed_at) return 'closed';
+  if (!r.rowCount || r.rows[0].closed_at || (await heldByClosedAgency(r.rows[0].owner))) return 'closed';
   if (!UUID.test(identity)) return 'no';
   const room = r.rows[0];
   const staff = room.owner === identity || (await isAdmin(room.id, identity));
@@ -706,6 +711,8 @@ async function roomOpenShortfall(me) {
   return { code: 'room_wealth', need, have, points, needPoints: pointsAt('wealth', need) };
 }
 async function mayOpenRoom(me) {
+  // The room of a closed agency isn't opened again as a new one under the same ID (agency-room-hold.mjs).
+  if (await heldByClosedAgency(me.id)) throw new HttpError(403, HELD_OWNER);
   const short = await roomOpenShortfall(me);
   if (!short) return;
   throw Object.assign(new HttpError(403, `Oda açmak için Cömertlik seviyen en az ${short.need} olmalı (şu an ${short.have}).`), { extra: short });

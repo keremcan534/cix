@@ -32,7 +32,11 @@ export function useShareTargets(roomId: string, open: boolean, text: () => strin
       .catch(() => {});
     agencyChat
       .groups()
-      .then((g) => live && setAgency(g[0] ? { id: g[0].id, name: g[0].name } : null))
+      .then((all) => {
+        // A closed agency's group takes no messages.
+        const g = all.find((x) => !x.passive);
+        if (live) setAgency(g ? { id: g.id, name: g.name } : null);
+      })
       .catch(() => {});
     return () => {
       live = false;

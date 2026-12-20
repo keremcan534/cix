@@ -93,6 +93,33 @@ Merkez → Ajans → Yayıncı. Bir yayıncı aynı anda tek ajansa bağlıdır;
 Ajans durumları: `draft → pending → approved`, ayrıca `rejected`, `suspended`, `closed`. Her geçiş
 `agency_status_history` tablosuna yazılır. Askıya alma ve kapatma geçmişi silmez.
 
+### Ajans kapanınca (20 Aralık 2026)
+
+Sahiplerin isteği: "kapanan ajansın odası yönetici tarafından da açılamasın"; "ailesi dağıtılsın, ajans sohbeti pasif
+duruma düşsün, ailesindeki yayıncılar başka aileye geçerken süre istenmesin". Önceden ajans kapanınca yalnız ajansın
+durumu değişiyordu; odası, ailesi bundan habersizdi ve oda açılmaya devam ediyordu.
+
+**Oda** (`agency-room-hold.mjs`): ajansın odası (`agencies.room_id`) hemen kapanır, içindekiler çıkar. Oda sahibi, oda
+yöneticileri, platform yöneticisi, panel ve otomatik açılış (tarama) dahil kimse açamaz ve giremez: "Bu odanın ajansı
+kapandı; oda açılamaz". Oda silinmez; yöneticileri, üyeleri ve ayarları durur.
+
+- Kural oda sahibinin kimliğine bakar (odanın ID'si sahibinin ID'sidir): sahibi odayı kapatıp aynı ID ile yenisini de
+  açamaz ("Odanın bağlı olduğu ajans kapandı; yeni oda açamazsın").
+- Yeniden açılır: oda başka bir açık ajansa bağlanırsa (panel › Oda bağla; kapanan ajansla bağı kendiliğinden kalkar),
+  oda sahibinin kendi açık ajansı olursa, ya da yönetim odayı serbest bırakırsa (panel › Kapananlar › ajans › **Odayı
+  serbest bırak**; `POST /api/admin/agency/room` `roomNo: null`).
+- Kapatılan ajans yeniden açılamaz, yalnız askıdaki açılır. Askıdaki ajansın odası eskisi gibi çalışır.
+- Kapalı ya da reddedilmiş ajansa oda bağlanmaz, oda oluşturulmaz (409).
+- Bu kuraldan önce kapanmış ajansların odaları da kapsanır: açık olan ilk taramada (30 sn) kapanır.
+
+**Aile** (`families.mjs closeFamilyOfAgency`): ajans sahibinin **reisi olduğu** aile aynı anda dağılır, dağıtma süresi
+beklenmez, üyelere bildirim gider; geri gelmez. Üyesi olduğu başkasının ailesine dokunulmaz. O ailedeki herkesin (ve
+kapanmadan önce o aileden ayrılmış olanların) aile değiştirme beklemesi kalkar. Kuraldan önce kapanmış ajansların
+aileleri kendiliğinden dağılmaz.
+
+**Sohbet** (`agency-chat.mjs`): pasif olur. Kapanırken içinde olanlar (sahip, ekip, yayıncılar) eski mesajları okur,
+kimse yazamaz (409), üyelerin çevrimiçi bilgisi görünmez. `GET /api/agency/chat/groups` satırında `passive: true`.
+
 Yayıncı edinme yolları: davet kodu, bağlantı, başvuru ve merkez ataması. **Davet (ajans çağırır, yayıncı kabul eder) 22 Kasım 2026'dan beri kapalı** (sahiplerin kararı): "Yayıncı davet et" düğmesi kalktı, sunucu her uygulamanın davetini reddeder, bekleyen davetler iptal edildi (yayıncıya bildirim gitmedi). Yayıncı ajans koduyla ya da ajansın davet bağlantısıyla gelir. Sunucunun `.env`'inde `AGENCY_INVITES=1` daveti yeniden açar.
 
 Katılım onayı `join_policy.requires_approval` ile yönetilir.

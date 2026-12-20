@@ -11,12 +11,16 @@
 // or an admin's next voice token, or their being seen in its voice room, opens it again. An Odalar arası PK with it
 // ends, as on a close. autoCloseRoom is the one place for what such a close does.
 //
+// The room of a closed agency (agency-room-hold.mjs, owners, 20 Dec 2026) rests too, staff in it or not, and nobody
+// opens it: closeHeldRooms when the centre closes the agency, and every sweep for one still open.
+//
 // Who is in a room: LiveKit's own API when it is set (LIVEKIT_API_URL), else its webhooks (room_presence, only once
 // a webhook came since this process started: live.mjs presenceTracked). What can't be read restarts the count of
 // that room (all of them when nothing can be read): a room is never closed on what isn't known.
 //
 //   ROOM_STAFF_SWEEP_MS    how often the rooms are looked at (default 30 s; tests run it fast)
 //   ROOM_CLOSE_NOTICE_MS   how long the phones get to read the notice before the voice room ends (default 1500)
+import { heldRooms } from './agency-room-hold.mjs';
 import { db, env } from './core.mjs';
 import { live } from './live-settings.mjs';
 import { deleteVoiceRoom, presenceTracked, roomPacket, voiceParticipants, voiceRoomsNow } from './live.mjs';
@@ -32,18 +36,26 @@ const NOTICE_MS = (() => {
 /**
  * A room without its staff closes: it rests, everyone in its voice room is told why and taken out, and only its
  * owner or an admin opens it again. `voice` false: nobody is in its voice room, nothing to tell or end. False when
- * the room was already resting or closed (nothing done).
+ * the room was already resting or closed (nothing done). `reason` is what the phones are told: 'no_staff', or
+ * 'agency_closed' (closeHeldRooms: then not even its staff open it).
  */
-export async function autoCloseRoom(roomId, { voice = true } = {}) {
+export async function autoCloseRoom(roomId, { voice = true, reason = 'no_staff' } = {}) {
   const r = await db.query('UPDATE rooms SET paused_at = now(), no_staff_since = NULL WHERE id = $1 AND closed_at IS NULL AND paused_at IS NULL RETURNING id', [roomId]);
   if (!r.rowCount) return false;
   await endCrossPkOfRoom(roomId);
   if (!voice) return true;
   const name = liveKitName(roomId);
   // The notice first, so the phones say why (older apps show their own "Oda sona erdi" when the room ends).
-  if (await roomPacket(name, { type: 'closed', reason: 'no_staff', minutes: live().roomStaffAwayMinutes })) await new Promise((ok) => setTimeout(ok, NOTICE_MS));
+  if (await roomPacket(name, reason === 'no_staff' ? { type: 'closed', reason, minutes: live().roomStaffAwayMinutes } : { type: 'closed', reason })) await new Promise((ok) => setTimeout(ok, NOTICE_MS));
   await deleteVoiceRoom(name);
   return true;
+}
+
+/** Shuts every room a closed agency holds that is still open; returns the ids of all it holds, resting ones too. */
+export async function closeHeldRooms() {
+  const held = await heldRooms();
+  await Promise.all(held.filter((x) => x.awake).map((x) => autoCloseRoom(x.id, { reason: 'agency_closed' })));
+  return held.map((x) => x.id);
 }
 
 /**
@@ -82,6 +94,7 @@ const setRooms = (set, where, args = []) =>
  * a room whose count reached the live minutes closes (autoCloseRoom). Returns how many closed.
  */
 export async function sweepStaff() {
+  const held = new Set(await closeHeldRooms());
   const seen = await whoIsIn();
   if (!seen) {
     await setRooms('no_staff_since = NULL', 'no_staff_since IS NOT NULL');
@@ -99,7 +112,8 @@ export async function sweepStaff() {
   const staffed = present.map((x) => x.id);
   // A resting room opens again for its owner; for an admin only while Canlı ayarlar › room_admin_open lets admins
   // open it (rooms.mjs openRefusal, owners 17 Dec 2026).
-  const opens = live().roomAdminOpen ? staffed : present.filter((x) => x.owner).map((x) => x.id);
+  // A closed agency's opens for neither.
+  const opens = present.filter((x) => (live().roomAdminOpen || x.owner) && !held.has(x.id)).map((x) => x.id);
   // Staff here, or not known: the count stops (it starts again from the next look that knows).
   const stop = [...staffed, ...seen.unknown];
   await setRooms('no_staff_since = NULL', 'no_staff_since IS NOT NULL AND id = ANY($1::uuid[])', [stop]);
