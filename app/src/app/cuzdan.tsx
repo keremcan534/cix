@@ -25,6 +25,7 @@ import { bestValue, bonusPct, packRim, type PackRim } from '@/lib/coin-shop-look
 import { successHaptic } from '@/lib/haptics';
 import { coinPackArtOf } from '@/components/StoreArt';
 import { IS_DEMO } from '@/lib/build';
+import { raw, shown } from '@/lib/i18n';
 import { liveMode, liveTopup, message, refreshWallet, TEST_PACKS } from '@/lib/live';
 import { LEDGER_PAGE, useLiveLedger } from '@/lib/live/earnings';
 import { useServerSpendLimit } from '@/lib/live/spend-limit';
@@ -193,7 +194,7 @@ export default function WalletScreen() {
         <Pressable onPress={() => setTab(tab === 'buy' ? 'history' : 'buy')} hitSlop={8} accessibilityLabel="Hareketler" style={{ marginRight: 16 }}>
           <Ionicons name={tab === 'buy' ? 'document-text-outline' : 'wallet-outline'} size={24} color={lux ? LUX.text : colors.text} />
         </Pressable>
-        <Pressable onPress={() => router.push({ pathname: '/destek', params: { kategori: 'Ödeme' } })} hitSlop={8} accessibilityLabel="Destek">
+        <Pressable onPress={() => router.push({ pathname: '/destek', params: { kategori: raw('Ödeme') } })} hitSlop={8} accessibilityLabel="Destek">
           <Ionicons name="headset-outline" size={24} color={lux ? LUX.text : colors.text} />
         </Pressable>
       </View>
@@ -237,7 +238,7 @@ export default function WalletScreen() {
                 renderItem={({ item }) => (
                   <View style={styles.row}>
                     <View style={{ flex: 1 }}>
-                      <Text style={{ color: colors.text }}>{item.reason}</Text>
+                      <Text style={{ color: colors.text }}>{item.shown}</Text>
                       <Text style={{ color: colors.textDim, fontSize: 12 }}>
                         {ledgerTime(item.createdAt)} · {item.ref}
                       </Text>
@@ -259,9 +260,9 @@ export default function WalletScreen() {
             renderItem={({ item }) => (
               <View style={styles.row}>
                 <View style={{ flex: 1 }}>
-                  <Text style={{ color: colors.text }}>{item.reason}</Text>
+                  <Text style={{ color: colors.text }}>{shown(item.reason)}</Text>
                   <Text style={{ color: colors.textDim, fontSize: 12 }}>
-                    {stampLabel(item.day, item.time)} · {item.status} · {item.ref}
+                    {stampLabel(item.day, item.time)} · {shown(item.status)} · {item.ref}
                   </Text>
                 </View>
                 <Text style={{ color: item.amount < 0 ? colors.red : colors.green, fontWeight: '800' }}>

@@ -21,6 +21,7 @@ import { IS_DEMO } from '@/lib/build';
 import { Photo } from '@/components/photo';
 import { CallsUnavailable } from '@/components/calls-unavailable';
 import { LiveMatch } from '@/components/live-match';
+import { shown } from '@/lib/i18n';
 import { callsAvailable, liveCalls } from '@/lib/live';
 
 const FILTERS: MatchFilter[] = ['Herkes', 'Kadın', 'Erkek'];
@@ -70,7 +71,7 @@ function HemenTanis() {
         <View style={s.chips}>
           {FILTERS.map((f) => (
             <Pressable key={f} onPress={() => setFilter(f)} style={[s.chip, filter === f && s.chipOn]} disabled={searching || pending}>
-              <Text style={[s.chipText, filter === f && s.chipTextOn]}>{f}</Text>
+              <Text style={[s.chipText, filter === f && s.chipTextOn]}>{shown(f)}</Text>
             </Pressable>
           ))}
         </View>

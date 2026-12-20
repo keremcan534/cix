@@ -15,6 +15,13 @@ Son güncelleme: preview-96 sonrası (Küçült, çanta yağmuru, @bahset düzel
 
 ---
 
+## 20 Aralık 2026: İngilizce ve Azerbaycanca (yeni derlemeyle, 1.2.7'den sonraki sürüm)
+
+- Ayarlar › Görünüm ve erişilebilirlik › **Dil**: Otomatik, Türkçe, English, Azərbaycanca. Seçince uygulama yeniden açılır.
+- Otomatikte Türkiye'de hep Türkçe, Azerbaycan'da Azerbaycanca; başka ülkede telefonun dili, yoksa İngilizce.
+- Sunucunun uyarıları ve bildirimler de telefonun dilinde gelir. Eski APK'lar Türkçe almaya devam eder.
+- Panelden girilen hediye adları ve duyurular yazıldığı gibi görünür. [`DIL.md`](DIL.md)
+
 ## 15 Aralık 2026: oda balonu (Android) ve Canlı Etkinlik (iPhone), yeni derlemeyle
 
 - **Telefonda denenmeli:** Odadayken (küçültülmüş ya da oda ekranında) uygulamadan çıkınca oda, ana ekranda, arama

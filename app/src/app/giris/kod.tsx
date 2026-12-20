@@ -13,7 +13,7 @@ import { useApp } from '@/store';
 import { makeStyles, useTheme } from '@/theme';
 import { IS_DEMO } from '@/lib/build';
 import { showAlert } from '@/lib/alert';
-import { ApiError } from '@/lib/api';
+import { ApiError, rawMessage } from '@/lib/api';
 import { errorHaptic, successHaptic } from '@/lib/haptics';
 import { liveMode, message } from '@/lib/live';
 import { profileFromServer, signInWithCode, startSignInCode } from '@/lib/live/account';
@@ -49,7 +49,7 @@ export default function CodeScreen() {
       else login();
     } catch (e) {
       errorHaptic();
-      const failure = e instanceof ApiError ? codeFailure(e.status, e.data.code, e.message) : 'other';
+      const failure = e instanceof ApiError ? codeFailure(e.status, e.data.code, rawMessage(e)) : 'other';
       setCode('');
       // Another way in for this person: say so (for the phone's account, which way it signs in), then back to the welcome screen.
       if (failure === 'device_has_account' || failure === 'use_other') {
@@ -94,7 +94,7 @@ export default function CodeScreen() {
       setRefused(false);
       restartWait(r.retryAfter);
     } catch (e) {
-      const w = e instanceof ApiError && e.status === 429 ? waitFromMessage(e.message) : null;
+      const w = e instanceof ApiError && e.status === 429 ? waitFromMessage(rawMessage(e)) : null;
       if (w) restartWait(w);
       errorHaptic();
       setError(message(e));

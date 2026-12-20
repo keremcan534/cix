@@ -16,6 +16,7 @@ import { Text } from '@/components/text';
 import { Avatar, Card, GradientButton, Header } from '@/components/ui';
 import { showAlert } from '@/lib/alert';
 import * as api from '@/lib/api';
+import { raw, shown, upperWords } from '@/lib/i18n';
 import { message, myServerId } from '@/lib/live';
 import * as fam from '@/lib/live/family';
 import { makeStyles, useTheme } from '@/theme';
@@ -28,7 +29,7 @@ const dayText = (iso: string) =>
     month: 'long',
     year: 'numeric',
   });
-const KICK_REASONS = ['Aile kurallarına uymadı', 'Uzun süredir aileye uğramıyor', 'Aileye zarar veren davranış'];
+const KICK_REASONS = raw(['Aile kurallarına uymadı', 'Uzun süredir aileye uğramıyor', 'Aileye zarar veren davranış']);
 
 export function LiveFamilyMembers() {
   const styles = useStyles();
@@ -119,7 +120,7 @@ export function LiveFamilyMembers() {
     : [];
   const kickOptions: SheetOption[] = kicking
     ? KICK_REASONS.map((reason) => ({
-        label: reason,
+        label: shown(reason),
         icon: 'alert-circle-outline' as const,
         destructive: true,
         onPress: () => void run('Çıkarılamadı', fam.kick(kicking.id, reason)),
@@ -170,7 +171,7 @@ export function LiveFamilyMembers() {
             return (
               <View key={g.rank} style={{ gap: 6 }}>
                 <View style={styles.groupHead}>
-                  <Text style={styles.groupTitle}>{rankName(g.rank).toLocaleUpperCase('tr-TR')}</Text>
+                  <Text style={styles.groupTitle}>{upperWords(rankName(g.rank))}</Text>
                   <Text style={styles.dim}>{q?.max ? `${q.used}/${q.max}` : g.people.length}</Text>
                 </View>
                 <Card style={{ paddingVertical: 4 }}>

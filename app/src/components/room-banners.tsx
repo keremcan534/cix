@@ -21,6 +21,7 @@ import { useInSight } from '@/lib/motion-scope';
 import { TEAM_KIND_LABEL, bannerClick, bannerSeen, roomBanners, type AdminBanner, type BannerAccent, type BoardKey, type BoardPeriod, type RoomBanners as Banners, type TeamKind } from '@/lib/live/team';
 import { noticeHref } from '@/lib/notice-links';
 import { compact } from '@/lib/compact';
+import { LANG, shown } from '@/lib/i18n';
 import { useApp } from '@/store';
 import { ThemeScope, fonts, makeStyles } from '@/theme';
 
@@ -72,6 +73,14 @@ const BANNER_ART: Record<string, number> = {
   'ornek-zirvedeki-ajanslar': require('../../assets/banners/ornek-zirvedeki-ajanslar.webp'),
   'ajans-basvurusu': require('../../assets/banners/ajans-basvurusu.webp'),
   'ciftler-siralamasi': require('../../assets/banners/ciftler-siralamasi.webp'),
+};
+/** The same pictures without their Turkish lettering: in the other languages the title, line and button are written on the card. */
+const PLAIN_ART: Record<string, number> = {
+  'ornek-hediye-alanlar': require('../../assets/banners/ornek-hediye-alanlar-yazisiz.webp'),
+  'ornek-hediye-gonderenler': require('../../assets/banners/ornek-hediye-gonderenler-yazisiz.webp'),
+  'ornek-zirvedeki-ajanslar': require('../../assets/banners/ornek-zirvedeki-ajanslar-yazisiz.webp'),
+  'ajans-basvurusu': require('../../assets/banners/ajans-basvurusu-yazisiz.webp'),
+  'ciftler-siralamasi': require('../../assets/banners/ciftler-siralamasi-yazisiz.webp'),
 };
 /** A banner's button and rim colours (Banner Yönetimi `accent`). */
 const ACCENT: Record<BannerAccent, { button: readonly [string, string]; rim: string; ink: string }> = {
@@ -239,10 +248,19 @@ function WholePicture({ source, own = false }: { source: ImageSourcePropType; ow
  */
 function BannerCard({ s, live }: { s: BannerSlide; live: boolean }) {
   const styles = useStyles();
-  const { b } = s;
+  // The app's own picture in another language: its words, written in the picture, are put back on the plain one.
+  const plain = LANG !== 'tr' && !s.b.imageUrl && !s.b.showText ? PLAIN_ART[s.b.art ?? ''] : undefined;
+  const apply = plain !== undefined && s.b.art === 'ajans-basvurusu';
+  const b: AdminBanner = {
+    ...s.b,
+    title: shown(s.b.title),
+    subtitle: s.b.subtitle ? shown(s.b.subtitle) : apply ? 'Kendi ajansını kur veya güçlü bir ekibe katıl' : s.b.subtitle,
+    cta: s.b.cta ? shown(s.b.cta) : apply ? 'Hemen Başvur' : s.b.cta,
+    showText: s.b.showText || plain !== undefined,
+  };
   const href = noticeHref(b.link ?? undefined, live);
   const a = ACCENT[b.accent];
-  const source = b.imageUrl ? { uri: b.imageUrl } : BANNER_ART[b.art ?? ''];
+  const source = b.imageUrl ? { uri: b.imageUrl } : (plain ?? BANNER_ART[b.art ?? '']);
   const open = () => {
     if (!href) return;
     if (live) bannerClick(b.id);
@@ -261,7 +279,7 @@ function BannerCard({ s, live }: { s: BannerSlide; live: boolean }) {
                 {b.title}
               </Text>
               {!!b.subtitle && (
-                <Text style={styles.bannerSub} numberOfLines={1}>
+                <Text style={styles.bannerSub} numberOfLines={plain ? 2 : 1}>
                   {b.subtitle}
                 </Text>
               )}

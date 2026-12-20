@@ -53,6 +53,7 @@ import { inTone } from '@/lib/tone';
 import { Photo } from '@/components/photo';
 import { RoomCoverPhoto } from '@/components/room-cover';
 import { RoomCardSkeleton, Skeletons } from '@/components/fx/skeleton';
+import { shown } from '@/lib/i18n';
 
 type MainTab = 'mine' | 'rec';
 type MineTab = 'recent' | 'joined' | 'following';
@@ -273,7 +274,7 @@ export default function RoomsScreen() {
       <ActionSheet
         visible={sheet === 'country'}
         title="Ülke seç"
-        options={COUNTRIES.map((c) => ({ label: `${c.flag} ${c.name}${c.id === country ? '  ✓' : ''}`, onPress: () => setCountry(c.id) }))}
+        options={COUNTRIES.map((c) => ({ label: `${c.flag} ${shown(c.name)}${c.id === country ? '  ✓' : ''}`, onPress: () => setCountry(c.id) }))}
         onClose={() => setSheet(null)}
       />
       <RoomSearch visible={searchOpen} rooms={visible} onClose={() => setSearchOpen(false)} />
@@ -391,7 +392,7 @@ function CategoryBar({ cat, onCat, countryArt: flag, onCountry }: { cat: RoomTab
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 20, paddingLeft: 16, paddingRight: 16, alignItems: 'flex-end' }}>
           {ROOM_TABS.map((c) => (
             <Pressable key={c} onPress={() => onCat(c)} style={{ alignItems: 'center' }}>
-              <Text style={[styles.catText, c === cat && styles.catTextActive]}>{c}</Text>
+              <Text style={[styles.catText, c === cat && styles.catTextActive]}>{shown(c)}</Text>
               <View style={[styles.underlineSm, c !== cat && { opacity: 0 }]} />
             </Pressable>
           ))}

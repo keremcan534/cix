@@ -65,10 +65,12 @@ import { storeAdminRoutes } from './web-store-admin.mjs';
 import { storeAppRoutes } from './web-store-app.mjs';
 import { noteStoreProxy, startStoreJobs, stopStoreJobs, storeApiAlias, storeRootOf } from './web-store.mjs';
 import { sendStorePage } from './web-store-pages.mjs';
+import { answer, langOf } from './i18n.mjs';
 import { FILE_PATH, HttpError, JsonParts, RawText, allow, auth, claimRef, clientIp, db, dbBusy, env, filesOut, int, migrate, once, readJson, sha, tx, userId } from './core.mjs';
 import { giftRoutes } from './gifts.mjs';
 import { auditPanel, panelOf, panelUser } from './panel.mjs';
 import { sendArt } from './art.mjs';
+import { refreshAutoWords, startAutoWords, stopAutoWords } from './auto-words.mjs';
 import { customGiftRoutes, refreshCustomGifts, sendCustomFx, startCustomGifts, stopCustomGifts, hasRankGifts } from './custom-gifts.mjs';
 import { luckyRoutes } from './lucky.mjs';
 import { refreshLuckyArt, sendLuckyFx, startLuckyArt, stopLuckyArt } from './lucky-art.mjs';
@@ -562,7 +564,7 @@ const server = http.createServer(async (req, res) => {
       res.end();
     }
     // Stored files are named at this server's address on the way out (core.mjs filesOut).
-    else if (!res.headersSent) res.writeHead(code).end(filesOut(JSON.stringify(data)));
+    else if (!res.headersSent) res.writeHead(code).end(filesOut(answer(data, req.panel ? 'tr' : langOf(req), url.pathname)));
     // Path only: query strings can hold a room password.
     if (LOG && url.pathname !== '/api/health') console.log(JSON.stringify({ t: new Date().toISOString(), m: req.method, p: url.pathname, s: code, ms: Math.round(performance.now() - t0) }));
   };
@@ -571,7 +573,7 @@ const server = http.createServer(async (req, res) => {
   const origin = req.headers.origin;
   if (origin && (ORIGIN.test(origin) || EXTRA_ORIGINS.has(origin))) {
     res.setHeader('Access-Control-Allow-Origin', origin);
-    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-App-Lang');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE');
     res.setHeader('Access-Control-Max-Age', '600');
     res.setHeader('Vary', 'Origin');
@@ -737,6 +739,7 @@ function shutdown(signal) {
   stopStaffSweep();
   stopSeatSettle();
   stopCustomGifts();
+  stopAutoWords();
   stopLuckyArt();
   stopEmoji();
   stopLevels();
@@ -772,6 +775,7 @@ process.on('SIGINT', () => shutdown('SIGINT'));
 await migrate();
 await refreshLive();
 await refreshCustomGifts();
+await refreshAutoWords();
 await refreshLuckyArt();
 await refreshEmoji();
 await refreshLevels();
@@ -818,6 +822,7 @@ startStaffSweep();
 // Bir mikrofonda tek kişi: older apps write their own mic (seat-settle.mjs).
 startSeatSettle();
 startCustomGifts();
+startAutoWords();
 startLuckyArt();
 startEmoji();
 startLevels();

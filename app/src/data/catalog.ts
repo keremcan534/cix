@@ -1,4 +1,5 @@
 // Catalogs for the prototype: cosmetics, emoji and sticker packs, room levels, music, support.
+import { raw } from '@/lib/i18n';
 import type { BubbleLook, Plate, WaveLook } from '@/lib/shop-live-core';
 import type { Season } from '@/lib/season-core';
 
@@ -716,7 +717,7 @@ export const MUSIC_CATALOG: Track[] = [
 ];
 
 // --- Support -----------------------------------------------------------------
-export const TICKET_CATEGORIES = ['Teknik', 'Üyelik', 'Kazanç', 'Ödeme', 'Güvenlik', 'Ajans', 'Şikâyet', 'İtiraz', 'Moderasyon kararı', 'Hesap kısıtlaması', 'Ajans transferi', 'Oyun sonucu'] as const;
+export const TICKET_CATEGORIES = raw(['Teknik', 'Üyelik', 'Kazanç', 'Ödeme', 'Güvenlik', 'Ajans', 'Şikâyet', 'İtiraz', 'Moderasyon kararı', 'Hesap kısıtlaması', 'Ajans transferi', 'Oyun sonucu'] as const);
 export type TicketCategory = (typeof TICKET_CATEGORIES)[number];
 export const FAQ = [
   { q: 'Jeton nasıl yüklenir?', a: 'Ben > Yükleme ekranından bir paket seçip ödeme yapabilirsin. Başarısız ödemeler bakiyeye yansımaz.' },

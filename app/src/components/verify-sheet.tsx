@@ -114,7 +114,7 @@ function SheetBody({ kind, open, onClose }: { kind: CodeKind; open: boolean; onC
       sent.current = { target, challenge: r.challenge, resendAt: Date.now() + seconds * 1000 };
       toCode(r.challenge, seconds);
     } catch (e) {
-      const w = e instanceof api.ApiError && e.status === 429 ? waitFromMessage(e.message) : null;
+      const w = e instanceof api.ApiError && e.status === 429 ? waitFromMessage(api.rawMessage(e)) : null;
       if (w) restartWait(w);
       errorHaptic();
       setError(message(e));
@@ -140,7 +140,7 @@ function SheetBody({ kind, open, onClose }: { kind: CodeKind; open: boolean; onC
       );
     } catch (e) {
       errorHaptic();
-      const failure = e instanceof api.ApiError ? codeFailure(e.status, e.data.code, e.message) : 'other';
+      const failure = e instanceof api.ApiError ? codeFailure(e.status, e.data.code, api.rawMessage(e)) : 'other';
       // That code can't be used any more: going back and sending again asks for a new one.
       if (failure === 'expired' || failure === 'tries') sent.current = null;
       setCode('');

@@ -14,6 +14,7 @@ import { usdText } from '@/data/rules';
 import { liveUsd as usd } from '@/lib/live/catalog-live';
 import { rowsUsd } from '@/lib/withdraw-form';
 import { showAlert } from '@/lib/alert';
+import { raw, shown } from '@/lib/i18n';
 import { liveMode } from '@/lib/live';
 import { LEDGER_PAGE, loadLedger, useLiveLedger } from '@/lib/live/earnings';
 import { loadWithdrawals, useServerWithdrawals } from '@/lib/live/withdraw';
@@ -24,7 +25,7 @@ import { makeStyles, useTheme } from '@/theme';
 type Main = 'diamonds' | 'gifts';
 type Sub = 'system' | 'spend' | 'social';
 
-const SYSTEM_SOURCES: EarningSource[] = ['Görev', 'Ajans bonusu', 'Oda sahibi bonusu', 'Aile bonusu', 'Arama bonusu'];
+const SYSTEM_SOURCES: EarningSource[] = raw(['Görev', 'Ajans bonusu', 'Oda sahibi bonusu', 'Aile bonusu', 'Arama bonusu']);
 const SOCIAL_SOURCES: EarningSource[] = ['Hediye', 'Arama'];
 const SUBS: [Sub, string][] = [
   ['system', 'Sistem Ödülleri'],
@@ -178,14 +179,14 @@ function SpendRow({ l }: { l: LedgerRow }) {
   return (
     <Card style={styles.row}>
       <View style={{ flex: 1, gap: 4 }}>
-        <Text style={styles.rowTitle}>{l.reason}</Text>
+        <Text style={styles.rowTitle}>{shown(l.reason)}</Text>
         <Text style={styles.dim}>
           {l.ref} · Bugün {l.time}
         </Text>
       </View>
       <View style={{ alignItems: 'flex-end', gap: 4 }}>
         <Text style={[styles.rowTitle, { color: colors.red }]}>{fmt(l.amount)} 💎</Text>
-        <Text style={[styles.dim, { color: l.status === 'Beklemede' ? colors.gold : colors.textDim }]}>{l.status}</Text>
+        <Text style={[styles.dim, { color: l.status === 'Beklemede' ? colors.gold : colors.textDim }]}>{shown(l.status)}</Text>
       </View>
     </Card>
   );
@@ -198,7 +199,7 @@ function ServerSpendRow({ e }: { e: LedgerEntry }) {
   return (
     <Card style={styles.row}>
       <View style={{ flex: 1, gap: 4 }}>
-        <Text style={styles.rowTitle}>{e.reason}</Text>
+        <Text style={styles.rowTitle}>{e.shown}</Text>
         <Text style={styles.dim} numberOfLines={1}>
           {ledgerTime(e.createdAt)} · {e.ref}
         </Text>

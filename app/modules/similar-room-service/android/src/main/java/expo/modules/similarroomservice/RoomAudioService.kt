@@ -95,7 +95,7 @@ class RoomAudioService : Service() {
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     val title = intent?.getStringExtra(EXTRA_TITLE) ?: "Similar Club"
-    val text = intent?.getStringExtra(EXTRA_TEXT) ?: "Odadasın"
+    val text = intent?.getStringExtra(EXTRA_TEXT) ?: RoomWords(this).inRoom
     val notification = build(title, text)
     try {
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -188,10 +188,12 @@ class RoomAudioService : Service() {
 
   private fun build(title: String, text: String): Notification {
     val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager.getNotificationChannel(CHANNEL) == null) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      // Made again each time: an existing channel only takes the name and description of the language now.
+      val words = RoomWords(this)
       manager.createNotificationChannel(
-        NotificationChannel(CHANNEL, "Açık oda", NotificationManager.IMPORTANCE_LOW).apply {
-          description = "Uygulama arka plandayken odanın sesi ve mikrofonun açık kalır"
+        NotificationChannel(CHANNEL, words.channel, NotificationManager.IMPORTANCE_LOW).apply {
+          description = words.channelAbout
           setShowBadge(false)
         },
       )

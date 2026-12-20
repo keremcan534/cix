@@ -49,6 +49,7 @@ import { dropDeleted, dropKeys, sameRecord } from '@/lib/chat-prefs';
 import { noteSpent, serverLimitBlock } from '@/lib/live/spend-limit';
 import { daysLeft, liveUntil } from '@/lib/live/vip-core';
 import { applyThread, markSent, type ServerDm, type ThreadSync } from '@/lib/dm-thread';
+import { raw, turkish, shown } from '@/lib/i18n';
 import { noticeMuted } from '@/lib/notify-prefs';
 import type { CallsFrom, DmFrom } from '@/data/privacy';
 import { setAppTone, ThemeScope, type Appearance, type Scheme, type Tone } from '@/theme';
@@ -1028,7 +1029,7 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
                 showAlert(unsure ? 'Satın alma doğrulanıyor' : 'Satın alınamadı', message);
               })
           : undefined;
-      if (!spend(item.price, `Mağaza: ${item.name}${item.days ? ` (${item.days} gün)` : ''}`, mirror)) return 'Yetersiz jeton';
+      if (!spend(item.price, raw(`Mağaza: ${turkish(item.name)}${item.days ? ` (${item.days} gün)` : ''}`), mirror)) return 'Yetersiz jeton';
       setInventory((s) => new Set(s).add(id));
       setEquipped((e) => ({ ...e, [item.kind]: id }));
       return null;
@@ -1084,7 +1085,7 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
         if (p) p.settled = Date.now();
         void refreshBagFresh();
       };
-      const reason = `Çıkartma paketi: ${pack.name}`;
+      const reason = raw(`Çıkartma paketi: ${turkish(pack.name)}`);
       if (!spend(pack.price, reason, () => liveSpend(pack.price, reason, settled))) return 'Yetersiz jeton';
       if (liveMode()) pendingPacks.current.set(id, { since: Date.now() });
       setEmojiPacks((s) => new Set(s).add(id));
@@ -1110,7 +1111,7 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
         setTickets((t) =>
           t.map((x) =>
             x.id === id
-              ? { ...x, status: 'Yanıtlandı', replies: [...x.replies, { from: 'support', text: `Merhaba, #${number} numaralı talebini aldık. ${category} ekibimiz inceliyor; ek bilgi gerekirse buradan yazacağız.`, time: now() }] }
+              ? { ...x, status: 'Yanıtlandı', replies: [...x.replies, { from: 'support', text: `Merhaba, #${number} numaralı talebini aldık. ${shown(category)} ekibimiz inceliyor; ek bilgi gerekirse buradan yazacağız.`, time: now() }] }
               : x,
           ),
         );
@@ -1268,7 +1269,7 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
                 () => void refreshRank(),
               )
           : undefined;
-      if (!spend(plan.price, `Rütbe: ${t.name} (${plan.days} gün)`, mirror)) return false;
+      if (!spend(plan.price, raw(`Rütbe: ${turkish(t.name)} (${plan.days} gün)`), mirror)) return false;
       // The same tier again adds its days (the server keeps at most 365 ahead); a higher one starts now.
       setNobleDays(tier === nobleTier ? Math.min(365, nobleDays + plan.days) : plan.days);
       setNobleTier(Math.max(tier, nobleTier));
@@ -1546,7 +1547,7 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
       if (!ownedAnims.has(animationId)) {
         const wait = a.is_free ? null : (shopBlock() ?? purchaseBlock());
         if (wait) return wait;
-        const reason = `Mikrofon efekti: ${a.name}`;
+        const reason = raw(`Mikrofon efekti: ${turkish(a.name)}`);
         const settled = () => {
           const p = pendingFx.current.get(animationId);
           if (p) p.settled = Date.now();

@@ -3,6 +3,7 @@
 // takes me there, and the voice token carries whom I followed (GET /token `via`, checked by the server) as my `via`
 // attribute, so every phone in the room writes "Kaan, Artemis’i takip ederek geldi" while Artemis is still there.
 // Pure, so it is unit tested (tests/follow-room.test.ts); the voice token reads the `via` once (takeVia).
+import { LANG } from '@/lib/i18n';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -61,6 +62,7 @@ export function accusative(name: string): string | null {
 /** "Kaan, Artemis’i takip ederek geldi" (or "Kaan, 🌸 kişisini takip ederek geldi" for a name with no suffix). */
 export function followLine(name: string, followed: string) {
   const f = followed.trim();
+  if (LANG !== 'tr') return `${name}, ${f || 'birini'} takip ederek geldi`;
   return `${name}, ${accusative(f) ?? (f ? `${f} kişisini` : 'birini')} takip ederek geldi`;
 }
 

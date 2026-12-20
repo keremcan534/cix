@@ -4,6 +4,7 @@
 // rising, and the top one with a gold rim. From the blazing look a small flame runs along the line between the two
 // photos; from the embers up the flame also burns on the profile photo. Pure, so it is unit tested; the
 // drawing is components/heart-level.
+import { LANG } from '@/lib/i18n';
 
 /**
  * Heart points needed for each level: the server's HEART_LEVELS (server/api/one-on-one.mjs), the same numbers.
@@ -35,7 +36,7 @@ export const heartShare = (h: HeartView) => (h.next === null ? 1 : Math.max(0, M
 
 /** "Lv.2’de", "Lv.3’te", "Lv.6’da": a level with the locative suffix its number takes. */
 const SUFFIX = ['’da', '’de', '’de', '’te', '’te', '’te', '’da', '’de', '’de', '’da'];
-export const lvAt = (n: number) => `Lv.${n}${SUFFIX[n % 10]}`;
+export const lvAt = (n: number) => (LANG === 'tr' ? `Lv.${n}${SUFFIX[n % 10]}` : `Lv.${n}`);
 
 // --- The looks ---------------------------------------------------------------------------------------------
 
@@ -94,7 +95,7 @@ export const nextHeartTier = (level: number): HeartTier | null => HEART_TIERS.fi
 /** What the next look brings and where: "Lv.5’te kalpler atmaya başlar"; null at the top look. */
 export function nextLookText(level: number): string | null {
   const next = nextHeartTier(level);
-  return next?.brings ? `${lvAt(next.from)} ${next.brings}` : null;
+  return next?.brings ? `${lvAt(next.from)}${LANG === 'tr' ? '' : ':'} ${next.brings}` : null;
 }
 
 /** "Sıcaklık Lv.7 · Kor": the chat's warmth, named apart from the relationship's heart. */

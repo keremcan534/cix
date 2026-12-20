@@ -10,12 +10,14 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Text, TextInput } from '@/components/text';
 import { Art, type ArtName } from '@/components/Art';
+import { interestWords } from '@/components/person-showcase';
 import { SignupHeader } from '@/components/signup-header';
 import { GradientButton } from '@/components/ui';
 import { INTERESTS, ME } from '@/data/mock';
 import { showAlert } from '@/lib/alert';
 import { contactRefusal, isContactBlocked, refusalTitle } from '@/lib/contact-filter';
 import { IS_DEMO } from '@/lib/build';
+import { raw, shown } from '@/lib/i18n';
 import { liveMode, message, saveProfile } from '@/lib/live';
 import { uploadAvatar } from '@/lib/live/profile';
 import { cleanInviteCode } from '@/lib/invite-view';
@@ -41,7 +43,7 @@ export default function ProfileSetupScreen() {
   const [gender, setGender] = useState<'Kadın' | 'Erkek' | null>(null);
   // The birth date as "GG.AA.YYYY", '' until day, month and year are all picked.
   const [birth, setBirth] = useState('');
-  const [city, setCity] = useState('İstanbul');
+  const [city, setCity] = useState(raw('İstanbul'));
   const [interests, setInterests] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   // Contact details in the name or city (lib/contact-filter): said under the fields, cleared when either changes.
@@ -103,7 +105,7 @@ export default function ProfileSetupScreen() {
       age: ageOfBirth(birth),
       // The same date the server keeps (set once), so the own profile shows the real birthday (sosyal-8).
       birthDate: birthIsoOf(birth) ?? undefined,
-      city: city.trim() || 'İstanbul',
+      city: city.trim() || raw('İstanbul'),
       interests,
       bio: interests.length ? interests.join(' ') : 'Yeni buradayım 👋',
       verified: false,
@@ -179,7 +181,7 @@ Profil › Düzenle’den fotoğrafını yeniden ekleyebilirsin.`);
           <Field label="Cinsiyet">
             <View style={{ flexDirection: 'row', gap: 10 }}>
               {(['Kadın', 'Erkek'] as const).map((g) => (
-                <Chip key={g} label={g} art={GENDER_ART[g]} active={gender === g} onPress={() => setGender(g)} grow />
+                <Chip key={g} label={shown(g)} art={GENDER_ART[g]} active={gender === g} onPress={() => setGender(g)} grow />
               ))}
             </View>
             {/* Kadın yüz doğrulaması (owners, 30 Nov 2026): said before the choice is made for good. */}
@@ -266,7 +268,7 @@ function Chip({ label, art, active, onPress, grow }: { label: string; art?: ArtN
 /** An interest chip: its 3D picture and name, or the stored emoji label when there is no picture. */
 function InterestChip({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
   const { art, name } = interestParts(label);
-  return <Chip label={art ? name : label} art={art} active={active} onPress={onPress} />;
+  return <Chip label={art ? shown(name) : interestWords(label)} art={art} active={active} onPress={onPress} />;
 }
 
 const useStyles = makeStyles(({ colors, dark, lift }) => ({

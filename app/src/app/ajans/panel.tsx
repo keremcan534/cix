@@ -12,6 +12,7 @@ import { AGENCY_EVENTS, AGENCY_MEMBERS, PENDING_APPLICATIONS, ROLE_LABEL, can, t
 import { RULES, pct, settlement, usd, agencyStatus } from '@/data/rules';
 import { showAlert } from '@/lib/alert';
 import { CONTACT_TITLE, contactRefusal, fieldRefusal } from '@/lib/contact-filter';
+import { raw, shown } from '@/lib/i18n';
 import { useApp } from '@/store';
 import { inviteWebLink } from '@/lib/invite-link';
 import { agencyInviteMessage } from '@/lib/invite-view';
@@ -124,7 +125,7 @@ function Overview() {
       <Card style={{ gap: 10, borderWidth: 1, borderColor: st.status === 'Aktif ajans' ? colors.green : colors.gold }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Ionicons name={st.status === 'Aktif ajans' ? 'checkmark-circle' : 'hourglass-outline'} size={18} color={st.status === 'Aktif ajans' ? colors.green : colors.gold} />
-          <Text style={styles.title}>Statü: {st.status}</Text>
+          <Text style={styles.title}>Statü: {shown(st.status)}</Text>
         </View>
         <Bar label={`Getirilen yayıncı`} value={AGENCY_MEMBERS.length} target={RULES.agencyActivationHosts} />
         <Bar label={`${RULES.agencyActivationEarnUsd} USD kazanan yayıncı`} value={earners} target={RULES.agencyActivationEarners} />
@@ -236,7 +237,7 @@ function Members({ canManage }: { canManage: boolean }) {
           ] as const
         ).map(([k, l]) => (
           <Pressable key={k} onPress={() => setFilter(k)} style={[styles.tab, filter === k && styles.tabActive]}>
-            <Text style={[styles.tabText, filter === k && { color: '#fff' }]}>{l}</Text>
+            <Text style={[styles.tabText, filter === k && { color: '#fff' }]}>{shown(l)}</Text>
           </Pressable>
         ))}
       </View>
@@ -303,7 +304,7 @@ function Transfers() {
               </View>
             ) : (
               <Text style={{ color: t.status === 'Reddedildi' ? colors.red : colors.green, fontWeight: '800' }}>
-                {t.status} · {t.status === 'Reddedildi' ? 'gerekçe yayıncıya bildirildi' : 'hedef ajansın kabulü bekleniyor'}
+                {shown(t.status)} · {t.status === 'Reddedildi' ? 'gerekçe yayıncıya bildirildi' : 'hedef ajansın kabulü bekleniyor'}
               </Text>
             )}
           </Card>
@@ -354,7 +355,7 @@ function Earnings() {
           </View>
         </Card>
       ))}
-      <TextLink title="Finans itirazı / mutabakat talebi" onPress={() => router.push({ pathname: '/destek', params: { kategori: 'Kazanç' } })} />
+      <TextLink title="Finans itirazı / mutabakat talebi" onPress={() => router.push({ pathname: '/destek', params: { kategori: raw('Kazanç') } })} />
     </>
   );
 }
@@ -428,7 +429,7 @@ function Support() {
     <Card style={{ gap: 10 }}>
       <Text style={styles.title}>Platform desteği</Text>
       <Text style={styles.dim}>Teknik, üyelik, kazanç, ödeme, etkinlik veya güvenlik konularında başvuru numaralı talep aç.</Text>
-      <GradientButton title="Destek talebi oluştur" icon="help-buoy" onPress={() => router.push({ pathname: '/destek', params: { kategori: 'Ajans' } })} />
+      <GradientButton title="Destek talebi oluştur" icon="help-buoy" onPress={() => router.push({ pathname: '/destek', params: { kategori: raw('Ajans') } })} />
     </Card>
   );
 }
@@ -463,7 +464,7 @@ function Settings() {
         <Text style={{ color: '#fff', flex: 1 }}>Yeni başvuru bildirimleri</Text>
         <Switch value={notify} onValueChange={setNotify} />
       </View>
-      <Text style={styles.dim}>Durum: {ownedAgency?.status} · Davet kodu devre dışı bırakılabilir ve yenilenebilir.</Text>
+      <Text style={styles.dim}>Durum: {shown(ownedAgency?.status)} · Davet kodu devre dışı bırakılabilir ve yenilenebilir.</Text>
     </Card>
   );
 }

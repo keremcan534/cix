@@ -64,7 +64,7 @@ class RoomBubble(private val ctx: Context, private val onOpen: () -> Unit, priva
   fun update(title: String, coverUrl: String?, mic: String) {
     this.title = title
     this.mic = mic
-    face?.contentDescription = "Canlı oda: $title"
+    face?.contentDescription = RoomWords(ctx).liveRoom(title)
     face?.invalidate()
     val url = coverUrl?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
     if (url != this.coverUrl) {
@@ -114,10 +114,10 @@ class RoomBubble(private val ctx: Context, private val onOpen: () -> Unit, priva
     if (root != null || !allowed()) return
     val size = dp(BUBBLE_DP)
     val frame = FrameLayout(ctx)
-    val f = Face(ctx).apply { contentDescription = "Canlı oda: $title" }
+    val f = Face(ctx).apply { contentDescription = RoomWords(ctx).liveRoom(title) }
     frame.addView(f, FrameLayout.LayoutParams(size, size))
     val closeView = Close(ctx).apply {
-      contentDescription = "Odadan çık"
+      contentDescription = RoomWords(ctx).leave
       setOnClickListener {
         hide()
         onLeave()

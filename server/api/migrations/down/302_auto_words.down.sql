@@ -1,0 +1,2 @@
+DROP TABLE IF EXISTS auto_words;
+DROP SEQUENCE IF EXISTS auto_words_rev;

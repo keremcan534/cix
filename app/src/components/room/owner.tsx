@@ -56,6 +56,7 @@ import type { MyRoom } from '@/store';
 import { SCRIM, colors, edge, tonedSheet } from '@/theme';
 import { Photo } from '@/components/photo';
 import { ModalSafeArea } from '@/components/modal-safe-area';
+import { shown } from '@/lib/i18n';
 
 export type GiftLogRow = { id: string; from: string; to: string; emoji: string; name: string; count: number; coins: number; time: string; giftId?: string };
 /**
@@ -391,7 +392,7 @@ export function RoomInfoSheet({
               <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
                 <Art name="ulke-turkiye" size={16} />
                 <ArtText art={ROOM_THEME_ART[theme]} size={16} style={styles.dim}>
-                  {th.name}
+                  {shown(th.name)}
                 </ArtText>
                 {type ? (
                   <ArtText art={ROOM_TYPE_ART[type.id]} size={16} style={styles.dim}>
@@ -736,7 +737,7 @@ function Traffic({ peak, minutes }: { peak: number; minutes: number }) {
       {SOURCES.map(([name, share]) => (
         <View key={name} style={{ gap: 3 }}>
           <View style={{ flexDirection: 'row' }}>
-            <Text style={[styles.dim, { flex: 1, color: '#fff' }]}>{name}</Text>
+            <Text style={[styles.dim, { flex: 1, color: '#fff' }]}>{shown(name)}</Text>
             <Text style={styles.dim}>%{Math.round(share * 100)}</Text>
           </View>
           <View style={styles.track}>
@@ -936,7 +937,7 @@ export function RoomSettingsScreen({
             <>
           <Section title="Standart" />
           <Row label="Oda tipi" value={typeInfo.name} valueArt={ROOM_TYPE_ART[typeInfo.id]} onPress={() => setPicker('type')} locked={ownerLock} />
-          {(!live || live.setTheme) && <Row label="Oda teması" value={roomThemeInfo(live?.theme ?? room.theme).name} valueArt={ROOM_THEME_ART[roomThemeInfo(live?.theme ?? room.theme).id]} onPress={() => setPicker('theme')} />}
+          {(!live || live.setTheme) && <Row label="Oda teması" value={shown(roomThemeInfo(live?.theme ?? room.theme).name)} valueArt={ROOM_THEME_ART[roomThemeInfo(live?.theme ?? room.theme).id]} onPress={() => setPicker('theme')} />}
           {live?.canLock ? (
             <LiveLock live={live} lockOpen={lockOpen} level={level} />
           ) : live ? (

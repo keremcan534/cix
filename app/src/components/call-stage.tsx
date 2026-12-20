@@ -21,6 +21,7 @@ import { showAlert } from '@/lib/alert';
 import { applyBeautyStrength, beautyAvailable, BEAUTY_LEVELS, nextBeautyLevel, useBeautyLevel } from '@/lib/beauty';
 import { callGifts } from '@/lib/call-gifts';
 import { flipCallCamera, setCallCamera, setCallMic, useCallMedia } from '@/lib/call-media';
+import { raw } from '@/lib/i18n';
 import { giftById, giftShelf, useLiveCatalog } from '@/lib/live/catalog-live';
 import { applyMask, maskAvailable, maskName, nextMaskKind, useMaskKind } from '@/lib/mask';
 import { beatNow, liveSeconds, MODE_NAME, otherId, type CallView } from '@/lib/live/one-on-one';
@@ -114,7 +115,7 @@ export function useSafetyMenu(peer: string, name: string, onBlocked: () => void)
         title={name}
         onClose={() => setOpen(false)}
         options={[
-          { label: 'Şikâyet et', icon: 'flag-outline', onPress: () => report.start({ type: 'user', id: peer, name, note: 'Bire bir görüşme', onBlock: () => (onBlocked(), toggleBlock(peer)) }, () => {}) },
+          { label: 'Şikâyet et', icon: 'flag-outline', onPress: () => report.start({ type: 'user', id: peer, name, note: raw('Bire bir görüşme'), onBlock: () => (onBlocked(), toggleBlock(peer)) }, () => {}) },
           { label: 'Engelle', icon: 'ban-outline', destructive: true, onPress: block },
         ]}
       />

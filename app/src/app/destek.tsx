@@ -14,6 +14,7 @@ import { Button, Card, GradientButton, Header } from '@/components/ui';
 import { FAQ, TICKET_CATEGORIES, type TicketCategory } from '@/data/catalog';
 import { showAlert } from '@/lib/alert';
 import { ApiError } from '@/lib/api';
+import { shown } from '@/lib/i18n';
 import { liveMode, message, myServerId } from '@/lib/live';
 import { type PickedImage } from '@/lib/live/profile';
 import { answerTicket, closeMyTicket, giveToStaff, refreshTickets, sendTicket, useLiveTickets } from '@/lib/live/support';
@@ -197,7 +198,7 @@ export default function SupportScreen() {
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                 {TICKET_CATEGORIES.map((c) => (
                   <Pressable key={c} onPress={() => setCategory(c)} style={[styles.chip, category === c && { borderColor: colors.primaryText }]}>
-                    <Text style={styles.chipText}>{c}</Text>
+                    <Text style={styles.chipText}>{shown(c)}</Text>
                   </Pressable>
                 ))}
               </View>
@@ -319,13 +320,13 @@ function TicketCard({ t, live }: { t: CardTicket; live: boolean }) {
       <Pressable onPress={() => setOpen((v) => !v)} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <View style={{ flex: 1 }}>
           <Text style={{ color: colors.text, fontWeight: '700' }}>
-            #{t.number} · {t.category}
+            #{t.number} · {shown(t.category)}
           </Text>
           <Text style={styles.dim} numberOfLines={open ? undefined : 1}>
             {t.text}
           </Text>
         </View>
-        <Text style={{ color: statusColor(theme, t.status), fontWeight: '800', fontSize: 12 }}>{t.status}</Text>
+        <Text style={{ color: statusColor(theme, t.status), fontWeight: '800', fontSize: 12 }}>{shown(t.status)}</Text>
       </Pressable>
       {open && (
         <>

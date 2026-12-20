@@ -18,6 +18,7 @@ import { Text, TextInput } from '@/components/text';
 import { Avatar, Button } from '@/components/ui';
 import { showAlert } from '@/lib/alert';
 import { sheetClosed } from '@/lib/closed-sheet';
+import { shown } from '@/lib/i18n';
 import { message } from '@/lib/live';
 import { EXPLAIN_MIN, LINE_REPORT_REASONS, NOTE_MAX, REPORT_PHOTOS_MAX, explainRequired, reportProblem } from '@/lib/line-report';
 import type { PickedImage } from '@/lib/live/profile';
@@ -155,10 +156,10 @@ function Body({ report, onClose }: { report: LineReport; onClose: () => void }) 
                     style={[styles.chip, on && { backgroundColor: colors.primary, borderColor: colors.primary }]}
                     accessibilityRole="radio"
                     accessibilityState={{ selected: on, disabled: busy }}
-                    accessibilityLabel={r}
+                    accessibilityLabel={shown(r)}
                   >
                     {on && <Ionicons name="checkmark" size={14} color="#fff" />}
-                    <Text style={[styles.chipText, on && { color: '#fff' }]}>{r}</Text>
+                    <Text style={[styles.chipText, on && { color: '#fff' }]}>{shown(r)}</Text>
                   </Pressable>
                 );
               })}

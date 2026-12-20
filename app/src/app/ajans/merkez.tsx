@@ -46,6 +46,7 @@ import {
   type TreeNode,
 } from '@/lib/agency-net';
 import { showAlert } from '@/lib/alert';
+import { shown as inLang } from '@/lib/i18n';
 import { useApp } from '@/store';
 import { colors, fonts, radius, semantic, space, tonedSheet } from '@/theme';
 
@@ -223,7 +224,7 @@ function NodeCard({ n, sub, demo, ask, after }: { n: TreeNode; sub?: boolean; de
               {n.name}
             </Text>
             <Text style={st.dimSmall} numberOfLines={1}>
-              {n.code} · {LEVEL_TEXT(n.level)}
+              {n.code} · {inLang(LEVEL_TEXT(n.level))}
               {owner ? ` · ${owner}` : ''}
             </Text>
           </View>
@@ -376,7 +377,7 @@ function AppCard({ a, demo, ask, after }: { a: AdminAgency; demo: boolean; ask: 
         <View style={{ flex: 1 }}>
           <Text style={ns.title}>{a.name}</Text>
           <Text style={st.dimSmall}>
-            {a.code} · {LEVEL_TEXT(a.level)}
+            {a.code} · {inLang(LEVEL_TEXT(a.level))}
             {a.parent ? ` · üst: ${a.parent.name}` : ''}
           </Text>
         </View>

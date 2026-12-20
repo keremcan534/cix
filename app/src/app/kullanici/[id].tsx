@@ -20,7 +20,7 @@ import { offeredInSmall } from '@/lib/privilege-gifts';
 import { hasPerkLive } from '@/lib/levels-live-core';
 import { EMPTY_AREA, loadGuardArea, sendGuardCard } from '@/lib/live/guard';
 import { GUARD_CARD, guardPoints, type GuardArea } from '@/lib/guard-core';
-import { splitInterest } from '@/components/person-showcase';
+import { interestWords, splitInterest } from '@/components/person-showcase';
 import {
   CardHead,
   CompletionCard,
@@ -98,6 +98,7 @@ import { LoadError } from '@/components/load-error';
 import { copyText } from '@/lib/clipboard';
 import { goBack } from '@/lib/nav';
 import { errorHaptic, successHaptic } from '@/lib/haptics';
+import { shown } from '@/lib/i18n';
 import { checkInteraction, type Action } from '@/lib/interaction';
 import { shareLink } from '@/lib/links';
 import { LIMITS, ageFrom, birthShown, formatTrDate, noteProfileRefusal, parseTrDate, validateProfile, type ProfileErrors } from '@/lib/profile-rules';
@@ -955,9 +956,9 @@ function UserProfile() {
             )}
             {isMe ? <VipTitle level={vipLevel} /> : look?.vipLevel ? <VipTitle level={look.vipLevel} /> : user.vip && <VipBadge />}
             {staff && (
-              <View style={[styles.staffChip, staff === 'Moderatör' && { backgroundColor: '#1D4ED8' }]} accessibilityLabel={`Resmi ${staff}`}>
+              <View style={[styles.staffChip, staff === 'Moderatör' && { backgroundColor: '#1D4ED8' }]} accessibilityLabel={`Resmi ${shown(staff)}`}>
                 <Ionicons name="shield-checkmark" size={13} color="#fff" />
-                <Text style={styles.staffText}>{staff}</Text>
+                <Text style={styles.staffText}>{shown(staff)}</Text>
               </View>
             )}
             {user.verified && <VerifiedBadge size={24} />}
@@ -978,7 +979,7 @@ function UserProfile() {
               <Ionicons name="call" size={20} color={colors.gold} />
               <View style={{ flex: 1 }}>
                 <Text style={styles.presenceTitle} numberOfLines={1}>
-                  Şu an {presence.mode} görüşmede
+                  Şu an {shown(presence.mode)} görüşmede
                 </Text>
                 <Text style={styles.glassMeta}>Özel görüşmeye katılınamaz</Text>
               </View>
@@ -1019,9 +1020,9 @@ function UserProfile() {
                   tone="soft"
                   title="Hakkımda"
                   text={aboutBio || (isMe && aboutInterests.length === 0 ? 'Kendini birkaç kelimeyle anlat…' : undefined)}
-                  more={aboutInterests.length > 0 ? aboutInterests.map((x) => `${x.emoji} ${x.label}`.trim()).join('  ') : undefined}
+                  more={aboutInterests.length > 0 ? aboutInterests.map((x) => `${x.emoji} ${shown(x.label)}`.trim()).join('  ') : undefined}
                   quiet={!aboutBio}
-                  label={[aboutBio ? `Hakkımda: ${aboutBio}` : 'Hakkımda', aboutInterests.length > 0 ? `İlgi alanları: ${aboutInterests.map((x) => x.label).join(', ')}` : ''].filter(Boolean).join('. ')}
+                  label={[aboutBio ? `Hakkımda: ${aboutBio}` : 'Hakkımda', aboutInterests.length > 0 ? `İlgi alanları: ${aboutInterests.map((x) => shown(x.label)).join(', ')}` : ''].filter(Boolean).join('. ')}
                   onPress={isMe ? openEdit : undefined}
                 />
               )}
@@ -1061,7 +1062,7 @@ function UserProfile() {
                     <InfoLine icon={user.gender === 'Kadın' ? 'female-outline' : 'male-outline'} label="Cinsiyet" hint={user.showGender === false ? 'Gizli · yalnızca sen görüyorsun, diğerleri sadece yaşını görür' : undefined}>
                       <View style={styles.row}>
                         <Ionicons name={user.gender === 'Kadın' ? 'female' : 'male'} size={17} color={user.gender === 'Kadın' ? FEMALE_FILL : MALE_FILL} />
-                        <LineValue>{user.gender}</LineValue>
+                        <LineValue>{shown(user.gender)}</LineValue>
                       </View>
                     </InfoLine>
                   )}
@@ -1085,12 +1086,12 @@ function UserProfile() {
                   )}
                   {!!extras.relationship && (
                     <InfoLine icon="heart-outline" label="İlişki Durumu">
-                      <LineValue>{extras.relationship}</LineValue>
+                      <LineValue>{shown(extras.relationship)}</LineValue>
                     </InfoLine>
                   )}
                   {!!extras.education && (
                     <InfoLine icon="school-outline" label="Eğitim">
-                      <LineValue>{extras.education}</LineValue>
+                      <LineValue>{shown(extras.education)}</LineValue>
                     </InfoLine>
                   )}
                 </InfoTable>
@@ -1198,12 +1199,12 @@ function UserProfile() {
                       {extras.weight > 0 && <PChip icon="barbell-outline" label={`${extras.weight}kg`} />}
                       {!!extras.job && <PChip icon="briefcase-outline" label={extras.job} />}
                       {extras.languages.length > 0 && <PChip icon="language-outline" label={extras.languages.join(', ')} />}
-                      {!!extras.zodiac && <PChip icon="star-outline" label={extras.zodiac} />}
+                      {!!extras.zodiac && <PChip icon="star-outline" label={shown(extras.zodiac)} />}
                       {(user.interests ?? []).map(splitInterest).map((x) => (
-                        <PChip key={x.label} emoji={x.emoji} label={x.label} />
+                        <PChip key={x.label} emoji={x.emoji} label={shown(x.label)} />
                       ))}
                       {extras.tags.map((t) => (
-                        <PChip key={`tag-${t.label}`} emoji={t.emoji} art={t.art ? <Art name={t.art} size={20} /> : undefined} label={t.label} />
+                        <PChip key={`tag-${t.label}`} emoji={t.emoji} art={t.art ? <Art name={t.art} size={20} /> : undefined} label={shown(t.label)} />
                       ))}
                     </View>
                   ) : (
@@ -1264,8 +1265,8 @@ function UserProfile() {
               <GuardWall hero people={guardPeople} mine={myGuard} off={guardArea.off} onPress={openGuard} onOpen={openPerson} />
               {live && relOf.rel ? <RelationshipCard compact rel={relOf.rel} ownerId={user.id} /> : <RelationWall compact owner={user.avatar} partner={live ? null : partner} days={live ? null : bondDaysNow || null} onPress={toBonds} />}
               {/* No agency: no block and no way to join from here (owners, 29 Nov 2026: only Ben › Yayıncı ol). */}
-              {showAgency && <AffiliationBlock title="Ajans" icon="business" item={agency} empty="Henüz bir ajansa katılmadın" />}
-              {showAgency && <AffiliationBlock title="Aile" icon="people" item={kabile} empty="Henüz bir aileye katılmadın" emptyHref={isMe ? '/aile' : undefined} />}
+              {showAgency && <AffiliationBlock kind="agency" title="Ajans" icon="business" item={agency} empty="Henüz bir ajansa katılmadın" />}
+              {showAgency && <AffiliationBlock kind="family" title="Aile" icon="people" item={kabile} empty="Henüz bir aileye katılmadın" emptyHref={isMe ? '/aile' : undefined} />}
               <SectionLabel icon="link" title="Bağlantılar" />
               <ConnectionCounts
                 items={[
@@ -1494,7 +1495,7 @@ function BarButton({ icon, label, onPress, highlight, off }: { icon: keyof typeo
  * Ajans or Aile: its label and a card (its emblem, name and role). Mine, when I'm in none, invites me to join;
  * someone else's, when they're in none, stays out.
  */
-function AffiliationBlock({ title, icon, item, empty, emptyHref }: { title: string; icon: keyof typeof Ionicons.glyphMap; item: Affiliation | null; empty: string; emptyHref?: Href }) {
+function AffiliationBlock({ kind, title, icon, item, empty, emptyHref }: { kind: 'agency' | 'family'; title: string; icon: keyof typeof Ionicons.glyphMap; item: Affiliation | null; empty: string; emptyHref?: Href }) {
   if (!item && !emptyHref) return null;
   const go = item ? (item.href ? () => router.push(item.href!) : undefined) : () => router.push(emptyHref!);
   return (
@@ -1502,12 +1503,12 @@ function AffiliationBlock({ title, icon, item, empty, emptyHref }: { title: stri
       <SectionLabel icon={icon} title={title} />
       <LinkCard
         emblem={item?.emoji}
-        icon={title === 'Aile' ? 'heart' : icon}
+        icon={kind === 'family' ? 'heart' : icon}
         title={item ? item.name : empty}
         sub={item?.sub}
         empty={!item}
         onPress={go}
-        label={item ? `${title}: ${item.name}, ${item.sub}` : `${empty}. ${title === 'Ajans' ? 'Ajansa' : 'Aileye'} katıl`}
+        label={item ? `${title}: ${item.name}, ${item.sub}` : `${empty}. ${kind === 'agency' ? 'Ajansa' : 'Aileye'} katıl`}
       />
     </>
   );
@@ -1884,7 +1885,7 @@ function EditSheet({
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
                 {INTERESTS.map((i) => (
                   <Pressable key={i} onPress={() => toggleInterest(i)} style={[styles.editChip, interests.includes(i) && styles.editChipOn]} accessibilityState={{ selected: interests.includes(i) }}>
-                    <Text style={{ color: colors.text, fontSize: 13 }}>{i}</Text>
+                    <Text style={{ color: colors.text, fontSize: 13 }}>{interestWords(i)}</Text>
                   </Pressable>
                 ))}
               </View>

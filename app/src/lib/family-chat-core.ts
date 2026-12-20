@@ -2,6 +2,7 @@
 // shown, the @ being typed and the people it names, and what a long press on a line offers. Pure, so the unit tests
 // run it under Node. The server decides everything again (server/api/family-chat.mjs); these only keep the screen from
 // offering what it would refuse.
+import { raw } from '@/lib/i18n';
 import type { ChatLine, FamilyMay, FamilyRank } from '@/lib/live/family';
 
 const RANKS: FamilyRank[] = ['reis', 'yardimci', 'yonetici', 'kidemli', 'uye'];
@@ -137,7 +138,7 @@ export function captionOf(m: Pick<ChatLine, 'kind' | 'text' | 'room'>): string {
   const t = m.text.trim();
   if (m.kind === 'image' && t === '📷 Fotoğraf') return '';
   if (m.kind === 'voice' && t === '🎤 Sesli mesaj') return '';
-  if (m.kind === 'room' && t === `🎙️ ${m.room?.title || 'Bir oda'}`) return '';
+  if (m.kind === 'room' && t === `🎙️ ${m.room?.title || raw('Bir oda')}`) return '';
   return m.text;
 }
 

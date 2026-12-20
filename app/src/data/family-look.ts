@@ -2,6 +2,7 @@
 // icons) and the shield's colors, by the ids the server keeps (server/api/family-rules.mjs FAMILY_EMBLEMS,
 // FAMILY_COLORS; app/tests/server-catalog.test.ts keeps both lists the same).
 import type { ImageSourcePropType } from 'react-native';
+import { raw } from '@/lib/i18n';
 
 export const FAMILY_EMBLEMS: { id: string; name: string; image: ImageSourcePropType }[] = [
   { id: 'cadir', name: 'Çadır', image: require('../../assets/icons/tent.png') },
@@ -45,4 +46,4 @@ export const emblemOf = (id: string | undefined) => FAMILY_EMBLEMS.find((e) => e
 export const colorOf = (id: string | undefined) => FAMILY_COLORS.find((c) => c.id === id) ?? FAMILY_COLORS[0];
 
 /** The first categories (the panel may change them: the server's list wins, GET /api/family/found-check). */
-export const FAMILY_CATEGORIES = ['Sohbet ve arkadaşlık', 'Eğlence', 'Oyun', 'Müzik', 'Kültür ve sanat', 'Rekabet', 'Sosyal dayanışma', 'Karma'];
+export const FAMILY_CATEGORIES = raw(['Sohbet ve arkadaşlık', 'Eğlence', 'Oyun', 'Müzik', 'Kültür ve sanat', 'Rekabet', 'Sosyal dayanışma', 'Karma']);

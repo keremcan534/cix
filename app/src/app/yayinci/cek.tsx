@@ -13,6 +13,7 @@ import { RULES } from '@/data/rules';
 import { showAlert } from '@/lib/alert';
 import { liveRules, liveSellMin, liveUsd as usd } from '@/lib/live/catalog-live';
 import { diamondValueTl, saleMinShort, saleMinText } from '@/lib/coins-bank';
+import { shown } from '@/lib/i18n';
 import { liveMode, message } from '@/lib/live';
 import { linkPayoneer, usePayoneer } from '@/lib/live/payoneer';
 import { cancelWithdraw, liveWithdraw, loadBanks, sellToBank, useServerWithdrawals, type JetonBank, type ServerWithdrawal } from '@/lib/live/withdraw';
@@ -383,7 +384,7 @@ export default function Withdraw() {
                         {w.time} · {w.iban.slice(0, 7)}…
                       </Text>
                     </View>
-                    <Text style={{ color: w.status === 'Onaylandı' ? colors.green : colors.gold, fontWeight: '700' }}>{w.status}</Text>
+                    <Text style={{ color: w.status === 'Onaylandı' ? colors.green : colors.gold, fontWeight: '700' }}>{shown(w.status)}</Text>
                   </View>
                 ))}
               </Card>

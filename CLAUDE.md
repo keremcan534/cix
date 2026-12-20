@@ -12,6 +12,9 @@ Read `docs/DENETIM.md` (open risks, launch blockers) before any non-trivial task
 
 - They write casual Turkish. Answer in Turkish, plain words, short. Lead with the outcome; no jargon, no code in chat
   unless asked. Turkish in user-facing text, docs (`docs/*.md`), commit messages and PR text; English in code comments.
+- The app runs in Turkish, English and Azerbaijani (`docs/DIL.md`): write words in plain Turkish in the source, then
+  `npm run i18n` in `app/` lists what `i18n/en.json` and `i18n/az.json` lack. A word the program stores or compares goes
+  in `raw(...)` and is drawn with `shown(...)`.
 - When a request has a consequence they didn't mention (older APKs, money, legal, store policy, moderation, load), say it
   in one line and handle it, as with the gift prices in PR #152: a re-priced gift is hidden from older APKs.
 - Decisions that are theirs (money rules, legal, accounts, what ships): ask, with a recommendation.

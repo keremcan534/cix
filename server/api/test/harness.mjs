@@ -87,6 +87,8 @@ export function startApi(extraEnv = {}, { moneyCheck = true } = {}) {
       SHOP_OWNER_MOVES: '0',
       // The owners' 18 voice waves (shop-items.mjs ownerShopWaves): every test's shop starts as the app's; shop-waves.test.mjs adds them.
       SHOP_OWNER_WAVES: '0',
+      // The panel's words are translated when a test asks (auto-words.mjs); auto-words.test.mjs runs the clock.
+      AUTO_WORDS_POLL_MS: '3600000',
       // The app's sticker packs start "Yakında" (emoji.mjs); the tests buy them, so they are sold here. emoji.test.mjs
       // checks the default.
       PACKS_SOON: '0',

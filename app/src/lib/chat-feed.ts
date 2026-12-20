@@ -17,6 +17,8 @@ export type FeedMsg = {
   /** A system line in its own colours: 'birthday', an arrival on their birthday (lib/room-entrance birthdayArrivalLine). */
   tone?: 'birthday';
   bot?: boolean;
+  /** Someone came in: the room's message settings can leave these out. */
+  join?: boolean;
   gift?: GiftEvent;
   /** A system line's gift picture, drawn before its text (Profil izleri: the gift that left or cleaned a mark). */
   icon?: { giftId: string; emoji: string };
@@ -79,11 +81,13 @@ export function stacksOnto(prev: FeedMsg | undefined, m: FeedMsg): boolean {
   if (prev.at !== undefined && m.at !== undefined && (m.at < prev.at || m.at - prev.at > GIFT_STACK_MS)) return false;
   return a.fromId === b.fromId && (a.giftId ?? a.name) === (b.giftId ?? b.name) && people(a.toIds) === people(b.toIds);
 }
-const COUNT_IN_TEXT = /x\d+ gönderdi/;
 function stack(prev: FeedMsg, m: FeedMsg): FeedMsg {
   const count = prev.gift!.count + m.gift!.count;
-  const base = COUNT_IN_TEXT.test(m.text) ? m.text : prev.text;
-  return { ...prev, gift: { ...prev.gift!, count }, text: base.replace(COUNT_IN_TEXT, `x${count} gönderdi`), at: m.at ?? prev.at, stacked: [...(prev.stacked ?? []), m.id] };
+  // The count in the line's words ("… x5 gönderdi"), wherever the language puts it.
+  const [base, was] = m.text.includes(`x${m.gift!.count}`) ? [m.text, `x${m.gift!.count}`] : [prev.text, `x${prev.gift!.count}`];
+  const at = base.lastIndexOf(was);
+  const text = at < 0 ? base : `${base.slice(0, at)}x${count}${base.slice(at + was.length)}`;
+  return { ...prev, gift: { ...prev.gift!, count }, text, at: m.at ?? prev.at, stacked: [...(prev.stacked ?? []), m.id] };
 }
 
 /** Adds new events once by id, keeps arrival order, stacks a repeated gift onto its line, trims each kind to its cap.

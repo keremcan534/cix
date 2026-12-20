@@ -44,6 +44,7 @@ import { CONTACT_TITLE, contactRefusal } from '@/lib/contact-filter';
 import { liveMode } from '@/lib/live';
 import { youLabel } from '@/lib/tr';
 import { copyText } from '@/lib/clipboard';
+import { shown } from '@/lib/i18n';
 import { useApp } from '@/store';
 import { SCRIM, ThemeScope, makeStyles, useTheme, inMyTone } from '@/theme';
 
@@ -400,8 +401,8 @@ function FamilyHome({ family, role, onLeave }: { family: KabileFamily; role: Rol
 
           <View style={styles.tabs}>
             {TABS.map(([k, l]) => (
-              <Pressable key={k} onPress={() => setTab(k)} style={styles.tabBtn} accessibilityLabel={l}>
-                <Text style={[styles.tabText, tab === k && { color: colors.text, fontSize: 19 }]}>{l}</Text>
+              <Pressable key={k} onPress={() => setTab(k)} style={styles.tabBtn} accessibilityLabel={shown(l)}>
+                <Text style={[styles.tabText, tab === k && { color: colors.text, fontSize: 19 }]}>{shown(l)}</Text>
                 {tab === k && <View style={styles.tabLine} />}
               </Pressable>
             ))}

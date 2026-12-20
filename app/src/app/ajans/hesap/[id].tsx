@@ -39,6 +39,7 @@ import {
   type StaffRole,
 } from '@/lib/agency-apps';
 import { errorHaptic, successHaptic } from '@/lib/haptics';
+import { shown } from '@/lib/i18n';
 import { useApp } from '@/store';
 import { colors, semantic } from '@/theme';
 
@@ -166,7 +167,7 @@ export default function AgencyAccountScreen() {
               .map((a) => (
                 <Text key={a.id} style={s.dim}>
                   {a.at} · {personName(a.actor)} · {a.action}
-                  {a.detail ? ` · ${a.detail}` : ''} · {a.result}
+                  {a.detail ? ` · ${a.detail}` : ''} · {shown(a.result)}
                 </Text>
               ))}
           </Section>
@@ -188,7 +189,7 @@ function Staff({ ag, canEdit, run }: { ag: AgencyAccount; canEdit: boolean; run:
       {ag.users.map((u) => (
         <View key={u.userId} style={s.row}>
           <Text style={[s.body, { flex: 1 }]}>
-            {personName(u.userId)} · <Text style={{ color: u.role === 'Sahip' ? colors.gold : colors.primaryText }}>{u.role}</Text>
+            {personName(u.userId)} · <Text style={{ color: u.role === 'Sahip' ? colors.gold : colors.primaryText }}>{shown(u.role)}</Text>
           </Text>
           <Text style={s.mono}>{u.at.slice(0, 10)}</Text>
           {canEdit && u.role !== 'Sahip' && <Button title="Kaldır" small variant="ghost" onPress={() => run(null, u.userId)} />}
@@ -239,7 +240,7 @@ function AgreementCard({ ag, canEdit, isOwner, ctx, r }: { ag: AgencyAccount; ca
           <Button title="Sözleşmeyi gönder" small variant="tonal" style={{ alignSelf: 'flex-start' }} onPress={() => r(prepareAgreement(ctx, ag.id, Number(months)), 'Sözleşme imzaya gönderildi')} />
         </>
       )}
-      {ag.agreements.length > 1 && <Text style={s.dim}>Önceki sürümler: {ag.agreements.slice(0, -1).map((g) => `v${g.version} (${g.status})`).join(', ')}</Text>}
+      {ag.agreements.length > 1 && <Text style={s.dim}>Önceki sürümler: {ag.agreements.slice(0, -1).map((g) => `v${g.version} (${shown(g.status)})`).join(', ')}</Text>}
     </Section>
   );
 }
@@ -344,7 +345,7 @@ function CoinsBankCard({ ag, ctx, isOwner, can, r }: { ag: AgencyAccount; ctx: C
                 <Text style={[s.body, { fontWeight: '800', color: l.amount < 0 ? '#FCA5A5' : '#fff' }]}>{dia(l.amount)}</Text>
               </View>
               <Text style={s.mono}>
-                {l.ref} · taban {fmt(l.base)} × %{Math.round(l.rate * 100)} · kural v{l.ruleVersion} · {l.status}
+                {l.ref} · taban {fmt(l.base)} × %{Math.round(l.rate * 100)} · kural v{l.ruleVersion} · {shown(l.status)}
                 {l.note ? ` · ${l.note}` : ''}
               </Text>
               {payoutAdmin && l.status !== 'Ters kayıt' && !reversed && (

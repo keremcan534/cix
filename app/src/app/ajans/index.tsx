@@ -14,6 +14,7 @@ import { CONTACT_TITLE, contactRefusal } from '@/lib/contact-filter';
 import { RULES, pct, usd } from '@/data/rules';
 import { NetworkHub } from '@/components/agency-net-hub';
 import { apiEnabled } from '@/lib/api';
+import { raw, shown } from '@/lib/i18n';
 import { useMyServerAgency } from '@/lib/live/me-stats';
 import { agencyScreensHidden } from '@/lib/me-view';
 import { useApp } from '@/store';
@@ -154,7 +155,7 @@ function ApplyCard() {
             <Text style={styles.title}>{mine.form.agencyName || 'Taslak başvuru'}</Text>
             <Text style={styles.dim}>
               {mine.number !== '—' ? `${mine.number} · ` : ''}
-              {mine.status}
+              {shown(mine.status)}
             </Text>
           </View>
         </View>
@@ -247,7 +248,7 @@ function MemberView() {
               </View>
             ))}
           </View>
-          <Text style={styles.dim}>Kazancının tamamı senin. Ajansın {pct(RULES.agencyCommission)} komisyonu platform tarafından ayrıca ödenir, senden kesilmez. Son hareket: {earnings[0] ? `${earnings[0].source} +${earnings[0].amount}` : '—'}</Text>
+          <Text style={styles.dim}>Kazancının tamamı senin. Ajansın {pct(RULES.agencyCommission)} komisyonu platform tarafından ayrıca ödenir, senden kesilmez. Son hareket: {earnings[0] ? `${shown(earnings[0].source)} +${earnings[0].amount}` : '—'}</Text>
           <Pressable
             onPress={() => {
               const no = createTicket('İtiraz', `Hak ediş itirazı · ${a.name}`);
@@ -274,7 +275,7 @@ function MemberView() {
           <Text style={styles.title}>Ajans değişikliği / ayrılma</Text>
           {transfer ? (
             <>
-              <Text style={{ color: colors.gold, fontWeight: '700' }}>Talep: {transfer.toCode ? `${transfer.toCode} ajansına geçiş` : 'Ajanstan ayrılma'} · {transfer.status}</Text>
+              <Text style={{ color: colors.gold, fontWeight: '700' }}>Talep: {transfer.toCode ? `${transfer.toCode} ajansına geçiş` : 'Ajanstan ayrılma'} · {shown(transfer.status)}</Text>
               <Text style={styles.dim}>
                 Oluşturma {transfer.created} · Karar en geç {transfer.decisionIn} içinde · Gerekçe: {transfer.reason}
               </Text>
@@ -288,7 +289,7 @@ function MemberView() {
                   <View style={{ flex: 1 }}>
                     <Text style={{ color: '#fff', fontWeight: '600' }}>{st.label}</Text>
                     <Text style={styles.dim}>
-                      {st.status}
+                      {shown(st.status)}
                       {st.time ? ` · ${st.time}` : ''}
                       {st.note ? ` · ${st.note}` : ''}
                     </Text>
@@ -297,12 +298,12 @@ function MemberView() {
               ))}
               {transfer.mode && (
                 <Text style={styles.dim}>
-                  Transfer türü: {transfer.mode}
+                  Transfer türü: {shown(transfer.mode)}
                   {transfer.fee ? ` · Ücret ${transfer.fee.toLocaleString('tr-TR')} 💎 (${usd(transfer.fee)}), hedef ajans öder` : ''} · Kural: {transfer.feeRule}
                 </Text>
               )}
               <Text style={styles.dim}>Geçmiş kazançların, eski ve yeni ajansın komisyon dönemleri ayrı korunur. Reddedilirse gerekçe gösterilir; itiraz edebilirsin.</Text>
-              <TextLink title="Transfer kararına itiraz et" onPress={() => router.push({ pathname: '/destek', params: { kategori: 'İtiraz' } })} />
+              <TextLink title="Transfer kararına itiraz et" onPress={() => router.push({ pathname: '/destek', params: { kategori: raw('İtiraz') } })} />
             </>
           ) : showTransfer ? (
             <>
@@ -326,7 +327,7 @@ function MemberView() {
 
         <Button title="Ajans sohbet grubu" icon="chatbubbles" variant="tonal" onPress={() => router.push('/ajans/sohbet')} />
         <Button title="Üye ağım ve komisyonlar" icon="git-network" variant="tonal" onPress={() => router.push('/ajans/ag')} />
-        <Pressable style={{ alignItems: 'center', padding: 6 }} onPress={() => router.push({ pathname: '/destek', params: { kategori: 'Ajans' } })}>
+        <Pressable style={{ alignItems: 'center', padding: 6 }} onPress={() => router.push({ pathname: '/destek', params: { kategori: raw('Ajans') } })}>
           <Text style={{ color: colors.textDim }}>🛟 Platform desteğine doğrudan yaz (ajansı aşarak)</Text>
         </Pressable>
       </ScrollView>

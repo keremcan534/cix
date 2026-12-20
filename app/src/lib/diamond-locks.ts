@@ -6,6 +6,7 @@
 // the Gelir screen can show both parts. Kept pure so node --test can load it (tests/diamond-locks.test.ts).
 import { RULES, type Rules } from '@/data/rules';
 import type { ServerLock } from '@/lib/api';
+import { raw } from '@/lib/i18n';
 import type { EarningGift, EarningSource } from '@/store';
 
 /** Where the sender's coins came from: the store (refundable for a week) or a Coins Bank. */
@@ -77,7 +78,7 @@ export function lockLength(lock: DiamondLock, r: Rules = RULES) {
 
 /** Earnings paid with someone's coins (a gift, a call, and the bonuses on them) can be refunded, so they lock.
  *  Platform payouts (tasks, agency and family bonuses) are settled weekly and don't. */
-export const LOCKED_SOURCES: readonly EarningSource[] = ['Hediye', 'Arama', 'Cazibe bonusu', 'Oda sahibi bonusu', 'Arama bonusu'];
+export const LOCKED_SOURCES: readonly EarningSource[] = raw(['Hediye', 'Arama', 'Cazibe bonusu', 'Oda sahibi bonusu', 'Arama bonusu']);
 export const locksFor = (source: EarningSource) => LOCKED_SOURCES.includes(source);
 
 export const activeLocks = (locks: readonly DiamondLock[], now: number) => locks.filter((l) => l.unlockAt > now);

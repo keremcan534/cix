@@ -24,6 +24,7 @@ import {
   type ScopeType,
 } from '@/data/rbac';
 import { showAlert } from '@/lib/alert';
+import { shown } from '@/lib/i18n';
 import { useApp } from '@/store';
 import { SCRIM, makeStyles, useTheme } from '@/theme';
 
@@ -156,7 +157,7 @@ function Roles({ rbac, update, actor }: Props) {
         {rbac.roles.map((r) => (
           <Pressable key={r.id} style={styles.optRow} onPress={() => pick(r.id)} accessibilityLabel={`Rol ${r.name}`}>
             <Ionicons name={sel === r.id ? 'radio-button-on' : 'radio-button-off'} size={24} color={sel === r.id ? colors.text : colors.textDim} />
-            <Text style={styles.optText}>{r.name}</Text>
+            <Text style={styles.optText}>{shown(r.name)}</Text>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
               {r.protected && <Ionicons name="lock-closed" size={12} color={colors.textDim} accessibilityLabel="Korumalı" />}
               <Text style={styles.dim}>öncelik {r.priority}</Text>
@@ -214,7 +215,7 @@ function Roles({ rbac, update, actor }: Props) {
           </View>
           <View style={styles.summary}>
             <Text style={styles.h2}>Seçim özeti</Text>
-            <Text style={styles.sumText}>Rol: {draft.name}</Text>
+            <Text style={styles.sumText}>Rol: {shown(draft.name)}</Text>
             <Text style={styles.sumText}>İzin sayısı: {draft.permissions.length}</Text>
             <Text style={styles.sumText}>Yasaklar: {draft.denies.length ? draft.denies.map(permLabel).join(', ') : 'yok'}</Text>
             <Text style={styles.sumText}>Kapsamlar: {draft.scopeTypes.map((s) => SCOPE_LABEL[s]).join(', ') || '—'}</Text>
@@ -315,7 +316,7 @@ function Assignments({ rbac, update, actor }: Props) {
               .map((u) => (
                 <View key={u.id} style={styles.assignRow}>
                   <Text style={{ color: colors.text, flex: 1 }}>
-                    {rbac.roles.find((r) => r.id === u.roleId)?.name} · {scopeName(u.scope)}
+                    {shown(rbac.roles.find((r) => r.id === u.roleId)?.name)} · {scopeName(u.scope)}
                   </Text>
                   <Text style={styles.dim}>{u.grantedBy}</Text>
                   <Pressable onPress={() => revoke(u.id)} hitSlop={6}>
@@ -403,7 +404,7 @@ function Moderation({ rbac, update, actor }: Props) {
       moderation: [{ id: rid(), at: clock(), actor: userName(actor), action, userId: target, scope, reason: reason.trim(), duration: action === 'Uyarı' ? '—' : duration, result: ok ? 'Uygulandı' : 'Reddedildi', note: self ? 'Kendine işlem yapılamaz' : d.reason }, ...s.moderation],
     }));
     setReason('');
-    showAlert(ok ? `${action} uygulandı` : 'Reddedildi', self ? 'Kendine moderasyon işlemi uygulayamazsın.' : d.reason);
+    showAlert(ok ? `${shown(action)} uygulandı` : 'Reddedildi', self ? 'Kendine moderasyon işlemi uygulayamazsın.' : d.reason);
   };
   return (
     <>
@@ -416,7 +417,7 @@ function Moderation({ rbac, update, actor }: Props) {
         </View>
         <View style={styles.wrap}>
           {(['Susturma', 'Ban', 'Uyarı'] as const).map((a) => (
-            <Chip key={a} on={action === a} label={a} onPress={() => setAction(a)} />
+            <Chip key={a} on={action === a} label={shown(a)} onPress={() => setAction(a)} />
           ))}
         </View>
         <Text style={styles.label}>Kapsam</Text>
@@ -438,7 +439,7 @@ function Moderation({ rbac, update, actor }: Props) {
         {rbac.moderation.length === 0 && <Text style={styles.dim}>Henüz kayıt yok.</Text>}
         {rbac.moderation.map((m) => (
           <Text key={m.id} style={[styles.dim, { color: m.result === 'Uygulandı' ? colors.text : colors.red }]}>
-            {m.at} · {m.actor} → {userName(m.userId)} · {m.action} {m.duration} · {scopeName(m.scope)} · “{m.reason}” · {m.result}
+            {m.at} · {m.actor} → {userName(m.userId)} · {shown(m.action)} {m.duration} · {scopeName(m.scope)} · “{m.reason}” · {shown(m.result)}
           </Text>
         ))}
       </View>

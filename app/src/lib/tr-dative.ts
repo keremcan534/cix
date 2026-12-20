@@ -3,6 +3,7 @@
 // of its last word (a ı o u: -a; e i ö ü: -e) with a buffer y after a vowel: Artemis’e, Ayşe’ye, Ali’ye, Bora’ya,
 // Umut’a. A name whose ending can't be read as Turkish (digits, emoji, symbols, q w x, English endings, no vowel) gets
 // no guessed suffix: "Artemis kişisine", as the app's other gift lines say it. Pure, for the unit tests.
+import { LANG } from '@/lib/i18n';
 
 const BACK = 'aıouâû';
 const FRONT = 'eiöüî';
@@ -32,4 +33,4 @@ export function dativeOf(name: string): string | null {
 }
 
 /** Who got it, for a sentence: "Artemis’e", or "Artemis kişisine" when the name's ending can't be told. */
-export const toPerson = (name: string) => dativeOf(name) ?? `${name.trim().replace(/\s+/g, ' ')} kişisine`;
+export const toPerson = (name: string) => (LANG !== 'tr' ? name.trim().replace(/\s+/g, ' ') : null) ?? dativeOf(name) ?? `${name.trim().replace(/\s+/g, ' ')} kişisine`;

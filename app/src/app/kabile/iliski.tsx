@@ -14,6 +14,7 @@ import { GIFTS, userById, type Gift } from '@/data/mock';
 import { showAlert } from '@/lib/alert';
 import { useLiveCatalog, visibleGifts } from '@/lib/live/catalog-live';
 import { successHaptic } from '@/lib/haptics';
+import { shown } from '@/lib/i18n';
 import { liveMode } from '@/lib/live';
 import { useApp } from '@/store';
 import { ThemeScope, makeStyles, useTheme, inMyTone } from '@/theme';
@@ -90,8 +91,8 @@ function DemoIliski() {
               ['dost', 'Dost'],
             ] as const
           ).map(([k, l]) => (
-            <Pressable key={k} onPress={() => setMode(k)} style={[styles.toggleBtn, mode === k && styles.toggleActive]} accessibilityLabel={l}>
-              <Text style={[styles.toggleText, mode !== k && { color: colors.textDim }]}>{l}</Text>
+            <Pressable key={k} onPress={() => setMode(k)} style={[styles.toggleBtn, mode === k && styles.toggleActive]} accessibilityLabel={shown(l)}>
+              <Text style={[styles.toggleText, mode !== k && { color: colors.textDim }]}>{shown(l)}</Text>
             </Pressable>
           ))}
         </View>

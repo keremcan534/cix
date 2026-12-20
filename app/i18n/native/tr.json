@@ -1,0 +1,8 @@
+{
+  "ios": {
+    "NSCameraUsageDescription": "Görüntülü arama ve eşleşmede kendini gösterebilmen, kamera koltuğunda görünebilmen ve gerçek kişi doğrulaması için selfie çekebilmen için kameranı kullanmamız gerekiyor.",
+    "NSMicrophoneUsageDescription": "Sesli odalarda konuşabilmen ve sesli/görüntülü arama yapabilmen için mikrofonuna erişmemiz gerekiyor.",
+    "NSPhotoLibraryUsageDescription": "Profil fotoğrafı seçmek için galerine erişmemiz gerekiyor.",
+    "NSFaceIDUsageDescription": "Similar Club, hesabının güvenliği için Face ID kullanabilir."
+  }
+}

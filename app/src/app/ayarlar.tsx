@@ -14,6 +14,8 @@ import { confirmLogout, showAlert } from '@/lib/alert';
 import { useApp, type NotifyType, type Settings } from '@/store';
 import { makeStyles, useTheme, type Appearance } from '@/theme';
 import { IS_DEMO } from '@/lib/build';
+import { LANGS } from '@/lib/i18n-core';
+import { chooseLang, langChoice, type LangChoice } from '@/lib/language';
 import { openLegal } from '@/lib/legal';
 import { liveMode } from '@/lib/live';
 import { confirmDeleteLiveAccount, liveSignOut } from '@/lib/live/account';
@@ -26,6 +28,7 @@ import { type CodeKind } from '@/lib/live/account';
 import { useRemoteConfig } from '@/lib/remote-control';
 import { installUpdate, useInstallState } from '@/lib/app-install';
 import { useAppUpdate, versionLabel } from '@/lib/app-update';
+import { raw } from '@/lib/i18n';
 import { APP_VERSION } from '@/lib/reporting';
 import { formatPhone } from '@/lib/verify-code';
 import { BUBBLE_ROW, bubbleSupported, setBubbleOn, useBubblePref } from '@/lib/room-bubble';
@@ -89,6 +92,19 @@ const APPEARANCE: [Appearance, string, IconName][] = [
   ['light', 'Açık', 'sunny-outline'],
   ['dark', 'Koyu', 'moon-outline'],
 ];
+
+/** Each language by its own name, whatever the app's language is; the first is the country's (lib/i18n-core langOf). */
+const LANGUAGES: [LangChoice, string][] = [['phone', 'Otomatik'], ...LANGS.map((l): [LangChoice, string] => [l.code, l.name])];
+
+/** Dil: the choice is kept on the phone and the app starts again in it (lib/language). */
+function LanguagePicker() {
+  const [choice, setChoice] = useState(langChoice);
+  return (
+    <ListBlock title="Dil">
+      <ChoiceChips value={choice} options={LANGUAGES} onChange={(v) => v !== choice && chooseLang(v, () => setChoice(v))} />
+    </ListBlock>
+  );
+}
 
 /** Sistem / Açık / Koyu: the app's color scheme. */
 function AppearancePicker() {
@@ -336,6 +352,7 @@ export default function SettingsScreen() {
         </ListGroup>
 
         <ListGroup label="Görünüm ve erişilebilirlik" footer="Odalar ve aramalar her temada koyu kalır.">
+          <LanguagePicker />
           <AppearancePicker />
           <Toggle k="haptics" icon="pulse-outline" title="Dokunuş titreşimi" />
           <Toggle k="reduceMotion" icon="contrast-outline" title="Hareketi azalt" subtitle="Geçişler ve titreşimli efektler sadeleştirilir." />
@@ -397,7 +414,7 @@ export default function SettingsScreen() {
             icon="scale-outline"
             title="Bir karara itiraz et"
             subtitle="Moderasyon, kısıtlama veya transfer kararı"
-            onPress={() => router.push({ pathname: '/destek', params: { kategori: 'Moderasyon kararı' } })}
+            onPress={() => router.push({ pathname: '/destek', params: { kategori: raw('Moderasyon kararı') } })}
           />
         </ListGroup>
 

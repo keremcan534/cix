@@ -210,7 +210,7 @@ describe('Aile Faz 1, canlı istemci', () => {
       assert.match(e.id, /^[a-z]{1,20}$/, 'families.emblem sütununa sığar');
       assert.ok(!rules.FAMILY_EMBLEMS.includes(e.id));
     }
-    const cats = /export const FAMILY_CATEGORIES = \[([^\]]+)\]/
+    const cats = /export const FAMILY_CATEGORIES = raw\(\[([^\]]+)\]/
       .exec(look)![1]
       .split(',')
       .map((x) => x.trim().replace(/^'|'$/g, ''));

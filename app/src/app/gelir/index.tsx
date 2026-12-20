@@ -24,6 +24,7 @@ import { withdrawLimits } from '@/lib/withdraw-form';
 import { offersCashOut } from '@/lib/withdraw-rules';
 import { diamondValueTl, selfExchangeRate } from '@/lib/coins-bank';
 import { activeLocks, lockLabel, lockLength, lockProgress, nextUnlock, timeLeft, type DiamondLock } from '@/lib/diamond-locks';
+import { raw } from '@/lib/i18n';
 import { diamondIncome, giftOfReason, ledgerTime, type LedgerEntry } from '@/lib/ledger-view';
 import { stampLabel } from '@/lib/tr';
 import { useApp, type Earning, type EarningSource } from '@/store';
@@ -133,7 +134,7 @@ export default function IncomeScreen() {
             <Pressable onPress={() => router.push('/davet')} hitSlop={8} style={styles.headIcon} accessibilityLabel="Arkadaşını Getir">
               <Ionicons name="gift" size={18} color={colors.gold} />
             </Pressable>
-            <Pressable onPress={() => router.push({ pathname: '/destek', params: { kategori: 'Kazanç' } })} hitSlop={8} style={styles.headIcon} accessibilityLabel="Müşteri hizmetleri">
+            <Pressable onPress={() => router.push({ pathname: '/destek', params: { kategori: raw('Kazanç') } })} hitSlop={8} style={styles.headIcon} accessibilityLabel="Müşteri hizmetleri">
               <Ionicons name="headset" size={18} color={colors.primaryText} />
             </Pressable>
           </View>
@@ -350,7 +351,7 @@ export function ServerIncomeRow({ e }: { e: LedgerEntry }) {
   return (
     <Card style={styles.row}>
       <View style={{ flex: 1, gap: 4 }}>
-        <Text style={styles.rowTitle} numberOfLines={1}>{gift ? 'Hediye geliri' : e.reason}</Text>
+        <Text style={styles.rowTitle} numberOfLines={1}>{gift ? 'Hediye geliri' : e.shown}</Text>
         <Text style={styles.sender} numberOfLines={1}>{e.counterparty ? userById(e.counterparty).name : 'Similar Club'}</Text>
         <Text style={styles.dim}>{ledgerTime(e.createdAt)}</Text>
       </View>

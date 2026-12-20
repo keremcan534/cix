@@ -5,6 +5,7 @@
 // refused with nothing moved, and the sheet reads the packages again), and shows what the server answered.
 // Only while the server says Şanslı is on (GET /api/config `luckyGifts`, lib/remote-config); off, nothing is read.
 import * as api from '@/lib/api';
+import { raw } from '@/lib/i18n';
 import { applyServerUser, liveMode, once, toLocal, toServer } from '@/lib/live';
 import { addServerRecords, applyServerLucky, clearLucky, getLucky, luckyGift, setLuckyShare, type LuckyGift, type LuckyRecord } from '@/lib/lucky';
 import { luckyShown, parseLuckyPackages, setLuckyIcons, type ServerLuckyPackage } from '@/lib/lucky-art';
@@ -79,8 +80,8 @@ export async function liveLuckySend(giftId: string, toIds: string[], count: numb
   // Two rows, the price and the reward, so the whole price counts as spending (store SERVER_TAKES).
   const won = r.send.payout;
   const what = `${g?.name ?? giftId} ×${count * times * ids.length}`;
-  if (won > 0) applyServerUser({ user: { ...r.user, coins: r.user.coins - won } }, `Hediye gönderildi: ${what}`);
-  applyServerUser(r, won > 0 ? `Kazanılan ödül: ${what}` : `Hediye gönderildi: ${what}`);
+  if (won > 0) applyServerUser({ user: { ...r.user, coins: r.user.coins - won } }, raw(`Hediye gönderildi: ${what}`));
+  applyServerUser(r, won > 0 ? `Kazanılan ödül: ${what}` : raw(`Hediye gönderildi: ${what}`));
   const list = records(r.send, known, Date.now());
   addServerRecords(list);
   return { records: list, replay: r.replay, send: r.send };

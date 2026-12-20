@@ -4,6 +4,7 @@ import type { ArtName } from '@/components/Art';
 import { COSMETICS } from '@/data/catalog';
 import { FAMILIES } from '@/data/economy';
 import { GIFTS, USERS, type Gift, type User } from '@/data/mock';
+import { raw } from '@/lib/i18n';
 import { serverNo } from '@/lib/public-no';
 
 /** Small stable hash of a string id. */
@@ -21,14 +22,14 @@ export const displayId = (id: string) => String(10_100_000 + ((seedOf(id) * 7919
 export const publicIdOf = (u: { publicNo?: string | null } | null | undefined): string | null => serverNo(u?.publicNo);
 
 // --- Personal profile --------------------------------------------------------
-export const ZODIACS = ['Koç', 'Boğa', 'İkizler', 'Yengeç', 'Aslan', 'Başak', 'Terazi', 'Akrep', 'Yay', 'Oğlak', 'Kova', 'Balık'] as const;
-export const JOBS = ['IT', 'Öğrenci', 'Tasarımcı', 'Mühendis', 'Müzisyen', 'Öğretmen', 'Satış', 'Sağlık', 'Serbest'] as const;
-export const LANGUAGES = [['Türkçe'], ['Türkçe', 'English'], ['English', 'Türkçe'], ['Türkçe', 'Deutsch'], ['Türkçe', 'العربية']] as const;
-export const RELATIONSHIP = ['Bekar', 'İlişkisi var', 'Belirtilmemiş'] as const;
-export const EDUCATION = ['Lise', 'Ön lisans', 'Lisans', 'Yüksek lisans'] as const;
+export const ZODIACS = raw(['Koç', 'Boğa', 'İkizler', 'Yengeç', 'Aslan', 'Başak', 'Terazi', 'Akrep', 'Yay', 'Oğlak', 'Kova', 'Balık'] as const);
+export const JOBS = raw(['IT', 'Öğrenci', 'Tasarımcı', 'Mühendis', 'Müzisyen', 'Öğretmen', 'Satış', 'Sağlık', 'Serbest'] as const);
+export const LANGUAGES = raw([['Türkçe'], ['Türkçe', 'English'], ['English', 'Türkçe'], ['Türkçe', 'Deutsch'], ['Türkçe', 'العربية']] as const);
+export const RELATIONSHIP = raw(['Bekar', 'İlişkisi var', 'Belirtilmemiş'] as const);
+export const EDUCATION = raw(['Lise', 'Ön lisans', 'Lisans', 'Yüksek lisans'] as const);
 
 export type Tag = { emoji: string; label: string; art?: ArtName };
-export const PERSONALITY_TAGS: Tag[] = [
+export const PERSONALITY_TAGS: Tag[] = raw([
   { emoji: '🏀', label: 'Basketbol', art: 'etiket-basketbol' },
   { emoji: '🍖', label: 'Mangal', art: 'etiket-mangal' },
   { emoji: '🎸', label: 'Punk', art: 'etiket-punk' },
@@ -41,7 +42,7 @@ export const PERSONALITY_TAGS: Tag[] = [
   { emoji: '😂', label: 'Esprili', art: 'etiket-esprili' },
   { emoji: '🐱', label: 'Kedisever', art: 'etiket-kedisever' },
   { emoji: '💃', label: 'Dans', art: 'etiket-dans' },
-];
+]);
 
 export const SLOGANS = [
   'Bir soruyu yanıtla, seninle aynı frekansta olan biriyle tanış.',

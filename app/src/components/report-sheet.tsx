@@ -7,18 +7,19 @@
 import { useState } from 'react';
 
 import { LineReportSheet, type LineReport } from '@/components/line-report-sheet';
+import { raw } from '@/lib/i18n';
 import { cleanNote, type PersonLine } from '@/lib/line-report';
 import { liveReport, reportsToServer, type ReportType } from '@/lib/live/account';
 import { useApp } from '@/store';
 
 /** Short reasons (the server keeps at most 60 characters). */
-const REASONS: Record<ReportType, string[]> = {
+const REASONS: Record<ReportType, string[]> = raw({
   user: ['Başka uygulama reklamı', 'Sahte profil', 'Taciz veya hakaret', 'Uygunsuz içerik', 'Dolandırıcılık', 'Spam', '18 yaşından küçük olabilir'],
   room: ['Uygunsuz içerik', 'Taciz veya hakaret', 'Nefret söylemi', 'Spam veya reklam', 'Dolandırıcılık'],
   moment: ['Uygunsuz içerik', 'Taciz veya hakaret', 'Nefret söylemi', 'Spam veya reklam', 'Dolandırıcılık', 'Başkasının fotoğrafı'],
   comment: ['Taciz veya hakaret', 'Nefret söylemi', 'Spam veya reklam', 'Uygunsuz içerik'],
   family: ['Uygunsuz ad veya duyuru', 'Taciz veya hakaret', 'Nefret söylemi', 'Spam veya reklam', 'Dolandırıcılık'],
-};
+});
 const TITLES: Record<ReportType, string> = { user: 'Kişiyi şikâyet et', room: 'Odayı şikâyet et', moment: 'Anı şikâyet et', comment: 'Yorumu şikâyet et', family: 'Aileyi şikâyet et' };
 
 /**

@@ -15,12 +15,14 @@ import { FamilyEmblem } from '@/components/family-ui';
 import { Backdrop } from '@/components/fx/surface';
 import { SCENES } from '@/components/fx/scenes';
 import { KeyboardAvoid } from '@/components/keyboard-avoid';
+import { interestWords } from '@/components/person-showcase';
 import { Text, TextInput } from '@/components/text';
 import { Card, GradientButton, Header } from '@/components/ui';
 import { FAMILY_CATEGORIES, FAMILY_COLORS, FAMILY_EMBLEMS, RANK_FAMILY_EMBLEMS } from '@/data/family-look';
 import { KABILE_ROUTES, KABILE_THEMES } from '@/data/kabile';
 import { INTERESTS } from '@/data/mock';
 import { showAlert } from '@/lib/alert';
+import { shown } from '@/lib/i18n';
 import { message } from '@/lib/live';
 import { liveCatalog } from '@/lib/live/catalog-live';
 import * as fam from '@/lib/live/family';
@@ -210,19 +212,19 @@ function SettingsBody({ d, setD, load, categories }: { d: fam.FamilyDetail; setD
               <Text style={styles.label}>Kategori</Text>
               <View style={styles.chips}>
                 {categories.map((c) => (
-                  <Chip key={c} label={c} on={form.category === c} onPress={() => set({ category: form.category === c ? '' : c })} />
+                  <Chip key={c} label={shown(c)} on={form.category === c} onPress={() => set({ category: form.category === c ? '' : c })} />
                 ))}
               </View>
               <Text style={styles.label}>Dil</Text>
               <View style={styles.chips}>
                 {LANGUAGE_OPTIONS.map((l) => (
-                  <Chip key={l} label={l} on={form.language === l} onPress={() => set({ language: l })} />
+                  <Chip key={l} label={shown(l)} on={form.language === l} onPress={() => set({ language: l })} />
                 ))}
               </View>
               <Text style={styles.label}>İlgi alanları (en çok 5)</Text>
               <View style={styles.chips}>
                 {INTERESTS.map((i) => (
-                  <Chip key={i} label={i} on={(form.interests ?? []).includes(i)} onPress={() => toggleInterest(i)} />
+                  <Chip key={i} label={interestWords(i)} on={(form.interests ?? []).includes(i)} onPress={() => toggleInterest(i)} />
                 ))}
               </View>
               <GradientButton title={busy ? 'Kaydediliyor…' : 'Profili kaydet'} onPress={busy ? undefined : () => void save(form, 'Profil kaydedildi')} />

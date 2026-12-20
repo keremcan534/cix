@@ -45,6 +45,7 @@ import { MotionCover } from '@/lib/motion-scope';
 import { useApp } from '@/store';
 import { colors } from '@/theme';
 import { ModalSafeArea } from '@/components/modal-safe-area';
+import { shown as inLang } from '@/lib/i18n';
 
 export type LookScreen = 'decor' | 'cover' | null;
 /** What the room screen, Oda Ayarları and the room card need of Oda Süslemesi and Oda Kapağı. */
@@ -414,7 +415,7 @@ function RoomDecorScreen({ visible, onClose, ctl, now }: { visible: boolean; onC
             <View style={s.tabs} accessibilityRole="tablist">
               {TABS.map((t) => (
                 <Pressable key={t.id} onPress={() => setTab(t.id)} style={[s.tab, tab === t.id && s.tabOn]} accessibilityRole="tab" accessibilityState={{ selected: tab === t.id }}>
-                  <Text style={[s.tabText, tab === t.id && { color: '#fff' }]}>{t.name}</Text>
+                  <Text style={[s.tabText, tab === t.id && { color: '#fff' }]}>{inLang(t.name)}</Text>
                 </Pressable>
               ))}
             </View>

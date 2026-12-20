@@ -29,6 +29,7 @@ import { boosts, levelsOf } from '@/lib/live/levels';
 import { cityDistanceText, distanceOf } from '@/lib/live/distances';
 import type { DiscoverList } from '@/lib/api';
 import { MessagePrefsButton } from '@/components/message-prefs';
+import { LANG, shown } from '@/lib/i18n';
 
 
 const TABS = ['Ana Sayfa', 'Yakındakiler', 'Öne çıkanlar', 'Çevrim içi', 'Yeni kullanıcılar'] as const;
@@ -173,7 +174,7 @@ export default function DiscoverScreen() {
                       accessibilityRole="tab"
                       accessibilityState={{ selected: t === tab }}
                     >
-                      <Text style={[styles.tab, t === tab && styles.tabActive]}>{t}</Text>
+                      <Text style={[styles.tab, t === tab && styles.tabActive]}>{shown(t)}</Text>
                       {t === tab && <View style={styles.underline} />}
                     </Pressable>
                   ))}
@@ -315,16 +316,37 @@ const TILE_PICTURES: Record<string, { src: number; left: number; top: number; wi
   free: { src: require('../../../assets/home/kisayol/jeton-kazan.webp'), left: 0.2316, top: 0.2363, width: 1.4893, height: 1.4893, ratio: 1.019 },
 };
 
+/** The same pictures without their Turkish lettering, for the other languages: the name is written over them. `at`: where it starts, in the body's height. */
+const PLAIN_TILES: Record<string, { src: number; at: number }> = {
+  call: { src: require('../../../assets/home/kisayol/hemen-tanis-yazisiz.webp'), at: 0.4 },
+  party: { src: require('../../../assets/home/kisayol/canli-odalar-yazisiz.webp'), at: 0.44 },
+  tribe: { src: require('../../../assets/home/kisayol/aile-yazisiz.webp'), at: 0.46 },
+  free: { src: require('../../../assets/home/kisayol/jeton-kazan-yazisiz.webp'), at: 0.46 },
+};
+
 /** One of the four glossy tiles: the owners' picture when there is one, else its colour, a gloss, its picture and name. */
 function QuickTile({ id, title, subtitle, emoji, colors: fill, count, onPress }: { id: string; title: string; subtitle?: string; emoji: string; colors: readonly [string, string]; count: number; onPress: () => void }) {
   const styles = useStyles();
   const { width } = useWindowDimensions();
   const w = Math.floor((Math.min(width, 640) - 32 - (count - 1) * 8) / count);
   const pic = TILE_PICTURES[id];
+  const plain = LANG === 'tr' ? undefined : PLAIN_TILES[id];
   if (pic)
     return (
       <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={subtitle ? `${title}, ${subtitle}` : title} style={({ pressed }) => [{ width: w, height: Math.round(w * pic.ratio) }, pressed && { opacity: 0.85, transform: [{ scale: 0.97 }] }]}>
-        <Image source={pic.src} style={{ position: 'absolute', left: -w * pic.left, top: -w * pic.top, width: w * pic.width, height: w * pic.height }} resizeMode="stretch" accessibilityIgnoresInvertColors />
+        <Image source={plain?.src ?? pic.src} style={{ position: 'absolute', left: -w * pic.left, top: -w * pic.top, width: w * pic.width, height: w * pic.height }} resizeMode="stretch" accessibilityIgnoresInvertColors />
+        {plain && (
+          <View style={[styles.tileWords, { top: Math.round(w * pic.ratio * plain.at) }]}>
+            <Text style={[styles.tileName, { fontSize: w * 0.15, lineHeight: w * 0.17 }]} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.7}>
+              {title}
+            </Text>
+            {subtitle && count === 4 && id === 'call' ? (
+              <Text style={[styles.tileName, styles.tileUnder, { fontSize: w * 0.092, lineHeight: w * 0.12 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+                {subtitle}
+              </Text>
+            ) : null}
+          </View>
+        )}
       </Pressable>
     );
   // Only the call tile (one of four) has a subtitle: where it shows, every tile keeps that line, so the art stays level.
@@ -556,6 +578,9 @@ const useStyles = makeStyles(({ glass, colors, lift, dark, edge }) => ({
   // White on the coloured tile; a soft shadow keeps it readable on the light end of each gradient. Two lines tall
   // (at the largest text too) on every tile, so a one-line title leaves its art level with the others'.
   tileTitle: { color: '#fff', fontFamily: fonts.display, fontSize: 13, lineHeight: 16, minHeight: 37, textAlign: 'center', textAlignVertical: 'center', textShadowColor: 'rgba(0,0,0,0.25)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2 },
+  tileWords: { position: 'absolute', left: 4, right: 4, bottom: 5, alignItems: 'center', justifyContent: 'center', gap: 1 },
+  tileName: { color: '#fff', fontWeight: '800', textAlign: 'center' },
+  tileUnder: { fontWeight: '500' },
   tileSub: { color: 'rgba(255,255,255,0.92)', fontSize: 10, textAlign: 'center' },
   tabsBar: {
     flexDirection: 'row',

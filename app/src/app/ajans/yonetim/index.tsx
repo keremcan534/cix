@@ -23,6 +23,7 @@ import {
   type AppStatus,
 } from '@/lib/agency-apps';
 import { resolve } from '@/data/rbac';
+import { shown } from '@/lib/i18n';
 import { useApp } from '@/store';
 import { colors } from '@/theme';
 
@@ -168,7 +169,7 @@ export default function AgencyAdminPanel() {
                     <Stat label="Bağlı yayıncı" value={ag.hosts.length} />
                     <Stat label="Yayıncı tabanı" value={`${fmt(ag.ledger.filter((r) => r.status !== 'Ters kayıt').reduce((x, r) => x + r.base, 0))} 💎`} />
                     <Stat label="Ajans hak edişi" value={`${fmt(n.total)} 💎`} />
-                    <Stat label="Durum" value={ag.status} />
+                    <Stat label="Durum" value={shown(ag.status)} />
                   </View>
                 </View>
               );

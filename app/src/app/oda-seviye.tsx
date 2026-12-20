@@ -18,6 +18,7 @@ import { roomLevelArt, roomLevelRibbon } from '@/components/RoomArt';
 import { SwipeSteps } from '@/lib/swipe-steps';
 import { Text } from '@/components/text';
 import { ROOM_XP_THRESHOLDS } from '@/data/catalog';
+import { shown } from '@/lib/i18n';
 import { goBack } from '@/lib/nav';
 import { roomTableOf } from '@/lib/levels-live-core';
 import { liveSuperCap } from '@/lib/live/catalog-live';
@@ -254,7 +255,7 @@ function LevelCard({ row, table, width, myLevel, xp, selected, onPress }: { row:
   const tag = st.kind === 'here' ? 'Odanın seviyesi' : st.kind === 'open' ? 'Açık' : 'Kilitli';
   const tone = st.kind === 'open' ? LEVEL_TEXT.unlocked : LEVEL_TEXT.primary;
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={`Seviye ${row.level}, ${t.name}, ${tag}, ${st.line}`}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={`Seviye ${row.level}, ${t.name}, ${shown(tag)}, ${st.line}`}>
       <View style={[s.card, { width, borderColor: selected ? t.accent : pal.line }]}>
         <LinearGradient colors={pal.card} start={{ x: 0, y: 0 }} end={{ x: 0.4, y: 1 }} style={[StyleSheet.absoluteFill, { borderRadius: 22 }]} />
         {/* The badge stands on its ribbon, as on the owners' sheet. */}
@@ -265,7 +266,7 @@ function LevelCard({ row, table, width, myLevel, xp, selected, onPress }: { row:
         <View style={{ flex: 1, gap: 5, minWidth: 0 }}>
           <View style={[s.tag, { borderColor: `${tone}66` }]}>
             <Ionicons name={st.kind === 'here' ? 'home' : st.kind === 'open' ? 'checkmark-circle' : 'lock-closed'} size={12} color={tone} />
-            <Text style={s.tagText}>{tag}</Text>
+            <Text style={s.tagText}>{shown(tag)}</Text>
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
             <Text style={s.lvBig}>Seviye {row.level}</Text>

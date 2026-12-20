@@ -19,6 +19,7 @@ import { showAlert } from '@/lib/alert';
 import { liveMode, message } from '@/lib/live';
 import { ApiError, hasDeviceAccount } from '@/lib/api';
 import { appleAvailable } from '@/lib/apple-sign-in';
+import { raw } from '@/lib/i18n';
 import { googleNeedsApple } from '@/lib/sign-in-rules';
 import { forgetEndedSignIn, googleSignInOffered, profileFromServer, signInWithApple, signInWithDevice, signInWithGoogle } from '@/lib/live/account';
 import { deviceAccountText } from '@/lib/verify-code';
@@ -43,7 +44,7 @@ export default function WelcomeScreen() {
   // screen; the logo's load tells it the screen has drawn.
   const { box: landing, onLogo, onTitle, onLogoLoad } = useIntroLanding();
   const demoLogin = () => {
-    updateMe({ name: 'Demo', age: 25, birthDate: '2001-03-14', verified: true, bio: '🎧 Müzik 🎮 Oyun', interests: ['🎧 Müzik', '🎮 Oyun', '💬 Sohbet'] });
+    updateMe({ name: 'Demo', age: 25, birthDate: '2001-03-14', verified: true, bio: raw('🎧 Müzik 🎮 Oyun'), interests: raw(['🎧 Müzik', '🎮 Oyun', '💬 Sohbet']) });
     // Test balance so every paid flow (gifts, store, VIP) can be tried without the payment step.
     // Balance is saved between launches, so only top up to the test amount instead of adding it every login.
     if (coins < DEMO_TEST_COINS) addCoins(DEMO_TEST_COINS - coins, 'Demo test bakiyesi');

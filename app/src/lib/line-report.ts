@@ -2,12 +2,13 @@
 // message is reported by whoever taps that line, with the line itself attached. The server checks the line for ads,
 // may mute the sender and alerts the staff in the panel; the reporter is never told which. Pure (node --test): the
 // reasons and the request bodies both sides agree on live here; lib/live/account and lib/live/messages send them.
+import { raw } from '@/lib/i18n';
 
 /**
  * The quick reasons, one tap each. The server keys its ad check on the first one, so it is spelled exactly as the
  * server's (server/api/report). Short: the server keeps at most 60 characters of a reason.
  */
-export const LINE_REPORT_REASONS = ['Başka uygulama reklamı', 'Spam', 'Taciz veya hakaret', 'Uygunsuz içerik', 'Dolandırıcılık', 'Nefret söylemi'] as const;
+export const LINE_REPORT_REASONS = raw(['Başka uygulama reklamı', 'Spam', 'Taciz veya hakaret', 'Uygunsuz içerik', 'Dolandırıcılık', 'Nefret söylemi'] as const);
 /** The reason that asks the server to check the line for an ad. */
 export const AD_REASON = LINE_REPORT_REASONS[0];
 
@@ -37,7 +38,7 @@ export function lineOf(line: ReportedLine): { text: string; room: string; at?: s
  * the report goes (moderators had nothing to judge a "Dolandırıcılık" by); the other reasons keep it optional. Both
  * spellings of harassment the app's lists use, and a threat should a list name one.
  */
-export const EXPLAIN_REASONS: readonly string[] = ['Dolandırıcılık', 'Taciz veya hakaret', 'Taciz / hakaret', 'Tehdit'];
+export const EXPLAIN_REASONS: readonly string[] = raw(['Dolandırıcılık', 'Taciz veya hakaret', 'Taciz / hakaret', 'Tehdit']);
 /** The shortest explanation a serious reason takes (trimmed). */
 export const EXPLAIN_MIN = 10;
 export const explainRequired = (reason?: string | null) => !!reason && EXPLAIN_REASONS.includes(reason);
