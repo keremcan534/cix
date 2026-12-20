@@ -558,12 +558,15 @@ export function parseServerLook(raw: unknown): { user: string; look: Look } | nu
 
 /**
  * The server's notice that the room closed because its owner and admins were away (server/api/room-autoclose.mjs:
- * `{ type: 'closed', reason: 'no_staff', minutes }`), as the words the ended session shows; null for anything else.
+ * `{ type: 'closed', reason: 'no_staff', minutes }`) or because its agency was closed ('agency_closed': nobody opens it
+ * again), as the words the ended session shows; null for anything else.
  */
 export function parseServerClosed(raw: unknown): { title: string; body: string } | null {
   if (!raw || typeof raw !== 'object') return null;
   const m = raw as Record<string, unknown>;
-  if (m.type !== 'closed' || m.reason !== 'no_staff') return null;
+  if (m.type !== 'closed') return null;
+  if (m.reason === 'agency_closed') return { title: 'Oda kapandı', body: 'Bu odanın ajansı kapandığı için oda kapandı.' };
+  if (m.reason !== 'no_staff') return null;
   const minutes = Number.isInteger(m.minutes) && (m.minutes as number) > 0 && (m.minutes as number) <= 600 ? (m.minutes as number) : null;
   return {
     title: 'Oda kapandı',

@@ -121,6 +121,8 @@ export function LiveAgencyChat() {
       setMsgs((cur) => ac.mergeMessages(cur ?? [], [m]));
     } catch (e) {
       showAlert('Gönderilemedi', message(e));
+      // Its agency may have just been closed: the groups say so.
+      setTries((n) => n + 1);
     } finally {
       setSending(false);
     }
@@ -156,19 +158,21 @@ export function LiveAgencyChat() {
               ))}
             </ScrollView>
           )}
-          <View style={styles.tabs}>
-            {(
-              [
-                ['chat', 'Sohbet'],
-                ['members', members ? `Üyeler · ${members.length}` : 'Üyeler'],
-              ] as const
-            ).map(([k, label]) => (
-              <Pressable key={k} onPress={() => setTab(k)} style={[styles.tab, tab === k && { backgroundColor: colors.primary }]} accessibilityRole="tab" aria-selected={tab === k}>
-                <Text style={[styles.tabText, tab === k && { color: '#fff' }]}>{label}</Text>
-              </Pressable>
-            ))}
-          </View>
-          {tab === 'members' ? (
+          {!group.passive && (
+            <View style={styles.tabs}>
+              {(
+                [
+                  ['chat', 'Sohbet'],
+                  ['members', members ? `Üyeler · ${members.length}` : 'Üyeler'],
+                ] as const
+              ).map(([k, label]) => (
+                <Pressable key={k} onPress={() => setTab(k)} style={[styles.tab, tab === k && { backgroundColor: colors.primary }]} accessibilityRole="tab" aria-selected={tab === k}>
+                  <Text style={[styles.tabText, tab === k && { color: '#fff' }]}>{label}</Text>
+                </Pressable>
+              ))}
+            </View>
+          )}
+          {tab === 'members' && !group.passive ? (
             <FlatList
               data={sorted}
               keyExtractor={(m) => m.id}
@@ -191,15 +195,21 @@ export function LiveAgencyChat() {
                 keyExtractor={(m) => m.id}
                 contentContainerStyle={{ padding: 12, gap: 8, flexGrow: 1 }}
                 onContentSizeChange={() => list.current?.scrollToEnd({ animated: false })}
-                ListEmptyComponent={<Text style={[styles.dim, styles.center]}>{msgs ? 'Henüz mesaj yok. İlk merhabayı sen yaz.' : 'Yükleniyor…'}</Text>}
+                ListEmptyComponent={<Text style={[styles.dim, styles.center]}>{!msgs ? 'Yükleniyor…' : group.passive ? 'Bu sohbette mesaj yok.' : 'Henüz mesaj yok. İlk merhabayı sen yaz.'}</Text>}
                 renderItem={renderMessage}
               />
-              <View style={styles.composer}>
-                <TextInput value={draft} onChangeText={setDraft} placeholder="Ajansına yaz" placeholderTextColor={colors.textDim} style={[styles.input, { flex: 1 }]} maxLength={500} onSubmitEditing={send} returnKeyType="send" />
-                <Pressable onPress={send} disabled={sending} style={[styles.send, { backgroundColor: draft.trim() ? colors.primary : colors.cardAlt }]} accessibilityLabel="Gönder">
-                  <Ionicons name="send" size={18} color="#fff" />
-                </Pressable>
-              </View>
+              {group.passive ? (
+                <View style={styles.composer}>
+                  <Text style={[styles.dim, { flex: 1, textAlign: 'center' }]}>Ajans kapandı. Bu sohbet pasif; yalnızca okunur.</Text>
+                </View>
+              ) : (
+                <View style={styles.composer}>
+                  <TextInput value={draft} onChangeText={setDraft} placeholder="Ajansına yaz" placeholderTextColor={colors.textDim} style={[styles.input, { flex: 1 }]} maxLength={500} onSubmitEditing={send} returnKeyType="send" />
+                  <Pressable onPress={send} disabled={sending} style={[styles.send, { backgroundColor: draft.trim() ? colors.primary : colors.cardAlt }]} accessibilityLabel="Gönder">
+                    <Ionicons name="send" size={18} color="#fff" />
+                  </Pressable>
+                </View>
+              )}
             </KeyboardAvoid>
           )}
         </>

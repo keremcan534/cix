@@ -164,6 +164,7 @@ yöneticileri, sahibi yokken odayı açabilsin.
 - Kenar durumları (kararı bu çalışmada verildi):
   - Sahibin kendisi ya da yönetim kapattıysa (kalıcı kapanış) oda açılmaz.
   - Sahibi askıdaysa ya da hesabını sildiyse oda açılmaz.
+  - Odanın ajansı kapandıysa sahibi de yöneticisi de açamaz ([`AJANS_HIYERARSI.md`](AJANS_HIYERARSI.md) › Ajans kapanınca).
   - O odadan yasaklı ya da oda sahibiyle engelleşmiş yönetici açamaz.
   - İki yönetici aynı anda açarsa oda bir kez açılır, ikisi de içeri girer; kayıt bir kez yazılır.
 - Panel: Canlı ayarlar › Oda kuralları › Oda › **Yönetici kapanan odayı açar** (`room_admin_open`, varsayılan açık).

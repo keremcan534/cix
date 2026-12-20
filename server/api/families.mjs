@@ -345,6 +345,22 @@ export async function closeFamily(c, id, reason, actor = null) {
   return left;
 }
 
+/**
+ * The family `leader` leads closes at once because their agency was closed (owners, 20 Dec 2026), without the hours a
+ * disband waits. Nobody in it waits before joining another family: a wait they still had goes, and so does the wait of
+ * whoever had left this one. { id, name, members } or null when they lead none.
+ */
+export async function closeFamilyOfAgency(c, leader, actor) {
+  const f = (await c.query('SELECT id, name FROM families WHERE leader = $1 AND closed_at IS NULL FOR UPDATE', [leader])).rows[0];
+  if (!f) return null;
+  const id = Number(f.id);
+  const members = await closeFamily(c, id, 'staff', actor);
+  await c.query('DELETE FROM family_cooldowns WHERE user_id = ANY($1::uuid[]) OR family_id = $2', [members, id]);
+  return { id, name: f.name, members };
+}
+export const tellAgencyFamilyClosed = (f) =>
+  notify(f.members, { title: f.name, body: 'Reisinin ajansı kapandığı için aile dağıldı. Beklemeden başka bir aileye katılabilirsin.', data: { type: 'family_closed', family: String(f.id) } });
+
 /** Offers made to or by `uid` in family `id` end (they left or were put out). */
 const endOffersOf = (c, id, uid) =>
   c.query("UPDATE family_transfers SET outcome = 'cancelled', answered_at = now() WHERE family_id = $1 AND outcome IS NULL AND (to_user = $2 OR from_user = $2)", [id, uid]);

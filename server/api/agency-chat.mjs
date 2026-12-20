@@ -2,7 +2,10 @@
 // its owner and its staff (an open assignment in that agency). A sub-agency has its own group: the parent agency's
 // people are not in it, and neither is the centre. Nobody else reads a line or sees who is in the group.
 //
-//   GET  /api/agency/chat/groups        → { groups: [{ id, name, role }] }   (the groups I am in)
+// A closed agency's group is passive (owners, 20 Dec 2026): those who were in it as it closed still read it, nobody
+// writes in it and it shows nobody's presence.
+//
+//   GET  /api/agency/chat/groups        → { groups: [{ id, name, role, passive? }] }   (the groups I am in)
 //   GET  /api/agency/chat?id=&after=    → { messages }                       (oldest first, at most 100)
 //   POST /api/agency/chat { id, text }  → { message }
 //   GET  /api/agency/chat/members?id=   → { members }                        (who is online, in which room, last seen)
@@ -21,17 +24,17 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 const ONLINE_MS = 5 * 60_000;
 const MEMBERS_MAX = 500;
 
-/** My place in each approved agency's group: owner before staff before streamer. */
+/** My place in each approved agency's group, and in each closed one's: owner before staff before streamer. */
 const GROUPS = `
-  SELECT a.id, a.name,
+  SELECT a.id, a.name, a.status = 'closed' AS passive,
          CASE WHEN a.owner_id = $1 THEN 'owner'
               WHEN EXISTS (SELECT 1 FROM staff_assignments s WHERE s.user_id = $1 AND s.agency_id = a.id AND s.revoked_at IS NULL) THEN 'staff'
               ELSE 'streamer' END AS role
     FROM agencies a
-   WHERE a.status = 'approved'
+   WHERE a.status IN ('approved', 'closed')
      AND (a.owner_id = $1
           OR EXISTS (SELECT 1 FROM staff_assignments s WHERE s.user_id = $1 AND s.agency_id = a.id AND s.revoked_at IS NULL)
-          OR EXISTS (SELECT 1 FROM agency_streamers m WHERE m.streamer_id = $1 AND m.agency_id = a.id AND m.ended_at IS NULL))`;
+          OR EXISTS (SELECT 1 FROM agency_streamers m WHERE m.streamer_id = $1 AND m.agency_id = a.id AND (m.ended_at IS NULL OR (a.status = 'closed' AND m.end_reason = 'agency_closed'))))`;
 
 /** The group `id` as I am in it, or 403: the same answer for an agency that isn't there, so nothing is told. */
 async function groupOf(uid, id) {
@@ -68,8 +71,8 @@ export const membersSql = () => `WITH m AS (
 export const agencyChatRoutes = {
   async 'GET /api/agency/chat/groups'(req) {
     const me = await auth(req);
-    const r = await db.query(`${GROUPS} ORDER BY a.name, a.id`, [me.id]);
-    return { groups: r.rows.map((g) => ({ id: g.id, name: g.name, role: g.role })) };
+    const r = await db.query(`${GROUPS} ORDER BY a.status = 'closed', a.name, a.id`, [me.id]);
+    return { groups: r.rows.map((g) => ({ id: g.id, name: g.name, role: g.role, ...(g.passive && { passive: true }) })) };
   },
 
   async 'GET /api/agency/chat'(req, url) {
@@ -89,6 +92,7 @@ export const agencyChatRoutes = {
     const me = await auth(req);
     const b = await readJson(req);
     const g = await groupOf(me.id, b.id);
+    if (g.passive) throw new HttpError(409, 'Ajans kapandı; bu sohbete artık yazılamaz');
     await assertMay(me, 'post');
     const body = await publicText(b.text, 1, 500, 'Mesaj', me, 'agency.chat', 'text');
     // Rütbe Emojileri: only a Rütbe that opens them sends one (rank-emoji.mjs).
@@ -108,6 +112,7 @@ export const agencyChatRoutes = {
   async 'GET /api/agency/chat/members'(req, url) {
     const me = await auth(req);
     const g = await groupOf(me.id, url.searchParams.get('id'));
+    if (g.passive) return { members: [] };
     const r = await db.query(membersSql(), [g.id]);
     const shows = await privacyMap(db, r.rows.map((x) => x.id));
     // "Son görülme bilgimi göster" off hides mine and, in turn, everyone's from me (privacy.mjs presenceOf).

@@ -21,6 +21,7 @@ import { Text, TextInput } from '@/components/text';
 import { Button, Header } from '@/components/ui';
 import { demoMe } from '@/data/agency-net-demo';
 import { LEVEL_TEXT, PARTY_TEXT, STATUS_TEXT, TRANSFER_STATUS, TRANSFER_TEXT, VIEWER_TEXT, agencyNet, errorText, fmtDate, fmtDateTime, runAction, unavailable, useNet, type Leave, type LeaveState, type Me, type Transfer } from '@/lib/agency-net';
+import * as agencyChat from '@/lib/live/agency-chat';
 import { checkNote, feeText, shortBy } from '@/lib/agency-leave-view';
 import { showAlert } from '@/lib/alert';
 import { updateProfile } from '@/lib/api';
@@ -173,9 +174,34 @@ function HubBody({ d, demo, reload, askFor }: { d: Me; demo: boolean; reload: ()
         </ListGroup>
       )}
 
+      {!demo && <PassiveChats />}
+
       {/* Joining only (the agency application is the banner's own screen); not for agency staff and owners. */}
       {!d.membership && !d.agencies.length && <StreamerJoin d={d} demo={demo} reload={reload} askFor={askFor} />}
     </View>
+  );
+}
+
+/** The chats of agencies that were closed while I was in them (owners, 20 Dec 2026): still read, no longer written in. */
+function PassiveChats() {
+  const [list, setList] = useState<agencyChat.AgencyGroup[]>([]);
+  useEffect(() => {
+    let on = true;
+    agencyChat.groups().then(
+      (g) => on && setList(g.filter((x) => x.passive)),
+      () => undefined,
+    );
+    return () => {
+      on = false;
+    };
+  }, []);
+  if (!list.length) return null;
+  return (
+    <Section title="Kapanan ajansım">
+      {list.map((g) => (
+        <Button key={g.id} title={`${g.name} · Sohbet (pasif)`} icon="chatbubbles" variant="tonal" onPress={() => openChat(g.id)} />
+      ))}
+    </Section>
   );
 }
 
