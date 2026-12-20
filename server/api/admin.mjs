@@ -43,7 +43,7 @@ async function owner(req) {
   return u;
 }
 
-const TEST_ACCOUNT = `u.role = 'user' AND u.deleted_at IS NULL AND u.name IN ('Test A', 'Test B')
+export const TEST_ACCOUNT = `u.role = 'user' AND u.deleted_at IS NULL AND u.name IN ('Test A', 'Test B')
   AND NOT EXISTS (SELECT 1 FROM auth_identities i WHERE i.user_id = u.id)`;
 const PAGE = 50;
 /** A users row's family wait (wait_* columns), the parts still running, or null (GET /api/admin/users). */
