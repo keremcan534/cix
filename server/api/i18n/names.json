@@ -2718,5 +2718,13 @@
  "bune": {
   "en": "bune",
   "az": "bune"
+ },
+ "Şiir": {
+  "en": "Poetry",
+  "az": "Şeir"
+ },
+ "Şarkı": {
+  "en": "Song",
+  "az": "Mahnı"
  }
 }

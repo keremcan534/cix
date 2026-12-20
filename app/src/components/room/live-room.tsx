@@ -44,6 +44,7 @@ import {
   type Question,
   type RoomEvent,
 } from '@/components/room/community';
+import { eventDressId } from '@/data/event-dress';
 import { EventRoomBanner, EventThemeLayer, RoomEventsSheet, type RoomEvents } from '@/components/events/room-events';
 import { RoomMenuSheet, type MenuSection } from '@/components/room/menu';
 import { TableStrip, useTableOfRoom } from '@/components/tables/room-table';
@@ -877,6 +878,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   // A server room's events are Etkinlik Merkezi's (centreEvents); the old activities stay for the demo rooms.
   const shownEvents: RoomEvent[] = real ? [] : events;
   // In the room while its event runs: I count as come (the server checks I am in the voice room).
+  // While it runs, its theme dresses the mics and the chat in this room only (data/event-dress): nothing is saved.
+  const eventDress = real ? eventDressId(centreEvents?.running?.theme) : undefined;
   const runningEventId = real && full ? (centreEvents?.running?.id ?? null) : null;
   useEffect(() => {
     if (runningEventId !== null) api.eventHere(runningEventId).catch(() => {});
@@ -3310,7 +3313,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       <ChatLine
         {...linePeople(item)}
         msg={item}
-        bubbleId={bubbleOf(item.userId)}
+        bubbleId={item.userId && eventDress ? eventDress : bubbleOf(item.userId)}
         bond={item.userId && !item.system && !item.bot ? bubbleBondOf(roomBonds, item.userId) : null}
         onRetry={retrySend}
         mentionsMe={!!item.userId && item.userId !== 'me' && mentions(item.text, myName)}
@@ -3324,7 +3327,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       />
       );
     },
-    [bubbleOf, retrySend, roomBonds, myName, roomNames, former, openPerson, rankLookFor, translations, canTranslate, translate, onLine],
+    [bubbleOf, eventDress, retrySend, roomBonds, myName, roomNames, former, openPerson, rankLookFor, translations, canTranslate, translate, onLine],
   );
   // While typing: the names as the looks have them now (looksVersion), so a look that arrives redraws these lines too;
   // a tap on someone's line still opens their person card (and from it, their profile).
@@ -4227,13 +4230,13 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         userId={uid}
         rank={uid ? rankLookFor(uid) : null}
         gender={uid === 'me' ? (app.me.showGender === false ? null : (app.me.gender ?? null)) : uid ? lookFor(uid)?.gender : undefined}
-        wave={uid === 'me' ? (equipped.wave ?? micWave(app.micFx ?? myRankMicFx) ?? myRankWave) : uid ? (lookFor(uid)?.wave ?? micWave(lookFor(uid)?.micfx)) : undefined}
+        wave={uid && eventDress ? eventDress : uid === 'me' ? (equipped.wave ?? micWave(app.micFx ?? myRankMicFx) ?? myRankWave) : uid ? (lookFor(uid)?.wave ?? micWave(lookFor(uid)?.micfx)) : undefined}
         host={host}
         // Someone else on the crowned mic: no crown or gold frame on them (components/room/parts Seat).
         crown={host && (!uid || uid === hostId)}
         vipLevel={uid === 'me' ? vipLevel : (uid ? (lookFor(uid)?.vipLevel ?? 0) : 0)}
         {...vipShown(uid === 'me' ? settings : uid ? lookFor(uid) : undefined)}
-        frameId={uid === 'me' ? myFrame : uid ? (lookFor(uid)?.frame ?? undefined) : undefined}
+        frameId={uid && eventDress ? eventDress : uid === 'me' ? myFrame : uid ? (lookFor(uid)?.frame ?? undefined) : undefined}
         talkers={talkers}
         muted={uid === 'me' ? !sending : !!uid && peersMicOff.has(uid)}
         modMuted={!!uid && mutedUsers.has(uid)}
@@ -4285,21 +4288,21 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       <>
         {bossOn && (
           <View style={[styles.topRow, { marginTop: 6 }]}>
-            <BossSeat userId={bossId} talkers={talkers} onPress={onBossPress} reactions={bossReactions} still={settings.reduceMotion} anchor={bossAnchor} />
+            <BossSeat userId={bossId} talkers={talkers} onPress={onBossPress} dress={eventDress} reactions={bossReactions} still={settings.reduceMotion} anchor={bossAnchor} />
           </View>
         )}
         <TeamArena pk={teamPk} seats={allSeats} boss={bossId} width={win.width} canManage={canManage && !offline} renderSeat={(i, slot) => renderSeat(i, { slot })} />
       </>
     ) : strip || !f ? (
       <View style={styles.micStrip}>
-        {bossOn && <BossSeat userId={bossId} talkers={talkers} onPress={onBossPress} mini={stripSlot} reactions={bossReactions} still={settings.reduceMotion} anchor={bossAnchor} />}
+        {bossOn && <BossSeat userId={bossId} talkers={talkers} onPress={onBossPress} dress={eventDress} mini={stripSlot} reactions={bossReactions} still={settings.reduceMotion} anchor={bossAnchor} />}
         {allSeats.map((_, i) => renderSeat(i, { host: i === 0 && hostSeat, grid: stripSlot, mini: true }))}
       </View>
     ) : layout ? (
       <>
         {bossOn && (
           <View style={[styles.topRow, { marginTop: 6 }]}>
-            <BossSeat userId={bossId} talkers={talkers} onPress={onBossPress} reactions={bossReactions} still={settings.reduceMotion} anchor={bossAnchor} pkPoints={pkPointsOf(bossId)} />
+            <BossSeat userId={bossId} talkers={talkers} onPress={onBossPress} dress={eventDress} reactions={bossReactions} still={settings.reduceMotion} anchor={bossAnchor} pkPoints={pkPointsOf(bossId)} />
           </View>
         )}
         <StageLayout
@@ -4319,7 +4322,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         {/* The Patron seat has the row above the mics to itself, in the middle. */}
         {bossOn && (
           <View style={styles.topRow}>
-            <BossSeat userId={bossId} talkers={talkers} onPress={onBossPress} reactions={bossReactions} still={settings.reduceMotion} anchor={bossAnchor} pkPoints={pkPointsOf(bossId)} />
+            <BossSeat userId={bossId} talkers={talkers} onPress={onBossPress} dress={eventDress} reactions={bossReactions} still={settings.reduceMotion} anchor={bossAnchor} pkPoints={pkPointsOf(bossId)} />
           </View>
         )}
         {/* Every mic, the host's first, `f.cols` to a row (equal widths, no gap): full rows, the same seats for every

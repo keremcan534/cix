@@ -7,7 +7,7 @@
 // Pure functions only (no React, no storage).
 import type Ionicons from '@expo/vector-icons/Ionicons';
 
-import type { EventItem, EventReport, EventTheme, ReminderKind } from '@/lib/api';
+import type { EventItem, EventMeta, EventReport, EventTheme, ReminderKind } from '@/lib/api';
 
 type Glyph = keyof typeof Ionicons.glyphMap;
 
@@ -16,26 +16,35 @@ export const THEMES: EventTheme[] = [
   { id: 'sade', name: 'Sade', minLevel: 1 },
   { id: 'ilk-selam', name: 'İlk Selam', minLevel: 1 },
   { id: 'pasta', name: 'Pasta ve Mum', minLevel: 1 },
+  { id: 'siir', name: 'Şiir Gecesi', minLevel: 1 },
   { id: 'sahne', name: 'Sahne Işığı', minLevel: 2 },
   { id: 'yildiz', name: 'Yıldız Gecesi', minLevel: 2 },
+  { id: 'sarki', name: 'Şarkı Gecesi', minLevel: 2 },
   { id: 'kupa', name: 'Kupa Gecesi', minLevel: 3 },
   { id: 'iki-kalp', name: 'İki Kalp', minLevel: 3 },
+  { id: 'pk', name: 'PK Arenası', minLevel: 3 },
   { id: 'ocak', name: 'Ocak Başı', minLevel: 4 },
   { id: 'altin-gala', name: 'Altın Gala', minLevel: 5 },
 ];
 
-/** A theme's look: its two colours (cover, banner, the room's tint), its sign, and the room's light effect. */
+/**
+ * A theme's look: its two colours (cover, banner, the room's tint), its sign, the room's light effect, and what it is
+ * for (`blurb`: under its name in the form, the preview and the guide).
+ */
 export type ThemeLook = { colors: [string, string]; icon: Glyph; fx: 'none' | 'confetti' | 'hearts' | 'notes' | 'stars'; blurb: string };
 export const THEME_LOOK: Record<string, ThemeLook> = {
-  sade: { colors: ['#5B6CFF', '#8E5BFF'], icon: 'sparkles', fx: 'none', blurb: 'Odanın kendi görünümü, etkinlik başlığıyla.' },
-  'ilk-selam': { colors: ['#0EA5A4', '#3B82F6'], icon: 'hand-left', fx: 'none', blurb: 'Tanışma geceleri için ferah, sakin bir görünüm.' },
-  pasta: { colors: ['#EC4899', '#F59E0B'], icon: 'gift', fx: 'confetti', blurb: 'Doğum günü ve kutlamalar: renkli konfeti.' },
-  sahne: { colors: ['#7C3AED', '#DB2777'], icon: 'musical-notes', fx: 'notes', blurb: 'Müzik geceleri: sahne ışığı ve notalar.' },
-  yildiz: { colors: ['#1E3A8A', '#9333EA'], icon: 'star', fx: 'stars', blurb: 'Eğlence geceleri: yıldızlı bir gökyüzü.' },
-  kupa: { colors: ['#B45309', '#F59E0B'], icon: 'trophy', fx: 'none', blurb: 'Yarışmalar: kupa ve sıralama havası.' },
-  'iki-kalp': { colors: ['#E11D48', '#F472B6'], icon: 'heart', fx: 'hearts', blurb: 'Çiftler etkinlikleri: süzülen kalpler.' },
-  ocak: { colors: ['#C2410C', '#EAB308'], icon: 'flame', fx: 'none', blurb: 'Aile buluşmaları: sıcak, ocak başı renkleri.' },
-  'altin-gala': { colors: ['#92400E', '#FBBF24'], icon: 'diamond', fx: 'stars', blurb: 'Özel geceler: altın ışıltı.' },
+  sade: { colors: ['#5B6CFF', '#8E5BFF'], icon: 'sparkles', fx: 'none', blurb: 'Odanın kendi görünümü, yalnız etkinlik başlığı çıkar' },
+  'ilk-selam': { colors: ['#0EA5A4', '#3B82F6'], icon: 'hand-left', fx: 'none', blurb: 'Tanışma geceleri için' },
+  pasta: { colors: ['#EC4899', '#F59E0B'], icon: 'gift', fx: 'confetti', blurb: 'Doğum günü ve kutlama için' },
+  siir: { colors: ['#065F46', '#B45309'], icon: 'book', fx: 'none', blurb: 'Şiir okuma geceleri için' },
+  sahne: { colors: ['#7C3AED', '#DB2777'], icon: 'musical-notes', fx: 'notes', blurb: 'Canlı müzik ve konser için' },
+  yildiz: { colors: ['#1E3A8A', '#9333EA'], icon: 'star', fx: 'stars', blurb: 'Eğlence ve sohbet için' },
+  sarki: { colors: ['#1D4ED8', '#FB7185'], icon: 'mic', fx: 'notes', blurb: 'Şarkı söyleme geceleri için' },
+  kupa: { colors: ['#B45309', '#F59E0B'], icon: 'trophy', fx: 'none', blurb: 'Yarışma ve turnuva için' },
+  'iki-kalp': { colors: ['#E11D48', '#F472B6'], icon: 'heart', fx: 'hearts', blurb: 'Çiftlere özel geceler için' },
+  pk: { colors: ['#1D4ED8', '#DC2626'], icon: 'flash', fx: 'none', blurb: 'İki tarafın yarıştığı PK geceleri için' },
+  ocak: { colors: ['#C2410C', '#EAB308'], icon: 'flame', fx: 'none', blurb: 'Aile buluşmaları için' },
+  'altin-gala': { colors: ['#92400E', '#FBBF24'], icon: 'diamond', fx: 'stars', blurb: 'Büyük, özel geceler için' },
 };
 export const lookOf = (theme: string): ThemeLook => THEME_LOOK[theme] ?? THEME_LOOK.sade;
 
@@ -218,4 +227,17 @@ export function demoEvents(rooms: { id: string; title: string; hostId: string; c
       mine: null,
     };
   });
+}
+
+/** The numbers the guide says (components/events/event-guide): the server's, an older one's gaps filled with the defaults. */
+export function guideRules(r: Partial<EventMeta['rules']> | null | undefined) {
+  return {
+    lead: r?.minLeadMinutes ?? 30,
+    max: r?.maxMinutes ?? 180,
+    grace: r?.graceMinutes ?? 15,
+    early: r?.earlyMinutes ?? 10,
+    strikes: r?.strikeLimit ?? 3,
+    blockDays: r?.blockDays ?? 14,
+    reminders: r?.reminders ?? REMINDER_KINDS,
+  };
 }

@@ -59,6 +59,7 @@ import {
   stateOf,
   themeOf,
   windowOf,
+  EARLY_START_MINUTES,
 } from './event-rules.mjs';
 import { HttpError, UUID, auth, clientIp, db, env, int, limit, publicText, readJson, text, tx } from './core.mjs';
 // economy.mjs reaches this file through live.mjs; what it gives here is used only inside handlers and the sweep.
@@ -739,7 +740,7 @@ export const eventRoutes = {
     return {
       categories: cats.rows,
       themes: THEMES,
-      rules: { minRoomLevel: r.minLevel, minLeadMinutes: r.minLead, maxMinutes: r.maxMinutes, maxCapacity: r.maxCapacity, graceMinutes: r.grace },
+      rules: { minRoomLevel: r.minLevel, minLeadMinutes: r.minLead, maxMinutes: r.maxMinutes, maxCapacity: r.maxCapacity, graceMinutes: r.grace, earlyMinutes: EARLY_START_MINUTES, strikeLimit: r.strikeLimit, blockDays: r.blockDays, reminders: r.reminders },
       rooms: rooms.rows.map((x) => ({ id: x.id, title: x.title, level: roomLevel(x.room_xp ?? 0) })),
       blockedUntil: iso(until),
     };

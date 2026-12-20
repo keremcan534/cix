@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Animated, Easing, View, type ImageSourcePropType, type ViewStyle } from 'react-native';
 
+import { eventFrameOf } from '@/components/events/event-dress-art';
 import { cosmeticById } from '@/data/catalog';
 import { FRAME_ART_SIZES, type FrameArtSize } from '@/data/frame-art';
 import { ART_BREATHE, artFit, seatArt, seatPhotoDisc, type SeatRoom } from '@/lib/seat-cell';
@@ -136,6 +137,9 @@ const remote = new Map<string, Art>();
 export const frameArtOf = (id?: string): Art | undefined => {
   if (!id) return undefined;
   if (ART[id]) return ART[id];
+  // The room's running event dresses everyone on a mic in its theme's frame (data/event-dress).
+  const event = eventFrameOf(id);
+  if (event) return event;
   const r = cosmeticById(id)?.remote?.art;
   if (!r) return undefined;
   const at = r.at ?? { x: 0.5, y: 0.5 };
