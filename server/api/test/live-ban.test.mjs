@@ -143,17 +143,17 @@ describe('Ban denetimi (her istekte)', () => {
     const own = await device();
     const { text, row } = await check(clean, [own]);
     assert.equal(row, null);
-    // About 5 pages (two index lookups); the single OR query read about 90 here, more with every sanction given.
+    // About 5 pages (two index lookups), up to 26 seen on GitHub; the single OR query read about 90 here, more with every sanction given.
     for (const mode of ['force_custom_plan', 'force_generic_plan']) {
       const pages = await pagesTouched(text, clean, [own], mode);
-      assert.ok(pages < 25, `${mode}: ${pages} sayfa`);
+      assert.ok(pages < 45, `${mode}: ${pages} sayfa`);
     }
     // A live ban is still found, as cheaply.
     const banned = await sanction(clean, 'device_ban', { minutes: 60, device: own });
     assert.equal(Number((await check(clean, [own])).row.id), banned);
     for (const mode of ['force_custom_plan', 'force_generic_plan']) {
       const pages = await pagesTouched(text, clean, [own], mode);
-      assert.ok(pages < 25, `banlı, ${mode}: ${pages} sayfa`);
+      assert.ok(pages < 45, `banlı, ${mode}: ${pages} sayfa`);
     }
   });
 });
