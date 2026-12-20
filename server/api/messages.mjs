@@ -552,7 +552,7 @@ export const messageRoutes = {
       )
       .catch((e) => console.error('message push', e.message));
     // An invitation to another app: staff get a warning (ad-reports.mjs); never fails the message.
-    if (typed) adInviteAlert(me, body).catch((e) => console.error('ad invite', e.message));
+    if (typed) adInviteAlert(me, body, to).catch((e) => console.error('ad invite', e.message));
     // Talking back and forth raises a bond; never fails the message.
     bondTalk(me.id, to, Number(row.id)).catch((e) => console.error('bond talk', e.message));
     // Partners writing to each other count for their İlişki Deneyimi (relationship-xp.mjs); never fails the message.

@@ -181,4 +181,6 @@ Sunucu (`server/api/ad-reports.mjs`) şikâyet edilen satırı denetler. Satır,
 - **Susturma:** Yazılı susturmadır, özel mesajları da kapsar, sebebi `advertising`. Süre, reklam kuralının otomatik bir susturma kademesi varsa o kademenin süresidir, yoksa `AD_MUTE_MINUTES` (varsayılan 60). Şikâyet edilen satırlar susturmanın kanıtı olur; kişi itiraz edebilir.
 - **İstisnalar:** Yetkililer susturulmaz. Zaten yazamayan biri ikinci kez susturulmaz. İki durumda da uyarı yine düşer.
 
+Uyarının **Kime** bilgisi (`recipient`, migration 305): özel mesajda mesajın yazıldığı kişi (ad ve ID), oda satırında boştur (oda `room` alanındadır). Sütundan önceki uyarılarda kişi mesaj kaydından bulunur; mesaj artık yoksa boş kalır ve panel "Bilinmiyor" yazar.
+
 Panel (Yaptırımlar › Reklam uyarıları, `GET /api/admin/ad-alerts`), her sayfanın üstünde kırmızı bir REKLAM şeridi gösterir. Sekme başlığı uyarı sayısıyla başlar ve menüdeki Yaptırımlar da bu sayıyı taşır. Her yönetici "Gördüm" diyene kadar bunlar kalır. Şikâyetler kuyruğu da şikâyet edilen satırı ve reklam bulgusunu gösterir.

@@ -42,13 +42,15 @@ const ALERT_SELECT = `
   SELECT a.id, a.report_id, a.reporter, a.place, a.hit_source, a.hit, a.sanction_id, a.created_at, a.sender,
          coalesce(l.body, m.body, a.body) AS body, coalesce(l.said_at, m.sent_at) AS said_at,
          su.name AS sender_name, su.public_no AS sender_no, su.deleted_at IS NOT NULL AS sender_deleted,
-         ru.public_no AS reporter_no, rm.title AS room_title, ro.public_no AS room_owner_no,
+         ru.public_no AS reporter_no, a.recipient, tu.name AS recipient_name, tu.public_no AS recipient_no, tu.deleted_at IS NOT NULL AS recipient_deleted,
+         rm.title AS room_title, ro.public_no AS room_owner_no,
          s.sanction_type, s.status AS sanction_status, s.expires_at AS sanction_until, s.revoked_at AS sanction_lifted
     FROM ad_alerts a
     LEFT JOIN report_lines l ON l.report_id = a.report_id
     LEFT JOIN report_messages m ON m.report_id = a.report_id
     JOIN users su ON su.id = a.sender
     LEFT JOIN users ru ON ru.id = a.reporter
+    LEFT JOIN users tu ON tu.id = a.recipient
     LEFT JOIN rooms rm ON rm.id = a.room_id
     LEFT JOIN users ro ON ro.id = rm.owner
     LEFT JOIN user_sanctions s ON s.id = a.sanction_id`;
@@ -75,10 +77,11 @@ export async function adReport({ reportId, reporter, sender, place, roomId = nul
   const alert = Number(
     (
       await db.query(
-        `INSERT INTO ad_alerts (report_id, sender, reporter, place, room_id, hit_source, hit) VALUES ($1,$2,$3,$4,$5,$6,$7)
-         ON CONFLICT (report_id) DO UPDATE SET place = EXCLUDED.place, room_id = EXCLUDED.room_id, hit_source = EXCLUDED.hit_source, hit = EXCLUDED.hit, created_at = now()
+        `INSERT INTO ad_alerts (report_id, sender, reporter, place, room_id, hit_source, hit, recipient) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+         ON CONFLICT (report_id) DO UPDATE SET place = EXCLUDED.place, room_id = EXCLUDED.room_id, hit_source = EXCLUDED.hit_source, hit = EXCLUDED.hit, recipient = EXCLUDED.recipient, created_at = now()
          RETURNING id`,
-        [reportId, sender, reporter, place, roomId, hit.source, hit.hit],
+        // Only the one a direct message was sent to can report it (social.mjs): the reporter is whom it was written to.
+        [reportId, sender, reporter, place, roomId, hit.source, hit.hit, place === 'dm' ? reporter : null],
       )
     ).rows[0].id,
   );
@@ -128,17 +131,17 @@ export async function adReport({ reportId, reporter, sender, place, roomId = nul
 
 /**
  * A direct message that invites the other person to another app (ad-check.mjs adInvite; owners, 19 Dec 2026): the
- * message is sent and nobody is muted, staff get a warning with the line and decide. One per sender a day, none for
- * staff and Coins Bank accounts. Never throws at the message: the caller catches.
+ * message is sent and nobody is muted, staff get a warning with the line and whom (`to`) it was written to, and
+ * decide. One per sender a day, none for staff and Coins Bank accounts. Never throws at the message: the caller catches.
  */
-export async function adInviteAlert(sender, body) {
+export async function adInviteAlert(sender, body, to) {
   if (sender.role === 'moderator' || sender.role === 'admin' || sender.role === 'coins_bank' || !adInvite(body)) return null;
   const r = await db.query(
-    `INSERT INTO ad_alerts (sender, place, hit_source, hit, body)
-     VALUES ($1, 'dm', 'invite', 'invite', $2)
+    `INSERT INTO ad_alerts (sender, place, hit_source, hit, body, recipient)
+     VALUES ($1, 'dm', 'invite', 'invite', $2, $3)
      ON CONFLICT (sender, ((created_at AT TIME ZONE 'Europe/Istanbul')::date)) WHERE hit_source = 'invite' DO NOTHING
      RETURNING id`,
-    [sender.id, body.slice(0, 500)],
+    [sender.id, body.slice(0, 500), to],
   );
   return r.rows[0] ? Number(r.rows[0].id) : null;
 }
@@ -153,6 +156,8 @@ function alertView(x, waitingFor) {
     text: x.body,
     hit: { source: x.hit_source, word: x.hit, label: hitText(x.hit_source, x.hit) },
     sender: { name: x.sender_name, publicNo: x.sender_no, deleted: x.sender_deleted },
+    // Whom a direct message was written to (migration 305); null for a room line or when it can no longer be told.
+    recipient: x.recipient ? { name: x.recipient_name, publicNo: x.recipient_no, deleted: x.recipient_deleted } : null,
     reporterNo: x.reporter_no,
     room: x.place === 'room' ? { title: x.room_title ?? null, ownerNo: x.room_owner_no ?? null } : null,
     sanction: x.sanction_id ? { id: Number(x.sanction_id), type: x.sanction_type, status: x.sanction_status, until: x.sanction_until, lifted: x.sanction_lifted } : null,
