@@ -325,6 +325,8 @@ describe('Dans Pisti: oda', () => {
     const r = await Promise.all(people.flatMap((p) => Array.from({ length: 3 }, () => send(p, owner, room, 'g5')))); // 500 each
     assert.ok(r.every(([st]) => st === 200), r.map(([st, j]) => `${st} ${j.error ?? ''}`).join());
     assert.equal((await rowOf(room)).coins, 36 * 500);
+    // A gift's answer doesn't wait for its packet: all of them first.
+    assert.ok(await until(() => giftPackets(room).length >= 36), 'hediye paketleri');
     assert.deepEqual(giftPackets(room).filter((p) => p.dance?.up).map((p) => p.dance.level).sort(), [2, 3], 'her seviye bir kez duyurulur');
 
     // Its time is up in a moment: the room is told without anyone doing anything.

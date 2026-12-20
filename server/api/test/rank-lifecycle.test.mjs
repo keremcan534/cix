@@ -35,12 +35,14 @@ async function settle(u, n) {
  * (a term is never changed, only revoked: entitlements_guard).
  */
 async function endIn(u, interval, tier) {
-  await q("UPDATE entitlements SET revoked_at = now(), revoked_why = 'destek' WHERE user_id = $1 AND kind = 'noble' AND tier = $2 AND revoked_at IS NULL", [u.user.id, tier]);
+  // The new term first: the sweep runs all the time, and must not see the person between the two without it.
+  const ref = `admin:${rnd(8)}`;
   await q(
     `INSERT INTO entitlements (user_id, sku, kind, tier, price, starts_at, ends_at, source, ref)
      VALUES ($1, $3, 'noble', $2, 0, now() - interval '40 days', now() + interval '${interval}', 'admin', $4)`,
-    [u.user.id, tier, `noble-${tier}`, `admin:${rnd(8)}`],
+    [u.user.id, tier, `noble-${tier}`, ref],
   );
+  await q("UPDATE entitlements SET revoked_at = now(), revoked_why = 'destek' WHERE user_id = $1 AND kind = 'noble' AND tier = $2 AND revoked_at IS NULL AND ref <> $3", [u.user.id, tier, ref]);
 }
 
 describe('Rütbe süresi bildirimleri', () => {

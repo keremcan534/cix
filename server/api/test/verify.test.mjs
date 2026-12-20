@@ -21,7 +21,7 @@ const FACE = '22222222-2222-4222-8222-222222222222';
 
 // --- The stand-in Didit: sessions made, decisions set by the test, deletions seen ----------------------------
 const didit = { sessions: new Map(), decisions: new Map(), deleted: [], created: [], down: false, keys: [], gender: 'female', estimates: [] };
-const DIDIT_PORT = 33000 + (process.pid % 900);
+const DIDIT_PORT = 30000 + (process.pid % 900);
 const provider = http.createServer(async (req, res) => {
   const chunks = [];
   for await (const ch of req) chunks.push(ch);
@@ -62,7 +62,7 @@ after(() => provider.close());
 
 // --- The stand-in bucket (profile photos) ------------------------------------------------------------------
 const stored = new Map();
-const S3_PORT = 34000 + (process.pid % 900);
+const S3_PORT = 15000 + (process.pid % 900);
 const bucket = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
   if (!u.searchParams.get('X-Amz-Signature')) return res.writeHead(403).end();

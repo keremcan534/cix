@@ -14,7 +14,7 @@ import { rnd, startApi } from './harness.mjs';
 const CDN = 'https://cdn.example.com';
 /** The bucket: key → { body, type, size? }. Signed requests only. */
 const stored = new Map();
-const S3_PORT = 32000 + (process.pid % 900);
+const S3_PORT = 13000 + (process.pid % 900);
 const bucket = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
   if (!u.searchParams.get('X-Amz-Signature')) return res.writeHead(403).end();

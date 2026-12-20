@@ -15,7 +15,7 @@ const VOICE_TEXT = '🎤 Sesli mesaj';
 const OLD_APP_VOICE_TEXT = '🎤 Sesli mesaj — dinlemek için uygulamayı güncelle';
 /** The bucket: key → { body, type }. Signed requests only. */
 const stored = new Map();
-const S3_PORT = 32000 + (process.pid % 900);
+const S3_PORT = 14000 + (process.pid % 900);
 const bucket = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
   if (!u.searchParams.get('X-Amz-Signature')) return res.writeHead(403).end();
