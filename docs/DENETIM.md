@@ -650,7 +650,7 @@ var: bir iki kişi bile oranı oynatır. Sorun eski telefonlar değil; çökenle
   deneme uygulamayı kapatır. Bu sürümün kodunda da aynı hata var. **Yapılan:** `MicStartGuard` işareti geri alır
   (sanal telefonda, sürüm derlemesinde denendi: korumasız ikinci deneme hata fırlatıyor, korumayla fırlatmıyor). Bu
   kişinin çöküşünün bundan olduğu kesin değil, muhtemel.
-- **Ayrı iş (yapılmadı): adla aranan üç mikrofon özelliği yayında çalışmıyor.** Ham mikrofonda telefonun gürültü
+- **Ayrı iş (#527 ile yapıldı): adla aranan üç mikrofon özelliği yayında çalışmıyordu.** Ham mikrofonda telefonun gürültü
   temizlemesini kapatma, DJ'de mikser girişi seçme, başka uygulama kayıt yaparken mikrofonu bırakma:
   `WebRTCModuleOptions.audioDeviceModule` alanının adı yayın derlemesinde değişiyor, arama sessizce boş dönüyor (14 Aralık
   APK'sının içinden doğrulandı). Çökmeyle ilgisi yok; ilk kez gerçekten çalışacakları için ayrıca denenmeli.
