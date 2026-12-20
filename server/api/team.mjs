@@ -1,6 +1,6 @@
 // Similar Ekibi (Mesajlar › Similar Ekibi) and the Odalar banners. The management writes notices: events, updates,
-// rewards, rules and announcements, for everyone or for one person (a personal one also goes out as a push). A
-// notice for everyone may run as an Odalar banner for 1–30 days. The Odalar banners also carry the top 3 agencies,
+// rewards, rules and announcements, for everyone, for the owners of approved agencies (audience 'agency_owners') or for
+// one person (the last two also go out as a push). A notice for everyone may run as an Odalar banner for 1–30 days. The Odalar banners also carry the top 3 agencies,
 // receivers and senders of the day, week and month (gifts.mjs topBoard), read again at most once a minute.
 //
 //   GET  /api/team?before=                → { notices, unread }   everyone's and mine, newest first, 30 a page
@@ -9,8 +9,9 @@
 //   GET  /api/room-banners?banners=1      → { events, boards, banners? }   boards: { agency|charm|wealth: { day|week|month: rows } };
 //                                           banners (Banner Yönetimi, banners.mjs) for an app that asks; an older app gets
 //                                           them in events, as notice slides
-//   GET  /api/admin/team                  → { notices }           (admin) the latest 100, with whom each was for
-//   POST /api/admin/team { kind, title, body?, imageUrl?, link?, target?, bannerDays? } → { notice }   (admin)
+//   GET  /api/admin/team                  → { notices, audiences } (admin) the latest 100, with whom each was for; audiences: the
+//                                           groups a notice can go to, [{ key, count }] (the panel offers only these)
+//   POST /api/admin/team { kind, title, body?, imageUrl?, link?, target?, audience?, bannerDays? } → { notice }   (admin)
 //   POST /api/admin/team/remove { id }    → { removed }           (admin)
 //
 // A link is a path in the app ('/siralama', '/oda/…'); a picture is one an admin uploaded (media.mjs kind notice).
@@ -23,6 +24,8 @@ import { removeFiles, verifyUpload } from './media.mjs';
 import { liveBanners, phoneView } from './banners.mjs';
 
 export const KINDS = ['event', 'update', 'reward', 'rule', 'notice'];
+/** The groups a notice can go to, and who is in each (SQL giving user ids). */
+const AUDIENCES = { agency_owners: "SELECT a.owner_id FROM agencies a JOIN users u ON u.id = a.owner_id AND u.deleted_at IS NULL WHERE a.status = 'approved'" };
 const PAGE = 30;
 const LINK = /^\/(?!\/)[A-Za-z0-9/_?=&.%-]{0,119}$/;
 /** How long the banner boards are kept between reads (BANNER_CACHE_MS; tests read fresh). */
@@ -50,10 +53,11 @@ const view = (x) => ({
   ...(x.category ? { category: x.category, data: x.data ?? {}, system: true } : {}),
 });
 
-/** Notices I can read: everyone's and mine, not removed. */
+/** Notices I can read: everyone's, mine and my groups' (an agency's owner while it is approved), not removed. */
 // PK notices (category 'pk', until 17 Dec 2026) are no longer shown, the old ones too (owner: the room is enough); they
 // stay in the table (Verilerim keeps them).
-const MINE = "(n.target IS NULL OR n.target = $1) AND n.removed_at IS NULL AND n.category IS DISTINCT FROM 'pk'";
+const MINE = "(n.target IS NULL OR n.target = $1) AND n.removed_at IS NULL AND n.category IS DISTINCT FROM 'pk'"
+  + " AND (n.audience IS NULL OR (n.audience = 'agency_owners' AND EXISTS (SELECT 1 FROM agencies a WHERE a.owner_id = $1 AND a.status = 'approved')))";
 
 async function unread(me) {
   const r = await db.query(
@@ -115,7 +119,7 @@ export const teamRoutes = {
 
   async 'GET /api/room-banners'(req, url) {
     const me = await auth(req);
-    const ev = await db.query("SELECT n.* FROM team_notices n WHERE n.banner AND n.target IS NULL AND n.removed_at IS NULL AND n.ends_at > now() ORDER BY n.id DESC LIMIT 5");
+    const ev = await db.query("SELECT n.* FROM team_notices n WHERE n.banner AND n.target IS NULL AND n.audience IS NULL AND n.removed_at IS NULL AND n.ends_at > now() ORDER BY n.id DESC LIMIT 5");
     const events = ev.rows.map((x) => ({ ...view(x), endsAt: x.ends_at.toISOString() }));
     const live = await liveBanners(db, me.id);
     // A newer app asks for the banners apart; an older one shows them as notice slides (an uploaded picture only: it
@@ -132,10 +136,14 @@ export const teamRoutes = {
          LEFT JOIN users t ON t.id = n.target LEFT JOIN users c ON c.id = n.created_by
         WHERE n.removed_at IS NULL ORDER BY n.id DESC LIMIT 100`,
     );
+    const audiences = [];
+    for (const [key, who] of Object.entries(AUDIENCES)) audiences.push({ key, count: (await db.query(`SELECT count(DISTINCT w.owner_id)::int AS n FROM (${who}) w`)).rows[0].n });
     return {
+      audiences,
       notices: r.rows.map((x) => ({
         ...view(x),
         target: x.target ? { id: x.target, name: x.target_name } : null,
+        audience: x.audience,
         banner: x.banner,
         endsAt: x.ends_at?.toISOString() ?? null,
         by: x.by_name ?? null,
@@ -160,15 +168,20 @@ export const teamRoutes = {
       const t = (await db.query('SELECT id FROM users WHERE id = $1 AND deleted_at IS NULL', [target])).rows[0];
       if (!t) throw new HttpError(404, 'Kullanıcı bulunamadı');
     }
+    const audience = b.audience === undefined || b.audience === null || b.audience === '' ? null : b.audience;
+    if (audience !== null && !Object.hasOwn(AUDIENCES, audience)) throw new HttpError(400, 'Geçersiz alıcı grubu');
+    if (audience && target) throw new HttpError(400, 'Duyuru ya bir gruba ya tek kişiye gider');
     const days = b.bannerDays === undefined || b.bannerDays === null || b.bannerDays === 0 ? 0 : int(b.bannerDays, 1, 30);
     if (days === null) throw new HttpError(400, 'Banner 1–30 gün gösterilebilir');
     if (days && target) throw new HttpError(400, 'Kişiye özel duyuru banner olamaz');
+    if (days && audience) throw new HttpError(400, 'Yalnız ajans sahiplerine giden duyuru banner olamaz');
     const r = await db.query(
-      `INSERT INTO team_notices (kind, title, body, image_url, link, target, banner, ends_at, created_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7, CASE WHEN $7 THEN now() + make_interval(days => $8) END, $9) RETURNING *`,
-      [b.kind, title, body, imageUrl, link, target, days > 0, days, me.id],
+      `INSERT INTO team_notices (kind, title, body, image_url, link, target, banner, ends_at, created_by, audience)
+       VALUES ($1,$2,$3,$4,$5,$6,$7, CASE WHEN $7 THEN now() + make_interval(days => $8) END, $9, $10) RETURNING *`,
+      [b.kind, title, body, imageUrl, link, target, days > 0, days, me.id, audience],
     );
-    if (target) notify([target], { title: 'Similar Ekibi', body: title, data: { type: 'team' } });
+    const to = target ? [target] : audience ? (await db.query(`SELECT DISTINCT w.owner_id AS id FROM (${AUDIENCES[audience]}) w`)).rows.map((x) => x.id) : [];
+    if (to.length) notify(to, { title: 'Similar Ekibi', body: title, data: { type: 'team' } });
     return { notice: view(r.rows[0]) };
   },
 

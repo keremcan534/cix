@@ -5,7 +5,7 @@
 // it can't, the text shows in Turkish. A changed text is a new one.
 //
 // i18n/names.json: the names and notices that were live on 20 Dec 2026, translated by hand; they come first.
-// Only text everyone can already read is sent: never a notice to one person, a message or anything a user wrote.
+// Only text staff wrote for everyone, or for all agency owners (303), is sent: never a notice to one person, a message or anything a user wrote.
 // Money: a call is held in the support AI's budget first (support-ai.mjs budget), under the owners' same ceiling.
 import { readFileSync } from 'node:fs';
 
