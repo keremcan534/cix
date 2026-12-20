@@ -36,7 +36,7 @@ import { block as serverBlock, deleteConversations as serverDeleteChats, follow,
 import { bindWallet, forgetLiveAccount, liveEquip, liveMode, liveShopBuy, liveSpend, myServerId, rememberUser, toLocal, toServer } from '@/lib/live';
 import { refreshRank } from '@/lib/live/rank';
 import { refreshBagFresh } from '@/lib/live/bag';
-import { dropSettled, keepSet, mergeOwned, ownedExtrasOf, sameSet, type Pending } from '@/lib/owned-extras';
+import { dropSettled, keepSet, mergeOwned, ownedCosmeticsOf, ownedExtrasOf, sameSet, wornGone, type Pending } from '@/lib/owned-extras';
 import { seedsDemoHost } from '@/lib/host-center';
 import { paysOnPhone } from '@/lib/task-center';
 import { fanClubOn, purchaseWait } from '@/lib/demo-only';
@@ -721,6 +721,8 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
   const [pendingAvatar, setPendingAvatar] = useState<string | null>(null);
   const [ownedAnims, setOwnedAnims] = useState<Set<string>>(new Set(s.ownedAnims));
   // Live mode: sticker packs and mic effects bought on this phone whose answer hasn't come (lib/owned-extras): id → when.
+  // Çarşı's items too (pendingItems).
+  const pendingItems = useRef(new Map<string, Pending>());
   const pendingPacks = useRef(new Map<string, Pending>());
   const pendingFx = useRef(new Map<string, Pending>());
   const [micFx, setMicFx] = useState<string | null>(s.micFx ?? null);
@@ -1012,6 +1014,13 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
       const wait = shopBlock() ?? purchaseBlock();
       if (wait) return wait;
       const was = { equipped: equipped[item.kind] };
+      const reason = raw(`Mağaza: ${turkish(item.name)}${item.days ? ` (${item.days} gün)` : ''}`);
+      // Live mode: mine while the server's answer is on its way; then Çantam read again says if it is, and until when.
+      const settled = () => {
+        const p = pendingItems.current.get(id);
+        if (p) p.settled = Date.now();
+        void refreshBagFresh();
+      };
       // A frame, entry effect, bubble or wave of the server's shop: bought at the price and days shown (POST
       // /api/shop/buy); the older apps' spend would refuse one the panel changed or added. A refusal takes it back and
       // says why.
@@ -1019,6 +1028,8 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
         liveCatalog()?.shop && (SHOP_LIST_KINDS as readonly string[]).includes(item.kind)
           ? () =>
               liveShopBuy(id, item.price, item.days ?? 0, (message, unsure) => {
+                pendingItems.current.delete(id);
+                void refreshBagFresh();
                 setInventory((s) => {
                   const next = new Set(s);
                   next.delete(id);
@@ -1027,23 +1038,34 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
                 setEquipped((e) => ({ ...e, [item.kind]: was.equipped }));
                 // `unsure`: the answer was lost; Çantam read again brings it back if it went through.
                 showAlert(unsure ? 'Satın alma doğrulanıyor' : 'Satın alınamadı', message);
-              })
-          : undefined;
-      if (!spend(item.price, raw(`Mağaza: ${turkish(item.name)}${item.days ? ` (${item.days} gün)` : ''}`), mirror)) return 'Yetersiz jeton';
+              }, settled)
+          : () => liveSpend(item.price, reason, settled);
+      if (!spend(item.price, reason, mirror)) return 'Yetersiz jeton';
+      if (liveMode()) pendingItems.current.set(id, { since: Date.now() });
       setInventory((s) => new Set(s).add(id));
       setEquipped((e) => ({ ...e, [item.kind]: id }));
       return null;
     },
     takeServerItems: (items, at = Date.now(), readStarted) => {
-      // The kinds this list holds (sticker packs, mic effects and ranks have their own).
-      const kinds = new Set<string>(COSMETIC_KINDS.map((k) => k.kind));
-      const add = items.filter((x) => kinds.has(x.kind) && !inventory.has(x.sku)).map((x) => x.sku);
-      if (add.length) setInventory((s) => new Set([...s, ...add]));
+      const t = Date.now();
+      // Çarşı's items (sticker packs, mic effects and ranks have their own lists): what the server lists, so one whose
+      // term ended is sold again in Çarşı. A purchase still on its way stays, and a special ID this phone has (an older
+      // app's isn't on the server).
+      if (readStarted !== undefined) dropSettled(pendingItems.current, readStarted);
+      const listed = ownedCosmeticsOf(items, at, new Set(COSMETIC_KINDS.map((k) => k.kind)));
+      const isSpecial = (id: string) => cosmeticById(id)?.kind === 'specialId';
+      const mine = mergeOwned(inventory, listed, isSpecial, pendingItems.current, t);
+      setInventory((had) => keepSet(had, mergeOwned(had, listed, isSpecial, pendingItems.current, t)));
+      // Worn and not mine any more: others stopped seeing it when it ended. Off here too, and on the server, or the same
+      // item given again later would be worn there by itself.
+      for (const [slot, sku] of wornGone(equipped, mine, (k) => k === 'specialId')) {
+        setEquipped((e) => (e[slot] === sku ? { ...e, [slot]: undefined } : e));
+        liveEquip(slot, null);
+      }
       // Sticker packs and mic effects: what the server lists, never this phone's own purchase flags (a staff grant
       // opens, a revoked or expired one closes). The app's free ones stay, and so does a purchase still on its way.
       const extras = ownedExtrasOf(items, at);
       if (!extras) return;
-      const t = Date.now();
       // A purchase whose answer came before this read was asked: the list answers it (open if mine, closed if refused).
       if (readStarted !== undefined) {
         dropSettled(pendingPacks.current, readStarted);

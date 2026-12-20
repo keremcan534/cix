@@ -133,6 +133,42 @@ describe('Mağaza alımı', () => {
     assert.equal(await coins(v), 1000);
   });
 
+  // The report of 20 Dec 2026: an ended item couldn't be bought again (the phone's list kept it). The server's part of it:
+  // an ended item isn't listed, isn't worn, sells again at its price and its new term starts now; every worn kind.
+  test('süresi bitmiş ürün listeden düşer ve yeniden satın alınır; yeni süre bugün başlar (bütün türler)', async () => {
+    const u = await person('Yeniden Alan', 100_000);
+    const shop = (await economy(u.session)).shop;
+    for (const kind of ['frame', 'entry', 'ride', 'bubble', 'wave']) {
+      const item = shop.find((x) => x.kind === kind && !x.minVip && x.days) ?? shop.find((x) => x.kind === kind && !x.minVip);
+      assert.ok(item, kind);
+      // Two ended rows (one bought or won before, one given after it).
+      await insertRow(u, item.sku, kind, -60, -30);
+      await insertRow(u, item.sku, kind, -30, -2);
+      await h.sql.query('UPDATE users SET equipped = equipped || jsonb_build_object($2::text, $3::text) WHERE id = $1', [u.user.id, kind, item.sku]);
+      const before = await economy(u.session);
+      assert.ok(!before.items.some((x) => x.sku === item.sku), `${kind}: bitmiş ürün listede yok`);
+      assert.equal(before.equipped[kind], undefined, `${kind}: bitmiş ürün takılı değil`);
+      assert.equal((await equip(u.session, kind, item.sku))[0], 403);
+      const had = await coins(u);
+      const e = (await ok(buy(u.session, item.sku, item.price))).economy;
+      const got = e.items.find((x) => x.sku === item.sku);
+      if (item.days) assert.equal(daysUntil(got.until), item.days, `${kind}: süre bugünden başlar`);
+      else assert.equal(got.until, null, kind);
+      assert.equal(e.equipped[kind], item.sku);
+      assert.equal(await coins(u), had - item.price);
+    }
+  });
+
+  test('bir ürünün hem bitmiş hem süren kaydı varsa süren sayılır; hediye gelen de', async () => {
+    const u = await person('Hem Biten Hem Süren');
+    await insertRow(u, 'fr-neon', 'frame', -40, -10);
+    await insertRow(u, 'fr-neon', 'frame', -1, 5);
+    const list = (await economy(u.session)).items.filter((x) => x.sku === 'fr-neon');
+    assert.equal(list.length, 1);
+    assert.equal(daysUntil(list[0].until), 5);
+    assert.equal((await equip(u.session, 'frame', 'fr-neon'))[0], 200);
+  });
+
   test('ref sütunu olmayan benzersiz dizin çakışması 409 olur, adı _ref_key ile bitse de "tekrar" sayılmaz', async () => {
     const u = await person('Çakışan', 1000);
     // Named like agency_payouts_payment_ref_key: the name alone must not make it a replay.

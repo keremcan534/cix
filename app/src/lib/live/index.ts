@@ -271,7 +271,10 @@ export function forgetLiveAccount() {
 /** Mirrors wearing or taking off a shop item (the store already did it locally); others read it from the server. */
 export function liveEquip(slot: string, sku: string | null) {
   if (!liveMode() || !myId) return;
-  api.equipShop(slot, sku).catch(() => {});
+  api.equipShop(slot, sku).catch((e: unknown) => {
+    // Not mine on the server (its term ended, taken back): Çantam is read again, which takes it off this phone's list.
+    if (e instanceof api.ApiError && e.status === 403) void import('@/lib/live/bag').then((m) => m.refreshBagFresh()).catch(() => {});
+  });
 }
 
 /** A buy whose answer was lost: the store takes it back, and the server's wallet, Çantam and Rütbe put it right. */

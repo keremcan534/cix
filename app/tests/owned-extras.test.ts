@@ -7,7 +7,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { parseBag } from '@/lib/bag-core';
-import { PENDING_MS, dropSettled, mergeOwned, ownedExtrasOf, sameSet, type Pending } from '@/lib/owned-extras';
+import { PENDING_MS, dropSettled, mergeOwned, ownedCosmeticsOf, ownedExtrasOf, sameSet, wornGone, type Pending } from '@/lib/owned-extras';
 
 const NOW = Date.parse('2026-12-04T12:00:00.000Z');
 const DAY = 86_400_000;
@@ -91,6 +91,41 @@ describe('Sunucudaki çıkartma paketleri ve mikrofon efektleri', () => {
     const refused = new Map<string, Pending>([['yeni', { since: NOW, settled: NOW + 2000 }]]);
     dropSettled(refused, NOW + 3000);
     assert.deepEqual([...mergeOwned(had, [], () => false, refused, NOW + 3500)], []);
+  });
+
+  // The report of 20 Dec 2026: "çantasında süresi bitmiş ürünler çarşı'da kullan diye kalıyor kişi tekrar satın alamıyor".
+  const KINDS = new Set(['frame', 'entry', 'ride', 'bubble', 'wave', 'specialId']);
+  const special = (id: string) => id.startsWith('id-');
+
+  test('Çarşı: süresi biten her türden eşya telefonun listesinden düşer, süren ve süresiz kalır', () => {
+    const ended = ['frame', 'entry', 'ride', 'bubble', 'wave'].map((kind) => ({ sku: `bitti-${kind}`, kind, until: NOW }));
+    const items = [
+      ...ended,
+      { sku: 'fr-suren', kind: 'frame', until: NOW + 1 },
+      { sku: 'fr-kalici', kind: 'frame', until: null },
+      { sku: 'bozuk', kind: 'frame', until: 'yarın' },
+      { sku: 'tarihsiz', kind: 'frame' },
+      { sku: 'pack-kalp', kind: 'sticker', until: null },
+      null,
+    ];
+    const listed = ownedCosmeticsOf(items, NOW, KINDS);
+    assert.deepEqual(listed, ['fr-suren', 'fr-kalici']);
+    // The server leaves an ended one out of its list; the phone had it from before. An old special ID stays.
+    const had = new Set([...ended.map((x) => x.sku), 'fr-suren', 'fr-kalici', 'id-777']);
+    assert.deepEqual([...mergeOwned(had, listed, special, new Map(), NOW)].sort(), ['fr-kalici', 'fr-suren', 'id-777']);
+    assert.deepEqual(ownedCosmeticsOf(undefined, NOW, KINDS), []);
+  });
+
+  test('Çarşı: yeniden satın alınan, eski bir okuma gelse de sahip kalır', () => {
+    const pending = new Map<string, Pending>([['fr-neon', { since: NOW, settled: NOW + 1000 }]]);
+    dropSettled(pending, NOW - 200);
+    assert.ok(mergeOwned(new Set(['fr-neon']), [], special, pending, NOW + 1200).has('fr-neon'));
+  });
+
+  test('takılıyken süresi biten çıkar; süren, kalıcı ve bakılmayan yuva kalır', () => {
+    const worn = { frame: 'fr-bitti', wave: 'wv-suren', entry: undefined, specialId: 'id-777' };
+    assert.deepEqual(wornGone(worn, new Set(['wv-suren']), (k) => k === 'specialId'), [['frame', 'fr-bitti']]);
+    assert.deepEqual(wornGone({}, new Set(), () => false), []);
   });
 
   test('aynı küme yeniden çizilmez', () => {

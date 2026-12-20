@@ -5,7 +5,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { BAG_TABS, eventRewardText, parseBag, sourceText, taskItemNames, termText, wearNeed, wornAtLevel } from '@/lib/bag-core';
+import { BAG_TABS, eventRewardText, nextEndIn, parseBag, sourceText, taskItemNames, termText, wearNeed, wornAtLevel } from '@/lib/bag-core';
 
 const DAY = 86_400_000;
 const NOW = Date.parse('2026-11-17T12:00:00.000Z');
@@ -73,6 +73,17 @@ describe('Çantam', () => {
   test('görevin Çantam eşyaları: adları, bozuk olan atlanır', () => {
     assert.deepEqual(taskItemNames([{ sku: 'bb-candy', name: ' Şeker ' }, { name: 5 }, null, 'x', { name: '' }]), ['Şeker']);
     for (const raw of [undefined, null, {}, 'Şeker']) assert.deepEqual(taskItemNames(raw), []);
+  });
+
+  test('uygulama açıkken süre biterse: en yakın bitişte yeniden okunur', () => {
+    const at = 1_000_000;
+    const bag = (...untils: (number | null)[]) => ({ at, items: untils.map((until, i) => ({ sku: `fr-${i}`, kind: 'frame', until, source: 'shop' as const })) });
+    assert.equal(nextEndIn(bag(), 0), null);
+    assert.equal(nextEndIn(bag(null), 0), null, 'kalıcı eşya için beklenmez');
+    assert.equal(nextEndIn(bag(null, at + 90_000, at + 30_000), 0), 31_000);
+    assert.equal(nextEndIn(bag(at + 30_000), 10_000), 21_000);
+    assert.equal(nextEndIn(bag(at + 30_000), 60_000), 0, 'bitti');
+    assert.equal(nextEndIn(bag(at + 40 * 86_400_000), 0), 3_600_000, 'en çok bir saat');
   });
 
   test('sekmeler: binek giriş efektleriyle', () => {
