@@ -4,6 +4,7 @@
 //   POSTGRES_PASSWORD=… node --test test/ad-reports.test.mjs
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import { adHit, adInvite, adTermsOf } from '../ad-check.mjs';
 import { AD_TERMS } from '../live-registry.mjs';
@@ -83,6 +84,7 @@ describe('reklam şikâyeti: uyarı ve otomatik susturma', () => {
     const a = (await alerts(mod)).alerts.find((x) => x.place === 'dm');
     assert.equal(a.sender.publicNo, await noOf(dmAd));
     assert.equal(a.reporterNo, await noOf(r1));
+    assert.deepEqual(a.recipient, { name: 'Bildiren Bir', publicNo: a.reporterNo, deleted: false }, 'kime yazıldığı');
     assert.equal(a.text, 'bizim uygulamaya gel orada daha çok kişi var');
     assert.deepEqual(a.hit, { source: 'list', word: 'uygulamaya gel', label: '"uygulamaya gel"' });
     assert.equal(a.sanction.id, Number(s.id));
@@ -107,6 +109,7 @@ describe('reklam şikâyeti: uyarı ve otomatik susturma', () => {
     assert.equal(a.length, 1, 'açık şikâyetin tekrarı aynı uyarıdır');
     assert.equal(a[0].waitingFor, 1, 'bir kişi daha şikâyet ederse susturulur');
     assert.equal(a[0].room.title, 'Akşam Sohbeti');
+    assert.equal(a[0].recipient, null, 'oda satırının alıcısı odadır');
     assert.equal(a[0].room.ownerNo, await noOf(owner));
     assert.equal(a[0].sanction, null);
 
@@ -191,7 +194,31 @@ describe('başka uygulamaya davet ve parça parça reklam (19 Dec 2026)', () => 
     assert.equal(mine.length, 1);
     assert.equal(mine[0].text, 'Başka bir yer kullanmak istermisin');
     assert.deepEqual([mine[0].reporterNo, mine[0].sanction, mine[0].place, mine[0].hit.label], [null, null, 'dm', 'başka uygulamaya davet']);
+    assert.deepEqual([mine[0].recipient.name, String(mine[0].recipient.publicNo)], ['Davet Alan', await noOf(host)], 'kime yazıldığı');
+    assert.ok(!JSON.stringify(mine[0]).includes(host.user.id), 'alıcı UUID ile verilmez');
     assert.equal((await mutes(sender)).length, 0);
+  });
+  test('sütundan önceki uyarılar: alıcı mesaj kaydından bulunur, mesaj yoksa boş kalır (305)', async () => {
+    const [old, gone, other] = await Promise.all(['Eski Davet', 'Mesajı Yok', 'Öteki'].map((n) => signUp(n)));
+    const line = 'başka uygulamada konuşalım mı';
+    // The same words to someone else the day before and right after: neither is the warning's message.
+    const add = (to, at) => q(`INSERT INTO messages (sender, recipient, body, ref, created_at) VALUES ($1,$2,$3,$4, now() - $5::interval)`, [old.user.id, to.user.id, line, rnd(10), at]);
+    await add(other, '1 day');
+    await add(host, '2 hours');
+    await add(other, '1 hour');
+    await q(`INSERT INTO ad_alerts (sender, place, hit_source, hit, body, created_at) VALUES ($1,'dm','invite','invite',$3, now() - interval '2 hours'), ($2,'dm','invite','invite',$3, now())`, [old.user.id, gone.user.id, line]);
+    const sql = readFileSync(new URL('../migrations/305_ad_alert_recipient.sql', import.meta.url), 'utf8');
+    // A reported direct message from before the column, too.
+    await q("UPDATE ad_alerts SET recipient = NULL WHERE place = 'dm' AND hit_source = 'list'");
+    await h.sql.query(sql);
+    await h.sql.query(sql);
+    const list = (await alerts(boss)).alerts;
+    const of = async (who) => { const no = await noOf(who); return list.find((a) => String(a.sender.publicNo) === no); };
+    assert.equal((await of(old)).recipient.name, 'Davet Alan');
+    assert.equal((await of(gone)).recipient, null);
+    const reported = list.filter((a) => a.place === 'dm' && a.hit.source === 'list');
+    assert.ok(reported.length && reported.every((a) => a.recipient.publicNo === a.reporterNo));
+    assert.ok(list.filter((a) => a.place === 'room').every((a) => a.recipient === null));
   });
   test('ardından gelen ad engellenir, karşı taraf yazsa da; sıradan mesaj gider', async () => {
     await ok(say(sender, host, 'Uygulama'), 'uygulama');
