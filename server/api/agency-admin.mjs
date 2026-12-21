@@ -4,7 +4,7 @@
 // transfers, who referred an agency, roles, BD, appeals, reports, background jobs.
 // Each route checks one platform permission (PLATFORM_PERMS in agency-lib.mjs); users.role = admin holds all.
 //
-//   GET  /api/admin/agency/tree | overview | list | members | settings | performance | payouts | transfers | moves | reclaims | penalties
+//   GET  /api/admin/agency/tree | overview | list | members | settings | performance | balances | payouts | transfers | moves | reclaims | penalties
 //        | penalty-types | audit
 //        | roles | staff | appeals | report | bd-report
 //   POST /api/admin/agency/create | decide | status | rename | rate | tier | parent | assign | settings
@@ -53,7 +53,8 @@ import { activityJobs } from './agency-activity.mjs';
 import { leaveJobs } from './agency-leave.mjs';
 import { correctSettledWeek, lateFixPrefix, levelName, settleLevels } from './agency-levels.mjs';
 import { levelFor } from './agency-level-rules.mjs';
-import { weekBounds, weekStartOf } from './host-bonus-rules.mjs';
+import { addDays, payingTiers, weekBounds, weekStartOf } from './host-bonus-rules.mjs';
+import { earnersOf } from './host-bonus.mjs';
 import {
   approveAgency,
   approveTransfer,
@@ -497,6 +498,63 @@ async function reverseCommission(c, x, id, reason, { notify = true, extra = {} }
   const settled = await correctSettledWeek(c, k, period, reason, x.u.id);
   await audit(c, x.u.id, 'commission.reverse', 'commission', id, { after: { rows: rows.rowCount, assistants, bd, period, week: settled, ...panelDetail(x.u), ...extra }, reason });
   return { reversed: rows.rowCount, rows: rows.rows, assistants, period, bd, week: settled };
+}
+
+/**
+ * The check of the last week that closed (Bakiyeler): `week` its Monday; `bonus` the bonus run (paid people and
+ * diamonds, the ones the rule pays who got none, wallet rows and notices that miss); `levels` the level run;
+ * `doubles` incomes with two commissions; `unbooked` the week's commissions without a ledger row.
+ */
+async function weekCheck() {
+  const last = (await db.query('SELECT week_start::text AS week, is_on, done_at, people, diamonds, tiers FROM host_bonus_runs ORDER BY week_start DESC LIMIT 1')).rows[0];
+  const week = last?.week ?? addDays(weekStartOf(Date.now()), -7);
+  const { from, to } = weekBounds(week);
+  const level = (await db.query('SELECT done_at FROM agency_level_runs WHERE week_start = $1', [week])).rows[0];
+  const paid = (
+    await db.query(
+      `SELECT b.user_id, b.ref, (SELECT count(*) FROM ledger l WHERE l.user_id = b.user_id AND l.ref = b.ref)::int AS wallet,
+              (SELECT count(*) FROM team_notices n WHERE n.target = b.user_id AND n.ref = 'hbonus:' || b.week_start::text)::int AS notices
+         FROM host_bonuses b WHERE b.week_start = $1 AND b.bonus > 0`,
+      [week],
+    )
+  ).rows;
+  const tiers = Array.isArray(last?.tiers) ? last.tiers : Array.isArray(last?.tiers?.tiers) ? last.tiers.tiers : null;
+  let missed = [];
+  if (last?.is_on && last.done_at && tiers?.length) {
+    const got = new Set((await db.query('SELECT user_id FROM host_bonuses WHERE week_start = $1', [week])).rows.map((r) => r.user_id));
+    const due = (await earnersOf(db, week, payingTiers(tiers))).filter((e) => !got.has(e.userId));
+    if (due.length) {
+      const nos = new Map((await db.query('SELECT id, public_no FROM users WHERE id = ANY($1::uuid[])', [due.map((e) => e.userId)])).rows.map((r) => [r.id, r.public_no]));
+      missed = due.map((e) => ({ no: nos.get(e.userId) == null ? null : String(nos.get(e.userId)), earned: e.earned, bonus: e.tier.bonus }));
+    }
+  }
+  const k = (
+    await db.query(
+      `SELECT (SELECT count(*) FROM (SELECT income_event_id FROM agency_commissions WHERE income_event_id IS NOT NULL AND occurred_at >= $1 AND occurred_at < $2
+                 GROUP BY income_event_id HAVING count(*) > 1) d)::int AS doubles,
+              (SELECT count(*) FROM agency_commissions c WHERE c.occurred_at >= $1 AND c.occurred_at < $2 AND c.reclaimed_at IS NULL
+                 AND (c.agency_amount + c.parent_amount + c.transition_amount) > 0
+                 AND NOT EXISTS (SELECT 1 FROM agency_ledger l WHERE l.commission_id = c.id))::int AS unbooked,
+              (SELECT count(*) FROM agency_commissions WHERE occurred_at >= $1 AND occurred_at < $2)::int AS commissions`,
+      [from, to],
+    )
+  ).rows[0];
+  return {
+    week,
+    bonus: {
+      on: last ? last.is_on : null,
+      doneAt: last?.done_at ?? null,
+      people: paid.length,
+      diamonds: Number(last?.diamonds ?? 0),
+      missed,
+      noWallet: paid.filter((b) => b.wallet !== 1).length,
+      noNotice: paid.filter((b) => b.notices < 1).length,
+    },
+    levels: { doneAt: level?.done_at ?? null },
+    commissions: k.commissions,
+    doubles: k.doubles,
+    unbooked: k.unbooked,
+  };
 }
 
 export const agencyAdminRoutes = {
@@ -1406,6 +1464,64 @@ export const agencyAdminRoutes = {
     const r = await db.query('INSERT INTO agency_periods (period, closed_by) VALUES ($1,$2) ON CONFLICT DO NOTHING RETURNING period', [b.period, x.u.id]);
     await audit(db, x.u.id, 'period.close', 'period', b.period, { after: { closed: r.rowCount > 0, calcFailed: calc.failed } });
     return { period: b.period, closed: true, replay: !r.rowCount, calc };
+  },
+
+  /**
+   * Bakiyeler (owners, 21 Dec 2026: "bu bilgileri alabileceğimiz yer var mı panelde"): every agency's money now
+   * (balances(): available = closed periods' unclaimed, calculating = open periods, in a payout, paid), the newest
+   * periods with when each closed or will close (period_close_days after its end), and a check of the last closed
+   * week: the bonus run and the level run done, everyone who reached a bonus tier paid (earnersOf, the rule the run
+   * pays by), each bonus in the wallet and with its notice, no income with two commissions, no commission without its
+   * ledger row. Read only.
+   */
+  async 'GET /api/admin/agency/balances'(req) {
+    const x = await center(db, req, 'agencies.view');
+    const agencies = (
+      await db.query(
+        `SELECT a.id, a.name, a.code, a.status, u.public_no AS owner_no,
+                coalesce(sum(l.amount) FILTER (WHERE l.payout_id IS NULL AND (ap.period IS NOT NULL OR l.penalty_id IS NOT NULL)), 0) AS available,
+                coalesce(sum(l.amount) FILTER (WHERE l.payout_id IS NULL AND ap.period IS NULL AND l.penalty_id IS NULL), 0) AS calculating,
+                coalesce(sum(l.amount) FILTER (WHERE p.status IN ('pending', 'ready')), 0) AS in_payout,
+                coalesce(sum(l.amount) FILTER (WHERE p.status = 'paid'), 0) AS paid
+           FROM agency_ledger l JOIN agencies a ON a.id = l.agency_id LEFT JOIN users u ON u.id = a.owner_id
+           LEFT JOIN agency_payouts p ON p.id = l.payout_id LEFT JOIN agency_periods ap ON ap.period = l.period
+          GROUP BY a.id, u.public_no ORDER BY available DESC, calculating DESC, a.name LIMIT 5000`,
+      )
+    ).rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      code: r.code,
+      status: r.status,
+      ownerNo: r.owner_no === null ? null : String(r.owner_no),
+      available: d4(r.available),
+      calculating: d4(r.calculating),
+      inPayout: d4(r.in_payout),
+      paid: d4(r.paid),
+    }));
+    const closeDays = Number(x.s.period_close_days) || 0;
+    const periods = (
+      await db.query(
+        `SELECT g.period, sum(g.amount) AS amount, count(DISTINCT g.agency_id)::int AS agencies, ap.closed_at, ap.closed_by IS NOT NULL AS by_hand, cu.name AS closed_by_name
+           FROM agency_ledger g LEFT JOIN agency_periods ap ON ap.period = g.period LEFT JOIN users cu ON cu.id = ap.closed_by
+          GROUP BY g.period, ap.closed_at, ap.closed_by, cu.name ORDER BY g.period DESC LIMIT 8`,
+      )
+    ).rows.map((r) => {
+      let end = null;
+      try {
+        end = periodEnd(r.period);
+      } catch {}
+      return {
+        period: r.period,
+        amount: d4(r.amount),
+        agencies: r.agencies,
+        closedAt: r.closed_at,
+        byHand: r.closed_at ? r.by_hand : null,
+        closedBy: r.closed_at && r.by_hand ? r.closed_by_name : null,
+        endsAt: end,
+        closesAt: !r.closed_at && end ? new Date(+end + closeDays * 86400e3) : null,
+      };
+    });
+    return { agencies, periods, closeDays, period: x.s.commission_period, check: await weekCheck() };
   },
 
   async 'GET /api/admin/agency/payouts'(req, url) {
