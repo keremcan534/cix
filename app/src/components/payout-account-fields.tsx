@@ -73,10 +73,10 @@ export function PayoutAccountFields({ form }: { form: PayToForm }) {
   );
 }
 
-// The same look as Para çek's fields (app/yayinci/cek.tsx).
-const useStyles = makeStyles(({ colors, lift, dark }) => ({
+// Para çek's fields (app/yayinci/cek.tsx), on a card here: filled with cardAlt like the chips, not lifted.
+const useStyles = makeStyles(({ colors }) => ({
   label: { color: colors.textDim, fontWeight: '600', marginBottom: -4 },
-  input: { backgroundColor: dark ? colors.cardAlt : colors.card, borderRadius: 14, color: colors.text, fontSize: 16, paddingHorizontal: 16, paddingVertical: 13, ...lift },
+  input: { backgroundColor: colors.cardAlt, borderRadius: 14, color: colors.text, fontSize: 16, paddingHorizontal: 16, paddingVertical: 13 },
   dim: { color: colors.textDim, fontSize: 12.5, lineHeight: 17 },
   chips: { flexDirection: 'row', gap: 6 },
   chip: { paddingHorizontal: 14, paddingVertical: 6, borderRadius: 999, backgroundColor: colors.cardAlt },
