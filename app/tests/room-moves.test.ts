@@ -5,12 +5,13 @@ import assert from 'node:assert/strict';
 
 import { STICKER_PACKS } from '@/data/catalog';
 import { decodeSignal, encodeSignal, parseSignal } from '@/lib/live/room-bus';
-import { MIRRORED_ART, MOVE_ART, RPS, diceFace, isMovePick, moveArt, moveLine, moveOfPick, moveShuffle, needsMic, parseMove, sideTarget, type Move } from '@/lib/room-moves';
+import { MIRRORED_ART, MOVE_ART, RPS, diceFace, isMovePick, moveArt, moveLine, moveOfPick, moveShuffle, needsMic, parseMove, sideTarget, throwFlight, type Move } from '@/lib/room-moves';
 
 describe('Hamle: seçim ve sonuç', () => {
   test('Hamle sekmesindeki her seçim bir hamle yapar; başka çıkartma yapmaz', () => {
     const picks = STICKER_PACKS.find((p) => p.id === 'hamle')!.stickers.map((x) => x.id);
-    assert.equal(picks.length, 6);
+    // Kiss, punch, spit, kick and nazar to either side, the dice, Taş Kağıt Makas.
+    assert.equal(picks.length, 12);
     for (const id of picks) {
       assert.ok(isMovePick(id), id);
       assert.ok(moveOfPick(id), id);
@@ -60,6 +61,9 @@ describe('Hamle: başka telefondan gelen', () => {
   test('oda sinyali olarak gider ve gelir; bozuk olan düşer', () => {
     assert.deepEqual(parseSignal({ t: 'act', a: 'rps', n: 1 }), { t: 'act', a: 'rps', n: 1 });
     assert.deepEqual(parseSignal({ t: 'act', a: 'punch', d: 'r' }), { t: 'act', a: 'punch', d: 'r' });
+    for (const a of ['spit', 'kick', 'nazar']) assert.deepEqual(parseSignal({ t: 'act', a, d: 'l' }), { t: 'act', a, d: 'l' });
+    assert.equal(parseSignal({ t: 'act', a: 'spit', d: 'x' }), null);
+    assert.equal(parseSignal({ t: 'act', a: 'slap', d: 'l' }), null);
     assert.equal(parseSignal({ t: 'act', a: 'dice', n: 9 }), null);
     assert.equal(parseSignal({ t: 'act' }), null);
   });
@@ -71,6 +75,11 @@ describe('Hamle: mikrofonda görünen', () => {
     assert.equal(moveArt({ a: 'kiss', d: 'r' }), 'hamle-opucuk-sag');
     assert.equal(moveArt({ a: 'punch', d: 'l' }), 'hamle-yumruk-sol');
     assert.equal(moveArt({ a: 'punch', d: 'r' }), 'hamle-yumruk-sag');
+    // Tükürük, tekme, nazar (21 Dec 2026): drawn facing right, the left one turned round.
+    for (const a of ['spit', 'kick', 'nazar'] as const) {
+      assert.equal(MIRRORED_ART.has(moveArt({ a, d: 'l' })), true, a);
+      assert.equal(MIRRORED_ART.has(moveArt({ a, d: 'r' })), false, a);
+    }
     // The two kisses share one animation; only the left one is turned round, in the panel and on the mic alike.
     assert.equal(MIRRORED_ART.has('hamle-opucuk-sol'), true);
     assert.equal(MIRRORED_ART.has('hamle-opucuk-sag'), false);
@@ -144,5 +153,17 @@ describe('Hamle: yandaki mikrofon', () => {
     assert.ok(right.to.x > 250);
     // The last mic of the second row has nothing on its right, though the row above reaches further.
     assert.equal(sideTarget(slots[4].rect, others(5), 'r').index, null);
+  });
+});
+
+describe('Hamle: tükürük, tekme, nazar (21 Aralık)', () => {
+  test('uçan parça ve varış: hiçbiri kişinin üstünde iz bırakmaz, sola tekme sola bakar', () => {
+    assert.deepEqual(throwFlight({ a: 'spit', d: 'r' }), { fly: 'hamle-damla', emoji: '💦', land: 'hamle-sicrama' });
+    assert.deepEqual(throwFlight({ a: 'kick', d: 'l' }), { fly: 'hamle-ayak-sol', emoji: '🦶', land: 'hamle-carpma' });
+    assert.deepEqual(throwFlight({ a: 'nazar', d: 'r' }), { fly: 'hamle-boncuk', emoji: '🧿', land: 'hamle-pirilti' });
+    assert.deepEqual(throwFlight({ a: 'punch', d: 'l' }), { fly: 'hamle-yumruk-sol', emoji: '👊', land: 'hamle-carpma' });
+    assert.equal(MIRRORED_ART.has('hamle-ayak-sol'), true);
+    for (const a of ['spit', 'kick', 'nazar'] as const) assert.equal(needsMic({ a, d: 'r' }), true);
+    assert.equal(needsMic({ a: 'dice', n: 2 }), false);
   });
 });

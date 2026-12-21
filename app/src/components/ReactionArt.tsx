@@ -217,6 +217,22 @@ const ANIM: Record<string, () => object> = {
   'hamle-opucuk-sol': () => require('../../assets/reactions/duygu/duygu-opucuk.json'),
   'hamle-opucuk-sag': () => require('../../assets/reactions/duygu/duygu-opucuk.json'),
   'hamle-tkm': () => require('../../assets/reactions/duygu/hamle-tas.json'),
+  // Our own (21 Dec 2026, drawn with Codex and moved part by part, emoji-lottie): two Duygular and three Hamle throws,
+  // each drawn facing right (the left one turned round, MIRRORED_ART), with what flies and what lands.
+  'duygu-gul': () => require('../../assets/reactions/duygu/duygu-gul.json'),
+  'duygu-gokkusagi': () => require('../../assets/reactions/duygu/duygu-gokkusagi.json'),
+  'hamle-tukur-sol': () => require('../../assets/reactions/duygu/hamle-tukur.json'),
+  'hamle-tukur-sag': () => require('../../assets/reactions/duygu/hamle-tukur.json'),
+  'hamle-tekme-sol': () => require('../../assets/reactions/duygu/hamle-tekme.json'),
+  'hamle-tekme-sag': () => require('../../assets/reactions/duygu/hamle-tekme.json'),
+  'hamle-nazar-sol': () => require('../../assets/reactions/duygu/hamle-nazar.json'),
+  'hamle-nazar-sag': () => require('../../assets/reactions/duygu/hamle-nazar.json'),
+  'hamle-damla': () => require('../../assets/reactions/duygu/hamle-damla.json'),
+  'hamle-sicrama': () => require('../../assets/reactions/duygu/hamle-sicrama.json'),
+  'hamle-ayak-sol': () => require('../../assets/reactions/duygu/hamle-ayak.json'),
+  'hamle-ayak-sag': () => require('../../assets/reactions/duygu/hamle-ayak.json'),
+  'hamle-boncuk': () => require('../../assets/reactions/duygu/hamle-boncuk.json'),
+  'hamle-pirilti': () => require('../../assets/reactions/duygu/hamle-pirilti.json'),
 };
 /** Sahne's dancers: a sheet of eight poses each, danced on the room's beat (components/stage-dancer). */
 const DANCERS: Record<string, DancerArt> = {

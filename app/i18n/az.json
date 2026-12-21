@@ -8785,7 +8785,6 @@
  "Öpücük": "Öpüş",
  "Öpücük At": "Öpüş göndər",
  "Öpücük at": "Öpüş göndər",
- "Öpücük ve yumruk, oturduğun mikrofondan yanındakine gider. Önce bir mikrofona geç.": "Öpüş və yumruq oturduğun mikrofondan yanındakına gedir. Əvvəlcə mikrofona çıx.",
  "Ör. Açıklamaya ID'ni yaz": "Məs. Təyinat hissəsinə ID-ni yaz",
  "Örn. 25": "Məs. 25",
  "Örn. 6 ayda 50 aktif yayıncı": "Məs. 6 ayda 50 aktiv yayımçı",
@@ -9618,5 +9617,18 @@
  "Şarkı Gecesi": "Mahnı Gecəsi",
  "Şarkı söyleme geceleri için": "Mahnı oxuma gecələri üçün",
  "Şiir Gecesi": "Şeir Gecəsi",
- "Şiir okuma geceleri için": "Şeir oxuma gecələri üçün"
+ "Şiir okuma geceleri için": "Şeir oxuma gecələri üçün",
+ "Maşallah": "Maşallah",
+ "Midem bulandı": "Ürəyim bulandı",
+ "Nazar boncuğu": "Nəzər muncuğu",
+ "Sağa nazar": "Sağa nəzər",
+ "Sola nazar": "Sola nəzər",
+ "Sağa tekme": "Sağa təpik",
+ "Sola tekme": "Sola təpik",
+ "Sağa tükür": "Sağa tüpür",
+ "Sola tükür": "Sola tüpür",
+ "Su sıçraması": "Su sıçraması",
+ "Tekme": "Təpik",
+ "Tükürük": "Tüpürcək",
+ "Öpücük, yumruk, tükürük, tekme ve nazar boncuğu oturduğun mikrofondan yanındakine gider. Önce bir mikrofona geç.": "Öpüş, yumruq, tüpürcək, təpik və nəzər muncuğu oturduğun mikrofondan yanındakına gedir. Əvvəlcə bir mikrofona keç."
 }

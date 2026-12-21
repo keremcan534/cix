@@ -228,7 +228,7 @@ import { useSteady } from '@/lib/use-steady';
 import { ROW_GAP, STAGE_PAD_TOP, fitGrid, fitLayout, layoutPlan, type FitOpts, type Fitted } from '@/lib/seat-fit';
 import { gridPlace, stageTop } from '@/lib/stage-rows';
 import { BOSS_SEAT_DEFAULTS, bossLine, bossStep, patronOnSeat, type BossSitting } from '@/lib/patron-seat';
-import { RPS, isMovePick, moveArt, moveLine, moveOfPick, moveShuffle, needsMic, sideTarget, type Move, type Rect as MicRect } from '@/lib/room-moves';
+import { RPS, isMovePick, moveArt, moveLine, moveOfPick, moveShuffle, needsMic, sideTarget, throwFlight, type Move, type Rect as MicRect, type Throw } from '@/lib/room-moves';
 import { colors, fonts, gradient, semantic, tonedSheet } from '@/theme';
 import { MuteBanner, useStopped } from '@/components/sanction-screen';
 import { refreshSanctions, showSanction } from '@/lib/sanctions';
@@ -2007,8 +2007,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const lastStage = useRef(0);
   const lastMoveFrom = useRef(new Map<string, number>());
   const measured = (v: HostInstance) => new Promise<MicRect | null>((done) => v.measureInWindow((x, y, w, h) => done(w ? { x, y, w, h } : null)));
-  /** A kiss or a punch leaves `uid`'s mic for the mic on that side and lands on whoever sits there. */
-  const flyMove = async (uid: string, move: Extract<Move, { a: 'kiss' | 'punch' }>) => {
+  /** A throw (a kiss, a punch, a spit, a kick, a nazar boncuğu) leaves `uid`'s mic for the mic on that side and lands on whoever sits there. */
+  const flyMove = async (uid: string, move: Extract<Move, { a: Throw }>) => {
     const fromView = seatViews.get(uid);
     if (!fromView) return;
     const from = await measured(fromView);
@@ -2019,12 +2019,14 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     if (patron && patron !== fromView) places.push([-1, patron]);
     const slots = (await Promise.all(places.map(async ([index, v]) => ({ index, rect: await measured(v) })))).filter((x): x is { index: number; rect: MicRect } => !!x.rect);
     const hit = sideTarget(from, slots, move.d);
-    const flying = stickerToken(move.a === 'kiss' ? 'hamle-opucuk' : move.d === 'l' ? 'hamle-yumruk-sol' : 'hamle-yumruk-sag');
+    const fl = throwFlight(move);
+    const flying = stickerToken(fl.fly);
     const key = `mv-${reactionKey()}`;
-    flights.set((f) => [...f.slice(-11), { key, emoji: move.a === 'kiss' ? '💋' : '👊', count: 1, from: { x: from.x + from.w / 2, y: from.y + from.h / 2 }, to: hit.to, delay: 0, sticker: flying }]);
+    flights.set((f) => [...f.slice(-11), { key, emoji: fl.emoji, count: 1, from: { x: from.x + from.w / 2, y: from.y + from.h / 2 }, to: hit.to, delay: 0, sticker: flying }]);
     const target = hit.index === null ? null : hit.index === -1 ? bossId : allSeats[hit.index];
-    // It lands as the flight arrives: a heart for a kiss, a bang for a punch.
-    if (target) setTimeout(() => react(target, stickerToken(move.a === 'kiss' ? 'duygu-kalbim' : 'hamle-carpma')), 800);
+    // It lands as the flight arrives: a heart for a kiss, a bang for a punch or a kick, a splash for a spit, sparkles for
+    // a nazar boncuğu. It plays once and is gone: nothing stays on the person (the paid profile marks are what stay).
+    if (target) setTimeout(() => react(target, stickerToken(fl.land)), 800);
   };
   /** Draws a Hamle from `uid` on this phone (mine, or one another phone sent). */
   const playMove = (uid: string, move: Move) => {
@@ -2099,7 +2101,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     if (from === one.from) pairDuet(msg.n, toLocal(msg.w));
   };
   const doMove = (move: Move) => {
-    if (needsMic(move) && !amSeated) return showAlert('Mikrofonda değilsin', 'Öpücük ve yumruk, oturduğun mikrofondan yanındakine gider. Önce bir mikrofona geç.');
+    if (needsMic(move) && !amSeated) return showAlert('Mikrofonda değilsin', 'Öpücük, yumruk, tükürük, tekme ve nazar boncuğu oturduğun mikrofondan yanındakine gider. Önce bir mikrofona geç.');
     if (nowMs() - (lastMoveFrom.current.get('me') ?? 0) < 1_200) return;
     lastMoveFrom.current.set('me', nowMs());
     tapHaptic();

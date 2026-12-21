@@ -170,7 +170,7 @@ export const STANDARD_EMOJI: { id: string; name: string; emojis: string[] }[] = 
   {
     id: 'hands',
     name: 'Eller',
-    emojis: list('👋 🤚 🖐️ ✋ 🖖 🫱 🫲 👌 🤌 🤏 ✌️ 🤞 🫰 🤟 🤘 🤙 👈 👉 👆 👇 ☝️ 🫵 👍 👎 ✊ 👊 🤛 🤜 👏 🙌 🫶 👐 🤲 🤝 🙏 ✍️ 💅 🤳 💪 🤦'),
+    emojis: list('👋 🤚 🖐️ ✋ 🖖 🫱 🫲 👌 🤌 🤏 ✌️ 🤞 🫰 🤟 🤘 🤙 👈 👉 👆 👇 ☝️ 🫵 👍 👎 ✊ 👊 🤛 🤜 👏 🙌 🫶 👐 🤲 🤝 🙏 ✍️ 💅 🤳 💪 🦵 🦶 🤦'),
   },
   {
     id: 'hearts',
@@ -190,7 +190,7 @@ export const STANDARD_EMOJI: { id: string; name: string; emojis: string[] }[] = 
   {
     id: 'activity',
     name: 'Etkinlik',
-    emojis: list('⚽ 🏀 🏈 ⚾ 🎾 🏐 🎱 🏓 🥊 🎮 🕹️ 🎲 🧩 ♟️ 🎯 🎳 🎤 🎧 🎼 🎹 🥁 🎷 🎺 🎸 🎻 🪇 💃 🎬 🎨 🎭 🎉 🎊 🎈 🎁 🎆 🎇 ✨ 🏆 🥇 🥈 🥉 🏅 🎖️'),
+    emojis: list('⚽ 🏀 🏈 ⚾ 🎾 🏐 🎱 🏓 🥊 🎮 🕹️ 🎲 🧩 ♟️ 🎯 🎳 🎤 🎧 🎼 🎹 🥁 🎷 🎺 🎸 🎻 🪇 💃 🎬 🎨 🎭 🎉 🎊 🎈 🎁 🧿 🎆 🎇 ✨ 🏆 🥇 🥈 🥉 🏅 🎖️'),
   },
   {
     id: 'objects',
@@ -308,6 +308,9 @@ export const STICKER_PACKS: StickerPack[] = [
       st('duygu-soylemem', 'Söylemem', '🙊'),
       st('duygu-kavga', 'Kavga', '🫯'),
       st('duygu-dudak', 'Dudak izi', '💋'),
+      // Our own, not Noto (21 Dec 2026): the shy rose and the one sick of something.
+      st('duygu-gul', 'Gül', '🌹'),
+      st('duygu-gokkusagi', 'Midem bulandı', '🌈'),
     ],
   },
   {
@@ -344,6 +347,12 @@ export const STICKER_PACKS: StickerPack[] = [
       st('hamle-opucuk-sag', 'Sağa öpücük', '😘'),
       st('hamle-yumruk-sol', 'Sola yumruk', '🤛'),
       st('hamle-yumruk-sag', 'Sağa yumruk', '🤜'),
+      st('hamle-tukur-sol', 'Sola tükür', '💦'),
+      st('hamle-tukur-sag', 'Sağa tükür', '💦'),
+      st('hamle-tekme-sol', 'Sola tekme', '🦶'),
+      st('hamle-tekme-sag', 'Sağa tekme', '🦶'),
+      st('hamle-nazar-sol', 'Sola nazar', '🧿'),
+      st('hamle-nazar-sag', 'Sağa nazar', '🧿'),
       st('hamle-zar', 'Zar at', '🎲'),
       st('hamle-tkm', 'Taş Kağıt Makas', '✊'),
     ],
