@@ -38,6 +38,7 @@ import { adminRoutes, startReportEvidenceSweep, stopReportEvidenceSweep } from '
 import { userCardRoutes } from './user-card.mjs';
 import { userSummaryRoutes } from './user-summary.mjs';
 import { freeCoinRoutes } from './free-coins.mjs';
+import { diditCostRoutes } from './didit-cost.mjs';
 import { lookupRoutes } from './public-no.mjs';
 import { alertRoutes, warningCodes } from './alerts.mjs';
 import { serverLoadRoutes, startServerLoad, stopServerLoad } from './server-load.mjs';
@@ -512,6 +513,7 @@ const routes = {
   ...userCardRoutes,
   ...userSummaryRoutes,
   ...freeCoinRoutes,
+  ...diditCostRoutes,
   ...lookupRoutes,
   ...financeSyncRoutes,
   ...agencyRoutes,

@@ -209,6 +209,8 @@ export const PANEL_ROUTES = new Set([
   'GET /api/admin/users/summary',
   // Ana panel › Ücretsiz verilen coin (free-coins.mjs): the coins given without a payment, by source, and their worth.
   'GET /api/admin/economy/free-coins',
+  // Ana panel › Didit maliyeti (didit-cost.mjs): the verification sessions' cost to date, by month and by account.
+  'GET /api/admin/economy/didit',
   // An account by the person's own number, for every field of the panel that takes an account (public-no.mjs).
   'GET /api/admin/lookup',
   'POST /api/admin/users/delete',
