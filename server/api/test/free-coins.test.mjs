@@ -28,8 +28,8 @@ async function credit(user, channel, amount, reason, x = {}) {
   await sql(`INSERT INTO ledger (user_id, currency, amount, balance, reason, ref, channel, created_at) VALUES ($1, 'coin', $2, $2, $3, $4, $5, ${at})`, [user, amount, reason, ref, channel]);
   return lot;
 }
-const diamonds = (user, lot, amount, status = 'active') =>
-  sql("INSERT INTO diamond_locks (user_id, amount, channel, unlock_at, coin_lot, ref, status) VALUES ($1, $2, 'x', now(), $3, $4, $5)", [user, amount, lot, `dl-${++n}`, status]);
+const diamonds = (user, lot, amount, status = 'active', gift = null) =>
+  sql("INSERT INTO diamond_locks (user_id, amount, channel, unlock_at, coin_lot, ref, status, gift_event) VALUES ($1, $2, 'x', now(), $3, $4, $5, $6)", [user, amount, lot, `dl-${++n}`, status, gift]);
 
 describe('Ücretsiz verilen coin', () => {
   test('kaynaklar, kalan, elmas, oyun ayrı; satın alınan, iade, test alımı ve test hesabı sayılmaz', async () => {
@@ -42,7 +42,19 @@ describe('Ücretsiz verilen coin', () => {
     const tester = (await h.signUp('Deneme')).user.id;
 
     const welcome = await credit(a, 'hosgeldin', 100, 'Hoş geldin hediyesi', { remaining: 40 });
-    await diamonds(host, welcome, 60);
+    // A 100-coin gift, 60 of it from the welcome coins: the agency's half and the BD's 10 % of it follow the 60.
+    const agency = (await sql("INSERT INTO agencies (code, name, level, owner_id, status) VALUES ('FCAJ01', 'Ajans', 1, $1, 'approved') RETURNING id", [b])).rows[0].id;
+    const giftEv = (await sql("INSERT INTO gift_events (sender, recipient, gift_id, count, unit_price, total, ref) VALUES ($1, $2, 'g', 1, 100, 100, 'fc-g1') RETURNING id", [a, host])).rows[0].id;
+    const income = (await sql("INSERT INTO income_events (streamer_id, source_type, source_ref, diamonds, calc_status) VALUES ($1, 'gift', $2, 100, 'done') RETURNING id", [host, `gift:${giftEv}`])).rows[0].id;
+    const com = (
+      await sql(
+        `INSERT INTO agency_commissions (income_event_id, txn, streamer_id, agency_id, top_agency_id, chain, base_diamonds, income_type, pool_cap, total_rate, agency_rate, agency_amount, usd, period, rule_version, occurred_at)
+         VALUES ($1, 'fc-t', $2, $3, $3, ARRAY[$3]::uuid[], 100, 'gift', 0.5, 0.5, 0.5, 50, 0.05, '2026-12', 'v1', now()) RETURNING id`,
+        [income, host, agency],
+      )
+    ).rows[0].id;
+    await sql("INSERT INTO bd_ledger (bd_id, agency_id, commission_id, basis, rate, amount, period) VALUES ($1, $2, $3, 100, 0.1, 10, '2026-12')", [b, agency, com]);
+    await diamonds(host, welcome, 60, 'active', giftEv);
     await diamonds(host, welcome, 5, 'reversed'); // taken back by a refund: not diamonds any more
     await credit(b, 'hosgeldin', 100, 'Hoş geldin hediyesi');
     await credit(a, 'davet', 200, 'Davet ödülü: arkadaşın katıldı');
@@ -50,6 +62,10 @@ describe('Ücretsiz verilen coin', () => {
     await credit(b, 'odul', 25, 'Görev ödülü: 1 görüntülü arama yap', { remaining: 0 });
     const rocket = await credit(b, 'ugurlu', 460, 'Oda roketi Lv.2 ödülü', { remaining: 60 });
     await diamonds(host, rocket, 400);
+    // This week's bonus: 120 on 600 earned (20 %), of which 30 taken back by a refund: 15 % of each free diamond.
+    const week = "(date_trunc('week', now() AT TIME ZONE 'Europe/Istanbul'))::date";
+    await sql(`INSERT INTO host_bonus_runs (week_start, is_on, tiers) VALUES (${week}, true, '[]') ON CONFLICT DO NOTHING`);
+    await sql(`INSERT INTO host_bonuses (user_id, week_start, kind, agency_id, earned, tier_from, bonus, ref, refund_taken) VALUES ($1, ${week}, 'agency', $2, 600, 500, 120, 'fc-hb', 30)`, [host, agency]);
     await credit(a, 'ugurlu', 900, 'Şanslı ödülü: Kayan Yıldız (Şanslı)', { remaining: 100 });
     await credit(b, 'oyun', 1250, 'Zeus kazancı', { remaining: 0 });
     // A purchase's extra coins count; a test purchase's never.
@@ -89,6 +105,10 @@ describe('Ücretsiz verilen coin', () => {
     assert.deepEqual([by.invite.coins, by.family.coins, by.task.coins, by.rocket.coins, by.rocket.diamonds, by.purchase.coins], [200, 30, 25, 460, 400, 250]);
     assert.deepEqual([by.lucky.coins, by.lucky.group, by.game.coins, by.game.group], [900, 'play', 1250, 'play']);
     assert.equal(by.welcome.tl, 40);
+    // Cost: the 60 diamonds, the agency's 30 and the BD's 6 of them, 9 of the bonus (15 %); the rocket's 400 and 60.
+    assert.deepEqual(by.welcome.cost.parts, { diamonds: 60, agency: 30, bd: 6, bonus: 9 });
+    assert.deepEqual(by.rocket.cost.parts, { diamonds: 400, agency: 0, bd: 0, bonus: 60 });
+    assert.deepEqual([d.totals.gift.cost.diamonds, d.totals.gift.cost.tl, d.totals.gift.cost.partsTl.agency], [565, 28.6, 1.52]);
     // Given away: 200 + 200 + 30 + 25 + 460 + 250 = 1.165 coins, 233 TL at 200 TL per 1.000.
     assert.deepEqual([d.totals.gift.coins, d.totals.gift.left, d.totals.gift.diamonds, d.totals.gift.tl, d.totals.gift.people], [1165, 680, 460, 233, 2]);
     assert.deepEqual([d.totals.play.coins, d.totals.all.coins], [2150, 3315]);
