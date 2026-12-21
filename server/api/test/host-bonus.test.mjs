@@ -164,6 +164,41 @@ describe('Yayıncı haftalık bonusu', () => {
     refused(await admin.get('/api/admin/host-bonus?week=2026-11-25'), 400, 'Pazartesi değil');
   });
 
+  test('Ajans merkezi › Bakiyeler: ajans bakiyeleri, dönemler ve kapanan haftanın denetimi', async () => {
+    refused(await s1.get('/api/admin/agency/balances'), 403, 'yönetici değil');
+    const v = ok(await admin.get('/api/admin/agency/balances'));
+    const a = v.agencies.find((x) => x.id === agencyId);
+    assert.ok(a, 'komisyonu olan ajans listede');
+    assert.ok(/^\d{8}$/.test(a.ownerNo), 'sahibi uygulama ID’siyle (UUID değil)');
+    assert.ok(a.available + a.calculating > 0, 'yayıncılarının hediyesinden komisyon');
+    assert.equal(a.paid, 0);
+    assert.ok(v.periods.length >= 1 && v.periods.every((p) => typeof p.period === 'string'));
+    const open = v.periods.find((p) => !p.closedAt);
+    if (open) assert.ok(open.closesAt, 'açık dönemin kapanacağı an');
+    const c = v.check;
+    assert.equal(c.week, week);
+    assert.deepEqual([c.bonus.on, !!c.bonus.doneAt, c.bonus.people, c.bonus.diamonds], [true, true, 2, 30_000]);
+    assert.deepEqual([c.bonus.missed, c.bonus.noWallet, c.bonus.noNotice], [[], 0, 0], 'eksik yok');
+    assert.deepEqual([c.doubles, c.unbooked], [0, 0], 'mükerrer ya da deftere düşmeyen komisyon yok');
+    assert.ok(c.commissions > 0);
+    // A notice that went missing shows up, and so does a streamer the rule pays whose bonus row is not hers.
+    await q("UPDATE team_notices SET ref = ref || ':x' WHERE target = $1 AND ref = $2", [s1.id, `hbonus:${week}`]);
+    try {
+      assert.equal(ok(await admin.get('/api/admin/agency/balances')).check.bonus.noNotice, 1, 'bildirimi olmayan');
+    } finally {
+      await q("UPDATE team_notices SET ref = $2 WHERE target = $1 AND ref = $2 || ':x'", [s1.id, `hbonus:${week}`]);
+    }
+    await q('UPDATE host_bonuses SET user_id = $3 WHERE user_id = $1 AND week_start = $2', [held.id, week, man.id]);
+    try {
+      const w = ok(await admin.get('/api/admin/agency/balances')).check;
+      assert.equal(w.bonus.missed.length, 1, 'barajı geçip bonusu yazılmayan');
+      assert.deepEqual([/^\d{8}$/.test(w.bonus.missed[0].no), w.bonus.missed[0].earned, w.bonus.missed[0].bonus], [true, 45_000, 20_000]);
+      assert.equal(w.bonus.noWallet, 1, 'cüzdana yazılmamış bonus');
+    } finally {
+      await q('UPDATE host_bonuses SET user_id = $1 WHERE user_id = $3 AND week_start = $2', [held.id, week, man.id]);
+    }
+  });
+
   test('geri alma: yalnız yönetici, gerekçeyle, bir kez; elmas düşer, bildirim gider', async () => {
     const [b] = await q('SELECT id FROM host_bonuses WHERE user_id = $1', [s1.id]);
     const id = Number(b.id);
