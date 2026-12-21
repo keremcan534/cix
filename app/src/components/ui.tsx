@@ -29,7 +29,7 @@ import { RollingNumber } from '@/components/fx/rolling-number';
 import { MarkLayer } from '@/components/profile-mark';
 import { MovingImage } from '@/components/moving-image';
 import { VIP_LEVEL_ART } from '@/components/vip/level-art';
-import { WealthPlate } from '@/components/wealth-art';
+import { WealthPlate, WealthStone, hasStone } from '@/components/wealth-art';
 import { LevelMark } from '@/components/level-marks';
 import { LEVEL_ART_TOP, levelArtFor } from '@/lib/vip-screen';
 
@@ -415,6 +415,8 @@ export function WealthBadge({ level, size = 'sm' }: { level: number; size?: Chip
  */
 export function LevelBubble({ kind, level }: { kind: LevelKind; level: number }) {
   const t = tierFor(tiersOf(useLevels(), kind), level);
+  // Cömertlik: its group's stone (components/wealth-art WealthStone, owners 21 Dec 2026); Yankı keeps the pill.
+  if (kind === 'wealth' && hasStone(t.look)) return <WealthStone look={t.look} level={level} height={20} label={`Cömertlik seviyesi ${level}, ${t.name}`} />;
   return (
     <View
       style={{ flexDirection: 'row', alignItems: 'center', height: 20, gap: 3, paddingHorizontal: 8, borderRadius: 10, borderWidth: 1, borderColor: t.colors[0], backgroundColor: t.colors[1] }}

@@ -85,6 +85,50 @@ export function WealthPlate({ look, level, height, label, kind, style }: { look:
   );
 }
 
+/**
+ * Cömertlik taşları (owners, 21 Dec 2026: "cömertlik için seviyelere göre taşları ayırdım, bunları kullan"): a plain
+ * jewelled plate for each of the 11 groups, cut from their sheet (its order is the groups' order), drawn behind the
+ * small level badge in the name rows (components/ui LevelBubble) with the 💎 and the level written live in the middle.
+ * Each picture is 72 px tall, 3 × the 24 points it is drawn at.
+ */
+const STONE: Partial<Record<TierLook, number>> = {
+  kuvars: require('../../assets/levels/comertlik/tas-kuvars.webp'),
+  opal: require('../../assets/levels/comertlik/tas-opal.webp'),
+  akik: require('../../assets/levels/comertlik/tas-akik.webp'),
+  ametist: require('../../assets/levels/comertlik/tas-ametist.webp'),
+  topaz: require('../../assets/levels/comertlik/tas-topaz.webp'),
+  zumrut: require('../../assets/levels/comertlik/tas-zumrut.webp'),
+  yakut: require('../../assets/levels/comertlik/tas-yakut.webp'),
+  safir: require('../../assets/levels/comertlik/tas-safir.webp'),
+  pirlanta: require('../../assets/levels/comertlik/tas-pirlanta.webp'),
+  hazine: require('../../assets/levels/comertlik/tas-hazine.webp'),
+  efsane: require('../../assets/levels/comertlik/tas-efsane.webp'),
+};
+/** The stone's width over its height (all 11 are cut alike, 2.19–2.22). */
+const STONE_RATIO = 2.21;
+/** How far the stone reaches above and below the badge's row. */
+const STONE_BLEED = 2;
+
+/** Whether a group has its stone. */
+export const hasStone = (look: TierLook | undefined): look is TierLook => !!look && !!STONE[look];
+
+/** The small Cömertlik badge on its group's stone, `height` points tall (the row's), the level written live. */
+export function WealthStone({ look, level, height, label }: { look: TierLook; level: number; height: number; label: string }) {
+  const h = height + 2 * STONE_BLEED;
+  const w = Math.round(h * STONE_RATIO);
+  return (
+    <View style={{ width: w, height, justifyContent: 'center' }} accessibilityRole="image" accessibilityLabel={label}>
+      <Image source={STONE[look]!} style={{ position: 'absolute', left: 0, top: -STONE_BLEED, width: w, height: h }} resizeMode="contain" accessibilityIgnoresInvertColors />
+      <View pointerEvents="none" style={[s.field, { position: 'relative', gap: 3 }]}>
+        <LevelMark kind="wealth" size={11} color="#FFF4E2" />
+        <Text style={[s.num, { fontSize: 12, lineHeight: 16 }]} numberOfLines={1} allowFontScaling={false}>
+          {level}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
 /** How much taller than the row the plate's picture is drawn. */
 const BLEED = 1.45;
 
