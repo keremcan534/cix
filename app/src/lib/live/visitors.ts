@@ -8,6 +8,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 
 import * as api from '@/lib/api';
 import { liveMode, myServerId, rememberUser, toLocal } from '@/lib/live';
+import { readWhileShown } from '@/lib/live/while-active';
 import { visitNotice, type VisitNotice } from '@/lib/visitor-rows';
 
 export type Visitors = { count: number; visitors: api.ServerVisitor[] | null; hidden?: api.HiddenVisitor[]; days?: number };
@@ -58,12 +59,16 @@ export async function visitLineNotice(from: string | null): Promise<VisitNotice>
   return visitNotice(who ? { id: toLocal(who.id), name: who.name } : null);
 }
 
-/** My visitors on the server: null until read (and always without a server); read again when the screen is in front. */
+/**
+ * My visitors on the server: null until read (and always without a server); read again when the screen is in front, when
+ * the app comes back, and a few times more while a read brings nothing (lib/live/while-active readWhileShown).
+ */
 export function useVisitors(): Visitors | null {
   const s = useSyncExternalStore(subscribe, () => snap, () => snap);
   const focused = useIsFocused();
   useEffect(() => {
-    if (liveMode() && focused) void refreshVisitors();
+    if (!liveMode() || !focused) return;
+    return readWhileShown(refreshVisitors, () => mine(snap) !== null);
   }, [focused]);
   return mine(s);
 }

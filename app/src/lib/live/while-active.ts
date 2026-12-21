@@ -26,3 +26,40 @@ export function everyWhileActive(read: () => void, ms: number): () => void {
     sub.remove();
   };
 }
+
+/** After a read that brought nothing: tried again this long after the first, the second and the third try. */
+export const RETRY_MS = [2_000, 5_000, 15_000];
+
+/**
+ * For a screen in front (owners, 20 Dec 2026: Ben's Takipçiler, Takip, Arkadaşlar and Ziyaretçiler stayed "–" on
+ * iPhone now and then): `read` now; while `done` says nothing came yet (the read failed, as the first requests after
+ * coming back from the background can), again after RETRY_MS; and once more each time the app comes back to the screen.
+ * Returns how to stop.
+ */
+export function readWhileShown(read: () => Promise<unknown>, done: () => boolean): () => void {
+  let stopped = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let away = AppState.currentState === 'background';
+  const attempt = (tries: number) => {
+    clearTimeout(timer);
+    void read()
+      .catch(() => {})
+      .then(() => {
+        if (stopped || done() || tries >= RETRY_MS.length) return;
+        timer = setTimeout(() => attempt(tries + 1), RETRY_MS[tries]);
+      });
+  };
+  attempt(0);
+  const sub = AppState.addEventListener('change', (state) => {
+    if (state === 'background') away = true;
+    else if (state === 'active' && away) {
+      away = false;
+      attempt(0);
+    }
+  });
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+    sub.remove();
+  };
+}
