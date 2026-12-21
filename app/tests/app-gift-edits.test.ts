@@ -125,4 +125,16 @@ describe('Çantam: yöneticinin hediyeleri (Oda roketinin parti hediyeleri, 21 A
     assert.ok(!inBag.some((g) => g.id === 'a1234'), 'telefonun kataloğunda olmayan beklemede');
     assert.equal(bagGifts(GIFTS, null).length, GIFTS.length);
   });
+  test('yalnız roketin verdiği hediye (raflarda yok): çantada ve odada çizilir, hiçbir rafta görünmez, saklanan kopyada kalır', () => {
+    const party = { id: 'a116', name: 'Parti Işıkları 5lvl', price: 300, cat: 'hot', minSvip: 0, emoji: '🎉', icon: ICON, custom: true };
+    const c = parseLiveCatalog({ ...format2([base('g1'), base('g2')]), bagGifts: [party, { id: 'bag-kanka', name: 'x', price: 1, cat: 'family', minSvip: 0, emoji: 'x', icon: ICON, custom: true }] });
+    assert.deepEqual(c.bagOnly?.map((g) => g.id), ['a116'], 'bağ hediyesi alınmaz');
+    assert.equal(bagGifts(GIFTS, c).at(-1)?.id, 'a116');
+    assert.equal(giftById('a116', c)?.name, 'Parti Işıkları 5lvl');
+    assert.equal(remoteIconOf('a116', c), ICON);
+    assert.ok(!giftShelf(c).some((g) => g.id === 'a116'), 'rafta yok');
+    const kept = parseSavedLiveCatalog(JSON.stringify({ ...c, fetchedAt: 1 }))?.catalog;
+    assert.equal(kept && giftById('a116', kept)?.name, 'Parti Işıkları 5lvl');
+    assert.equal(parseLiveCatalog(format2([base('g1')])).bagOnly, undefined, 'eski sunucu');
+  });
 });

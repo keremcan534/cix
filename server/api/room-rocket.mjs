@@ -28,7 +28,7 @@ import crypto from 'node:crypto';
 import { HttpError, UUID, auth, clientIp, db, env, int, limit, readJson, tx } from './core.mjs';
 import { bagGift, grantBagGift } from './backpack.mjs';
 import { BOND_GIFTS, SHOP, SHOP_PAUSED } from './catalog.mjs';
-import { allGifts, bagGiftOf, canConvert, canSvga, giftNameOf, kickJobs, videoOf } from './custom-gifts.mjs';
+import { allGifts, bagGiftOf, canConvert, canSvga, giftNameOf, kickJobs, setRocketGifts, videoOf } from './custom-gifts.mjs';
 import { GUARD_CARD } from './guard-rules.mjs';
 import { live } from './live-settings.mjs';
 import { grantInTx } from './economy.mjs';
@@ -77,6 +77,22 @@ async function settings(q = db) {
 }
 
 /**
+ * The rocket-only gifts the phones must know (custom-gifts.mjs setRocketGifts, the catalog's bagGifts and fx): every
+ * gift a prize names now, and every admin's gift someone still has in Çantam (a prize taken off since stays sendable).
+ * At start, on every sweep and after a save. Never throws.
+ */
+async function refreshRocketGifts() {
+  try {
+    const { config } = await current();
+    const named = config.levels.flatMap((l) => l.prizes.filter((p) => p.kind === 'gift').map((p) => p.giftId));
+    const held = (await db.query("SELECT DISTINCT gift_id FROM backpack_items WHERE count > 0 AND gift_id LIKE 'a%'")).rows.map((x) => x.gift_id);
+    setRocketGifts([...named, ...held]);
+  } catch (e) {
+    console.error('room rocket gifts', String(e?.message ?? e).slice(0, 200));
+  }
+}
+
+/**
  * A shop item a prize may name now: a frame, entry effect, bubble or wave (shop-items.mjs), or one of the app's rides,
  * on sale or not (owners, 4 Dec 2026: an item kept off the shelf may be a prize only the rocket gives).
  */
@@ -97,7 +113,7 @@ const prizeGifts = () => {
     .filter((g) => !BOND_GIFTS.has(g.id))
     .map((g) => {
       const bag = bagGiftOf(g.id);
-      return { id: g.id, name: g.name, emoji: g.emoji, price: bag?.appPrice ?? g.price, icon: bag?.icon ?? null, cat: g.cat, builtin: g.builtin, refused: giftRefusal(g, { hidden: s.giftsHidden, value: bag?.appPrice ?? 0, guard: GUARD_CARD }) };
+      return { id: g.id, name: g.name, emoji: g.emoji, price: bag?.appPrice ?? g.price, icon: bag?.icon ?? null, cat: g.cat, builtin: g.builtin, onShelf: g.builtin || g.enabled === true, refused: giftRefusal(g, { hidden: s.giftsHidden, value: bag?.appPrice ?? 0, guard: GUARD_CARD }) };
     });
 };
 /** A gift prize's check for checkRocket: { id, name } or { id, name, refused }, undefined when there is no such gift. */
@@ -300,11 +316,13 @@ let sweep = null;
 export function startRocketSweep() {
   if (sweep) return;
   void refreshRocketVideos().catch((e) => console.error('room rocket videos', String(e?.message ?? e).slice(0, 200)));
+  void refreshRocketGifts();
   let busy = false;
   sweep = setInterval(async () => {
     if (busy) return;
     busy = true;
     try {
+      await refreshRocketGifts();
       const due = await db.query('SELECT id FROM room_rocket_launches WHERE paid_at IS NULL AND launched_at < now() - make_interval(secs => $1) ORDER BY id LIMIT 20', [GRACE_S]);
       for (const x of due.rows) {
         const done = await settleLaunch(Number(x.id));
@@ -486,6 +504,7 @@ export const roomRocketRoutes = {
     });
     kept = null;
     states.clear();
+    await refreshRocketGifts();
     return out;
   },
 

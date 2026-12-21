@@ -91,6 +91,11 @@ export type LiveCatalog = {
   fx: FxVideo[] | null;
   /** The admins' gifts the server lists, in its order; [] from an older server. */
   remote: RemoteGift[];
+  /**
+   * Oda roketi's rocket-only gifts (`bagGifts`, owners 21 Dec 2026: off every shelf, given only as a prize): Çantam
+   * sends them and a room draws them, no shelf shows them. Missing from an older server.
+   */
+  bagOnly?: RemoteGift[];
   /** Every gift on the shelves, in the shelves' order (gifts=2); null from an older server, which says less. */
   shelf: string[] | null;
   /** The app's own gifts on the shelves as they are now (gifts=2): id → its values; {} from an older server. */
@@ -351,6 +356,7 @@ export function parseLiveCatalog(raw: unknown): LiveCatalog {
     ...sellMinPart(obj(r.exchange).sellMinDiamonds, obj(r.exchange).sellMinUsd),
     fx: parseFxList(r.fx),
     remote,
+    ...bagOnlyOf(r.bagGifts, remote),
     shelf: r.giftsFormat === 2 ? shelfOf(r.gifts, app, remote) : null,
     app,
     emoji: parseLiveEmoji(r.emoji),
@@ -369,6 +375,12 @@ export function parseLiveCatalog(raw: unknown): LiveCatalog {
     ...relOf(parseRelGifts(r.gifts)),
   };
 }
+/** The rocket-only gifts the server listed, but none it also lists on a shelf. */
+const bagOnlyOf = (raw: unknown, remote: RemoteGift[]) => {
+  const ids = new Set(remote.map((g) => g.id));
+  const list = parseRemoteGifts(raw).filter((g) => !ids.has(g.id) && !isBondGift(g.id));
+  return list.length ? { bagOnly: list } : {};
+};
 const soonOf = (ids: string[]) => (ids.length ? { soon: ids } : {});
 const seasonsOf = (m: Record<string, Season>) => (Object.keys(m).length ? { seasons: m } : {});
 const relOf = (m: Record<string, number>) => (Object.keys(m).length ? { relGifts: m } : {});
@@ -417,6 +429,7 @@ export function parseSavedLiveCatalog(raw: string | null): { catalog: LiveCatalo
       ...sellMinPart(obj(r.sellMin).diamonds, obj(r.sellMin).usd),
       fx: parseFxList(r.fx),
       remote,
+      ...bagOnlyOf(r.bagOnly, remote),
       shelf,
       app,
       emoji: parseLiveEmoji(r.emoji),
@@ -472,6 +485,8 @@ function viewsOf(c: LiveCatalog | null): Views {
   const byId = new Map<string, Gift>();
   for (const g of GIFTS) byId.set(g.id, liveGiftOf(g, c));
   for (const g of c?.remote ?? []) if (!byId.has(g.id)) byId.set(g.id, g);
+  // Rocket-only gifts: drawn when they arrive and in Çantam, on no shelf.
+  for (const g of c?.bagOnly ?? []) if (!byId.has(g.id)) byId.set(g.id, g);
   const listed = trusted(c) ? c.shelf.map((id) => byId.get(id)).filter((g): g is Gift => !!g) : [];
   const shelf = listed.length ? listed : [...(c?.remote ?? []), ...visibleGifts(GIFTS, c)];
   views = { c, shelf, plain: shelf.filter((g) => !isBondGift(g.id)), byId };
@@ -497,8 +512,8 @@ const asNow = <G extends Gift>(list: G[], c: LiveCatalog | null): G[] => (c && O
  * (the server takes it, and the daily call task puts Kalp in the bag); only a gift the server stopped listing for
  * another reason (hidden in Canlı ayarlar, which it refuses) drops. From a server that says it all, its backpack list
  * (lib/live/backpack) already leaves those out. An admin's gift (Oda roketi's party gifts, owners 21 Dec 2026) comes
- * after the app's own, the ones this phone's catalog lists: one newer than the copy here waits in the bag until the
- * catalog is read again.
+ * after the app's own, the ones this phone's catalog lists or names as rocket-only (`bagOnly`): one newer than the
+ * copy here waits in the bag until the catalog is read again.
  */
 export function bagGifts<G extends Gift>(compiled: G[], c: LiveCatalog | null = current): G[] {
   const listed = c?.giftIds ? new Set(c.giftIds) : null;
@@ -507,7 +522,7 @@ export function bagGifts<G extends Gift>(compiled: G[], c: LiveCatalog | null = 
     c,
   );
   const known = new Set(own.map((g) => g.id));
-  const admins = (c?.remote ?? []).filter((g) => !known.has(g.id) && !isBondGift(g.id));
+  const admins = [...(c?.remote ?? []), ...(c?.bagOnly ?? [])].filter((g) => !known.has(g.id) && !isBondGift(g.id));
   return admins.length ? [...own, ...(admins as unknown as G[])] : own;
 }
 
@@ -579,7 +594,7 @@ export const giftMarkOf = (id: string, c: LiveCatalog | null = current): GiftMar
 export const markKinds = (c: LiveCatalog | null = current): Record<string, MarkKind> => c?.marks?.kinds ?? {};
 
 /** A gift's icon address when the server gave one (an admin's gift, or one of the app's whose icon was replaced). */
-export const remoteIconOf = (id: string, c: LiveCatalog | null = current): string | undefined => c?.app[id]?.icon ?? c?.remote.find((g) => g.id === id)?.icon;
+export const remoteIconOf = (id: string, c: LiveCatalog | null = current): string | undefined => c?.app[id]?.icon ?? c?.remote.find((g) => g.id === id)?.icon ?? c?.bagOnly?.find((g) => g.id === id)?.icon;
 
 let rulesMemo: { rate: number; value: number; payout: number; perUsd: number; rules: Rules } | null = null;
 /** The rules with the server's Çevir rate and coin value (lib/coins-bank selfExchangeRate / exchangeOwnDiamonds);

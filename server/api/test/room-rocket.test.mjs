@@ -212,12 +212,17 @@ describe('Oda roketi', () => {
     assert.equal(n, 1);
   });
 
-  // Owners, 21 Dec 2026: party gifts (an admin's, 100–300 coins) as prizes, into the winner's Çantam.
+  // Owners, 21 Dec 2026: party gifts (an admin's, 100–300 coins, off the shelves: given only by the rocket) as
+  // prizes, into the winner's Çantam.
   test('hediye ödülü: kazananın Çantam’ına girer, oradan jetonsuz gönderilir; olmayan hediye verilmez', async () => {
-    await h.sql.query("INSERT INTO custom_gifts (id, name, price, cat, icon_url) VALUES ('a9001', 'Parti Balonu', 150, 'hot', 'https://x.test/parti.png'), ('a9002', 'Parti Şapkası', 250, 'hot', 'https://x.test/sapka.png')");
+    await h.sql.query("INSERT INTO custom_gifts (id, name, price, cat, icon_url, enabled) VALUES ('a9001', 'Parti Balonu', 150, 'hot', 'https://x.test/parti.png', false), ('a9002', 'Parti Şapkası', 250, 'hot', 'https://x.test/sapka.png', true)");
     let view;
     assert.ok(await until(async () => (view = await ok(call('GET', '/api/admin/rocket', null, admin.session), 'ayarlar')).gifts.some((g) => g.id === 'a9002')), 'panel hediyeyi görür');
-    assert.deepEqual(view.gifts.find((g) => g.id === 'a9001'), { id: 'a9001', name: 'Parti Balonu', emoji: '🎁', price: 150, icon: 'https://x.test/parti.png', cat: 'hot', builtin: false, refused: null });
+    assert.deepEqual(view.gifts.find((g) => g.id === 'a9001'), { id: 'a9001', name: 'Parti Balonu', emoji: '🎁', price: 150, icon: 'https://x.test/parti.png', cat: 'hot', builtin: false, onShelf: false, refused: null });
+    // Off the shelves and in no prize yet: no phone is told of it.
+    const bagGifts = async () => (await ok(call('GET', '/api/catalog?gifts=2'), 'katalog')).bagGifts.map((g) => g.id);
+    assert.deepEqual(await bagGifts(), []);
+    assert.ok(!(await ok(call('GET', '/api/catalog?gifts=2'), 'katalog')).gifts.some((g) => g.id === 'a9001'), 'rafta yok');
     assert.equal(view.gifts.find((g) => g.id === 'g1')?.refused, null);
     assert.match(view.gifts.find((g) => g.id === 'v2')?.refused ?? '', /VIP/);
     assert.ok(!view.gifts.some((g) => g.id.startsWith('bag-')), 'bağ hediyesi listede yok');
@@ -237,14 +242,17 @@ describe('Oda roketi', () => {
       'hediye ödülleri',
     );
     assert.deepEqual(saved.config.levels[0].prizes[0], { kind: 'gift', giftId: 'a9001', count: 3, winners: 1 });
+    // Now a prize: the phones know it (Çantam, the room), still on no shelf; the hat is on the shelves already.
+    assert.deepEqual(await bagGifts(), ['a9001']);
+    assert.ok(!(await ok(call('GET', '/api/catalog?gifts=2'), 'katalog')).gifts.some((g) => g.id === 'a9001'), 'hâlâ rafta yok');
     const owner5 = await signUp('Roket Odası Sahibi 5');
     const room5 = (await ok(call('POST', '/api/rooms', { title: `Roket 5 ${rnd(2)}` }, owner5.session), 'oda')).room.id;
     let s = await state(room5, a);
     assert.deepEqual(s.levels[0].prizes[0], { kind: 'gift', giftId: 'a9001', name: 'Parti Balonu', emoji: '🎁', icon: 'https://x.test/parti.png', price: 150, count: 3, winners: 1 });
     assert.equal(s.levels[0].prizes[2].name, 'Gül');
-    // The second party gift is taken off before the launch: its winner gets nothing for it, and why is written.
-    await h.sql.query("UPDATE custom_gifts SET enabled = false, rev = nextval('custom_gift_rev') WHERE id = 'a9002'");
-    assert.ok(await until(async () => (await ok(call('GET', '/api/admin/rocket', null, admin.session), 'ayarlar')).gifts.find((g) => g.id === 'a9002')?.refused === "Hediyeler'de kapalı"), 'kapatılan hediye');
+    // The second party gift is deleted before the launch: its winner gets nothing for it, and why is written.
+    await h.sql.query("UPDATE custom_gifts SET deleted_at = now(), rev = nextval('custom_gift_rev') WHERE id = 'a9002'");
+    assert.ok(await until(async () => !(await ok(call('GET', '/api/admin/rocket', null, admin.session), 'ayarlar')).gifts.some((g) => g.id === 'a9002')), 'silinen hediye');
     // Lv.1's 1.000: a 700, c 200, then b's first 100 (the rest of b's 500 goes to Lv.2): a the coins, c the party
     // gifts, b the roses, nobody the hat.
     const owner6 = await signUp('Roket Alıcı');
@@ -280,7 +288,7 @@ describe('Oda roketi', () => {
     assert.equal(await coins(c), before, 'jeton harcanmaz');
     const led = (await h.sql.query("SELECT reason FROM ledger WHERE user_id = $1 AND currency = 'diamond' ORDER BY id DESC LIMIT 1", [owner6.user.id])).rows[0];
     assert.match(led.reason, /^Çanta hediyesi alındı: Parti Balonu/);
-    // The hat (taken off): a launch the sweep pays writes it gone and puts nothing in the bag.
+    // The hat (deleted): a launch the sweep pays writes it gone and puts nothing in the bag.
     await h.sql.query(
       `INSERT INTO room_rocket_launches (room_id, day, level, goal, prizes, launched_at)
        SELECT room_id, day, 2, 2000, $2, now() - interval '5 seconds' FROM room_rockets WHERE room_id = $1`,
@@ -289,10 +297,12 @@ describe('Oda roketi', () => {
     assert.ok(await until(async () => (await paidLaunches(room5)).length === 2), 'süpürge ödedi');
     assert.deepEqual((await wins(room5, 2)).map((x) => [x.user_id, x.outcome]), [[a.user.id, 'gone']]);
     assert.deepEqual(await bag(a), []);
-    // A prize naming a gift taken off can't be saved again: the panel shows it and the owners pick another.
+    // A prize naming a deleted gift can't be saved again: the panel shows it and the owners pick another.
     view = await ok(call('GET', '/api/admin/rocket', null, admin.session), 'ayarlar');
-    await refused(call('POST', '/api/admin/rocket/config', { config: view.config, version: view.version }, admin.session), 400, /Parti Şapkası ödül olamaz \(Hediyeler'de kapalı\)/);
+    await refused(call('POST', '/api/admin/rocket/config', { config: view.config, version: view.version }, admin.session), 400, /Hediyeler'den bir hediye seçin/);
     await ok(save([{ kind: 'coins', amount: 100, winners: 1 }]), 'başka ödülle kaydedilir');
+    // Out of the prizes, but c still holds two balloons: the phones still know it, so Çantam can send them.
+    assert.deepEqual(await bagGifts(), ['a9001']);
   });
 
   // The phones read 1,2 s after a gift (app lib/live/room-rocket): the room's kept state must not hide it.
