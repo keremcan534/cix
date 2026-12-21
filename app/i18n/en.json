@@ -9658,5 +9658,10 @@
  "{0} baremi için {1} elmas kaldı": "{1} {1|diamond|diamonds} left to the {0} tier",
  "{0} baremi için {1} elmas kaldı · bonus {2} elmas": "{1} {1|diamond|diamonds} left to the {0} tier · bonus {2} {2|diamond|diamonds}",
  "{0} bin": "{0}K",
- "{0} milyon": "{0}M"
+ "{0} milyon": "{0}M",
+ "Gönderilecek hesap: {0}, {1}.": "Send to: {0}, {1}.",
+ "Hesap sahibi kimlikteki adla tutmuyor (kimlikte: {0}).": "The account holder does not match the name on the ID (ID: {0}).",
+ "Hesap sahibi kimlikteki adla tutmuyor.": "The account holder does not match the name on the ID.",
+ "Ödeme bilgisi yok.": "No payment details.",
+ "Ödeme bu hesaba gönderilir. Hesap sahibi ajans sahibinin kimliğindeki adla aynı olmalı.": "The payment is sent to this account. The account holder must match the name on the agency owner's ID."
 }

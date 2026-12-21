@@ -5,7 +5,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { RULES } from '@/data/rules';
-import { checkWithdraw, formatIban, maskAccount, validAnyIban, withdrawUsd } from '@/lib/withdraw-rules';
+import { checkPayAccount, checkWithdraw, formatIban, maskAccount, validAnyIban, withdrawUsd } from '@/lib/withdraw-rules';
 // Plain JavaScript modules of the server; TypeScript reads them through allowJs.
 import * as catalog from '../../server/api/catalog.mjs';
 
@@ -37,5 +37,17 @@ describe('Para çekme kuralları', () => {
     assert.match(checkWithdraw({ ...ok, account: 'GB00 WEST 1234 5698 7654 32' }) ?? '', /IBAN geçersiz/);
     assert.equal(checkWithdraw({ ...ok, method: 'other', account: 'hesap 12345' }), null, 'diğer yöntem serbest metin');
     assert.match(checkWithdraw({ ...ok, method: 'other', account: 'ab' }) ?? '', /5–120/);
+  });
+});
+
+// Ajans ödeme talebi (components/payout-account-fields, 21 Dec 2026): the holder and the account alone, as a
+// withdrawal's (server withdraw.mjs payoutDetails checks it again).
+describe('Ajans ödeme talebinin hesabı', () => {
+  test('IBAN ya da başka hesap, hesap sahibiyle', () => {
+    assert.equal(checkPayAccount({ method: 'iban', holder: 'Ada Yılmaz', account: 'GB82 WEST 1234 5698 7654 32' }), null);
+    assert.equal(checkPayAccount({ method: 'iban', holder: 'Ada Yılmaz', account: 'GB82 WEST 1234 5698 7654 33' }), 'IBAN geçersiz. Harfleri ve rakamları tek tek kontrol et.');
+    assert.equal(checkPayAccount({ method: 'iban', holder: ' A ', account: 'GB82 WEST 1234 5698 7654 32' }), 'Hesap sahibinin adını gir.');
+    assert.equal(checkPayAccount({ method: 'other', holder: 'Ada Yılmaz', account: 'Wise: ada@example.com' }), null);
+    assert.equal(checkPayAccount({ method: 'other', holder: 'Ada Yılmaz', account: 'abc' }), 'Hesap bilgisini yaz (5–120 karakter).');
   });
 });

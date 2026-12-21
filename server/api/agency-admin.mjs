@@ -70,13 +70,14 @@ import {
   unlinkStreamer,
 } from './agency-ops.mjs';
 import { applyTier, calcPending, runPerformance } from './agency-perf.mjs';
-import { PLAY_PAYOUT, insertAgency, playMoneyOn } from './agency.mjs';
+import { PLAY_PAYOUT, insertAgency, payToView, playMoneyOn } from './agency.mjs';
 import { ownAccounts, panelDetail } from './panel.mjs';
 import { openRoomOf, whoIs } from './public-no.mjs';
 import { releaseRooms } from './agency-room-hold.mjs';
 import { closeFamilyOfAgency, tellAgencyFamilyClosed } from './families.mjs';
 import { closeHeldRooms } from './room-autoclose.mjs';
 import { banOf, banUntilText } from './withdraw.mjs';
+import { idName } from './verify.mjs';
 import { assertAgencyPayoutVerified, assertDailyCap, assertPayoutsOpen, reviewText } from './finance-guard.mjs';
 import { financeLog } from './finance-log.mjs';
 import { agencyPayoneer, assertNoOpenPayoneer } from './payoneer.mjs';
@@ -1529,7 +1530,7 @@ export const agencyAdminRoutes = {
     if (!['agencies.payouts.approve', 'agencies.payouts.pay', 'agencies.ledger'].some((p) => x.acc.admin || x.acc.platform.has(p))) await needPlatform(db, x.acc, 'agencies.payouts.approve');
     const st = url.searchParams.get('status');
     const r = await db.query(
-      `SELECT p.*, a.name AS agency_name, a.code, a.status AS agency_status, u.name AS requested_by_name, ap.name AS approved_by_name, bk.name AS bank_name, bk.public_no::text AS bank_no, dp.paid_at AS bank_paid_at
+      `SELECT p.*, a.name AS agency_name, a.code, a.status AS agency_status, a.owner_id, u.name AS requested_by_name, ap.name AS approved_by_name, bk.name AS bank_name, bk.public_no::text AS bank_no, dp.paid_at AS bank_paid_at
          FROM agency_payouts p JOIN agencies a ON a.id = p.agency_id JOIN users u ON u.id = p.requested_by LEFT JOIN users ap ON ap.id = p.approved_by LEFT JOIN users bk ON bk.id = p.bank_id
          LEFT JOIN diamond_sale_paid dp ON dp.transfer = p.transfer_id
         ${st ? 'WHERE p.status = $1' : ''} ORDER BY p.id DESC LIMIT 200`,
@@ -1544,6 +1545,11 @@ export const agencyAdminRoutes = {
     for (const id of new Set(r.rows.filter((p) => p.status === 'pending' || p.status === 'ready').map((p) => p.agency_id))) bans.set(id, await ownerBan(db, id));
     // Payoneer (payoneer.mjs): the owner's link, the transfer and whether it can be sent now; null when Payoneer isn't set up.
     const pz = await agencyPayoneer(db, r.rows, x);
+    // Ödeme bilgisi (agency.mjs payouts/request, 21 Dec 2026): to the staff who approve or pay, not to Komisyon
+    // defteri readers. idName: the name on the owner's verified ID, for a holder that doesn't match it.
+    const seesPayTo = x.acc.admin || x.acc.platform.has('agencies.payouts.approve') || x.acc.platform.has('agencies.payouts.pay');
+    const names = new Map();
+    if (seesPayTo) for (const id of new Set(r.rows.filter((p) => p.holder_matches_id === false).map((p) => p.owner_id))) names.set(id, await idName(id));
     return {
       playMoney,
       payUsdTry: rate,
@@ -1578,6 +1584,10 @@ export const agencyAdminRoutes = {
         underReview: (p.status === 'pending' || p.status === 'ready') && !!p.review && !p.released_at,
         releasedAt: p.released_at ?? null,
         payoneer: pz.get(Number(p.id)) ?? null,
+        // null: none typed (an older app, or not shown to this staffer); an older panel doesn't read them.
+        payTo: seesPayTo ? payToView(p) : null,
+        holderMatchesId: seesPayTo ? (p.holder_matches_id ?? null) : null,
+        idName: seesPayTo && p.holder_matches_id === false ? (names.get(p.owner_id) ?? null) : null,
       })),
     };
   },

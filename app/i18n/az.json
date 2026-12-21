@@ -9658,5 +9658,10 @@
  "{0} baremi için {1} elmas kaldı": "{0} pilləsi üçün {1} almaz qaldı",
  "{0} baremi için {1} elmas kaldı · bonus {2} elmas": "{0} pilləsi üçün {1} almaz qaldı · bonus {2} almaz",
  "{0} bin": "{0} min",
- "{0} milyon": "{0} milyon"
+ "{0} milyon": "{0} milyon",
+ "Gönderilecek hesap: {0}, {1}.": "Göndəriləcək hesab: {0}, {1}.",
+ "Hesap sahibi kimlikteki adla tutmuyor (kimlikte: {0}).": "Hesab sahibi şəxsiyyət vəsiqəsindəki adla uyğun gəlmir (vəsiqədə: {0}).",
+ "Hesap sahibi kimlikteki adla tutmuyor.": "Hesab sahibi şəxsiyyət vəsiqəsindəki adla uyğun gəlmir.",
+ "Ödeme bilgisi yok.": "Ödəniş məlumatı yoxdur.",
+ "Ödeme bu hesaba gönderilir. Hesap sahibi ajans sahibinin kimliğindeki adla aynı olmalı.": "Ödəniş bu hesaba göndərilir. Hesab sahibi agentlik sahibinin şəxsiyyət vəsiqəsindəki adla eyni olmalıdır."
 }
