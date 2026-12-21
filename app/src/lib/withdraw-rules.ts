@@ -75,6 +75,14 @@ export function checkWithdraw(f: WithdrawForm): string | null {
   if (f.diamonds > f.withdrawable) return 'Çekilebilir elmasın yetmiyor. Kilitli elmaslar süresi dolunca eklenir.';
   // Payoneer: the server takes the name and the account from my link.
   if (f.method === 'payoneer') return null;
+  return checkPayAccount({ method: f.method, holder: f.holder, account: f.account });
+}
+
+/**
+ * The holder and the account alone (server withdraw.mjs payoutDetails): a withdrawal's, and an agency payout
+ * request's (components/payout-account-fields). The first problem, or null.
+ */
+export function checkPayAccount(f: { method: 'iban' | 'other'; holder: string; account: string }): string | null {
   const holder = f.holder.trim().replace(/\s+/g, ' ');
   if (holder.length < 3 || holder.length > 80) return 'Hesap sahibinin adını gir.';
   if (f.method === 'iban') {

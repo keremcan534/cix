@@ -21,7 +21,7 @@
 //   POST /api/agency/sub/decide { id, approve, note? }    POST /api/agency/apply { name, parentCode?, owner?, … }
 //   GET  /api/agency/staff?id=   POST /api/agency/staff/set { id, user, roleId?, extra?, denied? }
 //   POST /api/agency/staff/remove { id, user }            GET /api/agency/roles
-//   GET  /api/agency/payouts?id=   POST /api/agency/payouts/request { id, currency, ref }
+//   GET  /api/agency/payouts?id=   POST /api/agency/payouts/request { id, currency, method?, details?: { holder, account }, ref }
 //   POST /api/agency/payouts/cancel { id, payoutId }
 //   GET  /api/agency/transfers?id=   POST /api/agency/transfers/approve { id, transferId, approve, mode?, note? }
 //   POST /api/agency/appeal { id, subject, body }
@@ -93,6 +93,21 @@ import { assertCashOut, assertOwnerId } from './streamer-rule.mjs';
 import { agencyReviewOf, assertPayoutsOpen, limitsOf, notifyAdmins, reviewText } from './finance-guard.mjs';
 import { financeLog } from './finance-log.mjs';
 import { womanSql } from './woman-rule.mjs';
+import { idName } from './verify.mjs';
+import { holderMatches } from './verify-rules.mjs';
+import { payoutDetails } from './withdraw.mjs';
+
+/**
+ * Ödeme bilgisi (owners, 21 Dec 2026: "yayıncılardaki gibi IBAN ve hesap sahibi"): where staff send a payout, as a
+ * diamond withdrawal takes it (withdraw.mjs payoutDetails: iban or other, the holder, plain Latin, an IBAN without
+ * spaces), or null when the request carries none (an older app; the panel then says Ödeme bilgisi yok).
+ */
+export function payToOf(b) {
+  if (b.method === undefined && b.details === undefined) return null;
+  return payoutDetails(b.method, b.details);
+}
+/** A payout's details as the app and the panel read them; null when there are none. */
+export const payToView = (r) => (r.pay_method ? { method: r.pay_method, holder: r.pay_holder, account: r.pay_account } : null);
 
 /**
  * Commission is never paid out on a server that holds or held play money (test top-ups, test or sandbox
@@ -996,9 +1011,13 @@ export const agencyRoutes = {
               )
             ).rows[0].d,
           );
+    const mine = (r) => a.owner_id === x.u.id || r.requested_by === x.u.id;
+    // The form fills in the details of the last request that had them (mine to see), so they are typed once.
+    const last = p.rows.find((r) => r.pay_method && mine(r));
     return {
       balances: await balances(db, a.id),
       policy: x.s.payout_policy,
+      lastPayTo: last ? payToView(last) : null,
       // Hak edişi Jeton Noktası'na (payouts/bank, Dec 2026): whether this person may, and the least that goes. New
       // fields: an older app reads neither, and shows such a payout as a paid TRY one with its note.
       // Hak edişi kendi hesabına (payouts/self, 11 Dec 2026): whether this person may. An older app reads nothing.
@@ -1019,6 +1038,9 @@ export const agencyRoutes = {
         paidAt: r.paid_at,
         paymentRef: r.payment_ref,
         note: r.note,
+        // Ödeme bilgisi: only to the agency's owner and to whoever typed it (another team member sees none). New: an
+        // older app reads nothing.
+        payTo: mine(r) ? payToView(r) : null,
         history: h.rows.filter((y) => y.payout_id === r.id).map((y) => ({ from: y.from_status, to: y.to_status, note: y.note, at: y.created_at })),
       })),
     };
@@ -1026,6 +1048,8 @@ export const agencyRoutes = {
 
   async 'POST /api/agency/payouts/request'(req) {
     const b = await readJson(req);
+    // Checked before anything is looked up: a mistyped IBAN is told at once, whoever asks.
+    const payTo = payToOf(b);
     return tx(async (c) => {
       const x = await ctx(c, req);
       const a = await agencyRow(c, uuid(b.id, 'ajans'), true);
@@ -1061,10 +1085,15 @@ export const agencyRoutes = {
       if (total <= 0 && closed) throw new HttpError(409, 'Ödenebilir kazanç yok: geri alınan kayıtlar düşülünce ödenecek bir şey kalmıyor');
       if (total <= 0) throw new HttpError(409, 'Ödenebilir kazanç yok (dönem kapanınca ödenebilir olur)');
       if (!closed && total < x.s.payout_policy.min_diamonds) throw new HttpError(409, `Ödeme alt limiti ${x.s.payout_policy.min_diamonds.toLocaleString('tr-TR')} elmas`);
-      const p = await c.query('INSERT INTO agency_payouts (agency_id, ref, amount, usd, currency, requested_by) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *', [a.id, r0, total, usdOf(total), b.currency, x.u.id]);
+      // The holder against the owner's verified ID (the money is the owner's, whoever on the team asks): for staff.
+      const match = payTo ? holderMatches(payTo.holder, await idName(a.owner_id, c)) : null;
+      const p = await c.query(
+        'INSERT INTO agency_payouts (agency_id, ref, amount, usd, currency, requested_by, pay_method, pay_holder, pay_account, holder_matches_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *',
+        [a.id, r0, total, usdOf(total), b.currency, x.u.id, payTo?.method ?? null, payTo?.holder ?? null, payTo?.account ?? null, match],
+      );
       await c.query('UPDATE agency_ledger SET payout_id = $1 WHERE id = ANY($2::bigint[])', [p.rows[0].id, rows.rows.map((l) => l.id)]);
       await c.query("INSERT INTO agency_payout_history (payout_id, from_status, to_status, actor_id) VALUES ($1, NULL, 'pending', $2)", [p.rows[0].id, x.u.id]);
-      await audit(c, x.u.id, 'payout.request', 'payout', p.rows[0].id, { after: { amount: total, currency: b.currency, ...(closed && { closedAgency: true }) } });
+      await audit(c, x.u.id, 'payout.request', 'payout', p.rows[0].id, { after: { amount: total, currency: b.currency, ...(closed && { closedAgency: true }), ...(payTo && { method: payTo.method, holderMatchesId: match }) } });
       // Unusual (finance-guard.mjs agencyReviewOf: the agency's first payout, or many times its biggest): staff look first.
       const review = await agencyReviewOf(c, a.id, usdOf(total));
       if (review.length) {
@@ -1072,7 +1101,7 @@ export const agencyRoutes = {
         await financeLog(c, { actor: x.u.id, action: 'agency_payout.review', target: `agency_payout:${p.rows[0].id}`, after: { review }, detail: { agency: a.id, amount: total, usd: usdOf(total) } });
         notifyAdmins('Ajans ödemesi incelemeye alındı', `${a.name}: ${reviewText(review)}`.slice(0, 300), { payout: Number(p.rows[0].id) });
       }
-      return { payout: { id: Number(p.rows[0].id), amount: total, usd: usdOf(total), status: 'pending' }, replay: false };
+      return { payout: { id: Number(p.rows[0].id), amount: total, usd: usdOf(total), status: 'pending', payTo: payToView(p.rows[0]) }, replay: false };
     });
   },
 

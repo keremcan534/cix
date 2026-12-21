@@ -41,6 +41,7 @@ import { AssistantsTab } from '@/components/agency-assistants';
 import { SCENES } from '@/components/fx/scenes';
 import { Backdrop, DepthCard } from '@/components/fx/surface';
 import { ChoiceChips, ListGroup, ListRow } from '@/components/list';
+import { PayoutAccountFields, payToLine, usePayToForm } from '@/components/payout-account-fields';
 import { Text, TextInput } from '@/components/text';
 import { Avatar, Button, Header } from '@/components/ui';
 import { demoCommissions, demoOverview, demoPayouts, demoPerformance, demoReport, demoRequests, demoStaff, demoStreamers, demoSubs, demoTransfers } from '@/data/agency-net-demo';
@@ -779,12 +780,20 @@ function ledgerDetail(r: LedgerRow) {
 function PayoutsPanel({ c }: { c: Ctx }) {
   const q = useNet(c.name, () => agencyNet.payouts(c.id), () => demoPayouts(c.id), [c.id]);
   const [currency, setCurrency] = useState('');
+  const form = usePayToForm(q.data?.lastPayTo);
   return (
     <Section title="Ödemeler">
       <NetState q={q}>
         {(d) => {
           const cur = currency || d.policy.currencies[0] || 'USD';
           const enough = d.balances.available >= d.policy.min_diamonds;
+          // One open request at a time (the server refuses a second): the form waits until it is settled.
+          const waiting = d.payouts.some((p) => p.status === 'pending' || p.status === 'ready');
+          const ask = () => {
+            const r = form.check();
+            if (!r.payTo) return showAlert('Ödeme bilgileri', r.error);
+            void runAction(c.demo, () => agencyNet.requestPayout(c.id, cur, r.payTo), 'Ödeme talebin alındı. Merkez onayından sonra ödenir.', () => (q.reload(), c.reload()));
+          };
           return (
             <View style={{ gap: space.md }}>
               <Panel>
@@ -796,7 +805,8 @@ function PayoutsPanel({ c }: { c: Ctx }) {
                   <Ionicons name="wallet-outline" size={28} color={semantic.success} />
                 </View>
                 <ChoiceChips value={cur} onChange={setCurrency} options={d.policy.currencies.map((x) => [x, x] as [string, string])} />
-                <Button title="Ödeme talep et" variant="money" icon="cash-outline" disabled={!enough || c.o.agency.status !== 'approved'} onPress={() => runAction(c.demo, () => agencyNet.requestPayout(c.id, cur), 'Ödeme talebin alındı. Merkez onayından sonra ödenir.', () => (q.reload(), c.reload()))} />
+                {enough && !waiting && c.o.agency.status === 'approved' && <PayoutAccountFields form={form} />}
+                <Button title="Ödeme talep et" variant="money" icon="cash-outline" disabled={!enough || waiting || c.o.agency.status !== 'approved'} onPress={ask} />
                 {(() => {
                   // Coins Bank (owner only, Dec 2026): the same earnings, paid in TL by a Coins Bank.
                   const bank = c.demo ? null : bankSaleState(bankSaleOf(d.bankSale), d.balances.available, d.payouts.some((p) => p.status === 'pending' || p.status === 'ready' || p.status === 'approved'));
@@ -817,7 +827,7 @@ function PayoutsPanel({ c }: { c: Ctx }) {
                       icon={p.status === 'paid' ? 'checkmark-circle-outline' : p.status === 'rejected' || p.status === 'cancelled' ? 'close-circle-outline' : 'time-outline'}
                       tone={p.status === 'paid' ? 'success' : p.status === 'rejected' || p.status === 'cancelled' ? 'danger' : 'money'}
                       title={`${fmtD(p.amount)} elmas · ${fmtUsd(p.usd)}`}
-                      subtitle={`${p.statusLabel} · ${p.currency} · ${fmtDate(p.requestedAt)}${p.paymentRef ? ` · ${p.paymentRef}` : ''}${p.note ? `\n${p.note}` : ''}`}
+                      subtitle={`${p.statusLabel} · ${p.currency} · ${fmtDate(p.requestedAt)}${p.paymentRef ? ` · ${p.paymentRef}` : ''}${p.payTo ? `\n${payToLine(p.payTo)}` : ''}${p.note ? `\n${p.note}` : ''}`}
                       right={p.status === 'pending' ? <Button title="İptal" variant="ghost" small onPress={() => runAction(c.demo, () => agencyNet.cancelPayout(c.id, p.id), 'Talep iptal edildi.', q.reload)} /> : undefined}
                     />
                   ))}

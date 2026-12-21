@@ -95,9 +95,9 @@ export const plainLatin = (s) =>
 
 /**
  * Method and details from input: trimmed, inner spaces folded, then in plain Latin letters (plainLatin); an IBAN
- * without spaces, in capitals (checked first, as given).
+ * without spaces, in capitals (checked first, as given). Also an agency payout request's (agency.mjs payouts/request).
  */
-function payoutDetails(method, details) {
+export function payoutDetails(method, details) {
   if (method !== 'iban' && method !== 'other') throw new HttpError(400, 'Ödeme yöntemi iban veya other olmalı');
   const d = details && typeof details === 'object' ? details : {};
   const fold = (v) => (typeof v === 'string' ? v.replace(/\s+/g, ' ') : v);

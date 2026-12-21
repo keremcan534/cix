@@ -224,8 +224,14 @@ export type Invitee = { id: string; name: string; username: string | null; avata
 export type JoinRequest = { id: number; kind: 'invite' | 'join'; method: string; status: string; user: { id: string; name: string; username: string | null }; note: string | null; createdAt: string; decidedAt: string | null };
 export type StaffRole = { id: number; name: string; permissions: string[] };
 export type StaffMember = { user: Named; roleId: number | null; role: string | null; extra: string[]; denied: string[]; perms: string[]; since: string };
+/**
+ * Where an agency payout is sent (server agency.mjs payouts/request, 21 Dec 2026): as a withdrawal's, kept in plain
+ * Latin letters and an IBAN without spaces. Shown only to the owner and whoever typed it; absent from an older server.
+ */
+export type PayTo = { method: 'iban' | 'other'; holder: string; account: string };
 export type Payout = {
   id: number;
+  payTo?: PayTo | null;
   amount: number;
   usd: number;
   currency: string;
@@ -243,7 +249,7 @@ export type Payout = {
   valueTl?: number | null;
 };
 /** `bankSale`: whether I may send to a Coins Bank (Dec 2026); unchecked, read with lib/agency-bank-sale bankSaleOf. */
-export type Payouts = { balances: Balances; policy: { min_diamonds: number; currencies: string[]; two_person: boolean }; payouts: Payout[]; bankSale?: unknown; selfTransfer?: unknown };
+export type Payouts = { balances: Balances; policy: { min_diamonds: number; currencies: string[]; two_person: boolean }; payouts: Payout[]; bankSale?: unknown; selfTransfer?: unknown; lastPayTo?: PayTo | null };
 
 export type Me = {
   /** `commission`: the agency's rate this week (Dec 2026, only with ?commission=1; absent from an older server: read with host-center agencyCommissionOf). */
@@ -425,7 +431,8 @@ export type AdminScore = {
   metrics: Record<string, number>;
   normalized: Record<string, number>;
 };
-export type AdminPayout = Payout & { agency: { id: string; name: string; code: string; status: AgencyStatus }; requestedBy: string | null; approvedBy: string | null };
+/** `holderMatchesId`: the holder against the owner's verified ID (null: no ID or no details); `idName`: the ID's name when it doesn't match. */
+export type AdminPayout = Payout & { agency: { id: string; name: string; code: string; status: AgencyStatus }; requestedBy: string | null; approvedBy: string | null; holderMatchesId?: boolean | null; idName?: string | null };
 export type AuditRow = { id: number; actor: Named | null; action: string; targetType: string; targetId: string; before: unknown; after: unknown; result: string; reason: string | null; at: string };
 export type Simulation = { base: number; poolCap: number; totalRate: number; pool: number; shares: { agency: string; kind: string; rate: number; amount: number }[]; platformKeeps: number; usd: { base: number; pool: number } };
 
@@ -480,7 +487,9 @@ export const agencyNet = {
   setStaff: (id: string, user: string, roleId: number | null) => post('/api/agency/staff/set', { id, user, roleId }),
   removeStaff: (id: string, user: string) => post('/api/agency/staff/remove', { id, user }),
   payouts: (id: string) => get<Payouts>('/api/agency/payouts', { id }),
-  requestPayout: (id: string, currency: string) => post('/api/agency/payouts/request', { id, currency, ref: newRef() }),
+  /** `payTo`: where to send it (an older server ignores it); without it the centre sees "Ödeme bilgisi yok". */
+  requestPayout: (id: string, currency: string, payTo?: PayTo) =>
+    post('/api/agency/payouts/request', { id, currency, ...(payTo && { method: payTo.method, details: { holder: payTo.holder, account: payTo.account } }), ref: newRef() }),
   cancelPayout: (id: string, payoutId: number) => post('/api/agency/payouts/cancel', { id, payoutId }),
   /** The owner moves the agency's payable diamonds into their own diamonds at once (server agency.mjs payouts/self). */
   toMyAccount: (id: string) => post<{ payout: { id: number; amount: number; status: string }; replay: boolean }>('/api/agency/payouts/self', { id, ref: newRef() }),

@@ -9671,5 +9671,10 @@
  "Abonelik planları App Store'da hazırlanıyor; çok yakında burada.": "Subscription plans are being set up on the App Store; coming here very soon.",
  "App Store ile abonelik çok yakında açılıyor.": "Subscriptions through the App Store are coming very soon.",
  "Bu plan App Store’da şu an satışta değil. Biraz sonra yeniden dene.": "This plan isn't on sale on the App Store right now. Try again a bit later.",
- "Bu planın aboneliği App Store'da açık. Planı iPhone Ayarlar › Apple Hesabı › Abonelikler'den yönetebilirsin.": "You already have this plan on the App Store. You can manage it in iPhone Settings › Apple Account › Subscriptions."
+ "Bu planın aboneliği App Store'da açık. Planı iPhone Ayarlar › Apple Hesabı › Abonelikler'den yönetebilirsin.": "You already have this plan on the App Store. You can manage it in iPhone Settings › Apple Account › Subscriptions.",
+ "Gönderilecek hesap: {0}, {1}.": "Send to: {0}, {1}.",
+ "Hesap sahibi kimlikteki adla tutmuyor (kimlikte: {0}).": "The account holder does not match the name on the ID (ID: {0}).",
+ "Hesap sahibi kimlikteki adla tutmuyor.": "The account holder does not match the name on the ID.",
+ "Ödeme bilgisi yok.": "No payment details.",
+ "Ödeme bu hesaba gönderilir. Hesap sahibi ajans sahibinin kimliğindeki adla aynı olmalı.": "The payment is sent to this account. The account holder must match the name on the agency owner's ID."
 }

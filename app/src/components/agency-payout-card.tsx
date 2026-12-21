@@ -3,12 +3,14 @@
 // the agency office no longer has a Kazanç tab. The server is the same (GET /api/agency/payouts, POST …/request).
 // Payoneer (16 Dec 2026): the owner's card shows whether their Payoneer is linked, or offers to link it; an approved
 // payout can then be sent to it by staff (server payoneer.mjs).
+// Ödeme bilgisi (21 Dec 2026): the request carries the IBAN or account and its holder (components/payout-account-fields).
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from '@/lib/router';
 import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { Text } from '@/components/text';
+import { PayoutAccountFields, payToLine, usePayToForm } from '@/components/payout-account-fields';
 import { Button, Card } from '@/components/ui';
 import { bankSaleDiamonds, bankSaleOf, bankSaleState, selfTransferOf } from '@/lib/agency-bank-sale';
 import { showAlert } from '@/lib/alert';
@@ -99,6 +101,7 @@ function OnePayoutCard({ agency, payoneer }: { agency: PayoutPick; payoneer: boo
   const { colors } = useTheme();
   const [d, setD] = useState<Payouts | null>(null);
   const [currency, setCurrency] = useState('');
+  const form = usePayToForm(d?.lastPayTo);
   const load = (id: string) =>
     agencyNet
       .payouts(id)
@@ -110,10 +113,15 @@ function OnePayoutCard({ agency, payoneer }: { agency: PayoutPick; payoneer: boo
   if (!d) return null;
   const cur = currency || d.policy.currencies[0] || 'USD';
   const enough = canAskPayout(agency, d.balances.available, d.policy.min_diamonds);
-  const open = d.payouts.filter((p) => p.status === 'pending' || p.status === 'approved').slice(0, 3);
+  const open = d.payouts.filter((p) => p.status === 'pending' || p.status === 'ready' || p.status === 'approved').slice(0, 3);
   // Coins Bank (owner only, Dec 2026): the same earnings, paid in TL by a Coins Bank.
   const waiting = d.payouts.some((p) => p.status === 'pending' || p.status === 'ready' || p.status === 'approved');
   const bank = bankSaleState(bankSaleOf(d.bankSale), d.balances.available, waiting);
+  const ask = () => {
+    const c = form.check();
+    if (!c.payTo) return showAlert('Ödeme bilgileri', c.error);
+    void runAction(false, () => agencyNet.requestPayout(agency.id, cur, c.payTo), 'Ödeme talebin alındı. Merkez onayından sonra ödenir.', () => void load(agency.id));
+  };
   // Hesabıma aktar (owner only, 11 Dec 2026): into my own diamonds, to withdraw with the rest in one go.
   const mine = bankSaleState(selfTransferOf(d.selfTransfer), d.balances.available, waiting);
   const toMine = () => {
@@ -151,13 +159,9 @@ function OnePayoutCard({ agency, payoneer }: { agency: PayoutPick; payoneer: boo
           ))}
         </View>
       )}
-      <Button
-        title="Ödeme talep et"
-        variant="money"
-        icon="cash-outline"
-        disabled={!enough}
-        onPress={() => runAction(false, () => agencyNet.requestPayout(agency.id, cur), 'Ödeme talebin alındı. Merkez onayından sonra ödenir.', () => void load(agency.id))}
-      />
+      {/* Where to send it, while a request can be made (one open request at a time). */}
+      {enough && !waiting && <PayoutAccountFields form={form} />}
+      <Button title="Ödeme talep et" variant="money" icon="cash-outline" disabled={!enough || waiting} onPress={ask} />
       {mine.show && <Button title="Hesabıma aktar" variant="tonal" icon="wallet-outline" disabled={!mine.ready} onPress={toMine} />}
       {bank.show && (
         <Button
@@ -177,9 +181,12 @@ function OnePayoutCard({ agency, payoneer }: { agency: PayoutPick; payoneer: boo
         <Text style={s.dim}>En az {fmtD(d.policy.min_diamonds)} elmas ({fmtUsd(usdOf(d.policy.min_diamonds))}). Haftalık kazanılmış, henüz ödenmemiş komisyonun tamamı istenir.</Text>
       )}
       {open.map((p) => (
-        <Text key={p.id} style={s.dim}>
-          {fmtDate(p.requestedAt)} · {fmtD(p.amount)} elmas · {p.statusLabel}
-        </Text>
+        <View key={p.id}>
+          <Text style={s.dim}>
+            {fmtDate(p.requestedAt)} · {fmtD(p.amount)} elmas · {p.statusLabel}
+          </Text>
+          {p.payTo && <Text style={s.dim}>{payToLine(p.payTo)}</Text>}
+        </View>
       ))}
     </Card>
   );

@@ -46,6 +46,7 @@ import {
   type TreeNode,
 } from '@/lib/agency-net';
 import { showAlert } from '@/lib/alert';
+import { formatIban } from '@/lib/withdraw-rules';
 import { shown as inLang } from '@/lib/i18n';
 import { useApp } from '@/store';
 import { colors, fonts, radius, semantic, space, tonedSheet } from '@/theme';
@@ -494,7 +495,13 @@ function PayoutCard({ p, demo, ask, after }: { p: AdminPayout; demo: boolean; as
         : action === 'pay'
           ? {
               title: 'Ödendi olarak işaretle',
-              message: `${fmtD(p.amount)} elmas · ${fmtUsd(p.usd)} · ${p.currency}. Banka veya ödeme sağlayıcısındaki işlem numarasını gir.`,
+              // Where the money goes, first (Ödeme bilgisi, 21 Dec 2026): an older server sends nothing, nothing is said.
+              message: [
+                p.payTo ? `Gönderilecek hesap: ${p.payTo.holder}, ${p.payTo.method === 'iban' ? formatIban(p.payTo.account) : p.payTo.account}.` : p.payTo === null ? 'Ödeme bilgisi yok.' : null,
+                `${fmtD(p.amount)} elmas · ${fmtUsd(p.usd)} · ${p.currency}. Banka veya ödeme sağlayıcısındaki işlem numarasını gir.`,
+              ]
+                .filter(Boolean)
+                .join('\n'),
               confirm: 'Ödendi',
               min: 0,
               placeholder: 'İsteğe bağlı not',
@@ -538,6 +545,11 @@ function PayoutCard({ p, demo, ask, after }: { p: AdminPayout; demo: boolean; as
       <View style={{ gap: 2 }}>
         <Line label="Talep eden" value={`${p.requestedBy ?? '—'} · ${fmtDateTime(p.requestedAt)}`} />
         {p.approvedAt && <Line label="Onaylayan" value={`${p.approvedBy ?? '—'} · ${fmtDateTime(p.approvedAt)}`} />}
+        {/* Ödeme bilgisi (21 Dec 2026): where to send it; an older server sends none (undefined), an older app typed none (null). */}
+        {p.payTo === null && <Line label="Hesap" value="Ödeme bilgisi yok." />}
+        {p.payTo && <Line label="Hesap sahibi" value={p.payTo.holder} />}
+        {p.payTo && <Line label={p.payTo.method === 'iban' ? 'IBAN' : 'Hesap bilgisi'} value={p.payTo.method === 'iban' ? formatIban(p.payTo.account) : p.payTo.account} />}
+        {p.holderMatchesId === false && <Line label="Uyarı" value={p.idName ? `Hesap sahibi kimlikteki adla tutmuyor (kimlikte: ${p.idName}).` : 'Hesap sahibi kimlikteki adla tutmuyor.'} />}
         {p.agency.status === 'suspended' && <Line label="Uyarı" value="Ajans askıda" />}
       </View>
       <View style={st.actions}>

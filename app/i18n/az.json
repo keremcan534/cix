@@ -9671,5 +9671,10 @@
  "Abonelik planları App Store'da hazırlanıyor; çok yakında burada.": "Abunəlik planları App Store-da hazırlanır; çox yaxında burada.",
  "App Store ile abonelik çok yakında açılıyor.": "App Store ilə abunəlik çox yaxında açılır.",
  "Bu plan App Store’da şu an satışta değil. Biraz sonra yeniden dene.": "Bu plan hazırda App Store-da satışda deyil. Bir az sonra yenidən cəhd et.",
- "Bu planın aboneliği App Store'da açık. Planı iPhone Ayarlar › Apple Hesabı › Abonelikler'den yönetebilirsin.": "Bu planın abunəliyi App Store-da açıqdır. Planı iPhone Ayarlar › Apple Hesabı › Abunəliklər bölməsindən idarə edə bilərsən."
+ "Bu planın aboneliği App Store'da açık. Planı iPhone Ayarlar › Apple Hesabı › Abonelikler'den yönetebilirsin.": "Bu planın abunəliyi App Store-da açıqdır. Planı iPhone Ayarlar › Apple Hesabı › Abunəliklər bölməsindən idarə edə bilərsən.",
+ "Gönderilecek hesap: {0}, {1}.": "Göndəriləcək hesab: {0}, {1}.",
+ "Hesap sahibi kimlikteki adla tutmuyor (kimlikte: {0}).": "Hesab sahibi şəxsiyyət vəsiqəsindəki adla uyğun gəlmir (vəsiqədə: {0}).",
+ "Hesap sahibi kimlikteki adla tutmuyor.": "Hesab sahibi şəxsiyyət vəsiqəsindəki adla uyğun gəlmir.",
+ "Ödeme bilgisi yok.": "Ödəniş məlumatı yoxdur.",
+ "Ödeme bu hesaba gönderilir. Hesap sahibi ajans sahibinin kimliğindeki adla aynı olmalı.": "Ödəniş bu hesaba göndərilir. Hesab sahibi agentlik sahibinin şəxsiyyət vəsiqəsindəki adla eyni olmalıdır."
 }
