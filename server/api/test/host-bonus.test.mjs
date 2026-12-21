@@ -133,6 +133,7 @@ describe('Yayıncı haftalık bonusu', () => {
     assert.equal((await q("SELECT count(*)::int AS n FROM income_events WHERE source_ref LIKE 'hbonus%'"))[0].n, 0);
     const [note] = await q("SELECT title, body, category, link, data FROM team_notices WHERE target = $1 AND ref = $2", [s1.id, `hbonus:${week}`]);
     assert.equal(note.category, 'bonus');
+    assert.equal(note.title, '🎁 Haftalık Bonusun Yüklendi', 'SimilarClub Sistem sohbetinde kendi başlığıyla');
     assert.match(note.body, /Yayıncı haftalık bonusu kapsamında 10\.000 elmas hesabına eklendi/);
     assert.match(note.body, /Bu hafta kazandığın elmas: 25\.000/);
     assert.match(note.body, /Ulaştığın barem: 20\.000 elmas/);

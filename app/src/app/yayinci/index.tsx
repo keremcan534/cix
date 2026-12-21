@@ -7,7 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/text';
 import { Art, type ArtName } from '@/components/Art';
-import { Card, GradientButton, Header, TextLink } from '@/components/ui';
+import { Card, GradientButton, Header } from '@/components/ui';
 import { AGENCIES } from '@/data/agency';
 import { hostLevel } from '@/data/economy';
 // usd: at the server's diamond value (Canlı ayarlar › diamonds_per_usd), not the compiled 1.000 💎 = $1.
@@ -20,7 +20,7 @@ import { liveMode, oneOnOneOpen } from '@/lib/live';
 import { useAutoMe } from '@/lib/live/auto-chat';
 import { commissionLine, dashboardAgency, dashboardWeek, hostDashboard, levelPoints, withdrawalCount, type AgencyCommission } from '@/lib/host-center';
 import { useLiveCallStats, useLiveHostBonus, useLiveWeek } from '@/lib/live/call-log';
-import { demoHostBonus, type HostBonus } from '@/lib/host-bonus';
+import { bonusSteps, demoHostBonus, type HostBonus } from '@/lib/host-bonus';
 import { WEEK_DAYS, type WeekDays } from '@/lib/week';
 import { useLiveEarnings, useLiveLedger } from '@/lib/live/earnings';
 import { diamondIncome, giftOfReason, ledgerTime, type LedgerEntry } from '@/lib/ledger-view';
@@ -164,6 +164,23 @@ function Dashboard() {
   const { colors, semantic, gradient } = useTheme();
   const styles = useStyles();
 
+  // Otomatik Mesajlarım and Mesaj Performansım: a woman streamer the server says may use them (as MessageToolsCard).
+  const tools = !!useAutoMe()?.tools;
+  // The agency box: what the agency card said (its rule, or the days left to join one), with the way on.
+  const agencyInfo = () =>
+    showAlert(
+      agency ? `🏢 Ajans: ${agency.name}` : 'Ajanssız yayıncı',
+      agency
+        ? `${RULES.agencyHostInactiveDays} gün çevrimiçi olmazsan ajanstan düşersin. Döndüğünde ${RULES.hostAgencyJoinDays} gün içinde bir ajansa katılabilirsin; katılmazsan yönetim yayıncısı olursun. Kazancın etkilenmez.`
+        : `Kayıttan itibaren ${RULES.hostAgencyJoinDays} gün içinde bir ajansa katılmazsan yönetim hesabına (platform) bağlanırsın: kazancını almaya ve para çekmeye sorunsuz devam edersin, sadece senin üzerinden ajans komisyonu oluşmaz. ${joinDaysLeft > 0 ? `Kalan süre: ${joinDaysLeft} gün.` : 'Bu süre doldu: yönetim yayıncısısın. Bir ajansa artık kodla katılamazsın, yalnız ajansın ve merkezin onayladığı transfer talebiyle geçebilirsin.'}`,
+      [
+        { text: 'Kapat', style: 'cancel' },
+        // Joining is Ben › Yayıncı ol only (owners, 29 Nov 2026); a streamer past her days still asks for a transfer.
+        ...(agency && agencyOpens ? [{ text: 'Ajansa git', onPress: () => router.push('/ajans') }] : []),
+        ...(!agency && joinDaysLeft <= 0 ? [{ text: 'Transfer talebi oluştur', onPress: () => router.push('/ajans') }] : []),
+      ],
+    );
+
   const exchange = () =>
     // Diamonds turn into coins only in the main Coins Bank account (lib/coins-bank); hosts cash out instead.
     // Only the withdrawable part: locked diamonds (lib/diamond-locks) wait for their lock.
@@ -177,11 +194,42 @@ function Dashboard() {
       <Header title="Yayıncı Merkezi" />
       <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40 }}>
         <LinearGradient colors={['#0EA5E9', '#D02E78']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.balance}>
-          <Text style={styles.balanceLabel}>Elmas bakiyesi</Text>
-          <Text style={styles.balanceN} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
-            💎 {diamonds.toLocaleString('tr-TR')}
-          </Text>
-          <Text style={styles.balanceLabel}>≈ {usd(diamonds)}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={styles.balanceLabel}>Elmas bakiyesi</Text>
+              <Text style={styles.balanceN} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>
+                💎 {diamonds.toLocaleString('tr-TR')}
+              </Text>
+              <Text style={styles.balanceLabel}>≈ {usd(diamonds)}</Text>
+            </View>
+            {/* Otomatik Mesajlarım, Mesaj Performansım and the agency card, as small boxes (owners, 21 Dec 2026). */}
+            <View style={styles.boxes}>
+              {tools && (
+                <Pressable style={styles.box} onPress={() => router.push('/yayinci/mesajlar')} accessibilityRole="button" accessibilityLabel="Otomatik Mesajlarım">
+                  <Ionicons name="chatbubbles-outline" size={19} color="#fff" />
+                  <Text style={styles.boxText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+                    Mesajlar
+                  </Text>
+                </Pressable>
+              )}
+              {tools && (
+                <Pressable style={styles.box} onPress={() => router.push('/yayinci/performans')} accessibilityRole="button" accessibilityLabel="Mesaj Performansım">
+                  <Ionicons name="stats-chart-outline" size={19} color="#fff" />
+                  <Text style={styles.boxText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+                    Performans
+                  </Text>
+                </Pressable>
+              )}
+              {agency !== undefined && (
+                <Pressable style={[styles.box, { borderColor: agency ? colors.green : colors.gold }]} onPress={agencyInfo} accessibilityRole="button" accessibilityLabel={agency ? `Ajans: ${agency.name}` : 'Ajanssız yayıncı'}>
+                  <Ionicons name="business-outline" size={19} color="#fff" />
+                  <Text style={styles.boxText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+                    {agency ? 'Ajans' : 'Ajanssız'}
+                  </Text>
+                </Pressable>
+              )}
+            </View>
+          </View>
           <View style={styles.balanceSplit}>
             <View style={styles.balancePart}>
               <Ionicons name="lock-open" size={13} color="#fff" />
@@ -208,29 +256,6 @@ function Dashboard() {
             </View>
           )}
         </LinearGradient>
-
-        <MessageToolsCard />
-
-        {/* Live: shown once the server has said whether I'm in an agency. */}
-        {agency !== undefined && (
-        <View style={[styles.affil, { borderColor: agency ? colors.green : colors.gold }]}>
-          {agency ? (
-            <Text style={{ color: colors.text, fontWeight: '800' }}>{`🏢 Ajans: ${agency.name}`}</Text>
-          ) : (
-            <View style={styles.titleRow}>
-              <Art name="finans-ajanssiz-yayinci" size={20} />
-              <Text style={{ color: colors.text, fontWeight: '800' }}>Ajanssız yayıncı</Text>
-            </View>
-          )}
-          <Text style={{ color: colors.textDim, fontSize: 12, lineHeight: 17 }}>
-            {agency
-              ? `${RULES.agencyHostInactiveDays} gün çevrimiçi olmazsan ajanstan düşersin. Döndüğünde ${RULES.hostAgencyJoinDays} gün içinde bir ajansa katılabilirsin; katılmazsan yönetim yayıncısı olursun. Kazancın etkilenmez.`
-              : `Kayıttan itibaren ${RULES.hostAgencyJoinDays} gün içinde bir ajansa katılmazsan yönetim hesabına (platform) bağlanırsın: kazancını almaya ve para çekmeye sorunsuz devam edersin, sadece senin üzerinden ajans komisyonu oluşmaz. ${joinDaysLeft > 0 ? `Kalan süre: ${joinDaysLeft} gün.` : 'Bu süre doldu: yönetim yayıncısısın. Bir ajansa artık kodla katılamazsın, yalnız ajansın ve merkezin onayladığı transfer talebiyle geçebilirsin.'}`}
-          </Text>
-          {/* Joining is Ben › Yayıncı ol only (owners, 29 Nov 2026); a streamer past her days still asks for a transfer here. */}
-          {!agency && joinDaysLeft <= 0 && <TextLink title="Transfer talebi oluştur" color={colors.gold} onPress={() => router.push('/ajans')} />}
-        </View>
-        )}
 
         <Card style={{ gap: 10 }}>
           <View style={styles.rowBetween}>
@@ -465,10 +490,9 @@ const n = (x: number) => x.toLocaleString('tr-TR');
 function BonusCard({ b, joinDaysLeft }: { b: HostBonus; joinDaysLeft: number }) {
   const { colors, semantic, gradient } = useTheme();
   const styles = useStyles();
-  const [open, setOpen] = useState(false);
-  const base = b.tier?.from ?? 0;
+  // Bonus tablosu is open from the start; the arrow closes it (owners, 21 Dec 2026).
+  const [open, setOpen] = useState(true);
   const usd = (d: number) => (d / b.perUsd).toLocaleString('tr-TR', { maximumFractionDigits: 2 });
-  const progress = b.next ? Math.min(1, Math.max(0, (b.earned - base) / (b.next.from - base))) : 1;
   return (
     <Card style={{ gap: 10 }}>
       <View style={styles.rowBetween}>
@@ -481,14 +505,7 @@ function BonusCard({ b, joinDaysLeft }: { b: HostBonus; joinDaysLeft: number }) 
       </View>
       {b.eligible ? (
         <>
-          <View style={styles.track}>
-            <LinearGradient colors={gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[styles.fill, { width: `${progress * 100}%` }]} />
-          </View>
-          <Text style={{ color: colors.text, fontSize: 13, lineHeight: 18 }}>
-            {b.next
-              ? `Bu hafta ${n(b.earned)} elmas kazandın. ${n(b.next.left)} elmas daha kazanırsan bonusun ${n(b.next.bonus)} elmas olur.`
-              : `Bu hafta ${n(b.earned)} elmas kazandın: en yüksek baremdesin.`}
-          </Text>
+          <BonusBar b={b} />
           <Text style={styles.dim}>Hafta Pazar 23:59’da kapanır; bonus Pazartesi 00:00’da elmas olarak yüklenir ve SimilarClub Sistem’den bildirilir.{b.kind === 'agency' ? ' Bonustan ajans komisyonu kesilmez.' : ''}</Text>
           {b.last && <Text style={styles.dim}>{b.last.reversed ? `Geçen haftanın bonusu (${n(b.last.bonus)} elmas) geri alındı.` : `Geçen hafta ${n(b.last.bonus)} elmas bonus aldın.`}</Text>}
         </>
@@ -525,7 +542,57 @@ function BonusCard({ b, joinDaysLeft }: { b: HostBonus; joinDaysLeft: number }) 
   );
 }
 
-const useStyles = makeStyles(({ colors, lift }) => ({
+/** A tier's threshold, short enough for a segment: 10 bin, 140 bin, 1 milyon, 2,5 milyon. */
+function TierLabel({ v, style }: { v: number; style: object }) {
+  if (v >= 1_000_000) {
+    const m = (v / 1_000_000).toLocaleString('tr-TR', { maximumFractionDigits: 1 });
+    return <Text style={style} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{m} milyon</Text>;
+  }
+  const k = (v / 1_000).toLocaleString('tr-TR', { maximumFractionDigits: 1 });
+  return <Text style={style} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{k} bin</Text>;
+}
+
+/**
+ * Haftalık bonus's filling bar (owners, 21 Dec 2026, after the agency's commission bar): the server's tiers as segments
+ * that fill with this week's diamonds, the reached one lit, five around the one filling now (lib/host-bonus bonusSteps).
+ */
+function BonusBar({ b }: { b: HostBonus }) {
+  const { colors, semantic, gradient } = useTheme();
+  const styles = useStyles();
+  const steps = bonusSteps(b.earned, b.tiers);
+  return (
+    <View style={{ gap: 8 }}>
+      <View style={styles.rowBetween}>
+        <Text style={{ color: colors.text, fontSize: 13, fontWeight: '700', flex: 1, marginRight: 8 }} numberOfLines={1}>
+          Bu hafta {n(b.earned)} 💎
+        </Text>
+        <Text style={[styles.dim, { flexShrink: 0 }]} numberOfLines={1}>
+          {b.tier ? `Barem: ${n(b.tier.from)}` : ''}
+        </Text>
+      </View>
+      <View style={styles.steps} accessibilityLabel={b.next ? `${n(b.next.from)} baremi için ${n(b.next.left)} elmas kaldı` : 'En yüksek baremdesin'}>
+        {steps.map((s) => (
+          <View key={s.from} style={styles.stepCell}>
+            <View style={[styles.stepTrack, s.current && styles.stepOn]}>
+              {s.fill > 0 && (
+                <LinearGradient colors={gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[styles.stepFill, { width: `${s.fill * 100}%`, opacity: s.current || !s.reached ? 1 : 0.6 }]} />
+              )}
+            </View>
+            <TierLabel v={s.from} style={[styles.stepFrom, s.current && { color: colors.text, fontWeight: '800' }]} />
+            <Text style={[styles.stepBonus, { color: s.reached ? semantic.diamondText : colors.textDim }, s.current && { fontWeight: '800' }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+              💎{n(s.bonus)}
+            </Text>
+          </View>
+        ))}
+      </View>
+      <Text style={styles.dim}>
+        {b.next ? `${n(b.next.from)} baremi için ${n(b.next.left)} elmas kaldı · bonus ${n(b.next.bonus)} elmas` : 'En yüksek baremdesin 🎉'}
+      </Text>
+    </View>
+  );
+}
+
+const useStyles = makeStyles(({ colors }) => ({
   safe: { flex: 1, backgroundColor: colors.bg },
   hero: { borderRadius: 20, padding: 24, alignItems: 'center', gap: 8 },
   heroTitle: { color: '#fff', fontSize: 22, fontWeight: '800', textAlign: 'center' },
@@ -541,6 +608,9 @@ const useStyles = makeStyles(({ colors, lift }) => ({
   balanceSplit: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
   balancePart: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: 'rgba(4,22,29,0.22)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5, maxWidth: '100%' },
   balancePartText: { color: '#fff', fontSize: 12, fontWeight: '700', flexShrink: 1 },
+  boxes: { flexDirection: 'row', gap: 6, flexShrink: 0 },
+  box: { width: 56, height: 56, borderRadius: 14, alignItems: 'center', justifyContent: 'center', gap: 3, paddingHorizontal: 3, backgroundColor: 'rgba(255,255,255,0.18)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.35)' },
+  boxText: { color: '#fff', fontSize: 10, fontWeight: '700' },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   cardTitle: { color: colors.text, fontWeight: '700', fontSize: 15 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
@@ -553,6 +623,11 @@ const useStyles = makeStyles(({ colors, lift }) => ({
   barLabel: { color: colors.textDim, fontSize: 11 },
   metric: { flexBasis: '30%', flexGrow: 1, backgroundColor: colors.cardAlt, borderRadius: 12, padding: 8, gap: 2 },
   earning: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 },
-  // The colored rim (green with an agency, gold without) replaces lift's hairline; its shadow stays.
-  affil: { backgroundColor: colors.card, borderRadius: 16, padding: 14, gap: 6, ...lift, borderWidth: 1 },
+  steps: { flexDirection: 'row', gap: 4 },
+  stepCell: { flex: 1, alignItems: 'center', gap: 3, minWidth: 0 },
+  stepTrack: { alignSelf: 'stretch', height: 8, borderRadius: 4, backgroundColor: colors.cardAlt, overflow: 'hidden' },
+  stepOn: { height: 10, boxShadow: `0 0 8px ${colors.primary}` },
+  stepFill: { height: '100%', borderRadius: 4 },
+  stepFrom: { color: colors.textDim, fontSize: 11, fontWeight: '600' },
+  stepBonus: { fontSize: 10.5, fontWeight: '600' },
 }));

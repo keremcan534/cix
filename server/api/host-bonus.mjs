@@ -148,10 +148,13 @@ async function payWeek(week, tiers, actor = null) {
     });
     if (row) paid.push({ ...e, id: row });
   }
+  // Each paid streamer hears of it in the SimilarClub Sistem chat (Mesajlar), with a push to the phone (owners, 21 Dec 2026).
   for (const e of paid) {
     await bonusNotice({
       target: e.userId,
       ref: `hbonus:${week}`,
+      title: '🎁 Haftalık Bonusun Yüklendi',
+      push: true,
       origin: 'Yayıncı haftalık bonusu',
       what: `${fmt(e.tier.bonus)} elmas`,
       detail: [`Hafta: ${weekText(week)}`, `Bu hafta kazandığın elmas: ${fmt(e.earned)}`, `Ulaştığın barem: ${fmt(e.tier.from)} elmas`],
