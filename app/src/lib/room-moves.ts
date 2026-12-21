@@ -1,11 +1,14 @@
-// Hamle: the room's mic reactions that do something (the "Hamle" tab of the emoji panel). A kiss or a punch goes
-// from my mic to the mic on my left or right; the dice and Taş Kağıt Makas show a result everyone in the room sees
+// Hamle: the room's mic reactions that do something (the "Hamle" tab of the emoji panel). A throw (a kiss, a punch,
+// and since 21 Dec 2026 a spit, a kick and a nazar boncuğu) goes from my mic to the mic on my left or right; the dice and Taş Kağıt Makas show a result everyone in the room sees
 // the same. A hamle travels to the other phones as one small 'act' signal (lib/live/room-bus) and each phone draws
 // it; the result is drawn by the sender's phone and sent along. Nothing here moves coins. Pure, so the node tests
 // can check it.
 
 export type Side = 'l' | 'r';
-export type Move = { a: 'kiss' | 'punch'; d: Side } | { a: 'dice'; n: number } | { a: 'rps'; n: number };
+/** What goes from my mic to the next one. Older phones don't draw the ones they don't know (parseMove). */
+export type Throw = 'kiss' | 'punch' | 'spit' | 'kick' | 'nazar';
+const THROWS: readonly Throw[] = ['kiss', 'punch', 'spit', 'kick', 'nazar'];
+export type Move = { a: Throw; d: Side } | { a: 'dice'; n: number } | { a: 'rps'; n: number };
 
 /** Taş Kağıt Makas: the three hands by their result number, with the art each one plays. */
 export const RPS = [
@@ -27,6 +30,12 @@ export const MOVE_ART: Record<string, { name: string; emoji: string }> = {
   'hamle-makas': { name: 'Makas', emoji: '✌️' },
   'hamle-opucuk': { name: 'Öpücük', emoji: '💋' },
   'hamle-carpma': { name: 'Çarpma', emoji: '💥' },
+  'hamle-damla': { name: 'Tükürük', emoji: '💦' },
+  'hamle-sicrama': { name: 'Su sıçraması', emoji: '💦' },
+  'hamle-ayak-sag': { name: 'Tekme', emoji: '🦶' },
+  'hamle-ayak-sol': { name: 'Tekme', emoji: '🦶' },
+  'hamle-boncuk': { name: 'Nazar boncuğu', emoji: '🧿' },
+  'hamle-pirilti': { name: 'Maşallah', emoji: '🧿' },
   ...Object.fromEntries(['⚀', '⚁', '⚂', '⚃', '⚄', '⚅'].map((emoji, i) => [diceFace(i + 1), { name: `Zar: ${i + 1}`, emoji }])),
 };
 
@@ -34,20 +43,44 @@ export const MOVE_ART: Record<string, { name: string; emoji: string }> = {
  * Pictures drawn facing the other way. The kiss to the left plays the same blowing kiss as the one to the right, whose
  * heart flies off to the right; turned round, it flies to the left. The panel and the mic both draw it turned.
  */
-export const MIRRORED_ART: ReadonlySet<string> = new Set(['hamle-opucuk-sol']);
+export const MIRRORED_ART: ReadonlySet<string> = new Set(['hamle-opucuk-sol', 'hamle-tukur-sol', 'hamle-tekme-sol', 'hamle-nazar-sol', 'hamle-ayak-sol']);
 
 /** The Hamle tab's picks (data/catalog 'hamle' pack) and what each one does. */
-const PICKS: Record<string, 'dice' | 'rps' | { a: 'kiss' | 'punch'; d: Side }> = {
+const PICKS: Record<string, 'dice' | 'rps' | { a: Throw; d: Side }> = {
   'hamle-opucuk-sol': { a: 'kiss', d: 'l' },
   'hamle-opucuk-sag': { a: 'kiss', d: 'r' },
   'hamle-yumruk-sol': { a: 'punch', d: 'l' },
   'hamle-yumruk-sag': { a: 'punch', d: 'r' },
+  'hamle-tukur-sol': { a: 'spit', d: 'l' },
+  'hamle-tukur-sag': { a: 'spit', d: 'r' },
+  'hamle-tekme-sol': { a: 'kick', d: 'l' },
+  'hamle-tekme-sag': { a: 'kick', d: 'r' },
+  'hamle-nazar-sol': { a: 'nazar', d: 'l' },
+  'hamle-nazar-sag': { a: 'nazar', d: 'r' },
   'hamle-zar': 'dice',
   'hamle-tkm': 'rps',
 };
 export const isMovePick = (stickerId: string | null | undefined) => !!stickerId && stickerId in PICKS;
 /** A pick that needs a mic to start from (it flies to the mic beside mine). */
-export const needsMic = (m: Move) => m.a === 'kiss' || m.a === 'punch';
+export const needsMic = (m: Move): m is Extract<Move, { a: Throw }> => (THROWS as readonly string[]).includes(m.a);
+
+/** A throw's own name in its picks (hamle-<name>-sol/sag): the picture on the sender's mic. */
+const PICK_NAME: Record<Throw, string> = { kiss: 'opucuk', punch: 'yumruk', spit: 'tukur', kick: 'tekme', nazar: 'nazar' };
+
+/**
+ * What a throw sends flying (a sticker id, and the emoji drawn where the picture can't play) and what it lands with on
+ * whoever sits there. Nothing stays on them: the landing plays once and is gone.
+ */
+export function throwFlight(m: Extract<Move, { a: Throw }>): { fly: string; emoji: string; land: string } {
+  const side = m.d === 'l' ? 'sol' : 'sag';
+  switch (m.a) {
+    case 'kiss': return { fly: 'hamle-opucuk', emoji: '💋', land: 'duygu-kalbim' };
+    case 'punch': return { fly: `hamle-yumruk-${side}`, emoji: '👊', land: 'hamle-carpma' };
+    case 'spit': return { fly: 'hamle-damla', emoji: '💦', land: 'hamle-sicrama' };
+    case 'kick': return { fly: `hamle-ayak-${side}`, emoji: '🦶', land: 'hamle-carpma' };
+    case 'nazar': return { fly: 'hamle-boncuk', emoji: '🧿', land: 'hamle-pirilti' };
+  }
+}
 
 /** The move a pick makes: the dice and the hands are drawn here (`rnd`: 0 ≤ x < 1). Null for anything else. */
 export function moveOfPick(stickerId: string | null | undefined, rnd: () => number = Math.random): Move | null {
@@ -66,7 +99,7 @@ export function moveOfPick(stickerId: string | null | undefined, rnd: () => numb
 export function moveArt(m: Move): string {
   if (m.a === 'dice') return diceFace(m.n);
   if (m.a === 'rps') return RPS[m.n].id;
-  return `hamle-${m.a === 'kiss' ? 'opucuk' : 'yumruk'}-${m.d === 'l' ? 'sol' : 'sag'}`;
+  return `hamle-${PICK_NAME[m.a]}-${m.d === 'l' ? 'sol' : 'sag'}`;
 }
 
 /** The die tumbling: faces in a fixed order (no face twice in a row, whichever is left out). */
@@ -86,7 +119,7 @@ export function moveShuffle(m: Move): string[] {
 export function parseMove(raw: unknown): Move | null {
   if (!raw || typeof raw !== 'object') return null;
   const m = raw as Record<string, unknown>;
-  if ((m.a === 'kiss' || m.a === 'punch') && (m.d === 'l' || m.d === 'r')) return { a: m.a, d: m.d };
+  if ((THROWS as readonly unknown[]).includes(m.a) && (m.d === 'l' || m.d === 'r')) return { a: m.a as Throw, d: m.d };
   if (m.a === 'dice' && Number.isInteger(m.n) && (m.n as number) >= 1 && (m.n as number) <= 6) return { a: 'dice', n: m.n as number };
   if (m.a === 'rps' && Number.isInteger(m.n) && (m.n as number) >= 0 && (m.n as number) <= 2) return { a: 'rps', n: m.n as number };
   return null;

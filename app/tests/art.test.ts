@@ -53,7 +53,7 @@ describe('Görsel dosyaları', () => {
     // Art that isn't a pick: what a Hamle plays on the mics (the three hands, the bang, the flying kiss, the die's faces).
     assert.deepEqual(
       [...files.keys()].filter((k) => !ids.includes(k)).sort(),
-      ['hamle-carpma', 'hamle-kagit', 'hamle-makas', 'hamle-opucuk', 'hamle-tas', 'hamle-zar-1', 'hamle-zar-2', 'hamle-zar-3', 'hamle-zar-4', 'hamle-zar-5', 'hamle-zar-6'],
+      ['hamle-ayak-sag', 'hamle-ayak-sol', 'hamle-boncuk', 'hamle-carpma', 'hamle-damla', 'hamle-kagit', 'hamle-makas', 'hamle-opucuk', 'hamle-pirilti', 'hamle-sicrama', 'hamle-tas', 'hamle-zar-1', 'hamle-zar-2', 'hamle-zar-3', 'hamle-zar-4', 'hamle-zar-5', 'hamle-zar-6'],
     );
     // Two names for one file only where a Hamle means it: a kiss to either side is the blowing kiss (the left one
     // turned round), and Taş Kağıt Makas's own tile.
@@ -61,7 +61,7 @@ describe('Görsel dosyaları', () => {
     for (const [id, f] of files) shared.set(f, [...(shared.get(f) ?? []), id]);
     assert.deepEqual(
       [...shared.values()].filter((v) => v.length > 1).map((v) => v.sort()).sort((a, b) => a[0].localeCompare(b[0])),
-      [['duygu-dudak', 'hamle-opucuk'], ['duygu-opucuk', 'hamle-opucuk-sag', 'hamle-opucuk-sol'], ['hamle-tas', 'hamle-tkm']],
+      [['duygu-dudak', 'hamle-opucuk'], ['duygu-opucuk', 'hamle-opucuk-sag', 'hamle-opucuk-sol'], ['hamle-ayak-sag', 'hamle-ayak-sol'], ['hamle-nazar-sag', 'hamle-nazar-sol'], ['hamle-tas', 'hamle-tkm'], ['hamle-tekme-sag', 'hamle-tekme-sol'], ['hamle-tukur-sag', 'hamle-tukur-sol']],
     );
     const bytes = new Set([...shared.keys()].map((f) => readFileSync(resolve(SRC, 'components', f)).toString('base64')));
     assert.equal(bytes.size, shared.size, 'aynı görsel iki çıkartmada');
@@ -163,8 +163,8 @@ describe('Duygular (Animated Noto Emoji, CC BY 4.0)', () => {
   test('ücretsiz, her birinin animasyonu var, kaynak notu uygulamayla gider', () => {
     const pack = STICKER_PACKS.find((p) => p.id === 'duygu');
     assert.ok(pack && !pack.price && !pack.minVip, 'ücretsiz paket');
-    // 32, then 18 the owners picked from the same set (25 Nov 2026).
-    assert.equal(pack.stickers.length, 50);
+    // 32, then 18 the owners picked from the same set (25 Nov 2026), then our own Gül and Midem bulandı (21 Dec 2026).
+    assert.equal(pack.stickers.length, 52);
     // One sticker shares the Hamle's file (the same animation): 💋 is the flying kiss.
     const fileOf = (id: string) => (id === 'duygu-dudak' ? 'hamle-opucuk' : id);
     const art = read('components/ReactionArt.tsx');
@@ -205,7 +205,7 @@ describe('Duygular (Animated Noto Emoji, CC BY 4.0)', () => {
       assert.ok(art.includes(`'hamle-zar-${n}': require('../../assets/art/zar-zar-yuzu-${n}.webp'),`), `zar ${n}`);
       assert.equal(MOVE_ART[`hamle-zar-${n}`]?.emoji, String.fromCodePoint(0x267f + n), `zar ${n}: yedek`);
     }
-    assert.deepEqual(Object.keys(MOVE_ART).sort(), ['hamle-carpma', 'hamle-kagit', 'hamle-makas', 'hamle-opucuk', 'hamle-tas', 'hamle-zar-1', 'hamle-zar-2', 'hamle-zar-3', 'hamle-zar-4', 'hamle-zar-5', 'hamle-zar-6']);
+    assert.deepEqual(Object.keys(MOVE_ART).sort(), ['hamle-ayak-sag', 'hamle-ayak-sol', 'hamle-boncuk', 'hamle-carpma', 'hamle-damla', 'hamle-kagit', 'hamle-makas', 'hamle-opucuk', 'hamle-pirilti', 'hamle-sicrama', 'hamle-tas', 'hamle-zar-1', 'hamle-zar-2', 'hamle-zar-3', 'hamle-zar-4', 'hamle-zar-5', 'hamle-zar-6']);
     // The kiss to either side is the blowing kiss, in the panel and on the mic; the left one is turned round there.
     assert.equal(files('hamle-opucuk-sol'), 'duygu-opucuk');
     assert.equal(files('hamle-opucuk-sag'), 'duygu-opucuk');
