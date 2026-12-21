@@ -69,7 +69,8 @@ const colorsOf = (show: EntryShow) => {
  */
 function LoopClip({ media, plate, show, w, h, wide, onFail }: { media: FxMedia; plate: Plate | null; show: EntryShow; w: number; h: number; wide: boolean; onFail: () => void }) {
   // The whole place: no box around a clip.
-  const fit = clipStage(w, h);
+  // Beside the name: against the card's right side (owners, 4 and 21 Dec 2026: "sağa yasla ve büyüt").
+  const fit = clipStage(w, h, !wide);
   const stage = wide ? { ...fit, left: 12 } : fit;
   const [round, setRound] = useState(0);
   const [ready, setReady] = useState(false);
@@ -108,11 +109,13 @@ function LoopClip({ media, plate, show, w, h, wide, onFail }: { media: FxMedia; 
         </View>
       )}
       {ready && !wide && !plate && (
-        <LinearGradient colors={colorsOf(show)} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={[s.tag, { maxWidth: w - 8 }]}>
-          <Text style={s.tagText} numberOfLines={1}>
-            {show.name}
-          </Text>
-        </LinearGradient>
+        <View style={s.tagRow} pointerEvents="none">
+          <LinearGradient colors={colorsOf(show)} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={[s.tag, { maxWidth: w - 8 }]}>
+            <Text style={s.tagText} numberOfLines={1}>
+              {show.name}
+            </Text>
+          </LinearGradient>
+        </View>
       )}
     </>
   );
@@ -269,6 +272,8 @@ const s = tonedSheet({
   wideSub: { color: 'rgba(255,255,255,0.9)', fontSize: 11.5, fontWeight: '600', textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 2 },
   wideMark: { fontSize: 20 },
   clipLine: { position: 'absolute', top: 0, bottom: 0, right: 12, justifyContent: 'center' },
-  tag: { position: 'absolute', bottom: 5, alignSelf: 'center', borderRadius: 999, paddingHorizontal: 7, paddingVertical: 2, borderWidth: 1, borderColor: 'rgba(255,255,255,0.3)' },
+  // The name under a clip, against the right side as the clip is.
+  tagRow: { position: 'absolute', left: 0, right: 4, bottom: 5, alignItems: 'flex-end' },
+  tag: { borderRadius: 999, paddingHorizontal: 7, paddingVertical: 2, borderWidth: 1, borderColor: 'rgba(255,255,255,0.3)' },
   tagText: { color: '#fff', fontSize: 10.5, lineHeight: 13, fontWeight: '900' },
 });
