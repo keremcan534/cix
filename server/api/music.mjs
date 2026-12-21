@@ -101,6 +101,30 @@ async function mayPlay(room, uid) {
 }
 
 /**
+ * Who may touch whose music (owners, 21 Dec 2026): oda sahibi > Süper Yönetici > Yönetici > DJ. A row of the list is
+ * its adder's; what plays now is the playing row's. People of the same rank never touch each other's music: only a
+ * higher rank may skip, pause, stop, remove, move or play over a lower rank's song, or change the repeat and the
+ * room's music volume while it plays. Everyone handles their own rows. Someone no longer on the room's staff
+ * counts 0 (their rows leave the list anyway). Adding to the end of the list touches nobody's song.
+ */
+export const MUSIC_RANK = { owner: 4, super: 3, admin: 2, dj: 1 };
+async function musicRanks(c, room, ids) {
+  const r = await c.query(
+    `SELECT u.id,
+            CASE WHEN u.id = $2 THEN ${MUSIC_RANK.owner}
+                 WHEN a.super THEN ${MUSIC_RANK.super}
+                 WHEN a.user_id IS NOT NULL THEN ${MUSIC_RANK.admin}
+                 WHEN d.user_id IS NOT NULL THEN ${MUSIC_RANK.dj}
+                 ELSE 0 END AS rank
+       FROM unnest($3::uuid[]) AS u(id)
+       LEFT JOIN room_admins a ON a.room_id = $1 AND a.user_id = u.id
+       LEFT JOIN room_djs d ON d.room_id = $1 AND d.user_id = u.id`,
+    [room.id, room.owner, [...new Set(ids.map(String))]],
+  );
+  return new Map(r.rows.map((x) => [String(x.id), x.rank]));
+}
+
+/**
  * The room's list and clock, with the pointer moved past the tracks that have played through (see the top of
  * this file). In the caller's transaction, with the room row locked. `index` is the playing row in `list`, -1
  * when nothing plays.
@@ -368,6 +392,14 @@ export const musicRoutes = {
       }
       const s = await settle(c, room.id, now);
       const cur = s.index < 0 ? null : s.list[s.index];
+      // Whose song a change touches (MUSIC_RANK): mine, or a lower rank's; never one of my rank or above.
+      const ranks = await musicRanks(c, room, [me.id, ...s.list.map((t) => t.added_by)]);
+      const mine0 = ranks.get(String(me.id)) ?? 0;
+      const guard = (t) => {
+        if (!t || String(t.added_by) === String(me.id)) return;
+        if ((ranks.get(String(t.added_by)) ?? 0) >= mine0)
+          throw new HttpError(403, 'Bu parçayı senin yetkinde ya da senden üst yetkide biri ekledi; ona yalnızca daha üst yetkiler karışabilir');
+      };
       // Only from my own library, each one once, in the order given.
       const mine = async (ids) => {
         const want = [...new Set(ids)];
@@ -389,6 +421,7 @@ export const musicRoutes = {
         const added = await append(c, room.id, ids, me.id);
         if (!cur) await startRow(c, room.id, added[0], now, null);
       } else if (b.action === 'play') {
+        guard(cur);
         const [id] = await mine([b.track]);
         const list = (await makeRoom(c, s, 1)).map((t) => String(t.id));
         const [added] = await append(c, room.id, [id], me.id);
@@ -397,7 +430,9 @@ export const musicRoutes = {
         await startRow(c, room.id, added, now, null);
       } else if (b.action === 'dance') {
         if ((await c.query('SELECT video IS NOT NULL AS on FROM rooms WHERE id = $1', [room.id])).rows[0].on) throw new HttpError(409, 'Önce YouTube ekranını kapat');
+        guard(cur);
         // The floor's song before this one leaves the list: it holds one ready-made row at a time.
+        s.list.filter((t) => t.ready).forEach(guard);
         const old = s.list.filter((t) => t.ready).map((t) => String(t.id));
         if (old.length) await c.query('DELETE FROM room_music_queue WHERE id = ANY($1::bigint[])', [old]);
         const rest = s.list.filter((t) => !t.ready);
@@ -409,22 +444,29 @@ export const musicRoutes = {
         await reorder(c, [...list.slice(0, at), added, ...list.slice(at)]);
         await startRow(c, room.id, added, now, null);
       } else if (b.action === 'jump') {
-        await startRow(c, room.id, s.list[row()], now, null);
+        const i = row();
+        guard(cur);
+        await startRow(c, room.id, s.list[i], now, null);
       } else if (b.action === 'top') {
         const i = row();
         if (i === s.index) throw new HttpError(409, 'Bu parça zaten çalıyor');
+        guard(s.list[i]);
         const ids = s.list.map((t) => String(t.id));
         const [moved] = ids.splice(i, 1);
         ids.splice(cur ? ids.indexOf(String(cur.id)) + 1 : 0, 0, moved);
         await reorder(c, ids);
       } else if (b.action === 'remove') {
-        await dropFromQueues(c, 'room_id = $1 AND id = $2', [room.id, String(s.list[row()].id)]);
+        const t = s.list[row()];
+        guard(t);
+        await dropFromQueues(c, 'room_id = $1 AND id = $2', [room.id, String(t.id)]);
       } else if (b.action === 'skip') {
         if (!cur) throw new HttpError(409, 'Çalan parça yok');
+        guard(cur);
         const i = s.index + 1;
         await startRow(c, room.id, i < s.list.length ? s.list[i] : s.repeat === 'off' ? null : s.list[0], now, s.paused);
       } else if (b.action === 'prev') {
         if (!s.list.length) throw new HttpError(409, 'Listede parça yok');
+        guard(cur);
         if (!cur) await startRow(c, room.id, s.list[s.list.length - 1], now, null);
         else if ((s.paused ?? now) - s.started > PREV_RESTART_MS) await startRow(c, room.id, cur, now, s.paused);
         else {
@@ -432,20 +474,27 @@ export const musicRoutes = {
           await startRow(c, room.id, i >= 0 ? s.list[i] : s.repeat === 'off' ? cur : s.list[s.list.length - 1], now, s.paused);
         }
       } else if (b.action === 'pause') {
+        guard(cur);
         if (cur && s.paused === null) await setClock(c, room.id, String(cur.id), s.started, now);
       } else if (b.action === 'resume') {
+        guard(cur);
         if (cur && s.paused !== null) await setClock(c, room.id, String(cur.id), s.started + (now - s.paused), null);
         else if (!cur && s.list.length) await startRow(c, room.id, s.list[0], now, null);
       } else if (b.action === 'repeat') {
         if (!REPEAT.includes(b.mode)) throw new HttpError(400, 'Geçersiz tekrar');
+        guard(cur);
         await c.query('UPDATE rooms SET music_repeat = $2 WHERE id = $1', [room.id, b.mode]);
       } else if (b.action === 'volume') {
         const level = int(b.level, 0, 100);
         if (level === null) throw new HttpError(400, 'Geçersiz ses');
+        guard(cur);
         await c.query('UPDATE rooms SET music_volume = $2 WHERE id = $1', [room.id, level]);
       } else if (b.action === 'stop') {
+        guard(cur);
         if (cur) await setClock(c, room.id, null, null, null);
       } else if (b.action === 'clear') {
+        // Everything on the list goes: only who may touch every row of it.
+        s.list.forEach(guard);
         await c.query('DELETE FROM room_music_queue WHERE room_id = $1', [room.id]);
         await setClock(c, room.id, null, null, null);
       } else throw new HttpError(400, 'Geçersiz müzik işlemi');
