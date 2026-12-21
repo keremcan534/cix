@@ -16,9 +16,15 @@ import { STICKER_PACKS, type StickerPack } from '@/data/catalog';
 
 const KEY = 'similarclub:emojiPanel:v1';
 /** How many picked items are remembered (past that, the least used and then the oldest are forgotten). */
-export const USE_KEEP = 40;
-/** How many Favoriler shows. */
-export const FAV_MAX = 24;
+export const USE_KEEP = 120;
+/** How many Favoriler shows (eight rows of five). */
+export const FAV_MAX = 40;
+/**
+ * The latest picks that are always in Favoriler (and never forgotten), however few times they were used: without them
+ * a new favourite never got in once FAV_MAX items had been used twice (owners, 21 Dec 2026: "sık kullanılan emojilerin
+ * hepsi favorilere düşmüyor").
+ */
+export const FAV_RECENT = 10;
 
 export type PanelKind = 'sabit' | 'fav' | 'vip';
 export type PanelTab = { id: string; kind: PanelKind; pack?: StickerPack };
@@ -75,13 +81,22 @@ export const animIdOf = (key: string) => (key.startsWith('anim:') ? key.slice(5)
 type Row = [string, { n: number; at: number }];
 const byUse = ([, a]: Row, [, b]: Row) => b.n - a.n || b.at - a.at;
 
-/** `use` without its least used entries past USE_KEEP; `keep` (the item just picked) always stays. */
+const byLatest = ([, a]: Row, [, b]: Row) => b.at - a.at;
+
+/** `use` without its least used entries past USE_KEEP; `keep` (the item just picked) and the FAV_RECENT latest stay. */
 function trim(use: Use, keep?: string): Use {
   const rows = Object.entries(use);
   if (rows.length <= USE_KEEP) return use;
-  const kept: Row[] = keep && use[keep] ? [[keep, use[keep]]] : [];
-  const others = rows.filter(([k]) => k !== keep).sort(byUse);
-  return Object.fromEntries([...kept, ...others.slice(0, USE_KEEP - kept.length)]);
+  const kept = new Set<string>(keep && use[keep] ? [keep] : []);
+  for (const [k] of [...rows].sort(byLatest)) {
+    if (kept.size >= FAV_RECENT) break;
+    kept.add(k);
+  }
+  for (const [k] of [...rows].sort(byUse)) {
+    if (kept.size >= USE_KEEP) break;
+    kept.add(k);
+  }
+  return Object.fromEntries(rows.filter(([k]) => kept.has(k)));
 }
 
 /** One more pick of `key` at `now`. A new item always gets in; the least used of the others goes when it is full. */
@@ -90,14 +105,25 @@ export function bumpUse(use: Use, key: string, now: number): Use {
 }
 
 /**
- * Favoriler: the most used first, equal counts the latest first; then `recents` (the store's recently used list, from
- * before the counts) not counted yet. Only what `ok` says this panel can still send (a pack whose VIP ended, a room's
- * Hamle in a chat, a retired sticker are left out).
+ * Favoriler: the most used first, equal counts the latest first; the FAV_RECENT latest picks are always among them
+ * (a new one isn't pushed out by those used more); then `recents` (the store's recently used list, from before the
+ * counts) not counted yet, while there is room. Only what `ok` says this panel can still send (a pack whose VIP ended,
+ * a room's Hamle in a chat, a retired sticker, a Rütbe emoji no longer open are left out).
  */
 export function favourites(use: Use, recents: readonly string[], ok: (key: string) => boolean, max = FAV_MAX): string[] {
-  const keys = (Object.entries(use) as Row[]).sort(byUse).map(([k]) => k);
-  for (const r of recents) if (!keys.includes(r)) keys.push(r);
-  return keys.filter(ok).slice(0, max);
+  const rows = (Object.entries(use) as Row[]).filter(([k]) => ok(k));
+  const shown = new Set<string>();
+  for (const [k] of [...rows].sort(byLatest)) {
+    if (shown.size >= Math.min(FAV_RECENT, max)) break;
+    shown.add(k);
+  }
+  for (const [k] of [...rows].sort(byUse)) {
+    if (shown.size >= max) break;
+    shown.add(k);
+  }
+  const keys = rows.filter(([k]) => shown.has(k)).sort(byUse).map(([k]) => k);
+  for (const r of recents) if (keys.length < max && !keys.includes(r) && ok(r)) keys.push(r);
+  return keys;
 }
 
 // --- On the phone ---------------------------------------------------------------------------------------

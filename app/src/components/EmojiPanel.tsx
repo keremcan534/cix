@@ -21,7 +21,7 @@ import { isBigArt } from '@/lib/stage-emoji';
 import { stickerIdOf, stickerToken } from '@/lib/stickers';
 import { showAlert } from '@/lib/alert';
 import { useRankEmoji } from '@/lib/live/rank-emoji';
-import { lockText, type RankEmoji } from '@/lib/rank-emoji-core';
+import { isRankEmojiId, lockText, type RankEmoji } from '@/lib/rank-emoji-core';
 import { useApp } from '@/store';
 import { makeStyles, useTheme } from '@/theme';
 
@@ -84,13 +84,15 @@ export function EmojiPanel({ onPick, hint, onAnimate, onClose, fill }: { onPick:
   const [baseTabs] = useState(() => panelTabs(room, packs));
   const tabs = rankList ? [...baseTabs, RANK_TAB] : baseTabs;
   const [tab, setTab] = useState<PanelTab>(() => openTab(lastTab(), baseTabs));
-  // Favoriler as it was when the panel opened: a pick counts, but the grid doesn't move under the finger.
-  const [counts] = useState(pickCounts);
+  // Favoriler as it was when the panel opened, or when it was last switched to: a pick counts, but the grid doesn't move
+  // under the finger (what was picked on another tab shows on the way back).
+  const [counts, setCounts] = useState(pickCounts);
   const kind = tab.kind;
   const pack = tab.pack;
   const locked = !!pack && !packUnlocked(pack.id);
 
   const choose = (next: PanelTab) => {
+    if (next.id === 'fav' && tab.id !== 'fav') setCounts(pickCounts());
     setTab(next);
     setLastTab(next.id);
   };
@@ -133,10 +135,16 @@ export function EmojiPanel({ onPick, hint, onAnimate, onClose, fill }: { onPick:
     const id = animIdOf(key);
     return id ? catalog.find((a) => a.animation_id === id) : undefined;
   };
-  /** A favourite this panel can still send: a sticker of an open pack shown here (Hareketli is gone from the panel). */
+  /** An open Rütbe emoji by id (none before the server answered, or once my Rütbe no longer opens it). */
+  const openRank = (id: string | null) => (id && isRankEmojiId(id) ? rankList?.emoji.find((e) => e.id === id && e.open) : undefined);
+  /**
+   * A favourite this panel can still send: a sticker of an open pack shown here, or a Rütbe emoji open to me (Hareketli
+   * is gone from the panel).
+   */
   const canSend = (key: string) => {
     if (animIdOf(key)) return false;
     const id = stickerIdOf(key);
+    if (isRankEmojiId(id)) return !!openRank(id);
     const p = id ? livePackOf(id) : undefined;
     return !!p && !p.retired && p.stickers.some((s) => s.id === id) && (!p.roomOnly || room) && packUnlocked(p.id);
   };
@@ -185,7 +193,8 @@ export function EmojiPanel({ onPick, hint, onAnimate, onClose, fill }: { onPick:
   const rankCell = (x: RankEmoji) => (
     <Pressable
       key={x.id}
-      onPress={() => (x.open ? onPick(stickerToken(x.id)) : showAlert(x.name, `${lockText(x)}.`))}
+      // An open one counts for Favoriler like any other pick.
+      onPress={() => (x.open ? pick(stickerToken(x.id)) : showAlert(x.name, `${lockText(x)}.`))}
       style={styles.stickerCell}
       accessibilityRole="button"
       accessibilityLabel={`${x.name}${x.open ? '' : `, kilitli: ${lockText(x)}`}`}
@@ -234,6 +243,8 @@ export function EmojiPanel({ onPick, hint, onAnimate, onClose, fill }: { onPick:
       );
     }
     const id = stickerIdOf(key);
+    const r = openRank(id);
+    if (r) return rankCell(r);
     const x = id ? liveSticker(id) : undefined;
     if (!x) return null;
     return (
