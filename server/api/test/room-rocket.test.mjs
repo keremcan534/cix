@@ -1,7 +1,7 @@
 // Oda roketi (room-rocket.mjs, room-rocket-rules.mjs) against a real Postgres and a fake LiveKit: gifts in an open
 // server room fill today's rocket, a gift past a level's goal fills the next with the rest, a full level launches,
 // its prizes are drawn among the people who filled it (at most one each) and paid once: coins (normal ones, channel
-// 'ugurlu') and shop items for some days. The room hears 'launch' and 'paid' packets; the sweep pays a launch nobody paid. Only
+// 'ugurlu'), shop items for some days and gifts into Çantam (the app's own or an admin's). The room hears 'launch' and 'paid' packets; the sweep pays a launch nobody paid. Only
 // admins read and save the settings; a save on an older copy is refused; a rocket that is off fills nothing.
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -24,7 +24,7 @@ await new Promise((r) => lk.listen(LK_PORT, '127.0.0.1', r));
 after(() => new Promise((r) => (lk.closeAllConnections?.(), lk.close(r))));
 
 // Işıltı off the shelf (the other tests' server sells everything, test/harness.mjs): a prize can't be an item not on sale.
-const h = startApi({ LIVEKIT_API_URL: `http://127.0.0.1:${LK_PORT}`, ROCKET_SWEEP_MS: '200', ROCKET_GRACE_S: '1', TEST_TOPUP_DAILY: '10000000', SHOP_PAUSED: 'en-sparkle' });
+const h = startApi({ LIVEKIT_API_URL: `http://127.0.0.1:${LK_PORT}`, ROCKET_SWEEP_MS: '200', ROCKET_GRACE_S: '1', TEST_TOPUP_DAILY: '10000000', SHOP_PAUSED: 'en-sparkle', CUSTOM_GIFTS_POLL_MS: '200' });
 const { call, signUp } = h;
 const ok = async (p, what) => {
   const [st, j] = await p;
@@ -210,6 +210,89 @@ describe('Oda roketi', () => {
     assert.deepEqual(w.map((x) => [x.user_id, x.prize.amount]), [[a.user.id, 50]], 'tek katkı veren tek ödül');
     const n = (await h.sql.query("SELECT count(*)::int AS n FROM ledger WHERE ref LIKE 'rocket:%' AND user_id = $1 AND ref = $2", [a.user.id, w[0].ref])).rows[0].n;
     assert.equal(n, 1);
+  });
+
+  // Owners, 21 Dec 2026: party gifts (an admin's, 100–300 coins) as prizes, into the winner's Çantam.
+  test('hediye ödülü: kazananın Çantam’ına girer, oradan jetonsuz gönderilir; olmayan hediye verilmez', async () => {
+    await h.sql.query("INSERT INTO custom_gifts (id, name, price, cat, icon_url) VALUES ('a9001', 'Parti Balonu', 150, 'hot', 'https://x.test/parti.png'), ('a9002', 'Parti Şapkası', 250, 'hot', 'https://x.test/sapka.png')");
+    let view;
+    assert.ok(await until(async () => (view = await ok(call('GET', '/api/admin/rocket', null, admin.session), 'ayarlar')).gifts.some((g) => g.id === 'a9002')), 'panel hediyeyi görür');
+    assert.deepEqual(view.gifts.find((g) => g.id === 'a9001'), { id: 'a9001', name: 'Parti Balonu', emoji: '🎁', price: 150, icon: 'https://x.test/parti.png', cat: 'hot', builtin: false, refused: null });
+    assert.equal(view.gifts.find((g) => g.id === 'g1')?.refused, null);
+    assert.match(view.gifts.find((g) => g.id === 'v2')?.refused ?? '', /VIP/);
+    assert.ok(!view.gifts.some((g) => g.id.startsWith('bag-')), 'bağ hediyesi listede yok');
+    const withPrizes = (prizes) => ({ ...view.config, enabled: true, levels: view.config.levels.map((l, i) => (i === 0 ? { goal: 1_000, prizes } : l)) });
+    const save = (prizes) => call('POST', '/api/admin/rocket/config', { config: withPrizes(prizes), version: view.version }, admin.session);
+    await refused(save([{ kind: 'gift', giftId: 'v2', count: 1, winners: 1 }]), 400, /Gizemli Gül ödül olamaz \(yalnız VIP/);
+    await refused(save([{ kind: 'gift', giftId: 'bag-kanka', count: 1, winners: 1 }]), 400, /Hediyeler'den bir hediye seçin/);
+    await refused(save([{ kind: 'gift', giftId: 'koruma', count: 1, winners: 1 }]), 400, /Koruma Kartı/);
+    await refused(save([{ kind: 'gift', giftId: 'a9001', count: 0, winners: 1 }]), 400, /adedi 1–999/);
+    const saved = await ok(
+      save([
+        { kind: 'gift', giftId: 'a9001', count: 3, winners: 1 },
+        { kind: 'coins', amount: 100, winners: 1 },
+        { kind: 'gift', giftId: 'g1', count: 2, winners: 1 },
+        { kind: 'gift', giftId: 'a9002', count: 1, winners: 1 },
+      ]),
+      'hediye ödülleri',
+    );
+    assert.deepEqual(saved.config.levels[0].prizes[0], { kind: 'gift', giftId: 'a9001', count: 3, winners: 1 });
+    const owner5 = await signUp('Roket Odası Sahibi 5');
+    const room5 = (await ok(call('POST', '/api/rooms', { title: `Roket 5 ${rnd(2)}` }, owner5.session), 'oda')).room.id;
+    let s = await state(room5, a);
+    assert.deepEqual(s.levels[0].prizes[0], { kind: 'gift', giftId: 'a9001', name: 'Parti Balonu', emoji: '🎁', icon: 'https://x.test/parti.png', price: 150, count: 3, winners: 1 });
+    assert.equal(s.levels[0].prizes[2].name, 'Gül');
+    // The second party gift is taken off before the launch: its winner gets nothing for it, and why is written.
+    await h.sql.query("UPDATE custom_gifts SET enabled = false, rev = nextval('custom_gift_rev') WHERE id = 'a9002'");
+    assert.ok(await until(async () => (await ok(call('GET', '/api/admin/rocket', null, admin.session), 'ayarlar')).gifts.find((g) => g.id === 'a9002')?.refused === "Hediyeler'de kapalı"), 'kapatılan hediye');
+    // Lv.1's 1.000: a 700, c 200, then b's first 100 (the rest of b's 500 goes to Lv.2): a the coins, c the party
+    // gifts, b the roses, nobody the hat.
+    const owner6 = await signUp('Roket Alıcı');
+    await gift(a, owner5.user.id, room5, 'g5', 1);
+    await gift(a, owner5.user.id, room5, 'g4', 1);
+    await gift(c, owner5.user.id, room5, 'g4', 1);
+    await gift(b, owner5.user.id, room5, 'g5', 1);
+    assert.ok(await until(async () => (await paidLaunches(room5)).length === 1), 'Lv.1 ödendi');
+    const w = await wins(room5, 1);
+    assert.deepEqual(
+      w.map((x) => [x.user_id, x.prize, x.outcome]),
+      [
+        [a.user.id, { kind: 'coins', amount: 100 }, 'paid'],
+        [c.user.id, { kind: 'gift', giftId: 'a9001', count: 3 }, 'paid'],
+        [b.user.id, { kind: 'gift', giftId: 'g1', count: 2 }, 'paid'],
+      ],
+    );
+    const bag = async (who) => (await ok(call('GET', '/api/backpack', null, who.session), 'çanta')).items;
+    assert.deepEqual(await bag(c), [{ giftId: 'a9001', count: 3, source: 'rocket', label: 'Oda roketi ödülü' }]);
+    assert.deepEqual(await bag(b), [{ giftId: 'g1', count: 2, source: 'rocket', label: 'Oda roketi ödülü' }]);
+    const moves = (await h.sql.query("SELECT ref, delta FROM backpack_moves WHERE user_id = $1 AND source = 'rocket'", [c.user.id])).rows;
+    assert.deepEqual(moves, [{ ref: w[1].ref, delta: 3 }], 'kalkışın kimliğiyle bir kez');
+    // The room heard who won what.
+    assert.ok(packets('rocket').some((p) => p.event === 'paid' && p.winners.some((x) => x.user === c.user.id && x.prize === 'Parti Balonu ×3')));
+    s = await state(room5, c);
+    assert.deepEqual(s.last.winners[1].prize, { kind: 'gift', giftId: 'a9001', name: 'Parti Balonu', emoji: '🎁', icon: 'https://x.test/parti.png', price: 150, count: 3, winners: 1 });
+    // Sent on from Çantam without coins: the receiver gets its value in diamonds, the bag one fewer.
+    const coins = async (who) => Number((await h.sql.query('SELECT coins FROM users WHERE id = $1', [who.user.id])).rows[0].coins);
+    const before = await coins(c);
+    const sent = await ok(call('POST', '/api/backpack/send', { to: owner6.user.id, giftId: 'a9001', count: 1, room: room5, ref: rnd(8) }, c.session), 'çantadan gönder');
+    assert.equal(sent.total, 150);
+    assert.deepEqual(sent.items, [{ giftId: 'a9001', count: 2, source: 'rocket', label: 'Oda roketi ödülü' }]);
+    assert.equal(await coins(c), before, 'jeton harcanmaz');
+    const led = (await h.sql.query("SELECT reason FROM ledger WHERE user_id = $1 AND currency = 'diamond' ORDER BY id DESC LIMIT 1", [owner6.user.id])).rows[0];
+    assert.match(led.reason, /^Çanta hediyesi alındı: Parti Balonu/);
+    // The hat (taken off): a launch the sweep pays writes it gone and puts nothing in the bag.
+    await h.sql.query(
+      `INSERT INTO room_rocket_launches (room_id, day, level, goal, prizes, launched_at)
+       SELECT room_id, day, 2, 2000, $2, now() - interval '5 seconds' FROM room_rockets WHERE room_id = $1`,
+      [room5, JSON.stringify([{ kind: 'gift', giftId: 'a9002', count: 1, winners: 1 }])],
+    );
+    assert.ok(await until(async () => (await paidLaunches(room5)).length === 2), 'süpürge ödedi');
+    assert.deepEqual((await wins(room5, 2)).map((x) => [x.user_id, x.outcome]), [[a.user.id, 'gone']]);
+    assert.deepEqual(await bag(a), []);
+    // A prize naming a gift taken off can't be saved again: the panel shows it and the owners pick another.
+    view = await ok(call('GET', '/api/admin/rocket', null, admin.session), 'ayarlar');
+    await refused(call('POST', '/api/admin/rocket/config', { config: view.config, version: view.version }, admin.session), 400, /Parti Şapkası ödül olamaz \(Hediyeler'de kapalı\)/);
+    await ok(save([{ kind: 'coins', amount: 100, winners: 1 }]), 'başka ödülle kaydedilir');
   });
 
   // The phones read 1,2 s after a gift (app lib/live/room-rocket): the room's kept state must not hide it.

@@ -6,7 +6,9 @@
 export type RocketUser = { id: string; name: string; avatarUrl: string | null };
 export type RocketPrize =
   | { kind: 'coins'; amount: number; winners: number }
-  | { kind: 'item'; sku: string; name: string; itemKind: string | null; days: number; winners: number };
+  | { kind: 'item'; sku: string; name: string; itemKind: string | null; days: number; winners: number }
+  /** Gifts into Çantam (owners, 21 Dec 2026: party gifts): `count` of `giftId` each; `icon` the server's, for one this phone's catalog doesn't know yet. */
+  | { kind: 'gift'; giftId: string; name: string; emoji: string; icon: string | null; count: number; winners: number };
 export type RocketTop = { rank: number; user: RocketUser; coins: number };
 export type RocketLevel = { level: number; goal: number; filled: number; launched: boolean; prizes: RocketPrize[]; top: RocketTop[]; mine: number };
 export type RocketWin = { user: RocketUser; prize: RocketPrize; paid: boolean };
@@ -46,6 +48,13 @@ export function parsePrize(raw: unknown): RocketPrize | null {
     const days = whole(r.days, 1, 365);
     if (!sku || days === null) return null;
     return { kind: 'item', sku, name: str(r.name, 40) ?? sku, itemKind: str(r.itemKind, 16), days, winners };
+  }
+  if (r.kind === 'gift') {
+    const giftId = str(r.giftId, 20);
+    const count = whole(r.count, 1, 9_999);
+    if (!giftId || count === null) return null;
+    const icon = typeof r.icon === 'string' && /^https?:\/\//.test(r.icon) ? r.icon : null;
+    return { kind: 'gift', giftId, name: str(r.name, 40) ?? 'Hediye', emoji: str(r.emoji, 16) ?? '🎁', icon, count, winners };
   }
   return null;
 }
@@ -135,5 +144,6 @@ export const pillText = (r: RoomRocket) => {
 };
 /** The level the pill and the sheet show first: the one filling now, else the last. */
 export const shownLevel = (r: RoomRocket) => r.current ?? ROCKET_LEVELS;
-/** A prize in a few words: "750 jeton", "Neon Halka · 3 gün". */
-export const prizeLabel = (p: RocketPrize) => (p.kind === 'coins' ? `${p.amount.toLocaleString('tr-TR')} jeton` : `${p.name} · ${p.days} gün`);
+/** A prize in a few words: "750 jeton", "Neon Halka · 3 gün", "Parti Balonu ×3". */
+export const prizeLabel = (p: RocketPrize) =>
+  p.kind === 'coins' ? `${p.amount.toLocaleString('tr-TR')} jeton` : p.kind === 'gift' ? `${p.name} ×${p.count.toLocaleString('tr-TR')}` : `${p.name} · ${p.days} gün`;

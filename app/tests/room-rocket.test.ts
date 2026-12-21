@@ -125,3 +125,17 @@ describe('Oda roketi: odanın duyuruları', () => {
     assert.deepEqual(got.map((n) => n.launch), [11], 'yalnız sunucudan, yalnız bu odadan');
   });
 });
+
+describe('Oda roketi: hediye ödülü (21 Aralık 2026, Çantam’a)', () => {
+  test('hediye ödülü okunur: ad, emoji, sunucunun ikonu, adet; bozuk olan düşer; "Parti Balonu ×3"', () => {
+    const p = parsePrize({ kind: 'gift', giftId: 'a9001', name: 'Parti Balonu', emoji: '🎈', icon: 'https://x.test/parti.png', price: 150, count: 3, winners: 2 });
+    assert.deepEqual(p, { kind: 'gift', giftId: 'a9001', name: 'Parti Balonu', emoji: '🎈', icon: 'https://x.test/parti.png', count: 3, winners: 2 });
+    assert.equal(prizeLabel(p!), 'Parti Balonu ×3');
+    assert.deepEqual(parsePrize({ kind: 'gift', giftId: 'g1', count: 1 }), { kind: 'gift', giftId: 'g1', name: 'Hediye', emoji: '🎁', icon: null, count: 1, winners: 1 });
+    assert.deepEqual(parsePrize({ kind: 'gift', giftId: 'g1', count: 1, icon: 'javascript:alert(1)' }), { kind: 'gift', giftId: 'g1', name: 'Hediye', emoji: '🎁', icon: null, count: 1, winners: 1 });
+    for (const bad of [{ kind: 'gift', count: 1 }, { kind: 'gift', giftId: 'g1', count: 0 }, { kind: 'gift', giftId: 'g1' }, { kind: 'gift', giftId: 'x'.repeat(21), count: 1 }]) assert.equal(parsePrize(bad), null, JSON.stringify(bad));
+    const r = answer();
+    r.levels[1].prizes = [{ kind: 'gift', giftId: 'a9001', name: 'Parti Balonu', emoji: '🎈', icon: null, count: 3, winners: 1 } as never];
+    assert.equal(parseRocket(r)?.levels[1].prizes[0].kind, 'gift');
+  });
+});
