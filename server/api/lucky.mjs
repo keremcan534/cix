@@ -16,8 +16,9 @@
 // only, as any gift). Each recipient gets the panel's share (config.sharePct, 10 % by the owners' rule of 24 Nov 2026)
 // of that as diamonds, a gift like any other: diamond locks, gift_events, agency income ('lucky_gift'), PK points,
 // bond, room XP, the room's Katkı boards, Patron koltuğu and Oda roketi all count the share (the boss seat and the
-// rocket the whole cost). The rest of the price is a coin_spend for the finance panel ("Uygulama içi:"). Every gift is
-// one draw (crypto.randomInt over ODDS_TOTAL); a win pays price × multiplier to the sender in coins, on the prize
+// rocket the whole cost). The rest of the price is a coin_spend for the finance panel ("Uygulama içi:"). Each gift of the
+// send is one draw (crypto.randomInt over ODDS_TOTAL) for all its recipients together (since 21 Dec 2026; before, one
+// for each recipient): a win pays price × multiplier × recipients to the sender in coins, on the prize
 // channel ('ugurlu', wallet.mjs): spent like any coin, but what they pay for never counts for Cömertlik
 // (wealth-points.mjs PAID_CHANNELS). Cömertlik lucky_min_wealth (default Lv.2), checked on every send; no age check of its own (the app is 18+). A package takes no new sends while the
 // rewards paid today across the platform plus its top reward would pass the daily limit.
@@ -205,7 +206,7 @@ export const luckyRoutes = {
         gift = cur.config.gifts.find((g) => g.id === b.giftId);
         if (!gift || !gift.enabled) throw Object.assign(new HttpError(400, 'Bu Şanslı hediye şu an kapalı'), { extra: { code: 'lucky_closed', giftId: b.giftId } });
         checkShownLucky(gift, shown, cur.version);
-        if ((await paidToday(c)) + gift.price * maxMult(gift) > cur.config.dailyPayoutLimit) throw new HttpError(409, 'Günlük ödül limiti doldu; bu hediye yarın yeniden açılır');
+        if ((await paidToday(c)) + gift.price * to.length * maxMult(gift) > cur.config.dailyPayoutLimit) throw new HttpError(409, 'Günlük ödül limiti doldu; bu hediye yarın yeniden açılır');
 
         const cost = gift.price * count * to.length;
         const share = shareDiamonds(gift.price, cur.config) * count;
@@ -246,7 +247,12 @@ export const luckyRoutes = {
         const many = to.length > 1 ? ` → ${to.length} kişi` : '';
         if (rest > 0) await spendCoins(c, me.id, rest, `Uygulama içi: Şanslı hediye ${label}${many}`, `${lref}-p`);
 
-        const draws = Array.from({ length: count * to.length }, () => drawMult(gift.tiers, crypto.randomInt(0, ODDS_TOTAL)));
+        // One draw for each gift of the send, paid on that gift for everyone it went to (owners, 21 Dec 2026: "toplam
+        // üzerinden"): ×50 on a 10-coin gift to 2 people pays 50 × 10 × 2 = 1.000. The row keeps a multiplier for each
+        // gift to each recipient as before (draw k went to to[floor(k / count)]), each recipient's k-th gift the same
+        // draw, so every app reads the send as it always has and its total is the payout.
+        const drawn = Array.from({ length: count }, () => drawMult(gift.tiers, crypto.randomInt(0, ODDS_TOTAL)));
+        const draws = to.flatMap(() => drawn);
         const payout = draws.reduce((n, m) => n + m * gift.price, 0);
         if (payout) await creditCoins(c, me.id, [{ channel: 'ugurlu', amount: payout }], `Şanslı ödülü: ${label}${many}`, `${lref}-k`);
         const ins = await c.query(
@@ -286,7 +292,8 @@ export const luckyRoutes = {
         to,
         eventIds: events.map((x) => x.eventId),
         best,
-        bigWin: best >= announceFrom ? best * Number(row.unit_price) : 0,
+        // The best draw paid on the gift for everyone it went to (one draw for all of them).
+        bigWin: best >= announceFrom ? best * Number(row.unit_price) * to.length : 0,
       });
       // The room's Katkı boards take each recipient's share at once (as a plain gift's, gifts.mjs announceGift).
       for (const n of noted) noteRoomGift(lkRoom, { ...n, from: { id: me.id, name: me.name, avatarUrl: me.avatar_url ?? null } });

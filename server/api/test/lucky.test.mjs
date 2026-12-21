@@ -228,6 +228,38 @@ describe('Şanslı hediyeler sunucuda', () => {
     assert.equal(Number((await h.sql.query('SELECT count(*) AS n FROM gift_events WHERE sender = $1', [a.user.id])).rows[0].n), 2);
   });
 
+  // Owners, 21 Dec 2026: "toplam üzerinden". A send to several people draws once a gift, for all of them together:
+  // each recipient's k-th gift has the same multiplier, and the reward is the gift's price × multiplier × recipients.
+  test('çok kişiye atış: hediye başı tek çekiliş, çarpan toplam üzerinden', async () => {
+    const adm = await adminAccount();
+    let [st, j] = await save(adm, (c) => {
+      c.gifts[0].tiers = [
+        { mult: 0, weight: ODDS_TOTAL / 2 },
+        { mult: 2, weight: ODDS_TOTAL / 4 },
+        { mult: 5, weight: ODDS_TOTAL / 4 },
+      ];
+      c.dailyPayoutLimit = 1_000_000_000;
+      return c;
+    });
+    assert.equal(st, 200, j.error);
+    const a = await player('Toplam', 10_000);
+    const people = await Promise.all([1, 2, 3].map((i) => signUp(`Toplam ${i}`)));
+    const price = j.config.gifts[0].price;
+    [st, j] = await send(a.session, { giftId: 'lk1', to: people.map((p) => p.user.id), count: 10 });
+    assert.equal(st, 200, j.error);
+    const { draws, payout } = j.send;
+    assert.equal(draws.length, 30, 'her alıcıya her hediye için bir satır, eski uygulamalar gibi');
+    const first = draws.slice(0, 10);
+    assert.deepEqual(draws.slice(10, 20), first);
+    assert.deepEqual(draws.slice(20, 30), first);
+    assert.equal(payout, first.reduce((n, m) => n + m * price * 3, 0));
+    assert.equal(payout, draws.reduce((n, m) => n + m * price, 0), 'satırların toplamı ödül');
+    assert.equal(j.user.coins, 10_000 - price * 30 + payout);
+    // Put back for the tests after this one.
+    [st, j] = await save(adm, (c) => ((c.gifts[0].tiers = DEFAULT_CONFIG.gifts[0].tiers), c));
+    assert.equal(st, 200, j.error);
+  });
+
   // ×777 (owners, 22 Nov 2026, as the sample videos; the legal side is theirs): Şanslı only, to as many as 20 people in
   // one send; the wheel's taps stay within 16.000 draws a request; a plain gift still can't go ×777.
   test('×777: tek kişiye ve 20 kişiye; çekiliş sınırı; normal hediyede yok', async () => {
