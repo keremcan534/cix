@@ -7,6 +7,15 @@
 (Keşfet'in haftalık listesi) görünür ve mücadele açılamaz. Faz 3'ün yeni seviyeleri de açık olmalı (prestij onların
 günlük sayımlarından hesaplanır).
 
+**Rekabet kapalıyken sıralama: haftalık aile puanı (sahipler, 21 Aralık 2026).** Aileler sekmesi ve Keşfet › Haftanın
+artık haftanın jetonuna göre değil, aile puanına göre dizilir; tek büyük gönderen aileyi taşımasın diye. Her üye bu
+hafta (aileye katıldığından beri): hediye gönderdiyse ya da aile sohbetine yazdıysa **10 puan**; her **250 jeton
+hediye 1 puan, en çok 20**; her **5 geçerli mesaj 1 puan, en çok 10** (silinmemiş, Aile gelişimindeki en az harf
+kadar). Ailenin puanı üyelerinin toplamı, dakikada bir sayılır (`family_stats.points`, göç `312_family_rank_points`).
+Rakamlar Canlı ayarlar › Aile rekabeti › "Rekabet kapalıyken: haftalık aile puanı"ndan değişir. Aile özetindeki
+haftalık sıra ve Aile Asistanı'nın haftalık özeti de puana göre. Eski uygulama listeyi kendisi jetona göre dizdiği
+için yeni sürüme kadar jetonla görünür.
+
 ## Ne değişti
 
 **Haftalık prestij (100 üzerinden, dakikada bir, bütün aileler tek seferde):**

@@ -683,6 +683,7 @@ const growthEntries = () => {
  * never coins.
  */
 const COMPETE = 'Aile rekabeti';
+const RANK = 'Aile sıralaması';
 const COMPETE_AMOUNTS = {
   family_compete_on: { group: COMPETE, field: 'familyCompeteOn', label: 'Haftalık sıralama ve Aile Mücadelesi', default: 0, bounds: { min: 0, max: 1, step: 1 }, unit: '', help: '1: haftalık prestij (100 üzerinden, yedi parça) her dakika hesaplanır, Pazartesi 00:00’da hafta kapanır ve ilk üçe ödül yazılır; sıralama sekmeleri ve Aile Mücadelesi açılır. Aile gelişimi (yeni seviyeler) açık olmalı.', text: (a, b) => `Aile rekabeti ${a ? 'açık' : 'kapalı'} → ${b ? 'açık' : 'kapalı'}.` },
   family_app_active_target: { group: COMPETE, field: 'familyAppActiveTarget', label: 'Prestij hedefi: aktif üye', default: 20, bounds: { min: 1, max: 1_000, step: 1 }, unit: ' üye', help: 'Haftada bu kadar farklı üyesi aktif olan aile "aktif üye" parçasının (20 puan) tamamını alır.', text: (a, b) => `Aktif üye hedefi ${a} → ${b}.` },
@@ -702,6 +703,13 @@ const COMPETE_AMOUNTS = {
   family_challenge_win_prestige: { group: COMPETE, field: 'familyChallengeWinPrestige', label: 'Mücadele: kazanana prestij', default: 100, bounds: { min: 0, max: 10_000, step: 10 }, unit: '', help: 'Kazanan ailenin kalıcı prestijine eklenen puan ve "Mücadele galibi" rozeti.', text: (a, b) => `Mücadele kazananına ${a} → ${b} prestij.` },
   family_challenge_gift_pct: { group: COMPETE, field: 'familyChallengeGiftPct', label: 'Mücadele: hediyenin en çok payı', default: 10, bounds: { min: 0, max: 10, step: 1 }, unit: '%', help: 'Mücadele puanının en çok bu kadarı hediyeden gelebilir (şartname: en çok %10).', text: (a, b) => `Hediye payı %${a} → %${b}.` },
   family_challenge_dispute_hours: { group: COMPETE, field: 'familyChallengeDisputeHours', label: 'Mücadele: itiraz süresi', default: 24, bounds: { min: 1, max: 168, step: 1 }, unit: ' saat', help: 'Mücadele bittikten sonra iki aile bu kadar saat içinde itiraz yazabilir; yönetim panelden karar verir.', text: (a, b) => `İtiraz süresi ${a} → ${b} saat.` },
+  // Aile sıralaması (owners, 21 Dec 2026): with Aile rekabeti off the Aileler list goes by the week's points, not by
+  // coins, so one big sender can't carry a family (family-admin.mjs counts them each minute; family-rules.mjs rankPoints).
+  family_rank_active_pts: { group: RANK, field: 'familyRankActivePts', label: 'Aktif üye puanı', default: 10, bounds: { min: 0, max: 1_000, step: 1 }, unit: ' puan', help: 'Hafta içinde hediye gönderen ya da aile sohbetine yazan her üye aileye bir kez bu kadar puan getirir.', text: (a, b) => `Aktif üye puanı ${a} → ${b}.` },
+  family_rank_gift_coins: { group: RANK, field: 'familyRankGiftCoins', label: 'Hediye: 1 puan için jeton', default: 250, bounds: { min: 1, max: 1_000_000, step: 1 }, unit: ' jeton', help: 'Üyenin bu hafta gönderdiği hediyelerin jetonu bu sayıya bölünür (aşağı yuvarlanır): hediye puanı.', text: (a, b) => `1 hediye puanı ${a} → ${b} jeton.` },
+  family_rank_gift_cap: { group: RANK, field: 'familyRankGiftCap', label: 'Hediye: üye başına haftada en çok', default: 20, bounds: { min: 0, max: 100_000, step: 1 }, unit: ' puan', help: 'Bir üyenin hediyeyle aileye bir haftada getirebileceği en çok puan. 0: hediye puan vermez.', text: (a, b) => `Hediye puanı sınırı ${a} → ${b}.` },
+  family_rank_chat_per: { group: RANK, field: 'familyRankChatPer', label: 'Sohbet: 1 puan için mesaj', default: 5, bounds: { min: 1, max: 1_000, step: 1 }, unit: ' mesaj', help: 'Üyenin bu hafta aile sohbetine yazdığı geçerli mesajlar (silinmemiş, Aile gelişimindeki en az harf kadar) bu sayıya bölünür: sohbet puanı.', text: (a, b) => `1 sohbet puanı ${a} → ${b} mesaj.` },
+  family_rank_chat_cap: { group: RANK, field: 'familyRankChatCap', label: 'Sohbet: üye başına haftada en çok', default: 10, bounds: { min: 0, max: 100_000, step: 1 }, unit: ' puan', help: 'Bir üyenin sohbetle aileye bir haftada getirebileceği en çok puan. 0: sohbet puan vermez.', text: (a, b) => `Sohbet puanı sınırı ${a} → ${b}.` },
 };
 
 /**
@@ -822,6 +830,14 @@ export function familyRulesOf(s) {
       targets: { active: v('familyAppActiveTarget', 20), tasks: v('familyAppTaskTarget', 5), social: v('familyAppSocialTarget', 300), room: v('familyAppRoomTarget', 3_000), gifts: v('familyAppGiftTarget', 500_000), minMembers: v('familyAppMinMembers', 5) },
       week: [1, 2, 3].map((n, i) => ({ place: n, axp: v(`familyWeekAxp_${n}`, [3_000, 2_000, 1_000][i]), prestige: v(`familyWeekPrestige_${n}`, [300, 200, 100][i]) })),
       challenge: { winAxp: v('familyChallengeWinAxp', 2_000), playAxp: v('familyChallengePlayAxp', 300), winPrestige: v('familyChallengeWinPrestige', 100), giftPct: v('familyChallengeGiftPct', 10), disputeHours: v('familyChallengeDisputeHours', 24) },
+    },
+    // Aile sıralaması (rekabet kapalıyken): the week's points of each member.
+    rank: {
+      active: v('familyRankActivePts', 10),
+      giftCoins: Math.max(1, v('familyRankGiftCoins', 250)),
+      giftCap: v('familyRankGiftCap', 20),
+      chatPer: Math.max(1, v('familyRankChatPer', 5)),
+      chatCap: v('familyRankChatCap', 10),
     },
   };
 }

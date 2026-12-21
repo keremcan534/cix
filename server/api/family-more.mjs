@@ -117,12 +117,18 @@ async function overviewOf(uid) {
   // With Aile Hazinesi on (Faz 5, owners' decision #2) the reward-coin chests are closed: none is offered.
   const chests = ecoOn() ? [] : rules.chests.map((c) => ({ id: c.id, need: c.need, coins: c.coins, reached: family.weekly >= c.need, claimed: claimed.has(c.id) }));
 
-  // The week's rank among open families, by their week (the same as GET /api/families): the others' as last counted
-  // (family_stats, every minute), mine now.
+  // The week's rank among open families, by the week's points (the same as GET /api/families, owners 21 Dec 2026),
+  // as last counted (family_stats, every minute).
   const rank =
     1 +
     Number(
-      (await db.query('SELECT count(*) AS n FROM family_stats st JOIN families f ON f.id = st.family_id AND f.closed_at IS NULL WHERE st.family_id <> $1 AND st.weekly > $2', [id, family.weekly])).rows[0].n,
+      (
+        await db.query(
+          `SELECT count(*) AS n FROM family_stats st JOIN families f ON f.id = st.family_id AND f.closed_at IS NULL
+            WHERE st.family_id <> $1 AND st.points > COALESCE((SELECT points FROM family_stats WHERE family_id = $1), 0)`,
+          [id],
+        )
+      ).rows[0].n,
     );
 
   const ids = members.map((m) => m.id);

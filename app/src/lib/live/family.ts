@@ -53,6 +53,8 @@ export type LiveFamily = {
   members: number;
   power: number;
   weekly: number;
+  /** The week's points (Aile sıralaması, owners 21 Dec 2026): in the lists only; missing from an older server. */
+  points?: number;
   level: number;
   capacity: number;
   createdAt: string;
