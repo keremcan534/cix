@@ -241,6 +241,12 @@ değiştirmez ve ardışık dönem sayısına girmez.
 ## Ödeme
 
 Ödenebilir tutar: kapanmış dönemlerin ödenmemiş komisyonları, eksi olarak da cezalar (hemen sayılır, aşağıda **Ajans cezaları**). Dönem kapanışı `period_close_days` sonra veya merkezce.
+**Bakiyeler (21 Aralık 2026)**: panelde Ajans merkezi › Bakiyeler, `GET /api/admin/agency/balances` (izin
+`agencies.view`, salt okunur): her ajansın çekilebilir, hesaplanan, ödemedeki ve ödenen tutarı; son dönemler, ne zaman
+kapandıkları (elle mi kendiliğinden mi) ya da ne zaman kapanacakları; kapanan haftanın denetimi: bonus ve seviye koşusu
+bitti mi, kuralın ödediği halde bonusu yazılmayan, cüzdana ya da bildirime düşmeyen bonus, iki kez yazılan ve ajans
+defterine düşmeyen komisyon.
+
 Talep: `payouts/request` (asgari `payout_policy.min_diamonds`, para birimi USD/TRY). **İki kişi kuralı**
 (`two_person`): onaylayan ve ödendi işaretleyen farklı merkez yetkilileri olmalı. Her adım `agency_payout_history`'de.
 
