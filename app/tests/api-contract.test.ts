@@ -157,3 +157,21 @@ describe('Apple ile giriş', () => {
     assert.equal('name' in (seen.filter((s) => s.path === '/api/auth/apple')[1]?.body ?? {}), false);
   });
 });
+
+describe('Emülatör engeli: Play Integrity alanı', () => {
+  test('sunucu istediğinde jeton girişle gider; istemediğinde alan hiç gitmez', async () => {
+    const api = await startApp();
+    route = (s) => (s.path === '/api/auth/google' ? { body: { session: 'S-g', user: USER, isNew: false } } : { body: {} });
+    const g = globalThis as { __integrity?: unknown };
+    try {
+      g.__integrity = { token: 'x'.repeat(40), step: 3 };
+      await api.googleSignIn('id-token', 'Pixel');
+      assert.deepEqual(seen.filter((s) => s.path === '/api/auth/google').at(-1)?.body?.integrity, { token: 'x'.repeat(40), step: 3 });
+      g.__integrity = undefined;
+      await api.googleSignIn('id-token', 'Pixel');
+      assert.equal('integrity' in (seen.filter((s) => s.path === '/api/auth/google').at(-1)?.body ?? {}), false);
+    } finally {
+      g.__integrity = undefined;
+    }
+  });
+});

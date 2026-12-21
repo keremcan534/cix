@@ -45,6 +45,9 @@ describe('defaults are today', () => {
     assert.deepEqual(defaultsOf({}), {
       features_off: [],
       test_ids: '',
+      emulator_allow_ids: '',
+      emulator_block_on: 1,
+      integrity_on: 0,
       kasa_bank_ids: '10100002',
       room_rules_notice: 'Müstehcen, şiddet içeren ve yasa dışı içerik yasak. Görürsen kişinin kartından şikâyet et.',
       ad_terms: AD_TERMS,
@@ -511,6 +514,7 @@ describe('defaults are today', () => {
       'features_off',
       'test_ids',
       'kasa_bank_ids',
+      'emulator_allow_ids',
       'room_rules_notice',
       'ad_terms',
       'notice',
@@ -951,6 +955,8 @@ describe('defaults are today', () => {
       'family_guard_ring_coins',
       'family_guard_reward_families',
       'family_guard_alert',
+      'emulator_block_on',
+      'integrity_on',
       'admin_site',
     ]);
     for (const k of ['need_level', 'need_points', 'min_age', 'lucky_min_age', 'coin_diamond_ratio', 'lock_hours', 'test_daily', 'allow_test_topup', 'gift_prices', 'pack_prices', 'pack_coins', 'product_ids', 'sms_provider', '__proto__', 'constructor', 'toString']) {

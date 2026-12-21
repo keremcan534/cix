@@ -53,6 +53,7 @@ export const NOT_EXPORTED = {
   ad_alerts: 'staff warnings: a reported chat line found to be another app’s ad (ad-reports.mjs)',
   device_bans: 'device recognition for bans',
   evasion_alerts: 'staff warnings: an account signed in on the phone of a sanctioned one (ceza kaçağı şüphesi)',
+  device_env_refusals: 'staff record of sign-ins refused on an emulator or by Play Integrity (device-env.mjs), not something the person made',
   device_signup_refusals: 'staff record of new accounts refused on a phone that already had one (support finds the person by the time)',
   sanction_policies: 'platform rules, set by staff',
   staff_roles: 'platform roles, set by staff',

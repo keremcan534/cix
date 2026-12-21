@@ -105,7 +105,8 @@ kalan süreyle gösterir. İtiraz ve kaldırma her yaptırımdaki gibidir.
 Uygulama girişte üç işaret gönderir: kurulum kimliği, Android kimliği (Android), anahtar zinciri kimliği
 (iOS/Android güvenli depo). Sunucu bunları **ham olarak saklamaz**, yalnızca SHA-256 özetlerini tutar
 (`device_registry`). Web sürümünde yalnızca kurulum kimliği vardır, bu yüzden web'de cihaz banı tarayıcı verisini
-silerek aşılabilir. Play Integrity / App Attest henüz bağlı değildir.
+silerek aşılabilir. Emülatörden giriş engeli ve Play Integrity (Android, açıkken; `device_verification_status`
+doğrulandı/başarısız olur): docs/EMULATOR.md. App Attest (iPhone) bağlı değildir.
 
 Cihazın modeli de gelir: Android'de marka ve model ("samsung SM-A515F"), iPhone'da `expo-device` ile "Apple iPhone 15
 Pro" (adı bilinmeyen yeni modelde "Apple iPhone16,1"). Bu sürümden önceki iPhone uygulamaları modeli göndermez; panelde

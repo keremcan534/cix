@@ -13,6 +13,9 @@
 //   POST /api/auth/logout        { all? }                                      → { loggedOut }
 //   GET  /api/sessions                                                         → { sessions }
 //   POST /api/sessions/revoke    { id }                                        → { revoked }
+// Emülatör engeli (device-env.mjs): after the ban check, a sign-in from a device that reports itself as an emulator
+// (deviceInfo.emu), or that Play Integrity says is not genuine (integrity, while switched on), gets 403 { code:
+// 'emulator_blocked' | 'device_unverified' } before any account is made; staff and allowed IDs pass.
 // Tek cihaz: every sign-in ends the account's other app sessions (single-device.mjs); the old phone's next call gets
 // 401 { code: 'signed_in_elsewhere' } and its open live line hears 'signed_out' at once.
 // Adding an address or a phone number to the signed-in account (never merges two accounts):
@@ -91,6 +94,7 @@ import { live } from './live-settings.mjs';
 import { assertDeliverable, assertMailOn, isGmail, mailboxOf, normalizeEmail, sendMail, sendNotice } from './mail.mjs';
 import { welcomeNewAccount } from './referrals.mjs';
 import { endOtherSessions } from './single-device.mjs';
+import { envGate } from './device-env.mjs';
 import { audit, deviceSignals, linkDevice, registerDevice } from './sanctions.mjs';
 import { SMS_PROVIDERS, checkByProvider, codeByProvider, sendCode, smsProvider } from './sms.mjs';
 
@@ -846,6 +850,7 @@ export const authRoutes = {
     const find = async () => (await db.query('SELECT * FROM users WHERE device_key_hash = $1 AND deleted_at IS NULL', [hash])).rows[0] ?? null;
     const dev = await deviceOf(b);
     await deviceGate(dev, b, find);
+    await envGate(dev, b, find, 'dev');
     let u = await find();
     if (!u) {
       if (!n.name && !n.refused) throw new HttpError(400, 'Ad gerekli');
@@ -876,11 +881,13 @@ export const authRoutes = {
     if (!phone || !code) throw new HttpError(400, 'Telefon numarası ve 6 haneli kod gerekli');
     if (!(await checkCode('sms', phone, code, b.challenge, clientIp(req)))) throw new HttpError(400, 'Kod yanlış');
     const dev = await deviceOf(b);
-    await deviceGate(dev, b, async () => {
+    const find = async () => {
       const found = (await db.query('SELECT * FROM users WHERE phone = $1 AND deleted_at IS NULL', [phone])).rows[0];
       if (found || !validKey(b.deviceKey)) return found ?? null;
       return (await db.query('SELECT * FROM users WHERE device_key_hash = $1 AND phone IS NULL AND deleted_at IS NULL', [sha(`device:${b.deviceKey}`)])).rows[0] ?? null;
-    });
+    };
+    await deviceGate(dev, b, find);
+    await envGate(dev, b, find, 'phone');
     const { u, isNew } = await accountFor(phone, b.name, dev, b.deviceKey);
     return signedIn(u, dev, b, { isNew });
   },
@@ -902,11 +909,9 @@ export const authRoutes = {
     assertMailOn();
     if (!(await checkCode('email', email, code, b.challenge, clientIp(req)))) throw new HttpError(400, 'Kod yanlış');
     const dev = await deviceOf(b);
-    await deviceGate(
-      dev,
-      b,
-      async () => (await db.query(BY_IDENTITY, ['email', email])).rows[0] ?? (await googleAccountWith(db, email)) ?? (await deviceAccountWithout(db, b.deviceKey, 'email')),
-    );
+    const find = async () => (await db.query(BY_IDENTITY, ['email', email])).rows[0] ?? (await googleAccountWith(db, email)) ?? (await deviceAccountWithout(db, b.deviceKey, 'email'));
+    await deviceGate(dev, b, find);
+    await envGate(dev, b, find, 'email');
     const { u, isNew } = await accountForEmail(email, dev, b.deviceKey);
     return signedIn(u, dev, b, { isNew });
   },
@@ -917,7 +922,9 @@ export const authRoutes = {
     const b = await readJson(req);
     const g = await verifyGoogleIdToken(b.idToken);
     const dev = await deviceOf(b);
-    await deviceGate(dev, b, async () => (await db.query(BY_IDENTITY, ['google', g.sub])).rows[0] ?? (await emailAccountFor(db, g)));
+    const find = async () => (await db.query(BY_IDENTITY, ['google', g.sub])).rows[0] ?? (await emailAccountFor(db, g));
+    await deviceGate(dev, b, find);
+    await envGate(dev, b, find, 'google');
     const { u, isNew } = await accountForGoogle(g, dev, b.deviceKey);
     return signedIn(u, dev, b, { isNew });
   },
@@ -928,7 +935,9 @@ export const authRoutes = {
     const b = await readJson(req);
     const a = await verifyAppleIdToken(b.idToken, b.nonce);
     const dev = await deviceOf(b);
-    await deviceGate(dev, b, async () => (await db.query(BY_IDENTITY, ['apple', a.sub])).rows[0] ?? null);
+    const find = async () => (await db.query(BY_IDENTITY, ['apple', a.sub])).rows[0] ?? null;
+    await deviceGate(dev, b, find);
+    await envGate(dev, b, find, 'apple');
     const { u, isNew } = await accountForApple(a, b.name, dev, b.deviceKey);
     return signedIn(u, dev, b, { isNew });
   },

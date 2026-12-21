@@ -14,6 +14,8 @@ const STUBS = {
     };`,
   'expo-crypto': `export const getRandomBytes = (n) => Uint8Array.from({ length: n }, (_, i) => (i * 37 + 11) & 255);`,
   '@/lib/device-info': `export const deviceInfo = async () => ({ platform: 'test' });`,
+  // Emülatör engeli: no native module under Node; the tests that need a token set globalThis.__integrity.
+  '@/lib/device-check': `export const integrityFor = async () => globalThis.__integrity; export const emulatorSigns = () => [];`,
 };
 
 export async function resolve(specifier, context, next) {

@@ -33,6 +33,9 @@ export type RemoteConfig = {
   /** Oyunlar (Canlı ayarlar › Odalar ve oyunlar › Oyunlar, games_on): only a real `true` shows the games (Profil ›
    *  Oyun merkezi, the room menu's Oyunlar); off, or an older server, nothing of them (lib/live/api-games). */
   games: boolean;
+  /** Emülatör engeli › Play Integrity (Canlı ayarlar › Cihaz güvenliği, integrity_on): only a real `true` makes an
+   *  Android sign-in ask Play for a token (lib/device-check); off, or an older server, no token is asked for. */
+  integrity: boolean;
   featuresOff: Feature[];
   /** The server's live settings version (Canlı ayarlar); 0 from an older server. When it changes, the live
    *  catalog is read again (lib/remote-control, lib/live/catalog-live). */
@@ -44,7 +47,7 @@ export type RemoteConfig = {
 
 const VERIFY_OFF: VerifyFlags = { sms: false, whatsapp: false };
 /** Nothing set: what the app uses before the first answer, and without a server. */
-export const EMPTY_CONFIG: RemoteConfig = { minVersion: null, updateUrl: null, updateUrlIos: null, notice: null, roomRules: null, adminSite: null, videoSeats: true, luckyGifts: false, games: false, featuresOff: [], v: 0, signIn: null, verify: VERIFY_OFF };
+export const EMPTY_CONFIG: RemoteConfig = { minVersion: null, updateUrl: null, updateUrlIos: null, notice: null, roomRules: null, adminSite: null, videoSeats: true, luckyGifts: false, games: false, integrity: false, featuresOff: [], v: 0, signIn: null, verify: VERIFY_OFF };
 
 const isFeature = (v: unknown): v is Feature => typeof v === 'string' && (FEATURES as readonly string[]).includes(v);
 const record = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
@@ -79,6 +82,7 @@ export function parseConfig(raw: unknown): RemoteConfig {
     videoSeats: r.videoSeats !== false,
     luckyGifts: r.luckyGifts === true,
     games: r.games === true,
+    integrity: r.integrity === true,
     featuresOff: Array.isArray(r.featuresOff) ? [...new Set(r.featuresOff.filter(isFeature))] : [],
     v: typeof r.v === 'number' && Number.isSafeInteger(r.v) && r.v >= 0 ? r.v : 0,
     signIn: parseSignIn(r.signIn),
