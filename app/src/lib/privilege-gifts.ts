@@ -44,11 +44,10 @@ export const privilegeOpen = (g: Gift, hold: PrivilegeHold) => privilegesOf(g, h
 /** Whether I hold any privilege now: a VIP level, a Rütbe or the Abonelik. */
 export const hasPrivilege = (h: PrivilegeHold) => h.sub === true || PRIVILEGE_SOURCES.some((s) => s.have(h) > 0);
 /**
- * The gifts offered to me (owners, 19 Dec 2026: only those with a VIP level, a Rütbe or another privilege see these):
- * without any privilege none of them, so the room's Ayrıcalık shelf isn't there either. Only what I may pick; a gift
- * someone else sends is still drawn (catalog-live giftById).
+ * The gifts shown to me (owners, 21 Dec 2026: everyone sees the Ayrıcalık gifts; one whose privilege I don't hold is
+ * drawn faded with its badge and can't be sent, gift-sheet isLocked). Before, only those with a privilege saw them.
  */
-export const offeredGifts = (gifts: Gift[], hold: PrivilegeHold) => (hasPrivilege(hold) ? gifts : gifts.filter((g) => !isPrivilegeGift(g)));
+export const offeredGifts = (gifts: Gift[], _hold: PrivilegeHold) => gifts;
 /** The same for the small panels (profile, chat, call, Anlar, family), which draw a VIP lock but no Rütbe's: a Rütbe gift only once mine. */
 export const offeredInSmall = (gifts: Gift[], hold: PrivilegeHold) => offeredGifts(gifts, hold).filter((g) => (g.minRank ?? 0) <= hold.nobleTier);
 
