@@ -23,6 +23,7 @@ import crypto from 'node:crypto';
 
 import { HttpError, db, env } from './core.mjs';
 import { testIdsOf } from './live-registry.mjs';
+import { integrityOn } from './features.mjs';
 import { live } from './live-settings.mjs';
 // sanctions.mjs imports this module too (the app's start); audit is only called at run time.
 import { audit } from './sanctions.mjs';
@@ -66,9 +67,6 @@ const SKEW_MS = 2 * 60_000;
  * its Google Cloud project is the one linked in Play Console › Play Integrity API (docs/EMULATOR.md).
  */
 const accountJson = () => env.GOOGLE_SERVICE_ACCOUNT || '';
-
-/** Play Integrity is asked for: switched on and the server has a service account to decode with. */
-export const integrityOn = (s = live()) => Number(s.integrityOn) === 1 && !!accountJson();
 
 /** The nonce the app asked Play with (app lib/device-check-core nonceSource), base64url without padding. */
 export const nonceOf = (installId, step) => crypto.createHash('sha256').update(`similarclub-signin:${installId}:${step}`).digest('base64url');

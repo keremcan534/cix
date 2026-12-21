@@ -102,7 +102,7 @@ describe('nothing saved', () => {
     assert.deepEqual(
       j.settings.map((x) => x.key),
       [
-        ...['features_off', 'test_ids', 'kasa_bank_ids', 'room_rules_notice', 'ad_terms', 'notice', 'campaign', 'gifts_hidden', 'shop_hidden', 'packs_hidden', 'pack_setup', 'exchange_usd_try', 'coin_value_tl', 'jeton_wholesale_tl', 'host_weekly_bonus', 'diamonds_per_usd', 'payout_usd_try', 'withdraw_max_diamonds', 'withdraw_weekly_diamonds'],
+        ...['features_off', 'test_ids', 'kasa_bank_ids', 'emulator_allow_ids', 'room_rules_notice', 'ad_terms', 'notice', 'campaign', 'gifts_hidden', 'shop_hidden', 'packs_hidden', 'pack_setup', 'exchange_usd_try', 'coin_value_tl', 'jeton_wholesale_tl', 'host_weekly_bonus', 'diamonds_per_usd', 'payout_usd_try', 'withdraw_max_diamonds', 'withdraw_weekly_diamonds'],
         ...['withdraw_daily_diamonds', 'sell_min_usd', 'payout_daily_usd', 'payout_review_usd', 'payout_review_spike_x', 'payout_review_new_days', 'payout_review_ring_pct', 'diamond_spike_hour', 'jeton_fire_pct', 'finance_two_person'],
         ...['otp_global_per_hour', 'min_version'],
         ...['dm_price', 'dm_photo_price', 'dm_voice_on', 'dm_voice_scan_on', 'dm_voice_seconds', 'call_voice_price', 'call_video_price', 'call_free', 'call_free_seconds', 'call_plain_voice_price', 'call_plain_video_price', 'match_voice_price', 'match_video_price', 'call_charge_after_seconds', 'call_earn_after_seconds', 'match_free', 'match_free_seconds', 'greet_daily_women', 'featured_msg_points', 'featured_voice_points', 'featured_video_points', 'featured_gift_coins', 'heart_voice_level', 'heart_video_level'],
@@ -145,6 +145,7 @@ describe('nothing saved', () => {
         ...['family_compete_on', 'family_app_active_target', 'family_app_task_target', 'family_app_social_target', 'family_app_room_target', 'family_app_gift_target', 'family_app_min_members', 'family_week_axp_1', 'family_week_prestige_1', 'family_week_axp_2', 'family_week_prestige_2', 'family_week_axp_3', 'family_week_prestige_3', 'family_challenge_win_axp', 'family_challenge_play_axp', 'family_challenge_win_prestige', 'family_challenge_gift_pct', 'family_challenge_dispute_hours'],
         ...['family_eco_on', 'family_chest_abp_1', 'family_chest_abp_2', 'family_chest_abp_3', 'family_chest_abp_4', 'family_monument_goals', 'family_monument_axp', 'family_monument_abp'],
         ...['family_guard_on', 'family_guard_every_min', 'family_guard_device_accounts', 'family_guard_hops', 'family_guard_ring_coins', 'family_guard_reward_families', 'family_guard_alert'],
+        ...['emulator_block_on', 'integrity_on'],
         'admin_site',
       ],
     );

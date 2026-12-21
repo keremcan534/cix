@@ -22,7 +22,6 @@ import { catalogV } from './catalog-version.mjs';
 import { FEATURES, OFF_MESSAGE, configOf, listOf } from './live-registry.mjs';
 import { live } from './live-settings.mjs';
 import { mailProvidersOf } from './mail.mjs';
-import { integrityOn } from './device-env.mjs';
 
 export { FEATURES, OFF_MESSAGE, configOf };
 
@@ -101,6 +100,12 @@ export function signInOf(e = env, cap = smsPerHourOf(e)) {
   if (String(env.APP_MIN_VERSION ?? '').trim() && !CONFIG.minVersion) console.warn('APP_MIN_VERSION ignored: use digits like 1.0.3');
   if (ENV_OFF.size) console.log(`features off: ${[...ENV_OFF].join(', ')}`);
 }
+
+/**
+ * Emülatör engeli › Play Integrity is asked for (device-env.mjs): Canlı ayarlar integrity_on and a service account to
+ * decode the tokens with (the Play purchases one). Here, not in device-env.mjs, so this light module stays light.
+ */
+export const integrityOn = (s = live(), e = env) => Number(s.integrityOn) === 1 && !!e.GOOGLE_SERVICE_ACCOUNT;
 
 const off = (name) => ENV_OFF.has(name) || live().featuresOff.has(name);
 
