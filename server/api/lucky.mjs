@@ -11,6 +11,7 @@
 //                                                               art, artLimits, convert, svga, storage }          (admins)
 //   POST /api/admin/lucky/config { config, version }         → { config, version, updatedAt }                       (admins)
 //   POST /api/admin/lucky/art, /art/remove, /fetch           → a package's icon and video (lucky-art.mjs)          (admins)
+//   GET  /api/admin/lucky/summary, /sends, /person           → the report (lucky-report.mjs)                       (admins)
 //
 // A send is `count` gifts of one package to each recipient. The sender pays price × count for each (paid coins
 // only, as any gift). Each recipient gets the panel's share (config.sharePct, 10 % by the owners' rule of 24 Nov 2026)
@@ -44,6 +45,7 @@ import { assertOn } from './features.mjs';
 import { ROOM, announceGift, liveKitRoom, roomBanned } from './gifts.mjs';
 import { DEFAULT_CONFIG, MIN_AGE, ODDS_TOTAL, SHARE_PCT, checkConfig, checkShownLucky, drawMult, maxMult, shareDiamonds, shareOf, shownOf, sinceOf, withSince } from './lucky-rules.mjs';
 import { luckyArtAdmin, luckyArtOf, luckyArtRoutes, refreshLuckyArt } from './lucky-art.mjs';
+import { luckyReportRoutes } from './lucky-report.mjs';
 import { announceRoom } from './live.mjs';
 import { live } from './live-settings.mjs';
 import { charmLevel, wealthLevel } from './levels.mjs';
@@ -367,4 +369,6 @@ export const luckyRoutes = {
   },
 
   ...luckyArtRoutes,
+  // The report (lucky-report.mjs): summary, the sends, one person's days.
+  ...luckyReportRoutes,
 };
