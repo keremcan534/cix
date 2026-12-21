@@ -93,6 +93,15 @@
       ],
       "./plugins/with-android-release-build",
       "./plugins/with-app-self-update",
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Profil fotoğrafı seçmek için galerine erişmemiz gerekiyor.",
+          "savePhotosPermission": false,
+          "isAccessMediaLocationEnabled": false,
+          "granularPermissions": ["audio"]
+        }
+      ],
       "./plugins/with-no-media-read",
       "./plugins/with-animated-webp",
       "./plugins/with-large-heap",

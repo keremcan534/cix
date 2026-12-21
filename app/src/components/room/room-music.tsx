@@ -14,6 +14,7 @@ import { ActivityIndicator, AppState, Modal, Pressable, ScrollView, StyleSheet, 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { KeyboardAvoid } from '@/components/keyboard-avoid';
+import { DeviceSongs } from '@/components/room/device-songs';
 import { useSheetBottom } from '@/components/room/parts';
 import { Text, TextInput } from '@/components/text';
 import { sheetClosed } from '@/lib/closed-sheet';
@@ -38,6 +39,7 @@ import {
   roomLevelOf,
   roomMusicAction,
   roomMusicGet,
+  trackName,
   uploadTrack,
   NO_MUSIC,
   type LibraryTrack,
@@ -46,7 +48,9 @@ import {
   type QueueTrack,
   type RoomMusic,
 } from '@/lib/live/music';
+import { deviceSongsSupported, songAccess, songFileUris } from '@/lib/device-songs';
 import { localCopy } from '@/lib/file-upload';
+import { importReport, planImport, runImport, type DeviceSong } from '@/lib/live/music-import';
 import { useRoomSheetSpace, useSheetMax } from '@/lib/sheet-space';
 import { useApp } from '@/store';
 import { SCRIM, makeStyles, radius, space, useTheme } from '@/theme';
@@ -778,6 +782,45 @@ function VolumeSlider({ value, onChange, label = 'Bu telefonda müziğin sesi' }
   );
 }
 
+/**
+ * One file into my library: checked (type, size), copied off the main thread when it is a content:// one, its length
+ * read (the phone's library gives it for a listed song; else a player reads it), then uploaded (lib/live/music
+ * uploadTrack). Throws with the sentence to show.
+ */
+async function importFile(f: { uri: string; name: string; size?: number | null; mimeType?: string | null }, known?: number | null) {
+  let copy: Awaited<ReturnType<typeof localCopy>> | null = null;
+  try {
+    const picked = { uri: f.uri, name: f.name, size: f.size, mimeType: f.mimeType };
+    checkTrackFile(picked);
+    try {
+      copy = await localCopy(f.uri, f.name);
+    } catch {
+      // Marked so a listed song can be tried again from its file's path (importSong).
+      throw Object.assign(new Error('Dosya okunamadı. Başka bir dosya seç.'), { unreadable: true });
+    }
+    const seconds = known && known > 0 ? known : await probeSeconds(copy.uri);
+    if (seconds === null) throw new Error('Parçanın süresi okunamadı.');
+    return await uploadTrack({ ...picked, uri: copy.uri }, seconds);
+  } finally {
+    await copy?.release();
+  }
+}
+
+/** A song of the phone's list into my library: from its content:// address, its file's path if that can't be read. */
+async function importSong(song: DeviceSong) {
+  const [first, ...rest] = songFileUris(song);
+  try {
+    return await importFile({ uri: first, name: song.filename }, song.seconds);
+  } catch (e) {
+    if (!rest.length || !(e as { unreadable?: boolean }).unreadable) throw e;
+    return importFile({ uri: rest[0], name: song.filename }, song.seconds);
+  }
+}
+
+// The phone's own "Müzik ve ses" question shows once per app run when Kütüphanem opens in a room (owners, 21 Dec 2026:
+// ask with the phone's window, from the room), so "Telefondan ekle" opens the song list straight away.
+let askedSongs = false;
+
 /** Kütüphanem: my tracks, picked (several at once) and put on the room's list; more from the phone; deleted. */
 function Library({ list, onBack, onAdd }: { list: QueueTrack[]; onBack: () => void; onAdd: (ids: string[]) => Promise<void> }) {
   const s = useStyles();
@@ -787,6 +830,16 @@ function Library({ list, onBack, onAdd }: { list: QueueTrack[]; onBack: () => vo
   const [picked, setPicked] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [upload, setUpload] = useState<{ done: number; total: number } | null>(null);
+  // Android: the phone's song list over this view ("Telefondan ekle").
+  const [device, setDevice] = useState(false);
+
+  useEffect(() => {
+    if (!deviceSongsSupported || askedSongs) return;
+    askedSongs = true;
+    void songAccess(false)
+      .then((a) => (!a.granted && a.canAskAgain ? songAccess(true) : a))
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     let on = true;
@@ -856,38 +909,59 @@ function Library({ list, onBack, onAdd }: { list: QueueTrack[]; onBack: () => vo
       return showAlert('Dosya seçilemedi', message(e));
     }
     if (res.canceled || !res.assets?.length) return;
-    const files = res.assets.slice(0, left);
-    const failed: string[] = [];
-    setUpload({ done: 0, total: files.length });
-    for (const [i, f] of files.entries()) {
-      let copy: Awaited<ReturnType<typeof localCopy>> | null = null;
-      try {
-        const picked = { uri: f.uri, name: f.name, size: f.size, mimeType: f.mimeType };
-        checkTrackFile(picked);
-        try {
-          copy = await localCopy(f.uri, f.name);
-        } catch {
-          throw new Error('Dosya okunamadı. Başka bir dosya seç.');
-        }
-        const seconds = await probeSeconds(copy.uri);
-        if (seconds === null) throw new Error('Parçanın süresi okunamadı.');
-        const added = await uploadTrack({ ...picked, uri: copy.uri }, seconds);
-        setLib((l) => [added, ...(l ?? [])]);
-      } catch (e) {
-        failed.push(`${f.name}: ${message(e)}`);
-      } finally {
-        await copy?.release();
-      }
-      setUpload({ done: i + 1, total: files.length });
-    }
-    setUpload(null);
-    const skipped = res.assets.length - files.length;
-    if (failed.length || skipped)
-      showAlert(
-        failed.length ? 'Bazı parçalar eklenmedi' : 'Kütüphane doldu',
-        [...failed.slice(0, 4), failed.length > 4 && `+${failed.length - 4} parça daha`, skipped > 0 && `${skipped} parça yer kalmadığı için eklenmedi.`].filter(Boolean).join('\n'),
+    // Files already in the library (by name), picked twice or over the library's room are left out and said so.
+    const plan = planImport(
+      res.assets.map((f) => ({ ...trackName(f.name), filename: f.name, file: f })),
+      tracks,
+      left,
+    );
+    const failed = [...plan.skipped];
+    if (plan.queue.length) {
+      setUpload({ done: 0, total: plan.queue.length });
+      const r = await runImport(
+        plan.queue,
+        async ({ file: f }) => {
+          const added = await importFile(f);
+          setLib((l) => [added, ...(l ?? [])]);
+          return added;
+        },
+        (x) => x.filename,
+        (done, total) => setUpload({ done, total }),
       );
+      setUpload(null);
+      failed.unshift(...r.failed);
+    }
+    if (failed.length) showAlert('Bazı parçalar eklenmedi', importReport(failed));
   };
+
+  // "Telefondan ekle": the phone's song list on Android; the file picker on iPhone (its music library gives no files).
+  const fromPhone = () => {
+    if (upload) return;
+    if (LIBRARY_MAX - tracks.length <= 0) return showAlert('Kütüphane dolu', `En fazla ${LIBRARY_MAX} parça olabilir; önce birini sil.`);
+    if (deviceSongsSupported) setDevice(true);
+    else void addFromPhone();
+  };
+
+  if (device)
+    return (
+      <DeviceSongs
+        lib={tracks}
+        left={LIBRARY_MAX - tracks.length}
+        importOne={importSong}
+        onBack={(added) => {
+          setDevice(false);
+          if (!added.length) return;
+          const ids = new Set(tracks.map((x) => x.id));
+          setLib((l) => [...added.filter((x) => !ids.has(x.id)), ...(l ?? [])]);
+          // Ticked, ready for "Çalma listesine ekle".
+          setPicked((p) => [...p, ...added.map((x) => x.id).filter((id) => !p.includes(id))]);
+        }}
+        onFiles={() => {
+          setDevice(false);
+          void addFromPhone();
+        }}
+      />
+    );
 
   return (
     <>
@@ -960,7 +1034,7 @@ function Library({ list, onBack, onAdd }: { list: QueueTrack[]; onBack: () => vo
       </ScrollView>
 
       <View style={s.libBar}>
-        <Pressable style={[s.secondary, !!upload && { opacity: 0.7 }]} onPress={addFromPhone} disabled={!!upload} accessibilityRole="button">
+        <Pressable style={[s.secondary, !!upload && { opacity: 0.7 }]} onPress={fromPhone} disabled={!!upload} accessibilityRole="button">
           {upload ? <ActivityIndicator size="small" color={t.semantic.actionText} /> : <Ionicons name="phone-portrait-outline" size={18} color={t.semantic.actionText} />}
           <Text style={s.secondaryText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
             {upload ? `Yükleniyor ${upload.done}/${upload.total}` : 'Telefondan ekle'}
