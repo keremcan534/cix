@@ -86,3 +86,25 @@ describe('hediye videoları: sunucunun listesi', () => {
     assert.equal(old?.catalog.fx, null);
   });
 });
+
+describe('Oynatma katmanı (21 Aralık)', () => {
+  test('sunucunun layer back dediği hediye klibi arka planda oynar; giriş efektinde ve bilinmeyen değerde yok', () => {
+    const list = parseFxList([
+      { kind: 'gift', id: 'a7', url: '/api/fx/g/a7.mp4?v=0123456789ab', bytes: 100, ms: 9000, layer: 'back' },
+      { kind: 'gift', id: 'a8', url: '/api/fx/g/a8.mp4?v=0123456789ab', bytes: 100, ms: 9000, layer: 'orta' },
+      { kind: 'entry', id: 'dragon', url: '/api/fx/ejderha.mp4?v=fedcba987654', bytes: 100, ms: 5000, layer: 'back' },
+      { kind: 'gift', id: 'a9', url: '/api/fx/g/a9.mp4?v=0123456789ab', bytes: 100, ms: 9000 },
+    ]);
+    assert.deepEqual(list?.map((v) => [v.id, v.back ?? false]), [['a7', true], ['a8', false], ['dragon', false], ['a9', false]]);
+  });
+
+  test('oda: arka plan katmanı oda arka planının üstünde, mikrofonlardan önce çizilir; sahne kuyruğu tek', async () => {
+    const { readFileSync } = await import('node:fs');
+    const room = readFileSync(new URL('../src/components/room/live-room.tsx', import.meta.url), 'utf8');
+    const back = room.indexOf('layer="back"');
+    assert.ok(back > room.indexOf('<StageBackdrop') && back < room.indexOf('<SafeAreaView style={{ flex: 1 }}>'), 'arka planla mikrofonlar arasında');
+    assert.equal((room.match(/<StageFx stage=\{fxStage\}/g) ?? []).length, 2, 'aynı kuyruktan iki katman');
+    const air = readFileSync(new URL('../src/components/room/room-air.tsx', import.meta.url), 'utf8');
+    assert.match(air, /playsBack\(now\.payload\) === \(layer === 'back'\)/, 'her ipucu yalnız kendi katmanında');
+  });
+});

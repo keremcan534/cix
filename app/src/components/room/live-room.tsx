@@ -4390,6 +4390,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       <StageBackdrop theme={theme} background={look.stage} freeId={look.freeId} />
       {floorNow && !danceSmall && <DanceBackdrop floor={floorNow} still={settings.reduceMotion} hold={floorHold} plain={settings.lowData} />}
       {real && <EventThemeLayer event={centreEvents?.running ?? null} />}
+      {/* A gift's video marked to play here (Yönetim › Hediyeler › Oynatma katmanı): over the background, under the mics and chat. */}
+      <StageFx stage={fxStage} muted={fxMuted} still={settings.reduceMotion} lite={settings.lowData} onDone={closeCue} layer="back" />
 
       <SafeAreaView style={{ flex: 1 }}>
         {/* Only for this room's own field: a sheet's keyboard leaves the room behind it as it is. Its frame is the room

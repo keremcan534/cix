@@ -21,7 +21,8 @@ const RETRY_MS = 10 * 60_000;
 // answer began (19 Dec 2026, the server's log), so no gift or entry video ever arrived. The app fetches them itself.
 const DOWNLOAD = { sessionType: FileSystem.FileSystemSessionType.FOREGROUND };
 
-export type FxMedia = { uri: string; ms: number };
+/** `back`: plays over the room's background, under its mics and chat (lib/fx-videos-core FxVideo). */
+export type FxMedia = { uri: string; ms: number; back?: true };
 export type FxState = { list: FxVideo[]; ready: ReadonlySet<string>; loading: ReadonlySet<string> };
 
 let state: FxState = { list: [], ready: new Set(), loading: new Set() };
@@ -133,7 +134,7 @@ export function fxMedia(kind: FxKind, id: string): FxMedia | null {
   const v = state.list.find((x) => x.kind === kind && x.id === id);
   if (!v || !DIR) return null;
   const name = fxFileName(v);
-  if (state.ready.has(name)) return { uri: `${DIR}${name}`, ms: v.ms };
+  if (state.ready.has(name)) return { uri: `${DIR}${name}`, ms: v.ms, ...(v.back ? { back: true as const } : {}) };
   // Before the first look into the folder the clip may well be there: the look comes first, then the download.
   // Called while a room draws, so the line (and the screens that watch it) changes after that.
   if (scanned) setTimeout(() => want(v, true), 0);
