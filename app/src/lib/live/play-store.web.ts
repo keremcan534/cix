@@ -7,7 +7,15 @@ export function playStore(): StoreAdapter | null {
   return null;
 }
 
+export function appStore(): StoreAdapter | null {
+  return null;
+}
+
 export function playSubs(): SubsStore | null {
+  return null;
+}
+
+export function appSubs(): SubsStore | null {
   return null;
 }
 

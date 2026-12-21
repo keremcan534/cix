@@ -30,10 +30,10 @@ import { liveMode, liveTopup, message, refreshWallet, TEST_PACKS } from '@/lib/l
 import { LEDGER_PAGE, useLiveLedger } from '@/lib/live/earnings';
 import { useServerSpendLimit } from '@/lib/live/spend-limit';
 import { coinsAddedOn, ledgerTime } from '@/lib/ledger-view';
-import { buyCoins, openShop, useShop } from '@/lib/live/billing';
+import { buyCoins, openShop, STORE, useShop } from '@/lib/live/billing';
 import { activeCampaign, campaignCoins, useLiveCatalog } from '@/lib/live/catalog-live';
 import { fmtIstanbul } from '@/lib/live-settings-format';
-import { outcomeAlert, SHOP_NOTICE } from '@/lib/live/billing-core';
+import { outcomeAlert, shopNotice } from '@/lib/live/billing-core';
 import { openLegal } from '@/lib/legal';
 import { firstBonusOf } from '@/lib/invite-view';
 import { refreshRewards, useRewards } from '@/lib/live/rewards';
@@ -126,7 +126,7 @@ export default function WalletScreen() {
     setProcessing(productId);
     buyCoins(productId)
       .then((o) => {
-        const a = outcomeAlert(o);
+        const a = outcomeAlert(o, STORE);
         if (a) showAlert(a.title, a.body);
       })
       .finally(() => {
@@ -301,7 +301,7 @@ export default function WalletScreen() {
           {live && card.on && <PayChoice playImage={card.playImage} opening={cardOpening} onCard={onCard} calm={calm} />}
           <View style={styles.packHead}>
             <Text style={[styles.title, { flex: 1, fontSize: 20, color: LUX.text }]}>Paket seç</Text>
-            <Text style={[styles.currency, { color: LUX.dim }]}>{!live ? 'Fiyatlar TL' : shop.status === 'ready' && !card.on ? 'Google Play ile' : ''}</Text>
+            <Text style={[styles.currency, { color: LUX.dim }]}>{!live ? 'Fiyatlar TL' : shop.status === 'ready' && !card.on ? (STORE === 'apple' ? 'App Store ile' : 'Google Play ile') : ''}</Text>
           </View>
           {campaign && (
             <View style={styles.campaign} accessibilityRole="summary">
@@ -310,9 +310,15 @@ export default function WalletScreen() {
                 <Text style={styles.campaignTitle}>
                   {campaign.label} · +%{campaign.percent} ek jeton
                 </Text>
-                <Text style={styles.campaignText}>
-                  Google Play ile aldığın her pakete %{campaign.percent} fazla jeton eklenir. Bitiş: {fmtIstanbul(campaign.endsAt)} (İstanbul)
-                </Text>
+                {STORE === 'apple' ? (
+                  <Text style={styles.campaignText}>
+                    App Store ile aldığın her pakete %{campaign.percent} fazla jeton eklenir. Bitiş: {fmtIstanbul(campaign.endsAt)} (İstanbul)
+                  </Text>
+                ) : (
+                  <Text style={styles.campaignText}>
+                    Google Play ile aldığın her pakete %{campaign.percent} fazla jeton eklenir. Bitiş: {fmtIstanbul(campaign.endsAt)} (İstanbul)
+                  </Text>
+                )}
               </View>
             </View>
           )}
@@ -344,9 +350,9 @@ export default function WalletScreen() {
                 })}
               </View>
             ) : shop.status === 'offline' ? (
-              <LoadError text={SHOP_NOTICE.offline} onRetry={() => void openShop()} style={{ marginHorizontal: 16, marginTop: 4 }} />
+              <LoadError text={shopNotice(STORE).offline} onRetry={() => void openShop()} style={{ marginHorizontal: 16, marginTop: 4 }} />
             ) : (
-              <Text style={styles.shopNotice}>{SHOP_NOTICE[shop.status]}</Text>
+              <Text style={styles.shopNotice}>{shopNotice(STORE)[shop.status]}</Text>
             )
           ) : (
             <View style={styles.grid}>

@@ -9658,5 +9658,17 @@
  "{0} baremi için {1} elmas kaldı": "{1} {1|diamond|diamonds} left to the {0} tier",
  "{0} baremi için {1} elmas kaldı · bonus {2} elmas": "{1} {1|diamond|diamonds} left to the {0} tier · bonus {2} {2|diamond|diamonds}",
  "{0} bin": "{0}K",
- "{0} milyon": "{0}M"
+ "{0} milyon": "{0}M",
+ "App Store ile": "With the App Store",
+ "App Store ile aldığın her pakete %{0} fazla jeton eklenir. Bitiş: {1} (İstanbul)": "Every pack you buy with the App Store comes with {0}% more coins. Ends: {1} (Istanbul)",
+ "App Store ile jeton satın alma çok yakında açılıyor.": "Buying coins with the App Store is opening very soon.",
+ "App Store ödemeyi tamamlamadı. Ödeme alınmadıysa yeniden deneyebilirsin.": "The App Store didn't complete the payment. If you weren't charged, you can try again.",
+ "App Store'a şu an ulaşılamıyor. İnternetini kontrol edip biraz sonra yeniden dene.": "Can't reach the App Store right now. Check your internet and try again in a bit.",
+ "App Store’a bağlanılamadı. İnternetini kontrol edip yeniden dene; ödeme alınmadı.": "Couldn't connect to the App Store. Check your internet and try again; you weren't charged.",
+ "Bu paket App Store’da şu an satışta değil. Biraz sonra yeniden dene.": "This pack isn't on sale on the App Store right now. Try again in a bit.",
+ "Jeton paketleri App Store'da hazırlanıyor; çok yakında burada.": "Coin packs are being set up on the App Store; here very soon.",
+ "Abonelik planları App Store'da hazırlanıyor; çok yakında burada.": "Subscription plans are being set up on the App Store; coming here very soon.",
+ "App Store ile abonelik çok yakında açılıyor.": "Subscriptions through the App Store are coming very soon.",
+ "Bu plan App Store’da şu an satışta değil. Biraz sonra yeniden dene.": "This plan isn't on sale on the App Store right now. Try again a bit later.",
+ "Bu planın aboneliği App Store'da açık. Planı iPhone Ayarlar › Apple Hesabı › Abonelikler'den yönetebilirsin.": "You already have this plan on the App Store. You can manage it in iPhone Settings › Apple Account › Subscriptions."
 }

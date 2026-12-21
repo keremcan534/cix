@@ -1,6 +1,8 @@
 // Google Play Billing on the phone through expo-iap (config plugin in app.json, store pinned to Play), as the
 // small stores the billing flows use: coin packs (lib/live/billing-core StoreAdapter) and the Abonelik's
-// subscriptions (lib/live/vip-core SubsStore). Android only; null elsewhere.
+// subscriptions (lib/live/vip-core SubsStore). On an iPhone the coin packs go through the App Store the same way
+// (appStore below), and so does the Abonelik (appSubs below, the App Store's auto-renewable group "VIP"); Play's
+// billing choice stays Android only. Null elsewhere.
 // expo-iap is required lazily: a build without its native module (Expo Go, an old dev build) gets null here
 // and the wallet says Google Play isn't reachable, instead of crashing on start. The web build has its own
 // file (play-store.web.ts) so the SDK is never bundled there.
@@ -12,17 +14,20 @@ import type { StoreAdapter, StorePurchase } from '@/lib/live/billing-core';
 import { baseOfferToken, type SubPurchase, type SubsStore } from '@/lib/live/vip-core';
 
 let lib: typeof ExpoIap | null | undefined;
-function iap(): typeof ExpoIap | null {
+/** expo-iap on Android or an iPhone. */
+function anyIap(): typeof ExpoIap | null {
   if (lib === undefined) {
     try {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
-      lib = Platform.OS === 'android' ? (require('expo-iap') as typeof ExpoIap) : null;
+      lib = Platform.OS === 'android' || Platform.OS === 'ios' ? (require('expo-iap') as typeof ExpoIap) : null;
     } catch {
       lib = null;
     }
   }
   return lib;
 }
+/** expo-iap for Google Play only: the subscriptions and the billing choice. */
+const iap = (): typeof ExpoIap | null => (Platform.OS === 'android' ? anyIap() : null);
 
 // --- One connection for coins and subscriptions -------------------------------------------------------------------
 // Google Play's billing choice program (Türkiye from 31 Dec 2026; lib/live/billing-choice) is switched on when the
@@ -77,10 +82,89 @@ function adapter(m: typeof ExpoIap): StoreAdapter {
   };
 }
 
+// --- The App Store (iPhone) ---------------------------------------------------------------------------------------
+// The proof the server checks is the StoreKit transaction id (POST /api/wallet/purchase { platform: 'ios',
+// transactionId }). appAccountToken is the server user id itself (a UUID, as StoreKit requires): the server compares
+// the transaction's appAccountToken with the signed-in account. Unfinished transactions (paid, the server's answer
+// lost) are what StoreKit still holds: getPendingTransactionsIOS, asked again at every start.
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const toApplePurchase = (p: ExpoIap.Purchase): StorePurchase => ({
+  productId: p.productId,
+  token: ('transactionId' in p ? p.transactionId : null) || p.id || '',
+  state: p.purchaseState === 'purchased' ? 'purchased' : p.purchaseState === 'pending' ? 'pending' : 'unknown',
+  raw: p,
+});
+
+function appleAdapter(m: typeof ExpoIap): StoreAdapter {
+  return {
+    connect: async () => !!(await m.initConnection()),
+    async products(ids) {
+      const list = ((await m.fetchProducts({ skus: ids, type: 'in-app' })) ?? []) as ExpoIap.Product[];
+      return list.map((p) => ({ id: p.id, price: p.displayPrice }));
+    },
+    async buy(productId, accountId) {
+      await m.requestPurchase({ request: { apple: { sku: productId, ...(UUID.test(accountId) && { appAccountToken: accountId.toLowerCase() }) } }, type: 'in-app' });
+    },
+    owned: async () => (await m.getPendingTransactionsIOS()).map(toApplePurchase),
+    async finish(p) {
+      if (p.raw) await m.finishTransaction({ purchase: p.raw as ExpoIap.Purchase, isConsumable: true });
+    },
+    listen(onPurchase, onError) {
+      const a = m.purchaseUpdatedListener((p) => onPurchase(toApplePurchase(p)));
+      const b = m.purchaseErrorListener((e) => onError({ code: String(e.code ?? 'purchase-error'), productId: e.productId, message: e.message }));
+      return () => {
+        a.remove();
+        b.remove();
+      };
+    },
+  };
+}
+
+/** A renewal of an App Store subscription (StoreKit's transaction reason), not a purchase the person just made. */
+const isRenewal = (p: ExpoIap.Purchase) => {
+  const x = p as { reasonIOS?: string | null; transactionReasonIOS?: string | null; reasonStringRepresentationIOS?: string | null };
+  return [x.reasonIOS, x.transactionReasonIOS, x.reasonStringRepresentationIOS].some((r) => typeof r === 'string' && /renew/i.test(r));
+};
+const toAppleSub = (p: ExpoIap.Purchase): SubPurchase => ({ ...toApplePurchase(p), acknowledged: false, renewal: isRenewal(p) });
+
+/** The Abonelik plans as App Store subscriptions (lib/live/vip-core SubsStore), the same product ids as Play's. */
+function appleSubsAdapter(m: typeof ExpoIap): SubsStore {
+  return {
+    connect: async () => !!(await m.initConnection()),
+    async products(ids) {
+      const list = ((await m.fetchProducts({ skus: ids, type: 'subs' })) ?? []) as ExpoIap.ProductSubscription[];
+      return list.map((p) => ({ id: p.id, price: p.displayPrice }));
+    },
+    async buy(productId, accountId) {
+      await m.requestPurchase({ request: { apple: { sku: productId, ...(UUID.test(accountId) && { appAccountToken: accountId.toLowerCase() }) } }, type: 'subs' });
+    },
+    // Unfinished transactions only: a subscription finished before is the server's already.
+    owned: async () => (await m.getPendingTransactionsIOS()).map(toAppleSub),
+    async finish(p) {
+      if (p.raw) await m.finishTransaction({ purchase: p.raw as ExpoIap.Purchase, isConsumable: false });
+    },
+    listen(onPurchase, onError) {
+      const a = m.purchaseUpdatedListener((p) => onPurchase(toAppleSub(p)));
+      const b = m.purchaseErrorListener((e) => onError({ code: String(e.code ?? 'purchase-error'), productId: e.productId, message: e.message }));
+      return () => {
+        a.remove();
+        b.remove();
+      };
+    },
+  };
+}
+
 /** Google Play on this phone, or null (not Android, or the native module isn't in this build). */
 export function playStore(): StoreAdapter | null {
   const m = iap();
   return m ? adapter(m) : null;
+}
+
+/** The App Store on this iPhone, or null (not an iPhone, or the native module isn't in this build). */
+export function appStore(): StoreAdapter | null {
+  const m = Platform.OS === 'ios' ? anyIap() : null;
+  return m ? appleAdapter(m) : null;
 }
 
 const toSub = (p: ExpoIap.Purchase): SubPurchase => ({ ...toPurchase(p), acknowledged: (p as { isAcknowledgedAndroid?: boolean | null }).isAcknowledgedAndroid === true });
@@ -126,6 +210,12 @@ function subsAdapter(m: typeof ExpoIap): SubsStore {
 export function playSubs(): SubsStore | null {
   const m = iap();
   return m ? subsAdapter(m) : null;
+}
+
+/** The App Store's subscriptions on this iPhone, or null (as appStore). */
+export function appSubs(): SubsStore | null {
+  const m = Platform.OS === 'ios' ? anyIap() : null;
+  return m ? appleSubsAdapter(m) : null;
 }
 
 // --- Google Play's billing choice (lib/live/billing-choice) ------------------------------------------------------

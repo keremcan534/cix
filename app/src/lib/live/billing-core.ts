@@ -8,12 +8,20 @@
 // the network was down is verified again on the next app start or the next visit to the wallet. Play also keeps
 // every purchase that wasn't consumed, so those are verified again too (an "already owned" pack, a pending
 // payment that completed later). Only after the server's answer is the purchase finished as consumable here.
+//
+// On an iPhone the same steps run with the App Store (lib/live/play-store's App Store adapter): the "token" is the
+// StoreKit transaction id, the server checks it with the App Store Server API, and the transaction is finished here
+// (consumable) only after the server credited it; an unfinished one is asked again at the next start. `store: 'apple'`
+// gives the words the App Store's name; Google Play's words are unchanged.
 
 /** A pack from the server's catalog (GET /api/catalog). `extra`: coins on top of every purchase of it (the panel's
  *  Jeton paketleri; 0 from an older server). */
 export type CatalogPack = { productId: string; coins: number; firstBonus: number; extra?: number };
-/** The catalog as the wallet needs it. `android` is null when the server doesn't say (an older server). */
-export type ShopCatalog = { packs: CatalogPack[]; testTopup: boolean; android: boolean | null };
+/** The catalog as the wallet needs it. `android` / `ios`: whether the server can verify that store's payments,
+ *  null when the server doesn't say (an older server). */
+export type ShopCatalog = { packs: CatalogPack[]; testTopup: boolean; android: boolean | null; ios: boolean | null };
+/** Which store takes the payment on this phone: Google Play (Android) or the App Store (iPhone). */
+export type StoreName = 'play' | 'apple';
 
 export type StoreProduct = { id: string; price: string };
 export type StorePurchase = { productId: string; token: string; state: 'purchased' | 'pending' | 'unknown'; raw?: unknown };
@@ -50,6 +58,8 @@ export type BillingDeps<U> = {
   save: (list: SavedToken[]) => Promise<void>;
   /** A purchase settled with no screen waiting for it (a pending payment that completed, a retry). */
   onLate?: (o: Outcome) => void;
+  /** The store's name in the words (default Google Play). */
+  storeName?: StoreName;
   now?: () => number;
   /** How long a purchase sheet may stay open before the screen stops waiting (the result still arrives later). */
   waitMs?: number;
@@ -88,8 +98,18 @@ export const SHOP_NOTICE: Record<Exclude<ShopStatus, 'ready'>, string> = {
   'no-products': "Jeton paketleri Google Play'de hazırlanıyor; çok yakında burada.",
 };
 
+/** The same lines on an iPhone, with the App Store. */
+export const SHOP_NOTICE_IOS: Record<Exclude<ShopStatus, 'ready'>, string> = {
+  ...SHOP_NOTICE,
+  'not-configured': 'App Store ile jeton satın alma çok yakında açılıyor.',
+  'no-store': "App Store'a şu an ulaşılamıyor. İnternetini kontrol edip biraz sonra yeniden dene.",
+  'no-products': "Jeton paketleri App Store'da hazırlanıyor; çok yakında burada.",
+};
+/** The wallet's lines for this phone's store. */
+export const shopNotice = (store: StoreName = 'play') => (store === 'apple' ? SHOP_NOTICE_IOS : SHOP_NOTICE);
+
 /** What the wallet tells the person after a purchase; null when nothing needs saying (cancelled, busy). */
-export function outcomeAlert(o: Outcome): { title: string; body: string } | null {
+export function outcomeAlert(o: Outcome, store: StoreName = 'play'): { title: string; body: string } | null {
   switch (o.kind) {
     case 'done': {
       if (o.replay) return { title: 'Jetonlar hesabında', body: 'Bu ödeme daha önce hesabına eklenmişti; bakiyen güncel.' };
@@ -104,7 +124,7 @@ export function outcomeAlert(o: Outcome): { title: string; body: string } | null
     case 'failed':
       return { title: 'Satın alma tamamlanamadı', body: o.message };
     case 'unavailable':
-      return { title: 'Jeton satın alma', body: SHOP_NOTICE['no-store'] };
+      return { title: 'Jeton satın alma', body: shopNotice(store)['no-store'] };
     default:
       return null;
   }
@@ -140,6 +160,7 @@ export function parseCatalog(raw: unknown): ShopCatalog {
     packs,
     testTopup: opts ? opts.testTopup === true : true,
     android: typeof stores?.android === 'boolean' ? stores.android : null,
+    ios: typeof stores?.ios === 'boolean' ? stores.ios : null,
   };
 }
 
@@ -150,12 +171,13 @@ export function shopPacks(catalog: CatalogPack[], products: StoreProduct[]): Sho
   return catalog.flatMap((p) => (price.has(p.productId) ? [{ ...p, price: price.get(p.productId)! }] : []));
 }
 
-/** Which state the wallet shows, from what is known so far. */
-export function shopStatus(s: { android: boolean; catalog: ShopCatalog | null | 'failed'; storeReady: boolean | null; packs: ShopPack[] | null }): ShopStatus {
-  if (!s.android) return 'not-android';
+/** Which state the wallet shows, from what is known so far. `ios`: an iPhone, buying through the App Store. */
+export function shopStatus(s: { android: boolean; ios?: boolean; catalog: ShopCatalog | null | 'failed'; storeReady: boolean | null; packs: ShopPack[] | null }): ShopStatus {
+  const ios = !s.android && s.ios === true;
+  if (!s.android && !ios) return 'not-android';
   if (s.catalog === 'failed') return 'offline';
   if (!s.catalog) return 'loading';
-  if (s.catalog.android === false) return 'not-configured';
+  if ((ios ? s.catalog.ios : s.catalog.android) === false) return 'not-configured';
   if (s.storeReady === null) return 'loading';
   if (!s.storeReady) return 'no-store';
   if (!s.packs) return 'loading';
@@ -163,6 +185,8 @@ export function shopStatus(s: { android: boolean; catalog: ShopCatalog | null | 
 }
 
 // --- Saved tokens -----------------------------------------------------------------------------------------
+/** A kept proof: a Play purchase token, or an App Store transaction id (digits, as the server takes it). */
+const proofOk = (t: string) => t.length >= 20 || /^\d{6,30}$/.test(t);
 /** The saved tokens (AsyncStorage), malformed and week-old entries left out. */
 export function parseSaved(raw: string | null, now: number): SavedToken[] {
   let list: unknown;
@@ -173,7 +197,7 @@ export function parseSaved(raw: string | null, now: number): SavedToken[] {
   }
   if (!Array.isArray(list)) return [];
   return list
-    .filter((x): x is SavedToken => !!x && typeof x.token === 'string' && x.token.length >= 20 && typeof x.productId === 'string' && COIN_PRODUCT.test(x.productId) && Number.isFinite(x.at))
+    .filter((x): x is SavedToken => !!x && typeof x.token === 'string' && proofOk(x.token) && typeof x.productId === 'string' && COIN_PRODUCT.test(x.productId) && Number.isFinite(x.at))
     .filter((x) => now - x.at < KEEP_MS)
     .slice(-MAX_SAVED);
 }
@@ -206,6 +230,13 @@ const STORE_FAILED: Record<'missing' | 'network' | 'failed', string> = {
   network: 'Google Play’e bağlanılamadı. İnternetini kontrol edip yeniden dene; ödeme alınmadı.',
   failed: 'Google Play ödemeyi tamamlamadı. Ödeme alınmadıysa yeniden deneyebilirsin.',
 };
+const STORE_FAILED_IOS: typeof STORE_FAILED = {
+  missing: 'Bu paket App Store’da şu an satışta değil. Biraz sonra yeniden dene.',
+  network: 'App Store’a bağlanılamadı. İnternetini kontrol edip yeniden dene; ödeme alınmadı.',
+  failed: 'App Store ödemeyi tamamlamadı. Ödeme alınmadıysa yeniden deneyebilirsin.',
+};
+/** The words of a store failure, by the store that failed. */
+export const storeFailed = (store: StoreName = 'play') => (store === 'apple' ? STORE_FAILED_IOS : STORE_FAILED);
 
 /** The HTTP status of a server error (api.ApiError), or null for anything else. */
 const statusOf = (e: unknown) => (e && typeof e === 'object' && typeof (e as { status?: unknown }).status === 'number' ? (e as { status: number }).status : null);
@@ -223,6 +254,7 @@ const errorText = (e: unknown) => (e instanceof Error && e.message ? e.message :
 // --- The flow ---------------------------------------------------------------------------------------------
 export function createBilling<U>(d: BillingDeps<U>) {
   const now = d.now ?? Date.now;
+  const FAILED = storeFailed(d.storeName);
   const inflight = new Map<string, Promise<Outcome>>();
   let active: { productId: string; done: (o: Outcome) => void } | null = null;
   let ready = false;
@@ -273,9 +305,9 @@ export function createBilling<U>(d: BillingDeps<U>) {
   }
 
   function settle(p: StorePurchase): Promise<Outcome> {
-    if (!COIN_PRODUCT.test(p.productId)) return Promise.resolve({ kind: 'failed', message: STORE_FAILED.failed });
+    if (!COIN_PRODUCT.test(p.productId)) return Promise.resolve({ kind: 'failed', message: FAILED.failed });
     if (p.state === 'pending') return Promise.resolve({ kind: 'pending' });
-    if (p.state !== 'purchased' || !p.token) return Promise.resolve({ kind: 'failed', message: STORE_FAILED.failed });
+    if (p.state !== 'purchased' || !p.token) return Promise.resolve({ kind: 'failed', message: FAILED.failed });
     return confirm(p.productId, p.token, p);
   }
 
@@ -307,7 +339,7 @@ export function createBilling<U>(d: BillingDeps<U>) {
     if (kind === 'pending') return deliver(productId, { kind: 'pending' });
     if (kind === 'unavailable') return deliver(productId, { kind: 'unavailable' });
     if (kind === 'owned') return deliver(productId, await recover(productId));
-    deliver(productId, { kind: 'failed', message: STORE_FAILED[kind] });
+    deliver(productId, { kind: 'failed', message: FAILED[kind] });
   }
 
   /** Every unfinished purchase Play still holds, and every kept token, to the server again. */
