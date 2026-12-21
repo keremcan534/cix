@@ -183,6 +183,7 @@ describe('DJ ve oda müziği', () => {
     await ok(call('POST', '/api/rooms/dj', { room, user: dj.user.id, dj: true }, owner.session), 'dj');
     const a = await addTrack(owner, 'Sabah', 200);
     const b = await addTrack(dj, 'Akşam', 200);
+    const c = await addTrack(owner, 'Gece', 200);
     const play = (who, body) => call('POST', '/api/rooms/music', { room, ...body }, who.session);
     assert.equal(await status(play(member, { action: 'play', track: a.id })), 403, 'dinleyici çalamaz');
     assert.equal(await status(play(owner, { action: 'play', track: b.id })), 404, 'başkasının parçası');
@@ -193,12 +194,14 @@ describe('DJ ve oda müziği', () => {
     // Paused half way, then another track is played: it starts now, from the start, and nothing waits after it.
     await h.sql.query("UPDATE rooms SET music_started_at = now() - interval '90 seconds' WHERE id = $1", [room]);
     await ok(play(owner, { action: 'pause' }), 'durdur');
-    m = (await ok(play(dj, { action: 'play', track: b.id }), 'başka çal')).music;
-    assert.deepEqual(m.tracks.map((t) => t.title), ['Akşam']);
-    assert.equal(m.tracks[0].byName, 'Çal Dj');
+    // The DJ can't play over the owner's song (a higher rank's), paused or not.
+    assert.equal(await status(play(dj, { action: 'play', track: b.id })), 403, 'DJ sahibin parçasının üstüne çalamaz');
+    m = (await ok(play(owner, { action: 'play', track: c.id }), 'başka çal')).music;
+    assert.deepEqual(m.tracks.map((t) => t.title), ['Gece']);
+    assert.equal(m.tracks[0].byName, 'Çal Sahibi');
     assert.equal(m.pausedAt, null, 'duraklama kalkar');
     assert.ok(Date.now() - m.startedAt < 5000, 'baştan başlar');
-    assert.deepEqual(lastMeta(room).music.tracks.map((t) => t.title), ['Akşam'], 'odadaki telefonlar');
+    assert.deepEqual(lastMeta(room).music.tracks.map((t) => t.title), ['Gece'], 'odadaki telefonlar');
 
     m = (await ok(play(owner, { action: 'clear' }), 'kapat')).music;
     assert.deepEqual(m, EMPTY);
@@ -305,7 +308,9 @@ describe('DJ ve oda müziği', () => {
     const play = (who, body) => call('POST', '/api/rooms/music', { room, ...body }, who.session);
     const before = (await ok(play(owner, { action: 'add', tracks: [t.id] }), 'ekle')).music;
     assert.ok(!('volume' in before), 'kısılmadıkça eskisi gibi');
-    const low = (await ok(play(dj, { action: 'volume', level: 35 }), 'kıs')).music;
+    // The owner's song plays: the DJ (a lower rank) can't turn it down; the owner can.
+    assert.equal(await status(play(dj, { action: 'volume', level: 35 })), 403, 'DJ sahibin parçasını kısamaz');
+    const low = (await ok(play(owner, { action: 'volume', level: 35 }), 'kıs')).music;
     assert.deepEqual(low, { ...before, volume: 35 }, 'parça ve saati değişmez');
     assert.equal(lastMeta(room).music.volume, 35, 'odadaki bütün telefonlara gider');
     assert.equal((await read(room, guest)).volume, 35);
@@ -313,6 +318,73 @@ describe('DJ ve oda müziği', () => {
     for (const level of [-1, 101, 2.5, '50', null]) assert.equal(await status(play(owner, { action: 'volume', level })), 400, String(level));
     assert.equal((await ok(play(owner, { action: 'volume', level: 0 }), 'sessiz')).music.volume, 0);
     assert.deepEqual((await ok(play(owner, { action: 'volume', level: 100 }), 'aç')).music, before);
+  });
+
+  test('yetki sırası: oda sahibi > Süper Yönetici > Yönetici > DJ; aynı yetkidekiler birbirinin müziğine karışamaz', async () => {
+    const owner = await signUp('Sıra Sahibi');
+    const [sup, adm1, adm2, dj1, dj2] = await Promise.all(['Sıra Süper', 'Sıra Yön 1', 'Sıra Yön 2', 'Sıra DJ 1', 'Sıra DJ 2'].map((n) => signUp(n)));
+    const room = (await ok(call('POST', '/api/rooms', { title: `Sıra ${rnd(2)}` }, owner.session), 'oda')).room.id;
+    // Room level high enough for two Yönetici besides the Süper Yönetici.
+    await h.sql.query('UPDATE users SET room_xp = 187500 WHERE id = $1', [owner.user.id]);
+    await ok(call('POST', '/api/rooms/admin', { room, user: sup.user.id, admin: true, super: true }, owner.session), 'süper');
+    for (const a of [adm1, adm2]) await ok(call('POST', '/api/rooms/admin', { room, user: a.user.id, admin: true }, owner.session), 'yönetici');
+    for (const d of [dj1, dj2]) await ok(call('POST', '/api/rooms/dj', { room, user: d.user.id, dj: true }, owner.session), 'dj');
+    const play = (who, body) => call('POST', '/api/rooms/music', { room, ...body }, who.session);
+    const track = new Map();
+    for (const [who, title] of [[owner, 'S'], [sup, 'SY'], [adm1, 'Y1'], [adm2, 'Y2'], [dj1, 'D1'], [dj2, 'D2']]) track.set(title, await addTrack(who, title, 200));
+    const add = async (who, title) => (await ok(play(who, { action: 'add', tracks: [track.get(title).id] }), `ekle ${title}`)).music;
+
+    // DJ 1's song plays (the first added starts).
+    let m = await add(dj1, 'D1');
+    const playing = () => m.tracks[0]?.title;
+    assert.equal(playing(), 'D1');
+    m = await add(dj2, 'D2');
+    m = await add(adm1, 'Y1');
+    m = await add(adm2, 'Y2');
+    m = await add(sup, 'SY');
+    m = await add(owner, 'S');
+    assert.deepEqual(listOf(m), ['D1', 'D2', 'Y1', 'Y2', 'SY', 'S'], 'herkes sona ekleyebilir');
+
+    // The same rank: DJ 2 can't touch DJ 1's song in any way.
+    for (const body of [{ action: 'skip' }, { action: 'pause' }, { action: 'stop' }, { action: 'prev' }, { action: 'volume', level: 30 }, { action: 'repeat', mode: 'one' }, { action: 'jump', key: keyOf(m, 'D2') }, { action: 'play', track: track.get('D2').id }])
+      assert.equal(await status(play(dj2, body)), 403, `DJ → DJ: ${body.action}`);
+    assert.equal(await status(play(dj2, { action: 'remove', key: keyOf(m, 'D1') })), 403, 'DJ öbür DJ’in satırını silemez');
+    assert.equal(await status(play(dj1, { action: 'remove', key: keyOf(m, 'D2') })), 403, 'karşılığı da');
+    assert.equal(await status(play(dj2, { action: 'clear' })), 403, 'başkasının satırı olan listeyi boşaltamaz');
+    const [st, j] = await play(dj2, { action: 'skip' });
+    assert.equal(st, 403);
+    assert.match(j.error, /yalnızca daha üst yetkiler/);
+    // A DJ can't touch a higher rank's row either, and moves only their own.
+    assert.equal(await status(play(dj1, { action: 'top', key: keyOf(m, 'Y1') })), 403, 'DJ yöneticininkini öne alamaz');
+    m = (await ok(play(dj2, { action: 'top', key: keyOf(m, 'D2') }), 'kendi satırını öne alır')).music;
+    // Their own song: the DJ handles it (pause, go on).
+    m = (await ok(play(dj1, { action: 'pause' }), 'kendi parçasını duraklatır')).music;
+    m = (await ok(play(dj1, { action: 'resume' }), 'sürdürür')).music;
+    assert.equal(playing(), 'D1');
+
+    // A Yönetici is above the DJs: skips DJ 1, removes DJ 2's row.
+    m = (await ok(play(adm1, { action: 'skip' }), 'yönetici DJ’i geçer')).music;
+    assert.equal(playing(), 'D2');
+    m = (await ok(play(adm1, { action: 'skip' }), 'yönetici öbür DJ’i de geçer')).music;
+    assert.equal(playing(), 'Y1');
+    // Yönetici 2 can't touch Yönetici 1's song; the Süper Yönetici can.
+    assert.equal(await status(play(adm2, { action: 'pause' })), 403, 'Yönetici → Yönetici');
+    assert.equal(await status(play(adm2, { action: 'remove', key: keyOf(m, 'Y1') })), 403, 'Yönetici öbürünün satırını silemez');
+    assert.equal(await status(play(adm1, { action: 'remove', key: keyOf(m, 'SY') })), 403, 'Yönetici süperinkini silemez');
+    m = (await ok(play(sup, { action: 'skip' }), 'süper yöneticiyi geçer')).music;
+    assert.equal(playing(), 'Y2');
+    m = (await ok(play(sup, { action: 'remove', key: keyOf(m, 'Y1') }), 'süper yöneticinin satırını siler')).music;
+    m = (await ok(play(sup, { action: 'skip' }), 'süper geçer')).music;
+    assert.equal(playing(), 'SY');
+    // The Süper Yönetici's song: no Yönetici or DJ touches it; the owner does.
+    for (const who of [adm1, adm2, dj1]) assert.equal(await status(play(who, { action: 'skip' })), 403, 'süperin parçası');
+    assert.equal(await status(play(sup, { action: 'remove', key: keyOf(m, 'S') })), 403, 'süper sahibinkini silemez');
+    m = (await ok(play(owner, { action: 'skip' }), 'sahip süperi geçer')).music;
+    assert.equal(playing(), 'S');
+    assert.equal(await status(play(sup, { action: 'pause' })), 403, 'kimse sahibin parçasına karışamaz');
+    // The owner touches everything, the whole list included.
+    m = (await ok(play(owner, { action: 'clear' }), 'sahip boşaltır')).music;
+    assert.deepEqual(m, EMPTY);
   });
 
   test('tekrar: bir (aynı parça), hepsi (liste başa döner), kapalı (liste biter, satırlar kalır)', async () => {

@@ -609,6 +609,7 @@
  "Bu parça yok": "This item doesn't exist",
  "Bu parça zaten çalıyor": "This track is already playing",
  "Bu parça şimdilik takılamaz": "This item can't be equipped yet",
+ "Bu parçayı senin yetkinde ya da senden üst yetkide biri ekledi; ona yalnızca daha üst yetkiler karışabilir": "Someone of your rank or higher added this track; only a higher rank can change it",
  "Bu rengi almak için uygulamayı güncelle": "Update the app to get this color",
  "Bu renk zaten odanın": "Your room already has this color",
  "Bu saatlerde odanın başka bir etkinliği var": "The room has another event at this time",

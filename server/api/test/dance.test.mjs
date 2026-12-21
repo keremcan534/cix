@@ -173,12 +173,14 @@ describe('Dans Pisti: oda', () => {
     await refused(music(room, owner, { action: 'play', track: a.id }), 404);
     assert.deepEqual((await ok(call('GET', '/api/music', null, owner.session))).tracks.map((t) => t.id), [mine.id]);
 
-    for (const who of [boss, dj, owner]) {
+    // Each starts it over the one before: a higher rank over a lower one (music.mjs MUSIC_RANK).
+    for (const who of [dj, boss, owner]) {
       const m = (await ok(music(room, who, { action: 'dance', track: a.id }), who.user.name)).music;
       assert.deepEqual([m.tracks.length, m.tracks[0].title, m.tracks[0].bpm, m.tracks[0].beatMs, m.order.length], [1, 'Deneme Bir', 120, 0, 1], 'listede tek hazır parça');
       assert.equal(m.repeat, 'one', 'eski uygulama da başa sarar');
       assert.equal(m.tracks[0].url, a.url);
     }
+    assert.equal((await music(room, dj, { action: 'dance', track: a.id }))[0], 403, 'DJ sahibin başlattığı pistin şarkısını değiştiremez');
     const meta = lastMeta(room);
     assert.deepEqual({ ...meta.dance, clip: 0, scene: 0 }, { level: 1, coins: 0, from: 0, next: 2_000, dropsAt: null, clip: 0, scene: 0 });
     assert.deepEqual(Object.keys(meta).sort(), ['dance', 'layoutId', 'lockedSeats', 'micCount', 'micQueue', 'music', 'queue', 'seatColor', 'video'], 'yalnız yeni alan eklendi');
@@ -191,7 +193,7 @@ describe('Dans Pisti: oda', () => {
     assert.equal((await h.sql.query('SELECT music_repeat FROM rooms WHERE id = $1', [room])).rows[0].music_repeat ?? 'off', 'off');
 
     // Another ready-made one takes its place; a song of the room's own closes the floor.
-    m = (await ok(music(room, dj, { action: 'dance', track: b.id }))).music;
+    m = (await ok(music(room, owner, { action: 'dance', track: b.id }))).music;
     assert.deepEqual([m.tracks[0].title, m.tracks[0].bpm, m.tracks[0].beatMs, m.order.length], ['Deneme İki', 105.5, 40, 1]);
     m = (await ok(music(room, owner, { action: 'play', track: mine.id }))).music;
     assert.deepEqual([m.tracks[0].title, m.tracks[0].bpm, m.repeat], ['Kendi', undefined, 'off']);
