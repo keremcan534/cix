@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 
 import { startApi } from './harness.mjs';
 import { PANEL_ROUTES } from '../panel.mjs';
-import { DIDIT_TOP, costUsd } from '../didit-cost.mjs';
+import { DIDIT_TOP, balanceOf, costUsd } from '../didit-cost.mjs';
 
 const h = startApi({}, { moneyCheck: false });
 const { call } = h;
@@ -75,4 +75,17 @@ describe('Didit maliyeti', () => {
     assert.equal(costUsd({ face: 10, id: 1, gender: 3 }), 2.13);
     assert.equal(costUsd({}), 0);
   });
+});
+
+test('Didit bakiyesi: cevap paneldeki biçime döner, bozuk cevap yok sayılır', () => {
+  assert.deepEqual(balanceOf({ balance: '69.7500', auto_refill_enabled: true, auto_refill_amount: '50.00', auto_refill_threshold: '20.00' }, 't'), {
+    usd: 69.75,
+    autoRefill: true,
+    refillUsd: 50,
+    thresholdUsd: 20,
+    at: 't',
+  });
+  assert.equal(balanceOf({ balance: 'yok' }), null);
+  assert.equal(balanceOf(null), null);
+  assert.equal(balanceOf({ balance: '5', auto_refill_enabled: false }).autoRefill, false);
 });
