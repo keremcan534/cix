@@ -15,6 +15,10 @@ export function playSubs(): SubsStore | null {
   return null;
 }
 
+export function appSubs(): SubsStore | null {
+  return null;
+}
+
 /** No Google Play billing choice on the web (play-store.ts). */
 export const playChoice = async (): Promise<PlayChoice | null> => null;
 export const playLinkToken = async (): Promise<string | null> => null;

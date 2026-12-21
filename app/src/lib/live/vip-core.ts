@@ -8,7 +8,12 @@
 // Google Play sells it, once the server can verify Play (`purchases.stores.android`). Play keeps a subscription
 // that wasn't acknowledged in its purchase list, so one whose server answer was lost is sent again on the next
 // start; the server acknowledges it, and the phone finishes it (not consumed) only after the server's answer.
-import { keepForRetry, storeErrorKind, type StoreError, type StorePurchase } from '@/lib/live/billing-core';
+//
+// On an iPhone the same steps run with the App Store's auto-renewable subscriptions (group "VIP", the same product
+// ids): the proof is the StoreKit transaction id, unfinished transactions are sent again at every start, and a
+// renewal StoreKit delivers while the app runs reaches the server the same way (quietly: no "Aboneliğin başladı").
+// `storeName: 'apple'` gives the words the App Store's name; Google Play's words are unchanged.
+import { keepForRetry, storeErrorKind, type StoreError, type StoreName, type StorePurchase } from '@/lib/live/billing-core';
 
 export const VIP_PRODUCT = /^vip_\d+d$/;
 /** The store product of a plan (server catalog.mjs VIP_SUBS). */
@@ -17,8 +22,8 @@ const DAY = 86_400_000;
 
 /** A plan from the server's catalog (GET /api/catalog `vipPlans`). */
 export type VipPlan = { productId: string; days: number };
-/** The catalog as the VIP screen needs it. `android` is null when the server doesn't say (an older server). */
-export type VipCatalog = { plans: VipPlan[]; testTopup: boolean; android: boolean | null };
+/** The catalog as the VIP screen needs it. `android` / `ios` are null when the server doesn't say (an older server). */
+export type VipCatalog = { plans: VipPlan[]; testTopup: boolean; android: boolean | null; ios: boolean | null };
 
 /** GET /api/catalog as the VIP screen reads it; anything malformed is left out. An older server has no plans. */
 export function parseVipCatalog(raw: unknown): VipCatalog {
@@ -31,7 +36,12 @@ export function parseVipCatalog(raw: unknown): VipCatalog {
   });
   const opts = r.purchases && typeof r.purchases === 'object' ? (r.purchases as Record<string, unknown>) : null;
   const stores = opts?.stores && typeof opts.stores === 'object' ? (opts.stores as Record<string, unknown>) : null;
-  return { plans, testTopup: opts?.testTopup === true, android: typeof stores?.android === 'boolean' ? stores.android : null };
+  return {
+    plans,
+    testTopup: opts?.testTopup === true,
+    android: typeof stores?.android === 'boolean' ? stores.android : null,
+    ios: typeof stores?.ios === 'boolean' ? stores.ios : null,
+  };
 }
 
 /** The server's subscription end (ISO), or null when it is missing, malformed or past. */
@@ -48,7 +58,8 @@ export function daysLeft(until: string | null | undefined, now = Date.now()): nu
 const dateTr = (iso: string) => new Date(iso).toLocaleDateString('tr-TR');
 
 // --- How the screen buys ----------------------------------------------------------------------------------
-/** 'test': the server's free test subscription. 'play': Google Play. 'notice': not on sale here (SALE_NOTICE says why). */
+/** 'test': the server's free test subscription. 'play': the phone's store (Google Play, or the App Store on an iPhone).
+ *  'notice': not on sale here (SALE_NOTICE says why). */
 export type VipSaleMode = 'loading' | 'test' | 'play' | 'notice';
 export type VipSale = { mode: VipSaleMode; notice: string | null };
 
@@ -61,15 +72,26 @@ export const SALE_NOTICE = {
   'no-products': "Abonelik planları Google Play'de hazırlanıyor; çok yakında burada.",
 } as const;
 
-/** What the VIP screen does with "Satın al", from what is known so far. A test server always sells the free one. */
-export function vipSale(s: { android: boolean; catalog: VipCatalog | null | 'failed'; storeReady: boolean | null; prices: Record<string, string> | null }): VipSale {
-  const notice = (k: keyof typeof SALE_NOTICE): VipSale => ({ mode: 'notice', notice: SALE_NOTICE[k] });
+/** The same lines on an iPhone, with the App Store. */
+export const SALE_NOTICE_IOS: Record<keyof typeof SALE_NOTICE, string> = {
+  ...SALE_NOTICE,
+  'not-configured': 'App Store ile abonelik çok yakında açılıyor.',
+  'no-store': "App Store'a şu an ulaşılamıyor. İnternetini kontrol edip biraz sonra yeniden dene.",
+  'no-products': "Abonelik planları App Store'da hazırlanıyor; çok yakında burada.",
+};
+const saleNotice = (store: StoreName = 'play'): Record<keyof typeof SALE_NOTICE, string> => (store === 'apple' ? SALE_NOTICE_IOS : SALE_NOTICE);
+/** What the VIP screen does with "Satın al", from what is known so far. A test server always sells the free one.
+ *  `ios`: an iPhone, buying through the App Store. */
+export function vipSale(s: { android: boolean; ios?: boolean; catalog: VipCatalog | null | 'failed'; storeReady: boolean | null; prices: Record<string, string> | null }): VipSale {
+  const ios = !s.android && s.ios === true;
+  const words = saleNotice(ios ? 'apple' : 'play');
+  const notice = (k: keyof typeof SALE_NOTICE): VipSale => ({ mode: 'notice', notice: words[k] });
   if (s.catalog === 'failed') return notice('offline');
   if (!s.catalog) return { mode: 'loading', notice: null };
   if (!s.catalog.plans.length) return notice('old-server');
   if (s.catalog.testTopup) return { mode: 'test', notice: null };
-  if (!s.android) return notice('not-android');
-  if (s.catalog.android === false) return notice('not-configured');
+  if (!s.android && !ios) return notice('not-android');
+  if ((ios ? s.catalog.ios : s.catalog.android) === false) return notice('not-configured');
   if (s.storeReady === null) return { mode: 'loading', notice: null };
   if (!s.storeReady) return notice('no-store');
   if (!s.prices) return { mode: 'loading', notice: null };
@@ -92,7 +114,7 @@ export type VipOutcome =
   | { kind: 'unavailable' };
 
 /** What the VIP screen says after "Satın al"; null when nothing needs saying (cancelled, busy). */
-export function vipOutcomeAlert(o: VipOutcome): { title: string; body: string } | null {
+export function vipOutcomeAlert(o: VipOutcome, store: StoreName = 'play'): { title: string; body: string } | null {
   switch (o.kind) {
     case 'done': {
       const end = o.until ? ` Bitiş: ${dateTr(o.until)}.` : '';
@@ -104,11 +126,13 @@ export function vipOutcomeAlert(o: VipOutcome): { title: string; body: string } 
     case 'saved':
       return { title: 'Ödemen alındı', body: 'Aboneliğin, bağlantı kurulur kurulmaz başlayacak. Uygulamayı kapatsan da kaybolmaz.' };
     case 'owned':
-      return { title: 'Aboneliğin zaten var', body: "Bu planın aboneliği Google Play'de açık. Planı Google Play › Abonelikler'den yönetebilirsin." };
+      return store === 'apple'
+        ? { title: 'Aboneliğin zaten var', body: "Bu planın aboneliği App Store'da açık. Planı iPhone Ayarlar › Apple Hesabı › Abonelikler'den yönetebilirsin." }
+        : { title: 'Aboneliğin zaten var', body: "Bu planın aboneliği Google Play'de açık. Planı Google Play › Abonelikler'den yönetebilirsin." };
     case 'failed':
       return { title: 'Abonelik başlatılamadı', body: o.message };
     case 'unavailable':
-      return { title: 'Abonelik', body: SALE_NOTICE['no-store'] };
+      return { title: 'Abonelik', body: saleNotice(store)['no-store'] };
     default:
       return null;
   }
@@ -126,12 +150,18 @@ const STORE_FAILED = {
   network: 'Google Play’e bağlanılamadı. İnternetini kontrol edip yeniden dene; ödeme alınmadı.',
   failed: 'Google Play ödemeyi tamamlamadı. Ödeme alınmadıysa yeniden deneyebilirsin.',
 } as const;
+const STORE_FAILED_IOS: Record<keyof typeof STORE_FAILED, string> = {
+  missing: 'Bu plan App Store’da şu an satışta değil. Biraz sonra yeniden dene.',
+  network: 'App Store’a bağlanılamadı. İnternetini kontrol edip yeniden dene; ödeme alınmadı.',
+  failed: 'App Store ödemeyi tamamlamadı. Ödeme alınmadıysa yeniden deneyebilirsin.',
+};
 const statusOf = (e: unknown) => (e && typeof e === 'object' && typeof (e as { status?: unknown }).status === 'number' ? (e as { status: number }).status : null);
 const errorText = (e: unknown) => (e instanceof Error && e.message ? e.message : 'Abonelik doğrulanamadı. Destek’e yazarsan hemen bakarız.');
 
 // --- The Play flow ----------------------------------------------------------------------------------------
-/** A subscription in Play's purchase list; `acknowledged`: the server (or this phone) already confirmed it. */
-export type SubPurchase = StorePurchase & { acknowledged?: boolean };
+/** A subscription in Play's purchase list; `acknowledged`: the server (or this phone) already confirmed it.
+ *  `renewal`: an App Store renewal (the subscription went on by itself; nothing to tell the person). */
+export type SubPurchase = StorePurchase & { acknowledged?: boolean; renewal?: boolean };
 export type SubProduct = { id: string; price: string };
 
 /** Google Play's subscriptions as the flow uses them (lib/live/play-store playSubs). */
@@ -157,9 +187,12 @@ export type VipBillingDeps<U> = {
   /** A purchase settled with no screen waiting for it (a pending payment that completed, a retry). */
   onLate?: (o: VipOutcome) => void;
   waitMs?: number;
+  /** The store's name in the words (default Google Play). */
+  storeName?: StoreName;
 };
 
 export function createVipBilling<U>(d: VipBillingDeps<U>) {
+  const FAILED = d.storeName === 'apple' ? STORE_FAILED_IOS : STORE_FAILED;
   const inflight = new Map<string, Promise<VipOutcome>>();
   let active: { productId: string; done: (o: VipOutcome) => void } | null = null;
   let ready = false;
@@ -191,7 +224,7 @@ export function createVipBilling<U>(d: VipBillingDeps<U>) {
 
   function settle(p: SubPurchase): Promise<VipOutcome> {
     if (p.state === 'pending') return Promise.resolve({ kind: 'pending' });
-    if (p.state !== 'purchased' || !p.token) return Promise.resolve({ kind: 'failed', message: STORE_FAILED.failed });
+    if (p.state !== 'purchased' || !p.token) return Promise.resolve({ kind: 'failed', message: FAILED.failed });
     return confirm(p);
   }
 
@@ -203,7 +236,11 @@ export function createVipBilling<U>(d: VipBillingDeps<U>) {
   // Coin packs come through the same listener: they are the wallet's (lib/live/billing), not ours.
   const onPurchase = (p: SubPurchase) => {
     if (!VIP_PRODUCT.test(p.productId)) return;
-    void settle(p).then((o) => deliver(p.productId, o));
+    void settle(p).then((o) => {
+      // A renewal nobody is waiting for reaches the server quietly (the end moves on; no "Aboneliğin başladı").
+      if (p.renewal && !(active && active.productId === p.productId)) return;
+      deliver(p.productId, o);
+    });
   };
 
   /** Play says this plan is already owned: verified again, in case the server never heard of it. */
@@ -222,15 +259,18 @@ export function createVipBilling<U>(d: VipBillingDeps<U>) {
     if (kind === 'pending') return deliver(productId, { kind: 'pending' });
     if (kind === 'unavailable') return deliver(productId, { kind: 'unavailable' });
     if (kind === 'owned') return deliver(productId, await recover(productId));
-    deliver(productId, { kind: 'failed', message: STORE_FAILED[kind] });
+    deliver(productId, { kind: 'failed', message: FAILED[kind] });
   }
 
   /** Subscriptions Play holds that nobody acknowledged yet: to the server again. */
   async function reconcile() {
     if (!ready) return;
     const held = (await d.store.owned().catch(() => [] as SubPurchase[])).filter((p) => VIP_PRODUCT.test(p.productId) && p.state === 'purchased' && p.token && !p.acknowledged);
-    const outs = await Promise.all(held.filter((p) => !inflight.has(p.token)).map(confirm));
-    for (const o of outs) if (o.kind === 'done' && !o.replay) d.onLate?.(o);
+    const free = held.filter((p) => !inflight.has(p.token));
+    const outs = await Promise.all(free.map(confirm));
+    outs.forEach((o, i) => {
+      if (o.kind === 'done' && !o.replay && !free[i].renewal) d.onLate?.(o);
+    });
   }
 
   return {

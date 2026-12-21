@@ -6,9 +6,10 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 import { VIP_PLANS } from '@/data/status';
-import { createBilling, type StoreAdapter, type StoreError, type StorePurchase } from '@/lib/live/billing-core';
+import { createBilling, type StoreAdapter, type StoreError, type StoreName, type StorePurchase } from '@/lib/live/billing-core';
 import {
   SALE_NOTICE,
+  SALE_NOTICE_IOS,
   VIP_PRODUCT,
   baseOfferToken,
   createVipBilling,
@@ -41,13 +42,14 @@ describe('Abonelik planları ve satış yolu', () => {
     assert.deepEqual(c.plans, VIP_PLANS.map((p) => ({ productId: vipProductOf(p.days), days: p.days })));
     assert.equal(c.testTopup, false);
     assert.equal(c.android, true);
-    assert.deepEqual(parseVipCatalog(null), { plans: [], testTopup: false, android: null }, 'eski ya da bozuk cevap: plan yok');
+    assert.equal(c.ios, false);
+    assert.deepEqual(parseVipCatalog(null), { plans: [], testTopup: false, android: null, ios: null }, 'eski ya da bozuk cevap: plan yok');
     assert.ok(VIP_PRODUCT.test('vip_30d') && !VIP_PRODUCT.test('coins_1000') && !VIP_PRODUCT.test('vip_'));
   });
 
   test('test sunucusu ücretsiz test aboneliği satar; yoksa Google Play, ancak sunucu doğrulayabiliyorsa', () => {
     const plans = [{ productId: 'vip_7d', days: 7 }];
-    const cat = (x: Partial<VipCatalog>): VipCatalog => ({ plans, testTopup: false, android: true, ...x });
+    const cat = (x: Partial<VipCatalog>): VipCatalog => ({ plans, testTopup: false, android: true, ios: null, ...x });
     const prices = { vip_7d: '₺145,00' };
     assert.equal(vipSale({ android: true, catalog: null, storeReady: null, prices: null }).mode, 'loading');
     assert.equal(vipSale({ android: true, catalog: 'failed', storeReady: null, prices: null }).notice, SALE_NOTICE.offline);
@@ -100,7 +102,7 @@ describe('Abonelik planları ve satış yolu', () => {
 // --- The Play flow ----------------------------------------------------------------------------------------
 type User = { id: string; vipSubUntil: string | null };
 
-function rig(opts: { owned?: SubPurchase[] } = {}) {
+function rig(opts: { owned?: SubPurchase[]; storeName?: StoreName } = {}) {
   const log: string[] = [];
   const s = {
     owned: [...(opts.owned ?? [])],
@@ -149,6 +151,7 @@ function rig(opts: { owned?: SubPurchase[] } = {}) {
     accountId: async () => ACCOUNT,
     onLate: (o) => s.late.push(o),
     waitMs: 200,
+    ...(opts.storeName && { storeName: opts.storeName }),
   });
   const purchase = (token = TOKEN, state: SubPurchase['state'] = 'purchased', productId = 'vip_30d'): SubPurchase => ({ productId, token, state, raw: { token } });
   return { s, log, billing, purchase, until, counted };
@@ -275,5 +278,95 @@ describe('Jeton akışı abonelikleri görmez', () => {
     emit({ productId: 'vip_30d', token: TOKEN, state: 'purchased' });
     await flush();
     assert.deepEqual(late, []);
+  });
+});
+
+// --- iPhone: the App Store's auto-renewable subscriptions (group "VIP") -----------------------------------
+const TX = '2000000812345678';
+
+describe('iPhone: App Store ile abonelik', () => {
+  const plans = [{ productId: 'vip_7d', days: 7 }];
+  const cat = (x: Partial<VipCatalog>): VipCatalog => ({ plans, testTopup: false, android: true, ios: true, ...x });
+
+  test('katalog sunucunun App Store doğrulamasını okur', () => {
+    assert.equal(parseVipCatalog({ vipPlans: [], purchases: { stores: { android: true, ios: true } } }).ios, true);
+    assert.equal(parseVipCatalog({ vipPlans: [], purchases: { stores: { android: true } } }).ios, null);
+  });
+
+  test('sunucu App Store’u doğrulayabiliyorsa iPhone’da “şimdilik Android” yazısı kalkar', () => {
+    const prices = { vip_7d: '155,00 TL' };
+    assert.deepEqual(vipSale({ android: false, ios: true, catalog: cat({}), storeReady: true, prices }), { mode: 'play', notice: null });
+    assert.equal(vipSale({ android: false, ios: true, catalog: cat({}), storeReady: null, prices: null }).mode, 'loading');
+    assert.equal(vipSale({ android: false, ios: true, catalog: cat({ ios: false }), storeReady: null, prices: null }).notice, SALE_NOTICE_IOS['not-configured']);
+    assert.equal(vipSale({ android: false, ios: true, catalog: cat({ android: false }), storeReady: true, prices }).mode, 'play', 'Play’in ayarı iPhone’u etkilemez');
+    assert.equal(vipSale({ android: false, ios: true, catalog: cat({}), storeReady: false, prices: null }).notice, SALE_NOTICE_IOS['no-store']);
+    assert.equal(vipSale({ android: false, ios: true, catalog: cat({}), storeReady: true, prices: {} }).notice, SALE_NOTICE_IOS['no-products']);
+    assert.equal(vipSale({ android: false, ios: true, catalog: cat({ testTopup: true }), storeReady: null, prices: null }).mode, 'test');
+    assert.equal(vipSale({ android: false, catalog: cat({}), storeReady: null, prices: null }).notice, SALE_NOTICE['not-android'], 'web: değişmedi');
+    assert.equal(vipSale({ android: true, ios: true, catalog: cat({ android: false }), storeReady: null, prices: null }).notice, SALE_NOTICE['not-configured'], 'Android: eskisi gibi');
+    for (const k of ['not-configured', 'no-store', 'no-products'] as const) assert.doesNotMatch(SALE_NOTICE_IOS[k], /Google|Play/, k);
+  });
+
+  test('sözler App Store der; Android’in sözleri aynı', () => {
+    assert.match(vipOutcomeAlert({ kind: 'owned' }, 'apple')!.body, /App Store/);
+    assert.match(vipOutcomeAlert({ kind: 'owned' })!.body, /Google Play/);
+    assert.match(vipOutcomeAlert({ kind: 'unavailable' }, 'apple')!.body, /App Store/);
+    assert.equal(vipOutcomeAlert({ kind: 'unavailable' })!.body, SALE_NOTICE['no-store']);
+  });
+
+  test('ödeme → sunucu işlem numarasını doğrular → bitiş sunucudan → sonra işlem bitirilir', async () => {
+    const { s, log, billing, purchase, until } = rig({ storeName: 'apple' });
+    await billing.start();
+    s.onBuy = () => setTimeout(() => s.emitPurchase(purchase(TX)), 0);
+    assert.deepEqual(await billing.buy('vip_30d'), { kind: 'done', until, days: 30, replay: false });
+    assert.deepEqual(log, ['buy:vip_30d', `verify:${TX}`, 'apply', `finish:${TX}`]);
+  });
+
+  test('sunucuya ulaşılamazsa bitirilmez; sonraki açılışta bitmemiş işlem yeniden gider', async () => {
+    const first = rig({ storeName: 'apple' });
+    await first.billing.start();
+    first.s.verify = async () => {
+      throw httpError(0, 'Sunucuya ulaşılamadı.');
+    };
+    first.s.onBuy = () => setTimeout(() => first.s.emitPurchase(first.purchase(TX)), 0);
+    assert.deepEqual(await first.billing.buy('vip_30d'), { kind: 'saved' });
+    assert.ok(!first.log.some((l) => l.startsWith('finish')));
+
+    const next = rig({ storeName: 'apple', owned: [{ ...first.purchase(TX), acknowledged: false }] });
+    await next.billing.start();
+    await flush();
+    await flush();
+    assert.deepEqual(next.log, [`verify:${TX}`, 'apply', `finish:${TX}`]);
+    assert.equal(next.s.late.length, 1, 'ödemesi alınmış abonelik başladığında söylenir');
+  });
+
+  test('App Store yenilemesi sessizce sunucuya gider: bitiş ilerler, “başladı” denmez', async () => {
+    const { s, log, billing, purchase } = rig({ storeName: 'apple' });
+    await billing.start();
+    s.emitPurchase({ ...purchase('2000000899999999'), renewal: true });
+    await flush();
+    await flush();
+    assert.deepEqual(log, ['verify:2000000899999999', 'apply', 'finish:2000000899999999']);
+    assert.deepEqual(s.late, []);
+
+    const again = rig({ storeName: 'apple', owned: [{ ...purchase('2000000899999990'), acknowledged: false, renewal: true }] });
+    await again.billing.start();
+    await flush();
+    await flush();
+    assert.equal(again.log.includes('finish:2000000899999990'), true);
+    assert.deepEqual(again.s.late, []);
+  });
+
+  test('App Store hataları App Store sözleriyle', async () => {
+    const r = rig({ storeName: 'apple' });
+    await r.billing.start();
+    r.s.onBuy = () => setTimeout(() => r.s.emitError({ code: 'network-error', productId: 'vip_30d' }), 0);
+    const o = await r.billing.buy('vip_30d');
+    assert.equal(o.kind, 'failed');
+    assert.match((o as { message: string }).message, /App Store/);
+    const a = rig();
+    await a.billing.start();
+    a.s.onBuy = () => setTimeout(() => a.s.emitError({ code: 'network-error', productId: 'vip_30d' }), 0);
+    assert.deepEqual(await a.billing.buy('vip_30d'), { kind: 'failed', message: 'Google Play’e bağlanılamadı. İnternetini kontrol edip yeniden dene; ödeme alınmadı.' });
   });
 });

@@ -6,6 +6,8 @@
 // (vipSubUntil), through the same path as every balance (lib/live applyServerUser).
 //
 // The obfuscated account id sent to Play is sha256 hex of the server user id, as for coin packs; the server checks it.
+// On an iPhone the App Store sells it the same way (play-store appSubs): the proof is the StoreKit transaction id
+// ({ platform: 'ios', transactionId }) and the account goes as appAccountToken, the server user id itself.
 import { CryptoDigestAlgorithm, digestStringAsync } from 'expo-crypto';
 import { useSyncExternalStore } from 'react';
 import { Linking, Platform } from 'react-native';
@@ -14,8 +16,9 @@ import * as api from '@/lib/api';
 import { showAlert } from '@/lib/alert';
 import { applyServerUser, liveMode, message, myServerId, refreshWallet } from '@/lib/live';
 import { fetchLiveCatalog } from '@/lib/live/catalog-live';
-import { playSubs } from '@/lib/live/play-store';
+import { appSubs, playSubs } from '@/lib/live/play-store';
 import { refreshVisitors } from '@/lib/live/visitors';
+import type { StoreName } from '@/lib/live/billing-core';
 import { createVipBilling, parseVipCatalog, testAlert, vipOutcomeAlert, vipSale, type VipCatalog, type VipOutcome, type VipSale } from '@/lib/live/vip-core';
 
 const PACKAGE = 'com.similarclub.app';
@@ -26,24 +29,30 @@ const applied = (r: { user: api.ServerUser }) => {
   void refreshVisitors(true);
 };
 
+const android = Platform.OS === 'android';
+const ios = Platform.OS === 'ios';
+const STORE: StoreName = ios ? 'apple' : 'play';
+
 type Billing = ReturnType<typeof createVipBilling<api.ServerUser>>;
 let made: Billing | null | undefined;
-/** The Play flow, made on first use: null without Google Play in this build. */
+/** The store flow, made on first use: null without the phone's store in this build. */
 function getBilling(): Billing | null {
   if (made !== undefined) return made;
-  const store = playSubs();
+  const store = ios ? appSubs() : playSubs();
   made = store
     ? createVipBilling<api.ServerUser>({
         store,
-        verify: (productId, token) => api.subscribeVip({ platform: 'android', productId, token }),
+        storeName: STORE,
+        verify: (productId, token) => (ios ? api.subscribeVip({ platform: 'ios', productId, transactionId: token }) : api.subscribeVip({ platform: 'android', productId, token })),
         apply: applied,
         async accountId() {
           if (!myServerId()) await refreshWallet();
           const id = myServerId();
-          return id ? (await digestStringAsync(CryptoDigestAlgorithm.SHA256, id)).toLowerCase() : null;
+          if (!id) return null;
+          return ios ? id.toLowerCase() : (await digestStringAsync(CryptoDigestAlgorithm.SHA256, id)).toLowerCase();
         },
         onLate: (o) => {
-          const a = o.kind === 'done' ? vipOutcomeAlert(o) : null;
+          const a = o.kind === 'done' ? vipOutcomeAlert(o, STORE) : null;
           if (a) showAlert(a.title, a.body);
         },
       })
@@ -55,12 +64,11 @@ function getBilling(): Billing | null {
 /** `prices`: Play's price of each plan (product id → text), once Play answered. `renewing`: a store subscription of
  *  mine renews on its own (buying another plan would charge twice: the screen sends to Play's subscriptions). */
 export type VipShop = VipSale & { prices: Record<string, string>; renewing: { productId: string; platform: string } | null };
-const android = Platform.OS === 'android';
 let catalog: VipCatalog | null | 'failed' = null;
 let storeReady: boolean | null = null;
 let prices: Record<string, string> | null = null;
 let renewing: VipShop['renewing'] = null;
-const shopOf = (): VipShop => ({ ...vipSale({ android, catalog, storeReady, prices }), prices: prices ?? {}, renewing });
+const shopOf = (): VipShop => ({ ...vipSale({ android, ios, catalog, storeReady, prices }), prices: prices ?? {}, renewing });
 let shop: VipShop = shopOf();
 const listeners = new Set<() => void>();
 const publish = () => {
@@ -82,7 +90,7 @@ async function readStatus() {
 }
 
 let opening: Promise<void> | null = null;
-/** Called when the VIP screen opens: the server's plans and my subscription, then Play's prices on Android. */
+/** Called when the VIP screen opens: the server's plans and my subscription, then the store's prices on the phone. */
 export function openVipShop(): Promise<void> {
   if (!liveMode()) return Promise.resolve();
   opening ??= (async () => {
@@ -99,7 +107,7 @@ export function openVipShop(): Promise<void> {
     }
     catalog = c;
     publish();
-    if (!android || c.testTopup || !c.plans.length || c.android === false) return;
+    if ((!android && !ios) || c.testTopup || !c.plans.length || (ios ? c.ios : c.android) === false) return;
     const billing = getBilling();
     if (!billing) return void ((storeReady = false), publish());
     const wasReady = billing.ready;
@@ -116,7 +124,7 @@ export function openVipShop(): Promise<void> {
 
 /** Once signed in at app start (LiveSync): a Play subscription the server never answered for is sent again. */
 export function resumeVip() {
-  const billing = android && liveMode() ? getBilling() : null;
+  const billing = (android || ios) && liveMode() ? getBilling() : null;
   if (billing) void billing.start();
 }
 
@@ -138,9 +146,9 @@ export async function buyVip(productId: string): Promise<{ title: string; body: 
   }
   if (s.mode !== 'play') return { title: 'Abonelik', body: s.notice ?? 'Abonelik planları hazırlanıyor…' };
   const billing = getBilling();
-  if (!billing) return vipOutcomeAlert({ kind: 'unavailable' });
-  if (!billing.ready && !(await billing.start())) return vipOutcomeAlert({ kind: 'unavailable' });
+  if (!billing) return vipOutcomeAlert({ kind: 'unavailable' }, STORE);
+  if (!billing.ready && !(await billing.start())) return vipOutcomeAlert({ kind: 'unavailable' }, STORE);
   const o: VipOutcome = await billing.buy(productId);
   if (o.kind === 'done') void readStatus().catch(() => {});
-  return vipOutcomeAlert(o);
+  return vipOutcomeAlert(o, STORE);
 }

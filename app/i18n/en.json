@@ -9666,5 +9666,9 @@
  "App Store'a şu an ulaşılamıyor. İnternetini kontrol edip biraz sonra yeniden dene.": "Can't reach the App Store right now. Check your internet and try again in a bit.",
  "App Store’a bağlanılamadı. İnternetini kontrol edip yeniden dene; ödeme alınmadı.": "Couldn't connect to the App Store. Check your internet and try again; you weren't charged.",
  "Bu paket App Store’da şu an satışta değil. Biraz sonra yeniden dene.": "This pack isn't on sale on the App Store right now. Try again in a bit.",
- "Jeton paketleri App Store'da hazırlanıyor; çok yakında burada.": "Coin packs are being set up on the App Store; here very soon."
+ "Jeton paketleri App Store'da hazırlanıyor; çok yakında burada.": "Coin packs are being set up on the App Store; here very soon.",
+ "Abonelik planları App Store'da hazırlanıyor; çok yakında burada.": "Subscription plans are being set up on the App Store; coming here very soon.",
+ "App Store ile abonelik çok yakında açılıyor.": "Subscriptions through the App Store are coming very soon.",
+ "Bu plan App Store’da şu an satışta değil. Biraz sonra yeniden dene.": "This plan isn't on sale on the App Store right now. Try again a bit later.",
+ "Bu planın aboneliği App Store'da açık. Planı iPhone Ayarlar › Apple Hesabı › Abonelikler'den yönetebilirsin.": "You already have this plan on the App Store. You can manage it in iPhone Settings › Apple Account › Subscriptions."
 }

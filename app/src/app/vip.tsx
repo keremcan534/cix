@@ -221,7 +221,8 @@ function Vip() {
   const p = plans.find((x) => x.days === plan) ?? plans[0];
   const store = Platform.OS === 'ios' ? 'App Store' : 'Google Play';
   const live = liveMode();
-  // Live mode: the subscription is the server's (lib/live/vip): free on a test server, through Google Play otherwise;
+  // Live mode: the subscription is the server's (lib/live/vip): free on a test server, through Google Play (the App
+  // Store on an iPhone) otherwise;
   // the days left above come from the server's answer. The demo adds the days here.
   const sale = useVipShop();
   const [buying, setBuying] = useState(false);
@@ -250,7 +251,7 @@ function Vip() {
         { text: 'Vazgeç', style: 'cancel' },
         { text: "Google Play'i aç", onPress: () => openPlaySubscriptions(sale.renewing?.productId) },
       ]);
-    // Google Play's own sheet shows the price and asks.
+    // The store's own sheet (Google Play, the App Store) shows the price and asks.
     run();
   };
   const buy = () =>
