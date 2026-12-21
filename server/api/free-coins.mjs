@@ -17,6 +17,12 @@
 // (a lot with source_lot: the same coins given back, never new ones).
 // Each lot says how much of it is still in the account (`left`, coin_lots.remaining) and what was spent (or taken
 // back); the diamonds hosts got from it (diamond_locks.coin_lot, not reversed) are the part that can become cash.
+// What it costs us (owners, 21 Dec 2026: "maliyeti yalnızca yayıncılara geçen elmas + bunlardan yansıyan bonuslar ve
+// ajans kazancı"), in diamonds and at the diamond value (`cost`): those diamonds; the agency commission and BD share of
+// each gift they came from, by the diamonds' share of the gift (agency_commissions, bd_ledger through the gift's
+// income event); and the host's weekly bonus of that Turkey week, by the diamonds' share of what she earned then
+// (host_bonuses, less what was taken back). Diamonds from a paid message or call have no gift event: no commission. The
+// coins' list price (`tl`) stays beside it, as what they would have sold for.
 // Free things that are not coins: Oda roketi's item prizes (`items.rocket`, at the shop's price for the days won) and
 // Çantam's gifts (`items.backpack`: given, and sent on, at the gift's price; a send makes the gift's diamonds).
 // Money: `value.coinTl` is Canlı ayarlar › Jeton değeri (TL for 1.000 coins: the packs' list price), `value.diamondTl`
@@ -85,12 +91,42 @@ const LOTS = (from) => `
        AND l.source_lot IS NULL
        AND NOT (l.channel IN ('bonus', 'kampanya') AND (p.platform = 'test' OR coalesce(p.sandbox, false)))
        AND l.created_at >= ${from}),
-  d AS (SELECT k.coin_lot, sum(k.amount) AS diamonds FROM diamond_locks k JOIN f ON f.id = k.coin_lot WHERE k.status = 'active' GROUP BY 1)
+  d AS (
+    SELECT k.coin_lot, sum(k.amount) AS diamonds,
+           sum(k.amount * coalesce((ac.agency_amount + ac.parent_amount + ac.transition_amount) / nullif(ac.base_diamonds, 0), 0)) AS agency,
+           sum(k.amount * coalesce(bd.amount / nullif(ac.base_diamonds, 0), 0)) AS bd,
+           sum(k.amount * coalesce(hb.rate, 0)) AS bonus
+      FROM diamond_locks k
+      JOIN f ON f.id = k.coin_lot
+      LEFT JOIN income_events ie ON k.gift_event IS NOT NULL AND ie.source_ref = 'gift:' || k.gift_event
+      LEFT JOIN agency_commissions ac ON ac.income_event_id = ie.id AND ac.reclaimed_at IS NULL
+      LEFT JOIN LATERAL (SELECT sum(b.amount) AS amount FROM bd_ledger b WHERE b.commission_id = ac.id) bd ON true
+      LEFT JOIN LATERAL (
+        SELECT least(1, greatest(0, h.bonus - coalesce(h.reversed_amount, 0) - h.refund_taken)::numeric / nullif(h.earned, 0)) AS rate
+          FROM host_bonuses h
+         WHERE h.user_id = k.user_id AND h.week_start = date_trunc('week', k.created_at AT TIME ZONE '${TZ}')::date) hb ON true
+     WHERE k.status = 'active' GROUP BY 1)
   `;
 
 const n = (v) => Number(v ?? 0);
 /** Coins at Canlı ayarlar' value: TL, two decimals. */
 const tlOf = (coins, per1000) => Math.round(n(coins) * n(per1000) * 100 / 1000) / 100;
+
+/**
+ * What free coins cost us, from the diamonds they made and what those diamonds brought on (all in diamonds, four
+ * decimals at most): { parts: { diamonds, agency, bd, bonus }, diamonds (their sum, rounded), tl, partsTl } at
+ * `diamondTl` TL per 1.000 diamonds.
+ */
+export function costOf(parts, diamondTl) {
+  const p = Object.fromEntries(['diamonds', 'agency', 'bd', 'bonus'].map((k) => [k, Math.round(n(parts[k]) * 10_000) / 10_000]));
+  const total = p.diamonds + p.agency + p.bd + p.bonus;
+  return {
+    parts: p,
+    diamonds: Math.round(total),
+    tl: tlOf(total, diamondTl),
+    partsTl: Object.fromEntries(Object.entries(p).map(([k, v]) => [k, tlOf(v, diamondTl)])),
+  };
+}
 
 /** What a free item is worth at the shop: its price, for the days won when the shop sells it for other days. */
 export function itemValue(item, days) {
@@ -116,7 +152,7 @@ export const freeCoinRoutes = {
     const [bySource, totals, days, test, play, rocketItems, backpack] = await Promise.all([
       db.query(
         `${lots} SELECT f.source, count(*) AS count, count(DISTINCT f.user_id) AS people, sum(f.amount) AS coins, sum(f.remaining) AS left_coins,
-                coalesce(sum(d.diamonds), 0) AS diamonds
+                coalesce(sum(d.diamonds), 0) AS diamonds, coalesce(sum(d.agency), 0) AS agency, coalesce(sum(d.bd), 0) AS bd, coalesce(sum(d.bonus), 0) AS bonus
            FROM f LEFT JOIN d ON d.coin_lot = f.id WHERE NOT f.test GROUP BY f.source`,
         at,
       ),
@@ -164,11 +200,13 @@ export const freeCoinRoutes = {
       const r = rows.get(key);
       const coins = n(r?.coins);
       const left = n(r?.left_coins);
-      return { key, label, group, count: n(r?.count), people: n(r?.people), coins, left, spent: coins - left, diamonds: n(r?.diamonds), tl: tlOf(coins, coinTl) };
+      const cost = costOf({ diamonds: n(r?.diamonds), agency: n(r?.agency), bd: n(r?.bd), bonus: n(r?.bonus) }, diamondTl);
+      return { key, label, group, count: n(r?.count), people: n(r?.people), coins, left, spent: coins - left, diamonds: n(r?.diamonds), tl: tlOf(coins, coinTl), cost };
     });
     const sum = (list) => {
       const t = list.reduce((a, x) => ({ coins: a.coins + x.coins, left: a.left + x.left, spent: a.spent + x.spent, diamonds: a.diamonds + x.diamonds, count: a.count + x.count }), { coins: 0, left: 0, spent: 0, diamonds: 0, count: 0 });
-      return { ...t, tl: tlOf(t.coins, coinTl), leftTl: tlOf(t.left, coinTl), spentTl: tlOf(t.spent, coinTl), diamondsTl: tlOf(t.diamonds, diamondTl) };
+      const cost = costOf(Object.fromEntries(['diamonds', 'agency', 'bd', 'bonus'].map((k) => [k, list.reduce((a, x) => a + x.cost.parts[k], 0)])), diamondTl);
+      return { ...t, tl: tlOf(t.coins, coinTl), leftTl: tlOf(t.left, coinTl), spentTl: tlOf(t.spent, coinTl), diamondsTl: tlOf(t.diamonds, diamondTl), cost };
     };
     const people = new Map(totals.rows.map((r) => [r.play === null ? 'all' : r.play ? 'play' : 'gift', n(r.people)]));
     const gift = { ...sum(sources.filter((x) => x.group === 'gift')), people: people.get('gift') ?? 0 };
