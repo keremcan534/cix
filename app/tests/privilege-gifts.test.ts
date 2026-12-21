@@ -39,11 +39,13 @@ test('rozet bilgisi: hangi ayrıcalık, hangi seviye, açık mı', () => {
   assert.equal(privilegeOpen(both, { svipLevel: 3, nobleTier: 2 }), true);
 });
 
-test('raf yalnız ayrıcalığı olana: VIP, rütbe ya da abonelik; hiçbiri yoksa bu hediyeler hiç gelmez (19 Ara 2026)', () => {
+test('raf herkese görünür; ayrıcalığı olmayanda hediyeler pasif, hakkı olanda açık (21 Ara 2026)', () => {
   const none = { svipLevel: 0, nobleTier: 0, sub: false };
-  assert.deepEqual(offeredGifts(gifts, none).map((g) => g.id), ['hot']);
-  for (const hold of [{ ...none, svipLevel: 1 }, { ...none, nobleTier: 1 }, { ...none, sub: true }]) assert.equal(offeredGifts(gifts, hold).length, gifts.length);
-  // Küçük paneller rütbe kilidi çizmez: rütbe hediyesi yalnız açılmışsa.
+  for (const hold of [none, { ...none, svipLevel: 1 }, { ...none, nobleTier: 1 }, { ...none, sub: true }]) assert.equal(offeredGifts(gifts, hold).length, gifts.length);
+  // Hakkı olmayan görür ama gönderemez (gift-sheet isLocked); hakkı olan gönderir.
+  assert.ok(offeredGifts(gifts, none).filter(isPrivilegeGift).every((g) => !privilegeOpen(g, none)));
+  assert.equal(privilegeOpen(gifts.find((g) => g.id === 'v2')!, { ...none, svipLevel: 2 }), true);
+  // Küçük paneller rütbe kilidi çizmez: rütbe hediyesi yalnız açılmışsa; VIP hediyeleri kilitli çizilir.
   assert.deepEqual(offeredInSmall(gifts, { ...none, nobleTier: 1 }).map((g) => g.id), ['hot', 'v5', 'v2', 'r1', 'hotVip']);
-  assert.deepEqual(offeredInSmall(gifts, none).map((g) => g.id), ['hot']);
+  assert.deepEqual(offeredInSmall(gifts, none).map((g) => g.id), ['hot', 'v5', 'v2', 'hotVip']);
 });
