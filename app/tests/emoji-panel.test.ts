@@ -5,6 +5,7 @@
 import { register } from 'node:module';
 import { beforeEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import { ANIMATION_SEED } from '@/data/animations';
 import { STICKER_PACKS } from '@/data/catalog';
@@ -139,6 +140,47 @@ describe('Emoji paneli: Favoriler', () => {
     assert.ok(!keys.includes('k0'));
   });
 
+  test('her kullanılan favorilere düşer: FAV_MAX kadar çok kullanılan varken yeni seçilen de görünür', async () => {
+    const { bumpUse, favourites, FAV_MAX, FAV_RECENT } = await pure();
+    let use = {};
+    let now = 0;
+    // FAV_MAX stickers used three times each fill Favoriler.
+    for (let i = 0; i < FAV_MAX; i++) for (let j = 0; j < 3; j++) use = bumpUse(use, stickerToken(`agir-${i}`), ++now);
+    // A new one used once is in it at once, after those used more.
+    use = bumpUse(use, kahkaha, ++now);
+    let favs = favourites(use, [], () => true);
+    assert.equal(favs.length, FAV_MAX);
+    assert.ok(favs.includes(kahkaha));
+    assert.equal(favs.at(-1), kahkaha);
+    // The FAV_RECENT latest picks are all in it, the latest first among equal counts.
+    const yeni = Array.from({ length: FAV_RECENT }, (_, i) => stickerToken(`yeni-${i}`));
+    for (const k of yeni) use = bumpUse(use, k, ++now);
+    favs = favourites(use, [], () => true);
+    assert.equal(favs.length, FAV_MAX);
+    assert.deepEqual(favs.slice(-FAV_RECENT), [...yeni].reverse());
+    // Most used first still: the heavy ones lead.
+    assert.equal(favs[0], stickerToken(`agir-${FAV_MAX - 1}`));
+  });
+
+  test('bellek dolu olsa da son seçilenler unutulmaz', async () => {
+    const { bumpUse, favourites, USE_KEEP, FAV_RECENT } = await pure();
+    let use = {};
+    let now = 0;
+    for (let i = 0; i < USE_KEEP; i++) for (let j = 0; j < 2; j++) use = bumpUse(use, `k${i}`, ++now);
+    const yeni = Array.from({ length: FAV_RECENT }, (_, i) => `yeni-${i}`);
+    for (const k of yeni) use = bumpUse(use, k, ++now);
+    assert.equal(Object.keys(use).length, USE_KEEP);
+    for (const k of yeni) assert.ok(k in use, k);
+    assert.ok(yeni.every((k) => favourites(use, [], () => true).includes(k)));
+  });
+
+  test('gönderilemeyen (süresi biten paket, kapanan Rütbe) son seçilenlerin yerini tutmaz', async () => {
+    const { bumpUse, favourites } = await pure();
+    let use = bumpUse({}, kalp, 1);
+    use = bumpUse(use, kahkaha, 2);
+    assert.deepEqual(favourites(use, [], (k) => k !== kalp), [kahkaha]);
+  });
+
   test('Hareketli anahtarı çıkartmadan ayrılır', async () => {
     const { animKey, animIdOf } = await pure();
     assert.equal(animIdOf(animKey('an-clap')), 'an-clap');
@@ -231,5 +273,25 @@ describe('Hareketli: kişinin mikrofonunda', () => {
     } finally {
       stop();
     }
+  });
+});
+
+describe('Emoji paneli: her seçim Favoriler\'e sayılır', () => {
+  // components/EmojiPanel is React Native; its source is read so every way out of the panel stays counted.
+  const src = readFileSync(new URL('../src/components/EmojiPanel.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+
+  test('panelden çıkan her emoji pick() ile gider (sayılır); onPick yalnız pick() içinde çağrılır', () => {
+    assert.match(src, /const pick = \(e: string\) => \{\n    if \(locked\) return;\n    rememberEmoji\(e\);\n    notePick\(e\);\n    onPick\(e\);/);
+    assert.equal(src.match(/\bonPick\(/g)?.length, 1);
+  });
+
+  test('açık Rütbe emojisi sayılır, Favoriler\'de görünür ve gönderilebilir', () => {
+    assert.match(src, /x\.open \? pick\(stickerToken\(x\.id\)\)/);
+    assert.match(src, /if \(isRankEmojiId\(id\)\) return !!openRank\(id\);/);
+    assert.match(src, /const r = openRank\(id\);\n    if \(r\) return rankCell\(r\);/);
+  });
+
+  test('Favoriler\'e dönünce başka sekmede yapılan seçimler görünür', () => {
+    assert.match(src, /if \(next\.id === 'fav' && tab\.id !== 'fav'\) setCounts\(pickCounts\(\)\);/);
   });
 });
