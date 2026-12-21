@@ -4,8 +4,12 @@
 
 /** dance: a Dans Pisti level's dancers (server/api/dance.mjs). */
 export type FxKind = 'gift' | 'entry' | 'dance';
-/** One clip: which gift (data/mock GIFTS id), entry effect (COSMETICS `fx`) or floor level plays it, where it is, its size and length. */
-export type FxVideo = { kind: FxKind; id: string; url: string; bytes: number; ms: number };
+/**
+ * One clip: which gift (data/mock GIFTS id), entry effect (COSMETICS `fx`) or floor level plays it, where it is, its size
+ * and length. `back`: a gift's clip plays over the room's background, under its mics and chat (Yönetim › Hediyeler's
+ * Oynatma katmanı, server `layer: 'back'`); without it, over everything.
+ */
+export type FxVideo = { kind: FxKind; id: string; url: string; bytes: number; ms: number; back?: true };
 
 const ID = /^[A-Za-z0-9_-]{1,32}$/;
 // /api/fx/<name>.mp4 (a clip in server/api/fx) or /api/fx/g/<id>.mp4 (an admin's gift's, server/api/custom-gifts.mjs;
@@ -33,7 +37,7 @@ export function parseFxList(raw: unknown): FxVideo[] | null {
     const bytes = whole(o.bytes, MAX_BYTES);
     if (!bytes || seen.has(`${kind}:${o.id}`)) continue;
     seen.add(`${kind}:${o.id}`);
-    out.push({ kind, id: o.id, url: o.url, bytes, ms: whole(o.ms, MAX_MS) });
+    out.push({ kind, id: o.id, url: o.url, bytes, ms: whole(o.ms, MAX_MS), ...(kind === 'gift' && o.layer === 'back' ? { back: true as const } : {}) });
   }
   return out;
 }

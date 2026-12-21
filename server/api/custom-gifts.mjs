@@ -7,11 +7,11 @@
 // with a compiled gift's id (builtin) holds only what was changed about it, every NULL column "as in the app".
 //
 //   GET  /api/admin/gifts[?builtin=1]                      → { gifts, limits, convert, storage, globalMinPrice }  (builtin=1: the app's own too)
-//   POST /api/admin/gifts        { name, price, cat, minSvip?, emoji?, enabled?, icon, video?, mark?, global? } → { gift }
+//   POST /api/admin/gifts        { name, price, cat, minSvip?, emoji?, enabled?, icon, video?, mark?, global?, layer? } → { gift }
 //   POST /api/admin/gifts/update { id, …any of the above; video: null takes it off }        → { gift }
 //        an app's own gift too: icon: null gives it the app's picture again, video: null stops its video
 //   POST /api/admin/gifts/reset  { id, fields? }           → { gift }   an app's own gift back to the app's values
-//        (fields: any of name, emoji, price, cat — with its VIP level —, enabled, sort, icon, video, mark, global; none: all)
+//        (fields: any of name, emoji, price, cat — with its VIP level —, enabled, sort, icon, video, mark, global, layer; none: all)
 //   POST /api/admin/gifts/delete { id }                    → { deleted }  (an admin's gift; the app's own can't go)
 //   POST /api/admin/gifts/order  { ids }                   → { gifts }   (each id's place: its index; lower first)
 //   POST /api/admin/gifts/fetch  { slot: 'icon'|'video', url } → { url, link, kind, type, bytes, video, svga }
@@ -143,6 +143,8 @@ const viewOf = (r) =>
     video: r.video_url ? Object.freeze({ url: r.video_url, bytes: Number(r.video_bytes), ms: Number(r.video_ms ?? 0), v: r.video_v }) : null,
     videoOff: r.video_off === true,
     global: r.global === true,
+    // Katman (308): 'back' plays over the room's background, under its mics and chat; null over everything.
+    layer: r.fx_layer ?? null,
     // Yakında (115): null on an app's gift is "as in the app" (catalog.mjs GIFTS_SOON).
     soon: r.soon ?? null,
     // İlişki teklifinde kullanılır (151): null on an app's gift is "as in the app" (only bag-cift).
@@ -216,6 +218,7 @@ function appGiftOf(base, o) {
     videoOff: !!o?.videoOff,
     mark: appMarkOf(base.id, o?.mark),
     global: o?.global === true,
+    layer: o?.layer ?? null,
     soon: o?.soon ?? GIFTS_SOON.has(base.id),
     proposal: o?.proposal ?? base.id === DEFAULT_PROPOSAL_GIFT,
     relLevel: o?.relLevel ?? 0,
@@ -355,7 +358,7 @@ const fxUrl = (id, v) => `${FX_PATH}g/${id}.mp4?v=${v}`;
 export const giftFx = (hidden = new Set(), family = false) =>
   allGifts()
     .filter((g) => g.video && !hidden.has(g.id) && (g.builtin || g.enabled) && (family || !BOND_GIFTS.has(g.id)))
-    .map((g) => ({ kind: 'gift', id: g.id, url: fxUrl(g.id, g.video.v), bytes: g.video.bytes, ms: g.video.ms }));
+    .map((g) => ({ kind: 'gift', id: g.id, url: fxUrl(g.id, g.video.v), bytes: g.video.bytes, ms: g.video.ms, ...(g.layer === 'back' ? { layer: 'back' } : {}) }));
 /** The app's gifts whose own clip (fx.mjs) isn't played: given another video, or stopped. fx.mjs leaves them out. */
 export const replacedClips = () => new Set([...snap.rows.values()].filter((r) => r.builtin && (r.video || r.videoOff)).map((r) => r.id));
 
@@ -1260,6 +1263,7 @@ const auditOf = (r) =>
     video: r.video_url ?? null,
     ...(r.video_off ? { videoOff: true } : {}),
     ...(r.global ? { global: true } : {}),
+    ...(r.fx_layer ? { layer: r.fx_layer } : {}),
     ...(r.soon !== null && r.soon !== undefined ? { soon: r.soon } : {}),
     ...(r.proposal !== null && r.proposal !== undefined ? { proposal: r.proposal } : {}),
     ...(r.rel_level !== null && r.rel_level !== undefined ? { relLevel: r.rel_level } : {}),
@@ -1328,6 +1332,7 @@ const changedOf = (r) =>
         ...(r.icon_url !== null ? ['icon'] : []),
         ...(r.video_url !== null || r.video_off || r.job_status !== null ? ['video'] : []),
         ...(r.global ? ['global'] : []),
+        ...(r.fx_layer ? ['layer'] : []),
         ...(r.soon !== null && r.soon !== undefined ? ['soon'] : []),
         ...(r.proposal !== null && r.proposal !== undefined ? ['proposal'] : []),
         ...(r.rel_level !== null && r.rel_level !== undefined ? ['relLevel'] : []),
@@ -1350,6 +1355,7 @@ const customView = (x, sent) => ({
   // Profil izleri: { role, kind, hours } or null (a plain gift).
   mark: storedMark(x) ?? null,
   global: x.global === true,
+  layer: x.fx_layer ?? 'front',
   proposal: x.proposal === true,
   relLevel: Number(x.rel_level ?? 0),
   icon: x.icon_url,
@@ -1384,6 +1390,7 @@ function appView(id, x, sent) {
     enabled: g.enabled,
     mark: g.mark,
     global: g.global,
+    layer: g.layer ?? 'front',
     soon: g.soon,
     proposal: g.proposal,
     relLevel: g.relLevel ?? 0,
@@ -1491,7 +1498,16 @@ const writeLimit = (a) => limit(`gifts-admin:${a.id}`, 60, 'Çok fazla deneme, b
  * What POST /api/admin/gifts/reset can give back to one of the app's gifts; without `fields`, all but its place (an
  * ordered shelf keeps its order). Its place goes back with its shelf when it was moved to another one.
  */
-const RESET = ['name', 'emoji', 'price', 'cat', 'enabled', 'sort', 'icon', 'video', 'mark', 'global', 'soon', 'proposal', 'relLevel'];
+const RESET = ['name', 'emoji', 'price', 'cat', 'enabled', 'sort', 'icon', 'video', 'mark', 'global', 'layer', 'soon', 'proposal', 'relLevel'];
+/**
+ * Katman (308): `b.layer` 'front' (over everything, as every gift before; stored as null) or 'back' (over the room's
+ * background, under its mics and chat); undefined when the body doesn't say.
+ */
+function layerOf(b) {
+  if (b.layer === undefined) return undefined;
+  if (b.layer !== 'front' && b.layer !== 'back') throw new HttpError(400, 'Katman seçimi geçersiz');
+  return b.layer === 'back' ? 'back' : null;
+}
 /** İlişki Hediyesi (155): `b.relLevel` 0 (none) or the Kalp Seviyesi 1–10 it needs; undefined when the body doesn't say. */
 function relLevelOf(b) {
   if (b.relLevel === undefined) return undefined;
@@ -1570,6 +1586,8 @@ async function updateApp(req, a, id, b) {
   // Global hediye (global-gifts.mjs): checked with the price it will have.
   const global = globalSave(b, { id, price: next.price === undefined ? cur.price : (next.price ?? base.price), was: cur.global });
   if (global !== undefined) next.global = global;
+  const layer = layerOf(b);
+  if (layer !== undefined) next.layer = layer;
   // The app's picture as the panel shows it, or null: back to it. Another address: a new icon.
   if (b.icon !== undefined) {
     if (b.icon === null || b.icon === artUrl('gifts', id)) {
@@ -1606,6 +1624,7 @@ async function updateApp(req, a, id, b) {
       if (next.minSvip !== undefined) set('min_svip', next.minSvip);
       if (next.mark !== undefined) for (const [col, v] of Object.entries(next.mark)) set(col, v);
       if (next.global !== undefined) set('global', next.global);
+      if (next.layer !== undefined) set('fx_layer', next.layer);
       if (next.soon !== undefined) set('soon', next.soon);
       if (next.proposal !== undefined) set('proposal', next.proposal);
       if (next.relLevel !== undefined) set('rel_level', next.relLevel);
@@ -1679,6 +1698,7 @@ export const customGiftRoutes = {
     if (b.enabled !== undefined && typeof b.enabled !== 'boolean') throw new HttpError(400, 'Açık/kapalı geçersiz');
     const mark = markCols(b.mark ?? null);
     const global = globalSave(b, { price }) ?? null;
+    const layer = layerOf(b) ?? null;
     const proposal = proposalOf(b, cat) ?? null;
     const relLevel = relLevelOf(b) ?? 0;
     nameFree(name, null);
@@ -1694,11 +1714,11 @@ export const customGiftRoutes = {
         const first = await firstSort(c, cat);
         const r = await c.query(
           `INSERT INTO custom_gifts (id, name, emoji, price, cat, min_svip, sort, enabled, icon_url, video_url, video_bytes, video_ms, video_v, job_status, job_source, job_fill,
-                                     created_by, updated_by, icon_link, video_link, job_opaque, mark_role, mark_kind, mark_hours, mark_minutes, global, min_rank, proposal, rel_level)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28) RETURNING *`,
+                                     created_by, updated_by, icon_link, video_link, job_opaque, mark_role, mark_kind, mark_hours, mark_minutes, global, min_rank, proposal, rel_level, fx_layer)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29) RETURNING *`,
           [id, name, emoji, price, cat, minSvip, first, b.enabled !== false, icon.url, stacked?.url ?? null, stacked?.bytes ?? null, stacked?.ms ?? null, stacked?.v ?? null,
             video?.kind === 'source' ? 'processing' : null, video?.kind === 'source' ? video.url : null, video?.kind === 'source' ? video.fill : null, a.id, iconLink, videoLink,
-            video?.kind === 'source' && video.opaque, mark.mark_role === 'none' ? null : mark.mark_role, mark.mark_kind, mark.mark_hours, mark.mark_minutes, global, minRank, proposal, relLevel],
+            video?.kind === 'source' && video.opaque, mark.mark_role === 'none' ? null : mark.mark_role, mark.mark_kind, mark.mark_hours, mark.mark_minutes, global, minRank, proposal, relLevel, layer],
         );
         await checkMarkPrices(c, r.rows[0]);
         await audited(c, a.id, 'gift.create', { gift: id, before: null, after: auditOf(r.rows[0]), ...panelDetail(a) }, clientIp(req));
@@ -1749,6 +1769,8 @@ export const customGiftRoutes = {
     if (mark !== undefined) next.mark = { ...mark, mark_role: mark.mark_role === 'none' ? null : mark.mark_role };
     const global = globalSave(b, { id, price: next.price ?? cur.price, was: cur.global });
     if (global !== undefined) next.global = global;
+    const layer = layerOf(b);
+    if (layer !== undefined) next.layer = layer;
     const proposal = proposalOf(b, cat);
     if (proposal !== undefined) next.proposal = proposal;
     const relLevel = relLevelOf(b);
@@ -1786,6 +1808,7 @@ export const customGiftRoutes = {
         if (next.enabled !== undefined) set('enabled', next.enabled);
         if (next.mark !== undefined) for (const [col, v] of Object.entries(next.mark)) set(col, v);
         if (next.global !== undefined) set('global', next.global);
+        if (next.layer !== undefined) set('fx_layer', next.layer);
         if (next.soon !== undefined) set('soon', next.soon);
         if (next.proposal !== undefined) set('proposal', next.proposal);
         if (next.relLevel !== undefined) set('rel_level', next.relLevel);
@@ -1905,6 +1928,7 @@ export const customGiftRoutes = {
         if (fields.includes('enabled')) sets.push('enabled = NULL');
         if (fields.includes('mark')) sets.push('mark_role = NULL', 'mark_kind = NULL', 'mark_hours = NULL', 'mark_minutes = NULL');
         if (fields.includes('global')) sets.push('global = NULL');
+        if (fields.includes('layer')) sets.push('fx_layer = NULL');
         if (fields.includes('soon')) sets.push('soon = NULL');
         if (fields.includes('proposal')) sets.push('proposal = NULL');
         if (fields.includes('relLevel')) sets.push('rel_level = NULL');

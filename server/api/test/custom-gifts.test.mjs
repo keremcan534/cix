@@ -441,6 +441,30 @@ describe('Yönetim › Hediyeler', () => {
     assert.equal((await fetch(`${h.base}${fx.url}`)).status, 404);
   });
 
+  test('katman: arka planda oynayan hediye FX listesinde layer back der; varsayılan her şeyin üstü; uygulamanın hediyesinde de, sıfırlanır (21 Aralık)', { skip: NO_FFMPEG }, async () => {
+    await freshAdmin();
+    const url = await upload(admin, 'giftvideo', fs.readFileSync(files.stacked), 'video/mp4');
+    const g = await newGift({ video: { url, kind: 'stacked' }, layer: 'back' });
+    assert.equal(g.layer, 'back');
+    assert.equal((await catalog()).fx.find((x) => x.id === g.id).layer, 'back');
+    // Over everything again: stored as before, the list says nothing (an older app plays it the same way).
+    assert.equal((await ok(call('POST', '/api/admin/gifts/update', { id: g.id, layer: 'front' }, admin.session), 'üste al')).gift.layer, 'front');
+    assert.equal('layer' in (await catalog()).fx.find((x) => x.id === g.id), false);
+    await refused(call('POST', '/api/admin/gifts/update', { id: g.id, layer: 'orta' }, admin.session), 400, /Katman/);
+    const plain = await newGift();
+    assert.equal(plain.layer, 'front', 'yeni hediye varsayılanı');
+    const audit = (await q("SELECT detail FROM audit_events WHERE action = 'gift.update' AND detail->>'gift' = $1 ORDER BY id DESC LIMIT 1", [g.id])).rows;
+    assert.equal(audit[0].detail.before.layer, 'back');
+    assert.equal(audit[0].detail.after.layer, undefined);
+    // An app's own gift: chosen, shown, and given back with Sıfırla.
+    const appList = async () => (await ok(call('GET', '/api/admin/gifts?builtin=1', null, admin.session), 'uygulamanın hediyeleri')).gifts;
+    const own = (await appList()).find((x) => x.builtin && x.layer === 'front');
+    assert.equal((await ok(call('POST', '/api/admin/gifts/update', { id: own.id, layer: 'back' }, admin.session), 'uygulama hediyesi')).gift.layer, 'back');
+    assert.ok((await appList()).find((x) => x.id === own.id).changed.includes('layer'));
+    await ok(call('POST', '/api/admin/gifts/reset', { id: own.id, fields: ['layer'] }, admin.session), 'sıfırla');
+    assert.equal((await appList()).find((x) => x.id === own.id).layer, 'front');
+  });
+
   test('saydam kaynak sunucuda yığılmış videoya çevrilir; saydamlığı olmayan reddedilir, nasıl göründüğü panelde izlenir', { skip: NO_FFMPEG }, async () => {
     await freshAdmin();
     const g = await newGift();

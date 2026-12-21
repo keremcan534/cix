@@ -53,10 +53,17 @@ export const GiftAir = memo(function GiftAir({ bursts, flights }: { bursts: Cell
   );
 });
 
-/** The effect on the stage (lib/fx-queue): one at a time, each to its end. */
-export const StageFx = memo(function StageFx({ stage, muted, still, lite, onDone }: { stage: Cell<Stage<StagePlay>>; muted: boolean; still: boolean; lite: boolean; onDone: (key: string) => void }) {
-  const cue = useCell(stage, nowOf);
+/** Whether a stage play goes under the room's mics and chat: a gift's video marked so (Oynatma katmanı). */
+export const playsBack = (p: StagePlay) => p.kind === 'video' && p.media.back === true;
+/**
+ * The effect on the stage (lib/fx-queue): one at a time, each to its end. Drawn twice in the room: `layer` 'back' over
+ * its background, under its mics and chat (only the gifts' videos marked so), and 'front' over everything (the rest).
+ * The queue is one: a back clip still waits for the effect before it, and the next waits for it.
+ */
+export const StageFx = memo(function StageFx({ stage, muted, still, lite, onDone, layer = 'front' }: { stage: Cell<Stage<StagePlay>>; muted: boolean; still: boolean; lite: boolean; onDone: (key: string) => void; layer?: 'front' | 'back' }) {
+  const now = useCell(stage, nowOf);
   const win = useWindowDimensions();
+  const cue = now && playsBack(now.payload) === (layer === 'back') ? now : null;
   useFxPlaying(!!cue);
   if (!cue) return null;
   const p = cue.payload;
