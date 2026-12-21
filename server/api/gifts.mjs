@@ -41,7 +41,7 @@ import { EXCHANGE, GIFT_COUNTS, VIP_SUBS, packsSetUp, sellMinDiamonds } from './
 import { docsNow, levelsPayload, svipLevel, vipItemNeed } from './levels.mjs';
 import { shopCatalog, shopFx } from './shop-items.mjs';
 import { roomBgCatalog } from './room-bgs.mjs';
-import { catalogGifts, checkShownPrice, giftFx, giftOf, giftSoon, replacedClips } from './custom-gifts.mjs';
+import { catalogBagGifts, catalogGifts, checkShownPrice, giftFx, giftOf, giftSoon, replacedClips } from './custom-gifts.mjs';
 import { catalogV } from './catalog-version.mjs';
 import { ROOM_STAFF_CAPS, SUPER_CAP } from './room-rules.mjs';
 import { emojiCatalog } from './emoji.mjs';
@@ -203,6 +203,8 @@ export const giftRoutes = {
       // that has them (marks=1, marks=2).
       gifts: withMarks(catalogGifts({ app2, hidden: s.giftsHidden, family, soon, rel, free }), marks, s),
       ...(app2 ? { giftsFormat: 2 } : {}),
+      // Oda roketi's rocket-only gifts (custom-gifts.mjs catalogBagGifts): Çantam and the room draw them, no shelf.
+      bagGifts: catalogBagGifts(s.giftsHidden),
       counts: GIFT_COUNTS,
       // In the panel's order, with its first-purchase gifts; `extra` (coins on every purchase) for a newer app, which an
       // older one ignores (it still gets them).

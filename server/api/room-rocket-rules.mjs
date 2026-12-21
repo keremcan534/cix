@@ -38,13 +38,13 @@ export const DEFAULT_ROCKET = Object.freeze({
 });
 
 /**
- * Why a gift can't be a prize, or null when it can (owners, 21 Dec 2026: what Çantam can send to anyone): one on the
- * shelves (an app's own off them too, as Çantam sends it), not hidden in Canlı ayarlar (`hidden`) nor Yakında, that
- * everyone may send (no VIP, Rütbe or İlişki gift), not Koruma Kartı (`guard`), worth something in Çantam (`value`).
- * `g`: the gift as custom-gifts.mjs allGifts has it. A bond gift is no prize at all (the caller leaves it out).
+ * Why a gift can't be a prize, or null when it can (owners, 21 Dec 2026: what Çantam can send to anyone): on the
+ * shelves or off them (an admin's off them is then given only by the rocket: the Parti Işıkları gifts), not hidden in
+ * Canlı ayarlar (`hidden`) nor Yakında, that everyone may send (no VIP, Rütbe or İlişki gift), not Koruma Kartı
+ * (`guard`), worth something in Çantam (`value`). `g`: the gift as custom-gifts.mjs allGifts has it. A bond gift is no
+ * prize at all (the caller leaves it out).
  */
 export function giftRefusal(g, { hidden = new Set(), value = 0, guard = 'koruma' } = {}) {
-  if (!g.builtin && !g.enabled) return "Hediyeler'de kapalı";
   if (hidden.has(g.id)) return 'Canlı ayarlarda gizli';
   if (g.soon === true) return 'Yakında';
   if (g.id === guard) return 'Koruma Kartı';

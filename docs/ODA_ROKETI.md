@@ -31,8 +31,9 @@ Sahibin kararları:
   - Eşya kişide zaten süresizse ya da bir yıldan fazla ileri gidiyorsa verilmez; kayıtta nedeni yazar.
   - Yalnız satışta olan eşya seçilebilir.
 - **Hediye (21 Aralık 2026, sahiplerin isteği: parti hediyeleri):** Hediyeler'den bir hediye ve adedi (1–999). Kazananın Çantam'ına eklenir; odada hediye panelinin Çantam rafından jetonsuz gönderir (görev ödülü Kalp gibi). Değeri gönderilince alana elmas olur (Çanta hediyesi kuralları, [`CANTA.md`](CANTA.md)).
-  - Seçilebilen: rafta olan (uygulamanın kendi hediyesi raftan kalkmış olsa da), herkesin gönderebildiği, fiyatlı hediye. Bağ, VIP, Rütbe, İlişki hediyesi, Koruma Kartı, Yakında ve Canlı ayarlarda gizli olan seçilmez.
-  - Hediye ödeme anında artık Çantam'dan gönderilemiyorsa (silinmiş, kapatılmış, gizlenmiş) verilmez; kayıtta nedeni yazar.
+  - Seçilebilen: rafta olan ya da olmayan, herkesin gönderebildiği, fiyatlı hediye. Bağ, VIP, Rütbe, İlişki hediyesi, Koruma Kartı, Yakında ve Canlı ayarlarda gizli olan seçilmez.
+  - **Rafta olmayan hediye de ödül olur** (21 Aralık 2026: Parti Işıkları 1–5lvl Hediyeler'de kapalı): o zaman yalnız roketle verilir, mağazada/raflarda görünmez. Telefonlar onu kataloğun `bagGifts` listesinden tanır (Çantam'da, odada çizilir; videosu `fx`'te); listede bir ödülün adını taşıyan ve birinin Çantam'ında duran yönetici hediyeleri olur. Kazanılan, silinmedikçe Çantam'dan gönderilir.
+  - Hediye ödeme anında artık Çantam'dan gönderilemiyorsa (silinmiş, gizlenmiş) verilmez; kayıtta nedeni yazar.
   - Panelde yapılan hediyeyi Çantam'da yalnız bunu bilen APK gösterir; eski APK'da hediye Çantam'da bekler.
 - **Elmas ödülü yok.**
 
