@@ -21,16 +21,28 @@
 //     (the app takes it once, PATCH /api/me; owners, 18 Dec 2026: streamers who entered it wrong ask support). The
 //     app's checks (social.mjs checkBirthDate), a reason of 5–300 characters, the old and new date audited
 //     ('birth_date_fix'). Not one of your own accounts; a staff account's only from higher up (sanctions.mjs staffRank).
+//   GET  /api/admin/users/gender?id=  → { gender, to, blocks, notes }   what changing the gender would do (the panel's
+//     confirm shows it): blocks refuse it, notes are what the person loses or keeps.
+//   POST /api/admin/users/gender { id, gender, reason }  → { gender, before }   corrects the gender (Erkek / Kadın; the
+//     app takes it once, social.mjs PATCH /api/me; owners, 21 Dec 2026: an account opened as Kadın by mistake). Refused
+//     while blocks stand: to Erkek, an agency place (a man can't be an agency streamer: the agency ends it first) or a
+//     withdrawal waiting. The women's marks are read again from the checks (verify.mjs syncWoman), so to Kadın the
+//     women's face rule (woman-rule.mjs) holds as for anyone. Audited 'gender_fix'.
+//   POST /api/admin/users/name { id, name, reason }  → { name, before }   changes the profile name (owners, 21 Dec 2026:
+//     an offensive or nonsense one), 1–40 characters; audited 'name_fix'. The person may change it again in the app.
+//   All three as the birth date: admins only, a reason of 5–300 characters, not your own account, staff's only from
+//   higher up.
 // The search also takes a number (public-no.mjs whoIs): someone's own (their profile's ID and their room's), a special
 // ID, or an older app's 8-digit room ID, of a room closed since too: that person is listed.
 // A staff account and your own can't be deleted here. `tests: true` deletes the accounts smoke-test.mjs makes:
 // named "Test A" or "Test B", development sign-in only (no Google or e-mail), role user.
-import { HttpError, LIVE_SANCTION, SANCTION_SELECT, auth, db, env, int, publicNoOf, readJson, tx, userId } from './core.mjs';
+import { HttpError, LIVE_SANCTION, SANCTION_SELECT, auth, db, env, int, publicNoOf, readJson, text, tx, userId } from './core.mjs';
 import { whoIs } from './public-no.mjs';
 import { deviceHolderSql, streamerKindSql } from './streamer-rule.mjs';
 import { womanSql } from './woman-rule.mjs';
 import { STAFF_RANK, applySanction, audit, liftSanction, mayLift, permsOf, staffActor, staffRank } from './sanctions.mjs';
 import { checkBirthDate, eraseAccount } from './social.mjs';
+import { syncWoman } from './verify.mjs';
 import { isPanelActor, ownAccounts, panelDetail } from './panel.mjs';
 import { removeFiles, removeUserFiles } from './media.mjs';
 import { announceRoom } from './live.mjs';
@@ -41,6 +53,62 @@ async function owner(req) {
   const u = await auth(req);
   if (u.role !== 'admin') throw new HttpError(403, 'Yönetici hesabı gerekli');
   return u;
+}
+
+/** A correction's reason: 5–300 characters, spaces folded (birth date, gender, name). */
+function reasonOf(v) {
+  const reason = typeof v === 'string' ? v.trim().replace(/\s+/g, ' ') : '';
+  if (reason.length < 5 || reason.length > 300) throw new HttpError(400, 'Gerekçe 5–300 karakter olmalı');
+  return reason;
+}
+
+/** The account a correction touches (inside a transaction, locked): not a panel actor, a staff account only from higher up. */
+async function correctable(c, me, id, what) {
+  if (ownAccounts(me).includes(id)) throw new HttpError(409, `Kendi hesabının ${what} değiştiremezsin; başka bir yetkili değiştirsin`);
+  const t = (await c.query('SELECT id, role, name, gender FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [id])).rows[0];
+  if (!t || isPanelActor(id)) throw new HttpError(404, 'Kullanıcı bulunamadı');
+  const rank = t.role === 'admin' ? STAFF_RANK.super_admin : t.role === 'moderator' ? STAFF_RANK.moderator : 0;
+  if (rank && staffRank(me) <= rank) throw new HttpError(403, `Kendi yetki seviyende veya üstündeki birinin ${what} değiştiremezsin`);
+  return t;
+}
+
+const GENDERS = ['Erkek', 'Kadın'];
+/**
+ * What changing account `id`'s gender to `to` does: blocks (it is refused while one stands) and notes (the panel warns).
+ * To Erkek: an agency place ends first (only women are agency streamers, streamer-rule.mjs), a waiting withdrawal is
+ * decided first; diamonds stay (Çevir stays open, taking money out closes), auto messages stop (auto-chat.mjs sends
+ * women's), the weekly streamer bonus stops. To Kadın: she shows as a woman once her face check passes (woman-rule.mjs).
+ */
+async function genderEffects(q, id, to) {
+  const r = (
+    await q.query(
+      `SELECT u.diamonds,
+              (SELECT a.name FROM agency_streamers s JOIN agencies a ON a.id = s.agency_id WHERE s.streamer_id = u.id AND s.ended_at IS NULL LIMIT 1) AS agency,
+              EXISTS (SELECT 1 FROM agencies a WHERE a.owner_id = u.id AND a.status = 'approved') AS agency_owner,
+              (SELECT count(*)::int FROM withdrawals w WHERE w.user_id = u.id AND w.status = 'pending') AS pending,
+              (SELECT count(*)::int FROM host_bonuses h WHERE h.user_id = u.id) AS bonuses,
+              (SELECT count(*)::int FROM auto_templates t WHERE t.user_id = u.id) AS templates,
+              u.woman_verified_at IS NOT NULL AS woman_verified
+         FROM users u WHERE u.id = $1`,
+      [id],
+    )
+  ).rows[0];
+  const blocks = [];
+  const notes = [];
+  if (!r) return { blocks, notes };
+  const diamonds = Number(r.diamonds ?? 0);
+  if (to === 'Erkek') {
+    if (r.agency) blocks.push(`"${r.agency}" ajansında yayıncı. Erkek hesap ajans yayıncısı olamaz: önce Ajanslar'dan yayıncılığını bitirin.`);
+    if (r.pending > 0) blocks.push(`Bekleyen ${r.pending} para çekme isteği var: önce sonuçlandırın.`);
+    if (diamonds > 0) notes.push(`${diamonds.toLocaleString('tr-TR')} elması kalır; erkek hesap para çekemez, elmasını jetona çevirebilir.`);
+    if (r.bonuses > 0) notes.push(`Daha önce ${r.bonuses} kez yayıncı bonusu almış; bundan sonra almaz (aldıkları kalır).`);
+    if (r.templates > 0) notes.push(`${r.templates} otomatik mesaj şablonu var; artık gönderilmez (silinmez).`);
+    if (r.agency_owner) notes.push('Ajans sahibi: ajansı ve sahipliği değişmez.');
+    notes.push('Kadınlara özel özellikler (otomatik mesaj, yayıncılık, kadın yüz doğrulaması) bu hesapta kapanır.');
+  } else {
+    notes.push(r.woman_verified ? 'Yüz doğrulaması kadın olarak geçmiş: hemen kadın görünür.' : 'Kadın görünmesi ve kadınlara özel özellikler için uygulamadan yüz doğrulaması yapması gerekir (kural açıksa).');
+  }
+  return { blocks, notes };
 }
 
 export const TEST_ACCOUNT = `u.role = 'user' AND u.deleted_at IS NULL AND u.name IN ('Test A', 'Test B')
@@ -318,6 +386,54 @@ export const adminRoutes = {
     });
     // Nothing keeps a birth date: the person's next /api/me (and their profile) reads the new age.
     return { birthDate, age, before };
+  },
+
+  async 'GET /api/admin/users/gender'(req, url) {
+    await owner(req);
+    const id = userId(url.searchParams.get('id'));
+    const u = (await db.query('SELECT gender FROM users WHERE id = $1 AND deleted_at IS NULL', [id])).rows[0];
+    if (!u || isPanelActor(id)) throw new HttpError(404, 'Kullanıcı bulunamadı');
+    const to = u.gender === 'Erkek' ? 'Kadın' : 'Erkek';
+    return { gender: u.gender ?? null, to, ...(await genderEffects(db, id, to)) };
+  },
+
+  async 'POST /api/admin/users/gender'(req) {
+    const me = await owner(req);
+    const b = await readJson(req);
+    const id = userId(b.id);
+    if (!GENDERS.includes(b.gender)) throw new HttpError(400, 'Cinsiyet Erkek ya da Kadın olmalı');
+    const reason = reasonOf(b.reason);
+    const before = await tx(async (c) => {
+      const t = await correctable(c, me, id, 'cinsiyetini');
+      if (t.gender === b.gender) throw new HttpError(400, `Cinsiyet zaten ${b.gender}`);
+      const { blocks, notes } = await genderEffects(c, id, b.gender);
+      if (blocks.length) throw new HttpError(409, blocks.join(' '));
+      await c.query('UPDATE users SET gender = $2 WHERE id = $1', [id, b.gender]);
+      await syncWoman(c, id);
+      await audit(c, { actor: me.id, role: me.role, action: 'gender_fix', target: id, detail: { before: t.gender ?? null, after: b.gender, reason, notes, ...panelDetail(me) } });
+      return t.gender ?? null;
+    });
+    // The seat and Balkon show the gender others see now (economy.mjs), as a face check's "Erkek yap" does.
+    void import('./economy.mjs').then((m) => m.announceLook(id)).catch(() => {});
+    return { gender: b.gender, before };
+  },
+
+  async 'POST /api/admin/users/name'(req) {
+    const me = await owner(req);
+    const b = await readJson(req);
+    const id = userId(b.id);
+    const name = text(typeof b.name === 'string' ? b.name.replace(/\s+/g, ' ') : b.name, 1, 40, 'Ad');
+    const reason = reasonOf(b.reason);
+    const before = await tx(async (c) => {
+      const t = await correctable(c, me, id, 'adını');
+      if (t.name === name) throw new HttpError(400, 'Ad zaten bu');
+      await c.query('UPDATE users SET name = $2 WHERE id = $1', [id, name]);
+      await audit(c, { actor: me.id, role: me.role, action: 'name_fix', target: id, detail: { before: t.name, after: name, reason, ...panelDetail(me) } });
+      return t.name;
+    });
+    // The rooms they are in show the new name on their mic now (economy.mjs announceLook renames them in LiveKit).
+    void import('./economy.mjs').then((m) => m.announceLook(id, name)).catch(() => {});
+    return { name, before };
   },
 
   async 'GET /api/admin/reports'(req, url) {
