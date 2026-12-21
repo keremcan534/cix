@@ -15,7 +15,7 @@ Sahibin kararları:
 - **Kalkış:** seviye dolunca roket kalkar. Odadakiler kalkışı görür, ödüller hemen dağıtılır, kazananlar odada yazılır ve telefonlarına bildirim gider.
 - **Dağıtım (25 Kasım 2026, sahiplerin kararı; önceden çekilişti):** ödüller o gün odada katkı verenlere, kalkışa kadar kim ne kadar gönderdiyse o sırayla verilir. Şans yok.
   - En çok gönderen en büyük jeton ödülünü alır, ikinci en çok gönderen ikinci büyüğü, böyle gider.
-  - Jeton ödülleri önce (büyükten küçüğe), eşya ödülleri sonra (paneldeki sırayla).
+  - Jeton ödülleri önce (büyükten küçüğe), eşya ve hediye ödülleri sonra (paneldeki sırayla).
   - Herkes bir kalkışta en çok bir ödül alır. Eşit gönderenlerde sıra her seferinde aynıdır (hesap sırası).
   - Katkı verenden çok ödül varsa artanı kimseye verilmez.
 - **Gün:** her gün 00:00'da (Türkiye saati) roket Lv.1'den başlar. Lv.5 kalktıktan sonra o gün daha fazla dolmaz.
@@ -30,14 +30,18 @@ Sahibin kararları:
   - Kişinin eşyalarına eklenir; kendisi takar.
   - Eşya kişide zaten süresizse ya da bir yıldan fazla ileri gidiyorsa verilmez; kayıtta nedeni yazar.
   - Yalnız satışta olan eşya seçilebilir.
-- **Elmas ve çanta hediyesi ödülü yok.**
+- **Hediye (21 Aralık 2026, sahiplerin isteği: parti hediyeleri):** Hediyeler'den bir hediye ve adedi (1–999). Kazananın Çantam'ına eklenir; odada hediye panelinin Çantam rafından jetonsuz gönderir (görev ödülü Kalp gibi). Değeri gönderilince alana elmas olur (Çanta hediyesi kuralları, [`CANTA.md`](CANTA.md)).
+  - Seçilebilen: rafta olan (uygulamanın kendi hediyesi raftan kalkmış olsa da), herkesin gönderebildiği, fiyatlı hediye. Bağ, VIP, Rütbe, İlişki hediyesi, Koruma Kartı, Yakında ve Canlı ayarlarda gizli olan seçilmez.
+  - Hediye ödeme anında artık Çantam'dan gönderilemiyorsa (silinmiş, kapatılmış, gizlenmiş) verilmez; kayıtta nedeni yazar.
+  - Panelde yapılan hediyeyi Çantam'da yalnız bunu bilen APK gösterir; eski APK'da hediye Çantam'da bekler.
+- **Elmas ödülü yok.**
 
 ## Panelde: Hediye ve mağaza › Oda roketi
 
 - **Açık / kapalı.** Roket **kapalı gelir**. Açmak için kutuyu işaretleyip kaydedin.
 - **Her seviye:**
   - Hedef (jeton, 1.000–100.000.000). Sayfa, gün içinde toplam kaç jetonda kalkacağını yazar.
-  - Ödüller: tür (jeton ya da mağaza eşyası), miktar ya da eşya ve gün, kaç kişiye. En çok 6 ödül, ödül başına en çok 50 kişi. Sıra okla değişir.
+  - Ödüller: tür (jeton, mağaza eşyası ya da hediye), miktar, eşya ve gün ya da hediye ve adet, kaç kişiye. En çok 6 ödül, ödül başına en çok 50 kişi. Sıra okla değişir.
 - **Kalkış videoları:** her seviyeye ayrı SVGA yüklenir (saydam WebM, ProRes .mov ya da hazır yığılmış MP4 de olur, en çok 15 saniye). Sunucu hediyelerdeki gibi telefon videosuna çevirir. Video yoksa ya da telefona inmediyse Roket hediyesinin resmi uçar. Yeni APK gösterir.
 - **Son kalkışlar:** zaman, oda, seviye, hedef, kazanan sayısı.
 - **Yetki:** `app.rocket` (finans yöneticisi; süper yönetici). Her kayıt denetim kaydına yazılır (önce ve sonra).
@@ -77,7 +81,7 @@ Sahibin kararları:
 
 ## Teknik
 
-- **Tablolar:** `080_room_rocket` (ayar, odanın günü, kişinin seviye katkısı, kalkışlar, kazananlar; eşya ödülü için `entitlements.source = 'rocket'`).
+- **Tablolar:** `080_room_rocket` (ayar, odanın günü, kişinin seviye katkısı, kalkışlar, kazananlar; eşya ödülü için `entitlements.source = 'rocket'`; hediye ödülü için `backpack_moves.source = 'rocket'`, `310_backpack_rocket`).
 - **Sunucu:**
   - `room-rocket.mjs`: yakıt, kalkış, ödeme ve uçlar. `room-rocket-rules.mjs`: hedefler, bölme ve dağıtım sırası (`rankWinners`, `prizeSlots`).
   - `gifts.mjs`: roket hediyenin işlemi içinde dolar (hediyeyi hiç düşürmez).

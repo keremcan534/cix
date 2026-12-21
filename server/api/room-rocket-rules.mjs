@@ -3,8 +3,11 @@
 // it crosses, and the draw of a launch's prizes among the people who filled the level.
 
 export const ROCKET_LEVELS = 5;
-/** Prize kinds: coins (normal ones, channel 'ugurlu'), or a shop item for some days. */
-export const PRIZE_KINDS = Object.freeze(['coins', 'item']);
+/**
+ * Prize kinds: coins (normal ones, channel 'ugurlu'), a shop item for some days, or gifts into Çantam (owners, 21 Dec
+ * 2026: party gifts), sent on later from the gift panel without coins.
+ */
+export const PRIZE_KINDS = Object.freeze(['coins', 'item', 'gift']);
 /** The shop's kinds a prize may be: what someone wears for some days. */
 export const PRIZE_ITEM_KINDS = Object.freeze(['frame', 'entry', 'ride', 'bubble', 'wave']);
 /** The rules the panel shows and every save checks. */
@@ -16,6 +19,7 @@ export const ROCKET_LIMITS = Object.freeze({
   winnersMax: 50,
   coinsMax: 1_000_000,
   daysMax: 30,
+  giftCountMax: 999,
 });
 
 /**
@@ -33,6 +37,24 @@ export const DEFAULT_ROCKET = Object.freeze({
   ],
 });
 
+/**
+ * Why a gift can't be a prize, or null when it can (owners, 21 Dec 2026: what Çantam can send to anyone): one on the
+ * shelves (an app's own off them too, as Çantam sends it), not hidden in Canlı ayarlar (`hidden`) nor Yakında, that
+ * everyone may send (no VIP, Rütbe or İlişki gift), not Koruma Kartı (`guard`), worth something in Çantam (`value`).
+ * `g`: the gift as custom-gifts.mjs allGifts has it. A bond gift is no prize at all (the caller leaves it out).
+ */
+export function giftRefusal(g, { hidden = new Set(), value = 0, guard = 'koruma' } = {}) {
+  if (!g.builtin && !g.enabled) return "Hediyeler'de kapalı";
+  if (hidden.has(g.id)) return 'Canlı ayarlarda gizli';
+  if (g.soon === true) return 'Yakında';
+  if (g.id === guard) return 'Koruma Kartı';
+  if (g.cat === 'privilege' || g.minSvip > 0) return "yalnız VIP'ler gönderir";
+  if (g.cat === 'rank' || g.minRank > 0) return 'yalnız Rütbeler gönderir';
+  if (g.relLevel > 0) return 'ilişki hediyesi';
+  if (!(value > 0)) return 'ücretsiz hediye';
+  return null;
+}
+
 class RocketError extends Error {}
 const bad = (message) => new RocketError(message);
 const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : null);
@@ -41,10 +63,11 @@ const fmt = (n) => n.toLocaleString('tr-TR');
 
 /**
  * The rocket's settings as the panel sent them, checked: on or off, five levels each with a goal and its prizes (in
- * the order they are drawn). `itemOf(sku)`: the shop item a prize names (on the shelf now), or undefined. Throws a
- * RocketError whose message says what to fix.
+ * the order they are drawn). `itemOf(sku)`: the shop item a prize names (on the shelf now), or undefined. `giftOf(id)`:
+ * the gift a gift prize names, { id, name } when it may be one, { id, name, refused } when it can't (refused says
+ * why), undefined when there is none. Throws a RocketError whose message says what to fix.
  */
-export function checkRocket(v, itemOf) {
+export function checkRocket(v, itemOf, giftOf = () => undefined) {
   const o = obj(v);
   if (!o) throw bad('Roket ayarları geçersiz');
   if (typeof o.enabled !== 'boolean') throw bad('Roket açık mı kapalı mı seçilmeli');
@@ -60,13 +83,21 @@ export function checkRocket(v, itemOf) {
     const prizes = l.prizes.map((rp, j) => {
       const p = obj(rp);
       const at = `Lv.${n}, ${j + 1}. ödül`;
-      if (!p || !PRIZE_KINDS.includes(p.kind)) throw bad(`${at}: tür jeton ya da eşya olmalı`);
+      if (!p || !PRIZE_KINDS.includes(p.kind)) throw bad(`${at}: tür jeton, eşya ya da hediye olmalı`);
       const winners = whole(p.winners, 1, L.winnersMax);
       if (winners === null) throw bad(`${at}: kazanan sayısı 1–${L.winnersMax} olmalı`);
       if (p.kind === 'coins') {
         const amount = whole(p.amount, 1, L.coinsMax);
         if (amount === null) throw bad(`${at}: jeton 1–${fmt(L.coinsMax)} arasında tam sayı olmalı`);
         return { kind: 'coins', amount, winners };
+      }
+      if (p.kind === 'gift') {
+        const g = typeof p.giftId === 'string' ? giftOf(p.giftId) : undefined;
+        if (!g) throw bad(`${at}: Hediyeler'den bir hediye seçin`);
+        if (g.refused) throw bad(`${at}: ${g.name} ödül olamaz (${g.refused})`);
+        const count = whole(p.count, 1, L.giftCountMax);
+        if (count === null) throw bad(`${at}: hediye adedi 1–${fmt(L.giftCountMax)} olmalı`);
+        return { kind: 'gift', giftId: g.id, count, winners };
       }
       const item = typeof p.sku === 'string' ? itemOf(p.sku) : undefined;
       if (!item) throw bad(`${at}: mağazadaki bir çerçeve, giriş efekti, araç, balon ya da dalga seçin`);
@@ -107,7 +138,7 @@ export function splitFuel(ends, before, coins) {
 
 /**
  * A level's prizes one per winner, biggest first (owners, 25 Nov 2026): the coin prizes from the most coins down, then
- * the items in the panel's order. [{ ...prize, slot }]: `slot` is the place in that order, the winner's rank.
+ * the items and gifts in the panel's order. [{ ...prize, slot }]: `slot` is the place in that order, the winner's rank.
  */
 export const prizeSlots = (prizes) =>
   prizes

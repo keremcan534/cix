@@ -8,7 +8,10 @@
 // the sweep. Coins are normal coins, the owners' choice (wallet.mjs channel `ugurlu`: spent anywhere, gifts too, so a
 // prize can become diamonds and cash; what they pay for never counts for Cömertlik; the finance panel gets them as
 // campaign oda_roketi). An item is one of the shop's frames, entry effects, rides, bubbles or waves for some days
-// (economy.mjs grantInTx, source 'rocket'; not put on). What counts: a paid gift's coins in an open server room
+// (economy.mjs grantInTx, source 'rocket'; not put on). A gift (owners, 21 Dec 2026: party gifts) goes into the winner's
+// Çantam, `count` of it (backpack.mjs grantBagGift, source 'rocket'), sent on later from the gift panel without coins
+// as the call task's Kalp is: its value reaches the finance panel when it is sent (finance-sync.mjs canta_hediyesi).
+// What counts: a paid gift's coins in an open server room
 // (gifts.mjs); a free gift from Çantam doesn't.
 //
 //   GET  /api/rooms/rocket?room=<id or oda-id>   the room's rocket today for the phones (see roomRocket)
@@ -23,8 +26,11 @@
 import crypto from 'node:crypto';
 
 import { HttpError, UUID, auth, clientIp, db, env, int, limit, readJson, tx } from './core.mjs';
-import { SHOP, SHOP_PAUSED } from './catalog.mjs';
-import { canConvert, canSvga, kickJobs, videoOf } from './custom-gifts.mjs';
+import { bagGift, grantBagGift } from './backpack.mjs';
+import { BOND_GIFTS, SHOP, SHOP_PAUSED } from './catalog.mjs';
+import { allGifts, bagGiftOf, canConvert, canSvga, giftNameOf, kickJobs, videoOf } from './custom-gifts.mjs';
+import { GUARD_CARD } from './guard-rules.mjs';
+import { live } from './live-settings.mjs';
 import { grantInTx } from './economy.mjs';
 import { removeFiles } from './media.mjs';
 import { roomPacket } from './live.mjs';
@@ -32,7 +38,7 @@ import { panelDetail } from './panel.mjs';
 import { notify } from './push.mjs';
 import { systemNotice } from './system-notices.mjs';
 import { refreshRocketVideos, videosView } from './room-rocket-videos.mjs';
-import { DEFAULT_ROCKET, PRIZE_ITEM_KINDS, ROCKET_LIMITS, checkRocket, isRocketError, levelEnds, levelsFull, prizeSlots, rankWinners, splitFuel } from './room-rocket-rules.mjs';
+import { DEFAULT_ROCKET, PRIZE_ITEM_KINDS, ROCKET_LIMITS, checkRocket, giftRefusal, isRocketError, levelEnds, levelsFull, prizeSlots, rankWinners, splitFuel } from './room-rocket-rules.mjs';
 // rooms.mjs reaches this file through gifts.mjs; its functions are only used inside handlers, after both have loaded.
 import { liveKitName } from './rooms.mjs';
 import { allShopItems, shopItem } from './shop-items.mjs';
@@ -83,13 +89,37 @@ export function prizeItem(sku) {
 /** The item a won prize gives, on the shelf or not (whoever has it still wears it); undefined once it is deleted. */
 const paidItem = (sku) => shopItem(sku) ?? (SHOP.get(sku)?.kind === 'ride' ? SHOP.get(sku) : undefined);
 const itemName = (sku) => shopItem(sku)?.name ?? SHOP.get(sku)?.name ?? sku;
+
+/** The gifts the panel lists for a gift prize: every gift but the bond ones, the ones that can't be a prize saying why. */
+const prizeGifts = () => {
+  const s = live();
+  return allGifts()
+    .filter((g) => !BOND_GIFTS.has(g.id))
+    .map((g) => {
+      const bag = bagGiftOf(g.id);
+      return { id: g.id, name: g.name, emoji: g.emoji, price: bag?.appPrice ?? g.price, icon: bag?.icon ?? null, cat: g.cat, builtin: g.builtin, refused: giftRefusal(g, { hidden: s.giftsHidden, value: bag?.appPrice ?? 0, guard: GUARD_CARD }) };
+    });
+};
+/** A gift prize's check for checkRocket: { id, name } or { id, name, refused }, undefined when there is no such gift. */
+export function prizeGift(id) {
+  const g = BOND_GIFTS.has(id) ? undefined : allGifts().find((x) => x.id === id);
+  if (!g) return undefined;
+  const refused = giftRefusal(g, { hidden: live().giftsHidden, value: bagGiftOf(g.id)?.appPrice ?? 0, guard: GUARD_CARD });
+  return refused ? { id: g.id, name: g.name, refused } : { id: g.id, name: g.name };
+}
+const giftName = (id) => bagGiftOf(id)?.name ?? giftNameOf(id) ?? 'Hediye';
+
 /** A prize as the phones and the panel show it. */
-const prizeView = (p) =>
-  p.kind === 'coins'
-    ? { kind: 'coins', amount: p.amount, winners: p.winners }
-    : { kind: 'item', sku: p.sku, name: itemName(p.sku), itemKind: paidItem(p.sku)?.kind ?? null, days: p.days, winners: p.winners };
-/** A prize in a sentence: "750 jeton", "Neon Halka (3 gün)". */
-const prizeText = (p) => (p.kind === 'coins' ? `${fmt(p.amount)} jeton` : `${itemName(p.sku)} (${p.days} gün)`);
+function prizeView(p) {
+  if (p.kind === 'coins') return { kind: 'coins', amount: p.amount, winners: p.winners };
+  if (p.kind === 'gift') {
+    const g = bagGiftOf(p.giftId);
+    return { kind: 'gift', giftId: p.giftId, name: giftName(p.giftId), emoji: g?.emoji ?? '🎁', icon: g?.icon ?? null, price: g?.appPrice ?? null, count: p.count, winners: p.winners };
+  }
+  return { kind: 'item', sku: p.sku, name: itemName(p.sku), itemKind: paidItem(p.sku)?.kind ?? null, days: p.days, winners: p.winners };
+}
+/** A prize in a sentence: "750 jeton", "Neon Halka (3 gün)", "Parti Balonu ×3". */
+const prizeText = (p) => (p.kind === 'coins' ? `${fmt(p.amount)} jeton` : p.kind === 'gift' ? `${giftName(p.giftId)} ×${p.count}` : `${itemName(p.sku)} (${p.days} gün)`);
 
 // --- The launch videos (the panel's, one a level): room-rocket-videos.mjs ----------------------------------------
 export { rocketFx, sendRocketFx } from './room-rocket-videos.mjs';
@@ -177,11 +207,15 @@ export async function settleLaunch(id) {
     const wins = [];
     for (const [n, user] of winners.entries()) {
       const p = slots[n];
-      const prize = p.kind === 'coins' ? { kind: 'coins', amount: p.amount } : { kind: 'item', sku: p.sku, days: p.days };
+      const prize = p.kind === 'coins' ? { kind: 'coins', amount: p.amount } : p.kind === 'gift' ? { kind: 'gift', giftId: p.giftId, count: p.count } : { kind: 'item', sku: p.sku, days: p.days };
       const ref = `rocket:${l.id}:${n}`;
       let outcome = 'paid';
       if (p.kind === 'coins') {
         await creditCoins(c, user, [{ channel: 'ugurlu', amount: p.amount }], `Oda roketi Lv.${l.level} ödülü`, ref, null, { detail: { rocket: Number(l.id), level: l.level } });
+      } else if (p.kind === 'gift') {
+        // Into Çantam, once per ref; a gift Çantam can no longer send (deleted, taken off, hidden) is written as gone.
+        if (!bagGift(p.giftId)) outcome = 'gone';
+        else await grantBagGift(c, user, { giftId: p.giftId, count: p.count, source: 'rocket', ref });
       } else {
         const item = paidItem(p.sku);
         if (!item) outcome = 'gone';
@@ -222,7 +256,7 @@ async function announcePaid(done) {
   for (const w of wins.filter((x) => x.outcome === 'paid')) {
     notify([w.user], { title: 'Oda roketi', body: `Lv.${launch.level} roketinden ${prizeText(w.prize)} kazandın`, data: { type: 'rocket', room: launch.roomId } });
     // SimilarClub Sistem: only a prize that was really given (the push above rings already).
-    const item = w.prize.kind === 'item';
+    const item = w.prize.kind === 'item' || w.prize.kind === 'gift';
     await systemNotice({
       target: w.user,
       category: 'rocket',
@@ -410,6 +444,8 @@ export const roomRocketRoutes = {
       updatedAt: cur.updatedAt,
       limits: ROCKET_LIMITS,
       items: prizeItems(),
+      // The gifts a gift prize may be ({ id, name, emoji, price: its value in Çantam, icon, cat, builtin, refused }).
+      gifts: prizeGifts(),
       videos: videosView(),
       convert: await canConvert(),
       svga: await canSvga(),
@@ -424,7 +460,7 @@ export const roomRocketRoutes = {
     const b = await readJson(req, 16_384);
     let config;
     try {
-      config = checkRocket(b.config, prizeItem);
+      config = checkRocket(b.config, prizeItem, prizeGift);
     } catch (e) {
       if (isRocketError(e)) throw new HttpError(400, e.message);
       throw e;

@@ -4,9 +4,11 @@
 //   GET  /api/backpack                                        → { items, sources }
 //   POST /api/backpack/send { to, giftId, count, room, ref }  → { user, replay, total, items }
 //
-// What fills it (grantBackpack, inside the reward's own transaction): Görevler's call task (call-log.mjs) gives
-// backpack_call_task Kalp a day (Canlı ayarlar, live-registry.mjs; 0 stops it), the demo's "Görev ödülü". The demo's
-// other sources (the daily check-in, events) have no reward on the server, so nothing else puts gifts in here.
+// What fills it (inside the reward's own transaction): Görevler's call task (call-log.mjs, grantBackpack) gives
+// backpack_call_task Kalp a day (Canlı ayarlar, live-registry.mjs; 0 stops it), the demo's "Görev ödülü"; Oda roketi
+// (room-rocket.mjs, grantBagGift) gives the gift a level's prize names, the app's own or an admin's (owners, 21 Dec
+// 2026: party gifts as rocket prizes). The demo's other sources (the daily check-in, events) have no reward on the
+// server, so nothing else puts gifts in here.
 //
 // A send takes the gifts out (never below 0, in the same transaction) and makes a gift event, so the room's stage,
 // Yankı and the boards count it like any gift. The recipient gets the gift's value in diamonds, locked as diamonds
@@ -21,7 +23,7 @@
 import { recordIncome } from './agency-lib.mjs';
 import { GIFTS, GIFT_COUNTS } from './catalog.mjs';
 import { HttpError, REF, auth, blockedBetween, db, int, limit, readJson, selfUser, tx, userId } from './core.mjs';
-import { giftNameOf } from './custom-gifts.mjs';
+import { bagGiftOf } from './custom-gifts.mjs';
 import { ROOM, announceGift, liveKitRoom, roomBanned } from './gifts.mjs';
 import { BACKPACK_TASK_GIFT } from './live-registry.mjs';
 import { live } from './live-settings.mjs';
@@ -30,7 +32,19 @@ import { LOCK_HOURS, giftDiamonds } from './wallet.mjs';
 /** Where gifts come from: the label the panel shows, and the gift and count the live settings give now. */
 const SOURCES = {
   call_task: { label: 'Görev ödülü', gift: () => BACKPACK_TASK_GIFT, count: (s) => s.backpackCallTask },
+  // Given by the launch itself (grantBagGift), not by the live settings.
+  rocket: { label: 'Oda roketi ödülü', gift: () => null, count: () => 0 },
 };
+
+/**
+ * A gift Çantam holds and sends now: the app's own at the app's price (a reward keeps the value it was given at: a
+ * price changed in Yönetim › Hediyeler doesn't make the bag's gifts worth more), an admin's at its price, under the
+ * name each has now; not hidden in Canlı ayarlar. { id, name, price, ... } or undefined.
+ */
+export function bagGift(id, s = live()) {
+  const g = bagGiftOf(id);
+  return g && !s.giftsHidden.has(g.id) ? { ...g, price: g.appPrice } : undefined;
+}
 
 /** What `source` gives now, or null (switched off, or its gift hidden). */
 function grantOf(source, s = live()) {
@@ -70,9 +84,28 @@ export async function grantBackpack(c, userId, source, ref) {
   return g;
 }
 
-/** What is in my backpack: gifts still in the catalog and not hidden, each with where the last of it came from. */
+/**
+ * Puts `count` of `giftId` in `userId`'s backpack from `source` (Oda roketi: 'rocket'), once per `ref` (a repeat adds
+ * nothing). In the reward's transaction; the caller checked the gift (bagGift). Returns { giftId, count } added, or null.
+ */
+export async function grantBagGift(c, userId, { giftId, count, source, ref }) {
+  if (!SOURCES[source] || !(Number.isSafeInteger(count) && count > 0)) throw new TypeError(`grantBagGift: source ${source}, count ${count}`);
+  const r = await c.query('INSERT INTO backpack_moves (user_id, gift_id, delta, source, ref) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (user_id, source, ref) DO NOTHING RETURNING id', [userId, giftId, count, source, ref]);
+  if (!r.rowCount) return null;
+  await c.query(
+    `INSERT INTO backpack_items (user_id, gift_id, count) VALUES ($1, $2, $3)
+     ON CONFLICT (user_id, gift_id) DO UPDATE SET count = backpack_items.count + EXCLUDED.count, updated_at = now()`,
+    [userId, giftId, count],
+  );
+  return { giftId, count };
+}
+
+/**
+ * What is in my backpack: gifts Çantam may still send (bagGift: the app's, an admin's on the shelves, not hidden), each
+ * with where the last of it came from. An admin's gift taken off the shelves waits here until it is back.
+ */
 export async function itemsOf(q, userId) {
-  const hidden = live().giftsHidden;
+  const s = live();
   const r = await q.query(
     `SELECT i.gift_id, i.count,
             (SELECT m.source FROM backpack_moves m WHERE m.user_id = i.user_id AND m.gift_id = i.gift_id AND m.delta > 0 ORDER BY m.id DESC LIMIT 1) AS source
@@ -80,7 +113,7 @@ export async function itemsOf(q, userId) {
     [userId],
   );
   return r.rows
-    .filter((x) => GIFTS.has(x.gift_id) && !hidden.has(x.gift_id))
+    .filter((x) => bagGift(x.gift_id, s))
     .map((x) => ({ giftId: x.gift_id, count: x.count, source: x.source, label: SOURCES[x.source]?.label ?? 'Çanta' }));
 }
 
@@ -107,11 +140,10 @@ export const backpackRoutes = {
     const s = live();
     const b = await readJson(req);
     if (!REF.test(b.ref ?? '')) throw new HttpError(400, 'Geçersiz istek kimliği');
-    // A reward keeps the value it was given at, the app's price (a price changed in Yönetim › Hediyeler doesn't make
-    // the bag's gifts worth more), under the name the gift has now.
-    const base = GIFTS.get(b.giftId);
-    if (!base) throw new HttpError(400, 'Bu hediye artık yok');
-    const gift = { ...base, name: giftNameOf(base.id) ?? base.name };
+    // The app's own at the app's price, an admin's at its own (bagGift); hidden ones are refused below, under the locks.
+    const found = bagGiftOf(b.giftId);
+    const gift = found ? { ...found, price: found.appPrice } : null;
+    if (!gift) throw new HttpError(400, 'Bu hediye artık yok');
     const count = int(b.count ?? 1, 1, 10_000);
     if (!count || !GIFT_COUNTS.includes(count)) throw new HttpError(400, `Adet ${GIFT_COUNTS.join(', ')} olabilir`);
     const to = userId(b.to, 'alıcı');

@@ -109,7 +109,7 @@ export const NOT_EXPORTED = {
   room_pks: 'a room’s match record; the gifts in it are in gift_events',
   room_pk_gifts: 'the same gifts as gift_events',
   room_rocket_fuel: 'the same gifts as gift_events',
-  room_rocket_wins: 'the prizes are in ledger (coins) and entitlements (items)',
+  room_rocket_wins: 'the prizes are in ledger (coins), entitlements (items) and backpack_moves (gifts)',
   room_cross_pks: 'two rooms’ match record; the gifts in it are in gift_events',
   room_cross_pk_gifts: 'the same gifts as gift_events',
   match_queue: 'kept for seconds while waiting for a match',

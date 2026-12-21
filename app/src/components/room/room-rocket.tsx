@@ -9,6 +9,7 @@ import { Animated, Easing, Image, Modal, Pressable, ScrollView, StyleSheet, View
 
 import { Halo } from '@/components/fx/float';
 import { frameArtOf } from '@/components/fx/frame-art';
+import { GiftArt, giftArtOf } from '@/components/GiftArt';
 import { VideoFx, entryClipOf } from '@/components/fx/video-fx';
 import { Icon3D } from '@/components/Icon3D';
 import { roomStyles, useSheetBottom } from '@/components/room/parts';
@@ -88,8 +89,19 @@ export function RocketPill({ rocket, onPress }: { rocket: RoomRocket; onPress: (
   );
 }
 
+/** One source object per icon address (the sheet draws again as it fills). */
+const giftIcons = new Map<string, { uri: string }>();
 function PrizeIcon({ p, size }: { p: RocketPrize; size: number }) {
   if (p.kind === 'coins') return <Icon3D name="coin" size={size} />;
+  if (p.kind === 'gift') {
+    // The phone's own picture of the gift, else the server's icon (an admin's gift newer than this phone's catalog).
+    if (!giftArtOf(p.giftId) && p.icon) {
+      let source = giftIcons.get(p.icon);
+      if (!source) giftIcons.set(p.icon, (source = { uri: p.icon }));
+      return <Image source={source} style={{ width: size, height: size }} resizeMode="contain" />;
+    }
+    return <GiftArt giftId={p.giftId} emoji={p.emoji} size={size} />;
+  }
   const frame = p.itemKind === 'frame' ? frameArtOf(p.sku) : undefined;
   const pic = frame?.src ?? storeArtOf(p.sku);
   if (pic) return <Image source={pic} style={{ width: size, height: size }} resizeMode="contain" />;
@@ -164,7 +176,9 @@ export function RocketSheet({ rocket, onClose, onGift }: { rocket: RoomRocket; o
                   <Text style={s.prizeName} numberOfLines={2}>
                     {p.kind === 'coins' ? `${p.amount.toLocaleString('tr-TR')} jeton` : p.name}
                   </Text>
-                  <Text style={s.prizeMeta}>{p.kind === 'coins' ? `Jeton · ${p.winners} kişi` : `${p.days} gün · ${p.winners} kişi`}</Text>
+                  <Text style={s.prizeMeta}>
+                    {p.kind === 'coins' ? `Jeton · ${p.winners} kişi` : p.kind === 'gift' ? `×${p.count} · Çantam · ${p.winners} kişi` : `${p.days} gün · ${p.winners} kişi`}
+                  </Text>
                 </View>
               ))}
             </View>

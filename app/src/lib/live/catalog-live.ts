@@ -496,14 +496,19 @@ const asNow = <G extends Gift>(list: G[], c: LiveCatalog | null): G[] => (c && O
  * Çantam: what may be sent from the backpack, as the gifts are now. A gift off the shelf for now stays sendable there
  * (the server takes it, and the daily call task puts Kalp in the bag); only a gift the server stopped listing for
  * another reason (hidden in Canlı ayarlar, which it refuses) drops. From a server that says it all, its backpack list
- * (lib/live/backpack) already leaves those out.
+ * (lib/live/backpack) already leaves those out. An admin's gift (Oda roketi's party gifts, owners 21 Dec 2026) comes
+ * after the app's own, the ones this phone's catalog lists: one newer than the copy here waits in the bag until the
+ * catalog is read again.
  */
 export function bagGifts<G extends Gift>(compiled: G[], c: LiveCatalog | null = current): G[] {
   const listed = c?.giftIds ? new Set(c.giftIds) : null;
-  return asNow(
+  const own = asNow(
     compiled.filter((g) => trusted(c) || !listed || listed.has(g.id) || GIFTS_PAUSED.has(g.id)),
     c,
   );
+  const known = new Set(own.map((g) => g.id));
+  const admins = (c?.remote ?? []).filter((g) => !known.has(g.id) && !isBondGift(g.id));
+  return admins.length ? [...own, ...(admins as unknown as G[])] : own;
 }
 
 /**

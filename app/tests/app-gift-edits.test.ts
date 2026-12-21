@@ -114,3 +114,15 @@ describe('Uygulamanın hediyeleri: sunucunun dediği gibi (gifts=2)', () => {
     assert.equal(parseSavedLiveCatalog(JSON.stringify({ ...fresh, fetchedAt: 7 }))?.fetchedAt, 7, 'yeni kopya taze kalır');
   });
 });
+
+describe('Çantam: yöneticinin hediyeleri (Oda roketinin parti hediyeleri, 21 Aralık 2026)', () => {
+  test('katalogdaki yönetici hediyesi uygulamanınkilerden sonra çantada gönderilebilir; bağ hediyesi değil; bilinmeyen beklemede', () => {
+    const c = parseLiveCatalog(format2([{ id: 'a9001', name: 'Parti Balonu', price: 150, cat: 'hot', minSvip: 0, emoji: '🎈', icon: ICON, custom: true }, base('g1'), base('g2')]));
+    const inBag = bagGifts(GIFTS, c);
+    assert.equal(inBag.at(-1)?.id, 'a9001');
+    assert.deepEqual([inBag.at(-1)?.name, inBag.at(-1)?.price], ['Parti Balonu', 150]);
+    assert.equal(inBag.filter((g) => g.id === 'a9001').length, 1);
+    assert.ok(!inBag.some((g) => g.id === 'a1234'), 'telefonun kataloğunda olmayan beklemede');
+    assert.equal(bagGifts(GIFTS, null).length, GIFTS.length);
+  });
+});

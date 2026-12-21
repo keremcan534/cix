@@ -266,6 +266,23 @@ export function giftOf(id) {
     : undefined;
 }
 /**
+ * A gift Çantam may hold and send now (backpack.mjs): one of the app's own (as changed in the panel; also while it is
+ * off the shelves, as giftOf), or an admin's that is on the shelves and not deleted; never a bond gift. `appPrice`: for
+ * one of the app's own, the app's price (a reward keeps the value it was given at, backpack.mjs). { id, name, emoji,
+ * price, cat, minSvip, minRank, relLevel, soon, icon, builtin } or undefined. Hidden gifts (Canlı ayarlar) the caller
+ * leaves out.
+ */
+export function bagGiftOf(id) {
+  if (typeof id !== 'string' || BOND_GIFTS.has(id)) return undefined;
+  const app = builtinGift(id);
+  if (app)
+    return { id, name: app.name, emoji: app.emoji, price: app.price, appPrice: GIFTS.get(id).price, cat: app.cat, minSvip: app.minSvip, minRank: 0, relLevel: app.relLevel, soon: app.soon, icon: phoneArt(app.icon) ?? null, builtin: true };
+  const g = snap.rows.get(id);
+  return g && !g.builtin && g.enabled && !g.deleted
+    ? { id, name: g.name, emoji: g.emoji, price: g.price, appPrice: g.price, cat: g.cat, minSvip: g.minSvip, minRank: g.minRank ?? 0, relLevel: g.relLevel ?? 0, soon: g.soon === true, icon: phoneArt(g.icon) ?? null, builtin: false }
+    : undefined;
+}
+/**
  * Whether the Rütbe shelf has a gift on it now (rank-privileges.mjs: the Rütbe gift rights count as built only then, so
  * the Rütbe page never sells an empty shelf): any tier, or the top tier's own catalog (`top`, minRank 5).
  */

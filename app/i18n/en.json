@@ -7796,6 +7796,7 @@
  "{0} gün {1} saat": "{0} {0|day|days} {1} {1|hour|hours}",
  "{0} gün {1} {2} {3} düşer; {4} düşer{5}. Yeniden {6} puanın her zamanki gibi artar.": "After {0} {0|day|days} {1}, {2} drops by {3}; it drops again {4}{5}. Your points go up as usual {6}.",
  "{0} gün · {1} kişi": "{0} {0|day|days} · {1} {1|person|people}",
+ "×{0} · Çantam · {1} kişi": "×{0} · My bag · {1} {1|person|people}",
  "{0} gün çevrimiçi olmayan yayıncı ajanstan düşer. Döndüğünde {1} gün içinde bir ajansa katılabilir; katılmazsa yönetim yayıncısı olur.": "A host who isn't online for {0} {0|day|days} drops out of the agency. On return they can join an agency within {1} {1|day|days}; otherwise they become a management host.",
  "{0} gün çevrimiçi olmazsan ajanstan düşersin. Döndüğünde {1} gün içinde bir ajansa katılabilirsin; katılmazsan yönetim yayıncısı olursun. Kazancın etkilenmez.": "If you aren't online for {0} {0|day|days}, you're removed from your agency. When you return, you can join an agency within {1} {1|day|days}; if you don't, you become a platform host. Your earnings aren't affected.",
  "{0} gün önce": "{0} {0|day|days} ago",
