@@ -28,6 +28,18 @@ export function mentionPicks<T extends { name: string }>(people: T[], q: string,
   return [...starts, ...has].slice(0, max);
 }
 
+/** How many names seen in the room a visit keeps (the oldest go first). */
+export const SEEN_NAMES_MAX = 300;
+/**
+ * The names seen in the room with `name` added (someone came in, wrote or left): "@Name" of one of them is a mention,
+ * not a handle, even after they left. The same list when it is there already or empty.
+ */
+export function seenName(list: readonly string[], name: string | null | undefined): string[] {
+  const n = (name ?? '').trim();
+  if (!n || list.includes(n)) return list as string[];
+  return [...list, n].slice(-SEEN_NAMES_MAX);
+}
+
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**

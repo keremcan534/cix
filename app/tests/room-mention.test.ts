@@ -5,9 +5,22 @@ import assert from 'node:assert/strict';
 
 import { checkText } from '@/lib/contact-filter';
 import { formerNames, noteName } from '@/lib/former-names';
-import { insertMention, mentionPicks, mentionQuery, mentionRuns, mentions, renameMentions, stripMentions } from '@/lib/room-mention';
+import { insertMention, mentionPicks, mentionQuery, mentionRuns, mentions, renameMentions, SEEN_NAMES_MAX, seenName, stripMentions } from '@/lib/room-mention';
 
 describe('@bahset', () => {
+  test('odadan çıkmış birine "@İsim hoşgeldiniz" bahsetmedir, hesap sanılmaz (21 Aralık, GARİPP)', () => {
+    const inRoom = ['Ayperi', 'Ben'];
+    assert.equal(checkText(stripMentions('@GARİPP hoşgeldiniz', inRoom)).ok, false, 'listede yoksa yine reddedilir');
+    const seen = seenName(seenName([], 'GARİPP'), 'GARİPP');
+    assert.deepEqual(seen, ['GARİPP'], 'aynı isim bir kez');
+    assert.equal(checkText(stripMentions('@GARİPP hoşgeldiniz', [...inRoom, ...seen])).ok, true);
+    assert.equal(checkText(stripMentions('@garipp.insta hoşgeldiniz', [...inRoom, ...seen])).ok, false, 'isme ek yapılmış hesap yine reddedilir');
+    assert.equal(seenName(seen, '  '), seen, 'boş isim eklenmez');
+    let many: string[] = [];
+    for (let i = 0; i < SEEN_NAMES_MAX + 5; i++) many = seenName(many, `Kişi ${i}`);
+    assert.deepEqual([many.length, many[0]], [SEEN_NAMES_MAX, 'Kişi 5'], 'en eskiler düşer');
+  });
+
   test('yazılan "@…" bulunur; e-posta gibi bitişik "@" sayılmaz', () => {
     assert.equal(mentionQuery('@'), '');
     assert.equal(mentionQuery('selam @Ay'), 'Ay');
