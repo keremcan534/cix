@@ -33,6 +33,8 @@ import { growthLevel, growthLevels, growthSweep } from './family-score.mjs';
 import { competeOn, competeSweep } from './family-compete.mjs';
 import { ecoSweep, recountMonumentDays } from './family-eco.mjs';
 import { guardScan, suspicionCounts } from './family-guard.mjs';
+import { familyRulesOf } from './live-registry.mjs';
+import { live } from './live-settings.mjs';
 
 async function admin(req) {
   const u = await auth(req);
@@ -433,7 +435,7 @@ export async function familySweep({ force = false } = {}) {
       // Aile Asistanı's week: last week's summary in each family once, before this count starts the new week.
       const ended = (
         await c.query(
-          `SELECT st.family_id, st.active7, RANK() OVER (ORDER BY ${competeOn() ? "st.app" : "st.weekly"} DESC)::int AS pos FROM family_stats st JOIN families f ON f.id = st.family_id AND f.closed_at IS NULL
+          `SELECT st.family_id, st.active7, RANK() OVER (ORDER BY ${competeOn() ? "st.app" : "st.points DESC, st.weekly"} DESC)::int AS pos FROM family_stats st JOIN families f ON f.id = st.family_id AND f.closed_at IS NULL
             WHERE st.week IS NOT NULL AND st.week < $1 AND st.members > 0`,
           [today.w],
         )
@@ -448,6 +450,7 @@ export async function familySweep({ force = false } = {}) {
       lap('power');
       // Power: the stored parts, plus the gifts since SETTLE_TO ($3) in one pass by time; a member the weekly move
       // left behind (busy at that moment) also gets theirs up to it, by sender.
+      const rules = familyRulesOf(live());
       const r = await c.query(
         `WITH m AS (SELECT fm.family_id, count(*)::int AS n,
                            sum(fm.power_settled + CASE WHEN COALESCE(fm.power_settled_to, fm.joined_at) < $3::timestamptz
@@ -460,16 +463,29 @@ export async function familySweep({ force = false } = {}) {
                       FROM gift_events g JOIN family_members fm ON fm.user_id = g.sender WHERE g.created_at >= $3::timestamptz GROUP BY fm.family_id),
               a AS (SELECT fm.family_id, count(*)::int AS n FROM family_members fm
                      WHERE EXISTS (SELECT 1 FROM sessions s WHERE s.user_id = fm.user_id AND s.last_seen_at > now() - interval '7 days') GROUP BY fm.family_id),
-              j AS (SELECT family_id, count(*)::int AS n FROM family_log WHERE kind = 'joined' AND created_at > now() - interval '7 days' GROUP BY family_id)
-         INSERT INTO family_stats (family_id, members, power, weekly, active7, joined7, week, updated_at)
-         SELECT f.id, COALESCE(m.n, 0), COALESCE(m.settled, 0) + COALESCE(p.live, 0), COALESCE(p.weekly, 0), COALESCE(a.n, 0), COALESCE(j.n, 0), $1, now()
+              j AS (SELECT family_id, count(*)::int AS n FROM family_log WHERE kind = 'joined' AND created_at > now() - interval '7 days' GROUP BY family_id),
+              -- Aile sıralaması (owners, 21 Dec 2026): each member's week in points, capped per member (live settings
+              -- family_rank_*): active (a gift or a family chat message) $5, a point per $6 coins up to $7, a point per
+              -- $8 messages of $4+ letters up to $9; only since they joined.
+              pt AS (SELECT fm.family_id, sum(CASE WHEN gg.coins > 0 OR mm.n > 0 THEN $5::int ELSE 0 END
+                                             + LEAST(gg.coins / $6::bigint, $7::int) + LEAST(mm.n / $8::int, $9::int))::int AS points
+                       FROM family_members fm
+                       CROSS JOIN LATERAL (SELECT COALESCE(sum(g.total), 0)::bigint AS coins FROM gift_events g
+                                            WHERE g.sender = fm.user_id AND g.created_at >= GREATEST(fm.joined_at, $2::timestamptz)) gg
+                       CROSS JOIN LATERAL (SELECT count(*)::int AS n FROM family_messages fmsg
+                                            WHERE fmsg.author = fm.user_id AND fmsg.family_id = fm.family_id AND fmsg.created_at >= GREATEST(fm.joined_at, $2::timestamptz)
+                                              AND fmsg.kind = 'text' AND fmsg.deleted_at IS NULL AND char_length(btrim(fmsg.body)) >= $4::int) mm
+                      GROUP BY fm.family_id)
+         INSERT INTO family_stats (family_id, members, power, weekly, points, active7, joined7, week, updated_at)
+         SELECT f.id, COALESCE(m.n, 0), COALESCE(m.settled, 0) + COALESCE(p.live, 0), COALESCE(p.weekly, 0), COALESCE(pt.points, 0), COALESCE(a.n, 0), COALESCE(j.n, 0), $1, now()
            FROM families f LEFT JOIN m ON m.family_id = f.id LEFT JOIN p ON p.family_id = f.id LEFT JOIN a ON a.family_id = f.id LEFT JOIN j ON j.family_id = f.id
+                LEFT JOIN pt ON pt.family_id = f.id
           WHERE f.closed_at IS NULL
-         ON CONFLICT (family_id) DO UPDATE SET members = EXCLUDED.members, power = EXCLUDED.power, weekly = EXCLUDED.weekly,
+         ON CONFLICT (family_id) DO UPDATE SET members = EXCLUDED.members, power = EXCLUDED.power, weekly = EXCLUDED.weekly, points = EXCLUDED.points,
                                                active7 = EXCLUDED.active7, joined7 = EXCLUDED.joined7, week = EXCLUDED.week, updated_at = now()
-          WHERE (family_stats.members, family_stats.power, family_stats.weekly, family_stats.active7, family_stats.joined7, family_stats.week)
-                IS DISTINCT FROM (EXCLUDED.members, EXCLUDED.power, EXCLUDED.weekly, EXCLUDED.active7, EXCLUDED.joined7, EXCLUDED.week)`,
-        [today.w, today.ws, today.settle],
+          WHERE (family_stats.members, family_stats.power, family_stats.weekly, family_stats.points, family_stats.active7, family_stats.joined7, family_stats.week)
+                IS DISTINCT FROM (EXCLUDED.members, EXCLUDED.power, EXCLUDED.weekly, EXCLUDED.points, EXCLUDED.active7, EXCLUDED.joined7, EXCLUDED.week)`,
+        [today.w, today.ws, today.settle, rules.growth.chatMinChars, rules.rank.active, rules.rank.giftCoins, rules.rank.giftCap, rules.rank.chatPer, rules.rank.chatCap],
       );
       // Only changed rows are written (Faz 6: every family's row rewritten every minute left 10.000 dead rows a
       // minute); `counted` stays the open families.

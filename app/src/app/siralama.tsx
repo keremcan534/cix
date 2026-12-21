@@ -40,7 +40,7 @@ type Period = 'daily' | 'weekly' | 'monthly';
 const PERIOD_KEYS: Period[] = ['daily', 'weekly', 'monthly'];
 
 type Board = 'zengin' | 'yayinci' | 'oda' | 'ajans' | 'odaxp' | 'aile';
-type Unit = 'coin' | 'diamond' | 'people' | 'xp' | 'prestige';
+type Unit = 'coin' | 'diamond' | 'people' | 'xp' | 'prestige' | 'points';
 /** Aileler: weekly and monthly only (the family boards have no day). */
 const FAMILY_PERIODS: Period[] = ['weekly', 'monthly'];
 const BOARDS: { key: Board; label: string; emoji: string; art?: ArtName; unit: Unit; how: string }[] = [
@@ -111,7 +111,7 @@ export default function Leaderboard() {
   const mult = period === 'monthly' ? 4 : 1;
   // The periods a board lets one pick: none for a live Odalar; Aileler with Aile rekabeti off has the week only.
   const periodsOf = (b: Board): Period[] =>
-    !showsPeriods(live, b) ? [] : b !== 'aile' ? PERIOD_KEYS : board === 'aile' && unit === 'coin' ? ['weekly'] : FAMILY_PERIODS;
+    !showsPeriods(live, b) ? [] : b !== 'aile' ? PERIOD_KEYS : board === 'aile' && (unit === 'coin' || unit === 'points') ? ['weekly'] : FAMILY_PERIODS;
   // A sideways swipe under the boards' row: the next period, then the next board (lib/leaderboard-swipe).
   const [swipe] = useState(() => new SideSwipe());
   useEffect(() =>
@@ -235,7 +235,7 @@ export default function Leaderboard() {
       <View style={{ flex: 1 }} {...swipe.pan.panHandlers}>
       {/* A live build's Odalar board is the people in each room now: no period to pick (lib/leaderboard-caption). */}
       {/* Aileler with Aile rekabeti off is the week's list only: no month to pick. */}
-      {showsPeriods(live, board) && !(board === 'aile' && unit === 'coin') && (
+      {showsPeriods(live, board) && !(board === 'aile' && (unit === 'coin' || unit === 'points')) && (
         <View style={styles.periods}>
           {periodKeys.map((p) => {
             const on = period === p;
@@ -260,7 +260,7 @@ export default function Leaderboard() {
           <View style={{ width: cardW, height: cardH, alignSelf: 'center', marginBottom: 10 }}>
             <Image source={CARD} style={{ position: 'absolute', left: 0, top: 0, width: cardW, height: cardH }} resizeMode="stretch" accessibilityIgnoresInvertColors />
             {first ? (
-              <Pressable onPress={() => open(first)} style={FILL} accessibilityRole="button" accessibilityLabel={`1. ${first.name}, ${compact(first.score)}${unit === 'xp' ? ' XP' : ''}`}>
+              <Pressable onPress={() => open(first)} style={FILL} accessibilityRole="button" accessibilityLabel={`1. ${first.name}, ${compact(first.score)}${unit === 'xp' ? ' XP' : unit === 'points' ? ' puan' : ''}`}>
                 {/* The medal, the picture in its gold ring, the name and the score, where the design has them. */}
                 <View style={[styles.place, { top: cardH * 0.035 }]}>
                   <Art name="derece-1" size={Math.round(cardW * 0.1)} />
@@ -347,6 +347,15 @@ async function familyRows(period: Period): Promise<{ rows: Row[]; unit: Unit }> 
   const r = await fam.rankings(period === 'monthly' ? 'month' : 'week');
   if (r.on) return { unit: 'prestige', rows: r.rows.map((x) => ({ id: x.id, name: x.name, avatar: '', score: x.value, family: { emblem: x.emblem, color: x.color } })) };
   const list = await fam.families('', 'weekly');
+  // The week's points (owners, 21 Dec 2026: active members, gifts and chat, capped per member, not the coins); an older
+  // server sends none: the coins.
+  if (list.families.some((f) => typeof f.points === 'number'))
+    return {
+      unit: 'points',
+      rows: [...list.families]
+        .sort((a, b) => (b.points ?? 0) - (a.points ?? 0) || b.weekly - a.weekly)
+        .map((f) => ({ id: f.id, name: f.name, avatar: '', score: f.points ?? 0, family: { emblem: f.emblem, color: f.color } })),
+    };
   return {
     unit: 'coin',
     rows: [...list.families].sort((a, b) => b.weekly - a.weekly).map((f) => ({ id: f.id, name: f.name, avatar: '', score: f.weekly, family: { emblem: f.emblem, color: f.color } })),
@@ -356,6 +365,7 @@ async function familyRows(period: Period): Promise<{ rows: Row[]; unit: Unit }> 
 /** The line under Aileler. */
 function familyCaption(period: Period, unit: Unit) {
   if (unit === 'coin') return 'Bu hafta · Ölçüt: Üyelerin bu haftaki geçerli hediyeleri';
+  if (unit === 'points') return 'Bu hafta · Ölçüt: Aile puanı (aktif üyeler, hediye ve sohbet)';
   return `${period === 'monthly' ? 'Bu ay' : 'Bu hafta'} · Ölçüt: Aile prestiji (aktif üyeler, görevler, oda, sohbet, devamlılık ve hediyeler)`;
 }
 
@@ -382,7 +392,7 @@ function Score({ unit, n, big }: { unit: Unit; n: number; big?: boolean }) {
       {unit === 'people' && <Ionicons name="people" size={size - 2} color="rgba(255,255,255,0.75)" />}
       <Text style={[styles.score, big && styles.scoreBig]}>
         {unit === 'prestige' ? fam.boardValue('week', n) : compact(n)}
-        {unit === 'xp' ? ' XP' : ''}
+        {unit === 'xp' ? ' XP' : unit === 'points' ? ' puan' : ''}
       </Text>
     </View>
   );

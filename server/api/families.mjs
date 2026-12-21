@@ -161,6 +161,8 @@ export function view(f, s) {
     members: s.members,
     power: s.power,
     weekly: s.weekly,
+    // The week's points (family_stats, counted each minute; Aile sıralaması): only in the lists, an older app ignores it.
+    ...(s.points === undefined ? {} : { points: s.points }),
     level,
     capacity: g ? g.capacity : familyCapacity(level),
     createdAt: f.created_at,
@@ -582,7 +584,7 @@ const FOUND_REFUSED = {
 
 /** The Keşfet tabs a newer app asks for. */
 const TABS = ['suggested', 'weekly', 'rising', 'new', 'friends'];
-const LIST_FROM = `SELECT f.*, u.name AS leader_name, u.avatar_url AS leader_avatar, COALESCE(st.power, 0)::bigint AS st_power, COALESCE(st.weekly, 0)::bigint AS st_weekly,
+const LIST_FROM = `SELECT f.*, u.name AS leader_name, u.avatar_url AS leader_avatar, COALESCE(st.power, 0)::bigint AS st_power, COALESCE(st.weekly, 0)::bigint AS st_weekly, COALESCE(st.points, 0)::int AS st_points,
          COALESCE(st.active7, 0) AS st_active, COALESCE(st.joined7, 0) AS st_joined, st.activity AS st_activity
     FROM families f JOIN users u ON u.id = f.leader LEFT JOIN family_stats st ON st.family_id = f.id`;
 const LISTED = `f.closed_at IS NULL AND f.status = 'active'`;
@@ -592,14 +594,15 @@ async function listOf(me, { q, tab, offset }) {
   const args = [];
   const p = (v) => `$${args.push(v)}`;
   let where = LISTED;
-  let order = 'st_weekly DESC, st_power DESC, f.id';
+  let order = 'st_points DESC, st_weekly DESC, st_power DESC, f.id';
   let join = '';
   if (q) {
     // An Aile ID or a name.
     const byId = /^\d{1,18}$/.test(q) ? ` OR f.id = ${p(Number(q))}` : '';
     where += ` AND (f.name ILIKE ${p(`%${q.replace(/[\\%_]/g, '\\$&')}%`)}${byId})`;
   }
-  if (tab === 'weekly') order = 'st_active DESC, st_weekly DESC, f.id';
+  // Haftanın (and Sıralama › Aileler): by the week's points (owners, 21 Dec 2026: not by coins).
+  if (tab === 'weekly') order = 'st_points DESC, st_active DESC, st_weekly DESC, f.id';
   else if (tab === 'rising') {
     where += ' AND COALESCE(st.joined7, 0) > 0';
     order = 'st_joined DESC, st_active DESC, f.id';
@@ -628,7 +631,7 @@ async function listOf(me, { q, tab, offset }) {
   return {
     families: rows
       .slice(0, 50)
-      .map((f) => view(f, { members: members.get(Number(f.id)) ?? 0, power: Number(f.st_power), weekly: Number(f.st_weekly), active: f.st_active }))
+      .map((f) => view(f, { members: members.get(Number(f.id)) ?? 0, power: Number(f.st_power), weekly: Number(f.st_weekly), points: f.st_points, active: f.st_active }))
       .filter((f) => f.members > 0),
     more: rows.length > 50,
   };
