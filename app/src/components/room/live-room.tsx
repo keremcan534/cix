@@ -66,7 +66,7 @@ import { SeatMenu, type Rect, type SeatMenuItem } from '@/components/room/seat-m
 import { PersonCard } from '@/components/room/person-card';
 import { newDraft } from '@/lib/room-draft';
 import { formerNames, noteName } from '@/lib/former-names';
-import { insertMention, mentions, renameMentions, stripMentions } from '@/lib/room-mention';
+import { insertMention, mentions, renameMentions, seenName, stripMentions } from '@/lib/room-mention';
 import { newCell, useCell } from '@/lib/cell';
 import { addMention, seenMentions, type MentionMark } from '@/lib/mention-chip';
 import { useMusicBar } from '@/lib/music-bar';
@@ -1265,13 +1265,18 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const liveSlow = real && !!liveRules?.slowMode;
   // The room's staff as plain text, for the voice handlers (slow mode never holds back the owner or admins).
   const staffIdsKey = [hostId, ...superIds, ...adminIds].join('\n');
+  // Names seen in the room since I came (lib/room-mention seenName): kept for the visit, at most SEEN_NAMES_MAX.
+  const [seenNames, setSeenNames] = useState<string[]>([]);
+  const noteSeen = (name: string | null | undefined) => setSeenNames((l) => seenName(l, name));
   // @bahset: the names of the people in the room and mine, so a mention of one of them is no @handle to the contact
   // filter (lib/room-mention stripMentions), on the way out and on the way in. Any other "@word" is still refused.
   // Sorted: someone moving from the Balkon to a mic is no new list (the chat's "@" lines draw with it).
+  // Also everyone seen in the room since I came (came in, wrote, left: owners, 21 Dec 2026, "@GARİPP hoşgeldiniz" was
+  // refused as a handle because GARİPP had just left, and people were muted for welcoming).
   const roomNamesKey = [...new Set([...view.micIds, ...view.balconyIds])]
     .filter((u) => u !== 'me')
     .map((u) => userById(u).name)
-    .concat(app.me.name)
+    .concat(app.me.name, seenNames)
     .sort()
     .join('\n');
   const roomNames = useMemo(() => roomNamesKey.split('\n'), [roomNamesKey]);
@@ -1296,6 +1301,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const offlineFeed = useRef<FeedMsg[]>([]);
   const addMsg = (msg: Omit<ChatMsg, 'id'> & { id?: string }) => {
     const m: ChatMsg = { ...msg, text: msg.userId ? mask(msg.text) : msg.text, id: msg.id ?? msgId(), at: stamp() };
+    if (msg.userId && msg.userId !== 'me') noteSeen(userById(msg.userId).name);
+    if (msg.about) noteSeen(userById(msg.about).name);
     if (!isOnline()) offlineFeed.current.push(m);
     else feed.set((list) => mergeFeed(list, [m]));
   };
@@ -1451,7 +1458,9 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     onLeave: (uid, name) => {
       arrivals.delete(uid);
       const sid = toServer(uid);
-      addMsg({ system: true, text: `${sid ? peerName(sid, name) : name} odadan ayrıldı` });
+      const left = sid ? peerName(sid, name) : name;
+      noteSeen(left);
+      addMsg({ system: true, text: `${left} odadan ayrıldı` });
     },
     setSpeaking: talkers.set,
     onSignal: (from, msg: RoomSignal) => {
