@@ -134,4 +134,12 @@ describe('Kişi kartı giriş kutusu: nerede durur', () => {
     assert.deepEqual(clipStage(45, 104), { w: 45, h: 80, left: 0, top: 12 });
     assert.deepEqual(clipStage(0, 0), { w: 0, h: 0, left: 0, top: 0 });
   });
+
+  test('ismin yanında klip sağa yaslı ve büyük (21 Aralık: "hala küçük")', () => {
+    const p = entryBoxPlace(390, 1);
+    assert.equal(p.h, 120);
+    const st = clipStage(p.w, p.h, true);
+    assert.deepEqual([st.w, st.h], [68, 120], 'eskiden 45 × 80');
+    assert.equal(st.left + st.w, p.w, 'kartın sağ kenarına yaslı');
+  });
 });

@@ -43,9 +43,10 @@ export const CARD_HEAD = { inset: 2 * 8 + 2 * 12, avatar: 72, gap: 8 } as const;
  * against the card's right side (owners, 4 Dec 2026: "sağa yasla ve büyüt"; the close button moved up onto the card's
  * corner, so it keeps no column of its own); at its narrowest it still holds a whole 9 × 16 clip. `whoMin`:
  * what the name and the ID keep at the least (an ID pill with its copy mark is at most about 136 wide, so it is never
- * cut; the country is a flag beside the name). Under the head: a strip as wide as the card.
+ * cut; the country is a flag beside the name). Under the head: a strip as wide as the card. 120 tall (was 80; owners,
+ * 21 Dec 2026: "sağa yaslayıp daha büyütelim demiştim ama hala küçük": the upright clip was 45 × 80 in the middle).
  */
-export const ENTRY_BOX = { h: 80, minW: 52, maxW: 136, gap: 8, closeCol: 0, whoMin: 136, belowH: 64 } as const;
+export const ENTRY_BOX = { h: 120, minW: 52, maxW: 136, gap: 8, closeCol: 0, whoMin: 136, belowH: 64 } as const;
 
 export type EntryBoxPlace = { beside: boolean; w: number; h: number };
 
@@ -63,12 +64,13 @@ export function entryBoxPlace(width: number, fontScale = 1, maxScale = 1.15): En
 }
 
 /**
- * Where a clip goes in a `w` × `h` box: the whole 540 × 960 picture, as large as fits, in the middle (the player
- * draws it aspect-fit too, so the plate lands where the panel put it).
+ * Where a clip goes in a `w` × `h` box: the whole 540 × 960 picture, as large as fits, in the middle, or against the
+ * box's right side (`right`: beside the name, against the card's edge) (the player draws it aspect-fit too, so the
+ * plate lands where the panel put it).
  */
-export function clipStage(w: number, h: number) {
+export function clipStage(w: number, h: number, right = false) {
   const k = Math.max(0, Math.min(w / 540, h / 960));
   const sw = Math.round(540 * k);
   const sh = Math.round(960 * k);
-  return { w: sw, h: sh, left: Math.round((w - sw) / 2), top: Math.round((h - sh) / 2) };
+  return { w: sw, h: sh, left: right ? Math.max(0, Math.round(w - sw)) : Math.round((w - sw) / 2), top: Math.round((h - sh) / 2) };
 }
