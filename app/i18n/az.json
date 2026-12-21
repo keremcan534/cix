@@ -9658,5 +9658,13 @@
  "{0} baremi için {1} elmas kaldı": "{0} pilləsi üçün {1} almaz qaldı",
  "{0} baremi için {1} elmas kaldı · bonus {2} elmas": "{0} pilləsi üçün {1} almaz qaldı · bonus {2} almaz",
  "{0} bin": "{0} min",
- "{0} milyon": "{0} milyon"
+ "{0} milyon": "{0} milyon",
+ "App Store ile": "App Store ilə",
+ "App Store ile aldığın her pakete %{0} fazla jeton eklenir. Bitiş: {1} (İstanbul)": "App Store ilə aldığın hər paketə {0}% artıq jeton əlavə olunur. Bitir: {1} (İstanbul)",
+ "App Store ile jeton satın alma çok yakında açılıyor.": "App Store ilə jeton almaq çox tezliklə açılır.",
+ "App Store ödemeyi tamamlamadı. Ödeme alınmadıysa yeniden deneyebilirsin.": "App Store ödənişi tamamlamadı. Ödəniş tutulmayıbsa, yenidən cəhd edə bilərsən.",
+ "App Store'a şu an ulaşılamıyor. İnternetini kontrol edip biraz sonra yeniden dene.": "App Store hazırda əlçatan deyil. İnternetini yoxlayıb bir az sonra yenidən cəhd et.",
+ "App Store’a bağlanılamadı. İnternetini kontrol edip yeniden dene; ödeme alınmadı.": "App Store-a qoşulmaq olmadı. İnternetini yoxlayıb yenidən cəhd et; ödəniş tutulmayıb.",
+ "Bu paket App Store’da şu an satışta değil. Biraz sonra yeniden dene.": "Bu paket hazırda App Store-da satışda deyil. Bir az sonra yenidən cəhd et.",
+ "Jeton paketleri App Store'da hazırlanıyor; çok yakında burada.": "Jeton paketləri App Store-da hazırlanır; çox tezliklə burada."
 }

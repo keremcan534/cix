@@ -9,6 +9,7 @@ import {
   COIN_PRODUCT,
   KEEP_MS,
   SHOP_NOTICE,
+  SHOP_NOTICE_IOS,
   createBilling,
   keepForRetry,
   outcomeAlert,
@@ -16,6 +17,7 @@ import {
   parseSaved,
   purchaseReason,
   shopPacks,
+  shopNotice,
   shopStatus,
   storeCode,
   storeErrorKind,
@@ -23,6 +25,7 @@ import {
   type SavedToken,
   type StoreAdapter,
   type StoreError,
+  type StoreName,
   type StorePurchase,
   type Verified,
 } from '@/lib/live/billing-core';
@@ -51,12 +54,13 @@ describe('Jeton paketleri: katalog ve mağaza fiyatı', () => {
       ],
       testTopup: false,
       android: true,
+      ios: false,
     });
   });
 
   test('eski sunucu (purchases yok): test paketleri eskisi gibi açık, Play bilinmiyor; bozuk cevap boş', () => {
-    assert.deepEqual(parseCatalog({ packs: [] }), { packs: [], testTopup: true, android: null });
-    for (const raw of [null, 'x', 42, []]) assert.deepEqual(parseCatalog(raw), { packs: [], testTopup: true, android: null });
+    assert.deepEqual(parseCatalog({ packs: [] }), { packs: [], testTopup: true, android: null, ios: null });
+    for (const raw of [null, 'x', 42, []]) assert.deepEqual(parseCatalog(raw), { packs: [], testTopup: true, android: null, ios: null });
     assert.equal(parseCatalog({ purchases: { testTopup: 'evet' } }).testTopup, false, 'yalnızca açıkça true');
   });
 
@@ -87,7 +91,7 @@ describe('Jeton paketleri: katalog ve mağaza fiyatı', () => {
   });
 
   test('cüzdanın durumu: her eksik için sakin bir satır', () => {
-    const cat = { packs: [], testTopup: false, android: true };
+    const cat = { packs: [], testTopup: false, android: true, ios: null };
     const one = [{ productId: 'coins_1000', coins: 1000, firstBonus: 0, price: '₺29,99' }];
     assert.equal(shopStatus({ android: false, catalog: cat, storeReady: null, packs: null }), 'not-android');
     assert.equal(shopStatus({ android: true, catalog: null, storeReady: null, packs: null }), 'loading');
@@ -191,7 +195,7 @@ describe('Satın alma sonrası sözler', () => {
 type User = { id: string; coins: number };
 
 /** A stand-in for Google Play and the server, recording the order of what happened. */
-function rig(opts: { saved?: SavedToken[]; owned?: StorePurchase[] } = {}) {
+function rig(opts: { saved?: SavedToken[]; owned?: StorePurchase[]; storeName?: StoreName } = {}) {
   const log: string[] = [];
   const s = {
     saved: [...(opts.saved ?? [])],
@@ -250,6 +254,7 @@ function rig(opts: { saved?: SavedToken[]; owned?: StorePurchase[] } = {}) {
     save: async (list) => void (s.saved = list),
     onLate: (o) => s.late.push(o),
     waitMs: 200,
+    ...(opts.storeName && { storeName: opts.storeName }),
   });
   const purchase = (token = TOKEN, state: StorePurchase['state'] = 'purchased'): StorePurchase => ({ productId: 'coins_1000', token, state, raw: { token } });
   return { s, log, billing, purchase, credited };
@@ -462,5 +467,130 @@ describe('Jeton paketleri: panelin ek jetonu', () => {
       { productId: 'coins_1000', coins: 1000, firstBonus: 0 },
       { productId: 'coins_10000', coins: 10000, firstBonus: 0 },
     ]);
+  });
+});
+
+// --- iPhone: the App Store -------------------------------------------------------------------------------
+// The same flow with the App Store: the proof is the StoreKit transaction id (digits), the server checks it with
+// Apple, and the transaction is finished (consumable) only after the server credited it.
+const TX = '2000000812345678';
+const TX2 = '2000000812345679';
+
+describe('iPhone: App Store ile jeton', () => {
+  test('katalog: sunucu App Store ödemesini doğrulayabiliyor mu', () => {
+    assert.equal(parseCatalog({ purchases: { testTopup: false, stores: { android: true, ios: true } } }).ios, true);
+    assert.equal(parseCatalog({ purchases: { testTopup: false, stores: { android: true, ios: false } } }).ios, false);
+    assert.equal(parseCatalog({ purchases: { testTopup: false, stores: { android: true, ios: 'evet' } } }).ios, null);
+  });
+
+  test('cüzdanın durumu iPhone’da: App Store’un hazır olup olmamasına göre', () => {
+    const cat = { packs: [], testTopup: false, android: true, ios: true };
+    const one = [{ productId: 'coins_1000', coins: 1000, firstBonus: 0, price: '₺29,99' }];
+    assert.equal(shopStatus({ android: false, ios: false, catalog: cat, storeReady: null, packs: null }), 'not-android', 'web: değişmedi');
+    assert.equal(shopStatus({ android: false, ios: true, catalog: null, storeReady: null, packs: null }), 'loading');
+    assert.equal(shopStatus({ android: false, ios: true, catalog: 'failed', storeReady: null, packs: null }), 'offline');
+    assert.equal(shopStatus({ android: false, ios: true, catalog: { ...cat, ios: false }, storeReady: true, packs: one }), 'not-configured', 'sunucu Apple’ı doğrulayamıyorsa paket yok');
+    assert.equal(shopStatus({ android: false, ios: true, catalog: { ...cat, android: false }, storeReady: true, packs: one }), 'ready', 'Play’in ayarı iPhone’u etkilemez');
+    assert.equal(shopStatus({ android: false, ios: true, catalog: { ...cat, ios: null }, storeReady: true, packs: one }), 'ready');
+    assert.equal(shopStatus({ android: false, ios: true, catalog: cat, storeReady: false, packs: null }), 'no-store');
+    assert.equal(shopStatus({ android: false, ios: true, catalog: cat, storeReady: true, packs: [] }), 'no-products');
+    assert.equal(shopStatus({ android: false, ios: true, catalog: cat, storeReady: true, packs: one }), 'ready');
+    assert.equal(shopStatus({ android: true, ios: true, catalog: { ...cat, android: false }, storeReady: true, packs: one }), 'not-configured', 'Android: eskisi gibi Play’e bakar');
+  });
+
+  test('sözler App Store der; Android’in Google Play sözleri aynı kalır', () => {
+    assert.equal(shopNotice(), SHOP_NOTICE);
+    assert.equal(shopNotice('play'), SHOP_NOTICE);
+    assert.equal(shopNotice('apple'), SHOP_NOTICE_IOS);
+    for (const k of ['not-configured', 'no-store', 'no-products'] as const) {
+      assert.match(SHOP_NOTICE_IOS[k], /App Store/, k);
+      assert.doesNotMatch(SHOP_NOTICE_IOS[k], /Google|Play/, k);
+    }
+    for (const line of Object.values(SHOP_NOTICE_IOS)) assert.ok(line.length > 10 && line.length < 140, line);
+    assert.match(outcomeAlert({ kind: 'unavailable' }, 'apple')!.body, /App Store/);
+    assert.match(outcomeAlert({ kind: 'unavailable' })!.body, /Google Play/);
+  });
+
+  test('saklanan App Store işlem numaraları (rakam) da tutulur', () => {
+    const now = 10 * KEEP_MS;
+    const raw = JSON.stringify([
+      { productId: 'coins_1000', token: TX, at: now - 1000 },
+      { productId: 'coins_1000', token: '12345', at: now },
+      { productId: 'coins_1000', token: '2000x00812345678', at: now },
+    ]);
+    assert.deepEqual(parseSaved(raw, now), [{ productId: 'coins_1000', token: TX, at: now - 1000 }]);
+  });
+
+  test('ödeme → sunucu işlem numarasını doğrular → bakiye → sonra işlem bitirilir', async () => {
+    const { s, log, billing, purchase } = rig({ storeName: 'apple' });
+    s.account = '0f0e0d0c-0b0a-4908-8706-050403020100';
+    assert.equal(await billing.start(), true);
+    s.onBuy = () => setTimeout(() => s.emitPurchase(purchase(TX)), 0);
+    assert.deepEqual(await billing.buy('coins_1000'), { kind: 'done', coins: 1000, bonus: 0, replay: false });
+    assert.deepEqual(s.bought, [['coins_1000', '0f0e0d0c-0b0a-4908-8706-050403020100']], 'hesap App Store’a appAccountToken olarak gider');
+    assert.deepEqual(log, ['buy:coins_1000', `verify:${TX}`, 'apply:1000', `finish:${TX}`], 'işlem sunucunun cevabından sonra bitirilir');
+    assert.deepEqual(s.saved, []);
+  });
+
+  test('sunucuya ulaşılamazsa işlem bitirilmez; sonraki açılışta bitmemiş işlem yeniden doğrulanır', async () => {
+    const first = rig({ storeName: 'apple' });
+    await first.billing.start();
+    first.s.verify = async () => {
+      throw httpError(0, 'Ağ yok');
+    };
+    first.s.onBuy = () => setTimeout(() => first.s.emitPurchase(first.purchase(TX)), 0);
+    assert.deepEqual(await first.billing.buy('coins_1000'), { kind: 'saved' });
+    assert.ok(!first.log.some((l) => l.startsWith('finish:')), 'para alındı ama jeton yok: bitirilmez');
+    assert.deepEqual(first.s.saved.map((x) => x.token), [TX]);
+
+    // Next start: StoreKit still holds the unfinished transaction; the server credits it and it is finished.
+    const next = rig({ storeName: 'apple', saved: first.s.saved, owned: [first.purchase(TX)] });
+    await next.billing.start();
+    await flush();
+    await flush();
+    await flush();
+    assert.deepEqual(next.log, [`verify:${TX}`, 'apply:1000', `finish:${TX}`]);
+    assert.deepEqual(next.s.late, [{ kind: 'done', coins: 1000, bonus: 0, replay: false }]);
+    assert.deepEqual(next.s.saved, []);
+    assert.deepEqual(next.s.owned, []);
+  });
+
+  test('aynı işlem iki kez gelirse jeton bir kez yazılır', async () => {
+    const { s, billing, purchase, credited } = rig({ storeName: 'apple' });
+    await billing.start();
+    s.onBuy = () =>
+      setTimeout(() => {
+        s.emitPurchase(purchase(TX));
+        s.emitPurchase(purchase(TX));
+      }, 0);
+    assert.equal((await billing.buy('coins_1000')).kind, 'done');
+    await flush();
+    assert.deepEqual([...credited], [TX]);
+    assert.equal(s.applied.length, 1);
+  });
+
+  test('App Store hataları App Store sözleriyle; vazgeçmek ve onay bekleyen (Ask to Buy) sessiz/sakin', async () => {
+    const r = rig({ storeName: 'apple' });
+    await r.billing.start();
+    r.s.onBuy = () => setTimeout(() => r.s.emitError({ code: 'network-error', productId: 'coins_1000' }), 0);
+    const o = await r.billing.buy('coins_1000');
+    assert.equal(o.kind, 'failed');
+    assert.match((o as { message: string }).message, /App Store/);
+    assert.doesNotMatch((o as { message: string }).message, /Google/);
+
+    r.s.onBuy = () => setTimeout(() => r.s.emitError({ code: 'E_USER_CANCELLED', productId: 'coins_1000' }), 0);
+    assert.deepEqual(await r.billing.buy('coins_1000'), { kind: 'cancelled' });
+    r.s.onBuy = () => setTimeout(() => r.s.emitError({ code: 'deferred-payment', productId: 'coins_1000' }), 0);
+    assert.deepEqual(await r.billing.buy('coins_1000'), { kind: 'pending' });
+    r.s.onBuy = () => setTimeout(() => r.s.emitPurchase(r.purchase(TX2, 'pending')), 0);
+    assert.deepEqual(await r.billing.buy('coins_1000'), { kind: 'pending' });
+    assert.ok(!r.log.some((l) => l.startsWith('verify:')), 'ödenmemiş işlem sunucuya gitmez');
+  });
+
+  test('Android’in sözleri değişmedi', async () => {
+    const r = rig();
+    await r.billing.start();
+    r.s.onBuy = () => setTimeout(() => r.s.emitError({ code: 'network-error', productId: 'coins_1000' }), 0);
+    assert.deepEqual(await r.billing.buy('coins_1000'), { kind: 'failed', message: 'Google Play’e bağlanılamadı. İnternetini kontrol edip yeniden dene; ödeme alınmadı.' });
   });
 });
