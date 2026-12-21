@@ -17,6 +17,7 @@
 //   GET  /api/admin/sanctions/search?q=                    → { users }   (id, name, phone, profile ID, device id #, sanction id #)
 //   GET  /api/admin/sanctions/user?id=                     → { user, sanctions, devices, linked, appeals, audit, contactRefusals, signupRefusals }
 //   GET  /api/admin/sanctions/signup-refusals              → { refusals }   (the last 50 refused second accounts, any phone)
+//   GET  /api/admin/sanctions/env-refusals                 → { counts, refusals }   (Emülatör engeli: refused emulator / Play Integrity sign-ins)
 //   GET  /api/admin/sanctions/evasion                      → { alerts, open }   (ceza kaçağı şüphesi: same phone as a sanctioned account)
 //   POST /api/admin/sanctions/evasion/seen  { id }         → { ok }
 //   GET  /api/admin/sanctions/pending                      → { sanctions }   (waiting for approval)
@@ -70,6 +71,7 @@ import { live as liveNow } from './live-settings.mjs';
 import { whoIs } from './public-no.mjs';
 import { explainRefusal } from './contact-filter.mjs';
 import { reportReasonCode } from './report-reasons.mjs';
+import { envGateSession } from './device-env.mjs';
 
 export const TYPES = Object.keys(SANCTION_LABEL);
 const MUTES = ['mute_room_text', 'mute_room_voice', 'mute_global_text', 'mute_global_voice', 'mute_all'];
@@ -1538,6 +1540,42 @@ export const sanctionRoutes = {
     return { refusals: r.rows.map(signupRefusalView) };
   },
 
+  /**
+   * Emülatör engeli (device-env.mjs): the refused emulator and Play Integrity sign-ins, the newest 50 with the account
+   * when one was known, and how many there were today (Istanbul), in 7 and in 30 days, by reason.
+   */
+  async 'GET /api/admin/sanctions/env-refusals'(req) {
+    await staffWith(req, 'sanction.view');
+    const [rows, counts] = await Promise.all([
+      db.query(
+        `SELECT r.*, u.name, u.public_no, u.deleted_at FROM device_env_refusals r LEFT JOIN users u ON u.id = r.user_id ORDER BY r.id DESC LIMIT 50`,
+      ),
+      db.query(
+        `SELECT reason,
+                count(*) FILTER (WHERE created_at >= date_trunc('day', now() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul')::int AS today,
+                count(*) FILTER (WHERE created_at > now() - interval '7 days')::int AS week,
+                count(*)::int AS month
+           FROM device_env_refusals WHERE created_at > now() - interval '30 days' GROUP BY reason`,
+      ),
+    ]);
+    const zero = { today: 0, week: 0, month: 0 };
+    const by = Object.fromEntries(counts.rows.map((x) => [x.reason, { today: x.today, week: x.week, month: x.month }]));
+    return {
+      counts: { emulator: by.emulator ?? zero, integrity: by.integrity ?? zero },
+      refusals: rows.rows.map((r) => ({
+        id: Number(r.id),
+        at: r.created_at,
+        reason: r.reason,
+        signs: r.signs ? r.signs.split(',') : [],
+        route: r.route,
+        device: r.device_id === null ? null : Number(r.device_id),
+        app: r.app_version ?? null,
+        platform: r.platform ?? null,
+        account: r.user_id ? { id: r.user_id, name: r.name, publicNo: publicNoOf({ public_no: r.public_no }), deleted: !!r.deleted_at } : null,
+      })),
+    };
+  },
+
   /** Staff review of a device flag: a shared family phone is marked 'shared' (or back to normal) after a look. */
   /** Ceza kaçağı şüpheleri: open ones first (newest first), then the last 50 seen. */
   async 'GET /api/admin/sanctions/evasion'(req) {
@@ -1646,7 +1684,8 @@ export const sanctionRoutes = {
   /** The app tells which device this session is on (every start). A banned device ends the session here. */
   async 'POST /api/devices/register'(req) {
     const me = await auth(req);
-    const sig = deviceSignals(await readJson(req));
+    const body = await readJson(req);
+    const sig = deviceSignals(body);
     if (!sig) throw new HttpError(400, 'Geçersiz cihaz bilgisi');
     const dev = await registerDevice(sig);
     const ban = await liveBan(db, me.id, dev.matched);
@@ -1656,6 +1695,8 @@ export const sanctionRoutes = {
       await linkDevice(dev, me.id);
       throw bannedError(ban, { appealSession: await newSession(me.id, me.device ?? '', { deviceId: dev.id, scope: 'appeal' }) });
     }
+    // Emülatör engeli (device-env.mjs): an emulator's session ends here; the person reads why.
+    await envGateSession(me, { ...dev, platform: sig.platform, app: sig.app || null }, body);
     await db.query('UPDATE sessions SET device_id = $2 WHERE token_hash = $1', [me.session_hash, dev.id]);
     await linkDevice(dev, me.id);
     return { device: { registered: true } };

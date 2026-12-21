@@ -1,0 +1,24 @@
+// Emülatör engeli: the signs that this "phone" is an emulator on a computer (DeviceCheck), and a Play Integrity token
+// for the server to check (classic request, bound to the sign-in by its nonce).
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.similarclub'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.similardevicecheck"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+  lintOptions {
+    abortOnError false
+  }
+}
+
+dependencies {
+  implementation 'com.google.android.play:integrity:1.4.0'
+}

@@ -418,6 +418,8 @@ export const PANEL_ROUTES = new Set([
   'POST /api/admin/sanctions/evasion/seen',
   // Reddedilen ikinci hesap denemeleri: the last refused new accounts on phones that already had one.
   'GET /api/admin/sanctions/signup-refusals',
+  // Emülatör engeli: refused emulator and Play Integrity sign-ins, with counts.
+  'GET /api/admin/sanctions/env-refusals',
   'POST /api/admin/sanctions',
   'POST /api/admin/sanctions/lift',
   'POST /api/admin/sanctions/approve',

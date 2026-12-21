@@ -12,6 +12,7 @@ import { useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
 import { showAlert } from '@/lib/alert';
+import { setIntegrityWanted } from '@/lib/device-check-core';
 import { liveCatalogStale, liveCatalogV, refreshLiveCatalog, restoreLiveCatalog } from '@/lib/live/catalog-live';
 import { EMPTY_CONFIG, featureLabel, isOff, offMessage, parseConfig, type Feature, type RemoteConfig } from '@/lib/remote-config';
 
@@ -27,6 +28,7 @@ let restored = false;
 const listeners = new Set<() => void>();
 
 const set = (next: RemoteConfig) => {
+  setIntegrityWanted(next.integrity);
   if (JSON.stringify(next) === JSON.stringify(config)) return;
   config = next;
   listeners.forEach((l) => l());

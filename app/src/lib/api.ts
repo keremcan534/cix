@@ -16,6 +16,8 @@ import { getRandomBytes } from 'expo-crypto';
 
 import type { RoomBackground } from '@/data/catalog';
 import { noteContactStrike, type ContactStrike } from '@/lib/contact-filter';
+import { integrityFor } from '@/lib/device-check';
+import type { IntegrityField } from '@/lib/device-check-core';
 import { deviceInfo } from '@/lib/device-info';
 import { parseHereRoom, takeVia } from '@/lib/follow-room';
 import { LANG } from '@/lib/i18n';
@@ -249,6 +251,8 @@ async function call<T>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string
       if (session === sent) await forgetSession();
       blockListener({ code: data.code, sanction: data.sanction, serverNow: data.serverNow ?? new Date().toISOString(), appealSession: data.appealSession ?? null });
     }
+    // Emülatör engeli on a signed-in call (POST /api/devices/register): the server ended this session.
+    if (res.status === 403 && data.code === 'emulator_blocked' && sent && session === sent) await forgetSession();
     // Contact details refused: how many tries are left before the automatic mute, or that it began (lib/contact-filter).
     if (res.status === 400 && data.code === 'contact_blocked') noteContactStrike(data);
     throw new ApiError(res.status, data.error ?? `Sunucu hatası (${res.status})`, data);
@@ -316,7 +320,7 @@ export const pingLiveLine = () => call<{ open: number }>('POST', '/api/live/ping
 export async function signIn(name: string): Promise<ServerUser> {
   lastName = name;
   const key = await deviceKey();
-  const r = await call<{ session: string; user: ServerUser }>('POST', '/api/auth/dev', { deviceKey: key, name, deviceInfo: await myDevice() });
+  const r = await call<{ session: string; user: ServerUser }>('POST', '/api/auth/dev', { deviceKey: key, name, deviceInfo: await myDevice(), ...(await integrity()) });
   await keepSession(r.session);
   return r.user;
 }
@@ -329,6 +333,18 @@ async function deviceKey() {
     await AsyncStorage.setItem(DEVICE_KEY, key);
   }
   return key;
+}
+/**
+ * A sign-in's Play Integrity token (Emülatör engeli, lib/device-check) while the server asks for one: `{ integrity }`
+ * or nothing. Never fails a sign-in: Play's refusal or no answer in 8 s goes as { error }.
+ */
+async function integrity(): Promise<{ integrity?: IntegrityField }> {
+  try {
+    const x = await integrityFor(await deviceKey());
+    return x ? { integrity: x } : {};
+  } catch {
+    return {};
+  }
 }
 /** The device signals for the server (lib/device-info); never fails a sign-in. */
 async function myDevice() {
@@ -353,7 +369,8 @@ async function registerDevice() {
     registered = true;
   } catch (e) {
     // Banned: onBlocked already heard it. Anything else: try again on the next start.
-    if (e instanceof ApiError && e.data.code === 'device_banned') throw e;
+    // Emülatör engeli: the session ended there; the reason shows instead of a quiet sign-out.
+    if (e instanceof ApiError && (e.data.code === 'device_banned' || e.data.code === 'emulator_blocked')) throw e;
   }
 }
 
@@ -442,7 +459,7 @@ export const otpStart = (phone: string) => call<{ sent: boolean; retryAfter: num
 
 /** Phone sign-in, step 2: the code and step 1's `challenge` open a session. `isNew` = a new account (ask for the profile next). */
 export async function otpVerify(phone: string, code: string, challenge: string, name?: string, device?: string) {
-  const r = await call<{ session: string; user: ServerUser; isNew: boolean }>('POST', '/api/auth/otp/verify', { phone, code, challenge, name, deviceKey: await deviceKey(), deviceInfo: await myDevice(), device });
+  const r = await call<{ session: string; user: ServerUser; isNew: boolean }>('POST', '/api/auth/otp/verify', { phone, code, challenge, name, deviceKey: await deviceKey(), deviceInfo: await myDevice(), ...(await integrity()), device });
   await keepSession(r.session);
   await AsyncStorage.setItem(PROVIDER_KEY, 'phone');
   return { user: r.user, isNew: r.isNew };
@@ -453,7 +470,7 @@ export type CodeSent = { sent: boolean; retryAfter: number; challenge: string };
 export const emailStart = (email: string) => call<CodeSent>('POST', '/api/auth/email/start', { email });
 /** E-mail sign-in, step 2: the code and step 1's `challenge` open a session. `isNew` = a new account. */
 export async function emailVerify(email: string, code: string, challenge: string, device?: string) {
-  const r = await call<{ session: string; user: ServerMe; isNew: boolean }>('POST', '/api/auth/email/verify', { email, code, challenge, deviceKey: await deviceKey(), deviceInfo: await myDevice(), device });
+  const r = await call<{ session: string; user: ServerMe; isNew: boolean }>('POST', '/api/auth/email/verify', { email, code, challenge, deviceKey: await deviceKey(), deviceInfo: await myDevice(), ...(await integrity()), device });
   await keepSession(r.session);
   await AsyncStorage.setItem(PROVIDER_KEY, 'email');
   return { user: r.user, isNew: r.isNew };
@@ -472,7 +489,7 @@ export const phoneStatus = () => call<PhoneCheck>('GET', '/api/me/phone/status')
 
 /** Google sign-in: Google's ID token opens a session (a device development account is linked, not replaced). */
 export async function googleSignIn(idToken: string, device?: string) {
-  const r = await call<{ session: string; user: ServerMe; isNew: boolean }>('POST', '/api/auth/google', { idToken, deviceKey: await deviceKey(), deviceInfo: await myDevice(), device });
+  const r = await call<{ session: string; user: ServerMe; isNew: boolean }>('POST', '/api/auth/google', { idToken, deviceKey: await deviceKey(), deviceInfo: await myDevice(), ...(await integrity()), device });
   await keepSession(r.session);
   await AsyncStorage.setItem(PROVIDER_KEY, 'google');
   return { user: r.user, isNew: r.isNew };
@@ -488,6 +505,7 @@ export async function appleSignIn(idToken: string, nonce: string, name: string, 
     ...(name ? { name } : {}),
     deviceKey: await deviceKey(),
     deviceInfo: await myDevice(),
+    ...(await integrity()),
     device,
   });
   await keepSession(r.session);

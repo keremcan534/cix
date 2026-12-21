@@ -4,7 +4,7 @@
 // (live-settings.mjs): a feature is off when either switches it off, and the live notice and minimum version
 // replace .env's.
 //
-//   GET /api/config (public, cacheable 30 s) → { minVersion, updateUrl, notice, roomRules, adminSite, videoSeats, featuresOff, luckyGifts?, v, signIn, verify }
+//   GET /api/config (public, cacheable 30 s) → { minVersion, updateUrl, notice, roomRules, adminSite, videoSeats, featuresOff, luckyGifts?, games?, integrity?, v, signIn, verify }
 //     v: the catalog's version, as GET /api/catalog's (catalog-version.mjs); the app reloads the catalog when it changes.
 //
 //   APP_MIN_VERSION  e.g. 1.0.3: older apps show a blocking "Güncelleme gerekli" screen
@@ -22,6 +22,7 @@ import { catalogV } from './catalog-version.mjs';
 import { FEATURES, OFF_MESSAGE, configOf, listOf } from './live-registry.mjs';
 import { live } from './live-settings.mjs';
 import { mailProvidersOf } from './mail.mjs';
+import { integrityOn } from './device-env.mjs';
 
 export { FEATURES, OFF_MESSAGE, configOf };
 
@@ -131,7 +132,8 @@ export const configRoutes = {
     // adminSite: the staff's Yönetim is on the web (Canlı ayarlar › Yönetim sitesi); null keeps it in the app.
     // luckyGifts: Şanslı hediye is on (Canlı ayarlar › Şanslı hediye, lucky.mjs); only then, so an app that reads no
     // such field (or a server without it) shows nothing of it. games: the API games are on (Canlı ayarlar › API
-    // oyunları games_on, game-providers.mjs), the same way.
-    return { minVersion: s.minVersion, updateUrl: CONFIG.updateUrl, updateUrlIos: CONFIG.updateUrlIos, notice: s.notice, roomRules: s.roomRulesNotice, adminSite: s.adminSite, videoSeats: !!s.roomVideoOn, featuresOff: [...new Set([...CONFIG.featuresOff, ...s.featuresOff])], ...(s.luckyGiftsOn ? { luckyGifts: true } : {}), ...(s.gamesOn ? { games: true } : {}), v: catalogV(s), ...signInOf(env, s.otpPerHour) };
+    // oyunları games_on, game-providers.mjs), the same way. integrity: Android sign-ins ask Play for a token
+    // (Canlı ayarlar › Cihaz güvenliği integrity_on with a service account, device-env.mjs); an older app ignores it.
+    return { minVersion: s.minVersion, updateUrl: CONFIG.updateUrl, updateUrlIos: CONFIG.updateUrlIos, notice: s.notice, roomRules: s.roomRulesNotice, adminSite: s.adminSite, videoSeats: !!s.roomVideoOn, featuresOff: [...new Set([...CONFIG.featuresOff, ...s.featuresOff])], ...(s.luckyGiftsOn ? { luckyGifts: true } : {}), ...(s.gamesOn ? { games: true } : {}), ...(integrityOn(s) ? { integrity: true } : {}), v: catalogV(s), ...signInOf(env, s.otpPerHour) };
   },
 };

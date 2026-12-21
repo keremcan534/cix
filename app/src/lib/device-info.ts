@@ -4,10 +4,14 @@
 //   installId   the app's random device key (lib/api): new after every reinstall
 //   hardwareId  Android: the ANDROID_ID, the same after a reinstall of the same signed app
 //   keychainId  a random id in the secure store; on iOS the keychain keeps it across reinstalls
+//   emu         the emulator signs this device shows (lib/device-check; [] on a real phone): the server refuses an
+//               emulator's sign-in (server/api/device-env.mjs). Sent by builds after 1.2.8; an older app sends none.
 //
 // None of these can be read by a web page, so the web build sends only the install id (device-info.web.ts).
 // They are one input of several: the server also flags reinstalls and changed ids for staff to look at.
 import { Platform } from 'react-native';
+
+import { emulatorSigns } from '@/lib/device-check';
 
 // Loaded lazily: an older APK without these native modules must not crash at start when it gets this code.
 /* eslint-disable @typescript-eslint/no-require-imports */
@@ -23,7 +27,7 @@ const SecureStore = load(() => require('expo-secure-store') as typeof import('ex
 const Device = load(() => require('expo-device') as typeof import('expo-device'));
 /* eslint-enable @typescript-eslint/no-require-imports */
 
-export type DeviceInfo = { installId: string; hardwareId?: string; keychainId?: string; platform: 'android' | 'ios' | 'web'; model?: string; os?: string; app?: string };
+export type DeviceInfo = { installId: string; hardwareId?: string; keychainId?: string; platform: 'android' | 'ios' | 'web'; model?: string; os?: string; app?: string; emu?: string[] };
 
 const KEYCHAIN_KEY = 'similarclub.device';
 let keychain: Promise<string | undefined> | null = null;
@@ -63,6 +67,7 @@ export async function deviceInfo(installId: string, newId: () => string): Promis
     model: platform === 'ios' ? iosModel() : [c?.Brand, c?.Model].filter(Boolean).join(' ') || undefined,
     os: String(Platform.Version),
     app: Application?.nativeApplicationVersion ?? undefined,
+    emu: emulatorSigns(),
   };
 }
 

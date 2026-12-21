@@ -1,0 +1,22 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- Emülatör engeli (DeviceCheck.packages): since Android 11 an app sees another app only when it names it here. These
+       are the launchers and helpers that only the computer emulators ship; nothing else is looked at. -->
+  <queries>
+    <package android:name="com.bluestacks.home" />
+    <package android:name="com.bluestacks.launcher" />
+    <package android:name="com.bluestacks.appmart" />
+    <package android:name="com.bluestacks.settings" />
+    <package android:name="com.bignox.app" />
+    <package android:name="com.bignox.launcher" />
+    <package android:name="com.vphone.launcher" />
+    <package android:name="com.microvirt.launcher" />
+    <package android:name="com.microvirt.launcher2" />
+    <package android:name="com.microvirt.tools" />
+    <package android:name="com.android.ld.appstore" />
+    <package android:name="com.ldmnq.launcher3" />
+    <package android:name="com.mumu.launcher" />
+    <package android:name="com.netease.mumu.cloner" />
+    <package android:name="com.genymotion.superuser" />
+    <package android:name="com.genymotion.genyd" />
+  </queries>
+</manifest>

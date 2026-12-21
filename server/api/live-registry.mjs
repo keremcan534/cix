@@ -118,6 +118,9 @@ export function defaultsOf(e = process.env) {
   return {
     features_off: [],
     test_ids: '',
+    // Cihaz güvenliği (device-env.mjs): who may still sign in on an emulator; the switches are DEVICE_ENV_AMOUNTS.
+    emulator_allow_ids: '',
+    ...Object.fromEntries(Object.entries(DEVICE_ENV_AMOUNTS).map(([k, x]) => [k, x.default])),
     kasa_bank_ids: '10100002',
     room_rules_notice: ROOM_RULES_NOTICE,
     ad_terms: AD_TERMS,
@@ -740,6 +743,16 @@ const ecoEntries = () => {
  * Aile güvenliği (Aile Faz 6, family-guard.mjs): the hourly scan's switch and thresholds. A flag takes nothing away;
  * staff decide in the panel's Şüpheli tab.
  */
+// Cihaz güvenliği (owners, 21 Dec 2026: "uygulamaya emülatör ile giriş yapılamasın"; device-env.mjs): the emulator
+// block and the Play Integrity check at sign-in. Play Integrity stays off until the owners have set it up in Play
+// Console (docs/EMULATOR.md).
+const DEVICE_ENV = 'Cihaz güvenliği';
+const onOff = (v) => (Number(v) === 1 ? 'açık' : 'kapalı');
+const DEVICE_ENV_AMOUNTS = {
+  emulator_block_on: { group: DEVICE_ENV, field: 'emulatorBlockOn', label: 'Emülatör engeli', default: 1, bounds: { min: 0, max: 1, step: 1 }, unit: '', help: '1: bilgisayardaki Android emülatörlerinden (BlueStacks, LDPlayer, Nox, MEmu, MuMu, Genymotion, Android Studio, Google Play Games PC) ve iPhone simülatöründen giriş ve yeni hesap açma reddedilir; açık oturum uygulama yeniden açılınca kapanır. Kişi “Similar Club emülatörde kullanılamaz.” görür. Yalnız yeni uygulama sürümleri emülatörü bildirir; eski sürümler hiç etkilenmez. Yöneticiler, moderatörler ve aşağıdaki izinli ID’ler girebilir. 0: kapalı.', text: (a, b) => `Emülatör engeli: ${onOff(a)} → ${onOff(b)}.` },
+  integrity_on: { group: DEVICE_ENV, field: 'integrityOn', label: 'Play Integrity denetimi', default: 0, bounds: { min: 0, max: 1, step: 1 }, unit: '', help: '1: Android’de girişte Google Play’den cihaz doğrulaması istenir; Google “gerçek, değiştirilmemiş cihaz” ve “Play’den indirilmiş uygulama” demezse giriş reddedilir (root’lu telefon, Play dışından kurulan APK, emülatör). Google cevap vermezse ya da telefon doğrulama alamazsa (Google hizmeti olmayan telefon) giriş engellenmez, yalnız sayılır. Önce Play Console’da Play Integrity açılmalı (docs/EMULATOR.md). Sunucuda Google hizmet hesabı yoksa açık olsa da çalışmaz. 0: kapalı.', text: (a, b) => `Play Integrity denetimi: ${onOff(a)} → ${onOff(b)}.` },
+};
+
 const GUARD = 'Aile güvenliği';
 const GUARD_AMOUNTS = {
   family_guard_on: { group: GUARD, field: 'familyGuardOn', label: 'Şüpheli etkinlik taraması', default: 1, bounds: { min: 0, max: 1, step: 1 }, unit: '', help: '1: saatte bir aileler taranır (aynı cihaz, sık aile değiştirme, karşılıklı büyük hediye, birçok ailede görev ödülü); bulunanlar panelin Şüpheli sekmesine düşer. Tarama hiçbir şeyi kendisi geri almaz.', text: (a, b) => `Şüpheli taraması ${a ? 'açık' : 'kapalı'} → ${b ? 'açık' : 'kapalı'}.` },
@@ -1391,6 +1404,27 @@ export const REGISTRY = {
       return b.length ? `Kasadan ödeyen Coins Bank: ${b.join(', ')}${a.length ? ` (önce: ${a.join(', ')})` : ''}.` : 'Hiçbir Coins Bank’ın bozdurması kasaya girmez.';
     },
   },
+  // Emülatör engeli (device-env.mjs): these app IDs may still sign in on an emulator or a device Play Integrity
+  // refuses (a tester's computer). Staff (yönetici, moderatör) always may.
+  emulator_allow_ids: {
+    field: 'emulatorAllowIds',
+    group: DEVICE_ENV,
+    label: 'Emülatörde girebilen ID’ler',
+    help: 'Buraya yazılan uygulama ID’leri emülatör engeline ve Play Integrity denetimine takılmaz (bilgisayarda deneme yapan ekip, test hesapları). Yöneticiler ve moderatörler zaten takılmaz. Yeni hesap emülatörde hiç açılamaz; ID önce telefonda açılmış olmalı. Boş: yalnız personel.',
+    type: 'text',
+    bounds: { max: 300 },
+    parse(v) {
+      const ids = testIdsOf(v);
+      if (!ids) bad('Emülatörde girebilen ID’ler: virgülle ayrılmış uygulama ID’leri yaz (her biri 6–12 rakam, en çok 20 tane)');
+      return ids.join(', ');
+    },
+    big: () => false,
+    impact: (before, after) => {
+      const a = testIdsOf(before) ?? [];
+      const b = testIdsOf(after) ?? [];
+      return b.length ? `Emülatörde girebilir: ${b.join(', ')}${a.length ? ` (önce: ${a.join(', ')})` : ''}.` : 'Emülatörde yalnız personel girebilir.';
+    },
+  },
   // Yönetim shows Odalar as numbers (live-settings-format ROOM_NUMBER_KEYS).
   room_rules_notice: {
     field: 'roomRulesNotice',
@@ -2003,6 +2037,7 @@ export const REGISTRY = {
   ...roomEntries(ECO_AMOUNTS),
   ...ecoEntries(),
   ...roomEntries(GUARD_AMOUNTS),
+  ...roomEntries(DEVICE_ENV_AMOUNTS),
   admin_site: {
     field: 'adminSite',
     group: 'Yönetim',
@@ -2128,6 +2163,8 @@ export function snapshotOf(rows = [], e = process.env, { v = 0 } = {}) {
     notice: notice === '' ? null : notice,
     testIds: val('test_ids'),
     kasaBankIds: val('kasa_bank_ids'),
+    emulatorAllowIds: val('emulator_allow_ids'),
+    ...Object.fromEntries(Object.entries(DEVICE_ENV_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
     roomRulesNotice: val('room_rules_notice'),
     adTerms: val('ad_terms'),
     minVersion: val('min_version'),
