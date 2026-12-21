@@ -184,7 +184,7 @@ async function estimateOf(photo) {
  * check that showed a woman (the AI said female, or staff approved it) or an approved ID check whose document says F;
  * woman_check_open while a face check waits for staff. Every place that changes a check calls this.
  */
-async function syncWoman(c, uid) {
+export async function syncWoman(c, uid) {
   await c.query(
     `UPDATE users u SET
        woman_verified_at = (SELECT max(coalesce(i.decided_at, i.created_at)) FROM identity_checks i

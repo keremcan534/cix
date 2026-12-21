@@ -211,6 +211,10 @@ export const PANEL_ROUTES = new Set([
   'POST /api/admin/users/room-level',
   // Doğum tarihini düzelt (admin.mjs): the app takes it once; the panel corrects it with a reason, audited.
   'POST /api/admin/users/birth-date',
+  // Cinsiyeti ve adı değiştir (admin.mjs): what a gender change does, and both corrections, with a reason, audited.
+  'GET /api/admin/users/gender',
+  'POST /api/admin/users/gender',
+  'POST /api/admin/users/name',
   // Profil izleri (profile-marks.mjs): a person's marks, and taking the ones showing off (an offensive one, a complaint).
   'GET /api/admin/marks',
   'POST /api/admin/marks/clear',
