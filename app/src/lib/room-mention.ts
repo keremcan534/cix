@@ -49,7 +49,12 @@ const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export function stripMentions(text: string, names: readonly string[]): string {
   const list = [...new Set(names.map((n) => n.trim()).filter((n) => n.length > 0))].sort((a, b) => b.length - a.length);
   let out = text;
-  for (const n of list) out = out.replace(new RegExp(`@\\s*${escape(n)}(?![\\p{L}\\p{N}_])`, 'giu'), (m) => m.replace(/^@\s*/u, ''));
+  for (const n of list) {
+    // A name that ends in a letter or a digit must end there ("@Ayşe" isn't "@Ayşegül"); one that ends in a symbol
+    // ("Kontes⤤🅰⤣") ends with it, even with the next word written straight after.
+    const edge = /[\p{L}\p{N}_]$/u.test(n) ? '(?![\\p{L}\\p{N}_])' : '';
+    out = out.replace(new RegExp(`@\\s*${escape(n)}${edge}`, 'giu'), (m) => m.replace(/^@\s*/u, ''));
+  }
   return out;
 }
 

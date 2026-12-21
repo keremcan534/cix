@@ -242,6 +242,25 @@ describe('iletişim filtresi: otomatik susturma', () => {
     assert.equal((await autoMutes(u)).length, 0);
   });
 
+  test('oda sohbetindeki @isim retleri yazılır ama susturmaya sayılmaz, uyarı da vermez (21 Aralık)', async () => {
+    const u = await signUp('Kontes');
+    const handle = (place = 'room.chat') => ok(call('POST', '/api/contact/refusals', { category: 'handle', place }, u.session));
+    for (let i = 0; i < 8; i++) assert.deepEqual(await handle(), { counted: true }, `@isim ${i + 1}`);
+    assert.equal((await autoMutes(u)).length, 0, '@isim susturmaz');
+    assert.equal(await refusalsOf(u), 8, 'yine de yazılır');
+    // Real contact details still count from the first one; the @names before them don't add to them.
+    for (let i = 0; i < 2; i++) assert.deepEqual(await appRefusal(u), { counted: true });
+    assert.deepEqual(await appRefusal(u), { counted: true, strikesLeft: 2, muteMinutes: 60 });
+    // An @handle anywhere else (a DM, a bio) still counts.
+    assert.deepEqual(await handle('dm'), { counted: true, strikesLeft: 1, muteMinutes: 60 });
+    const r = await appRefusal(u);
+    assert.equal(r.muted, true, JSON.stringify(r));
+    const [s] = await autoMutes(u);
+    const ev = await q('SELECT content FROM moderation_evidence WHERE sanction_id = $1', [s.id]);
+    assert.equal(ev.length, 5, 'kanıt: sayılan 5 ret');
+    assert.ok(ev.every((x) => !/Oda sohbeti[^\n]*Kullanıcı adı/.test(x.content)), 'kanıtta oda @isimleri yok');
+  });
+
   test('yöneticiler ve moderatörler susturulmaz', async () => {
     for (const role of ['moderator', 'admin']) {
       const staff = await h.account(`Ekip ${role}`, role);

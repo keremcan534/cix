@@ -732,7 +732,7 @@ export async function contactStrike(uid, skipped = false) {
        )
        SELECT u.role, (SELECT t FROM cut) AS since,
               (SELECT max(id) FROM user_sanctions WHERE user_id = $1 AND reason_code = $2 AND source = 'auto') AS last_id,
-              (SELECT count(*) FROM contact_refusals f WHERE f.user_id = $1 AND f.created_at > (SELECT t FROM cut))
+              (SELECT count(*) FROM contact_refusals f WHERE f.user_id = $1 AND f.created_at > (SELECT t FROM cut) AND ${NOT_A_STRIKE_SQL})
                 + (SELECT count(*) FROM unnest($4::timestamptz[]) x WHERE x > (SELECT t FROM cut)) AS n
          FROM users u WHERE u.id = $1 AND u.deleted_at IS NULL`,
       [uid, CONTACT_REASON, AUTO_MUTE_WINDOW, times.map((t) => new Date(t).toISOString())],
@@ -796,11 +796,18 @@ export const NO_REFUSAL_TEXT = '(metin saklanmadı: bu kayıt metin saklanmaya b
  * (· Oda <owner's ID>) · kind", then the refused text. Refusals the per-minute cap left unwritten have no row.
  */
 const EVIDENCE_MAX = 20;
+/**
+ * Refusals that never count toward the automatic mute (owners, 21 Dec 2026): an "@name" in a room's chat. The app
+ * reads "@Name" of someone it doesn't know as a handle, and older apps knew only the people on a mic, so greeting
+ * someone in the chat muted people (10100650, 10100344, 10100007). They are still refused and written down.
+ */
+export const NOT_A_STRIKE_SQL = "NOT (f.category = 'handle' AND f.place = 'room.chat')";
+export const isStrike = (category, place) => !(category === 'handle' && place === 'room.chat');
 async function refusalEvidence(uid, since) {
   const r = await db.query(
     `SELECT f.created_at, f.category, f.place, f.excerpt, o.public_no AS room_no
        FROM contact_refusals f LEFT JOIN rooms rm ON rm.id = f.room_id LEFT JOIN users o ON o.id = rm.owner
-      WHERE f.user_id = $1 AND f.created_at > $2 ORDER BY f.id DESC LIMIT $3`,
+      WHERE f.user_id = $1 AND f.created_at > $2 AND ${NOT_A_STRIKE_SQL} ORDER BY f.id DESC LIMIT $3`,
     [uid, since, EVIDENCE_MAX],
   );
   return r.rows.reverse().map((x) => ({
@@ -905,6 +912,7 @@ async function appealDetail(id, me = null) {
       `SELECT f.id, f.created_at, f.category, f.place, f.excerpt, o.public_no AS room_no
          FROM contact_refusals f LEFT JOIN rooms rm ON rm.id = f.room_id LEFT JOIN users o ON o.id = rm.owner
         WHERE f.user_id = $1 AND f.created_at <= $2::timestamptz AND f.created_at > $2::timestamptz - make_interval(mins => $3::int)
+          AND ${NOT_A_STRIKE_SQL}
         ORDER BY f.id DESC LIMIT $4`,
       [a.user_id, row.start_at, AUTO_MUTE_WINDOW, EVIDENCE_MAX],
     );

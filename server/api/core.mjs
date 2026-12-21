@@ -692,9 +692,10 @@ export async function countRefusal(uid, category, place, { text: said, room } = 
       console.error('contact refusal count', e.message);
     }
   }
-  // Imported here, not at the top: sanctions.mjs imports this file.
+  // Imported here, not at the top: sanctions.mjs imports this file. An "@name" in a room's chat is refused and
+  // written, but never counts toward the mute (sanctions.mjs isStrike): no warning, no mute.
   const rule = import('./sanctions.mjs')
-    .then((m) => m.contactStrike(uid, !written))
+    .then((m) => (m.isStrike(category, place) ? m.contactStrike(uid, !written) : {}))
     .catch((e) => (console.error('contact auto mute', e.message), {}));
   let timer;
   const late = new Promise((done) => (timer = setTimeout(done, 2000, {})));

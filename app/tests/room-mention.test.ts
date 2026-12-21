@@ -121,3 +121,12 @@ describe('@bahset: adını değiştiren kişi', () => {
     assert.deepEqual(formerNames(['c'], ['Ece']), [['Ela', 'Ece']]);
   });
 });
+
+describe('Süslü adlar (21 Aralık)', () => {
+  test('sembolle biten ad, arkasına boşluksuz yazılsa da bahsettir; harfle biten ad başka adın başı sayılmaz', () => {
+    const name = 'Kontes⤤🅰⤣';
+    assert.equal(stripMentions(`@${name}tesekkürler bebeğim`, [name]), `${name}tesekkürler bebeğim`);
+    assert.equal(stripMentions(`@${name} teşekkürler`, [name]), `${name} teşekkürler`);
+    assert.equal(stripMentions('@Ayşegül selam', ['Ayşe']), '@Ayşegül selam');
+  });
+});
