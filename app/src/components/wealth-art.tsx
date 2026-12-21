@@ -89,6 +89,7 @@ export function WealthPlate({ look, level, height, label, kind, style }: { look:
  * Cömertlik taşları (owners, 21 Dec 2026: "cömertlik için seviyelere göre taşları ayırdım, bunları kullan"): a plain
  * jewelled plate for each of the 11 groups, cut from their sheet (its order is the groups' order), drawn behind the
  * small level badge in the name rows (components/ui LevelBubble) with the 💎 and the level written live in the middle.
+ * Yankı's 10 the same way (owners, 21 Dec 2026: "yankı için seviyelere göre görselleri ayırdım"), with its wave.
  * Each picture is 72 px tall, 3 × the 24 points it is drawn at.
  */
 const STONE: Partial<Record<TierLook, number>> = {
@@ -103,24 +104,34 @@ const STONE: Partial<Record<TierLook, number>> = {
   pirlanta: require('../../assets/levels/comertlik/tas-pirlanta.webp'),
   hazine: require('../../assets/levels/comertlik/tas-hazine.webp'),
   efsane: require('../../assets/levels/comertlik/tas-efsane.webp'),
+  'kivilcim': require('../../assets/levels/yanki/tas-kivilcim.webp'),
+  'isilti': require('../../assets/levels/yanki/tas-isilti.webp'),
+  'parilti': require('../../assets/levels/yanki/tas-parilti.webp'),
+  'safak': require('../../assets/levels/yanki/tas-safak.webp'),
+  'ay-isigi': require('../../assets/levels/yanki/tas-ay-isigi.webp'),
+  'yildiz': require('../../assets/levels/yanki/tas-yildiz.webp'),
+  'kutup-yildizi': require('../../assets/levels/yanki/tas-kutup-yildizi.webp'),
+  'gokkusagi': require('../../assets/levels/yanki/tas-gokkusagi.webp'),
+  'kutup-isigi': require('../../assets/levels/yanki/tas-kutup-isigi.webp'),
+  'efsane-yanki': require('../../assets/levels/yanki/tas-efsane-yanki.webp'),
 };
-/** The stone's width over its height (all 11 are cut alike, 2.19–2.22). */
-const STONE_RATIO = 2.21;
+/** The stone's width over its height: Cömertlik's 11 are cut alike (2.19–2.22), Yankı's 10 too (2.09–2.15). */
+const STONE_RATIO: Record<LevelKind, number> = { wealth: 2.21, charm: 2.12 };
 /** How far the stone reaches above and below the badge's row. */
 const STONE_BLEED = 2;
 
 /** Whether a group has its stone. */
 export const hasStone = (look: TierLook | undefined): look is TierLook => !!look && !!STONE[look];
 
-/** The small Cömertlik badge on its group's stone, `height` points tall (the row's), the level written live. */
-export function WealthStone({ look, level, height, label }: { look: TierLook; level: number; height: number; label: string }) {
+/** The small level badge on its group's stone, `height` points tall (the row's), its mark and the level written live. */
+export function WealthStone({ kind, look, level, height, label }: { kind: LevelKind; look: TierLook; level: number; height: number; label: string }) {
   const h = height + 2 * STONE_BLEED;
-  const w = Math.round(h * STONE_RATIO);
+  const w = Math.round(h * STONE_RATIO[kind]);
   return (
     <View style={{ width: w, height, justifyContent: 'center' }} accessibilityRole="image" accessibilityLabel={label}>
       <Image source={STONE[look]!} style={{ position: 'absolute', left: 0, top: -STONE_BLEED, width: w, height: h }} resizeMode="contain" accessibilityIgnoresInvertColors />
       <View pointerEvents="none" style={[s.field, { position: 'relative', gap: 3 }]}>
-        <LevelMark kind="wealth" size={11} color="#FFF4E2" />
+        <LevelMark kind={kind} size={11} color="#FFF4E2" />
         <Text style={[s.num, { fontSize: 12, lineHeight: 16 }]} numberOfLines={1} allowFontScaling={false}>
           {level}
         </Text>

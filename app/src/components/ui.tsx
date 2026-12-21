@@ -415,8 +415,8 @@ export function WealthBadge({ level, size = 'sm' }: { level: number; size?: Chip
  */
 export function LevelBubble({ kind, level }: { kind: LevelKind; level: number }) {
   const t = tierFor(tiersOf(useLevels(), kind), level);
-  // Cömertlik: its group's stone (components/wealth-art WealthStone, owners 21 Dec 2026); Yankı keeps the pill.
-  if (kind === 'wealth' && hasStone(t.look)) return <WealthStone look={t.look} level={level} height={20} label={`Cömertlik seviyesi ${level}, ${t.name}`} />;
+  // Its group's stone, Cömertlik and Yankı (components/wealth-art WealthStone, owners 21 Dec 2026); the pill otherwise.
+  if (hasStone(t.look)) return <WealthStone kind={kind} look={t.look} level={level} height={20} label={`${kind === 'charm' ? 'Yankı' : 'Cömertlik'} seviyesi ${level}, ${t.name}`} />;
   return (
     <View
       style={{ flexDirection: 'row', alignItems: 'center', height: 20, gap: 3, paddingHorizontal: 8, borderRadius: 10, borderWidth: 1, borderColor: t.colors[0], backgroundColor: t.colors[1] }}
