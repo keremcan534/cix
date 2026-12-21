@@ -1721,8 +1721,6 @@
  "Bu hafta yayın": "Bu həftə yayım",
  "Bu hafta yayıncıların {0} elmas kazandı; {1} aktif yayıncı (haftada en az {2} USD kazanan).": "Bu həftə yayımçıların {0} almaz qazandı; {1} aktiv yayımçı (həftədə ən azı {2} USD qazanan).",
  "Bu hafta {0}": "Bu həftə {0}",
- "Bu hafta {0} elmas kazandın. {1} elmas daha kazanırsan bonusun {2} elmas olur.": "Bu həftə {0} almaz qazandın. Daha {1} almaz qazansan, bonusun {2} almaz olacaq.",
- "Bu hafta {0} elmas kazandın: en yüksek baremdesin.": "Bu həftə {0} almaz qazandın: ən yüksək pillədəsən.",
  "Bu hafta {0} ödül jetonunu aldın. Yeni hafta Pazartesi 00:00'da başlar.": "Bu həftənin {0} mükafat jetonunu aldın. Yeni həftə bazar ertəsi 00:00-da başlayır.",
  "Bu hafta {0}. sıradasınız": "Bu həftə yeriniz: {0}",
  "Bu hafta {0}. sıradasınız. Aile sıralamasını gör": "Bu həftə yeriniz: {0}. Ailə sıralamasına bax",
@@ -9630,5 +9628,14 @@
  "Su sıçraması": "Su sıçraması",
  "Tekme": "Təpik",
  "Tükürük": "Tüpürcək",
- "Öpücük, yumruk, tükürük, tekme ve nazar boncuğu oturduğun mikrofondan yanındakine gider. Önce bir mikrofona geç.": "Öpüş, yumruq, tüpürcək, təpik və nəzər muncuğu oturduğun mikrofondan yanındakına gedir. Əvvəlcə bir mikrofona keç."
+ "Öpücük, yumruk, tükürük, tekme ve nazar boncuğu oturduğun mikrofondan yanındakine gider. Önce bir mikrofona geç.": "Öpüş, yumruq, tüpürcək, təpik və nəzər muncuğu oturduğun mikrofondan yanındakına gedir. Əvvəlcə bir mikrofona keç.",
+ "Ajansa git": "Agentliyə keç",
+ "Barem: {0}": "Pillə: {0}",
+ "Bu hafta {0} 💎": "Bu həftə {0} 💎",
+ "En yüksek baremdesin": "Ən yüksək pillədəsən",
+ "En yüksek baremdesin 🎉": "Ən yüksək pillədəsən 🎉",
+ "{0} baremi için {1} elmas kaldı": "{0} pilləsi üçün {1} almaz qaldı",
+ "{0} baremi için {1} elmas kaldı · bonus {2} elmas": "{0} pilləsi üçün {1} almaz qaldı · bonus {2} almaz",
+ "{0} bin": "{0} min",
+ "{0} milyon": "{0} milyon"
 }

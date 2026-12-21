@@ -1721,8 +1721,6 @@
  "Bu hafta yayın": "Live this week",
  "Bu hafta yayıncıların {0} elmas kazandı; {1} aktif yayıncı (haftada en az {2} USD kazanan).": "This week your hosts earned {0} {0|diamond|diamonds}; {1} active {1|host|hosts} (earning at least {2} USD a week).",
  "Bu hafta {0}": "This week {0}",
- "Bu hafta {0} elmas kazandın. {1} elmas daha kazanırsan bonusun {2} elmas olur.": "You earned {0} {0|diamond|diamonds} this week. Earn {1} more and your bonus will be {2} {2|diamond|diamonds}.",
- "Bu hafta {0} elmas kazandın: en yüksek baremdesin.": "You earned {0} {0|diamond|diamonds} this week: you're in the top tier.",
  "Bu hafta {0} ödül jetonunu aldın. Yeni hafta Pazartesi 00:00'da başlar.": "You got this week's {0} reward {0|coin|coins}. The new week starts Monday at 00:00.",
  "Bu hafta {0}. sıradasınız": "You're #{0} this week",
  "Bu hafta {0}. sıradasınız. Aile sıralamasını gör": "You're ranked #{0} this week. See the family ranking",
@@ -9630,5 +9628,14 @@
  "Su sıçraması": "Water splash",
  "Tekme": "Kick",
  "Tükürük": "Spit",
- "Öpücük, yumruk, tükürük, tekme ve nazar boncuğu oturduğun mikrofondan yanındakine gider. Önce bir mikrofona geç.": "A kiss, a punch, a spit, a kick and an evil eye bead go from your mic to the one beside it. Take a mic first."
+ "Öpücük, yumruk, tükürük, tekme ve nazar boncuğu oturduğun mikrofondan yanındakine gider. Önce bir mikrofona geç.": "A kiss, a punch, a spit, a kick and an evil eye bead go from your mic to the one beside it. Take a mic first.",
+ "Ajansa git": "Go to agency",
+ "Barem: {0}": "Tier: {0}",
+ "Bu hafta {0} 💎": "This week {0} 💎",
+ "En yüksek baremdesin": "You are at the top tier",
+ "En yüksek baremdesin 🎉": "You are at the top tier 🎉",
+ "{0} baremi için {1} elmas kaldı": "{1} {1|diamond|diamonds} left to the {0} tier",
+ "{0} baremi için {1} elmas kaldı · bonus {2} elmas": "{1} {1|diamond|diamonds} left to the {0} tier · bonus {2} {2|diamond|diamonds}",
+ "{0} bin": "{0}K",
+ "{0} milyon": "{0}M"
 }

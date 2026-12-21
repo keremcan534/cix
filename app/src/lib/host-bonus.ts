@@ -96,3 +96,25 @@ export function demoHostBonus(earned: number, agency: boolean, held: boolean): H
   const kind = agency ? 'agency' : held ? 'management' : null;
   return { on: true, eligible: kind !== null, kind, earned: n, min: HOST_BONUS_MIN, perUsd: PER_USD, tiers: HOST_BONUS_TIERS, tier: tierOf(n), next: nextTierOf(n), last: null };
 }
+
+/** One tier on Haftalık bonus's filling bar: how full it is (0–1), whether it is reached, and whether it is the one reached now. */
+export type BonusStep = BonusTier & { fill: number; reached: boolean; current: boolean };
+
+/**
+ * Haftalık bonus's filling bar (owners, 21 Dec 2026): the tiers with how far `earned` filled each one (a reached tier is
+ * full, the next one fills from the tier before it), cut to `size` tiers around the one being filled now so a phone shows
+ * them readably. At the top the last `size` tiers.
+ */
+export function bonusSteps(earned: number, tiers: readonly BonusTier[] = HOST_BONUS_TIERS, size = 5): BonusStep[] {
+  const reachedAt = tiers.reduce((at, t, i) => (earned >= t.from ? i : at), -1);
+  const all = tiers.map((t, i) => {
+    const prev = i > 0 ? tiers[i - 1].from : 0;
+    const fill = earned >= t.from ? 1 : earned <= prev ? 0 : (earned - prev) / (t.from - prev);
+    return { ...t, fill, reached: earned >= t.from, current: i === reachedAt };
+  });
+  const filling = tiers.findIndex((t) => t.from > earned);
+  const center = filling < 0 ? tiers.length - 1 : filling;
+  const n = Math.min(size, tiers.length);
+  const start = Math.max(0, Math.min(center - Math.floor(n / 2), tiers.length - n));
+  return all.slice(start, start + n);
+}
