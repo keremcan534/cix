@@ -79,7 +79,7 @@ export function RoomGames({ visible, onClose }: { visible: boolean; onClose: () 
 
 const styles = tonedSheet({
   // Nothing plays over a game (owners, 22 Dec 2026): over the room's effects (gifts, entries, the rocket, Hareketli: 20 at
-  // most; the LuckyStrips and the repeat wheel go `under` while the games are open), under the music bar (30) and a
+  // most; the win strips on the left and the repeat wheel go `under` while the games are open), under the music bar (30) and a
   // question to answer (35, 40).
   layer: { zIndex: 25 },
   scrim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.25)' },
