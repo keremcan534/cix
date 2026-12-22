@@ -14,6 +14,14 @@ const ok = async (p, what) => {
   assert.equal(st, 200, `${what}: ${j.error}`);
   return j;
 };
+/** `fn`'s value once it is truthy: a notice is written just after the answer, not before it. */
+const until = async (fn, what) => {
+  for (const end = Date.now() + 8000; Date.now() < end; await new Promise((r) => setTimeout(r, 50))) {
+    const v = await fn();
+    if (v) return v;
+  }
+  assert.fail(`beklenen olmadı: ${what}`);
+};
 let admin;
 const adminOf = async () => (admin ??= await h.account(`Giriş Yöneticisi ${rnd(3)}`, 'admin'));
 const grant = async (u, tier) =>
@@ -52,7 +60,8 @@ describe('Kişiselleştirilmiş giriş efekti', () => {
     await ok(review(duk, false, 'Yazı uygun değil'), 'reddet');
     const after = await ok(call('GET', '/api/ranks/me/custom-entry', null, duk.session), 'ret sonrası');
     assert.deepEqual([after.entry.draft.status, after.entry.draft.reason], ['rejected', 'Yazı uygun değil']);
-    const notice = (await h.sql.query("SELECT title, body FROM team_notices WHERE target = $1 AND category = 'rank' ORDER BY id DESC LIMIT 1", [duk.user.id])).rows[0];
+    const last = async () => (await h.sql.query("SELECT title, body FROM team_notices WHERE target = $1 AND category = 'rank' ORDER BY id DESC LIMIT 1", [duk.user.id])).rows[0];
+    const notice = await until(last, 'ret bildirimi');
     assert.match(notice.title, /onaylanmadı/);
     assert.match(notice.body, /Yazı uygun değil/);
     assert.equal((await review(duk, true))[0], 409, 'bekleyen yok');

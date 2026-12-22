@@ -113,7 +113,9 @@ describe('Rütbe süresi bildirimleri', () => {
     await settle(lv4, 1);
     assert.equal(await lockOf(room), null, 'şifre kalktı');
     assert.notEqual(await lockOf(room4), null, 'Lv.4 oda kilidi kalır');
-    const note = (await q("SELECT body FROM team_notices WHERE target = $1 AND ref LIKE 'viplock:%'", [u.user.id])).rows;
+    const lockNotes = async () => (await q("SELECT body FROM team_notices WHERE target = $1 AND ref LIKE 'viplock:%'", [u.user.id])).rows;
+    for (let i = 0; i < 100 && !(await lockNotes()).length; i++) await sleep(50); // written just after the lock goes
+    const note = await lockNotes();
     assert.equal(note.length, 1);
     assert.match(note[0].body, /^Rütben sona erdiği için odanın şifresi kaldırıldı\./);
     assert.match((await notices(u)).at(-1).body, /gizlilik ayarları varsayılana döner/);

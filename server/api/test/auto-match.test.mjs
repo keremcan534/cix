@@ -16,6 +16,14 @@ const ok = async (p, what) => {
   assert.equal(st, 200, `${what}: ${j.error}`);
   return j;
 };
+/** `fn`'s value once it is truthy: a notice is written just after the answer, not before it. */
+const until = async (fn, what) => {
+  for (const end = Date.now() + 8000; Date.now() < end; await new Promise((r) => setTimeout(r, 50))) {
+    const v = await fn();
+    if (v) return v;
+  }
+  assert.fail(`beklenen olmadı: ${what}`);
+};
 const person = async (name, gender, { daysOld = 0 } = {}) => {
   const a = await signUp(name);
   await q("UPDATE users SET gender = $2, created_at = now() - make_interval(days => $3) WHERE id = $1", [a.user.id, gender, daysOld]);
@@ -106,7 +114,9 @@ describe('Eşleştirme', () => {
       assert.equal((await round()).streamer, 1);
       await later(star.user.id);
       assert.equal((await round()).streamer, 0, 'günlük 2 hak bitti');
-      const note = (await q("SELECT body FROM team_notices WHERE target = $1 AND category = 'quota'", [star.user.id])).rows;
+      const quotaNotes = async () => (await q("SELECT body FROM team_notices WHERE target = $1 AND category = 'quota'", [star.user.id])).rows;
+      await until(async () => (await quotaNotes()).length, 'hak bitti bildirimi');
+      const note = await quotaNotes();
       assert.equal(note.length, 1);
       assert.match(note[0].body, /Otomatik mesaj hakkın kalmadı/);
       // A new day in Turkey.

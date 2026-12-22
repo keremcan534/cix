@@ -213,7 +213,8 @@ describe('İlişki Faz 5', () => {
     await until(async () => (await q("SELECT count(*)::int AS n FROM relationship_memories WHERE bond_id = $1 AND kind = 'story'", [c.id]))[0].n === 2, 'iki bölüm');
     me = (await ok(call('GET', '/api/relationships/me', null, c.b.session))).relationship;
     assert.deepEqual(me.story.chapters.map((x) => x.open), [true, true, false, false, false]);
-    assert.equal((await q("SELECT count(*)::int AS n FROM team_notices WHERE ref = $1", [`rel-story:${c.id}:2`]))[0].n, 2);
+    // Written after the chapter, one person at a time.
+    await until(async () => (await q('SELECT count(*)::int AS n FROM team_notices WHERE ref = $1', [`rel-story:${c.id}:2`]))[0].n === 2, 'ikisine de bildirim');
     const col = await ok(call('GET', '/api/relationships/collection', null, c.a.session));
     assert.deepEqual(col.story.map((x) => x.title), ['İlk Karşılaşma', 'Birlikte İlk Adımlar']);
     await wait(500);
