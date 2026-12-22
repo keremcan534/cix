@@ -1,6 +1,7 @@
 // Oyun masası on the phone (lib/tables): what the server sends is read defensively, the seats turn the right way, the
 // Okey rack never loses a tile, and the server's own views pass through the reader.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
 
 import { rankText, sortHand, tiltOf } from '@/lib/tables/cards';
@@ -233,6 +234,31 @@ describe('masa: koltuklar ve sıra', () => {
     assert.equal(matchText({ game: 'ludo', pieces: 4 } as GameTable), 'Klasik, 4 pul');
     assert.equal(signed(-5), '−5');
     assert.equal(signed(4), '4');
+  });
+});
+
+describe('masa: ludo odanın içinde', () => {
+  const src = (p: string) => readFileSync(new URL(`../src/components/${p}`, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
+
+  test('masa tahtanın bittiği yerde biter; sohbet ve emoji ekranı onun altından başlar', () => {
+    const room = src('room/live-room.tsx');
+    assert.match(room, /under=\{Math\.max\(0, tableEnd - insets\.top - headerH\)\}/);
+    assert.match(room, /onEnd=\{setTableEnd\}/);
+    const stage = src('room/fit-stage.tsx');
+    assert.match(stage, /const from = Math\.max\(line, under\);/);
+    assert.match(stage, /bottom: 0, top: from \}\}>\{overlay\}/);
+  });
+
+  test('oyuncunun emojisi mikrofonu olmasa da gider; yazması kapalıysa gitmez', () => {
+    const room = src('room/live-room.tsx');
+    assert.match(room, /const faceShown = \(\) => amSeated \|\| \(tableEnd > 0 && atTableOf\(id\)\);/);
+    assert.match(room, /if \(faceShown\(\)\) \{\s+if \(!amSeated && chatBlocked\) return/);
+  });
+
+  test('masadaki yer kimin emojisini göstereceğini bilir: ben "me", ötekiler kendi kimliği, bot hiç', () => {
+    const kit = src('tables/kit.tsx');
+    assert.match(kit, /uid: !s \|\| s\.bot \? null : seat === t\.mySeat \? 'me' : s\.id,/);
+    assert.match(kit, /a\.v\.uid === b\.v\.uid/);
   });
 });
 

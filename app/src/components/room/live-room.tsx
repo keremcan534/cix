@@ -4586,7 +4586,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
                     }
                     // Sahne: only from a mic, and not one after another.
                     if (isStageSticker(stickerIdOf(e))) {
-                      if (!faceShown() || (!amSeated && duetOf(stickerIdOf(e)))) return showAlert('Önce mikrofona otur', 'Sahne animasyonları oturduğun mikrofonda oynar.');
+                      if (!amSeated) return showAlert('Önce mikrofona otur', 'Sahne animasyonları oturduğun mikrofonda oynar.');
                       if (nowMs() - lastStage.current < STAGE_GAP_MS) return showAlert('Biraz yavaş', 'Birkaç saniye sonra yeniden gönderebilirsin.');
                       const duet = duetOf(stickerIdOf(e));
                       if (duet && !seatedKey.split(',').some(Boolean)) return showAlert('Mikrofonda başka kimse yok', 'Bu animasyona mikrofondaki bir kişi karşılık verir.');

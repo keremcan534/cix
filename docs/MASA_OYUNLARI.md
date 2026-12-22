@@ -40,7 +40,7 @@ formlarında "oyun var" diye yazılır ([`YAYIN_HAZIRLIGI.md`](YAYIN_HAZIRLIGI.m
   çubuğu masa açıkken gizlenir.
 - Zar, oyuncunun yanında durur; sıra sendeyken parlar ve **zarın kendisine dokunulur** (ayrı düğme yoktur).
 - **Emoji:** oyuncu odanın emoji ekranından bir emoji seçince emoji, oyundaki profil fotoğrafının üzerinde oynar; mikrofonda
-  olması gerekmez. Mikrofonu olmayan oyuncunun emojisini yalnız masası açık olanlar görür. "Koltuk tepkileri" ayarına uyar.
+  olması gerekmez (Sahne animasyonları yine yalnız mikrofondan gönderilir). Mikrofonu olmayan oyuncunun emojisini yalnız masası açık olanlar görür. "Koltuk tepkileri" ayarına uyar.
 - **Ses:** tahtanın sağ üst köşesindeki küçük düğme iki çubuk açar: "Müzik" ve "Oyun sesi". Yalnız bu telefonda saklanır.
   Odada müzik ya da video çalarken, görüşmedeyken ve "Oda sesi" kapalıyken oyunun müziği susar.
 
@@ -147,7 +147,8 @@ reddeder.
 
 - Sunucu: `server/api/test/tables.test.mjs` (38 test): kurallar, izinler, aynı anda iki hamle, süre, gizli eller, kapatma anahtarı,
   Ludo'nun zarı ve roketi.
-- Uygulama: `app/tests/tables.test.ts` (30 test): Ludo tahtasının sunucuyla aynı olması, roketin hedefe inmesi; sunucunun ürettiği her görünüm okunur, bozuk veriler, ıstaka taş kaybettirmez,
+- Uygulama: `app/tests/tables.test.ts` (33 test): Ludo tahtasının sunucuyla aynı olması, roketin hedefe inmesi, emojinin oyuncunun yerinde
+  çıkması; sunucunun ürettiği her görünüm okunur, bozuk veriler, ıstaka taş kaybettirmez,
   seri dağınık taşlardan ayrı durur, aynı masa ikinci kez çizilmez, el sonu penceresi biri kalkınca yeniden açılmaz,
   hamleler tek tek gider.
 - Ekranlar telefon boyunda (390 × 844 ve 360 × 640) tarayıcıda, gerçek kurallarla botlara karşı denendi.
