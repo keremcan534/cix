@@ -417,6 +417,50 @@ describe('Dans Pisti: yönetim', () => {
     }
   });
 
+  // CI, 23 Dec 2026: the ranking (room-rank.mjs) wrote its new rooms in the order the table gave them while a song was
+  // switched off in the same rooms in id order (music.mjs dropFromQueues): each held a room the other waited for, and
+  // one of the two got a 500.
+  test('oda sıralaması yeni odaları yazarken kapatılan parça: iki taraf da biter, kimse kilitlenmez', async () => {
+    await floorsOn(1);
+    const t = await addSong('Sıra Parçası');
+    // Two rooms whose own ids are in the opposite order to their owners' and to their opening: `low` is the one the
+    // switch-off locks first, and a count that doesn't go in id order takes the other one before it.
+    const opened = [];
+    let pair = null;
+    while (!pair) {
+      const owner = await signUp(`Sıra ${opened.length}`);
+      const last = { owner, room: await newRoom(owner) };
+      const before = opened.find((x) => x.room > last.room && x.owner.user.id < owner.user.id);
+      if (before) pair = [before, last];
+      opened.push(last);
+    }
+    for (const x of pair) await ok(music(x.room, x.owner, { action: 'dance', track: t.id }), 'pist');
+    const rooms = pair.map((x) => x.room);
+    const low = rooms[1];
+    // New to the ranking: a room's first row there also holds the room itself (the foreign key).
+    await h.sql.query('DELETE FROM room_rank WHERE room_id = ANY($1::uuid[])', [rooms]);
+
+    const waiting = (re) => until(async () => (await h.sql.query("SELECT query FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'")).rows.some((x) => re.test(x.query)));
+    const hold = await h.sql.connect();
+    let off;
+    let count;
+    try {
+      await hold.query('BEGIN');
+      await hold.query('SELECT 1 FROM rooms WHERE id = $1 FOR UPDATE', [low]);
+      off = call('POST', '/api/admin/dance/track', { ...songBody('Sıra'), url: t.url, id: t.id, enabled: false }, admin.session);
+      assert.ok(await waiting(/music_current.* FROM rooms .*FOR UPDATE/), 'parçayı kapatan ilk odada sırada');
+      count = call('POST', '/api/admin/room-rank/recompute', null, admin.session);
+      assert.ok(await waiting(/INSERT INTO room_rank/), 'sıralama aynı odada bekliyor');
+    } finally {
+      await hold.query('COMMIT');
+      hold.release();
+    }
+    await ok(off, 'parça kapandı');
+    await ok(count, 'sıralama sayıldı');
+    assert.equal((await h.sql.query('SELECT count(*)::int AS n FROM room_music_queue WHERE track_id = $1', [t.id])).rows[0].n, 0, 'kapalı parça hiçbir odada çalmaz');
+    assert.equal((await h.sql.query('SELECT count(*)::int AS n FROM room_rank WHERE room_id = ANY($1::uuid[])', [rooms])).rows[0].n, rooms.length, 'her odanın puanı yazıldı');
+  });
+
   test('dosyalar: parça ve sahne bu sunucudan, kısmi istek, olmayan 404', async () => {
     await floorsOn(1);
     const { tracks } = await ok(call('GET', '/api/dance', null, (await signUp('Dosya')).session));
