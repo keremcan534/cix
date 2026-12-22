@@ -773,7 +773,12 @@
       }
     }
     if (p === 'fly') drawButtons();
-    root.classList.toggle('lift', p === 'ignite' || (p === 'fly' && now() - r.launchAt < 2_600));
+    // The rocket is gone from under the table: over a room there is height for more rows.
+    const lift = p === 'ignite' || (p === 'fly' && now() - r.launchAt < 2_600);
+    if (lift !== root.classList.contains('lift')) {
+      root.classList.toggle('lift', lift);
+      wholeRows(true);
+    }
   }
   let full = 1;
 
@@ -967,11 +972,13 @@
     requestAnimationFrame(step);
   }
   /** The table ends with a whole row; the rest is a scroll away. */
-  function wholeRows() {
+  function wholeRows(slide = false) {
     const ul = $('crew');
     const row = ul.firstElementChild?.offsetHeight;
+    const was = ul.clientHeight;
     ul.style.maxHeight = '';
     if (row && ul.scrollHeight > ul.clientHeight + 1) ul.style.maxHeight = `${Math.max(1, Math.floor(ul.clientHeight / row)) * row}px`;
+    if (slide && !still && ul.clientHeight > was) ul.animate([{ maxHeight: `${was}px` }, { maxHeight: `${ul.clientHeight}px` }], { duration: 350, easing: 'ease-out' });
   }
 
   // --- The stage ---------------------------------------------------------------------------------------------------
@@ -1001,41 +1008,131 @@
   }
   new ResizeObserver(size).observe($('stage'));
 
-  /** Over a room the stage is low (the same height as in oyun.css): the ramp stands to the right of the table. */
+  /** Over a room the stage is low (the same height as in oyun.css). */
   const low = matchMedia('(max-height: 600px)');
   const tableEnd = () => (low.matches ? 124 : 132);
-  const rocketSize = () => Math.min(112, Math.max(58, H * 0.21));
-  const geo = () => ({ ax: low.matches ? tableEnd() + rocketSize() * 0.55 : W * 0.17, ay: H - Math.min(80, H * 0.27), bx: W * (low.matches ? 0.82 : 0.8), by: Math.max(74, H * 0.32) });
-  /** The way up, one curve: it leaves along the ramp's own slope, swings out to the right and ends straight up. */
-  const SLOPE = 0.488; // the ramp's rise for one step to the right (img/rampa.webp)
+  /** Over a room it starts just as it does on the full screen: near, at the left (owners, 22 Dec 2026). */
+  const rocketSize = () => Math.min(112, Math.max(58, Math.min(H * 0.345, W * 0.28)));
+  /** The launch site: the ramp's width and where its picture stands, so that the rocket lies on the rail. */
+  const rampOf = (g, size) => {
+    const w = Math.min(W * 0.48, 215, H * 0.8) * Math.max(1, size / 86);
+    const h = (w * 494) / 600;
+    return { w, h, x: g.ax + 0.899 * size * 0.17 - w * 0.448, y: g.ay + 0.439 * size * 0.17 - h * 0.569 };
+  };
+  const SLOPE = 0.488; // the rail's rise for one step to the right (img/rampa.webp)
+  const RAIL = { x: 1 / Math.hypot(1, SLOPE), y: -SLOPE / Math.hypot(1, SLOPE), a: Math.atan2(1, SLOPE) };
+  /** Seconds the rocket needs to run along the rail and be out over its end. */
+  const RUN = 1;
+  let made = null;
+  /** Everything about the way up that depends only on the size of the screen: measured once. */
+  function geo() {
+    const rate = view?.rate ?? 0.075;
+    const key = `${W}x${H}|${rate}`;
+    if (made?.key === key) return made;
+    const size = rocketSize();
+    const g = { key, ax: W * 0.17, ay: H - Math.min(80, H * 0.27), bx: W * 0.8, by: Math.max(52 + size * 0.5, H * 0.32) };
+    g.ramp = rampOf(g, size);
+    // One flight for every screen (owners, 22 Dec 2026): it is worked out for a tall one. Over a room the angle, the speed
+    // and the moment are the same; only the camera follows the rocket sooner, so it stays on the short stage.
+    const tall = Math.max(H, W * 1.28);
+    g.top = tall === H ? g.by : g.ay - (tall - 80 - Math.max(52 + size * 0.5, tall * 0.32));
+    // Along the rail until the engine is past its end (and past the tower on it).
+    g.run = Math.min(g.ramp.w * 0.342 + size * 0.5, (g.bx - g.ax) * 0.62);
+    g.ex = g.ax + RAIL.x * g.run;
+    g.ey = g.ay + RAIL.y * g.run;
+    const rest = Math.hypot(g.bx - g.ex, g.top - g.ey) * 1.08;
+    g.arm = rest / 3;
+    g.u0 = g.run / (g.run + rest);
+    g.q0 = (rate * RUN) / Math.log(topOf(100));
+    // How the tall flight's height is fitted in: as it is up to the rail's end, then ever closer to the top.
+    const more = Math.max(1, (g.ey - g.top) / Math.max(1, g.ey - g.by));
+    g.fit = 0;
+    if (more > 1.001) for (let i = 0; i < 60; i++) g.fit = more * (1 - Math.exp(-Math.max(1e-3, g.fit || more)));
+    // Where the launch site has got to on the screen, in steps of 1/60 s: the rocket's own way is taken off, frame by frame.
+    g.left = [{ x: 0, y: 0 }];
+    let x = 0;
+    let y = 0;
+    for (let i = 1; i <= 360; i++) {
+      const t = i / 60;
+      const at = pathAt(g, way(g, (rate * t) / Math.log(topOf(100 * Math.exp(rate * t)))));
+      const v = pace(g, t - 1 / 120) / 60;
+      x += v * Math.sin(at.a);
+      y -= v * Math.cos(at.a);
+      g.left.push({ x: Math.min(0, at.x - g.ax - x), y: Math.max(0, at.y - g.ay - y) });
+    }
+    return (made = g);
+  }
+  /** Seconds of even acceleration. */
+  const BURN = 5;
+  /** Its speed, in pixels a second: full throttle from the first moment, evenly faster; later on it still gains. */
+  const pace = (g, t) => ((2 * g.run) / RUN ** 2) * (t < BURN ? t : BURN * (1 + 0.25 * Math.log(1 + (t - BURN) / (0.25 * BURN))));
+  /** How far it has come at that speed, in pixels. */
+  const track = (g, t) => {
+    const late = Math.max(0, t - BURN);
+    const b = 0.25 * BURN;
+    return ((2 * g.run) / RUN ** 2) * (Math.min(t, BURN) ** 2 / 2 + BURN * (late + 0.25 * ((late + b) * Math.log(1 + late / b) - late)));
+  };
+  /** The way up, one curve: dead straight along the rail, then it swings up and ends upright. */
   function pathAt(g, u) {
-    const v = 1 - u;
-    const dx = g.bx - g.ax;
-    const dy = g.ay - g.by;
-    const y1 = Math.min(0.4, (0.5 * dx * SLOPE) / dy);
+    if (u <= g.u0) {
+      const d = (g.run * Math.max(0, u)) / g.u0;
+      return { x: g.ax + RAIL.x * d, y: g.ay + RAIL.y * d, a: RAIL.a, up: (-RAIL.y * d) / (g.ay - g.top) };
+    }
+    const q = Math.min(1, (u - g.u0) / (1 - g.u0));
+    const v = 1 - q;
+    const p1 = { x: g.ex + RAIL.x * g.arm, y: g.ey + RAIL.y * g.arm };
+    const p2 = { x: g.bx, y: g.top + g.arm };
+    const mix = (a, b, c, d) => v * v * v * a + 3 * v * v * q * b + 3 * v * q * q * c + q * q * q * d;
+    const run = (a, b, c, d) => v * v * (b - a) + 2 * v * q * (c - b) + q * q * (d - c);
+    const y = mix(g.ey, p1.y, p2.y, g.top);
+    const part = (g.ey - y) / (g.ey - g.top);
     return {
-      x: g.ax + dx * (1.5 * v * v * u + 3 * v * u * u + u * u * u),
-      y: g.ay - dy * (3 * v * v * u * y1 + 1.5 * v * u * u + u * u * u),
-      a: Math.atan2(dx * (1.5 * v * v + 3 * v * u), dy * (3 * v * v * y1 + 6 * v * u * (0.5 - y1) + 1.5 * u * u)),
+      x: mix(g.ex, p1.x, p2.x, g.bx),
+      y: g.fit ? g.ey - ((g.ey - g.by) * (1 - Math.exp(-g.fit * part))) / (1 - Math.exp(-g.fit)) : y,
+      a: Math.atan2(run(g.ex, p1.x, p2.x, g.bx), -run(g.ey, p1.y, p2.y, g.top)),
+      // How much of the whole climb is done, 0…1: the same on every screen.
+      up: (g.ay - y) / (g.ay - g.top),
     };
   }
   /** How much of the way a multiplier is: it always has some left, however high the rocket gets. */
   const topOf = (x) => Math.max(2, (x / 100) * 1.6);
-  const climb = (x) => (x <= 100 ? 0 : Math.log(x / 100) / Math.log(topOf(x)));
+  /** From that to the place on the curve. On the rail it is pure acceleration, against a screen that stands still; past
+      its end the camera catches up with it, and what flies by shows the speed. */
+  function way(g, q) {
+    if (q <= 0) return 0;
+    if (q < g.q0) return g.u0 * (q / g.q0) ** 2;
+    const z = Math.min(1, (q - g.q0) / (1 - g.q0));
+    const steep = (2 * g.u0 * (1 - g.q0)) / (g.q0 * (1 - g.u0));
+    const k = Math.max(1, (steep - 0.55) / 0.45);
+    return g.u0 + (1 - g.u0) * ((0.45 * (1 - Math.exp(-k * z))) / (1 - Math.exp(-k)) + 0.55 * z);
+  }
+  const climb = (x) => (x <= 100 ? 0 : way(geo(), Math.log(x / 100) / Math.log(topOf(x))));
+  /** Where the launch site has got to `s` seconds after the launch. */
+  function leftAt(g, s) {
+    const i = Math.min(359.99, Math.max(0, s * 60));
+    const n = Math.floor(i);
+    const [a, b] = [g.left[n], g.left[n + 1]];
+    return { x: a.x + (b.x - a.x) * (i - n), y: a.y + (b.y - a.y) * (i - n) };
+  }
 
   /** The height scale on the right edge (the old game's): the multipliers at the heights the rocket passes them. Its
-      top grows with the climb, so the marks sink as the rocket rises; the lit part is what has been climbed. */
+      top grows with the climb, so the marks sink as the rocket rises; the lit part is what has been climbed. It fills
+      alike on every screen, also over a room, where the rocket itself is drawn a little higher than its mark. */
   const LADDER = [1, 1.5, 2, 3, 5, 10, 20, 50, 100, 200, 500, 1000];
   function scale(g, x, u, ended) {
     const sx = W - 12;
-    const here = pathAt(g, u).y;
+    // Over a room the bar reaches up to under the coins, so that it has the same marks as the full screen's.
+    const high = Math.max(Math.min(g.by, 58), g.top);
+    const part = (g.ay - high) / (g.ay - g.top);
+    const level = (v) => g.ay - (g.ay - high) * pathAt(g, v).up;
+    const here = level(u);
     const lit = ended ? '#ff6b57' : '#ffc53d';
     cx.lineCap = 'round';
     cx.lineWidth = 3;
     cx.strokeStyle = 'rgba(179,168,216,.35)';
     cx.beginPath();
     cx.moveTo(sx, g.ay);
-    cx.lineTo(sx, g.by);
+    cx.lineTo(sx, high);
     cx.stroke();
     cx.strokeStyle = lit;
     cx.beginPath();
@@ -1050,8 +1147,8 @@
     const top = topOf(x);
     for (const m of [...LADDER].reverse()) {
       if (m > top) continue;
-      const y = pathAt(g, Math.log(m) / Math.log(top)).y;
-      if (y - last < 17) continue;
+      const y = level(way(g, Math.log(m) / Math.log(top)));
+      if (y - last < 17 * part) continue;
       last = y;
       const past = m * 100 <= x && x > 100;
       cx.strokeStyle = cx.fillStyle = past ? lit : 'rgba(205,196,236,.8)';
@@ -1059,7 +1156,7 @@
       cx.moveTo(sx - 7, y);
       cx.lineTo(sx - 2, y);
       cx.stroke();
-      if (Math.abs(y - here) > 9 || x <= 100) {
+      if (Math.abs(y - here) > 9 * part || x <= 100) {
         const t = m.toLocaleString('tr-TR') + '×';
         cx.lineWidth = 3.5;
         cx.strokeStyle = 'rgba(7,5,26,.8)';
@@ -1176,10 +1273,12 @@
     glow(0, size * 0.54, size * 0.15, '255,244,220', 0.85 * Math.min(1, power));
   }
 
+  /** When it is clear of the ramp and begins to roll, in seconds after the launch. */
+  const CLEAR = 1.5;
   /** The roll about its own axis, in turns since the launch: it winds up as the rocket gathers speed. The pictures of half
    *  a turn stand in img/roket-don.webp, nine to a row; with four fins and a window on both sides the other half is alike. */
   const ROLL = 36;
-  const turned = (s) => { const q = Math.max(0, s - 0.35); return q - 3.3 * (1 - Math.exp(-q / 6)); };
+  const turned = (s) => { const q = Math.max(0, s - CLEAR); return q - 3.3 * (1 - Math.exp(-q / 6)) - 0.6 * (1 - Math.exp(-q / 0.6)) + 0.3 * (1 - Math.exp(-q / 0.545)); };
   function hull(size, turns) {
     const i = pic.roll;
     if (!turns || !i.complete || !i.naturalWidth) return put(pic.rocket, -size / 2, -size / 2, size, size);
@@ -1217,10 +1316,15 @@
     cx.restore();
   }
   /** The air it cuts: it is pressed into cloud at the nose, winds round the hull with the roll, leaves the fins and
-   *  corkscrews away behind, and streams past at both sides. `near`: the half this side of the hull. */
+   *  corkscrews away behind, and streams past at both sides. `near`: the half this side of the hull. It begins
+   *  well after the launch site is out of sight, small and close to the hull, and grows with the speed; from the seventh
+   *  second on it stays as it is (owners, 22 Dec 2026). */
+  const gale = (s) => { const q = Math.min(1, Math.max(0, (s - 3) / 4)); return q * q; };
   const AIR = 18;
   const GUSTS = Array.from({ length: 12 }, (_, i) => ({ side: i % 2 ? 1 : -1, off: 0.26 + ((i * 7) % 12) * 0.052, lag: (i * 0.618) % 1, pace: 430 + ((i * 5) % 12) * 26 }));
-  function wind(size, turns, t, k, near) {
+  function wind(size, turns, t, grown, near) {
+    const z = 0.22 + 0.78 * grown;
+    const k = Math.min(1, grown * 1.25);
     cx.save();
     cx.globalCompositeOperation = 'lighter';
     for (let j = 0; j < 6; j++) {
@@ -1229,7 +1333,7 @@
       let last = null;
       for (let i = 0; i <= AIR; i++) {
         const q = i / AIR;
-        const y = (fin ? -0.12 : -0.5) + q * (fin ? 2.3 : 1.5);
+        const y = fin ? 0.39 - 0.51 * z + q * 2.3 * z : -0.5 + q * 1.5 * z;
         // Hugs the hull down to the fins' tips, then opens slowly.
         const r = Math.min(fin ? 0.2 : 0.15, 0.05 + (y + 0.52) * 0.24) + Math.max(0, y - 0.39) * 0.085;
         const a = Math.PI * 2 * ((fin ? j / 4 : j / 2 + 0.12) - turns + (y - 0.39) / 1.5);
@@ -1238,7 +1342,7 @@
           const gust = 0.5 + 0.5 * Math.cos(Math.PI * 2 * (y * 0.7 - t / 460 + j * 0.37));
           const lit = k * Math.min(1, q * 5) * (1 - q) ** 1.1 * (0.3 + 0.7 * gust) * (near ? 1 : 0.55);
           const long = Math.hypot(here.x - last.x, here.y - last.y);
-          stamp((here.x + last.x) / 2, (here.y + last.y) / 2, Math.atan2(here.y - last.y, here.x - last.x), long * 2.1 + size * 0.12, size * ((fin ? 0.1 : 0.075) + q * 0.14), lit * (fin ? 0.62 : 0.44));
+          stamp((here.x + last.x) / 2, (here.y + last.y) / 2, Math.atan2(here.y - last.y, here.x - last.x), long * 2.1 + size * 0.12, size * ((fin ? 0.1 : 0.075) + q * 0.14) * (0.5 + 0.5 * z), lit * (fin ? 0.62 : 0.44));
         }
         last = here;
       }
@@ -1246,13 +1350,13 @@
     if (near) {
       for (const g of GUSTS) {
         const q = (t / g.pace + g.lag) % 1;
-        const y = -1.05 + 3 * q;
+        const y = 0.1 + (3 * q - 1.15) * z;
         // Parted by the nose: pushed out beside the hull, then drawn in again behind it.
-        const x = g.side * (g.off + 0.13 * Math.exp(-(((y - 0.1) / 0.55) ** 2)));
-        const lean = g.side * 0.13 * ((y - 0.1) / 0.3) * Math.exp(-(((y - 0.1) / 0.55) ** 2));
-        stamp(x * size, y * size, Math.PI / 2 + lean, size * (0.55 + g.off * 0.4), size * 0.075, k * Math.sin(Math.PI * q) * (0.5 - g.off * 0.36));
+        const x = g.side * (0.2 + (g.off - 0.2) * z + 0.13 * z * Math.exp(-(((y - 0.1) / 0.55) ** 2)));
+        const lean = g.side * 0.13 * z * ((y - 0.1) / 0.3) * Math.exp(-(((y - 0.1) / 0.55) ** 2));
+        stamp(x * size, y * size, Math.PI / 2 + lean, size * (0.55 + g.off * 0.4) * z, size * 0.075 * (0.5 + 0.5 * z), k * Math.sin(Math.PI * q) * (0.5 - g.off * 0.36));
       }
-      const w = size * (0.54 + 0.012 * Math.sin(t / 70));
+      const w = size * (0.54 + 0.012 * Math.sin(t / 70)) * (0.35 + 0.65 * z);
       cx.globalAlpha = k * (0.62 + 0.08 * Math.sin(t / 110));
       cx.drawImage(cone, -w / 2, -0.575 * size, w, w * 1.22);
     }
@@ -1269,10 +1373,10 @@
     cx.drawImage(cone, -w / 2, (-0.6 + 0.85 * q * q) * size, w, w * (1.15 - 0.5 * q));
     cx.restore();
   }
-  /** `s`: seconds in the air (0 on the ramp), `x`: the multiplier. */
-  function rocket(at, size, t, power, s = 0, x = 100) {
+  /** `s`: seconds in the air (0 on the ramp). */
+  function rocket(at, size, t, power, s = 0) {
     const turns = still ? 0 : turned(s);
-    const k = still ? 0 : Math.min(1, Math.max(0, (s - 0.35) / 1.3)) * (0.6 + 0.4 * Math.min(1, Math.log(x / 100) / 1.6));
+    const k = still ? 0 : gale(s);
     const broke = still || s <= 0 ? -1 : Math.min(...[2, 5, 10, 20, 50, 100].map((m) => s - (Math.log(m) / view.rate)).filter((v) => v >= 0), 9);
     cx.save();
     cx.translate(at.x, at.y);
@@ -1365,7 +1469,7 @@
       spark(x, y, (dx - dy * turn) * v, (dy + dx * turn) * v, between(0.25, 0.7), between(0.8, 1.8));
     }
   }
-  function drawSmoke(dt, down, floor) {
+  function drawSmoke(dt, down, floor, back = 0) {
     for (let n = puffs.length - 1; n >= 0; n--) {
       const c = puffs[n];
       c.s += dt;
@@ -1378,6 +1482,7 @@
       c.vx *= drag;
       c.vy = c.vy * drag - 9 * dt;
       c.x += c.vx * dt;
+      c.x += back;
       c.y += c.vy * dt + down;
       if (c.y > floor + down && c.vy > 0) {
         // Down on the ground it rolls away to both sides.
@@ -1399,7 +1504,7 @@
       cx.restore();
     }
   }
-  function drawSparks(dt, down) {
+  function drawSparks(dt, down, back = 0) {
     cx.save();
     cx.globalCompositeOperation = 'lighter';
     cx.lineCap = 'round';
@@ -1413,7 +1518,7 @@
       }
       c.vx *= Math.exp(-dt * 1.4);
       c.vy = c.vy * Math.exp(-dt * 1.4) + 70 * dt;
-      c.x += c.vx * dt;
+      c.x += c.vx * dt + back;
       c.y += c.vy * dt + down;
       cx.strokeStyle = `rgba(255,${Math.round(225 - 130 * q)},${Math.round(150 - 130 * q)},${(1 - q) ** 0.7})`;
       cx.lineWidth = c.size * (1 - q * 0.5);
@@ -1426,7 +1531,7 @@
   }
 
   /** The way behind the rocket: white-hot at the engine, it widens, cools to orange and is grey haze at its foot. */
-  function trail(g, u, foot, size, t, fade) {
+  function trail(g, u, foot, size, t, fade, loose) {
     const N = 90;
     const pts = [];
     // It begins under the bell, not at the rocket's middle: no light beside its body.
@@ -1445,7 +1550,7 @@
     // The first part lies on the engine's own line, as the fire does, and only then bends into the way flown: one tail, not two.
     for (const p of pts) {
       const d = Math.hypot(p.x - tip.x, p.y - tip.y);
-      const k = Math.min(1, Math.max(0, (d / size - 1.6) / 3));
+      const k = Math.min(1, Math.max(0, (d / size - 1.6 - 8 * loose) / 3));
       const w = 1 - k * k * (3 - 2 * k);
       p.x += (tip.x - Math.sin(tip.a) * d - p.x) * w;
       p.y += (tip.y + Math.cos(tip.a) * d - p.y) * w;
@@ -1574,8 +1679,55 @@
 
   let lastT = 0;
   let speed = 0;
-  let sank = 0;
+  let site = { x: 0, y: 0 };
   let gone = null;
+  /** Thin cloud it climbs through. It hangs in the air, so it passes at the camera's own speed: slowly at first, then
+      faster and faster. When it is at the rocket's height (in screens), where across, how wide, how near. */
+  const CLOUDS = [
+    [0.9, 0.8, 1.5, 0.8],
+    [1.8, 0.2, 1.7, 1.1],
+    [2.8, 0.95, 1.5, 1.4],
+    [3.9, 0.4, 1.9, 1],
+    [5.1, 0.1, 1.6, 1.5],
+    [6.4, 0.9, 1.8, 1.2],
+    [7.9, 0.35, 1.7, 1.6],
+    [9.6, 0.85, 1.9, 1.3],
+    [11.5, 0.15, 1.8, 1.6],
+    [13.6, 0.7, 1.9, 1.4],
+  ];
+  /** A smoke picture made tiny: drawn large it is haze without an edge. */
+  const mist = [];
+  function haze(i) {
+    const p = pic['puff' + i];
+    if (!mist[i] && p.complete && p.naturalWidth) {
+      const c = (mist[i] = document.createElement('canvas'));
+      c.width = c.height = 14;
+      const q = c.getContext('2d');
+      q.imageSmoothingQuality = 'high';
+      q.drawImage(p, 2, 2, 10, 10);
+      q.globalCompositeOperation = 'source-atop';
+      q.fillStyle = 'rgba(176,186,214,.75)';
+      q.fillRect(0, 0, 14, 14);
+    }
+    return mist[i];
+  }
+  function clouds(c) {
+    if (still || c <= 0 || c > 17) return;
+    // The air gets thin.
+    const thin = Math.min(1, c / 0.3) * Math.max(0, 1 - c / 17);
+    CLOUDS.forEach(([at, side, wide, near], n) => {
+      const w = wide * Math.min(W, 520);
+      const h = w * (0.38 + 0.06 * Math.min(7, c));
+      const y = H * 0.4 + (c - at) * H * near;
+      if (y < -h / 2 || y > H + h / 2 || !haze(n % 3)) return;
+      const x = side * W - (c - at) * H * near * 0.2;
+      cx.globalAlpha = 0.36 * thin;
+      cx.drawImage(mist[n % 3], x - w / 2, y - h / 2, w, h);
+      cx.globalAlpha = 0.12 * thin;
+      put(pic['puff' + (n % 3)], x - w * 0.42, y - h * 0.36, w * 0.84, h * 0.72);
+    });
+    cx.globalAlpha = 1;
+  }
   function frame(t) {
     requestAnimationFrame(frame);
     if (document.hidden || away || !W) return;
@@ -1585,50 +1737,83 @@
     if (count) purse();
     const p = phase();
     const r = view?.round;
-    const x = multNow();
+    // The number goes up in hundredths, the picture must not: it is drawn from the clock itself.
+    const aloft = p === 'fly' ? Math.max(0, (now() - r.launchAt) / 1000) : p === 'done' ? Math.log(r.crash / 100) / view.rate : 0;
+    const x = p === 'fly' ? 100 * Math.exp(view.rate * aloft) : multNow();
     const g = geo();
     cx.clearRect(0, 0, W, H);
 
     drawSky(x);
 
-    // Stars stream against the rocket while it is in the air.
-    speed += ((p === 'fly' && !still ? Math.min(420, 90 + 60 * Math.log(x / 100) * 2) : 0) - speed) * Math.min(1, dt * 3);
+    // Stars stream against the rocket, as fast as the camera goes: they stand still while it is on the rail.
+    let eye = 0;
+    if (p === 'fly' && !still) {
+      const [a, b] = [leftAt(g, aloft - 0.03), leftAt(g, aloft + 0.03)];
+      eye = aloft > 5.9 ? pace(g, aloft) : Math.min(pace(g, aloft), Math.hypot(b.x - a.x, b.y - a.y) / 0.06);
+    }
+    speed += (eye * 0.8 - speed) * Math.min(1, dt * (p === 'fly' ? 12 : 3));
+    const u = climb(x);
+    const head = p === 'fly' || p === 'done' ? pathAt(g, u).a : 0.3;
+    const lx = Math.sin(head);
+    const ly = Math.cos(head);
+    cx.fillStyle = '#fff';
     for (const s of stars) {
-      s.y += (speed * s.d * dt) / H;
-      s.x -= (speed * s.d * dt * 0.3) / W;
+      s.y += (speed * s.d * dt * ly) / H;
+      s.x -= (speed * s.d * dt * lx) / W;
       if (s.y > 1) { s.y -= 1; s.x = Math.random() * 1.2; }
+      if (s.x < -0.08) s.x += 1.2;
       cx.globalAlpha = (0.35 + 0.5 * s.d) * (still ? 1 : 0.75 + 0.25 * Math.sin(t / 700 + s.p));
-      cx.strokeStyle = '#fff';
-      cx.lineCap = 'round';
-      cx.lineWidth = 1 + s.d * 1.3;
-      const l = Math.max(0.01, speed * s.d * 0.045);
+      // A point of light at rest; at speed a streak that runs out to nothing behind.
+      const l = Math.min(80, speed * 0.055 * Math.min(1, speed / 1100)) * s.d;
+      const w = ((1 + s.d * 1.3) / 2) * (1 - 0.45 * Math.min(1, l / 24));
+      const sx = s.x * W;
+      const sy = s.y * H;
       cx.beginPath();
-      cx.moveTo(s.x * W, s.y * H);
-      cx.lineTo(s.x * W + l * 0.3, s.y * H - l);
-      cx.stroke();
+      cx.arc(sx, sy, w, head, head + Math.PI);
+      cx.lineTo(sx + (l + w) * lx, sy - (l + w) * ly);
+      cx.fill();
     }
     cx.globalAlpha = 1;
 
     // The planet and the ramp fall behind as the rocket gets away.
-    const u = climb(x);
-    const sink = p === 'fly' || p === 'done' ? Math.min(1, Math.max(0, Math.log(x / 100) / 2.3)) * H * 0.46 : 0;
     const gw = Math.max(W * 1.25, 480);
     const gi = pic.ground;
-    if (gi.naturalWidth) put(gi, (W - gw) / 2, H - gw * GROUND + sink * 1.15, gw, (gw * gi.naturalHeight) / gi.naturalWidth);
     const a0 = pathAt(g, 0);
     const size0 = rocketSize();
-    const rw = Math.min(W * 0.48, 215, H * 0.8) * Math.max(1, size0 / 86);
-    put(pic.ramp, g.ax + Math.cos(a0.a) * size0 * 0.17 - rw * 0.448, g.ay + Math.sin(a0.a) * size0 * 0.17 - (rw * 494) / 600 * 0.569 + sink, rw, (rw * 494) / 600);
+    const { w: rw, h: rh } = g.ramp;
+    const unit = H - Math.min(g.ramp.y, H - gw * GROUND);
+    const was = site;
+    if (p === 'fly' || p === 'done') site = leftAt(g, aloft);
+    else {
+      // The next rocket: the ramp comes up into its place again.
+      const k = still ? 0 : Math.exp(-dt * 7);
+      const far = site.y > unit * 1.1;
+      site = { x: far ? 0 : site.x * k, y: (far ? unit * 1.1 : site.y) * k };
+      if (site.y < 0.3) site = { x: 0, y: 0 };
+      a0.x += site.x;
+      a0.y += site.y;
+    }
+    const sink = site.y;
+    const loose = p === 'fly' || p === 'done' ? Math.min(1, sink / unit) : 0;
+    if (sink < unit * 1.2) {
+      // The ground is farther off than the ramp: it moves less.
+      if (gi.naturalWidth) put(gi, (W - gw) / 2 + Math.max((W - gw) / 2, site.x * 0.3), H - gw * GROUND + sink * 0.9, gw, (gw * gi.naturalHeight) / gi.naturalWidth);
+      put(pic.ramp, g.ramp.x + site.x, g.ramp.y + sink, rw, rh);
+    }
+    if (p === 'fly' || p === 'done') clouds((track(g, aloft) * 0.62) / H - 0.15);
 
     if (p === 'fly' || (p === 'done' && blast)) {
       const fade = p === 'done' ? Math.max(0, 1 - (t - blast.t) / 700) : 1;
-      if (u > 0.01 && fade > 0) trail(g, u, Math.min(sink, H - g.ay - 8), size0, t, fade);
+      if (u > 0.01 && fade > 0) trail(g, u, Math.min(sink, H - g.ay + size0 * 0.6), size0, t, fade, loose);
     }
 
     // The engine, its smoke and its light on the ground.
     const floor = H - Math.min(26, H * 0.09);
-    const down = sink - sank;
-    sank = sink;
+    // Smoke hangs in the air: it stays with the ground and is left behind along the way flown. In the air for longer than
+    // the site is followed, the speed itself says how far.
+    const flown = p === 'fly' && aloft > 5.9;
+    const back = flown ? -pace(g, aloft) * Math.sin(head) * dt : p === 'fly' ? site.x - was.x : 0;
+    const down = flown ? pace(g, aloft) * Math.cos(head) * dt : p === 'fly' ? Math.max(0, site.y - was.y) : 0;
     if (p === 'ignite') {
       const k = Math.min(1, Math.max(0, 1 - (r.launchAt - now()) / 1200));
       const power = 0.35 + 0.75 * k;
@@ -1639,7 +1824,7 @@
       glow(a0.x - size0 * 0.5, floor, size0 * (2 + k), '255,132,50', (0.32 + 0.03 * Math.sin(t / 140)) * power);
       rocket({ ...a0, x: a0.x + (still ? 0 : Math.sin(t / 22) * 0.7 * k), y: a0.y + (still ? 0 : Math.cos(t / 19) * 0.5 * k) }, size0, t, power);
     } else if (p === 'fly') {
-      const since = (now() - r.launchAt) / 1000;
+      const since = aloft;
       const at = pathAt(g, u);
       const air = 1 - rise(x, 1.25, 2.4);
       // It goes off with a bang: a flash, and a wall of smoke that rolls out from under the ramp.
@@ -1647,18 +1832,19 @@
         gone = r.id;
         for (let i = 0; i < 34; i++) puff(a0.x + between(-0.9, 0.9) * size0, floor - between(0, 0.25) * size0, between(-3.4, 4.6) * size0, between(-0.7, 0.1) * size0, size0 * between(0.4, 0.7), size0 * between(1.4, 2.6), between(1.8, 3.4), 0.7, 1);
       }
-      if (since < 2.4) glow(a0.x, floor + sink * 0.6, size0 * 3.2, '255,140,56', 0.5 * Math.max(0, 1 - since / 2.4));
+      if (since < 2.4) glow(a0.x + site.x, floor + sink * 0.6, size0 * 3.2, '255,140,56', 0.5 * Math.max(0, 1 - since / 2.4));
       if (since < 0.35) glow(at.x, at.y, W * 0.9, '255,210,160', 0.55 * (1 - since / 0.35));
-      const power = 1 + 0.32 * Math.min(1, Math.log(x / 100) / 2.3) + 0.5 * Math.max(0, 1 - since / 0.9);
+      // The fire only ever grows: a flame that gets shorter looks like a rocket that slows down.
+      const power = 1.05 + 0.4 * Math.min(1, since / BURN) + 0.12 * Math.min(1, Math.log(x / 100) / 2.3);
       exhaust(at, size0, dt, 1, air, floor + sink);
-      drawSmoke(dt, down, floor + sink);
-      rocket(still ? at : { ...at, a: at.a + Math.sin(t / 330) * 0.018 }, size0, t, power, since, x);
+      drawSmoke(dt, down, floor + sink, back);
+      rocket(still ? at : { ...at, a: at.a + Math.sin(t / 330) * 0.018 }, size0, t, power, since);
     } else {
       if (p === 'bet' || p === 'wait') rocket(a0, size0, t, 0);
       drawSmoke(dt, 0, floor + sink);
       if (blast && t - blast.t < BLAST) burst(blast, t);
     }
-    drawSparks(dt, down);
+    drawSparks(dt, down, back);
 
     // The height scale belongs to the flight: during the countdown the ring has that corner to itself.
     if (p === 'fly' || p === 'done') scale(g, x, u, p === 'done');

@@ -12,11 +12,18 @@ sözleri APK'da yoktur; yeni sürüm gerekmez.
   Tek'e geçilmez. Düğme yalnız sunucu `seats: 2` derse görünür: sayfa sunucudan önce de yüklenebilir.
 - Geri sayım bir halkanın içindedir: on ışık saniye saniye söner, son üçte kızarır, sonunda "Kalkış!" çıkar.
 - Roket rampadan kavisle çıkar, yükseldikçe dikleşir. Kalkınca çarpan büyür: 2× 9 sn, 10× 31 sn, 100× 61 sn.
+- Kalkış saate bağlıdır, çarpana değil (sahipler, 22 Aralık 2026: "platformdan geç uzaklaşıyor, ivmesi belli olmuyor"):
+  roket rayı bir saniyede, gittikçe hızlanarak boydan boya geçer (bu sırada ekran durur), rayın ucundan fırlar; kamera
+  peşine takılınca üs aşağıda kalır ve 2 saniyede ekrandan çıkar. Hız 5 saniye eşit artar, sonra daha yavaş artmayı sürdürür;
+  yıldızlar kameranın hızıyla akar ve hız arttıkça uzar. Rüzgâr 3. saniyede küçük başlar, 7. saniyede tam olur, öyle kalır.
+- **Oda ile tam ekran aynı uçar** (sahipler, 22 Aralık 2026: "tam ekran gibi olmalı", "aynı uçmuyorlar"): rampa solda ve
+  yakın, roketin açısı, hızı ve zamanı iki ekranda birdir; odada yalnız yükseklik ekrana sığdırılır. Yükseklik çizgisi de
+  aynı oranda dolar ve aynı çarpanları yazar.
 - Sağdaki **yükseklik çizgisi** roketin hangi çarpanda olduğunu gösterir; roket yükseldikçe basamaklar aşağı kayar.
 - Yükseldikçe gökyüzü değişir (gezegenin üstü, 2–3×'te derin uzay, 8–14×'te galaksi); ay, istasyon, göktaşı, halkalı
   gezegen ve galaksi yanından geçer. Görseller gerçekçidir (sahipler, 22 Aralık 2026: çizgi film gibi durmasın); alev,
-  duman, patlama, bidonlar ve konsol da aynı gün Codex'le (OpenAI) üretildi. Oda boyunda kalkış sırasında tablonun alt
-  satırları saydamlaşır, ateş görünsün diye.
+  duman, patlama, bidonlar ve konsol da aynı gün Codex'le (OpenAI) üretildi. Oda boyunda oyuncu
+  tablosu roketin üstünde biter, içinde kaydırılır.
 - Çarpanın rengi her yerde aynıdır: 2×'in altı mavi, 5×'in altı yeşil, üstü turuncu.
 - Roket yükselirken sayının üstünde **övgü sözleri** çıkar: 1,1× GÜZEL, 1,5× SÜPER, 2,5× HARİKA, 4× MÜKEMMEL, 6× MÜTHİŞ,
   10× İNANILMAZ, 20×, 50×, 100× ve 200× EFSANE. Yazı ciddidir (sahipler, 22 Aralık 2026: çizilmiş balon harfler "komik
