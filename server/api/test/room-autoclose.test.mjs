@@ -151,7 +151,9 @@ describe('Yetkilisiz oda', () => {
     assert.equal(j.error, 'Oda şu an kapalı: yetkilisi gelince açılır');
     assert.equal(await listed(guest, room), false);
     assert.equal(await listed(owner, room), true, 'sahip kendi odasını görür');
-    assert.equal(await listed(mod, room), true, 'yönetici de görür');
+    assert.equal(await listed(mod, room), false, 'yönetici genel listede görmez');
+    for (const path of ['/api/rooms/managed', '/api/rooms/joined'])
+      assert.ok((await ok(call('GET', path, null, mod.session), path)).rooms.some((r) => r.id === room), `yönetici Odalarım'da görür: ${path}`);
     const seen = (await ok(call('GET', `/api/room?id=${room}`, null, guest.session), 'oda')).room;
     assert.deepEqual([seen.paused, seen.closed, seen.rules.joinMode, seen.rules.bot], [true, false, 'apply', true]);
     const staff = await ok(call('GET', `/api/rooms/staff?room=${room}`, null, guest.session), 'yetkililer');
@@ -174,6 +176,7 @@ describe('Yetkilisiz oda', () => {
     // Webhooks came (the guest's above): the list shows rooms someone is in.
     await ok(hook('participant_joined', { room: { name }, participant: { identity: mod.user.id, sid: `PA_${rnd(4)}` } }), 'yönetici katıldı');
     assert.equal(await listed(guest, room), true);
+    assert.equal(await listed(mod, room), true, 'açık ve içinde biri varken yönetici de genel listede görür');
   });
 
   test('sesli odada görünen yetkili de açar; boş oda haber ve silme olmadan dinlenir', async () => {
