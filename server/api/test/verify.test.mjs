@@ -20,7 +20,7 @@ const KYC = '11111111-1111-4111-8111-111111111111';
 const FACE = '22222222-2222-4222-8222-222222222222';
 
 // --- The stand-in Didit: sessions made, decisions set by the test, deletions seen ----------------------------
-const didit = { sessions: new Map(), decisions: new Map(), deleted: [], created: [], down: false, keys: [], gender: 'female', estimates: [] };
+const didit = { sessions: new Map(), decisions: new Map(), deleted: [], created: [], down: false, keys: [], gender: 'female', estimates: [], reuse: false };
 const DIDIT_PORT = 30000 + (process.pid % 900);
 const provider = http.createServer(async (req, res) => {
   const chunks = [];
@@ -39,6 +39,9 @@ const provider = http.createServer(async (req, res) => {
   }
   const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : null;
   if (req.method === 'POST' && u.pathname === '/v3/session/') {
+    // As the real one: an unfinished session of the same workflow and person is handed back instead of a new one.
+    const same = didit.reuse && [...didit.sessions].find(([k, x]) => x.workflow_id === body.workflow_id && x.vendor_data === body.vendor_data && !didit.decisions.has(k));
+    if (same) return send(201, { session_id: same[0], url: `https://verify.didit.me/session/${same[0]}`, status: 'Not Started', vendor_data: body.vendor_data });
     const id = crypto.randomUUID();
     didit.sessions.set(id, body);
     didit.created.push({ id, body, idem: req.headers['idempotency-key'] });
@@ -777,6 +780,43 @@ describe('Sınırlar ve hatalar', () => {
       await refused(start(await person('Bütçe Doldu'), 'id'), 503, 'budget', 'bütçe');
     } finally {
       await setLive({ verify_monthly_usd: 100 });
+    }
+  });
+});
+
+describe('Yarım kalan doğrulama', () => {
+  test('günler sonra yeniden başlar: sağlayıcı aynı oturumu geri verse de "zaten açılıyor" denmez (22 Ara 2026)', async () => {
+    const w = await person('Yarıda Kalan');
+    didit.reuse = true;
+    try {
+      const first = await ok(start(w, 'id'), 'ilk');
+      const sid = first.url.split('/').pop();
+      await q("UPDATE identity_checks SET created_at = now() - interval '3 days' WHERE user_id = $1", [w.user.id]);
+      await wait(async () => (await q('SELECT status FROM identity_checks WHERE user_id = $1', [w.user.id])).rows[0].status === 'expired', 'yarım kapanır');
+
+      const again = await ok(start(w, 'id'), 'yeniden');
+      assert.equal(again.url, first.url, 'sağlayıcının geri verdiği sayfa');
+      const rows = (await q('SELECT status, session_id FROM identity_checks WHERE user_id = $1 ORDER BY id', [w.user.id])).rows;
+      assert.deepEqual(rows.map((r) => [r.status, r.session_id]), [['expired', null], ['pending', sid]], 'oturum yeni denemenin');
+      // Finished now: the answer reaches the new try, not the closed one.
+      didit.decisions.set(sid, { session_id: sid, status: 'Declined' });
+      await ok(webhook(sid, 'Declined'), 'webhook');
+      assert.deepEqual((await q('SELECT status FROM identity_checks WHERE user_id = $1 ORDER BY id', [w.user.id])).rows.map((r) => r.status), ['expired', 'declined']);
+    } finally {
+      didit.reuse = false;
+    }
+  });
+
+  test('karara bağlanmış bir denemenin oturumu yeni denemeye geçmez', async () => {
+    const w = await person('Kararı Olan');
+    didit.reuse = true;
+    try {
+      const sid = (await ok(start(w, 'id'), 'ilk')).url.split('/').pop();
+      await q("UPDATE identity_checks SET status = 'declined', decided_at = now() WHERE session_id = $1", [sid]);
+      await refused(start(w, 'id'), 409, 'opening', 'başkasının oturumu');
+      assert.deepEqual((await q('SELECT status, session_id FROM identity_checks WHERE user_id = $1', [w.user.id])).rows, [{ status: 'declined', session_id: sid }]);
+    } finally {
+      didit.reuse = false;
     }
   });
 });

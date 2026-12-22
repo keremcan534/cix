@@ -251,3 +251,11 @@ iznini nereden açacağı yazar. iPhone eskisi gibi (1.2.4 düzeltmesi). Sunucu 
 (`client`) kaydeder; böylece bir dahaki sefere tahmin yürütmeden bakılır. Eski APK'lar eskisi gibi açar, `client`
 göndermez.
 
+
+## "Doğrulama zaten açılıyor" döngüsü (22 Aralık 2026)
+
+Doğrulamayı yarıda bırakan kişi, deneme 48 saat sonra kapanınca yeniden başlatamıyordu: her "Devam et"te "Doğrulama
+zaten açılıyor, birkaç saniye bekle." çıkıyordu. Didit, bitmemiş oturumu olan kişiye yeni oturum açmaz, aynısını geri
+verir; oturum bizde kapanmış eski denemede kayıtlı olduğundan sunucu yeni denemeyi reddediyordu. Artık oturum yeni
+denemeye geçer (`verify.mjs`, `POST /api/verify/start`). Karara bağlanmış bir denemenin oturumu geçmez. Yalnız
+sunucu; eski uygulamalarda da düzelir.

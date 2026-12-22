@@ -700,9 +700,16 @@ export const verifyRoutes = {
       throw unreachable();
     }
     try {
-      row = (await db.query('UPDATE identity_checks SET session_id = $2, session_url = $3, provider_status = $4 WHERE id = $1 RETURNING *', [row.id, sid, url, typeof s.status === 'string' ? s.status : null])).rows[0];
+      const id = row.id;
+      row = await tx(async (c) => {
+        // Didit hands back the person's own unfinished session instead of a new one (same workflow and vendor_data). A try
+        // we had closed as abandoned still held it, so every new try was refused "zaten açılıyor" for days (owners, 22 Dec
+        // 2026): the session moves to this try. A decided check keeps its own.
+        await c.query("UPDATE identity_checks SET session_id = NULL WHERE session_id = $1 AND user_id = $2 AND kind = $3 AND status = 'expired' AND id <> $4", [sid, u.id, kind, id]);
+        return (await c.query('UPDATE identity_checks SET session_id = $2, session_url = $3, provider_status = $4 WHERE id = $1 RETURNING *', [id, sid, url, typeof s.status === 'string' ? s.status : null])).rows[0];
+      });
     } catch (e) {
-      // The provider handed back a session another check of ours already holds (its unfinished one).
+      // A session another check of ours holds.
       await db.query('DELETE FROM identity_checks WHERE id = $1', [row.id]);
       if (e?.code === '23505') throw err(409, 'Doğrulama zaten açılıyor, birkaç saniye bekle.', 'opening');
       throw e;
