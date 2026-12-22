@@ -51,6 +51,7 @@ import { plansNow } from './shop-plan-rules.mjs';
 import { seasonalOff } from './calendar.mjs';
 import { shownGender } from './woman-rule.mjs';
 import { mayWearVip, syncVipSet, wearNeed } from './vip-lapse.mjs';
+import { notCrew } from './crew-rule.mjs';
 
 const DAY = 86_400_000;
 const SPEND_MAX = 10_000_000;
@@ -923,7 +924,7 @@ export const economyRoutes = {
   /**
    * Mağaza satış raporu: the shop's sales of the last `days` (1–366, 30 by default) by item, each split into Kendine
    * (bought for oneself, the old-app bridge too) and Hediye (Mağaza hediyesi): how many and the coins; staff grants and
-   * rewards (no coins) aren't sales. Revoked ones (a refund, a deleted item) count as sold and are shown apart.
+   * rewards (no coins) aren't sales, nor what the test accounts buy (crew-rule.mjs). Revoked ones (a refund, a deleted item) count as sold and are shown apart.
    */
   async 'GET /api/admin/shop/sales'(req, url) {
     await admin(req);
@@ -932,7 +933,7 @@ export const economyRoutes = {
     const r = await db.query(
       `SELECT sku, kind, source = 'gift' AS gift, count(*)::int AS n, coalesce(sum(price), 0)::bigint AS coins,
               count(*) FILTER (WHERE revoked_at IS NOT NULL)::int AS revoked
-         FROM entitlements WHERE source IN ('buy', 'bridge', 'gift') AND price > 0 AND created_at > now() - make_interval(days => $1)
+         FROM entitlements e WHERE source IN ('buy', 'bridge', 'gift') AND price > 0 AND created_at > now() - make_interval(days => $1) AND ${notCrew('e.user_id')}
         GROUP BY sku, kind, source = 'gift'`,
       [days],
     );

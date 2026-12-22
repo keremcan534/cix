@@ -23,6 +23,7 @@ import { presenceOf, privacyMap } from './privacy.mjs';
 import { creditCoins } from './wallet.mjs';
 import { visited } from './family-score.mjs';
 import { ecoOn } from './family-eco.mjs';
+import { notCrew } from './crew-rule.mjs';
 
 const TZ = 'Europe/Istanbul';
 const DAY = (col) => `(${col} AT TIME ZONE '${TZ}')::date`;
@@ -124,7 +125,7 @@ async function overviewOf(uid) {
     Number(
       (
         await db.query(
-          `SELECT count(*) AS n FROM family_stats st JOIN families f ON f.id = st.family_id AND f.closed_at IS NULL
+          `SELECT count(*) AS n FROM family_stats st JOIN families f ON f.id = st.family_id AND f.closed_at IS NULL AND ${notCrew('f.leader')}
             WHERE st.family_id <> $1 AND st.points > COALESCE((SELECT points FROM family_stats WHERE family_id = $1), 0)`,
           [id],
         )

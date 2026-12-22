@@ -662,32 +662,34 @@ export const autoChatRoutes = {
     return { day: b.day, summaries, warnings };
   },
 
-  /** The panel's report (§22): the platform's figures, the streamers, agencies, quick replies, automatic sends, pairs to look at. */
+  /** The panel's report (§22): the platform's figures, the streamers, agencies, quick replies, automatic sends, pairs to look at.
+   * Without the test accounts, who only ever pay each other (crew-rule.mjs). */
   async 'GET /api/admin/auto-chat/report'(req, url) {
     const me = await auth(req);
     if (me.role !== 'admin') throw new HttpError(403, 'Yönetici hesabı gerekli');
     const p = periodOf(url);
-    const all = await db.query(`SELECT ${FIGURES} FROM message_holds h WHERE h.delivered_at >= ${p.from} AND h.delivered_at < ${p.to}`);
+    const real = notCrew('h.earner');
+    const all = await db.query(`SELECT ${FIGURES} FROM message_holds h WHERE h.delivered_at >= ${p.from} AND h.delivered_at < ${p.to} AND ${real}`);
     const per = await db.query(
       `SELECT h.earner, u.name, u.public_no, ${FIGURES}, (SELECT a.name FROM agency_streamers l JOIN agencies a ON a.id = l.agency_id WHERE l.streamer_id = h.earner AND l.ended_at IS NULL LIMIT 1) AS agency
          FROM message_holds h JOIN users u ON u.id = h.earner
-        WHERE h.delivered_at >= ${p.from} AND h.delivered_at < ${p.to} GROUP BY h.earner, u.name, u.public_no ORDER BY count(*) DESC LIMIT 200`,
+        WHERE h.delivered_at >= ${p.from} AND h.delivered_at < ${p.to} AND ${real} GROUP BY h.earner, u.name, u.public_no ORDER BY count(*) DESC LIMIT 200`,
     );
     const agencies = await db.query(
       `SELECT a.id, a.name, ${FIGURES} FROM message_holds h JOIN agency_streamers l ON l.streamer_id = h.earner AND l.ended_at IS NULL JOIN agencies a ON a.id = l.agency_id
-        WHERE h.delivered_at >= ${p.from} AND h.delivered_at < ${p.to} GROUP BY a.id, a.name ORDER BY count(*) DESC LIMIT 100`,
+        WHERE h.delivered_at >= ${p.from} AND h.delivered_at < ${p.to} AND ${real} GROUP BY a.id, a.name ORDER BY count(*) DESC LIMIT 100`,
     );
     const sends = await db.query(
-      `SELECT kind, count(*)::int AS sent, count(*) FILTER (WHERE replied_at IS NOT NULL)::int AS replied FROM auto_sends WHERE created_at >= ${p.from} AND created_at < ${p.to} GROUP BY 1`,
+      `SELECT kind, count(*)::int AS sent, count(*) FILTER (WHERE replied_at IS NOT NULL)::int AS replied FROM auto_sends s WHERE created_at >= ${p.from} AND created_at < ${p.to} AND ${notCrew('s.sender')} GROUP BY 1`,
     );
     const quick = await db.query(
-      `SELECT count(*)::int AS sent, count(DISTINCT sender)::int AS people FROM messages WHERE source = 'quick_reply' AND created_at >= ${p.from} AND created_at < ${p.to}`,
+      `SELECT count(*)::int AS sent, count(DISTINCT sender)::int AS people FROM messages m WHERE source = 'quick_reply' AND created_at >= ${p.from} AND created_at < ${p.to} AND ${notCrew('m.sender')}`,
     );
     // Pairs to look at: the same payer and streamer earning most from each other (a loop of paid messages and answers).
     const pairs = await db.query(
       `SELECT h.payer, a.name AS payer_name, h.earner, b.name AS earner_name, count(*)::int AS messages, sum(h.coins)::bigint AS diamonds
          FROM message_holds h JOIN users a ON a.id = h.payer JOIN users b ON b.id = h.earner
-        WHERE h.status = 'won' AND h.delivered_at >= ${p.from} AND h.delivered_at < ${p.to}
+        WHERE h.status = 'won' AND h.delivered_at >= ${p.from} AND h.delivered_at < ${p.to} AND ${real}
         GROUP BY 1, 2, 3, 4 ORDER BY sum(h.coins) DESC LIMIT 20`,
     );
     const kinds = Object.fromEntries(sends.rows.map((x) => [x.kind, { sent: x.sent, replied: x.replied }]));

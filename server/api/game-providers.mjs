@@ -838,7 +838,7 @@ export const gameProviderRoutes = {
   /**
    * Yönetim › API oyunları raporu: per period and per game the rounds (a player's round id), players, what was staked
    * (and how much of it in coins), what was paid (game coins), the net (stakes − wins, what stayed with us) and the bets
-   * given back. Rows are kept 180 days.
+   * given back, without the test accounts (crew-rule.mjs). Rows are kept 180 days.
    */
   async 'GET /api/admin/games/report'(req) {
     await admin(req);
@@ -853,7 +853,7 @@ export const gameProviderRoutes = {
                   coalesce(sum(coin_leg) FILTER (WHERE kind = 'debit' AND state = 'ok'), 0) AS stakes_coins,
                   coalesce(sum(coalesce(cents, amount * 100)) FILTER (WHERE kind = 'credit'), 0) AS payouts,
                   count(*) FILTER (WHERE kind = 'rollback' AND amount > 0) AS rollbacks
-             FROM game_wallet_tx WHERE created_at >= ${since} AND state <> 'tombstone'
+             FROM game_wallet_tx t WHERE created_at >= ${since} AND state <> 'tombstone' AND ${notCrew('t.user_id')}
             GROUP BY GROUPING SETS ((game), ())`,
         ),
       ),

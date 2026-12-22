@@ -69,6 +69,7 @@ import { appMarkOf, markInput, markPriceProblem, storedMark } from './profile-ma
 import { download, linkOf } from './link-fetch.mjs';
 import { downloadStored, keyOf, kindMax, readStored, removeFiles, sendFile, storageOn, storeFile, storedUrl, verifyUpload, writeStored } from './media.mjs';
 import { thumbUrl } from './thumbs.mjs';
+import { notCrew } from './crew-rule.mjs';
 
 const positive = (v, d) => {
   const n = Number(v ?? d);
@@ -1453,7 +1454,8 @@ function appView(id, x, sent) {
 }
 
 /**
- * The panel's view of gifts that aren't deleted (all, or `ids`), in the shelves' order, with how often each was sent.
+ * The panel's view of gifts that aren't deleted (all, or `ids`), in the shelves' order, with how often each was sent
+ * (not by the test accounts, crew-rule.mjs).
  * The app's own gifts only with `app` (or when `ids` names them): an older panel lists the admins' alone.
  */
 async function adminGifts(ids = null, { app = false } = {}) {
@@ -1468,14 +1470,14 @@ async function adminGifts(ids = null, { app = false } = {}) {
   const appIds = withApp ? [...GIFTS.keys()].filter((id) => !ids || ids.includes(id)) : [];
   const sent = new Map();
   if (custom.length) {
-    const s = await db.query(`${PLAN_PER_CALL} SELECT gift_id, sum(count)::bigint AS n, sum(total)::bigint AS coins FROM gift_events WHERE gift_id LIKE 'a%' AND gift_id = ANY($1::text[]) GROUP BY gift_id`, [
+    const s = await db.query(`${PLAN_PER_CALL} SELECT gift_id, sum(count)::bigint AS n, sum(total)::bigint AS coins FROM gift_events g WHERE gift_id LIKE 'a%' AND gift_id = ANY($1::text[]) AND ${notCrew('g.sender')} GROUP BY gift_id`, [
       custom.map((x) => x.id),
     ]);
     for (const x of s.rows) sent.set(x.gift_id, { count: Number(x.n), coins: Number(x.coins) });
   }
   if (appIds.length) {
     const s = await db.query(
-      "SELECT gift_id, sum(count)::bigint AS n, sum(total)::bigint AS coins FROM gift_events WHERE created_at >= now() - interval '30 days' AND gift_id = ANY($1::text[]) GROUP BY gift_id",
+      `SELECT gift_id, sum(count)::bigint AS n, sum(total)::bigint AS coins FROM gift_events g WHERE created_at >= now() - interval '30 days' AND gift_id = ANY($1::text[]) AND ${notCrew('g.sender')} GROUP BY gift_id`,
       [appIds],
     );
     for (const x of s.rows) sent.set(x.gift_id, { count: Number(x.n), coins: Number(x.coins), days: 30 });

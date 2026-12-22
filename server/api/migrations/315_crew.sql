@@ -81,6 +81,24 @@ BEGIN
 END $$;
 CREATE TRIGGER crew_wall AFTER INSERT ON family_members FOR EACH ROW EXECUTE FUNCTION crew_family();
 
+-- Two families in a challenge, and two rooms in a PK between rooms: one side's gifts would decide the other's prizes.
+CREATE FUNCTION crew_family_pair() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF (SELECT is_crew(f.leader) FROM families f WHERE f.id = NEW.from_family) IS DISTINCT FROM (SELECT is_crew(f.leader) FROM families f WHERE f.id = NEW.to_family) THEN
+    RAISE EXCEPTION 'crew wall: family challenge' USING ERRCODE = 'CW001';
+  END IF;
+  RETURN NULL;
+END $$;
+CREATE TRIGGER crew_wall AFTER INSERT ON family_challenges FOR EACH ROW EXECUTE FUNCTION crew_family_pair();
+CREATE FUNCTION crew_room_pair() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF (SELECT is_crew(r.owner) FROM rooms r WHERE r.id = NEW.red_room) IS DISTINCT FROM (SELECT is_crew(r.owner) FROM rooms r WHERE r.id = NEW.blue_room) THEN
+    RAISE EXCEPTION 'crew wall: rooms' USING ERRCODE = 'CW001';
+  END IF;
+  RETURN NULL;
+END $$;
+CREATE TRIGGER crew_wall AFTER INSERT ON room_cross_pks FOR EACH ROW EXECUTE FUNCTION crew_room_pair();
+
 -- An agency is its owner's side: a test account's agency takes only test accounts, and no test account joins a real one.
 -- crew_agency('column of the person'); the agency is agency_id.
 CREATE FUNCTION crew_agency() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -113,10 +131,10 @@ END $$;
 CREATE TRIGGER crew_wall AFTER INSERT OR UPDATE OF owner_id, parent_id ON agencies FOR EACH ROW EXECUTE FUNCTION crew_agency_tree();
 
 -- Money out: a withdrawal, an agency payout (to the bank, to a Coins Bank or to the owner's own diamonds). Money in: a
--- real store payment (a sandbox or test one is nobody's money).
+-- real store payment or VIP subscription (a sandbox or test one is nobody's money), a Coins Bank's stock.
 CREATE FUNCTION crew_money() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
-  p uuid := CASE TG_TABLE_NAME WHEN 'agency_payouts' THEN (SELECT a.owner_id FROM agencies a WHERE a.id = (to_jsonb(NEW) ->> 'agency_id')::uuid) ELSE (to_jsonb(NEW) ->> 'user_id')::uuid END;
+  p uuid := CASE TG_TABLE_NAME WHEN 'agency_payouts' THEN (SELECT a.owner_id FROM agencies a WHERE a.id = (to_jsonb(NEW) ->> 'agency_id')::uuid) WHEN 'coin_transfers' THEN (to_jsonb(NEW) ->> 'to_user')::uuid WHEN 'users' THEN (to_jsonb(NEW) ->> 'id')::uuid ELSE (to_jsonb(NEW) ->> 'user_id')::uuid END;
 BEGIN
   IF is_crew(p) THEN RAISE EXCEPTION 'crew wall: money on %', TG_TABLE_NAME USING ERRCODE = 'CW002'; END IF;
   RETURN NULL;
@@ -124,3 +142,7 @@ END $$;
 CREATE TRIGGER crew_wall AFTER INSERT ON withdrawals FOR EACH ROW EXECUTE FUNCTION crew_money();
 CREATE TRIGGER crew_wall AFTER INSERT ON agency_payouts FOR EACH ROW EXECUTE FUNCTION crew_money();
 CREATE TRIGGER crew_wall AFTER INSERT ON purchases FOR EACH ROW WHEN (NOT NEW.sandbox AND NEW.platform <> 'test') EXECUTE FUNCTION crew_money();
+CREATE TRIGGER crew_wall AFTER INSERT ON vip_subscriptions FOR EACH ROW WHEN (NOT NEW.test) EXECUTE FUNCTION crew_money();
+CREATE TRIGGER crew_wall_in AFTER INSERT ON coin_transfers FOR EACH ROW WHEN (NEW.from_user IS NULL) EXECUTE FUNCTION crew_money();
+-- A Coins Bank sells coins for money and its sales go to the finance panel: never a test account.
+CREATE TRIGGER crew_wall AFTER UPDATE OF role ON users FOR EACH ROW WHEN (NEW.role = 'coins_bank') EXECUTE FUNCTION crew_money();

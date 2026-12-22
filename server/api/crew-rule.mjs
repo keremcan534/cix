@@ -55,7 +55,7 @@ export const crewInvite = () => refusal(CREW_ACCOUNT_CODE, CREW_INVITE_WHY);
 /** The refusal of a database error the wall raised (migration 315), or null for any other error. */
 export function crewErrorOf(e) {
   if (e?.code === 'CW001') return crewWall();
-  if (e?.code === 'CW002') return /purchases$/.test(e.message ?? '') ? crewBuy() : crewCash();
+  if (e?.code === 'CW002') return /(purchases|vip_subscriptions)$/.test(e.message ?? '') ? crewBuy() : crewCash();
   return null;
 }
 

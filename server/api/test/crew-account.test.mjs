@@ -237,14 +237,17 @@ describe('Ekip test hesabı: para dışarı çıkmaz, gerçek kişiyle değer ge
     assert.deepEqual(await q('SELECT id, coins, diamonds FROM users WHERE id = ANY($1::uuid[]) ORDER BY id', [[t1.id, t2.id, real.id, real2.id]]), before, 'hiçbir bakiye değişmedi');
   });
 
-  test('Jeton Noktası ve yönetim yüklemesi test hesabına jeton veremez', async () => {
+  test('Jeton Noktası ve yönetim yüklemesi test hesabına jeton veremez; test hesabı Coins Bank olamaz', async () => {
     await got(admin.post('/api/admin/jeton/bulk', { user: bank.id, coins: 100_000, priceTl: 100, ref: ref() }), 200, 'toptan').catch(() => h.credit(bank.id, 100_000, { channel: 'toptan' }));
     await wall(bank.post('/api/jeton/transfer', { to: t1.id, coins: 1000, ref: ref() }), 'Jeton Noktası satışı');
     await wall(admin.post('/api/admin/jeton/load', { bank: bank.id, to: t1.id, coins: 1000, valueTl: 10, ref: ref() }), 'yönetim yüklemesi');
     assert.equal((await q('SELECT 1 FROM coin_transfers WHERE to_user = $1', [t1.id])).length, 0);
+    // As a Coins Bank its sales would go to the finance panel as money.
+    assert.match((await got(admin.post('/api/admin/jeton/bank', { user: t1.id, enabled: true }), 409, 'banka yap')).error, /Coins Bank olamaz/);
+    assert.equal((await one('SELECT role FROM users WHERE id = $1', [t1.id])).role, 'user');
   });
 
-  test('veritabanı hangi yol yazarsa yazsın reddeder: hediye, defter, bağ, eşya, ücretli arama, davet, aile, ajans, çekim, gerçek satın alma', async () => {
+  test('veritabanı hangi yol yazarsa yazsın reddeder: hediye, defter, bağ, eşya, ücretli arama, davet, aile, ajans, çekim, gerçek satın alma, VIP aboneliği, Coins Bank', async () => {
     const refuses = async (code, sql, vals, what) => await assert.rejects(q(sql, vals), (e) => (assert.equal(e.code, code, `${what}: ${e.message}`), true), what);
     await refuses('CW001', "INSERT INTO gift_events (sender, recipient, gift_id, count, unit_price, total, ref) VALUES ($1, $2, 'g1', 1, 0, 0, $3)", [real.id, t1.id, ref()], 'hediye');
     await refuses('CW001', "INSERT INTO ledger (user_id, currency, amount, balance, reason, ref, counterparty) VALUES ($1, 'coin', 1, 1, 'x', $3, $2)", [t1.id, real.id, ref()], 'defter');
@@ -258,6 +261,10 @@ describe('Ekip test hesabı: para dışarı çıkmaz, gerçek kişiyle değer ge
     await refuses('CW001', 'UPDATE agencies SET owner_id = $2 WHERE id = $1', [ag, t1.id], 'ajansın sahibi');
     await refuses('CW002', "INSERT INTO withdrawals (user_id, diamonds, usd, method, holder, account, play, ref) VALUES ($1, 1000, 1, 'iban', 'Deneme Kişi', 'TR330006100519786457841326', false, $2)", [t2.id, ref()], 'çekim');
     await refuses('CW002', "INSERT INTO purchases (user_id, platform, product_id, transaction_id, coins) VALUES ($1, 'android', 'p', $2, 100)", [t1.id, ref()], 'gerçek satın alma');
+    const vip = "INSERT INTO vip_subscriptions (user_id, platform, product_id, store_ref, order_id, expires_at, auto_renewing, test) VALUES ($1, 'android', 'vip', $2, $2, now() + interval '30 days', true, $3)";
+    await refuses('CW002', vip, [t1.id, ref(), false], 'gerçek VIP aboneliği');
+    await refuses('CW002', "UPDATE users SET role = 'coins_bank' WHERE id = $1", [t1.id], 'Coins Bank rolü');
+    await refuses('CW002', "INSERT INTO coin_transfers (kind, from_user, to_user, coins, value_tl, payment_ref, actor, ref) VALUES ('wholesale', NULL, $1, 100, 0, 'x', $2, $3)", [t1.id, admin.id, ref()], 'Coins Bank stoğu');
     await assert.rejects(q('DELETE FROM crew_accounts WHERE user_id = $1', [t1.id]), /rows are kept/);
   });
 
@@ -278,6 +285,14 @@ describe('Ekip test hesabı: para dışarı çıkmaz, gerçek kişiyle değer ge
     await until(async () => (await seen(real2)).includes(Number(realFamily)), 'aile listesi');
     assert.ok(!(await seen(real2)).includes(Number(testFamily)), 'gerçek kişi test ailesini görmez');
     await until(async () => (await seen(t2)).includes(Number(testFamily)), 'test ailesi test hesabına görünür');
+    // Aile Mücadelesi: the points of one side's gifts would decide the other's prizes.
+    await h.setLive({ family_growth_on: 1, family_compete_on: 1 });
+    await wall(t1.post('/api/family/challenges', { to: Number(realFamily), days: 3 }), 'test ailesinden mücadele');
+    await wall(real.post('/api/family/challenges', { to: Number(testFamily), days: 3 }), 'test ailesine mücadele');
+    assert.equal((await q('SELECT 1 FROM family_challenges')).length, 0);
+    // The week's place: a test family above it doesn't move a real one down.
+    await q('UPDATE family_stats SET points = CASE WHEN family_id = $1 THEN 100 ELSE 50 END WHERE family_id = ANY($2::bigint[])', [testFamily, [testFamily, realFamily]]);
+    assert.equal((await got(real.get('/api/family/overview'), 200, 'aile')).rank, 1);
   });
 });
 
@@ -395,6 +410,15 @@ describe('Ekip test hesabı: gerçek sayılara karışmaz', () => {
     assert.ok(!(await rooms(real2)).includes(testRoom), 'gerçek kişinin listesinde yok');
     assert.ok((await rooms(t2)).includes(testRoom), 'test hesabının listesinde var');
     assert.ok((await rooms(t2)).includes(realRoom));
+
+    // PK between rooms: not listed to each other's staff, and refused either way.
+    const pkRooms = async (p, room) => (await got(p.get(`/api/rooms/pk/cross/rooms?room=${room}`), 200, 'pk odaları')).rooms.map((r) => r.id);
+    await q("INSERT INTO room_presence (room, identity) VALUES ($1, $3), ($2, $4)", [`oda-${testRoom}`, `oda-${realRoom}`, t1.id, real.id]);
+    assert.ok(!(await pkRooms(real, realRoom)).includes(testRoom));
+    assert.ok(!(await pkRooms(t1, testRoom)).includes(realRoom));
+    await q('DELETE FROM room_presence WHERE identity = ANY($1)', [[t1.id, real.id]]);
+    await wall(t1.post('/api/rooms/pk/cross', { room: testRoom, to: realRoom, durationMin: 15, ref: ref() }), 'test odasından PK');
+    await wall(real.post('/api/rooms/pk/cross', { room: realRoom, to: testRoom, durationMin: 15, ref: ref() }), 'test odasına PK');
 
     // A gift between test accounts in a real room: they see it, the room's level, boards and rocket don't move.
     const state = async (id) => ({

@@ -62,7 +62,7 @@ import {
   EARLY_START_MINUTES,
 } from './event-rules.mjs';
 import { HttpError, UUID, auth, clientIp, db, env, int, limit, publicText, readJson, text, tx } from './core.mjs';
-import { crewSeen } from './crew-rule.mjs';
+import { crewSeen, notCrew, sameSide } from './crew-rule.mjs';
 // economy.mjs reaches this file through live.mjs; what it gives here is used only inside handlers and the sweep.
 import { itemNotice } from './system-notices.mjs';
 import { grantReward, pickReward, rewardChoices, rewardItem } from './economy.mjs';
@@ -590,12 +590,13 @@ function daysOf(v) {
  * never sent are left out). Their outcome (approved at review, rejected, cancelled), places, the people who came,
  * the attendance rate (came of those with a place, among events that ended), the average came per event that ran, the
  * categories most people came to, how they ended, and the latest starts and ends. `owner`: only the rooms they own;
- * `room`: only that room.
+ * `room`: only that room. The test accounts (crew-rule.mjs) count for each other only, and never in everyone's figures.
  */
 async function report(days, { owner = null, room = null } = {}) {
   const args = [days];
   const where = ["e.status <> 'draft'", '(e.created_at >= now() - make_interval(days => $1) OR (e.starts_at >= now() - make_interval(days => $1) AND e.starts_at <= now()))'];
   const scope = [];
+  if (!owner && !room) where.push(notCrew('r.owner'));
   if (owner) {
     args.push(owner);
     scope.push(`r.owner = $${args.length}`);
@@ -608,10 +609,10 @@ async function report(days, { owner = null, room = null } = {}) {
     await db.query(
       `SELECT e.id, e.category, c.name AS cat_name, e.status, e.started_at, e.ended_at, e.end_reason,
               EXISTS (SELECT 1 FROM event_log l WHERE l.event_id = e.id AND l.action = 'approve') AS approved,
-              (SELECT count(*) FROM event_reservations x WHERE x.event_id = e.id AND x.status IN ('confirmed', 'attended', 'missed'))::int AS reserved,
-              (SELECT count(*) FROM event_reservations x WHERE x.event_id = e.id AND x.status = 'attended')::int AS attended,
-              (SELECT count(*) FROM event_reservations x WHERE x.event_id = e.id AND x.status = 'missed')::int AS missed,
-              (SELECT count(*) FROM event_participants q WHERE q.event_id = e.id)::int AS came
+              (SELECT count(*) FROM event_reservations x WHERE x.event_id = e.id AND x.status IN ('confirmed', 'attended', 'missed') AND ${sameSide('x.user_id', 'r.owner')})::int AS reserved,
+              (SELECT count(*) FROM event_reservations x WHERE x.event_id = e.id AND x.status = 'attended' AND ${sameSide('x.user_id', 'r.owner')})::int AS attended,
+              (SELECT count(*) FROM event_reservations x WHERE x.event_id = e.id AND x.status = 'missed' AND ${sameSide('x.user_id', 'r.owner')})::int AS missed,
+              (SELECT count(*) FROM event_participants q WHERE q.event_id = e.id AND ${sameSide('q.user_id', 'r.owner')})::int AS came
          FROM events e JOIN rooms r ON r.id = e.room_id JOIN event_categories c ON c.id = e.category
         WHERE ${[...where, ...scope].join(' AND ')}`,
       args,

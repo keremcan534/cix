@@ -65,6 +65,9 @@ kendi aralarında hediyeleşir, o elmaslar çekilemez.
   (403 `crew_wall`). Ücretsiz mesaj ve arama serbesttir. Hemen Tanış yalnız aynı taraftan eşleştirir.
 - **Ajans ve aile:** test ajansının kodunu gerçek kişi bulamaz ve katılamaz, test ajansı gerçek kişiyi davet edemez, test
   yayıncısı gerçek ajansa giremez. Aileler de aynıdır.
+- **Yarışma:** test ailesiyle gerçek aile Aile Mücadelesi'ne, test odasıyla gerçek oda odalar arası PK'ya giremez: bir tarafın
+  test hediyesi öteki tarafın ödülünü belirlerdi.
+- **Coins Bank:** test hesabı Coins Bank yapılamaz. Yapılabilseydi stok yüklenir, satışı finans paneline gelir yazılırdı.
 - **Çevir** (kendi elmasını jetona çevirme) açıktır: değer duvarın içinde kalır.
 
 Kural iki katlıdır. Kod anlaşılır cümleyle reddeder; veritabanı da (göç 315 tetikleyicileri, `CW001` karşı taraf, `CW002` para
@@ -78,7 +81,8 @@ Kural iki katlıdır. Kod anlaşılır cümleyle reddeder; veritabanı da (göç
 | Keşfet, oda, aile listesi ve Anlar akışı (test hesapları birbirini görür) | `social.mjs`, `rooms.mjs`, `families.mjs`, `moments.mjs` |
 | Yayıncı bonusu, ajans komisyonu, ajans seviyesi ve ağacı, maaş listesi, ajans raporları | `host-bonus.mjs`, `agency-lib.mjs`, `agency-levels.mjs`, `agency-perf.mjs`, `agency-admin.mjs` |
 | Finans paneline giden kayıtlar | `finance-sync.mjs` (satır okunur, gönderilmez; sıra bozulmaz) |
-| Özet kullanıcı sayıları, çevrimiçi sayısı, ücretsiz jeton, Şanslı ve oyun raporları, ani artış uyarısı | `user-summary.mjs`, `server-load.mjs`, `free-coins.mjs`, `lucky-report.mjs`, `game-providers.mjs`, `finance-guard.mjs` |
+| Özet kullanıcı sayıları, şu an canlı (çevrimiçi, odalar, ses, aramalar), ücretsiz jeton, Şanslı ve oyun raporları, ani artış uyarıları | `user-summary.mjs`, `server-load.mjs`, `free-coins.mjs`, `lucky-report.mjs`, `lucky.mjs`, `game-providers.mjs`, `finance-guard.mjs`, `alerts.mjs` |
+| Mağaza satışları, hediye gönderim sayıları, ücretli mesaj, aile, bağ, ilişki, etkinlik ve roket raporları; ailenin haftalık yeri; oda sahibinin hediye özeti | `economy.mjs`, `custom-gifts.mjs`, `auto-chat.mjs`, `family-admin.mjs`, `family-more.mjs`, `bond-admin.mjs`, `relationships.mjs`, `events.mjs`, `room-rocket.mjs`, `room-owner.mjs` |
 | Davet ödülü | `referrals.mjs` |
 
 Test hesabı gerçek bir odada başka bir test hesabına hediye atarsa hediye görünür, ama odanın puanı, Patron koltuğu, roketi,
@@ -101,6 +105,11 @@ Her işlem kişinin yaptırım kaydına da yazılır (`sanction_audit_logs`: `cr
 
 ## Bilinen sınırlar
 
+- Yörünge'de test hesabı, o an süren turun oyuncu tablosunda gerçek oyunculara görünür. Ödül kişi başına hesaplandığı için
+  kimsenin kazancını değiştirmez; oyun raporlarına girmez.
+- Sunucu yükü grafiği (makinenin kendi ölçümü), duyuru ve giriş ekranı görüntülenme sayıları herkesi sayar.
+- Hesap test hesabı olmadan önce aldığı görev ya da hoş geldin jetonu finans paneline gitmişti; test sırasında harcaması gitmez.
+  Paneldeki "dolaşımdaki jeton" o kadar yüksek kalır; gelir ve gider değişmez.
 - **Test jetonu yok.** Panelden test hesabına jeton yükleme yolu bilerek eklenmedi (konuşulmadı). Yönetim yüklemesi Coins Bank
   stokundan satış olarak yazıldığı için duvar onu da durdurur. Hoş geldin jetonu telefonda yalnız ilk hesaba verilir; geriye
   görev ve giriş ödülleri kalır.
