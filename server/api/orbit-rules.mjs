@@ -44,10 +44,14 @@ export function msTo(x, rate = RATE) {
 /** What `fuel` coins pay at `x` hundredths (whole coins, rounded down). */
 export const payoutOf = (fuel, x) => Math.floor((fuel * x) / 100);
 
-/** The most fuel one person may take into a round: at 2× it still fits under the most a round pays them. */
+/** The most fuel one seat may take into a round: at 2× it still fits under the most a round pays a person. */
 export const maxFuelOf = (maxBet, maxWin) => Math.min(maxBet, Math.floor(maxWin / 2));
 
-/** Where `fuel` leaves by itself: its own target, the round's top, or where it has won the most a round pays. */
+/** The two fuels a person may fly at once (Tek / Çift). */
+export const SEATS = 2;
+
+/** Where a seat leaves by itself: its own target, the round's top, or where all the fuel its owner has in the round
+    (`fuel`, both seats) has won the most a round pays: the two together never pass it, whichever leaves first. */
 export const landOf = (fuel, auto, maxWin, max) => Math.min(auto ?? max, max, Math.floor((maxWin * 100) / fuel));
 
 export const cansOf = (min, max) => {

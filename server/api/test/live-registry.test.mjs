@@ -119,7 +119,7 @@ describe('defaults are today', () => {
       provider_max_bet: 5_000,
       provider_max_win_x: 500,
       games_provider_fee_pct: 12,
-      orbit_house_pct: 10,
+      orbit_house_pct: 20,
       orbit_max_win: 250_000,
       room_decor_off: [],
       room_bg_custom_price: 5_000,

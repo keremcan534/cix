@@ -2,11 +2,14 @@
 // (website/yorunge), which only serves files; the rounds run here. To the rest of the server it is a provider's game
 // like any other (API oyunları, provider 'yorunge'): every coin moves through the wallet's signed calls, nothing else.
 //
-//   POST /api/orbit/open    { token }                        → { line, cans, balance, history, view, me }
+//   POST /api/orbit/open    { token }                        → { line, seats, cans, balance, history, view, me }
 //   GET  /api/orbit/line?k=<line>                            → text/event-stream: { …view, me } on every change
-//   POST /api/orbit/fuel    { token, round, amount, auto?, ref } → { me }     fuel on board of the open round
-//   POST /api/orbit/escape  { token, round }                 → { me }         I leave the rocket now
+//   POST /api/orbit/fuel    { token, round, amount, auto?, ref, seat? } → { me } fuel on board of the open round
+//   POST /api/orbit/escape  { token, round, seat? }          → { me }         I leave the rocket now
 //   POST /api/orbit/balance { token }                        → { balance }    after a top-up
+//
+// seat (Tek / Çift): 0 or 1. A person may have two fuels in a round, each with its own amount, target and end: two
+// players here (seatKey), two rounds in the wallet (walletRound); only the most a round pays a person is one for both.
 //
 // `token` is the launch's (POST /api/games/launch), so only someone the games are open to plays. The page never sees
 // the wallet's key, and `line` opens the stream only: an address that ends up in a log can't spend anything.
@@ -15,7 +18,7 @@
 // an escape counts at the moment its request has arrived; one with a target pays when the climb gets there.
 //
 // Money. A fuel is written down, then taken (debit). How it ended is written down first (win, loss, back) and then told
-// to the wallet under an id made from the row, so a call can be repeated for ever and pays once. A person's round has
+// to the wallet under an id made from the row, so a call can be repeated for ever and pays once. A seat's round has
 // one outcome call (credit; 0 for a loss, which also closes it for refunds). recoverOrbit, at start: fuel still on
 // board of a round a restart cut off goes back (rollback), outcomes already written are finished.
 // One process runs the rounds (as live-line.mjs): they go on while someone has the page open.
@@ -26,7 +29,7 @@ import { HttpError, REF, db, env, limit, readJson, sha } from './core.mjs';
 import { GAME_WALLET_PATH, gameWallet, gamesOn } from './game-providers.mjs';
 import { TOKEN, signatureOf } from './game-provider-rules.mjs';
 import { live } from './live-settings.mjs';
-import { DRAW, ORBIT_PROVIDER, RATE, autoOf, cansOf, crashOf, landOf, maxFuelOf, msTo, multAt, payoutOf } from './orbit-rules.mjs';
+import { DRAW, ORBIT_PROVIDER, RATE, SEATS, autoOf, cansOf, crashOf, landOf, maxFuelOf, msTo, multAt, payoutOf } from './orbit-rules.mjs';
 
 const msOf = (v, d, min = 50) => (Number(v) >= min ? Math.round(Number(v)) : d);
 const BET_MS = msOf(env.ORBIT_BET_MS, 10_000);
@@ -104,8 +107,13 @@ const balances = new Map();
 // --- The round in this process -----------------------------------------------------------------------------------
 /** { id, state: bet | shut | fly | done, betUntil, launchAt, crashAt, crash, max, maxWin, housePct } */
 let round = null;
-/** uid → { uid, k (first fuel's id), name, token, fuel, pending, auto, land, cashed (null, 0 lost, hundredths), payout } */
+/** seatKey → { uid, seat, k (first fuel's id), name, token, fuel, pending, auto, land, cashed (null, 0 lost, hundredths), payout } */
 let players = new Map();
+/** A person's first or second fuel of the round: each is a player of its own, with its own outcome. */
+const seatKey = (uid, seat) => (seat ? `${uid}.2` : uid);
+/** The wallet's round of a seat: the second is a round of its own there, so one's outcome never closes the other. */
+const walletRound = (round, seat) => (seat ? `r${round}.2` : `r${round}`);
+const fuelOf = (uid) => (players.get(uid)?.fuel ?? 0) + (players.get(seatKey(uid, 1))?.fuel ?? 0);
 let history = [];
 let historyRead = false;
 let running = false;
@@ -122,7 +130,9 @@ function later(fn, ms) {
   timers.add(t);
 }
 
-const phaseOf = (r, now) => (!r ? 'idle' : r.state === 'done' ? 'done' : now < r.betUntil ? 'bet' : r.state !== 'fly' || now < r.launchAt ? 'ignite' : 'fly');
+/** `fly` from the moment the launch is sure, a little before launchAt: nothing more is said until someone leaves, so a
+    page that is told `ignite` there would never see the rocket go. The page starts the climb at launchAt. */
+const phaseOf = (r, now) => (!r ? 'idle' : r.state === 'done' || r.state === 'fly' ? r.state : now < r.betUntil ? 'bet' : 'ignite');
 
 /** What everyone may see: the round (its crash point only once it blew up), who is on board, the last crash points. */
 export function orbitView(now = Date.now()) {
@@ -140,7 +150,7 @@ export function orbitView(now = Date.now()) {
       betUntil: r.betUntil,
       launchAt: r.launchAt,
       crash: phase === 'done' ? Math.max(100, r.crash) : null,
-      players: all.length,
+      players: new Set(all.map((p) => p.uid)).size,
       fuel: all.reduce((n, p) => n + p.fuel, 0),
     },
     players: all.sort((a, b) => b.fuel - a.fuel || a.k - b.k).slice(0, SHOW).map(seat),
@@ -149,9 +159,11 @@ export function orbitView(now = Date.now()) {
   };
 }
 function mineOf(uid) {
-  const p = players.get(uid);
-  const balance = balances.get(uid) ?? null;
-  return p && p.fuel > 0 ? { round: round?.id ?? null, k: p.k, fuel: p.fuel, auto: p.auto, cashed: p.cashed, payout: p.payout, balance } : { round: null, k: null, fuel: 0, auto: null, cashed: null, payout: 0, balance };
+  const seat = (n) => {
+    const p = players.get(seatKey(uid, n));
+    return p && p.fuel > 0 ? { round: round?.id ?? null, k: p.k, fuel: p.fuel, auto: p.auto, cashed: p.cashed, payout: p.payout } : { round: null, k: null, fuel: 0, auto: null, cashed: null, payout: 0 };
+  };
+  return { ...seat(0), balance: balances.get(uid) ?? null, two: seat(1) };
 }
 
 // --- The lines ---------------------------------------------------------------------------------------------------
@@ -208,7 +220,7 @@ export async function openOrbitLine(req, res, url) {
     set.delete(res);
     if (!set.size && lines.get(t.uid) === set) {
       lines.delete(t.uid);
-      if (!players.has(t.uid)) balances.delete(t.uid);
+      if (!players.has(t.uid) && !players.has(seatKey(t.uid, 1))) balances.delete(t.uid);
     }
   });
   wake();
@@ -282,7 +294,7 @@ async function launch(r) {
   const stops = new Set();
   for (const p of players.values()) {
     if (!p.fuel) continue;
-    p.land = landOf(p.fuel, p.auto, r.maxWin, r.max);
+    p.land = landOf(fuelOf(p.uid), p.auto, r.maxWin, r.max);
     if (flies && p.land <= r.crash) stops.add(p.land);
   }
   for (const x of stops) later(() => landAll(r, x), r.launchAt + msTo(x, SPEED) - Date.now());
@@ -350,7 +362,7 @@ async function finish(r, p, state) {
       p.ids,
     ]),
   );
-  await settleOutcome({ round: r.id, user_id: p.uid, first: p.k, payout: p.payout, token: p.token });
+  await settleOutcome({ round: r.id, user_id: p.uid, seat: p.seat, first: p.k, payout: p.payout, token: p.token });
 }
 
 async function giveRoundBack(r) {
@@ -363,9 +375,9 @@ async function giveRoundBack(r) {
 /** The wallet will never take this call: no such launch (the account was deleted), or the round is closed there. */
 const FINAL = new Set(['token_invalid', 'round_not_found', 'round_settled', 'tx_conflict']);
 
-/** A person's one outcome of a round (0: lost). Safe to repeat: the id is the person's first fuel of the round. */
+/** A seat's one outcome of a round (0: lost). Safe to repeat: the id is the seat's first fuel of the round. */
 async function settleOutcome(o) {
-  const call = (amount) => wallet({ action: 'credit', token: o.token, txId: `w${o.first}`, roundId: `r${o.round}`, amount });
+  const call = (amount) => wallet({ action: 'credit', token: o.token, txId: `w${o.first}`, roundId: walletRound(o.round, o.seat), amount });
   try {
     let a;
     try {
@@ -373,22 +385,22 @@ async function settleOutcome(o) {
     } catch (e) {
       if (!isRefusal(e) || e.message !== 'win_limit') throw e;
       // The games' cap (provider_max_win_x) was lowered while this round was in the air: as much as it allows now.
-      const fuel = Number((await db.query("SELECT coalesce(sum(amount), 0) AS n FROM orbit_fuel WHERE round = $1 AND user_id = $2 AND state = 'win'", [o.round, o.user_id])).rows[0].n);
+      const fuel = Number((await db.query("SELECT coalesce(sum(amount), 0) AS n FROM orbit_fuel WHERE round = $1 AND user_id = $2 AND seat = $3 AND state = 'win'", [o.round, o.user_id, o.seat])).rows[0].n);
       a = await call(Math.min(o.payout, fuel * live().providerMaxWinX));
     }
     if (balances.has(o.user_id)) balances.set(o.user_id, a.balance);
   } catch (e) {
     if (!isRefusal(e) || !FINAL.has(e.message)) throw e;
-    console.error('orbit outcome refused', e.message, `r${o.round}`, `w${o.first}`);
+    console.error('orbit outcome refused', e.message, walletRound(o.round, o.seat), `w${o.first}`);
   }
-  await db.query("UPDATE orbit_fuel SET settled = true, token = NULL WHERE round = $1 AND user_id = $2 AND state IN ('win', 'loss')", [o.round, o.user_id]);
+  await db.query("UPDATE orbit_fuel SET settled = true, token = NULL WHERE round = $1 AND user_id = $2 AND seat = $3 AND state IN ('win', 'loss')", [o.round, o.user_id, o.seat]);
   if (round?.id === o.round) push();
 }
 
 /** One fuel back where it came from. Safe to repeat; a fuel that was never taken stays not taken. */
 async function settleBack(f) {
   try {
-    const a = await wallet({ action: 'rollback', token: f.token, txId: `b${f.id}`, refTxId: `f${f.id}`, roundId: `r${f.round}` });
+    const a = await wallet({ action: 'rollback', token: f.token, txId: `b${f.id}`, refTxId: `f${f.id}`, roundId: walletRound(f.round, f.seat) });
     if (balances.has(f.user_id)) balances.set(f.user_id, a.balance);
   } catch (e) {
     if (!isRefusal(e) || !FINAL.has(e.message)) throw e;
@@ -399,9 +411,9 @@ async function settleBack(f) {
 
 /** Everything written down that the wallet hasn't been told yet (after an error or a restart). Returns how many. */
 export async function settleDue() {
-  const backs = (await db.query("SELECT id, round, user_id, token FROM orbit_fuel WHERE NOT settled AND state = 'back' ORDER BY id LIMIT 1000")).rows;
+  const backs = (await db.query("SELECT id, round, user_id, seat, token FROM orbit_fuel WHERE NOT settled AND state = 'back' ORDER BY id LIMIT 1000")).rows;
   const ends = (
-    await db.query("SELECT round, user_id, min(id) AS first, sum(payout) AS payout, min(token) AS token FROM orbit_fuel WHERE NOT settled AND state IN ('win', 'loss') GROUP BY round, user_id ORDER BY 3 LIMIT 1000")
+    await db.query("SELECT round, user_id, seat, min(id) AS first, sum(payout) AS payout, min(token) AS token FROM orbit_fuel WHERE NOT settled AND state IN ('win', 'loss') GROUP BY round, user_id, seat ORDER BY 4 LIMIT 1000")
   ).rows;
   let n = 0;
   for (const f of backs) await settleBack({ ...f, id: Number(f.id), round: Number(f.round) }).then(() => n++, logErr('refund'));
@@ -449,6 +461,12 @@ function prune() {
 }
 
 // --- Routes ------------------------------------------------------------------------------------------------------
+/** Which of the two fuels a request is about; a page from before Çift names none: the first. */
+function seatOf(v) {
+  if (v === undefined || v === 0) return 0;
+  if (v === 1) return 1;
+  throw new HttpError(400, 'Geçersiz yakıt yeri');
+}
 const TOO_FAST = 'Çok hızlı oynuyorsun, biraz bekle';
 export const orbitRoutes = {
   async 'POST /api/orbit/open'(req) {
@@ -460,7 +478,8 @@ export const orbitRoutes = {
     const line = crypto.randomBytes(24).toString('base64url');
     tickets.set(line, { uid: s.uid, until: now + SESSION_MS });
     const set = live();
-    return { line, cans: cansOf(set.providerMinBet, maxFuelOf(set.providerMaxBet, set.orbitMaxWin)), balance: balances.get(s.uid), history, view: orbitView(), me: mineOf(s.uid) };
+    // seats: the page offers Çift only to a server that knows it.
+    return { line, seats: SEATS, cans: cansOf(set.providerMinBet, maxFuelOf(set.providerMaxBet, set.orbitMaxWin)), balance: balances.get(s.uid), history, view: orbitView(), me: mineOf(s.uid) };
   },
 
   // Answered by openOrbitLine (index.mjs).
@@ -484,28 +503,32 @@ export const orbitRoutes = {
     if (!cansOf(set.providerMinBet, r.maxFuel).includes(b.amount)) throw new HttpError(400, WORDS.bet_limit);
     const auto = autoOf(b.auto, r.max);
     if (auto === undefined) throw new HttpError(400, 'Otomatik kaçış çarpanı geçersiz');
-    let p = players.get(s.uid);
-    if (!p) players.set(s.uid, (p = { uid: s.uid, k: null, ids: [], name: s.name, token: b.token, fuel: 0, pending: 0, auto, land: null, cashed: null, payout: 0 }));
+    const seat = seatOf(b.seat);
+    const key = seatKey(s.uid, seat);
+    let p = players.get(key);
+    if (!p) players.set(key, (p = { uid: s.uid, seat, k: null, ids: [], name: s.name, token: b.token, fuel: 0, pending: 0, auto, land: null, cashed: null, payout: 0 }));
     if (!p.fuel && !p.pending) p.auto = auto;
-    if (p.fuel + p.pending + b.amount > r.maxFuel) throw new HttpError(409, 'Bu turda daha fazla yakıt alamazsın');
+    // Each seat up to its own limit, both together up to where 2× still fits under the most a round pays.
+    const both = [0, 1].reduce((n, x) => n + (players.get(seatKey(s.uid, x))?.pending ?? 0), fuelOf(s.uid));
+    if (p.fuel + p.pending + b.amount > r.maxFuel || both + b.amount > Math.floor(r.maxWin / 2)) throw new HttpError(409, 'Bu turda daha fazla yakıt alamazsın');
     p.pending += b.amount;
     let id;
     try {
-      const row = (await db.query('INSERT INTO orbit_fuel (round, user_id, ref, token, amount, auto) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (user_id, ref) DO NOTHING RETURNING id', [r.id, s.uid, b.ref, b.token, b.amount, p.auto])).rows[0];
+      const row = (await db.query('INSERT INTO orbit_fuel (round, user_id, ref, token, amount, auto, seat) VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (user_id, ref) DO NOTHING RETURNING id', [r.id, s.uid, b.ref, b.token, b.amount, p.auto, seat])).rows[0];
       if (!row) throw new HttpError(409, 'Yakıtın alınıyor');
       id = Number(row.id);
-      const a = await wallet({ action: 'debit', token: b.token, txId: `f${id}`, roundId: `r${r.id}`, amount: b.amount });
+      const a = await wallet({ action: 'debit', token: b.token, txId: `f${id}`, roundId: walletRound(r.id, seat), amount: b.amount });
       balances.set(s.uid, a.balance);
     } catch (e) {
       p.pending -= b.amount;
       if (id && isRefusal(e)) await db.query("UPDATE orbit_fuel SET state = 'refused', settled = true, token = NULL WHERE id = $1", [id]);
-      else if (id) await undo(id, r, s.uid, b.token);
+      else if (id) await undo(id, r, s.uid, seat, b.token);
       throw said(e);
     }
     p.pending -= b.amount;
     // No await between this check and the seat: the launch counts exactly the fuel that is on board.
     if (round !== r || r.state !== 'bet') {
-      await undo(id, r, s.uid, b.token);
+      await undo(id, r, s.uid, seat, b.token);
       throw new HttpError(409, 'Yakıt alımı kapandı, jetonun geri verildi');
     }
     p.fuel += b.amount;
@@ -523,7 +546,7 @@ export const orbitRoutes = {
     const s = await sessionOf(b.token);
     limit(`orbit:${s.uid}`, 120, TOO_FAST);
     const r = round;
-    const p = players.get(s.uid);
+    const p = players.get(seatKey(s.uid, seatOf(b.seat)));
     if (!r || r.id !== b.round || !p?.fuel) throw new HttpError(409, 'Bu turda yakıtın yok');
     if (p.cashed === null) {
       if (r.state === 'bet' || r.state === 'shut' || now < r.launchAt) throw new HttpError(409, 'Roket henüz kalkmadı');
@@ -551,7 +574,7 @@ export const orbitRoutes = {
 };
 
 /** A fuel that must not stand (too late, or nobody knows whether it was taken): given back now, or by the sweep. */
-async function undo(id, r, uid, token) {
+async function undo(id, r, uid, seat, token) {
   await stubborn(() => db.query("UPDATE orbit_fuel SET state = 'back' WHERE id = $1", [id]));
-  await settleBack({ id, round: r.id, user_id: uid, token }).catch(logErr('refund'));
+  await settleBack({ id, round: r.id, user_id: uid, seat, token }).catch(logErr('refund'));
 }

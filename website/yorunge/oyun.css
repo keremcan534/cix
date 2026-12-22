@@ -2,17 +2,23 @@
    sheet over a room, 60 % of the screen. The stage takes what the desk leaves. Colours come from the art: the ramp's
    red and yellow, the flame, the planet's night. */
 :root {
-  --night: #07051a;
-  --desk: #171033;
-  --desk-2: #251b4d;
-  --edge: #3d2f74;
-  --ink: #f6f2ff;
-  --dim: #b3a8d8;
-  --gold: #ffc53d;
+  --night: #03060d;
+  --desk: #0b1538;
+  --desk-2: #17265a;
+  --edge: #35509a;
+  --ink: #f4f7ff;
+  --dim: #a9b7dd;
+  --gold: #f4bd55;
   --red: #e3283c;
   --green: #12a53c;
   --orbit: #67e8f9;
-  --plate: linear-gradient(#33276a, #1f1743);
+  /* A multiplier's colour: under 2×, under 5×, above (oyun.js tier). */
+  --low: #82bcff;
+  --mid: #6ff29a;
+  --high: #ffab3d;
+  /* A shallow well in the midnight-blue desk, and the hair-thin light on its rim. */
+  --well: linear-gradient(#081030, #0f1c4b);
+  --rim: inset 0 0 0 1px rgb(120 156 255 / .24), inset 0 2px 5px rgb(3 7 24 / .6);
 }
 * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
 html, body { height: 100%; overflow: hidden; background: var(--night); overscroll-behavior: none; }
@@ -26,120 +32,295 @@ ol, ul { list-style: none; }
 
 /* Above the stage: over the sky, so the stage reaches the top. */
 .bar { position: absolute; z-index: 3; inset: 0 0 auto; display: flex; align-items: center; gap: 6px; padding: 8px 10px; }
-.round { flex: none; width: 34px; height: 34px; border-radius: 50%; background: rgb(23 16 51 / .78); color: var(--dim); font-weight: 800; font-size: 16px; display: grid; place-items: center; }
+.round { flex: none; width: 34px; height: 34px; border-radius: 50%; background: rgb(11 21 56 / .74); color: var(--dim); font-weight: 800; font-size: 16px; display: grid; place-items: center; }
 .round svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .round .off, [aria-pressed='false'] .on { display: none; }
 [aria-pressed='false'] .off { display: inline; }
-.last { flex: 1; min-width: 0; display: flex; gap: 5px; overflow: hidden; -webkit-mask: linear-gradient(90deg, #000 80%, transparent); mask: linear-gradient(90deg, #000 80%, transparent); }
-.last li { flex: none; padding: 4px 8px; border-radius: 6px; background: rgb(23 16 51 / .78); color: var(--dim); font-weight: 700; font-size: 12px; font-variant-numeric: tabular-nums; }
-.last .far { color: var(--orbit); }
-.last .deep { color: var(--gold); }
-.wallet { flex: none; display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 5px 0 12px; border-radius: 17px; background: rgb(23 16 51 / .86); font-weight: 800; font-variant-numeric: tabular-nums; }
+.wallet { flex: none; margin-left: auto; display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 5px 0 12px; border-radius: 17px; background: rgb(11 21 56 / .82); font-weight: 800; font-variant-numeric: tabular-nums; }
 .wallet b { width: 24px; height: 24px; border-radius: 50%; background: var(--gold); color: #3a2300; line-height: 23px; font-size: 18px; }
 
 .stage { position: relative; flex: 1; min-height: 0; background: var(--night) url(img/gok-1.webp) center / cover; overflow: hidden; }
 /* The desk's own dark falls over the foot of the stage, so the two read as one cockpit. */
-.stage::after { content: ''; position: absolute; inset: auto 0 0; height: 46px; background: linear-gradient(transparent, rgb(12 7 34 / .75)); pointer-events: none; }
+.stage::after { content: ''; position: absolute; inset: auto 0 0; height: 46px; background: linear-gradient(transparent, rgb(8 16 48 / .85)); pointer-events: none; }
 .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-.dial { position: absolute; z-index: 1; inset: 48px 0 auto; text-align: center; pointer-events: none; text-shadow: 0 2px 12px rgb(7 5 26 / .9); }
-.note { font-weight: 700; color: var(--dim); min-height: 19px; }
-.mult { font-size: clamp(46px, 13vh, 92px); line-height: 1.02; font-weight: 900; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
-/* The climb's own light: white, then gold, then the galaxy's cyan. */
-.mult span { text-shadow: none; color: transparent; background: linear-gradient(#fff 30%, #cfc4f5 78%); -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 3px 10px rgb(7 5 26 / .85)); }
-[data-heat='1'] .mult span { background-image: linear-gradient(#fff6d6 22%, #ffc53d 72%, #ff8a2b); }
-[data-heat='2'] .mult span { background-image: linear-gradient(#f2feff 20%, #67e8f9 62%, #a78bfa); }
+.dial { position: absolute; z-index: 1; inset: 48px 40px auto 138px; text-align: center; pointer-events: none; text-shadow: 0 2px 12px rgb(7 5 26 / .9); }
+.note { font-weight: 700; color: var(--dim); min-height: 42px; display: grid; align-items: end; }
+/* Words of praise on the way up, in the note's place (oyun.js cheer): polished metal in the multiplier's colour. */
+.cheer { --top: #fff; --body: #9cc8ff; --foot: #3f7fe6; --glow: 90 150 255; position: absolute; z-index: 1; top: 4px; left: 0; right: 0; display: flex; justify-content: center; font-size: 32px; line-height: 1.15; font-weight: 800; letter-spacing: .05em; text-shadow: none; visibility: hidden; filter: drop-shadow(0 1px 0 rgb(3 8 30 / .9)) drop-shadow(0 0 9px rgb(var(--glow) / .55)); }
+[data-heat='mid'] .cheer { --body: #96f7c2; --foot: #18b566; --glow: 50 225 130; }
+[data-heat='high'] .cheer { --top: #fffbe9; --body: #ffd27a; --foot: #ee7a1c; --glow: 255 150 50; }
+.cheer span { flex: none; display: inline-block; white-space: nowrap; }
+.cheer i { display: inline-block; font-style: normal; color: transparent; background: linear-gradient(105deg, transparent 38%, #fff 50%, transparent 62%) 130% 0 / 300% 100% no-repeat, linear-gradient(var(--top) 18%, var(--body) 52%, var(--foot) 86%); -webkit-background-clip: text; background-clip: text; }
+.cheer.on { visibility: visible; }
+.cheer.on + .note { visibility: hidden; }
+.mult { font-size: clamp(40px, min(13vh, 16.5vw), 84px); line-height: 1.02; font-weight: 900; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
+/* The climb's own light, in the multipliers' colours. */
+.mult span { text-shadow: none; color: transparent; background: linear-gradient(#fff 30%, #a5cdff 82%); -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 3px 10px rgb(7 5 26 / .85)); }
+[data-heat='mid'] .mult span { background-image: linear-gradient(#f3fff7 22%, #6ff29a 68%, #1fbf62); }
+[data-heat='high'] .mult span { background-image: linear-gradient(#fff6d6 22%, #ffc53d 60%, #ff7a1f); }
 [data-phase='done'] .mult span { background-image: linear-gradient(#ffd2b8 15%, #ff6b57 60%, #e3283c); }
+/* The countdown: the number inside a ring of ten lights, like an instrument in the cockpit. */
+.ring { display: none; position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.ring circle { fill: none; }
+.ring > circle:first-of-type { fill: url(#glass); }
+.ring .marks { stroke: #cfe0ff; stroke-width: 3; opacity: .34; }
+.ring .off { stroke: #8fa3d6; stroke-width: 5; opacity: .2; }
+.ring .lit { stroke: #ffdf98; stroke-width: 5; }
+.ring .glow { stroke: #ffae3d; stroke-width: 12; opacity: .24; }
+.ring .wave { stroke: #ff7a4d; stroke-width: 2; opacity: 0; transform-origin: 50% 50%; }
+.ring .comet circle { fill: #e8f6ff; }
+[data-phase='bet'] .mult { --ring: clamp(108px, 17vh, 146px); position: relative; width: var(--ring); height: var(--ring); margin: 8px auto 6px; display: grid; place-items: center; font-size: calc(var(--ring) * .47); letter-spacing: -.02em; }
+[data-phase='bet'] .ring, [data-phase='ignite'] .ring { display: block; }
+[data-phase='bet'] .mult span { background-image: linear-gradient(#fff 35%, #d5def5); }
+.soon[data-phase='bet'] .mult span { background-image: linear-gradient(#fff 12%, #ffb27a 52%, #ff5a36); }
+.soon .ring .lit { stroke: #ff8a5c; }
+.soon .ring .glow { stroke: #ff4a2b; opacity: .34; }
+[data-phase='bet'] .mult.beat span { animation: beat .42s cubic-bezier(.2, .9, .3, 1); }
+.soon[data-phase='bet'] .mult.beat .wave { animation: wave .8s ease-out; }
+@keyframes beat { from { transform: scale(1.34); opacity: .35; } }
+@keyframes wave { from { opacity: .9; } to { transform: scale(1.5); opacity: 0; } }
+/* Lift-off: the ring opens and is gone, the word comes out of it. */
+[data-phase='ignite'] .mult { position: relative; margin-top: 34px; font-size: clamp(34px, 11.5vw, 60px); }
+[data-phase='ignite'] .mult span { display: inline-block; background-image: linear-gradient(#fff 15%, #ffc27a 55%, #ff6a33); animation: beat .45s cubic-bezier(.2, .9, .3, 1); }
+[data-phase='ignite'] .ring { inset: 50% auto auto 50%; width: 130px; height: 130px; margin: -65px 0 0 -65px; animation: open .45s ease-out both; }
+[data-phase='ignite'] .ring .marks, [data-phase='ignite'] .ring .comet { display: none; }
+@keyframes open { from { opacity: .8; } to { transform: scale(1.7); opacity: 0; } }
 .mult.pop span { display: inline-block; animation: pop .38s cubic-bezier(.2, 1.4, .4, 1); }
 @keyframes pop { 40% { transform: scale(1.16); } }
-.mine { margin-top: 4px; font-weight: 800; font-size: 16px; min-height: 22px; font-variant-numeric: tabular-nums; }
+.mine { margin-top: 4px; font-weight: 800; font-size: 16px; line-height: 1.25; white-space: pre-line; min-height: 22px; font-variant-numeric: tabular-nums; }
 [data-phase='done'] .note { color: var(--ink); }
 .mine.won { color: #6ff29a; }
 .mine.lost { color: #ffa294; }
 
-/* Over a room (a short stage) the words stand at the left, clear of the rocket's way up to the right. */
+/* Over a room (a short stage) the words stand by the table, clear of the rocket's way up at the right. */
 @media (max-height: 600px) {
-  .dial { inset: 46px auto auto 14px; text-align: left; }
-  .mult { font-size: 48px; }
-  .mine { font-size: 14px; margin-top: 0; }
+  .dial { inset: 44px 40px auto 134px; text-align: left; }
+  .cheer { font-size: 25px; top: 1px; justify-content: flex-start; }
+  .cheer span { transform-origin: left; }
+  .note { min-height: 30px; }
+  .cheer .word { transform-origin: left; }
+  .mult { font-size: min(48px, 12vw); }
+  /* The ring at the right of the words. */
+  [data-phase='bet'] .dial { display: grid; grid-template-columns: 1fr auto; column-gap: 6px; }
+  [data-phase='bet'] .note { align-self: end; }
+  [data-phase='bet'] .mult { --ring: min(24vw, 21vh, 112px); grid-area: 1 / 2 / 3; margin: 0; }
+  [data-phase='ignite'] .mult { margin-top: 0; font-size: min(44px, 11vw); }
+  [data-phase='ignite'] .ring { left: 34%; }
+  .mine { font-size: 13px; margin-top: 0; max-width: 150px; }
 }
 
 /* The round's first three, as they came down. */
-.top { position: absolute; z-index: 2; inset: auto 12px 10px; display: flex; justify-content: center; align-items: flex-end; gap: 8px; }
-.top li { flex: 1; max-width: 132px; min-width: 0; text-align: center; padding: 6px 6px 7px; border-radius: 12px; background: rgb(23 16 51 / .9); animation: land .5s cubic-bezier(.2, .8, .3, 1) backwards; }
-.top li:nth-child(1) { order: 2; padding-bottom: 16px; box-shadow: inset 0 0 0 2px var(--gold); }
-.top li:nth-child(2) { order: 1; animation-delay: .12s; }
-.top li:nth-child(3) { order: 3; animation-delay: .24s; }
-.top img { width: 38px; height: 38px; margin-top: -26px; display: inline-block; vertical-align: bottom; }
-.top b, .top span, .top em { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* The champion's moment: three steps of polished stone, the winners on them, light and confetti (oyun.js confetti) behind. */
+.top { --tall: 172px; --less: 124px; position: absolute; z-index: 2; inset: auto 6px 0; text-align: center; }
+.top::before { content: ''; position: absolute; z-index: -2; inset: -30px -6px 0; background: linear-gradient(transparent, rgb(5 9 32 / .86) 55%); animation: rise .4s ease-out backwards; }
+.light { position: absolute; z-index: -1; left: 50%; bottom: -40px; width: 460px; height: 460px; margin-left: -230px; background: url(img/isik.webp) center / contain no-repeat; animation: dawn .7s ease-out .5s backwards, turn 6s ease-in-out .5s infinite alternate; }
+.top h2 { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 0 0 4px; font-size: 19px; line-height: 24px; font-weight: 800; letter-spacing: .14em; animation: rise .5s ease-out .55s backwards; color: transparent; background: linear-gradient(#fffbe6 20%, #ffd479 52%, #d07c18 88%); -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 0 10px rgb(255 180 70 / .55)); }
+.top h2::before, .top h2::after { content: ''; width: 40px; height: 1px; background: linear-gradient(90deg, transparent, #ffd479); }
+.top h2::after { transform: scaleX(-1); }
+.top ol { display: flex; justify-content: center; align-items: flex-end; margin: 0; padding: 0; list-style: none; overflow: hidden; }
+.top li { --d: 0s; position: relative; flex: 0 1 122px; min-width: 0; }
+.top li:nth-child(1) { order: 2; flex-basis: 146px; }
+.top li:nth-child(2) { order: 1; }
+.top li:nth-child(3) { order: 3; }
+.top li:nth-last-child(2) { --d: .2s; }
+.top li:nth-last-child(3) { --d: .4s; }
+.top li img { position: relative; z-index: 1; display: block; height: var(--less); margin: 0 auto -9px; animation: arrive .45s cubic-bezier(.2, 1.3, .4, 1) calc(var(--d) + .2s) backwards; }
+/* His body stands in the middle, not the picture: the cup is on one side. */
+.top li:nth-child(1) img { height: var(--tall); left: calc(var(--tall) * -.028); }
+.top li:nth-child(3) img { height: calc(var(--less) * .95); }
+.top li div { position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: center; height: 72px; padding: 9px 8px 4px; background: url(img/basamak-3.webp) center / 100% 100%; animation: step .4s cubic-bezier(.2, .9, .3, 1) var(--d) backwards; }
+.top li:nth-child(2) div { height: 84px; background-image: url(img/basamak-2.webp); }
+.top li:nth-child(1) div { height: 104px; background-image: url(img/basamak-1.webp); }
+.top li div::after { content: ''; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 40%, rgb(255 255 255 / .35) 50%, transparent 60%) 130% 0 / 300% 100% no-repeat; animation: shine .9s ease-out calc(var(--d) + .6s) both; }
+.top span, .top b, .top em { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.top span { font-size: 12px; line-height: 15px; font-weight: 700; color: #dbe4ff; }
+.top li:nth-child(1) span { font-size: 14px; line-height: 17px; font-weight: 800; color: #ffe6ad; }
+.top .me span, .top li.me:nth-child(1) span { color: #67e8f9; }
+.top b { font-size: 18px; line-height: 1.15; font-weight: 900; }
+.top li:nth-child(1) b { font-size: 30px; line-height: 1.05; }
+.top em { font-style: normal; font-weight: 800; font-size: 12px; line-height: 16px; color: #ffe1a0; }
+.top em::before { content: ''; display: inline-block; width: 13px; height: 13px; margin-right: 4px; vertical-align: -2px; background: url(img/jeton.webp) center / contain no-repeat; }
+.top li:nth-child(1) em { font-size: 16px; line-height: 20px; }
+.top li:nth-child(1) em::before { width: 16px; height: 16px; }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+@keyframes step { from { transform: translateY(102%); } }
+@keyframes arrive { from { opacity: 0; transform: translateY(-26px) scale(.92); } }
+@keyframes dawn { from { opacity: 0; } }
+@keyframes turn { from { transform: rotate(-5deg); } to { transform: rotate(5deg); } }
+@keyframes shine { from { background-position: 130% 0; } to { background-position: -30% 0; } }
 .top span { font-size: 12px; color: var(--dim); }
 .top b { font-size: 17px; line-height: 1.2; font-weight: 900; }
 .top em { font-style: normal; font-weight: 700; font-size: 12px; color: #6ff29a; }
 @keyframes land { from { transform: translateY(-40px); opacity: 0; } }
 
-.crew { flex: none; display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 0 0 12px; background: var(--desk); }
-.count { flex: none; font-weight: 700; font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; }
-.crew ul { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; padding-right: 12px; scrollbar-width: none; }
+/* Who is on board: a table down the stage's left, the fuel over the multiplier they left at. */
+.crew { position: absolute; z-index: 1; top: 50px; left: 10px; width: 122px; max-height: calc(100% - 50px - 128px); display: flex; flex-direction: column; border-radius: 10px; background: rgb(9 18 50 / .72); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .1); overflow: hidden; font-size: 12px; font-variant-numeric: tabular-nums; }
+.crew p { flex: none; display: flex; justify-content: space-between; gap: 6px; padding: 0 8px; white-space: nowrap; line-height: 26px; font-weight: 800; background: rgb(255 255 255 / .09); }
+.crew ul { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; }
 .crew ul::-webkit-scrollbar { display: none; }
-.crew li { flex: none; padding: 4px 9px; border-radius: 7px; background: var(--desk-2); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.crew li b { font-weight: 800; margin-left: 5px; color: var(--gold); }
-.crew li.out b { color: #6ff29a; }
+.crew li { display: grid; grid-template-columns: 1fr auto; column-gap: 6px; padding: 3px 8px; line-height: 13px; font-weight: 600; white-space: nowrap; }
+.crew li:nth-child(even) { background: rgb(255 255 255 / .045); }
+.crew li span { grid-row: 1 / 3; align-self: center; overflow: hidden; text-overflow: ellipsis; }
+.crew b { font-weight: 800; text-align: right; }
+.crew p b { color: var(--gold); }
+.crew em { grid-column: 2; text-align: right; font-style: normal; font-weight: 800; font-size: 11px; color: var(--dim); }
 .crew li.burnt { opacity: .5; }
-.crew li.me { box-shadow: inset 0 0 0 1.5px var(--orbit); }
+.crew li.me { background: rgb(103 232 249 / .2); }
+@media (max-height: 600px) {
+  .crew { top: 44px; width: 114px; max-height: calc(100% - 44px - 6px); font-size: 11px; }
+  .crew p { line-height: 20px; }
+  .crew li { padding: 1px 8px; line-height: 12px; }
+  .crew em { font-size: 10.5px; }
+  /* No room for both: the round's first three take the table's place, the words move to the left. */
+  .podium .crew { display: none; }
+  .podium .dial { left: 14px; display: flex; align-items: baseline; gap: 8px; }
+  .podium .note { min-height: 0; }
+  .podium .mult { font-size: 26px; }
+  .podium .mine { display: none; }
+  .top { --tall: 112px; --less: 82px; }
+  .top h2 { margin-bottom: 0; font-size: 15px; line-height: 19px; }
+  .light { width: 360px; height: 360px; margin-left: -180px; bottom: -30px; }
+  .top li div { height: 62px; padding: 7px 6px 3px; }
+  .top li:nth-child(2) div { height: 70px; }
+  .top li:nth-child(1) div { height: 86px; }
+  .top li:nth-child(1) b { font-size: 25px; }
+  .top li:nth-child(1) em { font-size: 14px; line-height: 17px; }
+}
 
-/* The ramp's own rail between the sky and the desk: its lamps go out as the countdown runs. */
-.rail { flex: none; height: 9px; background: #7d1220; border-block: 1px solid #ff5a68; overflow: hidden; }
-.rail i { display: block; height: 100%; width: 100%; transform-origin: left; background: repeating-linear-gradient(90deg, var(--red) 0 9px, #ffd75a 9px 21px); clip-path: inset(0 100% 0 0); }
+/* The last blasts, newest first; "Daha fazla" (or a tap on them) opens them all. */
+.past { flex: none; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px 0 10px; background: linear-gradient(#0f1c4a, #0b1538); }
+.last { flex: 1; min-width: 0; display: flex; gap: 5px; overflow: hidden; -webkit-mask: linear-gradient(90deg, #000 88%, transparent); mask: linear-gradient(90deg, #000 88%, transparent); }
+.last i, .grid li { font-style: normal; flex: none; padding: 2px 8px; border-radius: 11px; background: rgb(120 156 255 / .14); font-weight: 700; font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; }
+.last .low, .grid .low { background: rgb(76 140 255 / .2); }
+.last .mid, .grid .mid { background: rgb(40 205 115 / .2); }
+.last .high, .grid .high { background: rgb(255 150 40 / .22); }
+.low { color: var(--low) !important; }
+.mid { color: var(--mid) !important; }
+.high { color: var(--high) !important; }
+.past button { flex: none; height: 24px; padding: 0 10px; border-radius: 12px; background: rgb(120 156 255 / .16); color: #dfe7ff; font-weight: 700; font-size: 12px; }
 
-.desk { flex: none; padding: 10px 12px max(12px, env(safe-area-inset-bottom)); background: linear-gradient(#21184a, #120c2b); box-shadow: inset 0 1px 0 rgb(255 255 255 / .1); }
-.cans { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
-.cans button { height: 62px; min-width: 0; border-radius: 12px; background: center 5px / 34px no-repeat, linear-gradient(#33276a, #1f1743); box-shadow: inset 0 1px 0 rgb(255 255 255 / .14), 0 2px 0 #0d0823; padding-top: 38px; line-height: 1; font-weight: 800; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--dim); }
+/* The time left: one thin light between the sky and the desk. */
+.rail { flex: none; height: 3px; background: #16245c; }
+.rail i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #ff8a2b, #ffd36b); clip-path: inset(0 100% 0 0); }
+.soon[data-phase='bet'] .rail i { background: #ff4a2b; }
+
+/* The desk is low, so that the rocket keeps the room. Its keys are pictures stretched between their round ends. */
+.desk { flex: none; display: grid; grid-template: 40px 44px / 52px 1fr; gap: 6px; padding: 7px 10px max(8px, env(safe-area-inset-bottom)); background: url(img/konsol.webp) center top / 100% 100%, var(--desk); }
+/* One rack for all the cans: each stands on its own light, its amount in metal numerals beside it (img/sayi-…). */
+.cans { grid-column: 1 / -1; display: flex; border-radius: 11px; background: linear-gradient(rgb(120 150 255 / .1), transparent 45%), var(--well); box-shadow: var(--rim), inset 0 -8px 12px rgb(3 7 26 / .55); }
+.cans button { --lit: .5; position: relative; flex: 1 1 auto; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 4px; padding: 0 3px; border-radius: 10px; background: radial-gradient(22px 9px at var(--foot, 17px) calc(100% - 5px), rgb(var(--beam) / var(--lit)), transparent); line-height: 1; font-weight: 600; font-size: 13px; color: #dfe7ff; }
+.cans button + button::after { content: ''; position: absolute; left: 0; top: 9px; bottom: 9px; width: 1px; background: linear-gradient(transparent, rgb(150 178 255 / .35), transparent); }
+.cans button::before { content: ''; flex: none; width: 24px; height: 33px; background: var(--can) center / contain no-repeat; transition: transform .2s cubic-bezier(.2, 1.5, .4, 1); }
+.num { display: block; height: 11.5px; width: auto; }
 /* A picture per can (two background layers: the picture, the plate). */
-.cans .can1 { background-image: url(img/yakit-1.webp), var(--plate); }
-.cans .can2 { background-image: url(img/yakit-2.webp), var(--plate); }
-.cans .can3 { background-image: url(img/yakit-3.webp), var(--plate); }
-.cans .can4 { background-image: url(img/yakit-4.webp), var(--plate); }
-.cans .can5 { background-image: url(img/yakit-5.webp), var(--plate); }
-.cans .can6 { background-image: url(img/yakit-6.webp), var(--plate); }
-.cans [aria-checked='true'] { --plate: linear-gradient(#7a5417, #3c2408); color: #ffe6a6; box-shadow: inset 0 0 0 2px var(--gold), 0 0 14px rgb(255 197 61 / .35); }
-.go { display: flex; gap: 8px; margin-top: 8px; }
-.auto { flex: 0 0 132px; border-radius: 12px; background: var(--plate); box-shadow: inset 0 1px 0 rgb(255 255 255 / .14), 0 2px 0 #0d0823; padding: 0 4px; display: flex; flex-direction: column; }
-.auto > button { flex: 1; font-size: 12px; font-weight: 700; color: var(--dim); display: flex; align-items: center; justify-content: center; gap: 6px; }
-.auto > button::after { content: ''; width: 24px; height: 14px; border-radius: 7px; background: radial-gradient(circle at 7px 50%, #fff 4.500px, transparent 5px) var(--edge); }
-.auto [aria-checked='true'] { color: var(--ink); }
-.auto [aria-checked='true']::after { background: radial-gradient(circle at 17px 50%, #fff 4.500px, transparent 5px) var(--green); }
-.step { flex: none; display: flex; align-items: center; justify-content: space-between; height: 30px; }
-.step button { width: 34px; height: 30px; font-size: 20px; font-weight: 700; line-height: 1; color: var(--gold); }
-.step output { font-weight: 800; font-variant-numeric: tabular-nums; }
-.auto.idle .step { opacity: .45; }
+.can1 { --beam: 190 205 230; --can: url(img/yakit-1.webp); }
+.can2 { --beam: 255 70 50; --can: url(img/yakit-2.webp); }
+.can3 { --beam: 255 140 40; --can: url(img/yakit-3.webp); }
+.can4 { --beam: 60 130 255; --can: url(img/yakit-4.webp); }
+.can5 { --beam: 165 90 255; --can: url(img/yakit-5.webp); }
+.can6 { --beam: 50 225 255; --can: url(img/yakit-6.webp); }
+.cans [aria-checked='true'] { --lit: .95; background: radial-gradient(26px 11px at var(--foot, 17px) calc(100% - 5px), rgb(var(--beam) / var(--lit)), transparent), linear-gradient(rgb(255 214 140 / .22), rgb(255 190 90 / .05)); box-shadow: inset 0 0 0 1.5px #f2c56c, 0 0 14px rgb(255 190 90 / .35); }
+.cans [aria-checked='true']::before { transform: scale(1.14); }
+.go { display: flex; gap: 6px; min-width: 0; }
+.mode[hidden] ~ .go { grid-column: 1 / -1; }
+.pair, .two .cans, .two .go { display: none; }
+
+/* Tek / Çift: a switch at the desk's left edge, the lit half says how many fuels fly. With two it stands beside both. */
+.mode::before { content: ''; position: absolute; inset: -5px -5px -8px -10px; }
+.mode:not([hidden]) { position: relative; grid-row: 2; display: flex; flex-direction: column; padding: 2px; border-radius: 10px; background: var(--well); box-shadow: var(--rim); font-size: 13px; font-weight: 700; color: var(--dim); }
+.mode span { flex: 1; display: grid; place-content: center; border-radius: 8px; }
+.mode[aria-checked='false'] span:first-child, .mode[aria-checked='true'] span:last-child { background: url(img/tus-altin.webp) center / 100% 100%; color: #3a2200; font-weight: 800; }
+.two .desk { grid-template-rows: 50px 50px; }
+.two .mode { grid-row: 1 / 3; font-size: 12px; }
+.two .pair { grid-area: 1 / 2 / 3 / 3; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; min-width: 0; }
+.half { min-width: 0; display: flex; flex-direction: column; justify-content: space-between; padding: 5px; border-radius: 12px; background: var(--well); box-shadow: var(--rim); }
+.half .pick { height: 28px; }
+.half .can { --lit: .4; flex: 1; min-width: 0; height: 28px; margin-left: 6px; padding-left: 31px; display: grid; place-content: center start; background: var(--can) left center / 28px no-repeat, radial-gradient(26px 15px at 14px 50%, rgb(var(--beam) / var(--lit)), transparent); font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.half .auto { flex: none; height: 28px; padding: 0; gap: 4px; background: none; box-shadow: none; }
+.half .on { flex-basis: 36px; height: 28px; font-size: 12px; }
+.half .auto .step { height: 28px; }
+.half .auto .step button { width: 28px; height: 27px; }
+.half .step output { font-size: 12.5px; }
+.half .main { flex: none; height: 34px; font-size: 15px; border-image-width: 0 17px; }
+.half .main small { font-size: 11px; }
+.half .main.escape { font-size: 17px; }
+.half .main:disabled { font-size: 12px; }
+
+/* Automatic escape: its key is lit green when on. The multiplier beside it always shows; touching it turns the key on too. */
+.auto { flex: 0 0 178px; min-width: 0; border-radius: 10px; background: var(--well); box-shadow: var(--rim); padding: 3px; display: flex; align-items: center; gap: 5px; }
+:where(.auto) > .on { flex: 0 0 58px; height: 38px; display: grid; place-content: center; text-align: center; font-size: 11.5px; line-height: 1.15; font-weight: 700; color: #cfdaf8; border-radius: 8px; background: #22377c; box-shadow: inset 0 0 0 1px rgb(140 170 255 / .28); }
+.auto > .on[aria-checked='true'] { color: #fff; background: url(img/tus-yesil.webp) center / 100% 100%; box-shadow: none; }
+.auto.idle output { color: #a9b8e6; }
+.auto .step { flex: 1; min-width: 0; height: 38px; }
+.auto .step button { width: 30px; height: 36px; font-size: 19px; }
+.auto .step output { flex: 1; min-width: 0; font-size: 14px; }
+.step { flex: none; display: flex; align-items: center; justify-content: space-between; height: 21px; }
+.step button::before { content: ''; position: absolute; inset: -4px -3px; }
+.step button { position: relative; width: 26px; height: 21px; background: url(img/tus.webp) center / 100% 100%; font-size: 16px; font-weight: 700; line-height: 1; color: #fff; }
+.half .pick button { width: 28px; height: 26px; }
+.step button:disabled { opacity: .35; }
+.step output { min-width: 50px; text-align: center; color: #ffd68a; font-weight: 800; font-size: 13px; font-variant-numeric: tabular-nums; }
 .auto.locked { opacity: .6; pointer-events: none; }
 
-.main { flex: 1; min-width: 0; height: 62px; border-radius: 31px; font-weight: 900; font-size: 20px; line-height: 1.1; color: #fff; text-shadow: 0 1px 2px rgb(0 0 0 / .45); background: linear-gradient(#ff5b5b, #c3152b 55%, #a00f22); border: 4px solid; border-color: #ffe08a #e9a52b #a86410 #e9a52b; box-shadow: inset 0 2px 0 rgb(255 255 255 / .35), inset 0 -8px 14px rgb(0 0 0 / .22), 0 3px 0 #0d0823; position: relative; overflow: hidden; }
-/* Glass over the plate. */
-.main:not(:disabled)::before { content: ''; position: absolute; inset: 3px 14px 54%; border-radius: 20px; background: linear-gradient(rgb(255 255 255 / .42), rgb(255 255 255 / .06)); }
-.main span, .main small { position: relative; display: block; font-variant-numeric: tabular-nums; }
-.main small { font-size: 13px; font-weight: 700; }
+.main { flex: 1; min-width: 0; height: 44px; border: 1px solid transparent; border-image: url(img/al.webp) 0 66 fill / 0 22px stretch; font-weight: 800; font-size: 17px; line-height: 1.08; color: #fff; text-shadow: 0 1px 2px rgb(60 0 10 / .55); }
+.main span, .main small { display: block; font-variant-numeric: tabular-nums; }
+.main small { font-size: 12px; font-weight: 700; }
 .main small:empty { display: none; }
-.main:active { transform: translateY(1px); filter: brightness(.92); }
-.main.escape { background: linear-gradient(#3ddc6b, #12a53c 50%, #0a7a2a); font-size: 24px; animation: call 1.1s ease-in-out infinite; }
-@keyframes call { 50% { box-shadow: inset 0 2px 0 rgb(255 255 255 / .35), 0 0 22px rgb(61 220 107 / .7); } }
-.main:disabled { background: var(--desk-2); border-color: var(--edge); color: var(--dim); text-shadow: none; box-shadow: none; font-size: 15px; font-weight: 700; cursor: default; }
+.main:active { transform: scale(.98); filter: brightness(.94); }
+.main.escape { border-image-source: url(img/kac.webp); text-shadow: 0 1px 2px rgb(0 40 20 / .6); font-size: 20px; animation: call 1.1s ease-in-out infinite; }
+@keyframes call { 0%, 100% { filter: drop-shadow(0 0 2px rgb(70 240 140 / .4)); } 50% { filter: drop-shadow(0 0 9px rgb(90 255 160 / .8)) brightness(1.07); } }
+.main:disabled { border-image-source: url(img/bekle.webp); color: #c3d0f5; text-shadow: none; font-size: 13.5px; font-weight: 700; cursor: default; }
+.main.won:disabled { color: #8dffbd; }
 
-.toast { position: absolute; z-index: 6; left: 12px; right: 12px; bottom: 186px; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; padding: 8px 14px; border-radius: 12px; background: #f6f2ff; color: #1b1238; font-weight: 700; }
+.toast { position: absolute; z-index: 6; left: 12px; right: 12px; bottom: 150px; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; padding: 8px 14px; border-radius: 12px; background: #f6f2ff; color: #1b1238; font-weight: 700; }
 .toast button { flex: none; padding: 7px 12px; border-radius: 9px; background: var(--gold); font-weight: 800; }
 
-.veil { position: absolute; z-index: 5; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; text-align: center; background: rgb(7 5 26 / .82); font-weight: 700; font-size: 16px; }
+.veil { position: absolute; z-index: 5; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; text-align: center; background: rgb(3 6 13 / .84); font-weight: 700; font-size: 16px; }
 .veil button, .how button { min-height: 44px; padding: 0 24px; border-radius: 22px; background: var(--gold); color: #3a2300; font-weight: 800; }
 
 .how { margin: auto; width: min(92vw, 420px); max-height: 92%; overflow: auto; border: 0; border-radius: 18px; padding: 20px; background: var(--desk); color: var(--ink); }
-.how::backdrop { background: rgb(7 5 26 / .75); }
+.how::backdrop { background: rgb(3 6 13 / .78); }
 .how h1 { font-size: 20px; font-weight: 900; }
 .how ol { list-style: decimal; padding-left: 22px; margin: 12px 0; }
 .how li { margin-bottom: 8px; line-height: 1.45; }
 .how li::marker { color: var(--gold); font-weight: 800; }
 .how p { color: var(--dim); line-height: 1.45; margin-bottom: 16px; }
 .how button { width: 100%; }
+.how .hint { margin: 4px 0 12px; font-size: 13px; }
+.how .grid { outline: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 6px; margin: 0 0 16px; padding: 0; max-height: 46vh; overflow: auto; }
+.how .grid li { background: rgb(255 255 255 / .06); margin: 0; padding: 8px 2px; text-align: center; line-height: 1.2; font-size: 13px; }
+.how .grid li:first-child { box-shadow: inset 0 0 0 1.5px var(--gold); }
+.how .grid .none { grid-column: 1 / -1; }
+
+/* A win on its way to the wallet (oyun.js pour). */
+.coin { position: absolute; z-index: 4; top: 0; left: 0; width: 26px; height: 26px; pointer-events: none; will-change: transform; }
 
 .shake { animation: shake .45s linear; }
 @keyframes shake { 20% { transform: translate(-5px, 3px); } 40% { transform: translate(5px, -3px); } 60% { transform: translate(-3px, -2px); } 80% { transform: translate(2px, 2px); } }
-@media (max-width: 340px) { .auto { flex-basis: 116px; } .main { font-size: 17px; } .cans { gap: 4px; } }
-@media (prefers-reduced-motion: reduce) { .shake, .top li, .main.escape, .mult.pop span { animation: none; } }
+@media (max-width: 340px) {
+  .desk { grid-template-columns: 42px 1fr; padding-inline: 6px; }
+  .auto { flex-basis: 148px; gap: 3px; }
+  :where(.auto) > .on { flex-basis: 48px; font-size: 10px; }
+  .auto .step button { width: 25px; }
+  .auto .step output { font-size: 11.5px; }
+  .main { font-size: 15px; }
+  .cans button { gap: 2px; padding: 0 2px; font-size: 11.5px; --foot: 13px; }
+  .cans button::before { width: 19px; }
+  .cans .num { height: 10px; }
+  .half .pick button { width: 24px; }
+  .half .auto { gap: 3px; }
+  .half .auto .step button { width: 22px; }
+  .half .on { flex-basis: 28px; font-size: 11px; }
+  .half .step output { font-size: 11px; }
+  .half .can { margin-left: 3px; padding-left: 27px; background-size: 25px, auto; font-size: 13px; }
+}
+@media (prefers-reduced-motion: reduce) { .shake, .top, .top *, .top::before, .top li div::after, .main.escape, .mult.pop span, .mult.beat span, .mult.beat .wave, [data-phase='ignite'] .mult span { animation: none !important; } [data-phase='ignite'] .ring, .ring .comet { display: none !important; } }
+/* The smallest phones: the champion stays clear of the words. */
+@media (max-height: 435px) { .top { --tall: 96px; --less: 72px; } }
+/* The table's lower rows clear away for the champion's light. */
+@media (min-height: 601px) { .podium .crew { -webkit-mask: linear-gradient(#000 60%, transparent 82%); mask: linear-gradient(#000 60%, transparent 82%); } }
+/* Over a room the table stands before the engine: its lower rows clear away while the rocket leaves the ramp. */
+@media (max-height: 600px) {
+  .crew { -webkit-mask: linear-gradient(#000 45%, transparent 60%) 0 0 / 100% 221% no-repeat; mask: linear-gradient(#000 45%, transparent 60%) 0 0 / 100% 221% no-repeat; transition: -webkit-mask-position .45s, mask-position .45s; }
+  .lift .crew { -webkit-mask-position: 0 44%; mask-position: 0 44%; }
+}
