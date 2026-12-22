@@ -228,7 +228,6 @@ ol, ul { list-style: none; }
 .half .can { --lit: .4; flex: 1; min-width: 0; height: 28px; margin-left: 6px; padding-left: 31px; display: grid; place-content: center start; background: var(--can) left center / 28px no-repeat, radial-gradient(26px 15px at 14px 50%, rgb(var(--beam) / var(--lit)), transparent); font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .half .auto { flex: none; height: 28px; padding: 0; gap: 4px; background: none; box-shadow: none; }
 .half .on { flex-basis: 36px; height: 28px; font-size: 12px; }
-.half .auto.idle .on { border-radius: 8px; background: rgb(74 106 214 / .22); font-size: 12px; }
 .half .auto .step { height: 28px; }
 .half .auto .step button { width: 28px; height: 27px; }
 .half .step output { font-size: 12.5px; }
@@ -237,13 +236,11 @@ ol, ul { list-style: none; }
 .half .main.escape { font-size: 17px; }
 .half .main:disabled { font-size: 12px; }
 
-/* Automatic escape. Off: the whole box is one big key that turns it on. On: a lit key turns it off, beside it the multiplier. */
-.auto { flex: 0 0 160px; min-width: 0; border-radius: 10px; background: var(--well); box-shadow: var(--rim); padding: 3px; display: flex; align-items: center; gap: 4px; }
-:where(.auto) > .on { flex: 0 0 40px; height: 38px; display: flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; font-size: 12.5px; font-weight: 700; color: #fff; background: url(img/tus-yesil.webp) center / 100% 100%; }
-.auto .on span, .auto.idle .on b, .auto.idle .step { display: none; }
-.auto.idle .on { flex: 1; background: none; color: #dfe7ff; }
-.auto.idle .on span { display: block; }
-.auto.idle .on::after { content: ''; flex: none; width: 32px; height: 18px; border-radius: 9px; background: radial-gradient(circle at 9px 50%, #eaf0ff 6.5px, transparent 7px) #30468f; box-shadow: inset 0 1px 2px rgb(0 0 0 / .5); }
+/* Automatic escape: its key is lit green when on. The multiplier beside it always shows; touching it turns the key on too. */
+.auto { flex: 0 0 178px; min-width: 0; border-radius: 10px; background: var(--well); box-shadow: var(--rim); padding: 3px; display: flex; align-items: center; gap: 5px; }
+:where(.auto) > .on { flex: 0 0 58px; height: 38px; display: grid; place-content: center; text-align: center; font-size: 11.5px; line-height: 1.15; font-weight: 700; color: #cfdaf8; border-radius: 8px; background: #22377c; box-shadow: inset 0 0 0 1px rgb(140 170 255 / .28); }
+.auto > .on[aria-checked='true'] { color: #fff; background: url(img/tus-yesil.webp) center / 100% 100%; box-shadow: none; }
+.auto.idle output { color: #a9b8e6; }
 .auto .step { flex: 1; min-width: 0; height: 38px; }
 .auto .step button { width: 30px; height: 36px; font-size: 19px; }
 .auto .step output { flex: 1; min-width: 0; font-size: 14px; }
@@ -262,7 +259,7 @@ ol, ul { list-style: none; }
 .main:active { transform: scale(.98); filter: brightness(.94); }
 .main.escape { border-image-source: url(img/kac.webp); text-shadow: 0 1px 2px rgb(0 40 20 / .6); font-size: 20px; animation: call 1.1s ease-in-out infinite; }
 @keyframes call { 0%, 100% { filter: drop-shadow(0 0 2px rgb(70 240 140 / .4)); } 50% { filter: drop-shadow(0 0 9px rgb(90 255 160 / .8)) brightness(1.07); } }
-.main:disabled { border-image-source: url(img/bekle.webp); color: #c3d0f5; text-shadow: none; font-size: 14px; font-weight: 700; cursor: default; }
+.main:disabled { border-image-source: url(img/bekle.webp); color: #c3d0f5; text-shadow: none; font-size: 13.5px; font-weight: 700; cursor: default; }
 .main.won:disabled { color: #8dffbd; }
 
 .toast { position: absolute; z-index: 6; left: 12px; right: 12px; bottom: 150px; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; padding: 8px 14px; border-radius: 12px; background: #f6f2ff; color: #1b1238; font-weight: 700; }
@@ -292,11 +289,10 @@ ol, ul { list-style: none; }
 @keyframes shake { 20% { transform: translate(-5px, 3px); } 40% { transform: translate(5px, -3px); } 60% { transform: translate(-3px, -2px); } 80% { transform: translate(2px, 2px); } }
 @media (max-width: 340px) {
   .desk { grid-template-columns: 42px 1fr; padding-inline: 6px; }
-  .auto { flex-basis: 132px; }
-  :where(.auto) > .on { flex-basis: 32px; font-size: 11.5px; gap: 6px; }
-  .auto.idle .on::after { width: 26px; height: 16px; background: radial-gradient(circle at 8px 50%, #eaf0ff 5.5px, transparent 6px) #30468f; }
-  .auto .step button { width: 26px; }
-  .auto .step output { font-size: 12.5px; }
+  .auto { flex-basis: 148px; gap: 3px; }
+  :where(.auto) > .on { flex-basis: 48px; font-size: 10px; }
+  .auto .step button { width: 25px; }
+  .auto .step output { font-size: 11.5px; }
   .main { font-size: 15px; }
   .cans { gap: 3px; }
   .cans button { gap: 1px; padding: 0 1px; font-size: 12px; }
@@ -305,7 +301,6 @@ ol, ul { list-style: none; }
   .half .auto { gap: 3px; }
   .half .auto .step button { width: 22px; }
   .half .on { flex-basis: 28px; font-size: 11px; }
-  .half .auto.idle .on { font-size: 10.5px; gap: 4px; }
   .half .step output { font-size: 11px; }
   .half .can { margin-left: 3px; padding-left: 27px; background-size: 25px, auto; font-size: 13px; }
 }
