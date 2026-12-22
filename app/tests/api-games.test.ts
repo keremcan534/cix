@@ -132,10 +132,16 @@ describe('Oda oyunları: oyunun üstüne efekt çizilmez', () => {
     for (const f of ['gift-flight', 'gift-show', 'video-fx', 'anim-player', 'anim-layer']) assert.ok(!/zIndex|elevation/.test(read(`components/fx/${f}.tsx`)), f);
     assert.ok(!/zIndex|elevation/.test(read('components/room/room-rocket.tsx')));
   });
+  test('Ludo masası da aynı katmandadır', () => {
+    assert.equal(z('components/tables/screen.tsx', 'panel'), game);
+    // The platform's announcements have a layer over it: with the table open they come under its board.
+    assert.match(read('components/room/live-room.tsx'), /<NewsBanner top=\{tableEnd \? noticeTop : insets\.top \+ 50\}/);
+  });
   test('Şanslı şeritleri ve tekrar tekerleği oyun açıkken alta iner', () => {
     const room = read('components/room/live-room.tsx');
-    assert.match(room, /<LuckyStrips [^>]*under=\{gamesOpen\}/);
-    assert.match(room, /<ComboWheel [^\n]*under=\{gamesOpen\}/);
+    assert.match(room, /const overGame = gamesOpen \|\| tableEnd > 0;/);
+    assert.match(room, /<LuckyStrips [^>]*under=\{overGame\}/);
+    assert.match(room, /<ComboWheel [^\n]*under=\{overGame\}/);
     for (const f of ['lucky-banner', 'gift-combo']) assert.match(read(`components/room/${f}.tsx`), /under && \{ zIndex: 0 \}/, f);
   });
 });

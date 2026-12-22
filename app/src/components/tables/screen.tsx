@@ -1,15 +1,18 @@
 // The open table over the room: the game, its menu and its words. Closing it only puts it away (the voices go on and the
-// seat stays taken); "Masadan kalk" gets up.
+// seat stays taken); "Masadan kalk" gets up. Okey, Pişti and Batak take the whole screen; Ludo ends where its board ends
+// (owners, 22 Dec 2026), so the room's chat, mic, sound, emoji and gifts stay in use under it.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ActivityIndicator, Animated, BackHandler, Easing, Image, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EdgeLight } from '@/components/fx/surface';
+import type { SeatReactions } from '@/components/room/parts';
 import { ART, GOLD, TONE } from '@/components/tables/art';
 import { BatakBoard } from '@/components/tables/batak';
-import { GlassButton, GoldButton, useSecondsLeft, useTableFx } from '@/components/tables/kit';
+import { GlassButton, GoldButton, TableReactions, useSecondsLeft, useTableFx } from '@/components/tables/kit';
+import { LudoBoard } from '@/components/tables/ludo';
 import { OkeyBoard } from '@/components/tables/okey';
 import { Opener, Rules } from '@/components/tables/opener';
 import { PistiBoard } from '@/components/tables/pisti';
@@ -18,14 +21,30 @@ import { Stage } from '@/components/tables/stage';
 import { Text } from '@/components/text';
 import { showAlert } from '@/lib/alert';
 import { errorHaptic, pressHaptic, successHaptic, tapHaptic } from '@/lib/haptics';
+import { useKeyboardTop } from '@/lib/keyboard-open';
 import { tableAct, useRoomTable, useTableOpen } from '@/lib/live/tables';
+import { showMs } from '@/lib/tables/ludo';
 import { MotionCover } from '@/lib/motion-scope';
-import { playTable, setTableSound, useTableSound } from '@/lib/table-sound';
+import { playTable, setTableSound, useLudoMusic, useTableSound } from '@/lib/table-sound';
 import { GAME_NAME, isMyTurn, matchText, mayHost, oneAtATime, resultKey, type GameTable } from '@/lib/tables/view';
 import type * as api from '@/lib/api';
 import { fonts, SCRIM } from '@/theme';
 
-type Props = { roomId: string; me: string | null; staff: boolean; visible: boolean; onClose: () => void };
+type Props = {
+  roomId: string;
+  me: string | null;
+  staff: boolean;
+  visible: boolean;
+  /** The room's music plays, or "Oda sesi" is off: no game music over it. */
+  hush?: boolean;
+  /** The room's own message field is being written in. */
+  typing?: boolean;
+  /** The emoji playing over people in the room: over their photo at the table too. */
+  reactions?: SeatReactions;
+  /** How far down the screen a table lying in the room reaches; 0: none does. */
+  onEnd?: (y: number) => void;
+  onClose: () => void;
+};
 /**
  * The room draws this on each of its own changes (a gift, a voice, a chat line) and hands a new `onClose` each time:
  * the table is drawn again only when what it shows changed.
@@ -37,23 +56,87 @@ export const TableScreen = memo(
       close.current = p.onClose;
     });
     const onClose = useCallback(() => close.current(), []);
+    const { brief } = useRoomTable(p.roomId);
+    // Ludo stays Ludo while its table is being closed: it is put away then, no window takes its place.
+    const [ludo, setLudo] = useState(false);
+    const inRoom = p.visible && (brief ? brief.game === 'ludo' : ludo);
+    if (inRoom !== ludo) setLudo(inRoom);
+    const gone = inRoom && !brief;
+    useEffect(() => {
+      if (gone) onClose();
+    }, [gone, onClose]);
+    const body = (panel: boolean) => (
+      <MotionCover>
+        <TableReactions.Provider value={p.reactions ?? null}>
+          <Body roomId={p.roomId} me={p.me} staff={p.staff} hush={p.hush} panel={panel} onClose={onClose} />
+        </TableReactions.Provider>
+      </MotionCover>
+    );
     return (
-      <Modal visible={p.visible} animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
-        {p.visible && (
-          <MotionCover>
-            <Body roomId={p.roomId} me={p.me} staff={p.staff} visible onClose={onClose} />
-          </MotionCover>
-        )}
-      </Modal>
+      <>
+        <Modal visible={p.visible && !inRoom} animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
+          {p.visible && !inRoom && body(false)}
+        </Modal>
+        <Panel on={inRoom && !gone} typing={!!p.typing} onEnd={p.onEnd} onClose={onClose}>
+          {!!brief && body(true)}
+        </Panel>
+      </>
     );
   },
-  (a, b) => a.roomId === b.roomId && a.me === b.me && a.staff === b.staff && a.visible === b.visible,
+  (a, b) => a.roomId === b.roomId && a.me === b.me && a.staff === b.staff && a.visible === b.visible && a.hush === b.hush && a.typing === b.typing && a.reactions === b.reactions && a.onEnd === b.onEnd,
 );
 
-function Body({ roomId, me, staff, onClose }: Props) {
+const OUT = Easing.bezier(0.23, 1, 0.32, 1);
+/** What the room keeps over the keyboard while something is written: its field and the chat's last lines. */
+const WRITING = 122;
+/** A table in the room's upper part, as tall as what it holds. While someone writes it gives way up to the chat's last lines. */
+function Panel({ on, typing, onEnd, onClose, children }: { on: boolean; typing: boolean; onEnd?: (y: number) => void; onClose: () => void; children: ReactNode }) {
+  const { still } = useTableFx();
+  const [v] = useState(() => ({ in: new Animated.Value(0), up: new Animated.Value(0) }));
+  const [there, setThere] = useState(on);
+  const [height, setHeight] = useState(0);
+  if (on && !there) setThere(true);
+  useEffect(() => {
+    const a = Animated.timing(v.in, { toValue: on ? 1 : 0, duration: still ? 0 : on ? 240 : 150, easing: OUT, useNativeDriver: true });
+    a.start(({ finished }) => finished && !on && setThere(false));
+    return () => a.stop();
+  }, [on, still, v]);
+  const keys = useKeyboardTop();
+  const up = typing && keys ? Math.max(0, height - (keys - WRITING)) : 0;
+  useEffect(() => {
+    const a = Animated.timing(v.up, { toValue: -up, duration: still ? 0 : 180, easing: OUT, useNativeDriver: true });
+    a.start();
+    return () => a.stop();
+  }, [up, still, v]);
+  const end = on ? height - up : 0;
+  useEffect(() => onEnd?.(end), [end, onEnd]);
+  useEffect(() => () => onEnd?.(0), [onEnd]);
+  // The phone's back button puts the table away, not the room.
+  useEffect(() => {
+    if (!on) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => (onClose(), true));
+    return () => sub.remove();
+  }, [on, onClose]);
+  if (!there) return null;
+  return (
+    <Animated.View
+      pointerEvents={on ? 'auto' : 'none'}
+      onLayout={(e) => setHeight(Math.round(e.nativeEvent.layout.height))}
+      style={[s.panel, { opacity: v.in, transform: [{ translateY: Animated.add(v.up, v.in.interpolate({ inputRange: [0, 1], outputRange: [-24, 0] })) }] }]}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
+/** `panel`: in the room's upper part, only as tall as the board needs. */
+function Body({ roomId, me, staff, hush, panel, onClose }: Pick<Props, 'roomId' | 'me' | 'staff' | 'hush' | 'onClose'> & { panel: boolean }) {
   const inset = useSafeAreaInsets();
-  const { width: full } = useWindowDimensions();
+  const { width: full, height: tall } = useWindowDimensions();
   const width = Math.min(full, 560);
+  // A short phone: the board gets smaller before the chat under it has no line left.
+  const board = Math.max(240, Math.min(width - 16, tall - inset.top - inset.bottom - ABOVE - CHAT));
+  const top = inset.top + 6 + BAR;
   const { table: t, brief } = useRoomTable(roomId);
   const { error, reload, read } = useTableOpen(roomId, true);
   const [menu, setMenu] = useState<'menu' | 'rules' | null>(null);
@@ -85,8 +168,8 @@ function Body({ roomId, me, staff, onClose }: Props) {
   const sit = useCallback((seat: number) => (pressHaptic(), void act('join', { seat })), [act]);
   const onSit = t && t.mySeat < 0 && t.status !== 'over' ? sit : null;
   const host = !!t && mayHost(t, me, staff);
-  const ticking = useTableSounds(t);
 
+  const start = () => (pressHaptic(), void act('start'));
   const up = () => {
     setMenu(null);
     void act('leave').then((ok) => ok && onClose());
@@ -104,17 +187,20 @@ function Body({ roomId, me, staff, onClose }: Props) {
   const [ended, setEnded] = useState<string | null>(null);
   const end = resultKey(ended, t);
   if (end !== ended) setEnded(end);
-  const showResult = useLater(end, t?.game === 'batak' ? 1500 : t?.game === 'pisti' ? 1700 : 700);
-  const turn = !!t && isMyTurn(t);
+  const ludo = t?.game === 'ludo' ? t.pub : null;
+  useLudoMusic(!!ludo && !hush);
+  const showResult = useLater(end, ludo ? showMs(ludo.last) + 900 : t?.game === 'batak' ? 1500 : t?.game === 'pisti' ? 1700 : 700);
+  const turn = useMyTurn(t);
+  const ticking = useTableSounds(t, turn);
 
   return (
-    <View style={s.root}>
+    <View style={panel ? s.inRoom : s.root}>
       <View style={StyleSheet.absoluteFill}>
         <Image source={ART.lounge} resizeMode="cover" fadeDuration={0} style={{ width: '100%', height: '100%' }} />
       </View>
       <LinearGradient colors={['rgba(12,3,8,0.88)', 'rgba(12,3,8,0)']} style={s.shade} />
       {t && <LinearGradient colors={[`${TONE[t.game].light}2E`, 'rgba(0,0,0,0)']} style={s.light} />}
-      <View style={[s.page, { paddingTop: inset.top + 6, paddingBottom: Math.max(inset.bottom, 10) }]}>
+      <View style={[s.page, { paddingTop: inset.top + 6, paddingBottom: Math.max(inset.bottom, 10) }, panel && s.pageInRoom]}>
         <View style={s.bar}>
           <Round icon="chevron-down" label="Masayı küçült" onPress={onClose} />
           <View style={{ flex: 1, alignItems: 'center' }}>
@@ -132,7 +218,7 @@ function Body({ roomId, me, staff, onClose }: Props) {
 
         {!t ? (
           !read || brief ? (
-            <View style={s.mid}>{error ? <GlassButton icon="refresh" label="Tekrar dene" onPress={() => void reload()} /> : <ActivityIndicator color={GOLD.base} />}</View>
+            <View style={[s.mid, panel && { flex: undefined, height: board + 48 }]}>{error ? <GlassButton icon="refresh" label="Tekrar dene" onPress={() => void reload()} /> : <ActivityIndicator color={GOLD.base} />}</View>
           ) : error ? (
             <View style={s.mid}>
               <Text style={s.none}>{error}</Text>
@@ -147,9 +233,18 @@ function Body({ roomId, me, staff, onClose }: Props) {
             </View>
           )
         ) : (
-          <View style={[s.game, { width }]}>
-            {t.status === 'waiting' || !t.pub ? (
-              <Waiting t={t} host={host} busy={busy} onSit={onSit} onStart={() => (pressHaptic(), void act('start'))} />
+          <View style={[s.game, { width }, panel && s.gameInRoom]}>
+            {t.game === 'ludo' ? (
+              <LudoBoard
+                t={t}
+                onSit={onSit}
+                onMove={move}
+                width={board}
+                say={t.status === 'waiting' ? waitText(t, host) : t.mySeat < 0 && t.status === 'playing' ? 'İzliyorsun. Bir botun yerine oturmak için ona dokun.' : undefined}
+                middle={t.status === 'waiting' ? <Begin small t={t} host={host} busy={busy} onSit={onSit} onStart={start} /> : null}
+              />
+            ) : t.status === 'waiting' || !t.pub ? (
+              <Waiting t={t} host={host} busy={busy} onSit={onSit} onStart={start} />
             ) : t.game === 'okey' ? (
               <OkeyBoard t={t} onSit={onSit} onMove={move} width={width - 16} />
             ) : t.game === 'pisti' ? (
@@ -157,36 +252,49 @@ function Body({ roomId, me, staff, onClose }: Props) {
             ) : (
               <BatakBoard t={t} onSit={onSit} onMove={move} width={width - 16} />
             )}
-            {t.mySeat < 0 && t.status === 'playing' && <Text style={s.watch}>İzliyorsun. Bir botun yerine oturmak için ona dokun.</Text>}
+            {t.mySeat < 0 && t.status === 'playing' && t.game !== 'ludo' && <Text style={s.watch}>İzliyorsun. Bir botun yerine oturmak için ona dokun.</Text>}
           </View>
         )}
         {say && (
-          <View style={[s.say, { bottom: Math.max(inset.bottom, 10) + 150 }]} pointerEvents="none" accessibilityLiveRegion="polite">
+          <View style={[s.say, { bottom: panel ? 24 : Math.max(inset.bottom, 10) + 150 }]} pointerEvents="none" accessibilityLiveRegion="polite">
             <Text style={s.sayText}>{say}</Text>
           </View>
         )}
       </View>
 
       <Ticks endsAt={ticking} />
-      {t && over && showResult && <Result t={t} top={inset.top + 6 + BAR} busy={busy} onAgain={() => (pressHaptic(), void act('again'))} onLeave={() => (t.mySeat >= 0 ? up() : onClose())} />}
+      {t && over && showResult && <Result t={t} top={top} room={panel ? board + ABOVE - 6 - BAR : undefined} busy={busy} onAgain={() => (pressHaptic(), void act('again'))} onLeave={() => (t.mySeat >= 0 ? up() : onClose())} />}
 
       {t && menu && (
         <View style={StyleSheet.absoluteFill}>
           <Pressable style={s.scrim} onPress={() => setMenu(null)} accessibilityLabel="Kapat" />
-          <View style={[s.sheet, { paddingBottom: Math.max(inset.bottom, 12) + 8 }]}>
+          <View style={[s.sheet, { paddingBottom: panel ? 14 : Math.max(inset.bottom, 12) + 8 }]}>
             <LinearGradient colors={['#42142B', '#1C0A13']} style={[StyleSheet.absoluteFill, { borderTopLeftRadius: 26, borderTopRightRadius: 26 }]} />
             <EdgeLight strength={0.4} />
             {menu === 'rules' ? (
-              <ScrollView style={{ maxHeight: 460 }}>
+              <ScrollView style={{ maxHeight: panel ? board : 460 }}>
                 <Rules game={t.game} />
               </ScrollView>
             ) : (
-              <Menu seated={t.mySeat >= 0} host={host} onRules={() => setMenu('rules')} onUp={up} onShut={shut} />
+              <Menu sounds={t.game !== 'ludo'} seated={t.mySeat >= 0} host={host} onRules={() => setMenu('rules')} onUp={up} onShut={shut} />
             )}
           </View>
         </View>
       )}
     </View>
+  );
+}
+
+/** What the people round a table that hasn't started are told. */
+const waitText = (t: GameTable, host: boolean) =>
+  host ? (t.seats.some((x) => !x) ? 'Boş koltuklara bot oturur.' : 'Herkes hazır.') : t.mySeat >= 0 ? 'Masayı açan kişi oyunu başlatacak.' : 'Ücretsiz; oturmak için bir koltuğa dokun.';
+/** Sitting down and starting, for whoever may. */
+function Begin({ t, host, busy, small, onSit, onStart }: { t: GameTable; host: boolean; busy: boolean; small?: boolean; onSit: ((seat: number) => void) | null; onStart: () => void }) {
+  return (
+    <>
+      {t.mySeat < 0 && t.seats.some((x) => !x) && <GoldButton small={small} icon="person-add" label="Masaya otur" disabled={busy} onPress={() => onSit?.(t.seats.findIndex((x) => !x))} />}
+      {host && <GoldButton small={small} icon="play" label="Oyunu başlat" disabled={busy || t.seats.every((x) => !x)} onPress={onStart} />}
+    </>
   );
 }
 
@@ -204,19 +312,19 @@ function Waiting({ t, host, busy, onSit, onStart }: { t: GameTable; host: boolea
         </View>
       </Stage>
       <View style={s.waitDock}>
-        {t.mySeat < 0 && free > 0 && <GoldButton icon="person-add" label="Masaya otur" disabled={busy} onPress={() => onSit?.(t.seats.findIndex((x) => !x))} />}
-        {host && <GoldButton icon="play" label="Oyunu başlat" disabled={busy || t.seats.every((x) => !x)} onPress={onStart} />}
-        <Text style={s.waitText}>{host ? (free ? 'Boş koltuklara bot oturur.' : 'Herkes hazır.') : t.mySeat >= 0 ? 'Masayı açan kişi oyunu başlatacak.' : 'Ücretsiz; oturmak için bir koltuğa dokun.'}</Text>
+        <Begin t={t} host={host} busy={busy} onSit={onSit} onStart={onStart} />
+        <Text style={s.waitText}>{waitText(t, host)}</Text>
       </View>
     </View>
   );
 }
 
-function Menu({ seated, host, onRules, onUp, onShut }: { seated: boolean; host: boolean; onRules: () => void; onUp: () => void; onShut: () => void }) {
+/** `sounds`: Ludo has them at the board's own corner instead. */
+function Menu({ sounds, seated, host, onRules, onUp, onShut }: { sounds: boolean; seated: boolean; host: boolean; onRules: () => void; onUp: () => void; onShut: () => void }) {
   const sound = useTableSound();
   const rows: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void; red?: boolean }[] = [
     { icon: 'book-outline', label: 'Nasıl oynanır', onPress: onRules },
-    { icon: sound ? 'volume-high-outline' : 'volume-mute-outline', label: sound ? 'Masa sesi açık' : 'Masa sesi kapalı', onPress: () => (tapHaptic(), setTableSound(!sound)) },
+    ...(sounds ? [{ icon: sound ? ('volume-high-outline' as const) : ('volume-mute-outline' as const), label: sound ? 'Masa sesi açık' : 'Masa sesi kapalı', onPress: () => (tapHaptic(), setTableSound(!sound)) }] : []),
     ...(seated ? [{ icon: 'exit-outline' as const, label: 'Masadan kalk', onPress: onUp }] : []),
     ...(host ? [{ icon: 'close-circle-outline' as const, label: 'Masayı kapat', onPress: onShut, red: true }] : []),
   ];
@@ -253,10 +361,18 @@ function useLater(key: string | null, ms: number) {
   return key !== null && done === key;
 }
 
+/** My turn, once the move that brought it has been shown (in Ludo that can take a few seconds). */
+function useMyTurn(t: GameTable | null) {
+  const mine = !!t && isMyTurn(t);
+  const e = t?.game === 'ludo' ? t.pub?.last : null;
+  const shown = useLater(mine && e ? `${t?.hand}-${e.n}` : null, e ? showMs(e) : 0);
+  return mine && (!e || shown);
+}
+
 /** A card or tile laid, my turn, its last seconds, a hand won. Nothing for what was already there when the table opened. */
-function useTableSounds(t: GameTable | null) {
-  const turn = !!t && isMyTurn(t);
-  const laid = !t?.pub ? '' : t.game === 'batak' ? `${t.hand}-${t.pub.last?.no ?? 0}-${t.pub.trick.length}` : t.game === 'pisti' ? `${t.hand}-${t.pub.last?.card ?? ''}` : `${t.hand}-${t.pub.pile}-${t.pub.last?.discard ?? ''}`;
+function useTableSounds(t: GameTable | null, turn: boolean) {
+  // Ludo's board makes its own sounds, in step with what it shows.
+  const laid = !t?.pub || t.game === 'ludo' ? '' : t.game === 'batak' ? `${t.hand}-${t.pub.last?.no ?? 0}-${t.pub.trick.length}` : t.game === 'pisti' ? `${t.hand}-${t.pub.last?.card ?? ''}` : `${t.hand}-${t.pub.pile}-${t.pub.last?.discard ?? ''}`;
   const won = !!t && t.status === 'over' && t.mySeat >= 0 && t.winners.includes(t.mySeat);
   const before = useRef<{ laid: string; turn: boolean; won: boolean } | null>(null);
   const tile = t?.game === 'okey';
@@ -293,8 +409,17 @@ function Ticks({ endsAt }: { endsAt: number | null }) {
 
 /** The top bar's height: the result stays under it, so the table can still be put away, read or closed. */
 const BAR = 58;
+/** Round the board of a table in the room, under the status bar: the bar, the line over the board, the rim under it. */
+const ABOVE = 6 + BAR + 40 + 12;
+/** Under it, at the least: the chat's last lines and the room's controls. */
+const CHAT = 140;
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#0A0407' },
+  // As the room's games (room-games `layer`): over every effect of the room, under a question to answer.
+  panel: { zIndex: 25, position: 'absolute', left: 0, right: 0, top: 0, borderBottomLeftRadius: 24, borderBottomRightRadius: 24, boxShadow: '0 10px 28px rgba(0,0,0,0.6)' },
+  inRoom: { backgroundColor: '#0A0407', overflow: 'hidden', borderBottomLeftRadius: 24, borderBottomRightRadius: 24, borderBottomWidth: 1.5, borderColor: 'rgba(242,199,110,0.55)' },
+  pageInRoom: { flex: undefined, paddingBottom: 12 },
+  gameInRoom: { flex: undefined, paddingTop: 0, alignItems: 'center' },
   shade: { position: 'absolute', left: 0, right: 0, top: 0, height: 170 },
   light: { position: 'absolute', left: 0, right: 0, top: 0, height: 320 },
   page: { flex: 1, alignItems: 'center' },

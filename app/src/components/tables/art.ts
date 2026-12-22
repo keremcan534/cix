@@ -26,11 +26,38 @@ export const FELT: Record<GameId, ImageSourcePropType> = {
   okey: require('../../../assets/images/tables/kece-okey.webp'),
   pisti: require('../../../assets/images/tables/kece-pisti.webp'),
   batak: require('../../../assets/images/tables/kece-batak.webp'),
+  ludo: require('../../../assets/images/tables/kece-ludo.webp'),
 };
 export const COVER: Record<GameId, ImageSourcePropType> = {
   okey: require('../../../assets/images/tables/kart-okey.webp'),
   pisti: require('../../../assets/images/tables/kart-pisti.webp'),
   batak: require('../../../assets/images/tables/kart-batak.webp'),
+  ludo: require('../../../assets/images/tables/kart-ludo.webp'),
+};
+/** Ludo's board (colour 0's base top-left) and its pieces by colour: a disc with our mark, and the rocket it turns into. */
+export const LUDO = {
+  board: require('../../../assets/images/tables/ludo-tahta.webp') as ImageSourcePropType,
+  star: require('../../../assets/images/tables/ludo-yildiz.webp') as ImageSourcePropType,
+  pad: require('../../../assets/images/tables/ludo-roket-kare.webp') as ImageSourcePropType,
+  flame: require('../../../assets/images/tables/ludo-alev.webp') as ImageSourcePropType,
+  smoke: require('../../../assets/images/tables/ludo-duman.webp'),
+  light: require('../../../assets/images/tables/ludo-isik.webp'),
+  /** 1–6 at rest, side by side. */
+  die: require('../../../assets/images/tables/ludo-zar-yuz.webp'),
+  /** Sixteen pictures a row: coming down on 1–6, then one endless tumble. */
+  roll: require('../../../assets/images/tables/ludo-zar-yuvarlan.webp'),
+  disc: [
+    require('../../../assets/images/tables/ludo-pul-mavi.webp'),
+    require('../../../assets/images/tables/ludo-pul-kirmizi.webp'),
+    require('../../../assets/images/tables/ludo-pul-sari.webp'),
+    require('../../../assets/images/tables/ludo-pul-yesil.webp'),
+  ] as ImageSourcePropType[],
+  rocket: [
+    require('../../../assets/images/tables/ludo-roket-mavi.webp'),
+    require('../../../assets/images/tables/ludo-roket-kirmizi.webp'),
+    require('../../../assets/images/tables/ludo-roket-sari.webp'),
+    require('../../../assets/images/tables/ludo-roket-yesil.webp'),
+  ] as ImageSourcePropType[],
 };
 /** The wooden rim in nine pieces (row by row): the corners keep their shape, the sides stretch with the table. */
 export const RIM_PIECES: readonly ImageSourcePropType[] = [
@@ -74,6 +101,7 @@ export const TONE: Record<GameId, Tone> = {
   okey: { felt: ['#8A1848', '#560C2E', '#2B0517'], light: '#FF6FA8', emblem: 0 },
   pisti: { felt: ['#12805C', '#0A5039', '#04291C'], light: '#4FE3AE', emblem: 2 },
   batak: { felt: ['#27509B', '#15305F', '#091A38'], light: '#6FA8FF', emblem: 3 },
+  ludo: { felt: ['#0E5F58', '#083B38', '#03201F'], light: '#FFC96B', emblem: 1 },
 };
 export const GOLD = { light: '#FFE9B0', base: '#F2C76E', mid: '#D9A441', deep: '#8A5A16', ink: '#2E1A04' } as const;
 export const RIM = ['#FFF0C4', '#E2B04E', '#7A4F12', '#E8BE62'] as const;

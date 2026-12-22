@@ -255,6 +255,9 @@ export function bot(t, seat) {
   return { draw: drop !== side && gain >= 6 ? 'side' : 'pile' };
 }
 
+/** Drawing and discarding are one turn, with one clock. */
+export const sameClock = () => true;
+
 export function view(t, seat) {
   const g = t.g;
   const okey = okeyOf(g.indicator);

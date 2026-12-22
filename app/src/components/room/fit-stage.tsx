@@ -66,6 +66,7 @@ export function FitStage({
   overlay,
   typing = false,
   onLine,
+  under = 0,
   onTouchStart,
   onSwipe,
 }: {
@@ -104,6 +105,11 @@ export function FitStage({
   typing?: boolean;
   /** The Balkon line: the stage and the Balkon bar's height, from this part's top. */
   onLine?: (px: number) => void;
+  /**
+   * A game table lies over the room down to here, from this part's top (components/tables/screen): the chat and the
+   * emoji panel start under it. The stage keeps its sizes behind it.
+   */
+  under?: number;
   onTouchStart?: () => void;
   /**
    * A clear up or down swipe on the stage (1: up, -1: down): another room (owners, 21 Nov 2026). Only while the stage
@@ -158,7 +164,9 @@ export function FitStage({
   const scrolls = height !== null && holds > height;
   // Typing on a short phone: the keyboard leaves the chat no line under the Balkon bar. The mics don't move, so the
   // chat's last lines lie over their lower part, and nothing of the stage shows through the field's buttons.
-  const squeezed = typing && own > 0 && own - line < 60;
+  // Under an open game table they lie over nothing but start at its lower edge.
+  const from = Math.max(line, under);
+  const squeezed = typing && own > 0 && own - from < 60;
   // The swipe: read through a ref, so the responder made once always calls the latest handler.
   const [swipe] = useState(() => new StageSwipe());
   useEffect(() => swipe.set(onSwipe, !scrolls));
@@ -182,8 +190,8 @@ export function FitStage({
       </ScrollView>
       <View onLayout={measure(setBar)}>{balcony}</View>
       {/* Always this wrapper, so the chat keeps its lists and reading position when it moves over the mics. */}
-      <View style={squeezed ? chatOverMics : chatInFlow}>{chatNode}</View>
-      {overlay ? <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, top: line }}>{overlay}</View> : null}
+      <View style={squeezed ? chatOverMics : [chatInFlow, from > line && line > 0 && { marginTop: from - line }]}>{chatNode}</View>
+      {overlay ? <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, top: from }}>{overlay}</View> : null}
     </View>
   );
 }

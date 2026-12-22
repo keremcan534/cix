@@ -121,6 +121,9 @@ export async function tableAct(roomId: string, action: api.TableAction, extra: a
   }
 }
 
+/** Whether I sit at the room's table now (read when asked: nothing is drawn again for it). */
+export const atTableOf = (roomId: string) => (get(roomId).table?.mySeat ?? -1) >= 0;
+
 /** Leaving the room: gets up from its table too (a bot plays the hand out). */
 export function leaveTableOf(roomId: string) {
   const t = get(roomId).table;
