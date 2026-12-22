@@ -67,9 +67,13 @@ Plus Jakarta Sans, `@expo-google-fonts/plus-jakarta-sans` paketiyle gelir. Lisan
 Ludo (22 Aralık 2026): `dice`, `capture`, `launch` Kenney ses paketlerinden (CC0). `ludo-muzik.m4a` sahipler için Gemini ile üretildi
 (sözsüz, 64 saniyelik kesintisiz döngü).
 
+Fiske (22 Aralık 2026): `fiske-vur`, `fiske-tik`, `fiske-kenar`, `fiske-delik` kodla sıfırdan sentezlendi (hazır ses ya da örnek yok).
+`fiske-muzik.m4a` sahipler için Gemini ile üretildi (sözsüz, 63 saniyelik kesintisiz döngü).
+
 `app/assets/sounds/kasa.wav` (16 Aralık 2026, jeton yükleme bildirimi): kasa sesi, `app/scripts/make-coin-sound.mjs` ile sıfırdan sentezlendi (gürültü tıkı, iki çan vuruşu, bozuk para tıngırtısı; hazır ses ya da örnek yok). Android'de "Jeton yükleme" bildirim kanalının sesi. Durum: doğrulandı.
 
 `app/assets/images/tables/` kart simgeleri: bizim, `app/scripts/make-table-art.py` çizer. Aynı klasördeki `.webp` resimler,
 `katki-cerceve-*.webp` ve `katki-kursu.webp`: sahipler için Codex ile üretildi (3 Aralık 2026). Ludo'nun tahtası, pulları, roketleri, kareleri ve kapağı (`ludo-*.webp`,
 `kart-ludo.webp`, `kece-ludo.webp`) da Codex ile üretildi (22 Aralık 2026; pulların üstündeki simge kendi logomuz); zarın yüzleri ve
-yuvarlanışı ile duman ve ışık (`ludo-zar-*.webp`, `ludo-duman.webp`, `ludo-isik.webp`) kendi kodumuzla çizildi.
+yuvarlanışı ile duman ve ışık (`ludo-zar-*.webp`, `ludo-duman.webp`, `ludo-isik.webp`) kendi kodumuzla çizildi. Fiske'nin tahtası, pulları, diski, oku ve kapağı
+(`fiske-*.webp`, `kart-fiske.webp`) Codex ile üretildi (22 Aralık 2026; pulların üstündeki simge kendi logomuz), köşe delikleri kendi kodumuzla çizildi.

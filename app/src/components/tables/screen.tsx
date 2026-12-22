@@ -1,5 +1,5 @@
 // The open table over the room: the game, its menu and its words. Closing it only puts it away (the voices go on and the
-// seat stays taken); "Masadan kalk" gets up. Okey, Pişti and Batak take the whole screen; Ludo ends where its board ends
+// seat stays taken); "Masadan kalk" gets up. Okey, Pişti and Batak take the whole screen; Ludo and Fiske end where their boards end
 // (owners, 22 Dec 2026), so the room's chat, mic, sound, emoji and gifts stay in use under it.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -11,6 +11,7 @@ import { EdgeLight } from '@/components/fx/surface';
 import type { SeatReactions } from '@/components/room/parts';
 import { ART, GOLD, TONE } from '@/components/tables/art';
 import { BatakBoard } from '@/components/tables/batak';
+import { FiskeBoard, ROW } from '@/components/tables/fiske';
 import { GlassButton, GoldButton, TableReactions, useSecondsLeft, useTableFx } from '@/components/tables/kit';
 import { LudoBoard } from '@/components/tables/ludo';
 import { OkeyBoard } from '@/components/tables/okey';
@@ -23,10 +24,11 @@ import { showAlert } from '@/lib/alert';
 import { errorHaptic, pressHaptic, successHaptic, tapHaptic } from '@/lib/haptics';
 import { useKeyboardTop } from '@/lib/keyboard-open';
 import { tableAct, useRoomTable, useTableOpen } from '@/lib/live/tables';
-import { showMs } from '@/lib/tables/ludo';
+import { showMs as fiskeMs } from '@/lib/tables/fiske';
+import { showMs as ludoMs } from '@/lib/tables/ludo';
 import { MotionCover } from '@/lib/motion-scope';
-import { playTable, setTableSound, useLudoMusic, useTableSound } from '@/lib/table-sound';
-import { GAME_NAME, isMyTurn, matchText, mayHost, oneAtATime, resultKey, type GameTable } from '@/lib/tables/view';
+import { playTable, setTableSound, useTableMusic, useTableSound } from '@/lib/table-sound';
+import { GAME_NAME, isMyTurn, liesInRoom, matchText, mayHost, oneAtATime, resultKey, type GameTable } from '@/lib/tables/view';
 import type * as api from '@/lib/api';
 import { fonts, SCRIM } from '@/theme';
 
@@ -57,10 +59,10 @@ export const TableScreen = memo(
     });
     const onClose = useCallback(() => close.current(), []);
     const { brief } = useRoomTable(p.roomId);
-    // Ludo stays Ludo while its table is being closed: it is put away then, no window takes its place.
-    const [ludo, setLudo] = useState(false);
-    const inRoom = p.visible && (brief ? brief.game === 'ludo' : ludo);
-    if (inRoom !== ludo) setLudo(inRoom);
+    // A table in the room stays there while it is being closed: it is put away then, no window takes its place.
+    const [there, setThere] = useState(false);
+    const inRoom = p.visible && (brief ? liesInRoom(brief.game) : there);
+    if (inRoom !== there) setThere(inRoom);
     const gone = inRoom && !brief;
     useEffect(() => {
       if (gone) onClose();
@@ -134,12 +136,16 @@ function Body({ roomId, me, staff, hush, panel, onClose }: Pick<Props, 'roomId' 
   const inset = useSafeAreaInsets();
   const { width: full, height: tall } = useWindowDimensions();
   const width = Math.min(full, 560);
-  // A short phone: the board gets smaller before the chat under it has no line left.
-  const board = Math.max(240, Math.min(width - 16, tall - inset.top - inset.bottom - ABOVE - CHAT));
-  const top = inset.top + 6 + BAR;
   const { table: t, brief } = useRoomTable(roomId);
+  // Fiske's players all stand over its board, in a taller row than Ludo's; its board goes from edge to edge of the screen.
+  const fiske = (t ?? brief)?.game === 'fiske';
+  const more = fiske ? ROW - 40 : 0;
+  // A short phone: the board gets smaller before the chat under it has no line left.
+  const board = Math.max(240, Math.min(width - (fiske ? 4 : 16), tall - inset.top - inset.bottom - ABOVE - more - CHAT));
+  const top = inset.top + 6 + BAR;
   const { error, reload, read } = useTableOpen(roomId, true);
   const [menu, setMenu] = useState<'menu' | 'rules' | null>(null);
+  const rules = useCallback(() => setMenu('rules'), []);
   const [busy, setBusy] = useState(false);
   const [say, setSay] = useState<string | null>(null);
 
@@ -187,9 +193,9 @@ function Body({ roomId, me, staff, hush, panel, onClose }: Pick<Props, 'roomId' 
   const [ended, setEnded] = useState<string | null>(null);
   const end = resultKey(ended, t);
   if (end !== ended) setEnded(end);
-  const ludo = t?.game === 'ludo' ? t.pub : null;
-  useLudoMusic(!!ludo && !hush);
-  const showResult = useLater(end, ludo ? showMs(ludo.last) + 900 : t?.game === 'batak' ? 1500 : t?.game === 'pisti' ? 1700 : 700);
+  const boardGame = t?.pub && (t.game === 'ludo' || t.game === 'fiske') ? t.game : null;
+  useTableMusic(hush ? null : boardGame);
+  const showResult = useLater(end, t && boardGame ? movedMs(t) + 900 : t?.game === 'batak' ? 1500 : t?.game === 'pisti' ? 1700 : 700);
   const turn = useMyTurn(t);
   const ticking = useTableSounds(t, turn);
 
@@ -218,7 +224,7 @@ function Body({ roomId, me, staff, hush, panel, onClose }: Pick<Props, 'roomId' 
 
         {!t ? (
           !read || brief ? (
-            <View style={[s.mid, panel && { flex: undefined, height: board + 48 }]}>{error ? <GlassButton icon="refresh" label="Tekrar dene" onPress={() => void reload()} /> : <ActivityIndicator color={GOLD.base} />}</View>
+            <View style={[s.mid, panel && { flex: undefined, height: board + more + 48 }]}>{error ? <GlassButton icon="refresh" label="Tekrar dene" onPress={() => void reload()} /> : <ActivityIndicator color={GOLD.base} />}</View>
           ) : error ? (
             <View style={s.mid}>
               <Text style={s.none}>{error}</Text>
@@ -243,6 +249,8 @@ function Body({ roomId, me, staff, hush, panel, onClose }: Pick<Props, 'roomId' 
                 say={t.status === 'waiting' ? waitText(t, host) : t.mySeat < 0 && t.status === 'playing' ? 'İzliyorsun. Bir botun yerine oturmak için ona dokun.' : undefined}
                 middle={t.status === 'waiting' ? <Begin small t={t} host={host} busy={busy} onSit={onSit} onStart={start} /> : null}
               />
+            ) : t.game === 'fiske' ? (
+              <FiskeBoard t={t} room={roomId} onSit={onSit} onMove={move} onRules={rules} width={board} say={waitText(t, host)} middle={t.status === 'waiting' ? <Begin small t={t} host={host} busy={busy} onSit={onSit} onStart={start} /> : null} />
             ) : t.status === 'waiting' || !t.pub ? (
               <Waiting t={t} host={host} busy={busy} onSit={onSit} onStart={start} />
             ) : t.game === 'okey' ? (
@@ -252,7 +260,7 @@ function Body({ roomId, me, staff, hush, panel, onClose }: Pick<Props, 'roomId' 
             ) : (
               <BatakBoard t={t} onSit={onSit} onMove={move} width={width - 16} />
             )}
-            {t.mySeat < 0 && t.status === 'playing' && t.game !== 'ludo' && <Text style={s.watch}>İzliyorsun. Bir botun yerine oturmak için ona dokun.</Text>}
+            {t.mySeat < 0 && t.status === 'playing' && !liesInRoom(t.game) && <Text style={s.watch}>İzliyorsun. Bir botun yerine oturmak için ona dokun.</Text>}
           </View>
         )}
         {say && (
@@ -263,7 +271,7 @@ function Body({ roomId, me, staff, hush, panel, onClose }: Pick<Props, 'roomId' 
       </View>
 
       <Ticks endsAt={ticking} />
-      {t && over && showResult && <Result t={t} top={top} room={panel ? board + ABOVE - 6 - BAR : undefined} busy={busy} onAgain={() => (pressHaptic(), void act('again'))} onLeave={() => (t.mySeat >= 0 ? up() : onClose())} />}
+      {t && over && showResult && <Result t={t} top={top} room={panel ? board + more + ABOVE - 6 - BAR : undefined} busy={busy} onAgain={() => (pressHaptic(), void act('again'))} onLeave={() => (t.mySeat >= 0 ? up() : onClose())} />}
 
       {t && menu && (
         <View style={StyleSheet.absoluteFill}>
@@ -276,7 +284,7 @@ function Body({ roomId, me, staff, hush, panel, onClose }: Pick<Props, 'roomId' 
                 <Rules game={t.game} />
               </ScrollView>
             ) : (
-              <Menu sounds={t.game !== 'ludo'} seated={t.mySeat >= 0} host={host} onRules={() => setMenu('rules')} onUp={up} onShut={shut} />
+              <Menu sounds={!liesInRoom(t.game)} seated={t.mySeat >= 0} host={host} onRules={() => setMenu('rules')} onUp={up} onShut={shut} />
             )}
           </View>
         </View>
@@ -319,7 +327,7 @@ function Waiting({ t, host, busy, onSit, onStart }: { t: GameTable; host: boolea
   );
 }
 
-/** `sounds`: Ludo has them at the board's own corner instead. */
+/** `sounds`: Ludo and Fiske have them at the board's own corner instead. */
 function Menu({ sounds, seated, host, onRules, onUp, onShut }: { sounds: boolean; seated: boolean; host: boolean; onRules: () => void; onUp: () => void; onShut: () => void }) {
   const sound = useTableSound();
   const rows: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void; red?: boolean }[] = [
@@ -361,19 +369,22 @@ function useLater(key: string | null, ms: number) {
   return key !== null && done === key;
 }
 
-/** My turn, once the move that brought it has been shown (in Ludo that can take a few seconds). */
+/** How long the last move of a game with a board is shown (ms). */
+const movedMs = (t: GameTable) => (t.game === 'ludo' ? ludoMs(t.pub?.last ?? null) : t.game === 'fiske' ? fiskeMs(t.pub?.last ?? null) : 0);
+/** My turn, once the move that brought it has been shown (in Ludo and Fiske that can take a few seconds). */
 function useMyTurn(t: GameTable | null) {
   const mine = !!t && isMyTurn(t);
-  const e = t?.game === 'ludo' ? t.pub?.last : null;
-  const shown = useLater(mine && e ? `${t?.hand}-${e.n}` : null, e ? showMs(e) : 0);
+  const e = t?.game === 'ludo' || t?.game === 'fiske' ? t.pub?.last : null;
+  const shown = useLater(mine && e ? `${t?.hand}-${e.n}` : null, t ? movedMs(t) : 0);
   return mine && (!e || shown);
 }
 
 /** A card or tile laid, my turn, its last seconds, a hand won. Nothing for what was already there when the table opened. */
 function useTableSounds(t: GameTable | null, turn: boolean) {
-  // Ludo's board makes its own sounds, in step with what it shows.
-  const laid = !t?.pub || t.game === 'ludo' ? '' : t.game === 'batak' ? `${t.hand}-${t.pub.last?.no ?? 0}-${t.pub.trick.length}` : t.game === 'pisti' ? `${t.hand}-${t.pub.last?.card ?? ''}` : `${t.hand}-${t.pub.pile}-${t.pub.last?.discard ?? ''}`;
-  const won = !!t && t.status === 'over' && t.mySeat >= 0 && t.winners.includes(t.mySeat);
+  // Ludo's and Fiske's boards make their own sounds, in step with what they show.
+  const laid = !t?.pub || t.game === 'ludo' || t.game === 'fiske' ? '' : t.game === 'batak' ? `${t.hand}-${t.pub.last?.no ?? 0}-${t.pub.trick.length}` : t.game === 'pisti' ? `${t.hand}-${t.pub.last?.card ?? ''}` : `${t.hand}-${t.pub.pile}-${t.pub.last?.discard ?? ''}`;
+  // Fiske's board also says when the match is won: after the last shot has been seen.
+  const won = !!t && t.game !== 'fiske' && t.status === 'over' && t.mySeat >= 0 && t.winners.includes(t.mySeat);
   const before = useRef<{ laid: string; turn: boolean; won: boolean } | null>(null);
   const tile = t?.game === 'okey';
   const here = !!t;

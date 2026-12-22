@@ -1,5 +1,5 @@
 // Oyun masası (owners, 2 Dec 2026; docs/MASA_OYUNLARI.md): the one free game table a room may have: Okey, Pişti,
-// Batak or Ludo (tables/rules.mjs). No stake, no prize, no points kept: nothing here touches money. The server deals with a
+// Batak, Ludo or Fiske (tables/rules.mjs). No stake, no prize, no points kept: nothing here touches money. The server deals with a
 // secure random, checks every move (seat, turn, rules) and sends each person only what they may see: a hand goes to
 // its own seat alone.
 //
@@ -7,11 +7,11 @@
 //     brief: what the whole room knows of it; table: the view of someone seated, or of the open screen (watch=1)
 //   POST /api/tables { room, action, game?, options?, seat?, move? }   → { brief, table }
 //     open { game, options? }  room staff; options: Okey and Batak { hands }, Pişti { seats: 2 | 4, to }, Ludo
-//                              { seats: 2 | 4, pieces: 2 | 4 }
+//                              { seats: 2 | 4, pieces: 2 | 4 }, Fiske { seats: 2 | 4 }
 //     join { seat? }           anyone in the room; into a running hand too, in a bot's seat
 //     start                    whoever opened it, staff, or the first one seated once the opener left; bots fill up
 //     move { move }            Okey { draw: 'pile' | 'side' } then { discard } · Pişti { card } · Batak { bid },
-//                              { trump }, { card } · Ludo { roll: 1 }, { piece }
+//                              { trump }, { card } · Ludo { roll: 1 }, { piece } · Fiske { x, a, p }
 //     again                    a seated person, after a hand: the next one at once (it also starts by itself)
 //     leave, close (as start)
 //

@@ -7,6 +7,7 @@ import { Image, ScrollView, StyleSheet, View } from 'react-native';
 
 import { EdgeLight, PressableScale } from '@/components/fx/surface';
 import { COVER, GOLD, RIM, TONE } from '@/components/tables/art';
+import { FiskeRules } from '@/components/tables/fiske-rules';
 import { GoldButton } from '@/components/tables/kit';
 import { Text } from '@/components/text';
 import { tapHaptic } from '@/lib/haptics';
@@ -18,6 +19,7 @@ const ABOUT: Record<GameId, string> = {
   pisti: '2 kişi ya da 2’ye 2',
   batak: '4 kişi, koz ve söz',
   ludo: 'Zar, pul ve roketli tuzaklar',
+  fiske: 'Diski çek, pulları köşelere sok',
 };
 type Opt = { key: string; label: string; values: { v: number; text: string }[] };
 const OPTIONS: Record<GameId, Opt[]> = {
@@ -31,10 +33,12 @@ const OPTIONS: Record<GameId, Opt[]> = {
     { key: 'pieces', label: 'Oyun', values: [{ v: 4, text: 'Klasik, 4 pul' }, { v: 2, text: 'Hızlı, 2 pul' }] },
     { key: 'seats', label: 'Kişi', values: [{ v: 2, text: '2 kişi' }, { v: 4, text: '4 kişi' }] },
   ],
+  fiske: [{ key: 'seats', label: 'Kişi', values: [{ v: 2, text: '2 kişi' }, { v: 4, text: '4 kişi, eşli' }] }],
 };
-const DEFAULTS: Record<GameId, Record<string, number>> = { okey: { hands: 5 }, batak: { hands: 5 }, pisti: { seats: 2, to: 51 }, ludo: { seats: 4, pieces: 4 } };
+const DEFAULTS: Record<GameId, Record<string, number>> = { okey: { hands: 5 }, batak: { hands: 5 }, pisti: { seats: 2, to: 51 }, ludo: { seats: 4, pieces: 4 }, fiske: { seats: 2 } };
 
-export const RULES: Record<GameId, string[]> = {
+/** Fiske's are drawn (fiske-rules.tsx). */
+export const RULES: Record<Exclude<GameId, 'fiske'>, string[]> = {
   okey: [
     'Herkeste 14 taş vardır, başlayan 15 taş alır ve ilk taşı atar.',
     'Sıran gelince ortadan ya da solundaki oyuncunun attığı taşı alırsın, sonra bir taş atarsın.',
@@ -70,7 +74,7 @@ export function Rules({ game }: { game: GameId }) {
   return (
     <View style={{ gap: 10 }}>
       <Text style={p.h}>{GAME_NAME[game]} nasıl oynanır?</Text>
-      {RULES[game].map((x, i) => (
+      {game === 'fiske' ? <FiskeRules /> : RULES[game].map((x, i) => (
         <View key={i} style={p.rule}>
           <View style={p.dot}>
             <Text style={p.dotText}>{i + 1}</Text>
@@ -124,7 +128,7 @@ export function Opener({ busy, onOpen }: { busy: boolean; onOpen: (game: GameId,
         );
       })}
     </ScrollView>
-    {/* Always in sight: with four games the list is longer than a short phone. */}
+    {/* Always in sight: with five games the list is longer than a short phone. */}
     <View style={p.dock}>
       {OPTIONS[game].map((o) => (
         <View key={o.key} style={p.optRow}>

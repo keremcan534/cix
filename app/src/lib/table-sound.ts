@@ -1,6 +1,6 @@
 // The game table's few sounds (assets/sfx: Kenney's CC0 recordings, docs/VARLIK_KAYNAKLARI.md). They mix with the room:
-// its voices and music are never paused or turned down. "Masa sesi" in the table's menu switches them off on this phone; Ludo has two bars at
-// its board instead, for its music and its sounds.
+// its voices and music are never paused or turned down. "Masa sesi" in the table's menu switches them off on this phone; Ludo and Fiske have two bars at
+// their boards instead, for its music and its sounds.
 // A nicety like haptics: a device or browser that can't play one must never break a move.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
@@ -19,15 +19,22 @@ const SRC = {
   dice: require('../../assets/sfx/dice.wav'),
   capture: require('../../assets/sfx/capture.wav'),
   launch: require('../../assets/sfx/launch.wav'),
+  // Fiske: the finger on the striker, two discs, a disc on the edge, one falling into a pocket.
+  flick: require('../../assets/sfx/fiske-vur.wav'),
+  clack: require('../../assets/sfx/fiske-tik.wav'),
+  edge: require('../../assets/sfx/fiske-kenar.wav'),
+  pocket: require('../../assets/sfx/fiske-delik.wav'),
 } as const;
+/** Players of each sound: a disc hits the next one before the last hit has died away. */
+const VOICES: Partial<Record<TableSound, number>> = { clack: 5, edge: 3, pocket: 3 };
 export type TableSound = keyof typeof SRC;
 /** The bar's place at which a sound is as loud as recorded here. */
 const FULL = 0.8;
-const GAIN: Record<TableSound, number> = { tap: 0.25, card: 0.45, tile: 0.4, turn: 0.4, tick: 0.25, win: 0.5, dice: 0.5, capture: 0.5, launch: 0.4 };
+const GAIN: Record<TableSound, number> = { tap: 0.25, card: 0.45, tile: 0.4, turn: 0.4, tick: 0.25, win: 0.5, dice: 0.5, capture: 0.5, launch: 0.4, flick: 0.35, clack: 0.4, edge: 0.3, pocket: 0.36 };
 
 const KEY = 'table-sound-off';
 const LEVELS_KEY = 'table-levels';
-/** 0–1, as the bars at Ludo's board set them: how loud its music and the game's sounds are on this phone. */
+/** 0–1, as the bars at Ludo's and Fiske's boards set them: how loud its music and the game's sounds are on this phone. */
 export type Levels = { music: number; game: number };
 let on = true;
 let levels: Levels = { music: 0.5, game: 0.8 };
@@ -74,8 +81,9 @@ export function useTableLevel(which: keyof Levels) {
 const heard = (v: number) => v * v;
 /** At the top of its bar; it starts half way, low enough to talk over. */
 const MUSIC_GAIN = 0.6;
-/** Ludo's music, round and round while `play` and the app is on the screen; it ends with the table that asked for it. */
-export function useLudoMusic(play: boolean) {
+const MUSIC = { ludo: require('../../assets/sfx/ludo-muzik.m4a'), fiske: require('../../assets/sfx/fiske-muzik.m4a') } as const;
+/** The music of `game`, round and round while it is given and the app is on the screen; it ends with the table that asked for it. */
+export function useTableMusic(game: keyof typeof MUSIC | null) {
   const music = useTableLevel('music');
   const [front, setFront] = useState(AppState.currentState !== 'background');
   const player = useRef<AudioPlayer | null>(null);
@@ -83,13 +91,13 @@ export function useLudoMusic(play: boolean) {
     const sub = AppState.addEventListener('change', (s) => setFront(s !== 'background'));
     return () => sub.remove();
   }, []);
-  const going = play && front && music > 0;
+  const going = front && music > 0 ? game : null;
   useEffect(() => {
     if (!going) return;
     let p: AudioPlayer | null = null;
     try {
       ready();
-      p = createAudioPlayer(require('../../assets/sfx/ludo-muzik.m4a'));
+      p = createAudioPlayer(MUSIC[going]);
       p.loop = true;
       p.volume = 0;
       p.play();
@@ -122,17 +130,18 @@ function ready() {
   mode = true;
   mixWithVoices();
 }
-/** Two players each: a card can follow another before the first has ended. */
+/** Two players each, or VOICES: a card can follow another before the first has ended. */
 const players = new Map<TableSound, { list: AudioPlayer[]; next: number }>();
-export function playTable(name: TableSound) {
+/** `part` (0–1): how much of its loudness, for a soft hit. */
+export function playTable(name: TableSound, part = 1) {
   if (!on) return;
   try {
     ready();
     let e = players.get(name);
     if (!e) players.set(name, (e = { list: [], next: 0 }));
     const p = (e.list[e.next] ??= createAudioPlayer(SRC[name]));
-    e.next = (e.next + 1) % 2;
-    p.volume = GAIN[name] * heard(levels.game / FULL);
+    e.next = (e.next + 1) % (VOICES[name] ?? 2);
+    p.volume = Math.min(1, GAIN[name] * heard(levels.game / FULL) * (0.12 + 0.88 * part));
     void p.seekTo(0).catch(() => {});
     p.play();
   } catch {

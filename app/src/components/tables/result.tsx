@@ -10,6 +10,7 @@ import { ART, GOLD, RIM, TONE } from '@/components/tables/art';
 import { BotFace, GlassButton, GoldButton, GoldRain, useSecondsLeft, useTableFx } from '@/components/tables/kit';
 import { Tile } from '@/components/tables/pieces';
 import { Text } from '@/components/text';
+import { EACH } from '@/lib/tables/fiske';
 import { okeyFace } from '@/lib/tables/tiles';
 import { matchText, signed, type GameTable } from '@/lib/tables/view';
 import { fonts } from '@/theme';
@@ -24,7 +25,7 @@ function title(t: GameTable) {
 }
 /** What the hand gave each seat, where the game says so. */
 function handPoints(t: GameTable, seat: number): number | null {
-  if (!t.pub || t.game === 'ludo') return null;
+  if (!t.pub || t.game === 'ludo' || t.game === 'fiske') return null;
   if (t.game === 'okey') return t.pub.finish ? (t.pub.finish.seat === seat ? t.pub.finish.points : 0) : 0;
   if (t.game === 'pisti') return t.pub.result ? t.pub.result.total[seat % 2] : null;
   return t.pub.result ? t.pub.result.points[seat] : null;
@@ -44,6 +45,7 @@ function lines(t: GameTable): string[] {
     return [`${nameOf(t, p.bidder)} ${p.bid} dedi, ${took} el aldı: ${p.result.made ? 'sözünü tuttu' : 'battı'}`];
   }
   if (t.game === 'ludo') return t.winners.includes(t.mySeat) ? ['Bütün pullarını ilk sen eve soktun.'] : t.winners.length ? [`${nameOf(t, t.winners[0])} bütün pullarını eve soktu.`] : [];
+  if (t.game === 'fiske') return [];
   const r = t.pub?.result;
   if (!r) return [];
   const side = (s: number) => `${nameOf(t, s)}${t.seats.length === 4 ? ` ve ${nameOf(t, s + 2)}` : ''}`;
@@ -52,7 +54,7 @@ function lines(t: GameTable): string[] {
 
 /**
  * `top`: where it starts, under the table's bar, which stays usable (put the table away, its menu). `room`: the height it
- * has there when the table lies in the room (Ludo): a small card with only the cup, who won and the places.
+ * has there when the table lies in the room (Ludo, Fiske): a small card with only the cup, who won and the places.
  */
 export function Result({ t, top = 0, room, onAgain, onLeave, busy }: { t: GameTable; top?: number; room?: number; onAgain: () => void; onLeave: () => void; busy: boolean }) {
   const { height: screen } = useWindowDimensions();
@@ -118,7 +120,7 @@ export function Result({ t, top = 0, room, onAgain, onLeave, busy }: { t: GameTa
                       {nameOf(t, i)}
                     </Text>
                     {got !== null && got !== 0 && !t.done && <Text style={[r.got, got < 0 && { color: '#FF8A94' }]}>{got > 0 ? `+${got}` : signed(got)}</Text>}
-                    <Text style={r.score}>{t.game === 'ludo' ? `${t.scores[i]}/${t.pieces}` : signed(t.scores[i])}</Text>
+                    <Text style={r.score}>{t.game === 'ludo' ? `${t.scores[i]}/${t.pieces}` : t.game === 'fiske' ? `${t.scores[i]}/${EACH}` : signed(t.scores[i])}</Text>
                   </View>
                 );
               })}

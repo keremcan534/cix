@@ -8,6 +8,8 @@ import http from 'node:http';
 
 import { rnd, startApi } from './harness.mjs';
 import * as batak from '../tables/batak.mjs';
+import * as fiske from '../tables/fiske.mjs';
+import { DISK, HOLES, PIECE, SIDE, shoot, STRIKER } from '../tables/fiske-shot.mjs';
 import * as ludo from '../tables/ludo.mjs';
 import * as okey from '../tables/okey.mjs';
 import * as pisti from '../tables/pisti.mjs';
@@ -348,13 +350,161 @@ describe('Ludo kuralları', () => {
   });
 });
 
+describe('Fiske kuralları', () => {
+  const { EACH, LINE, LINE_FROM, LINE_TO, RED, RED_BACK, SHOW } = fiske;
+  const EMPTY = Array(RED + 1).fill(null);
+  /** A table with only these pieces on the board ({ number: [x, y] }), seat 0's side the light one and on turn. */
+  const table = (pieces, more = {}, seats = ['a', 'b']) => ({
+    ...start({ ...openTable('fiske', { seats: seats.length }, 'a'), seats }, dice),
+    turn: 0,
+    g: { light: 0, at: EMPTY.map((_, i) => pieces[i] ?? null), red: { team: null, wait: false, back: 0 }, run: 0, n: 0, last: null, ...more },
+  });
+  const go = (t, m, seat = t.turn) => {
+    const c = fiske.move(t, seat, m);
+    assert.equal(typeof c, 'object', c);
+    return { ...t, ...c };
+  };
+  // Straight up the left side of the line, into the top left pocket: a piece just in front of it.
+  const near = (hole, by = 70) => {
+    const [x, y] = HOLES[hole];
+    const far = Math.hypot(500 - x, 500 - y);
+    return [x + ((500 - x) / far) * by, y + ((500 - y) / far) * by];
+  };
+  /** The shot that sinks a piece lying at `near(hole)`, from the middle of the line. */
+  const sink = (hole, p = 45) => {
+    const [x, y] = near(hole, 70 + PIECE + STRIKER);
+    return { x: 500, a: (Math.atan2(x - 500, LINE - y) * 180) / Math.PI, p };
+  };
+  const FAR = [500, 300];
+  const miss = { x: 500, a: 60, p: 12 };
+
+  test('dağıtım: 9 açık, 9 koyu, ortada kırmızı; değmezler, iki tarafa eşit uzaktır', () => {
+    for (let k = 0; k < 30; k++) {
+      const t = start(openTable('fiske', tableOptions('fiske', { seats: k % 2 ? 4 : 2 }), 'a'), dice);
+      const { at, light } = t.g;
+      assert.equal(light, t.turn % 2, 'başlayan açık pullarla oynar');
+      assert.deepEqual(at[RED], [500, 500]);
+      assert.equal(at.filter(Boolean).length, 2 * EACH + 1);
+      for (let i = 0; i < at.length; i++) for (let j = 0; j < i; j++) assert.ok(Math.hypot(at[i][0] - at[j][0], at[i][1] - at[j][1]) >= 2 * PIECE, `${i} ${j}`);
+    }
+  });
+  test('vuruş: aynı vuruş hep aynı sonucu verir, pullar tahtada kalır ve iç içe girmez', () => {
+    for (let k = 0; k < 60; k++) {
+      const t = start(openTable('fiske', { seats: 2 }, 'a'), dice);
+      const m = { x: LINE_FROM + dice(LINE_TO - LINE_FROM), a: dice(361) - 180, p: 6 + dice(95) };
+      const [one, two] = [go(t, m), go(t, m)];
+      assert.deepEqual(one.g, two.g);
+      const at = one.g.at.filter(Boolean);
+      for (const [x, y] of at) assert.ok(x >= PIECE - 1 && x <= SIDE - PIECE + 1 && y >= PIECE - 1 && y <= SIDE - PIECE + 1, `${x} ${y}`);
+      for (let i = 0; i < at.length; i++) for (let j = 0; j < i; j++) assert.ok(Math.hypot(at[i][0] - at[j][0], at[i][1] - at[j][1]) >= 2 * PIECE - 1.5);
+      assert.ok(one.g.last.ms <= 10_000 && one.pause >= one.g.last.ms);
+    }
+  });
+  test('her koltuk kendi kenarından vurur: aynı vuruş çevrilmiş tahtada aynı sonucu verir', () => {
+    const at = EMPTY.map((_, i) => ({ 0: near(0), 1: [700, 300], [EACH]: [600, 420], [RED]: [500, 500] })[i] ?? null);
+    for (const seats of [2, 4]) {
+      const names = ['a', 'b', 'c', 'd'].slice(0, seats);
+      for (let seat = 0; seat < seats; seat++) {
+        const side = fiske.sideOf(seat, seats);
+        const t = { ...table({}, { at: at.map((p) => p && fiske.turned(p, side)), light: seat % 2 }, names), turn: seat };
+        const next = go(t, sink(0));
+        assert.deepEqual([next.turn, next.g.last.note, next.g.last.sunk.map(([i]) => i), next.scores[seat]], [seat, null, [0], 8], `${seats} kişi, koltuk ${seat}`);
+      }
+    }
+  });
+  test('kendi pulunu sokan sürdürür, sokamayan sırayı verir; rakibin pulu rakibe yarar', () => {
+    const base = { 0: near(0), 1: FAR, [EACH]: near(1), [EACH + 1]: [600, 300], [RED]: [500, 500] };
+    let t = go(table(base), sink(0));
+    assert.deepEqual([t.turn, t.g.at[0], t.g.run, t.scores], [0, null, 1, [8, 7]]);
+    t = go(table(base), miss);
+    assert.deepEqual([t.turn, t.g.run, t.g.last.note], [1, 0, null]);
+    t = go(table(base), sink(1));
+    assert.deepEqual([t.turn, t.g.at[EACH], t.scores], [1, null, [7, 8]]);
+  });
+  test('disk deliğe düşerse: bir pul geri döner, sıra geçer', () => {
+    const straight = { x: 500, a: (Math.atan2(HOLES[0][0] - 500, LINE - HOLES[0][1]) * 180) / Math.PI, p: 60 };
+    let t = go(table({ 0: FAR, [EACH]: [600, 300], [RED]: [500, 500] }), straight);
+    assert.deepEqual([t.turn, t.g.last.note, t.g.last.sunk.map(([i]) => i), t.g.last.back.length, t.scores[0]], [1, 'foul', [DISK], 1, 7]);
+    const [i, x, y] = t.g.last.back[0];
+    assert.deepEqual(t.g.at[i], [x, y]);
+    assert.ok(Math.hypot(x - 500, y - 500) >= 2 * PIECE, 'kırmızının üstüne konmaz');
+    // Nothing of one's own in yet: only the turn goes.
+    const all = Object.fromEntries(Array.from({ length: EACH }, (_, k) => [k, [330 + k * 70, 200]]));
+    t = go(table({ ...all, [EACH]: [600, 420], [RED]: [500, 500] }), straight);
+    assert.deepEqual([t.turn, t.g.last.note, t.g.last.back, t.scores[0]], [1, 'foul', [], 0]);
+  });
+  test('kırmızı: kapatan alır; kapatamazsa döner, iki kez döndükten sonra sokanda kalır', () => {
+    const base = { 0: near(1), 1: FAR, [EACH]: [600, 300], [EACH + 1]: [500, 420], [RED]: near(0) };
+    let t = go(table(base), sink(0));
+    assert.deepEqual([t.turn, t.g.red, t.g.last.note], [0, { team: null, wait: true, back: 0 }, 'red']);
+    const covered = go(t, sink(1));
+    assert.deepEqual([covered.turn, covered.g.red, covered.g.last.note, covered.g.at[RED]], [0, { team: 0, wait: false, back: 0 }, 'cover', null]);
+    t = go(t, miss);
+    assert.deepEqual([t.turn, t.g.red, t.g.last.note, t.g.at[RED]], [1, { team: null, wait: false, back: 1 }, 'redBack', [500, 500]]);
+    // Sunk together with one's own.
+    t = go(table({ 0: near(0, 62), 1: FAR, [EACH]: [600, 300], [RED]: near(0, 62 + 2 * PIECE) }, { red: { team: null, wait: false, back: 0 } }), { ...sink(0), p: 70 });
+    if (t.g.last.sunk.length === 2) assert.deepEqual([t.g.red.team, t.g.last.note], [0, 'cover']);
+    t = go(table(base, { red: { team: null, wait: false, back: RED_BACK } }), sink(0));
+    assert.deepEqual([t.turn, t.g.red.team, t.g.last.note], [0, 0, 'cover']);
+  });
+  test('son pul kırmızıdan önce giremez; kırmızı alınmışsa son pul maçı bitirir, eşi de kazanır', () => {
+    let t = go(table({ 0: near(0), [EACH]: [600, 300], [RED]: [500, 500] }), sink(0));
+    assert.deepEqual([t.status, t.turn, t.g.last.note, t.g.last.back.map(([i]) => i), !!t.g.at[0]], ['playing', 1, 'early', [0], true]);
+    // The other side's last piece, sunk by mistake before the red one: it comes back too.
+    t = go(table({ 0: FAR, 1: [600, 300], [EACH]: near(0), [RED]: [500, 500] }), sink(0));
+    assert.deepEqual([t.status, t.turn, t.g.last.back.map(([i]) => i)], ['playing', 1, [EACH]]);
+    const red = { team: 1, wait: false, back: 0 };
+    t = go(table({ 0: near(0), [EACH]: [600, 300] }, { red }, ['a', 'b', 'c', 'd']), sink(0));
+    assert.deepEqual([t.status, t.done, t.winners, t.scores], ['over', true, [0, 2], [9, 8, 9, 8]]);
+    // The other side's last one, with the red one decided: they win.
+    t = go(table({ 0: FAR, [EACH]: near(0) }, { red }), sink(0));
+    assert.deepEqual([t.status, t.winners], ['over', [1]]);
+  });
+  test('uydurma vuruş geçmez; disk pulun üstüne konmaz', () => {
+    const t = table({ 0: [500, LINE], 1: FAR, [EACH]: [600, 300], [RED]: [500, 500] });
+    for (const m of [{}, { x: 300, a: 0 }, { x: 300, a: 0, p: 101 }, { x: 300, a: 0, p: 5 }, { x: 100, a: 0, p: 50 }, { x: 900, a: 0, p: 50 }, { x: 300, a: 400, p: 50 }, { x: '300', a: 0, p: 50 }, { x: NaN, a: 0, p: 50 }]) assert.equal(fiske.move(t, 0, m), 'Diski çek ve bırak');
+    assert.match(fiske.move(t, 0, { x: 520, a: 0, p: 50 }), /pul var/);
+    assert.deepEqual(fiske.freeOn(t.g.at, 0), [[LINE_FROM, 500 - PIECE - STRIKER], [500 + PIECE + STRIKER, LINE_TO]]);
+    assert.equal(typeof fiske.move(t, 0, { x: 300, a: 0, p: 50 }), 'object');
+  });
+  test('botlar maçı bitirir; görünüm küçüktür; vuruş kimseyi bekletmez', () => {
+    let slowest = 0;
+    for (const seats of [2, 4]) {
+      for (let k = 0; k < 10; k++) {
+        let t = leave(start(openTable('fiske', { seats }, 'a'), dice), 'a');
+        for (let i = 0; t.status === 'playing'; i++) {
+          assert.ok(i < 400, 'maç bitmiyor');
+          const t0 = performance.now();
+          t = autoPlay(t, dice);
+          slowest = Math.max(slowest, performance.now() - t0);
+          assert.equal(t.g.last.auto, true);
+          assert.ok(t.pause >= SHOW.aim + t.g.last.ms);
+          assert.ok(JSON.stringify(viewOf(t, 0)).length < 6_000);
+          assert.deepEqual(t.scores.length, seats);
+        }
+        assert.ok(t.done && t.scores[t.winners[0]] === EACH && t.g.red.team !== null);
+      }
+    }
+    assert.ok(slowest < 250, `${slowest}`);
+  });
+  test('tek başına disk: kenardan döner, durur, deliğe düşebilir', () => {
+    const still = shoot(EMPTY, [500, LINE], 0, 0);
+    assert.deepEqual([still.sunk, still.at.every((p) => p === null)], [[], true]);
+    const up = shoot(EMPTY, [500, LINE], 0, -1500);
+    assert.ok(up.hits.some(([, kind]) => kind === 1) && up.ms > 500 && !up.sunk.length);
+    const into = shoot(EMPTY, [500, 500], -1500, -1500);
+    assert.deepEqual(into.sunk.map((s) => [s.i, s.hole]), [[DISK, 0]]);
+  });
+});
+
 describe('Masanın ortak kuralları', () => {
   test('seçenekler: yalnız bilinenler; bozuk durum tanınmaz', () => {
-    assert.deepEqual(Object.keys(TABLE_GAMES), ['okey', 'pisti', 'batak', 'ludo']);
+    assert.deepEqual(Object.keys(TABLE_GAMES), ['okey', 'pisti', 'batak', 'ludo', 'fiske']);
     assert.deepEqual([tableOptions('okey', null), tableOptions('okey', { hands: 4 }), tableOptions('okey', { hands: 10 })], [{ seats: 4, hands: 5 }, null, { seats: 4, hands: 10 }]);
     assert.deepEqual([tableOptions('pisti', { seats: 3 }), tableOptions('pisti', { seats: 4, to: 101 }), tableOptions('pisti', { to: '51' })], [null, { seats: 4, to: 101 }, null]);
     assert.deepEqual([tableOptions('batak', { hands: 11 }), tableOptions('batak', { hands: -1 })], [{ seats: 4, hands: 11 }, null]);
     assert.deepEqual([tableOptions('ludo', {}), tableOptions('ludo', { seats: 2, pieces: 4 }), tableOptions('ludo', { seats: 3 }), tableOptions('ludo', { pieces: 3 }), tableOptions('ludo', { pieces: '2' })], [{ seats: 4, pieces: 4 }, { seats: 2, pieces: 4 }, null, null, null]);
+    assert.deepEqual([tableOptions('fiske', {}), tableOptions('fiske', { seats: 4 }), tableOptions('fiske', { seats: 3 }), tableOptions('fiske', { seats: '2' })], [{ seats: 2 }, { seats: 4 }, null, null]);
     assert.deepEqual([knownTable(null), knownTable({ game: 'toString', seats: [] }), knownTable({ game: 'okey', seats: [], status: 'playing', g: null })], [false, false, false]);
   });
   test('otur, kalk, geri dön: elini gören yalnız kendi koltuğuna döner', () => {
@@ -388,7 +538,7 @@ describe('Masanın ortak kuralları', () => {
     assert.deepEqual(t.seats, [null, 'b']);
   });
   test('botlar her oyunda sonuna kadar geçerli oynar; el kimseye sızmaz', () => {
-    for (const [game, o] of [['okey', {}], ['pisti', {}], ['pisti', { seats: 4 }], ['batak', {}], ['ludo', {}], ['ludo', { seats: 2 }]]) {
+    for (const [game, o] of [['okey', {}], ['pisti', {}], ['pisti', { seats: 4 }], ['batak', {}], ['ludo', {}], ['ludo', { seats: 2 }], ['fiske', {}], ['fiske', { seats: 4 }]]) {
       for (let k = 0; k < 12; k++) {
         let t = leave(start(openTable(game, tableOptions(game, o), 'a'), dice), 'a');
         assert.equal(people(t).length, 0);
@@ -636,6 +786,34 @@ describe('Oyun masası', () => {
     }, 'maç bitti', 60_000);
     t = await read(a, room);
     assert.deepEqual([t.done, t.winners, t.scores[0], t.leftMs], [true, [0], 2, null]);
+    const again = await act(a, room, 'again');
+    assert.deepEqual([again.status, again.scores, again.pub.n], ['playing', [0, 0], 0]);
+    await act(a, room, 'close');
+  });
+
+  test('fiske: vuruşu sunucu hesaplar, sonucu herkes aynı görür; sırası olmayan vuramaz; maç biter, yeniden başlar', async () => {
+    const a = await person('Mert');
+    const w = await person('Nil');
+    const room = await openRoom(a);
+    await refused(post(a, room, 'open', { game: 'fiske', options: { seats: 3 } }), 400, /ayarı/);
+    await act(a, room, 'open', { game: 'fiske', options: { seats: 2 } });
+    await refused(post(a, room, 'open', { game: 'ludo' }), 409, /açık bir Fiske masası/);
+    let t = await act(a, room, 'start');
+    assert.deepEqual([t.name, t.opts, t.pub.at.length, t.mine, t.done], ['Fiske', { seats: 2 }, 19, null, false]);
+    const put = (at, red) => h.sql.query("UPDATE game_tables SET state = state || $2::jsonb, acted_at = now(), turn_at = now() WHERE room_id = $1", [room, JSON.stringify({ turn: 0, status: 'playing', pause: 0, g: { light: 0, at, red, run: 0, n: 40, last: null } })]);
+    const at = Array(19).fill(null);
+    Object.assign(at, { 0: [101, 104], 9: [600, 300], 10: [500, 300] });
+    await put(at, { team: 0, wait: false, back: 0 });
+    await refused(post(a, room, 'move', { move: { x: 500, a: 0, p: 900 } }), 409, /çek ve bırak/);
+    await refused(post(w, room, 'move', { move: { x: 500, a: 0, p: 50 } }), 409, /oturmuyorsun/);
+    // Two hands at once shoot once: a sinking shot ends the match.
+    const shot = { x: 500, a: (Math.atan2(149 - 500, 838 - 153) * 180) / Math.PI, p: 45, sunk: [[1, 2, 3]] };
+    const two = await Promise.all([post(a, room, 'move', { move: shot }), post(a, room, 'move', { move: shot })]);
+    assert.deepEqual(two.map(([st]) => st).sort(), [200, 409]);
+    t = await read(a, room);
+    assert.deepEqual([t.done, t.winners, t.scores, t.pub.last.sunk.map(([i]) => i), t.leftMs], [true, [0], [9, 7], [0], null]);
+    const seen = await read(w, room);
+    assert.deepEqual([seen.mySeat, seen.mine, seen.pub], [-1, null, t.pub]);
     const again = await act(a, room, 'again');
     assert.deepEqual([again.status, again.scores, again.pub.n], ['playing', [0, 0], 0]);
     await act(a, room, 'close');

@@ -1,5 +1,5 @@
 // Oyun masası (tables.mjs): what every game's table shares, as pure functions over its state. No database, no network,
-// no clock. Okey, Pişti, Batak and Ludo are files of their own beside this one. Nothing here is money: the games are free,
+// no clock. Okey, Pişti, Batak, Ludo and Fiske are files of their own beside this one. Nothing here is money: the games are free,
 // the points stay on the table and go with it.
 //
 // State: { game, opts, seats: [user id or null], status: 'waiting' | 'playing' | 'over', turn (seat), hand (which one),
@@ -17,11 +17,12 @@
 //   sameClock?(t, auto)   → true when the seat on turn, still on turn after a move, goes on with the clock it had
 //                           (`auto`: the table made that move for them)
 import * as batak from './batak.mjs';
+import * as fiske from './fiske.mjs';
 import * as ludo from './ludo.mjs';
 import * as okey from './okey.mjs';
 import * as pisti from './pisti.mjs';
 
-const GAMES = { okey, pisti, batak, ludo };
+const GAMES = { okey, pisti, batak, ludo, fiske };
 export const TABLE_GAMES = Object.fromEntries(Object.entries(GAMES).map(([id, g]) => [id, g.meta]));
 /** A person who runs out of time this many turns in a row gets a bot in their seat. */
 export const MISSES = 2;

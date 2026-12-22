@@ -7,7 +7,7 @@ import { describe, test } from 'node:test';
 import { rankText, sortHand, tiltOf } from '@/lib/tables/cards';
 import * as board from '@/lib/tables/ludo';
 import { arrangePairs, arrangeRuns, isOkey, moveOnRack, okeyFace, RACK_ROW, RACK_SLOTS, syncRack, tileName, type Rack } from '@/lib/tables/tiles';
-import { GAME_IDS, GAME_NAME, isMyTurn, isNews, matchText, mayHost, oneAtATime, parseBrief, parsePacket, parseTable, placeOf, resultKey, seatAt, signed, type GameTable, type LudoEvent, type LudoTable } from '@/lib/tables/view';
+import { GAME_IDS, GAME_NAME, isMyTurn, isNews, liesInRoom, matchText, mayHost, oneAtATime, parseBrief, parsePacket, parseTable, placeOf, resultKey, seatAt, signed, type GameTable, type LudoEvent, type LudoTable } from '@/lib/tables/view';
 // The server's rules, pure functions: every view they make has to be readable here.
 import * as rules from '../../server/api/tables/ludo.mjs';
 import { autoPlay, openTable, start, TABLE_GAMES, tableOptions, viewOf } from '../../server/api/tables/rules.mjs';
@@ -47,9 +47,9 @@ const rnd = (n: number) => {
 
 describe('masa: sunucunun cevabı', () => {
   for (const game of GAME_IDS) {
-    for (const seats of game === 'pisti' || game === 'ludo' ? [2, 4] : [4]) {
+    for (const seats of game === 'pisti' || liesInRoom(game) ? [2, 4] : [4]) {
       test(`${game} (${seats} kişi): elin her adımı okunur, kimse başkasının elini görmez`, () => {
-        const options = game === 'pisti' ? { seats, to: 0 } : game === 'ludo' ? { seats, pieces: 2 } : { hands: 3 };
+        const options = game === 'pisti' ? { seats, to: 0 } : game === 'ludo' ? { seats, pieces: 2 } : game === 'fiske' ? { seats } : { hands: 3 };
         let t = start(openTable(game, tableOptions(game, options), 'u1'), rnd);
         // Ludo has a die for every move: far more steps than a hand of cards.
         for (let i = 0; i < 4_000 && t.status === 'playing'; i++) {
@@ -57,8 +57,8 @@ describe('masa: sunucunun cevabı', () => {
           assert.ok(view, `adım ${i}`);
           assert.equal(view.game, game);
           assert.ok(view.pub);
-          // Nothing is hidden in Ludo: no hand of one's own.
-          assert.deepEqual(view.mine && [...view.mine.hand].sort(), game === 'ludo' ? null : [...t.g.hands[0]].sort());
+          // Nothing is hidden in Ludo and Fiske: no hand of one's own.
+          assert.deepEqual(view.mine && [...view.mine.hand].sort(), liesInRoom(game) ? null : [...t.g.hands[0]].sort());
           const watcher = parseTable(wire(t, -1), NOW);
           assert.equal(watcher?.mine, null);
           t = autoPlay(t, rnd);

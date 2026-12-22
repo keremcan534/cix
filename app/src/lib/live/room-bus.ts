@@ -61,7 +61,11 @@ export type PeerSignal =
    * the others write "odadan ayrıldı" at once and, should they come back in a moment, see an entrance (their line and
    * their entry effect) instead of a dropped connection coming back. Older apps don't send it and ignore it.
    */
-  | { t: 'bye' };
+  | { t: 'bye' }
+  /** Where the one on turn at a Fiske table holds the striker and how it is pulled (lib/tables/fiske). Older apps ignore it. */
+  | ({ t: 'aim' } & Aim);
+/** `x` the striker's place on their own line, `a` its direction (degrees), `p` its power (0: not pulled). */
+export type Aim = { x: number; a: number; p: number };
 /** A paid Hareketli the server announced (server/api/room-fx.mjs): `eventId` its room_animations row. */
 export type FxSignal = { t: 'fx'; animationId: string; eventId: number };
 /**
@@ -78,7 +82,7 @@ export type GiftSignal = { t: 'gift'; giftId: string; count: number; to: string[
 export type LuckySignal = { t: 'lucky'; giftId: string; name: string; emoji: string; count: number; to: string[]; eventId: number; best: number; bigWin: number; icon?: string | null; price?: number };
 /** A Rütbe emoji the server checked and announced (server/api/rank-emoji.mjs): over the sender's mic, or a chat line. */
 export type RankEmojiSignal = { t: 'rankEmoji'; id: string; seat: boolean };
-export type RoomSignal = PeerSignal | GiftSignal | LuckySignal | FxSignal | RankEmojiSignal;
+export type RoomSignal = Exclude<PeerSignal, { t: 'aim' }> | GiftSignal | LuckySignal | FxSignal | RankEmojiSignal;
 
 /** `send` is false when the voice connection isn't up and nothing went out. */
 type Link = { setSeat: (seat: number | null) => void; send: (msg: PeerSignal) => boolean };
@@ -155,6 +159,7 @@ export type InviteNews = { to: string | null; from: string | null };
 const inviteListeners = new Set<(roomId: string, news: InviteNews) => void>();
 const pollListeners = new Set<(roomId: string) => void>();
 const tableListeners = new Set<(roomId: string, raw: unknown) => void>();
+const aimListeners = new Set<(roomId: string, from: string, aim: Aim) => void>();
 const bossListeners = new Set<(roomId: string, news: BossNews) => void>();
 const lookListeners = new Set<(roomId: string, user: string, look: Look) => void>();
 const coupleListeners = new Set<(roomId: string, couple: ServerCouple) => void>();
@@ -366,6 +371,8 @@ export function reportSignal(roomId: string, from: string | null, raw: unknown) 
     return;
   }
   const msg = parseSignal(raw);
+  // Several a second, and only an open Fiske table has a use for it: it never reaches the room screen.
+  if (msg?.t === 'aim') return aimListeners.forEach((l) => l(roomId, from, { x: msg.x, a: msg.a, p: msg.p }));
   if (msg) signalListeners.forEach((l) => l(roomId, from, msg));
 }
 
@@ -392,6 +399,8 @@ export function parseSignal(raw: unknown): PeerSignal | null {
   if (m.t === 'q' && qid && typeof m.text === 'string' && m.text.trim()) return { t: 'q', id: qid, text: m.text.slice(0, 200) };
   if (m.t === 'qpick' && qid) return { t: 'qpick', id: qid };
   if (m.t === 'bye') return { t: 'bye' };
+  const num = (v: unknown, lo: number, hi: number): v is number => typeof v === 'number' && v >= lo && v <= hi;
+  if (m.t === 'aim' && num(m.x, 0, 1000) && num(m.a, -360, 360) && num(m.p, 0, 100)) return { t: 'aim', x: m.x, a: m.a, p: m.p };
   return null;
 }
 
@@ -659,6 +668,14 @@ export function onServerTable(roomId: string, fn: (raw: unknown) => void) {
   tableListeners.add(l);
   return () => void tableListeners.delete(l);
 }
+/** How someone at the room's Fiske table is aiming (`from`: their server id); returns the unsubscribe. */
+export function onAim(roomId: string, fn: (from: string, aim: Aim) => void) {
+  const l = (r: string, from: string, aim: Aim) => {
+    if (r === roomId) fn(from, aim);
+  };
+  aimListeners.add(l);
+  return () => void aimListeners.delete(l);
+}
 /** The server says what happened to the room's Patron koltuğu; returns the unsubscribe. */
 export function onServerBoss(roomId: string, fn: (news: BossNews) => void) {
   const l = (r: string, news: BossNews) => r === roomId && fn(news);
@@ -711,7 +728,7 @@ export const sendSignal = (msg: PeerSignal) => {
 
 // --- Wire format ------------------------------------------------------------------------------------
 // UTF-8 by hand: Turkish letters must survive, and not every phone JavaScript engine has TextEncoder/TextDecoder.
-export function encodeSignal(msg: RoomSignal) {
+export function encodeSignal(msg: RoomSignal | PeerSignal) {
   const s = JSON.stringify(msg);
   const out: number[] = [];
   for (const ch of s) {
