@@ -323,3 +323,21 @@ export const GAME_API_AMOUNTS = Object.freeze({
     text: (a, b) => `Yörünge’de bir kişinin bir turda en çok kazancı ${a} → ${b} jeton.`,
   },
 });
+
+// --- Gecenin oyunu (owners, 22 Dec 2026: "her gece otomatik değişsin ve son 24 saatte en çok kişinin oynadığı oyun
+// seçilsin"): picked at 00.00 Turkish time (UTC+3 all year) from the day that just ended, the same until the next 00.00.
+const DAY_MS = 86_400_000;
+const TR_MS = 3 * 3_600_000;
+/** The Turkish day `at` falls on, as a number that goes up by one each midnight. */
+export const nightDay = (at = Date.now()) => Math.floor((at + TR_MS) / DAY_MS);
+/** The 24 hours before day `day` began: [from, to). */
+export const nightSpan = (day) => [new Date((day - 1) * DAY_MS - TR_MS), new Date(day * DAY_MS - TR_MS)];
+/**
+ * The night's game among `ids` (the open games, in their order): the one most people played (`players`: id → people).
+ * Games level with each other, or all of them when nobody played, take turns by the day. Null without games.
+ */
+export function nightGame(ids, players, day) {
+  const most = Math.max(0, ...ids.map((id) => players.get(id) ?? 0));
+  const best = ids.filter((id) => (players.get(id) ?? 0) === most);
+  return best.length ? best[day % best.length] : null;
+}

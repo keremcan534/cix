@@ -3,7 +3,7 @@
 // game-provider-rules.mjs). Nothing is on until staff add a provider and a game and switch both on: the list is empty.
 //
 //   GET  /api/games                        → { games: [{ id, name, icon, category, provider, orientation, chance, money,
-//                                              needLevel, locked }], gameCoins, coins }
+//                                              needLevel, locked }], gameCoins, coins, night? }   (night: Gecenin oyunu's id)
 //   GET  /api/games/wins                   → { wins: [{ name, game, icon, coins, at }] }   Oyun merkezi's winners line
 //   POST /api/games/launch { game }        → { url, expiresAt, orientation }
 //   POST /api/games/wallet/<provider>      the provider's server, signed (X-Timestamp, X-Signature):
@@ -59,6 +59,9 @@ import {
   launchUrlError,
   launchUrlOf,
   ledgerRef,
+  nightDay,
+  nightGame,
+  nightSpan,
   openFor,
   playerOf,
   requestOf,
@@ -123,6 +126,32 @@ async function levelOk(user) {
   if (wealthLevel(await wealthPoints(db, user.id)) >= need) return true;
   const charm = Number(live().gamesMinCharm ?? 0);
   return charm > 0 && charmLevel(Number(await charmPoints(db, user.id)) || 0) >= charm;
+}
+
+/**
+ * How many real people bet in each game on the Turkish day before day `day` (game-provider-rules.mjs nightDay): the
+ * 24 hours that end as the night's game changes. Read once a night, for everyone; a failed read is tried again at the next
+ * call and only leaves the night's game to the turn.
+ */
+let nightPlays = { day: null, players: null };
+function playersBefore(day) {
+  if (nightPlays.day !== day) {
+    const [from, to] = nightSpan(day);
+    const players = db
+      .query(
+        `SELECT t.game, count(DISTINCT t.user_id) AS players FROM game_wallet_tx t JOIN users u ON u.id = t.user_id
+          WHERE t.kind = 'debit' AND t.state = 'ok' AND t.created_at >= $2 AND t.created_at < $3 AND ${WHO.real} GROUP BY t.game`,
+        [testIdsOf(live().testIds) ?? [], from, to],
+      )
+      .then((r) => new Map(r.rows.map((x) => [x.game, num(x.players)])))
+      .catch((e) => {
+        console.error('night game', String(e?.message ?? e).slice(0, 200));
+        if (nightPlays.players === players) nightPlays = { day: null, players: null };
+        return new Map();
+      });
+    nightPlays = { day, players };
+  }
+  return nightPlays.players;
 }
 
 let pruned = 0;
@@ -628,10 +657,14 @@ export const gameProviderRoutes = {
     // Below the level the games are not shown at all (owners, 12 Dec 2026: "kimse görmeyecek cömertlik 10 değilse"):
     // the list is empty, so the app shows no Oyun merkezi and no room Oyunlar; launching is refused as before.
     const shown = locked ? [] : rows;
+    // Gecenin oyunu: among the games open to everyone, so a staff member sees the same one as the rest.
+    const day = nightDay();
+    const night = shown.length ? nightGame(shown.filter((g) => g.status === 'on' && g.provider_status === 'on').map((g) => g.id), await playersBefore(day), day) : null;
     return {
       games: shown.map((g) => ({ id: g.id, name: g.name, icon: g.icon ?? null, category: g.category, provider: g.provider_name, orientation: g.orientation, chance: g.chance, money: g.money, needLevel: need, locked })),
       gameCoins: num(me.game_coins),
       coins: num(me.coins),
+      ...(night && { night }),
     };
   },
 
