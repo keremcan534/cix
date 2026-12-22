@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#07051a">
 <title>Yörünge</title>
 <link rel="icon" href="img/ikon.webp">
-<link rel="stylesheet" href="oyun.css?v=9">
+<link rel="stylesheet" href="oyun.css?v=10">
 </head>
 <body>
 <main id="oyun" data-phase="wait">
@@ -26,7 +26,20 @@
     <div class="dial" aria-live="off">
       <p class="cheer" id="cheer" aria-hidden="true"></p>
       <p class="note" id="note"></p>
-      <p class="mult" id="mult"></p>
+      <p class="mult" id="mult"><svg class="ring" viewBox="0 0 120 120" aria-hidden="true">
+        <defs>
+          <radialGradient id="glass"><stop offset=".45" stop-color="#0b0a24" stop-opacity=".94"/><stop offset=".84" stop-color="#0b0a24" stop-opacity=".78"/><stop offset="1" stop-color="#0b0a24" stop-opacity="0"/></radialGradient>
+        </defs>
+        <circle cx="60" cy="60" r="60" fill="url(#glass)"/>
+        <circle class="wave" cx="60" cy="60" r="46"/>
+        <circle class="marks" cx="60" cy="60" r="54" pathLength="60" stroke-dasharray=".16 .84"/>
+        <g transform="rotate(-88.200 60 60)">
+          <circle class="off" cx="60" cy="60" r="46" pathLength="100" stroke-dasharray="9 1"/>
+          <circle class="glow" id="ringGlow" cx="60" cy="60" r="46" pathLength="100"/>
+          <circle class="lit" id="ringLit" cx="60" cy="60" r="46" pathLength="100"/>
+        </g>
+        <g class="comet" id="comet"><circle cx="60" cy="6" r="2.700"/><circle cx="55.300" cy="6.200" r="2.100" opacity=".6"/><circle cx="50.900" cy="6.800" r="1.700" opacity=".4"/><circle cx="46.600" cy="7.700" r="1.300" opacity=".26"/><circle cx="42.500" cy="8.900" r="1" opacity=".15"/></g>
+      </svg></p>
       <p class="mine" id="mine"></p>
     </div>
     <ol class="top" id="top" aria-label="Turun ilk üçü" hidden></ol>
@@ -81,6 +94,6 @@
   </dialog>
 </main>
 <noscript>Oyunu açmak için JavaScript gerekiyor.</noscript>
-<script src="oyun.js?v=9" defer></script>
+<script src="oyun.js?v=10" defer></script>
 </body>
 </html>

@@ -488,6 +488,24 @@
     cheer(CHEER[m]);
     if (me?.fuel > 0 && me.cashed === null) app('eventVibrat', '20');
   }
+  /** The countdown's ring: ten lights go out one by one, a comet goes round once in two seconds. */
+  let second = -1;
+  function countdown(left) {
+    const lit = Math.min(10, left / 1000);
+    const whole = Math.floor(lit);
+    const dash = `${'9 1 '.repeat(whole)}${((lit - whole) * 9).toFixed(2)} 200`;
+    $('ringLit').setAttribute('stroke-dasharray', dash);
+    $('ringGlow').setAttribute('stroke-dasharray', dash);
+    if (!still) $('comet').setAttribute('transform', `rotate(${((-left * 0.18) % 360).toFixed(1)} 60 60)`);
+    const s = Math.max(0, Math.ceil(left / 1000));
+    digits(String(s));
+    if (s === second) return;
+    second = s;
+    root.classList.toggle('soon', s <= 3);
+    $('mult').classList.remove('beat');
+    void $('mult').offsetWidth;
+    $('mult').classList.add('beat');
+  }
   let warned = 9;
   let shown = '';
   function drawDial() {
@@ -508,14 +526,14 @@
       if (s <= 3 && s > 0 && s < warned) play('tick', 0.6);
       warned = s;
       text($('note'), 'Kalkışa');
-      digits(String(s));
+      countdown(Math.max(0, r.betUntil - now()));
       full = Math.max(full, r.betUntil - now());
       $('rail').style.clipPath = `inset(0 ${(100 * (1 - Math.min(1, (r.betUntil - now()) / full))).toFixed(1)}% 0 0)`;
     } else {
       $('rail').style.clipPath = p === 'fly' ? 'inset(0)' : 'inset(0 100% 0 0)';
       if (p === 'ignite') {
         text($('note'), 'Motorlar ateşlendi');
-        digits('1,00×');
+        digits('Kalkış!');
       } else if (p === 'fly') {
         text($('note'), 'Yükseliyor');
         digits(times(multNow()));
@@ -1008,7 +1026,8 @@
       if (n >= 0 && n < 27) sheet(pic.blast, 6, 288, 288, n, blast.x - z / 2, blast.y - z / 2, z, z);
     }
 
-    scale(g, x, u, p === 'done');
+    // The height scale belongs to the flight: during the countdown the ring has that corner to itself.
+    if (p === 'fly' || p === 'done') scale(g, x, u, p === 'done');
 
     // Everyone who got out comes down under a parachute.
     cx.textAlign = 'center';
