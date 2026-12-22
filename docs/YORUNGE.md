@@ -12,6 +12,9 @@ sözleri APK'da yoktur; yeni sürüm gerekmez.
   Tek'e geçilmez. Düğme yalnız sunucu `seats: 2` derse görünür: sayfa sunucudan önce de yüklenebilir.
 - Geri sayım bir halkanın içindedir: on ışık saniye saniye söner, son üçte kızarır, sonunda "Kalkış!" çıkar.
 - Roket rampadan kavisle çıkar, yükseldikçe dikleşir. Kalkınca çarpan büyür: 2× 9 sn, 10× 31 sn, 100× 61 sn.
+- Kalkış saate bağlıdır, çarpana değil (sahipler, 22 Aralık 2026: "platformdan geç uzaklaşıyor, ivmesi belli olmuyor"):
+  üs gittikçe hızlanarak geride kalır ve 2,3 saniyede ekrandan çıkar; yanından ince bulutlar, gidiş yönüne uzayan yıldızlar
+  geçer. Rüzgâr ve kendi ekseninde dönüş roket rampadan ayrılınca (1,1 sn) küçük başlar, 2,5 saniyede tam olur ve öyle kalır.
 - Sağdaki **yükseklik çizgisi** roketin hangi çarpanda olduğunu gösterir; roket yükseldikçe basamaklar aşağı kayar.
 - Yükseldikçe gökyüzü değişir (gezegenin üstü, 2–3×'te derin uzay, 8–14×'te galaksi); ay, istasyon, göktaşı, halkalı
   gezegen ve galaksi yanından geçer. Görseller gerçekçidir (sahipler, 22 Aralık 2026: çizgi film gibi durmasın); alev,
