@@ -8,7 +8,7 @@
 //   POST /api/rooms/close  { id }                                           → { closed }
 //   GET  /api/rooms/managed                                                 → { rooms, adminOpen } (rooms I'm an admin of)
 //   POST /api/rooms/open   { room }                                         → { opened, room } (owner or admin opens a resting room)
-//   POST /api/rooms/update { id, title?, announcement?, password?, micCount?, layoutId?, micQueue?, coverId?, theme?, giftEffects? } → { room }
+//   POST /api/rooms/update { id, title?, announcement?, password?, micCount?, layoutId?, mics?, micQueue?, coverId?, theme?, giftEffects? } → { room }
 //                          (title, bulletin: owner or Süper Yönetici; password (null = no lock): owner; mic count,
 //                          layout and the mic queue on/off: owner or any room admin; the room's phones see it at once)
 //   POST /api/rooms/admin  { room, user, admin, super? }                    → { admin, super } (owner only; the level's admins)
@@ -39,6 +39,7 @@ import { announceRoom, deleteVoiceRoom, presenceNewer, presenceTracked, removeFr
 import { applySanction, applyVoice, audit, liftSanction, videoLayout } from './sanctions.mjs';
 import { notify } from './push.mjs';
 import { SUPER_CAP, adminCap, applyRules, joinModeOf, memberCap, micFor, rulesOf, staffCapText } from './room-rules.mjs';
+import { fitPlan, layoutMics } from './seat-settle-rules.mjs';
 import { ROOM_COVERS, ROOM_THEMES, ROOM_XP_THRESHOLDS, SEAT_DEFAULT } from './catalog.mjs';
 import { pointsAt, roomLevelOf, wealthLevel } from './levels.mjs';
 import { live } from './live-settings.mjs';
@@ -441,6 +442,36 @@ async function ownerBump(room, name, there, to) {
   const done = await seatWrite(name, there.identity, to, there).catch(() => false);
   if (!done && to !== null) await seatWrite(name, there.identity, null, there).catch(() => false);
   await roomPacket(name, { type: 'ownerSeat', user: there.identity, seat: done ? to : null });
+}
+/**
+ * Time for the phones to hear a seat change before what depends on it: mic 1 emptied before the owner is sat there (an
+ * app up to 1.2.7 refuses a mic it still draws someone on), everyone moved before the stage shrinks under them.
+ */
+const SEAT_HEARD_MS = 400;
+const seatHeard = () => new Promise((r) => setTimeout(r, SEAT_HEARD_MS));
+/**
+ * The room goes to `mics` mics: whoever sits beyond them is moved inside, or to the Balkon (seat-settle-rules.mjs
+ * fitPlan), in the room's seat turn. Best effort: a voice server that can't be reached doesn't stop the layout.
+ */
+async function fitSeats(room, mics) {
+  if (!env.LIVEKIT_API_URL) return;
+  const name = liveKitName(room.id);
+  await inTurn(room.id, async () => {
+    const people = await voiceParticipants(name);
+    if (!people.some((p) => p.seat !== null && p.seat >= mics)) return;
+    const row = await roomRow(room.id);
+    const locked = (row.locked_seats ?? []).map(Number);
+    const plan = fitPlan(people, { mics, owner: row.owner, locked, kept: !!rulesOf(row.rules).ownerSeatOnly });
+    for (const [i, m] of plan.entries()) {
+      const crown = m.to === 0 && m.identity === row.owner;
+      if (crown && locked.includes(0)) await unlockCrown(room.id, row.owner);
+      if (crown && i > 0) await seatHeard();
+      // One who left meanwhile, or a write that failed, doesn't keep the others outside.
+      const done = await seatWrite(name, m.identity, m.to, people.find((p) => p.identity === m.identity)).catch(() => false);
+      if (done && m.from === 0) await roomPacket(name, { type: 'ownerSeat', user: m.identity, seat: m.to });
+    }
+    await seatHeard();
+  }).catch((e) => console.error('fit seats', name, String(e).slice(0, 200)));
 }
 /**
  * Room staff put `target` on mic `seat` (a move, or up from the mic queue), in the room's seat turn: two staff giving
@@ -909,6 +940,11 @@ export const roomRoutes = {
     const announcement = b.announcement === undefined ? room.announcement : await publicText(b.announcement, 0, 200, 'Duyuru', me, 'room.announcement', 'announcement');
     const password = b.password === undefined ? undefined : b.password === null || b.password === '' ? null : text(b.password, 4, 32, 'Şifre');
     if (password) await mayLock(me);
+    // Fewer mics: who sits beyond them is moved first, so every phone has them on their new mic when the stage shrinks.
+    // `mics`: how many the caller's app gives the classic grid at the room's level (a null mic_count doesn't say).
+    const staged = micCount !== room.mic_count || layoutId !== room.layout_id;
+    const mics = layoutId === null ? Math.min(micCount ?? 99, int(b.mics, 1, 99) ?? 99) : (layoutMics(layoutId) ?? 99);
+    if (staged && mics < 99) await fitSeats(room, mics);
     await db.query(
       'UPDATE rooms SET title = $2, announcement = $3, mic_count = $4, layout_id = $5, mic_queue = $6, cover_id = $7, theme = $8, gift_effects = $9, room_type = $10, rules = $11 WHERE id = $1',
       [room.id, title, announcement, micCount, layoutId, micQueue, coverId, theme, giftEffects, roomType, JSON.stringify(rules)],
@@ -934,6 +970,8 @@ export const roomRoutes = {
     if (changed.length || rulesChanged.length)
       await audit(db, { actor: me.id, role: roleOfRank(rank), action: 'room_settings', detail: { room: room.id, changed, rules: rulesChanged, ...(password !== undefined ? { locked: !!password } : {}) } });
     if (stage || queueChanged) await pushRoomMeta(room.id);
+    // Someone who sat on an outer mic while the stage was changing.
+    if (staged && mics < 99) await fitSeats(room, mics);
     // The phones in the room read it again: new mics or layout, a new cover, theme, type, gift effects or rules.
     if (stage || look || b.rules !== undefined) announceRoom(liveKitName(room.id));
     // The Patron koltuğu turned on or off or changed its mode: it starts empty (boss-seat.mjs).

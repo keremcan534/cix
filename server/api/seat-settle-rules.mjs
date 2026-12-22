@@ -43,3 +43,36 @@ export function crownBumpSeat(people, locked = new Set(), ownerWas = null, taken
   for (let s = 1; s < top; s++) if (free(s)) return s;
   return null;
 }
+
+/**
+ * How many mics a stage layout has, from its id (app data/room-layouts: `audio-6-grid` has 6; the couple ones by name);
+ * null for the classic grid or an id this server doesn't know.
+ */
+export function layoutMics(id) {
+  if (id === 'couple-date') return 5;
+  if (id === 'couple-wedding') return 10;
+  const m = /^(?:audio|video|cinema)-(\d{1,2})(?:-|$)/.exec(id ?? '');
+  return m ? Number(m[1]) : null;
+}
+
+/**
+ * Who moves when a room goes to `mics` mics, as [{ identity, from, to }] in the order to write them (`to` null: the
+ * Balkon). Owners, 22 Dec 2026: the layout always changes, nobody is asked to come down first. The owner sitting beyond
+ * it goes to mic 1 (seat 0), the one mic every layout has, and whoever sat there makes way; everyone else beyond it, in
+ * the order they sit, goes to a free, unlocked mic (mic 1 last, and never while the owner keeps it: `kept`), or to the
+ * Balkon when none is left. Whoever sits inside it stays, except that one on mic 1.
+ */
+export function fitPlan(people, { mics, owner, locked = [], kept = false }) {
+  const seated = people.filter((p) => p.seat !== null).sort((a, b) => a.seat - b.seat);
+  const beyond = seated.filter((p) => p.seat >= mics);
+  const ownerOut = beyond.find((p) => p.identity === owner);
+  const free = [];
+  for (let s = 1; s < mics; s++) if (!locked.includes(s) && !seated.some((p) => p.seat === s)) free.push(s);
+  if (!ownerOut && !kept && !locked.includes(0) && !seated.some((p) => p.seat === 0)) free.push(0);
+  const give = (p) => ({ identity: p.identity, from: p.seat, to: free.shift() ?? null });
+  return [
+    ...(ownerOut ? seated.filter((p) => p.seat === 0).map(give) : []),
+    ...(ownerOut ? [{ identity: owner, from: ownerOut.seat, to: 0 }] : []),
+    ...beyond.filter((p) => p !== ownerOut).map(give),
+  ];
+}

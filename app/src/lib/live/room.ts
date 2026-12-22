@@ -121,7 +121,11 @@ export function useLiveRoomSync(roomId: string, enabled: boolean, mySeat: number
   useEffect(() => {
     if (!enabled) return;
     return onServerSeat(roomId, (seat) => {
-      if (!getRoom(roomId)) return;
+      const r = getRoom(roomId);
+      if (!r) return;
+      // The mic is mine by the server's word: someone still drawn there has left it (their move not read here yet).
+      const holder = seat === null ? null : r.seats[seat];
+      if (holder && holder !== 'me') leaveSeat(roomId, holder);
       if (seat === null || !takeSeat(roomId, 'me', seat).ok) leaveSeat(roomId, 'me');
       hooksRef.current.onServerSeat?.(seat === null || getRoom(roomId)!.seats[seat] !== 'me' ? null : seat);
     });
