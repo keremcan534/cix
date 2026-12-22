@@ -235,8 +235,23 @@ describe('yayın sunucusu', () => {
     assert.equal((await sell(buyer, 1000))[0], 404, 'banka değil');
     assert.equal((await sell(bank, 99))[0], 400);
     const had = (await me(host.session)).diamonds;
-    const out = await ok(sell(bank, 1000));
+    const once = ref();
+    const out = await ok(sell(bank, 1000, once));
     assert.equal(out.user.diamonds, had - 1000);
+    // The bank hears of it, once, with who sold and what it owes (owners, 23 Dec 2026: no notice came to the bank).
+    assert.equal((await ok(sell(bank, 1000, once))).replay, true);
+    const heard = () => q("SELECT title, body, link, category, ref FROM team_notices WHERE target = $1 AND ref LIKE 'bozdurma:%'", [bank.user.id]);
+    for (let i = 0; i < 100 && !(await heard()).length; i++) await new Promise((r) => setTimeout(r, 20));
+    const no = (await q('SELECT public_no FROM users WHERE id = $1', [host.user.id]))[0].public_no;
+    assert.deepEqual(await heard(), [
+      {
+        title: '💎 Yeni bozdurma geldi',
+        body: `Yayıncı (ID ${no}) sana 1.000 elmas bozdurdu. Ödeyeceğin tutar 49,00 TL. Ödemeyi yapınca Coins Bank › Gelen bozdurmalar bölümünde Kabul et.`,
+        link: '/coins-bank',
+        category: 'coins_bank',
+        ref: `bozdurma:${out.transfer.id}`,
+      },
+    ]);
     const b = await me(bank.session);
     assert.deepEqual([b.coins, b.diamonds], [0, 1000], 'bankaya elmas olarak geçer');
     const t = out.transfer;

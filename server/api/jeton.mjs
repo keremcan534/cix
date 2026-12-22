@@ -55,7 +55,7 @@ import { assertCashOutLimits, assertPayoutsOpen, notifyAdmins, reviewOf, reviewT
 import { financeLog } from './finance-log.mjs';
 import { diamondSalePayout, queueEvent } from './finance-sync.mjs';
 import { testIdsOf } from './live-registry.mjs';
-import { systemNotice } from './system-notices.mjs';
+import { diamondsArrivedNotice, systemNotice } from './system-notices.mjs';
 import { lineWallet } from './live-line.mjs';
 import { refundNotices } from './refund-notice.mjs';
 import { isCrew } from './crew-rule.mjs';
@@ -715,6 +715,8 @@ export const jetonRoutes = {
         detail: { transfer, from: u.id, fromNo: no, valueTl },
       });
       await financeLog(c, { actor: u.id, action: 'sale.diamonds', target: `transfer:${transfer}`, after: { diamonds, valueTl }, detail: { bank, payUsdTry: s.payoutUsdTry, diamondsPerUsd: s.diamondsPerUsd }, ip });
+      // The bank hears of it once the sale is on record; a repeated request never gets here.
+      afterCommit(c, () => diamondsArrivedNotice({ bank, transfer, diamonds, valueTl, seller: String(u.name ?? '').slice(0, 60), no }));
     });
     return { ...out, transfer: await findTransfer(u.id, b.ref) };
   },

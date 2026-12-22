@@ -35,6 +35,11 @@ describe('Sözler', () => {
       const s = say('Ayşe Gül seni takip etmeye başladı', l);
       assert.ok(s.includes('Ayşe Gül') && !s.includes('takip etmeye'), s);
     }
+    // A Coins Bank's incoming exchange, with the seller's name and number kept.
+    for (const l of ['en', 'az']) {
+      const s = say('Ayşe Gül (ID 10000001) sana 1.000 elmas bozdurdu. Ödeyeceğin tutar 49,00 TL. Ödemeyi yapınca Coins Bank › Gelen bozdurmalar bölümünde Kabul et.', l);
+      assert.ok(s.includes('Ayşe Gül (ID 10000001)') && !s.includes('bozdurdu') && !s.includes('Kabul et'), s);
+    }
     assert.equal(say('constructor', 'en'), 'constructor');
     assert.equal(say('', 'en'), '');
   });
