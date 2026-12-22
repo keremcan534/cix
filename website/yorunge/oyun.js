@@ -200,7 +200,7 @@
   const FLY = 620;
   const COUNT = 800;
   let landAt = 0;
-  for (const n of ['jeton', 'al', 'kac', 'bekle']) new Image().src = `img/${n}.webp`;
+  for (const n of ['jeton', 'al', 'kac', 'bekle', 'isik', 'sampiyon', 'ikinci', 'ucuncu', 'basamak-1', 'basamak-2', 'basamak-3']) new Image().src = `img/${n}.webp`;
   function pour(i) {
     if (still || !root.animate) return;
     landAt = performance.now() + FLY;
@@ -441,15 +441,24 @@
     }
   }
   const CAN_ART = { 10: 1, 50: 2, 100: 3, 500: 4, 1000: 5, 5000: 6 };
+  /** An amount in metal numerals; one we have no picture of is written. */
+  function amount(el, n) {
+    if (el.dataset.amount === String(n)) return;
+    el.dataset.amount = n;
+    if (!CAN_ART[n]) return void el.replaceChildren(coins(n));
+    const img = document.createElement('img');
+    img.className = 'num';
+    img.src = `img/sayi-${CAN_ART[n]}.webp`;
+    img.alt = coins(n);
+    el.replaceChildren(img);
+  }
   function drawCans() {
     for (const s of seats) if (!cans.includes(s.can)) s.can = cans.includes(100) ? 100 : cans[0] || 0;
     $('cans').replaceChildren(
       ...cans.map((n) => {
         const b = document.createElement('button');
         b.type = 'button';
-        const s = document.createElement('span');
-        s.textContent = coins(n);
-        b.append(s);
+        amount(b, n);
         b.className = `can${CAN_ART[n] ?? 2}`;
         b.dataset.n = n;
         b.setAttribute('role', 'radio');
@@ -527,7 +536,7 @@
       text(f.at, times(m?.auto || s.at));
       if (!f.can) continue;
       f.can.className = `can can${CAN_ART[s.can] ?? 2}`;
-      text(f.can, coins(s.can));
+      amount(f.can, s.can);
       f.less.disabled = !canBeside(f.i, -1);
       f.extra.disabled = !canBeside(f.i, 1);
     }
@@ -767,17 +776,14 @@
       stoodAt = 0;
       if (tk && view.top.length) {
         const won = [];
+        text($('topTitle'), own(view.top[0].k) ? 'ŞAMPİYON SENSİN' : 'KAZANANLAR');
         $('best').replaceChildren(
           ...view.top.map((x, i) => {
             const li = document.createElement('li');
             if (own(x.k)) li.className = 'me';
-            const picture = (cls, src) => {
-              const img = document.createElement('img');
-              img.className = cls;
-              img.src = src;
-              img.alt = '';
-              return img;
-            };
+            const hero = document.createElement('img');
+            hero.src = `img/${['sampiyon', 'ikinci', 'ucuncu'][i]}.webp`;
+            hero.alt = '';
             const n = document.createElement('span');
             n.textContent = own(x.k) ? 'Sen' : x.n;
             const c = document.createElement('b');
@@ -787,8 +793,8 @@
             w.textContent = `+${coins(x.p)}`;
             won.push([w, x.p]);
             const card = document.createElement('div');
-            card.append(picture('medal', `img/madalya-${i + 1}.webp`), n, c, w);
-            li.append(picture('hang', own(x.k) ? 'img/parasut-ben.webp' : 'img/parasut.webp'), card);
+            card.append(n, c, w);
+            li.append(hero, card);
             return li;
           }),
         );
@@ -796,15 +802,15 @@
           $('top').hidden = false;
           root.classList.add('podium');
           stoodAt = performance.now();
-          // The third lands first, the winner last (oyun.css); each prize counts up as its plaque lands.
-          won.forEach(([w, all], i) => countUp(w, all, (won.length - 1 - i) * 220 + 250));
+          // The third stands first, the champion last (oyun.css); each prize counts up once its step is there.
+          won.forEach(([w, all], i) => countUp(w, all, (won.length - 1 - i) * 200 + 350));
         }, 900);
       }
     }
     drawButtons();
   }
   let topT = 0;
-  /** Since when the winners stand: whoever still floats in the sky fades then, not to cross their plaques. */
+  /** Since when the winners stand: whoever still floats in the sky fades then, not to cross them. */
   let stoodAt = 0;
   function countUp(el, all, after) {
     if (still) return;
@@ -1065,6 +1071,35 @@
   function spark(x, y, vx, vy, life, size) {
     if (still || sparks.length > 80) return;
     sparks.push({ x, y, vx, vy, life, size, s: 0 });
+  }
+  /** Gold leaf for the champion: thrown up from behind the podium, it turns in the light as it falls. */
+  const leaves = Array.from({ length: 64 }, (_, i) => ({
+    side: i % 2 ? 1 : -1,
+    vx: 0.12 + Math.random() * 0.75,
+    vy: 0.75 + Math.random() * 0.75,
+    late: Math.random() * 0.45,
+    spin: 3 + Math.random() * 6,
+    p: Math.random() * 6.3,
+    z: 3 + Math.random() * 3.5,
+    c: ['255,214,120', '255,190,72', '255,240,200', '226,232,245'][i % 4],
+  }));
+  function confetti(s) {
+    for (const l of leaves) {
+      const o = s - l.late;
+      if (o < 0 || o > 4) continue;
+      const drag = (1 - Math.exp(-o * 1.7)) / 1.7;
+      const x = W / 2 + l.side * W * (0.1 + l.vx * drag * 0.9) + Math.sin(o * 2.2 + l.p) * 7;
+      const y = H * 0.72 - H * 1.5 * l.vy * drag + 46 * o * o * 0.5 + 34 * o;
+      const lit = Math.cos(o * l.spin + l.p);
+      cx.save();
+      cx.translate(x, y);
+      cx.rotate(l.p + o * 1.3 * l.side);
+      cx.scale(1, 0.15 + 0.85 * Math.abs(lit));
+      cx.globalAlpha = Math.min(1, (4 - o) * 1.2) * (0.55 + 0.45 * Math.abs(lit));
+      cx.fillStyle = `rgb(${l.c})`;
+      cx.fillRect(-l.z / 2, -l.z * 0.8, l.z, l.z * 1.6);
+      cx.restore();
+    }
   }
   /** What the engine throws out in this frame: `k` how hard, `air` how much air there still is to make smoke in. */
   let owed = 0;
@@ -1386,6 +1421,7 @@
     // Everyone who got out comes down under a parachute.
     cx.textAlign = 'center';
     for (let i = chutes.length - 1; i >= 0; i--) if (!jumper(chutes[i], t)) chutes.splice(i, 1);
+    if (stoodAt && !still) confetti((t - stoodAt) / 1000 - 0.6);
   }
 
   if (!token) finish('Oyunu uygulamadan aç: Profil › Oyun merkezi › Yörünge.');

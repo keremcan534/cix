@@ -110,36 +110,43 @@ ol, ul { list-style: none; }
 }
 
 /* The round's first three, as they came down. */
-.top { position: absolute; z-index: 2; inset: auto 10px 10px; text-align: center; }
-.top::before { content: ''; position: absolute; z-index: -1; inset: -34px -10px -10px; background: radial-gradient(50% 62% at 50% 52%, rgb(255 196 84 / .3), transparent 72%), linear-gradient(transparent, rgb(6 11 36 / .8) 45%); animation: rise .5s ease-out backwards; }
-.top h2 { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 0; font-size: 15px; line-height: 20px; font-weight: 800; letter-spacing: .16em; animation: rise .5s ease-out backwards; color: transparent; background: linear-gradient(#fff8dc 20%, #ffd479 55%, #d98a22 88%); -webkit-background-clip: text; background-clip: text; }
-.top h2::before, .top h2::after { content: ''; width: 46px; height: 1px; background: linear-gradient(90deg, transparent, #ffd479); }
+/* The champion's moment: three steps of polished stone, the winners on them, light and confetti (oyun.js confetti) behind. */
+.top { --tall: 172px; --less: 124px; position: absolute; z-index: 2; inset: auto 6px 0; text-align: center; }
+.top::before { content: ''; position: absolute; z-index: -2; inset: -30px -6px 0; background: linear-gradient(transparent, rgb(5 9 32 / .86) 55%); animation: rise .4s ease-out backwards; }
+.light { position: absolute; z-index: -1; left: 50%; bottom: -40px; width: 460px; height: 460px; margin-left: -230px; background: url(img/isik.webp) center / contain no-repeat; animation: dawn .7s ease-out .5s backwards, turn 6s ease-in-out .5s infinite alternate; }
+.top h2 { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 0 0 4px; font-size: 19px; line-height: 24px; font-weight: 800; letter-spacing: .14em; animation: rise .5s ease-out .55s backwards; color: transparent; background: linear-gradient(#fffbe6 20%, #ffd479 52%, #d07c18 88%); -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 0 10px rgb(255 180 70 / .55)); }
+.top h2::before, .top h2::after { content: ''; width: 40px; height: 1px; background: linear-gradient(90deg, transparent, #ffd479); }
 .top h2::after { transform: scaleX(-1); }
-.top ol { display: flex; justify-content: center; align-items: flex-end; gap: 7px; margin: 0; padding: 0; list-style: none; }
-.top li { --d: 0s; position: relative; flex: 1; max-width: 132px; min-width: 0; animation: land .55s cubic-bezier(.2, 1.2, .35, 1) var(--d) backwards; }
-.top li:nth-child(1) { order: 2; flex-grow: 1.14; max-width: 150px; }
+.top ol { display: flex; justify-content: center; align-items: flex-end; margin: 0; padding: 0; list-style: none; overflow: hidden; }
+.top li { --d: 0s; position: relative; flex: 0 1 122px; min-width: 0; }
+.top li:nth-child(1) { order: 2; flex-basis: 146px; }
 .top li:nth-child(2) { order: 1; }
 .top li:nth-child(3) { order: 3; }
-.top li:nth-last-child(2) { --d: .22s; }
-.top li:nth-last-child(3) { --d: .44s; }
-.top .hang { display: block; width: 40px; height: 52px; margin: 0 auto -7px; object-fit: contain; transform-origin: 50% 0; animation: sway 2.8s ease-in-out var(--d) infinite alternate; }
-.top li div { position: relative; overflow: hidden; padding: 6px 6px 8px; border: 0 solid; border-image: url(img/plaket-3.webp) 60 fill / 14px; }
-.top li:nth-child(1) div { padding: 8px 6px 14px; border-image-source: url(img/plaket-1.webp); }
-.top li:nth-child(2) div { padding-bottom: 11px; border-image-source: url(img/plaket-2.webp); }
-.top li div::after { content: ''; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 40%, rgb(255 255 255 / .3) 50%, transparent 60%) 130% 0 / 300% 100% no-repeat; animation: shine .8s ease-out calc(var(--d) + .5s) both; }
-.top .medal { width: 20px; height: 20px; margin-right: 5px; vertical-align: -5px; filter: drop-shadow(0 1px 2px rgb(0 0 0 / .6)); }
-.top li:nth-child(1) .medal { width: 25px; height: 25px; vertical-align: -7px; }
+.top li:nth-last-child(2) { --d: .2s; }
+.top li:nth-last-child(3) { --d: .4s; }
+.top li img { position: relative; z-index: 1; display: block; height: var(--less); margin: 0 auto -9px; animation: arrive .45s cubic-bezier(.2, 1.3, .4, 1) calc(var(--d) + .2s) backwards; }
+/* His body stands in the middle, not the picture: the cup is on one side. */
+.top li:nth-child(1) img { height: var(--tall); left: calc(var(--tall) * -.028); }
+.top li:nth-child(3) img { height: calc(var(--less) * .95); }
+.top li div { position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: center; height: 72px; padding: 9px 8px 4px; background: url(img/basamak-3.webp) center / 100% 100%; animation: step .4s cubic-bezier(.2, .9, .3, 1) var(--d) backwards; }
+.top li:nth-child(2) div { height: 84px; background-image: url(img/basamak-2.webp); }
+.top li:nth-child(1) div { height: 104px; background-image: url(img/basamak-1.webp); }
+.top li div::after { content: ''; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 40%, rgb(255 255 255 / .35) 50%, transparent 60%) 130% 0 / 300% 100% no-repeat; animation: shine .9s ease-out calc(var(--d) + .6s) both; }
 .top span, .top b, .top em { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.top span { font-size: 12.5px; font-weight: 700; color: #dbe4ff; }
-.top .me span { color: #67e8f9; }
-.top b, .top em { display: block; }
-.top b { font-size: 19px; line-height: 1.25; font-weight: 900; }
-.top li:nth-child(1) b { font-size: 25px; line-height: 1.2; }
-.top em { font-style: normal; font-weight: 800; font-size: 12.5px; line-height: 16px; color: #ffe1a0; }
+.top span { font-size: 12px; line-height: 15px; font-weight: 700; color: #dbe4ff; }
+.top li:nth-child(1) span { font-size: 14px; line-height: 17px; font-weight: 800; color: #ffe6ad; }
+.top .me span, .top li.me:nth-child(1) span { color: #67e8f9; }
+.top b { font-size: 18px; line-height: 1.15; font-weight: 900; }
+.top li:nth-child(1) b { font-size: 30px; line-height: 1.05; }
+.top em { font-style: normal; font-weight: 800; font-size: 12px; line-height: 16px; color: #ffe1a0; }
 .top em::before { content: ''; display: inline-block; width: 13px; height: 13px; margin-right: 4px; vertical-align: -2px; background: url(img/jeton.webp) center / contain no-repeat; }
-.top li:nth-child(1) em { font-size: 14px; }
+.top li:nth-child(1) em { font-size: 16px; line-height: 20px; }
+.top li:nth-child(1) em::before { width: 16px; height: 16px; }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
-@keyframes sway { from { transform: rotate(-4deg); } to { transform: rotate(4deg); } }
+@keyframes step { from { transform: translateY(102%); } }
+@keyframes arrive { from { opacity: 0; transform: translateY(-26px) scale(.92); } }
+@keyframes dawn { from { opacity: 0; } }
+@keyframes turn { from { transform: rotate(-5deg); } to { transform: rotate(5deg); } }
 @keyframes shine { from { background-position: 130% 0; } to { background-position: -30% 0; } }
 .top span { font-size: 12px; color: var(--dim); }
 .top b { font-size: 17px; line-height: 1.2; font-weight: 900; }
@@ -166,15 +173,18 @@ ol, ul { list-style: none; }
   .crew em { font-size: 10.5px; }
   /* No room for both: the round's first three take the table's place, the words move to the left. */
   .podium .crew { display: none; }
-  .podium .dial { left: 14px; }
-  .top { inset: auto 8px 6px; }
-  .top .hang { width: 32px; height: 42px; margin-bottom: -6px; }
-  .top h2 { font-size: 13px; line-height: 16px; }
-  .top b { font-size: 17px; }
-  .top li:nth-child(1) b { font-size: 21px; }
-  .top li div { padding: 4px 4px 6px; }
-  .top li:nth-child(1) div { padding: 6px 4px 9px; }
-  .top li:nth-child(2) div { padding-bottom: 8px; }
+  .podium .dial { left: 14px; display: flex; align-items: baseline; gap: 8px; }
+  .podium .note { min-height: 0; }
+  .podium .mult { font-size: 26px; }
+  .podium .mine { display: none; }
+  .top { --tall: 112px; --less: 82px; }
+  .top h2 { margin-bottom: 0; font-size: 15px; line-height: 19px; }
+  .light { width: 360px; height: 360px; margin-left: -180px; bottom: -30px; }
+  .top li div { height: 62px; padding: 7px 6px 3px; }
+  .top li:nth-child(2) div { height: 70px; }
+  .top li:nth-child(1) div { height: 86px; }
+  .top li:nth-child(1) b { font-size: 25px; }
+  .top li:nth-child(1) em { font-size: 14px; line-height: 17px; }
 }
 
 /* The last blasts, newest first; "Daha fazla" (or a tap on them) opens them all. */
@@ -196,12 +206,12 @@ ol, ul { list-style: none; }
 
 /* The desk is low, so that the rocket keeps the room. Its keys are pictures stretched between their round ends. */
 .desk { flex: none; display: grid; grid-template: 40px 44px / 52px 1fr; gap: 6px; padding: 7px 10px max(8px, env(safe-area-inset-bottom)); background: url(img/konsol.webp) center top / 100% 100%, var(--desk); }
-/* The can, and its amount beside it: a can with a longer number gets a wider key. */
-.cans { grid-column: 1 / -1; display: flex; gap: 4px; }
-/* Each can stands in its own well, lit from behind in its colour. */
-.cans button { --lit: .3; flex: 1 1 auto; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 2px; padding: 0 2px; border-radius: 10px; background: radial-gradient(70% 90% at 28% 50%, rgb(var(--beam) / var(--lit)), transparent), var(--well); box-shadow: var(--rim); line-height: 1; font-weight: 800; font-size: 13.5px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-.cans button::before { content: ''; flex: none; width: 23px; height: 32px; background: var(--can) center / contain no-repeat; }
-.cans span { color: transparent; background: linear-gradient(#fff 22%, #cfdcff 55%, #86a2ea 88%); -webkit-background-clip: text; background-clip: text; }
+/* One rack for all the cans: each stands on its own light, its amount in metal numerals beside it (img/sayi-…). */
+.cans { grid-column: 1 / -1; display: flex; border-radius: 11px; background: linear-gradient(rgb(120 150 255 / .1), transparent 45%), var(--well); box-shadow: var(--rim), inset 0 -8px 12px rgb(3 7 26 / .55); }
+.cans button { --lit: .5; position: relative; flex: 1 1 auto; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 4px; padding: 0 3px; border-radius: 10px; background: radial-gradient(22px 9px at var(--foot, 17px) calc(100% - 5px), rgb(var(--beam) / var(--lit)), transparent); line-height: 1; font-weight: 600; font-size: 13px; color: #dfe7ff; }
+.cans button + button::after { content: ''; position: absolute; left: 0; top: 9px; bottom: 9px; width: 1px; background: linear-gradient(transparent, rgb(150 178 255 / .35), transparent); }
+.cans button::before { content: ''; flex: none; width: 24px; height: 33px; background: var(--can) center / contain no-repeat; transition: transform .2s cubic-bezier(.2, 1.5, .4, 1); }
+.num { display: block; height: 11.5px; width: auto; }
 /* A picture per can (two background layers: the picture, the plate). */
 .can1 { --beam: 190 205 230; --can: url(img/yakit-1.webp); }
 .can2 { --beam: 255 70 50; --can: url(img/yakit-2.webp); }
@@ -209,8 +219,8 @@ ol, ul { list-style: none; }
 .can4 { --beam: 60 130 255; --can: url(img/yakit-4.webp); }
 .can5 { --beam: 165 90 255; --can: url(img/yakit-5.webp); }
 .can6 { --beam: 50 225 255; --can: url(img/yakit-6.webp); }
-.cans [aria-checked='true'] span { background-image: linear-gradient(#fff8dc 20%, #ffd479 55%, #e0902a 90%); }
-.cans [aria-checked='true'] { --lit: .7; box-shadow: inset 0 0 0 1.5px #ffcf6e, 0 0 12px rgb(255 190 90 / .4); }
+.cans [aria-checked='true'] { --lit: .95; background: radial-gradient(26px 11px at var(--foot, 17px) calc(100% - 5px), rgb(var(--beam) / var(--lit)), transparent), linear-gradient(rgb(255 214 140 / .22), rgb(255 190 90 / .05)); box-shadow: inset 0 0 0 1.5px #f2c56c, 0 0 14px rgb(255 190 90 / .35); }
+.cans [aria-checked='true']::before { transform: scale(1.14); }
 .go { display: flex; gap: 6px; min-width: 0; }
 .mode[hidden] ~ .go { grid-column: 1 / -1; }
 .pair, .two .cans, .two .go { display: none; }
@@ -294,9 +304,9 @@ ol, ul { list-style: none; }
   .auto .step button { width: 25px; }
   .auto .step output { font-size: 11.5px; }
   .main { font-size: 15px; }
-  .cans { gap: 3px; }
-  .cans button { gap: 1px; padding: 0 1px; font-size: 12px; }
+  .cans button { gap: 2px; padding: 0 2px; font-size: 11.5px; --foot: 13px; }
   .cans button::before { width: 19px; }
+  .cans .num { height: 10px; }
   .half .pick button { width: 24px; }
   .half .auto { gap: 3px; }
   .half .auto .step button { width: 22px; }
@@ -305,12 +315,12 @@ ol, ul { list-style: none; }
   .half .can { margin-left: 3px; padding-left: 27px; background-size: 25px, auto; font-size: 13px; }
 }
 @media (prefers-reduced-motion: reduce) { .shake, .top, .top *, .top::before, .top li div::after, .main.escape, .mult.pop span, .mult.beat span, .mult.beat .wave, [data-phase='ignite'] .mult span { animation: none !important; } [data-phase='ignite'] .ring, .ring .comet { display: none !important; } }
-/* On the smallest phones the cards reach the words: the result was already said before them. */
-@media (max-height: 435px) { .podium .mine { visibility: hidden; } }
+/* The smallest phones: the champion stays clear of the words. */
+@media (max-height: 435px) { .top { --tall: 96px; --less: 72px; } }
+/* The table's lower rows clear away for the champion's light. */
+@media (min-height: 601px) { .podium .crew { -webkit-mask: linear-gradient(#000 60%, transparent 82%); mask: linear-gradient(#000 60%, transparent 82%); } }
 /* Over a room the table stands before the engine: its lower rows clear away while the rocket leaves the ramp. */
 @media (max-height: 600px) {
   .crew { -webkit-mask: linear-gradient(#000 45%, transparent 60%) 0 0 / 100% 221% no-repeat; mask: linear-gradient(#000 45%, transparent 60%) 0 0 / 100% 221% no-repeat; transition: -webkit-mask-position .45s, mask-position .45s; }
   .lift .crew { -webkit-mask-position: 0 44%; mask-position: 0 44%; }
 }
-/* With two fuels their own buttons say how each ended. */
-@media (max-height: 600px) { .podium.two .mine { visibility: hidden; } }

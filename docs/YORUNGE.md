@@ -28,8 +28,9 @@ sözleri APK'da yoktur; yeni sürüm gerekmez.
   geri alır; kazanç jeton jeton cüzdana uçar, bakiye sayarak artar. Roketteyken patlarsa yakıt yanar.
 - **Otomatik kaçış:** yakıttan önce seçilen çarpanda kendiliğinden iner. Çarpan ile − ve + tuşları hep görünür;
   kapalıyken onlara dokunmak otomatik kaçışı da açar.
-- Patlayınca turun **ilk üçü** "Kazananlar" kürsüsünde görünür: altın, gümüş ve bronz plaket, madalya, sayarak artan ödül. Önce
-  üçüncü iner, birinci en son. Adlar kısaltılır (Ayş**).
+- Patlayınca turun **ilk üçü** kürsüye çıkar (sahipler, 22 Aralık 2026: "kazananın egosu nerede?"): ortada altın kupasını
+  kaldıran şampiyon, iki yanında ikinci ve üçüncü, arkada spot ışıkları ve altın konfeti. Sıra çarpana göredir, ödüller
+  sayarak artar. Birinci oyuncunun kendisiyse başlık "ŞAMPİYON SENSİN" olur. Adlar kısaltılır (Ayş**).
 - Yeni tur 5 sn sonra başlar. Sayfası açık kimse yoksa tur açılmaz.
 - **Sayfada sınır, oran, ihtimal yazmaz** (sahipler, 22 Aralık 2026). Yeni metin eklerken de yazılmaz.
 
