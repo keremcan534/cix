@@ -16,6 +16,7 @@
 // every recipient's slice is the same draw repeated; a row like that counts its first slice only (`count` draws).
 // Before, each recipient had a draw of their own: all of them count.
 import { HttpError, auth, db, int, publicNoOf } from './core.mjs';
+import { crewSql, notCrew } from './crew-rule.mjs';
 import { DEFAULT_CONFIG } from './lucky-rules.mjs';
 import { testIdsOf } from './live-registry.mjs';
 import { live } from './live-settings.mjs';
@@ -44,10 +45,10 @@ const EFF = `CASE WHEN cardinality(s.recipients) > 1 AND s.created_at >= '${ONE_
     AND NOT EXISTS (SELECT 1 FROM generate_subscripts(s.draws, 1) i WHERE s.draws[i] IS DISTINCT FROM s.draws[((i - 1) % s.count) + 1])
   THEN s.draws[1:s.count] ELSE s.draws END`;
 
-/** Whose sends ($3: the Test hesapları's app IDs). */
+/** Whose sends ($3: the Test hesapları's app IDs; the team's test accounts, crew-rule.mjs, count as tests too). */
 const WHO = {
-  real: "NOT (coalesce(u.public_no::text, '') = ANY($3::text[]))",
-  test: 'u.public_no::text = ANY($3::text[])',
+  real: `NOT (coalesce(u.public_no::text, '') = ANY($3::text[])) AND ${notCrew('u.id')}`,
+  test: `(u.public_no::text = ANY($3::text[]) OR ${crewSql('u.id')})`,
   all: 'cardinality($3::text[]) >= 0',
 };
 
@@ -156,8 +157,8 @@ export const luckyReportRoutes = {
       db.query(`${base} SELECT s.public_no, s.name, ${SUMS} FROM s GROUP BY s.user_id, s.public_no, s.name ORDER BY played DESC, paid DESC LIMIT 20`, p),
       db.query(`${base} SELECT s.public_no, s.name, ${SUMS} FROM s GROUP BY s.user_id, s.public_no, s.name HAVING sum(s.payout) > sum(s.cost) ORDER BY sum(s.payout) - sum(s.cost) DESC LIMIT 10`, p),
       db.query(`${base} SELECT s.public_no, s.name, ${SUMS} FROM s GROUP BY s.user_id, s.public_no, s.name HAVING sum(s.payout) < sum(s.cost) ORDER BY sum(s.payout) - sum(s.cost) LIMIT 10`, p),
-      // The daily limit counts everyone's rewards since the start of today, as the send does (lucky.mjs paidToday).
-      db.query(`SELECT coalesce(sum(payout), 0) AS n FROM lucky_sends WHERE created_at >= ${DAY_START}`),
+      // The daily limit counts every real person's rewards since the start of today, as the send does (lucky.mjs paidToday).
+      db.query(`SELECT coalesce(sum(payout), 0) AS n FROM lucky_sends l WHERE created_at >= ${DAY_START} AND ${notCrew('l.user_id')}`),
     ]);
     const draws = mults.rows.reduce((a, r) => a + n(r.hits), 0);
     const used = n(today.rows[0].n);

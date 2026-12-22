@@ -37,6 +37,7 @@
 import crypto from 'node:crypto';
 
 import { HttpError, PLAN_PER_CALL, auth, clientIp, db, env, int, publicText, readJson, tx } from './core.mjs';
+import { notCrew } from './crew-rule.mjs';
 import { panelDetail } from './panel.mjs';
 import { DEFAULT_OPENERS, DEFAULT_QUICK, DEFAULT_TEMPLATES, TEMPLATE_COUNT, linesOf, manCap, manScore, streamerScore } from './auto-chat-rules.mjs';
 import { live } from './live-settings.mjs';
@@ -152,7 +153,7 @@ export async function noteAutoReply(me, to) {
   await db.query('UPDATE auto_sends SET replied_at = now() WHERE sender = $1 AND recipient = $2 AND replied_at IS NULL', [to, me]);
 }
 
-// --- Matching ----------------------------------------------------------------------------------------------------
+// --- Matching (never a test account on either side: crew-rule.mjs) -------------------------------------------------
 const onlineSql = (x, minutes) => `EXISTS (SELECT 1 FROM sessions o WHERE o.user_id = ${x} AND o.last_seen_at > now() - make_interval(mins => ${minutes}))`;
 const prefSql = (x, col) => `coalesce((SELECT p.${col} FROM privacy_settings p WHERE p.user_id = ${x}), true)`;
 
@@ -208,7 +209,7 @@ export function candidateRead(s) {
               WHERE u.gender = 'Erkek' AND u.deleted_at IS NULL AND u.id IN (${seenSql('1440')})
               ORDER BY online DESC, u.created_at DESC
              OFFSET 0) u
-      WHERE ${prefSql('u.id', 'auto_receive')}
+      WHERE ${prefSql('u.id', 'auto_receive')} AND ${notCrew('u.id')}
         AND NOT coalesce((SELECT true FROM auto_sends a WHERE a.recipient = u.id AND a.created_at > now() - make_interval(mins => $3) LIMIT 1), false)
         AND ($4 = 0 OR NOT EXISTS (SELECT 1 FROM messages m WHERE m.sender = u.id AND m.created_at > now() - make_interval(mins => $4)))
         AND NOT ${streamerSql('u.id')}
@@ -237,7 +238,7 @@ async function readyStreamers(s) {
             (SELECT count(*)::int FROM message_holds h WHERE h.earner = u.id AND h.status <> 'pending' AND h.delivered_at > now() - interval '7 days') AS total,
             (SELECT count(*)::int FROM message_holds h WHERE h.earner = u.id AND h.status = 'won' AND h.delivered_at > now() - interval '7 days') AS in_time
        FROM users u
-      WHERE ${womanSql('u')} AND u.deleted_at IS NULL AND ${prefSql('u.id', 'auto_send')}
+      WHERE ${womanSql('u')} AND u.deleted_at IS NULL AND ${prefSql('u.id', 'auto_send')} AND ${notCrew('u.id')}
         AND ${onlineSql('u.id', '$1')}
         AND coalesce((SELECT q.used FROM auto_quota q WHERE q.user_id = u.id AND q.day = ${TODAY} AND q.kind = 'auto'), 0) < $2
         AND NOT EXISTS (SELECT 1 FROM auto_sends a WHERE a.sender = u.id AND a.kind = 'streamer' AND a.created_at > now() - make_interval(mins => $3))
@@ -332,6 +333,7 @@ async function openerRound(batch) {
     `${PLAN_PER_CALL} SELECT u.id, u.name FROM users u
       WHERE u.gender = 'Erkek' AND u.deleted_at IS NULL
         AND EXISTS (SELECT 1 FROM privacy_settings p WHERE p.user_id = u.id AND p.auto_opener AND p.auto_opener_seen)
+        AND ${notCrew('u.id')}
         AND ${onlineSql('u.id', '$1')}
         AND coalesce((SELECT q.used FROM auto_quota q WHERE q.user_id = u.id AND q.day = ${TODAY} AND q.kind = 'opener'), 0) < $2
         AND NOT EXISTS (SELECT 1 FROM auto_sends a WHERE a.sender = u.id AND a.kind = 'opener' AND a.created_at > now() - make_interval(mins => $3))
@@ -343,7 +345,7 @@ async function openerRound(batch) {
   if (!men.rowCount) return 0;
   const women = await matchRead(
     `SELECT u.id, ${streamerSql('u.id')} AS streamer, ${onlineSql('u.id', '$1')} AS online FROM users u
-      WHERE ${womanSql('u')} AND u.deleted_at IS NULL AND ${prefSql('u.id', 'auto_receive')}
+      WHERE ${womanSql('u')} AND u.deleted_at IS NULL AND ${prefSql('u.id', 'auto_receive')} AND ${notCrew('u.id')}
         AND ${onlineSql('u.id', '1440')}
         AND NOT EXISTS (SELECT 1 FROM auto_sends a WHERE a.recipient = u.id AND a.kind = 'opener' AND a.created_at > now() - make_interval(mins => $2))
         AND (SELECT count(*) FROM auto_sends a WHERE a.recipient = u.id AND a.kind = 'opener' AND a.created_at >= ${DAY_START}) < $3

@@ -34,6 +34,7 @@
 import crypto from 'node:crypto';
 
 import { HttpError, PLAN_PER_CALL, auth, clientIp, db, env, int, limit, readJson, readRaw, tx, userId } from './core.mjs';
+import { crewRoleSql } from './crew-rule.mjs';
 import { live } from './live-settings.mjs';
 import { keyOf, readStored } from './media.mjs';
 import { panelDetail } from './panel.mjs';
@@ -182,7 +183,8 @@ async function estimateOf(photo) {
 /**
  * The account's woman marks from its checks (inside a transaction): woman_verified_at from the newest approved face
  * check that showed a woman (the AI said female, or staff approved it) or an approved ID check whose document says F;
- * woman_check_open while a face check waits for staff. Every place that changes a check calls this.
+ * woman_check_open while a face check waits for staff. Every place that changes a check calls this. A test account in the
+ * role "Yayıncı" (crew.mjs) is a verified woman without one, so nothing here changes it.
  */
 export async function syncWoman(c, uid) {
   await c.query(
@@ -192,7 +194,7 @@ export async function syncWoman(c, uid) {
                                AND ((i.kind = 'face' AND (i.gender_estimate = 'female' OR i.decided_by IS NOT NULL)) OR (i.kind = 'id' AND i.doc_sex = 'F'))),
        woman_check_open = NOT u.woman_staff_only AND EXISTS (SELECT 1 FROM identity_checks i WHERE i.user_id = u.id AND i.kind = 'face' AND i.status = 'review'
                                                             AND NOT 'withdrawn' = ANY(i.reasons) AND i.gender_estimate IS DISTINCT FROM 'male')
-     WHERE u.id = $1`,
+     WHERE u.id = $1 AND NOT ${crewRoleSql('u.id', 'host')}`,
     [uid],
   );
 }

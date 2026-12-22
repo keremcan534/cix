@@ -15,6 +15,7 @@
 //   POST /api/admin/families/challenges/resolve { id, outcome: keep|void, reason } → { ok }
 //   POST /api/admin/families/challenges/cancel { id, reason } → { ok }
 import { HttpError, auth, clientIp, db, int, limit, publicText, readJson, tx } from './core.mjs';
+import { notCrew } from './crew-rule.mjs';
 import { systemSay } from './family-assistant.mjs';
 import { APP_PARTS, APP_PART_NAME, challengeScoreOf, prestigeOf } from './family-rules.mjs';
 import { grantBySource } from './family-eco.mjs';
@@ -37,7 +38,8 @@ export const competeOn = () => {
   const r = rulesNow();
   return r.compete.on && r.growth.on;
 };
-const LISTED = `f.closed_at IS NULL AND f.status = 'active'`;
+/** Families in the rankings: none of the test accounts' (crew-rule.mjs). */
+const LISTED = `f.closed_at IS NULL AND f.status = 'active' AND ${notCrew('f.leader')}`;
 
 // --- The minute's count --------------------------------------------------------------------------------------------
 

@@ -5,7 +5,8 @@
 //
 // Read only, counts alone (nobody's name or ID); the panel works out the percentages. Who counts: accounts that are
 // open now and are people of the app (role user). Deleted accounts, staff, the panel's own accounts, Coins Bank
-// accounts, the smoke-test accounts (admin.mjs TEST_ACCOUNT) and Test hesapları (Canlı ayarlar › test_ids) don't.
+// accounts, the smoke-test accounts (admin.mjs TEST_ACCOUNT), Test hesapları (Canlı ayarlar › test_ids) and the team's
+// test accounts (crew-rule.mjs) don't.
 //
 // Days are Turkey's. The app keeps when someone was last seen, not each day they came, so:
 //   active    last seen today, and in the last 7 days
@@ -14,6 +15,7 @@
 //   week      last seen 7 or more days after the day they signed up; `of`: those who signed up 7 or more days ago
 // "Exactly on day 1 / day 7" needs each day's visits, which nothing records, so it isn't given.
 import { HttpError, auth, db } from './core.mjs';
+import { crewSql, notCrew } from './crew-rule.mjs';
 import { TEST_ACCOUNT } from './admin.mjs';
 import { testIdsOf } from './live-registry.mjs';
 import { live } from './live-settings.mjs';
@@ -22,7 +24,7 @@ import { agencyAssistantSql, agencyOwnerSql, agencyStreamerSql } from './streame
 const day = (x) => `(${x} AT TIME ZONE 'Europe/Istanbul')::date`;
 
 /** People of the app, over alias `u`; $1: the Test hesapları's app IDs (text[]). */
-const PERSON = `u.deleted_at IS NULL AND u.role = 'user' AND NOT (${TEST_ACCOUNT}) AND NOT (u.public_no::text = ANY($1::text[]))`;
+const PERSON = `u.deleted_at IS NULL AND u.role = 'user' AND NOT (${TEST_ACCOUNT}) AND NOT (u.public_no::text = ANY($1::text[])) AND ${notCrew('u.id')}`;
 
 /**
  * When account `u` was last seen in the app: its sessions (the website's and an appeal's aside), its phones and its
@@ -70,7 +72,7 @@ const AGENCIES = `
          count(*) FILTER (WHERE a.status = 'approved' AND EXISTS (SELECT 1 FROM agency_streamers s WHERE s.agency_id = a.id AND s.ended_at IS NULL AND s.contract = 'approved')) AS with_streamers,
          count(*) FILTER (WHERE a.status = 'pending') AS pending
     FROM agencies a LEFT JOIN users u ON u.id = a.owner_id
-   WHERE u.id IS NULL OR NOT ((${TEST_ACCOUNT}) OR u.public_no::text = ANY($1::text[]))`;
+   WHERE u.id IS NULL OR NOT ((${TEST_ACCOUNT}) OR u.public_no::text = ANY($1::text[]) OR ${crewSql('u.id')})`;
 
 export const userSummaryRoutes = {
   async 'GET /api/admin/users/summary'(req) {

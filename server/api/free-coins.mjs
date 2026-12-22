@@ -29,6 +29,7 @@
 // what 1.000 diamonds are worth (Canlı ayarlar › elmas değeri and kur). The Test hesapları (Canlı ayarlar › test_ids)
 // are apart (`test`), never in the figures. Days are Turkey's; `week` starts on Monday. Read only.
 import { HttpError, auth, db } from './core.mjs';
+import { crewSql } from './crew-rule.mjs';
 import { SHOP } from './catalog.mjs';
 import { giftOf } from './custom-gifts.mjs';
 import { testIdsOf } from './live-registry.mjs';
@@ -82,7 +83,7 @@ const SOURCE_SQL = `CASE
 const LOTS = (from) => `
   WITH f AS MATERIALIZED (
     SELECT l.id, l.user_id, l.amount, l.remaining, l.created_at, ${SOURCE_SQL} AS source,
-           coalesce(u.public_no::text, '') = ANY($1::text[]) AS test
+           coalesce(u.public_no::text, '') = ANY($1::text[]) OR ${crewSql('u.id')} AS test
       FROM coin_lots l
       JOIN users u ON u.id = l.user_id
       LEFT JOIN ledger g ON g.user_id = l.user_id AND g.currency = 'coin' AND g.ref = l.ref AND g.amount > 0

@@ -62,6 +62,7 @@ import {
   EARLY_START_MINUTES,
 } from './event-rules.mjs';
 import { HttpError, UUID, auth, clientIp, db, env, int, limit, publicText, readJson, text, tx } from './core.mjs';
+import { crewSeen } from './crew-rule.mjs';
 // economy.mjs reaches this file through live.mjs; what it gives here is used only inside handlers and the sweep.
 import { itemNotice } from './system-notices.mjs';
 import { grantReward, pickReward, rewardChoices, rewardItem } from './economy.mjs';
@@ -696,6 +697,7 @@ export const eventRoutes = {
       "r.room_type <> 'private'",
       'o.deleted_at IS NULL',
       NOT_BLOCKED,
+      crewSeen('e.owner_id', '$1'),
       `(e.ended_at IS NULL OR e.ended_at > now() - interval '${ENDED_LISTED_DAYS} days')`,
       "(e.end_reason IS NULL OR e.end_reason <> 'not_started')",
     ];

@@ -34,6 +34,7 @@
 // mic count and mic queue are kept here and written into the LiveKit room's metadata (pushRoomMeta), which
 // LiveKit hands every phone in the room the moment it changes, and again on joining.
 import { HttpError, LIVE_SANCTION, PLAN_PER_CALL, SANCTION_SELECT, UUID, auth, blockedBetween, db, env, filesOut, int, limit, publicNoOf, publicText, readJson, sanctionView, sha, text, tx, userId } from './core.mjs';
+import { crewSeen } from './crew-rule.mjs';
 // live.mjs imports this file too; its functions are only used inside handlers, after both have loaded.
 import { announceRoom, deleteVoiceRoom, presenceNewer, presenceTracked, removeFromVoice, roomPacket, roomService, voiceCounts, voiceParticipants, writeSeat } from './live.mjs';
 import { applySanction, applyVoice, audit, liftSanction, videoLayout } from './sanctions.mjs';
@@ -753,7 +754,8 @@ export const roomRoutes = {
    * Open rooms, fullest first, without the ones whose owner and you have blocked each other. Once LiveKit's
    * webhooks arrive (live.mjs presenceTracked), also without other people's rooms nobody is in: such a room stays
    * open with its blacklist and admins, and is listed again as soon as someone joins. A room resting for lack of
-   * staff (room-autoclose.mjs) is left out the same way. Rooms you own or run are always listed.
+   * staff (room-autoclose.mjs) is left out the same way. Rooms you own or run are always listed. A test account's room
+   * (crew-rule.mjs) only the test accounts see here; its link and its ID open it for anyone.
    *
    * The order is the Dinamik oda sıralaması's (room-rank.mjs, 29 Nov 2026): the rooms staff pinned first, at their place
    * (listed even with nobody in them), then the last count's score, then the people. Each row says so: `rankScore`
@@ -778,6 +780,7 @@ export const roomRoutes = {
                                 UNION ALL SELECT room_id FROM room_admins WHERE user_id = $1)
          AND r.closed_at IS NULL AND u.deleted_at IS NULL
          AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker = r.owner AND b.blocked = $1) OR (b.blocker = $1 AND b.blocked = r.owner))
+         AND ${crewSeen('r.owner', '$1')}
          AND (r.owner = $1 OR EXISTS (SELECT 1 FROM room_admins a WHERE a.room_id = r.id AND a.user_id = $1)
               OR (r.paused_at IS NULL AND (NOT $2::boolean OR r.owner = ANY($3::uuid[]) OR EXISTS (SELECT 1 FROM room_presence p WHERE p.room = 'oda-' || r.id::text))))
        ORDER BY array_position($3::uuid[], r.owner),

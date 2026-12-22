@@ -38,6 +38,7 @@
 import crypto from 'node:crypto';
 
 import { HttpError, auth, clientIp, db, env, int, limit, liveBan, move, publicNoOf, readJson, readRaw, sha, text, tx } from './core.mjs';
+import { crewSql, notCrew } from './crew-rule.mjs';
 import {
   CATEGORIES,
   CURRENCY,
@@ -972,10 +973,10 @@ const SUMMARY_PERIODS = {
   '30d': [`(${DAY_START} - interval '29 days')`, 'now()'],
   month: [`(date_trunc('month', now() AT TIME ZONE '${TZ}') AT TIME ZONE '${TZ}')`, 'now()'],
 };
-/** Whose calls ($1: the Test hesapları's app IDs): real people, the Test hesapları, everyone. */
+/** Whose calls ($1: the Test hesapları's app IDs): real people, the tests (the team's test accounts too, crew-rule.mjs), everyone. */
 const WHO = {
-  real: "NOT (coalesce(u.public_no::text, '') = ANY($1::text[]))",
-  test: 'u.public_no::text = ANY($1::text[])',
+  real: `NOT (coalesce(u.public_no::text, '') = ANY($1::text[])) AND ${notCrew('u.id')}`,
+  test: `(u.public_no::text = ANY($1::text[]) OR ${crewSql('u.id')})`,
   all: 'cardinality($1::text[]) >= 0',
 };
 /** One group's sums, in hundredths of a coin (TingU's amounts have two decimals). */

@@ -11,6 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { HttpError, auth, db, env } from './core.mjs';
+import { notCrew } from './crew-rule.mjs';
 import { voiceCounts } from './live.mjs';
 import { cpuTimes, memUse, netBytes } from './server-load-core.mjs';
 
@@ -119,7 +120,7 @@ export const serverLoadRoutes = {
     const u = await auth(req);
     if (u.role !== 'admin') throw new HttpError(403, 'Yönetici hesabı gerekli');
     const online = (
-      await db.query(`SELECT count(DISTINCT user_id)::int AS n FROM sessions WHERE scope = 'full' AND last_seen_at > now() - make_interval(mins => $1)`, [ONLINE_MINUTES])
+      await db.query(`SELECT count(DISTINCT user_id)::int AS n FROM sessions s WHERE scope = 'full' AND last_seen_at > now() - make_interval(mins => $1) AND ${notCrew('s.user_id')}`, [ONLINE_MINUTES])
     ).rows[0].n;
     const counts = await voiceCounts().catch(() => null);
     let rooms = 0;

@@ -100,6 +100,8 @@ export const WIPE_EXTRA = [
   'diamond_sale_paid',
   // Yörünge (313): the rounds and the fuel taken in them.
   'orbit_rounds', 'orbit_fuel',
+  // Ekip cihazı ve Ekip test hesabı (315): the phones and accounts they name are emptied too.
+  'crew_devices', 'crew_accounts',
 ];
 
 /** Every table emptied: the data copy's (users last, by DELETE) and the extra ones. */

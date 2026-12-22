@@ -7,6 +7,7 @@
 import crypto from 'node:crypto';
 
 import { HttpError, PLAN_PER_CALL, db, move } from './core.mjs';
+import { crewSql } from './crew-rule.mjs';
 import { live } from './live-settings.mjs';
 import { LOCK_HOURS, diamondState } from './wallet.mjs';
 import { WEEKLY_LEVELS_DEFAULT, cleanWeeklyLevels, isNewAgency, levelFor } from './agency-level-rules.mjs';
@@ -562,6 +563,7 @@ export async function chainAt(c, agencyId, t) {
  * Computes the commission of one income event, once. The event's moment decides everything: the streamer's
  * agency then, the parent then, each rate in force then, the pool cap then. Writes the commission record, one
  * ledger row per agency share and the BD's separate row; marks the event done. Returns the record or null.
+ * A test account's income (crew-rule.mjs) earns nobody a commission: no record, no ledger row, no level, no BD share.
  */
 export async function calcEvent(c, eventId, { nowait = false } = {}) {
   const er = await c.query("SELECT * FROM income_events WHERE id = $1 AND calc_status = 'pending' FOR UPDATE SKIP LOCKED", [eventId]);
@@ -570,8 +572,9 @@ export async function calcEvent(c, eventId, { nowait = false } = {}) {
   const t = new Date(ev.occurred_at);
   const { values: s, ids } = await settingsAt(c, t);
   const done = (status) => c.query('UPDATE income_events SET calc_status = $2 WHERE id = $1', [ev.id, status]);
-  const link = await c.query('SELECT agency_id, joined_at, invited_by FROM agency_streamers WHERE streamer_id = $1 AND joined_at <= $2 AND (ended_at IS NULL OR ended_at > $2) ORDER BY joined_at DESC LIMIT 1', [ev.streamer_id, t]);
+  const link = await c.query(`SELECT agency_id, joined_at, invited_by, ${crewSql('streamer_id')} AS crew FROM agency_streamers WHERE streamer_id = $1 AND joined_at <= $2 AND (ended_at IS NULL OR ended_at > $2) ORDER BY joined_at DESC LIMIT 1`, [ev.streamer_id, t]);
   if (!link.rowCount) return (await done('no_agency'), null);
+  if (link.rows[0].crew) return (await done('excluded'), null);
   // A type added after the settings were stored counts as its default.
   if (!(s.income_types[ev.source_type] ?? DEFAULTS.income_types[ev.source_type])) return (await done('excluded'), null);
   // No agency commission through a man's account (streamer_policy.women_only).
