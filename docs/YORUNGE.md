@@ -22,10 +22,15 @@ sözleri APK'da yoktur; yeni sürüm gerekmez.
   10× İNANILMAZ, 20×, 50×, 100× ve 200× EFSANE. Yazı ciddidir (sahipler, 22 Aralık 2026: çizilmiş balon harfler "komik
   duruyor" diye kaldırıldı): sayının yazı tipi, metal parlaklık. Her söz kendi biçiminde gelir, kimi harf harf (`oyun.js`
   `CHEER`, `ENTER`).
+- Roket uçarken kendi ekseninde döner ve havayı yarar (sahipler, 22 Aralık 2026: "roketin hızlı olduğunu görsel olarak
+  ifade edecek"): burnunda yoğunlaşan buhar, gövdeye ve kanatlara dolanan sarmal akım, yanlardan geçen rüzgâr; 2×, 5×,
+  10×, 20×, 50× ve 100×'te bulut konisi açılıp arkaya süpürülür (`oyun.js` `wind`, `burstThrough`). Yarım dönüşün 36
+  karesi `img/roket-don.webp`'dedir (satırda 9; `roket.webp`'den üretildi). Hareketi azaltan telefonda dönüş ve akım yok.
 - Oyuna girenler sahnenin solunda tablo halindedir: yakıtı üstte, kaçtığı çarpan altında; kaçmamışsa "–", patladıysa
   "yandı". Her satırda kişinin profil fotoğrafı vardır (sahipler, 22 Aralık 2026); fotoğrafı yoksa adının ilk harfi.
   Üstte tur numarası yazar (`orbit_rounds.id`; cüzdandaki `r<numara>`). Alttaki şeritte son patlamalar durur; **Daha
-  fazla** ile hepsi açılır: son 50 tur, en yenisi başta. Eski oyundaki "kaç tur hangi aralıkta patladı" tablosu yok
+  fazla** ile hepsi açılır: son 100 tur, en yenisi başta (sahipler, 22 Aralık 2026: küçük
+  sayılar, çok veri); üstünde son 50 uçuşun ne kadar yükseldiğini gösteren çizelge. Eski oyundaki "kaç tur hangi aralıkta patladı" tablosu yok
   (sahipler: oyunda oran yazmaz).
 - Patlamadan **Kaç**'a basan roketten fırlar, paraşütü açılır (kendisininki turkuaz ve altın) ve yakıtını o çarpanla
   geri alır; kazanç jeton jeton cüzdana uçar, bakiye sayarak artar. Roketteyken patlarsa yakıt yanar.

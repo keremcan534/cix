@@ -778,19 +778,49 @@
   let full = 1;
 
   let lastKey = '';
-  /** The last 50 blasts, newest first: read when the page opens, then each round as it blows up (`pastId`: the newest). */
+  /** The last 100 blasts, newest first: read when the page opens, then each round as it blows up (`pastId`: the newest). */
   let past = [];
   let pastId = null;
   function pastFrom(a) {
     past = a.history ?? [];
     pastId = a.view.round?.phase === 'done' ? a.view.round.id : null;
   }
+  /** The numbers alone: a hundred small × signs would only be noise. */
   const chip = (tag, x) => {
     const e = document.createElement(tag);
-    e.textContent = times(x);
+    e.textContent = times(x).replace('×', '');
     e.className = tier(x);
     return e;
   };
+  /** The last 50 flights side by side, newest first: how high each one got (log scale). Only the highest carries its number. */
+  function drawPast() {
+    if (!past.length) return;
+    const some = past.slice(0, 50);
+    const peak = Math.max(...some);
+    const top = Math.log(Math.max(1000, peak) / 100) * 1.06;
+    const high = (x) => Math.max(0.025, Math.log(x / 100) / top);
+    const best = some.indexOf(peak);
+    $('trails').replaceChildren(...some.map((x, i) => {
+      const e = document.createElement('i');
+      e.className = tier(x);
+      e.style.height = `${(high(x) * 100).toFixed(1)}%`;
+      if (i === best) {
+        const b = document.createElement('b');
+        b.textContent = times(x);
+        // Its number stays inside the picture at both ends.
+        b.className = i < some.length * 0.12 ? 'first' : i > some.length * 0.88 ? 'end' : '';
+        e.append(b);
+      }
+      return e;
+    }));
+    let under = -1;
+    $('heights').replaceChildren(...[200, 500, 1000, 5000, 10000, 50000].filter((x) => high(x) < 1 && high(x) - under > 0.2 && (under = high(x))).map((x) => {
+      const e = document.createElement('i');
+      e.style.bottom = `${(high(x) * 100).toFixed(1)}%`;
+      e.textContent = `${x / 100}×`;
+      return e;
+    }));
+  }
   let crewKey = '';
   let topKey = '';
   /** Everything that changes with a message or a tap. */
@@ -846,15 +876,14 @@
 
     if (r && p === 'done' && r.crash && r.id !== pastId) {
       pastId = r.id;
-      past = [r.crash, ...past].slice(0, 50);
+      past = [r.crash, ...past].slice(0, 100);
     }
     const lk = past.join();
     if (lk !== lastKey) {
       lastKey = lk;
-      $('last').replaceChildren(
-        ...past.slice(0, 14).map((x) => chip('i', x)),
-      );
+      $('last').replaceChildren(...past.slice(0, 20).map((x) => chip('i', x)));
       $('grid').replaceChildren(...past.map((x) => chip('li', x)));
+      drawPast();
     }
 
     text($('count'), r?.players ? `${coins(r.players)} kişi` : 'Roket boş');
@@ -949,7 +978,7 @@
   const cv = $('sky');
   const cx = cv.getContext('2d');
   const pic = {};
-  for (const [k, f] of Object.entries({ sky1: 'gok-1', sky2: 'gok-2', sky3: 'gok-3', ground: 'us', moon: 'ay', station: 'istasyon', ringed: 'halkali', rock: 'goktasi', galaxy: 'galaksi', ramp: 'rampa', rocket: 'roket', fire0: 'alev-1', fire1: 'alev-2', fire2: 'alev-3', puff0: 'bulut-1', puff1: 'bulut-2', puff2: 'bulut-3', blast0: 'patlama-1', blast1: 'patlama-2', blast2: 'patlama-3', chute: 'parasut', mine: 'parasut-ben', diver: 'kacis' })) {
+  for (const [k, f] of Object.entries({ sky1: 'gok-1', sky2: 'gok-2', sky3: 'gok-3', ground: 'us', moon: 'ay', station: 'istasyon', ringed: 'halkali', rock: 'goktasi', galaxy: 'galaksi', ramp: 'rampa', rocket: 'roket', roll: 'roket-don', fire0: 'alev-1', fire1: 'alev-2', fire2: 'alev-3', puff0: 'bulut-1', puff1: 'bulut-2', puff2: 'bulut-3', blast0: 'patlama-1', blast1: 'patlama-2', blast2: 'patlama-3', chute: 'parasut', mine: 'parasut-ben', diver: 'kacis' })) {
     const i = new Image();
     i.src = `img/${f}.webp`;
     // Decoded now, not at the launch or the blast.
@@ -1147,16 +1176,118 @@
     glow(0, size * 0.54, size * 0.15, '255,244,220', 0.85 * Math.min(1, power));
   }
 
-  function rocket(at, size, t, power) {
+  /** The roll about its own axis, in turns since the launch: it winds up as the rocket gathers speed. The pictures of half
+   *  a turn stand in img/roket-don.webp, nine to a row; with four fins and a window on both sides the other half is alike. */
+  const ROLL = 36;
+  const turned = (s) => { const q = Math.max(0, s - 0.35); return q - 3.3 * (1 - Math.exp(-q / 6)); };
+  function hull(size, turns) {
+    const i = pic.roll;
+    if (!turns || !i.complete || !i.naturalWidth) return put(pic.rocket, -size / 2, -size / 2, size, size);
+    const n = Math.floor(((turns * 2) % 1) * ROLL);
+    cx.drawImage(i, (n % 9) * 130, Math.floor(n / 9) * 312, 130, 312, -0.203 * size, -0.4875 * size, 0.406 * size, 0.975 * size);
+  }
+  /** Vapour, painted once: a soft streak (stamped along each thread of air) and the cone of cloud the nose presses together. */
+  const paint = (w, h, at) => {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const q = c.getContext('2d');
+    const d = q.createImageData(w, h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) d.data.set([222, 236, 255, Math.round(255 * Math.min(1, Math.max(0, at((x + 0.5) / w, (y + 0.5) / h))))], (y * w + x) * 4);
+    q.putImageData(d, 0, 0);
+    return c;
+  };
+  const wisp = paint(96, 32, (x, y) => Math.sin(Math.PI * x) ** 2 * Math.exp(-(((y - 0.5) / 0.17) ** 2)) * (0.75 + 0.25 * Math.sin(y * 31 + x * 5)));
+  const cone = paint(180, 220, (x, y) => {
+    // Across the middle -1…1, down 0…1; the shell opens like a bow wave and thins out along the sides.
+    const o = Math.abs(x * 2 - 1);
+    const shell = 0.1 + 0.86 * o ** 1.9;
+    const d = y - shell;
+    const body = d < 0 ? Math.exp(-((d / 0.035) ** 2)) : Math.exp(-((d / (0.09 + 0.12 * o)) ** 2));
+    const run = 0.9 + 0.1 * Math.sin(o * 17 + Math.sin(y * 7) * 2);
+    return 0.8 * body * run * Math.exp(-((o / 0.62) ** 2) * 1.5);
+  });
+  function stamp(x, y, a, long, wide, alpha) {
+    if (alpha < 0.02) return;
+    cx.save();
+    cx.translate(x, y);
+    cx.rotate(a);
+    cx.globalAlpha = Math.min(1, alpha);
+    cx.drawImage(wisp, -long / 2, -wide / 2, long, wide);
+    cx.restore();
+  }
+  /** The air it cuts: it is pressed into cloud at the nose, winds round the hull with the roll, leaves the fins and
+   *  corkscrews away behind, and streams past at both sides. `near`: the half this side of the hull. */
+  const AIR = 18;
+  const GUSTS = Array.from({ length: 12 }, (_, i) => ({ side: i % 2 ? 1 : -1, off: 0.26 + ((i * 7) % 12) * 0.052, lag: (i * 0.618) % 1, pace: 430 + ((i * 5) % 12) * 26 }));
+  function wind(size, turns, t, k, near) {
+    cx.save();
+    cx.globalCompositeOperation = 'lighter';
+    for (let j = 0; j < 6; j++) {
+      // Four threads from the fins, two thin ones from the nose.
+      const fin = j < 4;
+      let last = null;
+      for (let i = 0; i <= AIR; i++) {
+        const q = i / AIR;
+        const y = (fin ? -0.12 : -0.5) + q * (fin ? 2.3 : 1.5);
+        // Hugs the hull down to the fins' tips, then opens slowly.
+        const r = Math.min(fin ? 0.2 : 0.15, 0.05 + (y + 0.52) * 0.24) + Math.max(0, y - 0.39) * 0.085;
+        const a = Math.PI * 2 * ((fin ? j / 4 : j / 2 + 0.12) - turns + (y - 0.39) / 1.5);
+        const here = { x: r * Math.sin(a) * size, y: y * size, z: Math.cos(a) };
+        if (last && (here.z + last.z >= 0) === near) {
+          const gust = 0.5 + 0.5 * Math.cos(Math.PI * 2 * (y * 0.7 - t / 460 + j * 0.37));
+          const lit = k * Math.min(1, q * 5) * (1 - q) ** 1.1 * (0.3 + 0.7 * gust) * (near ? 1 : 0.55);
+          const long = Math.hypot(here.x - last.x, here.y - last.y);
+          stamp((here.x + last.x) / 2, (here.y + last.y) / 2, Math.atan2(here.y - last.y, here.x - last.x), long * 2.1 + size * 0.12, size * ((fin ? 0.1 : 0.075) + q * 0.14), lit * (fin ? 0.62 : 0.44));
+        }
+        last = here;
+      }
+    }
+    if (near) {
+      for (const g of GUSTS) {
+        const q = (t / g.pace + g.lag) % 1;
+        const y = -1.05 + 3 * q;
+        // Parted by the nose: pushed out beside the hull, then drawn in again behind it.
+        const x = g.side * (g.off + 0.13 * Math.exp(-(((y - 0.1) / 0.55) ** 2)));
+        const lean = g.side * 0.13 * ((y - 0.1) / 0.3) * Math.exp(-(((y - 0.1) / 0.55) ** 2));
+        stamp(x * size, y * size, Math.PI / 2 + lean, size * (0.55 + g.off * 0.4), size * 0.075, k * Math.sin(Math.PI * q) * (0.5 - g.off * 0.36));
+      }
+      const w = size * (0.54 + 0.012 * Math.sin(t / 70));
+      cx.globalAlpha = k * (0.62 + 0.08 * Math.sin(t / 110));
+      cx.drawImage(cone, -w / 2, -0.575 * size, w, w * 1.22);
+    }
+    cx.restore();
+  }
+  /** Breaking through: at 2×, 5×, 10× … the cloud at its nose bursts wide and is swept back over it. `s`: seconds since. */
+  function burstThrough(size, s) {
+    if (s < 0 || s > 0.9) return;
+    const q = s / 0.9;
+    const w = size * (0.5 + 1.15 * (1 - (1 - q) ** 2.2));
+    cx.save();
+    cx.globalCompositeOperation = 'lighter';
+    cx.globalAlpha = Math.min(1, q * 9) * (1 - q) ** 1.3;
+    cx.drawImage(cone, -w / 2, (-0.6 + 0.85 * q * q) * size, w, w * (1.15 - 0.5 * q));
+    cx.restore();
+  }
+  /** `s`: seconds in the air (0 on the ramp), `x`: the multiplier. */
+  function rocket(at, size, t, power, s = 0, x = 100) {
+    const turns = still ? 0 : turned(s);
+    const k = still ? 0 : Math.min(1, Math.max(0, (s - 0.35) / 1.3)) * (0.6 + 0.4 * Math.min(1, Math.log(x / 100) / 1.6));
+    const broke = still || s <= 0 ? -1 : Math.min(...[2, 5, 10, 20, 50, 100].map((m) => s - (Math.log(m) / view.rate)).filter((v) => v >= 0), 9);
     cx.save();
     cx.translate(at.x, at.y);
     cx.rotate(at.a);
+    if (k > 0) wind(size, turns, t, k, false);
     if (power > 0) {
       glow(0, size * 1.05, size * 1.15, '255,128,44', 0.42 * Math.min(1, power));
       plume(size, t, power);
     }
     // Over its own fire: the bell and the fins stay clean.
-    put(pic.rocket, -size / 2, -size / 2, size, size);
+    hull(size, turns);
+    if (k > 0) {
+      wind(size, turns, t, k, true);
+      burstThrough(size, broke);
+    }
     cx.restore();
   }
 
@@ -1521,7 +1652,7 @@
       const power = 1 + 0.32 * Math.min(1, Math.log(x / 100) / 2.3) + 0.5 * Math.max(0, 1 - since / 0.9);
       exhaust(at, size0, dt, 1, air, floor + sink);
       drawSmoke(dt, down, floor + sink);
-      rocket(still ? at : { ...at, a: at.a + Math.sin(t / 330) * 0.018 }, size0, t, power);
+      rocket(still ? at : { ...at, a: at.a + Math.sin(t / 330) * 0.018 }, size0, t, power, since, x);
     } else {
       if (p === 'bet' || p === 'wait') rocket(a0, size0, t, 0);
       drawSmoke(dt, 0, floor + sink);
