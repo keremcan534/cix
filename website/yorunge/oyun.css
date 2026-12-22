@@ -246,10 +246,10 @@ ol, ul { list-style: none; }
 .mode[aria-checked='false'] span:first-child, .mode[aria-checked='true'] span:last-child { background: url(img/tus-altin.webp) center / 100% 100%; color: #3a2200; font-weight: 800; }
 .two .desk { grid-template-rows: 50px 50px; }
 .two .mode { grid-row: 1 / 3; font-size: 12px; }
-.two .mode span { gap: 3px; justify-items: center; }
-/* One can or two, over the words. */
-.two .mode span::before { content: ''; width: 20px; height: 20px; background: url(img/yakit-2.webp) center / contain no-repeat; }
-.two .mode span:last-child::before { width: 32px; background: url(img/yakit-2.webp) left / 20px no-repeat, url(img/yakit-4.webp) right / 20px no-repeat; }
+.two .mode span { gap: 2px; justify-items: center; }
+/* One way out or two: parachutes, so that nothing here looks like a can to be bought. */
+.two .mode span::before { content: ''; width: 21px; height: 28px; background: url(img/parasut-ben.webp) center / 21px no-repeat; }
+.two .mode span:last-child::before { width: 42px; background: url(img/parasut-ben.webp) left / 21px no-repeat, url(img/parasut.webp) right / 21px no-repeat; }
 .two .mode[aria-checked='true'] span:first-child::before { opacity: .6; }
 .two .pair { grid-area: 1 / 2 / 3 / 3; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; min-width: 0; }
 .half { min-width: 0; display: flex; flex-direction: column; justify-content: space-between; padding: 4px; border-radius: 12px; background: var(--well); box-shadow: var(--rim); }
@@ -333,6 +333,7 @@ ol, ul { list-style: none; }
   .half .step output { font-size: 11.5px; letter-spacing: -.2px; }
   .half .can { gap: 3px; }
   .half .can::before { width: 21px; }
+  .two .mode span:last-child::before { width: 34px; }
   .half .num { height: 11.5px; }
 }
 @media (prefers-reduced-motion: reduce) { .shake, .top, .top *, .top::before, .top li div::after, .main.escape, .mult.pop span, .mult.beat span, .mult.beat .wave, [data-phase='ignite'] .mult span { animation: none !important; } [data-phase='ignite'] .ring, .ring .comet { display: none !important; } }

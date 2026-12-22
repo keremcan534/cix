@@ -30,6 +30,7 @@ sözleri APK'da yoktur; yeni sürüm gerekmez.
 - **Otomatik kaçış:** yakıttan önce seçilen çarpanda kendiliğinden iner. Çarpan ile − ve + tuşları hep görünür;
   kapalıyken onlara dokunmak otomatik kaçışı da açar. Çift'te bidon ve otomatik kaçış satırları aynı düzendedir
   (− | gösterge | +); Oto ile çarpanı ortadaki tek tuştur (sahipler, 22 Aralık 2026: "çok fazla boşluk hissi var").
+  Tek / Çift'in simgesi bir ve iki paraşüttür, bidon değil ("karışıklık olmasın").
 - Patlayınca turun **ilk üçü** kürsüye çıkar (sahipler, 22 Aralık 2026: "kazananın egosu nerede?"): ortada altın kupasını
   kaldıran şampiyon, iki yanında ikinci ve üçüncü, arkada spot ışıkları ve altın konfeti. Sıra çarpana göredir, ödüller
   sayarak artar. Birinci oyuncunun kendisiyse başlık "ŞAMPİYON SENSİN" olur. Adlar kısaltılır (Ayş**), fotoğrafları
