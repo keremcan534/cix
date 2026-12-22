@@ -88,6 +88,7 @@
     try {
       const a = await post('open', {});
       cans = a.cans;
+      canTwo = a.seats >= 2;
       ahead = -Infinity;
       drawCans();
       pastFrom(a);
@@ -117,8 +118,26 @@
   }
 
   /** Taps waiting for their answer. */
-  let asking = 0;
-  let escaping = 0;
+  /** What the player set for each of the two fuels of a round, and what is on its way to the server. */
+  const seats = ['', '2'].map((n) => ({
+    n,
+    can: Number(store.get(`bidon${n}`)) || 0,
+    on: store.get(`oto${n}`) === '1',
+    at: Math.min(10_000, Math.max(110, Math.round(Number(store.get(`oto-at${n}`))) || 200)),
+    asking: 0,
+    escaping: 0,
+  }));
+  /** My first or second fuel, as the server told it; null while it is not in this round. */
+  const mySeat = (i) => {
+    const m = i ? me?.two : me;
+    return m && m.fuel > 0 && m.round === view?.round?.id ? m : null;
+  };
+  const mySeats = () => [mySeat(0), mySeat(1)].filter(Boolean);
+  const own = (k) => mySeats().some((m) => m.k === k);
+  /** Two fuels on the desk: chosen, or the second one is flying (chosen on another phone). A server from before Çift: never. */
+  let canTwo = false;
+  let two = store.get('cift') === '1';
+  const pair = () => canTwo && (two || !!mySeat(1));
   let told = null;
   let toldAt = 0;
   function mine(m) {
@@ -136,14 +155,14 @@
 
   function hear(v) {
     const before = view;
-    const was = me;
+    const was = mySeats().filter((m) => m.cashed > 0).map((m) => m.k);
     ahead = Math.max(ahead, v.now - Date.now());
     view = v;
     mine(v.me);
     const r = v.round;
     const old = before?.round;
     if (r && r.id !== old?.id) {
-      escaping = 0;
+      for (const s of seats) s.escaping = 0;
       seen.clear();
       chutes.length = 0;
       blast = null;
@@ -154,36 +173,39 @@
       for (const p of v.players) {
         if (!(p.c > 0) || seen.has(p.k)) continue;
         seen.add(p.k);
-        if (p.k !== v.me?.k) drop(p.c, `${p.n} ${times(p.c)}`, false);
+        if (!own(p.k)) drop(p.c, `${p.n} ${times(p.c)}`, false);
       }
     }
-    if (r && v.me?.k && v.me.cashed > 0 && !(was?.round === r.id && was.cashed > 0) && old?.id === r.id) won(v.me);
+    for (const i of [0, 1]) {
+      const m = mySeat(i);
+      if (m?.cashed > 0 && !was.includes(m.k) && old?.id === r.id) won(m, i);
+    }
     if (r?.phase === 'done' && old?.id === r.id && old.phase !== 'done') boom(r.crash);
     if (v.closed) veil('Yörünge şu an kapalı. Açılınca burada devam eder.');
     else if (!dead) veil(null);
     draw();
   }
 
-  let cheered = 0;
-  function won(m) {
-    if (cheered === m.k) return;
-    cheered = m.k;
+  const cheered = [0, 0];
+  function won(m, i) {
+    if (cheered[i] === m.k) return;
+    cheered[i] = m.k;
     drop(m.cashed, `Sen ${times(m.cashed)}`, true);
     play('cashout', 0.8);
     app('eventVibrat', '40');
-    pour();
+    pour(i);
   }
 
   /** The win flies from the button into the wallet; its number starts counting when the first coin is there. */
   const FLY = 620;
   const COUNT = 800;
   let landAt = 0;
-  new Image().src = 'img/jeton.webp';
-  function pour() {
+  for (const n of ['jeton', 'al', 'kac', 'bekle']) new Image().src = `img/${n}.webp`;
+  function pour(i) {
     if (still || !root.animate) return;
     landAt = performance.now() + FLY;
     const o = root.getBoundingClientRect();
-    const from = $('main').getBoundingClientRect();
+    const from = (faces.find((f) => f.i === i && f.main.offsetWidth) ?? faces[0]).main.getBoundingClientRect();
     const to = $('yukle').getBoundingClientRect();
     const bx = to.left - o.left + 16;
     const by = to.top - o.top + to.height / 2;
@@ -237,7 +259,7 @@
     const at = pathAt(g, climb(crash));
     blast = { x: at.x, y: at.y, t: performance.now() };
     play('boom', 0.75);
-    if (me?.fuel > 0 && me.cashed === 0) app('eventVibrat', '180');
+    if (mySeats().some((m) => m.cashed === 0)) app('eventVibrat', '180');
     if (!still) {
       $('stage').classList.remove('shake');
       void $('stage').offsetWidth;
@@ -246,18 +268,16 @@
   }
 
   // --- What the player does ----------------------------------------------------------------------------------------
-  let can = Number(store.get('bidon')) || 0;
-  let autoOn = store.get('oto') === '1';
-  let autoAt = Math.min(10_000, Math.max(110, Math.round(Number(store.get('oto-at'))) || 200));
   const ref = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
 
-  async function buy() {
+  async function buy(i) {
     const r = view?.round;
-    if (!r || asking || !can) return;
-    if (me && me.balance !== null && me.balance < can) return toast('Jetonun yetmiyor', true);
-    asking += 1;
+    const s = seats[i];
+    if (!r || s.asking || !s.can) return;
+    if (me && me.balance !== null && me.balance < s.can) return toast('Jetonun yetmiyor', true);
+    s.asking += 1;
     draw();
-    const body = { round: r.id, amount: can, auto: autoOn ? autoAt : null, ref: ref() };
+    const body = { round: r.id, amount: s.can, auto: s.on ? s.at : null, ref: ref(), seat: i };
     try {
       let a;
       try {
@@ -273,61 +293,93 @@
       if (over(e.why)) finish(e.message);
       else toast(e.message, e.why === 'insufficient_funds');
     } finally {
-      asking -= 1;
+      s.asking -= 1;
       draw();
     }
   }
-  async function escape() {
+  async function escape(i) {
     const r = view?.round;
-    if (!r || escaping === r.id) return;
-    escaping = r.id;
+    const s = seats[i];
+    if (!r || s.escaping === r.id) return;
+    s.escaping = r.id;
     draw();
     try {
-      const a = await post('escape', { round: r.id });
+      const a = await post('escape', { round: r.id, seat: i });
       if (view?.round?.id !== r.id) return;
       mine(a.me);
-      if (a.me.cashed > 0) {
-        if (a.me.k) seen.add(a.me.k);
-        won(a.me);
+      const m = mySeat(i);
+      if (m?.cashed > 0) {
+        seen.add(m.k);
+        won(m, i);
       }
     } catch (e) {
       if (over(e.why)) finish(e.message);
-      else if (view?.round?.id === r.id && !(me?.cashed > 0)) toast(e.message);
+      else if (view?.round?.id === r.id && !(mySeat(i)?.cashed > 0)) toast(e.message);
       // A tap that never reached the server may be tried again.
-      if (e.lost && view?.round?.id === r.id) escaping = 0;
+      if (e.lost && view?.round?.id === r.id) s.escaping = 0;
     } finally {
       draw();
     }
   }
 
-  $('main').onclick = () => {
-    const w = what();
-    if (w.act) w.act();
-  };
-  $('autoOn').onclick = () => {
-    autoOn = !autoOn;
-    store.set('oto', autoOn ? '1' : '0');
+  /** The three sets of controls: the one of Tek, the two of Çift. `i`: whose fuel it sets. */
+  const faces = [$('one'), ...document.querySelectorAll('.half')].map((el, x) => ({
+    i: x === 2 ? 1 : 0,
+    auto: el.querySelector('.auto'),
+    on: el.querySelector('.on'),
+    at: el.querySelector('output'),
+    can: el.querySelector('.can'),
+    main: el.querySelector('.main'),
+    word: el.querySelector('.main span'),
+    sub: el.querySelector('.main small'),
+    down: el.querySelector('.down'),
+    up: el.querySelector('.up'),
+    less: el.querySelector('.less'),
+    extra: el.querySelector('.extra'),
+  }));
+  /** Steps that grow with the multiplier; held down it runs. */
+  const stepOf = (x) => (x < 200 ? 10 : x < 500 ? 25 : x < 1_000 ? 50 : x < 2_000 ? 100 : 500);
+  function nudge(i, dir) {
+    const s = seats[i];
+    s.at = Math.min(10_000, Math.max(110, s.at + dir * (dir > 0 ? stepOf(s.at) : stepOf(s.at - 1))));
+    s.on = true;
+    store.set(`oto${s.n}`, '1');
+    store.set(`oto-at${s.n}`, String(s.at));
+    draw();
+  }
+  function pick(i, n) {
+    seats[i].can = n;
+    store.set(`bidon${seats[i].n}`, String(n));
+    play('tap', 0.5);
+    draw();
+  }
+  const canBeside = (i, dir) => cans[cans.indexOf(seats[i].can) + dir];
+  for (const f of faces) {
+    f.main.onclick = () => what(f.i).act?.(f.i);
+    f.on.onclick = () => {
+      const s = seats[f.i];
+      s.on = !s.on;
+      store.set(`oto${s.n}`, s.on ? '1' : '0');
+      play('tap', 0.5);
+      draw();
+    };
+    for (const [e, dir] of [[f.down, -1], [f.up, 1]]) {
+      let t = 0;
+      const end = () => clearTimeout(t);
+      const run = (ms) => { t = setTimeout(() => { nudge(f.i, dir); run(90); }, ms); };
+      e.addEventListener('pointerdown', () => run(420));
+      for (const n of ['pointerup', 'pointerleave', 'pointercancel']) e.addEventListener(n, end);
+      e.onclick = () => { play('tap', 0.4); nudge(f.i, dir); };
+    }
+    if (f.can) for (const [e, dir] of [[f.less, -1], [f.extra, 1]]) e.onclick = () => { const n = canBeside(f.i, dir); if (n) pick(f.i, n); };
+  }
+  $('mode').onclick = () => {
+    if (two && mySeat(1) && phase() !== 'done') return toast('İkinci yakıtın bu turda. Tur bitince Tek’e geçebilirsin.');
+    two = !two;
+    store.set('cift', two ? '1' : '0');
     play('tap', 0.5);
     draw();
   };
-  /** Steps that grow with the multiplier; held down it runs. */
-  const stepOf = (x) => (x < 200 ? 10 : x < 500 ? 25 : x < 1_000 ? 50 : x < 2_000 ? 100 : 500);
-  function nudge(dir) {
-    const s = dir > 0 ? stepOf(autoAt) : stepOf(autoAt - 1);
-    autoAt = Math.min(10_000, Math.max(110, autoAt + dir * s));
-    autoOn = true;
-    store.set('oto', '1');
-    store.set('oto-at', String(autoAt));
-    draw();
-  }
-  for (const [id, dir] of [['autoDown', -1], ['autoUp', 1]]) {
-    let t = 0;
-    const end = () => clearTimeout(t);
-    const run = (ms) => { t = setTimeout(() => { nudge(dir); run(90); }, ms); };
-    $(id).addEventListener('pointerdown', () => run(420));
-    for (const e of ['pointerup', 'pointerleave', 'pointercancel']) $(id).addEventListener(e, end);
-    $(id).onclick = () => { play('tap', 0.4); nudge(dir); };
-  }
   $('yukle').onclick = $('toastGo').onclick = () => app('showRecharge', '');
   $('past').onclick = () => { play('tap', 0.4); $('turns').showModal?.(); };
   $('turnsClose').onclick = () => $('turns').close();
@@ -390,23 +442,17 @@
   }
   const CAN_ART = { 10: 1, 50: 2, 100: 3, 500: 4, 1000: 5, 5000: 6 };
   function drawCans() {
-    if (!cans.includes(can)) can = cans.includes(100) ? 100 : cans[0] || 0;
+    for (const s of seats) if (!cans.includes(s.can)) s.can = cans.includes(100) ? 100 : cans[0] || 0;
     $('cans').replaceChildren(
       ...cans.map((n) => {
         const b = document.createElement('button');
         b.type = 'button';
         b.textContent = coins(n);
         b.className = `can${CAN_ART[n] ?? 2}`;
+        b.dataset.n = n;
         b.setAttribute('role', 'radio');
-        b.setAttribute('aria-checked', String(n === can));
         b.setAttribute('aria-label', `${coins(n)} jetonluk bidon`);
-        b.onclick = () => {
-          can = n;
-          store.set('bidon', String(n));
-          play('tap', 0.5);
-          for (const o of $('cans').children) o.setAttribute('aria-checked', String(o === b));
-          draw();
-        };
+        b.onclick = () => pick(0, n);
         return b;
       }),
     );
@@ -429,31 +475,60 @@
     return phase() === 'fly' ? Math.max(100, Math.floor(100 * Math.exp((view.rate * (now() - r.launchAt)) / 1000))) : 100;
   };
 
-  /** What the big button is now. */
-  function what() {
+  /** What the button of a fuel is now. */
+  function what(i) {
     const p = phase();
-    const on = me && me.fuel > 0 && me.round === view?.round?.id;
+    const s = seats[i];
+    const m = mySeat(i);
     if (p === 'bet') {
-      if (asking) return { word: 'Alınıyor…', sub: '' };
-      if (!can) return { word: 'Yakıt şu an yok', sub: '' };
-      return { word: on ? 'Yakıt ekle' : 'Yakıt al', sub: `${coins(can)} jeton`, act: buy };
+      if (s.asking) return { word: 'Alınıyor…', sub: '' };
+      if (!s.can) return { word: 'Yakıt şu an yok', sub: '' };
+      return { word: m ? 'Yakıt ekle' : 'Yakıt al', sub: `${coins(s.can)} jeton`, act: buy };
     }
-    if (p === 'ignite') return { word: on ? 'Tutun, kalkıyoruz' : 'Kalkıyor…', sub: '' };
+    if (p === 'ignite') return { word: m ? 'Tutun, kalkıyoruz' : 'Kalkıyor…', sub: '' };
     if (p === 'fly') {
-      if (!on) return { word: 'Sıradaki turu bekle', sub: '' };
-      if (me.cashed > 0) return { word: 'İndin', sub: `+${coins(me.payout)} jeton` };
-      if (escaping === view.round.id) return { word: 'Kaçıyorsun…', sub: '' };
-      return { word: 'Kaç', sub: `${coins(Math.floor((me.fuel * multNow()) / 100))} jeton`, act: escape, escape: true };
+      if (!m) return { word: 'Sıradaki turu bekle', sub: '' };
+      if (m.cashed > 0) return { word: 'İndin', sub: `+${coins(m.payout)} jeton` };
+      if (s.escaping === view.round.id) return { word: 'Kaçıyorsun…', sub: '' };
+      return { word: 'Kaç', sub: `${coins(Math.floor((m.fuel * multNow()) / 100))} jeton`, act: escape, escape: true };
     }
+    if (p === 'done' && m && pair()) return m.cashed > 0 ? { word: 'İndin', sub: `+${coins(m.payout)} jeton` } : { word: 'Yandı', sub: `${coins(m.fuel)} jeton` };
     return { word: p === 'done' ? 'Yeni roket geliyor' : 'Bekle', sub: '' };
   }
 
-  function drawButton() {
-    const w = what();
-    text($('mainWord'), w.word);
-    text($('mainSub'), w.sub);
-    $('main').disabled = !w.act;
-    $('main').classList.toggle('escape', !!w.escape);
+  function drawButtons() {
+    const both = pair();
+    for (const [x, f] of faces.entries()) {
+      if (both === !x) continue;
+      const w = what(f.i);
+      text(f.word, w.word);
+      text(f.sub, w.sub);
+      f.main.disabled = !w.act;
+      f.main.classList.toggle('escape', !!w.escape);
+      f.main.classList.toggle('won', w.word === 'İndin');
+    }
+  }
+  /** The desk: one fuel or two, the cans, each one's automatic escape. */
+  function drawDesk(p) {
+    const both = pair();
+    $('mode').hidden = !canTwo;
+    $('mode').setAttribute('aria-checked', String(both));
+    root.classList.toggle('two', both);
+    for (const o of $('cans').children) o.setAttribute('aria-checked', String(Number(o.dataset.n) === seats[0].can));
+    for (const f of faces) {
+      const s = seats[f.i];
+      const m = p === 'done' ? null : mySeat(f.i);
+      const on = m ? !!m.auto : s.on;
+      f.auto.classList.toggle('locked', !!m);
+      f.auto.classList.toggle('idle', !on);
+      f.on.setAttribute('aria-checked', String(on));
+      text(f.at, times(m?.auto || s.at));
+      if (!f.can) continue;
+      f.can.className = `can can${CAN_ART[s.can] ?? 2}`;
+      text(f.can, coins(s.can));
+      f.less.disabled = !canBeside(f.i, -1);
+      f.extra.disabled = !canBeside(f.i, 1);
+    }
   }
 
   /** The dial, every frame: the countdown, the climb. */
@@ -462,20 +537,78 @@
   const digits = (s) => text(big, s);
   /** Passing one of these knocks in the hand and makes the number jump. */
   const MILESTONES = [200, 300, 500, 1_000, 2_000, 5_000, 10_000, 20_000];
-  const CHEER = { 500: 'Müthiş!', 1_000: 'İnanılmaz!', 2_000: 'Efsane!', 5_000: 'Efsane!', 10_000: 'Efsane!', 20_000: 'Efsane!' };
+  /** Words of praise on the way up, in the multiplier's colour, each coming in its own way. */
+  const CHEER = {
+    110: ['GÜZEL', 'gather'],
+    150: ['SÜPER', 'rise'],
+    250: ['HARİKA', 'focus'],
+    400: ['MÜKEMMEL', 'type'],
+    600: ['MÜTHİŞ', 'land'],
+    1_000: ['İNANILMAZ', 'turn'],
+    2_000: ['EFSANE', 'open'],
+    5_000: ['EFSANE', 'open'],
+    10_000: ['EFSANE', 'open'],
+    20_000: ['EFSANE', 'open'],
+  };
+  const MIDDLE = (i, n) => i - (n - 1) / 2;
+  /** How the i-th of n letters comes in: `gap` ms after the one before it, for `ms`. */
+  const ENTER = {
+    // Set wide apart, they close up.
+    gather: { gap: 0, ms: 520, from: (i, n) => ({ transform: `translateX(${MIDDLE(i, n) * 14}px)`, opacity: 0 }) },
+    // One by one from below.
+    rise: { gap: 60, ms: 340, from: () => ({ transform: 'translateY(16px)', opacity: 0 }) },
+    // One by one out of the blur.
+    focus: { gap: 70, ms: 420, from: () => ({ filter: 'blur(9px)', transform: 'scale(1.5)', opacity: 0 }) },
+    // Written letter by letter.
+    type: { gap: 90, ms: 60, from: () => ({ opacity: 0 }) },
+    // The whole word comes from the front and lands.
+    land: { gap: 0, ms: 300, from: (i, n) => ({ transform: `translateX(${MIDDLE(i, n) * 24}px) scale(2.3)`, filter: 'blur(5px)', opacity: 0 }) },
+    // One by one, each turning up to face us.
+    turn: { gap: 65, ms: 420, from: () => ({ transform: 'perspective(200px) rotateX(-95deg)', opacity: 0 }) },
+    // From the middle to both sides, slowly.
+    open: { gap: 0, ms: 760, from: (i, n) => ({ transform: `translateX(${MIDDLE(i, n) * -13}px)`, filter: 'blur(6px)', opacity: 0 }) },
+  };
   let cheerT = 0;
-  function cheer(word) {
+  function cheer(what) {
     clearTimeout(cheerT);
-    $('cheer').classList.remove('on');
-    if (!word) return;
-    text($('cheer'), word);
-    void $('cheer').offsetWidth;
-    $('cheer').classList.add('on');
-    cheerT = setTimeout(cheer, 1_900);
+    const box = $('cheer');
+    box.classList.remove('on');
+    if (!what) return;
+    const [word, how] = what;
+    const e = ENTER[how];
+    const w = document.createElement('span');
+    const letters = [...word].map((c) => {
+      const l = document.createElement('i');
+      l.textContent = c;
+      return l;
+    });
+    w.append(...letters);
+    box.replaceChildren(w);
+    box.classList.add('on');
+    // The narrowest phones: the longest word a little smaller.
+    w.style.fontSize = `${Math.min(1, box.offsetWidth / w.offsetWidth)}em`;
+    const n = letters.length;
+    const all = e.ms + e.gap * (n - 1);
+    if (!still && w.animate) {
+      letters.forEach((l, i) => {
+        l.animate([e.from(i, n), { transform: 'none', filter: 'none', opacity: 1 }], { duration: e.ms, delay: i * e.gap, easing: 'cubic-bezier(.2, .75, .25, 1)', fill: 'backwards' });
+        // A light runs over the metal once the word stands.
+        l.animate([{ backgroundPosition: '130% 0, 0 0' }, { backgroundPosition: '-30% 0, 0 0' }], { duration: 420, delay: all + i * 45, easing: 'linear' });
+      });
+      w.animate([{ transform: 'none', opacity: 1 }, { transform: 'scale(1.06)', opacity: 1, offset: 0.8 }, { transform: 'scale(1.09)', opacity: 0 }], { duration: 1_800, delay: all, easing: 'ease-out', fill: 'forwards' });
+    }
+    cheerT = setTimeout(cheer, all + 1_800);
   }
   let passed = 100;
+  let praised = 100;
   function milestone(x) {
     root.dataset.heat = tier(x);
+    if (x < praised) praised = 100;
+    const c = Object.keys(CHEER).map(Number).filter((n) => n <= x).pop() ?? 100;
+    if (c > praised) {
+      praised = c;
+      if (x <= c * 1.05) cheer(CHEER[c]);
+    }
     if (x < passed) passed = 100;
     const m = MILESTONES.filter((n) => n <= x).pop() ?? 100;
     if (m <= passed) return;
@@ -485,8 +618,7 @@
     $('mult').classList.remove('pop');
     void $('mult').offsetWidth;
     $('mult').classList.add('pop');
-    cheer(CHEER[m]);
-    if (me?.fuel > 0 && me.cashed === null) app('eventVibrat', '20');
+    if (mySeats().some((m) => m.cashed === null)) app('eventVibrat', '20');
   }
   /** The countdown's ring: ten lights go out one by one, a comet goes round once in two seconds. */
   let second = -1;
@@ -507,14 +639,13 @@
     $('mult').classList.add('beat');
   }
   let warned = 9;
-  let shown = '';
   function drawDial() {
     const p = phase();
     const r = view?.round;
     if (root.dataset.phase !== p) {
       if (p === 'fly' && root.dataset.phase === 'ignite') {
         play('launch', 0.7);
-        if (me?.fuel > 0) app('eventVibrat', '60');
+        if (mySeats().length) app('eventVibrat', '60');
       }
       root.dataset.phase = p;
       cheer();
@@ -546,8 +677,8 @@
         digits('');
       }
     }
-    if (shown !== $('mainSub').textContent || p === 'fly') drawButton();
-    shown = $('mainSub').textContent;
+    if (p === 'fly') drawButtons();
+    root.classList.toggle('lift', p === 'ignite' || (p === 'fly' && now() - r.launchAt < 2_600));
   }
   let full = 1;
 
@@ -572,24 +703,21 @@
     if (!view) return;
     const r = view.round;
     const p = phase();
-    const on = me && me.fuel > 0 && me.round === r?.id;
     purse();
     const m = $('mine');
+    const mines = mySeats();
+    const out = mines.filter((x) => x.cashed > 0);
+    const sum = (list, of) => coins(list.reduce((n, x) => n + x[of], 0));
     m.className = 'mine';
-    if (!on) text(m, '');
-    else if (me.cashed > 0) {
+    if (!mines.length) text(m, '');
+    else if (out.length) {
       m.classList.add('won');
-      text(m, `Kaçtın: ${times(me.cashed)}\n+${coins(me.payout)} jeton`);
+      text(m, `Kaçtın: ${out.map((x) => times(x.cashed)).join(' ve ')}\n+${sum(out, 'payout')} jeton`);
     } else if (p === 'done') {
       m.classList.add('lost');
-      text(m, `${coins(me.fuel)} jetonluk yakıtın yandı`);
-    } else text(m, `Yakıtın ${coins(me.fuel)}${me.auto ? `, otomatik kaçış ${times(me.auto)}` : ''}`);
-
-    $('auto').classList.toggle('locked', !!on && p !== 'done');
-    const o = on && p !== 'done' ? !!me.auto : autoOn;
-    $('auto').classList.toggle('idle', !o);
-    $('autoOn').setAttribute('aria-checked', String(o));
-    text($('autoAt'), times((on && p !== 'done' && me.auto) || autoAt));
+      text(m, `${sum(mines, 'fuel')} jetonluk yakıtın yandı`);
+    } else text(m, `Yakıtın ${mines.map((x) => coins(x.fuel)).join(' + ')}${mines.length === 1 && mines[0].auto ? `, otomatik kaçış ${times(mines[0].auto)}` : ''}`);
+    drawDesk(p);
 
     if (r && p === 'done' && r.crash && r.id !== pastId) {
       pastId = r.id;
@@ -610,12 +738,12 @@
     if (ck !== crewKey) {
       crewKey = ck;
       $('crew').replaceChildren(
-        ...[...view.players].sort((a, b) => (b.k === me?.k) - (a.k === me?.k)).map((x) => {
+        ...[...view.players].sort((a, b) => own(b.k) - own(a.k)).map((x) => {
           const li = document.createElement('li');
           const n = document.createElement('span');
           const b = document.createElement('b');
           const out = document.createElement('em');
-          const self = x.k === me?.k;
+          const self = own(x.k);
           n.textContent = self ? 'Sen' : x.n;
           b.textContent = coins(x.b);
           out.textContent = x.c > 0 ? times(x.c) : p === 'done' ? 'yandı' : '–';
@@ -639,10 +767,10 @@
           ...view.top.map((x) => {
             const li = document.createElement('li');
             const img = document.createElement('img');
-            img.src = x.k === me?.k ? 'img/parasut-ben.webp' : 'img/parasut.webp';
+            img.src = own(x.k) ? 'img/parasut-ben.webp' : 'img/parasut.webp';
             img.alt = '';
             const n = document.createElement('span');
-            n.textContent = x.k === me?.k ? 'Sen' : x.n;
+            n.textContent = own(x.k) ? 'Sen' : x.n;
             const c = document.createElement('b');
             c.textContent = times(x.c);
             c.className = tier(x.c);
@@ -658,7 +786,7 @@
         }, 900);
       }
     }
-    drawButton();
+    drawButtons();
   }
   let topT = 0;
   /** The table ends with a whole row; the rest is a scroll away. */
@@ -673,7 +801,7 @@
   const cv = $('sky');
   const cx = cv.getContext('2d');
   const pic = {};
-  for (const [k, f] of Object.entries({ sky1: 'gok-1', sky2: 'gok-2', sky3: 'gok-3', ground: 'us', moon: 'ay', station: 'istasyon', ringed: 'halkali', rock: 'goktasi', galaxy: 'galaksi', ramp: 'rampa', rocket: 'roket', flame: 'alev-don', blast: 'patlama-don', smoke: 'duman', chute: 'parasut', mine: 'parasut-ben', diver: 'kacis' })) {
+  for (const [k, f] of Object.entries({ sky1: 'gok-1', sky2: 'gok-2', sky3: 'gok-3', ground: 'us', moon: 'ay', station: 'istasyon', ringed: 'halkali', rock: 'goktasi', galaxy: 'galaksi', ramp: 'rampa', rocket: 'roket', fire0: 'alev-1', fire1: 'alev-2', fire2: 'alev-3', puff0: 'bulut-1', puff1: 'bulut-2', puff2: 'bulut-3', blast0: 'patlama-1', blast1: 'patlama-2', blast2: 'patlama-3', chute: 'parasut', mine: 'parasut-ben', diver: 'kacis' })) {
     const i = new Image();
     i.src = `img/${f}.webp`;
     // Decoded now, not at the launch or the blast.
@@ -681,7 +809,6 @@
     pic[k] = i;
   }
   const put = (i, ...a) => { if (i.complete && i.naturalWidth) cx.drawImage(i, ...a); };
-  const sheet = (i, cols, w, h, n, x, y, dw, dh) => put(i, (n % cols) * w, Math.floor(n / cols) * h, w, h, x, y, dw, dh);
 
   let W = 0;
   let H = 0;
@@ -700,7 +827,7 @@
   /** Over a room the stage is low (the same height as in oyun.css): the ramp stands to the right of the table. */
   const low = matchMedia('(max-height: 600px)');
   const tableEnd = () => (low.matches ? 124 : 132);
-  const rocketSize = () => Math.min(92, Math.max(48, H * 0.17));
+  const rocketSize = () => Math.min(112, Math.max(58, H * 0.21));
   const geo = () => ({ ax: low.matches ? tableEnd() + rocketSize() * 0.55 : W * 0.17, ay: H - Math.min(80, H * 0.27), bx: W * (low.matches ? 0.82 : 0.8), by: Math.max(74, H * 0.32) });
   /** The way up, one curve: it leaves along the ramp's own slope, swings out to the right and ends straight up. */
   const SLOPE = 0.488; // the ramp's rise for one step to the right (img/rampa.webp)
@@ -854,19 +981,209 @@
     return true;
   }
 
-  function rocket(at, size, t, flame) {
+  /** The engine's fire: three photographs of one plume, melting into each other. They are light on black, so they are added. */
+  function plume(size, t, power) {
+    const wide = size * 0.86 * (0.96 + 0.05 * Math.sin(t / 19));
+    const long = size * (0.7 + 1.25 * power) * (1 + 0.05 * Math.sin(t / 27) + 0.04 * Math.sin(t / 11));
+    const k = (t / 62) % 3;
+    const n = Math.floor(k);
+    cx.save();
+    cx.globalCompositeOperation = 'lighter';
+    for (const [i, a] of [[n, 1 - (k - n)], [(n + 1) % 3, k - n]]) {
+      cx.globalAlpha = Math.min(1, power) * a;
+      put(pic['fire' + i], -wide / 2, size * 0.43, wide, long);
+    }
+    // The bell itself glows white.
+    cx.globalAlpha = 1;
+    cx.restore();
+    glow(0, size * 0.5, size * 0.3, '255,244,220', 0.95 * Math.min(1, power));
+  }
+
+  function rocket(at, size, t, power) {
     cx.save();
     cx.translate(at.x, at.y);
     cx.rotate(at.a);
-    if (flame > 0) {
-      glow(0, size * 0.52, size * (0.8 + 0.06 * Math.sin(t / 31)), '255,120,30', 0.42 * flame);
-      cx.globalAlpha = flame;
-      const n = Math.floor(t / 50) % 16;
-      const l = size * 1.1 * (1 + 0.06 * Math.sin(t / 22));
-      sheet(pic.flame, 8, 80, 320, n, -size * 0.14, size * 0.38, size * 0.28, l);
-      cx.globalAlpha = 1;
-    }
+    if (power > 0) glow(0, size * 0.75, size * (1.5 + 0.1 * Math.sin(t / 31)), '255,128,44', 0.5 * Math.min(1, power));
     put(pic.rocket, -size / 2, -size / 2, size, size);
+    if (power > 0) plume(size, t, power);
+    cx.restore();
+  }
+
+  /** Smoke and sparks. A puff is born hot from the engine, swells, slows down and thins out; the ground turns it aside. */
+  const puffs = [];
+  const sparks = [];
+  const warm = [];
+  function hot(i) {
+    const p = pic['puff' + i];
+    if (!warm[i] && p.complete && p.naturalWidth) {
+      const c = (warm[i] = document.createElement('canvas'));
+      c.width = c.height = 128;
+      const q = c.getContext('2d');
+      q.drawImage(p, 0, 0, 128, 128);
+      q.globalCompositeOperation = 'source-atop';
+      q.fillStyle = 'rgba(255,122,38,.86)';
+      q.fillRect(0, 0, 128, 128);
+    }
+    return warm[i];
+  }
+  const between = (a, b) => a + Math.random() * (b - a);
+  function puff(x, y, vx, vy, from, to, life, alpha, heat) {
+    if (still || puffs.length > 90) return;
+    puffs.push({ x, y, vx, vy, from, to, life, alpha, heat, s: 0, r: Math.random() * 6.3, w: between(-0.5, 0.5), i: Math.floor(Math.random() * 3) });
+  }
+  function spark(x, y, vx, vy, life, size) {
+    if (still || sparks.length > 80) return;
+    sparks.push({ x, y, vx, vy, life, size, s: 0 });
+  }
+  /** What the engine throws out in this frame: `k` how hard, `air` how much air there still is to make smoke in. */
+  let owed = 0;
+  function exhaust(at, size, dt, k, air, floor) {
+    const dx = -Math.sin(at.a);
+    const dy = Math.cos(at.a);
+    const x = at.x + dx * size * 0.62;
+    const y = at.y + dy * size * 0.62;
+    owed = Math.min(6, owed + dt * 46 * k * air);
+    for (; owed >= 1; owed--) {
+      const v = between(1.3, 3.2) * size;
+      const turn = between(-0.4, 0.4);
+      puff(x + dx * size * 0.4, Math.min(y + dy * size * 0.4, floor), (dx - dy * turn) * v, (dy + dx * turn) * v, size * between(0.24, 0.4), size * between(1, 1.9), between(1.1, 2.3), 0.62 * air, 1);
+    }
+    if (Math.random() < dt * 34 * k) {
+      const v = between(3, 6.5) * size;
+      const turn = between(-0.3, 0.3);
+      spark(x, y, (dx - dy * turn) * v, (dy + dx * turn) * v, between(0.25, 0.7), between(0.8, 1.8));
+    }
+  }
+  function drawSmoke(dt, down, floor) {
+    for (let n = puffs.length - 1; n >= 0; n--) {
+      const c = puffs[n];
+      c.s += dt;
+      const q = c.s / c.life;
+      if (q >= 1) {
+        puffs.splice(n, 1);
+        continue;
+      }
+      const drag = Math.exp(-dt * 2.3);
+      c.vx *= drag;
+      c.vy = c.vy * drag - 9 * dt;
+      c.x += c.vx * dt;
+      c.y += c.vy * dt + down;
+      if (c.y > floor + down && c.vy > 0) {
+        // Down on the ground it rolls away to both sides.
+        c.vx += (c.vx < 0 || Math.random() < 0.6 ? -1 : 1) * c.vy * 0.75;
+        c.vy *= -0.12;
+      }
+      const z = c.from + (c.to - c.from) * (1 - (1 - q) * (1 - q));
+      cx.save();
+      cx.translate(c.x, c.y);
+      cx.rotate(c.r + c.w * c.s);
+      cx.globalAlpha = c.alpha * Math.min(1, q * 9) * (1 - q) ** 1.3;
+      put(pic['puff' + c.i], -z / 2, -z / 2, z, z);
+      const heat = c.heat * Math.max(0, 1 - c.s * 1.9);
+      if (heat > 0 && hot(c.i)) {
+        cx.globalCompositeOperation = 'lighter';
+        cx.globalAlpha *= heat;
+        cx.drawImage(warm[c.i], -z / 2, -z / 2, z, z);
+      }
+      cx.restore();
+    }
+  }
+  function drawSparks(dt, down) {
+    cx.save();
+    cx.globalCompositeOperation = 'lighter';
+    cx.lineCap = 'round';
+    for (let n = sparks.length - 1; n >= 0; n--) {
+      const c = sparks[n];
+      c.s += dt;
+      const q = c.s / c.life;
+      if (q >= 1) {
+        sparks.splice(n, 1);
+        continue;
+      }
+      c.vx *= Math.exp(-dt * 1.4);
+      c.vy = c.vy * Math.exp(-dt * 1.4) + 70 * dt;
+      c.x += c.vx * dt;
+      c.y += c.vy * dt + down;
+      cx.strokeStyle = `rgba(255,${Math.round(225 - 130 * q)},${Math.round(150 - 130 * q)},${(1 - q) ** 0.7})`;
+      cx.lineWidth = c.size * (1 - q * 0.5);
+      cx.beginPath();
+      cx.moveTo(c.x, c.y);
+      cx.lineTo(c.x - c.vx * 0.032, c.y - c.vy * 0.032);
+      cx.stroke();
+    }
+    cx.restore();
+  }
+
+  /** The way behind the rocket: white-hot at the engine, it widens, cools to orange and is grey haze at its foot. */
+  function trail(g, u, foot, size, t, fade) {
+    const N = 40;
+    const pts = [];
+    for (let i = 0; i <= N; i++) {
+      const q = pathAt(g, (u * i) / N);
+      pts.push({ x: q.x, y: q.y + foot * (1 - i / N), nx: Math.cos(q.a), ny: Math.sin(q.a), q: i / N });
+    }
+    const end = pts[N];
+    const start = pts[0];
+    cx.save();
+    cx.globalCompositeOperation = 'lighter';
+    cx.globalAlpha = fade;
+    for (const [near, far, live, stops] of [
+      [size * 0.2, size * 0.46, 0.16, [[0, '90,110,150', 0], [0.3, '150,96,70', 0.1], [0.75, '255,110,36', 0.26], [1, '255,150,70', 0.42]]],
+      [size * 0.09, size * 0.17, 0.12, [[0, '150,110,90', 0], [0.35, '255,120,40', 0.2], [0.8, '255,160,70', 0.62], [1, '255,214,150', 0.9]]],
+      [size * 0.036, size * 0.03, 0, [[0, '255,190,120', 0], [0.4, '255,200,130', 0.35], [0.85, '255,240,214', 0.95], [1, '255,255,255', 1]]],
+    ]) {
+      const half = (p) => (far + (near - far) * p.q ** 0.7) * (1 + live * Math.sin(p.q * 34 + t / 70) + live * Math.sin(p.q * 61 + t / 43)) * 0.5;
+      const gr = cx.createLinearGradient(start.x, start.y, end.x, end.y);
+      for (const [at, c, a] of stops) gr.addColorStop(at, `rgba(${c},${a})`);
+      cx.fillStyle = gr;
+      cx.beginPath();
+      for (const p of pts) cx.lineTo(p.x - p.nx * half(p), p.y - p.ny * half(p));
+      for (let i = N; i >= 0; i--) cx.lineTo(pts[i].x + pts[i].nx * half(pts[i]), pts[i].y + pts[i].ny * half(pts[i]));
+      cx.fill();
+    }
+    cx.restore();
+  }
+
+  /** The blast: a flash, the fireball, its smoke, a ring of pushed air and burning pieces. */
+  const BLAST = 2_300;
+  function burst(b, t) {
+    const s = (t - b.t) / 1000;
+    const z = Math.min(380, Math.max(240, H * 1.05));
+    if (!b.lit) {
+      b.lit = true;
+      for (let i = 0; i < 46; i++) {
+        const a = Math.random() * 6.3;
+        const v = between(0.35, 1.9) * z;
+        spark(b.x, b.y, Math.cos(a) * v, Math.sin(a) * v - 30, between(0.6, 1.6), between(1.2, 2.8));
+      }
+    }
+    glow(b.x, b.y, z * 1.5, '255,214,160', Math.max(0, 0.95 * (1 - s / 0.4)));
+    cx.save();
+    cx.globalCompositeOperation = 'lighter';
+    // Each picture: from when, until when, and how it grows. The fireball and its smoke also hide what is behind them.
+    for (const [i, from, till, a, c] of [[2, 0.5, 2.3, 0.85, 1.35], [1, 0.08, 1.15, 0.55, 1.12], [0, 0, 0.5, 0.3, 1]]) {
+      const q = (s - from) / (till - from);
+      if (q <= 0 || q >= 1) continue;
+      const w = z * (a + (c - a) * (1 - (1 - q) ** 3));
+      const seen = Math.min(1, q * 7) * Math.min(1, (1 - q) * 1.9);
+      const box = [b.x - w / 2, b.y - w / 2 - (i === 2 ? s * 8 : 0), w, w];
+      if (i) {
+        cx.globalCompositeOperation = 'source-over';
+        cx.globalAlpha = seen;
+        put(pic['blast' + i], ...box);
+        cx.globalCompositeOperation = 'lighter';
+      }
+      cx.globalAlpha = seen * (i ? 0.3 : 1);
+      put(pic['blast' + i], ...box);
+    }
+    if (s < 0.6) {
+      cx.globalAlpha = 0.16 * (1 - s / 0.6);
+      cx.strokeStyle = '#ffe2bd';
+      cx.lineWidth = 3 + 14 * (s / 0.6);
+      cx.beginPath();
+      cx.arc(b.x, b.y, z * (0.15 + 0.75 * Math.sqrt(s / 0.6)), 0, 6.3);
+      cx.stroke();
+    }
     cx.restore();
   }
 
@@ -922,6 +1239,8 @@
 
   let lastT = 0;
   let speed = 0;
+  let sank = 0;
+  let gone = null;
   function frame(t) {
     requestAnimationFrame(frame);
     if (document.hidden || away || !W) return;
@@ -963,68 +1282,48 @@
     if (gi.naturalWidth) put(gi, (W - gw) / 2, H - gw * GROUND + sink * 1.15, gw, (gw * gi.naturalHeight) / gi.naturalWidth);
     const a0 = pathAt(g, 0);
     const size0 = rocketSize();
-    const rw = Math.min(W * 0.48, 215, H * 0.8) * Math.max(1, size0 / 72);
+    const rw = Math.min(W * 0.48, 215, H * 0.8) * Math.max(1, size0 / 86);
     put(pic.ramp, g.ax + Math.cos(a0.a) * size0 * 0.17 - rw * 0.448, g.ay + Math.sin(a0.a) * size0 * 0.17 - (rw * 494) / 600 * 0.569 + sink, rw, (rw * 494) / 600);
 
     if (p === 'fly' || (p === 'done' && blast)) {
-      const end = pathAt(g, u);
       const fade = p === 'done' ? Math.max(0, 1 - (t - blast.t) / 700) : 1;
-      if (u > 0.01 && fade > 0) {
-        // The trail stays on the stage while the ramp falls away under it: a wide glow, a body, a white-hot core.
-        const foot = Math.min(sink, H - g.ay - 8);
-        cx.beginPath();
-        for (let i = 0; i <= 36; i++) {
-          const q = pathAt(g, (u * i) / 36);
-          const y = q.y + foot * (1 - i / 36);
-          if (i) cx.lineTo(q.x, y);
-          else cx.moveTo(q.x, y);
-        }
-        cx.save();
-        cx.lineCap = cx.lineJoin = 'round';
-        for (const [wide, c, k] of [[17, '255,110,30', 0.2], [8, '255,160,50', 0.5], [3.5, '255,236,180', 1]]) {
-          const gr = cx.createLinearGradient(g.ax, g.ay + foot, end.x, end.y);
-          gr.addColorStop(0, `rgba(${c},0)`);
-          gr.addColorStop(0.35, `rgba(${c},${k * 0.55})`);
-          gr.addColorStop(1, `rgba(${c},${k})`);
-          cx.globalAlpha = fade;
-          cx.strokeStyle = gr;
-          cx.lineWidth = wide;
-          cx.stroke();
-        }
-        cx.restore();
-      }
+      if (u > 0.01 && fade > 0) trail(g, u, Math.min(sink, H - g.ay - 8), size0, t, fade);
     }
 
-    if (p === 'bet' || p === 'wait') rocket(a0, size0, t, 0);
-    else if (p === 'ignite') {
+    // The engine, its smoke and its light on the ground.
+    const floor = H - Math.min(26, H * 0.09);
+    const down = sink - sank;
+    sank = sink;
+    if (p === 'ignite') {
       const k = Math.min(1, Math.max(0, 1 - (r.launchAt - now()) / 1200));
-      for (let i = 0; i < 4; i++) {
-        const q = (t / 900 + i / 4) % 1;
-        cx.globalAlpha = 0.6 * k * (1 - q);
-        const z = size0 * (0.4 + q * 1.1);
-        put(pic.smoke, a0.x - Math.sin(a0.a) * size0 * (0.5 + q * 0.7) - z / 2, a0.y + Math.cos(a0.a) * size0 * (0.5 + q * 0.7) - z / 2, z, z);
-      }
-      cx.globalAlpha = 1;
-      rocket({ ...a0, x: a0.x + (still ? 0 : Math.sin(t / 14) * 1.2 * k) }, size0, t, k);
+      const power = 0.35 + 0.75 * k;
+      exhaust(a0, size0, dt, 0.6 + k, 1, floor);
+      // What hits the ground comes out on both sides of the ramp.
+      if (Math.random() < dt * 26 * (0.3 + k)) puff(a0.x + between(-0.5, 0.9) * size0, floor, between(-2.4, 3.4) * size0, between(-0.5, 0) * size0, size0 * between(0.25, 0.45), size0 * between(1, 1.9), between(1.6, 2.8), 0.6, 0.9);
+      drawSmoke(dt, down, floor);
+      glow(a0.x - size0 * 0.5, floor, size0 * (2 + k), '255,132,50', (0.32 + 0.05 * Math.sin(t / 37)) * power);
+      rocket({ ...a0, x: a0.x + (still ? 0 : Math.sin(t / 14) * 1.3 * k), y: a0.y + (still ? 0 : Math.cos(t / 11) * 0.8 * k) }, size0, t, power);
     } else if (p === 'fly') {
-      // The launch's smoke stays on the ramp and thins out.
-      const q = (now() - r.launchAt) / 1700;
-      if (q >= 0 && q < 1) {
-        for (let i = 0; i < 6; i++) {
-          const z = size0 * (0.8 + q * 1.5 + (i % 3) * 0.25);
-          cx.globalAlpha = 0.5 * (1 - q);
-          put(pic.smoke, a0.x + (i - 2.5) * size0 * 0.24 * (1 + q) - size0 * 0.3 - z / 2, a0.y + size0 * (0.28 - q * 0.25) - z / 2 + sink, z, z);
-        }
-        cx.globalAlpha = 1;
-      }
+      const since = (now() - r.launchAt) / 1000;
       const at = pathAt(g, u);
-      rocket(still ? at : { ...at, a: at.a + Math.sin(t / 330) * 0.018 }, size0, t, 1);
+      const air = 1 - rise(x, 1.25, 2.4);
+      // It goes off with a bang: a flash, and a wall of smoke that rolls out from under the ramp.
+      if (since >= 0 && since < 0.4 && gone !== r.id) {
+        gone = r.id;
+        for (let i = 0; i < 34; i++) puff(a0.x + between(-0.9, 0.9) * size0, floor - between(0, 0.25) * size0, between(-3.4, 4.6) * size0, between(-0.7, 0.1) * size0, size0 * between(0.4, 0.7), size0 * between(1.4, 2.6), between(1.8, 3.4), 0.7, 1);
+      }
+      if (since < 2.4) glow(a0.x, floor + sink * 0.6, size0 * 3.2, '255,140,56', 0.5 * Math.max(0, 1 - since / 2.4));
+      if (since < 0.35) glow(at.x, at.y, W * 0.9, '255,210,160', 0.55 * (1 - since / 0.35));
+      const power = 1 + 0.32 * Math.min(1, Math.log(x / 100) / 2.3) + 0.5 * Math.max(0, 1 - since / 0.9);
+      exhaust(at, size0, dt, 1, air, floor + sink);
+      drawSmoke(dt, down, floor + sink);
+      rocket(still ? at : { ...at, a: at.a + Math.sin(t / 330) * 0.018 }, size0, t, power);
+    } else {
+      if (p === 'bet' || p === 'wait') rocket(a0, size0, t, 0);
+      drawSmoke(dt, 0, floor + sink);
+      if (blast && t - blast.t < BLAST) burst(blast, t);
     }
-    else if (blast) {
-      const n = Math.floor((t - blast.t) / 50);
-      const z = Math.min(270, Math.max(190, H * 0.8));
-      if (n >= 0 && n < 27) sheet(pic.blast, 6, 288, 288, n, blast.x - z / 2, blast.y - z / 2, z, z);
-    }
+    drawSparks(dt, down);
 
     // The height scale belongs to the flight: during the countdown the ring has that corner to itself.
     if (p === 'fly' || p === 'done') scale(g, x, u, p === 'done');

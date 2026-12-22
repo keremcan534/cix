@@ -7,14 +7,21 @@ sözleri APK'da yoktur; yeni sürüm gerekmez.
 ## Oyun
 
 - Herkes aynı roketi izler. **Geri sayımda** (10 sn) jetonla **yakıt** alınır; bir turda birkaç kez eklenebilir.
+- **Tek / Çift** (sahipler, 22 Aralık 2026): alt panelin en solundaki düğme. Çift'te aynı tura iki yakıtla girilir; her
+  birinin miktarı, otomatik kaçışı ve Kaç düğmesi ayrıdır, biri inerken öteki uçmayı sürdürür. İkinci yakıt roketteyken
+  Tek'e geçilmez. Düğme yalnız sunucu `seats: 2` derse görünür: sayfa sunucudan önce de yüklenebilir.
 - Geri sayım bir halkanın içindedir: on ışık saniye saniye söner, son üçte kızarır, sonunda "Kalkış!" çıkar.
 - Roket rampadan kavisle çıkar, yükseldikçe dikleşir. Kalkınca çarpan büyür: 2× 9 sn, 10× 31 sn, 100× 61 sn.
 - Sağdaki **yükseklik çizgisi** roketin hangi çarpanda olduğunu gösterir; roket yükseldikçe basamaklar aşağı kayar.
 - Yükseldikçe gökyüzü değişir (gezegenin üstü, 2–3×'te derin uzay, 8–14×'te galaksi); ay, istasyon, göktaşı, halkalı
-  gezegen ve galaksi yanından geçer. Görseller 22 Aralık 2026'da Codex'le (OpenAI) üretildi (roket, rampa, astronot ve
-  paraşütler de); alev, patlama ve duman eski oyunun Blender çizimleridir.
-- Çarpanın rengi her yerde aynıdır: 2×'in altı mavi, 5×'in altı yeşil, üstü turuncu. 5×, 10×, 20× ve sonraki büyük
-  basamaklarda sayının üstünde "Müthiş!", "İnanılmaz!", "Efsane!" çıkar.
+  gezegen ve galaksi yanından geçer. Görseller gerçekçidir (sahipler, 22 Aralık 2026: çizgi film gibi durmasın); alev,
+  duman, patlama, bidonlar ve konsol da aynı gün Codex'le (OpenAI) üretildi. Oda boyunda kalkış sırasında tablonun alt
+  satırları saydamlaşır, ateş görünsün diye.
+- Çarpanın rengi her yerde aynıdır: 2×'in altı mavi, 5×'in altı yeşil, üstü turuncu.
+- Roket yükselirken sayının üstünde **övgü sözleri** çıkar: 1,1× GÜZEL, 1,5× SÜPER, 2,5× HARİKA, 4× MÜKEMMEL, 6× MÜTHİŞ,
+  10× İNANILMAZ, 20×, 50×, 100× ve 200× EFSANE. Yazı ciddidir (sahipler, 22 Aralık 2026: çizilmiş balon harfler "komik
+  duruyor" diye kaldırıldı): sayının yazı tipi, metal parlaklık. Her söz kendi biçiminde gelir, kimi harf harf (`oyun.js`
+  `CHEER`, `ENTER`).
 - Oyuna girenler sahnenin solunda tablo halindedir: yakıtı üstte, kaçtığı çarpan altında; kaçmamışsa "–", patladıysa "yandı". Alttaki şeritte son patlamalar durur; **Daha fazla** ile hepsi
   açılır: son 50 tur, en yenisi başta. Eski oyundaki "kaç tur hangi aralıkta patladı" tablosu yok (sahipler: oyunda oran yazmaz).
 - Patlamadan **Kaç**'a basan roketten fırlar, paraşütü açılır (kendisininki turkuaz ve altın) ve yakıtını o çarpanla
@@ -29,12 +36,13 @@ sözleri APK'da yoktur; yeni sürüm gerekmez.
 | Ayar (Canlı ayarlar › Oyunlar) | Varsayılan | Ne yapar |
 |---|---|---|
 | `orbit_house_pct` Kasa payı | %20 | Kaçış hangi çarpanda olursa olsun uzun vadede en çok %80 döner (sahipler, 22 Aralık 2026: önce %10, aynı gün %20). Tek bir turda ya da günde dönen, harcanandan çok olabilir. Turların yaklaşık bu kadarı rampada patlar. Yeni turdan başlar. Her değişikliği iki kez sorulur. |
-| `orbit_max_win` Bir kişinin bir turdaki en çok kazancı | 250.000 jeton | Kazancı buraya varan kendiliğinden iner. Bir turdaki yakıt bunun yarısını geçemez. |
+| `orbit_max_win` Bir kişinin bir turdaki en çok kazancı | 250.000 jeton | Kazancı buraya varan kendiliğinden iner. Bir turdaki yakıt bunun yarısını geçemez. Çift'te sınır iki yakıtın **toplamınadır**: ikisi de toplam yakıtın sınıra vardığı çarpanda iner. |
 | `provider_max_win_x` (bütün oyunlar) | 500 kat | Çarpanın tavanı; roket daha yukarı çıkmaz. |
-| `provider_min_bet`, `provider_max_bet` (bütün oyunlar) | 10, 5.000 | Bidonlar bu aralıktan gösterilir; bir kişinin bir turdaki toplam yakıtı da en çok bu kadardır. |
+| `provider_min_bet`, `provider_max_bet` (bütün oyunlar) | 10, 5.000 | Bidonlar bu aralıktan gösterilir; bir kişinin bir turdaki yakıtı da en çok bu kadardır (Çift'te her yakıt için ayrı). |
 
 - Jeton yalnız API oyunları cüzdanından geçer: yakıt `debit`, sonuç `credit` (kayıpta 0), iade `rollback`. Eski casino
   tabloları ve ayarları dönmedi. Harcama Cömertlik'e, kazanç duyurusu ve oyun raporları öteki oyunlardaki gibi işler.
+- Çift'teki ikinci yakıt cüzdanda ayrı bir turdur (`r<tur>.2`): birinin sonucu ötekini kapatmaz, raporda iki tur sayılır.
 - Kendi oyunumuz olduğundan panelin Oyunlar karesinde ve finansta **sağlayıcı komisyonu düşülmez**.
 
 ## Nasıl çalışır
@@ -43,6 +51,8 @@ sözleri APK'da yoktur; yeni sürüm gerekmez.
   `#`'ten sonra gelir, sunucu kayıtlarına düşmez. Uygulamanın köprüsünü kullanır (Jeton yükle, titreşim, kapat).
 - **Tur servisi:** API sunucusunda `server/api/orbit.mjs`, sayılar `orbit-rules.mjs`. Patlama noktasını, turu ve kaçış
   anını yalnız sunucu belirler. Patlama noktası roket patlamadan sayfaya gitmez.
+- **Oyun kartının ikonu** `img/ikon-2.webp`. Yenisi başka adla yüklenir ve adresi panelden (ya da göçle) değişir: uygulama
+  aynı adresteki eski resmi saklar.
 - **Gizli anahtar** göçte üretilir, yalnız veritabanındadır; servis cüzdanı aynı sunucunun içinden imzalı çağırır.
 - **Önce yazılır, sonra ödenir:** sonuç `orbit_fuel`'e yazılır, sonra cüzdana bildirilir. Aynı çağrı bir kez öder;
   yarım kalan 15 saniyede bir yeniden denenir.
@@ -64,4 +74,4 @@ sözleri APK'da yoktur; yeni sürüm gerekmez.
 ## Testler
 
 `server/api/test/orbit.test.mjs`: kasa payı ve tavan, kaçış, otomatik kaçış, kayıp, sınırlar, aynı istek, aynı anda çok
-istek, oyunun kapanması, yeniden başlamada iade, patlama noktasının sızmaması, erişim, hesap silme, komisyon.
+istek, iki yakıtın ayrı sonuçlanması ve ortak sınırı, oyunun kapanması, yeniden başlamada iade, patlama noktasının sızmaması, erişim, hesap silme, komisyon.

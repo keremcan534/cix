@@ -6,10 +6,10 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self' https://api.similarclub.online; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
-<meta name="theme-color" content="#07051a">
+<meta name="theme-color" content="#0b1538">
 <title>Yörünge</title>
 <link rel="icon" href="img/ikon.webp">
-<link rel="stylesheet" href="oyun.css?v=10">
+<link rel="stylesheet" href="oyun.css?v=11">
 </head>
 <body>
 <main id="oyun" data-phase="wait">
@@ -58,16 +58,36 @@
 
   <section class="desk">
     <div class="cans" id="cans" role="radiogroup" aria-label="Yakıt miktarı"></div>
-    <div class="go">
-      <div class="auto" id="auto">
-        <button id="autoOn" role="switch" aria-checked="false">Otomatik kaçış</button>
+    <!-- One fuel or two that fly on their own (Tek / Çift). -->
+    <button class="mode" id="mode" role="switch" aria-checked="false" aria-label="Çift yakıt" hidden><span>Tek</span><span>Çift</span></button>
+    <div class="go" id="one">
+      <div class="auto">
+        <button class="on" role="switch" aria-checked="false">Otomatik kaçış</button>
         <div class="step">
-          <button id="autoDown" aria-label="Çarpanı düşür">−</button>
-          <output id="autoAt">2,00×</output>
-          <button id="autoUp" aria-label="Çarpanı yükselt">+</button>
+          <button class="down" aria-label="Çarpanı düşür">−</button>
+          <output>2,00×</output>
+          <button class="up" aria-label="Çarpanı yükselt">+</button>
         </div>
       </div>
-      <button class="main" id="main"><span id="mainWord"></span><small id="mainSub"></small></button>
+      <button class="main"><span></span><small></small></button>
+    </div>
+    <div class="pair" id="pair">
+      <section class="half" aria-label="Birinci yakıt">
+        <div class="step pick"><button class="less" aria-label="Küçük bidon">−</button><b class="can"></b><button class="extra" aria-label="Büyük bidon">+</button></div>
+        <div class="auto">
+          <button class="on" role="switch" aria-checked="false" aria-label="Otomatik kaçış">Oto</button>
+          <div class="step"><button class="down" aria-label="Çarpanı düşür">−</button><output>2,00×</output><button class="up" aria-label="Çarpanı yükselt">+</button></div>
+        </div>
+        <button class="main"><span></span><small></small></button>
+      </section>
+      <section class="half" aria-label="İkinci yakıt">
+        <div class="step pick"><button class="less" aria-label="Küçük bidon">−</button><b class="can"></b><button class="extra" aria-label="Büyük bidon">+</button></div>
+        <div class="auto">
+          <button class="on" role="switch" aria-checked="false" aria-label="Otomatik kaçış">Oto</button>
+          <div class="step"><button class="down" aria-label="Çarpanı düşür">−</button><output>2,00×</output><button class="up" aria-label="Çarpanı yükselt">+</button></div>
+        </div>
+        <button class="main"><span></span><small></small></button>
+      </section>
     </div>
   </section>
 
@@ -89,11 +109,12 @@
       <li>Roket yükseldikçe çarpan büyür. Kaç dediğin anda paraşütle iner, yakıtını o çarpanla geri alırsın.</li>
       <li>Roket her an patlayabilir. Patladığında hâlâ roketteysen yakıtın yanar.</li>
     </ol>
+    <p>Çift'i seçersen aynı tura iki yakıtla girersin. Her birinin miktarı, otomatik kaçışı ve Kaç düğmesi ayrıdır.</p>
     <p>Otomatik kaçışı açarsan roket seçtiğin çarpana ulaşınca kendiliğinden inersin. Yakıt almadan önce ayarla.</p>
     <button id="howClose">Anladım</button>
   </dialog>
 </main>
 <noscript>Oyunu açmak için JavaScript gerekiyor.</noscript>
-<script src="oyun.js?v=10" defer></script>
+<script src="oyun.js?v=11" defer></script>
 </body>
 </html>
