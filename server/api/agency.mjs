@@ -1141,7 +1141,7 @@ export const agencyRoutes = {
       if (a.status !== 'approved' && !closed) throw new HttpError(403, 'Askıdaki ajans ödeme alamaz');
       if (!bank || bank.deleted_at || bank.role !== 'coins_bank') throw new HttpError(404, 'Jeton Noktası bulunamadı');
       if (bank.id === x.u.id) throw new HttpError(400, 'Kendi Jeton Noktası hesabına aktaramazsın');
-      if (await blockedBetween(x.u.id, bank.id)) throw new HttpError(403, 'Bu Jeton Noktası ile işlem yapamazsın');
+      if (await blockedBetween(x.u.id, bank.id, c)) throw new HttpError(403, 'Bu Jeton Noktası ile işlem yapamazsın');
       await assertOwnerId(c, a.owner_id);
       // As a host's sale (jeton.mjs sell-diamonds): the owner may take money out, and the bank isn't banned (a banned
       // owner can't call at all: core.mjs auth).

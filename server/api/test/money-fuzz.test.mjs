@@ -214,11 +214,13 @@ describe('Para: aynı anda rastgele işlemler', () => {
       own.push({ ...(await ok(call('POST', '/api/admin/shop', body, shopAdmin.session), 'yönetici eşyası')).item, kind });
     };
     for (const kind of ['bubble', 'bubble', 'seat', 'seat']) await addOwn(kind);
-    // The call task needs a video call of a minute today: one each (people of the mix in pairs), no money in it.
+    // The call task needs a video call of a minute today: one each (people of the mix in pairs), no money in it. Never
+    // before midnight in Turkey: a run in the day's first minutes would find yesterday's call, and the task undone.
     for (let i = 0; i < people.length; i += 2)
       await q(
         `INSERT INTO calls (kind, mode, caller, callee, price, status, ref, created_at, started_at, ended_at, minutes, coins)
-         VALUES ('call', 'video', $1, $2, 0, 'ended', $3, now() - interval '3 minutes', now() - interval '3 minutes', now() - interval '1 minute', 0, 0)`,
+         SELECT 'call', 'video', $1, $2, 0, 'ended', $3, t, t, t + interval '2 minutes', 0, 0
+           FROM (SELECT greatest(now() - interval '3 minutes', date_trunc('day', now() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul') AS t) d`,
         [people[i].user.id, people[i + 1].user.id, rnd(6)],
       );
     // Hemen Tanış: three of the men used their free matches of the day an hour ago (long enough for the same pairs to

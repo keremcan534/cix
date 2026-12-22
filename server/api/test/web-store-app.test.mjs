@@ -177,6 +177,7 @@ describe('Uygulamada kredi kartı seçeneği', () => {
 
   test('her jeton yüklemesi bir kez, para sesli kategoride haber verir (kart, yönetim yüklemesi)', async () => {
     const notes = async (who) => q("SELECT ref, body, data FROM team_notices WHERE target = $1 AND category = 'topup' ORDER BY id", [who.user.id]);
+    await until(async () => (await notes(ada))[0]); // written just after the payment
     assert.equal((await notes(ada)).length, 1, 'Ada’nın kart ödemesi');
     // Many new accounts from one address by now: no look before crediting (riskOf).
     await setStore(h, admin, { risk: { holdScore: 900, blockScore: 1000 } });

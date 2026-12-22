@@ -297,8 +297,9 @@ describe('Hazır cevap', () => {
     await q("UPDATE auto_quota SET day = day - 1 WHERE user_id = $1 AND kind = 'quick'", [star.user.id]);
     assert.equal((await ok(call('GET', '/api/auto-chat/me', null, star.session), 'yeni gün')).quick.left, 10);
     // The day's last one told SimilarClub Sistem, once.
-    const notes = await q("SELECT count(*)::int AS n FROM team_notices WHERE target = $1 AND category = 'quota'", [star.user.id]);
-    assert.equal(notes.rows[0].n, 1);
+    const quotaNotes = async () => (await q("SELECT count(*)::int AS n FROM team_notices WHERE target = $1 AND category = 'quota'", [star.user.id])).rows[0].n;
+    await until(quotaNotes);
+    assert.equal(await quotaNotes(), 1);
   });
 
   test('hazır cevap kapatılınca çalışmaz', async () => {

@@ -158,6 +158,7 @@ import { ContactNote } from '@/components/contact-note';
 import { animById, getAnimations, isLive, isSentAnim, newAnimRequestId, playRoomAnim, sendAnimation, simulateRemoteSend, subscribeRoom } from '@/lib/animations';
 import { loadLooks, lookOf, putLook, useLooks, type Look } from '@/lib/live/looks';
 import { useRoomCams } from '@/lib/live/room-cams';
+import { giftGather } from '@/lib/gift-batch';
 import type { GlobalGift } from '@/lib/global-gift-core';
 import { useGlobalGiftLines } from '@/lib/live/global-gift';
 import { emptyEntryLine, pushEntry, shiftEntry, type EntryItem, type EntryLine } from '@/lib/entry-queue';
@@ -655,6 +656,9 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const [musicPlayedAt] = useState(() => new Map<string, number>());
   const [openedAt] = useState(() => Date.now());
   // Not a state of the room: a line that comes in draws only the chat (components/room/room-air).
+  // Gifts from the other phones, a send to many people put back together (lib/gift-batch; drawn after showGift below).
+  const [gather] = useState(giftGather);
+  useEffect(() => () => gather.clear(), [gather]);
   const [feed] = useState(() => newCell<ChatMsg[]>([
     // Every entry, on my own screen only: the community rules first.
     { id: 'w', system: true, notice: true, text: remoteConfig().roomRules ?? ROOM_RULES_NOTICE },
@@ -1535,13 +1539,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       if (msg.t === 'bye') return;
       const to = msg.to.map((t) => (t === myServerId() ? 'me' : t));
       if (msg.t === 'lucky') return showLuckyFrom(from, to, msg);
-      const gift = giftById(msg.giftId);
-      if (gift) showGift(from, to, gift, msg.count);
-      // An admin's gift newer than this phone's catalog (Yönetim › Hediyeler): read it again, then draw this one.
-      else if (unknownGiftOnce(msg.giftId)) void refreshLiveCatalog().then(() => {
-        const g = giftById(msg.giftId);
-        if (g && visibleRef.current) showGift(from, to, g, msg.count);
-      });
+      // A gift to many people comes a packet per person: put together again, then drawn once (gather.draws below).
+      gather.add({ from, to, giftId: msg.giftId, count: msg.count, batch: msg.batch });
     },
     onServerSeat: (seat) => {
       if (seat !== null && seat === acceptedSeat.current) {
@@ -3478,6 +3477,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     // mark got it as a plain gift: the server's sentence (markNote) is said in the chat, to me alone.
     const refused: string[] = [];
     const kept: string[] = [];
+    // Each person is a request of their own: this mark lets the other phones draw them as the one send it is (lib/gift-batch).
+    const batch = { id: api.newRef(), n: toIds.length };
     for (const uid of toIds) {
       // The daily limit holds here too (the balance is the server's to check); each answer counts toward it.
       const limited = fromBag ? null : spendBlock(gift.price * count);
@@ -3486,9 +3487,9 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         break;
       }
       try {
-        if (fromBag) await liveBackpackGift(uid, gift.id, count, id);
+        if (fromBag) await liveBackpackGift(uid, gift.id, count, id, batch);
         else {
-          const note = parseMarkNote(((await liveGift(uid, gift.id, count, id, undefined, gift.price)) as { markNote?: unknown }).markNote);
+          const note = parseMarkNote(((await liveGift(uid, gift.id, count, id, undefined, gift.price, batch)) as { markNote?: unknown }).markNote);
           if (note) kept.push(note);
         }
         sent.push(uid);
@@ -3536,6 +3537,19 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     const toText = toIds.length > 1 ? `${toIds.length} kişiye` : toIds[0] === 'me' ? 'sana' : `${userById(toIds[0]).name} kişisine`;
     addMsg({ system: true, text: `🎁 ${fromName}, ${toText} ${gift.emoji} ${gift.name} x${count} gönderdi!`, gift: { fromId: from, toIds, emoji: gift.emoji, name: gift.name, count, giftId: gift.id } });
   };
+
+  // A send from another phone, whole again (gather above): drawn as mine is.
+  useEffect(() => {
+    gather.draws((from, to, giftId, count) => {
+      const gift = giftById(giftId);
+      if (gift) return showGift(from, to, gift, count);
+      // An admin's gift newer than this phone's catalog (Yönetim › Hediyeler): read it again, then draw this one.
+      if (unknownGiftOnce(giftId)) void refreshLiveCatalog().then(() => {
+        const g = giftById(giftId);
+        if (g && visibleRef.current) showGift(from, to, g, count);
+      });
+    });
+  });
 
   // --- Şanslı hediye (server/api/lucky.mjs; only while the server has it on) ---------------------------------------
   /**

@@ -20,6 +20,7 @@ import { integrityFor } from '@/lib/device-check';
 import type { IntegrityField } from '@/lib/device-check-core';
 import { deviceInfo } from '@/lib/device-info';
 import { parseHereRoom, takeVia } from '@/lib/follow-room';
+import type { GiftBatch } from '@/lib/gift-batch';
 import { LANG } from '@/lib/i18n';
 import { forgetRoomPassword, roomPassword } from '@/lib/live/room-password';
 import { parseLookup } from '@/lib/public-no';
@@ -595,9 +596,10 @@ export type GiftPlace = 'chat' | 'moment' | 'profile' | 'family';
 /**
  * A gift at the server's price; `room` = sent on stage (no push to the recipient); `place` = where, outside a room;
  * `price` = the unit price the screen showed: the server refuses a gift whose price moved meanwhile (409
- * price_changed, with the price now), nothing is spent.
+ * price_changed, with the price now), nothing is spent; `batch` = the send to many people it is a piece of, for the
+ * room's one line (lib/gift-batch).
  */
-export const sendGift = (to: string, giftId: string, count: number, room?: string, ref = newRef(), place?: GiftPlace, price?: number) =>
+export const sendGift = (to: string, giftId: string, count: number, room?: string, ref = newRef(), place?: GiftPlace, price?: number, batch?: GiftBatch) =>
   call<{ user: ServerUser; replay: boolean; total: number }>('POST', '/api/gifts/send', {
     to,
     giftId,
@@ -606,6 +608,7 @@ export const sendGift = (to: string, giftId: string, count: number, room?: strin
     ref,
     ...(place && !room ? { place } : {}),
     ...(price !== undefined ? { price } : {}),
+    ...(batch && room ? { batch } : {}),
   });
 /** Gelir's sources: the diamonds earned in the period, by where they came from (server wallet.mjs). */
 export type IncomeSource = { key: string; label: string; diamonds: number; count: number; live: boolean };
@@ -1584,8 +1587,8 @@ export type BackpackSource = { key: string; label: string; giftId: string; count
 export type ServerBackpack = { items: BackpackItem[]; sources: BackpackSource[] };
 export const backpack = () => call<ServerBackpack>('GET', '/api/backpack');
 /** A free gift from my backpack in a server room: no coins; 409 bag_short when there aren't enough. */
-export const backpackSend = (to: string, giftId: string, count: number, room: string, ref = newRef()) =>
-  call<{ user: ServerUser; replay: boolean; total: number; items: BackpackItem[] }>('POST', '/api/backpack/send', { to, giftId, count, room, ref });
+export const backpackSend = (to: string, giftId: string, count: number, room: string, ref = newRef(), batch?: GiftBatch) =>
+  call<{ user: ServerUser; replay: boolean; total: number; items: BackpackItem[] }>('POST', '/api/backpack/send', { to, giftId, count, room, ref, ...(batch && { batch }) });
 
 /** Coins Bank (server/api/jeton.mjs). `mine`: this account is a Coins Bank. Blocks either way are left out. */
 /** One side of a transfer; publicNo: the number on their profile (a server before Dec 2026: none). */

@@ -140,9 +140,11 @@ describe('İlişki Merkezi içerikleri', () => {
     // 31 days together: 7 and 30 are reached, once each (a card and a notice to both).
     await q("UPDATE bonds SET accepted_at = now() - interval '30 days' WHERE id = $1", [c.id]);
     await until(async () => (await q('SELECT count(*)::int AS n FROM relationship_anniversaries WHERE bond_id = $1', [c.id]))[0].n === 2, 'yıldönümleri');
+    const told = async () => (await q('SELECT count(*)::int AS n FROM team_notices WHERE ref = $1', [`rel-anniv:${c.id}:30`]))[0].n;
+    await until(async () => (await told()) === 2, 'ikisine de bildirim');
     await wait(700);
     assert.equal((await q('SELECT count(*)::int AS n FROM relationship_anniversaries WHERE bond_id = $1', [c.id]))[0].n, 2);
-    assert.equal((await q("SELECT count(*)::int AS n FROM team_notices WHERE ref = $1", [`rel-anniv:${c.id}:30`]))[0].n, 2);
+    assert.equal(await told(), 2);
     const cards = (await ok(call('GET', '/api/relationships/memories', null, c.a.session))).memories.filter((m) => m.kind === 'anniversary');
     assert.deepEqual(cards.map((m) => m.data.days).sort((x, y) => x - y), [7, 30]);
     const rel = await me(c.a);

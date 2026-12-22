@@ -52,6 +52,9 @@ test('hediye: bir telefonun gönderdiği hediye hiç gösterilmez, yalnızca sun
   assert.equal(parseSignal({ type: 'gift', giftId: 'g1', count: 5, from: 'a', to: 'b', eventId: 1 }), null);
   const ok = { type: 'gift', giftId: 'g4', count: 5, from: 'u-a', to: 'u-b', eventId: 42 };
   assert.deepEqual(parseServerGift(ok), { from: 'u-a', msg: { t: 'gift', giftId: 'g4', count: 5, to: ['u-b'], eventId: 42 } });
+  // One send to many people: the mark that ties its packets together (lib/gift-batch); a wrong one is left out.
+  assert.deepEqual(parseServerGift({ ...ok, batch: { id: 'toplu-0001', n: 14 } })?.msg.batch, { id: 'toplu-0001', n: 14 });
+  for (const batch of [null, 'x', {}, { id: 'k', n: 2 }, { id: 'toplu-0001', n: 0 }, { id: 'toplu-0001', n: 1.5 }, { id: 'toplu-0001', n: 1001 }]) assert.equal('batch' in parseServerGift({ ...ok, batch })!.msg, false);
   assert.equal(parseServerGift({ ...ok, count: 0 }), null);
   assert.equal(parseServerGift({ ...ok, count: 1.5 }), null);
   assert.equal(parseServerGift({ ...ok, count: 10_001 }), null);

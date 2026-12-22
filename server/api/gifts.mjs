@@ -36,7 +36,7 @@ import { relationshipCatalog } from './relationships.mjs';
 import { systemNotice } from './system-notices.mjs';
 import { forgetCilve } from './cilve.mjs';
 import { noteRoomGift } from './room-contrib.mjs';
-import { HttpError, auth, blockedBetween, claimRef, db, env, int, once, readJson, userId } from './core.mjs';
+import { HttpError, REF, auth, blockedBetween, claimRef, db, env, int, once, readJson, userId } from './core.mjs';
 import { crewAgencySql, notCrew, roomCounts } from './crew-rule.mjs';
 import { EXCHANGE, GIFT_COUNTS, VIP_SUBS, packsSetUp, sellMinDiamonds } from './catalog.mjs';
 import { docsNow, levelsPayload, svipLevel, vipItemNeed } from './levels.mjs';
@@ -158,6 +158,17 @@ export async function roomBanned(q, roomId, userId) {
 // (sender, ref) but is no paid gift, so its ref never reads as a paid gift's replay.
 const PAID_GIFT_OF_REF = `SELECT g.id, g.total FROM gift_events g WHERE g.sender = $1 AND g.ref = $2
   AND NOT EXISTS (SELECT 1 FROM backpack_moves m WHERE m.user_id = g.sender AND m.source = 'send' AND m.ref = g.ref)`;
+
+/**
+ * One send to many people comes as one request per person; the phone ties them together with `batch` ({ id, n }: this
+ * send's mark and how many people it goes to), and the room's packets carry it, so every phone draws one line for the
+ * send as the sender's does (owners, 22 Dec 2026). Only a mark: nothing is paid, counted or refused by it, and a wrong
+ * one is left out. `{ batch }` or `{}`, to spread into the packet.
+ */
+export function giftBatch(b) {
+  if (!b || typeof b !== 'object' || typeof b.id !== 'string' || !REF.test(b.id)) return {};
+  return Number.isInteger(b.n) && b.n >= 1 && b.n <= 1000 ? { batch: { id: b.id, n: b.n } } : {};
+}
 
 /**
  * Tells everyone in the room's voice connection about a paid gift. Best effort: never slows or fails the gift.
@@ -407,7 +418,7 @@ export const giftRoutes = {
     // In a room the recipient sees it on stage; elsewhere (profile, chat) they get a notification.
     const lkRoom = liveKitRoom(room);
     if (!out.replay && eventId !== null && lkRoom) {
-      const packet = { giftId: gift.id, count, from: u.id, to, eventId, ...(mark && { mark }), ...(dance && { dance: { ...dance.dance, up: dance.up } }) };
+      const packet = { giftId: gift.id, count, from: u.id, to, eventId, ...giftBatch(b.batch), ...(mark && { mark }), ...(dance && { dance: { ...dance.dance, up: dance.up } }) };
       announceGift(lkRoom, packet, counts ? { eventId, at: eventAt, from: { id: u.id, name: u.name, avatarUrl: u.avatar_url ?? null }, to, total } : null);
     }
     // A mark left or cleaned from a profile or a chat: the rooms they sit in redraw their face.

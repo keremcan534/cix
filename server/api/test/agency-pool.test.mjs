@@ -47,4 +47,25 @@ describe('agency routes and the connection pool', () => {
     const [st2, j2] = await quick('GET', '/api/me', undefined, me.session);
     assert.equal(st2, 200, j2.error);
   });
+
+  it('parallel transfers of earnings to a Jeton Noktası leave the API answering', async () => {
+    const admin = await h.account('Yönetici', 'admin');
+    const owner = await h.account('Ajans Sahibi');
+    const bank = await h.account('Jeton Noktası');
+    const make = async (p, body) => {
+      const [st, j] = await quick('POST', p, body, admin.session);
+      assert.equal(st, 200, j.error);
+      return j;
+    };
+    await make('/api/admin/jeton/bank', { user: bank.user.id, enabled: true });
+    const { agency } = await make('/api/admin/agency/create', { name: 'Havuz Ajansı', owner: owner.user.id });
+    await h.sql.query("UPDATE agencies SET status = 'approved' WHERE id = $1", [agency.id]);
+    // All of them wait for the bank's row while the first one, holding it, goes on reading: on its own connection.
+    const burst = await Promise.all(
+      Array.from({ length: 8 }, () => quick('POST', '/api/agency/payouts/bank', { id: agency.id, bank: bank.user.id, ref: rnd(10) }, owner.session)),
+    );
+    for (const [st, j] of burst) assert.equal(st, 409, j.error); // nothing to transfer yet
+    const [st, j] = await quick('GET', '/api/health');
+    assert.equal(st, 200, j.error);
+  });
 });
