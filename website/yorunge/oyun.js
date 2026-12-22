@@ -511,18 +511,20 @@
       $('grid').replaceChildren(...past.map((x) => chip('li', x)));
     }
 
-    text($('count'), !r ? '' : r.players ? `${coins(r.players)} kişi, ${coins(r.fuel)} yakıt` : 'Roket boş');
+    text($('count'), r?.players ? `${coins(r.players)} kişi` : 'Roket boş');
+    text($('fuel'), r?.players ? coins(r.fuel) : '');
     const ck = `${r?.id}|${p === 'done'}|${view.players.map((x) => `${x.k}:${x.b}:${x.c}`).join()}`;
     if (ck !== crewKey) {
       crewKey = ck;
       $('crew').replaceChildren(
         ...[...view.players].sort((a, b) => (b.k === me?.k) - (a.k === me?.k)).map((x) => {
           const li = document.createElement('li');
+          const n = document.createElement('span');
           const b = document.createElement('b');
           const self = x.k === me?.k;
-          li.textContent = self ? 'Sen' : x.n;
+          n.textContent = self ? 'Sen' : x.n;
           b.textContent = x.c > 0 ? times(x.c) : coins(x.b);
-          li.append(b);
+          li.append(n, b);
           li.className = `${x.c > 0 ? 'out' : p === 'done' ? 'burnt' : ''}${self ? ' me' : ''}`;
           return li;
         }),
@@ -539,7 +541,7 @@
           ...view.top.map((x) => {
             const li = document.createElement('li');
             const img = document.createElement('img');
-            img.src = 'img/parasut.webp';
+            img.src = x.k === me?.k ? 'img/parasut-ben.webp' : 'img/parasut.webp';
             img.alt = '';
             const n = document.createElement('span');
             n.textContent = x.k === me?.k ? 'Sen' : x.n;
@@ -562,7 +564,7 @@
   const cv = $('sky');
   const cx = cv.getContext('2d');
   const pic = {};
-  for (const [k, f] of Object.entries({ sky1: 'gok-1', sky2: 'gok-2', sky3: 'gok-3', ground: 'us', moon: 'ay', station: 'istasyon', ringed: 'halkali', rock: 'goktasi', galaxy: 'galaksi', ramp: 'rampa', rocket: 'roket', roll: 'roket-don', flame: 'alev-don', blast: 'patlama-don', smoke: 'duman', chute: 'parasut' })) {
+  for (const [k, f] of Object.entries({ sky1: 'gok-1', sky2: 'gok-2', sky3: 'gok-3', ground: 'us', moon: 'ay', station: 'istasyon', ringed: 'halkali', rock: 'goktasi', galaxy: 'galaksi', ramp: 'rampa', rocket: 'roket', flame: 'alev-don', blast: 'patlama-don', smoke: 'duman', chute: 'parasut', mine: 'parasut-ben', diver: 'kacis' })) {
     const i = new Image();
     i.src = `img/${f}.webp`;
     // Decoded now, not at the launch or the blast.
@@ -656,26 +658,94 @@
   const stars = Array.from({ length: 60 }, (_, i) => ({ x: Math.random(), y: Math.random(), d: [0.2, 0.45, 1][i % 3], p: Math.random() * 6 }));
   const seen = new Set();
   const chutes = [];
+  let lane = 0;
   let blast = null;
   function drop(x, label, own) {
     if (chutes.length > 14 && !own) return;
     const at = pathAt(geo(), climb(x));
-    chutes.push({ x: at.x + (Math.random() - 0.5) * 24, y: at.y, t: performance.now(), vx: -8 - Math.random() * 14, label, own });
+    const k = own ? 1 : 0.75 + Math.random() * 0.5;
+    chutes.push({ x: at.x, y: at.y, t: performance.now(), vx: -95 * k, vy: -80 * k, spin: (Math.random() < 0.5 ? -1 : 1) * (6 + Math.random() * 3), drift: -6 - Math.random() * 12, side: own ? 0 : [38, -30, 66][lane++ % 3], label, own });
+    // One's own comes down in front of the others.
+    chutes.sort((a, b) => b.own - a.own); // drawn from the last to the first
   }
 
-  function rocket(at, size, t, flame, roll) {
+  /** Light that adds to what is under it: the engine's, the jump's. */
+  function glow(x, y, z, colour, alpha) {
+    if (alpha <= 0) return;
+    const gr = cx.createRadialGradient(x, y, 0, x, y, z);
+    gr.addColorStop(0, `rgba(${colour},${alpha})`);
+    gr.addColorStop(0.45, `rgba(${colour},${alpha * 0.28})`);
+    gr.addColorStop(1, `rgba(${colour},0)`);
+    cx.save();
+    cx.globalCompositeOperation = 'lighter';
+    cx.fillStyle = gr;
+    cx.fillRect(x - z, y - z, z * 2, z * 2);
+    cx.restore();
+  }
+
+  /** Someone who got out: thrown clear of the rocket, tumbling, then the parachute bursts open and carries them down. */
+  const FALL = still ? 0 : 0.5;
+  function jumper(c, t) {
+    const s = (t - c.t) / 1000;
+    const life = c.own ? 5.6 : 4;
+    if (s > life) return false;
+    const f = Math.min(s, FALL);
+    const o = Math.max(0, s - FALL);
+    const h = c.own ? 92 : 58;
+    // Thrown out against the climb; the open parachute brakes, then sinks slowly.
+    const brake = 1 - Math.exp(-o * 5);
+    // Clear of the table at the left (oyun.css .crew) and of the scale at the right.
+    const least = c.x + (Math.max(c.x, 176) - c.x) * Math.min(1, s * 1.6);
+    const px = Math.min(W - 58, Math.max(Math.min(least, 176), c.x + c.vx * f + c.vx * 0.12 * brake + c.drift * o) + c.side * Math.min(1, s * 1.2));
+    const py = c.y + c.vy * f + 260 * f * f + 24 * brake + 20 * o + 3 * o * o;
+    const seen = Math.min(1, (life - s) * 1.6);
+    if (s < 0.35 && !still) {
+      glow(c.x, c.y, h * (0.35 + s * 2.4), c.own ? '103,232,249' : '255,220,150', 0.75 * (1 - s / 0.35));
+    }
+    cx.save();
+    cx.globalAlpha = seen;
+    cx.translate(px, py);
+    if (s < FALL) {
+      const z = h * 0.62 * Math.min(1, 0.45 + s * 3);
+      cx.rotate(c.spin * s);
+      put(pic.diver, -z / 2, -z / 2, z, z);
+    } else {
+      const i = c.own ? pic.mine : pic.chute;
+      // Opens past its size, then settles; the canopy swings over the one who hangs.
+      const open = still ? 1 : 1 - Math.exp(-o * 9) * Math.cos(o * 15);
+      cx.translate(0, -h * 0.2);
+      cx.rotate(still ? 0 : Math.sin(o * 2.4 + c.drift) * (0.09 + 0.16 * Math.exp(-o * 1.6)));
+      const w = (h * (i.naturalWidth || 4)) / (i.naturalHeight || 5);
+      const sx = 0.35 + 0.65 * open;
+      put(i, (-w / 2) * sx, -h * 0.3, w * sx, h * (0.7 + 0.3 * open));
+    }
+    cx.restore();
+    const ly = py + (s < FALL ? h * 0.32 : h * 0.5) + 13;
+    cx.save();
+    cx.globalAlpha = seen;
+    cx.font = `800 ${c.own ? 15 : 11.5}px system-ui, Roboto, sans-serif`;
+    cx.lineWidth = 3;
+    cx.strokeStyle = 'rgba(7,5,26,.85)';
+    cx.fillStyle = c.own ? '#6ff29a' : '#f6f2ff';
+    cx.strokeText(c.label, px, ly);
+    cx.fillText(c.label, px, ly);
+    cx.restore();
+    return true;
+  }
+
+  function rocket(at, size, t, flame) {
     cx.save();
     cx.translate(at.x, at.y);
     cx.rotate(at.a);
     if (flame > 0) {
+      glow(0, size * 0.52, size * (0.8 + 0.06 * Math.sin(t / 31)), '255,120,30', 0.42 * flame);
       cx.globalAlpha = flame;
       const n = Math.floor(t / 50) % 16;
       const l = size * 1.1 * (1 + 0.06 * Math.sin(t / 22));
       sheet(pic.flame, 8, 80, 320, n, -size * 0.14, size * 0.38, size * 0.28, l);
       cx.globalAlpha = 1;
     }
-    if (roll) sheet(pic.roll, 6, 200, 200, Math.floor(t / 67) % 24, -size / 2, -size / 2, size, size);
-    else put(pic.rocket, -size / 2, -size / 2, size, size);
+    put(pic.rocket, -size / 2, -size / 2, size, size);
     cx.restore();
   }
 
@@ -770,7 +840,7 @@
     const a0 = pathAt(g, 0);
     const size0 = Math.min(92, Math.max(48, H * 0.17));
     const rw = Math.min(W * 0.48, 215, H * 0.8) * Math.max(1, size0 / 72);
-    put(pic.ramp, g.ax + Math.cos(a0.a) * size0 * 0.17 - rw * 0.448, g.ay + Math.sin(a0.a) * size0 * 0.17 - (rw * 494) / 600 * 0.5704 + sink, rw, (rw * 494) / 600);
+    put(pic.ramp, g.ax + Math.cos(a0.a) * size0 * 0.17 - rw * 0.448, g.ay + Math.sin(a0.a) * size0 * 0.17 - (rw * 494) / 600 * 0.569 + sink, rw, (rw * 494) / 600);
 
     if (p === 'fly' || (p === 'done' && blast)) {
       const end = pathAt(g, u);
@@ -794,7 +864,7 @@
       }
     }
 
-    if (p === 'bet' || p === 'wait') rocket(a0, size0, t, 0, false);
+    if (p === 'bet' || p === 'wait') rocket(a0, size0, t, 0);
     else if (p === 'ignite') {
       const k = Math.min(1, Math.max(0, 1 - (r.launchAt - now()) / 1200));
       for (let i = 0; i < 4; i++) {
@@ -804,8 +874,21 @@
         put(pic.smoke, a0.x - Math.sin(a0.a) * size0 * (0.5 + q * 0.7) - z / 2, a0.y + Math.cos(a0.a) * size0 * (0.5 + q * 0.7) - z / 2, z, z);
       }
       cx.globalAlpha = 1;
-      rocket({ ...a0, x: a0.x + (still ? 0 : Math.sin(t / 14) * 1.2 * k) }, size0, t, k, false);
-    } else if (p === 'fly') rocket(pathAt(g, u), size0, t, 1, !still);
+      rocket({ ...a0, x: a0.x + (still ? 0 : Math.sin(t / 14) * 1.2 * k) }, size0, t, k);
+    } else if (p === 'fly') {
+      // The launch's smoke stays on the ramp and thins out.
+      const q = (now() - r.launchAt) / 1700;
+      if (q >= 0 && q < 1) {
+        for (let i = 0; i < 6; i++) {
+          const z = size0 * (0.8 + q * 1.5 + (i % 3) * 0.25);
+          cx.globalAlpha = 0.5 * (1 - q);
+          put(pic.smoke, a0.x + (i - 2.5) * size0 * 0.24 * (1 + q) - size0 * 0.3 - z / 2, a0.y + size0 * (0.28 - q * 0.25) - z / 2 + sink, z, z);
+        }
+        cx.globalAlpha = 1;
+      }
+      const at = pathAt(g, u);
+      rocket(still ? at : { ...at, a: at.a + Math.sin(t / 330) * 0.018 }, size0, t, 1);
+    }
     else if (blast) {
       const n = Math.floor((t - blast.t) / 50);
       const z = Math.min(270, Math.max(190, H * 0.8));
@@ -816,30 +899,7 @@
 
     // Everyone who got out comes down under a parachute.
     cx.textAlign = 'center';
-    for (let i = chutes.length - 1; i >= 0; i--) {
-      const c = chutes[i];
-      const s = (t - c.t) / 1000;
-      const life = c.own ? 5 : 3.6;
-      if (s > life) { chutes.splice(i, 1); continue; }
-      const z = (c.own ? 50 : 34) * Math.min(1, 0.3 + s * 3);
-      const px = Math.min(W - 40, Math.max(40, c.x + c.vx * s));
-      const py = c.y + 26 * s + 4 * s * s;
-      cx.save();
-      cx.globalAlpha = Math.min(1, (life - s) * 1.6);
-      cx.translate(px, py);
-      cx.rotate(still ? 0 : Math.sin(s * 2.6 + c.vx) * 0.13);
-      put(pic.chute, -z / 2, -z / 2, z, z);
-      cx.restore();
-      cx.save();
-      cx.globalAlpha = Math.min(1, (life - s) * 1.6);
-      cx.font = `800 ${c.own ? 14 : 11.5}px system-ui, Roboto, sans-serif`;
-      cx.lineWidth = 3;
-      cx.strokeStyle = 'rgba(7,5,26,.85)';
-      cx.fillStyle = c.own ? '#6ff29a' : '#f6f2ff';
-      cx.strokeText(c.label, px, py + z / 2 + 13);
-      cx.fillText(c.label, px, py + z / 2 + 13);
-      cx.restore();
-    }
+    for (let i = chutes.length - 1; i >= 0; i--) if (!jumper(chutes[i], t)) chutes.splice(i, 1);
   }
 
   if (!token) finish('Oyunu uygulamadan aç: Profil › Oyun merkezi › Yörünge.');

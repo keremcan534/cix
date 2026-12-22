@@ -30,14 +30,7 @@ ol, ul { list-style: none; }
 .round svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .round .off, [aria-pressed='false'] .on { display: none; }
 [aria-pressed='false'] .off { display: inline; }
-/* The last blasts; a tap opens them all. */
-.past { flex: 1; min-width: 0; height: 36px; display: flex; align-items: center; gap: 2px; padding: 0; }
-.past svg { flex: none; width: 16px; height: 16px; fill: none; stroke: var(--dim); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
-.last { flex: 1; min-width: 0; display: flex; gap: 5px; overflow: hidden; -webkit-mask: linear-gradient(90deg, #000 80%, transparent); mask: linear-gradient(90deg, #000 80%, transparent); }
-.last i, .grid li { font-style: normal; flex: none; padding: 4px 8px; border-radius: 6px; background: rgb(23 16 51 / .78); color: var(--dim); font-weight: 700; font-size: 12px; font-variant-numeric: tabular-nums; }
-.last .far, .grid .far { color: var(--orbit); }
-.last .deep, .grid .deep { color: var(--gold); }
-.wallet { flex: none; display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 5px 0 12px; border-radius: 17px; background: rgb(23 16 51 / .86); font-weight: 800; font-variant-numeric: tabular-nums; }
+.wallet { flex: none; margin-left: auto; display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 5px 0 12px; border-radius: 17px; background: rgb(23 16 51 / .86); font-weight: 800; font-variant-numeric: tabular-nums; }
 .wallet b { width: 24px; height: 24px; border-radius: 50%; background: var(--gold); color: #3a2300; line-height: 23px; font-size: 18px; }
 
 .stage { position: relative; flex: 1; min-height: 0; background: var(--night) url(img/gok-1.webp) center / cover; overflow: hidden; }
@@ -72,22 +65,41 @@ ol, ul { list-style: none; }
 .top li:nth-child(1) { order: 2; padding-bottom: 16px; box-shadow: inset 0 0 0 2px var(--gold); }
 .top li:nth-child(2) { order: 1; animation-delay: .12s; }
 .top li:nth-child(3) { order: 3; animation-delay: .24s; }
-.top img { width: 38px; height: 38px; margin-top: -26px; display: inline-block; vertical-align: bottom; }
+.top img { width: 38px; height: 50px; object-fit: contain; margin-top: -34px; display: inline-block; vertical-align: bottom; }
 .top b, .top span, .top em { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .top span { font-size: 12px; color: var(--dim); }
 .top b { font-size: 17px; line-height: 1.2; font-weight: 900; }
 .top em { font-style: normal; font-weight: 700; font-size: 12px; color: #6ff29a; }
 @keyframes land { from { transform: translateY(-40px); opacity: 0; } }
 
-.crew { flex: none; display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 0 0 12px; background: var(--desk); }
-.count { flex: none; font-weight: 700; font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; }
-.crew ul { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; padding-right: 12px; scrollbar-width: none; }
+/* Who is on board: a table at the stage's left, under the number, clear of the ramp and the climb. */
+.crew { --y: calc(100px + min(13vh, 92px)); position: absolute; z-index: 1; top: var(--y); left: 10px; width: 122px; max-height: min(226px, calc(100% - var(--y) - 120px)); display: flex; flex-direction: column; border-radius: 10px; background: rgb(18 11 46 / .74); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .1); overflow: hidden; font-size: 12px; font-variant-numeric: tabular-nums; }
+.crew p, .crew li { display: flex; justify-content: space-between; gap: 6px; padding: 0 8px; line-height: 22px; white-space: nowrap; }
+.crew p { flex: none; line-height: 26px; font-weight: 800; background: rgb(255 255 255 / .09); }
+.crew ul { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; }
 .crew ul::-webkit-scrollbar { display: none; }
-.crew li { flex: none; padding: 4px 9px; border-radius: 7px; background: var(--desk-2); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.crew li b { font-weight: 800; margin-left: 5px; color: var(--gold); }
+.crew li { font-weight: 600; }
+.crew li:nth-child(even) { background: rgb(255 255 255 / .045); }
+.crew li span { overflow: hidden; text-overflow: ellipsis; }
+.crew b { font-weight: 800; color: var(--gold); }
 .crew li.out b { color: #6ff29a; }
 .crew li.burnt { opacity: .5; }
-.crew li.me { box-shadow: inset 0 0 0 1.5px var(--orbit); }
+.crew li.me { background: rgb(103 232 249 / .2); }
+@media (max-height: 600px) {
+  .crew { --y: 140px; left: 12px; width: 112px; max-height: calc(100% - var(--y) - 8px); }
+  .crew p { line-height: 22px; }
+  .crew li { line-height: 19px; }
+  /* No room for both: the round's first three take the place. */
+  .top:not([hidden]) ~ .crew { display: none; }
+}
+
+/* The last blasts, newest first; "Daha fazla" (or a tap on them) opens them all. */
+.past { flex: none; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 10px 0 12px; background: var(--desk); }
+.last { flex: 1; min-width: 0; display: flex; gap: 5px; overflow: hidden; -webkit-mask: linear-gradient(90deg, #000 88%, transparent); mask: linear-gradient(90deg, #000 88%, transparent); }
+.last i, .grid li { font-style: normal; flex: none; padding: 4px 8px; border-radius: 6px; background: var(--desk-2); color: var(--dim); font-weight: 700; font-size: 12px; font-variant-numeric: tabular-nums; }
+.last .far, .grid .far { color: var(--orbit); }
+.last .deep, .grid .deep { color: var(--gold); }
+.past button { flex: none; height: 30px; padding: 0 12px; border-radius: 15px; background: var(--desk-2); box-shadow: inset 0 0 0 1.5px var(--gold); color: var(--gold); font-weight: 800; font-size: 12px; }
 
 /* The ramp's own rail between the sky and the desk: its lamps go out as the countdown runs. */
 .rail { flex: none; height: 9px; background: #7d1220; border-block: 1px solid #ff5a68; overflow: hidden; }

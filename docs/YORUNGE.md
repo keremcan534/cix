@@ -10,13 +10,14 @@ sözleri APK'da yoktur; yeni sürüm gerekmez.
 - Roket kalkınca çarpan büyür: 2× 9 sn, 10× 31 sn, 100× 61 sn.
 - Sağdaki **yükseklik çizgisi** roketin hangi çarpanda olduğunu gösterir; roket yükseldikçe basamaklar aşağı kayar.
 - Yükseldikçe gökyüzü değişir (gezegenin üstü, 2–3×'te derin uzay, 8–14×'te galaksi); ay, istasyon, göktaşı, halkalı
-  gezegen ve galaksi yanından geçer. Görseller 22 Aralık 2026'da Codex'le (OpenAI) üretildi; roket, alev, patlama ve rampa
-  eski oyunun Blender çizimleridir.
-- Üstteki patlama şeridine dokununca **Son patlama noktaları** açılır: son 50 tur, en yenisi başta. Eski oyundaki
-  "kaç tur hangi aralıkta patladı" tablosu yok (sahipler: oyunda oran yazmaz).
-- Patlamadan **Kaç**'a basan paraşütle iner ve yakıtını o çarpanla geri alır. Roketteyken patlarsa yakıt yanar.
+  gezegen ve galaksi yanından geçer. Görseller 22 Aralık 2026'da Codex'le (OpenAI) üretildi (roket, rampa, astronot ve
+  paraşütler de); alev, patlama ve duman eski oyunun Blender çizimleridir.
+- Oyuna girenler sahnenin solunda tablo halindedir. Alttaki şeritte son patlamalar durur; **Daha fazla** ile hepsi
+  açılır: son 50 tur, en yenisi başta. Eski oyundaki "kaç tur hangi aralıkta patladı" tablosu yok (sahipler: oyunda oran yazmaz).
+- Patlamadan **Kaç**'a basan roketten fırlar, paraşütü açılır (kendisininki turkuaz ve altın) ve yakıtını o çarpanla
+  geri alır. Roketteyken patlarsa yakıt yanar.
 - **Otomatik kaçış:** yakıttan önce seçilen çarpanda kendiliğinden iner.
-- Patlayınca turun **ilk üçü** görünür, üstte son patlamalar durur. Adlar kısaltılır (Ayş**).
+- Patlayınca turun **ilk üçü** görünür. Adlar kısaltılır (Ayş**).
 - Yeni tur 5 sn sonra başlar. Sayfası açık kimse yoksa tur açılmaz.
 - **Sayfada sınır, oran, ihtimal yazmaz** (sahipler, 22 Aralık 2026). Yeni metin eklerken de yazılmaz.
 
@@ -24,7 +25,7 @@ sözleri APK'da yoktur; yeni sürüm gerekmez.
 
 | Ayar (Canlı ayarlar › Oyunlar) | Varsayılan | Ne yapar |
 |---|---|---|
-| `orbit_house_pct` Kasa payı | %10 | Kaçış hangi çarpanda olursa olsun uzun vadede en çok %90 döner. Turların yaklaşık bu kadarı rampada patlar. Yeni turdan başlar. Her değişikliği iki kez sorulur. |
+| `orbit_house_pct` Kasa payı | %20 | Kaçış hangi çarpanda olursa olsun uzun vadede en çok %80 döner (sahipler, 22 Aralık 2026: önce %10, aynı gün %20). Tek bir turda ya da günde dönen, harcanandan çok olabilir. Turların yaklaşık bu kadarı rampada patlar. Yeni turdan başlar. Her değişikliği iki kez sorulur. |
 | `orbit_max_win` Bir kişinin bir turdaki en çok kazancı | 250.000 jeton | Kazancı buraya varan kendiliğinden iner. Bir turdaki yakıt bunun yarısını geçemez. |
 | `provider_max_win_x` (bütün oyunlar) | 500 kat | Çarpanın tavanı; roket daha yukarı çıkmaz. |
 | `provider_min_bet`, `provider_max_bet` (bütün oyunlar) | 10, 5.000 | Bidonlar bu aralıktan gösterilir; bir kişinin bir turdaki toplam yakıtı da en çok bu kadardır. |

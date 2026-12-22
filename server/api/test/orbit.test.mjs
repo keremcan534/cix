@@ -95,17 +95,19 @@ const allSettled = () => until(async () => (await q('SELECT count(*)::int AS n F
 const txs = (uid) => q("SELECT kind, amount::int AS amount, state FROM game_wallet_tx WHERE user_id = $1 AND provider = 'yorunge' ORDER BY created_at, tx_id", [uid]);
 
 describe('Yörünge: kurallar', () => {
-  test('kasa payı %10: turların yaklaşık onda biri rampada patlar, hiçbir çarpanda dönen %90’ı geçmez, tavan 500 kat', () => {
+  test('kasa payı %20: turların yaklaşık beşte biri rampada patlar, hiçbir çarpanda dönen %80’i geçmez, tavan 500 kat', () => {
     const max = 50_000;
+    const back = 100 - REGISTRY.orbit_house_pct.default;
+    assert.equal(back, 80);
     let pad = 0;
-    for (let d = 0; d < DRAW; d += 1) if (crashOf(d, 90, max) <= 100) pad += 1;
-    assert.ok(pad / DRAW > 0.099 && pad / DRAW < 0.11, String(pad / DRAW));
+    for (let d = 0; d < DRAW; d += 1) if (crashOf(d, back, max) <= 100) pad += 1;
+    assert.ok(pad / DRAW > 0.199 && pad / DRAW < 0.21, String(pad / DRAW));
     for (const x of [101, 110, 150, 200, 333, 1_000, 10_000, max]) {
-      assert.ok((x * reachChance(x, 90, max)) / 100 <= 0.9 + 1e-9, `${x}`);
-      assert.ok((x * reachChance(x, 90, max)) / 100 > 0.89, `${x}`);
+      assert.ok((x * reachChance(x, back, max)) / 100 <= 0.8 + 1e-9, `${x}`);
+      assert.ok((x * reachChance(x, back, max)) / 100 > 0.79, `${x}`);
     }
-    assert.equal(crashOf(0, 90, max), max);
-    assert.equal(reachChance(max + 1, 90, max), 0);
+    assert.equal(crashOf(0, back, max), max);
+    assert.equal(reachChance(max + 1, back, max), 0);
   });
   test('tırmanış ile süre birbirinin tersi; ödeme aşağı yuvarlanır', () => {
     for (const x of [101, 150, 200, 1_234, 50_000]) {
