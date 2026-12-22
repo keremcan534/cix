@@ -111,6 +111,7 @@ ol, ul { list-style: none; }
   .note { min-height: 30px; }
   .cheer .word { transform-origin: left; }
   .mult { font-size: min(48px, 12vw); }
+  .mult.pop span { transform-origin: left; }
   /* The ring at the right of the words. */
   [data-phase='bet'] .dial { display: grid; grid-template-columns: 1fr auto; column-gap: 6px; }
   [data-phase='bet'] .note { align-self: end; }
@@ -379,8 +380,10 @@ ol, ul { list-style: none; }
 @media (max-height: 435px) { .top { --tall: 96px; --less: 72px; } }
 /* The table's lower rows clear away for the champion's light. */
 @media (min-height: 601px) { .podium .crew { -webkit-mask: linear-gradient(#000 60%, transparent 82%); mask: linear-gradient(#000 60%, transparent 82%); } }
-/* Over a room the table stands before the engine: its lower rows clear away while the rocket leaves the ramp. */
+/* A narrow phone: the number ends before the rocket's nose. */
+@media (max-height: 600px) and (max-width: 350px) { .mult { font-size: 10vw; } }
+/* Over a room there is no height for both: the table is short while the rocket stands under it, and grows once it is gone. */
 @media (max-height: 600px) {
-  .crew { -webkit-mask: linear-gradient(#000 45%, transparent 60%) 0 0 / 100% 221% no-repeat; mask: linear-gradient(#000 45%, transparent 60%) 0 0 / 100% 221% no-repeat; transition: -webkit-mask-position .45s, mask-position .45s; }
-  .lift .crew { -webkit-mask-position: 0 44%; mask-position: 0 44%; }
+  .crew { max-height: calc(100% - 44px - min(128px, 42%)); }
+  [data-phase='fly']:not(.lift) .crew, [data-phase='done'] .crew { max-height: calc(100% - 44px - 6px); }
 }
