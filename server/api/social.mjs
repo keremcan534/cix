@@ -388,6 +388,8 @@ export async function eraseAccount(c, id, phone) {
     // Oyun kuruşu stays with the account like its coins; with its rows gone it is all game_cents_base (money-check gamecents).
     await c.query('UPDATE users SET game_cents_base = game_cents WHERE id = $1', [id]);
     await c.query('DELETE FROM game_players WHERE user_id = $1', [id]);
+    // Yörünge's notes of the rounds they flew in (orbit.mjs).
+    await c.query('DELETE FROM orbit_fuel WHERE user_id = $1', [id]);
 }
 
 /** Choosing or changing a username (PATCH /api/me): closed until it opens as a paid feature (owners, 22 Nov 2026). */

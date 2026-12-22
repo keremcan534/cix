@@ -1,0 +1,834 @@
+// Yörünge's page (docs/YORUNGE.md). It only shows: the server (server/api/orbit.mjs) decides the round, the crash
+// point and the moment of an escape, and moves the coins. The launch's token comes in the address after '#', so it is in
+// no server's log. The app around it (api-game-view.tsx) lends window.sgame_inside and calls three functions of ours.
+// No limit, rate or chance is written anywhere on this page (owners, 22 Dec 2026).
+(() => {
+  'use strict';
+  const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+  const API = LOCAL ? '' : 'https://api.similarclub.online';
+  const token = new URLSearchParams(location.hash.slice(1)).get('token') || '';
+  const $ = (id) => document.getElementById(id);
+  const root = $('oyun');
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const coins = (n) => Number(n).toLocaleString('tr-TR');
+  const times = (x) => (x / 100).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '×';
+  const store = {
+    get: (k) => { try { return localStorage.getItem('yorunge.' + k); } catch { return null; } },
+    set: (k, v) => { try { localStorage.setItem('yorunge.' + k, v); } catch { /* private window */ } },
+  };
+  const app = (name, arg) => { try { window.sgame_inside?.[name]?.(arg); } catch { /* opened outside the app */ } };
+  const text = (el, s) => { if (el.textContent !== s) el.textContent = s; };
+
+  // --- Sound -------------------------------------------------------------------------------------------------------
+  let audio = null;
+  const clips = {};
+  let soundOn = store.get('ses') !== '0';
+  function loadSound() {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    audio = new AC();
+    for (const n of ['launch', 'boom', 'cashout', 'tick', 'coin', 'tap'])
+      fetch(`ses/${n}.mp3`).then((r) => r.arrayBuffer()).then((b) => new Promise((ok, no) => audio.decodeAudioData(b, ok, no))).then((b) => (clips[n] = b)).catch(() => {});
+  }
+  function play(name, volume = 0.7) {
+    if (!soundOn || !audio || !clips[name] || document.hidden || away) return;
+    if (audio.state === 'suspended') audio.resume().catch(() => {});
+    const s = audio.createBufferSource();
+    const g = audio.createGain();
+    g.gain.value = volume;
+    s.buffer = clips[name];
+    s.connect(g).connect(audio.destination);
+    s.start();
+  }
+
+  // --- The server --------------------------------------------------------------------------------------------------
+  /** The last word of the server, and how far its clock is ahead of this phone's (the least delayed message knows). */
+  let view = null;
+  let me = null;
+  let ahead = -Infinity;
+  const now = () => Date.now() + (Number.isFinite(ahead) ? ahead : 0);
+  let cans = [];
+  let line = null;
+  let tries = 0;
+  let dead = false;
+  let away = false;
+
+  async function post(path, body) {
+    const stop = new AbortController();
+    const t = setTimeout(() => stop.abort(), 12_000);
+    let r;
+    let j;
+    try {
+      r = await fetch(`${API}/api/orbit/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, ...body }), signal: stop.signal, credentials: 'omit' });
+      j = await r.json();
+    } catch {
+      throw Object.assign(new Error('Bağlantı kurulamadı. Tekrar dene.'), { lost: true });
+    } finally {
+      clearTimeout(t);
+    }
+    if (!r.ok) throw Object.assign(new Error(j.error || 'Olmadı. Tekrar dene.'), { why: j.why, status: r.status });
+    return j;
+  }
+
+  const over = (why) => why === 'token_invalid' || why === 'token_expired' || why === 'player_blocked';
+  function finish(message) {
+    dead = true;
+    line?.close();
+    veil(message, 'Oyunu kapat', () => app('closeGame'));
+  }
+
+  let opening = false;
+  async function open() {
+    if (opening || dead || away) return;
+    opening = true;
+    line?.close();
+    line = null;
+    try {
+      const a = await post('open', {});
+      cans = a.cans;
+      ahead = -Infinity;
+      drawCans();
+      hear({ ...a.view, me: { ...a.me, balance: a.balance ?? a.me.balance } });
+      tries = 0;
+      line = new EventSource(`${API}/api/orbit/line?k=${encodeURIComponent(a.line)}`);
+      line.onmessage = (e) => hear(JSON.parse(e.data));
+      line.onerror = () => {
+        // It comes back by itself unless the server turned it away (it restarted): then a new line.
+        if (line && line.readyState === 2) again();
+      };
+    } catch (e) {
+      if (over(e.why)) finish(e.message);
+      else {
+        if (!view) veil(e.lost ? 'Bağlantı bekleniyor…' : e.message);
+        again();
+      }
+    } finally {
+      opening = false;
+    }
+  }
+  function again() {
+    line?.close();
+    line = null;
+    tries += 1;
+    setTimeout(open, Math.min(10_000, 700 * 2 ** Math.min(tries, 4)) * (0.7 + Math.random() * 0.6));
+  }
+
+  /** Taps waiting for their answer. */
+  let asking = 0;
+  let escaping = 0;
+  let told = null;
+  let toldAt = 0;
+  function mine(m) {
+    if (!m) return;
+    me = m;
+    if (m.balance !== null && m.balance !== undefined && m.balance !== told) {
+      const first = told === null;
+      told = m.balance;
+      if (!first) {
+        clearTimeout(toldAt);
+        toldAt = setTimeout(() => app('updateAppCoin'), 900);
+      }
+    }
+  }
+
+  function hear(v) {
+    const before = view;
+    const was = me;
+    ahead = Math.max(ahead, v.now - Date.now());
+    view = v;
+    mine(v.me);
+    const r = v.round;
+    const old = before?.round;
+    if (r && r.id !== old?.id) {
+      escaping = 0;
+      seen.clear();
+      chutes.length = 0;
+      blast = null;
+      warned = 9;
+      for (const p of v.players) if (p.c > 0) seen.add(p.k);
+    }
+    if (r && (r.phase === 'fly' || r.phase === 'done' || r.phase === 'ignite')) {
+      for (const p of v.players) {
+        if (!(p.c > 0) || seen.has(p.k)) continue;
+        seen.add(p.k);
+        if (p.k !== v.me?.k) drop(p.c, `${p.n} ${times(p.c)}`, false);
+      }
+    }
+    if (r && v.me?.k && v.me.cashed > 0 && !(was?.round === r.id && was.cashed > 0) && old?.id === r.id) won(v.me);
+    if (r?.phase === 'done' && old?.id === r.id && old.phase !== 'done') boom(r.crash);
+    if (v.closed) veil('Yörünge şu an kapalı. Açılınca burada devam eder.');
+    else if (!dead) veil(null);
+    draw();
+  }
+
+  let cheered = 0;
+  function won(m) {
+    if (cheered === m.k) return;
+    cheered = m.k;
+    drop(m.cashed, `Sen ${times(m.cashed)}`, true);
+    play('cashout', 0.8);
+    app('eventVibrat', '40');
+  }
+  function boom(crash) {
+    const g = geo();
+    const at = pathAt(g, climb(crash));
+    blast = { x: at.x, y: at.y, t: performance.now() };
+    play('boom', 0.75);
+    if (me?.fuel > 0 && me.cashed === 0) app('eventVibrat', '180');
+    if (!still) {
+      $('stage').classList.remove('shake');
+      void $('stage').offsetWidth;
+      $('stage').classList.add('shake');
+    }
+  }
+
+  // --- What the player does ----------------------------------------------------------------------------------------
+  let can = Number(store.get('bidon')) || 0;
+  let autoOn = store.get('oto') === '1';
+  let autoAt = Math.min(10_000, Math.max(110, Math.round(Number(store.get('oto-at'))) || 200));
+  const ref = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
+
+  async function buy() {
+    const r = view?.round;
+    if (!r || asking || !can) return;
+    if (me && me.balance !== null && me.balance < can) return toast('Jetonun yetmiyor', true);
+    asking += 1;
+    draw();
+    const body = { round: r.id, amount: can, auto: autoOn ? autoAt : null, ref: ref() };
+    try {
+      let a;
+      try {
+        a = await post('fuel', body);
+      } catch (e) {
+        // The answer was lost: the same request again takes nothing twice.
+        if (!e.lost) throw e;
+        a = await post('fuel', body);
+      }
+      play('coin', 0.7);
+      if (view?.round?.id === r.id) mine(a.me);
+    } catch (e) {
+      if (over(e.why)) finish(e.message);
+      else toast(e.message, e.why === 'insufficient_funds');
+    } finally {
+      asking -= 1;
+      draw();
+    }
+  }
+  async function escape() {
+    const r = view?.round;
+    if (!r || escaping === r.id) return;
+    escaping = r.id;
+    draw();
+    try {
+      const a = await post('escape', { round: r.id });
+      if (view?.round?.id !== r.id) return;
+      mine(a.me);
+      if (a.me.cashed > 0) {
+        if (a.me.k) seen.add(a.me.k);
+        won(a.me);
+      }
+    } catch (e) {
+      if (over(e.why)) finish(e.message);
+      else if (view?.round?.id === r.id && !(me?.cashed > 0)) toast(e.message);
+      // A tap that never reached the server may be tried again.
+      if (e.lost && view?.round?.id === r.id) escaping = 0;
+    } finally {
+      draw();
+    }
+  }
+
+  $('main').onclick = () => {
+    const w = what();
+    if (w.act) w.act();
+  };
+  $('autoOn').onclick = () => {
+    autoOn = !autoOn;
+    store.set('oto', autoOn ? '1' : '0');
+    play('tap', 0.5);
+    draw();
+  };
+  /** Steps that grow with the multiplier; held down it runs. */
+  const stepOf = (x) => (x < 200 ? 10 : x < 500 ? 25 : x < 1_000 ? 50 : x < 2_000 ? 100 : 500);
+  function nudge(dir) {
+    const s = dir > 0 ? stepOf(autoAt) : stepOf(autoAt - 1);
+    autoAt = Math.min(10_000, Math.max(110, autoAt + dir * s));
+    autoOn = true;
+    store.set('oto', '1');
+    store.set('oto-at', String(autoAt));
+    draw();
+  }
+  for (const [id, dir] of [['autoDown', -1], ['autoUp', 1]]) {
+    let t = 0;
+    const end = () => clearTimeout(t);
+    const run = (ms) => { t = setTimeout(() => { nudge(dir); run(90); }, ms); };
+    $(id).addEventListener('pointerdown', () => run(420));
+    for (const e of ['pointerup', 'pointerleave', 'pointercancel']) $(id).addEventListener(e, end);
+    $(id).onclick = () => { play('tap', 0.4); nudge(dir); };
+  }
+  $('yukle').onclick = $('toastGo').onclick = () => app('showRecharge', '');
+  $('nasil').onclick = () => $('how').showModal?.();
+  $('howClose').onclick = () => $('how').close();
+  $('ses').onclick = () => {
+    soundOn = !soundOn;
+    store.set('ses', soundOn ? '1' : '0');
+    $('ses').setAttribute('aria-pressed', String(soundOn));
+    play('tap', 0.5);
+  };
+  $('ses').setAttribute('aria-pressed', String(soundOn));
+  document.addEventListener('pointerdown', () => { if (audio?.state === 'suspended' && !away) audio.resume().catch(() => {}); });
+  document.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  // --- What the app says -------------------------------------------------------------------------------------------
+  window.recharge_end = () => {
+    hush();
+    post('balance', {}).then((a) => { if (me) mine({ ...me, balance: a.balance }); draw(); }).catch(() => {});
+  };
+  window.application_enter_background = () => {
+    away = true;
+    audio?.suspend().catch(() => {});
+    line?.close();
+    line = null;
+  };
+  window.application_enter_foreground = () => {
+    away = false;
+    if (soundOn) audio?.resume().catch(() => {});
+    void open();
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && !line && !opening) void open();
+  });
+  window.addEventListener('online', () => { if (!line) void open(); });
+
+  // --- Words on the screen -----------------------------------------------------------------------------------------
+  let toastT = 0;
+  function toast(s, recharge = false) {
+    text($('toastText'), s);
+    $('toastGo').hidden = !recharge;
+    $('toast').hidden = false;
+    clearTimeout(toastT);
+    toastT = setTimeout(hush, recharge ? 6_000 : 3_200);
+  }
+  function hush() {
+    $('toast').hidden = true;
+  }
+  function veil(s, button, act) {
+    $('veil').hidden = !s;
+    if (!s) return;
+    text($('veilText'), s);
+    $('veilGo').hidden = !button;
+    if (button) {
+      text($('veilGo'), button);
+      $('veilGo').onclick = act;
+    }
+  }
+  const CAN_ART = { 10: 1, 50: 2, 100: 3, 500: 4, 1000: 5, 5000: 6 };
+  function drawCans() {
+    if (!cans.includes(can)) can = cans.includes(100) ? 100 : cans[0] || 0;
+    $('cans').replaceChildren(
+      ...cans.map((n) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = coins(n);
+        b.className = `can${CAN_ART[n] ?? 2}`;
+        b.setAttribute('role', 'radio');
+        b.setAttribute('aria-checked', String(n === can));
+        b.setAttribute('aria-label', `${coins(n)} jetonluk bidon`);
+        b.onclick = () => {
+          can = n;
+          store.set('bidon', String(n));
+          play('tap', 0.5);
+          for (const o of $('cans').children) o.setAttribute('aria-checked', String(o === b));
+          draw();
+        };
+        return b;
+      }),
+    );
+  }
+
+  /** The phase by the clock: the countdown and the launch come on time even when a message is late. */
+  function phase() {
+    const r = view?.round;
+    if (!r) return 'wait';
+    if (r.phase === 'done') return 'done';
+    const t = now();
+    if (r.phase === 'fly') return t < r.launchAt ? 'ignite' : 'fly';
+    return t < r.betUntil ? 'bet' : 'ignite';
+  }
+  const multNow = () => {
+    const r = view?.round;
+    if (!r) return 100;
+    if (r.phase === 'done') return r.crash;
+    return phase() === 'fly' ? Math.max(100, Math.floor(100 * Math.exp((view.rate * (now() - r.launchAt)) / 1000))) : 100;
+  };
+
+  /** What the big button is now. */
+  function what() {
+    const p = phase();
+    const on = me && me.fuel > 0 && me.round === view?.round?.id;
+    if (p === 'bet') {
+      if (asking) return { word: 'Alınıyor…', sub: '' };
+      if (!can) return { word: 'Yakıt şu an yok', sub: '' };
+      return { word: on ? 'Yakıt ekle' : 'Yakıt al', sub: `${coins(can)} jeton`, act: buy };
+    }
+    if (p === 'ignite') return { word: on ? 'Tutun, kalkıyoruz' : 'Kalkıyor…', sub: '' };
+    if (p === 'fly') {
+      if (!on) return { word: 'Sıradaki turu bekle', sub: '' };
+      if (me.cashed > 0) return { word: 'İndin', sub: `+${coins(me.payout)} jeton` };
+      if (escaping === view.round.id) return { word: 'Kaçıyorsun…', sub: '' };
+      return { word: 'Kaç', sub: `${coins(Math.floor((me.fuel * multNow()) / 100))} jeton`, act: escape, escape: true };
+    }
+    return { word: p === 'done' ? 'Yeni roket geliyor' : 'Bekle', sub: '' };
+  }
+
+  function drawButton() {
+    const w = what();
+    text($('mainWord'), w.word);
+    text($('mainSub'), w.sub);
+    $('main').disabled = !w.act;
+    $('main').classList.toggle('escape', !!w.escape);
+  }
+
+  /** The dial, every frame: the countdown, the climb. */
+  /** The big number, in its own span (its light is painted through the letters). */
+  const big = $('mult').appendChild(document.createElement('span'));
+  const digits = (s) => text(big, s);
+  /** Passing one of these knocks in the hand and makes the number jump. */
+  const MILESTONES = [200, 300, 500, 1_000, 2_000, 5_000, 10_000, 20_000];
+  let passed = 100;
+  function milestone(x) {
+    root.dataset.heat = x >= 1_000 ? '2' : x >= 200 ? '1' : '0';
+    if (x < passed) passed = 100;
+    const m = MILESTONES.filter((n) => n <= x).pop() ?? 100;
+    if (m <= passed) return;
+    passed = m;
+    // Opened in the middle of a climb: no knock for what was passed before.
+    if (x > m * 1.05) return;
+    $('mult').classList.remove('pop');
+    void $('mult').offsetWidth;
+    $('mult').classList.add('pop');
+    if (me?.fuel > 0 && me.cashed === null) app('eventVibrat', '20');
+  }
+  let warned = 9;
+  let shown = '';
+  function drawDial() {
+    const p = phase();
+    const r = view?.round;
+    if (root.dataset.phase !== p) {
+      if (p === 'fly' && root.dataset.phase === 'ignite') {
+        play('launch', 0.7);
+        if (me?.fuel > 0) app('eventVibrat', '60');
+      }
+      root.dataset.phase = p;
+      draw();
+    }
+    if (p === 'bet') {
+      root.dataset.heat = '0';
+      const s = Math.max(0, Math.ceil((r.betUntil - now()) / 1000));
+      if (s <= 3 && s > 0 && s < warned) play('tick', 0.6);
+      warned = s;
+      text($('note'), 'Kalkışa');
+      digits(String(s));
+      full = Math.max(full, r.betUntil - now());
+      $('rail').style.clipPath = `inset(0 ${(100 * (1 - Math.min(1, (r.betUntil - now()) / full))).toFixed(1)}% 0 0)`;
+    } else {
+      $('rail').style.clipPath = p === 'fly' ? 'inset(0)' : 'inset(0 100% 0 0)';
+      if (p === 'ignite') {
+        text($('note'), 'Motorlar ateşlendi');
+        digits('1,00×');
+      } else if (p === 'fly') {
+        text($('note'), 'Yükseliyor');
+        digits(times(multNow()));
+        milestone(multNow());
+      } else if (p === 'done') {
+        text($('note'), r.crash <= 100 ? 'Rampada patladı' : 'Patladı');
+        digits(times(r.crash));
+      } else {
+        text($('note'), 'Yeni roket hazırlanıyor');
+        digits('');
+      }
+    }
+    if (shown !== $('mainSub').textContent || p === 'fly') drawButton();
+    shown = $('mainSub').textContent;
+  }
+  let full = 1;
+
+  let lastKey = '';
+  let crewKey = '';
+  let topKey = '';
+  /** Everything that changes with a message or a tap. */
+  function draw() {
+    if (!view) return;
+    const r = view.round;
+    const p = phase();
+    const on = me && me.fuel > 0 && me.round === r?.id;
+    text($('balance'), me?.balance === null || me?.balance === undefined ? '–' : coins(me.balance));
+    const m = $('mine');
+    m.className = 'mine';
+    if (!on) text(m, '');
+    else if (me.cashed > 0) {
+      m.classList.add('won');
+      text(m, `Kaçtın: ${times(me.cashed)}, +${coins(me.payout)} jeton`);
+    } else if (p === 'done') {
+      m.classList.add('lost');
+      text(m, `${coins(me.fuel)} jetonluk yakıtın yandı`);
+    } else text(m, `Yakıtın ${coins(me.fuel)}${me.auto ? `, otomatik kaçış ${times(me.auto)}` : ''}`);
+
+    $('auto').classList.toggle('locked', !!on && p !== 'done');
+    const o = on && p !== 'done' ? !!me.auto : autoOn;
+    $('auto').classList.toggle('idle', !o);
+    $('autoOn').setAttribute('aria-checked', String(o));
+    text($('autoAt'), times((on && p !== 'done' && me.auto) || autoAt));
+
+    const lk = view.last.join();
+    if (lk !== lastKey) {
+      lastKey = lk;
+      $('last').replaceChildren(
+        ...view.last.slice(0, 14).map((x) => {
+          const li = document.createElement('li');
+          li.textContent = times(x);
+          if (x >= 1_000) li.className = 'deep';
+          else if (x >= 200) li.className = 'far';
+          return li;
+        }),
+      );
+    }
+
+    text($('count'), !r ? '' : r.players ? `${coins(r.players)} kişi, ${coins(r.fuel)} yakıt` : 'Roket boş');
+    const ck = `${r?.id}|${p === 'done'}|${view.players.map((x) => `${x.k}:${x.b}:${x.c}`).join()}`;
+    if (ck !== crewKey) {
+      crewKey = ck;
+      $('crew').replaceChildren(
+        ...[...view.players].sort((a, b) => (b.k === me?.k) - (a.k === me?.k)).map((x) => {
+          const li = document.createElement('li');
+          const b = document.createElement('b');
+          const self = x.k === me?.k;
+          li.textContent = self ? 'Sen' : x.n;
+          b.textContent = x.c > 0 ? times(x.c) : coins(x.b);
+          li.append(b);
+          li.className = `${x.c > 0 ? 'out' : p === 'done' ? 'burnt' : ''}${self ? ' me' : ''}`;
+          return li;
+        }),
+      );
+    }
+
+    const tk = p === 'done' ? `${r.id}:${view.top.map((x) => x.k).join()}` : '';
+    if (tk !== topKey) {
+      topKey = tk;
+      clearTimeout(topT);
+      $('top').hidden = true;
+      if (tk && view.top.length) {
+        $('top').replaceChildren(
+          ...view.top.map((x) => {
+            const li = document.createElement('li');
+            const img = document.createElement('img');
+            img.src = 'img/parasut.webp';
+            img.alt = '';
+            const n = document.createElement('span');
+            n.textContent = x.k === me?.k ? 'Sen' : x.n;
+            const c = document.createElement('b');
+            c.textContent = times(x.c);
+            const w = document.createElement('em');
+            w.textContent = `+${coins(x.p)}`;
+            li.append(img, n, c, w);
+            return li;
+          }),
+        );
+        topT = setTimeout(() => ($('top').hidden = false), 900);
+      }
+    }
+    drawButton();
+  }
+  let topT = 0;
+
+  // --- The stage ---------------------------------------------------------------------------------------------------
+  const cv = $('sky');
+  const cx = cv.getContext('2d');
+  const pic = {};
+  for (const [k, f] of Object.entries({ sky1: 'gok-1', sky2: 'gok-2', sky3: 'gok-3', ground: 'us', moon: 'ay', station: 'istasyon', ringed: 'halkali', rock: 'goktasi', galaxy: 'galaksi', ramp: 'rampa', rocket: 'roket', roll: 'roket-don', flame: 'alev-don', blast: 'patlama-don', smoke: 'duman', chute: 'parasut' })) {
+    const i = new Image();
+    i.src = `img/${f}.webp`;
+    // Decoded now, not at the launch or the blast.
+    i.decode?.().catch(() => {});
+    pic[k] = i;
+  }
+  const put = (i, ...a) => { if (i.complete && i.naturalWidth) cx.drawImage(i, ...a); };
+  const sheet = (i, cols, w, h, n, x, y, dw, dh) => put(i, (n % cols) * w, Math.floor(n / cols) * h, w, h, x, y, dw, dh);
+
+  let W = 0;
+  let H = 0;
+  function size() {
+    const b = $('stage').getBoundingClientRect();
+    const d = Math.min(2.5, window.devicePixelRatio || 1);
+    W = b.width;
+    H = b.height;
+    cv.width = Math.round(W * d);
+    cv.height = Math.round(H * d);
+    cx.setTransform(d, 0, 0, d, 0, 0);
+  }
+  new ResizeObserver(size).observe($('stage'));
+
+  /** The way up: from the ramp, bending ever steeper (the old game's flight, rocket-flight.ts). */
+  const BEND = 1.7;
+  const geo = () => ({ ax: W * 0.17, ay: H - Math.min(80, H * 0.27), bx: W * 0.78, by: Math.max(74, H * 0.3) });
+  function pathAt(g, u) {
+    const e = Math.exp(BEND) - 1;
+    const s = (BEND * Math.exp(BEND * u)) / e;
+    return { x: g.ax + (g.bx - g.ax) * u, y: g.ay - (g.ay - g.by) * ((Math.exp(BEND * u) - 1) / e), a: Math.atan2(g.bx - g.ax, (g.ay - g.by) * s) };
+  }
+  /** How much of the way a multiplier is: it always has some left, however high the rocket gets. */
+  const topOf = (x) => Math.max(2, (x / 100) * 1.6);
+  const climb = (x) => (x <= 100 ? 0 : Math.log(x / 100) / Math.log(topOf(x)));
+
+  /** The height scale on the right edge (the old game's): the multipliers at the heights the rocket passes them. Its
+      top grows with the climb, so the marks sink as the rocket rises; the lit part is what has been climbed. */
+  const LADDER = [1, 1.5, 2, 3, 5, 10, 20, 50, 100, 200, 500, 1000];
+  function scale(g, x, u, ended) {
+    const sx = W - 12;
+    const here = pathAt(g, u).y;
+    const lit = ended ? '#ff6b57' : '#ffc53d';
+    cx.lineCap = 'round';
+    cx.lineWidth = 3;
+    cx.strokeStyle = 'rgba(179,168,216,.35)';
+    cx.beginPath();
+    cx.moveTo(sx, g.ay);
+    cx.lineTo(sx, g.by);
+    cx.stroke();
+    cx.strokeStyle = lit;
+    cx.beginPath();
+    cx.moveTo(sx, g.ay);
+    cx.lineTo(sx, here);
+    cx.stroke();
+    cx.font = '700 11px system-ui, Roboto, sans-serif';
+    cx.textAlign = 'right';
+    cx.textBaseline = 'middle';
+    cx.lineWidth = 2;
+    let last = -Infinity;
+    const top = topOf(x);
+    for (const m of [...LADDER].reverse()) {
+      if (m > top) continue;
+      const y = pathAt(g, Math.log(m) / Math.log(top)).y;
+      if (y - last < 17) continue;
+      last = y;
+      const past = m * 100 <= x && x > 100;
+      cx.strokeStyle = cx.fillStyle = past ? lit : 'rgba(205,196,236,.8)';
+      cx.beginPath();
+      cx.moveTo(sx - 7, y);
+      cx.lineTo(sx - 2, y);
+      cx.stroke();
+      if (Math.abs(y - here) > 9 || x <= 100) {
+        const t = m.toLocaleString('tr-TR') + '×';
+        cx.lineWidth = 3.5;
+        cx.strokeStyle = 'rgba(7,5,26,.8)';
+        cx.strokeText(t, sx - 11, y);
+        cx.fillText(t, sx - 11, y);
+        cx.lineWidth = 2;
+      }
+    }
+    if (x > 100) {
+      cx.fillStyle = lit;
+      cx.beginPath();
+      cx.moveTo(sx - 3, here);
+      cx.lineTo(sx - 13, here - 7);
+      cx.lineTo(sx - 13, here + 7);
+      cx.fill();
+    }
+    cx.textBaseline = 'alphabetic';
+  }
+
+  const stars = Array.from({ length: 60 }, (_, i) => ({ x: Math.random(), y: Math.random(), d: [0.2, 0.45, 1][i % 3], p: Math.random() * 6 }));
+  const seen = new Set();
+  const chutes = [];
+  let blast = null;
+  function drop(x, label, own) {
+    if (chutes.length > 14 && !own) return;
+    const at = pathAt(geo(), climb(x));
+    chutes.push({ x: at.x + (Math.random() - 0.5) * 24, y: at.y, t: performance.now(), vx: -8 - Math.random() * 14, label, own });
+  }
+
+  function rocket(at, size, t, flame, roll) {
+    cx.save();
+    cx.translate(at.x, at.y);
+    cx.rotate(at.a);
+    if (flame > 0) {
+      cx.globalAlpha = flame;
+      const n = Math.floor(t / 50) % 16;
+      const l = size * 1.1 * (1 + 0.06 * Math.sin(t / 22));
+      sheet(pic.flame, 8, 80, 320, n, -size * 0.14, size * 0.38, size * 0.28, l);
+      cx.globalAlpha = 1;
+    }
+    if (roll) sheet(pic.roll, 6, 200, 200, Math.floor(t / 67) % 24, -size / 2, -size / 2, size, size);
+    else put(pic.rocket, -size / 2, -size / 2, size, size);
+    cx.restore();
+  }
+
+  /** How far below the ground picture's top its horizon's crown stands, as a part of its width. */
+  const GROUND = 0.33;
+  const cover = (i, alpha, shift) => {
+    if (!i.naturalWidth || alpha <= 0) return;
+    const k = Math.max(W / i.naturalWidth, (H * 1.12) / i.naturalHeight);
+    const w = i.naturalWidth * k;
+    const h = i.naturalHeight * k;
+    cx.globalAlpha = Math.min(1, alpha);
+    put(i, (W - w) / 2, (H - h) * (1 - shift), w, h);
+    cx.globalAlpha = 1;
+  };
+  /** The sky by height: over the planet, then deep space (from about 2,5×), then the galaxy's core (from about 9×). */
+  const rise = (x, a, b) => Math.min(1, Math.max(0, (Math.log(x / 100) - Math.log(a)) / (Math.log(b) - Math.log(a))));
+  /** What the rocket passes: from which multiplier, on which side (part of the width), how big (part of the width). */
+  const PASS = [
+    ['moon', 1.35, 0.86, 0.34],
+    ['station', 2.3, 0.14, 0.32],
+    ['rock', 3.6, 0.88, 0.2],
+    ['ringed', 5, 0.12, 0.46],
+    ['rock', 8.5, 0.1, 0.24],
+    ['galaxy', 11, 0.86, 0.5],
+    ['moon', 20, 0.12, 0.26],
+    ['ringed', 30, 0.88, 0.4],
+    ['station', 48, 0.14, 0.34],
+    ['galaxy', 75, 0.14, 0.52],
+    ['rock', 110, 0.88, 0.26],
+    ['ringed', 160, 0.12, 0.44],
+    ['galaxy', 260, 0.86, 0.5],
+  ];
+  function drawSky(x) {
+    const mid = rise(x, 1.8, 3.2);
+    const deep = rise(x, 8, 14);
+    const shift = still ? 0.5 : Math.min(1, Math.log(x / 100) / 4);
+    if (mid < 1) cover(pic.sky1, 1, shift);
+    if (deep < 1) cover(pic.sky2, mid, shift);
+    cover(pic.sky3, deep, shift);
+    const l = Math.log(x / 100);
+    for (const [k, from, side, part] of PASS) {
+      const q = (l - Math.log(from)) / 0.95;
+      const i = pic[k];
+      if (q <= 0 || q >= 1 || !i.naturalWidth) continue;
+      const w = Math.min(part * W, H * 0.4);
+      const h = (w * i.naturalHeight) / i.naturalWidth;
+      // On a short stage the words stand at the left (oyun.css): what passes there goes by the middle.
+      put(i, (H < 340 && side < 0.5 ? 0.58 : side) * W - w / 2, -h + q * (H + h), w, h);
+    }
+  }
+
+  let lastT = 0;
+  let speed = 0;
+  function frame(t) {
+    requestAnimationFrame(frame);
+    if (document.hidden || away || !W) return;
+    const dt = Math.min(0.05, (t - lastT) / 1000);
+    lastT = t;
+    drawDial();
+    const p = phase();
+    const r = view?.round;
+    const x = multNow();
+    const g = geo();
+    cx.clearRect(0, 0, W, H);
+
+    drawSky(x);
+
+    // Stars stream against the rocket while it is in the air.
+    speed += ((p === 'fly' && !still ? Math.min(420, 90 + 60 * Math.log(x / 100) * 2) : 0) - speed) * Math.min(1, dt * 3);
+    for (const s of stars) {
+      s.y += (speed * s.d * dt) / H;
+      s.x -= (speed * s.d * dt * 0.3) / W;
+      if (s.y > 1) { s.y -= 1; s.x = Math.random() * 1.2; }
+      cx.globalAlpha = (0.35 + 0.5 * s.d) * (still ? 1 : 0.75 + 0.25 * Math.sin(t / 700 + s.p));
+      cx.strokeStyle = '#fff';
+      cx.lineCap = 'round';
+      cx.lineWidth = 1 + s.d * 1.3;
+      const l = Math.max(0.01, speed * s.d * 0.045);
+      cx.beginPath();
+      cx.moveTo(s.x * W, s.y * H);
+      cx.lineTo(s.x * W + l * 0.3, s.y * H - l);
+      cx.stroke();
+    }
+    cx.globalAlpha = 1;
+
+    // The planet and the ramp fall behind as the rocket gets away.
+    const u = climb(x);
+    const sink = p === 'fly' || p === 'done' ? Math.min(1, Math.max(0, Math.log(x / 100) / 2.3)) * H * 0.46 : 0;
+    const gw = Math.max(W * 1.25, 480);
+    const gi = pic.ground;
+    if (gi.naturalWidth) put(gi, (W - gw) / 2, H - gw * GROUND + sink * 1.15, gw, (gw * gi.naturalHeight) / gi.naturalWidth);
+    const a0 = pathAt(g, 0);
+    const size0 = Math.min(92, Math.max(48, H * 0.17));
+    const rw = Math.min(W * 0.48, 215, H * 0.8) * Math.max(1, size0 / 72);
+    put(pic.ramp, g.ax + Math.cos(a0.a) * size0 * 0.17 - rw * 0.448, g.ay + Math.sin(a0.a) * size0 * 0.17 - (rw * 494) / 600 * 0.5704 + sink, rw, (rw * 494) / 600);
+
+    if (p === 'fly' || (p === 'done' && blast)) {
+      const end = pathAt(g, u);
+      const fade = p === 'done' ? Math.max(0, 1 - (t - blast.t) / 700) : 1;
+      if (u > 0.01 && fade > 0) {
+        const gr = cx.createLinearGradient(g.ax, g.ay, end.x, end.y);
+        gr.addColorStop(0, 'rgba(255,197,61,0)');
+        gr.addColorStop(0.45, 'rgba(255,160,50,.75)');
+        gr.addColorStop(1, '#ffe9a8');
+        cx.globalAlpha = fade;
+        cx.strokeStyle = gr;
+        cx.lineWidth = 4;
+        cx.beginPath();
+        for (let i = 0; i <= 28; i++) {
+          const q = pathAt(g, (u * i) / 28);
+          if (i) cx.lineTo(q.x, q.y + sink * (1 - i / 28));
+          else cx.moveTo(q.x, q.y + sink);
+        }
+        cx.stroke();
+        cx.globalAlpha = 1;
+      }
+    }
+
+    if (p === 'bet' || p === 'wait') rocket(a0, size0, t, 0, false);
+    else if (p === 'ignite') {
+      const k = Math.min(1, Math.max(0, 1 - (r.launchAt - now()) / 1200));
+      for (let i = 0; i < 4; i++) {
+        const q = (t / 900 + i / 4) % 1;
+        cx.globalAlpha = 0.6 * k * (1 - q);
+        const z = size0 * (0.4 + q * 1.1);
+        put(pic.smoke, a0.x - Math.sin(a0.a) * size0 * (0.5 + q * 0.7) - z / 2, a0.y + Math.cos(a0.a) * size0 * (0.5 + q * 0.7) - z / 2, z, z);
+      }
+      cx.globalAlpha = 1;
+      rocket({ ...a0, x: a0.x + (still ? 0 : Math.sin(t / 14) * 1.2 * k) }, size0, t, k, false);
+    } else if (p === 'fly') rocket(pathAt(g, u), size0, t, 1, !still);
+    else if (blast) {
+      const n = Math.floor((t - blast.t) / 50);
+      const z = Math.min(270, Math.max(190, H * 0.8));
+      if (n >= 0 && n < 27) sheet(pic.blast, 6, 288, 288, n, blast.x - z / 2, blast.y - z / 2, z, z);
+    }
+
+    scale(g, x, u, p === 'done');
+
+    // Everyone who got out comes down under a parachute.
+    cx.textAlign = 'center';
+    for (let i = chutes.length - 1; i >= 0; i--) {
+      const c = chutes[i];
+      const s = (t - c.t) / 1000;
+      const life = c.own ? 5 : 3.6;
+      if (s > life) { chutes.splice(i, 1); continue; }
+      const z = (c.own ? 50 : 34) * Math.min(1, 0.3 + s * 3);
+      const px = Math.min(W - 40, Math.max(40, c.x + c.vx * s));
+      const py = c.y + 26 * s + 4 * s * s;
+      cx.save();
+      cx.globalAlpha = Math.min(1, (life - s) * 1.6);
+      cx.translate(px, py);
+      cx.rotate(still ? 0 : Math.sin(s * 2.6 + c.vx) * 0.13);
+      put(pic.chute, -z / 2, -z / 2, z, z);
+      cx.restore();
+      cx.save();
+      cx.globalAlpha = Math.min(1, (life - s) * 1.6);
+      cx.font = `800 ${c.own ? 14 : 11.5}px system-ui, Roboto, sans-serif`;
+      cx.lineWidth = 3;
+      cx.strokeStyle = 'rgba(7,5,26,.85)';
+      cx.fillStyle = c.own ? '#6ff29a' : '#f6f2ff';
+      cx.strokeText(c.label, px, py + z / 2 + 13);
+      cx.fillText(c.label, px, py + z / 2 + 13);
+      cx.restore();
+    }
+  }
+
+  if (!token) finish('Oyunu uygulamadan aç: Profil › Oyun merkezi › Yörünge.');
+  else {
+    loadSound();
+    void open();
+  }
+  size();
+  requestAnimationFrame(frame);
+})();

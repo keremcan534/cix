@@ -265,10 +265,12 @@ describe('API oyunları sunucuda', () => {
     const changed = await provider({ id: P, name: 'Acme Oyunları' });
     assert.deepEqual([changed.created, changed.secret, changed.provider.name, changed.provider.launchUrl, changed.provider.status], [false, undefined, 'Acme Oyunları', URL_, 'on']);
     const view = await ok(call('GET', '/api/admin/games', null, s));
-    assert.equal(view.providers.length, 1);
-    assert.equal(view.providers[0].secret, '••••••••');
+    // Our own game's provider comes with the migrations (Yörünge, orbit.test.mjs).
+    const [added, ...rest] = view.providers.filter((x) => x.id !== 'yorunge');
+    assert.deepEqual(rest, []);
+    assert.equal(added.secret, '••••••••');
     assert.deepEqual(view.settings, { gamesOn: true, minWealth: 2, minBet: 0, maxBet: 10_000, maxWinX: 500 });
-    assert.deepEqual([view.providers[0].kind, view.providers[0].ips, view.kinds], ['standard', [], ['standard', 'tingu']]);
+    assert.deepEqual([added.kind, added.ips, view.kinds], ['standard', [], ['standard', 'tingu']]);
     assert.ok(!JSON.stringify(view).includes(secret));
     const rows = await q("SELECT action, detail FROM audit_events WHERE action LIKE 'games.%' ORDER BY id");
     assert.deepEqual(rows.map((r) => r.action), ['games.provider.create', 'games.provider.update']);
@@ -803,7 +805,7 @@ describe('API oyunları sunucuda', () => {
         headers: { 'content-type': 'application/json', 'x-panel-key': PANEL_KEY, 'x-panel-user': Buffer.from(JSON.stringify(who)).toString('base64url') },
         body: body ? JSON.stringify(body) : undefined,
       }).then(async (r) => [r.status, await r.json()]);
-    assert.equal((await ok(panel('GET', '/api/admin/games'))).providers.length, 2);
+    assert.equal((await ok(panel('GET', '/api/admin/games'))).providers.filter((x) => x.id !== 'yorunge').length, 2);
     await ok(panel('POST', '/api/admin/games/game', { id: 'bulmaca', sort: 9 }));
     const [row] = await q("SELECT detail FROM audit_events WHERE action = 'games.game.update' ORDER BY id DESC LIMIT 1");
     assert.deepEqual(row.detail.panelUser, who);

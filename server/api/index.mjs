@@ -179,6 +179,7 @@ import { startSeatSettle, stopSeatSettle } from './seat-settle.mjs';
 import { TEST_DAILY, creditCoins, giftCoins, playCoinsToday, spendDiamonds, walletRoutes as walletInfoRoutes } from './wallet.mjs';
 import { whatsappRoutes } from './whatsapp.mjs';
 import { closeLines, lineRoutes, openLine } from './live-line.mjs';
+import { ORBIT_LINE, ORBIT_PATH, openOrbitLine, orbitRoutes, recoverOrbit, startOrbit, stopOrbit } from './orbit.mjs';
 import { withdrawRoutes } from './withdraw.mjs';
 import { RETURN_HTML as PAYONEER_RETURN_HTML, RETURN_PATH as PAYONEER_RETURN, payoneerRoutes, startPayoneerJobs } from './payoneer.mjs';
 import { financeGuardRoutes, startFinanceSweep } from './finance-guard.mjs';
@@ -216,6 +217,8 @@ const EXCHANGE_MAX = 1_000_000_000;
  */
 const ORIGIN = /^(https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?|https:\/\/[a-z0-9-]+\.github\.io)$/;
 const EXTRA_ORIGINS = new Set((env.ALLOWED_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean));
+/** The website, for its game page's own routes only (Yörünge, orbit.mjs). */
+const SITE_ORIGIN = /^https:\/\/(www\.)?similarclub\.online$/;
 /**
  * Requests per minute. Sign-in is counted per IP. Everything else per session, plus a wider per-IP ceiling:
  * Turkish mobile carriers put many phones behind one address (CGNAT), so a per-IP limit alone would block
@@ -447,6 +450,7 @@ const routes = {
   ...bondAdminRoutes,
   ...relationshipRoutes,
   ...gameProviderRoutes,
+  ...orbitRoutes,
   ...roomXpRoutes,
   ...familyRoutes,
   ...familyMoreRoutes,
@@ -575,7 +579,7 @@ const server = http.createServer(async (req, res) => {
   res.on('close', () => inFlight--);
 
   const origin = req.headers.origin;
-  if (origin && (ORIGIN.test(origin) || EXTRA_ORIGINS.has(origin))) {
+  if (origin && (ORIGIN.test(origin) || EXTRA_ORIGINS.has(origin) || (url.pathname.startsWith(ORBIT_PATH) && SITE_ORIGIN.test(origin)))) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-App-Lang');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE');
@@ -677,6 +681,7 @@ const server = http.createServer(async (req, res) => {
       req.panelActor = await panelUser(panel);
     }
     if (url.pathname === LIVE_LINE) return await openLine(req, res);
+    if (url.pathname === ORBIT_LINE) return await openOrbitLine(req, res, url);
     // The store's routes set their session cookie on the answer (web-store-routes.mjs).
     if (url.pathname.startsWith('/api/store/')) req.storeRes = res;
     const out = await route(req, url);
@@ -714,6 +719,7 @@ function shutdown(signal) {
   console.log(`${signal}: shutting down`);
   // Open live lines would hold the shutdown up; the phones reconnect to the next process.
   closeLines();
+  stopOrbit();
   stopFinanceSync();
   stopRefundSync();
   stopVipRecheck();
@@ -788,7 +794,9 @@ await refreshShopItems();
 await refreshRoomBgs();
 await refreshMarkKinds();
 await refreshBondLooks();
+await recoverOrbit();
 server.listen(PORT, '127.0.0.1', () => console.log(`api on 127.0.0.1:${PORT} version ${VERSION}${TEST_TOPUP ? ' (test top-up on)' : ''}`));
+startOrbit();
 startFinanceSync();
 startRefundSync();
 startVipRecheck();

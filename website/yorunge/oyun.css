@@ -1,0 +1,145 @@
+/* Yörünge (docs/YORUNGE.md). One screen at any height: the app shows it full screen (Profil › Oyun merkezi) and as a
+   sheet over a room, 60 % of the screen. The stage takes what the desk leaves. Colours come from the art: the ramp's
+   red and yellow, the flame, the planet's night. */
+:root {
+  --night: #07051a;
+  --desk: #171033;
+  --desk-2: #251b4d;
+  --edge: #3d2f74;
+  --ink: #f6f2ff;
+  --dim: #b3a8d8;
+  --gold: #ffc53d;
+  --red: #e3283c;
+  --green: #12a53c;
+  --orbit: #67e8f9;
+  --plate: linear-gradient(#33276a, #1f1743);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; overflow: hidden; background: var(--night); overscroll-behavior: none; }
+body { font: 500 14px/1.35 system-ui, -apple-system, Roboto, 'Segoe UI', sans-serif; color: var(--ink); -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+button:focus-visible { outline: 3px solid var(--orbit); outline-offset: 2px; }
+[hidden] { display: none !important; }
+ol, ul { list-style: none; }
+
+#oyun { position: relative; height: 100%; max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; overflow: hidden; }
+
+/* Above the stage: over the sky, so the stage reaches the top. */
+.bar { position: absolute; z-index: 3; inset: 0 0 auto; display: flex; align-items: center; gap: 6px; padding: 8px 10px; }
+.round { flex: none; width: 34px; height: 34px; border-radius: 50%; background: rgb(23 16 51 / .78); color: var(--dim); font-weight: 800; font-size: 16px; display: grid; place-items: center; }
+.round svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.round .off, [aria-pressed='false'] .on { display: none; }
+[aria-pressed='false'] .off { display: inline; }
+.last { flex: 1; min-width: 0; display: flex; gap: 5px; overflow: hidden; -webkit-mask: linear-gradient(90deg, #000 80%, transparent); mask: linear-gradient(90deg, #000 80%, transparent); }
+.last li { flex: none; padding: 4px 8px; border-radius: 6px; background: rgb(23 16 51 / .78); color: var(--dim); font-weight: 700; font-size: 12px; font-variant-numeric: tabular-nums; }
+.last .far { color: var(--orbit); }
+.last .deep { color: var(--gold); }
+.wallet { flex: none; display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 5px 0 12px; border-radius: 17px; background: rgb(23 16 51 / .86); font-weight: 800; font-variant-numeric: tabular-nums; }
+.wallet b { width: 24px; height: 24px; border-radius: 50%; background: var(--gold); color: #3a2300; line-height: 23px; font-size: 18px; }
+
+.stage { position: relative; flex: 1; min-height: 0; background: var(--night) url(img/gok-1.webp) center / cover; overflow: hidden; }
+/* The desk's own dark falls over the foot of the stage, so the two read as one cockpit. */
+.stage::after { content: ''; position: absolute; inset: auto 0 0; height: 46px; background: linear-gradient(transparent, rgb(12 7 34 / .75)); pointer-events: none; }
+.stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.dial { position: absolute; z-index: 1; inset: 48px 0 auto; text-align: center; pointer-events: none; text-shadow: 0 2px 12px rgb(7 5 26 / .9); }
+.note { font-weight: 700; color: var(--dim); min-height: 19px; }
+.mult { font-size: clamp(46px, 13vh, 92px); line-height: 1.02; font-weight: 900; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
+/* The climb's own light: white, then gold, then the galaxy's cyan. */
+.mult span { text-shadow: none; color: transparent; background: linear-gradient(#fff 30%, #cfc4f5 78%); -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 3px 10px rgb(7 5 26 / .85)); }
+[data-heat='1'] .mult span { background-image: linear-gradient(#fff6d6 22%, #ffc53d 72%, #ff8a2b); }
+[data-heat='2'] .mult span { background-image: linear-gradient(#f2feff 20%, #67e8f9 62%, #a78bfa); }
+[data-phase='done'] .mult span { background-image: linear-gradient(#ffd2b8 15%, #ff6b57 60%, #e3283c); }
+.mult.pop span { display: inline-block; animation: pop .38s cubic-bezier(.2, 1.4, .4, 1); }
+@keyframes pop { 40% { transform: scale(1.16); } }
+.mine { margin-top: 4px; font-weight: 800; font-size: 16px; min-height: 22px; font-variant-numeric: tabular-nums; }
+[data-phase='done'] .note { color: var(--ink); }
+.mine.won { color: #6ff29a; }
+.mine.lost { color: #ffa294; }
+
+/* Over a room (a short stage) the words stand at the left, clear of the rocket's way up to the right. */
+@media (max-height: 600px) {
+  .dial { inset: 46px auto auto 14px; text-align: left; }
+  .mult { font-size: 48px; }
+  .mine { font-size: 14px; margin-top: 0; }
+}
+
+/* The round's first three, as they came down. */
+.top { position: absolute; z-index: 2; inset: auto 12px 10px; display: flex; justify-content: center; align-items: flex-end; gap: 8px; }
+.top li { flex: 1; max-width: 132px; min-width: 0; text-align: center; padding: 6px 6px 7px; border-radius: 12px; background: rgb(23 16 51 / .9); animation: land .5s cubic-bezier(.2, .8, .3, 1) backwards; }
+.top li:nth-child(1) { order: 2; padding-bottom: 16px; box-shadow: inset 0 0 0 2px var(--gold); }
+.top li:nth-child(2) { order: 1; animation-delay: .12s; }
+.top li:nth-child(3) { order: 3; animation-delay: .24s; }
+.top img { width: 38px; height: 38px; margin-top: -26px; display: inline-block; vertical-align: bottom; }
+.top b, .top span, .top em { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.top span { font-size: 12px; color: var(--dim); }
+.top b { font-size: 17px; line-height: 1.2; font-weight: 900; }
+.top em { font-style: normal; font-weight: 700; font-size: 12px; color: #6ff29a; }
+@keyframes land { from { transform: translateY(-40px); opacity: 0; } }
+
+.crew { flex: none; display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 0 0 12px; background: var(--desk); }
+.count { flex: none; font-weight: 700; font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.crew ul { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; padding-right: 12px; scrollbar-width: none; }
+.crew ul::-webkit-scrollbar { display: none; }
+.crew li { flex: none; padding: 4px 9px; border-radius: 7px; background: var(--desk-2); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.crew li b { font-weight: 800; margin-left: 5px; color: var(--gold); }
+.crew li.out b { color: #6ff29a; }
+.crew li.burnt { opacity: .5; }
+.crew li.me { box-shadow: inset 0 0 0 1.5px var(--orbit); }
+
+/* The ramp's own rail between the sky and the desk: its lamps go out as the countdown runs. */
+.rail { flex: none; height: 9px; background: #7d1220; border-block: 1px solid #ff5a68; overflow: hidden; }
+.rail i { display: block; height: 100%; width: 100%; transform-origin: left; background: repeating-linear-gradient(90deg, var(--red) 0 9px, #ffd75a 9px 21px); clip-path: inset(0 100% 0 0); }
+
+.desk { flex: none; padding: 10px 12px max(12px, env(safe-area-inset-bottom)); background: linear-gradient(#21184a, #120c2b); box-shadow: inset 0 1px 0 rgb(255 255 255 / .1); }
+.cans { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+.cans button { height: 62px; min-width: 0; border-radius: 12px; background: center 5px / 34px no-repeat, linear-gradient(#33276a, #1f1743); box-shadow: inset 0 1px 0 rgb(255 255 255 / .14), 0 2px 0 #0d0823; padding-top: 38px; line-height: 1; font-weight: 800; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--dim); }
+/* A picture per can (two background layers: the picture, the plate). */
+.cans .can1 { background-image: url(img/yakit-1.webp), var(--plate); }
+.cans .can2 { background-image: url(img/yakit-2.webp), var(--plate); }
+.cans .can3 { background-image: url(img/yakit-3.webp), var(--plate); }
+.cans .can4 { background-image: url(img/yakit-4.webp), var(--plate); }
+.cans .can5 { background-image: url(img/yakit-5.webp), var(--plate); }
+.cans .can6 { background-image: url(img/yakit-6.webp), var(--plate); }
+.cans [aria-checked='true'] { --plate: linear-gradient(#7a5417, #3c2408); color: #ffe6a6; box-shadow: inset 0 0 0 2px var(--gold), 0 0 14px rgb(255 197 61 / .35); }
+.go { display: flex; gap: 8px; margin-top: 8px; }
+.auto { flex: 0 0 132px; border-radius: 12px; background: var(--plate); box-shadow: inset 0 1px 0 rgb(255 255 255 / .14), 0 2px 0 #0d0823; padding: 0 4px; display: flex; flex-direction: column; }
+.auto > button { flex: 1; font-size: 12px; font-weight: 700; color: var(--dim); display: flex; align-items: center; justify-content: center; gap: 6px; }
+.auto > button::after { content: ''; width: 24px; height: 14px; border-radius: 7px; background: radial-gradient(circle at 7px 50%, #fff 4.500px, transparent 5px) var(--edge); }
+.auto [aria-checked='true'] { color: var(--ink); }
+.auto [aria-checked='true']::after { background: radial-gradient(circle at 17px 50%, #fff 4.500px, transparent 5px) var(--green); }
+.step { flex: none; display: flex; align-items: center; justify-content: space-between; height: 30px; }
+.step button { width: 34px; height: 30px; font-size: 20px; font-weight: 700; line-height: 1; color: var(--gold); }
+.step output { font-weight: 800; font-variant-numeric: tabular-nums; }
+.auto.idle .step { opacity: .45; }
+.auto.locked { opacity: .6; pointer-events: none; }
+
+.main { flex: 1; min-width: 0; height: 62px; border-radius: 31px; font-weight: 900; font-size: 20px; line-height: 1.1; color: #fff; text-shadow: 0 1px 2px rgb(0 0 0 / .45); background: linear-gradient(#ff5b5b, #c3152b 55%, #a00f22); border: 4px solid; border-color: #ffe08a #e9a52b #a86410 #e9a52b; box-shadow: inset 0 2px 0 rgb(255 255 255 / .35), inset 0 -8px 14px rgb(0 0 0 / .22), 0 3px 0 #0d0823; position: relative; overflow: hidden; }
+/* Glass over the plate. */
+.main:not(:disabled)::before { content: ''; position: absolute; inset: 3px 14px 54%; border-radius: 20px; background: linear-gradient(rgb(255 255 255 / .42), rgb(255 255 255 / .06)); }
+.main span, .main small { position: relative; display: block; font-variant-numeric: tabular-nums; }
+.main small { font-size: 13px; font-weight: 700; }
+.main small:empty { display: none; }
+.main:active { transform: translateY(1px); filter: brightness(.92); }
+.main.escape { background: linear-gradient(#3ddc6b, #12a53c 50%, #0a7a2a); font-size: 24px; animation: call 1.1s ease-in-out infinite; }
+@keyframes call { 50% { box-shadow: inset 0 2px 0 rgb(255 255 255 / .35), 0 0 22px rgb(61 220 107 / .7); } }
+.main:disabled { background: var(--desk-2); border-color: var(--edge); color: var(--dim); text-shadow: none; box-shadow: none; font-size: 15px; font-weight: 700; cursor: default; }
+
+.toast { position: absolute; z-index: 6; left: 12px; right: 12px; bottom: 186px; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; padding: 8px 14px; border-radius: 12px; background: #f6f2ff; color: #1b1238; font-weight: 700; }
+.toast button { flex: none; padding: 7px 12px; border-radius: 9px; background: var(--gold); font-weight: 800; }
+
+.veil { position: absolute; z-index: 5; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; text-align: center; background: rgb(7 5 26 / .82); font-weight: 700; font-size: 16px; }
+.veil button, .how button { min-height: 44px; padding: 0 24px; border-radius: 22px; background: var(--gold); color: #3a2300; font-weight: 800; }
+
+.how { margin: auto; width: min(92vw, 420px); max-height: 92%; overflow: auto; border: 0; border-radius: 18px; padding: 20px; background: var(--desk); color: var(--ink); }
+.how::backdrop { background: rgb(7 5 26 / .75); }
+.how h1 { font-size: 20px; font-weight: 900; }
+.how ol { list-style: decimal; padding-left: 22px; margin: 12px 0; }
+.how li { margin-bottom: 8px; line-height: 1.45; }
+.how li::marker { color: var(--gold); font-weight: 800; }
+.how p { color: var(--dim); line-height: 1.45; margin-bottom: 16px; }
+.how button { width: 100%; }
+
+.shake { animation: shake .45s linear; }
+@keyframes shake { 20% { transform: translate(-5px, 3px); } 40% { transform: translate(5px, -3px); } 60% { transform: translate(-3px, -2px); } 80% { transform: translate(2px, 2px); } }
+@media (max-width: 340px) { .auto { flex-basis: 116px; } .main { font-size: 17px; } .cans { gap: 4px; } }
+@media (prefers-reduced-motion: reduce) { .shake, .top li, .main.escape, .mult.pop span { animation: none; } }
