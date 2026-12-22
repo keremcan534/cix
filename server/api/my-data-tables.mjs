@@ -24,6 +24,7 @@ export const EXPORTED = [
 
 /** Tables that point at an account but are not that person's to receive, with the reason. */
 export const NOT_EXPORTED = {
+  user_passwords: 'the sign-in password, kept only as a hash: a secret of the account, never written into a file (whether one is set shows in Ayarlar)',
   admin_permissions: 'staff access settings',
   banners: 'the management’s banners; only which staff member made, changed or removed one',
   intro_screens: 'the management’s full-screen start posters; only which staff member made, changed or removed one',

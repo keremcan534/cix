@@ -92,11 +92,25 @@ export async function startSignInCode(kind: CodeKind, target: string, resend = f
 
 /** Step 2: the code opens the session. `needsProfile`: a new account (or one without gender and age) fills its profile first. */
 export async function signInWithCode(kind: CodeKind, target: string, code: string, challenge: string) {
-  const { user: u, isNew } = kind === 'email' ? await api.emailVerify(target, code, challenge, deviceLabel()) : await api.otpVerify(target, code, challenge, undefined, deviceLabel());
+  const r = kind === 'email' ? await api.emailVerify(target, code, challenge, deviceLabel()) : await api.otpVerify(target, code, challenge, undefined, deviceLabel());
+  const { user: u, isNew } = r;
   lastCode = null;
   // The full account (profile, e-mail) and the balance into the store, like every other sign-in.
   const user = (await liveSignIn(u.name)) as api.ServerMe;
-  return { user, isNew, needsProfile: isNew || !user.gender || user.age === null };
+  // Only the phone's code asks for a password: an e-mail, Google or Apple account may set one in Ayarlar.
+  return { user, isNew, needsProfile: isNew || !user.gender || user.age === null, needsPassword: 'needsPassword' in r && r.needsPassword };
+}
+
+/** "Şifreyle giriş": the app ID or phone number and the password open the session, no code. */
+export async function signInWithPassword(login: string, password: string) {
+  const { user: u } = await api.passwordSignIn(login, password, deviceLabel());
+  const user = (await liveSignIn(u.name)) as api.ServerMe;
+  return { user, needsProfile: !user.gender || user.age === null };
+}
+
+/** Sets or changes the account's password; the store learns at once that there is one. */
+export async function savePassword(password: string, current?: string) {
+  applyServerUser({ user: await api.setPassword(password, current) });
 }
 
 /** Ayarlar: a code to an address or a number for this account. */
