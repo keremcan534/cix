@@ -1470,7 +1470,7 @@ async function adminGifts(ids = null, { app = false } = {}) {
   const appIds = withApp ? [...GIFTS.keys()].filter((id) => !ids || ids.includes(id)) : [];
   const sent = new Map();
   if (custom.length) {
-    const s = await db.query(`${PLAN_PER_CALL} SELECT gift_id, sum(count)::bigint AS n, sum(total)::bigint AS coins FROM gift_events g WHERE gift_id LIKE 'a%' AND gift_id = ANY($1::text[]) AND ${notCrew('g.sender')} GROUP BY gift_id`, [
+    const s = await db.query(`${PLAN_PER_CALL} SELECT gift_id, sum(count)::bigint AS n, sum(total)::bigint AS coins FROM gift_events WHERE gift_id LIKE 'a%' AND gift_id = ANY($1::text[]) AND ${notCrew('gift_events.sender')} GROUP BY gift_id`, [
       custom.map((x) => x.id),
     ]);
     for (const x of s.rows) sent.set(x.gift_id, { count: Number(x.n), coins: Number(x.coins) });
