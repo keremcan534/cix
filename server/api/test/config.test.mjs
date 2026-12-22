@@ -50,6 +50,12 @@ describe('app config', () => {
     });
   });
 
+  test('an iPhone goes to its own store page, its older apps too (1.2.1 and 1.2.2 open updateUrl there as well)', async () => {
+    const r = await fetch(`${h.base}/api/config`, { headers: { 'user-agent': 'SimilarClub/1 CFNetwork/3860.700.1 Darwin/25.6.0' } });
+    const c = await r.json();
+    assert.deepEqual([c.minVersion, c.updateUrl, c.updateUrlIos], ['1.2.0', 'https://apps.apple.com/app/id1', 'https://apps.apple.com/app/id1']);
+  });
+
   test('configOf: bad values are dropped, empty means nothing set', () => {
     const none = { signIn: { dev: false, google: false, apple: false, email: false, phone: false, password: true }, verify: { sms: false, whatsapp: false } };
     assert.deepEqual(configOf({}), { minVersion: null, updateUrl: null, updateUrlIos: null, notice: null, featuresOff: [], ...none });

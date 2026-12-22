@@ -10,6 +10,7 @@
 //   APP_MIN_VERSION  e.g. 1.0.3: older apps show a blocking "Güncelleme gerekli" screen
 //   APP_UPDATE_URL   where that screen sends people (store page or APK download), https only
 //   APP_UPDATE_URL_IOS  the same for iPhones (the App Store page); without it an iPhone isn't held by the minimum
+//                    (the app checks this from 1.2.3 on; 1.2.1 and 1.2.2 don't, so the server leaves it out: isIphone)
 //   APP_NOTICE       a short banner text shown in the app (empty = none)
 //   FEATURES_OFF     comma list of FEATURES, e.g. gifts,topup; the live settings can't switch these back on
 //
@@ -128,9 +129,17 @@ export function gate(method, path) {
 /** Cache-Control for the public config: phones may reuse it for 30 seconds. */
 export const CONFIG_CACHE = 'public, max-age=30';
 
+/** An iPhone's own request: iOS names its network library (Android's app is okhttp). Only for what the config says. */
+const isIphone = (req) => /\b(CFNetwork|Darwin|iPhone|iPad)\b/.test(String(req.headers['user-agent'] ?? ''));
+
 export const configRoutes = {
-  async 'GET /api/config'() {
+  async 'GET /api/config'(req) {
     const s = live();
+    const iphone = isIphone(req);
+    // An iPhone with no App Store page to go to would be locked out for good, so it hears of no minimum; with one,
+    // its older apps (they open updateUrl) go there too, not to Google Play.
+    const minVersion = iphone && !CONFIG.updateUrlIos ? null : s.minVersion;
+    const updateUrl = (iphone && CONFIG.updateUrlIos) || CONFIG.updateUrl;
     // .env's switched-off features first, in .env's order, then the live ones.
     // roomRules: the SimilarClub notice on entering a room (Canlı ayarlar › Odalar); an older app ignores it.
     // videoSeats: the Video layouts' camera seats are open (room_video_on); off, the app shows them as Yakında.
@@ -139,6 +148,6 @@ export const configRoutes = {
     // such field (or a server without it) shows nothing of it. games: the API games are on (Canlı ayarlar › API
     // oyunları games_on, game-providers.mjs), the same way. integrity: Android sign-ins ask Play for a token
     // (Canlı ayarlar › Cihaz güvenliği integrity_on with a service account, device-env.mjs); an older app ignores it.
-    return { minVersion: s.minVersion, updateUrl: CONFIG.updateUrl, updateUrlIos: CONFIG.updateUrlIos, notice: s.notice, roomRules: s.roomRulesNotice, adminSite: s.adminSite, videoSeats: !!s.roomVideoOn, featuresOff: [...new Set([...CONFIG.featuresOff, ...s.featuresOff])], ...(s.luckyGiftsOn ? { luckyGifts: true } : {}), ...(s.gamesOn ? { games: true } : {}), ...(integrityOn(s) ? { integrity: true } : {}), v: catalogV(s), ...signInOf(env, s.otpPerHour) };
+    return { minVersion, updateUrl, updateUrlIos: CONFIG.updateUrlIos, notice: s.notice, roomRules: s.roomRulesNotice, adminSite: s.adminSite, videoSeats: !!s.roomVideoOn, featuresOff: [...new Set([...CONFIG.featuresOff, ...s.featuresOff])], ...(s.luckyGiftsOn ? { luckyGifts: true } : {}), ...(s.gamesOn ? { games: true } : {}), ...(integrityOn(s) ? { integrity: true } : {}), v: catalogV(s), ...signInOf(env, s.otpPerHour) };
   },
 };

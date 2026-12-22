@@ -658,7 +658,7 @@ Sunucu o andan itibaren bu çağrıları "Bu özellik geçici olarak kapalı" (5
 Bilinmeyen ad yok sayılır ve API kaydında `FEATURES_OFF: unknown …` uyarısı çıkar.
 
 ### Herkesi güncellemeye zorlamak
-`.env`'de `APP_MIN_VERSION=1.1.0` ve `APP_UPDATE_URL=https://…` (Google Play sayfası ya da APK'nın indirildiği GitHub sürüm sayfası), sonra `sudo docker compose up -d api`. Sürümü bundan düşük olan uygulama kapatılamayan bir "Güncelleme gerekli" penceresi gösterir, düğmesi bu adresi açar. Karşılaştırılan sürüm `app/app.json` içindeki `version`'dır. **Dikkat:** henüz yayınlanmamış bir sürümü yazarsanız herkes kilitlenir; önce yeni sürüm mağazada / GitHub'da olmalı. Kaldırmak için `APP_MIN_VERSION=` (boş).
+`.env`'de `APP_MIN_VERSION=1.1.0` ve `APP_UPDATE_URL=https://…` (Google Play sayfası ya da APK'nın indirildiği GitHub sürüm sayfası), sonra `sudo docker compose up -d api`. Sürümü bundan düşük olan uygulama kapatılamayan bir "Güncelleme gerekli" penceresi gösterir, düğmesi bu adresi açar. Karşılaştırılan sürüm `app/app.json` içindeki `version`'dır. **Dikkat:** henüz yayınlanmamış bir sürümü yazarsanız herkes kilitlenir; önce yeni sürüm mağazada / GitHub'da olmalı. Kaldırmak için `APP_MIN_VERSION=` (boş). **iPhone:** App Store sayfası (`APP_UPDATE_URL_IOS`) yazılana kadar sunucu iPhone'a zorunlu sürüm söylemez; yoksa güncelleyecek yeri olmayan telefon kilitlenirdi. Sayfa yazılınca iPhone'lar da tutulur ve oraya gider.
 
 Herkese kısa bir duyuru için `APP_NOTICE=Bu gece 02:00–02:30 arası bakım var.` (en fazla 300 harf). Kişi kapatabilir; metin değişince yeniden görünür.
 
