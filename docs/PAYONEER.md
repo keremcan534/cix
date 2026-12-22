@@ -13,8 +13,8 @@ Kişi Payoneer hesabını uygulamadan **bir kez** bağlar. Payoneer kimliğini k
    bağla"). Payoneer'in kendi sayfası açılır. Payoneer onaylayınca kişiye "Payoneer hesabın bağlandı" bildirimi gider.
    Ajans sahibi aynı bağlantıyı Gelir › Ajans komisyonu kartından yapar.
 2. **Yayıncı ister.** Para Çek'te Payoneer seçili, yalnız elmas miktarı yazılır. IBAN ya da ad yazılmaz.
-3. **Yetkili başlatır** (Para çekme › Ödemeye başla). Bu adım değişmedi: kur sabitlenir, kişi kontrol edilir.
-4. **Başka bir yetkili gönderir** (Para çekme › **Payoneer ile gönder**). İki kişili onay açıkken başlatan kişi
+3. **Yetkili başlatır** (Yayıncı ödemeleri › Ödemeye başla). Bu adım değişmedi: kur sabitlenir, kişi kontrol edilir.
+4. **Başka bir yetkili gönderir** (Yayıncı ödemeleri › **Payoneer ile gönder**). İki kişili onay açıkken başlatan kişi
    gönderemez. Ödendi'deki bütün güvenlik kontrolleri yeniden yapılır: acil durdurma, hesap engeli, kişinin hesap
    kayıtları.
 5. **Payoneer öder.** Sunucu Payoneer'e birkaç dakikada bir sorar. Payoneer'in bildirimi gelirse hemen sorar.
@@ -76,11 +76,11 @@ sunucuda gerçek anahtarlarla Payoneer seçeneği görünmez.
    | `PAYONEER_CLIENT_SECRET` | Gerçek API client secret |
 
    Sonraki birleştirmede kurulum bunları canlı sunucuya yazar. Anahtarları kimseye ve sohbete yazmayın.
-4. **Bildirim adresi.** Panel › Jeton ve ödemeler › Para çıkışı › **Payoneer** sayfasında "Bildirim adresi" görünür
+4. **Bildirim adresi.** Panel › Ajans ve yayıncı › Ödemeler › **Payoneer** sayfasında "Bildirim adresi" görünür
    (kurulum adresin anahtarını kendisi üretir). Bu adresi gerçek Payoneer Admin Console › Settings › bildirim (IPCN /
    webhook) adresine yapıştırın. Bildirim gelmese de sistem çalışır, yalnız birkaç dakika geç görür.
 5. **Program bakiyesi.** Payoneer program bakiyesine para yükleyin. Bakiye, panelin Payoneer sayfasında görünür.
-6. **Açın.** Panel › Jeton ve ödemeler › Para çıkışı › **Payoneer açık / kapalı** › 1. Bu kritik bir ayardır: çift onay
+6. **Açın.** Panel › Ajans ve yayıncı › Ödemeler › **Payoneer açık / kapalı** › 1. Bu kritik bir ayardır: çift onay
    açıksa ikinci bir yönetici de onaylar. Yayıncılar Payoneer'i yalnız yeni APK'de görür (aşağıda).
 
 Payoneer sunucunun IP adresini isterse: `130.61.230.94`.
@@ -92,8 +92,8 @@ IBAN / Diğer ile ister. Ayar kapalıyken yeni APK de eskisi gibi görünür.
 
 ## Ayarlar ve adresler
 
-- Canlı ayar: `payoneer_on` (0/1, varsayılan 0). Panelde: Jeton ve ödemeler › Para çıkışı › Payoneer açık / kapalı.
-- Panel sayfası: Jeton ve ödemeler › Para çıkışı › Payoneer. Gösterdikleri: bağlantı, program bakiyesi, bağlayan kişi
+- Canlı ayar: `payoneer_on` (0/1, varsayılan 0). Panelde: Ajans ve yayıncı › Ödemeler › Payoneer açık / kapalı.
+- Panel sayfası: Ajans ve yayıncı › Ödemeler › Payoneer. Gösterdikleri: bağlantı, program bakiyesi, bağlayan kişi
   sayısı, son gönderimler.
 - `.env` (kurulum yazar): `PAYONEER_ENV`, `PAYONEER_PROGRAM_ID`, `PAYONEER_CLIENT_ID`, `PAYONEER_CLIENT_SECRET`,
   `PAYONEER_NOTIFY_KEY` (kendiliğinden üretilir).

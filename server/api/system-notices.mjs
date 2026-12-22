@@ -69,6 +69,26 @@ export async function systemNotices(ids, make) {
   for (const id of ids) await systemNotice({ target: id, ...make(id) });
 }
 
+/**
+ * Diamonds that reached a Coins Bank, to the bank (owners, 23 Dec 2026: it heard nothing of a sale and had to open the
+ * list to see one): a person's sale (jeton.mjs sell-diamonds) or an agency's earnings (agency.mjs payouts/bank). Says
+ * who sent them and the TL it owes; opens Coins Bank, where Gelen bozdurmalar has Kabul et and Reddet. Once per transfer.
+ */
+export function diamondsArrivedNotice({ bank, transfer, diamonds, valueTl, seller = null, no = null, agency = null }) {
+  const n = fmt(diamonds);
+  const tl = Number(valueTl).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const todo = 'Ödemeyi yapınca Coins Bank › Gelen bozdurmalar bölümünde Kabul et.';
+  return systemNotice({
+    target: bank,
+    category: 'coins_bank',
+    ref: `bozdurma:${transfer}`,
+    title: agency ? '💎 Yeni ajans hak edişi geldi' : '💎 Yeni bozdurma geldi',
+    body: agency ? `${agency} ajansı sana ${n} elmaslık hak edişini aktardı. Ödeyeceğin tutar ${tl} TL. ${todo}` : `${seller}${no ? ` (ID ${no})` : ''} sana ${n} elmas bozdurdu. Ödeyeceğin tutar ${tl} TL. ${todo}`,
+    data: { diamonds, valueTl, transfer },
+    link: '/coins-bank',
+  });
+}
+
 // --- Rewards -----------------------------------------------------------------------------------------------------
 /** How a reward's kind is named (economy.mjs REWARD_KIND_NAME, with the shop's other kinds). */
 const ITEM_KIND = { frame: 'Profil çerçevesi', entry: 'VIP giriş efekti', ride: 'Binek', bubble: 'Sohbet balonu', wave: 'Ses dalgası', micfx: 'Mikrofon efekti', sticker: 'Emoji ve çıkartma paketi', noble: 'Rütbe', special_id: 'Özel kimlik', seat: 'Koltuk rengi' };

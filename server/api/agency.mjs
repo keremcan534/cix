@@ -27,7 +27,7 @@
 //   POST /api/agency/appeal { id, subject, body }
 //   GET  /api/agency/notices?id=
 import { agencyMessagePerformance, periodOf } from './auto-chat.mjs';
-import { HttpError, PLAN_PER_CALL, REF, UUID, assertClean, auth, blockedBetween, clientIp, db, env, liveBan, move, readJson, text, tx } from './core.mjs';
+import { HttpError, PLAN_PER_CALL, REF, UUID, afterCommit, assertClean, auth, blockedBetween, clientIp, db, env, liveBan, move, readJson, text, tx } from './core.mjs';
 import { crewCash, crewSql, crewWall, isCrew } from './crew-rule.mjs';
 import { diamondValueTl, sellMinDiamonds, sellMinText } from './catalog.mjs';
 import { live } from './live-settings.mjs';
@@ -97,6 +97,7 @@ import { womanSql } from './woman-rule.mjs';
 import { idName } from './verify.mjs';
 import { holderMatches } from './verify-rules.mjs';
 import { payoutDetails } from './withdraw.mjs';
+import { diamondsArrivedNotice } from './system-notices.mjs';
 
 /**
  * Ödeme bilgisi (owners, 21 Dec 2026: "yayıncılardaki gibi IBAN ve hesap sahibi"): where staff send a payout, as a
@@ -1200,6 +1201,8 @@ export const agencyRoutes = {
       await audit(c, x.u.id, 'payout.bank', 'payout', p.id, { after: { amount: whole, bank: bank.id, transfer, valueTl, ...(rest > 0 && { rest: d4(rest / 1e4) }), ...(closed && { closedAgency: true }) } });
       await financeLog(c, { actor: x.u.id, action: 'agency_payout.bank', target: `agency_payout:${p.id}`, after: { status: 'paid', bank: bank.id, valueTl }, detail: { agency: a.id, amount: whole, payUsdTry: s.payoutUsdTry, diamondsPerUsd: s.diamondsPerUsd, transfer }, ip });
       await notice(c, a.id, 'payout', "Hak ediş Jeton Noktası'na aktarıldı", `${whole.toLocaleString('tr-TR')} elmas ${bank.name} hesabına geçti. Karşılığı ${tlText(valueTl)}; ödemeyi Jeton Noktası uygulama dışında yapar.`);
+      // The bank hears of it too, once this is on record.
+      afterCommit(c, () => diamondsArrivedNotice({ bank: bank.id, transfer, diamonds: whole, valueTl, agency: a.name }));
       return { payout: bankPayoutView(paid, bank), replay: false };
     });
   },

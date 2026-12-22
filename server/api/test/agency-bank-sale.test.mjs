@@ -90,6 +90,12 @@ describe("Ajans hak edişi Jeton Noktası'na", () => {
     const again = ok(await owner.post('/api/agency/payouts/bank', body));
     assert.deepEqual([again.replay, again.payout.id], [true, r.payout.id]);
     assert.equal(await diamondsOf(bank), 3999, 'tekrar gönderilen istek elmas taşımaz');
+    // The bank hears of it, once, with the agency and what it owes.
+    const heard = () => q("SELECT title, body, link FROM team_notices WHERE target = $1 AND ref LIKE 'bozdurma:%'", [bank.id]);
+    for (let i = 0; i < 100 && !(await heard()).length; i++) await new Promise((r) => setTimeout(r, 20));
+    const notes = await heard();
+    assert.deepEqual([notes.length, notes[0].title, notes[0].link], [1, '💎 Yeni ajans hak edişi geldi', '/coins-bank']);
+    assert.match(notes[0].body, /ajansı sana 3\.999 elmaslık hak edişini aktardı\. Ödeyeceğin tutar [\d.]+,\d\d TL\./);
 
     // 0,9 elmas sonraki ödemeye kaldı; ödenmiş sayılan 3.999.
     const d = ok(await owner.get(`/api/agency/payouts?id=${A.id}`));
