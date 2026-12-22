@@ -26,6 +26,7 @@ import { FeatureGate, RemoteControl } from '@/components/remote-control';
 import { RelationshipCelebration } from '@/components/relationship-celebration';
 import { RoomHost } from '@/components/room/room-host';
 import { SanctionLayer } from '@/components/sanction-screen';
+import { SharedSongs } from '@/components/shared-songs';
 import { UpdatePrompt } from '@/components/update-prompt';
 import { ME } from '@/data/mock';
 import { prepareAudioMode } from '@/lib/audio-mode';
@@ -267,6 +268,8 @@ const Screens = memo(function Screens({ loggedIn }: { loggedIn: boolean }) {
       {loggedIn && <IntroScreenHost />}
       {/* Davet bağlantısı: an agency's link joins her to that agency once she is signed in (components/invite-link-join). */}
       {loggedIn && liveMode() && <InviteLinkJoin />}
+      {/* A song shared to the app on iPhone goes into Kütüphanem (components/shared-songs). */}
+      {loggedIn && liveMode() && <SharedSongs />}
       {/* Over everything, signed in or not: a ban refusal can come from the sign-in screen itself. */}
       <SanctionLayer signedIn={loggedIn} />
       {/* The server's notice and required update, signed in or not. */}

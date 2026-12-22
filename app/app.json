@@ -20,6 +20,22 @@
         "NSSupportsLiveActivities": true,
         "UIBackgroundModes": [
           "audio"
+        ],
+        "LSSupportsOpeningDocumentsInPlace": false,
+        "CFBundleDocumentTypes": [
+          {
+            "CFBundleTypeName": "Audio",
+            "CFBundleTypeRole": "Viewer",
+            "LSHandlerRank": "Alternate",
+            "LSItemContentTypes": [
+              "public.mp3",
+              "public.mpeg-4-audio",
+              "com.apple.m4a-audio",
+              "public.aac-audio",
+              "com.microsoft.waveform-audio",
+              "org.xiph.flac"
+            ]
+          }
         ]
       }
     },

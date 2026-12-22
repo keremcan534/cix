@@ -10,7 +10,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
 import * as DocumentPicker from 'expo-document-picker';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, AppState, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { KeyboardAvoid } from '@/components/keyboard-avoid';
@@ -51,6 +51,7 @@ import {
 import { deviceSongsSupported, songAccess, songFileUris } from '@/lib/device-songs';
 import { localCopy } from '@/lib/file-upload';
 import { importReport, planImport, runImport, type DeviceSong } from '@/lib/live/music-import';
+import { onLibraryAdded } from '@/lib/shared-song';
 import { useRoomSheetSpace, useSheetMax } from '@/lib/sheet-space';
 import { useApp } from '@/store';
 import { SCRIM, makeStyles, radius, space, useTheme } from '@/theme';
@@ -787,7 +788,7 @@ function VolumeSlider({ value, onChange, label = 'Bu telefonda müziğin sesi' }
  * read (the phone's library gives it for a listed song; else a player reads it), then uploaded (lib/live/music
  * uploadTrack). Throws with the sentence to show.
  */
-async function importFile(f: { uri: string; name: string; size?: number | null; mimeType?: string | null }, known?: number | null) {
+export async function importFile(f: { uri: string; name: string; size?: number | null; mimeType?: string | null }, known?: number | null) {
   let copy: Awaited<ReturnType<typeof localCopy>> | null = null;
   try {
     const picked = { uri: f.uri, name: f.name, size: f.size, mimeType: f.mimeType };
@@ -850,6 +851,16 @@ function Library({ list, onBack, onAdd }: { list: QueueTrack[]; onBack: () => vo
       on = false;
     };
   }, []);
+
+  // A song shared to the app meanwhile (iPhone, components/shared-songs): on top and ticked, ready for the list.
+  useEffect(
+    () =>
+      onLibraryAdded((x) => {
+        setLib((l) => (l && !l.some((y) => y.id === x.id) ? [x, ...l] : l));
+        setPicked((p) => (p.includes(x.id) ? p : [...p, x.id]));
+      }),
+    [],
+  );
 
   const tracks = lib ?? [];
   const onList = new Set(list.map((r) => r.url));
@@ -1005,6 +1016,9 @@ function Library({ list, onBack, onAdd }: { list: QueueTrack[]; onBack: () => vo
             <Text style={s.emptyTitle}>Kütüphanen boş</Text>
             <Text style={s.emptyText}>“Telefondan ekle” ile telefonundaki müzik dosyalarını seç; burada durur, istediğini listeye koyarsın.</Text>
           </View>
+        )}
+        {lib !== null && Platform.OS === 'ios' && (
+          <Text style={s.note}>WhatsApp ya da Dosyalar’daki bir şarkıda Paylaş’a dokunup Similar Club’ı seçersen şarkı doğrudan buraya eklenir.</Text>
         )}
         {tracks.map((x) => {
           const on = picked.includes(x.id);
