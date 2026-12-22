@@ -106,6 +106,8 @@ describe('Ekip test hesabı: yönetim raporları', () => {
   });
 
   test('test hesabının ailesi yönetimde yalnız aranınca çıkar', async () => {
+    // Names without digits: the search below is for the ID.
+    await q("UPDATE families SET name = CASE WHEN leader = $1 THEN 'Deneme Aile' ELSE 'Komşu Aile' END", [people[0]]);
     const mine = Number((await one('SELECT id FROM families WHERE leader = $1', [people[0]])).id);
     assert.ok(!(await report('/api/admin/families')).families.some((f) => Number(f.id) === mine));
     assert.deepEqual((await report(`/api/admin/families?q=${mine}`)).families.map((f) => Number(f.id)), [mine]);
