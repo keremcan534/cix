@@ -9,6 +9,9 @@ sözleri APK'da yoktur; yeni sürüm gerekmez.
 - Herkes aynı roketi izler. **Geri sayımda** (10 sn) jetonla **yakıt** alınır; bir turda birkaç kez eklenebilir.
 - Roket kalkınca çarpan büyür: 2× 9 sn, 10× 31 sn, 100× 61 sn.
 - Sağdaki **yükseklik çizgisi** roketin hangi çarpanda olduğunu gösterir; roket yükseldikçe basamaklar aşağı kayar.
+- Yükseldikçe gökyüzü değişir (gezegenin üstü, 2–3×'te derin uzay, 8–14×'te galaksi); ay, istasyon, göktaşı, halkalı
+  gezegen ve galaksi yanından geçer. Görseller 22 Aralık 2026'da Codex'le (OpenAI) üretildi; roket, alev, patlama ve rampa
+  eski oyunun Blender çizimleridir.
 - Patlamadan **Kaç**'a basan paraşütle iner ve yakıtını o çarpanla geri alır. Roketteyken patlarsa yakıt yanar.
 - **Otomatik kaçış:** yakıttan önce seçilen çarpanda kendiliğinden iner.
 - Patlayınca turun **ilk üçü** görünür, üstte son patlamalar durur. Adlar kısaltılır (Ayş**).

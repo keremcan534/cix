@@ -321,6 +321,7 @@
       $('veilGo').onclick = act;
     }
   }
+  const CAN_ART = { 10: 1, 50: 2, 100: 3, 500: 4, 1000: 5, 5000: 6 };
   function drawCans() {
     if (!cans.includes(can)) can = cans.includes(100) ? 100 : cans[0] || 0;
     $('cans').replaceChildren(
@@ -328,6 +329,7 @@
         const b = document.createElement('button');
         b.type = 'button';
         b.textContent = coins(n);
+        b.className = `can${CAN_ART[n] ?? 2}`;
         b.setAttribute('role', 'radio');
         b.setAttribute('aria-checked', String(n === can));
         b.setAttribute('aria-label', `${coins(n)} jetonluk bidon`);
@@ -387,6 +389,25 @@
   }
 
   /** The dial, every frame: the countdown, the climb. */
+  /** The big number, in its own span (its light is painted through the letters). */
+  const big = $('mult').appendChild(document.createElement('span'));
+  const digits = (s) => text(big, s);
+  /** Passing one of these knocks in the hand and makes the number jump. */
+  const MILESTONES = [200, 300, 500, 1_000, 2_000, 5_000, 10_000, 20_000];
+  let passed = 100;
+  function milestone(x) {
+    root.dataset.heat = x >= 1_000 ? '2' : x >= 200 ? '1' : '0';
+    if (x < passed) passed = 100;
+    const m = MILESTONES.filter((n) => n <= x).pop() ?? 100;
+    if (m <= passed) return;
+    passed = m;
+    // Opened in the middle of a climb: no knock for what was passed before.
+    if (x > m * 1.05) return;
+    $('mult').classList.remove('pop');
+    void $('mult').offsetWidth;
+    $('mult').classList.add('pop');
+    if (me?.fuel > 0 && me.cashed === null) app('eventVibrat', '20');
+  }
   let warned = 9;
   let shown = '';
   function drawDial() {
@@ -401,27 +422,29 @@
       draw();
     }
     if (p === 'bet') {
+      root.dataset.heat = '0';
       const s = Math.max(0, Math.ceil((r.betUntil - now()) / 1000));
       if (s <= 3 && s > 0 && s < warned) play('tick', 0.6);
       warned = s;
       text($('note'), 'Kalkışa');
-      text($('mult'), String(s));
+      digits(String(s));
       full = Math.max(full, r.betUntil - now());
       $('rail').style.clipPath = `inset(0 ${(100 * (1 - Math.min(1, (r.betUntil - now()) / full))).toFixed(1)}% 0 0)`;
     } else {
       $('rail').style.clipPath = p === 'fly' ? 'inset(0)' : 'inset(0 100% 0 0)';
       if (p === 'ignite') {
         text($('note'), 'Motorlar ateşlendi');
-        text($('mult'), '1,00×');
+        digits('1,00×');
       } else if (p === 'fly') {
         text($('note'), 'Yükseliyor');
-        text($('mult'), times(multNow()));
+        digits(times(multNow()));
+        milestone(multNow());
       } else if (p === 'done') {
         text($('note'), r.crash <= 100 ? 'Rampada patladı' : 'Patladı');
-        text($('mult'), times(r.crash));
+        digits(times(r.crash));
       } else {
         text($('note'), 'Yeni roket hazırlanıyor');
-        text($('mult'), '');
+        digits('');
       }
     }
     if (shown !== $('mainSub').textContent || p === 'fly') drawButton();
@@ -521,7 +544,7 @@
   const cv = $('sky');
   const cx = cv.getContext('2d');
   const pic = {};
-  for (const [k, f] of Object.entries({ planet: 'gezegen', ramp: 'rampa', rocket: 'roket', roll: 'roket-don', flame: 'alev-don', blast: 'patlama-don', smoke: 'duman', chute: 'parasut' })) {
+  for (const [k, f] of Object.entries({ sky1: 'gok-1', sky2: 'gok-2', sky3: 'gok-3', ground: 'us', moon: 'ay', station: 'istasyon', ringed: 'halkali', rock: 'goktasi', galaxy: 'galaksi', ramp: 'rampa', rocket: 'roket', roll: 'roket-don', flame: 'alev-don', blast: 'patlama-don', smoke: 'duman', chute: 'parasut' })) {
     const i = new Image();
     i.src = `img/${f}.webp`;
     // Decoded now, not at the launch or the blast.
@@ -592,7 +615,14 @@
       cx.moveTo(sx - 7, y);
       cx.lineTo(sx - 2, y);
       cx.stroke();
-      if (Math.abs(y - here) > 9 || x <= 100) cx.fillText(m.toLocaleString('tr-TR') + '×', sx - 11, y);
+      if (Math.abs(y - here) > 9 || x <= 100) {
+        const t = m.toLocaleString('tr-TR') + '×';
+        cx.lineWidth = 3.5;
+        cx.strokeStyle = 'rgba(7,5,26,.8)';
+        cx.strokeText(t, sx - 11, y);
+        cx.fillText(t, sx - 11, y);
+        cx.lineWidth = 2;
+      }
     }
     if (x > 100) {
       cx.fillStyle = lit;
@@ -631,6 +661,54 @@
     cx.restore();
   }
 
+  /** How far below the ground picture's top its horizon's crown stands, as a part of its width. */
+  const GROUND = 0.33;
+  const cover = (i, alpha, shift) => {
+    if (!i.naturalWidth || alpha <= 0) return;
+    const k = Math.max(W / i.naturalWidth, (H * 1.12) / i.naturalHeight);
+    const w = i.naturalWidth * k;
+    const h = i.naturalHeight * k;
+    cx.globalAlpha = Math.min(1, alpha);
+    put(i, (W - w) / 2, (H - h) * (1 - shift), w, h);
+    cx.globalAlpha = 1;
+  };
+  /** The sky by height: over the planet, then deep space (from about 2,5×), then the galaxy's core (from about 9×). */
+  const rise = (x, a, b) => Math.min(1, Math.max(0, (Math.log(x / 100) - Math.log(a)) / (Math.log(b) - Math.log(a))));
+  /** What the rocket passes: from which multiplier, on which side (part of the width), how big (part of the width). */
+  const PASS = [
+    ['moon', 1.35, 0.86, 0.34],
+    ['station', 2.3, 0.14, 0.32],
+    ['rock', 3.6, 0.88, 0.2],
+    ['ringed', 5, 0.12, 0.46],
+    ['rock', 8.5, 0.1, 0.24],
+    ['galaxy', 11, 0.86, 0.5],
+    ['moon', 20, 0.12, 0.26],
+    ['ringed', 30, 0.88, 0.4],
+    ['station', 48, 0.14, 0.34],
+    ['galaxy', 75, 0.14, 0.52],
+    ['rock', 110, 0.88, 0.26],
+    ['ringed', 160, 0.12, 0.44],
+    ['galaxy', 260, 0.86, 0.5],
+  ];
+  function drawSky(x) {
+    const mid = rise(x, 1.8, 3.2);
+    const deep = rise(x, 8, 14);
+    const shift = still ? 0.5 : Math.min(1, Math.log(x / 100) / 4);
+    if (mid < 1) cover(pic.sky1, 1, shift);
+    if (deep < 1) cover(pic.sky2, mid, shift);
+    cover(pic.sky3, deep, shift);
+    const l = Math.log(x / 100);
+    for (const [k, from, side, part] of PASS) {
+      const q = (l - Math.log(from)) / 0.95;
+      const i = pic[k];
+      if (q <= 0 || q >= 1 || !i.naturalWidth) continue;
+      const w = Math.min(part * W, H * 0.4);
+      const h = (w * i.naturalHeight) / i.naturalWidth;
+      // On a short stage the words stand at the left (oyun.css): what passes there goes by the middle.
+      put(i, (H < 340 && side < 0.5 ? 0.58 : side) * W - w / 2, -h + q * (H + h), w, h);
+    }
+  }
+
   let lastT = 0;
   let speed = 0;
   function frame(t) {
@@ -644,6 +722,8 @@
     const x = multNow();
     const g = geo();
     cx.clearRect(0, 0, W, H);
+
+    drawSky(x);
 
     // Stars stream against the rocket while it is in the air.
     speed += ((p === 'fly' && !still ? Math.min(420, 90 + 60 * Math.log(x / 100) * 2) : 0) - speed) * Math.min(1, dt * 3);
@@ -665,9 +745,10 @@
 
     // The planet and the ramp fall behind as the rocket gets away.
     const u = climb(x);
-    const sink = p === 'fly' || p === 'done' ? Math.min(1, Math.max(0, Math.log(x / 100) / 2.3)) * H * 0.34 : 0;
-    const pw = W * 1.6;
-    put(pic.planet, W * 0.2 - pw / 2, H - Math.min(54, H * 0.2) + sink, pw, (pw * 267) / 1080);
+    const sink = p === 'fly' || p === 'done' ? Math.min(1, Math.max(0, Math.log(x / 100) / 2.3)) * H * 0.46 : 0;
+    const gw = Math.max(W * 1.25, 480);
+    const gi = pic.ground;
+    if (gi.naturalWidth) put(gi, (W - gw) / 2, H - gw * GROUND + sink * 1.15, gw, (gw * gi.naturalHeight) / gi.naturalWidth);
     const a0 = pathAt(g, 0);
     const size0 = Math.min(92, Math.max(48, H * 0.17));
     const rw = Math.min(W * 0.48, 215, H * 0.8) * Math.max(1, size0 / 72);
