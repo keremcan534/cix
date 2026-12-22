@@ -210,15 +210,17 @@ ol, ul { list-style: none; }
 
 /* The last blasts, newest first; "Daha fazla" (or a tap on them) opens them all. */
 .past { flex: none; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px 0 10px; background: linear-gradient(#0f1c4a, #0b1538); }
-.last { flex: 1; min-width: 0; display: flex; gap: 5px; overflow: hidden; -webkit-mask: linear-gradient(90deg, #000 88%, transparent); mask: linear-gradient(90deg, #000 88%, transparent); }
-.last i, .grid li { font-style: normal; flex: none; padding: 2px 8px; border-radius: 11px; background: rgb(120 156 255 / .14); font-weight: 700; font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; }
+/* Whole ones only: what does not fit wraps out of sight. */
+.last { flex: 1; min-width: 0; height: 20px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 4px; overflow: hidden; }
+.last i, .grid li { font-style: normal; flex: none; padding: 1px 6px; border-radius: 9px; background: rgb(120 156 255 / .14); font-weight: 700; font-size: 11px; line-height: 18px; font-variant-numeric: tabular-nums; }
 .last .low, .grid .low { background: rgb(76 140 255 / .2); }
 .last .mid, .grid .mid { background: rgb(40 205 115 / .2); }
 .last .high, .grid .high { background: rgb(255 150 40 / .22); }
 .low { color: var(--low) !important; }
 .mid { color: var(--mid) !important; }
 .high { color: var(--high) !important; }
-.past button { flex: none; height: 24px; padding: 0 10px; border-radius: 12px; background: rgb(120 156 255 / .16); color: #dfe7ff; font-weight: 700; font-size: 12px; }
+.past button { flex: none; height: 32px; padding: 0 4px 0 11px; display: flex; align-items: center; gap: 4px; background: linear-gradient(transparent, rgb(150 178 255 / .4), transparent) left / 1px 100% no-repeat; color: #c9d6ff; font-weight: 700; font-size: 11.5px; }
+.past button svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
 /* The time left: one thin light between the sky and the desk. */
 .rail { flex: none; height: 3px; background: #16245c; }
@@ -314,11 +316,34 @@ ol, ul { list-style: none; }
 .how li::marker { color: var(--gold); font-weight: 800; }
 .how p { color: var(--dim); line-height: 1.45; margin-bottom: 16px; }
 .how button { width: 100%; }
-.how .hint { margin: 4px 0 12px; font-size: 13px; }
-.how .grid { outline: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 6px; margin: 0 0 16px; padding: 0; max-height: 46vh; overflow: auto; }
-.how .grid li { background: rgb(255 255 255 / .06); margin: 0; padding: 8px 2px; text-align: center; line-height: 1.2; font-size: 13px; }
-.how .grid li:first-child { box-shadow: inset 0 0 0 1.5px var(--gold); }
-.how .grid .none { grid-column: 1 / -1; }
+
+/* The rounds before, a sheet that rises from their strip: how high each flight got, then the numbers in even columns. */
+.sheet { margin: auto auto 0; width: 100%; max-width: 560px; max-height: min(86%, 560px); border: 0; border-radius: 18px 18px 0 0; padding: 14px 14px max(12px, env(safe-area-inset-bottom)); overflow: hidden; background: radial-gradient(120% 60% at 50% 0, #1b2f70, transparent 70%), linear-gradient(#10205a, #0a1336); box-shadow: inset 0 1px 0 rgb(160 190 255 / .34), 0 -14px 40px rgb(2 5 18 / .7); color: var(--ink); }
+.sheet[open] { display: flex; flex-direction: column; animation: rise .24s cubic-bezier(.2, .8, .2, 1); }
+@keyframes rise { from { transform: translateY(60%); opacity: 0; } }
+.sheet::backdrop { background: rgb(3 6 13 / .6); }
+.sheet header { flex: none; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.sheet h1 { outline: 0; font-size: 16px; font-weight: 800; line-height: 1.25; }
+.sheet p { color: var(--dim); font-size: 12px; line-height: 1.35; }
+.sheet header button { flex: none; width: 44px; height: 44px; margin: -8px -8px -4px 0; display: grid; place-items: center; }
+.sheet header svg { box-sizing: content-box; width: 14px; height: 14px; padding: 9px; border-radius: 50%; background: rgb(140 170 255 / .16); fill: none; stroke: #dfe7ff; stroke-width: 2.6; stroke-linecap: round; }
+.flights { flex: none; position: relative; height: 88px; margin: 8px 0 10px; border-radius: 12px; background: linear-gradient(#050b26, #0d1a49); box-shadow: var(--rim); overflow: hidden; }
+.trails:empty, .flights:has(.trails:empty) { display: none; }
+.heights, .trails { position: absolute; inset: 18px 10px 0; }
+.trails { right: 38px; display: flex; align-items: flex-end; justify-content: space-between; }
+.heights i { position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid rgb(140 170 255 / .13); font-style: normal; font-size: 10.5px; font-weight: 600; line-height: 1; text-align: right; color: #8c9ccb; }
+/* Each flight is its trail, brightest where it ended. */
+.trails i { position: relative; flex: 0 1 4px; min-width: 2px; border-radius: 2px 2px 0 0; background: linear-gradient(currentColor, transparent 92%); opacity: .8; }
+.trails i::before { content: ''; position: absolute; left: 50%; top: -2.5px; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: currentColor; box-shadow: 0 0 7px currentColor; }
+.trails i:first-child, .trails i:has(b) { opacity: 1; }
+.trails i:first-child::before { background: #fff; }
+.trails b { font-style: normal; position: absolute; bottom: calc(100% + 4px); left: 50%; transform: translateX(-50%); font-size: 12px; font-weight: 800; line-height: 1; white-space: nowrap; }
+.trails b.first { left: 0; transform: none; }
+.trails b.end { left: auto; right: 0; transform: none; }
+.sheet .grid { flex: 0 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(43px, 1fr)); border-radius: 10px; background: #0b1640; box-shadow: 0 0 0 1px rgb(140 170 255 / .13); }
+.sheet .grid li { padding: 0; border-radius: 0; background: none; box-shadow: inset -1px -1px 0 rgb(140 170 255 / .1); text-align: center; font-size: 11.5px; font-weight: 600; line-height: 24px; }
+.sheet .grid li:first-child { background: #22397f; font-weight: 800; }
+.sheet .grid .none { grid-column: 1 / -1; color: var(--dim); background: none; }
 
 /* A win on its way to the wallet (oyun.js pour). */
 .coin { position: absolute; z-index: 4; top: 0; left: 0; width: 26px; height: 26px; pointer-events: none; will-change: transform; }
@@ -348,8 +373,9 @@ ol, ul { list-style: none; }
   .two .mode span:last-child::before { width: 34px; }
   .half .num { height: 11.5px; }
 }
-@media (prefers-reduced-motion: reduce) { .shake, .top, .top *, .top::before, .top li div::after, .main.escape, .mult.pop span, .mult.beat span, .mult.beat .wave, [data-phase='ignite'] .mult span { animation: none !important; } [data-phase='ignite'] .ring, .ring .comet { display: none !important; } }
+@media (prefers-reduced-motion: reduce) { .sheet[open], .shake, .top, .top *, .top::before, .top li div::after, .main.escape, .mult.pop span, .mult.beat span, .mult.beat .wave, [data-phase='ignite'] .mult span { animation: none !important; } [data-phase='ignite'] .ring, .ring .comet { display: none !important; } }
 /* The smallest phones: the champion stays clear of the words. */
+@media (max-height: 520px) { .sheet { max-height: 94%; padding-top: 10px; } .flights { height: 70px; margin: 4px 0 8px; } }
 @media (max-height: 435px) { .top { --tall: 96px; --less: 72px; } }
 /* The table's lower rows clear away for the champion's light. */
 @media (min-height: 601px) { .podium .crew { -webkit-mask: linear-gradient(#000 60%, transparent 82%); mask: linear-gradient(#000 60%, transparent 82%); } }

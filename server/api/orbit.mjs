@@ -50,7 +50,7 @@ const PUSH_MS = 300;
 const BEAT_MS = 15_000;
 /** People on the screen: the biggest fuels; the count and the total cover everyone. */
 const SHOW = 30;
-const HISTORY = 50;
+const HISTORY = 100;
 const KEEP_DAYS = 30;
 const MAX_LINES = 3;
 const SESSION_MS = 6 * 3_600_000;
@@ -287,6 +287,14 @@ function retryRound(e) {
   later(() => openRound().catch(retryRound), 2_000);
 }
 
+/** The rounds before a restart, read once: whoever opens the game first sees them too, before any round has begun. */
+async function readHistory() {
+  if (historyRead) return;
+  const { rows } = await db.query("SELECT crash FROM orbit_rounds WHERE state = 'done' ORDER BY id DESC LIMIT $1", [HISTORY]);
+  if (historyRead) return;
+  history = rows.map((r) => Math.max(100, r.crash));
+  historyRead = true;
+}
 async function openRound() {
   round = null;
   players = new Map();
@@ -294,10 +302,7 @@ async function openRound() {
     running = false;
     return;
   }
-  if (!historyRead) {
-    history = (await db.query("SELECT crash FROM orbit_rounds WHERE state = 'done' ORDER BY id DESC LIMIT $1", [HISTORY])).rows.map((r) => Math.max(100, r.crash));
-    historyRead = true;
-  }
+  await readHistory();
   closed = !(await isOpen());
   if (closed) {
     push(true);
@@ -526,6 +531,7 @@ export const orbitRoutes = {
     else blockers.delete(s.uid);
     const set = live();
     // seats: the page offers Çift only to a server that knows it.
+    await readHistory();
     return { line, seats: SEATS, cans: cansOf(set.providerMinBet, maxFuelOf(set.providerMaxBet, set.orbitMaxWin)), balance: balances.get(s.uid), history, view: orbitView(now, blockers.get(s.uid)), me: mineOf(s.uid) };
   },
 

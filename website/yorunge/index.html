@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#0b1538">
 <title>Yörünge</title>
 <link rel="icon" href="img/ikon.webp">
-<link rel="stylesheet" href="oyun.css?v=12">
+<link rel="stylesheet" href="oyun.css?v=13">
 </head>
 <body>
 <main id="oyun" data-phase="wait">
@@ -60,7 +60,7 @@
 
   <section class="past" id="past" aria-label="Son patlama noktaları">
     <div class="last" id="last"></div>
-    <button id="more">Daha fazla</button>
+    <button id="more">Daha fazla<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 7.5L6 4l3.5 3.5"/></svg></button>
   </section>
 
   <div class="rail" aria-hidden="true"><i id="rail"></i></div>
@@ -98,11 +98,16 @@
 
   <div class="veil" id="veil"><p id="veilText">Fırlatma üssüne bağlanıyor…</p><button id="veilGo" hidden></button></div>
 
-  <dialog class="how" id="turns" aria-labelledby="turnsTitle">
-    <h1 id="turnsTitle">Son patlama noktaları</h1>
-    <p class="hint">En yenisi başta. Rampada patlayan turlar 1,00× yazılır.</p>
+  <dialog class="sheet" id="turns" aria-labelledby="turnsTitle">
+    <header>
+      <div>
+        <h1 id="turnsTitle" tabindex="-1" autofocus>Geçmiş turlar</h1>
+        <p>Patladığı çarpanlar, en yenisi başta</p>
+      </div>
+      <button id="turnsClose" aria-label="Kapat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </header>
+    <div class="flights" aria-hidden="true"><div class="heights" id="heights"></div><div class="trails" id="trails"></div></div>
     <ul class="grid" id="grid"><li class="none">Henüz tur yok</li></ul>
-    <button id="turnsClose" autofocus>Kapat</button>
   </dialog>
 
   <dialog class="how" id="how" aria-labelledby="howTitle">
@@ -118,6 +123,6 @@
   </dialog>
 </main>
 <noscript>Oyunu açmak için JavaScript gerekiyor.</noscript>
-<script src="oyun.js?v=12" defer></script>
+<script src="oyun.js?v=13" defer></script>
 </body>
 </html>

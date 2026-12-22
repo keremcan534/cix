@@ -419,6 +419,9 @@ describe('Yörünge: yeniden başlama', () => {
     await until(async () => (await q("SELECT 1 FROM orbit_fuel WHERE user_id = $1 AND state = 'win' AND settled", [a.id])).length, 'ödeme');
     leave(a, b);
     await h.restart();
+    const before = await q("SELECT greatest(crash, 100) AS crash FROM orbit_rounds WHERE state = 'done' ORDER BY id DESC LIMIT 100");
+    assert.ok(before.length > 1);
+    assert.deepEqual((await ok(post('open', { token: a.token }), 'oyun')).history, before.map((x) => x.crash), 'ilk açan da geçmiş turları görür');
     assert.deepEqual([await coinsOf(a.id), await coinsOf(b.id)], [9_000 + e.me.payout, 10_000]);
     assert.deepEqual((await txs(b.id)).map((t) => [t.kind, t.state]), [['debit', 'rolled_back'], ['rollback', 'ok']]);
     assert.equal((await q('SELECT state FROM orbit_rounds WHERE id = $1', [id]))[0].state, 'void');
