@@ -194,7 +194,8 @@ describe('Sesli mesaj taraması', () => {
     const due = (await q('SELECT id, voice_scan_due IS NOT NULL AS due FROM messages WHERE id = ANY($1::bigint[]) ORDER BY id', [[slow.id, down.id]])).rows;
     assert.deepEqual(due.map((x) => x.due), [true, true], 'ikisi de sonra taranacak');
     // Down: the next tries wait longer; the message stays.
-    await waitFor('başarısız deneme sayıldı', async () => (await q('SELECT voice_scan_tries FROM messages WHERE id = $1', [down.id])).rows[0].voice_scan_tries > 0);
+    // Both: a try still going when they are asked for below would put its message off by a minute again.
+    await waitFor('başarısız deneme sayıldı', async () => (await q('SELECT count(*)::int AS n FROM messages WHERE id = ANY($1::bigint[]) AND voice_scan_tries > 0', [[slow.id, down.id]])).rows[0].n === 2);
     assert.equal((await thread(b.session, a.user.id)).find((x) => x.id === down.id).retracted, undefined);
     // Back up: the later scan hears the account and takes both back.
     mode = 'ok';
@@ -214,6 +215,7 @@ describe('Sesli mesaj taraması', () => {
     await friends(a, b);
     mode = 'down';
     const m = (await ok(send(a.session, b.user.id, { voice: rec(a).url }), 'servis düştü')).message;
+    await waitFor('başarısız deneme sayıldı', async () => (await q('SELECT voice_scan_tries FROM messages WHERE id = $1', [m.id])).rows[0].voice_scan_tries > 0);
     mode = 'ok';
     heard = 'yarın görüşürüz';
     await q('UPDATE messages SET voice_scan_due = now() WHERE id = $1', [m.id]);
