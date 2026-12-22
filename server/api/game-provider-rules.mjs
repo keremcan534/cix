@@ -299,4 +299,27 @@ export const GAME_API_AMOUNTS = Object.freeze({
     help: 'Oyun sağlayıcının net oyun gelirinden aldığı pay. Net oyun geliri bahisler eksi kazançlardır; eksiye düşerse pay yoktur. Panelde Oyun kazancı karesi Bize kalanı bu payı düşerek gösterir.',
     text: (a, b) => `Oyun sağlayıcının payı %${a} → %${b}.`,
   },
+  // Yörünge, our own game (orbit.mjs; owners, 22 Dec 2026: 10 %, at most 250.000 coins a round). Neither is written
+  // anywhere in the game (their decision).
+  orbit_house_pct: {
+    group: GAME_API_GROUP,
+    field: 'orbitHousePct',
+    label: 'Yörünge: kasa payı',
+    default: 10,
+    bounds: { min: 1, max: 60, step: 1 },
+    unit: '%',
+    help: 'Yörünge’de harcanan jetonun uzun vadede bizde kalan payı; 100 turun yaklaşık bu kadarında roket kalkmadan patlar. Yeni oran sıradaki turda geçerli olur.',
+    text: (a, b) => `Yörünge kasa payı %${a} → %${b}.`,
+    big: (before, after) => after !== null && after !== before,
+  },
+  orbit_max_win: {
+    group: GAME_API_GROUP,
+    field: 'orbitMaxWin',
+    label: 'Yörünge: bir kişinin bir turda en çok kazancı',
+    default: 250_000,
+    bounds: { min: 1_000, max: 10_000_000, step: 1_000 },
+    unit: ' jeton',
+    help: 'Bir kişi Yörünge’nin bir turunda en çok bu kadar jeton kazanır: kazancı buna ulaşınca kendiliğinden iner. Bir turda alabileceği yakıt da en çok bunun yarısıdır. Yükseltmek iki kez onay ister.',
+    text: (a, b) => `Yörünge’de bir kişinin bir turda en çok kazancı ${a} → ${b} jeton.`,
+  },
 });

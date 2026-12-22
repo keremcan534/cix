@@ -98,6 +98,8 @@ export const WIPE_EXTRA = [
   'role_gift_queue',
   // Elmas bozdurması ödendi (297): which diamond sales the banks marked paid.
   'diamond_sale_paid',
+  // Yörünge (313): the rounds and the fuel taken in them.
+  'orbit_rounds', 'orbit_fuel',
 ];
 
 /** Every table emptied: the data copy's (users last, by DELETE) and the extra ones. */

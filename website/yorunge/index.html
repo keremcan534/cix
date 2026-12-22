@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self' https://api.similarclub.online; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#07051a">
+<title>Yörünge</title>
+<link rel="icon" href="img/ikon.webp">
+<link rel="stylesheet" href="oyun.css?v=1">
+</head>
+<body>
+<main id="oyun" data-phase="wait">
+  <header class="bar">
+    <button class="round" id="nasil" aria-label="Nasıl oynanır">?</button>
+    <button class="round" id="ses" aria-label="Ses" aria-pressed="true">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.500 9.500z" fill="currentColor"/><path class="on" d="M15 9a4.200 4.200 0 0 1 0 6M17.300 6.700a7.500 7.500 0 0 1 0 10.600"/><path class="off" d="m15.500 9.500 5 5m0-5-5 5"/></svg>
+    </button>
+    <ol class="last" id="last" aria-label="Son patlamalar"></ol>
+    <button class="wallet" id="yukle" aria-label="Jeton yükle"><span id="balance">–</span><b aria-hidden="true">+</b></button>
+  </header>
+
+  <section class="stage" id="stage">
+    <canvas id="sky" aria-hidden="true"></canvas>
+    <div class="dial" aria-live="off">
+      <p class="note" id="note"></p>
+      <p class="mult" id="mult"></p>
+      <p class="mine" id="mine"></p>
+    </div>
+    <ol class="top" id="top" aria-label="Turun ilk üçü" hidden></ol>
+  </section>
+
+  <section class="crew" aria-label="Rokettekiler">
+    <p class="count" id="count"></p>
+    <ul id="crew"></ul>
+  </section>
+
+  <div class="rail" aria-hidden="true"><i id="rail"></i></div>
+
+  <section class="desk">
+    <div class="cans" id="cans" role="radiogroup" aria-label="Yakıt miktarı"></div>
+    <div class="go">
+      <div class="auto" id="auto">
+        <button id="autoOn" role="switch" aria-checked="false">Otomatik kaçış</button>
+        <div class="step">
+          <button id="autoDown" aria-label="Çarpanı düşür">−</button>
+          <output id="autoAt">2,00×</output>
+          <button id="autoUp" aria-label="Çarpanı yükselt">+</button>
+        </div>
+      </div>
+      <button class="main" id="main"><span id="mainWord"></span><small id="mainSub"></small></button>
+    </div>
+  </section>
+
+  <div class="toast" id="toast" role="status" hidden><span id="toastText"></span><button id="toastGo" hidden>Jeton yükle</button></div>
+
+  <div class="veil" id="veil"><p id="veilText">Fırlatma üssüne bağlanıyor…</p><button id="veilGo" hidden></button></div>
+
+  <dialog class="how" id="how" aria-labelledby="howTitle">
+    <h1 id="howTitle">Nasıl oynanır</h1>
+    <ol>
+      <li>Geri sayım bitmeden bir bidon seç ve yakıt al. Herkes aynı rokete biner.</li>
+      <li>Roket yükseldikçe çarpan büyür. Kaç dediğin anda paraşütle iner, yakıtını o çarpanla geri alırsın.</li>
+      <li>Roket her an patlayabilir. Patladığında hâlâ roketteysen yakıtın yanar.</li>
+    </ol>
+    <p>Otomatik kaçışı açarsan roket seçtiğin çarpana ulaşınca kendiliğinden inersin. Yakıt almadan önce ayarla.</p>
+    <button id="howClose">Anladım</button>
+  </dialog>
+</main>
+<noscript>Oyunu açmak için JavaScript gerekiyor.</noscript>
+<script src="oyun.js?v=1" defer></script>
+</body>
+</html>

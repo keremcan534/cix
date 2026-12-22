@@ -67,6 +67,7 @@ import {
   tinguSignError,
   walletBodyOf,
 } from './game-provider-rules.mjs';
+import { ORBIT_PROVIDER } from './orbit-rules.mjs';
 import { testIdsOf } from './live-registry.mjs';
 import { live } from './live-settings.mjs';
 import { charmLevel, wealthLevel } from './levels.mjs';
@@ -982,6 +983,7 @@ const SUMS = `count(DISTINCT (t.user_id, t.round_id)) FILTER (WHERE t.kind = 'de
   count(DISTINCT t.user_id) FILTER (WHERE t.kind = 'debit' AND t.state = 'ok') AS players,
   coalesce(sum(coalesce(t.cents, t.amount * 100)) FILTER (WHERE t.kind = 'debit' AND t.state = 'ok'), 0) AS stakes,
   coalesce(sum(coalesce(t.cents, t.amount * 100)) FILTER (WHERE t.kind = 'credit'), 0) AS payouts,
+  coalesce(sum(coalesce(t.cents, t.amount * 100) * CASE t.kind WHEN 'debit' THEN 1 ELSE -1 END) FILTER (WHERE t.provider = '${ORBIT_PROVIDER}' AND (t.kind = 'credit' OR (t.kind = 'debit' AND t.state = 'ok'))), 0) AS own_net,
   count(*) FILTER (WHERE t.kind = 'credit' AND coalesce(t.cents, t.amount * 100) > 0) AS wins,
   count(*) FILTER (WHERE t.kind = 'rollback' AND (t.amount > 0 OR coalesce(t.cents, 0) > 0)) AS refunds,
   coalesce(sum(coalesce(t.cents, t.amount * 100)) FILTER (WHERE t.kind = 'rollback'), 0) AS refunded,
@@ -994,7 +996,9 @@ const SUMS = `count(DISTINCT (t.user_id, t.round_id)) FILTER (WHERE t.kind = 'de
 const sumsAt = (r, pct) => {
   const stakes = num(r?.stakes);
   const payouts = num(r?.payouts);
-  const fee = stakes > payouts ? Math.round(((stakes - payouts) * pct) / 100) : 0;
+  // Yörünge is our own game: no provider takes a share of what it leaves.
+  const theirs = stakes - payouts - num(r?.own_net);
+  const fee = theirs > 0 ? Math.round((theirs * pct) / 100) : 0;
   return {
     rounds: num(r?.rounds),
     players: num(r?.players),

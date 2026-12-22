@@ -955,6 +955,9 @@ export const CRITICAL = Object.freeze({
   verify_payout_required: 'down',
   // Payoneer ile ödeme: turning it on lets staff send money out through Payoneer.
   payoneer_on: 'up',
+  // Yörünge (orbit.mjs): what stays of every coin spent there, and the most one person wins in a round.
+  orbit_house_pct: 'any',
+  orbit_max_win: 'up',
 });
 /** True when changing `key` from `before` to `after` (both in effect) needs a second staff member (CRITICAL). */
 export function isCritical(key, before, after) {
@@ -1004,7 +1007,7 @@ const gameApiEntries = (table = GAME_API_AMOUNTS) =>
         type: 'int',
         bounds: x.bounds,
         parse: (v) => wholeOf(v, x.bounds, x.label, x.unit),
-        big: (before, after) => after !== null && after > before,
+        big: x.big ?? ((before, after) => after !== null && after > before),
         impact: (before, after) => x.text(fmt(before), fmt(after)),
       },
     ]),

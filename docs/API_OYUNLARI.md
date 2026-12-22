@@ -80,6 +80,12 @@ işlemleri ve sağlayıcıya verilen oyuncu numarasını taşır. Hesap silininc
   yöneticiler seviyesiz).
   Ayrıntı: [`HEDIYE_YONETIMI.md`](HEDIYE_YONETIMI.md) › Kazanç duyurusu.
 
+## Kendi oyunumuz: Yörünge
+
+22 Aralık 2026'dan beri Yörünge aynı kapıdan, `standard` türünde bir sağlayıcı (`yorunge`) olarak bağlıdır. Sayfası
+sitemizde, turları bizim sunucumuzdadır; jetonu yalnız aşağıdaki cüzdan çağrılarıyla hareket eder. Sağlayıcı komisyonu
+düşülmez. Kurallar, açma sırası ve ayarları: [`YORUNGE.md`](YORUNGE.md).
+
 ## Henüz açık olanlar (TingU'ya sorulacak)
 
 - Bilinmeyen bir `orderId` ile gelen `reimburse`: o turda harcama varsa kaçan kazanç sayılıp ödenir, yoksa zamanı
