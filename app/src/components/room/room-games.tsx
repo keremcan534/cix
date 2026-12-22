@@ -38,7 +38,7 @@ export function RoomGames({ visible, onClose }: { visible: boolean; onClose: () 
   }, [back, onClose]);
   if (!visible) return null;
   return (
-    <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+    <View style={[StyleSheet.absoluteFill, styles.layer]} pointerEvents="box-none">
       <Pressable style={styles.scrim} onPress={closeAll} accessibilityLabel="Oyunları kapat" />
       <View style={[styles.sheet, { height: Math.round(height * 0.6) + bottom, paddingBottom: bottom }]}>
         <View style={styles.head}>
@@ -78,6 +78,10 @@ export function RoomGames({ visible, onClose }: { visible: boolean; onClose: () 
 }
 
 const styles = tonedSheet({
+  // Nothing plays over a game (owners, 22 Dec 2026): over the room's effects (gifts, entries, the rocket, Hareketli: 20 at
+  // most; the win strips on the left and the repeat wheel go `under` while the games are open), under the music bar (30) and a
+  // question to answer (35, 40).
+  layer: { zIndex: 25 },
   scrim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.25)' },
   sheet: { backgroundColor: '#14101f', borderTopLeftRadius: 18, borderTopRightRadius: 18, overflow: 'hidden' },
   head: { height: 44, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.15)' },

@@ -29,6 +29,7 @@ function GiftComboView({
   right = 14,
   onPress,
   onExpire,
+  under,
 }: {
   giftId: string;
   emoji: string;
@@ -41,6 +42,8 @@ function GiftComboView({
   right?: number;
   onPress: () => void;
   onExpire: () => void;
+  /** Drawn under the room's open games. */
+  under?: boolean;
 }) {
   // Just over the room's bottom bar, whichever navigation the phone uses.
   const { bottom } = useSafeAreaInsets();
@@ -74,7 +77,7 @@ function GiftComboView({
   const wheel = spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
 
   return (
-    <View style={[s.wrap, { bottom: bottom + 68, right }]} pointerEvents="box-none">
+    <View style={[s.wrap, { bottom: bottom + 68, right }, under && { zIndex: 0 }]} pointerEvents="box-none">
       <Pressable onPress={onPress} hitSlop={8} accessibilityRole="button" accessibilityLabel={`${name} tekrar gönder, ${price} jeton. Şu ana kadar ${count} kez gönderildi.`}>
         <Animated.View style={[s.ring, { transform: [{ scale: pop }] }]}>
           <View style={[s.circle, { borderColor: 'rgba(255,255,255,0.18)' }]} />
