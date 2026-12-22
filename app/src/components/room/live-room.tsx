@@ -1074,6 +1074,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const openTable = useCallback(() => setTableOpen(true), []);
   // Ludo lies over the room's upper part, down to here on the screen (0: no table over the room).
   const [tableEnd, setTableEnd] = useState(0);
+  // A game is open over the room: no effect is drawn over it (owners, 22 Dec 2026).
+  const overGame = gamesOpen || tableEnd > 0;
   // My emoji plays over my photo: on my mic, or at the Ludo table I am playing at (owners, 22 Dec 2026), mic or not.
   const faceShown = () => amSeated || (tableEnd > 0 && atTableOf(id));
   // Own server room: mic 1 still to take once the voice server says who sits where (the effect after sitMe below).
@@ -5186,11 +5188,12 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       {/* Not over the room's games (owners, 14 Dec 2026: the rocket and Çiftler Sıralaması hide while they are open). */}
       {shortcutsShown && !gamesOpen && !tableEnd && <RoomShortcuts rocket={rocketNow} onRocket={() => setPanel('rocket')} style={[styles.wheelBtn, { bottom: overBar }]} />}
       <StageFx stage={fxStage} muted={fxMuted} still={settings.reduceMotion} lite={settings.lowData} onDone={closeCue} />
-      <ComboWheel combo={combo} onPress={pressCombo} onExpire={endCombo} under={gamesOpen} />
-      {visible && luckyStrips.length > 0 && <LuckyStrips strips={luckyStrips} under={gamesOpen} onDone={(k) => setLuckyStrips((l) => l.filter((x) => x.key !== k))} />}
+      <ComboWheel combo={combo} onPress={pressCombo} onExpire={endCombo} under={overGame} />
+      {visible && luckyStrips.length > 0 && <LuckyStrips strips={luckyStrips} under={overGame} bottom={tableEnd ? overBar : undefined} onDone={(k) => setLuckyStrips((l) => l.filter((x) => x.key !== k))} />}
       {/* Platform-wide win announcements (every room shows every win): a short pill at the very top, under the room's
-          own bar (owners, 21 Nov 2026), clear of the seats and the entry banners. */}
-      {visible && !promptUp && <NewsBanner top={insets.top + 50} still={settings.reduceMotion} />}
+          own bar (owners, 21 Nov 2026), clear of the seats and the entry banners. With Ludo open: under its board, where
+          the entry banners come too, so one waits for them and for what is being written. */}
+      {visible && !promptUp && !(tableEnd && (entries.now || typing)) && <NewsBanner top={tableEnd ? noticeTop : insets.top + 50} still={settings.reduceMotion} />}
       {entries.now &&
         (entryMedia ? (
           // A video entry (Ejderha): the name banner over the full-screen clip, which ends the turn; the team's own

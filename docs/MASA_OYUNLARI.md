@@ -38,6 +38,8 @@ formlarında "oyun var" diye yazılır ([`YAYIN_HAZIRLIGI.md`](YAYIN_HAZIRLIGI.m
 - Tahta ekranın enindedir, benim rengim hep sol alttadır. Masa tahtanın bittiği yerde biter; altta odanın sohbeti, yazı alanı,
   mikrofonu, "Oda sesi", mesajları ve hediyesi açıktır. Yazarken tahta sohbetin son satırlarına yer açar. Oda roketi ve müzik
   çubuğu masa açıkken gizlenir.
+- Hediye, giriş, roket, Hareketli ve Şanslı efektleri tahtanın **altında** kalır, oyunun üstüne hiçbir efekt çizilmez (22 Aralık
+  2026; oda içi API oyunlarıyla aynı kural). Duyuru bandı ve Şanslı şeritleri tahtanın altındaki sohbet alanında çıkar.
 - Zar, oyuncunun yanında durur; sıra sendeyken parlar ve **zarın kendisine dokunulur** (ayrı düğme yoktur).
 - **Emoji:** oyuncu odanın emoji ekranından bir emoji seçince emoji, oyundaki profil fotoğrafının üzerinde oynar; mikrofonda
   olması gerekmez (Sahne animasyonları yine yalnız mikrofondan gönderilir). Mikrofonu olmayan oyuncunun emojisini yalnız masası açık olanlar görür. "Koltuk tepkileri" ayarına uyar.

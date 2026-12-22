@@ -415,7 +415,8 @@ const ABOVE = 6 + BAR + 40 + 12;
 const CHAT = 140;
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#0A0407' },
-  panel: { position: 'absolute', left: 0, right: 0, top: 0, borderBottomLeftRadius: 24, borderBottomRightRadius: 24, boxShadow: '0 10px 28px rgba(0,0,0,0.6)' },
+  // As the room's games (room-games `layer`): over every effect of the room, under a question to answer.
+  panel: { zIndex: 25, position: 'absolute', left: 0, right: 0, top: 0, borderBottomLeftRadius: 24, borderBottomRightRadius: 24, boxShadow: '0 10px 28px rgba(0,0,0,0.6)' },
   inRoom: { backgroundColor: '#0A0407', overflow: 'hidden', borderBottomLeftRadius: 24, borderBottomRightRadius: 24, borderBottomWidth: 1.5, borderColor: 'rgba(242,199,110,0.55)' },
   pageInRoom: { flex: undefined, paddingBottom: 12 },
   gameInRoom: { flex: undefined, paddingTop: 0, alignItems: 'center' },

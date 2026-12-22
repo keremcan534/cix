@@ -40,12 +40,15 @@ const OUT_MS = 260;
 /** Steps faster than this don't each pop (a ×250 still rolls by, it just pops at this pace). */
 const POP_EVERY_MS = 70;
 
-/** `under`: the room's games are open, and nothing is drawn over them (room-games `layer`). */
-export function LuckyStrips({ strips, onDone, under }: { strips: LuckyStrip[]; onDone: (key: string) => void; under?: boolean }) {
+/**
+ * `under`: a game is open over the room, and nothing is drawn over it (room-games `layer`, tables/screen `panel`).
+ * `bottom`: the game takes the room's upper part, so they stand this far from the bottom, under it, instead of halfway.
+ */
+export function LuckyStrips({ strips, onDone, under, bottom }: { strips: LuckyStrip[]; onDone: (key: string) => void; under?: boolean; bottom?: number }) {
   // The three newest; older ones wait their turn (the caller drops them after their time).
   const shown = strips.slice(-3);
   return (
-    <View pointerEvents="none" style={[s.wrap, under && { zIndex: 0 }]}>
+    <View pointerEvents="none" style={[s.wrap, under && { zIndex: 0 }, bottom !== undefined && { top: 'auto', bottom }]}>
       {shown.map((x) => (
         <Strip key={x.key} strip={x} onDone={onDone} />
       ))}
