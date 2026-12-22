@@ -139,6 +139,8 @@ describe('Ajans rol hediyeleri', () => {
     assert.equal(await live(owner, 'fr-frost'), 0);
     const { rule } = await ok(call('POST', '/api/admin/role-gifts', { role: 'agency_owner', sku: 'fr-frost' }, admin.session), 'yeni kural');
     await until(async () => (await live(owner, 'fr-frost')) === 1, 'eski sahip de aldı');
+    // The sweep gives to one person at a time: the list counts everyone only once the queue is done.
+    await until(queueEmpty, 'öbür sahipler de aldı');
     const d = await ok(call('GET', '/api/admin/role-gifts', null, admin.session), 'liste');
     const frost = d.rules.find((x) => x.id === rule.id);
     assert.ok(frost.holders >= 1 && frost.given === frost.holders, `${frost.given}/${frost.holders}`);
