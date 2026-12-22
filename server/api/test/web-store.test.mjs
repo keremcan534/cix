@@ -69,8 +69,10 @@ describe('Web mağazası: giriş', () => {
     assert.equal(s4, 200, me.error);
     assert.deepEqual([me.account.name, me.account.publicNo], ['Ada Yılmaz', ada.no]);
     // The person is told in the app, and the session is in Cihazlarım as "Web mağazası".
-    const n = await q("SELECT title FROM team_notices WHERE target = $1 AND ref LIKE 'store-login-ok:%'", [ada.user.id]);
-    assert.equal(n.rowCount, 1);
+    // The notice is written just after the answer.
+    const told = async () => (await q("SELECT title FROM team_notices WHERE target = $1 AND ref LIKE 'store-login-ok:%'", [ada.user.id])).rowCount;
+    for (let i = 0; i < 50 && !(await told()); i++) await new Promise((r) => setTimeout(r, 100));
+    assert.equal(await told(), 1);
     const ses = await q("SELECT device, scope FROM sessions WHERE user_id = $1 AND scope = 'store'", [ada.user.id]);
     assert.deepEqual(ses.rows, [{ device: 'Web mağazası', scope: 'store' }]);
   });
