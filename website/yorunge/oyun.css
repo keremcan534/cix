@@ -239,8 +239,8 @@ ol, ul { list-style: none; }
 
 /* Automatic escape. Off: the whole box is one big key that turns it on. On: a lit key turns it off, beside it the multiplier. */
 .auto { flex: 0 0 160px; min-width: 0; border-radius: 10px; background: var(--well); box-shadow: var(--rim); padding: 3px; display: flex; align-items: center; gap: 4px; }
-.on { flex: 0 0 40px; height: 38px; display: flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; font-size: 12.5px; font-weight: 700; color: #fff; background: url(img/tus-yesil.webp) center / 100% 100%; }
-.on span, .auto.idle .on b, .auto.idle .step { display: none; }
+:where(.auto) > .on { flex: 0 0 40px; height: 38px; display: flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; font-size: 12.5px; font-weight: 700; color: #fff; background: url(img/tus-yesil.webp) center / 100% 100%; }
+.auto .on span, .auto.idle .on b, .auto.idle .step { display: none; }
 .auto.idle .on { flex: 1; background: none; color: #dfe7ff; }
 .auto.idle .on span { display: block; }
 .auto.idle .on::after { content: ''; flex: none; width: 32px; height: 18px; border-radius: 9px; background: radial-gradient(circle at 9px 50%, #eaf0ff 6.5px, transparent 7px) #30468f; box-shadow: inset 0 1px 2px rgb(0 0 0 / .5); }
@@ -293,7 +293,7 @@ ol, ul { list-style: none; }
 @media (max-width: 340px) {
   .desk { grid-template-columns: 42px 1fr; padding-inline: 6px; }
   .auto { flex-basis: 132px; }
-  .on { flex-basis: 32px; font-size: 11.5px; gap: 6px; }
+  :where(.auto) > .on { flex-basis: 32px; font-size: 11.5px; gap: 6px; }
   .auto.idle .on::after { width: 26px; height: 16px; background: radial-gradient(circle at 8px 50%, #eaf0ff 5.5px, transparent 6px) #30468f; }
   .auto .step button { width: 26px; }
   .auto .step output { font-size: 12.5px; }
