@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import { describe, test } from 'node:test';
 import vm from 'node:vm';
 
-import { BRIDGE_JS, GAME_CALLS, NO_GAMES, appEventJs, gameCallOf, isLobby, isSplashGone, mayNavigate, parseApiGames, parseApiLaunch, safeUrl, vibrateMs } from '@/lib/api-games-core';
+import { BRIDGE_JS, GAME_CALLS, NO_GAMES, appEventJs, gameCallOf, isLobby, isSplashGone, mayNavigate, parseApiGames, parseApiLaunch, safeUrl, stageOf, vibrateMs } from '@/lib/api-games-core';
 import { EMPTY_CONFIG, parseConfig } from '@/lib/remote-config';
 
 const SRC = resolve(import.meta.dirname, '../src');
@@ -35,6 +35,21 @@ describe('API oyunları: sunucunun cevabı', () => {
     assert.equal(r.coins, 2500);
     assert.deepEqual(parseApiGames(null), NO_GAMES);
     assert.deepEqual(parseApiGames({ games: 'x' }), NO_GAMES);
+  });
+
+  test('Gecenin oyunu: sunucunun seçtiği, listede yoksa ya da eski sunucuda yok; vitrinde başta, bir kez, en çok 3', () => {
+    const g = (id: string, category = 'slot') => ({ id, name: id, category });
+    const games = [g('a'), g('b'), g('c', 'masa'), g('d', 'kart'), g('e', 'arcade')];
+    assert.equal(parseApiGames({ games, night: 'b' }).night, 'b');
+    for (const night of [undefined, null, 'yok', 7, {}]) assert.equal(parseApiGames({ games, night }).night, null, String(night));
+    const [a, b, c, d, e] = parseApiGames({ games }).games;
+    const ids = (shelves: (typeof a)[][], night: string | null) => stageOf(shelves, night).map((x) => x.id);
+    const all = [[a, b], [c], [d], [e]];
+    assert.deepEqual(ids(all, 'b'), ['b', 'a', 'c']);
+    assert.deepEqual(ids(all, 'a'), ['a', 'c', 'd'], 'iki kez çıkmaz');
+    assert.deepEqual(ids(all, null), ['a', 'c', 'd'], 'eski sunucu: rafların ilkleri');
+    assert.deepEqual(ids([[c]], 'b'), ['c'], 'seçili rafta değilse o rafın ilki');
+    assert.deepEqual(ids([], 'b'), []);
   });
 
   test('açılış: yalnız https adres; dönüş bağlantısı oyunu kapatır', () => {
