@@ -1,18 +1,18 @@
-// Android: the provider's verification page in the app's own window (Yüz doğrulaması Android sorunu, 17 Dec 2026).
+// The provider's verification page in the app's own window (Android 17 Dec 2026, iPhone 22 Dec 2026).
 // A WebView, as the provider advises for apps: the page's camera request is granted once the app holds the camera
-// permission (react-native-webview asks Android for it), its media plays inline, and it is told it runs in a plain mobile
-// Chrome. Phones whose own browser couldn't start the camera (and showed an English message) never see a browser now.
+// permission (the screen asks for it first), its media plays inline, and it is told it runs in a plain mobile Chrome
+// (iPhone: Safari). Phones whose own browser couldn't start the camera (and showed an English message) never see a browser now.
 // The page's way back (similarclub://kimlik-dogrulama) closes the window; only https pages load. Every word around it
 // is Turkish (lib/verify-browser VERIFY_WEB_TEXT); the page itself is in Turkish by the server (language 'tr').
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 
 import { ModalSafeArea } from '@/components/modal-safe-area';
 import { Text } from '@/components/text';
 import { Button } from '@/components/ui';
-import { VERIFY_WEB_TEXT, VERIFY_WEB_UA, pageNav } from '@/lib/verify-browser';
+import { VERIFY_WEB_TEXT, pageNav, verifyUa } from '@/lib/verify-browser';
 
 type Props = {
   /** The provider's page; null: the window is closed. */
@@ -49,8 +49,10 @@ export function VerifyWeb({ url, title, onClose, onBrowser }: Props) {
             key={attempt}
             source={{ uri: url }}
             style={styles.web}
-            userAgent={VERIFY_WEB_UA}
-            originWhitelist={['https://*']}
+            userAgent={verifyUa(Platform.OS, Platform.Version)}
+            // Every address comes to pageNav below: one outside this list goes to the phone unasked, and the way back
+            // (similarclub://) never closed the window.
+            originWhitelist={['*']}
             javaScriptEnabled
             domStorageEnabled
             allowsInlineMediaPlayback
@@ -64,7 +66,7 @@ export function VerifyWeb({ url, title, onClose, onBrowser }: Props) {
             geolocationEnabled={false}
             onLoadEnd={() => setLoading(false)}
             onShouldStartLoadWithRequest={(r) => {
-              const nav = pageNav(r.url);
+              const nav = pageNav(r.url, r.isTopFrame !== false);
               if (nav === 'back') {
                 close();
                 return false;
@@ -72,6 +74,8 @@ export function VerifyWeb({ url, title, onClose, onBrowser }: Props) {
               return nav === 'load';
             }}
             onError={() => setFailed(true)}
+            // iPhone closed the page's process (memory): a blank window otherwise.
+            onContentProcessDidTerminate={() => setFailed(true)}
             onHttpError={(e) => e.nativeEvent.statusCode >= 500 && setFailed(true)}
           />
         )}

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 
 import { readFileSync } from 'node:fs';
 
-import { ANDROID_START_HINT, GOOD_BROWSERS, VERIFY_RETURN, VERIFY_WEB_TEXT, VERIFY_WEB_UA, clientText, pageNav, pickBrowser } from '@/lib/verify-browser';
+import { ANDROID_START_HINT, GOOD_BROWSERS, IOS_START_HINT, VERIFY_RETURN, VERIFY_WEB_TEXT, VERIFY_WEB_UA, clientText, pageNav, pickBrowser, verifyInApp, verifyUa } from '@/lib/verify-browser';
 
 test('tarayıcı: varsayılan iyiyse o, değilse yüklü ilk iyi tarayıcı, hiçbiri yoksa telefonun seçimi', () => {
   // A Xiaomi with Mi Browser as default and Chrome installed: Chrome.
@@ -61,7 +61,39 @@ test('Android: kamera izni oturumdan önce istenir, sayfa uygulamanın penceresi
   assert.match(begin, /setWeb\(/);
   assert.match(screen, /<VerifyWeb /);
   const web = readFileSync(new URL('../src/components/verify-web.tsx', import.meta.url), 'utf8');
-  for (const prop of ['mediaCapturePermissionGrantType="grant"', 'mediaPlaybackRequiresUserAction={false}', 'allowsInlineMediaPlayback', 'domStorageEnabled', 'userAgent={VERIFY_WEB_UA}']) assert.ok(web.includes(prop), prop);
+  for (const prop of ['mediaCapturePermissionGrantType="grant"', 'mediaPlaybackRequiresUserAction={false}', 'allowsInlineMediaPlayback', 'domStorageEnabled', 'userAgent={verifyUa(Platform.OS, Platform.Version)}']) assert.ok(web.includes(prop), prop);
   const server = readFileSync(new URL('../../server/api/verify.mjs', import.meta.url), 'utf8');
   assert.match(server, /language: 'tr'/);
+});
+
+test('iPhone: kamera izni sorulur ve sayfa uygulamanın penceresinde açılır (izin hiç sorulmuyordu, 22 Aralık 2026)', () => {
+  assert.equal(verifyInApp('ios'), true);
+  assert.equal(verifyInApp('android'), true);
+  assert.equal(verifyInApp('web'), false);
+  const screen = readFileSync(new URL('../src/app/kimlik-dogrulama.tsx', import.meta.url), 'utf8');
+  const begin = screen.slice(screen.indexOf('const begin'), screen.indexOf('const withdraw'));
+  assert.match(begin, /const inApp = verifyInApp\(Platform\.OS\);\s*if \(inApp && !\(await cameraAllowed\(\)\)\) return;/);
+  // The text iPhone shows with the question: without it the app would be closed by iOS when it asks.
+  const app = JSON.parse(readFileSync(new URL('../app.json', import.meta.url), 'utf8'));
+  const picker = app.expo.plugins.find((p: unknown) => Array.isArray(p) && p[0] === 'expo-image-picker')[1];
+  assert.match(picker.cameraPermission, /doğrulama/);
+  assert.match(IOS_START_HINT, /Ayarlar › .*Similar Club › Kamera/);
+});
+
+test('iPhone sayfaya kendini Safari olarak tanıtır, Android sade Chrome olarak', () => {
+  assert.equal(verifyUa('ios', '26.1'), 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1');
+  assert.match(verifyUa('ios', '18.5.1'), /iPhone OS 18_5 like .* Version\/18\.5 /);
+  for (const bad of [undefined, 34, '', 'x; y']) assert.match(verifyUa('ios', bad), /iPhone OS 18_5 like/);
+  assert.equal(verifyUa('android', 34), VERIFY_WEB_UA);
+});
+
+test('dönüş adresi pencereye ulaşır; iPhone sayfanın kendi çerçevelerini de sorar', () => {
+  // react-native-webview hands an address outside originWhitelist to the phone and never asks us: the way back
+  // (similarclub://) didn't close the window. Everything goes through pageNav instead.
+  const web = readFileSync(new URL('../src/components/verify-web.tsx', import.meta.url), 'utf8');
+  assert.match(web, /originWhitelist=\{\['\*'\]\}/);
+  assert.match(web, /pageNav\(r\.url, r\.isTopFrame !== false\)/);
+  for (const u of ['about:srcdoc', 'about:blank', 'blob:https://verify.didit.me/1', 'https://x.example/f']) assert.equal(pageNav(u, false), 'load', u);
+  for (const u of ['http://x.example', 'intent://a', 'file:///a', 'tel:1', 'similarclub://cuzdan']) assert.equal(pageNav(u, false), 'block', u);
+  assert.equal(pageNav('blob:https://verify.didit.me/1'), 'block');
 });

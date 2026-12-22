@@ -3785,6 +3785,7 @@
  "Kalıcı · odaya giremez": "Permanent · can't enter the room",
  "Kamera": "Camera",
  "Kamera açılmadıysa: telefonun Ayarlar › Uygulamalar › Similar Club › İzinler bölümünden kamera iznini aç, sonra tekrar dene.": "If the camera didn't open: turn on the camera permission in your phone's Settings › Apps › Similar Club › Permissions, then try again.",
+ "Kamera açılmadıysa: telefonun Ayarlar › Uygulamalar › Similar Club › Kamera iznini aç, sonra tekrar dene.": "If the camera didn't open: turn on the camera permission in your phone's Settings › Apps › Similar Club › Camera, then try again.",
  "Kamera izni gerekli": "Camera permission needed",
  "Kamera izni yok": "No camera permission",
  "Kamerası açık": "Camera is on",
