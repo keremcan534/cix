@@ -20,7 +20,7 @@
 //
 //   ROOM_STAFF_SWEEP_MS    how often the rooms are looked at (default 30 s; tests run it fast)
 //   ROOM_CLOSE_NOTICE_MS   how long the phones get to read the notice before the voice room ends (default 1500)
-import { heldRooms } from './agency-room-hold.mjs';
+import { HELD_IDS, heldRooms } from './agency-room-hold.mjs';
 import { db, env } from './core.mjs';
 import { live } from './live-settings.mjs';
 import { deleteVoiceRoom, presenceTracked, roomPacket, voiceParticipants, voiceRoomsNow } from './live.mjs';
@@ -117,7 +117,8 @@ export async function sweepStaff() {
   // Staff here, or not known: the count stops (it starts again from the next look that knows).
   const stop = [...staffed, ...seen.unknown];
   await setRooms('no_staff_since = NULL', 'no_staff_since IS NOT NULL AND id = ANY($1::uuid[])', [stop]);
-  await setRooms('paused_at = NULL', 'paused_at IS NOT NULL AND closed_at IS NULL AND id = ANY($1::uuid[])', [opens]);
+  // An agency closed while this look was going isn't in `held`: asked again here, or its room opened for one look.
+  await setRooms('paused_at = NULL', `paused_at IS NOT NULL AND closed_at IS NULL AND id = ANY($1::uuid[]) AND id NOT IN ${HELD_IDS}`, [opens]);
   await setRooms('no_staff_since = now()', 'no_staff_since IS NULL AND closed_at IS NULL AND paused_at IS NULL AND NOT (id = ANY($1::uuid[]))', [stop]);
   const due = await db.query(
     // Never a room this very look found staffed or couldn't read, even if its count changed meanwhile.
