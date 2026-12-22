@@ -9786,5 +9786,12 @@
  "kırmızı bekliyor": "qırmızı gözləyir",
  "kırmızı onlarda": "qırmızı onlardadır",
  "{0} kırmızıyı soktu, şimdi kendi pulunu sokmalı.": "{0} qırmızını saldı, indi öz fişkasını salmalıdır.",
- "Üst üste {0}!": "Dalbadal {0}!"
+ "Üst üste {0}!": "Dalbadal {0}!",
+ "Kütüphanene eklendi": "Kitabxanana əlavə edildi",
+ "Odada müzik penceresinden “Müzik ekle”ye dokununca Kütüphanem’de görürsün.": "Otaqda musiqi pəncərəsində “Musiqi əlavə et”ə toxunanda onu Kitabxanamda görəcəksən.",
+ "WhatsApp ya da Dosyalar’daki bir şarkıda Paylaş’a dokunup Similar Club’ı seçersen şarkı doğrudan buraya eklenir.": "WhatsApp və ya Fayllardakı mahnıda Paylaş’a toxunub Similar Club’ı seçsən, mahnı birbaşa bura əlavə olunur.",
+ "{0} şarkı kütüphanene eklendi": "{0} mahnı kitabxanana əlavə edildi",
+ "Şarkı eklenmedi": "Mahnı əlavə edilmədi",
+ "Şarkı kütüphanene ekleniyor": "Mahnı kitabxanana əlavə olunur",
+ "Şarkılar kütüphanene ekleniyor {0}/{1}": "Mahnılar kitabxanana əlavə olunur {0}/{1}"
 }

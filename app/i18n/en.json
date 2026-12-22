@@ -9786,5 +9786,12 @@
  "kırmızı bekliyor": "the red one waits to be covered",
  "kırmızı onlarda": "they have the red one",
  "{0} kırmızıyı soktu, şimdi kendi pulunu sokmalı.": "{0} pocketed the red one and must now pocket one of their own.",
- "Üst üste {0}!": "{0} in a row!"
+ "Üst üste {0}!": "{0} in a row!",
+ "Kütüphanene eklendi": "Added to your library",
+ "Odada müzik penceresinden “Müzik ekle”ye dokununca Kütüphanem’de görürsün.": "In a room, tap “Add music” in the music window to find it in My library.",
+ "WhatsApp ya da Dosyalar’daki bir şarkıda Paylaş’a dokunup Similar Club’ı seçersen şarkı doğrudan buraya eklenir.": "Tap Share on a song in WhatsApp or Files and choose Similar Club: it is added here directly.",
+ "{0} şarkı kütüphanene eklendi": "{0} songs added to your library",
+ "Şarkı eklenmedi": "The song wasn't added",
+ "Şarkı kütüphanene ekleniyor": "Adding the song to your library",
+ "Şarkılar kütüphanene ekleniyor {0}/{1}": "Adding songs to your library {0}/{1}"
 }
