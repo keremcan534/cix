@@ -202,3 +202,69 @@ describe('Bir mikrofonda tek kişi (canlı)', () => {
     assert.equal(seatOf(room, b), '4');
   });
 });
+
+describe('Düzen küçülünce kimse dışarıda kalmaz (22 Ara)', () => {
+  const update = (room, who, body) => call('POST', '/api/rooms/update', { id: room.slice(4), ...body }, who.session);
+  const metaOf = () => JSON.parse(lkCalls.filter((c) => c.method === 'UpdateRoomMetadata').at(-1).body.metadata);
+  const people = async (n) => {
+    const owner = await signUp('Sahip');
+    const admin = await signUp('Yönetici');
+    const rest = [];
+    for (let i = 0; i < n; i++) rest.push(await signUp(`Kişi ${i}`));
+    const room = `oda-${await openRoom(owner)}`;
+    await ok(call('POST', '/api/rooms/admin', { room: room.slice(4), user: admin.user.id }, owner.session));
+    return { owner, admin, rest, room };
+  };
+
+  test('12 mikrofon, sahip 7. koltukta; yönetici 6 yapar: sahip 1’e, diğerleri boşlara, sığmayan Balkon’a', async () => {
+    const { owner, admin, rest, room } = await people(7);
+    await ok(update(room, owner, { micCount: 12 }));
+    enter(room, owner, { seat: 6 });
+    // 1, 2, 3, 4 and 5 taken inside; 8 and 9 beyond; mic 6 is the only free one.
+    for (const [i, seat] of [0, 1, 2, 3, 4, 7, 8].entries()) enter(room, rest[i], { seat });
+    enter(room, admin);
+    const from = lkCalls.length;
+    await ok(update(room, admin, { micCount: 6 }));
+    assert.equal(seatOf(room, owner), '0');
+    assert.deepEqual(rest.map((p) => seatOf(room, p)), ['5', '1', '2', '3', '4', null, null]);
+    assert.equal(voice.get(room).size, 9, 'kimse odadan çıkmaz');
+    assert.equal(metaOf().micCount, 6);
+    // Everyone is on their new mic before the stage shrinks; whoever left mic 1 did so before the owner got it.
+    const order = lkCalls.slice(from).filter((c) => ['UpdateParticipant', 'UpdateRoomMetadata'].includes(c.method));
+    assert.deepEqual(order.slice(0, 2).map((c) => c.body.identity), [rest[0].user.id, owner.user.id]);
+    assert.equal(order.findIndex((c) => c.method === 'UpdateRoomMetadata'), 4);
+    await wait(400);
+    assert.equal(seatOf(room, owner), '0', 'koltuk düzelticisi bozmaz');
+  });
+
+  test('Sahne Düzeni: Sinema 4 seçilince 6 ve 7. koltuktakiler taşınır; içeride oturan oynamaz', async () => {
+    const { owner, rest, room } = await people(3);
+    enter(room, owner, { seat: 0 });
+    enter(room, rest[0], { seat: 2 });
+    enter(room, rest[1], { seat: 5 });
+    enter(room, rest[2], { seat: 6 });
+    await ok(update(room, owner, { layoutId: 'cinema-4' }));
+    assert.equal(metaOf().layoutId, 'cinema-4');
+    assert.deepEqual([owner, ...rest].map((p) => seatOf(room, p)), ['0', '2', '1', '3']);
+  });
+
+  test('klasik düzene dönüş: sayıyı uygulama söyler; kilitli 1. koltuk sahibe açılır; üye değiştiremez', async () => {
+    const { owner, rest, room } = await people(1);
+    await ok(update(room, owner, { layoutId: 'audio-20' }));
+    await ok(call('POST', '/api/rooms/seat', { room: room.slice(4), action: 'lock', seat: 0 }, owner.session));
+    enter(room, owner, { seat: 15 });
+    enter(room, rest[0], { seat: 12 });
+    assert.equal((await update(room, rest[0], { layoutId: null, mics: 1 }))[0], 403);
+    assert.equal(seatOf(room, owner), '15');
+    await ok(update(room, owner, { layoutId: null, mics: 10 }));
+    assert.deepEqual([seatOf(room, owner), seatOf(room, rest[0])], ['0', '1']);
+    assert.deepEqual(metaOf().lockedSeats, []);
+  });
+
+  test('sesi olmayan ya da boş oda: düzen yine değişir', async () => {
+    const { owner, room } = await people(0);
+    await ok(update(room, owner, { layoutId: 'audio-2' }));
+    await ok(update(room, owner, { layoutId: 'audio-6' }));
+    assert.equal(metaOf().layoutId, 'audio-6');
+  });
+});

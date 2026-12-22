@@ -37,6 +37,7 @@
 import crypto from 'node:crypto';
 
 import { HttpError, PLAN_PER_CALL, auth, clientIp, db, env, int, publicText, readJson, tx } from './core.mjs';
+import { notCrew } from './crew-rule.mjs';
 import { panelDetail } from './panel.mjs';
 import { DEFAULT_OPENERS, DEFAULT_QUICK, DEFAULT_TEMPLATES, TEMPLATE_COUNT, linesOf, manCap, manScore, streamerScore } from './auto-chat-rules.mjs';
 import { live } from './live-settings.mjs';
@@ -152,7 +153,7 @@ export async function noteAutoReply(me, to) {
   await db.query('UPDATE auto_sends SET replied_at = now() WHERE sender = $1 AND recipient = $2 AND replied_at IS NULL', [to, me]);
 }
 
-// --- Matching ----------------------------------------------------------------------------------------------------
+// --- Matching (never a test account on either side: crew-rule.mjs) -------------------------------------------------
 const onlineSql = (x, minutes) => `EXISTS (SELECT 1 FROM sessions o WHERE o.user_id = ${x} AND o.last_seen_at > now() - make_interval(mins => ${minutes}))`;
 const prefSql = (x, col) => `coalesce((SELECT p.${col} FROM privacy_settings p WHERE p.user_id = ${x}), true)`;
 
@@ -208,7 +209,7 @@ export function candidateRead(s) {
               WHERE u.gender = 'Erkek' AND u.deleted_at IS NULL AND u.id IN (${seenSql('1440')})
               ORDER BY online DESC, u.created_at DESC
              OFFSET 0) u
-      WHERE ${prefSql('u.id', 'auto_receive')}
+      WHERE ${prefSql('u.id', 'auto_receive')} AND ${notCrew('u.id')}
         AND NOT coalesce((SELECT true FROM auto_sends a WHERE a.recipient = u.id AND a.created_at > now() - make_interval(mins => $3) LIMIT 1), false)
         AND ($4 = 0 OR NOT EXISTS (SELECT 1 FROM messages m WHERE m.sender = u.id AND m.created_at > now() - make_interval(mins => $4)))
         AND NOT ${streamerSql('u.id')}
@@ -237,7 +238,7 @@ async function readyStreamers(s) {
             (SELECT count(*)::int FROM message_holds h WHERE h.earner = u.id AND h.status <> 'pending' AND h.delivered_at > now() - interval '7 days') AS total,
             (SELECT count(*)::int FROM message_holds h WHERE h.earner = u.id AND h.status = 'won' AND h.delivered_at > now() - interval '7 days') AS in_time
        FROM users u
-      WHERE ${womanSql('u')} AND u.deleted_at IS NULL AND ${prefSql('u.id', 'auto_send')}
+      WHERE ${womanSql('u')} AND u.deleted_at IS NULL AND ${prefSql('u.id', 'auto_send')} AND ${notCrew('u.id')}
         AND ${onlineSql('u.id', '$1')}
         AND coalesce((SELECT q.used FROM auto_quota q WHERE q.user_id = u.id AND q.day = ${TODAY} AND q.kind = 'auto'), 0) < $2
         AND NOT EXISTS (SELECT 1 FROM auto_sends a WHERE a.sender = u.id AND a.kind = 'streamer' AND a.created_at > now() - make_interval(mins => $3))
@@ -332,6 +333,7 @@ async function openerRound(batch) {
     `${PLAN_PER_CALL} SELECT u.id, u.name FROM users u
       WHERE u.gender = 'Erkek' AND u.deleted_at IS NULL
         AND EXISTS (SELECT 1 FROM privacy_settings p WHERE p.user_id = u.id AND p.auto_opener AND p.auto_opener_seen)
+        AND ${notCrew('u.id')}
         AND ${onlineSql('u.id', '$1')}
         AND coalesce((SELECT q.used FROM auto_quota q WHERE q.user_id = u.id AND q.day = ${TODAY} AND q.kind = 'opener'), 0) < $2
         AND NOT EXISTS (SELECT 1 FROM auto_sends a WHERE a.sender = u.id AND a.kind = 'opener' AND a.created_at > now() - make_interval(mins => $3))
@@ -343,7 +345,7 @@ async function openerRound(batch) {
   if (!men.rowCount) return 0;
   const women = await matchRead(
     `SELECT u.id, ${streamerSql('u.id')} AS streamer, ${onlineSql('u.id', '$1')} AS online FROM users u
-      WHERE ${womanSql('u')} AND u.deleted_at IS NULL AND ${prefSql('u.id', 'auto_receive')}
+      WHERE ${womanSql('u')} AND u.deleted_at IS NULL AND ${prefSql('u.id', 'auto_receive')} AND ${notCrew('u.id')}
         AND ${onlineSql('u.id', '1440')}
         AND NOT EXISTS (SELECT 1 FROM auto_sends a WHERE a.recipient = u.id AND a.kind = 'opener' AND a.created_at > now() - make_interval(mins => $2))
         AND (SELECT count(*) FROM auto_sends a WHERE a.recipient = u.id AND a.kind = 'opener' AND a.created_at >= ${DAY_START}) < $3
@@ -660,32 +662,34 @@ export const autoChatRoutes = {
     return { day: b.day, summaries, warnings };
   },
 
-  /** The panel's report (§22): the platform's figures, the streamers, agencies, quick replies, automatic sends, pairs to look at. */
+  /** The panel's report (§22): the platform's figures, the streamers, agencies, quick replies, automatic sends, pairs to look at.
+   * Without the test accounts, who only ever pay each other (crew-rule.mjs). */
   async 'GET /api/admin/auto-chat/report'(req, url) {
     const me = await auth(req);
     if (me.role !== 'admin') throw new HttpError(403, 'Yönetici hesabı gerekli');
     const p = periodOf(url);
-    const all = await db.query(`SELECT ${FIGURES} FROM message_holds h WHERE h.delivered_at >= ${p.from} AND h.delivered_at < ${p.to}`);
+    const real = notCrew('h.earner');
+    const all = await db.query(`SELECT ${FIGURES} FROM message_holds h WHERE h.delivered_at >= ${p.from} AND h.delivered_at < ${p.to} AND ${real}`);
     const per = await db.query(
       `SELECT h.earner, u.name, u.public_no, ${FIGURES}, (SELECT a.name FROM agency_streamers l JOIN agencies a ON a.id = l.agency_id WHERE l.streamer_id = h.earner AND l.ended_at IS NULL LIMIT 1) AS agency
          FROM message_holds h JOIN users u ON u.id = h.earner
-        WHERE h.delivered_at >= ${p.from} AND h.delivered_at < ${p.to} GROUP BY h.earner, u.name, u.public_no ORDER BY count(*) DESC LIMIT 200`,
+        WHERE h.delivered_at >= ${p.from} AND h.delivered_at < ${p.to} AND ${real} GROUP BY h.earner, u.name, u.public_no ORDER BY count(*) DESC LIMIT 200`,
     );
     const agencies = await db.query(
       `SELECT a.id, a.name, ${FIGURES} FROM message_holds h JOIN agency_streamers l ON l.streamer_id = h.earner AND l.ended_at IS NULL JOIN agencies a ON a.id = l.agency_id
-        WHERE h.delivered_at >= ${p.from} AND h.delivered_at < ${p.to} GROUP BY a.id, a.name ORDER BY count(*) DESC LIMIT 100`,
+        WHERE h.delivered_at >= ${p.from} AND h.delivered_at < ${p.to} AND ${real} GROUP BY a.id, a.name ORDER BY count(*) DESC LIMIT 100`,
     );
     const sends = await db.query(
-      `SELECT kind, count(*)::int AS sent, count(*) FILTER (WHERE replied_at IS NOT NULL)::int AS replied FROM auto_sends WHERE created_at >= ${p.from} AND created_at < ${p.to} GROUP BY 1`,
+      `SELECT kind, count(*)::int AS sent, count(*) FILTER (WHERE replied_at IS NOT NULL)::int AS replied FROM auto_sends s WHERE created_at >= ${p.from} AND created_at < ${p.to} AND ${notCrew('s.sender')} GROUP BY 1`,
     );
     const quick = await db.query(
-      `SELECT count(*)::int AS sent, count(DISTINCT sender)::int AS people FROM messages WHERE source = 'quick_reply' AND created_at >= ${p.from} AND created_at < ${p.to}`,
+      `SELECT count(*)::int AS sent, count(DISTINCT sender)::int AS people FROM messages m WHERE source = 'quick_reply' AND created_at >= ${p.from} AND created_at < ${p.to} AND ${notCrew('m.sender')}`,
     );
     // Pairs to look at: the same payer and streamer earning most from each other (a loop of paid messages and answers).
     const pairs = await db.query(
       `SELECT h.payer, a.name AS payer_name, h.earner, b.name AS earner_name, count(*)::int AS messages, sum(h.coins)::bigint AS diamonds
          FROM message_holds h JOIN users a ON a.id = h.payer JOIN users b ON b.id = h.earner
-        WHERE h.status = 'won' AND h.delivered_at >= ${p.from} AND h.delivered_at < ${p.to}
+        WHERE h.status = 'won' AND h.delivered_at >= ${p.from} AND h.delivered_at < ${p.to} AND ${real}
         GROUP BY 1, 2, 3, 4 ORDER BY sum(h.coins) DESC LIMIT 20`,
     );
     const kinds = Object.fromEntries(sends.rows.map((x) => [x.kind, { sent: x.sent, replied: x.replied }]));

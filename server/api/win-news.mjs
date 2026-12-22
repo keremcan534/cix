@@ -25,6 +25,7 @@
 //     from { id, name, avatar } (all null: a hidden name; a launch: none), gift { id, name, emoji, icon } | null,
 //     game { name, icon } | null, mult (a multiple, or null), coins, level (a launch's), room { id, title } | null }
 import { db, filesOut } from './core.mjs';
+import { crewOf, isCrew, notCrew } from './crew-rule.mjs';
 import { lineWin, winListeners } from './live-line.mjs';
 import { live } from './live-settings.mjs';
 import { testAccountsOf } from './test-admin.mjs';
@@ -37,7 +38,7 @@ const clip = (v, n) => (typeof v === 'string' && v ? v.slice(0, n) : null);
 /** The winner as the banner names them, their country, and whether their room may be named; null: not announced. */
 async function winnerOf(uid) {
   const id = String(uid).toLowerCase();
-  if ((await testAccountsOf(db, [id])).size) return null;
+  if ((await testAccountsOf(db, [id])).size || (await crewOf(db, [id])).size) return null;
   const r = (
     await db.query(
       `SELECT u.id, u.name, u.avatar_url, coalesce(p.global_hide_name, false) AS hide, coalesce(p.show_current_room, true) AS shows_room,
@@ -191,7 +192,7 @@ export async function recentGameWins(viewer) {
     `SELECT t.user_id, coalesce(t.cents, t.amount * 100) AS cents, t.created_at, u.name, coalesce(p.global_hide_name, false) AS hide, g.name AS game, g.icon
        FROM game_wallet_tx t JOIN users u ON u.id = t.user_id JOIN provider_games g ON g.id = t.game
        LEFT JOIN privacy_settings p ON p.user_id = u.id LEFT JOIN profile_extras x ON x.user_id = u.id
-      WHERE t.kind = 'credit' AND t.created_at > now() - interval '24 hours' AND coalesce(t.cents, t.amount * 100) >= $1 AND u.deleted_at IS NULL
+      WHERE t.kind = 'credit' AND t.created_at > now() - interval '24 hours' AND coalesce(t.cents, t.amount * 100) >= $1 AND u.deleted_at IS NULL AND ${notCrew('u.id')}
         AND coalesce(x.country, 'TR') = (SELECT coalesce(max(country), 'TR') FROM profile_extras WHERE user_id = $2)
         AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker = $2 AND b.blocked = t.user_id) OR (b.blocked = $2 AND b.blocker = t.user_id))
       ORDER BY t.created_at DESC LIMIT 40`,
@@ -209,7 +210,7 @@ export function announceRocket({ roomId, launch, level }) {
   if (!rocketNews(level, live())) return Promise.resolve();
   return safe('rocket', async () => {
     const room = await openRoom(roomId);
-    if (!room) return;
+    if (!room || (await isCrew(db, room.owner))) return;
     const owner = (await db.query("SELECT coalesce(x.country, 'TR') AS country FROM rooms r LEFT JOIN profile_extras x ON x.user_id = r.owner WHERE r.id = $1", [room.id])).rows[0];
     await deliver(
       { type: 'win', id: `r${launch}`, kind: 'rocket', from: null, gift: null, game: null, mult: null, coins: 0, level: Number(level), room: { id: room.id, title: clip(room.title, 80) } },

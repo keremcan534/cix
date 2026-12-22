@@ -83,7 +83,7 @@ export const WIPE_EXTRA = [
   'event_log', 'family_badges', 'family_cooldowns', 'family_monuments', 'family_owned', 'family_stats', 'family_weeks',
   'finance_outbox', 'finance_sync_failed', 'finance_sync_gaps', 'game_tables', 'host_bonus_runs', 'intro_stats',
   'level_reward_claims', 'match_queue', 'media_minutes', 'moderation_evidence', 'otp_codes', 'otp_failures',
-  'otp_review_lock', 'otp_sends', 'phone_claims', 'points_tally', 'relationship_anniversaries', 'relationship_awards',
+  'otp_review_lock', 'otp_sends', 'user_passwords', 'phone_claims', 'points_tally', 'relationship_anniversaries', 'relationship_awards',
   'relationship_days', 'relationship_memories', 'relationship_rank_closings', 'relationship_rank_marks',
   'relationship_rank_results', 'relationship_task_done', 'relationship_xp_events', 'report_lines', 'report_room_lines', 'report_photos', 'report_chats', 'ad_alerts', 'report_messages', 'room_cilve',
   'room_cilve_resets', 'room_cross_pk_gifts', 'room_cross_pks', 'room_dance', 'room_mic_queue', 'room_music_queue', 'room_open_grants',
@@ -100,6 +100,8 @@ export const WIPE_EXTRA = [
   'diamond_sale_paid',
   // Yörünge (313): the rounds and the fuel taken in them.
   'orbit_rounds', 'orbit_fuel',
+  // Ekip cihazı ve Ekip test hesabı (315): the phones and accounts they name are emptied too.
+  'crew_devices', 'crew_accounts',
 ];
 
 /** Every table emptied: the data copy's (users last, by DELETE) and the extra ones. */

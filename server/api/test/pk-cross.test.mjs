@@ -26,12 +26,15 @@ const ok = async (p, what) => {
 async function roomOf(name) {
   const owner = await signUp(`${name} Sahibi`);
   const admin = await signUp(`${name} Yönetici`);
-  const [, j] = await call('POST', '/api/rooms', { title: `${name} Odası` }, owner.session);
+  const j = await ok(call('POST', '/api/rooms', { title: `${name} Odası` }, owner.session), `oda (${name})`);
   await ok(call('POST', '/api/rooms/admin', { room: j.room.id, user: admin.user.id, admin: true }, owner.session), 'yönetici');
   return { owner, admin, id: j.room.id, title: j.room.title };
 }
-/** A name part of letters only (digits could read as contact details in a room name). */
-const tag = () => rnd(2).replace(/\d/g, (d) => 'ghijklmnop'[d]);
+/**
+ * A name part of letters only (digits could read as contact details in a room name): letters none of whose 10.000
+ * parts the name filter refuses (g to p had 13, such as "immo": the room wasn't opened, CI, 22 Dec 2026).
+ */
+const tag = () => rnd(2).replace(/\d/g, (d) => 'hjklnzuoey'[d]);
 async function setUp() {
   const a = await roomOf(`Kırmızı ${tag()}`);
   const b = await roomOf(`Mavi ${tag()}`);

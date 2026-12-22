@@ -10,7 +10,6 @@ import {
   ALL_FEATURES,
   SYNC_TOLERANCE_S,
   changeLayout,
-  checkCapacity,
   expectedPosition,
   getStage,
   getStages,
@@ -35,18 +34,52 @@ import {
   type StageInfo,
 } from '@/lib/room-modes';
 import { parseYouTubeUrl } from '@/lib/youtube';
+// Plain JavaScript module of the server; TypeScript reads it through allowJs.
+import { fitPlan, layoutMics } from '../../server/api/seat-settle-rules.mjs';
 
 const R = 'stage-test';
 const ID = 'dQw4w9WgXcQ';
 const info = (p: Partial<StageInfo> = {}): StageInfo => ({ level: 9, theme: 'pk', manageFunctions: 'admins', classicCapacity: 10, classicMax: 10, features: ALL_FEATURES, ...p });
 describe('Küçük düzene geçerken dışarıda kalanlar', () => {
-  test('oda sahibi de herkes gibi taşınır; 1. mikrofon yalnız onundur; yer yoksa plan yok', () => {
-    const n = null;
-    assert.deepEqual(planInside([n, 'a', n, n, n, n, n, 'host'], [], 6, 'host'), [{ uid: 'host', seat: 0 }]);
-    assert.deepEqual(planInside([n, 'a', n, n, n, n, 'b', 'host'], [2], 6, 'host'), [{ uid: 'b', seat: 3 }, { uid: 'host', seat: 0 }]);
-    assert.deepEqual(planInside([n, 'a', n, 'host'], [0], 3, 'host'), [{ uid: 'host', seat: 2 }], 'kilitliyse başka koltuk');
-    assert.equal(planInside([n, 'a', 'c', 'b'], [], 3, 'host'), null);
+  const n: string | null = null;
+  test('sahip 1. koltuğa, diğerleri sırayla boş mikrofonlara; yer kalmayan Balkon’a', () => {
+    assert.deepEqual(planInside([n, 'a', n, n, n, n, 'host'], [], 6, 'host'), [{ uid: 'host', seat: 0 }]);
+    assert.deepEqual(planInside([n, 'a', n, n, n, n, 'b', 'host'], [2], 6, 'host'), [{ uid: 'host', seat: 0 }, { uid: 'b', seat: 3 }]);
+    assert.deepEqual(planInside(['a', 'b', 'c', 'd', 'e', n, 'host', 'f', 'g'], [], 6, 'host'), [
+      { uid: 'a', seat: 5 },
+      { uid: 'host', seat: 0 },
+      { uid: 'f', seat: null },
+      { uid: 'g', seat: null },
+    ]);
+    assert.deepEqual(planInside([n, 'a', 'c', 'b'], [] as number[], 3, 'host'), [{ uid: 'b', seat: null }], '1. koltuk sahibe ayrılmış');
     assert.deepEqual(planInside(['host', 'a'], [], 6, 'host'), []);
+  });
+  test('sunucunun kuralıyla aynı: her dolulukta, her düzende', () => {
+    const ids: string[] = ['host', 'a', 'b', 'c', 'd', 'e'];
+    let x = 7;
+    const rand = (k: number) => (x = (x * 1103515245 + 12345) % 2147483648) % k;
+    for (let i = 0; i < 3000; i++) {
+      const seats = Array<string | null>(12).fill(null);
+      for (const id of ids) if (rand(4)) seats[rand(12)] = id;
+      for (const id of ids) while (seats.indexOf(id) !== seats.lastIndexOf(id)) seats[seats.lastIndexOf(id)] = null;
+      const locked = Array.from({ length: 12 }, (_, s) => s).filter((s) => !seats[s] && !rand(3));
+      const mics = 1 + rand(11);
+      const crown = !!rand(2);
+      const mine = planInside(seats, locked, mics, 'host', crown);
+      const people = seats.map((identity, seat) => ({ identity, seat })).filter((p) => p.identity);
+      const theirs = fitPlan(people, { mics, owner: 'host', locked: locked as never[], kept: !crown }) as { identity: string; to: number | null }[];
+      assert.deepEqual(mine, theirs.map((m) => ({ uid: m.identity, seat: m.to })));
+      // Afterwards nobody sits beyond it, nobody shares a mic, and an owner who had a mic still has one.
+      const after = new Map(people.map((p) => [p.identity, p.seat as number | null]));
+      for (const m of mine) after.set(m.uid, m.seat);
+      const on = [...after.values()].filter((s) => s !== null);
+      assert.ok(on.every((s) => s < mics) && new Set(on).size === on.length);
+      if (after.has('host')) assert.notEqual(after.get('host'), null);
+    }
+  });
+  test('sunucu her düzenin mikrofon sayısını bilir', () => {
+    for (const l of ROOM_LAYOUTS) assert.equal(layoutMics(l.id), l.microphoneCapacity, l.id);
+    for (const id of [null, undefined, 'x', 'audio-', 'audio-6x']) assert.equal(layoutMics(id), null);
   });
 });
 /** Owner "host", admin "admin", member "u1"; 10 classic mics, host and admin seated. */
@@ -186,15 +219,24 @@ describe('Mikrofon kuralları', () => {
     assert.equal(r.ok, false);
     assert.equal(getRoom(R)!.seats[3], 'u1');
   });
-  test('kapasite küçültülürken sınır dışında konuşmacı varsa işlem reddedilir, açıklama verilir, kimse taşınmaz', () => {
+  test('kapasite küçültülürken sınır dışındaki boş mikrofona taşınır, düzen değişir', () => {
     room();
     takeSeat(R, 'u1', 7);
-    const r = changeLayout(R, 'host', 'audio-6');
-    assert.equal(r.ok, false);
-    assert.match(!r.ok ? r.reason : '', /8\. mikrofonda/);
-    assert.equal(getRoom(R)!.seats.length, 10);
-    assert.equal(getRoom(R)!.seats[7], 'u1');
-    assert.equal(checkCapacity(R, 6).ok, false);
+    assert.equal(changeLayout(R, 'host', 'audio-6').ok, true);
+    assert.deepEqual(getRoom(R)!.seats, ['host', 'admin', 'u1', null, null, null]);
+  });
+  test('klasik mikrofon sayısı: 7. koltuktaki sahip 1. koltuğa, sığmayan Balkon’a; yönetici de yapabilir', () => {
+    room({}, ['u1', 'u2', 'u3', null, null, null, 'host', 'admin']);
+    assert.equal(setClassicCapacity(R, 'admin', 4).ok, true);
+    assert.deepEqual(getRoom(R)!.seats, ['host', 'u2', 'u3', 'u1']);
+    assert.ok(getRoom(R)!.members.includes('admin'), 'odada kalır');
+    assert.equal(setClassicCapacity(R, 'u2', 2).ok, false, 'üye yapamaz');
+  });
+  test('kilitli 1. koltuğa taşınan sahip kilidini kaldırır', () => {
+    room({}, [null, 'admin', null, null, null, null, 'host']);
+    setLocks(R, [0]);
+    assert.equal(changeLayout(R, 'admin', 'cinema-4').ok, true);
+    assert.deepEqual([getRoom(R)!.seats[0], getRoom(R)!.locked], ['host', []]);
   });
   test('sınır içinde herkes oturuyorsa küçültme başarılı; yerinden kimse oynamaz, sınır dışı kilitler düşer', () => {
     room();
@@ -210,15 +252,15 @@ describe('Mikrofon kuralları', () => {
     room();
     changeLayout(R, 'host', 'audio-30');
     takeSeat(R, 'u1', 25);
-    assert.equal(changeLayout(R, 'host', null).ok, false);
-    takeSeat(R, 'u1', 4);
     assert.equal(changeLayout(R, 'host', null).ok, true);
     assert.equal(getRoom(R)!.seats.length, 10);
+    assert.equal(getRoom(R)!.seats[2], 'u1');
   });
   test('klasik mikrofon sayısı da aynı kuralla ve oda sınırıyla değişir', () => {
     room({ classicMax: 10 });
     takeSeat(R, 'u1', 9);
-    assert.equal(setClassicCapacity(R, 'host', 8).ok, false);
+    assert.equal(setClassicCapacity(R, 'host', 8).ok, true);
+    assert.equal(getRoom(R)!.seats[2], 'u1');
     assert.equal(setClassicCapacity(R, 'host', 12).ok, false, 'oda sınırının üstü');
     assert.equal(setClassicCapacity(R, 'u1', 10).ok, false, 'üye');
   });

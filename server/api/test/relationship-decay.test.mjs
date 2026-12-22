@@ -40,9 +40,12 @@ const yesterday = async () => (await q(`SELECT (${YESTERDAY})::text AS d`))[0].d
 const settled = (id) => until(async () => (await q('SELECT count(*)::int AS n FROM relationship_xp_events WHERE bond_id = $1 AND granted IS NULL', [id]))[0].n === 0 && true, 'olaylar işlendi');
 /**
  * Puts a couple `daysAgo` days back (its accept day), with `xp` points at their level, yesterday's row as `day`
- * (null: none), and its night not worked out yet: the pass a moment later works it out.
+ * (null: none), and its night not worked out yet: the pass a moment later works it out. First the pass is done with the
+ * couple as it is now: one that had read it as new a moment ago would mark the night worked out over this row, with
+ * nothing lost (CI, 22 Dec 2026).
  */
 async function backdate(id, { daysAgo, xp = 0, day = null }) {
+  await decayed(id);
   if (day) {
     const cols = Object.keys(day);
     await h.sql.query(

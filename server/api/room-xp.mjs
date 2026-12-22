@@ -9,6 +9,7 @@
 // boards, gifts.mjs topBoard): it is kept RANKINGS_CACHE_MS (default 30 s) and shared by everyone, each viewer's
 // blocks and the rooms' own rows are read fresh on every call.
 import { HttpError, auth, db, env } from './core.mjs';
+import { notCrew } from './crew-rule.mjs';
 import { PERIODS } from './gifts.mjs';
 import { ROOM_SELECT, roomOut } from './rooms.mjs';
 
@@ -31,11 +32,11 @@ function topRooms(period) {
       `WITH xp AS (
          SELECT regexp_replace(g.room, '^oda-', '') AS rid, sum(g.total) AS score
            FROM gift_events g
-          WHERE g.room IS NOT NULL AND g.created_at >= ${SINCE}
+          WHERE g.room IS NOT NULL AND g.created_at >= ${SINCE} AND ${notCrew('g.sender')}
           GROUP BY 1 HAVING sum(g.total) > 0
        )
        SELECT r.id, xp.score FROM rooms r JOIN users u ON u.id = r.owner JOIN xp ON xp.rid = r.id::text
-        WHERE r.closed_at IS NULL AND u.deleted_at IS NULL
+        WHERE r.closed_at IS NULL AND u.deleted_at IS NULL AND ${notCrew('r.owner')}
         ORDER BY xp.score DESC, r.id LIMIT ${KEEP}`,
       [period],
     )
@@ -65,10 +66,10 @@ export async function roomXpBoard(viewer, period, n = 50) {
     `WITH xp AS (
        SELECT regexp_replace(g.room, '^oda-', '') AS rid, sum(g.total) AS score
          FROM gift_events g
-        WHERE g.room IS NOT NULL AND g.created_at >= ${SINCE}
+        WHERE g.room IS NOT NULL AND g.created_at >= ${SINCE} AND ${notCrew('g.sender')}
         GROUP BY 1 HAVING sum(g.total) > 0
      )
-     SELECT q.*, xp.score FROM (${ROOM_SELECT} WHERE r.closed_at IS NULL AND u.deleted_at IS NULL) q JOIN xp ON xp.rid = q.id::text
+     SELECT q.*, xp.score FROM (${ROOM_SELECT} WHERE r.closed_at IS NULL AND u.deleted_at IS NULL AND ${notCrew('r.owner')}) q JOIN xp ON xp.rid = q.id::text
       WHERE NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker = $2 AND b.blocked = q.owner) OR (b.blocker = q.owner AND b.blocked = $2))
       ORDER BY xp.score DESC, q.id LIMIT $3`,
     [period, viewer, n],

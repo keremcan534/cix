@@ -1,0 +1,24 @@
+// Yazı kutuları: React Native's text input with a touch guard (SafeTextInputPackage). plugins/with-safe-text-input.js
+// puts it in front of React Native's own.
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.similarclub'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.similartextinput"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+  lintOptions {
+    abortOnError false
+  }
+}
+
+dependencies {
+  implementation 'com.facebook.react:react-android'
+}

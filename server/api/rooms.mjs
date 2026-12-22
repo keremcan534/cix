@@ -8,7 +8,7 @@
 //   POST /api/rooms/close  { id }                                           → { closed }
 //   GET  /api/rooms/managed                                                 → { rooms, adminOpen } (rooms I'm an admin of)
 //   POST /api/rooms/open   { room }                                         → { opened, room } (owner or admin opens a resting room)
-//   POST /api/rooms/update { id, title?, announcement?, password?, micCount?, layoutId?, micQueue?, coverId?, theme?, giftEffects? } → { room }
+//   POST /api/rooms/update { id, title?, announcement?, password?, micCount?, layoutId?, mics?, micQueue?, coverId?, theme?, giftEffects? } → { room }
 //                          (title, bulletin: owner or Süper Yönetici; password (null = no lock): owner; mic count,
 //                          layout and the mic queue on/off: owner or any room admin; the room's phones see it at once)
 //   POST /api/rooms/admin  { room, user, admin, super? }                    → { admin, super } (owner only; the level's admins)
@@ -34,11 +34,13 @@
 // mic count and mic queue are kept here and written into the LiveKit room's metadata (pushRoomMeta), which
 // LiveKit hands every phone in the room the moment it changes, and again on joining.
 import { HttpError, LIVE_SANCTION, PLAN_PER_CALL, SANCTION_SELECT, UUID, auth, blockedBetween, db, env, filesOut, int, limit, publicNoOf, publicText, readJson, sanctionView, sha, text, tx, userId } from './core.mjs';
+import { crewSeen } from './crew-rule.mjs';
 // live.mjs imports this file too; its functions are only used inside handlers, after both have loaded.
 import { announceRoom, deleteVoiceRoom, presenceNewer, presenceTracked, removeFromVoice, roomPacket, roomService, voiceCounts, voiceParticipants, writeSeat } from './live.mjs';
 import { applySanction, applyVoice, audit, liftSanction, videoLayout } from './sanctions.mjs';
 import { notify } from './push.mjs';
 import { SUPER_CAP, adminCap, applyRules, joinModeOf, memberCap, micFor, rulesOf, staffCapText } from './room-rules.mjs';
+import { fitPlan, layoutMics } from './seat-settle-rules.mjs';
 import { ROOM_COVERS, ROOM_THEMES, ROOM_XP_THRESHOLDS, SEAT_DEFAULT } from './catalog.mjs';
 import { pointsAt, roomLevelOf, wealthLevel } from './levels.mjs';
 import { live } from './live-settings.mjs';
@@ -443,6 +445,36 @@ async function ownerBump(room, name, there, to) {
   await roomPacket(name, { type: 'ownerSeat', user: there.identity, seat: done ? to : null });
 }
 /**
+ * Time for the phones to hear a seat change before what depends on it: mic 1 emptied before the owner is sat there (an
+ * app up to 1.2.7 refuses a mic it still draws someone on), everyone moved before the stage shrinks under them.
+ */
+const SEAT_HEARD_MS = 400;
+const seatHeard = () => new Promise((r) => setTimeout(r, SEAT_HEARD_MS));
+/**
+ * The room goes to `mics` mics: whoever sits beyond them is moved inside, or to the Balkon (seat-settle-rules.mjs
+ * fitPlan), in the room's seat turn. Best effort: a voice server that can't be reached doesn't stop the layout.
+ */
+async function fitSeats(room, mics) {
+  if (!env.LIVEKIT_API_URL) return;
+  const name = liveKitName(room.id);
+  await inTurn(room.id, async () => {
+    const people = await voiceParticipants(name);
+    if (!people.some((p) => p.seat !== null && p.seat >= mics)) return;
+    const row = await roomRow(room.id);
+    const locked = (row.locked_seats ?? []).map(Number);
+    const plan = fitPlan(people, { mics, owner: row.owner, locked, kept: !!rulesOf(row.rules).ownerSeatOnly });
+    for (const [i, m] of plan.entries()) {
+      const crown = m.to === 0 && m.identity === row.owner;
+      if (crown && locked.includes(0)) await unlockCrown(room.id, row.owner);
+      if (crown && i > 0) await seatHeard();
+      // One who left meanwhile, or a write that failed, doesn't keep the others outside.
+      const done = await seatWrite(name, m.identity, m.to, people.find((p) => p.identity === m.identity)).catch(() => false);
+      if (done && m.from === 0) await roomPacket(name, { type: 'ownerSeat', user: m.identity, seat: m.to });
+    }
+    await seatHeard();
+  }).catch((e) => console.error('fit seats', name, String(e).slice(0, 200)));
+}
+/**
  * Room staff put `target` on mic `seat` (a move, or up from the mic queue), in the room's seat turn: two staff giving
  * the same free mic at once, or someone taking it meanwhile, would otherwise both sit there, and every phone draws
  * only one of them (the other speaks from no mic). A locked mic or one someone else is on is refused (`full`: what
@@ -753,7 +785,10 @@ export const roomRoutes = {
    * Open rooms, fullest first, without the ones whose owner and you have blocked each other. Once LiveKit's
    * webhooks arrive (live.mjs presenceTracked), also without other people's rooms nobody is in: such a room stays
    * open with its blacklist and admins, and is listed again as soon as someone joins. A room resting for lack of
-   * staff (room-autoclose.mjs) is left out the same way. Rooms you own or run are always listed.
+   * staff (room-autoclose.mjs) is left out the same way. Your own room is always listed. The rooms you run are listed
+   * as for everyone else (owners, 22 Dec 2026): resting or empty they looked open in the list, with 0 people; their
+   * place is Odalarım (GET /api/rooms/managed, and /joined on older apps). A test account's room (crew-rule.mjs) only
+   * the test accounts see here; its link and its ID open it for anyone.
    *
    * The order is the Dinamik oda sıralaması's (room-rank.mjs, 29 Nov 2026): the rooms staff pinned first, at their place
    * (listed even with nobody in them), then the last count's score, then the people. Each row says so: `rankScore`
@@ -761,24 +796,24 @@ export const roomRoutes = {
    * the list by people again on its own.
    *
    * At most 100 rooms, cut in that same order (the score as room_rank has it, written by the same count), with mine and
-   * the ones I run kept after the pins: cut by people first, a pinned room, a small room with the top score and my own
-   * room fell out once more than 100 rooms had people in them.
+   * the listed ones I run kept after the pins: cut by people first, a pinned room, a small room with the top score and
+   * my own room fell out once more than 100 rooms had people in them.
    */
   async 'GET /api/rooms'(req) {
     const me = await auth(req);
     const pins = await activePins();
     // The pinned owners in rankOrder's order (the place, then the older pin): array_position ranks them in the cut.
     const pinOrder = [...pins].sort(([, a], [, b]) => a.position - b.position || new Date(a.createdAt) - new Date(b.createdAt)).map(([owner]) => owner);
-    // Only rooms that can be listed are looked at: the awake ones (index rooms_awake), mine and the ones I run. A
-    // resting room is paused, not closed, so the open ones are every room ever opened (perf audit, Dec 2026).
+    // Only rooms that can be listed are looked at: the awake ones (index rooms_awake) and mine. A resting
+    // room is paused, not closed, so the open ones are every room ever opened (perf audit, Dec 2026).
     // The score is a subquery, not a join: a join here doubled the planning, paid on every call (custom plans).
     const r = await db.query(
       `${SELECT} WHERE r.id IN (SELECT id FROM rooms WHERE closed_at IS NULL AND paused_at IS NULL
-                                UNION ALL SELECT id FROM rooms WHERE owner = $1 AND closed_at IS NULL
-                                UNION ALL SELECT room_id FROM room_admins WHERE user_id = $1)
+                                UNION ALL SELECT id FROM rooms WHERE owner = $1 AND closed_at IS NULL)
          AND r.closed_at IS NULL AND u.deleted_at IS NULL
          AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker = r.owner AND b.blocked = $1) OR (b.blocker = $1 AND b.blocked = r.owner))
-         AND (r.owner = $1 OR EXISTS (SELECT 1 FROM room_admins a WHERE a.room_id = r.id AND a.user_id = $1)
+         AND ${crewSeen('r.owner', '$1')}
+         AND (r.owner = $1
               OR (r.paused_at IS NULL AND (NOT $2::boolean OR r.owner = ANY($3::uuid[]) OR EXISTS (SELECT 1 FROM room_presence p WHERE p.room = 'oda-' || r.id::text))))
        ORDER BY array_position($3::uuid[], r.owner),
                 (r.owner = $1 OR EXISTS (SELECT 1 FROM room_admins a WHERE a.room_id = r.id AND a.user_id = $1)) DESC,
@@ -909,6 +944,11 @@ export const roomRoutes = {
     const announcement = b.announcement === undefined ? room.announcement : await publicText(b.announcement, 0, 200, 'Duyuru', me, 'room.announcement', 'announcement');
     const password = b.password === undefined ? undefined : b.password === null || b.password === '' ? null : text(b.password, 4, 32, 'Şifre');
     if (password) await mayLock(me);
+    // Fewer mics: who sits beyond them is moved first, so every phone has them on their new mic when the stage shrinks.
+    // `mics`: how many the caller's app gives the classic grid at the room's level (a null mic_count doesn't say).
+    const staged = micCount !== room.mic_count || layoutId !== room.layout_id;
+    const mics = layoutId === null ? Math.min(micCount ?? 99, int(b.mics, 1, 99) ?? 99) : (layoutMics(layoutId) ?? 99);
+    if (staged && mics < 99) await fitSeats(room, mics);
     await db.query(
       'UPDATE rooms SET title = $2, announcement = $3, mic_count = $4, layout_id = $5, mic_queue = $6, cover_id = $7, theme = $8, gift_effects = $9, room_type = $10, rules = $11 WHERE id = $1',
       [room.id, title, announcement, micCount, layoutId, micQueue, coverId, theme, giftEffects, roomType, JSON.stringify(rules)],
@@ -934,6 +974,8 @@ export const roomRoutes = {
     if (changed.length || rulesChanged.length)
       await audit(db, { actor: me.id, role: roleOfRank(rank), action: 'room_settings', detail: { room: room.id, changed, rules: rulesChanged, ...(password !== undefined ? { locked: !!password } : {}) } });
     if (stage || queueChanged) await pushRoomMeta(room.id);
+    // Someone who sat on an outer mic while the stage was changing.
+    if (staged && mics < 99) await fitSeats(room, mics);
     // The phones in the room read it again: new mics or layout, a new cover, theme, type, gift effects or rules.
     if (stage || look || b.rules !== undefined) announceRoom(liveKitName(room.id));
     // The Patron koltuğu turned on or off or changed its mode: it starts empty (boss-seat.mjs).

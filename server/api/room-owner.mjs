@@ -17,6 +17,7 @@ import { HttpError, UUID, auth, db } from './core.mjs';
 import { voiceCounts } from './live.mjs';
 import { ROOM_MAX_LEVEL, roomLevel } from './rooms.mjs';
 import { roomPoints } from './levels.mjs';
+import { sameSide } from './crew-rule.mjs';
 
 const HOURS = 10;
 
@@ -70,7 +71,7 @@ export const roomOwnerRoutes = {
     const gifts = (
       await db.query(
         `SELECT coalesce(sum(total), 0)::bigint AS coins, count(*)::int AS n, count(DISTINCT sender)::int AS senders
-           FROM gift_events WHERE room = ANY($1::text[]) AND created_at >= $2 AND sender <> $3`,
+           FROM gift_events g WHERE room = ANY($1::text[]) AND created_at >= $2 AND sender <> $3 AND ${sameSide('g.sender', '$3::uuid')}`,
         [[roomId, name], since, me.id],
       )
     ).rows[0];

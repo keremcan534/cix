@@ -413,7 +413,9 @@ const ROWS = `SELECT l.id, l.user_id, l.currency, l.amount, l.reason, l.ref, l.c
                      THEN (SELECT hb.agency_id::text FROM host_bonuses hb WHERE hb.id = ${idOf("l.detail->>'hostBonus'")})
                    WHEN l.currency = 'diamond' AND l.channel = 'asistan'
                      THEN coalesce(l.detail->>'agency', (SELECT kc.agency_id::text FROM agency_commissions kc WHERE kc.id = ${idOf("l.detail->>'commission'")})) END AS bonus_agency,
-              gs.id AS stake_id
+              gs.id AS stake_id,
+              -- A test account's row (crew-rule.mjs): read like any other, so its id is no gap, and never sent.
+              EXISTS (SELECT 1 FROM crew_accounts ca WHERE ca.user_id IN (l.user_id, l.counterparty)) AS crew
          FROM ledger l
          LEFT JOIN purchases p ON p.id = ${idOf("l.detail->>'purchase'")}
          LEFT JOIN gift_events g ON g.id = ${idOf("l.detail->>'gift'")}
@@ -466,7 +468,7 @@ export async function syncOnce() {
   let sent = 0;
   const seen = new Set();
   const batch = [];
-  for (const r of [...late, ...rows])
+  for (const r of [...late, ...rows].filter((x) => !x.crew))
     for (const e of eventsOf(r)) if (!seen.has(e.idempotency_key)) (seen.add(e.idempotency_key), batch.push({ e, ledgerId: r.id }));
   for (const p of refundsDue) {
     if (p.sandbox || !STORE[p.platform]) continue;

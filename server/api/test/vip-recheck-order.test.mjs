@@ -51,8 +51,12 @@ describe('Abonelik yenileme turu', () => {
     while (!(await renewed()) && Date.now() < end) await new Promise((r) => setTimeout(r, 50));
     assert.ok(await renewed(), 'ikisi de yenilendi');
 
+    // The held ones come later in the same round: the first is waited for.
     const log = stores.subLog;
-    const firstHold = log.findIndex((t) => t.startsWith(`hold${tag}`));
+    const heldAt = () => log.findIndex((t) => t.startsWith(`hold${tag}`));
+    const end1 = Date.now() + 30_000;
+    while (heldAt() < 0 && Date.now() < end1) await new Promise((r) => setTimeout(r, 20));
+    const firstHold = heldAt();
     assert.ok(firstHold >= 0, 'askıdakiler de okundu');
     assert.ok(log.indexOf(soonRef) < firstHold, `bitmek üzere olan askıdakilerden önce (${log.indexOf(soonRef)} / ${firstHold})`);
     assert.ok(log.indexOf(justRef) < firstHold, `az önce biten askıdakilerden önce (${log.indexOf(justRef)} / ${firstHold})`);

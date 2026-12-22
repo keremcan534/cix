@@ -205,7 +205,7 @@ import {
 } from '@/lib/room-presence';
 import { kindOf, mergeFeed, type FeedMsg } from '@/lib/chat-feed';
 import { blockedFeature, featureOff, remoteConfig, useRemoteConfig } from '@/lib/remote-control';
-import { ALL_FEATURES, applyServerStage, applyServerVideo, changeLayout, layoutById, modeById, planInside, seedStage, setClassicCapacity, setStageInfo, slotStates, stagePermission, useStages, type PlaybackState, type StageInfo } from '@/lib/room-modes';
+import { ALL_FEATURES, applyServerStage, applyServerVideo, changeLayout, classicRefusal, layoutById, layoutRefusal, modeById, seedStage, setClassicCapacity, setStageInfo, slotStates, stagePermission, useStages, type PlaybackState, type StageInfo } from '@/lib/room-modes';
 import { shareVideo, videoPlayback } from '@/lib/live/room-video';
 import { MIC_BLOCK_LABEL, endRoom, getSession, micBlock, micSending, reportRoomState, setLeaving, setMicWant, setPlaybackVolume, setRoomCamera, setRoomSound, useRoomSession, type MicBlock } from '@/lib/room-session';
 import { clearRoomPeople, setRoomPeople } from '@/lib/room-people-now';
@@ -1650,65 +1650,45 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   // the room read has them, my demo room's from its own state.
   const look = useRoomLook({ roomId: id, real, isOwn, rank: myRank, level, theme, cover, serverBackground: base?.background, serverFreeId: base?.bgId, serverCoverUrl: base?.coverUrl, onChanged: () => setRoomEdits((n) => n + 1), log: (what) => logMod(what, 'Oda') });
   // Mode / layout ("Yayına Katılma Modu"): only the stage server decides; its refusal goes back to the sheet as is.
-  const pickLayout = (layoutId: string | null, retry = false): Result => {
+  const pickLayout = (layoutId: string | null): Result => {
     const changed = (stage?.layoutId ?? null) !== layoutId;
-    const r = changeLayout(id, 'me', layoutId);
+    const target = layoutById(layoutId);
+    const told = () => {
+      const name = target ? `${modeById(target.modeId).name} · ${target.name}` : `Klasik düzen · ${classicCapacity} mikrofon`;
+      logMod('Oda düzenini değiştirdi', name);
+      addMsg({ system: true, text: `🎛️ Oda düzeni değişti: ${name}` });
+      successHaptic();
+    };
+    const mics = target ? target.microphoneCapacity : classicCapacity;
+    // People beyond a smaller layout of a server room: the server moves them and then shrinks the stage on every phone,
+    // this one too (it isn't drawn here first: a mic gone from under me would write me off the one I'm given).
+    if (real && changed && sitBeyond(mics)) {
+      const no = layoutRefusal(id, 'me', layoutId);
+      if (no) return errorHaptic(), { ok: false, reason: no };
+      if (offlineBlocked()) return { ok: true };
+      updateServerRoom(id, { layoutId, mics }).then(told, (e) => showAlert(refusalTitle(e, 'Düzen kaydedilemedi'), errorText(e)));
+      return { ok: true };
+    }
+    const r = changeLayout(id, 'me', layoutId, undefined, !crownKept);
     if (!r.ok) {
-      // A smaller layout with people beyond it: when there are free mics inside it, move them there first.
-      const target = layoutId === null ? null : layoutById(layoutId);
-      const moved = retry || (layoutId !== null && !target) ? null : shiftInside(target ? target.microphoneCapacity : classicCapacity, () => pickLayout(layoutId, true));
-      if (moved) return moved;
       errorHaptic();
       return r;
     }
     if (changed) {
       // A server room: the server keeps the layout and tells the other phones; a refusal puts its layout back.
       if (real)
-        updateServerRoom(id, { layoutId })
+        updateServerRoom(id, { layoutId, mics })
           .catch((e) => {
             showAlert(refusalTitle(e, 'Düzen kaydedilemedi'), errorText(e));
             return syncServerStage(id);
           })
           .catch(() => {});
-      const l = layoutById(layoutId);
-      const name = l ? `${modeById(l.modeId).name} · ${l.name}` : `Klasik düzen · ${classicCapacity} mikrofon`;
-      logMod('Oda düzenini değiştirdi', name);
-      addMsg({ system: true, text: `🎛️ Oda düzeni değişti: ${name}` });
-      successHaptic();
+      told();
     }
     return r;
   };
-  /**
-   * The people sitting beyond a smaller layout's mics move to its free, unlocked mics, the owner too (mic 1 theirs
-   * first, anyone else's last: lib/room-modes planInside), then `retry` asks for it again. Null when nobody sits beyond it, there aren't enough free mics, or I may not
-   * change the layout.
-   */
-  const shiftInside = (cap: number, retry: () => Result): Result | null => {
-    if (stagePermission(id, 'me')) return null;
-    const plan = planInside(allSeats, lockedSeats, cap, hostId, !crownKept);
-    if (!plan?.length) return null;
-    if (offlineBlocked()) return null;
-    if (!real) {
-      for (const p of plan) {
-        const m = takeSeat(id, p.uid, p.seat);
-        if (!m.ok) return m;
-      }
-      return retry();
-    }
-    if (plan.some((p) => !toServer(p.uid))) return null;
-    (async () => {
-      for (const p of plan) {
-        await roomSeat(id, { action: 'move', user: toServer(p.uid)!, seat: p.seat, mics: cap });
-        takeSeat(id, p.uid, p.seat);
-      }
-      const again = retry();
-      if (!again.ok) showAlert('Düzen değiştirilemedi', again.reason);
-    })().catch((e) => {
-      showAlert(refusalTitle(e, 'Taşınamadı'), errorText(e));
-      syncServerStage(id).catch(() => {});
-    });
-    return { ok: true };
-  };
+  /** Whether someone sits on a mic a stage of `mics` mics doesn't have (they are moved: lib/room-modes planInside). */
+  const sitBeyond = (mics: number) => allSeats.slice(mics).some(Boolean);
   const layoutSheet = (open: boolean, onClose: () => void) => (
     <LayoutPickerSheet
       visible={open}
@@ -1720,9 +1700,16 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       onPick={pickLayout}
     />
   );
-  const setClassicMics = (n: number, retry = false): Result => {
-    const r = setClassicCapacity(id, 'me', n);
-    if (!r.ok) return (retry ? null : n <= stageInfo.classicMax ? shiftInside(n, () => setClassicMics(n, true)) : null) ?? r;
+  const setClassicMics = (n: number): Result => {
+    // As with a smaller layout (pickLayout): the server moves whoever sits beyond, then every phone shrinks.
+    if (real && !layout && sitBeyond(n)) {
+      const no = classicRefusal(id, 'me', n);
+      if (no) return { ok: false, reason: no };
+      if (!offlineBlocked()) updateServerRoom(id, { micCount: n }).catch((e) => showAlert(refusalTitle(e, 'Mikrofon sayısı kaydedilemedi'), errorText(e)));
+      return { ok: true };
+    }
+    const r = setClassicCapacity(id, 'me', n, !crownKept);
+    if (!r.ok) return r;
     // A server room: the server keeps the count and tells the other phones; a refusal puts its count back.
     if (real)
       updateServerRoom(id, { micCount: n })
@@ -5191,8 +5178,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       {/* Not over the room's games (owners, 14 Dec 2026: the rocket and Çiftler Sıralaması hide while they are open). */}
       {shortcutsShown && !gamesOpen && <RoomShortcuts rocket={rocketNow} onRocket={() => setPanel('rocket')} style={[styles.wheelBtn, { bottom: overBar }]} />}
       <StageFx stage={fxStage} muted={fxMuted} still={settings.reduceMotion} lite={settings.lowData} onDone={closeCue} />
-      <ComboWheel combo={combo} onPress={pressCombo} onExpire={endCombo} />
-      {visible && luckyStrips.length > 0 && <LuckyStrips strips={luckyStrips} onDone={(k) => setLuckyStrips((l) => l.filter((x) => x.key !== k))} />}
+      <ComboWheel combo={combo} onPress={pressCombo} onExpire={endCombo} under={gamesOpen} />
+      {visible && luckyStrips.length > 0 && <LuckyStrips strips={luckyStrips} under={gamesOpen} onDone={(k) => setLuckyStrips((l) => l.filter((x) => x.key !== k))} />}
       {/* Platform-wide win announcements (every room shows every win): a short pill at the very top, under the room's
           own bar (owners, 21 Nov 2026), clear of the seats and the entry banners. */}
       {visible && !promptUp && <NewsBanner top={insets.top + 50} still={settings.reduceMotion} />}

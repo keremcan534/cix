@@ -51,6 +51,7 @@
 // never reach Finance Control. A request marked paid does: finance-sync.mjs withdrawalPayout queues it as a payout
 // (TL at the rate written on it) in the same transaction, and the panel books it once.
 import { HttpError, auth, claimRef, clientIp, db, int, liveBan, move, once, readJson, selfUser, text, tx } from './core.mjs';
+import { notCrew } from './crew-rule.mjs';
 import { WITHDRAW, diamondValueTl, diamondValueUsd, payoutTl } from './catalog.mjs';
 import { queueEvent, withdrawalPayout } from './finance-sync.mjs';
 import { istanbulDay, testIdsOf } from './live-registry.mjs';
@@ -502,7 +503,7 @@ export const withdrawRoutes = {
     const [bal] = (
       await db.query(
         `SELECT count(*)::int AS people, coalesce(sum(u.diamonds), 0)::bigint AS diamonds FROM users u
-          WHERE u.diamonds > 0 AND u.deleted_at IS NULL AND u.role IS DISTINCT FROM 'coins_bank' AND ${streamerSql('u.id')}`,
+          WHERE u.diamonds > 0 AND u.deleted_at IS NULL AND u.role IS DISTINCT FROM 'coins_bank' AND ${notCrew('u.id')} AND ${streamerSql('u.id')}`,
       )
     ).rows;
     const balDiamonds = Number(bal.diamonds);

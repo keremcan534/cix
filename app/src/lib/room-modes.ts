@@ -9,7 +9,7 @@ import { useSyncExternalStore } from 'react';
 
 import { userById } from '@/data/mock';
 import { ROOM_LAYOUTS, ROOM_MODES, type ModeId, type RoomFeature, type RoomLayout } from '@/data/room-layouts';
-import { getRoom, isOnline, resize, roleOf, setLocks, type Result, type RoomLive } from '@/lib/room-presence';
+import { getRoom, isOnline, leaveSeat, resize, roleOf, setLocks, takeSeat, type Result, type RoomLive } from '@/lib/room-presence';
 import { YT_ERRORS, parseYouTubeUrl } from '@/lib/youtube';
 import { freeMic } from '@/lib/crown-seat';
 
@@ -147,75 +147,69 @@ export function stagePermission(roomId: string, actorId: string): string | null 
 export const canManageStage = (roomId: string, actorId: string) => stagePermission(roomId, actorId) === null;
 
 // --- Capacity rule ---------------------------------------------------------------------------------------
-/** Speakers sitting on a mic that a smaller capacity would remove. */
-export const seatsOutside = (r: RoomLive, capacity: number) =>
-  r.seats.map((uid, index) => ({ uid, index })).filter((s): s is { uid: string; index: number } => !!s.uid && s.index >= capacity);
 /**
- * Where the people beyond a smaller capacity go: its free, unlocked mics in order, the owner like anyone else. The
- * crowned mic 1 goes to the owner first, to anyone else last and only when `crown` (lib/crown-seat: the owner doesn't
- * keep it). Null when there aren't enough. Empty: nobody sits beyond it.
+ * Where the people beyond a smaller capacity go (`seat` null: the Balkon), in the order to move them; the same rule as
+ * the server's (server/api/seat-settle-rules.mjs fitPlan, owners, 22 Dec 2026). The layout always changes: the owner
+ * beyond it goes to mic 1, which every layout has, and whoever sits there makes way; everyone else goes to a free,
+ * unlocked mic in order (mic 1 last and only when `crown`: lib/crown-seat, the owner doesn't keep it), or to the Balkon.
+ * Empty: nobody sits beyond it.
  */
-export function planInside(seats: (string | null)[], locked: number[], capacity: number, hostId: string, crown = false): { uid: string; seat: number }[] | null {
-  const free = Array.from({ length: capacity }, (_, i) => i).filter((i) => !seats[i] && !locked.includes(i));
-  const plan: { uid: string; seat: number }[] = [];
+export function planInside(seats: (string | null)[], locked: number[], capacity: number, hostId: string, crown = false): { uid: string; seat: number | null }[] {
   const beyond = seats.slice(capacity).filter((uid): uid is string => !!uid);
-  // The owner first, so mic 1 is theirs before anyone else is given it.
-  for (const uid of [...beyond.filter((u) => u === hostId), ...beyond.filter((u) => u !== hostId)]) {
-    const others = free.findIndex((i) => i !== 0);
-    const k = uid === hostId ? (free.length ? 0 : -1) : others >= 0 ? others : crown ? free.indexOf(0) : -1;
-    if (k < 0) return null;
-    plan.push({ uid, seat: free.splice(k, 1)[0] });
-  }
-  // In the order they sit (the moves are sent one by one).
-  return beyond.map((uid) => plan.find((p) => p.uid === uid)!);
+  const ownerOut = beyond.includes(hostId);
+  const free = Array.from({ length: capacity }, (_, i) => i).filter((i) => i > 0 && !seats[i] && !locked.includes(i));
+  if (!ownerOut && crown && !seats[0] && !locked.includes(0)) free.push(0);
+  const give = (uid: string) => ({ uid, seat: free.shift() ?? null });
+  return [
+    ...(ownerOut && seats[0] ? [give(seats[0])] : []),
+    ...(ownerOut ? [{ uid: hostId, seat: 0 }] : []),
+    ...beyond.filter((uid) => uid !== hostId).map(give),
+  ];
 }
-/** A capacity change is refused while anyone sits beyond the new limit: nobody is moved off a mic silently. */
-export function checkCapacity(roomId: string, capacity: number): Result {
+/** Moves them on this phone (a demo room; in a server room the server does: rooms.mjs fitSeats). */
+function fitInside(roomId: string, capacity: number, crown: boolean) {
   const r = getRoom(roomId);
-  if (!r) return { ok: true };
-  const out = seatsOutside(r, capacity);
-  if (!out.length) return { ok: true };
-  const who = out.map((s) => `${s.index + 1}. mikrofonda ${userById(s.uid).name}`).join(', ');
-  return fail(`${out.length} konuşmacı yeni ${capacity} mikrofonluk düzenin dışında kalıyor (${who}). Önce bu kişileri mikrofondan indir veya daha geniş bir düzen seç.`);
+  if (!r) return;
+  const plan = planInside(r.seats, r.locked, capacity, r.ownerId, crown);
+  if (plan.some((p) => p.seat !== null && r.locked.includes(p.seat))) setLocks(roomId, r.locked.filter((i) => i !== 0));
+  for (const p of plan) {
+    if (p.seat === null) leaveSeat(roomId, p.uid);
+    else takeSeat(roomId, p.uid, p.seat);
+  }
 }
 
 // --- Changing the layout ------------------------------------------------------------------------------------
-/**
- * Changes the room's layout (null = back to the classic grid). Checks, in order: connection, layout exists
- * and is open, permission, room level / feature, capacity rule. On success the seats are resized (nobody is
- * beyond the new limit, so nobody moves), seat locks outside the new capacity are dropped, and leaving a
- * layout with a screen pauses the shared video at its current position.
- */
-export function changeLayout(roomId: string, actorId: string, layoutId: string | null, now = Date.now()): Result<{ stage: RoomStage }> {
-  const s = state.stages[roomId];
+/** Why `actorId` may not pick this layout now (offline, unknown, no right, the room's level), or null. */
+export function layoutRefusal(roomId: string, actorId: string, layoutId: string | null): string | null {
   const info = state.info[roomId];
-  if (!s || !info) return fail('Oda bulunamadı.');
-  if (!isOnline()) return fail(OFFLINE);
+  if (!state.stages[roomId] || !info) return 'Oda bulunamadı.';
+  if (!isOnline()) return OFFLINE;
   const target = layoutId === null ? null : layoutById(layoutId);
-  const name = target ? `${modeById(target.modeId).name} · ${target.name}` : 'Klasik düzen';
   if (layoutId !== null && !target) {
     log(roomId, actorId, 'Reddedildi: düzen değiştirme', String(layoutId), false, 'Bilinmeyen yerleşim');
-    return fail('Bu yerleşim bulunamadı.');
+    return 'Bu yerleşim bulunamadı.';
   }
-  const why = stagePermission(roomId, actorId);
-  if (why) {
-    log(roomId, actorId, 'Reddedildi: düzen değiştirme', name, false, why);
-    return fail(why);
-  }
-  if (target) {
-    const access = layoutAccess(target, info);
-    if (!access.ok) {
-      log(roomId, actorId, 'Reddedildi: düzen değiştirme', name, false, access.reason);
-      return fail(access.reason);
-    }
-  }
+  const access = target ? layoutAccess(target, info) : null;
+  const why = stagePermission(roomId, actorId) ?? (access && !access.ok ? access.reason : null);
+  if (why) log(roomId, actorId, 'Reddedildi: düzen değiştirme', target ? `${modeById(target.modeId).name} · ${target.name}` : 'Klasik düzen', false, why);
+  return why;
+}
+/**
+ * Changes the room's layout (null = back to the classic grid). Checks, in order: connection, layout exists
+ * and is open, permission, room level / feature. On success whoever sits beyond the new limit is moved
+ * (planInside; `crown`: mic 1 is open to others too), the seats are resized, seat locks outside the new
+ * capacity are dropped, and leaving a layout with a screen pauses the shared video at its current position.
+ */
+export function changeLayout(roomId: string, actorId: string, layoutId: string | null, now = Date.now(), crown = false): Result<{ stage: RoomStage }> {
+  const no = layoutRefusal(roomId, actorId, layoutId);
+  if (no) return fail(no);
+  const s = state.stages[roomId];
+  const info = state.info[roomId];
+  const target = layoutId === null ? null : layoutById(layoutId)!;
+  const name = target ? `${modeById(target.modeId).name} · ${target.name}` : 'Klasik düzen';
   if (s.layoutId === (target?.id ?? null)) return { ok: true, stage: s };
   const capacity = target ? target.microphoneCapacity : info.classicCapacity;
-  const cap = checkCapacity(roomId, capacity);
-  if (!cap.ok) {
-    log(roomId, actorId, 'Reddedildi: düzen değiştirme', name, false, cap.reason);
-    return cap;
-  }
+  fitInside(roomId, capacity, crown);
   const r = getRoom(roomId);
   if (r) {
     resize(roomId, capacity);
@@ -229,18 +223,22 @@ export function changeLayout(roomId: string, actorId: string, layoutId: string |
   log(roomId, actorId, 'Düzeni değiştirdi', name, true);
   return { ok: true, stage: state.stages[roomId] };
 }
-/** Classic grid mic count (owner settings): same capacity rule; applied to the seats only while classic is on. */
-export function setClassicCapacity(roomId: string, actorId: string, capacity: number): Result {
-  const s = state.stages[roomId];
+/** Why `actorId` may not give the classic grid `capacity` mics now, or null. */
+export function classicRefusal(roomId: string, actorId: string, capacity: number): string | null {
   const info = state.info[roomId];
-  if (!s || !info) return fail('Oda bulunamadı.');
-  if (!isOnline()) return fail(OFFLINE);
+  if (!state.stages[roomId] || !info) return 'Oda bulunamadı.';
+  if (!isOnline()) return OFFLINE;
   const why = stagePermission(roomId, actorId);
-  if (why) return fail(why);
-  if (capacity < 1 || capacity > info.classicMax) return fail(`Klasik düzende bu odada en fazla ${info.classicMax} mikrofon açılabilir.`);
-  if (s.layoutId === null) {
-    const cap = checkCapacity(roomId, capacity);
-    if (!cap.ok) return cap;
+  if (why) return why;
+  return capacity < 1 || capacity > info.classicMax ? `Klasik düzende bu odada en fazla ${info.classicMax} mikrofon açılabilir.` : null;
+}
+/** Classic grid mic count (owner settings): whoever sits beyond it is moved the same way; applied to the seats only while classic is on. */
+export function setClassicCapacity(roomId: string, actorId: string, capacity: number, crown = false): Result {
+  const no = classicRefusal(roomId, actorId, capacity);
+  if (no) return fail(no);
+  const info = state.info[roomId];
+  if (state.stages[roomId].layoutId === null) {
+    fitInside(roomId, capacity, crown);
     resize(roomId, capacity);
     const r = getRoom(roomId);
     if (r?.locked.some((i) => i >= capacity)) setLocks(roomId, r.locked.filter((i) => i < capacity));

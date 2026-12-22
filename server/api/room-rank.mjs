@@ -21,6 +21,7 @@
 //     someone takes a voice token (live.mjs GET /token, noteRoomVisit) and while they are in the room (each count).
 // The scores live in memory for the list and in room_rank for the panel; pins in room_rank_pins.
 import { HttpError, PLAN_PER_CALL, UUID, auth, clientIp, db, int, limit, readJson, tx } from './core.mjs';
+import { notCrew } from './crew-rule.mjs';
 import { live } from './live-settings.mjs';
 import { presenceTracked, roomPacket, voiceParticipantsDetail, writeSeat } from './live.mjs';
 import { afkExempt, afkSeatAction } from './afk-seat-rules.mjs';
@@ -92,7 +93,7 @@ async function peopleOf(roomIds) {
 /** Counts every open room now: the scores, room_rank, and everyone's "last seen" for the returning count. */
 export async function computeRanks(now = Date.now()) {
   const rules = rankRulesOf(live());
-  const rooms = (await db.query('SELECT r.id, r.owner, r.boss_id, r.boss_until FROM rooms r JOIN users u ON u.id = r.owner WHERE r.closed_at IS NULL AND r.paused_at IS NULL AND u.deleted_at IS NULL')).rows;
+  const rooms = (await db.query(`SELECT r.id, r.owner, r.boss_id, r.boss_until FROM rooms r JOIN users u ON u.id = r.owner WHERE r.closed_at IS NULL AND r.paused_at IS NULL AND u.deleted_at IS NULL AND ${notCrew('r.owner')}`)).rows;
   const ids = rooms.map((r) => r.id);
   const people = ids.length ? await peopleOf(ids) : new Map();
   // Only real accounts: a uuid identity that isn't deleted (no bots, no agents, no test identities).
@@ -102,7 +103,7 @@ export async function computeRanks(now = Date.now()) {
     (
       await db.query(
         `${PLAN_PER_CALL} SELECT regexp_replace(room, '^oda-', '') AS rid, sum(total)::bigint AS coins FROM gift_events
-          WHERE room IS NOT NULL AND created_at >= now() - make_interval(mins => $1) GROUP BY 1`,
+          WHERE room IS NOT NULL AND created_at >= now() - make_interval(mins => $1) AND ${notCrew('sender')} GROUP BY 1`,
         [rules.rankGiftWindowMin],
       )
     ).rows.map((x) => [x.rid, Number(x.coins)]),

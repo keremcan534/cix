@@ -37,6 +37,7 @@ import { systemNotice } from './system-notices.mjs';
 import { forgetCilve } from './cilve.mjs';
 import { noteRoomGift } from './room-contrib.mjs';
 import { HttpError, auth, blockedBetween, claimRef, db, env, int, once, readJson, userId } from './core.mjs';
+import { crewAgencySql, notCrew, roomCounts } from './crew-rule.mjs';
 import { EXCHANGE, GIFT_COUNTS, VIP_SUBS, packsSetUp, sellMinDiamonds } from './catalog.mjs';
 import { docsNow, levelsPayload, svipLevel, vipItemNeed } from './levels.mjs';
 import { shopCatalog, shopFx } from './shop-items.mjs';
@@ -100,7 +101,7 @@ async function readBoard(board, period, n) {
     const r = await db.query(
       `SELECT a.id, a.name, o.avatar_url, sum(c.base_diamonds) AS score
          FROM agency_commissions c JOIN agencies a ON a.id = c.agency_id LEFT JOIN users o ON o.id = a.owner_id
-        WHERE c.reclaimed_at IS NULL AND c.occurred_at >= ${SINCE} AND a.status = 'approved'
+        WHERE c.reclaimed_at IS NULL AND c.occurred_at >= ${SINCE} AND a.status = 'approved' AND NOT ${crewAgencySql('a')}
         GROUP BY a.id, a.name, o.avatar_url HAVING sum(c.base_diamonds) > 0 ORDER BY score DESC, a.id LIMIT $2`,
       [period, n],
     );
@@ -110,7 +111,7 @@ async function readBoard(board, period, n) {
   const r = await db.query(
     `SELECT u.id, u.name, u.avatar_url, sum(g.total) AS score
        FROM gift_events g JOIN users u ON u.id = g.${side}
-      WHERE g.created_at >= ${SINCE} AND u.deleted_at IS NULL
+      WHERE g.created_at >= ${SINCE} AND u.deleted_at IS NULL AND ${notCrew('u.id')}
       GROUP BY u.id ORDER BY score DESC, u.id LIMIT $2`,
     [period, n],
   );
@@ -286,6 +287,8 @@ export const giftRoutes = {
     let familyLine = null;
     let markNote = null;
     let xpOwner = null;
+    // Whether the room's level, seat, rocket, dance, PK and boards take this gift (crew-rule.mjs roomCounts).
+    let counts = true;
     const out = await once(u.id, 'coin', b.ref, async (c) => {
       // Both rows in id order, so two gifts at once can't deadlock (send-locks.mjs); with them the agency assistant whose
       // share the gift's commission pays (recordIncome below).
@@ -366,6 +369,9 @@ export const giftRoutes = {
         await c.query("INSERT INTO family_messages (family_id, author, body, kind) VALUES ($1, $2, $3, 'gift')", [fam.rows[0].family_id, u.id, `Hediye gönderdi: ${label} → ${fam.rows[0].name}`.slice(0, 500)]);
         familyLine = Number(fam.rows[0].family_id);
       }
+      // Whose room it is: a test account's gift moves nothing of a real person's room, nor the reverse (crew-rule.mjs).
+      const roomId = liveKitRoom(room)?.slice(4);
+      counts = await roomCounts(c, u.id, roomId);
       // The diamonds stay locked by where the coins came from (wallet.mjs): store 7 days, Jeton Noktası 1 day.
       // A free gift (total 0) moves no coins and counts for nothing: no diamonds, bond, PK, room XP, boss seat, rocket,
       // dance or income.
@@ -373,14 +379,13 @@ export const giftRoutes = {
       if (paid) await giftCoins(c, { sender: u.id, recipient: to, total, label, ref: b.ref, giftEvent: Number(g.rows[0].id) });
       if (paid) await addBondCoins(c, u.id, to, total, Number(g.rows[0].id));
       // Oda içi PK (pk.mjs): scores for the recipient while a PK runs in this room; never fails the gift.
-      if (paid && room) await scorePkGift(c, { room, eventId, sender: u.id, recipient: to, coins: total });
+      if (paid && room && counts) await scorePkGift(c, { room, eventId, sender: u.id, recipient: to, coins: total });
       // Room level (rooms.mjs roomLevel): the coins count as XP for the owner of the open server room, held here and
       // added once this commits (room-xp-add.mjs: the owner's row is never locked by a gift). Every coin counts, bought
       // or not (owners, 4 Dec 2026: a room grows with everyone's gifts; Çevir's loop keeps only ~23% each turn), unlike
       // Cömertlik (wealth-points.mjs PAID_CHANNELS).
-      const roomId = liveKitRoom(room)?.slice(4);
       xpOwner = null;
-      if (paid && roomId) {
+      if (paid && roomId && counts) {
         xpOwner = await holdRoomXp(c, roomId, eventId, total);
         // Patron koltuğu (boss-seat.mjs): this send may sit its sender down, extend their sitting or take the seat.
         boss = await bossGift(c, { roomId, sender: u.id, coins: total });
@@ -403,7 +408,7 @@ export const giftRoutes = {
     const lkRoom = liveKitRoom(room);
     if (!out.replay && eventId !== null && lkRoom) {
       const packet = { giftId: gift.id, count, from: u.id, to, eventId, ...(mark && { mark }), ...(dance && { dance: { ...dance.dance, up: dance.up } }) };
-      announceGift(lkRoom, packet, { eventId, at: eventAt, from: { id: u.id, name: u.name, avatarUrl: u.avatar_url ?? null }, to, total });
+      announceGift(lkRoom, packet, counts ? { eventId, at: eventAt, from: { id: u.id, name: u.name, avatarUrl: u.avatar_url ?? null }, to, total } : null);
     }
     // A mark left or cleaned from a profile or a chat: the rooms they sit in redraw their face.
     if (!out.replay && mark && !lkRoom) void announceMarks(to).catch(() => {});

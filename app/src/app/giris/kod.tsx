@@ -8,6 +8,7 @@ import { Text } from '@/components/text';
 import { AuthHeader } from '@/components/AuthHeader';
 import { CodeBoxes, useResendWait } from '@/components/code-boxes';
 import { KeyboardAvoid } from '@/components/keyboard-avoid';
+import { SignupHeader } from '@/components/signup-header';
 import { TextLink } from '@/components/ui';
 import { useApp } from '@/store';
 import { makeStyles, useTheme } from '@/theme';
@@ -17,9 +18,10 @@ import { ApiError, rawMessage } from '@/lib/api';
 import { errorHaptic, successHaptic } from '@/lib/haptics';
 import { liveMode, message } from '@/lib/live';
 import { profileFromServer, signInWithCode, startSignInCode } from '@/lib/live/account';
+import { afterCode } from '@/lib/password-rules';
 import { CODE_LENGTH, codeFailure, codeFailureText, deviceAccountText, formatPhone, resendLabel, retrySeconds, waitFromMessage } from '@/lib/verify-code';
 
-type Params = { kind?: string; target?: string; retry?: string; challenge?: string };
+type Params = { kind?: string; target?: string; retry?: string; challenge?: string; yenile?: string };
 
 export default function CodeScreen() {
   const { phone, updateMe, login } = useApp();
@@ -45,7 +47,10 @@ export default function CodeScreen() {
       const r = await signInWithCode(kind, target, digits, challenge);
       successHaptic();
       updateMe(profileFromServer(r.user));
-      if (r.needsProfile) router.replace({ pathname: '/giris/profil', params: { ad: r.user.name === 'Yeni üye' ? '' : r.user.name } });
+      const ad = r.user.name === 'Yeni üye' ? '' : r.user.name;
+      const next = afterCode(r, !!params.yenile);
+      if (next === 'sifre') router.replace({ pathname: '/giris/sifre', params: { ad, ...(r.needsProfile ? { profil: '1' } : null), ...(params.yenile ? { yenile: '1' } : null) } });
+      else if (next === 'profil') router.replace({ pathname: '/giris/profil', params: { ad } });
       else login();
     } catch (e) {
       errorHaptic();
@@ -112,7 +117,7 @@ export default function CodeScreen() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
-      <AuthHeader step={2} title="Doğrulama kodu" subtitle={subtitle} />
+      {params.yenile ? <SignupHeader step={1} total={1} title="Doğrulama kodu" subtitle={subtitle} /> : <AuthHeader step={2} title="Doğrulama kodu" subtitle={subtitle} />}
 
       {/* A small phone's keyboard leaves too little room: what is under the boxes scrolls into view. */}
       <KeyboardAvoid style={{ flex: 1 }}>

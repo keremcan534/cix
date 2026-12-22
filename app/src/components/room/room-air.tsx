@@ -87,7 +87,7 @@ const nowOf = (s: Stage<StagePlay>) => s.now;
 export const bigFxOn = (s: Stage<StagePlay>) => !!s.now && s.now.payload.kind !== 'pop';
 
 /** The repeat wheel after a send. Its price follows the live catalog. */
-export const ComboWheel = memo(function ComboWheel({ combo, onPress, onExpire }: { combo: Cell<Combo | null>; onPress: () => void; onExpire: () => void }) {
+export const ComboWheel = memo(function ComboWheel({ combo, onPress, onExpire, under }: { combo: Cell<Combo | null>; onPress: () => void; onExpire: () => void; /** The room's games are open: under them (room-games `layer`). */ under?: boolean }) {
   const c = useCell(combo);
   useLiveCatalog();
   useLucky();
@@ -104,6 +104,7 @@ export const ComboWheel = memo(function ComboWheel({ combo, onPress, onExpire }:
       restartKey={c.key}
       onPress={onPress}
       onExpire={onExpire}
+      under={under}
     />
   );
 });

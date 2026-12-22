@@ -35,6 +35,7 @@ import { ecoSweep, recountMonumentDays } from './family-eco.mjs';
 import { guardScan, suspicionCounts } from './family-guard.mjs';
 import { familyRulesOf } from './live-registry.mjs';
 import { live } from './live-settings.mjs';
+import { crewSql, notCrew } from './crew-rule.mjs';
 
 async function admin(req) {
   const u = await auth(req);
@@ -87,7 +88,8 @@ const rowView = (x) => ({
 });
 
 export const familyAdminRoutes = {
-  /** (admin) The open families: name, leader (name and ID), members, the week, status and warnings. */
+  /** (admin) The open families: name, leader (name and ID), members, the week, status and warnings. A test account's
+   * family (crew-rule.mjs) only when it is looked for. */
   async 'GET /api/admin/families'(req, url) {
     await admin(req);
     const q = (url.searchParams.get('q') ?? '').trim().slice(0, 40);
@@ -97,7 +99,8 @@ export const familyAdminRoutes = {
     const args = [];
     const p = (v) => `$${args.push(v)}`;
     let where = 'f.closed_at IS NULL';
-    if (q) {
+    if (!q) where += ` AND ${notCrew('f.leader')}`;
+    else {
       const digits = q.replace(/\D/g, '');
       const leader = digits.length === 8 ? await whoIs(digits) : null;
       where += ` AND (f.name ILIKE ${p(`%${q.replace(/[\\%_]/g, '\\$&')}%`)}${/^\d{1,18}$/.test(q) ? ` OR f.id = ${p(Number(q))}` : ''}${leader ? ` OR f.leader = ${p(leader.id)}` : ''})`;
@@ -115,18 +118,18 @@ export const familyAdminRoutes = {
     return { families: r.rows.slice(0, 100).map(rowView), total, more: r.rowCount > 100 };
   },
 
-  /** (admin) Aileler at a glance. */
+  /** (admin) Aileler at a glance, without the test accounts' families. */
   async 'GET /api/admin/families/overview'(req) {
     await admin(req);
     const n = async (sql, args = []) => Number((await db.query(sql, args)).rows[0].n ?? 0);
-    const open = 'SELECT id FROM families WHERE closed_at IS NULL';
+    const families = `families f WHERE f.closed_at IS NULL AND ${notCrew('f.leader')}`;
     const [total, newWeek, members, activeFamilies, seenDay, seenWeek, leaving, restricted, suspended, disbanding, issues, rooms] = await Promise.all([
-      n(`SELECT count(*) AS n FROM families WHERE closed_at IS NULL`),
-      n(`SELECT count(*) AS n FROM families WHERE closed_at IS NULL AND created_at > now() - interval '7 days'`),
-      n(`SELECT count(*) AS n FROM family_members`),
-      n(`SELECT count(*) AS n FROM family_stats st JOIN families f ON f.id = st.family_id AND f.closed_at IS NULL WHERE st.active7 > 0`),
-      n(`SELECT count(DISTINCT fm.user_id) AS n FROM family_members fm JOIN sessions s ON s.user_id = fm.user_id WHERE s.last_seen_at > now() - interval '1 day'`),
-      n(`SELECT count(DISTINCT fm.user_id) AS n FROM family_members fm JOIN sessions s ON s.user_id = fm.user_id WHERE s.last_seen_at > now() - interval '7 days'`),
+      n(`SELECT count(*) AS n FROM ${families}`),
+      n(`SELECT count(*) AS n FROM ${families} AND f.created_at > now() - interval '7 days'`),
+      n(`SELECT count(*) AS n FROM family_members m WHERE ${notCrew('m.user_id')}`),
+      n(`SELECT count(*) AS n FROM family_stats st JOIN families f ON f.id = st.family_id AND f.closed_at IS NULL WHERE st.active7 > 0 AND ${notCrew('f.leader')}`),
+      n(`SELECT count(DISTINCT fm.user_id) AS n FROM family_members fm JOIN sessions s ON s.user_id = fm.user_id WHERE s.last_seen_at > now() - interval '1 day' AND ${notCrew('fm.user_id')}`),
+      n(`SELECT count(DISTINCT fm.user_id) AS n FROM family_members fm JOIN sessions s ON s.user_id = fm.user_id WHERE s.last_seen_at > now() - interval '7 days' AND ${notCrew('fm.user_id')}`),
       // The week's leaving, counted in people (someone who left twice is one): all who left or were put out, and of
       // them those who were in a family a week ago (their membership began before: no join of theirs in that family
       // since, before the leaving); with the members who have been in one since, that is last week's people.
@@ -134,16 +137,16 @@ export const familyAdminRoutes = {
         .query(
           `WITH w AS (SELECT now() - interval '7 days' AS since),
                 l AS (SELECT l.target, NOT EXISTS (SELECT 1 FROM family_log j, w WHERE j.family_id = l.family_id AND j.kind = 'joined' AND j.target = l.target AND j.id < l.id AND j.created_at > w.since) AS was_in
-                        FROM family_log l, w WHERE l.kind IN ('left', 'removed') AND l.scope = 'social' AND l.target IS NOT NULL AND l.created_at > w.since)
+                        FROM family_log l, w WHERE l.kind IN ('left', 'removed') AND l.scope = 'social' AND l.target IS NOT NULL AND l.created_at > w.since AND ${notCrew('l.target')})
            SELECT (SELECT count(DISTINCT target) FROM l)::int AS left_people, (SELECT count(DISTINCT target) FROM l WHERE was_in)::int AS left_of_base,
-                  (SELECT count(*) FROM family_members, w WHERE joined_at <= w.since)::int AS stayed`,
+                  (SELECT count(*) FROM family_members m, w WHERE m.joined_at <= w.since AND ${notCrew('m.user_id')})::int AS stayed`,
         )
         .then((r) => r.rows[0]),
-      n(`SELECT count(*) AS n FROM families WHERE closed_at IS NULL AND status = 'restricted'`),
-      n(`SELECT count(*) AS n FROM families WHERE closed_at IS NULL AND status = 'suspended'`),
-      n(`SELECT count(*) AS n FROM families WHERE closed_at IS NULL AND disband_at IS NOT NULL`),
-      n(`SELECT count(*) AS n FROM families WHERE closed_at IS NULL AND leader_issue IS NOT NULL`),
-      n(`SELECT count(*) AS n FROM rooms r WHERE r.closed_at IS NULL AND r.owner IN (SELECT leader FROM families WHERE id IN (${open}))`),
+      n(`SELECT count(*) AS n FROM ${families} AND f.status = 'restricted'`),
+      n(`SELECT count(*) AS n FROM ${families} AND f.status = 'suspended'`),
+      n(`SELECT count(*) AS n FROM ${families} AND f.disband_at IS NOT NULL`),
+      n(`SELECT count(*) AS n FROM ${families} AND f.leader_issue IS NOT NULL`),
+      n(`SELECT count(*) AS n FROM rooms r WHERE r.closed_at IS NULL AND r.owner IN (SELECT f.leader FROM ${families})`),
     ]);
     return {
       overview: {
@@ -435,7 +438,7 @@ export async function familySweep({ force = false } = {}) {
       // Aile Asistanı's week: last week's summary in each family once, before this count starts the new week.
       const ended = (
         await c.query(
-          `SELECT st.family_id, st.active7, RANK() OVER (ORDER BY ${competeOn() ? "st.app" : "st.points DESC, st.weekly"} DESC)::int AS pos FROM family_stats st JOIN families f ON f.id = st.family_id AND f.closed_at IS NULL
+          `SELECT st.family_id, st.active7, RANK() OVER (PARTITION BY ${crewSql('f.leader')} ORDER BY ${competeOn() ? "st.app" : "st.points DESC, st.weekly"} DESC)::int AS pos FROM family_stats st JOIN families f ON f.id = st.family_id AND f.closed_at IS NULL
             WHERE st.week IS NOT NULL AND st.week < $1 AND st.members > 0`,
           [today.w],
         )

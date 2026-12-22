@@ -155,7 +155,8 @@ describe('Uygulamada kredi kartı seçeneği', () => {
     assert.deepEqual(rep.userTaxAddress, { regionCode: 'TR' });
     // 200,00 TL with 20 % KDV: 166,67 + 33,33, in micros.
     assert.deepEqual([rep.originalPreTaxAmount, rep.originalTaxAmount], [{ priceMicros: '166670000', currency: 'TRY' }, { priceMicros: '33330000', currency: 'TRY' }]);
-    assert.ok((await q('SELECT ext_reported_at FROM store_orders WHERE id = $1', [row.id]))[0].ext_reported_at);
+    // Written once Google's answer is back: a moment after the report arrived there.
+    await until(async () => (await q('SELECT ext_reported_at FROM store_orders WHERE id = $1', [row.id]))[0].ext_reported_at);
     // The sandbox orders of the other sessions aren't reported.
     assert.equal(google.reports.length, 1);
     await real(false);
@@ -163,7 +164,7 @@ describe('Uygulamada kredi kartı seçeneği', () => {
     assert.equal((await q('SELECT status FROM store_orders WHERE id = $1', [row.id]))[0].status, 'refunded');
     await real(true);
     await kick();
-    await until(() => google.refunds.some((r) => r.id === o.order.no));
+    await until(async () => (await q('SELECT ext_refund_reported_at FROM store_orders WHERE id = $1', [row.id]))[0].ext_refund_reported_at);
     assert.deepEqual(Object.keys(google.refunds[0].body).sort(), ['fullRefund', 'refundTime']);
     await kick();
     assert.deepEqual([google.reports.length, google.refunds.length], [1, 1], 'bir kez bildirilir');

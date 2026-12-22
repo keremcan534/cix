@@ -24,6 +24,7 @@ export const EXPORTED = [
 
 /** Tables that point at an account but are not that person's to receive, with the reason. */
 export const NOT_EXPORTED = {
+  user_passwords: 'the sign-in password, kept only as a hash: a secret of the account, never written into a file (whether one is set shows in Ayarlar)',
   admin_permissions: 'staff access settings',
   banners: 'the management’s banners; only which staff member made, changed or removed one',
   intro_screens: 'the management’s full-screen start posters; only which staff member made, changed or removed one',
@@ -52,6 +53,8 @@ export const NOT_EXPORTED = {
   report_chats: 'staff evidence for a report: copies of the last direct messages between the reporter and the person reported (each side’s own messages are in messages)',
   ad_alerts: 'staff warnings: a reported chat line found to be another app’s ad (ad-reports.mjs)',
   device_bans: 'device recognition for bans',
+  crew_devices: 'staff settings: which phones are the team’s (Ekip cihazı) and which staff member said so',
+  crew_accounts: 'staff settings: which accounts are the team’s test accounts, the role each one tries and who set it',
   evasion_alerts: 'staff warnings: an account signed in on the phone of a sanctioned one (ceza kaçağı şüphesi)',
   device_env_refusals: 'staff record of sign-ins refused on an emulator or by Play Integrity (device-env.mjs), not something the person made',
   device_signup_refusals: 'staff record of new accounts refused on a phone that already had one (support finds the person by the time)',

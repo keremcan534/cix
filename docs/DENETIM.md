@@ -695,6 +695,42 @@ geri çıkma ve kayıt sürerken odadan çıkma da denendi.
 engelleyicisi, WhatsApp'ın kendisi. **Bilinmeli:** arka planda sürekli mikrofon dinleyen bir uygulama varsa (ör. arama
 kaydedici), Similar Club arka plandayken açık mikrofon ona bırakılır; kişi uygulamaya dönünce hemen geri gelir.
 
+### 22 Aralık 2026: çökme ve donma "geri geldi" (yeni AAB gerekir)
+
+Play (22 Aralık, 28 günlük): çökme %1,31 (eşik %1,09), ANR %0,91 (eşik %0,47). Son 7 günün listesinde
+(22 Aralık 11:00'de yenilendi) 1.2.8'in tek kaydı var, 1.2.7'nin hiç yok; kalan hepsi 1.2.6 ve daha eski sürümlerde.
+
+- **Oda sesi çökmesi durdu:** 19 Aralık akşamı sunucuda kapatıldıktan sonra yeni kaydı yok. Günlük çökme oranı 18
+  Aralık'ta ~%2,6, 20 Aralık'ta ~%1,0.
+- **20 Aralık'taki 3 donma eski sürümlerde** (1.2.4 ve 1.2.5). Ana akış, ekran değişikliklerini uygularken ya da hemen
+  sonrasında: 1.2.7'de düzeltilen birikmeye uyuyor, kesin değil.
+- **Son 24 saat, ~700 oturum:** ANR %0,27 (eşiğin altında). 1.2.7'de ~200 oturumda 0, 1.2.8'de ~200 oturumda 1.
+- **1.2.8'deki donma (Redmi Note 11 Pro, Android 13, 1 kişi): sebebi belli, düzeltilmedi.** Android'in çizim akışı ekran
+  kartı sürücüsünde (Mali) bir efekt derliyordu (`cmpbe_v2_compile_multiple_shaders`, `FillRRectOp`); uygulamadan çıkılırken
+  ana akış onu bekledi (`HardwareRenderer.setStopped`) ve 5 saniye doldu. İzde ses iş parçacıkları ile derlenen efektleri
+  diske yazan iki iş yeni açılmış: büyük olasılıkla odaya yeni girilmişti ve efektler ilk kez derleniyordu. Android
+  derlenmiş efektleri her uygulama güncellemesinde siler; yani her yeni sürümden sonra ilk girişte yeniden derlenirler.
+  **Ölçüm** (sanal telefon, bilgisayarın ekran kartı): odaya ilk girişte 16 derleme, 0,28 sn; 7'si tek karede. Zayıf telefonda
+  kaç saniye sürdüğü burada ölçülemez. **Neden dokunulmadı:** tek kayıt; çare oda ekranını parça parça çizdirmek, bu da
+  herkesin gördüğü ekranı değiştirir ve işe yaradığı bu bilgisayarda gösterilemez. İkinci bir kayıt gelirse ilk iş bu.
+- **Yazı kutusu çökmesi (1.2.4, Redmi Note 9, Android 12: 1 kişi). Her sürümde duruyordu, düzeltildi.** Parmak yazı
+  kutusunun üstündeyken klavyede Shift açılırsa Android, hiç kaydetmediği bir yerden seçim yapmaya çalışıp hata veriyor
+  (`ArrowKeyMovementMethod.onTouchEvent`, "setSpan (-1 ... -1) starts before 0") ve uygulama kapanıyor. **Yapılan:**
+  `modules/similar-text-input`, React Native'in yazı kutusunun aynısı; dokunuş bu hatayı verirse imleç yerinde kalır,
+  uygulama kapanmaz. **Deneme:** sanal telefon (Android 16), küçültülmüş yayın derlemesi: aynı dokunuş React Native'in
+  kutusunda Play'deki hatanın aynısını veriyor, bizimkinde vermiyor; oda sohbetinin kutusu bizimki ve yazı yazılıyor.
+- **Zorlama denemesi (demo oda, sanal telefonun işlemcisi başka işlerle doldurulmuş, rastgele dokunuşlar):** 8 tur, ~23.000
+  dokunuş: uygulama hiç kapanmadı, hiç "yanıt vermiyor" olmadı (bir tur, sanal telefonun kendi ana ekranı donduğu için
+  yarıda kesildi). En uzun takılma ~3 sn (2 kez). Bu ikisi ölçüm turlarında tekrarlamadı; ölçülen 1–1,5 sn'lik
+  takılmaların çoğunda ana akış telefonun çizim akışını bekliyordu, bizim kodda tek bir suçlu çıkmadı. İşlemci boşken 3
+  arka plan dönüşünde takılma kaydı yok.
+  Sınır: demo odada gerçek ses ve sunucu yok.
+
+**Oran neden hâlâ yüksek:** düzeltmeler yalnız 1.2.7 ve sonrasında, son 24 saatteki ~700 oturumun ~300'ü daha eski
+sürümde ve onları güncellemeye zorlayan bir şey yok (`minVersion` boş). **Karar sizin:** Canlı ayarlar › Zorunlu sürüm
+`1.2.7` yapılırsa eski sürümler "Güncelleme gerekli" penceresiyle açılır; Play'de 1.2.8 herkese açık. Bedeli: o kişiler
+güncellemeden giremez.
+
 ## Bağlar, Güncelleme 7 (19 Kasım 2026, sahiplerin kararları)
 
 Ayrıntı: [`BAGLAR.md`](BAGLAR.md). Bağ hediyesi bağı olana normal hediye olarak tekrar gider, puan hediyesiz gecelerde düşer, 30 gün hediyesiz bağ biter, Aile ve Kanka bağları pratikte sınırsız (1000), her bağ değişikliği SimilarClub Sistem'e yazılır.
