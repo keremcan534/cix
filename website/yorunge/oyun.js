@@ -356,8 +356,9 @@
     if (!r) return 'wait';
     if (r.phase === 'done') return 'done';
     const t = now();
-    if (r.phase === 'fly') return t < r.launchAt ? 'ignite' : 'fly';
-    return t < r.betUntil ? 'bet' : 'ignite';
+    if (r.phase === 'bet') return t < r.betUntil ? 'bet' : 'ignite';
+    // Once the engines are lit the clock alone launches: the server's next word may come only when someone leaves.
+    return t < r.launchAt ? 'ignite' : 'fly';
   }
   const multNow = () => {
     const r = view?.round;

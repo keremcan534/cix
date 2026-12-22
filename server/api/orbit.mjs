@@ -122,7 +122,9 @@ function later(fn, ms) {
   timers.add(t);
 }
 
-const phaseOf = (r, now) => (!r ? 'idle' : r.state === 'done' ? 'done' : now < r.betUntil ? 'bet' : r.state !== 'fly' || now < r.launchAt ? 'ignite' : 'fly');
+/** `fly` from the moment the launch is sure, a little before launchAt: nothing more is said until someone leaves, so a
+    page that is told `ignite` there would never see the rocket go. The page starts the climb at launchAt. */
+const phaseOf = (r, now) => (!r ? 'idle' : r.state === 'done' || r.state === 'fly' ? r.state : now < r.betUntil ? 'bet' : 'ignite');
 
 /** What everyone may see: the round (its crash point only once it blew up), who is on board, the last crash points. */
 export function orbitView(now = Date.now()) {

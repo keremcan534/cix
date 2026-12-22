@@ -174,6 +174,16 @@ describe('Yörünge: açılış', () => {
 });
 
 describe('Yörünge: turlar', () => {
+  test('tek başına yakıt alan, kimse kaçmasa da kalkışı görür: sunucu roketin uçtuğunu patlamadan önce söyler', async () => {
+    const a = await pilot('Yalnız');
+    const id = await nextRound(a, 600);
+    await ok(fuel(a, id, 100));
+    await until(() => a.seen.round.id === id && Date.now() >= a.seen.round.launchAt + 200, 'kalkış');
+    assert.equal(a.seen.round.phase, 'fly', 'sayfa bunu duymazsa Kaç düğmesi hiç çıkmaz');
+    assert.equal(a.seen.round.crash, null);
+    assert.ok((await ok(escape(a, id))).me.cashed > 100);
+    await done(a, id);
+  });
   test('elle kaçan o anki çarpanla kazanır, kaçmayan kaybeder, otomatik kaçış hedefinde iner; ilk 3 ve son patlamalar', async () => {
     const [a, b, c] = await Promise.all([pilot('Ayşe'), pilot('Burak'), pilot('Cemre')]);
     const id = await nextRound(a, 400);
