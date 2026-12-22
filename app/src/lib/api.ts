@@ -954,6 +954,8 @@ export type RoomPatch = {
   password?: string | null;
   micCount?: number | null;
   layoutId?: string | null;
+  /** For the classic grid: how many mics it has here, so the server moves whoever sits beyond them. */
+  mics?: number;
   micQueue?: boolean;
   coverId?: string | null;
   theme?: string;

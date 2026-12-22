@@ -46,11 +46,11 @@ describe('Taçlı 1. koltuk', () => {
 
   test('küçülen düzen: 1. koltuk önce sahibin, başkasına en son ve yalnız açıksa', () => {
     assert.deepEqual(planInside([n, 'a', n, 'b', 'host'], [], 3, 'host', true), [
-      { uid: 'b', seat: 2 },
       { uid: 'host', seat: 0 },
+      { uid: 'b', seat: 2 },
     ]);
     assert.deepEqual(planInside([n, 'a', 'c', 'b'], [], 3, 'host', true), [{ uid: 'b', seat: 0 }]);
-    assert.equal(planInside([n, 'a', 'c', 'b'], [], 3, 'host'), null, 'sahibe ayrılmışsa sığmaz');
+    assert.deepEqual(planInside([n, 'a', 'c', 'b'], [], 3, 'host'), [{ uid: 'b', seat: null }], 'sahibe ayrılmışsa Balkon');
   });
 
   test("sunucunun 'ownerSeat' paketi ve yazılar", () => {
