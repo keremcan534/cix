@@ -110,13 +110,37 @@ ol, ul { list-style: none; }
 }
 
 /* The round's first three, as they came down. */
-.top { position: absolute; z-index: 2; inset: auto 12px 10px; display: flex; justify-content: center; align-items: flex-end; gap: 8px; }
-.top li { flex: 1; max-width: 132px; min-width: 0; text-align: center; padding: 6px 6px 7px; border-radius: 12px; background: rgb(11 17 27 / .9); animation: land .5s cubic-bezier(.2, .8, .3, 1) backwards; }
-.top li:nth-child(1) { order: 2; padding-bottom: 16px; box-shadow: inset 0 0 0 2px var(--gold); }
-.top li:nth-child(2) { order: 1; animation-delay: .12s; }
-.top li:nth-child(3) { order: 3; animation-delay: .24s; }
-.top img { width: 38px; height: 50px; object-fit: contain; margin-top: -34px; display: inline-block; vertical-align: bottom; }
-.top b, .top span, .top em { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.top { position: absolute; z-index: 2; inset: auto 10px 10px; text-align: center; }
+.top::before { content: ''; position: absolute; z-index: -1; inset: -34px -10px -10px; background: radial-gradient(50% 62% at 50% 52%, rgb(255 196 84 / .3), transparent 72%), linear-gradient(transparent, rgb(6 11 36 / .8) 45%); animation: rise .5s ease-out backwards; }
+.top h2 { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 0; font-size: 15px; line-height: 20px; font-weight: 800; letter-spacing: .16em; animation: rise .5s ease-out backwards; color: transparent; background: linear-gradient(#fff8dc 20%, #ffd479 55%, #d98a22 88%); -webkit-background-clip: text; background-clip: text; }
+.top h2::before, .top h2::after { content: ''; width: 46px; height: 1px; background: linear-gradient(90deg, transparent, #ffd479); }
+.top h2::after { transform: scaleX(-1); }
+.top ol { display: flex; justify-content: center; align-items: flex-end; gap: 7px; margin: 0; padding: 0; list-style: none; }
+.top li { --d: 0s; position: relative; flex: 1; max-width: 132px; min-width: 0; animation: land .55s cubic-bezier(.2, 1.2, .35, 1) var(--d) backwards; }
+.top li:nth-child(1) { order: 2; flex-grow: 1.14; max-width: 150px; }
+.top li:nth-child(2) { order: 1; }
+.top li:nth-child(3) { order: 3; }
+.top li:nth-last-child(2) { --d: .22s; }
+.top li:nth-last-child(3) { --d: .44s; }
+.top .hang { display: block; width: 40px; height: 52px; margin: 0 auto -7px; object-fit: contain; transform-origin: 50% 0; animation: sway 2.8s ease-in-out var(--d) infinite alternate; }
+.top li div { position: relative; overflow: hidden; padding: 6px 6px 8px; border: 0 solid; border-image: url(img/plaket-3.webp) 60 fill / 14px; }
+.top li:nth-child(1) div { padding: 8px 6px 14px; border-image-source: url(img/plaket-1.webp); }
+.top li:nth-child(2) div { padding-bottom: 11px; border-image-source: url(img/plaket-2.webp); }
+.top li div::after { content: ''; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 40%, rgb(255 255 255 / .3) 50%, transparent 60%) 130% 0 / 300% 100% no-repeat; animation: shine .8s ease-out calc(var(--d) + .5s) both; }
+.top .medal { width: 20px; height: 20px; margin-right: 5px; vertical-align: -5px; filter: drop-shadow(0 1px 2px rgb(0 0 0 / .6)); }
+.top li:nth-child(1) .medal { width: 25px; height: 25px; vertical-align: -7px; }
+.top span, .top b, .top em { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.top span { font-size: 12.5px; font-weight: 700; color: #dbe4ff; }
+.top .me span { color: #67e8f9; }
+.top b, .top em { display: block; }
+.top b { font-size: 19px; line-height: 1.25; font-weight: 900; }
+.top li:nth-child(1) b { font-size: 25px; line-height: 1.2; }
+.top em { font-style: normal; font-weight: 800; font-size: 12.5px; line-height: 16px; color: #ffe1a0; }
+.top em::before { content: ''; display: inline-block; width: 13px; height: 13px; margin-right: 4px; vertical-align: -2px; background: url(img/jeton.webp) center / contain no-repeat; }
+.top li:nth-child(1) em { font-size: 14px; }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+@keyframes sway { from { transform: rotate(-4deg); } to { transform: rotate(4deg); } }
+@keyframes shine { from { background-position: 130% 0; } to { background-position: -30% 0; } }
 .top span { font-size: 12px; color: var(--dim); }
 .top b { font-size: 17px; line-height: 1.2; font-weight: 900; }
 .top em { font-style: normal; font-weight: 700; font-size: 12px; color: #6ff29a; }
@@ -143,7 +167,14 @@ ol, ul { list-style: none; }
   /* No room for both: the round's first three take the table's place, the words move to the left. */
   .podium .crew { display: none; }
   .podium .dial { left: 14px; }
-  .top img { width: 30px; height: 40px; margin-top: -27px; }
+  .top { inset: auto 8px 6px; }
+  .top .hang { width: 32px; height: 42px; margin-bottom: -6px; }
+  .top h2 { font-size: 13px; line-height: 16px; }
+  .top b { font-size: 17px; }
+  .top li:nth-child(1) b { font-size: 21px; }
+  .top li div { padding: 4px 4px 6px; }
+  .top li:nth-child(1) div { padding: 6px 4px 9px; }
+  .top li:nth-child(2) div { padding-bottom: 8px; }
 }
 
 /* The last blasts, newest first; "Daha fazla" (or a tap on them) opens them all. */
@@ -164,10 +195,13 @@ ol, ul { list-style: none; }
 .soon[data-phase='bet'] .rail i { background: #ff4a2b; }
 
 /* The desk is low, so that the rocket keeps the room. Its keys are pictures stretched between their round ends. */
-.desk { flex: none; display: grid; grid-template: 46px 42px / 40px 1fr; gap: 6px; padding: 7px 10px max(8px, env(safe-area-inset-bottom)); background: url(img/konsol.webp) center top / 100% 100%, var(--desk); }
-.cans { grid-column: 1 / -1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 5px; }
+.desk { flex: none; display: grid; grid-template: 40px 44px / 52px 1fr; gap: 6px; padding: 7px 10px max(8px, env(safe-area-inset-bottom)); background: url(img/konsol.webp) center top / 100% 100%, var(--desk); }
+/* The can, and its amount beside it: a can with a longer number gets a wider key. */
+.cans { grid-column: 1 / -1; display: flex; gap: 4px; }
 /* Each can stands in its own well, lit from behind in its colour. */
-.cans button { --lit: .3; min-width: 0; border-radius: 10px; background: var(--can) center 2px / 29px no-repeat, radial-gradient(60% 60% at 50% 38%, rgb(var(--beam) / var(--lit)), transparent), var(--well); box-shadow: var(--rim); padding-top: 30px; line-height: 1; font-weight: 700; font-size: 12px; font-variant-numeric: tabular-nums; color: #dfe7ff; }
+.cans button { --lit: .3; flex: 1 1 auto; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 2px; padding: 0 2px; border-radius: 10px; background: radial-gradient(70% 90% at 28% 50%, rgb(var(--beam) / var(--lit)), transparent), var(--well); box-shadow: var(--rim); line-height: 1; font-weight: 800; font-size: 13.5px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.cans button::before { content: ''; flex: none; width: 23px; height: 32px; background: var(--can) center / contain no-repeat; }
+.cans span { color: transparent; background: linear-gradient(#fff 22%, #cfdcff 55%, #86a2ea 88%); -webkit-background-clip: text; background-clip: text; }
 /* A picture per can (two background layers: the picture, the plate). */
 .can1 { --beam: 190 205 230; --can: url(img/yakit-1.webp); }
 .can2 { --beam: 255 70 50; --can: url(img/yakit-2.webp); }
@@ -175,13 +209,15 @@ ol, ul { list-style: none; }
 .can4 { --beam: 60 130 255; --can: url(img/yakit-4.webp); }
 .can5 { --beam: 165 90 255; --can: url(img/yakit-5.webp); }
 .can6 { --beam: 50 225 255; --can: url(img/yakit-6.webp); }
-.cans [aria-checked='true'] { --lit: .7; color: #ffe2a6; font-weight: 800; box-shadow: inset 0 0 0 1.5px #ffcf6e, 0 0 12px rgb(255 190 90 / .4); }
+.cans [aria-checked='true'] span { background-image: linear-gradient(#fff8dc 20%, #ffd479 55%, #e0902a 90%); }
+.cans [aria-checked='true'] { --lit: .7; box-shadow: inset 0 0 0 1.5px #ffcf6e, 0 0 12px rgb(255 190 90 / .4); }
 .go { display: flex; gap: 6px; min-width: 0; }
 .mode[hidden] ~ .go { grid-column: 1 / -1; }
 .pair, .two .cans, .two .go { display: none; }
 
 /* Tek / Çift: a switch at the desk's left edge, the lit half says how many fuels fly. With two it stands beside both. */
-.mode:not([hidden]) { grid-row: 2; display: flex; flex-direction: column; padding: 2px; border-radius: 10px; background: var(--well); box-shadow: var(--rim); font-size: 11.500px; font-weight: 700; color: var(--dim); }
+.mode::before { content: ''; position: absolute; inset: -5px -5px -8px -10px; }
+.mode:not([hidden]) { position: relative; grid-row: 2; display: flex; flex-direction: column; padding: 2px; border-radius: 10px; background: var(--well); box-shadow: var(--rim); font-size: 13px; font-weight: 700; color: var(--dim); }
 .mode span { flex: 1; display: grid; place-content: center; border-radius: 8px; }
 .mode[aria-checked='false'] span:first-child, .mode[aria-checked='true'] span:last-child { background: url(img/tus-altin.webp) center / 100% 100%; color: #3a2200; font-weight: 800; }
 .two .desk { grid-template-rows: 50px 50px; }
@@ -190,32 +226,36 @@ ol, ul { list-style: none; }
 .half { min-width: 0; display: flex; flex-direction: column; justify-content: space-between; padding: 5px; border-radius: 12px; background: var(--well); box-shadow: var(--rim); }
 .half .pick { height: 28px; }
 .half .can { --lit: .4; flex: 1; min-width: 0; height: 28px; margin-left: 6px; padding-left: 31px; display: grid; place-content: center start; background: var(--can) left center / 28px no-repeat, radial-gradient(26px 15px at 14px 50%, rgb(var(--beam) / var(--lit)), transparent); font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; }
-.half .auto { flex: none; flex-direction: row; align-items: center; gap: 5px; height: 24px; padding: 0; background: none; box-shadow: none; }
-.half .on { flex: 0 0 34px; height: 22px; background: url(img/tus.webp) center / 100% 100%; font-size: 11.500px; font-weight: 700; }
-.half .on::after { display: none; }
-.half .on[aria-checked='true'] { background-image: url(img/tus-yesil.webp); color: #fff; }
-.half .auto .step { flex: 1; min-width: 0; height: 24px; }
-.half .auto .step button { width: 24px; height: 22px; }
-.half .step output { min-width: 0; flex: 1; font-size: 12px; }
+.half .auto { flex: none; height: 28px; padding: 0; gap: 4px; background: none; box-shadow: none; }
+.half .on { flex-basis: 36px; height: 28px; font-size: 12px; }
+.half .auto.idle .on { border-radius: 8px; background: rgb(74 106 214 / .22); font-size: 12px; }
+.half .auto .step { height: 28px; }
+.half .auto .step button { width: 28px; height: 27px; }
+.half .step output { font-size: 12.5px; }
 .half .main { flex: none; height: 34px; font-size: 15px; border-image-width: 0 17px; }
 .half .main small { font-size: 11px; }
 .half .main.escape { font-size: 17px; }
 .half .main:disabled { font-size: 12px; }
 
-.auto { flex: 0 0 122px; border-radius: 10px; background: var(--well); box-shadow: var(--rim); padding: 0 4px 3px; display: flex; flex-direction: column; }
-.auto > button { flex: 1; white-space: nowrap; font-size: 11px; font-weight: 600; color: #cfdaf8; display: flex; align-items: center; justify-content: center; gap: 6px; }
-.auto > button::after { content: ''; width: 22px; height: 12px; border-radius: 6px; background: radial-gradient(circle at 6px 50%, #dfe7ff 4px, transparent 4.500px) #2a3d7e; }
-.auto [aria-checked='true'] { color: var(--ink); }
-.auto [aria-checked='true']::after { background: radial-gradient(circle at 16px 50%, #fff 4px, transparent 4.500px) #25c46b; }
+/* Automatic escape. Off: the whole box is one big key that turns it on. On: a lit key turns it off, beside it the multiplier. */
+.auto { flex: 0 0 160px; min-width: 0; border-radius: 10px; background: var(--well); box-shadow: var(--rim); padding: 3px; display: flex; align-items: center; gap: 4px; }
+.on { flex: 0 0 40px; height: 38px; display: flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; font-size: 12.5px; font-weight: 700; color: #fff; background: url(img/tus-yesil.webp) center / 100% 100%; }
+.on span, .auto.idle .on b, .auto.idle .step { display: none; }
+.auto.idle .on { flex: 1; background: none; color: #dfe7ff; }
+.auto.idle .on span { display: block; }
+.auto.idle .on::after { content: ''; flex: none; width: 32px; height: 18px; border-radius: 9px; background: radial-gradient(circle at 9px 50%, #eaf0ff 6.5px, transparent 7px) #30468f; box-shadow: inset 0 1px 2px rgb(0 0 0 / .5); }
+.auto .step { flex: 1; min-width: 0; height: 38px; }
+.auto .step button { width: 30px; height: 36px; font-size: 19px; }
+.auto .step output { flex: 1; min-width: 0; font-size: 14px; }
 .step { flex: none; display: flex; align-items: center; justify-content: space-between; height: 21px; }
-.step button { width: 26px; height: 21px; background: url(img/tus.webp) center / 100% 100%; font-size: 16px; font-weight: 700; line-height: 1; color: #fff; }
+.step button::before { content: ''; position: absolute; inset: -4px -3px; }
+.step button { position: relative; width: 26px; height: 21px; background: url(img/tus.webp) center / 100% 100%; font-size: 16px; font-weight: 700; line-height: 1; color: #fff; }
 .half .pick button { width: 28px; height: 26px; }
 .step button:disabled { opacity: .35; }
 .step output { min-width: 50px; text-align: center; color: #ffd68a; font-weight: 800; font-size: 13px; font-variant-numeric: tabular-nums; }
-.auto.idle .step { opacity: .6; }
 .auto.locked { opacity: .6; pointer-events: none; }
 
-.main { flex: 1; min-width: 0; height: 42px; border: 1px solid transparent; border-image: url(img/al.webp) 0 66 fill / 0 22px stretch; font-weight: 800; font-size: 17px; line-height: 1.08; color: #fff; text-shadow: 0 1px 2px rgb(60 0 10 / .55); }
+.main { flex: 1; min-width: 0; height: 44px; border: 1px solid transparent; border-image: url(img/al.webp) 0 66 fill / 0 22px stretch; font-weight: 800; font-size: 17px; line-height: 1.08; color: #fff; text-shadow: 0 1px 2px rgb(60 0 10 / .55); }
 .main span, .main small { display: block; font-variant-numeric: tabular-nums; }
 .main small { font-size: 12px; font-weight: 700; }
 .main small:empty { display: none; }
@@ -251,18 +291,25 @@ ol, ul { list-style: none; }
 .shake { animation: shake .45s linear; }
 @keyframes shake { 20% { transform: translate(-5px, 3px); } 40% { transform: translate(5px, -3px); } 60% { transform: translate(-3px, -2px); } 80% { transform: translate(2px, 2px); } }
 @media (max-width: 340px) {
-  .desk { grid-template-columns: 36px 1fr; padding-inline: 6px; }
-  .auto { flex-basis: 114px; }
+  .desk { grid-template-columns: 42px 1fr; padding-inline: 6px; }
+  .auto { flex-basis: 132px; }
+  .on { flex-basis: 32px; font-size: 11.5px; gap: 6px; }
+  .auto.idle .on::after { width: 26px; height: 16px; background: radial-gradient(circle at 8px 50%, #eaf0ff 5.5px, transparent 6px) #30468f; }
+  .auto .step button { width: 26px; }
+  .auto .step output { font-size: 12.5px; }
   .main { font-size: 15px; }
-  .cans { gap: 4px; }
+  .cans { gap: 3px; }
+  .cans button { gap: 1px; padding: 0 1px; font-size: 12px; }
+  .cans button::before { width: 19px; }
   .half .pick button { width: 24px; }
   .half .auto { gap: 3px; }
-  .half .auto .step button { width: 21px; }
+  .half .auto .step button { width: 22px; }
   .half .on { flex-basis: 28px; font-size: 11px; }
+  .half .auto.idle .on { font-size: 10.5px; gap: 4px; }
   .half .step output { font-size: 11px; }
   .half .can { margin-left: 3px; padding-left: 27px; background-size: 25px, auto; font-size: 13px; }
 }
-@media (prefers-reduced-motion: reduce) { .shake, .top li, .main.escape, .mult.pop span, .mult.beat span, .mult.beat .wave, [data-phase='ignite'] .mult span { animation: none !important; } [data-phase='ignite'] .ring, .ring .comet { display: none !important; } }
+@media (prefers-reduced-motion: reduce) { .shake, .top, .top *, .top::before, .top li div::after, .main.escape, .mult.pop span, .mult.beat span, .mult.beat .wave, [data-phase='ignite'] .mult span { animation: none !important; } [data-phase='ignite'] .ring, .ring .comet { display: none !important; } }
 /* On the smallest phones the cards reach the words: the result was already said before them. */
 @media (max-height: 435px) { .podium .mine { visibility: hidden; } }
 /* Over a room the table stands before the engine: its lower rows clear away while the rocket leaves the ramp. */

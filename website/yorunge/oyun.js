@@ -447,7 +447,9 @@
       ...cans.map((n) => {
         const b = document.createElement('button');
         b.type = 'button';
-        b.textContent = coins(n);
+        const s = document.createElement('span');
+        s.textContent = coins(n);
+        b.append(s);
         b.className = `can${CAN_ART[n] ?? 2}`;
         b.dataset.n = n;
         b.setAttribute('role', 'radio');
@@ -762,13 +764,20 @@
       clearTimeout(topT);
       $('top').hidden = true;
       root.classList.remove('podium');
+      stoodAt = 0;
       if (tk && view.top.length) {
-        $('top').replaceChildren(
-          ...view.top.map((x) => {
+        const won = [];
+        $('best').replaceChildren(
+          ...view.top.map((x, i) => {
             const li = document.createElement('li');
-            const img = document.createElement('img');
-            img.src = own(x.k) ? 'img/parasut-ben.webp' : 'img/parasut.webp';
-            img.alt = '';
+            if (own(x.k)) li.className = 'me';
+            const picture = (cls, src) => {
+              const img = document.createElement('img');
+              img.className = cls;
+              img.src = src;
+              img.alt = '';
+              return img;
+            };
             const n = document.createElement('span');
             n.textContent = own(x.k) ? 'Sen' : x.n;
             const c = document.createElement('b');
@@ -776,19 +785,38 @@
             c.className = tier(x.c);
             const w = document.createElement('em');
             w.textContent = `+${coins(x.p)}`;
-            li.append(img, n, c, w);
+            won.push([w, x.p]);
+            const card = document.createElement('div');
+            card.append(picture('medal', `img/madalya-${i + 1}.webp`), n, c, w);
+            li.append(picture('hang', own(x.k) ? 'img/parasut-ben.webp' : 'img/parasut.webp'), card);
             return li;
           }),
         );
         topT = setTimeout(() => {
           $('top').hidden = false;
           root.classList.add('podium');
+          stoodAt = performance.now();
+          // The third lands first, the winner last (oyun.css); each prize counts up as its plaque lands.
+          won.forEach(([w, all], i) => countUp(w, all, (won.length - 1 - i) * 220 + 250));
         }, 900);
       }
     }
     drawButtons();
   }
   let topT = 0;
+  /** Since when the winners stand: whoever still floats in the sky fades then, not to cross their plaques. */
+  let stoodAt = 0;
+  function countUp(el, all, after) {
+    if (still) return;
+    const from = performance.now() + after;
+    el.textContent = '+0';
+    const step = (t) => {
+      const q = Math.min(1, Math.max(0, (t - from) / 700));
+      el.textContent = `+${coins(Math.round(all * (1 - (1 - q) ** 3)))}`;
+      if (q < 1 && el.isConnected) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
   /** The table ends with a whole row; the rest is a scroll away. */
   function wholeRows() {
     const ul = $('crew');
@@ -946,7 +974,7 @@
     const least = c.x + (Math.max(c.x, clear) - c.x) * Math.min(1, s * 1.6);
     const px = Math.min(W - 58, Math.max(Math.min(least, clear), c.x + c.vx * f + c.vx * 0.12 * brake + c.drift * o) + c.side * Math.min(1, s * 1.2));
     const py = c.y + c.vy * f + 260 * f * f + 24 * brake + 20 * o + 3 * o * o;
-    const seen = Math.min(1, (life - s) * 1.6);
+    const seen = Math.min(1, (life - s) * 1.6) * (stoodAt ? Math.max(0, 1 - (performance.now() - stoodAt) / 350) : 1);
     if (s < 0.35 && !still) {
       glow(c.x, c.y, h * (0.35 + s * 2.4), c.own ? '103,232,249' : '255,220,150', 0.75 * (1 - s / 0.35));
     }
@@ -981,31 +1009,34 @@
     return true;
   }
 
-  /** The engine's fire: three photographs of one plume, melting into each other. They are light on black, so they are added. */
+  /** The engine's fire: three photographs of one plume, melting into each other. They are light on black, so they are
+      added. It breathes slowly and starts under the bell: nothing flickers on the rocket itself (the owners' eyes). */
   function plume(size, t, power) {
-    const wide = size * 0.86 * (0.96 + 0.05 * Math.sin(t / 19));
-    const long = size * (0.7 + 1.25 * power) * (1 + 0.05 * Math.sin(t / 27) + 0.04 * Math.sin(t / 11));
-    const k = (t / 62) % 3;
+    const wide = size * 0.72;
+    const long = size * (0.7 + 1.25 * power) * (1 + 0.025 * Math.sin(t / 130));
+    const k = (t / 210) % 3;
     const n = Math.floor(k);
+    const mix = (1 - Math.cos(Math.PI * (k - n))) / 2;
     cx.save();
     cx.globalCompositeOperation = 'lighter';
-    for (const [i, a] of [[n, 1 - (k - n)], [(n + 1) % 3, k - n]]) {
+    for (const [i, a] of [[n, 1 - mix], [(n + 1) % 3, mix]]) {
       cx.globalAlpha = Math.min(1, power) * a;
-      put(pic['fire' + i], -wide / 2, size * 0.43, wide, long);
+      put(pic['fire' + i], -wide / 2, size * 0.455, wide, long);
     }
-    // The bell itself glows white.
-    cx.globalAlpha = 1;
     cx.restore();
-    glow(0, size * 0.5, size * 0.3, '255,244,220', 0.95 * Math.min(1, power));
+    glow(0, size * 0.54, size * 0.15, '255,244,220', 0.85 * Math.min(1, power));
   }
 
   function rocket(at, size, t, power) {
     cx.save();
     cx.translate(at.x, at.y);
     cx.rotate(at.a);
-    if (power > 0) glow(0, size * 0.75, size * (1.5 + 0.1 * Math.sin(t / 31)), '255,128,44', 0.5 * Math.min(1, power));
+    if (power > 0) {
+      glow(0, size * 1.05, size * 1.15, '255,128,44', 0.42 * Math.min(1, power));
+      plume(size, t, power);
+    }
+    // Over its own fire: the bell and the fins stay clean.
     put(pic.rocket, -size / 2, -size / 2, size, size);
-    if (power > 0) plume(size, t, power);
     cx.restore();
   }
 
@@ -1116,23 +1147,47 @@
 
   /** The way behind the rocket: white-hot at the engine, it widens, cools to orange and is grey haze at its foot. */
   function trail(g, u, foot, size, t, fade) {
-    const N = 40;
+    const N = 90;
     const pts = [];
-    for (let i = 0; i <= N; i++) {
-      const q = pathAt(g, (u * i) / N);
-      pts.push({ x: q.x, y: q.y + foot * (1 - i / N), nx: Math.cos(q.a), ny: Math.sin(q.a), q: i / N });
+    // It begins under the bell, not at the rocket's middle: no light beside its body.
+    const tip = pathAt(g, u);
+    let to = u;
+    while (to > 0) {
+      const q = pathAt(g, to);
+      if (Math.hypot(q.x - tip.x, q.y - tip.y) >= size * 0.5) break;
+      to -= u / 80;
     }
+    if (to <= 0) return;
+    for (let i = 0; i <= N; i++) {
+      const q = pathAt(g, (to * i) / N);
+      pts.push({ x: q.x, y: q.y + foot * (1 - i / N), q: i / N });
+    }
+    // The first part lies on the engine's own line, as the fire does, and only then bends into the way flown: one tail, not two.
+    for (const p of pts) {
+      const d = Math.hypot(p.x - tip.x, p.y - tip.y);
+      const k = Math.min(1, Math.max(0, (d / size - 1.6) / 3));
+      const w = 1 - k * k * (3 - 2 * k);
+      p.x += (tip.x - Math.sin(tip.a) * d - p.x) * w;
+      p.y += (tip.y + Math.cos(tip.a) * d - p.y) * w;
+    }
+    pts.forEach((p, i) => {
+      const a = pts[Math.max(0, i - 1)];
+      const b = pts[Math.min(N, i + 1)];
+      const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      p.nx = -(b.y - a.y) / l;
+      p.ny = (b.x - a.x) / l;
+    });
     const end = pts[N];
     const start = pts[0];
     cx.save();
     cx.globalCompositeOperation = 'lighter';
     cx.globalAlpha = fade;
     for (const [near, far, live, stops] of [
-      [size * 0.2, size * 0.46, 0.16, [[0, '90,110,150', 0], [0.3, '150,96,70', 0.1], [0.75, '255,110,36', 0.26], [1, '255,150,70', 0.42]]],
-      [size * 0.09, size * 0.17, 0.12, [[0, '150,110,90', 0], [0.35, '255,120,40', 0.2], [0.8, '255,160,70', 0.62], [1, '255,214,150', 0.9]]],
+      [size * 0.2, size * 0.46, 0.09, [[0, '90,110,150', 0], [0.3, '150,96,70', 0.1], [0.75, '255,110,36', 0.26], [1, '255,150,70', 0.42]]],
+      [size * 0.09, size * 0.17, 0.06, [[0, '150,110,90', 0], [0.35, '255,120,40', 0.2], [0.8, '255,160,70', 0.62], [1, '255,214,150', 0.9]]],
       [size * 0.036, size * 0.03, 0, [[0, '255,190,120', 0], [0.4, '255,200,130', 0.35], [0.85, '255,240,214', 0.95], [1, '255,255,255', 1]]],
     ]) {
-      const half = (p) => (far + (near - far) * p.q ** 0.7) * (1 + live * Math.sin(p.q * 34 + t / 70) + live * Math.sin(p.q * 61 + t / 43)) * 0.5;
+      const half = (p) => (far + (near - far) * p.q ** 0.7) * (1 + live * Math.sin(p.q * 26 + t / 190) + live * Math.sin(p.q * 41 + t / 130)) * 0.5 * Math.min(1, (1 - p.q) / 0.14) ** 0.6;
       const gr = cx.createLinearGradient(start.x, start.y, end.x, end.y);
       for (const [at, c, a] of stops) gr.addColorStop(at, `rgba(${c},${a})`);
       cx.fillStyle = gr;
@@ -1301,8 +1356,8 @@
       // What hits the ground comes out on both sides of the ramp.
       if (Math.random() < dt * 26 * (0.3 + k)) puff(a0.x + between(-0.5, 0.9) * size0, floor, between(-2.4, 3.4) * size0, between(-0.5, 0) * size0, size0 * between(0.25, 0.45), size0 * between(1, 1.9), between(1.6, 2.8), 0.6, 0.9);
       drawSmoke(dt, down, floor);
-      glow(a0.x - size0 * 0.5, floor, size0 * (2 + k), '255,132,50', (0.32 + 0.05 * Math.sin(t / 37)) * power);
-      rocket({ ...a0, x: a0.x + (still ? 0 : Math.sin(t / 14) * 1.3 * k), y: a0.y + (still ? 0 : Math.cos(t / 11) * 0.8 * k) }, size0, t, power);
+      glow(a0.x - size0 * 0.5, floor, size0 * (2 + k), '255,132,50', (0.32 + 0.03 * Math.sin(t / 140)) * power);
+      rocket({ ...a0, x: a0.x + (still ? 0 : Math.sin(t / 22) * 0.7 * k), y: a0.y + (still ? 0 : Math.cos(t / 19) * 0.5 * k) }, size0, t, power);
     } else if (p === 'fly') {
       const since = (now() - r.launchAt) / 1000;
       const at = pathAt(g, u);

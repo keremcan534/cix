@@ -26,8 +26,10 @@ sözleri APK'da yoktur; yeni sürüm gerekmez.
   açılır: son 50 tur, en yenisi başta. Eski oyundaki "kaç tur hangi aralıkta patladı" tablosu yok (sahipler: oyunda oran yazmaz).
 - Patlamadan **Kaç**'a basan roketten fırlar, paraşütü açılır (kendisininki turkuaz ve altın) ve yakıtını o çarpanla
   geri alır; kazanç jeton jeton cüzdana uçar, bakiye sayarak artar. Roketteyken patlarsa yakıt yanar.
-- **Otomatik kaçış:** yakıttan önce seçilen çarpanda kendiliğinden iner.
-- Patlayınca turun **ilk üçü** görünür. Adlar kısaltılır (Ayş**).
+- **Otomatik kaçış:** yakıttan önce seçilen çarpanda kendiliğinden iner. Kapalıyken kutunun tamamı tek düğmedir; açılınca yerini
+  "Oto" ile çarpanın − ve + tuşları alır.
+- Patlayınca turun **ilk üçü** "Kazananlar" kürsüsünde görünür: altın, gümüş ve bronz plaket, madalya, sayarak artan ödül. Önce
+  üçüncü iner, birinci en son. Adlar kısaltılır (Ayş**).
 - Yeni tur 5 sn sonra başlar. Sayfası açık kimse yoksa tur açılmaz.
 - **Sayfada sınır, oran, ihtimal yazmaz** (sahipler, 22 Aralık 2026). Yeni metin eklerken de yazılmaz.
 
