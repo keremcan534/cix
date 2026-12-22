@@ -262,3 +262,12 @@ gerekli" ve "Ayarları aç" gelir, oturum açılmaz. Sayfa uygulamanın kendi pe
 Safari'si olarak tanıtır. Dönüş adresi artık iki telefonda da pencereyi kapatır (önce telefona gidiyor, pencere açık
 kalabiliyordu). Yeni iPhone derlemesi gerekir; **iPhone'da denenmeden çözüldü sayılmaz.** Bu yol da takılırsa sıradaki
 adım Didit'in kendi iPhone paketi (`@didit-protocol/sdk-react-native`).
+
+
+## "Doğrulama zaten açılıyor" döngüsü (22 Aralık 2026)
+
+Doğrulamayı yarıda bırakan kişi, deneme 48 saat sonra kapanınca yeniden başlatamıyordu: her "Devam et"te "Doğrulama
+zaten açılıyor, birkaç saniye bekle." çıkıyordu. Didit, bitmemiş oturumu olan kişiye yeni oturum açmaz, aynısını geri
+verir; oturum bizde kapanmış eski denemede kayıtlı olduğundan sunucu yeni denemeyi reddediyordu. Artık oturum yeni
+denemeye geçer (`verify.mjs`, `POST /api/verify/start`). Karara bağlanmış bir denemenin oturumu geçmez. Yalnız
+sunucu; eski uygulamalarda da düzelir.
