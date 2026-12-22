@@ -55,7 +55,8 @@ export const qa = () => [
   // Hesap (20 karakter: app profile-rules.ts LIMITS.name; 60 saniye: auth.mjs RESEND_SECONDS; 10 dakika: REAUTH_MINUTES)
   ['Fotoğraf ya da görünen ad nasıl değişir?', "Ben'de adına dokun > kalem simgesi. Fotoğrafı değiştir ve Görünen ad (en çok 20 karakter) oradadır. Kullanıcı adı değiştirme şimdilik kapalıdır."],
   ['Kullanıcı ID nerede?', 'Ben ekranında adının altındaki ID satırında. Dokununca kopyalanır.'],
-  ['Nasıl giriş yapılır?', 'Giriş ekranındaki seçeneklerden birini seç. E-posta ve telefonda 6 haneli kod gelir; yeni kodu 60 saniye sonra isteyebilirsin.'],
+  ['Nasıl giriş yapılır?', 'Giriş ekranındaki seçeneklerden birini seç. E-posta ve telefonda 6 haneli kod gelir; yeni kodu 60 saniye sonra isteyebilirsin. Şifren varsa Şifreyle giriş ile ID ya da telefon numaran ve şifrenle kod beklemeden girersin.'],
+  ['Şifre nasıl belirlenir, değişir, unutunca ne olur?', "Ben > Ayarlar > Şifre. Unuttuysan giriş ekranında Şifreyle giriş > Şifremi unuttum ile telefonuna gelen kodla yenile. Hesabında telefon yoksa Google, Apple ya da e-postayla girip 10 dakika içinde Ayarlar > Şifre'den belirle. Şifreni kimseye, destek ekibine de söyleme."],
   ['Nasıl çıkış yapılır?', 'Ben > Ayarlar > Çıkış yap.'],
   ['Hesap nasıl silinir, geri gelir mi?', "Ben > Ayarlar > Hesabı sil; iki kez onay istenir. Hesap hemen silinir, geri getirilemez; kalan jeton ve elmas kullanılamaz. Son 10 dakikada giriş yapmadıysan önce yeniden giriş istenir."],
   ['Bildirimler nasıl ayarlanır?', "Ben > Ayarlar > Bildirimler'de türleri tek tek aç ya da kapat. Bildirimleri ertele ile 1, 8 ya da 24 saat susturabilirsin. Ödeme ve Sistem bildirimleri her zaman açıktır."],

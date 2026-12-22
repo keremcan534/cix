@@ -143,6 +143,8 @@ export default function WelcomeScreen() {
   if (deviceOn && hasAccount) options.push({ key: 'device', title: deviceBusy ? 'Giriş yapılıyor…' : deviceAlone ? 'Giriş yap' : 'Bu telefondaki hesapla giriş yap', icon: 'log-in', onPress: deviceLogin, busy: deviceBusy });
   else if (deviceOn && hasAccount === false) options.push({ key: 'device', title: deviceAlone ? 'Hesap oluştur' : 'Bu telefonla hesap oluştur', icon: 'person-add', onPress: () => void forgetEndedSignIn().then(() => router.push('/giris/profil')) });
   const deciding = live && !options.length && (!asked || (deviceOn && hasAccount === null));
+  // The account's password (docs/SIFRE.md), under the ways that also open a new account.
+  if (live && flags?.password) options.push({ key: 'password', title: 'Şifreyle giriş', icon: 'lock-closed', onPress: () => router.push('/giris/sifre-giris') });
   const [primary, ...more] = options;
 
   return (

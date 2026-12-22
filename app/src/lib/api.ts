@@ -37,13 +37,15 @@ export type ServerUser = {
   publicNo?: string | null;
   // Only in GET/PATCH /api/me and the sign-in and add-address answers; wallet answers leave them out.
   email?: string | null; identities?: string[]; phoneVerified?: boolean;
+  /** The account has a password (docs/SIFRE.md); an older server sends none. */
+  hasPassword?: boolean;
 };
 export type ServerLedgerRow = { id: number; currency: 'coin' | 'diamond'; amount: number; balance: number; reason: string; /** The reason in the phone's language. */ reasonShown?: string; ref: string; counterparty: string | null; created_at: string };
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? '';
 const DEVICE_KEY = 'similarclub:device-key';
 const SESSION_KEY = 'similarclub:api-session';
-/** How this device signed in: 'google', 'apple', 'email' or 'phone' (none for the development account). */
+/** How this device signed in: 'google', 'apple', 'email', 'phone' or 'password' (none for the development account). */
 const PROVIDER_KEY = 'similarclub:sign-in';
 
 export const apiEnabled = () => !!BASE;
@@ -134,8 +136,8 @@ export async function endedElsewhere() {
 }
 const provider = () => AsyncStorage.getItem(PROVIDER_KEY);
 const viaGoogle = async () => (await provider()) === 'google';
-/** Signed in with an account of its own (Google, Apple, e-mail, phone), not this device's key. */
-const viaAccount = async () => ['google', 'apple', 'email', 'phone'].includes((await provider()) ?? '');
+/** Signed in with an account of its own (Google, Apple, e-mail, phone, password), not this device's key. */
+const viaAccount = async () => ['google', 'apple', 'email', 'phone', 'password'].includes((await provider()) ?? '');
 /**
  * The server refused this device's sign-in (POST /api/auth/dev) because it is off there (a launch server without
  * ALLOW_DEV_AUTH): 403 dev_auth_off, or a 403 without a ban code from an older server. Not a ban (that has its code).
@@ -457,13 +459,24 @@ export type StoreProof = { platform: 'android'; productId: string; token: string
  */
 export const otpStart = (phone: string) => call<{ sent: boolean; retryAfter: number; challenge: string }>('POST', '/api/auth/otp/start', { phone });
 
-/** Phone sign-in, step 2: the code and step 1's `challenge` open a session. `isNew` = a new account (ask for the profile next). */
+/** Phone sign-in, step 2: the code and step 1's `challenge` open a session. `isNew` = a new account (ask for the profile next),
+ *  `needsPassword` = it has no password yet (ask for one next; false from an older server, which has none). */
 export async function otpVerify(phone: string, code: string, challenge: string, name?: string, device?: string) {
-  const r = await call<{ session: string; user: ServerUser; isNew: boolean }>('POST', '/api/auth/otp/verify', { phone, code, challenge, name, deviceKey: await deviceKey(), deviceInfo: await myDevice(), ...(await integrity()), device });
+  const r = await call<{ session: string; user: ServerUser; isNew: boolean; needsPassword?: boolean }>('POST', '/api/auth/otp/verify', { phone, code, challenge, name, deviceKey: await deviceKey(), deviceInfo: await myDevice(), ...(await integrity()), device });
   await keepSession(r.session);
   await AsyncStorage.setItem(PROVIDER_KEY, 'phone');
-  return { user: r.user, isNew: r.isNew };
+  return { user: r.user, isNew: r.isNew, needsPassword: r.needsPassword === true };
 }
+
+/** "Şifreyle giriş" (docs/SIFRE.md): `login` is the app ID or the phone number as typed; no code is sent. */
+export async function passwordSignIn(login: string, password: string, device?: string) {
+  const r = await call<{ session: string; user: ServerMe }>('POST', '/api/auth/password', { login, password, deviceKey: await deviceKey(), deviceInfo: await myDevice(), ...(await integrity()), device });
+  await keepSession(r.session);
+  await AsyncStorage.setItem(PROVIDER_KEY, 'password');
+  return { user: r.user };
+}
+/** Sets or changes the account's password. Without `current` the sign-in must be a recent one (403 reauth_required). */
+export const setPassword = (password: string, current?: string) => call<{ user: ServerMe }>('POST', '/api/me/password', { password, current }).then((r) => r.user);
 
 export type CodeSent = { sent: boolean; retryAfter: number; challenge: string };
 /** E-mail sign-in, step 1 (503 until the server has a mail provider): a 6-digit code to the address. */

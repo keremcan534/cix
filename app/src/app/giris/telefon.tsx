@@ -9,6 +9,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text, TextInput } from '@/components/text';
 import { Art } from '@/components/Art';
 import { AuthHeader } from '@/components/AuthHeader';
+import { SignupHeader } from '@/components/signup-header';
 import { GradientButton } from '@/components/ui';
 import { emailError, emailTypoHint, normalizeEmail } from '@/lib/email-address';
 import { errorHaptic } from '@/lib/haptics';
@@ -25,6 +26,8 @@ export default function PhoneScreen() {
   // Live mode: `kind` email (the welcome screen's "E-posta ile devam et") or phone. The prototype is phone only.
   const kind: CodeKind = useLocalSearchParams<{ kind?: string }>().kind === 'email' && liveMode() ? 'email' : 'phone';
   const isEmail = kind === 'email';
+  // "Şifremi unuttum" (giris/sifre-giris): the same code, then a new password.
+  const renewing = !!useLocalSearchParams<{ yenile?: string }>().yenile;
   const [digits, setDigits] = useState('');
   const [address, setAddress] = useState('');
   const [busy, setBusy] = useState(false);
@@ -49,7 +52,7 @@ export default function PhoneScreen() {
     setError(null);
     try {
       const r = await startSignInCode(kind, target);
-      router.push({ pathname: '/giris/kod', params: { kind, target, retry: String(r.retryAfter), challenge: r.challenge } });
+      router.push({ pathname: '/giris/kod', params: { kind, target, retry: String(r.retryAfter), challenge: r.challenge, ...(renewing ? { yenile: '1' } : null) } });
     } catch (e) {
       errorHaptic();
       setError(message(e));
@@ -65,6 +68,8 @@ export default function PhoneScreen() {
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1 }}>
           {isEmail ? (
             <AuthHeader step={1} title="E-posta adresin" subtitle="Adresine 6 haneli bir giriş kodu göndereceğiz." />
+          ) : renewing ? (
+            <SignupHeader step={1} total={1} title="Şifreni yenile" subtitle="Hesabının telefon numarasını yaz. SMS ile gelen kodu girince yeni şifreni belirlersin." />
           ) : (
             <AuthHeader step={1} title="Telefon numaran" subtitle="Sana bir doğrulama kodu göndereceğiz." />
           )}
@@ -124,6 +129,7 @@ export default function PhoneScreen() {
               </Text>
             </Pressable>
           )}
+          {renewing && <Text style={styles.note}>Hesabına Google, Apple ya da e-postayla giriyorsan yine öyle gir, sonra Ayarlar › Şifre’den yenile.</Text>}
           <View style={{ flex: 1 }} />
           <View style={{ padding: 20 }}>
             <GradientButton title={busy ? 'Gönderiliyor…' : 'Kod gönder'} onPress={() => void submit()} style={{ opacity: valid && !busy ? 1 : 0.4 }} />
@@ -143,5 +149,6 @@ const useStyles = makeStyles(({ colors, lift }) => ({
   emailInput: { fontSize: 17, letterSpacing: 0 },
   error: { color: colors.red, paddingHorizontal: 20, marginTop: 8 },
   hintRow: { paddingHorizontal: 20, marginTop: 10, alignSelf: 'flex-start' },
+  note: { color: colors.textDim, fontSize: 13, lineHeight: 18, paddingHorizontal: 20, marginTop: 12 },
   hint: { color: colors.textDim, fontSize: 14 },
 }));

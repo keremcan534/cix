@@ -10,6 +10,8 @@
 //   POST /api/auth/email/verify  { email, code, challenge, deviceKey?, deviceInfo?, device? } → { session, user, isNew }
 //   POST /api/auth/google        { idToken, deviceKey?, device? }              → { session, user, isNew }   (GOOGLE_CLIENT_IDS)
 //   POST /api/auth/apple         { idToken, nonce, name?, deviceKey?, device? } → { session, user, isNew }   (APPLE_CLIENT_IDS)
+//   POST /api/auth/password      { login, password, deviceKey?, deviceInfo?, device? } → { session, user }   (login: app ID or phone)
+//   POST /api/me/password        { password, current? }                        → { user }   (docs/SIFRE.md)
 //   POST /api/auth/logout        { all? }                                      → { loggedOut }
 //   GET  /api/sessions                                                         → { sessions }
 //   POST /api/sessions/revoke    { id }                                        → { revoked }
@@ -24,10 +26,17 @@
 //   POST /api/me/phone/start     { phone }                                     → { sent, retryAfter, challenge }   (SMS_PROVIDER)
 //   POST /api/me/phone/verify    { phone, code, challenge }                    → { user }
 // (WhatsApp phone check: whatsapp.mjs.) `user` in these answers and in GET/PATCH /api/me is selfUser plus
-// { email, identities, phoneVerified } (withSignIn). Adding or replacing the e-mail sign-in, and replacing a number
+// { email, identities, phoneVerified, hasPassword } (withSignIn). Adding or replacing the e-mail sign-in, and replacing a number
 // the account already has, needs a sign-in in the last REAUTH_MINUTES (10): an older session gets 403 { code:
 // 'reauth_required' }, so a stolen session can't move the account to the thief's address nor add one that outlives
 // "log out everywhere" (audit auth#4). The old address is told of the change. DELETE /api/me needs it too.
+//
+// Hesap şifresi (owners, 22 Dec 2026; password.mjs, docs/SIFRE.md): a second way in to an account that already has one,
+// never a way to open one. Signing in by phone answers `needsPassword: true` while the account has none (the store
+// reviewers' number excepted), and the app asks for one then; every app before that ignores it and works as it did.
+// Setting one, or changing it without the current one, needs a recent sign-in (reauth_required): "Şifremi unuttum" is
+// an SMS sign-in followed by that. Changing it ends every other session, the web store's too. A sign-in with it from a
+// phone the account was never open on asks for no code (the point is to stop the codes); the account is told of it.
 //
 // Codes (both channels): 6 digits, kept only as a hash, single use. Each start makes its own code with a random
 // `challenge` that verify must send back, so asking for a code at someone else's address neither replaces nor
@@ -95,8 +104,10 @@ import { assertDeliverable, assertMailOn, isGmail, mailboxOf, normalizeEmail, se
 import { welcomeNewAccount } from './referrals.mjs';
 import { endOtherSessions } from './single-device.mjs';
 import { envGate } from './device-env.mjs';
+import { changeTries, hashPassword, passwordMatches, passwordProblem, signInTries, takeTry } from './password.mjs';
 import { audit, deviceSignals, linkDevice, registerDevice } from './sanctions.mjs';
 import { SMS_PROVIDERS, checkByProvider, codeByProvider, sendCode, smsProvider } from './sms.mjs';
+import { systemNotice } from './system-notices.mjs';
 
 const DEV_AUTH = env.ALLOW_DEV_AUTH === '1';
 const PHONE_SIGN_IN = env.PHONE_SIGN_IN === '1';
@@ -196,6 +207,14 @@ function cleanName(v) {
   return r.ok ? { name, refused: null } : { name: '', refused: r.category, said: name };
 }
 const countNameRefusal = (n, u) => (n.refused ? countRefusal(u.id, n.refused, 'signin.name', { text: n.said }) : undefined);
+/** What the password sign-in's first field names: { no } an app ID ("10123412", "ID 1012 3412") or { phone } a number; else null. */
+export function loginOf(v) {
+  if (typeof v !== 'string') return null;
+  const no = v.replace(/^\s*ID\s*:?/i, '').replace(/[\s.-]/g, '');
+  if (/^\d{8}$/.test(no)) return { no };
+  const phone = normalizePhone(v);
+  return phone ? { phone } : null;
+}
 const validKey = (k) => typeof k === 'string' && DEVICE_KEY.test(k);
 const codeOf = (v) => (typeof v === 'string' && /^\d{6}$/.test(v) ? v : null);
 const challengeOf = (v) => (typeof v === 'string' && /^[A-Za-z0-9_-]{22}$/.test(v) ? v : null);
@@ -225,11 +244,22 @@ const auditEvent = (c, uid, action, detail, ip) =>
 
 /**
  * The signed-in person's own view with how they sign in: selfUser plus `email` (the address of the e-mail
- * sign-in, or null), `identities` (sign-in methods besides the phone: 'apple', 'email', 'google') and `phoneVerified`.
+ * sign-in, or null), `identities` (sign-in methods besides the phone: 'apple', 'email', 'google'), `phoneVerified` and
+ * `hasPassword` (whether one is set; never anything of it).
  */
 export async function withSignIn(u, q = db) {
-  const r = await q.query('SELECT provider, email FROM auth_identities WHERE user_id = $1 ORDER BY provider', [u.id]);
-  return { ...selfUser(u), email: r.rows.find((x) => x.provider === 'email')?.email ?? null, identities: r.rows.map((x) => x.provider), phoneVerified: !!u.phone };
+  const r = await q.query(
+    "SELECT provider, email FROM auth_identities WHERE user_id = $1 UNION ALL SELECT 'password', NULL FROM user_passwords WHERE user_id = $1 ORDER BY provider",
+    [u.id],
+  );
+  const ways = r.rows.filter((x) => x.provider !== 'password');
+  return {
+    ...selfUser(u),
+    email: ways.find((x) => x.provider === 'email')?.email ?? null,
+    identities: ways.map((x) => x.provider),
+    phoneVerified: !!u.phone,
+    hasPassword: ways.length < r.rows.length,
+  };
 }
 
 /**
@@ -261,7 +291,7 @@ async function deviceGate(dev, b, existing) {
  * The end of every sign-in: a banned account (or device) gets the ban and an appeal session, everyone else a session.
  * A new account (more.isNew) gets its welcome coins first (referrals.mjs), so `user` carries them.
  */
-async function signedIn(u, dev, b, more = {}) {
+async function signedIn(u, dev, b, more = {}, byPassword = false) {
   const ban = await liveBan(db, u.id, dev?.matched ?? []);
   if (dev) await linkDevice(dev, u.id);
   if (ban) {
@@ -269,7 +299,7 @@ async function signedIn(u, dev, b, more = {}) {
     throw bannedError(ban, { appealSession: await newSession(u.id, b.device, { deviceId: dev?.id ?? null, scope: 'appeal' }) });
   }
   if (more.isNew) u = (await welcomeNewAccount(u.id)) ?? u;
-  const session = await newSession(u.id, b.device, { deviceId: dev?.id ?? null });
+  const session = await newSession(u.id, b.device, { deviceId: dev?.id ?? null, byPassword });
   // Tek cihaz: the account's other phones are signed out now (single-device.mjs).
   await endOtherSessions(u.id, sha(session)).catch((e) => console.error('single device', e.message));
   return { session, user: await withSignIn(u), ...more };
@@ -594,9 +624,12 @@ async function startEmail(email, ip, purpose) {
 /**
  * Adding or replacing a way in, or erasing the account: only within REAUTH_MINUTES of signing in, so a session
  * taken from someone can't move their account to another address, add one of the taker's, or erase it. 403
- * { code: 'reauth_required' }.
+ * { code: 'reauth_required' }. A session opened with the password alone never counts: whoever learnt or guessed the
+ * password would otherwise move the account to their own number at once, and the owner's SMS would find nothing.
  */
 export function assertRecentSignIn(u) {
+  if (u.session_by_password)
+    throw Object.assign(new HttpError(403, 'Güvenliğin için önce çıkış yap, SMS koduyla ya da Google, Apple, e-postayla yeniden gir, sonra tekrar dene'), { extra: { code: 'reauth_required' } });
   if (Date.now() - new Date(u.session_created).getTime() <= REAUTH_MINUTES * 60_000) return;
   throw Object.assign(new HttpError(403, 'Güvenliğin için önce çıkış yapıp yeniden giriş yap, sonra tekrar dene'), { extra: { code: 'reauth_required' } });
 }
@@ -889,7 +922,68 @@ export const authRoutes = {
     await deviceGate(dev, b, find);
     await envGate(dev, b, find, 'phone');
     const { u, isNew } = await accountFor(phone, b.name, dev, b.deviceKey);
-    return signedIn(u, dev, b, { isNew });
+    const out = await signedIn(u, dev, b, { isNew });
+    return { ...out, needsPassword: !out.user.hasPassword && !isReview('sms', phone) };
+  },
+
+  /**
+   * Sign-in with the account's ID or phone number and its password. An ID nobody has, an account without a password and
+   * a wrong password get the same answer after the same work; tries are limited in password.mjs.
+   */
+  async 'POST /api/auth/password'(req) {
+    const b = await readJson(req);
+    const login = loginOf(b.login);
+    if (!login) throw new HttpError(400, 'Kimlik numaranı (ID) ya da telefon numaranı yaz');
+    if (typeof b.password !== 'string' || !b.password) throw new HttpError(400, 'Şifreni yaz');
+    const row = (
+      await db.query(
+        `SELECT u.id, p.hash FROM users u LEFT JOIN user_passwords p ON p.user_id = u.id WHERE ${login.phone ? 'u.phone' : 'u.public_no'} = $1 AND u.deleted_at IS NULL`,
+        [login.phone ?? login.no],
+      )
+    ).rows[0];
+    const dev = await deviceOf(b);
+    const known = dev ? (await db.query('SELECT device_id FROM device_accounts WHERE user_id = $1 AND device_id = ANY($2::bigint[]) LIMIT 1', [row?.id ?? null, dev.matched])).rows[0] : null;
+    const tried = await takeTry(signInTries(login.phone ?? login.no, ipBucket(clientIp(req)), known?.device_id));
+    let good;
+    try {
+      good = await passwordMatches(b.password, row?.hash);
+    } catch (e) {
+      await tried.undo();
+      throw e;
+    }
+    if (!good) throw Object.assign(new HttpError(400, 'ID, telefon numarası ya da şifre yanlış'), { extra: { code: 'wrong_password' } });
+    await tried.right();
+    const find = async () => (await db.query('SELECT * FROM users WHERE id = $1 AND deleted_at IS NULL', [row.id])).rows[0] ?? null;
+    await deviceGate(dev, b, find);
+    await envGate(dev, b, find, 'password');
+    const u = await find();
+    if (!u) throw new HttpError(404, 'Hesap bulunamadı');
+    const out = await signedIn(u, dev, b, {}, true);
+    // Changed while this one was being checked: a session opened with the old password must not outlive the change.
+    const now = (await db.query('SELECT hash FROM user_passwords WHERE user_id = $1', [u.id])).rows[0];
+    if (now?.hash !== row.hash) {
+      await db.query('DELETE FROM sessions WHERE token_hash = $1', [sha(out.session)]);
+      throw Object.assign(new HttpError(400, 'ID, telefon numarası ya da şifre yanlış'), { extra: { code: 'wrong_password' } });
+    }
+    if (!known) {
+      const model = String(deviceSignals(b)?.model ?? '').trim();
+      // The model is what the phone said of itself: contact details in it never reach the notice.
+      const phone = model && !checkText(model).ok ? '' : model;
+      await systemNotice({
+        target: u.id,
+        category: 'security',
+        ref: `new-device:${sha(out.session).slice(0, 16)}`,
+        title: 'Hesabına yeni bir telefondan giriş yapıldı',
+        body: [
+          'Hesabına daha önce kullanılmayan bir telefondan şifreyle giriş yapıldı.',
+          ...(phone ? [`Telefon: ${phone}`] : []),
+          'Bu sendiysen bir şey yapman gerekmez.',
+          'Sen değilsen şifreni hemen yenile: giriş ekranında “Şifremi unuttum”a dokun. Google, Apple ya da e-postayla giriyorsan öyle gir, Ayarlar › Şifre’den yenile.',
+        ].join('\n'),
+        link: '/ayarlar',
+      });
+    }
+    return out;
   },
 
   /** E-mail sign-in, step 1: a code to the address. Off (503, feature 'email') until MAIL_PROVIDERS is set. */
@@ -965,6 +1059,55 @@ export const authRoutes = {
     if (typeof id !== 'string' || !/^[0-9a-f]{16}$/.test(id)) throw new HttpError(400, 'Geçersiz oturum');
     const r = await db.query('DELETE FROM sessions WHERE user_id = $1 AND left(token_hash, 16) = $2', [u.id, id]);
     return { revoked: r.rowCount > 0 };
+  },
+
+  /**
+   * The account's password, set for the first time (after an SMS sign-in, or in Ayarlar) or changed. Changing needs the
+   * current one or a recent sign-in, the first one a recent sign-in: a taken session can't add a way in that outlives it.
+   */
+  async 'POST /api/me/password'(req) {
+    const u = await auth(req);
+    const b = await readJson(req);
+    const hashNow = async (q, lock = '') => (await q.query(`SELECT hash FROM user_passwords WHERE user_id = $1${lock}`, [u.id])).rows[0]?.hash ?? null;
+    const old = await hashNow(db);
+    if (old && typeof b.current === 'string' && b.current) {
+      const tried = await takeTry(changeTries(u.id));
+      let good;
+      try {
+        good = await passwordMatches(b.current, old);
+      } catch (e) {
+        await tried.undo();
+        throw e;
+      }
+      if (!good) throw Object.assign(new HttpError(400, 'Şu anki şifren yanlış'), { extra: { code: 'wrong_password' } });
+      await tried.right();
+    } else assertRecentSignIn(u);
+    const problem = passwordProblem(b.password, u);
+    if (problem) throw Object.assign(new HttpError(400, problem), { extra: { code: 'weak_password' } });
+    const hash = await hashPassword(b.password);
+    const fresh = await tx(async (c) => {
+      const me = (await c.query('SELECT * FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [u.id])).rows[0];
+      if (!me) throw new HttpError(404, 'Hesap bulunamadı');
+      if ((await hashNow(c)) !== old) throw new HttpError(409, 'Şifren az önce değişti, tekrar dene');
+      await c.query('INSERT INTO user_passwords (user_id, hash) VALUES ($1, $2) ON CONFLICT (user_id) DO UPDATE SET hash = EXCLUDED.hash, changed_at = now()', [u.id, hash]);
+      // The web store's sessions go here; the app's below, where the phone hears of it (single-device.mjs).
+      if (old) await c.query("DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2 AND scope = 'store'", [u.id, u.session_hash]);
+      await auditEvent(c, u.id, old ? 'password_changed' : 'password_set', {}, clientIp(req));
+      return me;
+    });
+    if (old) await endOtherSessions(u.id, u.session_hash);
+    await systemNotice({
+      target: u.id,
+      category: 'security',
+      // The first one is said in the chat only: the person is in the middle of signing up.
+      push: !!old,
+      ref: `password:${sha(hash).slice(0, 16)}`,
+      ...(old
+        ? { title: 'Şifren değişti', body: 'Hesabının şifresi değişti; diğer cihazlardaki oturumların kapatıldı.\nBunu sen yapmadıysan giriş ekranında “Şifremi unuttum”a dokunup hemen yeni bir şifre belirle. Google, Apple ya da e-postayla giriyorsan öyle gir, Ayarlar › Şifre’den yenile.' }
+        : { title: 'Şifren hazır', body: `Artık SMS beklemeden girebilirsin: giriş ekranında “Şifreyle giriş”e dokun, ID’ni (${fresh.public_no}) ya da telefon numaranı ve şifreni yaz.\nŞifreni kimseyle paylaşma; Similar Club ekibi senden şifreni istemez.` }),
+      link: '/ayarlar',
+    });
+    return { user: await withSignIn(fresh) };
   },
 
   /** Ayarlar → E-posta ekle / değiştir, step 1: a code to the new address. */

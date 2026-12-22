@@ -324,9 +324,12 @@ export function notify(userIds, { title, body, data = {}, kind = data.type }) {
   (async () => {
     // Only phones whose session still exists (a revoked or signed-out one gets nothing); older rows have none.
     const muted = pushMuteSql(kind, 'p.user_id');
+    // A security notice (docs/SIFRE.md) also reaches the phones a newer sign-in closed in the last day: when it was a
+    // stranger's, the owner's phone is one of them, and the only one that should hear of it.
+    const closed = data.category === 'security' ? "OR s.replaced_at > now() - interval '1 day'" : '';
     const r = await db.query(
       `SELECT p.token, p.kind, p.lang FROM push_tokens p
-        WHERE p.user_id = ANY($1::uuid[]) AND (p.session_hash IS NULL OR EXISTS (SELECT 1 FROM sessions s WHERE s.token_hash = p.session_hash AND s.replaced_at IS NULL))
+        WHERE p.user_id = ANY($1::uuid[]) AND (p.session_hash IS NULL OR EXISTS (SELECT 1 FROM sessions s WHERE s.token_hash = p.session_hash AND (s.replaced_at IS NULL ${closed})))
           ${muted ? `AND NOT ${muted}` : ''}`,
       [userIds],
     );

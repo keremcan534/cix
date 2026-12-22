@@ -263,6 +263,7 @@ export async function eraseAccount(c, id, phone) {
     await c.query("DELETE FROM otp_codes WHERE channel = 'email' AND target IN (SELECT subject FROM auth_identities WHERE user_id = $1 AND provider = 'email')", [id]);
     await c.query('DELETE FROM phone_claims WHERE user_id = $1', [id]);
     await c.query('DELETE FROM auth_identities WHERE user_id = $1', [id]);
+    await c.query('DELETE FROM user_passwords WHERE user_id = $1', [id]);
     await c.query('DELETE FROM push_tokens WHERE user_id = $1', [id]);
     await c.query('DELETE FROM sessions WHERE user_id = $1', [id]);
     await c.query('DELETE FROM follows WHERE follower = $1 OR followee = $1', [id]);

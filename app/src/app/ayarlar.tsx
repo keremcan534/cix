@@ -32,6 +32,7 @@ import { raw } from '@/lib/i18n';
 import { APP_VERSION } from '@/lib/reporting';
 import { formatPhone } from '@/lib/verify-code';
 import { BUBBLE_ROW, bubbleSupported, setBubbleOn, useBubblePref } from '@/lib/room-bubble';
+import { PasswordSheet } from '@/components/password-sheet';
 import { VerifiedPill, VerifySheet } from '@/components/verify-sheet';
 
 type BoolKey = { [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings];
@@ -132,7 +133,13 @@ export default function SettingsScreen() {
   const anyPrivacy = (['profilePublic', 'showOnline', 'showLastSeen', 'showCurrentRoom', 'profileMarks', 'globalHideName'] as const).some(may);
 
   // Live mode: the account's e-mail and checked number (the ways the server has on, lib/remote-config).
-  const { email, phoneVerified } = useApp();
+  const { email, phoneVerified, hasPassword } = useApp();
+  const [passwordOpen, setPasswordOpen] = useState(false);
+  const signOut = () => {
+    logout();
+    // Live mode: a Google account's session ends too, so the next sign-in picks an account again.
+    if (liveMode()) void liveSignOut().catch(() => {});
+  };
   const { signIn, verify } = useRemoteConfig();
   const update = useAppUpdate();
   const install = useInstallState();
@@ -194,6 +201,15 @@ export default function SettingsScreen() {
               subtitle={phoneVerified && phone ? formatPhone(phone) : 'Numaran profilinde görünmez'}
               right={phoneVerified ? <VerifiedPill /> : undefined}
               onPress={canCheckPhone ? () => setVerifyKind('phone') : undefined}
+            />
+          )}
+          {/* The account's password (docs/SIFRE.md); an older server has none. */}
+          {liveMode() && !!signIn?.password && (
+            <ListRow
+              icon="lock-closed-outline"
+              title={hasPassword ? 'Şifre' : 'Şifre belirle'}
+              subtitle={hasPassword ? 'Değiştirmek için dokun' : 'SMS beklemeden, şifrenle gir'}
+              onPress={() => setPasswordOpen(true)}
             />
           )}
         </ListGroup>
@@ -461,11 +477,7 @@ export default function SettingsScreen() {
             title="Çıkış yap"
             chevron={false}
             onPress={() =>
-              confirmLogout(() => {
-                logout();
-                // Live mode: a Google account's session ends too, so the next sign-in picks an account again.
-                if (liveMode()) void liveSignOut().catch(() => {});
-              })
+              confirmLogout(signOut)
             }
           />
           {IS_DEMO && !live && (
@@ -503,6 +515,16 @@ export default function SettingsScreen() {
       </ScrollView>
       <LicensesSheet visible={licenses} onClose={() => setLicenses(false)} />
       {liveMode() && <VerifySheet kind={verifyKind} onClose={() => setVerifyKind(null)} />}
+      {liveMode() && (
+        <PasswordSheet
+          open={passwordOpen}
+          onClose={() => setPasswordOpen(false)}
+          onSignOut={() => {
+            setPasswordOpen(false);
+            signOut();
+          }}
+        />
+      )}
     </SafeAreaView>
   );
 }

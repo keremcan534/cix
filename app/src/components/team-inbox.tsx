@@ -51,6 +51,8 @@ const CATEGORY: Record<string, { icon: keyof typeof Ionicons.glyphMap; color: st
   streamer_rights: { icon: 'shield-checkmark', color: '#0F766E', label: 'Yayıncılık hakkı' },
   // Every new withdrawal request, to its owner (server/api/withdraw.mjs): a security notice.
   withdrawal: { icon: 'cash', color: '#15803D', label: 'Para çekme' },
+  // A password sign-in from a new phone, a new or changed password (server/api/auth.mjs, docs/SIFRE.md).
+  security: { icon: 'lock-closed', color: '#1D4ED8', label: 'Hesap güvenliği' },
   coins_bank: { icon: 'wallet', color: '#B45309', label: 'Coins Bank jeton yüklemesi' },
   // Every coin top-up: a purchase on Google Play, the App Store or the web store, a load by the team (server/api/topup-notice.mjs).
   topup: { icon: 'wallet', color: '#B45309', label: 'Jeton yükleme' },
