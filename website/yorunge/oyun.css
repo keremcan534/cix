@@ -36,6 +36,13 @@ ol, ul { list-style: none; }
 .round svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .round .off, [aria-pressed='false'] .on { display: none; }
 [aria-pressed='false'] .off { display: inline; }
+#muzik[aria-pressed='false'] { color: rgb(150 170 220 / .55); }
+/* The music's own volume, opened by the note: all the way to the left is off. */
+.mixer { position: absolute; z-index: 4; top: 48px; left: 10px; display: flex; align-items: center; gap: 12px; width: 244px; height: 50px; padding: 0 16px; border-radius: 14px; background: #0d1842; box-shadow: var(--rim), 0 10px 26px rgb(2 5 22 / .6); font-size: 14px; font-weight: 700; }
+.mixer[hidden] { display: none; }
+.mixer input { --v: 60%; flex: 1; min-width: 0; height: 44px; margin: 0; background: none; -webkit-appearance: none; appearance: none; touch-action: none; }
+.mixer input::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, #f6bd4a var(--v), rgb(140 170 255 / .28) var(--v)); }
+.mixer input::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: 24px; margin-top: -9px; border-radius: 50%; background: linear-gradient(#ffe3a1, #f0a92f); box-shadow: 0 2px 6px rgb(0 0 0 / .5); }
 .turn { flex: 1; min-width: 0; overflow: hidden; text-align: center; white-space: nowrap; font-size: 12px; font-weight: 700; color: var(--dim); font-variant-numeric: tabular-nums; }
 .face { --face: 24px; position: relative; flex: none; display: grid; place-items: center; width: var(--face); height: var(--face); overflow: hidden; border-radius: 50%; background: #2b4f9e; color: #fff; font-size: calc(var(--face) * .48); line-height: 1; font-style: normal; font-weight: 800; }
 .face.t1 { background: #6a3fa0; } .face.t2 { background: #1f7a78; } .face.t3 { background: #a04a3c; } .face.t4 { background: #8a6a1f; }
@@ -319,6 +326,11 @@ ol, ul { list-style: none; }
 .shake { animation: shake .45s linear; }
 @keyframes shake { 20% { transform: translate(-5px, 3px); } 40% { transform: translate(5px, -3px); } 60% { transform: translate(-3px, -2px); } 80% { transform: translate(2px, 2px); } }
 @media (max-width: 340px) {
+  .bar { gap: 4px; padding-inline: 6px; }
+  .round { width: 30px; }
+  .wallet { gap: 5px; padding-left: 9px; font-size: 13px; }
+  .turn { font-size: 11px; }
+  .mixer { left: 6px; width: 196px; gap: 10px; padding: 0 12px; }
   .desk { grid-template-columns: 42px 1fr; padding-inline: 6px; }
   .auto { flex-basis: 148px; gap: 3px; }
   :where(.auto) > .on { flex-basis: 48px; font-size: 10px; }

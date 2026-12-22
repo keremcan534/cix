@@ -22,15 +22,21 @@ sözleri APK'da yoktur; yeni sürüm gerekmez.
   10× İNANILMAZ, 20×, 50×, 100× ve 200× EFSANE. Yazı ciddidir (sahipler, 22 Aralık 2026: çizilmiş balon harfler "komik
   duruyor" diye kaldırıldı): sayının yazı tipi, metal parlaklık. Her söz kendi biçiminde gelir, kimi harf harf (`oyun.js`
   `CHEER`, `ENTER`).
-- Oyuna girenler sahnenin solunda tablo halindedir: yakıtı üstte, kaçtığı çarpan altında; kaçmamışsa "–", patladıysa "yandı". Her satırda kişinin profil fotoğrafı vardır (sahipler, 22 Aralık 2026); fotoğrafı yoksa adının ilk harfi. Üstte tur
-  numarası yazar (`orbit_rounds.id`; cüzdandaki `r<numara>`). Alttaki şeritte son patlamalar durur; **Daha fazla** ile hepsi
-  açılır: son 50 tur, en yenisi başta. Eski oyundaki "kaç tur hangi aralıkta patladı" tablosu yok (sahipler: oyunda oran yazmaz).
+- Oyuna girenler sahnenin solunda tablo halindedir: yakıtı üstte, kaçtığı çarpan altında; kaçmamışsa "–", patladıysa
+  "yandı". Her satırda kişinin profil fotoğrafı vardır (sahipler, 22 Aralık 2026); fotoğrafı yoksa adının ilk harfi.
+  Üstte tur numarası yazar (`orbit_rounds.id`; cüzdandaki `r<numara>`). Alttaki şeritte son patlamalar durur; **Daha
+  fazla** ile hepsi açılır: son 50 tur, en yenisi başta. Eski oyundaki "kaç tur hangi aralıkta patladı" tablosu yok
+  (sahipler: oyunda oran yazmaz).
 - Patlamadan **Kaç**'a basan roketten fırlar, paraşütü açılır (kendisininki turkuaz ve altın) ve yakıtını o çarpanla
   geri alır; kazanç jeton jeton cüzdana uçar, bakiye sayarak artar. Roketteyken patlarsa yakıt yanar.
 - **Otomatik kaçış:** yakıttan önce seçilen çarpanda kendiliğinden iner. Çarpan ile − ve + tuşları hep görünür;
   kapalıyken onlara dokunmak otomatik kaçışı da açar. Çift'te bidon ve otomatik kaçış satırları aynı düzendedir
   (− | gösterge | +); Oto ile çarpanı ortadaki tek tuştur (sahipler, 22 Aralık 2026: "çok fazla boşluk hissi var").
   Tek / Çift'in simgesi bir ve iki paraşüttür, bidon değil ("karışıklık olmasın").
+- Müzik iki parçadır (`ses/bekle.mp3`, `ses/ucus.mp3`; sahiplerin Gemini hesabında bu oyun için yapıldı): yerdeyken sakin,
+  motorlar ateşlenince uçuş müziği; patlayınca kesilir, sonra sakin olan yavaşça döner. Hoparlörün yanındaki nota müziği
+  kısma sürgüsünü açar (sona kadar kısınca kapanır, telefonda hatırlanır); hoparlör her şeyi susturur. Parça değişirse
+  `oyun.js` içindeki `SONGS` dönüş noktaları da değişmeli.
 - Patlayınca turun **ilk üçü** kürsüye çıkar (sahipler, 22 Aralık 2026: "kazananın egosu nerede?"): ortada altın kupasını
   kaldıran şampiyon, iki yanında ikinci ve üçüncü, arkada spot ışıkları ve altın konfeti. Sıra çarpana göredir, ödüller
   sayarak artar. Birinci oyuncunun kendisiyse başlık "ŞAMPİYON SENSİN" olur. Adlar kısaltılır (Ayş**), fotoğrafları

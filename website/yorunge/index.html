@@ -18,9 +18,13 @@
     <button class="round" id="ses" aria-label="Ses" aria-pressed="true">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.500 9.500z" fill="currentColor"/><path class="on" d="M15 9a4.200 4.200 0 0 1 0 6M17.300 6.700a7.500 7.500 0 0 1 0 10.600"/><path class="off" d="m15.500 9.500 5 5m0-5-5 5"/></svg>
     </button>
+    <button class="round" id="muzik" aria-label="Müziğin sesi" aria-pressed="true" aria-expanded="false" aria-controls="kisma">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17.500V6l9-2v11.500"/><g fill="currentColor"><circle cx="6.700" cy="17.500" r="2.300"/><circle cx="15.700" cy="15.500" r="2.300"/></g><path class="off" d="M4 4l16 16"/></svg>
+    </button>
     <p class="turn" id="turn"></p>
     <button class="wallet" id="yukle" aria-label="Jeton yükle"><span id="balance">–</span><b aria-hidden="true">+</b></button>
   </header>
+  <div class="mixer" id="kisma" hidden><label for="duzey">Müzik</label><input type="range" id="duzey" min="0" max="100" step="5"></div>
 
   <section class="stage" id="stage">
     <canvas id="sky" aria-hidden="true"></canvas>
