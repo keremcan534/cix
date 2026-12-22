@@ -8,6 +8,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
 import { mixWithVoices } from '@/lib/audio-mode';
+import { dropPlayer } from '@/lib/drop-player';
 
 const SRC = {
   tap: require('../../assets/sfx/tap.wav'),
@@ -107,12 +108,7 @@ export function useTableMusic(game: keyof typeof MUSIC | null) {
     }
     return () => {
       player.current = null;
-      try {
-        p?.pause();
-        p?.remove();
-      } catch {
-        // Already gone.
-      }
+      dropPlayer(p);
     };
   }, [going]);
   useEffect(() => {
