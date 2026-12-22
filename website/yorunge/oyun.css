@@ -246,15 +246,23 @@ ol, ul { list-style: none; }
 .mode[aria-checked='false'] span:first-child, .mode[aria-checked='true'] span:last-child { background: url(img/tus-altin.webp) center / 100% 100%; color: #3a2200; font-weight: 800; }
 .two .desk { grid-template-rows: 50px 50px; }
 .two .mode { grid-row: 1 / 3; font-size: 12px; }
+.two .mode span { gap: 3px; justify-items: center; }
+/* One can or two, over the words. */
+.two .mode span::before { content: ''; width: 20px; height: 20px; background: url(img/yakit-2.webp) center / contain no-repeat; }
+.two .mode span:last-child::before { width: 32px; background: url(img/yakit-2.webp) left / 20px no-repeat, url(img/yakit-4.webp) right / 20px no-repeat; }
+.two .mode[aria-checked='true'] span:first-child::before { opacity: .6; }
 .two .pair { grid-area: 1 / 2 / 3 / 3; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; min-width: 0; }
-.half { min-width: 0; display: flex; flex-direction: column; justify-content: space-between; padding: 5px; border-radius: 12px; background: var(--well); box-shadow: var(--rim); }
-.half .pick { height: 28px; }
-.half .can { --lit: .4; flex: 1; min-width: 0; height: 28px; margin-left: 6px; padding-left: 31px; display: grid; place-content: center start; background: var(--can) left center / 28px no-repeat, radial-gradient(26px 15px at 14px 50%, rgb(var(--beam) / var(--lit)), transparent); font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; }
-.half .auto { flex: none; height: 28px; padding: 0; gap: 4px; background: none; box-shadow: none; }
-.half .on { flex-basis: 36px; height: 28px; font-size: 12px; }
-.half .auto .step { height: 28px; }
-.half .auto .step button { width: 28px; height: 27px; }
-.half .step output { font-size: 12.5px; }
+.half { min-width: 0; display: flex; flex-direction: column; justify-content: space-between; padding: 4px; border-radius: 12px; background: var(--well); box-shadow: var(--rim); }
+/* Both rows are built alike, so their keys stand under each other: − | what is set | +. */
+.half .step { flex: none; display: grid; grid-template-columns: 28px minmax(0, 1fr) 28px; align-items: stretch; gap: 3px; height: 29px; padding: 0; background: none; box-shadow: none; }
+.half .step button { width: 100%; height: 29px; font-size: 17px; }
+.half .can { display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 0; border-radius: 8px; background: radial-gradient(58% 85% at 50% 100%, rgb(var(--beam) / .42), transparent), rgb(4 9 32 / .72); box-shadow: inset 0 0 0 1px rgb(140 170 255 / .2), inset 0 2px 5px rgb(0 0 0 / .4); font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.half .can::before { content: ''; flex: none; width: 27px; height: 27px; background: var(--can) center / contain no-repeat; }
+.half .num { height: 13px; }
+/* The automatic escape is the whole middle key: its name and the multiplier it leaves at. */
+.half .step .on { display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 0; border-radius: 8px; background: #22377c; box-shadow: inset 0 0 0 1px rgb(140 170 255 / .28); font-size: 11.5px; font-weight: 700; color: #cfdaf8; white-space: nowrap; }
+.half .step .on[aria-checked='true'] { color: #fff; background: url(img/tus-yesil.webp) center / 100% 100%; box-shadow: none; }
+.half .step output { min-width: 0; font-size: 13.5px; letter-spacing: -.2px; color: inherit; }
 .half .main { flex: none; height: 34px; font-size: 15px; border-image-width: 0 17px; }
 .half .main small { font-size: 11px; }
 .half .main.escape { font-size: 17px; }
@@ -271,7 +279,6 @@ ol, ul { list-style: none; }
 .step { flex: none; display: flex; align-items: center; justify-content: space-between; height: 21px; }
 .step button::before { content: ''; position: absolute; inset: -4px -3px; }
 .step button { position: relative; width: 26px; height: 21px; background: url(img/tus.webp) center / 100% 100%; font-size: 16px; font-weight: 700; line-height: 1; color: #fff; }
-.half .pick button { width: 28px; height: 26px; }
 .step button:disabled { opacity: .35; }
 .step output { min-width: 50px; text-align: center; color: #ffd68a; font-weight: 800; font-size: 13px; font-variant-numeric: tabular-nums; }
 .auto.locked { opacity: .6; pointer-events: none; }
@@ -321,12 +328,12 @@ ol, ul { list-style: none; }
   .cans button { gap: 2px; padding: 0 2px; font-size: 11.5px; --foot: 13px; }
   .cans button::before { width: 19px; }
   .cans .num { height: 10px; }
-  .half .pick button { width: 24px; }
-  .half .auto { gap: 3px; }
-  .half .auto .step button { width: 22px; }
-  .half .on { flex-basis: 28px; font-size: 11px; }
-  .half .step output { font-size: 11px; }
-  .half .can { margin-left: 3px; padding-left: 27px; background-size: 25px, auto; font-size: 13px; }
+  .half .step { grid-template-columns: 25px minmax(0, 1fr) 25px; gap: 2px; }
+  .half .step .on { gap: 2px; font-size: 10px; }
+  .half .step output { font-size: 11.5px; letter-spacing: -.2px; }
+  .half .can { gap: 3px; }
+  .half .can::before { width: 21px; }
+  .half .num { height: 11.5px; }
 }
 @media (prefers-reduced-motion: reduce) { .shake, .top, .top *, .top::before, .top li div::after, .main.escape, .mult.pop span, .mult.beat span, .mult.beat .wave, [data-phase='ignite'] .mult span { animation: none !important; } [data-phase='ignite'] .ring, .ring .comet { display: none !important; } }
 /* The smallest phones: the champion stays clear of the words. */
