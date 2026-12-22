@@ -2,7 +2,9 @@
 // Android checks never started, most on phones whose own browser is the default (Oppo, Tecno, Huawei, Xiaomi's Mi
 // Browser), and owners saw the camera never open, an English message instead. The page now opens in the app's own
 // window (components/verify-web: a WebView with the camera granted, as the provider advises), after the app has the
-// camera permission; a browser is only the fallback, Chrome first. Pure: tests/verify-browser.test.ts.
+// camera permission; a browser is only the fallback, Chrome first. iPhone the same since 22 Dec 2026: the page used to
+// open in Safari's window, where the app itself never asked for the camera, so "Kamera" wasn't even in the app's iPhone
+// settings and nobody could finish a check. Pure: tests/verify-browser.test.ts.
 
 /** Browsers whose Custom Tab runs the provider's live camera step, best first. */
 export const GOOD_BROWSERS = [
@@ -40,7 +42,13 @@ export function clientText(os: string, version: string | null | undefined, brows
 /** Said under a check that was opened but never started, on Android: how to get the camera step to run. */
 export const ANDROID_START_HINT = 'Kamera açılmadıysa: telefonun Ayarlar › Uygulamalar › Similar Club › İzinler bölümünden kamera iznini aç, sonra tekrar dene.';
 
-/** The app's own words around the provider's page (Android shows it in the app's window): all Turkish. */
+/** The same on iPhone. */
+export const IOS_START_HINT = 'Kamera açılmadıysa: telefonun Ayarlar › Uygulamalar › Similar Club › Kamera iznini aç, sonra tekrar dene.';
+
+/** Phones open the page in the app's own window, after the app has asked for the camera; the web build in the browser. */
+export const verifyInApp = (os: string) => os === 'ios' || os === 'android';
+
+/** The app's own words around the provider's page (the app's window): all Turkish. */
 export const VERIFY_WEB_TEXT = {
   title: 'Cinsiyet doğrulaması',
   loading: 'Doğrulama açılıyor…',
@@ -57,14 +65,27 @@ export const VERIFY_WEB_TEXT = {
 export const VERIFY_RETURN = 'similarclub://kimlik-dogrulama';
 /**
  * What the app's window does with a page the provider's flow opens: the way back closes it ('back'), https pages load,
- * anything else (another app's scheme, intent:, file:, http) is refused.
+ * anything else (another app's scheme, intent:, file:, http) is refused. `top` false: a frame inside the page (iPhone
+ * asks for those too), which may also be the page's own about: or blob: content.
  */
-export function pageNav(url: string): 'back' | 'load' | 'block' {
+export function pageNav(url: string, top = true): 'back' | 'load' | 'block' {
   if (typeof url !== 'string') return 'block';
   if (url === VERIFY_RETURN || url.startsWith(`${VERIFY_RETURN}?`) || url.startsWith(`${VERIFY_RETURN}/`)) return 'back';
   if (/^https:\/\/[^\s]+$/i.test(url) || url === 'about:blank') return 'load';
+  if (!top && /^(about|blob):/i.test(url)) return 'load';
   return 'block';
 }
 
 /** The browser the provider tells apps to name in a WebView (a plain mobile Chrome), so its camera step runs. */
 export const VERIFY_WEB_UA = 'Mozilla/5.0 (Linux; Android 10; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36';
+
+/**
+ * What the window says it is. iPhone: Safari of the phone's own version (the page picks its video format and its iOS
+ * camera steps by it; a plain WebView's name has no "Safari" and an Android one would be wrong there).
+ */
+export function verifyUa(os: string, version?: unknown): string {
+  if (os !== 'ios') return VERIFY_WEB_UA;
+  const m = typeof version === 'string' ? /^(\d+)\.(\d+)/.exec(version) : null;
+  const [major, minor] = m ? [m[1], m[2]] : ['18', '5'];
+  return `Mozilla/5.0 (iPhone; CPU iPhone OS ${major}_${minor} like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/${major}.${minor} Mobile/15E148 Safari/604.1`;
+}

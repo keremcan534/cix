@@ -10,8 +10,9 @@ import { VerifyWeb } from '@/components/verify-web';
 import { Button, Card, Header, VerifiedBadge } from '@/components/ui';
 import { showAlert } from '@/lib/alert';
 import { liveMode, message } from '@/lib/live';
+import { afterSheet } from '@/lib/sheet-gap';
 import { openVerifyPage, startVerify, useVerifyState, verifyBrowser, verifyClient, withdrawVerify } from '@/lib/live/verify';
-import { ANDROID_START_HINT, VERIFY_WEB_TEXT } from '@/lib/verify-browser';
+import { ANDROID_START_HINT, IOS_START_HINT, VERIFY_WEB_TEXT, verifyInApp } from '@/lib/verify-browser';
 import { WOMAN_WHY_TEXT, canStart, canWithdraw, kindDone, kindText, statusText, type VerifyKind } from '@/lib/verify-core';
 import { useApp } from '@/store';
 import { makeStyles, useTheme } from '@/theme';
@@ -19,7 +20,7 @@ import { makeStyles, useTheme } from '@/theme';
 /**
  * Kimlik Doğrulamam (server/api/verify.mjs, docs/YUZ_DOGRULAMA.md): the ID check for money out and the optional face
  * check for the blue badge. Each opens only after its own consent (the server's text, box unticked); the provider's
- * page opens in the browser and sends the person back here (similarclub://kimlik-dogrulama), and the screen asks the
+ * page opens in the app's window and sends the person back here (similarclub://kimlik-dogrulama), and the screen asks the
  * server again whenever it comes back to the front.
  */
 export default function VerifyScreen() {
@@ -33,7 +34,7 @@ export default function VerifyScreen() {
   const [busy, setBusy] = useState<VerifyKind | null>(null);
   const [asking, setAsking] = useState<VerifyKind | null>(null);
   const [ticked, setTicked] = useState(false);
-  // Android: the provider's page in the app's own window (components/verify-web).
+  // The provider's page in the app's own window (components/verify-web).
   const [web, setWeb] = useState<{ kind: VerifyKind; url: string; title: string } | null>(null);
   const closeWeb = () => {
     if (!web) return;
@@ -44,6 +45,8 @@ export default function VerifyScreen() {
   const webToBrowser = async (url: string) => {
     const kind = web?.kind;
     setWeb(null);
+    // iPhone opens Safari's window only once this one has gone.
+    await new Promise<void>((done) => afterSheet(done));
     await openVerifyPage(url, await verifyBrowser());
     if (kind) pageClosed(kind);
   };
@@ -51,9 +54,10 @@ export default function VerifyScreen() {
   const begin = async (kind: VerifyKind, version: string) => {
     setBusy(kind);
     try {
-      // Android: the page opens in the app's own window (components/verify-web), which needs the camera permission
-      // first: without it the session isn't even opened, and the person hears why in Turkish.
-      const inApp = Platform.OS === 'android';
+      // The page opens in the app's own window (components/verify-web), which needs the camera permission first: without
+      // it the session isn't even opened, and the person hears why in Turkish. iPhone too: in Safari's window the app
+      // never asked for the camera, and the check couldn't be done (owners, 22 Dec 2026).
+      const inApp = verifyInApp(Platform.OS);
       if (inApp && !(await cameraAllowed())) return;
       const r = await startVerify(kind, version, await verifyClient(inApp ? 'webview' : undefined));
       if (r.consentChanged) {
@@ -74,8 +78,7 @@ export default function VerifyScreen() {
         setWeb({ kind, url: r.url, title: kindText(kind, state ?? { genderCheck: false }).title });
         return;
       }
-      // iPhone: the provider's page in a window over the app (owners, 8 Dec 2026: nobody leaves the app); its camera works
-      // there. It closes by itself when the page sends the person back (similarclub://kimlik-dogrulama), or with its X.
+      // The web build: the browser's own window.
       await openVerifyPage(r.url);
       pageClosed(kind);
     } catch (e) {
@@ -163,7 +166,7 @@ export default function VerifyScreen() {
                 )}
                 {((kind === 'id' && state.payoutNeedsId) || (kind === 'face' && state.payoutNeedsFace)) && !done && <Text style={styles.note}>Para çekmek için bu doğrulama şart.</Text>}
                 {!!text && <Text style={styles.body}>{text}</Text>}
-                {Platform.OS === 'android' && !done && (state[kind]?.status === 'pending' || state[kind]?.status === 'expired') && <Text style={styles.dim}>{ANDROID_START_HINT}</Text>}
+                {verifyInApp(Platform.OS) && !done && (state[kind]?.status === 'pending' || state[kind]?.status === 'expired') && <Text style={styles.dim}>{Platform.OS === 'ios' ? IOS_START_HINT : ANDROID_START_HINT}</Text>}
                 {!state.on[kind] && !done && <Text style={styles.dim}>Doğrulama şu an kapalı; açılınca buradan yapabilirsin.</Text>}
 
                 {asking === kind && consent ? (
@@ -218,7 +221,7 @@ export default function VerifyScreen() {
 }
 
 /**
- * Android: whether the app may use the camera, asked now if it hasn't been; a refusal is told in Turkish with the way to
+ * Whether the app may use the camera, asked now if it hasn't been; a refusal is told in Turkish with the way to
  * the phone's settings (the provider's page would otherwise show its own message, which owners saw in English).
  */
 async function cameraAllowed(): Promise<boolean> {

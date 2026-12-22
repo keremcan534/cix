@@ -251,3 +251,14 @@ iznini nereden açacağı yazar. iPhone eskisi gibi (1.2.4 düzeltmesi). Sunucu 
 (`client`) kaydeder; böylece bir dahaki sefere tahmin yürütmeden bakılır. Eski APK'lar eskisi gibi açar, `client`
 göndermez.
 
+## iPhone'da kamera hiç sorulmuyordu (22 Aralık 2026)
+
+Sahip: "iOS'ta hâlâ kamera açılmıyor, kullanıcıdan kamera için izin bile istemiyor." iPhone'un Ayarlar'ında Similar
+Club'ın izinlerinde "Kamera" satırı yoktu: iPhone bu satırı ancak uygulama kamerayı ilk kez isteyince ekler, doğrulama
+ise Safari'nin penceresinde açılıyor ve uygulama kamerayı hiç istemiyordu.
+
+Düzeltme (uygulama): iPhone da Android gibi. "Devam et" önce iPhone'un kamera sorusunu çıkarır; izin yoksa "Kamera izni
+gerekli" ve "Ayarları aç" gelir, oturum açılmaz. Sayfa uygulamanın kendi penceresinde açılır ve kendini telefonun
+Safari'si olarak tanıtır. Dönüş adresi artık iki telefonda da pencereyi kapatır (önce telefona gidiyor, pencere açık
+kalabiliyordu). Yeni iPhone derlemesi gerekir; **iPhone'da denenmeden çözüldü sayılmaz.** Bu yol da takılırsa sıradaki
+adım Didit'in kendi iPhone paketi (`@didit-protocol/sdk-react-native`).
