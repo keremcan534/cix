@@ -1,4 +1,4 @@
-# Oyun masası (Okey, Pişti, Batak)
+# Oyun masası (Okey, Pişti, Batak, Ludo)
 
 2 Aralık 2026, sahiplerin isteği: odada şık, basit masa oyunları. **Ücretsizdir:** jeton, elmas, ödül, sıralama ve
 kayıtlı puan yoktur. Puanlar masada kalır, masa kapanınca silinir. Bu yüzden şans oyunu değildir; yine de mağaza
@@ -8,17 +8,48 @@ formlarında "oyun var" diye yazılır ([`YAYIN_HAZIRLIGI.md`](YAYIN_HAZIRLIGI.m
 
 - **Oda menüsü › Oyun masası.** Oda sahibi ve yöneticiler oyunu ve uzunluğunu seçip masayı açar. Odada aynı anda bir masa olur.
 - Masa varken mikrofonların üstünde bir **şerit** durur: hangi oyun, kaç kişi, "Sıra sende!". Dokununca masa açılır.
-- Masa tam ekrandır, oda arkada sürer: sesler ve müzik kesilmez. Aşağı ok masayı küçültür, koltuk sizde kalır.
+- Okey, Pişti ve Batak tam ekrandır, oda arkada sürer: sesler ve müzik kesilmez. **Ludo** odanın üst kısmında durur, altta
+  odanın sohbeti, mikrofonu, sesi, emojisi ve hediyesi kullanılır (aşağıda "Ludo"). Aşağı ok masayı küçültür, koltuk sizde kalır.
 - Boş koltuğa odadaki herkes oturur. Oyun başlayınca boş kalanlara **bot** geçer. Süren oyunda botun yerine de oturulur.
 - Süre biterse masa o kişinin yerine oynar; üst üste iki kez olursa yerine bot geçer.
 - El bitince 9 saniye sonra yeni el dağıtılır; "Hemen devam" beklemez. Masada kimse kalmazsa masa silinir.
-- Menüde: nasıl oynanır, masa sesi (yalnız bu telefonda), masadan kalk, masayı kapat.
+- Menüde: nasıl oynanır, masa sesi (yalnız bu telefonda; Ludo'da tahtanın köşesindeki düğmede), masadan kalk, masayı kapat.
 
 | Oyun | Kişi | Seçenek | Kural özeti |
 | --- | --- | --- | --- |
 | Okey | 4 | 3, 5 ya da 10 el | Seri/grup ya da 7 çift. Bitiş 2 puan; çiftle ya da okey atarak 4. Biten taş gösterilir. |
 | Pişti | 2, ya da 4 (eşli) | tek el, 51, 101 puan | As ve Vale 1, sinek 2'lisi 2, karo 10'lusu 3, çok kart 3, pişti 10, Vale piştisi 20. |
 | Batak | 4 | 3, 5 ya da 11 el | İhaleli: 5–13 söz, en yüksek söyleyen kozu seçer. Söz tutmayan sözü kadar kaybeder. |
+| Ludo | 2 ya da 4 | Klasik 4 pul (varsayılan), Hızlı 2 pul | Bütün pullarını ilk eve sokan kazanır. Roketli kareler pulu ileri ya da geri uçurur. |
+
+## Ludo (22 Aralık 2026, sahiplerin isteği)
+
+**Kurallar**
+- 6 atan pulunu yola çıkarır. 6 atan, pul kıran ya da pulunu eve sokan bir daha atar; üst üste üçüncü 6 sırayı geçirir.
+- Eve tam sayıyla girilir. Yıldızlı karelerde, çıkış karelerinde ve yan yana duran iki pulda kırma olmaz.
+- **Tuzaklı kareler:** yoldaki 8 roketli kareden birine gelen pul roket olur ve 1–6 kare ileri ya da geri uçar. Yönü ve kaç
+  kare uçacağını sunucu rastgele seçer; geri giden pul çıkış karesinin arkasına düşmez, roketin indirdiği yeni bir roketli
+  kare bir daha uçurmaz.
+- Zarı ve roketi **sunucu atar**; değiştirilmiş bir uygulama kendi zarını gönderemez. Tek hamle varsa kendiliğinden oynanır.
+- Hamle süresi 15 saniye. Botlarla ölçülen maç süresi (300 maçın ortancası, her hamleye 1 saniye düşünme ile): 4 kişi 4 pul
+  23 dakika, 4 kişi 2 pul 8 dakika, 2 kişi 4 pul 9 dakika, 2 kişi 2 pul 4 dakika.
+
+**Ekran**
+- Tahta ekranın enindedir, benim rengim hep sol alttadır. Masa tahtanın bittiği yerde biter; altta odanın sohbeti, yazı alanı,
+  mikrofonu, "Oda sesi", mesajları ve hediyesi açıktır. Yazarken tahta sohbetin son satırlarına yer açar. Oda roketi ve müzik
+  çubuğu masa açıkken gizlenir.
+- Zar, oyuncunun yanında durur; sıra sendeyken parlar ve **zarın kendisine dokunulur** (ayrı düğme yoktur).
+- **Emoji:** oyuncu odanın emoji ekranından bir emoji seçince emoji, oyundaki profil fotoğrafının üzerinde oynar; mikrofonda
+  olması gerekmez. Mikrofonu olmayan oyuncunun emojisini yalnız masası açık olanlar görür. "Koltuk tepkileri" ayarına uyar.
+- **Ses:** tahtanın sağ üst köşesindeki küçük düğme iki çubuk açar: "Müzik" ve "Oyun sesi". Yalnız bu telefonda saklanır.
+  Odada müzik ya da video çalarken, görüşmedeyken ve "Oda sesi" kapalıyken oyunun müziği susar.
+
+**Dosyalar:** kurallar `server/api/tables/ludo.mjs`; tahtanın sayıları ve hareketlerin hesabı `app/src/lib/tables/ludo.ts` (süreler iki
+tarafta aynı olmalı, testi var); ekran `app/src/components/tables/ludo.tsx` ve `ludo-sounds.tsx`; tablo izni göç `317`.
+Görseller ve müzik: [`VARLIK_KAYNAKLARI.md`](VARLIK_KAYNAKLARI.md) madde 6.
+
+**Eski uygulamalar** Ludo'yu tanımaz: odada masa yokmuş gibi görür, o odada başka masa açmak isterlerse "açık bir Ludo masası
+var" cevabını alırlar.
 
 ## Nasıl çalışır
 
@@ -114,8 +145,9 @@ reddeder.
 
 ## Testler
 
-- Sunucu: `server/api/test/tables.test.mjs` (26 test): kurallar, izinler, aynı anda iki hamle, süre, gizli eller, kapatma anahtarı.
-- Uygulama: `app/tests/tables.test.ts` (19 test): sunucunun ürettiği her görünüm okunur, bozuk veriler, ıstaka taş kaybettirmez,
+- Sunucu: `server/api/test/tables.test.mjs` (38 test): kurallar, izinler, aynı anda iki hamle, süre, gizli eller, kapatma anahtarı,
+  Ludo'nun zarı ve roketi.
+- Uygulama: `app/tests/tables.test.ts` (30 test): Ludo tahtasının sunucuyla aynı olması, roketin hedefe inmesi; sunucunun ürettiği her görünüm okunur, bozuk veriler, ıstaka taş kaybettirmez,
   seri dağınık taşlardan ayrı durur, aynı masa ikinci kez çizilmez, el sonu penceresi biri kalkınca yeniden açılmaz,
   hamleler tek tek gider.
 - Ekranlar telefon boyunda (390 × 844 ve 360 × 640) tarayıcıda, gerçek kurallarla botlara karşı denendi.

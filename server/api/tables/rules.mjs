@@ -1,5 +1,5 @@
 // Oyun masası (tables.mjs): what every game's table shares, as pure functions over its state. No database, no network,
-// no clock. Okey, Pişti and Batak are files of their own beside this one. Nothing here is money: the games are free,
+// no clock. Okey, Pişti, Batak and Ludo are files of their own beside this one. Nothing here is money: the games are free,
 // the points stay on the table and go with it.
 //
 // State: { game, opts, seats: [user id or null], status: 'waiting' | 'playing' | 'over', turn (seat), hand (which one),
@@ -8,17 +8,20 @@
 // show the last move), g: the game's own state }. An empty seat is played by a bot while a hand goes on.
 //
 // A game's file exports:
-//   meta          { name, sizes, turnMs }
+//   meta          { name, sizes, turnMs, botMs? }     botMs: a bot quicker than the table's usual one
 //   options(o)    the opener's choices, checked and completed, with `seats`; null when wrong
 //   deal(t, rnd)  → { g, turn }                       a new hand for t.hand
 //   move(t, seat, m, rnd) → the changed fields of t, or a string: why not (called for the seat on turn)
 //   bot(t, seat, rnd)     → a move that is valid now, from what that seat may see
 //   view(t, seat)         → { pub, mine }             mine only for a seat (seat −1: null)
+//   sameClock?(t, auto)   → true when the seat on turn, still on turn after a move, goes on with the clock it had
+//                           (`auto`: the table made that move for them)
 import * as batak from './batak.mjs';
+import * as ludo from './ludo.mjs';
 import * as okey from './okey.mjs';
 import * as pisti from './pisti.mjs';
 
-const GAMES = { okey, pisti, batak };
+const GAMES = { okey, pisti, batak, ludo };
 export const TABLE_GAMES = Object.fromEntries(Object.entries(GAMES).map(([id, g]) => [id, g.meta]));
 /** A person who runs out of time this many turns in a row gets a bot in their seat. */
 export const MISSES = 2;
@@ -89,6 +92,10 @@ export function autoPlay(t, rnd) {
 }
 
 export const turnMs = (t) => GAMES[t.game].meta.turnMs;
+/** How long a bot takes, where the game asks for less than `usual`. */
+export const botMs = (t, usual) => Math.min(usual, GAMES[t.game].meta.botMs ?? usual);
+/** Is `after` still the same turn of the same seat, on the clock it started with? */
+export const sameClock = (before, after, auto) => after.status === 'playing' && after.turn === before.turn && !!GAMES[after.game].sameClock?.(after, auto);
 export const people = (t) => t.seats.filter(Boolean);
 /** Seat `seat`'s view of the game (−1: someone watching). */
 export const viewOf = (t, seat) => (t.g ? GAMES[t.game].view(t, seat) : { pub: null, mine: null });

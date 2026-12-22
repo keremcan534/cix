@@ -3,17 +3,20 @@
 import { useEffect, useState } from 'react';
 import { Keyboard, Platform } from 'react-native';
 
-export function useKeyboardOpen() {
-  const [open, setOpen] = useState(false);
+export const useKeyboardOpen = () => useKeyboardTop() !== null;
+
+/** Where the keyboard's upper edge is on the screen while it is up; null while it is down. */
+export function useKeyboardTop() {
+  const [top, setTop] = useState<number | null>(null);
   useEffect(() => {
     const showEvt = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const hideEvt = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
-    const a = Keyboard.addListener(showEvt, () => setOpen(true));
-    const b = Keyboard.addListener(hideEvt, () => setOpen(false));
+    const a = Keyboard.addListener(showEvt, (e) => setTop(e.endCoordinates.screenY));
+    const b = Keyboard.addListener(hideEvt, () => setTop(null));
     return () => {
       a.remove();
       b.remove();
     };
   }, []);
-  return open;
+  return top;
 }

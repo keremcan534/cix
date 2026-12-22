@@ -1,5 +1,5 @@
 // No table yet: the room's staff pick the game and its length here; everyone else reads that there is none. The rules
-// of the three games, shown from the table's menu too.
+// of the games, shown from the table's menu too.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useState } from 'react';
@@ -17,6 +17,7 @@ const ABOUT: Record<GameId, string> = {
   okey: '4 kişi, seri ve çift',
   pisti: '2 kişi ya da 2’ye 2',
   batak: '4 kişi, koz ve söz',
+  ludo: 'Zar, pul ve roketli tuzaklar',
 };
 type Opt = { key: string; label: string; values: { v: number; text: string }[] };
 const OPTIONS: Record<GameId, Opt[]> = {
@@ -26,8 +27,12 @@ const OPTIONS: Record<GameId, Opt[]> = {
     { key: 'seats', label: 'Kişi', values: [{ v: 2, text: '2 kişi' }, { v: 4, text: '4 kişi, eşli' }] },
     { key: 'to', label: 'Bitiş', values: [{ v: 0, text: 'Tek el' }, { v: 51, text: '51 puan' }, { v: 101, text: '101 puan' }] },
   ],
+  ludo: [
+    { key: 'pieces', label: 'Oyun', values: [{ v: 4, text: 'Klasik, 4 pul' }, { v: 2, text: 'Hızlı, 2 pul' }] },
+    { key: 'seats', label: 'Kişi', values: [{ v: 2, text: '2 kişi' }, { v: 4, text: '4 kişi' }] },
+  ],
 };
-const DEFAULTS: Record<GameId, Record<string, number>> = { okey: { hands: 5 }, batak: { hands: 5 }, pisti: { seats: 2, to: 51 } };
+const DEFAULTS: Record<GameId, Record<string, number>> = { okey: { hands: 5 }, batak: { hands: 5 }, pisti: { seats: 2, to: 51 }, ludo: { seats: 4, pieces: 4 } };
 
 export const RULES: Record<GameId, string[]> = {
   okey: [
@@ -51,6 +56,13 @@ export const RULES: Record<GameId, string[]> = {
     'Yerdeki renge uymak ve elinde varsa daha büyüğünü atmak zorunludur. Renk yoksa koz atarsın.',
     'Koz çıkmadan kozla başlanmaz.',
     'Söz veren sözünü tutarsa aldığı el kadar puan alır, tutamazsa sözü kadar kaybeder. Öbürleri aldıkları eli yazar; hiç el alamayan da söz kadar kaybeder.',
+  ],
+  ludo: [
+    'Sıran gelince zarı atarsın. 6 atan bir pulunu yola çıkarır.',
+    '6 atınca, rakibin pulunu kırınca ya da pulunu eve sokunca bir daha atarsın. Üst üste üçüncü 6’da sıra geçer.',
+    'Roketli kareler tuzaktır: pulun rokete dönüşür ve 1 ile 6 kare arasında ileri ya da geri uçar. Nereye gideceği belli olmaz.',
+    'Rakibin tek duran puluna gelirsen onu yuvasına yollarsın. Yıldızda, başlangıç karesinde ve yan yana iki pulda kırılmaz.',
+    'Eve girmek için tam sayıyı atman gerekir. Bütün pullarını eve ilk sokan kazanır.',
   ],
 };
 
@@ -77,7 +89,8 @@ export function Opener({ busy, onOpen }: { busy: boolean; onOpen: (game: GameId,
   const [opts, setOpts] = useState(DEFAULTS);
   return (
     // As wide as the screen: the page centres its children, which would leave it as wide as its longest line.
-    <ScrollView style={p.scroll} contentContainerStyle={p.body}>
+    <View style={p.scroll}>
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={p.body}>
       <Text style={p.title}>Bir masa kur</Text>
       <Text style={p.lead}>Odadakiler oturur, boş koltuklara bot geçer. Sohbet ve sesler sürer.</Text>
       {GAME_IDS.map((g) => {
@@ -110,8 +123,11 @@ export function Opener({ busy, onOpen }: { busy: boolean; onOpen: (game: GameId,
           </PressableScale>
         );
       })}
+    </ScrollView>
+    {/* Always in sight: with four games the list is longer than a short phone. */}
+    <View style={p.dock}>
       {OPTIONS[game].map((o) => (
-        <View key={o.key} style={{ gap: 8 }}>
+        <View key={o.key} style={p.optRow}>
           <Text style={p.optLabel}>{o.label}</Text>
           <View style={p.opts}>
             {o.values.map(({ v, text }) => {
@@ -127,27 +143,30 @@ export function Opener({ busy, onOpen }: { busy: boolean; onOpen: (game: GameId,
           </View>
         </View>
       ))}
-      <GoldButton icon="add-circle" label="Masayı aç" disabled={busy} onPress={() => onOpen(game, opts[game])} style={{ marginTop: 6 }} />
+      <GoldButton icon="add-circle" label="Masayı aç" disabled={busy} onPress={() => onOpen(game, opts[game])} style={{ marginTop: 2 }} />
       <Text style={p.free}>Ücretsiz: jeton, elmas ya da ödül yok.</Text>
-    </ScrollView>
+    </View>
+    </View>
   );
 }
 
 const p = StyleSheet.create({
   scroll: { flex: 1, alignSelf: 'stretch' },
-  body: { padding: 16, gap: 14, width: '100%', maxWidth: 520, alignSelf: 'center' },
+  body: { padding: 16, gap: 12, width: '100%', maxWidth: 520, alignSelf: 'center' },
   title: { color: GOLD.light, fontSize: 24, lineHeight: 30, fontFamily: fonts.display },
   lead: { color: 'rgba(255,255,255,0.78)', fontSize: 14, lineHeight: 20, marginTop: -8 },
   rimGlow: { borderRadius: 22 },
   rim: { borderRadius: 22, padding: 1.5, overflow: 'hidden' },
-  game: { borderRadius: 20.5, overflow: 'hidden', minHeight: 116, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 18, paddingVertical: 12 },
+  game: { borderRadius: 20.5, overflow: 'hidden', minHeight: 92, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 18, paddingVertical: 12 },
   cover: { position: 'absolute', left: '34%', right: 0, top: 0, bottom: 0 },
   gameName: { color: '#FFFFFF', fontSize: 25, lineHeight: 32, fontFamily: fonts.display, textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 6 },
   gameAbout: { maxWidth: '50%', color: 'rgba(255,255,255,0.9)', fontSize: 13, lineHeight: 18, fontWeight: '600' },
   check: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: GOLD.base },
-  optLabel: { color: 'rgba(255,255,255,0.8)', fontSize: 13, lineHeight: 18, fontWeight: '700' },
-  opts: { flexDirection: 'row', gap: 8 },
-  opt: { height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)' },
+  dock: { gap: 10, paddingHorizontal: 16, paddingTop: 12, width: '100%', maxWidth: 520, alignSelf: 'center', borderTopWidth: 1, borderColor: 'rgba(242,199,110,0.22)' },
+  optRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  optLabel: { width: 46, color: 'rgba(255,255,255,0.8)', fontSize: 13, lineHeight: 18, fontWeight: '700' },
+  opts: { flex: 1, flexDirection: 'row', gap: 8 },
+  opt: { height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)' },
   optOn: { backgroundColor: GOLD.base, borderColor: GOLD.light },
   optText: { color: '#FFFFFF', fontSize: 14, lineHeight: 18, fontWeight: '800' },
   free: { textAlign: 'center', color: 'rgba(255,255,255,0.6)', fontSize: 12, lineHeight: 17 },

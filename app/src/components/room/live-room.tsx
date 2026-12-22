@@ -219,6 +219,7 @@ import { DUET_LATE_MS, DUET_WAIT_MS, STAGE_GAP_MS, duetOf, type Duet, type DuetS
 import { stickerIdOf, stickerToken } from '@/lib/stickers';
 import { hasRankEmoji, isRankEmojiId } from '@/lib/rank-emoji-core';
 import { sendRankEmoji } from '@/lib/live/rank-emoji';
+import { atTableOf } from '@/lib/live/tables';
 import { useApp, type MyRoom } from '@/store';
 import { rankOfServer, useMyFrame, useMyRankMicFx, useMyRankLook, useMyRankWave } from '@/components/rank/use-rank-look';
 import { playEntryMusic } from '@/components/rank/entry-music';
@@ -1071,6 +1072,10 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     if (menuOpen && real && gamesLive) void refreshApiGames();
   }, [menuOpen, real, gamesLive]);
   const openTable = useCallback(() => setTableOpen(true), []);
+  // Ludo lies over the room's upper part, down to here on the screen (0: no table over the room).
+  const [tableEnd, setTableEnd] = useState(0);
+  // My emoji plays over my photo: on my mic, or at the Ludo table I am playing at (owners, 22 Dec 2026), mic or not.
+  const faceShown = () => amSeated || (tableEnd > 0 && atTableOf(id));
   // Own server room: mic 1 still to take once the voice server says who sits where (the effect after sitMe below).
   const ownerEntry = useRef(false);
   // Enter the room (presence) once past the password, and leave it when the screen closes. Own room: the host takes mic 1.
@@ -1926,8 +1931,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   // one it hasn't opened; mine is drawn here once the server took it (its packet back to me is skipped, lib/live/room).
   const sendRank = async (rid: string) => {
     if (!real) return showAlert('Gönderilemedi', 'Rütbe emojileri yalnız gerçek odalarda gönderilir.');
-    const seat = amSeated;
-    if (!seat && chatBlocked) return chatMuted ? showSanction(chatMuted) : undefined;
+    const seat = faceShown();
+    if (!amSeated && chatBlocked) return chatMuted ? showSanction(chatMuted) : undefined;
     setEmojiOpen(false);
     try {
       await sendRankEmoji(id, rid, seat);
@@ -3891,7 +3896,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         ...(myRole !== 'member' && !pk && (!liveMode() || real) ? [{ key: 'pk', label: 'PK', emoji: '⚔️', art: artSource('pk-takim-pk'), colors: ['#FF6576', '#B81F66'] as [string, string], onPress: () => (setPanel(null), setPkSetup(true)) }] : []),
         ...(canFunctions ? [{ key: 'poll', label: 'Anket', emoji: '📊', art: ROOM_ICON_ART.poll, colors: ['#0EA5E9', '#2563EB'] as [string, string], onPress: () => setPanel('poll') }] : []),
         ...(roomType === 'qa' ? [{ key: 'qa', label: 'Sorular', emoji: '❓', art: ROOM_ICON_ART.questions, colors: ['#F97316', '#DC2626'] as [string, string], onPress: () => setPanel('qa'), badge: questions.filter((q) => !q.picked).length }] : []),
-        // Oyun masası: free Okey, Pişti and Batak (docs/MASA_OYUNLARI.md); everyone may look, the staff open it.
+        // Oyun masası: free Okey, Pişti, Batak and Ludo (docs/MASA_OYUNLARI.md); everyone may look, the staff open it.
         ...(real && !featureOff('tables') ? [{ key: 'table', label: 'Oyun masası', art: ROOM_ICON_ART.table, colors: ['#F2C76E', '#B8860B'] as [string, string], onPress: () => (setPanel(null), setTableOpen(true)) }] : []),
         ...(real && gamesOn ? [{ key: 'games', label: 'Oyunlar', emoji: '🎮', colors: ['#22C55E', '#0E7490'] as [string, string], onPress: () => (setPanel(null), setGamesOpen(true)) }] : []),
         // Müzik is the room's staff's and its DJs' (they play it); everyone else just hears it.
@@ -4369,7 +4374,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   if (!full) return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
   // The notices floating over the room start under the Balkon bar, over the chat, so they never lie on the mics (while
   // typing the chat has no room for them: right under the header).
-  const noticeTop = typing || !headerH || !balkonLine ? insets.top + headerH + 4 : insets.top + headerH + balkonLine + 6;
+  const noticeTop = Math.max(typing || !headerH || !balkonLine ? insets.top + headerH + 4 : insets.top + headerH + balkonLine + 6, tableEnd ? tableEnd + 6 : 0);
   // A question to answer (its card is at most 134 px tall) stays clear of the controls however short the chat is.
   const promptTop = roomH ? Math.max(insets.top + headerH + 4, Math.min(noticeTop, insets.top + roomH - controlsH - 134)) : noticeTop;
   // While one is up, passing news (a win, an arrival) waits for its turn, so nothing lies over the question.
@@ -4484,6 +4489,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
             box={steadyBox(roomH, headerH, controlsH)}
             floor={strip ? 0 : 120}
             onLine={setBalkonLine}
+            under={Math.max(0, tableEnd - insets.top - headerH)}
             typing={typing}
             guess={Math.round(win.height * 0.34)}
             onTouchStart={emojiOpen ? () => setEmojiOpen(false) : undefined}
@@ -4580,7 +4586,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
                   fill
                   onClose={() => setEmojiOpen(false)}
                   onAnimate={sendAnim}
-                  hint={amSeated ? undefined : 'Koltukta değilsin; emoji mesaja eklenir.'}
+                  hint={faceShown() ? undefined : 'Koltukta değilsin; emoji mesaja eklenir.'}
                   onPick={(e) => {
                     // A Rütbe emoji goes through the server, which checks it (never phone to phone).
                     const rankId = stickerIdOf(e);
@@ -4593,7 +4599,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
                     }
                     // Sahne: only from a mic, and not one after another.
                     if (isStageSticker(stickerIdOf(e))) {
-                      if (!amSeated) return showAlert('Önce mikrofona otur', 'Sahne animasyonları oturduğun mikrofonda oynar.');
+                      if (!faceShown() || (!amSeated && duetOf(stickerIdOf(e)))) return showAlert('Önce mikrofona otur', 'Sahne animasyonları oturduğun mikrofonda oynar.');
                       if (nowMs() - lastStage.current < STAGE_GAP_MS) return showAlert('Biraz yavaş', 'Birkaç saniye sonra yeniden gönderebilirsin.');
                       const duet = duetOf(stickerIdOf(e));
                       if (duet && !seatedKey.split(',').some(Boolean)) return showAlert('Mikrofonda başka kimse yok', 'Bu animasyona mikrofondaki bir kişi karşılık verir.');
@@ -4604,10 +4610,11 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
                         return setEmojiOpen(false);
                       }
                     }
-                    if (amSeated) {
+                    if (faceShown()) {
+                      if (!amSeated && chatBlocked) return chatMuted ? showSanction(chatMuted) : undefined;
                       tapHaptic();
                       react('me', e);
-                      // Server room: the others see it over my seat too (lib/live/room-bus 'react').
+                      // Server room: the others see it over my seat, or at the table, too (lib/live/room-bus 'react').
                       if (real) sendSignal({ t: 'react', emoji: e });
                       setEmojiOpen(false);
                     } else if (stickerIdOf(e)) send(e);
@@ -4720,8 +4727,9 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
           </View>
         </KeyboardAvoid>
       </SafeAreaView>
-      {/* Over the room, not in its flow: the mics never move when the music comes on (components/room/music-float). */}
-      {musicEnabled && (
+      {/* Over the room, not in its flow: the mics never move when the music comes on (components/room/music-float).
+          Not over an open Ludo table. */}
+      {musicEnabled && !tableEnd && (
         <FloatingMusicBar
           music={shownMusic}
           canControl={canControlMusic}
@@ -5122,7 +5130,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
               : { count: followerCount(hostId), lastAt: followerInvites[id], onSend: inviteFollowers }
         }
       />
-      {real && <TableScreen roomId={id} me={myServerId()} staff={canManage} visible={tableOpen} onClose={() => setTableOpen(false)} />}
+      {real && <TableScreen roomId={id} me={myServerId()} staff={canManage} visible={tableOpen} hush={soundOff || callActive || metaVideo?.status === 'playing' || (musicEnabled && !!liveMusic && liveMusic.startedAt !== null)} typing={typing} reactions={settings.seatReactions ? reactions : undefined} onEnd={setTableEnd} onClose={() => setTableOpen(false)} />}
       {real && gamesOn && <RoomGames visible={gamesOpen && full} onClose={() => setGamesOpen(false)} />}
       <RoomMenuSheet visible={panel === 'menu'} onClose={() => setPanel(null)} sections={menuSections.map((sec) => ({ ...sec, items: sec.items.map((it) => (MENU_TOGGLES.has(it.key) ? it : { ...it, onPress: () => (menuReturn.current.push('menu'), it.onPress()) })) }))} />
       <ActionSheet
@@ -5189,7 +5197,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       <GiftAir bursts={bursts} flights={flights} />
       {/* Oda roketi and Çiftler Sıralaması: one tap from the room. */}
       {/* Not over the room's games (owners, 14 Dec 2026: the rocket and Çiftler Sıralaması hide while they are open). */}
-      {shortcutsShown && !gamesOpen && <RoomShortcuts rocket={rocketNow} onRocket={() => setPanel('rocket')} style={[styles.wheelBtn, { bottom: overBar }]} />}
+      {shortcutsShown && !gamesOpen && !tableEnd && <RoomShortcuts rocket={rocketNow} onRocket={() => setPanel('rocket')} style={[styles.wheelBtn, { bottom: overBar }]} />}
       <StageFx stage={fxStage} muted={fxMuted} still={settings.reduceMotion} lite={settings.lowData} onDone={closeCue} />
       <ComboWheel combo={combo} onPress={pressCombo} onExpire={endCombo} />
       {visible && luckyStrips.length > 0 && <LuckyStrips strips={luckyStrips} onDone={(k) => setLuckyStrips((l) => l.filter((x) => x.key !== k))} />}

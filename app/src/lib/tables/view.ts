@@ -2,9 +2,9 @@
 // read here defensively: a game or a shape this version doesn't know counts as no table, never as a crash. Pure, so the
 // tests read it without the app.
 
-export type GameId = 'okey' | 'pisti' | 'batak';
-export const GAME_IDS: readonly GameId[] = ['okey', 'pisti', 'batak'];
-export const GAME_NAME: Record<GameId, string> = { okey: 'Okey', pisti: 'Pişti', batak: 'Batak' };
+export type GameId = 'okey' | 'pisti' | 'batak' | 'ludo';
+export const GAME_IDS: readonly GameId[] = ['okey', 'pisti', 'batak', 'ludo'];
+export const GAME_NAME: Record<GameId, string> = { okey: 'Okey', pisti: 'Pişti', batak: 'Batak', ludo: 'Ludo' };
 
 /** What the whole room knows of its table. */
 export type TableBrief = { game: GameId; status: 'waiting' | 'playing' | 'over'; seats: number; people: number; openedBy: string | null };
@@ -70,7 +70,24 @@ type Base = {
 export type OkeyTable = Base & { game: 'okey'; hands: number; pub: OkeyPub | null; mine: OkeyMine | null };
 export type PistiTable = Base & { game: 'pisti'; to: number; pub: PistiPub | null; mine: PistiMine | null };
 export type BatakTable = Base & { game: 'batak'; hands: number; pub: BatakPub | null; mine: BatakMine | null };
-export type GameTable = OkeyTable | PistiTable | BatakTable;
+/** What a throw or a move did: the piece went `from` → `to`, over the rocket square `via` when it flew. */
+export type LudoEvent = {
+  n: number;
+  seat: number;
+  die: number;
+  /** The die was thrown in this event (false: a piece chosen after it). */
+  rolled: boolean;
+  piece: number | null;
+  from: number | null;
+  via: number | null;
+  to: number | null;
+  captured: { seat: number; piece: number; from: number }[];
+  note: 'none' | 'sixes' | null;
+};
+export type LudoPub = { colors: number[]; pieces: number[][]; phase: 'roll' | 'move'; die: number | null; movable: number[]; n: number; last: LudoEvent | null };
+/** `pieces`: how many each has. Nothing is hidden in Ludo, so there is no view of one's own. */
+export type LudoTable = Base & { game: 'ludo'; pieces: number; pub: LudoPub | null; mine: null };
+export type GameTable = OkeyTable | PistiTable | BatakTable | LudoTable;
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : null);
@@ -178,6 +195,32 @@ function batakPub(p: Obj, n: number): BatakPub | null {
   };
 }
 
+/** A step: −1 in base, 0–50 on the loop, 51–55 in the home column, 56 home. */
+const STEP = [-1, 56] as const;
+function ludoEvent(v: unknown, n: number, count: number): LudoEvent | null {
+  const e = obj(v);
+  if (!e || !int(e.n, 1, 1e6) || !int(e.seat, 0, n - 1) || !int(e.die, 1, 6)) return null;
+  const base = { n: e.n, seat: e.seat, die: e.die, rolled: e.rolled === true, note: (['none', 'sixes'] as const).find((x) => x === e.note) ?? null };
+  const captured = Array.isArray(e.captured) ? e.captured.map(obj).flatMap((c) => (c && int(c.seat, 0, n - 1) && int(c.piece, 0, count - 1) && int(c.from, ...STEP) ? [{ seat: c.seat, piece: c.piece, from: c.from }] : [])) : [];
+  if (int(e.piece, 0, count - 1) && int(e.from, ...STEP) && int(e.to, ...STEP)) return { ...base, piece: e.piece, from: e.from, via: int(e.via, 0, 50) ? e.via : null, to: e.to, captured };
+  return { ...base, piece: null, from: null, via: null, to: null, captured: [] };
+}
+function ludoPub(p: Obj, n: number, count: number): LudoPub | null {
+  const colors = ints(p.colors, 0, 3, 4);
+  const phase = (['roll', 'move'] as const).find((x) => x === p.phase);
+  const pieces = Array.isArray(p.pieces) ? p.pieces.map((x) => ints(x, ...STEP, 4)) : [];
+  if (!phase || colors?.length !== n || new Set(colors).size !== n || pieces.length !== n || pieces.some((x) => x?.length !== count)) return null;
+  return {
+    colors,
+    pieces: pieces as number[][],
+    phase,
+    die: int(p.die, 1, 6) ? p.die : null,
+    movable: ints(p.movable, 0, count - 1, 4) ?? [],
+    n: int(p.n, 0, 1e6) ? p.n : 0,
+    last: ludoEvent(p.last, n, count),
+  };
+}
+
 /** The server's table, or null when this version can't draw it. `now`: this phone's clock. */
 export function parseTable(raw: unknown, now: number): GameTable | null {
   const t = obj(raw);
@@ -185,7 +228,7 @@ export function parseTable(raw: unknown, now: number): GameTable | null {
   const status = statusOf(t?.status);
   if (!t || !game || !status || typeof t.room !== 'string' || !int(t.version, 0, Number.MAX_SAFE_INTEGER) || !Array.isArray(t.seats)) return null;
   const n = t.seats.length;
-  if (n < 2 || n > 4 || (game !== 'pisti' && n !== 4)) return null;
+  if (n < 2 || n > 4 || (n !== 4 && (n !== 2 || (game !== 'pisti' && game !== 'ludo')))) return null;
   const seats = t.seats.map((s, i): TableSeat | null => {
     const o = obj(s);
     if (!o) return null;
@@ -227,6 +270,11 @@ export function parseTable(raw: unknown, now: number): GameTable | null {
     if (p && !pub) return null;
     const hand = m && ints(m.hand, 0, CARD, 4);
     return { ...base, game, to: int(opts.to, 0, 999) ? opts.to : 51, pub, mine: hand ? { hand } : null };
+  }
+  if (game === 'ludo') {
+    const pieces = opts.pieces === 2 ? 2 : 4;
+    const pub = p ? ludoPub(p, n, pieces) : null;
+    return p && !pub ? null : { ...base, game, pieces, pub, mine: null };
   }
   const pub = p ? batakPub(p, n) : null;
   if (p && !pub) return null;
@@ -310,9 +358,10 @@ export function seatAt(place: Place, mySeat: number, n: number): number {
   return -1;
 }
 
-/** The match's rule under the game's name: "2. el / 5", "51 puana", "Tek el". */
+/** The match's rule under the game's name: "2. el / 5", "51 puana", "Tek el", "Hızlı, 2 pul". */
 export function matchText(t: GameTable): string {
   if (t.game === 'pisti') return t.to ? `${t.to} puana` : 'Tek el';
+  if (t.game === 'ludo') return t.pieces === 4 ? 'Klasik, 4 pul' : 'Hızlı, 2 pul';
   return t.hand ? `${t.hand}. el / ${t.hands}` : `${t.hands} el`;
 }
 /** "−5" with a real minus sign. */
