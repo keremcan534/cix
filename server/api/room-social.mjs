@@ -22,6 +22,7 @@
 // follower invite (one row per send, none per follower) after 8 days; an erased account's rows go with it
 // (social.mjs eraseAccount).
 import { HttpError, PLAN_PER_CALL, auth, blockedBetween, db, env, int, limit, publicText, readJson, tx, userId } from './core.mjs';
+import { notCrew } from './crew-rule.mjs';
 import { presenceTracked, roomService, voiceParticipants, writeSeat } from './live.mjs';
 import { inviteRefusal } from './privacy.mjs';
 import { notify } from './push.mjs';
@@ -195,7 +196,7 @@ function weekRanks() {
       `SELECT r.id, sum(g.total) AS coins
          FROM gift_events g JOIN rooms r ON r.id::text = regexp_replace(g.room, '^oda-', '')
         WHERE g.room IS NOT NULL AND g.created_at >= date_trunc('week', now() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul'
-          AND r.closed_at IS NULL
+          AND r.closed_at IS NULL AND ${notCrew('g.sender')} AND ${notCrew('r.owner')}
         GROUP BY r.id HAVING sum(g.total) > 0 ORDER BY coins DESC, r.id LIMIT 3`,
     )
     .then((r) => new Map(r.rows.map((x, i) => [x.id, i + 1])));

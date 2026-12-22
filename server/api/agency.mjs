@@ -28,6 +28,7 @@
 //   GET  /api/agency/notices?id=
 import { agencyMessagePerformance, periodOf } from './auto-chat.mjs';
 import { HttpError, PLAN_PER_CALL, REF, UUID, assertClean, auth, blockedBetween, clientIp, db, env, liveBan, move, readJson, text, tx } from './core.mjs';
+import { crewCash, crewSql, crewWall, isCrew } from './crew-rule.mjs';
 import { diamondValueTl, sellMinDiamonds, sellMinText } from './catalog.mjs';
 import { live } from './live-settings.mjs';
 import {
@@ -399,7 +400,8 @@ export const agencyRoutes = {
   async 'GET /api/agency/lookup'(req, url) {
     const me = await auth(req);
     const { agency: a, assistant } = await triedCode(me.id, () => resolveJoinCode(db, url.searchParams.get('code')));
-    if (a.status !== 'approved') {
+    // A test account's agency (crew-rule.mjs) is nobody's but the test accounts', and they have no other.
+    if (a.status !== 'approved' || (await isCrew(db, a.owner_id)) !== (await isCrew(db, me.id))) {
       codeMiss(me.id);
       throw new HttpError(404, 'Bu kodla aktif bir ajans yok');
     }
@@ -417,6 +419,7 @@ export const agencyRoutes = {
       const method = b.method ?? 'code';
       if (!['code', 'link', 'application'].includes(method)) bad('Geçersiz katılım yolu');
       if (a.status !== 'approved') throw new HttpError(409, 'Bu ajans şu an yayıncı kabul etmiyor');
+      if ((await isCrew(c, a.owner_id)) !== (await isCrew(c, x.u.id))) throw crewWall();
       const st = await streamerState(c, x.u.id, x.s);
       if (st.open) throw new HttpError(409, st.open === a.id ? 'Zaten bu ajanstasın' : 'Zaten bir ajansa bağlısın; değiştirmek için transfer talebi oluştur');
       assertEligible(st);
@@ -794,9 +797,10 @@ export const agencyRoutes = {
         WHERE u.deleted_at IS NULL AND u.id <> $1 AND (u.name ILIKE $2 OR u.username ILIKE $2)
           AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker = $1 AND b.blocked = u.id) OR (b.blocker = u.id AND b.blocked = $1))
           AND ($5::boolean = false OR ${womanSql('u')})
+          AND ${crewSql('u.id')} = $6::boolean
         ORDER BY lower(u.username) = lower($3) IS TRUE DESC, lower(u.name) = lower($3) DESC, u.name ILIKE $4 DESC, u.name, u.id
         LIMIT 20`,
-      [x.u.id, `%${esc}%`, q, `${esc}%`, x.s.streamer_policy.women_only],
+      [x.u.id, `%${esc}%`, q, `${esc}%`, x.s.streamer_policy.women_only, await isCrew(db, a.owner_id)],
     );
     return {
       users: r.rows.map((u) => ({ id: u.id, name: u.name, username: u.username ?? null, avatarUrl: u.avatar_url ?? null, agency: u.agency_id === a.id ? 'this' : u.agency_id ? 'other' : null })),
@@ -815,6 +819,7 @@ export const agencyRoutes = {
         ? await c.query('SELECT id, name FROM users WHERE id = $1 AND deleted_at IS NULL', [uuid(b.user, 'kullanıcı')])
         : await c.query('SELECT id, name FROM users WHERE lower(username) = lower($1) AND deleted_at IS NULL', [text(b.username, 2, 40, 'Kullanıcı adı')]);
       if (!target.rowCount) throw new HttpError(404, 'Kullanıcı bulunamadı');
+      if ((await isCrew(c, a.owner_id)) !== (await isCrew(c, target.rows[0].id))) throw crewWall();
       const open = await c.query('SELECT agency_id FROM agency_streamers WHERE streamer_id = $1 AND ended_at IS NULL', [target.rows[0].id]);
       if (open.rowCount) throw new HttpError(409, open.rows[0].agency_id === a.id ? 'Bu yayıncı zaten ajansında' : 'Bu yayıncı başka bir ajansa bağlı; ancak kendi transfer talebiyle geçebilir');
       const st = await streamerState(c, target.rows[0].id, x.s);
@@ -1057,6 +1062,7 @@ export const agencyRoutes = {
       const r0 = ref(b.ref);
       const same = await c.query('SELECT * FROM agency_payouts WHERE agency_id = $1 AND ref = $2', [a.id, r0]);
       if (same.rowCount) return { payout: { id: Number(same.rows[0].id), amount: d4(same.rows[0].amount), status: same.rows[0].status }, replay: true };
+      if (await isCrew(c, a.owner_id)) throw crewCash();
       // A closed agency's owner may still ask for what it earned (its last payout): no minimum, the same approval and
       // payment by two people. A suspended one waits.
       const closed = a.status === 'closed';
@@ -1129,6 +1135,7 @@ export const agencyRoutes = {
       if (a.owner_id !== x.u.id) throw await refusal(c, x.u.id, 'payouts.bank', 'agency', a.id, "Hak edişi Jeton Noktası'na yalnız ajansın sahibi aktarabilir");
       const same = await c.query('SELECT * FROM agency_payouts WHERE agency_id = $1 AND ref = $2', [a.id, r0]);
       if (same.rowCount) return { payout: bankPayoutView(same.rows[0], bank), replay: true };
+      if (await isCrew(c, a.owner_id)) throw crewCash();
       if (x.s.payout_policy.bank_sale === false) throw new HttpError(403, "Ajans hak edişini Jeton Noktası'na aktarma şu an kapalı");
       const closed = a.status === 'closed';
       if (a.status !== 'approved' && !closed) throw new HttpError(403, 'Askıdaki ajans ödeme alamaz');
@@ -1217,6 +1224,7 @@ export const agencyRoutes = {
       if (a.owner_id !== x.u.id) throw await refusal(c, x.u.id, 'payouts.self', 'agency', a.id, 'Hak edişi hesabına yalnız ajansın sahibi aktarabilir');
       const same = await c.query('SELECT * FROM agency_payouts WHERE agency_id = $1 AND ref = $2', [a.id, r0]);
       if (same.rowCount) return { payout: { id: Number(same.rows[0].id), amount: d4(same.rows[0].amount), status: same.rows[0].status }, replay: true };
+      if (await isCrew(c, a.owner_id)) throw crewCash();
       if (x.s.payout_policy.self_transfer === false) throw new HttpError(403, 'Ajans hak edişini hesaba aktarma şu an kapalı');
       const closed = a.status === 'closed';
       if (a.status !== 'approved' && !closed) throw new HttpError(403, 'Askıdaki ajans ödeme alamaz');

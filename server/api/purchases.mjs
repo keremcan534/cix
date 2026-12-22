@@ -39,6 +39,7 @@ import { addVipPoints } from './vip-month.mjs';
 import crypto from 'node:crypto';
 
 import { HttpError, auth, db, env, limit, readJson, selfUser, sha, tx } from './core.mjs';
+import { crewBuy, isCrew } from './crew-rule.mjs';
 import { PACK_BY_PRODUCT, packsSetUp, tlOfCoins } from './catalog.mjs';
 import { campaignBonus, campaignRef } from './live-registry.mjs';
 import { campaignAt, live } from './live-settings.mjs';
@@ -298,6 +299,8 @@ export const purchaseRoutes = {
       if (typeof b.transactionId !== 'string' || !/^[A-Za-z0-9_-]{8,64}$/.test(b.transactionId)) throw new HttpError(400, 'Geçersiz satın alma');
       proof = { sandbox: true, transactionId: b.transactionId, purchaseTime: Date.now(), finish: () => {} };
     } else throw new HttpError(400, 'Geçersiz platform');
+    // A test account pays no real money (crew-rule.mjs). Not consumed, so Google gives the money back by itself in 3 days.
+    if (!proof.sandbox && (await isCrew(db, u.id))) throw crewBuy();
     const out = await credit(u, b.platform, pack, proof.transactionId, proof.sandbox, proof.purchaseTime, proof.charged ?? null);
     // The coins are committed: Google's consume (up to 10 s, or failing) neither holds up nor fails this answer. The app
     // consumes too, and a retry of this purchase (its replay) asks Google again.

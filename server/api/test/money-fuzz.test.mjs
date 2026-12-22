@@ -706,6 +706,18 @@ describe('Para: aynı anda rastgele işlemler', () => {
     };
     const result = await runFuzz({ call: fuzzCall, people, mix: MIX, labels: LABELS, ops: OPS, random, pick });
     const { summary } = result;
+    // A web store action done to its end is never left to luck either: every one of the run may have been turned down, or
+    // its order moved on. The same requests as in the mix, answered by the same rules.
+    const actionDone = async () => (await q("SELECT 1 FROM store_actions WHERE status = 'done' LIMIT 1")).length > 0;
+    for (let i = 0; i < 60 && !(await actionDone()); i++) {
+      for (const l of ['web sipariş', 'web ödeme', 'web işlem isteği', 'web işlem onayı']) {
+        const made = await MIX.find((m) => m.labels.includes(l)).build(pick(people));
+        for (const [label, method, path, body, session, headers] of !made ? [] : Array.isArray(made[0]) ? made : [made]) {
+          const [st, j] = await fuzzCall(method, path, body, session, headers);
+          assert.ok(st === 200 || LABELS[label].refuse.includes(st), `${label}: beklenmeyen ${st} ${JSON.stringify(j).slice(0, 200)}`);
+        }
+      }
+    }
     // The web store's late webhooks land (sent at most 200 ms after their answer).
     await new Promise((r) => setTimeout(r, 1000));
 

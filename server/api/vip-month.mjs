@@ -12,6 +12,7 @@
 // VIP points: every coin loaded (a store purchase, a Jeton Noktası sale, a management load) is one point; a store
 // refund and a management load taken back take theirs back (addVipPoints, written with the time in vip_points).
 import { HttpError, auth, claimRef, db, env, int, once, readJson, tx } from './core.mjs';
+import { isCrew } from './crew-rule.mjs';
 import { docsNow, svipLevel } from './levels.mjs';
 import { live } from './live-settings.mjs';
 import { systemNotice } from './system-notices.mjs';
@@ -62,6 +63,11 @@ const pointsIn = async (c, userId, from, to = null) =>
 async function judge(c, id, now) {
   const u = (await c.query('SELECT * FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [id])).rows[0];
   if (!u?.vip_eval_at || new Date(u.vip_eval_at) > now) return null;
+  // A test account (crew.mjs) keeps the VIP level it tries: its month only moves on.
+  if (await isCrew(c, id)) {
+    await c.query('UPDATE users SET vip_eval_at = $2 WHERE id = $1', [id, nextMonthStart(Math.max(+now, +new Date(u.vip_eval_at)))]);
+    return null;
+  }
   const docs = docsNow();
   const evalAt = new Date(u.vip_eval_at);
   const start = u.vip_period_start ? new Date(u.vip_period_start) : evalAt;

@@ -7,6 +7,7 @@
 // centre's weights. A tier moves only after `promotion_min_periods` / `demotion_min_periods` evaluations in a
 // row point the same way, at most `max_step` tiers at once, never during a centre hold, never on a spike.
 import { db, tx } from './core.mjs';
+import { crewAgencySql } from './crew-rule.mjs';
 import { audit, calcEvent, e4, nextCadenceStart, notice, rateAt, settingsAt, tierName, tierRate, topRate } from './agency-lib.mjs';
 
 const addMonths = (t, n) => {
@@ -65,7 +66,7 @@ async function metrics(c, s, asOf, from) {
            AND NOT EXISTS (SELECT 1 FROM agency_penalties p WHERE p.violation_id = v.id AND p.cancelled_at IS NOT NULL)) AS violation_points,
        (SELECT EXISTS (SELECT 1 FROM agency_commissions k WHERE k.reclaimed_at IS NULL AND k.agency_id = a.id AND k.occurred_at >= $7 AND k.occurred_at < $1)) AS recent_income
      FROM agencies a
-    WHERE a.status IN ('approved', 'suspended') AND a.approved_at IS NOT NULL AND a.approved_at <= $1`,
+    WHERE a.status IN ('approved', 'suspended') AND a.approved_at IS NOT NULL AND a.approved_at <= $1 AND NOT ${crewAgencySql('a')}`,
     [asOf, from, prevFrom, lastMonth, activeFrom, p.require_verified, idleFrom],
   );
   return r.rows.map((x) => {

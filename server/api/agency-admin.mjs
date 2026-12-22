@@ -13,6 +13,7 @@
 //        | payouts/decide | transfers/decide | roles | staff/set | staff/remove | bd | ops-score
 //        | violation | appeals/decide | simulate | jobs/run
 import { HttpError, PLAN_PER_CALL, REF, UUID, auth, clientIp, db, env, liveBan, publicNoOf, readJson, text, tx } from './core.mjs';
+import { crewAgencySql, notCrew } from './crew-rule.mjs';
 import { payoutTl } from './catalog.mjs';
 import { agencyMove, agencyPayout, queueEvent } from './finance-sync.mjs';
 import { live } from './live-settings.mjs';
@@ -576,7 +577,7 @@ export const agencyAdminRoutes = {
          u.public_no AS owner_no, u.deleted_at IS NOT NULL AS owner_deleted,
          (SELECT row_to_json(z) FROM (SELECT ro.id, ro.title, ru.public_no::text AS no FROM rooms ro JOIN users ru ON ru.id = ro.owner WHERE ro.id = a.room_id AND ro.closed_at IS NULL) z) AS room
        FROM agencies a LEFT JOIN users u ON u.id = a.owner_id
-      WHERE a.status IN ('approved', 'suspended', 'pending', 'draft') ORDER BY a.level, a.name LIMIT 5000`,
+      WHERE a.status IN ('approved', 'suspended', 'pending', 'draft') AND NOT ${crewAgencySql('a')} ORDER BY a.level, a.name LIMIT 5000`,
     );
     const rows = all ? r.rows : r.rows.filter((a) => x.acc.bd.has(a.id));
     const live = (a) => a.status === 'approved' || a.status === 'suspended';
@@ -635,11 +636,11 @@ export const agencyAdminRoutes = {
     const x = await center(db, req, 'agencies.view');
     const { level_pending30: pending30, ...r } = (
       await db.query(
-        `SELECT (SELECT count(*) FROM agencies WHERE level = 1 AND status = 'approved')::int AS tops,
-                (SELECT count(*) FROM agencies WHERE level > 1 AND status = 'approved')::int AS subs,
-                (SELECT count(*) FROM agencies WHERE status = 'suspended')::int AS suspended,
-                (SELECT count(*) FROM agencies WHERE status = 'pending')::int AS pending,
-                (SELECT count(*) FROM agency_streamers WHERE ended_at IS NULL)::int AS streamers,
+        `SELECT (SELECT count(*) FROM agencies a WHERE level = 1 AND status = 'approved' AND NOT ${crewAgencySql('a')})::int AS tops,
+                (SELECT count(*) FROM agencies a WHERE level > 1 AND status = 'approved' AND NOT ${crewAgencySql('a')})::int AS subs,
+                (SELECT count(*) FROM agencies a WHERE status = 'suspended' AND NOT ${crewAgencySql('a')})::int AS suspended,
+                (SELECT count(*) FROM agencies a WHERE status = 'pending' AND NOT ${crewAgencySql('a')})::int AS pending,
+                (SELECT count(*) FROM agency_streamers WHERE ended_at IS NULL AND ${notCrew('streamer_id')})::int AS streamers,
                 m.base30, m.commission30, m.bd30, m.level_pending30,
                 (SELECT coalesce(sum(amount), 0) FROM agency_payouts WHERE status IN ('pending', 'ready')) AS payouts_open,
                 (SELECT count(*) FROM agency_payouts WHERE status IN ('pending', 'ready'))::int AS payouts_open_count,
@@ -677,14 +678,14 @@ export const agencyAdminRoutes = {
     const [agencies, bds, streamers] = await Promise.all([
       db.query(
         `SELECT a.*, b.bd_id FROM agencies a LEFT JOIN bd_assignments b ON b.agency_id = a.id AND b.ended_at IS NULL
-          WHERE a.status IN ('approved', 'suspended', 'closed') ORDER BY a.level, a.name LIMIT 5000`,
+          WHERE a.status IN ('approved', 'suspended', 'closed') AND NOT ${crewAgencySql('a')} ORDER BY a.level, a.name LIMIT 5000`,
       ),
       db.query(
         `SELECT DISTINCT u.id, u.name, u.public_no FROM bd_assignments b JOIN users u ON u.id = b.bd_id WHERE b.ended_at IS NULL AND u.deleted_at IS NULL ORDER BY u.name LIMIT 5000`,
       ),
       db.query(
         `SELECT m.streamer_id, m.agency_id, u.name, u.public_no FROM agency_streamers m JOIN users u ON u.id = m.streamer_id
-          WHERE m.ended_at IS NULL AND u.deleted_at IS NULL ORDER BY m.joined_at LIMIT 50000`,
+          WHERE m.ended_at IS NULL AND u.deleted_at IS NULL AND ${notCrew('u.id')} ORDER BY m.joined_at LIMIT 50000`,
       ),
     ]);
     // Every rate in one statement (rateViews), not one per agency.
@@ -732,7 +733,8 @@ export const agencyAdminRoutes = {
     const x = await center(db, req, 'agencies.view');
     const q = url.searchParams;
     const vals = [];
-    const where = [];
+    // A test account's agency is on its person's card (crew.mjs), not among the agencies.
+    const where = [`NOT ${crewAgencySql('a')}`];
     if (q.get('status')) where.push(`a.status = $${vals.push(q.get('status'))}`);
     if (q.get('pendingWith')) where.push(`a.pending_with = $${vals.push(q.get('pendingWith'))}`);
     if (q.get('q')) where.push(`(a.name ILIKE $${vals.push(`%${q.get('q')}%`)} OR a.code = upper($${vals.length}))`);
@@ -741,7 +743,7 @@ export const agencyAdminRoutes = {
               (SELECT h.note FROM agency_status_history h WHERE h.agency_id = a.id AND h.to_status = 'closed' AND a.status = 'closed' ORDER BY h.id DESC LIMIT 1) AS close_reason,
               (SELECT row_to_json(z) FROM (SELECT ro.title, ru.public_no::text AS no FROM rooms ro JOIN users ru ON ru.id = ro.owner WHERE ro.id = a.room_id AND a.status = 'closed') z) AS held_room
          FROM agencies a LEFT JOIN users u ON u.id = a.owner_id LEFT JOIN agencies p ON p.id = a.parent_id
-        ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY a.created_at DESC LIMIT 300`,
+        WHERE ${where.join(' AND ')} ORDER BY a.created_at DESC LIMIT 300`,
       vals,
     );
     return {
@@ -2003,9 +2005,9 @@ export const agencyAdminRoutes = {
     );
     const misc = (
       await db.query(
-        `SELECT (SELECT count(*) FROM agency_streamers WHERE joined_at >= $1 AND joined_at < $2)::int AS new_streamers,
-                (SELECT count(*) FROM agency_transfers WHERE status = 'completed' AND decided_at >= $1 AND decided_at < $2)::int AS transfers,
-                (SELECT count(*) FROM agencies WHERE approved_at >= $1 AND approved_at < $2)::int AS new_agencies,
+        `SELECT (SELECT count(*) FROM agency_streamers WHERE joined_at >= $1 AND joined_at < $2 AND ${notCrew('streamer_id')})::int AS new_streamers,
+                (SELECT count(*) FROM agency_transfers WHERE status = 'completed' AND decided_at >= $1 AND decided_at < $2 AND ${notCrew('streamer_id')})::int AS transfers,
+                (SELECT count(*) FROM agencies a WHERE approved_at >= $1 AND approved_at < $2 AND NOT ${crewAgencySql('a')})::int AS new_agencies,
                 (SELECT coalesce(sum(amount), 0) FROM agency_payouts WHERE status = 'paid' AND bank_id IS NULL AND paid_at >= $1 AND paid_at < $2) AS paid,
                 (SELECT coalesce(sum(amount), 0) FROM agency_payouts WHERE status = 'paid' AND bank_id IS NOT NULL AND paid_at >= $1 AND paid_at < $2) AS bank_paid,
                 (SELECT coalesce(sum(amount), 0) FROM agency_payouts WHERE status IN ('pending', 'ready')) AS open_payouts`,

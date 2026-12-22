@@ -28,6 +28,7 @@ import { notify } from './push.mjs';
 // rooms.mjs imports this file too; its functions are only used inside handlers, after both have loaded.
 import { whoIs } from './public-no.mjs';
 import { ROOM_SELECT, roomOut, withVoiceCounts } from './rooms.mjs';
+import { sameSide } from './crew-rule.mjs';
 
 /** The countdown after the answer (PK_PREP_MS only for tests, the same as Oda içi PK). */
 const PREP_MS = Number(env.PK_PREP_MS ?? 5_000);
@@ -236,7 +237,8 @@ export async function endCrossPkOfRoom(roomId) {
 export const crossPkRoutes = {
   /**
    * Open rooms the staff of `room` may invite now, fullest first (at most 50): not their own, not in a PK or an
-   * invite, no block between their owner and me or my room's owner; once LiveKit's webhooks arrive, only rooms
+   * invite, no block between their owner and me or my room's owner, on the same side of the test accounts' wall
+   * (crew-rule.mjs; the invite itself is refused by the database); once LiveKit's webhooks arrive, only rooms
    * with someone in them. `q`: a room's ID (its owner's own number; an older app's 8-digit one, public-no.mjs whoIs)
    * or part of its name (a number that names nobody is looked for in the names too).
    */
@@ -256,6 +258,7 @@ export const crossPkRoutes = {
          AND NOT EXISTS (SELECT 1 FROM room_cross_pks x WHERE r.id IN (x.red_room, x.blue_room) AND ${live('x.')})
          AND NOT EXISTS (SELECT 1 FROM room_pks p WHERE p.room_id = r.id AND p.status = 'active' AND p.end_at > now())
          AND (NOT $6::boolean OR EXISTS (SELECT 1 FROM room_presence p WHERE p.room = 'oda-' || r.id::text))
+         AND ${sameSide('r.owner', '$3::uuid')}
        ORDER BY listeners DESC, r.created_at DESC LIMIT 50`,
       [roomId, me.id, mine.owner, only, name, presenceTracked()],
     );

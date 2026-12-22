@@ -43,6 +43,7 @@
 import { growthLevel, memberLevelView } from './family-score.mjs';
 import { ecoOn, equippedView } from './family-eco.mjs';
 import { HttpError, LIVE_SANCTION, auth, blockedBetween, db, int, limit, once, publicText, readJson, tx, userId } from './core.mjs';
+import { crewSeen } from './crew-rule.mjs';
 import { notify } from './push.mjs';
 import { spendCoins } from './wallet.mjs';
 import { familyRulesOf } from './live-registry.mjs';
@@ -593,7 +594,8 @@ const LISTED = `f.closed_at IS NULL AND f.status = 'active'`;
 async function listOf(me, { q, tab, offset }) {
   const args = [];
   const p = (v) => `$${args.push(v)}`;
-  let where = LISTED;
+  // A test account's family (crew-rule.mjs) only the test accounts find.
+  let where = `${LISTED} AND ${crewSeen('f.leader', p(me.id))}`;
   let order = 'st_points DESC, st_weekly DESC, st_power DESC, f.id';
   let join = '';
   if (q) {

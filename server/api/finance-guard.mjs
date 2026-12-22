@@ -32,6 +32,7 @@
 //   POST /api/admin/finance/audit                     → { audit }  every check over all of history, recorded; changes nothing
 //   GET  /api/admin/finance/audits                    → { audits, running }
 import { HttpError, UUID, auth, clientIp, db, int, longJob, readJson, text, tx } from './core.mjs';
+import { notCrew } from './crew-rule.mjs';
 import { financeLog } from './finance-log.mjs';
 import { live } from './live-settings.mjs';
 import { MONEY_CHECKS, checkAccount, checkAgencyPayout, checkMoney } from './money-check.mjs';
@@ -367,7 +368,7 @@ export async function financeSweep() {
   if (s.diamondSpikeHour > 0) {
     const r = await db.query(
       `SELECT l.user_id, sum(l.amount) AS n FROM ledger l
-        WHERE l.currency = 'diamond' AND l.amount > 0 AND l.created_at > now() - interval '1 hour' AND l.ref NOT LIKE 'wd:%'
+        WHERE l.currency = 'diamond' AND l.amount > 0 AND l.created_at > now() - interval '1 hour' AND l.ref NOT LIKE 'wd:%' AND ${notCrew('l.user_id')}
         GROUP BY l.user_id HAVING sum(l.amount) > $1 ORDER BY n DESC LIMIT 50`,
       [s.diamondSpikeHour],
     );

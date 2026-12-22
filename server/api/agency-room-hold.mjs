@@ -25,13 +25,15 @@ export async function heldByClosedAgency(owner, q = db) {
   return r.rowCount > 0;
 }
 
+const HELD = `FROM agencies a JOIN rooms x ON x.id = a.room_id JOIN rooms r ON r.owner = x.owner AND r.closed_at IS NULL
+        WHERE a.status = 'closed' AND ${noOpenAgency('x.owner')}`;
+/** The ids of the held rooms, inside another query: read at that query's own moment. */
+export const HELD_IDS = `(SELECT r.id ${HELD})`;
+
 /** The rooms not closed for good that a closed agency holds: { id, awake }. */
 export async function heldRooms(q = db) {
   return (
-    await q.query(
-      `SELECT DISTINCT r.id, r.paused_at IS NULL AS awake FROM agencies a JOIN rooms x ON x.id = a.room_id JOIN rooms r ON r.owner = x.owner AND r.closed_at IS NULL
-        WHERE a.status = 'closed' AND ${noOpenAgency('x.owner')}`,
-    )
+    await q.query(`SELECT DISTINCT r.id, r.paused_at IS NULL AS awake ${HELD}`)
   ).rows;
 }
 

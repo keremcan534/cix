@@ -42,6 +42,37 @@ const PYTHON = process.env.PYTHON || 'python3';
 // frame unmeasured.
 const pillowOk = spawnSync(PYTHON, ['-I', '-c', 'import PIL']).status === 0;
 const NO_PILLOW = pillowOk ? false : 'Python ile Pillow yok';
+const WINDOWS = process.platform === 'win32';
+/**
+ * The switched Python of a Windows machine: an environment in `at` whose start (a .pth line, read with -I too) looks
+ * at the files in `flags` as the shell script does, then runs what it was asked. Gives its python.exe.
+ */
+function pythonWrapper(at, flags) {
+  const run = (...args) => {
+    const r = spawnSync(PYTHON, args, { encoding: 'utf8', windowsHide: true });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout.trim();
+  };
+  const packages = run('-I', '-X', 'utf8', '-c', 'import os, PIL; print(os.path.dirname(os.path.dirname(PIL.__file__)))');
+  run('-I', '-m', 'venv', '--without-pip', at);
+  const site = path.join(at, 'Lib', 'site-packages');
+  fs.writeFileSync(
+    path.join(site, 'sarmal.py'),
+    [
+      'import os, sys, time',
+      `d = ${JSON.stringify(flags)}`,
+      'args = sys.orig_argv[1:]',
+      "if len(args) > 1 and args[1].endswith('frame-reach.py'):",
+      "    if args[2:3] != ['--check'] and os.path.exists(os.path.join(d, 'python-yavas')):",
+      '        time.sleep(1.5)',
+      "    if os.path.exists(os.path.join(d, 'webp-yok')):",
+      "        sys.modules['PIL._webp'] = None",
+      '',
+    ].join('\n'),
+  );
+  fs.writeFileSync(path.join(site, 'sarmal.pth'), `${packages}\nimport sarmal\n`);
+  return path.join(at, 'Scripts', 'python.exe');
+}
 const FFMPEG = process.env.FFMPEG || 'ffmpeg';
 const ffmpegOk = spawnSync(FFMPEG, ['-version']).status === 0 && spawnSync(process.env.FFPROBE || 'ffprobe', ['-version']).status === 0;
 const NO_FFMPEG = ffmpegOk ? false : 'ffmpeg yok';
@@ -703,8 +734,9 @@ describe('Yönetim › Mağaza', () => {
     const python = h.env.PYTHON;
     // The API's Python here: without WebP while `webp-yok` is in the folder, 1.5 s slower at measuring while
     // `python-yavas` is. The tool runs with a bare environment (PATH and the language), so the switches are files.
-    const wrapper = path.join(dir, 'python-sarmal');
-    fs.writeFileSync(
+    // Windows runs no shell script: there it is a Python of its own (pythonWrapper).
+    const wrapper = WINDOWS ? pythonWrapper(path.join(dir, 'python-sarmal'), dir) : path.join(dir, 'python-sarmal');
+    if (!WINDOWS) fs.writeFileSync(
       wrapper,
       [
         '#!/bin/sh',

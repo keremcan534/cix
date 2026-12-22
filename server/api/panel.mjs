@@ -40,6 +40,12 @@ export const PANEL_ROUTES = new Set([
   'POST /api/admin/auto-chat/daily',
   'POST /api/admin/auto-chat/round',
   'GET /api/admin/system-notices',
+  // Ekip cihazı ve Ekip test hesabı (crew.mjs; Süper yönetici only): the card's phones and test, a phone's mark, the
+  // account's role and its end.
+  'GET /api/admin/crew/user',
+  'POST /api/admin/crew/device',
+  'POST /api/admin/crew/account',
+  'POST /api/admin/crew/account/end',
   // Doğum günü (birthday.mjs): who was celebrated on a day and how many are still due today. Its switch and texts are Canlı ayarlar.
   'GET /api/admin/birthdays',
   // Hediyeler (custom-gifts.mjs: the admins' and the app's own) and its uploads (media.mjs kinds gifticon, giftvideo,

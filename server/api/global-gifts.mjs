@@ -36,6 +36,7 @@
 //   `locked` stays for the phones that read it: a room that would be locked is never named any more.
 import { BOND_GIFTS } from './catalog.mjs';
 import { HttpError, db, filesOut } from './core.mjs';
+import { isCrew } from './crew-rule.mjs';
 import { GUARD_CARD } from './guard-rules.mjs';
 import { globalListeners, lineGlobal } from './live-line.mjs';
 import { live } from './live-settings.mjs';
@@ -94,6 +95,8 @@ export async function announceGlobalGift({ sender, to, gift, count, eventId, roo
     // As Postgres writes them, so the merge key and the lookups below match.
     sender = String(sender).toLowerCase();
     to = String(to).toLowerCase();
+    // A test account's gift (crew-rule.mjs) is no news for the country.
+    if (await isCrew(db, sender)) return;
     const [people, room] = await Promise.all([
       db.query(
         `SELECT u.id, u.name, u.avatar_url, coalesce(p.global_hide_name, false) AS hide, coalesce(p.show_current_room, true) AS shows_room,

@@ -11,6 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { HttpError, auth, db, env } from './core.mjs';
+import { notCrew } from './crew-rule.mjs';
 import { voiceCounts } from './live.mjs';
 import { cpuTimes, memUse, netBytes } from './server-load-core.mjs';
 
@@ -108,37 +109,48 @@ function diskUse(dir = env.DATA_DIR || '/') {
 
 /** Seconds a session counts as "on" after it was last used: sessions are touched at most every 5 minutes (core.mjs auth). */
 const ONLINE_MINUTES = 10;
+/** Whether the person of a presence or track row `x` (LiveKit's identity: the account's id as text) is a test account. */
+const CREW_IN = (x) => `${x}.identity IN (SELECT ca.user_id::text FROM crew_accounts ca)`;
 
 export const serverLoadRoutes = {
   /**
    * Right now, for the panel's Ana sayfa (its "Canlı" card, refreshed every 30 s): accounts using the app in the last
    * ONLINE_MINUTES, rooms with people in them and the people in voice (LiveKit's own count, else the rooms' presence
-   * rows), one-to-one calls going on (voice and video), and the machine (the last minute's sample, the disk now).
+   * rows), one-to-one calls going on (voice and video), and the machine (the last minute's sample, the disk now). The
+   * people are counted without the test accounts (crew-rule.mjs); the machine's own samples carry everyone.
    */
   async 'GET /api/admin/live-now'(req) {
     const u = await auth(req);
     if (u.role !== 'admin') throw new HttpError(403, 'Yönetici hesabı gerekli');
     const online = (
-      await db.query(`SELECT count(DISTINCT user_id)::int AS n FROM sessions WHERE scope = 'full' AND last_seen_at > now() - make_interval(mins => $1)`, [ONLINE_MINUTES])
+      await db.query(`SELECT count(DISTINCT user_id)::int AS n FROM sessions s WHERE scope = 'full' AND last_seen_at > now() - make_interval(mins => $1) AND ${notCrew('s.user_id')}`, [ONLINE_MINUTES])
     ).rows[0].n;
+    // LiveKit gives each room's total: the test accounts in it are known by the presence rows.
+    const crew = new Map((await db.query(`SELECT p.room, count(*)::int AS n FROM room_presence p WHERE p.room LIKE 'oda-%' AND ${CREW_IN('p')} GROUP BY p.room`)).rows.map((x) => [x.room, x.n]));
     const counts = await voiceCounts().catch(() => null);
     let rooms = 0;
     let voice = 0;
     let source = 'livekit';
     if (counts) {
-      for (const [name, n] of counts) {
+      for (const [name, all] of counts) {
+        const n = all - (crew.get(name) ?? 0);
         if (!String(name).startsWith('oda-') || !(n > 0)) continue;
         rooms += 1;
         voice += n;
       }
     } else {
       source = 'presence';
-      const r = (await db.query("SELECT count(*)::int AS n, count(DISTINCT room)::int AS rooms FROM room_presence WHERE room LIKE 'oda-%'")).rows[0];
+      const r = (await db.query(`SELECT count(*)::int AS n, count(DISTINCT p.room)::int AS rooms FROM room_presence p WHERE p.room LIKE 'oda-%' AND NOT ${CREW_IN('p')}`)).rows[0];
       voice = r.n;
       rooms = r.rooms;
     }
-    const speakers = (await db.query("SELECT count(*)::int AS n FROM voice_tracks WHERE room LIKE 'oda-%'")).rows[0].n;
-    const calls = (await db.query("SELECT count(*) FILTER (WHERE mode = 'voice')::int AS voice, count(*) FILTER (WHERE mode = 'video')::int AS video FROM calls WHERE status = 'live'")).rows[0];
+    const speakers = (await db.query(`SELECT count(*)::int AS n FROM voice_tracks t WHERE t.room LIKE 'oda-%' AND NOT ${CREW_IN('t')}`)).rows[0].n;
+    const calls = (
+      await db.query(
+        `SELECT count(*) FILTER (WHERE mode = 'voice')::int AS voice, count(*) FILTER (WHERE mode = 'video')::int AS video
+           FROM calls k WHERE status = 'live' AND ${notCrew('k.caller')} AND ${notCrew('k.callee')}`,
+      )
+    ).rows[0];
     const load = (await db.query("SELECT * FROM server_load WHERE at > now() - interval '5 minutes' ORDER BY at DESC LIMIT 1")).rows[0] ?? null;
     return {
       at: new Date().toISOString(),

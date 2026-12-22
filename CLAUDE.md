@@ -81,6 +81,10 @@ the catalog version depends on (`rev`) is never deleted.
 `PANEL_ROUTES` here and in the panel's `APP_ROUTES` with a permission. A new upload kind goes in `media.mjs` (`KINDS`,
 `FILE_KEY`, `SENT_AS`) and the panel's `UPLOADS`.
 
+**Ekip test hesapları** (`docs/EKIP_TEST.md`). A test account never trades value with a real person, cashes out, or shows in
+a ranking, bonus, commission, count or the finance feed. A new list, ranking, reward or money route adds the matching
+helper of `crew-rule.mjs` (`notCrew`, `crewSeen`, `sameSide`, `isCrew`).
+
 **User content.** Validate type, size, magic bytes and dimensions on the server; text goes through the contact filter.
 Error sentences are Turkish and say what to do.
 

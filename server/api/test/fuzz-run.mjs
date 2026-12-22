@@ -87,7 +87,8 @@ export async function runFuzz({ call, people, mix, labels, ops, random, pick, wo
   };
   await run(ops, choose);
   const missing = () => mix.filter((m) => m.labels.some((l) => (labels[l]?.never ? !answers.has(l) : !(answers.get(l)?.get(200)?.fresh > 0))));
-  for (let round = 0; round < 12 && missing().length; round++) {
+  // Up to 40 rounds: with 12 a rare one was at times never its turn ("hiç denenmedi", CI, Dec 2026).
+  for (let round = 0; round < 40 && missing().length; round++) {
     // The missing ones beside some of everything else: what they wait for may come from another request.
     await run(Math.max(40, missing().length * 8), () => (random() < 0.5 ? (pick(missing()) ?? null) : choose()));
   }

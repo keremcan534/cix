@@ -6,6 +6,7 @@
 // agency's week also pays its parent the referral share (payReferral).
 import { addDays, weekBounds, weekStartOf } from './host-bonus-rules.mjs';
 import { HttpError, PLAN_PER_CALL, auth, db, env, readJson, tx } from './core.mjs';
+import { crewAgencySql } from './crew-rule.mjs';
 import { audit, accessOf, diamondsPerUsd, e4, fmt4, isClosed, needPlatform, notice, periodOf, reversedCommissionsSql, settingsAt, settleAssistant, weekLevel, weekNumbers, weekNumbersMany } from './agency-lib.mjs';
 import { isNewAgency, levelFor, nextLevelOf } from './agency-level-rules.mjs';
 import { weekText } from './host-bonus.mjs';
@@ -538,7 +539,7 @@ export const agencyLevelRoutes = {
     // A week not closed yet (the one running): what would be settled now.
     const closed = (await db.query('SELECT 1 FROM agency_level_runs WHERE week_start = $1 AND done_at IS NOT NULL', [week])).rowCount > 0;
     if (!closed && week >= current) {
-      const all = (await db.query("SELECT * FROM agencies WHERE status IN ('approved', 'suspended') ORDER BY name")).rows;
+      const all = (await db.query(`SELECT * FROM agencies a WHERE status IN ('approved', 'suspended') AND NOT ${crewAgencySql('a')} ORDER BY name`)).rows;
       // Every agency's week in one statement (levelViews), not two per agency.
       const views = await levelViews(db, all, s);
       const rows = [];

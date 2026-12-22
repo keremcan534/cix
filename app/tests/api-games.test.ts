@@ -116,3 +116,26 @@ describe('API oyunları: uygulamadaki yeri', () => {
     for (const f of ['app/oyunlar.tsx', 'app/oyun.tsx', 'components/api-games.tsx', 'components/room/room-games.tsx', 'components/api-game-view.tsx']) assert.ok(!/bahis/i.test(read(f)), f);
   });
 });
+
+describe('Oda oyunları: oyunun üstüne efekt çizilmez', () => {
+  // The number written for `name` in a component's styles.
+  const z = (file: string, name: string) => Number(new RegExp(`\\b${name}: \\{[^}]*zIndex: (\\d+)`).exec(read(file))?.[1]);
+  const game = z('components/room/room-games.tsx', 'layer');
+  test('oyun; giriş efektinin üstünde, müzik çubuğunun ve sorulan kartların altında', () => {
+    assert.ok(z('components/fx/entry.tsx', 'band') < game);
+    assert.ok(game < z('components/room/music-float.tsx', 'float'));
+    assert.ok(game < z('components/room/live-room.tsx', 'moveBanner'));
+    assert.ok(game < z('components/room/balcony.tsx', 'prompt'));
+    assert.ok(game < z('components/room/pk.tsx', 'prompt'));
+  });
+  test('hediye, roket ve Hareketli kendine katman vermez: oyunun altında kalır', () => {
+    for (const f of ['gift-flight', 'gift-show', 'video-fx', 'anim-player', 'anim-layer']) assert.ok(!/zIndex|elevation/.test(read(`components/fx/${f}.tsx`)), f);
+    assert.ok(!/zIndex|elevation/.test(read('components/room/room-rocket.tsx')));
+  });
+  test('Şanslı şeritleri ve tekrar tekerleği oyun açıkken alta iner', () => {
+    const room = read('components/room/live-room.tsx');
+    assert.match(room, /<LuckyStrips [^>]*under=\{gamesOpen\}/);
+    assert.match(room, /<ComboWheel [^\n]*under=\{gamesOpen\}/);
+    for (const f of ['lucky-banner', 'gift-combo']) assert.match(read(`components/room/${f}.tsx`), /under && \{ zIndex: 0 \}/, f);
+  });
+});

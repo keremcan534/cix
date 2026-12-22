@@ -4,6 +4,7 @@
 import { HttpError } from './core.mjs';
 import { audit, d4, e4, fmt4, notice, periodOf, settingsAt } from './agency-lib.mjs';
 import { endOutsideElsewhere } from './agency-assistants.mjs';
+import { crewSql, sameSide } from './crew-rule.mjs';
 import { deviceTakenSql } from './streamer-rule.mjs';
 import { spendDiamonds } from './wallet.mjs';
 import { WOMAN_CODE, WOMAN_WHY, womanSql } from './woman-rule.mjs';
@@ -71,7 +72,7 @@ export async function streamerState(c, userId, s, at = new Date()) {
         (SELECT l.end_reason FROM agency_streamers l WHERE l.streamer_id = u.id ORDER BY l.joined_at DESC LIMIT 1) AS last_reason,
         (SELECT l.returned_at FROM agency_streamers l WHERE l.streamer_id = u.id ORDER BY l.joined_at DESC LIMIT 1) AS returned_at,
         (SELECT l.ended_at FROM agency_streamers l WHERE l.streamer_id = u.id ORDER BY l.joined_at DESC LIMIT 1) AS ended_at,
-        ${deviceTakenSql('u.id')} AS taken
+        ${deviceTakenSql('u.id')} AS taken, ${crewSql('u.id')} AS crew
        FROM users u WHERE u.id = $1`,
     [userId],
   );
@@ -84,7 +85,8 @@ export async function streamerState(c, userId, s, at = new Date()) {
   const left = !u.open && u.before && u.last_reason === 'leave' && !!u.ended_at;
   const from = dropped ? (u.returned_at ? new Date(u.returned_at) : null) : left ? new Date(u.ended_at) : new Date(u.created_at);
   const pickUntil = p.pick_days > 0 && from ? new Date(from.getTime() + days) : null;
-  const held = u.open || u.taken ? false : dropped ? !!u.returned_at && new Date(at) >= new Date(new Date(u.returned_at).getTime() + days) : left ? pickUntil !== null && new Date(at) >= pickUntil : pickUntil !== null && (u.before || new Date(at) >= pickUntil);
+  // A test account picks a (test) agency whenever it likes: the centre never holds it.
+  const held = u.open || u.taken || u.crew ? false : dropped ? !!u.returned_at && new Date(at) >= new Date(new Date(u.returned_at).getTime() + days) : left ? pickUntil !== null && new Date(at) >= pickUntil : pickUntil !== null && (u.before || new Date(at) >= pickUntil);
   // Another account on this phone holds its streamer place (owners, 26 Nov 2026): this one can't stream (one already in
   // an agency keeps her place; only new links are refused).
   const taken = !u.open && u.taken;
@@ -117,13 +119,14 @@ export function assertEligible(st) {
 /**
  * The agency of the same person's first account: other accounts seen on the same device (device_accounts; the
  * registry already joins a reinstall or a reset to its device) that are in an approved agency, the earliest
- * joined. Null if there is none.
+ * joined. Null if there is none. A test account's agency says nothing about a real account on the phone, nor the reverse.
  */
 export async function firstAgencyOfPerson(c, userId) {
   const r = await c.query(
     `SELECT a.* FROM agency_streamers m JOIN agencies a ON a.id = m.agency_id
       WHERE m.ended_at IS NULL AND a.status = 'approved' AND m.streamer_id <> $1
         AND m.streamer_id IN (SELECT o.user_id FROM device_accounts me JOIN device_accounts o ON o.device_id = me.device_id WHERE me.user_id = $1)
+        AND ${sameSide('m.streamer_id', '$1')}
       ORDER BY m.joined_at LIMIT 1`,
     [userId],
   );

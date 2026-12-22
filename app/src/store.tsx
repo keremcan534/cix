@@ -174,6 +174,10 @@ type AppState = {
   /** Live mode: the account's e-mail address and whether `phone` was checked (from the server, not saved here). */
   email: string | null;
   phoneVerified: boolean;
+  /** Live mode: the account has a password (docs/SIFRE.md), from the server like the two above. */
+  hasPassword: boolean;
+  /** Live mode: the account signs in by Google, Apple or e-mail; its number is then only a badge (no SMS sign-in). */
+  hasIdentity: boolean;
   // coins
   coins: number;
   addCoins: (n: number, reason?: string) => void;
@@ -447,6 +451,8 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState<string | null>(null);
   const [phoneVerified, setPhoneVerified] = useState(false);
+  const [hasPassword, setHasPassword] = useState(false);
+  const [hasIdentity, setHasIdentity] = useState(false);
 
   // Coins are read synchronously by spendCoins (e.g. from call timers), so mirror them in a ref.
   const [coins, setCoinsState] = useState(s.coins ?? 250);
@@ -881,6 +887,8 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
     if (u.vipSubUntil !== undefined) setVipSubUntil(typeof u.vipSubUntil === 'string' ? u.vipSubUntil : null);
     // Wallet answers carry no e-mail: only an answer that has the field changes it.
     if (u.email !== undefined) setEmail(u.email ?? null);
+    if (u.hasPassword !== undefined) setHasPassword(u.hasPassword);
+    if (u.identities !== undefined) setHasIdentity(u.identities.length > 0);
     if (u.phone !== undefined) {
       setPhone(u.phone ?? '');
       setPhoneVerified(u.phoneVerified ?? !!u.phone);
@@ -985,6 +993,8 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
     setPhone,
     email,
     phoneVerified,
+    hasPassword,
+    hasIdentity,
 
     coins,
     addCoins: (n, reason = 'Jeton yükleme') => {

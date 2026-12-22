@@ -157,7 +157,7 @@ const refusal = (reason) =>
 /**
  * The emulator and Play Integrity checks of a sign-in, before any account is made or session given. `existing()`
  * finds the account the sign-in would reach (null for a new one): staff and allowed IDs pass. Throws the refusal.
- * `route`: dev, phone, email, google, apple.
+ * `route`: dev, phone, email, google, apple, password.
  */
 export async function envGate(dev, b, existing, route) {
   const s = live();

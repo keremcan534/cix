@@ -11,16 +11,23 @@ import { rnd, startApi } from './harness.mjs';
 // LiveKit's API, as room-autoclose.test.mjs fakes it: `voice` is who is in which voice room.
 const voice = new Map();
 const lkCalls = [];
+/** A room whose people the sweep is still waiting to hear: { room, asked, go }. */
+let slow = null;
 const lk = http.createServer((req, res) => {
   let body = '';
   req.on('data', (d) => (body += d));
-  req.on('end', () => {
+  req.on('end', async () => {
     const method = req.url.split('/').pop();
     const b = JSON.parse(body || '{}');
     lkCalls.push({ method, body: b });
+    const people = voice.get(b.room) ?? [];
+    if (method === 'ListParticipants' && slow?.room === b.room) {
+      slow.asked = true;
+      await slow.go;
+    }
     const send = (j) => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(j));
     if (method === 'ListRooms') return send({ rooms: [...voice].map(([name, ids]) => ({ name, num_participants: ids.length })) });
-    if (method === 'ListParticipants') return send({ participants: (voice.get(b.room) ?? []).map((identity) => ({ identity, attributes: {} })) });
+    if (method === 'ListParticipants') return send({ participants: people.map((identity) => ({ identity, attributes: {} })) });
     if (method === 'DeleteRoom') voice.delete(b.room);
     send({});
   });
@@ -90,6 +97,25 @@ describe('Kapanan ajansın odası', () => {
     const said = lkCalls.filter((c) => c.method === 'SendData' && c.body.room === `oda-${room}`).map((c) => JSON.parse(Buffer.from(c.body.data, 'base64').toString()));
     assert.ok(said.some((p) => p.type === 'closed' && p.reason === 'agency_closed'), JSON.stringify(said));
     assert.equal((await q('SELECT count(*)::int AS n FROM room_admins WHERE room_id = $1', [room]))[0].n, 1, 'yöneticileri durur');
+  });
+
+  test('tarama sürerken kapanan ajansın odasını o tarama geri açmaz', async () => {
+    const { owner, agency, room } = await setup('Yarış');
+    let release;
+    slow = { room: `oda-${room}`, asked: false, go: new Promise((done) => (release = done)) };
+    voice.set(`oda-${room}`, [owner.user.id]);
+    try {
+      // The sweep has read which rooms are held (this one isn't yet) and waits to hear who is in it.
+      assert.ok(await until(() => slow.asked), 'tarama odaya bakıyor');
+      await status(agency.id, 'closed');
+    } finally {
+      slow = null;
+      release();
+    }
+    await sweeps();
+    assert.ok(await pausedOf(room));
+    const shut = lkCalls.filter((c) => c.method === 'SendData' && c.body.room === `oda-${room}`).map((c) => JSON.parse(Buffer.from(c.body.data, 'base64').toString())).filter((p) => p.type === 'closed');
+    assert.equal(shut.length, 1, 'bir kez kapandı, arada açılmadı');
   });
 
   test('oda yöneticisi açamaz: ne düğmeyle ne girerek; listede nedeni yazar', async () => {
