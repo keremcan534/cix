@@ -77,13 +77,14 @@ export async function systemNotices(ids, make) {
 export function diamondsArrivedNotice({ bank, transfer, diamonds, valueTl, seller = null, no = null, agency = null }) {
   const n = fmt(diamonds);
   const tl = Number(valueTl).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const todo = 'Ödemeyi yapınca Coins Bank › Gelen bozdurmalar bölümünde Kabul et.';
+  // Each sentence whole, one value a part: the dictionaries (i18n/*.json) find it so.
+  const who = agency ?? `${seller}${no ? ` (ID ${no})` : ''}`;
   return systemNotice({
     target: bank,
     category: 'coins_bank',
     ref: `bozdurma:${transfer}`,
     title: agency ? '💎 Yeni ajans hak edişi geldi' : '💎 Yeni bozdurma geldi',
-    body: agency ? `${agency} ajansı sana ${n} elmaslık hak edişini aktardı. Ödeyeceğin tutar ${tl} TL. ${todo}` : `${seller}${no ? ` (ID ${no})` : ''} sana ${n} elmas bozdurdu. Ödeyeceğin tutar ${tl} TL. ${todo}`,
+    body: agency ? `${who} ajansı sana ${n} elmaslık hak edişini aktardı. Ödeyeceğin tutar ${tl} TL. Ödemeyi yapınca Coins Bank › Gelen bozdurmalar bölümünde Kabul et.` : `${who} sana ${n} elmas bozdurdu. Ödeyeceğin tutar ${tl} TL. Ödemeyi yapınca Coins Bank › Gelen bozdurmalar bölümünde Kabul et.`,
     data: { diamonds, valueTl, transfer },
     link: '/coins-bank',
   });
