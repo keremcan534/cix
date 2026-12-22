@@ -30,10 +30,13 @@ ol, ul { list-style: none; }
 .round svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .round .off, [aria-pressed='false'] .on { display: none; }
 [aria-pressed='false'] .off { display: inline; }
+/* The last blasts; a tap opens them all. */
+.past { flex: 1; min-width: 0; height: 36px; display: flex; align-items: center; gap: 2px; padding: 0; }
+.past svg { flex: none; width: 16px; height: 16px; fill: none; stroke: var(--dim); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 .last { flex: 1; min-width: 0; display: flex; gap: 5px; overflow: hidden; -webkit-mask: linear-gradient(90deg, #000 80%, transparent); mask: linear-gradient(90deg, #000 80%, transparent); }
-.last li { flex: none; padding: 4px 8px; border-radius: 6px; background: rgb(23 16 51 / .78); color: var(--dim); font-weight: 700; font-size: 12px; font-variant-numeric: tabular-nums; }
-.last .far { color: var(--orbit); }
-.last .deep { color: var(--gold); }
+.last i, .grid li { font-style: normal; flex: none; padding: 4px 8px; border-radius: 6px; background: rgb(23 16 51 / .78); color: var(--dim); font-weight: 700; font-size: 12px; font-variant-numeric: tabular-nums; }
+.last .far, .grid .far { color: var(--orbit); }
+.last .deep, .grid .deep { color: var(--gold); }
 .wallet { flex: none; display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 5px 0 12px; border-radius: 17px; background: rgb(23 16 51 / .86); font-weight: 800; font-variant-numeric: tabular-nums; }
 .wallet b { width: 24px; height: 24px; border-radius: 50%; background: var(--gold); color: #3a2300; line-height: 23px; font-size: 18px; }
 
@@ -138,6 +141,11 @@ ol, ul { list-style: none; }
 .how li::marker { color: var(--gold); font-weight: 800; }
 .how p { color: var(--dim); line-height: 1.45; margin-bottom: 16px; }
 .how button { width: 100%; }
+.how .hint { margin: 4px 0 12px; font-size: 13px; }
+.how .grid { outline: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 6px; margin: 0 0 16px; padding: 0; max-height: 46vh; overflow: auto; }
+.how .grid li { background: rgb(255 255 255 / .06); margin: 0; padding: 8px 2px; text-align: center; line-height: 1.2; font-size: 13px; }
+.how .grid li:first-child { box-shadow: inset 0 0 0 1.5px var(--gold); }
+.how .grid .none { grid-column: 1 / -1; }
 
 .shake { animation: shake .45s linear; }
 @keyframes shake { 20% { transform: translate(-5px, 3px); } 40% { transform: translate(5px, -3px); } 60% { transform: translate(-3px, -2px); } 80% { transform: translate(2px, 2px); } }

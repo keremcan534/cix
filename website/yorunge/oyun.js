@@ -88,6 +88,7 @@
       cans = a.cans;
       ahead = -Infinity;
       drawCans();
+      pastFrom(a);
       hear({ ...a.view, me: { ...a.me, balance: a.balance ?? a.me.balance } });
       tries = 0;
       line = new EventSource(`${API}/api/orbit/line?k=${encodeURIComponent(a.line)}`);
@@ -266,6 +267,10 @@
     $(id).onclick = () => { play('tap', 0.4); nudge(dir); };
   }
   $('yukle').onclick = $('toastGo').onclick = () => app('showRecharge', '');
+  $('past').onclick = () => { play('tap', 0.4); $('turns').showModal?.(); };
+  $('turnsClose').onclick = () => $('turns').close();
+  // A tap beside a window closes it.
+  for (const id of ['turns', 'how']) $(id).addEventListener('click', (e) => { if (e.target === $(id) && (e.clientX || e.clientY)) { const b = $(id).getBoundingClientRect(); if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) $(id).close(); } });
   $('nasil').onclick = () => $('how').showModal?.();
   $('howClose').onclick = () => $('how').close();
   $('ses').onclick = () => {
@@ -453,6 +458,20 @@
   let full = 1;
 
   let lastKey = '';
+  /** The last 50 blasts, newest first: read when the page opens, then each round as it blows up (`pastId`: the newest). */
+  let past = [];
+  let pastId = null;
+  function pastFrom(a) {
+    past = a.history ?? [];
+    pastId = a.view.round?.phase === 'done' ? a.view.round.id : null;
+  }
+  const chip = (tag, x) => {
+    const e = document.createElement(tag);
+    e.textContent = times(x);
+    if (x >= 1_000) e.className = 'deep';
+    else if (x >= 200) e.className = 'far';
+    return e;
+  };
   let crewKey = '';
   let topKey = '';
   /** Everything that changes with a message or a tap. */
@@ -479,18 +498,17 @@
     $('autoOn').setAttribute('aria-checked', String(o));
     text($('autoAt'), times((on && p !== 'done' && me.auto) || autoAt));
 
-    const lk = view.last.join();
+    if (r && p === 'done' && r.crash && r.id !== pastId) {
+      pastId = r.id;
+      past = [r.crash, ...past].slice(0, 50);
+    }
+    const lk = past.join();
     if (lk !== lastKey) {
       lastKey = lk;
       $('last').replaceChildren(
-        ...view.last.slice(0, 14).map((x) => {
-          const li = document.createElement('li');
-          li.textContent = times(x);
-          if (x >= 1_000) li.className = 'deep';
-          else if (x >= 200) li.className = 'far';
-          return li;
-        }),
+        ...past.slice(0, 14).map((x) => chip('i', x)),
       );
+      $('grid').replaceChildren(...past.map((x) => chip('li', x)));
     }
 
     text($('count'), !r ? '' : r.players ? `${coins(r.players)} kişi, ${coins(r.fuel)} yakıt` : 'Roket boş');

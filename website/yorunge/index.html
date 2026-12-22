@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#07051a">
 <title>Yörünge</title>
 <link rel="icon" href="img/ikon.webp">
-<link rel="stylesheet" href="oyun.css?v=4">
+<link rel="stylesheet" href="oyun.css?v=5">
 </head>
 <body>
 <main id="oyun" data-phase="wait">
@@ -18,7 +18,10 @@
     <button class="round" id="ses" aria-label="Ses" aria-pressed="true">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.500 9.500z" fill="currentColor"/><path class="on" d="M15 9a4.200 4.200 0 0 1 0 6M17.300 6.700a7.500 7.500 0 0 1 0 10.600"/><path class="off" d="m15.500 9.500 5 5m0-5-5 5"/></svg>
     </button>
-    <ol class="last" id="last" aria-label="Son patlamalar"></ol>
+    <button class="past" id="past" aria-label="Son patlama noktaları, hepsini aç">
+      <span class="last" id="last"></span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9.5 6 6 6-6"/></svg>
+    </button>
     <button class="wallet" id="yukle" aria-label="Jeton yükle"><span id="balance">–</span><b aria-hidden="true">+</b></button>
   </header>
 
@@ -58,6 +61,13 @@
 
   <div class="veil" id="veil"><p id="veilText">Fırlatma üssüne bağlanıyor…</p><button id="veilGo" hidden></button></div>
 
+  <dialog class="how" id="turns" aria-labelledby="turnsTitle">
+    <h1 id="turnsTitle">Son patlama noktaları</h1>
+    <p class="hint">En yenisi başta. Rampada patlayan turlar 1,00× yazılır.</p>
+    <ul class="grid" id="grid"><li class="none">Henüz tur yok</li></ul>
+    <button id="turnsClose" autofocus>Kapat</button>
+  </dialog>
+
   <dialog class="how" id="how" aria-labelledby="howTitle">
     <h1 id="howTitle">Nasıl oynanır</h1>
     <ol>
@@ -70,6 +80,6 @@
   </dialog>
 </main>
 <noscript>Oyunu açmak için JavaScript gerekiyor.</noscript>
-<script src="oyun.js?v=4" defer></script>
+<script src="oyun.js?v=5" defer></script>
 </body>
 </html>
