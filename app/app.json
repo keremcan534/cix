@@ -105,6 +105,7 @@
       "./plugins/with-no-media-read",
       "./plugins/with-animated-webp",
       "./plugins/with-large-heap",
+      "./plugins/with-safe-text-input",
       [
         "expo-secure-store",
         {
