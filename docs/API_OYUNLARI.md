@@ -66,6 +66,11 @@ işlemleri ve sağlayıcıya verilen oyuncu numarasını taşır. Hesap silininc
   (`useGamesOn`: `/api/config` içindeki `games`), `app/src/app/oyunlar.tsx` (Oyun merkezi), `app/src/app/oyun.tsx`
   (tam ekran oyun), `app/src/components/room/room-games.tsx` (odada yarım ekran), `app/src/components/api-game-view.tsx`
   (WebView). Testler: `app/tests/api-games.test.ts`.
+- **Gecenin oyunu** (22 Ara 2026): sunucu her gece 00.00'da (Türkiye) seçer, `GET /api/games` › `night`. Biten günde en
+  çok gerçek kişinin bahis yaptığı, herkese açık oyun; kişi sayılır, jeton ya da tur değil. İade edilen bahis ve test
+  hesapları sayılmaz. Eşitlikte ya da kimse oynamadıysa oyunlar günle sırayla döner. Gün içinde yalnız oyun kapanırsa ya
+  da açık oyunlar değişirse değişir. Vitrinde başta durur ve şeridi taşır; seçili rafta değilse o rafın ilk oyunu
+  şeritsiz çıkar. Eski uygulamalar ilk rafın ilk oyununu gösterir. Test: `server/api/test/night-game.test.mjs`.
 - Oyun yalnız sunucunun verdiği `https` adresini açar; başka uygulama açamaz, dosyalara erişemez.
 - **TingU köprüsü:** sayfaya oyunun kendi betiklerinden önce `sgame_inside` (Android), `webkit.messageHandlers` (iOS) ve
   `sgame_flutter` konur; hepsi uygulamaya tek mesaj olur. Oyun → uygulama: `showRecharge` (Jeton yükle açılır),
