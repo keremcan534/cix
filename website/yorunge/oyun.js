@@ -12,6 +12,8 @@
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const coins = (n) => Number(n).toLocaleString('tr-TR');
   const times = (x) => (x / 100).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '×';
+  /** A multiplier's colour, the same everywhere: blue under 2×, green under 5×, orange above. */
+  const tier = (x) => (x >= 500 ? 'high' : x >= 200 ? 'mid' : 'low');
   const store = {
     get: (k) => { try { return localStorage.getItem('yorunge.' + k); } catch { return null; } },
     set: (k, v) => { try { localStorage.setItem('yorunge.' + k, v); } catch { /* private window */ } },
@@ -169,6 +171,66 @@
     drop(m.cashed, `Sen ${times(m.cashed)}`, true);
     play('cashout', 0.8);
     app('eventVibrat', '40');
+    pour();
+  }
+
+  /** The win flies from the button into the wallet; its number starts counting when the first coin is there. */
+  const FLY = 620;
+  const COUNT = 800;
+  let landAt = 0;
+  new Image().src = 'img/jeton.webp';
+  function pour() {
+    if (still || !root.animate) return;
+    landAt = performance.now() + FLY;
+    const o = root.getBoundingClientRect();
+    const from = $('main').getBoundingClientRect();
+    const to = $('yukle').getBoundingClientRect();
+    const bx = to.left - o.left + 16;
+    const by = to.top - o.top + to.height / 2;
+    for (let i = 0; i < 14; i++) {
+      const ax = from.left - o.left + from.width / 2 + (Math.random() - 0.5) * 56;
+      const ay = from.top - o.top + 14 + Math.random() * 14;
+      // Bent towards the middle of the stage, as poured.
+      const mx = Math.min(ax, bx) - 96 + Math.random() * 26;
+      const my = (ay + by) / 2;
+      const path = [];
+      for (let n = 0; n <= 10; n++) {
+        const q = n / 10;
+        const x = (1 - q) * (1 - q) * ax + 2 * (1 - q) * q * mx + q * q * bx;
+        const y = (1 - q) * (1 - q) * ay + 2 * (1 - q) * q * my + q * q * by;
+        path.push({ transform: `translate(${x - 13}px, ${y - 13}px) scale(${0.6 + 0.55 * Math.sin(Math.PI * q)})`, opacity: n ? 1 : 0 });
+      }
+      const c = document.createElement('img');
+      c.src = 'img/jeton.webp';
+      c.alt = '';
+      c.className = 'coin';
+      root.append(c);
+      setTimeout(() => c.remove(), FLY + i * 42 + 1_500);
+      c.animate(path, { duration: FLY, delay: i * 42, easing: 'cubic-bezier(.4, .1, .5, .95)', fill: 'both' }).onfinish = () => {
+        c.remove();
+        if (!i) play('coin', 0.45);
+        if (i % 3 === 0) $('yukle').animate([{ transform: 'none' }, { transform: 'scale(1.08)' }, { transform: 'none' }], { duration: 130 });
+      };
+    }
+  }
+  /** The wallet's number: what is spent goes at once, what comes in is counted up. */
+  let held = null;
+  let count = null;
+  function purse() {
+    const b = me?.balance ?? null;
+    const goal = count ? count.to : held;
+    if (b !== goal) {
+      if (b === null || held === null || b < goal || still) {
+        count = null;
+        held = b;
+      } else count = { from: held, to: b, at: Math.max(performance.now(), landAt) };
+    }
+    if (count) {
+      const q = Math.max(0, (performance.now() - count.at) / COUNT);
+      held = q >= 1 ? count.to : Math.round(count.from + (count.to - count.from) * (1 - (1 - q) ** 3));
+      if (q >= 1) count = null;
+    }
+    text($('balance'), held === null ? '–' : coins(held));
   }
   function boom(crash) {
     const g = geo();
@@ -400,9 +462,20 @@
   const digits = (s) => text(big, s);
   /** Passing one of these knocks in the hand and makes the number jump. */
   const MILESTONES = [200, 300, 500, 1_000, 2_000, 5_000, 10_000, 20_000];
+  const CHEER = { 500: 'Müthiş!', 1_000: 'İnanılmaz!', 2_000: 'Efsane!', 5_000: 'Efsane!', 10_000: 'Efsane!', 20_000: 'Efsane!' };
+  let cheerT = 0;
+  function cheer(word) {
+    clearTimeout(cheerT);
+    $('cheer').classList.remove('on');
+    if (!word) return;
+    text($('cheer'), word);
+    void $('cheer').offsetWidth;
+    $('cheer').classList.add('on');
+    cheerT = setTimeout(cheer, 1_900);
+  }
   let passed = 100;
   function milestone(x) {
-    root.dataset.heat = x >= 1_000 ? '2' : x >= 200 ? '1' : '0';
+    root.dataset.heat = tier(x);
     if (x < passed) passed = 100;
     const m = MILESTONES.filter((n) => n <= x).pop() ?? 100;
     if (m <= passed) return;
@@ -412,6 +485,7 @@
     $('mult').classList.remove('pop');
     void $('mult').offsetWidth;
     $('mult').classList.add('pop');
+    cheer(CHEER[m]);
     if (me?.fuel > 0 && me.cashed === null) app('eventVibrat', '20');
   }
   let warned = 9;
@@ -425,10 +499,11 @@
         if (me?.fuel > 0) app('eventVibrat', '60');
       }
       root.dataset.phase = p;
+      cheer();
       draw();
     }
     if (p === 'bet') {
-      root.dataset.heat = '0';
+      root.dataset.heat = 'low';
       const s = Math.max(0, Math.ceil((r.betUntil - now()) / 1000));
       if (s <= 3 && s > 0 && s < warned) play('tick', 0.6);
       warned = s;
@@ -469,8 +544,7 @@
   const chip = (tag, x) => {
     const e = document.createElement(tag);
     e.textContent = times(x);
-    if (x >= 1_000) e.className = 'deep';
-    else if (x >= 200) e.className = 'far';
+    e.className = tier(x);
     return e;
   };
   let crewKey = '';
@@ -481,13 +555,13 @@
     const r = view.round;
     const p = phase();
     const on = me && me.fuel > 0 && me.round === r?.id;
-    text($('balance'), me?.balance === null || me?.balance === undefined ? '–' : coins(me.balance));
+    purse();
     const m = $('mine');
     m.className = 'mine';
     if (!on) text(m, '');
     else if (me.cashed > 0) {
       m.classList.add('won');
-      text(m, `Kaçtın: ${times(me.cashed)}, +${coins(me.payout)} jeton`);
+      text(m, `Kaçtın: ${times(me.cashed)}\n+${coins(me.payout)} jeton`);
     } else if (p === 'done') {
       m.classList.add('lost');
       text(m, `${coins(me.fuel)} jetonluk yakıtın yandı`);
@@ -522,14 +596,18 @@
           const li = document.createElement('li');
           const n = document.createElement('span');
           const b = document.createElement('b');
+          const out = document.createElement('em');
           const self = x.k === me?.k;
           n.textContent = self ? 'Sen' : x.n;
-          b.textContent = x.c > 0 ? times(x.c) : coins(x.b);
-          li.append(n, b);
-          li.className = `${x.c > 0 ? 'out' : p === 'done' ? 'burnt' : ''}${self ? ' me' : ''}`;
+          b.textContent = coins(x.b);
+          out.textContent = x.c > 0 ? times(x.c) : p === 'done' ? 'yandı' : '–';
+          if (x.c > 0) out.className = tier(x.c);
+          li.append(n, b, out);
+          li.className = `${x.c > 0 || p !== 'done' ? '' : 'burnt'}${self ? ' me' : ''}`;
           return li;
         }),
       );
+      wholeRows();
     }
 
     const tk = p === 'done' ? `${r.id}:${view.top.map((x) => x.k).join()}` : '';
@@ -537,6 +615,7 @@
       topKey = tk;
       clearTimeout(topT);
       $('top').hidden = true;
+      root.classList.remove('podium');
       if (tk && view.top.length) {
         $('top').replaceChildren(
           ...view.top.map((x) => {
@@ -548,18 +627,29 @@
             n.textContent = x.k === me?.k ? 'Sen' : x.n;
             const c = document.createElement('b');
             c.textContent = times(x.c);
+            c.className = tier(x.c);
             const w = document.createElement('em');
             w.textContent = `+${coins(x.p)}`;
             li.append(img, n, c, w);
             return li;
           }),
         );
-        topT = setTimeout(() => ($('top').hidden = false), 900);
+        topT = setTimeout(() => {
+          $('top').hidden = false;
+          root.classList.add('podium');
+        }, 900);
       }
     }
     drawButton();
   }
   let topT = 0;
+  /** The table ends with a whole row; the rest is a scroll away. */
+  function wholeRows() {
+    const ul = $('crew');
+    const row = ul.firstElementChild?.offsetHeight;
+    ul.style.maxHeight = '';
+    if (row && ul.scrollHeight > ul.clientHeight + 1) ul.style.maxHeight = `${Math.max(1, Math.floor(ul.clientHeight / row)) * row}px`;
+  }
 
   // --- The stage ---------------------------------------------------------------------------------------------------
   const cv = $('sky');
@@ -585,16 +675,27 @@
     cv.width = Math.round(W * d);
     cv.height = Math.round(H * d);
     cx.setTransform(d, 0, 0, d, 0, 0);
+    wholeRows();
   }
   new ResizeObserver(size).observe($('stage'));
 
-  /** The way up: from the ramp, bending ever steeper (the old game's flight, rocket-flight.ts). */
-  const BEND = 1.7;
-  const geo = () => ({ ax: W * 0.17, ay: H - Math.min(80, H * 0.27), bx: W * 0.78, by: Math.max(74, H * 0.3) });
+  /** Over a room the stage is low (the same height as in oyun.css): the ramp stands to the right of the table. */
+  const low = matchMedia('(max-height: 600px)');
+  const tableEnd = () => (low.matches ? 124 : 132);
+  const rocketSize = () => Math.min(92, Math.max(48, H * 0.17));
+  const geo = () => ({ ax: low.matches ? tableEnd() + rocketSize() * 0.55 : W * 0.17, ay: H - Math.min(80, H * 0.27), bx: W * (low.matches ? 0.82 : 0.8), by: Math.max(74, H * 0.32) });
+  /** The way up, one curve: it leaves along the ramp's own slope, swings out to the right and ends straight up. */
+  const SLOPE = 0.488; // the ramp's rise for one step to the right (img/rampa.webp)
   function pathAt(g, u) {
-    const e = Math.exp(BEND) - 1;
-    const s = (BEND * Math.exp(BEND * u)) / e;
-    return { x: g.ax + (g.bx - g.ax) * u, y: g.ay - (g.ay - g.by) * ((Math.exp(BEND * u) - 1) / e), a: Math.atan2(g.bx - g.ax, (g.ay - g.by) * s) };
+    const v = 1 - u;
+    const dx = g.bx - g.ax;
+    const dy = g.ay - g.by;
+    const y1 = Math.min(0.4, (0.5 * dx * SLOPE) / dy);
+    return {
+      x: g.ax + dx * (1.5 * v * v * u + 3 * v * u * u + u * u * u),
+      y: g.ay - dy * (3 * v * v * u * y1 + 1.5 * v * u * u + u * u * u),
+      a: Math.atan2(dx * (1.5 * v * v + 3 * v * u), dy * (3 * v * v * y1 + 6 * v * u * (0.5 - y1) + 1.5 * u * u)),
+    };
   }
   /** How much of the way a multiplier is: it always has some left, however high the rocket gets. */
   const topOf = (x) => Math.max(2, (x / 100) * 1.6);
@@ -696,8 +797,9 @@
     // Thrown out against the climb; the open parachute brakes, then sinks slowly.
     const brake = 1 - Math.exp(-o * 5);
     // Clear of the table at the left (oyun.css .crew) and of the scale at the right.
-    const least = c.x + (Math.max(c.x, 176) - c.x) * Math.min(1, s * 1.6);
-    const px = Math.min(W - 58, Math.max(Math.min(least, 176), c.x + c.vx * f + c.vx * 0.12 * brake + c.drift * o) + c.side * Math.min(1, s * 1.2));
+    const clear = tableEnd() + 46;
+    const least = c.x + (Math.max(c.x, clear) - c.x) * Math.min(1, s * 1.6);
+    const px = Math.min(W - 58, Math.max(Math.min(least, clear), c.x + c.vx * f + c.vx * 0.12 * brake + c.drift * o) + c.side * Math.min(1, s * 1.2));
     const py = c.y + c.vy * f + 260 * f * f + 24 * brake + 20 * o + 3 * o * o;
     const seen = Math.min(1, (life - s) * 1.6);
     if (s < 0.35 && !still) {
@@ -793,8 +895,10 @@
       if (q <= 0 || q >= 1 || !i.naturalWidth) continue;
       const w = Math.min(part * W, H * 0.4);
       const h = (w * i.naturalHeight) / i.naturalWidth;
-      // On a short stage the words stand at the left (oyun.css): what passes there goes by the middle.
-      put(i, (H < 340 && side < 0.5 ? 0.58 : side) * W - w / 2, -h + q * (H + h), w, h);
+      // The table stands at the left: what passes on that side goes by the middle, faint while it is behind the number.
+      cx.globalAlpha = side < 0.5 ? Math.min(1, 0.25 + 1.3 * q * q) : 1;
+      put(i, (side < 0.5 ? (low.matches ? 0.55 : 0.44) : side) * W - w / 2, -h + q * (H + h), w, h);
+      cx.globalAlpha = 1;
     }
   }
 
@@ -806,6 +910,7 @@
     const dt = Math.min(0.05, (t - lastT) / 1000);
     lastT = t;
     drawDial();
+    if (count) purse();
     const p = phase();
     const r = view?.round;
     const x = multNow();
@@ -839,7 +944,7 @@
     const gi = pic.ground;
     if (gi.naturalWidth) put(gi, (W - gw) / 2, H - gw * GROUND + sink * 1.15, gw, (gw * gi.naturalHeight) / gi.naturalWidth);
     const a0 = pathAt(g, 0);
-    const size0 = Math.min(92, Math.max(48, H * 0.17));
+    const size0 = rocketSize();
     const rw = Math.min(W * 0.48, 215, H * 0.8) * Math.max(1, size0 / 72);
     put(pic.ramp, g.ax + Math.cos(a0.a) * size0 * 0.17 - rw * 0.448, g.ay + Math.sin(a0.a) * size0 * 0.17 - (rw * 494) / 600 * 0.569 + sink, rw, (rw * 494) / 600);
 
@@ -847,21 +952,28 @@
       const end = pathAt(g, u);
       const fade = p === 'done' ? Math.max(0, 1 - (t - blast.t) / 700) : 1;
       if (u > 0.01 && fade > 0) {
-        const gr = cx.createLinearGradient(g.ax, g.ay, end.x, end.y);
-        gr.addColorStop(0, 'rgba(255,197,61,0)');
-        gr.addColorStop(0.45, 'rgba(255,160,50,.75)');
-        gr.addColorStop(1, '#ffe9a8');
-        cx.globalAlpha = fade;
-        cx.strokeStyle = gr;
-        cx.lineWidth = 4;
+        // The trail stays on the stage while the ramp falls away under it: a wide glow, a body, a white-hot core.
+        const foot = Math.min(sink, H - g.ay - 8);
         cx.beginPath();
-        for (let i = 0; i <= 28; i++) {
-          const q = pathAt(g, (u * i) / 28);
-          if (i) cx.lineTo(q.x, q.y + sink * (1 - i / 28));
-          else cx.moveTo(q.x, q.y + sink);
+        for (let i = 0; i <= 36; i++) {
+          const q = pathAt(g, (u * i) / 36);
+          const y = q.y + foot * (1 - i / 36);
+          if (i) cx.lineTo(q.x, y);
+          else cx.moveTo(q.x, y);
         }
-        cx.stroke();
-        cx.globalAlpha = 1;
+        cx.save();
+        cx.lineCap = cx.lineJoin = 'round';
+        for (const [wide, c, k] of [[17, '255,110,30', 0.2], [8, '255,160,50', 0.5], [3.5, '255,236,180', 1]]) {
+          const gr = cx.createLinearGradient(g.ax, g.ay + foot, end.x, end.y);
+          gr.addColorStop(0, `rgba(${c},0)`);
+          gr.addColorStop(0.35, `rgba(${c},${k * 0.55})`);
+          gr.addColorStop(1, `rgba(${c},${k})`);
+          cx.globalAlpha = fade;
+          cx.strokeStyle = gr;
+          cx.lineWidth = wide;
+          cx.stroke();
+        }
+        cx.restore();
       }
     }
 

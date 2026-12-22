@@ -7,15 +7,17 @@ sözleri APK'da yoktur; yeni sürüm gerekmez.
 ## Oyun
 
 - Herkes aynı roketi izler. **Geri sayımda** (10 sn) jetonla **yakıt** alınır; bir turda birkaç kez eklenebilir.
-- Roket kalkınca çarpan büyür: 2× 9 sn, 10× 31 sn, 100× 61 sn.
+- Roket rampadan kavisle çıkar, yükseldikçe dikleşir. Kalkınca çarpan büyür: 2× 9 sn, 10× 31 sn, 100× 61 sn.
 - Sağdaki **yükseklik çizgisi** roketin hangi çarpanda olduğunu gösterir; roket yükseldikçe basamaklar aşağı kayar.
 - Yükseldikçe gökyüzü değişir (gezegenin üstü, 2–3×'te derin uzay, 8–14×'te galaksi); ay, istasyon, göktaşı, halkalı
   gezegen ve galaksi yanından geçer. Görseller 22 Aralık 2026'da Codex'le (OpenAI) üretildi (roket, rampa, astronot ve
   paraşütler de); alev, patlama ve duman eski oyunun Blender çizimleridir.
-- Oyuna girenler sahnenin solunda tablo halindedir. Alttaki şeritte son patlamalar durur; **Daha fazla** ile hepsi
+- Çarpanın rengi her yerde aynıdır: 2×'in altı mavi, 5×'in altı yeşil, üstü turuncu. 5×, 10×, 20× ve sonraki büyük
+  basamaklarda sayının üstünde "Müthiş!", "İnanılmaz!", "Efsane!" çıkar.
+- Oyuna girenler sahnenin solunda tablo halindedir: yakıtı üstte, kaçtığı çarpan altında; kaçmamışsa "–", patladıysa "yandı". Alttaki şeritte son patlamalar durur; **Daha fazla** ile hepsi
   açılır: son 50 tur, en yenisi başta. Eski oyundaki "kaç tur hangi aralıkta patladı" tablosu yok (sahipler: oyunda oran yazmaz).
 - Patlamadan **Kaç**'a basan roketten fırlar, paraşütü açılır (kendisininki turkuaz ve altın) ve yakıtını o çarpanla
-  geri alır. Roketteyken patlarsa yakıt yanar.
+  geri alır; kazanç jeton jeton cüzdana uçar, bakiye sayarak artar. Roketteyken patlarsa yakıt yanar.
 - **Otomatik kaçış:** yakıttan önce seçilen çarpanda kendiliğinden iner.
 - Patlayınca turun **ilk üçü** görünür. Adlar kısaltılır (Ayş**).
 - Yeni tur 5 sn sonra başlar. Sayfası açık kimse yoksa tur açılmaz.

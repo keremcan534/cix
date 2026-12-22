@@ -12,6 +12,10 @@
   --red: #e3283c;
   --green: #12a53c;
   --orbit: #67e8f9;
+  /* A multiplier's colour: under 2×, under 5×, above (oyun.js tier). */
+  --low: #82bcff;
+  --mid: #6ff29a;
+  --high: #ffab3d;
   --plate: linear-gradient(#33276a, #1f1743);
 }
 * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -37,26 +41,32 @@ ol, ul { list-style: none; }
 /* The desk's own dark falls over the foot of the stage, so the two read as one cockpit. */
 .stage::after { content: ''; position: absolute; inset: auto 0 0; height: 46px; background: linear-gradient(transparent, rgb(12 7 34 / .75)); pointer-events: none; }
 .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-.dial { position: absolute; z-index: 1; inset: 48px 0 auto; text-align: center; pointer-events: none; text-shadow: 0 2px 12px rgb(7 5 26 / .9); }
+.dial { position: absolute; z-index: 1; inset: 48px 40px auto 138px; text-align: center; pointer-events: none; text-shadow: 0 2px 12px rgb(7 5 26 / .9); }
 .note { font-weight: 700; color: var(--dim); min-height: 19px; }
-.mult { font-size: clamp(46px, 13vh, 92px); line-height: 1.02; font-weight: 900; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
-/* The climb's own light: white, then gold, then the galaxy's cyan. */
-.mult span { text-shadow: none; color: transparent; background: linear-gradient(#fff 30%, #cfc4f5 78%); -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 3px 10px rgb(7 5 26 / .85)); }
-[data-heat='1'] .mult span { background-image: linear-gradient(#fff6d6 22%, #ffc53d 72%, #ff8a2b); }
-[data-heat='2'] .mult span { background-image: linear-gradient(#f2feff 20%, #67e8f9 62%, #a78bfa); }
+/* Said once when the climb passes 5×, 10×, 20×…: in the note's place. */
+.cheer { position: absolute; top: -9px; left: 0; right: 0; font-size: 27px; line-height: 1.1; font-weight: 900; font-style: italic; letter-spacing: -.02em; color: transparent; background: linear-gradient(#fff2b8 20%, #ffc53d 55%, #ff6a1f); -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 2px 6px rgb(7 5 26 / .9)); text-shadow: none; visibility: hidden; }
+.cheer.on { visibility: visible; animation: cheer 1.9s both; }
+.cheer.on + .note { visibility: hidden; }
+@keyframes cheer { 0% { transform: scale(.3); opacity: 0; } 14% { transform: scale(1.18); opacity: 1; } 22%, 78% { transform: none; opacity: 1; } 100% { transform: translateY(-8px); opacity: 0; } }
+.mult { font-size: clamp(40px, min(13vh, 16.5vw), 84px); line-height: 1.02; font-weight: 900; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
+/* The climb's own light, in the multipliers' colours. */
+.mult span { text-shadow: none; color: transparent; background: linear-gradient(#fff 30%, #a5cdff 82%); -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 3px 10px rgb(7 5 26 / .85)); }
+[data-heat='mid'] .mult span { background-image: linear-gradient(#f3fff7 22%, #6ff29a 68%, #1fbf62); }
+[data-heat='high'] .mult span { background-image: linear-gradient(#fff6d6 22%, #ffc53d 60%, #ff7a1f); }
 [data-phase='done'] .mult span { background-image: linear-gradient(#ffd2b8 15%, #ff6b57 60%, #e3283c); }
 .mult.pop span { display: inline-block; animation: pop .38s cubic-bezier(.2, 1.4, .4, 1); }
 @keyframes pop { 40% { transform: scale(1.16); } }
-.mine { margin-top: 4px; font-weight: 800; font-size: 16px; min-height: 22px; font-variant-numeric: tabular-nums; }
+.mine { margin-top: 4px; font-weight: 800; font-size: 16px; line-height: 1.25; white-space: pre-line; min-height: 22px; font-variant-numeric: tabular-nums; }
 [data-phase='done'] .note { color: var(--ink); }
 .mine.won { color: #6ff29a; }
 .mine.lost { color: #ffa294; }
 
-/* Over a room (a short stage) the words stand at the left, clear of the rocket's way up to the right. */
+/* Over a room (a short stage) the words stand by the table, clear of the rocket's way up at the right. */
 @media (max-height: 600px) {
-  .dial { inset: 46px auto auto 14px; text-align: left; }
-  .mult { font-size: 48px; }
-  .mine { font-size: 14px; margin-top: 0; }
+  .dial { inset: 44px 40px auto 134px; text-align: left; }
+  .cheer { font-size: 23px; top: -6px; transform-origin: left; }
+  .mult { font-size: min(48px, 12vw); }
+  .mine { font-size: 13px; margin-top: 0; max-width: 150px; }
 }
 
 /* The round's first three, as they came down. */
@@ -72,33 +82,37 @@ ol, ul { list-style: none; }
 .top em { font-style: normal; font-weight: 700; font-size: 12px; color: #6ff29a; }
 @keyframes land { from { transform: translateY(-40px); opacity: 0; } }
 
-/* Who is on board: a table at the stage's left, under the number, clear of the ramp and the climb. */
-.crew { --y: calc(100px + min(13vh, 92px)); position: absolute; z-index: 1; top: var(--y); left: 10px; width: 122px; max-height: min(226px, calc(100% - var(--y) - 120px)); display: flex; flex-direction: column; border-radius: 10px; background: rgb(18 11 46 / .74); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .1); overflow: hidden; font-size: 12px; font-variant-numeric: tabular-nums; }
-.crew p, .crew li { display: flex; justify-content: space-between; gap: 6px; padding: 0 8px; line-height: 22px; white-space: nowrap; }
-.crew p { flex: none; line-height: 26px; font-weight: 800; background: rgb(255 255 255 / .09); }
+/* Who is on board: a table down the stage's left, the fuel over the multiplier they left at. */
+.crew { position: absolute; z-index: 1; top: 50px; left: 10px; width: 122px; max-height: calc(100% - 50px - 128px); display: flex; flex-direction: column; border-radius: 10px; background: rgb(18 11 46 / .74); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .1); overflow: hidden; font-size: 12px; font-variant-numeric: tabular-nums; }
+.crew p { flex: none; display: flex; justify-content: space-between; gap: 6px; padding: 0 8px; white-space: nowrap; line-height: 26px; font-weight: 800; background: rgb(255 255 255 / .09); }
 .crew ul { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; }
 .crew ul::-webkit-scrollbar { display: none; }
-.crew li { font-weight: 600; }
+.crew li { display: grid; grid-template-columns: 1fr auto; column-gap: 6px; padding: 3px 8px; line-height: 13px; font-weight: 600; white-space: nowrap; }
 .crew li:nth-child(even) { background: rgb(255 255 255 / .045); }
-.crew li span { overflow: hidden; text-overflow: ellipsis; }
-.crew b { font-weight: 800; color: var(--gold); }
-.crew li.out b { color: #6ff29a; }
+.crew li span { grid-row: 1 / 3; align-self: center; overflow: hidden; text-overflow: ellipsis; }
+.crew b { font-weight: 800; text-align: right; }
+.crew p b { color: var(--gold); }
+.crew em { grid-column: 2; text-align: right; font-style: normal; font-weight: 800; font-size: 11px; color: var(--dim); }
 .crew li.burnt { opacity: .5; }
 .crew li.me { background: rgb(103 232 249 / .2); }
 @media (max-height: 600px) {
-  .crew { --y: 140px; left: 12px; width: 112px; max-height: calc(100% - var(--y) - 8px); }
-  .crew p { line-height: 22px; }
-  .crew li { line-height: 19px; }
-  /* No room for both: the round's first three take the place. */
-  .top:not([hidden]) ~ .crew { display: none; }
+  .crew { top: 44px; width: 114px; max-height: calc(100% - 44px - 6px); font-size: 11px; }
+  .crew p { line-height: 20px; }
+  .crew li { padding: 1px 8px; line-height: 12px; }
+  .crew em { font-size: 10.5px; }
+  /* No room for both: the round's first three take the table's place, the words move to the left. */
+  .podium .crew { display: none; }
+  .podium .dial { left: 14px; }
+  .top img { width: 30px; height: 40px; margin-top: -27px; }
 }
 
 /* The last blasts, newest first; "Daha fazla" (or a tap on them) opens them all. */
 .past { flex: none; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 10px 0 12px; background: var(--desk); }
 .last { flex: 1; min-width: 0; display: flex; gap: 5px; overflow: hidden; -webkit-mask: linear-gradient(90deg, #000 88%, transparent); mask: linear-gradient(90deg, #000 88%, transparent); }
 .last i, .grid li { font-style: normal; flex: none; padding: 4px 8px; border-radius: 6px; background: var(--desk-2); color: var(--dim); font-weight: 700; font-size: 12px; font-variant-numeric: tabular-nums; }
-.last .far, .grid .far { color: var(--orbit); }
-.last .deep, .grid .deep { color: var(--gold); }
+.low { color: var(--low) !important; }
+.mid { color: var(--mid) !important; }
+.high { color: var(--high) !important; }
 .past button { flex: none; height: 30px; padding: 0 12px; border-radius: 15px; background: var(--desk-2); box-shadow: inset 0 0 0 1.5px var(--gold); color: var(--gold); font-weight: 800; font-size: 12px; }
 
 /* The ramp's own rail between the sky and the desk: its lamps go out as the countdown runs. */
@@ -159,7 +173,12 @@ ol, ul { list-style: none; }
 .how .grid li:first-child { box-shadow: inset 0 0 0 1.5px var(--gold); }
 .how .grid .none { grid-column: 1 / -1; }
 
+/* A win on its way to the wallet (oyun.js pour). */
+.coin { position: absolute; z-index: 4; top: 0; left: 0; width: 26px; height: 26px; pointer-events: none; will-change: transform; }
+
 .shake { animation: shake .45s linear; }
 @keyframes shake { 20% { transform: translate(-5px, 3px); } 40% { transform: translate(5px, -3px); } 60% { transform: translate(-3px, -2px); } 80% { transform: translate(2px, 2px); } }
 @media (max-width: 340px) { .auto { flex-basis: 116px; } .main { font-size: 17px; } .cans { gap: 4px; } }
-@media (prefers-reduced-motion: reduce) { .shake, .top li, .main.escape, .mult.pop span { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .shake, .top li, .main.escape, .mult.pop span, .cheer.on { animation: none; } }
+/* On the smallest phones the cards reach the words: the result was already said before them. */
+@media (max-height: 435px) { .podium .mine { visibility: hidden; } }
