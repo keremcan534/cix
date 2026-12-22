@@ -7,7 +7,7 @@
 // owner's next "Oda oluştur" makes a new room), so its admins, members, rules, bans and room mutes, all kept by the
 // room's id, would be lost. A resting room keeps all of them: rooms.paused_at is set, the phones in it are told why
 // ('closed' packet, app lib/live/room-bus parseServerClosed) and the voice room is ended for everyone; it leaves the
-// room list for all but its staff, nobody else gets a voice token (rooms.mjs voiceAccess, mayStay), and the owner's
+// room list for all but its owner (its admins have it in Odalarım), nobody but its staff gets a voice token (rooms.mjs voiceAccess, mayStay), and the owner's
 // or an admin's next voice token, or their being seen in its voice room, opens it again. An Odalar arası PK with it
 // ends, as on a close. autoCloseRoom is the one place for what such a close does.
 //

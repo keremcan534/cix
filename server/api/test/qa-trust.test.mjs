@@ -229,7 +229,7 @@ describe('Boş oda listeden düşer ama kapanmaz (odalar-8)', () => {
     assert.equal(await listed(guest.session, id), true);
   });
 
-  test('içinde kimse yokken başkasının listesinde yok, biri girince var; sahibi ve yöneticisi hep görür', async () => {
+  test('içinde kimse yokken başkasının listesinde yok, biri girince var; sahibi hep görür, yöneticisi Odalarım’da', async () => {
     const [owner, guest, viewer] = await Promise.all([signUp('Sahip'), signUp('Misafir'), signUp('Bakan')]);
     const id = await openRoom(owner, { title: 'Benim Odam' });
     const name = `oda-${id}`;
@@ -242,7 +242,8 @@ describe('Boş oda listeden düşer ama kapanmaz (odalar-8)', () => {
     assert.equal(await listed(viewer.session, id), false, 'boş oda başkasının listesinde yok');
     assert.equal(await listed(owner.session, id), true, 'sahibi kendi odasını görür');
     assert.equal((await call('POST', '/api/rooms/admin', { room: id, user: viewer.user.id, admin: true }, owner.session))[0], 200);
-    assert.equal(await listed(viewer.session, id), true, 'odanın yöneticisi de görür');
+    assert.equal(await listed(viewer.session, id), false, 'odanın yöneticisi de boş odayı genel listede görmez');
+    assert.ok((await call('GET', '/api/rooms/managed', null, viewer.session))[1].rooms.some((r) => r.id === id), 'yöneticinin Odalarım’ında durur');
     assert.equal((await call('POST', '/api/rooms/admin', { room: id, user: viewer.user.id, admin: false }, owner.session))[0], 200);
     assert.equal(await closed(id), false, 'oda kapanmadı');
     lkOpen.add(name);
