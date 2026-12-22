@@ -2,7 +2,7 @@
 // in a web view and paid from the same coins as everything else (owners, 12 Dec 2026: a win is a normal coin, it can
 // be gifted). Pure: reads the server's answers defensively, so a malformed one shows nothing instead of crashing, and
 // speaks TingU's page bridge (its sgame_inside / webkit / sgame_flutter calls, and the app's calls back).
-//   GET  /api/games          → { games: [{ id, name, icon, category, provider, orientation, money, needLevel, locked }], gameCoins, coins }
+//   GET  /api/games          → { games: [{ id, name, icon, category, provider, orientation, money, needLevel, locked }], gameCoins, coins, night? }
 //   POST /api/games/launch   → { url, expiresAt, orientation }
 
 export type ApiGame = {
@@ -19,10 +19,11 @@ export type ApiGame = {
   needLevel: number;
   locked: boolean;
 };
-export type ApiGames = { games: ApiGame[]; gameCoins: number | null; coins: number | null };
+/** `night`: Gecenin oyunu, the id of one of `games`; null when the server names none (an older one too). */
+export type ApiGames = { games: ApiGame[]; gameCoins: number | null; coins: number | null; night: string | null };
 export type ApiLaunch = { url: string; expiresAt: number | null; orientation: 'portrait' | 'landscape' };
 
-export const NO_GAMES: ApiGames = Object.freeze({ games: [], gameCoins: null, coins: null }) as ApiGames;
+export const NO_GAMES: ApiGames = Object.freeze({ games: [], gameCoins: null, coins: null, night: null }) as ApiGames;
 
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
 const str = (v: unknown, max = 80) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
@@ -69,7 +70,15 @@ export function parseApiGames(v: unknown): ApiGames {
     seen.add(g.id);
     games.push(g);
   }
-  return { games, gameCoins: whole(r.gameCoins), coins: whole(r.coins) };
+  const night = str(r.night, 64);
+  return { games, gameCoins: whole(r.gameCoins), coins: whole(r.coins), night: night && seen.has(night) ? night : null };
+}
+
+/** Oyun merkezi's stage, at most 3: the night's game when it is on a shown shelf, then the first of each shelf. */
+export function stageOf(shelves: ApiGame[][], night: string | null): ApiGame[] {
+  const tonight = shelves.flat().find((g) => g.id === night);
+  const firsts = shelves.flatMap((list) => list.slice(0, 1)).filter((g) => g !== tonight);
+  return [...(tonight ? [tonight] : []), ...firsts].slice(0, 3);
 }
 
 /** One line of Oyun merkezi's winners (GET /api/games/wins): `name` null when they hide it from announcements. */

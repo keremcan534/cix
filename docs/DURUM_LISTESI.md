@@ -95,7 +95,7 @@ Son güncelleme: preview-96 sonrası (Küçült, çanta yağmuru, @bahset düzel
 
 ## 3 Aralık 2026: masa, sıralama, profil, bonus
 
-- **Oyun masası, Okey, Pişti, Batak:** yeni görünüm. Telefonda denenmeli.
+- **Oyun masası, Okey, Pişti, Batak, Ludo, Fiske:** yeni görünüm. Telefonda denenmeli.
 - **Katkı sıralaması (odada ilk üç fotoğrafa dokununca):** yeni görünüm. Telefonda denenmeli.
 - **Profil:** sesli tanıtım ve "odada" kapağın sağında birer düğme; odadaki düğme o odaya götürür, eski kartlar kalktı.
 - **Haftalık bonus:** en az 10.000 elmas kuralı ve bonus tablosu Yayıncı Merkezi'ndeki kartta.
@@ -524,7 +524,7 @@ Güncelleme 7'de geldi; 20 Kasım'da "Muzip hediyeler" ile değişti (aşağıda
 |---|---|---|
 | Uygulamanın kendi oyunları, oda masaları, zar düellosu ve şans hediyesi | Kaldırıldı | Kodu, görselleri ve sesleri yeni APK'da yok. **30 Kasım 2026:** sunucudan ve veritabanından da silindi (`183_oyun_temizlik`); eski APK'larda bu ekranlar boş kalır ya da reddedilir, jeton düşmez. Bekleyen paralar sahiplerine "Eski işlem: iade" olarak döndü, eski oyun bakiyesi sıfırlandı. Geçmişteki satırlar gelir geçmişinde "Eski işlem" adıyla görünür. |
 | Oyunlar (API oyunları) | **APK'da yok** | Uygulamadaki Oyunlar ekranları 30 Kasım 2026'daki temizlikte (`90e107f`) silindi: sağlayıcı eklense de bugünkü APK'da Oyunlar kartı, kısayolu ve oda menüsü görünmez. Sunucu tarafı (`game-providers.mjs`) duruyor. Geri koymak sahiplerin kararı (avukat görüşü, mağaza beyanı; [`DENETIM.md`](DENETIM.md) Kritik 1) ve yeni APK ister. ([`API_OYUNLARI.md`](API_OYUNLARI.md)) |
-| **Oyun masası** (Okey, Pişti, Batak; 2 Aralık 2026) | Telefonda denenmeli | Odada ücretsiz masa: jeton, elmas, ödül yok. Sunucu dağıtır, boş koltukta bot oynar, sesler sürer. Tarayıcıda telefon boyunda denendi; gerçek telefonda ve birkaç gerçek kişiyle denenmedi. Görseller bizim çizimimiz, yenisi gelince değişir. ([`MASA_OYUNLARI.md`](MASA_OYUNLARI.md)) |
+| **Oyun masası** (Okey, Pişti, Batak; 2 Aralık 2026 · Ludo ve Fiske; 22 Aralık 2026, yeni mağaza sürümüyle gelir) | Telefonda denenmeli | Odada ücretsiz masa: jeton, elmas, ödül yok. Sunucu dağıtır, boş koltukta bot oynar, sesler sürer. Tarayıcıda telefon boyunda denendi; gerçek telefonda ve birkaç gerçek kişiyle denenmedi. Görseller bizim çizimimiz, yenisi gelince değişir. ([`MASA_OYUNLARI.md`](MASA_OYUNLARI.md)) |
 | Oda çantası ve oda zarfı | Kaldırıldı | Sahiplerin kararı: APK'dan çıktı (oda menüsü, düşen çanta, kart). **30 Kasım 2026:** sunucudaki kodu, ayarları ve tabloları da silindi; açık çantaların jetonu sahiplerine iade edildi. Eski APK'larda menüde "Yakında" kalır, çanta atılamaz. |
 | Oda roketi | Değişmedi | Sahiplerin kararı: kalıyor. Kapalı gelir, panelden açılır. |
 | Filtre kelimeleri | Temizlendi | Yeni APK'nın kodunda, yorumlarında, ekran yazılarında, görsel adlarında ve sunucudan okuduğu cevaplarda kumar ya da eski oyunları çağrıştıran söz yok (`app/tests/store-words.test.ts`, `server/api/test/app-words.test.mjs` bunu her seferinde denetler). Oda kuralı yazısı: "Müstehcen, şiddet içeren ve yasa dışı içerik yasak." |

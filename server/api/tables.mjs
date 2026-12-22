@@ -1,16 +1,17 @@
-// Oyun masası (owners, 2 Dec 2026; docs/MASA_OYUNLARI.md): the one free game table a room may have: Okey, Pişti or
-// Batak (tables/rules.mjs). No stake, no prize, no points kept: nothing here touches money. The server deals with a
+// Oyun masası (owners, 2 Dec 2026; docs/MASA_OYUNLARI.md): the one free game table a room may have: Okey, Pişti,
+// Batak, Ludo or Fiske (tables/rules.mjs). No stake, no prize, no points kept: nothing here touches money. The server deals with a
 // secure random, checks every move (seat, turn, rules) and sends each person only what they may see: a hand goes to
 // its own seat alone.
 //
 //   GET  /api/tables?room=&watch=1                                     → { brief, table }   (null: none)
 //     brief: what the whole room knows of it; table: the view of someone seated, or of the open screen (watch=1)
 //   POST /api/tables { room, action, game?, options?, seat?, move? }   → { brief, table }
-//     open { game, options? }  room staff; options: Okey and Batak { hands }, Pişti { seats: 2 | 4, to }
+//     open { game, options? }  room staff; options: Okey and Batak { hands }, Pişti { seats: 2 | 4, to }, Ludo
+//                              { seats: 2 | 4, pieces: 2 | 4 }, Fiske { seats: 2 | 4 }
 //     join { seat? }           anyone in the room; into a running hand too, in a bot's seat
 //     start                    whoever opened it, staff, or the first one seated once the opener left; bots fill up
 //     move { move }            Okey { draw: 'pile' | 'side' } then { discard } · Pişti { card } · Batak { bid },
-//                              { trump }, { card }
+//                              { trump }, { card } · Ludo { roll: 1 }, { piece } · Fiske { x, a, p }
 //     again                    a seated person, after a hand: the next one at once (it also starts by itself)
 //     leave, close (as start)
 //
@@ -32,7 +33,7 @@ import { assertOn, isOn } from './features.mjs';
 import { presenceTracked, roomPacket, roomPacketTo } from './live.mjs';
 import { inRoom } from './room-social.mjs';
 import { liveKitName, rankOf, roomRow } from './rooms.mjs';
-import { TABLE_GAMES, autoPlay, knownTable, leave, openTable, people, play, sit, start, tableOptions, turnMs, viewOf } from './tables/rules.mjs';
+import { TABLE_GAMES, autoPlay, botMs, knownTable, leave, openTable, people, play, sameClock, sit, start, tableOptions, turnMs, viewOf } from './tables/rules.mjs';
 
 const rnd = (n) => crypto.randomInt(n);
 const ms = (name, fallback) => {
@@ -100,8 +101,6 @@ async function save(c, row, state, { turn = true, acted = true } = {}) {
   return r.rows[0];
 }
 
-/** In Okey drawing and discarding are one turn, with one clock. */
-const sameTurn = (before, after) => after.game === 'okey' && after.status === 'playing' && after.turn === before.turn;
 /** Someone sat down or got up: the clock starts again only when the seat on turn changed hands. */
 const seatTurn = (before, after) => ({ acted: false, turn: before.seats[before.turn] !== after.seats[after.turn] });
 
@@ -111,8 +110,8 @@ function dueAt(row) {
   const acted = at(row.acted_at) + (t.pause ?? 0);
   if (t.status === 'over') return t.done ? null : acted + NEXT_MS;
   if (t.status !== 'playing') return null;
-  if (t.seats[t.turn] === null) return acted + BOT_MS;
-  return Math.max(at(row.turn_at) + (t.pause ?? 0) + clockOf(t), acted + BOT_MS);
+  const bot = acted + botMs(t, BOT_MS);
+  return t.seats[t.turn] === null ? bot : Math.max(at(row.turn_at) + (t.pause ?? 0) + clockOf(t), bot);
 }
 
 // --- What each person gets -----------------------------------------------------------------------------------------
@@ -230,7 +229,7 @@ async function tick(roomId) {
       const next = autoPlay(t, rnd);
       // Someone whose seat a bot just took still has the table open: they hear it like a watcher.
       people(t).forEach((uid) => next.seats.includes(uid) || watch(roomId, uid));
-      return { row: await save(c, row, next, { turn: !sameTurn(t, next) }), brief: next.status !== t.status || people(next).length !== people(t).length };
+      return { row: await save(c, row, next, { turn: !sameClock(t, next, true) }), brief: next.status !== t.status || people(next).length !== people(t).length };
     });
     if (out === undefined) return;
     if (out.same) {
@@ -359,7 +358,7 @@ async function act(c, uid, roomId, staff, b) {
       return done(start(t, rnd), {}, true);
     default: {
       const next = play(t, uid, b.move, rnd);
-      return done(next, typeof next === 'string' ? {} : { turn: !sameTurn(t, next) }, next.status !== t.status);
+      return done(next, typeof next === 'string' ? {} : { turn: !sameClock(t, next, false) }, next.status !== t.status);
     }
   }
 }

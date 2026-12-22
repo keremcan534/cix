@@ -15,6 +15,8 @@ export const PEER_RATES: Readonly<Record<string, Rate>> = {
   act: { perSec: 2, burst: 4 },
   anim: { perSec: 2, burst: 4 },
   duet: { perSec: 1, burst: 4 },
+  // The striker of whoever is on turn at a Fiske table, ten times a second while it is moved (components/tables/fiske).
+  aim: { perSec: 15, burst: 20 },
 };
 
 /** Senders remembered at most (a room has a few hundred people); past it the budgets start afresh. */

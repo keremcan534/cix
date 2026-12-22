@@ -19,7 +19,7 @@
 // Arkadaşını Getir, the welcome coins and which packs still carry the first-purchase gift: referrals.mjs.
 // Çantam (free gifts from rewards, sent without coins): backpack.mjs.
 // Sıralama's Oda XP board: room-xp.mjs.
-// Oyun masası, a room's free game table (Okey, Pişti, Batak): tables.mjs.
+// Oyun masası, a room's free game table (Okey, Pişti, Batak, Ludo, Fiske): tables.mjs.
 // A room's Katkı sıralaması (Cömertlik and Yankı by hour, day, week): room-contrib.mjs.
 // API oyunları, third-party games paid from our wallet by the provider's server (seamless wallet): game-providers.mjs.
 // Patron koltuğu: boss-seat.mjs. A room left without its owner and admins rests: room-autoclose.mjs.

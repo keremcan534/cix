@@ -1,13 +1,16 @@
 // Oyun masası on the phone (lib/tables): what the server sends is read defensively, the seats turn the right way, the
 // Okey rack never loses a tile, and the server's own views pass through the reader.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
 
 import { rankText, sortHand, tiltOf } from '@/lib/tables/cards';
+import * as board from '@/lib/tables/ludo';
 import { arrangePairs, arrangeRuns, isOkey, moveOnRack, okeyFace, RACK_ROW, RACK_SLOTS, syncRack, tileName, type Rack } from '@/lib/tables/tiles';
-import { GAME_IDS, isMyTurn, isNews, matchText, mayHost, oneAtATime, parseBrief, parsePacket, parseTable, placeOf, resultKey, seatAt, signed, type GameTable } from '@/lib/tables/view';
+import { GAME_IDS, GAME_NAME, isMyTurn, isNews, liesInRoom, matchText, mayHost, oneAtATime, parseBrief, parsePacket, parseTable, placeOf, resultKey, seatAt, signed, type GameTable, type LudoEvent, type LudoTable } from '@/lib/tables/view';
 // The server's rules, pure functions: every view they make has to be readable here.
-import { autoPlay, openTable, start, tableOptions, viewOf } from '../../server/api/tables/rules.mjs';
+import * as rules from '../../server/api/tables/ludo.mjs';
+import { autoPlay, openTable, start, TABLE_GAMES, tableOptions, viewOf } from '../../server/api/tables/rules.mjs';
 
 const NOW = 1_000_000;
 type Any = Record<string, unknown>;
@@ -44,15 +47,18 @@ const rnd = (n: number) => {
 
 describe('masa: sunucunun cevabı', () => {
   for (const game of GAME_IDS) {
-    for (const seats of game === 'pisti' ? [2, 4] : [4]) {
+    for (const seats of game === 'pisti' || liesInRoom(game) ? [2, 4] : [4]) {
       test(`${game} (${seats} kişi): elin her adımı okunur, kimse başkasının elini görmez`, () => {
-        let t = start(openTable(game, tableOptions(game, game === 'pisti' ? { seats, to: 0 } : { hands: 3 }), 'u1'), rnd);
-        for (let i = 0; i < 400 && t.status === 'playing'; i++) {
+        const options = game === 'pisti' ? { seats, to: 0 } : game === 'ludo' ? { seats, pieces: 2 } : game === 'fiske' ? { seats } : { hands: 3 };
+        let t = start(openTable(game, tableOptions(game, options), 'u1'), rnd);
+        // Ludo has a die for every move: far more steps than a hand of cards.
+        for (let i = 0; i < 4_000 && t.status === 'playing'; i++) {
           const view = parseTable(wire(t, 0), NOW);
           assert.ok(view, `adım ${i}`);
           assert.equal(view.game, game);
           assert.ok(view.pub);
-          assert.deepEqual(view.mine && [...view.mine.hand].sort(), [...t.g.hands[0]].sort());
+          // Nothing is hidden in Ludo and Fiske: no hand of one's own.
+          assert.deepEqual(view.mine && [...view.mine.hand].sort(), liesInRoom(game) ? null : [...t.g.hands[0]].sort());
           const watcher = parseTable(wire(t, -1), NOW);
           assert.equal(watcher?.mine, null);
           t = autoPlay(t, rnd);
@@ -104,6 +110,26 @@ describe('masa: sunucunun cevabı', () => {
     const p = wire(start(openTable('pisti', tableOptions('pisti', {}), 'u1'), rnd), 0);
     const pp = p.pub as Any;
     for (const pub of [{ ...pp, pile: ['x'] }, { ...pp, counts: [1] }, { ...pp, taken: [1] }, { ...pp, pisti: null }]) assert.equal(parseTable({ ...p, pub }, NOW), null);
+  });
+
+  test('ludo: bozuk parçalar', () => {
+    const l = wire(start(openTable('ludo', tableOptions('ludo', { seats: 2, pieces: 2 }), 'u1'), rnd), 0);
+    const lp = l.pub as Any;
+    assert.ok(parseTable(l, NOW));
+    const bad = [{ colors: [0] }, { colors: [0, 0] }, { colors: [0, 9] }, { pieces: null }, { pieces: [[-1, -1]] }, { pieces: [[-1, -1], [-1]] }, { pieces: [[-1, -1], [-2, 0]] }, { pieces: [[-1, 57], [-1, -1]] }, { phase: 'x' }];
+    for (const x of bad) assert.equal(parseTable({ ...l, pub: { ...lp, ...x } }, NOW), null, JSON.stringify(x));
+    // Three can't sit at it.
+    assert.equal(parseTable({ ...l, seats: [null, null, null] }, NOW), null);
+    const read = (last: unknown) => {
+      const t = parseTable({ ...l, pub: { ...lp, last } }, NOW);
+      return t?.game === 'ludo' ? t.pub?.last : undefined;
+    };
+    const e = { n: 3, seat: 1, die: 4, rolled: true, piece: 0, from: 6, via: 10, to: 13, captured: [{ seat: 0, piece: 1, from: 39 }], note: null };
+    assert.deepEqual(read(e), e);
+    // An event that can't be read isn't shown; one whose move can't be is only a throw.
+    for (const x of [null, 5, { ...e, die: 7 }, { ...e, seat: 2 }, { ...e, n: 0 }]) assert.equal(read(x), null);
+    for (const x of [{ ...e, piece: 5 }, { ...e, to: 60 }]) assert.deepEqual(read(x), { ...e, piece: null, from: null, via: null, to: null, captured: [] });
+    assert.deepEqual(read({ ...e, via: 70, captured: [{ seat: 5 }, 'x'], note: 'x' }), { ...e, via: null, captured: [], note: null });
   });
 
   test('paket: özet, masa, kapandı; bozuğu yok sayılır', () => {
@@ -204,8 +230,154 @@ describe('masa: koltuklar ve sıra', () => {
     assert.equal(matchText({ game: 'pisti', to: 0 } as GameTable), 'Tek el');
     assert.equal(matchText({ game: 'pisti', to: 51 } as GameTable), '51 puana');
     assert.equal(matchText({ game: 'okey', hand: 2, hands: 5 } as GameTable), '2. el / 5');
+    assert.equal(matchText({ game: 'ludo', pieces: 2 } as GameTable), 'Hızlı, 2 pul');
+    assert.equal(matchText({ game: 'ludo', pieces: 4 } as GameTable), 'Klasik, 4 pul');
     assert.equal(signed(-5), '−5');
     assert.equal(signed(4), '4');
+  });
+});
+
+describe('masa: ludo odanın içinde', () => {
+  const src = (p: string) => readFileSync(new URL(`../src/components/${p}`, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
+
+  test('masa tahtanın bittiği yerde biter; sohbet ve emoji ekranı onun altından başlar', () => {
+    const room = src('room/live-room.tsx');
+    assert.match(room, /under=\{Math\.max\(0, tableEnd - insets\.top - headerH\)\}/);
+    assert.match(room, /onEnd=\{setTableEnd\}/);
+    const stage = src('room/fit-stage.tsx');
+    assert.match(stage, /const from = Math\.max\(line, under\);/);
+    assert.match(stage, /bottom: 0, top: from \}\}>\{overlay\}/);
+  });
+
+  test('oyuncunun emojisi mikrofonu olmasa da gider; yazması kapalıysa gitmez', () => {
+    const room = src('room/live-room.tsx');
+    assert.match(room, /const faceShown = \(\) => amSeated \|\| \(tableEnd > 0 && atTableOf\(id\)\);/);
+    assert.match(room, /if \(faceShown\(\)\) \{\s+if \(!amSeated && chatBlocked\) return/);
+  });
+
+  test('masadaki yer kimin emojisini göstereceğini bilir: ben "me", ötekiler kendi kimliği, bot hiç', () => {
+    const kit = src('tables/kit.tsx');
+    assert.match(kit, /uid: !s \|\| s\.bot \? null : seat === t\.mySeat \? 'me' : s\.id,/);
+    assert.match(kit, /a\.v\.uid === b\.v\.uid/);
+  });
+});
+
+describe('masa: ludo tahtası', () => {
+  const { BASE, FLIGHT, GRID, HOME, LAST, LOOP, SHOW } = board;
+  const near = (a: number, b: number, by = 1e-6) => Math.abs(a - b) <= by;
+  const event = (x: Partial<LudoEvent>): LudoEvent => ({ n: 1, seat: 0, die: 3, rolled: true, piece: null, from: null, via: null, to: null, captured: [], note: null, ...x });
+
+  test('sayılar sunucununkilerle aynı; uygulama sunucunun bütün oyunlarını tanır', () => {
+    assert.deepEqual([board.LOOP, board.LAST, board.HOME, board.BASE, board.SAFE, board.ROCKETS, board.SHOW], [rules.LOOP, rules.LAST, rules.HOME, rules.BASE, rules.SAFE, rules.ROCKETS, rules.SHOW]);
+    for (const n of [2, 4]) assert.deepEqual(board.seatColors(n), rules.seatColors(n));
+    assert.deepEqual([...GAME_IDS], Object.keys(TABLE_GAMES));
+    for (const g of GAME_IDS) assert.equal(GAME_NAME[g], TABLE_GAMES[g].name);
+  });
+
+  test('her kare tahtada ve ayrı yerde; komşu kareler bitişik; benim rengim hep sol altta', () => {
+    for (let turns = 0; turns < 4; turns++) {
+      const at = Array.from({ length: LOOP }, (_, i) => board.loopPoint(i, turns));
+      assert.equal(new Set(at.map((p) => `${p.x},${p.y}`)).size, LOOP);
+      at.forEach((p, i) => {
+        assert.ok(p.x > 0 && p.x < GRID && p.y > 0 && p.y < GRID);
+        const q = at[(i + 1) % LOOP];
+        assert.ok(Math.max(Math.abs(p.x - q.x), Math.abs(p.y - q.y)) === 1, `${i}. kareden sonraki bitişik değil`);
+      });
+    }
+    for (let color = 0; color < 4; color++) {
+      const turns = board.turnsFor(color);
+      assert.equal(board.cornerOf(color, turns), 3);
+      for (let i = 0; i < 4; i++) {
+        const p = board.piecePoint(color, BASE, i, 4, turns);
+        assert.ok(p.x > 0 && p.x < 6 && p.y > 9 && p.y < 15);
+      }
+      // Its way, square by square, from its start to home: never a jump.
+      for (let step = 1; step < HOME; step++) {
+        const a = board.piecePoint(color, step - 1, 0, 2, turns);
+        const b = board.piecePoint(color, step, 0, 2, turns);
+        assert.ok(near(Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)), 1), `renk ${color}, adım ${step}`);
+      }
+      // The same square as the server's.
+      for (let step = 0; step <= LAST; step++) assert.deepEqual(board.piecePoint(color, step, 0, 2, turns), board.loopPoint(rules.squareOf(color, step) as number, turns));
+    }
+  });
+
+  test('aynı karedeki pullar yan yana durur, üst üste binmez', () => {
+    const at = board.restSpots([0, 1, 2].map((index) => ({ seat: 0, index, color: 0, step: 7 })), 4, 0);
+    const spots = [...at.values()];
+    assert.equal(new Set(spots.map((p) => `${p.x},${p.y}`)).size, 3);
+    for (const p of spots) assert.ok(p.scale < 1);
+    // The ones in base stand alone, at their own size.
+    assert.ok([...board.restSpots([{ seat: 0, index: 0, color: 0, step: BASE }], 2, 0).values()][0].scale > 1);
+  });
+
+  test('pul kare kare zıplar: her karede yere değer, arada havadadır', () => {
+    const points = [0, 1, 2, 3].map((x) => ({ x, y: 5 }));
+    const h = board.hops(points, [1, 1, 1, 0.8], SHOW.hop);
+    const at = (t: board.Track, ms: number) => t.v[t.ms.findIndex((x) => near(x, ms, 0.01))];
+    points.forEach((p, i) => {
+      assert.ok(near(at(h.x, i * SHOW.hop), p.x, 1e-4));
+      assert.ok(near(at(h.lift, i * SHOW.hop), 0, 1e-4));
+    });
+    assert.ok(Math.max(...h.lift.v) > 0.95 && Math.min(...h.lift.v) > -1e-6);
+    assert.ok(near(h.scale.v.at(-1) as number, 0.8, 1e-4));
+  });
+
+  test('roket kendi karesinden kalkar, hedefe iner; burnu hep gittiği yöne bakar', () => {
+    for (const [a, b] of [[4, 10], [10, 5], [17, 18], [23, 17], [36, 42], [49, 44]]) {
+      const from = board.loopPoint(a, 1);
+      const to = board.loopPoint(b, 1);
+      const f = board.rocketFlight(from, to);
+      assert.ok(near(f.x.v[0], from.x, 0.01) && near(f.y.v[0], from.y, 0.01));
+      assert.ok(near(f.x.v.at(-1) as number, to.x, 0.01) && near(f.y.v.at(-1) as number, to.y, 0.01), `${a} → ${b}`);
+      for (const k of [f.x, f.y, f.nose, f.size]) {
+        assert.equal(k.ms.at(-1), FLIGHT.hit);
+        assert.ok(k.ms.every((x, i) => !i || x > k.ms[i - 1]) && k.v.every(Number.isFinite));
+      }
+      // It turns, but never flips over from one moment to the next.
+      f.nose.v.forEach((d, i) => assert.ok(!i || Math.abs(d - f.nose.v[i - 1]) < 60, `${a} → ${b}: ${d}`));
+      // Up on the way out, down on the way in.
+      assert.equal(f.nose.v[0], 0);
+      assert.ok(Math.cos(((f.nose.v.at(-1) as number) * Math.PI) / 180) < 0);
+      for (const p of f.puffs) assert.ok(p.ms > FLIGHT.lift && p.ms < FLIGHT.hit);
+    }
+    assert.equal(FLIGHT.end, SHOW.rocket);
+    assert.ok(near(board.dropSize().v.at(-1) as number, 1, 0.02));
+  });
+
+  test('zar havadan iner, seker ve yerde durur', () => {
+    assert.equal(board.dieHeight(0), 1);
+    assert.equal(board.dieHeight(1), 0);
+    for (let u = 0; u <= 1; u += 0.01) assert.ok(board.dieHeight(u) >= -1e-9 && board.dieHeight(u) <= 1);
+  });
+
+  test('ekranın gösterdiği süre sunucunun beklediğiyle aynı (300 hamle)', () => {
+    // Its own dice: the other generator's low digits repeat too soon for a six-sided one.
+    let last = 7;
+    const dice = (n: number) => Math.floor(((last = (last * 48_271) % 2_147_483_647) / 2_147_483_647) * n);
+    let t = start(openTable('ludo', tableOptions('ludo', { seats: 4, pieces: 2 }), 'u1'), dice);
+    let rockets = 0;
+    for (let i = 0; i < 300; i++) {
+      if (t.status !== 'playing') t = start(openTable('ludo', tableOptions('ludo', { seats: 4, pieces: 2 }), 'u1'), dice);
+      t = autoPlay(t, dice);
+      const v = parseTable(wire(t, 0), NOW);
+      assert.ok(v?.game === 'ludo');
+      if (v.pub?.last?.via !== null) rockets++;
+      if (t.status === 'playing') assert.equal(board.showMs(v.pub?.last ?? null), t.pause ?? 0, `hamle ${i}`);
+      const line = board.ludoLine(v);
+      assert.ok(typeof line === 'string' && !line.includes('undefined') && !line.includes('null'), line);
+    }
+    assert.ok(rockets > 0);
+  });
+
+  test('yazılar: ne olduğunu kısaca söyler', () => {
+    const t = (last: LudoEvent | null) => ({ mySeat: 0, seats: [{ id: 'u1', name: 'Ali Can', bot: false }, { id: null, name: 'Bot 2', bot: true }], pub: { last } }) as unknown as LudoTable;
+    assert.equal(board.ludoLine(t(null)), '6 atan pulunu yola çıkarır.');
+    assert.equal(board.ludoLine(t(event({ piece: 0, from: 5, via: 10, to: 14 }))), 'Roket seni 4 kare ileri uçurdu!');
+    assert.equal(board.ludoLine(t(event({ piece: 0, from: 5, via: 10, to: 6 }))), 'Tuzak! Roket seni 4 kare geri attı.');
+    assert.equal(board.ludoLine(t(event({ seat: 1, note: 'sixes' }))), 'Bot 2 üçüncü kez 6 attı, sıra geçti.');
+    // A plain move needs no words.
+    assert.equal(board.ludoLine(t(event({ piece: 0, from: 5, to: 8 }))), '');
   });
 });
 

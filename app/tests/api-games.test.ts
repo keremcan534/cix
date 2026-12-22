@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import { describe, test } from 'node:test';
 import vm from 'node:vm';
 
-import { BRIDGE_JS, GAME_CALLS, NO_GAMES, appEventJs, gameCallOf, isLobby, isSplashGone, mayNavigate, parseApiGames, parseApiLaunch, safeUrl, vibrateMs } from '@/lib/api-games-core';
+import { BRIDGE_JS, GAME_CALLS, NO_GAMES, appEventJs, gameCallOf, isLobby, isSplashGone, mayNavigate, parseApiGames, parseApiLaunch, safeUrl, stageOf, vibrateMs } from '@/lib/api-games-core';
 import { EMPTY_CONFIG, parseConfig } from '@/lib/remote-config';
 
 const SRC = resolve(import.meta.dirname, '../src');
@@ -35,6 +35,21 @@ describe('API oyunları: sunucunun cevabı', () => {
     assert.equal(r.coins, 2500);
     assert.deepEqual(parseApiGames(null), NO_GAMES);
     assert.deepEqual(parseApiGames({ games: 'x' }), NO_GAMES);
+  });
+
+  test('Gecenin oyunu: sunucunun seçtiği, listede yoksa ya da eski sunucuda yok; vitrinde başta, bir kez, en çok 3', () => {
+    const g = (id: string, category = 'slot') => ({ id, name: id, category });
+    const games = [g('a'), g('b'), g('c', 'masa'), g('d', 'kart'), g('e', 'arcade')];
+    assert.equal(parseApiGames({ games, night: 'b' }).night, 'b');
+    for (const night of [undefined, null, 'yok', 7, {}]) assert.equal(parseApiGames({ games, night }).night, null, String(night));
+    const [a, b, c, d, e] = parseApiGames({ games }).games;
+    const ids = (shelves: (typeof a)[][], night: string | null) => stageOf(shelves, night).map((x) => x.id);
+    const all = [[a, b], [c], [d], [e]];
+    assert.deepEqual(ids(all, 'b'), ['b', 'a', 'c']);
+    assert.deepEqual(ids(all, 'a'), ['a', 'c', 'd'], 'iki kez çıkmaz');
+    assert.deepEqual(ids(all, null), ['a', 'c', 'd'], 'eski sunucu: rafların ilkleri');
+    assert.deepEqual(ids([[c]], 'b'), ['c'], 'seçili rafta değilse o rafın ilki');
+    assert.deepEqual(ids([], 'b'), []);
   });
 
   test('açılış: yalnız https adres; dönüş bağlantısı oyunu kapatır', () => {
@@ -132,10 +147,16 @@ describe('Oda oyunları: oyunun üstüne efekt çizilmez', () => {
     for (const f of ['gift-flight', 'gift-show', 'video-fx', 'anim-player', 'anim-layer']) assert.ok(!/zIndex|elevation/.test(read(`components/fx/${f}.tsx`)), f);
     assert.ok(!/zIndex|elevation/.test(read('components/room/room-rocket.tsx')));
   });
+  test('Ludo masası da aynı katmandadır', () => {
+    assert.equal(z('components/tables/screen.tsx', 'panel'), game);
+    // The platform's announcements have a layer over it: with the table open they come under its board.
+    assert.match(read('components/room/live-room.tsx'), /<NewsBanner top=\{tableEnd \? noticeTop : insets\.top \+ 50\}/);
+  });
   test('Şanslı şeritleri ve tekrar tekerleği oyun açıkken alta iner', () => {
     const room = read('components/room/live-room.tsx');
-    assert.match(room, /<LuckyStrips [^>]*under=\{gamesOpen\}/);
-    assert.match(room, /<ComboWheel [^\n]*under=\{gamesOpen\}/);
+    assert.match(room, /const overGame = gamesOpen \|\| tableEnd > 0;/);
+    assert.match(room, /<LuckyStrips [^>]*under=\{overGame\}/);
+    assert.match(room, /<ComboWheel [^\n]*under=\{overGame\}/);
     for (const f of ['lucky-banner', 'gift-combo']) assert.match(read(`components/room/${f}.tsx`), /under && \{ zIndex: 0 \}/, f);
   });
 });

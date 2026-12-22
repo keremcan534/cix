@@ -401,7 +401,9 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
     },
     send(msg: PeerSignal) {
       if (room?.state !== ConnectionState.Connected) return false;
-      room.localParticipant.publishData(encodeSignal(msg), { reliable: true }).catch((e) => fail('Mesaj', e));
+      // An aim is one of many: a lost one is not sent again, and one that can't go (muted in the chat) is no error.
+      const aim = msg.t === 'aim';
+      room.localParticipant.publishData(encodeSignal(msg), { reliable: !aim }).catch((e) => !aim && fail('Mesaj', e));
       return true;
     },
   });

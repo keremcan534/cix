@@ -1,12 +1,13 @@
-// What the three game tables draw alike: the felt in its gold frame, a person's place with the turn's clock round their
+// What the game tables draw alike: the felt in its gold frame, a person's place with the turn's clock round their
 // face, gold buttons, pieces flying in, the sparks of a win. Decoration and timing only.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { memo, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, memo, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Animated, Easing, Image, Pressable, StyleSheet, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { EdgeLight, Gloss, PressableScale } from '@/components/fx/surface';
 import { Photo } from '@/components/photo';
+import { SeatReactionOf, type SeatReactions } from '@/components/room/parts';
 import { BOT_FACES, FELT, GOLD, RIM, RIM_PIECES, TONE } from '@/components/tables/art';
 import { Text } from '@/components/text';
 import { swing, useCycle } from '@/lib/beat';
@@ -107,16 +108,25 @@ const R = 30;
 const CORNER = 56;
 const EDGE = 22;
 type At = { left?: number; right?: number; top?: number; bottom?: number; width?: number; height?: number };
-const PIECE: readonly At[] = [
-  { left: 0, top: 0, width: CORNER, height: CORNER },
-  { left: CORNER, right: CORNER, top: 0, height: CORNER },
-  { right: 0, top: 0, width: CORNER, height: CORNER },
-  { left: 0, top: CORNER, bottom: CORNER, width: CORNER },
-  { right: 0, top: CORNER, bottom: CORNER, width: CORNER },
-  { left: 0, bottom: 0, width: CORNER, height: CORNER },
-  { left: CORNER, right: CORNER, bottom: 0, height: CORNER },
-  { right: 0, bottom: 0, width: CORNER, height: CORNER },
+const rimAt = (c: number): readonly At[] => [
+  { left: 0, top: 0, width: c, height: c },
+  { left: c, right: c, top: 0, height: c },
+  { right: 0, top: 0, width: c, height: c },
+  { left: 0, top: c, bottom: c, width: c },
+  { right: 0, top: c, bottom: c, width: c },
+  { left: 0, bottom: 0, width: c, height: c },
+  { left: c, right: c, bottom: 0, height: c },
+  { right: 0, bottom: 0, width: c, height: c },
 ];
+/** The walnut and gold rim round what lies under it. `corner`: a smaller one for a board that needs the width. */
+export const Rim = memo(function Rim({ corner = CORNER }: { corner?: number }) {
+  return rimAt(corner).map((at, i) => (
+    // A view of a set size, so a side's picture stretches instead of keeping its own measure.
+    <View key={i} pointerEvents="none" style={[k.piece, at]}>
+      <Image source={RIM_PIECES[i]} resizeMode="stretch" fadeDuration={0} style={k.fill} />
+    </View>
+  ));
+});
 /** The game's embroidered cloth in its walnut and gold rim, filling what it is given. Children lie on it. */
 export const Felt = memo(function Felt({ game, children, lit }: { game: GameId; children?: ReactNode; lit?: boolean }) {
   const tone = TONE[game];
@@ -126,12 +136,7 @@ export const Felt = memo(function Felt({ game, children, lit }: { game: GameId; 
         <Image source={FELT[game]} resizeMode="cover" fadeDuration={0} style={k.fill} />
         <View pointerEvents="none" style={[StyleSheet.absoluteFill, k.sunk]} />
       </View>
-      {PIECE.map((at, i) => (
-        // A view of a set size, so a side's picture stretches instead of keeping its own measure.
-        <View key={i} pointerEvents="none" style={[k.piece, at]}>
-          <Image source={RIM_PIECES[i]} resizeMode="stretch" fadeDuration={0} style={k.fill} />
-        </View>
-      ))}
+      <Rim />
       {children}
     </View>
   );
@@ -174,10 +179,14 @@ export function BotFace({ seat, size }: { seat: number; size: number }) {
 }
 
 const FACE = 56;
+/** The emoji playing over people in the room (the room's own cell): the same one plays over their photo at the table. */
+export const TableReactions = createContext<SeatReactions | null>(null);
 /** What a place at the table shows: plain values, so a place is drawn again only when its own changed. */
 export type SeatView = {
   game: GameId;
   seat: number;
+  /** Whose emoji play over it, as the room calls them ('me' for me); null: a bot or nobody. */
+  uid: string | null;
   /** null: nobody (before the first hand). */
   who: { name: string; bot: boolean; avatarUrl: string | null } | null;
   mine: boolean;
@@ -194,6 +203,7 @@ export function seatView(t: GameTable, seat: number): SeatView {
   return {
     game: t.game,
     seat,
+    uid: !s || s.bot ? null : seat === t.mySeat ? 'me' : s.id,
     who: s ? { name: s.name, bot: s.bot, avatarUrl: s.avatarUrl } : null,
     mine: seat === t.mySeat,
     active,
@@ -207,16 +217,17 @@ const sameWho = (a: SeatView['who'], b: SeatView['who']) => a === b || (!!a && !
 
 /** A place at the table: the face with the turn's ring, the name, the points, and what the game adds (`note`). */
 export const Seat = memo(
-  function Seat({ v, note, badge, onSit, size = FACE }: { v: SeatView; note?: string | null; badge?: ReactNode; onSit?: ((seat: number) => void) | null; size?: number }) {
-    const { fx } = useTableFx();
-    const { seat, who, mine, active, won, endsAt } = v;
+  function Seat({ v, note, badge, onSit, size = FACE, width = 100, bare }: { v: SeatView; note?: string | null; badge?: ReactNode; onSit?: ((seat: number) => void) | null; size?: number; width?: number; /** No points on the plate: a narrow place leaves the name its room. */ bare?: boolean }) {
+    const { fx, still } = useTableFx();
+    const reactions = useContext(TableReactions);
+    const { seat, uid, who, mine, active, won, endsAt } = v;
     const left = useSecondsLeft(endsAt);
     const breath = useBreath(active || won, fx);
     const light = TONE[v.game].light;
     const ring = left !== null && left <= 5 ? '#FF5A5F' : won ? GOLD.base : light;
     if (!who) {
       return (
-        <PressableScale style={k.seat} disabled={!onSit} onPress={() => onSit?.(seat)} accessibilityRole="button" accessibilityLabel={onSit ? `${seat + 1}. koltuğa otur` : `${seat + 1}. koltuk boş`}>
+        <PressableScale style={[k.seat, { width }]} disabled={!onSit} onPress={() => onSit?.(seat)} accessibilityRole="button" accessibilityLabel={onSit ? `${seat + 1}. koltuğa otur` : `${seat + 1}. koltuk boş`}>
           <View style={[k.empty, { width: size, height: size, borderRadius: size / 2 }]}>
             <Ionicons name={onSit ? 'add' : 'person-outline'} size={size * 0.46} color={GOLD.base} />
           </View>
@@ -228,7 +239,7 @@ export const Seat = memo(
     }
     const takeBot = who.bot && !!onSit;
     return (
-      <Pressable style={k.seat} disabled={!takeBot} onPress={() => onSit?.(seat)} accessibilityLabel={`${mine ? 'Sen' : who.name}${active ? ', sıra onda' : ''}, ${v.score} puan${takeBot ? ', yerine otur' : ''}`}>
+      <Pressable style={[k.seat, { width }]} disabled={!takeBot} onPress={() => onSit?.(seat)} accessibilityLabel={`${mine ? 'Sen' : who.name}${active ? ', sıra onda' : ''}, ${v.score} puan${takeBot ? ', yerine otur' : ''}`}>
         <View style={{ width: size, height: size }}>
           {(active || won) && <Animated.View pointerEvents="none" style={[k.halo, { borderRadius: size, boxShadow: `0 0 18px 3px ${ring}`, opacity: breath }]} />}
           <LinearGradient colors={RIM} locations={[0, 0.3, 0.75, 1]} start={{ x: 0.1, y: 0 }} end={{ x: 0.9, y: 1 }} style={{ width: size, height: size, borderRadius: size / 2, padding: 3 }}>
@@ -250,12 +261,17 @@ export const Seat = memo(
             </View>
           )}
           {badge ? <View style={k.badge}>{badge}</View> : null}
+          {reactions && uid && (
+            <View pointerEvents="none" style={k.emoji}>
+              <SeatReactionOf reactions={reactions} userId={uid} size={size} room={width} still={still} />
+            </View>
+          )}
         </View>
-        <View style={[k.plate, active && { borderColor: ring }]}>
+        <View style={[k.plate, { maxWidth: width }, active && { borderColor: ring }]}>
           <Text style={k.name} numberOfLines={1}>
             {mine ? 'Sen' : who.name}
           </Text>
-          <Text style={k.score}>{signed(v.score)}</Text>
+          {!bare && <Text style={k.score}>{signed(v.score)}</Text>}
         </View>
         {takeBot ? <Text style={[k.note, { color: GOLD.light }]}>Yerine otur</Text> : note ? <Text style={k.note}>{note}</Text> : null}
       </Pressable>
@@ -266,8 +282,11 @@ export const Seat = memo(
     a.badge === b.badge &&
     a.onSit === b.onSit &&
     a.size === b.size &&
+    a.width === b.width &&
+    a.bare === b.bare &&
     a.v.game === b.v.game &&
     a.v.seat === b.v.seat &&
+    a.v.uid === b.v.uid &&
     sameWho(a.v.who, b.v.who) &&
     a.v.mine === b.v.mine &&
     a.v.active === b.v.active &&
@@ -405,10 +424,10 @@ const k = tonedSheet({
   fill: { width: '100%', height: '100%' },
   piece: { position: 'absolute' },
   sunk: { borderRadius: R - 8, boxShadow: 'inset 0 6px 22px rgba(0,0,0,0.75), inset 0 -3px 14px rgba(0,0,0,0.5)' },
-  seat: { alignItems: 'center', width: 100 },
+  seat: { alignItems: 'center' },
   halo: { position: 'absolute', left: -1, right: -1, top: -1, bottom: -1 },
   empty: { alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderStyle: 'dashed', borderColor: GOLD.base, backgroundColor: 'rgba(0,0,0,0.35)' },
-  plate: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: -5, maxWidth: 100, paddingLeft: 9, paddingRight: 9, paddingVertical: 2, borderRadius: 999, backgroundColor: 'rgba(12,4,8,0.86)', borderWidth: 1, borderColor: 'rgba(242,199,110,0.5)' },
+  plate: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: -5, paddingLeft: 9, paddingRight: 9, paddingVertical: 2, borderRadius: 999, backgroundColor: 'rgba(12,4,8,0.86)', borderWidth: 1, borderColor: 'rgba(242,199,110,0.5)' },
   name: { color: '#FFFFFF', fontSize: 11, lineHeight: 15, fontWeight: '700', flexShrink: 1 },
   score: { color: GOLD.base, fontSize: 12, lineHeight: 15, fontFamily: fonts.display },
   note: { color: 'rgba(255,255,255,0.86)', fontSize: 11, lineHeight: 15, fontWeight: '700', marginTop: 1, textShadowColor: 'rgba(0,0,0,0.8)', textShadowRadius: 3 },
@@ -416,6 +435,7 @@ const k = tonedSheet({
   secsText: { color: '#17050C', fontSize: 11, lineHeight: 14, fontFamily: fonts.display },
   cup: { position: 'absolute', top: -7, left: -7, width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: GOLD.base, borderWidth: 1, borderColor: GOLD.light },
   badge: { position: 'absolute', right: -8, bottom: 6 },
+  emoji: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   gold: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, height: 48, paddingHorizontal: 24, borderRadius: 999, overflow: 'hidden', boxShadow: '0 6px 18px rgba(242,199,110,0.35)' },
   goldSmall: { height: 38, paddingHorizontal: 16 },
   goldText: { color: GOLD.ink, fontSize: 16, lineHeight: 20, fontFamily: fonts.display },

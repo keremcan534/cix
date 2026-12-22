@@ -8,7 +8,7 @@ import { Animated, Easing, Pressable, RefreshControl, ScrollView, StyleSheet, Vi
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/text';
-import type { ApiGame, ApiWin } from '@/lib/api-games-core';
+import { stageOf, type ApiGame, type ApiWin } from '@/lib/api-games-core';
 import { goBack } from '@/lib/nav';
 import { useApiGames, useGameWins, useGamesOn } from '@/lib/live/api-games';
 import { useApp, useSettings } from '@/store';
@@ -98,8 +98,8 @@ export default function GameCenterScreen() {
   // A chip for each shelf with games, after Tümü; a chip whose games went away falls back to Tümü.
   const current = tab === 'all' || shelves.some((x) => x.shelf.id === tab) ? tab : 'all';
   const shown = current === 'all' ? shelves : shelves.filter((x) => x.shelf.id === current);
-  // Tonight's games on the stage: the first of each shown shelf, at most 3.
-  const stage = shown.map((x) => x.games[0]).slice(0, 3);
+  // The stage: the night's game (the server's pick, new every midnight) and the first of each shown shelf, at most 3.
+  const stage = stageOf(shown.map((x) => x.games), games.night);
   const open = (g: ApiGame) => router.push({ pathname: '/oyun', params: { id: g.id } });
 
   return (
@@ -140,7 +140,7 @@ export default function GameCenterScreen() {
                 </View>
               )}
               <View style={s.hall}>
-                {stage.length > 0 && <Stage games={stage} font={deco} width={width - 28} onOpen={open} />}
+                {stage.length > 0 && <Stage games={stage} night={games.night} font={deco} width={width - 28} onOpen={open} />}
                 {shown.map(({ shelf, games: list }) => (
                   <View key={shelf.id}>
                     <View style={s.shelfHead}>
@@ -289,8 +289,8 @@ function Cashier({ coins }: { coins: number }) {
   );
 }
 
-/** Tonight's games under the spotlight, one page each; the first wears the ribbon. */
-function Stage({ games, font, width, onOpen }: { games: ApiGame[]; font: string; width: number; onOpen: (g: ApiGame) => void }) {
+/** The stage's games under the spotlight, one page each; the night's game wears the ribbon. */
+function Stage({ games, night, font, width, onOpen }: { games: ApiGame[]; night: string | null; font: string; width: number; onOpen: (g: ApiGame) => void }) {
   const [page, setPage] = useState(0);
   return (
     <View style={[s.stage, { width }]}>
@@ -301,7 +301,7 @@ function Stage({ games, font, width, onOpen }: { games: ApiGame[]; font: string;
         onMomentumScrollEnd={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / width))}
         scrollEnabled={games.length > 1}
       >
-        {games.map((g, i) => (
+        {games.map((g) => (
           <Pressable key={g.id} onPress={() => onOpen(g)} style={[s.stagePage, { width }]} accessibilityRole="button" accessibilityLabel={g.locked ? `${g.name}, kilitli` : `${g.name} oyna`}>
             <LinearGradient colors={['#3A0A15', '#1C0409']} style={s.stageFloor} />
             <View style={s.stageArt}>{g.icon ? <Image source={{ uri: g.icon }} style={s.stageIcon} contentFit="cover" /> : <Ionicons name="game-controller" size={70} color={GOLD_HI} />}</View>
@@ -316,7 +316,7 @@ function Stage({ games, font, width, onOpen }: { games: ApiGame[]; font: string;
                 <GoldButton label={g.locked ? `Lv.${g.needLevel}` : 'Oyna'} height={42} size={15} icon={g.locked ? <Ionicons name="lock-closed" size={13} color={INK} /> : undefined} />
               </View>
             </View>
-            {i === 0 && (
+            {g.id === night && (
               <View style={s.ribbon} pointerEvents="none">
                 <Text style={s.ribbonText}>Gecenin oyunu</Text>
               </View>
