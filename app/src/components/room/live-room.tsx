@@ -5191,8 +5191,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       {/* Not over the room's games (owners, 14 Dec 2026: the rocket and Çiftler Sıralaması hide while they are open). */}
       {shortcutsShown && !gamesOpen && <RoomShortcuts rocket={rocketNow} onRocket={() => setPanel('rocket')} style={[styles.wheelBtn, { bottom: overBar }]} />}
       <StageFx stage={fxStage} muted={fxMuted} still={settings.reduceMotion} lite={settings.lowData} onDone={closeCue} />
-      <ComboWheel combo={combo} onPress={pressCombo} onExpire={endCombo} />
-      {visible && luckyStrips.length > 0 && <LuckyStrips strips={luckyStrips} onDone={(k) => setLuckyStrips((l) => l.filter((x) => x.key !== k))} />}
+      <ComboWheel combo={combo} onPress={pressCombo} onExpire={endCombo} under={gamesOpen} />
+      {visible && luckyStrips.length > 0 && <LuckyStrips strips={luckyStrips} under={gamesOpen} onDone={(k) => setLuckyStrips((l) => l.filter((x) => x.key !== k))} />}
       {/* Platform-wide win announcements (every room shows every win): a short pill at the very top, under the room's
           own bar (owners, 21 Nov 2026), clear of the seats and the entry banners. */}
       {visible && !promptUp && <NewsBanner top={insets.top + 50} still={settings.reduceMotion} />}
