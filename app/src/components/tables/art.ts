@@ -27,12 +27,15 @@ export const FELT: Record<GameId, ImageSourcePropType> = {
   pisti: require('../../../assets/images/tables/kece-pisti.webp'),
   batak: require('../../../assets/images/tables/kece-batak.webp'),
   ludo: require('../../../assets/images/tables/kece-ludo.webp'),
+  // Never drawn: Ludo and Fiske lie on boards of their own.
+  fiske: require('../../../assets/images/tables/kece-ludo.webp'),
 };
 export const COVER: Record<GameId, ImageSourcePropType> = {
   okey: require('../../../assets/images/tables/kart-okey.webp'),
   pisti: require('../../../assets/images/tables/kart-pisti.webp'),
   batak: require('../../../assets/images/tables/kart-batak.webp'),
   ludo: require('../../../assets/images/tables/kart-ludo.webp'),
+  fiske: require('../../../assets/images/tables/kart-fiske.webp'),
 };
 /** Ludo's board (colour 0's base top-left) and its pieces by colour: a disc with our mark, and the rocket it turns into. */
 export const LUDO = {
@@ -58,6 +61,17 @@ export const LUDO = {
     require('../../../assets/images/tables/ludo-roket-sari.webp'),
     require('../../../assets/images/tables/ludo-roket-yesil.webp'),
   ] as ImageSourcePropType[],
+};
+/** Fiske's board, the pieces (light, dark, red), the striker and the arrow of its power. */
+export const FISKE = {
+  board: require('../../../assets/images/tables/fiske-tahta.webp') as ImageSourcePropType,
+  piece: [
+    require('../../../assets/images/tables/fiske-pul-acik.webp'),
+    require('../../../assets/images/tables/fiske-pul-koyu.webp'),
+    require('../../../assets/images/tables/fiske-pul-kirmizi.webp'),
+  ] as ImageSourcePropType[],
+  disk: require('../../../assets/images/tables/fiske-disk.webp') as ImageSourcePropType,
+  arrow: require('../../../assets/images/tables/fiske-ok.webp') as ImageSourcePropType,
 };
 /** The wooden rim in nine pieces (row by row): the corners keep their shape, the sides stretch with the table. */
 export const RIM_PIECES: readonly ImageSourcePropType[] = [
@@ -102,6 +116,7 @@ export const TONE: Record<GameId, Tone> = {
   pisti: { felt: ['#12805C', '#0A5039', '#04291C'], light: '#4FE3AE', emblem: 2 },
   batak: { felt: ['#27509B', '#15305F', '#091A38'], light: '#6FA8FF', emblem: 3 },
   ludo: { felt: ['#0E5F58', '#083B38', '#03201F'], light: '#FFC96B', emblem: 1 },
+  fiske: { felt: ['#5E2147', '#38102A', '#1D0715'], light: '#D9A0FF', emblem: 0 },
 };
 export const GOLD = { light: '#FFE9B0', base: '#F2C76E', mid: '#D9A441', deep: '#8A5A16', ink: '#2E1A04' } as const;
 export const RIM = ['#FFF0C4', '#E2B04E', '#7A4F12', '#E8BE62'] as const;

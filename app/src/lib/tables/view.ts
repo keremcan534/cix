@@ -2,9 +2,11 @@
 // read here defensively: a game or a shape this version doesn't know counts as no table, never as a crash. Pure, so the
 // tests read it without the app.
 
-export type GameId = 'okey' | 'pisti' | 'batak' | 'ludo';
-export const GAME_IDS: readonly GameId[] = ['okey', 'pisti', 'batak', 'ludo'];
-export const GAME_NAME: Record<GameId, string> = { okey: 'Okey', pisti: 'Pişti', batak: 'Batak', ludo: 'Ludo' };
+export type GameId = 'okey' | 'pisti' | 'batak' | 'ludo' | 'fiske';
+export const GAME_IDS: readonly GameId[] = ['okey', 'pisti', 'batak', 'ludo', 'fiske'];
+export const GAME_NAME: Record<GameId, string> = { okey: 'Okey', pisti: 'Pişti', batak: 'Batak', ludo: 'Ludo', fiske: 'Fiske' };
+/** The games that lie in the room's upper part instead of taking the whole screen (owners, 22 Dec 2026). */
+export const liesInRoom = (game: GameId) => game === 'ludo' || game === 'fiske';
 
 /** What the whole room knows of its table. */
 export type TableBrief = { game: GameId; status: 'waiting' | 'playing' | 'over'; seats: number; people: number; openedBy: string | null };
@@ -87,7 +89,32 @@ export type LudoEvent = {
 export type LudoPub = { colors: number[]; pieces: number[][]; phase: 'roll' | 'move'; die: number | null; movable: number[]; n: number; last: LudoEvent | null };
 /** `pieces`: how many each has. Nothing is hidden in Ludo, so there is no view of one's own. */
 export type LudoTable = Base & { game: 'ludo'; pieces: number; pub: LudoPub | null; mine: null };
-export type GameTable = OkeyTable | PistiTable | BatakTable | LudoTable;
+/**
+ * A Fiske shot as the server worked it out: `x`, `a`, `p` where the striker stood on `seat`'s own line, its direction and
+ * power; `ways` each moving disc's marks [ms, x, y, …], between which it slows by `slow` units/s a second; `sunk` [disc, ms,
+ * pocket]; `hits` [ms, 0 piece or 1 edge, 1–9 how loud]; `back` [piece, x, y] what came back to the middle after it.
+ * `auto`: a bot's shot, whose aim is shown first. `run`: the pieces sunk in this turn so far.
+ */
+export type FiskeEvent = {
+  n: number;
+  seat: number;
+  x: number;
+  a: number;
+  p: number;
+  auto: boolean;
+  ms: number;
+  slow: number;
+  ways: [number, number[]][];
+  sunk: number[][];
+  hits: number[][];
+  back: number[][];
+  note: 'red' | 'cover' | 'redBack' | 'foul' | 'early' | null;
+  run: number;
+};
+/** `light`: the side (seat % 2) with the light pieces; `at`: pieces 0–8 light, 9–17 dark, 18 red, null in a pocket. */
+export type FiskePub = { light: number; at: ([number, number] | null)[]; red: { team: number | null; wait: boolean; back: number }; n: number; last: FiskeEvent | null };
+export type FiskeTable = Base & { game: 'fiske'; pub: FiskePub | null; mine: null };
+export type GameTable = OkeyTable | PistiTable | BatakTable | LudoTable | FiskeTable;
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : null);
@@ -221,6 +248,55 @@ function ludoPub(p: Obj, n: number, count: number): LudoPub | null {
   };
 }
 
+const FISKE = { pieces: 19, side: 1000, ms: 10_000 } as const;
+const real = (v: unknown, lo: number, hi: number): v is number => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
+const spot = (v: unknown): [number, number] | null => (Array.isArray(v) && v.length === 2 && v.every((x) => real(x, 0, FISKE.side)) ? (v as [number, number]) : null);
+/** Rows of `width` whole numbers, the first one a disc's number under `of`. */
+const rows = (v: unknown, width: number, of: number): number[][] | null => (Array.isArray(v) && v.length <= 40 && v.every((r) => Array.isArray(r) && r.length === width && r.every((x) => real(x, 0, FISKE.ms)) && (of === 0 || int(r[0], 0, of - 1))) ? (v as number[][]) : null);
+/** null as well for a shot that can't be drawn: the board is right without it. */
+function fiskeEvent(v: unknown, n: number): FiskeEvent | null {
+  const e = obj(v);
+  if (!e || !int(e.n, 1, 1e6) || !int(e.seat, 0, n - 1) || !real(e.x, 0, FISKE.side) || !real(e.a, -360, 360) || !real(e.p, 0, 100) || !int(e.ms, 0, FISKE.ms) || !real(e.slow, 1, 1e5)) return null;
+  const discs = FISKE.pieces + 1;
+  const ways = Array.isArray(e.ways) && e.ways.length <= discs ? e.ways : null;
+  const good = ways?.every((w) => {
+    if (!Array.isArray(w) || w.length !== 2 || !int(w[0], 0, discs - 1) || !Array.isArray(w[1])) return false;
+    const m = w[1] as unknown[];
+    return m.length >= 3 && m.length <= 600 && m.length % 3 === 0 && m.every((x, k) => (k % 3 ? real(x, 0, FISKE.side) : real(x, k ? (m[k - 3] as number) : 0, FISKE.ms)));
+  });
+  const [sunk, hits, back] = [rows(e.sunk, 3, discs), rows(e.hits, 3, 0), rows(e.back, 3, FISKE.pieces)];
+  if (!good || !sunk || !hits || !back || sunk.some((s) => s[2] > 3)) return null;
+  return {
+    n: e.n,
+    seat: e.seat,
+    x: e.x,
+    a: e.a,
+    p: e.p,
+    auto: e.auto === true,
+    ms: e.ms,
+    slow: e.slow,
+    ways: ways as FiskeEvent['ways'],
+    sunk,
+    hits,
+    back,
+    note: (['red', 'cover', 'redBack', 'foul', 'early'] as const).find((x) => x === e.note) ?? null,
+    run: int(e.run, 0, FISKE.pieces) ? e.run : 0,
+  };
+}
+function fiskePub(p: Obj, n: number): FiskePub | null {
+  if (!int(p.light, 0, 1) || !Array.isArray(p.at) || p.at.length !== FISKE.pieces) return null;
+  const at = p.at.map((x) => (x === null ? null : (spot(x) ?? undefined)));
+  if (at.includes(undefined)) return null;
+  const r = obj(p.red) ?? {};
+  return {
+    light: p.light,
+    at: at as FiskePub['at'],
+    red: { team: int(r.team, 0, 1) ? r.team : null, wait: r.wait === true, back: int(r.back, 0, 99) ? r.back : 0 },
+    n: int(p.n, 0, 1e6) ? p.n : 0,
+    last: fiskeEvent(p.last, n),
+  };
+}
+
 /** The server's table, or null when this version can't draw it. `now`: this phone's clock. */
 export function parseTable(raw: unknown, now: number): GameTable | null {
   const t = obj(raw);
@@ -228,7 +304,7 @@ export function parseTable(raw: unknown, now: number): GameTable | null {
   const status = statusOf(t?.status);
   if (!t || !game || !status || typeof t.room !== 'string' || !int(t.version, 0, Number.MAX_SAFE_INTEGER) || !Array.isArray(t.seats)) return null;
   const n = t.seats.length;
-  if (n < 2 || n > 4 || (n !== 4 && (n !== 2 || (game !== 'pisti' && game !== 'ludo')))) return null;
+  if (n < 2 || n > 4 || (n !== 4 && (n !== 2 || (game !== 'pisti' && !liesInRoom(game))))) return null;
   const seats = t.seats.map((s, i): TableSeat | null => {
     const o = obj(s);
     if (!o) return null;
@@ -275,6 +351,10 @@ export function parseTable(raw: unknown, now: number): GameTable | null {
     const pieces = opts.pieces === 2 ? 2 : 4;
     const pub = p ? ludoPub(p, n, pieces) : null;
     return p && !pub ? null : { ...base, game, pieces, pub, mine: null };
+  }
+  if (game === 'fiske') {
+    const pub = p ? fiskePub(p, n) : null;
+    return p && !pub ? null : { ...base, game, pub, mine: null };
   }
   const pub = p ? batakPub(p, n) : null;
   if (p && !pub) return null;
@@ -362,6 +442,7 @@ export function seatAt(place: Place, mySeat: number, n: number): number {
 export function matchText(t: GameTable): string {
   if (t.game === 'pisti') return t.to ? `${t.to} puana` : 'Tek el';
   if (t.game === 'ludo') return t.pieces === 4 ? 'Klasik, 4 pul' : 'Hızlı, 2 pul';
+  if (t.game === 'fiske') return t.seats.length === 4 ? '4 kişi, eşli' : '2 kişi';
   return t.hand ? `${t.hand}. el / ${t.hands}` : `${t.hands} el`;
 }
 /** "−5" with a real minus sign. */

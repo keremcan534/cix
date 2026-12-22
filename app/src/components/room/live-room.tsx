@@ -1072,11 +1072,11 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     if (menuOpen && real && gamesLive) void refreshApiGames();
   }, [menuOpen, real, gamesLive]);
   const openTable = useCallback(() => setTableOpen(true), []);
-  // Ludo lies over the room's upper part, down to here on the screen (0: no table over the room).
+  // Ludo and Fiske lie over the room's upper part, down to here on the screen (0: no table over the room).
   const [tableEnd, setTableEnd] = useState(0);
   // A game is open over the room: no effect is drawn over it (owners, 22 Dec 2026).
   const overGame = gamesOpen || tableEnd > 0;
-  // My emoji plays over my photo: on my mic, or at the Ludo table I am playing at (owners, 22 Dec 2026), mic or not.
+  // My emoji plays over my photo: on my mic, or at the Ludo or Fiske table I am playing at (owners, 22 Dec 2026), mic or not.
   const faceShown = () => amSeated || (tableEnd > 0 && atTableOf(id));
   // Own server room: mic 1 still to take once the voice server says who sits where (the effect after sitMe below).
   const ownerEntry = useRef(false);
@@ -3885,7 +3885,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         ...(myRole !== 'member' && !pk && (!liveMode() || real) ? [{ key: 'pk', label: 'PK', emoji: '⚔️', art: artSource('pk-takim-pk'), colors: ['#FF6576', '#B81F66'] as [string, string], onPress: () => (setPanel(null), setPkSetup(true)) }] : []),
         ...(canFunctions ? [{ key: 'poll', label: 'Anket', emoji: '📊', art: ROOM_ICON_ART.poll, colors: ['#0EA5E9', '#2563EB'] as [string, string], onPress: () => setPanel('poll') }] : []),
         ...(roomType === 'qa' ? [{ key: 'qa', label: 'Sorular', emoji: '❓', art: ROOM_ICON_ART.questions, colors: ['#F97316', '#DC2626'] as [string, string], onPress: () => setPanel('qa'), badge: questions.filter((q) => !q.picked).length }] : []),
-        // Oyun masası: free Okey, Pişti, Batak and Ludo (docs/MASA_OYUNLARI.md); everyone may look, the staff open it.
+        // Oyun masası: free Okey, Pişti, Batak, Ludo and Fiske (docs/MASA_OYUNLARI.md); everyone may look, the staff open it.
         ...(real && !featureOff('tables') ? [{ key: 'table', label: 'Oyun masası', art: ROOM_ICON_ART.table, colors: ['#F2C76E', '#B8860B'] as [string, string], onPress: () => (setPanel(null), setTableOpen(true)) }] : []),
         ...(real && gamesOn ? [{ key: 'games', label: 'Oyunlar', emoji: '🎮', colors: ['#22C55E', '#0E7490'] as [string, string], onPress: () => (setPanel(null), setGamesOpen(true)) }] : []),
         // Müzik is the room's staff's and its DJs' (they play it); everyone else just hears it.
@@ -4717,7 +4717,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         </KeyboardAvoid>
       </SafeAreaView>
       {/* Over the room, not in its flow: the mics never move when the music comes on (components/room/music-float).
-          Not over an open Ludo table. */}
+          Not over an open Ludo or Fiske table. */}
       {musicEnabled && !tableEnd && (
         <FloatingMusicBar
           music={shownMusic}

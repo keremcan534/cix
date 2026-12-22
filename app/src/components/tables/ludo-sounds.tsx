@@ -1,4 +1,4 @@
-// The small settings button at the corner of the Ludo board: a card floats in with two bars, the music and the game's
+// The small settings button at the corner of the Ludo and Fiske boards: a card floats in with two bars, the music and the game's
 // sounds, each as loud as its bar on this phone (lib/table-sound). What they change is heard while the finger is on them.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { memo, useRef, useState, type ReactNode } from 'react';
@@ -9,12 +9,12 @@ import { GOLD } from '@/components/tables/art';
 import { useTableFx } from '@/components/tables/kit';
 import { Text } from '@/components/text';
 import { tapHaptic } from '@/lib/haptics';
-import { playTable, setTableLevel, useTableLevel, type Levels } from '@/lib/table-sound';
+import { playTable, setTableLevel, useTableLevel, type Levels, type TableSound } from '@/lib/table-sound';
 
 const OUT = Easing.bezier(0.23, 1, 0.32, 1);
 
-/** `children`: what stands beside the button, over the board. */
-export const LudoSounds = memo(function LudoSounds({ children }: { children?: ReactNode }) {
+/** `children`: what stands beside the button, over the board. `height` of that row; `sound`: heard when the game's bar is let go; `onRules`: opens how the game is played. */
+export const LudoSounds = memo(function LudoSounds({ children, height = 40, sound = 'dice', onRules }: { children?: ReactNode; height?: number; sound?: TableSound; onRules?: () => void }) {
   const { still } = useTableFx();
   const [open, setOpen] = useState(false);
   const [v] = useState(() => new Animated.Value(0));
@@ -26,16 +26,23 @@ export const LudoSounds = memo(function LudoSounds({ children }: { children?: Re
     float(1);
   };
   return (
-    <View pointerEvents="box-none" style={s.row}>
+    <View pointerEvents="box-none" style={[s.row, { height }]}>
       {children}
       {open && <Pressable style={s.away} onPress={toggle} accessibilityRole="button" accessibilityLabel="Kapat" />}
-      <PressableScale onPress={toggle} accessibilityRole="button" accessibilityLabel="Ses ayarı" accessibilityState={{ expanded: open }} hitSlop={6} style={[s.gear, open && s.gearOn]}>
+      <PressableScale onPress={toggle} accessibilityRole="button" accessibilityLabel={onRules ? 'Oyun ayarı' : 'Ses ayarı'} accessibilityState={{ expanded: open }} hitSlop={6} style={[s.gear, open && s.gearOn]}>
         <Ionicons name="settings-sharp" size={17} color={open ? GOLD.ink : GOLD.light} />
       </PressableScale>
       {open && (
-        <Animated.View style={[s.card, { opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [-10, 0] }) }, { scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] }) }] }]}>
-          <Bar which="music" label="Müzik" on="musical-notes" off="musical-notes-outline" />
-          <Bar which="game" label="Oyun sesi" on="volume-high" off="volume-mute" />
+        <Animated.View style={[s.card, { top: height + 4, opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [-10, 0] }) }, { scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] }) }] }]}>
+          <Bar which="music" label="Müzik" sound={sound} on="musical-notes" off="musical-notes-outline" />
+          <Bar which="game" label="Oyun sesi" sound={sound} on="volume-high" off="volume-mute" />
+          {onRules && (
+            <Pressable onPress={() => (toggle(), onRules())} accessibilityRole="button" style={s.rules}>
+              <Ionicons name="book-outline" size={18} color={GOLD.light} />
+              <Text style={s.rulesText}>Nasıl oynanır ve kurallar</Text>
+              <Ionicons name="chevron-forward" size={16} color="rgba(255,255,255,0.5)" />
+            </Pressable>
+          )}
         </Animated.View>
       )}
     </View>
@@ -44,7 +51,7 @@ export const LudoSounds = memo(function LudoSounds({ children }: { children?: Re
 
 const near = (x: number) => Math.round(Math.min(1, Math.max(0, x)) * 100) / 100;
 /** One bar, 0–1: drag or tap along it. */
-function Bar({ which, label, on, off }: { which: keyof Levels; label: string; on: keyof typeof Ionicons.glyphMap; off: keyof typeof Ionicons.glyphMap }) {
+function Bar({ which, label, sound, on, off }: { which: keyof Levels; label: string; sound: TableSound; on: keyof typeof Ionicons.glyphMap; off: keyof typeof Ionicons.glyphMap }) {
   const v = useTableLevel(which);
   const width = useRef(1);
   // Where the finger came down, along the bar and on the screen; a move is read from the screen.
@@ -57,7 +64,7 @@ function Bar({ which, label, on, off }: { which: keyof Levels; label: string; on
   const drag = (pageX: number) => set((start.current.x + pageX - start.current.page) / width.current, false);
   const end = () => {
     set(last.current, true);
-    if (which === 'game') playTable('dice');
+    if (which === 'game') playTable(sound);
   };
   return (
     <View style={s.bar}>
@@ -99,12 +106,14 @@ function Bar({ which, label, on, off }: { which: keyof Levels; label: string; on
 const KNOB = 20;
 const s = StyleSheet.create({
   // Over the board: the card opens onto it.
-  row: { height: 40, zIndex: 10, alignItems: 'flex-end', justifyContent: 'center', paddingRight: 4 },
+  row: { zIndex: 10, alignItems: 'flex-end', justifyContent: 'center', paddingRight: 4 },
   away: { position: 'absolute', left: -40, right: -40, top: -400, height: 1600 },
   gear: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(12,4,8,0.72)', borderWidth: 1.2, borderColor: 'rgba(242,199,110,0.6)' },
   gearOn: { backgroundColor: GOLD.base, borderColor: GOLD.light },
-  card: { position: 'absolute', top: 44, right: 2, width: 268, gap: 4, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 20, transformOrigin: 'top right', backgroundColor: 'rgba(20,8,14,0.96)', borderWidth: 1.2, borderColor: 'rgba(242,199,110,0.6)', boxShadow: '0 12px 30px rgba(0,0,0,0.6)' },
+  card: { position: 'absolute', right: 2, width: 268, gap: 4, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 20, transformOrigin: 'top right', backgroundColor: 'rgba(20,8,14,0.96)', borderWidth: 1.2, borderColor: 'rgba(242,199,110,0.6)', boxShadow: '0 12px 30px rgba(0,0,0,0.6)' },
   bar: { height: 44, flexDirection: 'row', alignItems: 'center', gap: 9 },
+  rules: { height: 46, flexDirection: 'row', alignItems: 'center', gap: 9, marginTop: 4, borderTopWidth: 1, borderTopColor: 'rgba(242,199,110,0.22)' },
+  rulesText: { flex: 1, color: '#FFF4DC', fontSize: 13, lineHeight: 17, fontWeight: '700' },
   label: { width: 70, color: '#FFF4DC', fontSize: 13, lineHeight: 17, fontWeight: '700' },
   slide: { flex: 1, height: 44, justifyContent: 'center', marginRight: KNOB / 2 },
   track: { height: 6, borderRadius: 3, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.18)' },
