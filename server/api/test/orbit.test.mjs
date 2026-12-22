@@ -2,14 +2,23 @@
 // played through API oyunları like any provider's game. Everyone flies in one round; the server alone says where it
 // blows up and when someone left; every coin moves through the wallet's signed calls and nothing else; a restart in the
 // middle gives the fuel still on board back. The harness's money checks (`games` among them) run after.
-import { describe, test } from 'node:test';
+import { after, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import http from 'node:http';
 
 import { rnd, startApi } from './harness.mjs';
 import { DRAW, autoOf, cansOf, crashOf, landOf, maxFuelOf, msTo, multAt, payoutOf, reachChance } from '../orbit-rules.mjs';
 import { REGISTRY, isBig, isCritical, validate } from '../live-registry.mjs';
 
-const h = startApi({ ORBIT_BET_MS: '900', ORBIT_IGNITE_MS: '400', ORBIT_PAUSE_MS: '500', ORBIT_RATE: '1', ORBIT_SWEEP_MS: '400' });
+/** The storage: answers any photo's key with these bytes. */
+const CDN = 'https://pub-yorunge.r2.dev';
+const S3_PORT = 23000 + (process.pid % 900);
+const PHOTO = Buffer.from('bir fotograf');
+const bucket = http.createServer((req, res) => void res.writeHead(200, { 'content-type': 'image/jpeg', 'content-length': String(PHOTO.length) }).end(req.method === 'HEAD' ? undefined : PHOTO));
+bucket.listen(S3_PORT, '127.0.0.1');
+after(() => bucket.close());
+
+const h = startApi({ S3_ENDPOINT: `http://127.0.0.1:${S3_PORT}`, S3_BUCKET: 'media', S3_KEY: 'testkey', S3_SECRET: 'testsecret', S3_PUBLIC_URL: CDN, ORBIT_BET_MS: '900', ORBIT_IGNITE_MS: '400', ORBIT_PAUSE_MS: '500', ORBIT_RATE: '1', ORBIT_SWEEP_MS: '400' });
 const { call, signUp } = h;
 const q = async (sql, args) => (await h.sql.query(sql, args)).rows;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -288,6 +297,41 @@ describe('Yörünge: turlar', () => {
     assert.equal(await coinsOf(a.id), 45_000 + e[0][1].me.payout);
     assert.equal((await txs(a.id)).filter((t) => t.kind === 'credit').length, 1);
     leave(a);
+  });
+
+  test('tabloda profil fotoğrafı: adresinde kişinin kimliği yok; gizleyenin ve beni engelleyenin fotoğrafı gelmez', async () => {
+    const [a, b, c] = [await pilot('Foto Ayla'), await pilot('Foto Gizli'), await pilot('Foto Yok')];
+    for (const p of [a, b]) await q('UPDATE users SET avatar_url = $2 WHERE id = $1', [p.id, `${CDN}/avatar/${p.id}/yuz.jpg`]);
+    await ok(call('PATCH', '/api/me/privacy', { globalHideName: true }, b.session), 'gizle');
+    const id = await nextRound(a, 200);
+    for (const p of [a, b, c]) await ok(fuel(p, id, 100), 'yakıt');
+    const row = (p, who) => p.seen.players.find((x) => x.k === who.seen.me.k);
+    await until(() => a.seen.round.players === 3 && row(a, c) && row(a, a), 'üçü tabloda');
+    const f = row(a, a).f;
+    assert.match(f, /^[0-9a-f]{24}$/);
+    assert.equal(row(a, b).f, null, 'adını gizleyen');
+    assert.equal(row(a, c).f, null, 'fotoğrafı olmayan');
+    for (const p of [a, b, c]) assert.ok(!JSON.stringify(a.all).includes(p.id), 'kimse sunucu kimliğiyle görünmez');
+    assert.ok(!JSON.stringify(a.all).includes('yuz.jpg'));
+
+    const pic = await fetch(`${h.base}/api/orbit/face/${f}`);
+    assert.equal(pic.status, 200);
+    assert.match(pic.headers.get('content-type'), /^image\//);
+    assert.deepEqual(Buffer.from(await pic.arrayBuffer()), PHOTO);
+    for (const x of ['0'.repeat(24), '', '../media/f/x', `avatar/${a.id}/yuz.jpg`]) assert.equal((await fetch(`${h.base}/api/orbit/face/${x}`)).status, 404, x);
+
+    // Whoever a blocked opens the game again (or a new round's page) without a's photo; everyone else keeps seeing it.
+    await ok(call('POST', '/api/block', { to: c.id }, a.session), 'engelle');
+    c.stop.abort();
+    await connect(c);
+    const next = await nextRound(a, 200);
+    await ok(fuel(a, next, 100), 'yakıt');
+    await until(() => a.seen.round.id === next && row(a, a) && c.seen.round?.id === next && row(c, a), 'yeni tur');
+    assert.equal(row(a, a).f, f, 'aynı fotoğraf aynı adresle: telefon yeniden indirmez');
+    assert.equal(row(c, a).f, null, 'engelleyenin fotoğrafı');
+    await done(a, next);
+    leave(a, b, c);
+    await allSettled();
   });
 
   test('Çift: iki yakıt birbirinden ayrı uçar; biri kazanır biri kaybeder, cüzdanda ayrı kapanır', async () => {

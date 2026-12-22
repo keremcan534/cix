@@ -36,6 +36,10 @@ ol, ul { list-style: none; }
 .round svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .round .off, [aria-pressed='false'] .on { display: none; }
 [aria-pressed='false'] .off { display: inline; }
+.turn { flex: 1; min-width: 0; overflow: hidden; text-align: center; white-space: nowrap; font-size: 12px; font-weight: 700; color: var(--dim); font-variant-numeric: tabular-nums; }
+.face { --face: 24px; position: relative; flex: none; display: grid; place-items: center; width: var(--face); height: var(--face); overflow: hidden; border-radius: 50%; background: #2b4f9e; color: #fff; font-size: calc(var(--face) * .48); line-height: 1; font-style: normal; font-weight: 800; }
+.face.t1 { background: #6a3fa0; } .face.t2 { background: #1f7a78; } .face.t3 { background: #a04a3c; } .face.t4 { background: #8a6a1f; }
+.face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .wallet { flex: none; margin-left: auto; display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 5px 0 12px; border-radius: 17px; background: rgb(11 21 56 / .82); font-weight: 800; font-variant-numeric: tabular-nums; }
 .wallet b { width: 24px; height: 24px; border-radius: 50%; background: var(--gold); color: #3a2300; line-height: 23px; font-size: 18px; }
 
@@ -124,17 +128,22 @@ ol, ul { list-style: none; }
 .top li:nth-child(3) { order: 3; }
 .top li:nth-last-child(2) { --d: .2s; }
 .top li:nth-last-child(3) { --d: .4s; }
-.top li img { position: relative; z-index: 1; display: block; height: var(--less); margin: 0 auto -9px; animation: arrive .45s cubic-bezier(.2, 1.3, .4, 1) calc(var(--d) + .2s) backwards; }
+.top li > img { position: relative; z-index: 1; display: block; height: var(--less); margin: 0 auto -9px; animation: arrive .45s cubic-bezier(.2, 1.3, .4, 1) calc(var(--d) + .2s) backwards; }
 /* His body stands in the middle, not the picture: the cup is on one side. */
-.top li:nth-child(1) img { height: var(--tall); left: calc(var(--tall) * -.028); }
-.top li:nth-child(3) img { height: calc(var(--less) * .95); }
+.top li:nth-child(1) > img { height: var(--tall); left: calc(var(--tall) * -.028); }
+.top li:nth-child(3) > img { height: calc(var(--less) * .95); }
 .top li div { position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: center; height: 72px; padding: 9px 8px 4px; background: url(img/basamak-3.webp) center / 100% 100%; animation: step .4s cubic-bezier(.2, .9, .3, 1) var(--d) backwards; }
 .top li:nth-child(2) div { height: 84px; background-image: url(img/basamak-2.webp); }
-.top li:nth-child(1) div { height: 104px; background-image: url(img/basamak-1.webp); }
+.top li:nth-child(1) div { height: 110px; background-image: url(img/basamak-1.webp); }
 .top li div::after { content: ''; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 40%, rgb(255 255 255 / .35) 50%, transparent 60%) 130% 0 / 300% 100% no-repeat; animation: shine .9s ease-out calc(var(--d) + .6s) both; }
 .top span, .top b, .top em { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .top span { font-size: 12px; line-height: 15px; font-weight: 700; color: #dbe4ff; }
 .top li:nth-child(1) span { font-size: 14px; line-height: 17px; font-weight: 800; color: #ffe6ad; }
+.top li span { display: flex; align-items: center; justify-content: center; gap: 6px; }
+/* The winner's own face, framed in their step's metal. */
+.top .face { --face: 18px; --metal: #e08a4f, #7a3d1c 55%, #f0b184; box-sizing: content-box; border: 2px solid transparent; background: linear-gradient(#1b2a5c, #1b2a5c) padding-box, linear-gradient(135deg, var(--metal)) border-box; color: #fff; }
+.top li:nth-child(2) .face { --face: 22px; --metal: #f4f8ff, #7f8ba6 55%, #dfe7f7; }
+.top li:nth-child(1) .face { --face: 32px; --metal: #fff0b8, #b9771a 55%, #ffd86b; box-shadow: 0 0 14px rgb(255 196 84 / .65); }
 .top .me span, .top li.me:nth-child(1) span { color: #67e8f9; }
 .top b { font-size: 18px; line-height: 1.15; font-weight: 900; }
 .top li:nth-child(1) b { font-size: 30px; line-height: 1.05; }
@@ -158,18 +167,20 @@ ol, ul { list-style: none; }
 .crew p { flex: none; display: flex; justify-content: space-between; gap: 6px; padding: 0 8px; white-space: nowrap; line-height: 26px; font-weight: 800; background: rgb(255 255 255 / .09); }
 .crew ul { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; }
 .crew ul::-webkit-scrollbar { display: none; }
-.crew li { display: grid; grid-template-columns: 1fr auto; column-gap: 6px; padding: 3px 8px; line-height: 13px; font-weight: 600; white-space: nowrap; }
+.crew li { display: grid; grid-template-columns: auto 1fr auto; column-gap: 5px; padding: 3px 8px 3px 5px; line-height: 13px; font-weight: 600; white-space: nowrap; }
 .crew li:nth-child(even) { background: rgb(255 255 255 / .045); }
 .crew li span { grid-row: 1 / 3; align-self: center; overflow: hidden; text-overflow: ellipsis; }
 .crew b { font-weight: 800; text-align: right; }
 .crew p b { color: var(--gold); }
-.crew em { grid-column: 2; text-align: right; font-style: normal; font-weight: 800; font-size: 11px; color: var(--dim); }
+.crew .face { --face: 24px; grid-row: 1 / 3; align-self: center; }
+.crew em { grid-column: 3; text-align: right; font-style: normal; font-weight: 800; font-size: 11px; color: var(--dim); }
 .crew li.burnt { opacity: .5; }
 .crew li.me { background: rgb(103 232 249 / .2); }
 @media (max-height: 600px) {
   .crew { top: 44px; width: 114px; max-height: calc(100% - 44px - 6px); font-size: 11px; }
   .crew p { line-height: 20px; }
-  .crew li { padding: 1px 8px; line-height: 12px; }
+  .crew li { padding: 1px 6px 1px 4px; line-height: 12px; }
+  .crew .face { --face: 21px; }
   .crew em { font-size: 10.5px; }
   /* No room for both: the round's first three take the table's place, the words move to the left. */
   .podium .crew { display: none; }
@@ -182,7 +193,10 @@ ol, ul { list-style: none; }
   .light { width: 360px; height: 360px; margin-left: -180px; bottom: -30px; }
   .top li div { height: 62px; padding: 7px 6px 3px; }
   .top li:nth-child(2) div { height: 70px; }
-  .top li:nth-child(1) div { height: 86px; }
+  .top li:nth-child(1) div { height: 90px; }
+  .top .face { --face: 14px; }
+  .top li:nth-child(2) .face { --face: 16px; }
+  .top li:nth-child(1) .face { --face: 24px; }
   .top li:nth-child(1) b { font-size: 25px; }
   .top li:nth-child(1) em { font-size: 14px; line-height: 17px; }
 }

@@ -710,10 +710,40 @@
   let crewKey = '';
   let topKey = '';
   /** Everything that changes with a message or a tap. */
+  /** Someone's profile photo; the first letter of their name while it loads and when there is none. */
+  function face(x) {
+    const el = document.createElement('i');
+    const letter = [...x.n][0] ?? '';
+    el.className = `face t${(letter.codePointAt(0) ?? 0) % 5}`;
+    el.textContent = letter;
+    if (x.f) {
+      const img = new Image();
+      img.alt = '';
+      // In the browser's cache from the round before: painted with its row, not a moment after.
+      img.decoding = 'sync';
+      img.onerror = () => img.remove();
+      img.src = `${API}/api/orbit/face/${x.f}`;
+      el.append(img);
+    }
+    return el;
+  }
+  /** The table is written again on every change; a row keeps the photo it has, so none of them blinks. */
+  let rowFaces = new Map();
+  let facesOf = null;
+  function rowFace(x) {
+    if (facesOf !== view.round?.id) {
+      facesOf = view.round?.id;
+      rowFaces = new Map();
+    }
+    let el = rowFaces.get(x.k);
+    if (!el) rowFaces.set(x.k, (el = face(x)));
+    return el;
+  }
   function draw() {
     if (!view) return;
     const r = view.round;
     const p = phase();
+    text($('turn'), r ? `Tur ${coins(r.id)}` : '');
     purse();
     const m = $('mine');
     const mines = mySeats();
@@ -759,7 +789,7 @@
           b.textContent = coins(x.b);
           out.textContent = x.c > 0 ? times(x.c) : p === 'done' ? 'yandı' : '–';
           if (x.c > 0) out.className = tier(x.c);
-          li.append(n, b, out);
+          li.append(rowFace(x), n, b, out);
           li.className = `${x.c > 0 || p !== 'done' ? '' : 'burnt'}${self ? ' me' : ''}`;
           return li;
         }),
@@ -785,7 +815,7 @@
             hero.src = `img/${['sampiyon', 'ikinci', 'ucuncu'][i]}.webp`;
             hero.alt = '';
             const n = document.createElement('span');
-            n.textContent = own(x.k) ? 'Sen' : x.n;
+            n.append(face(x), own(x.k) ? 'Sen' : x.n);
             const c = document.createElement('b');
             c.textContent = times(x.c);
             c.className = tier(x.c);

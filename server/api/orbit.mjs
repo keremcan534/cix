@@ -7,12 +7,17 @@
 //   POST /api/orbit/fuel    { token, round, amount, auto?, ref, seat? } → { me } fuel on board of the open round
 //   POST /api/orbit/escape  { token, round, seat? }          → { me }         I leave the rocket now
 //   POST /api/orbit/balance { token }                        → { balance }    after a top-up
+//   GET  /api/orbit/face/<f>                                 → the small photo of someone on board (sendOrbitFace)
 //
 // seat (Tek / Çift): 0 or 1. A person may have two fuels in a round, each with its own amount, target and end: two
 // players here (seatKey), two rounds in the wallet (walletRound); only the most a round pays a person is one for both.
 //
 // `token` is the launch's (POST /api/games/launch), so only someone the games are open to plays. The page never sees
 // the wallet's key, and `line` opens the stream only: an address that ends up in a log can't spend anything.
+//
+// Others see the first letters of a name and the profile photo (owners, 22 Dec 2026). A photo's own address has the
+// person's id in it, so the page gets a made-up one (faceName). No photo for someone who chose Gizlilik › "Adım genel
+// duyurularda görünmesin", nor for whoever they blocked, as GET /api/looks.
 //
 // The server alone decides: the crash point is drawn when a round opens and leaves here once the rocket has blown up;
 // an escape counts at the moment its request has arrived; one with a target pays when the climb gets there.
@@ -29,7 +34,9 @@ import { HttpError, REF, db, env, limit, readJson, sha } from './core.mjs';
 import { GAME_WALLET_PATH, gameWallet, gamesOn } from './game-providers.mjs';
 import { TOKEN, signatureOf } from './game-provider-rules.mjs';
 import { live } from './live-settings.mjs';
+import { keyOf, sendFile } from './media.mjs';
 import { DRAW, ORBIT_PROVIDER, RATE, SEATS, autoOf, cansOf, crashOf, landOf, maxFuelOf, msTo, multAt, payoutOf } from './orbit-rules.mjs';
+import { THUMB_PX, sendThumb, wantsThumb } from './thumbs.mjs';
 
 const msOf = (v, d, min = 50) => (Number(v) >= min ? Math.round(Number(v)) : d);
 const BET_MS = msOf(env.ORBIT_BET_MS, 10_000);
@@ -49,6 +56,7 @@ const MAX_LINES = 3;
 const SESSION_MS = 6 * 3_600_000;
 export const ORBIT_PATH = '/api/orbit/';
 export const ORBIT_LINE = '/api/orbit/line';
+export const ORBIT_FACE = '/api/orbit/face/';
 
 /** An HttpError whose answer carries `extra` beside the sentence. */
 const refusal = (code, message, extra) => Object.assign(new HttpError(code, message), { extra });
@@ -104,10 +112,39 @@ async function sessionOf(token, fresh = false) {
 /** The last balance the wallet told of each person watching, for the page. */
 const balances = new Map();
 
+// --- Photos ------------------------------------------------------------------------------------------------------
+/** Made-up name → the stored photo, for the people lately on board. The names are this process's own (SALT): the same
+    photo keeps its name from round to round, so a phone loads it once. */
+const faces = new Map();
+const SALT = crypto.randomBytes(16).toString('hex');
+const MAX_FACES = 5_000;
+function faceName(url) {
+  const key = keyOf(url);
+  if (!key) return null;
+  const f = sha(`${SALT}${key}`).slice(0, 24);
+  // The latest seen last: the ones nobody flew with for the longest go first.
+  faces.delete(f);
+  faces.set(f, key);
+  if (faces.size > MAX_FACES) faces.delete(faces.keys().next().value);
+  return f;
+}
+async function faceOf(uid) {
+  const r = await db.query('SELECT u.avatar_url FROM users u LEFT JOIN privacy_settings p ON p.user_id = u.id WHERE u.id = $1 AND NOT coalesce(p.global_hide_name, false)', [uid]);
+  return faceName(r.rows[0]?.avatar_url);
+}
+/** GET or HEAD /api/orbit/face/<f> (index.mjs). No sign-in: the name can't be guessed, as a stored file's address. */
+export async function sendOrbitFace(req, res, f) {
+  const key = faces.get(f) ?? '';
+  if (wantsThumb(key, String(THUMB_PX))) return sendThumb(req, res, key);
+  return sendFile(req, res, key);
+}
+/** uid → the people who blocked them, read when they open the game: their photos don't come. */
+const blockers = new Map();
+
 // --- The round in this process -----------------------------------------------------------------------------------
 /** { id, state: bet | shut | fly | done, betUntil, launchAt, crashAt, crash, max, maxWin, housePct } */
 let round = null;
-/** seatKey → { uid, seat, k (first fuel's id), name, token, fuel, pending, auto, land, cashed (null, 0 lost, hundredths), payout } */
+/** seatKey → { uid, seat, k (first fuel's id), name, face, token, fuel, pending, auto, land, cashed (null, 0 lost, hundredths), payout } */
 let players = new Map();
 /** A person's first or second fuel of the round: each is a player of its own, with its own outcome. */
 const seatKey = (uid, seat) => (seat ? `${uid}.2` : uid);
@@ -134,12 +171,13 @@ function later(fn, ms) {
     page that is told `ignite` there would never see the rocket go. The page starts the climb at launchAt. */
 const phaseOf = (r, now) => (!r ? 'idle' : r.state === 'done' || r.state === 'fly' ? r.state : now < r.betUntil ? 'bet' : 'ignite');
 
-/** What everyone may see: the round (its crash point only once it blew up), who is on board, the last crash points. */
-export function orbitView(now = Date.now()) {
+/** What everyone may see: the round (its crash point only once it blew up), who is on board, the last crash points.
+    `hidden`: people whose photo this viewer doesn't get. */
+export function orbitView(now = Date.now(), hidden = null) {
   const r = round;
   const phase = phaseOf(r, now);
   const all = [...players.values()].filter((p) => p.fuel > 0);
-  const seat = (p) => ({ k: p.k, n: p.name, b: p.fuel, c: p.cashed, p: p.payout });
+  const seat = (p) => ({ k: p.k, n: p.name, f: hidden?.has(p.uid) ? null : p.face, b: p.fuel, c: p.cashed, p: p.payout });
   return {
     now,
     rate: SPEED,
@@ -177,10 +215,15 @@ function write(res, text) {
   if (res.writableLength > 500_000) return void res.destroy();
   res.write(text);
 }
-function sendTo(uid, view) {
+/** The view for one person: everyone's (`all`), or their own while someone who blocked them is on board. */
+function viewFor(uid, all) {
+  const hidden = blockers.get(uid);
+  return hidden && [...players.values()].some((p) => hidden.has(p.uid)) ? JSON.stringify(orbitView(Date.now(), hidden)) : all;
+}
+function sendTo(uid, all) {
   const set = lines.get(uid);
   if (!set) return;
-  const text = `data: ${view.slice(0, -1)},"me":${JSON.stringify(mineOf(uid))}}\n\n`;
+  const text = `data: ${viewFor(uid, all).slice(0, -1)},"me":${JSON.stringify(mineOf(uid))}}\n\n`;
   for (const res of set) write(res, text);
 }
 /** Tells every open page what changed: at once, or together with what else changes in the next PUSH_MS. */
@@ -220,6 +263,7 @@ export async function openOrbitLine(req, res, url) {
     set.delete(res);
     if (!set.size && lines.get(t.uid) === set) {
       lines.delete(t.uid);
+      blockers.delete(t.uid);
       if (!players.has(t.uid) && !players.has(seatKey(t.uid, 1))) balances.delete(t.uid);
     }
   });
@@ -477,9 +521,12 @@ export const orbitRoutes = {
     if (tickets.size > 5_000) for (const [k, t] of tickets) if (t.until < now) tickets.delete(k);
     const line = crypto.randomBytes(24).toString('base64url');
     tickets.set(line, { uid: s.uid, until: now + SESSION_MS });
+    const by = (await db.query('SELECT blocker FROM blocks WHERE blocked = $1', [s.uid])).rows.map((x) => x.blocker);
+    if (by.length) blockers.set(s.uid, new Set(by));
+    else blockers.delete(s.uid);
     const set = live();
     // seats: the page offers Çift only to a server that knows it.
-    return { line, seats: SEATS, cans: cansOf(set.providerMinBet, maxFuelOf(set.providerMaxBet, set.orbitMaxWin)), balance: balances.get(s.uid), history, view: orbitView(), me: mineOf(s.uid) };
+    return { line, seats: SEATS, cans: cansOf(set.providerMinBet, maxFuelOf(set.providerMaxBet, set.orbitMaxWin)), balance: balances.get(s.uid), history, view: orbitView(now, blockers.get(s.uid)), me: mineOf(s.uid) };
   },
 
   // Answered by openOrbitLine (index.mjs).
@@ -497,6 +544,7 @@ export const orbitRoutes = {
       if (before.state === 'back' || before.state === 'refused') throw new HttpError(409, 'Bu yakıt alınmadı');
       return { me: mineOf(s.uid) };
     }
+    const face = await faceOf(s.uid);
     const r = round;
     if (!r || r.id !== b.round || r.state !== 'bet' || Date.now() >= r.betUntil) throw new HttpError(409, 'Yakıt alımı kapandı, sıradaki turu bekle');
     const set = live();
@@ -506,7 +554,7 @@ export const orbitRoutes = {
     const seat = seatOf(b.seat);
     const key = seatKey(s.uid, seat);
     let p = players.get(key);
-    if (!p) players.set(key, (p = { uid: s.uid, seat, k: null, ids: [], name: s.name, token: b.token, fuel: 0, pending: 0, auto, land: null, cashed: null, payout: 0 }));
+    if (!p) players.set(key, (p = { uid: s.uid, seat, k: null, ids: [], name: s.name, face, token: b.token, fuel: 0, pending: 0, auto, land: null, cashed: null, payout: 0 }));
     if (!p.fuel && !p.pending) p.auto = auto;
     // Each seat up to its own limit, both together up to where 2× still fits under the most a round pays.
     const both = [0, 1].reduce((n, x) => n + (players.get(seatKey(s.uid, x))?.pending ?? 0), fuelOf(s.uid));

@@ -22,7 +22,8 @@ sözleri APK'da yoktur; yeni sürüm gerekmez.
   10× İNANILMAZ, 20×, 50×, 100× ve 200× EFSANE. Yazı ciddidir (sahipler, 22 Aralık 2026: çizilmiş balon harfler "komik
   duruyor" diye kaldırıldı): sayının yazı tipi, metal parlaklık. Her söz kendi biçiminde gelir, kimi harf harf (`oyun.js`
   `CHEER`, `ENTER`).
-- Oyuna girenler sahnenin solunda tablo halindedir: yakıtı üstte, kaçtığı çarpan altında; kaçmamışsa "–", patladıysa "yandı". Alttaki şeritte son patlamalar durur; **Daha fazla** ile hepsi
+- Oyuna girenler sahnenin solunda tablo halindedir: yakıtı üstte, kaçtığı çarpan altında; kaçmamışsa "–", patladıysa "yandı". Her satırda kişinin profil fotoğrafı vardır (sahipler, 22 Aralık 2026); fotoğrafı yoksa adının ilk harfi. Üstte tur
+  numarası yazar (`orbit_rounds.id`; cüzdandaki `r<numara>`). Alttaki şeritte son patlamalar durur; **Daha fazla** ile hepsi
   açılır: son 50 tur, en yenisi başta. Eski oyundaki "kaç tur hangi aralıkta patladı" tablosu yok (sahipler: oyunda oran yazmaz).
 - Patlamadan **Kaç**'a basan roketten fırlar, paraşütü açılır (kendisininki turkuaz ve altın) ve yakıtını o çarpanla
   geri alır; kazanç jeton jeton cüzdana uçar, bakiye sayarak artar. Roketteyken patlarsa yakıt yanar.
@@ -30,7 +31,11 @@ sözleri APK'da yoktur; yeni sürüm gerekmez.
   kapalıyken onlara dokunmak otomatik kaçışı da açar.
 - Patlayınca turun **ilk üçü** kürsüye çıkar (sahipler, 22 Aralık 2026: "kazananın egosu nerede?"): ortada altın kupasını
   kaldıran şampiyon, iki yanında ikinci ve üçüncü, arkada spot ışıkları ve altın konfeti. Sıra çarpana göredir, ödüller
-  sayarak artar. Birinci oyuncunun kendisiyse başlık "ŞAMPİYON SENSİN" olur. Adlar kısaltılır (Ayş**).
+  sayarak artar. Birinci oyuncunun kendisiyse başlık "ŞAMPİYON SENSİN" olur. Adlar kısaltılır (Ayş**), fotoğrafları
+  basamağın madeninden çerçeveyle adlarının yanında durur.
+- **Fotoğrafın adresi kimliği vermez:** deponun adresinde kişinin sunucu kimliği geçtiği için sayfaya uydurma bir ad gider
+  (`GET /api/orbit/face/<ad>`). Gizlilik › "Adım genel duyurularda görünmesin" diyenin fotoğrafı kimseye, seni engelleyenin
+  fotoğrafı sana gelmez; yerlerinde harf durur.
 - Yeni tur 5 sn sonra başlar. Sayfası açık kimse yoksa tur açılmaz.
 - **Sayfada sınır, oran, ihtimal yazmaz** (sahipler, 22 Aralık 2026). Yeni metin eklerken de yazılmaz.
 
