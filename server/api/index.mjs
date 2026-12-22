@@ -69,6 +69,8 @@ import { noteStoreProxy, startStoreJobs, stopStoreJobs, storeApiAlias, storeRoot
 import { sendStorePage } from './web-store-pages.mjs';
 import { answer, langOf } from './i18n.mjs';
 import { FILE_PATH, HttpError, JsonParts, RawText, allow, auth, claimRef, clientIp, db, dbBusy, env, filesOut, int, migrate, once, readJson, sha, tx, userId } from './core.mjs';
+import { crewRoutes } from './crew.mjs';
+import { crewErrorOf } from './crew-rule.mjs';
 import { giftRoutes } from './gifts.mjs';
 import { auditPanel, panelOf, panelUser } from './panel.mjs';
 import { sendArt } from './art.mjs';
@@ -465,6 +467,7 @@ const routes = {
   ...familyAdminRoutes,
   ...purchaseRoutes,
   ...vipRoutes,
+  ...crewRoutes,
   ...mediaRoutes,
   ...liveRoutes,
   ...socialRoutes,
@@ -709,7 +712,8 @@ const server = http.createServer(async (req, res) => {
     // COMMIT, a retry with the same ref gets its replay), so the phone may simply try again.
     const busy = !bad && dbBusy(err);
     if (busy) console.error('db limit or connection lost', req.method, url.pathname, err.code ?? '', err.message);
-    const e = bad ? new HttpError(400, bad) : busy ? new HttpError(503, 'Sunucu şu an çok yoğun. Birkaç saniye sonra tekrar dene.') : err;
+    // The wall around the team's test accounts (crew-rule.mjs, migration 315): its two codes, as a sentence.
+    const e = crewErrorOf(err) ?? (bad ? new HttpError(400, bad) : busy ? new HttpError(503, 'Sunucu şu an çok yoğun. Birkaç saniye sonra tekrar dene.') : err);
     // 5xx: counted for the health warnings and reported (SENTRY_DSN).
     failed(e, req.method, url.pathname);
     await auditPanel(req.panel, req.method, url.pathname, e instanceof HttpError ? e.code : 500);

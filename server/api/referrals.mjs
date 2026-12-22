@@ -34,6 +34,7 @@ import { bonusNotice } from './system-notices.mjs';
 import crypto from 'node:crypto';
 
 import { HttpError, UUID, auth, blockedBetween, clientIp, db, limit, liveBan, move, readJson, text, tx, userId } from './core.mjs';
+import { crewInvite, crewOf } from './crew-rule.mjs';
 import { packsSetUp } from './catalog.mjs';
 import { live } from './live-settings.mjs';
 import { notify } from './push.mjs';
@@ -154,6 +155,7 @@ export async function settleReferral(inviteeId) {
       return 'refused';
     };
     if (await blockedBetween(f.inviter_id, f.invitee_id, c)) return refuse('blocked');
+    if ((await crewOf(c, [f.inviter_id, f.invitee_id])).size) return refuse('staff');
     if ((await phoneOf(c, f.invitee_id)) !== 'ok') return refuse('device');
     if (await liveBan(c, f.inviter_id)) return 'waiting';
     // Paid today (a revoked invite keeps the time it was paid).
@@ -288,6 +290,7 @@ export const referralRoutes = {
     if (Date.now() >= enterUntil(me).getTime()) throw Object.assign(new HttpError(409, `Davet kodu kayıttan sonraki ${ENTER_DAYS} gün içinde girilir`), { extra: { code: 'too_late' } });
     if (!owner || owner.deleted_at) throw notFound();
     if (owner.user_id === me.id) throw new HttpError(400, 'Kendi davet kodunu giremezsin');
+    if ((await crewOf(db, [me.id, owner.user_id])).size) throw crewInvite();
     if (await blockedBetween(me.id, owner.user_id)) throw notFound();
     // Two new accounts can't invite each other: the code must be an older account's.
     if (new Date(owner.created_at) >= new Date(me.created_at)) throw Object.assign(new HttpError(409, 'Davet kodu senden önce katılmış birinin olmalı'), { extra: { code: 'newer' } });

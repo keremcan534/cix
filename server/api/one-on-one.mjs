@@ -36,6 +36,7 @@ import crypto from 'node:crypto';
 
 import { recordIncome } from './agency-lib.mjs';
 import { HttpError, PLAN_PER_CALL, REF, auth, blockedBetween, db, env, limit, readJson, tx, userId } from './core.mjs';
+import { sameSide } from './crew-rule.mjs';
 import { line } from './live-line.mjs';
 import { live } from './live-settings.mjs';
 import { deleteVoiceRoom, liveKitJwt } from './live.mjs';
@@ -425,7 +426,7 @@ async function matchState(c, me) {
   return { state: q.rowCount ? 'waiting' : 'idle', mode: q.rows[0]?.mode ?? null, call: null, rights };
 }
 
-/** Pairs me with the person waiting longest who fits (opposite gender, same mode, no block, not just matched). */
+/** Pairs me with the person waiting longest who fits (opposite gender, same mode, no block, not just matched; a test account only with another one, crew-rule.mjs). */
 async function pairUp(me, mode) {
   return tx(async (c) => {
     // One pairing at a time, so two people can't both take the same waiting person.
@@ -437,6 +438,7 @@ async function pairUp(me, mode) {
       `SELECT q.user_id AS id, u.gender, ${earnerSql('q.user_id')} AS streamer
          FROM match_queue q JOIN users u ON u.id = q.user_id AND u.deleted_at IS NULL
         WHERE q.mode = $2 AND q.user_id <> $1 AND q.gender IS NOT NULL AND q.gender <> $3 AND q.seen_at > now() - make_interval(secs => $4)
+          AND ${sameSide('q.user_id', '$1')}
           AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker = $1 AND b.blocked = q.user_id) OR (b.blocker = q.user_id AND b.blocked = $1))
           AND NOT EXISTS (SELECT 1 FROM calls x WHERE x.kind = 'match' AND x.created_at > now() - interval '10 minutes'
                             AND ((x.caller = $1 AND x.callee = q.user_id) OR (x.caller = q.user_id AND x.callee = $1)))

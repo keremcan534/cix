@@ -94,6 +94,7 @@ import { live } from './live-settings.mjs';
 import { assertDeliverable, assertMailOn, isGmail, mailboxOf, normalizeEmail, sendMail, sendNotice } from './mail.mjs';
 import { welcomeNewAccount } from './referrals.mjs';
 import { endOtherSessions } from './single-device.mjs';
+import { CREW_DEVICE_MAX } from './crew-rule.mjs';
 import { envGate } from './device-env.mjs';
 import { audit, deviceSignals, linkDevice, registerDevice } from './sanctions.mjs';
 import { SMS_PROVIDERS, checkByProvider, codeByProvider, sendCode, smsProvider } from './sms.mjs';
@@ -297,6 +298,8 @@ export function maskedPublicNo(no) {
  * still sign in (by Google, by Apple, by e-mail, or by phone while PHONE_SIGN_IN is on) has used one of these devices. A
  * development account alone does not count: its device key is lost with a reinstall, and test servers only.
  * The devices stay locked until the new account's device row is written, so two sign-ups at once can't both pass.
+ * On an Ekip cihazı (crew.mjs; a mark on the server's record of the phone, never anything the phone says) the rule is
+ * CREW_DEVICE_MAX accounts instead of one. Bans, the emulator check and Tek cihaz run as on any phone.
  * The refusal carries `refusal` (not sent): the caller records it once the transaction is rolled back (noteRefusal).
  */
 async function refuseSecondAccount(c, dev, tried) {
@@ -308,18 +311,21 @@ async function refuseSecondAccount(c, dev, tried) {
               EXISTS (SELECT 1 FROM auth_identities i WHERE i.user_id = u.id AND i.provider = 'apple') AS apple,
               EXISTS (SELECT 1 FROM auth_identities i WHERE i.user_id = u.id AND i.provider = 'email') AS email,
               $2::boolean AND u.phone IS NOT NULL AS phone, a.last_seen_at, u.id, u.public_no
-         FROM device_accounts a JOIN users u ON u.id = a.user_id
-        WHERE a.device_id = ANY($1::bigint[]) AND u.deleted_at IS NULL) x
+         FROM (SELECT user_id, max(last_seen_at) AS last_seen_at FROM device_accounts WHERE device_id = ANY($1::bigint[]) GROUP BY user_id) a
+         JOIN users u ON u.id = a.user_id
+        WHERE u.deleted_at IS NULL) x
       WHERE google OR apple OR email OR phone
-      ORDER BY last_seen_at DESC LIMIT 1`,
-    [dev.matched, PHONE_SIGN_IN],
+      ORDER BY last_seen_at DESC LIMIT $3`,
+    [dev.matched, PHONE_SIGN_IN, CREW_DEVICE_MAX],
   );
   const o = r.rows[0];
   if (!o) return;
+  const crew = (await c.query('SELECT 1 FROM crew_devices WHERE device_id = ANY($1::bigint[]) AND ended_at IS NULL LIMIT 1', [dev.matched])).rowCount > 0;
+  if (crew && r.rowCount < CREW_DEVICE_MAX) return;
   const method = o.google ? 'google' : o.apple ? 'apple' : o.email ? 'email' : 'phone';
   const maskedId = maskedPublicNo(o.public_no);
-  const e = new HttpError(409, DEVICE_HAS_ACCOUNT[tried](maskedId ? ` (ID: ${maskedId})` : ''));
-  e.extra = { code: 'device_has_account', method, ...(maskedId ? { maskedId } : {}) };
+  const e = new HttpError(409, crew ? `Bu Ekip cihazında zaten ${CREW_DEVICE_MAX} hesap var. Yeni hesap açmak için önce birini sil.` : DEVICE_HAS_ACCOUNT[tried](maskedId ? ` (ID: ${maskedId})` : ''));
+  e.extra = crew ? { code: 'device_has_account' } : { code: 'device_has_account', method, ...(maskedId ? { maskedId } : {}) };
   Object.defineProperty(e, 'refusal', { value: { device: dev.id, user: o.id, tried, method, app: dev.app ?? null, platform: dev.platform ?? null } });
   throw e;
 }

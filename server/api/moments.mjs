@@ -23,6 +23,7 @@
 // app's storage (media.mjs, kind 'moment'). Posts and comments are reported with POST /api/report
 // ('moment' / 'comment'); staff remove them from the report (Yönetim › Şikâyetler) or here.
 import { HttpError, LIVE_SANCTION, REF, ageOf, auth, blockedBetween, db, env, int, limit, publicText, readJson, userId } from './core.mjs';
+import { crewSeen, notCrew } from './crew-rule.mjs';
 import { looksOf } from './economy.mjs';
 import { notify } from './push.mjs';
 import { assertMay } from './sanctions.mjs';
@@ -117,7 +118,7 @@ function popularIds(topic) {
 async function rankPopular(topic) {
   const r = await db.query(
     `SELECT m.id FROM moments m JOIN users wu ON wu.id = m.author
-      WHERE m.deleted_at IS NULL AND ${WEEK} AND wu.deleted_at IS NULL AND NOT ${banned('m.author')}${topic ? ' AND m.topic = $1' : ''}
+      WHERE m.deleted_at IS NULL AND ${WEEK} AND wu.deleted_at IS NULL AND ${notCrew('m.author')} AND NOT ${banned('m.author')}${topic ? ' AND m.topic = $1' : ''}
       ORDER BY ${LIKES} + 2 * ${COMMENTS} DESC, m.id DESC
       LIMIT ${POPULAR_KEEP}`,
     topic ? [topic] : [],
@@ -223,6 +224,8 @@ export const momentRoutes = {
     const where = [];
     if (topic) where.push(`m.topic = $${args.push(topic)}`);
     if (user) where.push(`m.author = $${args.push(user)}`);
+    // An Ekip test hesabı's posts are for the other test accounts (crew-rule.mjs), as everywhere people are listed.
+    if (tab === 'recent' && !user) where.push(crewSeen('m.author', '$1'));
     if (tab === 'friends') where.push('(m.author = $1 OR m.author IN (SELECT followee FROM follows WHERE follower = $1))');
     if (Number.isSafeInteger(before) && before > 0) where.push(`m.id < $${args.push(before)}`);
     const r = await db.query(`SELECT * FROM (${POST()}${where.map((w) => ` AND ${w}`).join('')}) p ORDER BY p.id DESC LIMIT ${PAGE}`, args);

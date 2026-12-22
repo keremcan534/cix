@@ -46,6 +46,7 @@ import { micCouples } from './relationship-room.mjs';
 import { suspiciousCouples } from './relationship-guard.mjs';
 import { anniversaryView, answerProfile, approveMemory, askProfile, checkTasks, collectionOf, deleteMemory, memoriesOf, profileOf, sharedMemoriesOf, storyOf, tasksOf, writeMemory } from './relationship-life.mjs';
 import { catalogLooks } from './bond-looks.mjs';
+import { notCrew } from './crew-rule.mjs';
 
 const person = (id, name, avatar, no) => ({ id, name, avatarUrl: avatar ?? null, ...(no !== undefined ? { publicNo: publicNoOf({ public_no: no }) } : {}) });
 const giftView = (stored) => (stored === FREE_PROPOSAL ? { id: FREE_PROPOSAL, name: FREE_PROPOSAL_NAME } : { id: stored ?? 'bag-cift', name: giftNameOf(stored ?? 'bag-cift') ?? 'Teklif hediyesi' });
@@ -691,31 +692,33 @@ export const relationshipRoutes = {
     };
   },
 
+  /** Without the test accounts' own (a couple is on one side of the wall, crew-rule.mjs). */
   async 'GET /api/admin/relationships/stats'(req) {
     await admin(req);
+    const real = notCrew('x.a');
     const r = await db.query(
-      `SELECT (SELECT count(*) FROM relationship_members) / 2 AS active,
-              (SELECT count(*) FROM bonds WHERE kind = 'cift' AND status = 'active' AND accepted_at > now() - interval '7 days') AS new_week,
-              (SELECT count(*) FROM bonds WHERE kind = 'cift' AND status = 'ended' AND ended_at > now() - interval '7 days') AS ended_week,
-              (SELECT count(*) FROM bonds WHERE kind = 'cift' AND status = 'pending' AND expires_at > now()) AS pending,
-              (SELECT count(*) FROM bonds x WHERE kind = 'cift' AND status = 'active' AND NOT EXISTS (SELECT 1 FROM relationship_members m WHERE m.bond_id = x.id)) AS legacy,
+      `SELECT (SELECT count(*) FROM relationship_members m WHERE ${notCrew('m.user_id')}) / 2 AS active,
+              (SELECT count(*) FROM bonds x WHERE kind = 'cift' AND status = 'active' AND accepted_at > now() - interval '7 days' AND ${real}) AS new_week,
+              (SELECT count(*) FROM bonds x WHERE kind = 'cift' AND status = 'ended' AND ended_at > now() - interval '7 days' AND ${real}) AS ended_week,
+              (SELECT count(*) FROM bonds x WHERE kind = 'cift' AND status = 'pending' AND expires_at > now() AND ${real}) AS pending,
+              (SELECT count(*) FROM bonds x WHERE kind = 'cift' AND status = 'active' AND ${real} AND NOT EXISTS (SELECT 1 FROM relationship_members m WHERE m.bond_id = x.id)) AS legacy,
               (SELECT round(avg(extract(epoch FROM now() - accepted_at) / 86400)) FROM bonds x
-                WHERE kind = 'cift' AND status = 'active' AND EXISTS (SELECT 1 FROM relationship_members m WHERE m.bond_id = x.id)) AS avg_days,
-              (SELECT round(avg(extract(epoch FROM ended_at - accepted_at) / 86400)) FROM bonds WHERE kind = 'cift' AND status = 'ended' AND accepted_at IS NOT NULL
+                WHERE kind = 'cift' AND status = 'active' AND ${real} AND EXISTS (SELECT 1 FROM relationship_members m WHERE m.bond_id = x.id)) AS avg_days,
+              (SELECT round(avg(extract(epoch FROM ended_at - accepted_at) / 86400)) FROM bonds x WHERE kind = 'cift' AND status = 'ended' AND accepted_at IS NOT NULL AND ${real}
                   AND ended_at > now() - interval '90 days') AS avg_ended_days`,
     );
     const x = r.rows[0];
     const n = (v) => (v === null || v === undefined ? null : Number(v));
     // Seviye dağılımı (spec §28) and today's İDP.
-    const dist = await db.query(`SELECT x.heart_level AS level, count(*)::int AS n FROM bonds x WHERE x.status = 'active' AND EXISTS (SELECT 1 FROM relationship_members m WHERE m.bond_id = x.id) GROUP BY 1 ORDER BY 1`);
-    const today = (await db.query(`SELECT coalesce(sum(xp), 0)::int AS xp, count(*)::int AS couples FROM relationship_days WHERE day = (now() AT TIME ZONE 'Europe/Istanbul')::date AND xp > 0`)).rows[0];
+    const dist = await db.query(`SELECT x.heart_level AS level, count(*)::int AS n FROM bonds x WHERE x.status = 'active' AND ${real} AND EXISTS (SELECT 1 FROM relationship_members m WHERE m.bond_id = x.id) GROUP BY 1 ORDER BY 1`);
+    const today = (await db.query(`SELECT coalesce(sum(d.xp), 0)::int AS xp, count(*)::int AS couples FROM relationship_days d JOIN bonds x ON x.id = d.bond_id WHERE d.day = (now() AT TIME ZONE 'Europe/Istanbul')::date AND d.xp > 0 AND ${real}`)).rows[0];
     // Faz 4: the shared tasks done today (and by how many couples) and this week (spec §28: görev tamamlama).
     const tasks = (
       await db.query(
         `SELECT count(*) FILTER (WHERE done_at >= (now() AT TIME ZONE 'Europe/Istanbul')::date::timestamp AT TIME ZONE 'Europe/Istanbul')::int AS today,
                 count(DISTINCT bond_id) FILTER (WHERE done_at >= (now() AT TIME ZONE 'Europe/Istanbul')::date::timestamp AT TIME ZONE 'Europe/Istanbul')::int AS couples,
                 count(*)::int AS week
-           FROM relationship_task_done WHERE done_at >= date_trunc('week', now() AT TIME ZONE 'Europe/Istanbul')::timestamp AT TIME ZONE 'Europe/Istanbul'`,
+           FROM relationship_task_done t JOIN bonds x ON x.id = t.bond_id WHERE t.done_at >= date_trunc('week', now() AT TIME ZONE 'Europe/Istanbul')::timestamp AT TIME ZONE 'Europe/Istanbul' AND ${real}`,
       )
     ).rows[0];
     const table = relLevelTable(live());

@@ -13,11 +13,14 @@
 // A man's account can't, and neither can an account that has not said its gender (a man could otherwise just not say).
 // Çevir (diamonds into coins) stays open to everyone: nothing leaves the app. A Jeton Noktası account keeps selling
 // coins: management gave it that role.
+// Ekip test hesabı (crew-rule.mjs, docs/EKIP_TEST.md): in the role "Yayıncı" it is a streamer at once, no face check and
+// no days to wait; it never takes money out, never holds a phone's streamer place and is never held by the centre.
 // When Canlı ayarlar › Kimlik doğrulama require it (verify_payout_required) and the provider is set up, taking money
 // out also needs an approved face check (verify.mjs: the live selfie; a woman's verification counts), and so does an
 // agency's payout (its owner's). Owners, 11 Dec 2026: the face check, not the ID document (it was the ID check before).
 import { HttpError, env } from './core.mjs';
 import { live } from './live-settings.mjs';
+import { CREW_ACCOUNT_CODE, CREW_CASH_WHY, crewRoleSql, crewSql, notCrew } from './crew-rule.mjs';
 import { dayStartMs, dayWords } from './live-registry.mjs';
 import { providerReady } from './verify-rules.mjs';
 import { WOMAN_CODE, WOMAN_WHY, womanOk, womanSql } from './woman-rule.mjs';
@@ -40,11 +43,12 @@ const PICK_DAYS = `coalesce((SELECT (p.value->>'pick_days')::int FROM agency_set
  * (device_accounts; a reinstall or a reset is the same device) already holds the phone's streamer place: it streams
  * for an agency, owns one, or is a woman account opened there before `x` (she holds it from the start, whether the
  * centre holds her yet or not). Such an `x` stays an ordinary user: no "Yayıncı ol", no agency, never held.
+ * A test account neither holds the place nor loses it.
  */
 export const deviceTakenSql = (x) =>
   `EXISTS (SELECT 1 FROM device_accounts d1 JOIN device_accounts d2 ON d2.device_id = d1.device_id AND d2.user_id <> d1.user_id
-             JOIN users o ON o.id = d2.user_id AND o.deleted_at IS NULL
-            WHERE d1.user_id = ${x}
+             JOIN users o ON o.id = d2.user_id AND o.deleted_at IS NULL AND ${notCrew('o.id')}
+            WHERE d1.user_id = ${x} AND ${notCrew('d1.user_id')}
               AND (EXISTS (SELECT 1 FROM agency_streamers s WHERE s.streamer_id = o.id AND s.ended_at IS NULL)
                    OR EXISTS (SELECT 1 FROM agencies a WHERE a.owner_id = o.id AND a.status = 'approved')
                    OR (${womanSql('o')} AND o.created_at < (SELECT x.created_at FROM users x WHERE x.id = ${x}))))`;
@@ -55,8 +59,8 @@ export const deviceTakenSql = (x) =>
  */
 export const deviceHolderSql = (x) =>
   `(SELECT o.public_no FROM device_accounts d1 JOIN device_accounts d2 ON d2.device_id = d1.device_id AND d2.user_id <> d1.user_id
-             JOIN users o ON o.id = d2.user_id AND o.deleted_at IS NULL
-            WHERE d1.user_id = ${x}
+             JOIN users o ON o.id = d2.user_id AND o.deleted_at IS NULL AND ${notCrew('o.id')}
+            WHERE d1.user_id = ${x} AND ${notCrew('d1.user_id')}
               AND (EXISTS (SELECT 1 FROM agency_streamers s WHERE s.streamer_id = o.id AND s.ended_at IS NULL)
                    OR EXISTS (SELECT 1 FROM agencies a WHERE a.owner_id = o.id AND a.status = 'approved')
                    OR (${womanSql('o')} AND o.created_at < (SELECT x.created_at FROM users x WHERE x.id = ${x})))
@@ -95,7 +99,7 @@ export const familyOwnerSql = (x, members = live().familyCashoutMembers, now = D
  * and her days to pick one again from her return passed without joining one (owners, 24 Nov 2026).
  */
 export const heldWomanAtSql = (x, at) =>
-  `EXISTS (SELECT 1 FROM users w WHERE w.id = ${x} AND ${womanSql('w')} AND w.deleted_at IS NULL AND NOT ${deviceTakenSql('w.id')}
+  `EXISTS (SELECT 1 FROM users w WHERE w.id = ${x} AND ${womanSql('w')} AND w.deleted_at IS NULL AND ${notCrew('w.id')} AND NOT ${deviceTakenSql('w.id')}
               AND NOT EXISTS (SELECT 1 FROM agency_streamers l WHERE l.streamer_id = w.id AND l.joined_at < ${at} AND (l.ended_at IS NULL OR l.ended_at >= ${at}))
               AND CASE WHEN EXISTS (SELECT 1 FROM agency_streamers l WHERE l.streamer_id = w.id AND l.joined_at < ${at})
                        THEN (SELECT l.end_reason IS DISTINCT FROM 'inactive' OR (l.returned_at IS NOT NULL AND l.returned_at <= ${at} - make_interval(days => ${PICK_DAYS}))
@@ -106,7 +110,7 @@ export const heldWomanAtSql = (x, at) =>
 export const heldWomanSql = (x) => heldWomanAtSql(x, 'now()');
 
 /** Whether account `x` (an SQL expression) is a streamer now. */
-export const streamerSql = (x) => `(${agencyStreamerSql(x)} OR ${agencyOwnerSql(x)} OR ${familyOwnerSql(x)} OR ${heldWomanSql(x)})`;
+export const streamerSql = (x) => `(${agencyStreamerSql(x)} OR ${agencyOwnerSql(x)} OR ${familyOwnerSql(x)} OR ${heldWomanSql(x)} OR ${crewRoleSql(x, 'host')})`;
 
 /**
  * Whether account `x` leads a big enough family and is a streamer for no other reason: the people the end day
@@ -123,7 +127,7 @@ export const familyOnlySql = (x, members = live().familyCashoutMembers) =>
 export const streamerKindSql = (x) =>
   `(CASE WHEN ${agencyOwnerSql(x)} THEN 'agency_owner'
          WHEN ${agencyStreamerSql(x)} THEN 'agency'
-         WHEN ${heldWomanSql(x)} THEN 'management'
+         WHEN ${heldWomanSql(x)} OR ${crewRoleSql(x, 'host')} THEN 'management'
          WHEN ${familyOwnerSql(x)} THEN 'family_owner' END)`;
 
 /** Whether `uid` is a streamer now. */
@@ -138,8 +142,9 @@ export async function cashOutOf(q, uid, { id = true } = {}) {
   const members = live().familyCashoutMembers;
   const ends = familyStreamerEnds();
   const ended = familyStreamerEnded();
-  const r = (await q.query(`SELECT u.gender, ${womanSql('u')} AS woman, u.role, ${agencyOwnerSql('u.id')} AS agency, ${leadsFamilySql('u.id', members)} AS leads, ${agencyAssistantSql('u.id')} AS assistant, ${ID_OK} AS id_ok FROM users u WHERE u.id = $1`, [uid])).rows[0];
+  const r = (await q.query(`SELECT u.gender, ${womanSql('u')} AS woman, u.role, ${agencyOwnerSql('u.id')} AS agency, ${leadsFamilySql('u.id', members)} AS leads, ${agencyAssistantSql('u.id')} AS assistant, ${ID_OK} AS id_ok, ${crewSql('u.id')} AS crew FROM users u WHERE u.id = $1`, [uid])).rows[0];
   if (!r) throw new HttpError(404, 'Kullanıcı bulunamadı');
+  if (r.crew) return { allowed: false, code: CREW_ACCOUNT_CODE, why: CREW_CASH_WHY, endsOn: null };
   // A Coins Bank's diamonds are the ones hosts sold it (jeton.mjs sell-diamonds): it turns them into coins with Çevir,
   // never takes them out as money or sells them to another bank (owners, 29 Nov 2026).
   if (r.role === 'coins_bank') return { allowed: false, code: 'coins_bank', why: 'Coins Bank hesabındaki elmaslar çekilmez ve bozdurulmaz; Gelir › Çevir ile jetona çevrilir.', endsOn: null };

@@ -58,6 +58,7 @@ import { testIdsOf } from './live-registry.mjs';
 import { systemNotice } from './system-notices.mjs';
 import { lineWallet } from './live-line.mjs';
 import { refundNotices } from './refund-notice.mjs';
+import { isCrew } from './crew-rule.mjs';
 
 /** One admin notice per seller an hour for a refused sale (a person retrying doesn't flood the admins). */
 const refusedSaleNotice = new Map();
@@ -785,13 +786,14 @@ export const jetonRoutes = {
     return markSalePaid(id, { actor: u.id, bankSelf: true, note, ip: clientIp(req) });
   },
 
-  /** Turns an account into a Jeton Noktası (or back). Staff accounts can't be. */
+  /** Turns an account into a Jeton Noktası (or back). Staff accounts can't be, nor the team's test accounts (crew-rule.mjs). */
   async 'POST /api/admin/jeton/bank'(req) {
     const a = await admin(req);
     const b = await readJson(req);
     const target = userId(b.user);
     if (typeof b.enabled !== 'boolean') throw new HttpError(400, 'enabled true veya false olmalı');
     const role = b.enabled ? 'coins_bank' : 'user';
+    if (b.enabled && (await isCrew(db, target))) throw new HttpError(409, 'Ekip test hesabı Coins Bank olamaz');
     return tx(async (c) => {
       const r = await c.query("UPDATE users SET role = $2 WHERE id = $1 AND deleted_at IS NULL AND role IN ('user', 'coins_bank') RETURNING role", [target, role]);
       if (!r.rowCount) throw new HttpError(404, 'Kullanıcı bulunamadı veya yetkili hesabı');

@@ -21,6 +21,7 @@
 //     (jeton.mjs refundPurchase: unspent coins wherever they went, still-locked gift diamonds, agency commission). What
 //     it can't take back (coins already spent, diamonds already unlocked) opens a review for staff.
 import { HttpError, PLAN_PER_CALL, ageOf, db, env, liveBan, ownUrl, tx } from './core.mjs';
+import { CREW_ACCOUNT_CODE, CREW_BUY_WHY, isCrew } from './crew-rule.mjs';
 import { PLAY_MONEY, TEST_DAILY, creditCoins, paidCoins, playCoinsToday, spendCoins } from './wallet.mjs';
 import { addVipPoints } from './vip-month.mjs';
 import { refundPurchase } from './jeton.mjs';
@@ -310,6 +311,7 @@ async function accountProblem(q, s, userId) {
   const u = (await q.query('SELECT u.*, x.country AS profile_country FROM users u LEFT JOIN profile_extras x ON x.user_id = u.id WHERE u.id = $1', [userId])).rows[0];
   if (!u || u.deleted_at) return { code: 'account_gone', message: 'Bu hesap artık yok' };
   if (await liveBan(q, u.id, [])) return { code: 'account_banned', message: 'Hesabın kısıtlı olduğu için satın alma yapılamıyor' };
+  if (await isCrew(q, u.id)) return { code: CREW_ACCOUNT_CODE, message: CREW_BUY_WHY };
   if (!u.birth_date) return s.requireBirthDate ? { code: 'birth_date_required', message: 'Satın alma için uygulamada profiline doğum tarihini eklemelisin' } : { u };
   if (ageOf(u.birth_date) < s.minAge) return { code: 'age', message: `Satın alma ${s.minAge} yaşından büyükler içindir` };
   return { u };

@@ -44,6 +44,7 @@ import { liveKitName } from './rooms.mjs';
 import { allShopItems, shopItem } from './shop-items.mjs';
 import { creditCoins } from './wallet.mjs';
 import { announceRocket } from './win-news.mjs';
+import { notCrew } from './crew-rule.mjs';
 
 const positive = (v, d) => {
   const n = Number(v ?? d);
@@ -454,7 +455,7 @@ export const roomRocketRoutes = {
     const cur = await current();
     const recent = await db.query(
       `SELECT l.id, l.room_id, r.title, l.day::text AS day, l.level, l.goal, l.launched_at, l.paid_at, l.winners
-         FROM room_rocket_launches l JOIN rooms r ON r.id = l.room_id ORDER BY l.launched_at DESC LIMIT 30`,
+         FROM room_rocket_launches l JOIN rooms r ON r.id = l.room_id WHERE ${notCrew('r.owner')} ORDER BY l.launched_at DESC LIMIT 30`,
     );
     return {
       config: cur.config,

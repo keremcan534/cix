@@ -22,6 +22,7 @@
 //                                                                       the two are copied by the server)
 //   POST   /api/contact/refusals { category, place }      → { counted: true, strikesLeft?, muted?, until? }  (a refusal the app made on its own)
 import { HttpError, PLAN_PER_CALL, UUID, ageOf, allow, assertClean, auth, blockedBetween, countRefusal, db, env, limit, profileOf, publicNoOf, publicText, readJson, selfUser, subActive, text, tx, userId } from './core.mjs';
+import { crewSeen } from './crew-rule.mjs';
 import { cleanDisplayName, reservedName } from './display-name.mjs';
 import { CATEGORIES } from './contact-filter.mjs';
 import { assertRecentSignIn, withSignIn } from './auth.mjs';
@@ -686,7 +687,7 @@ export const socialRoutes = {
 
   /**
    * Keşfet: real people. Men see women and women see men (anyone, while either of the two hasn't given a gender);
-   * blocks either way and deleted accounts are left out. `list`: 'home' (most recently active first), 'new' (newest
+   * blocks either way, deleted accounts and, for real people, the test accounts (crew-rule.mjs) are left out. `list`: 'home' (most recently active first), 'new' (newest
    * accounts first) or 'featured' (owners, 25 Nov 2026): this week's 1v1 score, highest first (featuredScores). A woman
    * sees the men who use 1v1 most (only those with a score); anyone else the agency streamers (all of them, the
    * highest first).
@@ -710,6 +711,7 @@ export const socialRoutes = {
              JOIN LATERAL (SELECT max(s.last_seen_at) AS seen FROM sessions s WHERE s.user_id = u.id) a ON true
              ${f ? 'LEFT JOIN f ON f.uid = u.id' : ''}
             WHERE u.id <> $1 AND u.deleted_at IS NULL ${ids ? 'AND u.id = ANY($3::uuid[])' : ''}
+              AND ${crewSeen('u.id', '$1')}
               AND ($2::text IS NULL OR u.gender IS NULL OR u.gender <> $2)
               AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker = $1 AND b.blocked = u.id) OR (b.blocker = u.id AND b.blocked = $1))
               ${only}

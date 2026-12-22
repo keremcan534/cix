@@ -41,6 +41,7 @@ import { assistantToLock, recordIncome } from './agency-lib.mjs';
 import { addBondCoins } from './bonds.mjs';
 import { GIFT_COUNTS } from './catalog.mjs';
 import { HttpError, REF, auth, blockedBetween, clientIp, db, filesOut, limit, readJson, selfUser, tx, userId } from './core.mjs';
+import { notCrew, roomCounts } from './crew-rule.mjs';
 import { assertOn } from './features.mjs';
 import { ROOM, announceGift, liveKitRoom, roomBanned } from './gifts.mjs';
 import { DEFAULT_CONFIG, MIN_AGE, ODDS_TOTAL, SHARE_PCT, checkConfig, checkShownLucky, drawMult, maxMult, shareDiamonds, shareOf, shownOf, sinceOf, withSince } from './lucky-rules.mjs';
@@ -80,7 +81,8 @@ async function current(q = db) {
   return r ? { config: r.config, version: r.version, updatedAt: r.updated_at } : { config: DEFAULT_CONFIG, version: 1, updatedAt: null };
 }
 
-const paidToday = async (q) => Number((await q.query(`SELECT coalesce(sum(payout), 0) AS n FROM lucky_sends WHERE created_at >= ${DAY_START}`)).rows[0].n);
+// Without the test accounts (crew-rule.mjs): their tries never close the day's prizes to everyone.
+const paidToday = async (q) => Number((await q.query(`SELECT coalesce(sum(payout), 0) AS n FROM lucky_sends l WHERE created_at >= ${DAY_START} AND ${notCrew('l.user_id')}`)).rows[0].n);
 
 const sendOut = (s) => ({
   id: Number(s.id),
@@ -191,6 +193,7 @@ export const luckyRoutes = {
     let gift;
     // Each recipient's gift event and its time (µs), for the room's Katkı boards (room-contrib.mjs noteRoomGift).
     let noted = [];
+    let counts = true;
     try {
       row = await tx(async (c) => {
         // Every account this send touches (and what the sender's coin lots point at, since a lot is written twice
@@ -213,7 +216,10 @@ export const luckyRoutes = {
         const cost = gift.price * count * to.length;
         const share = shareDiamonds(gift.price, cur.config) * count;
         const label = `${gift.name}${count > 1 ? ` ×${count}` : ''} (Şanslı)`;
-        const roomId = liveKitRoom(room)?.slice(4);
+        const inRoom = liveKitRoom(room)?.slice(4);
+        // A test account's gift moves nothing of a real person's room, nor the reverse (crew-rule.mjs).
+        counts = await roomCounts(c, me.id, inRoom);
+        const roomId = counts ? inRoom : undefined;
         events = [];
         noted = [];
         xpOwner = null;
@@ -235,7 +241,7 @@ export const luckyRoutes = {
           // The share leaves the sender as a gift (its coin lots decide the diamonds' lock, wallet.mjs).
           await giftCoins(c, { sender: me.id, recipient: rid, total: share, label, ref: gref, giftEvent: eventId });
           await addBondCoins(c, me.id, rid, share, eventId);
-          if (room) await scorePkGift(c, { room, eventId, sender: me.id, recipient: rid, coins: share });
+          if (room && counts) await scorePkGift(c, { room, eventId, sender: me.id, recipient: rid, coins: share });
           // Room level: each share is the owner's room XP, added once this commits (room-xp-add.mjs).
           if (roomId) xpOwner = (await holdRoomXp(c, roomId, eventId, share)) ?? xpOwner;
           // The same source ref as a plain gift, so the agency job's backfill from gift_events never counts it twice.
@@ -298,7 +304,7 @@ export const luckyRoutes = {
         bigWin: best >= announceFrom ? best * Number(row.unit_price) * to.length : 0,
       });
       // The room's Katkı boards take each recipient's share at once (as a plain gift's, gifts.mjs announceGift).
-      for (const n of noted) noteRoomGift(lkRoom, { ...n, from: { id: me.id, name: me.name, avatarUrl: me.avatar_url ?? null } });
+      if (counts) for (const n of noted) noteRoomGift(lkRoom, { ...n, from: { id: me.id, name: me.name, avatarUrl: me.avatar_url ?? null } });
       if (levelUp) announceRoom(lkRoom);
       // Patron koltuğu: a Şanslı send counts like any gift in the room.
       await announceBoss(lkRoom.slice(4), boss);
@@ -313,13 +319,13 @@ export const luckyRoutes = {
   async 'GET /api/admin/lucky'(req) {
     await admin(req);
     const stat = (where) =>
-      db.query(`SELECT count(*) AS sends, coalesce(sum(cost), 0) AS spent, coalesce(sum(payout), 0) AS paid, coalesce(sum(shared), 0) AS shared FROM lucky_sends ${where}`);
+      db.query(`SELECT count(*) AS sends, coalesce(sum(cost), 0) AS spent, coalesce(sum(payout), 0) AS paid, coalesce(sum(shared), 0) AS shared FROM lucky_sends l WHERE ${notCrew('l.user_id')} ${where}`);
     const cur = await current();
     const [today, total, recent, winners] = await Promise.all([
-      stat(`WHERE created_at >= ${DAY_START}`),
+      stat(`AND created_at >= ${DAY_START}`),
       stat(''),
-      db.query('SELECT s.*, u.name, u.avatar_url FROM lucky_sends s JOIN users u ON u.id = s.user_id ORDER BY s.id DESC LIMIT 50'),
-      db.query('SELECT s.*, u.name, u.avatar_url FROM lucky_sends s JOIN users u ON u.id = s.user_id WHERE s.best_mult >= $1 ORDER BY s.id DESC LIMIT 30', [cur.config.announceFrom]),
+      db.query(`SELECT s.*, u.name, u.avatar_url FROM lucky_sends s JOIN users u ON u.id = s.user_id WHERE ${notCrew('s.user_id')} ORDER BY s.id DESC LIMIT 50`),
+      db.query(`SELECT s.*, u.name, u.avatar_url FROM lucky_sends s JOIN users u ON u.id = s.user_id WHERE s.best_mult >= $1 AND ${notCrew('s.user_id')} ORDER BY s.id DESC LIMIT 30`, [cur.config.announceFrom]),
     ]);
     const num = (r) => Object.fromEntries(Object.entries(r.rows[0]).map(([k, v]) => [k, Number(v)]));
     const withName = (s) => ({ ...sendOut(s), sender: { id: s.user_id, name: s.name, avatarUrl: s.avatar_url ?? null } });

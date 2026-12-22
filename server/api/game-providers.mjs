@@ -38,6 +38,7 @@
 import crypto from 'node:crypto';
 
 import { HttpError, auth, clientIp, db, env, int, limit, liveBan, move, publicNoOf, readJson, readRaw, sha, text, tx } from './core.mjs';
+import { crewSql, notCrew } from './crew-rule.mjs';
 import {
   CATEGORIES,
   CURRENCY,
@@ -837,7 +838,7 @@ export const gameProviderRoutes = {
   /**
    * Yönetim › API oyunları raporu: per period and per game the rounds (a player's round id), players, what was staked
    * (and how much of it in coins), what was paid (game coins), the net (stakes − wins, what stayed with us) and the bets
-   * given back. Rows are kept 180 days.
+   * given back, without the test accounts (crew-rule.mjs). Rows are kept 180 days.
    */
   async 'GET /api/admin/games/report'(req) {
     await admin(req);
@@ -852,7 +853,7 @@ export const gameProviderRoutes = {
                   coalesce(sum(coin_leg) FILTER (WHERE kind = 'debit' AND state = 'ok'), 0) AS stakes_coins,
                   coalesce(sum(coalesce(cents, amount * 100)) FILTER (WHERE kind = 'credit'), 0) AS payouts,
                   count(*) FILTER (WHERE kind = 'rollback' AND amount > 0) AS rollbacks
-             FROM game_wallet_tx WHERE created_at >= ${since} AND state <> 'tombstone'
+             FROM game_wallet_tx t WHERE created_at >= ${since} AND state <> 'tombstone' AND ${notCrew('t.user_id')}
             GROUP BY GROUPING SETS ((game), ())`,
         ),
       ),
@@ -972,10 +973,10 @@ const SUMMARY_PERIODS = {
   '30d': [`(${DAY_START} - interval '29 days')`, 'now()'],
   month: [`(date_trunc('month', now() AT TIME ZONE '${TZ}') AT TIME ZONE '${TZ}')`, 'now()'],
 };
-/** Whose calls ($1: the Test hesapları's app IDs): real people, the Test hesapları, everyone. */
+/** Whose calls ($1: the Test hesapları's app IDs): real people, the tests (the team's test accounts too, crew-rule.mjs), everyone. */
 const WHO = {
-  real: "NOT (coalesce(u.public_no::text, '') = ANY($1::text[]))",
-  test: 'u.public_no::text = ANY($1::text[])',
+  real: `NOT (coalesce(u.public_no::text, '') = ANY($1::text[])) AND ${notCrew('u.id')}`,
+  test: `(u.public_no::text = ANY($1::text[]) OR ${crewSql('u.id')})`,
   all: 'cardinality($1::text[]) >= 0',
 };
 /** One group's sums, in hundredths of a coin (TingU's amounts have two decimals). */

@@ -40,6 +40,7 @@
 // once per order, in the transaction that learnt of it; a Google refund or chargeback of one, as that sale's refund.
 // Test and sandbox ones never go (nobody paid).
 import { HttpError, auth, db, env, readJson, selfUser, sha, subUntil, tx } from './core.mjs';
+import { crewBuy, isCrew } from './crew-rule.mjs';
 import { VIP_SUBS, VIP_SUB_BY_PRODUCT } from './catalog.mjs';
 import { queueEvent, subscriptionKey, subscriptionRefund, subscriptionSale, wasQueued } from './finance-sync.mjs';
 import { subPlans } from './levels.mjs';
@@ -339,6 +340,8 @@ export const vipRoutes = {
       if (typeof b.transactionId !== 'string' || !/^[A-Za-z0-9_-]{8,64}$/.test(b.transactionId)) throw new HttpError(400, 'Geçersiz satın alma');
       proof = { sandbox: true, storeRef: b.transactionId, orderId: null, expiresAt: null, autoRenewing: false, finish: async () => {} };
     } else throw new HttpError(400, 'Geçersiz platform');
+    // A test account pays no real money (crew-rule.mjs; purchases.mjs says what the store does then).
+    if (!proof.sandbox && (await isCrew(db, u.id))) throw crewBuy();
     const out = await record(u, b.platform, plan, proof);
     await proof.finish();
     const me = (await db.query('SELECT * FROM users WHERE id = $1', [u.id])).rows[0];

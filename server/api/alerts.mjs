@@ -57,6 +57,7 @@ import { lastFailures, recent5xx } from './reporting.mjs';
 import { VOIDED_ROUND_MS } from './refunds.mjs';
 import { feedLag } from './finance-sync.mjs';
 import { supportAiState } from './support-ai.mjs';
+import { notCrew } from './crew-rule.mjs';
 
 const num = (v, d) => (v === undefined || v === '' || !Number.isFinite(Number(v)) ? d : Number(v));
 const T = {
@@ -239,7 +240,7 @@ export async function checkAll() {
   const top = (
     await db.query(
       `SELECT l.user_id, u.name, sum(l.amount) AS n FROM ledger l JOIN users u ON u.id = l.user_id
-        WHERE l.currency = 'diamond' AND l.amount > 0 AND l.created_at > now() - interval '1 hour'
+        WHERE l.currency = 'diamond' AND l.amount > 0 AND l.created_at > now() - interval '1 hour' AND ${notCrew('l.user_id')}
         GROUP BY l.user_id, u.name HAVING sum(l.amount) > $1 ORDER BY n DESC LIMIT 10`,
       [T.diamonds1h],
     )

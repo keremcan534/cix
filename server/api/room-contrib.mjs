@@ -16,6 +16,7 @@
 // summing the period again: dropping the boards instead made a busy room sum its whole day (or week) of gifts once per
 // gift. Names and photos come from the read, so a new name shows with the next one (at most ROOM_CONTRIB_CACHE_MS on).
 import { HttpError, UUID, auth, db, env } from './core.mjs';
+import { crewSql } from './crew-rule.mjs';
 
 export const CONTRIB_SIDES = { sent: 'sender', received: 'recipient' };
 export const CONTRIB_PERIODS = ['hour', 'day', 'week'];
@@ -61,6 +62,8 @@ function readBoard(roomId, side, period, n) {
                 array_agg(g.id) FILTER (WHERE g.created_at > now() - interval '10 minutes') AS recent
            FROM gift_events g
           WHERE g.room = ANY($1::text[]) AND g.created_at >= $2 AND g.created_at < $4
+            -- A test account's gifts are on a test room's boards only (crew-rule.mjs roomCounts, as the room's level).
+            AND ${crewSql('g.sender')} = coalesce((SELECT ${crewSql('r.owner')} FROM rooms r WHERE r.id = $5::uuid), false)
           GROUP BY g.${col}
        ), ranked AS (
          SELECT s.who, s.score, s.first, s.recent, u.name, u.avatar_url, row_number() OVER (ORDER BY s.score DESC, s.first, s.who) AS rank
@@ -70,7 +73,7 @@ function readBoard(roomId, side, period, n) {
        SELECT who, score, rank, (extract(epoch FROM first) * 1000000)::bigint AS first_us, recent,
               CASE WHEN rank <= $3 THEN name END AS name, CASE WHEN rank <= $3 THEN avatar_url END AS avatar_url
          FROM ranked ORDER BY rank`,
-      [[roomId, `oda-${roomId}`], span.since, n, span.until],
+      [[roomId, `oda-${roomId}`], span.since, n, span.until, roomId],
     );
     const order = r.rows.map((x) => ({ who: x.who, score: Number(x.score), first: Number(x.first_us), rank: Number(x.rank), name: x.name ?? null, avatarUrl: x.avatar_url ?? null }));
     const seen = new Set(r.rows.flatMap((x) => x.recent ?? []).map(Number));

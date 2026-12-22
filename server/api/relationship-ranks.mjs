@@ -17,6 +17,7 @@
 // awards), however often it runs: Haftanın Zirve Çifti and the others (relationship_awards), a notice to both. Awards
 // are cosmetic only: no coins, diamonds or anything that can be cashed out (spec §15).
 import { LIVE_SANCTION, db, env, tx } from './core.mjs';
+import { notCrew } from './crew-rule.mjs';
 import { live } from './live-settings.mjs';
 import { relRulesOf, sharedPrefs } from './relationship-rules.mjs';
 import { systemNotice } from './system-notices.mjs';
@@ -90,7 +91,7 @@ async function couples(q = db) {
             row_to_json(pa) AS a_prefs, row_to_json(pb) AS b_prefs,
             EXISTS (SELECT 1 FROM user_sanctions s WHERE s.user_id IN (x.a, x.b) AND s.sanction_type = 'account_ban' AND ${LIVE_SANCTION}) AS banned
        FROM relationship_members m
-       JOIN bonds x ON x.id = m.bond_id AND x.a = m.user_id AND x.status = 'active' AND x.kind = 'cift'
+       JOIN bonds x ON x.id = m.bond_id AND x.a = m.user_id AND x.status = 'active' AND x.kind = 'cift' AND ${notCrew('x.a')}
        JOIN users ua ON ua.id = x.a AND ua.deleted_at IS NULL
        JOIN users ub ON ub.id = x.b AND ub.deleted_at IS NULL
        LEFT JOIN relationship_prefs pa ON pa.user_id = x.a LEFT JOIN relationship_prefs pb ON pb.user_id = x.b`,

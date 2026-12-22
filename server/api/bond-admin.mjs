@@ -5,6 +5,7 @@ import { HttpError, auth, clientIp, db, int, limit, publicNoOf, readJson, text, 
 import { bondNumbers, levelSql, levelsSoon, scoreSql, tellStatus } from './bond-life.mjs';
 import { KINDS, levelOf, scoreOf } from './bond-rules.mjs';
 import { panelDetail } from './panel.mjs';
+import { notCrew } from './crew-rule.mjs';
 
 const PAGE = 50;
 const STATUSES = ['active', 'pending', 'ended', 'all'];
@@ -94,8 +95,10 @@ export const bondAdminRoutes = {
     };
   },
 
+  /** Without the test accounts' own (crew-rule.mjs). */
   async 'GET /api/admin/bonds/stats'(req) {
     await admin(req);
+    const real = notCrew('b.a');
     const n = bondNumbers();
     const r = await db.query(
       `SELECT kind, count(*) FILTER (WHERE status = 'active')::int AS active,
@@ -104,15 +107,15 @@ export const bondAdminRoutes = {
               count(*) FILTER (WHERE status = 'ended' AND ended_at > now() - interval '7 days')::int AS ended_week,
               coalesce(max(level) FILTER (WHERE status = 'active'), 0)::int AS top,
               round(avg(level) FILTER (WHERE status = 'active'), 1)::float AS avg
-         FROM bonds WHERE kind <> 'cift' GROUP BY kind`,
+         FROM bonds b WHERE kind <> 'cift' AND ${real} GROUP BY kind`,
     );
     const by = new Map(r.rows.map((x) => [x.kind, x]));
     const kinds = ADMIN_KINDS.map((id) => {
       const x = by.get(id);
       return { id, label: KINDS[id].label, active: x?.active ?? 0, pending: x?.pending ?? 0, newWeek: x?.new_week ?? 0, endedWeek: x?.ended_week ?? 0, topLevel: x?.top ?? 0, avgLevel: x?.avg ?? null };
     });
-    const dist = await db.query(`SELECT level, count(*)::int AS n FROM bonds WHERE status = 'active' AND kind <> 'cift' GROUP BY level`);
-    const soon = n.idleEndDays > 0 ? (await db.query(`SELECT count(*)::int AS n FROM bonds WHERE status = 'active' AND kind <> 'cift' AND ${TODAY} - gift_day >= $1`, [Math.max(1, n.idleEndDays - 2)])).rows[0].n : 0;
+    const dist = await db.query(`SELECT level, count(*)::int AS n FROM bonds b WHERE status = 'active' AND kind <> 'cift' AND ${real} GROUP BY level`);
+    const soon = n.idleEndDays > 0 ? (await db.query(`SELECT count(*)::int AS n FROM bonds b WHERE status = 'active' AND kind <> 'cift' AND ${real} AND ${TODAY} - gift_day >= $1`, [Math.max(1, n.idleEndDays - 2)])).rows[0].n : 0;
     const sum = (k) => kinds.reduce((t, x) => t + x[k], 0);
     return {
       stats: { active: sum('active'), pending: sum('pending'), newWeek: sum('newWeek'), endedWeek: sum('endedWeek'), endingSoon: soon },
