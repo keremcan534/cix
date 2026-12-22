@@ -6,10 +6,10 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self' https://api.similarclub.online; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
-<meta name="theme-color" content="#07051a">
+<meta name="theme-color" content="#0b1538">
 <title>Yörünge</title>
 <link rel="icon" href="img/ikon.webp">
-<link rel="stylesheet" href="oyun.css?v=4">
+<link rel="stylesheet" href="oyun.css?v=11">
 </head>
 <body>
 <main id="oyun" data-phase="wait">
@@ -18,45 +18,93 @@
     <button class="round" id="ses" aria-label="Ses" aria-pressed="true">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.500 9.500z" fill="currentColor"/><path class="on" d="M15 9a4.200 4.200 0 0 1 0 6M17.300 6.700a7.500 7.500 0 0 1 0 10.600"/><path class="off" d="m15.500 9.500 5 5m0-5-5 5"/></svg>
     </button>
-    <ol class="last" id="last" aria-label="Son patlamalar"></ol>
     <button class="wallet" id="yukle" aria-label="Jeton yükle"><span id="balance">–</span><b aria-hidden="true">+</b></button>
   </header>
 
   <section class="stage" id="stage">
     <canvas id="sky" aria-hidden="true"></canvas>
     <div class="dial" aria-live="off">
+      <p class="cheer" id="cheer" aria-hidden="true"></p>
       <p class="note" id="note"></p>
-      <p class="mult" id="mult"></p>
+      <p class="mult" id="mult"><svg class="ring" viewBox="0 0 120 120" aria-hidden="true">
+        <defs>
+          <radialGradient id="glass"><stop offset=".45" stop-color="#0b0a24" stop-opacity=".94"/><stop offset=".84" stop-color="#0b0a24" stop-opacity=".78"/><stop offset="1" stop-color="#0b0a24" stop-opacity="0"/></radialGradient>
+        </defs>
+        <circle cx="60" cy="60" r="60" fill="url(#glass)"/>
+        <circle class="wave" cx="60" cy="60" r="46"/>
+        <circle class="marks" cx="60" cy="60" r="54" pathLength="60" stroke-dasharray=".16 .84"/>
+        <g transform="rotate(-88.200 60 60)">
+          <circle class="off" cx="60" cy="60" r="46" pathLength="100" stroke-dasharray="9 1"/>
+          <circle class="glow" id="ringGlow" cx="60" cy="60" r="46" pathLength="100"/>
+          <circle class="lit" id="ringLit" cx="60" cy="60" r="46" pathLength="100"/>
+        </g>
+        <g class="comet" id="comet"><circle cx="60" cy="6" r="2.700"/><circle cx="55.300" cy="6.200" r="2.100" opacity=".6"/><circle cx="50.900" cy="6.800" r="1.700" opacity=".4"/><circle cx="46.600" cy="7.700" r="1.300" opacity=".26"/><circle cx="42.500" cy="8.900" r="1" opacity=".15"/></g>
+      </svg></p>
       <p class="mine" id="mine"></p>
     </div>
-    <ol class="top" id="top" aria-label="Turun ilk üçü" hidden></ol>
+    <section class="top" id="top" hidden>
+      <i class="light"></i>
+      <h2 id="topTitle">KAZANANLAR</h2>
+      <ol id="best"></ol>
+    </section>
+    <section class="crew" aria-label="Rokettekiler">
+      <p class="count"><span id="count"></span><b id="fuel"></b></p>
+      <ul id="crew"></ul>
+    </section>
   </section>
 
-  <section class="crew" aria-label="Rokettekiler">
-    <p class="count" id="count"></p>
-    <ul id="crew"></ul>
+  <section class="past" id="past" aria-label="Son patlama noktaları">
+    <div class="last" id="last"></div>
+    <button id="more">Daha fazla</button>
   </section>
 
   <div class="rail" aria-hidden="true"><i id="rail"></i></div>
 
   <section class="desk">
     <div class="cans" id="cans" role="radiogroup" aria-label="Yakıt miktarı"></div>
-    <div class="go">
-      <div class="auto" id="auto">
-        <button id="autoOn" role="switch" aria-checked="false">Otomatik kaçış</button>
+    <!-- One fuel or two that fly on their own (Tek / Çift). -->
+    <button class="mode" id="mode" role="switch" aria-checked="false" aria-label="Çift yakıt" hidden><span>Tek</span><span>Çift</span></button>
+    <div class="go" id="one">
+      <div class="auto">
+        <button class="on" role="switch" aria-checked="false" aria-label="Otomatik kaçış">Otomatik kaçış</button>
         <div class="step">
-          <button id="autoDown" aria-label="Çarpanı düşür">−</button>
-          <output id="autoAt">2,00×</output>
-          <button id="autoUp" aria-label="Çarpanı yükselt">+</button>
+          <button class="down" aria-label="Çarpanı düşür">−</button>
+          <output>2,00×</output>
+          <button class="up" aria-label="Çarpanı yükselt">+</button>
         </div>
       </div>
-      <button class="main" id="main"><span id="mainWord"></span><small id="mainSub"></small></button>
+      <button class="main"><span></span><small></small></button>
+    </div>
+    <div class="pair" id="pair">
+      <section class="half" aria-label="Birinci yakıt">
+        <div class="step pick"><button class="less" aria-label="Küçük bidon">−</button><b class="can"></b><button class="extra" aria-label="Büyük bidon">+</button></div>
+        <div class="auto">
+          <button class="on" role="switch" aria-checked="false" aria-label="Otomatik kaçış">Oto</button>
+          <div class="step"><button class="down" aria-label="Çarpanı düşür">−</button><output>2,00×</output><button class="up" aria-label="Çarpanı yükselt">+</button></div>
+        </div>
+        <button class="main"><span></span><small></small></button>
+      </section>
+      <section class="half" aria-label="İkinci yakıt">
+        <div class="step pick"><button class="less" aria-label="Küçük bidon">−</button><b class="can"></b><button class="extra" aria-label="Büyük bidon">+</button></div>
+        <div class="auto">
+          <button class="on" role="switch" aria-checked="false" aria-label="Otomatik kaçış">Oto</button>
+          <div class="step"><button class="down" aria-label="Çarpanı düşür">−</button><output>2,00×</output><button class="up" aria-label="Çarpanı yükselt">+</button></div>
+        </div>
+        <button class="main"><span></span><small></small></button>
+      </section>
     </div>
   </section>
 
   <div class="toast" id="toast" role="status" hidden><span id="toastText"></span><button id="toastGo" hidden>Jeton yükle</button></div>
 
   <div class="veil" id="veil"><p id="veilText">Fırlatma üssüne bağlanıyor…</p><button id="veilGo" hidden></button></div>
+
+  <dialog class="how" id="turns" aria-labelledby="turnsTitle">
+    <h1 id="turnsTitle">Son patlama noktaları</h1>
+    <p class="hint">En yenisi başta. Rampada patlayan turlar 1,00× yazılır.</p>
+    <ul class="grid" id="grid"><li class="none">Henüz tur yok</li></ul>
+    <button id="turnsClose" autofocus>Kapat</button>
+  </dialog>
 
   <dialog class="how" id="how" aria-labelledby="howTitle">
     <h1 id="howTitle">Nasıl oynanır</h1>
@@ -65,11 +113,12 @@
       <li>Roket yükseldikçe çarpan büyür. Kaç dediğin anda paraşütle iner, yakıtını o çarpanla geri alırsın.</li>
       <li>Roket her an patlayabilir. Patladığında hâlâ roketteysen yakıtın yanar.</li>
     </ol>
+    <p>Çift'i seçersen aynı tura iki yakıtla girersin. Her birinin miktarı, otomatik kaçışı ve Kaç düğmesi ayrıdır.</p>
     <p>Otomatik kaçışı açarsan roket seçtiğin çarpana ulaşınca kendiliğinden inersin. Yakıt almadan önce ayarla.</p>
     <button id="howClose">Anladım</button>
   </dialog>
 </main>
 <noscript>Oyunu açmak için JavaScript gerekiyor.</noscript>
-<script src="oyun.js?v=4" defer></script>
+<script src="oyun.js?v=11" defer></script>
 </body>
 </html>

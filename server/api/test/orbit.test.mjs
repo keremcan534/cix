@@ -87,25 +87,28 @@ async function nextRound(p, crash) {
   await q('UPDATE orbit_rounds SET crash = $2 WHERE id = $1', [r.id, crash]);
   return r.id;
 }
-const fuel = (p, round, amount, auto = null, ref = rnd(6)) => post('fuel', { token: p.token, round, amount, auto, ref });
-const escape = (p, round) => post('escape', { token: p.token, round });
+const fuel = (p, round, amount, auto = null, ref = rnd(6), seat = undefined) => post('fuel', { token: p.token, round, amount, auto, ref, seat });
+const second = (p, round, amount, auto = null) => fuel(p, round, amount, auto, rnd(6), 1);
+const escape = (p, round, seat = undefined) => post('escape', { token: p.token, round, seat });
 const flying = (p, round) => until(() => p.seen.round?.id === round && p.seen.round.phase !== 'bet' && Date.now() >= p.seen.round.launchAt + 20, 'kalkış');
 const done = (p, round) => until(() => p.seen.round?.id !== round || p.seen.round.phase === 'done', 'patlama');
 const allSettled = () => until(async () => (await q('SELECT count(*)::int AS n FROM orbit_fuel WHERE NOT settled'))[0].n === 0, 'cüzdana bildirme');
 const txs = (uid) => q("SELECT kind, amount::int AS amount, state FROM game_wallet_tx WHERE user_id = $1 AND provider = 'yorunge' ORDER BY created_at, tx_id", [uid]);
 
 describe('Yörünge: kurallar', () => {
-  test('kasa payı %10: turların yaklaşık onda biri rampada patlar, hiçbir çarpanda dönen %90’ı geçmez, tavan 500 kat', () => {
+  test('kasa payı %20: turların yaklaşık beşte biri rampada patlar, hiçbir çarpanda dönen %80’i geçmez, tavan 500 kat', () => {
     const max = 50_000;
+    const back = 100 - REGISTRY.orbit_house_pct.default;
+    assert.equal(back, 80);
     let pad = 0;
-    for (let d = 0; d < DRAW; d += 1) if (crashOf(d, 90, max) <= 100) pad += 1;
-    assert.ok(pad / DRAW > 0.099 && pad / DRAW < 0.11, String(pad / DRAW));
+    for (let d = 0; d < DRAW; d += 1) if (crashOf(d, back, max) <= 100) pad += 1;
+    assert.ok(pad / DRAW > 0.199 && pad / DRAW < 0.21, String(pad / DRAW));
     for (const x of [101, 110, 150, 200, 333, 1_000, 10_000, max]) {
-      assert.ok((x * reachChance(x, 90, max)) / 100 <= 0.9 + 1e-9, `${x}`);
-      assert.ok((x * reachChance(x, 90, max)) / 100 > 0.89, `${x}`);
+      assert.ok((x * reachChance(x, back, max)) / 100 <= 0.8 + 1e-9, `${x}`);
+      assert.ok((x * reachChance(x, back, max)) / 100 > 0.79, `${x}`);
     }
-    assert.equal(crashOf(0, 90, max), max);
-    assert.equal(reachChance(max + 1, 90, max), 0);
+    assert.equal(crashOf(0, back, max), max);
+    assert.equal(reachChance(max + 1, back, max), 0);
   });
   test('tırmanış ile süre birbirinin tersi; ödeme aşağı yuvarlanır', () => {
     for (const x of [101, 150, 200, 1_234, 50_000]) {
@@ -172,6 +175,16 @@ describe('Yörünge: açılış', () => {
 });
 
 describe('Yörünge: turlar', () => {
+  test('tek başına yakıt alan, kimse kaçmasa da kalkışı görür: sunucu roketin uçtuğunu patlamadan önce söyler', async () => {
+    const a = await pilot('Yalnız');
+    const id = await nextRound(a, 600);
+    await ok(fuel(a, id, 100));
+    await until(() => a.seen.round.id === id && Date.now() >= a.seen.round.launchAt + 200, 'kalkış');
+    assert.equal(a.seen.round.phase, 'fly', 'sayfa bunu duymazsa Kaç düğmesi hiç çıkmaz');
+    assert.equal(a.seen.round.crash, null);
+    assert.ok((await ok(escape(a, id))).me.cashed > 100);
+    await done(a, id);
+  });
   test('elle kaçan o anki çarpanla kazanır, kaçmayan kaybeder, otomatik kaçış hedefinde iner; ilk 3 ve son patlamalar', async () => {
     const [a, b, c] = await Promise.all([pilot('Ayşe'), pilot('Burak'), pilot('Cemre')]);
     const id = await nextRound(a, 400);
@@ -275,6 +288,64 @@ describe('Yörünge: turlar', () => {
     assert.equal(await coinsOf(a.id), 45_000 + e[0][1].me.payout);
     assert.equal((await txs(a.id)).filter((t) => t.kind === 'credit').length, 1);
     leave(a);
+  });
+
+  test('Çift: iki yakıt birbirinden ayrı uçar; biri kazanır biri kaybeder, cüzdanda ayrı kapanır', async () => {
+    const [a, b] = await Promise.all([pilot('Cansu'), pilot('Doruk')]);
+    assert.equal(a.open.seats, 2);
+    const id = await nextRound(a, 400);
+    await ok(fuel(a, id, 100, 200));
+    const two = await ok(second(a, id, 500));
+    assert.deepEqual([two.me.fuel, two.me.auto, two.me.two.fuel, two.me.two.auto, two.me.balance], [100, 200, 500, null, 9_400]);
+    await ok(second(b, id, 50));
+    await refused(fuel(a, id, 100, null, rnd(6), 2), 400, /yakıt yeri/);
+    await flying(a, id);
+    // Two people, three fuels.
+    assert.deepEqual([a.seen.round.players, a.seen.round.fuel, a.seen.players.length], [2, 650, 3]);
+    await refused(escape(b, id), 409, /yakıtın yok/);
+    const e = await ok(escape(b, id, 1));
+    assert.ok(e.me.fuel === 0 && e.me.two.cashed >= 100 && e.me.two.payout === Math.floor((50 * e.me.two.cashed) / 100));
+    await done(a, id);
+    assert.deepEqual([a.seen.me.cashed, a.seen.me.payout, a.seen.me.two.cashed, a.seen.me.two.payout], [200, 200, 0, 0]);
+    await allSettled();
+    assert.deepEqual([await coinsOf(a.id), await coinsOf(b.id)], [10_000 - 600 + 200, 9_950 + e.me.two.payout]);
+    const w = await q("SELECT round_id, kind, amount::int AS amount FROM game_wallet_tx WHERE user_id = $1 AND provider = 'yorunge' ORDER BY round_id, kind DESC", [a.id]);
+    assert.deepEqual(w.map((t) => [t.round_id, t.kind, t.amount]), [[`r${id}`, 'debit', 100], [`r${id}`, 'credit', 200], [`r${id}.2`, 'debit', 500], [`r${id}.2`, 'credit', 0]]);
+    leave(a, b);
+  });
+
+  test('Çift: kazanç sınırı ikisinin toplamınadır, yakıt da birlikte sınırın yarısını geçmez', async () => {
+    await setLive({ orbit_max_win: 3_000 });
+    const [a, b] = await Promise.all([pilot('Esra'), pilot('Ferit')]);
+    const id = await nextRound(a, 900);
+    await ok(fuel(a, id, 500));
+    await ok(second(a, id, 500));
+    await ok(fuel(b, id, 1_000));
+    await refused(second(b, id, 1_000), 409, /daha fazla yakıt/);
+    await ok(second(b, id, 100, 150));
+    await done(a, id);
+    assert.deepEqual([a.seen.me.cashed, a.seen.me.payout, a.seen.me.two.cashed, a.seen.me.two.payout], [300, 1_500, 300, 1_500]);
+    assert.ok(b.seen.me.payout + b.seen.me.two.payout <= 3_000 && b.seen.me.two.cashed === 150);
+    await allSettled();
+    assert.equal(await coinsOf(a.id), 12_000);
+    assert.equal(await coinsOf(b.id), 10_000 - 1_100 + b.seen.me.payout + 150);
+    await setLive({ orbit_max_win: null });
+    leave(a, b);
+  });
+
+  test('Çift: yeniden başlayan sunucu ikisini ayrı sonuçlandırır: kaçan ödenir, kaçmayan geri verilir', async () => {
+    const a = await pilot('Gonca');
+    const id = await nextRound(a, 900);
+    await ok(fuel(a, id, 100));
+    await ok(second(a, id, 500));
+    await flying(a, id);
+    const e = await ok(escape(a, id, 1));
+    leave(a);
+    await h.restart();
+    await allSettled();
+    assert.equal(await coinsOf(a.id), 10_000 - 500 + e.me.two.payout);
+    const rows = await q('SELECT seat, state FROM orbit_fuel WHERE round = $1 AND user_id = $2 ORDER BY seat', [id, a.id]);
+    assert.deepEqual(rows.map((x) => [x.seat, x.state]), [[0, 'back'], [1, 'win']]);
   });
 
   test('oyun kapatılınca yakıt alınmaz, havadaki tur öder, yeni tur açılmaz; açılınca sürer', async () => {

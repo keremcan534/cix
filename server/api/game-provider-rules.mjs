@@ -299,13 +299,13 @@ export const GAME_API_AMOUNTS = Object.freeze({
     help: 'Oyun sağlayıcının net oyun gelirinden aldığı pay. Net oyun geliri bahisler eksi kazançlardır; eksiye düşerse pay yoktur. Panelde Oyun kazancı karesi Bize kalanı bu payı düşerek gösterir.',
     text: (a, b) => `Oyun sağlayıcının payı %${a} → %${b}.`,
   },
-  // Yörünge, our own game (orbit.mjs; owners, 22 Dec 2026: 10 %, at most 250.000 coins a round). Neither is written
+  // Yörünge, our own game (orbit.mjs; owners, 22 Dec 2026: 20 % stays, 80 % goes back, at most 250.000 coins a round). Neither is written
   // anywhere in the game (their decision).
   orbit_house_pct: {
     group: GAME_API_GROUP,
     field: 'orbitHousePct',
     label: 'Yörünge: kasa payı',
-    default: 10,
+    default: 20,
     bounds: { min: 1, max: 60, step: 1 },
     unit: '%',
     help: 'Yörünge’de harcanan jetonun uzun vadede bizde kalan payı; 100 turun yaklaşık bu kadarında roket kalkmadan patlar. Yeni oran sıradaki turda geçerli olur.',
