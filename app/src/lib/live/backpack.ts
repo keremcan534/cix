@@ -3,6 +3,7 @@
 // the server, which costs no coins, takes the gifts out and answers with what is left. Without a server address
 // none of this runs: the gift panel keeps the demo's sample backpack.
 import * as api from '@/lib/api';
+import type { GiftBatch } from '@/lib/gift-batch';
 import { applyServerUser, once, toServer } from '@/lib/live';
 import { focusStore } from '@/lib/live/focus-store';
 
@@ -15,11 +16,11 @@ export const useBackpackFailed = (on = true) => store.useFailed(on);
 /** Reads it again now (the gift panel opening). */
 export const refreshBackpack = store.refresh;
 
-/** One free gift from the backpack to `to` in server room `room`; the answer's backpack replaces the one held. */
-export async function liveBackpackGift(to: string, giftId: string, count: number, room: string) {
+/** One free gift from the backpack to `to` in server room `room` (`batch`: lib/gift-batch); the answer's backpack replaces the one held. */
+export async function liveBackpackGift(to: string, giftId: string, count: number, room: string, batch?: GiftBatch) {
   const id = toServer(to);
   if (!id) throw new Error('Bu kişiye şu an ulaşılamıyor');
-  const r = await once(`bag:${id}:${giftId}:${count}:${room}`, (ref) => api.backpackSend(id, giftId, count, room, ref));
+  const r = await once(`bag:${id}:${giftId}:${count}:${room}`, (ref) => api.backpackSend(id, giftId, count, room, ref, batch));
   applyServerUser(r, 'Çantadan hediye gönderildi');
   store.put({ items: r.items, sources: store.current()?.sources ?? [] });
   return r;

@@ -25,7 +25,7 @@ import { GIFTS, GIFT_COUNTS } from './catalog.mjs';
 import { HttpError, REF, auth, blockedBetween, db, int, limit, readJson, selfUser, tx, userId } from './core.mjs';
 import { bagGiftOf } from './custom-gifts.mjs';
 import { roomCounts } from './crew-rule.mjs';
-import { ROOM, announceGift, liveKitRoom, roomBanned } from './gifts.mjs';
+import { ROOM, announceGift, giftBatch, liveKitRoom, roomBanned } from './gifts.mjs';
 import { BACKPACK_TASK_GIFT } from './live-registry.mjs';
 import { live } from './live-settings.mjs';
 import { LOCK_HOURS, giftDiamonds } from './wallet.mjs';
@@ -210,7 +210,7 @@ export const backpackRoutes = {
     // The room sees it on stage like any gift. It cost no coins, so it doesn't move the Patron koltuğu (boss-seat.mjs).
     // A test account's gift is on no board of a real person's room, nor the reverse (crew-rule.mjs).
     const counts = await roomCounts(db, u.id, lkRoom.slice(4)).catch(() => false);
-    announceGift(lkRoom, { giftId: gift.id, count, from: u.id, to, eventId }, counts ? { eventId, at: eventAt, from: { id: u.id, name: u.name, avatarUrl: u.avatar_url ?? null }, to, total } : null);
+    announceGift(lkRoom, { giftId: gift.id, count, from: u.id, to, eventId, ...giftBatch(b.batch) }, counts ? { eventId, at: eventAt, from: { id: u.id, name: u.name, avatarUrl: u.avatar_url ?? null }, to, total } : null);
     return answer(u.id, false, total);
   },
 };
