@@ -43,6 +43,70 @@
     s.start();
   }
 
+  // --- Music -------------------------------------------------------------------------------------------------------
+  /** Two loops made for the game: calm on the ground, driving in the air. Quiet, for people talk over them. `from`–`to` is
+   *  one turn of the loop; the file goes on a little past it, so an MP3's padding is never heard. */
+  const SONGS = { bekle: { from: 0.2, to: 32.2, loud: 1 }, ucus: { from: 17.678, to: 49.1537, loud: 1.4 } };
+  /** The music's own volume, 0–100; 0 is off. */
+  let level = Math.min(100, Math.max(0, Number(store.get('muzik') ?? 60) || 0));
+  let band = null;
+  let playing = null;
+  function loadSongs() {
+    for (const [name, s] of Object.entries(SONGS)) {
+      if (s.asked) continue;
+      s.asked = true;
+      fetch(`ses/${name}.mp3`).then((r) => { if (!r.ok) throw r; return r.arrayBuffer(); }).then((b) => new Promise((ok, no) => audio.decodeAudioData(b, ok, no))).then((b) => { s.clip = b; music(); }).catch(() => { s.asked = false; });
+    }
+  }
+  /** Keeps the song of the moment on: the flight's from the engines' fire to the blast, where it stops dead. */
+  function music() {
+    if (!audio) return;
+    const p = phase();
+    if (!band) { band = audio.createGain(); band.connect(audio.destination); }
+    // Squared: the ear hears half of the way as half as loud.
+    band.gain.setTargetAtTime((level / 100) ** 2, audio.currentTime, 0.04);
+    const name = !soundOn || !level || dead ? '' : p === 'ignite' || p === 'fly' ? 'ucus' : 'bekle';
+    if (name) loadSongs();
+    const t = audio.currentTime;
+    if (playing && playing.name !== name) {
+      const { src, g } = playing;
+      const out = playing.name === 'ucus' ? 0.12 : 0.6;
+      g.gain.cancelScheduledValues(t);
+      g.gain.setValueAtTime(g.gain.value, t);
+      g.gain.linearRampToValueAtTime(0, t + out);
+      src.stop(t + out + 0.05);
+      playing = null;
+    }
+    const s = SONGS[name];
+    if (playing || !s?.clip) return;
+    const src = audio.createBufferSource();
+    const g = audio.createGain();
+    src.buffer = s.clip;
+    src.loop = true;
+    src.loopStart = s.from;
+    src.loopEnd = s.to;
+    g.gain.setValueAtTime(0, t);
+    if (name === 'ucus') {
+      // It opens up with the climb: muffled at the ramp, bright and full about ten seconds later.
+      const up = Math.max(0, (now() - view.round.launchAt) / 1000);
+      const f = audio.createBiquadFilter();
+      f.type = 'lowpass';
+      f.frequency.setValueAtTime(Math.min(18_000, 700 * 1.4 ** up), t);
+      f.frequency.exponentialRampToValueAtTime(18_000, t + Math.max(0.5, 10 - up));
+      g.gain.linearRampToValueAtTime(s.loud, t + 0.5);
+      src.connect(f).connect(g).connect(band);
+      src.start(t, up < s.to ? up : s.from + ((up - s.from) % (s.to - s.from)));
+    } else {
+      // After a blast the calm comes back slowly.
+      const rest = p === 'done' ? 1.2 : 0;
+      g.gain.setValueAtTime(0, t + rest);
+      g.gain.linearRampToValueAtTime(s.loud, t + rest + 2);
+      src.connect(g).connect(band);
+      src.start(t, s.from);
+    }
+    playing = { name, src, g };
+  }
+
   // --- The server --------------------------------------------------------------------------------------------------
   /** The last word of the server, and how far its clock is ahead of this phone's (the least delayed message knows). */
   let view = null;
@@ -76,6 +140,7 @@
   function finish(message) {
     dead = true;
     line?.close();
+    music();
     veil(message, 'Oyunu kapat', () => app('closeGame'));
   }
 
@@ -387,13 +452,29 @@
   for (const id of ['turns', 'how']) $(id).addEventListener('click', (e) => { if (e.target === $(id) && (e.clientX || e.clientY)) { const b = $(id).getBoundingClientRect(); if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) $(id).close(); } });
   $('nasil').onclick = () => $('how').showModal?.();
   $('howClose').onclick = () => $('how').close();
-  $('ses').onclick = () => {
-    soundOn = !soundOn;
+  /** The speaker silences everything; the note opens the music's own volume. */
+  function sounds() {
     store.set('ses', soundOn ? '1' : '0');
+    store.set('muzik', String(level));
     $('ses').setAttribute('aria-pressed', String(soundOn));
-    play('tap', 0.5);
-  };
-  $('ses').setAttribute('aria-pressed', String(soundOn));
+    $('muzik').setAttribute('aria-pressed', String(soundOn && level > 0));
+    $('duzey').value = String(level);
+    $('duzey').style.setProperty('--v', `${level}%`);
+    music();
+  }
+  $('ses').onclick = () => { soundOn = !soundOn; sounds(); play('tap', 0.5); };
+  let mixerT = 0;
+  function mixer(open) {
+    $('kisma').hidden = !open;
+    $('muzik').setAttribute('aria-expanded', String(open));
+    clearTimeout(mixerT);
+    if (open) mixerT = setTimeout(() => mixer(false), 6_000);
+  }
+  $('muzik').onclick = () => { play('tap', 0.5); mixer($('kisma').hidden); };
+  // Turning the music up with all sound off wants to be heard.
+  $('duzey').oninput = () => { level = Number($('duzey').value); if (level) soundOn = true; sounds(); mixer(true); };
+  document.addEventListener('pointerdown', (e) => { if (!$('kisma').hidden && !e.target.closest('#kisma, #muzik')) mixer(false); });
+  sounds();
   document.addEventListener('pointerdown', () => { if (audio?.state === 'suspended' && !away) audio.resume().catch(() => {}); });
   document.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -414,6 +495,8 @@
     void open();
   };
   document.addEventListener('visibilitychange', () => {
+    if (document.hidden) audio?.suspend().catch(() => {});
+    else if (soundOn && !away) audio?.resume().catch(() => {});
     if (!document.hidden && !line && !opening) void open();
   });
   window.addEventListener('online', () => { if (!line) void open(); });
@@ -659,6 +742,7 @@
         if (mySeats().length) app('eventVibrat', '60');
       }
       root.dataset.phase = p;
+      music();
       cheer();
       draw();
     }
@@ -710,10 +794,40 @@
   let crewKey = '';
   let topKey = '';
   /** Everything that changes with a message or a tap. */
+  /** Someone's profile photo; the first letter of their name while it loads and when there is none. */
+  function face(x) {
+    const el = document.createElement('i');
+    const letter = [...x.n][0] ?? '';
+    el.className = `face t${(letter.codePointAt(0) ?? 0) % 5}`;
+    el.textContent = letter;
+    if (x.f) {
+      const img = new Image();
+      img.alt = '';
+      // In the browser's cache from the round before: painted with its row, not a moment after.
+      img.decoding = 'sync';
+      img.onerror = () => img.remove();
+      img.src = `${API}/api/orbit/face/${x.f}`;
+      el.append(img);
+    }
+    return el;
+  }
+  /** The table is written again on every change; a row keeps the photo it has, so none of them blinks. */
+  let rowFaces = new Map();
+  let facesOf = null;
+  function rowFace(x) {
+    if (facesOf !== view.round?.id) {
+      facesOf = view.round?.id;
+      rowFaces = new Map();
+    }
+    let el = rowFaces.get(x.k);
+    if (!el) rowFaces.set(x.k, (el = face(x)));
+    return el;
+  }
   function draw() {
     if (!view) return;
     const r = view.round;
     const p = phase();
+    text($('turn'), r ? `Tur ${coins(r.id)}` : '');
     purse();
     const m = $('mine');
     const mines = mySeats();
@@ -759,7 +873,7 @@
           b.textContent = coins(x.b);
           out.textContent = x.c > 0 ? times(x.c) : p === 'done' ? 'yandı' : '–';
           if (x.c > 0) out.className = tier(x.c);
-          li.append(n, b, out);
+          li.append(rowFace(x), n, b, out);
           li.className = `${x.c > 0 || p !== 'done' ? '' : 'burnt'}${self ? ' me' : ''}`;
           return li;
         }),
@@ -785,7 +899,7 @@
             hero.src = `img/${['sampiyon', 'ikinci', 'ucuncu'][i]}.webp`;
             hero.alt = '';
             const n = document.createElement('span');
-            n.textContent = own(x.k) ? 'Sen' : x.n;
+            n.append(face(x), own(x.k) ? 'Sen' : x.n);
             const c = document.createElement('b');
             c.textContent = times(x.c);
             c.className = tier(x.c);

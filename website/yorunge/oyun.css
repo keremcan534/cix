@@ -36,6 +36,17 @@ ol, ul { list-style: none; }
 .round svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .round .off, [aria-pressed='false'] .on { display: none; }
 [aria-pressed='false'] .off { display: inline; }
+#muzik[aria-pressed='false'] { color: rgb(150 170 220 / .55); }
+/* The music's own volume, opened by the note: all the way to the left is off. */
+.mixer { position: absolute; z-index: 4; top: 48px; left: 10px; display: flex; align-items: center; gap: 12px; width: 244px; height: 50px; padding: 0 16px; border-radius: 14px; background: #0d1842; box-shadow: var(--rim), 0 10px 26px rgb(2 5 22 / .6); font-size: 14px; font-weight: 700; }
+.mixer[hidden] { display: none; }
+.mixer input { --v: 60%; flex: 1; min-width: 0; height: 44px; margin: 0; background: none; -webkit-appearance: none; appearance: none; touch-action: none; }
+.mixer input::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, #f6bd4a var(--v), rgb(140 170 255 / .28) var(--v)); }
+.mixer input::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: 24px; margin-top: -9px; border-radius: 50%; background: linear-gradient(#ffe3a1, #f0a92f); box-shadow: 0 2px 6px rgb(0 0 0 / .5); }
+.turn { flex: 1; min-width: 0; overflow: hidden; text-align: center; white-space: nowrap; font-size: 12px; font-weight: 700; color: var(--dim); font-variant-numeric: tabular-nums; }
+.face { --face: 24px; position: relative; flex: none; display: grid; place-items: center; width: var(--face); height: var(--face); overflow: hidden; border-radius: 50%; background: #2b4f9e; color: #fff; font-size: calc(var(--face) * .48); line-height: 1; font-style: normal; font-weight: 800; }
+.face.t1 { background: #6a3fa0; } .face.t2 { background: #1f7a78; } .face.t3 { background: #a04a3c; } .face.t4 { background: #8a6a1f; }
+.face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .wallet { flex: none; margin-left: auto; display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 5px 0 12px; border-radius: 17px; background: rgb(11 21 56 / .82); font-weight: 800; font-variant-numeric: tabular-nums; }
 .wallet b { width: 24px; height: 24px; border-radius: 50%; background: var(--gold); color: #3a2300; line-height: 23px; font-size: 18px; }
 
@@ -124,17 +135,22 @@ ol, ul { list-style: none; }
 .top li:nth-child(3) { order: 3; }
 .top li:nth-last-child(2) { --d: .2s; }
 .top li:nth-last-child(3) { --d: .4s; }
-.top li img { position: relative; z-index: 1; display: block; height: var(--less); margin: 0 auto -9px; animation: arrive .45s cubic-bezier(.2, 1.3, .4, 1) calc(var(--d) + .2s) backwards; }
+.top li > img { position: relative; z-index: 1; display: block; height: var(--less); margin: 0 auto -9px; animation: arrive .45s cubic-bezier(.2, 1.3, .4, 1) calc(var(--d) + .2s) backwards; }
 /* His body stands in the middle, not the picture: the cup is on one side. */
-.top li:nth-child(1) img { height: var(--tall); left: calc(var(--tall) * -.028); }
-.top li:nth-child(3) img { height: calc(var(--less) * .95); }
+.top li:nth-child(1) > img { height: var(--tall); left: calc(var(--tall) * -.028); }
+.top li:nth-child(3) > img { height: calc(var(--less) * .95); }
 .top li div { position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: center; height: 72px; padding: 9px 8px 4px; background: url(img/basamak-3.webp) center / 100% 100%; animation: step .4s cubic-bezier(.2, .9, .3, 1) var(--d) backwards; }
 .top li:nth-child(2) div { height: 84px; background-image: url(img/basamak-2.webp); }
-.top li:nth-child(1) div { height: 104px; background-image: url(img/basamak-1.webp); }
+.top li:nth-child(1) div { height: 110px; background-image: url(img/basamak-1.webp); }
 .top li div::after { content: ''; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 40%, rgb(255 255 255 / .35) 50%, transparent 60%) 130% 0 / 300% 100% no-repeat; animation: shine .9s ease-out calc(var(--d) + .6s) both; }
 .top span, .top b, .top em { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .top span { font-size: 12px; line-height: 15px; font-weight: 700; color: #dbe4ff; }
 .top li:nth-child(1) span { font-size: 14px; line-height: 17px; font-weight: 800; color: #ffe6ad; }
+.top li span { display: flex; align-items: center; justify-content: center; gap: 6px; }
+/* The winner's own face, framed in their step's metal. */
+.top .face { --face: 18px; --metal: #e08a4f, #7a3d1c 55%, #f0b184; box-sizing: content-box; border: 2px solid transparent; background: linear-gradient(#1b2a5c, #1b2a5c) padding-box, linear-gradient(135deg, var(--metal)) border-box; color: #fff; }
+.top li:nth-child(2) .face { --face: 22px; --metal: #f4f8ff, #7f8ba6 55%, #dfe7f7; }
+.top li:nth-child(1) .face { --face: 32px; --metal: #fff0b8, #b9771a 55%, #ffd86b; box-shadow: 0 0 14px rgb(255 196 84 / .65); }
 .top .me span, .top li.me:nth-child(1) span { color: #67e8f9; }
 .top b { font-size: 18px; line-height: 1.15; font-weight: 900; }
 .top li:nth-child(1) b { font-size: 30px; line-height: 1.05; }
@@ -158,18 +174,20 @@ ol, ul { list-style: none; }
 .crew p { flex: none; display: flex; justify-content: space-between; gap: 6px; padding: 0 8px; white-space: nowrap; line-height: 26px; font-weight: 800; background: rgb(255 255 255 / .09); }
 .crew ul { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; }
 .crew ul::-webkit-scrollbar { display: none; }
-.crew li { display: grid; grid-template-columns: 1fr auto; column-gap: 6px; padding: 3px 8px; line-height: 13px; font-weight: 600; white-space: nowrap; }
+.crew li { display: grid; grid-template-columns: auto 1fr auto; column-gap: 5px; padding: 3px 8px 3px 5px; line-height: 13px; font-weight: 600; white-space: nowrap; }
 .crew li:nth-child(even) { background: rgb(255 255 255 / .045); }
 .crew li span { grid-row: 1 / 3; align-self: center; overflow: hidden; text-overflow: ellipsis; }
 .crew b { font-weight: 800; text-align: right; }
 .crew p b { color: var(--gold); }
-.crew em { grid-column: 2; text-align: right; font-style: normal; font-weight: 800; font-size: 11px; color: var(--dim); }
+.crew .face { --face: 24px; grid-row: 1 / 3; align-self: center; }
+.crew em { grid-column: 3; text-align: right; font-style: normal; font-weight: 800; font-size: 11px; color: var(--dim); }
 .crew li.burnt { opacity: .5; }
 .crew li.me { background: rgb(103 232 249 / .2); }
 @media (max-height: 600px) {
   .crew { top: 44px; width: 114px; max-height: calc(100% - 44px - 6px); font-size: 11px; }
   .crew p { line-height: 20px; }
-  .crew li { padding: 1px 8px; line-height: 12px; }
+  .crew li { padding: 1px 6px 1px 4px; line-height: 12px; }
+  .crew .face { --face: 21px; }
   .crew em { font-size: 10.5px; }
   /* No room for both: the round's first three take the table's place, the words move to the left. */
   .podium .crew { display: none; }
@@ -182,7 +200,10 @@ ol, ul { list-style: none; }
   .light { width: 360px; height: 360px; margin-left: -180px; bottom: -30px; }
   .top li div { height: 62px; padding: 7px 6px 3px; }
   .top li:nth-child(2) div { height: 70px; }
-  .top li:nth-child(1) div { height: 86px; }
+  .top li:nth-child(1) div { height: 90px; }
+  .top .face { --face: 14px; }
+  .top li:nth-child(2) .face { --face: 16px; }
+  .top li:nth-child(1) .face { --face: 24px; }
   .top li:nth-child(1) b { font-size: 25px; }
   .top li:nth-child(1) em { font-size: 14px; line-height: 17px; }
 }
@@ -232,15 +253,23 @@ ol, ul { list-style: none; }
 .mode[aria-checked='false'] span:first-child, .mode[aria-checked='true'] span:last-child { background: url(img/tus-altin.webp) center / 100% 100%; color: #3a2200; font-weight: 800; }
 .two .desk { grid-template-rows: 50px 50px; }
 .two .mode { grid-row: 1 / 3; font-size: 12px; }
+.two .mode span { gap: 2px; justify-items: center; }
+/* One way out or two: parachutes, so that nothing here looks like a can to be bought. */
+.two .mode span::before { content: ''; width: 21px; height: 28px; background: url(img/parasut-ben.webp) center / 21px no-repeat; }
+.two .mode span:last-child::before { width: 42px; background: url(img/parasut-ben.webp) left / 21px no-repeat, url(img/parasut.webp) right / 21px no-repeat; }
+.two .mode[aria-checked='true'] span:first-child::before { opacity: .6; }
 .two .pair { grid-area: 1 / 2 / 3 / 3; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; min-width: 0; }
-.half { min-width: 0; display: flex; flex-direction: column; justify-content: space-between; padding: 5px; border-radius: 12px; background: var(--well); box-shadow: var(--rim); }
-.half .pick { height: 28px; }
-.half .can { --lit: .4; flex: 1; min-width: 0; height: 28px; margin-left: 6px; padding-left: 31px; display: grid; place-content: center start; background: var(--can) left center / 28px no-repeat, radial-gradient(26px 15px at 14px 50%, rgb(var(--beam) / var(--lit)), transparent); font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; }
-.half .auto { flex: none; height: 28px; padding: 0; gap: 4px; background: none; box-shadow: none; }
-.half .on { flex-basis: 36px; height: 28px; font-size: 12px; }
-.half .auto .step { height: 28px; }
-.half .auto .step button { width: 28px; height: 27px; }
-.half .step output { font-size: 12.5px; }
+.half { min-width: 0; display: flex; flex-direction: column; justify-content: space-between; padding: 4px; border-radius: 12px; background: var(--well); box-shadow: var(--rim); }
+/* Both rows are built alike, so their keys stand under each other: − | what is set | +. */
+.half .step { flex: none; display: grid; grid-template-columns: 28px minmax(0, 1fr) 28px; align-items: stretch; gap: 3px; height: 29px; padding: 0; background: none; box-shadow: none; }
+.half .step button { width: 100%; height: 29px; font-size: 17px; }
+.half .can { display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 0; border-radius: 8px; background: radial-gradient(58% 85% at 50% 100%, rgb(var(--beam) / .42), transparent), rgb(4 9 32 / .72); box-shadow: inset 0 0 0 1px rgb(140 170 255 / .2), inset 0 2px 5px rgb(0 0 0 / .4); font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.half .can::before { content: ''; flex: none; width: 27px; height: 27px; background: var(--can) center / contain no-repeat; }
+.half .num { height: 13px; }
+/* The automatic escape is the whole middle key: its name and the multiplier it leaves at. */
+.half .step .on { display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 0; border-radius: 8px; background: #22377c; box-shadow: inset 0 0 0 1px rgb(140 170 255 / .28); font-size: 11.5px; font-weight: 700; color: #cfdaf8; white-space: nowrap; }
+.half .step .on[aria-checked='true'] { color: #fff; background: url(img/tus-yesil.webp) center / 100% 100%; box-shadow: none; }
+.half .step output { min-width: 0; font-size: 13.5px; letter-spacing: -.2px; color: inherit; }
 .half .main { flex: none; height: 34px; font-size: 15px; border-image-width: 0 17px; }
 .half .main small { font-size: 11px; }
 .half .main.escape { font-size: 17px; }
@@ -257,7 +286,6 @@ ol, ul { list-style: none; }
 .step { flex: none; display: flex; align-items: center; justify-content: space-between; height: 21px; }
 .step button::before { content: ''; position: absolute; inset: -4px -3px; }
 .step button { position: relative; width: 26px; height: 21px; background: url(img/tus.webp) center / 100% 100%; font-size: 16px; font-weight: 700; line-height: 1; color: #fff; }
-.half .pick button { width: 28px; height: 26px; }
 .step button:disabled { opacity: .35; }
 .step output { min-width: 50px; text-align: center; color: #ffd68a; font-weight: 800; font-size: 13px; font-variant-numeric: tabular-nums; }
 .auto.locked { opacity: .6; pointer-events: none; }
@@ -298,6 +326,11 @@ ol, ul { list-style: none; }
 .shake { animation: shake .45s linear; }
 @keyframes shake { 20% { transform: translate(-5px, 3px); } 40% { transform: translate(5px, -3px); } 60% { transform: translate(-3px, -2px); } 80% { transform: translate(2px, 2px); } }
 @media (max-width: 340px) {
+  .bar { gap: 4px; padding-inline: 6px; }
+  .round { width: 30px; }
+  .wallet { gap: 5px; padding-left: 9px; font-size: 13px; }
+  .turn { font-size: 11px; }
+  .mixer { left: 6px; width: 196px; gap: 10px; padding: 0 12px; }
   .desk { grid-template-columns: 42px 1fr; padding-inline: 6px; }
   .auto { flex-basis: 148px; gap: 3px; }
   :where(.auto) > .on { flex-basis: 48px; font-size: 10px; }
@@ -307,12 +340,13 @@ ol, ul { list-style: none; }
   .cans button { gap: 2px; padding: 0 2px; font-size: 11.5px; --foot: 13px; }
   .cans button::before { width: 19px; }
   .cans .num { height: 10px; }
-  .half .pick button { width: 24px; }
-  .half .auto { gap: 3px; }
-  .half .auto .step button { width: 22px; }
-  .half .on { flex-basis: 28px; font-size: 11px; }
-  .half .step output { font-size: 11px; }
-  .half .can { margin-left: 3px; padding-left: 27px; background-size: 25px, auto; font-size: 13px; }
+  .half .step { grid-template-columns: 25px minmax(0, 1fr) 25px; gap: 2px; }
+  .half .step .on { gap: 2px; font-size: 10px; }
+  .half .step output { font-size: 11.5px; letter-spacing: -.2px; }
+  .half .can { gap: 3px; }
+  .half .can::before { width: 21px; }
+  .two .mode span:last-child::before { width: 34px; }
+  .half .num { height: 11.5px; }
 }
 @media (prefers-reduced-motion: reduce) { .shake, .top, .top *, .top::before, .top li div::after, .main.escape, .mult.pop span, .mult.beat span, .mult.beat .wave, [data-phase='ignite'] .mult span { animation: none !important; } [data-phase='ignite'] .ring, .ring .comet { display: none !important; } }
 /* The smallest phones: the champion stays clear of the words. */

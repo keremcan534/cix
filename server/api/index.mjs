@@ -179,7 +179,7 @@ import { startSeatSettle, stopSeatSettle } from './seat-settle.mjs';
 import { TEST_DAILY, creditCoins, giftCoins, playCoinsToday, spendDiamonds, walletRoutes as walletInfoRoutes } from './wallet.mjs';
 import { whatsappRoutes } from './whatsapp.mjs';
 import { closeLines, lineRoutes, openLine } from './live-line.mjs';
-import { ORBIT_LINE, ORBIT_PATH, openOrbitLine, orbitRoutes, recoverOrbit, startOrbit, stopOrbit } from './orbit.mjs';
+import { ORBIT_FACE, ORBIT_LINE, ORBIT_PATH, openOrbitLine, orbitRoutes, recoverOrbit, sendOrbitFace, startOrbit, stopOrbit } from './orbit.mjs';
 import { withdrawRoutes } from './withdraw.mjs';
 import { RETURN_HTML as PAYONEER_RETURN_HTML, RETURN_PATH as PAYONEER_RETURN, payoneerRoutes, startPayoneerJobs } from './payoneer.mjs';
 import { financeGuardRoutes, startFinanceSweep } from './finance-guard.mjs';
@@ -610,6 +610,19 @@ const server = http.createServer(async (req, res) => {
       else await sendFile(req, res, key);
     } catch (e) {
       console.error('file', e?.code ?? e?.name);
+      if (res.headersSent) res.destroy();
+      else res.writeHead(500).end(JSON.stringify({ error: 'Sunucu hatası' }));
+    }
+    return;
+  }
+
+  // The photo of someone in Yörünge's round (orbit.mjs), as a stored file.
+  if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname.startsWith(ORBIT_FACE)) {
+    if (!allow(`ip-file:${clientIp(req)}`, RATE_FILES)) return void res.writeHead(429).end(JSON.stringify({ error: 'Çok fazla istek, biraz bekle' }));
+    try {
+      await sendOrbitFace(req, res, url.pathname.slice(ORBIT_FACE.length));
+    } catch (e) {
+      console.error('orbit face', e?.code ?? e?.name);
       if (res.headersSent) res.destroy();
       else res.writeHead(500).end(JSON.stringify({ error: 'Sunucu hatası' }));
     }
