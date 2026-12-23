@@ -5,18 +5,22 @@ yoksa erkekler kadın gibi davranabilir. Ekranlar ve kural aynı gün onaylandı
 
 ## Kural
 
-Bir hesabın kazancı **yazılmaz** (elmas geçmez, ajans komisyonu doğmaz, sonradan da verilmez) ancak hepsi doğruysa:
+Kural bir günde, **herkes için aynı anda** başlar: Canlı ayarlar › Kimlik doğrulama › `woman_earn_from` (İstanbul 00.00;
+boş = kapalı, varsayılan). Sahiplerin seçtiği gün **18 Ocak 2027**; ayarı canlıda sahip girer. O güne kadar doğrulamasız
+yayıncılar istisnadır, bugünkü gibi kazanırlar.
 
-1. Canlı ayarlar › Kimlik doğrulama › `woman_earn_rule` açık (varsayılan **kapalı**; sahip açar).
-2. Cinsiyeti "Kadın", `woman_verified_at` boş ve ekipte bekleyen doğrulaması yok (`woman_check_open`).
-3. Onaylı bir ajansın sahibi, Coins Bank ya da ekip test hesabı değil.
-4. Kural ona başlamış: `woman_earn_from` günü geldi (sahibin verdiği tarih: **15 Ocak 2027**, 00.00 İstanbul), **ya da**
-   hesap yeni: kendisi ya da ilk ajans bağı, ayar açıldıktan sonra (o an yönetim yayıncısı olan yeni sayılmaz).
+O günden sonra bir hesabın kazancı **yazılmaz** (elmas geçmez, ajans komisyonu doğmaz, sonradan da verilmez) ancak
+hepsi doğruysa:
 
-Yani ayar açıldığında yayıncı olanlar **istisnadır**: o güne kadar bugünkü gibi kazanırlar. Günü tek ayar taşır; profilde cinsiyet, para
-çekme ve Hemen Tanış için olan `woman_verify_from` (11 Ocak 2027) ayrı bir gündür ve bu kuralı başlatmaz.
-Başka ajansa geçmek ya da ayrılıp dönmek kimseyi "yeni" yapmaz. **Yazılmış hiçbir şey geri alınmaz**: bakiye, kilitli
-elmas, yazılmış komisyon ve o güne kadar biten haftanın bonusu olduğu gibi kalır.
+1. Cinsiyeti "Kadın", `woman_verified_at` boş ve ekipte bekleyen doğrulaması yok (`woman_check_open`).
+2. Onaylı bir ajansın sahibi, Coins Bank ya da ekip test hesabı değil.
+
+**Yazılmış hiçbir şey geri alınmaz**: bakiye, kilitli elmas, yazılmış komisyon ve o güne kadar biten haftanın bonusu
+(11–17 Ocak, 18 Ocak 00.00'da kapanır) olduğu gibi kalır.
+
+`woman_verify_from` (11 Ocak 2027) ayrı bir kuraldır ve değişmez: "Kadın" görünmesi, para çekme, Hemen Tanış. İki şey
+kazanç gününe bağlanır: gün girilmişse doğrulama eksikliği ajansa katılmayı engellemez, ve yönetim yayıncısı (ajanssız
+kadın) yayıncılığını 11 Ocak'ta değil kazanç gününde kaybeder.
 
 | Doğrulamanın hali | Kazanç |
 | --- | --- |
@@ -35,8 +39,7 @@ Gönderen normal öder ve uyarı görmez; jeton platformda kalır. Asistan payı
 
 ## Parçalar
 
-- `earning-rule.mjs`: kararın tek yeri. JS (`blockedNow`) ve SQL (`blockedSql`) aynı ifadeden gelir; `at` alır, haftalık
-  bonus haftanın son anına göre sorar.
+- `earning-rule.mjs`: kararın tek yeri, tek SQL ifadesi; `now` alır, haftalık bonus haftanın son anına göre sorar.
 - `unpaid_earnings` (migration 321): kim, kimden, ne kadar, hangi yoldan, `income_ref` (tekil), hediye, ajans. Yalnız
   eklenir. `recordIncome` ve eksik gelir taraması bu ref'i görünce gelir ve komisyon yazmaz.
 - Finans paneli: gönderenin harcaması `coin_spend` / `dogrulamasiz_kazanc` olarak gider (yoksa panelde bakiyesi yüksek
@@ -44,7 +47,7 @@ Gönderen normal öder ve uyarı görmez; jeton platformda kalır. Asistan payı
 - Para denetimi: her hediye, ücretli mesaj/dakika, albüm ve bağ için **ya** elmas satırı **ya** aynı tutarda yazılmadı
   kaydı olur; ikisi birden ya da hiçbiri hatadır.
 - Gelir ve Yayıncı Merkezi rakamları, arama özeti ve bildirimler yalnız yazılanı sayar.
-- Katılma: ayar açıkken doğrulama eksikliği katılmayı engellemez. Davet bağlantısı hemen bağlar, elle yazılan kod ajans
+- Katılma: gün girilmişse doğrulama eksikliği katılmayı engellemez. Davet bağlantısı hemen bağlar, elle yazılan kod ajans
   onayını bekler.
 - `syncWoman`: ekibin onayı yalnız "Kadın" hesaba verilmişse kadın sayar (erkek olarak onaylananlar bugün yanlışlıkla
   işaretli); karar anındaki cinsiyet doğrulama satırında tutulur.

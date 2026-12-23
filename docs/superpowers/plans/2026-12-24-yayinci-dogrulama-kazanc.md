@@ -12,13 +12,13 @@
 
 ## Global Constraints
 
-- Ayar `woman_earn_rule` varsayılan 0; kapalıyken her cevap ve her kuruş bugünküyle aynı.
+- Ayar `woman_earn_from` (gün) varsayılan boş; boşken ya da gün gelmeden her cevap ve her kuruş bugünküyle aynı.
 - Yazılmış bakiye, kilit, komisyon ve bitmiş haftanın bonusu hiçbir durumda değişmez.
 - Eski uygulamaların okuduğu cevapların şekli değişmez, yalnız alan eklenir. Migration 321. Çift/İlişki koduna dokunulmaz.
 
 ## Review Focus
 
-- Yönetim yayıncısı ayar açıldıktan sonra ilk kez ajansa atanır: istisnası sürer (Task 2).
+- Yönetim yayıncısı 11–18 Ocak arasında: yayıncılığı ve kazancı sürer (Task 4).
 - Cevap bekleyen ücretli mesaj kuraldan önce atılır, sonra cevaplanır: cevap anındaki kural geçer, "0 elmas kazandın" çıkmaz (Task 3).
 - 4–10 Ocak haftası 11 Ocak'ta (profil kuralının başladığı an) kapanır: yönetim yayıncısının bonusu yine ödenir (Task 4).
 - 11–14 Ocak arası: profil kuralı başladı, kazanç kuralı başlamadı; şimdiki yayıncı kazanmaya devam eder (Task 2).
@@ -31,7 +31,7 @@
 - [ ] **Task 2 — Kural ve para.** `earning-rule.mjs`: `blockedSql(a, now)`, `earnBlocked(c, uid, now)`, `earnStateSql(a, now)` → `active|refused|review|soon|NULL`, `noteUnpaid(c, …)`. `giftDiamonds(…, income)` → `{ locks, written }`; `recordIncome` ve `backfillGiftIncome` `income_ref`i görünce atlar; `money-check` "ya o ya bu". Test: `earning-rule.test.mjs` bütün yollar.
 - [ ] **Task 3 — Okuyucular.** `wallet/week`, `wallet/income`, `call-stats`, arama ve mesaj bildirimleri, bağ hediyesi bildirimi, `auto-chat` özeti, `finance-sync` (`coin_spend` / `dogrulamasiz_kazanc`), `my-data`, `reset-data`.
 - [ ] **Task 4 — Haftalık bonus.** `eligibleAt` haftanın son anına (`to` − 1 ms) bakar; `heldWomanAtSql(x, at, now)`.
-- [ ] **Task 5 — Katılma, bildirim, listeler.** Ayar açıkken `streamerState.womanNeeded` katılmayı engellemez; `earning-notices.mjs` taraması (katılan / 15 Ocak'ı bekleyen / günde bir yazılmayan tutar); `GET /api/wallet/earnings` → `verify`; ajans listesinde `earn`; `GET /api/admin/verify/unverified`.
+- [ ] **Task 5 — Katılma, bildirim, listeler.** Gün girilmişse `streamerState.womanNeeded` katılmayı engellemez; `earning-notices.mjs` taraması (katılan / 15 Ocak'ı bekleyen / günde bir yazılmayan tutar); `GET /api/wallet/earnings` → `verify`; ajans listesinde `earn`; `GET /api/admin/verify/unverified`.
 - [ ] **Task 6 — `money-fuzz`** yeni durumu gezer (doğrulanmamış, incelemede, onaylı alıcılar).
 - [ ] **Task 7 — Uygulama** kart, katılma uyarısı, ajans listesi; tr/en/az.
 - [ ] **Task 8 — Panel** sekme, ayar yeri, kural metni.
