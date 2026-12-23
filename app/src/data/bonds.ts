@@ -79,31 +79,33 @@ export function bondRulesText(n: BondRulesNumbers = { answerDays: 3, talkDaily: 
   const d = { dropPct: n.dropPct ?? BOND_DECAY.dropPct, dropFlat: n.dropFlat ?? BOND_DECAY.dropFlat, idleEndDays: n.idleEndDays ?? BOND_DECAY.idleEndDays, idleWarnDays: n.idleWarnDays ?? BOND_DECAY.idleWarnDays };
   const drop =
     d.dropPct > 0 || d.dropFlat > 0
-      ? `İkinizden hiçbirinin hediye göndermediği her gece bağ puanı düşer (${[d.dropPct > 0 ? `%${d.dropPct}` : '', d.dropFlat > 0 ? `en az ${d.dropFlat} puan` : ''].filter(Boolean).join(', ')}). O gün giden bir hediye düşüşü durdurur${n.talkDaily > 0 ? '; mesajlaşma puan getirir ama durdurmaz' : ''}. Kabulden sonraki ilk gece düşmez.`
+      ? `Hediyeden puan almadığı her gece bağın puanı düşer (${[d.dropPct > 0 ? `%${d.dropPct}` : '', d.dropFlat > 0 ? `en az ${d.dropFlat} puan` : ''].filter(Boolean).join(', ')}). O gün aldığı puan düşüşü durdurur${n.talkDaily > 0 ? '; mesajlaşma puan getirir ama durdurmaz' : ''}. Kabulden sonraki ilk gece düşmez.`
       : 'Puan düşmez.';
-  const idle = d.idleEndDays > 0 ? `${d.idleEndDays} gün boyunca ikinizden hiç hediye gitmezse bağ kendiliğinden biter${d.idleWarnDays > 0 ? `; ${d.idleWarnDays} gün önce SimilarClub Sistem’den uyarı gelir` : ''}. Böyle biten bağ beklemeden yeniden kurulabilir.` : null;
+  const idle = d.idleEndDays > 0 ? `${d.idleEndDays} gün boyunca hediyeden puan almayan bağ kendiliğinden biter${d.idleWarnDays > 0 ? `; ${d.idleWarnDays} gün önce SimilarClub Sistem’den uyarı gelir` : ''}. Böyle biten bağ beklemeden yeniden kurulabilir.` : null;
   return [
     'Bağ isteği bir bağ hediyesiyle gider; karşı taraf kabul edince hediye ona geçer.',
+    'İstediğin kadar kişiyle, aynı kişiyle de her türden birer bağ kurabilirsin. Yan yana otururken en yüksek bağınızın simgesi görünür.',
     `Reddedilirse, geri çekilirse ya da ${n.answerDays} gün içinde yanıtlanmazsa jetonların geri gelir.`,
     'Bağ kurulduktan sonra aynı bağ hediyesi istediğin kadar gönderilebilir: normal hediye gibi karşı tarafa geçer ve bağ puanı getirir.',
+    'Aranızda birkaç bağ varsa hediyelerin puanı en yüksek seviyeli bağınıza yazılır; o son seviyeye dolunca sıradakine geçer. Bir bağın kendi hediyesi yalnız o bağa yazılır.',
     n.talkDaily > 0 ? `Birbirinize gönderdiğiniz her 100 jeton 1 puan; karşılıklı mesajlaşma günde en fazla ${n.talkDaily} puan.` : 'Birbirinize gönderdiğiniz her 100 jeton 1 puan.',
     drop,
     ...(idle ? [idle] : []),
     'Bağı iki taraf da istediği zaman bitirebilir: seviye ve ödüller sıfırlanır, jeton iadesi olmaz.',
-    n.cooldownDays > 0 ? `Birinin bitirdiği bağ aynı kişiyle ${n.cooldownDays} gün sonra yeniden kurulabilir.` : 'Biten bir bağ aynı kişiyle hemen yeniden kurulabilir.',
+    n.cooldownDays > 0 ? `Birinin bitirdiği bağ aynı kişiyle ${n.cooldownDays} gün sonra yeniden kurulabilir; başka türden bağ beklemez.` : 'Biten bir bağ aynı kişiyle hemen yeniden kurulabilir.',
   ];
 }
 export const BOND_RULES = bondRulesText();
 
 /** What ending a bond means, for its confirmation (the server's cooldown and the quiet end when the catalog has them). */
 export function bondEndText(partner: string, kind: BondKind, n: BondRulesNumbers = { answerDays: 3, talkDaily: 10, cooldownDays: 7 }): string {
-  const wait = n.cooldownDays > 0 ? `Aynı kişiyle ${n.cooldownDays} gün yeniden bağ kurulamaz.` : 'Aynı kişiyle hemen yeniden bağ kurulabilir.';
+  const wait = n.cooldownDays > 0 ? `Aynı kişiyle ${n.cooldownDays} gün yeniden ${BOND_KINDS[kind].label} bağı kurulamaz.` : 'Aynı kişiyle hemen yeniden bağ kurulabilir.';
   return `${partner} ile ${BOND_KINDS[kind].label} bağın biter. Seviye ve ödüller sıfırlanır, jeton iadesi olmaz. ${wait}`;
 }
 export type BondStatus = 'pending' | 'active' | 'refused' | 'expired' | 'withdrawn' | 'ended';
 /** A bond as one side sees it: `partnerId` is the other person (a local id: 'me', u1… or a server id). */
 export type Bond = {
-  /** Days since either sent the other a gift, and the days left before a quiet bond ends (null: unknown or never). */
+  /** Days since this bond last got gift points, and the days left before a quiet bond ends (null: unknown or never). */
   quietDays?: number | null;
   endsInDays?: number | null;
   id: string;
@@ -140,7 +142,6 @@ export const topBond = (l: Bond[]) => sortBonds(l.filter((b) => b.status === 'ac
 export const bondTint = (kind: BondKind): readonly [string, string] => (kind === 'cift' ? ['#FF8AA6', '#D81B60'] : ['#5ED3E6', '#3B5BDB']);
 
 // --- Room effects ---------------------------------------------------------------------------------------
-/** An active bond as a room sees it: two local ids ('me', u1… or server ids). */
 /**
  * A bond between two people in a room. `rel`: it is their relationship (İlişki): only its Kalp Seviyesi shows (`heart`,
  * null when the partners hide it), never the bond's own level. The rewards its points had already opened stay (Lv6
@@ -171,9 +172,14 @@ export function roomBondIds(members: readonly string[], mics: readonly (string |
   return [...out].sort();
 }
 
-/** The bond between two people, if any. */
-export const bondBetween = (list: RoomBond[], x: string | null | undefined, y: string | null | undefined) =>
-  x && y && x !== y ? (list.find((r) => (r.a === x && r.b === y) || (r.a === y && r.b === x)) ?? null) : null;
+/** Every bond between two people: one of each kind at most (owners, 23 Dec 2026). */
+export const bondsBetween = (list: readonly RoomBond[], x: string | null | undefined, y: string | null | undefined) =>
+  x && y && x !== y ? list.filter((r) => (r.a === x && r.b === y) || (r.a === y && r.b === x)) : [];
+/** The strongest of some bonds: Çift first, then the highest level (the earlier of two equal ones); null for none. */
+const strongest = (list: readonly RoomBond[]) =>
+  list.reduce<RoomBond | null>((top, r) => !top || (Number(r.kind === 'cift') - Number(top.kind === 'cift') || r.level - top.level) > 0 ? r : top, null);
+/** The bond two people show in a room: their strongest, if they have any. */
+export const bondBetween = (list: readonly RoomBond[], x: string | null | undefined, y: string | null | undefined) => strongest(bondsBetween(list, x, y));
 
 /** The mic mark between two people sitting side by side (Lv1 on: every bond). */
 export const micLinkOf = (list: RoomBond[], x: string | null | undefined, y: string | null | undefined) => {
@@ -189,16 +195,29 @@ export const bondKindOfGift = (giftId: string | null | undefined): BondKind | nu
 };
 /**
  * What a bond gift to `to` does now, from the room's bonds: 'again' when the two of us have that bond (an ordinary
- * gift, any count, that adds bond points), 'other' when we have a bond of another kind (one bond per pair: refused,
- * `bond` says which), 'ask' when we have none (a bond request, one gift). Null for a gift that isn't a bond gift or
- * not exactly one person.
+ * gift, any count, that adds bond points), 'other' when we are partners and it is a family bond's gift (a relationship
+ * stands alone: refused, `bond` is ours), else 'ask' (a bond request, one gift; our bonds of other kinds are no
+ * hindrance). Null for a gift that isn't a bond gift or not exactly one person.
  */
 export function bondGiftMode(list: readonly RoomBond[], me: string, to: readonly string[], giftId: string): { mode: 'again' | 'other' | 'ask'; bond: RoomBond | null } | null {
   const kind = bondKindOfGift(giftId);
   if (!kind || to.length !== 1) return null;
-  const bond = bondBetween([...list], me, to[0]);
-  if (!bond) return { mode: 'ask', bond: null };
-  return { mode: bond.kind === kind ? 'again' : 'other', bond };
+  const ours = bondsBetween(list, me, to[0]);
+  const same = ours.find((r) => r.kind === kind);
+  if (same) return { mode: 'again', bond: same };
+  const couple = ours.find((r) => r.kind === 'cift');
+  return couple ? { mode: 'other', bond: couple } : { mode: 'ask', bond: null };
+}
+
+/**
+ * The kinds I may ask someone for now, from my active bonds with them and the requests waiting between us (either
+ * way): every family kind we don't have and that isn't waiting; a relationship while no request waits (accepting it
+ * closes our family bonds). With a relationship, or a proposal waiting: none (server/api/bonds.mjs has the same rules).
+ */
+export function openBondKinds(active: readonly { kind: BondKind }[], waiting: readonly { kind: BondKind }[]): BondKind[] {
+  const taken = new Set([...active, ...waiting].map((b) => b.kind));
+  if (taken.has('cift')) return [];
+  return BOND_ORDER.filter((kind) => (kind === 'cift' ? !waiting.length : !taken.has(kind)));
 }
 
 /** Lv10: someone's highest bond with the special chat bubble (Çift first), partner anywhere. */
@@ -218,7 +237,8 @@ export const JOINT_WINDOW_MS = 20_000;
  * it was in the room before anything was known), the later of them no earlier than I came in (`since`). So a pair
  * that was already inside is no news to someone coming in later, and someone joining their partner who has been in
  * the room a while gets their own entrance only. A pair is looked at when it becomes complete (not while it stays
- * complete, so a bond reaching Lv8 inside the room is no entrance), and announced at most once per visit.
+ * complete, so a bond reaching Lv8 inside the room is no entrance), and announced at most once per visit, with the
+ * strongest bond of the two.
  */
 export function jointEntries(
   list: RoomBond[],
@@ -234,6 +254,7 @@ export function jointEntries(
     if (!present.has(r.a) || !present.has(r.b)) continue;
     const k = roomBondKey(r);
     complete.add(k);
+    if (bondBetween(list, r.a, r.b) !== r) continue;
     if (prev?.complete.has(k) || announced.has(k) || !hasReward(r.level, 'giris')) continue;
     const ta = arrivals.get(r.a);
     const tb = arrivals.get(r.b);

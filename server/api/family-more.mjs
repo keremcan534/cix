@@ -13,6 +13,7 @@
 // exchanged or withdrawn), once per person and week whichever family they were in, when their family's week (gift
 // coins of its members) reached it and they did something for the family this week. There is no weekly family bonus
 // (the owners, 29 Nov 2026): the overview's bonus is zero for the older apps that still show it.
+import { scoreSql } from './bond-life.mjs';
 import { bonusNotice } from './system-notices.mjs';
 import { HttpError, REF, auth, claimRef, db, limit, once, readJson, selfUser } from './core.mjs';
 import { CP_GIFT_IDS, taskPoints } from './family-rules.mjs';
@@ -134,8 +135,11 @@ async function overviewOf(uid) {
 
   const ids = members.map((m) => m.id);
   const pairs = await db.query(
-    `SELECT b.a, b.b, b.kind, (b.gift_coins / 100 + b.talk_points)::int AS score FROM bonds b
-      WHERE b.status = 'active' AND b.a = ANY($1::uuid[]) AND b.b = ANY($1::uuid[]) ORDER BY score DESC LIMIT 10`,
+    // Each two people once, with their strongest bond (two may have several kinds); the points as their profile shows them.
+    `SELECT * FROM (
+       SELECT DISTINCT ON (b.pair_lo, b.pair_hi) b.a, b.b, b.kind, b.id, ${scoreSql('b.')}::int AS score FROM bonds b
+        WHERE b.status = 'active' AND b.a = ANY($1::uuid[]) AND b.b = ANY($1::uuid[]) ORDER BY b.pair_lo, b.pair_hi, score DESC, b.id) p
+      ORDER BY score DESC, id LIMIT 10`,
     [ids],
   );
   const nameOf = Object.fromEntries(members.map((m) => [m.id, { id: m.id, name: m.name, avatarUrl: m.avatarUrl }]));

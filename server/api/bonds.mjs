@@ -1,8 +1,9 @@
 // Bağlar: two people tied as Çift, Kardeş, Ağabey, Kanka… (docs/BAGLAR.md).
 //
 //   GET  /api/bonds/info                         → { kinds, levels, rewards }           (public)
-//   GET  /api/bonds?user=&offset=                → { hidden, bonds, total, next }       (someone's active bonds, 50 a page; mine without
-//                                                                                        user; hidden: only the viewer's own bond with them;
+//   GET  /api/bonds?user=&offset=                → { hidden, bonds, mine?, total, next } (someone's active bonds, 50 a page; mine without
+//                                                                                        user; hidden: only the viewer's own bonds with them;
+//                                                                                        mine: those alone, on the first page of someone else's;
 //                                                                                        next: the offset of the next page, null at the end)
 //   GET  /api/bonds/requests                     → { incoming, outgoing }               (my pending requests)
 //   POST /api/bonds/request  { to, kind, ref, room?, price? } → { bond, user, replay }   (room: sent from a room's gift panel, the room sees the gift;
@@ -39,9 +40,13 @@
 // back). A Çift bond's points never drop and it never ends by itself (bond-life.mjs).
 // Again (Güncelleme 7): the same bond gift to someone I already have that bond with is an ordinary paid gift through
 // POST /api/gifts/send (coins → their diamonds at once, agency income, PK, rocket, room level, Koruma like any gift),
-// any count, and adds bond points; without that bond it is a 409 bond_needed (the app then sends a request), and a bond
-// gift of another kind than ours a 409 bond_kind: one bond per pair. Every change of a bond is told in SimilarClub
-// Sistem (bond-life.mjs).
+// any count, and adds bond points; without that bond it is a 409 bond_needed (the app then sends a request), and a
+// family bond's gift between two partners (İlişki) a 409 bond_kind. Every change of a bond is told in SimilarClub Sistem
+// (bond-life.mjs).
+// Sınırsız bağ (owners, 23 Dec 2026): two people may have every family kind with each other at the same time, one of
+// each, every one its own bond (coins, points, level, drop, end). A bond's own gift raises that bond only; any other
+// gift between the two, and an answered message, raises their highest bond, and once that is full the next one
+// (addBondCoins). A relationship stands alone between the two.
 import { recordIncome } from './agency-lib.mjs';
 import { HttpError, auth, blockedBetween, claimRef, db, env, int, limit, move, once, readJson, tx, userId } from './core.mjs';
 import { roomPacket } from './live.mjs';
@@ -58,8 +63,8 @@ import { bondNumbers, levelSql, levelsSoon, runBondDecay, scoreSql, tellLevels, 
 export { KINDS, LEVELS, REWARDS, levelOf, scoreOf };
 
 // Limits and days (Canlı ayarlar › Bağlar, live-registry.mjs; defaults 1 Çift, 1000 of each family kind and of Kanka
-// (practically unlimited), 10 pending requests (each holds its coins), 3 days to answer, 7 days apart after an end
-// someone chose, 10 talk points a day).
+// and of the pending requests (practically unlimited; each request holds its coins), 3 days to answer, 7 days before
+// the same kind again after an end someone chose, 10 talk points a day).
 const FAMILY_KINDS = new Set(['kardes', 'baci', 'agabey', 'abla', 'yenge', 'enishte']);
 /** How many bonds of `kind` one person may have now. */
 // Çift is a relationship now (151): one per person whatever Canlı ayarlar' old bond_max_cift says.
@@ -100,14 +105,15 @@ export function bondGiftOf(id) {
 
 /**
  * In the gift's transaction, after its accounts are locked and its ref claimed (a retry of a send that went through
- * gets its replay): the two must have an active bond of this kind. Its row is held FOR SHARE, so an end waits for the
- * gift and the gift's points go to a bond that was there.
+ * gets its replay): the two must have an active bond of this kind. Their active bonds are held FOR SHARE, so an end
+ * waits for the gift and the gift's points go to bonds that were there. Partners (Çift) have no family bond beside
+ * their relationship: a family bond's gift between them hears it (`bond_kind`).
  */
 export async function checkBondGift(c, sender, recipient, kind) {
-  const r = await c.query(`SELECT kind FROM bonds WHERE pair_lo = LEAST($1::uuid, $2::uuid) AND pair_hi = GREATEST($1::uuid, $2::uuid) AND status = 'active' FOR SHARE`, [sender, recipient]);
-  if (!r.rowCount) throw Object.assign(new HttpError(409, `Aranızda ${KINDS[kind].label} bağı yok: bu hediye önce bağ isteği olarak gider`), { extra: { code: 'bond_needed', kind } });
-  const have = r.rows[0].kind;
-  if (have !== kind) throw Object.assign(new HttpError(409, `Aranızda ${KINDS[have].label} bağı var`), { extra: { code: 'bond_kind', kind: have } });
+  const r = await c.query(`SELECT kind FROM bonds WHERE ${PAIR} AND status = 'active' ORDER BY id FOR SHARE`, [sender, recipient]);
+  if (r.rows.some((x) => x.kind === kind)) return;
+  if (r.rows.some((x) => x.kind === 'cift')) throw Object.assign(new HttpError(409, `Aranızda ${KINDS.cift.label} bağı var`), { extra: { code: 'bond_kind', kind: 'cift' } });
+  throw Object.assign(new HttpError(409, `Aranızda ${KINDS[kind].label} bağı yok: bu hediye önce bağ isteği olarak gider`), { extra: { code: 'bond_needed', kind } });
 }
 
 /** GET /api/catalog `bonds`: Bağlar's numbers as Canlı ayarlar has them (an older app reads the first four). */
@@ -142,6 +148,20 @@ const SHOWN_TO = (viewer) => `(${viewer} IN (x.a, x.b) OR (NOT ua.bonds_hidden A
 
 const TODAY = "(now() AT TIME ZONE 'Europe/Istanbul')::date";
 const QUIET = `${TODAY} - x.gift_day AS quiet`;
+/** SQL: the bonds between the two people in $1 and $2, whoever asked. */
+const PAIR = 'pair_lo = LEAST($1::uuid, $2::uuid) AND pair_hi = GREATEST($1::uuid, $2::uuid)';
+/**
+ * SQL: the pair's active bonds, held in id order. Two people may have several (one of each kind), and a gift, a
+ * message and a block hold them all at once: one order for all of them, so none waits for the other in a circle.
+ */
+const PAIR_ACTIVE = `SELECT id FROM bonds WHERE ${PAIR} AND status = 'active' ORDER BY id FOR NO KEY UPDATE`;
+/**
+ * SQL: which bond of two people comes first (the owners' rule, 23 Dec 2026: "en çok seviyesi olan"): the highest; of two
+ * equal ones the one with more points, then the older. The room's mark, a gift's points and the lists all go by it.
+ */
+const HIGHEST = (x = '') => `(${x}kind = 'cift') DESC, ${scoreSql(x)} DESC, ${x}accepted_at, ${x}id`;
+/** Pending requests listed each way (newest first). */
+const REQUESTS_MAX = 200;
 
 /** Whether the app asked for the real points (?lv=20). */
 const realPoints = (url) => url?.searchParams.get('lv') === '20';
@@ -278,19 +298,19 @@ export async function withdrawLoadBonds(c, requester, lotIds) {
 }
 
 /**
- * Inside POST /api/block's transaction (social.mjs), after its blocks row: the two's active bond ends (end_reason
+ * Inside POST /api/block's transaction (social.mjs), after its blocks row: the two's active bonds end (end_reason
  * 'block', ended_by the blocker), told to nobody (a block is never told, and the blocker's own notice would name the
  * other) and with no wait before a new bond once they unblock each other. A pending request stays: it can't be
  * accepted while they block, and goes back to its sender when its days run out. ended_by's key check needs the
- * blocker's row, which the blocks row's own check holds already: nothing more is waited for. → the bond's id or null.
+ * blocker's row, which the blocks row's own check holds already: nothing more is waited for. → how many ended.
  */
 export async function endBondOnBlock(c, blocker, blocked) {
   const r = await c.query(
-    `UPDATE bonds SET status = 'ended', ended_at = now(), ended_by = $1, end_reason = 'block', told_status = 'ended'
-      WHERE pair_lo = LEAST($1::uuid, $2::uuid) AND pair_hi = GREATEST($1::uuid, $2::uuid) AND status = 'active' RETURNING id`,
+    `WITH held AS (${PAIR_ACTIVE})
+     UPDATE bonds x SET status = 'ended', ended_at = now(), ended_by = $1, end_reason = 'block', told_status = 'ended' FROM held WHERE x.id = held.id`,
     [blocker, blocked],
   );
-  return r.rows[0] ? Number(r.rows[0].id) : null;
+  return r.rowCount;
 }
 
 /** Locks the two accounts in id order (no deadlock when both act at once), then the bond. */
@@ -301,25 +321,50 @@ async function lockPair(c, bondId) {
 }
 
 /**
- * Inside a gift's transaction: coins spent on a bonded partner raise the bond, and today is a gift day (no drop
- * tonight). The bond's row is written once. A level it reaches is told a moment later, after the commit (bond-life.mjs).
- * Between two partners (İlişki) the gift also queues its İDP (relationship-xp.mjs; `giftEvent`: the gift_events row).
+ * SQL (a WITH's first parts): the pair's active bonds held (in id order), then `line`: each with its points (`score`),
+ * its place (`n`, HIGHEST) and `room`, the coins it still takes to the last level (`top`: that level's points).
+ * `only`: a parameter with one kind (null: every kind).
  */
-export async function addBondCoins(c, sender, recipient, total, giftEvent = null) {
+const lineSql = (top, only) => `held AS (SELECT * FROM bonds WHERE ${PAIR} AND status = 'active' ORDER BY id FOR NO KEY UPDATE),
+     line AS (
+       SELECT id, ${scoreSql()} AS score, talk_day, talk_today,
+              greatest(0, (${top}::bigint - talk_points + points_lost) * 100 - gift_coins) AS room,
+              row_number() OVER (ORDER BY ${HIGHEST()}) AS n
+         FROM held WHERE ${only}::text IS NULL OR kind = ${only})`;
+
+/**
+ * Inside a gift's transaction: coins spent on a bonded partner raise one bond of the two, the highest (lineSql). Coins
+ * it has no more room for at the last level go on to the next one, and what all of them together can't take stays on the
+ * highest: none is lost, none counts twice. A bond's own gift (`kind`: Kanka Kilidi) raises that bond only. Today is a
+ * gift day (no drop tonight) for the bonds that got coins and for a full one the gift passed; the others drop. A level
+ * a bond reaches is told a moment later, after the commit (bond-life.mjs). Between two partners (İlişki) the gift also
+ * queues its İDP (relationship-xp.mjs; `giftEvent`: the gift_events row).
+ */
+export async function addBondCoins(c, sender, recipient, total, giftEvent = null, kind = null) {
+  const { levels } = bondNumbers();
   const r = await c.query(
-    `UPDATE bonds SET gift_coins = gift_coins + $3, gift_day = ${TODAY},
-            level = ${levelSql('greatest(0, (gift_coins + $3) / 100 + talk_points - points_lost)', '$4')}
-      WHERE pair_lo = LEAST($1::uuid, $2::uuid) AND pair_hi = GREATEST($1::uuid, $2::uuid) AND status = 'active'
-      RETURNING id, level <> level_said AS news, kind`,
-    [sender, recipient, total, bondNumbers().levels],
+    `WITH ${lineSql('$5', '$6')},
+     pour AS (
+       SELECT id, room,
+              greatest(0, least(room, $3::bigint - coalesce(sum(room) OVER (ORDER BY n ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0)))
+                + CASE WHEN n = 1 THEN greatest(0, $3::bigint - sum(room) OVER ()) ELSE 0 END AS coins
+         FROM line)
+     UPDATE bonds x SET gift_coins = x.gift_coins + p.coins::bigint, gift_day = ${TODAY},
+            level = ${levelSql('greatest(0, (x.gift_coins + p.coins::bigint) / 100 + x.talk_points - x.points_lost)', '$4')}
+       FROM pour p WHERE x.id = p.id AND (p.coins > 0 OR p.room = 0)
+     RETURNING x.id, x.level <> x.level_said AS news, x.kind`,
+    [sender, recipient, total, levels, levels.at(-1), kind],
   );
-  if (r.rows[0]?.news) levelsSoon(Number(r.rows[0].id));
-  if (r.rows[0]?.kind === 'cift') await giftXp(c, sender, recipient, total, giftEvent);
+  for (const x of r.rows) if (x.news) levelsSoon(Number(x.id));
+  if (r.rows.some((x) => x.kind === 'cift')) await giftXp(c, sender, recipient, total, giftEvent);
 }
 
-/** After a direct message: an answer to the other's last message is 1 point (10 a day, Turkey's calendar). */
+/**
+ * After a direct message: an answer to the other's last message is 1 point for one bond of the two, as a gift's: the
+ * highest that isn't full (all full: the highest). 10 a day for the two of them together (Turkey's calendar).
+ */
 export async function bondTalk(sender, recipient, messageId) {
-  const bond = await db.query(`SELECT id FROM bonds WHERE pair_lo = LEAST($1::uuid, $2::uuid) AND pair_hi = GREATEST($1::uuid, $2::uuid) AND status = 'active'`, [sender, recipient]);
+  const bond = await db.query(`SELECT 1 FROM bonds WHERE ${PAIR} AND status = 'active' LIMIT 1`, [sender, recipient]);
   if (!bond.rowCount) return;
   const prev = await db.query(
     `SELECT sender FROM messages WHERE LEAST(sender, recipient) = LEAST($1::uuid, $2::uuid) AND GREATEST(sender, recipient) = GREATEST($1::uuid, $2::uuid) AND id < $3 AND source <> 'call' ORDER BY id DESC LIMIT 1`,
@@ -328,17 +373,23 @@ export async function bondTalk(sender, recipient, messageId) {
   if (prev.rows[0]?.sender !== recipient) return;
   const daily = live().bondTalkDaily;
   if (!(daily > 0)) return;
+  const { levels } = bondNumbers();
   // Talk points never stop the nightly drop (gift_day stays).
   const r = await db.query(
-    `UPDATE bonds SET talk_points = talk_points + 1,
-            talk_today = CASE WHEN talk_day = (now() AT TIME ZONE 'Europe/Istanbul')::date THEN talk_today + 1 ELSE 1 END,
-            talk_day = (now() AT TIME ZONE 'Europe/Istanbul')::date,
-            level = ${levelSql('greatest(0, gift_coins / 100 + talk_points + 1 - points_lost)', '$3')}
-      WHERE id = $1 AND status = 'active' AND (talk_day IS DISTINCT FROM (now() AT TIME ZONE 'Europe/Istanbul')::date OR talk_today < $2)
-      RETURNING level <> level_said AS news`,
-    [bond.rows[0].id, daily, bondNumbers().levels],
+    `WITH ${lineSql('$5', '$6')},
+     pick AS (
+       SELECT id FROM line
+        WHERE (SELECT coalesce(sum(talk_today) FILTER (WHERE talk_day = ${TODAY}), 0) FROM line) < $3::int
+        ORDER BY (score >= $5::bigint), n LIMIT 1)
+     UPDATE bonds x SET talk_points = x.talk_points + 1,
+            talk_today = CASE WHEN x.talk_day = ${TODAY} THEN x.talk_today + 1 ELSE 1 END,
+            talk_day = ${TODAY},
+            level = ${levelSql('greatest(0, x.gift_coins / 100 + x.talk_points + 1 - x.points_lost)', '$4')}
+       FROM pick WHERE x.id = pick.id
+     RETURNING x.id, x.level <> x.level_said AS news`,
+    [sender, recipient, daily, levels, levels.at(-1), null],
   );
-  if (r.rows[0]?.news) levelsSoon(Number(bond.rows[0].id));
+  for (const x of r.rows) if (x.news) levelsSoon(Number(x.id));
 }
 
 /**
@@ -445,25 +496,37 @@ export const bondRoutes = {
       `${SELECT.replace('SELECT x.*', `SELECT x.*, ${QUIET}, count(*) OVER () AS total`)}
         WHERE x.status = 'active' AND (x.a = $1 OR x.b = $1) AND ua.deleted_at IS NULL AND ub.deleted_at IS NULL
           AND (NOT $2 OR $3 IN (x.a, x.b)) AND ${SHOWN_TO('$3')}
-        ORDER BY (x.kind = 'cift') DESC, ${scoreSql('x.')} DESC, x.accepted_at, x.id LIMIT ${PAGE} OFFSET $4`,
+        ORDER BY ${HIGHEST('x.')} LIMIT ${PAGE} OFFSET $4`,
       [who, onlyMine, me.id, offset],
     );
     const n = bondNumbers();
     const total = Number(r.rows[0]?.total ?? 0);
     const real = realPoints(url);
-    return { hidden, bonds: r.rows.map((b) => out(b, who, { n, viewer: me.id, real })), total, next: offset + r.rowCount < total ? offset + r.rowCount : null };
+    // On someone's profile, my own bonds with them apart (first page): they may be past its first 50.
+    const mine =
+      who === me.id || offset
+        ? null
+        : (
+            await db.query(
+              `${SELECT.replace('SELECT x.*', `SELECT x.*, ${QUIET}`)} WHERE ${PAIR.replace(/pair_/g, 'x.pair_')} AND x.status = 'active' ORDER BY ${HIGHEST('x.')}`,
+              [me.id, who],
+            )
+          ).rows.map((b) => out(b, who, { n, viewer: me.id, real }));
+    return { hidden, bonds: r.rows.map((b) => out(b, who, { n, viewer: me.id, real })), ...(mine ? { mine } : {}), total, next: offset + r.rowCount < total ? offset + r.rowCount : null };
   },
 
   async 'GET /api/bonds/requests'(req, url) {
     const me = await auth(req);
-    const r = await db.query(`${SELECT} WHERE x.status = 'pending' AND (x.a = $1 OR x.b = $1) AND x.expires_at > now() ORDER BY x.id DESC LIMIT 50`, [me.id]);
-    const rows = r.rows.map((b) => out(b, me.id, { real: realPoints(url) }));
-    return { incoming: rows.filter((b) => !b.requester), outgoing: rows.filter((b) => b.requester) };
+    // Each way on its own: however many I sent, those waiting for my answer are not cut off.
+    const real = realPoints(url);
+    const side = async (col) => (await db.query(`${SELECT} WHERE x.status = 'pending' AND x.${col} = $1 AND x.expires_at > now() ORDER BY x.id DESC LIMIT ${REQUESTS_MAX}`, [me.id])).rows.map((b) => out(b, me.id, { real }));
+    const [incoming, outgoing] = await Promise.all([side('b'), side('a')]);
+    return { incoming, outgoing };
   },
 
   async 'POST /api/bonds/request'(req, url) {
     const me = await auth(req);
-    limit(`bondreq:${me.id}`, 10, 'Çok fazla istek, biraz bekle');
+    limit(`bondreq:${me.id}`, 30, 'Çok fazla istek, biraz bekle');
     const b = await readJson(req);
     const kind = typeof b.kind === 'string' && Object.hasOwn(KINDS, b.kind) ? b.kind : null;
     if (!kind) throw new HttpError(400, 'Geçersiz bağ türü');
@@ -500,25 +563,32 @@ export const bondRoutes = {
         if (giftSoon(gift.id)) throw Object.assign(new HttpError(409, `${k.label} bağı yakında açılacak`), { extra: { code: 'soon' } });
       }
       const set = live();
-      const open = await c.query(`SELECT status, kind FROM bonds WHERE pair_lo = LEAST($1::uuid, $2::uuid) AND pair_hi = GREATEST($1::uuid, $2::uuid) AND status IN ('pending', 'active')`, [me.id, to]);
-      if (open.rows.some((x) => x.status === 'pending')) throw new HttpError(409, 'Bu kişiyle bekleyen bir bağ isteği var');
-      // A relationship may be proposed to someone I have a Kardeş/Kanka… bond with (it closes on accept, decision 9).
-      if (rel && open.rows.every((x) => x.kind !== 'cift')) open.rows.length = 0;
-      if (open.rowCount && open.rows.length) {
-        // One bond per pair. The same kind again is a gift now (POST /api/gifts/send); an older app (it sends no price)
-        // can't send it so, and is told to update.
-        const have = open.rows[0].kind;
+      const open = await c.query(`SELECT status, kind FROM bonds WHERE ${PAIR} AND status IN ('pending', 'active')`, [me.id, to]);
+      // Two people may have every family kind with each other, each once (owners, 23 Dec 2026). A relationship stands
+      // alone between them: one waiting or running leaves no family bond to ask for, and no proposal goes while any
+      // request waits. It may be proposed beside a Kardeş/Kanka… bond (those close on accept, decision 9).
+      const waiting = open.rows.filter((x) => x.status === 'pending');
+      if (rel ? waiting.length : waiting.some((x) => x.kind === 'cift')) throw new HttpError(409, 'Bu kişiyle bekleyen bir bağ isteği var');
+      if (waiting.some((x) => x.kind === kind)) throw new HttpError(409, `Bu kişiyle bekleyen bir ${k.label} bağı isteği var`);
+      const active = open.rows.filter((x) => x.status === 'active').map((x) => x.kind);
+      const have = active.includes('cift') ? 'cift' : !rel && active.includes(kind) ? kind : null;
+      if (have) {
+        // The same kind again is a gift now (POST /api/gifts/send); an older app (it sends no price) can't send it so,
+        // and is told to update.
         const again = have === kind && shown === null ? '. Bağ hediyesini yeniden göndermek için uygulamayı güncelle' : '';
         throw Object.assign(new HttpError(409, `Aranızda ${KINDS[have].label} bağı var${again}`), { extra: { code: 'bond_active', kind: have } });
       }
       // A bond that ended by itself (no gift for days), with a block (unblocked since) or by staff leaves no wait; one that a
-      // person ended does.
+      // person ended does: for its own kind (a proposal: after any bond of the two, as before).
       const recent = await c.query(
-        `SELECT 1 FROM bonds WHERE pair_lo = LEAST($1::uuid, $2::uuid) AND pair_hi = GREATEST($1::uuid, $2::uuid) AND status = 'ended'
+        `SELECT 1 FROM bonds WHERE ${PAIR} AND status = 'ended' AND ($4::text IS NULL OR kind = $4)
             AND coalesce(end_reason, '') NOT IN ('idle', 'block', 'staff') AND ended_at > now() - make_interval(days => $3::int)`,
-        [me.id, to, set.bondCooldownDays],
+        [me.id, to, set.bondCooldownDays, rel ? null : kind],
       );
-      if (recent.rowCount) throw new HttpError(409, `Bu kişiyle bağın yakın zamanda bitti; ${set.bondCooldownDays} gün sonra yeniden kurabilirsin`);
+      if (recent.rowCount) {
+        const days = set.bondCooldownDays;
+        throw new HttpError(409, rel ? `Bu kişiyle bağın yakın zamanda bitti; ${days} gün sonra yeniden kurabilirsin` : `Bu kişiyle ${k.label} bağın yakın zamanda bitti; ${days} gün sonra yeniden kurabilirsin`);
+      }
       const pending = await c.query(`SELECT count(*) AS n FROM bonds WHERE a = $1 AND status = 'pending'`, [me.id]);
       if (Number(pending.rows[0].n) >= set.bondPendingMax) throw new HttpError(409, `Aynı anda en fazla ${set.bondPendingMax} bekleyen isteğin olabilir`);
       if (rel) {
@@ -597,7 +667,7 @@ export const bondRoutes = {
           ref,
         ]);
         const giftEvent = Number(g.rows[0].id);
-        const label = b.kind === 'cift' ? `${giftNameOf(giftId) ?? k.gift} (ilişki teklifi)` : `${k.gift} (${k.label} bağı)`;
+        const label = b.kind === 'cift' ? `${giftNameOf(giftId) ?? k.gift} (ilişki teklifi)` : `${bondGift(b.kind).name} (${k.label} bağı)`;
         await giftDiamonds(c, { sender: b.a, recipient: b.b, parts: b.held_lots, total, label, ref, giftEvent });
         await recordIncome(c, b.b, 'gift', `gift:${giftEvent}`, total);
       }
@@ -663,7 +733,7 @@ export const bondRoutes = {
   // İlişki: a relationship's bond says so (`relationship`) with its Kalp Seviyesi (`heartLevel`, null when either partner
 // hides the level): a newer app draws the heart and its level instead of the bond's; an older one reads `level` as before.
 // Room effects: the mic mark and the joint entrance need both people in the room, so every active bond between two
-  // of them; the chat bubble (Lv10) has the partner anywhere, so each one's best such bond (Çift first, then the
+  // of them, the strongest first (Çift, then the most points: an app draws the first one of a pair); the chat bubble (Lv10) has the partner anywhere, so each one's best such bond (Çift first, then the
   // highest), looked up per person (its Lv10+ bonds only, bonds_top_a / _b). Nothing is cut off, however many bonds
   // each has. A bond either side hid is left out, unless I am in it.
   async 'POST /api/bonds/among'(req) {
@@ -680,7 +750,8 @@ export const bondRoutes = {
       `SELECT x.id, x.a, x.b, x.kind, x.gift_coins, x.talk_points, x.points_lost, x.heart_level,
               EXISTS (SELECT 1 FROM relationship_members m WHERE m.bond_id = x.id) AS rel, coalesce((SELECT bool_and(p.show_level) FROM relationship_prefs p WHERE p.user_id IN (x.a, x.b)), true) AS rel_show_level
          FROM bonds x JOIN users ua ON ua.id = x.a JOIN users ub ON ub.id = x.b
-        WHERE x.status = 'active' AND x.a = ANY($1::uuid[]) AND x.b = ANY($1::uuid[]) AND ${SEEN}`,
+        WHERE x.status = 'active' AND x.a = ANY($1::uuid[]) AND x.b = ANY($1::uuid[]) AND ${SEEN}
+        ORDER BY ${HIGHEST('x.')}`,
       [ids, me.id],
     );
     // The stored level (kept with every write, bond-life.mjs) finds the candidates; the points decide below.

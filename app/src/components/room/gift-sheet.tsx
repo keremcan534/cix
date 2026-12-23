@@ -22,7 +22,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '@/components/text';
 import { nobleInfo } from '@/data/status';
 import { Avatar, Button, VipTitle } from '@/components/ui';
-import { BOND_KINDS, bondGiftMode, bondPointsOf, type RoomBond } from '@/data/bonds';
+import { bondGiftMode, bondPointsOf, bondsBetween, type RoomBond } from '@/data/bonds';
 import { GIFTS, isBondGift, userById, type Gift, type GiftCat } from '@/data/mock';
 import { sheetClosed } from '@/lib/closed-sheet';
 import { bagCounts, bagLabel, bagNeed as needOf, bagShort as shortOf } from '@/lib/backpack';
@@ -281,11 +281,13 @@ export function GiftSheet({
   const baseLocked = !fromBag && isLocked(gift, svipLevel, nobleTier);
   const rankLocked = baseLocked && (gift.minRank ?? 0) > nobleTier;
   const locked = baseLocked || (!fromBag && !!relBlock);
-  // A bond gift to someone I have that bond with goes as an ordinary gift, any count, and adds bond points; to someone
-  // with a bond of another kind it can't go (one bond per pair); else it goes one at a time, to one person, and asks
-  // them for a bond (data/bonds bondGiftMode).
+  // A bond gift to someone I have that bond with goes as an ordinary gift, any count, and adds bond points; else it goes
+  // one at a time, to one person, and asks them for that bond, whatever others we have. A family bond's gift can't go
+  // to my partner (data/bonds bondGiftMode).
   const bondMode = !isLucky && !fromBag ? bondGiftMode(bonds ?? [], 'me', targets, gift.id) : null;
   const bondAgain = bondMode?.mode === 'again';
+  // A relationship proposal to someone I have family bonds with: accepting it ends them, said before the tap.
+  const bondCloses = bondMode?.mode === 'ask' && gift.id === 'bag-cift' && bondsBetween(bonds ?? [], 'me', targets[0]).length > 0;
   const bondGift = !isLucky && !fromBag && isBondGift(gift.id) && !bondAgain;
   const sendCount = bondGift ? 1 : count;
   // Profil izleri: a gift that leaves a mark doesn't go to someone who takes none from me (Gizlilik: nobody, or only
@@ -434,8 +436,8 @@ export function GiftSheet({
             { tone: 'info' as const, text: `${count * targets.length > 1 ? `Her hediye için ayrı çekiliş yapılır. ` : ''}Ödül garanti değildir`, cta: `Gönder · ${fmt(total)}`, variant: 'money' as const }
     : bondGift && targets.length !== 1
       ? { tone: 'info' as const, text: 'Bağ hediyesi tek kişiye gönderilir: alıcılardan birini seç.', cta: 'Tek kişi seç', disabled: true }
-    : bondMode?.mode === 'other' && bondMode.bond
-      ? { tone: 'lock' as const, text: `Aranızda ${BOND_KINDS[bondMode.bond.kind].label} bağı var; bir kişiyle tek bağ kurulur.`, cta: 'Gönderilemez', disabled: true }
+    : bondMode?.mode === 'other'
+      ? { tone: 'lock' as const, text: 'Bu kişiyle ilişkin var; ilişki sürerken aile ve dost bağı kurulmaz.', cta: 'Gönderilemez', disabled: true }
     : refusing.length === targets.length
       ? { tone: 'lock' as const, text: refusalLine(gift, refusing, (id) => userById(id).name, targets.length, marksRefusalOf), cta: 'Gönderilemez', disabled: true }
     : rankLocked
@@ -454,6 +456,8 @@ export function GiftSheet({
               ? { tone: 'lock' as const, text: overLimit, cta: 'Günlük limiti aşıyor', disabled: true }
             : bondAgain
               ? { tone: 'bond' as const, text: `+${fmt(bondPointsOf(total))} bağ puanı · Kalan: ${fmt(coins - total)} jeton`, cta: `Gönder · ${fmt(total)}`, variant: 'money' as const }
+            : bondCloses
+              ? { tone: 'warn' as const, text: 'Kabul edilince ilişkiniz başlar, aranızdaki aile ve dost bağları kapanır.', cta: `Gönder · ${fmt(total)}`, variant: 'money' as const }
             : refusing.length
               ? { tone: 'warn' as const, text: refusalLine(gift, refusing, (id) => userById(id).name, targets.length, marksRefusalOf), cta: `Gönder · ${fmt(total)}`, variant: 'money' as const }
             : keeping.length

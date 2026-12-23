@@ -1211,10 +1211,13 @@ export type ServerBond = {
  * server's 20 steps, levelFloor). Without it the server moves them for the f9671d9 APK's ten compiled steps.
  */
 const BOND_LV = 'lv=20';
-/** 50 a page from `offset`; `next`: the next page's offset (null at the end; an older server sends none). */
+/**
+ * 50 a page from `offset`; `next`: the next page's offset (null at the end; an older server sends none). `mine`: on
+ * someone else's first page, my own bonds with them, whichever page they are on (an older server sends none).
+ */
 export const bonds = (user?: string, offset = 0) => {
   const q = [user ? `user=${encodeURIComponent(user)}` : '', offset > 0 ? `offset=${offset}` : '', BOND_LV].filter(Boolean).join('&');
-  return call<{ hidden: boolean; bonds: ServerBond[]; total?: number; next?: number | null }>('GET', `/api/bonds?${q}`);
+  return call<{ hidden: boolean; bonds: ServerBond[]; mine?: ServerBond[]; total?: number; next?: number | null }>('GET', `/api/bonds?${q}`);
 };
 export const bondRequests = () => call<{ incoming: ServerBond[]; outgoing: ServerBond[] }>('GET', `/api/bonds/requests?${BOND_LV}`);
 /** `price`: the bond gift's price this phone showed; another one now is a 409 price_changed and nothing is taken. */

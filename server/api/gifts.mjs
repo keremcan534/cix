@@ -388,7 +388,7 @@ export const giftRoutes = {
       // dance or income.
       const paid = total > 0;
       if (paid) await giftCoins(c, { sender: u.id, recipient: to, total, label, ref: b.ref, giftEvent: Number(g.rows[0].id) });
-      if (paid) await addBondCoins(c, u.id, to, total, Number(g.rows[0].id));
+      if (paid) await addBondCoins(c, u.id, to, total, Number(g.rows[0].id), gift.bond ?? null);
       // Oda içi PK (pk.mjs): scores for the recipient while a PK runs in this room; never fails the gift.
       if (paid && room && counts) await scorePkGift(c, { room, eventId, sender: u.id, recipient: to, coins: total });
       // Room level (rooms.mjs roomLevel): the coins count as XP for the owner of the open server room, held here and

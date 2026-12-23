@@ -92,6 +92,17 @@ describe('Bağlar odada', () => {
     assert.equal(micLinkOf(list, 'me', null), null);
     assert.equal(micLinkOf(list, 'me', 'me'), null);
   });
+  test('aynı iki kişinin birden çok bağı: işaret en yükseğinki (Çift önce), birlikte giriş bir kez', () => {
+    const many: RoomBond[] = [
+      { a: 'u1', b: 'u2', kind: 'kardes', level: 2 },
+      { a: 'u2', b: 'u1', kind: 'abla', level: 11 },
+      { a: 'u1', b: 'u2', kind: 'kanka', level: 9 },
+    ];
+    assert.equal(micLinkOf(many, 'u1', 'u2')?.kind, 'abla');
+    assert.equal(micLinkOf([...many, { a: 'u1', b: 'u2', kind: 'cift', level: 1 }], 'u2', 'u1')?.kind, 'cift');
+    const r = jointEntries(many, new Set(['u1', 'u2']), new Map([['u1', 1000], ['u2', 1500]]), 1000, null);
+    assert.deepEqual(r.show.map((x) => x.kind), ['abla']);
+  });
   test('özel balon Lv10, Çift önce', () => {
     assert.equal(bubbleBondOf(list, 'u4')?.kind, 'cift');
     assert.equal(bubbleBondOf(list, 'u5')?.kind, 'kardes');

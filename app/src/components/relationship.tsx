@@ -202,7 +202,8 @@ type Pick = { gift: string; name: string; price: number; icon: string | null; em
  * optional note, the conditions and the cost. The server checks everything again (age, accounts, one relationship…)
  * and its sentence is shown as it is.
  */
-export function ProposalSheet({ visible, to, me, onClose, onSent }: { visible: boolean; to: RelPerson; me: RelPerson; onClose: () => void; onSent: () => void }) {
+/** `closes`: the two have family bonds now (Kardeş, Kanka…), which accepting ends (owners' decision 9): said before it goes. */
+export function ProposalSheet({ visible, to, me, closes, onClose, onSent }: { visible: boolean; to: RelPerson; me: RelPerson; closes?: boolean; onClose: () => void; onSent: () => void }) {
   const styles = useStyles();
   const { colors } = useTheme();
   const { data, rules, reload } = useRelationshipMe();
@@ -225,7 +226,7 @@ export function ProposalSheet({ visible, to, me, onClose, onSent }: { visible: b
       onSent();
       showAlert('Teklifin gitti 💗', `${to.name} ${rules.answerHours} saat içinde kabul eder ya da reddeder.${chosen.free ? '' : ' Reddederse ya da süresi dolarsa jetonun geri gelir.'}`);
     } catch (e) {
-      if (e instanceof ApiError && e.status === 409 && /Bakiye/.test(rawMessage(e))) {
+      if (e instanceof ApiError && e.status === 409 && (e.data?.code === 'insufficient' || /Bakiye/.test(rawMessage(e)))) {
         showAlert('Yetersiz jeton', `${chosen.name} ${fmt(chosen.price)} jeton. Jeton yükleyebilir ya da ücretsiz teklif seçebilirsin.`, [
           { text: 'Vazgeç', style: 'cancel' },
           { text: 'Jeton yükle', onPress: () => router.push('/cuzdan') },
@@ -263,6 +264,7 @@ export function ProposalSheet({ visible, to, me, onClose, onSent }: { visible: b
           </View>
         </View>
         <Text style={styles.dim}>{taken ? 'Zaten bir ilişkin var: yeni teklif için önce onu bitirmelisin.' : `${to.name} kabul ederse ilişkiniz hemen başlar.`}</Text>
+        {closes && !taken && <Text style={styles.dim}>Kabul edilince aranızdaki aile ve dost bağları kapanır; seviyeleri geri gelmez.</Text>}
 
         <Text style={styles.step}>1 · Teklif hediyeni seç</Text>
         {picks.length ? (

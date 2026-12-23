@@ -41,11 +41,13 @@ const serverId = (userId: string) => {
 
 /**
  * Active bonds on `userId`'s profile, 50 a page from `offset`; `hidden` when they hid them (I still see my own). `next`:
- * the next page's offset, null at the end (and from an older server, which sends its first 50 only).
+ * the next page's offset, null at the end (and from an older server, which sends its first 50 only). On someone else's
+ * first page my own bonds with them are always in the list, even past its first 50.
  */
 export async function loadBonds(userId: string, offset = 0) {
   const r = await api.bonds(userId === 'me' ? undefined : serverId(userId), offset);
-  const list = Array.isArray(r.bonds) ? r.bonds : [];
+  const page = Array.isArray(r.bonds) ? r.bonds : [];
+  const list = [...page, ...(Array.isArray(r.mine) ? r.mine : []).filter((m) => !page.some((b) => b.id === m.id))];
   const next = typeof r.next === 'number' && Number.isSafeInteger(r.next) && r.next > offset ? r.next : null;
   const total = typeof r.total === 'number' && Number.isSafeInteger(r.total) && r.total >= 0 ? r.total : list.length;
   return { hidden: !!r.hidden, bonds: list.map(toBond), next, total };
@@ -118,8 +120,8 @@ export const liveBondGift = (to: string, kind: BondKind, count: number, price = 
 
 /**
  * A refusal because of the bond between the two (server/api/bonds.mjs): bond_needed (none: send a request instead),
- * bond_kind (a bond of another kind, `kind`), bond_active (a request to someone I already have a bond with). Null for
- * anything else.
+ * bond_kind (a family bond's gift between partners, `kind`), bond_active (a request for a bond we already have, or any
+ * between partners). Null for anything else.
  */
 export function bondRefusal(e: unknown): { code: 'bond_needed' | 'bond_kind' | 'bond_active'; kind: BondKind | null } | null {
   if (!(e instanceof api.ApiError) || e.status !== 409) return null;

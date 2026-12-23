@@ -59,7 +59,7 @@ export const coupleBetween = (couples: readonly SeatCouple[], x: string | null |
  */
 function linkOf(list: readonly RoomBond[], couples: readonly SeatCouple[], x: string | null | undefined, y: string | null | undefined): { bond: RoomBond; couple?: number } | null {
   const c = coupleBetween(couples, x, y);
-  if (c && x && y) return { bond: bondBetween([...list], x, y) ?? { a: x, b: y, kind: 'cift', level: 0, rel: true, heart: null }, couple: c.level };
+  if (c && x && y) return { bond: bondBetween(list, x, y) ?? { a: x, b: y, kind: 'cift', level: 0, rel: true, heart: null }, couple: c.level };
   const b = micLinkOf([...list], x, y);
   return b ? { bond: b } : null;
 }

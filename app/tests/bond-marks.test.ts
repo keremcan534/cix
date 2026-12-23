@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-import { BOND_LEVELS, BOND_REWARDS, bondEndText, bondGiftMode, bondKindOfGift, bondPointsOf, bondRulesText, bondTier, levelFloor, tierLook, type RoomBond } from '@/data/bonds';
+import { BOND_LEVELS, BOND_ORDER, BOND_REWARDS, bondEndText, bondGiftMode, bondKindOfGift, bondPointsOf, bondRulesText, bondTier, levelFloor, openBondKinds, tierLook, type RoomBond } from '@/data/bonds';
 import { markSize } from '@/lib/bond-link';
 import { parseBondNumbers, parseLiveCatalog } from '@/lib/live/catalog-live';
 import { pushTarget } from '@/lib/push-target';
@@ -54,13 +54,17 @@ describe('Bağ hediyesi yeniden', () => {
   const list: RoomBond[] = [
     { a: 'me', b: 'u1', kind: 'kanka', level: 3 },
     { a: 'u2', b: 'me', kind: 'cift', level: 12 },
+    { a: 'u1', b: 'me', kind: 'abla', level: 9 },
   ];
-  test('aynı tür bağ varsa sıradan hediye, başka tür varsa olmaz, bağ yoksa istek', () => {
+  test('o tür bağ varsa sıradan hediye, yoksa istek (başka tür bağ engel değil); ilişkide aile bağı olmaz', () => {
     assert.deepEqual(bondGiftMode(list, 'me', ['u1'], 'bag-kanka')?.mode, 'again');
     assert.deepEqual(bondGiftMode(list, 'me', ['u2'], 'bag-cift')?.mode, 'again', 'Çift de, iki yönden');
-    const other = bondGiftMode(list, 'me', ['u1'], 'bag-kardes');
-    assert.equal(other?.mode, 'other');
-    assert.equal(other?.bond?.kind, 'kanka');
+    assert.equal(bondGiftMode(list, 'me', ['u1'], 'bag-kanka')?.bond?.level, 3, 'o türün kendi bağı, en yüksek olan değil');
+    assert.equal(bondGiftMode(list, 'me', ['u1'], 'bag-abla')?.mode, 'again');
+    assert.deepEqual(bondGiftMode(list, 'me', ['u1'], 'bag-kardes'), { mode: 'ask', bond: null }, 'aynı kişiye başka tür: yeni bağ isteği');
+    const other = bondGiftMode(list, 'me', ['u2'], 'bag-kardes');
+    assert.equal(other?.mode, 'other', 'ilişki tek başınadır');
+    assert.equal(other?.bond?.kind, 'cift');
     assert.deepEqual(bondGiftMode(list, 'me', ['u7'], 'bag-kanka'), { mode: 'ask', bond: null });
     assert.equal(bondGiftMode(list, 'me', ['u1', 'u2'], 'bag-kanka'), null, 'bağ hediyesi tek kişiye');
     assert.equal(bondGiftMode(list, 'me', ['u1'], 'g4'), null, 'bağ hediyesi değil');
@@ -69,22 +73,48 @@ describe('Bağ hediyesi yeniden', () => {
   });
 });
 
+describe('Aynı kişiyle kurulabilecek türler (sahipler, 23 Aralık 2026: sınırsız bağ)', () => {
+  const b = (kind: (typeof BOND_ORDER)[number]) => ({ kind });
+  test('her türden birer tane: süren ve bekleyen türler çıkar, öbürleri kalır', () => {
+    assert.deepEqual(openBondKinds([], []), BOND_ORDER);
+    assert.deepEqual(openBondKinds([b('kanka')], []), BOND_ORDER.filter((k) => k !== 'kanka'), 'ilişki teklifi de gider (kabulde aile bağları kapanır)');
+    assert.deepEqual(openBondKinds([b('kanka')], [b('abla')]), BOND_ORDER.filter((k) => k !== 'kanka' && k !== 'abla' && k !== 'cift'), 'bekleyen istek varken ilişki teklifi gitmez');
+    assert.deepEqual(openBondKinds(BOND_ORDER.filter((k) => k !== 'cift').map(b), []), ['cift']);
+  });
+  test('ilişki ya da bekleyen teklif varken hiçbiri', () => {
+    assert.deepEqual(openBondKinds([b('cift')], []), []);
+    assert.deepEqual(openBondKinds([], [b('cift')]), []);
+  });
+});
+
+describe('Odada iki kişinin arasındaki simgenin altında yazı yok (sahip, 23 Aralık 2026)', () => {
+  test('odadaki işaret "Lv" etiketi olmadan çizilir; profildeki kart ve rozet seviyeyi yazar', () => {
+    const src = (p: string) => readFileSync(resolve(SRC, p), 'utf8');
+    const marks = src('components/room/mic-heart.tsx').match(/<BondMark[^>]*>/g) ?? [];
+    assert.equal(marks.length, 2);
+    for (const m of marks) assert.match(m, /label=\{false\}/);
+    const badge = src('components/bonds.tsx').split('export function BondBadge')[1].split('export function BondFrame')[0];
+    assert.match(badge, /\{k\.label\} Lv\.\{bond\.level\}/);
+  });
+});
+
 describe('Kurallar ve bitirme yazısı', () => {
   test('gece düşüşü ve hediyesiz bitiş anlatılır; "Puan düşmez" kalmadı', () => {
     const text = bondRulesText().join(' ');
     assert.doesNotMatch(text, /Puan düşmez/);
-    assert.match(text, /her gece bağ puanı düşer \(%10, en az 10 puan\)/);
-    assert.match(text, /30 gün boyunca ikinizden hiç hediye gitmezse bağ kendiliğinden biter; 3 gün önce SimilarClub Sistem’den uyarı gelir/);
+    assert.match(text, /Hediyeden puan almadığı her gece bağın puanı düşer \(%10, en az 10 puan\)/);
+    assert.match(text, /30 gün boyunca hediyeden puan almayan bağ kendiliğinden biter; 3 gün önce SimilarClub Sistem’den uyarı gelir/);
     assert.match(text, /aynı bağ hediyesi istediğin kadar gönderilebilir/);
+    assert.match(text, /hediyelerin puanı en yüksek seviyeli bağınıza yazılır; o son seviyeye dolunca sıradakine geçer/);
     const panel = bondRulesText({ answerDays: 3, talkDaily: 10, cooldownDays: 0, dropPct: 0, dropFlat: 0, idleEndDays: 0, idleWarnDays: 0 }).join(' ');
     assert.match(panel, /Puan düşmez/, 'panelde düşüş kapatılırsa');
     assert.doesNotMatch(panel, /kendiliğinden biter/);
   });
   test('bitirme onayı bekleme süresini sunucudan söyler (eskiden hep "7 gün")', () => {
-    assert.match(bondEndText('Ayşe', 'kanka', { answerDays: 3, talkDaily: 10, cooldownDays: 14 }), /^Ayşe ile Kanka bağın biter\..*14 gün yeniden bağ kurulamaz\.$/);
+    assert.match(bondEndText('Ayşe', 'kanka', { answerDays: 3, talkDaily: 10, cooldownDays: 14 }), /^Ayşe ile Kanka bağın biter\..*14 gün yeniden Kanka bağı kurulamaz\.$/);
     assert.match(bondEndText('Ayşe', 'kanka', { answerDays: 3, talkDaily: 10, cooldownDays: 0 }), /hemen yeniden/);
     const tab = readFileSync(resolve(SRC, 'components/bonds.tsx'), 'utf8');
-    assert.doesNotMatch(tab, /7 gün yeniden bağ kurulamaz/);
+    assert.doesNotMatch(tab, /7 gün yeniden/);
     assert.match(tab, />Bağı bitir</, 'görünür bir "Bağı bitir" düğmesi');
     assert.match(tab, /Bağ hediyesi gönder/);
   });

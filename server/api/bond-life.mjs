@@ -1,10 +1,11 @@
 // Bağlar over time (docs/BAGLAR.md, Güncelleme 7, migration 099): the nightly drop, the end of a bond nobody gifts any
 // more, and what both people are told in Mesajlar › SimilarClub Sistem (system-notices.mjs, category 'bond').
 //
-// The drop: at Türkiye's midnight a bond whose two people sent each other no gift the day before loses
+// The drop: at Türkiye's midnight a bond that got no gift points the day before loses
 // bond_drop_pct % of its points, at least bond_drop_flat (never below 0): points_lost grows, the coins and talk points
-// stay as they were. A gift either way (bonds.mjs addBondCoins: gift_day) stops it for that day; a message gives talk
-// points but stops nothing; the night after the accept is free (the accept day is a gift day). bond_idle_end_days days
+// stay as they were. A gift either way stops it for that day, for the bond its points went to (bonds.mjs addBondCoins:
+// gift_day; of several bonds between two people the highest, the others drop); a message gives talk points but stops
+// nothing; the night after the accept is free (the accept day is a gift day). bond_idle_end_days days
 // with no gift end the bond (status 'ended', end_reason 'idle', nobody's; no refund, no cooldown), with a warning
 // bond_idle_warn_days days before. A night the server missed isn't made up.
 // The pass touches bond rows only, in batches, and never an account's row (no user lock: it can't wait on a gift, and
@@ -99,7 +100,7 @@ export async function tellLevels(only = null) {
         title: up ? `🔗 Bağ seviyesi yükseldi: Lv.${b.level}` : `🔗 Bağ seviyesi düştü: Lv.${b.level}`,
         body: up
           ? [`${partner.name} ile ${label(b.kind)} bağınız Lv.${b.level} oldu.`, 'Birbirinize gönderdiğiniz hediyeler ve mesajlaşma bağ puanı getirir.'].join('\n')
-          : [`${partner.name} ile ${label(b.kind)} bağınız Lv.${b.level} seviyesine düştü.`, 'İkinizden hiçbirinin hediye göndermediği her gece bağ puanı düşer. Bir hediye o günün düşüşünü durdurur.'].join('\n'),
+          : [`${partner.name} ile ${label(b.kind)} bağınız Lv.${b.level} seviyesine düştü.`, 'Hediyeden puan almadığı her gece bağın puanı düşer. Aranızda birkaç bağ varsa hediyeleriniz en yüksek seviyeli olana yazılır; bir bağın kendi hediyesi ise yalnız o bağa.'].join('\n'),
         data: { bond: Number(b.id), kind: b.kind, event: up ? 'level_up' : 'level_down', level: b.level, was: b.level_said, partner, status: 'done' },
         link: BOND_LINK,
       });
@@ -248,7 +249,7 @@ function statusNotices(b) {
       return [one(b.b, A, 'withdraw', 'Bağ isteği geri çekildi', [`${A.name} sana gönderdiği ${k} bağı isteğini geri çekti.`])];
     case 'ended': {
       if (b.end_reason === 'idle') {
-        const lines = (p) => [`${p.name} ile ${k} bağınız, ${fmt(b.quiet ?? 0)} gün boyunca ikinizden hiç hediye gitmediği için kendiliğinden bitti.`, 'Jeton iadesi yok. İsterseniz hemen yeniden bağ kurabilirsiniz.'];
+        const lines = (p) => [`${p.name} ile ${k} bağınız, ${fmt(b.quiet ?? 0)} gün boyunca hediyeden puan almadığı için kendiliğinden bitti.`, 'Jeton iadesi yok. İsterseniz hemen yeniden bağ kurabilirsiniz.'];
         return [one(b.a, B, 'idle-end', 'Bağ bitti', lines(B)), one(b.b, A, 'idle-end', 'Bağ bitti', lines(A))];
       }
       // A block ends the bond without a word to either (the blocked person is never told; the blocker chose it).
@@ -365,8 +366,8 @@ export async function warnQuietBonds() {
         push: false,
         title: '⚠️ Bağın bitmek üzere',
         body: [
-          `${partner.name} ile ${label(b.kind)} bağınızda ${fmt(b.quiet)} gündür ikinizden hiç hediye gitmedi.`,
-          `${left} gün içinde biriniz diğerine herhangi bir hediye göndermezse bağ kendiliğinden biter.`,
+          `${partner.name} ile ${label(b.kind)} bağınız ${fmt(b.quiet)} gündür hediyeden puan almadı.`,
+          `${left} gün içinde de almazsa bağ kendiliğinden biter. Biriniz diğerine ${giftName(b.kind)} gönderirse sürer.`,
         ].join('\n'),
         data: { bond: Number(b.id), kind: b.kind, event: 'idle_warn', daysLeft: left, partner, status: 'done' },
         link: BOND_LINK,
