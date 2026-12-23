@@ -27,7 +27,8 @@ export type MusicAction =
   | { action: 'add'; tracks: string[] }
   | { action: 'play' | 'add' | 'dance'; track: string }
   | { action: 'jump' | 'top' | 'remove'; key: string }
-  | { action: 'skip' | 'prev' | 'pause' | 'resume' | 'stop' | 'clear' }
+  | { action: 'skip' | 'prev' | 'pause' | 'resume' | 'stop' }
+  | { action: 'clear'; mine: true }
   | { action: 'repeat'; mode: MusicRepeat }
   | { action: 'volume'; level: number };
 
@@ -35,6 +36,18 @@ export type MusicAction =
 export const LIBRARY_MAX = 50;
 export const TRACK_MAX_BYTES = 20 * 1024 * 1024;
 export const NO_MUSIC: RoomMusic = { tracks: [], startedAt: null, pausedAt: null, repeat: 'off', list: [] };
+
+/**
+ * The rows of the room's list I added: the sheet shows a person only these, whatever their rank (owners, 23 Dec 2026).
+ * What plays now is still named in the player, whoever added it. `me`: my server id.
+ */
+export const myRows = (list: QueueTrack[], me: string | null) => (me ? list.filter((t) => t.by === me) : []);
+/**
+ * What ▶ and ⏮ ask while nothing plays: my first / last row, never a song of someone else's that I can't see.
+ * null: I have none.
+ */
+export const startMine = (mine: QueueTrack[], from: 'first' | 'last'): MusicAction | null =>
+  mine.length ? { action: 'jump', key: mine[from === 'first' ? 0 : mine.length - 1].key } : null;
 
 /** How loud the music is in the room (0–1). */
 export const roomLevelOf = (m: RoomMusic | null) => m?.volume ?? 1;

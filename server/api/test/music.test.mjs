@@ -387,6 +387,38 @@ describe('DJ ve oda müziği', () => {
     assert.deepEqual(m, EMPTY);
   });
 
+  test('Listeyi boşalt (mine): yalnız benim eklediklerim çıkar, başkasının çalan parçası sürer', async () => {
+    const owner = await signUp('Boşalt Sahibi');
+    const [dj1, dj2] = await Promise.all(['Boşalt DJ 1', 'Boşalt DJ 2'].map((n) => signUp(n)));
+    const room = (await ok(call('POST', '/api/rooms', { title: `Boşalt ${rnd(2)}` }, owner.session), 'oda')).room.id;
+    for (const d of [dj1, dj2]) await ok(call('POST', '/api/rooms/dj', { room, user: d.user.id, dj: true }, owner.session), 'dj');
+    const play = (who, body) => call('POST', '/api/rooms/music', { room, ...body }, who.session);
+    const add = async (who, title) => {
+      const t = await addTrack(who, title, 200);
+      return (await ok(play(who, { action: 'add', tracks: [t.id] }), title)).music;
+    };
+    await add(dj1, 'A1');
+    await add(dj2, 'B1');
+    await add(owner, 'S1');
+    let m = await add(dj2, 'B2');
+    const started = m.startedAt;
+    // The same rank's song plays: my rows leave, theirs plays on from where it was.
+    m = (await ok(play(dj2, { action: 'clear', mine: true }), 'dj2 boşaltır')).music;
+    assert.deepEqual(listOf(m), ['A1', 'S1']);
+    assert.deepEqual([m.tracks[0].title, m.startedAt], ['A1', started]);
+    // Mine plays: the next row left starts.
+    m = (await ok(play(dj1, { action: 'clear', mine: true }), 'dj1 boşaltır')).music;
+    assert.deepEqual([listOf(m), m.tracks[0].title], [['S1'], 'S1']);
+    // None of mine: nothing changes, not even for an owner over lower ranks.
+    m = (await ok(play(dj1, { action: 'clear', mine: true }), 'boşken')).music;
+    assert.deepEqual(listOf(m), ['S1']);
+    m = await add(dj1, 'A2');
+    m = (await ok(play(owner, { action: 'clear', mine: true }), 'sahip kendi parçalarını')).music;
+    assert.deepEqual([listOf(m), m.tracks[0].title], [['A2'], 'A2']);
+    const guest = await signUp('Boşalt Misafir');
+    assert.equal(await status(play(guest, { action: 'clear', mine: true })), 403);
+  });
+
   test('tekrar: bir (aynı parça), hepsi (liste başa döner), kapalı (liste biter, satırlar kalır)', async () => {
     const owner = await signUp('Tekrar Sahibi');
     const room = (await ok(call('POST', '/api/rooms', { title: `Tekrar ${rnd(2)}` }, owner.session), 'oda')).room.id;

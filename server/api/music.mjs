@@ -23,7 +23,8 @@
 //     volume { level }       how loud the music is in the room, 0–100 (100: as each phone has it), so the people on the
 //                            mics are heard over it; the voices are not touched
 //     stop                   the music stops for everyone, the list stays (the bar's "Kapat")
-//     clear                  the list empties and the music stops ("Listeyi boşalt"; older apps' "Kapat")
+//     clear { mine? }        mine: only the rows I added leave ("Listeyi boşalt"; the app shows people only their own
+//                            rows); without it (older apps) the whole list empties and the music stops
 //   POST /api/rooms/dj { room, user, dj }    → { dj }                   (owner only; DJ_LIMITS by the room's level)
 //   DJ modu (a mixer sent live from the mic by the owner or a DJ): dj-live.mjs.
 //
@@ -492,6 +493,9 @@ export const musicRoutes = {
       } else if (b.action === 'stop') {
         guard(cur);
         if (cur) await setClock(c, room.id, null, null, null);
+      } else if (b.action === 'clear' && b.mine === true) {
+        // Someone else's song goes on; when mine was playing, the next row left starts.
+        await dropFromQueues(c, 'room_id = $1 AND added_by = $2', [room.id, me.id]);
       } else if (b.action === 'clear') {
         // Everything on the list goes: only who may touch every row of it.
         s.list.forEach(guard);

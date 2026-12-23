@@ -121,6 +121,24 @@ describe('odanın saati', () => {
     assert.deepEqual(parseMusic({ tracks: [T('5', 60)], others: [], order: [], startedAt: 1, pausedAt: null })?.list.map((t) => t.key), ['5']);
   });
 
+  test('herkes listede yalnız kendi eklediklerini görür; hiçbir şey çalmazken ▶ kendi parçasını başlatır', async () => {
+    const { myRows, startMine } = await music();
+    const list = [{ ...T('1', 60), by: 'a' }, { ...T('2', 60), by: 'b' }, { ...T('3', 60), by: 'a' }];
+    assert.deepEqual(myRows(list, 'a').map((t) => t.key), ['1', '3']);
+    assert.deepEqual(myRows(list, 'b').map((t) => t.key), ['2']);
+    assert.deepEqual(myRows(list, 'c'), []);
+    assert.deepEqual(myRows(list, null), []);
+    assert.deepEqual(startMine(myRows(list, 'a'), 'first'), { action: 'jump', key: '1' });
+    assert.deepEqual(startMine(myRows(list, 'a'), 'last'), { action: 'jump', key: '3' });
+    assert.equal(startMine([], 'first'), null);
+    // The sheet draws, counts and picks from my rows only.
+    const src = fs.readFileSync(path.resolve(import.meta.dirname, '../src/components/room/room-music.tsx'), 'utf8');
+    assert.match(src, /const mine = myRows\(shown\.list, myServerId\(\)\);/);
+    assert.match(src, /list=\{mine\}\n\s+order=\{shown\.list\}/);
+    assert.equal(src.split('shown.list').length - 1, 2, 'başkalarının satırları yalnız sıra hesabına girer');
+    assert.match(src, /action: 'clear', mine: true/);
+  });
+
   test('arama Türkçe harfleri ayırt etmez; ad, sanatçı ya da ekleyende arar', async () => {
     const { matchTrack } = await music();
     const t = { title: 'Şarkı İçin', artist: 'Işık Grubu', byName: 'Deniz' };
