@@ -1316,6 +1316,19 @@ describe('Kadın doğrulaması: başlangıç günü', () => {
     assert.match(impactOf(KEY, null, '2026-12-20', { now: NOW }), /^20 Aralık 2026 \(İstanbul saatiyle 00\.00\) itibaren profilde kadın yalnız yüzünü doğrulamış hesaplarda görünür/);
     assert.match(impactOf(KEY, '2026-12-20', null, { now: NOW }), /Kadın doğrulaması zorunluluğu kalkar/);
   });
+
+  test('duyurulmuş gün, gelmeden ileri alınabilir (30 gün yeniden sayılmaz); öne alınamaz, geldikten sonra ertelenemez', () => {
+    const now = Date.parse('2026-12-24T10:00:00+03:00');
+    checkChange(KEY, '2027-01-11', '2027-01-18', { now });
+    checkChange(KEY, '2027-01-11', '2027-01-12', { now });
+    refused(() => checkChange(KEY, '2027-01-11', '2027-01-10', { now }), /en erken 24 Ocak 2027/);
+    refused(() => checkChange(KEY, null, '2027-01-18', { now }), /en erken 24 Ocak 2027/);
+    refused(() => checkChange(KEY, '', '2027-01-18', { now }), /en erken 24 Ocak 2027/);
+    checkChange(KEY, '2027-01-11', '2027-01-18', { now: Date.parse('2027-01-10T23:59:59+03:00') });
+    refused(() => checkChange(KEY, '2027-01-11', '2027-01-18', { now: Date.parse('2027-01-11T00:00:00+03:00') }), /en erken 10 Şubat 2027/);
+    assert.match(impactOf(KEY, '2027-01-11', '2027-01-18', { now }), /^18 Ocak 2027 .* Önceki gün \(11 Ocak 2027\) geçersiz olur/);
+    assert.doesNotMatch(impactOf(KEY, null, '2027-02-01', { now }), /Önceki gün/);
+  });
 });
 
 describe('Doğrulamasız yayıncının kazancı: başlangıç günü', () => {

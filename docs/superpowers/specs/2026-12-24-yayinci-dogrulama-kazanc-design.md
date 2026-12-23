@@ -18,9 +18,11 @@ hepsi doğruysa:
 **Yazılmış hiçbir şey geri alınmaz**: bakiye, kilitli elmas, yazılmış komisyon ve o güne kadar biten haftanın bonusu
 (11–17 Ocak, 18 Ocak 00.00'da kapanır) olduğu gibi kalır.
 
-`woman_verify_from` (11 Ocak 2027) ayrı bir kuraldır ve değişmez: "Kadın" görünmesi, para çekme, Hemen Tanış. İki şey
+`woman_verify_from` ayrı bir kuraldır: "Kadın" görünmesi, para çekme, Hemen Tanış. Canlıda 11 Ocak 2027 yazılı; sahipler
+24 Aralık'ta onun da 18 Ocak'a alınmasını istedi. Panel, duyurulmuş ve gelmemiş bir günün ileri alınmasına izin verir
+(30 gün yeniden sayılmaz); günü canlıda sahip girer. İki şey
 kazanç gününe bağlanır: gün girilmişse doğrulama eksikliği ajansa katılmayı engellemez, ve yönetim yayıncısı (ajanssız
-kadın) yayıncılığını 11 Ocak'ta değil kazanç gününde kaybeder.
+kadın) yayıncılığını bu kuralın gününde değil kazanç gününde kaybeder.
 
 | Doğrulamanın hali | Kazanç |
 | --- | --- |

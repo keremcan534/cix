@@ -1961,7 +1961,7 @@ export const REGISTRY = {
     field: 'womanVerifyFrom',
     group: 'Kimlik doğrulama',
     label: 'Kadın doğrulaması: başlangıç günü',
-    help: `Bu günden itibaren (İstanbul saatiyle 00.00) profilde “Kadın” yalnız yüz doğrulamasını geçmiş hesaplarda görünür: canlı selfie profil fotoğrafıyla eşleşir, aynı yüz başka hesapta yoktur ve yapay zekâ fotoğrafı kadın olarak okur (diyemezse ekip Doğrulamalar’da karar verir). Doğrulamamış kadın hesaplar başkalarına cinsiyetsiz görünür; yayıncılık, para çekme, Hemen Tanış ve kadın hesap özellikleri doğrulayana kadar kapanır (aşağıda kazanç günü girilmişse yayıncılık o güne kadar sürer); ajans sözleşmeleri bozulmaz, o güne kadar açılmış çekim talepleri olduğu gibi işlenir. Gün en erken ${FAMILY_STREAMER_NOTICE_DAYS} gün sonrası olabilir; kaydedilince doğrulamamış kadın hesaplara bildirim gider. Kadın başına doğrulama yaklaşık 0,25 USD; gün ayarlıyken kadınların doğrulaması aylık bütçeye takılmaz, bu yüzden Didit kredisini kadın sayısına göre yükleyin. Varsayılan (boş): şart yok.`,
+    help: `Bu günden itibaren (İstanbul saatiyle 00.00) profilde “Kadın” yalnız yüz doğrulamasını geçmiş hesaplarda görünür: canlı selfie profil fotoğrafıyla eşleşir, aynı yüz başka hesapta yoktur ve yapay zekâ fotoğrafı kadın olarak okur (diyemezse ekip Doğrulamalar’da karar verir). Doğrulamamış kadın hesaplar başkalarına cinsiyetsiz görünür; yayıncılık, para çekme, Hemen Tanış ve kadın hesap özellikleri doğrulayana kadar kapanır (aşağıda kazanç günü girilmişse yayıncılık o güne kadar sürer); ajans sözleşmeleri bozulmaz, o güne kadar açılmış çekim talepleri olduğu gibi işlenir. Gün en erken ${FAMILY_STREAMER_NOTICE_DAYS} gün sonrası olabilir; kaydedilmiş gün, gelmeden istenen ileri bir güne ertelenebilir. Kaydedilince doğrulamamış kadın hesaplara bildirim gider. Kadın başına doğrulama yaklaşık 0,25 USD; gün ayarlıyken kadınların doğrulaması aylık bütçeye takılmaz, bu yüzden Didit kredisini kadın sayısına göre yükleyin. Varsayılan (boş): şart yok.`,
     type: 'date',
     bounds: { noticeDays: FAMILY_STREAMER_NOTICE_DAYS, format: 'YYYY-MM-DD' },
     parse(v) {
@@ -1972,15 +1972,22 @@ export const REGISTRY = {
       if (d < '2026-01-01' || d > '2100-12-31') bad('Başlangıç günü 2026 ile 2100 arasında olmalı');
       return d;
     },
+    // A day already announced may move later while it hasn't come (owners, 24 Dec 2026: 11 → 18 January): nobody's
+    // notice gets shorter.
     change(before, after, { now = Date.now() } = {}) {
       if (!after || after === before) return;
+      if (before && dayStartMs(before) > now && after > before) return;
       const first = firstEndDay(now);
       if (after < first) bad(`Başlangıç günü en erken ${dayWords(first)} olabilir: kadın hesaplara en az ${FAMILY_STREAMER_NOTICE_DAYS} gün önceden haber verilir.`);
     },
     big: () => true,
-    impact(before, after) {
+    impact(before, after, { now = Date.now() } = {}) {
       if (!after) return before ? 'Kadın doğrulaması zorunluluğu kalkar: “Kadın” seçen her hesap yeniden kadın görünür. Doğrulamalar ve rozetler kalır.' : 'Görünür bir etkisi yok.';
-      return `${dayWords(after)} (İstanbul saatiyle 00.00) itibaren profilde kadın yalnız yüzünü doğrulamış hesaplarda görünür; doğrulamayanlar cinsiyetsiz görünür ve kadın hesap özellikleri kapanır. Doğrulamamış kadın hesaplara birkaç dakika içinde SimilarClub Sistem’den bildirim gider.`;
+      const told =
+        before && dayStartMs(before) > now
+          ? `Önceki gün (${dayWords(before)}) geçersiz olur; yeni gün doğrulamamış kadın hesaplara birkaç dakika içinde SimilarClub Sistem’den yazılır.`
+          : 'Doğrulamamış kadın hesaplara birkaç dakika içinde SimilarClub Sistem’den bildirim gider.';
+      return `${dayWords(after)} (İstanbul saatiyle 00.00) itibaren profilde kadın yalnız yüzünü doğrulamış hesaplarda görünür; doğrulamayanlar cinsiyetsiz görünür ve kadın hesap özellikleri kapanır. ${told}`;
     },
   },
   // Doğrulamasız yayıncının kazancı (owners, 24 Dec 2026; earning-rule.mjs): the day earnings start needing the check.

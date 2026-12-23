@@ -224,7 +224,7 @@ ileride "doğrulanmış profil" için kalıyor; hangisinin çalışacağını su
   onaylayabilir), belki aynıysa ekibe düşer. Sonra selfiedeki cinsiyet yapay zekâyla okunur (0,10 USD) ve hesaptaki
   cinsiyetle karşılaştırılır: tutarsa onay; tutmazsa ya da emin değilse ekibe düşer.
 - **Kadın simgesi:** Kadın hesabın simgesi yalnız doğrulanınca görünür (Canlı ayarlar › Kimlik doğrulama › kadın
-  doğrulama başlangıç günü; şu an 11 Ocak 2027). Erkek hesapların simgesi doğrulamadan bağımsız, eskisi gibi.
+  doğrulama başlangıç günü; 11 Ocak 2027 yazılı, sahipler 24 Aralık'ta 18 Ocak 2027'ye alınmasını istedi). Erkek hesapların simgesi doğrulamadan bağımsız, eskisi gibi.
 - Mavi rozet bu modda verilmez; eskiden verilmiş rozetler kalır.
 - **Ben › Kimlik Doğrulamam'daki kırmızı nokta** (sahipler, 23 Aralık 2026): cinsiyet doğrulaması yapılana kadar yanar,
   yapınca söner (`verifyDot`). Kişi kendi `genderVerified` cevabını cinsiyetini gizlese de alır; başkası gizli cinsiyette
