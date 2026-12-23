@@ -7,54 +7,34 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/text';
 import { Art } from '@/components/Art';
+import { DiamondRow, RowLine, RowSheet, RowSkeletons } from '@/components/diamond-rows';
 import { ExchangeSheet } from '@/components/exchange-sheet';
 import { IncomeSources } from '@/components/income-sources';
 import { AgencyPayoutCard } from '@/components/agency-payout-card';
 import { LoadError } from '@/components/load-error';
 import { Card, Header } from '@/components/ui';
 import { userById } from '@/data/mock';
-import { RULES, pct } from '@/data/rules';
+import { RULES } from '@/data/rules';
 import { showAlert } from '@/lib/alert';
 import { callsAvailable, liveMode } from '@/lib/live';
 // usd: at the server's diamond value (Canlı ayarlar › diamonds_per_usd), not the compiled 1.000 💎 = $1.
 import { liveRules, liveUsd as usd, useLiveCatalog } from '@/lib/live/catalog-live';
-import { useLiveEarnings, useLiveLedger } from '@/lib/live/earnings';
+import { useLatestDiamonds } from '@/lib/live/diamond-ledger';
+import { useLiveEarnings } from '@/lib/live/earnings';
 import { useServerWithdrawals } from '@/lib/live/withdraw';
 import { withdrawLimits } from '@/lib/withdraw-form';
 import { offersCashOut } from '@/lib/withdraw-rules';
 import { diamondValueTl, selfExchangeRate } from '@/lib/coins-bank';
 import { activeLocks, lockLabel, lockLength, lockProgress, nextUnlock, timeLeft, type DiamondLock } from '@/lib/diamond-locks';
+import { useDemoRows, useTrDay } from '@/lib/diamond-hooks';
+import type { Row } from '@/lib/diamond-ledger';
 import { raw } from '@/lib/i18n';
-import { diamondIncome, giftOfReason, ledgerTime, type LedgerEntry } from '@/lib/ledger-view';
-import { stampLabel } from '@/lib/tr';
-import { useApp, type Earning, type EarningSource } from '@/store';
+import { INCOME_LABEL } from '@/lib/income-label';
+import { useApp } from '@/store';
 import { makeStyles, useTheme } from '@/theme';
 import { Icon3D } from '@/components/Icon3D';
 
-// Income labels for each store earning source.
-export const INCOME_LABEL: Record<EarningSource, string> = {
-  Hediye: 'Oda Hediyeleri Geliri',
-  Arama: 'Arama Geliri',
-  'Cazibe bonusu': 'Yankı Bonusu',
-  Görev: 'Görev Ödülü',
-  'Ajans bonusu': 'Ajans bonusu',
-  'Oda sahibi bonusu': 'Oda sahibi bonusu',
-  'Aile bonusu': 'Aile bonusu',
-  'Arama bonusu': 'Arama bonusu',
-};
-
-/** Right-hand detail line: the stored gift for gift income, else the rule behind it. */
-export const incomeDetail = (e: Earning) => {
-  if (e.source === 'Hediye') {
-    // Older rows have no gift stored; the price alone can't tell which gift it was.
-    const g = e.gift;
-    return g ? `${g.emoji} ${g.name} x${g.count}` : '🎁 Hediye';
-  }
-  if (e.source === 'Oda sahibi bonusu') return `Bonus ${pct(RULES.roomOwnerBonus)}`;
-  if (e.source === 'Arama') return 'Görüntülü arama';
-  return 'Platform ödülü';
-};
-
+/** Earnings listed here; the rest is in Kazanç Detayları. */
 const PREVIEW = 10;
 /** Locks shown before "Tümünü gör". */
 const LOCK_PREVIEW = 5;
@@ -72,12 +52,15 @@ function useMinuteClock() {
 
 export default function IncomeScreen() {
   const app = useApp();
-  const { diamondLocks, earnings } = app;
+  const { diamondLocks } = app;
   const live = liveMode();
   // Live mode: the server's totals (summed over every lock) and its lock rows; the store's numbers only until the
-  // first answer. The history is the server's ledger, not this phone's record of balance changes.
+  // first answer. The newest earnings are the server's own rows, not this phone's record of balance changes.
   const server = useLiveEarnings();
-  const history = useLiveLedger();
+  const latest = useLatestDiamonds();
+  const today = useTrDay();
+  const demo = useDemoRows(today);
+  const [open, setOpen] = useState<Row | null>(null);
   const fromServer = live && server.status === 'ready';
   const diamonds = fromServer ? server.diamonds : app.diamonds;
   const free = fromServer ? server.withdrawable : app.withdrawableDiamonds;
@@ -104,7 +87,7 @@ export default function IncomeScreen() {
   // The server lists the soonest 100 locks; its total counts them all.
   const listed = locks.reduce((t, l) => t + l.amount, 0);
   const next = nextUnlock(locks, now);
-  const income = live ? diamondIncome(history.rows) : [];
+  const income = live ? latest.rows : demo.filter((e) => e.amount > 0);
   const lockedNote = locked > 0 ? `\n\n${fmt(locked)} elmasın kilidi henüz açılmadı; açıldıkça bu tutara eklenir.` : '';
   // Three ways out, all from the withdrawable part: Çevir (own diamonds → coins at the in-app price), Anında
   // bozdur (Coins Bank pays the cash value now) and Para Çek (weekly payout).
@@ -196,7 +179,7 @@ export default function IncomeScreen() {
             !!withdrawState.cashOut?.why && (
               // id_required (Canlı ayarlar › Kimlik doğrulama): the sentence opens the verification screen.
               <Text
-                style={[styles.exchangeSub, { marginTop: 8 }, (withdrawState.cashOut.code === 'id_required' || withdrawState.cashOut.code === 'woman_verify_needed') && { textDecorationLine: 'underline' }]}
+                style={[styles.cardNote, (withdrawState.cashOut.code === 'id_required' || withdrawState.cashOut.code === 'woman_verify_needed') && { textDecorationLine: 'underline' }]}
                 onPress={withdrawState.cashOut.code === 'id_required' || withdrawState.cashOut.code === 'woman_verify_needed' ? () => router.push('/kimlik-dogrulama') : undefined}
               >
                 {withdrawState.cashOut.why}
@@ -204,7 +187,7 @@ export default function IncomeScreen() {
             )
           )}
           {pendingWithdraw && (
-            <Text style={[styles.exchangeSub, { marginTop: 8 }]} onPress={() => router.push('/yayinci/cek')}>
+            <Text style={styles.cardNote} onPress={() => router.push('/yayinci/cek')}>
               Bekleyen çekim talebi: {fmt(pendingWithdraw.diamonds)} elmas. Sonuçlanana kadar bakiyeden ayrı tutulur.
             </Text>
           )}
@@ -272,29 +255,30 @@ export default function IncomeScreen() {
           </Pressable>
         </View>
 
-        {live ? (
-          history.status === 'error' ? (
-            <LoadError text="Elmas geçmişin sunucudan okunamadı." onRetry={history.reload} />
-          ) : history.status !== 'ready' ? (
-            <Card style={styles.noLocks}>
-              <Text style={[styles.dim, { flex: 1 }]}>Yükleniyor…</Text>
-            </Card>
-          ) : income.length === 0 ? (
-            <NoIncome />
-          ) : (
-            income.slice(0, PREVIEW).map((e) => <ServerIncomeRow key={e.id} e={e} />)
-          )
-        ) : earnings.length === 0 ? (
+        {live && latest.status === 'error' ? (
+          <LoadError text="Elmas geçmişin sunucudan okunamadı." onRetry={latest.reload} />
+        ) : live && latest.status !== 'ready' ? (
+          <Card style={styles.income}>
+            <RowSkeletons count={5} />
+          </Card>
+        ) : income.length === 0 ? (
           <NoIncome />
         ) : (
-          earnings.slice(0, PREVIEW).map((e) => <EarningRow key={e.id} e={e} />)
-        )}
-        {(live ? income.length : earnings.length) > PREVIEW && (
-          <Pressable onPress={() => router.push('/gelir/detay')} style={{ alignItems: 'center', paddingVertical: 6 }}>
-            <Text style={{ color: colors.primaryText, fontWeight: '700' }}>{live ? 'Tümünü gör' : `Tümünü gör (${earnings.length})`}</Text>
-          </Pressable>
+          <Card style={styles.income}>
+            {income.slice(0, PREVIEW).map((e, i) => (
+              <View key={e.id}>
+                {i > 0 && <RowLine />}
+                <DiamondRow row={e} today={today} onPress={setOpen} />
+              </View>
+            ))}
+            <RowLine />
+            <Pressable onPress={() => router.push('/gelir/detay')} style={({ pressed }) => [styles.incomeMore, pressed && { opacity: 0.8 }]} accessibilityRole="button">
+              <Text style={{ color: colors.primaryText, fontSize: 13, fontWeight: '700' }}>Tümünü gör</Text>
+            </Pressable>
+          </Card>
         )}
       </ScrollView>
+      {open && <RowSheet row={open} onClose={() => setOpen(null)} />}
       <ExchangeSheet visible={exchange} onClose={() => setExchange(false)} split={fromServer ? { diamonds, withdrawable: free, locked } : undefined} />
     </SafeAreaView>
   );
@@ -344,42 +328,6 @@ function LockRow({ lock, now, first }: { lock: DiamondLock; now: number; first: 
   );
 }
 
-/** One server ledger row of incoming diamonds: a gift (with its sender) or a platform credit. */
-export function ServerIncomeRow({ e }: { e: LedgerEntry }) {
-  const styles = useStyles();
-  const gift = giftOfReason(e.reason);
-  return (
-    <Card style={styles.row}>
-      <View style={{ flex: 1, gap: 4 }}>
-        <Text style={styles.rowTitle} numberOfLines={1}>{gift ? 'Hediye geliri' : e.shown}</Text>
-        <Text style={styles.sender} numberOfLines={1}>{e.counterparty ? userById(e.counterparty).name : 'Similar Club'}</Text>
-        <Text style={styles.dim}>{ledgerTime(e.createdAt)}</Text>
-      </View>
-      <View style={{ alignItems: 'flex-end', gap: 6, flexShrink: 1 }}>
-        <Text style={styles.amount}>+{fmt(e.amount)} 💎</Text>
-        {gift && <Text style={styles.dim} numberOfLines={1}>🎁 {gift.name} x{gift.count}</Text>}
-      </View>
-    </Card>
-  );
-}
-
-export function EarningRow({ e }: { e: Earning }) {
-  const styles = useStyles();
-  return (
-    <Card style={styles.row}>
-      <View style={{ flex: 1, gap: 4 }}>
-        <Text style={styles.rowTitle}>{INCOME_LABEL[e.source]}</Text>
-        {e.fromId ? <Text style={styles.sender}>{userById(e.fromId).name}</Text> : <Text style={styles.sender}>Similar Club</Text>}
-        <Text style={styles.dim}>{stampLabel(e.day, e.time)}</Text>
-      </View>
-      <View style={{ alignItems: 'flex-end', gap: 6 }}>
-        <Text style={styles.amount}>+{fmt(e.amount)} 💎</Text>
-        <Text style={styles.dim}>{incomeDetail(e)}</Text>
-      </View>
-    </Card>
-  );
-}
-
 const useStyles = makeStyles(({ colors, semantic, ink, dark }) => ({
   safe: { flex: 1, backgroundColor: colors.bg },
   headIcon: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.cardAlt, alignItems: 'center', justifyContent: 'center' },
@@ -400,6 +348,8 @@ const useStyles = makeStyles(({ colors, semantic, ink, dark }) => ({
   exchangeBtn: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 16, backgroundColor: semantic.money, borderRadius: 18, paddingVertical: 12, paddingHorizontal: 16, borderBottomWidth: 3, borderBottomColor: semantic.moneyEdge },
   exchangeTitle: { color: semantic.moneyInk, fontWeight: '900', fontSize: 16 },
   exchangeSub: { color: semantic.moneyInk, fontSize: 12, opacity: 0.8, marginTop: 1 },
+  // The lines under the buttons: on the card, not on the gold button (whose ink they can't be read in on dark).
+  cardNote: { color: colors.textDim, fontSize: 12, marginTop: 8 },
   bankLink: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.card, borderRadius: 18, padding: 14, borderWidth: 1, borderColor: colors.border },
   sectionHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
   sectionTitle: { color: colors.text, fontSize: 18, fontWeight: '700', flex: 1 },
@@ -413,6 +363,8 @@ const useStyles = makeStyles(({ colors, semantic, ink, dark }) => ({
   track: { height: 4, borderRadius: 2, backgroundColor: ink(0.1), overflow: 'hidden' },
   trackFill: { height: 4, borderRadius: 2, backgroundColor: semantic.success },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  income: { padding: 0, paddingVertical: 4, overflow: 'hidden' },
+  incomeMore: { alignItems: 'center', justifyContent: 'center', minHeight: 40 },
   rowTitle: { color: colors.text, fontSize: 16, fontWeight: '600' },
   sender: { color: dark ? '#FF94C2' : semantic.actionText, fontWeight: '700' },
   // Diamond amount: white in the dark scheme (as before), the diamond's blue on the light one.

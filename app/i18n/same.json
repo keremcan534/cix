@@ -9,9 +9,7 @@
  "Admin’e gönderildi": [
   "lib/agency-apps.ts"
  ],
- "Aile bonusu": [
-  "app/gelir/detay.tsx"
- ],
+ "Aile bonusu": [],
  "Aile kurallarına uymadı": [],
  "Aileye zarar veren davranış": [],
  "Ajans": [
@@ -22,9 +20,7 @@
   "lib/agency-net.ts",
   "lib/support-tickets.ts"
  ],
- "Ajans bonusu": [
-  "app/gelir/detay.tsx"
- ],
+ "Ajans bonusu": [],
  "Ajans transferi": [
   "data/catalog.ts"
  ],
@@ -49,12 +45,10 @@
   "lib/live/index.ts"
  ],
  "Arama": [
-  "app/gelir/detay.tsx",
   "lib/diamond-locks.ts",
   "store.tsx"
  ],
  "Arama bonusu": [
-  "app/gelir/detay.tsx",
   "lib/diamond-locks.ts"
  ],
  "Arkadaşlar": [
@@ -251,8 +245,7 @@
  "Gezgin": [],
  "Giriş efekti": [],
  "Görev": [
-  "app/aile.tsx",
-  "app/gelir/detay.tsx"
+  "app/aile.tsx"
  ],
  "Görüntülü": [
   "data/presence.ts",
@@ -270,7 +263,6 @@
  ],
  "Hareketli oda kapağı": [],
  "Hediye": [
-  "app/gelir/detay.tsx",
   "components/room/live-room.tsx",
   "lib/diamond-locks.ts",
   "store.tsx"
@@ -376,7 +368,6 @@
  "Oda kenarlığı": [],
  "Oda kilitleme": [],
  "Oda sahibi bonusu": [
-  "app/gelir/detay.tsx",
   "components/room/live-room.tsx",
   "lib/diamond-locks.ts"
  ],

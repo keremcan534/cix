@@ -379,23 +379,23 @@ export const walletRoutes = {
       o.diamonds += Number(x.diamonds);
       o.count += Number(x.n);
     }
-    const row = (key, label) => ({ key, label, diamonds: by[key]?.diamonds ?? 0, count: by[key]?.count ?? 0, live: true });
+    const row = ({ key, label }) => ({ key, label, diamonds: by[key]?.diamonds ?? 0, count: by[key]?.count ?? 0, live: true });
     // The order the owners asked for (12 Dec 2026): the five main ones first, the rest under them.
     const sources = [
-      row('room', 'Oda hediyeleri'),
-      row('message_fee', 'Mesaj ücretleri'),
-      row('chat', 'Mesajdan gelen hediyeler'),
-      row('voice_call', 'Sesli arama ve eşleşme'),
-      row('video_call', 'Görüntülü arama ve eşleşme'),
-      row('moment', 'Anlar hediyeleri'),
-      row('profile', 'Profilden gelen hediyeler'),
-      row('family', 'Aile sohbetinden gelen hediyeler'),
-      row('other', 'Diğer hediyeler'),
+      row({ key: 'room', label: 'Oda hediyeleri' }),
+      row({ key: 'message_fee', label: 'Mesaj ücretleri' }),
+      row({ key: 'chat', label: 'Mesajdan gelen hediyeler' }),
+      row({ key: 'voice_call', label: 'Sesli arama ve eşleşme' }),
+      row({ key: 'video_call', label: 'Görüntülü arama ve eşleşme' }),
+      row({ key: 'moment', label: 'Anlar hediyeleri' }),
+      row({ key: 'profile', label: 'Profilden gelen hediyeler' }),
+      row({ key: 'family', label: 'Aile sohbetinden gelen hediyeler' }),
+      row({ key: 'other', label: 'Diğer hediyeler' }),
     ];
     // An agency assistant's share (agency-assistants.mjs): the whole diamonds that reached the wallet, shown to
     // whoever is or was an assistant.
     const assistant = by.assistant || (await db.query('SELECT 1 FROM agency_assistants WHERE user_id = $1 LIMIT 1', [u.id])).rowCount > 0;
-    if (assistant) sources.push(row('assistant', 'Ajans asistanı payı'));
+    if (assistant) sources.push(row({ key: 'assistant', label: 'Ajans asistanı payı' }));
     return { period, total: sources.reduce((a, x) => a + x.diamonds, 0), sources };
   },
 

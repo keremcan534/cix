@@ -68,7 +68,8 @@ const MARKED = {
   // A person's own diamonds by day, week or month: how many rows that is depends on whose and which period.
   'diamond-ledger.mjs': [
     '`${PLAN_PER_CALL} SELECT x.*, g.gift_id,',
-    "`${PLAN_PER_CALL} SELECT to_char(x.day, 'YYYY-MM-DD') AS day,",
+    "`${PLAN_PER_CALL} SELECT to_char(x.day, 'YYYY-MM-DD') AS day, x.kind, x.plus,",
+    "`${PLAN_PER_CALL} SELECT to_char(x.day, 'YYYY-MM-DD') AS day, x.kind, x.sender,",
     '`${PLAN_PER_CALL} SELECT ${KIND_SQL} AS kind, l.reason, l.counterparty,',
   ],
   'agency.mjs': [

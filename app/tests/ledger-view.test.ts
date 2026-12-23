@@ -1,10 +1,10 @@
 /// <reference types="node" />
 // The server's wallet history as Gelir and Cüzdan show it (lib/ledger-view): gift rows read from the server's
-// reason text, the three Kazanç Detayları tabs, gifts grouped with their senders and today's coin top-ups.
+// reason text, the diamonds that came in and today's coin top-ups.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { coinsAddedOn, diamondIncome, giftOfReason, groupGifts, incomeKind, toLedgerEntry, type LedgerEntry, type RawLedgerRow } from '@/lib/ledger-view';
+import { coinsAddedOn, diamondIncome, giftOfReason, toLedgerEntry, type LedgerEntry, type RawLedgerRow } from '@/lib/ledger-view';
 
 let n = 0;
 const row = (p: Partial<RawLedgerRow>): LedgerEntry =>
@@ -23,14 +23,6 @@ describe('Sunucu cüzdan kayıtları', () => {
     assert.equal(giftOfReason('Elmas çekim talebi'), null);
   });
 
-  test('Kazanç Detayları tabs', () => {
-    assert.equal(incomeKind(row({ amount: 250, reason: 'Hediye alındı: Gül ×25' })), 'social');
-    assert.equal(incomeKind(row({ amount: -50_000, reason: 'Elmas çekim talebi' })), 'spend');
-    assert.equal(incomeKind(row({ amount: 50_000, reason: 'Çekim reddedildi, iade', channel: 'cekim' })), 'spend');
-    assert.equal(incomeKind(row({ amount: 300, reason: 'Görev ödülü' })), 'system');
-    assert.equal(incomeKind(row({ currency: 'coin', amount: 300, reason: 'Jeton yüklendi' })), null);
-  });
-
   test('diamond income leaves out coins, spending and withdrawal refunds', () => {
     const rows = [
       row({ amount: 250, reason: 'Hediye alındı: Gül ×25' }),
@@ -40,20 +32,6 @@ describe('Sunucu cüzdan kayıtları', () => {
       row({ amount: 40, reason: 'Görev ödülü' }),
     ];
     assert.deepEqual(diamondIncome(rows).map((r) => r.amount), [250, 40]);
-  });
-
-  test('gifts grouped by name, biggest total first, top senders by count', () => {
-    const rows = [
-      row({ amount: 100, reason: 'Hediye alındı: Gül ×10', counterparty: 'a' }),
-      row({ amount: 30, reason: 'Hediye alındı: Gül ×3', counterparty: 'b' }),
-      row({ amount: 20, reason: 'Hediye alındı: Gül ×2', counterparty: 'a' }),
-      row({ amount: 500, reason: 'Hediye alındı: Taç', counterparty: 'c' }),
-      row({ amount: 40, reason: 'Görev ödülü' }),
-    ];
-    assert.deepEqual(groupGifts(rows), [
-      { name: 'Taç', count: 1, total: 500, senders: [['c', 1]] },
-      { name: 'Gül', count: 15, total: 150, senders: [['a', 2], ['b', 1]] },
-    ]);
   });
 
   test("today's coin top-ups by Türkiye's day, the day the server counts today's spending by", () => {

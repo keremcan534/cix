@@ -60,6 +60,21 @@ export const KIND_SQL = `CASE
     ELSE 'other'
   END`;
 
+const IS_GIFT = "(l.reason LIKE 'Hediye alındı%' OR l.reason LIKE 'Çanta hediyesi alındı%')";
+const PLACE = "CASE WHEN g.room IS NOT NULL THEN 'room' ELSE coalesce(g.place, 'other') END";
+/**
+ * Gelir kaynakları's lines (wallet.mjs GET /api/wallet/income, which adds them up from gift_events, paid_events and the assistants'
+ * own ledger) as rows of the ledger, so that a line opens on the very rows it adds up. `gift`: read with the row's gift_events row
+ * `g` (GIFT_EVENT). A paid photo is a paid message there; what was taken back from an assistant is part of the line.
+ */
+export const SOURCES = {
+  ...Object.fromEntries(['room', 'chat', 'moment', 'profile', 'family', 'other'].map((key) => [key, { gift: true, sql: `${IS_GIFT} AND ${PLACE} = '${key}'` }])),
+  message_fee: { sql: "l.reason IN ('Mesaj ücreti', 'Ücretli fotoğraf')" },
+  voice_call: { sql: "(l.reason LIKE 'Sesli arama%' OR l.reason LIKE 'Sesli eşleşme%')" },
+  video_call: { sql: "(l.reason LIKE 'Görüntülü arama%' OR l.reason LIKE 'Görüntülü eşleşme%')" },
+  assistant: { sql: "l.reason LIKE 'Ajans asistanı payı%'" },
+};
+
 /** The words of a gift's row begin with one of these; a name follows, then how many, then a Şanslı gift's own mark. */
 export const GIFT_STARTS = ['Hediye alındı', 'Çanta hediyesi alındı'];
 /** "Hediye alındı: Gül ×25" → { name: 'Gül', count: 25 }. */
@@ -74,6 +89,7 @@ export const GIFT_EVENT = `CASE WHEN l.detail->>'gift' ~ '^[0-9]{1,18}$' THEN (l
 
 const TR = 3 * 3_600_000;
 export const PERIODS = ['day', 'week', 'month'];
+const FIRST_DAY = '2020-01-01';
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 /** 'YYYY-MM-DD', Türkiye's day at `at`. */
 export const trDay = (at = Date.now()) => new Date(+at + TR).toISOString().slice(0, 10);
@@ -81,9 +97,10 @@ const midnight = (day) => new Date(`${day}T00:00:00+03:00`);
 
 /**
  * The period of `day` ('YYYY-MM-DD'): its first day `start`, its last day `end`, and its bounds as instants, `from` inclusive
- * and `to` exclusive.
+ * and `to` exclusive. 'all': everything up to the end of `day`, from the first day the app could have (isDay).
  */
 export function periodOf(period, day) {
+  if (period === 'all') return { period, start: FIRST_DAY, end: day, from: midnight(FIRST_DAY), to: midnight(addDays(day, 1)) };
   let start = day;
   let next = addDays(day, 1);
   if (period === 'week') {
@@ -97,7 +114,7 @@ export function periodOf(period, day) {
 }
 
 /** Whether `day` is a real day written YYYY-MM-DD, of the years the app has had. */
-export const isDay = (day) => DAY.test(day) && day >= '2020-01-01' && !Number.isNaN(+midnight(day)) && addDays(day, 0) === day;
+export const isDay = (day) => DAY.test(day) && day >= FIRST_DAY && !Number.isNaN(+midnight(day)) && addDays(day, 0) === day;
 
 // Where the ledger's own words are of an older name of the place, or name the payer (who is shown beside them).
 const RENAMED = [

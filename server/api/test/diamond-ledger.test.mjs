@@ -333,6 +333,72 @@ describe('Hediye hediye', () => {
   });
 });
 
+describe('Gelir kaynakları', () => {
+  test('her satır, topladığı kayıtlara açılır: tutarlar ve dönemler Gelir ile aynı', async () => {
+    const [u, a, b] = [await signUp('Kaynak Kişi'), await signUp('Veren Bir'), await signUp('Veren İki')];
+    const other = await signUp('Başka Alan');
+    const now = Date.now();
+    const day = trDay(now);
+    // Today, a second before today, before this week and before this month began: every period of Gelir has its own sum.
+    const times = [now, +new Date(`${day}T00:00:00+03:00`) - 1000, +periodOf('week', day).from - 60_000, +periodOf('month', day).from - 60_000];
+    const gift = async (to, from, place, count, total, at, words) => {
+      const ev = (await h.sql.query("INSERT INTO gift_events (sender, recipient, gift_id, count, unit_price, total, room, place, ref, created_at) VALUES ($1,$2,'g1',$3,1,$4,$5,$6,$7,$8) RETURNING id", [from.user.id, to.user.id, count, total, place === 'room' ? 'oda-1' : null, ['room', 'other'].includes(place) ? null : place, rnd(12), new Date(at)])).rows[0].id;
+      await book(to.user.id, [{ amount: total, reason: words, from: from.user.id, at: new Date(at), ref: words.endsWith('(Şanslı)') ? `lucky:${rnd(8)}:1-in` : undefined, detail: { gift: Number(ev) } }]);
+    };
+    const paid = async (kind, reason, coins, at) => {
+      await h.sql.query('INSERT INTO paid_events (kind, payer, earner, coins, ref, created_at) VALUES ($1,$2,$3,$4,$5,$6)', [kind, a.user.id, u.user.id, coins, rnd(12), new Date(at)]);
+      await book(u.user.id, [{ amount: coins, reason, from: a.user.id, at: new Date(at) }]);
+    };
+    for (const [i, at] of times.entries()) {
+      for (const [j, place] of ['room', 'chat', 'moment', 'profile', 'family', 'other'].entries()) await gift(u, i % 2 ? a : b, place, j + 1, 10 * (i + 1) + j, at, GIFT('Gül', j + 1));
+      await gift(u, a, 'room', 10, 3, at, GIFT('Balon', 10, true));
+      await gift(u, b, 'room', 2, 40, at, 'Çanta hediyesi alındı: Pasta ×2');
+      await paid('message', 'Mesaj ücreti', 12, at);
+      await paid('message', 'Ücretli fotoğraf', 120, at);
+      await paid('voice_call', 'Sesli arama · 1. dakika', 100, at);
+      await paid('match_voice', 'Sesli eşleşme · 2. dakika', 90, at);
+      await paid('video_call', 'Görüntülü arama · 1. dakika', 190, at);
+      await paid('match_video', 'Görüntülü eşleşme · 1. dakika', 170, at);
+    }
+    // None of these is a line of Gelir kaynakları, and another person's gifts are theirs.
+    await book(u.user.id, [{ amount: 500, reason: 'Haftalık yayıncı bonusu' }, { amount: -7, reason: 'Jetona çevrildi', channel: 'cevir' }]);
+    await gift(other, a, 'room', 1, 9999, now, GIFT('Gül', 1));
+
+    for (const period of ['day', 'week', 'month', 'all']) {
+      const [st, income] = await call('GET', `/api/wallet/income?period=${period}`, null, u.session);
+      assert.equal(st, 200);
+      const live = income.sources.filter((s) => s.key !== 'assistant');
+      assert.equal(live.length, 9);
+      for (const s of live) {
+        const j = await get(u.session, { period, source: s.key, limit: 60 });
+        const sum = (k) => j.kinds.reduce((t, x) => t + x[k], 0);
+        assert.deepEqual([sum('in'), sum('n'), j.rows.length, j.rows.reduce((t, r) => t + r.amount, 0)], [s.diamonds, s.count, s.count, s.diamonds], `${period} ${s.key}`);
+        assert.deepEqual([j.senders.reduce((t, x) => t + x.total, 0), j.senders.reduce((t, x) => t + x.n, 0)], [s.diamonds, s.count], `${period} ${s.key} gönderenler`);
+      }
+    }
+    const room = await get(u.session, { period: 'all', source: 'room', limit: 5 });
+    assert.deepEqual([...new Set(room.rows.map((r) => r.place))], ['room']);
+    assert.deepEqual(room.senders.map((x) => x.count).reduce((t, x) => t + x, 0), 4 * (1 + 10 + 2), 'adetler');
+    const next = await get(u.session, { period: 'all', source: 'room', before: room.next });
+    assert.equal(next.rows.length, 7);
+    assert.equal(new Set([...room.rows, ...next.rows].map((r) => r.id)).size, 12);
+  });
+
+  test('ajans asistanı payı, geri alınanı ile', async () => {
+    const u = await signUp('Asistan Kişi');
+    await book(u.user.id, [{ amount: 30, reason: 'Ajans asistanı payı', channel: 'asistan' }, { amount: -10, reason: 'Ajans asistanı payı geri alındı', channel: 'asistan' }, { amount: 5, reason: 'Ajans hak edişi: Uydurma Ajans' }]);
+    const j = await get(u.session, { period: 'day', source: 'assistant' });
+    assert.deepEqual([j.rows.map((r) => r.amount), j.senders], [[-10, 30], []]);
+  });
+
+  test('bilinmeyen kaynak, başka süzgeçle birlikte ya da dönemsiz: 400; "all" yalnız kaynakla', async () => {
+    const u = await signUp('Yanlış Soran');
+    for (const q of [{ period: 'day', source: 'constructor' }, { period: 'day', source: '' }, { source: 'room' }, { period: 'day', source: 'room', kind: 'gift' }, { period: 'day', source: 'room', kind: 'gift', gift: 'Gül' }, { period: 'all' }, { period: 'all', kind: 'gift' }]) assert.equal(await status(u.session, q), 400, JSON.stringify(q));
+    assert.equal(await status(u.session, { period: 'all' }, 'gifts'), 400);
+    assert.equal(await status(u.session, { period: 'all', source: 'room' }), 200);
+  });
+});
+
 describe('Yalnız kendi kayıtları', () => {
   test('başkasının kaydı ne listede, ne toplamda, ne de sayfa işaretiyle görülür', async () => {
     const [a, b] = [await signUp('Birinci'), await signUp('İkinci')];
@@ -376,6 +442,10 @@ describe('Dil', () => {
       const text = JSON.stringify([j.rows.map((r) => r.title), j.kinds.map((k) => k.label)]);
       for (const tr of ['Görüntülü arama', 'Hediyeler', 'Aramalar', "Coins Bank'a aktarıldı", 'Coins Bank aktarımı', ...(lang === 'en' ? ['Pasta', 'Mesajlar', 'Bonuslar'] : [])]) assert.equal(text.includes(tr), false, `${lang}: ${tr} (${text})`);
       assert.equal(j.rows.find((r) => r.gift).gift.name, 'Pasta');
+      const [, income] = await call('GET', '/api/wallet/income?period=day', null, u.session, { 'x-app-lang': lang });
+      const turkish = [...fs.readFileSync(new URL('../wallet.mjs', import.meta.url), 'utf8').matchAll(/row\(\{ key: '\w+', label: '([^']+)' \}\)/g)].map((m) => m[1]);
+      assert.equal(turkish.length, 10);
+      assert.deepEqual(income.sources.filter((x) => turkish.includes(x.label)), [], `${lang}: kaynak adları`);
     }
   });
 });
