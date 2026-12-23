@@ -10,10 +10,11 @@ Bir hesabın kazancı **yazılmaz** (elmas geçmez, ajans komisyonu doğmaz, son
 1. Canlı ayarlar › Kimlik doğrulama › `woman_earn_rule` açık (varsayılan **kapalı**; sahip açar).
 2. Cinsiyeti "Kadın", `woman_verified_at` boş ve ekipte bekleyen doğrulaması yok (`woman_check_open`).
 3. Onaylı bir ajansın sahibi, Coins Bank ya da ekip test hesabı değil.
-4. Kural ona başlamış: `woman_verify_from` günü geldi (11 Ocak 2027), **ya da** hesap yeni: ilk ajans bağı ya da
-   kendisi, ayar açıldıktan sonra.
+4. Kural ona başlamış: `woman_earn_from` günü geldi (sahibin verdiği tarih: **15 Ocak 2027**, 00.00 İstanbul), **ya da**
+   hesap yeni: kendisi ya da ilk ajans bağı, ayar açıldıktan sonra (o an yönetim yayıncısı olan yeni sayılmaz).
 
-Yani ayar açıldığında yayıncı olanlar **istisnadır**: o güne kadar bugünkü gibi kazanırlar. Günü tek ayar taşır.
+Yani ayar açıldığında yayıncı olanlar **istisnadır**: o güne kadar bugünkü gibi kazanırlar. Günü tek ayar taşır; profilde cinsiyet, para
+çekme ve Hemen Tanış için olan `woman_verify_from` (11 Ocak 2027) ayrı bir gündür ve bu kuralı başlatmaz.
 Başka ajansa geçmek ya da ayrılıp dönmek kimseyi "yeni" yapmaz. **Yazılmış hiçbir şey geri alınmaz**: bakiye, kilitli
 elmas, yazılmış komisyon ve o güne kadar biten haftanın bonusu olduğu gibi kalır.
 
