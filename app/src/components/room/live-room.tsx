@@ -314,7 +314,7 @@ const seatEmojiOk = (e: string) => {
   const sticker = stickerIdOf(e);
   return sticker ? !!liveSticker(sticker) : SEAT_EMOJI.has(e);
 };
-/** Lv8 joint entrance banner: both photos, the bond named ("Kanka", no level: owner, 23 Dec 2026); me first when I am one of the two. */
+/** Lv8 joint entrance banner: both photos, the bond named ("Çift Lv8"); me first when I am one of the two. */
 function jointShowOf(b: RoomBond, myAvatar: string): EntryShow {
   const [x, y] = b.b === 'me' ? [b.b, b.a] : [b.a, b.b];
   const face = (uid: string) => (uid === 'me' ? myAvatar : userById(uid).avatar);
@@ -326,7 +326,7 @@ function jointShowOf(b: RoomBond, myAvatar: string): EntryShow {
     fx: 'bond',
     colors: b.kind === 'cift' ? undefined : ['#0E1F4D', c2],
     // İlişki: its Kalp Seviyesi only (nothing when the partners hide it), never the bond's own level.
-    badge: b.rel ? (b.heart ? `Kalp Lv${b.heart}` : 'İlişki') : BOND_KINDS[b.kind].label,
+    badge: b.rel ? (b.heart ? `Kalp Lv${b.heart}` : 'İlişki') : `${BOND_KINDS[b.kind].label} Lv${b.level}`,
   };
 }
 const BOT_RIDES = COSMETICS.filter((c) => c.kind === 'ride');

@@ -160,11 +160,11 @@ export function MicHeart({ level, ...at }: Between & { level: number | null }) {
 export function MicBond({ kind, level, ...at }: Between & { kind: BondKind; level: number }) {
   const lv = bondStage(level);
   const skin = bondSkin(kind);
-  if (!skin) return <BondMark kind={kind} level={level} size={at.size} />;
+  if (!skin) return <BondMark kind={kind} level={level} size={at.size} label={false} />;
   const heart = Math.round(at.size * heartTier(lv).scale);
   return (
     <MicMark {...at} lv={lv} skin={skin} heart={heart}>
-      <BondMark kind={kind} level={level} size={heart} />
+      <BondMark kind={kind} level={level} size={heart} label={false} />
     </MicMark>
   );
 }

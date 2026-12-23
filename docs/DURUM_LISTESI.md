@@ -329,8 +329,7 @@ Ayrıntı: [`AILE_FAZ6.md`](AILE_FAZ6.md).
   - **SimilarClub Sistem'de bağ bildirimleri (sunucu, eski APK'da Duyuru kartı):** her değişiklik bir kez; push'a dokununca yeni APK Bağlar sekmesini açar (eskiden boş Bildirimler).
   - **Bağı bitir (yeni APK):** her satırda görünür düğme; bekleme süresi panelden.
   - **Panelden bağ işaretleri (yeni APK, 21 Kasım; [`BAGLAR.md`](BAGLAR.md)):** panelde Hediyeler › Bağ işaretleri: her bağ türünün 20 seviyesine durağan resim, hareketli WebP ya da SVGA ve boyut. Yeni APK odada ve profilde tasarımı çizer (tasarım bir üst tasarıma kadar sürer); eski APK kendi işaretini çizer. Telefonda denenmeli: hareketli WebP'nin odada oynaması ve büyük boyutun yüzlere taşması.
-  - **Simgede "Lv" yazmaz (yeni uygulama sürümü, 23 Aralık 2026):** odada, rozette ve sohbette yalnız simge görünür.
-  - Telefonda denenmeli: odadaki işaretin büyüklüğü küçük ekranlı telefonlarda.
+  - Telefonda denenmeli: odadaki işaretin büyüklüğü ve "Lv" etiketinin okunması küçük ekranlı telefonlarda.
 - **Maske (görüntülü arama ve eşleşme, kadınlar, Android):** kendi küçük görüntüsünün altındaki **Maske** düğmesi sırayla Kapalı → Göz maskesi → Mozaik yüz → Emoji yüz yapar. Güzellik düğmesi de oraya taşındı. Seçim telefonda kalır, bir sonraki aramada da açık başlar.
   - **Yenilendi (27 Kasım 2026, sahiplerin şikâyeti: maske yüzü takip etmiyor, kayıyor, çirkin):**
     - Yüzü artık Google ML Kit buluyor. Modeli APK'nın içinde geldiği için internet gerekmez. Yüzü saniyede 25 kereye kadar arıyor ve göz noktalarını da veriyor.

@@ -135,7 +135,7 @@ export const shownTopBond = (s: BondsState, isMe: boolean) => (isMe || !s.hidden
 
 // --- Header pieces --------------------------------------------------------------------------------------
 
-/** Lv2+: the bond's symbol next to the name, no words (owner, 23 Dec 2026). A relationship keeps its own chip. */
+/** Lv2+: a small chip next to the name. */
 export function BondBadge({ bond, onPress }: { bond: Bond | null; onPress: () => void }) {
   const styles = useStyles();
   // İlişki: the Kalp Seviyesi only (none shown when its partners hide the level); never the bond's own level.
@@ -154,7 +154,12 @@ export function BondBadge({ bond, onPress }: { bond: Bond | null; onPress: () =>
   const k = BOND_KINDS[bond.kind];
   return (
     <Pressable onPress={onPress} hitSlop={{ top: 8, bottom: 13, left: 6, right: 6 }} accessibilityLabel={`${k.label} bağı, seviye ${bond.level}`}>
-      <BondMark kind={bond.kind} level={bond.level} size={26} />
+      <LinearGradient colors={bond.kind === 'cift' ? ['#FF6F91', '#C2185B'] : ['#22B8CF', '#3B5BDB']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.badge}>
+        <BondMark kind={bond.kind} level={bond.level} size={16} label={false} />
+        <Text style={styles.badgeText}>
+          {k.label} Lv.{bond.level}
+        </Text>
+      </LinearGradient>
     </Pressable>
   );
 }
@@ -586,7 +591,7 @@ function PlainBondRow({ owner, bond, now, mine, onEnd, onGift }: { owner: User; 
           {/* The tie between the two faces, in the mark's colours, behind the mark. */}
           <LinearGradient colors={[look.ring[0], look.ring[1], look.ring[0]]} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={styles.tie} />
           <BondMark kind={bond.kind} level={bond.level} size={52} />
-          <Text style={[styles.kindLabel, { marginTop: 6 }]}>{k.label}</Text>
+          <Text style={[styles.kindLabel, { marginTop: 14 }]}>{k.label}</Text>
           <Text style={[styles.meta, { fontSize: 11 }]}>{bondDays(bond.since, now)} gün</Text>
         </View>
         <Pressable style={styles.person} onPress={() => open(partner.id)}>

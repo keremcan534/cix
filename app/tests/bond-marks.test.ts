@@ -42,8 +42,11 @@ describe('Bağ seviyeleri ve işaretleri', () => {
     assert.notDeepEqual(tierLook('cift', 1).ring, tierLook('kanka', 1).ring, 'Çift pembe, diğerleri mavi');
   });
 
-  test('odadaki işaret eski 16 px düğümden büyük, 24–34 px', () => {
+  test('odadaki işaret eski 16 px düğümden büyük, 24–34 px; etiket okunur kalır', () => {
     assert.deepEqual([40, 56, 64, 90].map(markSize), [24, 28, 32, 34]);
+    const mark = readFileSync(resolve(SRC, 'components/bond-mark.tsx'), 'utf8');
+    assert.match(mark, /Math\.max\(9, /, 'etiket 9 px altına inmez');
+    assert.match(mark, /maxFontSizeMultiplier=\{1\}/);
   });
 });
 
@@ -84,15 +87,14 @@ describe('Aynı kişiyle kurulabilecek türler (sahipler, 23 Aralık 2026: sın�
   });
 });
 
-describe('Bağ simgesinde seviye yazmaz (sahip, 23 Aralık 2026)', () => {
-  const src = (p: string) => readFileSync(resolve(SRC, p), 'utf8');
-  test('işaret, isim yanındaki rozet ve sohbet etiketi yalnız simge çizer', () => {
-    assert.doesNotMatch(src('components/bond-mark.tsx'), /Lv\{|Lv\.\{|label\s*=/, 'işaretin altında "Lv" etiketi yok');
+describe('Odada iki kişinin arasındaki simgenin altında yazı yok (sahip, 23 Aralık 2026)', () => {
+  test('odadaki işaret "Lv" etiketi olmadan çizilir; profildeki kart ve rozet seviyeyi yazar', () => {
+    const src = (p: string) => readFileSync(resolve(SRC, p), 'utf8');
+    const marks = src('components/room/mic-heart.tsx').match(/<BondMark[^>]*>/g) ?? [];
+    assert.equal(marks.length, 2);
+    for (const m of marks) assert.match(m, /label=\{false\}/);
     const badge = src('components/bonds.tsx').split('export function BondBadge')[1].split('export function BondFrame')[0];
-    assert.doesNotMatch(badge.split('if (!bond || !hasReward')[1], /<Text/, 'rozet yazısız');
-    const chip = src('components/room/room-bonds.tsx').split('export function BondChip')[1].split('const st = ')[0];
-    assert.equal(chip.match(/<Text/g)?.length, 1, 'yalnız ilişkinin kendi yazısı');
-    assert.doesNotMatch(src('components/room/live-room.tsx').split('function jointShowOf')[1].split('const BOT_RIDES')[0], /Lv\$\{b\.level\}/, 'birlikte girişte de');
+    assert.match(badge, /\{k\.label\} Lv\.\{bond\.level\}/);
   });
 });
 
