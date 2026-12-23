@@ -48,6 +48,8 @@ const opens = async (hw, what) => got(signIn(address(), phone(hw)), 200, what);
 const card = (id, who) => panel('GET', `/api/admin/crew/user?id=${id}`, null, who);
 const mark = (user, device, on, who, reason = 'Yayıncı ekranı denemesi') => panel('POST', '/api/admin/crew/device', { user, device, on, reason }, who);
 const DEVICE = '/api/admin/crew/device';
+/** The team's phones and test accounts in one list (panel › Ekip ve test). */
+const list = (who) => panel('GET', '/api/admin/crew', null, who);
 
 describe('Ekip cihazı', () => {
   const hw = rnd(8);
@@ -70,6 +72,9 @@ describe('Ekip cihazı', () => {
 
   test('yalnız Süper yönetici: başka panel rolü ve üye 403; gerekçe zorunlu; başkasının telefonu 404', async () => {
     assert.equal((await got(card(first.user.id, OPS), 403, 'kart')).code, 'super_admin_required');
+    assert.equal((await got(list(OPS), 403, 'liste')).code, 'super_admin_required');
+    await got(call('GET', '/api/admin/crew', null, first.session), 403, 'üyeye liste');
+    assert.deepEqual(await got(list(), 200, 'boş liste'), { devices: [], accounts: [], max: 5 });
     assert.equal((await got(mark(first.user.id, device, true, OPS), 403, 'işaret')).code, 'super_admin_required');
     assert.equal((await got(call('POST', DEVICE, { user: first.user.id, device, on: true, reason: 'Deneme için' }, first.session), 403, 'üye')).code, 'super_admin_required');
     const mod = await h.account('Moderatör', 'moderator');
@@ -99,6 +104,15 @@ describe('Ekip cihazı', () => {
     assert.deepEqual([no.code, no.method, no.maskedId], ['device_has_account', undefined, undefined]);
     assert.equal((await got(card(first.user.id), 200, 'kart')).devices[0].accounts, 5);
     assert.equal((await q('SELECT 1 FROM device_registry')).length, 1, 'hepsi aynı telefon kaydı');
+    // The list: the phone once, with everyone on it, whichever of them it was marked from.
+    const l = await got(list(), 200, 'liste');
+    assert.equal(l.devices.length, 1);
+    const d = l.devices[0];
+    assert.deepEqual([d.id, d.platform, d.model, d.os, d.banned, d.crew.by, d.crew.note], [device, 'android', 'Pixel 9', 'Android 15', false, 'Süper Kişi', 'Yayıncı ekranı denemesi']);
+    assert.ok(d.crew.since && d.lastSeenAt);
+    assert.equal(d.accounts, 5);
+    assert.deepEqual(d.people.map((p) => p.id).sort(), [...ids].sort());
+    assert.ok(d.people.every((p) => p.name && /^\d+$/.test(p.publicNo) && p.lastSeenAt));
   });
 
   test('biri silinince yeri açılır; aynı anda iki kayıt birden 5i aşamaz', async () => {
@@ -108,6 +122,9 @@ describe('Ekip cihazı', () => {
     await got(call('DELETE', '/api/me', null, s.session), 200, 'hesabı sil');
     const both = await Promise.all([signIn(address(), phone(hw)), signIn(address(), phone(hw))]);
     assert.deepEqual(both.map(([st]) => st).sort(), [200, 409]);
+    const [d] = (await got(list(), 200, 'liste')).devices;
+    assert.equal(d.people.length, 5);
+    assert.ok(!d.people.some((p) => p.id === one.user_id), 'silinen hesap listede yok');
     assert.equal((await got(card(first.user.id), 200, 'kart')).devices[0].accounts, 5);
   });
 
@@ -155,6 +172,7 @@ describe('Ekip cihazı', () => {
     assert.ok(before.length >= 2);
     assert.deepEqual(await got(mark(first.user.id, device, false, SUPER, 'Deneme bitti'), 200, 'kaldır'), { on: false });
     await got(mark(first.user.id, device, false, SUPER, 'Deneme bitti'), 409, 'ikinci kez');
+    assert.ok(!(await got(list(), 200, 'liste')).devices.some((d) => d.id === device), 'işareti kalkan telefon listeden çıkar');
     const after = await q('SELECT u.id FROM device_accounts a JOIN users u ON u.id = a.user_id WHERE a.device_id = $1 AND u.deleted_at IS NULL', [device]);
     assert.equal(after.length, before.length, 'hiçbir hesap silinmedi');
     for (const { subject } of await q("SELECT i.subject FROM auth_identities i JOIN device_accounts a ON a.user_id = i.user_id JOIN users u ON u.id = i.user_id WHERE a.device_id = $1 AND u.deleted_at IS NULL AND i.provider = 'email'", [device]))

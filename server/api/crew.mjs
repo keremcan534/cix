@@ -1,6 +1,9 @@
 // Ekip cihazı ve Ekip test hesabı (docs/EKIP_TEST.md; owners, 22 Dec 2026). Panel › Kullanıcılar › the person's card ›
-// Hesap ve güvenlik, for a Süper yönetici only (checked here too):
+// Hesap ve güvenlik, for a Süper yönetici only (checked here too). All of them in one list: panel › Kullanıcılar › Ekip ve test.
 //
+//   GET  /api/admin/crew                               → { devices, accounts, max }
+//        devices: every phone marked now, with its live accounts (people); accounts: every test account not deleted, the
+//        running ones first. Read only: a change is made on the person's card.
 //   GET  /api/admin/crew/user?id=                      → { devices, account, may, max, roles }
 //        devices: the phones the person used, each with its live accounts and, on an Ekip cihazı, since when, who and why;
 //        account: their test (role, since, who, why, ended) or null; may: { ok, why } whether they can be a test account.
@@ -59,8 +62,23 @@ const DEVICES = `SELECT d.id, d.platform, d.model, d.os_version, a.first_seen_at
     LEFT JOIN crew_devices k ON k.device_id = d.id AND k.ended_at IS NULL LEFT JOIN users g ON g.id = k.given_by
    WHERE a.user_id = $1`;
 
+/** The phones marked now, each with the accounts LIVE_ACCOUNT counts on it, the last one used first. */
+const MARKED = `SELECT d.id, d.platform, d.model, d.os_version, d.last_seen_at, k.given_at, k.note, g.name AS given_name,
+         EXISTS (SELECT 1 FROM device_bans b JOIN user_sanctions s ON s.id = b.sanction_id WHERE b.device_registry_id = d.id AND ${LIVE_SANCTION}) AS banned,
+         (SELECT coalesce(json_agg(json_build_object('id', u.id, 'name', u.name, 'publicNo', u.public_no::text, 'lastSeenAt', x.last_seen_at) ORDER BY x.last_seen_at DESC, u.id), '[]')
+            FROM device_accounts x JOIN users u ON u.id = x.user_id WHERE x.device_id = d.id AND ${LIVE_ACCOUNT}) AS people
+    FROM crew_devices k JOIN device_registry d ON d.id = k.device_id LEFT JOIN users g ON g.id = k.given_by
+   WHERE k.ended_at IS NULL ORDER BY k.given_at DESC, k.id DESC`;
+
+/** The test accounts with who made and ended each; `where` picks which. */
+const testsSql = (where) => `SELECT ca.*, u.name, u.public_no, m.name AS made_name, e.name AS ended_name
+    FROM crew_accounts ca JOIN users u ON u.id = ca.user_id LEFT JOIN users m ON m.id = ca.made_by LEFT JOIN users e ON e.id = ca.ended_by WHERE ${where}`;
+
 /** A panel user's own name (panel.mjs panelUser writes "Finance Control · <name>"). */
 const nameOf = (v) => (v ? String(v).replace(/^Finance Control · /, '') : null);
+
+const testOf = (a) => ({ role: a.role, roleName: CREW_ROLES[a.role], since: a.made_at, roleAt: a.role_at, by: nameOf(a.made_name), note: a.note, endedAt: a.ended_at, endedBy: nameOf(a.ended_name) });
+const markOf = (d) => ({ since: d.given_at, by: nameOf(d.given_name), note: d.note });
 
 // --- Who may be a test account -------------------------------------------------------------------------------------
 /**
@@ -179,6 +197,26 @@ async function clearWaiting(c, id) {
 const announce = (id) => void import('./economy.mjs').then((m) => m.announceLook(id)).catch(() => {});
 
 export const crewRoutes = {
+  async 'GET /api/admin/crew'(req) {
+    await owner(req);
+    const [devices, accounts] = await Promise.all([db.query(MARKED), db.query(`${testsSql('u.deleted_at IS NULL')} ORDER BY ca.ended_at IS NOT NULL, ca.role_at DESC, ca.user_id`)]);
+    return {
+      devices: devices.rows.map((d) => ({
+        id: Number(d.id),
+        platform: d.platform,
+        model: d.model,
+        os: d.os_version,
+        lastSeenAt: d.last_seen_at,
+        banned: d.banned,
+        accounts: d.people.length,
+        people: d.people,
+        crew: markOf(d),
+      })),
+      accounts: accounts.rows.map((a) => ({ id: a.user_id, name: a.name, publicNo: publicNoOf(a), ...testOf(a) })),
+      max: CREW_DEVICE_MAX,
+    };
+  },
+
   async 'GET /api/admin/crew/user'(req, url) {
     await owner(req);
     const id = userId(url.searchParams.get('id'));
@@ -186,7 +224,7 @@ export const crewRoutes = {
     if (!u || isPanelActor(id)) throw new HttpError(404, 'Kullanıcı bulunamadı');
     const [devices, account, why] = await Promise.all([
       db.query(`${DEVICES} ORDER BY a.last_seen_at DESC, d.id DESC LIMIT 50`, [id]),
-      db.query('SELECT ca.*, m.name AS made_name, e.name AS ended_name FROM crew_accounts ca LEFT JOIN users m ON m.id = ca.made_by LEFT JOIN users e ON e.id = ca.ended_by WHERE ca.user_id = $1', [id]),
+      db.query(testsSql('ca.user_id = $1'), [id]),
       crewBlocks(db, u),
     ]);
     const a = account.rows[0];
@@ -200,9 +238,9 @@ export const crewRoutes = {
         lastSeenAt: d.last_seen_at,
         accounts: d.accounts,
         banned: d.banned,
-        crew: d.given_at ? { since: d.given_at, by: nameOf(d.given_name), note: d.note } : null,
+        crew: d.given_at ? markOf(d) : null,
       })),
-      account: a ? { role: a.role, roleName: CREW_ROLES[a.role], since: a.made_at, roleAt: a.role_at, by: nameOf(a.made_name), note: a.note, endedAt: a.ended_at, endedBy: nameOf(a.ended_name) } : null,
+      account: a ? testOf(a) : null,
       may: { ok: !why.length, why },
       max: CREW_DEVICE_MAX,
       roles: Object.entries(CREW_ROLES).map(([key, name]) => ({ key, name })),
