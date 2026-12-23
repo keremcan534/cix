@@ -5,7 +5,9 @@ bende coins bank hesabı var hiç bir odaya girmiyorum test ederken zorlanıyoru
 değişiklerin nasıl olduğunu görmekte zorlanıyoruz."
 
 İkisini de yalnız **Süper yönetici** yönetir (panelde ve sunucuda ayrı ayrı denetlenir), ikisinde de **gerekçe zorunlu**.
-Yeri: panel › Kullanıcılar › kişinin kartı › **Hesap ve güvenlik**. Uygulamada yeni bir ekran yok; yayındaki sürüm yeter.
+Yeri: panel › Kullanıcılar › kişinin kartı › **Hesap ve güvenlik**. İşaretli telefonların ve test hesaplarının hepsi panel ›
+Kullanıcılar › **Ekip ve test** sayfasında listelenir (yalnız okur; satırdaki **Kartı aç** kişinin kartına götürür). Uygulamada
+yeni bir ekran yok; yayındaki sürüm yeter.
 
 Kod: `server/api/crew.mjs` (panelin uçları, roller), `server/api/crew-rule.mjs` (iki tarafı ayıran kural ve cümleler),
 göç `315_crew`. Canlı ayarlar › "Test hesapları" (`test_ids`) başka bir şeydir ve değişmedi: kapalı gelen özellikleri

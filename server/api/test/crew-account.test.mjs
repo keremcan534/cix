@@ -474,6 +474,16 @@ describe('Ekip test hesabı: gerçek sayılara karışmaz', () => {
     const c = (await got(card(t2.id), 200, 'kart')).account;
     assert.ok(c.endedAt);
     assert.equal(c.endedBy, 'Süper Kişi');
+    // Panel › Ekip ve test: the running ones first, an ended one stays in the list with its end (its wall stays too).
+    const l = (await got(panel('GET', '/api/admin/crew'), 200, 'liste')).accounts;
+    const rows0 = await q('SELECT ca.user_id, ca.role, ca.ended_at, u.name, u.public_no FROM crew_accounts ca JOIN users u ON u.id = ca.user_id WHERE u.deleted_at IS NULL');
+    assert.deepEqual(l.map((x) => x.id).sort(), rows0.map((x) => x.user_id).sort());
+    const ends = l.map((x) => !!x.endedAt);
+    assert.deepEqual(ends, [...ends].sort(), 'süren testler önce');
+    const mine = l.find((x) => x.id === t2.id);
+    const row0 = rows0.find((x) => x.user_id === t2.id);
+    assert.deepEqual([mine.name, mine.publicNo, mine.role, mine.roleName, mine.by, mine.endedBy], [row0.name, String(row0.public_no), 'host', 'Yayıncı', 'Süper Kişi', 'Süper Kişi']);
+    assert.ok(mine.since && mine.roleAt && mine.note && mine.endedAt);
     // Even as a real streamer would be: a verified woman.
     await q("UPDATE users SET gender = 'Kadın', woman_verified_at = now() WHERE id = $1", [t2.id]);
     await noCash(t2.post('/api/wallet/withdraw', { diamonds: 50_000, method: 'iban', details: IBAN, ref: ref() }), 'çekim');

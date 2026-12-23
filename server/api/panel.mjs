@@ -41,7 +41,8 @@ export const PANEL_ROUTES = new Set([
   'POST /api/admin/auto-chat/round',
   'GET /api/admin/system-notices',
   // Ekip cihazı ve Ekip test hesabı (crew.mjs; Süper yönetici only): the card's phones and test, a phone's mark, the
-  // account's role and its end.
+  // account's role and its end; all of them in one list (Ekip ve test).
+  'GET /api/admin/crew',
   'GET /api/admin/crew/user',
   'POST /api/admin/crew/device',
   'POST /api/admin/crew/account',
