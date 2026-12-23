@@ -93,7 +93,7 @@ async function peopleOf(roomIds) {
 /** Counts every open room now: the scores, room_rank, and everyone's "last seen" for the returning count. */
 export async function computeRanks(now = Date.now()) {
   const rules = rankRulesOf(live());
-  const rooms = (await db.query(`SELECT r.id, r.owner, r.boss_id, r.boss_until FROM rooms r JOIN users u ON u.id = r.owner WHERE r.closed_at IS NULL AND r.paused_at IS NULL AND u.deleted_at IS NULL AND ${notCrew('r.owner')}`)).rows;
+  const rooms = (await db.query(`SELECT r.id, r.owner, r.boss_id, r.boss_until FROM rooms r JOIN users u ON u.id = r.owner WHERE r.closed_at IS NULL AND r.paused_at IS NULL AND u.deleted_at IS NULL AND ${notCrew('r.owner')} ORDER BY r.id`)).rows;
   const ids = rooms.map((r) => r.id);
   const people = ids.length ? await peopleOf(ids) : new Map();
   // Only real accounts: a uuid identity that isn't deleted (no bots, no agents, no test identities).
@@ -155,6 +155,8 @@ export async function computeRanks(now = Date.now()) {
   }
   await tx(async (c) => {
     await c.query('DELETE FROM room_rank WHERE NOT (room_id = ANY($1::uuid[]))', [ids]);
+    // In room id order (the query above): a room's first row here holds the room itself (the foreign key) until the commit,
+    // and whoever locks several rooms takes them in that order (music.mjs dropFromQueues, pk-cross.mjs lockRooms).
     for (const [id, s] of next) {
       await c.query(
         `INSERT INTO room_rank (room_id, score, parts, counts, computed_at) VALUES ($1, $2, $3, $4, now())
