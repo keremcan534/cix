@@ -1,5 +1,5 @@
 // Music in a server room (lib/live/music): the sheet and the player that keeps this phone on the room's clock.
-// The sheet is the room's playlist ("Çalma listesi"): a search, the rows (the playing one lit), and a small player
+// The sheet is what I put on the room's playlist ("Çalma listesi"; nobody sees the rows others added): a search, the rows (the playing one lit), and a small player
 // under them: previous, play/pause, next and repeat for the owner, the room's admins and its DJs; the progress
 // and this phone's volume for everyone. "Müzik ekle" opens Kütüphanem: my tracks, several of them picked at once
 // and put on the list, more added from the phone, or deleted. The server keeps the list and its clock (every phone
@@ -23,7 +23,7 @@ import { mixWithVoices } from '@/lib/audio-mode';
 import { dropPlayer } from '@/lib/drop-player';
 import { roundOff } from '@/lib/dance-core';
 import { useKeyboardOpen } from '@/lib/keyboard-open';
-import { message } from '@/lib/live';
+import { message, myServerId } from '@/lib/live';
 import { addBeatSource, reportLoudness } from '@/lib/live/beat';
 import {
   LIBRARY_MAX,
@@ -33,12 +33,14 @@ import {
   matchTrack,
   mmss,
   myMusic,
+  myRows,
   nextRepeat,
   playingNow,
   removeTrack,
   roomLevelOf,
   roomMusicAction,
   roomMusicGet,
+  startMine,
   trackName,
   uploadTrack,
   NO_MUSIC,
@@ -304,6 +306,7 @@ export function LiveMusicSheet({ visible, onClose, room, music, canPlay, enabled
   const [answer, setAnswer] = useState<{ base: RoomMusic | null; music: RoomMusic } | null>(null);
   const may = serverCanPlay ?? canPlay;
   const shown = answer && answer.base === music ? answer.music : (music ?? NO_MUSIC);
+  const mine = myRows(shown.list, myServerId());
 
   // The progress moves each second while the sheet is open and something plays.
   const [, setTick] = useState(0);
@@ -400,12 +403,12 @@ export function LiveMusicSheet({ visible, onClose, room, music, canPlay, enabled
         <View style={[s.sheet, { flexShrink: 1, height, maxHeight, paddingBottom: keyboardOpen ? 16 : sheetBottom }]}>
           <View style={s.grip} />
           {view === 'library' && may ? (
-            <Library list={shown.list} onBack={() => setView('list')} onAdd={addTracks} />
+            <Library list={mine} onBack={() => setView('list')} onAdd={addTracks} />
           ) : (
             <>
               <View style={s.head}>
                 <Text style={s.title} accessibilityRole="header">
-                  Çalma listesi <Text style={s.count}>({shown.list.length})</Text>
+                  Çalma listesi <Text style={s.count}>({mine.length})</Text>
                 </Text>
                 {may && onDance && (
                   <Pressable style={s.addBtn} onPress={onDance} accessibilityRole="button" hitSlop={6}>
@@ -423,7 +426,7 @@ export function LiveMusicSheet({ visible, onClose, room, music, canPlay, enabled
                 </Pressable>
               </View>
 
-              {shown.list.length > 0 && (
+              {mine.length > 0 && (
                 <View style={s.search}>
                   <Ionicons name="search" size={16} color={t.colors.textDim} />
                   <TextInput
@@ -445,7 +448,8 @@ export function LiveMusicSheet({ visible, onClose, room, music, canPlay, enabled
               )}
 
               <Playlist
-                list={shown.list}
+                list={mine}
+                order={shown.list}
                 query={query}
                 np={np}
                 may={may}
@@ -454,14 +458,14 @@ export function LiveMusicSheet({ visible, onClose, room, music, canPlay, enabled
                 onTop={(r) => act({ action: 'top', key: r.key })}
                 onRemove={(r) => act({ action: 'remove', key: r.key })}
                 onClear={() =>
-                  showAlert('Liste boşaltılsın mı?', 'Müzik durur ve listedeki bütün parçalar çıkar. Kütüphanendekiler yerinde kalır.', [
+                  showAlert('Liste boşaltılsın mı?', 'Yalnızca senin eklediğin parçalar listeden çıkar. Kütüphanendekiler yerinde kalır.', [
                     { text: 'Vazgeç', style: 'cancel' },
-                    { text: 'Boşalt', style: 'destructive', onPress: () => act({ action: 'clear' }, 'Çalma listesi boşaltıldı') },
+                    { text: 'Boşalt', style: 'destructive', onPress: () => act({ action: 'clear', mine: true }, 'Çalma listesi boşaltıldı') },
                   ])
                 }
               />
 
-              <Player music={shown} np={np} may={may} busy={busy} act={act} level={level} setLevel={setLevel} onMute={toggleMute} roomLevel={roomLevel} setRoomLevel={setRoomLevel} compact={compactPlayer} />
+              <Player music={shown} mine={mine} np={np} may={may} busy={busy} act={act} level={level} setLevel={setLevel} onMute={toggleMute} roomLevel={roomLevel} setRoomLevel={setRoomLevel} compact={compactPlayer} />
             </>
           )}
         </View>
@@ -472,6 +476,7 @@ export function LiveMusicSheet({ visible, onClose, room, music, canPlay, enabled
 
 function Playlist({
   list,
+  order,
   query,
   np,
   may,
@@ -481,7 +486,10 @@ function Playlist({
   onRemove,
   onClear,
 }: {
+  /** The rows I added. */
   list: QueueTrack[];
+  /** Everyone's rows in the order they play. */
+  order: QueueTrack[];
   query: string;
   np: NowPlaying | null;
   may: boolean;
@@ -496,8 +504,8 @@ function Playlist({
   const rows = query.trim() ? list.filter((r) => matchTrack(r, query)) : list;
   const playing = np?.track.key ?? null;
   // The row after the playing one already plays next: no "öne al" on it (nor on the first when nothing plays).
-  const at = list.findIndex((r) => r.key === playing);
-  const nextKey = list[at + 1]?.key ?? null;
+  const at = order.findIndex((r) => r.key === playing);
+  const nextKey = order[at + 1]?.key ?? null;
 
   if (!list.length)
     return (
@@ -533,7 +541,7 @@ function Playlist({
                 </Text>
               </View>
             </Pressable>
-            {may && !on && r.key !== nextKey && !(at < 0 && r.key === list[0].key) && (
+            {may && !on && r.key !== nextKey && (
               <Pressable onPress={() => onTop(r)} disabled={!!busy} hitSlop={8} style={s.rowBtn} accessibilityRole="button" accessibilityLabel={`${r.title} sıradaki olsun`}>
                 {busy === `top:${r.key}` ? <ActivityIndicator size="small" color={t.colors.textDim} /> : <Ionicons name="arrow-up-circle-outline" size={22} color={t.colors.textDim} />}
               </Pressable>
@@ -559,6 +567,7 @@ function Playlist({
 /** The small player under the list: progress and this phone's volume for everyone, the controls for who plays. */
 function Player({
   music,
+  mine,
   np,
   may,
   busy,
@@ -571,6 +580,8 @@ function Player({
   compact,
 }: {
   music: RoomMusic;
+  /** The rows I added. */
+  mine: QueueTrack[];
   np: NowPlaying | null;
   may: boolean;
   busy: string | null;
@@ -591,7 +602,12 @@ function Player({
   const pos = np?.position ?? 0;
   const by = [track?.artist, track?.byName && `${track.byName} ekledi`].filter(Boolean).join(' · ');
   const repeatOn = music.repeat !== 'off';
-  const has = music.list.length > 0;
+  const has = mine.length > 0 || !!np;
+  // Nothing plays: these start my own rows.
+  const start = (from: 'first' | 'last') => {
+    const body = startMine(mine, from);
+    if (body) act(body);
+  };
   const spin = (a: string, icon: keyof typeof Ionicons.glyphMap, size: number, color: string) =>
     busy === a ? <ActivityIndicator size="small" color={color} /> : <Ionicons name={icon} size={size} color={color} />;
 
@@ -609,13 +625,13 @@ function Player({
     </Pressable>
   );
   const prevBtn = (
-    <Pressable onPress={() => act({ action: 'prev' })} disabled={!!busy || !has} style={[s.ctrl, !has && s.off]} hitSlop={6} accessibilityRole="button" accessibilityLabel="Önceki parça">
+    <Pressable onPress={() => (np ? act({ action: 'prev' }) : start('last'))} disabled={!!busy || !has} style={[s.ctrl, !has && s.off]} hitSlop={6} accessibilityRole="button" accessibilityLabel="Önceki parça">
       {spin('prev', 'play-skip-back', 24, t.colors.text)}
     </Pressable>
   );
   const playBtn = (
     <Pressable
-      onPress={() => act({ action: np && !np.paused ? 'pause' : 'resume' })}
+      onPress={() => (np ? act({ action: np.paused ? 'resume' : 'pause' }) : start('first'))}
       disabled={!!busy || !has}
       style={[s.play, compact && s.playSmall, !has && s.off]}
       accessibilityRole="button"
