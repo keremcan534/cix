@@ -276,6 +276,42 @@ describe('Doğrulamasız yayıncının kazancı', () => {
     assert.deepEqual(mine.wallet.unwrittenEarnings.map((x) => x.diamonds), [G5]);
   });
 
+  test('Kazanç Detayları: yazılmayan kazanç satıra, gün, hafta ve ay toplamına, kaynağa ve hediye listesine girmez; cüzdanla aynı sayı', async () => {
+    const to = await streamer('Detaylı');
+    /** What the streamer sees of her earnings on every screen that adds them up. */
+    const seen = async () => {
+      const out = {};
+      for (const p of ['day', 'week', 'month']) {
+        const d = await get(to, `/api/ledger/diamonds?period=${p}&limit=60`);
+        out[p] = { rows: d.rows.map((x) => [x.kind, x.amount]), in: d.kinds.reduce((n, k) => n + k.in, 0), days: d.days.reduce((n, x) => n + x.in, 0) };
+        out[`${p} hediyeleri`] = (await get(to, `/api/ledger/gifts?period=${p}`)).gifts.map((g) => [g.title, g.total, g.n]);
+      }
+      out.sources = (await get(to, '/api/wallet/income?period=all')).sources.map((x) => [x.key, x.diamonds]);
+      out.lines = [];
+      for (const [key] of out.sources) out.lines.push([key, (await get(to, `/api/ledger/diamonds?period=all&source=${key}`)).kinds.reduce((n, k) => n + k.in, 0)]);
+      return out;
+    };
+    // The test-only gift has no gift_events row, so Gelir kaynakları never counts it.
+    const ways = Object.entries(WAYS).filter(([what]) => what !== 'test hediyesi').map(([, x]) => x);
+    const all = async () => {
+      for (const [, pay] of ways) await pay(await payer(), to);
+    };
+    await earnFrom(FUTURE);
+    await all();
+    const before = await seen();
+    const { diamonds } = await money(to);
+    assert.equal(diamonds, ways.reduce((n, [amount]) => n + amount, 0), 'günden önce hepsi yazıldı');
+    for (const p of ['day', 'week', 'month']) assert.deepEqual([before[p].in, before[p].days, before[p].rows.reduce((n, x) => n + x[1], 0)], [diamonds, diamonds, diamonds], `${p}: cüzdanla aynı`);
+    assert.deepEqual(before.lines, before.sources, 'Gelir kaynakları satırı kendi listesiyle aynı');
+    assert.ok(before.sources.filter((x) => x[1] > 0).length >= 4, 'birden çok kaynak');
+
+    await earnFrom(BEGUN);
+    await all();
+    assert.equal((await unpaid(to)).length, ways.length, 'hepsi yazılmadı');
+    assert.equal((await money(to)).diamonds, diamonds);
+    assert.deepEqual(await seen(), before, 'hiçbir ekranda bir şey değişmedi');
+  });
+
   test('doğrulama bir kez geçer: webhook iki kez gelse de geçmiş geri verilmez, sonraki kazanç yazılır', async () => {
     await earnFrom(BEGUN);
     const [to, from] = [await streamer('Doğrulanan'), await payer()];
