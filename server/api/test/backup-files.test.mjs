@@ -39,6 +39,8 @@ esac`,
 [ -z "\${RCLONE_FAIL:-}" ] || [[ "$*" != *"$RCLONE_FAIL"* ]] || exit 1
 to="$OUT/\${3//:/_}"
 case "$1" in
+  obscure) echo "gizli($(cat))" ;;
+  lsf) env | grep ^RCLONE_ | sort > "$LOG/rclone-env"; mkdir -p "$OUT/_ftp_"; ls -p "$OUT/_ftp_" ;;
   copy) mkdir -p "$to"; cp -r "$2/." "$to/" ;;
   copyto) mkdir -p "$(dirname "$to")"; cp "$2" "$to" ;;
 esac`,
@@ -201,6 +203,92 @@ describe('backup.sh: the evidence files of Yazılım talepleri', () => {
     assert.equal(files(out).length, 2);
     assert.equal(backup().code, 0);
     assert.equal(fs.readFileSync(path.join(out, 'talep-dosyalari', a), 'utf8'), 'kanıt');
+  });
+
+  describe('to the site hosting (GoDaddy) over encrypted FTP', () => {
+    const FTP = { BACKUP_FTP_HOST: 'ftp.test', BACKUP_FTP_USER: 'yedek@site.test', BACKUP_FTP_PASSWORD: "'çok gizli'", BACKUP_AGE_RECIPIENT: 'age1abc' };
+    const hosting = () => files(path.join(dir, 'out/_ftp_'));
+
+    it('sends the databases and each evidence file, all encrypted, and keeps no second copy of the files here', () => {
+      setEnv(FTP);
+      const a = evidence('ilk');
+      let r = backup();
+      assert.equal(r.code, 0, r.out);
+      assert.equal(hosting().length, 3);
+      assert.ok(hosting().every((f) => f.endsWith('.age')), hosting().join());
+      assert.equal(fs.readFileSync(path.join(dir, 'out/_ftp_/talep-dosyalari', `${a}.age`), 'utf8'), 'AGE:age1abc:ilk');
+      assert.equal(databases(), 2, 'the databases stay on the server too');
+      assert.deepEqual(kept(), []);
+      assert.equal(log('cat').length, 1);
+      assert.ok(log('rclone').some((l) => l.startsWith('delete --min-age 30d :ftp: ')));
+
+      // The next nights take only the new file from the panel.
+      const b = evidence('ikinci');
+      r = backup();
+      assert.equal(r.code, 0, r.out);
+      assert.deepEqual(log('cat'), [`/data/talep-dosyalari/${b}`]);
+      assert.deepEqual(log('rclone').filter((l) => l.startsWith('copyto')).map((l) => l.split(' ')[2]), [`:ftp:/talep-dosyalari/${b}.age`]);
+      assert.equal(backup().code, 0);
+      assert.deepEqual(log('cat'), []);
+      assert.deepEqual(log('ping'), [PING, PING, PING]);
+      assert.deepEqual(files(path.join(dir, 'tmp')), []);
+    });
+
+    it('asks for an encrypted connection, and the password is on no command line and in no output', () => {
+      setEnv(FTP);
+      const r = backup();
+      const env = log('rclone-env');
+      for (const l of ['RCLONE_FTP_EXPLICIT_TLS=true', 'RCLONE_FTP_HOST=ftp.test', 'RCLONE_FTP_USER=yedek@site.test', 'RCLONE_FTP_PASS=gizli(çok gizli)']) assert.ok(env.includes(l), env.join('\n'));
+      assert.doesNotMatch(log('rclone').join('\n') + r.out, /gizli/);
+    });
+
+    it('never goes there unencrypted, nor into the folder of the site', () => {
+      setEnv({ ...FTP, BACKUP_AGE_RECIPIENT: '' });
+      let r = backup();
+      assert.equal(r.code, 1);
+      assert.match(r.out, /şifresiz yedek gitmez/);
+      assert.deepEqual(hosting(), []);
+      for (const [name, dirToo] of [['index.html'], ['public_html', true]]) {
+        server(FTP);
+        const f = path.join(dir, 'out/_ftp_', name);
+        fs.mkdirSync(dirToo ? f : path.dirname(f), { recursive: true });
+        if (!dirToo) fs.writeFileSync(f, 'site');
+        r = backup();
+        assert.equal(r.code, 1);
+        assert.match(r.out, /public_html dışında/);
+        assert.ok(!hosting().some((x) => x.endsWith('.age')));
+        assert.deepEqual(log('ping'), [`${PING}/fail`]);
+        assert.equal(databases(), 2);
+      }
+    });
+
+    it('when it can not be reached the backup stays here, the alarm says so, and the next night catches up', () => {
+      setEnv(FTP);
+      const a = evidence('kanıt');
+      for (const step of ['lsf', 'copy ', 'copyto']) {
+        const r = backup({ RCLONE_FAIL: step });
+        assert.equal(r.code, 1, step);
+        assert.match(r.out, /HATA: yedek bu sunucuda alındı, ama ftp\.test/);
+        assert.deepEqual(log('ping'), [`${PING}/fail`]);
+        assert.equal(databases(), 2);
+        assert.deepEqual(kept(), [a], 'not sent yet: kept');
+      }
+      const r = backup();
+      assert.equal(r.code, 0, r.out);
+      assert.deepEqual(kept(), []);
+      assert.ok(hosting().includes(`talep-dosyalari/${a}.age`));
+    });
+
+    it('keeps the files here when there is another place too, and needs less free room when there is not', () => {
+      setEnv(FTP);
+      evidence('kanıt');
+      assert.equal(backup({ FREE_KB: '3000000' }).code, 0);
+      server({ ...FTP, BACKUP_RCLONE_REMOTE: 'r2:yedek' });
+      const a = evidence('kanıt');
+      assert.equal(backup().code, 0);
+      assert.deepEqual(kept(), [a]);
+      assert.ok(hosting().includes(`talep-dosyalari/${a}.age`));
+    });
   });
 
   it("counts on the find and tar of the panel's image: Debian's, not the smaller ones of Alpine", () => {
