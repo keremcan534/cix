@@ -83,10 +83,10 @@ describe('Görüntülü mikrofonlar: kendiliğinden açılma günü', () => {
     const script = `
       import { db } from './core.mjs';
       import { openVideoOnDay, refreshLive } from './live-settings.mjs';
+      // Five open connections before the day is there, so the five calls run side by side and ahead of the API's poll.
+      await Promise.all(Array.from({ length: 5 }, () => db.query('SELECT pg_sleep(0.05)')));
       await db.query("INSERT INTO live_settings (batch, key, value, reason, set_by) VALUES (gen_random_uuid(), 'room_video_from', $1, 'Test', $2)", [JSON.stringify('${istanbulDay(Date.now() - 2 * DAY)}'), '${other.user.id}']);
       await refreshLive();
-      // Five open connections first, so the five calls really run side by side.
-      await Promise.all(Array.from({ length: 5 }, () => db.query('SELECT pg_sleep(0.02)')));
       const done = await Promise.all(Array.from({ length: 5 }, () => openVideoOnDay()));
       console.log('opened=' + done.filter(Boolean).length);
       process.exit(0);`;
