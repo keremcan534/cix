@@ -509,12 +509,12 @@ jobs:
             sleep 3
           done
           echo "The new API did not answer (last answer: ${body:-none})"; exit 1
-      # Each deploy replaces the API image: once the new one answers, the replaced images and week-old build cache go
+      # Each deploy replaces the API image: once the new one answers, the replaced images and build cache unused for two days go
       # (similar-api:prev, the image to roll back to, is tagged and stays), so the disk does not fill with them.
       - name: Remove old images
         if: steps.key.outputs.ready == 'true'
         working-directory: .
-        run: ssh -i ~/.ssh/deploy ubuntu@$HOST 'sudo docker image prune -f >/dev/null && sudo docker builder prune -f --filter until=168h >/dev/null && sudo docker system df' || echo "::warning::old images could not be removed"
+        run: ssh -i ~/.ssh/deploy ubuntu@$HOST 'sudo docker image prune -f >/dev/null && sudo docker builder prune -f --filter until=48h >/dev/null && sudo docker system df' || echo "::warning::old images could not be removed"
       # What the nightly backup needs to leave the server (backup.sh), once a place for it is set: rclone sends it, age encrypts it.
       - name: Install the backup tools
         if: steps.key.outputs.ready == 'true'
