@@ -167,6 +167,8 @@ export function defaultsOf(e = process.env) {
     woman_verify_from: null,
     // No day: every streamer's earnings are written, verified or not (earning-rule.mjs).
     woman_earn_from: null,
+    // No day: Görüntülü mikrofonlar open only by hand (room_video_on).
+    room_video_from: null,
     // Bağlar's level steps (bond-rules.mjs LEVELS), as the panel writes them.
     bond_levels: BOND_LEVELS.join(', '),
     // Aile's game (FAMILY_AMOUNTS): family-rules.mjs's numbers.
@@ -1878,6 +1880,37 @@ export const REGISTRY = {
   ...gameApiEntries(),
   ...decorEntries(),
   ...roomEntries(),
+  // Görüntülü mikrofonlar (owners, 24 Dec 2026): the day room_video_on turns on by itself, at 00:00 Istanbul
+  // (live-settings.mjs openVideoOnDay, which clears the day then, so the switch alone closes it afterwards).
+  room_video_from: {
+    field: 'roomVideoFrom',
+    // Its own group: the app's old in-app list of the "Odalar" keys (live-settings-format.ts) has no dates.
+    group: 'Görüntülü mikrofonlar',
+    label: 'Görüntülü mikrofonlar: kendiliğinden açılma günü',
+    help: 'Bu gün saat 00.00’da (İstanbul) “Görüntülü mikrofonlar” kendiliğinden Açık olur ve gün silinir; o güne kadar uygulamada “Yakında” yazar. Yeni uygulama sürümü gerekmez. Sonradan kapatmak için düğmeyi Kapalı yapmak yeter. Gün 2027-01-18 ya da 18.01.2027 diye yazılır; boş bırakılırsa kendiliğinden açılmaz.',
+    type: 'date',
+    bounds: { format: 'YYYY-MM-DD' },
+    /** '' is no day, like the default; a day is kept as 'YYYY-MM-DD'. */
+    parse(v) {
+      if (typeof v !== 'string') bad('Açılma günü bir tarih olmalı (2027-01-18 ya da 18.01.2027)');
+      if (!v.trim()) return '';
+      const d = dayOf(v);
+      if (!d) bad('Açılma günü geçerli bir tarih olmalı (2027-01-18 ya da 18.01.2027)');
+      if (d < '2026-01-01' || d > '2100-12-31') bad('Açılma günü 2026 ile 2100 arasında olmalı');
+      return d;
+    },
+    change(before, after, { now = Date.now() } = {}) {
+      if (!after || after === before) return;
+      const first = istanbulDay(now + DAY);
+      if (after < first) bad(`Açılma günü en erken ${dayWords(first)} olabilir; hemen açmak için “Görüntülü mikrofonlar” düğmesini Açık yapın.`);
+    },
+    big: () => false,
+    impact(before, after, ctx = {}) {
+      if (!after) return before ? 'Kendiliğinden açılma iptal olur; görüntülü mikrofonlar yalnız düğmeyle açılır.' : 'Görünür bir etkisi yok.';
+      if (ctx.next?.room_video_on) return `Görüntülü mikrofonlar şu an zaten açık; ${dayWords(after)} günü bir şey değişmez.`;
+      return `${dayWords(after)} günü saat 00.00’da (İstanbul) görüntülü mikrofonlar kendiliğinden açılır; o güne kadar “Yakında” yazar.`;
+    },
+  },
   family_owner_streamer_ends: {
     field: 'familyOwnerStreamerEnds',
     group: 'Aile',
@@ -2274,6 +2307,7 @@ export function snapshotOf(rows = [], e = process.env, { v = 0 } = {}) {
     familyOwnerStreamerEnds: val('family_owner_streamer_ends') || null,
     womanVerifyFrom: val('woman_verify_from') || null,
     womanEarnFrom: val('woman_earn_from') || null,
+    roomVideoFrom: val('room_video_from') || null,
     // As written ("0, 10, 30"); bonds.mjs reads it with bond-rules.mjs levelsOf.
     bondLevels: val('bond_levels'),
     ...Object.fromEntries(Object.entries(FAMILY_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
