@@ -180,15 +180,15 @@ describe('Batak kuralları', () => {
 });
 
 describe('Ludo kuralları', () => {
-  const { BASE, HOME, LAST, LOOP, ROCKETS, SAFE, SHOW, squareOf } = ludo;
-  /** The rolls to come: a die as it shows (1–6), then for a rocket how far (1–6) and 'ileri' or 'geri'. An unexpected one fails. */
+  const { BASE, DRY, HOME, LAST, LOOP, rocketsOf, SAFE, SHOW, squareOf } = ludo;
+  /** The rolls to come: a die as it shows (1–6), then for a rocket 'ileri' or 'geri' and how far (1–6 on, 1–3 back). An unexpected one fails. */
   const rolls = (...xs) => {
     let i = 0;
     return (n) => {
       assert.ok(i < xs.length, 'beklenmeyen zar');
       const x = xs[i++];
-      assert.equal(n, typeof x === 'number' ? 6 : 2);
-      return typeof x === 'number' ? x - 1 : x === 'ileri' ? 1 : 0;
+      assert.equal(n, typeof x !== 'number' ? 100 : xs[i - 2] === 'geri' ? 3 : 6);
+      return typeof x === 'number' ? x - 1 : x === 'ileri' ? 0 : 99;
     };
   };
   const none = rolls();
@@ -213,8 +213,9 @@ describe('Ludo kuralları', () => {
     assert.deepEqual(start(openTable('ludo', { seats: 2, pieces: 4 }, 'a'), dice).g.pieces, [Array(4).fill(BASE), Array(4).fill(BASE)]);
   });
   test('tahta: roket kareleri her renge eşit uzaklıkta; çıkışta, yıldızda ve birbirinin üstünde değil', () => {
-    assert.equal(ROCKETS.length, 8);
-    assert.ok(ROCKETS.every((x) => !SAFE.includes(x) && ROCKETS.includes((x + 13) % LOOP)));
+    assert.deepEqual([rocketsOf({ rockets: 4 }).length, rocketsOf({}).length], [4, 8], 'seçilmemişse (1.2.9) o uygulamanın çizdiği sekiz kare');
+    for (const all of [rocketsOf({ rockets: 4 }), rocketsOf({})]) assert.ok(all.every((x) => !SAFE.includes(x) && all.includes((x + 13) % LOOP)));
+    assert.ok(rocketsOf({ rockets: 4 }).every((x) => rocketsOf({}).includes(x)));
     assert.deepEqual([squareOf(0, LAST), squareOf(1, LAST), squareOf(2, BASE), squareOf(2, LAST + 1), squareOf(2, HOME)], [50, 11, null, null, null]);
   });
   test('yalnız 6 yuvadan çıkarır ve tekrar attırır; seçim varsa sorulur; üçüncü 6 oynanmaz', () => {
@@ -257,31 +258,38 @@ describe('Ludo kuralları', () => {
     }
   });
   test('roket karesi: ileri ya da geri uçurur, çıkışın gerisine düşürmez, ev yoluna girebilir', () => {
-    let t = throwOf(table([[2, BASE], base]), 2, 5, 'ileri');
+    let t = throwOf(table([[2, BASE], base]), 2, 'ileri', 5);
     assert.deepEqual([t.g.pieces[0], t.turn, t.g.last.from, t.g.last.via, t.g.last.to], [[9, BASE], 1, 2, 4, 9]);
     assert.equal(t.pause, SHOW.roll + 2 * SHOW.hop + SHOW.rocket);
-    t = throwOf(table([[12, BASE], base]), 5, 3, 'geri');
+    t = throwOf(table([[12, BASE], base]), 5, 'geri', 3);
     assert.deepEqual([t.g.pieces[0], t.g.last.via], [[14, BASE], 17]);
-    t = throwOf(table([[2, BASE], base]), 2, 6, 'geri');
-    assert.deepEqual(t.g.pieces[0], [0, BASE]);
-    t = throwOf(table([[47, BASE], base]), 2, 6, 'ileri');
+    t = throwOf(table([[2, BASE], base]), 2, 'geri', 3);
+    assert.deepEqual(t.g.pieces[0], [1, BASE]);
+    t = throwOf(table([[47, BASE], base]), 2, 'ileri', 6);
     assert.deepEqual([t.g.pieces[0], t.turn], [[55, BASE], 1]);
     // From one rocket square onto the other: it stays there.
-    t = throwOf(table([[2, BASE], base]), 2, 6, 'ileri');
+    t = throwOf(table([[2, BASE], base]), 2, 'ileri', 6);
     assert.deepEqual([t.g.pieces[0], t.g.last.via], [[10, BASE], 4]);
     // A chosen piece flies too, and a 6 still throws again.
-    t = pick(throwOf(table([[11, 30], base]), 6), 0, 1, 'geri');
+    t = pick(throwOf(table([[11, 30], base]), 6), 0, 'geri', 1);
     assert.deepEqual([t.g.pieces[0], t.g.last.via, t.turn], [[16, 30], 17, 0]);
   });
+  test('dört roketli masa: kalkan dört kare artık uçurmaz, kalanlar uçurur', () => {
+    const four = (pieces) => ({ ...table(pieces), opts: { ...table(pieces).opts, rockets: 4 } });
+    let t = throwOf(four([[2, BASE], base]), 2);
+    assert.deepEqual([t.g.pieces[0], t.g.last.via], [[4, BASE], null]);
+    t = throwOf(four([[8, BASE], base]), 2, 'ileri', 4);
+    assert.deepEqual([t.g.pieces[0], t.g.last.via], [[14, BASE], 10]);
+  });
   test('roket: yalnız indiği karede kırar; roket karesinde duran rakibe dokunmaz', () => {
-    let t = throwOf(table([[2, BASE], [stepOn(2, 7), BASE]]), 2, 3, 'ileri');
+    let t = throwOf(table([[2, BASE], [stepOn(2, 7), BASE]]), 2, 'ileri', 3);
     assert.deepEqual([t.g.pieces, t.turn, t.g.last.captured.length], [[[7, BASE], base], 0, 1]);
-    t = throwOf(table([[2, BASE], [stepOn(2, 4), BASE]]), 2, 3, 'ileri');
+    t = throwOf(table([[2, BASE], [stepOn(2, 4), BASE]]), 2, 'ileri', 3);
     assert.deepEqual([t.g.pieces, t.turn], [[[7, BASE], [stepOn(2, 4), BASE]], 1]);
-    t = throwOf(table([[2, BASE], [stepOn(2, 8), BASE]]), 2, 4, 'ileri');
+    t = throwOf(table([[2, BASE], [stepOn(2, 8), BASE]]), 2, 'ileri', 4);
     assert.deepEqual([t.g.last.captured, t.turn], [[], 1], 'yıldıza inen kırmaz');
   });
-  test('roketin yönü ve uzaklığı eşit olasılıkla gelir', () => {
+  test('roket çoğunlukla ileri uçurur (1–6 kare), geri en çok 3 kare atar', () => {
     const got = new Map();
     for (let i = 0; i < 12_000; i++) {
       // A die that always shows 1: from 16 onto the rocket on 17.
@@ -289,8 +297,32 @@ describe('Ludo kuralları', () => {
       const t = play(table([[16, BASE], base]), 'a', { roll: 1 }, (n) => (k++ ? dice(n) : 0));
       got.set(t.g.last.to, (got.get(t.g.last.to) ?? 0) + 1);
     }
-    assert.deepEqual([...got.keys()].sort((a, b) => a - b), [11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22, 23]);
-    for (const n of got.values()) assert.ok(n > 800 && n < 1_200, `${n}`);
+    assert.deepEqual([...got.keys()].sort((a, b) => a - b), [14, 15, 16, 18, 19, 20, 21, 22, 23]);
+    // 12.000 flights: 70 in a hundred on, 1.400 for each distance; 30 back, 1.200 for each.
+    for (const [to, n] of got) assert.ok(Math.abs(n - (to > 17 ? 1_400 : 1_200)) < 200, `${to}: ${n}`);
+  });
+  test('üst üste iki kez oynayamayanın üçüncü zarı hep oynanır: çıkışta 6, evin önünde tam sayı', () => {
+    assert.equal(DRY, 2);
+    let t = table([base, [5, BASE]]);
+    for (let i = 0; i < DRY; i++) t = { ...throwOf({ ...t, turn: 0 }, 3), turn: 0 };
+    assert.deepEqual([t.g.last.note, t.g.pieces[0]], ['none', base]);
+    // The third: a 2 comes up, only a 6 can be played.
+    let k = 0;
+    const third = play(t, 'a', { roll: 1 }, (n) => (k++ ? (assert.equal(n, 1), 0) : 1));
+    assert.deepEqual([third.g.last.die, third.g.pieces[0], third.turn], [6, [0, BASE], 0]);
+    // One that can be played is left as it came; the other seat's own count is untouched.
+    const home = { ...table([[50, HOME], base]) };
+    const dry = { ...home, g: { ...home.g, dry: [DRY, 1] } };
+    const own = play(dry, 'a', { roll: 1 }, rolls(4));
+    assert.deepEqual([own.g.last.die, own.g.dry], [4, [0, 1]]);
+    // A piece one square from home: a 1, whatever came up.
+    const last = { ...table([[55, HOME], base]) };
+    const won = play({ ...last, g: { ...last.g, dry: [DRY, 0] } }, 'a', { roll: 1 }, (n) => (n === 6 ? 5 : 0));
+    assert.deepEqual([won.g.last.die, won.status, won.winners], [1, 'over', [0]]);
+    // A match an older server left has no count: it goes on.
+    const old = table([base, base]);
+    delete old.g.dry;
+    assert.equal(throwOf(old, 2).g.last.note, 'none');
   });
   test('bot: önce kırar, sonra yola çıkar, sonra eve girer; kovalanmıyorsa rokete basmaz', () => {
     const choose = (pieces, die) => ludo.bot({ ...table(pieces), g: { ...table(pieces).g, phase: 'move', die, movable: [0, 1] } }, 0).piece;
@@ -305,15 +337,16 @@ describe('Ludo kuralları', () => {
     assert.deepEqual([thrown.g.phase, thrown.turn, thrown.misses], ['move', 0, [0, 0]]);
     assert.ok(sameClock(t, thrown, true), 'gelmeyen kişiye yeni süre verilmez');
     assert.ok(!sameClock(t, thrown, false), 'kendi atan pulunu seçmek için yeni süre alır');
-    t = autoPlay(autoPlay(thrown, none), rolls(1, 1, 'ileri'));
-    if (t.g.phase === 'move') t = autoPlay(t, rolls(1, 'ileri'));
+    t = autoPlay(autoPlay(thrown, none), rolls(1, 'ileri', 1));
+    if (t.g.phase === 'move') t = autoPlay(t, rolls('ileri', 1));
     assert.deepEqual([t.turn, t.misses], [1, [1, 0]], 'bütün sıra bir kez sayılır');
     assert.deepEqual([botMs(t, 1_100), botMs(t, 25), botMs({ game: 'okey' }, 1_100)], [500, 25, 1_100]);
   });
   test('rastgele yüzlerce maç hep bir kazananla biter, tahta hiç bozulmaz', () => {
     const seen = { captures: 0, rockets: 0, back: 0, choices: 0 };
     for (let k = 0; k < 200; k++) {
-      const o = { seats: k % 2 ? 2 : 4, pieces: k % 3 ? 2 : 4 };
+      const o = { seats: k % 2 ? 2 : 4, pieces: k % 3 ? 2 : 4, ...(k % 5 > 1 && { rockets: 4 }) };
+      const empty = Array(o.seats).fill(0);
       let t = start(leave(openTable('ludo', o, 'a'), 'a'), dice);
       for (let i = 0; t.status === 'playing'; i++) {
         assert.ok(i < 20_000, 'maç bitmiyor');
@@ -325,17 +358,19 @@ describe('Ludo kuralları', () => {
         const e = t.g.last;
         assert.deepEqual([t.g.n, e.n, e.seat], [before.g.n + 1, t.g.n, seat]);
         assert.ok(t.g.pieces.flat().every((s) => Number.isInteger(s) && s >= BASE && s <= HOME));
+        if (e.rolled && e.note !== 'sixes') empty[seat] = e.note === 'none' ? empty[seat] + 1 : 0;
+        assert.ok(empty[seat] <= DRY, 'üst üste üçüncü boş zar');
         if (t.g.phase === 'move') seen.choices++;
         else assert.deepEqual(t.g.movable, []);
         if (e.piece === null) continue;
         const stop = e.from === BASE ? 0 : e.from + e.die;
         assert.equal(e.via ?? e.to, stop);
-        assert.equal(e.via !== null, ROCKETS.includes(squareOf(t.g.colors[seat], stop)));
+        assert.equal(e.via !== null, rocketsOf(o).includes(squareOf(t.g.colors[seat], stop)));
         assert.equal(t.g.pieces[seat][e.piece], e.to);
         if (e.via !== null) {
           seen.rockets++;
           if (e.to < e.via) seen.back++;
-          assert.ok(e.to !== e.via && Math.abs(e.to - e.via) <= 6);
+          assert.ok(e.to !== e.via && e.to - e.via <= 6 && e.via - e.to <= 3);
         }
         for (const c of e.captured) {
           seen.captures++;
@@ -504,7 +539,7 @@ describe('Masanın ortak kuralları', () => {
     assert.deepEqual([tableOptions('okey', null), tableOptions('okey', { hands: 4 }), tableOptions('okey', { hands: 10 })], [{ seats: 4, hands: 5 }, null, { seats: 4, hands: 10 }]);
     assert.deepEqual([tableOptions('pisti', { seats: 3 }), tableOptions('pisti', { seats: 4, to: 101 }), tableOptions('pisti', { to: '51' })], [null, { seats: 4, to: 101 }, null]);
     assert.deepEqual([tableOptions('batak', { hands: 11 }), tableOptions('batak', { hands: -1 })], [{ seats: 4, hands: 11 }, null]);
-    assert.deepEqual([tableOptions('ludo', {}), tableOptions('ludo', { seats: 2, pieces: 4 }), tableOptions('ludo', { seats: 3 }), tableOptions('ludo', { pieces: 3 }), tableOptions('ludo', { pieces: '2' })], [{ seats: 4, pieces: 4 }, { seats: 2, pieces: 4 }, null, null, null]);
+    assert.deepEqual([tableOptions('ludo', {}), tableOptions('ludo', { seats: 2, pieces: 4 }), tableOptions('ludo', { seats: 3 }), tableOptions('ludo', { pieces: 3 }), tableOptions('ludo', { pieces: '2' }), tableOptions('ludo', { rockets: 4 }), tableOptions('ludo', { rockets: 5 })], [{ seats: 4, pieces: 4 }, { seats: 2, pieces: 4 }, null, null, null, { seats: 4, pieces: 4, rockets: 4 }, null]);
     assert.deepEqual([tableOptions('fiske', {}), tableOptions('fiske', { seats: 4 }), tableOptions('fiske', { seats: 3 }), tableOptions('fiske', { seats: '2' })], [{ seats: 2 }, { seats: 4 }, null, null]);
     assert.deepEqual([knownTable(null), knownTable({ game: 'toString', seats: [] }), knownTable({ game: 'okey', seats: [], status: 'playing', g: null })], [false, false, false]);
   });

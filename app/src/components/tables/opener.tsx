@@ -35,7 +35,7 @@ const OPTIONS: Record<GameId, Opt[]> = {
   ],
   fiske: [{ key: 'seats', label: 'Kişi', values: [{ v: 2, text: '2 kişi' }, { v: 4, text: '4 kişi, eşli' }] }],
 };
-const DEFAULTS: Record<GameId, Record<string, number>> = { okey: { hands: 5 }, batak: { hands: 5 }, pisti: { seats: 2, to: 51 }, ludo: { seats: 4, pieces: 4 }, fiske: { seats: 2 } };
+const DEFAULTS: Record<GameId, Record<string, number>> = { okey: { hands: 5 }, batak: { hands: 5 }, pisti: { seats: 2, to: 51 }, ludo: { seats: 4, pieces: 4, rockets: 4 }, fiske: { seats: 2 } };
 
 /** Fiske's are drawn (fiske-rules.tsx). */
 export const RULES: Record<Exclude<GameId, 'fiske'>, string[]> = {
@@ -62,9 +62,9 @@ export const RULES: Record<Exclude<GameId, 'fiske'>, string[]> = {
     'Söz veren sözünü tutarsa aldığı el kadar puan alır, tutamazsa sözü kadar kaybeder. Öbürleri aldıkları eli yazar; hiç el alamayan da söz kadar kaybeder.',
   ],
   ludo: [
-    'Sıran gelince zarı atarsın. 6 atan bir pulunu yola çıkarır.',
+    'Sıran gelince zarı atarsın. 6 atan bir pulunu yola çıkarır. Üst üste iki kez oynayamazsan üçüncü zarın mutlaka oynanır.',
     '6 atınca, rakibin pulunu kırınca ya da pulunu eve sokunca bir daha atarsın. Üst üste üçüncü 6’da sıra geçer.',
-    'Roketli kareler tuzaktır: pulun rokete dönüşür ve 1 ile 6 kare arasında ileri ya da geri uçar. Nereye gideceği belli olmaz.',
+    'Roketli kareler sürprizdir: pulun rokete dönüşür. Çoğu zaman 1 ile 6 kare ileri uçar, bazen tuzak çıkar ve 1 ile 3 kare geri gider.',
     'Rakibin tek duran puluna gelirsen onu yuvasına yollarsın. Yıldızda, başlangıç karesinde ve yan yana iki pulda kırılmaz.',
     'Eve girmek için tam sayıyı atman gerekir. Bütün pullarını eve ilk sokan kazanır.',
   ],

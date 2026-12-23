@@ -20,7 +20,7 @@ formlarında "oyun var" diye yazılır ([`YAYIN_HAZIRLIGI.md`](YAYIN_HAZIRLIGI.m
 | Okey | 4 | 3, 5 ya da 10 el | Seri/grup ya da 7 çift. Bitiş 2 puan; çiftle ya da okey atarak 4. Biten taş gösterilir. |
 | Pişti | 2, ya da 4 (eşli) | tek el, 51, 101 puan | As ve Vale 1, sinek 2'lisi 2, karo 10'lusu 3, çok kart 3, pişti 10, Vale piştisi 20. |
 | Batak | 4 | 3, 5 ya da 11 el | İhaleli: 5–13 söz, en yüksek söyleyen kozu seçer. Söz tutmayan sözü kadar kaybeder. |
-| Ludo | 2 ya da 4 | Klasik 4 pul (varsayılan), Hızlı 2 pul | Bütün pullarını ilk eve sokan kazanır. Roketli kareler pulu ileri ya da geri uçurur. |
+| Ludo | 2 ya da 4 | Klasik 4 pul (varsayılan), Hızlı 2 pul | Bütün pullarını ilk eve sokan kazanır. Roketli kareler pulu çoğunlukla ileri, bazen geri uçurur. |
 | Fiske | 2, ya da 4 (eşli) | yok | Diski çekip bırak, kendi dokuz pulunu köşe deliklerine sok. Kırmızı son puldan önce girmeli. |
 
 ## Ludo (22 Aralık 2026, sahiplerin isteği)
@@ -28,12 +28,18 @@ formlarında "oyun var" diye yazılır ([`YAYIN_HAZIRLIGI.md`](YAYIN_HAZIRLIGI.m
 **Kurallar**
 - 6 atan pulunu yola çıkarır. 6 atan, pul kıran ya da pulunu eve sokan bir daha atar; üst üste üçüncü 6 sırayı geçirir.
 - Eve tam sayıyla girilir. Yıldızlı karelerde, çıkış karelerinde ve yan yana duran iki pulda kırma olmaz.
-- **Tuzaklı kareler:** yoldaki 8 roketli kareden birine gelen pul roket olur ve 1–6 kare ileri ya da geri uçar. Yönü ve kaç
-  kare uçacağını sunucu rastgele seçer; geri giden pul çıkış karesinin arkasına düşmez, roketin indirdiği yeni bir roketli
-  kare bir daha uçurmaz.
+- **Üst üste boş zar yok (23 Aralık 2026):** arka arkaya iki kez hiçbir pulunu oynatamayan kişinin üçüncü zarı mutlaka
+  oynanabilen bir sayı gelir (çıkışta 6, evin önünde gereken sayı). Bu, uygulamadaki kurallarda da yazar.
+- **Roketli kareler:** yolda 4 tane vardır. Üstüne gelen pul roket olur; 100 uçuşun 70'i 1–6 kare **ileri**, 30'u (tuzak) 1–3
+  kare **geri** gider. Yönü ve kaç kare uçacağını sunucu rastgele seçer; geri giden pul çıkış karesinin arkasına düşmez,
+  roketin indirdiği yeni bir roketli kare bir daha uçurmaz. (İlk hali: 8 kare, yarı yarıya ileri/geri, ikisi de 1–6 kare.
+  Kullanıcılar "çok geri atıyor, fazla var" dediği için 23 Aralık 2026'da değişti.)
+- **1.2.9'un açtığı masada** roketli kare yine 8'dir: o sürüm sekizini de çizer. Yeni uygulama masayı `rockets: 4` ile açar ve
+  kaç roket çizeceğini masadan okur. Yeni uygulamanın açtığı masaya 1.2.9 ile oturan 8 roket görür, dördü uçurmaz.
 - Zarı ve roketi **sunucu atar**; değiştirilmiş bir uygulama kendi zarını gönderemez. Tek hamle varsa kendiliğinden oynanır.
-- Hamle süresi 15 saniye. Botlarla ölçülen maç süresi (300 maçın ortancası, her hamleye 1 saniye düşünme ile): 4 kişi 4 pul
-  23 dakika, 4 kişi 2 pul 8 dakika, 2 kişi 4 pul 9 dakika, 2 kişi 2 pul 4 dakika.
+- Hamle süresi 15 saniye. Ölçülen maç süresi (300 maçın ortancası; insan hızında, zara 1,2, pul seçmeye 2 saniye): 4 kişi 4 pul
+  29 dakika, 4 kişi 2 pul 9 dakika, 2 kişi 4 pul 11 dakika, 2 kişi 2 pul 4 dakika. Süreyi roketler değil, pul sayısı ve kırmalar
+  belirler: roket kuralı değişince 4 kişi 4 pul en çok 2 dakika kısalıyor.
 
 **Ekran**
 - Tahta ekranın enindedir, benim rengim hep sol alttadır. Masa tahtanın bittiği yerde biter; altta odanın sohbeti, yazı alanı,
@@ -42,6 +48,9 @@ formlarında "oyun var" diye yazılır ([`YAYIN_HAZIRLIGI.md`](YAYIN_HAZIRLIGI.m
 - Hediye, giriş, roket, Hareketli ve Şanslı efektleri tahtanın **altında** kalır, oyunun üstüne hiçbir efekt çizilmez (22 Aralık
   2026; oda içi API oyunlarıyla aynı kural). Duyuru bandı ve Şanslı şeritleri tahtanın altındaki sohbet alanında çıkar.
 - Zar, oyuncunun yanında durur; sıra sendeyken parlar ve **zarın kendisine dokunulur** (ayrı düğme yoktur).
+- **1.2.9'da zar takılıyordu:** telefonda ilk atıştan sonraki her atışta zar havada donuk duruyor, sonra sayı çıkıyordu. Telefonun
+  tekrar eden animasyonu değerin **durduğu yerden** başlar, tarayıcınınki baştan; bu yüzden tarayıcıda görünmez. Döngüden önce
+  değer 0'a alınır (`Animated.loop` kullanan her yerde gerekir). Peş peşe aynı sayı gelince ikinci atışın dönmemesi de düzeldi.
 - **Emoji:** oyuncu odanın emoji ekranından bir emoji seçince emoji, oyundaki profil fotoğrafının üzerinde oynar; mikrofonda
   olması gerekmez (Sahne animasyonları yine yalnız mikrofondan gönderilir). Mikrofonu olmayan oyuncunun emojisini yalnız masası açık olanlar görür. "Koltuk tepkileri" ayarına uyar.
 - **Ses:** tahtanın sağ üst köşesindeki küçük düğme iki çubuk açar: "Müzik" ve "Oyun sesi". Yalnız bu telefonda saklanır.
@@ -183,9 +192,9 @@ reddeder.
 
 ## Testler
 
-- Sunucu: `server/api/test/tables.test.mjs` (49 test): kurallar, izinler, aynı anda iki hamle, süre, gizli eller, kapatma anahtarı,
+- Sunucu: `server/api/test/tables.test.mjs` (51 test): kurallar, izinler, aynı anda iki hamle, süre, gizli eller, kapatma anahtarı,
   Ludo'nun zarı ve roketi, Fiske'nin çarpışmaları, kırmızısı ve botu.
-- Uygulama: `app/tests/tables.test.ts` (33 test): Ludo tahtasının sunucuyla aynı olması, roketin hedefe inmesi, emojinin oyuncunun yerinde
+- Uygulama: `app/tests/tables.test.ts` (37 test): Ludo tahtasının sunucuyla aynı olması, zarın her atışta baştan dönmesi, roketin hedefe inmesi, emojinin oyuncunun yerinde
   çıkması; sunucunun ürettiği her görünüm okunur, bozuk veriler, ıstaka taş kaybettirmez,
   seri dağınık taşlardan ayrı durur, aynı masa ikinci kez çizilmez, el sonu penceresi biri kalkınca yeniden açılmaz,
   hamleler tek tek gider. `app/tests/fiske.test.ts` (9 test): Fiske'nin ölçüleri sunucuyla aynı, pullar sunucunun dediği yerde durur,

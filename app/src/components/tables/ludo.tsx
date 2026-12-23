@@ -22,6 +22,8 @@ type Playing = { t: LudoTable; stage: 'die' | 'go' | 'fly' | 'hit' | 'end' };
 /** Places in squares, so a board of another size needs nothing anew. */
 type Values = { x: Animated.Value; y: Animated.Value; scale: Animated.Value; rest: Rest | null };
 
+/** Between two shows: the die is seen back in its place, or a throw that came together with the one before would be no new throw to it. */
+const DOWN = 50;
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, Math.max(0, ms)));
 const run = (a: Animated.CompositeAnimation) => new Promise<void>((done) => a.start(() => done()));
 const to = (v: Animated.Value, toValue: number, duration: number, easing: (x: number) => number = Easing.inOut(Easing.quad)) => Animated.timing(v, { toValue, duration, easing, useNativeDriver: true });
@@ -140,12 +142,15 @@ function usePlay(t: LudoTable, turns: number, still: boolean) {
       glide(x, false, 140);
       setPlaying({ t: x, stage: 'end' });
     };
-    const pump = async () => {
+    const pump = async (skipped: boolean) => {
       const id = ++s.id;
       s.busy = true;
+      const down = () => wait(DOWN).then(() => s.id === id);
+      if (skipped && !(await down())) return;
       for (let x = s.queue.shift(); x; x = s.queue.shift()) {
         await play(x, () => s.id !== id);
         if (s.id !== id) return;
+        if (s.queue.length && !(await down())) return;
       }
       s.busy = false;
       setPlaying(null);
@@ -161,11 +166,13 @@ function usePlay(t: LudoTable, turns: number, still: boolean) {
     } else if (n > s.n) {
       s.queue.push(t);
       // Fell behind (the app was away): straight to the newest.
-      if (s.queue.length > 2) {
+      const skipped = s.queue.length > 2;
+      if (skipped) {
         s.queue = [t];
         calm();
+        setPlaying((now) => now && { ...now, stage: 'end' });
       }
-      if (!s.busy) void pump();
+      if (!s.busy) void pump(skipped);
     }
     s.n = n;
     s.turns = turns;
@@ -237,7 +244,7 @@ export const LudoBoard = memo(function LudoBoard({ t, onSit, onMove, width, say,
       </LudoSounds>
       <View style={[l.board, { width, height: width }]}>
         <View style={[l.face, face]}>
-          <Ground cell={cell} turns={turns} />
+          <Ground cell={cell} turns={turns} rockets={t.rockets} />
           {colors.map((color, seat) => {
             const corner = cornerOf(color, turns);
             const at = yardAt(corner);
@@ -298,7 +305,7 @@ export const LudoBoard = memo(function LudoBoard({ t, onSit, onMove, width, say,
 });
 
 /** Everything that doesn't move: the board's picture turned to my side, stars and rocket squares drawn upright on it. */
-const Ground = memo(function Ground({ cell, turns }: { cell: number; turns: number }) {
+const Ground = memo(function Ground({ cell, turns, rockets }: { cell: number; turns: number; rockets: LudoTable['rockets'] }) {
   const side = cell * GRID;
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
@@ -308,10 +315,12 @@ const Ground = memo(function Ground({ cell, turns }: { cell: number; turns: numb
         const w = cell * 0.74;
         return <Image key={q} source={LUDO.star} fadeDuration={0} style={{ position: 'absolute', left: p.x * cell - w / 2, top: p.y * cell - w / 2, width: w, height: w }} />;
       })}
-      {ROCKETS.map((q) => {
+      {ROCKETS[rockets].map((q) => {
         const p = loopPoint(q, turns);
         const w = cell * 0.92;
-        return <Image key={q} source={LUDO.pad} fadeDuration={0} style={{ position: 'absolute', left: p.x * cell - w / 2, top: p.y * cell - w / 2, width: w, height: w }} />;
+        // The rim covers a little of the outermost squares: the rocket is drawn in the middle of what is seen of them.
+        const seen = (at: number) => Math.min(GRID - 0.62, Math.max(0.62, at)) * cell - w / 2;
+        return <Image key={q} source={LUDO.pad} fadeDuration={0} style={{ position: 'absolute', left: seen(p.x), top: seen(p.y), width: w, height: w }} />;
       })}
     </View>
   );
@@ -504,6 +513,8 @@ const Die = memo(function Die({ x, y, size, face, thrown, held, lit, breath, fx,
     began.current = Date.now();
     v.fall.setValue(0);
     const rise = to(v.rise, 1, RISE, Easing.out(Easing.cubic));
+    // On a phone the loop goes round from where the value stands; the throw before left it on the last picture.
+    v.shot.setValue(0);
     const spin = Animated.loop(shots(v.shot, SPIN));
     rise.start();
     spin.start();

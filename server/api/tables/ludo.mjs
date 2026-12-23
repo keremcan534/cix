@@ -6,13 +6,14 @@
 // loop (0 is its start square), 51…55 in its home column, 56 home. Two players sit on opposite colours (0 and 2).
 //
 // - A turn is a throw, then a piece to move when there is a choice; with a single choice the table moves it at once.
-// - Only a 6 takes a piece out of base, onto its start square. Home needs the exact number.
+// - Only a 6 takes a piece out of base, onto its start square. Home needs the exact number. Whoever could move nothing twice
+//   in a row throws a number they can play the third time (owners, 23 Dec 2026: "sürekli aynı döngü geliyor").
 // - A 6, a capture and a piece reaching home throw again; the third 6 in a row is not played and the turn passes.
 // - A piece that ends its move on a square where an opponent has one piece alone sends it back to base. Two or more of one
 //   colour hold their square, and nothing is captured on the eight safe squares, which pieces share.
-// - Rocket squares (owners, 22 Dec 2026): a piece whose throw ends on one flies 1–6 squares on or back, whichever comes
-//   up (never behind its start square). It is captured or captures only where it lands, and a rocket square it lands on
-//   by rocket does not fly it again.
+// - Rocket squares (owners, 22 Dec 2026): a piece whose throw ends on one flies, mostly 1–6 squares on, sometimes 1–3 back
+//   (never behind its start square). It is captured or captures only where it lands, and a rocket square it lands on by
+//   rocket does not fly it again. There are four; eight and as often back as on was too many (owners, 23 Dec 2026).
 // - The first with every piece home wins; that is the whole match.
 export const meta = { name: 'Ludo', sizes: [2, 4], turnMs: 15_000, botMs: 500 };
 /** Pieces each: Klasik 4 (the usual, owners 22 Dec 2026), Hızlı 2. */
@@ -20,7 +21,8 @@ const PIECES = [4, 2];
 export const options = (o) => {
   const seats = o.seats ?? 4;
   const pieces = o.pieces ?? 4;
-  return meta.sizes.includes(seats) && PIECES.includes(pieces) ? { seats, pieces } : null;
+  const rockets = o.rockets ?? 8;
+  return meta.sizes.includes(seats) && PIECES.includes(pieces) && [4, 8].includes(rockets) ? { seats, pieces, ...(rockets === 4 && { rockets }) } : null;
 };
 
 export const LOOP = 52;
@@ -30,9 +32,14 @@ export const HOME = 56;
 export const BASE = -1;
 /** Loop squares where nothing is captured: the four start squares and, eight squares on, the four stars. */
 export const SAFE = [0, 8, 13, 21, 26, 34, 39, 47];
-export const ROCKETS = [4, 10, 17, 23, 30, 36, 43, 49];
-/** A rocket flies 1…this many squares. */
-export const ROCKET_FAR = 6;
+const ROCKETS = [10, 23, 36, 49];
+/** App 1.2.9 draws these eight whatever the server says: a table it opens (without `rockets: 4`) flies from all of them. */
+const ROCKETS_8 = [4, 10, 17, 23, 30, 36, 43, 49];
+export const rocketsOf = (opts) => (opts.rockets === 4 ? ROCKETS : ROCKETS_8);
+/** `on` flights in a hundred go on, 1…`far` squares; the others back, 1…`back`. */
+export const ROCKET = { on: 70, far: 6, back: 3 };
+/** After this many throws in a row that moved nothing, the next one can be played. */
+export const DRY = 2;
 /** How long the phones take to show each part of a move (ms): the next one waits for it. */
 export const SHOW = { roll: 940, out: 360, hop: 165, rocket: 2_000, capture: 500 };
 
@@ -40,11 +47,11 @@ export const SHOW = { roll: 940, out: 360, hop: 165, rocket: 2_000, capture: 500
 export const seatColors = (n) => (n === 2 ? [0, 2] : Array.from({ length: n }, (_, i) => i));
 /** The loop square under a piece of `color` at `step`; null in base, in the home column and home. */
 export const squareOf = (color, step) => (step >= 0 && step <= LAST ? (color * 13 + step) % LOOP : null);
-const isRocket = (color, step) => ROCKETS.includes(squareOf(color, step));
+const isRocket = (opts, color, step) => rocketsOf(opts).includes(squareOf(color, step));
 
 export function deal(t, rnd) {
   const n = t.opts.seats;
-  const g = { colors: seatColors(n), pieces: Array.from({ length: n }, () => Array(t.opts.pieces).fill(BASE)), phase: 'roll', die: null, sixes: 0, movable: [], n: 0, last: null };
+  const g = { colors: seatColors(n), pieces: Array.from({ length: n }, () => Array(t.opts.pieces).fill(BASE)), phase: 'roll', die: null, sixes: 0, dry: Array(n).fill(0), movable: [], n: 0, last: null };
   return { turn: rnd(n), g };
 }
 
@@ -59,13 +66,19 @@ export function move(t, seat, m, rnd) {
 }
 
 function roll(t, seat, rnd) {
-  const die = rnd(6) + 1;
+  // Throws in a row that moved nothing, per seat; a match an older version dealt has no count yet.
+  const dry = t.g.dry ?? t.g.pieces.map(() => 0);
+  let die = rnd(6) + 1;
+  if (dry[seat] >= DRY && !legal(t.g, seat, die).length) {
+    const some = [1, 2, 3, 4, 5, 6].filter((d) => legal(t.g, seat, d).length);
+    die = some[rnd(some.length)];
+  }
+  const can = legal(t.g, seat, die);
   const sixes = die === 6 ? t.g.sixes + 1 : 0;
   const n = t.g.n + 1;
-  const g = { ...t.g, die, sixes, movable: [], n, last: { n, seat, die, rolled: true, piece: null, from: null, via: null, to: null, captured: [], note: null } };
+  const g = { ...t.g, die, sixes, dry: dry.map((x, i) => (i !== seat ? x : can.length ? 0 : x + 1)), movable: [], n, last: { n, seat, die, rolled: true, piece: null, from: null, via: null, to: null, captured: [], note: null } };
   const pass = (note, again) => ({ turn: again ? seat : (seat + 1) % t.opts.seats, pause: SHOW.roll, g: { ...g, sixes: again ? sixes : 0, last: { ...g.last, note } } });
   if (sixes === 3) return pass('sixes', false);
-  const can = legal(g, seat, die);
   // A 6 throws again even with nothing to move.
   if (!can.length) return pass('none', die === 6);
   // Pieces standing together move alike: there is no choice between them.
@@ -79,10 +92,11 @@ function advance(t, seat, piece, g, rolled, rnd) {
   const from = g.pieces[seat][piece];
   let to = from === BASE ? 0 : from + g.die;
   let via = null;
-  if (isRocket(color, to)) {
+  if (isRocket(t.opts, color, to)) {
     via = to;
-    const far = rnd(ROCKET_FAR) + 1;
-    to = rnd(2) ? via + far : Math.max(0, via - far);
+    const on = rnd(100) < ROCKET.on;
+    const far = rnd(on ? ROCKET.far : ROCKET.back) + 1;
+    to = on ? via + far : Math.max(0, via - far);
   }
   const pieces = g.pieces.map((x) => [...x]);
   pieces[seat][piece] = to;
@@ -124,7 +138,7 @@ function threats(g, seat, square) {
   return n;
 }
 
-function worth(g, seat, piece) {
+function worth(opts, g, seat, piece) {
   const color = g.colors[seat];
   const from = g.pieces[seat][piece];
   const to = from === BASE ? 0 : from + g.die;
@@ -133,7 +147,7 @@ function worth(g, seat, piece) {
   const here = squareOf(color, from);
   const fleeing = here !== null && !SAFE.includes(here) ? 150 * Math.min(3, threats(g, seat, here)) : 0;
   // Nobody knows where a rocket goes: worth it for a piece that is chased, not for one that stands well.
-  if (isRocket(color, to)) return 900 + fleeing + to;
+  if (isRocket(opts, color, to)) return 900 + fleeing + to;
   const square = squareOf(color, to);
   const open = square !== null && !SAFE.includes(square);
   if (open) {
@@ -153,7 +167,7 @@ function worth(g, seat, piece) {
 export function bot(t, seat) {
   const g = t.g;
   if (g.phase === 'roll') return { roll: 1 };
-  return { piece: g.movable.reduce((best, i) => (worth(g, seat, i) > worth(g, seat, best) ? i : best)) };
+  return { piece: g.movable.reduce((best, i) => (worth(t.opts, g, seat, i) > worth(t.opts, g, seat, best) ? i : best)) };
 }
 
 /** Everything lies open on the board. */

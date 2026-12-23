@@ -12,7 +12,8 @@ export const HOME = 56;
 export const BASE = -1;
 /** Loop squares where nothing is captured. */
 export const SAFE: readonly number[] = [0, 8, 13, 21, 26, 34, 39, 47];
-export const ROCKETS: readonly number[] = [4, 10, 17, 23, 30, 36, 43, 49];
+/** The rocket squares of a table opened with four, or by app 1.2.9 with eight. */
+export const ROCKETS: Readonly<Record<LudoTable['rockets'], readonly number[]>> = { 4: [10, 23, 36, 49], 8: [4, 10, 17, 23, 30, 36, 43, 49] };
 /** How long each part of a move is shown (ms); the server waits as long before the next one. */
 export const SHOW = { roll: 940, out: 360, hop: 165, rocket: 2_000, capture: 500 } as const;
 export const seatColors = (n: number) => (n === 2 ? [0, 2] : Array.from({ length: n }, (_, i) => i));
