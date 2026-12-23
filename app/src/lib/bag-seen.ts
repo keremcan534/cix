@@ -52,15 +52,19 @@ function useLook(inventory: ReadonlySet<string>) {
   return { now, seen, owner: isReady ? owner : null };
 }
 
-/** Ben: whether Çantam's dot is lit. The bag is read again as Ben comes to the front, at most once a minute. */
+/**
+ * Ben: whether Çantam's dot is lit. The bag is read again as Ben comes to the front, at most once a minute, and only
+ * once I'm signed in: a read asked before that is nobody's (lib/live/focus-store drops it), and the sign-in's own read
+ * would join it and be lost too (Ben opened by a link).
+ */
 export function useBagUnseen(inventory: ReadonlySet<string>): boolean {
   const { now, seen, owner } = useLook(inventory);
   const focused = useIsFocused();
   useEffect(() => {
-    if (!focused || !liveMode()) return;
+    if (!focused || !owner || !liveMode()) return;
     refreshBagIfOld();
     refreshBackpackIfOld();
-  }, [focused]);
+  }, [focused, owner]);
   useEffect(() => {
     if (owner) keep(owner, bagKept(now, seen));
   }, [owner, now, seen]);
