@@ -1030,6 +1030,16 @@ export function compareVersion(a, b) {
   return 0;
 }
 
+/**
+ * Zorunlu sürüm: the phones it holds, [platform, their name, their store]. Android always; an iPhone only once it has an
+ * App Store page to update from (APP_UPDATE_URL_IOS, features.mjs isIphone).
+ */
+export const heldPlatforms = (env) => [['android', 'Android', 'Google Play'], ...(env?.updateUrlIos ? [['ios', 'iPhone', 'App Store']] : [])];
+/** A version may be forced once this many phones have it (or a newer one): before its store has it, everyone is locked out. */
+export const MIN_VERSION_PHONES = 20;
+/** `phones` (live-settings.mjs phonesSeen: [{ platform, version, n }]) of a platform, those on `version` or newer if given. */
+const phonesOn = (phones, platform, version = null) => (phones ?? []).reduce((n, p) => (p.platform === platform && (!version || compareVersion(p.version, version) >= 0) ? n + p.n : n), 0);
+
 const ms = (t) => (t instanceof Date ? t.getTime() : typeof t === 'string' ? Date.parse(t) : Number(t));
 /** Campaign coins for a pack of `coins` bought at `at`: floor(coins × percent / 100) while startsAt ≤ at < endsAt, else 0. */
 export function campaignBonus(coins, campaign, at = Date.now()) {
@@ -1814,7 +1824,7 @@ export const REGISTRY = {
     field: 'minVersion',
     group: 'Zorunlu sürüm',
     label: 'Zorunlu sürüm',
-    help: 'Bu sürümden eski uygulamalar güncellemeden açılmaz. Kendi uygulamandan yeni bir sürüm seçilemez.',
+    help: `Bu sürümden eski uygulamalar güncellemeden açılmaz (iPhone, App Store sayfası eklenince). En az ${MIN_VERSION_PHONES} telefonda görülmeyen sürüm seçilemez. Kaldırmak için 1.0.0 yazın.`,
     type: 'version',
     bounds: { pattern: VERSION_RE.source, maxLength: 20 },
     parse(v) {
@@ -1822,16 +1832,29 @@ export const REGISTRY = {
       if (s.length > 20 || !VERSION_RE.test(s)) bad('Sürüm 1.2.3 biçiminde olmalı');
       return s;
     },
-    change(before, after, { appVersion, raw } = {}) {
+    change(before, after, { phones, env, raw } = {}) {
       // Back to the default: .env's version, which the admin can't pick here.
       if (raw === null || after === null) return;
-      if (!parseVersion(appVersion)) bad('Uygulama sürümün gelmedi; zorunlu sürümü uygulamadan kaydet');
-      if (compareVersion(after, appVersion) > 0) bad(`Kendi uygulamandan (${appVersion.trim().slice(0, 20)}) yeni bir sürümü zorunlu yapamazsın`);
+      // A lower one lets phones in; it locks nobody.
+      if (before && compareVersion(after, before) <= 0) return;
+      for (const [platform, name, store] of heldPlatforms(env)) {
+        const n = phonesOn(phones, platform, after);
+        if (n < MIN_VERSION_PHONES)
+          bad(`${after} zorunlu yapılamaz: son 7 günde yalnız ${n} ${name} telefonda görüldü, en az ${MIN_VERSION_PHONES} olmalı. Sürüm ${store}’da herkese açılmadan zorunlu olursa kimse uygulamaya giremez.`);
+      }
     },
     big: (before, after) => after !== null,
     impact(before, after, ctx) {
       if (!after) return 'Zorunlu güncelleme kalkar.';
-      return ctx.raw === null ? `Sunucu ayarındaki zorunlu sürüm (${after}) geçerli olur.` : `${after} sürümünden eski uygulamalar "Güncelleme gerekli" ekranında kalır.`;
+      const held = heldPlatforms(ctx.env).map(([platform, name]) => {
+        const all = phonesOn(ctx.phones, platform);
+        return `Son 7 günde görülen ${fmt(all)} ${name} telefondan ${fmt(all - phonesOn(ctx.phones, platform, after))} tanesi güncellemeden giremez.`;
+      });
+      return [
+        ctx.raw === null ? `Sunucu ayarındaki zorunlu sürüm (${after}) geçerli olur.` : `${after} sürümünden eski uygulamalar "Güncelleme gerekli" ekranında kalır.`,
+        ...(ctx.phones ? held : []),
+        ...(ctx.env?.updateUrlIos ? [] : ['iPhone’lar etkilenmez.']),
+      ].join(' ');
     },
   },
   ...oneOnOneEntries(),

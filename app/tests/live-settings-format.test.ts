@@ -35,7 +35,6 @@ import {
   ROOM_NUMBER_KEYS,
   EVENT_NUMBER_KEYS,
   valueText,
-  versionError,
   wholeError,
 } from '@/lib/live-settings-format';
 // Plain JavaScript modules of the server; TypeScript reads them through allowJs.
@@ -243,20 +242,15 @@ describe('local checks match the server', () => {
     assert.equal(campaignWhen({ ...camp(20), startsAt: '2026-11-06T17:00:00Z' }, NOW), 'Başlangıç: 6 Kasım 20:00 · Bitiş: 8 Kasım 15:00');
   });
 
-  test('a forced version newer than the admin’s own app is refused, as on the server', () => {
-    const checkChange = registry.checkChange as (k: string, b: unknown, a: unknown, ctx?: object) => void;
-    for (const [v, app] of [
+  test('versions compare as on the server', () => {
+    for (const [a, b] of [
       ['1.0.0', '1.0.0'],
       ['1.0.1', '1.0.0'],
       ['1.1', '1.0.9'],
       ['2', '1.9.9'],
       ['1.0', '1.0.0-beta'],
-    ]) {
-      assert.equal(versionError(v, app) !== null, refuses(() => checkChange('min_version', null, v, { appVersion: app })), `${v} on ${app}`);
-      assert.equal(compareVersion(v, app), registry.compareVersion(v, app));
-    }
-    assert.equal(versionError('1.2.3.4', '9.9.9'), 'Sürüm 1.2.3 biçiminde olmalı.');
-    assert.equal(versionError('1.3.0', '1.2.0'), 'Kendi uygulamandan (1.2.0) yeni bir sürümü zorunlu yapamazsın.');
+    ])
+      assert.equal(compareVersion(a, b), registry.compareVersion(a, b), `${a} and ${b}`);
   });
 
   test('feature names and the money-stop preset are the server’s', () => {

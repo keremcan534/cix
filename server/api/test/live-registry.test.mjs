@@ -1138,15 +1138,34 @@ describe('save rules', () => {
     checkChange('exchange_usd_try', 54, 49.8, { raw: null });
   });
 
-  test('a forced version needs the admin app, and no newer than it', () => {
-    refused(() => checkChange('min_version', null, '1.4.0', {}), /sürümün gelmedi/);
-    refused(() => checkChange('min_version', null, '1.4.0', { appVersion: 'yok' }), /sürümün gelmedi/);
-    refused(() => checkChange('min_version', null, '1.4.1', { appVersion: '1.4.0' }), /Kendi uygulamandan \(1\.4\.0\)/);
-    checkChange('min_version', null, '1.4.0', { appVersion: '1.4.0' });
-    checkChange('min_version', null, '1.3', { appVersion: 'v1.4.0-beta' });
+  test('a forced version must already be on enough phones: one that is not in the store locks everyone out', () => {
+    const phones = [{ platform: 'android', version: '1.3.0', n: 180 }, { platform: 'android', version: '1.4.0', n: 19 }];
+    refused(() => checkChange('min_version', null, '1.4.0', {}), /0 Android/);
+    refused(() => checkChange('min_version', '1.3.0', '1.4.0', { phones }), /1\.4\.0.*19 Android.*en az 20.*Google Play/);
+    // A slip of the finger is a version nobody has.
+    refused(() => checkChange('min_version', '1.3.0', '14.0', { phones }), /0 Android/);
+    checkChange('min_version', '1.3.0', '1.4.0', { phones: [...phones, { platform: 'android', version: '1.4.1', n: 1 }] });
+    checkChange('min_version', null, '1.3', { phones });
+    // Lowering or lifting it locks nobody, whatever the phones have.
+    checkChange('min_version', '1.4.0', '1.0.0', { phones: [] });
     // Back to .env's version: not the admin's pick.
     checkChange('min_version', '1.3.0', '9.0.0', { raw: null });
     checkChange('min_version', '1.3.0', null, {});
+    // With an App Store page iPhones are held too (features.mjs), so they need the version as well.
+    const env = { updateUrlIos: 'https://apps.apple.com/app/id1' };
+    const both = [{ platform: 'android', version: '1.4.0', n: 50 }, { platform: 'ios', version: '1.3.0', n: 30 }];
+    checkChange('min_version', '1.3.0', '1.4.0', { phones: both });
+    refused(() => checkChange('min_version', '1.3.0', '1.4.0', { phones: both, env }), /0 iPhone.*App Store/);
+  });
+
+  test('the preview says how many phones a forced version holds', () => {
+    const phones = [{ platform: 'android', version: '1.3.0', n: 12 }, { platform: 'android', version: '1.4.0', n: 180 }, { platform: 'ios', version: '1.3.0', n: 19 }];
+    const held = impactOf('min_version', null, '1.4.0', { raw: '1.4.0', phones });
+    assert.match(held, /192 Android telefondan 12/);
+    assert.match(held, /iPhone’lar etkilenmez/);
+    const both = impactOf('min_version', null, '1.4.0', { raw: '1.4.0', phones, env: { updateUrlIos: 'https://apps.apple.com/app/id1' } });
+    assert.match(both, /19 iPhone telefondan 19/);
+    assert.doesNotMatch(both, /etkilenmez/);
   });
 
   test('which changes need "emin misin?"', () => {
