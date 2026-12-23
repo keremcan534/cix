@@ -54,5 +54,10 @@ describe('profil: cinsiyet doğrulaması', () => {
     assert.equal((await profile(viewer, manWithdrawn)).genderVerified, false, 'rıza geri alındı');
     // Their own profile says it too.
     assert.equal((await profile(woman, woman)).genderVerified, true);
+    // Hidden from others, never from themselves: the dot on Ben › Kimlik Doğrulamam reads it (23 Dec 2026).
+    assert.equal((await profile(hidden, hidden)).genderVerified, true, 'cinsiyetini gizleyen de kendi doğrulamasını görür');
+    assert.equal((await profile(womanNot, womanNot)).genderVerified, false);
+    assert.equal((await profile(man, man)).genderVerified, true);
+    assert.equal((await profile(manNot, manNot)).genderVerified, false);
   });
 });

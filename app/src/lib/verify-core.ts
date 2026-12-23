@@ -136,6 +136,14 @@ export const kindText = (kind: VerifyKind, s: Pick<VerifyState, 'genderCheck'>) 
  */
 export const kindDone = (kind: VerifyKind, s: VerifyState) => (kind === 'id' ? s.idVerified : s.genderCheck ? s.genderVerified || s.womanVerified : s.verified && !s.womanNeeded);
 
+/**
+ * Ben › Kimlik Doğrulamam's red dot (owners, 23 Dec 2026: "yapanda çıkmasın, yapmayanda çıksın"): lit until my gender
+ * check has passed. `genderVerified` undefined: not read yet, so no dot flashes for someone who did it; null: an older
+ * server, which says only the badge.
+ */
+export const verifyDot = (p: { verified: boolean; womanVerified?: boolean; genderVerified: boolean | null | undefined }) =>
+  !p.womanVerified && (p.genderVerified === undefined ? false : p.genderVerified === null ? !p.verified : !p.genderVerified);
+
 /** What the card says about my latest check of `kind` (null: none yet). */
 export function statusText(kind: VerifyKind, c: VerifyCheck | null, verifiedNow: boolean, genderCheck = false): string | null {
   if (verifiedNow) return kindText(kind, { genderCheck }).done;
