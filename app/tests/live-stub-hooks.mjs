@@ -107,7 +107,6 @@ const STUBS = {
     };
     const plainEffects = (globalThis.__effects ??= []);
     export const useSyncExternalStore = (_subscribe, snapshot) => snapshot();
-    export const useCallback = (fn) => fn;
     export function useState(first) {
       if (!drawing) return [typeof first === 'function' ? first() : first, () => {}];
       const c = drawing;
