@@ -39,8 +39,26 @@ PING=$(get BACKUP_PING_URL)
 ok=0
 stage=""
 files_err=""
+ftp_err=""
+step="uygulama veritabanının yedeği alınamadı" # what went wrong if the run stops here
+# The outcome for the panel's warning (alerts.mjs backup_failed / backup_stale). When Postgres itself can't be reached
+# nothing is written, and the age of the last good run says it a day later. Never fails the run.
+record() {
+  local why=""
+  if [ "$ok" != 1 ]; then
+    [ -z "$files_err" ] || why="taleplere eklenen dosyalar eksik kaldı: $files_err"
+    [ -z "$ftp_err" ] || why="${why:+$why; }yedek sunucu dışına gitmedi: $ftp_err"
+    why=${why:-$step}
+  fi
+  timeout 60 docker compose exec -T postgres psql -q -v ON_ERROR_STOP=1 -v ok="$ok" -v why="$why" -U "$DB_USER" -d "$DB_NAME" >/dev/null 2>&1 <<'SQL' ||
+UPDATE backup_state SET ok_at = CASE WHEN :'ok' = '1' THEN now() ELSE ok_at END,
+  failed_at = CASE WHEN :'ok' = '1' THEN NULL ELSE now() END, error = NULLIF(:'why', '') WHERE id = 1;
+SQL
+    echo "uyarı: sonuç veritabanına yazılamadı, panel bu yedeği bilmiyor"
+}
 finish() {
   [ -z "$stage" ] || rm -rf "$stage"
+  record
   if [ -n "$PING" ]; then
     if [ "$ok" = 1 ]; then curl -fsS -m 10 "$PING" >/dev/null || true; else curl -fsS -m 10 "$PING/fail" >/dev/null || true; fi
   fi
@@ -52,6 +70,7 @@ out="backups/similar-$(date -u +%F).sql.gz"
 docker compose exec -T postgres pg_dump -U "$DB_USER" -d "$DB_NAME" --no-owner --no-privileges | gzip -9 > "$out.tmp"
 gzip -t "$out.tmp"
 mv "$out.tmp" "$out"
+step="panel veritabanının yedeği alınamadı"
 find backups -name 'similar-*.sql.gz' -mtime +14 -delete
 
 # The finance panel's database (SQLite in the financedata volume), when the panel runs: its own backup tool
@@ -69,6 +88,7 @@ if [ -n "$cid" ]; then
   fin="$fin.gz"
   find backups -name 'finance-*.db.gz' -mtime +14 -delete
 fi
+step="yedek sunucu dışına gönderilemedi"
 
 # The evidence files of the panel's Yazılım talepleri (pictures, videos; the panel stops at 5 GB together) are on its
 # disk, not in its database: /data/talep-dosyalari/<first two letters>/<sha256>, never changed once written. So only
@@ -153,7 +173,6 @@ to_ftp() {
     RCLONE_TRANSFERS=1 RCLONE_CHECKERS=1 rclone "$@"
 }
 ftp_pass=""
-ftp_err=""
 send_ftp() {
   local look list path
   ftp_pass=$(get BACKUP_FTP_PASSWORD)

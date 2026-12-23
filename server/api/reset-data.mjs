@@ -64,6 +64,7 @@ export const KEEP = {
   staff_roles: 'staff role definitions',
   support_ai_budget: 'the support AI’s spending counter (real money spent)',
   mail_quota: 'e-mail provider day counts (real quota used)',
+  backup_state: 'the nightly backup’s last outcome (the server’s, not the users’)',
   store_refund_sync: 'where reading the store’s refunds is (the store’s own cursor)',
   finance_sync: 'the finance panel feed’s cursor; ids go on from it',
   money_check_from: 'where the hourly money check starts (set to 0 below: everything is checked)',

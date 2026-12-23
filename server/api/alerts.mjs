@@ -3,6 +3,9 @@
 // GET /api/admin/alerts (admin) has the details: who, how much, since when.
 //
 //   disk_low            free space on / under ALERT_DISK_FREE_PCT % (15)
+//   backup_failed       the last nightly backup (infra/backup.sh) did not finish: a database could not be backed up, or
+//                       the copy did not leave the server; the message says which. The next good run ends it
+//   backup_stale        no good backup for more than ALERT_BACKUP_STALE_H hours (26): it did not run at all
 //   errors_5xx          more than ALERT_5XX_15M server errors (5xx) in the last 15 minutes (20)
 //   finance_sync_stale  FINANCE_API_KEY is set but the last good round is older than 15 minutes (or never), or the
 //                       rounds run but something has waited unsent longer than ALERT_FINANCE_LAG_MIN minutes (the
@@ -62,6 +65,7 @@ import { notCrew } from './crew-rule.mjs';
 const num = (v, d) => (v === undefined || v === '' || !Number.isFinite(Number(v)) ? d : Number(v));
 const T = {
   diskFreePct: num(env.ALERT_DISK_FREE_PCT, 15),
+  backupStaleH: num(env.ALERT_BACKUP_STALE_H, 26),
   errors15m: num(env.ALERT_5XX_15M, 20),
   financeStaleMin: num(env.ALERT_FINANCE_STALE_MIN, 15),
   financeLagMin: num(env.ALERT_FINANCE_LAG_MIN, num(env.ALERT_FINANCE_STALE_MIN, 15)),
@@ -153,6 +157,16 @@ export async function moneyCheck({ force = false, wait = false, all = false } = 
   return money;
 }
 
+/** The nightly backup (backup_state, written by infra/backup.sh): what checkAll says about it. */
+async function backupWarnings() {
+  const b = (await db.query('SELECT ok_at, failed_at, error, extract(epoch FROM now() - ok_at) / 3600 AS hours FROM backup_state WHERE id = 1')).rows[0];
+  const details = { okAt: b?.ok_at ?? null, failedAt: b?.failed_at ?? null };
+  if (b?.failed_at) return [{ code: 'backup_failed', message: `Gece yedeği tamamlanmadı: ${b.error}`, value: b.failed_at, threshold: null, details }];
+  if (!b || Number(b.hours) > T.backupStaleH)
+    return [{ code: 'backup_stale', message: b ? `Gece yedeği ${Math.floor(Number(b.hours))} saattir alınmadı` : 'Gece yedeğinin kaydı yok', value: b?.ok_at ?? null, threshold: T.backupStaleH, details }];
+  return [];
+}
+
 /** Every check, with its details. Each warning: { code, message (Turkish), value, threshold, details? }. */
 export async function checkAll() {
   const out = [];
@@ -165,6 +179,8 @@ export async function checkAll() {
   } catch (e) {
     add('alerts_error', `Disk okunamadı: ${e.message}`, null, null);
   }
+
+  out.push(...(await backupWarnings()));
 
   const errors = recent5xx(15 * 60_000);
   if (errors > T.errors15m) add('errors_5xx', `Son 15 dakikada ${errors} sunucu hatası`, errors, T.errors15m, lastFailures(10));
@@ -388,9 +404,11 @@ export async function warningCodes() {
 }
 
 export const alertRoutes = {
-  async 'GET /api/admin/alerts'(req) {
+  /** ?only=backup: the nightly backup alone, one small row; the panel's strip asks it every minute on every page. */
+  async 'GET /api/admin/alerts'(req, url) {
     const u = await auth(req);
     if (u.role !== 'admin') throw new HttpError(403, 'Yönetici hesabı gerekli');
+    if (url.searchParams.get('only') === 'backup') return { warnings: await backupWarnings() };
     return { warnings: await checkAll(), thresholds: T, financeSync: FINANCE_ON, recentFailures: lastFailures(20) };
   },
 

@@ -19,12 +19,13 @@ const SHIMS = {
 case "$1" in
   compose) case "$*" in
       *pg_dump*) [ -z "\${PG_FAIL:-}" ] || exit 1; echo '-- dump' ;;
+      *psql*) [ -z "\${PSQL_FAIL:-}" ] || exit 1; for a in "$@"; do case "$a" in ok=* | why=*) echo "$a" ;; esac; done >> "$LOG/sonuc"; cat >> "$LOG/sql" ;;
       *'exec -T finance'*) shift 4; run "$@" ;;
     esac ;;
   ps) [ -n "\${NO_PANEL:-}" ] || echo cid1 ;;
   exec) shift 2
     case "$1" in
-      node) mkdir -p "$DATA/backups"; echo db > "$DATA/backups/nightly.db" ;;
+      node) [ -z "\${NODE_FAIL:-}" ] || exit 1; mkdir -p "$DATA/backups"; echo db > "$DATA/backups/nightly.db" ;;
       cat) echo "$2" >> "$LOG/cat"
         if [ -n "\${CAT_FAIL:-}" ] && [[ "$2" == *"$CAT_FAIL"* ]]; then printf yarim; exit 1; fi
         run "$@" ;;
@@ -289,6 +290,26 @@ describe('backup.sh: the evidence files of Yazılım talepleri', () => {
       assert.deepEqual(kept(), [a]);
       assert.ok(hosting().includes(`talep-dosyalari/${a}.age`));
     });
+  });
+
+  it('writes every outcome for the panel, with the reason, and a run never fails because of it', () => {
+    const outcome = (env) => {
+      const { code } = backup(env);
+      return [code, ...log('sonuc')];
+    };
+    assert.deepEqual(outcome(), [0, 'ok=1', 'why=']);
+    assert.match(log('sql').join('\n'), /^UPDATE backup_state SET/);
+    assert.deepEqual(outcome({ PG_FAIL: '1' }), [1, 'ok=0', 'why=uygulama veritabanının yedeği alınamadı']);
+    assert.deepEqual(outcome({ NODE_FAIL: '1' }), [1, 'ok=0', 'why=panel veritabanının yedeği alınamadı']);
+    setEnv({ BACKUP_FTP_HOST: 'ftp.test', BACKUP_FTP_USER: 'yedek', BACKUP_FTP_PASSWORD: 'gizli', BACKUP_AGE_RECIPIENT: 'age1abc' });
+    assert.deepEqual(outcome({ RCLONE_FAIL: 'lsf' }), [1, 'ok=0', 'why=yedek sunucu dışına gitmedi: bağlanılamadı (sunucu adı, kullanıcı ya da şifre)']);
+    setEnv({ BACKUP_RCLONE_REMOTE: 'r2:yedek' });
+    assert.deepEqual(outcome({ RCLONE_FAIL: 'copy ' }), [1, 'ok=0', 'why=yedek sunucu dışına gönderilemedi']);
+    evidence('kanıt');
+    assert.match(outcome({ FREE_KB: '1000' })[2], /^why=taleplere eklenen dosyalar eksik kaldı: diskte yer az/);
+    const r = backup({ PSQL_FAIL: '1' });
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.out, /sonuç veritabanına yazılamadı/);
   });
 
   it("counts on the find and tar of the panel's image: Debian's, not the smaller ones of Alpine", () => {
