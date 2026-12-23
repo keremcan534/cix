@@ -40,7 +40,7 @@ Gönderen normal öder ve uyarı görmez; jeton platformda kalır. Asistan payı
 ## Parçalar
 
 - `earning-rule.mjs`: kararın tek yeri, tek SQL ifadesi; `now` alır, haftalık bonus haftanın son anına göre sorar.
-- `unpaid_earnings` (migration 321): kim, kimden, ne kadar, hangi yoldan, `income_ref` (tekil), hediye, ajans. Yalnız
+- `unpaid_earnings` (migration 322): kim, kimden, ne kadar, hangi yoldan, `income_ref` (tekil), hediye, ajans. Yalnız
   eklenir. `recordIncome` ve eksik gelir taraması bu ref'i görünce gelir ve komisyon yazmaz.
 - Finans paneli: gönderenin harcaması `coin_spend` / `dogrulamasiz_kazanc` olarak gider (yoksa panelde bakiyesi yüksek
   kalırdı); yayıncı kazancı ve pay gitmez.

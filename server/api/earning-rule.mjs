@@ -4,7 +4,7 @@
 // once she verifies. The payer pays as always and is told nothing. What was written before stays as it is.
 //
 // This file is the only place that decides it. Every earning goes through wallet.mjs giftDiamonds, which asks here with
-// the account row locked; one not written gets a row in unpaid_earnings (migration 321), and everything else reads that
+// the account row locked; one not written gets a row in unpaid_earnings (migration 322), and everything else reads that
 // row instead of asking again: agency-lib.mjs recordIncome and the missing income job, the income screens, the money
 // checks, the finance feed.
 //

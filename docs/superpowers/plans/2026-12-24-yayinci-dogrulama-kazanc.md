@@ -14,7 +14,7 @@
 
 - Ayar `woman_earn_from` (gün) varsayılan boş; boşken ya da gün gelmeden her cevap ve her kuruş bugünküyle aynı.
 - Yazılmış bakiye, kilit, komisyon ve bitmiş haftanın bonusu hiçbir durumda değişmez.
-- Eski uygulamaların okuduğu cevapların şekli değişmez, yalnız alan eklenir. Migration 321. Çift/İlişki koduna dokunulmaz.
+- Eski uygulamaların okuduğu cevapların şekli değişmez, yalnız alan eklenir. Migration 322. Çift/İlişki koduna dokunulmaz.
 
 ## Review Focus
 
@@ -27,7 +27,7 @@
 
 ## Tasks
 
-- [ ] **Task 1 — Migration 321, `syncWoman`.** `unpaid_earnings(id, user_id, payer, amount > 0, ref, income_ref UNIQUE, created_at, UNIQUE(user_id, ref))`, yalnız eklenir; `identity_checks.decided_gender`. Ekip onayı yalnız `decided_gender = 'Kadın'` ise kadın sayar. Test: `verify-gender` yanına Erkek hesabın ekip onayı.
+- [ ] **Task 1 — Migration 322, `syncWoman`.** `unpaid_earnings(id, user_id, payer, amount > 0, ref, income_ref UNIQUE, created_at, UNIQUE(user_id, ref))`, yalnız eklenir; `identity_checks.decided_gender`. Ekip onayı yalnız `decided_gender = 'Kadın'` ise kadın sayar. Test: `verify-gender` yanına Erkek hesabın ekip onayı.
 - [ ] **Task 2 — Kural ve para.** `earning-rule.mjs`: `blockedSql(a, now)`, `earnBlocked(c, uid, now)`, `earnStateSql(a, now)` → `active|refused|review|soon|NULL`, `noteUnpaid(c, …)`. `giftDiamonds(…, income)` → `{ locks, written }`; `recordIncome` ve `backfillGiftIncome` `income_ref`i görünce atlar; `money-check` "ya o ya bu". Test: `earning-rule.test.mjs` bütün yollar.
 - [ ] **Task 3 — Okuyucular.** `wallet/week`, `wallet/income`, `call-stats`, arama ve mesaj bildirimleri, bağ hediyesi bildirimi, `auto-chat` özeti, `finance-sync` (`coin_spend` / `dogrulamasiz_kazanc`), `my-data`, `reset-data`.
 - [ ] **Task 4 — Haftalık bonus.** `eligibleAt` haftanın son anına (`to` − 1 ms) bakar; `heldWomanAtSql(x, at, now)`.

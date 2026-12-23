@@ -71,7 +71,7 @@ const EXAMPLES = 20;
 const PLAN_PER_CALL = '/* plan per call */';
 /** What an earning's receiver got (row r) or, by the rule, did not (row n, unpaid_earnings): NULL with neither or both. */
 const GOT = '(CASE WHEN n.id IS NULL THEN r.amount WHEN r.id IS NULL THEN n.amount END)';
-/** An unpaid_earnings join on a database from before migration 321 (a test of an older one): nothing. */
+/** An unpaid_earnings join on a database from before migration 322 (a test of an older one): nothing. */
 const NO_UNPAID = '(SELECT NULL::bigint AS id, NULL::uuid AS user_id, NULL::text AS ref, NULL::bigint AS amount WHERE false)';
 const BALANCE = `CASE c.currency WHEN 'coin' THEN u.coins WHEN 'diamond' THEN u.diamonds ELSE u.game_coins END`;
 /**
