@@ -280,18 +280,24 @@ describe('saving', () => {
     ok(await send());
   });
 
-  test('a forced version needs the admin app and no newer than it', async () => {
+  test('a forced version is saved from the panel once enough phones have it', async () => {
     const C = await h.account('Can Yönetici', 'admin');
+    const phones = (n, version, seen = 'now()', platform = 'android') =>
+      h.sql.query(`INSERT INTO device_registry (platform, install_hash, app_version, last_seen_at) SELECT $1, md5(random()::text || i), $2, ${seen} FROM generate_series(1, $3::int) i`, [platform, version, n]);
+    await phones(30, '1.3.0');
+    await phones(19, '1.4.0');
+    // Neither a phone not seen for a week nor an iPhone says that Google Play has it.
+    await phones(5, '1.4.0', "now() - interval '8 days'");
+    await phones(5, '1.4.0', 'now()', 'ios');
     let [st, j] = await save(C.session, { min_version: '1.4.0' }, { confirm: true });
     assert.equal(st, 400);
-    assert.equal(j.error, 'Uygulama sürümün gelmedi; zorunlu sürümü uygulamadan kaydet');
-    [st, j] = await save(C.session, { min_version: '1.4.0' }, { confirm: true, appVersion: '1.3.9' });
-    assert.equal(st, 400);
-    assert.equal(j.error, 'Kendi uygulamandan (1.3.9) yeni bir sürümü zorunlu yapamazsın');
-    [st, j] = await save(C.session, { min_version: '1.4.0' }, { appVersion: '1.4.0' });
+    assert.match(j.error, /19 Android/);
+    await phones(1, '1.4.1');
+    [st, j] = await save(C.session, { min_version: '1.4.0' });
     assert.equal(st, 409);
     assert.equal(j.code, 'confirm_needed');
-    ok(await save(C.session, { min_version: '1.4.0' }, { appVersion: '1.4.0', confirm: true }));
+    assert.match(j.preview[0].impact, /50 Android telefondan 30/);
+    ok(await save(C.session, { min_version: '1.4.0' }, { confirm: true }));
     assert.equal((await config()).minVersion, '1.4.0');
     // Lifting it needs neither.
     ok(await save(C.session, { min_version: null }));

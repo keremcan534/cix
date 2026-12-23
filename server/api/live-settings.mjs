@@ -7,10 +7,10 @@
 //   campaignAt(c, at)      the campaign that was saved as of time `at` (a late-verified purchase), or null
 //
 //   GET  /api/admin/live-settings          → { v, safeMode, serverNow, env, settings: [...] }
-//   POST /api/admin/live-settings          { changes: { key: value | null }, reason, baseV, dryRun?, confirm?, appVersion? }
+//   POST /api/admin/live-settings          { changes: { key: value | null }, reason, baseV, dryRun?, confirm? }
 //                                          → dryRun: { preview, needsConfirm, v }, else { batch, v, preview }
 //   GET  /api/admin/live-settings/history  ?before=<v>&limit=30 → { batches: [...], next }
-//   POST /api/admin/live-settings/rollback { batch, reason, baseV, dryRun?, confirm?, appVersion? } → as the save
+//   POST /api/admin/live-settings/rollback { batch, reason, baseV, dryRun?, confirm? } → as the save
 //
 // A save answers 409 { code: 'stale', v } when baseV is not the current v (someone saved in between), and 409
 // { code: 'confirm_needed', preview } when a change needs a second confirmation and confirm isn't true. The
@@ -151,8 +151,17 @@ async function writeBody(req, a) {
   if ([...reason].length < 3) throw new HttpError(400, 'Neden 3–300 karakter olmalı');
   const baseV = int(b.baseV, 0, Number.MAX_SAFE_INTEGER);
   if (baseV === null) throw new HttpError(400, 'Ayarların sürümü (baseV) eksik');
-  return { ...b, reason, baseV, dryRun: b.dryRun === true, confirm: b.confirm === true, appVersion: typeof b.appVersion === 'string' ? b.appVersion.slice(0, 40) : null };
+  return { ...b, reason, baseV, dryRun: b.dryRun === true, confirm: b.confirm === true };
 }
+
+/** Zorunlu sürüm: the phones seen in the last 7 days by platform and app version, so nobody forces one no phone can get. */
+const phonesSeen = async () =>
+  (
+    await db.query(
+      `SELECT platform, app_version AS version, count(*)::int AS n FROM device_registry
+       WHERE registration_status = 'active' AND last_seen_at > now() - interval '7 days' GROUP BY 1, 2`,
+    )
+  ).rows;
 
 // --- Çift onay -----------------------------------------------------------------------------------------------------
 const PROPOSAL_HOURS = 24;
@@ -196,14 +205,15 @@ async function apply(req, a, b, changes, rollbackOf = null, { proposal = null } 
   const before = effectiveOf(snapshotOf(st.rows, env, { v: st.v }));
   const keys = new Set(todo.map((c) => c.key));
   const next = effectiveOf(snapshotOf([...st.rows.filter((r) => !keys.has(r.key)), ...todo], env));
-  for (const c of todo) checked(() => checkChange(c.key, before[c.key], next[c.key], { appVersion: b.appVersion, raw: c.value, now }));
+  const phones = keys.has('min_version') ? await phonesSeen() : undefined;
+  for (const c of todo) checked(() => checkChange(c.key, before[c.key], next[c.key], { env: ENV, phones, raw: c.value, now }));
   // A safeguard only a super admin turns off (registry superOff: withdraw_two_person); a dry run is refused too.
   for (const c of todo)
     if (REGISTRY[c.key].superOff && before[c.key] && !next[c.key] && !superAdmin(a))
       throw Object.assign(new HttpError(403, `${REGISTRY[c.key].label} ayarını yalnız Süper yönetici kapatabilir. Kapatılması gerekiyorsa Süper yöneticiden iste.`), { extra: { code: 'super_only', key: c.key } });
   checked(() => checkCombination(next, keys));
   const preview = todo.map((c) => {
-    const impact = impactOf(c.key, before[c.key], next[c.key], { env: ENV, next, raw: c.value, now });
+    const impact = impactOf(c.key, before[c.key], next[c.key], { env: ENV, next, phones, raw: c.value, now });
     return {
       key: c.key,
       label: REGISTRY[c.key].label,
@@ -461,7 +471,7 @@ export const liveSettingsRoutes = {
       return { proposal: proposalView(done) };
     }
     const st = await readState();
-    return apply(req, a, { reason: p.reason, baseV: st.v, confirm: true, dryRun: false, appVersion: null, note }, p.changes.map((x) => ({ key: x.key, value: x.value ?? null })), p.rollback_of, { proposal: p });
+    return apply(req, a, { reason: p.reason, baseV: st.v, confirm: true, dryRun: false, note }, p.changes.map((x) => ({ key: x.key, value: x.value ?? null })), p.rollback_of, { proposal: p });
   },
 
   /** Puts each key of `batch` back to the value it had just before it, through the same checks as a save. */

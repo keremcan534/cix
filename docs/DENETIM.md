@@ -6,8 +6,8 @@ kurulum incelendi. Her maddede kimin işi olduğu yazılı: **siz** (karar, hesa
 Her iş bittiğinde buradan düşülür; yeni bir risk görülünce buraya eklenir.
 
 **Kısaca:** Kod tarafı sağlam ve testli (sunucu 796, uygulama 1187, panel 45 otomatik test). Yayını ve reklamı
-tehlikeye atanlar başka yerde: şans oyunlarının hukuki durumu, tek ve küçük sunucu, canlı sunucunun hâlâ test
-modunda olması, hata takibi olmaması ve kırık kodun birleşmeden önce yakalanmaması.
+tehlikeye atanlar başka yerde: şans oyunlarının hukuki durumu, tek sunucu, hata takibi olmaması ve kırık kodun
+birleşmeden önce yakalanmaması. (Sunucu 17 Aralık 2026'da büyütüldü, test modu kapandı: Kritik 2 ve 3.)
 
 ---
 
@@ -42,35 +42,26 @@ modunda olması, hata takibi olmaması ve kırık kodun birleşmeden önce yakal
   seferinde denetler. Bu, beyanın yerini tutmaz: ileride jetonla oynanan bir oyun açılırsa mağazaya yine beyan edilmeli.
   Depoların geçmişinde eski oyunların kodu ve belgeleri durur; depolar herkese açık olduğu sürece okunabilir: depoları
   gizli yapmak önerilir.
-  **Zorunlu sürüm (siz: bir karar):** uygulamadaki eski Yönetim ekranı kalktığı için Zorunlu sürüm ne uygulamadan ne
-  panelden kaydedilebiliyor; yalnız sunucu ayarıyla (`APP_MIN_VERSION`). Eski APK'ları güncellemeye zorlamak için
-  panelden kaydedilebilir yapılmalı (Claude yapar).
+  **Zorunlu sürüm (yapıldı, 23 Aralık 2026):** panelden kaydedilir (Sistem › Acil durum ve sürüm); en az 20 telefonun
+  kullanmadığı sürüm seçilemez. Canlıda 1.2.8 ([`SUNUCU.md`](SUNUCU.md) › Herkesi güncellemeye zorlamak).
 - **Öneri:** İlk sürümde Oda roketi kapalı kalsın ve jetonla oynanan şans oyunu bağlanmasın. Kararı bir avukat görüşüyle
   siz verin.
 
 ### 2. Sunucu kapasitesi (siz: bir tık ve bir karar · Claude: yük testi yapıldı)
-- Canlı sunucu **1 çekirdek / 6 GB**. Ses odaları (LiveKit), veritabanı, API ve panel aynı makinede.
-- **Yük testi yapıldı** ([`YUK_TESTI.md`](YUK_TESTI.md)):
-  - Bu makine, 200 kişilik bir dolu oda ve birkaç yüz aktif kullanıcıyla doluyor. İki dolu oda sesi bozuyor.
+- Canlı sunucu **4 çekirdek / 24 GB** (17 Aralık 2026'dan beri; Oracle'ın ücretsiz üst sınırı). Ses odaları (LiveKit), veritabanı, API ve panel aynı makinede.
+- **Yük testi yapıldı** ([`YUK_TESTI.md`](YUK_TESTI.md)), eski 1 çekirdekli makinede; yenisinde tekrarlanmadı:
+  - O makine, 200 kişilik bir dolu oda ve birkaç yüz aktif kullanıcıyla doluyor. İki dolu oda sesi bozuyor.
   - Çekirdek dolunca bütün odalar ve uygulama birlikte bozulur.
   - Koddaki iki darboğaz giderildi: sıralama ve odadaki kişi sayısı.
-- **Hemen:** Oracle'da makineyi **4 çekirdek / 24 GB**'a büyütün. Ücretsiz sınırın içinde kalır; makine birkaç dakika
-  kapanıp açılır.
 - **Oda kişi sınırı (siz: karar):**
   - Odanın seviyesine göre kişi sınırı 5000'e kadar çıkıyor. Tek makine bunu taşımaz.
   - Öneri: ses sunucusu ayrılana kadar geçici bir üst sınır koymak, 4 çekirdekte 500 kişi. Panelden değiştirilebilir
     olur.
 - **Büyüyünce:** Ses sunucusu (LiveKit) ayrı makineye ya da LiveKit Cloud'a, veritabanı ayrı makineye.
 
-### 3. Canlı sunucu hâlâ test modunda (siz + Claude)
-- `/api/config`: yalnız **cihazla giriş** açık. Telefon (SMS), Google ve e-posta girişi kapalı, çünkü anahtarları yok.
-  Ücretsiz test jetonu da açık (`TEST_MODE=1`).
-- **Yayın günü:**
-  - GitHub değişkeni `TEST_MODE=0` yapılır.
-  - En az bir gerçek giriş yolu açılır (SMS, Google ya da e-posta anahtarı).
-  - **Temiz bir veritabanıyla** başlanır: test kullanıcıları ve test jetonları yayına taşınmaz. Para çekme zaten test
-    verisi görmüş veritabanında ödeme yapmıyor.
-- Yayın günü adımlarını tek bir "açılış listesi" olarak Claude hazırlar.
+### 3. Canlı sunucunun test modu (bitti)
+- Canlıda cihazla giriş ve test jetonu kapalı; Google, telefon (SMS) ve şifreyle giriş açık (23 Aralık 2026'da bakıldı).
+  Veritabanı 4 Aralık 2026'da temizlendi. E-posta ve Apple ile giriş kapalı.
 
 ### 4. Hata ve çökme takibi yok (siz: hesap · Claude: bağlantı)
 - Sentry kodu hazır ama hesap ve DSN yok (`docs/SUNUCU.md` → Sentry). Reklamla gelen kişinin telefonunda uygulama
@@ -729,7 +720,7 @@ Play (22 Aralık, 28 günlük): çökme %1,31 (eşik %1,09), ANR %0,91 (eşik %0
 **Oran neden hâlâ yüksek:** düzeltmeler yalnız 1.2.7 ve sonrasında, son 24 saatteki ~700 oturumun ~300'ü daha eski
 sürümde ve onları güncellemeye zorlayan bir şey yok (`minVersion` boş). **Karar sizin:** Canlı ayarlar › Zorunlu sürüm
 `1.2.7` yapılırsa eski sürümler "Güncelleme gerekli" penceresiyle açılır; Play'de 1.2.8 herkese açık. Bedeli: o kişiler
-güncellemeden giremez.
+güncellemeden giremez. **Karar verildi:** 23 Aralık 2026 02:35'ten beri canlıda `1.2.8` (yalnız Android).
 
 ## Bağlar, Güncelleme 7 (19 Kasım 2026, sahiplerin kararları)
 
@@ -807,8 +798,7 @@ Suyu, Cam Tamiri) gönderince gider ([`PROFIL_IZLERI.md`](PROFIL_IZLERI.md)).
     kapatabilirsin": kapatmak olan izi kaldırmaz) ve hediye panelinin reddi ("profiline iz bırakılmasını kapattı",
     "Yalnız takip ettiklerim" yüzünden reddedilenlere de). Para ve kurallar doğru çalışır, yalnız yazılar yanlış. G7 iz
     varken başka türün hediyesinin düz gittiğini de söylemez. **Çaresi (siz):** 1.1.0 dağıtılınca Canlı ayarlar ›
-    Zorunlu sürüm `1.1.0`, 1.1.0 APK'nın Yönetim › Canlı ayarlar ekranından (panel sürüm göndermediği için oradan
-    kaydedilmez). Ayrıntı [`PROFIL_IZLERI.md`](PROFIL_IZLERI.md) › "Hangi uygulama ne görür".
+    Zorunlu sürüm `1.1.0` (23 Aralık 2026'da `1.2.8` yapıldı). Ayrıntı [`PROFIL_IZLERI.md`](PROFIL_IZLERI.md) › "Hangi uygulama ne görür".
 
 ## Mesaj bildirimi varsayılanı (18 Kasım 2026, sahip kararı)
 
