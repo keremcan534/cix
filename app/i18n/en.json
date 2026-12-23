@@ -9841,5 +9841,7 @@
  "{0} kadar doğrulan": "Verify by {0}",
  "{0} yayıncın doğrulanmadı": "{0} of your hosts {0|isn't|aren't} verified",
  "Şimdi doğrula": "Verify now",
- "Haftalık bonus, cinsiyet doğrulaman tamamlanınca verilir. Doğrulanmadan yazılmayan kazancın bonusa sayılmaz.": "The weekly bonus is given once your gender is verified. Earnings that weren't added before that don't count toward the bonus."
+ "Haftalık bonus, cinsiyet doğrulaman tamamlanınca verilir. Doğrulanmadan yazılmayan kazancın bonusa sayılmaz.": "The weekly bonus is given once your gender is verified. Earnings that weren't added before that don't count toward the bonus.",
+ "⏳ Ses odası {0} dk sonra kapanacaktır": "⏳ This voice room closes in {0} min",
+ "✅ Yönetici geldi, oda açık kalıyor": "✅ An admin is back, the room stays open"
 }

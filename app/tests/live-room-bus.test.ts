@@ -5,10 +5,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
+  closingLine,
   decodeSignal,
   encodeSignal,
   getLivePeers,
   onServerBoss,
+  onServerClosing,
   onServerDance,
   onServerLook,
   onServerSeat,
@@ -204,6 +206,22 @@ test('yetkilisiz kalan oda: sunucunun kapanış notu okunur, başkası okunmaz',
   assert.equal(parseServerClosed({ type: 'closed', reason: 'owner' }), null);
   assert.equal(parseServerClosed({ type: 'room' }), null);
   assert.equal(parseServerClosed(null), null);
+});
+
+test('kapanma bildirisi: yalnız sunucudan, kendi odasına; dakikası bozuk olan atılır', () => {
+  assert.equal(closingLine(5), '⏳ Ses odası 5 dk sonra kapanacaktır');
+  assert.equal(closingLine(null), '✅ Yönetici geldi, oda açık kalıyor');
+  const got: (number | null)[] = [];
+  const off = onServerClosing('oda-k', (minutes) => got.push(minutes));
+  reportSignal('oda-k', 'u-x', { type: 'closing', minutes: 5 }); // from a phone: dropped
+  reportSignal('oda-l', null, { type: 'closing', minutes: 5 }); // another room
+  for (const minutes of [0, -1, 2.5, 601, '5', undefined]) reportSignal('oda-k', null, { type: 'closing', minutes });
+  reportSignal('oda-k', null, { type: 'closing', minutes: 5 });
+  reportSignal('oda-k', null, { type: 'closing', minutes: null });
+  off();
+  reportSignal('oda-k', null, { type: 'closing', minutes: 5 }); // after leaving
+  assert.deepEqual(got, [5, null]);
+  assert.equal(parseServerClosed({ type: 'closing', minutes: 5 }), null, 'bildiri odayı kapatmaz');
 });
 
 test('koltuk emojisi ve ücretsiz Hareketli telefondan gelir; biçimi bozuk olan atılır', () => {

@@ -6,7 +6,7 @@ Sahibin gönderdiği "güncelleme 4" belgesinin maddeleri ve durumu. Sahibin kar
 
 | # | Madde | Dalga |
 |---|---|---|
-| 1 | Odada oda sahibi ya da yöneticisi yoksa oda 5 dakika sonra kapanır, herkes çıkarılır | 2 |
+| 1 | Odada oda sahibi ya da yöneticisi yoksa oda 5 dakika sonra kapanır, herkes çıkarılır (24 Ara 2026: sayım başlayınca sohbete "Ses odası 5 dk sonra kapanacaktır" yazılır) | 2 |
 | 2 | Bir düğmeye basınca bütün ekranı gri kaplayan perde yalnızca açılan alan kadar olsun | 1 |
 | 3 | Başkasının profilinde Takipçi/Takip dokunulmaz ve görünmez, arkadaşları da görünmez; kendi profilinde takip ettiklerin ve takipçilerin ayrı, karşılıklı takip edenler yalnız Arkadaşlar'da | 1 |
 | 4 | Emoji paneli son açılan sekmede açılsın | 1 |

@@ -9841,5 +9841,7 @@
  "{0} kadar doğrulan": "{0} tarixinə qədər təsdiqlən",
  "{0} yayıncın doğrulanmadı": "{0} yayımçın təsdiqlənməyib",
  "Şimdi doğrula": "İndi təsdiqlə",
- "Haftalık bonus, cinsiyet doğrulaman tamamlanınca verilir. Doğrulanmadan yazılmayan kazancın bonusa sayılmaz.": "Həftəlik bonus cinsin təsdiqlənəndən sonra verilir. Təsdiqlənmədən yazılmayan qazancın bonusa sayılmır."
+ "Haftalık bonus, cinsiyet doğrulaman tamamlanınca verilir. Doğrulanmadan yazılmayan kazancın bonusa sayılmaz.": "Həftəlik bonus cinsin təsdiqlənəndən sonra verilir. Təsdiqlənmədən yazılmayan qazancın bonusa sayılmır.",
+ "⏳ Ses odası {0} dk sonra kapanacaktır": "⏳ Səsli otaq {0} dəq sonra bağlanacaq",
+ "✅ Yönetici geldi, oda açık kalıyor": "✅ İdarəçi gəldi, otaq açıq qalır"
 }
