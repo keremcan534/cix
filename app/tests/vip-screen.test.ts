@@ -287,7 +287,7 @@ describe('VIP hakları ızgarası', () => {
     assert.equal(byName['VIP mağaza eşyaları'], 'vip_store');
     assert.equal(byName['Üyelere özel hediyeler'], 'vip_gifts');
     assert.equal(byName['Sessiz ziyaret'], 'silent_visit');
-    assert.equal(byName['Giriş karşılaması'], null);
+    assert.equal(byName['Giriş efekti'], null);
     assert.equal(byName['Profiline bakanları gör'], null);
     assert.equal(rightArtKey({ art: undefined }), null);
   });

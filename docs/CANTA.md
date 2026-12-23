@@ -7,7 +7,7 @@ efekti, sohbet balonu, ses dalgası gibi eşyalar da gelir.
 Sahibin kararları:
 
 - **Binek kalktı** (23 Aralık 2026: "binek ve giriş efekti aynı şey, iki farklı isme gerek yok"): tek ad **Giriş efekti**.
-  Profilde, Çarşı'da, Çantam'da, Rütbe haklarında ve panelde binek yok. Sunucu eski üç bineği (hepsi satış dışı, kimsede
+  Profilde, Çarşı'da, Çantam'da ve panelde binek yok; Rütbe haklarında yerinde Giriş efekti var. Sunucu eski üç bineği (hepsi satış dışı, kimsede
   yok) yalnız eski sürümler için katalogda tutar: eski uygulama listede bulamadığı ürünü satışta gösterir.
 - **Çantam'ın yeri:** Profil › Çantam, ayrı bir ekran.
 - **Çantam'a ne gelir:** Çarşı'dan alınanlar, yetkili hediyesi, etkinlik ödülü, görev ödülü, seviye ve VIP ödülü.

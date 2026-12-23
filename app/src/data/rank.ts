@@ -24,7 +24,7 @@ export const RANK_PRIVILEGES: RankPrivilegeDef[] = [
   { key: 'RANK_USERNAME_STYLE', name: 'Özel kullanıcı adı stili', description: 'Renkli, altın tonlu ya da gradyan kullanıcı adı.', category: 'identity', quotaType: 'none', from: 1, built: true, toggle: true },
   { key: 'RANK_PROFILE_CARD', name: 'Özel profil kartı', description: 'Odada açılan kartında rütbe tasarımı.', category: 'identity', quotaType: 'none', from: 1, built: true, toggle: true },
   { key: 'RANK_PRIVILEGE_SETTINGS', name: 'Rütbe ayrıcalık ayarları', description: 'Rütbe Ayrıcalıklarım ekranı: her ayrıcalığı aç, kapat, özelleştir.', category: 'identity', quotaType: 'none', from: 1, built: true, toggle: false },
-  { key: 'RANK_ENTRY_EFFECT', name: 'Rütbe giriş animasyonu', description: 'Odaya girişinde adın ve rütbenle giriş animasyonu.', category: 'room', quotaType: 'none', from: 1, built: true, toggle: true },
+  { key: 'RANK_ENTRY_EFFECT', name: 'Giriş efekti', description: 'Odaya girişinde adın ve rütbenle giriş efekti.', category: 'room', quotaType: 'none', from: 1, built: true, toggle: true },
   { key: 'RANK_MEMBER_LIST', name: 'Rütbe kullanıcı listesi', description: 'Oda kullanıcı listesinde Rütbeliler sekmesinde görün.', category: 'room', quotaType: 'none', from: 1, built: true, toggle: true },
   { key: 'RANK_MIC_EFFECT', name: 'Rütbeye özel mikrofon efekti', description: 'Koltukta ve konuşurken rütbene özel efekt.', category: 'room', quotaType: 'none', from: 1, built: true, toggle: true },
   { key: 'RANK_DYNAMIC_ROOM_COVER', name: 'Dinamik oda kapağı', description: 'Sahibi olduğun odalarda hareketli kapak; aynı anda en fazla kotan kadar oda.', category: 'room', quotaType: 'active_assignments', from: 3, built: true, toggle: false },

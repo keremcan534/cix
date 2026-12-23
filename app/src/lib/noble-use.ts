@@ -7,7 +7,7 @@ export type RightUse = { how: string; to?: 'privileges' | 'settings' | 'levels' 
 export const RIGHT_USE: Record<string, RightUse> = {
   RANK_MEMBER_LIST: { how: 'Odadaki kişi listesinde Rütbeliler sekmesinde görünürsün.', to: 'privileges' },
   badge: { how: 'Nişanın odada, profilinde, mesajlarda ve sıralamalarda adının yanında görünür.', to: 'privileges' },
-  entry_greeting: { how: 'Odaya girdiğinde adın ve rütbenle giriş gösterisi oynar.', to: 'privileges' },
+  entry_greeting: { how: 'Odaya girdiğinde adın ve rütbenle giriş efektin oynar.', to: 'privileges' },
   room_password: { how: 'Kendi odanda Oda Ayarları › Oda kilitli satırından şifre koyarsın.' },
   hide_levels: { how: 'Cömertlik ve Yankı seviyeni başkalarından gizlersin. Anahtarı Abonelik sekmesinin altında.', to: 'levels' },
   RANK_AVATAR_FRAME: { how: 'Rütbenin çerçevesi profil fotoğrafında görünür.', to: 'privileges' },

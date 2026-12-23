@@ -44,7 +44,7 @@ export const PERKS = Object.freeze(
     { key: 'vip_store', name: 'VIP mağaza eşyaları', systems: ['vip'], ready: true, gate: true },
     { key: 'vip_gifts', name: 'Üyelere özel hediyeler', systems: ['vip'], ready: true, gate: true },
     { key: 'silent_visit', name: 'Sessiz ziyaret', systems: ['vip', 'noble'], ready: true },
-    { key: 'entry_greeting', name: 'Giriş karşılaması', systems: ['noble'], ready: true },
+    { key: 'entry_greeting', name: 'Giriş efekti', systems: ['noble'], ready: true },
     // Gizlilik (owners, 26 Nov 2026): Ayarlar › Gizlilik is no longer for everyone; each choice is a VIP / Rütbe right
     // (privacy.mjs PRIVACY_PERKS: which setting each opens).
     { key: 'privacy_room', name: 'Bulunduğum odayı gizle', systems: ['vip', 'noble'], ready: true },

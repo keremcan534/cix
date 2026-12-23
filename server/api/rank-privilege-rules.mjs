@@ -7,7 +7,7 @@
 // What they can't change is in the code: the key, its kind of quota, whether it is built (`status`), the user's own
 // on/off (`toggle`), its merge rule with VIP. A new key in a document is refused: a name doesn't build a feature.
 //
-// Three rights the app already gives (Rütbe nişanı, Profil çerçevesi, Giriş ekranı) open at the tier Seviye ayarları
+// Three rights the app already gives (Rütbe nişanı, Profil çerçevesi, Giriş efekti) open at the tier Seviye ayarları
 // give their perk (levels.mjs `badge`, `frame`, `entry_greeting`): `linked`, read there, not set twice.
 
 import { HttpError, int } from './core.mjs';

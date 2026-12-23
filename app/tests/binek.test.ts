@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { CHARM_PERKS } from '@/data/charm';
+import { RANK_PRIVILEGES } from '@/data/rank';
 import { NOBLE_RIGHTS, NOBLE_TIERS } from '@/data/status';
 
 const APP = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -21,6 +22,11 @@ test('hiçbir ekranda "Binek" yazmaz; çeviri listesinde de yok', () => {
 
 test('Rütbe ve Yankı ayrıcalıklarında ayrı araç hakkı yok; kademelerin hak sayısı listeyle aynı', () => {
   assert.ok(!NOBLE_RIGHTS.some((r) => /binek|araç/i.test(r.name)));
+  // "Rütbelerde olan binekleri Giriş Efekti olarak değiştir": in its place, once, and one the tiers really give.
+  const entry = NOBLE_RIGHTS.filter((r) => /giriş (efekti|ekranı|karşılaması|animasyonu)/i.test(r.name));
+  assert.deepEqual(entry.map((r) => [r.name, r.perk, !!r.soon]), [['Giriş efekti', 'entry_greeting', false]]);
+  assert.equal(RANK_PRIVILEGES.find((p) => p.key === 'RANK_ENTRY_EFFECT')!.name, 'Giriş efekti');
+  assert.equal(NOBLE_TIERS.find((t) => t.rights > NOBLE_RIGHTS.indexOf(entry[0]))!.tier, 1);
   assert.ok(!CHARM_PERKS.some((p) => p.key === 'ride') && CHARM_PERKS.some((p) => p.key === 'entry'));
   assert.equal(NOBLE_TIERS.at(-1)!.rights, NOBLE_RIGHTS.length);
   // The same rights at the same tiers as before the row went (the list's order decides them).

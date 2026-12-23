@@ -198,7 +198,7 @@ Panelde bir çerçeveyi **Düzenle › Bölüm › Ses halkası** ile Ses halkas
 
 ## Binekler kalktı (23 Aralık 2026)
 
-Sahipler: "binek ve giriş efekti aynı şey, iki farklı isme gerek yok." Panelde **Mağaza › Binekler** sekmesi, uygulamada profildeki Binekler kartı ve Rütbe'deki Binekler hakkı yok; tek ad **Giriş efekti**. Üç binek (Scooter, Spor Araba, Özel Jet) 25 Kasım'dan beri satış dışıydı ve kimsede yoktu.
+Sahipler: "binek ve giriş efekti aynı şey, iki farklı isme gerek yok." Panelde **Mağaza › Binekler** sekmesi, uygulamada profildeki Binekler kartı yok; Rütbe'deki Binekler hakkının yerinde **Giriş efekti** var (rütbenin odaya girişte oynayan kendi efekti; önceki adı Giriş ekranı). Tek ad **Giriş efekti**. Üç binek (Scooter, Spor Araba, Özel Jet) 25 Kasım'dan beri satış dışıydı ve kimsede yoktu.
 
 - Sunucu üçünü katalogda "satışta değil" diye tutmaya devam eder: eski uygulama listede bulamadığı ürünü satışta gösterir.
 - Ödül, takvim, oda roketi ve "eşya ver" listelerinde binek seçilemez.

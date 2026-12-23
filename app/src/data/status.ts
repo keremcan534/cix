@@ -73,11 +73,13 @@ export const NOBLE_RIGHTS: { name: string; emoji: string; art?: ArtName; perk?: 
   // Rütbe ayrıcalık motoru (Faz 2, 29 Nov 2026): `engine` is the server's right (server/api/rank-catalog.mjs); its
   // tier and "Yakında" come from GET /api/ranks/privilege-matrix when the server answers, `from` without it.
   { name: 'Rütbeliler listesi', emoji: '👑', art: 'ayricalik-vip-listesi', engine: 'RANK_MEMBER_LIST', from: 1 },
+  // In the place of "Binekler" (owners, 23 Dec 2026: "rütbelerde olan binekleri Giriş Efekti olarak değiştir"): the tier's
+  // own entrance (components/fx/entry rutbeN), listed until then as "Giriş ekranı"; one thing, one name.
+  { name: 'Giriş efekti', emoji: '✨', art: 'ayricalik-giris-efekti', perk: 'entry_greeting' },
   { name: 'Rütbe nişanı', emoji: '🏅', art: 'ayricalik-asil-madalyasi', perk: 'badge' },
   { name: 'Rütbe etiketi', emoji: '🔖', art: 'ayricalik-asil-etiketi', soon: true },
   // Kademe çerçevesi: each tier's own (data/frame-art fr-rutbe-N), or the one staff link (server RANK_AVATAR_FRAME).
   { name: 'Profil çerçevesi', emoji: '🖼️', art: 'ayricalik-profil-cercevesi', perk: 'frame', engine: 'RANK_AVATAR_FRAME', from: 1 },
-  { name: 'Giriş ekranı', emoji: '🌟', art: 'ayricalik-giris-ekrani', perk: 'entry_greeting' },
   { name: 'Oda kilitleme', emoji: '🔒', art: 'ayricalik-oda-kilitleme', perk: 'room_password' },
   { name: 'Seviyeleri gizle', emoji: '🙈', art: 'ayricalik-gizemli-kisi-kimligi', perk: 'hide_levels' },
   // The tier's own ring on the seat (server RANK_MIC_EFFECT, components/room/voice-wave mf-rutbe-N): open since Faz 3,
@@ -182,7 +184,7 @@ export const VIP_GIFT_PACK: { name: string; emoji: string; art: ArtName; days: n
 export const GATES = {
   /** Invisible room entry: Rütbe right "Gizli oda girişi" (Albay+) */
   invisibleEntry: (noble: number) => hasNobleRight(noble, 'Gizli oda girişi'),
-  /** Entry banner: Rütbe "Giriş karşılaması" or VIP (SVIP) "Özel giriş duyurusu" */
+  /** Entry banner: Rütbe "Giriş efekti" or VIP (SVIP) "Özel giriş duyurusu" */
   entryBanner: (svip: number, noble: number) => noble >= 1 || svip >= 1,
   // Room lock: the server's perk table, any source (lib/levels-live-core hasPerkLive 'room_password').
 };

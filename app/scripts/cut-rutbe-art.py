@@ -35,7 +35,7 @@ GRID = [
     ('Rütbe nişanı', 'rutbe-nisani', False),
     ('Rütbe etiketi', 'rutbe-etiketi', True),
     ('Profil çerçevesi', 'profil-cercevesi', True),
-    ('Giriş ekranı', 'giris-ekrani', False),
+    ('Giriş efekti', 'giris-ekrani', False),
     ('Oda kilitleme', 'oda-kilitleme', False),
     ('Seviyeleri gizle', 'seviyeleri-gizle', False),
     ('Odada rütbe koltuğu', 'odada-rutbe-koltugu', True),

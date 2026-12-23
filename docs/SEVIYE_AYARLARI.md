@@ -67,7 +67,7 @@ Hazır olanlar (bugünkü yerleriyle):
 | `vip_store` | VIP mağaza eşyaları (kapı) | VIP 1; her eşyanın kendi VIP seviyesi de geçerli, burada seçilen en düşük sınırdır | evet (`economy.mjs`) |
 | `vip_gifts` | Üyelere özel hediyeler (kapı) | VIP 1; her hediyenin kendi VIP seviyesi de geçerli (Hediyeler sayfası; uygulamanın kendi VIP hediyeleri VIP 2'den başlar), burada seçilen en düşük sınırdır | evet (`gifts.mjs`) |
 | `silent_visit` | Sessiz ziyaret | VIP 7 | evet (`social.mjs`; kişi Ayarlar › VIP ayrıcalıklarım'dan kapatabilir, açık başlar) |
-| `entry_greeting` | Giriş karşılaması | Rütbe 1 | gösterim |
+| `entry_greeting` | Giriş efekti | Rütbe 1 | gösterim |
 | `visitors` | Profiline bakanları gör | Abonelik | evet (`social.mjs`) |
 | `discover_boost` | Ana Sayfa'da öne çıkma | Yankı 1 | telefonda sıralama; kişi Ayarlar › VIP ayrıcalıklarım'dan kapatabilir (açık başlar), kapalıyken sunucu Keşfet kartına `noBoost` koyar |
 | `moments_post` | Anlar'da paylaşım (kapı) | Yankı 5 | evet (`moments.mjs`) |
