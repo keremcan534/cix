@@ -25,9 +25,9 @@ Canlı ayarlar › Destek: `support_ai_on` (kapalı gelir), `support_ai_total_us
 | Bağlar | Çift bağı: kişi başına en fazla | 1 |
 | Bağlar | Aile bağları (Kardeş, Bacı, Ağabey, Abla, Yenge, Enişte): türü başına en fazla | 1000 (Güncelleme 7'den önce 3) |
 | Bağlar | Kanka bağı: kişi başına en fazla | 1000 (Güncelleme 7'den önce 5) |
-| Bağlar | Bekleyen istek: en fazla | 10 |
+| Bağlar | Bekleyen istek: en fazla | 1000 (23 Aralık 2026'dan önce 10) |
 | Bağlar | İsteğe cevap süresi | 3 gün |
-| Bağlar | Bağ bitince bekleme | 7 gün |
+| Bağlar | Bağ bitince bekleme (aynı kişi, aynı tür) | 7 gün |
 | Bağlar | Sohbetten günlük bağ puanı: en fazla | 10 |
 | Bağlar | Hediyesiz gece düşen puan (`bond_drop_pct`) | %10 |
 | Bağlar | Hediyesiz gece en az düşen puan (`bond_drop_flat`) | 10 puan |

@@ -1,5 +1,5 @@
 // Bağlar (bonds.mjs) against a real Postgres: request holds the coins, accept pays them as a gift, refuse /
-// withdraw / expiry give them back, limits, one bond per pair, points from gifts and replies, ending, privacy.
+// withdraw / expiry give them back, limits, points from gifts and replies, ending, privacy.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -110,12 +110,12 @@ describe('Bağlar', () => {
     assert.deepEqual(st.rows.map((r) => r.status), ['expired', 'expired']);
   });
 
-  test('sınırlar: çift tek, aynı ikili tek bağ, yetersiz jeton, kendine yok', async () => {
+  test('sınırlar: çift tek ve tek başına, yetersiz jeton, kendine yok', async () => {
     const [a, b, c, d] = await Promise.all(['A', 'B', 'C', 'D'].map((n) => signUp(n)));
     await topUp(a.session, 20000);
     await topUp(c.session, 20000);
     const [, r] = await ask(a.session, b.user.id, 'cift');
-    assert.equal((await ask(a.session, b.user.id, 'kanka'))[0], 409, 'aynı kişiyle ikinci istek yok');
+    assert.equal((await ask(a.session, b.user.id, 'kanka'))[0], 409, 'ilişki teklifi beklerken aile bağı istenmez');
     assert.equal((await ask(a.session, d.user.id, 'cift'))[0], 409, 'bekleyen çift isteği varken ikincisi yok');
     await call('POST', '/api/bonds/respond', { id: r.bond.id, accept: true }, b.session);
     const [full, why] = await ask(c.session, b.user.id, 'cift');
@@ -174,16 +174,16 @@ describe('Bağlar', () => {
     const [, r2] = await ask(a.session, c.user.id, 'kardes');
     await call('POST', '/api/bonds/respond', { id: r2.bond.id, accept: true }, c.session);
     await call('POST', '/api/bonds/privacy', { hidden: true }, a.session);
-    assert.deepEqual((await call('GET', `/api/bonds?user=${a.user.id}`, null, d.session))[1], { hidden: true, bonds: [], total: 0, next: null }, 'bağı olmayan hiçbirini görmez');
+    assert.deepEqual((await call('GET', `/api/bonds?user=${a.user.id}`, null, d.session))[1], { hidden: true, bonds: [], mine: [], total: 0, next: null }, 'bağı olmayan hiçbirini görmez');
     // B is in one of A's bonds: B still sees that one (so the app offers no "Bağ kur"), never A's bond with C.
     const [, other] = await call('GET', `/api/bonds?user=${a.user.id}`, null, b.session);
     assert.equal(other.hidden, true);
     assert.deepEqual(other.bonds.map((x) => [x.id, x.partner.id, x.kind]), [[r.bond.id, b.user.id, 'kanka']]);
     const [, third] = await call('GET', `/api/bonds?user=${a.user.id}`, null, c.session);
     assert.deepEqual(third.bonds.map((x) => [x.id, x.partner.id]), [[r2.bond.id, c.user.id]]);
-    const [again, why] = await ask(b.session, a.user.id, 'kardes');
-    assert.equal(again, 409, 'gizli olsa da ikinci bağ yok');
-    assert.equal(why.error, 'Aranızda Kanka bağı var');
+    const [again, why] = await ask(b.session, a.user.id, 'kanka');
+    assert.equal(again, 409, 'gizli olsa da aynı türden ikincisi yok');
+    assert.match(why.error, /^Aranızda Kanka bağı var/);
     const [, own] = await call('GET', '/api/bonds', null, a.session);
     assert.equal(own.hidden, true);
     assert.equal(own.bonds.length, 2);
@@ -279,8 +279,7 @@ describe('Bağlar: yeniden bağ hediyesi, düşüş, bildirimler', () => {
     assert.equal(j1.code, 'bond_needed');
     const [other, j2] = await send(a.session, b.user.id, 'bag-kardes', 1, 1000);
     assert.equal(other, 409);
-    assert.equal(j2.code, 'bond_kind');
-    assert.equal(j2.error, 'Aranızda Kanka bağı var');
+    assert.deepEqual([j2.code, j2.kind], ['bond_needed', 'kardes'], 'başka tür önce istek olarak gider (bonds-many.test.mjs)');
     const [moved, j3] = await send(a.session, b.user.id, 'bag-kanka', 1, 499);
     assert.equal(moved, 409);
     assert.equal(j3.code, 'price_changed');

@@ -1,5 +1,6 @@
-// Bağlar on a profile: the bonds (Çift, Kardeş, Kanka…), requests to answer, sending a new one with its bond
-// gift (from "Bağ kur" or, while Aile ve Dost is empty, its shelf of kinds), sending the bond gift again to someone I
+// Bağlar on a profile: the bonds (Çift, Kardeş, Kanka…; two people may have one of each family kind), requests to
+// answer, asking for a new one with its bond gift (from "Bağ kur", which lists the kinds still open between us, or, while
+// Aile ve Dost is empty, its shelf of kinds), sending the bond gift again to someone I
 // have that bond with (an ordinary gift that adds bond points), ending one ("Bağı bitir"), hiding them, and the Lv2
 // badge / Lv6 frame that a bond gives the profile header. Each row has the bond's mark between the two faces
 // (components/bond-mark: it grows with the level). 50 bonds a page ("+N bağ daha").
@@ -10,14 +11,15 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from '@/lib/router';
 import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { Image, Pressable, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 import { ActionSheet } from '@/components/ActionSheet';
 import { Art } from '@/components/Art';
-import { BOND_ART, BondMark } from '@/components/bond-mark';
+import { BondMark } from '@/components/bond-mark';
+import { GiftArt } from '@/components/GiftArt';
 import { Text } from '@/components/text';
 import { Avatar } from '@/components/ui';
-import { BOND_DECAY, BOND_KINDS, BOND_ORDER, BOND_REWARDS, bondDays, bondEndText, bondPointsOf, bondRulesText, bondTier, demoBondsOf, hasReward, levelFloor, sortBonds, tierLook, topBond, type Bond, type BondKind } from '@/data/bonds';
+import { BOND_DECAY, BOND_KINDS, BOND_ORDER, BOND_REWARDS, bondDays, bondEndText, bondPointsOf, bondRulesText, bondTier, demoBondsOf, hasReward, levelFloor, openBondKinds, sortBonds, tierLook, topBond, type Bond, type BondKind } from '@/data/bonds';
 import { isServerId, userById, type User } from '@/data/mock';
 import { showAlert } from '@/lib/alert';
 import { ApiError, rawMessage } from '@/lib/api';
@@ -133,7 +135,7 @@ export const shownTopBond = (s: BondsState, isMe: boolean) => (isMe || !s.hidden
 
 // --- Header pieces --------------------------------------------------------------------------------------
 
-/** Lv2+: a small chip next to the name. */
+/** Lv2+: the bond's symbol next to the name, no words (owner, 23 Dec 2026). A relationship keeps its own chip. */
 export function BondBadge({ bond, onPress }: { bond: Bond | null; onPress: () => void }) {
   const styles = useStyles();
   // İlişki: the Kalp Seviyesi only (none shown when its partners hide the level); never the bond's own level.
@@ -152,12 +154,7 @@ export function BondBadge({ bond, onPress }: { bond: Bond | null; onPress: () =>
   const k = BOND_KINDS[bond.kind];
   return (
     <Pressable onPress={onPress} hitSlop={{ top: 8, bottom: 13, left: 6, right: 6 }} accessibilityLabel={`${k.label} bağı, seviye ${bond.level}`}>
-      <LinearGradient colors={bond.kind === 'cift' ? ['#FF6F91', '#C2185B'] : ['#22B8CF', '#3B5BDB']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.badge}>
-        <BondMark kind={bond.kind} level={bond.level} size={16} label={false} />
-        <Text style={styles.badgeText}>
-          {k.label} Lv.{bond.level}
-        </Text>
-      </LinearGradient>
+      <BondMark kind={bond.kind} level={bond.level} size={26} />
     </Pressable>
   );
 }
@@ -203,10 +200,11 @@ export function BondsTab({ user, isMe, state, isBlocked, onMeetInvite }: { user:
 
   const shown = isMe || !hidden;
   const list = sortBonds(bonds).filter((b) => (seg === 'cift' ? b.kind === 'cift' : b.kind !== 'cift'));
-  // Viewing someone else: what is already between us.
-  const ours = isMe ? null : bonds.find((b) => b.partnerId === 'me');
-  const myRequest = isMe ? null : requests.outgoing.find((b) => b.partnerId === user.id);
-  const theirRequest = isMe ? null : requests.incoming.find((b) => b.partnerId === user.id);
+  // Viewing someone else: what is already between us, and the kinds still open (one of each, data/bonds openBondKinds).
+  const between = (l: Bond[]) => (isMe ? [] : l.filter((b) => b.partnerId === user.id));
+  const myRequests = between(requests.outgoing);
+  const theirRequests = between(requests.incoming);
+  const openKinds = isMe ? [] : openBondKinds(bonds.filter((b) => b.partnerId === 'me'), [...myRequests, ...theirRequests]);
 
   const act = async (run: () => Promise<unknown>, done?: string) => {
     if (busy) return;
@@ -215,7 +213,8 @@ export function BondsTab({ user, isMe, state, isBlocked, onMeetInvite }: { user:
       await run();
       if (done) showAlert(done);
     } catch (e) {
-      if (e instanceof ApiError && e.status === 409 && /Bakiye/.test(rawMessage(e))) noCoins();
+      // The server's code; an older server says it in words only.
+      if (e instanceof ApiError && e.status === 409 && (e.data?.code === 'insufficient' || /Bakiye/.test(rawMessage(e)))) noCoins();
       else showAlert('Olmadı', message(e));
     } finally {
       setBusy(false);
@@ -238,7 +237,7 @@ export function BondsTab({ user, isMe, state, isBlocked, onMeetInvite }: { user:
     if (live && kind === 'cift') return void setProposing(true);
     if (live) return act(() => liveRequestBond(user.id, kind, undefined, k.price), `${k.label} isteği gönderildi. ${user.name} kabul edince ${k.gift} ona geçer; ${liveCatalog()?.bonds?.answerDays ?? 3} gün içinde yanıt gelmezse jetonların geri gelir.`);
     // Demo: the same limits the server checks, coins from this phone.
-    if (ours || myRequest) return showAlert('Zaten var', `${user.name} ile zaten bir bağın ya da bekleyen isteğin var.`);
+    if (!openKinds.includes(kind)) return showAlert('Zaten var', `${user.name} ile zaten bir ${k.label} bağın ya da bekleyen isteğin var.`);
     const mine = [...demoBondsOf('me', now), ...state.requests.outgoing].filter((b) => !demo.ended.has(b.id) && b.kind === kind).length;
     if (mine >= k.max) return showAlert('Sınır doldu', k.max === 1 ? `Zaten bir ${k.label} bağın var.` : `En fazla ${k.max} ${k.label} bağın olabilir.`);
     if (!spendCoins(k.price, `Bağ isteği: ${k.label} (${k.gift}) → ${user.name}`)) return noCoins();
@@ -253,7 +252,16 @@ export function BondsTab({ user, isMe, state, isBlocked, onMeetInvite }: { user:
     showAlert('İstek geri çekildi', 'Jetonların iade edildi.');
   };
 
-  const respond = (b: Bond, accept: boolean) =>
+  const respond = (b: Bond, accept: boolean) => {
+    const answer = () => answerNow(b, accept);
+    // Accepting a relationship ends the two's family bonds: asked first when there are any.
+    if (!accept || b.kind !== 'cift' || !bonds.some((x) => x.kind !== 'cift' && x.partnerId === (isMe ? b.partnerId : 'me'))) return void answer();
+    showAlert('İlişkiyi kabul et', `Kabul edince ${userById(b.partnerId).name} ile aranızdaki aile ve dost bağları kapanır; seviyeleri geri gelmez.`, [
+      { text: 'Vazgeç', style: 'cancel' },
+      { text: 'Kabul et', onPress: () => void answer() },
+    ]);
+  };
+  const answerNow = (b: Bond, accept: boolean) =>
     act(
       () => liveRespondBond(b.id, accept),
       b.kind === 'cift' ? (accept ? 'İlişkiniz başladı 💗' : `Teklif reddedildi${b.price > 0 ? ', jetonlar gönderene döndü' : ''}.`) : accept ? `${BOND_KINDS[b.kind].label} bağınız kuruldu.` : 'İstek reddedildi, jetonlar gönderene döndü.',
@@ -306,7 +314,6 @@ export function BondsTab({ user, isMe, state, isBlocked, onMeetInvite }: { user:
   };
 
   // A kind picked from the shelf: its price said once before the bond gift goes (the sheet's "Bağ kur" sends at once).
-  const canAsk = !isMe && !ours && !myRequest && !theirRequest;
   const ask = (kind: BondKind) => {
     const k = bondKindNow(kind);
     if (soonKind(kind)) return showAlert('Yakında', `${k.label} bağı yakında açılacak.`);
@@ -373,26 +380,26 @@ export function BondsTab({ user, isMe, state, isBlocked, onMeetInvite }: { user:
           ) : (
             <View style={styles.emptyBox}>
               <Text style={styles.meta}>{seg === 'cift' ? 'Henüz Çift bağı yok.' : 'Henüz aile ya da dost bağı yok.'}</Text>
-              {seg === 'diger' && <KindShelf onPick={canAsk && !busy ? ask : undefined} />}
+              {seg === 'diger' && <KindShelf onPick={busy ? undefined : ask} open={openKinds} />}
             </View>
           )}
         </View>
       </View>
 
-      {/* Requests: all of mine on my profile; on someone else's, the one between us. */}
-      {(isMe ? requests.incoming : theirRequest ? [theirRequest] : []).map((b) => (
+      {/* Requests: all of mine on my profile; on someone else's, those between us. */}
+      {(isMe ? requests.incoming : theirRequests).map((b) => (
         <RequestRow key={b.id} bond={b} now={now}>
           <SmallButton title="Reddet" onPress={() => respond(b, false)} disabled={busy} />
           <SmallButton title="Kabul et" primary onPress={() => respond(b, true)} disabled={busy} />
         </RequestRow>
       ))}
-      {(isMe ? requests.outgoing : myRequest ? [myRequest] : []).map((b) => (
+      {(isMe ? requests.outgoing : myRequests).map((b) => (
         <RequestRow key={b.id} bond={b} now={now} mine>
           <SmallButton title="Geri çek" onPress={() => withdraw(b)} disabled={busy} />
         </RequestRow>
       ))}
 
-      {!isMe && !ours && !myRequest && !theirRequest && (
+      {openKinds.length > 0 && (
         <Pressable onPress={() => setKindSheet(true)} disabled={busy} style={({ pressed }) => ({ opacity: pressed || busy ? 0.85 : 1 })} accessibilityRole="button">
           <LinearGradient colors={PROFILE_GRADIENT.cta} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.cta}>
             <Ionicons name="link" size={18} color="#fff" />
@@ -434,6 +441,7 @@ export function BondsTab({ user, isMe, state, isBlocked, onMeetInvite }: { user:
           visible={proposing}
           to={{ id: user.id, name: user.name, avatarUrl: user.avatar ?? null }}
           me={{ id: 'me', name: me.name, avatarUrl: me.avatar ?? null }}
+          closes={bonds.some((b) => b.partnerId === 'me' && b.kind !== 'cift')}
           onClose={() => setProposing(false)}
           onSent={() => {
             setProposing(false);
@@ -457,7 +465,7 @@ export function BondsTab({ user, isMe, state, isBlocked, onMeetInvite }: { user:
         visible={kindSheet}
         title={`${user.name} ile bağ kur`}
         onClose={() => setKindSheet(false)}
-        options={BOND_ORDER.map((kind) => {
+        options={openKinds.map((kind) => {
           const k = bondKindNow(kind);
           // İlişki (live): Çift is a relationship proposal, its gift picked in the sheet (İlk Bağ is free).
           if (live && kind === 'cift') return { label: 'İlişki teklifi · hediyeni seç', icon: k.icon, onPress: () => void request(kind) };
@@ -578,7 +586,7 @@ function PlainBondRow({ owner, bond, now, mine, onEnd, onGift }: { owner: User; 
           {/* The tie between the two faces, in the mark's colours, behind the mark. */}
           <LinearGradient colors={[look.ring[0], look.ring[1], look.ring[0]]} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={styles.tie} />
           <BondMark kind={bond.kind} level={bond.level} size={52} />
-          <Text style={[styles.kindLabel, { marginTop: 14 }]}>{k.label}</Text>
+          <Text style={[styles.kindLabel, { marginTop: 6 }]}>{k.label}</Text>
           <Text style={[styles.meta, { fontSize: 11 }]}>{bondDays(bond.since, now)} gün</Text>
         </View>
         <Pressable style={styles.person} onPress={() => open(partner.id)}>
@@ -614,7 +622,9 @@ function PlainBondRow({ owner, bond, now, mine, onEnd, onGift }: { owner: User; 
 function RequestRow({ bond, now, mine, children }: { bond: Bond; now: number; mine?: boolean; children: ReactNode }) {
   const styles = useStyles();
   const partner = userById(bond.partnerId);
-  const k = BOND_KINDS[bond.kind];
+  // The gift's name as the panel has it now.
+  useLiveCatalog();
+  const k = bondKindNow(bond.kind);
   const left = bond.expiresAt ? Math.max(0, Math.ceil((Date.parse(bond.expiresAt) - now) / 3_600_000)) : 0;
   // İlişki: a Çift request is a proposal with its own gift (İlk Bağ: free) and maybe a note.
   const rel = bond.kind === 'cift';
@@ -645,27 +655,26 @@ function RequestRow({ bond, now, mine, children }: { bond: Bond; now: number; mi
 
 /**
  * Aile ve Dost's kinds (Kardeş, Bacı, Ağabey, Abla, Yenge, Enişte, Kanka) with their bond gifts, so an empty list still
- * shows what can be formed; on someone else's profile a kind can be picked from here (`onPick`).
+ * shows what can be formed; on someone else's profile a kind can be picked from here (`onPick`, the `open` ones).
  */
-function KindShelf({ onPick }: { onPick?: (kind: BondKind) => void }) {
-  const { glass } = useTheme();
+function KindShelf({ onPick, open }: { onPick?: (kind: BondKind) => void; open: readonly BondKind[] }) {
   useLiveCatalog();
   const styles = useStyles();
   return (
     <View style={styles.shelf}>
       {BOND_ORDER.filter((kind) => kind !== 'cift').map((kind) => {
         const k = bondKindNow(kind);
-        const art = BOND_ART[kind];
+        const pick = onPick && open.includes(kind) ? onPick : undefined;
         return (
           <Pressable
             key={kind}
-            disabled={!onPick}
-            onPress={() => onPick?.(kind)}
+            disabled={!pick}
+            onPress={() => pick?.(kind)}
             style={({ pressed }) => [styles.shelfItem, pressed && { opacity: 0.7 }]}
-            accessibilityRole={onPick ? 'button' : undefined}
+            accessibilityRole={pick ? 'button' : undefined}
             accessibilityLabel={`${k.label}: ${k.gift}, ${k.price.toLocaleString('tr-TR')} jeton`}
           >
-            {art ? <Image source={art} style={styles.kindArt} resizeMode="contain" accessibilityIgnoresInvertColors /> : <Ionicons name={k.icon} size={26} color={glass.deep} />}
+            <GiftArt giftId={`bag-${kind}`} emoji="🤝" size={44} />
             <Text style={styles.kindLabel}>{k.label}</Text>
             <Text style={styles.shelfPrice}>{k.price.toLocaleString('tr-TR')} jeton</Text>
           </Pressable>
@@ -712,7 +721,6 @@ const useStyles = makeStyles(({ glass }) => ({
   moreText: { color: glass.deep, fontWeight: '800', fontSize: 13 },
   person: { alignItems: 'center', gap: 4, flex: 1 },
   name: { color: glass.ink, fontSize: 13, fontWeight: '600', maxWidth: 96 },
-  kindArt: { width: 44, height: 44 },
   kindLabel: { color: glass.ink, fontSize: 13, fontWeight: '800' },
   shelf: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 8 },
   shelfItem: { width: 76, alignItems: 'center', gap: 2, paddingVertical: 8, borderRadius: 14, backgroundColor: glass.fill, borderWidth: 1, borderColor: glass.line },

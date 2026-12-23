@@ -172,7 +172,7 @@ describe('defaults are today', () => {
       bond_max_cift: 1,
       bond_max_kin: 1000,
       bond_max_kanka: 1000,
-      bond_pending_max: 10,
+      bond_pending_max: 1000,
       bond_answer_days: 3,
       bond_cooldown_days: 7,
       bond_talk_daily: 10,

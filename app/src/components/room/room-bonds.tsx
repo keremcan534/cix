@@ -8,6 +8,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { BondMark } from '@/components/bond-mark';
 import { Text } from '@/components/text';
 import { BOND_KINDS, bondKindOfGift, bondTint, demoRoomBonds, roomBondIds, type RoomBond } from '@/data/bonds';
 import type { Gift } from '@/data/mock';
@@ -126,9 +127,11 @@ export function BondBubble({ bond, children }: { bond: RoomBond; children: React
   );
 }
 
-/** Small "Çift Lv10" chip next to the name in the chat. */
+/**
+ * By the name in the chat, a Lv10 bond: the bond's symbol alone, no name or level (owner, 23 Dec 2026). A relationship
+ * keeps its own chip.
+ */
 export function BondChip({ bond }: { bond: RoomBond }) {
-  const [, c2] = bondTint(bond.kind);
   // İlişki: only the Kalp Seviyesi (the bond's own level never shows for a relationship).
   if (bond.rel)
     return (
@@ -138,11 +141,8 @@ export function BondChip({ bond }: { bond: RoomBond }) {
       </View>
     );
   return (
-    <View style={[st.chip, { backgroundColor: c2 }]} accessibilityLabel={`${BOND_KINDS[bond.kind].label} bağı, seviye ${bond.level}`}>
-      <Ionicons name={BOND_KINDS[bond.kind].icon} size={9} color="#fff" />
-      <Text style={st.chipText}>
-        {BOND_KINDS[bond.kind].label} Lv{bond.level}
-      </Text>
+    <View accessible accessibilityLabel={`${BOND_KINDS[bond.kind].label} bağı, seviye ${bond.level}`}>
+      <BondMark kind={bond.kind} level={bond.level} size={18} />
     </View>
   );
 }

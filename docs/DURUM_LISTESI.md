@@ -325,11 +325,12 @@ Ayrıntı: [`AILE_FAZ6.md`](AILE_FAZ6.md).
   - **Puan düşüşü ve kendiliğinden bitiş (sunucu, eski APK dahil):** hediyesiz gecelerde puan %10 (en az 10) düşer; 30 gün hediyesiz bağ biter, 3 gün önce uyarı. Eski APK'nın kurallar yazısı hâlâ "Puan düşmez" der: duyuru gerekir (`DENETIM.md`).
   - **Lv20'ye kadar ve işaretler (yeni APK):** seviyeye göre büyüyen halkalı bağ işareti profilde, rozette ve odada (odada Lv1'den). Eski APK seviyeyi doğru gösterir, çizimi eskidir; Lv11 ve üstünde puanı seviyenin içindeki ilerleme olarak yazar ("200 / 1500 puan", çubuk doğru).
   - **Engel bağı bitirir (sunucu, eski APK dahil):** engelleyince aradaki bağ sessizce biter, kimseye bildirim gitmez; engel kalkınca beklemeden yeniden kurulur.
-  - **Sınırsız bağ (sunucu):** Aile türleri ve Kanka kişi başına 1000, Çift 1, bekleyen istek 10.
+  - **Sınırsız bağ (sunucu):** Aile türleri ve Kanka kişi başına 1000, Çift 1, bekleyen istek 1000 (23 Aralık 2026'dan önce 10); aynı iki kişi arasında her türden birer bağ (yeni uygulama sürümüyle; [`BAGLAR.md`](BAGLAR.md)).
   - **SimilarClub Sistem'de bağ bildirimleri (sunucu, eski APK'da Duyuru kartı):** her değişiklik bir kez; push'a dokununca yeni APK Bağlar sekmesini açar (eskiden boş Bildirimler).
   - **Bağı bitir (yeni APK):** her satırda görünür düğme; bekleme süresi panelden.
   - **Panelden bağ işaretleri (yeni APK, 21 Kasım; [`BAGLAR.md`](BAGLAR.md)):** panelde Hediyeler › Bağ işaretleri: her bağ türünün 20 seviyesine durağan resim, hareketli WebP ya da SVGA ve boyut. Yeni APK odada ve profilde tasarımı çizer (tasarım bir üst tasarıma kadar sürer); eski APK kendi işaretini çizer. Telefonda denenmeli: hareketli WebP'nin odada oynaması ve büyük boyutun yüzlere taşması.
-  - Telefonda denenmeli: odadaki işaretin büyüklüğü ve "Lv" etiketinin okunması küçük ekranlı telefonlarda.
+  - **Simgede "Lv" yazmaz (yeni uygulama sürümü, 23 Aralık 2026):** odada, rozette ve sohbette yalnız simge görünür.
+  - Telefonda denenmeli: odadaki işaretin büyüklüğü küçük ekranlı telefonlarda.
 - **Maske (görüntülü arama ve eşleşme, kadınlar, Android):** kendi küçük görüntüsünün altındaki **Maske** düğmesi sırayla Kapalı → Göz maskesi → Mozaik yüz → Emoji yüz yapar. Güzellik düğmesi de oraya taşındı. Seçim telefonda kalır, bir sonraki aramada da açık başlar.
   - **Yenilendi (27 Kasım 2026, sahiplerin şikâyeti: maske yüzü takip etmiyor, kayıyor, çirkin):**
     - Yüzü artık Google ML Kit buluyor. Modeli APK'nın içinde geldiği için internet gerekmez. Yüzü saniyede 25 kereye kadar arıyor ve göz noktalarını da veriyor.

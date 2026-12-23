@@ -103,8 +103,9 @@ export async function checkRelationshipGift(c, from, to, level) {
 
 export async function startRelationship(c, bond) {
   await c.query(
-    `UPDATE bonds SET status = 'ended', ended_at = now(), end_reason = 'upgrade', told_status = 'ended'
-      WHERE pair_lo = $1 AND pair_hi = $2 AND status = 'active' AND kind <> 'cift'`,
+    // Their rows in id order, as every write of a pair's bonds takes them (bonds.mjs PAIR_ACTIVE).
+    `WITH held AS (SELECT id FROM bonds WHERE pair_lo = $1 AND pair_hi = $2 AND status = 'active' AND kind <> 'cift' ORDER BY id FOR NO KEY UPDATE)
+     UPDATE bonds x SET status = 'ended', ended_at = now(), end_reason = 'upgrade', told_status = 'ended' FROM held WHERE x.id = held.id`,
     [bond.pair_lo, bond.pair_hi],
   );
   await c.query('INSERT INTO relationship_members (user_id, bond_id) VALUES ($1, $3), ($2, $3)', [bond.a, bond.b, bond.id]);
