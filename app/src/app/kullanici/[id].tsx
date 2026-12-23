@@ -12,7 +12,7 @@ import { ActionSheet, type SheetOption } from '@/components/ActionSheet';
 import { GiftArt } from '@/components/GiftArt';
 import { FollowListSheet, MY_LISTS } from '@/components/follow-list-sheet';
 import { Avatar, Button, FramedAvatar, GradientButton, LevelChips, VerifiedBadge, VipBadge, VipTitle, vipShown } from '@/components/ui';
-import { COSMETICS, FAN_LEVELS, cosmeticById, fanLevel, roomLevel } from '@/data/catalog';
+import { FAN_LEVELS, cosmeticById, fanLevel, roomLevel } from '@/data/catalog';
 import { callPrice } from '@/data/economy';
 import { FOLLOWS_ME, INTERESTS, MOMENTS, ROOMS, isServerId, userById, type Gift, type Moment, type Room, type User } from '@/data/mock';
 import { giftById, giftMarkOf, giftShelf, useLiveCatalog } from '@/lib/live/catalog-live';
@@ -64,7 +64,6 @@ import {
   profileExtras,
   titlesOf,
   type ProfileExtras,
-  vehiclesOf,
   wealthCharmOf,
 } from '@/data/profile';
 import { useRoomSession } from '@/lib/room-session';
@@ -146,7 +145,7 @@ type Sheet = 'none' | 'more' | 'report' | 'call' | 'gift' | 'cover';
 type OneWay = Exclude<TieSide, 'friends'>;
 // The clock read at render for day counts (react-hooks/purity allows a named helper).
 const nowMs = () => Date.now();
-const NO_SHOWCASE = showcaseView({ gifts: [], rides: [], entries: [], medals: [], titles: [] });
+const NO_SHOWCASE = showcaseView({ gifts: [], entries: [], medals: [], titles: [] });
 const BAR_H = 48;
 const TAB_H = 40;
 
@@ -181,7 +180,7 @@ function UserProfile() {
   const { id, tab: tabParam } = useLocalSearchParams<{ id: string; tab?: string }>();
   const myFrame = useMyFrame();
   const {
-    me, following, toggleFollow, takeServerSocial, blocked, toggleBlock, createTicket, fanClubs, addFanPoints, myRoom, notify, updateMe, spendCoins, spendBlock, bump, settings, vipLevel, svipLevel, equipped, inventory, giftWall: wallOf, recordGift,
+    me, following, toggleFollow, takeServerSocial, blocked, toggleBlock, createTicket, fanClubs, addFanPoints, myRoom, notify, updateMe, spendCoins, spendBlock, bump, settings, vipLevel, svipLevel, equipped, giftWall: wallOf, recordGift,
     coins, diamonds, wealthXp, charmXp, wealthLevel, charmLevel, vipDays, nobleTier, vipSubUntil, stats, logSafety, pendingAvatar, submitAvatar,
   } = useApp();
   // Gifts the owner hid in Canlı ayarlar are not offered here (the wall below still counts every gift).
@@ -440,7 +439,7 @@ function UserProfile() {
   const [list, setList] = useState<OneWay | null>(null);
   const [collapsed, setCollapsed] = useState(false);
 
-  // Live mode: the Vitrin as the server has it (gift wall, rides, entry effects, medals, titles), read when the profile
+  // Live mode: the Vitrin as the server has it (gift wall, entry effects, medals, titles), read when the profile
   // opens (the Hediye Duvarı banner shows it), again each time its tab opens (pickTab; not when it closes) and after a
   // gift; kept with the id it is for. 'failed': no answer (Tekrar dene).
   const [showcase, setShowcase] = useState<{ id: string; view: ShowcaseView | 'failed' } | null>(null);
@@ -1241,14 +1240,9 @@ function UserProfile() {
               </PCard>
 
               {!live ? (
-                <OnurTab
-                  userId={user.id}
-                  isMe={isMe}
-                  giftWall={giftWall}
-                  myRides={isMe ? COSMETICS.filter((c) => c.kind === 'ride' && inventory.has(c.id)).map((c) => ({ id: c.id, emoji: c.emoji, name: c.name })) : null}
-                />
+                <OnurTab userId={user.id} isMe={isMe} giftWall={giftWall} />
               ) : liveShowcase && liveShowcase !== 'failed' ? (
-                <OnurTab userId={user.id} isMe={isMe} giftWall={liveShowcase.giftWall} myRides={null} server={liveShowcase} />
+                <OnurTab userId={user.id} isMe={isMe} giftWall={liveShowcase.giftWall} server={liveShowcase} />
               ) : liveShowcase === 'failed' ? (
                 <LoadError text="Vitrin şu an yüklenemedi." onRetry={() => setShowcaseTry((n) => n + 1)} />
               ) : (
@@ -1617,20 +1611,17 @@ function OnurTab({
   userId,
   isMe,
   giftWall,
-  myRides,
   server,
 }: {
   userId: string;
   isMe: boolean;
   giftWall: (Gift & { count: number })[];
-  myRides: { id: string; emoji: string; name: string }[] | null;
   server?: ShowcaseView;
 }) {
   const { dark, glass } = useTheme();
   const styles = useStyles();
   const medals = server ? server.medals : medalsOf(userId);
   const titles = server ? server.titles : titlesOf(userId);
-  const rides = server ? server.rides : (myRides ?? vehiclesOf(userId).map((c) => ({ id: c.id, emoji: c.emoji, name: c.name })));
   const lit = giftWall.filter((g) => g.count > 0).length;
   const gold = medals.filter((m) => m.tier === 'gold').length;
   const collections = GIFT_COLLECTIONS.map((c) => ({ ...c, done: collectionProgress(userId, c) }));
@@ -1667,12 +1658,7 @@ function OnurTab({
         </View>
       </PCard>
 
-      <PCard style={{ gap: 4 }} label="Binekler · mağazada satın al" onPress={() => router.push('/magaza')}>
-        <CardHead icon="car-sport-outline" tone="soft" small title="Binekler" right={count('Satın al')} chevron />
-        <Pedestals items={rides} />
-      </PCard>
-
-      {/* Live mode: the entry effects they own on the server, beside the rides. */}
+      {/* Live mode: the entry effects they own on the server. */}
       {server && (
         <PCard style={{ gap: 4 }} label="Giriş efektleri · mağazada satın al" onPress={() => router.push('/magaza')}>
           <CardHead icon="sparkles-outline" tone="soft" small title="Giriş Efektleri" right={count('Satın al')} chevron />

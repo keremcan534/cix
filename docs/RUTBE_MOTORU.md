@@ -77,7 +77,7 @@ kalır; "Yakında" yazıları ancak ilgili özellik bitince kalkar (sonraki fazl
 ## Faz 3, ilk kısım: giriş animasyonu kuralları (29 Kasım)
 
 - **Kural sunucuda:** kişinin görünümü (`rank.entry`) girişinin rütbesini gösterip göstermeyeceğini söyler: kademesi
-  açıyor mu (Seviyeler › Rütbe › "Giriş karşılaması" artık gerçekten uygulanıyor), kişi kapatmadı mı, askıda ya da
+  açıyor mu (Seviyeler › Rütbe › "Giriş efekti" artık gerçekten uygulanıyor), kişi kapatmadı mı, askıda ya da
   gizli değil mi. Kişi Rütbe Ayrıcalıklarım'dan kapatabilir; VIP ya da mağaza girişi varsa o yine görünür.
 - **Ad ve rütbe:** giriş bandında "⚔️ Kont"; odanın sohbetinde "⚔️ Kont Ada aramıza katıldı" (panelin verdiği kademe
   adıyla). Bir hediye ya da para işlemi değildir.

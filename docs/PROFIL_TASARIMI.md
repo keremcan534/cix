@@ -19,7 +19,7 @@ sunucudan, demoda örnek kişilerden).
   hayran kulübü.
 - **Anlar:** eskisi gibi kişinin paylaşımları (paket bu sekme için tasarım vermedi), yeni kartlarla.
 - **Vitrin:** Profilini tamamla (kendi), Albüm, Kişisel Profil (ilgi alanları, boy, iş, dil, burç, kişilik
-  etiketleri), Oda, Vitrin Öğeleri (en çok alınan üç hediye), sonra madalyalar, unvanlar, binekler, giriş efektleri ve
+  etiketleri), Oda, Vitrin Öğeleri (en çok alınan üç hediye), sonra madalyalar, unvanlar, giriş efektleri ve
   hediye koleksiyonu.
 - **Bağlar:** Koruma, İlişki Duvarı (dokununca aşağıdaki bağ listesine iner), Ajans, Aile, Bağlantılar (Arkadaş,
   Takipçi, Takip), sonra bütün bağlar (Çift / Aile ve Dost, istekler, Bağ kur) eskisi gibi.

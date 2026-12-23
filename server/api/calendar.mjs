@@ -302,7 +302,7 @@ async function itemsOf(list, profile) {
 
 /**
  * What can be linked, for the panel's picker (its staff may not have Hediyeler's or Mağaza's permission): every gift
- * but the bond gifts, every shop item but seat colours, every emoji pack, with the picture each has.
+ * but the bond gifts, every shop item but seat colours, Özel IDs and rides, every emoji pack, with the picture each has.
  */
 async function choices() {
   const { allGifts } = await import('./custom-gifts.mjs');
@@ -315,7 +315,7 @@ async function choices() {
       .map((g) => ({ id: g.id, name: g.name, emoji: g.emoji, price: g.price, cat: g.cat, enabled: g.enabled, icon: g.icon ?? null })),
     shop: [
       ...allShopItems()
-        .filter((x) => x.kind !== 'seat' && x.kind !== 'specialId')
+        .filter((x) => !['seat', 'specialId', 'ride'].includes(x.kind))
         .map((x) => ({ id: x.sku, kind: x.kind, name: x.name, price: x.price, days: x.days, enabled: x.enabled, pic: x.art?.url ?? x.icon?.url ?? null })),
       ...allPacks().map((p) => ({ id: `pack-${p.id}`, kind: 'sticker', name: p.name, price: p.price, days: null, enabled: p.enabled, pic: null })),
     ],

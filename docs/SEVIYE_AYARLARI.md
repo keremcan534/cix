@@ -21,7 +21,7 @@ Sahibin kararı (17 Kasım): VIP, Rütbe, Cömertlik, Yankı ve Abonelik'in büt
 
 Müşterinin sorusu: *"Bu seviyelere denk gelen çerçeve, giriş efekti ve diğer tüm özellikleri tasarlayıp değiştirebileceğimiz, seviyeler arasındaki atış miktarını belirleyebileceğimiz, hangi seviyede hangi ödülün açılacağını seçebileceğimiz ekran nerede?"* Sahibin eki: *"Yükleme yapmayanlar, yayıncıların çalışmalarının yavaşlaması durması gibi durumlarda bu seviyeler geriye doğru düşecek."*
 
-Seviyeye bağlı eşya (bir seviyeye gelenin Çantam'ına düşen çerçeve, giriş efekti, binek, balon, dalga) ayrı sayfada: **Seviye ve VIP › Seviye ve görev ödülleri** ([`CANTA.md`](CANTA.md)).
+Seviyeye bağlı eşya (bir seviyeye gelenin Çantam'ına düşen çerçeve, giriş efekti, balon, dalga) ayrı sayfada: **Seviye ve VIP › Seviye ve görev ödülleri** ([`CANTA.md`](CANTA.md)).
 
 ## Bugün
 
@@ -67,7 +67,7 @@ Hazır olanlar (bugünkü yerleriyle):
 | `vip_store` | VIP mağaza eşyaları (kapı) | VIP 1; her eşyanın kendi VIP seviyesi de geçerli, burada seçilen en düşük sınırdır | evet (`economy.mjs`) |
 | `vip_gifts` | Üyelere özel hediyeler (kapı) | VIP 1; her hediyenin kendi VIP seviyesi de geçerli (Hediyeler sayfası; uygulamanın kendi VIP hediyeleri VIP 2'den başlar), burada seçilen en düşük sınırdır | evet (`gifts.mjs`) |
 | `silent_visit` | Sessiz ziyaret | VIP 7 | evet (`social.mjs`; kişi Ayarlar › VIP ayrıcalıklarım'dan kapatabilir, açık başlar) |
-| `entry_greeting` | Giriş karşılaması | Rütbe 1 | gösterim |
+| `entry_greeting` | Giriş efekti | Rütbe 1 | gösterim |
 | `visitors` | Profiline bakanları gör | Abonelik | evet (`social.mjs`) |
 | `discover_boost` | Ana Sayfa'da öne çıkma | Yankı 1 | telefonda sıralama; kişi Ayarlar › VIP ayrıcalıklarım'dan kapatabilir (açık başlar), kapalıyken sunucu Keşfet kartına `noBoost` koyar |
 | `moments_post` | Anlar'da paylaşım (kapı) | Yankı 5 | evet (`moments.mjs`) |
@@ -88,7 +88,6 @@ Henüz yapılmamış olanlar (#164'te gizlendi):
 - Kazanç bonusu (Yankı).
 - Madalya.
 - Mikrofon halkası.
-- Binek.
 - Seviye hediyesi.
 - Odada ve platformda seviye duyurusu.
 - Arama indirimi, günlük ücretsiz eşleşme, altın isim, Hoş Geldin Kutusu (Abonelik).

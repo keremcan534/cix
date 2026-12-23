@@ -86,12 +86,12 @@ describe('Çantam', () => {
     assert.equal(nextEndIn(bag(at + 40 * 86_400_000), 0), 3_600_000, 'en çok bir saat');
   });
 
-  test('sekmeler: binek giriş efektleriyle', () => {
+  test('sekmeler: her tür kendi sekmesinde', () => {
     assert.deepEqual(
       BAG_TABS.map((x) => [x.key, [...x.kinds]]),
       [
         ['frame', ['frame']],
-        ['entry', ['entry', 'ride']],
+        ['entry', ['entry']],
         ['bubble', ['bubble']],
         ['wave', ['wave']],
       ],

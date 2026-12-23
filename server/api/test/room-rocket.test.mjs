@@ -127,7 +127,7 @@ describe('Oda roketi', () => {
     await gift(a, owner.user.id, room, 'g4', 1);
     assert.equal((await state(room, a)).fuel, 0);
     const skus = view.items.map((x) => x.sku);
-    assert.ok(skus.includes('fr-neon') && skus.includes('rd-sport'), 'çerçeve ve araç seçilebilir');
+    assert.ok(skus.includes('fr-neon') && !skus.includes('rd-sport'), 'çerçeve seçilir, binek yok');
     assert.ok(!skus.includes('id-777'), 'özel numara seçilemez');
     // Since 4 Dec 2026 an item off sale may be a prize (one only the rocket gives); the list says it is off sale.
     assert.equal(view.items.find((x) => x.sku === 'en-sparkle')?.onSale, false, 'satışta olmayan da seçilir');

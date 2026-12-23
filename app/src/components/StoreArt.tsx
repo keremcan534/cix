@@ -8,7 +8,6 @@ import type { CosmeticKind } from '@/data/catalog';
 export const STORE_TAB_ART: Partial<Record<CosmeticKind, number>> = {
   frame: require('../../assets/store/magaza-sekme-cerceve.webp'),
   entry: require('../../assets/store/magaza-sekme-giris-efekti.webp'),
-  ride: require('../../assets/store/magaza-sekme-binek.webp'),
   bubble: require('../../assets/store/magaza-sekme-sohbet-balonu.webp'),
   specialId: artSource('magaza-sekme-ozel-id'),
 };

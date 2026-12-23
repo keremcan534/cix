@@ -228,7 +228,7 @@ const LOOK: Record<string, Look> = {
   vip_store: { name: 'VIP mağaza eşyaları', emoji: '🛍️', art: 'ayricalik-puan-takas-magazasi' },
   vip_gifts: { name: 'Üyelere özel hediyeler', emoji: '🎁', art: 'ayricalik-svip-e-ozel-hediye' },
   silent_visit: { name: 'Sessiz ziyaret', emoji: '🥷', art: 'ayricalik-gizli-ziyaret' },
-  entry_greeting: { name: 'Giriş karşılaması', emoji: '🌟', art: 'ayricalik-giris-ekrani' },
+  entry_greeting: { name: 'Giriş efekti', emoji: '✨', art: 'ayricalik-giris-efekti' },
   visitors: { name: 'Profiline bakanları gör', emoji: '👀' },
   // Gizlilik (owners, 26 Nov 2026; lib/privacy-perks).
   privacy_room: { name: 'Bulunduğum odayı gizle', emoji: '🚪', art: 'ayricalik-gizli-oda-girisi' },

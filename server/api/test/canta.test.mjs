@@ -39,14 +39,15 @@ describe('Çantam: nereden geldiği ve seviye ödülleri', () => {
     await refused(add({ system: 'noble', level: 1, sku: 'fr-neon' }), 400, /VIP, Cömertlik ya da Yankı/);
     await refused(add({ system: 'vip', level: 0, sku: 'fr-neon' }), 400, /VIP seviyesi 1–/);
     await refused(add({ system: 'vip', level: 99, sku: 'fr-neon' }), 400, /VIP seviyesi 1–/);
-    await refused(add({ system: 'vip', level: 3, sku: 'noble-2' }), 400, /çerçeve, giriş efekti, binek/);
-    await refused(add({ system: 'vip', level: 3, sku: 'yok-boyle' }), 400, /çerçeve, giriş efekti, binek/);
+    await refused(add({ system: 'vip', level: 3, sku: 'noble-2' }), 400, /çerçeve, giriş efekti, sohbet balonu/);
+    await refused(add({ system: 'vip', level: 3, sku: 'yok-boyle' }), 400, /çerçeve, giriş efekti, sohbet balonu/);
     // Since 4 Dec 2026 days on an item sold for good are a reward for that long; an emoji pack is still for good only.
     await refused(add({ system: 'vip', level: 3, sku: 'pack-fun', days: 7 }), 400, /süresiz/);
     await refused(add({ system: 'vip', level: 3, sku: 'fr-neon', days: 999 }), 400, /Gün 1–/);
     const d = await ok(call('GET', '/api/admin/level-rewards', null, admin.session), 'liste');
     assert.deepEqual(d.rules, []);
-    assert.ok(d.items.some((x) => x.sku === 'rd-sport' && x.kind === 'ride'), 'binekler de seçilir');
+    assert.ok(!d.items.some((x) => x.kind === 'ride'), 'binek yok');
+    await refused(add({ system: 'vip', level: 3, sku: 'rd-sport' }), 400, /çerçeve, giriş efekti, sohbet balonu/);
     assert.ok(d.items.some((x) => x.sku === 'fr-neon' && x.kind === 'frame'));
     assert.equal(d.systems.vip.name, 'VIP');
   });
@@ -56,7 +57,7 @@ describe('Çantam: nereden geldiği ve seviye ödülleri', () => {
     const neon = (await add({ system: 'vip', level: 3, sku: 'fr-neon', days: 7 })).rule;
     assert.deepEqual([neon.systemName, neon.level, neon.sku, neon.days, neon.kind], ['VIP', 3, 'fr-neon', 7, 'frame']);
     await add({ system: 'vip', level: 3, sku: 'fr-gold' });
-    await add({ system: 'wealth', level: 1, sku: 'rd-sport' });
+    await add({ system: 'wealth', level: 1, sku: 'en-comet' });
     await refused(call('POST', '/api/admin/level-rewards', { system: 'vip', level: 3, sku: 'fr-neon' }, admin.session), 409, /zaten var/);
 
     const u = await h.signUp('Yükselen');
@@ -68,7 +69,7 @@ describe('Çantam: nereden geldiği ve seviye ödülleri', () => {
     assert.deepEqual([neonItem.source, neonItem.origin], ['level', 'VIP 3']);
     assert.ok(Math.abs(Date.parse(neonItem.until) - (t0 + 7 * DAY)) < 60_000, '7 gün');
     assert.deepEqual(e.items.find((x) => x.sku === 'fr-gold'), { sku: 'fr-gold', kind: 'frame', until: null, source: 'level', origin: 'VIP 3' });
-    assert.equal(e.items.find((x) => x.sku === 'rd-sport'), undefined, 'Cömertlik 1 değil');
+    assert.equal(e.items.find((x) => x.sku === 'en-comet'), undefined, 'Cömertlik 1 değil');
     // Read again, and twice at once: nothing more.
     await Promise.all([economy(u), economy(u), economy(u)]);
     const rows = (await h.sql.query("SELECT sku FROM entitlements WHERE user_id = $1 AND source = 'level' ORDER BY sku", [u.user.id])).rows.map((x) => x.sku);
@@ -112,19 +113,19 @@ describe('Çantam: nereden geldiği ve seviye ödülleri', () => {
       await ok(call('POST', '/api/shop/buy', { sku, price: x.price, days: x.days, ref: `b-${rnd()}` }, u.session), `alır ${sku}`);
       return x;
     };
-    await buy('rd-scooter');
-    const scooter = await itemIn(u, 'rd-scooter');
-    assert.deepEqual(Object.keys(scooter).sort(), ['kind', 'sku', 'source', 'until'], 'eski alanlar ve nereden geldiği');
-    assert.deepEqual([scooter.kind, scooter.source], ['ride', 'buy']);
-    // What the Scooter cost took them to Cömertlik 1: the rule's Spor Araba came at that read.
+    await buy('bb-kiraz');
+    const balloon = await itemIn(u, 'bb-kiraz');
+    assert.deepEqual(Object.keys(balloon).sort(), ['kind', 'sku', 'source', 'until'], 'eski alanlar ve nereden geldiği');
+    assert.deepEqual([balloon.kind, balloon.source], ['bubble', 'buy']);
+    // What the bubble cost took them to Cömertlik 1: the rule's Kuyruklu Yıldız came at that read.
     const t0 = Date.now();
-    const reward = await itemIn(u, 'rd-sport');
+    const reward = await itemIn(u, 'en-comet');
     assert.deepEqual([reward.source, reward.origin], ['level', 'Cömertlik 1'], 'seviye ödülü');
     // Bought too: its days come after the reward's, and the bag says where the last term came from.
-    const sport = await buy('rd-sport');
-    const item = await itemIn(u, 'rd-sport');
+    const comet = await buy('en-comet');
+    const item = await itemIn(u, 'en-comet');
     assert.deepEqual([item.source, item.origin], ['buy', undefined], 'en son gelen: Çarşı');
-    assert.ok(Math.abs(Date.parse(item.until) - (t0 + 2 * sport.days * DAY)) < 120_000, 'iki dönem art arda');
+    assert.ok(Math.abs(Date.parse(item.until) - (t0 + 2 * comet.days * DAY)) < 120_000, 'iki dönem art arda');
   });
 });
 
@@ -172,7 +173,7 @@ describe('Etkinlik ödülü', () => {
     // Everyone sees it on the event; the panel's list offers the items.
     assert.equal((await ok(call('GET', `/api/events/one?id=${ev.id}`, null, fan.session), 'etkinlik')).event.reward.sku, 'fr-neon');
     const list = await ok(call('GET', '/api/admin/events?status=upcoming', null, boss.session), 'liste');
-    assert.ok(list.rewardItems.some((x) => x.sku === 'rd-sport' && x.kindName === 'Binek'));
+    assert.ok(list.rewardItems.some((x) => x.sku === 'en-comet' && x.kindName === 'Giriş efekti'));
     assert.equal(list.rewardItems.some((x) => x.sku === 'noble-1'), false);
 
     await run(ev, [fan]);

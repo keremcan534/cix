@@ -75,7 +75,7 @@ describe('Çerçeve önizlemesi: ekran', () => {
   test('Çarşı çerçeve kartından açar; satın alma Çarşı\'nın kendi yolu', () => {
     const src = read('app/magaza.tsx');
     assert.match(src, /<FramePreviewSheet item=\{framePreview\}/);
-    assert.match(src, /sheetKind\(c\.kind\) \? \(\) => setFrameShown\(c\.id\) : c\.kind === 'entry' \|\| c\.kind === 'ride' \? \(\) => playPreview\(c\)/);
+    assert.match(src, /sheetKind\(c\.kind\) \? \(\) => setFrameShown\(c\.id\) : c\.kind === 'entry' \? \(\) => playPreview\(c\)/);
     assert.match(src, /const sheetKind = \(k: string\) => k === 'frame' \|\| k === 'wave';/);
     assert.match(src, /footer=\{framePreview \? cta\(framePreview/);
     assert.match(src, /onPress=\{\(\) => buy\(c\)\}/);

@@ -67,7 +67,7 @@ ekran yok. **Ekran var**: ekran var, sunucu yok. **Yok**: hiç yok. **Harici**: 
 
 ## Rütbe ekranındaki 32 hak ve şartnamedeki karşılığı
 
-Bugün çalışan ve korunanlar: **Rütbe nişanı** (rozet), **Giriş ekranı** (giriş animasyonu), **Oda kilitleme**,
+Bugün çalışan ve korunanlar: **Rütbe nişanı** (rozet), **Giriş efekti** (önceki adları Giriş ekranı, Giriş karşılaması), **Oda kilitleme**,
 **Seviyeleri gizle**, **Sessiz ziyaret**, **Çevrimiçi gizlilik**, **Bulunduğum odayı gizle**, **Duyurularda adımı
 gizle**, **Profilime iz bırakılmasın**, **Profilimi gizle**. Son yedisi şartnamede yok ama çalışıyor; kalıyorlar.
 **Profil çerçevesi** ekranda açık görünüyor ama rütbeye özel çerçeve yok (2. satır).
@@ -84,7 +84,7 @@ sekmesi); Özel arka plan → 20; Metin çevirisi → 18; Rütbe etiketi → 1.
 | Dolu odaya girme | Şartname §38: rütbe oda kapasitesini aşmaz. | Kaldır |
 | Yayın engelleme | Şartname §38: izinsiz susturma yok. | Kaldır |
 | Gizli oda girişi | Bugün yalnız örnekte; sunucuda odadakiler herkese görünür. Moderasyonu zorlaştırır. | Kaldır |
-| Binekler | Binek ürünü var; rütbeyle verilebilir. | Sonra karar |
+| Binekler | Giriş efektiyle aynı şey (sahipler, 23 Aralık 2026). | Yerinde artık **Giriş efekti** var |
 | Odada rütbe koltuğu | Patron koltuğu gibi bir koltuk. | Sonra karar |
 | Oda kartı, Oda kenarlığı | Oda kartı tasarımı; dinamik kapakla birleşebilir. | Dinamik kapağa kat |
 | Ülke dolaşımı, Sıralamada gizemli kimlik, Aile gizliliği | Gizlilik hakları gibi yapılabilir. | Sonra karar |
@@ -99,7 +99,7 @@ sekmesi); Özel arka plan → 20; Metin çevirisi → 18; Rütbe etiketi → 1.
    hediyesini tekrar denediğinde "tekrar" yanıtı yerine 403 alıyor. Para kuralı tekrar denemenin yanıtını ister.
 3. **Yüklemelerde dosyanın içi doğrulanmıyor** (`media.mjs` `verifyUpload`): yalnız deponun söylediği tür ve boyut.
    Hareketli kapak ve hareketli profil fotoğrafından önce düzeltilmeli.
-4. Seviyeler › Rütbe'deki **Rozet, Profil çerçevesi ve Giriş karşılaması** hakları hiçbir yerde kontrol edilmiyor;
+4. Seviyeler › Rütbe'deki **Rozet, Profil çerçevesi ve Giriş efekti** hakları hiçbir yerde kontrol edilmiyor;
    panelden kademelerini değiştirmek bugün bir şey değiştirmiyor.
 5. "Hafif efektler" açıkken odadaki giriş videosu yine indiriliyor (küçük).
 

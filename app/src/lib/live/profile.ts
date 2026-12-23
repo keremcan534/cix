@@ -181,7 +181,7 @@ function cardPart(medals: unknown, looks: unknown): Pick<SocialCounts, 'medals' 
   return { ...(ids && { medals: ids }), look: cardLookOf(looks) };
 }
 
-/** Their Vitrin (gift wall, rides, entry effects, medals, titles) as the server has it, in the app's names. */
+/** Their Vitrin (gift wall, entry effects, medals, titles) as the server has it, in the app's names. */
 export const loadShowcase = async (serverId: string): Promise<ShowcaseView> => showcaseView(await api.showcase(serverId));
 
 /** Saves my extras, the country and whether my gender is hidden; the answer is what the server now keeps. */

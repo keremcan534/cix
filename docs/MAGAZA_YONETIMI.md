@@ -184,8 +184,8 @@ Beş sekme var: **Giriş efektleri**, **Çerçeveler**, **Sohbet balonları**, *
 
 ## Sırada
 
-- ~~**Seviyeye bağlı ödül**~~ yapıldı: VIP, Cömertlik ve Yankı seviyelerine çerçeve, giriş efekti, binek, balon ve dalga (Seviye ve VIP › Seviye ve görev ödülleri, [`CANTA.md`](CANTA.md)). Rütbe satın alınan bir kademe olduğu için ödülü yok.
-- **Binek ve özel numara:** istenirse aynı sayfaya.
+- ~~**Seviyeye bağlı ödül**~~ yapıldı: VIP, Cömertlik ve Yankı seviyelerine çerçeve, giriş efekti, balon ve dalga (Seviye ve VIP › Seviye ve görev ödülleri, [`CANTA.md`](CANTA.md)). Rütbe satın alınan bir kademe olduğu için ödülü yok.
+- **Özel numara:** istenirse aynı sayfaya.
 
 ## Bölüm değiştirme (24 Kasım 2026)
 
@@ -196,13 +196,12 @@ Panelde bir çerçeveyi **Düzenle › Bölüm › Ses halkası** ile Ses halkas
 - Bir eşya bir kez taşınır, geri alınmaz. Denetim kaydına yazılır.
 - Sahiplerin isteğiyle **Çerçeveler › Ses Halkası** bu şekilde Ses halkası bölümüne taşındı (turkuaz, yayılan halka, 150 jeton, 7 gün).
 
-## Binekler (25 Kasım 2026)
+## Binekler kalktı (23 Aralık 2026)
 
-Çarşı'da giriş efektleriyle duran binekler (Scooter, Spor Araba, Özel Jet) uygulamanın kendisinindir ve artık panelde **Mağaza › Binekler** sekmesinde yönetilir: adı, fiyatı, süresi, VIP seviyesi, sırası ve satışta olup olmadığı. Yeni binek eklenmez (uygulama her birini kendisi çizer).
+Sahipler: "binek ve giriş efekti aynı şey, iki farklı isme gerek yok." Panelde **Mağaza › Binekler** sekmesi, uygulamada profildeki Binekler kartı yok; Rütbe'deki Binekler hakkının yerinde **Giriş efekti** var (rütbenin odaya girişte oynayan kendi efekti; önceki adı Giriş ekranı). Tek ad **Giriş efekti**. Üç binek (Scooter, Spor Araba, Özel Jet) 25 Kasım'dan beri satış dışıydı ve kimsede yoktu.
 
-- Sahiplerin isteğiyle üçü de **satıştan kaldırıldı**; panelden "Satışa çıkar" ile geri açılır.
-- Alanlar süresi bitene kadar bineğiyle odaya girmeye devam eder.
-- Eski APK'da Çarşı'da görünmeye devam eder ama satın alınamaz ("Bu ürün artık satışta değil"). Yeni APK sunucunun listesine göre gösterir.
+- Sunucu üçünü katalogda "satışta değil" diye tutmaya devam eder: eski uygulama listede bulamadığı ürünü satışta gösterir.
+- Ödül, takvim, oda roketi ve "eşya ver" listelerinde binek seçilemez.
 
 ## Özel ID, Takma isim ve "Yakında" (25 Kasım 2026)
 

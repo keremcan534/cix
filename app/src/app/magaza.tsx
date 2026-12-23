@@ -31,15 +31,16 @@ import { wearNeed } from '@/lib/bag-core';
 import { fonts, makeStyles, useTheme } from '@/theme';
 import { Icon3D } from '@/components/Icon3D';
 import { EMOJI_PACKS_ICON, StickerArt } from '@/components/ReactionArt';
-import { STORE_TAB_ART, storeArtOf } from '@/components/StoreArt';
+import { STORE_TAB_ART } from '@/components/StoreArt';
 import { voiceOf } from '@/components/room/voice-wave';
 
 type Tab = CosmeticKind | 'emoji' | 'season';
 /**
- * The shop's tabs, in order (rides are in Giriş efektleri). Sezonluk (owner, 8 Dec 2026) first: the burç seasons' and
- * special days' frames, bubbles and the rest, grouped by the event (lib/season-core); Yakında while there are none.
+ * The shop's tabs, in order (no rides: owners, 23 Dec 2026, an entry effect is the one name). Sezonluk (owner, 8 Dec
+ * 2026) first: the burç seasons' and special days' frames, bubbles and the rest, grouped by the event (lib/season-core);
+ * Yakında while there are none.
  */
-const TABS: { kind: Tab; label: string; emoji: string }[] = [{ kind: 'season', label: 'Sezonluk', emoji: '🗓️' }, ...COSMETIC_KINDS.filter((k) => k.kind !== 'ride'), { kind: 'emoji', label: 'Çıkartma paketleri', emoji: '' }];
+const TABS: { kind: Tab; label: string; emoji: string }[] = [{ kind: 'season', label: 'Sezonluk', emoji: '🗓️' }, ...COSMETIC_KINDS, { kind: 'emoji', label: 'Çıkartma paketleri', emoji: '' }];
 
 /** The kinds Çarşı's preview sheet shows (components/frame-preview): a touch on the card opens it. */
 const sheetKind = (k: string) => k === 'frame' || k === 'wave';
@@ -81,7 +82,7 @@ export default function StoreScreen() {
   // ended has its price again.
   useBag(liveMode());
   const playPreview = (c: Cosmetic) => {
-    const fx = c.kind === 'entry' ? ((c.fx as EntryFx | undefined) ?? 'vip') : 'vip';
+    const fx = (c.fx as EntryFx | undefined) ?? 'vip';
     // The team's own entry effect (Yönetim › Mağaza): its clip and the plate my name is written on.
     const clip = c.kind === 'entry' && c.remote?.video ? { clip: c.id, plate: c.remote.plate ?? null } : {};
     setPreviewMedia(c.kind === 'entry' && !settings.reduceMotion ? entryClipOf({ fx, ...clip }) : null);
@@ -90,19 +91,15 @@ export default function StoreScreen() {
       avatar: me.avatar,
       fx,
       ...clip,
-      ride: c.kind === 'ride' ? c.emoji : undefined,
-      rideArt: c.kind === 'ride' ? storeArtOf(c.id) : undefined,
     });
   };
   // The shop as Yönetim › Mağaza has it (names, prices, days, order, the team's own), else the app's own. An item no
   // longer sold (data/catalog `retired`) isn't shown at all, not even to someone who has it.
-  // Rides are sold with the entry effects (the owner, 17 Nov): one of each can be worn, the ride crossing behind the
-  // effect's banner.
   // A seasonal item (linked to a calendar event) is only under Sezonluk, by its event. A given-only one (Doğum günü) never.
   const items =
     tab === 'season'
-      ? bySeason(shopCosmetics().filter((c) => !c.retired && !c.gift), (c) => c.season).flatMap((x) => x.items)
-      : shopCosmetics().filter((c) => (tab === 'entry' ? c.kind === 'entry' || c.kind === 'ride' : c.kind === tab) && !c.retired && !c.gift && !c.season);
+      ? bySeason(shopCosmetics().filter((c) => c.kind !== 'ride' && !c.retired && !c.gift), (c) => c.season).flatMap((x) => x.items)
+      : shopCosmetics().filter((c) => c.kind === tab && !c.retired && !c.gift && !c.season);
   // Read once per preview: a clip not on the phone yet starts downloading and the drawn banner plays this time.
   const [previewMedia, setPreviewMedia] = useState<ReturnType<typeof entryClipOf>>(null);
 
@@ -153,7 +150,7 @@ export default function StoreScreen() {
   // The frame the preview sheet shows, as the shop lists it now (it may have left the shelf meanwhile).
   // A touch on an item's card: frames and voice waves open the preview sheet, entry effects and rides play as in a
   // room; the rest (bubbles, IDs) show whole on the card already.
-  const previewOf = (c: Cosmetic) => (sheetKind(c.kind) ? () => setFrameShown(c.id) : c.kind === 'entry' || c.kind === 'ride' ? () => playPreview(c) : undefined);
+  const previewOf = (c: Cosmetic) => (sheetKind(c.kind) ? () => setFrameShown(c.id) : c.kind === 'entry' ? () => playPreview(c) : undefined);
   const framePreview = frameShown ? (shopCosmetics().find((c) => c.id === frameShown && sheetKind(c.kind)) ?? null) : null;
 
   const buy = (c: Cosmetic) => {
@@ -199,13 +196,12 @@ export default function StoreScreen() {
           </Pressable>
         </View>
       )}
-      {settings.effectsOff && (tab === 'entry' || tab === 'ride') && (
+      {settings.effectsOff && tab === 'entry' && (
         <Text style={styles.warn}>Efektler ayarlardan kapalı: satın aldığın giriş efektleri sende gösterilmez, diğerleri görür.</Text>
       )}
 
       <View style={{ flex: 1 }} {...swipe.pan.panHandlers}>
       <ScrollView ref={shelves} contentContainerStyle={styles.grid}>
-        {tab === 'entry' && <Text style={styles.freeNote}>Binekler de burada: bir giriş efekti ve bir binek birlikte takılır.</Text>}
         {tab === 'season' && <Text style={styles.freeNote}>{items.length ? 'Burç sezonlarının ve özel günlerin ürünleri; her biri kendi döneminde satılır.' : 'Yakında: burç sezonlarının ve özel günlerin çerçeve, balon ve efektleri burada olacak.'}</Text>}
         {tab === 'emoji' && <Text style={styles.freeNote}>Standart emojiler herkese ücretsiz. Buradaki paketler özel çizim çıkartmalardır.</Text>}
         {tab === 'emoji'
@@ -293,7 +289,6 @@ export default function StoreScreen() {
                     </View>
                   ) : (
                     <Text style={styles.meta}>
-                      {c.kind === 'ride' ? 'Binek · ' : ''}
                       {c.days ? `${c.days} gün` : 'Kalıcı'}
                       {c.minVip ? ` · VIP ${c.minVip}+` : ''}
                     </Text>

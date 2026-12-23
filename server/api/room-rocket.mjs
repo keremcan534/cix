@@ -7,7 +7,7 @@
 // inside it: the winners are locked there in id order, as every money write locks people, and a missed one is paid by
 // the sweep. Coins are normal coins, the owners' choice (wallet.mjs channel `ugurlu`: spent anywhere, gifts too, so a
 // prize can become diamonds and cash; what they pay for never counts for Cömertlik; the finance panel gets them as
-// campaign oda_roketi). An item is one of the shop's frames, entry effects, rides, bubbles or waves for some days
+// campaign oda_roketi). An item is one of the shop's frames, entry effects, bubbles or waves for some days
 // (economy.mjs grantInTx, source 'rocket'; not put on). A gift (owners, 21 Dec 2026: party gifts) goes into the winner's
 // Çantam, `count` of it (backpack.mjs grantBagGift, source 'rocket'), sent on later from the gift panel without coins
 // as the call task's Kalp is: its value reaches the finance panel when it is sent (finance-sync.mjs canta_hediyesi).
@@ -27,7 +27,7 @@ import crypto from 'node:crypto';
 
 import { HttpError, UUID, auth, clientIp, db, env, int, limit, readJson, tx } from './core.mjs';
 import { bagGift, grantBagGift } from './backpack.mjs';
-import { BOND_GIFTS, SHOP, SHOP_PAUSED } from './catalog.mjs';
+import { BOND_GIFTS, SHOP } from './catalog.mjs';
 import { allGifts, bagGiftOf, canConvert, canSvga, giftNameOf, kickJobs, setRocketGifts, videoOf } from './custom-gifts.mjs';
 import { GUARD_CARD } from './guard-rules.mjs';
 import { live } from './live-settings.mjs';
@@ -94,17 +94,15 @@ async function refreshRocketGifts() {
 }
 
 /**
- * A shop item a prize may name now: a frame, entry effect, bubble or wave (shop-items.mjs), or one of the app's rides,
- * on sale or not (owners, 4 Dec 2026: an item kept off the shelf may be a prize only the rocket gives).
+ * A shop item a prize may name now: a frame, entry effect, bubble or wave (shop-items.mjs), on sale or not (owners,
+ * 4 Dec 2026: an item kept off the shelf may be a prize only the rocket gives).
  */
 export function prizeItem(sku) {
   const x = shopItem(sku);
-  if (x) return PRIZE_ITEM_KINDS.includes(x.kind) ? x : undefined;
-  const c = SHOP.get(sku);
-  return c && c.kind === 'ride' ? c : undefined;
+  return x && PRIZE_ITEM_KINDS.includes(x.kind) ? x : undefined;
 }
 /** The item a won prize gives, on the shelf or not (whoever has it still wears it); undefined once it is deleted. */
-const paidItem = (sku) => shopItem(sku) ?? (SHOP.get(sku)?.kind === 'ride' ? SHOP.get(sku) : undefined);
+const paidItem = (sku) => shopItem(sku);
 const itemName = (sku) => shopItem(sku)?.name ?? SHOP.get(sku)?.name ?? sku;
 
 /** The gifts the panel lists for a gift prize: every gift but the bond ones, the ones that can't be a prize saying why. */
@@ -428,10 +426,10 @@ async function admin(req) {
   return u;
 }
 /** The shop items a prize may be, for the panel's list; `onSale` false: off the shelf (a prize only the rocket gives). */
-const prizeItems = () => [
-  ...allShopItems().filter((x) => PRIZE_ITEM_KINDS.includes(x.kind)).map((x) => ({ ...x, onSale: !!x.enabled })),
-  ...[...SHOP.values()].filter((x) => x.kind === 'ride').map((x) => ({ ...x, onSale: !SHOP_PAUSED.has(x.sku) })),
-].map((x) => ({ sku: x.sku, kind: x.kind, name: x.name, onSale: x.onSale }));
+const prizeItems = () =>
+  allShopItems()
+    .filter((x) => PRIZE_ITEM_KINDS.includes(x.kind))
+    .map((x) => ({ sku: x.sku, kind: x.kind, name: x.name, onSale: !!x.enabled }));
 
 export const roomRocketRoutes = {
   /**

@@ -35,7 +35,7 @@ const TABS: { key: Tab; label: string }[] = [{ key: 'gift', label: 'Hediyeler' }
 const EMPTY: Record<Tab, string> = {
   gift: 'Görevlerden ve ödüllerden gelen hediyeler burada durur.',
   frame: 'Henüz çerçeven yok.',
-  entry: 'Henüz giriş efektin ya da binek yok.',
+  entry: 'Henüz giriş efektin yok.',
   bubble: 'Henüz sohbet balonun yok.',
   wave: 'Henüz ses dalgan yok.',
 };
@@ -92,7 +92,6 @@ export default function BagScreen() {
 
       <ScrollView contentContainerStyle={styles.grid}>
         {tab === 'gift' && <Text style={styles.note}>Çantandaki hediyeler bir odada, hediye panelindeki çanta simgesine dokunarak ücretsiz gönderilir.</Text>}
-        {tab === 'entry' && <Text style={styles.note}>Bir giriş efekti ve bir binek birlikte takılır.</Text>}
         {waiting && failed ? (
           <LoadError
             text="Çantan şu an yüklenemedi. İnternetini kontrol edip tekrar dene."
@@ -146,7 +145,6 @@ export default function BagScreen() {
                   {c.name}
                 </Text>
                 <Text style={styles.meta}>
-                  {c.kind === 'ride' ? 'Binek · ' : ''}
                   {/* The demo keeps no dates: the item's term as Çarşı shows it. */}
                   {live ? termText(x.until, now) : c.days ? `${c.days} gün` : 'Kalıcı'}
                 </Text>

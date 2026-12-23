@@ -115,7 +115,7 @@ export const MEDAL_HOWTO = `Haftanın Yıldızı: haftanın Yankı sıralamasın
 export const TITLE_HOWTO = `Oda Efsanesi: odan Lv.${R.roomLevel} olunca. Yükselen Yıldız: katıldıktan sonraki ${R.risingDays} gün içinde Yankı Lv.${R.risingCharm}.`;
 
 export type Pedestal = { id: string; emoji: string; name: string };
-export type ShowcaseView = { medals: Medal[]; titles: Title[]; rides: Pedestal[]; entries: Pedestal[]; giftWall: (Gift & { count: number })[] };
+export type ShowcaseView = { medals: Medal[]; titles: Title[]; entries: Pedestal[]; giftWall: (Gift & { count: number })[] };
 
 // Items taken out of the shop (data/catalog `retired`) aren't shown on the Vitrin either.
 const shopItems = (skus: readonly string[]) => skus.flatMap((sku) => COSMETICS.filter((c) => c.id === sku && !c.retired).map((c) => ({ id: c.id, emoji: c.emoji, name: c.name })));
@@ -126,7 +126,6 @@ export function showcaseView(s: Showcase): ShowcaseView {
   return {
     medals: MEDALS.filter((m) => s.medals.includes(m.id)),
     titles: TITLES.filter((t) => s.titles.includes(t.id)),
-    rides: shopItems(s.rides),
     entries: shopItems(s.entries),
     // The admins' gifts this phone's catalog lists come after the compiled ones (server/api/custom-gifts.mjs).
     giftWall: everyGift().map((g) => ({ ...g, count: got.get(g.id) ?? 0 })),

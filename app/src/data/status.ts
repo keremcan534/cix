@@ -40,11 +40,11 @@ export const SVIP_RIGHTS: { name: string; emoji: string; group: RightGroup; art?
 // same tier again adds its days (at most 365 ahead), a higher one runs beside a lower one. `price` is the 30-day term
 // (the one older apps buy, server/api/catalog.mjs), NOBLE_PLANS the other packages until Seviye ayarları say.
 export const NOBLE_TIERS = [
-  { tier: 1, name: 'Şövalye', emoji: '🛡️', art: 'asil-1-sovalye' as ArtName, price: 15_000, rights: 10, colors: ['#94A3B8', '#334155'] as [string, string] },
-  { tier: 2, name: 'Vikont', emoji: '🗡️', art: 'asil-2-vikont' as ArtName, price: 60_000, rights: 16, colors: ['#2DD4BF', '#0F766E'] as [string, string] },
-  { tier: 3, name: 'Kont', emoji: '⚔️', art: 'asil-3-kont' as ArtName, price: 150_000, rights: 20, colors: ['#60A5FA', '#1D4ED8'] as [string, string] },
-  { tier: 4, name: 'Markiz', emoji: '🏹', art: 'asil-4-markiz' as ArtName, price: 400_000, rights: 25, colors: ['#F472B6', '#BE123C'] as [string, string] },
-  { tier: 5, name: 'Dük', emoji: '🦁', art: 'asil-5-duk' as ArtName, price: 1_000_000, rights: 32, colors: ['#FCD34D', '#B45309'] as [string, string] },
+  { tier: 1, name: 'Şövalye', emoji: '🛡️', art: 'asil-1-sovalye' as ArtName, price: 15_000, rights: 9, colors: ['#94A3B8', '#334155'] as [string, string] },
+  { tier: 2, name: 'Vikont', emoji: '🗡️', art: 'asil-2-vikont' as ArtName, price: 60_000, rights: 15, colors: ['#2DD4BF', '#0F766E'] as [string, string] },
+  { tier: 3, name: 'Kont', emoji: '⚔️', art: 'asil-3-kont' as ArtName, price: 150_000, rights: 19, colors: ['#60A5FA', '#1D4ED8'] as [string, string] },
+  { tier: 4, name: 'Markiz', emoji: '🏹', art: 'asil-4-markiz' as ArtName, price: 400_000, rights: 24, colors: ['#F472B6', '#BE123C'] as [string, string] },
+  { tier: 5, name: 'Dük', emoji: '🦁', art: 'asil-5-duk' as ArtName, price: 1_000_000, rights: 31, colors: ['#FCD34D', '#B45309'] as [string, string] },
 ];
 export const NOBLE_DAYS = 30;
 /** A round price in coins (server/api/levels.mjs roundPrice). */
@@ -73,12 +73,13 @@ export const NOBLE_RIGHTS: { name: string; emoji: string; art?: ArtName; perk?: 
   // Rütbe ayrıcalık motoru (Faz 2, 29 Nov 2026): `engine` is the server's right (server/api/rank-catalog.mjs); its
   // tier and "Yakında" come from GET /api/ranks/privilege-matrix when the server answers, `from` without it.
   { name: 'Rütbeliler listesi', emoji: '👑', art: 'ayricalik-vip-listesi', engine: 'RANK_MEMBER_LIST', from: 1 },
-  { name: 'Binekler', emoji: '🚘', art: 'ayricalik-araclar', soon: true },
+  // In the place of "Binekler" (owners, 23 Dec 2026: "rütbelerde olan binekleri Giriş Efekti olarak değiştir"): the tier's
+  // own entrance (components/fx/entry rutbeN), listed until then as "Giriş ekranı"; one thing, one name.
+  { name: 'Giriş efekti', emoji: '✨', art: 'ayricalik-giris-efekti', perk: 'entry_greeting' },
   { name: 'Rütbe nişanı', emoji: '🏅', art: 'ayricalik-asil-madalyasi', perk: 'badge' },
   { name: 'Rütbe etiketi', emoji: '🔖', art: 'ayricalik-asil-etiketi', soon: true },
   // Kademe çerçevesi: each tier's own (data/frame-art fr-rutbe-N), or the one staff link (server RANK_AVATAR_FRAME).
   { name: 'Profil çerçevesi', emoji: '🖼️', art: 'ayricalik-profil-cercevesi', perk: 'frame', engine: 'RANK_AVATAR_FRAME', from: 1 },
-  { name: 'Giriş ekranı', emoji: '🌟', art: 'ayricalik-giris-ekrani', perk: 'entry_greeting' },
   { name: 'Oda kilitleme', emoji: '🔒', art: 'ayricalik-oda-kilitleme', perk: 'room_password' },
   { name: 'Seviyeleri gizle', emoji: '🙈', art: 'ayricalik-gizemli-kisi-kimligi', perk: 'hide_levels' },
   // The tier's own ring on the seat (server RANK_MIC_EFFECT, components/room/voice-wave mf-rutbe-N): open since Faz 3,
@@ -183,7 +184,7 @@ export const VIP_GIFT_PACK: { name: string; emoji: string; art: ArtName; days: n
 export const GATES = {
   /** Invisible room entry: Rütbe right "Gizli oda girişi" (Albay+) */
   invisibleEntry: (noble: number) => hasNobleRight(noble, 'Gizli oda girişi'),
-  /** Entry banner: Rütbe "Giriş karşılaması" or VIP (SVIP) "Özel giriş duyurusu" */
+  /** Entry banner: Rütbe "Giriş efekti" or VIP (SVIP) "Özel giriş duyurusu" */
   entryBanner: (svip: number, noble: number) => noble >= 1 || svip >= 1,
   // Room lock: the server's perk table, any source (lib/levels-live-core hasPerkLive 'room_password').
 };

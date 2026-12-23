@@ -74,22 +74,19 @@ describe('Çarşı: çerçeveyi Ses halkasına taşı', () => {
     assert.equal(a.detail.from, 'fr-ocean');
   });
 
-  // Binekler (owners, 25 Nov 2026): the app's rides in Yönetim › Mağaza, managed like the app's frames; none added.
-  test('binekler panelde: listede, satıştan kaldırılır ve fiyatı değişir; yenisi eklenmez', async () => {
-    const adm = await signUp('Binek Yöneticisi');
+  // No rides (owners, 23 Dec 2026: "binek ve giriş efekti aynı şey, iki isme gerek yok"): nowhere in the panel's lists. The
+  // app's three stay in GET /api/catalog: an older app would sell the ones it no longer finds there (its mergeShop).
+  test('binek panelin hiçbir listesinde yok; eski uygulamanın listesinde duruyor', async () => {
+    const adm = await signUp('Mağaza Yöneticisi');
     await h.sql.query("UPDATE users SET role = 'admin' WHERE id = $1", [adm.user.id]);
-    const list = (await ok(call('GET', '/api/admin/shop', null, adm.session), 'liste')).items.filter((x) => x.kind === 'ride');
-    assert.deepEqual(list.map((x) => x.id).sort(), ['rd-jet', 'rd-scooter', 'rd-sport']);
-    assert.equal(await status(call('POST', '/api/admin/shop', { kind: 'ride', name: 'Bisiklet', price: 10, days: 7 }, adm.session)), 400);
-    await ok(call('POST', '/api/admin/shop/update', { id: 'rd-sport', enabled: false }, adm.session), 'kapat');
-    await ok(call('POST', '/api/admin/shop/update', { id: 'rd-scooter', price: 300 }, adm.session), 'fiyat');
-    const u = await signUp('Binekçi');
-    const items = await shelf(u.session);
-    assert.equal(items.find((x) => x.sku === 'rd-sport').off, true);
-    assert.equal(items.find((x) => x.sku === 'rd-scooter').price, 300);
-    await h.credit(u.user.id, 5000);
-    assert.notEqual(await status(call('POST', '/api/shop/buy', { sku: 'rd-sport', price: 1200, days: 30, ref: `b1-${Date.now()}` }, u.session)), 200, 'kapalı binek satılmaz');
-    await ok(call('POST', '/api/shop/buy', { sku: 'rd-scooter', price: 300, days: 7, ref: `b2-${Date.now()}` }, u.session), 'yeni fiyatla al');
+    const kinds = async (path, pick) => new Set(pick(await ok(call('GET', path, null, adm.session), path)).map((x) => x.kind));
+    const lists = {
+      mağaza: await kinds('/api/admin/shop', (d) => d.items),
+      takvim: await kinds('/api/admin/calendar', (d) => d.choices.shop),
+      kişi: await kinds(`/api/admin/economy/user?id=${adm.user.id}`, (d) => d.grantable),
+    };
+    for (const [name, k] of Object.entries(lists)) assert.ok(k.has('entry') && !k.has('ride'), name);
+    assert.equal((await shelf(adm.session)).filter((x) => x.kind === 'ride').length, 3);
   });
 
   // Özel ID and Yakında (owners, 25 Nov 2026): the Özel IDs and Takma isim in Mağaza, all "Yakında" (not sold); the

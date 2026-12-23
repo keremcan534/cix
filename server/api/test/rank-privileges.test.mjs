@@ -480,7 +480,7 @@ describe('Rütbe giriş animasyonu (Faz 3): kural sunucuda, oda sahibi sınırla
     assert.deepEqual([l.rank.entry, l.rank.badge, l.noble], [false, true, 3], 'giriş kapalı, rozet ve rütbe görünür');
   });
 
-  test('Seviye ayarlarındaki "Giriş karşılaması" kademesi artık uygulanıyor', async () => {
+  test('Seviye ayarlarındaki "Giriş efekti" kademesi artık uygulanıyor', async () => {
     await freshAdmin();
     const low = await member('Girişsiz Şövalye', 1);
     const high = await member('Girişli Vikont', 2);

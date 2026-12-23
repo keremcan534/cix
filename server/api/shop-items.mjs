@@ -89,7 +89,7 @@ const REACH_TOOL = path.join(import.meta.dirname, 'tools', 'frame-reach.py');
  * `seat`: a room's seat color (room-seat-color.mjs). A room's owner buys it for the room, not a person for themselves:
  * the shop a person buys from (shopItem, ownShopSkus: economy.mjs) never has it; seatItem has.
  */
-// ride (Binek: Scooter, Spor Araba, Özel Jet; Çarşı shows them with the entry effects): the app's own only, managed
+// ride (Scooter, Spor Araba, Özel Jet; no longer shown anywhere since 23 Dec 2026): the app's own only, managed
 // like the app's frames (name, price, days, VIP level, on the shelf, order; owners 25 Nov 2026), never added here.
 // specialId (Özel ID, and the Takma isim beside them; owners 25 Nov 2026): the app's own only too, all "Yakında".
 export const SHOP_KINDS = Object.freeze(['frame', 'entry', 'bubble', 'wave', 'seat', 'ride', 'specialId']);
@@ -98,7 +98,7 @@ export const SHOP_KINDS = Object.freeze(['frame', 'entry', 'bubble', 'wave', 'se
  * room's), a special ID (one of a kind), a Rütbe (a VIP privilege itself) or a sticker pack.
  */
 export const GIFT_KINDS = Object.freeze(['frame', 'entry', 'ride', 'bubble', 'wave']);
-const KIND_NAME = { frame: 'Çerçeve', entry: 'Giriş efekti', bubble: 'Sohbet balonu', wave: 'Ses dalgası', seat: 'Koltuk rengi', ride: 'Binek', specialId: 'Özel ID' };
+const KIND_NAME = { frame: 'Çerçeve', entry: 'Giriş efekti', bubble: 'Sohbet balonu', wave: 'Ses dalgası', seat: 'Koltuk rengi', ride: 'Giriş efekti', specialId: 'Özel ID' };
 /** Kinds that are the app's own only: managed here, never added (the app draws them, or the feature is the app's). */
 const APP_ONLY_KINDS = new Set(['ride', 'specialId']);
 /**
@@ -583,7 +583,7 @@ const audited = (c, a, action, detail, req) =>
   c.query('INSERT INTO audit_events (actor, action, target, detail, ip) VALUES ($1, $2, NULL, $3, $4)', [a.id, action, JSON.stringify({ ...detail, ...panelDetail(a) }), clientIp(req)]);
 
 const kindOf = (v) => {
-  if (!SHOP_KINDS.includes(v)) throw bad('Tür çerçeve (frame), giriş efekti (entry), sohbet balonu (bubble), ses dalgası (wave), koltuk rengi (seat), binek (ride) ya da özel ID (specialId) olmalı');
+  if (!SHOP_KINDS.includes(v)) throw bad('Tür çerçeve (frame), giriş efekti (entry), sohbet balonu (bubble), ses dalgası (wave), koltuk rengi (seat) ya da özel ID (specialId) olmalı');
   return v;
 };
 /** A seat color's look: the cushion's color (the app tints the seat with it, the gold stays). */
@@ -1267,7 +1267,8 @@ export const shopRoutes = {
   async 'GET /api/admin/shop'(req) {
     await admin(req);
     return {
-      items: await adminItems(),
+      // Without the app's rides (owners, 23 Dec 2026): off the shelf, kept only for older apps' GET /api/catalog.
+      items: (await adminItems()).filter((x) => x.kind !== 'ride'),
       limits: { ...SHOP_LIMITS, plateDefault: PLATE_DEFAULT, lookDefault: { ...LOOK_DEFAULT, seat: { color: SEAT_COLOR_START } }, seatDefault: SEAT_DEFAULT },
       storage: storageOn(),
       convert: await canConvert(),
@@ -1400,7 +1401,7 @@ export const shopRoutes = {
     if (b.enabled !== undefined) cols.enabled = boolOf(b.enabled, 'Açık / kapalı');
     if (b.soon !== undefined) cols.soon = boolOf(b.soon, 'Yakında');
     if (b.giftable !== undefined) {
-      if (!GIFT_KINDS.includes(cur.kind)) throw bad(`${KIND_NAME[cur.kind]} hediye edilmez; bu ayar yalnız çerçeve, giriş efekti, binek, sohbet balonu ve ses dalgasında var`);
+      if (!GIFT_KINDS.includes(cur.kind)) throw bad(`${KIND_NAME[cur.kind]} hediye edilmez; bu ayar yalnız çerçeve, giriş efekti, sohbet balonu ve ses dalgasında var`);
       cols.giftable = boolOf(b.giftable, 'Hediye edilebilir');
     }
     // Its other durations, checked against the main term it will have after this save.

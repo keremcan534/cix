@@ -117,7 +117,7 @@ export const BOND_GIFTS = new Set([...GIFTS.keys()].filter((id) => id.startsWith
 export const SHOP_PAUSED_DEFAULT = [
   ...['en-sparkle', 'en-thunder', 'en-comet'],
   ...['en-roket', 'en-ayicik', 'en-panda', 'en-tac', 'en-tekboynuz', 'en-anka', 'en-gemi', 'en-saray', 'en-otomobil', 'en-aslan'],
-  // Binekler (owners, 25 Nov 2026): off the shelf; Yönetim › Mağaza › Binekler puts one back.
+  // Binekler (owners, 25 Nov 2026): off the shelf, and in no list of the panel's since 23 Dec 2026; here for older apps only.
   ...['rd-scooter', 'rd-sport', 'rd-jet'],
 ];
 export const SHOP_PAUSED = new Set(

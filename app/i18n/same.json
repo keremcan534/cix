@@ -136,7 +136,6 @@
  "Belirtilmemiş": [
   "data/profile.ts"
  ],
- "Binekler": [],
  "Bir oda": [
   "lib/family-chat-core.ts"
  ],
@@ -250,7 +249,7 @@
   "data/agency.ts"
  ],
  "Gezgin": [],
- "Giriş ekranı": [],
+ "Giriş efekti": [],
  "Görev": [
   "app/aile.tsx",
   "app/gelir/detay.tsx"
