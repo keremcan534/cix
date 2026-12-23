@@ -67,7 +67,6 @@ export const PERKS = Object.freeze(
     { key: 'earn_bonus', name: 'Kazanç bonusu', systems: ['charm'], ready: false },
     { key: 'medal', name: 'Madalya', systems: ['vip', 'wealth', 'charm'], ready: false },
     { key: 'mic_ring', name: 'Mikrofon halkası', systems: ['vip', 'noble', 'charm'], ready: false },
-    { key: 'ride', name: 'Binek', systems: ['vip', 'noble', 'charm'], ready: false },
     { key: 'level_gift', name: 'Seviye hediyesi', systems: ['wealth'], ready: false },
     { key: 'level_announce', name: 'Odada ve platformda seviye duyurusu', systems: ['wealth', 'charm'], ready: false },
     { key: 'call_discount', name: 'Arama indirimi', systems: ['sub'], ready: false },

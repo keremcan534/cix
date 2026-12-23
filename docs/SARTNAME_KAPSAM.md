@@ -31,7 +31,7 @@ Bu bir **tıklanabilir prototip**: backend yok, veriler sahte. "Sunucu tarafınd
 | M22 Görevler, günlük giriş serisi, davet | ✅ | `gorevler` |
 | M23 Gizlilik, efektleri kapatma (VIP-01), hesap silme | ✅ | `ayarlar` |
 | 31.2 Hediye duvarı | ✅ | kullanıcı profili › Onur; oda, profil ve aramadan gönderilen ve alınan hediyeler kalıcı olarak duvara yazılır |
-| 31.9 Kozmetik mağaza: çerçeve, giriş efekti, binek, sohbet balonu, özel ID | ✅ | `magaza` |
+| 31.9 Kozmetik mağaza: çerçeve, giriş efekti, sohbet balonu, özel ID | ✅ | `magaza` |
 | Emoji marketi (ücretsiz temel, ücretli paket, VIP paketi, son kullanılanlar, kilitli önizleme) | ✅ | `magaza` › Emoji, oda & sohbet emoji paneli |
 
 ## Sesli oda (6.2, 31.1, 31.7, ek §2–3, §8)
@@ -51,7 +51,7 @@ Bu bir **tıklanabilir prototip**: backend yok, veriler sahte. "Sunucu tarafınd
 | Oda katkı sıralaması (Lv.3 ile açılır) | ✅ |
 | Oda zarfı: dağıtma ve kapma | ⛔ kaldırıldı (30 Kasım 2026) |
 | Ortak müzik: lisanslı katalog, sıra, oynat/duraklat/sonraki, yetki; Spotify/YouTube yalnız kendi oynatıcısında açılır | ✅ |
-| Giriş efekti / binek, efekt kapatma | ✅ |
+| Giriş efekti, efekt kapatma | ✅ |
 
 ## Ajans (4–5, 13, ek §19–29)
 

@@ -101,10 +101,10 @@ export function taskItemNames(raw: unknown): string[] {
     .map((n) => n.trim().slice(0, 60));
 }
 
-/** Çantam's tabs of items (gifts have their own): rides are with the entry effects, as in Çarşı. */
+/** Çantam's tabs of items (gifts have their own). */
 export const BAG_TABS = [
   { key: 'frame', label: 'Çerçeveler', kinds: ['frame'] },
-  { key: 'entry', label: 'Giriş efektleri', kinds: ['entry', 'ride'] },
+  { key: 'entry', label: 'Giriş efektleri', kinds: ['entry'] },
   { key: 'bubble', label: 'Sohbet balonları', kinds: ['bubble'] },
   { key: 'wave', label: 'Ses dalgaları', kinds: ['wave'] },
 ] as const;

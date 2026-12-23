@@ -57,7 +57,7 @@ Sesli odada ayrıca: oda sahibi yönetimi (sustur, koltuktan indir, odadan at), 
 | --- | --- | --- |
 | Oda (genişletildi) | `src/app/oda/[id].tsx`, `src/components/room/` | 10/15 mikrofon, oda XP ve 1–15 seviye, konuşma isteği, oda yöneticisi + rol hiyerarşisi, oda ayarları, şifreli oda, gizli giriş, etiketli bot, katkı sıralaması, oda zarfı, ortak müzik, zar oyunu, PK daveti/geri sayım/MVP, emoji paneli |
 | VIP 1–15 | `src/app/vip.tsx` | 15 seviye (Üye → İmparator), birikimli ayrıcalıklar, Cömertlik ve Yankı ayrı seviyeler |
-| Mağaza | `src/app/magaza.tsx` | Çerçeve, giriş efekti, binek, sohbet balonu, özel ID, emoji paketleri; satın al / kullan |
+| Mağaza | `src/app/magaza.tsx` | Çerçeve, giriş efekti, sohbet balonu, özel ID, emoji paketleri; satın al / kullan |
 | Ajans | `src/app/ajans/` | Kodla katılım (şartlar + onay), ajans kurma başvurusu, yayıncı ajans ekranı, geçiş/ayrılma talebi, sahip paneli (10 bölüm), baş asistan izin kısıtı, davet ağı ağacı, komisyon defteri |
 | Bildirimler | `src/app/bildirimler.tsx` | Sosyal ve finans/güvenlik ayrımı |
 | Destek | `src/app/destek.tsx` | SSS, kategorili talep, talep numarası, yanıt, yeniden açma/itiraz |

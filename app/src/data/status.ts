@@ -40,11 +40,11 @@ export const SVIP_RIGHTS: { name: string; emoji: string; group: RightGroup; art?
 // same tier again adds its days (at most 365 ahead), a higher one runs beside a lower one. `price` is the 30-day term
 // (the one older apps buy, server/api/catalog.mjs), NOBLE_PLANS the other packages until Seviye ayarları say.
 export const NOBLE_TIERS = [
-  { tier: 1, name: 'Şövalye', emoji: '🛡️', art: 'asil-1-sovalye' as ArtName, price: 15_000, rights: 10, colors: ['#94A3B8', '#334155'] as [string, string] },
-  { tier: 2, name: 'Vikont', emoji: '🗡️', art: 'asil-2-vikont' as ArtName, price: 60_000, rights: 16, colors: ['#2DD4BF', '#0F766E'] as [string, string] },
-  { tier: 3, name: 'Kont', emoji: '⚔️', art: 'asil-3-kont' as ArtName, price: 150_000, rights: 20, colors: ['#60A5FA', '#1D4ED8'] as [string, string] },
-  { tier: 4, name: 'Markiz', emoji: '🏹', art: 'asil-4-markiz' as ArtName, price: 400_000, rights: 25, colors: ['#F472B6', '#BE123C'] as [string, string] },
-  { tier: 5, name: 'Dük', emoji: '🦁', art: 'asil-5-duk' as ArtName, price: 1_000_000, rights: 32, colors: ['#FCD34D', '#B45309'] as [string, string] },
+  { tier: 1, name: 'Şövalye', emoji: '🛡️', art: 'asil-1-sovalye' as ArtName, price: 15_000, rights: 9, colors: ['#94A3B8', '#334155'] as [string, string] },
+  { tier: 2, name: 'Vikont', emoji: '🗡️', art: 'asil-2-vikont' as ArtName, price: 60_000, rights: 15, colors: ['#2DD4BF', '#0F766E'] as [string, string] },
+  { tier: 3, name: 'Kont', emoji: '⚔️', art: 'asil-3-kont' as ArtName, price: 150_000, rights: 19, colors: ['#60A5FA', '#1D4ED8'] as [string, string] },
+  { tier: 4, name: 'Markiz', emoji: '🏹', art: 'asil-4-markiz' as ArtName, price: 400_000, rights: 24, colors: ['#F472B6', '#BE123C'] as [string, string] },
+  { tier: 5, name: 'Dük', emoji: '🦁', art: 'asil-5-duk' as ArtName, price: 1_000_000, rights: 31, colors: ['#FCD34D', '#B45309'] as [string, string] },
 ];
 export const NOBLE_DAYS = 30;
 /** A round price in coins (server/api/levels.mjs roundPrice). */
@@ -73,7 +73,6 @@ export const NOBLE_RIGHTS: { name: string; emoji: string; art?: ArtName; perk?: 
   // Rütbe ayrıcalık motoru (Faz 2, 29 Nov 2026): `engine` is the server's right (server/api/rank-catalog.mjs); its
   // tier and "Yakında" come from GET /api/ranks/privilege-matrix when the server answers, `from` without it.
   { name: 'Rütbeliler listesi', emoji: '👑', art: 'ayricalik-vip-listesi', engine: 'RANK_MEMBER_LIST', from: 1 },
-  { name: 'Binekler', emoji: '🚘', art: 'ayricalik-araclar', soon: true },
   { name: 'Rütbe nişanı', emoji: '🏅', art: 'ayricalik-asil-madalyasi', perk: 'badge' },
   { name: 'Rütbe etiketi', emoji: '🔖', art: 'ayricalik-asil-etiketi', soon: true },
   // Kademe çerçevesi: each tier's own (data/frame-art fr-rutbe-N), or the one staff link (server RANK_AVATAR_FRAME).

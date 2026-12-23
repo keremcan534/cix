@@ -197,7 +197,7 @@ Toplam: 6
 |---|---|---|---|
 | Hediyeler sekmesi | Çantam üst sekme şeridi (Çarşı'daki aynı sekmeler resimli) | boş (yalnız yazı) | `app/src/app/canta.tsx:30,77` |
 | Çerçeveler sekmesi | Çantam üst sekme şeridi | boş | `app/src/lib/bag-core.ts:73`, `app/src/app/canta.tsx:77` |
-| Giriş efektleri (+ binekler) sekmesi | Çantam üst sekme şeridi | boş | `app/src/lib/bag-core.ts:74` |
+| Giriş efektleri sekmesi | Çantam üst sekme şeridi | boş | `app/src/lib/bag-core.ts:74` |
 | Sohbet balonları sekmesi | Çantam üst sekme şeridi | boş | `app/src/lib/bag-core.ts:75` |
 | Ses dalgaları sekmesi | Çantam üst sekme şeridi | boş | `app/src/lib/bag-core.ts:76` |
 Toplam: 5
@@ -347,7 +347,7 @@ Toplam: 7
 | Arkadaş / Takipçi / Takip hapları | Profil › Bağlar › Bağlantılar | Ionicons "people-outline", "person-add-outline", "person-outline" | `app/src/app/kullanici/[id].tsx:1079-1081` |
 | Bağlar bölüm başlığı | Profil › Bağlar | Ionicons "heart-circle-outline" | `app/src/app/kullanici/[id].tsx:1085` |
 | Madalyalar / Unvanlar kart başlıkları | Profil › Onur | Ionicons "medal-outline" / "ribbon-outline" | `app/src/app/kullanici/[id].tsx:1425`, `app/src/app/kullanici/[id].tsx:1430` |
-| Binekler / Giriş Efektleri / Hediye Koleksiyonu / Hediye Kataloğu kart başlıkları | Profil › Onur/Vitrin | Ionicons "car-sport-outline", "sparkles-outline", "gift-outline", "albums-outline" | `app/src/app/kullanici/[id].tsx:1448-1478` |
+| Giriş Efektleri / Hediye Koleksiyonu / Hediye Kataloğu kart başlıkları | Profil › Onur/Vitrin | Ionicons "sparkles-outline", "gift-outline", "albums-outline" | `app/src/app/kullanici/[id].tsx:1448-1478` |
 | İlişki Duvarı başlık simgesi, çift yüz arasındaki kalp, gün hapı kalbi | Profil › İlişki Duvarı | Ionicons "heart" (duvarın büyük resmi `iliski.png` var; küçük simgeler Ionicons) | `app/src/components/profile-design.tsx:205`, `:214`, `:266` |
 | Defne yaprakları (gün sayısının iki yanı) | Profil › İlişki Duvarı | Ionicons "leaf" ×2 (kişi kartında `defne-sol` / `defne-sag` resmi var, burada kullanılmıyor) | `app/src/components/profile-design.tsx:225-227` |
 | Koruma Duvarı: koruyucu yok yuvası / puan kalkanı | Profil › Koruma | Ionicons "shield-outline" / "shield" | `app/src/components/profile-design.tsx:313`, `:319` |

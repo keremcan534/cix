@@ -2,7 +2,7 @@
 // { sku: 'pack-<id>', kind: 'sticker' } and { sku: '<animation id>', kind: 'micfx' }). In live mode these lists on the
 // phone follow the server on every read: a staff grant, an event reward or a purchase on another phone opens here, a
 // revoked or expired one closes. A purchase on this phone stays open until a read asked after its answer came says whether it is mine.
-// Çarşı's items (frames, entry effects, rides, bubbles, voice waves) follow the server the same way (ownedCosmeticsOf):
+// Çarşı's items (frames, entry effects, bubbles, voice waves) follow the server the same way (ownedCosmeticsOf):
 // the phone's list used only to grow, so an item whose term had ended stayed "Kullan" in Çarşı and couldn't be bought again.
 // Pure (no React, no storage), so the tests run it.
 

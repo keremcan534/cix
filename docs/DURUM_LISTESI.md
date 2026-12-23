@@ -243,7 +243,7 @@ Ayrıntı: [`AILE_FAZ6.md`](AILE_FAZ6.md).
 
 ## Çarşı ve Çantam (yeni APK)
 
-- **Çarşı:** Mağaza'nın yeni adı. Binek sekmesi kalktı; binekler Giriş efektleri sekmesinde (bir giriş efekti ve bir binek birlikte takılır).
+- **Çarşı:** Mağaza'nın yeni adı. Binek kalktı, tek ad Giriş efekti (23 Aralık 2026).
 - **Çerçeve önizlemesi (Güncelleme 7):** Çerçeveler sekmesinde "Önizle" (ya da çerçevenin resmine dokunmak) çerçeveyi kişinin kendi fotoğrafıyla gösterir: büyük, odada mikrofonda (odanın kendi koltuk ölçüsüyle, yanında boş koltuklar) ve profilde. Panelden eklenen çerçeveler de aynı yoldan çizilir. Altındaki düğme Çarşı'nınki: fiyat (onay sorulur), Kullan / Çıkar ya da VIP kilidi. Önizleme hiçbir şey satın almaz, takmaz, sunucuya gitmez.
 - **Çantam (Profil › Çantam):** kişinin bütün eşyaları sekmelerle (Hediyeler, Çerçeveler, Giriş efektleri, Sohbet balonları, Ses dalgaları); her birinde kalan gün, nereden geldiği ve Kullan.
   - Eşyalar artık sunucudan okunur: başka telefonda alınan ya da yetkilinin verdiği eşya da görünür.

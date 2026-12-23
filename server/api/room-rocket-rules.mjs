@@ -9,7 +9,7 @@ export const ROCKET_LEVELS = 5;
  */
 export const PRIZE_KINDS = Object.freeze(['coins', 'item', 'gift']);
 /** The shop's kinds a prize may be: what someone wears for some days. */
-export const PRIZE_ITEM_KINDS = Object.freeze(['frame', 'entry', 'ride', 'bubble', 'wave']);
+export const PRIZE_ITEM_KINDS = Object.freeze(['frame', 'entry', 'bubble', 'wave']);
 /** The rules the panel shows and every save checks. */
 export const ROCKET_LIMITS = Object.freeze({
   levels: ROCKET_LEVELS,
@@ -32,7 +32,7 @@ export const DEFAULT_ROCKET = Object.freeze({
     { goal: 10_000, prizes: [{ kind: 'item', sku: 'fr-neon', days: 1, winners: 1 }, { kind: 'coins', amount: 300, winners: 5 }] },
     { goal: 30_000, prizes: [{ kind: 'item', sku: 'bb-galaxy', days: 3, winners: 1 }, { kind: 'coins', amount: 500, winners: 5 }] },
     { goal: 80_000, prizes: [{ kind: 'item', sku: 'fr-aurora', days: 3, winners: 1 }, { kind: 'coins', amount: 1_000, winners: 5 }] },
-    { goal: 200_000, prizes: [{ kind: 'item', sku: 'rd-sport', days: 3, winners: 1 }, { kind: 'coins', amount: 2_000, winners: 5 }] },
+    { goal: 200_000, prizes: [{ kind: 'item', sku: 'fr-frost', days: 3, winners: 1 }, { kind: 'coins', amount: 2_000, winners: 5 }] },
     { goal: 500_000, prizes: [{ kind: 'item', sku: 'en-dragon', days: 3, winners: 1 }, { kind: 'coins', amount: 4_000, winners: 5 }] },
   ],
 });

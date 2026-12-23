@@ -1506,8 +1506,8 @@ export type ProfileMore = {
   photos: AlbumPhoto[];
   levelsHidden?: { wealth: boolean; charm: boolean };
 };
-/** Vitrin: catalog gifts received (by id), the rides and entry effects owned now (shop skus), medals and titles earned. */
-export type Showcase = { gifts: { id: string; count: number }[]; rides: string[]; entries: string[]; medals: string[]; titles: string[] };
+/** Vitrin: catalog gifts received (by id), the entry effects owned now (shop skus), medals and titles earned. */
+export type Showcase = { gifts: { id: string; count: number }[]; entries: string[]; medals: string[]; titles: string[] };
 export const showcase = (id: string) => call<Showcase>('GET', `/api/user/showcase?id=${encodeURIComponent(id)}`);
 /** Kimlik ve yüz doğrulaması (server/api/verify.mjs). Unchecked: lib/verify-core parseVerifyState / parseCheck. */
 export const verifyState = () => call<unknown>('GET', '/api/verify');

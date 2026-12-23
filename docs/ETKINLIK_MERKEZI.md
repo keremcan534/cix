@@ -45,7 +45,7 @@
 Sahibin isteği (17 Kasım): etkinliklerden kazanılan çerçeve, giriş efekti, sohbet balonu, ses dalgası kişinin Çantam'ına gelsin ([`CANTA.md`](CANTA.md)).
 
 - **Kim bağlar:** yalnız yönetim, panelde **Duyuru ve etkinlik › Etkinlikler** › etkinliğin satırında **Ödül** (yetki `app.events`). Oda sahibi ödül veremez (bedava eşya platformun kararı).
-- **Ne:** bir çerçeve, giriş efekti, binek, sohbet balonu ya da ses dalgası; isteğe bağlı gün (boş: Çarşı'daki süresi).
+- **Ne:** bir çerçeve, giriş efekti, sohbet balonu ya da ses dalgası; isteğe bağlı gün (boş: Çarşı'daki süresi).
 - **Ne zaman değişir:** taslak, incelemede, yaklaşan ya da süren etkinlikte; bitince değişmez.
 - **Kim alır:** etkinlik sürerken odaya giren herkes (katılımcı sayısına giren; başlatan da). Kısa süre girip çıkan da alır.
 - **Ne zaman:** etkinlik bitince (düzenleyen bitirince hemen, süre dolunca ya da oda kapanınca birkaç saniye içinde). Kişi Similar Ekibi'nde "Etkinlik ödülü" notu ve bildirim alır.

@@ -84,7 +84,7 @@ sekmesi); Özel arka plan → 20; Metin çevirisi → 18; Rütbe etiketi → 1.
 | Dolu odaya girme | Şartname §38: rütbe oda kapasitesini aşmaz. | Kaldır |
 | Yayın engelleme | Şartname §38: izinsiz susturma yok. | Kaldır |
 | Gizli oda girişi | Bugün yalnız örnekte; sunucuda odadakiler herkese görünür. Moderasyonu zorlaştırır. | Kaldır |
-| Binekler | Binek ürünü var; rütbeyle verilebilir. | Sonra karar |
+| Binekler | Giriş efektiyle aynı şey (sahipler, 23 Aralık 2026). | Kaldırıldı |
 | Odada rütbe koltuğu | Patron koltuğu gibi bir koltuk. | Sonra karar |
 | Oda kartı, Oda kenarlığı | Oda kartı tasarımı; dinamik kapakla birleşebilir. | Dinamik kapağa kat |
 | Ülke dolaşımı, Sıralamada gizemli kimlik, Aile gizliliği | Gizlilik hakları gibi yapılabilir. | Sonra karar |

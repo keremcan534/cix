@@ -50,5 +50,4 @@ export const CHARM_PERKS: LevelPerk[] = [
   { key: 'entry', title: 'Giriş efekti', detail: 'Odaya girişte seviye renginde karşılama', emoji: '✨', art: 'ayricalik-giris-efekti', from: 11, kind: 'costume', soon: true },
   { key: 'wave', title: 'Mikrofon halkası', detail: 'Konuşurken seviye renginde ses halkası', emoji: '🎙️', art: 'ayricalik-mikrofon-dalgasi', from: 16, kind: 'costume', soon: true },
   { key: 'frame', title: 'Profil çerçevesi', detail: 'Grubunun renklerinde avatar çerçevesi', emoji: '🖼️', art: 'ayricalik-profil-cercevesi', from: 21, kind: 'costume', soon: true },
-  { key: 'ride', title: 'Özel araç', detail: 'Odaya girişte gösterilen araç', emoji: '🛸', art: 'ayricalik-ozel-arac', from: 31, kind: 'costume', soon: true },
 ];

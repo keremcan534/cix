@@ -184,12 +184,15 @@ export async function grantReward(c, uid, sku, { days, source, ref, origin = nul
   }
 }
 
-/** What the panel may give as a reward (Seviye ödülleri, an event's reward), and how it names each kind. */
-const PICKABLE = ['frame', 'entry', 'ride', 'bubble', 'wave', 'sticker'];
-export const REWARD_KIND_NAME = Object.freeze({ frame: 'Çerçeve', entry: 'Giriş efekti', ride: 'Binek', bubble: 'Sohbet balonu', wave: 'Ses dalgası', micfx: 'Mikrofon efekti', sticker: 'Çıkartma paketi' });
 /**
- * The panel's choices for a reward: the shop's frames, entry effects, rides, bubbles and waves and the emoji packs (not a
- * room's own), as they are now, on sale or not.
+ * What the panel may give as a reward (Seviye ödülleri, an event's reward), and how it names each kind. No rides
+ * (owners, 23 Dec 2026: an entry effect is the one name): the app's three stay in SHOP, off the shelf, for older apps.
+ */
+const PICKABLE = ['frame', 'entry', 'bubble', 'wave', 'sticker'];
+export const REWARD_KIND_NAME = Object.freeze({ frame: 'Çerçeve', entry: 'Giriş efekti', ride: 'Giriş efekti', bubble: 'Sohbet balonu', wave: 'Ses dalgası', micfx: 'Mikrofon efekti', sticker: 'Çıkartma paketi' });
+/**
+ * The panel's choices for a reward: the shop's frames, entry effects, bubbles and waves and the emoji packs (not a room's
+ * own), as they are now, on sale or not.
  */
 export function rewardChoices() {
   const out = new Map();
@@ -223,7 +226,7 @@ export const rankItemSlot = (sku, kind) => (kind === 'micfx' && rewardItem(sku)?
 /** The panel's reward of `sku` for `days` (empty: the shop's term): the item and the days to keep, or a 400 saying what to fix. */
 export function pickReward(sku, days) {
   const item = rewardItem(sku);
-  if (!item || !PICKABLE.includes(item.kind)) throw new HttpError(400, 'Ödül bir çerçeve, giriş efekti, binek, sohbet balonu, ses dalgası ya da emoji paketi olmalı');
+  if (!item || !PICKABLE.includes(item.kind)) throw new HttpError(400, 'Ödül bir çerçeve, giriş efekti, sohbet balonu, ses dalgası ya da emoji paketi olmalı');
   if (days === undefined || days === null || days === 0 || days === '') return { item, days: null };
   // Days on an item sold for good: a reward for that long (owners, 4 Dec 2026). A sticker pack is always for good.
   if (item.kind === 'sticker') throw new HttpError(400, `${item.name} emoji paketi süresiz verilir; gün boş bırakın`);
@@ -976,7 +979,7 @@ export const economyRoutes = {
       // What a staff grant may give (POST /api/admin/economy/grant): the shop's items and the sticker packs, with
       // their own length (days null: for good), for editors outside the app (the finance panel).
       grantable: [
-        ...[...SHOP.values()].map((s) => shopItem(s.sku) ?? nobleItem(s)).map((s) => ({ sku: s.sku, kind: s.kind, name: s.name, days: s.days })),
+        ...[...SHOP.values()].filter((s) => s.kind !== 'ride').map((s) => shopItem(s.sku) ?? nobleItem(s)).map((s) => ({ sku: s.sku, kind: s.kind, name: s.name, days: s.days })),
         ...ownShopSkus().map(shopItem).map((s) => ({ sku: s.sku, kind: s.kind, name: s.name, days: s.days })),
         ...packSkus().map((sku) => packItem(sku, { any: true })).filter(Boolean).map((s) => ({ sku: s.sku, kind: s.kind, name: s.name, days: s.days })),
       ],

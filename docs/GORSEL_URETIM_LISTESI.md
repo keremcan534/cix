@@ -243,7 +243,7 @@ Aşağıdaki her satır için ayrı bir görsel üret. "Ne çizilecek" sütununu
 |---|---|---|---|---|---|---|
 | 1 | `magaza-sekme-cerceve.png` | Çerçeve | 🖼️ | mağaza sekmesi: Çerçeve | P2 | ✅ 3D teslim edildi, bağlandı (`app/assets/store`, `components/StoreArt.tsx`) |
 | 2 | `magaza-sekme-giris-efekti.png` | Giriş efekti | ✨ | mağaza sekmesi: Giriş efekti | P2 | ✅ 3D teslim edildi, bağlandı (`app/assets/store`, `components/StoreArt.tsx`) |
-| 3 | `magaza-sekme-binek.png` | Binek | 🏎️ | mağaza sekmesi: Binek | P2 | ✅ 3D teslim edildi, bağlandı (`app/assets/store`, `components/StoreArt.tsx`) |
+| 3 | `magaza-sekme-binek.png` | Binek | 🏎️ | mağaza sekmesi: Binek | P2 | Kaldırıldı (23 Aralık 2026: binek yok, tek ad giriş efekti) |
 | 4 | `magaza-sekme-sohbet-balonu.png` | Sohbet balonu | 💬 | mağaza sekmesi: Sohbet balonu | P2 | ✅ 3D teslim edildi, bağlandı (`app/assets/store`, `components/StoreArt.tsx`) |
 | 5 | `magaza-sekme-ozel-id.png` | Özel ID | 🔢 | mağaza sekmesi: Özel ID | P2 | İkinci 3D teslimde yakın eşleşme geldi, onaylanmadı; emoji kaldı · ⚠️ yeniden üretilmeli: altın madalyon, numara göstermiyor |
 | 6 | `cerceve-ses-dalgasi.png` | Ses Halkası | 🔊 | "Ses Halkası" avatar çerçevesinin mağaza küçük resmi | P2 | Eski adı Ses Dalgası, dosya adı aynı kaldı · İkinci 3D teslimde yakın eşleşme geldi, onaylanmadı; emoji kaldı · ⚠️ yeniden üretilmeli: ses dalgası yerine kulaklık motifi · Çerçeve kodla çiziliyor; yalnız mağaza simgesi |

@@ -92,7 +92,7 @@ export function diamondsArrivedNotice({ bank, transfer, diamonds, valueTl, selle
 
 // --- Rewards -----------------------------------------------------------------------------------------------------
 /** How a reward's kind is named (economy.mjs REWARD_KIND_NAME, with the shop's other kinds). */
-const ITEM_KIND = { frame: 'Profil çerçevesi', entry: 'VIP giriş efekti', ride: 'Binek', bubble: 'Sohbet balonu', wave: 'Ses dalgası', micfx: 'Mikrofon efekti', sticker: 'Emoji ve çıkartma paketi', noble: 'Rütbe', special_id: 'Özel kimlik', seat: 'Koltuk rengi' };
+const ITEM_KIND = { frame: 'Profil çerçevesi', entry: 'VIP giriş efekti', ride: 'Giriş efekti', bubble: 'Sohbet balonu', wave: 'Ses dalgası', micfx: 'Mikrofon efekti', sticker: 'Emoji ve çıkartma paketi', noble: 'Rütbe', special_id: 'Özel kimlik', seat: 'Koltuk rengi' };
 export const itemKindName = (kind) => ITEM_KIND[kind] ?? 'Dijital ödül';
 /** "30 gün (son gün 18 Aralık 2026)" or "Süresiz". */
 export const termText = (days) => (days ? `${days} gün (son gün ${dayText(Date.now() + days * 86400e3)})` : 'Süresiz');

@@ -229,7 +229,7 @@ Görsel dosya satın almadan, lisans riski olmadan ve uygulama boyutunu büyütm
 **Giriş efektleri** (`components/fx/entry.tsx`). Tek zaman çizelgesi (~3,2 sn):
 1. Bant kayarak gelir ve avatardan parçacıklar saçılır.
 2. Bant üzerinden ışık süpürmesi geçer.
-3. Binek veya yaratık bandın arkasından geçer.
+3. Yaratık bandın arkasından geçer.
 4. Bant sağa çıkar.
 
 | Efekt | Özellik |
@@ -240,6 +240,6 @@ Görsel dosya satın almadan, lisans riski olmadan ve uygulama boyutunu büyütm
 | Ejderha (VIP 7) | Kızıl bant, geçen ejderha |
 | VIP | Altın bant |
 
-Binek (scooter, araba, jet) varsa ekrandan geçer. Mağazada her giriş efekti ve binek "Önizle" ile tam boyutta oynatılabilir. Odaya katılan diğer kişilerin de zaman zaman giriş efekti olur.
+Mağazada her giriş efekti "Önizle" ile tam boyutta oynatılabilir. Odaya katılan diğer kişilerin de zaman zaman giriş efekti olur.
 
 **Koltuk emojisi.** Koltuktaki kişinin seçtiği emoji avatarının üzerinde yaklaşık 2,6 saniye oynar.

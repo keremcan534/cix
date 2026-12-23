@@ -2,11 +2,13 @@
 
 Sahibin isteği (17 Kasım): Çarşı (mağaza) sattığımız her şeyin olduğu yer. Çarşı'dan alınan her şey kişinin kendi
 çantasına, **Çantam**'a gider. Çantam'a ayrıca etkinliklerden ve uygulamadaki başka işlerden kazanılan çerçeve, giriş
-efekti, sohbet balonu, ses dalgası gibi eşyalar da gelir. Binek giriş efektiyle birleşir (Çarşı'da da).
+efekti, sohbet balonu, ses dalgası gibi eşyalar da gelir.
 
 Sahibin kararları:
 
-- **Binek:** ayrı sekme yok; Giriş efektleri sekmesinde durur. Bir giriş efekti ve bir binek **birlikte** takılabilir.
+- **Binek kalktı** (23 Aralık 2026: "binek ve giriş efekti aynı şey, iki farklı isme gerek yok"): tek ad **Giriş efekti**.
+  Profilde, Çarşı'da, Çantam'da, Rütbe haklarında ve panelde binek yok. Sunucu eski üç bineği (hepsi satış dışı, kimsede
+  yok) yalnız eski sürümler için katalogda tutar: eski uygulama listede bulamadığı ürünü satışta gösterir.
 - **Çantam'ın yeri:** Profil › Çantam, ayrı bir ekran.
 - **Çantam'a ne gelir:** Çarşı'dan alınanlar, yetkili hediyesi, etkinlik ödülü, görev ödülü, seviye ve VIP ödülü.
 
@@ -15,8 +17,7 @@ Yapılış sırası: 1) Çantam, Çarşı ve ortak ödül yolu, 2) seviye ve VIP
 
 ## Uygulamada
 
-- **Çarşı** (önceki adı Mağaza): sekmeler Çerçeveler, Giriş efektleri, Sohbet balonları, Ses dalgaları… Binek sekmesi
-  kalktı; binekler Giriş efektleri sekmesinde, "Binek" yazısıyla.
+- **Çarşı** (önceki adı Mağaza): sekmeler Çerçeveler, Giriş efektleri, Sohbet balonları, Ses dalgaları…
 - **Çerçeve önizlemesi** (Güncelleme 7, `app/src/components/frame-preview.tsx`): Çerçeveler sekmesinde kartın
   "Önizle" düğmesi ya da çerçevenin resmi bir sayfa açar; çerçeve kişinin kendi fotoğrafıyla üç şekilde görünür:
   - **büyük**: hareketli çerçeve oynar ("Hareketi azalt" ve "Düşük veri modu" açıkken durur, odadaki gibi);
@@ -29,7 +30,7 @@ Yapılış sırası: 1) Çantam, Çarşı ve ortak ödül yolu, 2) seviye ve VIP
   (`FramedAvatar`) çizilir; VIP rozeti de görünür. Altındaki düğme Çarşı'nınki: fiyat (onay sorulur, gösterilen fiyat
   gider), Kullan / Çıkar ya da VIP kilidi. Önizleme hiçbir şey satın almaz, takmaz, sunucuya bir şey göndermez. Eski
   APK'lar kartın küçük resmini gösterir.
-- **Çantam** (Profil › Çantam): sekmeler **Hediyeler**, **Çerçeveler**, **Giriş efektleri** (binekler dahil),
+- **Çantam** (Profil › Çantam): sekmeler **Hediyeler**, **Çerçeveler**, **Giriş efektleri**,
   **Sohbet balonları**, **Ses dalgaları**. Her eşyada:
   - ne kadar kaldığı: "Kalıcı", "12 gün kaldı", "Bugün bitiyor";
   - nereden geldiği: "Çarşı", "Yetkili hediyesi", "Seviye ödülü · VIP 5", "Etkinlik ödülü · (etkinliğin adı)",
@@ -58,7 +59,7 @@ Bütün kaynaklar aynı yoldan verir (`economy.mjs` `grantReward`):
 - Her ödülün bir kimliği var (`ref`); aynı ödül bir kişiye iki kez verilmez (aynı anda iki istek gelse de).
 - Süreli eşya kişide zaten varsa süresi uzar (gün eklenir; bugünden en fazla 365 gün ileri). Süresiz eşya zaten
   varsa yeniden verilmez.
-- Verilebilen eşyalar: çerçeve, giriş efekti, binek, sohbet balonu, ses dalgası (ileride mikrofon efekti ve çıkartma
+- Verilebilen eşyalar: çerçeve, giriş efekti, sohbet balonu, ses dalgası (ileride mikrofon efekti ve çıkartma
   paketi de olabilir). Jeton, elmas ya da para ödül olarak bu yoldan verilmez.
 - `GET /api/economy` her eşyanın kaynağını (`source`) ve varsa `origin`'ini gönderir. Eski APK bu alanları görmez.
 
@@ -146,7 +147,7 @@ Mağazadaki bir eşyayı başkası için almak (`POST /api/shop/gift`, Aralık 2
   (sahiplerin kararı: "çantasına hediye gidecek, kullanacak"). Gönderenin Cömertlik puanı normal mağaza harcaması gibi
   sayılır. Eşya silinir ya da mağaza alımı iade edilirse kullanılmayan kısmın jetonu **gönderene** döner, eşya alıcıdan
   geri alınır.
-- **Hangi eşyalar:** çerçeve, giriş efekti, binek, sohbet balonu, ses dalgası. Hediye edilmez: Rütbe (VIP ayrıcalığı),
+- **Hangi eşyalar:** çerçeve, giriş efekti, sohbet balonu, ses dalgası. Hediye edilmez: Rütbe (VIP ayrıcalığı),
   özel ID, koltuk rengi, çıkartma paketi, ücretsiz eşya, satışta olmayan eşya (seviye ödülleri, Kademe eşyaları, doğum
   günü eşyaları: hepsi yalnız verilir, satın alınmaz) ve panelde **Hediye edilebilir** kapalı olan eşya.
 - **Kilitler:** VIP mağaza kilidi (`minVip`) **gönderene** bakar: o VIP seviyesindeki kişi hediye edebilir, alıcının

@@ -1,7 +1,6 @@
 // Mock data for the user profile screen (kullanici/[id]).
 // Everything here is deterministic per user id so render stays pure.
 import type { ArtName } from '@/components/Art';
-import { COSMETICS } from '@/data/catalog';
 import { FAMILIES } from '@/data/economy';
 import { GIFTS, USERS, type Gift, type User } from '@/data/mock';
 import { raw } from '@/lib/i18n';
@@ -163,8 +162,6 @@ export const TITLES: Title[] = [
 ];
 export const titlesOf = (id: string) => (id === 'me' ? [] : TITLES.filter((_, i) => (seedOf(id) >> (i + 1)) % 2 === 0).slice(0, 6));
 
-/** Rides (Araç Duvarı) another user owns — picked from the store's ride cosmetics. */
-export const vehiclesOf = (id: string) => COSMETICS.filter((c) => c.kind === 'ride').filter((_, i) => (seedOf(id) >> (i + 2)) % 3 === 0);
 
 /** Stable mock "gift wall" per user; count 0 = not lit yet. */
 export const giftWallOf = (id: string): (Gift & { count: number })[] =>
