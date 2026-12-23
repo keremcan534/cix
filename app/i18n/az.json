@@ -9811,5 +9811,6 @@
  "{0} kadar cinsiyet doğrulaması yapmazlarsa o günden sonra onların kazancı ve senin komisyonun yazılmaz. Kendilerine hatırlat.": "{0} tarixinə qədər cinslərini təsdiqləməsələr, o gündən sonra onların qazancı və sənin komissiyan yazılmır. Onlara xatırlat.",
  "{0} kadar doğrulan": "{0} tarixinə qədər təsdiqlən",
  "{0} yayıncın doğrulanmadı": "{0} yayımçın təsdiqlənməyib",
- "Şimdi doğrula": "İndi təsdiqlə"
+ "Şimdi doğrula": "İndi təsdiqlə",
+ "Haftalık bonus, cinsiyet doğrulaman tamamlanınca verilir. Doğrulanmadan yazılmayan kazancın bonusa sayılmaz.": "Həftəlik bonus cinsin təsdiqlənəndən sonra verilir. Təsdiqlənmədən yazılmayan qazancın bonusa sayılmır."
 }

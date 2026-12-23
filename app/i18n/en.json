@@ -9811,5 +9811,6 @@
  "{0} kadar cinsiyet doğrulaması yapmazlarsa o günden sonra onların kazancı ve senin komisyonun yazılmaz. Kendilerine hatırlat.": "If they don't verify their gender by {0}, their earnings and your commission aren't added after that day. Remind them.",
  "{0} kadar doğrulan": "Verify by {0}",
  "{0} yayıncın doğrulanmadı": "{0} of your hosts {0|isn't|aren't} verified",
- "Şimdi doğrula": "Verify now"
+ "Şimdi doğrula": "Verify now",
+ "Haftalık bonus, cinsiyet doğrulaman tamamlanınca verilir. Doğrulanmadan yazılmayan kazancın bonusa sayılmaz.": "The weekly bonus is given once your gender is verified. Earnings that weren't added before that don't count toward the bonus."
 }

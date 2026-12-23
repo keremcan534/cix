@@ -48,7 +48,9 @@ export function NoticeCard({ card, children }: { card: EarnCard; children?: Reac
   const s = useStyles();
   const c = card.tone === 'danger' ? semantic.danger : card.tone === 'gold' ? semantic.moneyText : semantic.diamondText;
   return (
-    <View style={[s.card, { backgroundColor: `${c}14`, borderColor: `${c}80` }]}>
+    <View style={[s.card, { borderColor: `${c}80` }]}>
+      {/* The colour over the page's own ground: the agency office has a photo behind. */}
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: `${c}1A` }]} />
       <View style={s.head}>
         <View style={[s.tile, { backgroundColor: `${c}2E` }]}>
           <Ionicons name={card.icon} size={20} color={c} />
@@ -106,7 +108,7 @@ export function AgencyJoinedDialog({ agency, note, onClose }: { agency: string; 
 }
 
 const useStyles = makeStyles(({ colors, surface }) => ({
-  card: { borderWidth: 1, borderRadius: radius.lg, padding: space.lg, gap: space.md },
+  card: { overflow: 'hidden', backgroundColor: colors.bg, borderWidth: 1, borderRadius: radius.lg, padding: space.lg, gap: space.md },
   head: { flexDirection: 'row', gap: space.md },
   tile: { width: 36, height: 36, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center' },
   title: { color: colors.text, fontSize: 16, fontWeight: '800' },

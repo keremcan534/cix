@@ -299,7 +299,7 @@ function Dashboard() {
           )}
         </Card>
 
-        {bonus?.on && <BonusCard b={bonus} joinDaysLeft={joinDaysLeft} />}
+        {bonus?.on && <BonusCard b={bonus} joinDaysLeft={joinDaysLeft} unverified={server.verify?.blocked === true} />}
 
         <View style={{ flexDirection: 'row', gap: 12 }}>
           <Stat label="Bugünkü kazanç" value={week ? `💎 ${week.days[week.today].toLocaleString('tr-TR')}` : '—'} />
@@ -489,7 +489,8 @@ const n = (x: number) => x.toLocaleString('tr-TR');
  * Haftalık bonus: this week's earnings, the bonus reached and what the next tier needs. Paid every Monday 00:00 to
  * agency streamers and yönetim yayıncıları, in diamonds, with a SimilarClub Sistem notice (server/api/host-bonus.mjs).
  */
-function BonusCard({ b, joinDaysLeft }: { b: HostBonus; joinDaysLeft: number }) {
+/** `unverified`: her earnings wait for the gender check (lib/earn-verify), and so does the bonus. */
+function BonusCard({ b, joinDaysLeft, unverified }: { b: HostBonus; joinDaysLeft: number; unverified: boolean }) {
   const { colors, semantic, gradient } = useTheme();
   const styles = useStyles();
   // Bonus tablosu is open from the start; the arrow closes it (owners, 21 Dec 2026).
@@ -513,7 +514,9 @@ function BonusCard({ b, joinDaysLeft }: { b: HostBonus; joinDaysLeft: number }) 
         </>
       ) : (
         <Text style={styles.dim}>
-          {joinDaysLeft > 0
+          {unverified
+            ? 'Haftalık bonus, cinsiyet doğrulaman tamamlanınca verilir. Doğrulanmadan yazılmayan kazancın bonusa sayılmaz.'
+            : joinDaysLeft > 0
             ? `Haftalık bonus ajansa bağlı yayıncılara ve yönetim yayıncılarına verilir. Bir ajansa katıldığında ya da ${joinDaysLeft} gün sonra yönetim yayıncısı olduğunda bonus başlar; haftalık kazancına göre her Pazartesi elmas olarak hesabına yüklenir.`
             : 'Haftalık bonus ajansa bağlı yayıncılara ve yönetim yayıncılarına verilir; haftalık kazancına göre her Pazartesi elmas olarak hesabına yüklenir.'}
         </Text>
