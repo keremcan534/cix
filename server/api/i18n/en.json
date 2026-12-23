@@ -340,6 +340,7 @@
  "Bir kişi iki takımda birden olamaz": "A person can't be on both teams",
  "Bir odanın en fazla {0} bekleyen etkinliği olabilir": "A room can have at most {0} pending {0|event|events}",
  "Bir renk seç": "Choose a color",
+ "Bir seferde 1–{0} hesap sorulabilir": "You can look up 1–{0} accounts at a time",
  "Bir şablon seç": "Choose a template",
  "Birbirinize gönderdiğiniz hediyeler ve mesajlaşma bağ puanı getirir.": "Gifts you send each other and chatting bring bond points.",
  "Birebir görüşme": "One-on-one call",
