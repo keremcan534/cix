@@ -38,7 +38,8 @@ const lk = http.createServer((req, res) => {
 await new Promise((r) => lk.listen(LK_PORT, '127.0.0.1', r));
 after(() => new Promise((r) => (lk.closeAllConnections?.(), lk.close(r))));
 
-const h = startApi({ LIVEKIT_API_URL: `http://127.0.0.1:${LK_PORT}`, ROOM_STAFF_SWEEP_MS: '150', ROOM_CLOSE_NOTICE_MS: '30' });
+// SEAT_SETTLE_MS 0: that timer lists the voice rooms too, and `sweeps` counts those lists as the staff sweep's.
+const h = startApi({ LIVEKIT_API_URL: `http://127.0.0.1:${LK_PORT}`, ROOM_STAFF_SWEEP_MS: '150', SEAT_SETTLE_MS: '0', ROOM_CLOSE_NOTICE_MS: '30' });
 const { call, signUp } = h;
 const ok = async (p, what) => {
   const [st, j] = await p;
