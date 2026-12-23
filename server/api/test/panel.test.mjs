@@ -193,8 +193,8 @@ describe('Finans paneli API’de', () => {
     const [ma, mj] = await panel('POST', '/api/admin/sanctions/approve', { id: Number(prop.id), approve: true, note: 'Onaylıyorum' }, {}, MOD);
     assert.equal(ma, 403);
     assert.match(mj.error, /yetkin yok/);
-    // Someone whose panel role gives the full sanctions approves it.
-    const FULL = { ...OTHER, perms: ['app.sanctions_full'] };
+    // An Operasyon yöneticisi approves it.
+    const FULL = { ...OTHER, role: 'operations_manager', perms: ['app.sanctions_full'] };
     const [fa, fj] = await panel('POST', '/api/admin/sanctions/approve', { id: Number(prop.id), approve: true, note: 'Kanıtlar yeterli' }, {}, FULL);
     assert.equal(fa, 200, fj.error);
     // No sanction permission in the panel role: nothing, not even the meta.
@@ -241,9 +241,9 @@ describe('Finans paneli API’de', () => {
     assert.equal(sj.sanction.status, 'lifted');
   });
 
-  // Güncelleme 8, madde 9: a sanction needs evidence; without it only a Süper yönetici gives it at once, anyone else's
-  // waits, and only a Süper yönetici approves or rejects it.
-  test('kanıtsız yaptırım Süper yönetici onayına düşer; Süper yönetici kanıtsız da verir', async () => {
+  // Güncelleme 8, madde 9, with the owners' word of 23 Dec 2026: a sanction needs evidence; without it a role below
+  // Operasyon yöneticisi only proposes, and an Operasyon yöneticisi or a Süper yönetici decides (sanction-rank.test.mjs).
+  test('alt rolün kanıtsız yaptırımı onaya düşer; Süper yönetici kanıtsız da verir', async () => {
     const MOD = { id: 11, email: 'mod2@panel.test', name: 'Mod Can', role: 'moderator', perms: ['app.sanctions'] };
     const FULL = { id: 12, email: 'full@panel.test', name: 'Tam Yetkili', role: 'moderation', perms: ['app.sanctions_full'] };
     const SUPER = { id: 13, email: 'super@panel.test', name: 'Süper', role: 'super_admin', perms: ['app.sanctions_full'] };
@@ -257,7 +257,7 @@ describe('Finans paneli API’de', () => {
     const id = j.sanctions[0].id;
     const [fs, fj] = await panel('POST', '/api/admin/sanctions/approve', { id, approve: true, note: 'Onaylıyorum' }, {}, FULL);
     assert.equal(fs, 403);
-    assert.match(fj.error, /yalnız Süper yönetici/);
+    assert.match(fj.error, /yetkin yok/);
     const [ss, sj] = await panel('POST', '/api/admin/sanctions/approve', { id, approve: true, note: 'Gördüm, doğru' }, {}, SUPER);
     assert.equal(ss, 200, sj.error);
     assert.equal(sj.sanction.status, 'active');
@@ -274,7 +274,7 @@ describe('Finans paneli API’de', () => {
     assert.equal(ls, 403, lj.error);
   });
 
-  test('iki panel kullanıcısı iki kişidir: ömür boyu yasak önerisini öneren değil, öbürü onaylar', async () => {
+  test('iki panel kullanıcısı iki kişidir: ömür boyu yasak önerisini öneren değil, Operasyon yöneticisi onaylar', async () => {
     // A panel role below Operasyon yöneticisi (one made in the panel) with the full sanctions: its lifetime ban waits.
     const LOW = { id: 16, email: 'tam3@panel.test', name: 'Tam Yetkili 3', role: 'moderation', perms: ['app.sanctions_full'] };
     const target = await h.account('Yasaklanacak');
@@ -286,8 +286,8 @@ describe('Finans paneli API’de', () => {
     assert.deepEqual([id.status, id.created_by], ['pending', panelActorId(LOW.id)], 'ikinci kişiyi bekler');
     const [own, oj] = await panel('POST', '/api/admin/sanctions/approve', { id: Number(id.id), approve: true, note: 'Kendim onaylıyorum' }, {}, LOW);
     assert.equal(own, 403);
-    assert.match(oj.error, /başka bir yetkili onaylamalı/);
-    const [as, aj] = await panel('POST', '/api/admin/sanctions/approve', { id: Number(id.id), approve: true, note: 'Kanıtlar yeterli' }, {}, OTHER);
+    assert.match(oj.error, /yetkin yok/);
+    const [as, aj] = await panel('POST', '/api/admin/sanctions/approve', { id: Number(id.id), approve: true, note: 'Kanıtlar yeterli' }, {}, { ...OTHER, role: 'operations_manager' });
     assert.equal(as, 200, aj.error);
     const done = (await q('SELECT status, approved_by FROM user_sanctions WHERE id = $1', [id.id])).rows[0];
     assert.deepEqual(done, { status: 'active', approved_by: panelActorId(OTHER.id) });

@@ -1,7 +1,8 @@
 // Yaptırımda rol sırası (owners, 17 Dec 2026; sanctions.mjs STAFF_RANK: Süper yönetici > Operasyon yöneticisi >
 // Moderatör). Two rules read it:
-//   - from Operasyon yöneticisi up a sanction starts at once, with no second person; below it the heavy ones wait.
-//     Without evidence one still waits for a Süper yönetici (Güncelleme 8, unchanged).
+//   - from Operasyon yöneticisi up a sanction starts at once, with no second person and without evidence too (owners,
+//     23 Dec 2026); below it the heavy ones and those without evidence wait, and only Operasyon yöneticisi and up
+//     approve or reject them.
 //   - nobody lifts, shortens, approves or rejects, or decides the appeal of a sanction given from higher up; an equal
 //     or higher one may. The staff views say so (higher) so the panel shuts the buttons.
 //   POSTGRES_PASSWORD=… node --test test/sanction-rank.test.mjs
@@ -73,17 +74,100 @@ describe('yaptırımda rol sırası', () => {
     assert.equal(mute.status, 'active');
   });
 
-  test('kanıtsız yaptırım kuralı aynı: Operasyonunki Süper yönetici onayına düşer', async () => {
+  // Owners, 23 Dec 2026: "operasyon yöneticisinde ban, yaptırım gibi yetkiler açık olsun, üst yönetici onayı istemesin".
+  test('Operasyon yöneticisi kanıtsız da onaysız uygular: susturma, süreli ve ömür boyu ban, cihaz banı', async () => {
     const target = await h.account('Kanıtsız');
-    const [st, j] = await panel(OPS, 'POST', '/api/admin/sanctions', { user: target.user.id, type: 'mute_global_text', minutes: 60, reason, description: 'Hakaret' });
+    const none = { evidence: undefined };
+    for (const x of [{ type: 'mute_global_text', minutes: 60 }, { type: 'account_ban', minutes: 1440 }, { type: 'account_ban', minutes: null }]) {
+      const s = await give(OPS, target, { ...none, ...x });
+      assert.deepEqual([s.status, s.needsSuper, s.evidence.length], ['active', false, 0], x.type);
+    }
+    const owner = await h.signUp('Cihazlı');
+    const [dev] = (await panel(OPS, 'GET', `/api/admin/sanctions/user?id=${owner.user.id}`))[1].devices;
+    const d = await give(OPS, owner, { ...none, type: 'device_ban', minutes: null, deviceIds: [dev.id] });
+    assert.equal(d.status, 'active', 'cihaz banı');
+  });
+
+  // "alt yetkiler operasyon yöneticisinden onay alsın".
+  test('alt rolün kanıtsız ve ağır yaptırımını Operasyon yöneticisi onaylar ya da reddeder; alt rol hiçbirini', async () => {
+    const LOW = { id: 37, email: 'low3@panel.test', name: 'Alt Rol 3', role: 'moderasyon_ekibi', perms: ['app.sanctions_full'] };
+    const LOW2 = { ...LOW, id: 38, email: 'low4@panel.test', name: 'Alt Rol 4' };
+    const plain = await give(MOD, await h.account('Mod Kanıtsız'), { evidence: undefined, type: 'mute_global_text', minutes: 60 });
+    const ban = await give(LOW, await h.account('Alt Rol Banı'), { type: 'account_ban', minutes: null });
+    assert.deepEqual([plain.status, plain.needsSuper, ban.status, ban.needsSuper], ['pending', true, 'pending', false]);
+    // Whoever is below: neither their own nor each other's; their page says so (no 'sanction.approve').
+    for (const who of [MOD, LOW, LOW2]) {
+      assert.ok(!(await panel(who, 'GET', '/api/admin/sanctions/meta'))[1].perms.includes('sanction.approve'), who.name);
+      for (const s of [plain, ban]) assert.equal((await panel(who, 'POST', '/api/admin/sanctions/approve', { id: s.id, approve: true, note: 'Onaylıyorum' }))[0], 403, who.name);
+    }
+    assert.ok((await panel(OPS, 'GET', '/api/admin/sanctions/meta'))[1].perms.includes('sanction.approve'));
+    const [as, aj] = await panel(OPS, 'POST', '/api/admin/sanctions/approve', { id: plain.id, approve: true, note: 'Gördüm, doğru' });
+    assert.equal(as, 200, aj.error);
+    assert.equal(aj.sanction.status, 'active');
+    const [rs, rj] = await panel(OPS, 'POST', '/api/admin/sanctions/approve', { id: ban.id, approve: false, note: 'Ömür boyu fazla' });
+    assert.equal(rs, 200, rj.error);
+    assert.equal(rj.sanction.status, 'rejected');
+  });
+
+  test('önceki kuraldan bekleyen Operasyon yaptırımını Operasyon yöneticisi kendisi başlatır', async () => {
+    const s = await give(MOD, await h.account('Eski Bekleyen'), { evidence: undefined });
+    await q("UPDATE user_sanctions SET created_panel_role = 'operations_manager', created_role = 'admin', created_by = $2 WHERE id = $1", [s.id, panelActorId(OPS.id)]);
+    const [st, j] = await panel(OPS, 'POST', '/api/admin/sanctions/approve', { id: s.id, approve: true, note: 'Artık onay gerekmiyor' });
     assert.equal(st, 200, j.error);
-    assert.equal(j.sanctions[0].status, 'pending');
-    assert.equal(j.sanctions[0].needsSuper, true);
-    const [os, oj] = await panel(OPS2, 'POST', '/api/admin/sanctions/approve', { id: j.sanctions[0].id, approve: true, note: 'Onaylıyorum' });
-    assert.equal(os, 403);
-    assert.match(oj.error, /yalnız Süper yönetici/);
-    const [ss, sj] = await panel(SUPER, 'POST', '/api/admin/sanctions/approve', { id: j.sanctions[0].id, approve: true, note: 'Gördüm' });
-    assert.equal(ss, 200, sj.error);
+    assert.equal(j.sanction.status, 'active');
+  });
+
+  // The app's own moderators: approving is a rank's, so it can't be handed out one by one either.
+  test('onaylama yetkisi uygulama moderatörüne tek tek verilemez; eskiden verilmiş olanı da geçmez', async () => {
+    const mod = await h.account('Uygulama Moderatörü 2', 'moderator');
+    const [gs, gj] = await panel(SUPER, 'POST', '/api/admin/sanction-permissions', { user: mod.user.id, permission: 'sanction.approve', grant: true });
+    assert.equal(gs, 400);
+    assert.match(gj.error, /Operasyon yöneticisi/);
+    assert.ok(!('sanction.approve' in (await panel(SUPER, 'GET', '/api/admin/sanctions/meta'))[1].allPerms));
+    await q("INSERT INTO admin_permissions (user_id, permission, granted_by) VALUES ($1, 'sanction.approve', $1)", [mod.user.id]);
+    const s = await give(MOD, await h.account('Bekleyen 2'), { evidence: undefined });
+    assert.equal((await h.call('POST', '/api/admin/sanctions/approve', { id: s.id, approve: true, note: 'Onaylıyorum' }, mod.session))[0], 403);
+    const [rs, rj] = await panel(SUPER, 'POST', '/api/admin/sanction-permissions', { user: mod.user.id, permission: 'sanction.approve', grant: false });
+    assert.equal(rs, 200, rj.error);
+  });
+
+  // "kayıtları tutulsun, üst yönetim tarafından görüntülenebilsin": every staff member's sanction work in one list.
+  test('Kayıtlar: kim ne verdi, onayladı, reddetti, kaldırdı; yalnız Süper yönetici görür', async () => {
+    const target = await h.account('Kayıtlı Kişi');
+    const no = (await q('SELECT public_no FROM users WHERE id = $1', [target.user.id]))[0].public_no;
+    const mine = await give(OPS, target, { evidence: undefined, type: 'account_ban', minutes: 1440, description: 'Dolandırıcılık', note: 'Kanıt sonra gelecek' });
+    const asked = await give(MOD, target, { evidence: undefined, type: 'mute_global_text', minutes: 60 });
+    assert.equal((await panel(OPS, 'POST', '/api/admin/sanctions/approve', { id: asked.id, approve: false, note: 'Yeterli değil' }))[0], 200);
+    assert.equal((await panel(OPS, 'POST', '/api/admin/sanctions/lift', { id: mine.id, reason: 'Yanlış kişi' }))[0], 200);
+    const high = await give(SUPER, target);
+    assert.equal((await panel(OPS, 'POST', '/api/admin/sanctions/lift', { id: high.id, reason: 'Deniyorum' }))[0], 403);
+    for (const who of [OPS, MOD]) assert.equal((await panel(who, 'GET', '/api/admin/sanctions/log'))[0], 403, who.name);
+    const [st, log] = await panel(SUPER, 'GET', '/api/admin/sanctions/log');
+    assert.equal(st, 200, log.error);
+    const rows = log.rows.filter((r) => r.user?.publicNo === String(no));
+    assert.deepEqual(
+      rows.map((r) => [r.action, r.result, r.actor.name, r.actor.role, r.sanction?.id, r.note]),
+      [
+        ['lift', 'denied', 'Operasyon', 'operations_manager', high.id, null],
+        ['apply', 'ok', 'Süper', 'super_admin', high.id, 'Küfür'],
+        ['lift', 'ok', 'Operasyon', 'operations_manager', mine.id, 'Yanlış kişi'],
+        ['reject', 'ok', 'Operasyon', 'operations_manager', asked.id, 'Yeterli değil'],
+        ['propose', 'ok', 'Moderatör', 'moderator', asked.id, 'Küfür'],
+        ['apply', 'ok', 'Operasyon', 'operations_manager', mine.id, 'Dolandırıcılık · Kanıt sonra gelecek'],
+      ],
+    );
+    const ban = rows.at(-1).sanction;
+    assert.deepEqual([ban.type, ban.minutes, ban.evidence, ban.status], ['account_ban', 1440, 0, 'lifted'], 'kanıtsız verildiği görünür');
+    // One person's work, and the older rows after the page's last.
+    const ops = log.staff.find((x) => x.name === 'Operasyon');
+    const only = (await panel(SUPER, 'GET', `/api/admin/sanctions/log?actor=${ops.id}`))[1].rows;
+    assert.ok(only.length >= 4 && only.every((r) => r.actor.name === 'Operasyon'));
+    const page = (await panel(SUPER, 'GET', '/api/admin/sanctions/log?limit=2'))[1];
+    assert.equal(page.rows.length, 2);
+    const next = (await panel(SUPER, 'GET', `/api/admin/sanctions/log?limit=2&before=${page.next}`))[1];
+    assert.deepEqual([...page.rows, ...next.rows].map((r) => r.id), log.rows.slice(0, 4).map((r) => r.id));
+    assert.ok(log.rows.every((r) => !/^(room_|sign_in|crew_)/.test(r.action)), 'yalnız yetkililerin yaptırım işleri');
+    assert.equal((await panel(SUPER, 'GET', '/api/admin/sanctions/log?before=x'))[0], 400);
   });
 
   test('Operasyon yöneticisi Süper yöneticinin yaptırımını kaldıramaz; eşit ve üst rol kaldırır; panel satırı kilitli görür', async () => {

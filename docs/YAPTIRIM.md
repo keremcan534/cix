@@ -44,16 +44,29 @@ susturma için `403 {code: 'muted', sanction, serverNow}`.
 
 - Panelden ya da uygulamanın Yönetim ekranından verilen her yaptırıma **kanıt** eklenir: ekran görüntüsü bağlantısı, bağlantı, mesaj metni ya da not. Bir şikâyetten verilen yaptırımda şikâyetin kendisi kanıt sayılır.
 - Ekran görüntüsü panelde **Göz at** ile dosya olarak seçilir (PNG, JPEG ya da WebP, en çok 8 MB). Dosya uygulamanın deposuna `evidence` türüyle yüklenir, kanıt dosyanın adresini tutar. Kanıtı veren hesap silinse de dosya silinmez. Panelde kanıt sayısının yanındaki **Gör** düğmesi kanıtları açar; ekran görüntüsü resim olarak görünür.
-- **Süper yönetici** (panelde Süper yönetici rolü; uygulamada yönetici hesabı) kanıtsız da verebilir; yaptırım hemen başlar.
-- Başka biri kanıt eklemeden verirse yaptırım **başlamaz**, "Onay bekleyenler"e "Kanıtsız · Süper yönetici onaylar" olarak düşer. Onu yalnız bir Süper yönetici onaylar ya da reddeder; süre onaylandığı an başlar.
+- **Operasyon yöneticisi** ve **Süper yönetici** (uygulamada yönetici hesabı) kanıtsız da verebilir; yaptırım hemen başlar, kimsenin onayını beklemez (sahipler, 23 Aralık 2026; önceden Operasyon yöneticisininki Süper yöneticiyi beklerdi). Kayıtlarda "Kanıtsız" görünür.
+- Daha alt bir rol kanıt eklemeden verirse yaptırım **başlamaz**, "Onay bekleyenler"e "Kanıtsız" olarak düşer. Süre onaylandığı an başlar.
+- **Bekleyen yaptırımı yalnız Operasyon yöneticisi ya da Süper yönetici onaylar ya da reddeder** (kanıtsız ya da ağır, fark etmez). Alt roller ne kendi önerilerini ne birbirlerininkini onaylar; `sanction.approve` role bağlıdır (`permsOf`), kişiye tek tek verilemez.
 - İki yetkili bekleyen bir yaptırıma aynı anda karar verirse (biri onaylar öbürü reddeder, ya da Onayla'ya iki kez basılır) yalnız ilk karar geçer, kayda ve kişiye yalnız o işler. İkincisine `409` "Bu yaptırım artık onay beklemiyor: başka bir yetkili az önce karar verdi ya da kaldırdı. Listeyi yenile." döner, hiçbir şey değişmez. Önceden ikinci karar birinciyi sessizce eziyordu: reddedilmiş ban onaylanıp kişinin oturumları kapanabiliyordu (test `test/sanction-edges.test.mjs`).
 - **Rol sırası** (sahipler, 17 Ara 2026; `sanctions.mjs` `STAFF_RANK`, tek yer): Süper yönetici > Operasyon yöneticisi > Moderatör. Uygulamanın kendi yöneticisi Süper yönetici, uygulama moderatörü Moderatör sayılır; panelde sonradan açılan roller Moderatör seviyesindedir. Oda yetkilileri ve otomatik sistem sıraya girmez, kendi kurallarıyla kalır.
-  - Operasyon yöneticisi ve üstü yaptırımı onaysız uygular (ömür boyu ve cihaz banı, onay isteyen kademe dahil). Daha alt roller onaya düşer. Kanıtsız yaptırımın Süper yönetici onayına gitmesi aynen kalır.
+  - Operasyon yöneticisi ve üstü yaptırımı onaysız uygular (ömür boyu ve cihaz banı, onay isteyen kademe, kanıtsız olan dahil). Daha alt rollerin ağır ya da kanıtsız yaptırımı onaya düşer.
   - Kimse kendinden üst rolün verdiği yaptırımı kaldıramaz, kısaltamaz; bekleyen önerisini onaylayamaz, reddedemez; itirazına karar veremez (yalnız Ek inceleme). Eşit ya da üst rol yapabilir. Panel bunu `higher` alanından görür, düğmeleri kapalı gösterir.
   - Panel kullanıcısının rolü yaptırımla birlikte `created_panel_role`'e yazılır (migration 294). Eski satırlara rol, verildikleri isteğin denetim kaydından yazıldı; bulunamayan eski panel satırı Operasyon yöneticisininki sayılır (test `test/sanction-rank.test.mjs`).
 - Kanıtsız olmak yetkiyi genişletmez: kişinin rolünün veremediği yaptırımı kanıtsız da öneremez.
 - Odadaki yetkililerin oda içi susturmaları ve otomatik susturmalar bu kuralın dışında.
-- Teknik: `sanctions.mjs` (`isSuper`, `needs_super`), `109_sanction_proof.sql` (ekran görüntüsü kanıt türü de), test `test/panel.test.mjs`.
+- Teknik: `sanctions.mjs` (`DIRECT_RANK`, `permsOf`; `needs_super` = alt rolün kanıtsız verdiği), `109_sanction_proof.sql` (ekran görüntüsü kanıt türü de), test `test/panel.test.mjs`, `test/sanction-rank.test.mjs`.
+
+## Kayıtlar (23 Aralık 2026)
+
+Panelde **Yaptırımlar › Kayıtlar**, yalnız Süper yöneticide: hangi yetkili, hangi rolle, kime, ne yaptı ve hangi
+gerekçeyle (verdi, önerdi, onayladı, reddetti, kaldırdı, kanıt ekledi, itiraza karar verdi, kademe ya da yetki
+değiştirdi, cihaz riskini değiştirdi). Yetkisi yetmeyen denemeler de görünür. Bir yetkilinin işleri tek başına
+süzülür; eskiye doğru sayfalanır. `GET /api/admin/sanctions/log?before=&actor=&limit=` → `{rows, next, staff}`,
+başkasına 403.
+
+Kaynak `sanction_audit_logs`: hiçbir satırı değişmez ve silinmez (tetikleyici). 23 Aralık 2026'dan sonraki satırlar
+panel rolünü de tutar (`detail.panelRole`); eskilerinde yalnız verilen yaptırımların rolü bilinir. Otomatik sistemin ve
+oda yetkililerinin işleri burada görünmez.
 
 ## Otomatik susturma
 

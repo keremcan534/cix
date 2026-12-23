@@ -41,7 +41,7 @@ Sitede herkes kendi hesabıyla girer. Kim neyi yaparsa, işlem uygulamada o kiş
 | --- | --- |
 | Süper yönetici | Hepsi |
 | Finans yöneticisi | Para çekme, ajans ödemeleri, iadeler, Canlı ayarlar, raporlar, Ajans merkezi, Jeton Noktası, hediyeler, emojiler |
-| Operasyon yöneticisi | Kullanıcılar, **Yaptırımlar (tam yetki)**, şikâyetler, destek, duyurular, etkinlikler, **Ajans personeli**, **Mağaza eşyaları**, hediyeler, emojiler, raporlar |
+| Operasyon yöneticisi | Kullanıcılar, **Yaptırımlar (tam yetki, onaysız; alt rollerin önerisini onaylar)**, şikâyetler, destek, duyurular, etkinlikler, **Ajans personeli**, **Mağaza eşyaları**, hediyeler, emojiler, raporlar |
 | **Moderatör** (yeni) | Yaptırımlar (moderatör yetkisiyle), Destek |
 | Salt okunur | Ana panel ve raporlar |
 

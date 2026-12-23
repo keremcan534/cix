@@ -47,7 +47,7 @@ const until = async (fn, ms = 15_000) => {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 describe('Onay bekleyen yaptırıma aynı anda iki karar', () => {
-  /** A moderator's account ban without evidence: it waits for a Süper yönetici (needs_super). */
+  /** A moderator's account ban without evidence: it waits for an Operasyon yöneticisi or a Süper yönetici. */
   const pendingBan = async (name) => {
     const mod = await h.account(`${name} Moderatörü`, 'moderator');
     const target = await signUp(name);

@@ -21,6 +21,7 @@
 //   GET  /api/admin/sanctions/evasion                      → { alerts, open }   (ceza kaçağı şüphesi: same phone as a sanctioned account)
 //   POST /api/admin/sanctions/evasion/seen  { id }         → { ok }
 //   GET  /api/admin/sanctions/pending                      → { sanctions }   (waiting for approval)
+//   GET  /api/admin/sanctions/log?before=&actor=&limit=     → { rows, next, staff }   (Kayıtlar: all staff's sanction work; Süper yönetici)
 //   POST /api/admin/sanctions        { user, type, reason, minutes|null, description?, note?, roomId?,
 //                                      includeDm?, includeCalls?, deviceIds?, evidence?, usePolicy?, reportId? } → { sanctions }
 //   POST /api/admin/sanctions/lift    { id, reason }       → { sanction }
@@ -99,6 +100,8 @@ export const PERMS = {
   'sanction.policy': 'Ceza kademelerini düzenleme',
   'sanction.permissions': 'Yaptırım yetkisi verme',
 };
+/** What can be given to one app account (admin_permissions). Approving is not: it goes with the rank (permsOf). */
+const GRANTABLE = Object.fromEntries(Object.entries(PERMS).filter(([k]) => k !== 'sanction.approve'));
 /** Platform moderators: general mutes, timed bans within limits, lifting timed ones, appeal review. The rest is granted. */
 const ROLE_PERMS = { moderator: ['sanction.view', 'sanction.mute', 'sanction.ban', 'sanction.device_ban', 'sanction.lift', 'sanction.appeal'], admin: Object.keys(PERMS) };
 const LIMIT = { ban: 90 * 1440, device_ban: 30 * 1440 };
@@ -126,7 +129,7 @@ const SYSTEM_REASONS = [CONTACT_REASON];
 const PANEL_SANCTION_PERMS = { 'app.sanctions_full': ROLE_PERMS.admin, 'app.sanctions': ROLE_PERMS.moderator };
 /**
  * A Süper yönetici: the finance panel's super_admin role (its calls carry the panel user), or an admin account using
- * the app's own Yönetim. Their sanctions need no evidence (Güncelleme 8); they alone approve one given without it.
+ * the app's own Yönetim. They alone read everyone's sanction work (Kayıtlar, GET /api/admin/sanctions/log).
  */
 export const isSuper = (u) => (u?.panel ? u.panel.role === 'super_admin' : u?.role === 'admin');
 
@@ -134,8 +137,9 @@ export const isSuper = (u) => (u?.panel ? u.panel.role === 'super_admin' : u?.ro
  * Staff order in sanctions (owners, 17 Dec 2026), from the finance panel's roles (finance-control
  * server/bootstrap.ts SYSTEM_ROLES): Süper yönetici > Operasyon yöneticisi > Moderatör. The one place it is written;
  * two rules read it:
- *   - from Operasyon yöneticisi up a sanction starts at once, with no second person (DIRECT_RANK); below it the
- *     heavy ones and the steps that ask for it wait for approval. Without evidence it still waits for a Süper yönetici.
+ *   - from Operasyon yöneticisi up a sanction starts at once, with no second person and without evidence too
+ *     (DIRECT_RANK; owners, 23 Dec 2026); below it the heavy ones, the steps that ask for it and those without
+ *     evidence wait, and only from Operasyon yöneticisi up are they approved or rejected (permsOf).
  *   - nobody lifts, shortens, approves or rejects, or decides the appeal of a sanction given from higher up than
  *     themselves (mayTouch); an equal or higher one may.
  * The app's own accounts sit on it too: an admin in the app's Yönetim is a Süper yönetici (isSuper), an app moderator
@@ -158,14 +162,22 @@ export const staffActor = (u) => ({ id: u.id, role: sanctionRole(u) === 'admin' 
 export const sanctionRole = (u) => (u?.panel && Array.isArray(u.panel.perms) && !u.panel.perms.includes('app.sanctions_full') ? 'moderator' : u.role);
 
 export async function permsOf(u) {
-  if (u.panel && Array.isArray(u.panel.perms)) return new Set(u.panel.perms.flatMap((p) => PANEL_SANCTION_PERMS[p] ?? []));
-  const out = new Set(ROLE_PERMS[u.role] ?? []);
-  const r = await db.query('SELECT permission FROM admin_permissions WHERE user_id = $1', [u.id]);
-  for (const x of r.rows) if (x.permission in PERMS) out.add(x.permission);
+  const out = new Set();
+  if (u.panel && Array.isArray(u.panel.perms)) for (const p of u.panel.perms.flatMap((x) => PANEL_SANCTION_PERMS[x] ?? [])) out.add(p);
+  else {
+    for (const p of ROLE_PERMS[u.role] ?? []) out.add(p);
+    const r = await db.query('SELECT permission FROM admin_permissions WHERE user_id = $1', [u.id]);
+    for (const x of r.rows) if (x.permission in GRANTABLE) out.add(x.permission);
+  }
+  // "alt yetkiler operasyon yöneticisinden onay alsın": whatever a role below it was given, it doesn't approve.
+  if (staffRank(u) < DIRECT_RANK) out.delete('sanction.approve');
   return out;
 }
 
-export async function audit(q, { actor = null, role = 'system', action, sanction = null, target = null, device = null, result = 'ok', detail = {} }) {
+/** Who did it, for audit(): the account and, for a panel user, the panel role they had then (shown in Kayıtlar). */
+const by = (u) => ({ actor: u.id, role: u.role, panelRole: u.panel?.role || null });
+
+export async function audit(q, { actor = null, role = 'system', panelRole = null, action, sanction = null, target = null, device = null, result = 'ok', detail = {} }) {
   await q.query('INSERT INTO sanction_audit_logs (actor, actor_role, action, sanction_id, target_user, device_id, result, detail) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)', [
     actor,
     role,
@@ -174,7 +186,7 @@ export async function audit(q, { actor = null, role = 'system', action, sanction
     target,
     device,
     result,
-    JSON.stringify(detail),
+    JSON.stringify(panelRole ? { ...detail, panelRole } : detail),
   ]);
 }
 
@@ -183,7 +195,7 @@ async function staffWith(req, perm, what = perm) {
   const u = await auth(req);
   const perms = await permsOf(u);
   if (!perms.has(perm)) {
-    await audit(db, { actor: u.id, role: u.role, action: what, result: 'denied' });
+    await audit(db, { ...by(u), action: what, result: 'denied' });
     throw new HttpError(403, 'Bu işlem için yaptırım yetkin yok');
   }
   return { u, perms };
@@ -593,6 +605,7 @@ export async function applySanction(actor, input) {
       await audit(c, {
         actor: actor.id,
         role: actor.role,
+        panelRole: actor.panelRole,
         action: input.pending ? 'propose' : 'apply',
         sanction: s.id,
         target: target.id,
@@ -623,7 +636,7 @@ export async function liftSanction(actor, s, why) {
   ]);
   if (!r.rowCount) throw new HttpError(409, 'Bu yaptırım zaten kaldırılmış');
   // room: a room mute's room, so the room's Moderasyon geçmişi (room-modlog.mjs) lists its lifting too.
-  await audit(db, { actor: actor.id, role: actor.role, action: 'lift', sanction: s.id, target: s.user_id, device: s.device_registry_id, detail: { reason: why, wasLive: live(s), ...(s.room_id ? { room: s.room_id } : {}) } });
+  await audit(db, { actor: actor.id, role: actor.role, panelRole: actor.panelRole, action: 'lift', sanction: s.id, target: s.user_id, device: s.device_registry_id, detail: { reason: why, wasLive: live(s), ...(s.room_id ? { room: s.room_id } : {}) } });
   if (MUTES.includes(s.sanction_type)) await refreshVoice(s.user_id);
   return sanctionRow(db, s.id);
 }
@@ -1012,7 +1025,7 @@ async function staffView(s, me = null) {
     source: s.source,
     policyStep: s.policy_step,
     reportId: s.report_id ? Number(s.report_id) : null,
-    // Given without evidence: only a Süper yönetici approves it (Güncelleme 8).
+    // Given without evidence by a role below Operasyon yöneticisi: that is why it waits.
     needsSuper: !!s.needs_super,
     higher: !!me && givenRank(s, names.rows.find((x) => x.id === s.created_by)?.role) > staffRank(me),
     room: s.room_id ? { id: s.room_id, title: room?.title ?? null, ownerName: room?.owner_name ?? null, ownerNo: publicNoOf(room) } : null,
@@ -1101,7 +1114,7 @@ async function staffTarget(me, uid) {
   const t = (await db.query('SELECT id, role FROM users WHERE id = $1 AND deleted_at IS NULL', [uid])).rows[0];
   if (!t) throw new HttpError(404, 'Kullanıcı bulunamadı');
   if ((RANK[t.role] ?? 0) >= (RANK[sanctionRole(me)] ?? 0)) {
-    await audit(db, { actor: me.id, role: me.role, action: 'apply', target: uid, result: 'denied', detail: { why: 'rank' } });
+    await audit(db, { ...by(me), action: 'apply', target: uid, result: 'denied', detail: { why: 'rank' } });
     throw new HttpError(403, 'Kendi yetki seviyende veya üstündeki birine yaptırım uygulayamazsın');
   }
   return t;
@@ -1162,7 +1175,7 @@ const TOUCH_REFUSED = {
  */
 export async function mayTouch(me, s, action, kind = action) {
   if (givenRank(s, await giverRoleOf(s)) <= staffRank(me)) return;
-  await audit(db, { actor: me.id, role: me.role, action, sanction: s.id, target: s.user_id, result: 'denied', detail: { why: 'issuer' } });
+  await audit(db, { ...by(me), action, sanction: s.id, target: s.user_id, result: 'denied', detail: { why: 'issuer' } });
   throw new HttpError(403, TOUCH_REFUSED[kind]);
 }
 
@@ -1178,8 +1191,45 @@ export async function mayLift(me, s) {
   if (s.user_id === me.id) why = 'self';
   else if (role !== 'admin' && (RANK[(await db.query('SELECT role FROM users WHERE id = $1', [s.user_id])).rows[0]?.role] ?? 0) >= mine) why = 'rank';
   if (!why) return mayTouch(me, s, 'lift');
-  await audit(db, { actor: me.id, role: me.role, action: 'lift', sanction: s.id, target: s.user_id, result: 'denied', detail: { why } });
+  await audit(db, { ...by(me), action: 'lift', sanction: s.id, target: s.user_id, result: 'denied', detail: { why } });
   throw new HttpError(403, LIFT_REFUSED[why]);
+}
+
+/** Kayıtlar's actions: giving, deciding and lifting sanctions, appeals, and the rules and permissions behind them. */
+const LOGGED = [
+  ...['apply', 'propose', 'approve', 'sanction.approve', 'reject', 'lift', 'evidence', 'policy', 'grant', 'revoke', 'device_risk'],
+  ...['appeal_upheld', 'appeal_reduced', 'appeal_lifted', 'appeal_needs_review'],
+];
+/** …by a staff member ($1 = LOGGED); room staff's mutes and the system's carry other roles. */
+const STAFF_WORK = "l.actor IS NOT NULL AND l.actor_role IN ('admin', 'moderator') AND l.action = ANY($1::text[])";
+/** A panel user's name as the panel knows it (panelUser puts the panel's before it). */
+const staffName = (name) => (name ?? '').replace(/^Finance Control · /, '') || null;
+
+/** One Kayıtlar row. `note`: the reason given with that very action (null for a refused try). */
+function logView(l) {
+  const d = l.detail ?? {};
+  const giving = l.action === 'apply' || l.action === 'propose';
+  const minutes = giving && d.minutes !== undefined ? d.minutes : l.is_permanent ? null : l.sanction_type ? Math.round((new Date(l.expires_at) - new Date(l.start_at)) / 60_000) : null;
+  const note =
+    l.result !== 'ok' ? null
+    : giving ? [l.reason_description, l.internal_note].filter(Boolean).join(' · ') || null
+    : l.action === 'lift' ? d.reason ?? null
+    : l.action === 'grant' || l.action === 'revoke' ? PERMS[d.permission] ?? null
+    : d.note ?? l.decision_note ?? null;
+  return {
+    id: Number(l.id),
+    at: l.created_at,
+    action: l.action === 'sanction.approve' ? 'approve' : l.action,
+    result: l.result,
+    // role: a panel role, or for an app account 'app_admin' / 'app_moderator'; null for a panel row from before it was kept.
+    actor: { id: l.actor, name: staffName(l.actor_name), role: d.panelRole ?? (giving ? l.created_panel_role : null) ?? (isPanelActor(l.actor) ? null : `app_${l.actor_role}`) },
+    user: l.target_user ? { id: l.target_user, name: l.user_name, publicNo: publicNoOf(l), deleted: !!l.deleted_at } : null,
+    sanction: l.sanction_type
+      ? { id: Number(l.sanction_id), type: l.sanction_type, label: SANCTION_LABEL[l.sanction_type], minutes, status: l.status, evidence: l.evidence, source: l.source }
+      : null,
+    category: l.reason_title ?? null,
+    note,
+  };
 }
 
 export const sanctionRoutes = {
@@ -1196,7 +1246,7 @@ export const sanctionRoutes = {
       limits: LIMIT,
       policies: pol.rows.map((p) => ({ reason: p.reason_code, step: p.step, type: p.sanction_type, minutes: p.minutes, windowDays: p.window_days, auto: p.auto, requiresApproval: p.requires_approval })),
       perms: [...perms],
-      allPerms: PERMS,
+      allPerms: GRANTABLE,
     };
   },
 
@@ -1283,12 +1333,44 @@ export const sanctionRoutes = {
     return { sanctions: await Promise.all(r.rows.map((x) => staffView(x, me))) };
   },
 
+  /**
+   * Kayıtlar (owners, 23 Dec 2026: "kayıtları tutulsun, üst yönetim tarafından görüntülenebilsin"): what every staff
+   * member did with sanctions, newest first, refused tries included. For a Süper yönetici only. Not the system's own
+   * rows, a room's staff's or other pages' corrections (LOGGED).
+   */
+  async 'GET /api/admin/sanctions/log'(req, url) {
+    const { u: me } = await staffWith(req, 'sanction.view');
+    if (!isSuper(me)) throw new HttpError(403, 'Yaptırım kayıtlarını yalnız Süper yönetici görür');
+    const p = url.searchParams;
+    const before = p.get('before') ? idOf(p.get('before'), 'kayıt') : null;
+    const actor = p.get('actor') ? userId(p.get('actor')) : null;
+    const limit = int(Number(p.get('limit') ?? 50), 1, 100) ?? 50;
+    const [r, staff] = await Promise.all([
+      db.query(
+        `SELECT l.*, a.name AS actor_name, t.name AS user_name, t.public_no, t.deleted_at,
+                s.sanction_type, s.status, s.start_at, s.expires_at, s.is_permanent, s.reason_description, s.internal_note, s.created_panel_role, s.source,
+                rr.title AS reason_title, (SELECT count(*)::int FROM moderation_evidence e WHERE e.sanction_id = s.id) AS evidence,
+                (SELECT x.decision_note FROM sanction_appeals x WHERE x.id = (l.detail->>'appeal')::bigint) AS decision_note
+           FROM sanction_audit_logs l
+           LEFT JOIN users a ON a.id = l.actor LEFT JOIN users t ON t.id = l.target_user
+           LEFT JOIN user_sanctions s ON s.id = l.sanction_id
+           LEFT JOIN sanction_reasons rr ON rr.code = coalesce(s.reason_code, l.detail->>'reason')
+          WHERE ${STAFF_WORK} AND ($2::bigint IS NULL OR l.id < $2) AND ($3::uuid IS NULL OR l.actor = $3)
+          ORDER BY l.id DESC LIMIT $4`,
+        [LOGGED, before, actor, limit + 1],
+      ),
+      db.query(`SELECT u.id, u.name FROM users u WHERE u.id IN (SELECT l.actor FROM sanction_audit_logs l WHERE ${STAFF_WORK}) ORDER BY u.name`, [LOGGED]),
+    ]);
+    const rows = r.rows.slice(0, limit).map(logView);
+    return { rows, next: r.rows.length > limit ? rows.at(-1).id : null, staff: staff.rows.map((x) => ({ id: x.id, name: staffName(x.name) })) };
+  },
+
   async 'POST /api/admin/sanctions'(req) {
     const me = await auth(req);
     const perms = await permsOf(me);
     // Someone with no sanction permission at all is refused (and the try recorded) before the body is checked.
     if (!perms.size) {
-      await audit(db, { actor: me.id, role: me.role, action: 'apply', result: 'denied', detail: { why: 'no_permission' } });
+      await audit(db, { ...by(me), action: 'apply', result: 'denied', detail: { why: 'no_permission' } });
       throw new HttpError(403, 'Yetkili hesabı gerekli');
     }
     const b = await readJson(req, 40_000);
@@ -1306,17 +1388,17 @@ export const sanctionRoutes = {
     }
     const need = permFor(type, minutes);
     const evidence = evidenceOf(b.evidence);
-    // Güncelleme 8: evidence is required (a report it comes from counts); without it, anyone but a Süper yönetici
-    // only proposes, and a Süper yönetici decides.
-    const needsSuper = !evidence.length && !b.reportId && !isSuper(me);
-    // Waiting for a Süper yönetici widens nothing: who may propose what stays as it was.
-    // From Operasyon yöneticisi up (STAFF_RANK) nothing waits for a second person; below it the heavy ones do.
-    const approval = staffRank(me) < DIRECT_RANK && ((!!step && (step.requires_approval || heavy(type, minutes))) || (HEAVY_APPROVAL && heavy(type, minutes)));
+    // From Operasyon yöneticisi up (STAFF_RANK) nothing waits for anyone. Below it one waits when it has no evidence
+    // (Güncelleme 8; a report it comes from counts) or is heavy.
+    const direct = staffRank(me) >= DIRECT_RANK;
+    // Waiting for want of evidence widens nothing: who may propose what stays as it was.
+    const needsSuper = !direct && !evidence.length && !b.reportId;
+    const approval = !direct && ((!!step && (step.requires_approval || heavy(type, minutes))) || (HEAVY_APPROVAL && heavy(type, minutes)));
     const pending = needsSuper || approval;
     // A step that waits for approval may be proposed with the timed permission; whoever approves needs the full one.
     const base = type === 'account_ban' ? 'sanction.ban' : type === 'device_ban' ? 'sanction.device_ban' : need;
     if (!perms.has(need) && !(approval && perms.has(base))) {
-      await audit(db, { actor: me.id, role: me.role, action: 'apply', target: target.id, result: 'denied', detail: { type, minutes, need } });
+      await audit(db, { ...by(me), action: 'apply', target: target.id, result: 'denied', detail: { type, minutes, need } });
       throw new HttpError(403, `Bu yaptırım için yetkin yok (${PERMS[need]})`);
     }
     if (SCOPE(type) === 'room') {
@@ -1362,20 +1444,19 @@ export const sanctionRoutes = {
     if (s.is_permanent && (s.sanction_type === 'account_ban' || s.sanction_type === 'device_ban')) {
       const need = s.sanction_type === 'account_ban' ? 'sanction.ban_permanent' : 'sanction.device_ban_permanent';
       if (!perms.has(need)) {
-        await audit(db, { actor: me.id, role: me.role, action: 'lift', sanction: s.id, target: s.user_id, result: 'denied' });
+        await audit(db, { ...by(me), action: 'lift', sanction: s.id, target: s.user_id, result: 'denied' });
         throw new HttpError(403, 'Ömür boyu banı yalnızca yetkili platform yöneticisi kaldırabilir');
       }
     }
-    return { sanction: await staffView(await liftSanction({ id: me.id, role: me.role }, s, why)) };
+    return { sanction: await staffView(await liftSanction({ id: me.id, role: me.role, panelRole: me.panel?.role }, s, why)) };
   },
 
+  /** Approving or rejecting one that waits: from Operasyon yöneticisi up ('sanction.approve', permsOf). */
   async 'POST /api/admin/sanctions/approve'(req) {
     const { u: me, perms } = await staffWith(req, 'sanction.approve');
     const b = await readJson(req);
     const s = await sanctionRow(db, idOf(b.id));
     if (!s || s.status !== 'pending') throw new HttpError(404, 'Onay bekleyen yaptırım bulunamadı');
-    if (s.created_by === me.id) throw new HttpError(403, 'Kendi önerdiğin yaptırımı başka bir yetkili onaylamalı');
-    if (s.needs_super && !isSuper(me)) throw new HttpError(403, 'Kanıtsız verilen yaptırımı yalnız Süper yönetici onaylar ya da reddeder');
     await mayTouch(me, s, b.approve === true ? 'approve' : 'reject');
     const minutes = s.expires_at ? Math.round((new Date(s.expires_at) - new Date(s.start_at)) / 60_000) : null;
     if (!perms.has(permFor(s.sanction_type, minutes))) throw new HttpError(403, 'Bu yaptırımı onaylama yetkin yok');
@@ -1385,7 +1466,7 @@ export const sanctionRoutes = {
     if (b.approve !== true) {
       const r = await db.query("UPDATE user_sanctions SET status = 'rejected', approved_by = $2, approved_at = now() WHERE id = $1 AND status = 'pending' RETURNING id", [s.id, me.id]);
       if (!r.rowCount) throw new HttpError(409, DECIDED);
-      await audit(db, { actor: me.id, role: me.role, action: 'reject', sanction: s.id, target: s.user_id, detail: { note } });
+      await audit(db, { ...by(me), action: 'reject', sanction: s.id, target: s.user_id, detail: { note } });
       return { sanction: await staffView(await sanctionRow(db, s.id)) };
     }
     // The time starts when it is approved, not when it was proposed.
@@ -1395,7 +1476,7 @@ export const sanctionRoutes = {
       [s.id, me.id, minutes],
     );
     if (!r.rowCount) throw new HttpError(409, DECIDED);
-    await audit(db, { actor: me.id, role: me.role, action: 'approve', sanction: s.id, target: s.user_id, detail: { note } });
+    await audit(db, { ...by(me), action: 'approve', sanction: s.id, target: s.user_id, detail: { note } });
     const row = await sanctionRow(db, s.id);
     await takeEffect(row);
     return { sanction: await staffView(row) };
@@ -1408,7 +1489,7 @@ export const sanctionRoutes = {
     if (!s) throw new HttpError(404, 'Yaptırım bulunamadı');
     const [e] = evidenceOf([{ kind: b.kind, content: b.content }]);
     const r = await db.query('INSERT INTO moderation_evidence (sanction_id, kind, content, added_by) VALUES ($1,$2,$3,$4) RETURNING *', [s.id, e.kind, e.content, me.id]);
-    await audit(db, { actor: me.id, role: me.role, action: 'evidence', sanction: s.id, target: s.user_id, detail: { kind: e.kind } });
+    await audit(db, { ...by(me), action: 'evidence', sanction: s.id, target: s.user_id, detail: { kind: e.kind } });
     return { evidence: { id: Number(r.rows[0].id), kind: e.kind, content: e.content } };
   },
 
@@ -1445,7 +1526,7 @@ export const sanctionRoutes = {
     if (b.outcome !== 'needs_review') await mayTouch(me, s, `appeal_${b.outcome}`, 'appeal');
     if (b.outcome === 'reduced' || b.outcome === 'lifted') {
       if (!perms.has('sanction.appeal_decide')) {
-        await audit(db, { actor: me.id, role: me.role, action: `appeal_${b.outcome}`, sanction: s.id, target: s.user_id, result: 'denied' });
+        await audit(db, { ...by(me), action: `appeal_${b.outcome}`, sanction: s.id, target: s.user_id, result: 'denied' });
         throw new HttpError(403, 'Süre azaltma veya kaldırma için itiraz karar yetkisi gerekli');
       }
       if (s.is_permanent && (s.sanction_type === 'account_ban' || s.sanction_type === 'device_ban') && !perms.has(s.sanction_type === 'account_ban' ? 'sanction.ban_permanent' : 'sanction.device_ban_permanent'))
@@ -1459,12 +1540,12 @@ export const sanctionRoutes = {
       if (!s.is_permanent && end >= new Date(s.expires_at)) throw new HttpError(400, 'Yeni süre şimdikinden kısa olmalı');
       if (s.status !== 'active') throw new HttpError(409, 'Bu yaptırım artık sürmüyor');
       await db.query('UPDATE user_sanctions SET expires_at = $2, is_permanent = false WHERE id = $1', [s.id, end]);
-      await audit(db, { actor: me.id, role: me.role, action: 'appeal_reduced', sanction: s.id, target: s.user_id, detail: { before: s.expires_at, after: end, appeal: Number(a.id) } });
+      await audit(db, { ...by(me), action: 'appeal_reduced', sanction: s.id, target: s.user_id, detail: { before: s.expires_at, after: end, appeal: Number(a.id) } });
       if (MUTES.includes(s.sanction_type)) await refreshVoice(s.user_id);
     } else if (b.outcome === 'lifted') {
-      if (s.status === 'active' || s.status === 'pending') await liftSanction({ id: me.id, role: me.role }, s, `İtiraz kabul edildi: ${note}`);
+      if (s.status === 'active' || s.status === 'pending') await liftSanction({ id: me.id, role: me.role, panelRole: me.panel?.role }, s, `İtiraz kabul edildi: ${note}`);
     } else {
-      await audit(db, { actor: me.id, role: me.role, action: `appeal_${b.outcome}`, sanction: s.id, target: s.user_id, detail: { appeal: Number(a.id) } });
+      await audit(db, { ...by(me), action: `appeal_${b.outcome}`, sanction: s.id, target: s.user_id, detail: { appeal: Number(a.id) } });
     }
     const done = b.outcome !== 'needs_review';
     const r = await db.query(
@@ -1503,7 +1584,7 @@ export const sanctionRoutes = {
           x.approval,
           me.id,
         ]);
-      await audit(c, { actor: me.id, role: me.role, action: 'policy', detail: { reason: b.reason, before: before.map((p) => [p.sanction_type, p.minutes]), after: steps.map((p) => [p.type, p.minutes]) } });
+      await audit(c, { ...by(me), action: 'policy', detail: { reason: b.reason, before: before.map((p) => [p.sanction_type, p.minutes]), after: steps.map((p) => [p.type, p.minutes]) } });
     });
     const pol = await db.query('SELECT * FROM sanction_policies WHERE reason_code = $1 ORDER BY step', [b.reason]);
     return { policies: pol.rows.map((p) => ({ reason: p.reason_code, step: p.step, type: p.sanction_type, minutes: p.minutes, windowDays: p.window_days, auto: p.auto, requiresApproval: p.requires_approval })) };
@@ -1523,9 +1604,10 @@ export const sanctionRoutes = {
     const uid = userId(b.user);
     if (!(b.permission in PERMS)) throw new HttpError(400, 'Geçersiz yetki');
     if (uid === me.id) throw new HttpError(400, 'Kendi yetkini değiştiremezsin');
+    if (b.grant === true && !(b.permission in GRANTABLE)) throw new HttpError(400, 'Onay yetkisi kişiye verilmez: bekleyen yaptırımı Operasyon yöneticisi ya da Süper yönetici onaylar');
     if (b.grant === true) await db.query('INSERT INTO admin_permissions (user_id, permission, granted_by) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', [uid, b.permission, me.id]);
     else await db.query('DELETE FROM admin_permissions WHERE user_id = $1 AND permission = $2', [uid, b.permission]);
-    await audit(db, { actor: me.id, role: me.role, action: b.grant === true ? 'grant' : 'revoke', target: uid, detail: { permission: b.permission } });
+    await audit(db, { ...by(me), action: b.grant === true ? 'grant' : 'revoke', target: uid, detail: { permission: b.permission } });
     const u = (await db.query('SELECT id, role FROM users WHERE id = $1', [uid])).rows[0];
     return { permissions: [...(await permsOf(u))] };
   },
@@ -1610,7 +1692,7 @@ export const sanctionRoutes = {
     const b = await readJson(req);
     const r = await db.query('UPDATE evasion_alerts SET seen_at = now(), seen_by = $2 WHERE id = $1 AND seen_at IS NULL RETURNING *', [idOf(b.id, 'uyarı'), me.id]);
     if (!r.rowCount) throw new HttpError(404, 'Uyarı bulunamadı ya da zaten görüldü');
-    await audit(db, { actor: me.id, role: me.role, action: 'evasion_seen', target: r.rows[0].user_id, device: r.rows[0].device_id, detail: { alert: Number(r.rows[0].id), sanctioned: r.rows[0].sanctioned_user } });
+    await audit(db, { ...by(me), action: 'evasion_seen', target: r.rows[0].user_id, device: r.rows[0].device_id, detail: { alert: Number(r.rows[0].id), sanctioned: r.rows[0].sanctioned_user } });
     return { ok: true };
   },
 
@@ -1621,7 +1703,7 @@ export const sanctionRoutes = {
     const note = text(b.note, 3, 300, 'Not');
     const r = await db.query("UPDATE device_registry SET risk_status = $2, risk_note = left($3 || ' · ' || risk_note, 300) WHERE id = $1 RETURNING *", [idOf(b.device, 'cihaz'), b.status, `İnceleme: ${note}`]);
     if (!r.rowCount) throw new HttpError(404, 'Cihaz bulunamadı');
-    await audit(db, { actor: me.id, role: me.role, action: 'device_review', device: r.rows[0].id, detail: { status: b.status, note } });
+    await audit(db, { ...by(me), action: 'device_review', device: r.rows[0].id, detail: { status: b.status, note } });
     return { device: deviceView(r.rows[0]) };
   },
 
