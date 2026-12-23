@@ -414,7 +414,6 @@ export function campaignWhen(c: CatalogCampaign, now = Date.now()) {
 }
 
 // --- Zorunlu sürüm -------------------------------------------------------------------------------------------
-const VERSION = /^\d+(\.\d+){0,2}$/;
 const parts = (v: string) => {
   const m = /^\s*v?(\d{1,9})(?:\.(\d{1,9}))?(?:\.(\d{1,9}))?(?:[-+].*)?\s*$/.exec(v);
   return m ? [Number(m[1]), Number(m[2] ?? 0), Number(m[3] ?? 0)] : null;
@@ -425,11 +424,4 @@ export function compareVersion(a: string, b: string) {
   const y = parts(b) ?? [0, 0, 0];
   for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1;
   return 0;
-}
-/** Null when the server will take `v` from an admin on `appVersion`, else what to fix. */
-export function versionError(v: string, appVersion: string) {
-  const s = v.trim();
-  if (s.length > 20 || !VERSION.test(s)) return 'Sürüm 1.2.3 biçiminde olmalı.';
-  if (compareVersion(s, appVersion) > 0) return `Kendi uygulamandan (${appVersion}) yeni bir sürümü zorunlu yapamazsın.`;
-  return null;
 }
