@@ -718,6 +718,8 @@ Herkese açık yanıtta yalnız kod vardır; değer, eşik ve ilgili hesaplar y�
 | Kod | Anlamı | Eşik (varsayılan) |
 |---|---|---|
 | `disk_low` | Sunucu diskinde boş yer azaldı (eski yedekler, Docker kayıtları) | `ALERT_DISK_FREE_PCT` (%15 altı) |
+| `backup_failed` | Son gece yedeği tamamlanmadı: veritabanı yedeği alınamadı ya da kopya sunucu dışına gitmedi (neden yazılıdır; ayrıntı `/var/log/similar-backup.log`). Sonraki sorunsuz yedekte biter | — |
+| `backup_stale` | Gece yedeği hiç çalışmadı ya da sonucunu yazamadı | `ALERT_BACKUP_STALE_H` (26 saatten fazla) |
 | `errors_5xx` | Son 15 dakikada çok sayıda sunucu hatası | `ALERT_5XX_15M` (20'den fazla) |
 | `finance_sync_stale` | Finans paneline aktarım uzun süredir başarılı olmadı (panel kapalı / anahtar yanlış) | `ALERT_FINANCE_STALE_MIN` (15 dk) |
 | `finance_sync_failed` | Panelin reddettiği para olayları bekliyor | 1 ve üstü |
@@ -741,7 +743,10 @@ Herkese açık yanıtta yalnız kod vardır; değer, eşik ve ilgili hesaplar y�
 
 Alarm geldiğinde: `GET /api/admin/alerts` ile ayrıntıya bakın; para alarmıysa ilgili özelliği kapatın, hesabı `GET /api/admin/wallet/audit?user=` ile inceleyin.
 
-### Yedek alarmı (healthchecks.io)
+### Yedek alarmı
+`backup.sh` her çalışmanın sonucunu veritabanına yazar (`backup_state`). Sorun olunca `backup_failed` ya da `backup_stale` çıkar: Finance Control'de her sayfanın üstünde **YEDEK** şeridi, ayrıntısı **Sunucu durumu** sayfasında. Sorunu giderince `sudo /opt/similar/backup.sh` ile hemen yeniden denenebilir; iyi biterse uyarı kalkar.
+
+Sunucunun kendisi kapalıysa bu uyarı da çıkamaz; onun için dışarıdan ikinci bir alarm (isteğe bağlı, healthchecks.io):
 1. https://healthchecks.io adresinden ücretsiz hesap açın → **Add Check**: ad `similar-yedek`, Period **1 day**, Grace **2 hours**.
 2. Verilen adresi (`https://hc-ping.com/…`) sunucuda `.env`'e `BACKUP_PING_URL=` olarak yazın. Yeniden başlatma gerekmez; `backup.sh` her gece okur.
 3. Yedek başarılıysa betik bu adrese, başarısızsa `…/fail`'e haber verir; hiç haber gelmezse ya da hata gelirse healthchecks.io e-posta atar. Bu yeni `backup.sh` ile çalışır (yukarıda **Yedek**).

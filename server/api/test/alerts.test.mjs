@@ -2,7 +2,9 @@
 // fires, and a fake Sentry that records the envelopes the API sends.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import http from 'node:http';
+import path from 'node:path';
 
 import { rnd, startApi } from './harness.mjs';
 
@@ -128,5 +130,33 @@ describe('health warnings', () => {
     assert.equal(by.errors_5xx.value, 2);
     assert.equal(j.recentFailures[0].path, '/api/wallet/purchase');
     assert.match(by.disk_low.message, /boş yer/);
+  });
+
+  test('the nightly backup: what backup.sh writes becomes a warning, and the next good run ends it', async () => {
+    // The statement of the script itself, with psql's :'name' filled in as psql does.
+    const sh = fs.readFileSync(path.join(import.meta.dirname, '../../infra/backup.sh'), 'utf8');
+    const sql = sh.match(/<<'SQL' \|\|\n([\s\S]*?)\nSQL\n/)[1];
+    const quote = (v) => `'${v.replaceAll("'", "''")}'`;
+    const run = (ok, why = '') => h.sql.query(sql.replaceAll(":'ok'", quote(ok)).replaceAll(":'why'", quote(why)));
+    const only = async () => (await call('GET', '/api/admin/alerts?only=backup', null, a.session))[1].warnings;
+
+    assert.ok(!(await codes()).some((c) => c.startsWith('backup_')), 'a new server starts without a warning');
+    await run('0', "yedek sunucu dışına gitmedi: 'x'");
+    assert.ok((await codes()).includes('backup_failed'));
+    const [w, ...more] = await only();
+    assert.deepEqual([w.code, w.message, more], ['backup_failed', "Gece yedeği tamamlanmadı: yedek sunucu dışına gitmedi: 'x'", []]);
+    assert.equal(w.value, w.details.failedAt);
+    assert.equal((await call('GET', '/api/admin/alerts?only=backup', null, b.session))[0], 403);
+    const all = (await call('GET', '/api/admin/alerts', null, a.session))[1].warnings;
+    assert.equal(all.filter((x) => x.code === 'backup_failed').length, 1);
+
+    await run('1');
+    assert.deepEqual(await only(), []);
+    await h.sql.query("UPDATE backup_state SET ok_at = now() - interval '25 hours'");
+    assert.deepEqual(await only(), [], 'a night that runs a little later is no warning');
+    await h.sql.query("UPDATE backup_state SET ok_at = now() - interval '27 hours'");
+    assert.deepEqual((await only()).map((x) => [x.code, x.message]), [['backup_stale', 'Gece yedeği 27 saattir alınmadı']]);
+    await run('1');
+    assert.ok(!(await codes()).some((c) => c.startsWith('backup_')));
   });
 });
