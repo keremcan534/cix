@@ -109,6 +109,9 @@ const viaXhr: Reader = async (feed, done) => {
     if (xhr.readyState === 4 && !closed) done(xhr.status === 200 ? 'ended' : `line ${xhr.status}`);
   };
   xhr.onprogress = () => {
+    // A refusal's own words (429, 503…) are not the line: read as its first bytes they counted as "connected", so the
+    // waits between the tries never grew.
+    if (xhr.status !== 200) return;
     const all = xhr.responseText ?? '';
     if (all.length > seen) {
       feed(all.slice(seen));

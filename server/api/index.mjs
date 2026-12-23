@@ -225,9 +225,11 @@ const SITE_ORIGIN = /^https:\/\/(www\.)?similarclub\.online$/;
  * Requests per minute. Sign-in is counted per IP. Everything else per session, plus a wider per-IP ceiling:
  * Turkish mobile carriers put many phones behind one address (CGNAT), so a per-IP limit alone would block
  * real people at busy hours. Env overrides for load tests and CI.
+ * A session's was 120 until 23 Dec 2026. Going in and out of a room is about 30 requests and opening a chat about 10,
+ * so people looking round a few rooms were refused (819 times in three hours, at most 115 in a minute).
  */
 const RATE_AUTH = Number(env.RATE_AUTH ?? 20);
-const RATE_ALL = Number(env.RATE_ALL ?? 120);
+const RATE_ALL = Number(env.RATE_ALL ?? 300);
 const RATE_IP = Number(env.RATE_IP ?? Math.max(RATE_ALL * 5, 600));
 // Stored files opened from one address in a minute (many phones can share one, and a feed is many photos).
 const RATE_FILES = Number(env.RATE_FILES ?? 3000);
