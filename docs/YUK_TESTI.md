@@ -411,10 +411,10 @@ ikinci turda sıra ters.
 - **Anlar'ın sayaçları (Claude):** Haftada on binlerce an olunca Önerilen'in 30 saniyelik sıralaması da pahalanır
   (17,5 bin anda 0,2–0,9 sn). O zaman her anın beğeni ve yorum sayısı kendi satırında tutulmalı.
 - **Hız sınırları:**
-  - IP başına dakikada 600 istek ve 20 giriş sınırı var.
+  - Kişi başına dakikada 300, IP başına 1500 istek ve 20 giriş sınırı var (23 Aralık 2026'ya kadar 120 ve 600).
   - Aynı internet bağlantısını paylaşan kişiler (yurt, kafe, bazı mobil operatörler) birlikte sayılır. Bu sınır
-    yaklaşık 25 çok aktif kişiye kadar sorun çıkarmaz.
-  - Reklamdan sonra API kaydındaki 429 hatalarına bakılır, gerekirse `RATE_IP` yükseltilir.
+    yaklaşık 60 çok aktif kişiye kadar sorun çıkarmaz.
+  - Reklamdan sonra API kaydındaki 429 hatalarına bakılır, gerekirse `RATE_ALL` ve `RATE_IP` yükseltilir.
 - **Gerçek makinede ölçüm:** Makine büyüyünce, yayından önce (sunucu hâlâ test modundayken) aynı test canlı makineye
   karşı bir kez çalıştırılmalı. En doğru sayıyı bu verir. Bunun için testin GitHub Actions'tan çalışacak şekilde
   hazırlanması gerekir, çünkü Claude'un çalıştığı ortamdan ses bağlantısı kurulamıyor.
