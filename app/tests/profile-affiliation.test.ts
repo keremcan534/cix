@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 
 import { AGENCIES, agencyOf } from '@/data/agency';
 import { ME, USERS } from '@/data/mock';
+import { NO_EXTRAS } from '@/data/profile';
 import { INITIAL_RBAC, initialUserRoles, shownStaffBadge } from '@/data/rbac';
 import { agencyLinkOf, agencyScreensHidden, myCompletion, theirAgencyRole, profileFromServer, rowVisible, streamerCenterVisible, type ServerMeView } from '@/lib/me-view';
 import type { Me, MyAgency } from '@/lib/agency-net';
@@ -164,10 +165,20 @@ describe('Canlı: profilim sunucudan (GET /api/me)', () => {
   test('profil tamamlama doldurulan alanlara göre, demonun ek alanları sayılmaz', () => {
     const empty = { ...ME, ...profileFromServer(serverMe({ name: 'Sen' })) };
     const filled = { ...ME, ...profileFromServer(serverMe({ bio: 'Merhaba', city: 'İzmir', gender: 'Kadın', interests: ['🎧 Müzik'], avatarUrl: 'https://x/y.jpg' })) };
-    assert.equal(myCompletion(empty, true), 0);
-    assert.ok(myCompletion(filled, true) > myCompletion(empty, true));
+    // The server's own answer with nothing beyond the basics: read, and empty.
+    const nothing = { extras: NO_EXTRAS, album: 0, photoPost: false, voice: false, genderVerified: false };
+    assert.equal(myCompletion(empty, true, nothing), 0);
+    assert.equal(myCompletion(filled, true, nothing), 46, 'temel bilgiler: 13 maddenin 6’sı');
     // The demo profile counts its sample extras (job, tags, languages): live mode does not.
-    assert.ok(myCompletion(filled, false) > myCompletion(filled, true));
+    assert.ok(myCompletion(filled, false, null)! > 46);
+  });
+
+  test('profil tamamlama: hepsi okunmadan sayı yok; albüm boşken Anlar’daki fotoğraf da beklenir', () => {
+    const filled = { ...ME, verified: false };
+    assert.equal(myCompletion(filled, true, null), null);
+    assert.equal(myCompletion(filled, true, { photoPost: true }), null, 'ek bilgiler okunmadı');
+    assert.equal(myCompletion(filled, true, { extras: NO_EXTRAS, album: 0 }), null, 'paylaşımlar okunmadı');
+    assert.equal(typeof myCompletion(filled, true, { extras: NO_EXTRAS, album: 1 }), 'number', 'albümde fotoğraf varsa paylaşımlar beklenmez');
   });
 });
 

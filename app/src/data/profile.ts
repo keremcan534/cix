@@ -77,11 +77,11 @@ const MY_EXTRAS: ProfileExtras = {
   birthday: '2002-11-13',
 };
 
-/** Nothing filled in: what everyone has in live mode, where the server keeps none of these fields. */
+/** Nothing filled in. Live, someone's extras are the server's (lib/profile-more extrasFromServer), these until read. */
 export const NO_EXTRAS: ProfileExtras = { height: 0, weight: 0, job: '', languages: [], zodiac: '', slogan: null, tags: [], relationship: '', education: '', birthday: '' };
 
 /** Sample extras for the offline demo. In live mode (a server address is set; read on each call so a test can
- *  switch it) nobody has any, me included: a made-up height, job or birthday must not show as someone's. */
+ *  switch it) nobody has a sample one, me included: a made-up height, job or birthday must not show as someone's. */
 export const profileExtras = (user: User): ProfileExtras => {
   if (process.env.EXPO_PUBLIC_API_URL) return NO_EXTRAS;
   if (user.id === 'me') return MY_EXTRAS;
@@ -105,22 +105,25 @@ export const profileExtras = (user: User): ProfileExtras => {
   };
 };
 
-/** Profile completion percentage (0-100) based on filled fields. */
-export const profileCompletion = (user: User, x: ProfileExtras, photoCount: number) => {
+/**
+ * Profile completion percentage (0-100) based on filled fields; 100 for someone who filled in everything (owners,
+ * 23 Dec 2026). `verified`: the check they can pass now, not only the blue badge (lib/me-view myCompletion).
+ */
+export const profileCompletion = (user: User, x: ProfileExtras, has: { verified: boolean; photo: boolean; voice: boolean }) => {
   const checks = [
     !!user.avatar,
     user.name.trim().length > 0 && user.name !== 'Sen',
     user.bio.trim().length > 0,
     user.city.trim().length > 0,
-    user.verified,
+    has.verified,
     !!user.gender,
     (user.interests?.length ?? 0) > 0,
     !!x.slogan,
     x.tags.length > 0,
-    photoCount > 0,
+    has.photo,
     !!x.job,
     x.languages.length > 0,
-    false, // voice intro (Kayıt) — not recorded yet
+    has.voice, // Ses tanıtımı (Kayıt)
   ];
   return Math.round((checks.filter(Boolean).length / checks.length) * 100);
 };

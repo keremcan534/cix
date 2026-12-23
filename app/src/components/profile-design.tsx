@@ -164,39 +164,42 @@ export function EditButton({ onPress, busy, style }: { onPress: () => void; busy
   );
 }
 
-/** Profilini tamamla: how much is filled in; with `button` the edit button under it (Vitrin). */
-export function CompletionCard({ percent, onPress, button }: { percent: number; onPress: () => void; button?: boolean }) {
+/**
+ * Profilini tamamla: how much is filled in; with `button` the edit button under it (Vitrin). `percent` null: not read
+ * from the server yet, so an empty bar with "–" and no number that would jump.
+ */
+export function CompletionCard({ percent, onPress, button }: { percent: number | null; onPress: () => void; button?: boolean }) {
   const s = useS();
   const { glass } = useTheme();
-  const pct = Math.max(0, Math.min(100, Math.round(percent)));
+  const pct = percent === null ? null : Math.max(0, Math.min(100, Math.round(percent)));
   const bar = (
     <View style={s.head}>
       <IconTile icon="person-outline" tone="pink" />
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <Text style={s.title} numberOfLines={1}>
-          Profilini tamamla
+          {pct === 100 ? 'Profilin tamamlandı' : 'Profilini tamamla'}
         </Text>
         <View style={s.progressRow}>
           <Text style={s.sub} numberOfLines={1}>
             Tamamlanma oranı
           </Text>
           <View style={s.track}>
-            <LinearGradient colors={PROFILE_GRADIENT.completion} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[s.fill, { width: `${pct}%` }]} />
+            <LinearGradient colors={PROFILE_GRADIENT.completion} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[s.fill, { width: `${pct ?? 0}%` }]} />
           </View>
-          <Text style={s.pct}>%{pct}</Text>
+          <Text style={s.pct}>{pct === null ? '–' : `%${pct}`}</Text>
         </View>
       </View>
       {!button && <Ionicons name="chevron-forward" size={18} color={glass.plum} />}
     </View>
   );
   if (!button) return (
-    <PCard onPress={onPress} label={`Profilini tamamla: yüzde ${pct}. Profili düzenle`}>
+    <PCard onPress={onPress} label={pct === null ? 'Profilini tamamla' : `Profilini tamamla: yüzde ${pct}. Profili düzenle`}>
       {bar}
     </PCard>
   );
   return (
     <PCard style={{ gap: 12 }}>
-      <View accessible accessibilityLabel={`Profil tamamlanma oranı yüzde ${pct}`}>{bar}</View>
+      <View accessible accessibilityLabel={pct === null ? 'Tamamlanma oranı' : `Profil tamamlanma oranı yüzde ${pct}`}>{bar}</View>
       <EditButton onPress={onPress} />
     </PCard>
   );

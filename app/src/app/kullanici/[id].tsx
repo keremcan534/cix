@@ -60,7 +60,6 @@ import {
   publicIdOf,
   guardianOf,
   medalsOf,
-  profileCompletion,
   profileExtras,
   titlesOf,
   type ProfileExtras,
@@ -75,7 +74,8 @@ import { callLabel, callPair, heartOf, usePair } from '@/components/one-on-one-b
 import { HeartCard, HeartPin } from '@/components/heart-level';
 import { loadMyList } from '@/lib/live/follows';
 import { splitTies, tieCounts, tiesOf, type TieSide } from '@/lib/follow-ties';
-import { agoText, feed as momentFeed } from '@/lib/live/moments';
+import { agoText, feed as momentFeed, myFeed } from '@/lib/live/moments';
+import { useMyFilled } from '@/lib/live/my-filled';
 import { addAlbumPhoto, followOnServer, loadMe, loadPublicProfile, loadShowcase, profilePatch, removeAlbumPhoto, removeCover, saveMyExtras, saveMyProfile, uploadAvatar, uploadCover, type ProfileEdit, type SocialCounts } from '@/lib/live/profile';
 import { lookOf, useLooks } from '@/lib/live/looks';
 import { useMyAnimatedAvatar } from '@/lib/live/rank-media';
@@ -90,6 +90,7 @@ import { rankBandOf } from '@/lib/rank-theme';
 import { useMyFrame, useMyRankLook } from '@/components/rank/use-rank-look';
 import { rankLookOf } from '@/lib/rank-core';
 import { cityDistanceText, distanceOf } from '@/lib/live/distances';
+import { myCompletion } from '@/lib/me-view';
 import { MEDAL_HOWTO, TITLE_HOWTO, draftFromExtras, extrasFromServer, noteExtrasRefusal, showcaseView, validateExtras, type ExtrasDraft, type ShowcaseView } from '@/lib/profile-more';
 import { ProfileExtrasForm } from '@/components/profile-extras-form';
 import { PostSkeleton, Skeletons } from '@/components/fx/skeleton';
@@ -203,13 +204,13 @@ function UserProfile() {
   useEffect(() => {
     if (!serverId) return;
     let alive = true;
-    momentFeed({ user: serverId })
+    (isMe ? myFeed(serverId) : momentFeed({ user: serverId }))
       .then((list) => alive && setLiveMoments(list.map((m) => ({ id: m.id, userId: id, text: m.text, image: m.imageUrl ?? undefined, likes: m.likes, comments: m.comments, time: agoText(m.createdAt) }))))
       .catch(() => alive && setLiveMoments([]));
     return () => {
       alive = false;
     };
-  }, [serverId, id]);
+  }, [serverId, isMe, id]);
   const counts = social && social.id === serverId ? social.counts : null;
   // Ses tanıtımı: live, the server's (absent from an older server: no card, no invitation); the demo keeps mine here.
   const demoVoice = useDemoVoice();
@@ -275,10 +276,11 @@ function UserProfile() {
   // Live mode: what the person filled in, as the server has it (none until read); the demo's sample values offline.
   const extras = live ? extrasFromServer(counts?.extras) : profileExtras(user);
   const moments = live ? (liveMoments ?? []) : MOMENTS.filter((m) => m.userId === user.id);
-  const photos = moments.filter((m) => m.image).map((m) => m.image!);
   // Live mode: the album is on the server (with ids, to remove one of mine).
   const livePhotos = counts?.photos ?? [];
-  const completion = profileCompletion(user, extras, photos.length + (live ? livePhotos.length : 0));
+  // My own completion: Ben's count (null, live: not read yet).
+  const filled = useMyFilled(isMe ? serverId : null);
+  const completion = isMe ? myCompletion(me, live, live ? filled : { voice: !!demoVoice }) : null;
   // Me: my real Cömertlik (wealth) and Yankı (charm) levels. Others: the server's (live; none until read, null for one
   // they hide) or the demo's.
   const levels: { wealth: number | null; charm: number | null } | null = user.id === 'me' ? { wealth: wealthLevel, charm: charmLevel } : live ? (counts?.levels ?? null) : wealthCharmOf(user.id);
