@@ -246,6 +246,10 @@ jobs:
           BACKUP_S3_SECRET: ${{ secrets.BACKUP_S3_SECRET }}
           BACKUP_AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
           BACKUP_PING_URL: ${{ secrets.BACKUP_PING_URL }}
+          # The same copy on the site's hosting (GoDaddy cPanel): an FTP account of its own, its folder outside public_html.
+          BACKUP_FTP_HOST: ${{ secrets.BACKUP_FTP_HOST }}
+          BACKUP_FTP_USER: ${{ secrets.BACKUP_FTP_USER }}
+          BACKUP_FTP_PASSWORD: ${{ secrets.BACKUP_FTP_PASSWORD }}
           # Rütbe oda mesaj çevirisi (server/api/rank-translate.mjs): the Google Cloud Translation API key; without it
           # the right stays "Yakında".
           GOOGLE_TRANSLATE_KEY: ${{ secrets.GOOGLE_TRANSLATE_KEY }}
@@ -456,7 +460,7 @@ jobs:
               echo "::add-mask::$GOOGLE_SERVICE_ACCOUNT_B64"
             fi
           fi
-          lines=$(for k in GOOGLE_CLIENT_IDS APPLE_CLIENT_IDS MAIL_PROVIDERS MAIL_FROM BREVO_API_KEY RESEND_API_KEY WHATSAPP_NUMBER WHATSAPP_APP_SECRET WHATSAPP_VERIFY_TOKEN OTP_REVIEW_EMAIL OTP_REVIEW_EMAIL_CODE SMS_PROVIDER PHONE_SIGN_IN TWILIO_VERIFY_CHANNELS TWILIO_SID TWILIO_TOKEN TWILIO_VERIFY_SID OTP_REVIEW_PHONE OTP_REVIEW_CODE S3_ENDPOINT S3_BUCKET S3_KEY S3_SECRET S3_PUBLIC_URL BACKUP_S3_BUCKET BACKUP_S3_KEY BACKUP_S3_SECRET BACKUP_AGE_RECIPIENT BACKUP_PING_URL FCM_SERVICE_ACCOUNT_B64 APNS_KEY_B64 APNS_KEY_ID APNS_TEAM_ID GOOGLE_SERVICE_ACCOUNT_B64 FC_ADMIN_EMAIL FC_ADMIN_PASSWORD DIDIT_API_KEY DIDIT_WEBHOOK_SECRET VERIFY_HASH_KEY DIDIT_KYC_WORKFLOW DIDIT_FACE_WORKFLOW DIDIT_LIVENESS_WORKFLOW STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET PAYONEER_ENV PAYONEER_PROGRAM_ID PAYONEER_CLIENT_ID PAYONEER_CLIENT_SECRET GOOGLE_TRANSLATE_KEY ANTHROPIC_API_KEY OPENAI_API_KEY; do
+          lines=$(for k in GOOGLE_CLIENT_IDS APPLE_CLIENT_IDS MAIL_PROVIDERS MAIL_FROM BREVO_API_KEY RESEND_API_KEY WHATSAPP_NUMBER WHATSAPP_APP_SECRET WHATSAPP_VERIFY_TOKEN OTP_REVIEW_EMAIL OTP_REVIEW_EMAIL_CODE SMS_PROVIDER PHONE_SIGN_IN TWILIO_VERIFY_CHANNELS TWILIO_SID TWILIO_TOKEN TWILIO_VERIFY_SID OTP_REVIEW_PHONE OTP_REVIEW_CODE S3_ENDPOINT S3_BUCKET S3_KEY S3_SECRET S3_PUBLIC_URL BACKUP_S3_BUCKET BACKUP_S3_KEY BACKUP_S3_SECRET BACKUP_AGE_RECIPIENT BACKUP_PING_URL BACKUP_FTP_HOST BACKUP_FTP_USER BACKUP_FTP_PASSWORD FCM_SERVICE_ACCOUNT_B64 APNS_KEY_B64 APNS_KEY_ID APNS_TEAM_ID GOOGLE_SERVICE_ACCOUNT_B64 FC_ADMIN_EMAIL FC_ADMIN_PASSWORD DIDIT_API_KEY DIDIT_WEBHOOK_SECRET VERIFY_HASH_KEY DIDIT_KYC_WORKFLOW DIDIT_FACE_WORKFLOW DIDIT_LIVENESS_WORKFLOW STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET PAYONEER_ENV PAYONEER_PROGRAM_ID PAYONEER_CLIENT_ID PAYONEER_CLIENT_SECRET GOOGLE_TRANSLATE_KEY ANTHROPIC_API_KEY OPENAI_API_KEY; do
               v=${!k}
               v=${v#"${v%%[![:space:]]*}"}
               v=${v%"${v##*[![:space:]]}"}
@@ -511,6 +515,17 @@ jobs:
         if: steps.key.outputs.ready == 'true'
         working-directory: .
         run: ssh -i ~/.ssh/deploy ubuntu@$HOST 'sudo docker image prune -f >/dev/null && sudo docker builder prune -f --filter until=168h >/dev/null && sudo docker system df' || echo "::warning::old images could not be removed"
+      # What the nightly backup needs to leave the server (backup.sh), once a place for it is set: rclone sends it, age encrypts it.
+      - name: Install the backup tools
+        if: steps.key.outputs.ready == 'true'
+        working-directory: .
+        run: |
+          ssh -i ~/.ssh/deploy ubuntu@$HOST bash -s <<'SH' || echo "::warning::rclone or age could not be installed: the backup stays on the server"
+          cd /opt/similar
+          sudo grep -qE "^BACKUP_(S3_BUCKET|FTP_HOST|RCLONE_REMOTE)=['\"]?[^'\"[:space:]]" .env || exit 0
+          command -v rclone >/dev/null && command -v age >/dev/null && exit 0
+          sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq rclone age >/dev/null
+          SH
       # Photo storage, end to end (media.mjs storageCheck): a small file put the way the phone puts a photo, read
       # back through the storage's public address and through the API (the way phones open it, "uygulama adresi"),
       # then deleted. Only status and error codes are printed, never a setting.

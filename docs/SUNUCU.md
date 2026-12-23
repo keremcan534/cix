@@ -633,6 +633,16 @@ sudo tar -C backups/talep-dosyalari -cf - --exclude=.yarim . | sudo docker compo
 ```
 Dosyalar yalnız sunucu dışı kopyada kaldıysa önce `talep-dosyalari/` klasörü oradan indirilir; adı `.age` ile bitenler `age -d -i anahtar.txt -o <ad> <ad>.age` ile açılır, sonra aynı iki satır.
 
+### Yedeği GoDaddy'ye gönderme
+Sitenin barındırmasında (GoDaddy cPanel, 50 GB) yalnız yedeğe ait bir klasör. `backup.sh` her gece veritabanı yedeklerini ve yeni kanıt dosyalarını `age` ile şifreleyip şifreli FTP ile oraya koyar. Veritabanı yedekleri orada 30 gün, bu sunucuda 14 gün kalır; kanıt dosyaları orada silinmez. Başka sunucu dışı yer yoksa kanıt dosyasının bu sunucuda ikinci kopyası tutulmaz: biri panelde, biri GoDaddy'dedir.
+
+1. GoDaddy › Hosting › similarclub.online › Araçlar › FTP › **FTP Hesabı Oluştur**: tahmin edilmeyecek bir kullanıcı adı (buraya yazmayın, depo herkese açık), giriş dizini **`public_html` dışında** ayrı bir klasör (betik site klasörüne yazmayı reddeder), kota 20000 MB. Şifre yalnız harf ve rakam olsun, tırnak işareti olmasın.
+2. Anahtar: sahibin bilgisayarında `age-keygen -pq=false -o anahtar.txt` (yeni sürümün varsayılan `age1pq…` türünü sunucudaki `age` 1.1.1 tanımaz). Gizli yarısı (`anahtar.txt`) sunucuya, GitHub'a ya da GoDaddy'ye **konmaz**, en az iki ayrı yerde saklanır: o olmadan yedekler açılmaz.
+3. GitHub › cix › Settings › Secrets and variables › Actions. Secrets: `BACKUP_FTP_HOST` (cPanel'in sunucu adı, `…secureserver.net`; sertifika bu ada göredir), `BACKUP_FTP_USER` (`<ad>@similarclub.online`, tam haliyle), `BACKUP_FTP_PASSWORD`. Variables: `BACKUP_AGE_RECIPIENT` (`age1…`).
+4. Sonraki kurulum ayarları `.env`'e yazar, `rclone` ve `age`'i kurar. Denemek için sunucuda `sudo /opt/similar/backup.sh`: son satırda `→ …secureserver.net` görünmeli, `HATA:` görünmemeli.
+
+Geri alma: cPanel › Dosya Yöneticisi'nde yedek klasöründen dosya indirilir, `age -d -i anahtar.txt -o yedek.sql.gz <dosya>.age` ile açılır, sonra yukarıdaki `restore.sh`. Kanıt dosyaları için `talep-dosyalari/` klasörü indirilir ve her biri aynı komutla açılır; sonra yukarıdaki iki satır.
+
 ## Hata izleme ve acil durum
 Bir şey ters gittiğinde haber almak ve uygulamayı mağazaya yeni sürüm göndermeden yönetmek için. Hepsi isteğe bağlı: ayar boşsa ilgili parça kapalı durur, uygulama ve sunucu eskisi gibi çalışır.
 

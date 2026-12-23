@@ -12,6 +12,9 @@
 #   BACKUP_AGE_RECIPIENT  an age public key (age1…): copies that leave the server are encrypted to it, and only its
 #                         private half, kept off the server, opens them (age -d -i key.txt file.age > file.gz).
 #                         Without it they leave as plain gzip.
+#   BACKUP_FTP_HOST       the site's hosting (GoDaddy cPanel), over encrypted FTP, with BACKUP_FTP_USER and
+#                         BACKUP_FTP_PASSWORD: an FTP account of its own whose folder is outside public_html. Only copies
+#                         encrypted to BACKUP_AGE_RECIPIENT go there; the databases are kept 30 days, evidence files for good.
 #   BACKUP_RCLONE_REMOTE  the older way: a remote configured in the server's rclone (e.g. r2:similar-yedek); copies are
 #                         kept 60 days there.
 # Copies off the server carry the time in their name, so running this more often (hourly) adds copies, never
@@ -29,6 +32,8 @@ DB_NAME=${DB_NAME:-$DB_USER}
 REMOTE=$(get BACKUP_RCLONE_REMOTE)
 BUCKET=$(get BACKUP_S3_BUCKET)
 AGE_TO=$(get BACKUP_AGE_RECIPIENT)
+FTP_HOST=$(get BACKUP_FTP_HOST)
+FTP_USER=$(get BACKUP_FTP_USER)
 PING=$(get BACKUP_PING_URL)
 
 ok=0
@@ -73,8 +78,18 @@ fi
 files=backups/talep-dosyalari
 FILES_KEEP_FREE_KB=$((5 * 1024 * 1024)) # left free on the disk: the next nights' database backups need it, and so does Postgres
 files_new=0
+# With the hosting as the only place off the server, a file that has left for it isn't kept here as well: the panel's own
+# and the hosting's are the two copies. Its bytes only pass through, so less room is enough.
+files_pass=""
+if [ -n "$FTP_HOST" ] && [ -z "$BUCKET$REMOTE" ]; then
+  files_pass=1
+  FILES_KEEP_FREE_KB=$((1024 * 1024))
+fi
+# The evidence files that have left for a place, one per line: one list per place and age key.
+sent_list() { echo "$files.gonderilen-$(printf '%s %s' "$1" "$AGE_TO" | sha256sum | cut -c1-12)"; }
+FTP_PLACE=":ftp:$FTP_USER@$FTP_HOST"
 take_files() {
-  local list new size path free part="$files/.yarim" bad=0
+  local list new left size path free part="$files/.yarim" bad=0
   list=$(docker exec "$cid" sh -c 'if [ -d /data/talep-dosyalari ]; then cd /data/talep-dosyalari && find . -type f -printf "%s %P\n"; fi') ||
     { files_err="panelden dosya listesi alınamadı"; return; }
   # Finished files only (an upload under way is named gelen-…), and no name that could lead out of the folder.
@@ -82,6 +97,8 @@ take_files() {
   [ -n "$list" ] || return 0
   mkdir -p "$files" && chmod 700 "$files" || { files_err="$files açılamadı"; return; }
   new=$(grep -vxFf <(cd "$files" && find . -type f -printf '%s %P\n') <<< "$list" || true)
+  left=$(sent_list "$FTP_PLACE")
+  if [ -n "$files_pass" ] && [ -s "$left" ]; then new=$(awk 'NR == FNR { left[$0]; next } !($2 in left)' "$left" - <<< "$new"); fi
   while read -r size path <&3; do
     [ -n "$path" ] || continue
     free=$(df -Pk "$files" | awk 'NR == 2 { print $4 }')
@@ -103,13 +120,13 @@ take_files() {
 }
 if [ -n "$cid" ]; then take_files || files_err="${files_err:-kopyalama yarıda kaldı}"; fi
 
-# Sends the evidence files that have not left for this place yet: send_files <rclone command> <place>. What left is
-# listed on the server (the bucket's key may not be allowed to look), one list per place and age key: with a new key
-# every file goes again, the old one may be lost.
+# Sends the evidence files that have not left for this place yet: send_files <rclone command> <place> [name of its list].
+# What left is listed on the server (the bucket's key may not be allowed to look); with a new age key every file goes
+# again, the old one may be lost.
 send_files() {
   local list new path f name
   [ -d "$files" ] || return 0
-  list="$files.gonderilen-$(printf '%s %s' "$2" "$AGE_TO" | sha256sum | cut -c1-12)"
+  list=$(sent_list "${3:-$2}")
   touch "$list" || return 1
   new=$(cd "$files" && find . -type f -path './??/*' -printf '%P\n' | sort)
   new=$(grep -vxFf "$list" <<< "$new" || true)
@@ -129,14 +146,46 @@ send_files() {
   rm -f "$stage/kanit.age"
 }
 
+# The site's hosting. The settings go to rclone through its environment, never the command line; the connection must be
+# encrypted and its certificate right (rclone's default). One file at a time: shared hosting allows few connections.
+to_ftp() {
+  RCLONE_FTP_HOST="$FTP_HOST" RCLONE_FTP_USER="$FTP_USER" RCLONE_FTP_PASS="$ftp_pass" RCLONE_FTP_EXPLICIT_TLS=true \
+    RCLONE_TRANSFERS=1 RCLONE_CHECKERS=1 rclone "$@"
+}
+ftp_pass=""
+ftp_err=""
+send_ftp() {
+  local look list path
+  ftp_pass=$(get BACKUP_FTP_PASSWORD)
+  [ -n "$FTP_USER" ] && [ -n "$ftp_pass" ] || { ftp_err="BACKUP_FTP_USER ya da BACKUP_FTP_PASSWORD yok"; return 1; }
+  [ -n "$AGE_TO" ] || { ftp_err="BACKUP_AGE_RECIPIENT yok, oraya şifresiz yedek gitmez"; return 1; }
+  ftp_pass=$(printf '%s' "$ftp_pass" | rclone obscure -) || { ftp_err="rclone çalışmadı"; return 1; }
+  look=$(to_ftp lsf ":ftp:") || { ftp_err="bağlanılamadı (sunucu adı, kullanıcı ya da şifre)"; return 1; }
+  # Never where the site's visitors could fetch it, and not the whole hosting account either.
+  if grep -qiE '^(public_html/|www/|index\.[a-z]+|\.htaccess)$' <<< "$look"; then
+    ftp_err="FTP hesabının klasörü sitenin klasörü; public_html dışında ayrı bir klasör olmalı"
+    return 1
+  fi
+  to_ftp copy "$stage" ":ftp:" || { ftp_err="veritabanı yedekleri gönderilemedi"; return 1; }
+  sent="${sent:+$sent + }$FTP_HOST"
+  to_ftp delete --min-age 30d ":ftp:" --include '/similar-*.sql.gz.age' --include '/finance-*.db.gz.age' ||
+    echo "uyarı: $FTP_HOST üzerindeki 30 günden eski yedekler silinemedi"
+  send_files to_ftp ":ftp:" "$FTP_PLACE" || ftp_err="kanıt dosyaları gönderilemedi"
+  list=$(sent_list "$FTP_PLACE")
+  if [ -n "$files_pass" ] && [ -s "$list" ] && [ -d "$files" ]; then
+    while read -r path; do rm -f "$files/$path"; done < <(cd "$files" && find . -type f -path './??/*' -printf '%P\n' | grep -xFf "../${list##*/}")
+  fi
+  [ -z "$ftp_err" ]
+}
+
 sent=""
-if [ -n "$BUCKET$REMOTE" ]; then
+if [ -n "$BUCKET$REMOTE$FTP_HOST" ]; then
   # What leaves the server, in a private folder: the time in the name, encrypted when a recipient is set.
   stage=$(mktemp -d)
   stamp=$(date -u +%Y-%m-%dT%H%MZ)
   if [ -n "$AGE_TO" ]; then
     command -v age >/dev/null || { echo "age kurulu değil (sudo apt-get install -y age): yedek sunucu dışına gönderilmedi"; exit 1; }
-  else
+  elif [ -n "$BUCKET$REMOTE" ]; then
     echo "uyarı: BACKUP_AGE_RECIPIENT yok, sunucu dışına şifresiz gidiyor"
   fi
   for f in "$out" $fin; do
@@ -174,13 +223,17 @@ if [ -n "$BUCKET$REMOTE" ]; then
   # Last, so the databases are already safe there.
   [ -z "$BUCKET" ] || send_files to_bucket ":s3:$BUCKET" || files_err="${files_err:+$files_err; }$BUCKET kovasına gönderilemedi"
   [ -z "$REMOTE" ] || send_files rclone "$REMOTE" || files_err="${files_err:+$files_err; }$REMOTE hedefine gönderilemedi"
+
+  if [ -n "$FTP_HOST" ]; then
+    rm -f "$stage/kanit.age"
+    send_ftp || true
+  fi
 fi
 
 note=""
 [ "$files_new" = 0 ] || note=" + $files_new yeni kanıt dosyası"
 echo "$(date -u +%FT%TZ) backup $out $(du -h "$out" | cut -f1)${fin:+ + $fin}$note${sent:+ → $sent}"
-if [ -n "$files_err" ]; then
-  echo "HATA: veritabanı yedeği alındı, ama kanıt dosyaları eksik kaldı: $files_err"
-  exit 1
-fi
+[ -z "$files_err" ] || echo "HATA: veritabanı yedeği alındı, ama kanıt dosyaları eksik kaldı: $files_err"
+[ -z "$ftp_err" ] || echo "HATA: yedek bu sunucuda alındı, ama $FTP_HOST tarafına tam gitmedi: $ftp_err"
+[ -z "$files_err$ftp_err" ] || exit 1
 ok=1
