@@ -31,7 +31,7 @@ import { IS_DEMO } from '@/lib/build';
 import { liveMode, reloadServerRooms, useServerRoomList } from '@/lib/live';
 import { useApiGames } from '@/lib/live/api-games';
 import { everyWhileActive } from '@/lib/live/while-active';
-import { womanStrip } from '@/lib/verify-core';
+import { verifyDot, womanStrip } from '@/lib/verify-core';
 import { useAutoMe, watchAutoMe } from '@/lib/live/auto-chat';
 import { liveSignOut } from '@/lib/live/account';
 import { loadMyList } from '@/lib/live/follows';
@@ -41,6 +41,7 @@ import { splitTies, tiesOf, type TieSide } from '@/lib/follow-ties';
 import { agencyScreensHidden, myCompletion, rowVisible, streamerCenterVisible, type MenuFlags } from '@/lib/me-view';
 import { OwnMarkNote } from '@/components/profile-mark';
 import { useMyMarks } from '@/lib/live/marks-live';
+import { useBagUnseen } from '@/lib/bag-seen';
 import { useVisitorsUnseen } from '@/lib/visitors-seen';
 import { GlyphIcon } from '@/components/UiIcon';
 
@@ -110,6 +111,8 @@ export default function ProfileScreen() {
   const visitors = useProfileVisitors();
   // The dot is lit until the visitors are looked at, and again when someone new comes (lib/visitors-seen).
   const unseenVisits = useVisitorsUnseen(visitors.newest);
+  // Çantam's dot: only while something new is in it (lib/bag-seen).
+  const bagUnseen = useBagUnseen(inventory);
   // A visit notice (lib/push-target, lib/live/sync) opens the visitors here; the mark is taken off so the next one does too.
   const { ziyaretciler } = useLocalSearchParams<{ ziyaretciler?: string }>();
   const [visitorsOpen, setVisitorsOpen] = useState(!!ziyaretciler);
@@ -147,13 +150,13 @@ export default function ProfileScreen() {
     {
       icon: 'checkmark-circle-outline',
       label: 'Kimlik Doğrulamam',
-      dot: !me.verified,
+      dot: verifyDot({ verified: me.verified === true, womanVerified: me.womanVerified, genderVerified: live ? server.genderVerified : null }),
       // Live: the ID check (money out) and the face check (the badge), server/api/verify.mjs.
       onPress: live
         ? () => router.push('/kimlik-dogrulama')
         : () => showAlert(me.verified ? 'Gerçek kişi doğrulandı' : 'Doğrulama gerekli', me.verified ? 'Selfie doğrulaman tamam.' : 'Para çekmek ve davet ödülü için selfie doğrulaması yap.'),
     },
-    { icon: 'bag-handle-outline', img: 'gift', label: 'Çantam', dot: inventory.size > 0, onPress: () => router.push('/canta') },
+    { icon: 'bag-handle-outline', img: 'gift', label: 'Çantam', dot: bagUnseen, onPress: () => router.push('/canta') },
     // Etkinlik Merkezi on Odamın Etkinlikleri: my places, the ones that passed, my rooms' events.
     { icon: 'calendar-outline', label: 'Etkinliklerim', onPress: () => openEvents({ tab: 'mine' }) },
     { icon: 'ribbon-outline', img: 'crown', label: 'Cömertlik ve Yankı', onPress: () => router.push('/seviye') },

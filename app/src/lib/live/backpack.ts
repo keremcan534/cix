@@ -7,10 +7,20 @@ import type { GiftBatch } from '@/lib/gift-batch';
 import { applyServerUser, once, toServer } from '@/lib/live';
 import { focusStore } from '@/lib/live/focus-store';
 
-const store = focusStore(api.backpack);
+let lastRead = 0;
+const store = focusStore(() => {
+  lastRead = Date.now();
+  return api.backpack();
+});
 
 /** My backpack and its sources as the server has them; null until read (and always without a server). */
 export const useBackpack = (on = true) => store.useData(on);
+/** My backpack as last read, without reading it again (Ben's dot, lib/bag-seen). */
+export const useBackpackHeld = store.useHeld;
+/** Reads it again when the last read is older than `ms` (Ben coming to the front, as lib/live/bag refreshBagIfOld). */
+export function refreshBackpackIfOld(ms = 60_000) {
+  if (Date.now() - lastRead >= ms) void refreshBackpack();
+}
 /** The last read failed and nothing is held. */
 export const useBackpackFailed = (on = true) => store.useFailed(on);
 /** Reads it again now (the gift panel opening). */
