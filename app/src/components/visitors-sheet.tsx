@@ -5,9 +5,8 @@
 // subscribe. A blurred row has nothing behind it
 // to uncover: the server sends no one's id, name or photo without the right (server/api/social.mjs), and the demo
 // drops them the same way.
-// One sheet for Mesajlar's "Profil ziyaretçilerin" row and the Ben tab's Ziyaretçiler count; a tap on a person opens
-// their profile. `useProfileVisitors` gives both screens the same numbers: from the server in a live build, the
-// sample visitors in the demo.
+// Opened from the Ben tab's Ziyaretçiler count (Mesajlar's own row for it went, owners, 24 Dec 2026); a tap on a person
+// opens their profile. `useProfileVisitors`: from the server in a live build, the sample visitors in the demo.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from '@/lib/router';

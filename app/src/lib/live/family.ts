@@ -630,6 +630,8 @@ export async function chatPage(opts: { after?: string; before?: string } = {}): 
   messages.forEach((m) => m.author && know(m.author));
   return { messages, pins: linesOf(r.pins), unread: typeof r.unread === 'number' ? r.unread : 0, mutedUntil: typeof r.mutedUntil === 'string' ? r.mutedUntil : null };
 }
+/** Only my unread count: no line comes after the greatest id there can be. */
+export const chatUnread = () => chatPage({ after: String(Number.MAX_SAFE_INTEGER) }).then((p) => p.unread);
 export type ChatSend = { text?: string; replyTo?: string; image?: string; voice?: string; room?: string; mentions?: string[]; announce?: boolean };
 export const send = (b: ChatSend) =>
   api.apiRequest<{ message: unknown }>('POST', '/api/family/chat', b).then((r) => {
