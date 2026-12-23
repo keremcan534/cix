@@ -11,7 +11,9 @@ import { SCENES } from '@/components/fx/scenes';
 import { ActionSheet, type SheetOption } from '@/components/ActionSheet';
 import { Avatar, VerifiedBadge, VipBadge } from '@/components/ui';
 import { HeartBadge } from '@/components/heart-level';
+import { FamilyEmblem } from '@/components/family-ui';
 import { CALL_HISTORY, formatDuration, formatIntimacy, intimacyOf, isTodayTime, messageTime } from '@/data/messages-ui';
+import { KABILE_ROUTES, findKabile } from '@/data/kabile';
 import { FOLLOWS_ME, ROOMS, USERS, userById, type Conversation, type User } from '@/data/mock';
 import { showAlert } from '@/lib/alert';
 import { heartView } from '@/lib/heart-tiers';
@@ -30,11 +32,11 @@ import { liveMode, message, oneOnOneOpen, toLocal, toServer, useServerRoomList }
 import { clearLiveCalls, moreLiveCalls, useLiveCallLog, useLiveHearts } from '@/lib/live/call-log';
 import { useLiveFollowers } from '@/lib/live/friends';
 import { useMyServerAgency } from '@/lib/live/me-stats';
+import { useMyFamily } from '@/lib/live/my-family';
 import { usePresenceVersion } from '@/lib/presence';
 import { agencyScreensHidden } from '@/lib/me-view';
 import { loadPair } from '@/lib/live/one-on-one';
 import { Photo } from '@/components/photo';
-import { VisitorsSheet, useProfileVisitors } from '@/components/visitors-sheet';
 import { PeopleSearch } from '@/components/people-search';
 import { useKeepAwakeWhileFocused } from '@/lib/keep-awake-focus';
 import { chatListRows, visibleChats } from '@/lib/chat-list';
@@ -76,7 +78,7 @@ const POPULAR_ROOM = [...ROOMS].sort((a, b) => b.listeners - a.listeners)[0];
 export default function MessagesScreen() {
   // The screen stays on while Mesajlar is in front (owners, 14 Dec 2026).
   useKeepAwakeWhileFocused('mesajlar');
-  const { conversations, blocked, following, recentRooms, markRead, myRoom, me, agencyId, agencyRole, chatPins, pinChat, deleteConversations } = useApp();
+  const { conversations, blocked, following, recentRooms, markRead, myRoom, me, agencyId, agencyRole, familyId, chatPins, pinChat, deleteConversations } = useApp();
   // A woman who streams for an agency sees none of its screens (owners, 25 Nov 2026).
   const myAgency = useMyServerAgency(liveMode());
   const agencyHidden = agencyScreensHidden(me.gender, liveMode() ? myAgency?.role : agencyId && agencyRole !== 'owner' && agencyRole !== 'assistant' ? 'member' : null);
@@ -104,8 +106,6 @@ export default function MessagesScreen() {
   const [picked, setPicked] = useState<Set<string> | null>(null);
   const [busy, setBusy] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [visitorsOpen, setVisitorsOpen] = useState(false);
-  const [visitorsSeen, setVisitorsSeen] = useState(false);
   const [clearedCalls, setClearedCalls] = useState(false);
   // Similar Ekibi: what is new since I last opened it (the demo starts with two of its sample notices new).
   const [teamOpen, setTeamOpen] = useState(false);
@@ -169,10 +169,13 @@ export default function MessagesScreen() {
     [live, liveLog, clearedCalls, blocked],
   );
   const clearCalls = () => (live ? void clearLiveCalls().catch((e) => showAlert('Arama geçmişi temizlenemedi', message(e))) : setClearedCalls(true));
-  // Profil ziyaretçileri: from the server in a live build (how many for everyone, who only with VIP), the sample
-  // visitors in the demo; the Ben tab shows the same numbers (components/visitors-sheet).
-  const visitors = useProfileVisitors();
-  const visitorCount = visitors.count ?? 0;
+  // The family row: my family's chat, or "Aileni bul" without a family (owners, 24 Dec 2026). Undefined: not known yet.
+  const liveFamily = useMyFamily();
+  const demoFamily = useMemo(() => {
+    const f = live ? undefined : findKabile(familyId);
+    return f ? { name: f.name, emblem: undefined, color: undefined, unread: 0 } : null;
+  }, [live, familyId]);
+  const family = live ? liveFamily : demoFamily;
 
   // Whom the search (components/people-search) matches by ID without asking the server: the people this phone knows
   // (my chats, friends, follows, calls); everyone in the demo. Anyone else is asked of the server by their ID.
@@ -190,12 +193,6 @@ export default function MessagesScreen() {
   const partyCover = live ? (lastRoom?.cover ?? '') : (lastRoom?.cover ?? (lastRoomId ? myRoom.cover : POPULAR_ROOM.cover));
   const lastRoomOpen = !!lastRoom;
   const openParty = useCallback(() => (lastRoomId && (!live || lastRoomOpen) ? router.push(`/oda/${lastRoomId}`) : router.push('/(tabs)')), [lastRoomId, live, lastRoomOpen]);
-
-  // Open to everyone: without the Abonelik the visits show blurred and the sheet offers it (components/visitors-sheet).
-  const openVisitors = useCallback(() => {
-    setVisitorsSeen(true);
-    setVisitorsOpen(true);
-  }, []);
 
   const markAllRead = () => {
     const unread = visibleConvs.filter((c) => c.unread > 0);
@@ -310,37 +307,34 @@ export default function MessagesScreen() {
             right={live ? <Photo uri={partyCover} kind="cover" seed={lastRoomKey ?? 'odalar'} style={styles.roomCover} /> : <Image source={{ uri: partyCover }} style={styles.roomCover} />}
           />
           <View style={styles.sep} />
-          <SystemRow
-            icon={<Icon3D name="coin" size={30} />}
-            iconColors={['#F59E0B', '#FBBF24']}
-            title="Aileni bul"
-            subtitle="Birlikte konuşacak insanlar seni bekliyor"
-            onPress={() => router.push('/aile')}
-          />
-          {/* Only shown when someone came; the sheet lists them (blurred without the Abonelik). */}
-          {visitorCount > 0 && (
-            <>
-              <View style={styles.sep} />
-              <SystemRow
-                icon={<Ionicons name="eye" size={22} color="#fff" />}
-                iconColors={['#FF8A97', '#FF6576']}
-                title="Profil ziyaretçilerin"
-                subtitle={`Son 7 günde ${visitorCount} kişi profiline baktı`}
-                onPress={openVisitors}
-                right={
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    {!visitorsSeen && <CountBadge n={visitorCount} />}
-                    <Ionicons name="chevron-forward" size={18} color={colors.textDim} />
-                  </View>
-                }
-              />
-            </>
+          {family ? (
+            <SystemRow
+              icon={<FamilyEmblem emblem={family.emblem} color={family.color} size={34} />}
+              title="Aile sohbeti"
+              subtitle={family.name}
+              onPress={() => router.push(KABILE_ROUTES.sohbet)}
+              right={
+                <View style={styles.sysRight}>
+                  {family.unread > 0 && <CountBadge n={family.unread} />}
+                  <Ionicons name="chevron-forward" size={18} color={colors.textDim} />
+                </View>
+              }
+            />
+          ) : (
+            // Not known yet: words that are right either way, on a row of the same height.
+            <SystemRow
+              icon={<Icon3D name="coin" size={30} />}
+              iconColors={['#F59E0B', '#FBBF24']}
+              title={family === null ? 'Aileni bul' : 'Aile'}
+              subtitle={family === null ? 'Birlikte konuşacak insanlar seni bekliyor' : 'Aile sayfasını aç'}
+              onPress={() => router.push('/aile')}
+            />
           )}
         </View>
       )}
     </View>
     ),
-    [styles, colors, gradientDeep, teamNew, agencyHidden, inAgency, live, filter, lastRoomTitle, lastRoomKey, partyCover, openParty, visitorCount, visitorsSeen, openVisitors],
+    [styles, colors, gradientDeep, teamNew, agencyHidden, inAgency, live, filter, lastRoomTitle, lastRoomKey, partyCover, openParty, family],
   );
   const messagesExtra = useMemo(() => [presence, picked, chatPins], [presence, picked, chatPins]);
   const pressChat = useCallback((userId: string) => (picked ? toggleTick(userId) : setRowMenu(userId)), [picked, toggleTick]);
@@ -487,7 +481,6 @@ export default function MessagesScreen() {
       <ActionSheet visible={menuOpen} options={menuOptions} onClose={() => setMenuOpen(false)} />
       <ActionSheet visible={!!rowMenu} title={rowMenu ? userById(rowMenu).name : undefined} options={rowOptions} onClose={() => setRowMenu(null)} />
       <PeopleSearch visible={searchOpen} people={searchPeople} onClose={() => setSearchOpen(false)} />
-      <VisitorsSheet visible={visitorsOpen} rows={visitors.rows} count={visitors.count} unlocked={visitors.unlocked} days={visitors.days} newest={visitors.newest} onClose={() => setVisitorsOpen(false)} />
       <TeamInbox visible={teamOpen} onClose={() => setTeamOpen(false)} onUnread={setTeamNew} />
     </SafeAreaView>
   );
@@ -593,7 +586,8 @@ function SystemRow({
   onPress,
 }: {
   icon: ReactNode;
-  iconColors: readonly [string, string, ...string[]];
+  /** The circle behind the icon; none for a picture with its own shape (the family's emblem). */
+  iconColors?: readonly [string, string, ...string[]];
   title: string;
   subtitle: string;
   right?: ReactNode;
@@ -603,9 +597,13 @@ function SystemRow({
   const styles = useStyles();
   return (
     <Pressable style={({ pressed }) => [styles.sysRow, pressed && { opacity: 0.8 }]} onPress={onPress}>
-      <LinearGradient colors={iconColors} style={styles.sysIcon}>
-        {icon}
-      </LinearGradient>
+      {iconColors ? (
+        <LinearGradient colors={iconColors} style={styles.sysIcon}>
+          {icon}
+        </LinearGradient>
+      ) : (
+        <View style={styles.sysIcon}>{icon}</View>
+      )}
       <View style={{ flex: 1, gap: 3 }}>
         <Text style={styles.name} numberOfLines={1}>
           {title}
@@ -837,6 +835,7 @@ const useStyles = makeStyles(({ colors, lift, dark }) => ({
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
+  sysRight: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   sysIcon: {
     width: 40,
     height: 40,

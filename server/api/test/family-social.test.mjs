@@ -58,6 +58,9 @@ describe('Aile Faz 2', () => {
     assert.equal(welcomes[0].author, null);
     assert.match(welcomes[0].text, /aileye katıldı/);
     assert.equal(v2.unread, v2.messages.length, 'b hiçbirini okumadı');
+    // Mesajlar's Aile sohbeti row asks only for the count (app lib/live/family chatUnread): no lines come with it.
+    const count = await ok(call('GET', `/api/family/chat?v=2&after=${Number.MAX_SAFE_INTEGER}`, null, b.session), 'yalnız sayı');
+    assert.deepEqual([count.messages, count.unread], [[], v2.unread]);
     assert.equal((await ok(call('POST', '/api/family/chat/read', { id: tagged.id }, b.session), 'oku')).unread, 0);
     // An older app: only lines with an author, its own fields.
     const old = await ok(call('GET', '/api/family/chat', null, b.session), 'eski');
