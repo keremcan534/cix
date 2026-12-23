@@ -294,11 +294,11 @@ Ajans tarafı (`agency.mjs`):
 |---|---|
 | `GET /api/agency/me` | Üyelik, ajanslarım, davetler, isteklerim, platform izinleri |
 | `GET /api/agency/lookup?code=` | Kodla ajans bul |
-| `POST /api/agency/join` | Kod/bağlantı/başvuru ile katılım isteği |
+| `POST /api/agency/join` | Kod/bağlantı/başvuru ile katılım isteği. Cinsiyet doğrulaması eksikse yanıtta `verify: {state, blocked, day}` |
 | `POST /api/agency/requests/respond` · `requests/cancel` | Daveti kabul/ret, isteği geri çek |
 | `POST /api/agency/transfer` | Ayrılma veya başka ajansa geçiş talebi |
 | `GET /api/agency/overview?id=` | Panel özeti: kazanç, oran, performans, bildirim |
-| `GET /api/agency/streamers?id=` | Ajansın kendi yayıncıları (`scope=sub` reddedilir) |
+| `GET /api/agency/streamers?id=` | Ajansın kendi yayıncıları (`scope=sub` reddedilir); doğrulaması eksik olanda `verify: {state, blocked, day}` |
 | `GET /api/agency/subagencies?id=` | Getirilen ajanslar: yalnız ad ve durum |
 | `GET /api/agency/commissions?id=&kind=&format=csv` | Komisyon defteri, toplamlar, CSV |
 | `GET /api/agency/performance?id=` · `report?id=&group=` | Puan, kriterler, geçmiş; dönemsel rapor |

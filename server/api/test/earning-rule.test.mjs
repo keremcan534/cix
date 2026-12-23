@@ -371,6 +371,7 @@ describe('Doğrulamasız yayıncının kazancı', () => {
     const x = v.streamers.find((s) => s.user.id === to.user.id);
     assert.deepEqual([x.agency.name, x.method, x.state, x.blocked, x.week, x.total], ['Kazanç Ajansı', 'admin', 'needed', true, G5, G5]);
     assert.equal(v.on, true);
+    assert.equal(v.perUsd, 1000);
     const all = (await q('SELECT sum(amount) AS n, count(DISTINCT user_id)::int AS p FROM unpaid_earnings'))[0];
     assert.deepEqual([v.totals.total, v.totals.people], [Number(all.n), all.p]);
     assert.equal(v.totals.unverified, v.streamers.length);

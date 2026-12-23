@@ -135,8 +135,9 @@ Payoneer'in kendi durumu ödendi yapar; bildirimin içeriğine bakılmaz. Her ad
 | Partiler | Her hesabın jetonu, nereden geldiği bilinen jeton partilerinin toplamına eşit |
 | Hareket | Her jeton satırı hangi partiden geldiğini yazıyor ve tutar tutuyor |
 | Kilit | Kilitli elmas, hesaptaki elmastan fazla değil |
-| Hediye | Her hediyede alıcıya tam tutarda elmas geçti. Anında ödenen hediyede gönderenden tam tutarda jeton düştü |
-| Ücretli | Her ücretli mesajda ve arama dakikasında ödenen jeton, kazanılan elmasa eşit |
+| Yazılmayan kazanç | Doğrulamasız yayıncıya yazılmayan her kazançta (`unpaid_earnings`) elmas satırı ve ajans komisyonu yok; bir kazanç ya tam yazılır ya hiç (24 Aralık 2026, [`YAYINCI_KURALLARI.md`](YAYINCI_KURALLARI.md)) |
+| Hediye | Her hediyede alıcıya tam tutarda elmas geçti (ya da yazılmayan kazanç kaydı var). Anında ödenen hediyede gönderenden tam tutarda jeton düştü |
+| Ücretli | Her ücretli mesajda ve arama dakikasında ödenen jeton, kazanılan (ya da yazılmayan) elmasa eşit |
 | Özel albüm | Her açılan özel albümde açandan fiyat kadar jeton düştü, yayıncıya aynı tutarda elmas geçti |
 
 ## Nasıl denetleniyor

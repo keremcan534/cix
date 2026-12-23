@@ -22,7 +22,7 @@
 //   POST /api/verify/webhook                       Didit → us, signed (verify-rules.mjs signatureOk); we then read
 //                                                      the decision from Didit's API ourselves
 //   GET  /api/admin/verify?status=&user=&kind=     → { checks, labels }                     (admin, panel)
-//   GET  /api/admin/verify/unverified                    → { day, on, totals, streamers }   the streamers whose earnings
+//   GET  /api/admin/verify/unverified                    → { day, on, perUsd, totals, streamers }   the streamers whose earnings
 //                                                      wait for the face check (earning-rule.mjs)
 //   GET  /api/admin/verify/photos?id=                     → { photos: [{ label, src }] }   Didit's pictures, inline (audited)
 //   POST /api/admin/verify/decide { id, approve, note }       → { check }   review/declined → approved/declined (audited)
@@ -844,6 +844,7 @@ export const verifyRoutes = {
     return {
       day: earnDay(),
       on,
+      perUsd: live().diamondsPerUsd,
       totals: { unverified: r.rowCount, blocked: on ? r.rows.filter((x) => x.state !== 'review').length : 0, people: t.people, week: Number(t.week), total: Number(t.total) },
       streamers: r.rows.map((x) => ({
         user: { id: x.id, name: x.name, publicNo: x.public_no, avatarUrl: x.avatar_url ?? null },
