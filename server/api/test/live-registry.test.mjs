@@ -189,6 +189,7 @@ describe('defaults are today', () => {
       mark_hours: 24,
       family_owner_streamer_ends: null,
       woman_verify_from: null,
+      room_video_from: null,
       bond_levels: '0, 10, 30, 60, 100, 200, 400, 700, 1200, 2000, 3000, 4500, 6500, 9000, 12000, 16000, 21000, 27000, 35000, 45000',
       family_rank_names: 'Aile Reisi, Reis Yardımcısı, Aile Yöneticisi, Kıdemli Üye, Aile Üyesi',
       family_categories: 'Sohbet ve arkadaşlık, Eğlence, Oyun, Müzik, Kültür ve sanat, Rekabet, Sosyal dayanışma, Karma',
@@ -657,6 +658,7 @@ describe('defaults are today', () => {
       'guard_threshold_max',
       'guard_threshold_days',
       'mark_hours',
+      'room_video_from',
       'family_owner_streamer_ends',
       'woman_verify_from',
       'bond_levels',
@@ -1265,6 +1267,32 @@ describe('Odalar', () => {
     assert.equal(impactOf('boss_seat_minutes', 10, 15), 'Patron koltuğunda oturma ve uzatma 10 → 15 dakika.');
     const s = snapshotOf([{ key: 'boss_seat_coins', value: 40_000 }, { key: 'room_staff_away_minutes', value: 90 }]);
     assert.deepEqual([s.bossSeatCoins, s.bossSeatMinutes, s.roomStaffAwayMinutes, s.invalid], [40_000, 10, 5, ['room_staff_away_minutes']]);
+  });
+});
+
+describe('Görüntülü mikrofonlar: kendiliğinden açılma günü', () => {
+  const KEY = 'room_video_from';
+  test('gün, boş ya da varsayılan; en erken yarın; kaldırmak her zaman olur', () => {
+    assert.equal(REGISTRY[KEY].group, 'Görüntülü mikrofonlar');
+    assert.equal(validate(KEY, '18.01.2027'), '2027-01-18');
+    assert.equal(validate(KEY, ''), '');
+    assert.equal(validate(KEY, null), null);
+    refused(() => validate(KEY, '31.02.2027'), /geçerli bir tarih/);
+    refused(() => validate(KEY, 20270118), /tarih olmalı/);
+    assert.deepEqual([snapshotOf([]).roomVideoFrom, snapshotOf([{ key: KEY, value: '' }]).roomVideoFrom, snapshotOf([{ key: KEY, value: '2027-01-18' }]).roomVideoFrom], [null, null, '2027-01-18']);
+    // NOW is 5 Nov 2026, 15:00 in Istanbul.
+    refused(() => checkChange(KEY, null, '2026-11-05', { now: NOW }), /en erken 6 Kasım 2026 olabilir.*hemen açmak için/);
+    checkChange(KEY, null, '2026-11-06', { now: NOW });
+    checkChange(KEY, '2026-11-20', null, { now: NOW });
+    checkChange(KEY, '2026-11-01', '', { now: NOW });
+  });
+
+  test('önizleme ne zaman ne olacağını söyler', () => {
+    const next = { room_video_on: 0 };
+    assert.match(impactOf(KEY, null, '2027-01-18', { now: NOW, next }), /^18 Ocak 2027 günü saat 00\.00’da \(İstanbul\) görüntülü mikrofonlar kendiliğinden açılır; o güne kadar “Yakında” yazar\.$/);
+    assert.match(impactOf(KEY, null, '2027-01-18', { now: NOW, next: { room_video_on: 1 } }), /şu an zaten açık/);
+    assert.match(impactOf(KEY, '2027-01-18', null, { now: NOW, next }), /^Kendiliğinden açılma iptal olur/);
+    assert.equal(impactOf(KEY, null, null, { now: NOW, next }), 'Görünür bir etkisi yok.');
   });
 });
 
