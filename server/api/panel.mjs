@@ -432,6 +432,8 @@ export const PANEL_ROUTES = new Set([
   'GET /api/admin/sanctions/search',
   'GET /api/admin/sanctions/user',
   'GET /api/admin/sanctions/pending',
+  // Kayıtlar: every staff member's sanction work, for the Süper yönetici.
+  'GET /api/admin/sanctions/log',
   // Kaçak şüphesi: an account on a sanctioned account's phone (only a warning), and marking one seen.
   'GET /api/admin/sanctions/evasion',
   'POST /api/admin/sanctions/evasion/seen',

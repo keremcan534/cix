@@ -239,7 +239,7 @@ async function ban(me, target, days, { permanent = false, reason = 'other', repo
     const live = await db.query(`${SANCTION_SELECT} WHERE s.user_id = $1 AND s.sanction_type = 'account_ban' AND ${LIVE_SANCTION}`, [target]);
     const need = live.rows.some((s) => s.is_permanent) ? 'sanction.ban_permanent' : 'sanction.lift';
     if (!perms.has('sanction.lift') || !perms.has(need)) {
-      await audit(db, { actor: me.id, role: me.role, action: 'lift', target, result: 'denied' });
+      await audit(db, { actor: me.id, role: me.role, panelRole: me.panel?.role, action: 'lift', target, result: 'denied' });
       throw new HttpError(403, 'Bu işlem için yaptırım yetkin yok');
     }
     // All or none: a ban a higher rank gave stays, and so do the others.
@@ -249,7 +249,7 @@ async function ban(me, target, days, { permanent = false, reason = 'other', repo
   }
   const need = permanent || days > 90 ? 'sanction.ban_permanent' : 'sanction.ban';
   if (!perms.has(need)) {
-    await audit(db, { actor: me.id, role: me.role, action: 'apply', target, result: 'denied', detail: { type: 'account_ban', days, permanent } });
+    await audit(db, { actor: me.id, role: me.role, panelRole: me.panel?.role, action: 'apply', target, result: 'denied', detail: { type: 'account_ban', days, permanent } });
     throw new HttpError(403, permanent ? 'Süresiz askıya alma için yaptırım yetkin yok' : 'Bu süre için yaptırım yetkin yok');
   }
   const [s] = await applySanction(actor, {
