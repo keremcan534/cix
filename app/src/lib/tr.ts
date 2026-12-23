@@ -2,7 +2,7 @@
 // date instead of a fixed one.
 import { LANG } from '@/lib/i18n';
 
-const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+export const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
 
 // The ablative suffix follows how the last word of the number is said: 5 "beş" → 5'ten, 6 "altı" → 6'dan.
 const UNITS = ['', 'den', 'den', 'ten', 'ten', 'ten', 'dan', 'den', 'den', 'dan'];
@@ -46,7 +46,7 @@ export function periodLabel(period: 'daily' | 'weekly' | 'monthly', now: Date | 
   return `${start.getUTCDate()}–${end.getUTCDate()} ${MONTHS[end.getUTCMonth()]} ${end.getUTCFullYear()}`;
 }
 
-const SHORT_MONTHS = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
+export const SHORT_MONTHS = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
 const two = (n: number) => String(n).padStart(2, '0');
 /** "24 Kas 2026": a moment's date in Türkiye (a date the server set at Monday 00:00 Türkiye stays Monday abroad). */
 export const trDate = (at: Date | number) => {

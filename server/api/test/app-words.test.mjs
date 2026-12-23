@@ -28,6 +28,8 @@ describe('APK’nın okuduğu cevaplarda oyun sözü yok', () => {
       [`${APP_CATALOG}&games=0&lucky=1`, null],
       ['/api/me', u.session],
       ['/api/ledger', u.session],
+      ['/api/ledger/diamonds?period=month', u.session],
+      ['/api/ledger/gifts?period=month', u.session],
       ['/api/wallet/coins', u.session],
       ['/api/wallet/income?period=all', u.session],
       ['/api/games', u.session],
