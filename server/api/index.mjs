@@ -3,6 +3,7 @@
 //   GET  /api/health                                            → { ok, db, version, uptime, warnings }   (public)
 //   GET  /api/me                                                → { user }
 //   GET  /api/ledger                                            → { rows }
+//   GET  /api/ledger/diamonds, /api/ledger/gifts                 Kazanç Detayları (diamond-ledger.mjs)
 //   POST /api/wallet/test-topup { amount, ref }   (test only)   → { user, replay }
 //   POST /api/wallet/gift       { to, amount, ref } (test only) → { user, replay }
 //   POST /api/wallet/exchange   { diamonds, ref, usdTry? }    → { user, replay, coins }
@@ -187,6 +188,7 @@ import { RETURN_HTML as PAYONEER_RETURN_HTML, RETURN_PATH as PAYONEER_RETURN, pa
 import { financeGuardRoutes, startFinanceSweep } from './finance-guard.mjs';
 import { startVerifySweep, stopVerifySweep, verifyRoutes } from './verify.mjs';
 import { hostBonusRoutes, startHostBonus, stopHostBonus } from './host-bonus.mjs';
+import { diamondLedgerRoutes } from './diamond-ledger.mjs';
 import { startVipMonth, stopVipMonth, vipMonthRoutes } from './vip-month.mjs';
 import { startVipLapse, stopVipLapse, vipLapseRoutes } from './vip-lapse.mjs';
 import { refundSyncRoutes, startRefundSync, stopRefundSync } from './refunds.mjs';
@@ -409,6 +411,7 @@ const routes = {
   ...lineRoutes,
   ...walletRoutes,
   ...walletInfoRoutes,
+  ...diamondLedgerRoutes,
   ...economyRoutes,
   ...levelRewardRoutes,
   ...taskRewardRoutes,

@@ -12,7 +12,7 @@ const { TURKISH, trimmed, wordsOf } = require('./text');
 const API = path.join(__dirname, '..', '..', 'server', 'api');
 /** What only the owners' panel, the staff's pages, the website or the server's own log shows: left in Turkish. */
 const STAFF = /^(admin|crew|free-coins|didit-cost|lucky-report|agency-admin|agency-ops|alerts|auto-words|auto-chat-rules|bond-admin|family-admin|finance.*|game-provider.*|gifts-admin|levels-admin|live-registry|live-settings|lucky-live-rules|money-check|money-math|panel|reset-data|role-gifts|server-load.*|shop-plan-rules|smoke-test|support-ai.*|test-admin|web-store.*|win-news-rules|rank-privileges-admin|coins-bank-pay|contact-filter|spam-filter|city-coords|link-fetch|verify-browser|custom-gifts|anim-media|intro-rules|intro-screens|banners|calendar|calendar-rules|birthday-rules|art|thumbs|rank-gift-seed|my-data-tables|payments|shop-items|emoji|stickers|fx|room-rank-rules|agency-level-rules|dance-rules|global-gift-rules|payoneer-api|bond-looks|room-rocket-rules|room-bgs|rank-catalog|alerts|orbit|lucky-art|anim-waves|rank-waves|vip-set|mark-kinds)\.mjs$/;
-const SQL = /\b(SELECT|INSERT|UPDATE|DELETE|WHERE|FROM|JOIN|VALUES|CREATE|ORDER BY|IS NULL|IS NOT)\b/;
+const SQL = /\b(SELECT|INSERT|UPDATE|DELETE|WHERE|FROM|JOIN|VALUES|CREATE|CASE|ORDER BY|IS NULL|IS NOT)\b/;
 /** Fields whose words a phone shows. */
 const FIELD = /^(error|title|body|label|name|description|subtitle|text|note|why|origin|what|reason|detail|message|unit)$/;
 
