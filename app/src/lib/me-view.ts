@@ -1,6 +1,7 @@
 // What the "Ben" tab and my own profile show about me, as plain rules (tests/profile-affiliation.test.ts).
 // With a server (live mode) every number and link here comes from the server: my follower counts and id
-// (lib/live/me-stats), my agency (GET /api/agency/me) and my profile (GET /api/me). The demo data in data/mock,
+// (lib/live/me-stats), my agency (GET /api/agency/me), my profile (GET /api/me) and what else I filled in
+// (lib/live/my-filled). The demo data in data/mock,
 // data/agency and data/profile stays for the offline demo only.
 import { ROLE_LABEL } from '@/data/agency';
 import { MOMENTS, type User } from '@/data/mock';
@@ -8,6 +9,7 @@ import { profileCompletion, profileExtras, type ProfileExtras } from '@/data/pro
 import type { Me } from '@/lib/agency-net';
 import type { ServerMe } from '@/lib/api';
 import { serverNo } from '@/lib/public-no';
+import { verifyCard } from '@/lib/verify-core';
 
 /** /api/me as it may grow: a verified flag and the birth date are read when the server sends them. */
 export type ServerMeView = ServerMe & { verified?: boolean; birthDate?: string | null };
@@ -115,12 +117,25 @@ export function twoLines(label: string): string {
   return `${label.slice(0, at)}\n${label.slice(at + 1)}`;
 }
 
-// The server keeps none of the extra profile fields (height, job, tags…): in live mode none of them count.
-const NO_EXTRAS: ProfileExtras = { height: 0, weight: 0, job: '', languages: [], zodiac: '', slogan: null, tags: [], relationship: '', education: '', birthday: '' };
+/**
+ * What I filled in beyond my basics, as the server last said (lib/live/my-filled); a part not read yet is missing.
+ * `album`: how many photos my album has. `photoPost`: whether a post of mine on Anlar has a photo. `voice`: whether I
+ * have a Ses tanıtımı. `genderVerified`: my gender check passed (an older server doesn't say).
+ */
+export type MyFilled = { extras?: ProfileExtras; album?: number; photoPost?: boolean; voice?: boolean; genderVerified?: boolean };
+/** My posts decide whether I have a photo only while my album is empty: whether they are still to be read for that. */
+export const photoUnsettled = (f: MyFilled | null) => f?.album === 0 && f.photoPost === undefined;
 
-/** Profile completion (%) from what is filled in; the same count as my profile screen (data/profile). */
-export function myCompletion(me: User, live: boolean) {
-  // The server keeps no photo posts on a profile yet, so none count in live mode either.
-  const photos = live ? 0 : MOMENTS.filter((m) => m.userId === me.id && m.image).length;
-  return profileCompletion(me, live ? NO_EXTRAS : profileExtras(me), photos);
+/**
+ * My profile's completion (%), the one count behind Ben's pill and my profile's card. Live: null until all it counts
+ * is read, so a number too low never shows and then jumps. Demo: the sample extras and posts, and the `voice` kept on
+ * this phone. Verified as my profile's own card says it (verifyCard): the gender check gives no blue badge, so with the
+ * badge alone nobody could reach 100.
+ */
+export function myCompletion(me: User, live: boolean, filled: MyFilled | null): number | null {
+  const voice = filled?.voice === true;
+  if (!live) return profileCompletion(me, profileExtras(me), { verified: me.verified, photo: MOMENTS.some((m) => m.userId === me.id && m.image), voice });
+  if (!filled?.extras || filled.album === undefined || photoUnsettled(filled)) return null;
+  const verified = verifyCard({ verified: me.verified, genderVerified: filled.genderVerified, gender: me.gender, isMe: true }).done;
+  return profileCompletion(me, filled.extras, { verified, photo: filled.album > 0 || filled.photoPost === true, voice });
 }

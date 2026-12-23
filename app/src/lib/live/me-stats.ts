@@ -2,7 +2,8 @@
 // Takipçi, Takip and Arkadaş come from my public profile (GET /api/user?id=<my server id>), counted as my three
 // lists are (lib/follow-ties tieCounts: one-way follows, friends apart), my agency from the same answer the /ajans
 // hub shows (GET /api/agency/me). The Ben tab reads both again each time it comes to the front; other screens only
-// read what is there. Without a server address nothing here runs.
+// read what is there. The profile answer also has the extras and album my completion (%) counts (lib/live/my-filled).
+// Without a server address nothing here runs.
 import { useIsFocused } from 'expo-router';
 import { useEffect, useSyncExternalStore } from 'react';
 
@@ -10,10 +11,12 @@ import * as api from '@/lib/api';
 import { agencyNet, type AssistantRemoval, type Me } from '@/lib/agency-net';
 import { tieCounts } from '@/lib/follow-ties';
 import { liveMode, myServerId } from '@/lib/live';
-import { putTies } from '@/lib/live/profile';
+import { myFeed } from '@/lib/live/moments';
+import { myFilled, useMyFilled } from '@/lib/live/my-filled';
+import { noteMyProfile, putTies } from '@/lib/live/profile';
 import { readWhileShown } from '@/lib/live/while-active';
 import { agencyCommissionOf, type AgencyCommission } from '@/lib/host-center';
-import { agencyLinkOf, joinWaiting, type AgencyLink } from '@/lib/me-view';
+import { agencyLinkOf, joinWaiting, photoUnsettled, type AgencyLink } from '@/lib/me-view';
 
 /** `friends` null: an older server that doesn't count them. */
 export type MeStats = { serverId: string; followers: number; following: number; friends: number | null };
@@ -43,11 +46,16 @@ export function refreshMeStats(): Promise<void> {
     if (snap.owner !== id) put({ ...EMPTY, owner: id });
     const [profile, agency] = await Promise.allSettled([api.userProfile(id), agencyNet.me()]);
     if (snap.owner !== id) return;
-    if (profile.status === 'fulfilled') putTies(id, profile.value);
+    if (profile.status === 'fulfilled') {
+      putTies(id, profile.value);
+      noteMyProfile(id, profile.value);
+    }
     put({
       ...(profile.status === 'fulfilled' && { stats: { serverId: id, ...tieCounts(profile.value) }, genderVerified: typeof profile.value.genderVerified === 'boolean' ? profile.value.genderVerified : null }),
       ...(agency.status === 'fulfilled' && agencyPart(agency.value)),
     });
+    // My posts only while they decide my completion (an empty album), and once: a post or a delete keeps it right.
+    if (photoUnsettled(myFilled(id))) await myFeed(id).catch(() => {});
   })().finally(() => (reading = null));
   return reading;
 }
@@ -82,17 +90,19 @@ const useSnap = () => {
 };
 
 /**
- * Ben tab: my server counts and id (null until read, and always without a server); read again on focus, when the app
- * comes back, and a few times more while a read brings nothing (lib/live/while-active readWhileShown).
+ * Ben tab: my server counts and id (null until read, and always without a server) and what my completion counts
+ * (`filled`); read again on focus, when the app comes back, and a few times more while a read brings nothing
+ * (lib/live/while-active readWhileShown).
  */
 export function useMeStats() {
   const s = useSnap();
   const focused = useIsFocused();
   useEffect(() => {
     if (!liveMode() || !focused) return;
-    return readWhileShown(refreshMeStats, () => !!snap.stats && snap.owner === myServerId());
+    return readWhileShown(refreshMeStats, () => !!snap.stats && snap.owner === myServerId() && !photoUnsettled(myFilled(snap.owner)));
   }, [focused]);
-  return { stats: s.stats, agency: s.agency, removal: s.removal ?? null, assistant: s.assistant === true, offer: s.offer ?? null, deviceTaken: s.deviceTaken === true, joinWaiting: s.joinWaiting === true, genderVerified: s.genderVerified };
+  const filled = useMyFilled(myServerId() ?? s.owner);
+  return { stats: s.stats, filled, agency: s.agency, removal: s.removal ?? null, assistant: s.assistant === true, offer: s.offer ?? null, deviceTaken: s.deviceTaken === true, joinWaiting: s.joinWaiting === true, genderVerified: s.genderVerified };
 }
 
 /** My agency on the server for the profile pill: undefined until known. `read`: start a read if there is none yet. */

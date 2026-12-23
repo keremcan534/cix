@@ -15,8 +15,9 @@ import { putServerUser, type User } from '@/data/mock';
 import type { HereRoom } from '@/lib/follow-room';
 import { serverNo } from '@/lib/public-no';
 import { putLevels } from '@/lib/live/levels';
+import { myFilledOwner, putMyFilled } from '@/lib/live/my-filled';
 import { putDistance } from '@/lib/live/distances';
-import { extrasPatch, showcaseView, type ExtrasDraft, type ShowcaseView } from '@/lib/profile-more';
+import { extrasFromServer, extrasPatch, showcaseView, type ExtrasDraft, type ShowcaseView } from '@/lib/profile-more';
 import { cardLookOf, medalIds, type CardLook } from '@/lib/person-card';
 import { putMarks } from '@/lib/mark-store';
 import { parseMarks } from '@/lib/profile-marks';
@@ -109,6 +110,10 @@ export async function loadMe(localAvatar?: string): Promise<Partial<User>> {
   return meFromServer(r.user);
 }
 
+/** My own profile as GET /api/user has it: what my completion (%) counts of it (what an older server leaves out: none). */
+export const noteMyProfile = (serverId: string, p: Partial<Pick<api.PublicUser, 'extras' | 'photos' | 'voice' | 'genderVerified'>>) =>
+  putMyFilled(serverId, { extras: extrasFromServer(p.extras), album: p.photos?.length ?? 0, voice: !!parseVoice(p.voice), genderVerified: p.genderVerified === true });
+
 /**
  * Someone's public profile with their counts. Another person's age, city and interests also update what this
  * phone knows about them (data/mock); `mine`: my own profile, of which only the counts are used. `visit`: opened
@@ -124,7 +129,8 @@ export async function loadPublicProfile(serverId: string, mine = false, visit = 
   putLevels(serverId, p.levels);
   // "Ankara · 350 km" after their city (lib/live/distances).
   putDistance(serverId, p.distance);
-  if (!mine) {
+  if (mine) noteMyProfile(serverId, p);
+  else {
     putServerUser({
       id: p.id,
       name: p.name,
@@ -185,13 +191,27 @@ function cardPart(medals: unknown, looks: unknown): Pick<SocialCounts, 'medals' 
 export const loadShowcase = async (serverId: string): Promise<ShowcaseView> => showcaseView(await api.showcase(serverId));
 
 /** Saves my extras, the country and whether my gender is hidden; the answer is what the server now keeps. */
-export const saveMyExtras = (d: ExtrasDraft, country: string | null, genderHidden: boolean) => api.saveExtras(extrasPatch(d, country, genderHidden));
+export async function saveMyExtras(d: ExtrasDraft, country: string | null, genderHidden: boolean) {
+  const owner = myFilledOwner();
+  const x = await api.saveExtras(extrasPatch(d, country, genderHidden));
+  putMyFilled(owner, { extras: extrasFromServer(x) });
+  return x;
+}
 
 /** A new album photo: made smaller and put in the storage (uploadPhoto), then added to my album; resolves with it. */
 export async function addAlbumPhoto(img: PickedImage): Promise<api.AlbumPhoto[]> {
-  return api.addAlbumPhoto(await uploadPhoto('album', img));
+  const owner = myFilledOwner();
+  return keepAlbum(owner, await api.addAlbumPhoto(await uploadPhoto('album', img)));
 }
-export const removeAlbumPhoto = (id: number) => api.removeAlbumPhoto(id);
+export async function removeAlbumPhoto(id: number): Promise<api.AlbumPhoto[]> {
+  const owner = myFilledOwner();
+  return keepAlbum(owner, await api.removeAlbumPhoto(id));
+}
+/** My album after a change, for my completion (%) too. */
+function keepAlbum(owner: string | null, photos: api.AlbumPhoto[]) {
+  putMyFilled(owner, { album: photos.length });
+  return photos;
+}
 
 /** Follow or unfollow on the server; the answer is the server's follow state. */
 export const followOnServer = (serverId: string, on: boolean) => api.follow(serverId, on);

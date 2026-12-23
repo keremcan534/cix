@@ -3,10 +3,12 @@
 // refuses a wrong one with a sentence that says what to do. Taking it off deletes its file there.
 import * as api from '@/lib/api';
 import { openLocal, sendFile, type LocalFile, type Sent } from '@/lib/file-upload';
+import { myFilledOwner, putMyFilled } from '@/lib/live/my-filled';
 import { parseVoice, type VoiceIntro } from '@/lib/voice-intro-core';
 
 /** The recorder's file (an AAC .m4a) on my profile; resolves with the clip as the server keeps it. */
 export async function saveVoiceIntro(uri: string): Promise<VoiceIntro> {
+  const owner = myFilledOwner();
   let file: LocalFile;
   try {
     file = await openLocal(uri);
@@ -29,8 +31,14 @@ export async function saveVoiceIntro(uri: string): Promise<VoiceIntro> {
   }
   const voice = parseVoice(await api.saveVoice(target.publicUrl));
   if (!voice) throw new Error('Ses kaydı kaydedilemedi. Tekrar dene.');
+  putMyFilled(owner, { voice: true });
   return voice;
 }
 
 /** Takes my clip off my profile. */
-export const removeVoiceIntro = () => api.removeVoice().then(() => null);
+export async function removeVoiceIntro(): Promise<null> {
+  const owner = myFilledOwner();
+  await api.removeVoice();
+  putMyFilled(owner, { voice: false });
+  return null;
+}

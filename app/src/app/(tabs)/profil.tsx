@@ -43,6 +43,7 @@ import { OwnMarkNote } from '@/components/profile-mark';
 import { useMyMarks } from '@/lib/live/marks-live';
 import { useBagUnseen } from '@/lib/bag-seen';
 import { useVisitorsUnseen } from '@/lib/visitors-seen';
+import { useDemoVoice } from '@/lib/voice-intro-store';
 import { GlyphIcon } from '@/components/UiIcon';
 
 const BEN_BG = require('../../../assets/bg/sahne-ben.jpg');
@@ -122,7 +123,9 @@ export default function ProfileScreen() {
   useEffect(() => {
     if (ziyaretciler) router.setParams({ ziyaretciler: undefined });
   }, [ziyaretciler]);
-  const completion = myCompletion(me, live);
+  // The same count as my profile's card (null, live: not read yet, "–" as the counts above).
+  const demoVoice = useDemoVoice();
+  const completion = myCompletion(me, live, live ? server.filled : { voice: !!demoVoice });
   useMyMarks(live);
   // My public id: the one others see on my profile, my own number from the server (kept with my saved state, so it
   // shows at once on the next start); none until known, never a made-up one (data/profile publicIdOf).
@@ -211,8 +214,7 @@ export default function ProfileScreen() {
           </View>
           <Pressable style={styles.completion} onPress={() => router.push('/kullanici/me')} hitSlop={{ top: 9, bottom: 9 }} accessibilityLabel="Profil tamamlama">
             <Ionicons name="person-outline" size={14} color={colors.text} />
-            <Text style={{ color: colors.text, fontWeight: '700', fontSize: 12 }}>%{completion}</Text>
-            <View style={styles.redDot} />
+            <Text style={{ color: colors.text, fontWeight: '700', fontSize: 12 }}>{completion === null ? '–' : `%${completion}`}</Text>
             <Ionicons name="chevron-forward" size={14} color={colors.text} />
           </Pressable>
         </View>
