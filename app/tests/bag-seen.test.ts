@@ -15,10 +15,10 @@ const read = (f: string) => readFileSync(resolve(import.meta.dirname, '../src', 
 
 describe('Çantam noktası', () => {
   test('eşyası olan ama yenisi gelmeyen kişide yanmaz; ilk okuma görülmüş sayılır', () => {
-    const now = bagNow([item('cerceve-1'), item('binek-1', 'ride')], [gift('gul', 3)]);
+    const now = bagNow([item('cerceve-1'), item('giris-1', 'entry')], [gift('gul', 3)]);
     assert.equal(bagHasNew(now, undefined), false, 'güncellemeden sonra kendiliğinden yanmaz');
     const seen = bagKept(now, undefined);
-    assert.deepEqual(seen, { items: ['cerceve-1', 'binek-1'], gifts: { 'call_task:gul': 3 } });
+    assert.deepEqual(seen, { items: ['cerceve-1', 'giris-1'], gifts: { 'call_task:gul': 3 } });
     assert.equal(bagHasNew(now, seen), false);
   });
 
