@@ -9,6 +9,8 @@
 //        404 when nobody has it or they blocked me; 30 a minute.
 //   GET /api/admin/lookup?no=<digits> → { user: { id, name, username, publicNo, role }, room } (admins, the panel:
 //        every field there that takes an account takes the person's number instead, panel.mjs PANEL_ROUTES)
+//   GET /api/admin/people/names?ids=<uuid,uuid…> → { people: [{ id, name, publicNo }] } (admins, the panel: its books keep
+//        account ids; its lists show the name and number instead). 100 at most; an unknown id is left out.
 import { HttpError, auth, db, limit, publicNoOf } from './core.mjs';
 import { roomCode } from './rooms.mjs';
 
@@ -80,6 +82,9 @@ async function openRoomByCode(s, q) {
 /** The open room of an account, if it has one (one at most: rooms_one_open_per_owner). */
 export const openRoomOf = async (uid, q = db) => (await q.query('SELECT id, title FROM rooms WHERE owner = $1 AND closed_at IS NULL', [uid])).rows[0] ?? null;
 
+const ACCOUNT_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const NAMES_MAX = 100;
+
 export const lookupRoutes = {
   /** A person, and their room if it is open, by the number they gave me (or an older app's room or special ID). */
   async 'GET /api/lookup'(req, url) {
@@ -107,5 +112,15 @@ export const lookupRoutes = {
       user: { id: u.id, name: u.name, username: u.username ?? null, publicNo: publicNoOf(u), role: u.role },
       room: room ? { id: room.id, title: room.title, code: publicNoOf(u) } : null,
     };
+  },
+
+  /** Staff: who the accounts in a list are, a deleted one too (its past payments stay in the books). */
+  async 'GET /api/admin/people/names'(req, url) {
+    const me = await auth(req);
+    if (me.role !== 'admin') throw new HttpError(403, 'Yönetici hesabı gerekli');
+    const ids = [...new Set((url.searchParams.get('ids') ?? '').toLowerCase().split(',').filter(Boolean))];
+    if (!ids.length || ids.length > NAMES_MAX || !ids.every((id) => ACCOUNT_ID.test(id))) throw new HttpError(400, `Bir seferde 1–${NAMES_MAX} hesap sorulabilir`);
+    const r = await db.query('SELECT id, name, public_no FROM users WHERE id = ANY($1::uuid[])', [ids]);
+    return { people: r.rows.map((u) => ({ id: u.id, name: u.name, publicNo: publicNoOf(u) })) };
   },
 };

@@ -110,6 +110,17 @@ describe('Herkesin kendi numarası', () => {
     assert.deepEqual(j.user, { id: c.user.id, name: 'Aranan Cem', username: null, publicNo: noC, role: 'user' });
     await refused(call('GET', `/api/admin/lookup?no=${noC}`, null, d.session), 403);
     await refused(call('GET', '/api/admin/lookup?no=10099999', null, admin.session), 404, /profilindeki ID/);
+    // The names behind the accounts in the panel's books: an unknown one is left out, 100 at most, admins only.
+    const names = (ids, who = admin) => call('GET', `/api/admin/people/names?ids=${ids}`, null, who.session);
+    const got = (await ok(names(`${c.user.id},${d.user.id},${c.user.id},00000000-0000-4000-8000-000000000000`), 'adlar')).people;
+    assert.deepEqual(got.sort((x, y) => x.name.localeCompare(y.name)), [
+      { id: c.user.id, name: 'Aranan Cem', publicNo: noC },
+      { id: d.user.id, name: 'Aranan Deniz', publicNo: await noOf(d.user.id) },
+    ]);
+    await refused(names(c.user.id, d), 403);
+    await refused(names(''), 400);
+    await refused(names('abc'), 400);
+    await refused(names(Array.from({ length: 101 }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`).join(',')), 400);
     const sanctioned = (await ok(call('GET', `/api/admin/sanctions/search?q=${encodeURIComponent(`ID: ${noC}`)}`, null, admin.session), 'yaptırım araması')).users;
     assert.deepEqual(sanctioned.map((u) => [u.id, u.publicNo]), [[c.user.id, noC]]);
 
