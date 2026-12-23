@@ -11,6 +11,7 @@ import * as api from '@/lib/api';
 import { serverUserKnown } from '@/data/mock';
 import { giftById } from '@/lib/live/catalog-live';
 import { fromServerLock, type DiamondLock } from '@/lib/diamond-locks';
+import { parseEarnVerify, type EarnVerify } from '@/lib/earn-verify';
 import { toLedgerEntry, type LedgerEntry, type RawLedgerRow } from '@/lib/ledger-view';
 import { liveMode, loadProfile, message, myServerId, onAccountChange, onEarningsRead, rememberUser, toLocal } from '@/lib/live';
 import { everyWhileActive } from '@/lib/live/while-active';
@@ -24,10 +25,12 @@ export type LiveEarnings = {
   locked: number;
   /** Soonest first; at most the server's page (100). The totals above count every lock. */
   locks: DiamondLock[];
+  /** My earnings wait (or will wait) for my gender check; null: nothing to say. */
+  verify: EarnVerify | null;
 };
 export type LiveLedger = { status: Load; error: string | null; rows: LedgerEntry[] };
 
-const NO_EARNINGS: LiveEarnings = { status: 'idle', error: null, diamonds: 0, withdrawable: 0, locked: 0, locks: [] };
+const NO_EARNINGS: LiveEarnings = { status: 'idle', error: null, diamonds: 0, withdrawable: 0, locked: 0, locks: [], verify: null };
 const NO_LEDGER: LiveLedger = { status: 'idle', error: null, rows: [] };
 let earnings = NO_EARNINGS;
 let ledger = NO_LEDGER;
@@ -50,7 +53,7 @@ onAccountChange(() => {
 
 const giftOf = (id: string) => giftById(id);
 
-const numbersOf = (e: LiveEarnings) => JSON.stringify([e.diamonds, e.withdrawable, e.locked, e.locks]);
+const numbersOf = (e: LiveEarnings) => JSON.stringify([e.diamonds, e.withdrawable, e.locked, e.locks, e.verify]);
 /** The server's answer for the account signed in now; the screens are woken only when something in it changed. */
 function take(r: api.ServerEarnings) {
   r.locks.forEach((l) => l.from && rememberUser(l.from));
@@ -65,6 +68,7 @@ function take(r: api.ServerEarnings) {
       .map((l) => fromServerLock(l, giftOf))
       .map((x) => (x.fromId ? { ...x, fromId: toLocal(x.fromId) } : x))
       .sort((a, b) => a.unlockAt - b.unlockAt),
+    verify: parseEarnVerify(r.verify),
   };
   if (earnings.status === 'ready' && earnings.error === null && numbersOf(earnings) === numbersOf(next)) return;
   earnings = next;

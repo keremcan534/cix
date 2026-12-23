@@ -2676,5 +2676,19 @@
  "Şifrenin başında ve sonunda boşluk olmasın": "Şifrənin əvvəlində və sonunda boşluq olmasın",
  "Şu an çok yoğunuz, birkaç saniye sonra tekrar dene": "Hazırda çox yüklüyük, bir neçə saniyə sonra yenidən cəhd et",
  "Şu anki şifren yanlış": "Hazırkı şifrən səhvdir",
- "🎁 Haftalık Bonusun Yüklendi": "🎁 Həftəlik bonusun yükləndi"
+ "🎁 Haftalık Bonusun Yüklendi": "🎁 Həftəlik bonusun yükləndi",
+ "Doğrulama kısa bir canlı selfie: Ben › Kimlik Doğrulamam › Doğrula.": "Doğrulama qısa canlı selfidir: Mən › Kimlik doğrulamam › Doğrula.",
+ "⏳ Kazancın için {0} tarihine kadar doğrulan": "⏳ Qazancın üçün {0} tarixinə qədər doğrulamadan keç",
+ "{0} tarihinden itibaren cinsiyet doğrulaması olmayan yayıncıların hediye, mesaj ve arama kazancı yazılmayacak, sonradan da verilmeyecek.": "{0} tarixindən etibarən cins doğrulaması olmayan yayımçıların hədiyyə, mesaj və zəng qazancı yazılmayacaq, sonradan da verilməyəcək.",
+ "Bugüne kadar kazandıkların sende kalır.": "Bu günə qədər qazandıqların səndə qalır.",
+ "⚠️ Kazancın yazılmıyor": "⚠️ Qazancın yazılmır",
+ "Cinsiyet doğrulamanı yapana kadar hediye, mesaj ve arama kazancın bakiyene eklenmez, sonradan da verilmez.": "Cins doğrulamasından keçənə qədər hədiyyə, mesaj və zəng qazancın balansına əlavə olunmur, sonradan da verilmir.",
+ "Önceden kazandıkların sende kalır.": "Əvvəl qazandıqların səndə qalır.",
+ "🎉 Ajansa katıldın": "🎉 Agentliyə qoşuldun",
+ "{0} ajansına yayıncı olarak katıldın.": "{0} agentliyinə yayımçı kimi qoşuldun.",
+ "Kazancının yazılması için cinsiyet doğrulamanı yap. Doğrulanmadan aldığın hediyeler bakiyene eklenmez, sonradan da verilmez.": "Qazancının yazılması üçün cins doğrulamasından keç. Doğrulanmadan aldığın hədiyyələr balansına əlavə olunmur, sonradan da verilmir.",
+ "Kazancının {0} tarihinden sonra da yazılması için cinsiyet doğrulamanı yap. O günden sonra doğrulanmadan aldığın hediyeler bakiyene eklenmez, sonradan da verilmez.": "Qazancının {0} tarixindən sonra da yazılması üçün cins doğrulamasından keç. O gündən sonra doğrulanmadan aldığın hədiyyələr balansına əlavə olunmur, sonradan da verilmir.",
+ "⚠️ Bugün {0} elmas kazancın yazılmadı": "⚠️ Bu gün {0} almaz qazancın yazılmadı",
+ "Cinsiyet doğrulaman olmadığı için bugün şu ana kadar {0} elmas bakiyene eklenmedi (toplam {1}).": "Cins doğrulaman olmadığı üçün bu gün indiyə qədər {0} almaz balansına əlavə olunmadı (cəmi {1}).",
+ "Doğrulandığın andan sonraki kazancın yazılır.": "Doğrulandığın andan sonrakı qazancın yazılır."
 }

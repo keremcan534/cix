@@ -91,5 +91,12 @@ export function locative(place: string): string {
   return `${p}’${d}${isBack(p) ? 'a' : 'e'}`;
 }
 
+/** "18 Ocak’a", "3 Eylül’e": a server day ('YYYY-MM-DD') before "kadar"; without the suffix in the other languages. */
+export function untilDay(day: string): string {
+  const [y, m, d] = day.split('-').map(Number);
+  if (LANG !== 'tr') return new Date(Date.UTC(y, m - 1, d, 12)).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+  return `${d} ${MONTHS[m - 1]}’${isBack(MONTHS[m - 1]) ? 'a' : 'e'}`;
+}
+
 /** "İstanbul’dasınız", "İzmir’desiniz": you (plural) are in that place. */
 export const youAreIn = (place: string) => (LANG === 'tr' ? `${locative(place)}${isBack(place) ? 'sınız' : 'siniz'}` : `${place} şehrindesiniz`);

@@ -10,6 +10,7 @@ import { Art } from '@/components/Art';
 import { ExchangeSheet } from '@/components/exchange-sheet';
 import { IncomeSources } from '@/components/income-sources';
 import { AgencyPayoutCard } from '@/components/agency-payout-card';
+import { EarnVerifyCard } from '@/components/earn-verify-card';
 import { LoadError } from '@/components/load-error';
 import { Card, Header } from '@/components/ui';
 import { userById } from '@/data/mock';
@@ -142,6 +143,7 @@ export default function IncomeScreen() {
       />
 
       <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 40 }}>
+        {live && server.verify && <EarnVerifyCard v={server.verify} />}
         <LinearGradient colors={[colors.cardAlt, colors.card]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.balance}>
           <Pressable onPress={info} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }} accessibilityRole="button" accessibilityLabel="Elmaslar hakkında bilgi">
             <Text style={styles.balanceLabel}>Toplam elmas · {usd(diamonds)}</Text>

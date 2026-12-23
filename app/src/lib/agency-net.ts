@@ -144,6 +144,8 @@ export type Streamer = {
   onlineHours30: number;
   active: boolean;
   agencyName: string;
+  /** Her gender check is missing (unchecked: lib/earn-verify); null or none: nothing to do. */
+  verify?: unknown;
 };
 
 export type Periods = { day: number; week: number; month: number };
@@ -455,7 +457,7 @@ export const agencyNet = {
       via: r.assistant?.name ?? null,
       joinCode: code,
     })),
-  join: (code: string, method: 'code' | 'link' | 'application', note?: string) => post<{ request?: { id: number; status: string }; membership?: { agency: { id: string; name: string; code: string } }; sameDevice?: boolean }>('/api/agency/join', { code, method, note }),
+  join: (code: string, method: 'code' | 'link' | 'application', note?: string) => post<{ request?: { id: number; status: string }; membership?: { agency: { id: string; name: string; code: string } }; sameDevice?: boolean; verify?: unknown }>('/api/agency/join', { code, method, note }),
   respond: (requestId: number, accept: boolean) => post('/api/agency/requests/respond', { requestId, accept }),
   cancelRequest: (requestId: number) => post('/api/agency/requests/cancel', { requestId }),
   transfer: (toCode: string | null, reason: string) => post<{ transfer: Transfer }>('/api/agency/transfer', { ...(toCode ? { toCode } : {}), reason, ref: newRef() }),

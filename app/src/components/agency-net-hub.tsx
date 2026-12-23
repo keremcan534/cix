@@ -23,6 +23,7 @@ import { demoMe } from '@/data/agency-net-demo';
 import { LEVEL_TEXT, PARTY_TEXT, STATUS_TEXT, TRANSFER_STATUS, TRANSFER_TEXT, VIEWER_TEXT, agencyNet, errorText, fmtDate, fmtDateTime, runAction, unavailable, useNet, type Leave, type LeaveState, type Me, type Transfer } from '@/lib/agency-net';
 import * as agencyChat from '@/lib/live/agency-chat';
 import { checkNote, feeText, shortBy } from '@/lib/agency-leave-view';
+import { joinedNote, parseEarnVerify } from '@/lib/earn-verify';
 import { showAlert } from '@/lib/alert';
 import { updateProfile } from '@/lib/api';
 import { CONTACT_TITLE, contactRefusal } from '@/lib/contact-filter';
@@ -471,6 +472,9 @@ function Join({ demo, reload, pickUntil }: { demo: boolean; reload: () => void; 
                     // A second account on the same phone goes to the first account's agency (server rule).
                     if (r.sameDevice && r.membership) done = `Bu telefondaki ilk hesabın ${r.membership.agency.name} ajansında; bu hesap da oraya bağlandı.`;
                     else if (r.request) done = 'İsteğin ajansa iletildi.';
+                    // The gender check may be done while the agency decides.
+                    const note = joinedNote(parseEarnVerify(r.verify));
+                    if (note) done = `${done}\n\n${note}`;
                   },
                   undefined,
                   () => {

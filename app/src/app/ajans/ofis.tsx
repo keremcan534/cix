@@ -73,7 +73,9 @@ import {
 } from '@/lib/agency-net';
 import { bankSaleOf, bankSaleState } from '@/lib/agency-bank-sale';
 import { feeText, parseFee } from '@/lib/agency-leave-view';
+import { NoticeCard, UnverifiedTag } from '@/components/earn-verify-card';
 import { earningsCsv } from '@/lib/agency-export';
+import { agencyEarnCard, parseEarnVerify, tagged } from '@/lib/earn-verify';
 import { initialOf } from '@/lib/emoji-text';
 import { shareCsv } from '@/lib/share-file';
 import { NoAccess } from '@/components/no-access';
@@ -461,6 +463,9 @@ function Streamers({ c }: { c: Ctx }) {
         {(rows) => {
           const total = rows.reduce((x, r) => x + r[period], 0);
           const sorted = [...rows].sort((x, y) => y[period] - x[period]);
+          // Who hasn't done the gender check: her earnings and this agency's commission wait for it.
+          const checks = new Map(rows.map((r) => [r.id, parseEarnVerify(r.verify)]));
+          const unverified = agencyEarnCard([...checks.values()]);
           return (
             <View style={{ gap: space.lg }}>
               <ChoiceChips
@@ -475,6 +480,7 @@ function Streamers({ c }: { c: Ctx }) {
                 <Kpi label="Yayıncı" icon="people-outline" value={String(rows.length)} sub={`${rows.filter((r) => r.active).length} aktif`} />
                 <Kpi label={period === 'week' ? 'Bu hafta kazanç' : 'Bu ay kazanç'} icon="diamond-outline" tone="money" {...diamondsKpi(total)} />
               </KpiGrid>
+              {unverified && <NoticeCard card={unverified} />}
               {c.can('reports.export') && (
                 <View style={{ flexDirection: 'row', gap: space.sm }}>
                   <Button title="CSV / Excel" variant="tonal" small icon="document-text-outline" onPress={() => void send(rows, 'share')} style={{ flex: 1 }} />
@@ -491,6 +497,7 @@ function Streamers({ c }: { c: Ctx }) {
                       leading={<Mono name={r.name} active={r.active} uri={r.avatarUrl} />}
                       title={r.name}
                       subtitle={[r.no ? `ID ${r.no}` : null, `${fmtDate(r.joinedAt)} · ${METHOD_TEXT[r.method] ?? r.method}`, `${Math.round(r.onlineHours30)} saat yayın`].filter(Boolean).join(' · ')}
+                      tag={tagged(checks.get(r.id) ?? null) && <UnverifiedTag />}
                       onPress={() => setOpen((o) => (o?.id === r.id ? null : r))}
                       right={
                         <View style={{ alignItems: 'flex-end', gap: 2 }}>

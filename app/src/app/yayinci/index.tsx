@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/text';
 import { Art, type ArtName } from '@/components/Art';
+import { EarnVerifyCard } from '@/components/earn-verify-card';
 import { Card, GradientButton, Header } from '@/components/ui';
 import { AGENCIES } from '@/data/agency';
 import { hostLevel } from '@/data/economy';
@@ -193,6 +194,7 @@ function Dashboard() {
     <SafeAreaView style={styles.safe}>
       <Header title="Yayıncı Merkezi" />
       <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40 }}>
+        {live && server.verify && <EarnVerifyCard v={server.verify} />}
         <LinearGradient colors={['#0EA5E9', '#D02E78']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.balance}>
           <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
             <View style={{ flex: 1, minWidth: 0 }}>

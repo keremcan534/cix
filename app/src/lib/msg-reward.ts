@@ -4,14 +4,14 @@
 // React, no API client, so the node tests can check it. A server answer that is malformed or from an older server
 // reads as nothing (no line is drawn).
 
-export type RewardState = 'waiting' | 'checking' | 'won' | 'expired';
+export type RewardState = 'waiting' | 'checking' | 'won' | 'expired' | 'unverified';
 export type MsgReward = { diamonds: number; state: RewardState; deadline: string };
 export type FeeState = 'held' | 'paid' | 'refunded';
 export type MsgFee = { coins: number; state: FeeState; returned: number };
 export type MsgSource = 'auto_streamer' | 'auto_opener' | 'quick_reply';
 export type MsgExtra = { reward?: MsgReward; fee?: MsgFee; source?: MsgSource };
 
-const REWARD_STATES: readonly string[] = ['waiting', 'checking', 'won', 'expired'];
+const REWARD_STATES: readonly string[] = ['waiting', 'checking', 'won', 'expired', 'unverified'];
 const FEE_STATES: readonly string[] = ['held', 'paid', 'refunded'];
 const SOURCES: readonly string[] = ['auto_streamer', 'auto_opener', 'quick_reply'];
 const whole = (v: unknown) => (typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : null);
@@ -51,6 +51,8 @@ export function rewardLine(r: MsgReward, now: number): RewardLine {
   // No fixed number of minutes: the reply time is a live setting and a message keeps the one it was sent with.
   if (r.state === 'waiting' && left > 0) return { title: amount, sub: `${countdown(left)} kaldı · Süre dolmadan yanıtla ve kazan.`, tone: 'gold' };
   if (r.state === 'waiting' || r.state === 'checking') return { title: amount, sub: 'Ödül doğrulanıyor.', tone: 'dim' };
+  // My earnings wait for my gender check (server earning-rule.mjs).
+  if (r.state === 'unverified') return { title: 'Cinsiyet doğrulaman yok, kazanç yazılmaz.', sub: null, tone: 'dim' };
   if (r.state === 'won') return { title: `💎 +${fmt(r.diamonds)} kazanıldı.`, sub: null, tone: 'ok' };
   return { title: 'Ödül süresi doldu.', sub: null, tone: 'dim' };
 }
