@@ -20,6 +20,7 @@ import { db, env, move, tx } from './core.mjs';
 import { recordIncome } from './agency-lib.mjs';
 import { line } from './live-line.mjs';
 import { live } from './live-settings.mjs';
+import { blockedSql, unpaidSql } from './earning-rule.mjs';
 import { giftDiamonds, spendCoins } from './wallet.mjs';
 
 /** Seconds a new paid message waits for its answer now (0: the rule is off). */
@@ -45,9 +46,12 @@ export async function holdMessage(c, { message, payer, earner, coins }) {
   return { coins, deadline: new Date(Date.parse(message.created_at) + replySeconds() * 1000).toISOString() };
 }
 
-/** The streamer's diamonds for a hold answered in time (hold and both accounts locked). */
+/**
+ * The streamer's diamonds for a hold answered in time (hold and both accounts locked). Returns those written: 0 for an
+ * unverified one (earning-rule.mjs).
+ */
 async function win(c, h, reply) {
-  await giftDiamonds(c, { sender: h.payer, recipient: h.earner, parts: lotsOf(h), total: h.coins, ref: h.ref, reason: 'Mesaj ücreti' });
+  const written = await giftDiamonds(c, { sender: h.payer, recipient: h.earner, parts: lotsOf(h), total: h.coins, ref: h.ref, income: h.ref, reason: 'Mesaj ücreti' });
   await c.query("INSERT INTO paid_events (kind, payer, earner, coins, message_id, ref) VALUES ('message', $1, $2, $3, $4, $5)", [h.payer, h.earner, h.coins, h.message_id, h.ref]);
   // Never fails the payment: runs in a savepoint (agency-lib.mjs).
   await recordIncome(c, h.earner, 'message', h.ref, h.coins);
@@ -57,6 +61,7 @@ async function win(c, h, reply) {
       WHERE message_id = $1`,
     [h.message_id, reply.id, reply.created_at, reply.source],
   );
+  return written ? Number(h.coins) : 0;
 }
 
 /**
@@ -111,9 +116,8 @@ export async function answerHolds(reply) {
     const got = { count: 0, diamonds: 0, late: 0, refunded: 0 };
     for (const h of r.rows) {
       if (h.status === 'pending' && h.in_time) {
-        await win(c, h, reply);
+        got.diamonds += await win(c, h, reply);
         got.count++;
-        got.diamonds += h.coins;
         continue;
       }
       // Late (or already settled): only the answer's time is kept, for the performance figures.
@@ -218,20 +222,21 @@ export async function withdrawLoadHolds(c, payer, lotIds) {
 
 /**
  * How a held message looks to `me` (GET /api/messages): to the streamer its reward (diamonds, state, deadline), to
- * the payer its fee (coins, state). State: waiting (time runs), checking (answered, being settled), won, expired.
+ * the payer its fee (coins, state). State: waiting (time runs), checking (answered, being settled), won, expired;
+ * unverified: she earns nothing from it until she verifies (earning-rule.mjs; an older app draws no line for it).
  */
 export function holdView(h, me) {
   if (!h?.hold_status) return {};
   const waiting = h.hold_status === 'pending';
   const now = Date.now();
   const end = new Date(h.hold_deadline).getTime() + grace() * 1000;
-  const state = waiting ? (h.hold_replied ? 'checking' : now <= end ? 'waiting' : 'checking') : h.hold_status === 'won' ? 'won' : 'expired';
+  const state = h.hold_unpaid && me === h.hold_earner ? 'unverified' : waiting ? (h.hold_replied ? 'checking' : now <= end ? 'waiting' : 'checking') : h.hold_status === 'won' ? 'won' : 'expired';
   if (me === h.hold_earner) return { reward: { diamonds: Number(h.hold_coins), state, deadline: new Date(h.hold_deadline).toISOString() } };
   if (me === h.hold_payer) return { fee: { coins: Number(h.hold_coins), state: waiting ? 'held' : h.hold_status === 'won' ? 'paid' : 'refunded', returned: Number(h.hold_returned ?? 0) } };
   return {};
 }
 /** The columns holdView reads, for a query that LEFT JOINs message_holds as `hd`. */
-export const HOLD_COLUMNS = 'hd.status AS hold_status, hd.payer AS hold_payer, hd.earner AS hold_earner, hd.coins AS hold_coins, hd.deadline_at AS hold_deadline, hd.returned AS hold_returned, hd.replied_at IS NOT NULL AS hold_replied';
+export const holdColumns = () => `CASE hd.status WHEN 'won' THEN ${unpaidSql('hd.earner', 'hd.ref')} WHEN 'pending' THEN (SELECT ${blockedSql('he')} FROM users he WHERE he.id = hd.earner) ELSE false END AS hold_unpaid, hd.status AS hold_status, hd.payer AS hold_payer, hd.earner AS hold_earner, hd.coins AS hold_coins, hd.deadline_at AS hold_deadline, hd.returned AS hold_returned, hd.replied_at IS NOT NULL AS hold_replied`;
 
 let timer = null;
 export function startHoldSweep() {

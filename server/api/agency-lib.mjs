@@ -696,7 +696,10 @@ export async function recordIncome(c, streamerId, type, sourceRef, diamonds, occ
   await c.query('SAVEPOINT agency_income');
   try {
     const r = await c.query(
-      'INSERT INTO income_events (streamer_id, source_type, source_ref, diamonds, occurred_at) VALUES ($1,$2,$3,$4, coalesce($5::timestamptz, now())) ON CONFLICT (source_ref) DO NOTHING RETURNING id',
+      // An earning that was not written (earning-rule.mjs) is no income: no event, so no commission either.
+      `INSERT INTO income_events (streamer_id, source_type, source_ref, diamonds, occurred_at)
+       SELECT $1::uuid, $2::text, $3::text, $4::bigint, coalesce($5::timestamptz, now()) WHERE NOT EXISTS (SELECT 1 FROM unpaid_earnings n WHERE n.income_ref = $3::text)
+       ON CONFLICT (source_ref) DO NOTHING RETURNING id`,
       [streamerId, type, sourceRef, diamonds, occurredAt],
     );
     await c.query('RELEASE SAVEPOINT agency_income');

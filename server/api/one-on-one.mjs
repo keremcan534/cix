@@ -201,7 +201,7 @@ export async function pairOf(c, me, other) {
  */
 export async function payOneOnOne(c, { kind, payer, earner, coins, ref, label, income, messageId = null, callId = null }) {
   const parts = await spendCoins(c, payer, coins, label, ref, earner, { detail: { oneOnOne: kind, ...(callId && { call: callId }), ...(messageId && { message: messageId }) } });
-  if (earner) await giftDiamonds(c, { sender: payer, recipient: earner, parts, total: coins, ref, reason: label });
+  if (earner) await giftDiamonds(c, { sender: payer, recipient: earner, parts, total: coins, ref, income, reason: label });
   await c.query('INSERT INTO paid_events (kind, payer, earner, coins, message_id, call_id, ref) VALUES ($1,$2,$3,$4,$5,$6,$7)', [kind, payer, earner, coins, messageId, callId, ref]);
   // Never fails the payment: runs in a savepoint (agency-lib.mjs).
   if (earner) await recordIncome(c, earner, kind === 'message' ? 'message' : 'call', income, coins);

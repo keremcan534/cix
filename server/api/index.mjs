@@ -349,7 +349,7 @@ const walletRoutes = {
       const locked = await c.query('SELECT id FROM users WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL ORDER BY id FOR UPDATE', [[u.id, to]]);
       if (locked.rowCount < 2) throw new HttpError(404, 'Alıcı bulunamadı');
       await claimRef(c, u.id, 'coin', ref);
-      await giftCoins(c, { sender: u.id, recipient: to, total: n, label: null, ref });
+      await giftCoins(c, { sender: u.id, recipient: to, total: n, label: null, ref, income: `test-gift:${u.id}:${ref}` });
       await recordIncome(c, to, 'gift', `test-gift:${u.id}:${ref}`, n);
     });
   },

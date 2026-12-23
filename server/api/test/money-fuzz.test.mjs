@@ -5,7 +5,8 @@
 // Hemen Tanış (joins, paid and free matches, leaves racing a pairing, a leave that charges a first minute), the shop
 // and the older apps' spends, room backgrounds and seat colours, staff's own items deleted while people buy them, items
 // staff give and take back, Çantam, the call task, invites, founding a family, Para Çek (asked, cancelled, refused),
-// the weekly bonus (paid and taken back), Jeton Noktası sales, store refunds, API oyunları (a provider's bets, wins and
+// a streamer without the gender check, whose earnings are not written, and one whose check comes and goes meanwhile
+// (earning-rule.mjs), the weekly bonus (paid and taken back), Jeton Noktası sales, store refunds, API oyunları (a provider's bets, wins and
 // bets given back, a rollback before its bet), the web store (orders, custom amounts with their gift coins, the mock
 // provider's payments with their webhooks now, late and in copies, the buyer's page asking the provider, the
 // provider's refunds and chargebacks, staff's actions with two people and recoveries of spent coins), with some
@@ -16,6 +17,7 @@
 // refuses it.
 import { before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 
 import { assertFuzz, runFuzz, seeded } from './fuzz-run.mjs';
 import { rnd, startApi } from './harness.mjs';
@@ -25,7 +27,7 @@ import { SECRET, login, order, orderBody, setStore, settle, storeCall, until } f
 import { DEFAULT_SETTINGS, customQuote } from '../web-store-rules.mjs';
 
 // Locks of 0 days: gifted diamonds can leave at once, so Çevir and diamond sales run on them too.
-const h = startApi({ BOND_SWEEP_MS: '200', ROOM_XP_SWEEP_MS: '200', HOLD_SWEEP_MS: '200', CALL_SWEEP_MS: '200', AUTO_CHAT_SWEEP_MS: '0', HOST_BONUS_JOBS: '0', HOST_BONUS_TEST_CLOCK: '1', HOST_BONUS_TEST_MIN: '100', ROOM_BG_PREVIEW: '1', AUTO_MUTE_REFUSALS: '0', LOCK_DAYS_STORE: '0', LOCK_DAYS_JETON: '0', TEST_TOPUP_DAILY: '100000000', AGENCY_JOBS: '0', S3_ENDPOINT: 'https://acc.r2.cloudflarestorage.com', S3_BUCKET: 'media', S3_KEY: 'testkey', S3_SECRET: 'testsecret', S3_PUBLIC_URL: 'https://cdn.example.com', STORE_MOCK_SECRET: SECRET, STORE_RECONCILE_MS: '0', STORE_SETTINGS_CACHE_MS: '0', RATE_STORE_ORDERS: '1000', RATE_STORE_LOGIN: '1000' });
+const h = startApi({ LIVE_POLL_MS: '100', BOND_SWEEP_MS: '200', ROOM_XP_SWEEP_MS: '200', HOLD_SWEEP_MS: '200', CALL_SWEEP_MS: '200', AUTO_CHAT_SWEEP_MS: '0', HOST_BONUS_JOBS: '0', HOST_BONUS_TEST_CLOCK: '1', HOST_BONUS_TEST_MIN: '100', ROOM_BG_PREVIEW: '1', AUTO_MUTE_REFUSALS: '0', LOCK_DAYS_STORE: '0', LOCK_DAYS_JETON: '0', TEST_TOPUP_DAILY: '100000000', AGENCY_JOBS: '0', S3_ENDPOINT: 'https://acc.r2.cloudflarestorage.com', S3_BUCKET: 'media', S3_KEY: 'testkey', S3_SECRET: 'testsecret', S3_PUBLIC_URL: 'https://cdn.example.com', STORE_MOCK_SECRET: SECRET, STORE_RECONCILE_MS: '0', STORE_SETTINGS_CACHE_MS: '0', RATE_STORE_ORDERS: '1000', RATE_STORE_LOGIN: '1000' });
 const { call, signUp } = h;
 const q = async (sql, args) => (await h.sql.query(sql, args)).rows;
 const ok = async (p, what) => {
@@ -706,7 +708,18 @@ describe('Para: aynı anda rastgele işlemler', () => {
       if (k) leaveCharged++;
       return [st, { ...j, replay: !k }];
     };
+    // Doğrulamasız yayıncının kazancı (earning-rule.mjs): its day has begun (written straight in: the panel takes only a
+    // day to come). Two women never verify, two did, and the last one's check is approved and taken back all along.
+    await q('INSERT INTO live_settings (batch, key, value, reason, set_by) VALUES ($1, $2, $3, $4, $5)', [crypto.randomUUID(), 'woman_earn_from', JSON.stringify('2026-12-01'), 'Para testi', admin.user.id]);
+    await until(async () => (await ok(call('GET', '/api/admin/verify/unverified', null, admin.session), 'kazanç kuralı')).on);
+    const verified = (ids, yes) => q('UPDATE users SET woman_verified_at = CASE WHEN $2 THEN now() END WHERE id = ANY($1::uuid[])', [ids.map((w) => w.user.id), yes]);
+    await verified([women[1], women[2]], true);
+    let on = false;
+    let flip = Promise.resolve();
+    const flips = setInterval(() => (flip = flip.then(() => verified([women[4]], (on = !on)))), 150);
     const result = await runFuzz({ call: fuzzCall, people, mix: MIX, labels: LABELS, ops: OPS, random, pick });
+    clearInterval(flips);
+    await flip;
     const { summary } = result;
     // A web store action done to its end is never left to luck either: every one of the run may have been turned down, or
     // its order moved on. The same requests as in the mix, answered by the same rules.
@@ -736,8 +749,8 @@ describe('Para: aynı anda rastgele işlemler', () => {
     // A paid message answered in time, and one nobody answers (its time is ended below).
     for (const w of [women[1], women[2]]) await ok(call('POST', '/api/messages', { to: w.user.id, text: 'Merhaba, nasılsın bugün?', ref: rnd(6) }, payer.session), 'son mesaj');
     await ok(call('POST', '/api/messages', { to: payer.user.id, text: 'Selam, ben de iyiyim teşekkürler', ref: rnd(6) }, women[1].session), 'son cevap');
-    const last = (await ok(call('POST', '/api/calls', { to: women[0].user.id, mode: 'voice', ref: rnd(6) }, payer.session), 'son arama')).call.id;
-    await ok(call('POST', '/api/calls/answer', { id: last }, women[0].session), 'son arama açma');
+    const last = (await ok(call('POST', '/api/calls', { to: women[1].user.id, mode: 'voice', ref: rnd(6) }, payer.session), 'son arama')).call.id;
+    await ok(call('POST', '/api/calls/answer', { id: last }, women[1].session), 'son arama açma');
     await q("UPDATE calls SET started_at = started_at - interval '90 seconds', caller_seen = caller_seen - interval '50 seconds' WHERE id = $1", [last]);
     await quiet();
     await q("UPDATE bonds SET expires_at = now() - interval '1 second' WHERE status = 'pending'");
@@ -749,6 +762,9 @@ describe('Para: aynı anda rastgele işlemler', () => {
       if (Number(w.n) === 0) break;
       await new Promise((r) => setTimeout(r, 100));
     }
+    const [unwritten] = await q('SELECT count(*)::int AS n FROM unpaid_earnings');
+    assert.ok(unwritten.n > 0, 'doğrulamasız yayıncının yazılmayan kazancı da oldu');
+    assert.equal((await q('SELECT 1 FROM unpaid_earnings WHERE user_id = ANY($1::uuid[])', [[women[1], women[2], ...men].map((x) => x.user.id)])).length, 0, 'doğrulanmışın ve erkeğin kazancı hep yazılır');
     assertFuzz(result, startSeed);
     const [open] = await q("SELECT count(*) AS bonds FROM bonds WHERE status = 'pending'");
     assert.equal(Number(open.bonds), 0, 'bekleyen bağ kalmadı');

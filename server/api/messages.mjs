@@ -52,7 +52,7 @@
 import { HttpError, PLAN_PER_CALL, REF, auth, blockedBetween, contactError, countRefusal, db, env, int, limit, publicText, readJson, tx, userId } from './core.mjs';
 import { noteAutoReply, quickAfter, quickReplyOf, takeQuota } from './auto-chat.mjs';
 import { live } from './live-settings.mjs';
-import { HOLD_COLUMNS, answerHolds, holdMessage, holdView, replySeconds } from './message-holds.mjs';
+import { answerHolds, holdColumns, holdMessage, holdView, replySeconds } from './message-holds.mjs';
 import { systemNotice } from './system-notices.mjs';
 import { bondTalk } from './bonds.mjs';
 import { messageXp } from './relationship-xp.mjs';
@@ -102,7 +102,7 @@ function stateOf(m, me) {
   const gone = m.retracted_at ? 'unsent' : expired ? 'expired' : null;
   return { paid, gone, locked: paid && !gone && !m.paid_opened_at && me !== m.sender };
 }
-/** The message a reply quotes (columns rp_* of WITH_EVENT), as the bubble shows it over the reply. */
+/** The message a reply quotes (columns rp_* of withEvent), as the bubble shows it over the reply. */
 const replyOf = (m) =>
   m.reply_to && m.rp_sender
     ? {
@@ -152,7 +152,7 @@ const GIFT_LINE = (m) =>
   `LEFT JOIN gift_events ge ON ge.sender = ${m}.sender AND left(${m}.ref, 5) IN ('gift:', 'gift-') AND ge.ref = substr(${m}.ref, 6) AND ge.created_at = ${m}.created_at`;
 /** A message row with its event's title and start, its gift (GIFT_LINE), and its hold (out). */
 const REPLY_COLUMNS = 'rp.sender AS rp_sender, rp.body AS rp_body, rp.image_url AS rp_image, rp.retracted_at IS NOT NULL AS rp_retracted, rp.paid_price IS NOT NULL AS rp_paid';
-const WITH_EVENT = `SELECT m.*, e.title AS event_title, e.starts_at AS event_starts_at, ge.gift_id, ge.count AS gift_count, ${HOLD_COLUMNS}, ${REPLY_COLUMNS}
+const withEvent = () => `SELECT m.*, e.title AS event_title, e.starts_at AS event_starts_at, ge.gift_id, ge.count AS gift_count, ${holdColumns()}, ${REPLY_COLUMNS}
   FROM messages m LEFT JOIN events e ON e.id = m.event_id ${GIFT_LINE('m')} LEFT JOIN message_holds hd ON hd.message_id = m.id LEFT JOIN messages rp ON rp.id = m.reply_to`;
 /**
  * Text that looks like a gift's line ("Hediye gönderdi: Aslan"): only the server writes those, with the gift. Read
@@ -339,7 +339,7 @@ export async function sendCard(me, to, body, card, ref) {
   if (to === me.id) throw new HttpError(400, 'Kendine mesaj gönderemezsin');
   if (!REF.test(ref ?? '')) throw new HttpError(400, 'Geçersiz istek kimliği');
   const replay = async () => {
-    const r = (await db.query(`${WITH_EVENT} WHERE m.sender = $1 AND m.ref = $2`, [me.id, ref])).rows[0];
+    const r = (await db.query(`${withEvent()} WHERE m.sender = $1 AND m.ref = $2`, [me.id, ref])).rows[0];
     return r ? { message: out(r, me.id), replay: true } : null;
   };
   const before = await replay();
@@ -362,7 +362,7 @@ export async function sendCard(me, to, body, card, ref) {
   wantsMessagePush(db, to, me.id)
     .then((yes) => (yes ? notify([to], { title: me.name, body: card.kind === 'whatsapp' ? '📱 WhatsApp numarasını gönderdi' : '🏦 Ödeme bilgilerini gönderdi', data: { type: 'message', from: me.id } }) : lineMessage([to], { from: me.id })))
     .catch((e) => console.error('card push', e.message));
-  return { message: out((await db.query(`${WITH_EVENT} WHERE m.id = $1`, [row.id])).rows[0] ?? row, me.id), replay: false };
+  return { message: out((await db.query(`${withEvent()} WHERE m.id = $1`, [row.id])).rows[0] ?? row, me.id), replay: false };
 }
 
 export const messageRoutes = {
@@ -485,8 +485,8 @@ export const messageRoutes = {
          ON CONFLICT (sender, ref) DO NOTHING RETURNING *`,
         [me.id, to, body, image, b.ref, ev?.id ?? null, source, quickNo, replyTo, paidPrice, PAID_PHOTO_SECONDS, voice, voiceMs, scanLater],
       );
-    const stored = async (id) => (await db.query(`${WITH_EVENT} WHERE m.id = $1`, [id])).rows[0];
-    const replay = async () => ({ message: out((await db.query(`${WITH_EVENT} WHERE m.sender = $1 AND m.ref = $2`, [me.id, b.ref])).rows[0], me.id), replay: true });
+    const stored = async (id) => (await db.query(`${withEvent()} WHERE m.id = $1`, [id])).rows[0];
+    const replay = async () => ({ message: out((await db.query(`${withEvent()} WHERE m.sender = $1 AND m.ref = $2`, [me.id, b.ref])).rows[0], me.id), replay: true });
     let row;
     let price = 0;
     let hold = null;
@@ -565,11 +565,11 @@ export const messageRoutes = {
       console.error('answer holds', e.message);
       return null;
     });
-    if (won?.count && live().messageNoticeMin > 0 && won.diamonds >= live().messageNoticeMin)
+    if (won?.diamonds && live().messageNoticeMin > 0 && won.diamonds >= live().messageNoticeMin)
       void systemNotice({ target: me.id, category: 'message_reward', ref: `msgwin:${row.id}`, title: `💎 +${won.diamonds.toLocaleString('tr-TR')} elmas kazandın`, body: 'Gelen mesaja zamanında cevap verdin; kazancın hesabına aktarıldı.', data: { diamonds: won.diamonds, count: won.count, message: Number(row.id) }, link: '/gelir' });
     const view = out((await stored(row.id)) ?? row, me.id);
     const extra = {
-      ...(won?.count ? { reward: { diamonds: won.diamonds, count: won.count } } : {}),
+      ...(won?.diamonds ? { reward: { diamonds: won.diamonds, count: won.count } } : {}),
       ...(hold ? { hold } : {}),
       ...(quickNo ? { quick: await quickAfter(me, quickUsed) } : {}),
     };
@@ -583,7 +583,7 @@ export const messageRoutes = {
     const peer = userId(url.searchParams.get('with'));
     const before = Number(url.searchParams.get('before') ?? 0);
     const r = await db.query(
-      `${WITH_EVENT}
+      `${withEvent()}
         WHERE LEAST(m.sender, m.recipient) = LEAST($1::uuid, $2::uuid) AND GREATEST(m.sender, m.recipient) = GREATEST($1::uuid, $2::uuid)
           AND ($3::bigint = 0 OR m.id < $3)
           -- A chat I deleted (dm_prefs.cleared_upto) shows only what came after.
@@ -707,7 +707,7 @@ export const messageRoutes = {
     });
     // The other's open chat drops it at once (newer apps; others read it on their next sync).
     line([peek.recipient], 'message_unsent', { from: me.id, id });
-    return { message: out((await db.query(`${WITH_EVENT} WHERE m.id = $1`, [row.id])).rows[0], me.id) };
+    return { message: out((await db.query(`${withEvent()} WHERE m.id = $1`, [row.id])).rows[0], me.id) };
   },
 
   async 'POST /api/messages/open'(req) {
@@ -730,7 +730,7 @@ export const messageRoutes = {
     });
     line([peek.sender], 'message_opened', { from: me.id, id });
     const coins = Number((await db.query('SELECT coins FROM users WHERE id = $1', [me.id])).rows[0].coins);
-    return { message: out((await db.query(`${WITH_EVENT} WHERE m.id = $1`, [id])).rows[0], me.id), coins };
+    return { message: out((await db.query(`${withEvent()} WHERE m.id = $1`, [id])).rows[0], me.id), coins };
   },
 
   async 'POST /api/messages/read'(req) {

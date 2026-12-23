@@ -165,6 +165,8 @@ export function defaultsOf(e = process.env) {
     family_owner_streamer_ends: null,
     // No day: "Kadın" shows on every account that chose it (woman-rule.mjs).
     woman_verify_from: null,
+    // No day: every streamer's earnings are written, verified or not (earning-rule.mjs).
+    woman_earn_from: null,
     // Bağlar's level steps (bond-rules.mjs LEVELS), as the panel writes them.
     bond_levels: BOND_LEVELS.join(', '),
     // Aile's game (FAMILY_AMOUNTS): family-rules.mjs's numbers.
@@ -957,6 +959,8 @@ export const CRITICAL = Object.freeze({
   payoneer_on: 'up',
   // Yörünge (orbit.mjs): what stays of every coin spent there, and the most one person wins in a round.
   orbit_house_pct: 'any',
+  // Doğrulamasız yayıncının kazancı (earning-rule.mjs): what a streamer is paid, and her agency.
+  woman_earn_from: 'any',
   orbit_max_win: 'up',
 });
 /** True when changing `key` from `before` to `after` (both in effect) needs a second staff member (CRITICAL). */
@@ -1924,7 +1928,7 @@ export const REGISTRY = {
     field: 'womanVerifyFrom',
     group: 'Kimlik doğrulama',
     label: 'Kadın doğrulaması: başlangıç günü',
-    help: `Bu günden itibaren (İstanbul saatiyle 00.00) profilde “Kadın” yalnız yüz doğrulamasını geçmiş hesaplarda görünür: canlı selfie profil fotoğrafıyla eşleşir, aynı yüz başka hesapta yoktur ve yapay zekâ fotoğrafı kadın olarak okur (diyemezse ekip Doğrulamalar’da karar verir). Doğrulamamış kadın hesaplar başkalarına cinsiyetsiz görünür; yayıncılık, para çekme, Hemen Tanış ve kadın hesap özellikleri doğrulayana kadar kapanır; ajans sözleşmeleri bozulmaz, o güne kadar açılmış çekim talepleri olduğu gibi işlenir. Gün en erken ${FAMILY_STREAMER_NOTICE_DAYS} gün sonrası olabilir; kaydedilince doğrulamamış kadın hesaplara bildirim gider. Kadın başına doğrulama yaklaşık 0,25 USD; gün ayarlıyken kadınların doğrulaması aylık bütçeye takılmaz, bu yüzden Didit kredisini kadın sayısına göre yükleyin. Varsayılan (boş): şart yok.`,
+    help: `Bu günden itibaren (İstanbul saatiyle 00.00) profilde “Kadın” yalnız yüz doğrulamasını geçmiş hesaplarda görünür: canlı selfie profil fotoğrafıyla eşleşir, aynı yüz başka hesapta yoktur ve yapay zekâ fotoğrafı kadın olarak okur (diyemezse ekip Doğrulamalar’da karar verir). Doğrulamamış kadın hesaplar başkalarına cinsiyetsiz görünür; yayıncılık, para çekme, Hemen Tanış ve kadın hesap özellikleri doğrulayana kadar kapanır (aşağıda kazanç günü girilmişse yayıncılık o güne kadar sürer); ajans sözleşmeleri bozulmaz, o güne kadar açılmış çekim talepleri olduğu gibi işlenir. Gün en erken ${FAMILY_STREAMER_NOTICE_DAYS} gün sonrası olabilir; kaydedilince doğrulamamış kadın hesaplara bildirim gider. Kadın başına doğrulama yaklaşık 0,25 USD; gün ayarlıyken kadınların doğrulaması aylık bütçeye takılmaz, bu yüzden Didit kredisini kadın sayısına göre yükleyin. Varsayılan (boş): şart yok.`,
     type: 'date',
     bounds: { noticeDays: FAMILY_STREAMER_NOTICE_DAYS, format: 'YYYY-MM-DD' },
     parse(v) {
@@ -1944,6 +1948,38 @@ export const REGISTRY = {
     impact(before, after) {
       if (!after) return before ? 'Kadın doğrulaması zorunluluğu kalkar: “Kadın” seçen her hesap yeniden kadın görünür. Doğrulamalar ve rozetler kalır.' : 'Görünür bir etkisi yok.';
       return `${dayWords(after)} (İstanbul saatiyle 00.00) itibaren profilde kadın yalnız yüzünü doğrulamış hesaplarda görünür; doğrulamayanlar cinsiyetsiz görünür ve kadın hesap özellikleri kapanır. Doğrulamamış kadın hesaplara birkaç dakika içinde SimilarClub Sistem’den bildirim gider.`;
+    },
+  },
+  // Doğrulamasız yayıncının kazancı (owners, 24 Dec 2026; earning-rule.mjs): the day earnings start needing the check.
+  woman_earn_from: {
+    field: 'womanEarnFrom',
+    group: 'Kimlik doğrulama',
+    label: 'Doğrulamasız yayıncının kazancı: başlangıç günü',
+    help: 'Bu günden itibaren (İstanbul saatiyle 00.00) cinsiyet doğrulaması olmayan kadın hesaba gelen hediye, ücretli mesaj ve arama kazancı yazılmaz: elması geçmez, ajansına komisyon doğmaz, haftalık bonusu ödenmez ve doğrulayınca da geri verilmez. Gönderenin jetonu normal harcanır. O güne kadar kazanılmış hiçbir şey silinmez. Doğrulaması ekip kararı bekleyen, ajans sahibi, Coins Bank ve ekip test hesapları etkilenmez. Gün girilince doğrulamasız kadın da ajansa katılabilir ve doğrulamamış yayıncılara bildirim gider. En erken yarın olabilir. Kimlerin doğrulamadığı: Doğrulamalar › Doğrulanmamış yayıncılar. Varsayılan (boş): kural kapalı, herkesin kazancı yazılır.',
+    type: 'date',
+    bounds: { noticeDays: 1, format: 'YYYY-MM-DD' },
+    parse(v) {
+      if (typeof v !== 'string') bad('Başlangıç günü bir tarih olmalı (2027-01-18 ya da 18.01.2027)');
+      if (!v.trim()) return '';
+      const d = dayOf(v);
+      if (!d) bad('Başlangıç günü geçerli bir tarih olmalı (2027-01-18 ya da 18.01.2027)');
+      if (d < '2026-01-01' || d > '2100-12-31') bad('Başlangıç günü 2026 ile 2100 arasında olmalı');
+      return d;
+    },
+    // Never today or a day gone by: what was earned since then is already written, and nothing written is taken back.
+    change(before, after, { now = Date.now() } = {}) {
+      if (!after || after === before) return;
+      if (dayStartMs(after) <= now) bad(`Başlangıç günü en erken ${dayWords(istanbulDay(dayStartMs(istanbulDay(now)) + DAY + HOUR))} olabilir: yazılmış kazanç geri alınmaz.`);
+    },
+    big: () => true,
+    impact(before, after, { now = Date.now() } = {}) {
+      if (!after) {
+        if (!before) return 'Görünür bir etkisi yok.';
+        return dayStartMs(before) <= now
+          ? 'Kural kalkar: doğrulamasız yayıncıların bundan sonraki kazancı ve ajans komisyonu yeniden yazılır. Kural sürerken yazılmayanlar geri verilmez.'
+          : `${dayWords(before)} için duyurulan kural iptal olur; herkesin kazancı yazılmaya devam eder.`;
+      }
+      return `${dayWords(after)} (İstanbul saatiyle 00.00) itibaren cinsiyet doğrulaması olmayan kadın yayıncının hediye, mesaj ve arama kazancı ile ajansının komisyonu yazılmaz, sonradan da verilmez. O güne kadar kazanılanlar olduğu gibi kalır. Doğrulamamış yayıncılara birkaç dakika içinde SimilarClub Sistem’den bildirim gider.`;
     },
   },
   // Bağlar's level steps (bond-rules.mjs LEVELS), written as the panel shows them: "0, 10, 30, …".
@@ -2237,6 +2273,7 @@ export function snapshotOf(rows = [], e = process.env, { v = 0 } = {}) {
     // 'YYYY-MM-DD' or null ('' is saved for "no end day" too).
     familyOwnerStreamerEnds: val('family_owner_streamer_ends') || null,
     womanVerifyFrom: val('woman_verify_from') || null,
+    womanEarnFrom: val('woman_earn_from') || null,
     // As written ("0, 10, 30"); bonds.mjs reads it with bond-rules.mjs levelsOf.
     bondLevels: val('bond_levels'),
     ...Object.fromEntries(Object.entries(FAMILY_AMOUNTS).map(([k, x]) => [x.field, val(k)])),

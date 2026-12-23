@@ -94,6 +94,8 @@
 //   and their refunds (held coins; an accepted bond is a gift), diamond debits other than refunds and the two
 //   take-backs above (withdrawals go as payouts once paid, from the outbox), game coins.
 // Outbox → panel (queueEvent):
+//   coins paid to an unverified streamer (earning-rule.mjs) → coin_spend `unpaid-<id>` (dogrulamasiz_kazanc): she and her
+//                                    agency earned nothing, so no gift goes
 //   withdrawal marked paid         → payout `withdrawal-<id>` (publisher, the TL sent, its diamonds)
 //   agency payout marked paid      → payout `agency-payout-<id>` (agency, the TL sent, its diamonds)
 //   streamer brought back to her earlier agency (agency-admin.mjs reclaim) → agency_move `agency-reclaim-<id>`
@@ -228,6 +230,8 @@ export function eventsOf(r) {
     return [];
   }
 
+  // Paid to an unverified streamer whose earning was not written (earning-rule.mjs): its own coin_spend is queued.
+  if (r.unpaid && (typeof d.privateAlbum === 'string' || typeof d.oneOnOne === 'string')) return [];
   // An Özel albüm opened (private-album.mjs), from the payer's row: a gift to the streamer named 'ozel_album'.
   if (typeof d.privateAlbum === 'string' && r.counterparty) return [{ ...base, type: 'gift', sender_ref: r.user_id, publisher_ref: r.counterparty, coins: -amount, gift_ref: 'ozel_album', ...earning }];
   // A paid message or call minute (one-on-one.mjs payOneOnOne), from the payer's row: it names the earner (counterparty).
@@ -414,6 +418,7 @@ const ROWS = `SELECT l.id, l.user_id, l.currency, l.amount, l.reason, l.ref, l.c
                    WHEN l.currency = 'diamond' AND l.channel = 'asistan'
                      THEN coalesce(l.detail->>'agency', (SELECT kc.agency_id::text FROM agency_commissions kc WHERE kc.id = ${idOf("l.detail->>'commission'")})) END AS bonus_agency,
               gs.id AS stake_id,
+              l.currency = 'coin' AND l.counterparty IS NOT NULL AND EXISTS (SELECT 1 FROM unpaid_earnings n WHERE n.user_id = l.counterparty AND n.ref = l.ref) AS unpaid,
               -- A test account's row (crew-rule.mjs): read like any other, so its id is no gap, and never sent.
               EXISTS (SELECT 1 FROM crew_accounts ca WHERE ca.user_id IN (l.user_id, l.counterparty)) AS crew
          FROM ledger l

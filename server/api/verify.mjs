@@ -22,6 +22,8 @@
 //   POST /api/verify/webhook                       Didit → us, signed (verify-rules.mjs signatureOk); we then read
 //                                                      the decision from Didit's API ourselves
 //   GET  /api/admin/verify?status=&user=&kind=     → { checks, labels }                     (admin, panel)
+//   GET  /api/admin/verify/unverified                    → { day, on, totals, streamers }   the streamers whose earnings
+//                                                      wait for the face check (earning-rule.mjs)
 //   GET  /api/admin/verify/photos?id=                     → { photos: [{ label, src }] }   Didit's pictures, inline (audited)
 //   POST /api/admin/verify/decide { id, approve, note }       → { check }   review/declined → approved/declined (audited)
 //   POST /api/admin/verify/reset { user, kind, note }         → { reset }   the person must verify again (audited)
@@ -35,11 +37,12 @@ import crypto from 'node:crypto';
 
 import { HttpError, PLAN_PER_CALL, auth, clientIp, db, env, int, limit, readJson, readRaw, tx, userId } from './core.mjs';
 import { crewRoleSql } from './crew-rule.mjs';
+import { checkStateSql } from './earning-rule.mjs';
 import { live } from './live-settings.mjs';
 import { keyOf, readStored } from './media.mjs';
 import { panelDetail } from './panel.mjs';
 import { cashOutOf, idRequired } from './streamer-rule.mjs';
-import { womanDay } from './woman-rule.mjs';
+import { earnDay, earnRuleOn, womanDay } from './woman-rule.mjs';
 import {
   ABANDON_HOURS,
   CONSENT,
@@ -182,7 +185,8 @@ async function estimateOf(photo) {
 
 /**
  * The account's woman marks from its checks (inside a transaction): woman_verified_at from the newest approved face
- * check that showed a woman (the AI said female, or staff approved it) or an approved ID check whose document says F;
+ * check that showed a woman (the AI said female, or staff approved it as a "Kadın" account's: a man's approval by staff
+ * says nothing about a woman) or an approved ID check whose document says F;
  * woman_check_open while a face check waits for staff. Every place that changes a check calls this. A test account in the
  * role "Yayıncı" (crew.mjs) is a verified woman without one, so nothing here changes it.
  */
@@ -191,7 +195,7 @@ export async function syncWoman(c, uid) {
     `UPDATE users u SET
        woman_verified_at = (SELECT max(coalesce(i.decided_at, i.created_at)) FROM identity_checks i
                              WHERE i.user_id = u.id AND i.status = 'approved' AND NOT 'withdrawn' = ANY(i.reasons)
-                               AND ((i.kind = 'face' AND (i.gender_estimate = 'female' OR i.decided_by IS NOT NULL)) OR (i.kind = 'id' AND i.doc_sex = 'F'))),
+                               AND ((i.kind = 'face' AND (i.gender_estimate = 'female' OR i.decided_gender = 'Kadın')) OR (i.kind = 'id' AND i.doc_sex = 'F'))),
        woman_check_open = NOT u.woman_staff_only AND EXISTS (SELECT 1 FROM identity_checks i WHERE i.user_id = u.id AND i.kind = 'face' AND i.status = 'review'
                                                             AND NOT 'withdrawn' = ANY(i.reasons) AND i.gender_estimate IS DISTINCT FROM 'male')
      WHERE u.id = $1 AND NOT ${crewRoleSql('u.id', 'host')}`,
@@ -818,6 +822,44 @@ export const verifyRoutes = {
   },
 
   /**
+   * Doğrulanmamış yayıncılar (earning-rule.mjs), the panel's tab: everyone unverified who streams for an agency now or
+   * whose earnings were not written, the most first. `day`/`on`: the rule's day and whether it has begun; state as in
+   * checkStateSql ('review' earns). Works while no day is set: who it would touch. Amounts in diamonds.
+   */
+  async 'GET /api/admin/verify/unverified'(req) {
+    await admin(req);
+    const r = await db.query(
+      `${PLAN_PER_CALL} WITH n AS (
+         SELECT user_id, sum(amount) AS total, coalesce(sum(amount) FILTER (WHERE created_at >= now() - interval '7 days'), 0) AS week, max(created_at) AS last FROM unpaid_earnings GROUP BY 1)
+       SELECT * FROM (
+         SELECT u.id, u.name, u.public_no::text AS public_no, u.avatar_url, ${checkStateSql('u')} AS state, a.id AS agency_id, a.name AS agency, s.joined_at, s.method,
+                coalesce(n.week, 0) AS week, coalesce(n.total, 0) AS total, n.last
+           FROM users u LEFT JOIN agency_streamers s ON s.streamer_id = u.id AND s.ended_at IS NULL LEFT JOIN agencies a ON a.id = s.agency_id LEFT JOIN n ON n.user_id = u.id
+          WHERE u.gender = 'Kadın' AND u.woman_verified_at IS NULL AND u.deleted_at IS NULL AND (s.streamer_id IS NOT NULL OR n.user_id IS NOT NULL)) x
+        WHERE x.state IS NOT NULL ORDER BY x.week DESC, x.total DESC, x.joined_at DESC NULLS LAST, x.id LIMIT 2000`,
+    );
+    // Everyone's, also those verified since: what was not written stays not written.
+    const t = (await db.query("SELECT count(DISTINCT user_id)::int AS people, coalesce(sum(amount), 0) AS total, coalesce(sum(amount) FILTER (WHERE created_at >= now() - interval '7 days'), 0) AS week FROM unpaid_earnings")).rows[0];
+    const on = earnRuleOn();
+    return {
+      day: earnDay(),
+      on,
+      totals: { unverified: r.rowCount, blocked: on ? r.rows.filter((x) => x.state !== 'review').length : 0, people: t.people, week: Number(t.week), total: Number(t.total) },
+      streamers: r.rows.map((x) => ({
+        user: { id: x.id, name: x.name, publicNo: x.public_no, avatarUrl: x.avatar_url ?? null },
+        agency: x.agency_id ? { id: x.agency_id, name: x.agency } : null,
+        joinedAt: x.joined_at ?? null,
+        method: x.method ?? null,
+        state: x.state,
+        blocked: on && x.state !== 'review',
+        week: Number(x.week),
+        total: Number(x.total),
+        lastAt: x.last ?? null,
+      })),
+    };
+  },
+
+  /**
    * The pictures Didit took during check `id` (owners, 11 Dec 2026: Didit's console shows several, the panel showed
    * only the profile photo): its decision is read again and each picture fetched here, so the panel (img-src 'self')
    * gets them inline. Nothing is stored; each look is audited. After the provider copy's deletion there are none.
@@ -859,7 +901,7 @@ export const verifyRoutes = {
       if (b.setGender && x.kind !== 'face') throw new HttpError(400, 'Cinsiyet yalnız yüz doğrulamasında değiştirilebilir');
       const status = b.approve ? 'approved' : 'declined';
       const y = (
-        await c.query('UPDATE identity_checks SET status = $2, decided_by = $3, decided_at = now(), note = $4 WHERE id = $1 RETURNING *', [id, status, a.id, note])
+        await c.query('UPDATE identity_checks SET status = $2, decided_by = $3, decided_at = now(), note = $4, decided_gender = $5 WHERE id = $1 RETURNING *', [id, status, a.id, note, u.gender])
       ).rows[0];
       if (x.kind === 'face') await badge(c, u, y, status);
       // Staff's word on a woman's face check (owners, 30 Nov 2026): an approval clears "ekip kararı gerekli", a refusal

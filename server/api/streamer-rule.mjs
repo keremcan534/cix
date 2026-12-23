@@ -23,7 +23,7 @@ import { live } from './live-settings.mjs';
 import { CREW_ACCOUNT_CODE, CREW_CASH_WHY, crewRoleSql, crewSql, notCrew } from './crew-rule.mjs';
 import { dayStartMs, dayWords } from './live-registry.mjs';
 import { providerReady } from './verify-rules.mjs';
-import { WOMAN_CODE, WOMAN_WHY, womanOk, womanSql } from './woman-rule.mjs';
+import { WOMAN_CODE, WOMAN_WHY, heldDay, womanOk, womanSql } from './woman-rule.mjs';
 
 /**
  * Whether money out needs an approved face check now: the switch is on and the provider has its keys. (The name stays
@@ -96,10 +96,12 @@ export const familyOwnerSql = (x, members = live().familyCashoutMembers, now = D
  * Whether account `x` is a woman the centre holds at instant `at` (SQL; the yönetim yayıncısı): in no agency then,
  * and either never in one and past her days to pick one after signing up, or out of one: at once when it ended for
  * any reason but inactivity; after an inactivity drop (agency-activity.mjs, 60 days offline) only once she came back
- * and her days to pick one again from her return passed without joining one (owners, 24 Nov 2026).
+ * and her days to pick one again from her return passed without joining one (owners, 24 Nov 2026). Unverified, she stops
+ * being one on the day earnings need the check (woman_earn_from) when it is set, else with woman_verify_from; `now` (ms)
+ * decides whether that day has begun.
  */
-export const heldWomanAtSql = (x, at) =>
-  `EXISTS (SELECT 1 FROM users w WHERE w.id = ${x} AND ${womanSql('w')} AND w.deleted_at IS NULL AND ${notCrew('w.id')} AND NOT ${deviceTakenSql('w.id')}
+export const heldWomanAtSql = (x, at, now = Date.now()) =>
+  `EXISTS (SELECT 1 FROM users w WHERE w.id = ${x} AND ${womanSql('w', heldDay(), now)} AND w.deleted_at IS NULL AND ${notCrew('w.id')} AND NOT ${deviceTakenSql('w.id')}
               AND NOT EXISTS (SELECT 1 FROM agency_streamers l WHERE l.streamer_id = w.id AND l.joined_at < ${at} AND (l.ended_at IS NULL OR l.ended_at >= ${at}))
               AND CASE WHEN EXISTS (SELECT 1 FROM agency_streamers l WHERE l.streamer_id = w.id AND l.joined_at < ${at})
                        THEN (SELECT l.end_reason IS DISTINCT FROM 'inactive' OR (l.returned_at IS NOT NULL AND l.returned_at <= ${at} - make_interval(days => ${PICK_DAYS}))

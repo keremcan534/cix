@@ -405,6 +405,8 @@ export async function exportOf(c, uid) {
         WHERE p.payer = $1 OR p.earner = $1 ORDER BY p.id`,
       (x) => ({ kind: x.kind, coins: num(x.coins), role: x.payer === uid ? 'paid' : 'earned', with: person(x.other, x.other_name), at: x.created_at }),
     ),
+    // Gifts and paid messages not written while the account had no gender check (earning-rule.mjs).
+    unwrittenEarnings: many('SELECT amount, created_at FROM unpaid_earnings WHERE user_id = $1 ORDER BY id', (x) => ({ diamonds: num(x.amount), at: x.created_at })),
     income: many('SELECT source_type, diamonds, occurred_at FROM income_events WHERE streamer_id = $1 ORDER BY id', (x) => ({
       source: x.source_type,
       diamonds: num(x.diamonds),

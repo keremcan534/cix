@@ -166,7 +166,7 @@ export const privateAlbumRoutes = {
       const shown = Number(b.price);
       if (!Number.isSafeInteger(shown) || shown !== price) throw err(409, `Fiyat değişti: şimdi ${fmt(price)} jeton`, 'price_changed', { price });
       const parts = await spendCoins(c, me.id, price, `Özel albüm: ${o.name}`, b.ref, owner, { detail: { privateAlbum: owner } });
-      await giftDiamonds(c, { sender: me.id, recipient: owner, parts, total: price, ref: b.ref, reason: `Özel albüm açıldı: ${me.name}` });
+      await giftDiamonds(c, { sender: me.id, recipient: owner, parts, total: price, ref: b.ref, income: `album:${me.id}:${b.ref}`, reason: `Özel albüm açıldı: ${me.name}` });
       await c.query('INSERT INTO private_album_unlocks (viewer, owner, coins, ref) VALUES ($1, $2, $3, $4)', [me.id, owner, price, b.ref]);
       // The agency's commission as for a gift (never fails the unlock: agency-lib.mjs runs it in a savepoint).
       await recordIncome(c, owner, 'gift', `album:${me.id}:${b.ref}`, price);

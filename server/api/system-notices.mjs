@@ -13,6 +13,7 @@
 // the other one earned.
 import { HttpError, auth, db, env } from './core.mjs';
 import { NOTICE_CATEGORIES, NOTICE_LABEL } from './auto-chat-rules.mjs';
+import { unpaidSql } from './earning-rule.mjs';
 import { live } from './live-settings.mjs';
 import { notify } from './push.mjs';
 
@@ -148,7 +149,7 @@ export async function sweepCallNotices() {
     `SELECT k.id, k.kind, k.mode, k.caller, k.callee, k.payer, k.earner, k.started_at, k.ended_at, k.minutes, k.price,
             a.name AS caller_name, b.name AS callee_name,
             (SELECT coalesce(sum(p.coins), 0) FROM paid_events p WHERE p.call_id = k.id) AS paid,
-            (SELECT coalesce(sum(p.coins), 0) FROM paid_events p WHERE p.call_id = k.id AND p.earner IS NOT NULL) AS earned
+            (SELECT coalesce(sum(p.coins), 0) FROM paid_events p WHERE p.call_id = k.id AND p.earner IS NOT NULL AND NOT ${unpaidSql('p.earner', 'p.ref')}) AS earned
        FROM calls k JOIN users a ON a.id = k.caller JOIN users b ON b.id = k.callee
       WHERE k.notice_at IS NULL AND k.status = 'ended' ORDER BY k.ended_at LIMIT 100`,
   );

@@ -35,7 +35,7 @@ import { CRITICAL, LiveError, REGISTRY, checkChange, checkCombination, configOf,
 import { financeLog } from './finance-log.mjs';
 import { ownAccounts, panelDetail, superAdmin } from './panel.mjs';
 import { notify } from './push.mjs';
-import { setWomanDay } from './woman-rule.mjs';
+import { setEarnDay, setWomanDay } from './woman-rule.mjs';
 
 const positive = (v, d) => {
   const n = Number(v ?? d);
@@ -83,6 +83,7 @@ export async function refreshLive() {
     if (next.invalid.length && st.v !== current.v) console.warn(`live settings: stored value no longer valid, default used: ${next.invalid.join(', ')}`);
     current = next;
     setWomanDay(next.womanVerifyFrom);
+    setEarnDay(next.womanEarnFrom);
   }
   return current;
 }
