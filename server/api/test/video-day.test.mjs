@@ -78,16 +78,20 @@ describe('Görüntülü mikrofonlar: kendiliğinden açılma günü', () => {
   test('aynı anda birkaç sunucu denese de bir kez açılır', async () => {
     const before = await count('room_video_on');
     const days = await count('room_video_from');
-    // Another process on the same database: every call has read the day before the first one writes; the API's own poll
-    // tries as well.
+    // Another process on the same database. It holds the table against writes until every call (and the API's own poll)
+    // stands at the door, so without the lock in openVideoOnDay each of them would have read the day and opened.
     const script = `
       import { db } from './core.mjs';
       import { openVideoOnDay, refreshLive } from './live-settings.mjs';
-      // Five open connections before the day is there, so the five calls run side by side and ahead of the API's poll.
-      await Promise.all(Array.from({ length: 5 }, () => db.query('SELECT pg_sleep(0.05)')));
+      const hold = await db.connect();
       await db.query("INSERT INTO live_settings (batch, key, value, reason, set_by) VALUES (gen_random_uuid(), 'room_video_from', $1, 'Test', $2)", [JSON.stringify('${istanbulDay(Date.now() - 2 * DAY)}'), '${other.user.id}']);
+      await hold.query('BEGIN');
+      await hold.query('LOCK TABLE live_settings IN SHARE MODE');
       await refreshLive();
-      const done = await Promise.all(Array.from({ length: 5 }, () => openVideoOnDay()));
+      const calls = Array.from({ length: 5 }, () => openVideoOnDay());
+      await new Promise((r) => setTimeout(r, 400));
+      await hold.query('COMMIT');
+      const done = await Promise.all(calls);
       console.log('opened=' + done.filter(Boolean).length);
       process.exit(0);`;
     const { stdout } = await promisify(execFile)(process.execPath, ['--input-type=module', '-e', script], { env: h.env, cwd: path.join(import.meta.dirname, '..') });
