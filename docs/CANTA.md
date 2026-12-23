@@ -10,6 +10,9 @@ Sahibin kararları:
   Profilde, Çarşı'da, Çantam'da ve panelde binek yok; Rütbe haklarında yerinde Giriş efekti var. Sunucu eski üç bineği (hepsi satış dışı, kimsede
   yok) yalnız eski sürümler için katalogda tutar: eski uygulama listede bulamadığı ürünü satışta gösterir.
 - **Çantam'ın yeri:** Profil › Çantam, ayrı bir ekran.
+- **Kırmızı nokta** (sahipler, 23 Aralık 2026): Ben › Çantam'daki nokta yalnız Çantam'a son bakıştan sonra yeni bir eşya
+  ya da hediye geldiyse yanar, Çantam açılınca söner (`lib/bag-seen`; görülenler hesap hesap telefonda durur, ilk okuma
+  görülmüş sayılır). Ben öne gelince çanta en çok dakikada bir okunur.
 - **Çantam'a ne gelir:** Çarşı'dan alınanlar, yetkili hediyesi, etkinlik ödülü, görev ödülü, seviye ve VIP ödülü.
 
 Yapılış sırası: 1) Çantam, Çarşı ve ortak ödül yolu, 2) seviye ve VIP ödülleri, 3) etkinlik ödülleri, 4) görev

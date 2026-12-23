@@ -219,6 +219,9 @@ ileride "doğrulanmış profil" için kalıyor; hangisinin çalışacağını su
 - **Kadın simgesi:** Kadın hesabın simgesi yalnız doğrulanınca görünür (Canlı ayarlar › Kimlik doğrulama › kadın
   doğrulama başlangıç günü; şu an 11 Ocak 2027). Erkek hesapların simgesi doğrulamadan bağımsız, eskisi gibi.
 - Mavi rozet bu modda verilmez; eskiden verilmiş rozetler kalır.
+- **Ben › Kimlik Doğrulamam'daki kırmızı nokta** (sahipler, 23 Aralık 2026): cinsiyet doğrulaması yapılana kadar yanar,
+  yapınca söner (`verifyDot`). Kişi kendi `genderVerified` cevabını cinsiyetini gizlese de alır; başkası gizli cinsiyette
+  yine "hayır" görür.
 - **Profildeki Doğrulama kartı (14 Ara 2026):** Cinsiyeti doğrulanmış kişinin profilinde "Kadın hesabı doğrulandı" ya
   da "Erkek hesabı doğrulandı" yazar (sunucu `genderVerified`, yalnız evet/hayır). Doğrulanmamışta "Bu kullanıcı henüz
   doğrulanmadı." kalır. Eski APK'lar alanı okumaz; onlarda kart yalnız mavi rozete bakar ve rozetsiz doğrulanmış kişiye

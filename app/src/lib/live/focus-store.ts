@@ -55,6 +55,12 @@ export function focusStore<T>(read: () => Promise<T>) {
     const me = myServerId();
     return !on || (me && s.owner && s.owner !== me) ? null : s.data;
   }
+  /** What is held now (null until read, and without a server); shows it without asking the server. */
+  function useHeld(): T | null {
+    const s = useSyncExternalStore(subscribe, () => snap, () => snap);
+    const me = myServerId();
+    return me && s.owner === me ? s.data : null;
+  }
   /** True when the last read failed and nothing of mine is held: the screen shows its error and "Tekrar dene". */
   function useFailed(on = true): boolean {
     const s = useSyncExternalStore(subscribe, () => snap, () => snap);
@@ -62,5 +68,5 @@ export function focusStore<T>(read: () => Promise<T>) {
     const mine = s.data !== null && (!s.owner || !me || s.owner === me);
     return on && liveMode() && s.failedFor === me && !mine;
   }
-  return { useData, useFailed, refresh, refreshFresh, put, current: () => (snap.owner === myServerId() ? snap.data : null) };
+  return { useData, useHeld, useFailed, refresh, refreshFresh, put, current: () => (snap.owner === myServerId() ? snap.data : null) };
 }

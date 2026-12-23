@@ -21,6 +21,7 @@ import { TabFadeScroll } from '@/components/tab-fade-scroll';
 import { Text } from '@/components/text';
 import { Header } from '@/components/ui';
 import { cosmeticById, type Cosmetic } from '@/data/catalog';
+import { useMarkBagSeen } from '@/lib/bag-seen';
 import { BAG_TABS, sourceText, termText, wearNeed, type BagItem, type BagTab } from '@/lib/bag-core';
 import { liveMode } from '@/lib/live';
 import { refreshBackpack, useBackpack, useBackpackFailed } from '@/lib/live/backpack';
@@ -44,6 +45,8 @@ export default function BagScreen() {
   const live = liveMode();
   const [tab, setTab] = useState<Tab>('frame');
   const bag = useBag(live);
+  // Looked at: Ben's dot goes out (lib/bag-seen).
+  useMarkBagSeen(inventory);
   const gifts = useBackpack(live && tab === 'gift');
   // A read that failed with nothing held: say so with "Tekrar dene", not "Yükleniyor…" for ever (no connection).
   const bagFailed = useBagFailed(live && tab !== 'gift');

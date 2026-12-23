@@ -19,7 +19,7 @@ import { agencyLinkOf, type AgencyLink } from '@/lib/me-view';
 export type MeStats = { serverId: string; followers: number; following: number; friends: number | null };
 /** `agency` undefined: not read yet (or the read failed); null: I have no agency. `owner`: whose numbers these are. */
 /** `removal`: a request to end my assistant role that waits for me or sits with management (owners, 25 Nov 2026). */
-type Snap = { owner: string | null; stats: MeStats | null; agency: AgencyLink | null | undefined; removal?: AssistantRemoval | null; /** An agency assistant now (Asistan merkezi). */ assistant?: boolean; /** Another account on this phone is its streamer: no "Yayıncı ol" (owners, 26 Nov 2026). */ deviceTaken?: boolean; /** My agency's commission this week (null: none, or a server before it). */ commission?: AgencyCommission | null; /** An assistant offer waiting for my answer. */ offer?: { id: number; agency: { id: string; name: string }; share: { pct: number; since: string } } | null };
+type Snap = { owner: string | null; stats: MeStats | null; agency: AgencyLink | null | undefined; removal?: AssistantRemoval | null; /** An agency assistant now (Asistan merkezi). */ assistant?: boolean; /** Another account on this phone is its streamer: no "Yayıncı ol" (owners, 26 Nov 2026). */ deviceTaken?: boolean; /** My agency's commission this week (null: none, or a server before it). */ commission?: AgencyCommission | null; /** My gender check passed (Cinsiyet doğrulaması); undefined: not read yet, null: an older server that doesn't say. */ genderVerified?: boolean | null; /** An assistant offer waiting for my answer. */ offer?: { id: number; agency: { id: string; name: string }; share: { pct: number; since: string } } | null };
 
 const EMPTY: Snap = { owner: null, stats: null, agency: undefined };
 let snap: Snap = EMPTY;
@@ -45,7 +45,7 @@ export function refreshMeStats(): Promise<void> {
     if (snap.owner !== id) return;
     if (profile.status === 'fulfilled') putTies(id, profile.value);
     put({
-      ...(profile.status === 'fulfilled' && { stats: { serverId: id, ...tieCounts(profile.value) } }),
+      ...(profile.status === 'fulfilled' && { stats: { serverId: id, ...tieCounts(profile.value) }, genderVerified: typeof profile.value.genderVerified === 'boolean' ? profile.value.genderVerified : null }),
       ...(agency.status === 'fulfilled' && agencyPart(agency.value)),
     });
   })().finally(() => (reading = null));
@@ -92,7 +92,7 @@ export function useMeStats() {
     if (!liveMode() || !focused) return;
     return readWhileShown(refreshMeStats, () => !!snap.stats && snap.owner === myServerId());
   }, [focused]);
-  return { stats: s.stats, agency: s.agency, removal: s.removal ?? null, assistant: s.assistant === true, offer: s.offer ?? null, deviceTaken: s.deviceTaken === true };
+  return { stats: s.stats, agency: s.agency, removal: s.removal ?? null, assistant: s.assistant === true, offer: s.offer ?? null, deviceTaken: s.deviceTaken === true, genderVerified: s.genderVerified };
 }
 
 /** My agency on the server for the profile pill: undefined until known. `read`: start a read if there is none yet. */

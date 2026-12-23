@@ -592,8 +592,9 @@ export const socialRoutes = {
         ...shown,
         ...(seen && { online: seen.online, lastSeenAt: seen.lastSeenAt }),
         // Cinsiyet doğrulaması (verify.mjs genderChecked): their gender check passed, a woman's or a man's. Yes or no
-        // only, never the day; false when their gender isn't shown (it would tell it). An added field: older apps read none.
-        genderVerified: !!shownGender(u) && (await genderChecked(u.id, u)),
+        // only, never the day; false when their gender isn't shown (it would tell it), except to themselves: Ben's Kimlik Doğrulamam dot reads
+        // it. An added field: older apps read none.
+        genderVerified: (id === me.id || !!shownGender(u)) && (await genderChecked(u.id, u)),
         followers: Number(x.followers),
         following: Number(x.following),
         // Takipçi and Takip as the profile shows them: one-way only, since someone who follows back is a friend

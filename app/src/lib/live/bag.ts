@@ -48,6 +48,8 @@ function watchEnds(bag: Bag) {
 
 /** My items as the server has them; null until read (and always without a server). */
 export const useBag = (on = true) => store.useData(on);
+/** My items as last read, without reading them again (Ben's dot, lib/bag-seen). */
+export const useBagHeld = store.useHeld;
 /** The last read failed and nothing is held: Çantam says so with "Tekrar dene". */
 export const useBagFailed = (on = true) => store.useFailed(on);
 /** Reads it again now (signing in). */
