@@ -249,16 +249,19 @@ describe('Yönetim › Mağaza', () => {
     await refused(call('GET', '/api/admin/shop', null, u.session), 403);
     await refused(call('POST', '/api/admin/shop/update', { id: 'fr-neon', price: 1 }, u.session), 403);
     const items = await panel();
-    const appOnes = [...SHOP.values()].filter((x) => ['frame', 'entry', 'bubble', 'wave', 'ride', 'specialId'].includes(x.kind));
+    const appOnes = [...SHOP.values()].filter((x) => ['frame', 'entry', 'bubble', 'wave', 'specialId'].includes(x.kind));
     assert.ok(appOnes.some((x) => x.kind === 'bubble') && appOnes.some((x) => x.kind === 'wave'));
-    // The rooms' seat colors are on the list too (room-seat-color.test.mjs), and the app's rides (Binekler).
+    // The rooms' seat colors are on the list too (room-seat-color.test.mjs); the app's rides aren't (owners, 23 Dec 2026).
     assert.deepEqual(items.map((x) => x.id).sort(), [...appOnes.map((x) => x.sku), ...SEAT_COLORS.keys()].sort());
     const neon = items.find((x) => x.id === 'fr-neon');
     assert.deepEqual([neon.builtin, neon.name, neon.price, neon.days, neon.changed], [true, SHOP.get('fr-neon').name, SHOP.get('fr-neon').price, SHOP.get('fr-neon').days, []]);
     const old = await catalog('');
     assert.equal(old.shop, undefined, 'eski uygulama istemez');
     const c = await catalog();
-    assert.equal(c.shop.items.length, appOnes.length + SEAT_COLORS.size);
+    // The rides stay in the catalog: an older app would sell the ones it doesn't find there (off: shop-paused.test.mjs).
+    const rides = c.shop.items.filter((x) => x.kind === 'ride');
+    assert.equal(rides.length, 3);
+    assert.equal(c.shop.items.length, appOnes.length + SEAT_COLORS.size + rides.length);
     assert.deepEqual(c.shop.items.find((x) => x.sku === 'en-dragon'), { sku: 'en-dragon', kind: 'entry', name: 'Ejderha', price: 3000, days: 30, minVip: 7, builtin: true, plans: [{ days: 7, price: 1050 }, { days: 15, price: 1800 }] }, '30 günlük: otomatik 7 ve 15 gün (shop-plan-rules.mjs)');
   });
 
