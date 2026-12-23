@@ -54,6 +54,9 @@ Yetkililer de bu yüzden kişiyi uzun hesap kimliğiyle arıyordu.
   - Aynı arama, engel kuralı yok.
   - Döner: `{user: {id, name, username, publicNo, role}, room}`.
   - Panelde hesap alanı olan her sayfanın yetkisiyle açılır.
+- `GET /api/admin/people/names?ids=<hesap,hesap…>` (yönetici ve panel):
+  - Panelin defterindeki hesapların adı ve ID'si; silinmiş hesap da gelir, bilinmeyen atlanır. Bir seferde en çok 100.
+  - Döner: `{people: [{id, name, publicNo}]}`. Ana panelin kaynak kayıtları kod yerine bunu gösterir.
 - Cevaplardaki yeni alanlar:
   - Profil cevaplarında (`/api/me`, `/api/user`, listeler) `publicNo`.
   - Oda cevaplarında `code` (sahibinin numarası) ve `owner.publicNo`.

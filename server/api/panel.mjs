@@ -220,6 +220,8 @@ export const PANEL_ROUTES = new Set([
   'GET /api/admin/economy/didit',
   // An account by the person's own number, for every field of the panel that takes an account (public-no.mjs).
   'GET /api/admin/lookup',
+  // The names behind the account ids in the panel's own books (public-no.mjs): Ana panel's source records.
+  'GET /api/admin/people/names',
   'POST /api/admin/users/delete',
   'POST /api/admin/users/room-level',
   // Doğum tarihini düzelt (admin.mjs): the app takes it once; the panel corrects it with a reason, audited.
