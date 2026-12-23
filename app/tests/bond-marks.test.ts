@@ -100,9 +100,10 @@ describe('Kurallar ve bitirme yazısı', () => {
   test('gece düşüşü ve hediyesiz bitiş anlatılır; "Puan düşmez" kalmadı', () => {
     const text = bondRulesText().join(' ');
     assert.doesNotMatch(text, /Puan düşmez/);
-    assert.match(text, /her gece bağ puanı düşer \(%10, en az 10 puan\)/);
-    assert.match(text, /30 gün boyunca ikinizden hiç hediye gitmezse bağ kendiliğinden biter; 3 gün önce SimilarClub Sistem’den uyarı gelir/);
+    assert.match(text, /Hediyeden puan almadığı her gece bağın puanı düşer \(%10, en az 10 puan\)/);
+    assert.match(text, /30 gün boyunca hediyeden puan almayan bağ kendiliğinden biter; 3 gün önce SimilarClub Sistem’den uyarı gelir/);
     assert.match(text, /aynı bağ hediyesi istediğin kadar gönderilebilir/);
+    assert.match(text, /hediyelerin puanı en yüksek seviyeli bağınıza yazılır; o son seviyeye dolunca sıradakine geçer/);
     const panel = bondRulesText({ answerDays: 3, talkDaily: 10, cooldownDays: 0, dropPct: 0, dropFlat: 0, idleEndDays: 0, idleWarnDays: 0 }).join(' ');
     assert.match(panel, /Puan düşmez/, 'panelde düşüş kapatılırsa');
     assert.doesNotMatch(panel, /kendiliğinden biter/);

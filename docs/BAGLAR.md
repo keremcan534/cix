@@ -8,11 +8,14 @@ Odadaki hediye panelinde **Aile ve Dost** rafı var: Koruma Kartı ve sekiz bağ
 
 ## Sınırsız bağ, simgede seviye yazısı yok (23 Aralık 2026)
 
-Sahiplerin kararı: "kim kime neyi isterse atıp bağ başlatabilsin ve kaç bağ başlattığının bir önemi yok" ve "bağ simgeleri gösterilirken lv seviyeleri çıkmasın yalnızca simge görünsün".
+Sahiplerin kararı: "kim kime neyi isterse atıp bağ başlatabilsin ve kaç bağ başlattığının bir önemi yok", "bağ simgeleri gösterilirken lv seviyeleri çıkmasın yalnızca simge görünsün", "kadın enişte atıyor erkeğe, erkekte bacım atmalı" ve puan için "en çok seviyesi olana yazılır.. diğerleri düşer".
 
 - **Aynı iki kişi arasında her aile ve dost türünden birer bağ olabilir** (Kardeş, Bacı, Ağabey, Abla, Yenge, Enişte, Kanka). Eskiden iki kişi arasında tek bağ vardı. Başka biriyle kurulan bağların zaten pratikte sınırı yoktu (tür başına 1000).
 - **Bekleyen istek sınırı** 10'dan 1000'e çıktı (Canlı ayarlar › Bağlar › Bekleyen istek). İstek yolu dakikada 30 kez açıktır.
-- **Hangi hediye hangi bağa sayılır:** bağın kendi hediyesi yalnız o bağa; diğer bütün hediyeler ve karşılıklı mesaj, iki kişinin bütün bağlarına (mesaj puanının günlük sınırı bağ başına).
+- **Hangi hediye hangi bağa sayılır:** bağın kendi hediyesi (ör. Bacı bağında Bacı hediyesi) yalnız o bağa; diğer bütün hediyeler iki kişinin **en yüksek seviyeli** bağına. Seviye eşitse puanı yüksek olan, o da eşitse eski olan öndedir. Odadaki simge de aynı sırayla seçilir.
+  - En yüksek bağ son seviyeye (Lv20, 45.000 puan) dolunca hediyenin kalan jetonu aynı anda sıradaki bağa geçer; hiçbir jeton kaybolmaz, iki kez sayılmaz. Hepsi doluysa en yüksekte birikir.
+  - Karşılıklı mesaj puanı da en yüksek dolmamış bağa gider; günlük sınır (10) iki kişi içindir, bağ sayısıyla artmaz.
+- **Düşüş ve bitiş her bağda ayrı:** o gün hediyeden puan alan bağ düşmez, öbürleri her gece düşer. Dolu bağ, hediye onun üstünden sıradakine geçtiği gün düşmez. 30 gün puan almayan bağ biter, 3 gün önceki uyarı da o bağ için gelir. Bir bağın bitmesi öbürlerini etkilemez.
 - **Bekleme** (Bağı bitir'den sonra 7 gün) yalnız aynı kişiyle aynı türe işler; başka tür hemen kurulur. İlişki teklifinin kuralları değişmedi.
 - **İlişki tek başınadır, değişmedi:** ilişkisi olan iki kişi arasında aile bağı kurulmaz; ilişki kabul edilince aile bağları kapanır. Yeni uygulama bunu teklif gönderilmeden ve kabul edilmeden önce söyler.
 - **Odada tek simge:** yan yana oturan iki kişinin arasında en yüksek bağları çizilir (İlişki varsa o).
@@ -76,8 +79,8 @@ Müşterinin isteği: "Bağları olan kişilere aynı hediyeler tekrardan atılm
 - **Sınırsız bağ:** Aile türleri (Kardeş, Bacı, Ağabey, Abla, Yenge, Enişte) ve Kanka için kişi başına en fazla **1000** (pratikte sınırsız, panelden düşürülebilir). Çift yine **1** (panelden 5'e kadar). Bekleyen istek en fazla **1000** (23 Aralık 2026; eskiden 10): her istek jetonunu bekletir.
   - Profilde bağlar 50'şer gelir, altta "+N bağ daha" (`GET /api/bonds?offset=`). Eski APK ilk 50'yi görür.
   - Odada `POST /api/bonds/among` artık ikisi de odadaki kişiler arasındaki bütün bağları ve her kişinin sohbet balonu için en iyi Lv10+ bağını (eşi odada olmasa da) verir; eskisi gibi 500 satırda kesilmez, çok bağı olan birinin yanındaki bağ kaybolmaz.
-- **Puan düşüşü:** Türkiye saatiyle her gece, o gün iki taraftan hiçbiri diğerine hediye göndermediyse bağ puanının **%10'u, en az 10 puan** düşer (0'ın altına inmez). İki taraftan birinin o gün gönderdiği herhangi bir hediye (bağ hediyesi, odadaki, sohbetteki) o günün düşüşünü durdurur. Mesajlaşma puan getirmeye devam eder ama düşüşü durdurmaz. **Kabulden sonraki ilk gece düşmez.** Puan düşünce seviye de düşebilir.
-  - **Kendiliğinden bitiş:** **30 gün** boyunca iki taraftan hiç hediye gitmezse bağ kendiliğinden biter: jeton iadesi yok, yeniden kurmak için **bekleme yok**. Bitmeden **3 gün önce** iki tarafa SimilarClub Sistem'den bir kez uyarı gider.
+- **Puan düşüşü:** Türkiye saatiyle her gece, o gün hediyeden puan almayan bağın puanının **%10'u, en az 10 puan** düşer (0'ın altına inmez). İki taraftan birinin o gün gönderdiği herhangi bir hediye (bağ hediyesi, odadaki, sohbetteki), puanı yazılan bağın o günkü düşüşünü durdurur; iki kişinin birkaç bağı varsa öbürleri düşer (23 Aralık 2026, yukarıda **Sınırsız bağ**). Mesajlaşma puan getirmeye devam eder ama düşüşü durdurmaz. **Kabulden sonraki ilk gece düşmez.** Puan düşünce seviye de düşebilir.
+  - **Kendiliğinden bitiş:** **30 gün** boyunca hediyeden puan almayan bağ kendiliğinden biter: jeton iadesi yok, yeniden kurmak için **bekleme yok**. Bitmeden **3 gün önce** iki tarafa SimilarClub Sistem'den bir kez uyarı gider.
   - Güncellemeden önce kurulmuş bağların sayacı güncellemenin yapıldığı gün başlar (eski kural "puan düşmez" diyordu).
   - Hepsi Canlı ayarlar › Bağlar'dan değişir (`bond_drop_pct`, `bond_drop_flat`, `bond_idle_end_days` (0: hiç bitmez), `bond_idle_warn_days`).
   - Koruma olduğu gibi kaldı ([`KORUMA.md`](KORUMA.md)).
@@ -119,7 +122,7 @@ Tablodaki fiyatlar ve sınırlar uygulamanın kendi değerleridir (1000: pratikt
 - **Kabul:** jetonlar karşı tarafa elmas olarak geçer, normal bir hediye gibi (Gelir kilidi, ajans geliri, finans panelinde hediye olayı `bag-<tür>`).
 - **Ret, geri çekme, 3 gün yanıtsız kalma:** jetonlar gönderenin aynı jeton kaynağına geri döner. Finans paneline olay gitmez. Bekleyen isteğin jetonu Cömertlik puanında harcama sayılır; jeton geri dönünce o puan da düşer (5 Aralık 2026, [`SEVIYELER.md`](SEVIYELER.md)).
 - Aynı iki kişi arasında her aile ve dost türünden aynı anda bir bağ ve bir bekleyen istek olur; İlişki tek başınadır. Bir kişinin aynı anda en fazla 1000 bekleyen isteği olur (Canlı ayarlar).
-- **Puan:** bağ sürerken birbirinize gönderdiğiniz her 100 jeton 1 puan (bağ hediyesi dahil); karşılıklı mesajlaşmada karşı tarafın mesajına verilen her yanıt 1 puan, günde en fazla 10 (İstanbul günü). Hediyesiz gecelerde düşer (yukarıda **Puan düşüşü**).
+- **Puan:** bağ sürerken birbirinize gönderdiğiniz her 100 jeton 1 puan (bağ hediyesi dahil), birkaç bağ varsa en yüksek seviyeli olana; karşılıklı mesajlaşmada karşı tarafın mesajına verilen her yanıt 1 puan, günde en fazla 10 (İstanbul günü). Hediyesiz gecelerde düşer (yukarıda **Puan düşüşü**).
 - **Seviye:** Lv1 0 · Lv2 10 · Lv3 30 · Lv4 60 · Lv5 100 · Lv6 200 · Lv7 400 · Lv8 700 · Lv9 1.200 · Lv10 2.000 · Lv11 3.000 · Lv12 4.500 · Lv13 6.500 · Lv14 9.000 · Lv15 12.000 · Lv16 16.000 · Lv17 21.000 · Lv18 27.000 · Lv19 35.000 · Lv20 45.000 puan (Lv20 = 4,5 milyon jeton).
 - **Ödüller:** Lv1 mikrofonda yan yana oturunca bağ işareti · Lv2 profilde bağ rozeti · Lv6 profil çerçevesi · Lv8 odaya birlikte giriş efekti · Lv10 özel sohbet balonu. (Eski APK'larda mikrofon çizgisi Lv4'ten.)
 - **Bitirme:** iki taraf da istediği zaman bitirebilir ("Bağı bitir"). Seviye ve ödüller sıfırlanır, jeton iadesi yok. Aynı kişiyle 7 gün aynı türden yeniden bağ kurulamaz (Canlı ayarlar), başka tür beklemez; kendiliğinden biten bağda bekleme yok.

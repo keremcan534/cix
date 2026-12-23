@@ -113,46 +113,131 @@ describe('Sınırsız bağ: aynı iki kişi arasında her tür', () => {
     await ok(ask(a.session, b.user.id, 'kardes'));
   });
 
-  test('bağ hediyesi kendi bağını büyütür, sıradan hediye aradaki bağların hepsini; hepsi o gece düşmez', async () => {
+  // The owners' rule (23 Dec 2026): an ordinary gift goes to the pair's highest bond, a full one passes it on.
+  const FULL = 45000;
+  const plainGift = async () => {
+    const [g] = (await call('GET', '/api/catalog?gifts=2&family=1'))[1].gifts.filter((x) => !x.bond && !x.id.startsWith('bag-') && x.price >= 100 && x.price <= 1000 && !x.minSvip && !x.minRank && !x.soon);
+    assert.ok(g, 'sıradan bir hediye');
+    return g;
+  };
+  const quiet = (ids, days = 3) => q('UPDATE bonds SET gift_day = gift_day - $2::int WHERE id = ANY($1::bigint[])', [Object.values(ids), days]);
+  const today = async (ids) => Object.fromEntries((await q("SELECT kind, gift_day = (now() AT TIME ZONE 'Europe/Istanbul')::date AS t FROM bonds WHERE id = ANY($1::bigint[])", [Object.values(ids)])).map((r) => [r.kind, r.t]));
+
+  test('sıradan hediye yalnız en yüksek bağa yazılır; o gün yalnız puan alan bağ korunur', async () => {
+    const { a, b, ids } = await bonded(['kardes', 'kanka', 'abla']);
+    const g = await plainGift();
+    await q('UPDATE bonds SET gift_coins = 30000 WHERE id = $1', [ids.kanka]);
+    await quiet(ids);
+    await ok(send(a.session, b.user.id, g.id, 1, g.price));
+    const r = await rowsOf(ids);
+    assert.deepEqual([r.kanka, r.kardes, r.abla].map((x) => Number(x.gift_coins)), [30000 + g.price, 1000, 1000]);
+    assert.deepEqual(await today(ids), { kanka: true, kardes: false, abla: false });
+  });
+
+  test('puan da eşitse eski bağ önde', async () => {
+    const { a, b, ids } = await bonded(['yenge', 'baci']);
+    const g = await plainGift();
+    await ok(send(b.session, a.user.id, g.id, 1, g.price).then(async (x) => (x[0] === 200 ? x : (await topUp(b.session, 1000), send(b.session, a.user.id, g.id, 1, g.price)))));
+    const r = await rowsOf(ids);
+    assert.deepEqual([r.yenge, r.baci].map((x) => Number(x.gift_coins)), [1000 + g.price, 1000]);
+  });
+
+  test('bağın kendi hediyesi, başka bağ daha yüksekken de yalnız kendi bağına yazılır', async () => {
     const { a, b, ids } = await bonded(['kardes', 'kanka']);
-    await q("UPDATE bonds SET gift_day = gift_day - 3 WHERE id = ANY($1::bigint[])", [Object.values(ids)]);
+    await q('UPDATE bonds SET gift_coins = 90000 WHERE id = $1', [ids.kardes]);
+    await quiet(ids);
     await ok(send(a.session, b.user.id, 'bag-kanka', 5, 500));
-    let r = await rowsOf(ids);
-    assert.equal(Number(r.kanka.gift_coins), 500 + 2500);
-    assert.equal(Number(r.kardes.gift_coins), 1000, 'Kanka hediyesi Kardeş bağına puan vermez');
+    const r = await rowsOf(ids);
+    assert.deepEqual([r.kanka, r.kardes].map((x) => Number(x.gift_coins)), [500 + 2500, 90000]);
     assert.equal(r.kanka.level, 3, '30 puan Lv.3');
-    const days = await q('SELECT DISTINCT gift_day::text AS d FROM bonds WHERE id = ANY($1::bigint[])', [Object.values(ids)]);
-    assert.equal(days.length, 1, 'aralarındaki hediye ikisinin de düşüşünü durdurur');
-    const [plain] = (await call('GET', '/api/catalog?gifts=2&family=1'))[1].gifts.filter((g) => !g.bond && !g.id.startsWith('bag-') && g.price >= 100 && g.price <= 1000 && !g.minSvip && !g.minRank && !g.soon);
-    assert.ok(plain, 'sıradan bir hediye');
-    await ok(send(b.session, a.user.id, plain.id, 1, plain.price).then(async (x) => (x[0] === 200 ? x : (await topUp(b.session, 5000), send(b.session, a.user.id, plain.id, 1, plain.price)))));
-    r = await rowsOf(ids);
-    assert.equal(Number(r.kanka.gift_coins), 3000 + plain.price);
-    assert.equal(Number(r.kardes.gift_coins), 1000 + plain.price);
+    assert.deepEqual(await today(ids), { kanka: true, kardes: false });
     // A kind they don't have goes as a request first.
     const [st, j] = await send(a.session, b.user.id, 'bag-abla', 1, 1000);
     assert.deepEqual([st, j.code, j.kind], [409, 'bond_needed', 'abla']);
   });
 
-  test('hediyesiz gece her bağdan kendi puanı kadar düşer; cevap yazmak her bağa kendi günlük sınırıyla puan verir', async () => {
-    const { a, b, ids } = await bonded(['agabey', 'yenge']);
-    await q('UPDATE bonds SET gift_coins = 100000, gift_day = gift_day - 3 WHERE id = $1', [ids.agabey]);
-    await q('UPDATE bonds SET gift_day = gift_day - 3 WHERE id = $1', [ids.yenge]);
+  test('en yüksek bağ son seviyeye dolunca hediyenin kalanı sıradakine geçer, jeton kaybolmaz; dolu bağ o gün düşmez', async () => {
+    const { a, b, ids } = await bonded(['kardes', 'kanka', 'abla']);
+    const g = await plainGift();
+    // Kardeş lacks 1 point (40 coins after what it lost and talked), Kanka comes next, Abla last.
+    await q('UPDATE bonds SET gift_coins = ($2::bigint + 5 - 3) * 100 - 40, points_lost = 5, talk_points = 3 WHERE id = $1', [ids.kardes, FULL]);
+    await q('UPDATE bonds SET gift_coins = 20000 WHERE id = $1', [ids.kanka]);
+    await quiet(ids);
+    await ok(send(a.session, b.user.id, g.id, 1, g.price));
+    let r = await rowsOf(ids);
+    assert.deepEqual([r.kardes, r.kanka, r.abla].map((x) => Number(x.gift_coins)), [(FULL + 2) * 100, 20000 + g.price - 40, 1000]);
+    assert.equal(r.kardes.level, 20);
+    assert.deepEqual(await today(ids), { kardes: true, kanka: true, abla: false });
+    // Full already: the whole gift goes on to the next, and the full one keeps its day.
+    await quiet(ids);
+    await ok(send(a.session, b.user.id, g.id, 1, g.price));
+    r = await rowsOf(ids);
+    assert.deepEqual([r.kardes, r.kanka, r.abla].map((x) => Number(x.gift_coins)), [(FULL + 2) * 100, 20000 + 2 * g.price - 40, 1000]);
+    assert.deepEqual(await today(ids), { kardes: true, kanka: true, abla: false });
+    // All full: the highest one takes it, as a single bond does.
+    await q('UPDATE bonds SET gift_coins = 4500000 WHERE id = ANY($1::bigint[])', [[ids.kanka, ids.abla]]);
+    await q('UPDATE bonds SET gift_coins = 4600000 WHERE id = $1', [ids.abla]);
+    await ok(send(a.session, b.user.id, g.id, 1, g.price));
+    r = await rowsOf(ids);
+    assert.deepEqual([r.kanka, r.abla].map((x) => Number(x.gift_coins)), [4500000, 4600000 + g.price]);
+  });
+
+  test('gece her bağ kendi puanından düşer, o gün puan alan düşmez; sessiz kalan bağ biter, öteki sürer', async () => {
+    const { a, b, ids } = await bonded(['agabey', 'yenge', 'kanka']);
+    const g = await plainGift();
+    await q('UPDATE bonds SET gift_coins = 100000 WHERE id = $1', [ids.agabey]);
+    await q('UPDATE bonds SET gift_coins = 50000 WHERE id = $1', [ids.yenge]);
+    await quiet(ids);
+    await ok(send(a.session, b.user.id, g.id, 1, g.price));
+    await quiet({ kanka: ids.kanka }, 40);
     await q('UPDATE bonds SET decayed_on = NULL WHERE id = ANY($1::bigint[])', [Object.values(ids)]);
+    const r = await until(async () => {
+      const x = await rowsOf(ids);
+      return Number(x.yenge.points_lost) > 0 && x.kanka.status === 'ended' && x.agabey.decayed_on ? x : null;
+    }, 'gece düşüşü');
+    assert.equal(Number(r.agabey.points_lost), 0, 'hediyenin puanını alan bağ düşmez');
+    assert.equal(Number(r.yenge.points_lost), 50, '500 puanın %10’u');
+    assert.deepEqual([r.kanka.end_reason, r.agabey.status, r.yenge.status], ['idle', 'active', 'active']);
+  });
+
+  test('cevap yazmak günde 10 puanı en yüksek dolmamış bağa verir; sınır iki kişi içindir', async () => {
+    const { a, b, ids } = await bonded(['agabey', 'yenge', 'kanka']);
+    await q('UPDATE bonds SET gift_coins = 4500000 WHERE id = $1', [ids.agabey]);
+    const say = async (from, to) => ok(call('POST', '/api/messages', { to: to.user.id, text: 'selam', ref: rnd(6) }, from.session));
+    await say(a, b);
+    await say(b, a);
     let r = await until(async () => {
       const x = await rowsOf(ids);
-      return Number(x.agabey.points_lost) > 0 && Number(x.yenge.points_lost) > 0 ? x : null;
-    }, 'gece düşüşü');
-    assert.equal(Number(r.agabey.points_lost), 100, '1.000 puanın %10’u');
-    assert.equal(Number(r.yenge.points_lost), 10, 'en az 10 puan');
-    await q("UPDATE bonds SET talk_today = 10, talk_day = (now() AT TIME ZONE 'Europe/Istanbul')::date, talk_points = 10 WHERE id = $1", [ids.agabey]);
-    await ok(call('POST', '/api/messages', { to: b.user.id, text: 'selam', ref: rnd(6) }, a.session));
-    await ok(call('POST', '/api/messages', { to: a.user.id, text: 'selam', ref: rnd(6) }, b.session));
-    r = await until(async () => {
-      const x = await rowsOf(ids);
-      return x.yenge.talk_points === 1 ? x : null;
+      return x.yenge.talk_points ? x : null;
     }, 'sohbet puanı');
-    assert.equal(r.agabey.talk_points, 10, 'günlük sınırı dolan bağ almaz');
+    assert.deepEqual([r.agabey, r.yenge, r.kanka].map((x) => x.talk_points), [0, 1, 0]);
+    // The pair's 10 of today are used up, on whichever bonds they went to.
+    await q("UPDATE bonds SET talk_today = 5, talk_day = (now() AT TIME ZONE 'Europe/Istanbul')::date WHERE id = ANY($1::bigint[])", [[ids.yenge, ids.kanka]]);
+    await say(a, b);
+    await say(b, a);
+    await wait(700);
+    r = await rowsOf(ids);
+    assert.deepEqual([r.agabey, r.yenge, r.kanka].map((x) => x.talk_points), [0, 1, 0]);
+  });
+
+  // The owners' own example: "kadın enişte atıyor erkeğe, erkekte bacım atmalı", with a Kanka between them already.
+  test('kadın erkeğe Enişte, erkek kadına Bacı atar; Kanka da varken üçü yan yana sürer, her biri kendi yönünü bilir', async () => {
+    const { a, b, ids } = await bonded(['kanka']);
+    await topUp(b.session, 10000);
+    ids.enishte = (await ok(ask(a.session, b.user.id, 'enishte'))).bond.id;
+    ids.baci = (await ok(ask(b.session, a.user.id, 'baci'))).bond.id;
+    await ok(answer(b.session, ids.enishte));
+    await ok(answer(a.session, ids.baci));
+    const seen = async (s) => Object.fromEntries((await ok(call('GET', '/api/bonds', null, s))).bonds.map((x) => [x.kind, x.requester]));
+    assert.deepEqual(await seen(a.session), { kanka: true, enishte: true, baci: false });
+    assert.deepEqual(await seen(b.session), { kanka: false, enishte: false, baci: true });
+    // Each sends its own again, and either may send the other's: the points go to that bond.
+    await ok(send(a.session, b.user.id, 'bag-enishte', 1, 1000));
+    await ok(send(b.session, a.user.id, 'bag-baci', 5, 1000));
+    const r = await rowsOf(ids);
+    assert.deepEqual([r.kanka, r.enishte, r.baci].map((x) => Number(x.gift_coins)), [500, 2000, 6000]);
+    await ok(call('POST', '/api/bonds/end', { id: ids.enishte }, b.session));
+    assert.deepEqual(await seen(a.session), { kanka: true, baci: false });
   });
 
   test('biri bitince öbürleri sürer; bekleme yalnız biten tür için', async () => {
@@ -245,18 +330,20 @@ describe('Sınırsız bağ: aynı iki kişi arasında her tür', () => {
     const answers = await Promise.all(inc.map((x) => answer(b.session, x.id)));
     assert.deepEqual(answers.map((x) => x[0]), inc.map(() => 200));
     assert.equal((await wallet(a.session)).coins, 30000 - ALL);
+    const plain = await plainGift();
     const jobs = [];
     for (let i = 0; i < 10; i++) {
+      if (i < 5) jobs.push(send(b.session, a.user.id, plain.id, 1, plain.price));
       jobs.push(send(a.session, b.user.id, 'bag-kanka', 1, 500), send(b.session, a.user.id, 'bag-kardes', 1, 1000));
       jobs.push(call('POST', '/api/messages', { to: i % 2 ? a.user.id : b.user.id, text: `m${i}`, ref: rnd(6) }, (i % 2 ? b : a).session));
     }
     for (const [st, j] of await Promise.all(jobs)) assert.equal(st, 200, j.error);
     const r = Object.fromEntries((await q("SELECT * FROM bonds WHERE a = $1 AND status = 'active'", [a.user.id])).map((x) => [x.kind, x]));
-    assert.equal(Number(r.kanka.gift_coins), 500 + 5000);
-    assert.equal(Number(r.kardes.gift_coins), 1000 + 10000);
-    assert.equal(Number(r.abla.gift_coins), 1000);
+    // Which bond was the highest at each ordinary gift depends on the race; none of its coins is lost or doubled.
+    assert.equal(KIN.reduce((n, k) => n + Number(r[k].gift_coins), 0), ALL + 5000 + 10000 + 5 * plain.price);
+    assert.ok(Number(r.kanka.gift_coins) >= 5500 && Number(r.kardes.gift_coins) >= 11000);
     assert.equal((await wallet(a.session)).coins, 30000 - ALL - 5000);
-    assert.equal((await wallet(b.session)).coins, 30000 - 10000);
+    assert.equal((await wallet(b.session)).coins, 30000 - 10000 - 5 * plain.price);
     assert.ok(!h.logs.some((l) => /deadlock/i.test(l)), 'kilitlenme yok');
   });
 });

@@ -604,7 +604,7 @@ function PlainBondRow({ owner, bond, now, mine, onEnd, onGift }: { owner: User; 
       </Text>
       {quiet !== null && (
         <Text style={[styles.meta, { fontSize: 11, textAlign: 'center', marginTop: 2 }, ending !== null && styles.warn]}>
-          {ending !== null ? `${quiet} gündür hediye yok: bağ ${ending} gün içinde biter` : `${quiet} gündür hediye yok: puan her gece düşüyor`}
+          {ending !== null ? `${quiet} gündür hediye puanı yok: bağ ${ending} gün içinde biter` : `${quiet} gündür hediye puanı yok: puan her gece düşüyor`}
         </Text>
       )}
       {mine && (

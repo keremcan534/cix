@@ -45,7 +45,8 @@
 // (bond-life.mjs).
 // Sınırsız bağ (owners, 23 Dec 2026): two people may have every family kind with each other at the same time, one of
 // each, every one its own bond (coins, points, level, drop, end). A bond's own gift raises that bond only; any other
-// gift between the two, and an answered message, raises all of theirs. A relationship stands alone between the two.
+// gift between the two, and an answered message, raises their highest bond, and once that is full the next one
+// (addBondCoins). A relationship stands alone between the two.
 import { recordIncome } from './agency-lib.mjs';
 import { HttpError, auth, blockedBetween, claimRef, db, env, int, limit, move, once, readJson, tx, userId } from './core.mjs';
 import { roomPacket } from './live.mjs';
@@ -151,9 +152,14 @@ const QUIET = `${TODAY} - x.gift_day AS quiet`;
 const PAIR = 'pair_lo = LEAST($1::uuid, $2::uuid) AND pair_hi = GREATEST($1::uuid, $2::uuid)';
 /**
  * SQL: the pair's active bonds, held in id order. Two people may have several (one of each kind), and a gift, a
- * message and a block write them all at once: one order for all of them, so none waits for the other in a circle.
+ * message and a block hold them all at once: one order for all of them, so none waits for the other in a circle.
  */
 const PAIR_ACTIVE = `SELECT id FROM bonds WHERE ${PAIR} AND status = 'active' ORDER BY id FOR NO KEY UPDATE`;
+/**
+ * SQL: which bond of two people comes first (the owners' rule, 23 Dec 2026: "en çok seviyesi olan"): the highest; of two
+ * equal ones the one with more points, then the older. The room's mark, a gift's points and the lists all go by it.
+ */
+const HIGHEST = (x = '') => `(${x}kind = 'cift') DESC, ${scoreSql(x)} DESC, ${x}accepted_at, ${x}id`;
 /** Pending requests listed each way (newest first). */
 const REQUESTS_MAX = 200;
 
@@ -315,29 +321,47 @@ async function lockPair(c, bondId) {
 }
 
 /**
- * Inside a gift's transaction: coins spent on a bonded partner raise the bonds between the two, and today is a gift
- * day for all of them (no drop tonight). A bond's own gift (`kind`: Kanka Kilidi) raises that bond only; any other gift
- * raises each of them. Each bond's row is written once. A level it reaches is told a moment later, after the commit
- * (bond-life.mjs). Between two partners (İlişki) the gift also queues its İDP (relationship-xp.mjs; `giftEvent`: the
- * gift_events row).
+ * SQL (a WITH's first parts): the pair's active bonds held (in id order), then `line`: each with its points (`score`),
+ * its place (`n`, HIGHEST) and `room`, the coins it still takes to the last level (`top`: that level's points).
+ * `only`: a parameter with one kind (null: every kind).
+ */
+const lineSql = (top, only) => `held AS (SELECT * FROM bonds WHERE ${PAIR} AND status = 'active' ORDER BY id FOR NO KEY UPDATE),
+     line AS (
+       SELECT id, ${scoreSql()} AS score, talk_day, talk_today,
+              greatest(0, (${top}::bigint - talk_points + points_lost) * 100 - gift_coins) AS room,
+              row_number() OVER (ORDER BY ${HIGHEST()}) AS n
+         FROM held WHERE ${only}::text IS NULL OR kind = ${only})`;
+
+/**
+ * Inside a gift's transaction: coins spent on a bonded partner raise one bond of the two, the highest (lineSql). Coins
+ * it has no more room for at the last level go on to the next one, and what all of them together can't take stays on the
+ * highest: none is lost, none counts twice. A bond's own gift (`kind`: Kanka Kilidi) raises that bond only. Today is a
+ * gift day (no drop tonight) for the bonds that got coins and for a full one the gift passed; the others drop. A level
+ * a bond reaches is told a moment later, after the commit (bond-life.mjs). Between two partners (İlişki) the gift also
+ * queues its İDP (relationship-xp.mjs; `giftEvent`: the gift_events row).
  */
 export async function addBondCoins(c, sender, recipient, total, giftEvent = null, kind = null) {
-  const plus = '(CASE WHEN $5::text IS NULL OR x.kind = $5 THEN $3::bigint ELSE 0 END)';
+  const { levels } = bondNumbers();
   const r = await c.query(
-    `WITH held AS (${PAIR_ACTIVE})
-     UPDATE bonds x SET gift_coins = x.gift_coins + ${plus}, gift_day = ${TODAY},
-            level = ${levelSql(`greatest(0, (x.gift_coins + ${plus}) / 100 + x.talk_points - x.points_lost)`, '$4')}
-       FROM held WHERE x.id = held.id
+    `WITH ${lineSql('$5', '$6')},
+     pour AS (
+       SELECT id, room,
+              greatest(0, least(room, $3::bigint - coalesce(sum(room) OVER (ORDER BY n ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0)))
+                + CASE WHEN n = 1 THEN greatest(0, $3::bigint - sum(room) OVER ()) ELSE 0 END AS coins
+         FROM line)
+     UPDATE bonds x SET gift_coins = x.gift_coins + p.coins::bigint, gift_day = ${TODAY},
+            level = ${levelSql('greatest(0, (x.gift_coins + p.coins::bigint) / 100 + x.talk_points - x.points_lost)', '$4')}
+       FROM pour p WHERE x.id = p.id AND (p.coins > 0 OR p.room = 0)
      RETURNING x.id, x.level <> x.level_said AS news, x.kind`,
-    [sender, recipient, total, bondNumbers().levels, kind],
+    [sender, recipient, total, levels, levels.at(-1), kind],
   );
   for (const x of r.rows) if (x.news) levelsSoon(Number(x.id));
   if (r.rows.some((x) => x.kind === 'cift')) await giftXp(c, sender, recipient, total, giftEvent);
 }
 
 /**
- * After a direct message: an answer to the other's last message is 1 point for each bond between the two (10 a day
- * for each, Turkey's calendar).
+ * After a direct message: an answer to the other's last message is 1 point for one bond of the two, as a gift's: the
+ * highest that isn't full (all full: the highest). 10 a day for the two of them together (Turkey's calendar).
  */
 export async function bondTalk(sender, recipient, messageId) {
   const bond = await db.query(`SELECT 1 FROM bonds WHERE ${PAIR} AND status = 'active' LIMIT 1`, [sender, recipient]);
@@ -349,16 +373,21 @@ export async function bondTalk(sender, recipient, messageId) {
   if (prev.rows[0]?.sender !== recipient) return;
   const daily = live().bondTalkDaily;
   if (!(daily > 0)) return;
+  const { levels } = bondNumbers();
   // Talk points never stop the nightly drop (gift_day stays).
   const r = await db.query(
-    `WITH held AS (${PAIR_ACTIVE})
+    `WITH ${lineSql('$5', '$6')},
+     pick AS (
+       SELECT id FROM line
+        WHERE (SELECT coalesce(sum(talk_today) FILTER (WHERE talk_day = ${TODAY}), 0) FROM line) < $3::int
+        ORDER BY (score >= $5::bigint), n LIMIT 1)
      UPDATE bonds x SET talk_points = x.talk_points + 1,
             talk_today = CASE WHEN x.talk_day = ${TODAY} THEN x.talk_today + 1 ELSE 1 END,
             talk_day = ${TODAY},
             level = ${levelSql('greatest(0, x.gift_coins / 100 + x.talk_points + 1 - x.points_lost)', '$4')}
-       FROM held WHERE x.id = held.id AND (x.talk_day IS DISTINCT FROM ${TODAY} OR x.talk_today < $3)
+       FROM pick WHERE x.id = pick.id
      RETURNING x.id, x.level <> x.level_said AS news`,
-    [sender, recipient, daily, bondNumbers().levels],
+    [sender, recipient, daily, levels, levels.at(-1), null],
   );
   for (const x of r.rows) if (x.news) levelsSoon(Number(x.id));
 }
@@ -467,7 +496,7 @@ export const bondRoutes = {
       `${SELECT.replace('SELECT x.*', `SELECT x.*, ${QUIET}, count(*) OVER () AS total`)}
         WHERE x.status = 'active' AND (x.a = $1 OR x.b = $1) AND ua.deleted_at IS NULL AND ub.deleted_at IS NULL
           AND (NOT $2 OR $3 IN (x.a, x.b)) AND ${SHOWN_TO('$3')}
-        ORDER BY (x.kind = 'cift') DESC, ${scoreSql('x.')} DESC, x.accepted_at, x.id LIMIT ${PAGE} OFFSET $4`,
+        ORDER BY ${HIGHEST('x.')} LIMIT ${PAGE} OFFSET $4`,
       [who, onlyMine, me.id, offset],
     );
     const n = bondNumbers();
@@ -479,7 +508,7 @@ export const bondRoutes = {
         ? null
         : (
             await db.query(
-              `${SELECT.replace('SELECT x.*', `SELECT x.*, ${QUIET}`)} WHERE ${PAIR.replace(/pair_/g, 'x.pair_')} AND x.status = 'active' ORDER BY (x.kind = 'cift') DESC, ${scoreSql('x.')} DESC, x.id`,
+              `${SELECT.replace('SELECT x.*', `SELECT x.*, ${QUIET}`)} WHERE ${PAIR.replace(/pair_/g, 'x.pair_')} AND x.status = 'active' ORDER BY ${HIGHEST('x.')}`,
               [me.id, who],
             )
           ).rows.map((b) => out(b, who, { n, viewer: me.id, real }));
@@ -722,7 +751,7 @@ export const bondRoutes = {
               EXISTS (SELECT 1 FROM relationship_members m WHERE m.bond_id = x.id) AS rel, coalesce((SELECT bool_and(p.show_level) FROM relationship_prefs p WHERE p.user_id IN (x.a, x.b)), true) AS rel_show_level
          FROM bonds x JOIN users ua ON ua.id = x.a JOIN users ub ON ub.id = x.b
         WHERE x.status = 'active' AND x.a = ANY($1::uuid[]) AND x.b = ANY($1::uuid[]) AND ${SEEN}
-        ORDER BY (x.kind = 'cift') DESC, ${scoreSql('x.')} DESC, x.id`,
+        ORDER BY ${HIGHEST('x.')}`,
       [ids, me.id],
     );
     // The stored level (kept with every write, bond-life.mjs) finds the candidates; the points decide below.

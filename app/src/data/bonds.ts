@@ -79,14 +79,15 @@ export function bondRulesText(n: BondRulesNumbers = { answerDays: 3, talkDaily: 
   const d = { dropPct: n.dropPct ?? BOND_DECAY.dropPct, dropFlat: n.dropFlat ?? BOND_DECAY.dropFlat, idleEndDays: n.idleEndDays ?? BOND_DECAY.idleEndDays, idleWarnDays: n.idleWarnDays ?? BOND_DECAY.idleWarnDays };
   const drop =
     d.dropPct > 0 || d.dropFlat > 0
-      ? `İkinizden hiçbirinin hediye göndermediği her gece bağ puanı düşer (${[d.dropPct > 0 ? `%${d.dropPct}` : '', d.dropFlat > 0 ? `en az ${d.dropFlat} puan` : ''].filter(Boolean).join(', ')}). O gün giden bir hediye düşüşü durdurur${n.talkDaily > 0 ? '; mesajlaşma puan getirir ama durdurmaz' : ''}. Kabulden sonraki ilk gece düşmez.`
+      ? `Hediyeden puan almadığı her gece bağın puanı düşer (${[d.dropPct > 0 ? `%${d.dropPct}` : '', d.dropFlat > 0 ? `en az ${d.dropFlat} puan` : ''].filter(Boolean).join(', ')}). O gün aldığı puan düşüşü durdurur${n.talkDaily > 0 ? '; mesajlaşma puan getirir ama durdurmaz' : ''}. Kabulden sonraki ilk gece düşmez.`
       : 'Puan düşmez.';
-  const idle = d.idleEndDays > 0 ? `${d.idleEndDays} gün boyunca ikinizden hiç hediye gitmezse bağ kendiliğinden biter${d.idleWarnDays > 0 ? `; ${d.idleWarnDays} gün önce SimilarClub Sistem’den uyarı gelir` : ''}. Böyle biten bağ beklemeden yeniden kurulabilir.` : null;
+  const idle = d.idleEndDays > 0 ? `${d.idleEndDays} gün boyunca hediyeden puan almayan bağ kendiliğinden biter${d.idleWarnDays > 0 ? `; ${d.idleWarnDays} gün önce SimilarClub Sistem’den uyarı gelir` : ''}. Böyle biten bağ beklemeden yeniden kurulabilir.` : null;
   return [
     'Bağ isteği bir bağ hediyesiyle gider; karşı taraf kabul edince hediye ona geçer.',
     'İstediğin kadar kişiyle, aynı kişiyle de her türden birer bağ kurabilirsin. Yan yana otururken en yüksek bağınızın simgesi görünür.',
     `Reddedilirse, geri çekilirse ya da ${n.answerDays} gün içinde yanıtlanmazsa jetonların geri gelir.`,
     'Bağ kurulduktan sonra aynı bağ hediyesi istediğin kadar gönderilebilir: normal hediye gibi karşı tarafa geçer ve bağ puanı getirir.',
+    'Aranızda birkaç bağ varsa hediyelerin puanı en yüksek seviyeli bağınıza yazılır; o son seviyeye dolunca sıradakine geçer. Bir bağın kendi hediyesi yalnız o bağa yazılır.',
     n.talkDaily > 0 ? `Birbirinize gönderdiğiniz her 100 jeton 1 puan; karşılıklı mesajlaşma günde en fazla ${n.talkDaily} puan.` : 'Birbirinize gönderdiğiniz her 100 jeton 1 puan.',
     drop,
     ...(idle ? [idle] : []),
@@ -104,7 +105,7 @@ export function bondEndText(partner: string, kind: BondKind, n: BondRulesNumbers
 export type BondStatus = 'pending' | 'active' | 'refused' | 'expired' | 'withdrawn' | 'ended';
 /** A bond as one side sees it: `partnerId` is the other person (a local id: 'me', u1… or a server id). */
 export type Bond = {
-  /** Days since either sent the other a gift, and the days left before a quiet bond ends (null: unknown or never). */
+  /** Days since this bond last got gift points, and the days left before a quiet bond ends (null: unknown or never). */
   quietDays?: number | null;
   endsInDays?: number | null;
   id: string;
