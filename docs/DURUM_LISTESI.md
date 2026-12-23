@@ -599,7 +599,7 @@ Güncelleme 7'de geldi; 20 Kasım'da "Muzip hediyeler" ile değişti (aşağıda
    iznini beklerken ses oturumunu açıp ses sunucusuna bağlantıyı önceden hazırlıyor; giriş daha kısa sürer.
 2. **Koltuk rengi:** Lila her odanın ücretsiz rengi; Gümüş dahil diğer bütün renkler ücretli (Gümüş 2.000 jeton,
    panelden değişir). Renk almamış odalar lila görünür. Eski APK lilayı tanımaz, kendi varsayılanını çizer.
-3. **Ajansa katıl** yalnız Ben › Yayıncı ol'da (ajansı olmayan kadınlar). Profildeki "Ajans yok · Katıl", Mesajlar'daki
+3. **Ajansa katıl** yalnız Ben › Yayıncı Ol'da (ajansı olmayan kadınlar; 23 Aralık 2026'dan beri Ben'deki kutuda). Profildeki "Ajans yok · Katıl", Mesajlar'daki
    Ajansım (ajansı olmayana) ve Yayıncı Merkezi'ndeki katıl bağlantıları kalktı.
 4. **Ajans kur** ajans ekranında yok; Ajans Başvurusu bannerı yalnız başvuru formunu açar. Eski APK eskisi gibi açar.
 5. **Jeton Noktası adı uygulamada Coins Bank.** Hesap geçmişindeki satırlar sunucuda eski adla yazılır, uygulama Coins
@@ -760,3 +760,24 @@ Sahiplerin isteğiyle Ayarlar'dan şunlar kalktı:
 - Panel: Şikâyetler › her satırda **Kanıtlar** (kanıtı olanda sayısıyla).
 - Eski APK: şikâyeti önceki gibi gönderir (açıklama ve fotoğraf yok, not "Oda: …").
 - Telefonda denenmedi; sunucu, uygulama ve panel testleri geçiyor. [`SUNUCU.md`](SUNUCU.md)
+
+## Ben'de ajans kutusu (23 Aralık 2026, yeni APK)
+
+- Ben'de Oyun merkezi'nin hemen altında yeni kutu (oyunlar kapalıysa Odam kartının altında). Listedeki dört satır oraya
+  taşındı: Ajans merkezi, Yayıncı Merkezi, Ajans sohbet grubu, Yayıncı ol. Asistan merkezi satırı listede kaldı.
+
+| Kim | Kutuda |
+| --- | --- |
+| Kadın ajans sahibi | Ajans Merkezi, Yayıncı Merkezi, Ajans Sohbet Grubu |
+| Erkek ajans sahibi, ajans ekibi | Ajans Merkezi, Ajans Sohbet Grubu |
+| Ajanslı yayıncı kadın | Yayıncı Merkezi, Ajans Sohbet Grubu |
+| Ajanssız yayıncı kadın | Yayıncı Merkezi, Ajansa Geç |
+| Yayıncı olmayan, ajansı olmayan kadın | Yayıncı Ol; isteği onay bekliyorsa "Bekliyor" yazar |
+| Diğerleri | kutu yok |
+
+- Kimse eskiden açtığı sayfayı kaybetmedi. Tek yeni erişim: ajanslı yayıncı kadın ajansının sohbetine buradan girer
+  (sunucu zaten izin veriyordu). Ajansın öbür ekranları ona yine kapalı.
+- Telefonunda başka bir hesap yayıncıysa Yayıncı Ol eskisi gibi çıkmaz.
+- Kural `app/src/lib/me-view.ts` `benTiles`, testi `app/tests/ben-tiles.test.ts`. Sunucuda değişiklik yok; eski
+  APK'lar satırları listede görmeye devam eder.
+- Telefonda denenmedi; telefon boyutunda önizlemede denendi.

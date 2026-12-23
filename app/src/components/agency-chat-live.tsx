@@ -17,6 +17,10 @@ import { showAlert } from '@/lib/alert';
 import { message, myServerId, rememberUser } from '@/lib/live';
 import { followRoute } from '@/data/presence';
 import * as ac from '@/lib/live/agency-chat';
+import { useMyServerAgency } from '@/lib/live/me-stats';
+import { agencyScreensHidden } from '@/lib/me-view';
+import { goBack } from '@/lib/nav';
+import { useApp } from '@/store';
 import { makeStyles, useTheme } from '@/theme';
 
 const CHAT_MS = 4000;
@@ -41,6 +45,9 @@ export function LiveAgencyChat() {
   const list = useRef<FlatList<ac.AgencyChatMessage>>(null);
   const last = useRef<string | undefined>(undefined);
   const me = myServerId();
+  // A woman streaming for an agency comes from Ben's box and never sees the agency's page (lib/me-view).
+  const { me: my } = useApp();
+  const noAgencyPage = agencyScreensHidden(my.gender, useMyServerAgency(true)?.role);
 
   useEffect(() => {
     let on = true;
@@ -144,7 +151,12 @@ export function LiveAgencyChat() {
       ) : !groups ? (
         <Text style={[styles.dim, styles.center]}>Yükleniyor…</Text>
       ) : !group || closed ? (
-        note('lock-closed', 'Ajans grubuna yalnızca ajansın yayıncıları, sahibi ve yetkilileri girebilir.', 'Ajans sayfasına git', () => router.replace('/ajans'))
+        note(
+          'lock-closed',
+          'Ajans grubuna yalnızca ajansın yayıncıları, sahibi ve yetkilileri girebilir.',
+          noAgencyPage ? 'Geri dön' : 'Ajans sayfasına git',
+          noAgencyPage ? () => goBack() : () => router.replace('/ajans'),
+        )
       ) : (
         <>
           {groups.length > 1 && (

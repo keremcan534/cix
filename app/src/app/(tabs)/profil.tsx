@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { router } from '@/lib/router';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, View, type ImageSourcePropType } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -38,7 +38,7 @@ import { loadMyList } from '@/lib/live/follows';
 import { refreshMeStats, useMeStats } from '@/lib/live/me-stats';
 import { AssistantOfferCard, AssistantRemovalCard } from '@/components/assistant-removal';
 import { splitTies, tiesOf, type TieSide } from '@/lib/follow-ties';
-import { agencyScreensHidden, myCompletion, rowVisible, streamerCenterVisible, type MenuFlags } from '@/lib/me-view';
+import { agencyScreensHidden, benTiles, myCompletion, rowVisible, twoLines, type BenTile, type MenuFlags } from '@/lib/me-view';
 import { OwnMarkNote } from '@/components/profile-mark';
 import { useMyMarks } from '@/lib/live/marks-live';
 import { useBagUnseen } from '@/lib/bag-seen';
@@ -55,10 +55,8 @@ type IconName = keyof typeof Ionicons.glyphMap;
 type OneWay = Exclude<TieSide, 'friends'>;
 type Item = MenuFlags & { icon: IconName; img?: Icon3DName; art?: ArtName; label: string; onPress: () => void; dot?: boolean };
 
+// Demo screens only: with a server this group is empty and isn't drawn.
 const GROWTH: Item[] = [
-  { icon: 'mic-outline', img: 'mic', label: 'Yayıncı Merkezi', onPress: () => router.push('/yayinci'), streamerOnly: true },
-  // The agency chat group and the member network are demo screens; with a server, /ajans holds the real ones.
-  { icon: 'chatbubbles-outline', img: 'chat', label: 'Ajans sohbet grubu', onPress: () => router.push('/ajans/sohbet'), agencyOnly: true },
   { icon: 'git-network-outline', label: 'Üye ağım ve komisyonlar', onPress: () => router.push('/ajans/ag'), agencyOnly: true, localOnly: true },
   // Sıralama and Hemen Tanış are not in Ben (owners, 25 Nov 2026): Sıralama is on Odalar and Keşfet.
   { icon: 'sparkles-outline', label: 'Animasyon kataloğu yönetimi (demo)', onPress: () => router.push('/animasyon-yonetimi'), demoOnly: true, localOnly: true },
@@ -135,14 +133,8 @@ export default function ProfileScreen() {
   const apiGames = useApiGames().games;
   const gameTiles = apiGames.filter((g) => !g.locked).slice(0, 4);
   const main: Item[] = [
-    // "Yayıncı ol" (owners, 26 Nov 2026): only a woman with no agency yet, here rather than among the agency rows; a man
-    // can't stream (the agency application is on Ana Sayfa's banner).
-    // Not on a phone whose streamer is another account (one streamer per phone, owners 26 Nov 2026).
-    ...(me.gender === 'Kadın' && !server.deviceTaken ? [{ icon: 'mic-outline', img: 'mic', label: 'Yayıncı ol', onPress: () => router.push('/ajans'), noAgencyOnly: true } satisfies Item] : []),
-    // Ajans merkezi and Asistan merkezi sit above Gelir (owners, 12 Dec 2026: low in the list, people couldn't find them).
-    // "Ajans merkezi" (owners, 26 Nov 2026): the agency's own place (its owner and team; a woman streaming for one sees none).
-    { icon: 'business-outline', img: 'briefcase', label: 'Ajans merkezi', onPress: () => router.push('/ajans'), agencyOnly: true },
-    // Asistan merkezi (owners, 26 Nov 2026): an agency assistant's streamers and share.
+    // Asistan merkezi (owners, 26 Nov 2026): an agency assistant's streamers and share; above Gelir (owners, 12 Dec 2026:
+    // low in the list, people couldn't find it). The agency's and the streamer's own places are in the box above.
     { icon: 'ribbon-outline', label: 'Asistan merkezi', onPress: () => router.push('/asistan'), assistantOnly: true },
     { icon: 'diamond-outline', img: 'diamond', label: 'Gelir', onPress: () => router.push('/gelir') },
     { icon: 'business-outline', img: 'coin', label: 'Coins Bank', onPress: () => router.push('/coins-bank') },
@@ -165,14 +157,14 @@ export default function ProfileScreen() {
   ];
   // Live: agency rows follow my membership on the server (none shows until it is read).
   const hasAgency = live ? (server.agency === undefined ? null : !!server.agency) : !!agencyId;
-  // Yayıncı Merkezi: a woman streamer only (live: the server's answer, lib/live/auto-chat; demo: my own switch).
+  // Whether I'm a streamer (live: the server's answer, lib/live/auto-chat, null until read; demo: my own switch).
   const auto = useAutoMe();
   // Read again each time Ben comes to the front: she may have become a streamer since the app started.
   useFocusEffect(useCallback(() => (live ? watchAutoMe() : undefined), [live]));
-  const streamerCenter = streamerCenterVisible(me.gender, live ? (auto ? auto.tools === true : null) : isHost);
-  // A woman who streams for an agency sees none of its screens.
-  const agencyHidden = agencyScreensHidden(me.gender, live ? server.agency?.role : agencyId ? (agencyRole === 'owner' ? 'owner' : agencyRole === 'assistant' ? 'staff' : 'member') : null);
-  const visible = (m: Item) => rowVisible(m, { demo: IS_DEMO, live, hasAgency, streamerCenter, agencyHidden, assistant: live && server.assistant });
+  const streamer = live ? (auto ? auto.tools === true : null) : isHost;
+  const myAgencyRole = live ? server.agency?.role : agencyId ? (agencyRole === 'owner' ? 'owner' : agencyRole === 'assistant' ? 'staff' : 'member') : null;
+  const visible = (m: Item) => rowVisible(m, { demo: IS_DEMO, live, hasAgency, agencyHidden: agencyScreensHidden(me.gender, myAgencyRole), assistant: live && server.assistant });
+  const tiles = benTiles({ gender: me.gender, hasAgency, role: myAgencyRole, streamer, deviceTaken: server.deviceTaken });
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -285,11 +277,7 @@ export default function ProfileScreen() {
 
         {/* The owners' design (25 Nov 2026): a pale pink glass card with a rose rim, three picture tiles split by fine
             lines, a short bar under each label, soft waves along the bottom and a heart in the middle. */}
-        <View style={styles.benCard}>
-          {/* Dark theme: the same card in the night's plum (owners, 12 Dec 2026: no light cards in the dark theme). */}
-          <LinearGradient colors={(dark ? ['#34202B', '#2A1A22', '#241520'] : ['#FFF7FA', '#FDEEF4', '#FBE6EF']).map((c) => inTone(tone, c)) as [string, string, string]} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
-          <View style={[styles.benWave, { left: -70, bottom: -62 }]} pointerEvents="none" />
-          <View style={[styles.benWave, { right: -70, bottom: -66, opacity: 0.8 }]} pointerEvents="none" />
+        <GlassCard>
           <View style={{ flexDirection: 'row', alignItems: 'stretch' }}>
             <Shortcut art={BEN_ART.jeton} label="Jeton Kazan" onPress={() => router.push('/gorevler')} />
             <View style={styles.benSep} />
@@ -298,12 +286,7 @@ export default function ProfileScreen() {
             {/* Invite rewards: the demo's, or the server's in a live build (server/api/referrals.mjs). */}
             <Shortcut art={BEN_ART.davet} label="Arkadaşını Getir" onPress={() => router.push('/davet')} />
           </View>
-          <View style={styles.benHeartRow} pointerEvents="none">
-            <View style={styles.benHeartLine} />
-            <Ionicons name="heart-outline" size={14} color={inTone(tone, dark ? '#E58AB3' : '#B5497A')} />
-            <View style={styles.benHeartLine} />
-          </View>
-        </View>
+        </GlassCard>
 
         {myRoom.profileVisible && live && (
           // Live: my open room as the server has it (its id and who is in it now), or the way to open one.
@@ -366,6 +349,8 @@ export default function ProfileScreen() {
           </View>
         )}
 
+        <AgencyBox tiles={tiles} waiting={server.joinWaiting} />
+
         {/* A request to end my assistant role: answered here (she may not see the agency screen). */}
         {server.offer && <AssistantOfferCard a={server.offer} light onDone={() => void refreshMeStats().catch(() => {})} />}
         {server.removal && <AssistantRemovalCard r={server.removal} light onDone={() => void refreshMeStats().catch(() => {})} />}
@@ -394,6 +379,7 @@ export default function ProfileScreen() {
 function Group({ items }: { items: Item[] }) {
   const { colors } = useTheme();
   const styles = useStyles();
+  if (!items.length) return null;
   return (
     <View style={[styles.card, { paddingVertical: 2, gap: 0 }]}>
       {items.map((m, i) => (
@@ -405,6 +391,84 @@ function Group({ items }: { items: Item[] }) {
         </Pressable>
       ))}
     </View>
+  );
+}
+
+/** The owners' pale glass card (25 Nov 2026): what stands in it, over soft waves, with a heart at the bottom. */
+function GlassCard({ children }: { children: ReactNode }) {
+  const { dark, tone } = useTheme();
+  const styles = useStyles();
+  return (
+    <View style={styles.benCard}>
+      {/* Dark theme: the same card in the night's plum (owners, 12 Dec 2026: no light cards in the dark theme). */}
+      <LinearGradient colors={(dark ? ['#34202B', '#2A1A22', '#241520'] : ['#FFF7FA', '#FDEEF4', '#FBE6EF']).map((c) => inTone(tone, c)) as [string, string, string]} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
+      <View style={[styles.benWave, { left: -70, bottom: -62 }]} pointerEvents="none" />
+      <View style={[styles.benWave, { right: -70, bottom: -66, opacity: 0.8 }]} pointerEvents="none" />
+      {children}
+      <View style={styles.benHeartRow} pointerEvents="none">
+        <View style={styles.benHeartLine} />
+        <Ionicons name="heart-outline" size={14} color={inTone(tone, dark ? '#E58AB3' : '#B5497A')} />
+        <View style={styles.benHeartLine} />
+      </View>
+    </View>
+  );
+}
+
+const TILES: Record<BenTile, { art: ImageSourcePropType; label: string; onPress: () => void }> = {
+  agency: { art: require('../../../assets/home/kisayol/ben-ajans.webp'), label: 'Ajans Merkezi', onPress: () => router.push('/ajans') },
+  center: { art: require('../../../assets/home/kisayol/ben-yayinci.webp'), label: 'Yayıncı Merkezi', onPress: () => router.push('/yayinci') },
+  chat: { art: require('../../../assets/home/kisayol/ben-ajans-sohbet.webp'), label: 'Ajans Sohbet Grubu', onPress: () => router.push('/ajans/sohbet') },
+  move: { art: require('../../../assets/home/kisayol/ben-ajans.webp'), label: 'Ajansa Geç', onPress: () => router.push('/ajans') },
+  start: { art: require('../../../assets/home/kisayol/ben-yayinci-ol.webp'), label: 'Yayıncı Ol', onPress: () => router.push('/ajans') },
+};
+/**
+ * The agency's and the streamer's own places (owners, 23 Dec 2026; who sees what: lib/me-view benTiles). Two or three
+ * stand side by side as in the box above; one alone lies along the card, so its sides aren't left empty.
+ * `waiting`: my request to join an agency has no answer yet.
+ */
+function AgencyBox({ tiles, waiting }: { tiles: BenTile[]; waiting: boolean }) {
+  const { colors, semantic, gradient } = useTheme();
+  const styles = useStyles();
+  if (!tiles.length) return null;
+  if (tiles.length > 1)
+    return (
+      <GlassCard>
+        <View style={{ flexDirection: 'row', alignItems: 'stretch' }}>
+          {tiles.map((t, i) => (
+            <Fragment key={t}>
+              {i > 0 && <View style={styles.benSep} />}
+              <Shortcut {...TILES[t]} lines={tiles.length > 2 ? 2 : 1} />
+            </Fragment>
+          ))}
+        </View>
+      </GlassCard>
+    );
+  const { art, label, onPress } = TILES[tiles[0]];
+  const start = tiles[0] === 'start';
+  return (
+    <GlassCard>
+      <Pressable style={({ pressed }) => [styles.benOne, pressed && { opacity: 0.85 }]} onPress={onPress} accessibilityRole="button">
+        <View style={styles.shortIcon}>
+          <Image source={art} style={{ width: 46, height: 46 }} resizeMode="contain" />
+        </View>
+        <View style={{ flex: 1, gap: 3 }}>
+          <Text style={styles.benOneTitle}>{label}</Text>
+          {start && <Text style={styles.benOneSub}>{waiting ? 'Başvurun ajansa iletildi, onay bekliyor.' : 'Oda aç, sohbet et, hediyelerden elmas kazan.'}</Text>}
+        </View>
+        {!start ? (
+          <Ionicons name="chevron-forward" size={18} color={colors.textDim} />
+        ) : waiting ? (
+          <View style={styles.benWait}>
+            <Ionicons name="time-outline" size={14} color={semantic.moneyText} />
+            <Text style={{ color: semantic.moneyText, fontWeight: '800', fontSize: 13 }}>Bekliyor</Text>
+          </View>
+        ) : (
+          <LinearGradient colors={gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.benGo}>
+            <Text style={{ color: '#fff', fontWeight: '800', fontSize: 14 }}>Başla</Text>
+          </LinearGradient>
+        )}
+      </Pressable>
+    </GlassCard>
   );
 }
 
@@ -438,15 +502,16 @@ const BEN_ART = {
   aile: require('../../../assets/home/kisayol/ben-aile.webp'),
   davet: require('../../../assets/home/kisayol/ben-davet.webp'),
 };
-function Shortcut({ art, label, onPress }: { art: ImageSourcePropType; label: string; onPress: () => void }) {
+/** `lines` 2: its label broken in two, so tiles beside each other keep their bars level. */
+function Shortcut({ art, label, lines = 1, onPress }: { art: ImageSourcePropType; label: string; lines?: 1 | 2; onPress: () => void }) {
   const styles = useStyles();
   return (
     <Pressable style={({ pressed }) => [{ flex: 1, alignItems: 'center', gap: 7, paddingTop: 4 }, pressed && { opacity: 0.85 }]} onPress={onPress} accessibilityRole="button" accessibilityLabel={label}>
       <View style={styles.shortIcon}>
         <Image source={art} style={{ width: 44, height: 44 }} resizeMode="contain" />
       </View>
-      <Text style={styles.benLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
-        {label}
+      <Text style={[styles.benLabel, lines > 1 && { lineHeight: 18 }]} numberOfLines={lines} adjustsFontSizeToFit minimumFontScale={0.75}>
+        {lines > 1 ? twoLines(label) : label}
       </Text>
       <View style={styles.benBar} />
     </Pressable>
@@ -524,6 +589,12 @@ const useStyles = makeStyles(({ colors, semantic, lift, dark }) => ({
   benBar: { width: 22, height: 3, borderRadius: 2, backgroundColor: '#DB7AA5' },
   benHeartRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 6 },
   benHeartLine: { width: 34, height: 1, backgroundColor: dark ? 'rgba(237,179,203,0.3)' : 'rgba(181,73,122,0.35)' },
+  // One place alone in the card, along it: its picture, its words, then the way in.
+  benOne: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 10, paddingTop: 2 },
+  benOneTitle: { color: dark ? '#F6E7EE' : '#4A1F35', fontSize: 17, fontWeight: '800' },
+  benOneSub: { color: colors.textDim, fontSize: 13, lineHeight: 17 },
+  benGo: { borderRadius: 999, paddingHorizontal: 18, paddingVertical: 10 },
+  benWait: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 999, paddingHorizontal: 11, paddingVertical: 8, backgroundColor: dark ? 'rgba(246,189,96,0.16)' : 'rgba(246,189,96,0.28)' },
   gameCard: { marginHorizontal: 16, backgroundColor: colors.card, borderRadius: 16, padding: 12, gap: 10, borderWidth: 1, borderColor: 'rgba(246,189,96,0.35)', ...(dark ? {} : { boxShadow: lift.boxShadow }) },
   gameHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   gameRow: { flexDirection: 'row', gap: 8 },

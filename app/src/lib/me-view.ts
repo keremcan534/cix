@@ -58,13 +58,10 @@ export function agencyLinkOf(d: Me | null): AgencyLink | null {
 /** A row of the Ben menu. */
 export type MenuFlags = {
   agencyOnly?: boolean;
-  noAgencyOnly?: boolean;
   /** Admin screen: shown in demo builds only (lib/build). */
   demoOnly?: boolean;
   /** Example data only: hidden when the app talks to the server. */
   localOnly?: boolean;
-  /** Yayıncı Merkezi: only for a woman who is a streamer (streamerCenterVisible). */
-  streamerOnly?: boolean;
   /** Asistan merkezi: only for an agency assistant now. */
   assistantOnly?: boolean;
 };
@@ -75,15 +72,47 @@ export const agencyScreensHidden = (gender: User['gender'], role: AgencyLink['ro
  * never for a man, nor a woman who is not one yet.
  */
 export const streamerCenterVisible = (gender: User['gender'], streamer: boolean | null | undefined) => gender === 'Kadın' && streamer === true;
-/** `hasAgency` null: the server's answer is not in yet, so neither agency row shows (no "join" flash for an owner). */
-export function rowVisible(m: MenuFlags, ctx: { demo: boolean; live: boolean; hasAgency: boolean | null; streamerCenter?: boolean; agencyHidden?: boolean; assistant?: boolean }) {
+/** `hasAgency` null: the server's answer is not in yet, so no agency row shows. */
+export function rowVisible(m: MenuFlags, ctx: { demo: boolean; live: boolean; hasAgency: boolean | null; agencyHidden?: boolean; assistant?: boolean }) {
   if (m.demoOnly && !ctx.demo) return false;
   if (m.localOnly && ctx.live) return false;
-  if (m.streamerOnly && ctx.streamerCenter !== true) return false;
   if (m.assistantOnly && ctx.assistant !== true) return false;
   if (m.agencyOnly) return ctx.hasAgency === true && !ctx.agencyHidden;
-  if (m.noAgencyOnly) return ctx.hasAgency === false;
   return true;
+}
+
+/** What stands in Ben's agency box: Ajans Merkezi, Yayıncı Merkezi, Ajans Sohbet Grubu, Ajansa Geç, Yayıncı Ol. */
+export type BenTile = 'agency' | 'center' | 'chat' | 'move' | 'start';
+/**
+ * Ben's box under Oyun merkezi (owners, 23 Dec 2026), in its order; empty: no box. It took the place of the rows
+ * Ajans merkezi, Yayıncı Merkezi, Ajans sohbet grubu and Yayıncı ol, for the same people, with one addition: a woman
+ * who streams for an agency has its chat now (its other screens stay hidden from her).
+ * - `hasAgency` and `streamer` null: not read from the server yet, so what depends on them waits (no "Yayıncı Ol"
+ *   flash for an owner).
+ * - Yayıncı Ol (owners, 26 Nov 2026): only a woman with no agency, and not on a phone whose streamer is another account
+ *   (`deviceTaken`). One who streams already (held by the centre) finds the same page as Ajansa Geç.
+ */
+export function benTiles(c: { gender: User['gender']; hasAgency: boolean | null; role: AgencyLink['role'] | null | undefined; streamer: boolean | null | undefined; deviceTaken: boolean }): BenTile[] {
+  const center = streamerCenterVisible(c.gender, c.streamer);
+  const inside = c.hasAgency === true;
+  const hidden = agencyScreensHidden(c.gender, c.role);
+  const out: BenTile[] = [];
+  if (inside && !hidden) out.push('agency');
+  if (center) out.push('center');
+  if (inside && (!hidden || center)) out.push('chat');
+  if (c.gender === 'Kadın' && c.hasAgency === false && !c.deviceTaken) out.push(center ? 'move' : 'start');
+  return out;
+}
+
+/** Whether my own request to join an agency waits for its answer (an agency's invitation to me is not one). */
+export const joinWaiting = (d: Me) => (d.requests ?? []).some((r) => r.kind === 'join');
+
+/** A label broken at the space nearest its middle: three tiles side by side keep the same two lines in every language. */
+export function twoLines(label: string): string {
+  const spaces = [...label].flatMap((c, i) => (c === ' ' ? [i] : []));
+  if (!spaces.length) return label;
+  const at = spaces.reduce((a, b) => (Math.abs(b - label.length / 2) < Math.abs(a - label.length / 2) ? b : a));
+  return `${label.slice(0, at)}\n${label.slice(at + 1)}`;
 }
 
 // The server keeps none of the extra profile fields (height, job, tags…): in live mode none of them count.

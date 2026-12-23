@@ -76,13 +76,10 @@ describe('Canlı: ajansım sunucudan (GET /api/agency/me)', () => {
 
 describe('Ben menüsü: hangi satır görünür', () => {
   const live = { demo: false, live: true };
-  test('ajans satırları sunucunun cevabına göre; cevap gelmeden ikisi de gizli', () => {
+  test('ajans satırı sunucunun cevabına göre; cevap gelmeden gizli', () => {
     assert.equal(rowVisible({ agencyOnly: true }, { ...live, hasAgency: true }), true);
     assert.equal(rowVisible({ agencyOnly: true }, { ...live, hasAgency: false }), false);
-    assert.equal(rowVisible({ noAgencyOnly: true }, { ...live, hasAgency: false }), true);
-    assert.equal(rowVisible({ noAgencyOnly: true }, { ...live, hasAgency: true }), false);
     assert.equal(rowVisible({ agencyOnly: true }, { ...live, hasAgency: null }), false);
-    assert.equal(rowVisible({ noAgencyOnly: true }, { ...live, hasAgency: null }), false);
   });
 
   test('sunucuda karşılığı olmayan satırlar canlıda gizli, demoda görünür', () => {
@@ -96,9 +93,6 @@ describe('Ben menüsü: hangi satır görünür', () => {
     assert.equal(streamerCenterVisible('Kadın', null), false, 'sunucunun cevabı gelmeden görünmez');
     assert.equal(streamerCenterVisible('Erkek', true), false);
     assert.equal(streamerCenterVisible(undefined, true), false);
-    assert.equal(rowVisible({ streamerOnly: true }, { ...live, hasAgency: false, streamerCenter: true }), true);
-    assert.equal(rowVisible({ streamerOnly: true }, { ...live, hasAgency: false, streamerCenter: false }), false);
-    assert.equal(rowVisible({ streamerOnly: true }, { ...live, hasAgency: false }), false);
   });
 
   test('ajansa katılan kadın ajans ekranlarını hiç görmez; sahibi ve ekibi görür', () => {
@@ -108,7 +102,6 @@ describe('Ben menüsü: hangi satır görünür', () => {
     assert.equal(agencyScreensHidden('Erkek', 'member'), false);
     assert.equal(agencyScreensHidden('Kadın', null), false);
     assert.equal(rowVisible({ agencyOnly: true }, { ...live, hasAgency: true, agencyHidden: true }), false);
-    assert.equal(rowVisible({ noAgencyOnly: true }, { ...live, hasAgency: true, agencyHidden: true }), false, 'katıl satırı da yok');
   });
 
   test('yönetim ekranları yalnızca demo derlemesinde', () => {
