@@ -268,10 +268,30 @@ describe('masa: ludo tahtası', () => {
   const event = (x: Partial<LudoEvent>): LudoEvent => ({ n: 1, seat: 0, die: 3, rolled: true, piece: null, from: null, via: null, to: null, captured: [], note: null, ...x });
 
   test('sayılar sunucununkilerle aynı; uygulama sunucunun bütün oyunlarını tanır', () => {
-    assert.deepEqual([board.LOOP, board.LAST, board.HOME, board.BASE, board.SAFE, board.ROCKETS, board.SHOW], [rules.LOOP, rules.LAST, rules.HOME, rules.BASE, rules.SAFE, rules.ROCKETS, rules.SHOW]);
+    assert.deepEqual([board.LOOP, board.LAST, board.HOME, board.BASE, board.SAFE, board.SHOW], [rules.LOOP, rules.LAST, rules.HOME, rules.BASE, rules.SAFE, rules.SHOW]);
+    for (const rockets of [4, 8] as const) assert.deepEqual(board.ROCKETS[rockets], rules.rocketsOf({ rockets }));
     for (const n of [2, 4]) assert.deepEqual(board.seatColors(n), rules.seatColors(n));
     assert.deepEqual([...GAME_IDS], Object.keys(TABLE_GAMES));
     for (const g of GAME_IDS) assert.equal(GAME_NAME[g], TABLE_GAMES[g].name);
+  });
+
+  test('roketli kareler: masa hangisiyle açıldıysa o çizilir; açan uygulama dört ister', () => {
+    const read = (o: Any) => parseTable(wire(start(openTable('ludo', tableOptions('ludo', o), 'u1'), rnd), 0), NOW);
+    const count = (o: Any) => {
+      const t = read(o);
+      return t?.game === 'ludo' ? board.ROCKETS[t.rockets].length : 0;
+    };
+    assert.deepEqual([count({}), count({ rockets: 4 })], [8, 4]);
+    assert.match(readFileSync(new URL('../src/components/tables/opener.tsx', import.meta.url), 'utf8'), /ludo: \{ seats: 4, pieces: 4, rockets: 4 \}/);
+  });
+
+  test('zar her atışta baştan döner; birlikte gelen iki atışın ikisi de görülür', () => {
+    // On a phone a loop goes round from where its value stands: left on the last picture of the throw before, the die hung
+    // still in the air until its number came (23 Dec 2026). A browser starts it over by itself, so nothing showed there.
+    const src = readFileSync(new URL('../src/components/tables/ludo.tsx', import.meta.url), 'utf8');
+    assert.match(src, /v\.shot\.setValue\(0\);\s+const spin = Animated\.loop\(shots\(v\.shot, SPIN\)\);/);
+    assert.equal(src.match(/Animated\.loop\(/g)?.length, 1);
+    assert.match(src, /if \(s\.queue\.length && !\(await down\(\)\)\) return;/);
   });
 
   test('her kare tahtada ve ayrı yerde; komşu kareler bitişik; benim rengim hep sol altta', () => {

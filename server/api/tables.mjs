@@ -7,7 +7,7 @@
 //     brief: what the whole room knows of it; table: the view of someone seated, or of the open screen (watch=1)
 //   POST /api/tables { room, action, game?, options?, seat?, move? }   → { brief, table }
 //     open { game, options? }  room staff; options: Okey and Batak { hands }, Pişti { seats: 2 | 4, to }, Ludo
-//                              { seats: 2 | 4, pieces: 2 | 4 }, Fiske { seats: 2 | 4 }
+//                              { seats: 2 | 4, pieces: 2 | 4, rockets?: 4 }, Fiske { seats: 2 | 4 }
 //     join { seat? }           anyone in the room; into a running hand too, in a bot's seat
 //     start                    whoever opened it, staff, or the first one seated once the opener left; bots fill up
 //     move { move }            Okey { draw: 'pile' | 'side' } then { discard } · Pişti { card } · Batak { bid },

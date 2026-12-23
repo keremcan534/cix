@@ -87,8 +87,8 @@ export type LudoEvent = {
   note: 'none' | 'sixes' | null;
 };
 export type LudoPub = { colors: number[]; pieces: number[][]; phase: 'roll' | 'move'; die: number | null; movable: number[]; n: number; last: LudoEvent | null };
-/** `pieces`: how many each has. Nothing is hidden in Ludo, so there is no view of one's own. */
-export type LudoTable = Base & { game: 'ludo'; pieces: number; pub: LudoPub | null; mine: null };
+/** `pieces`: how many each has; `rockets`: how many squares fly a piece. Nothing is hidden in Ludo, so there is no view of one's own. */
+export type LudoTable = Base & { game: 'ludo'; pieces: number; rockets: 4 | 8; pub: LudoPub | null; mine: null };
 /**
  * A Fiske shot as the server worked it out: `x`, `a`, `p` where the striker stood on `seat`'s own line, its direction and
  * power; `ways` each moving disc's marks [ms, x, y, …], between which it slows by `slow` units/s a second; `sunk` [disc, ms,
@@ -350,7 +350,7 @@ export function parseTable(raw: unknown, now: number): GameTable | null {
   if (game === 'ludo') {
     const pieces = opts.pieces === 2 ? 2 : 4;
     const pub = p ? ludoPub(p, n, pieces) : null;
-    return p && !pub ? null : { ...base, game, pieces, pub, mine: null };
+    return p && !pub ? null : { ...base, game, pieces, rockets: opts.rockets === 4 ? 4 : 8, pub, mine: null };
   }
   if (game === 'fiske') {
     const pub = p ? fiskePub(p, n) : null;
