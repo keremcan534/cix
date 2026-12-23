@@ -9791,5 +9791,7 @@
  "{0} şarkı kütüphanene eklendi": "{0} songs added to your library",
  "Şarkı eklenmedi": "The song wasn't added",
  "Şarkı kütüphanene ekleniyor": "Adding the song to your library",
- "Şarkılar kütüphanene ekleniyor {0}/{1}": "Adding songs to your library {0}/{1}"
+ "Şarkılar kütüphanene ekleniyor {0}/{1}": "Adding songs to your library {0}/{1}",
+ "⏳ Ses odası {0} dk sonra kapanacaktır": "⏳ This voice room closes in {0} min",
+ "✅ Yönetici geldi, oda açık kalıyor": "✅ An admin is back, the room stays open"
 }

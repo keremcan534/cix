@@ -11,6 +11,9 @@
 // or an admin's next voice token, or their being seen in its voice room, opens it again. An Odalar arası PK with it
 // ends, as on a close. autoCloseRoom is the one place for what such a close does.
 //
+// While the count runs the people in the room are told ('closing' packet, tellClosing), so nobody is taken out without
+// a word: a line in the room's chat says in how many minutes the room closes, and one more if its staff came back.
+//
 // The room of a closed agency (agency-room-hold.mjs, owners, 20 Dec 2026) rests too, staff in it or not, and nobody
 // opens it: closeHeldRooms when the centre closes the agency, and every sweep for one still open.
 //
@@ -23,7 +26,7 @@
 import { HELD_IDS, heldRooms } from './agency-room-hold.mjs';
 import { db, env } from './core.mjs';
 import { live } from './live-settings.mjs';
-import { deleteVoiceRoom, presenceTracked, roomPacket, voiceParticipants, voiceRoomsNow } from './live.mjs';
+import { deleteVoiceRoom, presenceTracked, roomPacket, roomPacketTo, voiceParticipants, voiceRoomsNow } from './live.mjs';
 import { endCrossPkOfRoom } from './pk-cross.mjs';
 import { liveKitName } from './rooms.mjs';
 
@@ -90,6 +93,42 @@ const setRooms = (set, where, args = []) =>
   db.query(`UPDATE rooms r SET ${set} FROM (SELECT id FROM rooms WHERE ${where} ORDER BY id FOR NO KEY UPDATE) x WHERE r.id = x.id`, args);
 
 /**
+ * Who read that their room is closing: room id → the people in it then. Only in memory: after a restart they read it
+ * once more, with the minutes left then.
+ */
+const told = new Map();
+/**
+ * "Ses odası 5 dk sonra kapanacaktır" (owners, 24 Dec 2026): everyone in a room whose count runs is told once in how many
+ * minutes it closes, who comes in during the count too ({ type: 'closing', minutes }). Its staff back: who read it is told
+ * it stays open (minutes null). A packet that didn't go out is sent again on the next look. `here` as whoIsIn's,
+ * `staffed` the rooms with staff in them. Older apps drop the packet.
+ */
+async function tellClosing(here, staffed) {
+  const people = Map.groupBy(here, (x) => x[0]);
+  const r = await db.query(
+    `SELECT id, greatest(1, ceil(extract(epoch FROM no_staff_since - now()) / 60 + $1::int))::int AS minutes FROM rooms
+      WHERE id = ANY($2::uuid[]) AND no_staff_since IS NOT NULL AND paused_at IS NULL AND closed_at IS NULL`,
+    [live().roomStaffAwayMinutes, [...people.keys()]],
+  );
+  const counting = new Map(r.rows.map((x) => [x.id, x.minutes]));
+  const inside = (id) => (people.get(id) ?? []).map((x) => x[1]);
+  const sends = [];
+  for (const [id, who] of told) {
+    if (counting.has(id)) continue;
+    told.delete(id);
+    const still = staffed.includes(id) ? inside(id).filter((p) => who.has(p)) : [];
+    if (still.length) sends.push(roomPacketTo(liveKitName(id), still, { type: 'closing', minutes: null }));
+  }
+  for (const [id, minutes] of counting) {
+    const now = inside(id);
+    const fresh = now.filter((p) => !told.get(id)?.has(p));
+    told.set(id, new Set(now));
+    if (fresh.length) sends.push(roomPacketTo(liveKitName(id), fresh, { type: 'closing', minutes }).then((sent) => sent || fresh.forEach((p) => told.get(id)?.delete(p))));
+  }
+  await Promise.all(sends);
+}
+
+/**
  * One look at every open room: staff in it stops its count (and opens it again if it rested), none starts it, and
  * a room whose count reached the live minutes closes (autoCloseRoom). Returns how many closed.
  */
@@ -97,6 +136,7 @@ export async function sweepStaff() {
   const held = new Set(await closeHeldRooms());
   const seen = await whoIsIn();
   if (!seen) {
+    told.clear();
     await setRooms('no_staff_since = NULL', 'no_staff_since IS NOT NULL');
     return 0;
   }
@@ -127,6 +167,7 @@ export async function sweepStaff() {
   );
   const occupied = new Set(seen.here.map((x) => x[0]));
   const closed = await Promise.all(due.rows.map((x) => autoCloseRoom(x.id, { voice: occupied.has(x.id) })));
+  await tellClosing(seen.here, staffed);
   return closed.filter(Boolean).length;
 }
 

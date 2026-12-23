@@ -1,7 +1,8 @@
 // A room needs its staff (room-autoclose.mjs) against a real Postgres and a fake LiveKit's API: the count starts when
 // neither the owner nor an admin is in the voice room and stops when one comes; after the live minutes the phones get
 // the notice, the voice room ends and the room rests (its settings, admins and members kept): only its staff get a
-// voice token and their coming opens it again. What LiveKit can't answer restarts the count; nothing closes on it.
+// voice token and their coming opens it again. While the count runs the people in the room are told once how many
+// minutes are left ('closing'). What LiveKit can't answer restarts the count; nothing closes on it.
 import { after, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -13,6 +14,7 @@ const lkCalls = [];
 // The voice rooms LiveKit has open: name → identities in it; and whether it answers.
 const voice = new Map();
 let failList = false;
+let failSend = false;
 const failPeople = new Set();
 const LK_PORT = 27000 + (process.pid % 900);
 const lk = http.createServer((req, res) => {
@@ -28,6 +30,7 @@ const lk = http.createServer((req, res) => {
       if (failPeople.has(b.room)) return send(500, {});
       return send(200, { participants: (voice.get(b.room) ?? []).map((identity) => ({ identity, attributes: {} })) });
     }
+    if (method === 'SendData' && failSend) return send(500, {});
     if (method === 'DeleteRoom') voice.delete(b.room);
     send(200, {});
   });
@@ -103,6 +106,71 @@ describe('Yetkilisiz oda', () => {
     voice.set(name, [guest.user.id, mod.user.id]);
     await sweeps();
     assert.equal((await rowOf(room)).no_staff_since, null, 'yönetici gelince durur');
+  });
+
+  test('kapanma bildirisi: sayım başlayınca odadakilere bir kez, sonra girene kalan dakikayla; yetkili dönünce geri alınır', async () => {
+    /** The closing notices since `from`: [who they went to, minutes]. */
+    const notices = (from) =>
+      lkCalls
+        .slice(from)
+        .filter((c) => c.method === 'SendData' && c.body.room === name)
+        .map((c) => ({ to: c.body.destination_identities, ...JSON.parse(Buffer.from(c.body.data, 'base64').toString('utf8')) }))
+        .filter((p) => p.type === 'closing')
+        .map((p) => [p.to, p.minutes]);
+    let from = lkCalls.length;
+    voice.set(name, [owner.user.id, guest.user.id]);
+    await sweeps();
+    assert.deepEqual(notices(from), [], 'yetkili varken bildiri yok');
+    voice.set(name, [guest.user.id]);
+    await sweeps();
+    await sweeps();
+    assert.deepEqual(notices(from), [[[guest.user.id], 5]], 'son yetkili çıkınca bir kez, her taramada yeniden değil');
+
+    // Someone who comes in while the count runs reads the minutes left then; the one already told isn't told again.
+    const late = await signUp('Geç Gelen');
+    from = lkCalls.length;
+    await ago(room, 3);
+    voice.set(name, [guest.user.id, late.user.id]);
+    await sweeps();
+    await sweeps();
+    assert.deepEqual(notices(from), [[[late.user.id], 2]]);
+
+    from = lkCalls.length;
+    voice.set(name, [guest.user.id, late.user.id, mod.user.id]);
+    await sweeps();
+    await sweeps();
+    assert.deepEqual(notices(from), [[[guest.user.id, late.user.id], null]], 'yönetici dönünce bir kez geri alınır');
+
+    // The minutes are Canlı ayarlar's, not a fixed 5.
+    await setLive({ room_staff_away_minutes: 10 });
+    from = lkCalls.length;
+    voice.set(name, [guest.user.id]);
+    await sweeps();
+    assert.deepEqual(notices(from), [[[guest.user.id], 10]]);
+    await setLive({ room_staff_away_minutes: null });
+    voice.set(name, [mod.user.id]);
+    await sweeps();
+    // Nobody in the room: nobody to tell.
+    from = lkCalls.length;
+    voice.delete(name);
+    await sweeps();
+    assert.deepEqual(notices(from), []);
+  });
+
+  test('bildiri gitmezse sonraki taramada yeniden denenir', async () => {
+    voice.set(name, [mod.user.id]);
+    await sweeps();
+    const from = lkCalls.length;
+    failSend = true;
+    voice.set(name, [guest.user.id]);
+    await sweeps();
+    failSend = false;
+    await sweeps();
+    const sent = lkCalls.slice(from).filter((c) => c.method === 'SendData' && c.body.room === name);
+    assert.ok(sent.length >= 2, 'gitmeyen yeniden denendi');
+    const n = sent.length;
+    await sweeps();
+    assert.equal(lkCalls.slice(from).filter((c) => c.method === 'SendData' && c.body.room === name).length, n, 'gidince durur');
   });
 
   test('LiveKit cevap vermezse sayım baştan başlar, oda kapanmaz', async () => {

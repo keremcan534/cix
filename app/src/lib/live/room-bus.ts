@@ -16,7 +16,8 @@
 //    or answered, or the room poll changed (server/api/room-social.mjs): "read it again" (lib/live/room-social); what
 //    happened to the Patron koltuğu (server/api/boss-seat.mjs: who sat, took it, whose time ended), for the chat;
 //    and that the room closed for lack of staff (server/api/room-autoclose.mjs: parseServerClosed, which the voice
-//    engine turns into the session's end with its reason); and someone's new look (server/api/economy.mjs
+//    engine turns into the session's end with its reason), and before it that the room will close (onServerClosing); and
+//    someone's new look (server/api/economy.mjs
 //    announceLook: a frame worn or taken off, a new photo), with the look itself, which lib/live/looks keeps;
 //  - the room's state the server keeps on LiveKit: the room metadata (server/api/rooms.mjs pushRoomMeta: locked
 //    mics, the layout, the mic count, the mic queue and who waits in it, the room's music: server/api/music.mjs, its
@@ -149,6 +150,7 @@ const afkListeners = new Set<(roomId: string, news: AfkNews) => void>();
 /** The owner took the crowned mic 1 from `user`, who went to mic `seat` (null: the Balkon). */
 export type OwnerSeatNews = { user: string; seat: number | null };
 const ownerSeatListeners = new Set<(roomId: string, news: OwnerSeatNews) => void>();
+const closingListeners = new Set<(roomId: string, minutes: number | null) => void>();
 /** A bag packet: which bag, and whether it is the draw's (the bag was just drawn) rather than a new bag. */
 /**
  * The room's rocket (server/api/room-rocket.mjs): a level launched, then who won what (a few words per prize, as the
@@ -325,6 +327,9 @@ export function reportSignal(roomId: string, from: string | null, raw: unknown) 
     // The owner back on their crowned mic (server/api/rooms.mjs ownerBump, seat-settle.mjs).
     const bump = parseOwnerSeat(raw);
     if (bump) return ownerSeatListeners.forEach((l) => l(roomId, bump));
+    // The room's staff are all away: it closes in so many minutes, or they are back (server/api/room-autoclose.mjs).
+    const closing = parseServerClosing(raw);
+    if (closing) return closingListeners.forEach((l) => l(roomId, closing.minutes));
     if (isServerChatClear(raw)) {
       const by = (raw as Record<string, unknown>).by;
       return chatClearListeners.forEach((l) => l(roomId, typeof by === 'string' && by.length <= 64 ? by : null));
@@ -585,6 +590,26 @@ export function parseServerClosed(raw: unknown): { title: string; body: string }
     title: 'Oda kapandı',
     body: `Odada ${minutes ? `${minutes} dakikadır ` : ''}oda sahibi ya da yönetici yoktu, bu yüzden oda kapandı. Yetkilisi gelince oda yeniden açılır.`,
   };
+}
+
+/**
+ * The server's notice that the room closes in `minutes` because its owner and admins are away, or that it stays open
+ * because one came back (minutes null): server/api/room-autoclose.mjs `{ type: 'closing', minutes }`; null for anything else.
+ */
+export function parseServerClosing(raw: unknown): { minutes: number | null } | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const m = raw as Record<string, unknown>;
+  if (m.type !== 'closing') return null;
+  if (m.minutes === null) return { minutes: null };
+  return Number.isInteger(m.minutes) && (m.minutes as number) > 0 && (m.minutes as number) <= 600 ? { minutes: m.minutes as number } : null;
+}
+/** Its line in the room's chat (owners' words, 24 Dec 2026). */
+export const closingLine = (minutes: number | null) => (minutes === null ? '✅ Yönetici geldi, oda açık kalıyor' : `⏳ Ses odası ${minutes} dk sonra kapanacaktır`);
+/** The server says this room closes in so many minutes (null: it stays open after all); returns the unsubscribe. */
+export function onServerClosing(roomId: string, fn: (minutes: number | null) => void) {
+  const l = (r: string, minutes: number | null) => r === roomId && fn(minutes);
+  closingListeners.add(l);
+  return () => void closingListeners.delete(l);
 }
 
 /** "3" → 3; anything else (no attribute, "") → not on a mic. */

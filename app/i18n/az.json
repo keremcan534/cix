@@ -9791,5 +9791,7 @@
  "{0} şarkı kütüphanene eklendi": "{0} mahnı kitabxanana əlavə edildi",
  "Şarkı eklenmedi": "Mahnı əlavə edilmədi",
  "Şarkı kütüphanene ekleniyor": "Mahnı kitabxanana əlavə olunur",
- "Şarkılar kütüphanene ekleniyor {0}/{1}": "Mahnılar kitabxanana əlavə olunur {0}/{1}"
+ "Şarkılar kütüphanene ekleniyor {0}/{1}": "Mahnılar kitabxanana əlavə olunur {0}/{1}",
+ "⏳ Ses odası {0} dk sonra kapanacaktır": "⏳ Səsli otaq {0} dəq sonra bağlanacaq",
+ "✅ Yönetici geldi, oda açık kalıyor": "✅ İdarəçi gəldi, otaq açıq qalır"
 }
