@@ -57,7 +57,7 @@ import { pipeline } from 'node:stream/promises';
 import zlib from 'node:zlib';
 
 import { artUrl, phoneArt } from './art.mjs';
-import { seasonOf, seasonalOff } from './calendar.mjs';
+import { inSetOrder, linkNew, panelSeasonOf, refreshCalendar, seasonOf, seasonalHidden, unlinkDeleted } from './calendar.mjs';
 import { BOND_GIFTS, GIFTS, GIFTS_PAUSED, GIFTS_SOON } from './catalog.mjs';
 import { HttpError, PLAN_PER_CALL, auth, clientIp, db, env, int, limit, readJson, text, tx } from './core.mjs';
 import { FX_PATH, giftClip, mp4Duration } from './fx.mjs';
@@ -370,7 +370,7 @@ export function checkShownPrice(gift, shown) {
  */
 export function catalogGifts({ app2 = false, hidden = new Set(), family = false, soon = false, rel = false, free = false } = {}) {
   const out = [];
-  for (const g of listed()) {
+  for (const g of inSetOrder('gift', listed(), (x) => x.id)) {
     // A free gift (price 0) only for a phone that shows it as free (?free=1).
     if (g.price === 0 && !free) continue;
     // An İlişki Hediyesi only for a phone that locks it to the partner (?rel=1), with the level it needs.
@@ -380,8 +380,9 @@ export function catalogGifts({ app2 = false, hidden = new Set(), family = false,
     // Yakında (an admin's gift too): a phone that draws it (?soon=1) gets it greyed; an older one, which would offer
     // it, doesn't get it.
     if (g.soon && !soon) continue;
-    // A seasonal gift out of its season (calendar.mjs): off every phone's shelf, older ones too.
-    if (seasonalOff('gift', g.id)) continue;
+    // A seasonal gift out of its season (calendar.mjs): off every phone's shelf, older ones too. One that is Yakında
+    // waits there greyed; the send refuses it (gifts.mjs).
+    if (seasonalHidden('gift', g.id, g.soon)) continue;
     // Sezonluk: the event it waits or sells under (the app's Sezonluk shelf; an older app keeps it on its own shelf).
     const season = seasonOf('gift', g.id);
     const more = season ? { ...relOf, season } : relOf;
@@ -1483,8 +1484,19 @@ async function adminGifts(ids = null, { app = false } = {}) {
     for (const x of s.rows) sent.set(x.gift_id, { count: Number(x.n), coins: Number(x.coins), days: 30 });
   }
   // Sezonluk: a gift linked to a calendar event says which (the panel's Sezonluk page lists it, Hediyeler doesn't).
-  const placed = (v) => (seasonOf('gift', v.id) ? { ...v, season: seasonOf('gift', v.id) } : v);
+  const placed = (v) => {
+    const season = panelSeasonOf('gift', v.id);
+    return season ? { ...v, season } : v;
+  };
   return [...custom.map((x) => customView(x, sent)), ...appIds.map((id) => appView(id, rows.get(id), sent))].map(placed).sort(byShelf);
+}
+/** Off the shelves (Kapalı) in the caller's transaction (calendar.mjs: taken out of its season). → whether it was on. */
+export async function closeGift(c, id, actor) {
+  if (GIFTS.has(id)) await appRows(c, [id], actor);
+  const on = (await c.query('SELECT enabled, builtin FROM custom_gifts WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [id])).rows[0];
+  if (!on || on.enabled === false) return false;
+  await c.query("UPDATE custom_gifts SET enabled = false, updated_by = $2, updated_at = now(), rev = nextval('custom_gift_rev') WHERE id = $1", [id, actor]);
+  return true;
 }
 const oneGift = async (id) => (await adminGifts([id]))[0];
 
@@ -1745,6 +1757,8 @@ export const customGiftRoutes = {
     const layer = layerOf(b) ?? null;
     const proposal = proposalOf(b, cat) ?? null;
     const relLevel = relLevelOf(b) ?? 0;
+    // Made for a season (`season`: { id, year? }, Sezonluk › Ürün ekle): linked in the same transaction, closed unless said.
+    const season = b.season ?? null;
     nameFree(name, null);
     if (typeof b.icon !== 'string' || !b.icon) throw new HttpError(400, 'İkonu önce yükle');
     const icon = await checkIcon(b.icon);
@@ -1760,16 +1774,19 @@ export const customGiftRoutes = {
           `INSERT INTO custom_gifts (id, name, emoji, price, cat, min_svip, sort, enabled, icon_url, video_url, video_bytes, video_ms, video_v, job_status, job_source, job_fill,
                                      created_by, updated_by, icon_link, video_link, job_opaque, mark_role, mark_kind, mark_hours, mark_minutes, global, min_rank, proposal, rel_level, fx_layer)
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29) RETURNING *`,
-          [id, name, emoji, price, cat, minSvip, first, b.enabled !== false, icon.url, stacked?.url ?? null, stacked?.bytes ?? null, stacked?.ms ?? null, stacked?.v ?? null,
+          [id, name, emoji, price, cat, minSvip, first, season ? b.enabled === true : b.enabled !== false, icon.url, stacked?.url ?? null, stacked?.bytes ?? null, stacked?.ms ?? null, stacked?.v ?? null,
             video?.kind === 'source' ? 'processing' : null, video?.kind === 'source' ? video.url : null, video?.kind === 'source' ? video.fill : null, a.id, iconLink, videoLink,
             video?.kind === 'source' && video.opaque, mark.mark_role === 'none' ? null : mark.mark_role, mark.mark_kind, mark.mark_hours, mark.mark_minutes, global, minRank, proposal, relLevel, layer],
         );
         await checkMarkPrices(c, r.rows[0]);
         await audited(c, a.id, 'gift.create', { gift: id, before: null, after: auditOf(r.rows[0]), ...panelDetail(a) }, clientIp(req));
+        if (season) await linkNew(c, req, a, season, 'gift', id);
         return id;
       }),
     );
     if (icon.upload) removeFiles([icon.upload]);
+    // The season first: this process never lists the new gift outside it.
+    if (season) await refreshCalendar();
     await refreshCustomGifts();
     if (video?.kind === 'source') kickJobs();
     return { gift: await oneGift(id) };
@@ -2012,11 +2029,13 @@ export const customGiftRoutes = {
         "UPDATE custom_gifts SET deleted_at = now(), enabled = false, job_status = NULL, job_source = NULL, job_error = NULL, job_preview = NULL, updated_by = $2, updated_at = now(), rev = nextval('custom_gift_rev') WHERE id = $1",
         [id, a.id],
       );
+      await unlinkDeleted(c, 'gift', id);
       await audited(c, a.id, 'gift.delete', { gift: id, before: auditOf(r), after: null, ...panelDetail(a) }, clientIp(req));
       return r;
     });
     removeFiles([r.icon_url, r.video_url, r.job_source, r.job_preview].filter(Boolean));
     await refreshCustomGifts();
+    await refreshCalendar();
     return { deleted: true };
   },
 

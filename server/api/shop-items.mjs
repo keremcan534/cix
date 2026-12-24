@@ -73,7 +73,7 @@ import { addVideoTable, canConvert, canSvga, fitPicture, imageInfo, kickJobs, sv
 import { FX_PATH } from './fx.mjs';
 import { keyOf, kindMax, readStored, removeFiles, sendFile, storageOn, verifyUpload, writeStored } from './media.mjs';
 import { panelDetail } from './panel.mjs';
-import { seasonOf, seasonalOff } from './calendar.mjs';
+import { inSetOrder, linkNew, panelSeasonOf, refreshCalendar, relink, seasonOf, seasonalHidden, unlinkDeleted } from './calendar.mjs';
 import { plansNow } from './shop-plan-rules.mjs';
 
 const positive = (v, d) => {
@@ -515,7 +515,7 @@ function lookOut(x) {
  */
 export function shopCatalog(s, { free = false } = {}) {
   return {
-    items: allShopItems().filter(sent).map((x) => {
+    items: inSetOrder('shop', allShopItems().filter(sent), (x) => x.sku).map((x) => {
       const plans = x.days ? plansNow(x, s).filter((p) => free || p.price > 0) : [];
       // A free one for an app that would drop it: drawn on whoever has it, not sold there.
       const oldFree = !free && x.price === 0 && x.sku !== SEAT_DEFAULT;
@@ -530,8 +530,9 @@ export function shopCatalog(s, { free = false } = {}) {
         // Its own from the panel, else the automatic 7 and 15 days of a 30-day item (Çarşı süre paketleri).
         ...(plans.length ? { plans } : {}),
         ...(x.builtin ? { builtin: true } : {}),
-        // A seasonal item out of its season (calendar.mjs) too: drawn on whoever has it, not sold.
-        ...(x.enabled && !oldFree && !seasonalOff('shop', x.sku) ? {} : { off: true }),
+        // A seasonal item out of its season (calendar.mjs) too: drawn on whoever has it, not sold. One that is Yakında
+        // stays on the shelf greyed (soon below); the purchase refuses it.
+        ...(x.enabled && !oldFree && !seasonalHidden('shop', x.sku, x.soon) ? {} : { off: true }),
         // On the shelf with a "Yakında" tag, not sold (an older app shows it as before and is refused at the purchase).
         ...(x.soon ? { soon: true } : {}),
         // Mağaza hediyesi: the panel kept it out of gifts (economy.mjs giftable); bought for oneself as before.
@@ -1249,7 +1250,18 @@ async function adminItems() {
   return allShopItems().map((x) => placed(x, itemView(x, owned)));
 }
 /** Sezonluk: an item linked to a calendar event says which (the panel's Sezonluk page lists it, Mağaza doesn't). */
-const placed = (x, v) => (seasonOf('shop', x.sku) ? { ...v, season: seasonOf('shop', x.sku) } : v);
+const placed = (x, v) => {
+  const season = panelSeasonOf('shop', x.sku);
+  return season ? { ...v, season } : v;
+};
+/** Off the shelf (Kapalı) in the caller's transaction (calendar.mjs: taken out of its season). → whether it was on. */
+export async function closeShopItem(c, id, actor) {
+  if (APP_BY_ID.has(id)) await appRow(c, id, actor);
+  const on = (await c.query('SELECT enabled FROM shop_items WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [id])).rows[0];
+  if (!on || on.enabled === false) return false;
+  await setRow(c, id, { enabled: false }, actor);
+  return true;
+}
 const oneItem = async (id) => {
   const x = itemOf(id);
   return x ? placed(x, itemView(x, await owners([id]))) : null;
@@ -1310,7 +1322,10 @@ export const shopRoutes = {
     const plans = b.plans === undefined ? [] : plansOf(b.plans, days);
     const minVip = vipOf(b.minVip ?? 0);
     if (kind === 'seat' && minVip) throw bad('Koltuk renginde VIP seviyesi olmaz: rengi oda sahibi odası için alır');
-    const enabled = b.enabled === undefined ? true : boolOf(b.enabled, 'Açık / kapalı');
+    // Made for a season (`season`: { id, year? }, Sezonluk › Ürün ekle): linked in the same transaction, closed unless said.
+    const season = b.season ?? null;
+    if (season && kind === 'seat') throw bad('Koltuk rengi sezona bağlanmaz');
+    const enabled = b.enabled === undefined ? !season : boolOf(b.enabled, 'Açık / kapalı');
     const soon = b.soon === undefined ? null : boolOf(b.soon, 'Yakında');
     const giftable = b.giftable === undefined || !GIFT_KINDS.includes(kind) ? null : boolOf(b.giftable, 'Hediye edilebilir');
     nameFree(kind, name, null);
@@ -1365,9 +1380,12 @@ export const shopRoutes = {
             box.art_box_l, box.art_box_t, box.art_box_r, box.art_box_b, box.art_box_of, a.id, plans.length ? JSON.stringify(plans) : null, soon, giftable],
         );
         await audited(c, a, 'shop.create', { item: id, before: null, after: auditOf(r.rows[0]) }, req);
+        if (season) await linkNew(c, req, a, season, 'shop', id);
         return id;
       }),
     );
+    // The season first: this process never lists the new item outside it.
+    if (season) await refreshCalendar();
     await refreshShopItems();
     if (source) kickJobs();
     // A frame whose measuring couldn't run now: once more in the background (and at the next start).
@@ -1583,11 +1601,13 @@ export const shopRoutes = {
         back = { people: r.people, coins: r.coins, rooms: 0 };
       }
       await c.query("UPDATE shop_items SET deleted_at = now(), job_status = NULL, job_source = NULL, rev = nextval('shop_item_rev'), updated_by = $2, updated_at = now() WHERE id = $1", [id, a.id]);
+      await unlinkDeleted(c, 'shop', id);
       await audited(c, a, 'shop.delete', { item: id, before: auditOf(cur), after: null, refunded: back }, req);
       return [cur.art_url, cur.video_url, cur.job_source, cur.job_preview, cur.icon_url, cur.motion_url];
     });
     removeFiles(files.filter(Boolean));
     await refreshShopItems();
+    await refreshCalendar();
     if (rooms.length) {
       const { pushRoomMeta } = await import('./rooms.mjs');
       for (const r of rooms) await pushRoomMeta(r).catch(() => {});
@@ -1608,15 +1628,21 @@ export const shopRoutes = {
     const out = await saving(() =>
       tx(async (c) => {
         const m = await moveToWave(c, cur, look, a.id);
+        // A seasonal frame's wave takes its place in its season (never on sale outside it), closed if the frame was.
+        if (panelSeasonOf('shop', cur.sku)) {
+          await relink(c, 'shop', cur.sku, m.id);
+          if (!cur.enabled) await closeShopItem(c, m.id, a.id);
+        }
         await audited(c, a, 'shop.move', { item: m.id, from: id, before: auditOf(m.was), after: auditOf(m.wave) }, req);
         return m.id;
       }),
     );
+    await refreshCalendar();
     await refreshShopItems();
     return { item: await oneItem(out), from: await oneItem(id) };
   },
 
-  /** The shop's order of one kind: `ids` is every item of it, first to last. */
+  /** The shop's order of one kind: `ids` is every item of it but the seasonal ones (Sezonluk orders those), first to last. */
   async 'POST /api/admin/shop/order'(req) {
     const a = await admin(req);
     writeLimit(a);
@@ -1624,7 +1650,8 @@ export const shopRoutes = {
     const kind = kindOf(b.kind);
     const now = allShopItems().filter((x) => x.kind === kind).map((x) => x.sku);
     const ids = Array.isArray(b.ids) ? b.ids : [];
-    if (ids.length !== now.length || new Set(ids).size !== ids.length || !ids.every((id) => now.includes(id))) throw bad('Sıra, bu türün bütün eşyalarını bir kez içermeli');
+    const must = now.filter((id) => !panelSeasonOf('shop', id));
+    if (new Set(ids).size !== ids.length || !ids.every((id) => now.includes(id)) || !must.every((id) => ids.includes(id))) throw bad('Sıra, bu türün bütün eşyalarını bir kez içermeli');
     await tx(async (c) => {
       for (const [i, id] of ids.entries()) {
         if (APP_BY_ID.has(id)) await appRow(c, id, a.id);

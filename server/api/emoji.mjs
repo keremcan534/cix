@@ -33,6 +33,7 @@
 // which shows the app's price and names the pack in its spend, buys it by the app's name too (packByName); the shop's
 // price check (price_changed) holds either way.
 import { artUrl } from './art.mjs';
+import { linkNew, panelSeasonOf, refreshCalendar, seasonalHidden, unlinkDeleted } from './calendar.mjs';
 import { HttpError, auth, clientIp, db, env, int, limit, readJson, text, tx } from './core.mjs';
 import { imageInfo } from './custom-gifts.mjs';
 import { download, linkOf } from './link-fetch.mjs';
@@ -214,7 +215,8 @@ export function emojiCatalog() {
     ...(p.roomOnly ? { roomOnly: true } : {}),
     ...(p.stage ? { stage: true } : {}),
     ...(p.animated ? { animated: true } : {}),
-    ...(p.enabled ? {} : { off: true }),
+    // A seasonal pack out of its season (calendar.mjs) too: drawn where it was sent, not sold.
+    ...(p.enabled && !seasonalHidden('shop', `pack-${p.id}`, p.soon) ? {} : { off: true }),
     // On Çarşı's shelf with a "Yakında" tag, not sold (an older app shows it as before and is refused at the purchase).
     ...(p.soon ? { soon: true } : {}),
     ...(p.builtin ? {} : { custom: true }),
@@ -420,6 +422,16 @@ async function setRow(c, table, id, cols, actor) {
 /** What the audit keeps of a row. */
 const auditOf = (r) => r && Object.fromEntries(Object.entries(r).filter(([k]) => !['created_at', 'updated_at', 'created_by', 'updated_by', 'rev'].includes(k)));
 
+/** Off the shelf (Kapalı) in the caller's transaction (calendar.mjs: taken out of its season). → whether it was on. */
+export async function closePack(c, sku, actor) {
+  const id = sku.slice(5);
+  const base = PACKS_BY_ID.get(id);
+  if (base) await appPackRows(c, [id], actor);
+  const on = (await c.query('SELECT enabled FROM emoji_packs WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [id])).rows[0];
+  if (!on || !(on.enabled ?? !base?.retired)) return false;
+  await setRow(c, 'emoji_packs', id, { enabled: false }, actor);
+  return true;
+}
 /** How many people own each sold pack now (entitlements, economy.mjs). */
 async function owners() {
   const r = await db.query(
@@ -457,6 +469,7 @@ function stickerView(s) {
 /** A pack as the panel shows it, with its stickers and how many people own it. */
 function packView(p, owned) {
   const base = PACKS_BY_ID.get(p.id);
+  const season = panelSeasonOf('shop', `pack-${p.id}`);
   return {
     id: p.id,
     builtin: p.builtin,
@@ -475,6 +488,8 @@ function packView(p, owned) {
     ...(base ? { original: { name: base.name, price: base.price, minVip: base.minVip, enabled: !base.retired, soon: packSoon(base) }, changed: packChanged(p.row) } : {}),
     stickers: p.stickers.map(stickerView),
     updatedAt: p.row?.updatedAt ?? null,
+    // Sezonluk: its season (Emojiler says so; it is added, ordered and taken out there).
+    ...(season ? { season } : {}),
   };
 }
 async function adminPacks() {
@@ -520,7 +535,9 @@ export const emojiRoutes = {
     const name = packNameOf(b.name);
     const price = priceOf(b.price);
     const minVip = vipOf(b.minVip);
-    const enabled = b.enabled === undefined ? true : enabledOf(b.enabled);
+    // Made for a season (Sezonluk › Ürün ekle): linked in the same transaction, closed unless said.
+    const season = b.season ?? null;
+    const enabled = b.enabled === undefined ? !season : enabledOf(b.enabled);
     // A Sahne pack: room only, sent from a mic; set when it is made (changeable later: packs/update).
     if (b.stage !== undefined && typeof b.stage !== 'boolean') throw new HttpError(400, 'Sahne paketi: evet ya da hayır olmalı');
     packNameFree(name, null);
@@ -533,9 +550,11 @@ export const emojiRoutes = {
           [id, name, price, minVip, enabled, firstPackSort(), a.id, b.stage === true ? true : null],
         );
         await audited(c, a, 'emoji.pack_create', { pack: id, after: auditOf(r.rows[0]) }, req);
+        if (season) await linkNew(c, req, a, season, 'shop', `pack-${id}`);
         return id;
       }),
     );
+    if (season) await refreshCalendar();
     await after();
     return { pack: await onePack(id) };
   },
@@ -639,11 +658,13 @@ export const emojiRoutes = {
         [id, a.id],
       );
       drop.push(...[...snap.stickers.values()].filter((x) => s.rows.some((y) => y.id === x.id)).map((x) => x.art?.url));
+      await unlinkDeleted(c, 'shop', `pack-${id}`);
       await c.query("UPDATE emoji_stickers SET pack_id = NULL, sort = NULL, updated_by = $2, updated_at = now(), rev = nextval('emoji_rev') WHERE pack_id = $1 AND builtin", [id, a.id]);
       await audited(c, a, 'emoji.pack_delete', { pack: id, before: auditOf(r), stickers: s.rows.map((x) => x.id), refunded: { people: back.people, coins: back.coins } }, req);
     });
     removeFiles(drop.filter(Boolean));
     await after();
+    await refreshCalendar();
     await refundNotices(back.paid, { name, key: `pack-${id}` });
     return { deleted: true, refunded: { people: back.people, coins: back.coins } };
   },

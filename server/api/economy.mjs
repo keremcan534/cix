@@ -418,7 +418,8 @@ export async function economyOf(uid, q = db) {
     serverNow: iso(st.now),
     shop: [...[...SHOP.keys()].filter((sku) => !sku.startsWith('pack-')), ...ownShopSkus(), ...packSkus()]
       .map(sellable)
-      .filter(Boolean)
+      // A seasonal one (calendar.mjs) only in its season.
+      .filter((x) => x && !seasonalOff('shop', x.sku))
       .map(({ sku, kind, name, price, days, minVip }) => ({ sku, kind, name, price, days, minVip })),
     // source and origin: where it came from, for Çantam (an older app reads sku, kind and until only).
     // A role's item (role-gifts.mjs) reads as a staff gift with the role's name ("Yetkili hediyesi · Ajans sahibi"): every

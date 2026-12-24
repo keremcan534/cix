@@ -330,6 +330,10 @@ export const PANEL_ROUTES = new Set([
   'POST /api/admin/calendar',
   'POST /api/admin/calendar/status',
   'POST /api/admin/calendar/items',
+  'POST /api/admin/calendar/items/add',
+  'POST /api/admin/calendar/items/remove',
+  'POST /api/admin/calendar/items/move',
+  'POST /api/admin/calendar/items/order',
   'POST /api/admin/calendar/dates',
   'POST /api/admin/calendar/dates/remove',
   // Açılış ekranı (intro-screens.mjs): the full-screen event poster at the app's start, the same team.
