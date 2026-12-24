@@ -81,14 +81,15 @@ describe('Canlı ayarlar › Koruma', () => {
     const g = await person('Koruyan', 50_000);
     const [big, small] = await Promise.all([person('Büyük Korunan'), person('Küçük Korunan')]);
     for (const w of [big, small]) await ok(call('POST', '/api/gifts/send', { to: w.user.id, giftId: GUARD_CARD, count: 1, ref: rnd(8), price: GIFTS.get(GUARD_CARD).price, place: 'profile' }, g.session), 'kart');
-    const setPair = (w, points) =>
+    // Both pairs in one statement: the sweep (every 200 ms here) finds both ready or neither.
+    const setPairs = (points) =>
       q(
-        `UPDATE guards SET points = $3, decayed_on = NULL, gift_day = (now() AT TIME ZONE 'Europe/Istanbul')::date - 3, first_day = (now() AT TIME ZONE 'Europe/Istanbul')::date - 10
-          WHERE guardian = $1 AND ward = $2 AND ended_at IS NULL`,
-        [g.user.id, w.user.id, points],
+        `UPDATE guards g SET points = x.points, decayed_on = NULL, gift_day = (now() AT TIME ZONE 'Europe/Istanbul')::date - 3, first_day = (now() AT TIME ZONE 'Europe/Istanbul')::date - 10
+           FROM unnest($2::uuid[], $3::bigint[]) AS x(ward, points)
+          WHERE g.guardian = $1 AND g.ward = x.ward AND g.ended_at IS NULL`,
+        [g.user.id, points.map(([w]) => w.user.id), points.map(([, n]) => n)],
       );
-    await setPair(big, 20);
-    await setPair(small, 4);
+    await setPairs([[big, 20], [small, 4]]);
     let rows = [];
     for (let i = 0; i < 30; i++) {
       await sleep(100);
