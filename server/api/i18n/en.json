@@ -2727,5 +2727,7 @@
  "Doğrulandığın andan sonraki kazancın yazılır.": "Earnings from the moment you're verified are added.",
  "Tanıtım jetonu": "Promotional coins",
  "Tanıtım jetonu geri alındı": "Promotional coins taken back",
- "SimilarClub yönetimi hesabına {0} tanıtım jetonu yükledi.": "SimilarClub management added {0} promotional coins to your account."
+ "SimilarClub yönetimi hesabına {0} tanıtım jetonu yükledi.": "SimilarClub management added {0} promotional coins to your account.",
+ "Ne için verildiğini yaz": "Write what it's for",
+ "Coins Bank hesabına tanıtım jetonu verilmez; stok için Jeton üret kullan": "Promotional coins can't be given to a Coins Bank account; use Jeton üret for stock"
 }

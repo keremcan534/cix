@@ -2727,5 +2727,7 @@
  "Doğrulandığın andan sonraki kazancın yazılır.": "Doğrulandığın andan sonrakı qazancın yazılır.",
  "Tanıtım jetonu": "Tanıtım jetonu",
  "Tanıtım jetonu geri alındı": "Tanıtım jetonu geri alındı",
- "SimilarClub yönetimi hesabına {0} tanıtım jetonu yükledi.": "SimilarClub rəhbərliyi hesabına {0} tanıtım jetonu yüklədi."
+ "SimilarClub yönetimi hesabına {0} tanıtım jetonu yükledi.": "SimilarClub rəhbərliyi hesabına {0} tanıtım jetonu yüklədi.",
+ "Ne için verildiğini yaz": "Nə üçün verildiyini yaz",
+ "Coins Bank hesabına tanıtım jetonu verilmez; stok için Jeton üret kullan": "Coins Bank hesabına tanıtım jetonu verilmir; stok üçün Jeton üret istifadə et"
 }
