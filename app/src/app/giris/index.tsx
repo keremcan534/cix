@@ -16,6 +16,7 @@ import { makeStyles, useTheme } from '@/theme';
 import { IS_DEMO } from '@/lib/build';
 import { openLegal } from '@/lib/legal';
 import { showAlert } from '@/lib/alert';
+import { pendingDelete } from '@/lib/delete-wait';
 import { liveMode, message } from '@/lib/live';
 import { ApiError, hasDeviceAccount } from '@/lib/api';
 import { appleAvailable } from '@/lib/apple-sign-in';
@@ -63,6 +64,7 @@ export default function WelcomeScreen() {
       if (r.needsProfile) router.push({ pathname: '/giris/profil', params: { ad: r.user.name === 'Yeni üye' ? '' : r.user.name } });
       else login();
     } catch (e) {
+      if (pendingDelete()) return router.push('/giris/geri-al');
       showAlert('Google ile giriş yapılamadı', e instanceof ApiError && e.data.code === 'device_has_account' ? deviceAccountText(message(e), e.data.method) : message(e));
     } finally {
       setGoogleBusy(false);
@@ -81,6 +83,7 @@ export default function WelcomeScreen() {
       if (r.needsProfile) router.push({ pathname: '/giris/profil', params: { ad: r.user.name === 'Yeni üye' ? '' : r.user.name } });
       else login();
     } catch (e) {
+      if (pendingDelete()) return router.push('/giris/geri-al');
       showAlert('Apple ile giriş yapılamadı', e instanceof ApiError && e.data.code === 'device_has_account' ? deviceAccountText(message(e), e.data.method) : message(e));
     } finally {
       setAppleBusy(false);

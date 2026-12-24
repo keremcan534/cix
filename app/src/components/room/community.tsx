@@ -114,7 +114,7 @@ export function PollCard({ poll: held, onVote, canManage, onClose, onDismiss }: 
     <View style={styles.card}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
         <Text style={{ color: '#fff', fontWeight: '800', flex: 1 }}>📊 {poll.question}</Text>
-        <Text style={styles.dim}>{poll.closed ? 'Kapandı' : `${poll.endsIn}s`}</Text>
+        <Text style={styles.dim}>{poll.closed ? 'Kapandı' : `${poll.endsIn} sn`}</Text>
         {canManage && !poll.closed && (
           <Pressable onPress={onClose} hitSlop={8}>
             <Text style={{ color: colors.red, fontSize: 12, fontWeight: '700' }}>Kapat</Text>
@@ -133,7 +133,7 @@ export function PollCard({ poll: held, onVote, canManage, onClose, onDismiss }: 
             {poll.myVote === i ? '✓ ' : ''}
             {o.text}
           </Text>
-          {showResults && <Text style={styles.dim}>{Math.round((o.votes / total) * 100)}%</Text>}
+          {showResults && <Text style={styles.dim}>%{Math.round((o.votes / total) * 100)}</Text>}
         </Pressable>
       ))}
       <Text style={styles.dim}>Kullanıcı başına 1 oy · {poll.live ? 'sonuçlar anlık' : 'sonuçlar oy verince/sonunda'} · nakit ödül yok</Text>
@@ -141,24 +141,30 @@ export function PollCard({ poll: held, onVote, canManage, onClose, onDismiss }: 
   );
 }
 
-export function PollCreate({ visible, onClose, onCreate }: { visible: boolean; onClose: () => void; onCreate: (q: string, opts: string[], seconds: number, live: boolean) => void }) {
+export function PollCreate({ visible, onClose, onCreate }: { visible: boolean; onClose: () => void; onCreate: (q: string, opts: string[], seconds: number, live: boolean) => Promise<boolean> | void }) {
   const [q, setQ] = useState('');
   const [opts, setOpts] = useState(['', '']);
   const [seconds, setSeconds] = useState(60);
   const [live, setLive] = useState(true);
-  const create = () => {
+  const [busy, setBusy] = useState(false);
+  const create = async () => {
+    if (busy) return;
     const clean = opts.map((o) => o.trim()).filter(Boolean);
     if (q.trim().length < 4 || clean.length < 2) return showAlert('Soru ve en az 2 seçenek gerekli');
     // The whole room sees the poll: contact details are refused and the sheet keeps what was typed.
     const refusal = contactRefusal([q.trim(), ...clean], 'room.poll');
     if (refusal) return showAlert(CONTACT_TITLE, refusal);
-    onCreate(q.trim(), clean, seconds, live);
+    setBusy(true);
+    const started = await onCreate(q.trim(), clean, seconds, live);
+    setBusy(false);
+    // Refused (the server's sentence is on the screen): what was typed stays for another try.
+    if (started === false) return;
     setQ('');
     setOpts(['', '']);
   };
   if (sheetClosed(visible)) return closedFrame(onClose);
   return (
-    <Sheet visible={visible} onClose={onClose} title="Anket oluştur" art={ROOM_ICON_ART.poll} foot={<GradientButton title="Başlat" icon="stats-chart" onPress={create} />}>
+    <Sheet visible={visible} onClose={onClose} title="Anket oluştur" art={ROOM_ICON_ART.poll} foot={<GradientButton title={busy ? 'Başlatılıyor…' : 'Başlat'} icon="stats-chart" onPress={() => void create()} />}>
       <TextInput value={q} onChangeText={setQ} placeholder="Soru" placeholderTextColor={colors.textDim} style={styles.input} />
       {opts.map((o, i) => (
         <TextInput key={i} value={o} onChangeText={(t) => setOpts((l) => l.map((x, j) => (j === i ? t : x)))} placeholder={`Seçenek ${i + 1}`} placeholderTextColor={colors.textDim} style={styles.input} />
@@ -337,14 +343,14 @@ export function EventsSheet({
 }
 
 // --- Q&A ----------------------------------------------------------------------------
-export function QuestionsSheet({ visible, onClose, questions, canManage, onAsk, onPick }: { visible: boolean; onClose: () => void; questions: Question[]; canManage: boolean; onAsk: (t: string) => void; onPick: (id: string) => void }) {
+export function QuestionsSheet({ visible, onClose, questions, canManage, onAsk, onPick }: { visible: boolean; onClose: () => void; questions: Question[]; canManage: boolean; onAsk: (t: string) => true | void; onPick: (id: string) => void }) {
   const [text, setText] = useState('');
   const ask = () => {
     if (text.trim().length < 3) return;
     const refusal = contactRefusal(text.trim(), 'room.question');
     if (refusal) return showAlert(CONTACT_TITLE, refusal);
-    onAsk(text.trim());
-    setText('');
+    // Refused or not sent: the question stays in the field.
+    if (onAsk(text.trim())) setText('');
   };
   if (sheetClosed(visible)) return closedFrame(onClose);
   return (

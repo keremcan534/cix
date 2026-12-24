@@ -45,6 +45,7 @@ export function LiveAgencyChat() {
   const [tries, setTries] = useState(0);
   const list = useRef<FlatList<ac.AgencyChatMessage>>(null);
   const last = useRef<string | undefined>(undefined);
+  const atEnd = useRef(true);
   const me = myServerId();
   // A woman streaming for an agency comes from Ben's box and never sees the agency's page (lib/me-view).
   const { me: my } = useApp();
@@ -126,7 +127,8 @@ export function LiveAgencyChat() {
     setSending(true);
     try {
       const m = await ac.say(gid, t);
-      setDraft('');
+      atEnd.current = true;
+      setDraft((d) => (d.trim() === t ? '' : d));
       setMsgs((cur) => ac.mergeMessages(cur ?? [], [m]));
     } catch (e) {
       showAlert('Gönderilemedi', message(e));
@@ -208,7 +210,12 @@ export function LiveAgencyChat() {
                 data={msgs ?? []}
                 keyExtractor={(m) => m.id}
                 contentContainerStyle={{ padding: 12, gap: 8, flexGrow: 1 }}
-                onContentSizeChange={() => list.current?.scrollToEnd({ animated: false })}
+                // Follows new lines only while I am at the end: someone reading older ones isn't pulled down.
+                onContentSizeChange={() => atEnd.current && list.current?.scrollToEnd({ animated: false })}
+                scrollEventThrottle={100}
+                onScroll={({ nativeEvent: { contentOffset, layoutMeasurement, contentSize } }) => {
+                  atEnd.current = contentOffset.y + layoutMeasurement.height >= contentSize.height - 80;
+                }}
                 ListEmptyComponent={<Text style={[styles.dim, styles.center]}>{!msgs ? 'Yükleniyor…' : group.passive ? 'Bu sohbette mesaj yok.' : 'Henüz mesaj yok. İlk merhabayı sen yaz.'}</Text>}
                 renderItem={renderMessage}
               />

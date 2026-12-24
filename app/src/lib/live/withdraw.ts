@@ -20,6 +20,10 @@ export type ServerWithdrawal = {
   account: string;
   status: WithdrawStatus;
   statusLabel: string;
+  /** Pending, and staff have started paying it: it can no longer be cancelled (an older server doesn't say). */
+  processing?: boolean;
+  /** Pending, and staff are looking at it. */
+  underReview?: boolean;
   note: string;
   createdAt: string;
   decidedAt: string | null;
@@ -78,8 +82,9 @@ onAccountChange(() => {
  */
 export async function settleWithdrawals() {
   if (checked && !state.list.some((w) => w.status === 'pending')) return;
-  checked = true;
   await loadWithdrawals();
+  // Only once it was read: a failed first read left a pending request unknown, and its rejection looked like a gift.
+  checked = true;
 }
 
 /**

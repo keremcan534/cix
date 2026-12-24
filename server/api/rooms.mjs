@@ -785,7 +785,7 @@ export const roomRoutes = {
    * Open rooms, fullest first, without the ones whose owner and you have blocked each other. Once LiveKit's
    * webhooks arrive (live.mjs presenceTracked), also without other people's rooms nobody is in: such a room stays
    * open with its blacklist and admins, and is listed again as soon as someone joins. A room resting for lack of
-   * staff (room-autoclose.mjs) is left out the same way. Your own room is always listed. The rooms you run are listed
+   * staff (room-autoclose.mjs) is left out the same way; when that rule is off (0 minutes), the empty rooms are listed. Your own room is always listed. The rooms you run are listed
    * as for everyone else (owners, 22 Dec 2026): resting or empty they looked open in the list, with 0 people; their
    * place is Odalarım (GET /api/rooms/managed, and /joined on older apps). A test account's room (crew-rule.mjs) only
    * the test accounts see here; its link and its ID open it for anyone.
@@ -804,6 +804,9 @@ export const roomRoutes = {
     const pins = await activePins();
     // The pinned owners in rankOrder's order (the place, then the older pin): array_position ranks them in the cut.
     const pinOrder = [...pins].sort(([, a], [, b]) => a.position - b.position || new Date(a.createdAt) - new Date(b.createdAt)).map(([owner]) => owner);
+    // While an unattended room never closes (room_staff_away_minutes 0; owners, 24 Dec 2026) the empty rooms are listed
+    // too, after the ones with people: the score counts the last minutes, so one just left could lead the list.
+    const empties = live().roomStaffAwayMinutes === 0;
     // Only rooms that can be listed are looked at: the awake ones (index rooms_awake) and mine. A resting
     // room is paused, not closed, so the open ones are every room ever opened (perf audit, Dec 2026).
     // The score is a subquery, not a join: a join here doubled the planning, paid on every call (custom plans).
@@ -814,15 +817,17 @@ export const roomRoutes = {
          AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker = r.owner AND b.blocked = $1) OR (b.blocker = $1 AND b.blocked = r.owner))
          AND ${crewSeen('r.owner', '$1')}
          AND (r.owner = $1
-              OR (r.paused_at IS NULL AND (NOT $2::boolean OR r.owner = ANY($3::uuid[]) OR EXISTS (SELECT 1 FROM room_presence p WHERE p.room = 'oda-' || r.id::text))))
+              OR (r.paused_at IS NULL AND (NOT $2::boolean OR $4::boolean OR r.owner = ANY($3::uuid[]) OR EXISTS (SELECT 1 FROM room_presence p WHERE p.room = 'oda-' || r.id::text))))
        ORDER BY array_position($3::uuid[], r.owner),
                 (r.owner = $1 OR EXISTS (SELECT 1 FROM room_admins a WHERE a.room_id = r.id AND a.user_id = $1)) DESC,
+                ($4::boolean AND NOT EXISTS (SELECT 1 FROM room_presence p WHERE p.room = 'oda-' || r.id::text)),
                 (SELECT k.score FROM room_rank k WHERE k.room_id = r.id) DESC NULLS LAST, listeners DESC, r.created_at DESC
        LIMIT 100`,
-      [me.id, presenceTracked(), pinOrder],
+      [me.id, presenceTracked(), pinOrder, empties],
     );
     const rows = (await withVoiceCounts(r.rows)).map((x) => ({ ...x, pin: pins.get(x.owner) ?? null, score: roomRankOf(x.id)?.score ?? null }));
-    rows.sort(rankOrder);
+    const last = (x) => empties && !x.pin && x.owner !== me.id && !Number(x.listeners);
+    rows.sort((a, b) => last(a) - last(b) || rankOrder(a, b));
     // The Odalar rows' agency or family chip, PK pill and weekly TOP place (room-social.mjs).
     const listed = await withRoomBadges(rows.map(out));
     return { rooms: listed.map((x, i) => ({ ...x, rankScore: rows[i].score, pinned: !!rows[i].pin })) };

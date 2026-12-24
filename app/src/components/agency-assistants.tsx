@@ -276,7 +276,7 @@ function AddSheet({ agencyId, rate, demo, onClose, onDone }: { agencyId: string;
       </ScrollView>
       <PctField value={pct} onChange={setPct} />
       {value === null ? <Text style={[st.foot, { color: semantic.danger }]}>0 ile 100 arasında bir sayı yaz.</Text> : <Text style={st.foot}>{assistantExample(rate, value)}</Text>}
-      <Text style={st.rule}>İlk pay hemen başlar. Sonra her takvim haftasında bir kez değiştirebilirsin.</Text>
+      <Text style={st.rule}>Payı doğru yaz: asistan kabul edince kesinleşir, sonra yalnız yönetim değiştirebilir.</Text>
       <View style={{ flexDirection: 'row', gap: space.sm }}>
         <Button title="Vazgeç" variant="ghost" onPress={onClose} style={{ flex: 1 }} />
         <Button title="Asistan yap" disabled={!pick || value === null || busy} onPress={save} style={{ flex: 1 }} />
@@ -314,7 +314,7 @@ function RulesSheet({ max, rate, onClose }: { max: number; rate: number; onClose
     `Aynı anda en fazla ${max} asistanın olabilir. Bu sınırı merkez belirler; daha fazlası gerekirse merkeze başvur.`,
     'Asistanın getirdiği yayıncılar: asistanın kendi davet koduyla ajansına katılanlar ve asistanın uygulamadan gönderdiği daveti kabul edenler.',
     'Bu yayıncılar kazandıkça, onlardan aldığın ajans komisyonunun belirlediğin yüzdesi asistanın hesabına elmas olarak geçer. Yayıncının kendi kazancından bir şey kesilmez.',
-    'Pay %0 ile %100 arasıdır. Her takvim haftasında bir kez değiştirilebilir; yeni pay sonraki pazartesi 00:00’da (Türkiye saati) başlar. Geçmiş kazançlar değişmez.',
+    'Pay %0 ile %100 arasıdır ve asistan kabul edince kesinleşir. Sonra yalnız yönetim değiştirebilir; yeni pay sonraki pazartesi 00:00’da (Türkiye saati) başlar. Geçmiş kazançlar değişmez.',
     'Asistanı çıkarmak için ona istek gönderirsin: onaylarsa asistanlığı biter, reddederse sürer. Reddederse ya da itiraz ederse konu yönetime geçer; yönetim iki tarafla iletişime geçip karar verir.',
     'Asistanlık bittiğinde ya da asistan ajanstan ayrılırsa (ajans dışından gelen asistan başka bir ajansa yayıncı olursa) o andan sonra pay yazılmaz. Getirdiği yayıncılar ajansında kalır, komisyonun tamamı sana yazılır. Çıkan kişiyi aynı hafta yeniden ekleyemezsin.',
     'Bir hediye iade edilirse asistanın o hediyeden aldığı pay da geri alınır.',

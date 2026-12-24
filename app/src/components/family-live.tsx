@@ -10,7 +10,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { router } from '@/lib/router';
 import { useCallback, useEffect, useState } from 'react';
-import { Image, Pressable, ScrollView, Share, View } from 'react-native';
+import { BackHandler, Image, Pressable, ScrollView, Share, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { FoundFamily } from '@/components/family-found';
@@ -25,6 +25,7 @@ import { Backdrop } from '@/components/fx/surface';
 import { Icon3D, type Icon3DName } from '@/components/Icon3D';
 import { KeyboardAvoid } from '@/components/keyboard-avoid';
 import { useReport } from '@/components/report-sheet';
+import { LoadError } from '@/components/load-error';
 import { Text, TextInput } from '@/components/text';
 import { Avatar, Card, GradientButton, Header } from '@/components/ui';
 import { colorOf } from '@/data/family-look';
@@ -88,6 +89,21 @@ export function LiveFamilies() {
   const retry = () => (setFailed(false), void load());
   // From my family: the week's families (the ranking), then back.
   const [ranking, setRanking] = useState(false);
+  // Android's back goes one step back here, as the arrow at the top does: it left Aileler, with a half-filled form. A
+  // family opened from its link (?id=) goes back where it was opened.
+  const step = founding ? 'found' : preview && preview !== detail?.family?.id ? (preview === asked ? null : 'preview') : ranking ? 'ranking' : null;
+  useFocusEffect(
+    useCallback(() => {
+      if (!step) return;
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        if (step === 'found') setFounding(false);
+        else if (step === 'preview') setPreview(null);
+        else setRanking(false);
+        return true;
+      });
+      return () => sub.remove();
+    }, [step]),
+  );
   const price = KABILE_CREATE_COST;
 
   if (founding) return <FoundFamily price={price} onBack={() => setFounding(false)} onDone={() => (setFounding(false), void load())} />;
@@ -111,13 +127,18 @@ export function LiveFamilies() {
 function OfferCard({ offer, onDone }: { offer: fam.FamilyOffer; onDone: () => void }) {
   const styles = useStyles();
   const { colors } = useTheme();
+  const [busy, setBusy] = useState(false);
   const answer = async (accept: boolean) => {
+    if (busy) return;
+    setBusy(true);
     try {
       await fam.answerTransfer(accept);
       if (accept) showAlert('Artık ailenin reisisin', `${offer.family.name} ailesinin reisi sensin.`);
       onDone();
     } catch (e) {
       showAlert('Olmadı', message(e));
+    } finally {
+      setBusy(false);
     }
   };
   return (
@@ -127,7 +148,7 @@ function OfferCard({ offer, onDone }: { offer: fam.FamilyOffer; onDone: () => vo
         <View style={{ flex: 1 }}>
           <Text style={styles.title}>{offer.from.name} seni reis yapmak istiyor</Text>
           <Text style={styles.dim}>
-            {offer.family.name} ailesi · {timeText(offer.expiresAt)}’e kadar cevap verebilirsin
+            {offer.family.name} ailesi · Son cevap: {timeText(offer.expiresAt)}
           </Text>
         </View>
       </View>
@@ -201,7 +222,12 @@ function FamilyList({
   };
   const [q, setQ] = useState('');
   const [tab, setTab] = useState<fam.FamilyTab>(mine ? 'weekly' : 'suggested');
-  const [list, setList] = useState<fam.LiveFamily[] | null>(null);
+  // Of which tab or search the list is: another one's families never stand under this one's name.
+  const [got, setGot] = useState<{ key: string; families: fam.LiveFamily[] } | null>(null);
+  const [lost, setLost] = useState<string | null>(null);
+  const [tries, setTries] = useState(0);
+  const key = q ? `q:${q}` : tab;
+  const list = got && got.key === key ? got.families : null;
   // An invite code typed in the search: the family it opens.
   const [byCode, setByCode] = useState<{
     code: string;
@@ -218,10 +244,11 @@ function FamilyList({
         fam.families(code ? '' : q, q ? undefined : tab).then(
           (r) => {
             if (!on) return;
-            setList(r.families);
+            setGot({ key, families: r.families });
+            setLost(null);
             if (typeof r.foundPrice === 'number' && Number.isSafeInteger(r.foundPrice) && r.foundPrice >= 0) setPrice(r.foundPrice);
           },
-          () => on && setList([]),
+          () => on && setLost(key),
         );
         if (code)
           fam.linkInfo(code).then(
@@ -236,7 +263,7 @@ function FamilyList({
       on = false;
       clearTimeout(t);
     };
-  }, [q, tab]);
+  }, [q, tab, key, tries]);
 
   const joinCode = async () => {
     if (!byCode) return;
@@ -318,7 +345,9 @@ function FamilyList({
             <Text style={styles.big}>{q ? 'Arama' : TABS.find((t) => t[0] === tab)?.[1]}</Text>
             {!q && <Text style={styles.hint}>{TAB_HINT[tab]}</Text>}
           </View>
-          {loading || list === null ? (
+          {!loading && list === null && lost === key ? (
+            <LoadError text="Aileler okunamadı" onRetry={() => (setLost(null), setTries((n) => n + 1))} />
+          ) : loading || list === null ? (
             <Text style={styles.dim}>Yükleniyor…</Text>
           ) : list.length === 0 ? (
             <Text style={styles.dim}>{q ? 'Bu adla ya da numarayla aile yok.' : tab === 'friends' ? 'Takip ettiklerin henüz bir ailede değil.' : 'Burada henüz aile yok. İlkini sen kur.'}</Text>

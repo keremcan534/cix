@@ -16,6 +16,7 @@ import { showAlert } from '@/lib/alert';
 import * as api from '@/lib/api';
 import { useCycle } from '@/lib/beat';
 import { bannerLine, lookOf, whenText } from '@/lib/events';
+import { afterSheet } from '@/lib/sheet-gap';
 import { useSheetMax } from '@/lib/sheet-space';
 import { everyWhileShown } from '@/lib/while-shown';
 import { useSettings } from '@/store';
@@ -79,7 +80,7 @@ export function EventRoomBanner({ data, rank, onChanged }: { data: RoomEvents | 
           </Text>
         </View>
         {mayStart ? (
-          <Pressable onPress={begin} style={styles.start} disabled={busy} accessibilityRole="button" accessibilityLabel="Etkinliği başlat">
+          <Pressable onPress={begin} hitSlop={10} style={styles.start} disabled={busy} accessibilityRole="button" accessibilityLabel="Etkinliği başlat">
             <Ionicons name="play" size={13} color="#111" />
             <Text style={styles.startText}>{busy ? '…' : 'Başlat'}</Text>
           </Pressable>
@@ -169,7 +170,7 @@ export function RoomEventsSheet({ visible, onClose, data, roomId, isOwner }: { v
   const [now] = useState(Date.now);
   const open = (id: number) => {
     onClose();
-    openEvents({ id });
+    afterSheet(() => openEvents({ id }));
   };
   const row = (e: api.EventItem) => {
     const look = lookOf(e.theme);
@@ -217,7 +218,7 @@ export function RoomEventsSheet({ visible, onClose, data, roomId, isOwner }: { v
               icon="add"
               onPress={() => {
                 onClose();
-                openEvents({ create: true, room: roomId, tab: 'mine' });
+                afterSheet(() => openEvents({ create: true, room: roomId, tab: 'mine' }));
               }}
             />
           )}
@@ -228,7 +229,7 @@ export function RoomEventsSheet({ visible, onClose, data, roomId, isOwner }: { v
             small
             onPress={() => {
               onClose();
-              openEvents();
+              afterSheet(() => openEvents());
             }}
           />
         </View>

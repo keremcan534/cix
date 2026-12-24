@@ -9,6 +9,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { KalpHeart } from '@/components/kalp-heart';
 import { AwardChip } from '@/components/relationship';
+import { LoadError } from '@/components/load-error';
 import { Text } from '@/components/text';
 import { Header, Screen } from '@/components/ui';
 import { message } from '@/lib/live';
@@ -21,11 +22,12 @@ const dateTr = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('
 export default function RelationshipCollection() {
   const styles = useStyles();
   const { colors } = useTheme();
-  const { data } = useRelationshipMe();
+  const { data, error: meError, reload } = useRelationshipMe();
   const steps = useHeartSteps();
   const rel = data?.relationship ?? null;
   const [c, setC] = useState<Collection | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [tick, setTick] = useState(0);
   // Read once the account is known (useRelationshipMe has the same wait).
   const ready = !!data;
   useEffect(() => {
@@ -37,7 +39,7 @@ export default function RelationshipCollection() {
     return () => {
       alive = false;
     };
-  }, [ready]);
+  }, [ready, tick]);
   const gifts = data?.rules.proposalGifts ?? [];
   const giftOf = (id: string) => gifts.find((g) => g.id === id) ?? null;
   const level = rel?.heart.level ?? 0;
@@ -49,7 +51,7 @@ export default function RelationshipCollection() {
       <SafeAreaView style={{ flex: 1 }} edges={['top']}>
         <Header title="Koleksiyonumuz" />
         {!c ? (
-          <View style={styles.empty}>{error ? <Text style={styles.dim}>{error}</Text> : <ActivityIndicator color={colors.textDim} />}</View>
+          <View style={styles.empty}>{error || (!data && meError) ? <LoadError text={error ?? meError ?? ''} onRetry={() => (setError(null), data ? setTick((n) => n + 1) : reload())} /> : <ActivityIndicator color={colors.textDim} />}</View>
         ) : (
           <ScrollView contentContainerStyle={styles.body}>
             <Text style={styles.section}>Yüzüklerimiz</Text>

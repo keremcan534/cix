@@ -41,7 +41,7 @@ export default function HeartLevels() {
         <Header title="Kalp Seviyeleri" />
         <ScrollView contentContainerStyle={styles.body}>
           <Text style={styles.intro}>
-            Birlikte geçirdiğiniz her an İlişki Deneyimi (İDP) kazandırır: ziyaret, mesajlaşma, aynı odada ve sesli sohbette vakit, hediyeler. Puan biriktikçe kalbiniz büyür, yeni ayrıcalıklar açılır. Puan hareketsizlikten düşmez.
+            Birlikte geçirdiğiniz her an İlişki Deneyimi (İDP) kazandırır: ziyaret, mesajlaşma, aynı odada ve sesli sohbette vakit, hediyeler. Puan biriktikçe kalbiniz büyür, yeni ayrıcalıklar açılır. Tamamlanmayan günlük hedefler her gece puan düşürür; puan 0’a inerse ilişki biter.
           </Text>
           {!levels && !failed && <ActivityIndicator color={colors.textDim} style={{ marginVertical: 8 }} />}
           {steps.map((s, i) => {

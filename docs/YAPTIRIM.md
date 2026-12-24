@@ -130,6 +130,7 @@ iPhone'ların modeli boş görünür, yeni sürüme geçen telefon bir sonraki g
 Telefon başına bir hesap kuralı (`ONE_ACCOUNT_PER_DEVICE`) yeni hesabı reddedince kişi "Bu telefonda zaten bir hesap var
 (ID: 10•••412). O hesapla giriş yap." görür: telefondaki hesabın ID'sinin ilk 2 ve son 3 hanesi, ortası gizli (tam ID
 gönderilmez; yanıtta `maskedId` de var). Mesaj sunucudan geldiği için eski uygulamalarda da görünür.
+Telefondaki hesap silinmeyi bekliyorsa mesaj silineceği günü söyler ([`HESAP_SILME.md`](HESAP_SILME.md)).
 
 Her ret `device_signup_refusals`'a yazılır (`258_device_signup_refusals.sql`): cihaz, telefondaki hesap, denenen yöntem
 (Google, Apple, e-posta, telefon), telefondaki hesabın giriş yolu, uygulama sürümü, sistem, zaman. Reddedilen işlem geri

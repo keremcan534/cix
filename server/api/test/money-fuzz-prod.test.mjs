@@ -38,40 +38,44 @@ const { start: startSeed, random, pick } = seeded();
 const OPS = Number(process.env.MONEY_FUZZ_OPS ?? 600);
 const ref = () => `p${rnd(8)}`;
 
-/** How each request may answer besides 200 (fuzz-run.mjs): anything else fails the run, and each must go through. */
+/**
+ * How each request may answer besides 200 (fuzz-run.mjs): anything else fails the run, and each must go through. `after`:
+ * the requests it waits for, sent before it while it hasn't gone through.
+ */
 const LABELS = {
   // 429: at most 10 store checks a minute per account.
   'mağaza alımı': { refuse: [429] },
-  'iade': { refuse: [409] },
+  'iade': { refuse: [409], after: ['mağaza alımı'] },
   'hediye': { refuse: [409] },
   'çevir': { refuse: [409] },
   'bağ isteği': { refuse: [409, 429] },
-  'bağ cevabı': { refuse: [409, 410] },
-  'bağ geri alma': { refuse: [409] },
+  'bağ cevabı': { refuse: [409, 410], after: ['bağ isteği'] },
+  'bağ geri alma': { refuse: [409], after: ['bağ isteği'] },
   'elmas bozdurma': { refuse: [409] },
   'banka çevirmesi': { refuse: [409] },
   'jeton noktası satışı': { refuse: [409] },
   'yönetim yüklemesi': { refuse: [] },
-  'yükleme geri alma': { refuse: [409] },
+  'yükleme geri alma': { refuse: [409], after: ['yönetim yüklemesi'] },
   'çekim talebi': { refuse: [409] },
-  'çekim iptali': { refuse: [409] },
-  'çekim ödemeye alma': { refuse: [409] },
-  'çekim ödendi': { refuse: [409] },
-  'çekim reddi': { refuse: [409] },
+  'çekim iptali': { refuse: [409], after: ['çekim talebi'] },
+  'çekim ödemeye alma': { refuse: [409], after: ['çekim talebi'] },
+  'çekim ödendi': { refuse: [409], after: ['çekim talebi', 'çekim ödemeye alma'] },
+  'çekim reddi': { refuse: [409], after: ['çekim talebi'] },
   'banka çekimi': { refuse: [403], never: true },
   'ajans geliri': { refuse: [] },
   'ajans düzeltmesi': { refuse: [] },
   // 404: the commission has nothing left to reverse.
   'komisyon ters kaydı': { refuse: [404] },
   'ajans ödeme talebi': { refuse: [409] },
-  // Hak edişi Jeton Noktası'na (payouts/bank): nothing payable, or a payout request holds it.
-  'ajans jeton noktası': { refuse: [409] },
-  // 404: no longer waiting (approved, or ended).
-  'ajans ödeme iptali': { refuse: [404] },
-  'ajans ödemesi onayı': { refuse: [409] },
+  // Hak edişi Jeton Noktası'na (payouts/bank): nothing payable, a payout request holds it, or so much that staff look at
+  // it first. A request takes all that waits: once it is paid, one new earning is small enough again.
+  'ajans jeton noktası': { refuse: [409], after: ['ajans ödeme talebi', 'ajans ödemesi onayı', 'ajans ödemesi ödendi', 'ajans geliri'] },
+  // 404: no longer waiting (approved, or ended). An approved one is paid first: an agency has one request open at a time.
+  'ajans ödeme iptali': { refuse: [404], after: ['ajans ödemesi ödendi', 'ajans ödeme talebi'] },
+  'ajans ödemesi onayı': { refuse: [409], after: ['ajans ödeme talebi'] },
   // 403: the one who approved it can't also mark it paid.
-  'ajans ödemesi ödendi': { refuse: [403, 409] },
-  'ajans ödemesi reddi': { refuse: [409] },
+  'ajans ödemesi ödendi': { refuse: [403, 409], after: ['ajans ödeme talebi', 'ajans ödemesi onayı'] },
+  'ajans ödemesi reddi': { refuse: [409], after: ['ajans ödeme talebi', 'ajans ödemesi onayı'] },
   'bonus haftası': { refuse: [429] },
   'bonus ödeme': { refuse: [409, 429] },
   'bonus geri alma': { refuse: [409, 429] },

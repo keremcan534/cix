@@ -166,7 +166,7 @@ export function LiveFamilyTreasury() {
                       </Text>
                       <Text style={styles.pieceKind}>{p.owned ? (p.equipped ? 'Takılı' : p.kindName) : SOURCE_TEXT[p.source]?.(p)}</Text>
                       {!p.owned && <Ionicons name="lock-closed" size={12} color={colors.textDim} style={styles.lock} />}
-                      {p.owned && p.until && <Text style={styles.until}>{new Date(p.until).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' })}’e kadar</Text>}
+                      {p.owned && p.until && <Text style={styles.until}>{new Date(p.until).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' })} tarihine kadar</Text>}
                     </Pressable>
                   ))}
                 </View>

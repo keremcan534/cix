@@ -233,11 +233,19 @@ export default function StoreScreen() {
                       <PressableScale
                         hitSlop={7}
                         onPress={() => {
-                          const err = buyEmojiPack(p.id);
-                          if (err) showAlert('Satın alınamadı', err);
+                          const buyNow = () => {
+                            const err = buyEmojiPack(p.id);
+                            if (err) showAlert('Satın alınamadı', err);
+                          };
+                          // Coins go only after a yes, as with every other thing in the shop.
+                          if (p.price <= 0) return buyNow();
+                          showAlert(p.name, `${p.price.toLocaleString('tr-TR')} jeton karşılığında kalıcı olarak alınsın mı?`, [
+                            { text: 'Vazgeç', style: 'cancel' },
+                            { text: 'Satın al', onPress: buyNow },
+                          ]);
                         }}
                       >
-                        <GlossButton label={String(p.price)} small icon={<Icon3D name="coin" size={16} />} />
+                        <GlossButton label={p.price > 0 ? p.price.toLocaleString('tr-TR') : 'Al'} small icon={<Icon3D name="coin" size={16} />} />
                       </PressableScale>
                     )}
                   </View>
@@ -303,7 +311,7 @@ export default function StoreScreen() {
       </ScrollView>
       </View>
       <Text style={styles.footer}>Kozmetik satın alımları komisyon programına dahil değildir.</Text>
-      <FramePreviewSheet item={framePreview} onClose={() => setFrameShown(null)} footer={framePreview ? cta(framePreview, () => setFrameShown(null)) : undefined} />
+      <FramePreviewSheet item={framePreview ? { ...framePreview, ...chosenOf(framePreview) } : null} onClose={() => setFrameShown(null)} footer={framePreview ? cta(framePreview, () => setFrameShown(null)) : undefined} />
       {giftShown && <ShopGiftSheet item={shopCosmetics().find((c) => c.id === giftShown && canGift(c)) ?? null} to={giftPerson} onClose={() => setGiftShown(null)} />}
       {preview &&
         (previewMedia ? (

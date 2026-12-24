@@ -75,7 +75,9 @@ describe('Eski 8 haneli oda ID’si', () => {
     // 15 seconds before the read; together they must stay under that minute.
     const api = path.join(import.meta.dirname, '..');
     const registry = fs.readFileSync(path.join(api, 'live-registry.mjs'), 'utf8');
-    const minutes = Number(/room_staff_away_minutes: \{[^\n]*?bounds: \{ min: (\d+)/.exec(registry)?.[1]);
+    // 0 never rests a room, so the shortest wait is the least the setting takes above it: a whole minute.
+    const [, min, step] = /room_staff_away_minutes: \{[^\n]*?bounds: \{ min: (\d+), max: \d+, step: (\d+)/.exec(registry) ?? [];
+    const minutes = Number(min) || Number(step);
     const kept = Number(/const CODES_MS = ([\d_]+);/.exec(fs.readFileSync(path.join(api, 'public-no.mjs'), 'utf8'))?.[1].replaceAll('_', ''));
     assert.ok(minutes >= 1 && kept > 0, `okunamadı: ${minutes} dakika, ${kept} ms`);
     assert.ok(kept + 15_000 < minutes * 60_000, `CODES_MS (${kept}) + 15 sn, room_staff_away_minutes en azından (${minutes} dk) kısa olmalı`);

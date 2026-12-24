@@ -4,7 +4,15 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { codeFailure, codeFailureText, deviceAccountText, formatCountdown, formatPhone, groupTrDigits, resendLabel, retrySeconds, reusableCode, trMobile, waitFromMessage, whatsappResultText } from '@/lib/verify-code';
+import { codeFailure, codeFailureText, deviceAccountText, formatCountdown, formatPhone, groupTrDigits, phoneDigits, resendLabel, retrySeconds, reusableCode, trMobile, waitFromMessage, whatsappResultText } from '@/lib/verify-code';
+
+test('yazılan ya da yapıştırılan numara: +90, 0 ve boşluklar on haneye iner', () => {
+  for (const t of ['5321234567', '532 123 45 67', '0532 123 45 67', '+90 532 123 45 67', '905321234567', '+90 (0532) 123-45-67']) assert.equal(phoneDigits(t), '5321234567', t);
+  assert.equal(phoneDigits('532 12'), '53212', 'yazarken');
+  assert.equal(phoneDigits('0'), '', 'baştaki sıfır alınmaz');
+  assert.equal(phoneDigits('9053'), '9053', 'kısa hâli tahmin edilmez');
+  assert.equal(phoneDigits('532123456789'), '5321234567', 'fazlası kesilir');
+});
 
 describe('Kod: tekrar gönderme süresi', () => {
   test('sunucunun süresi alınır, 1–600 saniyeye sığdırılır', () => {

@@ -14,6 +14,7 @@ import { ActivityIndicator, AppState, Modal, Platform, Pressable, ScrollView, St
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { KeyboardAvoid } from '@/components/keyboard-avoid';
+import { LoadError } from '@/components/load-error';
 import { DeviceSongs } from '@/components/room/device-songs';
 import { useSheetBottom } from '@/components/room/parts';
 import { Text, TextInput } from '@/components/text';
@@ -375,7 +376,8 @@ export function LiveMusicSheet({ visible, onClose, room, music, canPlay, enabled
     roomMusicAction(room, { action: 'volume', level: Math.round(v * 100) })
       .then((m) => setAnswer({ base, music: m }))
       .catch((e) => showAlert('Müziğin sesi değişmedi', message(e)))
-      .finally(() => setAsked(null));
+      // A newer move of the slider still waits for its own answer.
+      .finally(() => setAsked((now) => (now === v ? null : now)));
   };
 
   const close = () => {
@@ -858,15 +860,18 @@ function Library({ list, onBack, onAdd }: { list: QueueTrack[]; onBack: () => vo
       .catch(() => {});
   }, []);
 
+  // The read failed: "Tekrar dene", not an empty library.
+  const [unread, setUnread] = useState(false);
+  const [tries, setTries] = useState(0);
   useEffect(() => {
     let on = true;
     myMusic()
       .then((x) => on && setLib(x))
-      .catch((e) => on && (setLib([]), showAlert('Kütüphane açılamadı', message(e))));
+      .catch(() => on && setUnread(true));
     return () => {
       on = false;
     };
-  }, []);
+  }, [tries]);
 
   // A song shared to the app meanwhile (iPhone, components/shared-songs): on top and ticked, ready for the list.
   useEffect(
@@ -1025,7 +1030,8 @@ function Library({ list, onBack, onAdd }: { list: QueueTrack[]; onBack: () => vo
       )}
 
       <ScrollView style={s.rows} contentContainerStyle={{ paddingBottom: space.sm }} showsVerticalScrollIndicator={false}>
-        {lib === null && <ActivityIndicator color={t.semantic.actionText} style={{ marginVertical: space.lg }} />}
+        {lib === null && unread && <LoadError text="Kütüphanen okunamadı" onRetry={() => (setUnread(false), setTries((n) => n + 1))} />}
+        {lib === null && !unread && <ActivityIndicator color={t.semantic.actionText} style={{ marginVertical: space.lg }} />}
         {lib?.length === 0 && (
           <View style={s.empty}>
             <Ionicons name="library-outline" size={30} color={t.colors.textDim} />

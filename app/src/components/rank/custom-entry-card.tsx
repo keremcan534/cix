@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { ENTRY_LOOKS, type EntryFx } from '@/components/fx/entry';
+import { LoadError } from '@/components/load-error';
 import { Text, TextInput } from '@/components/text';
 import { CUSTOM_ENTRY_COLORS, CUSTOM_ENTRY_MAX, CUSTOM_ENTRY_TEMPLATES } from '@/data/rank';
 import { nobleInfo } from '@/data/status';
@@ -45,7 +46,11 @@ export function CustomEntryCard({ right, name }: { right: RankPrivilege; name: s
   const [color, setColor] = useState(CUSTOM_ENTRY_COLORS[0].key);
   const [line, setLine] = useState('');
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [tries, setTries] = useState(0);
   const open = live ? !!state?.open : right.available;
+  // Until the server's answer is in, a right I have must not read as locked.
+  const unknown = live && !state;
   const need = nobleInfo(right.requiredRank ?? 5)?.name ?? 'Dük';
 
   useEffect(() => {
@@ -55,7 +60,8 @@ export function CustomEntryCard({ right, name }: { right: RankPrivilege; name: s
       .customEntry()
       .then((x) => {
         const st = parseCustomEntryState(x);
-        if (!on || !st) return;
+        if (!on) return;
+        if (!st) return setFailed(true);
         setState(st);
         const start = st.draft ?? st.live;
         if (start) {
@@ -64,11 +70,11 @@ export function CustomEntryCard({ right, name }: { right: RankPrivilege; name: s
           setLine(start.line);
         }
       })
-      .catch(() => {});
+      .catch(() => on && setFailed(true));
     return () => {
       on = false;
     };
-  }, [live]);
+  }, [live, tries]);
 
   const send = async () => {
     if (!open) return showAlert('Kişiselleştirilmiş giriş efekti', `${need} rütbesinde açılır.`, [{ text: 'Tamam', style: 'cancel' }, { text: 'Rütbeni Yükselt', onPress: () => router.push({ pathname: '/vip', params: { tab: 'noble' } }) }]);
@@ -100,7 +106,8 @@ export function CustomEntryCard({ right, name }: { right: RankPrivilege; name: s
   return (
     <View style={s.card}>
       <Text style={s.title}>Kişiselleştirilmiş giriş efekti</Text>
-      <Text style={s.dim}>{open ? 'Şablonunu, rengini ve yazını seç. Ekip onaylayınca odalara girişinde bu görünür.' : `${need} rütbesinde açılır.`}</Text>
+      <Text style={s.dim}>{open ? 'Şablonunu, rengini ve yazını seç. Ekip onaylayınca odalara girişinde bu görünür.' : unknown ? 'Yükleniyor…' : `${need} rütbesinde açılır.`}</Text>
+      {unknown && failed && <LoadError text="Giriş efektin okunamadı" onRetry={() => (setFailed(false), setTries((n) => n + 1))} />}
       {state?.live && (
         <Text style={s.state}>
           ✓ Odalarda görünen: {CUSTOM_ENTRY_TEMPLATES.find((t) => t.key === state.live?.template)?.name} · “{state.live.line}”
@@ -139,8 +146,8 @@ export function CustomEntryCard({ right, name }: { right: RankPrivilege; name: s
         {line.length}/{CUSTOM_ENTRY_MAX}
       </Text>
       <View style={{ flexDirection: 'row', gap: 8 }}>
-        <Pressable onPress={send} disabled={busy} style={[s.btn, { flex: 1 }]} accessibilityRole="button" accessibilityLabel="Onaya gönder">
-          {busy ? <ActivityIndicator color="#3B2A12" /> : <Text style={s.btnText}>{open ? 'Onaya gönder' : 'Rütbeni Yükselt'}</Text>}
+        <Pressable onPress={send} disabled={busy || unknown} style={[s.btn, { flex: 1 }]} accessibilityRole="button" accessibilityLabel="Onaya gönder">
+          {busy ? <ActivityIndicator color="#3B2A12" /> : <Text style={s.btnText}>{open || unknown ? 'Onaya gönder' : 'Rütbeni Yükselt'}</Text>}
         </Pressable>
         {(state?.live || state?.draft) && (
           <Pressable onPress={remove} disabled={busy} style={s.ghost} accessibilityRole="button" accessibilityLabel="Giriş efektimi kaldır">

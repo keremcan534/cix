@@ -13,7 +13,7 @@ import { showAlert } from '@/lib/alert';
 import { loadDeviceSongs, songAccess, type SongAccess } from '@/lib/device-songs';
 import { message } from '@/lib/live';
 import { mmss, type LibraryTrack } from '@/lib/live/music';
-import { filterSongs, importReport, inLibrary, planImport, runImport, songProblem, type DeviceSong } from '@/lib/live/music-import';
+import { filterSongs, importReport, libraryIndex, planImport, runImport, songProblem, type DeviceSong } from '@/lib/live/music-import';
 import { makeStyles, radius, space, useTheme } from '@/theme';
 
 type Props = {
@@ -68,15 +68,22 @@ export function DeviceSongs({ lib, left, importOne, onBack, onFiles }: Props) {
 
   const have = useMemo(() => [...lib, ...added], [lib, added]);
   // A song in the library or one the server would refuse can't be ticked; it says why on its row.
-  const why = (x: DeviceSong) => (inLibrary(x, have) ? 'Kütüphanende' : songProblem(x));
+  // Worked out once for the list, not again for every row at each letter of the search.
+  const whys = useMemo(() => {
+    const inIt = libraryIndex(have);
+    return new Map((songs ?? []).map((x) => [x.id, inIt(x) ? 'Kütüphanende' : songProblem(x)]));
+  }, [songs, have]);
+  const why = (x: DeviceSong) => whys.get(x.id) ?? null;
   const shown = useMemo(() => filterSongs(songs ?? [], query), [songs, query]);
-  const open = useMemo(() => shown.filter((x) => !why(x)), [shown, have]); // eslint-disable-line react-hooks/exhaustive-deps
-  const all = open.length > 0 && open.every((x) => picked.includes(x.id));
+  const open = useMemo(() => shown.filter((x) => !whys.get(x.id)), [shown, whys]);
+  const ticked = useMemo(() => new Set(picked), [picked]);
+  const all = open.length > 0 && open.every((x) => ticked.has(x.id));
   const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
   const pickAll = () =>
     setPicked((p) => {
       const ids = new Set(open.map((x) => x.id));
-      return all ? p.filter((x) => !ids.has(x)) : [...p, ...open.map((x) => x.id).filter((x) => !p.includes(x))];
+      const had = new Set(p);
+      return all ? p.filter((x) => !ids.has(x)) : [...p, ...open.map((x) => x.id).filter((x) => !had.has(x))];
     });
 
   const add = async () => {
@@ -183,7 +190,7 @@ export function DeviceSongs({ lib, left, importOne, onBack, onFiles }: Props) {
             }
             renderItem={({ item: x }) => {
               const off = why(x);
-              const on = picked.includes(x.id);
+              const on = ticked.has(x.id);
               return (
                 <Pressable
                   style={({ pressed }) => [s.row, on && s.rowPicked, pressed && !off && s.rowPressed]}

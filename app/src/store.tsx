@@ -278,7 +278,8 @@ type AppState = {
   nobleTier: number;
   nobleDays: number;
   /** Buys a Rütbe tier's package of `days` (its main term when none). */
-  buyNoble: (tier: number, days?: number) => boolean;
+  /** `taken`: once it is really mine (live: the server's yes), so nobody is congratulated on a refused buy. */
+  buyNoble: (tier: number, days?: number, taken?: () => void) => boolean;
   /** Live mode: my Rütbe as the server has it (lib/live/rank): the tier my rights follow (0: none or suspended) and days left. */
   takeServerRank: (r: { tier: number; days: number }) => void;
   /** Days left of the Abonelik: the server's (vipSubUntil) in a live build, the demo's own count otherwise. */
@@ -1270,7 +1271,7 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
     },
     nobleTier,
     nobleDays,
-    buyNoble: (tier, days) => {
+    buyNoble: (tier, days, taken) => {
       // The tier as Seviye ve VIP ayarları sell it (name, packages), else the compiled one; `days`: the package picked
       // (its main term when none).
       const lv = currentLevels();
@@ -1299,7 +1300,7 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
                   // `unsure`: the answer was lost; the Rütbe read again brings it back if it went through.
                   showAlert(unsure ? 'Rütbe alımı doğrulanıyor' : 'Rütbe alınamadı', message);
                 },
-                () => void refreshRank(),
+                () => (void refreshRank(), taken?.()),
               )
           : undefined;
       if (!spend(plan.price, raw(`Rütbe: ${turkish(t.name)} (${plan.days} gün)`), mirror)) return false;
@@ -1308,6 +1309,7 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
       setNobleTier(Math.max(tier, nobleTier));
       // Live: the server's own term once the buy has landed (the older apps' spend path has no answer to wait for).
       if (liveMode()) setTimeout(() => void refreshRank(), 2500);
+      if (!mirror || !liveMode()) taken?.();
       return true;
     },
     takeServerRank: ({ tier, days }) => {
@@ -1454,7 +1456,7 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
       const sid = liveMode() ? toServer(id) : null;
       if (sid && id !== 'me') follow(sid, on).catch((e) => {
         setFollowing((prev) => (prev.has(id) === on ? toggle(prev, id) : prev));
-        showAlert('Takip edilemedi', e instanceof Error ? e.message : String(e));
+        showAlert(on ? 'Takip edilemedi' : 'Takip bırakılamadı', e instanceof Error ? e.message : String(e));
       });
     },
     blocked,

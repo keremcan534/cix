@@ -5,7 +5,7 @@
 SIMILARCLUB LTD · Company No. 17598000 · 71-75 Shelton Street, Covent Garden, London, WC2H 9JQ, United Kingdom · support@similarclub.online · https://similarclub.online
 
 ## 1. Request channels
-In the app: Me > Settings > Delete account. You may be asked to sign in again for security; after confirmation the account is deleted at once. Without the app: follow https://similarclub.online/delete-account and write to support@similarclub.online. You do not need to install the app or know your user ID. Uninstalling the app does not delete the account.
+In the app: Me > Settings > Delete account. You may be asked to sign in again for security; after confirmation the account is closed at once and permanently deleted after 7 days. If you sign in with the same account within those 7 days, you can get it back. Without the app: follow https://similarclub.online/delete-account and write to support@similarclub.online. You do not need to install the app or know your user ID. Uninstalling the app does not delete the account.
 ## 2. Process
 The requester undergoes proportionate security verification. Explain deletion consequences, active subscriptions, purchased coins and confirmed host/agency earnings. Do not introduce unnecessary phone or support barriers. Once confirmed, account access ends and the user receives request status and completion information.
 ## 3. Data scope

@@ -19,7 +19,8 @@ export function similarity(me: User, other: User): Similarity {
     score += 8;
     reasons.push(`İkiniz de ${youAreIn(other.city)}`);
   }
-  const ageGap = Math.abs(me.age - other.age);
+  // An age nobody gave (0) is close to no one's.
+  const ageGap = me.age > 0 && other.age > 0 ? Math.abs(me.age - other.age) : Infinity;
   if (ageGap <= 3) {
     score += 5;
     reasons.push('Yaşlarınız yakın');

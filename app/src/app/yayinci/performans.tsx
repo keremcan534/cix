@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { LoadError } from '@/components/load-error';
 import { Text, TextInput } from '@/components/text';
 import { Button, Card, Header } from '@/components/ui';
 import { liveMode, message } from '@/lib/live';
@@ -26,6 +27,7 @@ export default function MessagePerformance() {
   const key = period === 'custom' ? `custom:${asked.from}:${asked.to}` : period;
   const [got, setGot] = useState<{ key: string; data: Performance | null; failed: string | null } | null>(null);
 
+  const [tries, setTries] = useState(0);
   useEffect(() => {
     if (!liveMode()) return;
     let alive = true;
@@ -35,7 +37,7 @@ export default function MessagePerformance() {
     return () => {
       alive = false;
     };
-  }, [period, asked, key]);
+  }, [period, asked, key, tries]);
   const data = got?.key === key ? got.data : null;
   const failed = got?.key === key ? got.failed : null;
 
@@ -63,10 +65,7 @@ export default function MessagePerformance() {
         {!liveMode() ? (
           <Text style={s.dim}>Mesaj performansı sunucuya bağlı sürümde görünür.</Text>
         ) : failed ? (
-          <Card>
-            <Text style={s.title}>Açılamadı</Text>
-            <Text style={s.dim}>{failed}</Text>
-          </Card>
+          <LoadError text={failed} onRetry={() => (setGot(null), setTries((n) => n + 1))} />
         ) : !data ? (
           <ActivityIndicator color={colors.textDim} style={{ marginTop: 40 }} />
         ) : (

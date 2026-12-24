@@ -8,14 +8,14 @@ import { useEffect, useRef, useState } from 'react';
 
 import { CallStage, Ctrl } from '@/components/call-stage';
 import { MatchLobby } from '@/components/match-lobby';
-import { callMediaId, joinCallMedia, leaveCallMedia } from '@/lib/call-media';
+import { callMediaId, joinCallMedia, leaveCallMedia, useRejoin } from '@/lib/call-media';
 import {
   callToken,
   currentCall,
   dismissCall,
   dropMatchAnswer,
+  endCall,
   endText,
-  hangUp,
   isOpen,
   joinMatch,
   leaveMatch,
@@ -26,11 +26,13 @@ import {
   refusal,
   stillLive,
   useCall,
+  useEnding,
   type CallMode,
   type CallView,
   type MatchAnswer,
   type MatchRights,
 } from '@/lib/live/one-on-one';
+import { useKeepAwakeWhileFocused } from '@/lib/keep-awake-focus';
 import { useApp } from '@/store';
 
 const ADULT_KEY = 'similarclub:match-18';
@@ -57,6 +59,8 @@ export function LiveMatch() {
   useEffect(() => {
     phaseRef.current = phase;
   }, [phase]);
+  // Asleep, the phone stops asking and the server drops it from the queue.
+  useKeepAwakeWhileFocused('eslesme', phase === 'waiting');
   // False once the screen is gone: an answer still on its way then has no screen to show its match.
   const alive = useRef(true);
 
@@ -90,26 +94,34 @@ export function LiveMatch() {
 
   // Matched and live: join the voice and video. Over: leave them.
   const joined = useRef<number | null>(null);
-  const status = match?.status;
+  const joinedTurn = useRef(0);
+  // Hung up here but not yet heard by the server: over for this phone already.
+  const ending = useEnding();
+  const status = match && ending === match.id ? 'ending' : match?.status;
+  const { turn, missed } = useRejoin(match?.id ?? null, status === 'live');
   useEffect(() => {
     if (!match) return;
-    if (status === 'live' && joined.current !== match.id) {
+    if (status === 'live' && (joined.current !== match.id || joinedTurn.current !== turn)) {
       const id = match.id;
       joined.current = id;
+      joinedTurn.current = turn;
       // Only while the screen is here and the match still live: a token that comes after the back button or the
       // match's end would join after their leave (which had nothing to leave yet), and stay joined.
       void callToken(id)
         .then((token) => (alive.current && stillLive(id) ? joinCallMedia(id, token, match.mode === 'video', otherId(match)) : undefined))
-        .catch(() => (joined.current = null));
+        .catch(missed);
     }
-    if (status && !isOpen(match)) {
+    if (status === 'ending') {
+      joined.current = null;
+      leaveCallMedia();
+    } else if (status && !isOpen(match)) {
       leaveCallMedia();
       void matchState()
         .then((r) => setRights(r.rights))
         .catch(() => {});
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status, match?.id]);
+  }, [status, match?.id, turn]);
 
   // Leaving the screen: out of the queue, the match ends.
   useEffect(() => {
@@ -119,7 +131,7 @@ export function LiveMatch() {
       // Only this screen's own match: a direct call made small (answered while this screen stayed below) goes on.
       if (joined.current !== null && callMediaId() === joined.current) leaveCallMedia();
       const c = currentCall();
-      if (c?.kind === 'match' && isOpen(c)) void hangUp(c.id).catch(() => {});
+      if (c?.kind === 'match' && isOpen(c)) void endCall(c.id);
       // The server may have paired me a moment ago without my phone knowing: the leave ends such a match too.
       else if (phaseRef.current === 'waiting') void quitMatch().catch(() => {});
       if (c?.kind === 'match') dismissCall(c.id);
@@ -148,9 +160,10 @@ export function LiveMatch() {
       .then(answer)
       .catch(() => {});
   };
-  const end = () => match && isOpen(match) && void hangUp(match.id).catch(() => {});
+  const end = () => match && isOpen(match) && void endCall(match.id);
   const next = async () => {
-    if (match && isOpen(match)) await hangUp(match.id).catch(() => {});
+    // Not ended yet (no connection): asking for the next one would bring this one back.
+    if (match && isOpen(match) && !(await endCall(match.id))) return;
     void start(match?.mode ?? mode);
   };
 

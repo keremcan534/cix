@@ -16,6 +16,7 @@ import { getRandomBytes } from 'expo-crypto';
 
 import type { RoomBackground } from '@/data/catalog';
 import { noteContactStrike, type ContactStrike } from '@/lib/contact-filter';
+import type { SignInWay } from '@/lib/delete-wait';
 import { integrityFor } from '@/lib/device-check';
 import type { IntegrityField } from '@/lib/device-check-core';
 import { deviceInfo } from '@/lib/device-info';
@@ -86,6 +87,9 @@ export type ErrorData = {
   preview?: LivePreviewLine[];
   /** 409 device_has_account: how the account already on this phone signs in ('email' | 'google' | 'apple' | 'phone'). */
   method?: string;
+  /** 403 delete_pending: a waiting account's day, the server's clock and the one-use key (lib/delete-wait). */
+  eraseAt?: unknown;
+  restoreToken?: unknown;
   /** 409 price_changed: the price now (check before use: movedPrice). */
   price?: unknown;
 };
@@ -133,7 +137,7 @@ export class SignedInElsewhere extends SignInAgain {
 }
 /** The live line said this session was ended by a sign-in elsewhere: the saved session goes (lib/live/sync). */
 export async function endedElsewhere() {
-  await forgetSession();
+  await forgetSession('elsewhere');
 }
 const provider = () => AsyncStorage.getItem(PROVIDER_KEY);
 const viaGoogle = async () => (await provider()) === 'google';
@@ -150,7 +154,7 @@ const devAuthOff = (e: unknown) => e instanceof ApiError && e.status === 403 && 
  */
 async function signInAgainIfOff(e: unknown): Promise<never> {
   if (!devAuthOff(e)) throw e;
-  await forgetSession();
+  await forgetSession('over');
   throw new SignInAgain();
 }
 
@@ -182,9 +186,18 @@ function restoreSession() {
     .finally(() => (restored = true));
   return restoring;
 }
-const setSession = (s: string | null) => {
+/**
+ * Why there is no session although nobody signed out: it ended while the app was open ('elsewhere': by a sign-in on
+ * another phone; 'over': this device can't renew it by itself). Only one call gets the 401 that says so, often a room's or a chat's poll that swallows it; every
+ * later one goes out without a session, and must say the same instead of a bare "Giriş gerekli", or the app would stay
+ * "signed in" with nothing working until it is restarted (lib/live/sync acts on SignInAgain). Null after a sign-in, a
+ * sign-out or a ban.
+ */
+let lost: 'ended' | 'over' | 'elsewhere' | null = null;
+const setSession = (s: string | null, why: typeof lost = null) => {
   session = s;
   sessionChanged = true;
+  lost = why;
 };
 
 /**
@@ -207,8 +220,9 @@ const TIMEOUT_MS = 15_000;
 
 /**
  * One request. It gives up after 15 s (a phone network can otherwise hang a request forever, leaving a screen
- * busy). A 401 on a signed-in call means the session ended (expired, signed out elsewhere, server reset): the
- * session is dropped, the device signs in again once with its key, and the request is sent once more.
+ * busy), its answer's words included: headers can arrive and the rest never. A 401 on a signed-in call means the
+ * session ended (expired, signed out elsewhere, server reset): the session is dropped, the device signs in again once
+ * with its key, and the request is sent once more.
  *
  * Before sending it waits for the saved session (restoreSession) and for a sign-in under way, so it carries the
  * session; one that still went out without a session and got 401 is sent again once the sign-in is done.
@@ -221,33 +235,61 @@ async function call<T>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string
   // `retried` also marks a call with an appeal session (withSession), which must not wait for a normal sign-in.
   if (signedRoute && !inSignIn && !retried && signingIn) await signingIn.catch(() => {});
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  // Raced, not only aborted: whatever a platform's fetch does with an abort once the headers are in, this gives up.
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      ctrl.abort();
+      reject(new Error('late'));
+    }, TIMEOUT_MS);
+  });
+  late.catch(() => {});
   const sent = session;
   let res: Response;
+  let data;
   try {
-    res = await fetch(`${BASE}${path}`, {
-      method,
-      headers: { 'Content-Type': 'application/json', ...(LANG !== 'tr' && { 'X-App-Lang': LANG }), ...(sent ? { Authorization: `Bearer ${sent}` } : {}) },
-      body: body ? JSON.stringify(body) : undefined,
-      signal: ctrl.signal,
-    });
+    res = await Promise.race([
+      fetch(`${BASE}${path}`, {
+        method,
+        headers: { 'Content-Type': 'application/json', ...(LANG !== 'tr' && { 'X-App-Lang': LANG }), ...(sent ? { Authorization: `Bearer ${sent}` } : {}) },
+        body: body ? JSON.stringify(body) : undefined,
+        signal: ctrl.signal,
+      }),
+      late,
+    ]);
+    try {
+      const text = await Promise.race([res.text(), late]);
+      data = text ? JSON.parse(text) : {};
+    } catch (e) {
+      // A success whose words were cut off (or a Wi-Fi's own sign-in page) is no answer: the server may have done it,
+      // so a money request keeps its ref (lib/live once). A refusal is told by its status.
+      if (res.ok) throw e;
+      data = {};
+    }
   } catch {
     if (ctrl.signal.aborted) throw new ApiError(0, 'Bağlantı zaman aşımına uğradı. İnternetini kontrol edip tekrar dene.');
     throw new ApiError(0, 'Sunucuya ulaşılamadı. İnternetini kontrol edip tekrar dene.');
   } finally {
     clearTimeout(timer);
   }
-  const data = await res.json().catch(() => ({}));
   if (res.status === 401 && sent && data.code === 'signed_in_elsewhere') {
-    if (session === sent) await forgetSession();
+    if (session === sent) await forgetSession('elsewhere');
     throw new SignedInElsewhere();
   }
   if (res.status === 401 && sent && !retried && signedRoute) {
-    if (session === sent) await forgetSession();
+    if (session === sent) await forgetSession('ended');
     await reSignIn();
     return call<T>(method, path, body, true);
   }
-  if (res.status === 401 && !sent && !retried && !inSignIn && signedRoute && (await signedInNow())) return call<T>(method, path, body, true);
+  if (res.status === 401 && !sent && !retried && !inSignIn && signedRoute) {
+    if (await signedInNow()) return call<T>(method, path, body, true);
+    if (lost === 'elsewhere') throw new SignedInElsewhere();
+    if (lost === 'over') throw new SignInAgain();
+    if (lost === 'ended') {
+      await reSignIn();
+      return call<T>(method, path, body, true);
+    }
+  }
   if (!res.ok) {
     if (res.status === 403 && (data.code === 'account_banned' || data.code === 'device_banned') && data.sanction) {
       // The server already ended the session; keep only the appeal session it gave.
@@ -263,8 +305,8 @@ async function call<T>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string
   return data as T;
 }
 
-async function forgetSession() {
-  setSession(null);
+async function forgetSession(why: typeof lost = null) {
+  setSession(null, why);
   await AsyncStorage.removeItem(SESSION_KEY);
 }
 
@@ -276,7 +318,13 @@ function reSignIn() {
     if (await viaAccount()) throw new SignInAgain();
     const key = await AsyncStorage.getItem(DEVICE_KEY);
     if (!key) throw new ApiError(401, 'Oturumun sona erdi. Uygulamayı yeniden açıp giriş yap.');
-    const r = await call<{ session: string }>('POST', '/api/auth/dev', { deviceKey: key, deviceInfo: await myDevice() }).catch(signInAgainIfOff);
+    const r = await call<{ session: string }>('POST', '/api/auth/dev', { deviceKey: key, deviceInfo: await myDevice() })
+      .catch(signInAgainIfOff)
+      .catch((e) => {
+        // Refused for good (not the network, not a busy server): asked once, not again with every later call.
+        if (!(e instanceof SignInAgain) && e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 429) lost = null;
+        throw e;
+      });
     await keepSession(r.session);
   })().finally(() => (reSigning = null));
   return reSigning;
@@ -463,7 +511,7 @@ export const otpStart = (phone: string) => call<{ sent: boolean; retryAfter: num
 /** Phone sign-in, step 2: the code and step 1's `challenge` open a session. `isNew` = a new account (ask for the profile next),
  *  `needsPassword` = it has no password yet (ask for one next; false from an older server, which has none). */
 export async function otpVerify(phone: string, code: string, challenge: string, name?: string, device?: string) {
-  const r = await call<{ session: string; user: ServerUser; isNew: boolean; needsPassword?: boolean }>('POST', '/api/auth/otp/verify', { phone, code, challenge, name, deviceKey: await deviceKey(), deviceInfo: await myDevice(), ...(await integrity()), device });
+  const r = await call<{ session: string; user: ServerUser; isNew: boolean; needsPassword?: boolean }>('POST', '/api/auth/otp/verify', { askRestore: true, phone, code, challenge, name, deviceKey: await deviceKey(), deviceInfo: await myDevice(), ...(await integrity()), device });
   await keepSession(r.session);
   await AsyncStorage.setItem(PROVIDER_KEY, 'phone');
   return { user: r.user, isNew: r.isNew, needsPassword: r.needsPassword === true };
@@ -471,7 +519,7 @@ export async function otpVerify(phone: string, code: string, challenge: string, 
 
 /** "Şifreyle giriş" (docs/SIFRE.md): `login` is the app ID or the phone number as typed; no code is sent. */
 export async function passwordSignIn(login: string, password: string, device?: string) {
-  const r = await call<{ session: string; user: ServerMe }>('POST', '/api/auth/password', { login, password, deviceKey: await deviceKey(), deviceInfo: await myDevice(), ...(await integrity()), device });
+  const r = await call<{ session: string; user: ServerMe }>('POST', '/api/auth/password', { askRestore: true, login, password, deviceKey: await deviceKey(), deviceInfo: await myDevice(), ...(await integrity()), device });
   await keepSession(r.session);
   await AsyncStorage.setItem(PROVIDER_KEY, 'password');
   return { user: r.user };
@@ -484,7 +532,7 @@ export type CodeSent = { sent: boolean; retryAfter: number; challenge: string };
 export const emailStart = (email: string) => call<CodeSent>('POST', '/api/auth/email/start', { email });
 /** E-mail sign-in, step 2: the code and step 1's `challenge` open a session. `isNew` = a new account. */
 export async function emailVerify(email: string, code: string, challenge: string, device?: string) {
-  const r = await call<{ session: string; user: ServerMe; isNew: boolean }>('POST', '/api/auth/email/verify', { email, code, challenge, deviceKey: await deviceKey(), deviceInfo: await myDevice(), ...(await integrity()), device });
+  const r = await call<{ session: string; user: ServerMe; isNew: boolean }>('POST', '/api/auth/email/verify', { askRestore: true, email, code, challenge, deviceKey: await deviceKey(), deviceInfo: await myDevice(), ...(await integrity()), device });
   await keepSession(r.session);
   await AsyncStorage.setItem(PROVIDER_KEY, 'email');
   return { user: r.user, isNew: r.isNew };
@@ -503,7 +551,7 @@ export const phoneStatus = () => call<PhoneCheck>('GET', '/api/me/phone/status')
 
 /** Google sign-in: Google's ID token opens a session (a device development account is linked, not replaced). */
 export async function googleSignIn(idToken: string, device?: string) {
-  const r = await call<{ session: string; user: ServerMe; isNew: boolean }>('POST', '/api/auth/google', { idToken, deviceKey: await deviceKey(), deviceInfo: await myDevice(), ...(await integrity()), device });
+  const r = await call<{ session: string; user: ServerMe; isNew: boolean }>('POST', '/api/auth/google', { askRestore: true, idToken, deviceKey: await deviceKey(), deviceInfo: await myDevice(), ...(await integrity()), device });
   await keepSession(r.session);
   await AsyncStorage.setItem(PROVIDER_KEY, 'google');
   return { user: r.user, isNew: r.isNew };
@@ -514,6 +562,7 @@ export async function googleSignIn(idToken: string, device?: string) {
  */
 export async function appleSignIn(idToken: string, nonce: string, name: string, device?: string) {
   const r = await call<{ session: string; user: ServerMe; isNew: boolean }>('POST', '/api/auth/apple', {
+    askRestore: true,
     idToken,
     nonce,
     ...(name ? { name } : {}),
@@ -526,6 +575,16 @@ export async function appleSignIn(idToken: string, nonce: string, name: string, 
   await AsyncStorage.setItem(PROVIDER_KEY, 'apple');
   return { user: r.user, isNew: r.isNew };
 }
+/**
+ * "Hesabımı geri al" (lib/delete-wait): the key a sign-in to a waiting account gave brings it back and opens its session.
+ * Every sign-in above sends `askRestore`, so that it asks first; a server without the wait reads neither.
+ */
+export async function restoreAccount(restoreToken: string, provider: SignInWay, device?: string) {
+  const r = await call<{ session: string; user: ServerMe }>('POST', '/api/auth/restore', { restoreToken, deviceKey: await deviceKey(), deviceInfo: await myDevice(), ...(await integrity()), device });
+  await keepSession(r.session);
+  await AsyncStorage.setItem(PROVIDER_KEY, provider);
+  return { user: r.user };
+}
 /** True after a Google sign-in on this device. */
 export const signedInWithGoogle = viaGoogle;
 /** True after a Google, Apple, e-mail or phone sign-in on this device (not the development account). */
@@ -533,20 +592,33 @@ export const signedInWithAccount = viaAccount;
 /** This phone already has its account: the device key stays after "Çıkış yap" and goes only when the account is deleted. */
 export const hasDeviceAccount = async () => !!(await AsyncStorage.getItem(DEVICE_KEY));
 
-/** Ends this session (or every session of the account) and forgets it on the device. */
-export async function logout(all = false) {
+/** The session held now, for a sign-out that ends later (lib/live/account liveSignOut). */
+export const heldSession = () => restoreSession().then(() => session);
+/**
+ * Ends this session (or every session of the account) and forgets it on the device. `mine`: the session "Çıkış yap"
+ * was pressed in. When the person has signed in again meanwhile (a slow network), the new session is left alone:
+ * false, nothing was ended here.
+ */
+export async function logout(all = false, mine?: string | null): Promise<boolean> {
+  const held = await heldSession();
+  const ends = mine === undefined ? held : mine;
+  if (session !== ends) return false;
   await call('POST', '/api/auth/logout', { all }).catch(() => {});
+  if (session !== ends) return false;
   setSession(null);
   lastName = null;
   await AsyncStorage.multiRemove([SESSION_KEY, PROVIDER_KEY]);
+  return true;
 }
 
-/** Deletes the account on the server (DELETE /api/me), then forgets the session and the device key here. */
+/** Asks the server to delete the account (DELETE /api/me; `eraseAt`: the day it will be erased, none from an older server,
+ *  which erases at once), then forgets the session and the device key here. */
 export async function deleteAccount() {
-  await call<{ deleted: boolean }>('DELETE', '/api/me');
+  const r = await call<{ deleted: boolean; eraseAt?: string | null }>('DELETE', '/api/me');
   setSession(null);
   lastName = null;
   await AsyncStorage.multiRemove([SESSION_KEY, PROVIDER_KEY, DEVICE_KEY]);
+  return r;
 }
 export const sessions = () => call<{ sessions: ServerSession[] }>('GET', '/api/sessions').then((r) => r.sessions);
 export const revokeSession = (id: string) => call<{ revoked: boolean }>('POST', '/api/sessions/revoke', { id });

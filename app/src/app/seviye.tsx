@@ -299,7 +299,7 @@ function LevelPane({ kind, xp, myLevel, theirs, onGuide }: { kind: Kind; xp: num
         </Panel>
         <View style={l.note}>
           <Ionicons name="information-circle-outline" size={18} color={LUX.muted} />
-          <Text style={l.noteText}>Cömertlik ve Yankı seviyeleri kalıcıdır, düşmez. VIP aboneliği ve Rütbe süreli; VIP seviyesi ise yükledikçe yükselir ve kalıcıdır.</Text>
+          <Text style={l.noteText}>Cömertlik ve Yankı seviyeleri kalıcıdır, düşmez. VIP aboneliği ve Rütbe süreli; VIP seviyesi yükledikçe yükselir, aylık koruma puanı yüklenmezse düşer.</Text>
         </View>
       </View>
     </ScrollView>
@@ -458,7 +458,7 @@ const GUIDE: Record<
     {
       title: 'Puan nasıl kazanılır?',
       icon: 'trending-up',
-      body: ['Sana gönderilen hediyelerden gelen her 1 elmas 1 Yankı puanıdır; seninle yapılan ücretli aramalar da sayılır. Beğeni ve özel sohbet puanları sunucuya geçince günlük sınırla eklenecek.'],
+      body: ['Sana gönderilen hediyelerden gelen her 1 elmas 1 Yankı puanıdır; seninle yapılan ücretli aramalar da sayılır.'],
     },
     {
       title: 'Dikkat',

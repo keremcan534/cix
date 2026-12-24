@@ -73,6 +73,9 @@ export async function loadPair(peer: string) {
 
 // --- The open call -------------------------------------------------------------------------------------------
 let current: CallView | null = null;
+// The call I hung up while the server hasn't heard it yet (no connection just then): its voice is left at once, it is
+// no longer beaten, and every look at it asks for the end again until the server answers.
+let ending: number | null = null;
 // The server's clock minus this phone's, from the last answer (a call's timer counts on the server's time).
 let offset = 0;
 const listeners = new Set<() => void>();
@@ -83,6 +86,7 @@ function put(c: CallView | null) {
   }
   const was = current;
   current = c;
+  if (ending !== null && !(c?.id === ending && isOpen(c))) ending = null;
   // Money moved (a minute or a match charged): the wallet follows.
   if (c && was && c.id === was.id && c.coins !== was.coins && c.iPay) void refreshWallet().catch(() => {});
   listeners.forEach((l) => l());
@@ -98,7 +102,9 @@ export const currentCall = () => current;
  * Whether call `id` is the open call and live right now. A media token asked for while it was live can come back after
  * its end (the end's leave then found nothing to leave): joining with it would hold this phone in an empty call.
  */
-export const stillLive = (id: number) => current?.id === id && current.status === 'live';
+export const stillLive = (id: number) => current?.id === id && current.status === 'live' && ending !== id;
+/** The call that is ending (I hung up, the server's answer isn't here yet), else null. */
+export const useEnding = () => useSyncExternalStore(subscribe, () => ending, () => ending);
 /** Seconds since the call went live, on the server's clock. */
 export const liveSeconds = (c: CallView) => (c.startedAt ? Math.max(0, Math.floor((Date.now() + offset - Date.parse(c.startedAt)) / 1000)) : 0);
 /** The other person as this phone names them. */
@@ -134,7 +140,8 @@ async function tick(asked = true) {
   spread = Math.random();
   busy = true;
   try {
-    if (current && isOpen(current)) put((await api.apiRequest<{ call: CallView }>('POST', '/api/calls/beat', { id: current.id })).call);
+    if (current && ending === current.id) await endCall(current.id);
+    else if (current && isOpen(current)) put((await api.apiRequest<{ call: CallView }>('POST', '/api/calls/beat', { id: current.id })).call);
     else {
       // Nothing open: a call that rings now shows (an ended one this phone still shows stays until dismissed).
       const r = await api.apiRequest<{ call: CallView | null }>('GET', '/api/calls/current');
@@ -215,6 +222,30 @@ export async function hangUp(id: number) {
   put(r.call);
   void refreshWallet().catch(() => {});
   return r.call;
+}
+
+/**
+ * The red button: the call is over for this phone right away (useEnding), whatever the connection. An end that didn't
+ * reach the server is asked for again at every look at the call (tick), so a hang-up in a tunnel doesn't leave the
+ * minutes running. False: the server hasn't answered yet (or refused; then the call shows as it is).
+ */
+export async function endCall(id: number): Promise<boolean> {
+  if (ending !== id) {
+    ending = id;
+    listeners.forEach((l) => l());
+  }
+  try {
+    await hangUp(id);
+    return true;
+  } catch (e) {
+    const said = e instanceof api.ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429;
+    if (said && ending === id) {
+      ending = null;
+      listeners.forEach((l) => l());
+    }
+    schedule();
+    return false;
+  }
 }
 
 // --- Eşleşme -------------------------------------------------------------------------------------------------

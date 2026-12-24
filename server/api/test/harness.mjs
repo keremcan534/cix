@@ -99,6 +99,9 @@ export function startApi(extraEnv = {}, { moneyCheck = true } = {}) {
       // Kimler ulaşabilir's message and call choices are off by default (privacy.mjs REACH_CHOICES); the tests check them working.
       REACH_CHOICES: '1',
       ALLOW_DEV_AUTH: '1',
+      // "Hesabı sil" erases at once here: the tests check what an erasure takes away. account-wait.test.mjs runs the
+      // live 7 days (account-wait.mjs).
+      ACCOUNT_DELETE_DAYS: '0',
       // Diamond locks are off on the live app (owners, 11 Dec 2026); the tests keep the old 7 / 1 days, so the lock and
       // refund machinery stays covered. A test sets LOCK_DAYS_STORE '0' to see the live behaviour.
       LOCK_DAYS_STORE: '7',

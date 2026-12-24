@@ -158,12 +158,11 @@ export function MemberPicker({ visible, title, members, onPick, onClose }: { vis
  */
 export function LiveFamilyTasks() {
   const [g, setG] = useState<fam.Growth | null | undefined>(undefined);
-  useFocusEffect(
-    useCallback(() => {
-      fam.growth().then(setG, () => setG((cur) => cur ?? null));
-    }, []),
-  );
-  if (g === undefined) return <NoFamily title="Görevler" state="loading" onRetry={() => undefined} />;
+  // Only the server's "no" (null: an older one, or the levels off) opens the earlier tasks, never a lost read.
+  const [failed, setFailed] = useState(false);
+  const load = useCallback(() => fam.growth().then((x) => (setG(x), setFailed(false)), () => setFailed(true)), []);
+  useFocusEffect(useCallback(() => void load(), [load]));
+  if (g === undefined) return <NoFamily title="Görevler" state={failed ? 'error' : 'loading'} onRetry={() => (setFailed(false), void load())} />;
   return g ? <FamilyGrowth g={g} onChange={setG} /> : <GiftWeekTasks />;
 }
 

@@ -17,6 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { KalpHeart } from '@/components/kalp-heart';
 import { AwardChip, EndSheet, RelHeart, Sheet } from '@/components/relationship';
 import { coverColors } from '@/components/relationship-covers';
+import { LoadError } from '@/components/load-error';
 import { Text, TextInput } from '@/components/text';
 import { Avatar, Header } from '@/components/ui';
 import { showAlert } from '@/lib/alert';
@@ -96,6 +97,16 @@ function Center() {
     }
   };
 
+  /** Accepting starts a relationship and ends the two's family bonds: said first, as Bağlar does (components/bonds). */
+  const answer = (p: Proposal, yes: boolean) => {
+    const go = () => void act(p.id, () => liveRespondBond(String(p.id), yes), yes ? 'İlişkiniz başladı 💗' : 'Teklif reddedildi.');
+    if (!yes) return go();
+    showAlert('İlişkiyi kabul et', `${p.from.name} ile ilişkiniz başlar. Aranızda aile ya da dost bağı varsa kapanır; seviyesi geri gelmez.`, [
+      { text: 'Vazgeç', style: 'cancel' },
+      { text: 'Kabul et', onPress: go },
+    ]);
+  };
+
   const cover = coverColors(rel?.profile?.cover);
   return (
     <View style={[styles.screen, { backgroundColor: cover[2] }]}>
@@ -116,7 +127,7 @@ function Center() {
             <Text style={styles.dim}>İlişki için hesabınla giriş yapmalısın.</Text>
           </View>
         ) : !data ? (
-          <View style={styles.empty}>{error ? <Text style={styles.dim}>{error}</Text> : <ActivityIndicator color="#FFD3E8" />}</View>
+          <View style={styles.empty}>{error ? <LoadError text={error} onRetry={reload} /> : <ActivityIndicator color="#FFD3E8" />}</View>
         ) : (
           <ScrollView contentContainerStyle={styles.body} refreshControl={<RefreshControl refreshing={false} onRefresh={reload} tintColor="#FFD3E8" />}>
             {rel ? (
@@ -264,7 +275,7 @@ function Center() {
 
             {data.incoming.length > 0 && <Text style={styles.section}>Sana gelen teklifler</Text>}
             {data.incoming.map((p) => (
-              <ProposalRow key={p.id} p={p} incoming busy={busy === p.id} onAnswer={(yes) => void act(p.id, () => liveRespondBond(String(p.id), yes), yes ? 'İlişkiniz başladı 💗' : 'Teklif reddedildi.')} />
+              <ProposalRow key={p.id} p={p} incoming busy={busy === p.id} onAnswer={(yes) => answer(p, yes)} />
             ))}
             {data.outgoing.length > 0 && <Text style={styles.section}>Gönderdiğin teklif</Text>}
             {data.outgoing.map((p) => (

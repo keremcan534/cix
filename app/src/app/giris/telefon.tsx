@@ -15,7 +15,7 @@ import { emailError, emailTypoHint, normalizeEmail } from '@/lib/email-address';
 import { errorHaptic } from '@/lib/haptics';
 import { liveMode, message } from '@/lib/live';
 import { startSignInCode, type CodeKind } from '@/lib/live/account';
-import { groupTrDigits as format, trMobile } from '@/lib/verify-code';
+import { groupTrDigits as format, phoneDigits, trMobile } from '@/lib/verify-code';
 import { useApp } from '@/store';
 import { makeStyles, useTheme } from '@/theme';
 
@@ -108,7 +108,7 @@ export default function PhoneScreen() {
               <TextInput
                 value={format(digits)}
                 onChangeText={(t) => {
-                  setDigits(t.replace(/\D/g, '').slice(0, 10));
+                  setDigits(phoneDigits(t));
                   if (error) setError(null);
                 }}
                 placeholder="5XX XXX XX XX"

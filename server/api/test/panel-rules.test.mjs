@@ -93,7 +93,8 @@ describe('Canlı ayarlar › Koruma', () => {
     for (let i = 0; i < 30; i++) {
       await sleep(100);
       rows = await q('SELECT points, ended_at FROM guards WHERE guardian = $1 ORDER BY points DESC', [g.user.id]);
-      if (Number(rows[0].points) !== 20) break;
+      // Both: a sweep that fell between the two setPair calls has dropped only the first so far.
+      if (Number(rows[0].points) !== 20 && rows[1].ended_at !== null) break;
     }
     assert.deepEqual(rows.map((r) => [Number(r.points), r.ended_at !== null]), [[15, false], [0, true]], '5 puan düşer; 0 olan biter');
     // The rate reaches the trigger with the sweep: 100 coins a point now.

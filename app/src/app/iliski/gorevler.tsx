@@ -7,6 +7,7 @@ import { router } from '@/lib/router';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { LoadError } from '@/components/load-error';
 import { Text } from '@/components/text';
 import { Header, Screen } from '@/components/ui';
 import { useRelationshipMe } from '@/lib/live/relationships';
@@ -26,7 +27,7 @@ export default function RelationshipTasks() {
       <SafeAreaView style={{ flex: 1 }} edges={['top']}>
         <Header title="Ortak Görevler" />
         {!data ? (
-          <View style={styles.empty}>{error ? <Text style={styles.dim}>{error}</Text> : <ActivityIndicator color={colors.textDim} />}</View>
+          <View style={styles.empty}>{error ? <LoadError text={error} onRetry={reload} /> : <ActivityIndicator color={colors.textDim} />}</View>
         ) : !rel || !t ? (
           <View style={styles.empty}>
             <Text style={styles.dim}>Görevler bir ilişkiyle başlar.</Text>

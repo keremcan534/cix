@@ -20,7 +20,7 @@
 //     mock: 'test', play money), so a refund or chargeback takes them back the way a Google Play refund does
 //     (jeton.mjs refundPurchase: unspent coins wherever they went, still-locked gift diamonds, agency commission). What
 //     it can't take back (coins already spent, diamonds already unlocked) opens a review for staff.
-import { HttpError, PLAN_PER_CALL, ageOf, db, env, liveBan, ownUrl, tx } from './core.mjs';
+import { HttpError, PLAN_PER_CALL, ageOf, canSignIn, db, env, liveBan, ownUrl, tx } from './core.mjs';
 import { CREW_ACCOUNT_CODE, CREW_BUY_WHY, isCrew } from './crew-rule.mjs';
 import { PLAY_MONEY, TEST_DAILY, creditCoins, paidCoins, playCoinsToday, spendCoins } from './wallet.mjs';
 import { addVipPoints } from './vip-month.mjs';
@@ -582,7 +582,8 @@ async function paid(c, o, ev, s, source, actor, { release = false } = {}) {
  * (`fields`: its payment id and the amount paid). The caller locked the order.
  */
 async function credit(c, o, source, actor, fields = {}) {
-  const user = (await c.query('SELECT id FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [o.user_id])).rows[0];
+  // An account waiting to be erased gets what it paid for: it may still come back (account-wait.mjs).
+  const user = (await c.query(`SELECT id FROM users u WHERE id = $1 AND ${canSignIn('u')} FOR UPDATE`, [o.user_id])).rows[0];
   if (!user) throw refuse(409, 'account_gone', 'Bu hesap artık yok');
   const transaction = `${o.provider}:${o.payment_id ?? o.provider_ref ?? o.order_no}`;
   const ref = `web:${o.id}`;

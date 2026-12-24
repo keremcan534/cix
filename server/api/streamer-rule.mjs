@@ -18,7 +18,7 @@
 // When Canlı ayarlar › Kimlik doğrulama require it (verify_payout_required) and the provider is set up, taking money
 // out also needs an approved face check (verify.mjs: the live selfie; a woman's verification counts), and so does an
 // agency's payout (its owner's). Owners, 11 Dec 2026: the face check, not the ID document (it was the ID check before).
-import { HttpError, env } from './core.mjs';
+import { HttpError, canSignIn, env } from './core.mjs';
 import { live } from './live-settings.mjs';
 import { CREW_ACCOUNT_CODE, CREW_CASH_WHY, crewRoleSql, crewSql, notCrew } from './crew-rule.mjs';
 import { dayStartMs, dayWords } from './live-registry.mjs';
@@ -101,7 +101,7 @@ export const familyOwnerSql = (x, members = live().familyCashoutMembers, now = D
  * decides whether that day has begun.
  */
 export const heldWomanAtSql = (x, at, now = Date.now()) =>
-  `EXISTS (SELECT 1 FROM users w WHERE w.id = ${x} AND ${womanSql('w', heldDay(), now)} AND w.deleted_at IS NULL AND ${notCrew('w.id')} AND NOT ${deviceTakenSql('w.id')}
+  `EXISTS (SELECT 1 FROM users w WHERE w.id = ${x} AND ${womanSql('w', heldDay(), now)} AND ${canSignIn('w')} AND ${notCrew('w.id')} AND NOT ${deviceTakenSql('w.id')}
               AND NOT EXISTS (SELECT 1 FROM agency_streamers l WHERE l.streamer_id = w.id AND l.joined_at < ${at} AND (l.ended_at IS NULL OR l.ended_at >= ${at}))
               AND CASE WHEN EXISTS (SELECT 1 FROM agency_streamers l WHERE l.streamer_id = w.id AND l.joined_at < ${at})
                        THEN (SELECT l.end_reason IS DISTINCT FROM 'inactive' OR (l.returned_at IS NOT NULL AND l.returned_at <= ${at} - make_interval(days => ${PICK_DAYS}))

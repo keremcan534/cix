@@ -8,6 +8,7 @@ import * as api from '@/lib/api';
 import { appleCredential } from '@/lib/apple-sign-in';
 import { googleAvailable, googleIdToken, googleSignOut } from '@/lib/google-sign-in';
 import { applyServerUser, liveMode, liveSignIn, message, toServer } from '@/lib/live';
+import { deletedText, pendingFrom, setPendingDelete, type PendingDelete, type SignInWay } from '@/lib/delete-wait';
 import { stopPush } from '@/lib/push';
 import { retrySeconds, reusableCode, type SentCode } from '@/lib/verify-code';
 import { cleanNote, evidenceOf, userReportBody, type PersonLine, type ReportedLine } from '@/lib/line-report';
@@ -21,13 +22,23 @@ export const googleSignInOffered = () => liveMode() && googleAvailable();
 export { profileFromServer } from '@/lib/me-view';
 
 /**
+ * A sign-in to an account that waits to be erased: the answer is kept for giris/geri-al, and the refusal goes on. Every
+ * sign-in forgets the last one's answer first.
+ */
+const orWaiting = (way: SignInWay) => (e: unknown): never => {
+  setPendingDelete(e instanceof api.ApiError ? pendingFrom(e.data, way) : null);
+  throw e;
+};
+
+/**
  * Google's account picker, then the server session. Null when the person closed the picker. `needsProfile`:
  * a new account (or one without gender and age yet) goes through the profile screen first.
  */
 export async function signInWithGoogle() {
+  setPendingDelete(null);
   const token = await googleIdToken();
   if (!token) return null;
-  const { user, isNew } = await api.googleSignIn(token, deviceLabel());
+  const { user, isNew } = await api.googleSignIn(token, deviceLabel()).catch(orWaiting('google'));
   // The balance into the store, like every other sign-in.
   await liveSignIn(user.name);
   return { user, isNew, needsProfile: isNew || !user.gender || user.age === null };
@@ -38,9 +49,10 @@ export async function signInWithGoogle() {
  * `needsProfile` as for Google.
  */
 export async function signInWithApple() {
+  setPendingDelete(null);
   const c = await appleCredential();
   if (!c) return null;
-  const { user, isNew } = await api.appleSignIn(c.idToken, c.nonce, c.name, deviceLabel());
+  const { user, isNew } = await api.appleSignIn(c.idToken, c.nonce, c.name, deviceLabel()).catch(orWaiting('apple'));
   await liveSignIn(user.name);
   return { user, isNew, needsProfile: isNew || !user.gender || user.age === null };
 }
@@ -92,7 +104,12 @@ export async function startSignInCode(kind: CodeKind, target: string, resend = f
 
 /** Step 2: the code opens the session. `needsProfile`: a new account (or one without gender and age) fills its profile first. */
 export async function signInWithCode(kind: CodeKind, target: string, code: string, challenge: string) {
-  const r = kind === 'email' ? await api.emailVerify(target, code, challenge, deviceLabel()) : await api.otpVerify(target, code, challenge, undefined, deviceLabel());
+  setPendingDelete(null);
+  const r = await (kind === 'email' ? api.emailVerify(target, code, challenge, deviceLabel()) : api.otpVerify(target, code, challenge, undefined, deviceLabel())).catch((e: unknown) => {
+    // The code was right, so it is used up: the next try asks for a new one.
+    if (e instanceof api.ApiError && e.data.code === 'delete_pending') lastCode = null;
+    return orWaiting(kind)(e);
+  });
   const { user: u, isNew } = r;
   lastCode = null;
   // The full account (profile, e-mail) and the balance into the store, like every other sign-in.
@@ -103,9 +120,24 @@ export async function signInWithCode(kind: CodeKind, target: string, code: strin
 
 /** "Şifreyle giriş": the app ID or phone number and the password open the session, no code. */
 export async function signInWithPassword(login: string, password: string) {
-  const { user: u } = await api.passwordSignIn(login, password, deviceLabel());
+  setPendingDelete(null);
+  const { user: u } = await api.passwordSignIn(login, password, deviceLabel()).catch(orWaiting('password'));
   const user = (await liveSignIn(u.name)) as api.ServerMe;
   return { user, needsProfile: !user.gender || user.age === null };
+}
+
+/** "Hesabımı geri al": the waiting account comes back and is signed in. */
+export async function restoreLiveAccount(p: PendingDelete) {
+  const { user: u } = await api.restoreAccount(p.restoreToken, p.provider, deviceLabel());
+  setPendingDelete(null);
+  const user = (await liveSignIn(u.name)) as api.ServerMe;
+  return { user, needsProfile: !user.gender || user.age === null };
+}
+
+/** "Çıkış yap" there: the account goes on waiting; Google's picker asks again next time. */
+export async function leavePendingDelete(p: PendingDelete) {
+  setPendingDelete(null);
+  if (p.provider === 'google') await googleSignOut();
 }
 
 /** Sets or changes the account's password; the store learns at once that there is one. */
@@ -130,42 +162,46 @@ export async function verifyLinkCode(kind: CodeKind, target: string, code: strin
 export async function liveSignOut() {
   // This phone stops getting the account's notifications (while the session can still say so), a device account's
   // too: signed out, nobody here should see its messages (signing in again registers the phone again).
+  const mine = await api.heldSession();
   await stopPush();
+  // Signed in again while that was on its way (a slow network): the new session is not this sign-out's to end.
+  if ((await api.heldSession()) !== mine) return;
   if (!(await api.signedInWithAccount())) return;
   const google = await api.signedInWithGoogle();
-  await api.logout();
-  if (google) await googleSignOut();
+  if ((await api.logout(false, mine)) && google) await googleSignOut();
 }
 
-/** Deletes the account on the server; the caller then clears this phone (store resetAll). */
+/** Asks the server to delete the account; the caller then clears this phone (store resetAll). */
 export async function deleteLiveAccount() {
-  await api.deleteAccount();
+  const r = await api.deleteAccount();
   await googleSignOut();
+  return r;
 }
 
 /**
- * Settings → Hesabı sil in a live build: asked twice, then deleted on the server (DELETE /api/me). Afterwards
+ * Settings → Hesabı sil in a live build: asked twice, then sent to the server (DELETE /api/me), where it waits 7 days. Afterwards
  * `clearPhone` forgets everything on this phone, which lands on the welcome screen.
  */
 export function confirmDeleteLiveAccount(clearPhone: () => void) {
   const run = async () => {
+    let said: ReturnType<typeof deletedText>;
     try {
-      await deleteLiveAccount();
+      said = deletedText(await deleteLiveAccount());
     } catch (e) {
       showAlert('Hesap silinemedi', `${message(e)}\n\nBiraz sonra tekrar deneyebilirsin.`);
       return;
     }
     clearPhone();
-    setTimeout(() => showAlert('Hesabın silindi', 'Kişisel bilgilerin kaldırıldı. Burada geçirdiğin zaman için teşekkürler.'), 500);
+    setTimeout(() => showAlert(said.title, said.body), 500);
   };
   const again = () =>
-    showAlert('Emin misin?', 'Silinen hesap geri getirilemez.', [
+    showAlert('Emin misin?', 'Hesabın hemen kapanır ve 7 gün sonra silinir. Bu 7 gün içinde giriş yaparsan geri alabilirsin; sonrasında geri getirilemez.', [
       { text: 'Vazgeç', style: 'cancel' },
       { text: 'Hesabımı sil', style: 'destructive', onPress: () => void run() },
     ]);
   showAlert(
     'Hesabı sil',
-    'Profilin, fotoğrafın, mesajların, takip ve engel listen ile odaların kalıcı olarak silinir; kalan jeton ve elmasların da kullanılamaz. Yasal olarak saklanması gereken ödeme kayıtları, adınla bağı kesilerek tutulur.',
+    '7 gün sonra profilin, fotoğrafın, mesajların, takip ve engel listen ile odaların kalıcı olarak silinir; kalan jeton ve elmasların da kullanılamaz. Yasal olarak saklanması gereken ödeme kayıtları, adınla bağı kesilerek tutulur.',
     [
       { text: 'Vazgeç', style: 'cancel' },
       { text: 'Devam et', style: 'destructive', onPress: () => setTimeout(again, 450) },
