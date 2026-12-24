@@ -107,6 +107,12 @@ export function elapsedText(ms: number): string {
   const s = Math.max(0, Math.floor(ms / 1000));
   return `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`;
 }
+/** What the room's banner (components/events/room-events) says over the event's name: its running clock or the wait. */
+export function bannerLine(e: Pick<EventItem, 'startsAt' | 'startedAt'>, running: boolean, now: number): string {
+  const start = new Date(e.startsAt).getTime();
+  if (running) return `CANLI ETKİNLİK · ${elapsedText(now - new Date(e.startedAt ?? e.startsAt).getTime())}`;
+  return start > now ? `YAKLAŞAN · ${spanText(start - now)} sonra` : 'BAŞLAMAK ÜZERE';
+}
 /** What an event card says about its time now. */
 export function timeLine(e: Pick<EventItem, 'state' | 'startsAt' | 'endsAt' | 'startedAt' | 'endedAt'>, now = Date.now()): string {
   if (e.state === 'live' && e.startedAt) return `Devam ediyor · ${spanText(now - new Date(e.startedAt).getTime())}`;

@@ -4,11 +4,13 @@
 // phone redrew most of the screen all the time, even with nothing happening, and had little left for scrolling and
 // gifts. Here they all take their steps together, `BEAT_FPS` a second, and between two steps nothing is drawn at all.
 // What moves so slowly that no one sees its steps (the home sky's drift) takes them on the slow clock, `SLOW_FPS`.
+// With the app in the background both clocks stand still, a room open or not (lib/while-shown).
 // What answers a finger or tells something (a press, a flying gift, a speaker's ring) keeps its own full-speed motion.
 import { useEffect, useMemo } from 'react';
 import { Animated, Platform } from 'react-native';
 
 import { useInSight } from '@/lib/motion-scope';
+import { everyWhileShown } from '@/lib/while-shown';
 
 export const BEAT_FPS = 30;
 export const SLOW_FPS = 12;
@@ -33,7 +35,7 @@ const stillAt = (at: number): Cycle => {
 function makeClock(fps: number) {
   const value = new Animated.Value(0);
   let users = 0;
-  let timer: ReturnType<typeof setInterval> | null = null;
+  let stop: (() => void) | null = null;
   let native = false;
   const clock = { value, now: 0, hold };
   const tick = () => {
@@ -43,22 +45,22 @@ function makeClock(fps: number) {
   /** Keeps it going until the returned function is called. */
   function hold() {
     users += 1;
-    if (!timer) {
+    if (!stop) {
       // Its value lives on the native side: a step moves every view in one go, and no component is drawn again.
       if (NATIVE && !native) {
         native = true;
         Animated.timing(value, { toValue: 0, duration: 1, useNativeDriver: true }).start();
       }
-      timer = setInterval(tick, Math.floor(1000 / fps));
+      stop = everyWhileShown(tick, Math.floor(1000 / fps));
     }
     let held = true;
     return () => {
       if (!held) return;
       held = false;
       users -= 1;
-      if (users > 0 || !timer) return;
-      clearInterval(timer);
-      timer = null;
+      if (users > 0 || !stop) return;
+      stop();
+      stop = null;
     };
   }
   return clock;

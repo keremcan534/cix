@@ -722,6 +722,34 @@ sürümde ve onları güncellemeye zorlayan bir şey yok (`minVersion` boş). **
 `1.2.7` yapılırsa eski sürümler "Güncelleme gerekli" penceresiyle açılır; Play'de 1.2.8 herkese açık. Bedeli: o kişiler
 güncellemeden giremez. **Karar verildi:** 23 Aralık 2026 02:35'ten beri canlıda `1.2.8` (yalnız Android).
 
+### 24 Aralık 2026: arka planda boşuna çalışanlar (hız ve pil; yeni AAB / IPA gerekir)
+
+Oda ya da arama açıkken telefon uygulamanın saatlerini arka planda da çalıştırır (ses sürsün diye,
+`modules/similar-room-service`). Oda yokken Android bu saatleri zaten durdurur; aşağıdakiler artık oda açıkken de durur.
+Ses, müzik, mikrofon ve oyun masalarının koduna dokunulmadı, görünen hiçbir şey değişmedi.
+
+- **Süslerin saati (`lib/beat`):** arka planda saniyede 42 adım atıyordu, artık hiç atmıyor; dönünce ilk anda sürer
+  (`lib/while-shown`).
+- **Süreli okumalar:** açık bırakılan aile ve ajans sohbeti arka planda 4 saniyede bir (saatte ~900 kez), sohbetteki oda
+  hapı 45, oda sahibi merkezi 20, Oyun merkezi'nin kazananlar satırı 60 saniyede bir okuyordu. Artık arka planda okumaz,
+  dönünce bir kez okur (`lib/live/while-active`).
+- **Odadaki etkinlik başlığı:** etkinliğe 24 saat kala her saniye yeniden çiziliyordu; yazısı dakikada bir değişiyor,
+  artık yalnız yazı değişince çizilir.
+- **Jeton Yükle'nin ışığı:** hız yoklaması başka ekranın arkasındayken de her karede uyanıyordu, artık ekranla birlikte durur.
+
+**Ölçüm** (sanal telefon, yerel sunucu, 28 kişilik hareketli oda, uygulama arka planda, sırayla 60'ar saniye):
+
+| Saniyede uyanma | Önce | Sonra |
+|---|---|---|
+| Uygulama kodunun iş parçacığı (JS) | 35 ve 44 | 29 ve 17 |
+| Animasyonları ekrana ileten iş parçacığı | 26 ve 24 | ölçülemeyecek kadar az |
+
+İşlemci yüzdesi bilgisayarın o anki yüküne göre oynadığı için karşılaştırmaya alınmadı; gerçek telefonda pil ölçülmedi.
+
+**Temiz çıkanlar:** Ana Sayfa, Anlar, Mesajlar ve Ben boşta dururken ekranı hiç yeniden çizmiyor.
+**Dokunulmayan:** oda açıkken React Native'in saat düzeni ana akışı saniyede ~60 kez uyandırır; bunu değiştirmek arka plan
+sesini ayakta tutan parçaya dokunur. Müzik çubuğunun saniye sayacı ve masa okumaları da olduğu gibi kaldı.
+
 ## Bağlar, Güncelleme 7 (19 Kasım 2026, sahiplerin kararları)
 
 Ayrıntı: [`BAGLAR.md`](BAGLAR.md). Bağ hediyesi bağı olana normal hediye olarak tekrar gider, puan hediyesiz gecelerde düşer, 30 gün hediyesiz bağ biter, Aile ve Kanka bağları pratikte sınırsız (1000), her bağ değişikliği SimilarClub Sistem'e yazılır.

@@ -41,6 +41,7 @@ import * as fam from '@/lib/live/family';
 import { lineOpen, onLine } from '@/lib/live/live-line';
 import { useLooks } from '@/lib/live/looks';
 import { refreshRank, useMyRank } from '@/lib/live/rank';
+import { everyWhileActive } from '@/lib/live/while-active';
 import { uploadPhoto } from '@/lib/live/profile';
 import { getSession } from '@/lib/room-session';
 import { makeStyles, useTheme, inMyTone } from '@/theme';
@@ -151,7 +152,9 @@ export function LiveFamilyChat() {
       void (core.readFor({ id: e.id }, core.newestId(shown.current)) === 'after' ? pullAfter() : pullLatest());
     });
     let last = Date.now();
-    const t = setInterval(() => {
+    // Only while the app is on screen: in the background the line is closed, and with a room open (its timers go on
+    // there) this read every 4 s for no one. Coming back reads once.
+    const stop = everyWhileActive(() => {
       // The line brings changes at once: then a slow read now and then for one it missed; without it every 4 s.
       if (lineOpen() && Date.now() - last < 30_000) return;
       last = Date.now();
@@ -159,7 +162,7 @@ export function LiveFamilyChat() {
     }, 4_000);
     return () => {
       off();
-      clearInterval(t);
+      stop();
     };
   }, [pullLatest, pullAfter]);
 

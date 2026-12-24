@@ -17,6 +17,7 @@ import {
   REPORT_DAYS,
   THEMES,
   THEME_LOOK,
+  bannerLine,
   demoEvents,
   elapsedText,
   endRows,
@@ -51,6 +52,20 @@ describe('Etkinlik Merkezi', () => {
     assert.equal(elapsedText(3_725_000), '01:02:05');
     const soon = { state: 'upcoming' as const, startsAt: new Date(now + 40 * 60_000).toISOString(), endsAt: '', startedAt: null, endedAt: null };
     assert.equal(timeLine(soon, now), '40 dk sonra başlıyor');
+  });
+
+  // The room's banner draws again only when this changes (components/events/room-events): once a minute while it waits,
+  // each second while the event runs. It used to draw every second all day before an event.
+  test('oda başlığı: beklerken dakikada bir, sürerken saniyede bir değişir', () => {
+    const start = new Date(2026, 10, 11, 21, 0).getTime();
+    const e = { startsAt: new Date(start).toISOString(), startedAt: null };
+    assert.equal(bannerLine(e, false, start - 95 * 60_000), 'YAKLAŞAN · 1 sa 35 dk sonra');
+    assert.equal(bannerLine(e, false, start), 'BAŞLAMAK ÜZERE');
+    assert.equal(bannerLine({ ...e, startedAt: new Date(start + 5_000).toISOString() }, true, start + 65_000), 'CANLI ETKİNLİK · 00:01:00');
+    assert.equal(bannerLine(e, true, start + 65_000), 'CANLI ETKİNLİK · 00:01:05', 'başlama anı gelmediyse planlanan saat');
+    const changes = (running: boolean, from: number) => new Set(Array.from({ length: 600 }, (_, s) => bannerLine(e, running, from + s * 1000))).size;
+    assert.ok(changes(false, start - 3 * 3_600_000) <= 11);
+    assert.equal(changes(true, start), 600);
   });
 
   test('yer satırı kontenjanı doğru söyler', () => {

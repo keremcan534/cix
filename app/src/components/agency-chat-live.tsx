@@ -18,6 +18,7 @@ import { message, myServerId, rememberUser } from '@/lib/live';
 import { followRoute } from '@/data/presence';
 import * as ac from '@/lib/live/agency-chat';
 import { useMyServerAgency } from '@/lib/live/me-stats';
+import { everyWhileActive } from '@/lib/live/while-active';
 import { agencyScreensHidden } from '@/lib/me-view';
 import { goBack } from '@/lib/nav';
 import { useApp } from '@/store';
@@ -88,10 +89,11 @@ export function LiveAgencyChat() {
         (e) => on && e?.status === 403 && setClosed(true),
       );
     void pull();
-    const t = setInterval(pull, CHAT_MS);
+    // Not while the app is in the background with a room open (its timers go on there); once on the way back.
+    const stop = everyWhileActive(() => void pull(), CHAT_MS);
     return () => {
       on = false;
-      clearInterval(t);
+      stop();
     };
   }, [gid]);
 
@@ -105,10 +107,10 @@ export function LiveAgencyChat() {
         () => undefined,
       );
     void pull();
-    const t = tab === 'members' ? setInterval(pull, MEMBERS_MS) : null;
+    const stop = tab === 'members' ? everyWhileActive(() => void pull(), MEMBERS_MS) : null;
     return () => {
       on = false;
-      if (t) clearInterval(t);
+      stop?.();
     };
   }, [gid, tab]);
 
