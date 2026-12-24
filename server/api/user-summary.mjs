@@ -14,6 +14,7 @@
 //             couldn't have come back yet)
 //   week      last seen 7 or more days after the day they signed up; `of`: those who signed up 7 or more days ago
 // "Exactly on day 1 / day 7" needs each day's visits, which nothing records, so it isn't given.
+import { treatSale } from './treat-sales.mjs';
 import { HttpError, auth, db } from './core.mjs';
 import { crewSql, notCrew } from './crew-rule.mjs';
 import { TEST_ACCOUNT } from './admin.mjs';
@@ -42,7 +43,7 @@ const PEOPLE = `
            (${agencyOwnerSql('u.id')} OR ${agencyAssistantSql('u.id')}) AS runs,
            EXISTS (SELECT 1 FROM purchases b WHERE b.user_id = u.id AND b.status = 'credited' AND b.platform <> 'test' AND NOT b.sandbox) AS store,
            EXISTS (SELECT 1 FROM coin_transfers t WHERE t.to_user = u.id
-                     AND (t.kind = 'bank_sale' OR (t.kind = 'admin_load' AND t.value_tl > 0 AND NOT EXISTS (SELECT 1 FROM coin_transfers r WHERE r.reverses = t.id)))) AS bank
+                     AND ((t.kind = 'bank_sale' AND NOT ${treatSale('t')}) OR (t.kind = 'admin_load' AND t.value_tl > 0 AND NOT EXISTS (SELECT 1 FROM coin_transfers r WHERE r.reverses = t.id)))) AS bank
       FROM users u WHERE ${PERSON})
   SELECT count(*) AS total,
          count(*) FILTER (WHERE born = today) AS new_today,
