@@ -5897,6 +5897,8 @@
  "Satıcı vazgeçti": "Satıcı fikrindən daşındı",
  "Satın al": "Al",
  "Satın alma doğrulanıyor": "Alış yoxlanılır",
+ "Satın alma sürüyor": "Alış davam edir",
+ "Önceki satın alma henüz bitmedi. Biraz bekleyip yeniden dene.": "Əvvəlki alış hələ bitməyib. Bir az gözləyib yenidən cəhd et.",
  "Satın alma tamamlanamadı": "Alış tamamlanmadı",
  "Satın alma tamamlanamadı; jetonun yerinde.": "Alış tamamlanmadı; jetonun yerindədir.",
  "Satın almayı yalnızca oda sahibi yapar.": "Yalnız otaq sahibi ala bilər.",

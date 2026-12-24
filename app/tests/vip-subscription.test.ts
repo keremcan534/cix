@@ -110,6 +110,8 @@ function rig(opts: { owned?: SubPurchase[]; storeName?: StoreName } = {}) {
     late: [] as VipOutcome[],
     bought: [] as [string, string][],
     onBuy: null as null | ((productId: string) => void),
+    /** What the App Store answers `buy` with (Play answers nothing). */
+    answer: null as null | SubPurchase,
     verify: null as null | ((productId: string, token: string) => Promise<VipVerified<User>>),
     emitPurchase: (_p: SubPurchase) => {},
     emitError: (_e: StoreError) => {},
@@ -122,6 +124,7 @@ function rig(opts: { owned?: SubPurchase[]; storeName?: StoreName } = {}) {
       s.bought.push([productId, accountId]);
       log.push(`buy:${productId}`);
       s.onBuy?.(productId);
+      return s.answer;
     },
     owned: async () => s.owned,
     async finish(p) {
@@ -368,5 +371,49 @@ describe('iPhone: App Store ile abonelik', () => {
     await a.billing.start();
     a.s.onBuy = () => setTimeout(() => a.s.emitError({ code: 'network-error', productId: 'vip_30d' }), 0);
     assert.deepEqual(await a.billing.buy('vip_30d'), { kind: 'failed', message: 'Google Play’e bağlanılamadı. İnternetini kontrol edip yeniden dene; ödeme alınmadı.' });
+  });
+
+  test('bitmemiş alım yeniden denenince: haberci susar, cevap mağazanın kendisinden gelir ve ekran takılı kalmaz', async () => {
+    const { s, log, billing, purchase } = rig({ storeName: 'apple' });
+    await billing.start();
+    s.verify = async () => {
+      throw Object.assign(new Error('Mağaza doğrulayamıyor'), { status: 503 });
+    };
+    s.answer = { ...purchase(TX), productId: 'vip_30d' };
+    // The first time the listener hears it too; the second time only `buy` answers.
+    s.onBuy = () => s.emitPurchase(s.answer!);
+    assert.deepEqual(await billing.buy('vip_30d'), { kind: 'saved' });
+    s.onBuy = null;
+    assert.deepEqual(await billing.buy('vip_30d'), { kind: 'saved' });
+    assert.ok(!log.some((x) => x.startsWith('finish')), 'sunucu saymadan işlem bitirilmez');
+    s.verify = null;
+    assert.equal((await billing.buy('vip_30d')).kind, 'done');
+    assert.equal(s.applied.length, 1);
+    assert.deepEqual(log.filter((x) => x.startsWith('finish')), [`finish:${TX}`]);
+    assert.deepEqual(s.late, [], 'aynı alım ikinci bir pencere açmaz');
+  });
+
+  test('cevap haberciden önce gelirse de alım bir kez söylenir', async () => {
+    const { s, billing, purchase } = rig({ storeName: 'apple' });
+    await billing.start();
+    s.answer = { ...purchase(TX), productId: 'vip_30d' };
+    let release = () => {};
+    s.verify = async () => {
+      await new Promise<void>((r) => (release = r));
+      s.verify = null;
+      return { user: { id: 'u1' } as never, replay: false, until: null, days: 30 };
+    };
+    const run = billing.buy('vip_30d');
+    await new Promise((r) => setTimeout(r, 10));
+    s.emitPurchase(s.answer);
+    release();
+    assert.equal((await run).kind, 'done');
+    await new Promise((r) => setTimeout(r, 10));
+    assert.deepEqual(s.late, []);
+  });
+
+  test('süren alımda ikinci dokunuş iPhone’da sebebini söyler, Android’de eskisi gibi susar', () => {
+    assert.match(vipOutcomeAlert({ kind: 'busy' }, 'apple')!.body, /bekleyip/);
+    assert.equal(vipOutcomeAlert({ kind: 'busy' }, 'play'), null);
   });
 });

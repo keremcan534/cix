@@ -5897,6 +5897,8 @@
  "Satıcı vazgeçti": "Seller changed their mind",
  "Satın al": "Buy",
  "Satın alma doğrulanıyor": "Verifying purchase",
+ "Satın alma sürüyor": "Purchase in progress",
+ "Önceki satın alma henüz bitmedi. Biraz bekleyip yeniden dene.": "Your previous purchase isn't finished yet. Wait a little and try again.",
  "Satın alma tamamlanamadı": "Purchase not completed",
  "Satın alma tamamlanamadı; jetonun yerinde.": "The purchase didn't go through; your coins are safe.",
  "Satın almayı yalnızca oda sahibi yapar.": "Only the room owner can buy.",

@@ -113,7 +113,7 @@ export type VipOutcome =
   | { kind: 'failed'; message: string }
   | { kind: 'unavailable' };
 
-/** What the VIP screen says after "Satın al"; null when nothing needs saying (cancelled, busy). */
+/** What the VIP screen says after "Satın al"; null when nothing needs saying (cancelled, busy on Play). */
 export function vipOutcomeAlert(o: VipOutcome, store: StoreName = 'play'): { title: string; body: string } | null {
   switch (o.kind) {
     case 'done': {
@@ -133,6 +133,9 @@ export function vipOutcomeAlert(o: VipOutcome, store: StoreName = 'play'): { tit
       return { title: 'Abonelik başlatılamadı', body: o.message };
     case 'unavailable':
       return { title: 'Abonelik', body: saleNotice(store)['no-store'] };
+    // The App Store's sheet can close with the purchase still being checked: a second tap says so (Play's has its own).
+    case 'busy':
+      return store === 'apple' ? { title: 'Satın alma sürüyor', body: 'Önceki satın alma henüz bitmedi. Biraz bekleyip yeniden dene.' } : null;
     default:
       return null;
   }
@@ -169,8 +172,9 @@ export interface SubsStore {
   connect(): Promise<boolean>;
   /** The plans Play sells, with the price of each one's base plan. */
   products(ids: string[]): Promise<SubProduct[]>;
-  /** Opens Play's payment sheet for the plan's base plan; the result comes through `listen`. */
-  buy(productId: string, accountId: string): Promise<void>;
+  /** Opens Play's payment sheet for the plan's base plan; the result comes through `listen`.
+   *  The App Store also answers with the purchase itself: one it still holds unfinished comes back only this way. */
+  buy(productId: string, accountId: string): Promise<SubPurchase | null | void>;
   owned(): Promise<SubPurchase[]>;
   /** Acknowledges it on the phone (not consumed: a subscription stays owned). */
   finish(p: SubPurchase): Promise<void>;
@@ -197,6 +201,8 @@ export function createVipBilling<U>(d: VipBillingDeps<U>) {
   let active: { productId: string; done: (o: VipOutcome) => void } | null = null;
   let ready = false;
   let starting: Promise<boolean> | null = null;
+  /** The token `buy` got as its answer and is verifying: the listener's copy of it isn't told a second time. */
+  let answered: string | null = null;
   let unlisten: (() => void) | null = null;
 
   /** One token to the server, once at a time; on its answer the app has the end, then Play's copy is acknowledged. */
@@ -236,6 +242,7 @@ export function createVipBilling<U>(d: VipBillingDeps<U>) {
   // Coin packs come through the same listener: they are the wallet's (lib/live/billing), not ours.
   const onPurchase = (p: SubPurchase) => {
     if (!VIP_PRODUCT.test(p.productId)) return;
+    if (answered && answered === p.token) return;
     void settle(p).then((o) => {
       // A renewal nobody is waiting for reaches the server quietly (the end moves on; no "Aboneliğin başladı").
       if (p.renewal && !(active && active.productId === p.productId)) return;
@@ -310,7 +317,15 @@ export function createVipBilling<U>(d: VipBillingDeps<U>) {
           slot.done = (late) => d.onLate?.(late);
           resolve(o);
         };
-        d.store.buy(productId, account).catch((e: unknown) => {
+        const asked = d.store.buy(productId, account).then((p) => {
+          if (!p || active !== slot) return;
+          answered = p.token;
+          void settle(p).then((o) => {
+            answered = null;
+            if (active === slot) slot.done(o);
+          });
+        });
+        asked.catch((e: unknown) => {
           const err = (e ?? {}) as { code?: unknown; productId?: string | null; message?: string };
           void onError({ code: String(err.code ?? 'purchase-error'), productId: err.productId ?? productId, message: err.message });
         });

@@ -96,6 +96,16 @@ const toApplePurchase = (p: ExpoIap.Purchase): StorePurchase => ({
   raw: p,
 });
 
+/**
+ * What requestPurchase answers on an iPhone. A purchase StoreKit still holds unfinished (the server couldn't check it
+ * yet) comes back with the same transaction id when it is bought again, and expo-iap tells its listeners each id once:
+ * without this answer the screen would wait for an event that never comes.
+ */
+const appleAnswer = <T>(r: ExpoIap.Purchase | ExpoIap.Purchase[] | null | undefined, to: (p: ExpoIap.Purchase) => T): T | null => {
+  const p = Array.isArray(r) ? r[0] : r;
+  return p ? to(p) : null;
+};
+
 function appleAdapter(m: typeof ExpoIap): StoreAdapter {
   return {
     connect: async () => !!(await m.initConnection()),
@@ -104,7 +114,7 @@ function appleAdapter(m: typeof ExpoIap): StoreAdapter {
       return list.map((p) => ({ id: p.id, price: p.displayPrice }));
     },
     async buy(productId, accountId) {
-      await m.requestPurchase({ request: { apple: { sku: productId, ...(UUID.test(accountId) && { appAccountToken: accountId.toLowerCase() }) } }, type: 'in-app' });
+      return appleAnswer(await m.requestPurchase({ request: { apple: { sku: productId, ...(UUID.test(accountId) && { appAccountToken: accountId.toLowerCase() }) } }, type: 'in-app' }), toApplePurchase);
     },
     owned: async () => (await m.getPendingTransactionsIOS()).map(toApplePurchase),
     async finish(p) {
@@ -137,7 +147,7 @@ function appleSubsAdapter(m: typeof ExpoIap): SubsStore {
       return list.map((p) => ({ id: p.id, price: p.displayPrice }));
     },
     async buy(productId, accountId) {
-      await m.requestPurchase({ request: { apple: { sku: productId, ...(UUID.test(accountId) && { appAccountToken: accountId.toLowerCase() }) } }, type: 'subs' });
+      return appleAnswer(await m.requestPurchase({ request: { apple: { sku: productId, ...(UUID.test(accountId) && { appAccountToken: accountId.toLowerCase() }) } }, type: 'subs' }), toAppleSub);
     },
     // Unfinished transactions only: a subscription finished before is the server's already.
     owned: async () => (await m.getPendingTransactionsIOS()).map(toAppleSub),
