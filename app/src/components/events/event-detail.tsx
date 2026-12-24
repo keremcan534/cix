@@ -20,12 +20,15 @@ import * as api from '@/lib/api';
 import { eventRewardText } from '@/lib/bag-core';
 import { END_TEXT, REMINDER_KINDS, elapsedText, lookOf, placesText, reminderLine, spanText, whenText } from '@/lib/events';
 import { MotionCover } from '@/lib/motion-scope';
+import { everyWhileShown } from '@/lib/while-shown';
 import { SCRIM, makeStyles, useTheme } from '@/theme';
 
 type Props = {
   id: number;
   /** The demo's event (no server), else null. */
   demo: api.EventItem | null;
+  /** Counts the changes saved in the form: each one reads the event again. */
+  saves?: number;
   onDemoReserve: (id: number, on: boolean) => void;
   onClose: () => void;
   /** Something changed on the server: the lists read again. */
@@ -63,7 +66,7 @@ const ACTION_LABEL: Record<string, string> = {
   reward: 'Katılım ödülü değişti',
 };
 
-export function EventDetailView({ id, demo, onDemoReserve, onClose, onChanged, onEdit, onRoom }: Props) {
+export function EventDetailView({ id, demo, saves = 0, onDemoReserve, onClose, onChanged, onEdit, onRoom }: Props) {
   const { colors } = useTheme();
   const styles = useStyles();
   const insets = useSafeAreaInsets();
@@ -84,11 +87,11 @@ export function EventDetailView({ id, demo, onDemoReserve, onClose, onChanged, o
       () => setFailed(true),
     );
   }, [id, demo]);
-  useEffect(load, [load]);
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, []);
+  // `saves`: the form behind it saved a change, so it is read again.
+  useEffect(load, [load, saves]);
+  // Second by second only while it runs (its clock); the other times are in minutes. Not while out of sight.
+  const running = e?.state === 'live';
+  useEffect(() => everyWhileShown(() => setNow(Date.now()), running ? 1000 : 15_000), [running]);
 
   /** One action on the server; the event comes back as it is now. */
   const act = async (what: string, fn: () => Promise<api.EventDetail>, done?: string) => {

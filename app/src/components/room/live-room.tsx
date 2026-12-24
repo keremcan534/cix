@@ -2899,13 +2899,14 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       if (!inRoom.length) return showAlert('Odada uygun kimse yok', 'DJ yapmak istediğin kişi odada olmalı. Yöneticiler zaten müzik çalabilir.');
       openNext({ title: 'Kimi DJ yapalım?', options: inRoom.slice(0, 30).map((uid) => ({ label: userById(uid).name, icon: 'person-add-outline' as const, onPress: () => setDj(uid, true) })) });
     };
-    openNext({
+    const djSheet = {
       title: `DJ’ler · ${djIds.length}/${max}`,
       options: [
         ...djIds.map((uid) => ({ label: `${userById(uid).name} · DJ’likten al`, icon: 'remove-circle-outline' as const, onPress: () => setDj(uid, false) })),
         ...(djIds.length < max ? [{ label: 'DJ ekle (odadakilerden)', icon: 'add-circle-outline' as const, onPress: pickNew }] : []),
       ],
-    });
+    };
+    afterSheet(() => setSheet(djSheet));
   };
   const sendMicInvite = (uid: string, seat?: number) => {
     if (offlineBlocked()) return false;

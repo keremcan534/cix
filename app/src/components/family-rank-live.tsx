@@ -16,9 +16,11 @@ import { FamilyEmblem, FamilyTag } from '@/components/family-ui';
 import { SCENES } from '@/components/fx/scenes';
 import { Backdrop } from '@/components/fx/surface';
 import { KeyboardAvoid } from '@/components/keyboard-avoid';
+import { LoadError } from '@/components/load-error';
 import { Text, TextInput } from '@/components/text';
 import { Card, Header } from '@/components/ui';
 import { showAlert } from '@/lib/alert';
+import { ApiError } from '@/lib/api';
 import { raw } from '@/lib/i18n';
 import { message } from '@/lib/live';
 import * as fam from '@/lib/live/family';
@@ -49,16 +51,28 @@ type Tab = fam.RankBoard | 'challenge';
 
 /** The ranking with rivalry on; `fallback` (the earlier week's list) with it off or an older server. */
 export function FamilyRankingOr({ fallback, ...props }: { may: fam.FamilyMay; mineId: string; onBack: () => void; onOpen: (id: string) => void; fallback: React.ReactNode }) {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const [on, setOn] = useState<boolean | null>(null);
-  useFocusEffect(
-    useCallback(() => {
+  const [failed, setFailed] = useState(false);
+  // An older server has no such address (404): the earlier list. A lost read keeps what is shown, or says so.
+  const load = useCallback(
+    () =>
       fam.prestige().then(
-        (p) => setOn(p.on),
-        () => setOn(false),
-      );
-    }, []),
+        (p) => (setOn(p.on), setFailed(false)),
+        (e) => (e instanceof ApiError && e.status === 404 ? setOn(false) : setFailed(true)),
+      ),
+    [],
   );
-  if (on === null) return null;
+  useFocusEffect(useCallback(() => void load(), [load]));
+  if (on === null)
+    return (
+      <SafeAreaView style={styles.safe}>
+        <Backdrop scene={SCENES.family} />
+        <Header title="Aile sıralaması" onBack={props.onBack} />
+        <View style={{ padding: 16 }}>{failed ? <LoadError text="Aile sıralaması okunamadı" onRetry={() => (setFailed(false), void load())} /> : <ActivityIndicator color={colors.textDim} />}</View>
+      </SafeAreaView>
+    );
   return on ? <FamilyRanking {...props} /> : <>{fallback}</>;
 }
 
@@ -68,17 +82,20 @@ export function FamilyRanking({ may, mineId, onBack, onOpen }: { may: fam.Family
   const { colors } = useTheme();
   const [tab, setTab] = useState<Tab>('week');
   const [p, setP] = useState<fam.Prestige | null>(null);
-  const [list, setList] = useState<{ rows: fam.RankRow[]; mine: fam.RankRow | null } | null>(null);
+  // With its board: a slow answer never fills another board's tab.
+  const [got, setList] = useState<{ board: Tab; rows: fam.RankRow[]; mine: fam.RankRow | null } | null>(null);
+  const list = got?.board === tab ? got : null;
+  const [lost, setLost] = useState<Tab | null>(null);
   const [ch, setCh] = useState<Awaited<ReturnType<typeof fam.challenges>> | null>(null);
   const load = useCallback(
     (t: Tab) => {
       fam.prestige().then(setP, () => undefined);
-      if (t === 'challenge') fam.challenges().then(setCh, (e) => showAlert('Yüklenemedi', message(e)));
+      setLost(null);
+      if (t === 'challenge') fam.challenges().then(setCh, () => setLost(t));
       else {
-        setList(null);
         fam.rankings(t).then(
-          (r) => setList({ rows: r.rows, mine: r.mine }),
-          (e) => showAlert('Yüklenemedi', message(e)),
+          (r) => setList({ board: t, rows: r.rows, mine: r.mine }),
+          () => setLost(t),
         );
       }
     },
@@ -107,9 +124,13 @@ export function FamilyRanking({ may, mineId, onBack, onOpen }: { may: fam.Family
           {tab === 'challenge' ? (
             ch ? (
               <Challenges data={ch} may={may} mineId={mineId} reload={() => load('challenge')} />
+            ) : lost === tab ? (
+              <LoadError text="Aile Mücadelesi okunamadı" onRetry={() => load(tab)} />
             ) : (
               <ActivityIndicator color={colors.textDim} />
             )
+          ) : !list && lost === tab ? (
+            <LoadError text="Aile sıralaması okunamadı" onRetry={() => load(tab)} />
           ) : !list ? (
             <ActivityIndicator color={colors.textDim} />
           ) : (
@@ -234,7 +255,7 @@ function Challenges({ data, may, mineId, reload }: { data: Awaited<ReturnType<ty
   };
   const c = data.current;
   const dispute = (x: fam.Challenge) =>
-    showAlert('İtiraz', 'İtirazını Aile sohbetinde değil, burada yaz: yönetim inceler ve karar verir. En az 10 harf.', [
+    showAlert('İtiraz', 'Karşı ailenin puanlarında hile olduğunu düşünüyorsan bildir; yönetim inceler ve karar verir.', [
       { text: 'Vazgeç', style: 'cancel' },
       { text: 'Hile şüphesi', onPress: () => void run(() => fam.disputeChallenge(x.id, raw('Karşı ailenin puanlarında hile şüphesi var, incelenmesini istiyoruz.')), 'İtirazın yönetime iletildi.') },
     ]);

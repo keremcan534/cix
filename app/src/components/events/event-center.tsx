@@ -6,7 +6,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from '@/lib/router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Image, Modal, Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { ActivityIndicator, FlatList, Image, Modal, Platform, Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ActionSheet } from '@/components/ActionSheet';
@@ -17,6 +17,7 @@ import { EventFormView } from '@/components/events/event-form';
 import { EventGuide } from '@/components/events/event-guide';
 import { EventReportSheet } from '@/components/events/event-report';
 import { closeEvents, useEventsOpen, type CenterOpen, type CenterTab } from '@/components/events/open';
+import { LoadError } from '@/components/load-error';
 import { Text, TextInput } from '@/components/text';
 import { Button, StateIcon } from '@/components/ui';
 import { ROOMS, userById } from '@/data/mock';
@@ -25,6 +26,7 @@ import * as api from '@/lib/api';
 import { SORT_OPTIONS, STATUS_OPTIONS, WHEN_OPTIONS, demoEvents, whenText } from '@/lib/events';
 import { liveMode } from '@/lib/live';
 import { MotionCover } from '@/lib/motion-scope';
+import { afterSheet } from '@/lib/sheet-gap';
 import { makeStyles, useTheme } from '@/theme';
 
 /** The host: mounted once for the signed-in app, shows the centre while something opened it. */
@@ -46,6 +48,20 @@ function EventCenter({ open }: { open: NonNullable<CenterOpen> }) {
   const [detail, setDetail] = useState<number | null>(open.id ?? null);
   const [form, setForm] = useState<{ edit?: api.EventDetail; room?: string } | null>(open.create ? { room: open.room } : null);
   const [filters, setFilters] = useState<Filters>(START);
+  // Opened again while it is open (a reminder tapped, a link): it goes there. A form being filled stays.
+  const [seen, setSeen] = useState(open);
+  if (open !== seen) {
+    setSeen(open);
+    if (!form) {
+      setTab(open.tab ?? 'all');
+      setDetail(open.id ?? null);
+      if (open.create) setForm({ room: open.room });
+    }
+  }
+  // Counts the saved edits: the page behind the form showed the event as it was before.
+  const [saves, setSaves] = useState(0);
+  // The next page couldn't be read: the footer offers it again instead of turning for ever.
+  const [moreFailed, setMoreFailed] = useState(false);
   const [q, setQ] = useState('');
   const [query, setQuery] = useState('');
   const [picker, setPicker] = useState<null | 'status' | 'cat' | 'when' | 'sort'>(null);
@@ -115,6 +131,7 @@ function EventCenter({ open }: { open: NonNullable<CenterOpen> }) {
     if (!live || busy.current || !more) return;
     const n = ++seq.current;
     busy.current = true;
+    setMoreFailed(false);
     api
       .eventList({ ...filters, q: query, skip: list?.length ?? 0 })
       .then((r) => {
@@ -122,7 +139,7 @@ function EventCenter({ open }: { open: NonNullable<CenterOpen> }) {
         setList((old) => [...(old ?? []), ...r.events.filter((e) => !old?.some((o) => o.id === e.id))]);
         setMore(r.more);
       })
-      .catch(() => {})
+      .catch(() => n === seq.current && setMoreFailed(true))
       .finally(() => {
         if (n === seq.current) busy.current = false;
       });
@@ -279,7 +296,7 @@ function EventCenter({ open }: { open: NonNullable<CenterOpen> }) {
             onEndReached={loadMore}
             onEndReachedThreshold={0.4}
             renderItem={({ item }) => <EventCard e={item} now={now} onPress={() => setDetail(item.id)} />}
-            ListFooterComponent={live && more ? <ActivityIndicator color={colors.primaryText} style={{ marginVertical: 12 }} /> : undefined}
+            ListFooterComponent={live && more && moreFailed ? <LoadError text="Devamı yüklenemedi" onRetry={loadMore} style={{ marginVertical: 12 }} /> : live && more ? <ActivityIndicator color={colors.primaryText} style={{ marginVertical: 12 }} /> : undefined}
           />
         ) : (
           <MineTab
@@ -322,7 +339,12 @@ function EventCenter({ open }: { open: NonNullable<CenterOpen> }) {
           onDemoReserve={(id, on) => setDemoMine((s) => (on ? new Set([...s, id]) : new Set([...s].filter((x) => x !== id))))}
           onClose={() => setDetail(null)}
           onChanged={refresh}
-          onEdit={(e) => setForm({ edit: e })}
+          saves={saves}
+          // iPhone shows one sheet at a time (lib/sheet-gap): the event closes, then its form opens.
+          onEdit={(e) => {
+            if (Platform.OS === 'ios') setDetail(null);
+            afterSheet(() => setForm({ edit: e }));
+          }}
           onRoom={goRoom}
         />
       )}
@@ -333,12 +355,17 @@ function EventCenter({ open }: { open: NonNullable<CenterOpen> }) {
           meta={meta}
           room={form.room}
           edit={form.edit}
-          onClose={() => setForm(null)}
+          onClose={() => {
+            const back = form.edit?.id;
+            setForm(null);
+            if (Platform.OS === 'ios' && back) afterSheet(() => setDetail(back));
+          }}
           onSaved={(e) => {
             setForm(null);
+            setSaves((n) => n + 1);
             setTab('mine');
             loadMine();
-            setDetail(e.id);
+            afterSheet(() => setDetail(e.id));
             showAlert(e.state === 'draft' ? 'Taslak kaydedildi' : 'Başvurun alındı', e.state === 'draft' ? 'Hazır olunca incelemeye gönderebilirsin.' : 'Yönetim inceledikten sonra Etkinlik Alanı’nda yayınlanır. Sonucu Similar Ekibi mesajlarında görürsün.');
           }}
         />

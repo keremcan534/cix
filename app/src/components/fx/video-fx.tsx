@@ -6,7 +6,7 @@
 // Phones with the module only: the web build and an older APK keep the code-drawn effects (giftVideoOf /
 // entryVideoOf say null there), and so does a phone that hasn't downloaded that clip yet.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Animated, Easing, StyleSheet, View, type LayoutChangeEvent, type TextStyle } from 'react-native';
+import { Animated, AppState, Easing, StyleSheet, View, type LayoutChangeEvent, type TextStyle } from 'react-native';
 
 import { Text } from '@/components/text';
 import type { EntryFx } from '@/components/fx/entry';
@@ -173,7 +173,8 @@ export function VideoFx({ media, muted = true, onDone, children }: { media: FxMe
     requestAnimationFrame(() => requestAnimationFrame(() => live.current && setPlaying(true)));
   };
   const failed = () => {
-    videoFails += 1;
+    // Behind another app the player never gets ready: that says nothing about whether it can.
+    if (AppState.currentState === 'active') videoFails += 1;
     done.current();
   };
   // A player that never gets ready, or never ends, still lets the next effect come.
