@@ -4,12 +4,15 @@
 // Reported: what lib/crash-guard keeps from closing the app, what the error screens (components/crash-screen)
 // catch, and crashes before the first screen (Sentry's own handler). Each report carries the app version, the
 // over-the-air update it runs (expo-updates), the environment (EXPO_PUBLIC_APP_ENV: preview / production) and
-// the signed-in server user id. Never: phone numbers, message text, query strings (lib/report-scrub).
+// the signed-in server user id. On iPhone also a screen that froze (the phone's part) and work that stood still
+// (lib/freeze-watch), with the screen's name. Never: phone numbers, message text, query strings (lib/report-scrub).
 import * as Sentry from '@sentry/react-native';
 import Constants from 'expo-constants';
 import * as Updates from 'expo-updates';
+import { AppState, Platform } from 'react-native';
 
 import { setCrashReporter } from '@/lib/crash-guard';
+import { FREEZE_MS, TICK_MS, moved, newWatch, ring } from '@/lib/freeze-watch';
 import { myServerId } from '@/lib/live';
 import { scrubBreadcrumb, scrubText, scrubUrl } from '@/lib/report-scrub';
 
@@ -29,7 +32,7 @@ export function initReporting() {
     Sentry.init({
       dsn: DSN,
       release: `similar-club@${APP_VERSION}`,
-      dist: String(Constants.expoConfig?.android?.versionCode ?? Constants.expoConfig?.ios?.buildNumber ?? '1'),
+      dist: String((Platform.OS === 'ios' ? Constants.expoConfig?.ios?.buildNumber : Constants.expoConfig?.android?.versionCode) ?? '1'),
       environment: APP_ENV,
       // Development keeps React Native's red screen and sends nothing.
       enabled: !DEV,
@@ -37,6 +40,12 @@ export function initReporting() {
       attachScreenshot: false,
       attachViewHierarchy: false,
       tracesSampleRate: 0,
+      // iPhone: a screen frozen this long is reported by the phone's own part, which does not pass beforeSend below:
+      // its own list of network addresses and touches stays off, so nothing unscrubbed leaves that way.
+      enableAppHangTracking: true,
+      appHangTimeoutInterval: FREEZE_MS / 1000,
+      enableNetworkBreadcrumbs: false,
+      enableAutoBreadcrumbTracking: false,
       beforeBreadcrumb: (b) => scrubBreadcrumb(b),
       beforeSend(event) {
         const id = myServerId();
@@ -52,10 +61,34 @@ export function initReporting() {
     if (Updates.channel) Sentry.setTag('channel', Updates.channel);
     on = true;
     setCrashReporter((error) => reportError(error, { source: 'crash-guard' }));
+    if (Platform.OS === 'ios') watchFreezes();
   } catch (e) {
     // Reporting must never be the reason the app doesn't start.
     console.warn('Hata raporlama başlatılamadı', e);
   }
+}
+
+/** Work that stood still while the app was on screen (lib/freeze-watch), for as long as the app runs. */
+function watchFreezes() {
+  let w = newWatch();
+  AppState.addEventListener('change', () => (w = moved(w)));
+  setInterval(() => {
+    const r = ring(w, Date.now(), AppState.currentState === 'active');
+    w = r.watch;
+    if (!r.froze) return;
+    try {
+      Sentry.captureMessage('Uygulama durakladı', { level: 'warning', tags: { source: 'freeze-watch' }, extra: { ms: Math.round(r.froze) } });
+    } catch {
+      // Never let a report throw.
+    }
+  }, TICK_MS);
+}
+
+/** The screen on show and the room's state, on every report from here on (components/report-where). */
+export function reportWhere(screen: string, room: string) {
+  if (!on) return;
+  Sentry.setTag('ekran', screen);
+  Sentry.setTag('oda', room);
 }
 
 /** Sends an error with a few tags (where it was caught). No-op when reporting is off. */
