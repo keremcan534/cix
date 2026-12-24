@@ -52,7 +52,7 @@ export async function signInWithApple() {
   setPendingDelete(null);
   const c = await appleCredential();
   if (!c) return null;
-  const { user, isNew } = await api.appleSignIn(c.idToken, c.nonce, c.name, deviceLabel()).catch(orWaiting('apple'));
+  const { user, isNew } = await api.appleSignIn(c.idToken, c.nonce, c.name, deviceLabel(), c.code).catch(orWaiting('apple'));
   await liveSignIn(user.name);
   return { user, isNew, needsProfile: isNew || !user.gender || user.age === null };
 }

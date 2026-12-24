@@ -9,7 +9,7 @@
 //   POST /api/auth/email/start   { email }                                     → { sent, retryAfter, challenge }   (MAIL_PROVIDERS)
 //   POST /api/auth/email/verify  { email, code, challenge, deviceKey?, deviceInfo?, device? } → { session, user, isNew }
 //   POST /api/auth/google        { idToken, deviceKey?, device? }              → { session, user, isNew }   (GOOGLE_CLIENT_IDS)
-//   POST /api/auth/apple         { idToken, nonce, name?, deviceKey?, device? } → { session, user, isNew }   (APPLE_CLIENT_IDS)
+//   POST /api/auth/apple         { idToken, nonce, name?, authorizationCode?, deviceKey?, device? } → { session, user, isNew }   (APPLE_CLIENT_IDS)
 //   POST /api/auth/password      { login, password, deviceKey?, deviceInfo?, device? } → { session, user }   (login: app ID or phone)
 //   POST /api/me/password        { password, current? }                        → { user }   (docs/SIFRE.md)
 //   POST /api/auth/restore       { restoreToken, deviceInfo?, device? }        → { session, user, isNew: false }   (Hesabımı geri al)
@@ -101,6 +101,7 @@ import { checkSwear } from './swear-filter.mjs';
 import { cleanDisplayName, reservedName } from './display-name.mjs';
 import { HttpError, auth, bannedError, canSignIn, clientIp, countRefusal, db, env, liveBan, newSession, readJson, same, selfUser, sha, tx } from './core.mjs';
 import { appleClientIds, verifyAppleIdToken } from './apple.mjs';
+import { keepAppleToken } from './apple-tokens.mjs';
 import { googleClientIds, verifyGoogleIdToken } from './google.mjs';
 import { live } from './live-settings.mjs';
 import { assertDeliverable, assertMailOn, isGmail, mailboxOf, normalizeEmail, sendMail, sendNotice } from './mail.mjs';
@@ -1082,6 +1083,9 @@ export const authRoutes = {
     await deviceGate(dev, b, find);
     await envGate(dev, b, find, 'apple');
     const { u, isNew } = await accountForApple(a, b.name, dev, b.deviceKey);
+    // For the day the account is erased (apple-tokens.mjs). An older app sends no code. A waiting account's too: the
+    // person may leave it to be erased.
+    void keepAppleToken(a, b.authorizationCode);
     return signedIn(u, dev, b, { isNew });
   },
 

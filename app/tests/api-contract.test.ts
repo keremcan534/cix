@@ -144,17 +144,19 @@ describe('Apple ile giriş', () => {
   test('token, nonce ve ilk girişteki ad gider; hesapla giriş sayılır, biten oturum cihaz anahtarına düşmez', async () => {
     const api = await startApp();
     route = (s) => (s.path === '/api/auth/apple' ? { body: { session: 'S-apple', user: USER, isNew: true } } : { body: {} });
-    const r = await api.appleSignIn('a.b.c', 'nonce-123', 'Elif', 'iPhone');
+    const r = await api.appleSignIn('a.b.c', 'nonce-123', 'Elif', 'iPhone', 'c.kod');
     assert.equal(r.isNew, true);
     const sent = seen.find((s) => s.path === '/api/auth/apple')?.body ?? {};
     assert.deepEqual([sent.idToken, sent.nonce, sent.name, sent.deviceKey, sent.device], ['a.b.c', 'nonce-123', 'Elif', 'device-key-1', 'iPhone']);
+    assert.equal(sent.authorizationCode, 'c.kod', 'hesap silinince Apple izni bununla geri alınır');
     assert.equal(store.get('similarclub:api-session'), 'S-apple');
     assert.equal(await api.signedInWithAccount(), true);
     assert.equal(await api.signedInWithGoogle(), false);
 
-    // Later sign-ins carry no name: none is sent.
+    // Later sign-ins carry no name, and Apple may give no code: neither is sent.
     await api.appleSignIn('d.e.f', 'nonce-456', '', 'iPhone');
-    assert.equal('name' in (seen.filter((s) => s.path === '/api/auth/apple')[1]?.body ?? {}), false);
+    const later = seen.filter((s) => s.path === '/api/auth/apple')[1]?.body ?? {};
+    assert.deepEqual(['name' in later, 'authorizationCode' in later], [false, false]);
   });
 });
 
