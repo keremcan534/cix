@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image, Modal, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { SwipeRow, swipeActions } from '@/components/swipe-row';
 import { Text } from '@/components/text';
 import { sheetClosed } from '@/lib/closed-sheet';
 import { useSheetMax } from '@/lib/sheet-space';
@@ -11,7 +12,14 @@ import { afterSheet } from '@/lib/sheet-gap';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 /** `icon` is an Ionicons glyph. When any option has one, the sheet becomes a left-aligned list with an icon column. */
-export type SheetOption = { label: string; onPress: () => void; destructive?: boolean; icon?: IconName };
+export type SheetOption = {
+  label: string;
+  onPress: () => void;
+  destructive?: boolean;
+  icon?: IconName;
+  /** iPhone: the red button a swipe to the left shows (components/swipe-row). */
+  swipe?: { label: string; onPress: () => void };
+};
 
 /** Cross-platform bottom sheet menu (Alert with many buttons doesn't work on web). */
 export function ActionSheet({ visible, title, titleArt, options, onClose }: { visible: boolean; title?: string; /** 3D picture before the title. */ titleArt?: number; options: SheetOption[]; onClose: () => void }) {
@@ -37,23 +45,26 @@ export function ActionSheet({ visible, title, titleArt, options, onClose }: { vi
             <Text style={styles.title}>{title}</Text>
           ))}
         <ScrollView>
-          {options.map((o) => (
+          {options.map((o) => {
+            // iPhone: a picker or another sheet opened from here waits until this one has gone (lib/sheet-gap).
+            const pick = (run: () => void) => (onClose(), afterSheet(run));
+            const swiped = o.swipe && (() => pick(o.swipe!.onPress));
+            return (
+            <SwipeRow key={o.label} label={o.swipe?.label} onAction={swiped}>
             <Pressable
-              key={o.label}
+              {...swipeActions(o.swipe?.label, swiped)}
               style={({ pressed }) => [styles.option, listed && styles.listed, pressed && { backgroundColor: colors.cardAlt }]}
               accessibilityRole="button"
-              onPress={() => {
-                onClose();
-                // iPhone: a picker or another sheet opened from here waits until this one has gone (lib/sheet-gap).
-                afterSheet(o.onPress);
-              }}
+              onPress={() => pick(o.onPress)}
             >
               {listed && (
                 <View style={styles.iconBox}>{o.icon && <GlyphIcon name={o.icon} size={20} color={o.destructive ? semantic.danger : colors.text} />}</View>
               )}
               <Text style={[styles.optionText, listed && styles.listedText, o.destructive && { color: semantic.danger }]}>{o.label}</Text>
             </Pressable>
-          ))}
+            </SwipeRow>
+            );
+          })}
         </ScrollView>
         <Pressable style={[styles.option, { marginTop: 6 }]} onPress={onClose}>
           <Text style={[styles.optionText, { color: colors.textDim }]}>Vazgeç</Text>

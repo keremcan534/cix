@@ -17,6 +17,51 @@ export function afterSheet(run: () => void, platform: string = Platform.OS) {
 }
 
 /**
+ * A sheet kept in its own state beside another one (`under`: the other's value, null when closed). On iPhone it opens
+ * once the other has closed, and `close(then)` runs `then` (going back to the other) once this one has: unless a new
+ * sheet opened from it meanwhile, which takes its place. On Android everything is at once.
+ */
+export function useSheetBeside<T>(under: unknown) {
+  const [value, setNow] = useState<T | null>(null);
+  const below = useRef(under);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  /** Whether a sheet is on its way: nothing is on screen for a moment, yet nothing has ended. */
+  const waiting = useRef(false);
+  useEffect(() => {
+    below.current = under;
+  }, [under]);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const later = useCallback((run: () => void, ms: number) => {
+    waiting.current = true;
+    timer.current = setTimeout(() => {
+      waiting.current = false;
+      run();
+    }, ms);
+  }, []);
+  const set = useCallback(
+    (next: T | null) => {
+      clearTimeout(timer.current);
+      waiting.current = false;
+      if (mustWaitForSheet(Platform.OS, below.current, next)) later(() => setNow(next), SHEET_GAP_MS);
+      else setNow(next);
+    },
+    [later],
+  );
+  const close = useCallback(
+    (then?: () => void) => {
+      set(null);
+      if (!then) return;
+      if (Platform.OS !== 'ios') return then();
+      // After what the closed sheet's button does (afterSheet): that may open another sheet, or the one below itself.
+      later(() => below.current == null && then(), SHEET_GAP_MS + 60);
+    },
+    [set, later],
+  );
+  const isWaiting = useCallback(() => waiting.current, []);
+  return [value, set, close, isWaiting] as const;
+}
+
+/**
  * useState for "which sheet is open" (null: none), every value its own <Modal>. On iPhone, going straight from one
  * sheet to another closes the first, then opens the next SHEET_GAP_MS later; anything else is at once.
  */

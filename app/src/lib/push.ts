@@ -8,12 +8,12 @@
 // and rings; a tap opens the app, where the incoming call card (components/incoming-call) answers it. Coin top-ups
 // have theirs too, "Jeton yükleme", ringing with the cash sound (lib/coin-sound; the server sends them on it, push.mjs).
 import { router } from '@/lib/router';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 
 import * as api from '@/lib/api';
 import { onAccountChange } from '@/lib/live';
 import { isCoinNotice } from '@/lib/coin-notice';
-import { isOpenChat } from '@/lib/open-chat';
+import { quietInApp } from '@/lib/open-chat';
 import { pushTarget } from '@/lib/push-target';
 
 type Notifications = typeof import('expo-notifications');
@@ -59,8 +59,8 @@ export function startPush(): Promise<void> {
       // sounds put kasa.wav in the app).
       await N.setNotificationChannelAsync('coins', { name: 'Jeton yükleme', importance: N.AndroidImportance.HIGH, sound: 'kasa.wav', vibrationPattern: [0, 90, 70, 90] });
     }
-    // Shown while the app is open as well (a message in another chat, a gift), with its sound; the chat on screen
-    // shows its own messages. A coin top-up's shows silently: the app plays the cash sound itself, once with the live
+    // While the app is open, what the app itself tells (a message, a follower, a ringing call) shows no banner and makes
+    // no sound; what nothing in it tells (a payout, a security notice) still shows (lib/open-chat quietInApp). A coin top-up's shows silently: the app plays the cash sound itself, once with the live
     // line's news of the same top-up (lib/coin-sound).
     N.setNotificationHandler({
       handleNotification: async (n) => {
@@ -71,7 +71,7 @@ export function startPush(): Promise<void> {
           (require('@/lib/coin-sound') as typeof import('@/lib/coin-sound')).playCoinSound();
           return { shouldShowBanner: true, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false };
         }
-        const show = !isOpenChat(data);
+        const show = AppState.currentState !== 'active' || !quietInApp(data);
         return { shouldShowBanner: show, shouldShowList: show, shouldPlaySound: show, shouldSetBadge: false };
       },
     });
