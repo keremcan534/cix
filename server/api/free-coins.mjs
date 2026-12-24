@@ -9,7 +9,7 @@
 // its ledger reason into sources:
 //   gift (given away): Hoş geldin, Davet ödülü, Görev ödülü, Aile sandığı, other reward coins ('odul'), Oda roketi's
 //                      coin prizes ('ugurlu', "Oda roketi …"), a purchase's first-buy and campaign extra coins ('bonus',
-//                      'kampanya'; never a test or sandbox purchase's), the coins once handed out in rooms ('canta')
+//                      'kampanya'; never a test or sandbox purchase's), Tanıtım jetonu ('tanitim', jeton.mjs), the coins once handed out in rooms ('canta')
 //   play (won back):   Şanslı hediye's rewards ('ugurlu', "Şanslı ödülü …") and the API games' wins ('oyun'): paid
 //                      for by the coins staked, so they stand apart, with those stakes beside them (`play`)
 // Left out: coins bought (Google Play, App Store, web store, Coins Bank, wholesale stock and its reversal), coins
@@ -56,12 +56,13 @@ export const FREE_SOURCES = Object.freeze([
   ['family', 'Aile sandığı', 'gift'],
   ['rocket', 'Oda roketi', 'gift'],
   ['purchase', 'Alım hediyesi ve kampanya', 'gift'],
+  ['promo', 'Tanıtım jetonu', 'gift'],
   ['room', 'Odada dağıtılan (eski)', 'gift'],
   ['reward', 'Diğer ödüller', 'gift'],
   ['lucky', 'Şanslı hediye ödülleri', 'play'],
   ['game', 'Oyun kazançları', 'play'],
 ]);
-const FREE_CHANNELS = ['hosgeldin', 'davet', 'odul', 'ugurlu', 'bonus', 'kampanya', 'canta', 'oyun'];
+const FREE_CHANNELS = ['hosgeldin', 'davet', 'odul', 'ugurlu', 'bonus', 'kampanya', 'canta', 'oyun', 'tanitim'];
 
 /** A lot's source, over `l` (coin_lots) and `g` (its ledger row). */
 const SOURCE_SQL = `CASE
@@ -74,6 +75,7 @@ const SOURCE_SQL = `CASE
   WHEN l.channel = 'oyun' THEN 'game'
   WHEN l.channel IN ('bonus', 'kampanya') THEN 'purchase'
   WHEN l.channel = 'canta' THEN 'room'
+  WHEN l.channel = 'tanitim' THEN 'promo'
   ELSE 'reward' END`;
 
 /**

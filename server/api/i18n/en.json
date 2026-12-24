@@ -2724,5 +2724,8 @@
  "Kazancının {0} tarihinden sonra da yazılması için cinsiyet doğrulamanı yap. O günden sonra doğrulanmadan aldığın hediyeler bakiyene eklenmez, sonradan da verilmez.": "Verify your gender so that your earnings are still added after {0}. After that day, gifts you get without verification aren't added to your balance, and they aren't given later either.",
  "⚠️ Bugün {0} elmas kazancın yazılmadı": "⚠️ {0} {0|diamond|diamonds} of your earnings weren't added today",
  "Cinsiyet doğrulaman olmadığı için bugün şu ana kadar {0} elmas bakiyene eklenmedi (toplam {1}).": "Because your gender isn't verified, {0} {0|diamond|diamonds} so far today weren't added to your balance ({1} in total).",
- "Doğrulandığın andan sonraki kazancın yazılır.": "Earnings from the moment you're verified are added."
+ "Doğrulandığın andan sonraki kazancın yazılır.": "Earnings from the moment you're verified are added.",
+ "Tanıtım jetonu": "Promotional coins",
+ "Tanıtım jetonu geri alındı": "Promotional coins taken back",
+ "SimilarClub yönetimi hesabına {0} tanıtım jetonu yükledi.": "SimilarClub management added {0} promotional coins to your account."
 }

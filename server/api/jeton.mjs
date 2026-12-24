@@ -10,8 +10,9 @@
 //   GET  /api/jeton/buyers                                                  (Jeton Noktası) → { buyers }
 //   POST /api/admin/jeton/bank      { user, enabled }                       (admin) → { role }
 //   POST /api/admin/jeton/wholesale { bank, coins, paymentRef, note?, ref } (admin) → { user, replay, transfer }   (no price: stock)
-//   GET  /api/admin/jeton/loads?bank=                                       (admin) → { loads, banks, rateTl }
+//   GET  /api/admin/jeton/loads?bank=                                       (admin) → { loads, promos, wholesales, banks, rateTl }
 //   POST /api/admin/jeton/load      { bank, to, coins, valueTl, paymentRef?, note?, ref } (admin) → { replay, transfer }
+//   POST /api/admin/jeton/promo     { to, coins, note, ref }                (admin) → { replay, transfer }   (Tanıtım jetonu: free, no bank)
 //   POST /api/admin/jeton/reverse   { transfer, reason? }                          (admin) → { coins, spent, transfer, escrowCoins }
 //   POST /api/admin/jeton/wholesale/reverse { transfer, reason }           (admin) → { coins, sold, priceTl, transfer }
 //   GET  /api/admin/jeton/diamond-sales?bank=&limit=                       (admin) → { sales, returnDays }
@@ -74,15 +75,18 @@ const tlOf = (v, field) => {
   if (typeof x !== 'number' || !Number.isFinite(x) || x < 0 || x > 1e9 || Math.round(x * 100) !== x * 100) throw new HttpError(400, `${field} 0 ile 1.000.000.000 TL arasında, en çok 2 ondalık olmalı`);
   return x;
 };
-/** Management's coin loads the panel lists (newest first), each with its take-back if it has one. */
-const LOADS_SELECT = `SELECT t.*, r.name AS to_name, b.name AS bank_name, x.id AS back_id, x.coins AS back_coins, x.created_at AS back_at, x.actor AS back_actor,
+/** Management's coin loads and Tanıtım jetonları the panel lists (newest first), each with its take-back if it has one. */
+const LOADS_FROM = `SELECT t.*, r.name AS to_name, r.public_no AS to_no, b.name AS bank_name, x.id AS back_id, x.coins AS back_coins, x.created_at AS back_at, x.actor AS back_actor,
        coalesce((SELECT sum(remaining) FROM coin_lots l WHERE l.transfer_id = t.id AND l.user_id = t.to_user), 0) AS unspent
   FROM coin_transfers t JOIN users r ON r.id = t.to_user LEFT JOIN users b ON b.id = t.from_user LEFT JOIN coin_transfers x ON x.reverses = t.id
- WHERE t.kind = 'admin_load'`;
+`;
+const LOADS_SELECT = `${LOADS_FROM} WHERE t.kind = 'admin_load'`;
+/** Tanıtım jetonu: management's free coins straight to a person (from_user null: no Coins Bank in it). */
+const PROMOS_SELECT = `${LOADS_FROM} WHERE t.kind = 'promo'`;
 const loadOf = (t) => ({
   id: Number(t.id),
   bank: { id: t.from_user, name: t.bank_name ?? null },
-  to: { id: t.to_user, name: t.to_name ?? null },
+  to: { id: t.to_user, name: t.to_name ?? null, publicNo: publicNoOf({ public_no: t.to_no }) },
   coins: Number(t.coins),
   valueTl: n(t.value_tl),
   paymentRef: t.payment_ref,
@@ -747,9 +751,10 @@ export const jetonRoutes = {
     // and would show it as "Jeton satışı" to the bank itself, so only an app that sends ?kinds=2 gets those rows. A
     // diamond sale's return (diamond_sale_reverse, 0 coins) likewise reads "+0 jeton" there: ?kinds=3 only.
     const k = Number(url.searchParams.get('kinds')) || 1;
-    const hide = [...(k < 2 ? ['wholesale_reverse'] : []), ...(k < 3 ? ['diamond_sale_reverse'] : [])];
+    // Tanıtım jetonu (no Coins Bank in it) is the wallet's, never this Coins Bank history's.
+    const hide = ['promo', 'promo_reverse', ...(k < 2 ? ['wholesale_reverse'] : []), ...(k < 3 ? ['diamond_sale_reverse'] : [])];
     const r = await db.query(
-      `${PLAN_PER_CALL} ${TRANSFER_SELECT} WHERE (t.from_user = $1 OR t.to_user = $1)${hide.length ? ` AND t.kind NOT IN (${hide.map((x) => `'${x}'`).join(', ')})` : ''} ORDER BY t.id DESC LIMIT 100`,
+      `${PLAN_PER_CALL} ${TRANSFER_SELECT} WHERE (t.from_user = $1 OR t.to_user = $1) AND t.kind NOT IN (${hide.map((x) => `'${x}'`).join(', ')}) ORDER BY t.id DESC LIMIT 100`,
       [u.id],
     );
     return { rows: r.rows.map(transferOf) };
@@ -847,15 +852,18 @@ export const jetonRoutes = {
     await admin(req);
     const bank = url.searchParams.get('bank');
     const one = bank && /^[0-9a-f-]{36}$/.test(bank);
-    const [loads, banks, wholesales] = await Promise.all([
+    const [loads, banks, wholesales, promos] = await Promise.all([
       db.query(`${LOADS_SELECT}${one ? ' AND t.from_user = $1' : ''} ORDER BY t.id DESC LIMIT 200`, one ? [bank] : []),
       db.query("SELECT id, name, public_no, coins FROM users WHERE role = 'coins_bank' AND deleted_at IS NULL ORDER BY name"),
       db.query(`${WHOLESALES_SELECT}${one ? ' AND t.to_user = $1' : ''} ORDER BY t.id DESC LIMIT 100`, one ? [bank] : []),
+      db.query(`${PROMOS_SELECT} ORDER BY t.id DESC LIMIT 200`),
     ]);
     return {
       loads: loads.rows.map(loadOf),
       // Added Dec 2026 (an older panel doesn't read it): the stock made (wholesale), each with its take-back if any.
       wholesales: wholesales.rows.map(wholesaleOf),
+      // Tanıtım jetonları (24 Dec 2026; an older panel doesn't read it), whichever bank is chosen: none is theirs.
+      promos: promos.rows.map(loadOf),
       banks: banks.rows.map((x) => ({ id: x.id, name: x.name, publicNo: x.public_no === null ? null : String(x.public_no), coins: Number(x.coins) })),
       rateTl: wholesaleTl(1000, live().wholesaleTl),
     };
@@ -906,7 +914,41 @@ export const jetonRoutes = {
   },
 
   /**
-   * A wrong load taken back (management only): the coins of that load still unspent in the person's account go back
+   * Tanıtım jetonu (owners, 24 Dec 2026: coins for showing the app, "maliyetsiz", apart from the Coins Bank's account):
+   * management's free coins straight to a person. No bank's stock or sale moves, no money is booked (finance gets a
+   * bonus_grant tanitim_jetonu) and no VIP points come; what they are for is asked (note).
+   */
+  async 'POST /api/admin/jeton/promo'(req) {
+    const a = await admin(req);
+    const b = await readJson(req);
+    const to = userId(b.to, 'alıcı');
+    const coins = int(b.coins, 1, TRANSFER_MAX);
+    if (!coins) throw new HttpError(400, 'Geçersiz jeton miktarı');
+    const note = optional(typeof b.note === 'string' ? b.note.trim() : b.note, 200, 'Not');
+    if (!note) throw new HttpError(400, 'Ne için verildiğini yaz');
+    const ip = clientIp(req);
+    const out = await once(to, 'coin', b.ref, async (c) => {
+      const row = (await lockUsers(c, [to])).get(to);
+      if (!row) throw new HttpError(404, 'Alıcı bulunamadı');
+      // A bank would sell them on as its stock.
+      if (row.role === 'coins_bank') throw new HttpError(409, 'Coins Bank hesabına tanıtım jetonu verilmez; stok için Jeton üret kullan');
+      await claimRef(c, to, 'coin', b.ref);
+      const transfer = await insertTransfer(
+        c,
+        "INSERT INTO coin_transfers (kind, from_user, to_user, coins, value_tl, note, actor, ip, ref) VALUES ('promo', NULL, $1, $2, 0, $3, $4, $5, $6) RETURNING id",
+        [to, coins, note, a.id, ip, b.ref],
+      );
+      await creditCoins(c, to, [{ channel: 'tanitim', amount: coins, transferId: transfer }], 'Tanıtım jetonu', b.ref, null, { actor: a.id, detail: { transfer } });
+      await audit(c, a.id, 'jeton.promo', to, { transfer, coins, note }, ip);
+    });
+    const t = await db.query(`${PROMOS_SELECT} AND t.to_user = $1 AND t.actor = $2 AND t.ref = $3`, [to, a.id, b.ref]);
+    const load = t.rowCount ? loadOf(t.rows[0]) : null;
+    if (!out.replay && load?.id) void topupNotice({ target: to, ref: `promo:${load.id}`, coins, source: 'promo' });
+    return { replay: out.replay, transfer: load };
+  },
+
+  /**
+   * A wrong load taken back (management only; a Tanıtım jetonu too: its coins go to nobody, as no bank gave them): the coins of that load still unspent in the person's account go back
    * to the bank, those a pending bond or a paid message waiting for its answer holds included (those end as withdrawn,
    * else their coins would come back to the person after the take-back); what they spent already stays spent (said in
    * the answer, with escrowCoins: the part that was held). Once per load.
@@ -921,8 +963,9 @@ export const jetonRoutes = {
     const ip = clientIp(req);
     let endedBonds = [];
     const out = await tx(async (c) => {
-      const load = (await c.query("SELECT * FROM coin_transfers WHERE id = $1 AND kind = 'admin_load'", [id])).rows[0];
+      const load = (await c.query("SELECT * FROM coin_transfers WHERE id = $1 AND kind IN ('admin_load', 'promo')", [id])).rows[0];
       if (!load) throw new HttpError(404, 'Yönetim yüklemesi bulunamadı');
+      const promo = load.kind === 'promo';
       // The load's lots in the person's account: made with it, never more.
       const lotIds = (await c.query('SELECT id FROM coin_lots WHERE transfer_id = $1 AND user_id = $2 ORDER BY id', [id, load.to_user])).rows.map((l) => Number(l.id));
       // Every account written here is locked in one id-ordered statement, as the store refund does (refundPurchase): the
@@ -930,7 +973,7 @@ export const jetonRoutes = {
       // names them). One the person started while we waited shows when read again: those locks go (ROLLBACK TO
       // SAVEPOINT) and the bigger set is locked, in order again.
       const others = async () => (await c.query(LOAD_ESCROW_PEOPLE, [load.to_user, lotIds])).rows.map((x) => x.id);
-      const want = new Set([load.from_user, load.to_user, ...(await others())]);
+      const want = new Set([...(promo ? [] : [load.from_user]), load.to_user, ...(await others())]);
       for (let round = 0; ; round++) {
         if (round > 20) throw new HttpError(503, 'Geri alma şu an yapılamadı, biraz sonra tekrar dene');
         await c.query('SAVEPOINT reverse_locks');
@@ -965,22 +1008,22 @@ export const jetonRoutes = {
       if (!coins) throw new HttpError(409, 'Bu yüklemenin jetonlarının hepsi harcanmış; geri alınacak jeton yok');
       const back = await insertTransfer(
         c,
-        "INSERT INTO coin_transfers (kind, from_user, to_user, coins, value_tl, note, actor, ip, ref, reverses) VALUES ('admin_reverse', $1, $2, $3, NULL, $4, $5, $6, $7, $8) RETURNING id",
-        [load.to_user, load.from_user, coins, `#${id} yüklemesi geri alındı${reason ? `: ${reason}` : ''}`.slice(0, 200), a.id, ip, `geri:${id}`, id],
+        "INSERT INTO coin_transfers (kind, from_user, to_user, coins, value_tl, note, actor, ip, ref, reverses) VALUES ($9, $1, $2, $3, NULL, $4, $5, $6, $7, $8) RETURNING id",
+        [load.to_user, promo ? load.to_user : load.from_user, coins, `#${id} yüklemesi geri alındı${reason ? `: ${reason}` : ''}`.slice(0, 200), a.id, ip, `geri:${id}`, id, promo ? 'promo_reverse' : 'admin_reverse'],
       );
       const detail = { transfer: back, reverses: id };
       // Server refs (':'): no phone can take them first.
       // Both phones read their balance again once this commits (live-line.mjs).
-      lineWallet(c, [load.to_user, load.from_user]);
-      await move(c, load.to_user, 'coin', -coins, 'Yanlış jeton yüklemesi geri alındı', `jeton-geri:${id}`, load.from_user, {
-        channel: 'jeton_noktasi',
+      lineWallet(c, promo ? [load.to_user] : [load.to_user, load.from_user]);
+      await move(c, load.to_user, 'coin', -coins, promo ? 'Tanıtım jetonu geri alındı' : 'Yanlış jeton yüklemesi geri alındı', `jeton-geri:${id}`, load.from_user, {
+        channel: promo ? 'tanitim' : 'jeton_noktasi',
         actor: a.id,
         detail: { ...detail, lots: taken.map(({ lot, channel, amount }) => ({ lot, channel, amount })) },
       });
       // One portion back per lot taken, pointing at it and keeping its lock: coins that came from a store purchase keep
       // the store lock in the bank and stay on the purchase's trail (purchase lot → load lot → this one), so a refund of
       // that purchase still finds them. A plain fresh 'toptan' lot would wash them clean.
-      await creditCoins(
+      if (!promo) await creditCoins(
         c,
         load.from_user,
         taken.map((t) => ({ channel: 'toptan', amount: t.amount, lockHours: t.lockHours, transferId: back, sourceLot: t.lot, sourceUser: load.to_user })),
@@ -999,14 +1042,14 @@ export const jetonRoutes = {
           await queueEvent(c, { type: 'refund', idempotency_key: `jeton-yukleme-geri-${id}`, occurred_at: new Date().toISOString(), original_key: `jeton-yukleme-${id}`, amount: tlText(kurus), reason: 'Yönetim yüklemesi geri alındı' });
       }
       // A wrong load gives no VIP points: all of it comes off, spent coins too (never below 0).
-      await addVipPoints(c, load.to_user, -Number(load.coins), 'admin_reverse', `geri:${id}`);
+      if (!promo) await addVipPoints(c, load.to_user, -Number(load.coins), 'admin_reverse', `geri:${id}`);
       // escrowCoins (added Dec 2026; an older panel reads coins, spent and transfer): the part of `coins` that waited in
       // a pending bond or paid message, which ended (their ids in the audit).
       const escrowCoins = Math.min(held, coins);
       await audit(
         c,
         a.id,
-        'jeton.admin_reverse',
+        promo ? 'jeton.promo_reverse' : 'jeton.admin_reverse',
         load.to_user,
         {
           load: id,

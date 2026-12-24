@@ -2724,5 +2724,8 @@
  "Kazancının {0} tarihinden sonra da yazılması için cinsiyet doğrulamanı yap. O günden sonra doğrulanmadan aldığın hediyeler bakiyene eklenmez, sonradan da verilmez.": "Qazancının {0} tarixindən sonra da yazılması üçün cins doğrulamasından keç. O gündən sonra doğrulanmadan aldığın hədiyyələr balansına əlavə olunmur, sonradan da verilmir.",
  "⚠️ Bugün {0} elmas kazancın yazılmadı": "⚠️ Bu gün {0} almaz qazancın yazılmadı",
  "Cinsiyet doğrulaman olmadığı için bugün şu ana kadar {0} elmas bakiyene eklenmedi (toplam {1}).": "Cins doğrulaman olmadığı üçün bu gün indiyə qədər {0} almaz balansına əlavə olunmadı (cəmi {1}).",
- "Doğrulandığın andan sonraki kazancın yazılır.": "Doğrulandığın andan sonrakı qazancın yazılır."
+ "Doğrulandığın andan sonraki kazancın yazılır.": "Doğrulandığın andan sonrakı qazancın yazılır.",
+ "Tanıtım jetonu": "Tanıtım jetonu",
+ "Tanıtım jetonu geri alındı": "Tanıtım jetonu geri alındı",
+ "SimilarClub yönetimi hesabına {0} tanıtım jetonu yükledi.": "SimilarClub rəhbərliyi hesabına {0} tanıtım jetonu yüklədi."
 }

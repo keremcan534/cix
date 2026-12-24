@@ -17,6 +17,7 @@ const SOURCE = {
   web: (n) => `Kredi kartıyla aldığın ${n} jeton hesabına yüklendi.`,
   test: (n) => `${n} test jetonu hesabına yüklendi.`,
   admin: (n) => `SimilarClub yönetimi hesabına ${n} jeton yükledi.`,
+  promo: (n) => `SimilarClub yönetimi hesabına ${n} tanıtım jetonu yükledi.`,
   stock: (n) => `Coins Bank stoğuna ${n} jeton eklendi.`,
 };
 

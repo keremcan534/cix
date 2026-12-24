@@ -477,6 +477,7 @@ export const PANEL_ROUTES = new Set([
   // Yönetim jeton yüklemesi: management's loads to people and taking a wrong one back (the panel's Süper yönetici).
   'GET /api/admin/jeton/loads',
   'POST /api/admin/jeton/load',
+  'POST /api/admin/jeton/promo',
   'POST /api/admin/jeton/reverse',
   // Elmas bozdurmaları: who sold diamonds to which bank, and giving a mistaken one back (jeton.mjs reverseDiamondSale).
   'GET /api/admin/jeton/diamond-sales',
