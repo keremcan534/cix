@@ -501,7 +501,7 @@ export default function SettingsScreen() {
               title="Hesabı sil"
               chevron={false}
               onPress={() =>
-                // Live mode: deleted on the server right away (asked twice), then this phone starts over.
+                // Live mode: sent to the server (asked twice), where it waits 7 days; this phone starts over.
                 liveMode()
                   ? confirmDeleteLiveAccount(resetAll)
                   : showAlert('Hesabı sil', 'Hesabın ve kişisel verilerin silinecek. Aktif abonelikleri mağazadan ayrıca iptal etmen gerekir. Devam edilsin mi?', [

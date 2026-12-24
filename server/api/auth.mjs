@@ -12,12 +12,15 @@
 //   POST /api/auth/apple         { idToken, nonce, name?, deviceKey?, device? } → { session, user, isNew }   (APPLE_CLIENT_IDS)
 //   POST /api/auth/password      { login, password, deviceKey?, deviceInfo?, device? } → { session, user }   (login: app ID or phone)
 //   POST /api/me/password        { password, current? }                        → { user }   (docs/SIFRE.md)
+//   POST /api/auth/restore       { restoreToken, deviceInfo?, device? }        → { session, user, isNew: false }   (Hesabımı geri al)
 //   POST /api/auth/logout        { all? }                                      → { loggedOut }
 //   GET  /api/sessions                                                         → { sessions }
 //   POST /api/sessions/revoke    { id }                                        → { revoked }
 // Emülatör engeli (device-env.mjs): after the ban check, a sign-in from a device that reports itself as an emulator
 // (deviceInfo.emu), or that Play Integrity says is not genuine (integrity, while switched on), gets 403 { code:
 // 'emulator_blocked' | 'device_unverified' } before any account is made; staff and allowed IDs pass.
+// Silinmeyi bekleyen hesap (account-wait.mjs, docs/HESAP_SILME.md): a sign-in within 7 days of "Hesabı sil" brings the
+// account back; one sent with `askRestore: true` gets 403 { code: 'delete_pending', eraseAt, restoreToken } instead.
 // Tek cihaz: every sign-in ends the account's other app sessions (single-device.mjs); the old phone's next call gets
 // 401 { code: 'signed_in_elsewhere' } and its open live line hears 'signed_out' at once.
 // Adding an address or a phone number to the signed-in account (never merges two accounts):
@@ -96,12 +99,13 @@ import crypto from 'node:crypto';
 import { checkText } from './contact-filter.mjs';
 import { checkSwear } from './swear-filter.mjs';
 import { cleanDisplayName, reservedName } from './display-name.mjs';
-import { HttpError, auth, bannedError, clientIp, countRefusal, db, env, liveBan, newSession, readJson, same, selfUser, sha, tx } from './core.mjs';
+import { HttpError, auth, bannedError, canSignIn, clientIp, countRefusal, db, env, liveBan, newSession, readJson, same, selfUser, sha, tx } from './core.mjs';
 import { appleClientIds, verifyAppleIdToken } from './apple.mjs';
 import { googleClientIds, verifyGoogleIdToken } from './google.mjs';
 import { live } from './live-settings.mjs';
 import { assertDeliverable, assertMailOn, isGmail, mailboxOf, normalizeEmail, sendMail, sendNotice } from './mail.mjs';
 import { welcomeNewAccount } from './referrals.mjs';
+import { dayText, restoreAccount } from './account-wait.mjs';
 import { endOtherSessions } from './single-device.mjs';
 import { CREW_DEVICE_MAX } from './crew-rule.mjs';
 import { envGate } from './device-env.mjs';
@@ -299,6 +303,17 @@ async function signedIn(u, dev, b, more = {}, byPassword = false) {
     await audit(db, { actor: u.id, role: 'user', action: 'sign_in', sanction: ban.id, target: u.id, device: dev?.id ?? null, result: 'blocked' });
     throw bannedError(ban, { appealSession: await newSession(u.id, b.device, { deviceId: dev?.id ?? null, scope: 'appeal' }) });
   }
+  // "Hesabı sil" was asked for and its days aren't over (account-wait.mjs): an app that asks the person first gets the
+  // day and a key for its "Hesabımı geri al"; an older one, with no such screen, gets the account back as it was.
+  if (u.erase_at) {
+    if (b.askRestore === true) {
+      // One key at a time: the last screen asked is the one that answers.
+      await db.query("DELETE FROM sessions WHERE user_id = $1 AND scope = 'restore'", [u.id]);
+      const restoreToken = await newSession(u.id, b.device, { deviceId: dev?.id ?? null, scope: 'restore', byPassword });
+      throw Object.assign(new HttpError(403, `Bu hesap ${dayText(u.erase_at)} günü silinecek`), { extra: { code: 'delete_pending', eraseAt: u.erase_at, serverNow: new Date().toISOString(), restoreToken } });
+    }
+    u = await restoreAccount(u.id);
+  }
   if (more.isNew) u = (await welcomeNewAccount(u.id)) ?? u;
   const session = await newSession(u.id, b.device, { deviceId: dev?.id ?? null, byPassword });
   // Tek cihaz: the account's other phones are signed out now (single-device.mjs).
@@ -340,22 +355,31 @@ async function refuseSecondAccount(c, dev, tried) {
        SELECT EXISTS (SELECT 1 FROM auth_identities i WHERE i.user_id = u.id AND i.provider = 'google') AS google,
               EXISTS (SELECT 1 FROM auth_identities i WHERE i.user_id = u.id AND i.provider = 'apple') AS apple,
               EXISTS (SELECT 1 FROM auth_identities i WHERE i.user_id = u.id AND i.provider = 'email') AS email,
-              $2::boolean AND u.phone IS NOT NULL AS phone, a.last_seen_at, u.id, u.public_no
+              $2::boolean AND u.phone IS NOT NULL AS phone, a.last_seen_at, u.id, u.public_no, u.erase_at
          FROM (SELECT user_id, max(last_seen_at) AS last_seen_at FROM device_accounts WHERE device_id = ANY($1::bigint[]) GROUP BY user_id) a
          JOIN users u ON u.id = a.user_id
-        WHERE u.deleted_at IS NULL) x
+        WHERE ${canSignIn('u')}) x
       WHERE google OR apple OR email OR phone
-      ORDER BY last_seen_at DESC LIMIT $3`,
+      ORDER BY erase_at IS NOT NULL, last_seen_at DESC LIMIT $3`,
     [dev.matched, PHONE_SIGN_IN, CREW_DEVICE_MAX],
   );
   const o = r.rows[0];
   if (!o) return;
   const crew = (await c.query('SELECT 1 FROM crew_devices WHERE device_id = ANY($1::bigint[]) AND ended_at IS NULL LIMIT 1', [dev.matched])).rowCount > 0;
-  if (crew && r.rowCount < CREW_DEVICE_MAX) return;
+  // An Ekip cihazı counts the accounts in use only: a tester who deletes one opens the next at once.
+  if (crew && r.rows.filter((x) => !x.erase_at).length < CREW_DEVICE_MAX) return;
   const method = o.google ? 'google' : o.apple ? 'apple' : o.email ? 'email' : 'phone';
   const maskedId = maskedPublicNo(o.public_no);
-  const e = new HttpError(409, crew ? `Bu Ekip cihazında zaten ${CREW_DEVICE_MAX} hesap var. Yeni hesap açmak için önce birini sil.` : DEVICE_HAS_ACCOUNT[tried](maskedId ? ` (ID: ${maskedId})` : ''));
-  e.extra = crew ? { code: 'device_has_account' } : { code: 'device_has_account', method, ...(maskedId ? { maskedId } : {}) };
+  const shownId = maskedId ? ` (ID: ${maskedId})` : '';
+  const e = new HttpError(
+    409,
+    crew
+      ? `Bu Ekip cihazında zaten ${CREW_DEVICE_MAX} hesap var. Yeni hesap açmak için önce birini sil.`
+      : o.erase_at
+        ? `Bu telefonda silinmeyi bekleyen bir hesap var${shownId}. ${dayText(o.erase_at)} günü silinecek; yeni hesabı ondan sonra açabilirsin. O hesaba giriş yaparsan geri alırsın.`
+        : DEVICE_HAS_ACCOUNT[tried](shownId),
+  );
+  e.extra = crew ? { code: 'device_has_account' } : { code: 'device_has_account', method, ...(maskedId ? { maskedId } : {}), ...(o.erase_at ? { eraseAt: o.erase_at } : {}) };
   Object.defineProperty(e, 'refusal', { value: { device: dev.id, user: o.id, tried, method, app: dev.app ?? null, platform: dev.platform ?? null } });
   throw e;
 }
@@ -658,7 +682,7 @@ async function accountFor(phone, name, dev, deviceKey, retried = false) {
     const n = cleanName(name);
     const out = await tx(async (c) => {
       if (validKey(deviceKey)) {
-        const r = await c.query(`UPDATE users u SET phone = $2 WHERE device_key_hash = $1 AND phone IS NULL AND deleted_at IS NULL AND NOT ${HAS_IDENTITY} RETURNING *`, [
+        const r = await c.query(`UPDATE users u SET phone = $2 WHERE device_key_hash = $1 AND phone IS NULL AND ${canSignIn('u')} AND NOT ${HAS_IDENTITY} RETURNING *`, [
           sha(`device:${deviceKey}`),
           phone,
         ]);
@@ -683,7 +707,7 @@ async function accountFor(phone, name, dev, deviceKey, retried = false) {
   }
 }
 
-const BY_IDENTITY = 'SELECT u.* FROM auth_identities i JOIN users u ON u.id = i.user_id WHERE i.provider = $1 AND i.subject = $2 AND u.deleted_at IS NULL';
+const BY_IDENTITY = `SELECT u.* FROM auth_identities i JOIN users u ON u.id = i.user_id WHERE i.provider = $1 AND i.subject = $2 AND ${canSignIn('u')}`;
 
 /**
  * EMAIL_LINK_GOOGLE: the one live account whose Google sign-in has this Gmail address and that has no e-mail
@@ -693,7 +717,7 @@ async function googleAccountWith(q, email, lock = false) {
   if (!EMAIL_LINK_GOOGLE || !isGmail(email)) return null;
   const r = await q.query(
     `SELECT u.* FROM auth_identities i JOIN users u ON u.id = i.user_id
-      WHERE i.provider = 'google' AND lower(i.email) = $1 AND u.deleted_at IS NULL
+      WHERE i.provider = 'google' AND lower(i.email) = $1 AND ${canSignIn('u')}
         AND NOT EXISTS (SELECT 1 FROM auth_identities e WHERE e.user_id = u.id AND e.provider = 'email')
       LIMIT 2 ${lock ? 'FOR UPDATE OF u' : ''}`,
     [email],
@@ -707,7 +731,7 @@ async function emailAccountFor(q, g, lock = false) {
   if (!email || !isGmail(email)) return null;
   const r = await q.query(
     `SELECT u.* FROM auth_identities i JOIN users u ON u.id = i.user_id
-      WHERE i.provider = 'email' AND i.subject = $1 AND u.deleted_at IS NULL
+      WHERE i.provider = 'email' AND i.subject = $1 AND ${canSignIn('u')}
         AND NOT EXISTS (SELECT 1 FROM auth_identities x WHERE x.user_id = u.id AND x.provider = 'google') ${lock ? 'FOR UPDATE OF u' : ''}`,
     [email],
   );
@@ -718,7 +742,7 @@ async function emailAccountFor(q, g, lock = false) {
 async function deviceAccountWithout(q, deviceKey, provider, lock = false) {
   if (!validKey(deviceKey)) return null;
   const r = await q.query(
-    `SELECT * FROM users u WHERE device_key_hash = $1 AND deleted_at IS NULL
+    `SELECT * FROM users u WHERE device_key_hash = $1 AND ${canSignIn('u')}
        AND NOT EXISTS (SELECT 1 FROM auth_identities i WHERE i.user_id = u.id AND i.provider = $2) ${lock ? 'FOR UPDATE' : ''}`,
     [sha(`device:${deviceKey}`), provider],
   );
@@ -746,11 +770,11 @@ async function accountForEmail(email, dev, deviceKey, retried = false) {
       // A Google account on another domain uses this address: not joined by itself (googleAccountWith), and no
       // second account with the same address either. Google first, then the address in Ayarlar.
       if (EMAIL_LINK_GOOGLE && !isGmail(email)) {
-        const g = await c.query("SELECT 1 FROM auth_identities i JOIN users u ON u.id = i.user_id WHERE i.provider = 'google' AND lower(i.email) = $1 AND u.deleted_at IS NULL LIMIT 1", [email]);
+        const g = await c.query(`SELECT 1 FROM auth_identities i JOIN users u ON u.id = i.user_id WHERE i.provider = 'google' AND lower(i.email) = $1 AND ${canSignIn('u')} LIMIT 1`, [email]);
         if (g.rowCount) throw Object.assign(new HttpError(409, "Bu adres bir Google hesabına bağlı. Google ile giriş yap; adresi sonra Ayarlar'dan ekleyebilirsin."), { extra: { code: 'use_google' } });
       }
       // An Apple account has this address: Apple first (on the iPhone), then the address in Ayarlar.
-      const a = await c.query("SELECT 1 FROM auth_identities i JOIN users u ON u.id = i.user_id WHERE i.provider = 'apple' AND lower(i.email) = $1 AND u.deleted_at IS NULL LIMIT 1", [email]);
+      const a = await c.query(`SELECT 1 FROM auth_identities i JOIN users u ON u.id = i.user_id WHERE i.provider = 'apple' AND lower(i.email) = $1 AND ${canSignIn('u')} LIMIT 1`, [email]);
       if (a.rowCount) throw Object.assign(new HttpError(409, "Bu adres bir Apple hesabına bağlı. iPhone'da Apple ile giriş yap; adresi sonra Ayarlar'dan ekleyebilirsin."), { extra: { code: 'use_apple' } });
       // The store reviewers' address is exempt: a reviewer's test phone may already have an account.
       if (!isReview('email', email)) {
@@ -793,7 +817,7 @@ async function accountForGoogle(g, dev, deviceKey, retried = false) {
       // second account with the same address either.
       const email = normalizeEmail(g.email ?? '');
       if (EMAIL_LINK_GOOGLE && email && !isGmail(email)) {
-        const e = await c.query("SELECT 1 FROM auth_identities i JOIN users u ON u.id = i.user_id WHERE i.provider = 'email' AND i.subject = $1 AND u.deleted_at IS NULL", [email]);
+        const e = await c.query(`SELECT 1 FROM auth_identities i JOIN users u ON u.id = i.user_id WHERE i.provider = 'email' AND i.subject = $1 AND ${canSignIn('u')}`, [email]);
         if (e.rowCount) throw Object.assign(new HttpError(409, 'Bu adresle e-posta koduyla giriş yapan bir hesap var. E-posta koduyla giriş yap.'), { extra: { code: 'use_email' } });
       }
       await refuseSecondAccount(c, dev, 'google');
@@ -834,7 +858,7 @@ async function accountForApple(a, name, dev, deviceKey, retried = false) {
       // An e-mail sign-in has this address: no second account with it.
       const email = normalizeEmail(a.email ?? '');
       if (email) {
-        const e = await c.query("SELECT 1 FROM auth_identities i JOIN users u ON u.id = i.user_id WHERE i.provider = 'email' AND i.subject = $1 AND u.deleted_at IS NULL", [email]);
+        const e = await c.query(`SELECT 1 FROM auth_identities i JOIN users u ON u.id = i.user_id WHERE i.provider = 'email' AND i.subject = $1 AND ${canSignIn('u')}`, [email]);
         if (e.rowCount) throw Object.assign(new HttpError(409, 'Bu adresle e-posta koduyla giriş yapan bir hesap var. E-posta koduyla giriş yap.'), { extra: { code: 'use_email' } });
       }
       await refuseSecondAccount(c, dev, 'apple');
@@ -886,7 +910,7 @@ export const authRoutes = {
     if (!validKey(deviceKey)) throw new HttpError(400, 'Geçersiz cihaz anahtarı');
     const n = cleanName(name);
     const hash = sha(`device:${deviceKey}`);
-    const find = async () => (await db.query('SELECT * FROM users WHERE device_key_hash = $1 AND deleted_at IS NULL', [hash])).rows[0] ?? null;
+    const find = async () => (await db.query(`SELECT * FROM users u WHERE device_key_hash = $1 AND ${canSignIn('u')}`, [hash])).rows[0] ?? null;
     const dev = await deviceOf(b);
     await deviceGate(dev, b, find);
     await envGate(dev, b, find, 'dev');
@@ -921,9 +945,9 @@ export const authRoutes = {
     if (!(await checkCode('sms', phone, code, b.challenge, clientIp(req)))) throw new HttpError(400, 'Kod yanlış');
     const dev = await deviceOf(b);
     const find = async () => {
-      const found = (await db.query('SELECT * FROM users WHERE phone = $1 AND deleted_at IS NULL', [phone])).rows[0];
+      const found = (await db.query(`SELECT * FROM users u WHERE phone = $1 AND ${canSignIn('u')}`, [phone])).rows[0];
       if (found || !validKey(b.deviceKey)) return found ?? null;
-      return (await db.query('SELECT * FROM users WHERE device_key_hash = $1 AND phone IS NULL AND deleted_at IS NULL', [sha(`device:${b.deviceKey}`)])).rows[0] ?? null;
+      return (await db.query(`SELECT * FROM users u WHERE device_key_hash = $1 AND phone IS NULL AND ${canSignIn('u')}`, [sha(`device:${b.deviceKey}`)])).rows[0] ?? null;
     };
     await deviceGate(dev, b, find);
     await envGate(dev, b, find, 'phone');
@@ -943,7 +967,7 @@ export const authRoutes = {
     if (typeof b.password !== 'string' || !b.password) throw new HttpError(400, 'Şifreni yaz');
     const row = (
       await db.query(
-        `SELECT u.id, p.hash FROM users u LEFT JOIN user_passwords p ON p.user_id = u.id WHERE ${login.phone ? 'u.phone' : 'u.public_no'} = $1 AND u.deleted_at IS NULL`,
+        `SELECT u.id, p.hash FROM users u LEFT JOIN user_passwords p ON p.user_id = u.id WHERE ${login.phone ? 'u.phone' : 'u.public_no'} = $1 AND ${canSignIn('u')}`,
         [login.phone ?? login.no],
       )
     ).rows[0];
@@ -959,7 +983,7 @@ export const authRoutes = {
     }
     if (!good) throw Object.assign(new HttpError(400, 'ID, telefon numarası ya da şifre yanlış'), { extra: { code: 'wrong_password' } });
     await tried.right();
-    const find = async () => (await db.query('SELECT * FROM users WHERE id = $1 AND deleted_at IS NULL', [row.id])).rows[0] ?? null;
+    const find = async () => (await db.query(`SELECT * FROM users u WHERE id = $1 AND ${canSignIn('u')}`, [row.id])).rows[0] ?? null;
     await deviceGate(dev, b, find);
     await envGate(dev, b, find, 'password');
     const u = await find();
@@ -990,6 +1014,25 @@ export const authRoutes = {
       });
     }
     return out;
+  },
+
+  /**
+   * "Hesabımı geri al": the key a sign-in gave (delete_pending) opens the account it was for, once, within a day. The
+   * person was checked by that sign-in, so nothing is asked again; a ban since then still holds (signedIn).
+   */
+  async 'POST /api/auth/restore'(req) {
+    const b = await readJson(req);
+    const over = () => Object.assign(new HttpError(401, 'Bu ekranın süresi doldu; yeniden giriş yap'), { extra: { code: 'restore_expired' } });
+    if (typeof b.restoreToken !== 'string' || !/^[A-Za-z0-9_-]{20,100}$/.test(b.restoreToken)) throw over();
+    const s = (await db.query("DELETE FROM sessions WHERE token_hash = $1 AND scope = 'restore' RETURNING user_id, by_password, expires_at > now() AS live", [sha(b.restoreToken)])).rows[0];
+    if (!s?.live) throw over();
+    const u = (await db.query(`SELECT * FROM users u WHERE id = $1 AND ${canSignIn('u')}`, [s.user_id])).rows[0];
+    if (!u) throw over();
+    const dev = await deviceOf(b);
+    const find = async () => u;
+    await deviceGate(dev, b, find);
+    await envGate(dev, b, find, 'restore');
+    return signedIn(u, dev, { ...b, askRestore: false }, { isNew: false }, s.by_password);
   },
 
   /** E-mail sign-in, step 1: a code to the address. Off (503, feature 'email') until MAIL_PROVIDERS is set. */
@@ -1151,7 +1194,7 @@ export const authRoutes = {
         if (!me) throw new HttpError(404, 'Hesap bulunamadı');
         const other = await c.query(
           `SELECT 1 FROM auth_identities i JOIN users x ON x.id = i.user_id
-            WHERE i.user_id <> $1 AND x.deleted_at IS NULL AND ((i.provider = 'email' AND i.subject = $2) OR (i.provider IN ('google', 'apple') AND lower(i.email) = $2)) LIMIT 1`,
+            WHERE i.user_id <> $1 AND ${canSignIn('x')} AND ((i.provider = 'email' AND i.subject = $2) OR (i.provider IN ('google', 'apple') AND lower(i.email) = $2)) LIMIT 1`,
           [u.id, email],
         );
         if (other.rowCount) throw taken();

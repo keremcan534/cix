@@ -372,6 +372,9 @@ export async function auth(req, { appeal = false, q = db } = {}) {
   return u;
 }
 
+/** SQL: `u`'s account can still be signed in to: it is live, or waits to be erased (account-wait.mjs). */
+export const canSignIn = (u) => `(${u}.deleted_at IS NULL OR ${u}.erase_at IS NOT NULL)`;
+
 export const SESSION_DAYS = 30;
 export const STORE_SESSION_DAYS = 7;
 
@@ -384,7 +387,7 @@ export const STORE_SESSION_DAYS = 7;
 export async function newSession(userId, device = '', { deviceId = null, scope = 'full', byPassword = false } = {}) {
   const token = crypto.randomBytes(32).toString('base64url');
   const label = typeof device === 'string' ? device.trim().slice(0, 60) : '';
-  const days = scope === 'appeal' ? 1 : scope === 'store' ? STORE_SESSION_DAYS : SESSION_DAYS;
+  const days = scope === 'appeal' || scope === 'restore' ? 1 : scope === 'store' ? STORE_SESSION_DAYS : SESSION_DAYS;
   await db.query(`INSERT INTO sessions (token_hash, user_id, expires_at, device, device_id, scope, by_password) VALUES ($1, $2, now() + interval '${days} days', $3, $4, $5, $6)`, [
     sha(token),
     userId,

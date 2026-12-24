@@ -5,7 +5,7 @@
 SIMILARCLUB LTD · Company No. 17598000 · 71-75 Shelton Street, Covent Garden, London, WC2H 9JQ, United Kingdom · support@similarclub.online · https://similarclub.online
 
 ## 1. Talep yolları
-Uygulamada: Ben > Ayarlar > Hesabı sil. Güvenlik için yeniden giriş yapmanız istenebilir; onaydan sonra hesap hemen silinir. Uygulama olmadan: https://similarclub.online/delete-account sayfasındaki adımlarla support@similarclub.online adresine yazın. Uygulamayı yüklemeniz veya kullanıcı ID'nizi bilmeniz gerekmez. Uygulamanın kaldırılması hesabı silmez.
+Uygulamada: Ben > Ayarlar > Hesabı sil. Güvenlik için yeniden giriş yapmanız istenebilir; onaydan sonra hesap hemen kapanır ve 7 gün sonra kalıcı olarak silinir. Bu 7 gün içinde aynı hesapla giriş yaparsanız hesabınızı geri alabilirsiniz. Uygulama olmadan: https://similarclub.online/delete-account sayfasındaki adımlarla support@similarclub.online adresine yazın. Uygulamayı yüklemeniz veya kullanıcı ID'nizi bilmeniz gerekmez. Uygulamanın kaldırılması hesabı silmez.
 ## 2. İşlem
 Talep sahibi, orantılı güvenlik doğrulamasından geçer. Silmenin sonuçları, devam eden abonelikler, satın alınmış jetonlar ve kesinleşmiş yayıncı/ajans kazançları hakkında bilgi verilir. Gereksiz telefon veya destek engeli oluşturulmaz. Silme talebi onaylandığında hesap erişimi sonlandırılır; talep durumu ve tamamlanma bilgisi kullanıcıya iletilir.
 ## 3. Veri kapsamı
