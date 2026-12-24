@@ -20,6 +20,7 @@ import { callsAvailable, liveCalls, liveMode, loadProfileRoom } from '@/lib/live
 import { CHAT_ROOM_EVERY_MS, chatRoomPill } from '@/lib/chat-room-pill';
 import type { HereRoom } from '@/lib/follow-room';
 import { isLiveUser } from '@/lib/live/messages';
+import { everyWhileActive } from '@/lib/live/while-active';
 import { usePresenceVersion } from '@/lib/presence';
 import { useApp } from '@/store';
 import { useKeepAwakeWhileFocused } from '@/lib/keep-awake-focus';
@@ -57,10 +58,10 @@ export default function ChatScreen() {
           })
           .catch(() => {});
       read();
-      const timer = setInterval(read, CHAT_ROOM_EVERY_MS);
+      const stop = everyWhileActive(read, CHAT_ROOM_EVERY_MS);
       return () => {
         alive = false;
-        clearInterval(timer);
+        stop();
       };
     }, [id]),
   );

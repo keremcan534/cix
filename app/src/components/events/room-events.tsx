@@ -15,8 +15,9 @@ import { Button } from '@/components/ui';
 import { showAlert } from '@/lib/alert';
 import * as api from '@/lib/api';
 import { useCycle } from '@/lib/beat';
-import { elapsedText, lookOf, spanText, whenText } from '@/lib/events';
+import { bannerLine, lookOf, whenText } from '@/lib/events';
 import { useSheetMax } from '@/lib/sheet-space';
+import { everyWhileShown } from '@/lib/while-shown';
 import { useSettings } from '@/store';
 import { SCRIM, makeStyles, useTheme } from '@/theme';
 
@@ -35,9 +36,20 @@ export function EventRoomBanner({ data, rank, onChanged }: { data: RoomEvents | 
   const e = running ?? next;
   useEffect(() => {
     if (!e) return;
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, [e]);
+    // Looked at each second, drawn only when what it says changed: the wait before an event moves once a minute, and an
+    // event a day away drew the banner every second all day. Not while the app is in the background.
+    const says = (t: number) => `${bannerLine(e, !!running, t)}|${t >= new Date(e.startsAt).getTime() - EARLY_MS}`;
+    let last = says(now);
+    const look = () => {
+      const t = Date.now();
+      if (says(t) === last) return;
+      last = says(t);
+      setNow(t);
+    };
+    look();
+    return everyWhileShown(look, 1000);
+    // `now` is what this draw shows and is set from here: a new one isn't a new clock.
+  }, [e, running]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!e) return null;
   const look = lookOf(e.theme);
   const start = new Date(e.startsAt).getTime();
@@ -60,7 +72,7 @@ export function EventRoomBanner({ data, rank, onChanged }: { data: RoomEvents | 
         {e.theme === 'pk' ? <Image source={eventTypeArt('pk')!} style={styles.crest} resizeMode="contain" accessibilityIgnoresInvertColors /> : <Ionicons name={look.icon} size={18} color="#fff" />}
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={styles.kicker} numberOfLines={1}>
-            {running ? `CANLI ETKİNLİK · ${elapsedText(now - new Date(running.startedAt ?? running.startsAt).getTime())}` : start > now ? `YAKLAŞAN · ${spanText(start - now)} sonra` : 'BAŞLAMAK ÜZERE'}
+            {bannerLine(e, !!running, now)}
           </Text>
           <Text style={styles.title} numberOfLines={1}>
             {e.title}

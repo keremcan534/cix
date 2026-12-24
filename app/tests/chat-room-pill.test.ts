@@ -58,6 +58,6 @@ describe('Sohbet üst çubuğundaki oda hapı', () => {
     assert.ok(pill > 0);
     assert.ok(pill < src.indexOf('callsAvailable() ?'), 'hap arama düğmelerinden önce (solunda)');
     assert.match(src, /useFocusEffect/);
-    assert.match(src, /setInterval\(read, CHAT_ROOM_EVERY_MS\)/);
+    assert.match(src, /everyWhileActive\(read, CHAT_ROOM_EVERY_MS\)/);
   });
 });

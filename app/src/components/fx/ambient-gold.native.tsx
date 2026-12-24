@@ -9,7 +9,7 @@
 // blur and no outline (the old lit outline, a wide stroke round each, looked like a grey ring; a blur costs a phone
 // without a strong GPU more than all the rest).
 import { Canvas, Fill, Path, Shader, Skia } from '@shopify/react-native-skia';
-import { memo, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { useFrameCallback, useSharedValue } from 'react-native-reanimated';
 
@@ -71,17 +71,22 @@ const Rays = memo(function Rays({ w, h }: { w: number; h: number }) {
 });
 
 function Embers({ w, h }: { w: number; h: number }) {
-  const clock = useStepClock(useInSight());
+  const inSight = useInSight();
+  const clock = useStepClock(inSight);
   const count = useSharedValue(HIGH);
   const frames = useSharedValue(0);
   const slow = useSharedValue(0);
-  useFrameCallback((f) => {
+  const probe = useFrameCallback((f) => {
     'worklet';
     if (frames.value > 70) return;
     frames.value += 1;
     if ((f.timeSincePreviousFrame ?? 16) > 26) slow.value += 1;
     if (slow.value > 18) count.value = LOW;
-  });
+  }, false);
+  // Behind another screen it rests with the clock: a frame callback, even an idle one, wakes the UI thread on every refresh.
+  useEffect(() => {
+    probe.setActive(inSight);
+  }, [probe, inSight]);
   const embers = useMemo(() => EMBERS, []);
   // Each ember where it is at time t, its size swelling and fading as it rises.
   const small = useStepPath(clock, (b) => {

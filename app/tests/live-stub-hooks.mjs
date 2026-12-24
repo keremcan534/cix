@@ -23,7 +23,16 @@ const STUBS = {
     export const AppState = {
       currentState: 'active',
       addEventListener: (type, l) => (type === 'change' && A.listeners.add(l), { remove: () => void A.listeners.delete(l) }),
-    };`,
+    };
+    // The ornaments' clocks (lib/beat): how many steps they took is counted in globalThis.__animated.sets.
+    const M = (globalThis.__animated ??= { sets: 0 });
+    class Value {
+      constructor(v) { this.v = v; }
+      setValue(v) { this.v = v; M.sets++; }
+      interpolate() { return this; }
+    }
+    const run = { start: () => {}, stop: () => {} };
+    export const Animated = { Value, timing: () => run, multiply: (a) => a, add: (a) => a, modulo: (a) => a };`,
   'expo-notifications': `
     const n = (globalThis.__notifications ??= { token: 'fcm-token-1', listeners: 0 });
     const sub = () => (n.listeners++, { remove: () => void n.listeners-- });
@@ -120,6 +129,7 @@ const STUBS = {
       return [s.v, s.set];
     }
     export const useCallback = (f) => f;
+    export const useMemo = (f) => f();
     export const useRef = (first) => (drawing ? slot(() => ({ current: first })) : { current: first });
     export function useEffect(run, deps) {
       if (!drawing) {
@@ -161,6 +171,8 @@ const STUBS = {
         },
       };
     };`,
+  // In sight unless the test covers it (globalThis.__inSight = false).
+  '@/lib/motion-scope': `export const useInSight = () => globalThis.__inSight ?? true;`,
   // The timed reads (lib/live/while-active), run by the test: globalThis.__timedReads.run(ms) runs the reads made
   // every `ms`, as if that time had passed with the app on screen.
   '@/lib/live/while-active': `

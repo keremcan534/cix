@@ -1,10 +1,11 @@
 // Live mode (lib/live): Oda Sahibi Merkezi of my server room (GET /api/rooms/owner-stats, server/api/room-owner.mjs).
 // This session's visitors, the peak, the gifts in the room, the level progress and the hourly listeners, counted on
-// the server. Read when the room card opens and every 20 seconds while it stays open; only the room's owner gets
+// the server. Read when the room card opens and every 20 seconds while it stays open on screen; only the room's owner gets
 // them (the server checks). They stay in the room screen's memory only; nothing is saved on the phone.
 import { useEffect, useState } from 'react';
 
 import * as api from '@/lib/api';
+import { everyWhileActive } from '@/lib/live/while-active';
 
 const EVERY_MS = 20_000;
 
@@ -20,10 +21,10 @@ export function useOwnerStats(roomId: string, enabled: boolean): api.ServerOwner
         () => undefined, // a failed read keeps the last numbers
       );
     void load();
-    const t = setInterval(load, EVERY_MS);
+    const stop = everyWhileActive(() => void load(), EVERY_MS);
     return () => {
       on = false;
-      clearInterval(t);
+      stop();
     };
   }, [roomId, enabled]);
   return read?.roomId === roomId ? read.stats : null;

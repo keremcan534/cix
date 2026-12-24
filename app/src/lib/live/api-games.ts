@@ -7,6 +7,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import * as api from '@/lib/api';
 import { NO_GAMES, parseApiGames, parseApiLaunch, parseGameWins, type ApiGames, type ApiLaunch, type ApiWin } from '@/lib/api-games-core';
 import { liveMode, myServerId, onAccountChange } from '@/lib/live';
+import { everyWhileActive } from '@/lib/live/while-active';
 import { remoteConfig, useRemoteConfig } from '@/lib/remote-control';
 
 let state: ApiGames = NO_GAMES;
@@ -108,10 +109,10 @@ export function useGameWins(): ApiWin[] {
         .then((r) => alive && setWins(parseGameWins(r)))
         .catch(() => {});
     void read();
-    const t = setInterval(read, 60_000);
+    const stop = everyWhileActive(read, 60_000);
     return () => {
       alive = false;
-      clearInterval(t);
+      stop();
     };
   }, [on]);
   return on ? wins : [];
