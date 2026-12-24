@@ -3,13 +3,13 @@
 // sits exactly inside the ring; `reach` how far the picture goes from its centre. The art is drawn larger than the
 // avatar box and overflows it on purpose; on a seat it stays inside the seat's cell (lib/seat-cell).
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { Animated, Easing, View, type ImageSourcePropType, type ViewStyle } from 'react-native';
+import { Animated, View, type ImageSourcePropType, type ViewStyle } from 'react-native';
 
 import { eventFrameOf } from '@/components/events/event-dress-art';
 import { cosmeticById } from '@/data/catalog';
 import { FRAME_ART_SIZES, type FrameArtSize } from '@/data/frame-art';
 import { ART_BREATHE, artFit, seatArt, seatPhotoDisc, type SeatRoom } from '@/lib/seat-cell';
-import { swing, useCycle } from '@/lib/beat';
+import { swing, useCycleOn, useSlowCycle, type Cycle } from '@/lib/beat';
 import { useInSight } from '@/lib/motion-scope';
 import { MovingImage } from '@/components/moving-image';
 import { useSettings } from '@/store';
@@ -56,45 +56,28 @@ function useMovingPlace(want: boolean) {
 /** A moving frame's sheet (the app's own): its frames in a grid, each 288 px with a clear 2 px round it, 85 ms each. */
 const SHEET = { px: 288, gutter: 2, cols: 6, frames: 26, ms: 85 } as const;
 const SHEET_CELL = SHEET.px + 2 * SHEET.gutter;
-/** One clock for every frame that plays from a sheet, on the native driver while any does: they all read the same steps. */
-const sheetClock = new Animated.Value(0);
-let sheetsOn = 0;
-let sheetRun: Animated.CompositeAnimation | null = null;
-function useSheetClock(on: boolean) {
-  useEffect(() => {
-    if (!on) return;
-    if (++sheetsOn === 1) {
-      sheetClock.setValue(0);
-      sheetRun = Animated.loop(Animated.timing(sheetClock, { toValue: SHEET.frames, duration: SHEET.frames * SHEET.ms, easing: Easing.linear, useNativeDriver: true }));
-      sheetRun.start();
-    }
-    return () => {
-      if (--sheetsOn > 0) return;
-      sheetRun?.stop();
-      sheetRun = null;
-    };
-  }, [on]);
-}
-/** The sheet's steps at 1 px a frame side, scaled to the drawn size by the picture's own box. */
-const sheetShift = (frame: number) => {
+/** The sheet's steps over one cycle at 1 px a frame side, scaled to the drawn size by the picture's own box. */
+const sheetShift = (t: Cycle, frame: number) => {
   const k = frame / SHEET.px;
   const at = Array.from({ length: SHEET.frames }, (_, i) => i);
-  const inputRange = at.flatMap((i) => [i, i + 0.999]);
+  const inputRange = at.flatMap((i) => [i / SHEET.frames, (i + 0.999) / SHEET.frames]);
   const out = (f: (i: number) => number) => at.flatMap((i) => [f(i), f(i)]);
   return {
-    x: sheetClock.interpolate({ inputRange, outputRange: out((i) => -((i % SHEET.cols) * SHEET_CELL + SHEET.gutter) * k), extrapolate: 'clamp' }),
-    y: sheetClock.interpolate({ inputRange, outputRange: out((i) => -(Math.floor(i / SHEET.cols) * SHEET_CELL + SHEET.gutter) * k), extrapolate: 'clamp' }),
+    x: t.interpolate({ inputRange, outputRange: out((i) => -((i % SHEET.cols) * SHEET_CELL + SHEET.gutter) * k), extrapolate: 'clamp' }),
+    y: t.interpolate({ inputRange, outputRange: out((i) => -(Math.floor(i / SHEET.cols) * SHEET_CELL + SHEET.gutter) * k), extrapolate: 'clamp' }),
     w: SHEET.cols * SHEET_CELL * k,
     h: Math.ceil(SHEET.frames / SHEET.cols) * SHEET_CELL * k,
   };
 };
 /**
  * A frame played from its sheet: one picture unpacked once and moved under a window the size of the frame. An animated
- * file is unpacked again for every step, the phone's busiest work in a room of them.
+ * file is unpacked again for every step, the phone's busiest work in a room of them. All of them step together on the
+ * slow clock (lib/beat), one picture a step: on a loop of their own the phone worked on every refresh of the screen, 60 or
+ * 120 a second, for a picture that changes 12 times.
  */
 function SheetFrame({ sheet, frame, style }: { sheet: ImageSourcePropType; frame: number; style: ViewStyle }) {
-  useSheetClock(true);
-  const shift = useMemo(() => sheetShift(frame), [frame]);
+  const t = useSlowCycle(SHEET.frames * SHEET.ms, true);
+  const shift = useMemo(() => sheetShift(t, frame), [t, frame]);
   return (
     <View pointerEvents="none" style={[style, { overflow: 'hidden' }]}>
       <Animated.Image source={sheet} fadeDuration={0} style={{ position: 'absolute', left: 0, top: 0, width: shift.w, height: shift.h, transform: [{ translateX: shift.x }, { translateY: shift.y }] }} />
@@ -195,7 +178,9 @@ export function ArtFrame({ art, size, still, maxScale = 1.8, room, rim, children
   const plays = !calm && !lowData && inSight && size >= MOVING_MIN;
   const among = useMovingPlace(!!art.motion && plays);
   const moving = art.sheet ? plays : among;
-  const t = useCycle(3200, !calm);
+  // Behind a frame that plays from its sheet only the glow breathes: in the sheet's own steps, so the phone doesn't draw
+  // the room again between two pictures for it.
+  const t = useCycleOn(!!art.sheet && moving, 3200, !calm);
   const breath = useMemo(() => ({ glow: swing(t, 0.12, 0.4), scale: [{ scale: swing(t, 1, ART_BREATHE) }] }), [t]);
   const inset = (size - avatar) / 2;
   const place = {

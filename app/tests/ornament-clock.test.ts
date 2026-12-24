@@ -19,16 +19,16 @@ const go = (s: string) => {
   AppState.currentState = s;
   g.__appState.change(s);
 };
-/** The steps taken in `ms`. */
+/** The steps taken in `ms`, 10 ms at a time as a phone's timers fire (one long tick runs a timer set on the way at its end). */
 const steps = (ms: number) => {
   const from = g.__animated.sets;
-  mock.timers.tick(ms);
+  for (let t = 0; t < ms; t += 10) mock.timers.tick(10);
   return g.__animated.sets - from;
 };
 
 beforeEach(() => {
   AppState.currentState = 'active';
-  mock.timers.enable({ apis: ['setInterval', 'Date'], now: 1_000_000 });
+  mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 1_000_000 });
 });
 afterEach(() => mock.timers.reset());
 
