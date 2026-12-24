@@ -1255,17 +1255,20 @@ describe('Odalar', () => {
     assert.equal(impactOf('private_album_price', 500, 0), 'Özel albüm kapatıldı (500 jetondu).');
     assert.equal(impactOf('vip_extend_price', 0, 5000), 'VIP koruma dönemi fiyatı 0 → 5.000 jeton.');
     assert.equal(impactOf('vip_extend_price', 5000, 0), 'VIP koruma dönemi kapatıldı (5.000 jetondu).');
-    assert.equal(validate('room_staff_away_minutes', 1), 1);
-    for (const v of [0, 61, 2.5, '5']) refused(() => validate('room_staff_away_minutes', v), /Yetkilisiz oda/);
+    // 0: an unattended room never closes (owners, 24 Dec 2026).
+    for (const v of [0, 1, 60]) assert.equal(validate('room_staff_away_minutes', v), v);
+    for (const v of [-1, 61, 2.5, '5']) refused(() => validate('room_staff_away_minutes', v), /Yetkilisiz oda/);
     assert.equal(validate('boss_seat_coins', 50_000), 50_000);
     for (const v of [999, 25_500, 1_001_000]) refused(() => validate('boss_seat_coins', v), /Patron koltuğu: tek seferde en az 1\.000–1\.000\.000 jeton arasında, 1\.000'in katı/);
     assert.equal(validate('boss_seat_minutes', 60), 60);
     refused(() => validate('boss_seat_minutes', 0), /Patron koltuğu süresi/);
     // Closing sooner than 3 minutes, or a seat price that more than doubles or halves, asks again.
-    assert.deepEqual([isBig('room_staff_away_minutes', 5, 3), isBig('room_staff_away_minutes', 5, 2), isBig('room_staff_away_minutes', 5, null)], [false, true, false]);
+    assert.deepEqual([isBig('room_staff_away_minutes', 5, 3), isBig('room_staff_away_minutes', 5, 2), isBig('room_staff_away_minutes', 5, null), isBig('room_staff_away_minutes', 5, 0)], [false, true, false, true]);
     assert.deepEqual([isBig('boss_seat_coins', 25_000, 50_000), isBig('boss_seat_coins', 25_000, 51_000), isBig('boss_seat_coins', 25_000, 12_000)], [false, true, true]);
     assert.equal(isBig('boss_seat_minutes', 10, 1), false);
     assert.equal(impactOf('room_staff_away_minutes', 5, 10), 'Yetkilisiz kalan oda 5 → 10 dakika sonra kapanır.');
+    assert.equal(impactOf('room_staff_away_minutes', 5, 0), 'Yetkilisiz kalan oda artık kendiliğinden kapanmaz (önce 5 dakika sonra kapanıyordu).');
+    assert.equal(impactOf('room_staff_away_minutes', 0, 5), 'Yetkilisiz kalan oda 5 dakika sonra kapanır (önce hiç kapanmıyordu).');
     assert.equal(impactOf('boss_seat_coins', 25_000, 30_000), 'Boş koltuğa oturmak için tek seferde 25.000 → 30.000 jeton.');
     assert.equal(impactOf('boss_seat_minutes', 10, 15), 'Patron koltuğunda oturma ve uzatma 10 → 15 dakika.');
     const s = snapshotOf([{ key: 'boss_seat_coins', value: 40_000 }, { key: 'room_staff_away_minutes', value: 90 }]);

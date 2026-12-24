@@ -296,7 +296,7 @@ export function valueText(key: LiveKey, v: LiveValue, { stored = false, names = 
     case 'room_open_min_wealth':
       return typeof v === 'number' ? (v === 0 ? 'Herkes açabilir' : `Cömertlik Lv.${v} ve üstü`) : String(v);
     case 'room_staff_away_minutes':
-      return typeof v === 'number' ? `${fmtNum(v)} dakika sonra kapanır` : String(v);
+      return typeof v === 'number' ? (v === 0 ? 'Hiç kapanmaz' : `${fmtNum(v)} dakika sonra kapanır`) : String(v);
     case 'room_admin_open':
       return v === 1 ? 'Açık: yöneticiler de açar' : v === 0 ? 'Kapalı: yalnız oda sahibi' : String(v);
     case 'boss_seat_coins':

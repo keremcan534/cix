@@ -259,4 +259,50 @@ describe('Yetkilisiz oda', () => {
     assert.ok(await until(async () => (await rowOf(room)).paused_at !== null));
     assert.equal(lkCalls.slice(from).filter((c) => (c.method === 'SendData' || c.method === 'DeleteRoom') && c.body.room === name).length, 0, 'kimse yokken haber de silme de yok');
   });
+
+  test('ayar 0: yetkilisi olmayan oda, dolu da boş da olsa, kapanmaz; süren sayım silinir; dakikaya dönünce sayım baştan', async () => {
+    voice.set(name, [owner.user.id, guest.user.id]);
+    assert.ok(await until(async () => (await rowOf(room)).paused_at === null), 'sahip açar');
+    voice.set(name, [guest.user.id]);
+    await sweeps();
+    assert.notEqual((await rowOf(room)).no_staff_since, null, 'sayım sürüyor');
+    await setLive({ room_staff_away_minutes: 0 });
+    assert.ok(await until(async () => (await rowOf(room)).no_staff_since === null), 'süren sayım silinir');
+    const from = lkCalls.length;
+    // A count left from before (as if a look of the old setting wrote it last) closes nothing either.
+    await ago(room, 500);
+    await sweeps();
+    assert.deepEqual(await rowOf(room), { no_staff_since: null, paused_at: null, closed_at: null }, 'dolu oda açık');
+    voice.delete(name);
+    await sweeps();
+    assert.deepEqual(await rowOf(room), { no_staff_since: null, paused_at: null, closed_at: null }, 'boş oda da açık');
+    // Owners, 24 Dec 2026: while nothing closes, the list shows the empty rooms too.
+    await h.sql.query('DELETE FROM room_presence WHERE room = $1', [name]);
+    assert.equal(await listed(guest, room), true, 'boş oda listede');
+    // An empty room comes after the ones with people, also when its last score is higher.
+    const other = await signUp('Dolu Oda Sahibi');
+    const full = (await ok(call('POST', '/api/rooms', { title: 'Dolu Oda' }, other.session), 'dolu oda')).room.id;
+    voice.set(`oda-${full}`, [other.user.id]);
+    await ok(hook('participant_joined', { room: { name: `oda-${full}` }, participant: { identity: other.user.id, sid: `PA_${rnd(4)}` } }), 'dolu odaya giriş');
+    const ids = (await ok(call('GET', '/api/rooms', null, guest.session), 'liste')).rooms.map((r) => r.id);
+    assert.ok(ids.indexOf(full) >= 0 && ids.indexOf(full) < ids.indexOf(room), 'dolu oda önce');
+    await ok(token(guest, room), 'misafir yetkili olmadan girer');
+    assert.deepEqual(packets(from).filter((p) => ['closing', 'closed'].includes(p.type)), [], 'kapanma bildirisi yok');
+    // A room that rests already still waits for its staff.
+    await h.sql.query('UPDATE rooms SET paused_at = now() WHERE id = $1', [room]);
+    voice.set(name, [guest.user.id]);
+    await sweeps();
+    assert.notEqual((await rowOf(room)).paused_at, null, 'dinlenen oda kendiliğinden açılmaz');
+    assert.equal(await listed(guest, room), false, 'dinlenen oda listede yok');
+    voice.set(name, [owner.user.id, guest.user.id]);
+    assert.ok(await until(async () => (await rowOf(room)).paused_at === null), 'sahip gelince açılır');
+    voice.set(name, [guest.user.id]);
+    await sweeps();
+    await setLive({ room_staff_away_minutes: null });
+    assert.ok(await until(async () => (await rowOf(room)).no_staff_since !== null), 'dakikaya dönünce sayım başlar');
+    await sweeps();
+    assert.equal((await rowOf(room)).paused_at, null, 'hemen kapanmaz, süre baştan işler');
+    await h.sql.query('DELETE FROM room_presence WHERE room = $1', [name]);
+    assert.equal(await listed(guest, room), false, 'dakikada boş oda yine listede yok');
+  });
 });
