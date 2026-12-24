@@ -6,9 +6,10 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from '@/lib/router';
 import { useState } from 'react';
-import { Modal, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { KeyboardAvoid } from '@/components/keyboard-avoid';
 import { Text, TextInput } from '@/components/text';
 import { GlossButton } from '@/components/fx/float';
 import { PressableScale } from '@/components/fx/surface';
@@ -39,7 +40,7 @@ export function ShopGiftSheet({ item, to, onClose }: { item: Cosmetic | null; to
   const { colors, semantic } = useTheme();
   const styles = useStyles();
   const { height } = useWindowDimensions();
-  const { bottom } = useSafeAreaInsets();
+  const { top, bottom } = useSafeAreaInsets();
   const room = roomPeopleNow();
   const [tab, setTab] = useState<Tab>('recent');
   const [picked, setPicked] = useState<GiftPerson | null>(to ?? null);
@@ -117,84 +118,88 @@ export function ShopGiftSheet({ item, to, onClose }: { item: Cosmetic | null; to
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
       <MotionCover>
-        <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Kapat" />
-        <View style={[styles.sheet, { maxHeight: Math.round(height * 0.9), paddingBottom: Math.max(16, bottom + 8) }]}>
-          <View style={styles.head}>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={styles.title} numberOfLines={1}>
-                {item.name} · hediye et
-              </Text>
-              <Text style={styles.meta}>{meta} · çantasına gider</Text>
-            </View>
-            <Pressable onPress={onClose} hitSlop={8} style={styles.close} accessibilityRole="button" accessibilityLabel="Kapat">
-              <Ionicons name="close" size={20} color={colors.textDim} />
-            </Pressable>
-          </View>
-
-          <View style={styles.tabs} accessibilityRole="tablist">
-            {TABS.map((t) => (
-              <Pressable key={t.key} onPress={() => setTab(t.key)} hitSlop={4} style={[styles.chip, tab === t.key && styles.chipOn]} accessibilityRole="tab" accessibilityState={{ selected: tab === t.key }}>
-                <Text style={[styles.chipText, tab === t.key && styles.chipTextOn]}>{t.label}</Text>
-              </Pressable>
-            ))}
-          </View>
-
-          <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-            {tab === 'id' && (
-              <View style={styles.idRow}>
-                <TextInput
-                  value={typed}
-                  onChangeText={(v) => {
-                    setTyped(v);
-                    setFindError(null);
-                  }}
-                  onSubmitEditing={() => void find()}
-                  placeholder="8 ya da 12 haneli ID"
-                  placeholderTextColor={colors.textDim}
-                  keyboardType="number-pad"
-                  maxLength={16}
-                  style={styles.input}
-                  accessibilityLabel="Kişinin uygulama ID'si"
-                />
-                <PressableScale hitSlop={6} onPress={() => void find()}>
-                  <GlossButton label={finding ? 'Aranıyor' : 'Bul'} tone="action" small />
-                </PressableScale>
+        {/* The window doesn't shrink for the keyboard: without this it covers the boxes and the button. */}
+        <KeyboardAvoid style={styles.wrap}>
+          <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Kapat" />
+          <View style={[styles.sheet, { marginTop: top, maxHeight: Math.round(height * 0.9), paddingBottom: Math.max(16, bottom + 8) }]}>
+            <View style={styles.head}>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={styles.title} numberOfLines={1}>
+                  {item.name} · hediye et
+                </Text>
+                <Text style={styles.meta}>{meta} · çantasına gider</Text>
               </View>
-            )}
-            {tab === 'id' && !!findError && <Text style={styles.error}>{findError}</Text>}
-            {shown.length === 0 ? (
-              <Text style={styles.empty}>{tab === 'recent' ? 'Henüz kimseyle sohbet etmedin. ID ile bulabilirsin.' : tab === 'room' ? 'Odada şu an kimse yok.' : 'Kişinin ID’sini yazıp Bul’a dokun.'}</Text>
-            ) : (
-              shown.map((p) => {
-                const on = picked?.id === p.id;
-                return (
-                  <Pressable key={p.id} onPress={() => setPicked(p)} style={[styles.person, on && styles.personOn]} accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={p.name}>
-                    <Photo uri={p.avatar} kind="face" style={styles.face} />
-                    <Text style={styles.personName} numberOfLines={1}>
-                      {p.name}
-                    </Text>
-                    {on && <Ionicons name="checkmark-circle" size={20} color={semantic.action} />}
-                  </Pressable>
-                );
-              })
-            )}
+              <Pressable onPress={onClose} hitSlop={8} style={styles.close} accessibilityRole="button" accessibilityLabel="Kapat">
+                <Ionicons name="close" size={20} color={colors.textDim} />
+              </Pressable>
+            </View>
 
-            {durations.length > 1 && (
-              <>
-                <Text style={styles.label}>Süre</Text>
-                <View style={styles.durations} accessibilityRole="radiogroup" accessibilityLabel="Süre">
-                  {durations.map((o) => {
-                    const on = o.days === chosen.days;
-                    return (
-                      <Pressable key={String(o.days)} onPress={() => setDays(o.days)} hitSlop={4} style={[styles.duration, on && styles.durationOn]} accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={`${o.days} gün, ${o.price.toLocaleString('tr-TR')} jeton`}>
-                        <Text style={[styles.durationText, on && styles.durationTextOn]}>{o.days}g</Text>
-                      </Pressable>
-                    );
-                  })}
+            <View style={styles.tabs} accessibilityRole="tablist">
+              {TABS.map((t) => (
+                <Pressable key={t.key} onPress={() => setTab(t.key)} hitSlop={4} style={[styles.chip, tab === t.key && styles.chipOn]} accessibilityRole="tab" accessibilityState={{ selected: tab === t.key }}>
+                  <Text style={[styles.chipText, tab === t.key && styles.chipTextOn]}>{t.label}</Text>
+                </Pressable>
+              ))}
+            </View>
+
+            <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+              {tab === 'id' && (
+                <View style={styles.idRow}>
+                  <TextInput
+                    value={typed}
+                    onChangeText={(v) => {
+                      setTyped(v);
+                      setFindError(null);
+                    }}
+                    onSubmitEditing={() => void find()}
+                    placeholder="8 ya da 12 haneli ID"
+                    placeholderTextColor={colors.textDim}
+                    keyboardType="number-pad"
+                    maxLength={16}
+                    style={styles.input}
+                    accessibilityLabel="Kişinin uygulama ID'si"
+                  />
+                  <PressableScale hitSlop={6} onPress={() => void find()}>
+                    <GlossButton label={finding ? 'Aranıyor' : 'Bul'} tone="action" small />
+                  </PressableScale>
                 </View>
-              </>
-            )}
+              )}
+              {tab === 'id' && !!findError && <Text style={styles.error}>{findError}</Text>}
+              {shown.length === 0 ? (
+                <Text style={styles.empty}>{tab === 'recent' ? 'Henüz kimseyle sohbet etmedin. ID ile bulabilirsin.' : tab === 'room' ? 'Odada şu an kimse yok.' : 'Kişinin ID’sini yazıp Bul’a dokun.'}</Text>
+              ) : (
+                shown.map((p) => {
+                  const on = picked?.id === p.id;
+                  return (
+                    <Pressable key={p.id} onPress={() => setPicked(p)} style={[styles.person, on && styles.personOn]} accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={p.name}>
+                      <Photo uri={p.avatar} kind="face" style={styles.face} />
+                      <Text style={styles.personName} numberOfLines={1}>
+                        {p.name}
+                      </Text>
+                      {on && <Ionicons name="checkmark-circle" size={20} color={semantic.action} />}
+                    </Pressable>
+                  );
+                })
+              )}
 
+              {durations.length > 1 && (
+                <>
+                  <Text style={styles.label}>Süre</Text>
+                  <View style={styles.durations} accessibilityRole="radiogroup" accessibilityLabel="Süre">
+                    {durations.map((o) => {
+                      const on = o.days === chosen.days;
+                      return (
+                        <Pressable key={String(o.days)} onPress={() => setDays(o.days)} hitSlop={4} style={[styles.duration, on && styles.durationOn]} accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={`${o.days} gün, ${o.price.toLocaleString('tr-TR')} jeton`}>
+                          <Text style={[styles.durationText, on && styles.durationTextOn]}>{o.days}g</Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </>
+              )}
+            </ScrollView>
+
+            {/* Below the list, not at its end: with 30 chats the keyboard shrinks the list and the note was out of sight. */}
             <TextInput
               value={note}
               onChangeText={(v) => setNote(v.slice(0, GIFT_NOTE_MAX))}
@@ -204,28 +209,29 @@ export function ShopGiftSheet({ item, to, onClose }: { item: Cosmetic | null; to
               style={[styles.input, styles.note]}
               accessibilityLabel="Hediyeye kısa not"
             />
-          </ScrollView>
 
-          <View style={styles.footer}>
-            {block ? <Text style={styles.warn}>{block}</Text> : null}
-            <PressableScale hitSlop={7} onPress={busy ? undefined : send}>
-              <GlossButton
-                label={busy ? 'Gönderiliyor' : `Hediye et · ${chosen.price.toLocaleString('tr-TR')}`}
-                tone={block || !picked ? 'locked' : 'money'}
-                icon={block ? <Ionicons name="lock-closed" size={14} color={colors.textDim} /> : <Icon3D name="coin" size={18} />}
-              />
-            </PressableScale>
-            <Text style={styles.fine}>Alıcıya elmas ya da kazanç yazılmaz; eşya yalnız kullanılır.</Text>
+            <View style={styles.footer}>
+              {block ? <Text style={styles.warn}>{block}</Text> : null}
+              <PressableScale hitSlop={7} onPress={busy ? undefined : send}>
+                <GlossButton
+                  label={busy ? 'Gönderiliyor' : `Hediye et · ${chosen.price.toLocaleString('tr-TR')}`}
+                  tone={block || !picked ? 'locked' : 'money'}
+                  icon={block ? <Ionicons name="lock-closed" size={14} color={colors.textDim} /> : <Icon3D name="coin" size={18} />}
+                />
+              </PressableScale>
+              <Text style={styles.fine}>Alıcıya elmas ya da kazanç yazılmaz; eşya yalnız kullanılır.</Text>
+            </View>
           </View>
-        </View>
+        </KeyboardAvoid>
       </MotionCover>
     </Modal>
   );
 }
 
 const useStyles = makeStyles(({ colors, edge, semantic }) => ({
-  backdrop: { flex: 1, backgroundColor: SCRIM },
-  sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: colors.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 12, ...edge.sheet },
+  wrap: { flex: 1, justifyContent: 'flex-end' },
+  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: SCRIM },
+  sheet: { flexShrink: 1, backgroundColor: colors.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 12, ...edge.sheet },
   head: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingBottom: 6 },
   title: { color: colors.text, fontFamily: fonts.display, fontSize: 18, lineHeight: 24 },
   meta: { color: colors.textDim, fontSize: 12 },
@@ -243,7 +249,7 @@ const useStyles = makeStyles(({ colors, edge, semantic }) => ({
   empty: { color: colors.textDim, fontSize: 13, textAlign: 'center', paddingVertical: 12 },
   idRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   input: { flex: 1, minWidth: 0, color: colors.text, fontSize: 15, borderWidth: 1, borderColor: colors.border, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9, outlineStyle: 'none' } as object,
-  note: { flex: 0, marginTop: 6 },
+  note: { flex: 0, marginTop: 4, marginHorizontal: 16, marginBottom: 8 },
   error: { color: colors.red, fontSize: 12 },
   label: { color: colors.textDim, fontSize: 13, fontWeight: '700', marginTop: 6 },
   durations: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
