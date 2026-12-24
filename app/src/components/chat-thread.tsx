@@ -47,7 +47,7 @@ import { copyText } from '@/lib/clipboard';
 import { checkInteraction } from '@/lib/interaction';
 import { incomingWarning, scanMessage } from '@/lib/safety';
 import { messageRefusal, noteSent } from '@/lib/contact-filter';
-import { useIsCoinsBank } from '@/lib/live/admin';
+import { useIsCoinsBank, useSharesNumber } from '@/lib/live/admin';
 import { ContactNote } from '@/components/contact-note';
 import { coinsBankPay, movedPrice, newRef, openPaidPhoto, sendDm, sendPayCard, unsendDm } from '@/lib/api';
 import { PayCardView } from '@/components/pay-card';
@@ -245,6 +245,7 @@ export function ChatThread({
   const [refused, setRefused] = useState<string | null>(null);
   // A Coins Bank account may share a phone number here (owners, 11 Dec 2026; the server allows it too).
   const coinsBank = useIsCoinsBank();
+  const sharesNumber = useSharesNumber();
   const edit = (next: string | ((d: string) => string)) => {
     setDraft(next);
     setRefused(null);
@@ -285,7 +286,7 @@ export function ChatThread({
     );
   const retry = (m: ChatMessage) => {
     if (!m.ref || m.noRetry) return;
-    const refusal = messageRefusal(thread, m.text, 'dm', Date.now(), coinsBank);
+    const refusal = messageRefusal(thread, m.text, 'dm', Date.now(), sharesNumber);
     if (refusal) return setRefused(refusal);
     setMessageFailed(user.id, m.ref, null);
     // A shared event goes again with its event, an answer with its quote (the same ref: one stored copy either way).
@@ -539,7 +540,7 @@ export function ChatThread({
     if (!allowed.ok) return showAlert('Mesaj gönderilemiyor', allowed.reason);
     // No phone numbers, IBANs, e-mails, links or social media accounts (lib/contact-filter): refused before any
     // coin is spent or a bubble is added, and the text stays in the input. Stickers are catalogue tokens.
-    const refusal = sticker ? null : messageRefusal(thread, text, 'dm', Date.now(), coinsBank);
+    const refusal = sticker ? null : messageRefusal(thread, text, 'dm', Date.now(), sharesNumber);
     if (refusal) return setRefused(refusal);
     // Spam (owners, 26 Nov 2026): one letter or digit, a run of one character (lib/message-quality, the server's rule).
     if (!sticker && !checkQuality(text).ok) return showAlert('Mesaj gönderilemedi', QUALITY_MESSAGE);

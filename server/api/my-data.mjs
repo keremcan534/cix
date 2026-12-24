@@ -72,6 +72,7 @@ export async function exportOf(c, uid) {
     birthDate: u.birth_date ? new Date(u.birth_date).toISOString().slice(0, 10) : null,
     phone: u.phone ?? null,
     role: u.role,
+    messageRightSince: u.message_right_at ?? null,
     createdAt: u.created_at,
     balances: { coins: num(u.coins), diamonds: num(u.diamonds), ...(num(u.game_coins) ? { gameCoins: num(u.game_coins) } : {}), ...(num(u.game_cents) ? { gameCents: num(u.game_cents) } : {}) },
     svipXp: num(u.svip_xp),

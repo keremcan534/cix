@@ -47,6 +47,9 @@ export const PANEL_ROUTES = new Set([
   'POST /api/admin/crew/device',
   'POST /api/admin/crew/account',
   'POST /api/admin/crew/account/end',
+  // Mesaj izni (dm-right.mjs; Süper yönetici only): an account that writes free and may share its phone number.
+  'GET /api/admin/users/message-right',
+  'POST /api/admin/users/message-right',
   // Doğum günü (birthday.mjs): who was celebrated on a day and how many are still due today. Its switch and texts are Canlı ayarlar.
   'GET /api/admin/birthdays',
   // Hediyeler (custom-gifts.mjs: the admins' and the app's own) and its uploads (media.mjs kinds gifticon, giftvideo,

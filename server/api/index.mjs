@@ -72,6 +72,7 @@ import { sendStorePage } from './web-store-pages.mjs';
 import { answer, langOf } from './i18n.mjs';
 import { FILE_PATH, HttpError, JsonParts, RawText, allow, auth, claimRef, clientIp, db, dbBusy, env, filesOut, int, migrate, once, readJson, sha, tx, userId } from './core.mjs';
 import { crewRoutes } from './crew.mjs';
+import { dmRightRoutes } from './dm-right.mjs';
 import { crewErrorOf } from './crew-rule.mjs';
 import { giftRoutes } from './gifts.mjs';
 import { auditPanel, panelOf, panelUser } from './panel.mjs';
@@ -475,6 +476,7 @@ const routes = {
   ...purchaseRoutes,
   ...vipRoutes,
   ...crewRoutes,
+  ...dmRightRoutes,
   ...mediaRoutes,
   ...liveRoutes,
   ...socialRoutes,

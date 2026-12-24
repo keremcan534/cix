@@ -146,7 +146,8 @@ export async function pairOf(c, me, other) {
               EXISTS (SELECT 1 FROM follows WHERE follower = $1 AND followee = $2) AS i_follow,
               EXISTS (SELECT 1 FROM follows WHERE follower = $2 AND followee = $1) AS they_follow,
               EXISTS (SELECT 1 FROM users WHERE id = $1 AND role IN ('admin', 'moderator')) AS me_staff,
-              EXISTS (SELECT 1 FROM users WHERE id = $1 AND role = 'coins_bank') AS me_bank`,
+              EXISTS (SELECT 1 FROM users WHERE id = $1 AND role = 'coins_bank') AS me_bank,
+              EXISTS (SELECT 1 FROM users WHERE id = $1 AND message_right_at IS NOT NULL) AS me_right`,
       [me, other],
     )
   ).rows[0];
@@ -177,7 +178,8 @@ export async function pairOf(c, me, other) {
     iPay: payer === me,
     // Staff (admin, moderator) write to anyone free (owners, 11 Dec 2026): nobody pays, the streamer earns nothing.
     // A Coins Bank account writes free too (owners, 11 Dec 2026): its loaded coins are for selling, not for messages.
-    dmPrice: payer === me && !mutual && !x.me_staff && !x.me_bank ? s.dmPrice : 0,
+    // So does an account with Mesaj izni (dm-right.mjs; owners, 24 Dec 2026).
+    dmPrice: payer === me && !mutual && !x.me_staff && !x.me_bank && !x.me_right ? s.dmPrice : 0,
     heart: { points, level, next: HEART_LEVELS[level + 1] ?? null, floor: HEART_LEVELS[level], voiceAt: s.heartVoice, videoAt: s.heartVideo, photoAt: PHOTO_HEART_LEVEL },
     calls: { voice: closed('voice', call('voice')), video: closed('video', call('video')) },
     // Sesli mesaj (messages.mjs): whether the chat offers the microphone and a voice message's longest length. It is a

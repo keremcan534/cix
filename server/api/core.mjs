@@ -279,6 +279,8 @@ export const selfUser = (u) => ({
   womanVerified: !!u.woman_verified_at,
   womanVerifyFrom: womanDay(),
   role: u.role,
+  // Mesaj izni (dm-right.mjs): the app's own filter lets my phone number through in private messages.
+  messageRight: !!u.message_right_at,
   phone: u.phone ?? null,
   svipXp: Number(u.svip_xp ?? 0),
   // Abonelik's end while it runs (vip.mjs), else null.
