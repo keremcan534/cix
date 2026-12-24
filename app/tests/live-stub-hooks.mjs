@@ -45,8 +45,9 @@ const STUBS = {
     export const getDevicePushTokenAsync = async () => ({ type: 'android', data: n.token });
     export const addPushTokenListener = () => sub();
     export const addNotificationResponseReceivedListener = () => sub();
-    export const getLastNotificationResponse = () => null;
-    export const clearLastNotificationResponse = () => {};`,
+    // The tap that opened the app, when the test put one there (globalThis.__notifications.tapped).
+    export const getLastNotificationResponse = () => n.tapped ?? null;
+    export const clearLastNotificationResponse = () => void (n.tapped = null);`,
   // lib/live itself: the signed-in account, which the test switches (globalThis.__live.switchTo).
   '@/lib/live': `
     const L = (globalThis.__live ??= { id: 'A', listeners: new Set() });

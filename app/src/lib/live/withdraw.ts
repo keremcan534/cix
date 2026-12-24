@@ -78,8 +78,9 @@ onAccountChange(() => {
  */
 export async function settleWithdrawals() {
   if (checked && !state.list.some((w) => w.status === 'pending')) return;
-  checked = true;
   await loadWithdrawals();
+  // Only once it was read: a failed first read left a pending request unknown, and its rejection looked like a gift.
+  checked = true;
 }
 
 /**

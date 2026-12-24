@@ -204,6 +204,8 @@ export function createVipBilling<U>(d: VipBillingDeps<U>) {
   /** The token `buy` got as its answer and is verifying: the listener's copy of it isn't told a second time. */
   let answered: string | null = null;
   let unlisten: (() => void) | null = null;
+  /** Paid, and the server's answer never came: asked again when the connection is back (retrySaved). */
+  const unanswered = new Set<string>();
 
   /** One token to the server, once at a time; on its answer the app has the end, then Play's copy is acknowledged. */
   function confirm(p: SubPurchase): Promise<VipOutcome> {
@@ -216,9 +218,14 @@ export function createVipBilling<U>(d: VipBillingDeps<U>) {
       } catch (e) {
         if (statusOf(e) === 402) return { kind: 'pending' };
         // Play keeps it until it is acknowledged: the next start sends it again.
-        if (keepForRetry(e)) return { kind: 'saved' };
+        if (keepForRetry(e)) {
+          unanswered.add(p.token);
+          return { kind: 'saved' };
+        }
+        unanswered.delete(p.token);
         return { kind: 'failed', message: errorText(e) };
       }
+      unanswered.delete(p.token);
       d.apply(r);
       // The server acknowledged it already; this is the second try (an error here only means it is done).
       await d.store.finish(p).catch(() => {});
@@ -297,6 +304,10 @@ export function createVipBilling<U>(d: VipBillingDeps<U>) {
       return starting;
     },
     reconcile: () => reconcile().catch(() => {}),
+    /** The connection is back: what the server never answered for is asked again; nothing when it answered for all. */
+    async retrySaved() {
+      if (ready && unanswered.size) await reconcile().catch(() => {});
+    },
     products: (ids: string[]) => (ready ? d.store.products(ids).catch(() => [] as SubProduct[]) : Promise.resolve([] as SubProduct[])),
     /** Opens Play's sheet for one plan and waits for its outcome. One purchase at a time. */
     async buy(productId: string): Promise<VipOutcome> {

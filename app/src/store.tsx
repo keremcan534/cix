@@ -1454,7 +1454,7 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
       const sid = liveMode() ? toServer(id) : null;
       if (sid && id !== 'me') follow(sid, on).catch((e) => {
         setFollowing((prev) => (prev.has(id) === on ? toggle(prev, id) : prev));
-        showAlert('Takip edilemedi', e instanceof Error ? e.message : String(e));
+        showAlert(on ? 'Takip edilemedi' : 'Takip bırakılamadı', e instanceof Error ? e.message : String(e));
       });
     },
     blocked,

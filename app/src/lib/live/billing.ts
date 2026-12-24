@@ -113,10 +113,14 @@ export function openShop(): Promise<void> {
   return opening;
 }
 
-/** Once signed in at app start (LiveSync): verifies purchases that never got the server's answer. */
+/**
+ * Once signed in, and when the connection or the app is back (LiveSync): verifies purchases that never got the
+ * server's answer ("bağlantı kurulur kurulmaz eklenecek", billing-core outcomeAlert).
+ */
 export function resumePurchases() {
   const billing = (android || ios) && liveMode() ? getBilling() : null;
   if (!billing) return;
+  if (billing.ready) return void billing.retrySaved();
   void billing.start().then((ok) => {
     if (ok && storeReady !== true) {
       storeReady = true;

@@ -381,6 +381,10 @@ export function createBilling<U>(d: BillingDeps<U>) {
       return starting;
     },
     reconcile: () => reconcile().catch(() => {}),
+    /** The connection is back: what the server never answered for is asked again. Asks the store nothing when none is kept. */
+    async retrySaved() {
+      if (ready && (await d.load().catch(() => [] as SavedToken[])).length) await reconcile().catch(() => {});
+    },
     products: (ids: string[]) => (ready ? d.store.products(ids).catch(() => [] as StoreProduct[]) : Promise.resolve([] as StoreProduct[])),
     /** Opens the payment sheet for one pack and waits for its outcome. One purchase at a time. */
     async buy(productId: string): Promise<Outcome> {

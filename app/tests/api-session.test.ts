@@ -4,7 +4,7 @@
 // once the sign-in is done. Also the password room's voice token (odalar-7). The phone's storage, random bytes
 // and device signals are stand-ins (tests/api-stub-hooks.mjs); fetch is a fake server.
 import { register } from 'node:module';
-import { afterEach, beforeEach, describe, test } from 'node:test';
+import { afterEach, beforeEach, describe, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 register('./api-stub-hooks.mjs', import.meta.url);
@@ -12,7 +12,9 @@ process.env.EXPO_PUBLIC_API_URL = 'http://api.test';
 
 type Api = typeof import('../src/lib/api.ts');
 type Seen = { method: string; path: string; auth: string | null; body: unknown };
-type Reply = { status?: number; body?: unknown } | Promise<{ status?: number; body?: unknown }>;
+/** `raw`: the answer's words as they arrived (cut off, empty, not JSON). */
+type Answer = { status?: number; body?: unknown; raw?: string };
+type Reply = Answer | Promise<Answer>;
 
 const store = ((globalThis as { __asyncStore?: Map<string, string> }).__asyncStore ??= new Map<string, string>());
 const USER = { id: 'u-1', name: 'Ali', coins: 0, diamonds: 0, createdAt: '2026-01-01' };
@@ -36,7 +38,7 @@ beforeEach(() => {
     seen.push(s);
     const r = await route(s);
     if (r.status === -1) throw new TypeError('network down');
-    return new Response(JSON.stringify(r.body ?? {}), { status: r.status ?? 200 });
+    return new Response(r.raw ?? JSON.stringify(r.body ?? {}), { status: r.status ?? 200 });
   }) as typeof fetch;
 });
 afterEach(() => {
@@ -150,6 +152,133 @@ describe('Soğuk açılış: kayıtlı oturum', () => {
     stop();
     await api.ensureSignedIn('Ali');
     assert.equal(heard, 1);
+  });
+});
+
+describe('Uygulama açıkken biten oturum', () => {
+  const ended = (api: Api) => (e: unknown) => e instanceof api.SignInAgain && !(e instanceof api.SignedInElsewhere);
+
+  test('ilk 401’i sessiz bir okuma yese de sonraki istekler "yeniden giriş yap" der', async () => {
+    store.set('similarclub:api-session', 'S20');
+    store.set('similarclub:sign-in', 'google');
+    route = () => ({ status: 401, body: { error: 'Giriş gerekli' } });
+    const api = await startApp();
+    await assert.rejects(api.serverRooms(), ended(api)); // a room's poll: nobody shows this one
+    await assert.rejects(api.me(), ended(api), 'canlı eşitleme oturumun bittiğini öğrenir');
+    await assert.rejects(api.serverRooms(), ended(api));
+    assert.ok(!seen.some((s) => s.path === '/api/auth/dev'), 'hesapla giren kişi cihaz anahtarıyla girmez');
+  });
+
+  test('başka cihazdan giriş: sonraki istekler de aynısını söyler; yeni girişte unutulur', async () => {
+    store.set('similarclub:api-session', 'S21');
+    store.set('similarclub:sign-in', 'google');
+    route = (s) => (s.auth ? { status: 401, body: { code: 'signed_in_elsewhere' } } : { status: 401, body: { error: 'Giriş gerekli' } });
+    const api = await startApp();
+    await assert.rejects(api.serverRooms(), (e: unknown) => e instanceof api.SignedInElsewhere);
+    await assert.rejects(api.me(), (e: unknown) => e instanceof api.SignedInElsewhere);
+    route = (s) => (s.path === '/api/auth/google' ? { body: { session: 'S22', user: USER } } : s.auth === 'Bearer S22' ? { body: { user: USER } } : { status: 401 });
+    await api.googleSignIn('jeton');
+    assert.equal((await api.me()).id, 'u-1');
+    await api.logout();
+    await assert.rejects(api.me(), (e: unknown) => e instanceof api.ApiError && !(e instanceof api.SignInAgain), 'çıkış yapan kişiye "başka cihaz" denmez');
+  });
+
+  test('bu telefonun hesabı: yeniden giriş ağ yüzünden olmadıysa bir sonraki istek yeniden dener', async () => {
+    store.set('similarclub:api-session', 'S23');
+    const sessions = new Set<string>();
+    const base = server(sessions, 'S24');
+    let online = false;
+    route = (s) => (s.path === '/api/auth/dev' && !online ? { status: -1 } : base(s));
+    const api = await startApp();
+    await assert.rejects(api.serverRooms());
+    online = true;
+    assert.deepEqual(await api.serverRooms(), []);
+    assert.equal(seen.at(-1)!.auth, 'Bearer S24');
+  });
+
+  test('sunucu yeniden girişi kesin reddederse her istekte yeniden denenmez', async () => {
+    store.set('similarclub:api-session', 'S25');
+    let refusal: Answer = { status: 400, body: { error: 'Olmaz' } };
+    route = (s) => (s.path === '/api/auth/dev' ? refusal : { status: 401, body: { error: 'Giriş gerekli' } });
+    const api = await startApp();
+    for (let i = 0; i < 3; i++) await assert.rejects(api.serverRooms());
+    assert.equal(seen.filter((s) => s.path === '/api/auth/dev').length, 1);
+
+    // The real server has no device sign-in: "yeniden giriş yap" every time, asked once.
+    seen = [];
+    store.set('similarclub:api-session', 'S26');
+    refusal = { status: 403, body: { error: 'Cihazla giriş kapalı' } };
+    const real = await startApp();
+    for (let i = 0; i < 3; i++) await assert.rejects(real.serverRooms(), ended(real));
+    assert.equal(seen.filter((s) => s.path === '/api/auth/dev').length, 1);
+  });
+});
+
+describe('Yarım kalan cevap', () => {
+  test('200 geldi ama cevap kesildi: başarı sayılmaz, "ulaşılamadı" olur (para isteği aynı numarayla tekrarlanır)', async () => {
+    store.set('similarclub:api-session', 'S30');
+    const api = await startApp();
+    route = () => ({ raw: '{"user":{"id":"u-1","coi' });
+    await assert.rejects(api.gift('u-2', 100, 'r1'), (e: unknown) => e instanceof api.ApiError && e.status === 0);
+    route = () => ({ raw: '<html>Wi-Fi girişi</html>' });
+    await assert.rejects(api.me(), (e: unknown) => e instanceof api.ApiError && e.status === 0);
+  });
+
+  test('boş 200 başarıdır; reddin sözleri okunamasa da durumu kalır', async () => {
+    store.set('similarclub:api-session', 'S31');
+    const api = await startApp();
+    route = () => ({ raw: '' });
+    assert.deepEqual(await api.apiRequest('POST', '/api/x', {}), {});
+    route = () => ({ status: 409, raw: '<html>' });
+    await assert.rejects(api.apiRequest('POST', '/api/x', {}), (e: unknown) => e instanceof api.ApiError && e.status === 409);
+  });
+
+  test('başlık gelip sözler hiç gelmezse istek süresi dolunca biter', async () => {
+    store.set('similarclub:api-session', 'S32');
+    route = () => ({ body: {} });
+    const api = await startApp();
+    await api.apiRequest('GET', '/api/x');
+    mock.timers.enable({ apis: ['setTimeout'] });
+    try {
+      let reading = false;
+      globalThis.fetch = (async () => ({ ok: true, status: 200, text: () => ((reading = true), new Promise(() => {})) })) as unknown as typeof fetch;
+      const asked = assert.rejects(api.apiRequest('GET', '/api/x'), (e: unknown) => e instanceof api.ApiError && e.status === 0 && /zaman aşımı/.test(e.message));
+      while (!reading) await new Promise((r) => setImmediate(r));
+      mock.timers.tick(15_000);
+      await asked;
+    } finally {
+      mock.timers.reset();
+    }
+  });
+});
+
+describe('Geç biten çıkış', () => {
+  test('çıkış yavaş ağda sürerken yeniden giren kişinin oturumu silinmez', async () => {
+    store.set('similarclub:api-session', 'S40');
+    store.set('similarclub:sign-in', 'google');
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    route = async (s) => {
+      if (s.path === '/api/auth/logout') await gate;
+      return s.path === '/api/auth/google' ? { body: { session: 'S41', user: USER } } : { body: { user: USER } };
+    };
+    const api = await startApp();
+    const mine = await api.heldSession();
+    const leaving = api.logout(false, mine);
+    await new Promise((r) => setTimeout(r, 5));
+    await api.googleSignIn('jeton');
+    release();
+    assert.equal(await leaving, false);
+    assert.equal(store.get('similarclub:api-session'), 'S41');
+    assert.equal(store.get('similarclub:sign-in'), 'google');
+    await api.me();
+    assert.equal(seen.at(-1)!.auth, 'Bearer S41');
+    // Signed in again before the sign-out even got to the server: the new session isn't ended there either.
+    seen = [];
+    assert.equal(await api.logout(false, mine), false);
+    assert.ok(!seen.some((s) => s.path === '/api/auth/logout'));
+    assert.equal(await api.logout(), true);
+    assert.equal(store.get('similarclub:api-session'), undefined);
   });
 });
 

@@ -555,7 +555,7 @@ function UserProfile() {
       if (now && on) followPoints();
       setReloads((n) => n + 1);
     } catch (e) {
-      showAlert('Takip edilemedi', message(e));
+      showAlert(on ? 'Takip edilemedi' : 'Takip bırakılamadı', message(e));
     } finally {
       setFollowBusy(false);
     }

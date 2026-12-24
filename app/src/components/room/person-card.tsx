@@ -160,7 +160,7 @@ export function PersonCard({ uid, note, onClose, onGift, onMention, onReport, on
       takeServerSocial({ following: [...next] });
       setCounts((c) => (c && c.id === serverId && c.isFollowing !== now ? { ...c, isFollowing: now, followers: Math.max(0, c.followers + (now ? 1 : -1)) } : c));
     } catch (e) {
-      showAlert('Takip edilemedi', message(e));
+      showAlert(on ? 'Takip edilemedi' : 'Takip bırakılamadı', message(e));
     } finally {
       setBusy(false);
     }
