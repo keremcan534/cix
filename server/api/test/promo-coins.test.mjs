@@ -82,6 +82,26 @@ describe('Tanıtım jetonu', () => {
     assert.deepEqual([e.type, e.coins, e.item_ref], ['coin_spend', left, 'tanitim_geri_alindi']);
   });
 
+  test('maliyet kutusu: hediye edilen tanıtım jetonunun elması sayılır, geri alınan sayılmaz; eskiden Coins Bank ile verilen ikram da girer', async () => {
+    const { admin, bank } = await setup();
+    const promo = async () => (await ok(call('GET', '/api/admin/economy/free-coins?period=today', null, admin.session), 'ücretsiz')).sources.find((x) => x.key === 'promo');
+    const before = await promo();
+    const p = await signUp('Tanıtımcı');
+    const host = await signUp('Yayıncı');
+    const t = (await ok(call('POST', '/api/admin/jeton/promo', { to: p.user.id, coins: 3000, note: 'x', ref: rnd(8) }, admin.session), 'tanıtım')).transfer;
+    await ok(call('POST', '/api/gifts/send', { to: host.user.id, giftId: 'g4', count: 1, ref: rnd(6) }, p.session), 'hediye');
+    const spent = 3000 - (await coinsOf(p));
+    await ok(call('POST', '/api/admin/jeton/reverse', { transfer: t.id, reason: 'x' }, admin.session), 'geri al');
+    const now = await promo();
+    assert.deepEqual([now.coins - before.coins, now.spent - before.spent, now.left - before.left], [spent, spent, 0]);
+    assert.ok(now.diamonds > before.diamonds && now.cost.tl > before.cost.tl);
+    // A Coins Bank sale is somebody's money, until its booking was given back as a treat (migrations 300 and 326).
+    const sale = (await ok(call('POST', '/api/jeton/transfer', { to: p.user.id, coins: 1000, ref: rnd(8) }, bank.session), 'satış')).transfer;
+    assert.equal((await promo()).coins, now.coins);
+    await q("INSERT INTO finance_outbox (key, event) SELECT key || '-ikram', json_build_object('type', 'refund', 'idempotency_key', key || '-ikram', 'original_key', key, 'amount', event->>'amount') FROM finance_outbox WHERE key = $1", [`jeton-satis-${sale.id}`]);
+    assert.equal((await promo()).coins, now.coins + 1000);
+  });
+
   test('yalnız yönetici; not zorunlu; Coins Bank hesabına verilmez', async () => {
     const { admin, bank } = await setup();
     const p = await signUp('Kişi');
