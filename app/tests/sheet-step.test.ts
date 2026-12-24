@@ -52,3 +52,20 @@ test('iki dakika boyunca her resim sırayla ve bir kez; saat gecikse de atlamaz'
   const jumps = shown.slice(1).filter((f, i) => f !== (shown[i] + 1) % FRAMES).length;
   assert.equal(jumps, 0, 'atlanan ya da iki kez gösterilen resim yok');
 });
+
+// Seen on a phone, 24 Dec 2026 (owners: "ekranda gidip geliyor çerçeve bir anda"): between two pictures the sheet slides
+// from one to the next within the last thousandth of the step (components/fx/frame-art sheetShift), so a step taken just
+// there draws half of each beside the face.
+test('saat hangi anda adım atarsa atsın çerçeve iki resmin arasında kalmaz', () => {
+  const turns = turnsOf(FRAMES * MS);
+  let between = 0;
+  for (let ms = 0; ms < 60_000; ms++) {
+    mock.timers.setTime(1_020_000 + ms);
+    // A clock steps as soon as something hangs on it, whatever the moment.
+    const c = g.__hooks.mount(() => useSlowCycle(FRAMES * MS, true));
+    const at = ((c.value.v * turns) % 1) * FRAMES;
+    if (at % 1 > 0.99 || at % 1 < 0.01) between += 1;
+    c.unmount();
+  }
+  assert.equal(between, 0, 'resim sınırına düşen an yok');
+});

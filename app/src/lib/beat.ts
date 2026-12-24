@@ -54,15 +54,24 @@ const midSteps = (ms: number) => (tick: () => void) =>
     return () => clearTimeout(timer);
   });
 
-/** A clock that steps as `run` says until it is told to stop; it stands still with no one on it. */
-function makeClock(run: (tick: () => void) => () => void) {
+/**
+ * The middle of the `ms` of the round that `at` falls in. A step taken late, or the first one, may fall on the edge of
+ * two pictures of a moving frame, where half of each is drawn beside the face (24 Dec 2026, seen on a phone).
+ */
+const middleOf = (ms: number) => (at: number) => (Math.floor(at / ms) + 0.5) * ms;
+
+/**
+ * A clock that steps as `run` says until it is told to stop; it stands still with no one on it. A step puts it where
+ * `place` says for the time in the round.
+ */
+function makeClock(run: (tick: () => void) => () => void, place = (at: number) => at) {
   const value = new Animated.Value(0);
   let users = 0;
   let stop: (() => void) | null = null;
   let native = false;
   const clock = { value, now: 0, hold };
   const tick = () => {
-    clock.now = (Date.now() % ROUND_MS) / ROUND_MS;
+    clock.now = place(Date.now() % ROUND_MS) / ROUND_MS;
     value.setValue(clock.now);
   };
   /** Keeps it going until the returned function is called. */
@@ -89,7 +98,7 @@ function makeClock(run: (tick: () => void) => () => void) {
   return clock;
 }
 const beat = makeClock((tick) => everyWhileShown(tick, Math.floor(1000 / BEAT_FPS)));
-const slow = makeClock(midSteps(SLOW_STEP_MS));
+const slow = makeClock(midSteps(SLOW_STEP_MS), middleOf(SLOW_STEP_MS));
 
 /** How many times a motion of `ms` goes round in the clock's round: a whole number. */
 export const turnsOf = (ms: number) => Math.max(1, Math.round(ROUND_MS / Math.max(1, ms)));

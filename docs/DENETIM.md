@@ -758,6 +758,11 @@ sırayla ve bir kez gösterilir. Sakin oda ekranda, 7 hareketli çerçeve, eski 
 
 Bilinmeli: adımları artık JS atar; uygulama çok yoğunken (ör. büyük hediye) çerçevenin ışığı diğer süsler gibi bir an bekleyebilir.
 
+**Çerçevenin bir an yana kayması (24 Aralık 2026, iPhone videosu).** Bu değişiklikten önceki saat ekranla birlikte aktığı
+için bazen iki resmin tam arasında yakalanıyor, çerçeve bir an yarım resim yana kayıp yüzün üstüne biniyordu (9,5 saniyede iki
+kez). Yavaş saat bunu çok seyrekleştirdi; geç kalan ya da ilk adım yine sınıra düşebiliyordu. Artık saat her adımda resmin
+tam ortasına oturur (`lib/beat` `middleOf`), sınır hiç çizilmez. Ekibin yüklediği çerçeveler (hareketli WebP) bundan etkilenmiyordu.
+
 **Temiz çıkanlar:** Ana Sayfa, Anlar, Mesajlar ve Ben boşta dururken ekranı hiç yeniden çizmiyor.
 **Dokunulmayan:** oda açıkken React Native'in saat düzeni ana akışı saniyede ~60 kez uyandırır; bunu değiştirmek arka plan
 sesini ayakta tutan parçaya dokunur. Müzik çubuğunun saniye sayacı ve masa okumaları da olduğu gibi kaldı.
