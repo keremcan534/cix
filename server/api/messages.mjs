@@ -61,6 +61,7 @@ import { DUP_LIMIT, DUP_MESSAGE, QUALITY_MESSAGE, checkQuality, dupKey } from '.
 import { keyOf, readStored, removeFiles, storageOn, verifyUpload } from './media.mjs';
 import { voiceCheck } from './voice-intro.mjs';
 import { adInviteAlert } from './ad-reports.mjs';
+import { mayShareNumber } from './dm-right.mjs';
 import { scanVoice, voiceRefusal, voiceScanOn } from './dm-voice-scan.mjs';
 import { pairOf, payOneOnOne, wantsMessagePush } from './one-on-one.mjs';
 import { dmRefusal, presenceOf } from './privacy.mjs';
@@ -389,9 +390,10 @@ export const messageRoutes = {
     if (image && b.voice !== undefined && b.voice !== null) throw new HttpError(400, 'Fotoğraf ve sesli mesaj ayrı gönderilir');
     let voiceMs = null;
     // Coins Bank accounts may share a phone number in private messages (owners, 11 Dec 2026): their buyers call them.
-    const coinsBank = me.role === 'coins_bank';
-    // Asking for a phone number is refused too, but not to or from a Coins Bank (contact-filter.mjs ASKS_PHONE).
-    const noAsk = !coinsBank && (await db.query('SELECT role FROM users WHERE id = $1', [to])).rows[0]?.role !== 'coins_bank';
+    // So may an account with Mesaj izni (dm-right.mjs).
+    const sharesNumber = mayShareNumber(me);
+    // Asking for a phone number is refused too, but not to or from one of those (contact-filter.mjs ASKS_PHONE).
+    const noAsk = !sharesNumber && !mayShareNumber((await db.query('SELECT role, message_right_at FROM users WHERE id = $1', [to])).rows[0]);
     // A recording the speech-to-text service could not read as it was sent: scanned later (dm-voice-scan.mjs).
     let scanLater = false;
     let voiceFile = null;
@@ -421,7 +423,7 @@ export const messageRoutes = {
         ? VOICE_TEXT
         : image && (b.text === undefined || b.text === null || String(b.text).trim() === '')
         ? PHOTO_TEXT
-        : await publicText(b.text, 1, 1000, 'Mesaj', me, 'dm', 'text', { allowPhone: coinsBank, noAsk });
+        : await publicText(b.text, 1, 1000, 'Mesaj', me, 'dm', 'text', { allowPhone: sharesNumber, noAsk });
     // The look of a gift's line, typed (a fake gift to lure someone): nothing is stored or charged.
     if (!quickNo && fakeGiftLine(body)) throw Object.assign(new HttpError(400, FAKE_GIFT_LINE), { extra: { code: 'fake_gift' } });
     // Spam (owners, 26 Nov 2026): one letter or digit, a run of one character; the same words a third time in a row.
@@ -444,7 +446,7 @@ export const messageRoutes = {
     // Rütbe Emojileri (rank-emoji.mjs): only a Rütbe that opens them sends one; a retry of a line already stored (the
     // Rütbe may have ended meanwhile) gets its replay below.
     if (!quickNo && !voice && !(await db.query('SELECT 1 FROM messages WHERE sender = $1 AND ref = $2', [me.id, b.ref])).rowCount) await assertRankEmojiText(db, me.id, body);
-    if (typed && !coinsBank) await assertNoSplitNumber(me, to, body, b.ref);
+    if (typed && !sharesNumber) await assertNoSplitNumber(me, to, body, b.ref);
     if (typed) await assertNoRivalName(me, to, body, b.ref);
     if (replyTo) {
       const q = await db.query(
@@ -471,7 +473,7 @@ export const messageRoutes = {
     // A recording's words through the contact filter, once every other check has passed (a retry of one already
     // stored was scanned as it was sent). Waits at most the scan's timeout; a failure only scans it later.
     if (voiceFile && voiceScanOn()) {
-      const s = await scanVoice(voiceFile, { allowPhone: coinsBank, noAsk });
+      const s = await scanVoice(voiceFile, { allowPhone: sharesNumber, noAsk });
       if (s.state === 'hit') {
         removeFiles([voice], me.id);
         throw await voiceRefusal(me.id, s, 'dm.voice');
