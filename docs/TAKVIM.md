@@ -2,7 +2,8 @@
 
 Burç sezonları ve özel günler (resmî tatiller, millî bayramlar, anma günleri, dinî günler, uluslararası günler, SimilarClub
 etkinlikleri, kampanyalar) tek takvimde. Sahiplerin iki şartnamesi (Zodiac Season Engine, Special Days & Calendar Event
-Engine) ve 6 Aralık 2026 kararları. Kod: `server/api/calendar.mjs`, kurallar `calendar-rules.mjs`, tablolar migration 233.
+Engine) ve 6 Aralık 2026 kararları. Kod: `server/api/calendar.mjs`, kurallar `calendar-rules.mjs`, tablolar migration 233
+ve 327 (yıllık setler). Panelde tarihler **Takvim ve Özel Günler**, ürünler **Hediye ve mağaza › Sezonluk** sayfasında.
 
 ## Nasıl çalışır
 
@@ -21,23 +22,44 @@ Engine) ve 6 Aralık 2026 kararları. Kod: `server/api/calendar.mjs`, kurallar `
 
 ## Ürünler ve satış
 
-- Etkinliğe mevcut hediyeler ve mağaza ürünleri (çerçeve, giriş efekti, balon, ses halkası, emoji paketi) bağlanır.
-  Fiyat, görsel ve süre ürünün kendisinde kalır, kopyalanmaz.
-- Hazır, duraklatılmış ya da arşivlenmiş bir etkinliğe bağlı ürün **sezonluktur**: yalnız bağlı olduğu hazır etkinliklerden
-  birinin satış tarihi açıkken satılır. Dışında raftan iner (eski uygulamalarda da), satın alma ve gönderme reddedilir
-  ("… dönemi dışında"). Taslağa bağlamak henüz bir şey değiştirmez.
+- Etkinliğe mevcut hediyeler, mağaza ürünleri (çerçeve, giriş efekti, balon, ses dalgası, emoji paketi) ve ücretli oda
+  arka planları bağlanır. Fiyat, görsel ve süre ürünün kendisinde kalır, kopyalanmaz.
+- Bir etkinliğe (taslağa da) bağlı ürün **sezonluktur**: yalnız bağlı olduğu hazır etkinliklerden birinin satış tarihi
+  açıkken satılır. Dışında raftan iner (eski uygulamalarda da), satın alma ve gönderme reddedilir ("… dönemi dışında").
+- Kapalı ürün de bağlanır ve kapalı kalır; sezon onu açmaz, Sezonluk sayfasından siz açarsınız.
+- Son sezonundan çıkarılan ürün kapanır ve kendi sayfasına döner: sezonu biten ürün kendiliğinden herkese satılmaz.
 - Alınan ürünler, süreleri ve geçmiş sezon bitince de sahibinde kalır. Çantam'daki hediyeler her zaman gönderilir.
 - Herkes her etkinliğin ürününü görür ve alır (burç sınırı yok). Hediye ekonomisi (jeton, elmas, ajans payı) değişmez.
 - İçerik profilleri: Kutlama, Kampanya, Kültürel, Topluluk, Dinî, Anma. Anma günlerine hediye bağlanmaz (çerçeve ve bilgi
   bandı olur). "Başladı" ve "son gün" bildirimleri burç ve kutlamalarda açık, dinî ve anma günlerinde kapalı başlar.
 
+## Yıllık setler (24 Aralık 2026)
+
+Sahiplerin sözü: "her sene aynı şeyleri göndermeyeceğiz". Bir etkinliğin ürünleri yıl yıl ayrı durur
+(`calendar_items.year`: satıldığı dönemin yılı; yeni yılı aşan Oğlak'ta başladığı yıl).
+
+- Yalnız o yılın seti satılır. Yeni yılın seti hazırlanmadıysa sezon **ürünsüz** açılır; geçen yılınki kendiliğinden
+  dönmez. Panel bunu 30 gün kala Sezonluk sayfasında ve menüdeki sayıyla söyler.
+- Geçmiş set silinmez, satılmaz; bulunur ve tek adımda bu yıla (ya da gelecek yıla) alınır. Geçmiş sete ürün eklenmez.
+- Aynı ürün birkaç yılın setinde olabilir. "Sezondan çıkar" yalnız o yıldan ya da bütün yıllardan çıkarır.
+- Ayrı bir "set" tablosu yerine bağa yıl eklendi: ürün tek yerde kalır (fiyatı, videosu, alanları kopyalanmaz) ve satış
+  kuralı tek sorguda biter.
+- Yayındaki (hazır) etkinliğin o yılki seti boşaltılamaz; önce duraklatılır.
+- Sezona bağlı yeni ürün (`season: {id, year?}` ile oluşturma) aynı işlemde bağlanır ve kapalı başlar: arada satılmaz.
+
 ## Hazır gelen taslaklar
 
 12 burç; Yılbaşı, Sevgililer Günü, Kadınlar Günü, 18 Mart, 23 Nisan, 1 Mayıs, Anneler Günü, 19 Mayıs, Babalar Günü,
 15 Temmuz, 30 Ağustos, 29 Ekim, 10 Kasım, Öğretmenler Günü; Ramazan ayı, Ramazan ve Kurban bayramları, beş kandil
-(tarihleri Diyanet'in yıllık tablosundan girilir). Hepsi taslak: içerik bağlanıp hazır yapılmadan hiçbir şey görünmez.
+(tarihleri Diyanet'in yıllık tablosundan girilir). Hepsi taslak gelir: hazır yapılmadan hiçbir şey görünmez.
+
+## Uygulamada
+
+Hediye panelinin **Sezonluk** rafı ve Mağaza'nın **Sezonluk** sekmesi bağlı hediyeleri ve ürünleri etkinliğin adıyla
+gösterir. Sezonluk emoji paketi Çıkartma paketleri sekmesinde, oda arka planı odanın arka plan listesinde durur; ikisi de
+yalnız sezonunda satılır.
 
 ## Henüz yok (sonraki adımlar)
 
-Panel sayfası (Takvim ve Özel Günler), uygulamadaki etkinlik bölümleri ve dinamik raf, otomatik bildirimler, oda arka
-planlarının takvime bağlanması, o günün hediyelerine ek İlişki puanı, istatistikler, başarımlar.
+Emoji paketi ve oda arka planının uygulamadaki Sezonluk sekmesinde de görünmesi, o günün hediyelerine ek İlişki puanı,
+istatistikler, başarımlar.
