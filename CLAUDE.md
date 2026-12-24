@@ -19,6 +19,20 @@ users and real money**. The owners are not engineers: they rely on you to notice
 - When a page, menu or setting moves or is renamed, tell them `eski ad → yeni yeri`.
 - Never print a secret or a server UUID; people go by their app ID, rooms by the owner's ID.
 
+## Done once, not three times
+
+The owners explain well and send pictures; work still came back to them because of these four gaps. Close them each time:
+
+- **Everywhere.** Search for the other places that show or do the same thing (other screens, dark mode, men and women,
+  iPhone, the panel) and change them together.
+- **Nothing earlier breaks.** Before touching a screen or rule, read `docs/TEKRAR_ETMESIN.md` and the area's git history:
+  what the owners asked for there stays. When they say something a second time, add a line to that file.
+- **The whole life of it.** Something that can be seen can also be added, edited, removed and undone, by the right staff,
+  and existing data is moved in. For more than a small fix, first show one picture and a short list of what it will do and
+  what is left out; ask once, then finish.
+- **"Düzeldi" only after seeing it.** Reread their message and check it sentence by sentence on the running screen. What
+  needs a phone or a store release is "yazıldı, telefonda denenmedi" until someone tried it. Say every gap in the report.
+
 ## Needs the owners' yes
 
 Merging to the default branch, any write to the live database (reading is fine), bringing back a feature they had
