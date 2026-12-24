@@ -30,7 +30,7 @@ E-postayla gelen taleplerde önce hesabın size ait olduğunu doğrularız. Doğ
 
 - Satın alma, hediye, bakiye ve para çekme kayıtları: yasal yükümlülükler ve uyuşmazlıklar için gereken süre boyunca. Profil bilgilerinizden ayrılır; para çekme kaydında alıcı adı, ödeme hesabı ve IP adresi kalabilir.
 - Yaptırım, cihaz bağlantısı, oda giriş-çıkış, ücretli görüşme ve yönetim denetim kayıtları: dolandırıcılığı ve yasaktan kaçmayı önlemek için gerekli olduğu sürece, rastgele bir iç hesap numarasıyla.
-- Şikâyet edilen bir mesajın kopyası: şikâyet kapandıktan sonra 180 gün; bir yaptırıma dayanak olduysa yaptırım kaydıyla birlikte.
+- Şikâyet kanıtları (mesaj kopyaları ve ekran görüntüleri): şikâyet kapandıktan sonra 180 gün; bir yaptırıma dayanak olduysa yaptırım kaydıyla birlikte.
 - Gecelik veritabanı yedekleri: silinen bilgi eski yedeklerde en çok 30 gün kalabilir, sonra yedekle birlikte silinir.
 
 Yalnızca hesabı dondurmak silme sayılmaz.

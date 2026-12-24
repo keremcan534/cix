@@ -30,7 +30,7 @@ For requests by email, we first verify that the account is yours. We then delete
 
 - Purchase, gift, balance and withdrawal records: for as long as legal obligations and disputes require. They are separated from your profile details; a withdrawal record may keep the recipient name, payment account and IP address.
 - Sanction, device link, room entry and exit, paid call and staff audit records: for as long as needed to prevent fraud and ban evasion, under a random internal account number.
-- A copy of a reported message: 180 days after the report is closed; if a sanction was based on it, together with the sanction record.
+- Report evidence (message copies and screenshots): 180 days after the report is closed; if a sanction was based on it, together with the sanction record.
 - Nightly database backups: deleted data may remain in older backups for up to 30 days and is then removed with them.
 
 Freezing an account alone is not deletion.
