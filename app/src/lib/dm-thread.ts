@@ -219,6 +219,17 @@ export const hideIds = (sync: ThreadSync, sids: readonly (number | undefined)[])
 ];
 
 /**
+ * The chats by their newest line, newest first; those with no known time keep their places after them. The same array
+ * when they already stand so. The server sends its list newest first, so putting each new chat on top of the one before
+ * turned the whole list over on a fresh sign-in: the unread chats were at its very end, under a badge that counted them.
+ */
+export function newestFirst(list: Conversation[]): Conversation[] {
+  const at = (c: Conversation) => c.messages[c.messages.length - 1]?.at ?? '';
+  if (list.every((c, i) => i === 0 || at(list[i - 1]) >= at(c))) return list;
+  return [...list].sort((a, b) => (at(a) === at(b) ? 0 : at(a) < at(b) ? 1 : -1));
+}
+
+/**
  * The conversation list after a sync of one thread. `unread` is the server's count, or null when the thread was read
  * on its own (an open chat): then the new messages from the other person are added to the local count. A count the
  * server lowered (read on another phone) is taken; it only goes up with new messages, so a chat being read here
@@ -230,10 +241,10 @@ export function applyThread(list: Conversation[], userId: string, server: readon
   const r = mergeThread(conv?.messages ?? [], server, sync);
   const local = conv?.unread ?? 0;
   const count = unread === null ? local + r.incoming : !conv || r.incoming > 0 ? unread : Math.min(local, unread);
-  if (!conv) return r.messages.length ? [{ id: `c-${userId}`, userId, messages: r.messages, unread: count }, ...list] : list;
+  if (!conv) return r.messages.length ? newestFirst([{ id: `c-${userId}`, userId, messages: r.messages, unread: count }, ...list]) : list;
   if (!r.changed && count === local) return list;
   const next = { ...conv, messages: r.messages, unread: count };
-  return r.incoming > 0 ? [next, ...list.filter((_, j) => j !== i)] : list.map((c, j) => (j === i ? next : c));
+  return newestFirst(r.incoming > 0 ? [next, ...list.filter((_, j) => j !== i)] : list.map((c, j) => (j === i ? next : c)));
 }
 
 /** The server took my message: it keeps the server's id and time, and any earlier failure is cleared. */
