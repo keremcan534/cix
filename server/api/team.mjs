@@ -17,6 +17,7 @@
 // A link is a path in the app ('/siralama', '/oda/…'); a picture is one an admin uploaded (media.mjs kind notice).
 // The server's own notices (earnings, rewards, warnings: system-notices.mjs, SimilarClub Sistem in a new app) are one
 // person's notices in the same list, with their category and figures.
+import { askStates } from './agency-asks.mjs';
 import { HttpError, PLAN_PER_CALL, auth, db, env, int, limit, readJson, text, userId } from './core.mjs';
 import { PERIODS, topBoard } from './gifts.mjs';
 import { notify } from './push.mjs';
@@ -40,7 +41,7 @@ async function admin(req) {
   return u;
 }
 
-const view = (x) => ({
+const view = (x, state) => ({
   id: String(x.id),
   kind: x.kind,
   title: x.title,
@@ -50,7 +51,7 @@ const view = (x) => ({
   personal: x.target !== null,
   createdAt: x.created_at.toISOString(),
   // SimilarClub Sistem's own notices (system-notices.mjs): what it tells of and its figures; an older app ignores both.
-  ...(x.category ? { category: x.category, data: x.data ?? {}, system: true } : {}),
+  ...(x.category ? { category: x.category, data: { ...x.data, ...(state && { state }) }, system: true } : {}),
 });
 
 /** Notices I can read: everyone's, mine and my groups' (an agency's owner while it is approved), not removed. */
@@ -94,7 +95,9 @@ export const teamRoutes = {
     const before = url.searchParams.get('before');
     const b = before && /^\d{1,18}$/.test(before) ? before : null;
     const r = await db.query(`${PLAN_PER_CALL} SELECT n.* FROM team_notices n WHERE ${MINE} AND ($2::bigint IS NULL OR n.id < $2) ORDER BY n.id DESC LIMIT ${PAGE}`, [me.id, b]);
-    return { notices: r.rows.map(view), unread: await unread(me) };
+    // A question among them (agency-asks.mjs) says where it stands now: the app shows its buttons while it waits.
+    const states = await askStates(r.rows);
+    return { notices: r.rows.map((x) => view(x, states.get(x.id))), unread: await unread(me) };
   },
 
   async 'GET /api/team/unread'(req) {

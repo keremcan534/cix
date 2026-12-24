@@ -35,8 +35,7 @@ import { verifyDot, womanStrip } from '@/lib/verify-core';
 import { useAutoMe, watchAutoMe } from '@/lib/live/auto-chat';
 import { liveSignOut } from '@/lib/live/account';
 import { loadMyList } from '@/lib/live/follows';
-import { refreshMeStats, useMeStats } from '@/lib/live/me-stats';
-import { AssistantOfferCard, AssistantRemovalCard } from '@/components/assistant-removal';
+import { useMeStats } from '@/lib/live/me-stats';
 import { splitTies, tiesOf, type TieSide } from '@/lib/follow-ties';
 import { agencyScreensHidden, benTiles, myCompletion, rowVisible, twoLines, type BenTile, type MenuFlags } from '@/lib/me-view';
 import { OwnMarkNote } from '@/components/profile-mark';
@@ -353,9 +352,6 @@ export default function ProfileScreen() {
 
         <AgencyBox tiles={tiles} waiting={server.joinWaiting} />
 
-        {/* A request to end my assistant role: answered here (she may not see the agency screen). */}
-        {server.offer && <AssistantOfferCard a={server.offer} light onDone={() => void refreshMeStats().catch(() => {})} />}
-        {server.removal && <AssistantRemovalCard r={server.removal} light onDone={() => void refreshMeStats().catch(() => {})} />}
         <Group items={main.filter(visible)} />
         <Group items={GROWTH.filter(visible)} />
         <Group items={SUPPORT} />
