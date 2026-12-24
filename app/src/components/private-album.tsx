@@ -137,7 +137,7 @@ export function PrivateAlbumCard({ serverId, ownerName }: { serverId: string; ow
           : album.photos.map((p) => (
               <View key={p.id}>
                 <Pressable onPress={() => setViewing(p.url)} accessibilityRole="imagebutton" accessibilityLabel="Fotoğrafı büyüt">
-                  <Image source={{ uri: p.url }} style={s.photo} />
+                  <Image source={{ uri: p.url }} style={s.photo} resizeMethod="resize" />
                 </Pressable>
                 {show === 'mine' && (
                   <Pressable style={s.remove} hitSlop={11} onPress={() => remove(p.id)} disabled={busy} accessibilityRole="button" accessibilityLabel="Fotoğrafı kaldır">

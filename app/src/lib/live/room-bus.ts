@@ -86,6 +86,8 @@ export type LuckySignal = { t: 'lucky'; giftId: string; name: string; emoji: str
 /** A Rütbe emoji the server checked and announced (server/api/rank-emoji.mjs): over the sender's mic, or a chat line. */
 export type RankEmojiSignal = { t: 'rankEmoji'; id: string; seat: boolean };
 export type RoomSignal = Exclude<PeerSignal, { t: 'aim' }> | GiftSignal | LuckySignal | FxSignal | RankEmojiSignal;
+/** A gift of either kind, as the server announced it. */
+export const isGift = (m: RoomSignal): m is GiftSignal | LuckySignal => m.t === 'gift' || m.t === 'lucky';
 
 /** `send` is false when the voice connection isn't up and nothing went out. */
 type Link = { setSeat: (seat: number | null) => void; send: (msg: PeerSignal) => boolean };

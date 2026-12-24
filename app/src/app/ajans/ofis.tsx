@@ -40,6 +40,7 @@ import { parseAgencyLevel } from '@/lib/agency-level';
 import { AssistantsTab } from '@/components/agency-assistants';
 import { SCENES } from '@/components/fx/scenes';
 import { Backdrop, DepthCard } from '@/components/fx/surface';
+import { KeyboardAvoid } from '@/components/keyboard-avoid';
 import { ChoiceChips, ListGroup, ListRow } from '@/components/list';
 import { PayoutAccountFields, payToLine, usePayToForm } from '@/components/payout-account-fields';
 import { Text, TextInput } from '@/components/text';
@@ -138,6 +139,7 @@ export default function AgencyOffice() {
       <Backdrop scene={SCENES.family} />
       <Header title={o?.agency.name ?? 'Ajans'} right={<Pressable onPress={q.reload} hitSlop={10} accessibilityLabel="Yenile"><Ionicons name="refresh" size={22} color="#fff" /></Pressable>} />
       {o && <Tabs value={cur.key} onChange={setTab} options={shown.map((t) => ({ key: t.key, label: t.label, badge: t.badge, locked: !!t.perm && !can(t.perm) }))} />}
+      <KeyboardAvoid style={{ flex: 1 }}>
       <ScrollView contentContainerStyle={st.body} keyboardShouldPersistTaps="handled">
         {/* One state for "nothing to show here" (no agency picked, or the server refused with 403), never demo data. */}
         {live && !id ? (
@@ -174,6 +176,7 @@ export default function AgencyOffice() {
           </NetState>
         )}
       </ScrollView>
+      </KeyboardAvoid>
       {askNode}
     </SafeAreaView>
   );
@@ -487,6 +490,8 @@ function Streamers({ c }: { c: Ctx }) {
                   <Button title="E-postayla gönder" variant="tonal" small icon="mail-outline" onPress={() => void send(rows, 'mail')} style={{ flex: 1 }} />
                 </View>
               )}
+              {/* Over the list: under it, a tap on the first of eighty names seemed to do nothing. */}
+              {open && <StreamerLog key={open.id} c={c} s={open} onClose={() => setOpen(null)} />}
               {rows.length === 0 ? (
                 <Empty icon="people-outline" text="Henüz yayıncı yok. Davet kodunu paylaşarak başlayabilirsin." />
               ) : (
@@ -510,7 +515,6 @@ function Streamers({ c }: { c: Ctx }) {
                   ))}
                 </ListGroup>
               )}
-              {open && <StreamerLog c={c} s={open} onClose={() => setOpen(null)} />}
             </View>
           );
         }}
@@ -593,7 +597,7 @@ function WeekStreamers({ c }: { c: Ctx }) {
           return shown.length === 0 ? (
             <Empty icon="people-outline" text={t ? 'Bu ID ya da adla yayıncı yok.' : 'Henüz yayıncı yok.'} />
           ) : (
-            <ListGroup>
+            <ListGroup footer={shown.length > 50 ? `İlk 50 yayıncı gösteriliyor (toplam ${shown.length}). Diğerleri için ID ya da adla ara.` : undefined}>
               {shown.slice(0, 50).map((r) => (
                 <ListRow key={r.id} leading={<Mono name={r.name} active={r.active} uri={r.avatarUrl} />} title={r.name} right={<Text style={st.amount}>{fmtD(r.week)}</Text>} onPress={profile(c, r.id)} accessibilityLabel={`${r.name}, bu hafta ${fmtD(r.week)}, profili aç`} />
               ))}

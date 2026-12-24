@@ -12,6 +12,7 @@ import { ExchangeSheet } from '@/components/exchange-sheet';
 import { IncomeSources } from '@/components/income-sources';
 import { AgencyPayoutCard } from '@/components/agency-payout-card';
 import { EarnVerifyCard } from '@/components/earn-verify-card';
+import { KeyboardAvoid } from '@/components/keyboard-avoid';
 import { LoadError } from '@/components/load-error';
 import { Card, Header } from '@/components/ui';
 import { userById } from '@/data/mock';
@@ -125,7 +126,9 @@ export default function IncomeScreen() {
         }
       />
 
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 40 }}>
+      {/* The agency card asks for an IBAN: the keyboard covered the field and the button under it. */}
+      <KeyboardAvoid style={{ flex: 1 }}>
+      <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
         {live && server.verify && <EarnVerifyCard v={server.verify} />}
         <LinearGradient colors={[colors.cardAlt, colors.card]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.balance}>
           <Pressable onPress={info} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }} accessibilityRole="button" accessibilityLabel="Elmaslar hakkında bilgi">
@@ -280,6 +283,7 @@ export default function IncomeScreen() {
           </Card>
         )}
       </ScrollView>
+      </KeyboardAvoid>
       {open && <RowSheet row={open} onClose={() => setOpen(null)} />}
       <ExchangeSheet visible={exchange} onClose={() => setExchange(false)} split={fromServer ? { diamonds, withdrawable: free, locked } : undefined} />
     </SafeAreaView>

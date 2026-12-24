@@ -337,7 +337,7 @@ export default function SettingsScreen() {
                   key={id}
                   leading={<Avatar uri={u.avatar} size={36} />}
                   title={u.name}
-                  subtitle={`@${u.username}`}
+                  subtitle={u.username ? `@${u.username}` : undefined}
                   onPress={() => router.push(`/kullanici/${id}`)}
                   chevron={false}
                   right={

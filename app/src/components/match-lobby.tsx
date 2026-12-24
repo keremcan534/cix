@@ -277,7 +277,7 @@ const SAFETY = [
   'Görüşmede sağ üstteki kalkan simgesiyle karşındakini her an şikâyet edebilir veya engelleyebilirsin.',
   'Engellediğin kişiyle bir daha eşleşmezsin.',
   'Uygunsuz görüntü, taciz veya iletişim bilgisi isteme hesabının kapanmasına yol açar.',
-  'Bir odadaysan görüşme başlayınca odadan çıkarsın.',
+  'Bir odadaysan odada kalırsın: görüşme bitene kadar mikrofondan inersin ve odanın sesi kısılır.',
 ];
 
 function SafetyCard() {

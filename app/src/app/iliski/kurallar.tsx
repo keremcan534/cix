@@ -6,6 +6,7 @@ import { router } from '@/lib/router';
 import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { LoadError } from '@/components/load-error';
 import { Text } from '@/components/text';
 import { Header, Screen } from '@/components/ui';
 import { useRelationshipMe } from '@/lib/live/relationships';
@@ -14,7 +15,7 @@ import { makeStyles, useTheme } from '@/theme';
 export default function RelationshipRules() {
   const styles = useStyles();
   const { colors } = useTheme();
-  const { data } = useRelationshipMe();
+  const { data, error, reload } = useRelationshipMe();
   const help = data?.relationship?.today?.help ?? null;
 
   return (
@@ -22,9 +23,7 @@ export default function RelationshipRules() {
       <SafeAreaView style={{ flex: 1 }} edges={['top']}>
         <Header title={help?.title ?? 'İlişki puanı nasıl işler?'} />
         {!data ? (
-          <View style={styles.empty}>
-            <ActivityIndicator color={colors.textDim} />
-          </View>
+          <View style={styles.empty}>{error ? <LoadError text={error} onRetry={reload} /> : <ActivityIndicator color={colors.textDim} />}</View>
         ) : !help ? (
           <View style={styles.empty}>
             <Text style={styles.dim}>Kurallar şu an gösterilemiyor. Biraz sonra tekrar deneyin.</Text>

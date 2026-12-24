@@ -115,17 +115,23 @@ export function openVipShop(): Promise<void> {
     publish();
     if (!storeReady) return;
     if (wasReady) void billing.reconcile();
-    const list = await billing.products(c.plans.map((p) => p.productId));
+    const list = await billing.prices(c.plans.map((p) => p.productId));
+    // Couldn't be read: an earlier visit's prices stay; with none, "ulaşılamıyor", not "çok yakında".
+    if (!list) {
+      if (!Object.keys(prices ?? {}).length) catalog = 'failed';
+      return publish();
+    }
     prices = Object.fromEntries(list.filter((p) => p.price).map((p) => [p.id, p.price]));
     publish();
   })().finally(() => (opening = null));
   return opening;
 }
 
-/** Once signed in at app start (LiveSync): a Play subscription the server never answered for is sent again. */
+/** Once signed in, and when the connection or the app is back (LiveSync): a subscription the server never answered for is sent again. */
 export function resumeVip() {
   const billing = (android || ios) && liveMode() ? getBilling() : null;
-  if (billing) void billing.start();
+  if (billing?.ready) void billing.retrySaved();
+  else if (billing) void billing.start();
 }
 
 /** Where a Play subscription is changed or cancelled. */

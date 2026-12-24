@@ -31,6 +31,7 @@ import { GIFTS } from '@/data/mock';
 import { showAlert } from '@/lib/alert';
 import { ApiError, translateFamilyLine } from '@/lib/api';
 import { mixWithVoices } from '@/lib/audio-mode';
+import { takeTurn } from '@/lib/dm-voice-core';
 // A line's time as HH:MM without Intl (about 1 ms a call on Hermes, once per line on every redraw).
 import { clockOf } from '@/lib/dm-thread';
 import { onWebEnter } from '@/lib/enter-sends';
@@ -134,7 +135,16 @@ export function LiveFamilyChat() {
   );
   const pullAfter = useCallback(
     () =>
-      fam.chatPage({ after: core.newestId(shown.current) }).then(take, (e) => e instanceof ApiError && e.status === 403 && setClosed(true)),
+      fam.chatPage({ after: core.newestId(shown.current) }).then((p) => {
+        // A full page after a long absence is only the newest of what was missed: the list starts again from it, and
+        // the older ones come from above as usual. Added under the old ones, the lines between never showed.
+        if (p.messages.length >= 100) {
+          shown.current = [];
+          setLines([]);
+          setOlder('some');
+        }
+        take(p);
+      }, (e) => e instanceof ApiError && e.status === 403 && setClosed(true)),
     [take],
   );
   const gift = useFamilyGift(CHAT_GIFTS, 'family', () => void pullAfter());
@@ -205,7 +215,8 @@ export function LiveFamilyChat() {
     setSending(true);
     try {
       const m = await fam.send(body);
-      if (!extra.voice) setDraft('');
+      // What was typed while it was on its way stays.
+      if (!extra.voice) setDraft((d) => (d.trim() === text ? '' : d));
       setPicked([]);
       setReplyTo(null);
       setAnnounce(false);
@@ -477,7 +488,7 @@ export function LiveFamilyChat() {
           {muted && mutedUntil ? (
             <View style={styles.mutedBar}>
               <Ionicons name="volume-mute" size={18} color={semantic.danger} />
-              <Text style={[styles.dim, { flex: 1 }]}>Aile sohbetinde {untilText(mutedUntil)}’e kadar susturuldun. Okuyabilirsin, yazamazsın.</Text>
+              <Text style={[styles.dim, { flex: 1 }]}>Aile sohbetinde susturuldun. Bitiş: {untilText(mutedUntil)}. Okuyabilirsin, yazamazsın.</Text>
             </View>
           ) : recording ? (
             <VoiceBar onCancel={() => setRecording(false)} onDone={(uri) => void sendVoice(uri)} />
@@ -775,10 +786,20 @@ function VoiceNote({ url, ms, mine }: { url: string; ms: number | null; mine: bo
       void player.seekTo(0);
     }
   }, [st.didJustFinish, player]);
+  const giveBack = useRef<(() => void) | null>(null);
+  useEffect(() => () => giveBack.current?.(), []);
   const toggle = () => {
     tapHaptic();
     if (st.playing) return player.pause();
     mixWithVoices();
+    // One note at a time, with the messages' own (lib/dm-voice-core).
+    giveBack.current = takeTurn(() => {
+      try {
+        player.pause();
+      } catch {
+        // Gone with its line.
+      }
+    });
     if (total && at >= total - 50) void player.seekTo(0);
     player.play();
   };

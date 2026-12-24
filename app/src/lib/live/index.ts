@@ -226,9 +226,19 @@ export async function liveGift(to: string, giftId: string, count: number, room?:
     if (e instanceof api.ApiError && e.status === 409 && (e.data.code === 'price_changed' || e.data.code === 'update_required')) void refreshLiveCatalog();
     // Profil izleri: they don't take a mark from me (Gizlilik); nothing moved, and the sheet greys it for them now.
     if (e instanceof api.ApiError && e.status === 403 && (e.data.code === 'marks_off' || e.data.code === 'marks_following')) noteMarksRefused(id, e.data.code);
+    if (isUnsure(e)) {
+      refreshWallet().catch(() => {});
+      throw new api.ApiError((e as api.ApiError).status, UNSURE_GIFT, (e as api.ApiError).data);
+    }
     throw e;
   }
 }
+/** No answer came (or the proxy lost it): the request may still have gone through on the server. Not a switched-off feature. */
+export const isUnsure = (e: unknown) => e instanceof api.ApiError && mayHaveLanded(e.status) && !offFeatureOf(e.data);
+/** A gift whose answer was lost: never "not sent", the coins may be gone already. The same send again keeps its ref (once). */
+export const UNSURE_GIFT =
+  'Bağlantı koptu; hediye gitmiş olabilir. Jetonun birkaç saniye içinde sunucudaki hâliyle görünür. Gitmediyse aynı hediyeyi aynı adetle yeniden gönder: iki kez ücret alınmaz.';
+
 /** A send refused because the receiver takes no mark from me (their Gizlilik): nothing moved, the others may still get theirs. */
 export const isMarkRefusal = (e: unknown) => e instanceof api.ApiError && e.status === 403 && (e.data.code === 'marks_off' || e.data.code === 'marks_following');
 

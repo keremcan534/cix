@@ -276,15 +276,22 @@ export function EmojiPanel({ onPick, hint, onAnimate, onClose, fill }: { onPick:
               key={a.animation_id}
               onPress={() => {
                 if (on) return setMicFx(null);
-                const err = buyMicFx(a.animation_id);
-                if (err) showAlert('Alınamadı', err);
+                const take = () => {
+                  const err = buyMicFx(a.animation_id);
+                  if (err) showAlert('Alınamadı', err);
+                };
+                if (owned || a.is_free || !(a.coin_price > 0)) return take();
+                showAlert(a.name, `${a.coin_price.toLocaleString('tr-TR')} jeton karşılığında bu mikrofon efekti alınsın mı?`, [
+                  { text: 'Vazgeç', style: 'cancel' },
+                  { text: 'Satın al', onPress: take },
+                ]);
               }}
               style={[styles.fx, on && styles.fxOn]}
               accessibilityLabel={`${a.name} mikrofon efekti`}
             >
               <AssetView asset={a.preview_asset} size={18} />
               <Text style={styles.fxText}>{a.name}</Text>
-              <Text style={styles.fxPrice}>{on ? '✓ Açık' : owned || a.is_free ? 'Kullan' : `${a.coin_price}`}</Text>
+              <Text style={styles.fxPrice}>{on ? '✓ Açık' : owned || a.is_free ? 'Kullan' : a.coin_price.toLocaleString('tr-TR')}</Text>
             </Pressable>
           );
         })}
@@ -376,11 +383,18 @@ export function EmojiPanel({ onPick, hint, onAnimate, onClose, fill }: { onPick:
           style={styles.unlock}
           onPress={() => {
             if (pack.minVip && !pack.price) return router.push('/vip');
-            const err = buyEmojiPack(pack.id);
-            if (err) showAlert('Açılamadı', err);
+            const open = () => {
+              const err = buyEmojiPack(pack.id);
+              if (err) showAlert('Açılamadı', err);
+            };
+            if (!(pack.price > 0)) return open();
+            showAlert(pack.name, `${pack.price.toLocaleString('tr-TR')} jeton karşılığında kalıcı olarak alınsın mı?`, [
+              { text: 'Vazgeç', style: 'cancel' },
+              { text: 'Satın al', onPress: open },
+            ]);
           }}
         >
-          <Text style={{ color: '#fff', fontWeight: '700' }}>{pack.minVip && !pack.price ? `VIP ${pack.minVip} ile açılır` : `${pack.stage ? 'Sahne' : 'Çıkartma'} paketini aç · 🪙 ${pack.price}`}</Text>
+          <Text style={{ color: '#fff', fontWeight: '700' }}>{pack.minVip && !pack.price ? `VIP ${pack.minVip} ile açılır` : `${pack.stage ? 'Sahne' : 'Çıkartma'} paketini aç · 🪙 ${pack.price.toLocaleString('tr-TR')}`}</Text>
         </Pressable>
       )}
     </View>

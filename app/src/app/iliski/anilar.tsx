@@ -11,6 +11,7 @@ import { ActivityIndicator, FlatList, Pressable, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { coverColors } from '@/components/relationship-covers';
+import { LoadError } from '@/components/load-error';
 import { Text, TextInput } from '@/components/text';
 import { Header, Screen } from '@/components/ui';
 import { showAlert } from '@/lib/alert';
@@ -27,7 +28,7 @@ export default function Memories() {
   const { colors } = useTheme();
   const params = useLocalSearchParams<{ user?: string; name?: string }>();
   const other = typeof params.user === 'string' && params.user !== 'me' ? params.user : null;
-  const { data } = useRelationshipMe();
+  const { data, error: meError, reload: readMe } = useRelationshipMe();
   const rel = other ? null : (data?.relationship ?? null);
   const canWrite = !!rel && rel.privileges.some((p) => p.key === 'REL_MEMORIES' && p.ready);
   // The server's length (Canlı ayarlar rel_memory_max) refuses a longer one with its own sentence.
@@ -101,7 +102,7 @@ export default function Memories() {
       <SafeAreaView style={{ flex: 1 }} edges={['top']}>
         <Header title={other ? `${params.name ?? ''} · Anılar`.replace(/^ · /, '') : 'Anılarımız'} />
         {!list ? (
-          <View style={styles.empty}>{error ? <Text style={styles.dim}>{error}</Text> : <ActivityIndicator color={colors.textDim} />}</View>
+          <View style={styles.empty}>{error || (!data && meError) ? <LoadError text={error ?? meError ?? ''} onRetry={() => (setError(null), data ? reload() : readMe())} /> : <ActivityIndicator color={colors.textDim} />}</View>
         ) : (
           <FlatList
             data={list}

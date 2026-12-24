@@ -575,7 +575,7 @@ function FeedHeader({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) {
           </Pressable>
         ))}
       </ScrollView>
-      <Pressable onPress={() => router.push('/bildirimler')} hitSlop={10} style={{ marginTop: 10 }}>
+      <Pressable onPress={() => router.push('/bildirimler')} hitSlop={10} style={{ marginTop: 10 }} accessibilityRole="button" accessibilityLabel={unread > 0 ? `Bildirimler, ${unread} yeni` : 'Bildirimler'}>
         <Ionicons name="notifications-outline" size={25} color={colors.text} />
         {unread > 0 && (
           <View style={styles.badge}>
@@ -829,11 +829,11 @@ function MomentCard({
               <Text style={[styles.actionText, { color: semantic.moneyText }]}>Hediye</Text>
             </Pressable>
           )}
-          <Pressable style={styles.action} onPress={onLike} hitSlop={8}>
+          <Pressable style={styles.action} onPress={onLike} hitSlop={8} accessibilityRole="button" accessibilityState={{ selected: liked }} accessibilityLabel={`Beğen, ${likeCount} beğeni`}>
             <Ionicons name={liked ? 'thumbs-up' : 'thumbs-up-outline'} size={21} color={liked ? colors.pink : colors.textDim} />
             <Text style={[styles.actionText, liked && { color: colors.pink }]}>{likeCount}</Text>
           </Pressable>
-          <Pressable style={styles.action} onPress={onComment} hitSlop={8}>
+          <Pressable style={styles.action} onPress={onComment} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Yorumlar, ${commentCount} yorum`}>
             <Ionicons name="chatbubble-outline" size={20} color={colors.textDim} />
             <Text style={styles.actionText}>{commentCount}</Text>
           </Pressable>
@@ -921,7 +921,7 @@ function Composer({ visible, onClose, onPost }: { visible: boolean; onClose: () 
             {image && (
               <View style={{ alignSelf: 'flex-start' }}>
                 <Image source={{ uri: image.uri }} style={styles.preview} />
-                <Pressable style={styles.removeImage} onPress={() => setImage(undefined)} hitSlop={12}>
+                <Pressable style={styles.removeImage} onPress={() => setImage(undefined)} hitSlop={12} accessibilityRole="button" accessibilityLabel="Fotoğrafı kaldır">
                   <Ionicons name="close" size={14} color="#fff" />
                 </Pressable>
               </View>
@@ -1012,7 +1012,7 @@ function CommentsSheet({
         <Pressable style={{ flex: 1 }} onPress={onClose} />
         <View style={[styles.sheet, { maxHeight: '88%', paddingBottom }]}>
           <Text style={styles.sheetTitle}>{loading ? 'Yorumlar' : `Yorumlar (${comments.length})`}</Text>
-          <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 14, paddingVertical: 4 }}>
+          <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 14, paddingVertical: 4 }} keyboardShouldPersistTaps="handled">
             {loading && <ActivityIndicator color={colors.primary} style={{ paddingVertical: 20 }} />}
             {!loading && comments.length === 0 && <Text style={{ color: colors.textDim, textAlign: 'center', paddingVertical: 20 }}>İlk yorumu sen yap 💬</Text>}
             {comments.map((c) => {

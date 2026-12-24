@@ -7,7 +7,7 @@ import { describe, test } from 'node:test';
 import { rankText, sortHand, tiltOf } from '@/lib/tables/cards';
 import * as board from '@/lib/tables/ludo';
 import { arrangePairs, arrangeRuns, isOkey, moveOnRack, okeyFace, RACK_ROW, RACK_SLOTS, syncRack, tileName, type Rack } from '@/lib/tables/tiles';
-import { GAME_IDS, GAME_NAME, isMyTurn, isNews, liesInRoom, matchText, mayHost, oneAtATime, parseBrief, parsePacket, parseTable, placeOf, resultKey, seatAt, signed, type GameTable, type LudoEvent, type LudoTable } from '@/lib/tables/view';
+import { GAME_IDS, GAME_NAME, isMyTurn, isNews, isSameTable, liesInRoom, matchText, mayHost, oneAtATime, parseBrief, parsePacket, parseTable, placeOf, resultKey, seatAt, signed, type GameTable, type LudoEvent, type LudoTable } from '@/lib/tables/view';
 // The server's rules, pure functions: every view they make has to be readable here.
 import * as rules from '../../server/api/tables/ludo.mjs';
 import { autoPlay, openTable, start, TABLE_GAMES, tableOptions, viewOf } from '../../server/api/tables/rules.mjs';
@@ -139,6 +139,14 @@ describe('masa: sunucunun cevabı', () => {
     assert.equal(parsePacket({ type: 'gtable', version: 7, table: wire(t, 0) }, NOW)?.table?.game, 'pisti');
     for (const x of [null, 5, {}, { type: 'gift' }, { type: 'gtable' }, { type: 'gtable', version: 'x', brief: null }, { type: 'gtable', version: 3, table: {} }, { type: 'gtable', version: 3 }]) assert.equal(parsePacket(x, NOW), null);
     assert.equal(parseBrief({ game: 'dama', status: 'waiting' }), null);
+    // The next table's brief over a finished one: the old board goes, the same table's stays.
+    const old = { game: 'pisti', status: 'over' } as unknown as GameTable;
+    const brief = (game: string, status: string) => parseBrief({ game, status, seats: 4, people: 1, openedBy: 'u1' })!;
+    assert.equal(isSameTable(old, brief('pisti', 'waiting')), false);
+    assert.equal(isSameTable(old, brief('okey', 'playing')), false);
+    assert.equal(isSameTable({ ...old, status: 'waiting' } as GameTable, brief('pisti', 'waiting')), true);
+    assert.equal(isSameTable({ ...old, status: 'waiting' } as GameTable, brief('pisti', 'playing')), true);
+    assert.equal(isSameTable(null, brief('pisti', 'playing')), false);
     // A game this version doesn't know: no table in this room, for this phone.
     assert.deepEqual(parsePacket({ type: 'gtable', version: 5, brief: { game: 'yeni', status: 'waiting' } }, NOW), { version: 5, brief: null });
   });

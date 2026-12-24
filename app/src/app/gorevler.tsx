@@ -30,7 +30,7 @@ const BIGGEST_CHECKIN = Math.max(...CHECKIN_REWARDS);
 
 const TASK_INFO: Record<TaskKey, { desc: string; go: () => void }> = {
   roomMinutes: { desc: 'Sohbet odasında belirtilen süre kadar kal', go: () => router.push('/(tabs)') },
-  giftsSent: { desc: 'Ödül almak için sohbet odasında hediyeler gönderin', go: () => router.push('/(tabs)') },
+  giftsSent: { desc: 'Sohbet odasında birine hediye gönder', go: () => router.push('/(tabs)') },
   greetings: { desc: 'Ana sayfada yeni kişilere selam ver', go: () => router.push('/(tabs)/kesfet') },
   moments: { desc: 'Günlük an paylaş; incelemeyi geçince sayılır', go: () => router.push('/(tabs)/anlar') },
   // Live: the server counts a video call that stayed on at least a minute (server/api/call-log.mjs).

@@ -10,7 +10,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { priceLine } from '@/components/call-stage';
 import { Photo } from '@/components/photo';
 import { Text } from '@/components/text';
-import { hangUp, liveCalls, MODE_NAME, otherId, useCall, watchCalls } from '@/lib/live/one-on-one';
+import { endCall, liveCalls, MODE_NAME, otherId, useCall, useEnding, watchCalls } from '@/lib/live/one-on-one';
 import { colors, semantic, tonedSheet } from '@/theme';
 
 /** The buzz of a ringing call: wait, buzz, pause, buzz, then again from the start. */
@@ -57,7 +57,9 @@ export function IncomingCall() {
   const call = useCall();
   const path = usePathname();
   const [busy, setBusy] = useState(false);
-  const ringing = liveCalls() && !!call && call.incoming && call.status === 'ringing' && !path.startsWith('/arama');
+  // Declined with no connection: the card goes at once, the server hears it when it can (endCall).
+  const ending = useEnding();
+  const ringing = liveCalls() && !!call && call.id !== ending && call.incoming && call.status === 'ringing' && !path.startsWith('/arama');
   useRingBuzz(ringing);
   if (!ringing) return null;
   const peer = otherId(call);
@@ -66,9 +68,7 @@ export function IncomingCall() {
   const decline = () => {
     if (busy) return;
     setBusy(true);
-    void hangUp(call.id)
-      .catch(() => {})
-      .finally(() => setBusy(false));
+    void endCall(call.id).finally(() => setBusy(false));
   };
   return (
     <SafeAreaView edges={['top']} style={s.wrap} pointerEvents="box-none">

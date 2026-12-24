@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Art } from '@/components/Art';
 import { KeyboardAvoid } from '@/components/keyboard-avoid';
+import { LoadError } from '@/components/load-error';
 import { Text, TextInput } from '@/components/text';
 import { Button, Card, Header } from '@/components/ui';
 import { RULES } from '@/data/rules';
@@ -80,21 +81,19 @@ export default function Withdraw() {
   const method: WithdrawMethod = jeton ? 'iban' : way;
   const [banks, setBanks] = useState<JetonBank[] | null>(null);
   const [bank, setBank] = useState<JetonBank | null>(null);
+  const [banksFailed, setBanksFailed] = useState(false);
+  const [bankTries, setBankTries] = useState(0);
   // The list is read the first time the Coins Bank way is shown.
   useEffect(() => {
     if (!jeton || banks) return;
     let on = true;
     loadBanks()
       .then((b) => on && setBanks(b))
-      .catch((e) => {
-        if (!on) return;
-        setBanks([]);
-        showAlert('Coins Bank hesapları yüklenemedi', message(e));
-      });
+      .catch(() => on && setBanksFailed(true));
     return () => {
       on = false;
     };
-  }, [jeton, banks]);
+  }, [jeton, banks, bankTries]);
   const [account, setAccount] = useState('');
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
@@ -282,7 +281,9 @@ export default function Withdraw() {
         {jeton ? (
           <>
             <Text style={styles.label}>Coins Bank</Text>
-            {banks === null ? (
+            {banks === null && banksFailed ? (
+              <LoadError text="Coins Bank hesapları okunamadı" onRetry={() => (setBanksFailed(false), setBankTries((x) => x + 1))} />
+            ) : banks === null ? (
               <Text style={styles.dim}>Coins Bank hesapları yükleniyor…</Text>
             ) : banks.length === 0 ? (
               <Text style={styles.dim}>Şu an aktif Coins Bank yok.</Text>
@@ -365,10 +366,11 @@ export default function Withdraw() {
                           {dateOf(w.createdAt)} · {maskAccount(w.method, w.account)}
                         </Text>
                       </View>
-                      <Text style={{ color: w.status === 'paid' ? colors.green : w.status === 'pending' ? colors.gold : colors.textDim, fontWeight: '700' }}>{w.statusLabel}</Text>
+                      <Text style={{ color: w.status === 'paid' ? colors.green : w.status === 'pending' ? colors.gold : colors.textDim, fontWeight: '700' }}>{w.status === 'pending' && w.processing ? 'Ödeme işlemde' : w.status === 'pending' && w.underReview ? 'İnceleniyor' : w.statusLabel}</Text>
                     </View>
                     {w.status === 'rejected' && !!w.note && <Text style={styles.dim}>Neden: {w.note}</Text>}
-                    {w.status === 'pending' && <Button title="Talebi iptal et" variant="ghost" small disabled={busy} onPress={() => cancel(w)} style={{ alignSelf: 'flex-start' }} />}
+                    {w.status === 'pending' && w.processing && <Text style={styles.dim}>Para gönderiliyor; talep artık iptal edilemez.</Text>}
+                    {w.status === 'pending' && !w.processing && <Button title="Talebi iptal et" variant="ghost" small disabled={busy} onPress={() => cancel(w)} style={{ alignSelf: 'flex-start' }} />}
                   </View>
                 ))}
               </Card>

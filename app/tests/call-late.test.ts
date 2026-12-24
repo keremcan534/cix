@@ -106,6 +106,35 @@ test('ses anahtarı aramanın bitişinden sonra gelirse: arama artık canlı de�
   assert.equal(k.stillLive(52), false, 'çalan arama henüz canlı değil');
 });
 
+test('kapatma sunucuya ulaşmazsa: arama bu telefonda biter, sunucuya her bakışta yeniden söylenir', async () => {
+  const stop = k.watchCalls();
+  try {
+    route = () => ({ call: view(55, 'live') });
+    await k.refreshCall();
+    route = () => 'down';
+    assert.equal(await k.endCall(55), false, 'cevap gelmedi');
+    assert.equal(k.stillLive(55), false, 'bu telefonda bitti: sesi bırakılır, odasına yeniden girilmez');
+    // The next look at the call asks for the end again, never a beat (a beat would keep the minutes running).
+    seen = [];
+    route = (s) => (s.path === '/api/calls/end' ? { call: view(55, 'ended') } : { call: view(55, 'live') });
+    k.beatNow();
+    for (let i = 0; i < 50 && k.currentCall()?.status !== 'ended'; i++) await new Promise((r) => setTimeout(r, 10));
+    assert.equal(k.currentCall()?.status, 'ended');
+    assert.deepEqual(paths().filter((p) => p.includes('/calls/')), ['POST /api/calls/end']);
+  } finally {
+    stop();
+  }
+});
+
+test('sunucu kapatmayı reddederse arama olduğu gibi kalır', async () => {
+  route = () => ({ call: view(56, 'live') });
+  await k.refreshCall();
+  assert.equal(await k.endCall(56), true);
+  route = () => ({ call: view(57, 'live') });
+  await k.refreshCall();
+  assert.equal(k.stillLive(57), true, 'biten arama yenisini etkilemez');
+});
+
 test('Hemen Tanış ekranı kapanınca kuyruktan çıkılır; çıkışın getirdiği eşleşme kapatılır', async () => {
   // A server that answers the leave with the match it made a moment before (one before it ended those itself).
   route = (s) =>

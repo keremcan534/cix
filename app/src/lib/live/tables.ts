@@ -8,7 +8,7 @@ import { AppState } from 'react-native';
 import * as api from '@/lib/api';
 import { message, rememberUser } from '@/lib/live';
 import { onServerTable } from '@/lib/live/room-bus';
-import { isNews, parseBrief, parsePacket, parseTable, type GameTable, type TableBrief } from '@/lib/tables/view';
+import { isNews, isSameTable, parseBrief, parsePacket, parseTable, type GameTable, type TableBrief } from '@/lib/tables/view';
 
 export type RoomTable = { brief: TableBrief | null; table: GameTable | null; version: number };
 const NONE: RoomTable = { brief: null, table: null, version: 0 };
@@ -46,7 +46,7 @@ function onPacket(roomId: string, raw: unknown) {
   if (p.table) return take(roomId, p.table);
   const cur = get(roomId);
   if (p.version < cur.version) return;
-  put(roomId, { brief: p.brief ?? null, table: p.brief ? cur.table : null, version: p.version });
+  put(roomId, { brief: p.brief ?? null, table: p.brief && isSameTable(cur.table, p.brief) ? cur.table : null, version: p.version });
 }
 
 /** The server's answer: the table and the brief, or that there is none. `asked`: the version when it was asked. */

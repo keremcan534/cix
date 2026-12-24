@@ -107,6 +107,12 @@ export function LiveSync() {
     const followers = coalesce(() => {
       if (alive) void checkNewFollowers((n) => alive && appRef.current.notify(n)).catch(() => {});
     }, FOLLOW_READ_GAP_MS);
+    // The connection or the app is back: a payment whose server answer was lost gets it now, as its alert promised.
+    const resumePaid = () => {
+      if (!signedIn) return;
+      resumePurchases();
+      resumeVip();
+    };
     const run = async () => {
       // A nudge from the live line while a run is going: one more run right after it, so nothing waits a tick.
       if (running) {
@@ -256,6 +262,7 @@ export function LiveSync() {
       // the photo or words go and the chat list's line says "Bu mesaj geri alındı" without the chat being opened.
       if (e.type === 'message_unsent' && typeof e.from === 'string') markThreadChanged(e.from);
       if (e.type === 'follow' || e.type === 'reconnected') resumed = true;
+      if (e.type === 'reconnected') resumePaid();
       if (e.type === 'room_invite' || e.type === 'reconnected') invitesDue = true;
       if (e.type === 'level_drop' || e.type === 'reconnected') dropsDue = true;
       nudge(e.type);
@@ -263,6 +270,7 @@ export function LiveSync() {
     const sub = AppState.addEventListener('change', (s) => {
       if (s !== 'active') return;
       resumed = true;
+      resumePaid();
       void run();
     });
     return () => {

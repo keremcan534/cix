@@ -16,6 +16,7 @@ import { MyAssistantCard } from '@/components/agency-assistants';
 import { NetState, Panel, Pill, Section, ns, statusTone, useAsk } from '@/components/agency-net';
 import { SCENES } from '@/components/fx/scenes';
 import { Backdrop, DepthCard } from '@/components/fx/surface';
+import { KeyboardAvoid } from '@/components/keyboard-avoid';
 import { ListGroup, ListRow } from '@/components/list';
 import { Text, TextInput } from '@/components/text';
 import { Button, Header } from '@/components/ui';
@@ -56,19 +57,29 @@ export function NetworkHub({ apply = false }: { apply?: boolean }) {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
         <Backdrop scene={SCENES.family} />
-        <Header title="Ajans başvurusu" />
-        <ScrollView contentContainerStyle={st.body} keyboardShouldPersistTaps="handled">
-          <NetState q={q}>{() => <Apply demo={q.demo} reload={q.reload} />}</NetState>
-        </ScrollView>
+        <KeyboardAvoid style={{ flex: 1 }}>
+          <Header title="Ajans başvurusu" />
+          <ScrollView contentContainerStyle={st.body} keyboardShouldPersistTaps="handled">
+            <NetState q={q}>
+              {(d) => {
+                // One already sent says where it stands: the empty form again looked as if it had never gone.
+                const sent = d.agencies.find((a) => a.viewer === 'owner' && a.status === 'pending');
+                return sent ? <Sent name={sent.name} /> : <Apply demo={q.demo} reload={q.reload} />;
+              }}
+            </NetState>
+          </ScrollView>
+        </KeyboardAvoid>
       </SafeAreaView>
     );
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
       <Backdrop scene={SCENES.family} />
       <Header title="Ajans" right={<Pressable onPress={q.reload} hitSlop={10} accessibilityLabel="Yenile"><Ionicons name="refresh" size={22} color="#fff" /></Pressable>} />
-      <ScrollView contentContainerStyle={st.body} keyboardShouldPersistTaps="handled">
-        <NetState q={q}>{(d) => <HubBody d={d} demo={q.demo} reload={q.reload} askFor={ask[1]} />}</NetState>
-      </ScrollView>
+      <KeyboardAvoid style={{ flex: 1 }}>
+        <ScrollView contentContainerStyle={st.body} keyboardShouldPersistTaps="handled">
+          <NetState q={q}>{(d) => <HubBody d={d} demo={q.demo} reload={q.reload} askFor={ask[1]} />}</NetState>
+        </ScrollView>
+      </KeyboardAvoid>
       {ask[0]}
     </SafeAreaView>
   );
@@ -487,6 +498,15 @@ function Join({ demo, reload, pickUntil }: { demo: boolean; reload: () => void; 
           ]);
         }}
       />
+    </Panel>
+  );
+}
+
+function Sent({ name }: { name: string }) {
+  return (
+    <Panel>
+      <Text style={ns.title}>Başvurun inceleniyor</Text>
+      <Text style={ns.dim}>{name} için başvurun merkezde. Sonuç bildirim olarak gelecek.</Text>
     </Panel>
   );
 }

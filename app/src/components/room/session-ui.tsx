@@ -6,7 +6,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { usePathname } from 'expo-router';
 import { router } from '@/lib/router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Animated, Linking, Modal, PanResponder, Platform, Pressable, ScrollView, View, useWindowDimensions, type LayoutRectangle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -42,6 +42,7 @@ import {
   type RoomSession,
 } from '@/lib/room-session';
 import { saveRoom } from '@/lib/room-session-persist';
+import { SHEET_GAP_MS } from '@/lib/sheet-gap';
 import { useSheetMax } from '@/lib/sheet-space';
 import { SCRIM, colors, edge, radius, semantic, space, type, tonedSheet, inMyTone } from '@/theme';
 import { Photo } from '@/components/photo';
@@ -110,6 +111,12 @@ class MiniDrag {
     this.screen = { w, h, top, bottom };
   }
   private off = { x: 0, y: 0 };
+  /** Its own place moved up by `dy` (another tab's button under it): a card the finger moved stays where it was left. */
+  lift(dy: number) {
+    if (!dy || (!this.off.x && !this.off.y)) return;
+    this.off = { x: this.off.x, y: this.off.y + dy };
+    this.xy.setValue(this.off);
+  }
   reset() {
     this.off = { x: 0, y: 0 };
     this.xy.setValue(this.off);
@@ -165,6 +172,11 @@ export function MiniRoom({ session }: { session: RoomSession }) {
   useEffect(() => {
     drag.setScreen(win.width, win.height, insets.top, insets.bottom);
   }, [drag, win.width, win.height, insets.top, insets.bottom]);
+  const placedAt = useRef(bottom);
+  useEffect(() => {
+    if (!atTop) drag.lift(bottom - placedAt.current);
+    placedAt.current = bottom;
+  }, [bottom, atTop, drag]);
   useEffect(() => drag.reset(), [atTop, drag]);
 
   if (compact)
@@ -289,8 +301,15 @@ export function SwitchDialog() {
 export function EndedDialog({ session }: { session: RoomSession }) {
   const kicked = session.endReason === 'kicked';
   const { title, body } = endedText(session);
+  // On iPhone once a sheet that was open when the room ended has gone: opened in the same moment it never showed, and
+  // the room stayed on the screen with nothing to tap (lib/sheet-gap).
+  const [shown, setShown] = useState(Platform.OS !== 'ios');
+  useEffect(() => {
+    const t = setTimeout(() => setShown(true), SHEET_GAP_MS);
+    return () => clearTimeout(t);
+  }, []);
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={dismissEnded}>
+    <Modal visible={shown} transparent animationType="fade" onRequestClose={dismissEnded}>
       <View style={s.centerDim}>
         <View style={s.dialog} accessibilityViewIsModal>
           <Ionicons name={kicked ? 'remove-circle' : 'radio'} size={28} color={semantic.danger} />

@@ -16,6 +16,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { KalpHeart } from '@/components/kalp-heart';
 import { Sheet } from '@/components/relationship';
+import { LoadError } from '@/components/load-error';
 import { Text } from '@/components/text';
 import { Avatar, Header } from '@/components/ui';
 import { message } from '@/lib/live';
@@ -77,7 +78,8 @@ function Board() {
   const on = liveRelationshipFor('me');
   const [board, setBoard] = useState<RankBoard>('week');
   const [page, setPage] = useState<RankPage | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // The board that couldn't be read, and why: another tab starts without it.
+  const [error, setError] = useState<{ board: RankBoard; text: string } | null>(null);
   const [more, setMore] = useState(false);
   const [how, setHow] = useState(false);
   const [tick, setTick] = useState(0);
@@ -88,7 +90,7 @@ function Board() {
     let alive = true;
     loadRankings(board)
       .then((p) => alive && (setPage(p), setError(null)))
-      .catch((e) => alive && (setPage(null), setError(message(e))));
+      .catch((e) => alive && setError({ board, text: message(e) })); // a board already shown stays
     return () => {
       alive = false;
     };
@@ -145,7 +147,7 @@ function Board() {
             <Text style={styles.dim}>Sıralama için hesabınla giriş yapmalısın.</Text>
           </View>
         ) : !shown ? (
-          <View style={styles.empty}>{error ? <Text style={styles.dim}>{error}</Text> : <ActivityIndicator color={look.accent} />}</View>
+          <View style={styles.empty}>{error?.board === board ? <LoadError text={error.text} onRetry={() => (setError(null), reload())} /> : <ActivityIndicator color={look.accent} />}</View>
         ) : (
           <FlatList
             data={rest}

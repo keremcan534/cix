@@ -56,8 +56,8 @@ import { RocketPill, RocketSheet } from '@/components/room/room-rocket';
 import { RoomFollowHeart } from '@/components/room/members';
 import { BossSeat, BossSeatSheet, RoomInfoSheet, RoomSettingsScreen, type BossPick, type GiftLogRow, type SettingsSection } from '@/components/room/owner';
 import { GiftSheet } from '@/components/room/gift-sheet';
-import { ComboWheel, GiftAir, RoomFeed, StageFx, bigFxOn, type Combo, type ComboSpec, type StagePlay } from '@/components/room/room-air';
-import { LuckyStrips, STRIP_HOLD_MS, rollMs, type LuckyStrip } from '@/components/room/lucky-banner';
+import { ComboWheel, GiftAir, LuckyAir, RoomFeed, StageFx, bigFxOn, type Combo, type ComboSpec, type StagePlay } from '@/components/room/room-air';
+import { STRIP_HOLD_MS, rollMs, type LuckyStrip } from '@/components/room/lucky-banner';
 import { luckyGift, type LuckyRecord } from '@/lib/lucky';
 import { refreshApiGames, useGamesOn, useGamesShown } from '@/lib/live/api-games';
 import { liveLuckySend, refreshLucky } from '@/lib/live/lucky';
@@ -117,7 +117,7 @@ import { BOT_LINES, GIFTS, ME, ROOMS, USERS, isServerId, roomById, serverRoomCod
 import { swipeRoom } from '@/lib/room-picks';
 import { roomPassword } from '@/lib/live/room-password';
 import * as api from '@/lib/api';
-import { isLiveRoom, isLockedRoom, isMarkRefusal, liveGift, liveMode, liveRoomAnimation, message as errorText, myServerId, putRoomAnswer, refreshServerRoom, rememberUser, serverRoomsNow, toLocal, toServer, updateServerRoom, useServerRoomRow } from '@/lib/live';
+import { isLiveRoom, isLockedRoom, isMarkRefusal, isUnsure, liveGift, liveMode, liveRoomAnimation, message as errorText, myServerId, putRoomAnswer, refreshServerRoom, rememberUser, serverRoomsNow, toLocal, toServer, updateServerRoom, useServerRoomRow } from '@/lib/live';
 import { liveBackpackGift } from '@/lib/live/backpack';
 import { giftById, liveAdminLimit, liveBossMinLevel, liveMemberLimit, liveStaffCapText, liveStaffLimit, liveSuperCap, refreshLiveCatalog, useLiveCatalog } from '@/lib/live/catalog-live';
 import { levelUpText } from '@/lib/room-level-perks';
@@ -238,7 +238,7 @@ import { demoMarkGift, useMarkLines } from '@/lib/live/marks-live';
 import { keptAfterLine, parseMarkNote } from '@/lib/profile-marks';
 import { GlyphIcon } from '@/components/UiIcon';
 import { markRoomOpen } from '@/lib/open-chat';
-import { useSheetBeside, useSheetState } from '@/lib/sheet-gap';
+import { afterSheet, useSheetBeside, useSheetState } from '@/lib/sheet-gap';
 
 // Short: the rules are the chat's first line already (ROOM_RULES_NOTICE), the bot doesn't repeat them.
 const BOT_TIPS = ['Mikrofona geçmek için boş bir koltuğa dokun.', 'Hediyeler oda seviyesini yükseltir.'];
@@ -758,7 +758,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   };
   // Şanslı hediyelerin şeritleri (components/room/lucky-banner, the owners' sample videos): a strip shows at a send's
   // first gift and counts every later one of the same person, gift and recipients; it leaves once they stop.
-  const [luckyStrips, setLuckyStrips] = useState<LuckyStrip[]>([]);
+  const [luckyStrips] = useState(() => newCell<LuckyStrip[]>([]));
   // Who is still sending: person|gift|recipients → the strip's key, its total so far and its leave timer.
   const stripsLive = useRef(new Map<string, { key: string; count: number; timer: ReturnType<typeof setTimeout> }>());
   const stripSeq = useRef(0);
@@ -2355,8 +2355,19 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     if (offlineBlocked()) return;
     staffAction(failTitle, run, (p) => (serverPoll.put(p), then?.()));
   };
-  const startPoll = (question: string, options: string[], seconds: number, liveResults: boolean) =>
-    pollAction('Anket başlatılamadı', () => api.startRoomPoll(id, { question, options, seconds, live: liveResults }), () => setPanel(null));
+  /** True once the server started it; false keeps the sheet open with what was typed. */
+  const startPoll = async (question: string, options: string[], seconds: number, liveResults: boolean): Promise<boolean> => {
+    if (offlineBlocked()) return false;
+    try {
+      serverPoll.put(await api.startRoomPoll(id, { question, options, seconds, live: liveResults }));
+      setPanel(null);
+      return true;
+    } catch (e) {
+      errorHaptic();
+      showAlert('Anket başlatılamadı', errorText(e));
+      return false;
+    }
+  };
   const votePoll = (option: number) => {
     const pid = serverPoll.serverId;
     if (pid !== null) pollAction('Oy verilemedi', () => api.voteRoomPoll(pid, option));
@@ -2490,6 +2501,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const sitMe =(index: number) => {
     if (devicesBusy() || offlineBlocked()) return;
     if (afkHoldMin() > 0) return showAfkHold();
+    // I picked a mic myself: the owner's own seat of the first moments (below) doesn't pull me off it.
+    ownerEntry.current = false;
     // From one mic to another (the Patron seat included) the mic stays as it was: off stays off, on stays on.
     const wasOnMic = amSeated;
     // The owner's priority on the crowned mic (lib/crown-seat): whoever sits there makes way to a free mic (the one
@@ -2518,7 +2531,9 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     if (seatAsking.current) return;
     seatAsking.current = true;
     void roomSeat(id, { action: 'take', seat: index, ...(bump !== null && { bump }) })
-      .then(sit, (e) => {
+      // The answer after I left the room: no mic is opened and nothing is said.
+      .then(() => gone.current || sit(), (e) => {
+        if (gone.current) return;
         errorHaptic();
         showAlert('Bu mikrofona geçilemedi', errorText(e));
       })
@@ -2546,6 +2561,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       void roomSeat(id, { action: 'take', seat: 0, ...(bump !== null && { bump }) })
         .then(
           () => {
+            if (gone.current) return;
             if (there && bump !== null && getRoom(id)?.seats[0] === there) {
               leaveSeat(id, there);
               takeSeat(id, there, bump);
@@ -3211,6 +3227,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
 
   // --- Chat and gifts ---------------------------------------------------------
   // `sticker` (a sticker token) goes out on its own and leaves the typed draft alone.
+  /** A server room in slow mode: the seconds until my next line, 0 when I may write (its staff always may). */
+  const slowWait = useCallback(() => (liveSlow && myRank === 0 ? Math.max(0, Math.ceil((lastLineAt.current + SLOW_MS - nowMs()) / 1000)) : 0), [liveSlow, myRank]);
   const send = (sticker?: string) => {
     const text = sticker ?? draft.get().trim();
     if (!text) return;
@@ -3223,11 +3241,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     const refusal = sticker ? null : messageRefusal(thread, checked, 'room.chat');
     if (refusal) return setChatRefused(refusal);
     // A server room in slow mode: one line per 10 seconds for everyone but its staff.
-    if (liveSlow && myRank === 0) {
-      const wait = Math.ceil((lastLineAt.current + SLOW_MS - nowMs()) / 1000);
-      if (wait > 0) return setChatRefused(`Yavaş mod açık: ${wait} saniye sonra yazabilirsin.`);
-      lastLineAt.current = nowMs();
-    }
+    const wait = slowWait();
+    if (wait > 0) return setChatRefused(`Yavaş mod açık: ${wait} saniye sonra yazabilirsin.`);
     if (!sticker) noteSent(thread, checked);
     if (!sticker) draft.set('');
     // Server room: the line goes out over the voice connection, which may still be joining or have dropped.
@@ -3236,6 +3251,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       feed.set((list) => mergeFeed(list, [{ id: msgId(), userId: 'me', text: mask(text), status: 'failed', at: Date.now() }]));
       return;
     }
+    // Counted once it really went out: a line that failed doesn't start the wait.
+    lastLineAt.current = nowMs();
     addMsg({ userId: 'me', text });
     setEmojiOpen(false);
     gainXp(2);
@@ -3243,10 +3260,13 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   // A failed message is sent again as a new event (its text was already filtered when it was written).
   const retrySend = useCallback((msg: ChatMsg) => {
     if (offlineBlocked()) return;
+    const wait = slowWait();
+    if (wait > 0) return setChatRefused(`Yavaş mod açık: ${wait} saniye sonra yazabilirsin.`);
     // Server room: it goes out again over the voice connection; while that is still down the line stays failed.
     if (real && !sendSignal({ t: 'chat', text: msg.text })) return;
+    lastLineAt.current = nowMs();
     feed.set((list) => mergeFeed(list.filter((m) => m.id !== msg.id), [{ id: msgId(), userId: 'me', text: msg.text, at: Date.now() }]));
-  }, [real, feed]);
+  }, [real, feed, slowWait]);
   // A line naming me (@bahset) stands out; a tap on someone's photo or name opens their person card.
   const myName = app.me.name;
   // A chat line's bubble: mine as I wear it; someone else's in a server room as their shop look has it (it changes when
@@ -3498,6 +3518,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     const gift = fromBag ? (giftById(sheetGift.id) ?? sheetGift) : sheetGift;
     const sent: string[] = [];
     let error: string | null = null;
+    // The answer never came: that one may have gone through (lib/live isUnsure), so nothing says "not sent, buy coins".
+    let unsure = false;
     // Profil izleri: someone who takes no mark from me (their Gizlilik, found only now) refuses theirs alone, with
     // nothing moved; the others still get theirs, each paid apart. Someone whose photo already shows another kind's
     // mark got it as a plain gift: the server's sentence (markNote) is said in the chat, to me alone.
@@ -3527,6 +3549,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
           refused.push(uid);
           continue;
         }
+        unsure = isUnsure(e);
         break;
       }
     }
@@ -3534,8 +3557,9 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     if (refused.length > 1 && refused.length === toIds.length - sent.length) error = `${refused.length} kişi senden iz kabul etmiyor; onlara gitmedi, jeton düşmedi.`;
     if (!sent.length) {
       errorHaptic();
+      if (unsure) showAlert('Hediyenin cevabı gelmedi', error ?? 'Gönderilemedi.');
       // Nobody takes the mark: no coins are missing, so no wallet button.
-      if (fromBag || (refused.length && refused.length === toIds.length)) showAlert('Hediye gönderilemedi', error ?? 'Gönderilemedi.');
+      else if (fromBag || (refused.length && refused.length === toIds.length)) showAlert('Hediye gönderilemedi', error ?? 'Gönderilemedi.');
       else
         showAlert('Hediye gönderilemedi', error ?? 'Gönderilemedi.', [
           { text: 'Tamam', style: 'cancel' },
@@ -3549,7 +3573,13 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     if (keptLine) addMsg({ system: true, text: `ℹ️ ${keptLine}` });
     sent.forEach((uid) => app.recordGift(uid, gift.id, count));
     bump('giftsSent', count * sent.length);
-    if (error) showAlert('Bazı hediyeler gönderilemedi', `${sent.length} kişiye gitti. ${error}`);
+    if (error) {
+      // Who is left, by name: sending to everyone again would pay twice for the ones who got it.
+      const left = toIds.filter((uid) => !sent.includes(uid));
+      const names = left.slice(0, 3).map((uid) => userById(uid).name).join(', ');
+      const who = left.length > 3 ? `${names} ve ${left.length - 3} kişi daha` : names;
+      showAlert(unsure ? 'Hediyenin cevabı gelmedi' : 'Bazı hediyeler gönderilemedi', `${sent.length} kişiye gitti. Kalan: ${who}. ${error}`);
+    }
     return sent.length;
   };
   /** A gift line, the seat flight and the big effect (mine or one another phone announced). The same gift again to
@@ -3584,7 +3614,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
    * got in this send. The strip leaves once that count has rolled and no gift came for a moment.
    */
   const luckyStrip = (from: string, toIds: string[], giftId: string, emoji: string, count: number, mult: number) => {
-    if (count < 1) return;
+    // Minimized or in the background nobody sees it: nothing is counted for later.
+    if (count < 1 || !visibleRef.current) return;
     const group = `${from}|${giftId}|${[...toIds].sort().join(',')}`;
     const live = stripsLive.current;
     const was = live.get(group);
@@ -3594,11 +3625,11 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     const timer = setTimeout(() => {
       live.delete(group);
       // One the screen doesn't show (a fourth at once) just goes; a shown one streaks off first.
-      setLuckyStrips((l) => (l.findIndex((x) => x.key === key) < l.length - 3 ? l.filter((x) => x.key !== key) : l.map((x) => (x.key === key ? { ...x, leaving: true } : x))));
+      luckyStrips.set((l) => (l.findIndex((x) => x.key === key) < l.length - 3 ? l.filter((x) => x.key !== key) : l.map((x) => (x.key === key ? { ...x, leaving: true } : x))));
     }, rollMs(count) + STRIP_HOLD_MS);
     live.set(group, { key, count: total, timer });
     if (was) {
-      setLuckyStrips((l) => l.map((x) => (x.key === key ? { ...x, count: total, mult: Math.max(x.mult, mult), leaving: false } : x)));
+      luckyStrips.set((l) => l.map((x) => (x.key === key ? { ...x, count: total, mult: Math.max(x.mult, mult), leaving: false } : x)));
       return;
     }
     const one = toIds.length === 1 ? toIds[0] : null;
@@ -3613,7 +3644,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       count: total,
       mult,
     };
-    setLuckyStrips((l) => [...l.slice(-5), strip]);
+    luckyStrips.set((l) => [...l.slice(-5), strip]);
   };
   /** A Şanslı send another phone made (the server announced it): the flight from the middle, its video and its strip. */
   const showLuckyFrom = (from: string, toIds: string[], s: LuckySignal) => {
@@ -3683,17 +3714,18 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     const best = records.reduce((a, b) => (b.mult > a.mult ? b : a), first);
     const sentTo = [...new Set(records.map((r) => r.toId))];
     successHaptic();
-    records.forEach((r) => {
-      logGift('me', r.toId, { id: r.giftId, name: r.giftName, emoji: r.emoji, price: r.price }, 1);
-      app.recordGift(r.toId, r.giftId, 1);
+    // One row per person with their count, as the other phones have it: a ×777 filled the whole log with "×1".
+    const each = new Map<string, number>();
+    records.forEach((r) => each.set(r.toId, (each.get(r.toId) ?? 0) + 1));
+    each.forEach((n, to) => {
+      logGift('me', to, { id: first.giftId, name: first.giftName, emoji: first.emoji, price: first.price }, n);
+      app.recordGift(to, first.giftId, n);
     });
     bump('giftsSent', records.length);
     addContrib('me', spent);
     flyLucky(first.emoji, sentTo, first.giftId);
     // No chat line per send (Güncelleme 8): it counts on its strip, the wheel's repeats too. The count is what each
     // recipient got.
-    const each = new Map<string, number>();
-    records.forEach((r) => each.set(r.toId, (each.get(r.toId) ?? 0) + 1));
     luckyStrip('me', sentTo, first.giftId, first.emoji, Math.max(...each.values()), reward > 0 ? best.mult : 0);
     if (showFx(first.price) && visibleRef.current) playLuckyFx({ id: first.giftId, name: first.giftName, emoji: first.emoji, price: first.price }, 'me', sentTo, count);
     // Some gifts didn't go: the wheel stops; else it counts this send.
@@ -3777,8 +3809,11 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const shareExternal = () => shareLink(`Similar Club'da "${title}" odasına gel! 🎙️ Şu an ${listeners} kişi dinliyor.`, `Oda ID: ${roomIdText({ id, code: serverRoomCode(id) })}`);
   // A server room: the real people I follow or write to (never sample people); the share goes as a direct message.
   // The people I last wrote with come first ("Son mesajlaştıkların"), then the rest of my chats and follows.
-  const shareIds = shareFriendIds(conversations, following, (uid) => !blocked.has(uid) && (real ? isServerId(uid) : USERS.some((u) => u.id === uid)));
-  const friends = [...shareIds.recent, ...shareIds.rest].map(userById);
+  // Sorted again only when my chats, follows or blocks change, not each time the room is drawn.
+  const { friends, recentCount } = useMemo(() => {
+    const ids = shareFriendIds(conversations, following, (uid) => !blocked.has(uid) && (real ? isServerId(uid) : USERS.some((u) => u.id === uid)));
+    return { friends: [...ids.recent, ...ids.rest].map(userById), recentCount: ids.recent.length };
+  }, [conversations, following, blocked, real]);
   const sendToFriend = (uid: string) => {
     if (real) {
       if (offlineBlocked()) return;
@@ -4108,6 +4143,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
             })
             .finally(reloadInvites),
         (inv) => {
+          if (gone.current) return;
           if (!accept) return addMsg({ system: true, text: 'Mikrofon davetini reddettin' });
           if (inv.status === 'accepted' && !wasOnMic) setMicOn(true);
         },
@@ -4148,12 +4184,12 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     kick: confirmKick,
     profile: (uid) => {
       setPeopleOpen(false);
-      openPerson(uid);
+      afterSheet(() => openPerson(uid));
     },
     gift: (uid) => {
       setPeopleOpen(false);
       setGiftTo(uid);
-      setGiftOpen(true);
+      afterSheet(() => setGiftOpen(true));
     },
     block: (uid) => app.toggleBlock(uid),
     report: (uid) =>
@@ -4206,7 +4242,10 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     bursts.set([]);
     fxStage.set(emptyStage<StagePlay>());
     combo.set(null);
-  }, [full, flights, bursts, fxStage, combo]);
+    luckyStrips.set([]);
+    stripsLive.current.forEach((w) => clearTimeout(w.timer));
+    stripsLive.current.clear();
+  }, [full, flights, bursts, fxStage, combo, luckyStrips]);
   // Video Odası Gizlilik Koruması: while the room is on screen, this phone blocks screenshots and screen recording.
   const noCapture = full && (real ? !!liveRules?.videoPrivacy : isOwn && myRoom.videoPrivacy);
   useEffect(() => {
@@ -4789,7 +4828,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       {reporting.sheet}
       <LineReportSheet report={lineReport} onClose={() => setLineReport(null)} />
       {roomMute.sheet}
-      <InboxSheet visible={inboxOpen} onClose={() => setInboxOpen(false)} onPerson={(uid) => (setInboxOpen(false), openPerson(uid))} />
+      <InboxSheet visible={inboxOpen} onClose={() => setInboxOpen(false)} onPerson={(uid) => (setInboxOpen(false), afterSheet(() => openPerson(uid)))} />
       <ParticipantsSheet
         visible={peopleOpen}
         onClose={() => {
@@ -4861,12 +4900,13 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         welcomeRoom={real && myRank >= 2 ? id : null}
         look={look}
         onSave={(p) => {
-          if (!real) return updateMyRoom(p);
+          if (!real) return void updateMyRoom(p);
           const patch = { ...(p.title !== undefined && { title: p.title }), ...(p.announcement !== undefined && { announcement: p.announcement }) };
           if (!Object.keys(patch).length) return;
-          updateServerRoom(id, patch)
-            .then(() => setRoomEdits((n) => n + 1))
-            .catch((e) => showAlert(refusalTitle(e, 'Kaydedilemedi'), errorText(e)));
+          return updateServerRoom(id, patch).then(
+            () => (setRoomEdits((n) => n + 1), true),
+            (e) => (showAlert(refusalTitle(e, 'Kaydedilemedi'), errorText(e)), false),
+          );
         }}
         onSettings={fromCard(() => setPanel('settings'))}
         onShare={shareRoom}
@@ -4940,7 +4980,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         spent={real ? (base!.bossInfo?.spent ?? 0) : (demoBoss?.spent ?? 0)}
         cfg={bossCfg}
         holdSeconds={real ? base!.bossInfo?.holdSeconds : undefined}
-        onGift={() => (setBossSheet(false), setGiftTo(null), setGiftOpen(true))}
+        onGift={() => (setBossSheet(false), setGiftTo(null), afterSheet(() => setGiftOpen(true)))}
         picks={bossMode === 'invite' && myRole === 'owner' ? bossPicks : undefined}
         onSeat={(uid) => bossAction({ action: 'seat', user: real ? (toServer(uid) ?? uid) : uid })}
         onClear={bossMode === 'invite' && myRole === 'owner' && bossHolder ? () => bossAction({ action: 'clear' }) : undefined}
@@ -5001,7 +5041,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       />
       )}
       {panel === 'rocket' && roomRocket.rocket && (
-        <RocketSheet rocket={roomRocket.rocket} onClose={closePanel} onGift={() => (setPanel(null), setGiftTo(null), setGiftOpen(true))} />
+        <RocketSheet rocket={roomRocket.rocket} onClose={closePanel} onGift={() => (setPanel(null), setGiftTo(null), afterSheet(() => setGiftOpen(true)))} />
       )}
       <ContribBoard
         visible={panel === 'contrib'}
@@ -5010,7 +5050,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         real={real}
         gifts={gifts}
         locked={isOwn && level < 3}
-        onPerson={(uid) => (setPanel(null), openPerson(uid))}
+        onPerson={(uid) => (setPanel(null), afterSheet(() => openPerson(uid)))}
       />
       <RequestsModal
         visible={panel === 'requests'}
@@ -5114,10 +5154,11 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         onAsk={(text) => {
           // A question is public: no contact details (the others check it again when it arrives).
           const refusal = messageRefusal(`room:${id}`, stripMentions(renameMentions(text, former), roomNamesKey.split('\n')), 'room.chat');
-          if (refusal) return showAlert('Soru gönderilemedi', refusal);
+          if (refusal) return void showAlert('Soru gönderilemedi', refusal);
           const qid = `q${msgId().replace('.', '')}`;
-          if (real && !sendSignal({ t: 'q', id: qid, text })) return showAlert('Soru gönderilemedi', 'Oda bağlantısı yok, biraz sonra tekrar dene.');
+          if (real && !sendSignal({ t: 'q', id: qid, text })) return void showAlert('Soru gönderilemedi', 'Oda bağlantısı yok, biraz sonra tekrar dene.');
           setQuestions((q) => [...q, { id: qid, userId: 'me', text, picked: false }]);
+          return true;
         }}
         onPick={(qid) => {
           const q = questions.find((x) => x.id === qid);
@@ -5144,7 +5185,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         visible={panel === 'invite'}
         onClose={closePanel}
         friends={friends}
-        recentCount={shareIds.recent.length}
+        recentCount={recentCount}
         showOnline={!real}
         sent={sharedTo}
         onSend={sendToFriend}
@@ -5229,7 +5270,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       {shortcutsShown && !gamesOpen && !tableEnd && <RoomShortcuts rocket={rocketNow} onRocket={() => setPanel('rocket')} style={[styles.wheelBtn, { bottom: overBar }]} />}
       <StageFx stage={fxStage} muted={fxMuted} still={settings.reduceMotion} lite={settings.lowData} onDone={closeCue} />
       <ComboWheel combo={combo} onPress={pressCombo} onExpire={endCombo} under={overGame} />
-      {visible && luckyStrips.length > 0 && <LuckyStrips strips={luckyStrips} under={overGame} bottom={tableEnd ? overBar : undefined} onDone={(k) => setLuckyStrips((l) => l.filter((x) => x.key !== k))} />}
+      {visible && <LuckyAir strips={luckyStrips} under={overGame} bottom={tableEnd ? overBar : undefined} />}
       {/* Platform-wide win announcements (every room shows every win): a short pill at the very top, under the room's
           own bar (owners, 21 Nov 2026), clear of the seats and the entry banners. With Ludo open: under its board, where
           the entry banners come too, so one waits for them and for what is being written. */}
