@@ -84,7 +84,7 @@ describe('the second confirmation', () => {
     for (const k of ['heart_msg_points', 'heart_msg_daily', 'heart_grace_days', 'heart_half_days'] as LiveKey[]) cases.push([k, 7, 30], [k, 7, 1], [k, 7, null]);
     for (const k of ['welcome_coins', 'invite_coins', 'invite_daily_cap'] as LiveKey[]) for (const a of [10, 100, 200, 201, 400, 401, 1000, null]) cases.push([k, 200, a]);
     cases.push(['rewards_off', [], ['welcome', 'invite', 'first_purchase']], ['rewards_off', ['invite'], null]);
-    for (const a of [1, 2, 3, 5, 60, null]) cases.push(['room_staff_away_minutes', 5, a]);
+    for (const a of [0, 1, 2, 3, 5, 60, null]) cases.push(['room_staff_away_minutes', 5, a]);
     for (const a of [1_000, 12_000, 12_500, 25_000, 50_000, 51_000, null]) cases.push(['boss_seat_coins', 25_000, a]);
     for (const a of [1, 10, 60, null]) cases.push(['boss_seat_minutes', 10, a]);
     cases.push(['event_reminders_off', [], ['hour', 'quarter', 'start']], ['event_reminders_off', ['start'], null]);
@@ -278,6 +278,7 @@ describe('values as the admin reads them', () => {
     assert.equal(valueText('packs_hidden', ['p1'], { names }), 'Gizli: p1 paketi');
     assert.equal(valueText('min_version', null), 'Zorunlu sürüm yok');
     assert.equal(valueText('room_staff_away_minutes', 5), '5 dakika sonra kapanır');
+    assert.equal(valueText('room_staff_away_minutes', 0), 'Hiç kapanmaz');
     assert.equal(valueText('room_admin_open', 1), 'Açık: yöneticiler de açar');
     assert.equal(valueText('room_admin_open', 0), 'Kapalı: yalnız oda sahibi');
     assert.equal(valueText('boss_seat_coins', 25_000), 'Tek seferde 25.000 jeton');

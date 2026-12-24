@@ -2,6 +2,7 @@
 // Yönetici, Yönetici: rooms.mjs rankOf, room_admins) has been in its voice room for the live number of minutes
 // (Canlı ayarlar › Odalar room_staff_away_minutes, 5: a short drop of the owner's connection must not close it),
 // everyone is taken out of the voice room and the room rests: not live until its owner or an admin comes back.
+// 0 (owners, 24 Dec 2026): a room without its staff never rests, full or empty; one resting already still waits for them.
 //
 // Resting, not the owner's own close (POST /api/rooms/close): a closed room never opens again (closed_at; the
 // owner's next "Oda oluştur" makes a new room), so its admins, members, rules, bans and room mutes, all kept by the
@@ -133,6 +134,7 @@ async function tellClosing(here, staffed) {
  * a room whose count reached the live minutes closes (autoCloseRoom). Returns how many closed.
  */
 export async function sweepStaff() {
+  const minutes = live().roomStaffAwayMinutes;
   const held = new Set(await closeHeldRooms());
   const seen = await whoIsIn();
   if (!seen) {
@@ -159,11 +161,17 @@ export async function sweepStaff() {
   await setRooms('no_staff_since = NULL', 'no_staff_since IS NOT NULL AND id = ANY($1::uuid[])', [stop]);
   // An agency closed while this look was going isn't in `held`: asked again here, or its room opened for one look.
   await setRooms('paused_at = NULL', `paused_at IS NOT NULL AND closed_at IS NULL AND id = ANY($1::uuid[]) AND id NOT IN ${HELD_IDS}`, [opens]);
+  if (minutes === 0) {
+    // Nothing closes, and no count is left to close a room at once when the setting is minutes again.
+    await setRooms('no_staff_since = NULL', 'no_staff_since IS NOT NULL');
+    await tellClosing(seen.here, staffed);
+    return 0;
+  }
   await setRooms('no_staff_since = now()', 'no_staff_since IS NULL AND closed_at IS NULL AND paused_at IS NULL AND NOT (id = ANY($1::uuid[]))', [stop]);
   const due = await db.query(
     // Never a room this very look found staffed or couldn't read, even if its count changed meanwhile.
     'SELECT id FROM rooms WHERE closed_at IS NULL AND paused_at IS NULL AND no_staff_since <= now() - make_interval(mins => $1) AND NOT (id = ANY($2::uuid[])) ORDER BY no_staff_since LIMIT 200',
-    [live().roomStaffAwayMinutes, stop],
+    [minutes, stop],
   );
   const occupied = new Set(seen.here.map((x) => x[0]));
   const closed = await Promise.all(due.rows.map((x) => autoCloseRoom(x.id, { voice: occupied.has(x.id) })));
