@@ -17,7 +17,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router } from '@/lib/router';
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as ImagePicker from 'expo-image-picker';
-import { ActivityIndicator, FlatList, Image, Keyboard, Platform, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
+import { ActivityIndicator, AppState, FlatList, Image, Keyboard, Platform, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 import { KeyboardAvoid } from '@/components/keyboard-avoid';
 import { onWebEnter } from '@/lib/enter-sends';
 
@@ -56,7 +56,7 @@ import { parsePayInfo, sendChoices, type PayInfo } from '@/lib/pay-info';
 import { HeartBar, heartOf, paidPair, useChatGift, usePair } from '@/components/one-on-one-bar';
 import { coverColors } from '@/components/relationship-covers';
 import { useCouple } from '@/lib/live/relationships';
-import { liveMode, message as errorText, refreshWallet, serverRoomByCode, toServer, useServerRoomList } from '@/lib/live';
+import { isUnsure, liveMode, message as errorText, refreshWallet, serverRoomByCode, toServer, useServerRoomList } from '@/lib/live';
 import { useLooks } from '@/lib/live/looks';
 import { RankBadge } from '@/components/rank/rank-badge';
 import { rankOfServer, useMyRankLook } from '@/components/rank/use-rank-look';
@@ -181,8 +181,12 @@ export function ChatThread({
     if (r.done) showAlert('Hazır cevap hakkın bitti', r.done);
   };
 
+  // Read only while the app is on the screen: a line that came with the phone in the pocket was marked read, and its
+  // sender saw it so.
   useEffect(() => {
-    markRead(user.id);
+    if (AppState.currentState !== 'background') markRead(user.id);
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && markRead(user.id));
+    return () => sub.remove();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user.id, messages.length]);
 
@@ -357,6 +361,18 @@ export function ChatThread({
   // A photo (live, a real person): opens with the heart level or a mutual follow (the server's pair.photo). It
   // goes to the storage, then as a message; the thread then reads it back from the server (no bubble ahead of it).
   const [sendingPhoto, setSendingPhoto] = useState(false);
+  // A photo or a voice whose answer got lost may have gone (and been paid): asked again with the same ref, which the
+  // server answers with what it did the first time. A second pick would have been a second, paid message.
+  const sendSafely = async (to: string, media: { photo?: string; voice?: string }, extra: { paid?: boolean }) => {
+    const ref = newRef();
+    const send = () => sendDm(to, '', ref, media.photo, undefined, { ...extra, ...(media.voice && { voice: media.voice }), replyTo: real ? replying?.sid : undefined, price });
+    try {
+      await send();
+    } catch (e) {
+      if (!isUnsure(e)) throw e;
+      await send();
+    }
+  };
   // Ücretli fotoğraf (owners, 27 Nov 2026): an approved streamer to someone who pays her (the server's pair.paidPhoto).
   const paidPrice = pair?.paidPhoto ?? 0;
   const freeOpen = !!pair?.photo?.open;
@@ -385,7 +401,7 @@ export function ChatThread({
     try {
       const url = await uploadPhoto('dm', picked.assets[0]);
       // With the price this chat showed when the photo was chosen: a moved one is refused and nothing is taken.
-      await sendDm(to, '', newRef(), url, undefined, { paid, replyTo: real ? replying?.sid : undefined, price });
+      await sendSafely(to, { photo: url }, { paid });
       setReplying(null);
       await syncThread(user.id, { importDms });
       reload();
@@ -394,6 +410,7 @@ export function ChatThread({
       // The price moved: the chat reads it again and shows it before the next try.
       if (movedPrice(e) !== undefined) reload();
       showAlert('Fotoğraf gönderilemedi', errorText(e));
+      void syncThread(user.id, { importDms }).catch(() => {});
     } finally {
       setSendingPhoto(false);
     }
@@ -434,7 +451,7 @@ export function ChatThread({
     setSendingVoice(true);
     try {
       const url = await uploadVoice(uri, 'dmvoice');
-      await sendDm(to, '', newRef(), undefined, undefined, { voice: url, replyTo: real ? replying?.sid : undefined, price });
+      await sendSafely(to, { voice: url }, {});
       setReplying(null);
       await syncThread(user.id, { importDms });
       reload();
@@ -442,6 +459,7 @@ export function ChatThread({
     } catch (e) {
       if (movedPrice(e) !== undefined) reload();
       showAlert('Sesli mesaj gönderilemedi', errorText(e));
+      void syncThread(user.id, { importDms }).catch(() => {});
     } finally {
       setSendingVoice(false);
     }
@@ -910,7 +928,7 @@ const DmRow = memo(function DmRow({
           {item.replyTo && <Quote q={item.replyTo} who={item.replyTo.fromMe ? 'Sen' : peerName} />}
           {!!item.image && (
             <Pressable onPress={() => acts.view(item.image!)} onLongPress={() => acts.pick(item)} delayLongPress={350} accessibilityRole="imagebutton" accessibilityLabel="Fotoğraf. Büyütmek için dokun">
-              <Image source={{ uri: item.image }} style={styles.photo} resizeMode="cover" />
+              <Image source={{ uri: item.image }} style={styles.photo} resizeMode="cover" resizeMethod="resize" />
             </Pressable>
           )}
           {item.voice && !item.retracted ? (
@@ -960,7 +978,7 @@ const DmRow = memo(function DmRow({
         {item.paidPhoto?.state === 'locked' && <LockedPhoto p={item.paidPhoto} busy={opening} onOpen={() => acts.openPaid(item)} />}
         {!!item.image && (
           <Pressable onPress={() => acts.view(item.image!)} onLongPress={() => acts.pick(item)} delayLongPress={350} accessibilityRole="imagebutton" accessibilityLabel="Fotoğraf. Büyütmek için dokun">
-            <Image source={{ uri: item.image }} style={styles.photo} resizeMode="cover" />
+            <Image source={{ uri: item.image }} style={styles.photo} resizeMode="cover" resizeMethod="resize" />
           </Pressable>
         )}
         {item.voice && !item.retracted ? (

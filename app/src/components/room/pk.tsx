@@ -793,17 +793,25 @@ export function PkDetail({ pk, open, onClose, viewerRoomId, canManage }: { pk: P
                   <Pressable
                     style={st.danger}
                     onPress={() => {
-                      if (pk.id.startsWith('SPK-'))
-                        void cancelLivePk(pk.roomId).then((r) => {
-                          if (!r.ok) showAlert('PK iptal edilemedi', r.reason);
-                        });
-                      // A server cross-room PK: either room's staff end it, for both rooms.
-                      else if (pk.id.startsWith('XPK-'))
-                        void endLiveCrossPk(viewerRoomId).then((r) => {
-                          if (!r.ok) showAlert('PK iptal edilemedi', r.reason);
-                        });
-                      else cancelPk(pk.id, 'Oda yönetimi PK’yı iptal etti');
-                      onClose();
+                      const cancel = () => {
+                        if (pk.id.startsWith('SPK-'))
+                          void cancelLivePk(pk.roomId).then((r) => {
+                            if (!r.ok) showAlert('PK iptal edilemedi', r.reason);
+                          });
+                        // A server cross-room PK: either room's staff end it, for both rooms.
+                        else if (pk.id.startsWith('XPK-'))
+                          void endLiveCrossPk(viewerRoomId).then((r) => {
+                            if (!r.ok) showAlert('PK iptal edilemedi', r.reason);
+                          });
+                        else cancelPk(pk.id, 'Oda yönetimi PK’yı iptal etti');
+                        onClose();
+                      };
+                      // An invite nobody answered costs nothing to take back; a running PK's points go for everyone.
+                      if (pk.status === 'invite') return cancel();
+                      showAlert('PK iptal edilsin mi?', 'Puanlar geçersiz olur; gönderilen hediyeler geri alınmaz.', [
+                        { text: 'Vazgeç', style: 'cancel' },
+                        { text: 'PK’yı iptal et', style: 'destructive', onPress: cancel },
+                      ]);
                     }}
                     accessibilityLabel="PK'yı iptal et"
                   >

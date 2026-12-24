@@ -1511,7 +1511,7 @@
  "Bir oda aç": "Open a room",
  "Bir oda açtığında o oda aile odası olur; üyeler buradan girer.": "When you open a room, it becomes the family room; members enter from here.",
  "Bir odada 5 dakika kal": "Stay in a room for 5 minutes",
- "Bir odadaysan görüşme başlayınca odadan çıkarsın.": "If you're in a room, you leave it when the call starts.",
+ "Bir odadaysan odada kalırsın: görüşme bitene kadar mikrofondan inersin ve odanın sesi kısılır.": "If you're in a room, you stay in it: until the call ends you leave your mic and the room's sound is turned down.",
  "Bir odaya katıl": "Join a room",
  "Bir odayı aileden çıkarmak için üzerine basılı tut.": "Press and hold a room to remove it from the family.",
  "Bir slogan yaz; seninle aynı frekanstakiler seni bulsun.": "Write a motto so people on your wavelength can find you.",

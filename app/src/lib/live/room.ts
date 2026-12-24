@@ -142,10 +142,10 @@ export function useLiveRoomSync(roomId: string, enabled: boolean, mySeat: number
         if (sender !== 'me') log.current = peerBye(log.current, sender, Date.now());
         return;
       }
-      const gift = msg.t === 'gift';
+      const gift = msg.t === 'gift' || msg.t === 'lucky';
       // Profil izleri: a mark left or cleaned, my own gifts' too (the photos change on every phone; lib/mark-store).
       if (msg.t === 'gift' && msg.mark) reportMarkEvent({ room: roomId, eventId: msg.eventId, from, to: msg.to[0], news: msg.mark });
-      // My own gifts and paid Hareketli were drawn when the server said they were paid (no second time).
+      // My own gifts (Şanslı too) and paid Hareketli were drawn when the server said they were paid (no second time).
       if ((gift || msg.t === 'fx') && sender === 'me') return;
       // So was my own Rütbe emoji, once the server took it (lib/live/rank-emoji).
       if (msg.t === 'rankEmoji' && sender === 'me') return;

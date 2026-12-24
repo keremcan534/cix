@@ -6,7 +6,7 @@
 // One call at a time, held in a module-level store (useCallMedia). Every async step checks the room is still
 // the current one, so hanging up mid-join never leaves a connection open.
 import { ConnectionState, Room, RoomEvent, Track, type LocalVideoTrack, type Participant, type RemoteTrack, type TrackPublication } from 'livekit-client';
-import { useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import { beginCall, endCall } from '@/lib/media';
 import { holdForCall } from '@/lib/room-session';
@@ -67,8 +67,11 @@ const refresh = (r: Room) => room === r && patch({ peerHere: r.remoteParticipant
  * call, so a room screen underneath doesn't take them).
  */
 export async function joinCallMedia(callId: number, token: string, video: boolean, peer: string) {
-  if (room && state.callId === callId) return;
-  leaveCallMedia();
+  const again = !!room && state.callId === callId;
+  if (again && state.status !== 'failed') return;
+  // A connection that failed is made again as the call was: a mic I muted or a camera I turned off stays off.
+  const mine = again ? { micOn: state.micOn, camOn: state.camOn, front: state.front } : { micOn: true, camOn: video, front: true };
+  leaveCallMedia(again);
   if (!URL) return patch({ ...IDLE, callId, status: 'failed', error: 'Arama sunucusu ayarlı değil' });
   // A voice room I'm in stays: I go to its Balkon and its voices go quiet until the call ends (room-session).
   holdForCall(true);
@@ -78,7 +81,7 @@ export async function joinCallMedia(callId: number, token: string, video: boolea
   beginCall({ kind: 'direct', mode: video ? 'video' : 'voice', peerId: peer });
   const r = new Room({ ...TWO_CONNECTIONS, adaptiveStream: true, dynacast: true });
   room = r;
-  patch({ ...IDLE, callId, status: 'connecting', camOn: video });
+  patch({ ...IDLE, callId, status: 'connecting', ...mine });
   r.on(RoomEvent.TrackSubscribed, (track: RemoteTrack) => {
     if (track.kind === Track.Kind.Audio && track.sid) playing.set(track.sid, playRemote(track));
     refresh(r);
@@ -104,8 +107,8 @@ export async function joinCallMedia(callId: number, token: string, video: boolea
     if (room !== r) return void r.disconnect();
     await r.startAudio().catch(() => {});
     patch({ status: 'connected' });
-    await r.localParticipant.setMicrophoneEnabled(true, CAPTURE).then(micStarted, () => room === r && patch({ micOn: false, error: 'Mikrofon izni yok' }));
-    if (video) await r.localParticipant.setCameraEnabled(true, { facingMode: 'user' }).catch(() => room === r && patch({ camOn: false, error: 'Kamera izni yok' }));
+    if (mine.micOn) await r.localParticipant.setMicrophoneEnabled(true, CAPTURE).then(micStarted, () => room === r && patch({ micOn: false, error: 'Mikrofon izni yok' }));
+    if (video && mine.camOn) await r.localParticipant.setCameraEnabled(true, { facingMode: mine.front ? 'user' : 'environment' }).catch(() => room === r && patch({ camOn: false, error: 'Kamera izni yok' }));
     if (video) beautify(r);
     refresh(r);
   } catch (e) {
@@ -167,16 +170,42 @@ function beautify(r: Room) {
 /** The call whose room this phone is in or joining now, else null: a screen leaves only its own call's media. */
 export const callMediaId = () => (room ? state.callId : null);
 
-/** Leaves the call's room (hung up, ended, or the screen closed). */
-export function leaveCallMedia() {
+/** How long before the next try to join: 2 s, then a little longer each time. */
+export const rejoinMs = (tries: number) => Math.min(2_000 * (tries + 1), 10_000);
+/**
+ * A live call's join tried again: its token didn't come (`missed`, told by who asked for it) or its connection failed
+ * or dropped for good. The minutes go on meanwhile, so a call must not stay silent. `turn` changes when it is time.
+ */
+export function useRejoin(id: number | null, live: boolean) {
+  const failed = useSyncExternalStore(subscribe, () => !!room && state.callId === id && state.status === 'failed', () => false);
+  const here = useSyncExternalStore(subscribe, () => state.callId === id && state.status === 'connected', () => false);
+  const [turn, setTurn] = useState(0);
+  const [missed, setMissed] = useState<number | null>(null);
+  const tries = useRef(0);
+  const bad = live && (failed || missed === turn);
+  useEffect(() => {
+    if (here) tries.current = 0;
+  }, [here]);
+  useEffect(() => {
+    if (!bad) return;
+    const t = setTimeout(() => setTurn((n) => n + 1), rejoinMs(tries.current));
+    tries.current += 1;
+    return () => clearTimeout(t);
+  }, [bad, turn]);
+  return { turn, missed: () => setMissed(turn) };
+}
+
+/** Leaves the call's room (hung up, ended, or the screen closed). `again`: only to join the same call anew. */
+export function leaveCallMedia(again = false) {
   const r = room;
   if (!r) return;
   room = null;
   // The room I stayed in plays again.
-  holdForCall(false);
+  if (!again) holdForCall(false);
   playing.forEach((stop) => stop());
   playing.clear();
-  void r.disconnect().finally(() => void releaseAudio('call'));
+  // A call joined meanwhile (the same one again, or the next match) has the phone's audio now: it isn't taken from it.
+  void r.disconnect().finally(() => void (room === null && releaseAudio('call')));
   endCall();
   patch(IDLE);
 }

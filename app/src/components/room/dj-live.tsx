@@ -4,6 +4,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useMemo, useState } from 'react';
 import { Image, Platform, Pressable, View } from 'react-native';
 
+import { LoadError } from '@/components/load-error';
 import { Text } from '@/components/text';
 import { ROOM_ICON_ART } from '@/components/RoomArt';
 import { Sheet, closedFrame } from '@/components/room/community';
@@ -53,6 +54,8 @@ function useInputs(on: boolean) {
 export function DjLiveSheet({ visible, onClose, room, onMic, onDone }: { visible: boolean; onClose: () => void; room: string; onMic: boolean; onDone?: (text: string) => void }) {
   const dj = useDjState();
   const [info, setInfo] = useState<DjLiveInfo | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [tries, setTries] = useState(0);
   const [busy, setBusy] = useState(false);
   // Nothing picked: a plugged-in sound card is the pick by itself (then the phone's choice).
   const [picked, setPick] = useState<string | null>(null);
@@ -66,12 +69,12 @@ export function DjLiveSheet({ visible, onClose, room, onMic, onDone }: { visible
     if (!visible) return;
     let live = true;
     djLiveGet(room)
-      .then((x) => live && setInfo(x))
-      .catch(() => live && setInfo(null));
+      .then((x) => live && (setInfo(x), setFailed(false)))
+      .catch(() => live && (setInfo(null), setFailed(true)));
     return () => {
       live = false;
     };
-  }, [visible, room, dj.on]);
+  }, [visible, room, dj.on, tries]);
 
   const modeOf = (c: DjChoice, kbps: number) => ({ kbps, ...(c.nativeInput !== undefined ? { nativeInput: c.nativeInput } : {}), ...(c.deviceId ? { deviceId: c.deviceId } : {}) });
   const start = async () => {
@@ -129,6 +132,7 @@ export function DjLiveSheet({ visible, onClose, room, onMic, onDone }: { visible
         <Ionicons name={dj.on ? 'radio' : 'headset'} size={18} color={dj.on ? semantic.live : colors.textDim} />
         <Text style={s.statusText}>{dj.on ? `Canlı yayındasın · ${dj.kbps} kbps müzik kalitesi` : 'Kapalı'}</Text>
       </View>
+      {!dj.on && !info && failed && <LoadError text="DJ modunun durumu okunamadı" onRetry={() => (setFailed(false), setTries((n) => n + 1))} />}
       {!dj.on && dj.stopped && <Text style={[s.dim, { color: colors.gold }]}>{DJ_STOP_TEXT[dj.stopped]}</Text>}
       {info && !info.may && !dj.on && (
         <Text style={[s.dim, { color: colors.gold }]}>{info.kbps <= 0 ? 'DJ modu şu an yönetim tarafından kapalı.' : 'DJ modunu oda sahibi ve odanın DJ’leri açar.'}</Text>

@@ -23,7 +23,7 @@ import { userById } from '@/data/mock';
 import { askFirstLine, myMinutePrice, priceParam } from '@/lib/call-link';
 import { callGifts } from '@/lib/call-gifts';
 import { toServer } from '@/lib/live';
-import { answerCall, currentCall, dismissCall, endText, hangUp, isOpen, loadPair, MODE_NAME, otherId, refreshCall, refusal, startCall, useCall, type CallMode, type CallView, type Pair } from '@/lib/live/one-on-one';
+import { answerCall, currentCall, dismissCall, endCall, endText, isOpen, loadPair, MODE_NAME, otherId, refreshCall, refusal, startCall, useCall, useEnding, type CallMode, type CallView, type Pair } from '@/lib/live/one-on-one';
 import { holdCall, releaseCall } from '@/lib/live/call-session';
 import { goBack } from '@/lib/nav';
 import { colors, tonedSheet } from '@/theme';
@@ -110,7 +110,7 @@ function CallOf() {
   );
 
   const end = () => {
-    if (call && isOpen(call)) return void hangUp(call.id).catch(() => {});
+    if (call && isOpen(call)) return void endCall(call.id);
     if (!mine) cancelled.current = true;
     close();
   };
@@ -242,6 +242,7 @@ function Ringing({ call, name, avatar, peer, mode, onEnd }: { call: CallView | n
     return () => loop.stop();
   }, [pulse]);
   const incoming = !!call?.incoming;
+  const ending = useEnding() === (call?.id ?? 0);
   const pickUp = () => {
     if (!call || answering) return;
     setAnswering(true);
@@ -263,7 +264,7 @@ function Ringing({ call, name, avatar, peer, mode, onEnd }: { call: CallView | n
         <View style={{ flex: 1 }}>
           <Text style={callStyles.name}>{call?.other.name ?? name}</Text>
           <Text style={callStyles.sub}>
-            {MODE_NAME[mode]} arama · {incoming ? 'Seni arıyor' : call ? 'Çalıyor…' : 'Aranıyor…'}
+            {MODE_NAME[mode]} arama · {ending ? 'Bitiriliyor…' : incoming ? 'Seni arıyor' : call ? 'Çalıyor…' : 'Aranıyor…'}
           </Text>
         </View>
         {safety.button}

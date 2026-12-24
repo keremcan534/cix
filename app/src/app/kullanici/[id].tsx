@@ -201,16 +201,18 @@ function UserProfile() {
   const [myLiveRoom, setMyLiveRoom] = useState<Room | null>(null);
   // Live mode: this person's Anlar posts from the server (null until read).
   const [liveMoments, setLiveMoments] = useState<Moment[] | null>(null);
+  const [momentsFailed, setMomentsFailed] = useState(false);
+  const [momentTries, setMomentTries] = useState(0);
   useEffect(() => {
     if (!serverId) return;
     let alive = true;
     (isMe ? myFeed(serverId) : momentFeed({ user: serverId }))
       .then((list) => alive && setLiveMoments(list.map((m) => ({ id: m.id, userId: id, text: m.text, image: m.imageUrl ?? undefined, likes: m.likes, comments: m.comments, time: agoText(m.createdAt) }))))
-      .catch(() => alive && setLiveMoments([]));
+      .catch(() => alive && setMomentsFailed(true));
     return () => {
       alive = false;
     };
-  }, [serverId, isMe, id]);
+  }, [serverId, isMe, id, momentTries]);
   const counts = social && social.id === serverId ? social.counts : null;
   // Ses tanıtımı: live, the server's (absent from an older server: no card, no invitation); the demo keeps mine here.
   const demoVoice = useDemoVoice();
@@ -1125,7 +1127,9 @@ function UserProfile() {
             // Anlar: their posts as before (the package has no Anlar screen), on the profile's cards.
             <>
               {/* Live mode: their posts are still coming from the server. */}
-              {live && !!serverId && liveMoments === null ? (
+              {live && !!serverId && liveMoments === null && momentsFailed ? (
+                <LoadError text="Paylaşımlar okunamadı" onRetry={() => (setMomentsFailed(false), setMomentTries((n) => n + 1))} style={{ marginHorizontal: 12 }} />
+              ) : live && !!serverId && liveMoments === null ? (
                 <Skeletons count={2}>
                   <PostSkeleton />
                 </Skeletons>
@@ -1168,7 +1172,7 @@ function UserProfile() {
                       const liveId = live ? albumIdOf(p) : undefined;
                       return (
                         <View key={`${i}-${p}`}>
-                          <Image source={{ uri: p }} style={styles.photo} />
+                          <Image source={{ uri: p }} style={styles.photo} resizeMethod="resize" />
                           {isMe && (live ? liveId !== undefined : me.photos?.includes(p)) && (
                             <Pressable
                               style={styles.removePhoto}

@@ -29,9 +29,23 @@ const next = (roomId: string) => {
   return n;
 };
 
+/**
+ * How far the server's clock is ahead of this phone's, per room. Each answer measures it some milliseconds off (its way
+ * here); within a second of the one held, that one stays, so the same PK read again is the same PK: every read moved its
+ * times a little and drew the whole room again, every 10 seconds.
+ */
+const skews = new Map<string, number>();
+function skewOf(roomId: string, now: string) {
+  const s = Date.parse(now) - Date.now();
+  const held = skews.get(roomId);
+  if (held !== undefined && Math.abs(held - s) < 1000) return held;
+  skews.set(roomId, s);
+  return s;
+}
+
 function apply(roomId: string, r: api.ServerPkAnswer): PkSession | null {
   r.pk?.people.forEach((u) => rememberUser(u));
-  const pk = r.pk ? serverPkSession(r.pk, toLocal, Date.parse(r.now) - Date.now()) : null;
+  const pk = r.pk ? serverPkSession(r.pk, toLocal, skewOf(roomId, r.now)) : null;
   if (pk && (pk.status === 'prep' || pk.status === 'active')) watched.add(pk.id);
   else if (pk && !watched.has(pk.id)) {
     markPkSeen(pk.id);
@@ -95,7 +109,7 @@ export function useIncomingCrossPk(roomId: string): IncomingCrossPk | null {
  * or expired, withdrawn) is no board and no result: only the staff's answer card while it waits.
  */
 function applyCross(roomId: string, v: api.ServerCrossPk | null, now: string): PkSession | null {
-  const skew = Date.parse(now) - Date.now();
+  const skew = skewOf(roomId, now);
   v?.people.forEach((u) => rememberUser(u));
   // The other room's name and cover for the boards (this room's own read stays the room screen's).
   for (const r of [v?.red.room, v?.blue.room]) if (r && r.id !== roomId) roomOf(r);

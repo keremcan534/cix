@@ -31,13 +31,14 @@ import { showAlert } from '@/lib/alert';
 import { bagGifts, giftMarkOf, giftRelLevel, giftSeason, isGlobalGift, isSoonGift, roomGiftShelf, useLiveCatalog, type LiveCatalog } from '@/lib/live/catalog-live';
 import { bySeason } from '@/lib/season-core';
 import { liveMode } from '@/lib/live';
-import { refreshBackpack, useBackpack } from '@/lib/live/backpack';
+import { refreshBackpack, useBackpack, useBackpackFailed } from '@/lib/live/backpack';
 import { refreshLucky, useLuckyOn } from '@/lib/live/lucky';
-import { luckyShare, maxMult, unavailable, useLucky, type LuckyGift } from '@/lib/lucky';
+import { LUCKY_MAX_TO, luckyShare, maxMult, unavailable, useLucky, type LuckyGift } from '@/lib/lucky';
 import { pctOf } from '@/data/rules';
 import { useApp } from '@/store';
 import { SCRIM, colors, edge, radius, semantic, space, type, tonedSheet } from '@/theme';
 import { Icon3D } from '@/components/Icon3D';
+import { LoadError } from '@/components/load-error';
 import { GiftArt } from '@/components/GiftArt';
 import { RollingNumber } from '@/components/fx/rolling-number';
 import { useRoomSheetSpace, useSheetMax } from '@/lib/sheet-space';
@@ -240,12 +241,14 @@ export function GiftSheet({
   // Live: the server's backpack, read again each time the sheet opens.
   const live = liveMode();
   const server = useBackpack(live);
+  const bagFailed = useBackpackFailed(live);
   useEffect(() => {
     if (visible && live) void refreshBackpack();
   }, [visible, live]);
   const bag = live ? bagCounts(server?.items ?? []) : demoBag;
   const sourceOf = (id: string) => (live ? bagLabel(server?.items ?? [], id) : (BACKPACK_SOURCES[id] ?? 'Çanta'));
-  const [sel, setSel] = useState<{ id: string; bag: boolean }>(() => ({ id: (shown.find((g) => (g.cat ?? 'hot') === 'hot') ?? shown[0]).id, bag: false }));
+  // Yakında gifts are shown, never picked: not by the sheet itself either.
+  const [sel, setSel] = useState<{ id: string; bag: boolean }>(() => ({ id: (shown.find((g) => (g.cat ?? 'hot') === 'hot' && !isSoonGift(g.id, catalog)) ?? shown[0]).id, bag: false }));
   const [chosenCount, setCount] = useState(1);
   const [countOpen, setCountOpen] = useState(false);
   const micIds = seated.map((x) => x.id);
@@ -272,6 +275,8 @@ export function GiftSheet({
   // An empty shelf (bag, favorites, no Lucky packages) keeps the last pick in state; never send it from here.
   const onShelf = shelf === 'lucky' ? !!lg : list.some((it) => it.id === sel.id && sel.bag === (shelf === 'bag'));
   const fromBag = sel.bag;
+  // The only gifts of its shelf may all be on their way: shown picked, never sent.
+  const soon = !fromBag && isSoonGift(gift.id, catalog);
   // İlişki Hediyesi (İlişki Faz 5): only to my partner, from its Kalp Seviyesi (the server checks it again).
   const relNeed = fromBag ? 0 : giftRelLevel(gift.id);
   const partnerPick = targets.length === 1 ? targets[0] : '';
@@ -292,7 +297,8 @@ export function GiftSheet({
   const sendCount = bondGift ? 1 : count;
   // Profil izleri: a gift that leaves a mark doesn't go to someone who takes none from me (Gizlilik: nobody, or only
   // the people they follow); the others still get it, each paid apart.
-  const refusing = isLucky ? [] : refusingMarks(giftMarkOf(gift.id), targets, refusesMarks);
+  // Not from Çantam: it leaves no mark, so nobody refuses it.
+  const refusing = isLucky || fromBag ? [] : refusingMarks(giftMarkOf(gift.id), targets, refusesMarks);
   const sendTo = refusing.length ? targets.filter((id) => !refusing.includes(id)) : targets;
   // Profil izleri: whoever already shows a mark of another kind gets it as a plain gift (the server leaves their mark as
   // it is); said before the tap, and it still goes. Not from Çantam (a plain gift anyway).
@@ -335,7 +341,8 @@ export function GiftSheet({
     setShelf(s);
     const l = shelfGifts(shown, s, sort, favs, bag, inBag, catalog, hold);
     const keep = l.some((g) => g.id === sel.id) && sel.bag === (s === 'bag');
-    if (!keep && l[0]) setSel({ id: l[0].id, bag: s === 'bag' });
+    const first = l.find((g) => s === 'bag' || !isSoonGift(g.id, catalog)) ?? l[0];
+    if (!keep && first) setSel({ id: first.id, bag: s === 'bag' });
   };
   // Sideways over the gifts: the shelf after this one (a swipe to the left) or before it, as a tap on its tab would.
   const stepShelf = (dir: 1 | -1) => {
@@ -388,7 +395,7 @@ export function GiftSheet({
   // No age line: the app is 18+ as a whole; below the Cömertlik level the shelf isn't shown (owners, 11 Dec 2026).
   const luckyBlock = isLucky ? unavailable(lg) : null;
   const sendLucky = () => {
-    if (!targets.length || luckyBlock || overLimit) return;
+    if (!targets.length || targets.length > LUCKY_MAX_TO || luckyBlock || overLimit) return;
     if (total > coins) return goWallet();
     pressHaptic();
     onSendLucky(lg.id, targets, count);
@@ -397,7 +404,7 @@ export function GiftSheet({
   const send = () => {
     if (!onShelf) return;
     if (isLucky) return sendLucky();
-    if (!sendTo.length || locked || bagShort) return;
+    if (!sendTo.length || locked || bagShort || soon) return;
     if (bondGift) {
       if (targets.length !== 1) return;
       if (short > 0) return goWallet();
@@ -428,12 +435,16 @@ export function GiftSheet({
     : isLucky
       ? luckyBlock
         ? { tone: 'lock' as const, text: luckyBlock, cta: 'Şu an gönderilemez', disabled: true }
+        : targets.length > LUCKY_MAX_TO
+          ? { tone: 'info' as const, text: `Şanslı hediye tek seferde en çok ${LUCKY_MAX_TO} kişiye gider.`, cta: 'Alıcıları azalt', disabled: true }
         : total > coins
           ? { tone: 'warn' as const, text: `${fmt(total - coins)} jeton eksik.`, cta: 'Jeton yükle', variant: 'money' as const }
           : overLimit
             ? { tone: 'lock' as const, text: overLimit, cta: 'Günlük limiti aşıyor', disabled: true }
           : // The odds a tap away, next to the purchase (store rules); no prize amount here.
             { tone: 'info' as const, text: `${count * targets.length > 1 ? `Her hediye için ayrı çekiliş yapılır. ` : ''}Ödül garanti değildir`, cta: `Gönder · ${fmt(total)}`, variant: 'money' as const }
+    : soon
+      ? { tone: 'lock' as const, text: `${gift.name} yakında açılacak.`, cta: 'Yakında', disabled: true }
     : bondGift && targets.length !== 1
       ? { tone: 'info' as const, text: 'Bağ hediyesi tek kişiye gönderilir: alıcılardan birini seç.', cta: 'Tek kişi seç', disabled: true }
     : bondMode?.mode === 'other'
@@ -604,6 +615,8 @@ export function GiftSheet({
                 setLuckyId(id);
               }}
             />
+          ) : shelf === 'bag' && bagFailed ? (
+            <LoadError text="Çantan okunamadı" onRetry={() => void refreshBackpack()} style={{ width: '100%' }} />
           ) : list.length === 0 ? (
             <Text style={[g.dim, { padding: space.xl, textAlign: 'center', width: '100%' }]}>
               {shelf === 'season'
@@ -632,7 +645,7 @@ export function GiftSheet({
                 selected={sel.id === it.id && sel.bag === (shelf === 'bag')}
                 favorite={favs.has(it.id)}
                 locked={shelf !== 'bag' && isLocked(it, svipLevel, nobleTier)}
-                muted={targets.length > 0 && refusingMarks(giftMarkOf(it.id), targets, refusesMarks).length === targets.length}
+                muted={shelf !== 'bag' && targets.length > 0 && refusingMarks(giftMarkOf(it.id), targets, refusesMarks).length === targets.length}
                 global={isGlobalGift(it.id, catalog)}
                 soon={shelf !== 'bag' && isSoonGift(it.id, catalog)}
                 stock={shelf === 'bag' ? bag[it.id] : undefined}

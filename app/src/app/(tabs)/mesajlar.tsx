@@ -3,7 +3,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import { router } from '@/lib/router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { FlatList, Image, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { BackHandler, FlatList, Image, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/text';
@@ -104,6 +104,15 @@ export default function MessagesScreen() {
   // Sabitle / Seç / Sil on a long press of a chat (owners, 13 Dec 2026), and the chats ticked in Seç (null: not choosing).
   const [rowMenu, setRowMenu] = useState<string | null>(null);
   const [picked, setPicked] = useState<Set<string> | null>(null);
+  // Android's back button leaves Seç first, not the tab with the ticks still on.
+  const picking = picked !== null;
+  useFocusEffect(
+    useCallback(() => {
+      if (!picking) return;
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => (setPicked(null), true));
+      return () => sub.remove();
+    }, [picking]),
+  );
   const [busy, setBusy] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [clearedCalls, setClearedCalls] = useState(false);

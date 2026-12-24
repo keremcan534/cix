@@ -37,6 +37,7 @@ import { lookOf } from '@/lib/live/looks';
 import { followOnServer, loadPublicProfile } from '@/lib/live/profile';
 import { countryCodeOf, shownPublicId, type CardLook } from '@/lib/person-card';
 import { entryPlanOf } from '@/lib/room-entrance';
+import { afterSheet } from '@/lib/sheet-gap';
 import { useSheetMax } from '@/lib/sheet-space';
 import { useApp } from '@/store';
 import { RankBadge } from '@/components/rank/rank-badge';
@@ -142,9 +143,10 @@ export function PersonCard({ uid, note, onClose, onGift, onMention, onReport, on
   const entryBox = entryPlan && <EntryBox plan={entryPlan} name={u.name} avatar={u.avatar} w={place.w} h={place.h} strip={!place.beside} />;
   const maxHeight = typeof sheet === 'number' ? Math.min(Math.round(height * 0.9) - paddingBottom, Math.max(sheet - paddingBottom, 380)) : sheet;
 
+  // Hediye, Yönet and Şikâyet open sheets of their own: on iPhone once this card has gone (lib/sheet-gap).
   const act = (fn: () => void) => () => {
     onClose();
-    fn();
+    afterSheet(fn);
   };
   const follow = async () => {
     if (isBlocked) return showAlert('Şu an yapılamıyor', `${u.name} kişisini engelledin. Engeli kaldırmadan takip edemezsin.`);

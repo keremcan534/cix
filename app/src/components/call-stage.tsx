@@ -24,7 +24,8 @@ import { flipCallCamera, setCallCamera, setCallMic, useCallMedia } from '@/lib/c
 import { raw } from '@/lib/i18n';
 import { giftById, giftShelf, useLiveCatalog } from '@/lib/live/catalog-live';
 import { applyMask, maskAvailable, maskName, nextMaskKind, useMaskKind } from '@/lib/mask';
-import { beatNow, liveSeconds, MODE_NAME, otherId, type CallView } from '@/lib/live/one-on-one';
+import { useKeepAwakeWhileFocused } from '@/lib/keep-awake-focus';
+import { beatNow, liveSeconds, MODE_NAME, otherId, useEnding, type CallView } from '@/lib/live/one-on-one';
 import { useApp } from '@/store';
 import { colors, tonedSheet } from '@/theme';
 import { GlyphIcon } from '@/components/UiIcon';
@@ -131,6 +132,9 @@ export function CallStage({ call, onEnd, onMinimize, extra, banner }: { call: Ca
   const peer = otherId(call);
   const user = userById(peer);
   const video = call.mode === 'video';
+  // A video call is watched, not touched: the phone's sleep time would turn its screen off.
+  useKeepAwakeWhileFocused('arama', video);
+  const ending = useEnding() === call.id;
   const safety = useSafetyMenu(peer, call.other.name, onEnd);
   const left = call.free && call.maxSeconds ? Math.max(0, call.maxSeconds - seconds) : null;
   // A free call's time ran out here: ask the server now, so the call ends on time rather than at the next beat.
@@ -230,7 +234,7 @@ export function CallStage({ call, onEnd, onMinimize, extra, banner }: { call: Ca
           // In a video call the photo centres in the space left of my own small video, which would cover it.
           <View style={[styles.center, video && { paddingRight: 120 }]}>
             <Photo uri={avatar} kind="face" seed={peer} style={styles.bigAvatar} />
-            <Text style={styles.state}>{media.status === 'connecting' ? 'Bağlanıyor…' : media.status === 'reconnecting' ? 'Yeniden bağlanıyor…' : media.status === 'failed' ? (media.error ?? 'Bağlantı kurulamadı') : !media.peerHere ? `${call.other.name} bekleniyor…` : video ? 'Kamerası kapalı' : 'Görüşme sürüyor'}</Text>
+            <Text style={styles.state}>{ending ? 'Bitiriliyor…' : media.status === 'connecting' || media.status === 'idle' ? 'Bağlanıyor…' : media.status === 'reconnecting' || media.status === 'failed' ? 'Yeniden bağlanıyor…' : media.error ? media.error : !media.peerHere ? `${call.other.name} bekleniyor…` : video ? 'Kamerası kapalı' : 'Görüşme sürüyor'}</Text>
           </View>
         ) : null}
 
