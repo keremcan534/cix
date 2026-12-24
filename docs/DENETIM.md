@@ -762,6 +762,39 @@ Bilinmeli: adımları artık JS atar; uygulama çok yoğunken (ör. büyük hedi
 **Dokunulmayan:** oda açıkken React Native'in saat düzeni ana akışı saniyede ~60 kez uyandırır; bunu değiştirmek arka plan
 sesini ayakta tutan parçaya dokunur. Müzik çubuğunun saniye sayacı ve masa okumaları da olduğu gibi kaldı.
 
+### 24 Aralık 2026: uygulamanın kodu baştan okundu (hata ve cila; yeni AAB / IPA gerekir)
+
+Sunucuya dokunulmadı; fiyat, oran ve kural değişmedi. Bulunanlar koddan doğrulanıp düzeltildi, gerçek telefonda
+denenmedi. Ekranlar demo sürümde (tarayıcı) açılıp bakıldı.
+
+**Para ve oturum**
+- **Cevabı kaybolan ödeme:** parası çekilen ama sunucunun cevabı gelmeyen jeton ve VIP alımı, bağlantı ya da uygulama geri
+  gelince kendiliğinden yeniden sorulur. Önceden uygulamanın yeniden açılması gerekiyordu.
+- **Yarım kalan cevap:** sunucunun sözü yolda kesilirse "olmadı" sayılmaz; aynı işlem aynı numarayla yeniden sorulur, iki
+  kez ödenmez. Fotoğraf ve ses mesajı da böyle.
+- **Çok kişiye hediye yarıda kalırsa** kimlere gitmediği adıyla yazılır; önceden kalanı bilmeyen kişi herkese yeniden
+  gönderip iki kez ödeyebiliyordu.
+- **Oturum bitince** uygulama "giriş yapılmış" görünüp hiçbir şey çalışmıyordu; artık yeniden giriş ister. Yavaş ağda
+  "Çıkış yap", arada yeniden giren kişinin oturumunu kapatmaz.
+- **Rütbe:** kutlama yalnız sunucu "oldu" dedikten sonra çıkar. Çıkartma paketi ve mikrofon efekti almadan önce sorulur.
+- **Para Çek:** işlemdeki ödeme "Ödeme işlemde" yazar, iptal düğmesi o anda görünmez.
+
+**Oda, arama, mesaj**
+- Bağlantı yokken basılan **Kapat** aramayı bu telefonda hemen bitirir ve sunucuya ulaşana kadar yeniden söyler (dakika
+  işlemeye devam etmesin). Arama kopup yeniden bağlanınca kapalı mikrofon ve kamera kapalı kalır.
+- Uygulama arka plandayken gelen mesaj "okundu" sayılmaz. Bildirime dokununca kapalı uygulama doğru yeri açar.
+- Anket, soru ve oda ayarı sunucuda reddedilirse yazılan silinmez. Yavaş kipte gönderilemeyen satır bekletmez.
+- Binlerce şarkısı olan telefonda müzik listesi açılırken donma kalktı; uzun hediye serisi hediye kaydını doldurmaz.
+- iPhone'da bir pencere kapanırken açılan ikinci pencerenin hiç görünmemesi kalan yerlerde de giderildi.
+
+**Aile, ajans, ilişki, etkinlik, masa**
+- Yüklenemeyen liste "boş" görünmez, "Tekrar dene" çıkar (aile, ajans, ilişki, Coins Bank, Çarşı ve fiyatlar).
+- Ailede Android geri tuşu bir adım geri gider; yazılan mesaj kaybolmaz; eski geçmiş "Daha fazla" ile okunur.
+- Okey taşı her okumada yeniden uçmaz; masa sesleri arka planda çalmaz. Oyunlar ekranı arkada kalınca animasyonu durur.
+
+**Kalan (bilerek dokunulmadı):** aile sohbetinin oda içi ses kuralı (sizin kararınız); sunucudaki "…’e kadar
+susturuldun" ekinin yanlış gelebilmesi; iPhone'da açık pencerenin altında kalan gelen arama kartı (telefonda denenmeli).
+
 ## Bağlar, Güncelleme 7 (19 Kasım 2026, sahiplerin kararları)
 
 Ayrıntı: [`BAGLAR.md`](BAGLAR.md). Bağ hediyesi bağı olana normal hediye olarak tekrar gider, puan hediyesiz gecelerde düşer, 30 gün hediyesiz bağ biter, Aile ve Kanka bağları pratikte sınırsız (1000), her bağ değişikliği SimilarClub Sistem'e yazılır.
