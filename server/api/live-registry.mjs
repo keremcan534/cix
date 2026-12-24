@@ -961,6 +961,8 @@ export const CRITICAL = Object.freeze({
   payoneer_on: 'up',
   // Yörünge (orbit.mjs): what stays of every coin spent there, and the most one person wins in a round.
   orbit_house_pct: 'any',
+  // Rüzgâr (wind.mjs): what stays of every coin spent there.
+  wind_house_pct: 'any',
   // Doğrulamasız yayıncının kazancı (earning-rule.mjs): what a streamer is paid, and her agency.
   woman_earn_from: 'any',
   orbit_max_win: 'up',

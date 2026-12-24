@@ -392,6 +392,8 @@ export async function eraseAccount(c, id, phone) {
     await c.query('DELETE FROM game_players WHERE user_id = $1', [id]);
     // Yörünge's notes of the rounds they flew in (orbit.mjs).
     await c.query('DELETE FROM orbit_fuel WHERE user_id = $1', [id]);
+    // Rüzgâr's notes of their turns and what of it they could still give (wind.mjs).
+    await c.query('DELETE FROM wind_spins WHERE user_id = $1', [id]);
 }
 
 /** Choosing or changing a username (PATCH /api/me): closed until it opens as a paid feature (owners, 22 Nov 2026). */

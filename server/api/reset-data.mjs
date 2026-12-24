@@ -101,6 +101,8 @@ export const WIPE_EXTRA = [
   'diamond_sale_paid',
   // Yörünge (313): the rounds and the fuel taken in them.
   'orbit_rounds', 'orbit_fuel',
+  // Rüzgâr (324): the turns, the items still to give and the JACKPOT funds, which start again from their seed.
+  'wind_funds', 'wind_spins', 'wind_prizes',
   // Ekip cihazı ve Ekip test hesabı (315): the phones and accounts they name are emptied too.
   'crew_devices', 'crew_accounts',
 ];

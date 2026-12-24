@@ -2718,5 +2718,8 @@
  "Kazancının {0} tarihinden sonra da yazılması için cinsiyet doğrulamanı yap. O günden sonra doğrulanmadan aldığın hediyeler bakiyene eklenmez, sonradan da verilmez.": "Qazancının {0} tarixindən sonra da yazılması üçün cins doğrulamasından keç. O gündən sonra doğrulanmadan aldığın hədiyyələr balansına əlavə olunmur, sonradan da verilmir.",
  "⚠️ Bugün {0} elmas kazancın yazılmadı": "⚠️ Bu gün {0} almaz qazancın yazılmadı",
  "Cinsiyet doğrulaman olmadığı için bugün şu ana kadar {0} elmas bakiyene eklenmedi (toplam {1}).": "Cins doğrulaman olmadığı üçün bu gün indiyə qədər {0} almaz balansına əlavə olunmadı (cəmi {1}).",
- "Doğrulandığın andan sonraki kazancın yazılır.": "Doğrulandığın andan sonrakı qazancın yazılır."
+ "Doğrulandığın andan sonraki kazancın yazılır.": "Doğrulandığın andan sonrakı qazancın yazılır.",
+ "Rüzgâr ödülü": "Külək mükafatı",
+ "Bu ürün artık yok": "Bu məhsul artıq yoxdur",
+ "{0} artık çantanda kullanılıyor, gönderilemez": "{0} artıq çantanda istifadə olunur, göndərilə bilməz"
 }

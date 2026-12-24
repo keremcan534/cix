@@ -346,17 +346,70 @@ async function giftInTx(c, uid, to, item, ref, shown, days, note) {
     use: 'items',
     detail: { sku: item.sku, kind: item.kind, days: item.days, giftTo: to },
   });
-  const what = giftWhat(item, item.days);
-  let line = false;
-  if (!(await dmRefusal(c, uid, to))) {
-    const card = { kind: 'shopGift', sku: item.sku, itemKind: item.kind, name: item.name, days: item.days ?? null, ...(note ? { note } : {}) };
-    const r = await c.query(
-      `INSERT INTO messages (sender, recipient, body, ref, source, card) VALUES ($1, $2, $3, $4, 'manual', $5) ON CONFLICT (sender, ref) DO NOTHING RETURNING id`,
-      [uid, to, `🎁 Sana ${what} hediye etti${note ? `\n“${note}”` : ''}`, `shopgift:${ref}`, JSON.stringify(card)],
-    );
-    line = r.rowCount > 0;
+  return { to, name: peer.name, what: giftWhat(item, item.days), line: await giftLine(c, uid, to, item, `shopgift:${ref}`, note) };
+}
+
+/** The gift's card in the chat between the two, unless the recipient takes no messages from the giver. True when written. */
+async function giftLine(c, from, to, item, ref, note = null) {
+  if (await dmRefusal(c, from, to)) return false;
+  const card = { kind: 'shopGift', sku: item.sku, itemKind: item.kind, name: item.name, days: item.days ?? null, ...(note ? { note } : {}) };
+  const r = await c.query(
+    `INSERT INTO messages (sender, recipient, body, ref, source, card) VALUES ($1, $2, $3, $4, 'manual', $5) ON CONFLICT (sender, ref) DO NOTHING RETURNING id`,
+    [from, to, `🎁 Sana ${giftWhat(item, item.days)} hediye etti${note ? `\n“${note}”` : ''}`, ref, JSON.stringify(card)],
+  );
+  return r.rowCount > 0;
+}
+
+/** Tells the recipient of a gift that went through (`done`: giftInTx's or passItOn's answer): a notice with a push, and the chat's line. */
+export function tellGift(from, done, item, ref, note = null) {
+  const sender = from.name ?? 'Biri';
+  void systemNotice({
+    target: done.to,
+    category: 'bag_gift',
+    ref: `shopgift:${from.id}:${ref}`,
+    push: true,
+    title: `🎁 ${sender} sana hediye gönderdi`,
+    body: [`${sender} sana ${done.what} hediye etti 🎁`, ...(note ? [`“${note}”`] : []), 'Hediyen Çantam bölümünde; dilediğinde kullanmaya başlayabilirsin.'].join('\n'),
+    data: { sku: item.sku, name: item.name, kind: item.kind, kindName: REWARD_KIND_NAME[item.kind] ?? item.kind, days: item.days ?? null, from: from.id, status: 'done' },
+    link: '/canta',
+  });
+  if (!done.line) return;
+  try {
+    lineMessage([done.to], { from: from.id });
+  } catch (e) {
+    console.error('shop gift line', String(e?.message ?? e).slice(0, 200));
   }
-  return { to, name: peer.name, what, line };
+}
+
+/**
+ * An item `from` has just won (wind.mjs: their entitlement `id`, a timed one nothing was added after) goes to `to`
+ * instead: taken back from the one and given to the other as a Mağaza hediyesi for the same days, with its card in
+ * their chat. No coins: the recipient earns nothing from it, as from any shop gift. In the caller's transaction, which
+ * locked both accounts in id order. 409 `used` when more of it was added since (the terms run one after the other).
+ */
+export async function passItOn(c, { from, to, id, item, days, ref }) {
+  const peer = (await c.query('SELECT name, deleted_at FROM users WHERE id = $1', [to])).rows[0];
+  if (!peer || peer.deleted_at) throw err(404, 'Bu hesap artık yok', 'gone_user');
+  if (await blockedBetween(from, to, c)) throw err(403, 'Bu kişiye hediye gönderemezsin', 'blocked');
+  if (!giftable(item)) throw err(409, `${item.name} hediye edilemez`, 'not_giftable');
+  if (!(await holdShopItem(c, item.sku))) throw err(409, 'Bu ürün artık yok', 'gone');
+  const taken = await c.query(
+    `UPDATE entitlements e SET revoked_at = now(), revoked_why = 'hediye edildi'
+      WHERE e.id = $1 AND e.user_id = $2 AND e.revoked_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM entitlements n WHERE n.user_id = e.user_id AND n.sku = e.sku AND n.id > e.id AND n.revoked_at IS NULL)`,
+    [id, from],
+  );
+  if (!taken.rowCount) throw err(409, `${item.name} artık çantanda kullanılıyor, gönderilemez`, 'used');
+  const given = { ...item, days };
+  if ((await statusOf(c, to)).bySku.get(item.sku)?.some((x) => x.ends_at === null)) throw err(409, `${peer.name} bu eşyaya zaten kalıcı olarak sahip`, 'owned');
+  let got;
+  try {
+    got = await grantInTx(c, to, given, { ref: giftRefOf(from, ref), source: 'gift', price: 0, mode: 'admin', giver: from });
+  } catch (e) {
+    if (e?.extra?.code === 'too_far') throw err(409, `${peer.name} bu eşyayı zaten uzun süreliğine almış; en fazla ${MAX_AHEAD_DAYS} gün ileriye eklenebilir`, 'too_far');
+    throw e;
+  }
+  return { to, id: got, name: peer.name, what: giftWhat(given, days), line: await giftLine(c, from, to, given, `shopgift:${ref}`) };
 }
 
 /** A ref once() answered as a replay is this buy's only when an item came with it (gifts and bonds share refs). */
@@ -423,9 +476,10 @@ export async function economyOf(uid, q = db) {
     // source and origin: where it came from, for Çantam (an older app reads sku, kind and until only).
     // A role's item (role-gifts.mjs) reads as a staff gift with the role's name ("Yetkili hediyesi · Ajans sahibi"): every
     // app knows that source, so none needs an update to show it.
+    // Rüzgâr's prize (wind.mjs) the same way: "Etkinlik ödülü · Rüzgâr".
     // A gift (Mağaza hediyesi): source 'gift' and its giver's name as the origin; an older app reads an unknown source
     // as Çarşı's (app lib/bag-core parseBag).
-    items: [...st.items.values()].map((x) => ({ sku: x.sku, kind: x.kind, until: iso(x.until), source: x.source === 'role' ? 'admin' : x.source, ...(originOf(x) ? { origin: String(originOf(x)).slice(0, 60) } : {}) })),
+    items: [...st.items.values()].map((x) => ({ sku: x.sku, kind: x.kind, until: iso(x.until), source: x.source === 'role' ? 'admin' : x.source === 'wind' ? 'event' : x.source, ...(originOf(x) ? { origin: String(originOf(x)).slice(0, 60) } : {}) })),
     // A VIP item past my VIP level now isn't worn (vip-lapse.mjs takes it off; till then it reads as off here too).
     equipped: wornOf(u.equipped, (slot, sku) => st.items.get(sku)?.kind === slot && mayWearVip(u, sku)),
     noble: st.noble && { tier: st.noble.tier, until: iso(st.noble.until) },
@@ -830,26 +884,7 @@ export const economyRoutes = {
       done = await giftInTx(c, u.id, to, item, b.ref, b.price, b.days, note);
     });
     if (r.replay && !(await db.query('SELECT 1 FROM entitlements WHERE giver = $1 AND ref = $2', [u.id, giftRefOf(u.id, b.ref)])).rowCount) throw new HttpError(409, 'Geçersiz istek kimliği');
-    if (done) {
-      const sender = u.name ?? 'Biri';
-      void systemNotice({
-        target: to,
-        category: 'bag_gift',
-        ref: `shopgift:${u.id}:${b.ref}`,
-        push: true,
-        title: `🎁 ${sender} sana hediye gönderdi`,
-        body: [`${sender} sana ${done.what} hediye etti 🎁`, ...(note ? [`“${note}”`] : []), 'Hediyen Çantam bölümünde; dilediğinde kullanmaya başlayabilirsin.'].join('\n'),
-        data: { sku: item.sku, name: item.name, kind: item.kind, kindName: REWARD_KIND_NAME[item.kind] ?? item.kind, days: item.days ?? null, from: u.id, status: 'done' },
-        link: '/canta',
-      });
-      if (done.line) {
-        try {
-          lineMessage([to], { from: u.id });
-        } catch (e) {
-          console.error('shop gift line', String(e?.message ?? e).slice(0, 200));
-        }
-      }
-    }
+    if (done) tellGift(u, done, item, b.ref, note);
     return { ...r, gift: done ? { to, name: done.name, sku: item.sku, days: item.days ?? 0 } : null, economy: await economyOf(u.id) };
   },
 

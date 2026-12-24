@@ -200,6 +200,8 @@ export const PANEL_ROUTES = new Set([
   'POST /api/admin/games/game',
   'GET /api/admin/games/report',
   'GET /api/admin/games/summary',
+  // Rüzgâr Gülü (wind.mjs): what the wheels took and gave in a period, their JACKPOT and prizes now.
+  'GET /api/admin/wind/summary',
   // The server's state: the warnings (alerts.mjs), the sending to this panel.
   'GET /api/admin/alerts',
   'GET /api/admin/money-check',

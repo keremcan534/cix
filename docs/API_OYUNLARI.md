@@ -85,11 +85,16 @@ işlemleri ve sağlayıcıya verilen oyuncu numarasını taşır. Hesap silininc
   yöneticiler seviyesiz).
   Ayrıntı: [`HEDIYE_YONETIMI.md`](HEDIYE_YONETIMI.md) › Kazanç duyurusu.
 
-## Kendi oyunumuz: Yörünge
+## Kendi oyunlarımız: Yörünge ve Rüzgâr
 
 22 Aralık 2026'dan beri Yörünge aynı kapıdan, `standard` türünde bir sağlayıcı (`yorunge`) olarak bağlıdır. Sayfası
 sitemizde, turları bizim sunucumuzdadır; jetonu yalnız aşağıdaki cüzdan çağrılarıyla hareket eder. Sağlayıcı komisyonu
 düşülmez. Kurallar, açma sırası ve ayarları: [`YORUNGE.md`](YORUNGE.md).
+
+24 Aralık 2026'dan beri **Rüzgâr** (panelde Rüzgâr Gülü, sağlayıcı `ruzgar`) da öyledir, ama oyun listesinde çıkmaz: yalnız
+odada, roketin üstünde simgesi durur. `GET /api/games` onu `games`'te değil `inRoom: { id, name, icon, orientation }`
+alanında, yalnız görecek kişiye verir (Cömertlik ya da Yankı 6). Simgenin resmi ve adı buradan gelir, uygulamada yoktur.
+Ayrıntı: [`RUZGAR.md`](RUZGAR.md).
 
 ## Henüz açık olanlar (TingU'ya sorulacak)
 

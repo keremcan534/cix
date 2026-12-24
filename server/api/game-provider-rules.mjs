@@ -322,6 +322,39 @@ export const GAME_API_AMOUNTS = Object.freeze({
     help: 'Bir kişi Yörünge’nin bir turunda en çok bu kadar jeton kazanır: kazancı buna ulaşınca kendiliğinden iner. Bir turda alabileceği yakıt da en çok bunun yarısıdır. Yükseltmek iki kez onay ister.',
     text: (a, b) => `Yörünge’de bir kişinin bir turda en çok kazancı ${a} → ${b} jeton.`,
   },
+  // Rüzgâr Gülü, the wheel in the rooms (wind.mjs; owners, 24 Dec 2026: 80 % goes back, prizes and what a gift brings its
+  // streamer counted; Cömertlik 6 or Yankı 6). None of it is written anywhere in the game.
+  wind_house_pct: {
+    group: GAME_API_GROUP,
+    field: 'windHousePct',
+    label: 'Rüzgâr Gülü: kasa payı',
+    default: 20,
+    bounds: { min: 5, max: 28, step: 1 },
+    unit: '%',
+    help: 'Rüzgâr Gülü’nde harcanan jetonun uzun vadede bizde kalan payı. Gidene jeton, JACKPOT, Çarşı eşyası (Çarşı fiyatıyla) ve hediyenin yayıncıya yazdığı sayılır. Çarşı’da bir ödülün fiyatı değişince çark kendini bu paya göre yeniden ayarlar.',
+    text: (a, b) => `Rüzgâr Gülü kasa payı %${a} → %${b}.`,
+    big: (before, after) => after !== null && after !== before,
+  },
+  wind_min_wealth: {
+    group: GAME_API_GROUP,
+    field: 'windMinWealth',
+    label: 'Rüzgâr Gülü için Cömertlik seviyesi',
+    default: 6,
+    bounds: { min: 0, max: 50, step: 1 },
+    unit: '',
+    help: 'Odadaki Rüzgâr Gülü simgesi, Cömertlik seviyesi en az bu kadar olana görünür; Yankı seviyesi yeten de görür. İkisi de yetmeyen hiçbir şey görmez. 0: herkes görür.',
+    text: (a, b) => `Rüzgâr Gülü için Cömertlik Lv.${a} → Lv.${b}.`,
+  },
+  wind_min_charm: {
+    group: GAME_API_GROUP,
+    field: 'windMinCharm',
+    label: 'Rüzgâr Gülü için Yankı seviyesi',
+    default: 6,
+    bounds: { min: 0, max: 50, step: 1 },
+    unit: '',
+    help: 'Odadaki Rüzgâr Gülü simgesi, Yankı seviyesi en az bu kadar olana da görünür (Cömertlik ya da Yankı, biri yeter). 0: herkes görür.',
+    text: (a, b) => `Rüzgâr Gülü için Yankı Lv.${a} → Lv.${b}.`,
+  },
 });
 
 // --- Gecenin oyunu (owners, 22 Dec 2026: "her gece otomatik değişsin ve son 24 saatte en çok kişinin oynadığı oyun

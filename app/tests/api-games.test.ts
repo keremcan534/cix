@@ -52,6 +52,15 @@ describe('API oyunları: sunucunun cevabı', () => {
     assert.deepEqual(ids([], 'b'), []);
   });
 
+  test('odadaki simge: adı ve resmi sunucudan, resimsiz ya da eksikse yok; listede sayılmaz', () => {
+    const inRoom = { id: 'x', name: 'Oda oyunu', icon: 'https://a.test/i.webp', orientation: 'portrait' };
+    const r = parseApiGames({ games: [], inRoom });
+    assert.deepEqual(r.inRoom, { id: 'x', name: 'Oda oyunu', icon: 'https://a.test/i.webp' });
+    assert.equal(r.games.length, 0);
+    for (const bad of [undefined, null, 'x', [], { ...inRoom, id: 7 }, { ...inRoom, name: ' ' }, { ...inRoom, icon: null }, { ...inRoom, icon: 'http://a.test/i.webp' }])
+      assert.equal(parseApiGames({ games: [], inRoom: bad }).inRoom, null, JSON.stringify(bad));
+  });
+
   test('açılış: yalnız https adres; dönüş bağlantısı oyunu kapatır', () => {
     assert.equal(parseApiLaunch({ url: 'https://h5-demo.tingu.net/zeus/index.html?token=a', expiresAt: '2026-12-12T18:00:00Z' })?.url, 'https://h5-demo.tingu.net/zeus/index.html?token=a');
     for (const url of ['http://h5-demo.tingu.net/', 'javascript:alert(1)', 'file:///etc/passwd', 'intent://x', 42]) assert.equal(parseApiLaunch({ url }), null, String(url));
@@ -129,6 +138,20 @@ describe('API oyunları: uygulamadaki yeri', () => {
     assert.match(read('components/room/live-room.tsx'), /real && gamesOn \? \[\{ key: 'games', label: 'Oyunlar'/);
     assert.ok(!/oyunlar|Oyunlar/.test(read('app/(tabs)/index.tsx').replace(/\/\/.*$/gm, '')), 'ana sayfada oyun kısayolu yok');
     for (const f of ['app/oyunlar.tsx', 'app/oyun.tsx', 'components/api-games.tsx', 'components/room/room-games.tsx', 'components/api-game-view.tsx']) assert.ok(!/bahis/i.test(read(f)), f);
+  });
+});
+
+describe('Odadaki oyun simgesi', () => {
+  const room = read('components/room/live-room.tsx');
+  const shortcuts = read('components/room/room-shortcuts.tsx');
+  test('roketin üstünde durur, sunucu verdikçe; dokununca yalnız o oyun açılır, kapanınca oda kalır', () => {
+    assert.ok(shortcuts.indexOf('{game && <GameShortcut') < shortcuts.indexOf('{rocket && <RocketShortcut'));
+    assert.match(shortcuts, /source=\{\{ uri: game\.icon \}\}/);
+    assert.match(room, /<RoomShortcuts game=\{roomGame\} onGame=\{\(g\) => \(setIconGame\(g\), setGamesOpen\(true\)\)\}/);
+    assert.match(room, /\{real && \(gamesOn \|\| iconGame\) && <RoomGames visible=\{gamesOpen && full\} only=\{iconGame\} onClose=\{closeGames\} \/>\}/);
+  });
+  test('hangi oyun olduğunu uygulama bilmez (sahipler, 24 Aralık 2026: "uygulamada kodu olmasın")', () => {
+    for (const f of ['lib/api-games-core.ts', 'lib/live/api-games.ts', 'components/api-games.tsx', 'components/api-game-view.tsx', 'components/room/room-games.tsx', 'components/room/room-shortcuts.tsx']) assert.ok(!/r[uü]zg[aâ]r/i.test(read(f)), f);
   });
 });
 
