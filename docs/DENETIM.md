@@ -746,6 +746,18 @@ Ses, müzik, mikrofon ve oyun masalarının koduna dokunulmadı, görünen hiçb
 
 İşlemci yüzdesi bilgisayarın o anki yüküne göre oynadığı için karşılaştırmaya alınmadı; gerçek telefonda pil ölçülmedi.
 
+**Hareketli çerçeveler (ayrı PR; görünüm aynı kalmalı, telefonda bakılmalı).** Uygulamanın kendi çerçevelerinin resmi 85 ms'de
+bir değişiyor, ama telefon onlar için her ekran yenilemesinde (saniyede 60 ya da 120) çalışıyor, arkalarındaki ışık da ayrı
+adımlarla ekranı bir daha çizdiriyordu. Artık hepsi yavaş saatte birlikte adım atar (`lib/beat` `SLOW_STEP_MS`): her resim
+sırayla ve bir kez gösterilir. Sakin oda ekranda, 7 hareketli çerçeve, eski ve yeni sırayla ikişer kez 45'er saniye:
+
+| | Önce | Sonra |
+|---|---|---|
+| Ekranın çizilmesi (toplam kare) | 1569 ve 1515 | 1028 ve 1025 |
+| Çizim iş parçacığının uyanması (saniyede) | 62 ve 54 | 40 ve 38 |
+
+Bilinmeli: adımları artık JS atar; uygulama çok yoğunken (ör. büyük hediye) çerçevenin ışığı diğer süsler gibi bir an bekleyebilir.
+
 **Temiz çıkanlar:** Ana Sayfa, Anlar, Mesajlar ve Ben boşta dururken ekranı hiç yeniden çizmiyor.
 **Dokunulmayan:** oda açıkken React Native'in saat düzeni ana akışı saniyede ~60 kez uyandırır; bunu değiştirmek arka plan
 sesini ayakta tutan parçaya dokunur. Müzik çubuğunun saniye sayacı ve masa okumaları da olduğu gibi kaldı.
