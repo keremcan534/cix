@@ -11,7 +11,7 @@ import { FRAME_ART_SIZES, type FrameArtSize } from '@/data/frame-art';
 import { ART_BREATHE, artFit, seatArt, seatPhotoDisc, type SeatRoom } from '@/lib/seat-cell';
 import { swing, useCycleOn, useSlowCycle, type Cycle } from '@/lib/beat';
 import { useInSight } from '@/lib/motion-scope';
-import { MovingImage } from '@/components/moving-image';
+import { MOVES_WITH_EXPO_IMAGE, MovingImage } from '@/components/moving-image';
 import { useSettings } from '@/store';
 
 /**
@@ -55,6 +55,8 @@ function useMovingPlace(want: boolean) {
 }
 /** A moving frame's sheet (the app's own): its frames in a grid, each 288 px with a clear 2 px round it, 85 ms each. */
 const SHEET = { px: 288, gutter: 2, cols: 6, frames: 26, ms: 85 } as const;
+/** The latest a sheet counts as on screen, whether iOS said so or not. */
+const SHOWN_LATEST_MS = 1_500;
 const SHEET_CELL = SHEET.px + 2 * SHEET.gutter;
 /** The sheet's steps over one cycle at 1 px a frame side, scaled to the drawn size by the picture's own box. */
 const sheetShift = (t: Cycle, frame: number) => {
@@ -75,12 +77,18 @@ const sheetShift = (t: Cycle, frame: number) => {
  * slow clock (lib/beat), one picture a step: on a loop of their own the phone worked on every refresh of the screen, 60 or
  * 120 a second, for a picture that changes 12 times.
  */
-function SheetFrame({ sheet, frame, style }: { sheet: ImageSourcePropType; frame: number; style: ViewStyle }) {
+function SheetFrame({ sheet, frame, style, onShown }: { sheet: ImageSourcePropType; frame: number; style: ViewStyle; onShown?: () => void }) {
   const t = useSlowCycle(SHEET.frames * SHEET.ms, true);
   const shift = useMemo(() => sheetShift(t, frame), [t, frame]);
+  // iPhone sometimes never says a picture has loaded (components/photo): it counts as shown then.
+  useEffect(() => {
+    if (!onShown) return;
+    const late = setTimeout(onShown, SHOWN_LATEST_MS);
+    return () => clearTimeout(late);
+  }, [onShown]);
   return (
     <View pointerEvents="none" style={[style, { overflow: 'hidden' }]}>
-      <Animated.Image source={sheet} fadeDuration={0} style={{ position: 'absolute', left: 0, top: 0, width: shift.w, height: shift.h, transform: [{ translateX: shift.x }, { translateY: shift.y }] }} />
+      <Animated.Image source={sheet} fadeDuration={0} onLoad={onShown} style={{ position: 'absolute', left: 0, top: 0, width: shift.w, height: shift.h, transform: [{ translateX: shift.x }, { translateY: shift.y }] }} />
     </View>
   );
 }
@@ -191,18 +199,31 @@ export function ArtFrame({ art, size, still, maxScale = 1.8, room, rim, children
     left: size / 2 - (art.at?.x ?? 0.5) * frame - (seat?.clip ? seat.box.left : 0),
     top: size / 2 - (art.at?.y ?? 0.5) * frame - (seat?.clip ? seat.box.top : 0),
   };
-  const picture = moving && art.sheet ? (
-    <SheetFrame sheet={art.sheet} frame={frame} style={place} />
-  ) : moving ? (
-    // The moving picture (an animated WebP): iOS plays it only through expo-image (components/moving-image).
-    <MovingImage source={art.motion!} resizeMode="contain" pointerEvents="none" style={place} />
-  ) : (
-    <Animated.Image
-      source={art.src}
-      resizeMode="contain"
-      pointerEvents="none"
-      style={{ ...place, transform: calm ? [{ scale: 1 }] : breath.scale }}
-    />
+  // iPhone: a moving picture takes a moment to be on screen (up to 1–2 s for several at once), and its place was empty
+  // meanwhile: coming back to a room, everyone's photo stood small inside a frame that wasn't there (owners, 24 Dec
+  // 2026). The still picture stays until the moving one is drawn. Android draws as before.
+  const [shownArt, setShownArt] = useState<Art | null>(null);
+  if (!moving && shownArt) setShownArt(null);
+  const waits = MOVES_WITH_EXPO_IMAGE && moving && shownArt !== art;
+  const onShown = useCallback(() => setShownArt(art), [art]);
+  const picture = (
+    <>
+      {(!moving || waits) && (
+        <Animated.Image
+          key="still"
+          source={art.src}
+          resizeMode="contain"
+          pointerEvents="none"
+          style={{ ...place, transform: calm ? [{ scale: 1 }] : breath.scale }}
+        />
+      )}
+      {moving && art.sheet ? (
+        <SheetFrame key="moving" sheet={art.sheet} frame={frame} style={place} onShown={MOVES_WITH_EXPO_IMAGE ? onShown : undefined} />
+      ) : moving ? (
+        // The moving picture (an animated WebP): iOS plays it only through expo-image (components/moving-image).
+        <MovingImage source={art.motion!} key="moving" resizeMode="contain" pointerEvents="none" style={place} onDisplay={onShown} />
+      ) : null}
+    </>
   );
   const glow = disc * 1.16;
   const shown = (size - disc) / 2;
