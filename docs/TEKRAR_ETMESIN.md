@@ -1,0 +1,29 @@
+# Tekrar etmesin
+
+Sahiplerin bir kereden fazla söylemek zorunda kaldığı istekler. Bir ekrana ya da özelliğe dokunmadan önce ilgili satırı
+oku; değişiklik bunlardan birini bozuyorsa iş bitmemiştir. Sahipler bir şeyi ikinci kez söylerse buraya bir satır eklenir;
+kararı değiştirirlerse satır da değişir. Kişi, ajans ya da oda bilgisi yazılmaz.
+
+## Her ekranda
+
+- Kural bir yerde değil, göründüğü her yerde uygulanır: sayıların "k" kısaltması, erkeklerde pembe olmayan renkler, adlar.
+- Koyu ve açık modda ayrı ayrı bakılır.
+- İkon, kart ve yazı yanındakinden büyük olmaz.
+- Sunucu kimliği hiçbir yerde görünmez, paylaşılan bağlantıda da.
+- Aynı şeyin tek adı olur. "Binek" yok, adı Giriş efekti.
+
+## Oda
+
+- Oda sesini kapatan kişide ses kapalı kalır: arka plana gidip dönünce de, bağlantı yenilenince de. Başka odaya geçince
+  ses gelir.
+- Müziğe dokunan bir iş ses ayarlarını bozmaz. Herkes müzik listesinde yalnız kendi eklediğini görür.
+- Ajans sahibi 60 dakika kuralıyla mikten düşmez, 1. koltukta da.
+- Odadan çıkmış kişinin kartında oda yöneticisi için Yönet durur.
+- Kişi kartında önce Cömertlik, sonra Yankı gelir.
+
+## Panel
+
+- Bir kişiyle ilgili her şey kişi kartının sekmelerindedir; başka sayfaya dağıtılmaz.
+- Pencerenin dışına tıklamak yazılanları sildirmez.
+- "Kapat" denince özellik silinmez, panelden açılıp kapanır.
+- Listeleyen sayfa, listelediğini ekletir, düzeltir ve çıkartır da.
