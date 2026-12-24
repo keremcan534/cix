@@ -3,7 +3,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { fromN, locative, periodLabel, stampLabel, youAreIn, youLabel } from '@/lib/tr';
+import { fromN, locative, periodLabel, stampLabel, untilDay, youAreIn, youLabel } from '@/lib/tr';
 
 describe('Sayı ekleri', () => {
   test('son kelimenin okunuşuna göre -den/-dan/-ten/-tan', () => {
@@ -14,6 +14,10 @@ describe('Sayı ekleri', () => {
     ];
     for (const [n, want] of cases) assert.equal(fromN(n), want, String(n));
   });
+});
+
+test('gün ekleri: sunucunun günü "kadar"dan önce', () => {
+  assert.deepEqual(['2027-01-18', '2026-09-03', '2026-10-01', '2026-12-31', '2027-06-05'].map(untilDay), ['18 Ocak’a', '3 Eylül’e', '1 Ekim’e', '31 Aralık’a', '5 Haziran’a']);
 });
 
 describe('Sıralama dönemi', () => {

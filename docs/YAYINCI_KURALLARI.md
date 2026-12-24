@@ -6,7 +6,7 @@ Müşterinin notları ve sahibin kararları (18 Kasım 2026). Kod: `server/api/s
 
 - Ajans sahibi, cinsiyeti ne olursa olsun.
 - En az 10 üyeli ailenin sahibi, cinsiyeti ne olursa olsun; Canlı ayarlar'da bitiş günü kaydedilirse yalnız o güne kadar (aşağıda "Aile liderliğinin yayıncılık hakkının bitişi").
-- Bir ajansa kayıtlı ve sözleşmesi onaylı kadın hesap.
+- Bir ajansa kayıtlı ve sözleşmesi onaylı kadın hesap (cinsiyet doğrulaması olmayanın kazancı: aşağıda).
 - İlk 3 gün ajans seçmeyen ya da ajanstan çıkmış kadın hesap: yönetimde kalır ve yayıncı sayılır.
 
 **Yönetim yayıncısı:** ilk 3 gün ajans seçmeyen (ya da ajanstan çıkmış) kadın hesap. Ajans kodu, bağlantı, başvuru ve ajans daveti reddedilir; bir ajansa yalnız ajansın ve merkezin onayladığı transfer talebiyle geçer. Kazancı ve para çekme hakkı sürer, üzerinden ajans komisyonu oluşmaz. Yönetim › Kullanıcılar aramasında (8 haneli ID ile de) `streamer: management` olarak görünür. Erkek hesap ve cinsiyetini seçmemiş hesap yönetim yayıncısı sayılmaz (erkekler hiç ajansa katılamaz). Süre: ajans ayarları › `streamer_policy.pick_days`.
@@ -16,6 +16,50 @@ Yayıncı olmak birebir mesaj ve aramada kimin ödeyip kimin kazandığını bel
 **Erkek birebirde hep öder (6 Aralık 2026, sahiplerin kararı):** erkek ajans sahibi ve erkek aile lideri para çekme ve bozdurma için yayıncı sayılır, ama ücretli mesaj, sesli/görüntülü arama ve eşleşmede yayıncı sayılmaz: kim ararsa arasın, yayıncı kadınla görüşmesinin dakikasını o öder, kendisi birebirden elmas kazanmaz. Ücretsiz eşleşme ve arama hakları ona da her erkek gibi işler. Yayıncı olmayan kadınla görüşmesi değişmedi. Kod: `one-on-one.mjs` `earnerSql`.
 
 **Ücretli mesajda 5 dakika kuralı (18 Kasım 2026):** yayıncı ücretli mesajın elmasını ancak 5 dakika içinde cevap verirse alır; cevap gelmezse jeton gönderene iade edilir. Otomatik mesaj, hazır cevap ve şablonlar yalnız kadın yayıncılarda. Ayrıntı: [`OTOMATIK_MESAJ.md`](OTOMATIK_MESAJ.md).
+
+## Doğrulamasız yayıncının kazancı yazılmaz (sahiplerin kararı, 24 Aralık 2026)
+
+Yayıncının cinsiyet doğrulaması zorunlu: erkek hesabın kadın gibi davranıp kazanmasının önüne geçer. Doğrulamadan ajansa
+katılmak serbesttir, kazanmak değildir. Kod: tek karar yeri `server/api/earning-rule.mjs`; tasarım:
+[`superpowers/specs/2026-12-24-yayinci-dogrulama-kazanc-design.md`](superpowers/specs/2026-12-24-yayinci-dogrulama-kazanc-design.md).
+
+**Nasıl açılır:** Canlı ayarlar › Kimlik doğrulama › **"Doğrulamasız yayıncının kazancı: başlangıç günü"**
+(`woman_earn_from`). Sahiplerin seçtiği gün **18 Ocak 2027** (Pazartesi 00.00, bonus haftasının başı). Boşken kural
+kapalıdır. Gün en erken yarın olabilir; değişikliği ikinci onay ister (çift onay açıksa). Boşaltmak kuralı kapatır.
+
+**Gün gelene kadar** kazanç bugünkü gibi yazılır; kazanılmış hiçbir şey silinmez. Gün girilince:
+
+- Doğrulamasız "Kadın" hesap da ajansa katılabilir: davet bağlantısıyla hemen, elle yazılan kodla ajans onaylayınca.
+- Doğrulamamış yayıncılara SimilarClub Sistem'den günü söyleyen bildirim gider; Yayıncı Merkezi ve Gelir'de kart çıkar.
+
+**O günden sonra** doğrulaması olmayan "Kadın" hesaba gelen kazanç yazılmaz ve **doğrulayınca da geri verilmez**:
+
+| Kazanç | Ne olur |
+|---|---|
+| Oda hediyesi, toplu hediye, çantadan hediye, bağ hediyesi, şanslı hediyenin alıcı payı | Elması geçmez |
+| Ücretli mesaj, arama dakikası, özel albüm | Elması geçmez |
+| Ajans komisyonu ve asistan payı | Kaynağı yazılmadığı için doğmaz |
+| Haftalık yayıncı bonusu | Hafta kapanırken doğrulaması yoksa ödenmez; yazılmayan kazanç bareme sayılmaz |
+
+Gönderenin jetonu her zamanki gibi harcanır, uyarı görmez. Yazılmayan her tutar bir kez `unpaid_earnings` tablosuna
+yazılır (yalnız kayıt; bakiye değildir) ve sıralamalara, seviyelere, gelir sayılarına girmez.
+
+**Doğrulama durumu ve kazanç:**
+
+| Durum | Kazanç |
+|---|---|
+| Doğrulandı | Yazılır, o andan itibaren. Sağlayıcının cevabı iki kez gelse de bir kez işler |
+| Selfie çekti, ekip kararı bekliyor | Yazılır |
+| Ekip kararı bekliyor, ama yapay zekâ erkek okudu ya da ekip daha önce reddetti | Karar çıkana kadar yazılmaz |
+| Hiç denemedi, süresi doldu, reddedildi | Yazılmaz |
+| Doğrulaması geri alındı ya da sıfırlandı | Yeniden doğrulayana kadar yazılmaz; önceki kazancı kalır |
+
+**Kimleri etkilemez:** ajans sahibi, ajans asistanının payı, Coins Bank ve Jeton Noktası hesapları, ekip test hesapları,
+erkek ve cinsiyetini seçmemiş hesaplar. Ajanssız kadın hesap (yönetim yayıncısı) o günden sonra doğrulanana kadar yayıncı sayılmaz.
+
+**Kim nerede görür:** yayıncı Yayıncı Merkezi ve Gelir'in üstündeki kartta (bugün ve toplam yazılmayan), ajans sahibi
+Ajans ofisi › Yayıncılar'da ("Doğrulanmadı"), ekip panel › Doğrulamalar › **Doğrulanmamış yayıncılar**'da. Eski uygulama
+kartları göstermez; kazancı yazılmayan yayıncı günde bir kez SimilarClub Sistem'den bildirim alır.
 
 ## Kim para çekebilir
 

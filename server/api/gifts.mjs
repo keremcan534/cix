@@ -56,6 +56,7 @@ import { scorePkGift } from './pk.mjs';
 import { notify } from './push.mjs';
 import { purchaseOptions } from './purchases.mjs';
 import { giftCoins } from './wallet.mjs';
+import { unpaidSql } from './earning-rule.mjs';
 import { announceRoom, roomService } from './live.mjs';
 import { announceBoss, bossGift } from './boss-seat.mjs';
 import { GUARD_CARD, guardRules, guardStarted, startGuard } from './guards.mjs';
@@ -111,7 +112,7 @@ async function readBoard(board, period, n) {
   const r = await db.query(
     `SELECT u.id, u.name, u.avatar_url, sum(g.total) AS score
        FROM gift_events g JOIN users u ON u.id = g.${side}
-      WHERE g.created_at >= ${SINCE} AND u.deleted_at IS NULL AND ${notCrew('u.id')}
+      WHERE g.created_at >= ${SINCE} AND u.deleted_at IS NULL AND ${notCrew('u.id')}${side === 'recipient' ? ` AND NOT ${unpaidSql('g.recipient', 'g.ref')}` : ''}
       GROUP BY u.id ORDER BY score DESC, u.id LIMIT $2`,
     [period, n],
   );
@@ -121,15 +122,15 @@ export const PLACES = ['chat', 'moment', 'profile', 'family'];
 
 const fmtTr = (n) => Number(n).toLocaleString('tr-TR');
 /** The recipient's notice of a bond gift sent outside a room (SimilarClub Sistem, category bond). */
-export function bondGiftNotice({ from, to, label, total, eventId, kind, giftId, count }) {
+export function bondGiftNotice({ from, to, label, total, eventId, kind, giftId, count, written = true }) {
   return systemNotice({
     target: to,
     category: 'bond',
     ref: `bond-gift:${eventId}`,
     link: '/gelir',
     title: '🔗 Bağ hediyesi geldi',
-    body: [`${from.name} sana profil üzerinden ${label} gönderdi.`, `💎 ${fmtTr(total)} elmas hesabına geçti (Gelir › Profilden gelen hediyeler).`, `Bağ puanınız +${fmtTr(Math.floor(total / 100))}.`].join('\n'),
-    data: { kind, from: { id: from.id, name: from.name }, gift: giftId, count, diamonds: total, event: eventId },
+    body: [`${from.name} sana profil üzerinden ${label} gönderdi.`, ...(written ? [`💎 ${fmtTr(total)} elmas hesabına geçti (Gelir › Profilden gelen hediyeler).`] : []), `Bağ puanınız +${fmtTr(Math.floor(total / 100))}.`].join('\n'),
+    data: { kind, from: { id: from.id, name: from.name }, gift: giftId, count, diamonds: written ? total : 0, event: eventId },
   });
 }
 /**
@@ -298,6 +299,8 @@ export const giftRoutes = {
     let familyLine = null;
     let markNote = null;
     let xpOwner = null;
+    // False: the recipient earned nothing from it (earning-rule.mjs).
+    let written = true;
     // Whether the room's level, seat, rocket, dance, PK and boards take this gift (crew-rule.mjs roomCounts).
     let counts = true;
     const out = await once(u.id, 'coin', b.ref, async (c) => {
@@ -387,7 +390,7 @@ export const giftRoutes = {
       // A free gift (total 0) moves no coins and counts for nothing: no diamonds, bond, PK, room XP, boss seat, rocket,
       // dance or income.
       const paid = total > 0;
-      if (paid) await giftCoins(c, { sender: u.id, recipient: to, total, label, ref: b.ref, giftEvent: Number(g.rows[0].id) });
+      if (paid) written = await giftCoins(c, { sender: u.id, recipient: to, total, label, ref: b.ref, giftEvent: Number(g.rows[0].id) });
       if (paid) await addBondCoins(c, u.id, to, total, Number(g.rows[0].id), gift.bond ?? null);
       // Oda içi PK (pk.mjs): scores for the recipient while a PK runs in this room; never fails the gift.
       if (paid && room && counts) await scorePkGift(c, { room, eventId, sender: u.id, recipient: to, coins: total });
@@ -434,7 +437,7 @@ export const giftRoutes = {
     // A bond gift outside a room (Bağlar, a profile; owners, 22 Nov 2026): the recipient's SimilarClub Sistem chat
     // tells who sent which and how many, and the diamonds it brought (Gelir shows only the total). After the commit,
     // once per gift (its ref); never fails the gift.
-    if (!out.replay && !room && gift.bond && eventId !== null) void bondGiftNotice({ from: u, to, label, total, eventId, kind: gift.bond, giftId: gift.id, count });
+    if (!out.replay && !room && gift.bond && eventId !== null) void bondGiftNotice({ from: u, to, label, total, eventId, kind: gift.bond, giftId: gift.id, count, written });
     if (!out.replay && guardNew) guardStarted(u, to);
     if (!out.replay && familyLine) chatChanged(familyLine);
     // Global hediye (global-gifts.mjs): sent in a server room, every room of the sender's country hears of it, paced

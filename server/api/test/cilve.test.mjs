@@ -112,6 +112,31 @@ describe('Cilveli Mod', () => {
     assert.equal(r.pk, false);
     assert.deepEqual(r.values, { [a.user.id]: 70, [b.user.id]: 10 });
   });
+
+  // 24 Dec 2026, on live: a PK begun at 23:38 went past midnight; the PK's points stayed, the cilve started again, and
+  // the crown went to the one person given a gift after 00:00 (25) over the PK's first (304).
+  test('gece yarısını geçen PK: değerler PK başından sayılır, 00:00’da sıfırlanmaz; PK bitince bugünküler kalır', async () => {
+    const { owner, a, b, room, gift, read } = await setUp();
+    await call('POST', '/api/rooms/cilve', { room, on: true }, owner.session);
+    const [ps, p] = await call('POST', '/api/rooms/pk', { room, mode: 'solo', durationMin: 15, participants: [a.user.id, b.user.id], ref: rnd(6) }, owner.session);
+    assert.equal(ps, 200, p.error);
+    await new Promise((r) => setTimeout(r, 50));
+    await gift(b, 9); // moved below to before the PK: never counted in it
+    await gift(a, 4);
+    const at = (minutes) => `date_trunc('day', now() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul' - interval '${minutes} minutes'`;
+    await h.sql.query("UPDATE room_cilve SET since = now() - interval '3 days' WHERE room_id = $1", [room]);
+    await h.sql.query(`UPDATE room_pks SET start_at = ${at(20)} WHERE room_id = $1 AND status = 'active'`, [room]);
+    await h.sql.query(`UPDATE gift_events SET created_at = ${at(30)} WHERE recipient = $1 AND room = $2`, [b.user.id, room]);
+    await h.sql.query(`UPDATE gift_events SET created_at = ${at(10)} WHERE recipient = $1 AND room = $2`, [a.user.id, room]);
+    await gift(b); // after midnight
+    let r = await read();
+    assert.equal(r.pk, true);
+    assert.deepEqual(r.values, { [a.user.id]: 40, [b.user.id]: 10 }, 'PK birincisi 00:00’dan sonra da birinci');
+    await h.sql.query("UPDATE room_pks SET end_at = now() WHERE room_id = $1 AND status = 'active'", [room]);
+    r = await read();
+    assert.equal(r.pk, false);
+    assert.deepEqual(r.values, { [b.user.id]: 10 }, 'PK bitince yalnız bugünkü hediyeler');
+  });
 });
 
 describe('Sohbeti temizle', () => {

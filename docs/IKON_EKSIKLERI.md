@@ -736,8 +736,7 @@ Toplam: 18
 | Öğe | Nerede görünüyor | Şu an ne gösteriliyor | Kaynak |
 |---|---|---|---|
 | Canlı Odalar özel satırı | Mesajlar › Tümü, liste başı | Ionicons "mic" (gradyan daire) | `app/src/app/(tabs)/mesajlar.tsx:199` |
-| Aileni bul özel satırı | Mesajlar › Tümü, liste başı | yedek ikon (3D jeton `coin`; aileye özel değil) | `app/src/app/(tabs)/mesajlar.tsx:208` |
-| Profil ziyaretçilerin özel satırı | Mesajlar › Tümü, liste başı | Ionicons "eye" | `app/src/app/(tabs)/mesajlar.tsx:219` |
+| Aileni bul özel satırı (ailesi olana ailesinin amblemiyle "Aile sohbeti") | Mesajlar › Tümü, liste başı | yedek ikon (3D jeton `coin`; aileye özel değil) | `app/src/app/(tabs)/mesajlar.tsx:208` |
 | Arkadaş satırı: mesaj düğmesi | Mesajlar › Arkadaşlarım | Ionicons "chatbubble-ellipses" | `app/src/app/(tabs)/mesajlar.tsx:497` |
 | Arama yönü (Gelen / Giden / Cevapsız) | Mesajlar › Aramalar satırı | Ionicons "arrow-down" / "arrow-up" / "close" | `app/src/app/(tabs)/mesajlar.tsx:503-506`, `:525` |
 | Arama türü (sesli / görüntülü) | Mesajlar › Aramalar satırı | Ionicons "call" / "videocam" | `app/src/app/(tabs)/mesajlar.tsx:526` |
@@ -753,7 +752,7 @@ Toplam: 18
 | Otomatik Mesajlarım | Yayıncı Merkezi › mesaj araçları kartı | Ionicons "chatbubbles-outline" | `app/src/components/message-tools-card.tsx:18` |
 | Mesaj Performansım | Yayıncı Merkezi › mesaj araçları kartı | Ionicons "stats-chart-outline" | `app/src/components/message-tools-card.tsx:19` |
 
-Toplam: 17
+Toplam: 16
 
 ### Birebir sohbet: araçlar, ek türleri, menüler (`app/src/components/chat-thread.tsx`, `app/src/app/sohbet/[id].tsx`)
 Ücretli mesaj şeridindeki jeton 3D (`chat-thread.tsx:469`), listelenmedi.

@@ -1,6 +1,6 @@
 // Coin lots and diamond locks: where every coin came from, and when the diamonds it turns into may leave.
 //
-//   GET /api/wallet/earnings   → { diamonds, withdrawable, locked, lockDays, locks }   (Gelir: çekilebilir / kilitli)
+//   GET /api/wallet/earnings   → { diamonds, withdrawable, locked, lockDays, locks, verify }   (Gelir: çekilebilir / kilitli)
 //   GET /api/wallet/coins      → { coins, channels, lots }                             (where my coins came from)
 //
 // A credit of coins writes one lot per source (store purchase, first-purchase gift, campaign gift, Jeton
@@ -15,6 +15,7 @@
 // diamonds count in the balance but can't be exchanged, sold or withdrawn; a store refund inside the lock
 // takes them back (jeton.mjs).
 import { HttpError, PLAN_PER_CALL, auth, db, env, move } from './core.mjs';
+import { earnBlocked, noteUnpaid, unpaidOf, unpaidSql, verifyOf } from './earning-rule.mjs';
 import { assertUnderLimit, countSpent } from './spend-limit.mjs';
 import { charmPointsOf as countedCharmOf } from './wealth-points.mjs';
 
@@ -188,18 +189,25 @@ export async function spendCoins(c, userId, amount, reason, ref, counterparty = 
  * A gift: the sender's coins become the recipient's diamonds 1 to 1, each portion locked by the channel of
  * the coins that paid for it. Both account rows must be locked.
  */
-export async function giftCoins(c, { sender, recipient, total, label, ref, giftEvent = null }) {
+export async function giftCoins(c, { sender, recipient, total, label, ref, giftEvent = null, income }) {
   const what = label ? `: ${label}` : '';
   const parts = await spendCoins(c, sender, total, `Hediye gönderildi${what}`, ref, recipient, { detail: giftEvent ? { gift: giftEvent } : {} });
-  return giftDiamonds(c, { sender, recipient, parts, total, label, ref, giftEvent });
+  return giftDiamonds(c, { sender, recipient, parts, total, label, ref, giftEvent, income });
 }
 
 /**
  * The recipient's half of a gift: diamonds for coins already taken from the sender (`parts`, from spendCoins),
  * each portion locked by its channel. A bond gift (bonds.mjs) takes the coins when it is asked and pays them
  * here when it is accepted. The recipient's row must be locked.
+ * An unverified streamer's earning is not written (earning-rule.mjs): a record instead of the diamonds, under `income`,
+ * the source_ref recordIncome is then called with (a gift's by default). Returns whether the diamonds were written.
  */
-export async function giftDiamonds(c, { sender, recipient, parts, total, label, ref, giftEvent = null, reason = null }) {
+export async function giftDiamonds(c, { sender, recipient, parts, total, label, ref, giftEvent = null, reason = null, income = giftEvent ? `gift:${giftEvent}` : null }) {
+  if (!income) throw new Error('giftDiamonds: income');
+  if (total > 0 && (await earnBlocked(c, recipient))) {
+    await noteUnpaid(c, { userId: recipient, payer: sender, amount: total, ref, income, parts });
+    return false;
+  }
   const what = label ? `: ${label}` : '';
   const locks = [];
   for (const p of parts) {
@@ -211,7 +219,7 @@ export async function giftDiamonds(c, { sender, recipient, parts, total, label, 
     locks.push({ lock: Number(r.rows[0].id), channel: p.channel, amount: p.amount, unlockAt: r.rows[0].unlock_at });
   }
   await move(c, recipient, 'diamond', total, reason ?? `Hediye alındı${what}`, `${ref}-in`, sender, { channel: channelOf(parts), detail: { ...(giftEvent && { gift: giftEvent }), locks } });
-  return locks;
+  return true;
 }
 
 /**
@@ -298,8 +306,11 @@ export const walletRoutes = {
         ORDER BY d.unlock_at, d.id LIMIT 100`,
       [u.id],
     );
+    // Cinsiyet doğrulaması (earning-rule.mjs): what the card on Gelir and Yayıncı Merkezi says; null: no card.
+    const verify = await verifyOf(db, u.id);
     return {
       ...s,
+      verify: verify && { ...verify, ...(await unpaidOf(db, u.id)) },
       lockDays: { store: days(LOCK_HOURS.store), jeton: days(LOCK_HOURS.jeton) },
       locks: r.rows.map((x) => ({
         id: Number(x.id),
@@ -327,10 +338,10 @@ export const walletRoutes = {
               x.day, coalesce(sum(e.amount), 0) AS diamonds
          FROM w LEFT JOIN (
                 SELECT (g.created_at AT TIME ZONE 'Europe/Istanbul')::date AS on_day, g.total AS amount FROM gift_events g, w
-                 WHERE g.recipient = $1 AND g.created_at >= w.start AT TIME ZONE 'Europe/Istanbul'
+                 WHERE g.recipient = $1 AND g.created_at >= w.start AT TIME ZONE 'Europe/Istanbul' AND NOT ${unpaidSql('g.recipient', 'g.ref')}
                 UNION ALL
                 SELECT (p.created_at AT TIME ZONE 'Europe/Istanbul')::date, p.coins FROM paid_events p, w
-                 WHERE p.earner = $1 AND p.created_at >= w.start AT TIME ZONE 'Europe/Istanbul'
+                 WHERE p.earner = $1 AND p.created_at >= w.start AT TIME ZONE 'Europe/Istanbul' AND NOT ${unpaidSql('p.earner', 'p.ref')}
                 UNION ALL
                 SELECT (a.created_at AT TIME ZONE 'Europe/Istanbul')::date, a.wallet FROM agency_assistant_ledger a, w
                  WHERE a.user_id = $1 AND a.created_at >= w.start AT TIME ZONE 'Europe/Istanbul'
@@ -359,12 +370,14 @@ export const walletRoutes = {
               sum(g.total) AS diamonds, count(*) AS n
          FROM gift_events g
         WHERE g.recipient = $1 AND ($2 = 'all' OR g.created_at >= date_trunc($2, now() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul')
+          AND NOT ${unpaidSql('g.recipient', 'g.ref')}
         GROUP BY 1
        UNION ALL
        SELECT CASE WHEN p.kind = 'message' THEN 'message_fee' WHEN p.kind IN ('voice_call', 'match_voice') THEN 'voice_call' ELSE 'video_call' END,
               sum(p.coins), count(*)
          FROM paid_events p
         WHERE p.earner = $1 AND ($2 = 'all' OR p.created_at >= date_trunc($2, now() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul')
+          AND NOT ${unpaidSql('p.earner', 'p.ref')}
         GROUP BY 1
        UNION ALL
        SELECT 'assistant', sum(a.wallet), count(*) FILTER (WHERE a.amount > 0)
@@ -379,23 +392,23 @@ export const walletRoutes = {
       o.diamonds += Number(x.diamonds);
       o.count += Number(x.n);
     }
-    const row = (key, label) => ({ key, label, diamonds: by[key]?.diamonds ?? 0, count: by[key]?.count ?? 0, live: true });
+    const row = ({ key, label }) => ({ key, label, diamonds: by[key]?.diamonds ?? 0, count: by[key]?.count ?? 0, live: true });
     // The order the owners asked for (12 Dec 2026): the five main ones first, the rest under them.
     const sources = [
-      row('room', 'Oda hediyeleri'),
-      row('message_fee', 'Mesaj ücretleri'),
-      row('chat', 'Mesajdan gelen hediyeler'),
-      row('voice_call', 'Sesli arama ve eşleşme'),
-      row('video_call', 'Görüntülü arama ve eşleşme'),
-      row('moment', 'Anlar hediyeleri'),
-      row('profile', 'Profilden gelen hediyeler'),
-      row('family', 'Aile sohbetinden gelen hediyeler'),
-      row('other', 'Diğer hediyeler'),
+      row({ key: 'room', label: 'Oda hediyeleri' }),
+      row({ key: 'message_fee', label: 'Mesaj ücretleri' }),
+      row({ key: 'chat', label: 'Mesajdan gelen hediyeler' }),
+      row({ key: 'voice_call', label: 'Sesli arama ve eşleşme' }),
+      row({ key: 'video_call', label: 'Görüntülü arama ve eşleşme' }),
+      row({ key: 'moment', label: 'Anlar hediyeleri' }),
+      row({ key: 'profile', label: 'Profilden gelen hediyeler' }),
+      row({ key: 'family', label: 'Aile sohbetinden gelen hediyeler' }),
+      row({ key: 'other', label: 'Diğer hediyeler' }),
     ];
     // An agency assistant's share (agency-assistants.mjs): the whole diamonds that reached the wallet, shown to
     // whoever is or was an assistant.
     const assistant = by.assistant || (await db.query('SELECT 1 FROM agency_assistants WHERE user_id = $1 LIMIT 1', [u.id])).rowCount > 0;
-    if (assistant) sources.push(row('assistant', 'Ajans asistanı payı'));
+    if (assistant) sources.push(row({ key: 'assistant', label: 'Ajans asistanı payı' }));
     return { period, total: sources.reduce((a, x) => a + x.diamonds, 0), sources };
   },
 

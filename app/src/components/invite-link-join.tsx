@@ -3,11 +3,13 @@
 // (lib/invite-pending); the server joins at once for a link (POST /api/agency/join, method 'link') and decides
 // everything else: a man's account, one already in an agency, a "Kadın" account before her face check. Mounted
 // while signed in, live mode only. A friend's code has done its job at sign-up and is forgotten here.
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import { showAlert } from '@/lib/alert';
+import { AgencyJoinedDialog } from '@/components/earn-verify-card';
 import { agencyNet } from '@/lib/agency-net';
+import { joinedNote, parseEarnVerify } from '@/lib/earn-verify';
 import { ApiError, rawMessage } from '@/lib/api';
 import { joinOutcome } from '@/lib/invite-link';
 import { clearPendingInvite, onPendingInvite, pendingInvite, retryPendingInvite } from '@/lib/invite-pending';
@@ -19,6 +21,8 @@ const AFTER_SIGN_IN_MS = 2500;
 
 export function InviteLinkJoin() {
   const busy = useRef(false);
+  // Joined without the gender check: her earnings wait for it (server earning-rule.mjs).
+  const [joined, setJoined] = useState<{ agency: string; note: string } | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -30,7 +34,9 @@ export function InviteLinkJoin() {
         const r = await agencyNet.join(p.code, 'link');
         clearPendingInvite();
         const name = r.membership?.agency.name;
-        if (name) showAlert('Ajansa katıldın 🎉', `${name} ajansına yayıncı olarak katıldın.`);
+        const note = joinedNote(parseEarnVerify(r.verify));
+        if (name && note && alive) setJoined({ agency: name, note });
+        else if (name) showAlert('Ajansa katıldın 🎉', `${name} ajansına yayıncı olarak katıldın.`);
       } catch (e) {
         const err = e instanceof ApiError ? { status: e.status, code: typeof e.data.code === 'string' ? e.data.code : undefined, message: rawMessage(e) } : null;
         const what = joinOutcome(err, ME.gender);
@@ -52,5 +58,5 @@ export function InviteLinkJoin() {
     };
   }, []);
 
-  return null;
+  return joined && <AgencyJoinedDialog agency={joined.agency} note={joined.note} onClose={() => setJoined(null)} />;
 }

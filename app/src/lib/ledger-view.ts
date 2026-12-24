@@ -45,36 +45,8 @@ export function giftOfReason(reason: string): { name: string; count: number } | 
   return { name: m[1]?.trim() || 'Hediye', count: m[2] ? Number(m[2]) : 1 };
 }
 
-/** Kazanç Detayları tabs: gift income (Sosyal), diamonds that left or came back from a withdrawal (Elmas
- *  Giderleri), and everything else the platform credited (Sistem Ödülleri). Null for coin and game rows. */
-export type IncomeKind = 'social' | 'spend' | 'system';
-export function incomeKind(e: LedgerEntry): IncomeKind | null {
-  if (e.currency !== 'diamond') return null;
-  if (e.amount > 0 && giftOfReason(e.reason)) return 'social';
-  if (e.amount < 0 || e.channel === 'cekim') return 'spend';
-  return 'system';
-}
-
-/** Diamonds that came in (Gelir "Elmas Detayları"), newest first as the server sends them. */
-export const diamondIncome = (rows: readonly LedgerEntry[]) => rows.filter((e) => e.currency === 'diamond' && e.amount > 0 && incomeKind(e) !== 'spend');
-
-export type GiftGroup = { name: string; count: number; total: number; senders: [string, number][] };
-/** Gift income grouped by gift name (largest first), with the senders who sent each one most often. */
-export function groupGifts(rows: readonly LedgerEntry[], topSenders = 3): GiftGroup[] {
-  const groups = new Map<string, { count: number; total: number; senders: Map<string, number> }>();
-  for (const e of rows) {
-    if (incomeKind(e) !== 'social') continue;
-    const g = giftOfReason(e.reason)!;
-    const cur = groups.get(g.name) ?? { count: 0, total: 0, senders: new Map<string, number>() };
-    cur.count += g.count;
-    cur.total += e.amount;
-    if (e.counterparty) cur.senders.set(e.counterparty, (cur.senders.get(e.counterparty) ?? 0) + 1);
-    groups.set(g.name, cur);
-  }
-  return [...groups.entries()]
-    .map(([name, g]) => ({ name, count: g.count, total: g.total, senders: [...g.senders.entries()].sort((a, b) => b[1] - a[1]).slice(0, topSenders) }))
-    .sort((a, b) => b.total - a.total);
-}
+/** Diamonds that came in, without the ones back from a withdrawal; newest first as the server sends them. */
+export const diamondIncome = (rows: readonly LedgerEntry[]) => rows.filter((e) => e.currency === 'diamond' && e.amount > 0 && e.channel !== 'cekim');
 
 /** "2026-11-06": the Türkiye calendar day of a moment (UTC+3 all year); '' for a time that can't be read. */
 const trDayOf = (at: number) => (Number.isFinite(at) ? new Date(at + 3 * 3_600_000).toISOString().slice(0, 10) : '');

@@ -12,9 +12,11 @@
 //   - today's 00:00 in Istanbul,
 //   - when the mode was switched on (switching it off and on again starts everyone from zero),
 //   - when the staff last reset that person ("Cilveyi sıfırla" in their seat menu),
-//   - while a PK of the room runs (Oda içi or Odalar arası), its start: the values start from zero for the PK.
+//   - while a PK of the room runs (Oda içi or Odalar arası), its start: the values start from zero for the PK. It takes
+//     the place of today's 00:00: a PK that goes past midnight keeps counting from its start, as its points do, so the
+//     crown stays with the PK's first (24 Dec 2026: it went to whoever was given the first gift after midnight).
 // When the PK ends its start drops out, so the value is what came before plus what came in the PK, as the owners
-// asked. Gifts are coins of the gift's own: cilve never moves money.
+// asked (today's part of it, when the PK went past midnight). Gifts are coins of the gift's own: cilve never moves money.
 //
 // The phones read it on entering, when the server announces a change ({ type: 'cilve' }), after a gift is announced,
 // and every few seconds as a fallback. Every phone in the room hears the same gift, and an older app reads 800 ms
@@ -67,10 +69,10 @@ async function load(roomId) {
          FROM gift_events g
          LEFT JOIN room_cilve_resets x ON x.room_id = $2 AND x.user_id = g.recipient
         WHERE g.room = ANY($1::text[])
-          AND g.created_at >= greatest($3::timestamptz, $4::timestamptz, date_trunc('day', now() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul')
+          AND g.created_at >= greatest($3::timestamptz, coalesce($4::timestamptz, date_trunc('day', now() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul'))
           AND (x.at IS NULL OR g.created_at >= x.at)
         GROUP BY g.recipient ORDER BY coins DESC LIMIT ${MAX_ROWS}`,
-      [[roomId, `oda-${roomId}`], roomId, since, pk ?? since],
+      [[roomId, `oda-${roomId}`], roomId, since, pk],
     );
     value = { on: true, since: since.toISOString(), values: Object.fromEntries(r.rows.map((x) => [x.recipient, Number(x.coins)])), pk: !!pk };
   }

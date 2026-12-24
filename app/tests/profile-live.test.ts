@@ -33,9 +33,10 @@ describe('Profil ekstraları', () => {
   test('canlı modda tamamlanma oranı yalnızca gerçek alanlardan gelir (örnek iş, dil, etiket sayılmaz)', () => {
     const empty = { ...ME, avatar: '', name: 'Sen', bio: '', city: '', verified: false, gender: undefined, interests: [] };
     live(true);
-    assert.equal(profileCompletion(empty, profileExtras(empty), 0), 0);
+    const none = { verified: false, photo: false, voice: false };
+    assert.equal(profileCompletion(empty, profileExtras(empty), none), 0);
     live(false);
-    assert.ok(profileCompletion(empty, profileExtras(empty), 0) > 0);
+    assert.ok(profileCompletion(empty, profileExtras(empty), none) > 0);
   });
 });
 

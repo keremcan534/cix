@@ -2,7 +2,7 @@
 // date instead of a fixed one.
 import { LANG } from '@/lib/i18n';
 
-const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+export const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
 
 // The ablative suffix follows how the last word of the number is said: 5 "beş" → 5'ten, 6 "altı" → 6'dan.
 const UNITS = ['', 'den', 'den', 'ten', 'ten', 'ten', 'dan', 'den', 'den', 'dan'];
@@ -46,7 +46,7 @@ export function periodLabel(period: 'daily' | 'weekly' | 'monthly', now: Date | 
   return `${start.getUTCDate()}–${end.getUTCDate()} ${MONTHS[end.getUTCMonth()]} ${end.getUTCFullYear()}`;
 }
 
-const SHORT_MONTHS = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
+export const SHORT_MONTHS = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
 const two = (n: number) => String(n).padStart(2, '0');
 /** "24 Kas 2026": a moment's date in Türkiye (a date the server set at Monday 00:00 Türkiye stays Monday abroad). */
 export const trDate = (at: Date | number) => {
@@ -89,6 +89,13 @@ export function locative(place: string): string {
   const p = place.trim();
   const d = 'çfhkpsşt'.includes(p.toLocaleLowerCase('tr-TR').slice(-1)) ? 't' : 'd';
   return `${p}’${d}${isBack(p) ? 'a' : 'e'}`;
+}
+
+/** "18 Ocak’a", "3 Eylül’e": a server day ('YYYY-MM-DD') before "kadar"; without the suffix in the other languages. */
+export function untilDay(day: string): string {
+  const [y, m, d] = day.split('-').map(Number);
+  if (LANG !== 'tr') return new Date(Date.UTC(y, m - 1, d, 12)).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+  return `${d} ${MONTHS[m - 1]}’${isBack(MONTHS[m - 1]) ? 'a' : 'e'}`;
 }
 
 /** "İstanbul’dasınız", "İzmir’desiniz": you (plural) are in that place. */

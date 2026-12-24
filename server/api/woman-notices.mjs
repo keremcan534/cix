@@ -3,6 +3,7 @@
 // face check, and where to do it. A day moved again is told again (the ref carries the day). Accounts that pick "Kadın"
 // later hear it at the next sweep. Nothing here moves money. Runs every WOMAN_NOTICE_SWEEP_MS (default 5 minutes).
 import { db, env } from './core.mjs';
+import { sweepEarnNotices } from './earn-notices.mjs';
 import { dayStartMs, dayWords } from './live-registry.mjs';
 import { LIVE_SAFE_MODE, live } from './live-settings.mjs';
 import { systemNotice } from './system-notices.mjs';
@@ -62,6 +63,7 @@ export function startWomanNoticeSweep() {
     busy = true;
     try {
       await sweepWomanNotices();
+      await sweepEarnNotices();
     } catch (e) {
       console.error('woman notice sweep', e.message);
     } finally {

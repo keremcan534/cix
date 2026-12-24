@@ -25,7 +25,9 @@ defaults:
 
 jobs:
   ios:
-    runs-on: macos-15
+    # Xcode 27 (iOS 27 SDK): Apple takes only such builds from April 2027 (ITMS-90725). Apple silicon, free for a public
+    # repository; macos-15 stops at Xcode 26.
+    runs-on: xcode-27
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -36,11 +38,15 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: app/package-lock.json
-      - name: Newest Xcode on the machine
+      # A Release Candidate or beta says so in its folder's name (Xcode_27.3_Release_Candidate.app), but plain names
+      # (Xcode_27.3.app) are links to it: links are skipped and only folders named by a version count.
+      - name: Newest released Xcode on the machine
         run: |
-          X=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
-          echo "Using $X"
-          sudo xcode-select -s "$X"
+          V=$(for x in /Applications/Xcode_*.app; do if [ ! -L "$x" ]; then basename "$x" .app; fi; done \
+            | sed -nE 's/^Xcode_([0-9.]+)$/\1/p' | sort -V | tail -1)
+          test -n "$V" || { echo "No released Xcode found:"; ls -l /Applications | grep -i xcode; exit 1; }
+          echo "Using Xcode $V"
+          sudo xcode-select -s "/Applications/Xcode_$V.app"
           xcodebuild -version
       - run: npm ci
       - name: Native iOS project
@@ -74,6 +80,21 @@ jobs:
           cp -R "$RUNNER_TEMP"/app.xcarchive/Products/Applications/*.app "$RUNNER_TEMP/ipa/Payload/"
           (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/similar-club-unsigned.ipa" Payload)
           ls -l "$GITHUB_WORKSPACE/similar-club-unsigned.ipa"
+      # Read back from the IPA itself: the SDK Apple looks at, and the two entries without which an iOS 27 SDK build is
+      # refused (launch screen) or doesn't open (scene manifest).
+      - name: Built with the iOS 27 SDK
+        run: |
+          mkdir "$RUNNER_TEMP/check"
+          unzip -q "$GITHUB_WORKSPACE/similar-club-unsigned.ipa" -d "$RUNNER_TEMP/check"
+          for P in "$RUNNER_TEMP"/check/Payload/*.app/Info.plist "$RUNNER_TEMP"/check/Payload/*.app/PlugIns/*.appex/Info.plist; do
+            echo "${P#"$RUNNER_TEMP/check/Payload/"}"
+            for K in DTSDKName DTXcode DTXcodeBuild MinimumOSVersion; do echo "  $K $(plutil -extract $K raw "$P")"; done
+            SDK=$(plutil -extract DTSDKName raw "$P" | sed -E 's/^iphoneos([0-9]+).*/\1/')
+            [ "$SDK" -ge 27 ] || { echo "Built with SDK $SDK, not iOS 27 or later"; exit 1; }
+          done
+          APP=$(ls "$RUNNER_TEMP"/check/Payload/*.app/Info.plist)
+          echo "launch screen: $(plutil -extract UILaunchStoryboardName raw "$APP")"
+          plutil -extract UIApplicationSceneManifest json -o - "$APP"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: similar-club-ipa

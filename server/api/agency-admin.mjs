@@ -224,6 +224,8 @@ async function backfillGiftIncome(full) {
      SELECT g.recipient, 'gift', 'gift:' || g.id, g.total, g.created_at FROM gift_events g
       WHERE g.created_at > now() - interval '${full ? BACKFILL_FULL : BACKFILL_RECENT}' AND g.total > 0
         AND NOT EXISTS (SELECT 1 FROM income_events e WHERE e.source_ref = 'gift:' || g.id)
+        -- Left out on purpose: an unverified streamer's earning (earning-rule.mjs).
+        AND NOT EXISTS (SELECT 1 FROM unpaid_earnings n WHERE n.income_ref = 'gift:' || g.id)
      ON CONFLICT (source_ref) DO NOTHING`,
   );
   return r.rowCount;

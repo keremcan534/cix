@@ -3,6 +3,7 @@
 //   GET  /api/health                                            → { ok, db, version, uptime, warnings }   (public)
 //   GET  /api/me                                                → { user }
 //   GET  /api/ledger                                            → { rows }
+//   GET  /api/ledger/diamonds, /api/ledger/gifts                 Kazanç Detayları (diamond-ledger.mjs)
 //   POST /api/wallet/test-topup { amount, ref }   (test only)   → { user, replay }
 //   POST /api/wallet/gift       { to, amount, ref } (test only) → { user, replay }
 //   POST /api/wallet/exchange   { diamonds, ref, usdTry? }    → { user, replay, coins }
@@ -187,6 +188,7 @@ import { RETURN_HTML as PAYONEER_RETURN_HTML, RETURN_PATH as PAYONEER_RETURN, pa
 import { financeGuardRoutes, startFinanceSweep } from './finance-guard.mjs';
 import { startVerifySweep, stopVerifySweep, verifyRoutes } from './verify.mjs';
 import { hostBonusRoutes, startHostBonus, stopHostBonus } from './host-bonus.mjs';
+import { diamondLedgerRoutes } from './diamond-ledger.mjs';
 import { startVipMonth, stopVipMonth, vipMonthRoutes } from './vip-month.mjs';
 import { startVipLapse, stopVipLapse, vipLapseRoutes } from './vip-lapse.mjs';
 import { refundSyncRoutes, startRefundSync, stopRefundSync } from './refunds.mjs';
@@ -225,9 +227,11 @@ const SITE_ORIGIN = /^https:\/\/(www\.)?similarclub\.online$/;
  * Requests per minute. Sign-in is counted per IP. Everything else per session, plus a wider per-IP ceiling:
  * Turkish mobile carriers put many phones behind one address (CGNAT), so a per-IP limit alone would block
  * real people at busy hours. Env overrides for load tests and CI.
+ * A session's was 120 until 23 Dec 2026. Going in and out of a room is about 30 requests and opening a chat about 10,
+ * so people looking round a few rooms were refused (819 times in three hours, at most 115 in a minute).
  */
 const RATE_AUTH = Number(env.RATE_AUTH ?? 20);
-const RATE_ALL = Number(env.RATE_ALL ?? 120);
+const RATE_ALL = Number(env.RATE_ALL ?? 300);
 const RATE_IP = Number(env.RATE_IP ?? Math.max(RATE_ALL * 5, 600));
 // Stored files opened from one address in a minute (many phones can share one, and a feed is many photos).
 const RATE_FILES = Number(env.RATE_FILES ?? 3000);
@@ -349,7 +353,7 @@ const walletRoutes = {
       const locked = await c.query('SELECT id FROM users WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL ORDER BY id FOR UPDATE', [[u.id, to]]);
       if (locked.rowCount < 2) throw new HttpError(404, 'Alıcı bulunamadı');
       await claimRef(c, u.id, 'coin', ref);
-      await giftCoins(c, { sender: u.id, recipient: to, total: n, label: null, ref });
+      await giftCoins(c, { sender: u.id, recipient: to, total: n, label: null, ref, income: `test-gift:${u.id}:${ref}` });
       await recordIncome(c, to, 'gift', `test-gift:${u.id}:${ref}`, n);
     });
   },
@@ -409,6 +413,7 @@ const routes = {
   ...lineRoutes,
   ...walletRoutes,
   ...walletInfoRoutes,
+  ...diamondLedgerRoutes,
   ...economyRoutes,
   ...levelRewardRoutes,
   ...taskRewardRoutes,

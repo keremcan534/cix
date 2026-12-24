@@ -674,7 +674,7 @@ Güncelleme 7'de geldi; 20 Kasım'da "Muzip hediyeler" ile değişti (aşağıda
   bir etikette görünür. Gece 00:00'da (Türkiye saati) herkes sıfırlanır. Sahip veya yönetici mikrofondaki birine
   dokunup **Cilveyi sıfırla** derse o kişi şu andan itibaren yeniden sayılır. Mod kapatılıp yeniden açılırsa herkes
   sıfırdan başlar. PK açılırsa PK süresince değerler 0'dan başlar (PK'daki kişide PK puanı görünür); PK bitince
-  "PK öncesi + PK'da alınan" gösterilir. Mikrofonda cilvesi en yüksek olan kişinin yüzünün sol üstünde sürekli bir taç durur (eşitlikte ikisinde de; hediye yokken taç yok). Cilve para hareketi değildir, sadece gösterimdir. Eski APK'lar değerleri görmez.
+  "PK öncesi + PK'da alınan" gösterilir. Gece yarısını geçen PK'da değerler 00:00'da sıfırlanmaz, PK bitene kadar başından sayılır (24 Aralık 2026). Mikrofonda cilvesi en yüksek olan kişinin yüzünün sol üstünde sürekli bir taç durur (eşitlikte ikisinde de; hediye yokken taç yok). Cilve para hareketi değildir, sadece gösterimdir. Eski APK'lar değerleri görmez.
 - **Kalabalık oda (5 Aralık 2026):** Odadaki her telefon her hediyeyi duyar. Önceden her telefon her hediyeden 0,8 saniye
   sonra, hepsi aynı anda, uygulama arka plandayken bile sunucuya soruyordu: 200 kişilik bir odada saniyede 100–200 istek.
   Yeni APK değerleri PK puanı gibi okur: hediyeden sonra telefon, son okumasının üstünden en az 4 saniye geçmesini

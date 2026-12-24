@@ -38,6 +38,7 @@ import crypto from 'node:crypto';
 
 import { HttpError, PLAN_PER_CALL, auth, clientIp, db, env, int, publicText, readJson, tx } from './core.mjs';
 import { notCrew } from './crew-rule.mjs';
+import { unpaidSql } from './earning-rule.mjs';
 import { panelDetail } from './panel.mjs';
 import { DEFAULT_OPENERS, DEFAULT_QUICK, DEFAULT_TEMPLATES, TEMPLATE_COUNT, linesOf, manCap, manScore, streamerScore } from './auto-chat-rules.mjs';
 import { live } from './live-settings.mjs';
@@ -380,7 +381,7 @@ const FIGURES = `count(*)::int AS total,
   count(*) FILTER (WHERE h.status = 'pending')::int AS waiting,
   count(*) FILTER (WHERE h.replied_at IS NOT NULL AND h.reply_source = 'quick_reply')::int AS quick,
   count(*) FILTER (WHERE h.replied_at IS NOT NULL AND h.reply_source = 'manual')::int AS manual,
-  coalesce(sum(h.coins) FILTER (WHERE h.status = 'won'), 0)::bigint AS diamonds,
+  coalesce(sum(h.coins) FILTER (WHERE h.status = 'won' AND NOT ${unpaidSql('h.earner', 'h.ref')}), 0)::bigint AS diamonds,
   count(*) FILTER (WHERE h.status = 'expired')::int AS missed,
   coalesce(sum(h.coins) FILTER (WHERE h.status = 'expired'), 0)::bigint AS missed_diamonds,
   avg(extract(epoch FROM h.replied_at - h.delivered_at)) FILTER (WHERE h.replied_at IS NOT NULL) AS avg_seconds`;

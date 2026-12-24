@@ -871,7 +871,8 @@ export type SharedEvent = { id: number; title: string | null; startsAt: string |
 /** user.online / user.lastSeenAt: newer servers (Dec 2026), unchecked (lib/presence parses them). */
 export type ServerConversation = { user: UserCard & { online?: unknown; lastSeenAt?: unknown }; last: DirectMessage; unread: number; /** Pinned on top of my list (Dec 2026 servers). */ pinnedAt?: string };
 export type ServerLock = { id: number; amount: number; channel: string; channelLabel: string; unlockAt: string; createdAt: string; from: { id: string; name: string } | null; gift: { id: string; count: number } | null };
-export type ServerEarnings = { diamonds: number; withdrawable: number; locked: number; lockDays: { store: number; jeton: number }; locks: ServerLock[] };
+/** `verify`: the earnings waiting for the gender check (unchecked: lib/earn-verify); an older server sends none. */
+export type ServerEarnings = { diamonds: number; withdrawable: number; locked: number; lockDays: { store: number; jeton: number }; locks: ServerLock[]; verify?: unknown };
 
 export type ProfilePatch = { name?: string; gender?: 'Kadın' | 'Erkek'; birthDate?: string; city?: string; bio?: string; interests?: string[]; avatarUrl?: string | null; coverUrl?: string | null };
 export const updateProfile = (p: ProfilePatch) => call<{ user: ServerMe }>('PATCH', '/api/me', p).then((r) => r.user);

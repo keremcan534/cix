@@ -129,7 +129,7 @@ import { peerName } from '@/lib/live/peer-name';
 import { newTalkers } from '@/lib/live/talkers';
 import { useRoomTop } from '@/lib/live/room-contrib';
 import { useRoomRocket } from '@/lib/live/room-rocket';
-import { onServerAfk, onServerOwnerSeat, onServerChatClear, onServerCouple, onServerDance, onServerLook, onServerRoom, sendSignal, useBossNews, useLivePeers, type LuckySignal, type RocketNews, type RoomSignal, type ServerCouple } from '@/lib/live/room-bus';
+import { closingLine, onServerAfk, onServerClosing, onServerOwnerSeat, onServerChatClear, onServerCouple, onServerDance, onServerLook, onServerRoom, sendSignal, useBossNews, useLivePeers, type LuckySignal, type RocketNews, type RoomSignal, type ServerCouple } from '@/lib/live/room-bus';
 import { answerLiveCrossPk, refreshRoomPkSoon, useIncomingCrossPk, useRoomPkJoin, useRoomPkSync } from '@/lib/live/pk';
 import { clearChatForAll, resetCilve, setCilve, useRoomCilve } from '@/lib/live/cilve';
 import { cilveLeaders } from '@/lib/cilve';
@@ -1375,6 +1375,13 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       addMsg({ system: true, text: crownBumpLine(who === 'me' ? null : userById(who).name, n.seat) });
     });
     // The room's add-line and the alert read the latest state each time (as the effects below).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, real]);
+  // The room's owner and admins are all away (server/api/room-autoclose.mjs): the chat says when the room closes.
+  useEffect(() => {
+    if (!real) return;
+    return onServerClosing(id, (minutes) => addMsg({ system: true, text: closingLine(minutes) }));
+    // The room's add-line reads the latest state each time (as the effects around it).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, real]);
   // Mikrofonda AFK: until when I may not take a mic after the server moved me (the server checks it too).

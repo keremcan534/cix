@@ -30,6 +30,7 @@ import { agencyMessagePerformance, periodOf } from './auto-chat.mjs';
 import { HttpError, PLAN_PER_CALL, REF, UUID, afterCommit, assertClean, auth, blockedBetween, clientIp, db, env, liveBan, move, readJson, text, tx } from './core.mjs';
 import { crewCash, crewSql, crewWall, isCrew } from './crew-rule.mjs';
 import { diamondValueTl, sellMinDiamonds, sellMinText } from './catalog.mjs';
+import { checkStateSql, earnView, verifyOf } from './earning-rule.mjs';
 import { live } from './live-settings.mjs';
 import {
   AGENCY_PERMS,
@@ -300,7 +301,7 @@ async function perfOf(c, a, s) {
 
 /** The start of this day, week or month on Turkey's calendar (the periods the panel's totals use). */
 const since = (p) => `date_trunc('${p}', now() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul'`;
-const STREAMER_ROW = `SELECT m.streamer_id, m.agency_id, m.joined_at, m.method, m.contract, u.name, u.username, u.avatar_url, u.public_no::text AS public_no, u.phone IS NOT NULL AS verified,
+const STREAMER_ROW = `SELECT ${checkStateSql('u')} AS check_state, m.streamer_id, m.agency_id, m.joined_at, m.method, m.contract, u.name, u.username, u.avatar_url, u.public_no::text AS public_no, u.phone IS NOT NULL AS verified,
     (SELECT coalesce(sum(e.diamonds), 0) FROM income_events e WHERE e.streamer_id = m.streamer_id AND e.occurred_at >= greatest(m.joined_at, now() - interval '30 days')) AS d30,
     (SELECT coalesce(sum(e.diamonds), 0) FROM income_events e WHERE e.streamer_id = m.streamer_id AND e.occurred_at >= greatest(m.joined_at, ${since('week')})) AS d_week,
     (SELECT coalesce(sum(e.diamonds), 0) FROM income_events e WHERE e.streamer_id = m.streamer_id AND e.occurred_at >= greatest(m.joined_at, ${since('month')})) AS d_month,
@@ -327,6 +328,8 @@ const streamerView = (r) => ({
   month: n(r.d_month),
   onlineHours30: Math.round(n(r.online30) / 360) / 10,
   active: r.active,
+  // Cinsiyet doğrulaması missing (earning-rule.mjs): { state, blocked, day }, null when there is nothing to do.
+  verify: earnView(r.check_state),
 });
 
 // --- Routes ------------------------------------------------------------------------------------------------
@@ -433,7 +436,7 @@ export const agencyRoutes = {
         const m = await linkStreamer(c, x.u.id, a, method, x.u.id, null, new Date(), invitedBy);
         const to = m.agency_id === a.id ? a : await agencyRow(c, m.agency_id);
         if (to.id === a.id) await notice(c, a.id, 'request', `${x.u.name} davet kodunla ajansına katıldı`, '');
-        return { membership: { agency: { id: to.id, name: to.name, code: to.code }, joinedAt: m.joined_at, method }, sameDevice: to.id !== a.id };
+        return { membership: { agency: { id: to.id, name: to.name, code: to.code }, joinedAt: m.joined_at, method }, sameDevice: to.id !== a.id, verify: await verifyOf(c, x.u.id) };
       }
       try {
         await c.query('SAVEPOINT j');
@@ -446,7 +449,7 @@ export const agencyRoutes = {
         ]);
         await c.query('RELEASE SAVEPOINT j');
         await notice(c, a.id, 'request', `${x.u.name} katılmak istiyor`, '');
-        return { request: { id: Number(r.rows[0].id), status: 'pending', agency: { id: a.id, name: a.name } } };
+        return { request: { id: Number(r.rows[0].id), status: 'pending', agency: { id: a.id, name: a.name } }, verify: await verifyOf(c, x.u.id) };
       } catch (e) {
         await c.query('ROLLBACK TO SAVEPOINT j');
         if (e.code === '23505') throw new HttpError(409, 'Bu ajansa zaten başvurdun');

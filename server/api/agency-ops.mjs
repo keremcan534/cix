@@ -1,13 +1,14 @@
 // Agency state changes shared by the agency panel routes (agency.mjs) and the centre (agency-admin.mjs):
 // approval, status, streamer links, who referred an agency, streamer transfers with their fee rule, and payouts. Each runs inside the caller's transaction, so a transfer either
 // happens completely or not at all.
-import { HttpError } from './core.mjs';
+import { HttpError, afterCommit } from './core.mjs';
 import { audit, d4, e4, fmt4, notice, periodOf, settingsAt } from './agency-lib.mjs';
 import { endOutsideElsewhere } from './agency-assistants.mjs';
 import { crewSql, sameSide } from './crew-rule.mjs';
+import { joinedNotice } from './earn-notices.mjs';
 import { deviceTakenSql } from './streamer-rule.mjs';
 import { spendDiamonds } from './wallet.mjs';
-import { WOMAN_CODE, WOMAN_WHY, womanSql } from './woman-rule.mjs';
+import { WOMAN_CODE, WOMAN_WHY, earnDay, womanSql } from './woman-rule.mjs';
 
 export async function setStatus(c, a, to, actor, note = '') {
   await c.query('UPDATE agencies SET status = $2, closed_at = CASE WHEN $2 = \'closed\' THEN now() ELSE closed_at END WHERE id = $1', [a.id, to]);
@@ -90,12 +91,15 @@ export async function streamerState(c, userId, s, at = new Date()) {
   // Another account on this phone holds its streamer place (owners, 26 Nov 2026): this one can't stream (one already in
   // an agency keeps her place; only new links are refused).
   const taken = !u.open && u.taken;
+  // Once a day is set for earnings (earning-rule.mjs; owners, 24 Dec 2026) she joins an agency without the check: it is
+  // her earnings that wait for it.
+  const woman = u.woman || (u.gender === 'Kadın' && !!earnDay());
   return {
     gender: u.gender,
-    eligible: (!p.women_only || u.woman) && !taken,
+    eligible: (!p.women_only || woman) && !taken,
     // A "Kadın" account before its face check (Kadın yüz doğrulaması): no new agency until she verifies; a contract
     // she has stays.
-    womanNeeded: !!p.women_only && u.gender === 'Kadın' && !u.woman,
+    womanNeeded: !!p.women_only && u.gender === 'Kadın' && !woman,
     taken,
     open: u.open,
     held,
@@ -164,6 +168,8 @@ export async function linkStreamer(c, streamerId, agency, method, actor, transfe
     // A streamer belongs to her own agency: an assistantship she held in another one from outside it ends (15 Dec 2026).
     await endOutsideElsewhere(c, streamerId, agency.id);
     await audit(c, actor, 'streamer.link', 'streamer', streamerId, { after: { agency: agency.id, method } });
+    // An unverified one hears at once that her earnings wait for the check (older apps read only this).
+    afterCommit(c, () => joinedNotice(streamerId, r.rows[0].id, agency.name));
     return r.rows[0];
   } catch (e) {
     await c.query('ROLLBACK TO SAVEPOINT link');

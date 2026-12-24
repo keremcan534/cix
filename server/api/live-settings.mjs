@@ -31,11 +31,11 @@
 //                   value locks everyone out. Needs a restart.
 import crypto from 'node:crypto';
 import { HttpError, UUID, auth, clientIp, db, env, int, limit, readJson, text, tx } from './core.mjs';
-import { CRITICAL, LiveError, REGISTRY, checkChange, checkCombination, configOf, effectiveOf, impactOf, isBig, isCritical, snapshotOf, validate } from './live-registry.mjs';
+import { CRITICAL, LiveError, REGISTRY, checkChange, checkCombination, configOf, dayStartMs, dayWords, effectiveOf, impactOf, isBig, isCritical, snapshotOf, validate } from './live-registry.mjs';
 import { financeLog } from './finance-log.mjs';
 import { ownAccounts, panelDetail, superAdmin } from './panel.mjs';
 import { notify } from './push.mjs';
-import { setWomanDay } from './woman-rule.mjs';
+import { setEarnDay, setWomanDay } from './woman-rule.mjs';
 
 const positive = (v, d) => {
   const n = Number(v ?? d);
@@ -83,12 +83,44 @@ export async function refreshLive() {
     if (next.invalid.length && st.v !== current.v) console.warn(`live settings: stored value no longer valid, default used: ${next.invalid.join(', ')}`);
     current = next;
     setWomanDay(next.womanVerifyFrom);
+    setEarnDay(next.womanEarnFrom);
   }
   return current;
 }
 
+/**
+ * Görüntülü mikrofonlar › Kendiliğinden açılma günü (room_video_from; owners, 24 Dec 2026): once its day has begun in
+ * Istanbul, room_video_on is turned on and the day cleared in one batch, in the name of whoever saved the day. The day
+ * is gone afterwards, so turning the switch off later stays off. With several processes only the first one finds the day
+ * (the table's lock). Returns true when this call did it.
+ */
+export async function openVideoOnDay(now = Date.now()) {
+  const due = (s) => !!s.roomVideoFrom && now >= dayStartMs(s.roomVideoFrom);
+  if (LIVE_SAFE_MODE || !due(current)) return false;
+  const batch = crypto.randomUUID();
+  const opened = await tx(async (c) => {
+    await c.query('LOCK TABLE live_settings IN SHARE ROW EXCLUSIVE MODE');
+    const st = await readState(c);
+    const s = snapshotOf(st.rows, env, { v: st.v });
+    if (!due(s)) return null;
+    const saved = st.rows.find((r) => r.key === 'room_video_from');
+    const reason = `Kaydedilen açılma günü geldi (${dayWords(s.roomVideoFrom)})`;
+    const changes = [...(s.roomVideoOn ? [] : [{ key: 'room_video_on', before: 0, after: 1 }]), { key: 'room_video_from', before: s.roomVideoFrom, after: '' }];
+    for (const x of changes) await c.query('INSERT INTO live_settings (batch, key, value, reason, set_by) VALUES ($1, $2, $3, $4, $5)', [batch, x.key, JSON.stringify(x.after), reason, saved.set_by]);
+    await c.query("INSERT INTO audit_events (actor, action, target, detail, ip) VALUES ($1, 'live_settings.set', NULL, $2, '')", [saved.set_by, JSON.stringify({ batch, reason, auto: true, changes })]);
+    return { on: !s.roomVideoOn, reason };
+  });
+  await refreshLive();
+  if (!opened?.on) return false;
+  console.log('live settings: room_video_on turned on, its day came');
+  db.query("SELECT id FROM users WHERE role = 'admin' AND deleted_at IS NULL")
+    .then((r) => notify(r.rows.map((x) => x.id), { title: 'Görüntülü mikrofonlar açıldı', body: `${opened.reason}. Odalarda Video düzenleri artık seçilebilir.`, data: { type: 'live_settings', batch } }))
+    .catch((e) => console.error('live settings push failed', String(e?.message ?? e).slice(0, 200)));
+  return true;
+}
+
 let timer = null;
-/** Picks up saves from other processes (and rows written by hand) every LIVE_POLL_MS. A failed read keeps the last snapshot. */
+/** Picks up saves from other processes (and rows written by hand) every LIVE_POLL_MS, and opens what waits for a day. A failed read keeps the last snapshot. */
 export function startLiveSync() {
   if (LIVE_SAFE_MODE || timer) return;
   let busy = false;
@@ -98,6 +130,7 @@ export function startLiveSync() {
     try {
       const r = await db.query('SELECT coalesce(max(id), 0) AS v FROM live_settings');
       if (Number(r.rows[0].v) !== current.v) await refreshLive();
+      await openVideoOnDay();
     } catch (e) {
       console.error('live settings sync failed', String(e?.message ?? e).slice(0, 200));
     } finally {

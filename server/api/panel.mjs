@@ -243,6 +243,8 @@ export const PANEL_ROUTES = new Set([
   // face scan (the KVKK alternative).
   'GET /api/admin/verify',
   'GET /api/admin/verify/photos',
+  // Doğrulanmamış yayıncılar: whose earnings wait for the face check (earning-rule.mjs).
+  'GET /api/admin/verify/unverified',
   'POST /api/admin/verify/decide',
   'POST /api/admin/verify/reset',
   'POST /api/admin/verify/manual',

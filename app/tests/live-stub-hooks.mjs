@@ -119,6 +119,7 @@ const STUBS = {
       };
       return [s.v, s.set];
     }
+    export const useCallback = (f) => f;
     export const useRef = (first) => (drawing ? slot(() => ({ current: first })) : { current: first });
     export function useEffect(run, deps) {
       if (!drawing) {

@@ -148,4 +148,23 @@ describe('kadın doğrulaması: görünüm ve kadın kuralları', () => {
     assert.equal(await profileGender(viewer, plain), 'Kadın');
     assert.equal((await ok(call('GET', '/api/wallet/cash-out', null, plain.session))).allowed, true);
   });
+
+  test('panelden erteleme: duyurulmuş gün ileri alınır, yeni gün bir kez bildirilir, eski gün gelince hiçbir şey kapanmaz', async () => {
+    const [soon, later] = [istanbulDay(Date.now() + 5 * DAY), istanbulDay(Date.now() + 12 * DAY)];
+    await setDay(soon);
+    await told(plain, soon);
+    const save = async (day) => {
+      const { v } = await ok(call('GET', '/api/admin/live-settings', null, admin.session));
+      return call('POST', '/api/admin/live-settings', { changes: { woman_verify_from: day }, reason: 'Gün ertelendi', baseV: v, confirm: true }, admin.session);
+    };
+    assert.match((await refused(save(istanbulDay(Date.now() + 3 * DAY)), 400)).error, /en az 30 gün önceden/);
+    const saved = await ok(save(later), 'erteleme');
+    assert.match(saved.preview[0].impact, /Önceki gün \(.+\) geçersiz olur/);
+    await told(plain, later);
+    assert.equal((await meOf(plain)).womanVerifyFrom, later);
+    const { womanOk } = await import('../woman-rule.mjs');
+    const at = Date.parse(`${soon}T12:00:00+03:00`);
+    assert.equal(womanOk({ gender: 'Kadın' }, later, at), true, 'eski gün: hâlâ açık');
+    assert.equal(womanOk({ gender: 'Kadın' }, later, at + 7 * DAY), false, 'yeni gün: kural başladı');
+  });
 });

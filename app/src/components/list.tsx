@@ -52,6 +52,7 @@ export function ListRow({
   leading,
   title,
   subtitle,
+  tag,
   value,
   right,
   onPress,
@@ -67,6 +68,8 @@ export function ListRow({
   leading?: ReactNode;
   title: string;
   subtitle?: string;
+  /** A small mark under the subtitle (a state the row is in). */
+  tag?: ReactNode;
   /** Short text shown before the chevron (current choice, count). */
   value?: string;
   right?: ReactNode;
@@ -97,6 +100,7 @@ export function ListRow({
             {subtitle}
           </Text>
         )}
+        {tag}
       </View>
       {!!value && <Text style={s.value} numberOfLines={1}>{value}</Text>}
       {right}

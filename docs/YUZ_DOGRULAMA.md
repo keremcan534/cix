@@ -23,6 +23,12 @@ Sahiplerin üç amacı: **"Kadın" seçen gerçekten kadın olsun** (erkekler ka
   yeni ajans, para çekme, Hemen Tanış ve kadınlara özel kurallar doğrulayana kadar kapalı (`woman_verify_needed`).
   Ajans sözleşmesi bozulmaz; o güne kadar açılmış çekim talepleri olduğu gibi işlenir. İncelemede bekleyen kadın,
   karar çıkana kadar kadın sayılır.
+- **Yayıncının kazancı (24 Aralık 2026):** ayrı bir gün, **Doğrulamasız yayıncının kazancı: başlangıç günü**
+  (`woman_earn_from`). O gün girilince ajansa katılma ve yayıncılık doğrulamasız da sürer, gün gelince kazancı
+  yazılmaz: [`YAYINCI_KURALLARI.md`](YAYINCI_KURALLARI.md).
+- **Ekip hesabı "Erkek" olarak onaylarsa** hesap kadın doğrulanmış sayılmaz: kararın cinsiyeti
+  `identity_checks.decided_gender` sütununda durur. Migrasyon 321, böyle onaylanmış "Erkek" hesaplarda yanlış duran
+  `woman_verified_at` işaretini temizler.
 - **Yönetim:** panel › Kullanıcılar ve güvenlik › **Doğrulamalar** (yetki `app.verify`, Operasyon yöneticisi): Onayla,
   Reddet, **Reddet ve cinsiyeti Erkek yap**, Sıfırla. Ret, hesabın sonraki denemelerini hep ekibe düşürür.
 - **Bütçe:** gün ayarlıyken kadınların yüz doğrulaması aylık bütçeye takılmaz (yine sayılır). Kadın başına yaklaşık
@@ -105,6 +111,7 @@ Yönetim uçları (finans panelinden çağrılabilir, `PANEL_ROUTES`):
 
 - `GET /api/admin/verify?status=review` — bekleyenler, kimlikte okunanlar, sebepler. Görüntülere Didit Business
   Console'dan, oturum numarasıyla bakılır.
+- `GET /api/admin/verify/unverified` — doğrulanmamış yayıncılar ve yazılmayan kazançları (panelde ikinci sekme).
 - `POST /api/admin/verify/decide` — onay ya da ret.
 - `POST /api/admin/verify/reset` — yeniden doğrulat; örneğin çalıntı fotoğraf şikâyetinde rozeti kaldırmak için.
 - `POST /api/admin/verify/manual` — **yüz taramasız yol**. KVKK, rıza vermeyene ceza olmadan başka bir yol istiyor:
@@ -217,7 +224,7 @@ ileride "doğrulanmış profil" için kalıyor; hangisinin çalışacağını su
   onaylayabilir), belki aynıysa ekibe düşer. Sonra selfiedeki cinsiyet yapay zekâyla okunur (0,10 USD) ve hesaptaki
   cinsiyetle karşılaştırılır: tutarsa onay; tutmazsa ya da emin değilse ekibe düşer.
 - **Kadın simgesi:** Kadın hesabın simgesi yalnız doğrulanınca görünür (Canlı ayarlar › Kimlik doğrulama › kadın
-  doğrulama başlangıç günü; şu an 11 Ocak 2027). Erkek hesapların simgesi doğrulamadan bağımsız, eskisi gibi.
+  doğrulama başlangıç günü; 11 Ocak 2027 yazılı, sahipler 24 Aralık'ta 18 Ocak 2027'ye alınmasını istedi). Erkek hesapların simgesi doğrulamadan bağımsız, eskisi gibi.
 - Mavi rozet bu modda verilmez; eskiden verilmiş rozetler kalır.
 - **Ben › Kimlik Doğrulamam'daki kırmızı nokta** (sahipler, 23 Aralık 2026): cinsiyet doğrulaması yapılana kadar yanar,
   yapınca söner (`verifyDot`). Kişi kendi `genderVerified` cevabını cinsiyetini gizlese de alır; başkası gizli cinsiyette

@@ -20,6 +20,9 @@
 //            without that it gave back what it says it did (`{ref}:iade`), and while it waits it did neither
 //   album    every opened Özel albüm (private_album_unlocks, private-album.mjs) took its price from the viewer (`{ref}`)
 //            and gave the streamer as much in diamonds (`{ref}-in`)
+//   unpaid   an earning an unverified streamer was not paid (unpaid_earnings, earning-rule.mjs) has no diamond row and no
+//            agency income; gifts, paid, holds, album and bonds above take such a record in place of the diamonds: an
+//            earning has exactly one of the two, of its full amount
 //   games    every API game call (game_wallet_tx, game-providers.mjs) moved what its row says, ref gp:<provider>:<txId>:
 //            a bet took its game coins and coins (adding up to the bet), a win paid game coins only, a bet given back
 //            returned what it says (never more than the bet); a bet marked given back has its rollback
@@ -66,6 +69,10 @@
 const EXAMPLES = 20;
 /** core.mjs PLAN_PER_CALL, written out: this file imports nothing (test/plan-per-call.test.mjs keeps the two equal). */
 const PLAN_PER_CALL = '/* plan per call */';
+/** What an earning's receiver got (row r) or, by the rule, did not (row n, unpaid_earnings): NULL with neither or both. */
+const GOT = '(CASE WHEN n.id IS NULL THEN r.amount WHEN r.id IS NULL THEN n.amount END)';
+/** An unpaid_earnings join on a database from before migration 322 (a test of an older one): nothing. */
+const NO_UNPAID = '(SELECT NULL::bigint AS id, NULL::uuid AS user_id, NULL::text AS ref, NULL::bigint AS amount WHERE false)';
 const BALANCE = `CASE c.currency WHEN 'coin' THEN u.coins WHEN 'diamond' THEN u.diamonds ELSE u.game_coins END`;
 /**
  * The accounts to check: all of them, or those with a ledger row after $1. The account's newest row, one index
@@ -118,49 +125,62 @@ export const MONEY_CHECKS = {
   },
   gifts: {
     message: (n) => `${n} hediyede gönderenden düşen jeton ya da alıcıya geçen elmas hediyenin tutarı değil`,
-    sql: (w = `($1::bigint = 0 OR g.recipient IN (SELECT user_id FROM ledger WHERE id > $1) OR g.sender IN (SELECT user_id FROM ledger WHERE id > $1))`) => `SELECT g.id, g.sender, g.recipient, g.gift_id, g.total, g.ref, -s.amount AS paid, r.amount AS got
+    sql: (w = `($1::bigint = 0 OR g.recipient IN (SELECT user_id FROM ledger WHERE id > $1) OR g.sender IN (SELECT user_id FROM ledger WHERE id > $1))`) => `SELECT g.id, g.sender, g.recipient, g.gift_id, g.total, g.ref, -s.amount AS paid, r.amount AS got, n.amount AS unpaid
             FROM gift_events g
             LEFT JOIN ledger r ON r.user_id = g.recipient AND r.currency = 'diamond' AND r.ref = g.ref || '-in'
+            LEFT JOIN unpaid_earnings n ON n.user_id = g.recipient AND n.ref = g.ref
             LEFT JOIN ledger s ON s.user_id = g.sender AND s.currency = 'coin' AND s.ref = g.ref
            WHERE ${w}
              -- A free gift (total 0, a panel price of 0) moves nothing: it must have no leg at all.
-             AND (g.total = 0 AND (r.id IS NOT NULL OR s.id IS NOT NULL)
-                  OR g.total > 0 AND (r.amount IS DISTINCT FROM g.total
+             AND (g.total = 0 AND (r.id IS NOT NULL OR s.id IS NOT NULL OR n.id IS NOT NULL)
+                  OR g.total > 0 AND (${GOT} IS DISTINCT FROM g.total
                   OR (g.ref NOT LIKE 'bond%' AND g.ref NOT LIKE 'bag:%' AND NOT EXISTS (SELECT 1 FROM backpack_moves m WHERE m.gift_event = g.id)
                       AND s.amount IS DISTINCT FROM -g.total)))`,
   },
   paid: {
     message: (n) => `${n} ücretli mesaj ya da arama dakikasında ödenen jeton ile kazanılan elmas tutmuyor`,
-    sql: (w = `($1::bigint = 0 OR p.payer IN (SELECT user_id FROM ledger WHERE id > $1))`) => `SELECT p.id, p.kind, p.payer, p.earner, p.coins, p.ref, -s.amount AS paid, r.amount AS got
+    sql: (w = `($1::bigint = 0 OR p.payer IN (SELECT user_id FROM ledger WHERE id > $1))`) => `SELECT p.id, p.kind, p.payer, p.earner, p.coins, p.ref, -s.amount AS paid, r.amount AS got, n.amount AS unpaid
             FROM paid_events p
             LEFT JOIN ledger s ON s.user_id = p.payer AND s.currency = 'coin' AND s.ref = p.ref
             LEFT JOIN ledger r ON r.user_id = p.earner AND r.currency = 'diamond' AND r.ref = p.ref || '-in'
+            LEFT JOIN unpaid_earnings n ON n.user_id = p.earner AND n.ref = p.ref
            WHERE ${w}
-             AND (s.amount IS DISTINCT FROM -p.coins OR (p.earner IS NOT NULL AND r.amount IS DISTINCT FROM p.coins))`,
+             AND (s.amount IS DISTINCT FROM -p.coins OR (p.earner IS NOT NULL AND ${GOT} IS DISTINCT FROM p.coins))`,
   },
   holds: {
     message: (n) => `${n} cevap bekleyen ücretli mesajda alınan, yayıncıya geçen ya da iade edilen jeton tutmuyor`,
-    sql: (w = `($1::bigint = 0 OR h.payer IN (SELECT user_id FROM ledger WHERE id > $1) OR h.earner IN (SELECT user_id FROM ledger WHERE id > $1))`) => `SELECT h.message_id, h.payer, h.earner, h.coins, h.status, h.returned, -s.amount AS paid, r.amount AS got, b.amount AS back, p.coins AS event
+    sql: (w = `($1::bigint = 0 OR h.payer IN (SELECT user_id FROM ledger WHERE id > $1) OR h.earner IN (SELECT user_id FROM ledger WHERE id > $1))`) => `SELECT h.message_id, h.payer, h.earner, h.coins, h.status, h.returned, -s.amount AS paid, r.amount AS got, n.amount AS unpaid, b.amount AS back, p.coins AS event
             FROM message_holds h
             LEFT JOIN ledger s ON s.user_id = h.payer AND s.currency = 'coin' AND s.ref = h.ref
             LEFT JOIN ledger r ON r.user_id = h.earner AND r.currency = 'diamond' AND r.ref = h.ref || '-in'
+            LEFT JOIN unpaid_earnings n ON n.user_id = h.earner AND n.ref = h.ref
             LEFT JOIN ledger b ON b.user_id = h.payer AND b.currency = 'coin' AND b.ref = h.ref || ':iade'
             LEFT JOIN paid_events p ON p.ref = h.ref
            WHERE ${w}
              AND (s.amount IS DISTINCT FROM -h.coins
-                  OR (h.status = 'won' AND (r.amount IS DISTINCT FROM h.coins OR p.coins IS DISTINCT FROM h.coins OR b.amount IS NOT NULL))
-                  OR (h.status IN ('expired', 'withdrawn') AND (r.amount IS NOT NULL OR p.coins IS NOT NULL OR coalesce(b.amount, 0) <> h.returned))
+                  OR (h.status = 'won' AND (${GOT} IS DISTINCT FROM h.coins OR p.coins IS DISTINCT FROM h.coins OR b.amount IS NOT NULL))
+                  OR (h.status IN ('expired', 'withdrawn') AND (r.amount IS NOT NULL OR n.amount IS NOT NULL OR p.coins IS NOT NULL OR coalesce(b.amount, 0) <> h.returned))
                   OR (h.status = 'expired' AND h.returned <> h.coins)
-                  OR (h.status = 'pending' AND (r.amount IS NOT NULL OR b.amount IS NOT NULL OR p.coins IS NOT NULL)))`,
+                  OR (h.status = 'pending' AND (r.amount IS NOT NULL OR n.amount IS NOT NULL OR b.amount IS NOT NULL OR p.coins IS NOT NULL)))`,
   },
   album: {
     message: (n) => `${n} özel albüm açışında ödenen jeton ile yayıncının aldığı elmas tutmuyor`,
-    sql: (w = `($1::bigint = 0 OR a.viewer IN (SELECT user_id FROM ledger WHERE id > $1) OR a.owner IN (SELECT user_id FROM ledger WHERE id > $1))`) => `SELECT a.id, a.viewer, a.owner, a.coins, a.ref, -s.amount AS paid, r.amount AS got
+    sql: (w = `($1::bigint = 0 OR a.viewer IN (SELECT user_id FROM ledger WHERE id > $1) OR a.owner IN (SELECT user_id FROM ledger WHERE id > $1))`) => `SELECT a.id, a.viewer, a.owner, a.coins, a.ref, -s.amount AS paid, r.amount AS got, n.amount AS unpaid
             FROM private_album_unlocks a
             LEFT JOIN ledger s ON s.user_id = a.viewer AND s.currency = 'coin' AND s.ref = a.ref
             LEFT JOIN ledger r ON r.user_id = a.owner AND r.currency = 'diamond' AND r.ref = a.ref || '-in'
+            LEFT JOIN unpaid_earnings n ON n.user_id = a.owner AND n.ref = a.ref
            WHERE ${w}
-             AND (s.amount IS DISTINCT FROM -a.coins OR r.amount IS DISTINCT FROM a.coins)`,
+             AND (s.amount IS DISTINCT FROM -a.coins OR ${GOT} IS DISTINCT FROM a.coins)`,
+  },
+  unpaid: {
+    needs: 'unpaid_earnings',
+    message: (n) => `Doğrulamasız olduğu için yazılmadığı kaydedilen ${n} kazancın elması ya da ajans geliri yine de yazılmış`,
+    sql: (w = '($1::bigint = 0 OR n.payer IN (SELECT user_id FROM ledger WHERE id > $1))') => `SELECT n.id, n.user_id, n.payer, n.amount, n.ref, r.amount AS got, e.id AS income_event
+            FROM unpaid_earnings n
+            LEFT JOIN ledger r ON r.user_id = n.user_id AND r.currency = 'diamond' AND r.ref = n.ref || '-in'
+            LEFT JOIN income_events e ON e.source_ref = n.income_ref
+           WHERE ${w} AND (r.id IS NOT NULL OR e.id IS NOT NULL)`,
   },
   games: {
     message: (n) => `${n} API oyunu işleminde düşülen ya da yazılan jeton kaydıyla tutmuyor`,
@@ -206,17 +226,18 @@ export const MONEY_CHECKS = {
   },
   bonds: {
     message: (n) => `${n} bağ isteğinde tutulan jeton, hediyeye dönen ya da iade edilen tutar bağın durumuyla tutmuyor`,
-    sql: (w = `($1::bigint = 0 OR b.a IN (SELECT user_id FROM ledger WHERE id > $1) OR b.b IN (SELECT user_id FROM ledger WHERE id > $1))`) => `SELECT b.id, b.a, b.b, b.kind, b.status, b.end_reason, b.held_coins, -t.amount AS held, r.amount AS back, g.amount AS got
+    sql: (w = `($1::bigint = 0 OR b.a IN (SELECT user_id FROM ledger WHERE id > $1) OR b.b IN (SELECT user_id FROM ledger WHERE id > $1))`) => `SELECT b.id, b.a, b.b, b.kind, b.status, b.end_reason, b.held_coins, -t.amount AS held, r.amount AS back, g.amount AS got, n.amount AS unpaid
             FROM bonds b
             LEFT JOIN ledger t ON t.user_id = b.a AND t.currency = 'coin' AND t.ref = b.ref
             LEFT JOIN LATERAL (SELECT sum(x.amount) AS amount FROM ledger x WHERE x.user_id = b.a AND x.currency = 'coin' AND x.ref IN ('bond:' || b.id || ':iade', 'bond-' || b.id || '-iade')) r ON true
             LEFT JOIN LATERAL (SELECT sum(x.amount) AS amount FROM ledger x WHERE x.user_id = b.b AND x.currency = 'diamond' AND x.ref IN ('bond:' || b.id || '-in', 'bond-' || b.id || '-in')) g ON true
+            LEFT JOIN unpaid_earnings n ON n.user_id = b.b AND n.ref = 'bond:' || b.id
            WHERE ${w}
              AND ((b.held_coins > 0 AND t.amount IS DISTINCT FROM -b.held_coins)
                   OR (b.held_coins = 0 AND t.amount IS NOT NULL)
-                  OR (b.status = 'pending' AND (r.amount IS NOT NULL OR g.amount IS NOT NULL))
-                  OR (b.status IN ('active', 'ended') AND (r.amount IS NOT NULL OR (b.held_coins > 0 AND g.amount IS DISTINCT FROM b.held_coins) OR (b.held_coins = 0 AND g.amount IS NOT NULL)))
-                  OR (b.status IN ('refused', 'expired', 'withdrawn') AND (g.amount IS NOT NULL
+                  OR (b.status = 'pending' AND (r.amount IS NOT NULL OR g.amount IS NOT NULL OR n.amount IS NOT NULL))
+                  OR (b.status IN ('active', 'ended') AND (r.amount IS NOT NULL OR (b.held_coins > 0 AND CASE WHEN n.id IS NULL THEN g.amount WHEN g.amount IS NULL THEN n.amount END IS DISTINCT FROM b.held_coins) OR (b.held_coins = 0 AND (g.amount IS NOT NULL OR n.amount IS NOT NULL))))
+                  OR (b.status IN ('refused', 'expired', 'withdrawn') AND (g.amount IS NOT NULL OR n.amount IS NOT NULL
                        OR CASE WHEN b.end_reason = 'refund' THEN coalesce(r.amount, 0) > b.held_coins ELSE coalesce(r.amount, 0) <> b.held_coins END)))`,
   },
   payouts: {
@@ -299,6 +320,7 @@ const WINDOW = {
   // A hold changes once more, when it is settled (settled_at); one still waiting is always read (they end in hours).
   holds: "$1::bigint >= 0 AND (coalesce(h.settled_at, h.delivered_at) >= $2 OR h.status = 'pending')",
   album: '$1::bigint >= 0 AND a.created_at >= $2',
+  unpaid: '$1::bigint >= 0 AND n.created_at >= $2',
   // updated_at: written with the row and again when its bet is given back (game-providers.mjs).
   games: '$1::bigint >= 0 AND t.updated_at >= $2',
   // A move below one coin writes no ledger row: an account holding some is always read, one that touched a game lately too.
@@ -362,12 +384,14 @@ export async function moneyMark(q, marginMin = 5) {
  */
 export async function checkMoney(q, { since = 0, after = null, only = Object.keys(MONEY_CHECKS) } = {}) {
   const out = [];
+  const noUnpaid = !(await q.query("SELECT to_regclass('unpaid_earnings') AS t")).rows[0].t;
   for (const code of only) {
     const c = MONEY_CHECKS[code];
     if (c.needs && !(await q.query('SELECT to_regclass($1) AS t', [c.needs])).rows[0].t) continue;
     // needsColumn 'table.column': a check of a later migration's column, skipped on a database from before it.
     if (c.needsColumn && !(await q.query('SELECT 1 FROM information_schema.columns WHERE table_name = $1 AND column_name = $2', c.needsColumn.split('.'))).rowCount) continue;
-    const [sql, args] = after && c.recent ? [c.recent, [since, after]] : [c.sql, [since]];
+    const [text, args] = after && c.recent ? [c.recent, [since, after]] : [c.sql, [since]];
+    const sql = noUnpaid ? text.replaceAll('JOIN unpaid_earnings n', `JOIN ${NO_UNPAID} n`) : text;
     const r = await q.query(`SELECT x.*, count(*) OVER () AS total FROM (${sql}) x LIMIT ${EXAMPLES}`, args);
     if (!r.rowCount) continue;
     const count = Number(r.rows[0].total);

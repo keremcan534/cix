@@ -29,6 +29,7 @@ import {
   firstEndDay,
   impactOf,
   isBig,
+  isCritical,
   snapshotOf,
   validate,
   AD_TERMS,
@@ -189,6 +190,8 @@ describe('defaults are today', () => {
       mark_hours: 24,
       family_owner_streamer_ends: null,
       woman_verify_from: null,
+      woman_earn_from: null,
+      room_video_from: null,
       bond_levels: '0, 10, 30, 60, 100, 200, 400, 700, 1200, 2000, 3000, 4500, 6500, 9000, 12000, 16000, 21000, 27000, 35000, 45000',
       family_rank_names: 'Aile Reisi, Reis Yardımcısı, Aile Yöneticisi, Kıdemli Üye, Aile Üyesi',
       family_categories: 'Sohbet ve arkadaşlık, Eğlence, Oyun, Müzik, Kültür ve sanat, Rekabet, Sosyal dayanışma, Karma',
@@ -657,8 +660,10 @@ describe('defaults are today', () => {
       'guard_threshold_max',
       'guard_threshold_days',
       'mark_hours',
+      'room_video_from',
       'family_owner_streamer_ends',
       'woman_verify_from',
+      'woman_earn_from',
       'bond_levels',
       'family_rank_names',
       'family_categories',
@@ -1268,6 +1273,32 @@ describe('Odalar', () => {
   });
 });
 
+describe('Görüntülü mikrofonlar: kendiliğinden açılma günü', () => {
+  const KEY = 'room_video_from';
+  test('gün, boş ya da varsayılan; en erken yarın; kaldırmak her zaman olur', () => {
+    assert.equal(REGISTRY[KEY].group, 'Görüntülü mikrofonlar');
+    assert.equal(validate(KEY, '18.01.2027'), '2027-01-18');
+    assert.equal(validate(KEY, ''), '');
+    assert.equal(validate(KEY, null), null);
+    refused(() => validate(KEY, '31.02.2027'), /geçerli bir tarih/);
+    refused(() => validate(KEY, 20270118), /tarih olmalı/);
+    assert.deepEqual([snapshotOf([]).roomVideoFrom, snapshotOf([{ key: KEY, value: '' }]).roomVideoFrom, snapshotOf([{ key: KEY, value: '2027-01-18' }]).roomVideoFrom], [null, null, '2027-01-18']);
+    // NOW is 5 Nov 2026, 15:00 in Istanbul.
+    refused(() => checkChange(KEY, null, '2026-11-05', { now: NOW }), /en erken 6 Kasım 2026 olabilir.*hemen açmak için/);
+    checkChange(KEY, null, '2026-11-06', { now: NOW });
+    checkChange(KEY, '2026-11-20', null, { now: NOW });
+    checkChange(KEY, '2026-11-01', '', { now: NOW });
+  });
+
+  test('önizleme ne zaman ne olacağını söyler', () => {
+    const next = { room_video_on: 0 };
+    assert.match(impactOf(KEY, null, '2027-01-18', { now: NOW, next }), /^18 Ocak 2027 günü saat 00\.00’da \(İstanbul\) görüntülü mikrofonlar kendiliğinden açılır; o güne kadar “Yakında” yazar\.$/);
+    assert.match(impactOf(KEY, null, '2027-01-18', { now: NOW, next: { room_video_on: 1 } }), /şu an zaten açık/);
+    assert.match(impactOf(KEY, '2027-01-18', null, { now: NOW, next }), /^Kendiliğinden açılma iptal olur/);
+    assert.equal(impactOf(KEY, null, null, { now: NOW, next }), 'Görünür bir etkisi yok.');
+  });
+});
+
 describe('Kadın doğrulaması: başlangıç günü', () => {
   const KEY = 'woman_verify_from';
   test('gün, boş ya da varsayılan; en erken 30 tam gün sonrası; kaldırmak her zaman olur; her değişiklik iki kez sorulur', () => {
@@ -1284,6 +1315,44 @@ describe('Kadın doğrulaması: başlangıç günü', () => {
     for (const [a, b] of [[null, '2026-12-20'], ['2026-12-20', null]]) assert.equal(isBig(KEY, a, b), true);
     assert.match(impactOf(KEY, null, '2026-12-20', { now: NOW }), /^20 Aralık 2026 \(İstanbul saatiyle 00\.00\) itibaren profilde kadın yalnız yüzünü doğrulamış hesaplarda görünür/);
     assert.match(impactOf(KEY, '2026-12-20', null, { now: NOW }), /Kadın doğrulaması zorunluluğu kalkar/);
+  });
+
+  test('duyurulmuş gün, gelmeden ileri alınabilir (30 gün yeniden sayılmaz); öne alınamaz, geldikten sonra ertelenemez', () => {
+    const now = Date.parse('2026-12-24T10:00:00+03:00');
+    checkChange(KEY, '2027-01-11', '2027-01-18', { now });
+    checkChange(KEY, '2027-01-11', '2027-01-12', { now });
+    refused(() => checkChange(KEY, '2027-01-11', '2027-01-10', { now }), /en erken 24 Ocak 2027/);
+    refused(() => checkChange(KEY, null, '2027-01-18', { now }), /en erken 24 Ocak 2027/);
+    refused(() => checkChange(KEY, '', '2027-01-18', { now }), /en erken 24 Ocak 2027/);
+    checkChange(KEY, '2027-01-11', '2027-01-18', { now: Date.parse('2027-01-10T23:59:59+03:00') });
+    refused(() => checkChange(KEY, '2027-01-11', '2027-01-18', { now: Date.parse('2027-01-11T00:00:00+03:00') }), /en erken 10 Şubat 2027/);
+    assert.match(impactOf(KEY, '2027-01-11', '2027-01-18', { now }), /^18 Ocak 2027 .* Önceki gün \(11 Ocak 2027\) geçersiz olur/);
+    assert.doesNotMatch(impactOf(KEY, null, '2027-02-01', { now }), /Önceki gün/);
+  });
+});
+
+describe('Doğrulamasız yayıncının kazancı: başlangıç günü', () => {
+  const KEY = 'woman_earn_from';
+  // NOW is 5 Nov 2026, 15:00 in Istanbul.
+  test('gün, boş ya da varsayılan; bugün ve geçmiş olmaz (yazılan geri alınmaz); kaldırmak her zaman olur; iki kişi ve iki kez onay', () => {
+    assert.equal(validate(KEY, '18.01.2027'), '2027-01-18');
+    assert.equal(validate(KEY, ''), '');
+    assert.equal(validate(KEY, null), null);
+    refused(() => validate(KEY, 'yarın'), /geçerli bir tarih/);
+    assert.equal(snapshotOf([{ key: KEY, value: '2027-01-18' }]).womanEarnFrom, '2027-01-18');
+    assert.equal(snapshotOf([{ key: KEY, value: '' }]).womanEarnFrom, null);
+    assert.equal(snapshotOf([]).womanEarnFrom, null, 'varsayılan: kapalı');
+    for (const d of ['2026-11-04', '2026-11-05']) refused(() => checkChange(KEY, null, d, { now: NOW }), /en erken 6 Kasım 2026 olabilir: yazılmış kazanç geri alınmaz/);
+    checkChange(KEY, null, '2026-11-06', { now: NOW });
+    checkChange(KEY, null, '2027-01-18', { now: NOW });
+    checkChange(KEY, '2026-11-01', null, { now: NOW });
+    for (const [a, b] of [[null, '2027-01-18'], ['2027-01-18', null], ['2027-01-18', '2027-02-01']]) {
+      assert.equal(isBig(KEY, a, b), true);
+      assert.equal(isCritical(KEY, a, b), true);
+    }
+    assert.match(impactOf(KEY, null, '2027-01-18', { now: NOW }), /^18 Ocak 2027 \(İstanbul saatiyle 00\.00\) itibaren .* yazılmaz, sonradan da verilmez\. O güne kadar kazanılanlar olduğu gibi kalır/);
+    assert.match(impactOf(KEY, '2027-01-18', null, { now: NOW }), /iptal olur/);
+    assert.match(impactOf(KEY, '2026-11-01', null, { now: NOW }), /yazılmayanlar geri verilmez/);
   });
 });
 

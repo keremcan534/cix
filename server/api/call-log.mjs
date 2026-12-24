@@ -16,6 +16,7 @@
 import { bonusNotice } from './system-notices.mjs';
 import { grantBackpack } from './backpack.mjs';
 import { HttpError, PLAN_PER_CALL, auth, claimRef, db, env, limit, once } from './core.mjs';
+import { unpaidSql } from './earning-rule.mjs';
 import { live } from './live-settings.mjs';
 import { CHAT_DAY_AT, HEART_WINDOW, heartLevel, heartWarmth } from './one-on-one.mjs';
 import { grantTaskRewards, taskItems } from './task-rewards.mjs';
@@ -154,8 +155,8 @@ export const callLogRoutes = {
   async 'GET /api/me/call-stats'(req) {
     const me = await auth(req);
     const r = await db.query(
-      `SELECT count(DISTINCT call_id)::int AS calls, count(*)::int AS minutes, coalesce(sum(coins), 0) AS diamonds
-         FROM paid_events WHERE earner = $1 AND kind <> 'message' AND created_at >= ${TR_WEEK}`,
+      `SELECT count(DISTINCT call_id)::int AS calls, count(*)::int AS minutes, coalesce(sum(coins) FILTER (WHERE NOT ${unpaidSql('p.earner', 'p.ref')}), 0) AS diamonds
+         FROM paid_events p WHERE earner = $1 AND kind <> 'message' AND created_at >= ${TR_WEEK}`,
       [me.id],
     );
     const x = r.rows[0];

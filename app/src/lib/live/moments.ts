@@ -1,10 +1,10 @@
 // Live mode (lib/live): Anlar on the server (server/api/moments.mjs). Posts, likes and comments are the server's;
 // the screen (app/(tabs)/anlar) shows what it answers and never keeps a post the server refused.
-// Ids here are server ids. Only lib/api, lib/live/profile (photo upload), lib/live/distances and data/mock are used, so the unit tests can run this under Node.
+// Ids here are server ids. Only lib/api, lib/live/profile (photo upload), lib/live/my-filled, lib/live/distances and data/mock are used, so the unit tests can run this under Node.
 import * as api from '@/lib/api';
 import { putServerUser } from '@/data/mock';
 import { putDistance } from '@/lib/live/distances';
-
+import { myFilledOwner, putMyFilled } from '@/lib/live/my-filled';
 import { uploadPhoto, type PickedImage } from '@/lib/live/profile';
 
 /** `distance`: how far the writer is from me by our two cities (posts only; null when unknown or private). */
@@ -48,6 +48,13 @@ export async function feedPage(q: FeedQuery): Promise<{ moments: LiveMoment[]; p
 
 export const feed = async (q: FeedQuery): Promise<LiveMoment[]> => (await feedPage(q)).moments;
 
+/** My own posts, as my profile lists them; one with a photo counts for my profile's completion (lib/live/my-filled). */
+export async function myFeed(serverId: string): Promise<LiveMoment[]> {
+  const list = await feed({ user: serverId });
+  putMyFilled(serverId, { photoPost: list.some((m) => !!m.imageUrl) });
+  return list;
+}
+
 /** The server's refusal of a post below Yankı Lv.5 (403 code charm), with where I stand; else null. */
 export function postingRefusal(e: unknown): Posting | null {
   if (!(e instanceof api.ApiError) || e.data.code !== 'charm') return null;
@@ -58,12 +65,20 @@ export function postingRefusal(e: unknown): Posting | null {
 
 /** A new post; the photo (if any) goes to the storage first. `ref` makes a retry of the same post count once. */
 export async function post(text: string, image: PickedImage | null, topic: string | null, ref = api.newRef()): Promise<LiveMoment> {
+  const owner = myFilledOwner();
   const imageUrl = image ? await uploadPhoto('moment', image) : null;
   const r = await api.apiRequest<{ moment: LiveMoment }>('POST', '/api/moments', { text, ref, ...(imageUrl && { imageUrl }), ...(topic && { topic }) });
+  if (r.moment.imageUrl) putMyFilled(owner, { photoPost: true });
   return r.moment;
 }
 
-export const remove = (id: string) => api.apiRequest<{ deleted: true }>('POST', '/api/moments/delete', { id });
+export async function remove(id: string) {
+  const owner = myFilledOwner();
+  const r = await api.apiRequest<{ deleted: true }>('POST', '/api/moments/delete', { id });
+  // It may have been my only post with a photo: my posts are read again where that counts (lib/live/me-stats).
+  putMyFilled(owner, { photoPost: undefined });
+  return r;
+}
 
 export const like = (id: string, on: boolean) => api.apiRequest<{ liked: boolean; likes: number }>('POST', '/api/moments/like', { id, like: on });
 

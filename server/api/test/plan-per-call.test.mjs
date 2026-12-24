@@ -65,6 +65,13 @@ const MARKED = {
     "`${PLAN_PER_CALL} SELECT u.id, u.name FROM users u WHERE u.gender = 'Erkek' AND u.deleted_at IS NULL AND EXISTS (SELECT 1 FROM privacy_settings p WHERE p.user_id = u.id AND p.auto_opener",
   ],
   'wallet.mjs': ["`${PLAN_PER_CALL} SELECT CASE WHEN g.room IS NOT NULL THEN 'room' ELSE coalesce(g.place, 'other') END AS source,"],
+  // A person's own diamonds by day, week or month: how many rows that is depends on whose and which period.
+  'diamond-ledger.mjs': [
+    '`${PLAN_PER_CALL} SELECT x.*, g.gift_id,',
+    "`${PLAN_PER_CALL} SELECT to_char(x.day, 'YYYY-MM-DD') AS day, x.kind, x.plus,",
+    "`${PLAN_PER_CALL} SELECT to_char(x.day, 'YYYY-MM-DD') AS day, x.kind, x.sender,",
+    '`${PLAN_PER_CALL} SELECT ${KIND_SQL} AS kind, l.reason, l.counterparty,',
+  ],
   'agency.mjs': [
     '`${PLAN_PER_CALL} SELECT l.*, k.txn, k.streamer_id, k.agency_id AS source_agency,',
   ],

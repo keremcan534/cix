@@ -18,6 +18,18 @@ export function setWomanDay(day) {
 /** woman_verify_from now ('YYYY-MM-DD') or null. */
 export const womanDay = () => currentDay;
 
+let currentEarnDay = null;
+/** woman_earn_from (owners, 24 Dec 2026; earning-rule.mjs) as Canlı ayarlar have it now. */
+export function setEarnDay(day) {
+  currentEarnDay = typeof day === 'string' && day ? day : null;
+}
+/** The day an unverified "Kadın" account's earnings stop being written ('YYYY-MM-DD'), or null: the rule is off. */
+export const earnDay = () => currentEarnDay;
+/** Whether that day has begun at `now`. */
+export const earnRuleOn = (now = Date.now()) => womanRuleOn(currentEarnDay, now);
+/** The day the centre's own streamers need the check: the earning day when one is set (till then they earn as before). */
+export const heldDay = () => currentEarnDay ?? currentDay;
+
 /** Whether the rule is on at `now`: a day is set and has begun in Istanbul. */
 export function womanRuleOn(day = currentDay, now = Date.now()) {
   return typeof day === 'string' && day !== '' && now >= dayStartMs(day);
