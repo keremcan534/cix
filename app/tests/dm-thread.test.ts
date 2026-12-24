@@ -8,9 +8,10 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import type { Conversation } from '@/data/mock';
-import { applyThread, hideIds, listRead, markSent, mergeThread, quoteOf, settle, type ChatMessage, type ServerDm } from '@/lib/dm-thread';
+import { applyThread, hideIds, listRead, markSent, mergeThread, newestFirst, quoteOf, settle, type ChatMessage, type ServerDm } from '@/lib/dm-thread';
 import { isTodayTime, messageTime } from '@/data/messages-ui';
 import { noticeHref } from '@/lib/notice-links';
+import { unreadTotal } from '@/lib/unread';
 
 const ME = 'me1';
 const PEER = 'p1';
@@ -390,5 +391,36 @@ describe('Bildirimi gelen mesaj sohbette kaybolmaz (19 Ara 2026)', () => {
   test('okunmuş (burada silinmiş), gizlenmiş ya da benim olan geri gelmez', () => {
     const server = [dm(1, PEER, 'a', { readAt: '2026-11-06T10:05:00.000Z' }), dm(2, PEER, 'b', { readAt: null }), dm(3, ME, 'c', { readAt: null })];
     assert.equal(mergeThread([], server, { peer: PEER, after: 3, hidden: [2] }).changed, false);
+  });
+});
+
+// 24 Dec 2026 (iPhone, a fresh sign-in): the badge said 2 and no unread chat was in sight. The server sends the chats
+// newest first and each went on top of the one before, so the list stood upside down: the unread ones at its very end.
+describe('sohbet listesi en yeniden eskiye durur', () => {
+  // GET /api/conversations as the server sends it: the pinned chat first, then the newest.
+  const SENT = [['sabit', 22, 0], ['yeni1', 24, 1], ['yeni2', 23, 1], ['orta', 18, 0], ['eski', 15, 0]] as const;
+  const line = (peer: string, day: number, id: number, read = true): ServerDm => ({ id, from: peer, to: ME, text: 'Selam', createdAt: `2026-12-${day}T10:00:00.000Z`, readAt: read ? `2026-12-${day}T11:00:00.000Z` : null });
+  const fresh = () => SENT.reduce<Conversation[]>((list, [peer, day, unread]) => applyThread(list, peer, [line(peer, day, day * 10, !unread)], { peer, after: 0 }, unread), []);
+  const names = (list: Conversation[]) => list.map((c) => c.userId);
+
+  test('ilk girişte okunmamış yeni sohbetler üstte, en eski altta', () => {
+    const list = fresh();
+    assert.deepEqual(names(list), ['yeni1', 'yeni2', 'sabit', 'orta', 'eski']);
+    assert.equal(unreadTotal(list, new Set()), 2);
+  });
+
+  test('birkaç sohbete birden yeni mesaj gelince de sıra doğru', () => {
+    let list = fresh();
+    for (const [peer, id] of [['eski', 301], ['orta', 300]] as const)
+      list = applyThread(list, peer, [{ ...line(peer, 25, id, false), createdAt: `2026-12-25T10:00:0${id - 300}.000Z` }], { peer, after: 250 }, 1);
+    assert.deepEqual(names(list), ['eski', 'orta', 'yeni1', 'yeni2', 'sabit']);
+  });
+
+  test('telefonda ters kaydedilmiş liste açılışta düzelir; sırası doğru olan aynı dizi kalır', () => {
+    const right = fresh();
+    assert.deepEqual(names(newestFirst([...right].reverse())), names(right));
+    assert.equal(newestFirst(right), right);
+    const store = readFileSync(resolve(import.meta.dirname, '../src/store.tsx'), 'utf8');
+    assert.match(store, /return liveMode\(\) \? newestFirst\(saved\.filter\(\(c\) => isServerId\(c\.userId\)\)\) : saved;/);
   });
 });

@@ -48,7 +48,7 @@ import { forgetSeen, hideDms, markLiveRead, restartSeen } from '@/lib/live/messa
 import { dropDeleted, dropKeys, sameRecord } from '@/lib/chat-prefs';
 import { noteSpent, serverLimitBlock } from '@/lib/live/spend-limit';
 import { daysLeft, liveUntil } from '@/lib/live/vip-core';
-import { applyThread, markSent, type ServerDm, type ThreadSync } from '@/lib/dm-thread';
+import { applyThread, markSent, newestFirst, type ServerDm, type ThreadSync } from '@/lib/dm-thread';
 import { raw, turkish, shown } from '@/lib/i18n';
 import { noticeMuted } from '@/lib/notify-prefs';
 import type { CallsFrom, DmFrom } from '@/data/privacy';
@@ -716,7 +716,8 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
   // A live build starts with real chats only: the sample conversations belong to the demo.
   const [conversations, setConversations] = useState(() => {
     const saved = s.conversations ?? CONVERSATIONS;
-    return liveMode() ? saved.filter((c) => isServerId(c.userId)) : saved;
+    // Put in order here too: a list an older version saved upside down is right from the first screen.
+    return liveMode() ? newestFirst(saved.filter((c) => isServerId(c.userId))) : saved;
   });
   const [followerInvites, setFollowerInvites] = useState<Record<string, number>>(s.followerInvites ?? {});
   const [chatPins, setChatPins] = useState<Record<string, string>>({});
