@@ -775,6 +775,9 @@ Sahiplerin isteğiyle Ayarlar'dan şunlar kalktı:
 | Yayıncı olmayan, ajansı olmayan kadın | Yayıncı Ol; isteği onay bekliyorsa "Bekliyor" yazar |
 | Diğerleri | kutu yok |
 
+- 24 Aralık 2026: bu kutu ile üstteki Jeton Kazan · Ailem · Arkadaşını Getir kutusu küçüldü; ikonları Oyun merkezi'ndekilerle
+  aynı boyda (40), kutular 144 yerine 94 yüksek.
+
 - Kimse eskiden açtığı sayfayı kaybetmedi. Tek yeni erişim: ajanslı yayıncı kadın ajansının sohbetine buradan girer
   (sunucu zaten izin veriyordu). Ajansın öbür ekranları ona yine kapalı.
 - Telefonunda başka bir hesap yayıncıysa Yayıncı Ol eskisi gibi çıkmaz.
