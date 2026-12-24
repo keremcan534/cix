@@ -8,7 +8,7 @@ import { AppRegistry, AppState, Platform } from 'react-native';
 import { GUARD_MS, guardCallMode, startDelay } from '@/lib/android-call-mode';
 import { keepSessionForVoices } from '@/lib/audio-mode';
 import { IOS_AUDIO_POLICY, backgroundAudioNow, voiceAudio } from '@/lib/ios-audio-policy';
-import { LOOK_MS, createVoiceWatch } from '@/lib/ios-voice-watch';
+import { LOOK_MS, createVoiceWatch, timeToLook, type VoiceLook } from '@/lib/ios-voice-watch';
 import { restoreCallMode, startRoomService, stopRoomService } from '../../modules/similar-room-service';
 
 let registered = false;
@@ -57,9 +57,25 @@ const voiceWatch = createVoiceWatch({
   rejoin: () => roomVoices?.rejoin(),
 });
 let looking: ReturnType<typeof setInterval> | undefined;
+let frontAt = 0;
+let lastLook: { at: number; found: VoiceLook } = { at: 0, found: 'off' };
+async function lookAtVoices() {
+  const at = Date.now();
+  if (AppState.currentState !== 'active' || !timeToLook(at, frontAt, lastLook)) return;
+  lastLook = { at, found: lastLook.found };
+  lastLook = { at, found: await voiceWatch.look().catch((): VoiceLook => 'failed') };
+}
+let front: { remove: () => void } | undefined;
 function lookAfterVoices(on: boolean) {
   if (looking !== undefined) clearInterval(looking);
-  looking = on && Platform.OS === 'ios' ? setInterval(() => void voiceWatch.look().catch(() => {}), LOOK_MS) : undefined;
+  front?.remove();
+  looking = front = undefined;
+  if (!on || Platform.OS !== 'ios') return;
+  frontAt = Date.now();
+  front = AppState.addEventListener('change', (state) => {
+    if (state === 'active') frontAt = Date.now();
+  });
+  looking = setInterval(() => void lookAtVoices(), LOOK_MS);
 }
 export async function holdAudio(who: 'room' | 'call') {
   if (voiceAudio.has(who) || voiceAudio.hold(who) > 1) return;

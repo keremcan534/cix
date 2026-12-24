@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { register } from 'node:module';
 import { resolve } from 'node:path';
 
-import { createVoiceWatch, type VoiceLook } from '@/lib/ios-voice-watch';
+import { LOOK_MS, createVoiceWatch, timeToLook, type VoiceLook } from '@/lib/ios-voice-watch';
 
 register('./mic-engine-hooks.mjs', import.meta.url);
 
@@ -203,6 +203,20 @@ describe('iPhone: aramadan sonra oda sesi', () => {
     for (const x of [quiet, off, fresh]) assert.deepEqual([x.p.log(), x.rejoins()], [[], 0]);
   });
 
+  test('ses çalışırken seyrek bakar (her bakış ekranı bekletir), dönünce ve ses yokken sık', () => {
+    const looks = (found: VoiceLook, from: number, ms: number) => {
+      let last = { at: from, found };
+      let n = 0;
+      for (let t = from + LOOK_MS; t <= from + ms; t += LOOK_MS) if (timeToLook(t, 0, last)) (n++, (last = { at: t, found }));
+      return n;
+    };
+    assert.equal(looks('runs', 60_000, 60_000), 4, 'dakikada dört');
+    assert.equal(looks('runs', 0, 15_000), 10, 'ekrana dönünce');
+    assert.equal(looks('wait', 60_000, 15_000), 10, 'ses yokken');
+    assert.equal(looks('busy', 60_000, 15_000), 10);
+    assert.equal(timeToLook(900, 0, { at: -9_000, found: 'runs' }), false, 'ilk an kütüphanenin');
+  });
+
   test('iki bakış üst üste binmez', async () => {
     const { p, watch, looks } = setup();
     p.voice();
@@ -216,7 +230,7 @@ describe('iPhone: aramadan sonra oda sesi', () => {
 
   test("yalnız iPhone'da, yalnız oda ya da arama açıkken bakar; Android'e dokunmaz", () => {
     const src = read('src/lib/webrtc-globals.ts');
-    assert.match(src, /looking = on && Platform\.OS === 'ios' \? setInterval/);
+    assert.match(src, /if \(!on \|\| Platform\.OS !== 'ios'\) return;[\s\S]{0,260}looking = setInterval\(\(\) => void lookAtVoices\(\), LOOK_MS\)/);
     assert.match(src, /due: \(\) => voiceAudio\.held\(\) > 0 && AppState\.currentState === 'active'/);
     const release = src.slice(src.indexOf('export async function releaseAudio'));
     assert.match(release, /lookAfterVoices\(false\)/);

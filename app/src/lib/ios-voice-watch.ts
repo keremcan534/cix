@@ -31,8 +31,22 @@ export type VoiceWatch = {
 };
 export type VoiceLook = 'off' | 'runs' | 'idle' | 'wait' | 'busy' | 'restarted' | 'rejoined' | 'failed';
 
-/** How often it looks. */
+/** How often it looks while there is a reason to: just back on screen, or the last look found the voices silent. */
 export const LOOK_MS = 1_500;
+/** Back on screen this long, with the voices running: it looks rarely. A look asks WebRTC's own thread and the app waits
+ *  for the answer; while that thread opens a mic, a look every LOOK_MS would hold the screen up now and then. */
+const SOON_MS = 20_000;
+const CALM_MS = 15_000;
+/** The first moment back on screen is WebRTC's own: it starts the engine then. */
+const SETTLE_MS = 1_000;
+const QUIET: VoiceLook[] = ['runs', 'idle', 'off'];
+/** Whether to look now. `frontAt`: when the app came on screen or the room opened; `last`: the look before this one. */
+export function timeToLook(now: number, frontAt: number, last: { at: number; found: VoiceLook }) {
+  if (now - frontAt < SETTLE_MS) return false;
+  const wait = now - frontAt < SOON_MS || !QUIET.includes(last.found) ? LOOK_MS : CALM_MS;
+  // A timer comes a little early or late.
+  return now - last.at >= wait - 100;
+}
 /** Silent this many looks in a row before a restart: WebRTC's own one comes first. */
 const STUCK = 2;
 const GONE = 4;
