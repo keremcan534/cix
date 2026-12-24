@@ -237,7 +237,8 @@ import { refreshSanctions, showSanction } from '@/lib/sanctions';
 import { demoMarkGift, useMarkLines } from '@/lib/live/marks-live';
 import { keptAfterLine, parseMarkNote } from '@/lib/profile-marks';
 import { GlyphIcon } from '@/components/UiIcon';
-import { useSheetState } from '@/lib/sheet-gap';
+import { markRoomOpen } from '@/lib/open-chat';
+import { useSheetBeside, useSheetState } from '@/lib/sheet-gap';
 
 // Short: the rules are the chat's first line already (ROOM_RULES_NOTICE), the bot doesn't repeat them.
 const BOT_TIPS = ['Mikrofona geçmek için boş bir koltuğa dokun.', 'Hediyeler oda seviyesini yükseltir.'];
@@ -366,6 +367,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   useKeepAwake('oda');
   // A room on our server (live mode, lib/live): real people only, no demo bots or demo gifts.
   const real = isLiveRoom(id);
+  // While it is on screen, its own news shows no push banner (lib/open-chat quietInApp).
+  useEffect(() => (real && full ? markRoomOpen(id) : undefined), [real, full, id]);
   // Server room moderation (lib/live/room-staff): admins, bans and voice mutes as the server keeps them; locked
   // mics, layout, mic count and the mic queue from the LiveKit room's metadata, which only the server writes.
   const staff = useRoomStaff(id, real);
@@ -867,10 +870,11 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   // The Oda roketi shortcut (owners, 25 Nov 2026): over the chat's right side while the room's rocket is on; it steps
   // aside while the emoji panel, the keyboard or a refusal note is up.
   const [inviteSeat, setInviteSeat] = useState<number | null>(null);
-  const [sheet, setSheet] = useState<{ title: string; options: SheetOption[] } | null>(null);
   const [msgFilter, setMsgFilter] = useState({ joins: true, gifts: true, bot: true });
   // Each panel is its own sheet: on iPhone one closes before the next opens (lib/sheet-gap).
   const [panel, setPanel] = useSheetState<'menu' | 'msgSettings' | 'info' | 'settings' | 'quick' | 'music' | 'contrib' | 'requests' | 'poll' | 'goal' | 'events' | 'qa' | 'effects' | 'mod' | 'invite' | 'results' | 'session' | 'seatColor' | 'rocket' | 'dj' | 'dance'>();
+  // Beside the panels, each a modal window of its own: on iPhone one opens only after the other has closed (lib/sheet-gap).
+  const [sheet, setSheet, dropSheet, sheetWaiting] = useSheetBeside<{ title: string; options: SheetOption[] }>(panel);
   const [poll, setPoll] = useState<Poll | null>(null);
   const [goal, setGoal] = useState<Goal | null>(null);
   const [events, setEvents] = useState<RoomEvent[]>(() =>
@@ -922,8 +926,13 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   };
   const closePanel = () => (menuReturn.current.length ? backToMenu() : setPanel(null));
   useEffect(() => {
-    if (panel === null && !layoutsOpen && !peopleOpen && !pkSetup && !sheet) menuReturn.current = [];
-  }, [panel, layoutsOpen, peopleOpen, pkSetup, sheet]);
+    if (panel === null && !layoutsOpen && !peopleOpen && !pkSetup && !sheet && !sheetWaiting()) menuReturn.current = [];
+  }, [panel, layoutsOpen, peopleOpen, pkSetup, sheet, sheetWaiting]);
+  // The way back is taken at once and followed when the sheet has gone (iPhone, lib/sheet-gap useSheetBeside).
+  const closeSheet = () => {
+    const to = menuReturn.current.pop();
+    dropSheet(to && (() => setPanel(to)));
+  };
   // A menu, card or settings item that opens another screen (Günlük görev, Hemen Tanış, Süsler, a profile): back on
   // the room, the sheet it was opened from opens again (kept when the room leaves the screen, used when it returns).
   const [reopenOnReturn, setReopenOnReturn] = useState<null | 'menu' | 'settings' | 'info'>(null);
@@ -2782,10 +2791,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     if (!list.length) return showAlert('Giriş yasağı yok', 'Bu odada şu an giriş yasağı olan kimse yok.');
     setSheet({
       title: 'Giriş yasakları',
-      options: list.map((b) => ({
-        label: `${b.name} · ${b.until === null ? 'kara liste' : `${banLeft(b.until)} kaldı`} · yasağı kaldır`,
-        icon: 'lock-open-outline' as const,
-        onPress: () => {
+      options: list.map((b) => {
+        const lift = () => {
           const user = toServer(b.uid);
           if (!user || offlineBlocked()) return;
           staffAction('Yasak kaldırılamadı', () => roomUnban(id, user), () => {
@@ -2793,8 +2800,14 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
             addMsg({ system: true, text: `${b.name} odaya yeniden girebilir` });
             logMod('Giriş yasağını kaldırdı', b.name);
           });
-        },
-      })),
+        };
+        return {
+          label: `${b.name} · ${b.until === null ? 'kara liste' : `${banLeft(b.until)} kaldı`} · yasağı kaldır`,
+          icon: 'lock-open-outline' as const,
+          onPress: lift,
+          swipe: { label: 'Yasağı kaldır', onPress: lift },
+        };
+      }),
     });
   };
   // One Süper Yönetici per room (owners, 15 Dec 2026; the server refuses a second): while someone else holds the rank
@@ -2806,6 +2819,16 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const superFull = (holder: string) =>
     showAlert('Süper Yönetici dolu', `Bu odada zaten bir Süper Yönetici var (${userById(holder).name}); önce onu Yönetici yap. Her odada en çok ${liveSuperCap()} Süper Yönetici olabilir.`);
   // Server room: the admins and their rank, as the server lists them. The owner changes a rank or takes it away.
+  const dropAdmin = (uid: string) => {
+    const target = toServer(uid);
+    if (!target || offlineBlocked()) return;
+    const name = userById(uid).name;
+    staffAction('Yönetici değişmedi', () => roomSetAdmin(id, target, false), () => {
+      staff.reload();
+      logMod('Yöneticilikten aldı', name);
+      addMsg({ system: true, text: `${name} artık yönetici değil` });
+    });
+  };
   const openAdmins = () => {
     setPanel(null);
     const list = staff.admins;
@@ -2816,6 +2839,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       options: list.map((uid) => ({
         label: label(uid),
         icon: superIds.includes(uid) ? ('star-outline' as const) : ('shield-half-outline' as const),
+        // iPhone's own way (owners, 24 Dec 2026): swipe the person to the left.
+        swipe: myRank === 3 && toServer(uid) ? { label: 'Yöneticilikten al', onPress: () => dropAdmin(uid) } : undefined,
         onPress: () => {
           const target = toServer(uid);
           if (myRank !== 3 || !target) return;
@@ -2844,13 +2869,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
               {
                 label: 'Yöneticilikten al',
                 icon: 'remove-circle-outline' as const,
-                onPress: () =>
-                  !offlineBlocked() &&
-                  staffAction('Yönetici değişmedi', () => roomSetAdmin(id, target, false), () => {
-                    staff.reload();
-                    logMod('Yöneticilikten aldı', name);
-                    addMsg({ system: true, text: `${name} artık yönetici değil` });
-                  }),
+                onPress: () => dropAdmin(uid),
               },
             ],
           });
@@ -2884,7 +2903,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     setSheet({
       title: `DJ’ler · ${djIds.length}/${max}`,
       options: [
-        ...djIds.map((uid) => ({ label: `${userById(uid).name} · DJ’likten al`, icon: 'remove-circle-outline' as const, onPress: () => setDj(uid, false) })),
+        ...djIds.map((uid) => ({ label: `${userById(uid).name} · DJ’likten al`, icon: 'remove-circle-outline' as const, onPress: () => setDj(uid, false), swipe: { label: 'DJ’likten al', onPress: () => setDj(uid, false) } })),
         ...(djIds.length < max ? [{ label: 'DJ ekle (odadakilerden)', icon: 'add-circle-outline' as const, onPress: pickNew }] : []),
       ],
     });
@@ -3313,7 +3332,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         ],
       });
     },
-    [openPerson],
+    [openPerson, setSheet],
   );
   // Each line gets its own writer's look as values (their bubble id, their Rütbe kept as one object while unchanged), and
   // the room's names only when it has an "@": a look that arrives, someone coming or going, draws only the lines it
@@ -3956,7 +3975,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
                     },
                     ...(myRole === 'owner'
                       ? [
-                          { key: 'djs', label: 'DJ’ler', value: `${djIds.length}/${djCapacity(level)}`, hint: 'Odada yalnızca müzik çalarlar; başka yetkileri yok', onPress: fromSettings(openDjs) },
+                          { key: 'djs', label: 'DJ’ler', value: `${djIds.length}/${djCapacity(level)}`, hint: 'Odada yalnızca müzik çalarlar; başka yetkileri yok', onPress: () => fromSettings(openDjs)() },
                           { key: 'seatColor', label: 'Koltuk rengi', value: seatColorName(seatColor), hint: 'Boş mikrofonların rengi; odadaki herkes görür', onPress: fromSettings(() => setPanel('seatColor')) },
                         ]
                       : []),
@@ -4766,7 +4785,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         onSendBond={sendBondGift}
         bonds={roomBonds}
       />
-      <ActionSheet visible={!!sheet} title={sheet?.title} options={sheet?.options ?? []} onClose={() => (setSheet(null), backToMenu())} />
+      <ActionSheet visible={!!sheet} title={sheet?.title} options={sheet?.options ?? []} onClose={closeSheet} />
       {reporting.sheet}
       <LineReportSheet report={lineReport} onClose={() => setLineReport(null)} />
       {roomMute.sheet}
