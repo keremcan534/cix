@@ -38,6 +38,7 @@
 // unlocked are reported as unrecovered. The agency commission those gifts earned is reversed. Admin only:
 // moderators don't touch money. Google Play refunds also arrive on their own (refunds.mjs).
 import { HttpError, PLAN_PER_CALL, afterCommit, assertClean, auth, blockedBetween, claimRef, clientIp, db, int, move, once, publicNoOf, readJson, selfUser, text, tx, userId } from './core.mjs';
+import { treatSale } from './treat-sales.mjs';
 import { addVipPoints } from './vip-month.mjs';
 import { topupNotice } from './topup-notice.mjs';
 import { diamondValueTl, sellMinDiamonds, sellMinText, wholesaleTl } from './catalog.mjs';
@@ -81,8 +82,8 @@ const LOADS_FROM = `SELECT t.*, r.name AS to_name, r.public_no AS to_no, b.name 
   FROM coin_transfers t JOIN users r ON r.id = t.to_user LEFT JOIN users b ON b.id = t.from_user LEFT JOIN coin_transfers x ON x.reverses = t.id
 `;
 const LOADS_SELECT = `${LOADS_FROM} WHERE t.kind = 'admin_load'`;
-/** Tanıtım jetonu: management's free coins straight to a person (from_user null: no Coins Bank in it). */
-const PROMOS_SELECT = `${LOADS_FROM} WHERE t.kind = 'promo'`;
+/** Tanıtım jetonu: management's free coins straight to a person (from_user null: no Coins Bank in it); with the treats once sent through it. */
+const PROMOS_SELECT = `${LOADS_FROM} WHERE (t.kind = 'promo' OR ${treatSale('t')})`;
 const loadOf = (t) => ({
   id: Number(t.id),
   bank: { id: t.from_user, name: t.bank_name ?? null },
@@ -93,6 +94,8 @@ const loadOf = (t) => ({
   note: t.note,
   actor: t.actor,
   createdAt: t.created_at,
+  // A treat sent through the Coins Bank before Tanıtım jetonu: shown with them, never taken back from here.
+  ...(t.kind === 'bank_sale' && { viaBank: true }),
   // What is left of it in the person's account now (nothing once taken back).
   unspent: t.back_id ? 0 : Number(t.unspent),
   reversed: t.back_id ? { id: Number(t.back_id), coins: Number(t.back_coins), at: t.back_at, actor: t.back_actor } : null,
@@ -194,6 +197,8 @@ const IN_PERIOD = "created_at >= ($1::date::timestamp AT TIME ZONE 'Europe/Istan
 const emptySums = () => ({
   // tl (added 17 Dec 2026): what the sales were booked at to finance (SALE_VALUES).
   sold: { count: 0, coins: 0, tl: 0 },
+  // Coins that left the stock to show the app, paid by nobody (treat-sales.mjs, 24 Dec 2026): not sold.
+  treats: { count: 0, coins: 0 },
   loads: { count: 0, coins: 0, tl: 0 },
   // tl (added Dec 2026): the share of the loads' TL that came back with the coins.
   loadsBack: { count: 0, coins: 0, tl: 0 },
@@ -210,6 +215,7 @@ const emptySums = () => ({
 /** coin_transfers kind → the figure it adds to (the bank is from_user for bank_sale, admin_load, wholesale_reverse, diamond_sale_reverse). */
 const SUMMARY_KINDS = Object.freeze({
   bank_sale: 'sold',
+  treat: 'treats',
   admin_load: 'loads',
   admin_reverse: 'loadsBack',
   diamond_sale: 'diamondBuys',
@@ -1188,7 +1194,7 @@ export const jetonRoutes = {
     const r = await db.query(
       // A load taken back (admin_reverse) has no TL of its own: it counts its load's TL in the share of coins that came
       // back (all of it when all came back), so the panel can show what the banks really kept.
-      `SELECT CASE WHEN t.kind IN ('bank_sale', 'admin_load', 'wholesale_reverse', 'diamond_sale_reverse') THEN t.from_user ELSE t.to_user END AS bank, t.kind,
+      `SELECT CASE WHEN t.kind IN ('bank_sale', 'admin_load', 'wholesale_reverse', 'diamond_sale_reverse') THEN t.from_user ELSE t.to_user END AS bank, CASE WHEN ${treatSale('t')} THEN 'treat' ELSE t.kind END AS kind,
               count(*) AS n, coalesce(sum(t.coins), 0) AS coins, coalesce(sum(t.diamonds), 0) AS diamonds,
               coalesce(sum(CASE WHEN t.kind = 'admin_reverse'
                                 THEN CASE WHEN t.coins = o.coins THEN o.value_tl ELSE round(o.value_tl * t.coins / nullif(o.coins, 0), 2) END
@@ -1230,7 +1236,7 @@ export const jetonRoutes = {
       addTo(total, key, x);
     }
     // What the sales were booked at to finance, per bank (the rows above carry no TL for a sale).
-    const sales = await db.query(`SELECT id, from_user FROM coin_transfers WHERE kind = 'bank_sale' AND ${IN_PERIOD}`, [from, to]);
+    const sales = await db.query(`SELECT id, from_user FROM coin_transfers s WHERE kind = 'bank_sale' AND NOT ${treatSale('s')} AND ${IN_PERIOD}`, [from, to]);
     const values = await saleValues(sales.rows.map((x) => Number(x.id)));
     for (const x of sales.rows) {
       const bk = banks.get(x.from_user);
@@ -1247,7 +1253,7 @@ export const jetonRoutes = {
   /**
    * Coins Bank sales for a period of Turkey days (from, to: as the summary), newest first, at most 1.000: each Jeton
    * Noktası sale to a person and each management load, with the TL it was booked at to finance (SALE_VALUES; a load
-   * taken back less what went back). The finance panel's Coins Bank card lists them.
+   * taken back less what went back; never a treat, treat-sales.mjs). The finance panel's Coins Bank card lists them.
    */
   async 'GET /api/admin/jeton/sales'(req, url) {
     await admin(req);
@@ -1255,7 +1261,7 @@ export const jetonRoutes = {
     const r = await db.query(
       `SELECT t.id, t.kind, t.coins, t.created_at, b.name AS bank_name, b.public_no AS bank_no, p.name AS to_name, p.public_no AS to_no
          FROM coin_transfers t LEFT JOIN users b ON b.id = t.from_user JOIN users p ON p.id = t.to_user
-        WHERE t.kind IN ('bank_sale', 'admin_load') AND ${IN_PERIOD.replaceAll('created_at', 't.created_at')} ORDER BY t.id DESC LIMIT 1000`,
+        WHERE t.kind IN ('bank_sale', 'admin_load') AND NOT ${treatSale('t')} AND ${IN_PERIOD.replaceAll('created_at', 't.created_at')} ORDER BY t.id DESC LIMIT 1000`,
       [from, to],
     );
     const values = await saleValues(r.rows.map((x) => Number(x.id)));

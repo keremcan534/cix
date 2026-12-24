@@ -37,6 +37,7 @@ import { giftOf } from './custom-gifts.mjs';
 import { testIdsOf } from './live-registry.mjs';
 import { live } from './live-settings.mjs';
 import { shopItem } from './shop-items.mjs';
+import { treatSale } from './treat-sales.mjs';
 
 const TZ = 'Europe/Istanbul';
 const DAY = `(date_trunc('day', now() AT TIME ZONE '${TZ}') AT TIME ZONE '${TZ}')`;
@@ -82,11 +83,11 @@ const SOURCE_SQL = `CASE
 
 /**
  * Coins given to the staff through the Coins Bank before Tanıtım jetonu: the sale's booking went back as a treat
- * (migrations 300 and 326), so nobody paid. Only the sale's own lots, never one a later refund gave back.
+ * (treat-sales.mjs), so nobody paid. Only the sale's own lots, never one a later refund gave back.
  */
 const TREAT_SQL = `(l.channel = 'jeton_noktasi' AND EXISTS (
-         SELECT 1 FROM coin_transfers t JOIN finance_outbox o ON o.key = 'jeton-satis-' || t.id || '-ikram'
-          WHERE t.id = l.transfer_id AND t.kind = 'bank_sale' AND t.to_user = l.user_id AND l.ref = t.ref || '-in'))`;
+         SELECT 1 FROM coin_transfers t
+          WHERE t.id = l.transfer_id AND ${treatSale('t')} AND t.to_user = l.user_id AND l.ref = t.ref || '-in'))`;
 
 /**
  * The free lots of [$2, now()) with their source, owner's test mark and the diamonds they made; $1 the Test hesapları's

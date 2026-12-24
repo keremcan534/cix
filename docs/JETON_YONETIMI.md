@@ -92,7 +92,8 @@ Yönetim bir süre Jeton Noktası hizmetini kendisi verecek. Bu sayfayı yalnız
    kartından doğrudan kişiye verilir; kişinin ID'si, jeton ve ne için verildiği yazılır. **Coins Bank'a hiç uğramaz:**
    bankanın stoku ve satışları değişmez, gelire bir şey yazılmaz. Ana panel › Ücretsiz verilen coin'de kendi satırı
    vardır; hediye edilip elmasa dönen kısmı (ajans payı ve bonusuyla) aynı kutunun maliyetine girer. Eskiden Coins
-   Bank ile verilip bedeli iade yazılan ikramlar da bu satırdadır. Yanlış verilirse harcanmamış kısmı bir kez geri alınır. Uygulamadan Coins Bank ile gönderilen jeton ise her
+   Bank ile verilip bedeli iade yazılan ikramlar da bu satırdadır; onlar Tanıtım jetonu listesinde görünür,
+   Coins Bank satışı sayılmaz (`treat-sales.mjs`), bankanın rakamlarında tanıtıma giden stok olarak yazar. Yanlış verilirse harcanmamış kısmı bir kez geri alınır. Uygulamadan Coins Bank ile gönderilen jeton ise her
    zaman satış sayılır; tanıtım için o yol kullanılmaz.
 
 Her işlem uygulamanın kaydına işlemi yapan panel kullanıcısının adıyla yazılır (`coin_transfers` `admin_load`,

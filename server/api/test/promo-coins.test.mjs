@@ -100,6 +100,15 @@ describe('Tanıtım jetonu', () => {
     assert.equal((await promo()).coins, now.coins);
     await q("INSERT INTO finance_outbox (key, event) SELECT key || '-ikram', json_build_object('type', 'refund', 'idempotency_key', key || '-ikram', 'original_key', key, 'amount', event->>'amount') FROM finance_outbox WHERE key = $1", [`jeton-satis-${sale.id}`]);
     assert.equal((await promo()).coins, now.coins + 1000);
+    // …and it is listed there, not among the Coins Bank's sales; the bank's figures still say where the stock went.
+    const listed = (await ok(call('GET', '/api/admin/jeton/loads', null, admin.session), 'liste')).promos.find((x) => x.id === sale.id);
+    assert.deepEqual([listed.coins, listed.unspent, listed.viaBank, listed.reversed], [1000, 1000, true, null]);
+    assert.ok(!(await ok(call('GET', '/api/admin/jeton/sales', null, admin.session), 'satışlar')).rows.some((x) => x.id === sale.id));
+    const own = (await ok(call('GET', '/api/admin/jeton/summary', null, admin.session), 'özet')).banks.find((x) => x.id === bank.user.id);
+    assert.deepEqual([own.sold, own.treats], [{ count: 0, coins: 0, tl: 0 }, { count: 1, coins: 1000 }]);
+    // A real sale stays a sale.
+    const real = (await ok(call('POST', '/api/jeton/transfer', { to: host.user.id, coins: 500, ref: rnd(8) }, bank.session), 'gerçek satış')).transfer;
+    assert.ok((await ok(call('GET', '/api/admin/jeton/sales', null, admin.session), 'satışlar')).rows.some((x) => x.id === real.id));
   });
 
   test('yalnız yönetici; not zorunlu; Coins Bank hesabına verilmez', async () => {
