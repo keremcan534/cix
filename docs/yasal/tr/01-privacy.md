@@ -43,7 +43,7 @@ Diğer kullanıcılar herkese açık profilinizi ve paylaşımlarınızı görü
 - Didit'teki doğrulama kopyası: karardan 30 gün sonra silinir; rıza geri alınır veya hesap silinirse silme hemen başlatılır.
 - Satın alma, hediye, bakiye, para çekme ve ajans mali kayıtları: yasal yükümlülük ve uyuşmazlıklar için gereken süre boyunca. Hesap silinince profil bilgilerinden ayrılır; para çekme kaydında alıcı adı, ödeme hesabı ve IP kalabilir.
 - Yaptırım, cihaz bağlantısı, oda giriş-çıkış, ücretli görüşme ve yönetim denetim kayıtları: dolandırıcılığı, yasaktan kaçmayı ve uyuşmazlıkları önlemek için gerekli olduğu sürece; hesap silindikten sonra da rastgele bir iç hesap numarasıyla saklanır.
-- Veritabanı yedekleri: sunucuda 14 gün; silinen bilgi bu süre boyunca eski yedekte kalabilir.
+- Veritabanı yedekleri: sunucuda 14 gün, sunucu dışındaki şifreli kopyada 30 gün; silinen bilgi eski yedekte en çok 30 gün kalabilir.
 
 Uygulama ile sunucu arasındaki bağlantı şifrelidir; yönetim erişimi yetkiye bağlıdır ve yönetim işlemleri kaydedilir. Mutlak güvenlik taahhüdü verilmez.
 

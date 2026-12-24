@@ -43,7 +43,7 @@ Other users see your public profile and posts. Agencies see only what their role
 - Didit's verification copy: deleted 30 days after the decision; deletion starts immediately if consent is withdrawn or the account is deleted.
 - Purchase, gift, balance, withdrawal and agency financial records: for as long as legal duties and disputes require. They are separated from profile data on account deletion; a withdrawal record may keep the payee name, payment account and IP.
 - Sanction, device link, room entry/exit, paid call and staff audit records: as long as needed to prevent fraud, ban evasion and disputes; kept after account deletion under a random internal account number.
-- Database backups: 14 days on the server; erased data may remain in an older backup during that time.
+- Database backups: 14 days on the server, 30 days in an encrypted copy elsewhere; erased data may remain in an older backup for up to 30 days.
 
 The connection between app and server is encrypted; staff access depends on permissions and staff actions are logged. Absolute security is not promised.
 
