@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { rnd, startApi } from './harness.mjs';
 import { isoDay, trYear } from '../calendar-rules.mjs';
 
-const h = startApi({ CALENDAR_POLL_MS: '200', CALENDAR_SWEEP_MS: '200' });
+const h = startApi({ CALENDAR_POLL_MS: '200', CALENDAR_SWEEP_MS: '200', CUSTOM_GIFTS_POLL_MS: '200' });
 const { call, signUp } = h;
 const ok = async (p, what) => {
   const [st, j] = await p;
@@ -116,6 +116,27 @@ describe('Takvim ve Özel Günler', () => {
     await ok(items(bayram.id, []), 'boşalt');
     const audit = await h.sql.query("SELECT action FROM audit_events WHERE actor = $1 AND action LIKE 'calendar.%'", [admin.user.id]);
     assert.ok(['calendar.update', 'calendar.items', 'calendar.date', 'calendar.date.remove'].every((a) => audit.rows.some((r) => r.action === a)));
+  });
+
+  test('kapalı hediye de sezona bağlanır; silinmiş ve bağ hediyesi bağlanmaz', async () => {
+    // Every gift waiting for its season is off the shelves (Kapalı): linking must not ask for it to be on sale first.
+    await h.sql.query(
+      `INSERT INTO custom_gifts (id, name, emoji, price, cat, sort, enabled, icon_url, created_by, updated_by, deleted_at)
+       VALUES ('a900001', 'Kapalı Sezon Hediyesi', '🎁', 999, 'hot', 1, false, 'https://pub-test.r2.dev/gifticon/x.png', $1, $1, NULL),
+              ('a900002', 'Silinmiş Hediye', '🎁', 999, 'hot', 2, false, 'https://pub-test.r2.dev/gifticon/y.png', $1, $1, now())`,
+      [admin.user.id],
+    );
+    await settle();
+    const koc = (await list()).events.find((e) => e.key === 'burc-koc');
+    const r = await ok(items(koc.id, [{ kind: 'gift', id: 'a900001' }]), 'kapalı hediye');
+    assert.deepEqual(r.event.items, [{ kind: 'gift', id: 'a900001', name: 'Kapalı Sezon Hediyesi' }]);
+    await no(items(koc.id, [{ kind: 'gift', id: 'a900002' }]), 400, /Hediye bulunamadı/);
+    await no(items(koc.id, [{ kind: 'gift', id: 'bag-cift' }]), 400, /Hediye bulunamadı/);
+    // Linked, it stays closed: nobody sees it or can send it.
+    await settle();
+    assert.equal((await catalog()).gifts.some((g) => g.id === 'a900001'), false);
+    await no(call('POST', '/api/gifts/send', { to: friend.user.id, giftId: 'a900001', count: 1, ref: rnd(6) }, user.session), 400);
+    await ok(items(koc.id, []), 'boşalt');
   });
 
   test('sezonluk ürün yalnız döneminde satılır; taslak bağ saymaz; duraklatma kapatır; alınan kalır', async () => {

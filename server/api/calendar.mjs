@@ -277,19 +277,24 @@ function fieldsOf(b, prev) {
   return { category, name, description, model, rule: checked.rule, before, after, saleBefore, saleAfter, announceDays, profile, notify, priority };
 }
 
-/** The items as sent: each an existing gift (not a bond gift) or shop item / emoji pack, once, in order. */
+/**
+ * The items as sent: each an existing gift (not a bond gift) or shop item / emoji pack, once, in order. One off the
+ * shelves (Kapalı) too: a season's items wait there closed until staff open them.
+ */
 async function itemsOf(list, profile) {
   if (!Array.isArray(list) || list.length > LIMITS.itemsMax) throw new HttpError(400, `En çok ${LIMITS.itemsMax} ürün bağlanır`);
-  const { giftOf } = await import('./custom-gifts.mjs');
+  const { allGifts } = await import('./custom-gifts.mjs');
   const { shopItem } = await import('./shop-items.mjs');
   const { packItem } = await import('./emoji.mjs');
+  const { BOND_GIFTS } = await import('./catalog.mjs');
+  const gifts = new Set(allGifts().filter((g) => !BOND_GIFTS.has(g.id)).map((g) => g.id));
   const seen = new Set();
   return list.map((x) => {
     const kind = x?.kind;
     const id = typeof x?.id === 'string' ? x.id : '';
     if (kind === 'gift') {
       if (!PROFILES[profile].gifts) throw new HttpError(400, 'Anma günlerine hediye bağlanmaz; çerçeve ya da bilgi bandı olur');
-      if (!giftOf(id)) throw new HttpError(400, `Hediye bulunamadı: ${id || '?'}`);
+      if (!gifts.has(id)) throw new HttpError(400, `Hediye bulunamadı: ${id || '?'}`);
     } else if (kind === 'shop') {
       if (!(shopItem(id) ?? packItem(id, { any: true }))) throw new HttpError(400, `Mağaza ürünü bulunamadı: ${id || '?'}`);
     } else throw new HttpError(400, 'Ürün türü gift ya da shop olmalı');
