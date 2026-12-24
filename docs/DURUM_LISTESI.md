@@ -15,6 +15,12 @@ Son güncelleme: preview-96 sonrası (Küçült, çanta yağmuru, @bahset düzel
 
 ---
 
+## 24 Aralık 2026: odadaki oyun simgesi, yeni derlemeyle
+
+- **Telefonda denenmeli:** Odada roketin üstünde Rüzgâr simgesi. Yalnız Cömertlik ya da Yankı seviyesi 6 ve üstü olan görür;
+  sahipler panelden açana kadar kimse görmez. Dokununca oyun odanın alt yarısında açılır, oda sürer. Resmi ve adı sunucudan
+  gelir. iPhone'da şimdilik yok. Eski sürümler göstermez. [`RUZGAR.md`](RUZGAR.md)
+
 ## 20 Aralık 2026: İngilizce ve Azerbaycanca (yeni derlemeyle, 1.2.7'den sonraki sürüm)
 
 - Ayarlar › Görünüm ve erişilebilirlik › **Dil**: Otomatik, Türkçe, English, Azərbaycanca. Seçince uygulama yeniden açılır.

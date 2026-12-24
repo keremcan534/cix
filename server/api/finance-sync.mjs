@@ -110,7 +110,7 @@
 import { HttpError, auth, db, env } from './core.mjs';
 import { PACK_BY_PRODUCT, PACK_TL_BEFORE } from './catalog.mjs';
 import { dayMinutes } from './media-minutes.mjs';
-import { ORBIT_PROVIDER } from './orbit-rules.mjs';
+import { OWN_PROVIDERS } from './game-providers.mjs';
 
 const KEY = env.FINANCE_API_KEY ?? '';
 const URL_ = env.FINANCE_INGEST_URL || 'http://127.0.0.1:4300/api/ingest/events';
@@ -672,8 +672,8 @@ export async function syncUsage() {
  * One finished Istanbul day's net (stakes − wins, in hundredths of a coin; below zero when the players won) of every game
  * provider that is not off or was played that day, everyone's calls (the Test hesapları too: the provider counts them),
  * summed as the games summary does (game-providers.mjs SUMS: bets that stood, every win). The finance panel books it as the provider's
- * usage (finance-sync.mjs gameNetEventsOf) and prices it with the provider's share (TingU 12 %). Yörünge is our own
- * (orbit.mjs): nobody takes a share of it, so it is no provider's cost.
+ * usage (finance-sync.mjs gameNetEventsOf) and prices it with the provider's share (TingU 12 %). Our own games (Yörünge,
+ * Rüzgâr) are left out: nobody takes a share of them, so they are no provider's cost.
  */
 async function gameDayNets(day) {
   const { rows } = await db.query(
@@ -685,9 +685,9 @@ async function gameDayNets(day) {
                     FROM game_wallet_tx t
                    WHERE t.created_at >= ($1::date::timestamp AT TIME ZONE 'Europe/Istanbul') AND t.created_at < (($1::date + 1)::timestamp AT TIME ZONE 'Europe/Istanbul')
                    GROUP BY t.provider) s ON s.provider = p.id
-      WHERE (p.status <> 'off' OR s.provider IS NOT NULL) AND p.id <> $2
+      WHERE (p.status <> 'off' OR s.provider IS NOT NULL) AND p.id <> ALL($2::text[])
       ORDER BY p.id`,
-    [day, ORBIT_PROVIDER],
+    [day, [...OWN_PROVIDERS]],
   );
   return rows.map((r) => ({ provider: r.provider, name: r.name, cents: Math.round(Number(r.cents)) }));
 }

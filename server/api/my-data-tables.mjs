@@ -83,6 +83,8 @@ export const NOT_EXPORTED = {
   emoji_stickers: 'the emoji panel’s stickers, kept by staff (which admin added or changed a sticker)',
   game_providers: 'API oyunları’s providers, kept by staff (which admin added or changed one)',
   provider_games: 'API oyunları’s games, kept by staff (which admin added or changed one); the games someone played are in game_wallet_tx',
+  wind_spins: 'Rüzgâr’s own notes of a turn, kept 180 days (wind.mjs): the coins are in game_wallet_tx, what was won in entitlements and backpack_moves',
+  wind_prizes: 'which won items may still be given to someone (wind.mjs): the items themselves are in the copy (shopItems)',
   orbit_fuel: 'Yörünge’s own notes of a round, kept 30 days (orbit.mjs): every spend, win and refund in it is in game_wallet_tx',
   room_rocket_config: 'platform settings, set by staff',
   lucky_config: 'platform settings, set by staff',

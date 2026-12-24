@@ -7,7 +7,7 @@
 //   POST /api/orbit/fuel    { token, round, amount, auto?, ref, seat? } → { me } fuel on board of the open round
 //   POST /api/orbit/escape  { token, round, seat? }          → { me }         I leave the rocket now
 //   POST /api/orbit/balance { token }                        → { balance }    after a top-up
-//   GET  /api/orbit/face/<f>                                 → the small photo of someone on board (sendOrbitFace)
+//   GET  /api/orbit/face/<f>                                 → the small photo of someone on board (own-games.mjs sendFace)
 //
 // seat (Tek / Çift): 0 or 1. A person may have two fuels in a round, each with its own amount, target and end: two
 // players here (seatKey), two rounds in the wallet (walletRound); only the most a round pays a person is one for both.
@@ -28,15 +28,12 @@
 // board of a round a restart cut off goes back (rollback), outcomes already written are finished.
 // One process runs the rounds (as live-line.mjs): they go on while someone has the page open.
 import crypto from 'node:crypto';
-import { Readable } from 'node:stream';
 
-import { HttpError, REF, db, env, limit, readJson, sha } from './core.mjs';
-import { GAME_WALLET_PATH, gameWallet, gamesOn } from './game-providers.mjs';
-import { TOKEN, signatureOf } from './game-provider-rules.mjs';
+import { HttpError, REF, db, env, limit, readJson } from './core.mjs';
+import { gamesOn } from './game-providers.mjs';
 import { live } from './live-settings.mjs';
-import { keyOf, sendFile } from './media.mjs';
 import { DRAW, ORBIT_PROVIDER, RATE, SEATS, autoOf, cansOf, crashOf, landOf, maxFuelOf, msTo, multAt, payoutOf } from './orbit-rules.mjs';
-import { THUMB_PX, sendThumb, wantsThumb } from './thumbs.mjs';
+import { FINAL, SESSION_MS, SESSION_OVER, faceName, isRefusal, ownGame, refusal, sleepMs, stubborn } from './own-games.mjs';
 
 const msOf = (v, d, min = 50) => (Number(v) >= min ? Math.round(Number(v)) : d);
 const BET_MS = msOf(env.ORBIT_BET_MS, 10_000);
@@ -53,90 +50,20 @@ const SHOW = 30;
 const HISTORY = 100;
 const KEEP_DAYS = 30;
 const MAX_LINES = 3;
-const SESSION_MS = 6 * 3_600_000;
 export const ORBIT_PATH = '/api/orbit/';
 export const ORBIT_LINE = '/api/orbit/line';
 export const ORBIT_FACE = '/api/orbit/face/';
 
-/** An HttpError whose answer carries `extra` beside the sentence. */
-const refusal = (code, message, extra) => Object.assign(new HttpError(code, message), { extra });
-const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
 const logErr = (what) => (e) => console.error(`orbit ${what}`, String(e?.stack ?? e).slice(0, 400));
 
 // --- The wallet --------------------------------------------------------------------------------------------------
-/** One signed call to the API games wallet, through the same door as any provider's server (game-providers.mjs). */
-async function wallet(body) {
-  const secret = (await db.query('SELECT secret FROM game_providers WHERE id = $1', [ORBIT_PROVIDER])).rows[0]?.secret;
-  if (!secret) throw refusal(409, 'game_closed', { ok: false });
-  const raw = JSON.stringify(body);
-  const ts = String(Math.floor(Date.now() / 1000));
-  const req = Object.assign(Readable.from([Buffer.from(raw)]), { headers: { 'x-timestamp': ts, 'x-signature': signatureOf(secret, ts, raw) }, socket: { remoteAddress: '127.0.0.1' } });
-  return gameWallet(req, new URL(`http://wallet${GAME_WALLET_PATH}${ORBIT_PROVIDER}`));
-}
-/** The wallet said no (nothing moved), as opposed to an error nobody knows the outcome of. */
-const isRefusal = (e) => e instanceof HttpError && e.extra?.ok === false && e.code < 500;
-const WORDS = {
-  insufficient_funds: 'Jetonun yetmiyor',
-  limit_reached: 'Bugün daha fazla yakıt alamazsın',
-  token_invalid: 'Oturumun bitti. Oyunu kapatıp yeniden aç.',
-  token_expired: 'Oturumun bitti. Oyunu kapatıp yeniden aç.',
-  player_blocked: 'Bu hesapla oynanamıyor',
-  game_closed: 'Yörünge şu an kapalı',
-  bet_limit: 'Bu tutarda yakıt alınamıyor',
-};
-const said = (e) => (isRefusal(e) ? refusal(e.code === 401 ? 503 : e.code, WORDS[e.message] ?? 'Oyun şu an açılmıyor. Biraz sonra tekrar dene.', { why: e.message }) : e);
-
-/** Launch tokens seen by this process: hash → { uid, name, until }. */
-const sessions = new Map();
-/** Whose launch this is; the wallet checks a token the first time (and again on every fuel). */
-async function sessionOf(token, fresh = false) {
-  if (typeof token !== 'string' || !TOKEN.test(token)) throw refusal(400, WORDS.token_invalid, { why: 'token_invalid' });
-  const key = sha(token);
-  const now = Date.now();
-  const known = sessions.get(key);
-  if (known && known.until > now && !fresh) return known;
-  let a;
-  try {
-    a = await wallet({ action: 'authenticate', token });
-  } catch (e) {
-    throw said(e);
-  }
-  const row = (await db.query('SELECT user_id FROM game_sessions WHERE token_hash = $1', [key])).rows[0];
-  if (!row) throw refusal(403, WORDS.token_invalid, { why: 'token_invalid' });
-  if (sessions.size > 5_000) for (const [k, s] of sessions) if (s.until <= now) sessions.delete(k);
-  const s = { uid: row.user_id, name: a.name, until: now + SESSION_MS };
-  sessions.set(key, s);
-  balances.set(s.uid, a.balance);
-  return s;
-}
-/** The last balance the wallet told of each person watching, for the page. */
-const balances = new Map();
+const BET_LIMIT = 'Bu tutarda yakıt alınamıyor';
+const { wallet, said, sessionOf, balances } = ownGame(ORBIT_PROVIDER, { limit_reached: 'Bugün daha fazla yakıt alamazsın', game_closed: 'Yörünge şu an kapalı', bet_limit: BET_LIMIT });
 
 // --- Photos ------------------------------------------------------------------------------------------------------
-/** Made-up name → the stored photo, for the people lately on board. The names are this process's own (SALT): the same
-    photo keeps its name from round to round, so a phone loads it once. */
-const faces = new Map();
-const SALT = crypto.randomBytes(16).toString('hex');
-const MAX_FACES = 5_000;
-function faceName(url) {
-  const key = keyOf(url);
-  if (!key) return null;
-  const f = sha(`${SALT}${key}`).slice(0, 24);
-  // The latest seen last: the ones nobody flew with for the longest go first.
-  faces.delete(f);
-  faces.set(f, key);
-  if (faces.size > MAX_FACES) faces.delete(faces.keys().next().value);
-  return f;
-}
 async function faceOf(uid) {
   const r = await db.query('SELECT u.avatar_url FROM users u LEFT JOIN privacy_settings p ON p.user_id = u.id WHERE u.id = $1 AND NOT coalesce(p.global_hide_name, false)', [uid]);
   return faceName(r.rows[0]?.avatar_url);
-}
-/** GET or HEAD /api/orbit/face/<f> (index.mjs). No sign-in: the name can't be guessed, as a stored file's address. */
-export async function sendOrbitFace(req, res, f) {
-  const key = faces.get(f) ?? '';
-  if (wantsThumb(key, String(THUMB_PX))) return sendThumb(req, res, key);
-  return sendFile(req, res, key);
 }
 /** uid → the people who blocked them, read when they open the game: their photos don't come. */
 const blockers = new Map();
@@ -245,7 +172,7 @@ function push(now = false) {
 
 export async function openOrbitLine(req, res, url) {
   const t = tickets.get(url.searchParams.get('k') ?? '');
-  if (!t || t.until < Date.now() || stopped) throw refusal(403, WORDS.token_invalid, { why: 'line' });
+  if (!t || t.until < Date.now() || stopped) throw refusal(403, SESSION_OVER, { why: 'line' });
   res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store, no-transform', 'X-Accel-Buffering': 'no' });
   res.write('retry: 2000\n\n');
   let set = lines.get(t.uid);
@@ -386,18 +313,6 @@ async function crash(r) {
   await stubborn(() => db.query("UPDATE orbit_rounds SET state = 'done', ended_at = now() WHERE id = $1 AND state = 'fly'", [r.id]));
 }
 
-/** Tries a write until the database takes it (half a minute); what is left after that is recoverOrbit's. */
-async function stubborn(fn) {
-  for (let i = 0; ; i++) {
-    try {
-      return await fn();
-    } catch (e) {
-      if (i >= 30) throw e;
-      await sleepMs(Math.min(1_000, 100 * (i + 1)));
-    }
-  }
-}
-
 /** Writes down how a person's round ended, then tells the wallet. */
 async function finish(r, p, state) {
   await stubborn(() =>
@@ -421,9 +336,6 @@ async function giveRoundBack(r) {
 }
 
 // --- Telling the wallet ------------------------------------------------------------------------------------------
-/** The wallet will never take this call: no such launch (the account was deleted), or the round is closed there. */
-const FINAL = new Set(['token_invalid', 'round_not_found', 'round_settled', 'tx_conflict']);
-
 /** A seat's one outcome of a round (0: lost). Safe to repeat: the id is the seat's first fuel of the round. */
 async function settleOutcome(o) {
   const call = (amount) => wallet({ action: 'credit', token: o.token, txId: `w${o.first}`, roundId: walletRound(o.round, o.seat), amount });
@@ -554,7 +466,7 @@ export const orbitRoutes = {
     const r = round;
     if (!r || r.id !== b.round || r.state !== 'bet' || Date.now() >= r.betUntil) throw new HttpError(409, 'Yakıt alımı kapandı, sıradaki turu bekle');
     const set = live();
-    if (!cansOf(set.providerMinBet, r.maxFuel).includes(b.amount)) throw new HttpError(400, WORDS.bet_limit);
+    if (!cansOf(set.providerMinBet, r.maxFuel).includes(b.amount)) throw new HttpError(400, BET_LIMIT);
     const auto = autoOf(b.auto, r.max);
     if (auto === undefined) throw new HttpError(400, 'Otomatik kaçış çarpanı geçersiz');
     const seat = seatOf(b.seat);

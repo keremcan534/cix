@@ -7,7 +7,8 @@
 // staff give and take back, Çantam, the call task, invites, founding a family, Para Çek (asked, cancelled, refused),
 // a streamer without the gender check, whose earnings are not written, and one whose check comes and goes meanwhile
 // (earning-rule.mjs), the weekly bonus (paid and taken back), Jeton Noktası sales, store refunds, API oyunları (a provider's bets, wins and
-// bets given back, a rollback before its bet), the web store (orders, custom amounts with their gift coins, the mock
+// bets given back, a rollback before its bet), Rüzgâr (its turns pay coins, gifts
+// and items at once; an item given on), the web store (orders, custom amounts with their gift coins, the mock
 // provider's payments with their webhooks now, late and in copies, the buyer's page asking the provider, the
 // provider's refunds and chargebacks, staff's actions with two people and recoveries of spent coins), with some
 // requests sent twice at the same moment. Whatever the order: a request answers only as its label says (LABELS),
@@ -80,6 +81,8 @@ const LABELS = {
   'api kazanç': { refuse: [409] },
   'api geri ödeme': { refuse: [409] },
   'api geç bahis': { refuse: [409], never: true },
+  'rüzgâr': { refuse: [402, 429] },
+  'rüzgâr hediye etme': { refuse: [403, 409, 429] },
   'arama': { refuse: [403, 409, 429] },
   'arama açma': { refuse: [409] },
   'arama dakikası': { refuse: [] },
@@ -171,7 +174,7 @@ describe('Para: aynı anda rastgele işlemler', () => {
     // VIP yükseltme koruma dönemi (vip-month.mjs): on at 1.000 coins; half of them VIP 4 (keep 100.000 since 4 Dec 2026) two days before their
     // evaluation with the month's keep loaded and not moved up, so it is offered to them (once each).
     const live0 = await ok(call('GET', '/api/admin/live-settings', null, admin.session), 'canlı ayarlar');
-    await ok(call('POST', '/api/admin/live-settings', { changes: { vip_extend_price: 1000, vip_extend_offer_days: 15, heart_voice_level: 0, heart_video_level: 0, family_found_min_level: 0, family_found_min_days: 0, games_on: 1, games_min_wealth: 0, provider_min_bet: 0, host_weekly_bonus: { on: true, tiers: [{ from: 100, bonus: 50 }, { from: 1000, bonus: 300 }, { from: 5000, bonus: 1500 }] } }, reason: 'Para testi', baseV: live0.v, confirm: true }, admin.session), 'VIP koruma açık');
+    await ok(call('POST', '/api/admin/live-settings', { changes: { vip_extend_price: 1000, vip_extend_offer_days: 15, heart_voice_level: 0, heart_video_level: 0, family_found_min_level: 0, family_found_min_days: 0, games_on: 1, games_min_wealth: 0, wind_min_wealth: 0, provider_min_bet: 0, host_weekly_bonus: { on: true, tiers: [{ from: 100, bonus: 50 }, { from: 1000, bonus: 300 }, { from: 5000, bonus: 1500 }] } }, reason: 'Para testi', baseV: live0.v, confirm: true }, admin.session), 'VIP koruma açık');
     // The message and call prices a newer app shows (it sends them; an old one, or 0 before the pair is read, is a
     // 409 price_changed when it would be paid, and nothing moves).
     const prices = Object.fromEntries(live0.settings.map((s) => [s.key, s.effective]));
@@ -251,6 +254,16 @@ describe('Para: aynı anda rastgele işlemler', () => {
     await ok(call('POST', '/api/admin/games/game', { id: 'fuzz-slot', provider: 'fuzz', code: 'slot', name: 'Fuzz Slot', chance: false, status: 'on' }, admin.session), 'API oyunu');
     const gameToken = new Map();
     for (const p of people) gameToken.set(p.user.id, new URL((await ok(call('POST', '/api/games/launch', { game: 'fuzz-slot' }, p.session), 'API açılış')).url).searchParams.get('t'));
+    // Rüzgâr Gülü (wind.mjs): its three wheels, everyone with the page open; a turn pays coins, gifts and items at once.
+    for (const [id, kind, price] of [['sf27', 'frame', 499], ['se101', 'entry', 2_000], ['se98', 'entry', 2_000], ['sf68', 'frame', 1_299], ['se8', 'entry', 3_000], ['sf105', 'frame', 2_500]])
+      await q('INSERT INTO shop_items (id, kind, name, price, days, min_vip, enabled, sort) VALUES ($1, $2, $1, $3, 30, 0, true, 1) ON CONFLICT (id) DO NOTHING', [id, kind, price]);
+    await q("INSERT INTO custom_gifts (id, name, price, cat, icon_url) VALUES ('a28', 'Fuzz Zipi', 249, 'hot', 'https://x.test/a.png'), ('a25', 'Fuzz Otomobil', 5999, 'hot', 'https://x.test/b.png') ON CONFLICT (id) DO NOTHING");
+    await q("INSERT INTO custom_gifts (id, builtin, price) VALUES ('c13', true, 2999) ON CONFLICT (id) DO NOTHING");
+    await ok(call('POST', '/api/admin/games/provider', { id: 'ruzgar', status: 'on' }, admin.session), 'Rüzgâr');
+    await ok(call('POST', '/api/admin/games/game', { id: 'ruzgar', status: 'on' }, admin.session), 'Rüzgâr oyunu');
+    const windToken = new Map();
+    for (const p of people) windToken.set(p.user.id, new URLSearchParams(new URL((await ok(call('POST', '/api/games/launch', { game: 'ruzgar' }, p.session), 'Rüzgâr açılış')).url).hash.slice(1)).get('token'));
+    await until(async () => (await new Promise((r) => setTimeout(r, 400)), Object.values((await ok(call('POST', '/api/wind/open', { token: windToken.get(people[0].user.id) }), 'Rüzgâr çarkları')).arenas).every((a) => a.open)), 15_000);
     const signed = (label, body) => {
       const raw = JSON.stringify(body);
       const ts = String(Math.floor(Date.now() / 1000));
@@ -447,6 +460,18 @@ describe('Para: aynı anda rastgele işlemler', () => {
         // None yet: a bet never seen is given back first, which leaves one.
         if (!t) return signed('api geri ödeme', { action: 'rollback', token: gameToken.get(u.user.id), txId: rnd(6), refTxId: rnd(6) });
         return signed('api geç bahis', { action: 'debit', token: gameToken.get(t.user_id), txId: t.tx_id, roundId: rnd(4), amount: 50 });
+      }],
+      // Rüzgâr Gülü: a turn, ten or fifty of a wheel; an item just won given to someone.
+      [6, ['rüzgâr'], async (u) => {
+        const [arena, price] = pick([['kiyi', 100], ['acik', 250], ['okyanus', 550]]);
+        const count = pick([1, 10, 50]);
+        return ['rüzgâr', 'POST', '/api/wind/spin', { token: windToken.get(u.user.id), arena, count, stake: price * count, ref: rnd(6) }];
+      }],
+      [2, ['rüzgâr hediye etme'], async () => {
+        const [w] = await q('SELECT id, user_id FROM wind_prizes ORDER BY random() LIMIT 1');
+        if (!w) return null;
+        const to = pick(people.filter((p) => p.user.id !== w.user_id));
+        return ['rüzgâr hediye etme', 'POST', '/api/wind/give', { token: windToken.get(w.user_id), prize: Number(w.id), to: to.user.publicNo }];
       }],
       // Paid calls (one-on-one.mjs): a man calls a streamer (he pays); she answers; a minute or more passes (the call's
       // own clock, not a wallet table) and both phones say they are still there at the same moment, while either

@@ -3,7 +3,8 @@
 // game-provider-rules.mjs). Nothing is on until staff add a provider and a game and switch both on: the list is empty.
 //
 //   GET  /api/games                        → { games: [{ id, name, icon, category, provider, orientation, chance, money,
-//                                              needLevel, locked }], gameCoins, coins, night? }   (night: Gecenin oyunu's id)
+//                                              needLevel, locked }], gameCoins, coins, night?, inRoom? }   (night: Gecenin
+//                                              oyunu's id; inRoom: { id, name, icon, orientation }, the icon in a room)
 //   GET  /api/games/wins                   → { wins: [{ name, game, icon, coins, at }] }   Oyun merkezi's winners line
 //   POST /api/games/launch { game }        → { url, expiresAt, orientation }
 //   POST /api/games/wallet/<provider>      the provider's server, signed (X-Timestamp, X-Signature):
@@ -71,6 +72,7 @@ import {
   tinguSignError,
   walletBodyOf,
 } from './game-provider-rules.mjs';
+import { isIphone } from './features.mjs';
 import { ORBIT_PROVIDER } from './orbit-rules.mjs';
 import { testIdsOf } from './live-registry.mjs';
 import { live } from './live-settings.mjs';
@@ -78,8 +80,11 @@ import { charmLevel, wealthLevel } from './levels.mjs';
 import { panelDetail } from './panel.mjs';
 import { LOCK_HOURS, charmPoints, creditCoins, paidCoins, spendCoins } from './wallet.mjs';
 import { wealthPoints } from './wealth-points.mjs';
+import { WIND_MAX_BET, WIND_MAX_WIN_X, WIND_MIN_BET, WIND_PROVIDER } from './wind-rules.mjs';
 import { announceGameWin, recentGameWins } from './win-news.mjs';
 
+/** Our own web games: no provider takes a share of what they leave (the panel's games, finance-sync.mjs). */
+export const OWN_PROVIDERS = Object.freeze([ORBIT_PROVIDER, WIND_PROVIDER]);
 /** Where a provider's server calls: this, then its id. */
 export const GAME_WALLET_PATH = '/api/games/wallet/';
 /** Where a provider sends the player back ({lobby}): the app's games section, or GAMES_LOBBY_URL. */
@@ -126,6 +131,19 @@ async function levelOk(user) {
   if (wealthLevel(await wealthPoints(db, user.id)) >= need) return true;
   const charm = Number(live().gamesMinCharm ?? 0);
   return charm > 0 && charmLevel(Number(await charmPoints(db, user.id)) || 0) >= charm;
+}
+
+/**
+ * Whether `user` may see and play Rüzgâr (wind.mjs), the wheel that stands only in the rooms: its own levels (owners, 24
+ * Dec 2026: Cömertlik 6 or Yankı 6; below both, nothing of it shows; 0 asks none), whoever they are but an admin, who
+ * tries it. Never on an iPhone, as Şanslı hediye there (lucky.mjs luckyFor).
+ */
+async function windOk(req, user) {
+  if (isIphone(req)) return false;
+  const s = live();
+  if (user.role === 'admin') return true;
+  if (wealthLevel(await wealthPoints(db, user.id)) >= s.windMinWealth) return true;
+  return charmLevel(Number(await charmPoints(db, user.id)) || 0) >= s.windMinCharm;
 }
 
 /**
@@ -185,6 +203,8 @@ const balanceOf = async (c, u) => num(u.game_coins) + (await paidCoins(c, u.id))
 /** Open for a bet now: the games on, the provider and the game open to this account (each has its own status). */
 const gameOpen = (p, s, u) => gamesOn() && openTo(p.status, u) && openTo(s.game_status, u);
 const blocked = async (c, u) => !!u.deleted_at || !!(await liveBan(c, u.id));
+/** The lowest and highest bet and the most a round pays (times its stakes): Canlı ayarlar's, but the wheel's own. */
+const boundsOf = (p, s = live()) => (p.id === WIND_PROVIDER ? { min: WIND_MIN_BET, max: WIND_MAX_BET, winX: WIND_MAX_WIN_X } : { min: s.providerMinBet, max: s.providerMaxBet, winX: s.providerMaxWinX });
 
 /** The stored answer of a txId seen before, or the refusal of a different call with it. */
 function replayOf(prior, w, uid) {
@@ -244,7 +264,8 @@ function debit(p, s, w) {
     const centLeg = exact ? amount * 100 - w.cents : 0;
     // The bet between the lowest and the highest (Canlı ayarlar; TingU picks its own steps between them), in hundredths.
     const stake = exact ? w.cents : w.amount * 100;
-    if (stake < live().providerMinBet * 100 || stake > live().providerMaxBet * 100) throw fail(409, 'bet_limit', await balanceOf(c, u));
+    const bounds = boundsOf(p);
+    if (stake < bounds.min * 100 || stake > bounds.max * 100) throw fail(409, 'bet_limit', await balanceOf(c, u));
     const paid = await paidCoins(c, u.id);
     const gameLeg = Math.min(amount, num(u.game_coins));
     const coinLeg = amount - gameLeg;
@@ -309,7 +330,7 @@ function credit(p, s, w) {
       Object.assign(r, o);
     }
     const had = num(u.game_cents);
-    if (num(r.won) + (exact ? w.cents : w.amount * 100) > num(r.staked) * live().providerMaxWinX) throw fail(409, 'win_limit', await balanceOf(c, u));
+    if (num(r.won) + (exact ? w.cents : w.amount * 100) > num(r.staked) * boundsOf(p).winX) throw fail(409, 'win_limit', await balanceOf(c, u));
     const amount = exact ? Math.floor((had + w.cents) / 100) : w.amount;
     const centLeg = exact ? w.cents - amount * 100 : 0;
     if (amount) await creditCoins(c, u.id, [{ channel: 'oyun', amount }], `${s.game_name} kazancı`, ref, null, { detail: { game: `api:${s.game}` } });
@@ -319,7 +340,8 @@ function credit(p, s, w) {
       row: { game: s.game, round: w.roundId, amount, gameLeg: 0, coinLeg: amount, centLeg },
       result: { ok: true, balance: exact ? centsBalance(after * 100 + had + centLeg) : after, currency: CURRENCY, txId: w.txId },
     };
-  }, () => paid && void announceGameWin({ ...paid, provider: p.id, txId: w.txId, game: s.game }));
+    // Told to every room, but the wheel's: whoever is below its level hears nothing of it.
+  }, () => paid && p.id !== WIND_PROVIDER && void announceGameWin({ ...paid, provider: p.id, txId: w.txId, game: s.game }));
 }
 
 /**
@@ -636,7 +658,8 @@ const PERIODS = [
 export const gameProviderRoutes = {
   /**
    * The games section: every API game open to this account (on, or kept for staff and an admin); none while the games
-   * are off (games_on). needLevel: the Cömertlik level every game needs (games_min_wealth); locked: this account is
+   * are off (games_on). Rüzgâr is never among them (owners: only in the rooms): `inRoom` is it, for whom its icon in a
+   * room shows (windOk). needLevel: the Cömertlik level every game needs (games_min_wealth); locked: this account is
    * below it (an approved agency's owner never is).
    */
   /**
@@ -651,7 +674,10 @@ export const gameProviderRoutes = {
 
   async 'GET /api/games'(req) {
     const me = await auth(req);
-    const rows = gamesOn() ? (await db.query(`${GAME_SELECT} WHERE g.status <> 'off' AND p.status <> 'off' ORDER BY g.sort, g.name, g.id`)).rows.filter((g) => playable(g, me)) : [];
+    const open = gamesOn() ? (await db.query(`${GAME_SELECT} WHERE g.status <> 'off' AND p.status <> 'off' ORDER BY g.sort, g.name, g.id`)).rows.filter((g) => playable(g, me)) : [];
+    const rows = open.filter((g) => g.provider !== WIND_PROVIDER);
+    const wind = open.find((g) => g.provider === WIND_PROVIDER);
+    const inRoom = wind && (await windOk(req, me)) ? { id: wind.id, name: wind.name, icon: wind.icon, orientation: wind.orientation } : null;
     const need = Number(live().gamesMinWealth ?? 0);
     const locked = rows.length > 0 && !(await levelOk(me));
     // Below the level the games are not shown at all (owners, 12 Dec 2026: "kimse görmeyecek cömertlik 10 değilse"):
@@ -665,6 +691,7 @@ export const gameProviderRoutes = {
       gameCoins: num(me.game_coins),
       coins: num(me.coins),
       ...(night && { night }),
+      ...(inRoom && { inRoom }),
     };
   },
 
@@ -681,7 +708,10 @@ export const gameProviderRoutes = {
     const g = (await db.query(`${GAME_SELECT} WHERE g.id = $1`, [id])).rows[0];
     if (!g) throw new HttpError(404, 'Oyun bulunamadı');
     if (!gamesOn() || !playable(g, me)) throw new HttpError(409, `${g.name} şu an kapalı`);
-    if (!(await levelOk(me))) {
+    if (g.provider === WIND_PROVIDER) {
+      // Whoever it doesn't show to is told no more than that it isn't there.
+      if (!(await windOk(req, me))) throw new HttpError(404, 'Oyun bulunamadı');
+    } else if (!(await levelOk(me))) {
       const charm = Number(live().gamesMinCharm ?? 0);
       throw new HttpError(403, `Oyunlar için Cömertlik Lv.${live().gamesMinWealth}${charm > 0 ? ` ya da Yankı Lv.${charm}` : ''} gerekli. Hediye göndererek ve mağazada jeton harcayarak seviyeni yükseltebilirsin.`);
     }
@@ -999,7 +1029,7 @@ export const gameProviderRoutes = {
 
 const TZ = 'Europe/Istanbul';
 /** The summary's periods: [from, to) as SQL, Istanbul days. */
-const SUMMARY_PERIODS = {
+export const SUMMARY_PERIODS = {
   today: [DAY_START, 'now()'],
   yesterday: [`(${DAY_START} - interval '1 day')`, DAY_START],
   '7d': [`(${DAY_START} - interval '6 days')`, 'now()'],
@@ -1017,7 +1047,7 @@ const SUMS = `count(DISTINCT (t.user_id, t.round_id)) FILTER (WHERE t.kind = 'de
   count(DISTINCT t.user_id) FILTER (WHERE t.kind = 'debit' AND t.state = 'ok') AS players,
   coalesce(sum(coalesce(t.cents, t.amount * 100)) FILTER (WHERE t.kind = 'debit' AND t.state = 'ok'), 0) AS stakes,
   coalesce(sum(coalesce(t.cents, t.amount * 100)) FILTER (WHERE t.kind = 'credit'), 0) AS payouts,
-  coalesce(sum(coalesce(t.cents, t.amount * 100) * CASE t.kind WHEN 'debit' THEN 1 ELSE -1 END) FILTER (WHERE t.provider = '${ORBIT_PROVIDER}' AND (t.kind = 'credit' OR (t.kind = 'debit' AND t.state = 'ok'))), 0) AS own_net,
+  coalesce(sum(coalesce(t.cents, t.amount * 100) * CASE t.kind WHEN 'debit' THEN 1 ELSE -1 END) FILTER (WHERE t.provider IN (${OWN_PROVIDERS.map((p) => `'${p}'`).join(', ')}) AND (t.kind = 'credit' OR (t.kind = 'debit' AND t.state = 'ok'))), 0) AS own_net,
   count(*) FILTER (WHERE t.kind = 'credit' AND coalesce(t.cents, t.amount * 100) > 0) AS wins,
   count(*) FILTER (WHERE t.kind = 'rollback' AND (t.amount > 0 OR coalesce(t.cents, 0) > 0)) AS refunds,
   coalesce(sum(coalesce(t.cents, t.amount * 100)) FILTER (WHERE t.kind = 'rollback'), 0) AS refunded,
@@ -1030,7 +1060,7 @@ const SUMS = `count(DISTINCT (t.user_id, t.round_id)) FILTER (WHERE t.kind = 'de
 const sumsAt = (r, pct) => {
   const stakes = num(r?.stakes);
   const payouts = num(r?.payouts);
-  // Yörünge is our own game: no provider takes a share of what it leaves.
+  // Our own games (OWN_PROVIDERS): no provider takes a share of what they leave.
   const theirs = stakes - payouts - num(r?.own_net);
   const fee = theirs > 0 ? Math.round((theirs * pct) / 100) : 0;
   return {

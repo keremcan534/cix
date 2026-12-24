@@ -89,11 +89,12 @@ helper of `crew-rule.mjs` (`notCrew`, `crewSeen`, `sameSide`, `isCrew`).
 Error sentences are Turkish and say what to do.
 
 **Chance features and cash-outs.** 18+ app. Şanslı hediye, Oda roketi and the providers' games are opened and closed by the
-owners from the panel: don't widen them, or change a rate or limit, unasked. The app's own old games (Oyun Salonu, Rüzgâr
-Gülü, Şanslı çanta) stay deleted. Yörünge came back on 22 Dec 2026 as a web game on our site, played through API
-oyunları (`docs/YORUNGE.md`): its code and words stay out of the APK, its coins move only through the games' wallet, and
-its page never states a limit, rate or chance. Gambling words may not reach the APK or the app's responses outside the
-places `app/tests/store-words.test.ts` and `server/api/test/app-words.test.mjs` allow.
+owners from the panel: don't widen them, or change a rate or limit, unasked. The app's own old games (Oyun Salonu, Şanslı
+çanta) stay deleted. Yörünge (22 Dec 2026, `docs/YORUNGE.md`) and Rüzgâr Gülü (24 Dec 2026, only an icon in the rooms,
+`docs/RUZGAR.md`) came back as web games on our site, played through API oyunları: their code, pictures and words stay out
+of the APK, their coins move only through the games' wallet, and their pages never state a limit, rate or chance. Gambling
+words may not reach the APK or the app's responses outside the places `app/tests/store-words.test.ts` and
+`server/api/test/app-words.test.mjs` allow.
 
 ## A feature is complete when
 
