@@ -36,6 +36,7 @@ import http from 'node:http';
 // First, so its console.error hook is in place before anything else runs.
 import { failed } from './reporting.mjs';
 import { accountDeleteRoutes, startEraseSweep, stopEraseSweep } from './account-delete.mjs';
+import { startAppleRevokes, stopAppleRevokes } from './apple-tokens.mjs';
 import { adminRoutes, startReportEvidenceSweep, stopReportEvidenceSweep } from './admin.mjs';
 import { userCardRoutes } from './user-card.mjs';
 import { userSummaryRoutes } from './user-summary.mjs';
@@ -762,6 +763,7 @@ function shutdown(signal) {
   stopFamilyStreamerSweep();
   stopBirthdays();
   stopEraseSweep();
+  stopAppleRevokes();
   stopWomanNoticeSweep();
   stopRocketSweep();
   stopDance();
@@ -844,6 +846,7 @@ startCallNoticeSweep();
 startFamilyStreamerSweep();
 startBirthdays();
 startEraseSweep();
+startAppleRevokes();
 startWomanNoticeSweep();
 startRocketSweep();
 startDance().catch((e) => console.error('dance start', e.message));

@@ -559,13 +559,15 @@ export async function googleSignIn(idToken: string, device?: string) {
 /**
  * Apple sign-in (iPhone): Apple's identity token and the nonce whose hash it carries open a session. `name` is the
  * name Apple gave on the first sign-in (later ones have none); the server uses it only for a new account.
+ * `code`, Apple's one-use authorization code, lets the server take the permission back when the account is erased.
  */
-export async function appleSignIn(idToken: string, nonce: string, name: string, device?: string) {
+export async function appleSignIn(idToken: string, nonce: string, name: string, device?: string, code?: string) {
   const r = await call<{ session: string; user: ServerMe; isNew: boolean }>('POST', '/api/auth/apple', {
     askRestore: true,
     idToken,
     nonce,
     ...(name ? { name } : {}),
+    ...(code ? { authorizationCode: code } : {}),
     deviceKey: await deviceKey(),
     deviceInfo: await myDevice(),
     ...(await integrity()),

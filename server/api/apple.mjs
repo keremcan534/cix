@@ -33,16 +33,17 @@ const yes = (v) => v === true || v === 'true';
 export const nonceHash = (raw) => crypto.createHash('sha256').update(raw).digest('hex');
 
 /**
- * The checked claims of an Apple identity token: `{ sub, email }` (email null when Apple left it out or did not
- * mark it verified; a private relay address is kept as it is). `nonce` is the original the app made. Anything wrong is a 401; Apple
- * unreachable (and no keys kept) is a 503.
+ * The checked claims of an Apple identity token: `{ sub, email, clientId }`. `email` is null when Apple left it out or
+ * did not mark it verified (a private relay address is kept as it is); `clientId` is the app of ours the token is for.
+ * `nonce` is the original the app made. Anything wrong is a 401; Apple unreachable (and no keys kept) is a 503.
  */
 export async function verifyAppleIdToken(idToken, nonce, audiences = appleClientIds(), now = Date.now()) {
   const c = await verifiedClaims(idToken, keyFor, bad);
   const t = now / 1000;
   if (c.iss !== ISSUER) throw bad();
   const aud = Array.isArray(c.aud) ? c.aud : [c.aud];
-  if (!aud.some((a) => audiences.includes(a))) throw bad();
+  const clientId = aud.find((a) => audiences.includes(a));
+  if (!clientId) throw bad();
   if (typeof c.exp !== 'number' || c.exp + SKEW_S < t) throw bad();
   if (typeof c.iat === 'number' && c.iat - SKEW_S > t) throw bad();
   if (typeof c.sub !== 'string' || !/^[0-9A-Za-z._-]{1,255}$/.test(c.sub)) throw bad();
@@ -51,5 +52,5 @@ export async function verifyAppleIdToken(idToken, nonce, audiences = appleClient
   const got = Buffer.from(c.nonce);
   if (want.length !== got.length || !crypto.timingSafeEqual(want, got)) throw bad();
   const email = typeof c.email === 'string' && c.email.length <= 320 && yes(c.email_verified ?? true) ? c.email : null;
-  return { sub: c.sub, email };
+  return { sub: c.sub, email, clientId };
 }

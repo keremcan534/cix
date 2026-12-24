@@ -21,6 +21,7 @@
 //                                                                       lines (≤10), the room; the last 20 direct messages between
 //                                                                       the two are copied by the server)
 //   POST   /api/contact/refusals { category, place }      → { counted: true, strikesLeft?, muted?, until? }  (a refusal the app made on its own)
+import { releaseAppleToken } from './apple-tokens.mjs';
 import { HttpError, PLAN_PER_CALL, UUID, ageOf, allow, assertClean, auth, blockedBetween, countRefusal, db, env, limit, profileOf, publicNoOf, publicText, readJson, selfUser, subActive, text, tx, userId } from './core.mjs';
 import { crewSeen } from './crew-rule.mjs';
 import { cleanDisplayName, reservedName } from './display-name.mjs';
@@ -291,6 +292,8 @@ export async function eraseAccount(c, id, phone) {
     await c.query("DELETE FROM otp_codes WHERE channel = 'email' AND target IN (SELECT subject FROM auth_identities WHERE user_id = $1 AND provider = 'email')", [id]);
     await c.query('DELETE FROM phone_claims WHERE user_id = $1', [id]);
     await c.query('DELETE FROM auth_identities WHERE user_id = $1', [id]);
+    // Apple ile giriş: its permission is taken back at Apple right after (apple-tokens.mjs); the erasure doesn't wait for it.
+    await releaseAppleToken(c, id);
     await c.query('DELETE FROM user_passwords WHERE user_id = $1', [id]);
     await leaveNow(c, id);
     await c.query('DELETE FROM follows WHERE follower = $1 OR followee = $1', [id]);
