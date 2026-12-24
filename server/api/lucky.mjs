@@ -33,7 +33,7 @@
 // only the gifts, none of the old data), behind Canlı ayarlar › Şanslı hediye (lucky_gifts_on, lucky-live-rules.mjs),
 // off by default. Off: GET /api/lucky answers active: false and no package, /api/config has no `luckyGifts`, the
 // catalog lists none of their videos, and a send is refused (409, code lucky_closed). Acil durum › Hediye stops sends
-// too (503). A win shows in its own room, on the packet below (from lucky_config.announceFrom), and a big one in every
+// too (503). An iPhone is always answered as if it were off (luckyFor). A win shows in its own room, on the packet below (from lucky_config.announceFrom), and a big one in every
 // room too (win-news.mjs, Canlı ayarlar › Kazanç duyurusu: its own floors, owners 14 Dec 2026).
 import crypto from 'node:crypto';
 
@@ -42,7 +42,7 @@ import { addBondCoins } from './bonds.mjs';
 import { GIFT_COUNTS } from './catalog.mjs';
 import { HttpError, REF, auth, blockedBetween, clientIp, db, filesOut, limit, readJson, selfUser, tx, userId } from './core.mjs';
 import { notCrew, roomCounts } from './crew-rule.mjs';
-import { assertOn } from './features.mjs';
+import { assertOn, isIphone } from './features.mjs';
 import { ROOM, announceGift, liveKitRoom, roomBanned } from './gifts.mjs';
 import { DEFAULT_CONFIG, MIN_AGE, ODDS_TOTAL, SHARE_PCT, checkConfig, checkShownLucky, drawMult, maxMult, shareDiamonds, shareOf, shownOf, sinceOf, withSince } from './lucky-rules.mjs';
 import { luckyArtAdmin, luckyArtOf, luckyArtRoutes, refreshLuckyArt } from './lucky-art.mjs';
@@ -121,13 +121,19 @@ async function wealthEnough(uid) {
 }
 /** Şanslı hediye is on (Canlı ayarlar › Şanslı hediye, lucky_gifts_on). */
 export const luckyOn = (s = live()) => !!s.luckyGiftsOn;
+/**
+ * On for the phone that asks: never an iPhone (owners, 24 Dec 2026: off in the first App Store version). Apple wants the
+ * odds shown before a random paid item is bought and the app shows none, so it opens again with the iPhone version that
+ * shows them, sent to review with it; not by a switch behind Apple's back.
+ */
+const luckyFor = (req) => luckyOn() && !isIphone(req);
 const closed = () => Object.assign(new HttpError(409, 'Şanslı hediyeler şu an kapalı'), { extra: { code: 'lucky_closed' } });
 
 export const luckyRoutes = {
   async 'GET /api/lucky'(req) {
     const me = await auth(req);
     // Switched off: no package to show and nothing else of them (an app reads `active` and shows nothing).
-    if (!luckyOn()) return { version: 0, active: false, gifts: [] };
+    if (!luckyFor(req)) return { version: 0, active: false, gifts: [] };
     const [cur, paid, mine, wealthOk] = await Promise.all([current(), paidToday(db), db.query('SELECT * FROM lucky_sends WHERE user_id = $1 ORDER BY id DESC LIMIT 20', [me.id]), wealthEnough(me.id)]);
     const { config } = cur;
     return {
@@ -179,7 +185,7 @@ export const luckyRoutes = {
     // A Şanslı hediye is a gift: Acil durum › Hediye stops it (503), and so does its own switch (Canlı ayarlar ›
     // Şanslı hediye, 409). After the replay: a send that went through keeps its answer.
     assertOn('gifts');
-    if (!luckyOn()) throw closed();
+    if (!luckyFor(req)) throw closed();
     if (!(await wealthEnough(me.id))) throw Object.assign(new HttpError(403, `Şanslı hediyeler Cömertlik Lv.${live().luckyMinWealth}${live().luckyMinCharm > 0 ? ` ya da Yankı Lv.${live().luckyMinCharm}` : ''} ve üstü için`), { extra: { code: 'lucky_wealth', need: live().luckyMinWealth } });
     for (const t of to) if (await blockedBetween(me.id, t)) throw new HttpError(403, 'Bu kişiye hediye gönderemezsin');
 

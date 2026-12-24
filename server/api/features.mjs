@@ -129,8 +129,8 @@ export function gate(method, path) {
 /** Cache-Control for the public config: phones may reuse it for 30 seconds. */
 export const CONFIG_CACHE = 'public, max-age=30';
 
-/** An iPhone's own request: iOS names its network library (Android's app is okhttp). Only for what the config says. */
-const isIphone = (req) => /\b(CFNetwork|Darwin|iPhone|iPad)\b/.test(String(req.headers['user-agent'] ?? ''));
+/** An iPhone's own request: iOS names its network library (Android's app is okhttp). For the config and Şanslı (lucky.mjs). */
+export const isIphone = (req) => /\b(CFNetwork|Darwin|iPhone|iPad)\b/.test(String(req.headers['user-agent'] ?? ''));
 
 export const configRoutes = {
   async 'GET /api/config'(req) {
@@ -145,9 +145,9 @@ export const configRoutes = {
     // videoSeats: the Video layouts' camera seats are open (room_video_on); off, the app shows them as Yakında.
     // adminSite: the staff's Yönetim is on the web (Canlı ayarlar › Yönetim sitesi); null keeps it in the app.
     // luckyGifts: Şanslı hediye is on (Canlı ayarlar › Şanslı hediye, lucky.mjs); only then, so an app that reads no
-    // such field (or a server without it) shows nothing of it. games: the API games are on (Canlı ayarlar › API
+    // such field (or a server without it) shows nothing of it; never on an iPhone (lucky.mjs luckyFor). games: the API games are on (Canlı ayarlar › API
     // oyunları games_on, game-providers.mjs), the same way. integrity: Android sign-ins ask Play for a token
     // (Canlı ayarlar › Cihaz güvenliği integrity_on with a service account, device-env.mjs); an older app ignores it.
-    return { minVersion, updateUrl, updateUrlIos: CONFIG.updateUrlIos, notice: s.notice, roomRules: s.roomRulesNotice, adminSite: s.adminSite, videoSeats: !!s.roomVideoOn, featuresOff: [...new Set([...CONFIG.featuresOff, ...s.featuresOff])], ...(s.luckyGiftsOn ? { luckyGifts: true } : {}), ...(s.gamesOn ? { games: true } : {}), ...(integrityOn(s) ? { integrity: true } : {}), v: catalogV(s), ...signInOf(env, s.otpPerHour) };
+    return { minVersion, updateUrl, updateUrlIos: CONFIG.updateUrlIos, notice: s.notice, roomRules: s.roomRulesNotice, adminSite: s.adminSite, videoSeats: !!s.roomVideoOn, featuresOff: [...new Set([...CONFIG.featuresOff, ...s.featuresOff])], ...(s.luckyGiftsOn && !iphone ? { luckyGifts: true } : {}), ...(s.gamesOn ? { games: true } : {}), ...(integrityOn(s) ? { integrity: true } : {}), v: catalogV(s), ...signInOf(env, s.otpPerHour) };
   },
 };
