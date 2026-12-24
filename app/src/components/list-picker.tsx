@@ -3,10 +3,11 @@
 // Profili düzenle. A field looks like the screen's own input (its `style`); a tap opens the list from the bottom, the
 // chosen row marked and scrolled into sight; the city list has a search box. The data: data/cities, lib/birth-date.
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { FlatList, Modal, Pressable, StyleSheet, View, type StyleProp, type TextStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { KeyboardAvoid } from '@/components/keyboard-avoid';
 import { Text, TextInput } from '@/components/text';
 import { cityChoices } from '@/data/cities';
 import { MONTHS, birthParts, birthText, birthYears, daysIn, setPart, type BirthParts } from '@/lib/birth-date';
@@ -45,48 +46,58 @@ export function ListSheet({ title, items, selected, onPick, onClose, search }: {
   const insets = useSafeAreaInsets();
   const [q, setQ] = useState('');
   const shown = useMemo(() => (q.trim() ? items.filter((i) => plain(i.label).includes(plain(q))) : items), [items, q]);
+  const list = useRef<FlatList<Item>>(null);
+  // Each letter shows its results from the first one, not from where the whole list was scrolled to.
+  const find = (text: string) => {
+    setQ(text);
+    list.current?.scrollToOffset({ offset: 0, animated: false });
+  };
   const at = selected === null ? -1 : shown.findIndex((i) => i.key === selected);
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={s.backdrop} onPress={onClose} accessibilityLabel="Kapat" />
-      <View style={[s.sheet, { backgroundColor: colors.card, paddingBottom: Math.max(16, insets.bottom + 8) }]}>
-        <View style={s.head}>
-          <Text style={[s.title, { color: colors.text }]}>{title}</Text>
-          <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel="Kapat">
-            <Ionicons name="close" size={22} color={colors.textDim} />
-          </Pressable>
-        </View>
-        {search && (
-          <View style={[s.search, { backgroundColor: colors.bg, borderColor: colors.border }]}>
-            <Ionicons name="search" size={16} color={colors.textDim} />
-            <TextInput value={q} onChangeText={setQ} placeholder="Ara" placeholderTextColor={colors.textDim} style={[s.searchInput, { color: colors.text }]} autoCorrect={false} accessibilityLabel="Listede ara" />
+      {/* The window doesn't shrink for the keyboard: without this it covers the search box and the results. */}
+      <KeyboardAvoid style={s.wrap}>
+        <Pressable style={s.backdrop} onPress={onClose} accessibilityLabel="Kapat" />
+        <View style={[s.sheet, search && s.searchSheet, { backgroundColor: colors.card, paddingBottom: Math.max(16, insets.bottom + 8) }]}>
+          <View style={s.head}>
+            <Text style={[s.title, { color: colors.text }]}>{title}</Text>
+            <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel="Kapat">
+              <Ionicons name="close" size={22} color={colors.textDim} />
+            </Pressable>
           </View>
-        )}
-        <FlatList
-          data={shown}
-          keyExtractor={(i) => i.key}
-          keyboardShouldPersistTaps="handled"
-          initialScrollIndex={at > 3 ? at - 3 : undefined}
-          getItemLayout={(_, index) => ({ length: ROW, offset: ROW * index, index })}
-          ListEmptyComponent={<Text style={[s.empty, { color: colors.textDim }]}>Bulunamadı</Text>}
-          renderItem={({ item }) => {
-            const on = item.key === selected;
-            return (
-              <Pressable
-                onPress={() => onPick(item.key)}
-                accessibilityRole="button"
-                accessibilityState={{ selected: on }}
-                style={({ pressed }) => [s.row, { borderBottomColor: colors.border }, (on || pressed) && { backgroundColor: colors.bg }]}
-              >
-                <Text style={[s.rowText, { color: colors.text }, on && s.rowOn]} numberOfLines={1}>
-                  {item.label}
-                </Text>
-                {on && <Ionicons name="checkmark" size={20} color={colors.primary} />}
-              </Pressable>
-            );
-          }}
-        />
-      </View>
+          {search && (
+            <View style={[s.search, { backgroundColor: colors.bg, borderColor: colors.border }]}>
+              <Ionicons name="search" size={16} color={colors.textDim} />
+              <TextInput value={q} onChangeText={find} placeholder="Ara" placeholderTextColor={colors.textDim} style={[s.searchInput, { color: colors.text }]} autoCorrect={false} accessibilityLabel="Listede ara" />
+            </View>
+          )}
+          <FlatList
+            ref={list}
+            data={shown}
+            keyExtractor={(i) => i.key}
+            keyboardShouldPersistTaps="handled"
+            initialScrollIndex={at > 3 ? at - 3 : undefined}
+            getItemLayout={(_, index) => ({ length: ROW, offset: ROW * index, index })}
+            ListEmptyComponent={<Text style={[s.empty, { color: colors.textDim }]}>Bulunamadı</Text>}
+            renderItem={({ item }) => {
+              const on = item.key === selected;
+              return (
+                <Pressable
+                  onPress={() => onPick(item.key)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: on }}
+                  style={({ pressed }) => [s.row, { borderBottomColor: colors.border }, (on || pressed) && { backgroundColor: colors.bg }]}
+                >
+                  <Text style={[s.rowText, { color: colors.text }, on && s.rowOn]} numberOfLines={1}>
+                    {item.label}
+                  </Text>
+                  {on && <Ionicons name="checkmark" size={20} color={colors.primary} />}
+                </Pressable>
+              );
+            }}
+          />
+        </View>
+      </KeyboardAvoid>
     </Modal>
   );
 }
@@ -162,8 +173,11 @@ export function BirthDatePicker({ value, onChange, style, textStyle }: { value: 
 const s = StyleSheet.create({
   field: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   fieldText: { flex: 1, minWidth: 0 },
+  wrap: { flex: 1 },
   backdrop: { flex: 1, backgroundColor: SCRIM },
   sheet: { maxHeight: '70%', borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 16, paddingHorizontal: 16, boxShadow: '0 -8px 28px rgba(0,0,0,0.25)' },
+  // As tall with one result as with all of them, so the search box doesn't move under the finger with every letter.
+  searchSheet: { height: '70%' },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
   title: { fontSize: 17, fontWeight: '800' },
   search: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, marginBottom: 8 },
