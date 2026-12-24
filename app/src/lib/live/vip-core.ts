@@ -308,6 +308,8 @@ export function createVipBilling<U>(d: VipBillingDeps<U>) {
     async retrySaved() {
       if (ready && unanswered.size) await reconcile().catch(() => {});
     },
+    /** The store's prices; null when the store couldn't be asked just now. */
+    prices: (ids: string[]): Promise<SubProduct[] | null> => (ready ? d.store.products(ids).catch(() => null) : Promise.resolve(null)),
     products: (ids: string[]) => (ready ? d.store.products(ids).catch(() => [] as SubProduct[]) : Promise.resolve([] as SubProduct[])),
     /** Opens Play's sheet for one plan and waits for its outcome. One purchase at a time. */
     async buy(productId: string): Promise<VipOutcome> {

@@ -35,6 +35,8 @@ import { STORE_TAB_ART } from '@/components/StoreArt';
 import { voiceOf } from '@/components/room/voice-wave';
 
 type Tab = CosmeticKind | 'emoji' | 'season';
+/** The lock's and the clock's ink on the pale "locked" button: its words' own (components/fx/float TONES). */
+const LOCKED_INK = '#6B4C5A';
 /**
  * The shop's tabs, in order (no rides: owners, 23 Dec 2026, an entry effect is the one name). Sezonluk (owner, 8 Dec
  * 2026) first: the burç seasons' and special days' frames, bubbles and the rest, grouped by the event (lib/season-core);
@@ -116,7 +118,7 @@ export default function StoreScreen() {
     if (inventory.has(c.id) && !isEquipped && wearNeed(c.minVip, vipLevel))
       return (
         <PressableScale hitSlop={7} onPress={() => router.push('/vip')}>
-          <GlossButton label={`VIP ${c.minVip}`} tone="locked" small icon={<Ionicons name="lock-closed" size={12} color={t.dark ? '#C7D2E5' : t.colors.textDim} />} />
+          <GlossButton label={`VIP ${c.minVip}`} tone="locked" small icon={<Ionicons name="lock-closed" size={12} color={LOCKED_INK} />} />
         </PressableScale>
       );
     if (inventory.has(c.id))
@@ -126,7 +128,7 @@ export default function StoreScreen() {
         </PressableScale>
       );
     // "Yakında" (Yönetim › Mağaza): on the shelf, not sold yet.
-    if (c.soon) return <GlossButton label="Yakında" tone="locked" small icon={<Ionicons name="time-outline" size={12} color={t.dark ? '#C7D2E5' : t.colors.textDim} />} />;
+    if (c.soon) return <GlossButton label="Yakında" tone="locked" small icon={<Ionicons name="time-outline" size={12} color={LOCKED_INK} />} />;
     if (c.minVip && vipLevel < c.minVip)
       return (
         <PressableScale
@@ -136,7 +138,7 @@ export default function StoreScreen() {
             router.push('/vip');
           }}
         >
-          <GlossButton label={`VIP ${c.minVip}`} tone="locked" small icon={<Ionicons name="lock-closed" size={12} color={t.dark ? '#C7D2E5' : t.colors.textDim} />} />
+          <GlossButton label={`VIP ${c.minVip}`} tone="locked" small icon={<Ionicons name="lock-closed" size={12} color={LOCKED_INK} />} />
         </PressableScale>
       );
     // A free one (price 0, Yönetim › Mağaza) is taken the same way, with nothing paid.
@@ -224,20 +226,28 @@ export default function StoreScreen() {
                     {owned ? (
                       <Text style={styles.owned}>✓ Açık</Text>
                     ) : p.soon || (!liveMode() && (p.price > 0 || !!p.minVip)) ? (
-                      <GlossButton label="Yakında" tone="locked" small icon={<Ionicons name="time-outline" size={12} color={t.dark ? '#C7D2E5' : t.colors.textDim} />} />
+                      <GlossButton label="Yakında" tone="locked" small icon={<Ionicons name="time-outline" size={12} color={LOCKED_INK} />} />
                     ) : p.minVip && !p.price ? (
                       <View>
-                        <GlossButton label={`VIP ${p.minVip}`} tone="locked" small icon={<Ionicons name="lock-closed" size={12} color={t.dark ? '#C7D2E5' : t.colors.textDim} />} />
+                        <GlossButton label={`VIP ${p.minVip}`} tone="locked" small icon={<Ionicons name="lock-closed" size={12} color={LOCKED_INK} />} />
                       </View>
                     ) : (
                       <PressableScale
                         hitSlop={7}
                         onPress={() => {
-                          const err = buyEmojiPack(p.id);
-                          if (err) showAlert('Satın alınamadı', err);
+                          const buyNow = () => {
+                            const err = buyEmojiPack(p.id);
+                            if (err) showAlert('Satın alınamadı', err);
+                          };
+                          // Coins go only after a yes, as with every other thing in the shop.
+                          if (p.price <= 0) return buyNow();
+                          showAlert(p.name, `${p.price.toLocaleString('tr-TR')} jeton karşılığında kalıcı olarak alınsın mı?`, [
+                            { text: 'Vazgeç', style: 'cancel' },
+                            { text: 'Satın al', onPress: buyNow },
+                          ]);
                         }}
                       >
-                        <GlossButton label={String(p.price)} small icon={<Icon3D name="coin" size={16} />} />
+                        <GlossButton label={p.price > 0 ? p.price.toLocaleString('tr-TR') : 'Al'} small icon={<Icon3D name="coin" size={16} />} />
                       </PressableScale>
                     )}
                   </View>
@@ -303,7 +313,7 @@ export default function StoreScreen() {
       </ScrollView>
       </View>
       <Text style={styles.footer}>Kozmetik satın alımları komisyon programına dahil değildir.</Text>
-      <FramePreviewSheet item={framePreview} onClose={() => setFrameShown(null)} footer={framePreview ? cta(framePreview, () => setFrameShown(null)) : undefined} />
+      <FramePreviewSheet item={framePreview ? { ...framePreview, ...chosenOf(framePreview) } : null} onClose={() => setFrameShown(null)} footer={framePreview ? cta(framePreview, () => setFrameShown(null)) : undefined} />
       {giftShown && <ShopGiftSheet item={shopCosmetics().find((c) => c.id === giftShown && canGift(c)) ?? null} to={giftPerson} onClose={() => setGiftShown(null)} />}
       {preview &&
         (previewMedia ? (

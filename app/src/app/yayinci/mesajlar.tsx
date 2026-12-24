@@ -7,6 +7,8 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, Switch, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { KeyboardAvoid } from '@/components/keyboard-avoid';
+import { LoadError } from '@/components/load-error';
 import { Text, TextInput } from '@/components/text';
 import { Button, Card, Header } from '@/components/ui';
 import { showAlert } from '@/lib/alert';
@@ -23,6 +25,7 @@ export default function AutoMessages() {
   const [drafts, setDrafts] = useState<Record<number, string>>({});
   const [busy, setBusy] = useState<number | null>(null);
 
+  const [tries, setTries] = useState(0);
   useEffect(() => {
     if (!liveMode()) return;
     loadTemplates()
@@ -31,7 +34,7 @@ export default function AutoMessages() {
         setDrafts(Object.fromEntries(d.templates.map((t) => [t.no, t.text])));
       })
       .catch((e) => setFailed(message(e)));
-  }, []);
+  }, [tries]);
 
   const apply = (d: Templates, no: number) => {
     setData(d);
@@ -71,12 +74,10 @@ export default function AutoMessages() {
   return (
     <SafeAreaView style={s.safe}>
       <Header title="Otomatik Mesajlarım" />
+      <KeyboardAvoid style={{ flex: 1 }}>
       <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
         {failed ? (
-          <Card>
-            <Text style={s.title}>Açılamadı</Text>
-            <Text style={s.dim}>{failed}</Text>
-          </Card>
+          <LoadError text={failed} onRetry={() => (setFailed(null), setTries((n) => n + 1))} />
         ) : !data ? (
           <ActivityIndicator color={colors.textDim} style={{ marginTop: 40 }} />
         ) : (
@@ -146,6 +147,7 @@ export default function AutoMessages() {
           </>
         )}
       </ScrollView>
+      </KeyboardAvoid>
     </SafeAreaView>
   );
 }

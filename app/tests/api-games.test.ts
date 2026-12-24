@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import { describe, test } from 'node:test';
 import vm from 'node:vm';
 
-import { BRIDGE_JS, GAME_CALLS, NO_GAMES, appEventJs, gameCallOf, isLobby, isSplashGone, mayNavigate, parseApiGames, parseApiLaunch, safeUrl, stageOf, vibrateMs } from '@/lib/api-games-core';
+import { BRIDGE_JS, GAME_CALLS, NO_GAMES, appEventJs, gameCallOf, isLobby, isSplashGone, leavesApp, mayNavigate, parseApiGames, parseApiLaunch, safeUrl, stageOf, vibrateMs } from '@/lib/api-games-core';
 import { EMPTY_CONFIG, parseConfig } from '@/lib/remote-config';
 
 const SRC = resolve(import.meta.dirname, '../src');
@@ -58,6 +58,9 @@ describe('API oyunları: sunucunun cevabı', () => {
     assert.equal(safeUrl('https://x'), 'https://x/');
     assert.equal(mayNavigate('market://details?id=x'), false);
     assert.equal(isLobby('similarclub://oyunlar'), true);
+    // A frame inside the game: its own pages load, an address that opens another app doesn't.
+    for (const u of ['https://a.b/c', 'about:blank', 'about:srcdoc', 'data:text/html,x', 'blob:https://a.b/1', '']) assert.equal(leavesApp(u), false, u);
+    for (const u of ['tel:155', 'market://details?id=x', 'intent://x#Intent;end', 'sms:1', 'whatsapp://send']) assert.equal(leavesApp(u), true, u);
   });
 
   test('oyunlar sunucudan açılmadıkça yok (Şanslı hediye gibi): yalnız gerçek true açar', () => {
@@ -155,7 +158,8 @@ describe('Oda oyunları: oyunun üstüne efekt çizilmez', () => {
   test('Şanslı şeritleri ve tekrar tekerleği oyun açıkken alta iner', () => {
     const room = read('components/room/live-room.tsx');
     assert.match(room, /const overGame = gamesOpen \|\| tableEnd > 0;/);
-    assert.match(room, /<LuckyStrips [^>]*under=\{overGame\}/);
+    assert.match(room, /<LuckyAir [^>]*under=\{overGame\}/);
+    assert.match(read('components/room/room-air.tsx'), /<LuckyStrips [^>]*under=\{under\}/);
     assert.match(room, /<ComboWheel [^\n]*under=\{overGame\}/);
     for (const f of ['lucky-banner', 'gift-combo']) assert.match(read(`components/room/${f}.tsx`), /under && \{ zIndex: 0 \}/, f);
   });

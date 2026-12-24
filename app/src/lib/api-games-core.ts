@@ -114,6 +114,9 @@ export function parseApiLaunch(v: unknown): ApiLaunch | null {
  */
 export const mayNavigate = (url: string) => safeUrl(url) !== null;
 
+/** An address inside a game's frame that would open another app (a phone call, a store, an intent): never followed. */
+export const leavesApp = (url: string) => /^[a-z][a-z0-9+.-]*:/i.test(url) && !/^(https?|about|data|blob|javascript):/i.test(url);
+
 /** The game's way back (the server's `{lobby}`, similarclub://oyunlar): the screen closes the game. */
 export const isLobby = (url: string) => /^similarclub:\/\/oyunlar\b/i.test(url);
 

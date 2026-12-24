@@ -211,12 +211,13 @@ function rig(opts: { saved?: SavedToken[]; owned?: StorePurchase[]; storeName?: 
     account: ACCOUNT as string | null,
     emitPurchase: (_p: StorePurchase) => {},
     emitError: (_e: StoreError) => {},
+    products: async (ids: string[]): Promise<{ id: string; price: string }[]> => ids.map((id) => ({ id, price: '₺29,99' })),
   };
   let balance = 0;
   const credited = new Set<string>();
   const store: StoreAdapter = {
     connect: async () => s.connectOk,
-    products: async (ids) => ids.map((id) => ({ id, price: '₺29,99' })),
+    products: (ids) => s.products(ids),
     async buy(productId, accountId) {
       s.bought.push([productId, accountId]);
       log.push(`buy:${productId}`);
@@ -465,6 +466,20 @@ describe('Satın alma akışı', () => {
     assert.equal(await off.billing.start(), false);
     assert.deepEqual(await off.billing.buy('coins_1000'), { kind: 'unavailable' });
     assert.deepEqual(await off.billing.products(['coins_1000']), []);
+    assert.equal(await off.billing.prices(['coins_1000']), null);
+  });
+
+  test('mağaza fiyatı okunamadı ile mağazada ürün yok ayrı şeylerdir', async () => {
+    const { s, billing } = rig();
+    await billing.start();
+    assert.deepEqual(await billing.prices(['coins_1000']), [{ id: 'coins_1000', price: '₺29,99' }]);
+    s.products = async () => [];
+    assert.deepEqual(await billing.prices(['coins_1000']), []);
+    s.products = async () => {
+      throw new Error('network');
+    };
+    assert.equal(await billing.prices(['coins_1000']), null);
+    assert.deepEqual(await billing.products(['coins_1000']), []);
   });
 
   test('Play sonucu gecikirse ekran bekleyen notuyla kapanır; sonuç gelince yine yüklenir', async () => {

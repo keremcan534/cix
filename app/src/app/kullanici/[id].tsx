@@ -246,7 +246,10 @@ function UserProfile() {
           // The block (or unblock) just sent may reach the server after this read: read again until it is there.
           if (!isMe && counts.blockedByMe !== isBlocked && tries++ < 3) retry = setTimeout(read, 1000);
         })
-        .catch(() => {});
+        // The counts and the badges stayed empty for the whole visit after one lost read.
+        .catch(() => {
+          if (alive && tries++ < 3) retry = setTimeout(read, 3000);
+        });
     read();
     if (isMe) {
       // My own profile: a sign-up photo the server never got goes up now (lib/live/profile loadMe).
