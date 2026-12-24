@@ -3,7 +3,7 @@
 Burç sezonları ve özel günler (resmî tatiller, millî bayramlar, anma günleri, dinî günler, uluslararası günler, SimilarClub
 etkinlikleri, kampanyalar) tek takvimde. Sahiplerin iki şartnamesi (Zodiac Season Engine, Special Days & Calendar Event
 Engine) ve 6 Aralık 2026 kararları. Kod: `server/api/calendar.mjs`, kurallar `calendar-rules.mjs`, tablolar migration 233
-ve 327 (yıllık setler). Panelde tarihler **Takvim ve Özel Günler**, ürünler **Hediye ve mağaza › Sezonluk** sayfasında.
+ve 328 (yıllık setler). Panelde tarihler **Takvim ve Özel Günler**, ürünler **Hediye ve mağaza › Sezonluk** sayfasında.
 
 ## Nasıl çalışır
 

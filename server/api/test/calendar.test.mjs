@@ -384,8 +384,8 @@ describe('Takvim ve Özel Günler', () => {
 
   test('göç: eski bağlar kendi yılının setine girer; geri alınıp yeniden uygulanır', async () => {
     const dir = path.join(import.meta.dirname, '..', 'migrations');
-    const up = fs.readFileSync(path.join(dir, '327_season_sets.sql'), 'utf8');
-    const down = fs.readFileSync(path.join(dir, 'down', '327_season_sets.down.sql'), 'utf8');
+    const up = fs.readFileSync(path.join(dir, '328_season_sets.sql'), 'utf8');
+    const down = fs.readFileSync(path.join(dir, 'down', '328_season_sets.down.sql'), 'utf8');
     // One item in every seeded event, in the set the server shows for it now.
     await h.sql.query('DELETE FROM calendar_items');
     const evs = (await list()).events.filter((e) => e.key);
