@@ -1,7 +1,7 @@
 // Profiles, follows, blocks, reports and account deletion.
 //
 //   PATCH  /api/me      { name?, username?, gender?, birthDate?, city?, bio?, interests?, avatarUrl?, coverUrl? } → { user }
-//   DELETE /api/me                                        → { deleted: true }
+//   (DELETE /api/me: account-delete.mjs; what an erasure takes away is eraseAccount here)
 //   GET    /api/user?id=&visit=1                          → { user }  (public profile + counts (oneWay: Takipçi / Takip without friends) + relation; visit=1 from the profile screen records a visit;
 //                                                                       levels, friends, gifts, staff, extras and album: profiles.mjs;
 //                                                                       room: the room they are in now or null, presence-room.mjs;
@@ -25,7 +25,7 @@ import { HttpError, PLAN_PER_CALL, UUID, ageOf, allow, assertClean, auth, blocke
 import { crewSeen } from './crew-rule.mjs';
 import { cleanDisplayName, reservedName } from './display-name.mjs';
 import { CATEGORIES } from './contact-filter.mjs';
-import { assertRecentSignIn, withSignIn } from './auth.mjs';
+import { withSignIn } from './auth.mjs';
 import { notify } from './push.mjs';
 import { line } from './live-line.mjs';
 import { autoFromReports } from './sanctions.mjs';
@@ -37,7 +37,7 @@ import { eraseWelcomes } from './rank-room-welcome.mjs';
 import { eraseCustomEntry } from './rank-custom-entry.mjs';
 import { familyOf, leaveFamily } from './families.mjs';
 import { dropFromQueues } from './music.mjs';
-import { keyOf, removeFiles, removeUserFiles, verifyUpload } from './media.mjs';
+import { keyOf, removeFiles, verifyUpload } from './media.mjs';
 import { presenceOf, privacyMap, privacyOf, shownToViewer } from './privacy.mjs';
 import { cardsMore, medalsOf, privateMore, profileMore } from './profiles.mjs';
 import { cityDistance } from './city-coords.mjs';
@@ -245,8 +245,35 @@ async function tellVisit(owner, visitor) {
   else notify([owner], { title: 'Profil ziyareti', body: 'Biri profiline baktı. Kim olduğunu abonelikle görebilirsin.', data: { type: 'visit' } });
 }
 
-/** The erasure of DELETE /api/me inside transaction `c`, for account `id` (its phone `phone`); also the admin's
- * deletion of test accounts (admin.mjs). */
+/**
+ * Takes account `id` off everything that is live, in the caller's transaction (its row locked): signed out everywhere,
+ * no notifications, out of calls, seats and game tables. "Hesabı sil" does this at once (account-delete.mjs), the
+ * erasure again for what came since.
+ */
+export async function leaveNow(c, id) {
+  await c.query('DELETE FROM push_tokens WHERE user_id = $1', [id]);
+  await c.query('DELETE FROM sessions WHERE user_id = $1', [id]);
+  // 1v1: out of the match queue, an open call ends (the paid rows stay as accounting records).
+  await c.query('DELETE FROM match_queue WHERE user_id = $1', [id]);
+  await c.query("UPDATE calls SET status = CASE WHEN status = 'live' THEN 'ended' ELSE 'cancelled' END, end_reason = 'deleted', ended_at = now() WHERE (caller = $1 OR callee = $1) AND status IN ('ringing', 'live')", [id]);
+  // Off any Patron koltuğu they sit on (boss-seat.mjs); the rooms read it empty.
+  await c.query('UPDATE rooms SET boss_id = NULL, boss_since = NULL, boss_until = NULL, boss_spent = 0 WHERE boss_id = $1', [id]);
+  // Their mic invites (room-social.mjs).
+  await c.query('DELETE FROM room_mic_invites WHERE from_user = $1 OR to_user = $1', [id]);
+  // The game table they opened, sit at or held a seat of in this hand (tables.mjs): free, kept only while it is played.
+  await c.query("DELETE FROM game_tables WHERE opened_by = $1 OR players @> ARRAY[$1::uuid] OR state->'held' ? $1::text", [id]);
+}
+
+/**
+ * The erasure of account `id` (its phone `phone`) inside transaction `c`: when "Hesabı sil"s wait is over
+ * (account-delete.mjs eraseDue), or at once by an admin (admin.mjs). Personal data goes: profile fields, phone number,
+ * sign-in key, the linked Google account and e-mail address (with their pending codes and phone checks), sessions, push
+ * tokens, follows, blocks, messages, contact-filter refusal counts, own rooms. The id, ledger, gifts and purchases stay,
+ * because financial records must be kept; they no longer point to anything personal. The phone number, the address, the
+ * Google account and the device are free again for a new account. Never refused for a mute: the sanction records and the
+ * device link stay, and a general mute still running moves to a new account made on the same device (sanctions.mjs
+ * carryMutes).
+ */
 export async function eraseAccount(c, id, phone) {
     // Its row first, for the whole erasure: a follow under way (POST /api/follow, which key-locks both rows) finishes
     // before, and its row goes below; one that comes later waits and finds the account gone. The UPDATE alone would
@@ -255,7 +282,7 @@ export async function eraseAccount(c, id, phone) {
     await c.query(
       `UPDATE users SET name = 'Silinmiş hesap', username = NULL, gender = NULL, birth_date = NULL, city = NULL, bio = '',
          interests = '{}', avatar_url = NULL, cover_url = NULL, avatar_anim_url = NULL, avatar_anim_until = NULL, avatar_anim_src = NULL, voice_url = NULL, voice_ms = NULL, voice_at = NULL, device_key_hash = NULL, phone = NULL, equipped = '{}',
-         deleted_at = now() WHERE id = $1`,
+         deleted_at = now(), erase_at = NULL, erase_hold = NULL WHERE id = $1`,
       [id],
     );
     // Shop items are revoked (a special ID is free again); the rows stay as accounting records.
@@ -265,8 +292,7 @@ export async function eraseAccount(c, id, phone) {
     await c.query('DELETE FROM phone_claims WHERE user_id = $1', [id]);
     await c.query('DELETE FROM auth_identities WHERE user_id = $1', [id]);
     await c.query('DELETE FROM user_passwords WHERE user_id = $1', [id]);
-    await c.query('DELETE FROM push_tokens WHERE user_id = $1', [id]);
-    await c.query('DELETE FROM sessions WHERE user_id = $1', [id]);
+    await leaveNow(c, id);
     await c.query('DELETE FROM follows WHERE follower = $1 OR followee = $1', [id]);
     await c.query('DELETE FROM blocks WHERE blocker = $1 OR blocked = $1', [id]);
     await c.query('DELETE FROM profile_visits WHERE owner_id = $1 OR visitor_id = $1', [id]);
@@ -302,9 +328,6 @@ export async function eraseAccount(c, id, phone) {
     await c.query('DELETE FROM chat_days WHERE lo = $1 OR hi = $1', [id]);
     // The wait after leaving a family as a streamer (families.mjs).
     await c.query('DELETE FROM family_cooldowns WHERE user_id = $1', [id]);
-    // 1v1: out of the match queue, an open call ends (the paid rows stay as accounting records).
-    await c.query('DELETE FROM match_queue WHERE user_id = $1', [id]);
-    await c.query("UPDATE calls SET status = CASE WHEN status = 'live' THEN 'ended' ELSE 'cancelled' END, end_reason = 'deleted', ended_at = now() WHERE (caller = $1 OR callee = $1) AND status IN ('ringing', 'live')", [id]);
     // Anlar: their posts (with the likes and comments on them), their likes and comments elsewhere.
     await c.query('DELETE FROM moment_likes WHERE user_id = $1', [id]);
     await c.query('DELETE FROM moment_comment_likes WHERE user_id = $1', [id]);
@@ -315,8 +338,6 @@ export async function eraseAccount(c, id, phone) {
     await c.query('DELETE FROM moments WHERE author = $1', [id]);
     await c.query('DELETE FROM contact_refusals WHERE user_id = $1', [id]);
     await c.query('DELETE FROM room_admins WHERE user_id = $1', [id]);
-    // Off any Patron koltuğu they sit on (boss-seat.mjs); the rooms read it empty.
-    await c.query('UPDATE rooms SET boss_id = NULL, boss_since = NULL, boss_until = NULL, boss_spent = 0 WHERE boss_id = $1', [id]);
     // Room music: no longer a DJ; their library goes, and with it what they had queued in rooms.
     await c.query('DELETE FROM room_djs WHERE user_id = $1', [id]);
     await c.query('UPDATE music_tracks SET removed_at = now() WHERE owner = $1 AND removed_at IS NULL', [id]);
@@ -345,15 +366,12 @@ export async function eraseAccount(c, id, phone) {
     await c.query('DELETE FROM agency_messages WHERE author = $1', [id]);
     // No longer an agency assistant (agency-assistants.mjs): no share from now on; the share records stay.
     await c.query("UPDATE agency_assistants SET ended_at = now(), end_reason = 'deleted' WHERE user_id = $1 AND ended_at IS NULL", [id]);
-    // Room social (room-social.mjs): their mic invites, poll votes and polls, and the follower invites they sent or
+    // Room social (room-social.mjs): their poll votes and polls, and the follower invites they sent or
     // that were for their account.
-    await c.query('DELETE FROM room_mic_invites WHERE from_user = $1 OR to_user = $1', [id]);
     await c.query('DELETE FROM room_poll_votes WHERE user_id = $1', [id]);
     await c.query('UPDATE room_polls SET closed_by = NULL WHERE closed_by = $1', [id]);
     await c.query('DELETE FROM room_polls WHERE creator = $1', [id]);
     await c.query('DELETE FROM room_follower_invites WHERE owner_id = $1 OR sent_by = $1', [id]);
-    // The game table they opened, sit at or held a seat of in this hand (tables.mjs): free, kept only while it is played.
-    await c.query("DELETE FROM game_tables WHERE opened_by = $1 OR players @> ARRAY[$1::uuid] OR state->'held' ? $1::text", [id]);
     // Following rooms (room-follow.mjs): the rooms they follow, who follows theirs, and their "room opened" notices.
     // The follow counts the room reads keep drop for theirs and each room they followed (at most ROOM_FOLLOW_MAX).
     await c.query('DELETE FROM room_follows WHERE owner_id = $1', [id]);
@@ -526,26 +544,6 @@ export const socialRoutes = {
       if (e.code === '23505') throw new HttpError(409, 'Bu kullanıcı adı alınmış');
       throw e;
     }
-  },
-
-  /**
-   * Account deletion (Play and Apple require it in the app). Personal data goes: profile fields, phone number,
-   * sign-in key, the linked Google account and e-mail address (with their pending codes and phone checks),
-   * sessions, push tokens, follows, blocks, messages, contact-filter refusal counts, own rooms. The id, ledger,
-   * gifts and purchases stay, because financial records must be kept; they no longer point to anything personal.
-   * The phone number, the address, the Google account and the device are free again for a new account.
-   * Never refused for a mute (UK GDPR erasure; a ban already stops auth): the sanction records and the device
-   * link stay, and a general mute still running moves to a new account made on the same device
-   * (sanctions.mjs carryMutes).
-   */
-  async 'DELETE /api/me'(req) {
-    const u = await auth(req);
-    // For good, with every way in: only a recent sign-in, never a session that may have been taken (audit auth#4).
-    assertRecentSignIn(u);
-    await tx((c) => eraseAccount(c, u.id, u.phone));
-    // Their photos and music leave the storage too, once the account is gone.
-    removeUserFiles(u.id);
-    return { deleted: true };
   },
 
   async 'GET /api/user'(req, url) {

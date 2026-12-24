@@ -223,6 +223,8 @@ export const PANEL_ROUTES = new Set([
   // The names behind the account ids in the panel's own books (public-no.mjs): Ana panel's source records.
   'GET /api/admin/people/names',
   'POST /api/admin/users/delete',
+  // Silinmeyi bekleyen hesaplar (account-delete.mjs): who asked to delete their account and is within the 7 days.
+  'GET /api/admin/users/deleting',
   'POST /api/admin/users/room-level',
   // Doğum tarihini düzelt (admin.mjs): the app takes it once; the panel corrects it with a reason, audited.
   'POST /api/admin/users/birth-date',

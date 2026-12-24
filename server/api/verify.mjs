@@ -319,11 +319,12 @@ async function refresh(row) {
     } else if (g?.gender === 'Kadın' && !g.woman_staff_only && row.avatar_url) estimate = await estimateGender(row.avatar_url, row.user_id);
   }
   return tx(async (c) => {
-    const u = (await c.query('SELECT id, gender, avatar_url, deleted_at, woman_staff_only FROM users WHERE id = $1 FOR NO KEY UPDATE', [row.user_id])).rows[0];
+    const u = (await c.query('SELECT id, gender, avatar_url, deleted_at, erase_at, woman_staff_only FROM users WHERE id = $1 FOR NO KEY UPDATE', [row.user_id])).rows[0];
     const x = (await c.query('SELECT * FROM identity_checks WHERE id = $1 FOR UPDATE', [row.id])).rows[0];
     if (!u || !x) return x ?? row;
-    // A withdrawn consent, a deleted account or a provider copy already deleted: nothing of the person comes back.
-    if (u.deleted_at || x.provider_deleted_at || (x.reasons ?? []).includes('withdrawn')) return x;
+    // A withdrawn consent, an erased account or a provider copy already deleted: nothing of the person comes back. (An
+    // account waiting to be erased keeps its answer: it may still come back, account-wait.mjs.)
+    if ((u.deleted_at && !u.erase_at) || x.provider_deleted_at || (x.reasons ?? []).includes('withdrawn')) return x;
     const provider = r.status ?? x.provider_status;
     if (x.decided_by) {
       await c.query('UPDATE identity_checks SET provider_status = $2 WHERE id = $1', [x.id, provider]);
@@ -460,7 +461,7 @@ export async function sweepChecks() {
     // never was a provider session).
     await db.query(
       `DELETE FROM identity_checks i USING users u
-        WHERE u.id = i.user_id AND (u.deleted_at IS NOT NULL OR 'withdrawn' = ANY(i.reasons)) AND (i.session_id IS NULL OR i.provider_deleted_at IS NOT NULL)`,
+        WHERE u.id = i.user_id AND ((u.deleted_at IS NOT NULL AND u.erase_at IS NULL) OR 'withdrawn' = ANY(i.reasons)) AND (i.session_id IS NULL OR i.provider_deleted_at IS NOT NULL)`,
     );
     return { closed: closed.rowCount, deleted };
   } finally {

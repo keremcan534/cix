@@ -28,8 +28,13 @@ const until = async (check, what, ms = 5000) => {
 describe('Hesap silme', () => {
   test('her yabancı anahtarın, silinen tablodaki satırı bulacak dizini var', async () => {
     const src = fs.readFileSync(path.join(import.meta.dirname, '..', 'social.mjs'), 'utf8');
-    const start = src.indexOf('export async function eraseAccount');
-    const body = src.slice(start, src.indexOf('\n}\n', start));
+    const bodyOf = (name) => {
+      const start = src.indexOf(`export async function ${name}(`);
+      assert.ok(start > 0, name);
+      return src.slice(start, src.indexOf('\n}\n', start));
+    };
+    // leaveNow: what ends at once with "Hesabı sil", part of the erasure too.
+    const body = bodyOf('eraseAccount') + bodyOf('leaveNow');
     const deleted = new Set([...body.matchAll(/DELETE FROM (\w+)/g)].map((m) => m[1]));
     assert.ok(deleted.has('messages') && deleted.has('family_messages') && deleted.has('moments'), 'silme kodu okundu');
     // Rows a cascade deletes are deleted too: their children are checked as well.

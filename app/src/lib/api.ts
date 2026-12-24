@@ -16,6 +16,7 @@ import { getRandomBytes } from 'expo-crypto';
 
 import type { RoomBackground } from '@/data/catalog';
 import { noteContactStrike, type ContactStrike } from '@/lib/contact-filter';
+import type { SignInWay } from '@/lib/delete-wait';
 import { integrityFor } from '@/lib/device-check';
 import type { IntegrityField } from '@/lib/device-check-core';
 import { deviceInfo } from '@/lib/device-info';
@@ -86,6 +87,9 @@ export type ErrorData = {
   preview?: LivePreviewLine[];
   /** 409 device_has_account: how the account already on this phone signs in ('email' | 'google' | 'apple' | 'phone'). */
   method?: string;
+  /** 403 delete_pending: a waiting account's day, the server's clock and the one-use key (lib/delete-wait). */
+  eraseAt?: unknown;
+  restoreToken?: unknown;
   /** 409 price_changed: the price now (check before use: movedPrice). */
   price?: unknown;
 };
@@ -463,7 +467,7 @@ export const otpStart = (phone: string) => call<{ sent: boolean; retryAfter: num
 /** Phone sign-in, step 2: the code and step 1's `challenge` open a session. `isNew` = a new account (ask for the profile next),
  *  `needsPassword` = it has no password yet (ask for one next; false from an older server, which has none). */
 export async function otpVerify(phone: string, code: string, challenge: string, name?: string, device?: string) {
-  const r = await call<{ session: string; user: ServerUser; isNew: boolean; needsPassword?: boolean }>('POST', '/api/auth/otp/verify', { phone, code, challenge, name, deviceKey: await deviceKey(), deviceInfo: await myDevice(), ...(await integrity()), device });
+  const r = await call<{ session: string; user: ServerUser; isNew: boolean; needsPassword?: boolean }>('POST', '/api/auth/otp/verify', { askRestore: true, phone, code, challenge, name, deviceKey: await deviceKey(), deviceInfo: await myDevice(), ...(await integrity()), device });
   await keepSession(r.session);
   await AsyncStorage.setItem(PROVIDER_KEY, 'phone');
   return { user: r.user, isNew: r.isNew, needsPassword: r.needsPassword === true };
@@ -471,7 +475,7 @@ export async function otpVerify(phone: string, code: string, challenge: string, 
 
 /** "Şifreyle giriş" (docs/SIFRE.md): `login` is the app ID or the phone number as typed; no code is sent. */
 export async function passwordSignIn(login: string, password: string, device?: string) {
-  const r = await call<{ session: string; user: ServerMe }>('POST', '/api/auth/password', { login, password, deviceKey: await deviceKey(), deviceInfo: await myDevice(), ...(await integrity()), device });
+  const r = await call<{ session: string; user: ServerMe }>('POST', '/api/auth/password', { askRestore: true, login, password, deviceKey: await deviceKey(), deviceInfo: await myDevice(), ...(await integrity()), device });
   await keepSession(r.session);
   await AsyncStorage.setItem(PROVIDER_KEY, 'password');
   return { user: r.user };
@@ -484,7 +488,7 @@ export type CodeSent = { sent: boolean; retryAfter: number; challenge: string };
 export const emailStart = (email: string) => call<CodeSent>('POST', '/api/auth/email/start', { email });
 /** E-mail sign-in, step 2: the code and step 1's `challenge` open a session. `isNew` = a new account. */
 export async function emailVerify(email: string, code: string, challenge: string, device?: string) {
-  const r = await call<{ session: string; user: ServerMe; isNew: boolean }>('POST', '/api/auth/email/verify', { email, code, challenge, deviceKey: await deviceKey(), deviceInfo: await myDevice(), ...(await integrity()), device });
+  const r = await call<{ session: string; user: ServerMe; isNew: boolean }>('POST', '/api/auth/email/verify', { askRestore: true, email, code, challenge, deviceKey: await deviceKey(), deviceInfo: await myDevice(), ...(await integrity()), device });
   await keepSession(r.session);
   await AsyncStorage.setItem(PROVIDER_KEY, 'email');
   return { user: r.user, isNew: r.isNew };
@@ -503,7 +507,7 @@ export const phoneStatus = () => call<PhoneCheck>('GET', '/api/me/phone/status')
 
 /** Google sign-in: Google's ID token opens a session (a device development account is linked, not replaced). */
 export async function googleSignIn(idToken: string, device?: string) {
-  const r = await call<{ session: string; user: ServerMe; isNew: boolean }>('POST', '/api/auth/google', { idToken, deviceKey: await deviceKey(), deviceInfo: await myDevice(), ...(await integrity()), device });
+  const r = await call<{ session: string; user: ServerMe; isNew: boolean }>('POST', '/api/auth/google', { askRestore: true, idToken, deviceKey: await deviceKey(), deviceInfo: await myDevice(), ...(await integrity()), device });
   await keepSession(r.session);
   await AsyncStorage.setItem(PROVIDER_KEY, 'google');
   return { user: r.user, isNew: r.isNew };
@@ -514,6 +518,7 @@ export async function googleSignIn(idToken: string, device?: string) {
  */
 export async function appleSignIn(idToken: string, nonce: string, name: string, device?: string) {
   const r = await call<{ session: string; user: ServerMe; isNew: boolean }>('POST', '/api/auth/apple', {
+    askRestore: true,
     idToken,
     nonce,
     ...(name ? { name } : {}),
@@ -525,6 +530,16 @@ export async function appleSignIn(idToken: string, nonce: string, name: string, 
   await keepSession(r.session);
   await AsyncStorage.setItem(PROVIDER_KEY, 'apple');
   return { user: r.user, isNew: r.isNew };
+}
+/**
+ * "Hesabımı geri al" (lib/delete-wait): the key a sign-in to a waiting account gave brings it back and opens its session.
+ * Every sign-in above sends `askRestore`, so that it asks first; a server without the wait reads neither.
+ */
+export async function restoreAccount(restoreToken: string, provider: SignInWay, device?: string) {
+  const r = await call<{ session: string; user: ServerMe }>('POST', '/api/auth/restore', { restoreToken, deviceKey: await deviceKey(), deviceInfo: await myDevice(), ...(await integrity()), device });
+  await keepSession(r.session);
+  await AsyncStorage.setItem(PROVIDER_KEY, provider);
+  return { user: r.user };
 }
 /** True after a Google sign-in on this device. */
 export const signedInWithGoogle = viaGoogle;
@@ -541,12 +556,14 @@ export async function logout(all = false) {
   await AsyncStorage.multiRemove([SESSION_KEY, PROVIDER_KEY]);
 }
 
-/** Deletes the account on the server (DELETE /api/me), then forgets the session and the device key here. */
+/** Asks the server to delete the account (DELETE /api/me; `eraseAt`: the day it will be erased, none from an older server,
+ *  which erases at once), then forgets the session and the device key here. */
 export async function deleteAccount() {
-  await call<{ deleted: boolean }>('DELETE', '/api/me');
+  const r = await call<{ deleted: boolean; eraseAt?: string | null }>('DELETE', '/api/me');
   setSession(null);
   lastName = null;
   await AsyncStorage.multiRemove([SESSION_KEY, PROVIDER_KEY, DEVICE_KEY]);
+  return r;
 }
 export const sessions = () => call<{ sessions: ServerSession[] }>('GET', '/api/sessions').then((r) => r.sessions);
 export const revokeSession = (id: string) => call<{ revoked: boolean }>('POST', '/api/sessions/revoke', { id });
