@@ -118,7 +118,13 @@ export default function MessagesScreen() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [clearedCalls, setClearedCalls] = useState(false);
   // Similar Ekibi: what is new since I last opened it (the demo starts with two of its sample notices new).
-  const [teamOpen, setTeamOpen] = useState(false);
+  // A tapped assistantship notification opens it (?tab=sistem, lib/assistant-ask).
+  const [teamOpen, setTeamOpen] = useState(params.tab === 'sistem');
+  const [sysAsked, setSysAsked] = useState(params.tab === 'sistem');
+  if ((params.tab === 'sistem') !== sysAsked) {
+    setSysAsked(params.tab === 'sistem');
+    if (params.tab === 'sistem') setTeamOpen(true);
+  }
   const [teamNew, setTeamNew] = useState(liveMode() ? 0 : 2);
   useFocusEffect(
     useCallback(() => {

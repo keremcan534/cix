@@ -2,6 +2,8 @@
 // (server/api: messages, gifts, follows, families, withdrawals, calls, room invites, bonds). Plain logic: the unit tests import it.
 import type { Href } from 'expo-router';
 
+import { SYSTEM_CHAT } from '@/lib/assistant-ask';
+
 /** Where a tapped notification opens (its data from the server's notify calls). */
 export function pushTarget(data: Record<string, unknown> | undefined): Href | null {
   const s = (k: string) => (typeof data?.[k] === 'string' ? (data[k] as string) : null);
@@ -43,9 +45,9 @@ export function pushTarget(data: Record<string, unknown> | undefined): Href | nu
     // Named, changed or ended as an agency assistant (server/api/agency-assistants.mjs): the agency screen, my card there.
     case 'agency_assistant':
       return '/ajans';
-    // A request to end my assistant role, or the owner's dispute (owners, 25 Nov 2026): Ben, where I answer it.
+    // An offer to be an assistant, a request to end it, the owner's dispute: SimilarClub Sistem, where I answer (24 Dec 2026).
     case 'assistant_removal':
-      return '/(tabs)/profil';
+      return SYSTEM_CHAT as Href;
     // A bond's request, accept, refusal or end (server/api/bonds.mjs): my own Bağlar tab, where requests are answered.
     // It opened the notifications before, which never list it (Güncelleme 7, madde 3a).
     case 'bond':

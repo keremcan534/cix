@@ -1,7 +1,7 @@
 // Asistanlıktan çıkarma isteği (owners, 25 Nov 2026; server/api/agency-assistants.mjs): the owner asks, the assistant
 // accepts (it ends), rejects (it stays) or disputes; after a rejection the owner may dispute. A dispute goes to
-// management, who talk to both sides and decide in the panel. The assistant's card is shown on the agency screen and
-// on Ben (a woman who streams for an agency doesn't see the agency screen); the owner's note sheet is here too.
+// management, who talk to both sides and decide in the panel. The assistant answers it, and an offer, under its message
+// in SimilarClub Sistem (components/team-inbox); the owner's note sheet is here too.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
@@ -9,9 +9,11 @@ import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { KeyboardAvoid } from '@/components/keyboard-avoid';
 import { Text, TextInput } from '@/components/text';
 import { Button } from '@/components/ui';
-import { agencyNet, fmtDateTime, runAction, type Assistant, type AssistantRemoval } from '@/lib/agency-net';
+import { agencyNet, fmtDateTime, runAction, type AssistantRemoval } from '@/lib/agency-net';
 import { showAlert } from '@/lib/alert';
-import { SCRIM, radius, space } from '@/theme';
+import { askStateText, type AskState, type AssistantAsk } from '@/lib/assistant-ask';
+import { liveMode } from '@/lib/live';
+import { SCRIM, radius, space, useTheme } from '@/theme';
 
 /** The words for a request's state, as the owner reads it on the assistant's card. */
 export function removalStateText(r: AssistantRemoval): string | null {
@@ -22,80 +24,53 @@ export function removalStateText(r: AssistantRemoval): string | null {
 }
 
 /**
- * The assistant's own card: the request with Reddet / Onayla / İtiraz et, or where it stands. `light`: on Ben's
- * light paper; otherwise the agency screen's dark one.
+ * The answer to an offer or a removal request, under its message in SimilarClub Sistem (owners, 24 Dec 2026: answered
+ * there, nowhere else): Reddet and Onayla, and İtiraz et for a removal; once answered, what I said. `onDone` gets it.
  */
-export function AssistantRemovalCard({ r, light = false, onDone }: { r: AssistantRemoval; light?: boolean; onDone: () => void }) {
+export function AssistantAskActions({ a, onDone }: { a: AssistantAsk; onDone: (state: AskState | null) => void }) {
+  const { colors } = useTheme();
   const [note, setNote] = useState(false);
-  const fg = light ? '#2A1430' : '#fff';
-  const dim = light ? 'rgba(42,20,48,0.68)' : 'rgba(255,255,255,0.68)';
-  if (r.status !== 'pending' && r.status !== 'disputed') return null;
-  const answer = (a: 'accept' | 'reject') =>
+  const said = askStateText(a);
+  if (said)
+    return (
+      <View style={st.said}>
+        <Ionicons name={a.state === 'accepted' ? 'checkmark-circle' : a.state === 'disputed' ? 'people-circle' : 'close-circle'} size={16} color={a.state === 'accepted' ? '#16A34A' : colors.textDim} />
+        <Text style={[st.saidText, { color: colors.text }]}>{said}</Text>
+      </View>
+    );
+  const offer = a.ask === 'offer';
+  const send = async (x: 'accept' | 'reject') => {
+    const done = offer ? (x === 'accept' ? 'Artık ajans asistanısın.' : 'Teklifi reddettin.') : x === 'accept' ? 'Asistanlığın sona erdi.' : 'İsteği reddettin; asistanlığın sürüyor.';
+    const ok = await runAction(!liveMode(), () => (offer ? agencyNet.answerOffer(a.id, x) : agencyNet.answerRemoval(a.id, x)), done);
+    // A refusal (taken back, answered on another phone) reads the list again.
+    onDone(ok ? (x === 'accept' ? 'accepted' : 'rejected') : null);
+  };
+  const answer = (x: 'accept' | 'reject') =>
     showAlert(
-      a === 'accept' ? 'Onaylıyor musun?' : 'Reddediyor musun?',
-      a === 'accept' ? `${r.agency.name} ajansındaki asistanlığın biter; bundan sonraki kazançlardan pay yazılmaz. Hesabına geçen elmaslar sende kalır.` : 'Asistanlığın sürer. Ajans sahibi yönetime itiraz edebilir.',
+      x === 'accept' ? 'Onaylıyor musun?' : 'Reddediyor musun?',
+      offer
+        ? x === 'accept' ? `${a.agency} ajansının asistanı olursun. Pay sonradan değiştirilmez.` : 'Teklif kapanır.'
+        : x === 'accept' ? `${a.agency} ajansındaki asistanlığın biter; bundan sonraki kazançlardan pay yazılmaz. Hesabına geçen elmaslar sende kalır.` : 'Asistanlığın sürer. Ajans sahibi yönetime itiraz edebilir.',
       [
         { text: 'Vazgeç', style: 'cancel' },
-        { text: a === 'accept' ? 'Onayla' : 'Reddet', style: a === 'accept' ? 'destructive' : 'default', onPress: () => void runAction(false, () => agencyNet.answerRemoval(r.id, a), a === 'accept' ? 'Asistanlığın sona erdi.' : 'İsteği reddettin; asistanlığın sürüyor.', onDone) },
+        { text: x === 'accept' ? 'Onayla' : 'Reddet', style: !offer && x === 'accept' ? 'destructive' : 'default', onPress: () => void send(x) },
       ],
     );
   return (
-    <View style={[st.card, light ? st.cardLight : st.cardDark]}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-        <Ionicons name={r.status === 'disputed' ? 'people-circle-outline' : 'alert-circle-outline'} size={22} color="#E0457B" />
-        <Text style={[st.title, { color: fg }]}>{r.status === 'disputed' ? 'Asistanlık itirazı yönetimde' : 'Asistanlıktan çıkarma isteği'}</Text>
+    <View style={{ gap: space.sm }}>
+      <View style={{ flexDirection: 'row', gap: space.sm }}>
+        <Button title="Reddet" variant="ghost" small onPress={() => answer('reject')} style={{ flex: 1 }} />
+        <Button title="Onayla" variant="tonal" small onPress={() => answer('accept')} style={{ flex: 1 }} />
       </View>
-      {r.status === 'pending' ? (
-        <>
-          <Text style={[st.body, { color: dim }]}>
-            {r.agency.name} ajansının sahibi {r.owner.name}, seni asistanlıktan çıkarmak istiyor ({fmtDateTime(r.askedAt)}). Onaylarsan asistanlığın biter; reddedersen sürer. Anlaşamıyorsan itiraz et: konu yönetime geçer.
-          </Text>
-          <View style={{ flexDirection: 'row', gap: space.sm }}>
-            <Button title="Reddet" variant="ghost" small onPress={() => answer('reject')} style={{ flex: 1 }} />
-            <Button title="Onayla" variant="tonal" small onPress={() => answer('accept')} style={{ flex: 1 }} />
-          </View>
-          <Button title="İtiraz et" variant="ghost" small icon="flag-outline" onPress={() => setNote(true)} />
-        </>
-      ) : (
-        <Text style={[st.body, { color: dim }]}>{r.agency.name}: yönetim seninle ve ajans sahibiyle iletişime geçip karar verecek. Karar verilene kadar asistanlığın sürer.</Text>
-      )}
+      {!offer && <Button title="İtiraz et" variant="ghost" small icon="flag-outline" onPress={() => setNote(true)} />}
       {note && (
         <NoteSheet
           title="İtiraz et"
           text="Neden itiraz ettiğini kısaca yaz. Konu yönetime geçer; yönetim iki tarafla iletişime geçip karar verir."
           onClose={() => setNote(false)}
-          onSend={(t) => runAction(false, () => agencyNet.answerRemoval(r.id, 'dispute', t), 'İtirazın yönetime iletildi.', () => (setNote(false), onDone()))}
+          onSend={(t) => runAction(!liveMode(), () => agencyNet.answerRemoval(a.id, 'dispute', t), 'İtirazın yönetime iletildi.', () => (setNote(false), onDone('disputed')))}
         />
       )}
-    </View>
-  );
-}
-
-/**
- * Asistanlık teklifi (owners, 26 Nov 2026): the agency's owner named me with a share; it starts only when I accept.
- * `light`: on Ben's light paper.
- */
-export function AssistantOfferCard({ a, light = false, onDone }: { a: Pick<Assistant, 'id' | 'agency' | 'share'>; light?: boolean; onDone: () => void }) {
-  const fg = light ? '#2A1430' : '#fff';
-  const dim = light ? 'rgba(42,20,48,0.68)' : 'rgba(255,255,255,0.68)';
-  const answer = (x: 'accept' | 'reject') =>
-    showAlert(x === 'accept' ? 'Onaylıyor musun?' : 'Reddediyor musun?', x === 'accept' ? `${a.agency.name} ajansının asistanı olursun; getirdiğin yayıncıların kazancından ajans komisyonunun %${a.share.pct}'i sana geçer. Pay sonradan değiştirilmez.` : 'Teklif kapanır.', [
-      { text: 'Vazgeç', style: 'cancel' },
-      { text: x === 'accept' ? 'Onayla' : 'Reddet', onPress: () => void runAction(false, () => agencyNet.answerOffer(a.id, x), x === 'accept' ? 'Artık ajans asistanısın.' : 'Teklifi reddettin.', onDone) },
-    ]);
-  return (
-    <View style={[st.card, light ? st.cardLight : st.cardDark]}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-        <Ionicons name="ribbon-outline" size={22} color="#E0457B" />
-        <Text style={[st.title, { color: fg }]}>Asistanlık teklifi</Text>
-      </View>
-      <Text style={[st.body, { color: dim }]}>
-        {a.agency.name} seni ajans asistanı yapmak istiyor. Pay: getirdiğin yayıncıların kazancından ajans komisyonunun %{a.share.pct}’i. Onaylarsan başlar; pay sonradan değiştirilmez.
-      </Text>
-      <View style={{ flexDirection: 'row', gap: space.sm }}>
-        <Button title="Reddet" variant="ghost" small onPress={() => answer('reject')} style={{ flex: 1 }} />
-        <Button title="Onayla" variant="tonal" small onPress={() => answer('accept')} style={{ flex: 1 }} />
-      </View>
     </View>
   );
 }
@@ -132,9 +107,8 @@ export function NoteSheet({ title, text, onClose, onSend }: { title: string; tex
 }
 
 const st = StyleSheet.create({
-  card: { gap: space.md, padding: space.lg, borderRadius: radius.lg, borderWidth: 1 },
-  cardDark: { backgroundColor: 'rgba(224,69,123,0.10)', borderColor: 'rgba(224,69,123,0.35)' },
-  cardLight: { backgroundColor: 'rgba(255,255,255,0.92)', borderColor: 'rgba(224,69,123,0.35)' },
+  said: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  saidText: { fontSize: 13.5, fontWeight: '700' },
   title: { fontSize: 16, fontWeight: '800', flex: 1 },
   body: { fontSize: 13.5, lineHeight: 19 },
   wrap: { flex: 1, justifyContent: 'center', backgroundColor: SCRIM, padding: space.lg },

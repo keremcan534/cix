@@ -172,6 +172,7 @@ Mesajlar'daki **Similar Ekibi** büyütüldü. Şartnamenin "aynı işlev varsa 
 | ⚠️ Performans uyarısı | Yayıncı | Yukarıdaki kurala göre |
 | 🔔 Hak bitti | Yayıncı | Otomatik mesaj ya da hazır cevap hakkı bitince, günde bir kez |
 | 🔗 Bağlar | Bağın tarafları | İstek (alana), kabul (ikisine), ret, süre dolması ve satın alma iadesiyle iptal (isteyene, iade edilen jetonla), geri çekme (alana), bitirme (diğer tarafa), seviye yükselme ya da düşme (ikisine), hediyesiz bağın bitiş uyarısı ve kendiliğinden bitişi (ikisine). Gece düşen puan için ayrı bildirim yok. Dokununca kendi Bağlar sekmesi açılır. Push yalnız istek, kabul, ret ve bitirmede, eskisi gibi ([`BAGLAR.md`](BAGLAR.md)) |
+| 🏢 Ajans asistanlığı | Asistan ve ajans sahibi | Teklif (kişiye; geri alınınca mesaj da kalkar), cevabı (sahibe), pay değişikliği, çıkarma isteği, cevabı, itirazı ve yönetim kararı. Dokununca kartın olduğu sayfa açılır |
 | 📢 Yayıncılık hakkı | Yalnız aile liderliğinden yayıncı olan aile lideri | Canlı ayarlar › Aile › "Aile liderliğinin yayıncılık hakkı: bitiş günü" kaydedilince (sonradan lider olana da), gün değişince ve kaldırılınca. Hangi günden itibaren bittiği, kazanılmış elmasların kaldığı ([`YAYINCI_KURALLARI.md`](YAYINCI_KURALLARI.md)) |
 
 Kurallar:
