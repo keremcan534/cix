@@ -6,9 +6,6 @@ import { AppState, FlatList, Image, Pressable, ScrollView, StyleSheet, View, typ
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { useIsFocused } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
-
 import { LoadError } from '@/components/load-error';
 import { Text } from '@/components/text';
 import { RECHARGE_PACKS, type RechargePack } from '@/data/status';
@@ -102,11 +99,10 @@ export default function WalletScreen() {
       })
       .finally(() => setCardOpening(false));
   };
-  const { colors, semantic, dark } = useTheme();
+  const { colors, semantic } = useTheme();
   const styles = useStyles();
   // Jeton Yükle wears the treasury (LUX); its light and coins move unless motion is reduced or effects are off.
   const lux = tab === 'buy';
-  const focused = useIsFocused();
   const calm = settings.reduceMotion || settings.effectsOff;
   const [box, setBox] = useState({ w: 0, h: 0 });
   const onLayout = (e: LayoutChangeEvent) => setBox({ w: Math.round(e.nativeEvent.layout.width), h: Math.round(e.nativeEvent.layout.height) });
@@ -185,8 +181,6 @@ export default function WalletScreen() {
       {lux ? (
         <>
           <LinearGradient colors={LUX.bg} locations={[0, 0.45, 1]} style={StyleSheet.absoluteFill} />
-          {/* The clock and the battery in white on the night ground, in the light app too (as app/vip). */}
-          {!dark && focused && <StatusBar style="light" />}
           {!calm && <AmbientGold />}
         </>
       ) : (
@@ -384,15 +378,15 @@ export default function WalletScreen() {
           <Pressable onPress={() => router.push('/vip')} style={styles.svipLink} accessibilityRole="link" accessibilityLabel="VIP seviyelerine bak">
             <Art name="finans-vip-elmas-paketi" size={36} />
             <Text style={styles.svipLinkText}>VIP seviyelerine bak →</Text>
-            <Text style={[styles.svipLinkSub, { color: LUX.dim }]}>{svipLevel ? `VIP ${svipLevel} · ${svipXp.toLocaleString('tr-TR')} puan` : 'Yüklediğin her jeton 1 puan'}</Text>
+            <Text style={styles.svipLinkSub}>{svipLevel ? `VIP ${svipLevel} · ${svipXp.toLocaleString('tr-TR')} puan` : 'Yüklediğin her jeton 1 puan'}</Text>
           </Pressable>
-          <Text style={[styles.note, { color: LUX.dim }]}>
+          <Text style={styles.note}>
             Yüklemeye devam ederek{' '}
-            <Text style={[styles.legalLink, { color: LUX.text }]} onPress={() => openLegal('terms')} accessibilityRole="link">
+            <Text style={styles.legalLink} onPress={() => openLegal('terms')} accessibilityRole="link">
               Kullanım Koşulları
             </Text>{' '}
             ve{' '}
-            <Text style={[styles.legalLink, { color: LUX.text }]} onPress={() => openLegal('payment')} accessibilityRole="link">
+            <Text style={styles.legalLink} onPress={() => openLegal('payment')} accessibilityRole="link">
               Ödeme Sözleşmesi
             </Text>
             &apos;ni okuduğunu ve kabul ettiğini onaylarsın. {IS_DEMO && !live ? 'Prototip: ödeme simüle edilir; ' : ''}İade ve itiraz için Destek&apos;e yazabilirsin.

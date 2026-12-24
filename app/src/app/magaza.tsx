@@ -35,8 +35,6 @@ import { STORE_TAB_ART } from '@/components/StoreArt';
 import { voiceOf } from '@/components/room/voice-wave';
 
 type Tab = CosmeticKind | 'emoji' | 'season';
-/** The lock's and the clock's ink on the pale "locked" button: its words' own (components/fx/float TONES). */
-const LOCKED_INK = '#6B4C5A';
 /**
  * The shop's tabs, in order (no rides: owners, 23 Dec 2026, an entry effect is the one name). Sezonluk (owner, 8 Dec
  * 2026) first: the burç seasons' and special days' frames, bubbles and the rest, grouped by the event (lib/season-core);
@@ -118,7 +116,7 @@ export default function StoreScreen() {
     if (inventory.has(c.id) && !isEquipped && wearNeed(c.minVip, vipLevel))
       return (
         <PressableScale hitSlop={7} onPress={() => router.push('/vip')}>
-          <GlossButton label={`VIP ${c.minVip}`} tone="locked" small icon={<Ionicons name="lock-closed" size={12} color={LOCKED_INK} />} />
+          <GlossButton label={`VIP ${c.minVip}`} tone="locked" small icon={<Ionicons name="lock-closed" size={12} color={t.dark ? '#C7D2E5' : t.colors.textDim} />} />
         </PressableScale>
       );
     if (inventory.has(c.id))
@@ -128,7 +126,7 @@ export default function StoreScreen() {
         </PressableScale>
       );
     // "Yakında" (Yönetim › Mağaza): on the shelf, not sold yet.
-    if (c.soon) return <GlossButton label="Yakında" tone="locked" small icon={<Ionicons name="time-outline" size={12} color={LOCKED_INK} />} />;
+    if (c.soon) return <GlossButton label="Yakında" tone="locked" small icon={<Ionicons name="time-outline" size={12} color={t.dark ? '#C7D2E5' : t.colors.textDim} />} />;
     if (c.minVip && vipLevel < c.minVip)
       return (
         <PressableScale
@@ -138,7 +136,7 @@ export default function StoreScreen() {
             router.push('/vip');
           }}
         >
-          <GlossButton label={`VIP ${c.minVip}`} tone="locked" small icon={<Ionicons name="lock-closed" size={12} color={LOCKED_INK} />} />
+          <GlossButton label={`VIP ${c.minVip}`} tone="locked" small icon={<Ionicons name="lock-closed" size={12} color={t.dark ? '#C7D2E5' : t.colors.textDim} />} />
         </PressableScale>
       );
     // A free one (price 0, Yönetim › Mağaza) is taken the same way, with nothing paid.
@@ -226,10 +224,10 @@ export default function StoreScreen() {
                     {owned ? (
                       <Text style={styles.owned}>✓ Açık</Text>
                     ) : p.soon || (!liveMode() && (p.price > 0 || !!p.minVip)) ? (
-                      <GlossButton label="Yakında" tone="locked" small icon={<Ionicons name="time-outline" size={12} color={LOCKED_INK} />} />
+                      <GlossButton label="Yakında" tone="locked" small icon={<Ionicons name="time-outline" size={12} color={t.dark ? '#C7D2E5' : t.colors.textDim} />} />
                     ) : p.minVip && !p.price ? (
                       <View>
-                        <GlossButton label={`VIP ${p.minVip}`} tone="locked" small icon={<Ionicons name="lock-closed" size={12} color={LOCKED_INK} />} />
+                        <GlossButton label={`VIP ${p.minVip}`} tone="locked" small icon={<Ionicons name="lock-closed" size={12} color={t.dark ? '#C7D2E5' : t.colors.textDim} />} />
                       </View>
                     ) : (
                       <PressableScale

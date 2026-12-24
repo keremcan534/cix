@@ -129,7 +129,7 @@ export default function GameCenterScreen() {
               {wins.length > 0 && <Winners wins={wins} calm={calm} />}
               <Cashier coins={coins} />
               {shelves.length > 1 && (
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={s.chips} accessibilityRole="tablist">
+                <View style={s.chips} accessibilityRole="tablist">
                   {[{ id: 'all', label: 'Tümü', chip: ART.chips.all }, ...shelves.map((x) => ({ id: x.shelf.id, label: x.shelf.tab, chip: x.shelf.chip }))].map((k) => {
                     const sel = current === k.id;
                     return (
@@ -141,7 +141,7 @@ export default function GameCenterScreen() {
                       </Pressable>
                     );
                   })}
-                </ScrollView>
+                </View>
               )}
               <View style={s.hall}>
                 {stage.length > 0 && <Stage games={stage} night={games.night} font={deco} width={width - 28} onOpen={open} />}
@@ -434,8 +434,7 @@ const s = StyleSheet.create({
   cashAmount: { color: GOLD_HI, fontSize: 25, lineHeight: 31, fontFamily: 'JakartaExtraBold', fontVariant: ['tabular-nums'], textShadowColor: 'rgba(0,0,0,0.45)', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 0 },
   gold: { borderRadius: 999, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, boxShadow: '0 3px 0 #7A4D10, 0 6px 14px rgba(0,0,0,0.4)' },
   goldText: { color: INK, fontFamily: 'JakartaExtraBold' },
-  // They spread over the width while they fit and slide sideways when the server lists more kinds than that.
-  chips: { flexGrow: 1, flexDirection: 'row', justifyContent: 'space-around', gap: 4, paddingHorizontal: 10, paddingTop: 18, paddingBottom: 4 },
+  chips: { flexDirection: 'row', justifyContent: 'space-around', paddingHorizontal: 10, paddingTop: 18, paddingBottom: 4 },
   chipCol: { alignItems: 'center', gap: 6, minWidth: 68 },
   chip: { width: 62, height: 62, boxShadow: '0 6px 8px rgba(0,0,0,0.5)', borderRadius: 31 },
   chipOn: { transform: [{ translateY: -4 }, { scale: 1.06 }], boxShadow: '0 8px 10px rgba(0,0,0,0.5), 0 0 16px rgba(255,214,120,0.8)' },
