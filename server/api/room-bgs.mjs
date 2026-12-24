@@ -28,6 +28,7 @@
 // /api/rooms/decor?bgs=2, the settings' lists with names, pictures and days for good (room-decor.mjs). The catalog's
 // and /api/config's `v` add roomBgsRev(). An older app draws its compiled pictures by id and never asks: what it may
 // see and buy is room-decor.mjs's.
+import { linkNew, panelSeasonOf, refreshCalendar, seasonalOff, unlinkDeleted } from './calendar.mjs';
 import { ROOM_BGS, ROOM_COVERS } from './catalog.mjs';
 import { HttpError, auth, clientIp, db, env, int, limit, move, readJson, text, tx } from './core.mjs';
 import { imageInfo } from './custom-gifts.mjs';
@@ -206,7 +207,8 @@ export const roomBgCatalog = () => ({
     section: x.section,
     name: x.name,
     ...(x.section === 'paid' ? { price: x.price, days: x.days } : { minLevel: x.minLevel }),
-    onSale: x.sale,
+    // A seasonal one (calendar.mjs) only in its season; whoever has it keeps it.
+    onSale: x.sale && !seasonalOff('roombg', x.id),
     ...(x.art ? { url: x.art.url } : {}),
     ...(x.builtin ? { builtin: true } : {}),
   })),
@@ -230,6 +232,13 @@ async function admin(req) {
 const writeLimit = (a) => limit(`roombg-admin:${a.id}`, 60, 'Çok fazla değişiklik, biraz bekle');
 const audited = (c, a, action, detail, req) =>
   c.query('INSERT INTO audit_events (actor, action, target, detail, ip) VALUES ($1, $2, NULL, $3, $4)', [a.id, action, JSON.stringify({ ...detail, ...panelDetail(a) }), clientIp(req)]);
+/** Not sold (Satışta değil) in the caller's transaction (calendar.mjs: taken out of its season). → whether it was. */
+export async function closeRoomBg(c, id, actor) {
+  const on = (await c.query('SELECT sale FROM room_bgs WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [id])).rows[0];
+  if (!on || !(on.sale ?? (APP_BY_ID.has(id) && appSale(APP_BY_ID.get(id))))) return false;
+  await setRow(c, id, { sale: false }, actor);
+  return true;
+}
 const L = ROOM_BG_LIMITS;
 const sectionOf = (v) => {
   if (!SECTIONS.includes(v)) throw bad('Bölüm ücretsiz (free) ya da ücretli (paid) olmalı');
@@ -340,6 +349,7 @@ const CHANGED = ['name', 'price', 'days', 'minLevel', 'sale', 'art'];
 /** A background as the panel shows it. */
 function bgView(x, n) {
   const base = APP_BY_ID.get(x.id);
+  const season = panelSeasonOf('roombg', x.id);
   return {
     id: x.id,
     builtin: x.builtin,
@@ -360,6 +370,8 @@ function bgView(x, n) {
         }
       : {}),
     updatedAt: x.row?.updatedAt ?? null,
+    // Sezonluk: its season (Oda arka planları leaves it to that page).
+    ...(season ? { season } : {}),
   };
 }
 const adminItems = async () => {
@@ -469,7 +481,10 @@ export const roomBgRoutes = {
     const section = sectionOf(b.section);
     const name = nameOf(b.name);
     nameFree(name, null);
-    const sale = b.sale === undefined ? true : boolOf(b.sale, 'Satışta / satışta değil');
+    // Made for a season (Sezonluk › Ürün ekle): linked in the same transaction, closed unless said.
+    const season = b.season ?? null;
+    if (season && section !== 'paid') throw bad('Sezona yalnız ücretli arka plan bağlanır');
+    const sale = b.sale === undefined ? !season : boolOf(b.sale, 'Satışta / satışta değil');
     let price = null;
     let days = null;
     let minLevel = null;
@@ -494,6 +509,7 @@ export const roomBgRoutes = {
             [id, section, name, price, days, minLevel, sale, firstSort(section), art.url, art.w, art.h, a.id],
           );
           await audited(c, a, 'room_bg.create', { item: id, before: null, after: auditOf(r.rows[0]) }, req);
+          if (season) await linkNew(c, req, a, season, 'roombg', id);
           return id;
         }),
       );
@@ -501,6 +517,7 @@ export const roomBgRoutes = {
       removeFiles([art.url]);
       throw e;
     }
+    if (season) await refreshCalendar();
     await refreshRoomBgs();
     return { item: await oneItem(id) };
   },
@@ -605,6 +622,7 @@ export const roomBgRoutes = {
       const cur = (await c.query('SELECT * FROM room_bgs WHERE id = $1 FOR UPDATE', [id])).rows[0];
       if (!cur) throw new HttpError(404, 'Arka plan bulunamadı');
       if (cur.deleted_at) return { cur, again: true, rooms: [] };
+      await unlinkDeleted(c, 'roombg', id);
       await setRow(c, id, { deleted_at: new Date() }, a.id);
       // A free one: the rooms that show it go back to the theme's stage.
       const rooms = cur.section === 'free' ? (await c.query('UPDATE rooms SET bg_id = NULL WHERE bg_id = $1 RETURNING id', [id])).rows.map((x) => x.id) : [];
@@ -639,11 +657,12 @@ export const roomBgRoutes = {
     });
     if (!first.again && first.cur.art_url && !first.cur.builtin) removeFiles([first.cur.art_url]);
     await refreshRoomBgs();
+    await refreshCalendar();
     await announceRooms(back.owners, first.rooms);
     return { deleted: true, holders: back.holders, refunded: back.refunded, rooms: first.rooms.length + back.owners.length };
   },
 
-  /** One section's order: `ids` is every background of it, first to last. */
+  /** One section's order: `ids` is every background of it, first to last (the seasonal ones may be left out). */
   async 'POST /api/admin/room-bgs/order'(req) {
     const a = await admin(req);
     writeLimit(a);
@@ -651,7 +670,8 @@ export const roomBgRoutes = {
     const section = sectionOf(b.section);
     const now = allRoomBgs().filter((x) => x.section === section).map((x) => x.id);
     const ids = Array.isArray(b.ids) ? b.ids : [];
-    if (ids.length !== now.length || new Set(ids).size !== ids.length || !ids.every((id) => now.includes(id))) throw bad('Sıra, bu bölümün bütün arka planlarını bir kez içermeli');
+    const must = now.filter((id) => !panelSeasonOf('roombg', id));
+    if (new Set(ids).size !== ids.length || !ids.every((id) => now.includes(id)) || !must.every((id) => ids.includes(id))) throw bad('Sıra, bu bölümün bütün arka planlarını bir kez içermeli');
     await tx(async (c) => {
       for (const [i, id] of ids.entries()) await c.query("UPDATE room_bgs SET sort = $2, rev = nextval('room_bg_rev'), updated_by = $3, updated_at = now() WHERE id = $1", [id, i, a.id]);
       await audited(c, a, 'room_bg.order', { section, before: now, after: ids }, req);
