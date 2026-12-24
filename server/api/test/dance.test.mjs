@@ -437,9 +437,6 @@ describe('Dans Pisti: yönetim', () => {
     for (const x of pair) await ok(music(x.room, x.owner, { action: 'dance', track: t.id }), 'pist');
     const rooms = pair.map((x) => x.room);
     const low = rooms[1];
-    // New to the ranking: a room's first row there also holds the room itself (the foreign key).
-    await h.sql.query('DELETE FROM room_rank WHERE room_id = ANY($1::uuid[])', [rooms]);
-
     const waiting = (re) => until(async () => (await h.sql.query("SELECT query FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'")).rows.some((x) => re.test(x.query)));
     const hold = await h.sql.connect();
     let off;
@@ -447,6 +444,9 @@ describe('Dans Pisti: yönetim', () => {
     try {
       await hold.query('BEGIN');
       await hold.query('SELECT 1 FROM rooms WHERE id = $1 FOR UPDATE', [low]);
+      // New to the ranking: a room's first row there also holds the room itself (the foreign key). Deleted with the room
+      // held, or the ranking's own count (every minute) writes the rows again in between and the one below never waits.
+      await h.sql.query('DELETE FROM room_rank WHERE room_id = ANY($1::uuid[])', [rooms]);
       off = call('POST', '/api/admin/dance/track', { ...songBody('Sıra'), url: t.url, id: t.id, enabled: false }, admin.session);
       assert.ok(await waiting(/music_current.* FROM rooms .*FOR UPDATE/), 'parçayı kapatan ilk odada sırada');
       count = call('POST', '/api/admin/room-rank/recompute', null, admin.session);
