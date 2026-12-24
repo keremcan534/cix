@@ -10,6 +10,7 @@ import { Text } from '@/components/text';
 import { SCENES } from '@/components/fx/scenes';
 import { ActionSheet, type SheetOption } from '@/components/ActionSheet';
 import { Avatar, VerifiedBadge, VipBadge } from '@/components/ui';
+import { SwipeRow, swipeActions } from '@/components/swipe-row';
 import { HeartBadge } from '@/components/heart-level';
 import { FamilyEmblem } from '@/components/family-ui';
 import { CALL_HISTORY, formatDuration, formatIntimacy, intimacyOf, isTodayTime, messageTime } from '@/data/messages-ui';
@@ -225,6 +226,12 @@ export default function MessagesScreen() {
       },
     ]);
   };
+  // iPhone: the red button of a chat swiped to the left (components/swipe-row) asks as the menu's "Sohbeti sil" does.
+  const askDeleteRef = useRef(askDelete);
+  useEffect(() => {
+    askDeleteRef.current = askDelete;
+  });
+  const swipeDelete = useCallback((userId: string) => askDeleteRef.current([userId]), []);
   const toggleTick = useCallback(
     (userId: string) =>
       setPicked((p) => {
@@ -347,9 +354,10 @@ export default function MessagesScreen() {
         ticked={picked ? picked.has(item.userId) : null}
         onTick={toggleTick}
         onLongPress={pressChat}
+        onDelete={swipeDelete}
       />
     ),
-    [filter, heartWith, chatPins, picked, toggleTick, pressChat],
+    [filter, heartWith, chatPins, picked, toggleTick, pressChat, swipeDelete],
   );
   const messagesEmpty = useMemo(
     () =>
@@ -639,6 +647,7 @@ function ConversationRow({
   ticked,
   onTick,
   onLongPress,
+  onDelete,
 }: {
   conv: Conversation;
   heart: Heart | null;
@@ -648,14 +657,19 @@ function ConversationRow({
   /** Both get the chat's person; the list hands the same two functions to every row. */
   onTick: (userId: string) => void;
   onLongPress: (userId: string) => void;
+  /** iPhone's swipe to delete. */
+  onDelete: (userId: string) => void;
 }) {
   const u = userById(conv.userId);
   const last = conv.messages[conv.messages.length - 1];
   const { colors } = useTheme();
   const styles = useStyles();
   const choosing = ticked !== null;
+  const remove = () => onDelete(conv.userId);
   return (
+    <SwipeRow label={choosing ? undefined : 'Sil'} onAction={remove}>
     <Pressable
+      {...swipeActions(choosing ? undefined : 'Sil', remove)}
       style={({ pressed }) => [styles.row, (pressed || ticked) && { backgroundColor: colors.card }]}
       onPress={() => (choosing ? onTick(conv.userId) : router.push(`/sohbet/${u.id}`))}
       onLongPress={() => onLongPress(conv.userId)}
@@ -689,6 +703,7 @@ function ConversationRow({
         {pinned && <Ionicons name="pin" size={14} color={colors.textDim} accessibilityLabel="Sabitlendi" />}
       </View>
     </Pressable>
+    </SwipeRow>
   );
 }
 
