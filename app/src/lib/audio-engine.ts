@@ -58,6 +58,10 @@ export interface AudioEngine {
   setPlaybackVolume?(volume: number): void;
   /** My camera in a Video layout's camera seat (görüntülü yuva); engines without real media skip it. */
   setCamera?(on: boolean): void;
+  /** Someone's voice comes to this phone now and is to be heard (lib/ios-voice-watch). */
+  voicesDue?(): boolean;
+  /** Joins the voice room anew, my mic, camera and seat as they are: only when its sound died on this phone. */
+  rejoin?(): void;
   stats(): EngineStats;
 }
 

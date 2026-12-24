@@ -608,6 +608,29 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
       camera = on;
       if (room) setCam(room, on);
     },
+    voicesDue() {
+      const r = room;
+      if (!r || !s.roomId || volume === 0 || r.state !== ConnectionState.Connected) return false;
+      return [...r.remoteParticipants.values()].some((p) => [...p.audioTrackPublications.values()].some((pub) => !!pub.track && !pub.isMuted));
+    },
+    rejoin() {
+      const old = room;
+      const roomId = s.roomId;
+      if (!old || !roomId || old.state !== ConnectionState.Connected) return;
+      s.reconnects++;
+      const next = newRoom();
+      room = next;
+      // Held for the new one before the old one lets go, so the phone's audio isn't given back in between.
+      audioRooms.add(next);
+      // The old one first: with its last voice gone, WebRTC starts the engine for the first voice of the new one.
+      void old
+        .disconnect()
+        .catch(() => {})
+        .finally(() => {
+          releaseAudio(old);
+          if (room === next) void join(roomId, next);
+        });
+    },
     setPlaybackVolume(v) {
       volume = v;
       if (room) applyVolume(room);
