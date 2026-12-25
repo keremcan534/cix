@@ -213,7 +213,7 @@ describe('Aile görevleri ve sandıklar', () => {
     assert.ok(!o.online.some((x) => x.id === lead.user.id));
     assert.equal(o.onlineCount, o.online.length, 'çevrim içi sayısı');
 
-    const [st] = await call('POST', '/api/report', { type: 'family', id: String(family.id), reason: 'Uygunsuz ad' }, other.session);
+    const [st] = await call('POST', '/api/report', { type: 'family', id: String(family.id), reason: 'Uygunsuz ad', note: 'Aile adında küfür var.' }, other.session);
     assert.equal(st, 200, 'aile şikâyet edilebilir');
   });
 });

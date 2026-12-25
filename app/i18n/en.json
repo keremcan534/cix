@@ -9894,5 +9894,15 @@
  "{0} ajansının asistanı olursun. Pay sonradan değiştirilmez.": "You become an assistant of {0}. The share can't be changed later.",
  "{0} sana asistanlık teklif etti. Cevabını SimilarClub Sistem mesajından ver.": "{0} offered to make you an assistant. Answer in the SimilarClub System message.",
  "{0} seni asistanlıktan çıkarmak istiyor. Cevabını SimilarClub Sistem mesajından ver.": "{0} wants to end your assistant role. Answer in the SimilarClub System message.",
- "İtiraz ettin, konu yönetimde": "You disputed it; management is looking into it"
+ "İtiraz ettin, konu yönetimde": "You disputed it; management is looking into it",
+ "Bu kişinin odada ya da sana yazdığı bir satır bu telefonda yok.": "This phone has no line this person wrote in the room or to you.",
+ "Geri aldığı mesaj": "Message they unsent",
+ "Hangi satırı şikâyet ediyorsun?": "Which line are you reporting?",
+ "Ne olduğunu en az {0} karakterle yaz ya da ekran görüntüsü ekle.": "Say what happened in at least {0} characters, or add a screenshot.",
+ "Odada yazdı": "Written in the room",
+ "Sana yazdı": "Written to you",
+ "Önceki satırlar ({0})": "Earlier lines ({0})",
+ "Şikâyet ettiğin satırı seç. Satır yoksa ne olduğunu yaz ya da ekran görüntüsü ekle.": "Pick the line you are reporting. If there is none, say what happened or add a screenshot.",
+ "Ne oldu?": "What happened?",
+ "Ekran görüntüsü ekle ({0}/{1})": "Add a screenshot ({0}/{1})"
 }

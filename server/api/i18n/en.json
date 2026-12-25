@@ -2729,5 +2729,7 @@
  "Tanıtım jetonu geri alındı": "Promotional coins taken back",
  "SimilarClub yönetimi hesabına {0} tanıtım jetonu yükledi.": "SimilarClub management added {0} promotional coins to your account.",
  "Ne için verildiğini yaz": "Write what it's for",
- "Coins Bank hesabına tanıtım jetonu verilmez; stok için Jeton üret kullan": "Promotional coins can't be given to a Coins Bank account; use Jeton üret for stock"
+ "Coins Bank hesabına tanıtım jetonu verilmez; stok için Jeton üret kullan": "Promotional coins can't be given to a Coins Bank account; use Jeton üret for stock",
+ "En fazla {0} mesaj seçebilirsin": "You can pick at most {0} messages",
+ "Şikâyetinde bakacağımız bir şey yok. Ne olduğunu en az {0} karakterle yaz ya da ekran görüntüsü ekle; ekibimiz buna bakarak karar verir.": "There is nothing in your report for us to look at. Say what happened in at least {0} characters, or add a screenshot; our team decides by it."
 }

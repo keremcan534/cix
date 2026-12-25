@@ -12,6 +12,13 @@ kararı değiştirirlerse satır da değişir. Kişi, ajans ya da oda bilgisi ya
 - Sunucu kimliği hiçbir yerde görünmez, paylaşılan bağlantıda da.
 - Aynı şeyin tek adı olur. "Binek" yok, adı Giriş efekti.
 
+## Şikâyet
+
+- **Boş şikâyet gelmez.** Şikâyet eden, karşı tarafın yazdığı satırları listede görüp seçer; satır yoksa açıklama ya da
+  ekran görüntüsü gerekir. Şikâyetin açıldığı her yerde (oda, profil, sohbet, görüşme) aynıdır.
+- Sistemin gönderdiği otomatik mesaj ve uygulamanın yazdığı oda adı panelde kanıt gibi görünmez.
+- Otomatik mesajı alan kişiye "otomatik mesaj" yazısı gösterilmez; bu işaret yalnız panelde.
+
 ## Oda
 
 - Oda sesini kapatan kişide ses kapalı kalır: arka plana gidip dönünce de, bağlantı yenilenince de. Başka odaya geçince

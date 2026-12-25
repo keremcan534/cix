@@ -371,7 +371,6 @@
   "components/room/live-room.tsx",
   "lib/diamond-locks.ts"
  ],
- "Oda: {0}": [],
  "Odada": [
   "data/status.ts"
  ],

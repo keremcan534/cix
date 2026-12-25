@@ -40,7 +40,7 @@ const hitText = (source, hit) => (source === 'invite' ? 'başka uygulamaya davet
 /** The ad warnings' lines with their text, place and reporter: one query for the panel and the mute's evidence. */
 const ALERT_SELECT = `
   SELECT a.id, a.report_id, a.reporter, a.place, a.hit_source, a.hit, a.sanction_id, a.created_at, a.sender,
-         coalesce(l.body, m.body, a.body) AS body, coalesce(l.said_at, m.sent_at) AS said_at,
+         coalesce(a.body, l.body, m.body) AS body, CASE WHEN a.body IS NULL THEN coalesce(l.said_at, m.sent_at) END AS said_at,
          su.name AS sender_name, su.public_no AS sender_no, su.deleted_at IS NOT NULL AS sender_deleted,
          ru.public_no AS reporter_no, a.recipient, tu.name AS recipient_name, tu.public_no AS recipient_no, tu.deleted_at IS NOT NULL AS recipient_deleted,
          rm.title AS room_title, ro.public_no AS room_owner_no,
@@ -65,10 +65,11 @@ const evidenceLine = (x) => ({
 
 /**
  * After a report of a chat line (social.mjs): checks it, writes the warning and mutes when the rule above says so.
- * `place` 'dm' (body = the server's copy) or 'room' (body = the reporter's). Answers { alert, muted } or null when
+ * `place` 'dm' (body = the server's copy) or 'room' (body = the reporter's); `picked`: one of several lines picked in
+ * the report of a person (social.mjs), so the warning keeps its text itself. Answers { alert, muted } or null when
  * the line is no ad. Never throws at the report: the caller catches.
  */
-export async function adReport({ reportId, reporter, sender, place, roomId = null, body }) {
+export async function adReport({ reportId, reporter, sender, place, roomId = null, body, picked = false }) {
   if (!sender || sender === reporter) return null;
   const hit = adHit(body, adTermsOf(live().adTerms));
   if (!hit) return null;
@@ -77,11 +78,11 @@ export async function adReport({ reportId, reporter, sender, place, roomId = nul
   const alert = Number(
     (
       await db.query(
-        `INSERT INTO ad_alerts (report_id, sender, reporter, place, room_id, hit_source, hit, recipient) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
-         ON CONFLICT (report_id) DO UPDATE SET place = EXCLUDED.place, room_id = EXCLUDED.room_id, hit_source = EXCLUDED.hit_source, hit = EXCLUDED.hit, recipient = EXCLUDED.recipient, created_at = now()
+        `INSERT INTO ad_alerts (report_id, sender, reporter, place, room_id, hit_source, hit, recipient, body) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+         ON CONFLICT (report_id) DO UPDATE SET place = EXCLUDED.place, room_id = EXCLUDED.room_id, hit_source = EXCLUDED.hit_source, hit = EXCLUDED.hit, recipient = EXCLUDED.recipient, body = EXCLUDED.body, created_at = now()
          RETURNING id`,
         // Only the one a direct message was sent to can report it (social.mjs): the reporter is whom it was written to.
-        [reportId, sender, reporter, place, roomId, hit.source, hit.hit, place === 'dm' ? reporter : null],
+        [reportId, sender, reporter, place, roomId, hit.source, hit.hit, place === 'dm' ? reporter : null, picked ? body.slice(0, 500) : null],
       )
     ).rows[0].id,
   );

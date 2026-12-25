@@ -9894,5 +9894,15 @@
  "{0} ajansının asistanı olursun. Pay sonradan değiştirilmez.": "{0} agentliyinin assistenti olursan. Pay sonradan dəyişdirilmir.",
  "{0} sana asistanlık teklif etti. Cevabını SimilarClub Sistem mesajından ver.": "{0} sənə assistentlik təklif etdi. Cavabını SimilarClub Sistem mesajından ver.",
  "{0} seni asistanlıktan çıkarmak istiyor. Cevabını SimilarClub Sistem mesajından ver.": "{0} səni assistentlikdən çıxarmaq istəyir. Cavabını SimilarClub Sistem mesajından ver.",
- "İtiraz ettin, konu yönetimde": "Etiraz etdin, məsələ rəhbərlikdədir"
+ "İtiraz ettin, konu yönetimde": "Etiraz etdin, məsələ rəhbərlikdədir",
+ "Bu kişinin odada ya da sana yazdığı bir satır bu telefonda yok.": "Bu şəxsin otaqda və ya sənə yazdığı sətir bu telefonda yoxdur.",
+ "Geri aldığı mesaj": "Geri götürdüyü mesaj",
+ "Hangi satırı şikâyet ediyorsun?": "Hansı sətri şikayət edirsən?",
+ "Ne olduğunu en az {0} karakterle yaz ya da ekran görüntüsü ekle.": "Nə baş verdiyini ən azı {0} simvolla yaz və ya ekran görüntüsü əlavə et.",
+ "Odada yazdı": "Otaqda yazıb",
+ "Sana yazdı": "Sənə yazıb",
+ "Önceki satırlar ({0})": "Əvvəlki sətirlər ({0})",
+ "Şikâyet ettiğin satırı seç. Satır yoksa ne olduğunu yaz ya da ekran görüntüsü ekle.": "Şikayət etdiyin sətri seç. Sətir yoxdursa, nə baş verdiyini yaz və ya ekran görüntüsü əlavə et.",
+ "Ne oldu?": "Nə baş verdi?",
+ "Ekran görüntüsü ekle ({0}/{1})": "Ekran görüntüsü əlavə et ({0}/{1})"
 }
