@@ -38,6 +38,7 @@ import {
   nextRepeat,
   playingNow,
   removeTrack,
+  playerVolume,
   roomLevelOf,
   roomMusicAction,
   roomMusicGet,
@@ -235,8 +236,7 @@ export function useRoomMusicPlayer(music: RoomMusic | null, enabled: boolean, vo
   useEffect(() => {
     const p = player.current;
     if (!p) return;
-    // The ear hears loudness, not amplitude: squared, half way on the slider sounds about half as loud.
-    const to = (volume * roomLevel) ** 2;
+    const to = playerVolume(volume, roomLevel, Platform.OS);
     if (fadedKey.current !== key) {
       fadedKey.current = key;
       p.volume = to;

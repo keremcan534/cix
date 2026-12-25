@@ -121,6 +121,23 @@ describe('odanın saati', () => {
     assert.deepEqual(parseMusic({ tracks: [T('5', 60)], others: [], order: [], startedAt: 1, pausedAt: null })?.list.map((t) => t.key), ['5']);
   });
 
+  test('iPhone’da müzik aynı çubukta daha yüksek; Android’de eskisi gibi, “kıs” iki yerde de aynı oranda', async () => {
+    const { TALK_LEVEL, playerVolume } = await music();
+    for (const p of ['android', 'web']) for (const [v, r] of [[0.65, 1], [1, 0.35], [0.3, 0.8]]) assert.equal(playerVolume(v, r, p).toFixed(9), ((v * r) ** 2).toFixed(9));
+    assert.deepEqual([playerVolume(0, 1, 'ios'), playerVolume(1, 1, 'ios')], [0, 1]);
+    assert.ok(playerVolume(0.65, 1, 'ios') / playerVolume(0.65, 1, 'android') > 2);
+    let was = 0;
+    for (let v = 0.05; v <= 1; v += 0.05) {
+      const now = playerVolume(v, 1, 'ios');
+      assert.ok(now > was && now <= 1 && now >= playerVolume(v, 1, 'android'), String(v));
+      was = now;
+    }
+    const lowered = (p: string) => playerVolume(0.65, TALK_LEVEL / 100, p) / playerVolume(0.65, 1, p);
+    assert.equal(lowered('ios').toFixed(9), lowered('android').toFixed(9));
+    const src = fs.readFileSync(path.resolve(import.meta.dirname, '../src/components/room/room-music.tsx'), 'utf8');
+    assert.match(src, /const to = playerVolume\(volume, roomLevel, Platform\.OS\);/);
+  });
+
   test('herkes listede yalnız kendi eklediklerini görür; hiçbir şey çalmazken ▶ kendi parçasını başlatır', async () => {
     const { myRows, startMine } = await music();
     const list = [{ ...T('1', 60), by: 'a' }, { ...T('2', 60), by: 'b' }, { ...T('3', 60), by: 'a' }];

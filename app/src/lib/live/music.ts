@@ -51,6 +51,19 @@ export const startMine = (mine: QueueTrack[], from: 'first' | 'last'): MusicActi
 
 /** How loud the music is in the room (0–1). */
 export const roomLevelOf = (m: RoomMusic | null) => m?.volume ?? 1;
+/**
+ * How loud the music's player plays (0–1): `volume` is this phone's slider, `room` the room's level. The ear hears
+ * loudness, not amplitude: squared, half way on a slider sounds about half as loud.
+ *
+ * iPhone (owners, 26 Dec 2026: the same song is quieter there than on Android): Apple's echo cancelling turns down every
+ * sound outside the voice engine while the mic side runs; the voice library asks for the least of it already, and it goes
+ * only with the echo cancelling itself. So this phone's slider climbs faster there (0.65, where it starts: about twice
+ * the amplitude), full stays full. The room's level keeps its curve, so "kıs" lowers the music by as much as elsewhere.
+ */
+export function playerVolume(volume: number, room: number, platform: string) {
+  const own = platform === 'ios' ? 1 - (1 - volume) ** 2 : volume ** 2;
+  return own * room ** 2;
+}
 /** The bar's "kıs" button: low enough to talk over (0–100 of the room's level), about a third as loud. */
 export const TALK_LEVEL = 35;
 /** What a tap on it asks for: down to TALK_LEVEL, or back to where it was (`before`, 0–100; everything when unknown). */
