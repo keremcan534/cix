@@ -47,6 +47,23 @@ hediyeyi sessizce atlar, videosunu indirmez (adresi `/api/fx/g/…`, onların s�
 | Bağlantıdan dosya | Finans panelinde her dosyanın yanında "ya da bağlantı yapıştır": sunucu dosyayı bir kez indirir, yüklenmiş gibi denetler ve kendisi sunar (aşağıda **Bağlantıdan dosya**) |
 | Raftan kaldırma | Panelde kalır, kataloğda görünmez, gönderilemez; tekrar rafa konabilir |
 
+## Kategoriler (25 Aralık 2026)
+
+Hediye sayfasındaki sekmeler panelden yönetilir: Hediyeler'de süzgeçlerin yanındaki **+ Yeni kategori** ve **Kategorileri
+düzenle** (`app.gifts`; her değişiklik kayıtta). Tablo `gift_categories`, sütun `custom_gifts.category` (330).
+
+- **Uygulamanın altı kategorisi** (Popüler, Çift, Aile ve Dost, Muzip, VIP, Rütbe) silinmez. İlk dördünün adı değişir; ad
+  boşaltılınca eskisi döner. VIP ve Rütbe uygulamada Ayrıcalık sekmesinde birlikte durur, adları değişmez.
+- **Yeni kategori** kendi sekmesiyle görünür. İçinde rafta hediye yoksa telefonda sekmesi çıkmaz.
+- **Görünüyor / Gizli:** gizli kategorinin hediyeleri hiçbir telefonda rafta çıkmaz (eski sürümde de); hediyenin Rafta /
+  Kapalı ayarı değişmez, çantasında olan yine gönderir. Popüler gizlenmez: sayfa onunla açılır.
+- **Sıra** oklarla değişir. Global başta, Şanslı Popüler'in hemen ardında, Sezonluk, Favoriler ve Çantam sonda kalır.
+- **Taşıma:** listede hediyeler işaretlenir, alttaki çubuktan taşınır; tek hediye Düzenle'deki Kategori ile. Taşınamayan
+  yerinde kalır, nedeni yazar (bağ hediyesi yalnız Aile ve Dost ya da Çift; VIP ve Rütbe seviyesi ister).
+- **Silme:** hediyeler silinmez, geldikleri kategoriye döner.
+- **Telefonlar:** yeni kategori, ad ve sıra bu özelliği taşıyan sürümde görünür (`giftcats=1`, `app/src/lib/gift-shelves.ts`);
+  eski sürüm hediyeyi eski rafında gösterir. Gizlemek hepsinde hemen geçer.
+
 ## Uygulamanın kendi hediyeleri (hazır 75 hediye)
 
 Uygulamayla gelen hediyeler (Gül, Roket, Sevimli Panda, Pırlanta Yüzük…, `server/api/catalog.mjs` `GIFT_ROWS`) de
@@ -452,6 +469,7 @@ Kendi alan adınızda yönetim açılırsa o adres de `AllowedOrigins`'e eklenir
   kaydedilir, bağlantı saklanır ve denetimde; türü baytlarından; MP4, SVGA 1.x, web sayfası, büyük dosya, 404, döngü;
   ikonun alanına yapıştırılan video ve videonun alanına yapıştırılan resim, ikonun 10 MB'ı yerine "bu bir video";
   bu sunucu, özel ağ, bulut üst verisi, yönlendirme ve ad üzerinden iç adres reddi).
+- Kategoriler: `server/api/test/gift-categories.test.mjs`, `app/tests/gift-shelf-order.test.ts`.
 - Uygulamanın kendi hediyeleri: `server/api/test/builtin-gifts.test.mjs` (panel listesi ve uygulamadaki değerler, ad /
   emoji / fiyat, eski uygulamanın kataloğu ve 409'ları, gösterilen fiyatla gönderim ve tekrar, ad çakışması, raf ve VIP,
   rafa koyma ve kaldırma, karışık sıra, ikon, video ve kapatma, orijinale dönme, silinmezlik, denetim),

@@ -158,7 +158,7 @@ describe('Mağaza: sunucunun listesi', () => {
     assert.ok(plateLayout({ ...PLATE_READ, upper: true, spacing: 0.2 }, 'KRALİÇE AYŞEGÜL', 412, 915).fontSize < plain);
   });
 
-  test('ekibin giriş efektinin ikonu mağazaya gelir; bozuk adres ve uygulamanın eşyasındaki ikon yok sayılır', () => {
+  test('ekibin giriş efektinin ikonu mağazaya gelir; bozuk adres yok sayılır; uygulamanın eşyasına verilen ikon da gelir (25 Dec 2026)', () => {
     const ICON = 'https://130-61-230-94.sslip.io/api/media/f/shopframe/00000000-0000-4000-8000-000000000009/ikon.png';
     const shop = parseLiveShop({
       items: [
@@ -167,11 +167,11 @@ describe('Mağaza: sunucunun listesi', () => {
         { sku: 'en-dragon', kind: 'entry', name: 'Ejderha', price: 3000, days: 30, minVip: 7, builtin: true, icon: { url: ICON } },
       ],
     })!;
-    assert.deepEqual(shop.items.map((x) => [x.sku, x.icon]), [['se5', { url: ICON }], ['se6', undefined], ['en-dragon', undefined]]);
+    assert.deepEqual(shop.items.map((x) => [x.sku, x.icon]), [['se5', { url: ICON }], ['se6', undefined], ['en-dragon', { url: ICON }]]);
     assert.deepEqual(parseLiveShop(JSON.parse(JSON.stringify(shop))), shop, 'telefondaki kopya aynı okunur');
     const merged = mergeShop(COSMETICS, shop);
     assert.deepEqual(merged.find((c) => c.id === 'se5')!.remote, { video: true, plate: PLATE_READ, icon: { url: ICON } });
-    assert.equal(merged.find((c) => c.id === 'en-dragon')!.remote, undefined);
+    assert.deepEqual(merged.find((c) => c.id === 'en-dragon')!.remote, { icon: { url: ICON } });
   });
 
   test('ekibin hareketli çerçevesi: durağan resim, delik ve hareketli WebP gelir; bozuk hareketli adres düşer, resim kalır', () => {

@@ -104,7 +104,7 @@ describe('Yakında hediyeler', () => {
     await h.sql.query("UPDATE users SET role = 'admin' WHERE id = $1", [admin.user.id]);
     assert.equal((await call('POST', '/api/admin/gifts/update', { id: 'bag-kardes', cat: 'couple' }, admin.session))[0], 200);
     const [st, j] = await call('POST', '/api/admin/gifts/update', { id: 'bag-kardes', cat: 'hot' }, admin.session);
-    assert.deepEqual([st, j.error], [400, 'Bağ hediyesi Aile ve Dost ya da Çift rafında kalır']);
+    assert.deepEqual([st, j.error], [400, 'Bağ hediyesi Aile ve Dost ya da Çift kategorisinde kalır']);
     assert.equal((await call('POST', '/api/admin/gifts/update', { id: 'bag-kardes', cat: 'family' }, admin.session))[0], 200);
   });
 });

@@ -411,8 +411,8 @@ describe('Yönetim › Mağaza', () => {
     // The still picture alone is measured again (where Pillow is): the stand-in disc reaches a third of the picture
     // round its middle, 43–214 of its 256 px (to 0.001 outward: never less than drawn).
     assert.deepEqual((await inCatalog(f.id)).art, { url: still, hole: 0.27, ...(pillowOk ? { reach: { x: 0.336, top: 0.333, bottom: 0.336 } } : {}) });
-    await refused(post('/update', { id: 'fr-neon', motion: moving }), 400, /görseli buradan değişmez/);
-    await refused(post('/update', { id: 'fr-neon', holeX: 0.5, holeY: 0.4 }), 400, /görseli buradan değişmez/);
+    await refused(post('/update', { id: 'fr-neon', motion: moving }), 400, /Önce çerçevenin yeni resmini yükleyin/);
+    await refused(post('/update', { id: 'fr-neon', holeX: 0.5, holeY: 0.4 }), 400, /Önce çerçevenin yeni resmini yükleyin/);
 
     // Staff add a set at once: 24 frames are 48 files, past the 20 a minute anyone else may upload.
     for (let i = 0; i < 30; i++) await ok(call('POST', '/api/media/upload-url', { kind: 'shopframe', contentType: 'image/png', size: 1000 }, admin.session), `yükleme ${i + 1}`);
@@ -493,8 +493,6 @@ describe('Yönetim › Mağaza', () => {
     assert.ok((await smallFile.arrayBuffer()).byteLength <= 512 * 1024);
     assert.equal((await ok(post('/update', { id: e.id, icon: null }), 'ikonsuz')).item.icon, null);
     assert.equal((await inCatalog(e.id)).icon, undefined);
-    // The app's own entry effects keep the app's pictures.
-    await refused(post('/update', { id: 'en-dragon', icon }), 400, /görseli buradan değişmez/);
     const audit = (await h.sql.query("SELECT detail FROM audit_events WHERE action = 'shop.update' ORDER BY id DESC LIMIT 1")).rows[0].detail;
     // The audit keeps the stored address (the storage's own); the panel and the phones get the API's: the same file.
     const file = (u) => u.slice(u.indexOf('shopframe/'));
@@ -523,9 +521,8 @@ describe('Yönetim › Mağaza', () => {
 
   test('sohbet balonu: uygulamanınki değişir; yeni balon renkleriyle, resmi köşeleri korunarak; satılır, odada görünür', async () => {
     await freshAdmin();
-    // The app's own: name, price and days, not its look.
+    // The app's own: name, price and days (its look: shop-builtin-looks.test.mjs).
     const candy = SHOP.get('bb-candy');
-    await refused(post('/update', { id: 'bb-candy', look: { colors: ['#000000', '#FFFFFF'] } }), 400, /görseli buradan değişmez/);
     await ok(post('/update', { id: 'bb-candy', price: candy.price + 30 }), 'fiyat');
     assert.deepEqual(await inCatalog('bb-candy'), { sku: 'bb-candy', kind: 'bubble', name: candy.name, price: candy.price + 30, days: candy.days, minVip: 0, builtin: true });
     await refused(oldBuy(candy.name, candy.price + 30), 409, /güncelle/);
