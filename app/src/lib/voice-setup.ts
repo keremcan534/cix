@@ -5,29 +5,29 @@
 import { apiEnabled, ensureSignedIn, voiceToken } from '@/lib/api';
 import { createLiveKitEngine } from '@/lib/livekit-engine';
 import { engineEvent, setEngine } from '@/lib/room-session';
-import { audioInBackground, ensureWebRtc, holdAudio, micStarted, releaseAudio } from '@/lib/webrtc-globals';
+import { audioInBackground, ensureWebRtc, holdAudio, micStarted, releaseAudio, watchRoomVoices } from '@/lib/webrtc-globals';
 import { watchOtherMics } from '../../modules/similar-room-service';
 
 export function setupVoice(name: () => string) {
   const url = process.env.EXPO_PUBLIC_LIVEKIT_URL;
   if (!url || !apiEnabled()) return;
   ensureWebRtc();
-  setEngine(
-    createLiveKitEngine({
-      url,
-      // Rooms are joined as the signed-in server user; the first room signs this device in if needed.
-      getToken: async (room) => {
-        await ensureSignedIn(name());
-        return voiceToken(room);
-      },
-      onError: (m) => console.warn(`[ses] ${m}`),
-      onEvent: engineEvent,
-      attachAudio: false,
-      onRoomOpen: () => holdAudio('room'),
-      onRoomClosed: () => releaseAudio('room'),
-      backgroundAudio: audioInBackground,
-      onMicStarted: micStarted,
-      shareMic: watchOtherMics,
-    }),
-  );
+  const engine = createLiveKitEngine({
+    url,
+    // Rooms are joined as the signed-in server user; the first room signs this device in if needed.
+    getToken: async (room) => {
+      await ensureSignedIn(name());
+      return voiceToken(room);
+    },
+    onError: (m) => console.warn(`[ses] ${m}`),
+    onEvent: engineEvent,
+    attachAudio: false,
+    onRoomOpen: () => holdAudio('room'),
+    onRoomClosed: () => releaseAudio('room'),
+    backgroundAudio: audioInBackground,
+    onMicStarted: micStarted,
+    shareMic: watchOtherMics,
+  });
+  watchRoomVoices({ due: () => engine.voicesDue?.() ?? false, rejoin: () => engine.rejoin?.() });
+  setEngine(engine);
 }
