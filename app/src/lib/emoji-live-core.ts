@@ -17,7 +17,7 @@ export type LiveEmoji = { packs: LivePack[]; gone: Sticker[] };
 const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const ART_URL = /^https?:\/\/[^\s"'<>\\]{1,600}$/;
 /** Nothing the server lists is near these; past them it is a mistake, not packs to show. */
-const PACKS_MAX = 100;
+const PACKS_MAX = 500;
 const STICKERS_MAX = 200;
 const PRICE_MAX = 10_000_000;
 

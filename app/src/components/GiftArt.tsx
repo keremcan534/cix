@@ -6,7 +6,8 @@
 // gives (lib/live/catalog-live remoteIconOf), one file for both sizes; the phone keeps it in its image cache. A
 // Şanslı package (ids `lk…`, lib/lucky) is drawn from the icon the panel gave it (lib/lucky-art luckyIconOf) before
 // the app's own picture (lk1–lk4); one with neither (a package the panel added) gets the app's Şanslı gift box.
-import { Image, type ImageSourcePropType, type ImageStyle, type StyleProp, type TextStyle } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Image, View, type ImageSourcePropType, type ImageStyle, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 
 import { Text } from '@/components/text';
 import { remoteIconOf } from '@/lib/live/catalog-live';
@@ -127,9 +128,45 @@ export const giftArtOf = (giftId?: string): Art | undefined => (giftId ? (remote
 /** Picks the file for the size it is drawn at (192 px covers up to ~64 pt on 3x screens). */
 export const giftSource = (art: Art, size: number) => (size > 64 ? art.lg : art.sm);
 
+/** Icons drawn at least once since the app opened: they are on the phone, so nothing stands in for them again. */
+const drawn = new Set<string>();
+/** An icon already on the phone is there before this; only one that really has to come shows the emoji meanwhile. */
+const STAND_IN_MS = 250;
+
+/** An icon from the server: until it comes, and when it can't, the gift's emoji stands in its place instead of a hole. */
+function RemoteArt({ uri, source, emoji, size, style, textStyle }: { uri: string; source: ImageSourcePropType; emoji: string; size: number; style?: StyleProp<ImageStyle>; textStyle?: StyleProp<TextStyle> }) {
+  const [here, setHere] = useState(() => drawn.has(uri));
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    if (here) return;
+    const t = setTimeout(() => setLate(true), STAND_IN_MS);
+    return () => clearTimeout(t);
+  }, [here]);
+  return (
+    <View style={[{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }, style as StyleProp<ViewStyle>]}>
+      {!here && late && <EmojiArt emoji={emoji} size={size} textStyle={textStyle} />}
+      <Image
+        source={source}
+        style={{ position: 'absolute', width: size, height: size }}
+        resizeMode="contain"
+        resizeMethod="resize"
+        accessibilityIgnoresInvertColors
+        onLoad={() => {
+          drawn.add(uri);
+          setHere(true);
+        }}
+      />
+    </View>
+  );
+}
+const EmojiArt = ({ emoji, size, textStyle }: { emoji: string; size: number; textStyle?: StyleProp<TextStyle> }) => <Text style={[{ fontSize: Math.round(size * 0.8), lineHeight: Math.round(size * 1.0) }, textStyle]}>{emoji}</Text>;
+
 /** A gift's picture: the produced image when there is one, otherwise its emoji at the same size. */
 export function GiftArt({ giftId, emoji, size, style, textStyle }: { giftId?: string; emoji: string; size: number; style?: StyleProp<ImageStyle>; textStyle?: StyleProp<TextStyle> }) {
   const art = giftArtOf(giftId);
-  if (art) return <Image source={giftSource(art, size)} style={[{ width: size, height: size }, style]} resizeMode="contain" resizeMethod={remoteIconOf(giftId ?? '') ? 'resize' : 'auto'} accessibilityIgnoresInvertColors />;
-  return <Text style={[{ fontSize: Math.round(size * 0.8), lineHeight: Math.round(size * 1.0) }, textStyle]}>{emoji}</Text>;
+  const source = art && giftSource(art, size);
+  const uri = source && typeof source === 'object' && 'uri' in source ? source.uri : undefined;
+  if (source && uri) return <RemoteArt key={uri} uri={uri} source={source} emoji={emoji} size={size} style={style} textStyle={textStyle} />;
+  if (source) return <Image source={source} style={[{ width: size, height: size }, style]} resizeMode="contain" accessibilityIgnoresInvertColors />;
+  return <EmojiArt emoji={emoji} size={size} textStyle={textStyle} />;
 }

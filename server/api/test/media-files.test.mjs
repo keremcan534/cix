@@ -230,6 +230,58 @@ describe('Dosyalar bu sunucudan açılır', () => {
     assert.equal((await fetch(`${url}?w=320`)).status, 404);
   });
 
+  test('çerçeve resmi: ?w=640 aynı ölçüde hafif WebP; hareketli resim ve başka ölçü olduğu gibi; kopyalar önceden hazırlanır', async (t) => {
+    const py = process.env.PYTHON || 'python3';
+    const draw = (code) => spawnSync(py, ['-I', '-c', `import sys,io\nfrom PIL import Image\nb=io.BytesIO()\n${code}\nsys.stdout.buffer.write(b.getvalue())`], { maxBuffer: 1 << 24 });
+    const size = (buf) => JSON.parse(spawnSync(py, ['-I', '-c', "import sys,io,json\nfrom PIL import Image\ni=Image.open(io.BytesIO(sys.stdin.buffer.read()))\nprint(json.dumps([i.format,i.size[0],i.size[1],i.mode,i.convert('RGBA').getpixel((0,0))[3]]))"], { input: buf }).stdout.toString());
+    // A see-through picture with an uneven drawing on it, like a frame's.
+    const frame = (px) => draw(`i=Image.new('RGBA',(${px},${px}),(0,0,0,0))\nn=Image.effect_noise((${px >> 1},${px >> 1}),40).convert('RGBA')\ni.paste(n,(${px >> 2},${px >> 2}))\ni.save(b,'PNG')`);
+    const png = frame(512);
+    if (png.status !== 0) return t.skip('Pillow yok');
+    const put = (name, body, type) => {
+      const key = `shopframe/${crypto.randomUUID()}/${name}`;
+      stored.set(key, { body, type });
+      return `${h.base}/api/media/f/${key}`;
+    };
+    const until = async (url) => {
+      let r = await fetch(url);
+      for (let i = 0; i < 100 && r.headers.get('content-type') !== 'image/webp'; i++) {
+        await new Promise((s) => setTimeout(s, 100));
+        r = await fetch(url);
+      }
+      return r;
+    };
+    const still = put('a.png', png.stdout, 'image/png');
+    const light = await until(`${still}?w=640`);
+    assert.match(light.headers.get('cache-control'), /max-age=31536000, immutable/);
+    const bytes = Buffer.from(await light.arrayBuffer());
+    assert.ok(bytes.length < png.stdout.length * 0.75, `${bytes.length} / ${png.stdout.length}`);
+    assert.deepEqual(size(bytes), ['WEBP', 512, 512, 'RGBA', 0], 'aynı ölçü, saydamlığı durur');
+    // A larger one comes down to 640; the size of the icons isn't a frame's.
+    assert.deepEqual(size(Buffer.from(await (await until(`${put('b.png', frame(1024).stdout, 'image/png')}?w=640`)).arrayBuffer())).slice(1, 3), [640, 640]);
+    assert.equal((await fetch(`${still}?w=320`)).headers.get('content-type'), 'image/png');
+    // A moving WebP goes out as it is stored, every frame of it.
+    const moving = draw("a=[Image.new('RGBA',(128,128),c) for c in ((255,0,0,90),(0,255,0,90))]\na[0].save(b,'WEBP',save_all=True,append_images=a[1:],duration=80)").stdout;
+    assert.deepEqual(Buffer.from(await (await fetch(`${put('c.webp', moving, 'image/webp')}?w=640`)).arrayBuffer()), moving);
+
+    // Made ahead (thumbs.mjs warmThumbs), so the first phone doesn't wait: once each, foreign addresses skipped.
+    const saved = { ...process.env };
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'thumbs-warm-'));
+    Object.assign(process.env, { S3_ENDPOINT: `http://127.0.0.1:${S3_PORT}`, S3_BUCKET: 'media', S3_KEY: 'testkey', S3_SECRET: 'testsecret', S3_PUBLIC_URL: CDN, PUBLIC_URL: h.base, THUMBS_DIR: dir });
+    try {
+      const { warmThumbs } = await import('../thumbs.mjs?onceden');
+      const cdn = `${CDN}/${new URL(still).pathname.slice('/api/media/f/'.length)}`;
+      assert.equal(await warmThumbs([cdn, null, undefined, 'https://baska.example/shopframe/x.png']), 1);
+      assert.equal(fs.readdirSync(dir).filter((n) => /^[0-9a-f]{64}\.webp$/.test(n)).length, 1);
+      assert.equal(await warmThumbs([cdn]), 0, 'bir daha yapılmaz');
+      assert.equal(await warmThumbs([`${CDN}/shopframe/${crypto.randomUUID()}/d.png`], () => false), 0, 'durdurulunca bırakır');
+    } finally {
+      for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k];
+      Object.assign(process.env, saved);
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test('küçük kopyaların klasörü: THUMBS_DIR, yazılamıyorsa geçici klasör', async () => {
     const { thumbsDir } = await import('../thumbs.mjs');
     const tmp = path.join(os.tmpdir(), 'similar-thumbs');

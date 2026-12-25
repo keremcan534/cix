@@ -78,7 +78,8 @@ import { giftRoutes } from './gifts.mjs';
 import { auditPanel, panelOf, panelUser } from './panel.mjs';
 import { sendArt } from './art.mjs';
 import { refreshAutoWords, startAutoWords, stopAutoWords } from './auto-words.mjs';
-import { customGiftRoutes, refreshCustomGifts, sendCustomFx, startCustomGifts, stopCustomGifts, hasRankGifts } from './custom-gifts.mjs';
+import { startFxOrder, stopFxOrder } from './fx-order.mjs';
+import { allGifts, customGiftRoutes, refreshCustomGifts, sendCustomFx, startCustomGifts, stopCustomGifts, hasRankGifts } from './custom-gifts.mjs';
 import { luckyRoutes } from './lucky.mjs';
 import { refreshLuckyArt, sendLuckyFx, startLuckyArt, stopLuckyArt } from './lucky-art.mjs';
 import { addCatalogPack, emojiRoutes, refreshEmoji, startEmoji, stopEmoji } from './emoji.mjs';
@@ -93,7 +94,7 @@ import { rankTranslateRoutes } from './rank-translate.mjs';
 import { startRankNotices, stopRankNotices } from './rank-lifecycle.mjs';
 import { startFineDebts, stopFineDebts, streamerPenaltyRoutes } from './streamer-penalty.mjs';
 import { registerReadiness } from './rank-privileges.mjs';
-import { ownerShopMoves, ownerShopWaves, refreshShopItems, sendShopFx, shopRoutes, startShopItems, stopShopItems } from './shop-items.mjs';
+import { allShopItems, ownerShopMoves, ownerShopWaves, refreshShopItems, sendShopFx, shopRoutes, startShopItems, stopShopItems } from './shop-items.mjs';
 import { refreshRoomBgs, roomBgRoutes, startRoomBgs, stopRoomBgs } from './room-bgs.mjs';
 import { addVipSet } from './vip-set.mjs';
 import { addAnimWaves } from './anim-waves.mjs';
@@ -122,7 +123,7 @@ import { familyAdminRoutes, startFamilySweep, stopFamilySweep } from './family-a
 import { exchangeOk } from './live-registry.mjs';
 import { live, liveSettingsRoutes, refreshLive, startLiveSync, stopLiveSync } from './live-settings.mjs';
 import { mediaRoutes, sendFile } from './media.mjs';
-import { sendThumb, wantsThumb } from './thumbs.mjs';
+import { sendThumb, startThumbWarm, stopThumbWarm, wantsThumb } from './thumbs.mjs';
 import { messageRoutes, photoTakenBack } from './messages.mjs';
 import { autoChatRoutes, startAutoChat, stopAutoChat } from './auto-chat.mjs';
 import { startHoldSweep, stopHoldSweep } from './message-holds.mjs';
@@ -776,6 +777,8 @@ function shutdown(signal) {
   stopStaffSweep();
   stopSeatSettle();
   stopCustomGifts();
+  stopFxOrder();
+  stopThumbWarm();
   stopAutoWords();
   stopLuckyArt();
   stopEmoji();
@@ -862,6 +865,9 @@ startStaffSweep();
 // Bir mikrofonda tek kişi: older apps write their own mic (seat-settle.mjs).
 startSeatSettle();
 startCustomGifts();
+// The gift videos' download order, and the gift icons' and shop frames' small copies made ahead.
+startFxOrder();
+startThumbWarm(() => [...allGifts().map((g) => g.icon), ...allShopItems().flatMap((x) => [x.art?.url, x.icon?.url])]);
 startAutoWords();
 startLuckyArt();
 startEmoji();

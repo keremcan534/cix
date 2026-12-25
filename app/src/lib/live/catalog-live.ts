@@ -46,6 +46,7 @@ import { BOSS_SEAT_MIN_LEVEL, COSMETICS, MIC_PERMISSION_MIN_LEVEL, SUPER_ADMIN_C
 import { setLiveSeatColors } from '@/data/seat-colors';
 import { parseRoomBgs, setLiveRoomBgs, type LiveRoomBg } from '@/data/room-bgs';
 import { APP_MARKS, parseMarkRules, type GiftMark, type MarkKind, type MarkRules } from '@/lib/profile-marks';
+import { readLong, saveLong } from '@/lib/live/catalog-store';
 import { setServerNow } from '@/lib/sanction-time';
 import { parseFxList, type FxVideo } from '@/lib/fx-videos-core';
 import { LANG } from '@/lib/i18n';
@@ -681,7 +682,7 @@ async function persist() {
   if (!current) return;
   const saved: Saved & { lang: string } = { ...current, fetchedAt, lang: LANG };
   try {
-    await AsyncStorage.setItem(KEY, JSON.stringify(saved));
+    await saveLong(AsyncStorage, KEY, JSON.stringify(saved));
   } catch {}
 }
 
@@ -696,7 +697,7 @@ let restoring: Promise<void> | null = null;
 export function restoreLiveCatalog(): Promise<void> {
   restoring ??= (async () => {
     try {
-      const kept = await AsyncStorage.getItem(KEY);
+      const kept = await readLong(AsyncStorage, KEY);
       const saved = parseSavedLiveCatalog(kept);
       // Kept while the app was in another language: its names are read again at once (v 0 is never the server's).
       if (saved && savedLang(kept) !== LANG) {
@@ -714,6 +715,8 @@ export function restoreLiveCatalog(): Promise<void> {
 }
 
 let loading: Promise<unknown> | null = null;
+/** The last whole answer and its tag: the server says only "the same" when nothing has changed since (`have`). */
+let last: { tag: string; body: unknown } | null = null;
 /**
  * Reads GET /api/catalog (calls at the same time share one request), keeps its live part and returns the whole
  * body (the wallet reads its packs from it). Rejects when the server can't be reached; the copy stays.
@@ -737,10 +740,16 @@ export function fetchLiveCatalog(): Promise<unknown> {
       // lucky=1: the Şanslı packages' videos (server/api/lucky-art.mjs), listed only while Şanslı hediye is on.
       // giftcats=1: the gift sheet's categories (lib/gift-shelves); shoplooks=1: this app draws the looks the panel gave the
       // app's own shop items (lib/shop-live-core), so they are on sale here.
-      const res = await fetch(`${BASE}/api/catalog?gifts=2&family=1&emoji=1&levels=1&shop=1&shopfree=1&marks=1&marks=2&bondlooks=1&soon=1&rel=1&free=1&roombg=1&lucky=1&giftcats=1&shoplooks=1`, { signal: ctrl.signal, ...(LANG !== 'tr' && { headers: { 'X-App-Lang': LANG } }) });
+      const res = await fetch(`${BASE}/api/catalog?gifts=2&family=1&emoji=1&levels=1&shop=1&shopfree=1&marks=1&marks=2&bondlooks=1&soon=1&rel=1&free=1&roombg=1&lucky=1&giftcats=1&shoplooks=1&have=${last?.tag ?? ''}`, { signal: ctrl.signal, ...(LANG !== 'tr' && { headers: { 'X-App-Lang': LANG } }) });
       if (!res.ok) throw new Error(`Sunucu hatası (${res.status})`);
       const body: unknown = await res.json();
       fetchedAt = Date.now();
+      const { tag, same: unchanged, serverNow: clock } = obj(body);
+      if (last && unchanged === true && tag === last.tag) {
+        if (typeof clock === 'string') setServerNow(clock);
+        return last.body;
+      }
+      last = typeof tag === 'string' && tag ? { tag, body } : null;
       // The server's clock (marks=2), which a mark runs out by (lib/mark-store).
       const now = obj(obj(body).marks).serverNow;
       if (typeof now === 'string') setServerNow(now);
@@ -769,6 +778,8 @@ export const liveCatalogStale = (now = Date.now()) => !current || now - fetchedA
 /** The server named its current Çevir rate and coin value (409 rate_changed): the screens show them before the catalog is read again. */
 export function noteLiveRate(usdTry: unknown, coinValueTl?: unknown, diamondsPerUsd?: unknown) {
   if (!validRate(usdTry)) return;
+  // What is shown is no longer the last answer: the next read asks for the whole.
+  last = null;
   const base = current ?? { v: 0, giftIds: null, packs: [], campaign: null, coinValueTl: null, fx: null, remote: [], shelf: null, app: {}, emoji: null, levels: null, shop: null, guard: null, bonds: null, familyThemes: null, rooms: null, marks: null };
   publish({ ...base, usdTry, ...(validCoinValue(coinValueTl) ? { coinValueTl } : {}), ...(validDiamondValue(diamondsPerUsd) ? { diamondsPerUsd } : {}) });
 }

@@ -83,6 +83,7 @@ import { keyOf, kindMax, readStored, removeFiles, sendFile, storageOn, verifyUpl
 import { panelDetail } from './panel.mjs';
 import { inSetOrder, linkNew, panelSeasonOf, refreshCalendar, relink, seasonOf, seasonalHidden, unlinkDeleted } from './calendar.mjs';
 import { plansNow } from './shop-plan-rules.mjs';
+import { frameUrl } from './thumbs.mjs';
 
 const positive = (v, d) => {
   const n = Number(v ?? d);
@@ -521,6 +522,8 @@ function lookOut(x) {
  * admin's frame its picture, an admin's entry effect that it has a video (in `fx`), its plate and its icon, an admin's
  * bubble or wave its look.
  */
+/** An app up to 1.2.11 reads only this many items of the list (app lib/shop-live-core). */
+const OLD_APP_ITEMS = 500;
 /**
  * The shop for phones (GET /api/catalog?shop=1). `s`: the live settings (Çarşı süre paketleri: a 30-day item with no
  * packages of its own gets 7 and 15 days, shop-plan-rules.mjs). `free`: the phone shows a price of 0 as free
@@ -529,8 +532,10 @@ function lookOut(x) {
  * off the shelf (drawn on its owners, not sold there), a free duration not at all.
  */
 export function shopCatalog(s, { free = false, looks = false } = {}) {
+  const items = inSetOrder('shop', allShopItems().filter(sent), (x) => x.sku);
   return {
-    items: inSetOrder('shop', allShopItems().filter(sent), (x) => x.sku).map((x) => {
+    // Past what an older app reads, what isn't sold comes last: there an old item stays undrawn, never one on the shelf.
+    items: (items.length > OLD_APP_ITEMS ? [...items.filter((x) => x.enabled), ...items.filter((x) => !x.enabled)] : items).map((x) => {
       const plans = x.days ? plansNow(x, s).filter((p) => free || p.price > 0) : [];
       // A free one for an app that would drop it: drawn on whoever has it, not sold there.
       const oldFree = !free && x.price === 0 && x.sku !== SEAT_DEFAULT;
@@ -558,7 +563,7 @@ export function shopCatalog(s, { free = false, looks = false } = {}) {
         ...(drawn && x.kind === 'frame' && x.art
           ? {
               art: {
-                url: x.art.url,
+                url: frameUrl(x.art.url),
                 hole: x.art.hole,
                 ...(x.art.at && (x.art.at.x !== 0.5 || x.art.at.y !== 0.5) ? { at: x.art.at } : {}),
                 ...(x.art.motion ? { motion: { url: x.art.motion.url } } : {}),
@@ -568,7 +573,7 @@ export function shopCatalog(s, { free = false, looks = false } = {}) {
             }
           : {}),
         ...(drawn && clipOf(x) ? { video: true, plate: x.plate } : {}),
-        ...(x.icon && (x.builtin ? looks : x.kind === 'entry' && x.video) ? { icon: { url: x.icon.url } } : {}),
+        ...(x.icon && (x.builtin ? looks : x.kind === 'entry' && x.video) ? { icon: { url: frameUrl(x.icon.url) } } : {}),
         ...(drawn && x.look && (x.kind === 'bubble' || x.kind === 'wave') ? { look: lookOut(x) } : {}),
         // A seat color: its color, and which one every room has for free (an older app skips the kind).
         ...(x.kind === 'seat' ? { look: { color: x.look.color }, ...(x.sku === SEAT_DEFAULT ? { default: true } : {}) } : {}),

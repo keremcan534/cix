@@ -296,7 +296,7 @@ export function parseLiveShop(raw: unknown): LiveShop | null {
     if (!s || seats.some((o) => o.id === s.id) || (s.isDefault && seats.some((o) => o.isDefault)) || seats.length >= 100) return;
     seats.push(s);
   };
-  for (const x of list.slice(0, 500)) {
+  for (const x of list.slice(0, 5000)) {
     const r = obj(x);
     if (r.kind === 'seat') {
       addSeat(r);

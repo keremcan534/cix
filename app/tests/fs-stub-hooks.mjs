@@ -16,6 +16,7 @@ const STUBS = {
       try { const st = fs.statSync(at(uri)); return { exists: true, size: st.size, isDirectory: st.isDirectory(), uri }; }
       catch { return { exists: false, isDirectory: false, uri }; }
     }
+    export async function getFreeDiskStorageAsync() { return globalThis.__freeDisk ?? 1e12; }
     export async function moveAsync({ from, to }) { fs.renameSync(at(from), at(to)); }
     // A content:// address (the document picker's) reads globalThis.__fsRoot/content/<rest> (tests/file-upload-native).
     const src = (uri) => String(uri).startsWith('content://') ? globalThis.__fsRoot + '/content/' + String(uri).slice('content://'.length) : at(uri);

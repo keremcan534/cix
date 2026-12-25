@@ -11,6 +11,8 @@ kararı değiştirirlerse satır da değişir. Kişi, ajans ya da oda bilgisi ya
 - İkon, kart ve yazı yanındakinden büyük olmaz.
 - Sunucu kimliği hiçbir yerde görünmez, paylaşılan bağlantıda da.
 - Aynı şeyin tek adı olur. "Binek" yok, adı Giriş efekti.
+- Hediyeler, emojiler ve Çarşı geç yüklenmez, katalog büyüse de ([`HIZLI_YUKLEME.md`](HIZLI_YUKLEME.md)). Uzun liste
+  ekranda olmayanları çizmez, önbelleğe sığmayan resim eklenmez.
 
 ## Oda
 
