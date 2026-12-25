@@ -4,7 +4,7 @@
 // every player as the app leaves the screen).
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { stripTypeScriptTypes } from 'node:module';
+import { register, stripTypeScriptTypes } from 'node:module';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import * as React from 'react';
@@ -12,6 +12,8 @@ import * as React from 'react';
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, window: globalThis, HTMLIFrameElement: class {} });
 // @ts-expect-error: react-dom comes without types here (only this kind of test uses it).
 const { createRoot } = await import('react-dom/client');
+register('./api-stub-hooks.mjs', import.meta.url);
+const { playerVolume } = await import('@/lib/live/music');
 
 const src = fs.readFileSync(path.resolve(import.meta.dirname, '../src/components/room/room-music.tsx'), 'utf8').replace(/\r\n/g, '\n');
 const from = src.indexOf('export function useRoomMusicPlayer');
@@ -22,12 +24,13 @@ const AppState = {
   currentState: 'active',
   addEventListener: (_: string, l: (s: string) => void) => (listeners.add(l), { remove: () => listeners.delete(l) }),
 };
+const Platform = { OS: 'android' };
 let player: ReturnType<typeof makePlayer> | null = null;
 function makePlayer() {
   return { playing: false, isLoaded: true, isBuffering: false, currentTime: 0, volume: 1, loop: false, play() { this.playing = true; }, pause() { this.playing = false; }, replace() {}, seekTo: async () => {}, addListener: () => ({ remove() {} }) };
 }
 const deps = {
-  useState: React.useState, useEffect: React.useEffect, useMemo: React.useMemo, useRef: React.useRef, AppState,
+  useState: React.useState, useEffect: React.useEffect, useMemo: React.useMemo, useRef: React.useRef, AppState, Platform, playerVolume,
   createAudioPlayer: () => (player = makePlayer()),
   mixWithVoices() {}, dropPlayer: (p: { pause(): void } | null) => p?.pause(), addBeatSource: () => () => {}, reportLoudness() {},
   roomLevelOf: (m: { volume?: number } | null) => m?.volume ?? 1, FADE_STEPS: 8, FADE_MS: 50, roundOff: () => 0, clockReadIn: () => 10_000_000,
@@ -82,6 +85,19 @@ describe('Oda müziği: arka planda çalma ve Oda sesi', () => {
     await show({ enabled: false, background: true });
     await go('background');
     assert.equal(player?.playing, false);
+  });
+
+  test('iPhone’da müzik aynı çubukta daha yüksek çalar, odadaki kısma aynı oranda kısar', async () => {
+    Platform.OS = 'ios';
+    try {
+      await show({ enabled: true, background: false });
+      assert.ok(Math.abs(player!.volume - 0.84) < 1e-9, 'Android’de 0,36');
+      await show({ enabled: true, background: false, level: 0.35 });
+      await React.act(() => new Promise<void>((r) => setTimeout(r, 700)));
+      assert.ok(Math.abs(player!.volume - 0.84 * 0.35 ** 2) < 1e-9);
+    } finally {
+      Platform.OS = 'android';
+    }
   });
 
   test('odadaki müziğin sesi: yavaşça kısılır ve geri açılır, parça durmaz; Oda sesi kapalıyken çalmaz', async () => {
