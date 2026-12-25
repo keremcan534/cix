@@ -163,6 +163,8 @@ jobs:
     concurrency:
       group: server-deploy
       cancel-in-progress: false
+      # Every waiting deploy keeps its place. By default a third one cancels the one waiting, which can be the newest.
+      queue: max
     env:
       # The panel's files from job panel, only when its commit and tests passed.
       FINANCE_OK: ${{ needs.panel.result == 'success' }}
@@ -178,11 +180,25 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - name: Check the deploy key
+      - name: Check the deploy key and the order
         id: key
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           if [ -z "$SSH_KEY" ]; then
             echo "DEPLOY_SSH_KEY secret is not set: skipping the deploy (see docs/SUNUCU.md)."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # An older commit never goes over the newer one that is live (server/infra/deploy-order.sh): every step below
+          # is skipped. To take a version back, merge a revert: running an old run again changes nothing.
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          live=$(ssh -i ~/.ssh/deploy ubuntu@$HOST 'curl -s --max-time 5 http://127.0.0.1:7890/api/health' | sed -n 's/.*"version":"\([0-9a-f]\{40\}\)".*/\1/p') || live=
+          if [ "$(bash server/infra/deploy-order.sh "$GITHUB_SHA" "$live")" = older ]; then
+            echo "::notice::Kurulum atlandı: canlıda daha yeni bir sürüm var (${live:0:8}), bu sürüm (${GITHUB_SHA:0:8}) onun içinde."
             echo "ready=false" >> "$GITHUB_OUTPUT"
           else
             echo "ready=true" >> "$GITHUB_OUTPUT"
@@ -294,9 +310,6 @@ jobs:
           FC_ADMIN_EMAIL: ${{ secrets.FC_ADMIN_EMAIL }}
           FC_ADMIN_PASSWORD: ${{ secrets.FC_ADMIN_PASSWORD }}
         run: |
-          install -m 700 -d ~/.ssh
-          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
-          ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null
           SSH="ssh -i ~/.ssh/deploy ubuntu@$HOST"
 
           # A copy of the live database before anything on the server changes: the new API applies its migrations at

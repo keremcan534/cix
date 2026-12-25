@@ -1,6 +1,7 @@
 // The deploy files (server/api/Dockerfile, server/infra/*, .github/workflows/*) read as text: what must hold for a
 // clean rebuild, a safe deploy and a restore. No Docker: the workflow's own steps build and validate. restore.sh's
 // id step runs its own SQL on a scratch database (no API, no wallet rows: nothing for the money checks).
+import { execFileSync } from 'node:child_process';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -141,6 +142,43 @@ describe('Server workflow', () => {
     assert.ok(copy > 0 && guard > 0 && copy - guard < 400, 'the copy is inside the FINANCE_OK guard');
     // No panel code runs in the job that holds the server's key.
     hasNot(deploy, /npm (ci|install|test)/);
+  });
+});
+
+describe('deploy order (deploy-order.sh)', () => {
+  const [OLD, NEW] = ['a'.repeat(40), 'b'.repeat(40)];
+  const script = path.join(root, 'server', 'infra', 'deploy-order.sh').replaceAll('\\', '/');
+  // The script itself, with GitHub's answer in place of curl.
+  const order = (args, answer, code = 0) =>
+    execFileSync('bash', ['-c', `curl() { printf '%s' "$ANSWER"; return ${code}; }; export -f curl; bash "$0" "$@"`, script, ...args], {
+      env: { ...process.env, GITHUB_REPOSITORY: 'x/y', ANSWER: answer }, encoding: 'utf8',
+    }).trim();
+  const compare = (ahead, behind) => JSON.stringify({ status: 'x', ahead_by: ahead, behind_by: behind, total_commits: ahead }, null, 2);
+
+  it('a commit the live one already has is older; a newer one, or one of another history, goes out', () => {
+    assert.equal(order([OLD, NEW], compare(0, 4)), 'older');
+    assert.equal(order([OLD, NEW], JSON.stringify({ ahead_by: 0, behind_by: 12 })), 'older');
+    assert.equal(order([NEW, OLD], compare(4, 0)), 'go');
+    assert.equal(order([NEW, OLD], compare(10, 0)), 'go');
+    assert.equal(order([NEW, OLD], compare(1, 2)), 'go');
+  });
+
+  it('never blocks a deploy it cannot judge: same commit again, live version unknown, no answer', () => {
+    assert.equal(order([NEW, NEW], compare(0, 4)), 'go');
+    assert.equal(order([NEW, ''], compare(0, 4)), 'go');
+    assert.equal(order([NEW, OLD], '', 22), 'go');
+    assert.equal(order([NEW, OLD], '{"message":"Not Found"}'), 'go');
+  });
+
+  it('the deploy asks before it touches the server, and no waiting deploy is cancelled by a later one', () => {
+    const deploy = read('.github/workflows/server.yml').split(/^ {2}deploy:/m)[1];
+    const at = deploy.indexOf('server/infra/deploy-order.sh "$GITHUB_SHA" "$live"');
+    assert.ok(at > 0 && at < deploy.indexOf('- name: Copy the server files'), 'before the copy');
+    has(deploy, /group: server-deploy\n\s+cancel-in-progress: false\n(\s+#.*\n)*\s+queue: max/);
+    // Every later step waits for the answer (or runs only after a failure of one that did).
+    const later = deploy.slice(at).split(/^ {6}- /m).slice(1);
+    assert.ok(later.length > 8);
+    for (const step of later) assert.ok(/^ {8}if: .*(steps\.key\.outputs\.ready == 'true'|steps\.health\.outcome == 'failure')/m.test(step), step.split('\n')[0]);
   });
 });
 
