@@ -2729,5 +2729,12 @@
  "Tanıtım jetonu geri alındı": "Tanıtım jetonu geri alındı",
  "SimilarClub yönetimi hesabına {0} tanıtım jetonu yükledi.": "SimilarClub rəhbərliyi hesabına {0} tanıtım jetonu yüklədi.",
  "Ne için verildiğini yaz": "Nə üçün verildiyini yaz",
- "Coins Bank hesabına tanıtım jetonu verilmez; stok için Jeton üret kullan": "Coins Bank hesabına tanıtım jetonu verilmir; stok üçün Jeton üret istifadə et"
+ "Coins Bank hesabına tanıtım jetonu verilmez; stok için Jeton üret kullan": "Coins Bank hesabına tanıtım jetonu verilmir; stok üçün Jeton üret istifadə et",
+ "Odada şu an müzik çalıyor. O durunca telefonunun sesini verebilirsin.": "Otaqda hazırda musiqi səslənir. O dayananda telefonunun səsini verə bilərsən.",
+ "Geçersiz ses kaynağı": "Yanlış səs mənbəyi",
+ "Telefon sesi şu an kapalı": "Telefon səsi hazırda bağlıdır",
+ "Telefon sesini oda sahibi, yöneticiler ve DJ’ler verir": "Telefon səsini otaq sahibi, adminlər və DJ-lər verir",
+ "Telefon sesi için önce mikrofona çık": "Telefon səsi üçün əvvəlcə mikrofona çıx",
+ "Odada şu an başka birinin telefon sesi çalıyor": "Otaqda hazırda başqa birinin telefon səsi səslənir",
+ "{0} şu an telefonundan çalıyor; o durunca başlatabilirsin": "{0} hazırda telefonundan səsləndirir; o dayananda başlada bilərsən"
 }

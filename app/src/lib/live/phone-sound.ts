@@ -1,0 +1,167 @@
+// Telefon sesi (owners, 26 Dec 2026: "telefonda çalıyorsam odaya gitsin"; docs/TELEFON_SESI.md): what other apps play on
+// the phone (YouTube, Spotify…) goes to the room in my mic's track. This is the order of it: the server allows it and
+// takes the room's place for it (server/api/dj-live.mjs), Android asks the user, the voice engine moves the mic's track
+// to music quality (lib/livekit-engine), and whichever of them ends it ends the rest. The phone's own parts are given
+// from outside (lib/phone-sound), so Node tests can run it.
+import { useSyncExternalStore } from 'react';
+
+import type { DjMode } from '@/lib/audio-engine';
+import type { DjState, DjStop } from '@/lib/live/dj-live';
+
+import type { PhoneSoundEnd, PhoneSoundStart, PhoneSoundTexts } from '../../../modules/similar-phone-sound';
+
+export type PhoneSoundDeps = {
+  /** The server's yes and the quality to send at; throws its refusal. Off: gives the place back. */
+  ask(room: string, on: boolean): Promise<{ kbps: number }>;
+  phone: {
+    start(texts: PhoneSoundTexts): Promise<PhoneSoundStart>;
+    stop(): void;
+    set(volume: number, voice: boolean): void;
+    onEnd(listener: (why: PhoneSoundEnd) => void): void;
+  };
+  engine: { set(mode: DjMode | null): void; state(): DjState; onState(listener: () => void): void };
+  /** The room I am in now (null: none): I may have left it while Android asked. */
+  here(): string | null;
+  /** My mic off: "Sesim de gitsin" was off, so nobody expects to hear me when the sound ends. */
+  micOff(): void;
+};
+
+/** How it went: "seat" when I am on no mic any more, "mixer" while DJ modu is on, "busy" while one is starting. */
+export type PhoneSoundResult = PhoneSoundStart | 'seat' | 'mixer' | 'busy';
+/**
+ * `volume`: the slider, 0–1; `voice`: my voice goes along; `ended`: why it ended by itself last time (null: I stopped
+ * it); `micOff`: my mic was turned off with it.
+ */
+export type PhoneSoundState = { on: boolean; starting: boolean; volume: number; voice: boolean; ended: PhoneSoundEnd | DjStop | null; micOff: boolean };
+
+/** Loud enough to be heard, low enough to talk over. */
+const FIRST_VOLUME = 0.8;
+/** After my mic was turned off for me: the voice stays held back until the track has really stopped. */
+export const VOICE_BACK_MS = 1500;
+/** The ear hears loudness, not amplitude: half way on the slider sounds about half as loud (as the room's music). */
+export const gainOf = (volume: number) => volume ** 2;
+
+export function createPhoneSound(d: PhoneSoundDeps) {
+  let state: PhoneSoundState = { on: false, starting: false, volume: FIRST_VOLUME, voice: true, ended: null, micOff: false };
+  let room: string | null = null;
+  let voiceBack: ReturnType<typeof setTimeout> | undefined;
+  const listeners = new Set<() => void>();
+  const put = (next: Partial<PhoneSoundState>) => {
+    state = { ...state, ...next };
+    listeners.forEach((l) => l());
+  };
+  const giveBack = (from: string) => void d.ask(from, false).catch(() => {});
+  const tell = () => d.phone.set(gainOf(state.volume), state.voice);
+
+  // The engine left it (I left the mic or the room, the server, my own stop): the phone's part ends with it.
+  d.engine.onState(() => {
+    const e = d.engine.state();
+    if (!state.on || (e.on && e.phone)) return;
+    const silent = !state.voice;
+    room = null;
+    if (silent) d.micOff();
+    d.phone.stop();
+    put({ on: false, voice: true, micOff: silent, ended: state.ended ?? e.stopped });
+    if (!silent) return;
+    clearTimeout(voiceBack);
+    voiceBack = setTimeout(tell, VOICE_BACK_MS);
+  });
+  // Android or the notification's button ended it: the engine and the room hear of it.
+  d.phone.onEnd((why) => {
+    if (!state.on) return;
+    const from = room;
+    put({ ended: why });
+    d.engine.set(null);
+    if (from) giveBack(from);
+  });
+
+  return {
+    state: () => state,
+    subscribe(l: () => void) {
+      listeners.add(l);
+      return () => void listeners.delete(l);
+    },
+    /** Throws the server's refusal (its text is for the user). */
+    async start(inRoom: string, texts: PhoneSoundTexts): Promise<PhoneSoundResult> {
+      if (state.starting) return 'busy';
+      const now = d.engine.state();
+      if (now.on) return now.phone ? 'on' : 'mixer';
+      put({ starting: true, ended: null, voice: true, micOff: false });
+      clearTimeout(voiceBack);
+      try {
+        const { kbps } = await d.ask(inRoom, true);
+        tell();
+        const r = await d.phone.start(texts);
+        if (r !== 'on') {
+          giveBack(inRoom);
+          return r;
+        }
+        if (d.here() === inRoom) d.engine.set({ kbps, phone: true });
+        // The engine starts it only while I am on a mic in the room (I may have left it while Android asked).
+        const e = d.engine.state();
+        if (!e.on || !e.phone) {
+          d.phone.stop();
+          giveBack(inRoom);
+          return 'seat';
+        }
+        room = inRoom;
+        put({ on: true });
+        return 'on';
+      } finally {
+        put({ starting: false });
+      }
+    },
+    stop() {
+      const from = room;
+      if (!state.on) return;
+      d.engine.set(null);
+      if (from) giveBack(from);
+    },
+    setVolume(volume: number) {
+      put({ volume: Math.min(1, Math.max(0, volume)) });
+      if (state.on) tell();
+    },
+    /** "Sesim de gitsin": off, only the phone's sound goes; the mic's track stays open for it. */
+    setVoice(voice: boolean) {
+      if (!state.on) return;
+      put({ voice });
+      tell();
+    },
+  };
+}
+export type PhoneSound = ReturnType<typeof createPhoneSound>;
+export const usePhoneSoundState = (p: PhoneSound) => useSyncExternalStore(p.subscribe, p.state, p.state);
+
+/** What to say when it didn't start; null when there is nothing to say (the user said no, or it is on). */
+export const START_TEXT: Record<PhoneSoundResult, string | null> = {
+  on: null,
+  busy: null,
+  refused: null,
+  mic: 'Mikrofon izni kapalı. Telefonun ayarlarından Similar Club’a mikrofon izni ver, sonra yeniden dene.',
+  seat: 'Mikrofondan inmişsin ya da ses bağlantısı kopmuş. Mikrofona çıkıp yeniden dene.',
+  mixer: 'DJ modu açık. Önce onu kapat.',
+  error: 'Telefon buna izin vermedi. Yeniden dene.',
+};
+const END_TEXT: Record<PhoneSoundEnd | DjStop, string> = {
+  user: 'Telefon sesi kapandı.',
+  system: 'Telefon sesi kapandı: telefon kilitlendi ya da Android durdurdu. Yeniden açabilirsin.',
+  error: 'Telefon sesi kesildi. Yeniden açabilirsin.',
+  seat: 'Mikrofondan indiğin için telefon sesi kapandı.',
+  server: 'Telefon sesi kapandı: üst yetkili biri müzik başlattı ya da yetkin değişti.',
+  room: 'Odadan çıktığın için telefon sesi kapandı.',
+};
+/** What the room says to me when it has ended, by itself or by me. */
+export const endText = (s: PhoneSoundState) => (s.micOff ? [END_TEXT[s.ended ?? 'user'], 'Mikrofonun da kapandı.'] : [END_TEXT[s.ended ?? 'user']]);
+
+/** Below this nothing is heard: no app plays, or it doesn't give its sound. */
+const SILENT = 0.001;
+/** Quiet moments between two songs aren't "no sound" yet. */
+export const QUIET_MS = 5_000;
+/** Follows the level read each second: true once the phone has been silent for QUIET_MS. */
+export function quietWatch(start: number) {
+  let heard = start;
+  return (level: number, now: number) => {
+    if (level > SILENT) heard = now;
+    return now - heard >= QUIET_MS;
+  };
+}

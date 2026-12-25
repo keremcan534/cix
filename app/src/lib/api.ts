@@ -1870,7 +1870,7 @@ export type LiveKey =
   | RoomKey
   | EventKey;
 /** Odalar (server/api/live-registry.mjs, "Odalar"): when a room without its staff closes, and the Patron koltuğu's coins and minutes. */
-export type RoomKey = 'room_open_min_wealth' | 'room_staff_away_minutes' | 'room_admin_open' | 'boss_seat_coins' | 'room_owner_bonus_pct' | 'boss_seat_minutes' | 'dj_live_kbps' | 'room_video_on' | 'dj_live_per_room';
+export type RoomKey = 'room_open_min_wealth' | 'room_staff_away_minutes' | 'room_admin_open' | 'boss_seat_coins' | 'room_owner_bonus_pct' | 'boss_seat_minutes' | 'dj_live_kbps' | 'room_video_on' | 'dj_live_per_room' | 'phone_sound_on';
 /** Etkinlik Merkezi (server/api/live-registry.mjs, "Etkinlikler"): who may apply, how far ahead, how long and big, the grace, strikes. */
 export type EventKey =
   | 'event_min_room_level'

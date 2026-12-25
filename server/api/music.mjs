@@ -56,7 +56,7 @@ import { mayKeepMusic, removeFiles, verifyUpload } from './media.mjs';
 // dance.mjs imports this file too; its functions are only used inside handlers, after both have loaded.
 import { readyTrack, readyUrl } from './dance.mjs';
 // rooms.mjs imports this file too; its functions are only used inside handlers, after both have loaded.
-import { endDjLive } from './dj-live.mjs';
+import { endDjLive, phoneSoundOf } from './dj-live.mjs';
 import { announceRoom } from './live.mjs';
 import { audit } from './sanctions.mjs';
 import { ROOM_MAX_LEVEL, liveKitName, pushRoomMeta, roomLevel } from './rooms.mjs';
@@ -70,6 +70,8 @@ export const LIST_MAX = 50;
 const REPEAT = ['off', 'one', 'all'];
 /** "Önceki" in the first seconds of a track goes to the row before; later it starts the track again. */
 const PREV_RESTART_MS = 3000;
+/** What may start a song where none plays: it doesn't start over someone's Telefon sesi (dj-live.mjs). */
+const STARTS = new Set(['add', 'play', 'dance', 'jump', 'resume', 'prev']);
 
 const trackView = (t) => ({ id: String(t.id), title: t.title, artist: t.artist ?? '', url: t.url, seconds: t.seconds, createdAt: t.created_at.toISOString() });
 const ID = /^\d{1,18}$/;
@@ -382,6 +384,8 @@ export const musicRoutes = {
     if (room.closed_at) throw new HttpError(410, 'Oda kapandı');
     if (!(await mayPlay(room, me.id))) throw new HttpError(403, 'Odada müziği oda sahibi, yöneticiler ve DJ’ler çalar');
     limit(`roommusic:${me.id}`, 60, 'Çok sık değiştirdin, biraz bekle');
+    // One music at a time in a room: whose phone's sound plays there now (dj-live.mjs), asked only before a start.
+    const phone = STARTS.has(b.action) ? await phoneSoundOf(room) : null;
     const now = Date.now();
     await tx(async (c) => {
       // A new row points at its adder: locked before the room, as a gift locks its people before the room. The song too,
@@ -394,13 +398,16 @@ export const musicRoutes = {
       const s = await settle(c, room.id, now);
       const cur = s.index < 0 ? null : s.list[s.index];
       // Whose song a change touches (MUSIC_RANK): mine, or a lower rank's; never one of my rank or above.
-      const ranks = await musicRanks(c, room, [me.id, ...s.list.map((t) => t.added_by)]);
+      const ranks = await musicRanks(c, room, [me.id, ...s.list.map((t) => t.added_by), ...(phone ? [phone.id] : [])]);
       const mine0 = ranks.get(String(me.id)) ?? 0;
       const guard = (t) => {
         if (!t || String(t.added_by) === String(me.id)) return;
         if ((ranks.get(String(t.added_by)) ?? 0) >= mine0)
           throw new HttpError(403, 'Bu parçayı senin yetkinde ya da senden üst yetkide biri ekledi; ona yalnızca daha üst yetkiler karışabilir');
       };
+      // The same for a phone's sound: a song starts over mine or a lower rank's (it then stops, below). Added rows wait.
+      if (phone && b.action !== 'add' && phone.id !== String(me.id) && (ranks.get(phone.id) ?? 0) >= mine0)
+        throw new HttpError(403, `${phone.name} şu an telefonundan çalıyor; o durunca başlatabilirsin`);
       // Only from my own library, each one once, in the order given.
       const mine = async (ids) => {
         const want = [...new Set(ids)];
@@ -420,7 +427,7 @@ export const musicRoutes = {
         const ids = await mine(Array.isArray(b.tracks) ? b.tracks : [b.track]);
         await makeRoom(c, s, ids.length);
         const added = await append(c, room.id, ids, me.id);
-        if (!cur) await startRow(c, room.id, added[0], now, null);
+        if (!cur && !phone) await startRow(c, room.id, added[0], now, null);
       } else if (b.action === 'play') {
         guard(cur);
         const [id] = await mine([b.track]);
@@ -503,6 +510,7 @@ export const musicRoutes = {
         await setClock(c, room.id, null, null, null);
       } else throw new HttpError(400, 'Geçersiz müzik işlemi');
     });
+    if (phone && b.action !== 'add') endDjLive(room.id, phone.id);
     // Read again after the change (settle on the new clock), then out to every phone; the timer follows.
     const music = await roomMusic(room.id);
     await pushRoomMeta(room.id);
