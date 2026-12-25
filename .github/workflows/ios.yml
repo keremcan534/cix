@@ -25,9 +25,8 @@ defaults:
 
 jobs:
   ios:
-    # Xcode 27 (iOS 27 SDK): Apple takes only such builds from April 2027 (ITMS-90725). Apple silicon, free for a public
-    # repository; macos-15 stops at Xcode 26.
-    runs-on: xcode-27
+    # Xcode 26 for now, as in testflight.yml: the Xcode 27 builds play the room quietly after the background.
+    runs-on: macos-15
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -48,6 +47,7 @@ jobs:
           echo "Using Xcode $V"
           sudo xcode-select -s "/Applications/Xcode_$V.app"
           xcodebuild -version
+          case "$V" in 26*) ;; *) echo "Xcode 26 was expected, not $V"; exit 1;; esac
       - run: npm ci
       - name: Native iOS project
         env:
