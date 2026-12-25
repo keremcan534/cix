@@ -75,7 +75,7 @@ import path from 'node:path';
 import { HttpError, auth, clientIp, db, env, int, limit, readJson, text, tx } from './core.mjs';
 import { SEAT_COLORS, SEAT_DEFAULT, SHOP, SHOP_PAUSED } from './catalog.mjs';
 import { BIRTHDAY_SKUS } from './birthday-rules.mjs';
-import { addVideoTable, canConvert, canSvga, fitPicture, imageInfo, kickJobs, svgaFrame, videoOf } from './custom-gifts.mjs';
+import { addVideoTable, canConvert, canSvga, fitPicture, imageInfo, kickJobs, svgaFrame, videoNoteOf, videoOf } from './custom-gifts.mjs';
 import { APP_LOOKS } from './app-looks.mjs';
 import { artUrl } from './art.mjs';
 import { ENTRY_CLIPS, FX_PATH, entryClip } from './fx.mjs';
@@ -322,6 +322,7 @@ const rowOf = (r) =>
     plate: r.plate ?? null,
     look: r.look ?? null,
     icon: r.icon_url ? Object.freeze({ url: r.icon_url, px: num(r.icon_px) }) : null,
+    videoNote: videoNoteOf(r),
     job: r.job_status ? Object.freeze({ status: r.job_status, error: r.job_error ?? null, preview: r.job_preview ?? null }) : null,
     deleted: !!r.deleted_at,
     updatedAt: r.updated_at,
@@ -454,6 +455,7 @@ const ownItemOf = (r) =>
     plate: r.plate,
     look: r.look,
     icon: r.icon,
+    videoNote: r.videoNote,
     job: r.job,
     row: r,
   });
@@ -1262,6 +1264,7 @@ function itemView(x, owned) {
     plate: x.plate,
     look: x.look,
     icon: x.icon ? { url: x.icon.url, px: x.icon.px } : null,
+    videoNote: x.videoNote ?? null,
     job: x.job,
     ...(base
       ? {
@@ -1353,7 +1356,7 @@ export const shopRoutes = {
     const motion = await writeStored(`${name}.webp`, out.motion, 'image/webp');
     removeFiles([b.source]);
     await audited(db, a, 'shop.frame_svga', { art, motion, px: out.px, bytes: out.motion.length }, req);
-    return { art, motion, px: out.px, bytes: out.motion.length };
+    return { art, motion, px: out.px, bytes: out.motion.length, note: out.note };
   },
 
   /**

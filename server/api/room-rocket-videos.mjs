@@ -2,7 +2,7 @@
 // (custom-gifts.mjs). A module of their own with few imports, so catalog-version.mjs can add their `rev` to
 // /api/config's `v` without loading the rocket (features.mjs loads on its own).
 import { db } from './core.mjs';
-import { addVideoTable } from './custom-gifts.mjs';
+import { addVideoTable, videoNoteOf } from './custom-gifts.mjs';
 import { FX_PATH } from './fx.mjs';
 import { keyOf, sendFile } from './media.mjs';
 
@@ -32,6 +32,7 @@ export const videosView = () =>
     return {
       level,
       video: x?.video_url ? { url: `${FX_PATH}r/${x.id}.mp4?v=${x.video_v}`, bytes: Number(x.video_bytes), ms: Number(x.video_ms ?? 0) } : null,
+      videoNote: videoNoteOf(x),
       job: x?.job_status ? { status: x.job_status, error: x.job_error ?? null } : null,
     };
   });

@@ -21,7 +21,7 @@
 // Admins only; every change is an audit_events row (before, after, the panel user, from where).
 import { artUrl } from './art.mjs';
 import { HttpError, auth, clientIp, db, env, limit, readJson, tx } from './core.mjs';
-import { LIMITS, addVideoTable, canConvert, canSvga, checkIcon, customGiftRoutes, kickJobs, videoOf } from './custom-gifts.mjs';
+import { LIMITS, addVideoTable, canConvert, canSvga, checkIcon, customGiftRoutes, kickJobs, videoNoteOf, videoOf } from './custom-gifts.mjs';
 import { FX_PATH } from './fx.mjs';
 import { linkOf } from './link-fetch.mjs';
 import { DEFAULT_CONFIG, LUCKY_ID } from './lucky-rules.mjs';
@@ -123,6 +123,7 @@ const artView = (id, x) => ({
   iconLink: x?.icon_link ?? null,
   video: fxOf(x),
   videoLink: x?.video_link ?? null,
+  videoNote: videoNoteOf(x),
   // preview: what a refused video came out as (its background and all), for the panel to show.
   job: x?.job_status ? { status: x.job_status, error: x.job_error ?? null, preview: x.job_preview ?? null } : null,
   original: { icon: artUrl('gifts', id) },
