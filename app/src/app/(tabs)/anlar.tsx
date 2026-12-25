@@ -8,6 +8,7 @@ import { KeyboardAvoid } from '@/components/keyboard-avoid';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useMyFrame } from '@/components/rank/use-rank-look';
+import { ROWS_SWIPE, SwipeRow, swipeActions, type SwipeButton } from '@/components/swipe-row';
 import { Text, TextInput } from '@/components/text';
 import { ActionSheet, type SheetOption } from '@/components/ActionSheet';
 import { Art } from '@/components/Art';
@@ -430,21 +431,19 @@ function LiveMoments() {
       },
     );
   };
-  const commentMenu = (c: MomentComment) => {
+  const reportComment = (c: MomentComment) => {
     const lc = thread?.find((x) => x.id === c.id);
     if (!lc || !commentsFor) return;
+    // One sheet at a time: the comments close, the reasons open.
+    closeComments();
+    report.start({ type: 'comment', id: c.id, name: lc.author.name, note: c.text, onBlock: () => toggleBlock(c.userId) }, () => {});
+  };
+  const commentMenu = (c: MomentComment) => {
+    if (!commentsFor || !thread?.some((x) => x.id === c.id)) return;
     const mine = c.userId === 'me';
     const buttons: AlertButton[] = [{ text: 'Vazgeç', style: 'cancel' }];
     if (canDelete(c)) buttons.push({ text: 'Sil', style: 'destructive', onPress: () => removeComment(c) });
-    if (!mine)
-      buttons.push({
-        text: 'Şikâyet et',
-        onPress: () => {
-          // One sheet at a time: the comments close, the reasons open.
-          closeComments();
-          report.start({ type: 'comment', id: c.id, name: lc.author.name, note: c.text, onBlock: () => toggleBlock(c.userId) }, () => {});
-        },
-      });
+    if (!mine) buttons.push({ text: 'Şikâyet et', onPress: () => reportComment(c) });
     showAlert('Yorum', c.text.length > 80 ? `${c.text.slice(0, 80)}…` : c.text, buttons);
   };
 
@@ -542,6 +541,7 @@ function LiveMoments() {
         onLike={likeComment}
         canDelete={canDelete}
         onDelete={deleteComment}
+        onReport={reportComment}
       />
       <ActionSheet visible={!!menuFor} onClose={() => setMenuFor(null)} options={menuFor ? menuOptions(menuFor) : []} />
       {report.sheet}
@@ -963,6 +963,7 @@ function CommentsSheet({
   onLike,
   canDelete,
   onDelete,
+  onReport,
   loading = false,
 }: {
   visible: boolean;
@@ -973,12 +974,13 @@ function CommentsSheet({
   onClose: () => void;
   /** May answer false (or a promise of it) when the comment didn't go through: it then stays in the input. */
   onSend: (text: string) => Sent;
-  /** A comment's menu (delete, report). */
+  /** A comment's menu (delete, report): Android's long press. On iPhone the comment is swiped to the left instead. */
   onLongPress?: (c: MomentComment) => void;
   /** Live only: the heart on each comment, and the bin on those I may remove. */
   onLike?: (c: MomentComment) => void;
   canDelete?: (c: MomentComment) => boolean;
   onDelete?: (c: MomentComment) => void;
+  onReport?: (c: MomentComment) => void;
 }) {
   const [draft, setDraft] = useState('');
   const [refused, setRefused] = useState<string | null>(null);
@@ -1017,16 +1019,21 @@ function CommentsSheet({
             {!loading && comments.length === 0 && <Text style={{ color: colors.textDim, textAlign: 'center', paddingVertical: 20 }}>İlk yorumu sen yap 💬</Text>}
             {comments.map((c) => {
               const u = c.userId === 'me' ? me : userById(c.userId);
+              const swipes: SwipeButton[] = [
+                ...(onReport && c.userId !== 'me' ? [{ label: 'Şikâyet et', icon: 'flag' as const, tone: 'grey' as const, onPress: () => onReport(c) }] : []),
+                ...(onDelete && canDelete?.(c) ? [{ label: 'Sil', icon: 'trash' as const, tone: 'red' as const, onPress: () => onDelete(c) }] : []),
+              ];
               return (
+                <SwipeRow key={c.id} trailing={swipes}>
                 <Pressable
-                  key={c.id}
+                  {...swipeActions(swipes)}
                   style={styles.comment}
                   onPress={() => {
                     if (c.userId === 'me') return;
                     onClose();
                     router.push(`/kullanici/${u.id}`);
                   }}
-                  onLongPress={onLongPress && (() => onLongPress(c))}
+                  onLongPress={onLongPress && !ROWS_SWIPE ? () => onLongPress(c) : undefined}
                 >
                   <Photo uri={u.avatar} kind="face" style={styles.commentAvatar} />
                   <View style={{ flex: 1, gap: 2 }}>
@@ -1055,6 +1062,7 @@ function CommentsSheet({
                     </Pressable>
                   )}
                 </Pressable>
+                </SwipeRow>
               );
             })}
           </ScrollView>

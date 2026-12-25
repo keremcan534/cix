@@ -10,7 +10,7 @@ import { Text } from '@/components/text';
 import { SCENES } from '@/components/fx/scenes';
 import { ActionSheet, type SheetOption } from '@/components/ActionSheet';
 import { Avatar, VerifiedBadge, VipBadge } from '@/components/ui';
-import { SwipeRow, swipeActions } from '@/components/swipe-row';
+import { ROWS_SWIPE, SwipeRow, swipeActions, type SwipeButton } from '@/components/swipe-row';
 import { HeartBadge } from '@/components/heart-level';
 import { FamilyEmblem } from '@/components/family-ui';
 import { CALL_HISTORY, formatDuration, formatIntimacy, intimacyOf, isTodayTime, messageTime } from '@/data/messages-ui';
@@ -241,12 +241,20 @@ export default function MessagesScreen() {
       },
     ]);
   };
-  // iPhone: the red button of a chat swiped to the left (components/swipe-row) asks as the menu's "Sohbeti sil" does.
-  const askDeleteRef = useRef(askDelete);
+  // iPhone: a swiped chat's buttons (components/swipe-row) do what its menu does. The rows get functions that never change.
+  const swipeRef = useRef<ChatSwipe>({ remove: () => undefined, pin: () => undefined, read: () => undefined, more: () => undefined });
   useEffect(() => {
-    askDeleteRef.current = askDelete;
+    swipeRef.current = { remove: (id) => askDelete([id]), pin: togglePin, read: markRead, more: (id) => setRowMenu(id) };
   });
-  const swipeDelete = useCallback((userId: string) => askDeleteRef.current([userId]), []);
+  const chatSwipe = useMemo<ChatSwipe>(
+    () => ({
+      remove: (id) => swipeRef.current.remove(id),
+      pin: (id) => swipeRef.current.pin(id),
+      read: (id) => swipeRef.current.read(id),
+      more: (id) => swipeRef.current.more(id),
+    }),
+    [],
+  );
   const toggleTick = useCallback(
     (userId: string) =>
       setPicked((p) => {
@@ -259,6 +267,8 @@ export default function MessagesScreen() {
   );
   const rowOptions: SheetOption[] = rowMenu
     ? [
+        // iPhone's "Diğer": the person too, as its users know it from their other chats.
+        ...(ROWS_SWIPE ? [{ label: 'Profili gör', icon: 'person-outline' as const, onPress: () => router.push(`/kullanici/${rowMenu}`) }] : []),
         { label: chatPins[rowMenu] ? 'Sabitlemeyi kaldır' : 'Sohbeti sabitle', icon: chatPins[rowMenu] ? 'pin-outline' : 'pin', onPress: () => togglePin(rowMenu) },
         { label: 'Seç', icon: 'checkmark-circle-outline', onPress: () => setPicked(new Set([rowMenu])) },
         { label: 'Sohbeti sil', icon: 'trash-outline', destructive: true, onPress: () => askDelete([rowMenu]) },
@@ -369,10 +379,10 @@ export default function MessagesScreen() {
         ticked={picked ? picked.has(item.userId) : null}
         onTick={toggleTick}
         onLongPress={pressChat}
-        onDelete={swipeDelete}
+        swipe={chatSwipe}
       />
     ),
-    [filter, heartWith, chatPins, picked, toggleTick, pressChat, swipeDelete],
+    [filter, heartWith, chatPins, picked, toggleTick, pressChat, chatSwipe],
   );
   const messagesEmpty = useMemo(
     () =>
@@ -654,6 +664,9 @@ function AvatarWithBadge({ user, size, unread }: { user: User; size: number; unr
   );
 }
 
+/** What a swiped chat's buttons do (iPhone). */
+type ChatSwipe = Record<'remove' | 'pin' | 'read' | 'more', (userId: string) => void>;
+
 /** `heart`: the heart between us to show beside the name (the Yakınlık filter), null for none. */
 function ConversationRow({
   conv,
@@ -662,7 +675,7 @@ function ConversationRow({
   ticked,
   onTick,
   onLongPress,
-  onDelete,
+  swipe,
 }: {
   conv: Conversation;
   heart: Heart | null;
@@ -672,26 +685,38 @@ function ConversationRow({
   /** Both get the chat's person; the list hands the same two functions to every row. */
   onTick: (userId: string) => void;
   onLongPress: (userId: string) => void;
-  /** iPhone's swipe to delete. */
-  onDelete: (userId: string) => void;
+  swipe: ChatSwipe;
 }) {
   const u = userById(conv.userId);
   const last = conv.messages[conv.messages.length - 1];
   const { colors } = useTheme();
   const styles = useStyles();
   const choosing = ticked !== null;
-  const remove = () => onDelete(conv.userId);
+  // iPhone: to the left Diğer and Sil, to the right Okundu (an unread chat) and Sabitle; no long press there.
+  const id = conv.userId;
+  const trailing: SwipeButton[] = choosing
+    ? []
+    : [
+        { label: 'Diğer', icon: 'ellipsis-horizontal', tone: 'grey', onPress: () => swipe.more(id) },
+        { label: 'Sil', icon: 'trash', tone: 'red', onPress: () => swipe.remove(id) },
+      ];
+  const leading: SwipeButton[] = choosing
+    ? []
+    : [
+        ...(conv.unread > 0 ? [{ label: 'Okundu', icon: 'checkmark-done' as const, tone: 'green' as const, onPress: () => swipe.read(id) }] : []),
+        { label: pinned ? 'Sabitlemeyi kaldır' : 'Sabitle', icon: pinned ? 'pin-outline' : 'pin', tone: 'grey', onPress: () => swipe.pin(id) },
+      ];
   return (
-    <SwipeRow label={choosing ? undefined : 'Sil'} onAction={remove}>
+    <SwipeRow trailing={trailing} leading={leading}>
     <Pressable
-      {...swipeActions(choosing ? undefined : 'Sil', remove)}
+      {...swipeActions(leading, trailing)}
       style={({ pressed }) => [styles.row, (pressed || ticked) && { backgroundColor: colors.card }]}
       onPress={() => (choosing ? onTick(conv.userId) : router.push(`/sohbet/${u.id}`))}
-      onLongPress={() => onLongPress(conv.userId)}
+      onLongPress={ROWS_SWIPE ? undefined : () => onLongPress(conv.userId)}
       delayLongPress={350}
       accessibilityRole={choosing ? 'checkbox' : 'button'}
       accessibilityState={choosing ? { checked: !!ticked } : undefined}
-      accessibilityHint={choosing ? undefined : 'Sabitlemek, seçmek ya da silmek için basılı tut'}
+      accessibilityHint={choosing || ROWS_SWIPE ? undefined : 'Sabitlemek, seçmek ya da silmek için basılı tut'}
     >
       {choosing && <Ionicons name={ticked ? 'checkmark-circle' : 'ellipse-outline'} size={24} color={ticked ? colors.primary : colors.textDim} />}
       <AvatarWithBadge user={u} size={46} unread={conv.unread} />

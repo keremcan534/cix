@@ -17,6 +17,7 @@ import { KeyboardAvoid } from '@/components/keyboard-avoid';
 import { LoadError } from '@/components/load-error';
 import { DeviceSongs } from '@/components/room/device-songs';
 import { useSheetBottom } from '@/components/room/parts';
+import { SwipeRow, swipeActions, type SwipeButton } from '@/components/swipe-row';
 import { Text, TextInput } from '@/components/text';
 import { sheetClosed } from '@/lib/closed-sheet';
 import { showAlert } from '@/lib/alert';
@@ -523,7 +524,8 @@ function Playlist({
         const on = r.key === playing;
         const sub = subOf(r);
         return (
-          <View key={r.key} style={[s.row, on && s.rowOn]}>
+          <SwipeRow key={r.key} trailing={may && !busy ? [{ label: 'Listeden çıkar', tone: 'red', onPress: () => onRemove(r) }] : undefined}>
+          <View style={[s.row, on && s.rowOn]}>
             {/* The row's text plays it (who may play); its buttons sit beside it, not inside. */}
             <Pressable
               style={({ pressed }) => [s.rowMain, pressed && may && !on && s.rowPressed]}
@@ -554,6 +556,7 @@ function Playlist({
               </Pressable>
             )}
           </View>
+          </SwipeRow>
         );
       })}
       {!rows.length && <Text style={[s.emptyText, { marginTop: space.lg }]}>“{query.trim()}” listede yok.</Text>}
@@ -895,8 +898,7 @@ function Library({ list, onBack, onAdd }: { list: QueueTrack[]; onBack: () => vo
     void onAdd(picked).finally(() => setBusy(false));
   };
 
-  const deletePicked = () => {
-    const ids = [...picked];
+  const deleteTracks = (ids: string[]) => {
     showAlert(
       ids.length === 1 ? 'Parça silinsin mi?' : `${ids.length} parça silinsin mi?`,
       'Kütüphanenden ve odalardaki çalma listelerinden çıkar.',
@@ -1008,7 +1010,7 @@ function Library({ list, onBack, onAdd }: { list: QueueTrack[]; onBack: () => vo
           </Text>
         </Text>
         {picked.length > 0 && (
-          <Pressable onPress={deletePicked} disabled={busy} style={s.delBtn} hitSlop={6} accessibilityRole="button" accessibilityLabel={`Seçilen ${picked.length} parçayı sil`}>
+          <Pressable onPress={() => deleteTracks([...picked])} disabled={busy} style={s.delBtn} hitSlop={6} accessibilityRole="button" accessibilityLabel={`Seçilen ${picked.length} parçayı sil`}>
             <Ionicons name="trash-outline" size={17} color={t.semantic.danger} />
             <Text style={s.delText}>Sil</Text>
           </Pressable>
@@ -1044,9 +1046,11 @@ function Library({ list, onBack, onAdd }: { list: QueueTrack[]; onBack: () => vo
         )}
         {tracks.map((x) => {
           const on = picked.includes(x.id);
+          const swipes: SwipeButton[] = busy ? [] : [{ label: 'Sil', icon: 'trash', tone: 'red', onPress: () => deleteTracks([x.id]) }];
           return (
+            <SwipeRow key={x.id} trailing={swipes}>
             <Pressable
-              key={x.id}
+              {...swipeActions(swipes)}
               style={({ pressed }) => [s.row, on && s.rowPicked, pressed && s.rowPressed]}
               onPress={() => toggle(x.id)}
               accessibilityRole="checkbox"
@@ -1064,6 +1068,7 @@ function Library({ list, onBack, onAdd }: { list: QueueTrack[]; onBack: () => vo
               </View>
               {onList.has(x.url) && <Text style={s.tag}>Listede</Text>}
             </Pressable>
+            </SwipeRow>
           );
         })}
         {tracks.length > 0 && <Text style={s.note}>Yalnızca çalma hakkın olan müzikleri ekle. Parça başına en fazla 20 MB ve 20 dakika.</Text>}

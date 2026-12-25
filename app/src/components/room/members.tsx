@@ -11,6 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ArtText, ROOM_ICON_ART } from '@/components/RoomArt';
 import { RoleMark as StaffBadge } from '@/components/room/role-mark';
+import { SwipeRow, swipeActions, type SwipeButton } from '@/components/swipe-row';
 import { Text } from '@/components/text';
 import { Avatar } from '@/components/ui';
 import { liveMemberLimit } from '@/lib/live/catalog-live';
@@ -398,8 +399,10 @@ function MemberLine({
   const due = warnDays > 0 && away !== null && away >= warnDays;
   const seen = due ? `${away} gündür girmedi · otomatik çıkarılacak` : lastSeenText(row, now);
   const role = MEMBER_ROLE_LABEL[row.role];
+  const swipes: SwipeButton[] = canRemove ? [{ label: 'Üyelikten çıkar', tone: 'red', onPress: onRemove }] : [];
   return (
-    <Pressable onPress={onOpen} style={({ pressed }) => [styles.row, pressed && { opacity: 0.7 }]} accessibilityRole="button" accessibilityLabel={`${me ? 'Sen' : row.name}, ${role}${seen ? `, ${seen}` : ''}. Profili aç`}>
+    <SwipeRow trailing={swipes}>
+    <Pressable {...swipeActions(swipes)} onPress={onOpen} style={({ pressed }) => [styles.row, pressed && { opacity: 0.7 }]} accessibilityRole="button" accessibilityLabel={`${me ? 'Sen' : row.name}, ${role}${seen ? `, ${seen}` : ''}. Profili aç`}>
       <View>
         <Avatar uri={row.avatar} name={row.name} size={42} online={row.inRoom} />
         <RoleMark role={row.role} />
@@ -429,6 +432,7 @@ function MemberLine({
         </Pressable>
       )}
     </Pressable>
+    </SwipeRow>
   );
 }
 

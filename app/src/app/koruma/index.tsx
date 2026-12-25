@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { KeyboardAvoid } from '@/components/keyboard-avoid';
 import { Switch } from '@/components/luxe-switch';
+import { ROWS_SWIPE, SwipeRow, swipeActions, type SwipeButton } from '@/components/swipe-row';
 import { Text, TextInput } from '@/components/text';
 import { Photo } from '@/components/photo';
 import { Button } from '@/components/ui';
@@ -147,15 +148,18 @@ export default function MyGuard() {
                   : 'Henüz kimseyi korumuyorsun. Birinin profilinden Koruma Kartı göndererek koruyucusu olabilirsin.'}
               </Text>
             ) : (
-              list.map((p, i) => (
+              list.map((p, i) => {
+                const swipes: SwipeButton[] = side === 'wards' ? [{ label: 'Korumayı bitir', tone: 'red', onPress: () => leave(p) }] : [];
+                return (
+                <SwipeRow key={p.id} trailing={swipes}>
                 <Pressable
-                  key={p.id}
+                  {...swipeActions(swipes)}
                   style={styles.row}
                   onPress={() => router.push(`/kullanici/${p.id}`)}
-                  onLongPress={side === 'wards' ? () => leave(p) : undefined}
+                  onLongPress={side === 'wards' && !ROWS_SWIPE ? () => leave(p) : undefined}
                   accessibilityRole="button"
                   accessibilityLabel={`${i + 1}. ${p.name}, ${p.days} gün, ${guardPoints(p.points)} puan`}
-                  accessibilityHint={side === 'wards' ? 'Uzun basınca korumadan çıkabilirsin' : undefined}
+                  accessibilityHint={side === 'wards' && !ROWS_SWIPE ? 'Uzun basınca korumadan çıkabilirsin' : undefined}
                 >
                   <Text style={styles.rank}>{i + 1}</Text>
                   <Face uri={p.avatarUrl} size={48} ring="#F7B6D8" />
@@ -171,9 +175,11 @@ export default function MyGuard() {
                   <Ionicons name="heart-circle" size={20} color="#F0468E" />
                   <Text style={styles.points}>{guardPoints(p.points)}</Text>
                 </Pressable>
-              ))
+                </SwipeRow>
+                );
+              })
             )}
-            {list.length > 0 && <Text style={styles.foot}>{side === 'wards' ? 'Uzun basarak korumadan çık' : 'Yalnız ilk 50 koruma gösterilir'}</Text>}
+            {list.length > 0 && <Text style={styles.foot}>{side === 'wards' ? (ROWS_SWIPE ? 'Korumadan çıkmak için sola kaydır' : 'Uzun basarak korumadan çık') : 'Yalnız ilk 50 koruma gösterilir'}</Text>}
           </ScrollView>
         )}
       </View>
