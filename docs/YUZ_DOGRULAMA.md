@@ -274,6 +274,13 @@ kalabiliyordu). Yeni iPhone derlemesi gerekir; **iPhone'da denenmeden çözüld�
 adım Didit'in kendi iPhone paketi (`@didit-protocol/sdk-react-native`).
 
 
+## Doğrulama bitince bazı telefonlarda uygulama kapanıyordu (26 Aralık 2026)
+
+1.2.9'dan beri sayfanın dönüş adresi Android'de pencereyi kendiliğinden kapatıyor; kamera o anda hâlâ açık olduğundan
+bazı Mali ekran kartlı telefonlarda (realme note 50, vivo V70 FE) uygulama çöküyordu. Doğrulama kaydı sunucuda
+tamamlanıyordu. Artık pencere önce sayfayı boşaltır, kamera kapanınca gider. Kanıt ve ölçüm: `docs/DENETIM.md`, "26 Aralık
+2026". Yeni Android sürümü gerekir.
+
 ## "Doğrulama zaten açılıyor" döngüsü (22 Aralık 2026)
 
 Doğrulamayı yarıda bırakan kişi, deneme 48 saat sonra kapanınca yeniden başlatamıyordu: her "Devam et"te "Doğrulama
