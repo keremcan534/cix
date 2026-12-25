@@ -77,6 +77,7 @@ export const NOT_EXPORTED = {
   shop_moves: 'the shop catalog: which admin moved a frame to the voice waves',
   auto_words: 'the English and Azerbaijani of what staff wrote in the panel (gift and item names, banners, notices to everyone)',
   custom_gifts: 'the gift catalog, kept by staff (which admin added or changed a gift)',
+  gift_categories: 'the gift sheet’s categories, kept by staff (which admin added or changed one)',
   bond_looks: 'the bond marks’ designs, kept by staff (which admin last changed a level)',
   mark_kinds: 'the profile mark kinds, kept by staff (which admin added or changed a kind); the marks left on someone are in profile_marks',
   emoji_packs: 'the emoji panel’s packs, kept by staff (which admin added or changed a pack)',

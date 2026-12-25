@@ -26,6 +26,9 @@ ve 328 (yıllık setler). Panelde tarihler **Takvim ve Özel Günler**, ürünle
   arka planları bağlanır. Fiyat, görsel ve süre ürünün kendisinde kalır, kopyalanmaz.
 - Bir etkinliğe (taslağa da) bağlı ürün **sezonluktur**: yalnız bağlı olduğu hazır etkinliklerden birinin satış tarihi
   açıkken satılır. Dışında raftan iner (eski uygulamalarda da), satın alma ve gönderme reddedilir ("… dönemi dışında").
+- Sezonluk sayfasındaki **Düzenle**, uygulamanın kendi (eski) ürünlerinde de yeni ürün penceresinin aynısıdır. **Orijinaline dön**
+  (⋯) görünüşü, adı ve fiyatı geri alır; satış durumuna dokunmaz. Liste (`choices`) eski ürünün uygulamadaki resmini ya da
+  rengini ve değişen alanlarını (`changed`) verir.
 - Kapalı ürün de bağlanır ve kapalı kalır; sezon onu açmaz, Sezonluk sayfasından siz açarsınız.
 - Son sezonundan çıkarılan ürün kapanır ve kendi sayfasına döner: sezonu biten ürün kendiliğinden herkese satılmaz.
 - Alınan ürünler, süreleri ve geçmiş sezon bitince de sahibinde kalır. Çantam'daki hediyeler her zaman gönderilir.

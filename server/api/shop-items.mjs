@@ -3,8 +3,10 @@
 //
 // The app's own (catalog.mjs SHOP, kinds frame, entry, bubble and wave, their sku as id) change the way the app's gifts
 // and emoji packs do: a row with their sku holds only what was changed (name, price, days, VIP level, on the shelf,
-// order), every NULL column "as in the app", and is never deleted; their pictures, clips and looks stay the app's. The
-// admins' own frames ('sf' and a number), entry effects ('se'), chat bubbles ('sb') and voice waves ('sw') are rows of
+// order, and since 25 Dec 2026 (330, owners: "normalde nasıl eşya yapabiliyorsak her şeyini düzenleyelim") the same picture,
+// moving version, video, name plate, look and icon an added item has), every NULL column "as in the app", and is never
+// deleted; a reset gives the app's own look back and removes the files. Everyone who has the item sees its new look. Özel
+// ID and Takma isim take a picture for their card (`icon`). The admins' own frames ('sf' and a number), entry effects ('se'), chat bubbles ('sb') and voice waves ('sw') are rows of
 // their own (076, 077):
 //   - a frame: its picture, a transparent PNG or WebP (media.mjs shopframe), square, its empty centre's radius as a
 //     share of its width (`hole`) so the photo sits inside it, where that centre is when it isn't the picture's middle
@@ -33,9 +35,10 @@
 //   POST /api/admin/shop/update { id, name?, price?, days?, minVip?, enabled?, art?, hole?, holeX?, holeY?, motion?, video?, plate?, look?, icon? } → { item }
 //        (a bubble's or wave's art: null takes its picture away; an entry effect's icon and a frame's moving
 //        version: null takes it away)
-//        (an app's own item: name, price, days, minVip and enabled only)
+//        (an app's own item: the same; null for its picture or video isn't a way back, reset is)
 //   POST /api/admin/shop/reset  { id, fields? }   an app's item back to the app's values → { item }
-//        (fields: any of name, price, days, minVip, enabled, sort; none: all but its place)
+//        (fields: any of name, price, days, minVip, enabled, soon, giftable, plans, sort, look, art, video, icon; none: all but
+//        its place)
 //   POST /api/admin/shop/delete { id }            an admin's item, its owners refunded → { deleted, refunded }
 //   POST /api/admin/shop/order  { kind, ids }     the shop's order of that kind, every item of it → { items }
 //   POST /api/admin/shop/move   { id, to: 'wave', look? }  a frame to Ses halkası → { item, from }
@@ -59,7 +62,10 @@
 // asks: it shows its compiled shop and buys by the app's names and prices, refused (update_required, nothing taken)
 // when an item's price or days moved; it draws nothing for an admin's item someone wears. A free item or seat color
 // (price 0) comes as it is only to a phone that asks with shopfree=1; every app before reads a 0 as malformed, so it
-// gets 1 coin and `off` instead (drawn on whoever has it, not sold there), and no free duration.
+// gets 1 coin and `off` instead (drawn on whoever has it, not sold there), and no free duration. An app's own item whose
+// look was changed comes with the new look only to a phone that asks with shoplooks=1; every app before draws its
+// compiled look whatever the server says, so it gets the item `off`: nobody buys there what they wouldn't get. Its
+// own dragon's replaced clip plays on those too (replacedEntries).
 import { execFile } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -69,8 +75,10 @@ import path from 'node:path';
 import { HttpError, auth, clientIp, db, env, int, limit, readJson, text, tx } from './core.mjs';
 import { SEAT_COLORS, SEAT_DEFAULT, SHOP, SHOP_PAUSED } from './catalog.mjs';
 import { BIRTHDAY_SKUS } from './birthday-rules.mjs';
-import { addVideoTable, canConvert, canSvga, fitPicture, imageInfo, kickJobs, svgaFrame, videoOf } from './custom-gifts.mjs';
-import { FX_PATH } from './fx.mjs';
+import { addVideoTable, canConvert, canSvga, fitPicture, imageInfo, kickJobs, svgaFrame, videoNoteOf, videoOf } from './custom-gifts.mjs';
+import { APP_LOOKS } from './app-looks.mjs';
+import { artUrl } from './art.mjs';
+import { ENTRY_CLIPS, FX_PATH, entryClip } from './fx.mjs';
 import { keyOf, kindMax, readStored, removeFiles, sendFile, storageOn, verifyUpload, writeStored } from './media.mjs';
 import { panelDetail } from './panel.mjs';
 import { inSetOrder, linkNew, panelSeasonOf, refreshCalendar, relink, seasonOf, seasonalHidden, unlinkDeleted } from './calendar.mjs';
@@ -314,6 +322,7 @@ const rowOf = (r) =>
     plate: r.plate ?? null,
     look: r.look ?? null,
     icon: r.icon_url ? Object.freeze({ url: r.icon_url, px: num(r.icon_px) }) : null,
+    videoNote: videoNoteOf(r),
     job: r.job_status ? Object.freeze({ status: r.job_status, error: r.job_error ?? null, preview: r.job_preview ?? null }) : null,
     deleted: !!r.deleted_at,
     updatedAt: r.updated_at,
@@ -412,15 +421,20 @@ const appItemOf = (base, o) =>
     sort: o?.sort ?? APP_SORT.get(base.sku),
     plans: o?.plans ?? Object.freeze([]),
     tier: null,
-    art: null,
-    video: null,
-    plate: null,
+    // What the panel gave it instead of the app's own (330); null: as in the app.
+    art: o?.art ?? null,
+    video: o?.video ?? null,
+    plate: o?.plate ?? null,
     // A seat color's look is its color, the panel's or the app's (the app draws every seat from it).
-    look: base.kind === 'seat' ? (o?.look ?? Object.freeze({ color: base.color })) : null,
-    icon: null,
-    job: null,
+    look: o?.look ?? (base.kind === 'seat' ? Object.freeze({ color: base.color }) : null),
+    icon: o?.icon ?? null,
+    job: o?.job ?? null,
     row: o ?? null,
   });
+/** Whether an app's own item is drawn anew (330) in a way only a phone that asks for it (shoplooks=1) draws. */
+const drawnAnew = (x) => x.builtin && x.kind !== 'seat' && !!(x.art || x.look || (x.video && !Object.hasOwn(ENTRY_CLIPS, x.sku)));
+/** An entry effect's clip as phones play it by its own id: its video, or the app's own clip when only the plate is new. */
+const clipOf = (x) => (x.kind !== 'entry' ? null : x.video ? { url: fxUrl(x.sku, x.video.v), bytes: x.video.bytes, ms: x.video.ms } : x.builtin && x.plate ? entryClip(x.sku) : null);
 const ownItemOf = (r) =>
   Object.freeze({
     sku: r.id,
@@ -441,6 +455,7 @@ const ownItemOf = (r) =>
     plate: r.plate,
     look: r.look,
     icon: r.icon,
+    videoNote: r.videoNote,
     job: r.job,
     row: r,
   });
@@ -509,16 +524,17 @@ function lookOut(x) {
 /**
  * The shop for phones (GET /api/catalog?shop=1). `s`: the live settings (Çarşı süre paketleri: a 30-day item with no
  * packages of its own gets 7 and 15 days, shop-plan-rules.mjs). `free`: the phone shows a price of 0 as free
- * (shopfree=1, since 5 Dec 2026). Every app before it drops an item, a duration or a seat color priced 0 (the default
+ * (shopfree=1, since 5 Dec 2026). `looks`: it draws the app's own items as the panel changed them (shoplooks=1). Every app before it drops an item, a duration or a seat color priced 0 (the default
  * seat color aside), and with it the item on whoever has it: for those a free item or seat color comes as 1 coin and
  * off the shelf (drawn on its owners, not sold there), a free duration not at all.
  */
-export function shopCatalog(s, { free = false } = {}) {
+export function shopCatalog(s, { free = false, looks = false } = {}) {
   return {
     items: inSetOrder('shop', allShopItems().filter(sent), (x) => x.sku).map((x) => {
       const plans = x.days ? plansNow(x, s).filter((p) => free || p.price > 0) : [];
       // A free one for an app that would drop it: drawn on whoever has it, not sold there.
       const oldFree = !free && x.price === 0 && x.sku !== SEAT_DEFAULT;
+      const drawn = looks || !x.builtin;
       return {
         sku: x.sku,
         kind: x.kind,
@@ -532,14 +548,14 @@ export function shopCatalog(s, { free = false } = {}) {
         ...(x.builtin ? { builtin: true } : {}),
         // A seasonal item out of its season (calendar.mjs) too: drawn on whoever has it, not sold. One that is Yakında
         // stays on the shelf greyed (soon below); the purchase refuses it.
-        ...(x.enabled && !oldFree && !seasonalHidden('shop', x.sku, x.soon) ? {} : { off: true }),
+        ...(x.enabled && !oldFree && (looks || !drawnAnew(x)) && !seasonalHidden('shop', x.sku, x.soon) ? {} : { off: true }),
         // On the shelf with a "Yakında" tag, not sold (an older app shows it as before and is refused at the purchase).
         ...(x.soon ? { soon: true } : {}),
         // Mağaza hediyesi: the panel kept it out of gifts (economy.mjs giftable); bought for oneself as before.
         ...(x.giftable === false || !GIFT_KINDS.includes(x.kind) ? { noGift: true } : {}),
         // Sezonluk: the event it waits or sells under; the app shows it in Mağaza › Sezonluk (an older app in its kind).
         ...(seasonOf('shop', x.sku) ? { season: seasonOf('shop', x.sku) } : {}),
-        ...(x.kind === 'frame' && x.art
+        ...(drawn && x.kind === 'frame' && x.art
           ? {
               art: {
                 url: x.art.url,
@@ -551,8 +567,9 @@ export function shopCatalog(s, { free = false } = {}) {
               },
             }
           : {}),
-        ...(x.kind === 'entry' && x.video ? { video: true, plate: x.plate, ...(x.icon ? { icon: { url: x.icon.url } } : {}) } : {}),
-        ...(!x.builtin && x.look && (x.kind === 'bubble' || x.kind === 'wave') ? { look: lookOut(x) } : {}),
+        ...(drawn && clipOf(x) ? { video: true, plate: x.plate } : {}),
+        ...(x.icon && (x.builtin ? looks : x.kind === 'entry' && x.video) ? { icon: { url: x.icon.url } } : {}),
+        ...(drawn && x.look && (x.kind === 'bubble' || x.kind === 'wave') ? { look: lookOut(x) } : {}),
         // A seat color: its color, and which one every room has for free (an older app skips the kind).
         ...(x.kind === 'seat' ? { look: { color: x.look.color }, ...(x.sku === SEAT_DEFAULT ? { default: true } : {}) } : {}),
       };
@@ -562,11 +579,16 @@ export function shopCatalog(s, { free = false } = {}) {
 /** GET /api/catalog `fx`: the admins' entry effects' videos (taken off the shelf too: whoever has one still plays it). */
 export const shopFx = () =>
   allShopItems()
-    .filter((x) => !x.builtin && x.kind === 'entry' && x.video && sent(x))
-    .map((x) => ({ kind: 'entry', id: x.sku, url: fxUrl(x.sku, x.video.v), bytes: x.video.bytes, ms: x.video.ms }));
-/** GET or HEAD /api/fx/s/<id>.mp4: an admin's entry effect's stacked video from the storage. */
+    .filter((x) => clipOf(x) && sent(x))
+    .map((x) => {
+      const { url, bytes, ms } = clipOf(x);
+      return { kind: 'entry', id: x.sku, url, bytes, ms };
+    });
+/** The app's own entry clips (fx.mjs) the panel replaced: the clip's name in the app → the new one, for every phone. */
+export const replacedEntries = () => new Map(Object.entries(ENTRY_CLIPS).flatMap(([sku, name]) => (itemOf(sku)?.video ? [[name, clipOf(itemOf(sku))]] : [])));
+/** GET or HEAD /api/fx/s/<id>.mp4: an entry effect's (an admin's, or the video given to one of the app's) stacked video from the storage. */
 export async function sendShopFx(req, res, name) {
-  const m = /^(se[0-9]{1,9})\.mp4$/.exec(name);
+  const m = /^([a-z][a-z0-9-]{1,31})\.mp4$/.exec(name);
   const x = m ? snap.rows.get(m[1]) : null;
   const key = x && !x.deleted && x.video ? keyOf(x.video.url) : null;
   if (!key) return void res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }).end('Bulunamadı');
@@ -889,7 +911,7 @@ export function kickMeasure() {
         for (;;) {
           const r = await db.query(
             `SELECT id, art_url, motion_url FROM shop_items
-              WHERE kind = 'frame' AND NOT builtin AND deleted_at IS NULL AND art_url IS NOT NULL
+              WHERE kind = 'frame' AND deleted_at IS NULL AND art_url IS NOT NULL
                 AND art_box_of IS DISTINCT FROM art_url || ' ' || coalesce(motion_url, '') AND NOT (id = ANY($1::text[]))
               ORDER BY id LIMIT 1`,
             [seen],
@@ -1196,8 +1218,16 @@ async function owners(skus = null) {
   );
   return new Map(r.rows.map((x) => [x.sku, x.n]));
 }
-const CHANGED = ['name', 'price', 'days', 'minVip', 'enabled', 'soon', 'giftable', 'look'];
-const changedOf = (r) => (r ? [...CHANGED.filter((k) => r[k] !== null && r[k] !== undefined), ...(r.plans?.length ? ['plans'] : [])] : []);
+const CHANGED = ['name', 'price', 'days', 'minVip', 'enabled', 'soon', 'giftable', 'look', 'icon'];
+/** What was changed about an app's item, as RESET names it (a bubble's or wave's picture is part of its look). */
+const changedOf = (r) =>
+  r ? [...CHANGED.filter((k) => r[k] !== null && r[k] !== undefined), ...(r.kind === 'frame' && r.art ? ['art'] : []), ...(r.video || r.plate || r.job ? ['video'] : []), ...(r.plans?.length ? ['plans'] : [])] : [];
+/** What the Sezonluk page draws an item with (calendar.mjs choices): the app's own as the app has it until it is changed. */
+export const seasonLook = (x) => {
+  const pic = x.art?.url ?? x.icon?.url ?? (x.builtin && ['frame', 'entry'].includes(x.kind) ? artUrl('shop', x.sku) : null);
+  const look = x.art ? null : (x.look ?? (x.builtin ? APP_LOOKS[x.sku] : null));
+  return { pic, ...(look ? { look } : {}), ...(x.builtin ? { changed: changedOf(x.row) } : {}) };
+};
 /** An item as the panel shows it. */
 function itemView(x, owned) {
   const base = APP_BY_ID.get(x.sku);
@@ -1234,10 +1264,15 @@ function itemView(x, owned) {
     plate: x.plate,
     look: x.look,
     icon: x.icon ? { url: x.icon.url, px: x.icon.px } : null,
+    videoNote: x.videoNote ?? null,
     job: x.job,
     ...(base
       ? {
-          original: { name: base.name, price: base.price, days: base.days, minVip: base.minVip, enabled: !SHOP_PAUSED.has(base.sku), giftable: true, ...(base.kind === 'seat' ? { look: { color: base.color } } : {}) },
+          original: { name: base.name, price: base.price, days: base.days, minVip: base.minVip, enabled: !SHOP_PAUSED.has(base.sku), giftable: true, ...(base.kind === 'seat' ? { look: { color: base.color } } : APP_LOOKS[base.sku] ? { look: APP_LOOKS[base.sku] } : {}),
+            // How it looks in the app itself: its picture (tools/panel-art.py) and its clip, where it has one.
+            pic: artUrl('shop', base.sku),
+            video: base.kind === 'entry' && entryClip(base.sku) ? { url: entryClip(base.sku).url, ms: entryClip(base.sku).ms } : null,
+          },
           changed: changedOf(x.row),
         }
       : {}),
@@ -1272,8 +1307,26 @@ const firstSort = (kind) => Math.min(1, ...allShopItems().filter((x) => x.kind =
 export const firstSortOf = firstSort;
 export const waveLook = (v) => waveLookOf(v);
 
-const RESET = ['name', 'price', 'days', 'minVip', 'enabled', 'soon', 'giftable', 'sort', 'look', 'plans'];
-const COLUMN = { name: 'name', price: 'price', days: 'days', minVip: 'min_vip', enabled: 'enabled', soon: 'soon', giftable: 'giftable', sort: 'sort', look: 'look', plans: 'plans' };
+/** What a reset gives back, and the columns it empties. A bubble's or wave's look and picture go together. */
+const PICTURE = ['art_url', 'art_px', 'hole', 'hole_x', 'hole_y', 'motion_url', 'motion_px', 'motion_bytes', 'art_box_l', 'art_box_t', 'art_box_r', 'art_box_b', 'art_box_of'];
+const COLUMNS = {
+  name: ['name'],
+  price: ['price'],
+  days: ['days'],
+  minVip: ['min_vip'],
+  enabled: ['enabled'],
+  soon: ['soon'],
+  giftable: ['giftable'],
+  sort: ['sort'],
+  plans: ['plans'],
+  look: ['look', ...PICTURE],
+  art: ['look', ...PICTURE],
+  video: ['video_url', 'video_bytes', 'video_ms', 'video_v', 'plate', 'job_status', 'job_source', 'job_error', 'job_preview', 'job_fill'],
+  icon: ['icon_url', 'icon_px'],
+};
+const RESET = Object.keys(COLUMNS);
+/** The columns that hold a stored file's address. */
+const FILE_COLUMNS = ['art_url', 'motion_url', 'video_url', 'job_source', 'job_preview', 'icon_url'];
 
 export const shopRoutes = {
   async 'GET /api/admin/shop'(req) {
@@ -1303,7 +1356,7 @@ export const shopRoutes = {
     const motion = await writeStored(`${name}.webp`, out.motion, 'image/webp');
     removeFiles([b.source]);
     await audited(db, a, 'shop.frame_svga', { art, motion, px: out.px, bytes: out.motion.length }, req);
-    return { art, motion, px: out.px, bytes: out.motion.length };
+    return { art, motion, px: out.px, bytes: out.motion.length, note: out.note };
   },
 
   /**
@@ -1401,7 +1454,8 @@ export const shopRoutes = {
     const id = idOf(b.id);
     const cur = liveItem(id);
     const cols = {};
-    if (b.name !== undefined) {
+    // The name it already has is kept as it is: the birthday items' own are longer than a new name may be.
+    if (b.name !== undefined && b.name !== cur.name) {
       cols.name = nameOf(b.name);
       // Only a new name is checked: the panel sends the name with every save, and an item that already shares its
       // name with another (an app's own color and one the admins added, as Lila) must still save its price and days.
@@ -1430,11 +1484,15 @@ export const shopRoutes = {
       cols.plans = list.length ? JSON.stringify(list) : null;
     }
     const drop = [];
-    if (cur.builtin) {
-      // An app's seat color is drawn from its color, so its color changes too; nothing else of the app's own.
-      const visuals = ['art', 'hole', 'holeX', 'holeY', 'video', 'plate', 'look', 'icon', 'motion'].filter((k) => !(cur.kind === 'seat' && k === 'look'));
-      if (visuals.some((k) => b[k] !== undefined)) throw bad('Uygulamanın kendi eşyasının görseli buradan değişmez; yeni görselle kendi eşyanı ekle');
-      if (cur.kind === 'seat' && b.look !== undefined) cols.look = seatLookOf(b.look);
+    if (cur.kind === 'ride' || cur.kind === 'specialId') {
+      const other = ['art', 'hole', 'holeX', 'holeY', 'video', 'plate', 'look', 'motion', ...(cur.kind === 'ride' ? ['icon'] : [])];
+      if (other.some((k) => b[k] !== undefined && b[k] !== null)) throw bad(cur.kind === 'ride' ? 'Bu eşya artık mağazada yok; görseli değişmez' : 'Özel ID’nin yalnız kart resmi değişir');
+      // The card's picture (330); null gives the app's own back.
+      if (cur.kind === 'specialId' && b.icon !== undefined && b.icon !== (cur.icon?.url ?? null)) {
+        const icon = b.icon === null ? null : await iconArt(b.icon);
+        Object.assign(cols, { icon_url: icon?.url ?? null, icon_px: icon?.px ?? null });
+        if (cur.icon) drop.push(cur.icon.url);
+      }
     } else if (cur.kind === 'seat') {
       if (['art', 'hole', 'holeX', 'holeY', 'video', 'plate', 'icon', 'motion'].some((k) => b[k] !== undefined && b[k] !== null)) throw bad('Koltuk renginin resmi, videosu ya da plakası olmaz: yalnız rengi');
       if (b.look !== undefined) cols.look = seatLookOf(b.look);
@@ -1456,10 +1514,12 @@ export const shopRoutes = {
       }
     } else if (cur.kind === 'frame') {
       if (b.video !== undefined || b.plate !== undefined) throw bad('Çerçevenin videosu ya da isim plakası olmaz');
+      // An app's frame keeps the app's picture, hole and motion until it is given a picture of its own.
+      if (!cur.art && b.art === undefined && ['hole', 'holeX', 'holeY', 'motion'].some((k) => b[k] !== undefined && b[k] !== null)) throw bad('Önce çerçevenin yeni resmini yükleyin');
       let still = null;
       if (b.art !== undefined && b.art !== cur.art?.url) {
         still = await frameArt(b.art);
-        Object.assign(cols, { art_url: still.url, art_px: still.px });
+        Object.assign(cols, { art_url: still.url, art_px: still.px, ...(cur.art ? {} : { hole: SHOP_LIMITS.holeDefault }) });
         if (cur.art) drop.push(cur.art.url);
       }
       if (b.hole !== undefined) cols.hole = holeOf(b.hole);
@@ -1492,8 +1552,13 @@ export const shopRoutes = {
         Object.assign(cols, { icon_url: icon?.url ?? null, icon_px: icon?.px ?? null });
         if (cur.icon) drop.push(cur.icon.url);
       }
-      if (b.video === null) throw bad('Giriş efektinin videosu kaldırılamaz; yenisini yükle');
+      if (b.video === null) throw bad(cur.builtin ? 'Uygulamadaki haline dönmek için Orijinaline dön’ü kullanın' : 'Giriş efektinin videosu kaldırılamaz; yenisini yükle');
       const video = await videoOf(b.video);
+      if (cur.builtin) {
+        // The name is written over a video: an app's effect drawn in code has none until it is given one.
+        if (!video && cols.plate && !cur.video && !cur.job && !entryClip(id)) throw bad('İsim plakası videonun üstüne yazılır; önce videosunu yükleyin');
+        if (video && cols.plate === undefined && !cur.plate) cols.plate = PLATE_DEFAULT;
+      }
       if (video?.kind === 'stacked') {
         Object.assign(cols, { video_url: video.url, video_bytes: video.bytes, video_ms: video.ms, video_v: video.v, job_status: null, job_source: null, job_error: null, job_preview: null, job_tries: 0 });
         if (cur.video) drop.push(cur.video.url);
@@ -1524,7 +1589,7 @@ export const shopRoutes = {
     // A frame whose pictures as stored now aren't the ones its box was measured from: measuring couldn't run, or two
     // saves ran at once (one a new picture, the other a new moving version, each measured with the other's old file).
     // The row lock orders them, so the later one sees both: once more in the background (and at the next start).
-    if (saved.kind === 'frame' && !saved.builtin && saved.art_url && saved.art_box_of !== boxKey(saved.art_url, saved.motion_url)) kickMeasure();
+    if (saved.kind === 'frame' && saved.art_url && saved.art_box_of !== boxKey(saved.art_url, saved.motion_url)) kickMeasure();
     return { item: await oneItem(id) };
   },
 
@@ -1541,12 +1606,15 @@ export const shopRoutes = {
       fields = [...new Set(b.fields)];
     }
     if (fields.includes('name')) nameFree(APP_BY_ID.get(id).kind, APP_BY_ID.get(id).name, id);
+    const drop = [];
     await tx(async (c) => {
       await appRow(c, id, a.id);
       const before = (await c.query('SELECT * FROM shop_items WHERE id = $1 FOR UPDATE', [id])).rows[0];
-      const r = await setRow(c, id, Object.fromEntries(fields.map((f) => [COLUMN[f], null])), a.id);
+      const r = await setRow(c, id, Object.fromEntries(fields.flatMap((f) => COLUMNS[f]).map((col) => [col, null])), a.id);
+      drop.push(...FILE_COLUMNS.filter((col) => before[col] && !r[col]).map((col) => before[col]));
       await audited(c, a, 'shop.reset', { item: id, fields, before: auditOf(before), after: auditOf(r) }, req);
     });
+    removeFiles(drop);
     await refreshShopItems();
     return { item: await oneItem(id) };
   },

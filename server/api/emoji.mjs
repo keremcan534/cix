@@ -442,7 +442,7 @@ async function owners() {
 }
 
 /** Which of an app's pack's values were changed (its row's columns that aren't null), its place aside. */
-const packChanged = (r) => (r ? ['name', 'price', 'minVip', 'enabled', 'soon'].filter((k) => r[k] !== null) : []);
+export const packChanged = (r) => (r ? ['name', 'price', 'minVip', 'enabled', 'soon'].filter((k) => r[k] !== null) : []);
 const stickerChanged = (r) => (r ? ['pack', 'name', 'emoji', 'enabled', 'art'].filter((k) => r[k] !== null) : []);
 
 /** A sticker as the panel shows it: `picture` is what to draw (the app's own served here, a replaced or own file). */

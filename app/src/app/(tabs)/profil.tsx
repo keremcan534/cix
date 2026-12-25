@@ -400,12 +400,12 @@ function GlassCard({ children }: { children: ReactNode }) {
     <View style={styles.benCard}>
       {/* Dark theme: the same card in the night's plum (owners, 12 Dec 2026: no light cards in the dark theme). */}
       <LinearGradient colors={(dark ? ['#34202B', '#2A1A22', '#241520'] : ['#FFF7FA', '#FDEEF4', '#FBE6EF']).map((c) => inTone(tone, c)) as [string, string, string]} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
-      <View style={[styles.benWave, { left: -70, bottom: -62 }]} pointerEvents="none" />
-      <View style={[styles.benWave, { right: -70, bottom: -66, opacity: 0.8 }]} pointerEvents="none" />
+      <View style={[styles.benWave, { left: -70, bottom: -74 }]} pointerEvents="none" />
+      <View style={[styles.benWave, { right: -70, bottom: -78, opacity: 0.8 }]} pointerEvents="none" />
       {children}
       <View style={styles.benHeartRow} pointerEvents="none">
         <View style={styles.benHeartLine} />
-        <Ionicons name="heart-outline" size={14} color={inTone(tone, dark ? '#E58AB3' : '#B5497A')} />
+        <Ionicons name="heart-outline" size={10} color={inTone(tone, dark ? '#E58AB3' : '#B5497A')} />
         <View style={styles.benHeartLine} />
       </View>
     </View>
@@ -447,9 +447,9 @@ function AgencyBox({ tiles, waiting }: { tiles: BenTile[]; waiting: boolean }) {
     <GlassCard>
       <Pressable style={({ pressed }) => [styles.benOne, pressed && { opacity: 0.85 }]} onPress={onPress} accessibilityRole="button">
         <View style={styles.shortIcon}>
-          <Image source={art} style={{ width: 46, height: 46 }} resizeMode="contain" />
+          <Image source={art} style={styles.shortArt} resizeMode="contain" />
         </View>
-        <View style={{ flex: 1, gap: 3 }}>
+        <View style={{ flex: 1, gap: 1 }}>
           <Text style={styles.benOneTitle}>{label}</Text>
           {start && <Text style={styles.benOneSub}>{waiting ? 'Başvurun ajansa iletildi, onay bekliyor.' : 'Oda aç, sohbet et, hediyelerden elmas kazan.'}</Text>}
         </View>
@@ -457,12 +457,12 @@ function AgencyBox({ tiles, waiting }: { tiles: BenTile[]; waiting: boolean }) {
           <Ionicons name="chevron-forward" size={18} color={colors.textDim} />
         ) : waiting ? (
           <View style={styles.benWait}>
-            <Ionicons name="time-outline" size={14} color={semantic.moneyText} />
-            <Text style={{ color: semantic.moneyText, fontWeight: '800', fontSize: 13 }}>Bekliyor</Text>
+            <Ionicons name="time-outline" size={13} color={semantic.moneyText} />
+            <Text style={{ color: semantic.moneyText, fontWeight: '800', fontSize: 12 }}>Bekliyor</Text>
           </View>
         ) : (
           <LinearGradient colors={gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.benGo}>
-            <Text style={{ color: '#fff', fontWeight: '800', fontSize: 14 }}>Başla</Text>
+            <Text style={{ color: '#fff', fontWeight: '800', fontSize: 13 }}>Başla</Text>
           </LinearGradient>
         )}
       </Pressable>
@@ -504,11 +504,11 @@ const BEN_ART = {
 function Shortcut({ art, label, lines = 1, onPress }: { art: ImageSourcePropType; label: string; lines?: 1 | 2; onPress: () => void }) {
   const styles = useStyles();
   return (
-    <Pressable style={({ pressed }) => [{ flex: 1, alignItems: 'center', gap: 7, paddingTop: 4 }, pressed && { opacity: 0.85 }]} onPress={onPress} accessibilityRole="button" accessibilityLabel={label}>
+    <Pressable style={({ pressed }) => [{ flex: 1, alignItems: 'center', gap: 4 }, pressed && { opacity: 0.85 }]} onPress={onPress} accessibilityRole="button" accessibilityLabel={label}>
       <View style={styles.shortIcon}>
-        <Image source={art} style={{ width: 44, height: 44 }} resizeMode="contain" />
+        <Image source={art} style={styles.shortArt} resizeMode="contain" />
       </View>
-      <Text style={[styles.benLabel, lines > 1 && { lineHeight: 18 }]} numberOfLines={lines} adjustsFontSizeToFit minimumFontScale={0.75}>
+      <Text style={[styles.benLabel, lines > 1 && { lineHeight: 15 }]} numberOfLines={lines} adjustsFontSizeToFit minimumFontScale={0.75}>
         {lines > 1 ? twoLines(label) : label}
       </Text>
       <View style={styles.benBar} />
@@ -558,41 +558,43 @@ const useStyles = makeStyles(({ colors, semantic, lift, dark }) => ({
   statusTitle: { color: '#fff', fontSize: 18, fontWeight: '900' },
   // The corner picture sits below this line, so "Henüz yok" has the tile's whole width.
   statusSub: { color: 'rgba(255,255,255,0.85)', fontSize: 12 },
+  // As big as Oyun merkezi's icons (gameIcon), no bigger (owners, 24 Dec 2026).
   shortIcon: {
-    width: 62,
-    height: 62,
-    borderRadius: 18,
+    width: 40,
+    height: 40,
+    borderRadius: 12,
     backgroundColor: dark ? 'rgba(255,255,255,0.06)' : '#FBE9F0',
     borderWidth: 1,
     borderColor: dark ? 'rgba(237,179,203,0.22)' : 'rgba(255,255,255,0.9)',
     alignItems: 'center',
     justifyContent: 'center',
-    ...(dark ? {} : { boxShadow: '0 3px 8px rgba(214,128,166,0.22)' }),
+    ...(dark ? {} : { boxShadow: '0 2px 5px rgba(214,128,166,0.2)' }),
   },
+  shortArt: { width: 32, height: 32 },
   benCard: {
     marginHorizontal: 16,
-    borderRadius: 22,
+    borderRadius: 18,
     borderWidth: 1.5,
     borderColor: dark ? 'rgba(237,179,203,0.35)' : '#EDB3CB',
-    paddingTop: 14,
-    paddingBottom: 8,
+    paddingTop: 10,
+    paddingBottom: 5,
     paddingHorizontal: 6,
     overflow: 'hidden',
     ...(dark ? {} : { boxShadow: '0 6px 16px rgba(214,128,166,0.22)' }),
   },
   // Soft pink waves along the card's bottom (two wide ellipses under its edge).
   benWave: { position: 'absolute', width: 280, height: 90, borderRadius: 140, backgroundColor: dark ? 'rgba(244,176,204,0.07)' : 'rgba(244,176,204,0.26)' },
-  benSep: { width: 1, marginVertical: 18, backgroundColor: dark ? 'rgba(237,179,203,0.18)' : 'rgba(181,73,122,0.22)' },
-  benLabel: { color: dark ? '#F6E7EE' : '#4A1F35', fontSize: 14, fontWeight: '700', textAlign: 'center', paddingHorizontal: 2 },
-  benBar: { width: 22, height: 3, borderRadius: 2, backgroundColor: '#DB7AA5' },
-  benHeartRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 6 },
-  benHeartLine: { width: 34, height: 1, backgroundColor: dark ? 'rgba(237,179,203,0.3)' : 'rgba(181,73,122,0.35)' },
+  benSep: { width: 1, marginVertical: 8, backgroundColor: dark ? 'rgba(237,179,203,0.18)' : 'rgba(181,73,122,0.22)' },
+  benLabel: { color: dark ? '#F6E7EE' : '#4A1F35', fontSize: 12, fontWeight: '700', textAlign: 'center', paddingHorizontal: 2 },
+  benBar: { width: 16, height: 2, borderRadius: 1, backgroundColor: '#DB7AA5' },
+  benHeartRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, marginTop: 3 },
+  benHeartLine: { width: 26, height: 1, backgroundColor: dark ? 'rgba(237,179,203,0.3)' : 'rgba(181,73,122,0.35)' },
   // One place alone in the card, along it: its picture, its words, then the way in.
-  benOne: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 10, paddingTop: 2 },
-  benOneTitle: { color: dark ? '#F6E7EE' : '#4A1F35', fontSize: 17, fontWeight: '800' },
-  benOneSub: { color: colors.textDim, fontSize: 13, lineHeight: 17 },
-  benGo: { borderRadius: 999, paddingHorizontal: 18, paddingVertical: 10 },
-  benWait: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 999, paddingHorizontal: 11, paddingVertical: 8, backgroundColor: dark ? 'rgba(246,189,96,0.16)' : 'rgba(246,189,96,0.28)' },
+  benOne: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingHorizontal: 8 },
+  benOneTitle: { color: dark ? '#F6E7EE' : '#4A1F35', fontSize: 15, fontWeight: '800' },
+  benOneSub: { color: colors.textDim, fontSize: 12, lineHeight: 15 },
+  benGo: { borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7 },
+  benWait: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6, backgroundColor: dark ? 'rgba(246,189,96,0.16)' : 'rgba(246,189,96,0.28)' },
   gameCard: { marginHorizontal: 16, backgroundColor: colors.card, borderRadius: 16, padding: 12, gap: 10, borderWidth: 1, borderColor: 'rgba(246,189,96,0.35)', ...(dark ? {} : { boxShadow: lift.boxShadow }) },
   gameHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   gameRow: { flexDirection: 'row', gap: 8 },

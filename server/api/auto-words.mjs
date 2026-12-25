@@ -27,6 +27,7 @@ setOwnWords(new Map(Object.entries(NAMES)));
 const SOURCES = `
   SELECT name AS t FROM custom_gifts WHERE deleted_at IS NULL
   UNION SELECT name FROM shop_items WHERE deleted_at IS NULL
+  UNION SELECT name FROM gift_categories WHERE deleted_at IS NULL AND name IS NOT NULL
   UNION SELECT name FROM room_bgs WHERE deleted_at IS NULL
   UNION SELECT name FROM mark_kinds
   UNION SELECT name FROM emoji_packs WHERE deleted_at IS NULL

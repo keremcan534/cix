@@ -1,6 +1,6 @@
 // Gifts at the server's price, and the rankings they feed.
 //
-//   GET  /api/catalog[?gifts=2][&family=1][&emoji=1][&levels=1][&shop=1][&shopfree=1][&marks=1][&marks=2][&bondlooks=1][&roombg=1] → { gifts, counts, packs, vipPlans, svipXp, purchases, campaign, exchange, fx, v, emoji?, levels?, shop?, marks?, bondLooks? }
+//   GET  /api/catalog[?gifts=2][&family=1][&emoji=1][&levels=1][&shop=1][&shopfree=1][&marks=1][&marks=2][&bondlooks=1][&roombg=1][&giftcats=1][&shoplooks=1] → { gifts, counts, packs, vipPlans, svipXp, purchases, campaign, exchange, fx, v, emoji?, levels?, shop?, marks?, bondLooks? }
 //   POST /api/gifts/send  { to, giftId, count, price?, room?, place?, ref } → { user, replay, total, mark?, markNote? }  (place: chat|moment|profile|family)
 //   GET  /api/rankings?board=wealth|charm|agency&period=day|week|month → { rows }  (agency: rows carry agency, not user)
 //
@@ -40,9 +40,9 @@ import { HttpError, REF, auth, blockedBetween, claimRef, db, env, int, once, rea
 import { crewAgencySql, notCrew, roomCounts } from './crew-rule.mjs';
 import { EXCHANGE, GIFT_COUNTS, VIP_SUBS, packsSetUp, sellMinDiamonds } from './catalog.mjs';
 import { docsNow, levelsPayload, svipLevel, vipItemNeed } from './levels.mjs';
-import { shopCatalog, shopFx } from './shop-items.mjs';
+import { replacedEntries, shopCatalog, shopFx } from './shop-items.mjs';
 import { roomBgCatalog } from './room-bgs.mjs';
-import { catalogBagGifts, catalogGifts, checkShownPrice, giftFx, giftOf, giftSoon, replacedClips } from './custom-gifts.mjs';
+import { catalogBagGifts, catalogCategories, catalogGifts, checkShownPrice, giftFx, giftOf, giftSoon, replacedClips } from './custom-gifts.mjs';
 import { catalogV } from './catalog-version.mjs';
 import { ROOM_STAFF_CAPS, SUPER_CAP } from './room-rules.mjs';
 import { emojiCatalog } from './emoji.mjs';
@@ -206,6 +206,9 @@ export const giftRoutes = {
     // Ücretsiz hediye (price 0): only for a phone that shows it as free (free=1); an older one would drop it or show
     // the app's price, so it doesn't get it.
     const free = url?.searchParams.get('free') === '1';
+    // The gift sheet's categories as Hediyeler › Kategoriler has them (custom-gifts.mjs catalogCategories): only for a
+    // phone that draws them (giftcats=1); an older one shows each gift on its own shelf. One that is off is off for all.
+    const cats = url?.searchParams.get('giftcats') === '1';
     // Profil izleri (profile-marks.mjs marksLevel): 0 an app without them, 1 G7's (hours), 2 kinds and minutes.
     const marks = marksLevel(url);
     return {
@@ -214,7 +217,8 @@ export const giftRoutes = {
       // catalog.mjs GIFTS_PAUSED) or hidden in Canlı ayarlar: left out, so older apps drop them too.
       // Profil izleri (profile-marks.mjs): the gifts that leave or clean a mark, and each one's `mark`, only for a phone
       // that has them (marks=1, marks=2).
-      gifts: withMarks(catalogGifts({ app2, hidden: s.giftsHidden, family, soon, rel, free }), marks, s),
+      gifts: withMarks(catalogGifts({ app2, hidden: s.giftsHidden, family, soon, rel, free, cats }), marks, s),
+      ...(cats ? { giftCategories: catalogCategories() } : {}),
       ...(app2 ? { giftsFormat: 2 } : {}),
       // Oda roketi's rocket-only gifts (custom-gifts.mjs catalogBagGifts): Çantam and the room draw them, no shelf.
       bagGifts: catalogBagGifts(s.giftsHidden),
@@ -238,14 +242,14 @@ export const giftRoutes = {
       // The gift and entry videos the phones download and keep (fx.mjs, and the admins' gifts'); an older app ignores it.
       // Şanslı packages' videos (lucky-art.mjs) only for an app that plays them (lucky=1), and only while Şanslı hediye is
       // on (Canlı ayarlar › Şanslı hediye).
-      fx: [...fxCatalog(s.giftsHidden, replacedClips()), ...giftFx(s.giftsHidden, family), ...shopFx(), ...rocketFx(), ...danceFx(), ...(s.luckyGiftsOn && url?.searchParams.get('lucky') === '1' ? luckyFx() : [])],
+      fx: [...fxCatalog(s.giftsHidden, replacedClips(), replacedEntries()), ...giftFx(s.giftsHidden, family), ...shopFx(), ...rocketFx(), ...danceFx(), ...(s.luckyGiftsOn && url?.searchParams.get('lucky') === '1' ? luckyFx() : [])],
       // The emoji panel's packs and stickers as they are now (emoji.mjs): only for an app that asks (emoji=1).
       ...(url?.searchParams.get('emoji') === '1' ? { emoji: emojiCatalog() } : {}),
       // Seviye ve VIP ayarları (levels.mjs): only for an app that asks (levels=1).
       ...(url?.searchParams.get('levels') === '1' ? { levels: levelsPayload() } : {}),
       // Yönetim › Mağaza (shop-items.mjs): only for an app that asks (shop=1); a free item or seat color at 0 only for
       // one that shows it as free (shopfree=1), as 1 coin and off the shelf for an older one (its parser drops a 0).
-      ...(url?.searchParams.get('shop') === '1' ? { shop: shopCatalog(live(), { free: url.searchParams.get('shopfree') === '1' }) } : {}),
+      ...(url?.searchParams.get('shop') === '1' ? { shop: shopCatalog(live(), { free: url.searchParams.get('shopfree') === '1', looks: url.searchParams.get('shoplooks') === '1' }) } : {}),
       // Mağaza › Oda arka planı (room-bgs.mjs): only for an app that draws them from the server (roombg=1).
       ...(url?.searchParams.get('roombg') === '1' ? { roomBgs: roomBgCatalog() } : {}),
       // Profil izleri (profile-marks.mjs): on or off and the Canlı ayar's hours, for an app that asks (marks=1); with

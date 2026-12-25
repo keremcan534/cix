@@ -102,7 +102,7 @@ describe('Rütbe Hediyeleri', () => {
       assert.equal(st, 400, String(minRank));
       assert.match(j.error, /en düşük rütbe 1–5/);
     }
-    assert.match((await call('POST', '/api/admin/gifts/update', { id: 'g6', cat: 'rank' }, admin.session))[1].error, /Rütbe rafına konmaz/);
+    assert.match((await call('POST', '/api/admin/gifts/update', { id: 'g6', cat: 'rank' }, admin.session))[1].error, /Rütbe kategorisine konmaz/);
     await rankGift('a905', 4);
     const moved = (await ok(call('POST', '/api/admin/gifts/update', { id: 'a905', minRank: 2 }, admin.session), 'kademe')).gift;
     assert.equal(moved.minRank, 2);

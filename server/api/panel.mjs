@@ -60,6 +60,12 @@ export const PANEL_ROUTES = new Set([
   'POST /api/admin/gifts/reset',
   'POST /api/admin/gifts/delete',
   'POST /api/admin/gifts/order',
+  // Hediye kategorileri (330): a new one, its name and whether the app shows it, the order, taking one away, moving gifts.
+  'POST /api/admin/gifts/categories',
+  'POST /api/admin/gifts/categories/update',
+  'POST /api/admin/gifts/categories/order',
+  'POST /api/admin/gifts/categories/delete',
+  'POST /api/admin/gifts/move',
   'POST /api/admin/gifts/fetch',
   'POST /api/media/upload-url',
   // Emojiler (emoji.mjs): the emoji panel's packs and stickers, the app's and the admins' own (upload kind stickerart).

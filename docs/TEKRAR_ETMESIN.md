@@ -27,3 +27,5 @@ kararı değiştirirlerse satır da değişir. Kişi, ajans ya da oda bilgisi ya
 - Pencerenin dışına tıklamak yazılanları sildirmez.
 - "Kapat" denince özellik silinmez, panelden açılıp kapanır.
 - Listeleyen sayfa, listelediğini ekletir, düzeltir ve çıkartır da.
+- **Düzenle, Yeni ekle ile aynı penceredir.** Uygulamayla gelen eski ürünlerde de tek alan eksik olmaz, en çok da
+  Mağaza'da. Yeni ekleme formuna konan her alan eski ürünün Düzenle'sine de konur.

@@ -115,6 +115,8 @@ export const LIMITS = Object.freeze({
 });
 /** An admin's gift's id; the app's own are catalog.mjs GIFTS keys (g1, h15, c13, v12, …, never 'a'). */
 const ID = /^a[0-9]{1,9}$/;
+/** One of the team's own categories (gift_categories, 330); the app's six are CATS. */
+const OWN_CATEGORY = /^k[0-9]{1,9}$/;
 const fmt = (n) => n.toLocaleString('tr-TR');
 const mb = (n) => (n / 1024 / 1024).toLocaleString('tr-TR', { maximumFractionDigits: 1 });
 const lower = (s) => s.toLocaleLowerCase('tr');
@@ -123,8 +125,11 @@ const APP_SORT = new Map([...GIFTS.keys()].map((id, i) => [id, 1000 + i]));
 const num = (v) => (v === null || v === undefined ? null : Number(v));
 
 // --- The table in memory -----------------------------------------------------------------------------------
-/** rev: the largest custom_gifts.rev (0: none yet); rows: id → the row as the rest of the server reads it. */
-let snap = { rev: 0, rows: new Map() };
+/**
+ * rev: the largest rev of custom_gifts and gift_categories (one sequence; 0: none yet); rows: id → the row as the rest
+ * of the server reads it; cats: the gift sheet's categories that aren't deleted, in their order (330, gift-categories.mjs).
+ */
+let snap = { rev: 0, rows: new Map(), cats: CATS.map((id, sort) => Object.freeze({ id, builtin: true, name: null, sort, visible: true })) };
 
 /** A row as it is stored; on an app's gift (builtin) every null is "as in the app". */
 const viewOf = (r) =>
@@ -135,6 +140,8 @@ const viewOf = (r) =>
     emoji: r.emoji,
     price: num(r.price),
     cat: r.cat,
+    // The team's own category it stands in (330); null: its cat's.
+    categoryId: r.category_id ?? null,
     minSvip: num(r.min_svip),
     minRank: Number(r.min_rank ?? 0),
     sort: num(r.sort),
@@ -161,8 +168,12 @@ const viewOf = (r) =>
 /** Reads the table again (never back to an older copy). */
 export async function refreshCustomGifts(q = db) {
   const r = await q.query('SELECT * FROM custom_gifts ORDER BY sort, length(id), id');
-  const rev = r.rows.reduce((m, x) => Math.max(m, Number(x.rev)), 0);
-  if (rev >= snap.rev) snap = { rev, rows: new Map(r.rows.map((x) => [x.id, viewOf(x)])) };
+  const c = await q.query('SELECT * FROM gift_categories ORDER BY sort, id');
+  const rev = [...r.rows, ...c.rows].reduce((m, x) => Math.max(m, Number(x.rev)), 0);
+  if (rev >= snap.rev) {
+    const cats = c.rows.filter((x) => !x.deleted_at).map((x) => Object.freeze({ id: x.id, builtin: x.builtin, name: x.name, sort: Number(x.sort), visible: x.visible }));
+    snap = { rev, rows: new Map(r.rows.map((x) => [x.id, viewOf(x)])), cats };
+  }
   return snap;
 }
 
@@ -176,7 +187,7 @@ export function startCustomGifts() {
     busy = true;
     try {
       const r = await db.query(
-        "SELECT coalesce(max(rev), 0) AS rev, count(*) FILTER (WHERE job_status = 'processing') AS jobs, count(*) FILTER (WHERE video_enlarge IS NOT NULL) AS enlarge FROM custom_gifts",
+        "SELECT greatest(coalesce(max(rev), 0), (SELECT coalesce(max(rev), 0) FROM gift_categories)) AS rev, count(*) FILTER (WHERE job_status = 'processing') AS jobs, count(*) FILTER (WHERE video_enlarge IS NOT NULL) AS enlarge FROM custom_gifts",
       );
       if (Number(r.rows[0].rev) !== snap.rev) await refreshCustomGifts();
       if (Number(r.rows[0].jobs) > 0 || Number(r.rows[0].enlarge) > 0) kickJobs();
@@ -211,6 +222,7 @@ function appGiftOf(base, o) {
     emoji: o?.emoji ?? base.emoji,
     price: o?.price ?? base.price,
     cat,
+    categoryId: o?.categoryId ?? null,
     minSvip: cat === 'privilege' ? Math.max(1, o?.minSvip ?? base.minSvip) : 0,
     sort: o?.sort ?? APP_SORT.get(base.id),
     enabled: o?.enabled ?? !GIFTS_PAUSED.has(base.id),
@@ -233,10 +245,21 @@ export function builtinGift(id) {
 /** An admin's gift as the rest of this module reads it. */
 const customGift = (r) => ({ ...r, builtin: false, videoOff: false, mark: r.mark ?? null, proposal: r.proposal === true, relLevel: r.relLevel ?? 0 });
 
-const CAT_ORDER = (cat) => CATS.indexOf(cat);
+// --- The gift sheet's categories (330; owners, 25 Dec 2026) ---------------------------------------------------------
+/** The categories that aren't deleted, in the sheet's order: { id, builtin, name (null: the app's own), sort, visible }. */
+export const giftCategories = () => snap.cats;
+const categoryById = (id) => snap.cats.find((c) => c.id === id);
+/** The category a gift stands in: the team's own it was put in, else its cat's. */
+export const categoryOf = (g) => (g.categoryId && categoryById(g.categoryId) ? g.categoryId : g.cat);
+/** Whether the gift's category is off in the app ("Görünmesin"): no shelf on any phone shows the gift, Çantam still does. */
+const categoryHidden = (g) => categoryById(categoryOf(g))?.visible === false;
+const CAT_ORDER = (g) => {
+  const i = snap.cats.findIndex((c) => c.id === categoryOf(g));
+  return i < 0 ? snap.cats.length : i;
+};
 /** The shelves' order: shelf, place on it, an admin's before the app's at the same place, then the older first. */
 const byShelf = (a, b) =>
-  CAT_ORDER(a.cat) - CAT_ORDER(b.cat) || a.sort - b.sort || Number(a.builtin) - Number(b.builtin) || (APP_SORT.get(a.id) ?? 0) - (APP_SORT.get(b.id) ?? 0) || a.id.length - b.id.length || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  CAT_ORDER(a) - CAT_ORDER(b) || a.sort - b.sort || Number(a.builtin) - Number(b.builtin) || (APP_SORT.get(a.id) ?? 0) - (APP_SORT.get(b.id) ?? 0) || a.id.length - b.id.length || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 let memo = { snap: null, all: [] };
 /** Every gift that isn't deleted, as it is now (the admins' and the app's own), in the shelves' order. */
@@ -278,15 +301,17 @@ export function setRocketGifts(ids) {
 export const rocketGiftsRev = () => rocketGifts.rev;
 /** An admin's gift off the shelves that a rocket prize names: Çantam holds and sends it, the shops never sell it. */
 const rocketOnly = (g) => !g.builtin && !g.enabled && !g.deleted && rocketGifts.ids.has(g.id);
+/** An admin's gift phones know off every shelf: a rocket prize, or one whose category is off (Çantam may hold it). */
+const offShelf = (g) => rocketOnly(g) || (!g.builtin && g.enabled && !g.deleted && categoryHidden(g) && !seasonOf('gift', g.id));
 
 /**
- * GET /api/catalog `bagGifts` (an older app ignores it): the rocket-only gifts ({ id, name, price, cat, minSvip, emoji,
+ * GET /api/catalog `bagGifts` (an older app ignores it): the rocket-only gifts and those of a category that is off ({ id, name, price, cat, minSvip, emoji,
  * icon, custom: true }, as `gifts` lists an admin's), so a phone draws one in Çantam, in the room and in the rocket's
  * sheet; never on a shelf. Not the hidden ones (Canlı ayarlar).
  */
 export const catalogBagGifts = (hidden = new Set()) =>
   [...snap.rows.values()]
-    .filter((g) => rocketOnly(g) && !hidden.has(g.id))
+    .filter((g) => offShelf(g) && !hidden.has(g.id))
     .map((g) => ({ id: g.id, name: g.name, price: g.price, cat: g.cat, minSvip: g.minSvip, emoji: g.emoji, icon: thumbUrl(phoneArt(g.icon)), custom: true }));
 
 /**
@@ -311,7 +336,7 @@ export function bagGiftOf(id) {
  * Whether the Rütbe shelf has a gift on it now (rank-privileges.mjs: the Rütbe gift rights count as built only then, so
  * the Rütbe page never sells an empty shelf): any tier, or the top tier's own catalog (`top`, minRank 5).
  */
-export const hasRankGifts = (top = false) => listed().some((g) => !g.builtin && g.cat === 'rank' && (top ? g.minRank >= 5 : g.minRank >= 1));
+export const hasRankGifts = (top = false) => listed().some((g) => !categoryHidden(g) && !g.builtin && g.cat === 'rank' && (top ? g.minRank >= 5 : g.minRank >= 1));
 /** Yakında (owners, 22 Nov 2026): one of the app's gifts shown greyed on its shelf that can't be sent now. */
 export const giftSoon = (id) => (builtinGift(id) ?? snap.rows.get(id))?.soon === true;
 /**
@@ -367,8 +392,11 @@ export function checkShownPrice(gift, shown) {
  * that app would show its own price. `family`: the phone has the Aile ve Dost shelf (?family=1); an older one gets no
  * bond gifts and sees that shelf's other gifts on Çift (İkili before), where Koruma Kartı was. A global gift (global-gifts.mjs
  * globalNow) also says global: true, which an older app ignores (it shows it on its shelf as any gift).
+ * A gift whose category is off (Kategoriler › Görünmesin) goes to no phone, older ones too. `cats`: the phone draws the
+ * panel's categories (?giftcats=1): a gift in one of the team's says which (`category`); an older one shows it on its
+ * cat's shelf.
  */
-export function catalogGifts({ app2 = false, hidden = new Set(), family = false, soon = false, rel = false, free = false } = {}) {
+export function catalogGifts({ app2 = false, hidden = new Set(), family = false, soon = false, rel = false, free = false, cats = false } = {}) {
   const out = [];
   for (const g of inSetOrder('gift', listed(), (x) => x.id)) {
     // A free gift (price 0) only for a phone that shows it as free (?free=1).
@@ -385,7 +413,10 @@ export function catalogGifts({ app2 = false, hidden = new Set(), family = false,
     if (seasonalHidden('gift', g.id, g.soon)) continue;
     // Sezonluk: the event it waits or sells under (the app's Sezonluk shelf; an older app keeps it on its own shelf).
     const season = seasonOf('gift', g.id);
-    const more = season ? { ...relOf, season } : relOf;
+    // A seasonal gift stands on Sezonluk, whatever its category.
+    if (!season && categoryHidden(g)) continue;
+    const at = categoryOf(g);
+    const more = { ...relOf, ...(season ? { season } : {}), ...(cats && at !== g.cat ? { category: at } : {}) };
     if (g.builtin) {
       if (hidden.has(g.id) || (!family && BOND_GIFTS.has(g.id)) || (!app2 && g.price !== GIFTS.get(g.id).price)) continue;
       out.push({ id: g.id, name: g.name, emoji: g.emoji, price: g.price, cat, minSvip: g.minSvip, ...(g.icon ? { icon: thumbUrl(phoneArt(g.icon)) } : {}), ...(globalNow(g) ? { global: true } : {}), ...(g.soon ? { soon: true } : {}), ...more });
@@ -393,6 +424,11 @@ export function catalogGifts({ app2 = false, hidden = new Set(), family = false,
   }
   return out;
 }
+/**
+ * GET /api/catalog `giftCategories` (?giftcats=1): the categories in sight, in their order; `name` only for one the
+ * panel named (the app says its own six in the phone's language).
+ */
+export const catalogCategories = () => snap.cats.filter((c) => c.visible).map((c) => ({ id: c.id, ...(c.name ? { name: c.name } : {}) }));
 const fxUrl = (id, v) => `${FX_PATH}g/${id}.mp4?v=${v}`;
 /**
  * GET /api/catalog `fx`, next to fx.mjs's list: the admins' gifts' videos (those on the shelves, and the rocket-only
@@ -770,8 +806,8 @@ async function inflatedFields(file, { keep, keepMax, max }, fn) {
 
 /**
  * The header of the SVGA in `file`, read here before the converter runs (bounded, with clear refusals): its size,
- * frame rate and frames. SVGA 2.x is a zlib-compressed protobuf (MovieEntity: 2 params, 3 images); 1.x (a zip) isn't
- * read. Streamed (inflatedFields), so the API goes on serving requests meanwhile.
+ * frame rate and frames. SVGA 2.x is a zlib-compressed protobuf (MovieEntity: 2 params, 3 images, 4 sprites), streamed
+ * (inflatedFields), so the API goes on serving requests meanwhile; 1.x is a zip, its header read by the converter.
  */
 export async function svgaInfo(file, { minMs = LIMITS.videoMinMs } = {}) {
   const head = Buffer.alloc(2);
@@ -781,26 +817,33 @@ export async function svgaInfo(file, { minMs = LIMITS.videoMinMs } = {}) {
   } finally {
     await fh.close();
   }
-  if (head.toString('latin1') === 'PK') throw new FileError('SVGA 1.x okunmuyor: animasyonu SVGA 2.x olarak dışa aktar');
-  const p = { w: 0, h: 0, fps: 0, frames: 0, images: 0, sounds: 0 };
+  let p = { w: 0, h: 0, fps: 0, frames: 0, images: 0, sounds: 0 };
+  let sprites = 0;
   try {
-    // Its PNGs don't shrink, so an SVGA inflates to about its own size (350 MB at most); its params are a few bytes.
-    await inflatedFields(file, { keep: new Set([2]), keepMax: 1024 * 1024, max: 512 * 1024 * 1024 }, (f, v) => {
-      if (f === 2 && Buffer.isBuffer(v)) {
-        protoFields(v, (pf, pv) => {
-          if (pf === 1 && Buffer.isBuffer(pv)) p.w = pv.readFloatLE(0);
-          if (pf === 2 && Buffer.isBuffer(pv)) p.h = pv.readFloatLE(0);
-          if (pf === 3 && typeof pv === 'number') p.fps = pv;
-          if (pf === 4 && typeof pv === 'number') p.frames = pv;
-        });
-      }
-      if (f === 3) p.images++;
-      if (f === 5) p.sounds++;
-    });
+    if (head.toString('latin1') === 'PK') {
+      const r = await run(PYTHON, ['-I', '-X', 'utf8', SVGA_TOOL, file, '--info'], { timeout: 60_000, keep: 4096, nice: true });
+      if (r.code !== 0) throw new Error('zip');
+      ({ sprites, ...p } = JSON.parse(r.out.toString('utf8')));
+    } else {
+      // Its PNGs don't shrink, so an SVGA inflates to about its own size (350 MB at most); its params are a few bytes.
+      await inflatedFields(file, { keep: new Set([2]), keepMax: 1024 * 1024, max: 512 * 1024 * 1024 }, (f, v) => {
+        if (f === 2 && Buffer.isBuffer(v)) {
+          protoFields(v, (pf, pv) => {
+            if (pf === 1 && Buffer.isBuffer(pv)) p.w = pv.readFloatLE(0);
+            if (pf === 2 && Buffer.isBuffer(pv)) p.h = pv.readFloatLE(0);
+            if (pf === 3 && typeof pv === 'number') p.fps = pv;
+            if (pf === 4 && typeof pv === 'number') p.frames = pv;
+          });
+        }
+        if (f === 3) p.images++;
+        if (f === 4) sprites++;
+        if (f === 5) p.sounds++;
+      });
+    }
   } catch {
     throw new FileError('SVGA okunamadı: dosya bozuk ya da SVGA değil');
   }
-  if (!(p.w >= 1 && p.w <= 4096 && p.h >= 1 && p.h <= 4096) || !p.frames || !p.images) throw new FileError('SVGA okunamadı: boyutu ya da kareleri eksik');
+  if (!(p.w >= 1 && p.w <= 4096 && p.h >= 1 && p.h <= 4096) || !(p.frames > 0) || !(p.images || sprites)) throw new FileError('SVGA okunamadı: boyutu ya da kareleri eksik');
   const fps = p.fps || 20;
   if (fps > 60) throw new FileError(`SVGA saniyede en çok 60 kare olabilir (bu ${p.fps})`);
   const ms = Math.round((p.frames / fps) * 1000);
@@ -809,25 +852,35 @@ export async function svgaInfo(file, { minMs = LIMITS.videoMinMs } = {}) {
   return { ...p, fps, ms };
 }
 
-/** The stacked MP4 made from the SVGA at `input` by tools/svga-to-fx.py (its own sound kept): { buf, ms }. */
+/** What the converter left out of an SVGA (`undrawn`: { image, matte, path } counts) as a sentence for the panel; null when nothing. */
+export function undrawnText(undrawn) {
+  const parts = [
+    [undrawn?.image, 'resim eksik ya da bozuk'],
+    [undrawn?.matte, 'maske eksik'],
+    [undrawn?.path, 'şekil okunamadı'],
+  ].filter(([n]) => n > 0);
+  return parts.length ? `Dosyanın bazı parçaları çizilemedi: ${parts.map(([n, what]) => `${n} ${what}`).join(', ')}. Videoyu izleyip kontrol edin.` : null;
+}
+
+/** The stacked MP4 made from the SVGA at `input` by tools/svga-to-fx.py (its own sound kept): { buf, ms, note }. */
 async function convertSvga(input, dir, fill, { opaque = false } = {}) {
   // Read whole by the converter (here only streamed): never one bigger than an SVGA may be uploaded.
   const size = (await fs.promises.stat(input)).size;
   if (size > LIMITS.svgaBytes) throw new FileError(`SVGA en fazla ${mb(LIMITS.svgaBytes)} MB olabilir (bu ${mb(size)} MB)`);
   await svgaInfo(input);
   const output = path.join(dir, 'stacked.mp4');
-  const r = await run(PYTHON, ['-I', '-X', 'utf8', SVGA_TOOL, input, output, '--fill', String(fill)], { timeout: 10 * 60_000, keep: 0, nice: true });
+  const r = await run(PYTHON, ['-I', '-X', 'utf8', SVGA_TOOL, input, output, '--fill', String(fill)], { timeout: 10 * 60_000, nice: true });
   if (r.code !== 0) {
     console.error('gift svga', r.code, r.err.slice(-400));
     if (/nothing visible/.test(r.err)) throw new FileError('SVGA’da görünen bir şey yok');
     throw new FileError('SVGA çevrilemedi: dosya bozuk ya da desteklenmeyen bir özellik var');
   }
-  return stackedResult(output, SVGA_OPAQUE_TEXT, { opaque });
+  return { ...(await stackedResult(output, SVGA_OPAQUE_TEXT, { opaque })), note: undrawnText(JSON.parse(r.out.toString('utf8').trim().split('\n').at(-1)).undrawn) };
 }
 
 /**
  * A shop frame from the SVGA uploaded at `url` (tools/svga-to-webp.py): its still PNG and animated WebP, at most
- * `maxBytes`. The phones play the WebP; no SVGA player is needed. { still, motion, px }.
+ * `maxBytes`. The phones play the WebP; no SVGA player is needed. { still, motion, px, note }.
  */
 export async function svgaFrame(url, maxBytes) {
   const key = keyOf(url);
@@ -851,7 +904,8 @@ export async function svgaFrame(url, maxBytes) {
       if (/too big/.test(r.err)) throw new HttpError(400, 'SVGA küçültünce de çok büyük kalıyor: daha kısa ya da sade bir animasyon yükle');
       throw new HttpError(400, 'SVGA çevrilemedi: dosya bozuk ya da desteklenmeyen bir özellik var');
     }
-    return { still: await fs.promises.readFile(still), motion: await fs.promises.readFile(motion), px: Number(JSON.parse(r.out.toString('utf8')).px) };
+    const made = JSON.parse(r.out.toString('utf8'));
+    return { still: await fs.promises.readFile(still), motion: await fs.promises.readFile(motion), px: Number(made.px), note: undrawnText(made.undrawn) };
   });
 }
 
@@ -923,6 +977,12 @@ async function stackedResult(output, opaqueText, { opaque = false } = {}) {
   return { buf, ms };
 }
 
+/**
+ * What the panel is told about a video that is ready: the parts of its SVGA that couldn't be drawn. Kept in job_error
+ * (no job running or refused), so whatever replaces or removes the video clears it.
+ */
+export const videoNoteOf = (x) => (x?.video_url && !x.job_status ? (x.job_error ?? null) : null);
+
 const audited = (c, actor, action, detail, ip = '') =>
   c.query('INSERT INTO audit_events (actor, action, target, detail, ip) VALUES ($1, $2, NULL, $3, $4)', [actor, action, JSON.stringify(detail), ip]);
 
@@ -954,11 +1014,11 @@ async function convertJob(row, t = VIDEO_TABLES[0]) {
       const cur = (await c.query(`SELECT video_url, job_source, job_preview, deleted_at FROM ${t.table} WHERE id = $1 FOR UPDATE`, [row.id])).rows[0];
       if (!cur || cur.deleted_at || cur.job_source !== row.job_source) return null;
       await c.query(
-        `UPDATE ${t.table} SET video_url = $2, video_bytes = $3, video_ms = $4, video_v = $5, job_status = NULL, job_source = NULL, job_error = NULL, job_tries = 0,
+        `UPDATE ${t.table} SET video_url = $2, video_bytes = $3, video_ms = $4, video_v = $5, job_status = NULL, job_source = NULL, job_error = $6, job_tries = 0,
                 job_preview = NULL, rev = nextval('${t.rev}') WHERE id = $1`,
-        [row.id, url, out.buf.length, out.ms, sha12(out.buf)],
+        [row.id, url, out.buf.length, out.ms, sha12(out.buf), out.note ?? null],
       );
-      await audited(c, null, `${t.what}.video_ready`, { [t.what]: row.id, bytes: out.buf.length, ms: out.ms });
+      await audited(c, null, `${t.what}.video_ready`, { [t.what]: row.id, bytes: out.buf.length, ms: out.ms, ...(out.note ? { note: out.note } : {}) });
       return { old: cur.video_url, preview: cur.job_preview };
     });
     // Replaced, taken off or deleted while it ran: the new file goes, nothing else changes.
@@ -1207,21 +1267,21 @@ const priceOf = (v, id) => {
   return n;
 };
 const catOf = (v) => {
-  if (!CATS.includes(v)) throw new HttpError(400, 'Raf Popüler, Çift, Aile ve Dost, Muzip, Özel ya da Rütbe olmalı');
+  if (!CATS.includes(v)) throw new HttpError(400, 'Hediyenin kategorisini seçin');
   return v;
 };
 /** The Rütbe tier a gift needs: only on the Rütbe shelf (1–5); 0 elsewhere. */
 const rankOf = (v, cat) => {
   if (cat !== 'rank') return 0;
   const n = int(v, 1, 5);
-  if (!n) throw new HttpError(400, 'Rütbe rafındaki hediye için en düşük rütbe 1–5 arasında olmalı');
+  if (!n) throw new HttpError(400, 'Rütbe kategorisindeki hediye için en düşük rütbe 1–5 arasında olmalı');
   return n;
 };
 /** The VIP level a gift needs: only on the Özel shelf (1–10); 0 elsewhere. */
 const svipOf = (v, cat) => {
   if (cat !== 'privilege') return 0;
   const n = int(v, 1, LIMITS.svipMax);
-  if (!n) throw new HttpError(400, `Özel raftaki hediye için VIP seviyesi 1–${LIMITS.svipMax} olmalı`);
+  if (!n) throw new HttpError(400, `VIP kategorisindeki hediye için VIP seviyesi 1–${LIMITS.svipMax} olmalı`);
   return n;
 };
 const emojiOf = (v) => {
@@ -1299,6 +1359,7 @@ const auditOf = (r) =>
     emoji: r.emoji,
     price: num(r.price),
     cat: r.cat,
+    ...(r.category_id ? { category: r.category_id } : {}),
     minSvip: num(r.min_svip),
     ...(Number(r.min_rank) > 0 ? { minRank: Number(r.min_rank) } : {}),
     sort: num(r.sort),
@@ -1320,15 +1381,16 @@ const auditOf = (r) =>
 const linkField = (v) => (v === undefined ? undefined : v === null || v === '' ? null : linkOf(v));
 
 /**
- * The place before every gift on `cat` now (an admin's, or an app's whose place was set), where a new gift or one
+ * The place before every gift in `category` (a cat, or one of the team's own) now (an admin's, or an app's whose place was set), where a new gift or one
  * moved there goes. The app's gifts nobody moved sit after the admins' anyway (APP_SORT).
  */
-async function firstSort(c, cat) {
-  const appIds = [...GIFTS.values()].filter((g) => g.cat === cat).map((g) => g.id);
+async function firstSort(c, category) {
+  const appIds = [...GIFTS.values()].filter((g) => g.cat === category).map((g) => g.id);
   const r = await c.query(
     `SELECT coalesce(min(sort), 1) - 1 AS s FROM custom_gifts
-      WHERE deleted_at IS NULL AND sort IS NOT NULL AND (cat = $1 OR (builtin AND cat IS NULL AND id = ANY($2::text[])))`,
-    [cat, appIds],
+      WHERE deleted_at IS NULL AND sort IS NOT NULL
+        AND CASE WHEN $3 THEN category_id = $1 ELSE category_id IS NULL AND (cat = $1 OR (builtin AND cat IS NULL AND id = ANY($2::text[]))) END`,
+    [category, appIds, OWN_CATEGORY.test(category)],
   );
   return Number(r.rows[0].s);
 }
@@ -1370,7 +1432,7 @@ const changedOf = (r) =>
         ...(r.name !== null ? ['name'] : []),
         ...(r.emoji !== null ? ['emoji'] : []),
         ...(r.price !== null ? ['price'] : []),
-        ...(r.cat !== null || r.min_svip !== null ? ['cat'] : []),
+        ...(r.cat !== null || r.min_svip !== null || r.category_id !== null ? ['cat'] : []),
         ...(r.enabled !== null ? ['enabled'] : []),
         ...(r.mark_role !== null && r.mark_role !== undefined ? ['mark'] : []),
         ...(r.icon_url !== null ? ['icon'] : []),
@@ -1382,6 +1444,9 @@ const changedOf = (r) =>
         ...(r.rel_level !== null && r.rel_level !== undefined ? ['relLevel'] : []),
       ];
 
+/** The app's gifts that were changed → what was (calendar.mjs: the Sezonluk page). */
+export const changedAppGifts = async () => new Map((await db.query('SELECT * FROM custom_gifts WHERE builtin')).rows.map((r) => [r.id, changedOf(r)]));
+
 /** An admin's gift as the panel shows it. */
 const customView = (x, sent) => ({
   id: x.id,
@@ -1390,6 +1455,7 @@ const customView = (x, sent) => ({
   emoji: x.emoji,
   price: Number(x.price),
   cat: x.cat,
+  category: categoryOf({ cat: x.cat, categoryId: x.category_id }),
   minSvip: Number(x.min_svip),
   minRank: Number(x.min_rank ?? 0),
   sort: Number(x.sort),
@@ -1408,6 +1474,7 @@ const customView = (x, sent) => ({
   videoLink: x.video_link ?? null,
   // At this server (the fx route serves it for the preview even while the gift is taken off).
   video: x.video_url ? { url: fxUrl(x.id, x.video_v), bytes: Number(x.video_bytes), ms: Number(x.video_ms ?? 0) } : null,
+  videoNote: videoNoteOf(x),
   // preview: what a refused video came out as (its background and all), for the panel to show.
   job: x.job_status ? { status: x.job_status, error: x.job_error ?? null, preview: x.job_preview ?? null } : null,
   sent: sent.get(x.id) ?? { count: 0, coins: 0 },
@@ -1429,6 +1496,7 @@ function appView(id, x, sent) {
     emoji: g.emoji,
     price: g.price,
     cat: g.cat,
+    category: categoryOf(g),
     minSvip: g.minSvip,
     sort: g.sort,
     enabled: g.enabled,
@@ -1443,6 +1511,7 @@ function appView(id, x, sent) {
     videoLink: x?.video_link ?? null,
     video: g.video ? { url: fxUrl(id, g.video.v), bytes: g.video.bytes, ms: g.video.ms } : g.videoOff ? null : original.video,
     videoOff: g.videoOff,
+    videoNote: videoNoteOf(x),
     job: x?.job_status ? { status: x.job_status, error: x.job_error ?? null, preview: x.job_preview ?? null } : null,
     // The app's gifts have no index of their own in gift_events: the last 30 days, found by time.
     sent: sent.get(id) ?? { count: 0, coins: 0, days: 30 },
@@ -1488,7 +1557,7 @@ async function adminGifts(ids = null, { app = false } = {}) {
     const season = panelSeasonOf('gift', v.id);
     return season ? { ...v, season } : v;
   };
-  return [...custom.map((x) => customView(x, sent)), ...appIds.map((id) => appView(id, rows.get(id), sent))].map(placed).sort(byShelf);
+  return [...custom.map((x) => customView(x, sent)), ...appIds.map((id) => appView(id, rows.get(id), sent))].map(placed).sort((a, b) => byShelf(shelfKey(a), shelfKey(b)));
 }
 /** Off the shelves (Kapalı) in the caller's transaction (calendar.mjs: taken out of its season). → whether it was on. */
 export async function closeGift(c, id, actor) {
@@ -1498,12 +1567,14 @@ export async function closeGift(c, id, actor) {
   await c.query("UPDATE custom_gifts SET enabled = false, updated_by = $2, updated_at = now(), rev = nextval('custom_gift_rev') WHERE id = $1", [id, actor]);
   return true;
 }
+/** A view as byShelf reads a gift (its category in the field a row has it in). */
+const shelfKey = (v) => ({ ...v, categoryId: OWN_CATEGORY.test(v.category) ? v.category : null });
 const oneGift = async (id) => (await adminGifts([id]))[0];
 
 /** Link downloads running now, and how many may run at once (each can be as big as a source). */
 let fetching = 0;
 const FETCH_MAX = 2;
-/** What a downloaded gift file is, from its first bytes: the type it is stored as, 'zip' (an SVGA 1.x), else null. */
+/** What a downloaded gift file is, from its first bytes: the type it is stored as, else null. */
 export function sniff(b) {
   if (b.length >= 8 && b.readUInt32BE(0) === 0x89504e47 && b.readUInt32BE(4) === 0x0d0a1a0a) return 'image/png';
   if (b.length >= 12 && b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP') return 'image/webp';
@@ -1512,10 +1583,10 @@ export function sniff(b) {
   if (b.length >= 8 && ['moov', 'mdat', 'wide', 'free', 'skip', 'pnot'].includes(b.toString('latin1', 4, 8))) return 'video/quicktime';
   // SVGA 2.x is a zlib stream (a valid header: 0x78, the pair a multiple of 31); 1.x is a zip.
   if (b.length >= 2 && b[0] === 0x78 && ((b[0] << 8) | b[1]) % 31 === 0) return 'application/x-svga';
-  if (b.length >= 2 && b.toString('latin1', 0, 2) === 'PK') return 'zip';
+  if (b.length >= 2 && b.toString('latin1', 0, 2) === 'PK') return 'application/x-svga';
   return null;
 }
-const WHAT = { 'image/png': 'bir PNG resim', 'image/webp': 'bir WebP resim', 'video/mp4': 'bir MP4 video', 'video/webm': 'bir WebM video', 'video/quicktime': 'bir MOV video', 'application/x-svga': 'bir SVGA', zip: 'bir zip dosyası' };
+const WHAT = { 'image/png': 'bir PNG resim', 'image/webp': 'bir WebP resim', 'video/mp4': 'bir MP4 video', 'video/webm': 'bir WebM video', 'video/quicktime': 'bir MOV video', 'application/x-svga': 'bir SVGA' };
 const what = (type) => WHAT[type] ?? 'tanınmayan bir dosya (resim ya da video değil)';
 const VIDEO_TYPES = ['video/mp4', 'video/webm', 'video/quicktime', 'application/x-svga'];
 const VIDEO_END = /\.(mp4|m4v|webm|mov|svga)$/i;
@@ -1545,7 +1616,6 @@ async function fetchedKind(slot, type, bytes) {
     if (!(await (svga ? canSvga() : canConvert()))) throw new HttpError(400, `Bu sunucu ${svga ? 'SVGA' : 'video'} çeviremiyor: hazır yığılmış MP4 verin`);
     return 'giftsource';
   }
-  if (type === 'zip') throw new HttpError(400, 'SVGA 1.x okunmuyor: animasyonu SVGA 2.x olarak dışa aktarın');
   throw new HttpError(400, `Video hazır MP4, saydam WebM / MOV ya da SVGA olmalı; bağlantıdaki ${what(type)}`);
 }
 const writeLimit = (a) => limit(`gifts-admin:${a.id}`, 60, 'Çok fazla deneme, biraz bekle');
@@ -1578,10 +1648,95 @@ function relLevelOf(b) {
 function proposalOf(b, cat) {
   if (b.proposal === undefined) return undefined;
   if (typeof b.proposal !== 'boolean') throw new HttpError(400, 'İlişki teklifi seçimi geçersiz');
-  if (b.proposal && cat !== 'couple') throw new HttpError(400, 'İlişki teklifinde yalnız Çift rafındaki hediyeler kullanılır');
+  if (b.proposal && cat !== 'couple') throw new HttpError(400, 'İlişki teklifinde yalnız Çift kategorisindeki hediyeler kullanılır');
   return b.proposal;
 }
 const RESET_ALL = RESET.filter((f) => f !== 'sort');
+
+// --- Kategoriler (330; owners, 25 Dec 2026) ---------------------------------------------------------------------------
+export const CATEGORY_LIMITS = Object.freeze({ nameMin: 2, nameMax: 20, own: 20, move: 300 });
+/** What the app calls its own six (the panel shows it, and a renamed one goes back to it). */
+export const CATEGORY_NAMES = Object.freeze({ hot: 'Popüler', couple: 'Çift', family: 'Aile ve Dost', gameplay: 'Muzip', privilege: 'VIP', rank: 'Rütbe' });
+/** VIP and Rütbe stand together under the app's Ayrıcalık tab: neither has a name of its own there. */
+const NAMELESS = new Set(['privilege', 'rank']);
+/** Tab names of the app that aren't categories: a category of the same name would stand beside them. */
+const TAB_NAMES = ['Global', 'Şanslı', 'Ayrıcalık', 'Sezonluk', 'Favoriler', 'Çantam'];
+const BOND_MOVE = 'Bağ hediyesi Aile ve Dost ya da Çift kategorisinde kalır';
+const LOCKED_MOVE = 'VIP ve Rütbe hediyesi kendi kategorisinde kalır; önce kilidini Düzenle’den kaldırın';
+const categoryName = (c) => c.name ?? CATEGORY_NAMES[c.id];
+const ownCategory = (id) => {
+  if (!OWN_CATEGORY.test(id) || !categoryById(id)) throw new HttpError(404, 'Kategori bulunamadı');
+  return id;
+};
+/**
+ * Where a save puts the gift `cur` (its cat and categoryId now): undefined when the body doesn't move it, one of the
+ * team's categories, or null for its cat's own. `category` names any category; an app's one also sets `b.cat`. A body
+ * with a new `cat` alone (an older panel) takes the gift out of the team's category, as a move to that shelf does.
+ */
+function categoryIn(b, cur) {
+  if (b.category === undefined) return b.cat !== undefined && b.cat !== cur.cat ? null : undefined;
+  if (typeof b.category !== 'string') throw new HttpError(400, 'Kategori geçersiz');
+  if (CATS.includes(b.category)) {
+    b.cat = b.category;
+    return b.category === categoryOf(cur) ? undefined : null;
+  }
+  ownCategory(b.category);
+  if ((b.cat ?? cur.cat) === 'privilege' || (b.cat ?? cur.cat) === 'rank') throw new HttpError(400, LOCKED_MOVE);
+  return b.category === categoryOf(cur) ? undefined : b.category;
+}
+/** The team's category a save in transaction `c` puts a gift in, held so its delete waits (and then sees the gift). */
+async function heldCategory(c, id) {
+  if (!id) return null;
+  if (!(await c.query('SELECT 1 FROM gift_categories WHERE id = $1 AND deleted_at IS NULL FOR SHARE', [id])).rowCount) throw new HttpError(404, 'Kategori bulunamadı');
+  return id;
+}
+/** The categories as the panel shows them: how many gifts stand in each (`onShelf`: how many of them are on sale). */
+function categoriesView() {
+  const all = allGifts();
+  return snap.cats.map((c) => {
+    const inIt = all.filter((g) => categoryOf(g) === c.id && !panelSeasonOf('gift', g.id));
+    return {
+      id: c.id,
+      builtin: c.builtin,
+      name: categoryName(c),
+      ...(c.builtin ? { original: CATEGORY_NAMES[c.id] } : {}),
+      // Its name shows nowhere in the app (Ayrıcalık), so it doesn't change.
+      ...(NAMELESS.has(c.id) ? { nameless: true } : {}),
+      visible: c.visible,
+      gifts: inIt.length,
+      onShelf: inIt.filter((g) => g.enabled).length,
+    };
+  });
+}
+function categoryNameOf(v, self) {
+  const name = text(v, CATEGORY_LIMITS.nameMin, CATEGORY_LIMITS.nameMax, 'Kategori adı').replace(/\s+/g, ' ');
+  const n = lower(name);
+  const taken = snap.cats.some((c) => c.id !== self && (lower(categoryName(c)) === n || (c.builtin && lower(CATEGORY_NAMES[c.id]) === n)));
+  if (taken) throw new HttpError(409, 'Bu adda bir kategori zaten var');
+  if (TAB_NAMES.some((t) => lower(t) === n)) throw new HttpError(409, `${name} uygulamadaki başka bir sekmenin adı; başka bir ad yazın`);
+  return name;
+}
+const categoryIdOf = (v) => {
+  if (typeof v === 'string' && categoryById(v)) return v;
+  throw new HttpError(404, 'Kategori bulunamadı');
+};
+const catAudit = (r) => r && { name: r.name, sort: Number(r.sort), visible: r.visible, deleted: !!r.deleted_at };
+const savingCategory = async (fn) => {
+  try {
+    return await fn();
+  } catch (e) {
+    if (e?.code === '23505' && e.constraint === 'gift_categories_name') throw new HttpError(409, 'Bu adda bir kategori zaten var');
+    throw e;
+  }
+};
+/** Why the gift can't go to `to` in a move of many (the editor asks for the level a VIP or Rütbe gift needs); null: it can. */
+function staysPut(g, to) {
+  if (panelSeasonOf('gift', g.id)) return 'Sezonluk hediye';
+  if (BOND_GIFTS.has(g.id)) return to === 'family' || to === 'couple' ? null : 'bağ hediyesi: Aile ve Dost ya da Çift’te kalır';
+  if (g.cat === 'privilege' || g.cat === 'rank') return `${CATEGORY_NAMES[g.cat]} kilitli: Düzenle’den taşınır`;
+  if (g.proposal && CATS.includes(to) && to !== 'couple') return 'İlişki teklifinde kullanılıyor: Çift’te kalır';
+  return null;
+}
 
 /**
  * POST /api/admin/gifts/update for one of the app's own gifts: the same fields and checks as an admin's gift. A value
@@ -1593,6 +1748,7 @@ async function updateApp(req, a, id, b) {
   const base = GIFTS.get(id);
   const cur = builtinGift(id);
   const next = {};
+  const stand = categoryIn(b, cur);
   // An icon made smaller on save (checkIcon): the upload it replaced goes once the gift is saved.
   let iconUpload = null;
   if (b.name !== undefined) {
@@ -1608,7 +1764,7 @@ async function updateApp(req, a, id, b) {
   if (b.cat !== undefined) {
     cat = catOf(b.cat);
     // The Rütbe shelf is for the admins' own gifts: an older app shows the app's gifts by their compiled shelf.
-    if (cat === 'rank') throw new HttpError(400, 'Uygulamanın kendi hediyeleri Rütbe rafına konmaz; Rütbe hediyesini yeni hediye olarak ekle');
+    if (cat === 'rank') throw new HttpError(400, 'Uygulamanın kendi hediyeleri Rütbe kategorisine konmaz; Rütbe hediyesini yeni hediye olarak ekle');
     next.cat = cat === base.cat ? null : cat;
   }
   if (b.minRank !== undefined && b.minRank !== 0) throw new HttpError(400, 'Uygulamanın kendi hediyelerinde rütbe sınırı olmaz');
@@ -1660,7 +1816,7 @@ async function updateApp(req, a, id, b) {
   else if (iconLink !== undefined && cur.icon) next.iconLink = iconLink;
   if (video !== undefined) next.videoLink = video === null ? null : (videoLink ?? null);
   else if (videoLink !== undefined && cur.video) next.videoLink = videoLink;
-  if (!Object.keys(next).length && video === undefined) throw new HttpError(400, 'Değişiklik yok');
+  if (!Object.keys(next).length && video === undefined && stand === undefined) throw new HttpError(400, 'Değişiklik yok');
   const drop = [];
   await saving(() =>
     tx(async (c) => {
@@ -1684,10 +1840,12 @@ async function updateApp(req, a, id, b) {
       if (next.soon !== undefined) set('soon', next.soon);
       if (next.proposal !== undefined) set('proposal', next.proposal);
       if (next.relLevel !== undefined) set('rel_level', next.relLevel);
-      // Moved to another shelf: first there, as an admin's gift is.
-      if (next.cat !== undefined) {
-        set('cat', next.cat);
-        if (cat !== cur.cat) set('sort', await firstSort(c, cat));
+      if (next.cat !== undefined) set('cat', next.cat);
+      // Moved to another category: first there, as an admin's gift is.
+      if (stand !== undefined) {
+        set('category_id', await heldCategory(c, stand));
+        const to = stand ?? cat;
+        if (to !== categoryOf(cur)) set('sort', await firstSort(c, to));
       }
       if (next.icon !== undefined) {
         set('icon_url', next.icon);
@@ -1723,13 +1881,179 @@ async function updateApp(req, a, id, b) {
   return { gift: await oneGift(id) };
 }
 
+/**
+ * Kategoriler (330): the gift sheet's categories. A new one, a name, on or off in the app, the order, taking one of the
+ * team's away (its gifts go back to their cat's), and moving gifts, one or many. Each answers the gifts and the
+ * categories as they are after it.
+ */
+const categoriesNow = async () => ({ gifts: await adminGifts(null, { app: true }), categories: categoriesView() });
+const categoryRoutes = {
+  /** A new category, last before the app's VIP and Rütbe; in sight unless visible is false. It shows once a gift is in it. */
+  async 'POST /api/admin/gifts/categories'(req) {
+    const a = await admin(req);
+    writeLimit(a);
+    const b = await readJson(req, 2048);
+    const name = categoryNameOf(b.name, null);
+    if (b.visible !== undefined && typeof b.visible !== 'boolean') throw new HttpError(400, 'Uygulamada görünsün seçimi geçersiz');
+    const id = await savingCategory(() =>
+      tx(async (c) => {
+        await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['gift_categories']);
+        const rows = (await c.query('SELECT id, sort FROM gift_categories WHERE deleted_at IS NULL ORDER BY sort, id')).rows;
+        if (rows.filter((x) => OWN_CATEGORY.test(x.id)).length >= CATEGORY_LIMITS.own) throw new HttpError(400, `En fazla ${CATEGORY_LIMITS.own} kategori eklenebilir`);
+        const id = `k${(await c.query("SELECT nextval('gift_category_ids') AS n")).rows[0].n}`;
+        // Before Ayrıcalık (VIP and Rütbe) when they stand last, as the app had them; else at the end.
+        const order = rows.map((x) => x.id);
+        const tail = order.slice(-2).every((x) => NAMELESS.has(x)) ? 2 : 0;
+        order.splice(order.length - tail, 0, id);
+        const r = await c.query('INSERT INTO gift_categories (id, name, sort, visible, created_by, updated_by) VALUES ($1, $2, $3, $4, $5, $5) RETURNING *', [id, name, order.indexOf(id), b.visible !== false, a.id]);
+        await placeCategories(c, order, a.id);
+        await audited(c, a.id, 'gift.category_create', { category: id, before: null, after: catAudit(r.rows[0]), ...panelDetail(a) }, clientIp(req));
+        return id;
+      }),
+    );
+    await refreshCustomGifts();
+    return { id, ...(await categoriesNow()) };
+  },
+
+  /** `name` (null or the app's own on one of the app's: back to it) and `visible` (off: no phone shows its gifts). */
+  async 'POST /api/admin/gifts/categories/update'(req) {
+    const a = await admin(req);
+    writeLimit(a);
+    const b = await readJson(req, 2048);
+    const id = categoryIdOf(b.id);
+    const cur = categoryById(id);
+    const cols = {};
+    if (b.name !== undefined) {
+      if (NAMELESS.has(id)) throw new HttpError(400, 'VIP ve Rütbe uygulamada Ayrıcalık sekmesinde birlikte durur; adları değişmez');
+      const back = cur.builtin && (b.name === null || b.name === '' || (typeof b.name === 'string' && b.name.trim() === CATEGORY_NAMES[id]));
+      cols.name = back ? null : categoryNameOf(b.name, id);
+    }
+    if (b.visible !== undefined) {
+      if (typeof b.visible !== 'boolean') throw new HttpError(400, 'Uygulamada görünsün seçimi geçersiz');
+      if (id === 'hot' && !b.visible) throw new HttpError(400, 'Hediye sayfası Popüler ile açılır; Popüler gizlenmez');
+      cols.visible = b.visible;
+    }
+    if (!Object.keys(cols).length) throw new HttpError(400, 'Değişiklik yok');
+    await savingCategory(() =>
+      tx(async (c) => {
+        const before = (await c.query('SELECT * FROM gift_categories WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [id])).rows[0];
+        if (!before) throw new HttpError(404, 'Kategori bulunamadı');
+        const after = (
+          await c.query("UPDATE gift_categories SET name = $2, visible = $3, updated_by = $4, updated_at = now(), rev = nextval('custom_gift_rev') WHERE id = $1 RETURNING *", [
+            id,
+            cols.name === undefined ? before.name : cols.name,
+            cols.visible ?? before.visible,
+            a.id,
+          ])
+        ).rows[0];
+        await audited(c, a.id, 'gift.category_update', { category: id, before: catAudit(before), after: catAudit(after), ...panelDetail(a) }, clientIp(req));
+      }),
+    );
+    await refreshCustomGifts();
+    return categoriesNow();
+  },
+
+  /** The categories' order: every one of them, once. */
+  async 'POST /api/admin/gifts/categories/order'(req) {
+    const a = await admin(req);
+    writeLimit(a);
+    const b = await readJson(req, 4096);
+    const ids = Array.isArray(b.ids) ? b.ids : [];
+    await tx(async (c) => {
+      await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['gift_categories']);
+      const before = (await c.query('SELECT id FROM gift_categories WHERE deleted_at IS NULL ORDER BY sort, id')).rows.map((x) => x.id);
+      if (new Set(ids).size !== ids.length || ids.length !== before.length || !before.every((id) => ids.includes(id))) throw new HttpError(409, 'Kategoriler bu arada değişti; sayfayı yenileyip yeniden sıralayın');
+      await placeCategories(c, ids, a.id);
+      await audited(c, a.id, 'gift.category_order', { before, after: ids, ...panelDetail(a) }, clientIp(req));
+    });
+    await refreshCustomGifts();
+    return categoriesNow();
+  },
+
+  /** One of the team's: its gifts go back to their cat's category; nothing else about them changes. */
+  async 'POST /api/admin/gifts/categories/delete'(req) {
+    const a = await admin(req);
+    writeLimit(a);
+    const b = await readJson(req, 1024);
+    const id = categoryIdOf(b.id);
+    if (!OWN_CATEGORY.test(id)) throw new HttpError(400, 'Uygulamanın kendi kategorisi silinmez; görünmesin isterseniz gizleyin');
+    const moved = await tx(async (c) => {
+      const before = (await c.query('SELECT * FROM gift_categories WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [id])).rows[0];
+      if (!before) throw new HttpError(404, 'Kategori bulunamadı');
+      const g = await c.query("UPDATE custom_gifts SET category_id = NULL, updated_by = $2, updated_at = now(), rev = nextval('custom_gift_rev') WHERE category_id = $1 RETURNING id, deleted_at", [id, a.id]);
+      const gifts = g.rows.filter((x) => !x.deleted_at).map((x) => x.id);
+      await c.query("UPDATE gift_categories SET deleted_at = now(), updated_by = $2, updated_at = now(), rev = nextval('custom_gift_rev') WHERE id = $1", [id, a.id]);
+      await audited(c, a.id, 'gift.category_delete', { category: id, before: catAudit(before), after: null, gifts, ...panelDetail(a) }, clientIp(req));
+      return gifts.length;
+    });
+    await refreshCustomGifts();
+    return { deleted: true, moved, ...(await categoriesNow()) };
+  },
+
+  /**
+   * Gifts (one or many) to a category, first there in the order they stood. What can't go stays, each with why
+   * (`stayed`); a gift already there counts as neither.
+   */
+  async 'POST /api/admin/gifts/move'(req) {
+    const a = await admin(req);
+    writeLimit(a);
+    const b = await readJson(req, 16_384);
+    if (!Array.isArray(b.ids) || !b.ids.length || b.ids.length > CATEGORY_LIMITS.move) throw new HttpError(400, 'Taşınacak hediyeleri seçin');
+    const asked = new Set(b.ids.map((v) => idOf(v, { app: true })));
+    const to = categoryIdOf(b.category);
+    if (NAMELESS.has(to)) throw new HttpError(400, `${CATEGORY_NAMES[to]} kategorisi seviye ister: hediyeyi Düzenle’den taşıyın`);
+    const own = OWN_CATEGORY.test(to);
+    const picked = allGifts().filter((g) => asked.has(g.id));
+    if (picked.length !== asked.size) throw new HttpError(404, 'Hediye bulunamadı');
+    const stayed = [];
+    const moving = [];
+    for (const g of picked) {
+      const why = staysPut(g, to);
+      if (why) stayed.push({ id: g.id, name: g.name, why });
+      else if (categoryOf(g) !== to) moving.push(g);
+    }
+    if (moving.length) {
+      await tx(async (c) => {
+        await heldCategory(c, own ? to : null);
+        const app = moving.filter((g) => g.builtin).map((g) => g.id);
+        if (app.length) await appRows(c, app, a.id);
+        const first = await firstSort(c, to);
+        for (const [i, g] of moving.entries()) {
+          // On one of the app's categories the gift takes its rules' home too; an app's gift back on its own: as in the app.
+          const cat = own ? undefined : g.builtin && GIFTS.get(g.id).cat === to ? null : to;
+          const r = await c.query(
+            `UPDATE custom_gifts SET category_id = $2, sort = $3, updated_by = $4, updated_at = now(), rev = nextval('custom_gift_rev')${cat === undefined ? '' : ', cat = $5'}
+              WHERE id = $1 AND deleted_at IS NULL RETURNING id`,
+            [g.id, own ? to : null, first - moving.length + 1 + i, a.id, ...(cat === undefined ? [] : [cat])],
+          );
+          if (!r.rowCount) throw new HttpError(404, 'Hediye bulunamadı');
+        }
+        await audited(c, a.id, 'gift.move', { to, from: Object.fromEntries(moving.map((g) => [g.id, categoryOf(g)])), ...panelDetail(a) }, clientIp(req));
+      });
+      await refreshCustomGifts();
+    }
+    return { moved: moving.length, stayed, ...(await categoriesNow()) };
+  },
+};
+/** Each category's place is its index in `ids`. */
+const placeCategories = (c, ids, actor) =>
+  c.query(
+    `UPDATE gift_categories g SET sort = x.n - 1, rev = nextval('custom_gift_rev'), updated_by = $2, updated_at = now()
+       FROM unnest($1::text[]) WITH ORDINALITY AS x(id, n) WHERE g.id = x.id AND g.sort IS DISTINCT FROM x.n - 1`,
+    [ids, actor],
+  );
+
 export const customGiftRoutes = {
+  ...categoryRoutes,
+
   /** ?builtin=1: the app's own gifts too, each with its values in the app (`original`) and what was changed. */
   async 'GET /api/admin/gifts'(req, url) {
     await admin(req);
     const app = url?.searchParams.get('builtin') === '1';
     return {
       gifts: await adminGifts(null, { app }),
+      // The gift sheet's categories (330), in their order.
+      categories: categoriesView(),
       limits: LIMITS,
       convert: await canConvert(),
       svga: await canSvga(),
@@ -1747,7 +2071,10 @@ export const customGiftRoutes = {
     const b = await readJson(req, 8192);
     const name = nameOf(b.name);
     const price = priceOf(b.price);
-    const cat = catOf(b.cat);
+    // In one of the team's categories: on Popüler's rules unless `cat` says another's (an older app shows it there).
+    const stand = b.category === undefined ? null : OWN_CATEGORY.test(b.category) ? ownCategory(b.category) : null;
+    const cat = catOf(b.cat ?? (stand ? 'hot' : b.category));
+    if (stand && (cat === 'privilege' || cat === 'rank')) throw new HttpError(400, LOCKED_MOVE);
     const minSvip = svipOf(b.minSvip, cat);
     const minRank = rankOf(b.minRank, cat);
     const emoji = emojiOf(b.emoji);
@@ -1769,14 +2096,15 @@ export const customGiftRoutes = {
     const id = await saving(() =>
       tx(async (c) => {
         const id = `a${(await c.query("SELECT nextval('custom_gift_ids') AS n")).rows[0].n}`;
-        const first = await firstSort(c, cat);
+        const categoryId = await heldCategory(c, stand);
+        const first = await firstSort(c, categoryId ?? cat);
         const r = await c.query(
           `INSERT INTO custom_gifts (id, name, emoji, price, cat, min_svip, sort, enabled, icon_url, video_url, video_bytes, video_ms, video_v, job_status, job_source, job_fill,
-                                     created_by, updated_by, icon_link, video_link, job_opaque, mark_role, mark_kind, mark_hours, mark_minutes, global, min_rank, proposal, rel_level, fx_layer)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29) RETURNING *`,
+                                     created_by, updated_by, icon_link, video_link, job_opaque, mark_role, mark_kind, mark_hours, mark_minutes, global, min_rank, proposal, rel_level, fx_layer, category_id)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30) RETURNING *`,
           [id, name, emoji, price, cat, minSvip, first, season ? b.enabled === true : b.enabled !== false, icon.url, stacked?.url ?? null, stacked?.bytes ?? null, stacked?.ms ?? null, stacked?.v ?? null,
             video?.kind === 'source' ? 'processing' : null, video?.kind === 'source' ? video.url : null, video?.kind === 'source' ? video.fill : null, a.id, iconLink, videoLink,
-            video?.kind === 'source' && video.opaque, mark.mark_role === 'none' ? null : mark.mark_role, mark.mark_kind, mark.mark_hours, mark.mark_minutes, global, minRank, proposal, relLevel, layer],
+            video?.kind === 'source' && video.opaque, mark.mark_role === 'none' ? null : mark.mark_role, mark.mark_kind, mark.mark_hours, mark.mark_minutes, global, minRank, proposal, relLevel, layer, categoryId],
         );
         await checkMarkPrices(c, r.rows[0]);
         await audited(c, a.id, 'gift.create', { gift: id, before: null, after: auditOf(r.rows[0]), ...panelDetail(a) }, clientIp(req));
@@ -1803,7 +2131,7 @@ export const customGiftRoutes = {
     const id = idOf(b.id, { app: true });
     // A bond gift stays on its shelf. Its price may change: bonds.mjs charges it (an older app, which shows the app's
     // price, is asked to update while it differs); a pending request keeps the coins it holds.
-    if (BOND_GIFTS.has(id) && b.cat !== undefined && b.cat !== 'family' && b.cat !== 'couple') throw new HttpError(400, 'Bağ hediyesi Aile ve Dost ya da Çift rafında kalır');
+    if (BOND_GIFTS.has(id) && [b.cat, b.category].some((v) => v !== undefined && v !== 'family' && v !== 'couple')) throw new HttpError(400, BOND_MOVE);
     // Yakında: an admin's gift too (owners, 4 Dec 2026): greyed on its shelf for a newer app, left out for an older one,
     // and not sent (giftOf) until it is taken off Yakında.
     if (b.soon !== undefined && typeof b.soon !== 'boolean') throw new HttpError(400, 'Yakında seçimi geçersiz');
@@ -1811,6 +2139,7 @@ export const customGiftRoutes = {
     const cur = snap.rows.get(id);
     if (!cur || cur.deleted) throw new HttpError(404, 'Hediye bulunamadı');
     const next = {};
+    const stand = categoryIn(b, cur);
     if (b.name !== undefined) {
       next.name = nameOf(b.name);
       nameFree(next.name, id);
@@ -1849,7 +2178,7 @@ export const customGiftRoutes = {
     else if (iconLink !== undefined) next.iconLink = iconLink;
     if (video !== undefined) next.videoLink = video === null ? null : (videoLink ?? null);
     else if (videoLink !== undefined) next.videoLink = videoLink;
-    if (!Object.keys(next).length && video === undefined) throw new HttpError(400, 'Değişiklik yok');
+    if (!Object.keys(next).length && video === undefined && stand === undefined) throw new HttpError(400, 'Değişiklik yok');
     const drop = [];
     await saving(() =>
       tx(async (c) => {
@@ -1873,10 +2202,12 @@ export const customGiftRoutes = {
         if (next.soon !== undefined) set('soon', next.soon);
         if (next.proposal !== undefined) set('proposal', next.proposal);
         if (next.relLevel !== undefined) set('rel_level', next.relLevel);
-        // A gift moved to another shelf goes first there.
-        if (next.cat !== undefined && next.cat !== r.cat) {
-          set('cat', next.cat);
-          set('sort', await firstSort(c, next.cat));
+        if (next.cat !== undefined && next.cat !== r.cat) set('cat', next.cat);
+        // A gift moved to another category goes first there.
+        if (stand !== undefined) {
+          set('category_id', await heldCategory(c, stand));
+          const to = stand ?? cat;
+          if (to !== categoryOf(cur)) set('sort', await firstSort(c, to));
         }
         if (next.icon !== undefined) {
           set('icon_url', next.icon);
@@ -1985,7 +2316,7 @@ export const customGiftRoutes = {
         if (fields.includes('name')) sets.push('name = NULL');
         if (fields.includes('emoji')) sets.push('emoji = NULL');
         if (fields.includes('price')) sets.push('price = NULL');
-        if (fields.includes('cat')) sets.push('cat = NULL', 'min_svip = NULL');
+        if (fields.includes('cat')) sets.push('cat = NULL', 'min_svip = NULL', 'category_id = NULL');
         if (fields.includes('enabled')) sets.push('enabled = NULL');
         if (fields.includes('mark')) sets.push('mark_role = NULL', 'mark_kind = NULL', 'mark_hours = NULL', 'mark_minutes = NULL');
         if (fields.includes('global')) sets.push('global = NULL');
@@ -1994,7 +2325,7 @@ export const customGiftRoutes = {
         if (fields.includes('proposal')) sets.push('proposal = NULL');
         if (fields.includes('relLevel')) sets.push('rel_level = NULL');
         // Moved to another shelf: its place there means nothing on its own one.
-        if (fields.includes('sort') || (fields.includes('cat') && r.cat !== null)) sets.push('sort = NULL');
+        if (fields.includes('sort') || (fields.includes('cat') && (r.cat !== null || r.category_id !== null))) sets.push('sort = NULL');
         if (fields.includes('icon')) {
           sets.push('icon_url = NULL', 'icon_link = NULL');
           drop.push(r.icon_url);

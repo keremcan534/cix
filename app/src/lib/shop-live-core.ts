@@ -303,7 +303,8 @@ export function parseLiveShop(raw: unknown): LiveShop | null {
       continue;
     }
     const kind = (SHOP_LIST_KINDS as readonly unknown[]).includes(r.kind) ? (r.kind as ListKind) : null;
-    const name = typeof r.name === 'string' && r.name.trim() && r.name.length <= 24 ? r.name.trim() : null;
+    // The panel's names are at most 24 letters; the birthday items' own ("Doğum Günü Çerçevesi · Kadın") are longer.
+    const name = typeof r.name === 'string' && r.name.trim() && r.name.length <= 40 ? r.name.trim() : null;
     // 0: free (Yönetim › Mağaza since 4 Dec 2026; the server sends it to an app that asks with shopfree=1, catalog-live).
     const price = typeof r.price === 'number' && Number.isSafeInteger(r.price) && r.price >= 0 ? r.price : null;
     const days = r.days === null ? null : typeof r.days === 'number' && Number.isSafeInteger(r.days) && r.days >= 1 && r.days <= 365 ? r.days : undefined;
@@ -325,10 +326,11 @@ export function parseLiveShop(raw: unknown): LiveShop | null {
     const reach = reached ? { reach: reached } : {};
     const art = kind === 'frame' && typeof a.url === 'string' && ART_URL.test(a.url) && hole !== null ? { url: a.url, hole, ...at, ...motion, ...reach } : undefined;
     const builtin = r.builtin === true;
-    const bubble = !builtin && kind === 'bubble' ? parseBubbleLook(r.look) : null;
-    const wave = !builtin && kind === 'wave' ? parseWaveLook(r.look) : null;
+    // The app's own too (shoplooks=1): a look the panel gave it, drawn in place of the app's.
+    const bubble = kind === 'bubble' ? parseBubbleLook(r.look) : null;
+    const wave = kind === 'wave' ? parseWaveLook(r.look) : null;
     const i = obj(r.icon);
-    const icon = !builtin && kind === 'entry' && typeof i.url === 'string' && ART_URL.test(i.url) ? { url: i.url } : undefined;
+    const icon = (kind === 'entry' || (builtin && kind === 'specialId')) && typeof i.url === 'string' && ART_URL.test(i.url) ? { url: i.url } : undefined;
     // An admin's frame needs its picture, an admin's entry effect its video, an admin's bubble or wave its look:
     // without, there is nothing to draw.
     if (!builtin && kind === 'frame' && !art) continue;
@@ -355,7 +357,9 @@ export function parseLiveShop(raw: unknown): LiveShop | null {
       ...(r.noGift === true ? { noGift: true } : {}),
       ...(parseSeason(r.season) ? { season: parseSeason(r.season)! } : {}),
       ...(art ? { art } : {}),
-      ...(kind === 'entry' && r.video === true ? { video: true, plate: parsePlate(r.plate), ...(icon ? { icon } : {}) } : {}),
+      ...(kind === 'entry' && r.video === true ? { video: true, plate: parsePlate(r.plate) } : {}),
+      // An added entry effect always has its video; one of the app's may have only its card picture changed, as Özel ID.
+      ...(icon ? { icon } : {}),
       ...(bubble ? { look: bubble } : {}),
       ...(wave ? { look: wave } : {}),
     });
@@ -367,10 +371,21 @@ export function parseLiveShop(raw: unknown): LiveShop | null {
 }
 
 const OWN_EMOJI: Record<ListKind, string> = { frame: '🖼️', entry: '✨', bubble: '💬', wave: '🔊', ride: '🛵', specialId: '🔢' };
+/** What the server gives an item to be drawn with; nothing for one of the app's own drawn as the app has it. */
+function remoteOf(x: ShopItem): Pick<Cosmetic, 'remote'> {
+  const remote = {
+    ...(x.art ? { art: x.art } : {}),
+    ...(x.video ? { video: true as const, plate: x.plate ?? null } : {}),
+    ...(x.icon ? { icon: x.icon } : {}),
+    ...(x.look && x.kind === 'bubble' ? { bubble: x.look as BubbleLook } : {}),
+    ...(x.look && x.kind === 'wave' ? { wave: x.look as WaveLook } : {}),
+  };
+  return !x.builtin || Object.keys(remote).length ? { remote } : {};
+}
 /**
  * The shop's frames, entry effects, bubbles and waves as the server has them, as the app's Cosmetics: the app's own
- * with the server's name, price, days, VIP level and shelf (their art stays), the admins' own with `remote` (their
- * picture, their clip and plate, or their look). `retired` is "not on the shelf". The other kinds stay the compiled
+ * with the server's name, price, days, VIP level and shelf (their art stays, unless the panel gave them another: then
+ * `remote`, as the admins' own), the admins' own with `remote` (their picture, their clip and plate, or their look). `retired` is "not on the shelf". The other kinds stay the compiled
  * ones; an app's item the server no longer lists stays as compiled, after the listed ones.
  */
 export function mergeShop(compiled: readonly Cosmetic[], shop: LiveShop | null): Cosmetic[] {
@@ -383,7 +398,7 @@ export function mergeShop(compiled: readonly Cosmetic[], shop: LiveShop | null):
       const base = byId.get(x.sku);
       if (x.builtin && base?.kind === kind) {
         const { retired: _was, soon: _soon, ...rest } = base;
-        out.push({ ...rest, name: shown(x.name), price: x.price, days: x.days, ...(x.plans ? { plans: x.plans } : {}), ...(x.minVip ? { minVip: x.minVip } : { minVip: undefined }), ...(x.off ? { retired: true as const } : {}), ...(x.soon ? { soon: true as const } : {}), ...(x.noGift ? { noGift: true as const } : {}), ...(x.season ? { season: x.season } : {}) });
+        out.push({ ...rest, name: shown(x.name), price: x.price, days: x.days, ...(x.plans ? { plans: x.plans } : {}), ...(x.minVip ? { minVip: x.minVip } : { minVip: undefined }), ...(x.off ? { retired: true as const } : {}), ...(x.soon ? { soon: true as const } : {}), ...(x.noGift ? { noGift: true as const } : {}), ...(x.season ? { season: x.season } : {}), ...remoteOf(x) });
       } else if (!x.builtin && !byId.has(x.sku)) {
         out.push({
           id: x.sku,
@@ -398,13 +413,7 @@ export function mergeShop(compiled: readonly Cosmetic[], shop: LiveShop | null):
           ...(x.soon ? { soon: true as const } : {}),
           ...(x.noGift ? { noGift: true as const } : {}),
           ...(x.season ? { season: x.season } : {}),
-          remote: {
-            ...(x.art ? { art: x.art } : {}),
-            ...(x.video ? { video: true as const, plate: x.plate ?? null } : {}),
-            ...(x.icon ? { icon: x.icon } : {}),
-            ...(x.look && kind === 'bubble' ? { bubble: x.look as BubbleLook } : {}),
-            ...(x.look && kind === 'wave' ? { wave: x.look as WaveLook } : {}),
-          },
+          ...remoteOf(x),
         });
       }
     }

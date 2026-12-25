@@ -39,6 +39,7 @@ import { RULES, usd, type Rules } from '@/data/rules';
 import { bondLookAt, parseBondLooks, type BondLook, type BondLooks } from '@/lib/bond-looks';
 import { selfExchangeRate } from '@/lib/coins-bank';
 import { parseLiveEmoji, type LiveEmoji } from '@/lib/emoji-live-core';
+import { parseGiftCategories, parseGiftShelves, type GiftCategory, type OwnShelf } from '@/lib/gift-shelves';
 import { parseLiveLevels, type LiveLevels } from '@/lib/levels-live-core';
 import { mergeShop, parseLiveShop, type LiveShop } from '@/lib/shop-live-core';
 import { BOSS_SEAT_MIN_LEVEL, COSMETICS, MIC_PERMISSION_MIN_LEVEL, SUPER_ADMIN_CAP, memberLimit, setLiveCosmetics, staffCapText, staffCapacity } from '@/data/catalog';
@@ -98,6 +99,11 @@ export type LiveCatalog = {
   bagOnly?: RemoteGift[];
   /** Every gift on the shelves, in the shelves' order (gifts=2); null from an older server, which says less. */
   shelf: string[] | null;
+  /** The gift sheet's categories in sight, in the panel's order (giftcats=1, lib/gift-shelves); null from an older
+   *  server. (Absent only in a copy an older app kept.) */
+  giftCategories?: GiftCategory[] | null;
+  /** The gifts that stand in one of the team's own categories → which; absent: none. */
+  giftShelves?: Record<string, OwnShelf>;
   /** The app's own gifts on the shelves as they are now (gifts=2): id → its values; {} from an older server. */
   app: Record<string, AppGiftEdit>;
   /** The emoji panel's packs as they are now (emoji=1); null from an older server: the app's own packs. */
@@ -358,6 +364,7 @@ export function parseLiveCatalog(raw: unknown): LiveCatalog {
     remote,
     ...bagOnlyOf(r.bagGifts, remote),
     shelf: r.giftsFormat === 2 ? shelfOf(r.gifts, app, remote) : null,
+    ...categoriesOf(r.giftCategories, Array.isArray(r.gifts) ? r.gifts.map((g) => ({ id: obj(g).id, category: obj(g).category })) : []),
     app,
     emoji: parseLiveEmoji(r.emoji),
     levels: parseLiveLevels(r.levels),
@@ -380,6 +387,11 @@ const bagOnlyOf = (raw: unknown, remote: RemoteGift[]) => {
   const ids = new Set(remote.map((g) => g.id));
   const list = parseRemoteGifts(raw).filter((g) => !ids.has(g.id) && !isBondGift(g.id));
   return list.length ? { bagOnly: list } : {};
+};
+const categoriesOf = (list: unknown, rows: { id: unknown; category: unknown }[]) => {
+  const giftCategories = parseGiftCategories(list);
+  const giftShelves = parseGiftShelves(rows, giftCategories);
+  return { giftCategories: giftCategories ?? null, ...(giftShelves ? { giftShelves } : {}) };
 };
 const soonOf = (ids: string[]) => (ids.length ? { soon: ids } : {});
 const seasonsOf = (m: Record<string, Season>) => (Object.keys(m).length ? { seasons: m } : {});
@@ -431,6 +443,7 @@ export function parseSavedLiveCatalog(raw: string | null): { catalog: LiveCatalo
       remote,
       ...bagOnlyOf(r.bagOnly, remote),
       shelf,
+      ...categoriesOf(r.giftCategories, Object.entries(obj(r.giftShelves)).map(([id, category]) => ({ id, category }))),
       app,
       emoji: parseLiveEmoji(r.emoji),
       levels: parseLiveLevels(r.levels),
@@ -455,10 +468,12 @@ export function parseSavedLiveCatalog(raw: string | null): { catalog: LiveCatalo
     // And one from before Profil izleri (no marks): Kaka and Su would stay off its shelf until it was old.
     // And one from before the mark kinds (marks without kinds): an uploaded overlay would wait until it was old.
     // And one from before the rooms' backgrounds (no roomBgs): a background the panel added would wait until it was old.
+    // And one from before the gift categories (no giftCategories): a tab, or a new look of one of the app's own shop
+    // items, would wait until it was old.
     // And one whose levels came before the room thresholds (no room): the room level screens would count with the
     // compiled table until it was old.
     fetchedAt:
-      'fx' in r && 'shelf' in r && 'levels' in r && (r.levels === null || 'room' in obj(r.levels)) && 'shop' in r && (r.shop === null || 'seats' in obj(r.shop)) && 'marks' in r && (r.marks === null || 'kinds' in obj(r.marks)) && 'roomBgs' in r && typeof r.fetchedAt === 'number' && Number.isFinite(r.fetchedAt)
+      'fx' in r && 'shelf' in r && 'levels' in r && (r.levels === null || 'room' in obj(r.levels)) && 'shop' in r && (r.shop === null || 'seats' in obj(r.shop)) && 'marks' in r && (r.marks === null || 'kinds' in obj(r.marks)) && 'roomBgs' in r && 'giftCategories' in r && typeof r.fetchedAt === 'number' && Number.isFinite(r.fetchedAt)
         ? r.fetchedAt
         : 0,
   };
@@ -720,7 +735,9 @@ export function fetchLiveCatalog(): Promise<unknown> {
       // bondlooks=1: Bağ işaretleri as staff designed them (server/api/bond-looks.mjs).
       // roombg=1: the rooms' backgrounds as Mağaza › Oda arka planı has them (server/api/room-bgs.mjs).
       // lucky=1: the Şanslı packages' videos (server/api/lucky-art.mjs), listed only while Şanslı hediye is on.
-      const res = await fetch(`${BASE}/api/catalog?gifts=2&family=1&emoji=1&levels=1&shop=1&shopfree=1&marks=1&marks=2&bondlooks=1&soon=1&rel=1&free=1&roombg=1&lucky=1`, { signal: ctrl.signal, ...(LANG !== 'tr' && { headers: { 'X-App-Lang': LANG } }) });
+      // giftcats=1: the gift sheet's categories (lib/gift-shelves); shoplooks=1: this app draws the looks the panel gave the
+      // app's own shop items (lib/shop-live-core), so they are on sale here.
+      const res = await fetch(`${BASE}/api/catalog?gifts=2&family=1&emoji=1&levels=1&shop=1&shopfree=1&marks=1&marks=2&bondlooks=1&soon=1&rel=1&free=1&roombg=1&lucky=1&giftcats=1&shoplooks=1`, { signal: ctrl.signal, ...(LANG !== 'tr' && { headers: { 'X-App-Lang': LANG } }) });
       if (!res.ok) throw new Error(`Sunucu hatası (${res.status})`);
       const body: unknown = await res.json();
       fetchedAt = Date.now();

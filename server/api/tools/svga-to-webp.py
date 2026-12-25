@@ -6,7 +6,7 @@
 The app has no SVGA player and a room may show many frames at once, so the panel's SVGA becomes the small animated WebP
 the phones already play (shop-items.mjs POST /api/admin/shop/frame-svga). The canvas is kept square and centred, so the
 photo's hole stays where the designer drew it. Smaller and softer versions are tried until the file fits. Drawing is
-svga-to-fx.py's. Prints {"px", "bytes", "frames"} as JSON on success.
+svga-to-fx.py's. Prints {"px", "bytes", "frames", "undrawn"} as JSON on success ("undrawn": what couldn't be drawn).
 """
 import argparse
 import importlib.util
@@ -48,7 +48,7 @@ def main():
     frames = []
     still = None
     clear = False
-    for i, f in enumerate(fx.render(movie, report=False)):
+    for i, f in enumerate(fx.render(movie)):
         if i % step:
             continue
         rgba = (np.clip(f, 0, 1) * 255 + 0.5).astype(np.uint8)
@@ -76,7 +76,7 @@ def main():
             with open(o.motion, 'wb') as fh:
                 fh.write(out.getvalue())
             still.resize((px, px), Image.LANCZOS).save(o.still, 'PNG', optimize=True)
-            print(json.dumps({'px': px, 'bytes': out.tell(), 'frames': len(seq)}))
+            print(json.dumps({'px': px, 'bytes': out.tell(), 'frames': len(seq), 'undrawn': movie['undrawn']}))
             return
     sys.exit('too big')
 

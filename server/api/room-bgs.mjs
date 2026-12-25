@@ -346,6 +346,8 @@ async function counts(ids = null) {
   return out;
 }
 const CHANGED = ['name', 'price', 'days', 'minLevel', 'sale', 'art'];
+/** What was changed about one of the app's own. */
+export const bgChanged = (x) => (x.row ? CHANGED.filter((k) => (k === 'art' ? !!x.row.art : x.row[k] !== null && x.row[k] !== undefined)) : []);
 /** A background as the panel shows it. */
 function bgView(x, n) {
   const base = APP_BY_ID.get(x.id);
@@ -366,7 +368,7 @@ function bgView(x, n) {
     ...(base
       ? {
           original: { name: base.name, price: base.price, days: base.days, minLevel: base.minLevel, sale: appSale(base) },
-          changed: x.row ? CHANGED.filter((k) => (k === 'art' ? !!x.row.art : x.row[k] !== null && x.row[k] !== undefined)) : [],
+          changed: bgChanged(x),
         }
       : {}),
     updatedAt: x.row?.updatedAt ?? null,

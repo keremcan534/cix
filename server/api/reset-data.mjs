@@ -34,6 +34,7 @@ export const KEEP = {
   streamer_penalty_types: 'Yayıncı ceza türleri set by staff',
   auto_words: 'the translations of what staff wrote in the panel',
   custom_gifts: 'the gift catalog',
+  gift_categories: 'the gift sheet’s categories (Hediyeler › Kategoriler)',
   emoji_packs: 'the emoji panel',
   emoji_stickers: 'the emoji panel',
   shop_items: 'the shop catalog',

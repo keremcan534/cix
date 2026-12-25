@@ -477,7 +477,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     // One taken out of the shop (data/catalog `retired`) plays no more, even while it is still on.
     const worn = cosmeticById(equipped.entry);
     // The team's own (Yönetim › Mağaza) still plays for whoever has it after it left the shelf.
-    const entryItem = worn && (!worn.retired || worn.remote) ? worn : undefined;
+    const entryItem = worn && (!worn.retired || worn.remote?.video) ? worn : undefined;
     const ride = cosmeticById(equipped.ride);
     // My Rütbe's entrance unless I turned it off (Rütbe Ayrıcalıklarım) or the server says it doesn't show.
     const rankTier = myRankLook && !myRankLook.entry ? 0 : nobleTier;
