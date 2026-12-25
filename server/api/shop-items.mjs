@@ -1220,6 +1220,12 @@ const CHANGED = ['name', 'price', 'days', 'minVip', 'enabled', 'soon', 'giftable
 /** What was changed about an app's item, as RESET names it (a bubble's or wave's picture is part of its look). */
 const changedOf = (r) =>
   r ? [...CHANGED.filter((k) => r[k] !== null && r[k] !== undefined), ...(r.kind === 'frame' && r.art ? ['art'] : []), ...(r.video || r.plate || r.job ? ['video'] : []), ...(r.plans?.length ? ['plans'] : [])] : [];
+/** What the Sezonluk page draws an item with (calendar.mjs choices): the app's own as the app has it until it is changed. */
+export const seasonLook = (x) => {
+  const pic = x.art?.url ?? x.icon?.url ?? (x.builtin && ['frame', 'entry'].includes(x.kind) ? artUrl('shop', x.sku) : null);
+  const look = x.art ? null : (x.look ?? (x.builtin ? APP_LOOKS[x.sku] : null));
+  return { pic, ...(look ? { look } : {}), ...(x.builtin ? { changed: changedOf(x.row) } : {}) };
+};
 /** An item as the panel shows it. */
 function itemView(x, owned) {
   const base = APP_BY_ID.get(x.sku);

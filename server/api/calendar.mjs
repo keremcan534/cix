@@ -398,30 +398,32 @@ async function itemsOf(list, profile) {
 /**
  * What can be linked, for the panel's picker (its staff may not have Hediyeler's or Mağaza's permission): every gift
  * but the bond gifts, every shop item but seat colours, Özel IDs and rides, every emoji pack that can be sold, every paid room
- * background, with the picture and the state each has.
+ * background, with the picture and the state each has; one of the app's own also what was changed about it (`changed`).
  */
 async function choices() {
-  const { allGifts } = await import('./custom-gifts.mjs');
-  const { allShopItems } = await import('./shop-items.mjs');
-  const { allPacks } = await import('./emoji.mjs');
-  const { allRoomBgs } = await import('./room-bgs.mjs');
+  const { allGifts, changedAppGifts } = await import('./custom-gifts.mjs');
+  const { allShopItems, seasonLook } = await import('./shop-items.mjs');
+  const { allPacks, packChanged } = await import('./emoji.mjs');
+  const { allRoomBgs, bgChanged } = await import('./room-bgs.mjs');
+  const { artUrl } = await import('./art.mjs');
   const { BOND_GIFTS } = await import('./catalog.mjs');
+  const gifts = await changedAppGifts();
   return {
     gifts: allGifts()
       .filter((g) => !BOND_GIFTS.has(g.id))
-      .map((g) => ({ id: g.id, name: g.name, emoji: g.emoji, price: g.price, cat: g.cat, enabled: g.enabled, soon: g.soon === true, builtin: g.builtin === true, icon: g.icon ?? null })),
+      .map((g) => ({ id: g.id, name: g.name, emoji: g.emoji, price: g.price, cat: g.cat, enabled: g.enabled, soon: g.soon === true, builtin: g.builtin === true, icon: g.icon ?? (g.builtin ? artUrl('gifts', g.id) : null), ...(g.builtin ? { changed: gifts.get(g.id) ?? [] } : {}) })),
     shop: [
       ...allShopItems()
         .filter((x) => !['seat', 'specialId', 'ride'].includes(x.kind))
-        .map((x) => ({ id: x.sku, kind: x.kind, name: x.name, price: x.price, days: x.days, enabled: x.enabled, soon: x.soon === true, builtin: x.builtin === true, pic: x.art?.url ?? x.icon?.url ?? null, ...(x.look && !x.art ? { look: x.look } : {}) })),
+        .map((x) => ({ id: x.sku, kind: x.kind, name: x.name, price: x.price, days: x.days, enabled: x.enabled, soon: x.soon === true, builtin: x.builtin === true, ...seasonLook(x) })),
       ...allPacks()
         .filter((p) => !p.roomOnly || p.stage)
-        .map((p) => ({ id: `pack-${p.id}`, kind: 'sticker', name: p.name, price: p.price, days: null, enabled: p.enabled, soon: p.soon === true, builtin: p.builtin === true, pic: null, emoji: p.stickers[0]?.emoji ?? null })),
+        .map((p) => ({ id: `pack-${p.id}`, kind: 'sticker', name: p.name, price: p.price, days: null, enabled: p.enabled, soon: p.soon === true, builtin: p.builtin === true, pic: null, emoji: p.stickers[0]?.emoji ?? null, ...(p.builtin ? { changed: packChanged(p.row) } : {}) })),
     ],
     // Paid backgrounds only (a free one opens with the room's level). They have no Yakında of their own.
     roombg: allRoomBgs()
       .filter((x) => x.section === 'paid')
-      .map((x) => ({ id: x.id, name: x.name, price: x.price, days: x.days, enabled: x.sale, soon: false, builtin: x.builtin, pic: x.art?.url ?? null })),
+      .map((x) => ({ id: x.id, name: x.name, price: x.price, days: x.days, enabled: x.sale, soon: false, builtin: x.builtin, pic: x.art?.url ?? null, ...(x.builtin ? { changed: bgChanged(x) } : {}) })),
   };
 }
 

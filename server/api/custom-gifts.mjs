@@ -1420,6 +1420,9 @@ const changedOf = (r) =>
         ...(r.rel_level !== null && r.rel_level !== undefined ? ['relLevel'] : []),
       ];
 
+/** The app's gifts that were changed → what was (calendar.mjs: the Sezonluk page). */
+export const changedAppGifts = async () => new Map((await db.query('SELECT * FROM custom_gifts WHERE builtin')).rows.map((r) => [r.id, changedOf(r)]));
+
 /** An admin's gift as the panel shows it. */
 const customView = (x, sent) => ({
   id: x.id,
