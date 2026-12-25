@@ -353,7 +353,9 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
   };
   /** My `dj` attribute cleared by the server (taken off the room's DJs): DJ modu stops here too. */
   const djFromServer = (r: Room, changed: Record<string, string>) => {
-    if (room !== r || !dj || !('dj' in changed) || changed.dj === (dj.phone ? 'phone' : '1') || Date.now() - djSince < DJ_SETTLE_MS) return;
+    if (room !== r || !dj || !('dj' in changed) || changed.dj === (dj.phone ? 'phone' : '1') ||
+      // TEST BUILD ONLY: today's server writes "1" for Telefon sesi too.
+      (dj.phone && changed.dj === '1') || Date.now() - djSince < DJ_SETTLE_MS) return;
     stopDj('server');
   };
   /** Everyone else in the room for the room screen (lib/live/room-bus). */

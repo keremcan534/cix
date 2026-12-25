@@ -41,7 +41,9 @@ export function parseDjLive(raw: unknown): DjLiveInfo {
         return [{ id: x.id, publicNo: typeof x.publicNo === 'string' ? x.publicNo : null, name: typeof x.name === 'string' && x.name ? x.name : 'Üye', ...(x.phone === true ? { phone: true as const } : {}) }];
       })
     : [];
-  const phone = r.phone && typeof r.phone === 'object' ? (r.phone as Record<string, unknown>) : NO_PHONE;
+  // TEST BUILD ONLY (branch telefon-sesi-deneme, never merged or sent to a store): today's server doesn't know Telefon
+  // sesi and answers as for DJ modu, so whoever may open that (the room's owner and DJs) can try this.
+  const phone = r.phone && typeof r.phone === 'object' ? (r.phone as Record<string, unknown>) : r.phone === undefined ? { may: r.may, on: false, open: true } : NO_PHONE;
   return {
     may: r.may === true && kbps > 0,
     on: r.on === true,

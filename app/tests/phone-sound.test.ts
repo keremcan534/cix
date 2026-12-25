@@ -218,6 +218,13 @@ describe('telefon sesi: ses motoru', () => {
     assert.ok(denoise.length && denoise.every(Boolean), 'gürültü engelleme açık kalır');
     assert.ok(phoneNs.length && phoneNs.every(Boolean));
 
+    // TEST BUILD ONLY: today's server writes "1" for it, seconds after the start; that doesn't end it.
+    const clock = mock.method(Date, 'now', () => new Date().getTime() + 10_000);
+    on.get('ParticipantAttributesChanged')?.({ dj: '1' }, me);
+    clock.mock.restore();
+    assert.ok(on.has('ParticipantAttributesChanged'));
+    assert.equal(djState().on, true);
+
     // "Gürültü Engelleme" and "Ham mikrofon" go on answering their own switches.
     engine.setNoiseSuppression?.(false);
     assert.equal(denoise.at(-1), false);
