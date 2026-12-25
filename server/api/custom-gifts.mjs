@@ -770,8 +770,8 @@ async function inflatedFields(file, { keep, keepMax, max }, fn) {
 
 /**
  * The header of the SVGA in `file`, read here before the converter runs (bounded, with clear refusals): its size,
- * frame rate and frames. SVGA 2.x is a zlib-compressed protobuf (MovieEntity: 2 params, 3 images); 1.x (a zip) isn't
- * read. Streamed (inflatedFields), so the API goes on serving requests meanwhile.
+ * frame rate and frames. SVGA 2.x is a zlib-compressed protobuf (MovieEntity: 2 params, 3 images, 4 sprites), streamed
+ * (inflatedFields), so the API goes on serving requests meanwhile; 1.x is a zip, its header read by the converter.
  */
 export async function svgaInfo(file, { minMs = LIMITS.videoMinMs } = {}) {
   const head = Buffer.alloc(2);
@@ -781,26 +781,33 @@ export async function svgaInfo(file, { minMs = LIMITS.videoMinMs } = {}) {
   } finally {
     await fh.close();
   }
-  if (head.toString('latin1') === 'PK') throw new FileError('SVGA 1.x okunmuyor: animasyonu SVGA 2.x olarak dışa aktar');
-  const p = { w: 0, h: 0, fps: 0, frames: 0, images: 0, sounds: 0 };
+  let p = { w: 0, h: 0, fps: 0, frames: 0, images: 0, sounds: 0 };
+  let sprites = 0;
   try {
-    // Its PNGs don't shrink, so an SVGA inflates to about its own size (350 MB at most); its params are a few bytes.
-    await inflatedFields(file, { keep: new Set([2]), keepMax: 1024 * 1024, max: 512 * 1024 * 1024 }, (f, v) => {
-      if (f === 2 && Buffer.isBuffer(v)) {
-        protoFields(v, (pf, pv) => {
-          if (pf === 1 && Buffer.isBuffer(pv)) p.w = pv.readFloatLE(0);
-          if (pf === 2 && Buffer.isBuffer(pv)) p.h = pv.readFloatLE(0);
-          if (pf === 3 && typeof pv === 'number') p.fps = pv;
-          if (pf === 4 && typeof pv === 'number') p.frames = pv;
-        });
-      }
-      if (f === 3) p.images++;
-      if (f === 5) p.sounds++;
-    });
+    if (head.toString('latin1') === 'PK') {
+      const r = await run(PYTHON, ['-I', '-X', 'utf8', SVGA_TOOL, file, '--info'], { timeout: 60_000, keep: 4096, nice: true });
+      if (r.code !== 0) throw new Error('zip');
+      ({ sprites, ...p } = JSON.parse(r.out.toString('utf8')));
+    } else {
+      // Its PNGs don't shrink, so an SVGA inflates to about its own size (350 MB at most); its params are a few bytes.
+      await inflatedFields(file, { keep: new Set([2]), keepMax: 1024 * 1024, max: 512 * 1024 * 1024 }, (f, v) => {
+        if (f === 2 && Buffer.isBuffer(v)) {
+          protoFields(v, (pf, pv) => {
+            if (pf === 1 && Buffer.isBuffer(pv)) p.w = pv.readFloatLE(0);
+            if (pf === 2 && Buffer.isBuffer(pv)) p.h = pv.readFloatLE(0);
+            if (pf === 3 && typeof pv === 'number') p.fps = pv;
+            if (pf === 4 && typeof pv === 'number') p.frames = pv;
+          });
+        }
+        if (f === 3) p.images++;
+        if (f === 4) sprites++;
+        if (f === 5) p.sounds++;
+      });
+    }
   } catch {
     throw new FileError('SVGA okunamadı: dosya bozuk ya da SVGA değil');
   }
-  if (!(p.w >= 1 && p.w <= 4096 && p.h >= 1 && p.h <= 4096) || !p.frames || !p.images) throw new FileError('SVGA okunamadı: boyutu ya da kareleri eksik');
+  if (!(p.w >= 1 && p.w <= 4096 && p.h >= 1 && p.h <= 4096) || !(p.frames > 0) || !(p.images || sprites)) throw new FileError('SVGA okunamadı: boyutu ya da kareleri eksik');
   const fps = p.fps || 20;
   if (fps > 60) throw new FileError(`SVGA saniyede en çok 60 kare olabilir (bu ${p.fps})`);
   const ms = Math.round((p.frames / fps) * 1000);
@@ -809,25 +816,35 @@ export async function svgaInfo(file, { minMs = LIMITS.videoMinMs } = {}) {
   return { ...p, fps, ms };
 }
 
-/** The stacked MP4 made from the SVGA at `input` by tools/svga-to-fx.py (its own sound kept): { buf, ms }. */
+/** What the converter left out of an SVGA (`undrawn`: { image, matte, path } counts) as a sentence for the panel; null when nothing. */
+export function undrawnText(undrawn) {
+  const parts = [
+    [undrawn?.image, 'resim eksik ya da bozuk'],
+    [undrawn?.matte, 'maske eksik'],
+    [undrawn?.path, 'şekil okunamadı'],
+  ].filter(([n]) => n > 0);
+  return parts.length ? `Dosyanın bazı parçaları çizilemedi: ${parts.map(([n, what]) => `${n} ${what}`).join(', ')}. Videoyu izleyip kontrol edin.` : null;
+}
+
+/** The stacked MP4 made from the SVGA at `input` by tools/svga-to-fx.py (its own sound kept): { buf, ms, note }. */
 async function convertSvga(input, dir, fill, { opaque = false } = {}) {
   // Read whole by the converter (here only streamed): never one bigger than an SVGA may be uploaded.
   const size = (await fs.promises.stat(input)).size;
   if (size > LIMITS.svgaBytes) throw new FileError(`SVGA en fazla ${mb(LIMITS.svgaBytes)} MB olabilir (bu ${mb(size)} MB)`);
   await svgaInfo(input);
   const output = path.join(dir, 'stacked.mp4');
-  const r = await run(PYTHON, ['-I', '-X', 'utf8', SVGA_TOOL, input, output, '--fill', String(fill)], { timeout: 10 * 60_000, keep: 0, nice: true });
+  const r = await run(PYTHON, ['-I', '-X', 'utf8', SVGA_TOOL, input, output, '--fill', String(fill)], { timeout: 10 * 60_000, nice: true });
   if (r.code !== 0) {
     console.error('gift svga', r.code, r.err.slice(-400));
     if (/nothing visible/.test(r.err)) throw new FileError('SVGA’da görünen bir şey yok');
     throw new FileError('SVGA çevrilemedi: dosya bozuk ya da desteklenmeyen bir özellik var');
   }
-  return stackedResult(output, SVGA_OPAQUE_TEXT, { opaque });
+  return { ...(await stackedResult(output, SVGA_OPAQUE_TEXT, { opaque })), note: undrawnText(JSON.parse(r.out.toString('utf8').trim().split('\n').at(-1)).undrawn) };
 }
 
 /**
  * A shop frame from the SVGA uploaded at `url` (tools/svga-to-webp.py): its still PNG and animated WebP, at most
- * `maxBytes`. The phones play the WebP; no SVGA player is needed. { still, motion, px }.
+ * `maxBytes`. The phones play the WebP; no SVGA player is needed. { still, motion, px, note }.
  */
 export async function svgaFrame(url, maxBytes) {
   const key = keyOf(url);
@@ -851,7 +868,8 @@ export async function svgaFrame(url, maxBytes) {
       if (/too big/.test(r.err)) throw new HttpError(400, 'SVGA küçültünce de çok büyük kalıyor: daha kısa ya da sade bir animasyon yükle');
       throw new HttpError(400, 'SVGA çevrilemedi: dosya bozuk ya da desteklenmeyen bir özellik var');
     }
-    return { still: await fs.promises.readFile(still), motion: await fs.promises.readFile(motion), px: Number(JSON.parse(r.out.toString('utf8')).px) };
+    const made = JSON.parse(r.out.toString('utf8'));
+    return { still: await fs.promises.readFile(still), motion: await fs.promises.readFile(motion), px: Number(made.px), note: undrawnText(made.undrawn) };
   });
 }
 
@@ -923,6 +941,12 @@ async function stackedResult(output, opaqueText, { opaque = false } = {}) {
   return { buf, ms };
 }
 
+/**
+ * What the panel is told about a video that is ready: the parts of its SVGA that couldn't be drawn. Kept in job_error
+ * (no job running or refused), so whatever replaces or removes the video clears it.
+ */
+export const videoNoteOf = (x) => (x?.video_url && !x.job_status ? (x.job_error ?? null) : null);
+
 const audited = (c, actor, action, detail, ip = '') =>
   c.query('INSERT INTO audit_events (actor, action, target, detail, ip) VALUES ($1, $2, NULL, $3, $4)', [actor, action, JSON.stringify(detail), ip]);
 
@@ -954,11 +978,11 @@ async function convertJob(row, t = VIDEO_TABLES[0]) {
       const cur = (await c.query(`SELECT video_url, job_source, job_preview, deleted_at FROM ${t.table} WHERE id = $1 FOR UPDATE`, [row.id])).rows[0];
       if (!cur || cur.deleted_at || cur.job_source !== row.job_source) return null;
       await c.query(
-        `UPDATE ${t.table} SET video_url = $2, video_bytes = $3, video_ms = $4, video_v = $5, job_status = NULL, job_source = NULL, job_error = NULL, job_tries = 0,
+        `UPDATE ${t.table} SET video_url = $2, video_bytes = $3, video_ms = $4, video_v = $5, job_status = NULL, job_source = NULL, job_error = $6, job_tries = 0,
                 job_preview = NULL, rev = nextval('${t.rev}') WHERE id = $1`,
-        [row.id, url, out.buf.length, out.ms, sha12(out.buf)],
+        [row.id, url, out.buf.length, out.ms, sha12(out.buf), out.note ?? null],
       );
-      await audited(c, null, `${t.what}.video_ready`, { [t.what]: row.id, bytes: out.buf.length, ms: out.ms });
+      await audited(c, null, `${t.what}.video_ready`, { [t.what]: row.id, bytes: out.buf.length, ms: out.ms, ...(out.note ? { note: out.note } : {}) });
       return { old: cur.video_url, preview: cur.job_preview };
     });
     // Replaced, taken off or deleted while it ran: the new file goes, nothing else changes.
@@ -1408,6 +1432,7 @@ const customView = (x, sent) => ({
   videoLink: x.video_link ?? null,
   // At this server (the fx route serves it for the preview even while the gift is taken off).
   video: x.video_url ? { url: fxUrl(x.id, x.video_v), bytes: Number(x.video_bytes), ms: Number(x.video_ms ?? 0) } : null,
+  videoNote: videoNoteOf(x),
   // preview: what a refused video came out as (its background and all), for the panel to show.
   job: x.job_status ? { status: x.job_status, error: x.job_error ?? null, preview: x.job_preview ?? null } : null,
   sent: sent.get(x.id) ?? { count: 0, coins: 0 },
@@ -1443,6 +1468,7 @@ function appView(id, x, sent) {
     videoLink: x?.video_link ?? null,
     video: g.video ? { url: fxUrl(id, g.video.v), bytes: g.video.bytes, ms: g.video.ms } : g.videoOff ? null : original.video,
     videoOff: g.videoOff,
+    videoNote: videoNoteOf(x),
     job: x?.job_status ? { status: x.job_status, error: x.job_error ?? null, preview: x.job_preview ?? null } : null,
     // The app's gifts have no index of their own in gift_events: the last 30 days, found by time.
     sent: sent.get(id) ?? { count: 0, coins: 0, days: 30 },
@@ -1503,7 +1529,7 @@ const oneGift = async (id) => (await adminGifts([id]))[0];
 /** Link downloads running now, and how many may run at once (each can be as big as a source). */
 let fetching = 0;
 const FETCH_MAX = 2;
-/** What a downloaded gift file is, from its first bytes: the type it is stored as, 'zip' (an SVGA 1.x), else null. */
+/** What a downloaded gift file is, from its first bytes: the type it is stored as, else null. */
 export function sniff(b) {
   if (b.length >= 8 && b.readUInt32BE(0) === 0x89504e47 && b.readUInt32BE(4) === 0x0d0a1a0a) return 'image/png';
   if (b.length >= 12 && b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP') return 'image/webp';
@@ -1512,10 +1538,10 @@ export function sniff(b) {
   if (b.length >= 8 && ['moov', 'mdat', 'wide', 'free', 'skip', 'pnot'].includes(b.toString('latin1', 4, 8))) return 'video/quicktime';
   // SVGA 2.x is a zlib stream (a valid header: 0x78, the pair a multiple of 31); 1.x is a zip.
   if (b.length >= 2 && b[0] === 0x78 && ((b[0] << 8) | b[1]) % 31 === 0) return 'application/x-svga';
-  if (b.length >= 2 && b.toString('latin1', 0, 2) === 'PK') return 'zip';
+  if (b.length >= 2 && b.toString('latin1', 0, 2) === 'PK') return 'application/x-svga';
   return null;
 }
-const WHAT = { 'image/png': 'bir PNG resim', 'image/webp': 'bir WebP resim', 'video/mp4': 'bir MP4 video', 'video/webm': 'bir WebM video', 'video/quicktime': 'bir MOV video', 'application/x-svga': 'bir SVGA', zip: 'bir zip dosyası' };
+const WHAT = { 'image/png': 'bir PNG resim', 'image/webp': 'bir WebP resim', 'video/mp4': 'bir MP4 video', 'video/webm': 'bir WebM video', 'video/quicktime': 'bir MOV video', 'application/x-svga': 'bir SVGA' };
 const what = (type) => WHAT[type] ?? 'tanınmayan bir dosya (resim ya da video değil)';
 const VIDEO_TYPES = ['video/mp4', 'video/webm', 'video/quicktime', 'application/x-svga'];
 const VIDEO_END = /\.(mp4|m4v|webm|mov|svga)$/i;
@@ -1545,7 +1571,6 @@ async function fetchedKind(slot, type, bytes) {
     if (!(await (svga ? canSvga() : canConvert()))) throw new HttpError(400, `Bu sunucu ${svga ? 'SVGA' : 'video'} çeviremiyor: hazır yığılmış MP4 verin`);
     return 'giftsource';
   }
-  if (type === 'zip') throw new HttpError(400, 'SVGA 1.x okunmuyor: animasyonu SVGA 2.x olarak dışa aktarın');
   throw new HttpError(400, `Video hazır MP4, saydam WebM / MOV ya da SVGA olmalı; bağlantıdaki ${what(type)}`);
 }
 const writeLimit = (a) => limit(`gifts-admin:${a.id}`, 60, 'Çok fazla deneme, biraz bekle');

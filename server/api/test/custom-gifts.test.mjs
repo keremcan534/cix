@@ -188,7 +188,7 @@ const pb = {
   int: (f, n) => Buffer.concat([varint(f * 8), varint(n)]),
 };
 /** An SVGA of `frames` frames at 20 fps: the pink disc (png) sliding to the right on a transparent 200 × 200 canvas. */
-function svga(frames = 30) {
+function svga(frames = 30, more = []) {
   const params = Buffer.concat([pb.f32(1, 200), pb.f32(2, 200), pb.int(3, 20), pb.int(4, frames)]);
   const image = Buffer.concat([pb.bytes(1, Buffer.from('disc')), pb.bytes(2, png(128, 128))]);
   const frame = (k) =>
@@ -198,8 +198,13 @@ function svga(frames = 30) {
       pb.bytes(3, Buffer.concat([pb.f32(1, 1), pb.f32(2, 0), pb.f32(3, 0), pb.f32(4, 1), pb.f32(5, 10 + k * 2), pb.f32(6, 50)])),
     ]);
   const sprite = Buffer.concat([pb.bytes(1, Buffer.from('disc')), ...Array.from({ length: frames }, (_, k) => pb.bytes(2, frame(k)))]);
-  return zlib.deflateSync(Buffer.concat([pb.bytes(1, Buffer.from('2.0')), pb.bytes(2, params), pb.bytes(3, image), pb.bytes(4, sprite)]));
+  return zlib.deflateSync(Buffer.concat([pb.bytes(1, Buffer.from('2.0')), pb.bytes(2, params), pb.bytes(3, image), pb.bytes(4, sprite), ...more]));
 }
+/** A picture layer whose picture isn't in the file, and a layer under a matte that isn't. */
+const LOST = ['kayip', 'disc'].map((key, i) =>
+  pb.bytes(4, Buffer.concat([pb.bytes(1, Buffer.from(key)), pb.bytes(2, Buffer.concat([pb.f32(1, 1), pb.bytes(2, Buffer.concat([pb.f32(3, 50), pb.f32(4, 50)]))])), ...(i ? [pb.bytes(3, Buffer.from('yok.matte'))] : [])])),
+);
+const NOTE = 'Dosyanın bazı parçaları çizilemedi: 1 resim eksik ya da bozuk, 1 maske eksik. Videoyu izleyip kontrol edin.';
 
 /** Uploads `body` as `kind` the way the app does; the address the app was given for it (this server's). */
 async function upload(who, kind, body, type) {
@@ -592,7 +597,7 @@ describe('Yönetim › Hediyeler', () => {
     assert.equal((await fetch(`${h.base}${fx.url}`)).status, 404);
   });
 
-  test('SVGA sunucuda videoya çevrilir; boyutu seçilir; SVGA 1.x ve 15 saniyeden uzunu reddedilir', { skip: NO_SVGA }, async () => {
+  test('SVGA sunucuda videoya çevrilir; boyutu seçilir; bozuk zip ve 15 saniyeden uzunu reddedilir', { skip: NO_SVGA }, async () => {
     await freshAdmin();
     const g = await newGift();
     assert.equal((await panel()).svga, true);
@@ -614,9 +619,11 @@ describe('Yönetim › Hediyeler', () => {
     const webm = await upload(admin, 'giftsource', fs.readFileSync(files.source), 'video/webm');
     await refused(call('POST', '/api/admin/gifts/update', { id: g.id, video: { url: webm, kind: 'source', fill: 0.8 } }, admin.session), 400, /yalnız SVGA/);
 
-    // SVGA 1.x (a zip) and one longer than 15 s: refused with the reason; the video in effect stays.
+    assert.equal(done.videoNote, null);
+
+    // A broken zip (SVGA 1.x is one) and one longer than 15 s: refused with the reason; the video in effect stays.
     for (const [body, re] of [
-      [Buffer.concat([Buffer.from('PK\u0003\u0004'), Buffer.alloc(64)]), /SVGA 1\.x/],
+      [Buffer.concat([Buffer.from('PK\u0003\u0004'), Buffer.alloc(64)]), /^SVGA okunamadı/],
       [svga(20 * 16), /15 saniye/],
     ]) {
       const bad = await upload(admin, 'giftsource', body, 'application/x-svga');
@@ -626,6 +633,30 @@ describe('Yönetim › Hediyeler', () => {
       assert.match(failed.job.error, re);
       assert.equal(failed.video.url, done.video.url);
     }
+  });
+
+  test('çizilemeyen parçası olan SVGA çevrilir ve panele not düşer; not yeni videoyla ya da video kalkınca gider', { skip: NO_SVGA }, async () => {
+    await freshAdmin();
+    const g = await newGift();
+    const put = async (body) => {
+      const url = await upload(admin, 'giftsource', body, 'application/x-svga');
+      await ok(call('POST', '/api/admin/gifts/update', { id: g.id, video: { url, kind: 'source' } }, admin.session), 'svga');
+      return settled(g.id, 120_000);
+    };
+    const partly = await put(svga(30, LOST));
+    assert.equal(partly.job, null, JSON.stringify(partly.job));
+    assert.ok(partly.video);
+    assert.equal(partly.videoNote, NOTE);
+    // Phones don't get it.
+    assert.ok(!JSON.stringify(await catalog()).includes('çizilemedi'));
+    assert.equal((await put(svga(30))).videoNote, null);
+    assert.equal((await put(svga(30, LOST))).videoNote, NOTE);
+    await ok(call('POST', '/api/admin/gifts/update', { id: g.id, video: null }, admin.session), 'video kalktı');
+    assert.equal((await panel()).gifts.find((x) => x.id === g.id).videoNote, null);
+    // A frame's SVGA answers at once, the note with it.
+    const frame = async (body) => ok(call('POST', '/api/admin/shop/frame-svga', { source: await upload(admin, 'giftsource', body, 'application/x-svga') }, admin.session), 'çerçeve');
+    assert.equal((await frame(svga(30, LOST))).note, NOTE);
+    assert.equal((await frame(svga(30))).note, null);
   });
 
   test('eski varsayılan boyutta (%60) çevrilmiş video bir kez tam ekrana büyür; başka boyuttakine ve değişmişine dokunulmaz', { skip: NO_SVGA }, async () => {
@@ -746,7 +777,7 @@ describe('SVGA başlığı', () => {
 
   test('bozuk, kısa ya da uzun SVGA aynı cümlelerle reddedilir', async () => {
     const broken = /^SVGA okunamadı: dosya bozuk ya da SVGA değil$/;
-    await assert.rejects(info(Buffer.concat([Buffer.from('PK\u0003\u0004'), Buffer.alloc(64)])), { message: /^SVGA 1\.x okunmuyor/ });
+    await assert.rejects(info(Buffer.concat([Buffer.from('PK\u0003\u0004'), Buffer.alloc(64)])), { message: broken });
     const image = pb.bytes(3, Buffer.from('png'));
     for (const body of [
       Buffer.alloc(0),
