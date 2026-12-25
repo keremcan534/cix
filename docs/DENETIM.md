@@ -795,6 +795,30 @@ denenmedi. Ekranlar demo sürümde (tarayıcı) açılıp bakıldı.
 **Kalan (bilerek dokunulmadı):** aile sohbetinin oda içi ses kuralı (sizin kararınız); sunucudaki "…’e kadar
 susturuldun" ekinin yanlış gelebilmesi; iPhone'da açık pencerenin altında kalan gelen arama kartı (telefonda denenmeli).
 
+### 26 Aralık 2026: donma geri gelmedi, ama 1.2.9'da yeni bir çökme var (yeni AAB gerekir)
+
+Play (25 Aralık 11:00 verisi). **Donma (ANR):** 28 günlük %0,72 (sınır %0,47) ama düşüyor (22 Aralık'ta %0,91); 21
+Aralık'tan beri yeni donma yok, 1.2.9'da ~300 oturumda 0. Yenisi gelmezse oran 31 Aralık dolayında sınırın altına iner.
+**Çökme:** 1.2.9'da ~300 oturumda ~5 (%1,52); 1.2.8'de ~400 oturumda 0.
+
+- **Çökme ne:** okunan 4 kaydın 3'ü aynı: uygulama içindeki web penceresinin çizim akışı, Mali ekran kartı sürücüsünde
+  yok edilmiş bir kilide takılıyor (`eglCreateSyncImpl`, "called on a destroyed mutex") ve uygulama kapanıyor. realme
+  note 50, realme C63, vivo V70 FE.
+- **Nereden geliyor:** panel kayıtlarında note 50 ve V70 FE, çöktükleri sıralarda **yüz doğrulaması yapan** telefonlar; o
+  saatlerde oyun oynayanların hiçbirinde bu modeller yok. Üçüncüsünde yalnız marka ve Android sürümü tutuyor, model
+  tutmuyor. 1.2.9, sayfanın dönüş adresinin pencereyi kendiliğinden kapattığı ilk Android sürümü
+  (`components/verify-web`): kapanış kameranın açık olduğu ana denk geldi.
+- **Ölçüm** (sanal telefon, küçültülmüş yayın derlemesi, kamerası ve çizimi açık bir deneme sayfası): eski pencere yok
+  edildikten 0,40–1,24 sn **sonra** kamera kapanıyordu (8/8).
+- **Yapılan:** Android'de pencere kapanırken önce sayfa boşaltılır, kamera ve çizim durur, pencere sonra gider
+  (`lib/verify-browser` `WindowPhase`). Kamera artık pencereden 0,38–0,50 sn **önce** kapanıyor (10/10); geri tuşu, X ve
+  sayfa yüklenirken kapatma da denendi. İlk denenen 0,25 sn'lik bekleme yetmemişti (8'de 5 yine geç), bekleme 0,7 sn.
+  Görünen tek fark: kapanırken bir saniyeden kısa bir yükleme simgesi. iPhone'da değişiklik yok.
+- **Kesin olmayan:** çökme sanal telefonda üretilemez (Mali sürücüsü yok). Sıra düzeldi; çökmenin bittiği ancak yeni sürüm
+  yayına çıkınca Play'den anlaşılır. Bitmezse sıradaki adım, sayfayı Mali telefonlarda Chrome'un penceresinde açmak.
+- **Açık kalan:** dördüncü kayıt (Xiaomi 11T, Android 12) yalnız ekran kartı sürücüsünde, web penceresi izi yok ve o saatte
+  doğrulama da yok: başka bir çökme, tek kayıt, dokunulmadı.
+
 ## Bağlar, Güncelleme 7 (19 Kasım 2026, sahiplerin kararları)
 
 Ayrıntı: [`BAGLAR.md`](BAGLAR.md). Bağ hediyesi bağı olana normal hediye olarak tekrar gider, puan hediyesiz gecelerde düşer, 30 gün hediyesiz bağ biter, Aile ve Kanka bağları pratikte sınırsız (1000), her bağ değişikliği SimilarClub Sistem'e yazılır.

@@ -2,17 +2,20 @@
 // A WebView, as the provider advises for apps: the page's camera request is granted once the app holds the camera
 // permission (the screen asks for it first), its media plays inline, and it is told it runs in a plain mobile Chrome
 // (iPhone: Safari). Phones whose own browser couldn't start the camera (and showed an English message) never see a browser now.
-// The page's way back (similarclub://kimlik-dogrulama) closes the window; only https pages load. Every word around it
-// is Turkish (lib/verify-browser VERIFY_WEB_TEXT); the page itself is in Turkish by the server (language 'tr').
+// The page's way back (similarclub://kimlik-dogrulama) closes the window; only https pages load. On Android the page is
+// emptied before the window goes (lib/verify-browser WindowPhase): destroying it with the camera on stopped the app on
+// some phones. Every word around it is Turkish (lib/verify-browser VERIFY_WEB_TEXT); the page itself is in Turkish by the
+// server (language 'tr').
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 
 import { ModalSafeArea } from '@/components/modal-safe-area';
 import { Text } from '@/components/text';
 import { Button } from '@/components/ui';
-import { VERIFY_WEB_TEXT, pageNav, verifyUa } from '@/lib/verify-browser';
+import { useSteady } from '@/lib/use-steady';
+import { VERIFY_WEB_TEXT, afterLoad, closeWait, emptiesFirst, pageFor, pageNav, verifyUa, type WindowPhase } from '@/lib/verify-browser';
 
 type Props = {
   /** The provider's page; null: the window is closed. */
@@ -28,11 +31,24 @@ export function VerifyWeb({ url, title, onClose, onBrowser }: Props) {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const close = () => {
+  const [phase, setPhase] = useState<WindowPhase>('open');
+  const gone = useSteady(() => {
+    setPhase('open');
     setLoading(true);
     setFailed(false);
     onClose();
+  });
+  const close = () => {
+    if (phase !== 'open') return;
+    if (emptiesFirst(Platform.OS, failed)) setPhase('emptying');
+    else gone();
   };
+  useEffect(() => {
+    const wait = closeWait(phase);
+    if (wait === null) return;
+    const timer = setTimeout(gone, wait);
+    return () => clearTimeout(timer);
+  }, [phase, gone]);
   return (
     <Modal visible={!!url} animationType="slide" onRequestClose={close} statusBarTranslucent>
       <ModalSafeArea style={styles.safe}>
@@ -47,7 +63,7 @@ export function VerifyWeb({ url, title, onClose, onBrowser }: Props) {
         {!!url && !failed && (
           <WebView
             key={attempt}
-            source={{ uri: url }}
+            source={{ uri: pageFor(url, phase) }}
             style={styles.web}
             userAgent={verifyUa(Platform.OS, Platform.Version)}
             // Every address comes to pageNav below: one outside this list goes to the phone unasked, and the way back
@@ -64,7 +80,11 @@ export function VerifyWeb({ url, title, onClose, onBrowser }: Props) {
             allowFileAccessFromFileURLs={false}
             allowUniversalAccessFromFileURLs={false}
             geolocationEnabled={false}
-            onLoadEnd={() => setLoading(false)}
+            onLoadEnd={(e) => {
+              const { url: loaded } = e.nativeEvent;
+              setLoading(false);
+              setPhase((p) => afterLoad(p, loaded));
+            }}
             onShouldStartLoadWithRequest={(r) => {
               const nav = pageNav(r.url, r.isTopFrame !== false);
               if (nav === 'back') {
@@ -73,13 +93,19 @@ export function VerifyWeb({ url, title, onClose, onBrowser }: Props) {
               }
               return nav === 'load';
             }}
-            onError={() => setFailed(true)}
+            onError={() => phase === 'open' && setFailed(true)}
             // iPhone closed the page's process (memory): a blank window otherwise.
             onContentProcessDidTerminate={() => setFailed(true)}
-            onHttpError={(e) => e.nativeEvent.statusCode >= 500 && setFailed(true)}
+            onHttpError={(e) => phase === 'open' && e.nativeEvent.statusCode >= 500 && setFailed(true)}
           />
         )}
-        {!!url && !failed && loading && (
+        {/* Closing: the emptied page would show as a white flash. */}
+        {!!url && !failed && phase !== 'open' && (
+          <View style={styles.cover}>
+            <ActivityIndicator color="#fff" />
+          </View>
+        )}
+        {!!url && !failed && phase === 'open' && loading && (
           <View style={styles.cover} pointerEvents="none">
             <ActivityIndicator color="#fff" />
             <Text style={styles.dim}>{VERIFY_WEB_TEXT.loading}</Text>
