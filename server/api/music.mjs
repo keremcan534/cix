@@ -127,6 +127,20 @@ async function musicRanks(c, room, ids) {
   return new Map(r.rows.map((x) => [String(x.id), x.rank]));
 }
 
+/** Someone's phone's sound plays (dj-live.mjs, Telefon sesi) and this person isn't above them. */
+const phoneBusy = (phone) => new HttpError(403, `${phone.name} şu an telefonundan çalıyor; o durunca başlatabilirsin`);
+/**
+ * Before the room's YouTube screen opens (room-video.mjs): whose phone's sound makes way for it ({ id, name }; the
+ * caller ends it with endDjLive), null when nobody's plays. Throws for one of my rank or above, as for a song.
+ */
+export async function phoneMakesWay(room, uid) {
+  const phone = await phoneSoundOf(room);
+  if (!phone || phone.id === String(uid)) return phone;
+  const ranks = await musicRanks(db, room, [uid, phone.id]);
+  if ((ranks.get(phone.id) ?? 0) >= (ranks.get(String(uid)) ?? 0)) throw phoneBusy(phone);
+  return phone;
+}
+
 /**
  * The room's list and clock, with the pointer moved past the tracks that have played through (see the top of
  * this file). In the caller's transaction, with the room row locked. `index` is the playing row in `list`, -1
@@ -407,7 +421,7 @@ export const musicRoutes = {
       };
       // The same for a phone's sound: a song starts over mine or a lower rank's (it then stops, below). Added rows wait.
       if (phone && b.action !== 'add' && phone.id !== String(me.id) && (ranks.get(phone.id) ?? 0) >= mine0)
-        throw new HttpError(403, `${phone.name} şu an telefonundan çalıyor; o durunca başlatabilirsin`);
+        throw phoneBusy(phone);
       // Only from my own library, each one once, in the order given.
       const mine = async (ids) => {
         const want = [...new Set(ids)];

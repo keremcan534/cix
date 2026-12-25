@@ -296,4 +296,25 @@ describe('Telefon sesi', () => {
     await settle();
     assert.equal(attr(room, admin), '');
   });
+
+  test('YouTube ekranı da aynı sırayla açılır: aynı yetki açamaz, üst yetki açınca telefon sesi durur', async () => {
+    const { owner, room, add } = await house();
+    await h.sql.query('UPDATE users SET room_xp = 1000000000 WHERE id = $1', [owner.user.id]);
+    const [admin, admin2] = [await add('Yön C', 'admin'), await add('Yön D', 'admin')];
+    [admin, admin2].forEach((p, i) => enter(room, p, i + 1));
+    const screen = (who, position = 0) => call('POST', '/api/rooms/video', { room, video: { videoId: 'dQw4w9WgXcQ', status: 'playing', position } }, who.session);
+    await ok(phone(room, admin), 'yönetici telefonundan');
+    const [st, j] = await screen(admin2);
+    assert.equal(st, 403);
+    assert.match(j.error, /^Yön C şu an telefonundan çalıyor/);
+    await settle();
+    assert.equal(attr(room, admin), 'phone');
+    await ok(screen(owner), 'sahip açar');
+    await settle();
+    assert.equal(attr(room, admin), '');
+    // The open screen itself is run as before: no rank is asked, and LiveKit isn't asked who is there.
+    lkCalls.length = 0;
+    await ok(screen(admin2, 40), 'ileri sar');
+    assert.ok(!lkCalls.some((c) => c.method === 'ListParticipants'));
+  });
 });

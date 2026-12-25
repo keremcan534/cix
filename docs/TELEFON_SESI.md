@@ -21,7 +21,7 @@ alınmaz. Oda arkada açık kalır, telefonda "Telefonunun sesi odaya gidiyor" b
 - Odada aynı anda tek müzik: odanın listesi çalarken ya da YouTube ekranı açıkken başlamaz.
 - Biri telefonundan çalarken müzik yetki sırası geçerlidir (sahip > Süper Yönetici > Yönetici > DJ): yalnız **daha üst**
   yetkili parça başlatabilir, o zaman telefon sesi durur. Aynı ya da alt yetkili "… şu an telefonundan çalıyor" yanıtını alır.
-  Listeye eklenen parça bekler, üstüne başlamaz.
+  Listeye eklenen parça bekler, üstüne başlamaz. Odanın YouTube ekranı da aynı sırayla açılır.
 - Kalite ve bir odada kaç kişi olacağı DJ modunun ayarlarından gelir (`dj_live_kbps`, `dj_live_per_room`): DJ modundaki biri
   ile telefonundan çalan biri aynı yeri paylaşır.
 - Mikrofondan inince, odadan çıkınca ya da yetki alınınca kendiliğinden biter.
@@ -62,7 +62,7 @@ istenir (odada Müzik › Telefonunda çalanı odaya ver › Başlat › izin �
 - Uygulama: `lib/live/phone-sound.ts` (sıra: sunucu, Android, ses motoru; ve bitişler), `lib/phone-sound.ts` (gerçek parçalar),
   `lib/livekit-engine.ts` `setDjMode({ phone: true })` (yalnız izin kalitesi), `components/room/phone-sound.tsx` (satır, sayfa, şerit).
 - Sunucu: `server/api/dj-live.mjs` `source: 'phone'`; LiveKit özniteliği `dj: "phone"` (eski uygulamalar yalnız `"1"` okur).
-  `music.mjs` parça başlatmadan önce `phoneSoundOf` sorar.
+  `music.mjs` parça başlatmadan, `room-video.mjs` YouTube ekranını açmadan önce sorar (`phoneSoundOf`, `phoneMakesWay`).
 
 ## Telefonda denenecekler
 

@@ -12,6 +12,8 @@
 // app turns a pasted link into it (app lib/youtube), and nothing else from the link reaches another phone. When
 // LiveKit opens the room again (someone joins it empty), the screen starts empty (rooms.mjs voiceRoomStarted).
 import { HttpError, auth, db, limit, readJson } from './core.mjs';
+import { endDjLive } from './dj-live.mjs';
+import { phoneMakesWay } from './music.mjs';
 import { rulesOf } from './room-rules.mjs';
 import { pushRoomMeta, rankOf, roomRow } from './rooms.mjs';
 
@@ -44,7 +46,11 @@ export const roomVideoRoutes = {
       video = { videoId: v.videoId, status: v.status, position: Math.round(v.position * 10) / 10, updatedAt: Date.now(), by: me.id };
     }
     limit(`roomvideo:${me.id}`, 60, 'Çok sık değiştirdin, biraz bekle');
+    // One sound at a time: the screen opens over someone's Telefon sesi only by the music's ranks. A change on a screen
+    // that is already open asks nothing.
+    const phone = video && !videoView(room.video) ? await phoneMakesWay(room, me.id) : null;
     await db.query('UPDATE rooms SET video = $2 WHERE id = $1', [room.id, video && JSON.stringify(video)]);
+    if (phone) endDjLive(room.id, phone.id);
     await pushRoomMeta(room.id);
     return { video: videoView(video), serverNow: new Date().toISOString() };
   },
