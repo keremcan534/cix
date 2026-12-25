@@ -1,4 +1,5 @@
-// Etkinlik Merkezi: the application form (and the edit of one). The room's owner names the event, picks its type,
+// Etkinlik Merkezi: the application form (and the edit of one). The room's owner or its Süper
+// Yönetici names the event, picks its type,
 // its theme (a theme opens at a room level), a cover, when and how long, how many places, whether people reserve and
 // who sees it; then sends it for review or keeps it as a draft. The server checks every rule again
 // (server/api/events.mjs) and its Turkish reason is shown as it is.
@@ -40,7 +41,12 @@ export function EventFormView({ meta, room: roomId, edit, onClose, onSaved }: Pr
   const insets = useSafeAreaInsets();
   const earliest = firstStart(meta.rules.minLeadMinutes).getTime();
   const [room, setRoom] = useState(edit?.room.id ?? roomId ?? meta.rooms[0]?.id ?? '');
-  const level = meta.rooms.find((r) => r.id === room)?.level ?? 1;
+  const at = meta.rooms.find((r) => r.id === room);
+  const level = at?.level ?? 1;
+  // Not my room: I enter it as its Süper Yönetici, and it is its owner's event.
+  const others = at?.mine === false;
+  // The room can't apply for now (events left unstarted): said before the form is filled, not after.
+  const blocked = !edit && at?.blockedUntil ? new Date(at.blockedUntil).toLocaleDateString('tr-TR') : null;
   const [title, setTitle] = useState(edit?.title ?? '');
   const [category, setCategory] = useState(edit?.category.id ?? meta.categories[0]?.id ?? '');
   const [theme, setTheme] = useState<string | null>(edit?.theme ?? null);
@@ -137,8 +143,18 @@ export function EventFormView({ meta, room: roomId, edit, onClose, onSaved }: Pr
             <View style={styles.icon} />
           </View>
           <ScrollView contentContainerStyle={{ padding: 16, gap: 18, paddingBottom: insets.bottom + 140 }} keyboardShouldPersistTaps="handled">
-            {!edit && meta.rooms.length > 1 && (
-              <Field label="Oda">
+            {blocked && (
+              <View style={styles.note}>
+                <Ionicons name="alert-circle-outline" size={18} color={semantic.danger} />
+                <Text style={[styles.hint, { flex: 1 }]}>
+                  {others
+                    ? `Zamanında başlatılmayan etkinlikler nedeniyle bu oda ${blocked} tarihine kadar yeni başvuru yapamaz.`
+                    : `Zamanında başlatılmayan etkinlikler nedeniyle ${blocked} tarihine kadar yeni başvuru yapamazsın.`}
+                </Text>
+              </View>
+            )}
+            {!edit && (meta.rooms.length > 1 || others) && (
+              <Field label="Oda" hint={others ? 'Süper Yöneticisi olduğun oda' : undefined}>
                 <View style={styles.wrap}>{meta.rooms.map((r) => chip(r.id, `${r.title} · Lv.${r.level}`, r.id === room, () => setRoom(r.id)))}</View>
               </Field>
             )}
@@ -155,7 +171,7 @@ export function EventFormView({ meta, room: roomId, edit, onClose, onSaved }: Pr
                 )}
               </View>
             </Field>
-            <Field label="Tema" hint="Dokun, odanda nasıl duracağını gör">
+            <Field label="Tema" hint="Dokun, odada nasıl duracağını gör">
               <View style={styles.themes}>
                 {meta.themes.map((t) => {
                   const locked = t.minLevel > level;
@@ -256,19 +272,25 @@ export function EventFormView({ meta, room: roomId, edit, onClose, onSaved }: Pr
             <Field label="Kimler görsün">
               <View style={styles.wrap}>
                 {chip('public', 'Herkes (Etkinlik Alanı)', visibility === 'public', () => setVisibility('public'))}
-                {chip('room', 'Yalnız odamdakiler', visibility === 'room', () => setVisibility('room'))}
+                {chip('room', 'Yalnız odadakiler', visibility === 'room', () => setVisibility('room'))}
               </View>
             </Field>
+            {others && (
+              <View style={styles.note}>
+                <Ionicons name="person-outline" size={18} color={colors.primaryText} />
+                <Text style={[styles.hint, { flex: 1 }]}>Etkinlik oda sahibinin adıyla yayınlanır; ona da bildirim gider.</Text>
+              </View>
+            )}
             <View style={styles.note}>
               <Ionicons name="shield-checkmark-outline" size={18} color={colors.primaryText} />
               <Text style={[styles.hint, { flex: 1 }]}>
-                Başvurun yönetim tarafından incelenir; onaylanınca yayınlanır. Zamanı gelince odanı açıp etkinliği başlatman gerekir: başlangıçtan sonra {meta.rules.graceMinutes} dakika içinde başlatılmayan etkinlik sona erer.
+                Başvurun yönetim tarafından incelenir; onaylanınca yayınlanır. Zamanı gelince odayı açıp etkinliği başlatman gerekir: başlangıçtan sonra {meta.rules.graceMinutes} dakika içinde başlatılmayan etkinlik sona erer.
               </Text>
             </View>
           </ScrollView>
           <View style={[styles.bar, { paddingBottom: insets.bottom + 12 }]}>
-            {(!edit || edit.state === 'draft') && <Button title="Taslak" icon="document-outline" variant="ghost" small onPress={() => save(true)} disabled={busy} style={{ flex: 1 }} />}
-            <Button title={busy ? 'Gönderiliyor…' : 'İncelemeye gönder'} icon="send" onPress={() => save(false)} disabled={busy} style={{ flex: 2 }} />
+            {(!edit || edit.state === 'draft') && <Button title="Taslak" icon="document-outline" variant="ghost" small onPress={() => save(true)} disabled={busy || !!blocked} style={{ flex: 1 }} />}
+            <Button title={busy ? 'Gönderiliyor…' : 'İncelemeye gönder'} icon="send" onPress={() => save(false)} disabled={busy || !!blocked} style={{ flex: 2 }} />
           </View>
         </View>
         {preview && (

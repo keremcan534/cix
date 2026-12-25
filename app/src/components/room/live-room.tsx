@@ -5097,7 +5097,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
           addMsg({ system: true, text: `🎯 Topluluk hedefi: ${g.title} (10 dk)` });
         }}
       />
-      {real && panel === 'events' && <RoomEventsSheet visible onClose={closePanel} data={centreEvents} roomId={id} isOwner={myRank === 3} />}
+      {real && panel === 'events' && <RoomEventsSheet visible onClose={closePanel} data={centreEvents} roomId={id} canApply={myRank >= 2} />}
       <EventsSheet
         visible={panel === 'events' && !real}
         onClose={closePanel}

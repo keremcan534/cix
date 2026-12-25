@@ -338,6 +338,9 @@ export async function eraseAccount(c, id, phone) {
     await c.query('DELETE FROM moments WHERE author = $1', [id]);
     await c.query('DELETE FROM contact_refusals WHERE user_id = $1', [id]);
     await c.query('DELETE FROM room_admins WHERE user_id = $1', [id]);
+    // The events they entered as someone else's Süper Yönetici stay the room's, without the cover they uploaded (their
+    // files go with them, media.mjs removeUserFiles).
+    await c.query("UPDATE events SET cover_url = NULL, updated_at = now() WHERE created_by = $1 AND owner_id <> $1 AND position('/eventcover/' || $1::text || '/' IN cover_url) > 0", [id]);
     // Room music: no longer a DJ; their library goes, and with it what they had queued in rooms.
     await c.query('DELETE FROM room_djs WHERE user_id = $1', [id]);
     await c.query('UPDATE music_tracks SET removed_at = now() WHERE owner = $1 AND removed_at IS NULL', [id]);

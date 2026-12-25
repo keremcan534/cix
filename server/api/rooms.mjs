@@ -189,15 +189,24 @@ async function openRefusal(room, uid) {
   if (!owner && !(await isAdmin(room.id, uid))) return [403, 'Odayı yalnızca oda sahibi ve yöneticileri açabilir'];
   if (owner) return null;
   if (!live().roomAdminOpen) return [403, 'Kapanan odayı şu an yalnızca oda sahibi açabilir'];
+  const barred = await adminBarred(room, uid);
+  if (barred === 'owner') return [403, 'Oda sahibinin hesabı askıda; oda şu an açılamaz'];
+  return barred ? [403, 'Bu odaya giremezsin'] : null;
+}
+/**
+ * Why the room's admin `uid` can't act in its owner's place now (opening the resting room, an event application in
+ * events.mjs): 'owner' (their account is deleted or suspended), 'me' (kicked from the room, or blocked with the owner),
+ * or null.
+ */
+export async function adminBarred(room, uid) {
   const o = await db.query(
     `SELECT u.deleted_at IS NOT NULL OR EXISTS (SELECT 1 FROM user_sanctions s WHERE s.user_id = u.id AND s.sanction_type = 'account_ban' AND ${LIVE_SANCTION}) AS out
        FROM users u WHERE u.id = $1`,
     [room.owner],
   );
-  if (!o.rowCount || o.rows[0].out) return [403, 'Oda sahibinin hesabı askıda; oda şu an açılamaz'];
-  if ((await db.query('SELECT 1 FROM room_bans WHERE room_id = $1 AND user_id = $2 AND (until IS NULL OR until > now())', [room.id, uid])).rowCount) return [403, 'Bu odaya giremezsin'];
-  if (await blockedBetween(room.owner, uid)) return [403, 'Bu odaya giremezsin'];
-  return null;
+  if (!o.rowCount || o.rows[0].out) return 'owner';
+  if ((await db.query('SELECT 1 FROM room_bans WHERE room_id = $1 AND user_id = $2 AND (until IS NULL OR until > now())', [room.id, uid])).rowCount) return 'me';
+  return (await blockedBetween(room.owner, uid)) ? 'me' : null;
 }
 /**
  * Opens a resting room for its owner or admin `uid` (openRefusal said yes). Two admins at once: one opens it, the

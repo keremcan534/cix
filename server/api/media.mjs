@@ -79,8 +79,9 @@ const KINDS = {
   // checked (an MP4 sound file within the family's longest voice note) before the chat shows it.
   familychat: { types: ['image/jpeg', 'image/png', 'image/webp', 'image/heic'], max: 8 * 1024 * 1024, may: inAFamily, refused: 'Aile sohbetine yalnız ailenin üyeleri fotoğraf gönderir' },
   familyvoice: { types: ['audio/mp4', 'audio/x-m4a', 'audio/m4a'], max: 3 * 1024 * 1024, may: inAFamily, refused: 'Aile sohbetine yalnız ailenin üyeleri sesli mesaj gönderir' },
-  // An event's cover (events.mjs), cut to 1280 × 720 on the phone: for owners of an open room, who apply for events.
-  eventcover: { types: ['image/jpeg', 'image/png', 'image/webp'], max: 2 * 1024 * 1024, may: hasOpenRoom, refused: 'Etkinlik kapağını açık bir odası olan oda sahibi yükler' },
+  // An event's cover (events.mjs), cut to 1280 × 720 on the phone: for those who apply for events, the owner and the
+  // Süper Yönetici of an open room (as with its cover).
+  eventcover: { types: ['image/jpeg', 'image/png', 'image/webp'], max: 2 * 1024 * 1024, may: mayChangeCover, refused: 'Etkinlik kapağını oda sahibi veya Süper Yönetici yükler' },
   // Yönetim › Hediyeler (custom-gifts.mjs), admins only: a gift's icon (a transparent PNG or WebP), its ready stacked
   // video, or a transparent source the server turns into one (a WebM, a ProRes .mov or an SVGA animation). The
   // company's files, like a notice's picture.
@@ -158,7 +159,7 @@ async function mayEditFamily(uid) {
   const m = (await db.query('SELECT fm.rank FROM family_members fm JOIN families f ON f.id = fm.family_id AND f.closed_at IS NULL WHERE fm.user_id = $1', [uid])).rows[0];
   return !!m && rankStep(m.rank) <= familyRulesOf(live()).perms.profile;
 }
-/** Whether `uid` may change some open room's cover: its owner or a Süper Yönetici of it (room-decor.mjs). */
+/** Whether `uid` may change some open room's cover or its events': its owner or a Süper Yönetici of it (room-decor.mjs, events.mjs). */
 async function mayChangeCover(uid) {
   if (await hasOpenRoom(uid)) return true;
   return (await db.query('SELECT 1 FROM room_admins a JOIN rooms r ON r.id = a.room_id WHERE a.user_id = $1 AND a.super AND r.closed_at IS NULL LIMIT 1', [uid])).rowCount > 0;
