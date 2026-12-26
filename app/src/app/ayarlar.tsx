@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { SwipeRow } from '@/components/swipe-row';
 import { Text } from '@/components/text';
 import { ChoiceChips, ListBlock, ListGroup, ListRow, ListSwitch } from '@/components/list';
 import { LicensesSheet } from '@/components/licenses-sheet';
@@ -333,8 +334,8 @@ export default function SettingsScreen() {
             [...blocked].map((id) => {
               const u = userById(id);
               return (
+                <SwipeRow key={id} trailing={[{ label: 'Engeli kaldır', tone: 'grey', onPress: () => toggleBlock(id) }]}>
                 <ListRow
-                  key={id}
                   leading={<Avatar uri={u.avatar} size={36} />}
                   title={u.name}
                   subtitle={u.username ? `@${u.username}` : undefined}
@@ -346,6 +347,7 @@ export default function SettingsScreen() {
                     </Pressable>
                   }
                 />
+                </SwipeRow>
               );
             })
           )}

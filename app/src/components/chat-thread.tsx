@@ -26,6 +26,7 @@ import { PhotoViewer } from '@/components/photo-viewer';
 import { useReport } from '@/components/report-sheet';
 import { LineReportSheet, type LineReport } from '@/components/line-report-sheet';
 import { liveReport, reportsToServer } from '@/lib/live/account';
+import { SwipeReply } from '@/components/swipe-reply';
 import { Text, TextInput } from '@/components/text';
 import { EmojiPanel } from '@/components/EmojiPanel';
 import { MessageText, messagePreview } from '@/components/ReactionArt';
@@ -574,6 +575,7 @@ export function ChatThread({
   // then redraw only when their own message, what it carries or the chat's look changes, never on a keystroke.
   const handlers: RowActs = {
     pick: setPicked,
+    reply: setReplying,
     view: setViewing,
     retry,
     replay: replayGift,
@@ -596,6 +598,7 @@ export function ChatThread({
   const acts = useMemo<RowActs>(
     () => ({
       pick: (m) => latest.current.pick(m),
+      reply: (m) => latest.current.reply(m),
       view: (uri) => latest.current.view(uri),
       retry: (m) => latest.current.retry(m),
       replay: (m, g) => latest.current.replay(m, g),
@@ -651,6 +654,7 @@ export function ChatThread({
               mineDress={mineDress}
               theirBubble={theirBubble}
               opening={opening !== null && opening === item.sid}
+              answerable={canReply(item)}
               acts={acts}
             />
           )}
@@ -845,6 +849,8 @@ export function ChatThread({
 /** What a tap on a row does: ChatThread's handlers, reached through an object that stays the same (`acts`). */
 type RowActs = {
   pick: (m: ChatMessage) => void;
+  /** iPhone: the message was swiped to the right (components/swipe-reply). */
+  reply: (m: ChatMessage) => void;
   view: (uri: string) => void;
   retry: (m: ChatMessage) => void;
   replay: (m: ChatMessage, g: DmGift) => void;
@@ -867,6 +873,7 @@ const DmRow = memo(function DmRow({
   mineDress,
   theirBubble,
   opening,
+  answerable,
   acts,
 }: {
   item: ChatMessage;
@@ -883,6 +890,8 @@ const DmRow = memo(function DmRow({
   theirBubble: BubbleDress | null;
   /** This line's paid photo is being opened. */
   opening: boolean;
+  /** Yanıtla works on it. */
+  answerable: boolean;
   acts: RowActs;
 }) {
   const { colors } = useTheme();
@@ -921,8 +930,10 @@ const DmRow = memo(function DmRow({
         <Text style={styles.missedGo}>{item.fromMe ? 'Tekrar ara' : 'Geri ara'}</Text>
       </Pressable>
     );
+  const reply = answerable ? () => acts.reply(item) : undefined;
   if (item.fromMe)
     return (
+      <SwipeReply onReply={reply}>
       <Pressable onLongPress={() => acts.pick(item)} delayLongPress={350} style={styles.mine} accessibilityHint="Seçenekler için basılı tut">
         {!!label && <Text style={[styles.autoLabel, { alignSelf: 'flex-end' }]}>{label}</Text>}
         <MineBubble colors={mineColors} dress={item.retracted ? null : mineDress} style={[styles.bubble, styles.mineBubble, item.retracted && styles.retractedBubble]}>
@@ -969,8 +980,10 @@ const DmRow = memo(function DmRow({
         {/* My paid message: its coins only (never what the other one earns). */}
         {!!extra?.fee && <Text style={styles.feeLine}>{feeLine(extra.fee)}</Text>}
       </Pressable>
+      </SwipeReply>
     );
   return (
+    <SwipeReply onReply={reply}>
     <View style={{ gap: 6 }}>
       {!!label && <Text style={styles.autoLabel}>{label}</Text>}
       <Pressable onLongPress={() => acts.pick(item)} delayLongPress={350} style={[styles.bubble, styles.theirs, theirDress && [DRESSED, { boxShadow: 'none' }], item.retracted && styles.retractedBubble]} accessibilityHint="Seçenekler için basılı tut">
@@ -1000,6 +1013,7 @@ const DmRow = memo(function DmRow({
       {!!extra?.reward && <RewardNote reward={extra.reward} />}
       {!item.card && !item.shopGift && !item.voice && <SafetyNote text={item.text} onReport={() => acts.flag(item)} />}
     </View>
+    </SwipeReply>
   );
 });
 

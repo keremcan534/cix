@@ -8,6 +8,7 @@ import { Image, Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensi
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Switch } from '@/components/luxe-switch';
+import { SwipeRow } from '@/components/swipe-row';
 import { Text, TextInput } from '@/components/text';
 import { Art, type ArtName } from '@/components/Art';
 import { GiftArt } from '@/components/GiftArt';
@@ -1179,19 +1180,22 @@ export function RoomSettingsScreen({
         {blacklist.length === 0 && <Text style={styles.dim}>Kara listede kimse yok.</Text>}
         {blacklist.map((id) => {
           const ban = bans.find((b) => b.userId === id);
+          const lift = () => (live ? live.unban(id) : update({ blacklist: room.blacklist.filter((x) => x !== id) }));
           return (
-            <View key={id} style={styles.listRow}>
+            <SwipeRow key={id} trailing={room.blacklist.includes(id) ? [{ label: 'Yasağı kaldır', tone: 'grey', onPress: lift }] : undefined}>
+            <View style={styles.listRow}>
               <Avatar uri={userById(id).avatar} size={36} />
               <View style={{ flex: 1 }}>
                 <Text style={{ color: '#fff' }}>{userById(id).name}</Text>
                 <Text style={styles.dim}>{room.blacklist.includes(id) ? 'Kalıcı · odaya giremez' : `Geçici yasak · ${ban?.until}`}</Text>
               </View>
               {room.blacklist.includes(id) && (
-                <Pressable onPress={() => (live ? live.unban(id) : update({ blacklist: room.blacklist.filter((x) => x !== id) }))} hitSlop={{ top: 13, bottom: 13, left: 8, right: 8 }}>
+                <Pressable onPress={lift} hitSlop={{ top: 13, bottom: 13, left: 8, right: 8 }}>
                   <Text style={{ color: colors.green, fontWeight: '700' }}>Kaldır</Text>
                 </Pressable>
               )}
             </View>
+            </SwipeRow>
           );
         })}
         <Text style={styles.dim}>Koltuktaki birine dokunup &quot;Kara listeye ekle&quot; diyerek kalıcı olarak engelleyebilirsin.</Text>
