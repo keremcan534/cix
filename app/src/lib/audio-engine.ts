@@ -12,8 +12,10 @@ export type AudioRoute = 'speaker' | 'bluetooth';
 /**
  * DJ modu (lib/live/dj-live): the mic sent without any voice processing at `kbps`, from a picked input: `nativeInput`
  * (Android, modules/similar-dj-input) or `deviceId` (the browser's).
+ * `phone`: Telefon sesi (lib/phone-sound) instead of a mixer: what other apps play here is mixed into the mic's track on
+ * the phone, after the voice's processing. The mic itself keeps its own settings; only the track's quality is `kbps`.
  */
-export type DjMode = { kbps: number; nativeInput?: number; deviceId?: string };
+export type DjMode = { kbps: number; nativeInput?: number; deviceId?: string; phone?: true };
 export type EngineCapabilities = {
   /** Plays and captures real audio. The prototype engine doesn't. */
   realAudio: boolean;

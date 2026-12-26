@@ -5,7 +5,8 @@
 // and put on the list, more added from the phone, or deleted. The server keeps the list and its clock (every phone
 // plays the same thing, as loud as whoever runs the music set it for the room); this only shows it, asks the server for changes and plays the file at the point the clock
 // gives. What is on the list comes from people's own phones, or from Dans Pisti's ready-made songs (components/room/
-// dance-sheet, opened from here): one of those goes round and round and the room's floor dances to it.
+// dance-sheet, opened from here): one of those goes round and round and the room's floor dances to it. Telefon sesi
+// (components/room/phone-sound), what another app plays on this phone, is a page of this sheet too.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
 import * as DocumentPicker from 'expo-document-picker';
@@ -17,6 +18,8 @@ import { KeyboardAvoid } from '@/components/keyboard-avoid';
 import { LoadError } from '@/components/load-error';
 import { DeviceSongs } from '@/components/room/device-songs';
 import { useSheetBottom } from '@/components/room/parts';
+import { PhoneSoundRow, PhoneSoundView } from '@/components/room/phone-sound';
+import { VolumeSlider } from '@/components/room/volume-slider';
 import { SwipeRow, swipeActions, type SwipeButton } from '@/components/swipe-row';
 import { Text, TextInput } from '@/components/text';
 import { sheetClosed } from '@/lib/closed-sheet';
@@ -284,12 +287,16 @@ type Props = {
   onDone?: (text: string) => void;
   /** Opens Dans Pisti's songs; missing while it is off. */
   onDance?: () => void;
+  /** My mic, for Telefon sesi: whether I am on one, whether it is open, and how to open it. */
+  mic: { seated: boolean; on: boolean; open: () => void };
+  /** Opens on Telefon sesi's page (the room's bar) instead of the list. */
+  onPhone?: boolean;
 };
 
 /** What a row's second line says: its length and the performer when the file's name gave one. */
 const subOf = (t: { seconds: number; artist?: string }) => [mmss(t.seconds), t.artist].filter(Boolean).join(' · ');
 
-export function LiveMusicSheet({ visible, onClose, room, music, canPlay, enabled, setEnabled, volume, setVolume, onDone, onDance }: Props) {
+export function LiveMusicSheet({ visible, onClose, room, music, canPlay, enabled, setEnabled, volume, setVolume, onDone, onDance, mic, onPhone = false }: Props) {
   const s = useStyles();
   const t = useTheme();
   const sheetBottom = useSheetBottom();
@@ -300,7 +307,12 @@ export function LiveMusicSheet({ visible, onClose, room, music, canPlay, enabled
   const maxHeight = useSheetMax(0.92);
   const roomSpace = useRoomSheetSpace();
   const compactPlayer = roomSpace !== null && roomSpace < 600;
-  const [view, setView] = useState<'list' | 'library'>('list');
+  const [view, setView] = useState<'list' | 'library' | 'phone'>('list');
+  const [was, setWas] = useState(false);
+  if (was !== visible) {
+    setWas(visible);
+    if (visible) setView(onPhone ? 'phone' : 'list');
+  }
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [serverCanPlay, setServerCanPlay] = useState<boolean | null>(null);
@@ -407,6 +419,8 @@ export function LiveMusicSheet({ visible, onClose, room, music, canPlay, enabled
           <View style={s.grip} />
           {view === 'library' && may ? (
             <Library list={mine} onBack={() => setView('list')} onAdd={addTracks} />
+          ) : view === 'phone' && may ? (
+            <PhoneSoundView room={room} mic={mic} onBack={() => setView('list')} onClose={close} onDone={onDone} />
           ) : (
             <>
               <View style={s.head}>
@@ -428,6 +442,8 @@ export function LiveMusicSheet({ visible, onClose, room, music, canPlay, enabled
                   <Ionicons name="close" size={22} color={t.colors.textDim} />
                 </Pressable>
               </View>
+
+              {may && <PhoneSoundRow room={room} onOpen={() => setView('phone')} />}
 
               {mine.length > 0 && (
                 <View style={s.search}>
@@ -754,56 +770,6 @@ function Player({
   );
 }
 
-const clamp = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 100) / 100;
-
-/** A horizontal slider, 0–1: drag or tap along it; the value is set when the finger lifts. */
-function VolumeSlider({ value, onChange, label = 'Bu telefonda müziğin sesi' }: { value: number; onChange: (v: number) => void; label?: string }) {
-  const s = useStyles();
-  const [drag, setDrag] = useState<number | null>(null);
-  const width = useRef(1);
-  // Where the finger came down: along the slider and on the screen; a move is read from the screen.
-  const start = useRef({ x: 0, page: 0 });
-  const last = useRef(value);
-  const to = (pageX: number) => {
-    last.current = clamp((start.current.x + pageX - start.current.page) / width.current);
-    setDrag(last.current);
-  };
-  const end = () => {
-    onChange(last.current);
-    setDrag(null);
-  };
-  const v = drag ?? value;
-  return (
-    <View
-      style={s.slider}
-      onLayout={(e) => (width.current = Math.max(1, e.nativeEvent.layout.width))}
-      onStartShouldSetResponder={() => true}
-      onMoveShouldSetResponder={() => true}
-      onResponderTerminationRequest={() => false}
-      onResponderGrant={(e) => {
-        start.current = { x: e.nativeEvent.locationX, page: e.nativeEvent.pageX };
-        to(e.nativeEvent.pageX);
-      }}
-      onResponderMove={(e) => to(e.nativeEvent.pageX)}
-      onResponderRelease={end}
-      onResponderTerminate={end}
-      accessible
-      accessibilityRole="adjustable"
-      accessibilityLabel={label}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={Math.round(v * 100)}
-      accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-      onAccessibilityAction={(e) => onChange(clamp(value + (e.nativeEvent.actionName === 'increment' ? 0.1 : -0.1)))}
-    >
-      <View style={s.sliderTrack} pointerEvents="none">
-        <View style={[s.sliderFill, { width: `${v * 100}%` }]} />
-      </View>
-      <View style={[s.sliderThumb, { left: `${v * 100}%` }]} pointerEvents="none" />
-    </View>
-  );
-}
-
 /**
  * One file into my library: checked (type, size), copied off the main thread when it is a content:// one, its length
  * read (the phone's library gives it for a listed song; else a player reads it), then uploaded (lib/live/music
@@ -1095,7 +1061,6 @@ function Library({ list, onBack, onAdd }: { list: QueueTrack[]; onBack: () => vo
   );
 }
 
-const THUMB = 18;
 const useStyles = makeStyles(({ colors, semantic, surface, edge, ink }) => ({
   scrim: { flex: 1, backgroundColor: SCRIM },
   sheet: {
@@ -1155,10 +1120,6 @@ const useStyles = makeStyles(({ colors, semantic, surface, edge, ink }) => ({
   controlsCompact: { flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: 2 },
   playSmall: { width: 44, height: 44, borderRadius: 22 },
   volumeInline: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.sm, marginLeft: space.sm },
-  slider: { flex: 1, height: 28, justifyContent: 'center' },
-  sliderTrack: { height: 4, borderRadius: 2, backgroundColor: ink(0.12), overflow: 'hidden' },
-  sliderFill: { height: 4, backgroundColor: colors.textDim },
-  sliderThumb: { position: 'absolute', width: THUMB, height: THUMB, borderRadius: THUMB / 2, marginLeft: -THUMB / 2, backgroundColor: colors.text, boxShadow: '0 1px 4px rgba(0,0,0,0.4)' },
   // Library
   delBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: space.sm, paddingVertical: 4 },
   delText: { color: semantic.danger, fontSize: 13, fontWeight: '700' },

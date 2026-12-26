@@ -2741,5 +2741,12 @@
  "Tanıtım jetonu geri alındı": "Promotional coins taken back",
  "SimilarClub yönetimi hesabına {0} tanıtım jetonu yükledi.": "SimilarClub management added {0} promotional coins to your account.",
  "Ne için verildiğini yaz": "Write what it's for",
- "Coins Bank hesabına tanıtım jetonu verilmez; stok için Jeton üret kullan": "Promotional coins can't be given to a Coins Bank account; use Jeton üret for stock"
+ "Coins Bank hesabına tanıtım jetonu verilmez; stok için Jeton üret kullan": "Promotional coins can't be given to a Coins Bank account; use Jeton üret for stock",
+ "Odada şu an müzik çalıyor. O durunca telefonunun sesini verebilirsin.": "Music is playing in the room. You can share your phone's sound when it stops.",
+ "Geçersiz ses kaynağı": "Invalid sound source",
+ "Telefon sesi şu an kapalı": "Phone sound is off right now",
+ "Telefon sesini oda sahibi, yöneticiler ve DJ’ler verir": "Only the room owner, admins and DJs can share their phone's sound",
+ "Telefon sesi için önce mikrofona çık": "Take the mic first to share your phone's sound",
+ "Odada şu an başka birinin telefon sesi çalıyor": "Someone else's phone sound is playing in the room",
+ "{0} şu an telefonundan çalıyor; o durunca başlatabilirsin": "{0} is playing from their phone; you can start when they stop"
 }

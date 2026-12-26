@@ -52,7 +52,9 @@ function useInputs(on: boolean) {
 }
 
 export function DjLiveSheet({ visible, onClose, room, onMic, onDone }: { visible: boolean; onClose: () => void; room: string; onMic: boolean; onDone?: (text: string) => void }) {
-  const dj = useDjState();
+  const now = useDjState();
+  // The phone's own sound (Telefon sesi) runs the same way, but isn't this sheet's.
+  const dj = now.phone ? { on: false, kbps: 0, stopped: null } : now;
   const [info, setInfo] = useState<DjLiveInfo | null>(null);
   const [failed, setFailed] = useState(false);
   const [tries, setTries] = useState(0);
@@ -79,6 +81,7 @@ export function DjLiveSheet({ visible, onClose, room, onMic, onDone }: { visible
   const modeOf = (c: DjChoice, kbps: number) => ({ kbps, ...(c.nativeInput !== undefined ? { nativeInput: c.nativeInput } : {}), ...(c.deviceId ? { deviceId: c.deviceId } : {}) });
   const start = async () => {
     if (busy) return;
+    if (djState().on) return showAlert('DJ modu açılmadı', 'Telefon sesi açık. Önce onu kapat.');
     if (!onMic) return showAlert('Önce mikrofona çık', 'DJ modu mikrofondaki sesi müzik kalitesinde gönderir. Bir mikrofona otur, sonra aç.');
     setBusy(true);
     try {

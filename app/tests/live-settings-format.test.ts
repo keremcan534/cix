@@ -286,6 +286,8 @@ describe('values as the admin reads them', () => {
     assert.equal(valueText('dj_live_kbps', 0), 'DJ modu kapalı');
     assert.equal(valueText('dj_live_kbps', 96), '96 kbps');
     assert.equal(valueText('dj_live_per_room', 1), 'Aynı anda 1 DJ');
+    assert.equal(valueText('phone_sound_on', 1), 'Açık');
+    assert.equal(valueText('phone_sound_on', 0), 'Kapalı');
     assert.equal(valueText('heart_video_level', 3), 'Kalp Lv.3');
     assert.equal(valueText('heart_msg_points', 2), 'Mesaj başına 2 puan');
     assert.equal(valueText('heart_msg_daily', 0), 'Mesaj saymaz');

@@ -1010,6 +1010,8 @@ export const roomRoutes = {
     if (b.admin === false) {
       const r = await db.query('DELETE FROM room_admins WHERE room_id = $1 AND user_id = $2', [room.id, target]);
       if (r.rowCount) await audit(db, { actor: me.id, role: 'room_owner', action: 'room_admin_remove', target, detail: { room: room.id } });
+      // Their phone's sound was theirs to give as an admin (dj-live.mjs, Telefon sesi): it stops with the rank.
+      if (r.rowCount) endDjLive(room.id, target);
       // Every phone in the room reads who runs it again, so the rank is gone at once (not at their next read).
       announceRoom(liveKitName(room.id));
       return { admin: false, super: false };

@@ -145,6 +145,7 @@ export const ROOM_NUMBER_KEYS: { key: RoomKey; unit: string }[] = [
   { key: 'dj_live_kbps', unit: ' kbps' },
   { key: 'room_video_on', unit: '' },
   { key: 'dj_live_per_room', unit: ' DJ' },
+  { key: 'phone_sound_on', unit: '' },
 ];
 
 
@@ -310,6 +311,7 @@ export function valueText(key: LiveKey, v: LiveValue, { stored = false, names = 
     case 'room_video_on':
       return v === 1 ? 'Açık' : v === 0 ? 'Kapalı (Yakında)' : String(v);
     case 'dm_voice_on':
+    case 'phone_sound_on':
       return v === 1 ? 'Açık' : v === 0 ? 'Kapalı' : String(v);
     case 'dm_voice_scan_on':
       return v === 1 ? 'Açık (anahtar varsa)' : v === 0 ? 'Kapalı' : String(v);

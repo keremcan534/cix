@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.AudioRecordingConfiguration
+import android.media.MediaRecorder
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -47,7 +48,8 @@ internal class OtherMics(context: Context, private val changed: (Boolean) -> Uni
         if (id !in ours) ours.addLast(id)
         while (ours.size > KEEP) ours.removeFirst()
       }
-      configs.any { it.clientAudioSessionId !in ours }
+      // What other apps play, recorded for the room (Telefon sesi, modules/similar-phone-sound), is no microphone.
+      configs.any { it.clientAudioSource != MediaRecorder.AudioSource.REMOTE_SUBMIX && it.clientAudioSessionId !in ours }
     } catch (e: Throwable) {
       Log.w(TAG, "the engine's recording not read: $e")
       false
