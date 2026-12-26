@@ -75,7 +75,9 @@ export async function countDay(c, uid, fid, metric, n = 1, { set = false } = {})
  * two people FOR UPDATE in id order (a DM, a backpack gift, a bond) or two families (a challenge) could wait on this
  * batch while it waits on them: a deadlock that throws away one side. So the batch takes them first itself, the
  * people then the families, each in id order, as every route does (a person before their family: staff deleting an
- * account). A row already there today takes no such lock, so most minutes nothing is locked.
+ * account). A row already there today takes no such lock, so most minutes nothing is locked. FOR KEY SHARE although
+ * Postgres can now and then lose it (send-locks.mjs): FOR NO KEY UPDATE on thousands of people would hold up their gifts
+ * and could wait on a transaction that takes a second account later; at worst one count or one request is refused.
  */
 const DAY_BATCH = 5_000;
 async function countDays(rows, metric, { set = false } = {}) {

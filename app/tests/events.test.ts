@@ -25,11 +25,13 @@ import {
   eventPath,
   eventShareText,
   firstStart,
+  ownsOne,
   placesText,
   rateText,
   recordText,
   reminderLine,
   reportTiles,
+  roomToApply,
   spanText,
   timeLine,
   whenText,
@@ -37,6 +39,21 @@ import {
 import { pushTarget } from '@/lib/push-target';
 
 describe('Etkinlik Merkezi', () => {
+  test('yeni başvurunun odası: yasaksız ilk oda; rapor yalnız kendi odası olanın', () => {
+    const mine = { id: 'a', title: 'Benim', level: 1, mine: true, blockedUntil: null };
+    const sup = { id: 'b', title: 'Süperi olduğum', level: 4, mine: false, blockedUntil: null };
+    const until = '2027-01-10T10:00:00.000Z';
+    assert.equal(roomToApply([mine, sup])?.id, 'a');
+    assert.equal(roomToApply([{ ...mine, blockedUntil: until }, sup])?.id, 'b');
+    // All blocked: the form still opens on the first and says why.
+    assert.equal(roomToApply([{ ...mine, blockedUntil: until }])?.id, 'a');
+    assert.equal(roomToApply([]), null);
+    assert.deepEqual([ownsOne([mine, sup]), ownsOne([sup]), ownsOne([])], [true, false, false]);
+    // A server from before 26 Dec 2026 lists only my rooms, without either field.
+    const old = { id: 'c', title: 'Eski', level: 2 };
+    assert.deepEqual([roomToApply([old])?.id, ownsOne([old])], ['c', true]);
+  });
+
   test('temalar sunucudakiyle aynı; her temanın görünümü var', () => {
     assert.deepEqual(THEMES, rules.THEMES);
     for (const t of THEMES) assert.ok(THEME_LOOK[t.id], t.id);

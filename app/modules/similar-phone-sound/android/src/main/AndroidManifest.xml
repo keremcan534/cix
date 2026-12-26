@@ -1,0 +1,12 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- Android gives other apps' sound only through its screen-capture consent, and only while a service of this type runs
+       (PhoneSoundService). No picture of the screen is ever taken: no display is made from the consent. -->
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+  <application>
+    <service
+      android:name="expo.modules.similarphonesound.PhoneSoundService"
+      android:exported="false"
+      android:foregroundServiceType="mediaProjection" />
+  </application>
+</manifest>

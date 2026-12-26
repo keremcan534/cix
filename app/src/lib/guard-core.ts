@@ -88,7 +88,7 @@ export const guardRulesText = (n: GuardRuleNumbers = GUARD_NUMBERS): { title: st
       'Puanın 0 olursa koruma biter. Kartı gönderdiğin günün gecesi puan düşmez.',
     ],
   },
-  { title: 'Koruma nasıl biter?', lines: ['Puan 0 olunca kendiliğinden biter. Korunan kişi korumayı bitiremez; koruyucu ise Benim Koruma › Koruduklarım’da kişiye uzun basarak bitirebilir.', 'Koruma bitince puan sıfırlanır; yeniden kartla sıfırdan başlar.'] },
+  { title: 'Koruma nasıl biter?', lines: ['Puan 0 olunca kendiliğinden biter. Korunan kişi korumayı bitiremez; koruyucu ise Benim Koruma › Koruduklarım’da bitirebilir.', 'Koruma bitince puan sıfırlanır; yeniden kartla sıfırdan başlar.'] },
   { title: 'Korumayı kapatmak', lines: ['Kimsenin seni korumasını istemiyorsan Benim Koruma’daki ayarlardan ya da Ayarlar › Gizlilik’ten korumayı kapat. Başkalarının korumalarını yine görürsün.'] },
   { title: 'Koruma alanına nasıl çıkılır?', lines: ['En çok puanı olan koruyucu profilde görünür. Kişi bir eşik koyduysa o puana da ulaşmak gerekir.'] },
   { title: 'Eşik nasıl ayarlanır?', lines: [`Benim Koruma › ayarlar’dan eşiği koyarsın. Eşik ${n.thresholdEveryDays === 7 ? 'haftada bir' : `${n.thresholdEveryDays} günde bir`} değişir.`] },

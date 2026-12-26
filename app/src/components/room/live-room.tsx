@@ -16,7 +16,8 @@ import { MAX_FONT_SCALE, Text, type TextInput } from '@/components/text';
 import { ActionSheet, type SheetOption } from '@/components/ActionSheet';
 import { useReport } from '@/components/report-sheet';
 import { LineReportSheet, type LineReport } from '@/components/line-report-sheet';
-import { personLines } from '@/lib/line-report';
+import { PICK_LIST_MAX, personLines } from '@/lib/line-report';
+import { keepRoomLines } from '@/lib/room-lines';
 import { messagePreview } from '@/components/ReactionArt';
 import { liveReport, reportsToServer } from '@/lib/live/account';
 import { useRoomMute } from '@/components/room/room-mute';
@@ -146,7 +147,8 @@ import { liveDm } from '@/lib/live/messages';
 import { FloatingMusicBar } from '@/components/room/music-float';
 import { LiveMusicSheet, useRoomMusicPlayer } from '@/components/room/room-music';
 import { DjLiveBar, DjLiveSheet } from '@/components/room/dj-live';
-import { liveDjsOf, useDjState } from '@/lib/live/dj-live';
+import { PhoneSoundBar, usePhoneSoundEnd } from '@/components/room/phone-sound';
+import { liveDjsOf, phonesOf, useDjState } from '@/lib/live/dj-live';
 import { SeatColorSheet } from '@/components/room/seat-color-sheet';
 import { useSeatCouples } from '@/components/room/couple-links';
 import { roomSeatColorShown, seatColorName } from '@/data/seat-colors';
@@ -215,7 +217,6 @@ import { balconyOnly, canInviteFollowers, defaultMicQueue, followerCount, follow
 import { demoJoinMode, membershipOf, roomPeopleCount, type Membership } from '@/lib/room-follow';
 import { BUSY_DEVICES, getMedia, leaveRoom, reportRoom, useMedia } from '@/lib/media';
 import { errorHaptic, micHaptic, successHaptic, tapHaptic } from '@/lib/haptics';
-import { raw } from '@/lib/i18n';
 import { DUET_LATE_MS, DUET_WAIT_MS, STAGE_GAP_MS, duetOf, type Duet, type DuetSignal } from '@/lib/stage-emoji';
 import { stickerIdOf, stickerToken } from '@/lib/stickers';
 import { hasRankEmoji, isRankEmojiId } from '@/lib/rank-emoji-core';
@@ -872,7 +873,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const [inviteSeat, setInviteSeat] = useState<number | null>(null);
   const [msgFilter, setMsgFilter] = useState({ joins: true, gifts: true, bot: true });
   // Each panel is its own sheet: on iPhone one closes before the next opens (lib/sheet-gap).
-  const [panel, setPanel] = useSheetState<'menu' | 'msgSettings' | 'info' | 'settings' | 'quick' | 'music' | 'contrib' | 'requests' | 'poll' | 'goal' | 'events' | 'qa' | 'effects' | 'mod' | 'invite' | 'results' | 'session' | 'seatColor' | 'rocket' | 'dj' | 'dance'>();
+  const [panel, setPanel] = useSheetState<'menu' | 'msgSettings' | 'info' | 'settings' | 'quick' | 'music' | 'contrib' | 'requests' | 'poll' | 'goal' | 'events' | 'qa' | 'effects' | 'mod' | 'invite' | 'results' | 'session' | 'seatColor' | 'rocket' | 'dj' | 'dance' | 'phone'>();
   // Beside the panels, each a modal window of its own: on iPhone one opens only after the other has closed (lib/sheet-gap).
   const [sheet, setSheet, dropSheet, sheetWaiting] = useSheetBeside<{ title: string; options: SheetOption[] }>(panel);
   const [poll, setPoll] = useState<Poll | null>(null);
@@ -1047,6 +1048,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   // Who is live as DJ now, by the `dj` attribute, only people the room lets (a phone can write its own attribute).
   const djMe = useDjState();
   const liveDjNames = real ? liveDjsOf(roomMeta.peers, (identity) => toLocal(identity) === hostId || djIds.includes(toLocal(identity))).map((p) => p.name) : [];
+  // Whose phone's sound the room hears now (Telefon sesi): the people who may play music here.
+  const phoneNames = real ? phonesOf(roomMeta.peers, (identity) => rankOf(toLocal(identity)) > 0 || djIds.includes(toLocal(identity))).map((p) => p.name) : [];
   const amSeated = mySeat >= 0 || bossId === 'me';
   // Landing on a mic (by myself, by an invite, moved by the staff): one firm tick, so it is felt as well as seen.
   const wasSeated = useRef(amSeated);
@@ -1326,6 +1329,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     if (!isOnline()) offlineFeed.current.push(m);
     else feed.set((list) => mergeFeed(list, [m]));
   };
+  usePhoneSoundEnd((text) => addMsg({ system: true, text }));
   // The floor's gift (onServerDance above) with this render's floor, names and chat.
   useEffect(() => {
     danceNow.current = dance;
@@ -3311,6 +3315,12 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   // checks it for an ad, may mute the writer and alerts the staff in the panel; the reporter only hears thanks). A
   // demo room or a sample person keeps the prototype's way: the same sheet files a support ticket.
   const [lineReport, setLineReport] = useState<LineReport | null>(null);
+  // Someone reported from their profile or a chat while I am here, or soon after: their lines in this chat can be picked.
+  useEffect(() => {
+    if (!real) return;
+    const leave = keepRoomLines(id, (uid) => personLines(feed.get(), uid, messagePreview, PICK_LIST_MAX));
+    return () => leave();
+  }, [real, id, feed]);
   const reportLine = (m: ChatMsg) => {
     const uid = m.userId;
     if (!uid) return;
@@ -4193,8 +4203,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     },
     block: (uid) => app.toggleBlock(uid),
     report: (uid) =>
-      // From the person card: the room and their last lines in its chat on this phone go with it (Şikâyet kanıtları).
-      reporting.start({ type: 'user', id: uid, name: userById(uid).name, photo: userById(uid).avatar, publicNo: userById(uid).publicNo, note: raw(`Oda: ${title}`), room: real ? id : undefined, lines: personLines(feed.get(), uid, messagePreview) }, () => {
+      // From the person card: their lines in the chat on this phone are listed to pick from, and the room goes with it.
+      reporting.start({ type: 'user', id: uid, name: userById(uid).name, photo: userById(uid).avatar, publicNo: userById(uid).publicNo, room: real ? id : undefined, lines: personLines(feed.get(), uid, messagePreview, PICK_LIST_MAX) }, () => {
         const no = createTicket('Şikâyet', `Kullanıcı şikâyeti: ${userById(uid).name} (${uid}) · oda ${title} (${id})`);
         showAlert('Şikâyet alındı', `Talep numaran #${no}. Durumu Destek ekranından izleyebilirsin.`);
       }),
@@ -4564,7 +4574,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
             onSwipe={typing || emojiOpen ? undefined : switchRoom}
             top={
               <>
-                {real && <DjLiveBar names={liveDjNames} me={djMe.on} onOpen={mayDj ? () => setPanel('dj') : undefined} />}
+                {real && <DjLiveBar names={liveDjNames} me={djMe.on && !djMe.phone} onOpen={mayDj ? () => setPanel('dj') : undefined} />}
+                {real && <PhoneSoundBar names={phoneNames} me={djMe.on && !!djMe.phone} micOn={micOn} onOpen={() => setPanel('phone')} />}
                 {session && <SessionBanner session={session} />}
                 {callActive && (
                   <Pressable style={styles.callBanner} onPress={() => router.push(media.call?.kind === 'match' ? '/tanis' : { pathname: '/arama/[id]', params: { id: media.call!.peerId } })} accessibilityLabel="Görüşmeye dön">
@@ -5006,9 +5017,11 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       )}
       {real ? (
         <LiveMusicSheet
-          visible={panel === 'music'}
+          visible={panel === 'music' || panel === 'phone'}
           onClose={closePanel}
           room={id}
+          mic={{ seated: mySeat >= 0, on: micOn, open: () => setMicOn(true) }}
+          onPhone={panel === 'phone'}
           music={liveMusic}
           canPlay={canControlMusic}
           enabled={musicEnabled}
@@ -5097,7 +5110,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
           addMsg({ system: true, text: `🎯 Topluluk hedefi: ${g.title} (10 dk)` });
         }}
       />
-      {real && panel === 'events' && <RoomEventsSheet visible onClose={closePanel} data={centreEvents} roomId={id} isOwner={myRank === 3} />}
+      {real && panel === 'events' && <RoomEventsSheet visible onClose={closePanel} data={centreEvents} roomId={id} canApply={myRank >= 2} />}
       <EventsSheet
         visible={panel === 'events' && !real}
         onClose={closePanel}

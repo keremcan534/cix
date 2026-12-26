@@ -8,16 +8,22 @@ import assert from 'node:assert/strict';
 
 register('./api-stub-hooks.mjs', import.meta.url);
 
-const { DJ_KBPS_MAX, DJ_KBPS_MIN, choicesOf, djKbps, liveDjsOf, parseDjLive, reportDj, djState } = await import('@/lib/live/dj-live');
+const { DJ_KBPS_MAX, DJ_KBPS_MIN, choicesOf, djKbps, liveDjsOf, parseDjLive, phonesOf, reportDj, djState } = await import('@/lib/live/dj-live');
 
 describe('DJ modu', () => {
   test('sunucunun cevabı: bozuksa kapalı, kalite 0 ise açılamaz', () => {
-    assert.deepEqual(parseDjLive(null), { may: false, on: false, kbps: 0, perRoom: 1, live: [] });
-    assert.deepEqual(parseDjLive('x'), { may: false, on: false, kbps: 0, perRoom: 1, live: [] });
+    // An older server says nothing of Telefon sesi: closed.
+    const phone = { may: false, on: false, open: false };
+    assert.deepEqual(parseDjLive(null), { may: false, on: false, kbps: 0, perRoom: 1, live: [], phone });
+    assert.deepEqual(parseDjLive('x'), { may: false, on: false, kbps: 0, perRoom: 1, live: [], phone });
     const ok = parseDjLive({ may: true, on: false, kbps: 96, perRoom: 2, live: [{ id: 'u1', publicNo: '10100000', name: 'Dj' }, { id: 5 }, null, { id: 'u2' }] });
-    assert.deepEqual(ok, { may: true, on: false, kbps: 96, perRoom: 2, live: [{ id: 'u1', publicNo: '10100000', name: 'Dj' }, { id: 'u2', publicNo: null, name: 'Üye' }] });
+    assert.deepEqual(ok, { may: true, on: false, kbps: 96, perRoom: 2, live: [{ id: 'u1', publicNo: '10100000', name: 'Dj' }, { id: 'u2', publicNo: null, name: 'Üye' }], phone });
     assert.equal(parseDjLive({ may: true, kbps: 0 }).may, false, 'yönetim kapattı');
     assert.equal(parseDjLive({ may: true, kbps: 96, perRoom: 0 }).perRoom, 1);
+    const withPhone = parseDjLive({ may: false, kbps: 96, live: [{ id: 'u1', name: 'A', phone: true }], phone: { may: true, on: true, open: true } });
+    assert.deepEqual([withPhone.may, withPhone.phone, withPhone.live[0].phone], [false, { may: true, on: true, open: true }, true]);
+    assert.deepEqual(parseDjLive({ kbps: 0, phone: { may: true, open: true } }).phone, phone);
+    assert.deepEqual(parseDjLive({ kbps: 96, phone: 'x' }).phone, phone);
   });
 
   test('kalite müzik sınırları içinde kalır', () => {
@@ -61,6 +67,8 @@ describe('DJ modu', () => {
     ];
     const may = (id: string) => ['owner', 'dj1', 'dj2'].includes(id);
     assert.deepEqual(liveDjsOf(peers, may).map((p) => p.name), ['Sahip', 'Dj İki']);
+    const phones = [{ identity: 'dj1', name: 'Dj Bir', phone: true }, { identity: 'guest', name: 'Dinleyici', phone: true }, { identity: 'owner', name: 'Sahip', dj: true }];
+    assert.deepEqual(phonesOf(phones, may).map((p) => p.name), ['Dj Bir']);
   });
 
   test('motorun bildirdiği durum: aynı durum tekrar yayılmaz', () => {

@@ -162,7 +162,7 @@ describe("Ajans hak edişi Jeton Noktası'na", () => {
 
   test('banlı Jeton Noktası aktarım alamaz', async () => {
     ok(await other.post('/api/block', { to: owner.id, block: false }), 'engel kalktı');
-    ok(await stranger.post('/api/report', { type: 'user', id: other.id, reason: 'Taciz' }));
+    ok(await stranger.post('/api/report', { type: 'user', id: other.id, reason: 'Taciz', note: 'Odada herkese küfretti.' }));
     const rep = ok(await admin.get('/api/admin/reports')).reports.find((x) => x.target.id === other.id);
     ok(await admin.post('/api/admin/reports/handle', { id: rep.id, status: 'actioned', banDays: 7 }), 'ban');
     ok(await admin.post('/api/admin/agency/income', { streamer: star.id, type: 'gift', diamonds: 1000, ref: ref() }));

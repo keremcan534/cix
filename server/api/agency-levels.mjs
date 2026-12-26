@@ -10,6 +10,7 @@ import { crewAgencySql } from './crew-rule.mjs';
 import { audit, accessOf, diamondsPerUsd, e4, fmt4, isClosed, needPlatform, notice, periodOf, reversedCommissionsSql, settingsAt, settleAssistant, weekLevel, weekNumbers, weekNumbersMany } from './agency-lib.mjs';
 import { isNewAgency, levelFor, nextLevelOf } from './agency-level-rules.mjs';
 import { weekText } from './host-bonus.mjs';
+import { lockSendAccounts } from './send-locks.mjs';
 
 const pct = (r) => `%${(Math.round(Number(r) * 1e4) / 100).toLocaleString('tr-TR')}`;
 const fmt = (n) => Number(n).toLocaleString('tr-TR');
@@ -42,6 +43,9 @@ async function settleAgency(c, a, week, s) {
       [a.id, week],
     )
   ).rows;
+  // The assistants paid below, all at once in id order (send-locks.mjs): one after another in the groups' order could wait
+  // on a message or a gift between two of them that waits for us.
+  await lockSendAccounts(c, groups.flatMap((g) => g.user_id ?? []));
   let total = 0;
   const byPeriod = new Map();
   const note = `Haftalık seviye: ${level.shown ? `${level.name} ` : ''}(${pct(level.rate)}) · ${weekText(week)}`.slice(0, 200);
@@ -184,6 +188,8 @@ async function takeBack(c, { a, k, week, rate, period, note, fix, actor, set, pr
       set.vals,
     )
   ).rows;
+  // As in the settlement: the assistants first, in id order.
+  await lockSendAccounts(c, groups.flatMap((g) => g.user_id ?? []));
   for (const g of groups) {
     if (perCommission && Number(g.n) === 0) continue;
     const target = Number(g.base) * rate - Number(g.paid);

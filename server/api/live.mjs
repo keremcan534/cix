@@ -187,7 +187,8 @@ export async function roomService(method, body, grant) {
 
 /**
  * One person as LiveKit lists them: their mic (`seat` attribute: "0"–"99", missing or "" = not on a mic), DJ modu (dj:
- * dj-live.mjs writes the attribute; a phone can write its own too, so callers check who may), whether they joined
+ * dj-live.mjs writes the attribute; a phone can write its own too, so callers check who may) or their phone's own
+ * sound going to the room (phone: the same attribute, "phone"), whether they joined
  * with a seat-bound token (seats: GET /token?seats=1, which can't write its own attributes, so its seat is the
  * server's) and their permission now.
  */
@@ -195,6 +196,7 @@ const peerOf = (p) => ({
   identity: String(p.identity ?? ''),
   seat: /^\d{1,2}$/.test(p.attributes?.seat ?? '') ? Number(p.attributes.seat) : null,
   dj: p.attributes?.dj === '1',
+  phone: p.attributes?.dj === 'phone',
   seats: p.attributes?.seats === '1',
   permission: p.permission ?? null,
 });

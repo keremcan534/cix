@@ -279,6 +279,9 @@ describe('values as the admin reads them', () => {
     assert.equal(valueText('min_version', null), 'Zorunlu sürüm yok');
     assert.equal(valueText('room_staff_away_minutes', 5), '5 dakika sonra kapanır');
     assert.equal(valueText('room_staff_away_minutes', 0), 'Hiç kapanmaz');
+    assert.equal(valueText('room_empty_close_on', 1), 'Açık: boş oda kapanır');
+    assert.equal(valueText('room_empty_close_on', 0), 'Kapalı: boş oda açık kalır');
+    assert.equal(valueText('room_empty_minutes', 30), '30 dakika sonra kapanır');
     assert.equal(valueText('room_admin_open', 1), 'Açık: yöneticiler de açar');
     assert.equal(valueText('room_admin_open', 0), 'Kapalı: yalnız oda sahibi');
     assert.equal(valueText('boss_seat_coins', 25_000), 'Tek seferde 25.000 jeton');
@@ -286,6 +289,8 @@ describe('values as the admin reads them', () => {
     assert.equal(valueText('dj_live_kbps', 0), 'DJ modu kapalı');
     assert.equal(valueText('dj_live_kbps', 96), '96 kbps');
     assert.equal(valueText('dj_live_per_room', 1), 'Aynı anda 1 DJ');
+    assert.equal(valueText('phone_sound_on', 1), 'Açık');
+    assert.equal(valueText('phone_sound_on', 0), 'Kapalı');
     assert.equal(valueText('heart_video_level', 3), 'Kalp Lv.3');
     assert.equal(valueText('heart_msg_points', 2), 'Mesaj başına 2 puan');
     assert.equal(valueText('heart_msg_daily', 0), 'Mesaj saymaz');

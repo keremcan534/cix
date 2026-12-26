@@ -31,12 +31,12 @@ describe('Verilerimin kopyası', () => {
     await ok(call('POST', '/api/messages', { to: friend.user.id, text: 'Selam, nasılsın?', ref: rnd(6) }, me.session), 'mesaj');
     await ok(call('POST', '/api/messages', { to: me.user.id, text: 'İyiyim, sen?', ref: rnd(6) }, friend.session), 'cevap');
     await ok(call('POST', '/api/gifts/send', { to: friend.user.id, giftId: 'g4', count: 1, ref: rnd(6) }, me.session), 'hediye');
-    await ok(call('POST', '/api/report', { type: 'user', id: spammer.user.id, reason: 'Spam' }, me.session), 'şikâyet');
+    await ok(call('POST', '/api/report', { type: 'user', id: spammer.user.id, reason: 'Spam', note: 'Odada herkese küfretti.' }, me.session), 'şikâyet');
     await ok(call('POST', '/api/support/tickets', { category: 'Teknik', text: 'Uygulama açılışta donuyor', ref: rnd(6) }, me.session), 'talep');
     await ok(call('POST', '/api/me/spend-limit', { limit: 2000 }, me.session), 'limit');
     // What is private to others: who blocked me, who reported me, who visited me (I have no VIP), staff notes.
     await ok(call('POST', '/api/block', { to: me.user.id }, hater.session), 'engel');
-    await ok(call('POST', '/api/report', { type: 'user', id: me.user.id, reason: 'Taciz veya hakaret', note: 'gizli not' }, hater.session), 'beni şikâyet');
+    await ok(call('POST', '/api/report', { type: 'user', id: me.user.id, reason: 'Taciz veya hakaret', note: 'gizli not, kimse görmesin' }, hater.session), 'beni şikâyet');
     await ok(call('GET', `/api/user?id=${me.user.id}&visit=1`, null, snoop.session), 'ziyaret');
     await q(
       "INSERT INTO user_sanctions (user_id, sanction_type, scope, reason_code, reason_description, internal_note, expires_at, created_role) VALUES ($1, 'mute_global_text', 'global', 'spam', 'Odada spam', 'YETKILI-NOTU', now() + interval '1 hour', 'moderator')",

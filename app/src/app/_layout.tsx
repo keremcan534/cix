@@ -145,6 +145,12 @@ function RootStack() {
   return <Screens loggedIn={loggedIn} />;
 }
 
+/**
+ * iPhone: a screen whose rows, messages or tabs are swiped goes back from the screen's edge only. Since iOS 26 a swipe to
+ * the right anywhere on a screen goes back, and it would take theirs (react-native-screens isFullScreenSwipeEffectivelyEnabled).
+ */
+const EDGE_BACK = { fullScreenGestureEnabled: false } as const;
+
 const Screens = memo(function Screens({ loggedIn }: { loggedIn: boolean }) {
   // The live room and Hemen Tanış live above the stack, so they keep running on every screen.
   return (
@@ -170,7 +176,7 @@ const Screens = memo(function Screens({ loggedIn }: { loggedIn: boolean }) {
           <Stack.Screen name="(tabs)" />
           {/* The route only marks where the room is shown full screen; RoomHost renders the room itself. */}
           <Stack.Screen name="oda/[id]" options={{ animation: 'fade' }} />
-          <Stack.Screen name="sohbet/[id]" />
+          <Stack.Screen name="sohbet/[id]" options={EDGE_BACK} />
           <Stack.Screen name="cuzdan" options={{ presentation: 'modal' }} />
           <Stack.Screen name="kullanici/[id]" />
           <Stack.Screen name="arama/[id]" options={{ animation: 'fade', gestureEnabled: false }} />
@@ -187,7 +193,7 @@ const Screens = memo(function Screens({ loggedIn }: { loggedIn: boolean }) {
           <Stack.Screen name="ajans/ofis" />
           <Stack.Screen name="ajans/coins-bank" />
           <Stack.Screen name="ajans/merkez" />
-          <Stack.Screen name="magaza" />
+          <Stack.Screen name="magaza" options={EDGE_BACK} />
           {/* Oyun merkezi and one game full screen (app/oyunlar, app/oyun): empty while the server has the games off. */}
           <Stack.Screen name="oyunlar" />
           {/* No edge swipe back on iPhone: a swipe in the game left it; the game has its own close button. */}
@@ -195,19 +201,19 @@ const Screens = memo(function Screens({ loggedIn }: { loggedIn: boolean }) {
           <Stack.Screen name="canta" />
           <Stack.Screen name="bildirimler" />
           <Stack.Screen name="destek" />
-          <Stack.Screen name="ayarlar" />
+          <Stack.Screen name="ayarlar" options={EDGE_BACK} />
           <Stack.Screen name="gorevler" />
-          <Stack.Screen name="siralama" />
-          <Stack.Screen name="vip" />
+          <Stack.Screen name="siralama" options={EDGE_BACK} />
+          <Stack.Screen name="vip" options={EDGE_BACK} />
           <Stack.Screen name="rutbe-ayricaliklarim" />
-          <Stack.Screen name="aile" />
+          <Stack.Screen name="aile" options={EDGE_BACK} />
           <Stack.Screen name="gelir/index" />
           <Stack.Screen name="gelir/detay" />
           <Stack.Screen name="gelir/hediye" />
           <Stack.Screen name="gelir/kaynak" />
           <Stack.Screen name="davet" />
           <Stack.Screen name="seviye" />
-          <Stack.Screen name="oda-seviye" />
+          <Stack.Screen name="oda-seviye" options={EDGE_BACK} />
           {/* İlişki (docs/ILISKI_SISTEMI_PLAN.md): my relationship, its proposals and its settings. */}
           <Stack.Screen name="iliski/index" />
           <Stack.Screen name="iliski/ayarlar" />
@@ -218,10 +224,10 @@ const Screens = memo(function Screens({ loggedIn }: { loggedIn: boolean }) {
           <Stack.Screen name="iliski/koleksiyon" />
           <Stack.Screen name="iliski/gecmis" />
           <Stack.Screen name="iliski/kurallar" />
-          <Stack.Screen name="koruma/index" />
+          <Stack.Screen name="koruma/index" options={EDGE_BACK} />
           <Stack.Screen name="koruma/kurallar" />
           <Stack.Screen name="kabile/index" />
-          <Stack.Screen name="kabile/sohbet" />
+          <Stack.Screen name="kabile/sohbet" options={EDGE_BACK} />
           <Stack.Screen name="kabile/merkez" />
           <Stack.Screen name="kabile/iliski" />
           <Stack.Screen name="kabile/kasa" />

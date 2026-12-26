@@ -26,7 +26,7 @@ describe('Şikâyet kuyruğu', () => {
     const moment = (await h.sql.query("INSERT INTO moments (author, body, ref) VALUES ($1, 'Uygunsuz paylaşım', $2) RETURNING id", [bad.user.id, rnd(6)])).rows[0].id;
     const comment = (await h.sql.query("INSERT INTO moment_comments (moment, author, body, ref) VALUES ($1, $2, 'Kötü yorum', $3) RETURNING id", [moment, bad.user.id, rnd(6)])).rows[0].id;
     const family = (await h.sql.query("INSERT INTO families (name, leader) VALUES ('Kuyruk Ailesi', $1) RETURNING id", [bad.user.id])).rows[0].id;
-    const report = (who, type, id) => ok(call('POST', '/api/report', { type, id: String(id), reason: 'Uygunsuz içerik' }, who.session), `${type} ${id}`);
+    const report = (who, type, id) => ok(call('POST', '/api/report', { type, id: String(id), reason: 'Uygunsuz içerik', note: 'Odada herkese küfretti.' }, who.session), `${type} ${id}`);
     for (const who of [r1, r2]) await report(who, 'user', bad.user.id);
     await report(r1, 'room', room.id);
     await report(r1, 'message', dm.id);

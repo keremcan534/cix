@@ -24,6 +24,7 @@ import { BubbleSkin, DRESSED, rankDressOf } from '@/components/fx/dressed-bubble
 import type { BubbleDress } from '@/data/bubbles';
 import { EmojiText } from '@/components/ReactionArt';
 import { RoomShareChip } from '@/components/room-share-chip';
+import { SwipeReply } from '@/components/swipe-reply';
 import { Text, TextInput } from '@/components/text';
 import { Avatar, GradientButton, Header } from '@/components/ui';
 import { CHAT_GIFT_IDS, KABILE_ROUTES } from '@/data/kabile';
@@ -480,6 +481,7 @@ export function LiveFamilyChat() {
                   translation={translations[m.id]}
                   onTranslate={onTranslate}
                   onLong={onLong}
+                  onReply={core.lineActions(m, lineCtx).includes('reply') ? setReplyTo : undefined}
                   onImage={setViewing}
                 />
               );
@@ -613,6 +615,8 @@ type LineProps = {
   /** A tap under a translated line: original / translation. */
   onTranslate: (m: fam.ChatLine) => void;
   onLong: (m: fam.ChatLine) => void;
+  /** iPhone: the line was swiped to the right (components/swipe-reply); none on a line that can't be answered. */
+  onReply?: (m: fam.ChatLine) => void;
   onImage: (uri: string) => void;
 };
 
@@ -620,7 +624,7 @@ type LineProps = {
  * A line and, over the first one of a day, the day's heading. Memo: drawn again only when the line or what it shows
  * changes (mergeLines keeps an unchanged line's object), not on a keystroke or a read that brought nothing.
  */
-const Row = memo(function Row({ newDay, ...line }: LineProps & { newDay: boolean }) {
+const Row = memo(function Row({ newDay, onReply, ...line }: LineProps & { newDay: boolean }) {
   const styles = useStyles();
   return (
     <View>
@@ -629,13 +633,15 @@ const Row = memo(function Row({ newDay, ...line }: LineProps & { newDay: boolean
           <Text style={styles.day}>{core.dayLabel(line.m.createdAt)}</Text>
         </View>
       )}
-      <Line {...line} />
+      <SwipeReply onReply={onReply && (() => onReply(line.m))}>
+        <Line {...line} />
+      </SwipeReply>
     </View>
   );
 });
 
 /** One line of the chat, drawn by its kind. */
-function Line({ m, me, names, myName, grouped, rankOf, rankBubble, translation, onTranslate, onLong: onLongLine, onImage }: LineProps) {
+function Line({ m, me, names, myName, grouped, rankOf, rankBubble, translation, onTranslate, onLong: onLongLine, onImage }: Omit<LineProps, 'onReply'>) {
   const styles = useStyles();
   const { colors } = useTheme();
   const onLong = () => onLongLine(m);
