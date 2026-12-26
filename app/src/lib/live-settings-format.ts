@@ -138,6 +138,8 @@ export const EVENT_NUMBER_KEYS: { key: Exclude<EventKey, 'event_reminders_off'>;
 export const ROOM_NUMBER_KEYS: { key: RoomKey; unit: string }[] = [
   { key: 'room_open_min_wealth', unit: '' },
   { key: 'room_staff_away_minutes', unit: ' dakika' },
+  { key: 'room_empty_close_on', unit: '' },
+  { key: 'room_empty_minutes', unit: ' dakika' },
   { key: 'room_admin_open', unit: '' },
   { key: 'boss_seat_coins', unit: ' jeton' },
   { key: 'room_owner_bonus_pct', unit: ' %' },
@@ -298,6 +300,10 @@ export function valueText(key: LiveKey, v: LiveValue, { stored = false, names = 
       return typeof v === 'number' ? (v === 0 ? 'Herkes açabilir' : `Cömertlik Lv.${v} ve üstü`) : String(v);
     case 'room_staff_away_minutes':
       return typeof v === 'number' ? (v === 0 ? 'Hiç kapanmaz' : `${fmtNum(v)} dakika sonra kapanır`) : String(v);
+    case 'room_empty_close_on':
+      return v === 1 ? 'Açık: boş oda kapanır' : v === 0 ? 'Kapalı: boş oda açık kalır' : String(v);
+    case 'room_empty_minutes':
+      return typeof v === 'number' ? `${fmtNum(v)} dakika sonra kapanır` : String(v);
     case 'room_admin_open':
       return v === 1 ? 'Açık: yöneticiler de açar' : v === 0 ? 'Kapalı: yalnız oda sahibi' : String(v);
     case 'boss_seat_coins':

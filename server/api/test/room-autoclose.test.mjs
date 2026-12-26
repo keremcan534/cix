@@ -55,6 +55,8 @@ const until = async (fn, ms = 4000) => {
   return false;
 };
 const rowOf = async (room) => (await h.sql.query('SELECT no_staff_since, paused_at, closed_at FROM rooms WHERE id = $1', [room])).rows[0];
+const emptySince = async (room) => (await h.sql.query('SELECT empty_since FROM rooms WHERE id = $1', [room])).rows[0].empty_since;
+const emptyAgo = (room, minutes) => h.sql.query('UPDATE rooms SET empty_since = now() - make_interval(mins => $2) WHERE id = $1', [room, minutes]);
 /** Waits for two whole sweeps after now. */
 const sweeps = async () => {
   const n = lkCalls.filter((c) => c.method === 'ListRooms').length;
@@ -304,5 +306,129 @@ describe('Yetkilisiz oda', () => {
     assert.equal((await rowOf(room)).paused_at, null, 'hemen kapanmaz, süre baştan işler');
     await h.sql.query('DELETE FROM room_presence WHERE room = $1', [name]);
     assert.equal(await listed(guest, room), false, 'dakikada boş oda yine listede yok');
+  });
+});
+
+// Owners, 26 Dec 2026: a room nobody is in closes after its own time (room_empty_close_on, room_empty_minutes), also
+// while a room without its staff never closes (room_staff_away_minutes 0).
+describe('Boş oda', () => {
+  let owner, guest, room, name;
+  const entered = (who) => ok(hook('participant_joined', { room: { name }, participant: { identity: who.user.id, sid: `PA_${rnd(4)}` } }), 'katıldı');
+  const left = () => h.sql.query('DELETE FROM room_presence WHERE room = $1', [name]);
+
+  test('kapalıyken (varsayılan) boş oda sayılmaz', async () => {
+    owner = await signUp('Boş Oda Sahibi');
+    guest = await signUp('Boş Oda Misafiri');
+    room = (await ok(call('POST', '/api/rooms', { title: 'Boşalan Oda' }, owner.session), 'oda')).room.id;
+    name = `oda-${room}`;
+    await setLive({ room_staff_away_minutes: 0 });
+    await sweeps();
+    assert.equal(await emptySince(room), null);
+    await emptyAgo(room, 500);
+    assert.ok(await until(async () => (await emptySince(room)) === null), 'eski sayım silinir');
+    assert.equal((await rowOf(room)).paused_at, null, 'eski sayımla kapanmaz');
+  });
+
+  test('açıkken yalnız boş oda sayılır; biri (yetkili olmasa da) girince sayım silinir, çıkınca baştan başlar', async () => {
+    voice.set(name, [guest.user.id]);
+    await setLive({ room_empty_close_on: 1, room_empty_minutes: 10 });
+    await sweeps();
+    assert.equal(await emptySince(room), null, 'içinde misafir var');
+    voice.delete(name);
+    await sweeps();
+    assert.notEqual(await emptySince(room), null, 'son kişi çıkınca sayım başlar');
+    await emptyAgo(room, 9);
+    await sweeps();
+    assert.equal((await rowOf(room)).paused_at, null, 'süre dolmadan kapanmaz');
+    voice.set(name, [guest.user.id]);
+    await sweeps();
+    assert.equal(await emptySince(room), null, 'biri girince silinir');
+    voice.delete(name);
+    await sweeps();
+    assert.equal((await rowOf(room)).paused_at, null, 'sayım baştan başlar');
+    assert.equal(await listed(guest, room), true, 'süre dolana kadar listede');
+  });
+
+  test('süre dolunca sessizce dinlenir, listeden çıkar; sahibi gelince açılır', async () => {
+    const from = lkCalls.length;
+    await emptyAgo(room, 11);
+    assert.ok(await until(async () => (await rowOf(room)).paused_at !== null), 'kapanır');
+    assert.equal(await emptySince(room), null);
+    assert.equal((await rowOf(room)).closed_at, null, 'oda silinmez, dinlenir');
+    assert.equal(lkCalls.slice(from).filter((c) => (c.method === 'SendData' || c.method === 'DeleteRoom') && c.body.room === name).length, 0, 'odada kimse yok: haber de yok');
+    assert.equal(await listed(guest, room), false);
+    assert.equal((await token(guest, room))[0], 410);
+    await ok(token(owner, room), 'sahibi girer');
+    voice.set(name, [owner.user.id]);
+    assert.ok(await until(async () => (await rowOf(room)).paused_at === null), 'sahibiyle açılır');
+    await sweeps();
+    assert.equal((await rowOf(room)).paused_at, null, 'eski sayımla geri kapanmaz');
+  });
+
+  test('sayım dolarken yeni giren kişi varsa kapanmaz (LiveKit onu daha göstermiyorsa)', async () => {
+    voice.delete(name);
+    await sweeps();
+    await entered(guest);
+    await emptyAgo(room, 11);
+    await sweeps();
+    assert.equal((await rowOf(room)).paused_at, null, 'az önce giren var');
+    await left();
+    assert.ok(await until(async () => (await rowOf(room)).paused_at !== null), 'çıkınca kapanır');
+  });
+
+  test('kendi süresine uyar: yetkilisi olmayan oda süresi boş odaya işlemez, dolu odaya işler', async () => {
+    voice.set(name, [owner.user.id]);
+    assert.ok(await until(async () => (await rowOf(room)).paused_at === null));
+    await setLive({ room_staff_away_minutes: 5, room_empty_minutes: 30 });
+    voice.set(name, [guest.user.id]);
+    await sweeps();
+    assert.notEqual((await rowOf(room)).no_staff_since, null, 'yetkilisi yok, içinde misafir var');
+    voice.delete(name);
+    await sweeps();
+    assert.equal((await rowOf(room)).no_staff_since, null, 'boşalınca öteki kuralın sayımı durur');
+    await ago(room, 20);
+    await sweeps();
+    assert.equal((await rowOf(room)).paused_at, null, 'boş oda 30 dakikayı bekler');
+    voice.set(name, [guest.user.id]);
+    await sweeps();
+    await ago(room, 6);
+    assert.ok(await until(async () => (await rowOf(room)).paused_at !== null), 'dolu ama yetkilisiz oda 5 dakikada kapanır');
+    assert.ok(await until(() => !voice.has(name)), 'sesli oda biter');
+  });
+
+  test('LiveKit cevap vermezse sayım baştan başlar; odadakiler okunamazsa oda boş sayılmaz', async () => {
+    voice.set(name, [owner.user.id]);
+    assert.ok(await until(async () => (await rowOf(room)).paused_at === null));
+    voice.delete(name);
+    await sweeps();
+    failList = true;
+    try {
+      await emptyAgo(room, 500);
+      assert.ok(await until(async () => (await emptySince(room)) === null), 'bilinmeyince silinir');
+      assert.equal((await rowOf(room)).paused_at, null);
+    } finally {
+      failList = false;
+    }
+    voice.set(name, [guest.user.id]);
+    failPeople.add(name);
+    try {
+      await sweeps();
+      await emptyAgo(room, 500);
+      await sweeps();
+      assert.equal((await rowOf(room)).paused_at, null, 'okunamayan oda kapanmaz');
+      assert.equal(await emptySince(room), null);
+    } finally {
+      failPeople.delete(name);
+    }
+  });
+
+  test('ayar kapatılınca süren sayım silinir', async () => {
+    await setLive({ room_staff_away_minutes: 0 });
+    voice.delete(name);
+    await sweeps();
+    assert.notEqual(await emptySince(room), null);
+    await setLive({ room_empty_close_on: 0 });
+    assert.ok(await until(async () => (await emptySince(room)) === null));
+    await setLive({ room_staff_away_minutes: null, room_empty_close_on: null, room_empty_minutes: null });
   });
 });

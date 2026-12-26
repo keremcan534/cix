@@ -794,7 +794,8 @@ export const roomRoutes = {
    * Open rooms, fullest first, without the ones whose owner and you have blocked each other. Once LiveKit's
    * webhooks arrive (live.mjs presenceTracked), also without other people's rooms nobody is in: such a room stays
    * open with its blacklist and admins, and is listed again as soon as someone joins. A room resting for lack of
-   * staff (room-autoclose.mjs) is left out the same way; when that rule is off (0 minutes), the empty rooms are listed. Your own room is always listed. The rooms you run are listed
+   * staff (room-autoclose.mjs) is left out the same way; when that rule is off (0 minutes), the empty rooms are listed until their own time
+   * (room_empty_minutes) puts them to rest. Your own room is always listed. The rooms you run are listed
    * as for everyone else (owners, 22 Dec 2026): resting or empty they looked open in the list, with 0 people; their
    * place is Odalarım (GET /api/rooms/managed, and /joined on older apps). A test account's room (crew-rule.mjs) only
    * the test accounts see here; its link and its ID open it for anyone.
