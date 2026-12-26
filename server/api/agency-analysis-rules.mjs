@@ -61,8 +61,8 @@ export function weeksOf(start, end) {
   return out;
 }
 
-/** The period as the answers carry it. */
-export const periodView = (p) => ({ period: p.period, start: p.start, end: p.end, running: p.running, until: p.until, prev: { start: p.prev.start, end: p.prev.end, until: p.prev.until } });
+/** The period as the answers carry it; `before`: the days it is compared with (`prev` is their totals). */
+export const periodView = (p) => ({ period: p.period, start: p.start, end: p.end, running: p.running, until: p.until, before: { start: p.prev.start, end: p.prev.end, until: p.prev.until } });
 
 /** The kinds of income the two reports show, and what is in each (income_events.source_type). */
 export const KINDS = [

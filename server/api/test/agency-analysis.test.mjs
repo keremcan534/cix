@@ -178,6 +178,7 @@ describe('Performans uçları', () => {
     await q('INSERT INTO follows (follower, followee, created_at) VALUES ($2, $1, $4), ($3, $1, $5)', [s1.id, s2.id, mover.id, at(1), at(-3)]);
     const r = ok(await admin.get(`/api/admin/agency/streamer-analysis?no=${s1.no}&period=week&day=${monday}`));
     assert.deepEqual([r.now.diamonds, r.prev.diamonds, r.now.senders, r.now.followers, r.prev.followers], [7500, 11, 2, 1, 1]);
+    assert.ok(r.before.start < r.before.end && r.before.end < r.start, 'önceki dönemin günleri, toplamlarının (prev) yanında');
     assert.equal(r.days.reduce((t, d) => t + d.diamonds, 0), 7500);
     assert.deepEqual(r.agencies.map((x) => [x.code, x.diamonds]), [[codes[A.id], 7500]]);
     assert.equal(r.person.no, s1.no);
