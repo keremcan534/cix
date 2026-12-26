@@ -1,10 +1,11 @@
 // The room in two parts (lib/room-split): the top (header, mics, Balkon bar) never moves or changes size for the
 // keyboard, a note or the chat; the bottom (chat, notes, controls) takes what is left, and a sheet over the room rises
-// at most to the Balkon line. Numbers from a 1080×2340 phone (411×891 dp, 3-button navigation, Samsung keyboard).
+// at most to the Balkon line, except the messages: one height in every room. Numbers from a 1080×2340 phone (411×891 dp, 3-button navigation, Samsung keyboard).
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
-import { CHAT_LEAST, STAGE_PAD, fitMics, sheetMax, sheetSpace, stageHeight, steadyBox, steadyNext } from '@/lib/room-split';
+import { CHAT_LEAST, STAGE_PAD, fitMics, inboxHeight, sheetMax, sheetSpace, stageHeight, steadyBox, steadyNext } from '@/lib/room-split';
 import { fitGrid, type Fitted } from '@/lib/seat-fit';
 
 const PHONE = { width: 411, screen: 891, status: 40, nav: 48, header: 49, controls: 60, bar: 38, keyboard: 285 };
@@ -91,5 +92,17 @@ describe('Alttan açılan pencereler Balkon çizgisine kadar', () => {
     assert.equal(sheetMax(0.82, PHONE.screen, null), '82%');
     assert.equal(sheetMax(0.82, PHONE.screen, 419), 419);
     assert.equal(sheetMax(0.3, PHONE.screen, 419), Math.round(0.3 * PHONE.screen));
+  });
+
+  test('Mesajlar çizgiye bakmaz: her odada ekranın aynı payı, çok mikrofonda çizginin üstüne çıkar', () => {
+    assert.equal(inboxHeight(874), 516);
+    assert.equal(inboxHeight(667), 394);
+    const box = steadyBox(roomH, PHONE.header, PHONE.controls);
+    const stage = stageHeight(fitMics(grid(29), null, box, PHONE.bar, basis, 0).height + STAGE_PAD, box, PHONE.bar);
+    const line = sheetSpace(roomH, PHONE.nav, PHONE.header, stage + PHONE.bar);
+    assert.ok(inboxHeight(PHONE.screen) > line!, `${inboxHeight(PHONE.screen)} > ${line}`);
+    // The sheet itself takes its height from there, not from the Balkon line.
+    const src = readFileSync(new URL('../src/components/room/inbox-sheet.tsx', import.meta.url), 'utf8');
+    assert.ok(src.includes('inboxHeight(') && !src.includes('sheet-space'));
   });
 });
