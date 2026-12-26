@@ -171,7 +171,7 @@ describe('Yaptırım kaldırmada rütbe (sunucu-3, yonetim-2)', () => {
   test('"Süresiz" ömür boyu ban olur, şikâyetin kategorisiyle (yonetim-8)', async () => {
     const reporter = await signUp('Şikâyetçi');
     const bad = await signUp('Hakaretçi');
-    assert.equal((await call('POST', '/api/report', { type: 'user', id: bad.user.id, reason: 'Taciz veya hakaret' }, reporter.session))[0], 200);
+    assert.equal((await call('POST', '/api/report', { type: 'user', id: bad.user.id, reason: 'Taciz veya hakaret', note: 'Odada herkese küfretti.' }, reporter.session))[0], 200);
     const [, q] = await call('GET', '/api/admin/reports', null, admin.session);
     const rep = q.reports.find((r) => r.target.id === bad.user.id);
     const handle = (who, body) => call('POST', '/api/admin/reports/handle', { id: rep.id, status: 'actioned', ...body }, who.session);

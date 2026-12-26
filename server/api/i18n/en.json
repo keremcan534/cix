@@ -2748,5 +2748,7 @@
  "Telefon sesini oda sahibi, yöneticiler ve DJ’ler verir": "Only the room owner, admins and DJs can share their phone's sound",
  "Telefon sesi için önce mikrofona çık": "Take the mic first to share your phone's sound",
  "Odada şu an başka birinin telefon sesi çalıyor": "Someone else's phone sound is playing in the room",
- "{0} şu an telefonundan çalıyor; o durunca başlatabilirsin": "{0} is playing from their phone; you can start when they stop"
+ "{0} şu an telefonundan çalıyor; o durunca başlatabilirsin": "{0} is playing from their phone; you can start when they stop",
+ "En fazla {0} mesaj seçebilirsin": "You can pick at most {0} messages",
+ "Şikâyetinde bakacağımız bir şey yok. Ne olduğunu en az {0} karakterle yaz ya da ekran görüntüsü ekle; ekibimiz buna bakarak karar verir.": "There is nothing in your report for us to look at. Say what happened in at least {0} characters, or add a screenshot; our team decides by it."
 }

@@ -762,6 +762,24 @@ Sahiplerin isteğiyle Ayarlar'dan şunlar kalktı:
 - Eski APK: şikâyeti önceki gibi gönderir (açıklama ve fotoğraf yok, not "Oda: …").
 - Telefonda denenmedi; sunucu, uygulama ve panel testleri geçiyor. [`SUNUCU.md`](SUNUCU.md)
 
+## Şikâyet edilen satırlar (26 Aralık 2026)
+
+- Kişi şikâyetinde pencere, o kişinin yazdıklarını listeler (en yeni 30; önce 4'ü, sonra "Önceki satırlar"): bulunduğum ya
+  da son 30 dakikada çıktığım odadaki satırları ve bana yazdığı özel mesajlar. En çok 10 satır seçilir. Kişi kartında,
+  profilde, sohbet menüsünde ve bire bir görüşmede aynıdır. Sistemin onun adına gönderdiği otomatik mesajlar listede yok.
+- Satır, en az 10 karakterlik açıklama ya da ekran görüntüsünden biri olmadan Gönder açılmaz; eksik olan düğmenin
+  üstünde yazar. Dolandırıcılık ve Taciz veya hakaret'te açıklama yine zorunlu. Aile şikâyetinde de açıklama ya da ekran
+  görüntüsü gerekir.
+- Seçilen satır reklamsa uyarı düşer: özel mesaj tek şikâyetle, oda satırı 10 dakikada iki kişiyle susturur (satıra
+  dokunarak yapılan şikâyetle aynı kural).
+- Panel: Kanıtlar'da en üstte "Şikâyet edilen satırlar"; otomatik mesajda "Sistem gönderdi"; uygulamanın yazdığı oda adı
+  açıklama diye görünmez; hiçbir şey yoksa listede ve pencerede "Kanıt yok". İtiraz ayrıntısında da seçilen satırlar görünür.
+- Otomatik mesaj şikâyeti kimseyi susturmaz ve otomatik yaptırım sayısına girmez.
+- **Eski uygulama:** bu sunucu canlıya çıkınca bomboş şikâyet ondan da geçmez; "Ne olduğunu en az 10 karakterle yaz ya da
+  ekran görüntüsü ekle" yazar. Odadaki satırları kendiliğinden giden ya da şikâyet ettiği kişiden mesaj almış olanınki
+  geçer. Satır seçme yeni sürümle gelir.
+- Telefonda denenmedi. [`SUNUCU.md`](SUNUCU.md)
+
 ## Ben'de ajans kutusu (23 Aralık 2026, yeni APK)
 
 - Ben'de Oyun merkezi'nin hemen altında yeni kutu (oyunlar kapalıysa Odam kartının altında). Listedeki dört satır oraya

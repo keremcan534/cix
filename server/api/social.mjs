@@ -100,9 +100,29 @@ function linesOf(b) {
   if (b.type !== 'user' || !Array.isArray(b.lines) || b.lines.length > REPORT_LINES) throw new HttpError(400, `En fazla ${REPORT_LINES} sohbet satırı eklenebilir`);
   return b.lines.map((l) => {
     if (!l || typeof l !== 'object' || Array.isArray(l)) throw new HttpError(400, 'Geçersiz satır');
-    return { text: text(l.text, 1, 500, 'Satır'), at: fairAt(l.at) };
+    return { text: text(l.text, 1, 500, 'Satır'), at: fairAt(l.at), picked: l.picked === true };
   });
 }
+/**
+ * The direct messages the reporter picked (`messages`: their ids, at most REPORT_LINES; owners, 25 Dec 2026). Only with
+ * a report of a person; the route takes only those that person wrote to the reporter.
+ */
+function pickedOf(b) {
+  if (b.messages === undefined || b.messages === null) return [];
+  if (b.type !== 'user' || !Array.isArray(b.messages) || b.messages.length > REPORT_LINES) throw new HttpError(400, `En fazla ${REPORT_LINES} mesaj seçebilirsin`);
+  if (!b.messages.every((x) => Number.isSafeInteger(x) && x > 0)) throw new HttpError(400, 'Geçersiz mesaj');
+  return [...new Set(b.messages)];
+}
+/**
+ * A report staff can judge (owners, 25 Dec 2026: "bomboş kayıt bir işe yaramıyor"). An explanation counts from
+ * PROOF_NOTE characters; what an app writes by itself (the room's name, "Bire bir görüşme") is no explanation. The
+ * automatic messages the system sends in a person's name (auto-chat.mjs) are not their words.
+ */
+const PROOF_NOTE = 10;
+const PLACE_NOTE = /^(Oda: [^\n]*|Bire bir görüşme)$/;
+const AUTO_SOURCES = ['auto_streamer', 'auto_opener'];
+const isAuto = (source) => AUTO_SOURCES.includes(source);
+const explained = (note) => note.length >= PROOF_NOTE && !PLACE_NOTE.test(note);
 /** The room the report was made in (`room`, a person reported from a room): its id, or null. */
 function roomOf(b) {
   const v = b.room ?? (b.line && typeof b.line === 'object' ? b.line.room : null);
@@ -830,6 +850,7 @@ export const socialRoutes = {
     const note = b.note === undefined ? '' : text(b.note, 0, 500, 'Not');
     const said = lineOf(b);
     const lines = linesOf(b);
+    const wanted = pickedOf(b);
     const photos = reportPhotosOf(b.photos, me);
     let inRoom = roomOf(b);
     const target = REPORT_TARGETS[b.type];
@@ -843,6 +864,26 @@ export const socialRoutes = {
       if (day.rows[0].n >= REPORTS_PER_DAY) {
         throw Object.assign(new HttpError(429, `Bir günde en fazla ${REPORTS_PER_DAY} şikâyet gönderebilirsin. Yarın tekrar dene; acil bir durum varsa Destek merkezinden bize yaz.`), {
           extra: { code: 'reports_day' },
+        });
+      }
+    }
+    // The messages picked: only what this person wrote to me themselves.
+    const picks = wanted.length && b.id !== me.id
+      ? (await db.query('SELECT id, body FROM messages WHERE id = ANY($1::bigint[]) AND sender = $2 AND recipient = $3 AND source <> ALL($4) ORDER BY id', [wanted, b.id, me.id, [...AUTO_SOURCES, 'follow', 'call']])).rows
+      : [];
+    // Nothing for staff to judge by: refused, with what to add. A message, an Anlar post or a comment is its own
+    // evidence; a repeat of an open report only adds to it. An older app's report (it picks nothing) also passes with
+    // the person's room lines it sends along, or when they wrote to the reporter (copied below).
+    if (!repeat.rowCount && ['user', 'room', 'family'].includes(b.type) && !photos.length && !explained(note) && !said && !lines.length && !picks.length) {
+      const wrote = b.type === 'user' && !wanted.length && (await db.query(
+        `SELECT 1 FROM (SELECT m.sender, m.source FROM messages m
+                         WHERE LEAST(m.sender, m.recipient) = LEAST($1::uuid, $2::uuid) AND GREATEST(m.sender, m.recipient) = GREATEST($1::uuid, $2::uuid)
+                         ORDER BY m.id DESC LIMIT $3) t WHERE t.sender = $2::uuid AND t.source <> ALL($4) LIMIT 1`,
+        [me.id, b.id, REPORT_CHAT, [...AUTO_SOURCES, 'follow', 'call']],
+      )).rowCount;
+      if (!wrote) {
+        throw Object.assign(new HttpError(400, `Şikâyetinde bakacağımız bir şey yok. Ne olduğunu en az ${PROOF_NOTE} karakterle yaz ya da ekran görüntüsü ekle; ekibimiz buna bakarak karar verir.`), {
+          extra: { code: 'report_empty' },
         });
       }
     }
@@ -874,9 +915,9 @@ export const socialRoutes = {
     if (lines.length && b.id !== me.id) {
       await db.query('DELETE FROM report_room_lines WHERE report_id = $1', [reportId]);
       await db.query(
-        `INSERT INTO report_room_lines (report_id, n, sender, room_id, body, said_at)
-         SELECT $1, o.n, $2, $3, o.body, o.said_at FROM unnest($4::text[], $5::timestamptz[]) WITH ORDINALITY o(body, said_at, n)`,
-        [reportId, b.id, inRoom, lines.map((l) => l.text), lines.map((l) => l.at)],
+        `INSERT INTO report_room_lines (report_id, n, sender, room_id, body, said_at, picked)
+         SELECT $1, o.n, $2, $3, o.body, o.said_at, o.picked FROM unnest($4::text[], $5::timestamptz[], $6::boolean[]) WITH ORDINALITY o(body, said_at, picked, n)`,
+        [reportId, b.id, inRoom, lines.map((l) => l.text), lines.map((l) => l.at), lines.map((l) => l.picked)],
       );
     }
     // A direct message reported by the person it was sent to: a copy stays with the report as the staff's evidence
@@ -884,15 +925,18 @@ export const socialRoutes = {
     // copies nothing: a report doesn't open other people's chats to staff.
     let sender = null;
     let copied = null;
+    let byItself = false;
     if (b.type === 'message' && /^\d{1,18}$/.test(b.id)) {
       const copy = await db.query(
-        `INSERT INTO report_messages (report_id, message_id, sender, recipient, body, image_url, sent_at, voice_url, voice_ms)
-         SELECT $1, m.id, m.sender, m.recipient, m.body, m.image_url, m.created_at, m.voice_url, m.voice_ms FROM messages m WHERE m.id = $2 AND m.recipient = $3
-         ON CONFLICT (report_id) DO NOTHING RETURNING sender, body`,
+        `INSERT INTO report_messages (report_id, message_id, sender, recipient, body, image_url, sent_at, voice_url, voice_ms, source)
+         SELECT $1, m.id, m.sender, m.recipient, m.body, m.image_url, m.created_at, m.voice_url, m.voice_ms, m.source FROM messages m WHERE m.id = $2 AND m.recipient = $3
+         ON CONFLICT (report_id) DO NOTHING RETURNING sender, body, source`,
         [reportId, b.id, me.id],
       );
       sender = copy.rows[0]?.sender ?? null;
       copied = copy.rows[0]?.body ?? null;
+      // The system wrote it in their name: kept (marked) for staff, but it counts against nobody.
+      byItself = isAuto(copy.rows[0]?.source);
     }
     // Its sender, also on a repeat (the copy is already there): whose chat with the reporter is copied below.
     const dmWith = b.type === 'message' ? (sender ?? (await db.query('SELECT sender FROM report_messages WHERE report_id = $1 AND recipient = $2', [reportId, me.id])).rows[0]?.sender ?? null) : null;
@@ -902,12 +946,21 @@ export const socialRoutes = {
     const other = b.type === 'user' ? (b.id !== me.id ? b.id : null) : dmWith;
     if (other) {
       await db.query(
-        `INSERT INTO report_chats (report_id, message_id, sender, recipient, body, image_url, voice_url, voice_ms, sent_at, retracted_at)
-         SELECT $1, m.id, m.sender, m.recipient, m.body, m.image_url, m.voice_url, m.voice_ms, m.created_at, m.retracted_at FROM messages m
+        `INSERT INTO report_chats (report_id, message_id, sender, recipient, body, image_url, voice_url, voice_ms, sent_at, retracted_at, source)
+         SELECT $1, m.id, m.sender, m.recipient, m.body, m.image_url, m.voice_url, m.voice_ms, m.created_at, m.retracted_at, m.source FROM messages m
           WHERE LEAST(m.sender, m.recipient) = LEAST($2::uuid, $3::uuid) AND GREATEST(m.sender, m.recipient) = GREATEST($2::uuid, $3::uuid)
           ORDER BY m.id DESC LIMIT $4
          ON CONFLICT (report_id, message_id) DO NOTHING`,
         [reportId, me.id, other, REPORT_CHAT],
+      );
+    }
+    // The ones picked, marked; an older one than those 20 is copied too. A repeat adds its picks to the earlier ones.
+    if (picks.length) {
+      await db.query(
+        `INSERT INTO report_chats (report_id, message_id, sender, recipient, body, image_url, voice_url, voice_ms, sent_at, retracted_at, source, picked)
+         SELECT $1, m.id, m.sender, m.recipient, m.body, m.image_url, m.voice_url, m.voice_ms, m.created_at, m.retracted_at, m.source, true FROM messages m WHERE m.id = ANY($2::bigint[])
+         ON CONFLICT (report_id, message_id) DO UPDATE SET picked = true`,
+        [reportId, picks.map((m) => m.id)],
       );
     }
     // A room chat line (Mesajı şikâyet et, owners 16 Dec 2026): kept with the report as the reporter's phone showed it
@@ -923,10 +976,17 @@ export const socialRoutes = {
     }
     // Another app's ad in the reported line (ad-reports.mjs): a warning for staff, and the sender muted at once for a
     // direct message (the server's own copy) or once enough people reported their room lines. Never fails the report.
-    const ad = sender ? { place: 'dm', sender, body: copied } : said && b.id !== me.id ? { place: 'room', sender: b.id, body: said.text, roomId: room } : null;
-    if (ad) await adReport({ reportId: r.rows[0].id, reporter: me.id, ...ad }).catch((e) => console.error('ad report', e.message));
+    // Lines picked in the report of a person go the same way (direct messages first), until one is an ad.
+    const toCheck = [];
+    if (sender && !byItself) toCheck.push({ place: 'dm', sender, body: copied });
+    if (b.type === 'user' && b.id !== me.id) {
+      if (said) toCheck.push({ place: 'room', sender: b.id, body: said.text, roomId: room });
+      for (const m of picks) toCheck.push({ place: 'dm', sender: b.id, body: m.body, picked: true });
+      for (const l of lines) if (l.picked) toCheck.push({ place: 'room', sender: b.id, body: l.text, roomId: inRoom, picked: true });
+    }
+    for (const line of toCheck) if (await adReport({ reportId, reporter: me.id, ...line }).catch((e) => void console.error('ad report', e.message))) break;
     // Many people reporting one account (or messages it sent): the category's policy step (sanctions.mjs). Never fails the report.
-    const accused = b.type === 'user' && b.id !== me.id ? b.id : sender;
+    const accused = b.type === 'user' && b.id !== me.id ? b.id : byItself ? null : sender;
     if (accused) await autoFromReports(accused, reason).catch((e) => console.error('auto sanction', e.message));
     return { ok: true, reported: true, updated: r.rows[0].updated };
   },

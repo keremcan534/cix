@@ -580,8 +580,9 @@ export function ChatThread({
     retry,
     replay: replayGift,
     openPaid,
-    // A suspicious message (lib/safety): a reason, then the moderators' queue (the message goes with it as the note).
+    // A suspicious message (lib/safety): that message itself is reported, as from its long press. The demo files a ticket.
     flag: (m) =>
+      real && m.sid !== undefined ? setReporting(m) :
       report.start({ type: 'user', id: user.id, name: user.name, note: raw(`Mesaj: ${m.text}`), onBlock: isBlocked ? undefined : () => toggleBlock(user.id) }, () => {
         const no = createTicket('Şikâyet', `${user.name} (${user.id}) · Şüpheli mesaj: "${m.text}"`);
         logSafety('Şikâyet etti', user.id, `Şüpheli mesaj · #${no}`);

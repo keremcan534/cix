@@ -2748,5 +2748,7 @@
  "Telefon sesini oda sahibi, yöneticiler ve DJ’ler verir": "Telefon səsini otaq sahibi, adminlər və DJ-lər verir",
  "Telefon sesi için önce mikrofona çık": "Telefon səsi üçün əvvəlcə mikrofona çıx",
  "Odada şu an başka birinin telefon sesi çalıyor": "Otaqda hazırda başqa birinin telefon səsi səslənir",
- "{0} şu an telefonundan çalıyor; o durunca başlatabilirsin": "{0} hazırda telefonundan səsləndirir; o dayananda başlada bilərsən"
+ "{0} şu an telefonundan çalıyor; o durunca başlatabilirsin": "{0} hazırda telefonundan səsləndirir; o dayananda başlada bilərsən",
+ "En fazla {0} mesaj seçebilirsin": "Ən çoxu {0} mesaj seçə bilərsən",
+ "Şikâyetinde bakacağımız bir şey yok. Ne olduğunu en az {0} karakterle yaz ya da ekran görüntüsü ekle; ekibimiz buna bakarak karar verir.": "Şikayətində baxa biləcəyimiz heç nə yoxdur. Nə baş verdiyini ən azı {0} simvolla yaz və ya ekran görüntüsü əlavə et; komandamız buna baxıb qərar verir."
 }

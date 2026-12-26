@@ -169,6 +169,8 @@ export async function sweepReportEvidence() {
   if (shots.rowCount) removeFiles(shots.rows.map((x) => x.url));
   const chats = await db.query(`DELETE FROM report_chats x ${keep} RETURNING x.sender, x.image_url, x.voice_url`, [EVIDENCE_DAYS]);
   gone.rows.push(...chats.rows);
+  // A warning about a picked line keeps that line itself: its text goes by the same rule.
+  await db.query(`UPDATE ad_alerts x SET body = NULL ${keep.replace('USING', 'FROM')} AND x.body IS NOT NULL`, [EVIDENCE_DAYS]);
   // A warning made without a report (adInviteAlert) keeps the line itself.
   await db.query("DELETE FROM ad_alerts WHERE hit_source = 'invite' AND created_at < now() - make_interval(days => $1)", [EVIDENCE_DAYS]);
   const photos = gone.rows.filter((x) => x.image_url);
@@ -452,15 +454,15 @@ export const adminRoutes = {
               (SELECT count(*) FROM reports x WHERE x.target_type = r.target_type AND x.target_id = r.target_id) AS reports_on_target,
               coalesce(mo.body, mc.body) AS content_text, mo.image_url AS content_image, coalesce(mo.deleted_at, mc.deleted_at) AS content_removed_at,
               cw.id AS content_author, cw.name AS content_author_name,
-              rm.sender AS msg_author, rm.body AS msg_text, rm.image_url AS msg_image, rm.voice_url AS msg_voice, rm.voice_ms AS msg_voice_ms, rm.sent_at AS msg_sent_at,
+              rm.sender AS msg_author, rm.body AS msg_text, rm.image_url AS msg_image, rm.voice_url AS msg_voice, rm.voice_ms AS msg_voice_ms, rm.sent_at AS msg_sent_at, rm.source AS msg_source,
               NOT EXISTS (SELECT 1 FROM messages m WHERE m.id = rm.message_id AND m.retracted_at IS NULL) AS msg_gone,
               rl.body AS line_text, rl.said_at AS line_said_at, lr.title AS line_room_title, lo.public_no AS line_room_owner_no,
               ad.hit_source AS ad_source, ad.hit AS ad_hit, ad.sanction_id AS ad_sanction,
               er.title AS in_room_title, eo.public_no AS in_room_owner_no,
               (SELECT json_agg(p.url ORDER BY p.n) FROM report_photos p WHERE p.report_id = r.id) AS ev_photos,
-              (SELECT json_agg(json_build_object('text', l.body, 'saidAt', l.said_at) ORDER BY l.n) FROM report_room_lines l WHERE l.report_id = r.id) AS ev_lines,
+              (SELECT json_agg(json_build_object('text', l.body, 'saidAt', l.said_at, 'picked', l.picked) ORDER BY l.n) FROM report_room_lines l WHERE l.report_id = r.id) AS ev_lines,
               (SELECT json_agg(json_build_object('id', c.message_id, 'fromReporter', c.sender = r.reporter, 'text', c.body, 'imageUrl', c.image_url, 'voiceUrl', c.voice_url,
-                                                 'voiceMs', c.voice_ms, 'sentAt', c.sent_at, 'takenBack', c.retracted_at IS NOT NULL) ORDER BY c.sent_at, c.message_id)
+                                                 'voiceMs', c.voice_ms, 'sentAt', c.sent_at, 'takenBack', c.retracted_at IS NOT NULL, 'picked', c.picked, 'auto', coalesce(c.source IN ('auto_streamer', 'auto_opener'), false)) ORDER BY c.sent_at, c.message_id)
                  FROM report_chats c WHERE c.report_id = r.id) AS ev_chat
          FROM reports r JOIN users u ON u.id = r.reporter
          CROSS JOIN LATERAL (SELECT CASE WHEN r.target_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN r.target_id::uuid END AS uuid,
@@ -510,6 +512,8 @@ export const adminRoutes = {
                 voice: x.msg_voice ? { url: x.msg_voice, ms: Number(x.msg_voice_ms) || 0 } : null,
                 sentAt: x.msg_sent_at,
                 gone: !!x.msg_gone,
+                // The system sent it in their name (auto-chat.mjs), they didn't write it.
+                auto: ['auto_streamer', 'auto_opener'].includes(x.msg_source),
                 author: { id: x.msg_author, name: x.target_name },
               }
             : null,
@@ -524,7 +528,7 @@ export const adminRoutes = {
         // Şikâyet kanıtları (owners, 17 Dec 2026; migration 296), for the panel's Kanıtlar: the room it was made in,
         // the reporter's screenshots, the person's last room lines as the reporter's phone had them (oldest first) and
         // the last direct messages between the two (fromReporter: the reporter wrote it; takenBack: its writer took it
-        // back, Geri al). Empty lists when there are none (an older app, a report made elsewhere).
+        // back, Geri al; auto: the system sent it in their name). picked: the lines the reporter chose (migration 331). Empty lists when there are none (an older app, a report made elsewhere).
         evidence: {
           room: x.in_room_title || x.in_room_owner_no ? { title: x.in_room_title ?? null, ownerNo: x.in_room_owner_no ?? null } : null,
           photos: x.ev_photos ?? [],
@@ -537,6 +541,8 @@ export const adminRoutes = {
             voice: c.voiceUrl ? { url: c.voiceUrl, ms: Number(c.voiceMs) || 0 } : null,
             sentAt: c.sentAt,
             takenBack: !!c.takenBack,
+            picked: !!c.picked,
+            auto: !!c.auto,
           })),
         },
         reason: x.reason,
