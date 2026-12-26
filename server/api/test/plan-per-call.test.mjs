@@ -106,6 +106,17 @@ const MARKED = {
   'agency-levels.mjs': ["`${PLAN_PER_CALL} SELECT coalesce(sum(amount) FILTER (WHERE kind IN ('level', 'reversal')), 0) AS level"],
   // weekNumbersMany: the lists ask for a few agencies (a parent's sub-agencies) or all of them (tree, roster, levels).
   'agency-lib.mjs': ['`${PLAN_PER_CALL} SELECT agency_id, coalesce(sum(n), 0) AS base, count(*) FILTER (WHERE n >= $4)::int AS active'],
+  // Ajans / Yayıncı performans analizi: one agency or all of them, a day or a year; one streamer's little or very much.
+  'agency-analysis.mjs': [
+    '`${PLAN_PER_CALL} WITH ${REVERSED} SELECT k.agency_id, k.streamer_id,',
+    '`${PLAN_PER_CALL} SELECT m.agency_id, m.streamer_id, max(m.joined_at)',
+    '`${PLAN_PER_CALL} WITH ${stays(`SELECT m.agency_id AS key,',
+    "`${PLAN_PER_CALL} SELECT ${DAY_OF('e.occurred_at')} AS day, e.source_type,",
+    "`${PLAN_PER_CALL} SELECT ${DAY_OF('g.created_at')} AS day, count(DISTINCT g.sender)",
+    "`${PLAN_PER_CALL} SELECT ${DAY_OF('f.created_at')} AS day, count(*)::int AS n FROM follows f",
+    '`${PLAN_PER_CALL} WITH ${stays("SELECT 1 AS key,',
+    '`${PLAN_PER_CALL} WITH ${REVERSED} SELECT a.code, a.name,',
+  ],
   'family-score.mjs': ['`${PLAN_PER_CALL} SELECT e.*, u.name, u.public_no, a.name AS actor_name, a.public_no AS actor_no FROM family_score_events e'],
   'team.mjs': ['`${PLAN_PER_CALL} SELECT n.* FROM team_notices n WHERE ${MINE} AND ($2::bigint IS NULL OR n.id < $2)'],
   'relationship-life.mjs': ['`${PLAN_PER_CALL} SELECT gift_id, sender, count, unit_price, created_at FROM gift_events'],
