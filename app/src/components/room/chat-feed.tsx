@@ -15,6 +15,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Animated, AppState, FlatList, PanResponder, Pressable, View, useWindowDimensions, type ListRenderItem, type ListViewToken } from 'react-native';
 
 import { Text } from '@/components/text';
+import { StickersHidden } from '@/components/sticker-rest';
 import { cameAtOnce, filterFeed, type FeedMsg, type FeedTab } from '@/lib/chat-feed';
 import { FLASH_MS, chipLabel, mentionChip, type MentionMark } from '@/lib/mention-chip';
 import { CHAT_DEFAULT, CHAT_MAX, CHAT_MIN, clampChatShare, getChatShare, isLargeChat, setChatShare, toggledChatShare } from '@/lib/room-chat-size';
@@ -445,25 +446,27 @@ function FeedList({
       {data.length === 0 ? (
         <Text style={s.empty}>{empty}</Text>
       ) : (
-        <FlatList
-          key={round}
-          ref={ref}
-          strictMode
-          data={data}
-          inverted
-          keyExtractor={keyOf}
-          renderItem={drawRow}
-          contentContainerStyle={tight ? TIGHT : LOOSE}
-          initialNumToRender={16}
-          windowSize={9}
-          scrollEventThrottle={100}
-          extraData={flash}
-          viewabilityConfig={VIEWABLE}
-          onViewableItemsChanged={onViewable}
-          onScrollToIndexFailed={onScrollToIndexFailed}
-          maintainVisibleContentPosition={FOLLOW}
-          onScroll={onScroll}
-        />
+        <StickersHidden.Provider value={!active}>
+          <FlatList
+            key={round}
+            ref={ref}
+            strictMode
+            data={data}
+            inverted
+            keyExtractor={keyOf}
+            renderItem={drawRow}
+            contentContainerStyle={tight ? TIGHT : LOOSE}
+            initialNumToRender={16}
+            windowSize={9}
+            scrollEventThrottle={100}
+            extraData={flash}
+            viewabilityConfig={VIEWABLE}
+            onViewableItemsChanged={onViewable}
+            onScrollToIndexFailed={onScrollToIndexFailed}
+            maintainVisibleContentPosition={FOLLOW}
+            onScroll={onScroll}
+          />
+        </StickersHidden.Provider>
       )}
       {away && unread > 0 && (
         <Pressable

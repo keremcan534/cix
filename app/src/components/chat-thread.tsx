@@ -941,7 +941,7 @@ const DmRow = memo(function DmRow({
           ) : item.gift ? (
             <GiftLine gift={item.gift} text={item.text} onPlay={() => acts.replay(item, item.gift!)} onLongPress={() => acts.pick(item)} />
           ) : (
-            !(item.image && item.text === 'Fotoğraf') && <MessageText text={inviteOf(item)?.line ?? item.text} style={[styles.bubbleText, item.retracted && styles.retractedText]} />
+            !(item.image && item.text === 'Fotoğraf') && <MessageText text={inviteOf(item)?.line ?? item.text} at={item.at} style={[styles.bubbleText, item.retracted && styles.retractedText]} />
           )}
           {item.paidPhoto && <PaidMark p={item.paidPhoto} />}
           {item.room ? <RoomCard room={item.room} /> : inviteOf(item) && <SharedRoomCard invite={inviteOf(item)!} />}
@@ -991,7 +991,7 @@ const DmRow = memo(function DmRow({
         ) : item.gift ? (
           <GiftLine gift={item.gift} text={item.text} theirs onPlay={() => acts.replay(item, item.gift!)} onLongPress={() => acts.pick(item)} />
         ) : (
-          !(item.image && item.text === 'Fotoğraf') && item.paidPhoto?.state !== 'locked' && <MessageText text={inviteOf(item)?.line ?? item.text} style={[styles.bubbleText, styles.theirsText, theirDress && { color: '#fff' }, item.retracted && styles.retractedText]} />
+          !(item.image && item.text === 'Fotoğraf') && item.paidPhoto?.state !== 'locked' && <MessageText text={inviteOf(item)?.line ?? item.text} at={item.at} style={[styles.bubbleText, styles.theirsText, theirDress && { color: '#fff' }, item.retracted && styles.retractedText]} />
         )}
         {item.room ? <RoomCard room={item.room} theirs /> : inviteOf(item) && <SharedRoomCard invite={inviteOf(item)!} theirs />}
         {item.event && <EventCard event={item.event} theirs />}
