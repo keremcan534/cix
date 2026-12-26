@@ -1,5 +1,5 @@
 // Telefon sesi (owners, 26 Dec 2026: "telefonda çalıyorsam odaya gitsin"; docs/TELEFON_SESI.md): what other apps play on
-// the phone (YouTube, Spotify…) goes to the room in my mic's track. This is the order of it: the server allows it and
+// the phone (YouTube…) goes to the room in my mic's track. This is the order of it: the server allows it and
 // takes the room's place for it (server/api/dj-live.mjs), Android asks the user, the voice engine moves the mic's track
 // to music quality (lib/livekit-engine), and whichever of them ends it ends the rest. The phone's own parts are given
 // from outside (lib/phone-sound), so Node tests can run it.

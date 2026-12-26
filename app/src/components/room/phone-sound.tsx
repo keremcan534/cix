@@ -86,13 +86,13 @@ function useQuiet(on: boolean) {
 
 const STEPS = [
   'Başlat’a bas. Android ekran paylaşma izni sorar, onayla. Ekranın görülmez; odaya yalnızca ses gider.',
-  'YouTube, Spotify gibi bir uygulamada müziği aç. Oda arkada açık kalır.',
+  'YouTube gibi bir uygulamada müziği aç. Oda arkada açık kalır.',
   'Bitince buradan ya da bildirimden durdur.',
 ];
 const NOTES = [
   'Telefonda çalan başka videolar ve sesler de odaya gider.',
   'Mikrofonunu kapatırsan müzik de durur.',
-  'Bazı uygulamalar sesini vermez; onlarda odaya ses gitmez.',
+  'Chrome gibi bazı uygulamalar sesini vermez; onlarda odaya ses gitmez.',
   'Kulaklık takarsan ses odaya daha temiz gider.',
 ];
 

@@ -23,7 +23,7 @@ import expo.modules.similardenoise.AiDenoise
 /**
  * Runs while the phone's sound goes to the room: Android gives it only to a foreground service of this type, started
  * after the user's consent. Its notification says so and stops it with one tap, from any app. It ends by itself when
- * Android takes the consent back (the status bar's own stop, on newer phones the lock screen). Main thread only.
+ * Android takes the consent back (the status bar's own stop, on some phones the lock screen). Main thread only.
  */
 @RequiresApi(Build.VERSION_CODES.Q)
 class PhoneSoundService : Service() {
@@ -108,8 +108,14 @@ class PhoneSoundService : Service() {
 
   private fun build(intent: Intent): Notification {
     val title = intent.getStringExtra(EXTRA_TITLE) ?: "Similar Club"
+    // Without a sound, but not a "silent" one: Android folds those of an app into one line (the room has its own there),
+    // and the stop button would be out of sight.
     (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(
-      NotificationChannel(CHANNEL, intent.getStringExtra(EXTRA_CHANNEL) ?: title, NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) },
+      NotificationChannel(CHANNEL, intent.getStringExtra(EXTRA_CHANNEL) ?: title, NotificationManager.IMPORTANCE_DEFAULT).apply {
+        setShowBadge(false)
+        setSound(null, null)
+        enableVibration(false)
+      },
     )
     val open = packageManager.getLaunchIntentForPackage(packageName)?.apply { flags = Intent.FLAG_ACTIVITY_SINGLE_TOP }
     val tap = open?.let { PendingIntent.getActivity(this, NOTIFICATION_ID, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE) }
@@ -123,7 +129,8 @@ class PhoneSoundService : Service() {
       .setContentIntent(tap)
       .addAction(0, intent.getStringExtra(EXTRA_STOP) ?: "×", stop)
       .setOngoing(true)
-      .setSilent(true)
+      .setGroup(CHANNEL)
+      .setOnlyAlertOnce(true)
       .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
       .build()
   }

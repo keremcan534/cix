@@ -6,7 +6,7 @@ YouTube'dan çalan şarkı odaya gitmiyordu. Karar: Android'de telefonun kendi s
 ## Ne yapar
 
 Odada **Menü › Müzik › Telefonunda çalanı odaya ver › Başlat**. Android ekran paylaşma izni sorar (her seferinde; bunu
-uygulama kaldıramaz), onaylanınca YouTube, Spotify gibi bir uygulamada ne çalıyorsa odadakiler duyar. Ekran görüntüsü
+uygulama kaldıramaz), onaylanınca YouTube gibi bir uygulamada ne çalıyorsa odadakiler duyar. Ekran görüntüsü
 alınmaz. Oda arkada açık kalır, telefonda "Telefonunun sesi odaya gidiyor" bildirimi durur ve **Durdur** düğmesi vardır.
 
 - **Odaya giden ses:** çubukla ayarlanır.
@@ -33,9 +33,13 @@ alınmaz. Oda arkada açık kalır, telefonda "Telefonunun sesi odaya gidiyor" b
   çalışır; müzik bunların **ardından** karışır. Özellik kapalıyken mikrofonun yolunda ek bir şey yoktur.
 - **Mikrofon kapanırsa müzik de durur:** ses aynı mikrofon akışından gider. Ses motorunda Android için ikinci bir ses yolu
   yok (WebRTC m150 kaynağına bakıldı). Bu yüzden koltuk da "konuşuyor" halkası yakar ve ses monodur.
-- **Bazı uygulamalar sesini vermez** (korumalı yayınlar). Hangilerinin verdiği telefonda tek tek denenmeli.
+- **Bazı uygulamalar sesini vermez.** YouTube uygulaması verir, **Chrome vermez** (kendi ayarında yasak; 26 Aralık 2026,
+  Android 16). Chrome'da açılan YouTube sayfası da bu yüzden gitmez. Spotify, YouTube Music ve TikTok denenmedi.
 - Telefonda çalan her video ve ses gider. Aramalar, zil ve bildirim sesleri ile uygulamamızın kendi sesleri gitmez.
-- Yeni Android'lerde telefon kilitlenince Android bunu durdurur; uygulama söyler, yeniden açılır.
+- Ekran PIN'le kilitlenince de sürer (Android 16, görüntü alınmadığı için). Kilitte durduran bir telefon olursa uygulama
+  söyler, yeniden açılır.
+- Bildirim sessizdir ama "sessiz" sınıfında değildir: Android o sınıfta iki bildirimimizi tek satırda toplayıp **Durdur**
+  düğmesini gizliyordu.
 - YouTube Premium olmadan YouTube, ekranından çıkılınca susar; oda arkadayken YouTube ekranda kalmalıdır.
 - **iPhone'da yok:** iPhone bir uygulamaya öbürünün sesini böyle vermez. iPhone'daki kişi duyar, veremez.
 - **Eski uygulama:** duyar; yalnız şeridi ve düğmeyi görmez. Android 10'dan eski telefonda düğme çıkmaz.
@@ -64,11 +68,22 @@ istenir (odada Müzik › Telefonunda çalanı odaya ver › Başlat › izin �
 - Sunucu: `server/api/dj-live.mjs` `source: 'phone'`; LiveKit özniteliği `dj: "phone"` (eski uygulamalar yalnız `"1"` okur).
   `music.mjs` parça başlatmadan, `room-video.mjs` YouTube ekranını açmadan önce sorar (`phoneSoundOf`, `phoneMakesWay`).
 
-## Telefonda denenecekler
+## Sanal telefonda denendi (26 Aralık 2026, Android 16)
 
-1. YouTube, YouTube Music, Spotify, TikTok, tarayıcı: hangisinin sesi gidiyor?
-2. Karşı tarafta müzik temiz mi, üstüne konuşunca ikisi de duyuluyor mu? Hoparlörle ve kulaklıkla ayrı ayrı.
-3. Uygulama arkadayken 10 dakika kesintisiz sürüyor mu?
-4. Bildirimden durdurma, ekranı kilitleme, mikrofonu kapatıp açma, mikrofondan inme.
-5. "Sesim de gitsin" kapalıyken konuşma gerçekten gitmiyor mu; yayın bitince mikrofon kapanıyor mu?
-6. Kapattıktan sonra mikrofon eskisi gibi mi (gürültü engelleme, yankı)?
+Odadaki ikinci kişinin duyduğu ses saniye saniye ölçüldü. Geçenler:
+
+- Deneme müziği ve YouTube uygulaması odaya kesintisiz gitti; üstüne konuşunca ikisi de duyuldu (48 kHz).
+- YouTube öndeyken 10 dakika sürdü, 26 konuşmanın hepsi ulaştı. 12 kez aç-kapa yapıldı, mikrofon her seferinde eskisi gibi kaldı.
+- Ses çubuğu, "Sesim de gitsin", mikrofonu kapatıp açma, bildirimden durdurma, izinde vazgeçme, PIN'li kilit, odadan çıkma.
+- Sesini vermeyen uygulamada uyarı yazısı; mikrofonda değilken ve oda müziği çalarken uyarı.
+- Yetki: yönetici şarkı başlatınca DJ'nin telefon sesi durdu; sahibin telefonu çalarken DJ başlatamadı.
+
+Sanal telefonun kendi mikrofonu, bilgisayar yüklenince okuma hatası verip susar (`pcm_readi failed`, telefon sesi kapalıyken de).
+Bu bizim hatamız değildir; denerken önce buna bakılır.
+
+## Gerçek telefonda denenecekler
+
+1. YouTube Music, Spotify, TikTok: hangisinin sesi gidiyor?
+2. Hoparlörden çalarken karşı tarafta yankı ya da çift ses var mı? Kulaklıkla nasıl?
+3. Samsung ve Xiaomi'de uygulama arkadayken 10 dakika kesintisiz sürüyor mu?
+4. Kapattıktan sonra mikrofon eskisi gibi mi (gürültü engelleme, yankı)?
