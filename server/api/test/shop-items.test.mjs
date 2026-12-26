@@ -398,7 +398,7 @@ describe('Yönetim › Mağaza', () => {
     assert.ok(f.art.motion.bytes > 0);
     // Phones: the hole's place and the moving version beside the still picture an older app draws (centred). This
     // stand-in WebP's frames can't be decoded, so its drawn part isn't known: no reach, drawn as before.
-    assert.deepEqual((await inCatalog(f.id)).art, { url: still, hole: 0.27, at: { x: 0.5, y: 0.42 }, motion: { url: moving } });
+    assert.deepEqual((await inCatalog(f.id)).art, { url: `${still}?w=640`, hole: 0.27, at: { x: 0.5, y: 0.42 }, motion: { url: moving } });
     // A bigger hole must still fit where it is; the middle is no place at all for the phones.
     await refused(post('/update', { id: f.id, hole: 0.45 }), 400, /taşıyor/);
     assert.deepEqual((await ok(post('/update', { id: f.id, holeX: 0.5, holeY: 0.5 }), 'ortaya')).item.art.at, { x: 0.5, y: 0.5 });
@@ -410,7 +410,7 @@ describe('Yönetim › Mağaza', () => {
     assert.deepEqual([bare.art.url, bare.art.motion], [still, null]);
     // The still picture alone is measured again (where Pillow is): the stand-in disc reaches a third of the picture
     // round its middle, 43–214 of its 256 px (to 0.001 outward: never less than drawn).
-    assert.deepEqual((await inCatalog(f.id)).art, { url: still, hole: 0.27, ...(pillowOk ? { reach: { x: 0.336, top: 0.333, bottom: 0.336 } } : {}) });
+    assert.deepEqual((await inCatalog(f.id)).art, { url: `${still}?w=640`, hole: 0.27, ...(pillowOk ? { reach: { x: 0.336, top: 0.333, bottom: 0.336 } } : {}) });
     await refused(post('/update', { id: 'fr-neon', motion: moving }), 400, /Önce çerçevenin yeni resmini yükleyin/);
     await refused(post('/update', { id: 'fr-neon', holeX: 0.5, holeY: 0.4 }), 400, /Önce çerçevenin yeni resmini yükleyin/);
 
@@ -475,7 +475,7 @@ describe('Yönetim › Mağaza', () => {
     const e = (await ok(add({ plate: look, icon }), 'ekle')).item;
     const want = { ...look, bold: true, show: true, shadow: { color: '#FF00FF', size: 0.35 } };
     assert.deepEqual([e.plate, e.icon], [want, { url: icon, px: 192 }]);
-    assert.deepEqual(await inCatalog(e.id), { sku: e.id, kind: 'entry', name: 'Parlak Giriş', price: 800, days: 30, minVip: 0, plans: [{ days: 7, price: 280 }, { days: 15, price: 480 }], video: true, plate: want, icon: { url: icon } });
+    assert.deepEqual(await inCatalog(e.id), { sku: e.id, kind: 'entry', name: 'Parlak Giriş', price: 800, days: 30, minVip: 0, plans: [{ days: 7, price: 280 }, { days: 15, price: 480 }], video: true, plate: want, icon: { url: `${icon}?w=640` } });
 
     // No name over the clip: the plate keeps its place and look for when it is written again.
     const off = (await ok(post('/update', { id: e.id, plate: { ...want, show: false } }), 'yazısız')).item;
@@ -654,7 +654,7 @@ describe('Yönetim › Mağaza', () => {
     // every app's parser builds the art from the fields it knows, so an older one draws it as before.
     const reach = { x: 0.3, top: 0.45, bottom: 0.3 };
     assert.deepEqual(f.art.reach, reach);
-    assert.deepEqual((await inCatalog(f.id)).art, { url: still, hole: 0.2, at: { x: 0.5, y: 0.55 }, reach });
+    assert.deepEqual((await inCatalog(f.id)).art, { url: `${still}?w=640`, hole: 0.2, at: { x: 0.5, y: 0.55 }, reach });
     assert.ok((await catalog('')).v > c0.v);
 
     // Never less than the photo itself: a bigger hole reaches past the drawn part below and across.
@@ -667,7 +667,7 @@ describe('Yönetim › Mağaza', () => {
     // 6 / 128 and 122 / 128 across, the still picture's 0.1 at the top, 109 / 128 at the bottom (outward to 0.0001).
     assert.deepEqual(m.art.box, { l: 0.0468, t: 0.1, r: 0.9532, b: 0.8516 });
     // Across 0.4532 from the hole's centre, to 0.001 outward (never less than drawn, so the frame is never cut): 0.454.
-    assert.deepEqual((await inCatalog(f.id)).art, { url: still, hole: 0.35, at: { x: 0.5, y: 0.55 }, motion: { url: moving }, reach: { x: 0.454, top: 0.45, bottom: 0.35 } });
+    assert.deepEqual((await inCatalog(f.id)).art, { url: `${still}?w=640`, hole: 0.35, at: { x: 0.5, y: 0.55 }, motion: { url: moving }, reach: { x: 0.454, top: 0.45, bottom: 0.35 } });
     assert.equal((await boxRow(f.id)).of, 'still+motion');
     // The moving version taken away: the still picture alone again.
     await ok(post('/update', { id: f.id, motion: null, hole: 0.2 }), 'hareketsiz');
@@ -679,7 +679,7 @@ describe('Yönetim › Mağaza', () => {
     const b = (await ok(post('/update', { id: f.id, art: broken }), 'okunamayan resim')).item;
     assert.deepEqual([b.art.url, b.art.box, b.art.reach], [broken, null, null]);
     assert.deepEqual(await boxRow(f.id), { art_box_l: null, art_box_t: null, art_box_r: null, art_box_b: null, of: 'still' });
-    assert.deepEqual((await inCatalog(f.id)).art, { url: broken, hole: 0.2, at: { x: 0.5, y: 0.55 } });
+    assert.deepEqual((await inCatalog(f.id)).art, { url: `${broken}?w=640`, hole: 0.2, at: { x: 0.5, y: 0.55 } });
     const n = (await ok(post('', { kind: 'frame', name: 'Bozuk Resim', price: 700, days: 30, art: await upload(admin, 'shopframe', framePng(200, drawn, { broken: true }), 'image/png') }), 'yeni okunamayan')).item;
     assert.equal(n.art.reach, null);
     assert.equal((await inCatalog(n.id)).art.reach, undefined);
@@ -776,7 +776,7 @@ describe('Yönetim › Mağaza', () => {
       const f = (await ok(post('', { kind: 'frame', name: 'WebP Bekleyen', price: 600, days: 30, art: still, hole: 0.2, motion: moving }), 'hareketli')).item;
       assert.deepEqual([f.art.box, f.art.reach], [null, null]);
       assert.equal((await boxRow(f.id)).of, 'none', 'WebP okunamadı: sonra yine denenir');
-      assert.deepEqual((await inCatalog(f.id)).art, { url: still, hole: 0.2, motion: { url: moving } });
+      assert.deepEqual((await inCatalog(f.id)).art, { url: `${still}?w=640`, hole: 0.2, motion: { url: moving } });
       // A still PNG is measured all the same.
       const png = await upload(admin, 'shopframe', framePng(200, ring(40, 30, 160, 170)), 'image/png');
       const g = (await ok(post('', { kind: 'frame', name: 'WebP Beklemeyen', price: 600, days: 30, art: png, hole: 0.2 }), 'durağan')).item;
@@ -806,7 +806,7 @@ describe('Yönetim › Mağaza', () => {
       // 0.15–0.85 across and 0.2–0.8 down still, 6 / 128 at the top moving.
       assert.deepEqual(x.art.box, { l: 0.15, t: 0.0468, r: 0.85, b: 0.8 });
       assert.equal((await boxRow(f.id)).of, 'still+motion');
-      assert.deepEqual((await inCatalog(f.id)).art, { url: still2, hole: 0.2, motion: { url: moving2 }, reach: { x: 0.35, top: 0.454, bottom: 0.3 } });
+      assert.deepEqual((await inCatalog(f.id)).art, { url: `${still2}?w=640`, hole: 0.2, motion: { url: moving2 }, reach: { x: 0.35, top: 0.454, bottom: 0.3 } });
       assert.deepEqual(
         h.logs.slice(from).filter((l) => l.startsWith(`shop frame measured: ${f.id}`)),
         [`shop frame measured: ${f.id} 0.15–0.85 × 0.0468–0.8`],
@@ -831,7 +831,7 @@ describe('Yönetim › Mağaza', () => {
     const f = (await ok(post('', { kind: 'frame', name: 'Pythonsuz Çerçeve', price: 400, days: 7, art: still, hole: 0.25 }), 'Python yokken')).item;
     assert.deepEqual([f.art.url, f.art.box, f.art.reach], [still, null, null]);
     assert.equal((await boxRow(f.id)).of, 'none', 'ölçülmedi: sonra denenir');
-    assert.deepEqual((await inCatalog(f.id)).art, { url: still, hole: 0.25 });
+    assert.deepEqual((await inCatalog(f.id)).art, { url: `${still}?w=640`, hole: 0.25 });
     await ok(post('/update', { id: f.id, hole: 0.3 }), 'Python yokken değişir');
     if (!pillowOk) return;
 
@@ -846,7 +846,7 @@ describe('Yönetim › Mağaza', () => {
       listed = await inCatalog(f.id);
     }
     // 20–180 across and 30–170 down, round the middle.
-    assert.deepEqual(listed.art, { url: still, hole: 0.3, reach: { x: 0.4, top: 0.35, bottom: 0.35 } });
+    assert.deepEqual(listed.art, { url: `${still}?w=640`, hole: 0.3, reach: { x: 0.4, top: 0.35, bottom: 0.35 } });
     assert.ok((await catalog('')).v > before.v, 'telefonlar kataloğu yeniden okur');
     assert.deepEqual(await boxRow(f.id), { art_box_l: '0.1000', art_box_t: '0.1500', art_box_r: '0.9000', art_box_b: '0.8500', of: 'still' });
     // The frames measured before (and the one whose picture can't be read) aren't measured again.

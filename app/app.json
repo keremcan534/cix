@@ -122,6 +122,7 @@
       "./plugins/with-animated-webp",
       "./plugins/with-large-heap",
       "./plugins/with-safe-text-input",
+      "./plugins/with-image-cache",
       [
         "expo-secure-store",
         {

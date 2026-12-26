@@ -123,4 +123,60 @@ describe('hediye videoları telefonda', () => {
     await until(() => files().length === 0, 'klasör boşalsın');
     assert.equal(fx.fxMedia('gift', 'g6'), null);
   });
+
+  test('internet kesilince sıra yanmaz: aynı klipten sürer; beklenen klip sıranın önüne geçer; dolu telefonda durur', async () => {
+    const fx = await import('@/lib/fx-videos');
+    const many = Array.from({ length: 8 }, (_, i): FxVideo => ({ kind: 'gift', id: `y${i}`, url: `/api/fx/g/y${i}.mp4?v=0123456789ab`, bytes: 50 + i, ms: 5000 }));
+    many.forEach((v) => server.set(v.url, clip(v.bytes)));
+    const real = (globalThis as { __download?: unknown }).__download as (url: string, o?: { sessionType?: number }) => Promise<{ status: number; body?: Buffer }>;
+    const tried: string[] = [];
+    const swap = (f: typeof real) => ((globalThis as { __download?: unknown }).__download = f);
+    // No network: one clip is tried, the line waits (before, all eight were marked failed within a second and none came
+    // again until the app was opened anew).
+    swap(async (url) => {
+      tried.push(url);
+      throw new Error('ağ yok');
+    });
+    fx.setFxVideos(many, { prefetch: true });
+    await until(() => tried.length > 0, 'ilk deneme');
+    await tick();
+    assert.equal(tried.length, 1, 'yalnız biri denendi');
+
+    // Back on the screen with the network there: the line goes on from the same clip.
+    const order: string[] = [];
+    let go: () => void = () => {};
+    const gate = new Promise<void>((r) => (go = r));
+    swap(async (url, o) => {
+      order.push(/[yz]\d/.exec(url)![0]);
+      if (order.length === 1) await gate;
+      return real(url, o);
+    });
+    fx.resumeFx();
+    await until(() => order.length === 1, 'yeniden');
+    assert.equal(order[0], 'y0');
+    // A gift in the room needs the sixth, and one was picked in the gift box: neither waits for the line.
+    assert.equal(fx.fxMedia('gift', 'y5'), null);
+    fx.warmFx('gift', 'y6');
+    await until(() => !!fx.fxMediaKept('gift', 'y5') && !!fx.fxMediaKept('gift', 'y6'), 'beklenenler insin');
+    assert.equal(fx.fxMediaKept('gift', 'y0'), null, 'sıradaki hâlâ iniyor');
+    go();
+    await until(() => many.every((v) => !!fx.fxMediaKept('gift', v.id)), 'hepsi insin');
+    assert.equal(order.length, 8, 'her klip bir kez');
+
+    // A phone with little room left: nothing is fetched ahead, what is needed still comes.
+    (globalThis as { __freeDisk?: number }).__freeDisk = 1000;
+    const more = Array.from({ length: 2 }, (_, i): FxVideo => ({ ...many[i], id: `z${i}`, url: `/api/fx/g/z${i}.mp4?v=0123456789ab` }));
+    more.forEach((v) => server.set(v.url, clip(v.bytes)));
+    fx.setFxVideos([...many, ...more], { prefetch: true });
+    await tick();
+    assert.equal(order.length, 8);
+    fx.fxMedia('gift', 'z1');
+    await until(() => !!fx.fxMediaKept('gift', 'z1'), 'gereken yine iner');
+    assert.equal(fx.fxMediaKept('gift', 'z0'), null);
+    delete (globalThis as { __freeDisk?: number }).__freeDisk;
+    fx.resumeFx();
+    await until(() => !!fx.fxMediaKept('gift', 'z0'), 'yer açılınca sürer');
+    swap(real);
+    fx.setFxVideos([], { prefetch: false });
+  });
 });

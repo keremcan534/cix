@@ -1,8 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useLocalSearchParams } from 'expo-router';
 import { router } from '@/lib/router';
-import { Fragment, useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Image, Pressable, ScrollView, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ComponentRef, type ReactNode } from 'react';
+import { FlatList, Image, Pressable, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { TabFadeScroll } from '@/components/tab-fade-scroll';
@@ -11,6 +11,8 @@ import { EntryEffect, type EntryFx, type EntryShow } from '@/components/fx/entry
 import { PlateName, VideoFx, entryClipOf } from '@/components/fx/video-fx';
 import { GlossButton, hueAt } from '@/components/fx/float';
 import { SCENES } from '@/components/fx/scenes';
+import { MotionScope } from '@/lib/motion-scope';
+import { gridRows, rowsInView, type GridRow, type RowsInView } from '@/lib/shelf-rows';
 import { SwipeSteps } from '@/lib/swipe-steps';
 import { Backdrop, PressableScale, glassChipOf } from '@/components/fx/surface';
 import { CoinPill, Header } from '@/components/ui';
@@ -45,6 +47,18 @@ const TABS: { kind: Tab; label: string; emoji: string }[] = [{ kind: 'season', l
 /** The kinds Çarşı's preview sheet shows (components/frame-preview): a touch on the card opens it. */
 const sheetKind = (k: string) => k === 'frame' || k === 'wave';
 
+/** A row's cards move only while the row is on the screen; the rows kept ready above and below it stand still. */
+function SeenRow({ id, seen, children }: { id: string; seen: RowsInView; children: ReactNode }) {
+  const has = useCallback(() => seen.has(id), [seen, id]);
+  return <MotionScope on={useSyncExternalStore(seen.subscribe, has, has)}>{children}</MotionScope>;
+}
+/** A row counts as on the screen when a quarter of it is, for a moment: one flying past in a fast scroll doesn't start. */
+const VIEW = { itemVisiblePercentThreshold: 25, minimumViewTime: 150 };
+
+type Pack = ReturnType<typeof livePacks>[number];
+/** One line of the shelves: items, or sticker packs on their own tab. */
+type ShelfRow = GridRow<{ c: Cosmetic; p?: undefined } | { p: Pack; c?: undefined }>;
+
 export default function StoreScreen() {
   const { coins, inventory, equipped, buyCosmetic, equip, packUnlocked, buyEmojiPack, vipLevel, settings, me, blocked } = useApp();
   // Mağaza hediyesi: a profile's or a room card's "Mağazadan hediye et" opens the shop with that person picked
@@ -58,10 +72,10 @@ export default function StoreScreen() {
   const [tab, setTab] = useState<Tab>('frame');
   // A sideways swipe on the shelves goes to the next or previous tab, which opens at its top.
   const [swipe] = useState(() => new SwipeSteps());
-  const shelves = useRef<ComponentRef<typeof ScrollView>>(null);
+  const shelves = useRef<ComponentRef<typeof FlatList<ShelfRow>>>(null);
   const pick = (k: Tab) => {
     setTab(k);
-    shelves.current?.scrollTo({ y: 0, animated: false });
+    shelves.current?.scrollToOffset({ offset: 0, animated: false });
   };
   // Sezonluk is always there: until the calendar is open (Canlı ayarlar calendar_on) and an item is linked, it says Yakında.
   const tabs = TABS;
@@ -167,6 +181,125 @@ export default function StoreScreen() {
     ]);
   };
 
+  const packCard = (p: Pack, i: number) => {
+    const owned = packUnlocked(p.id);
+    const hue = hueAt(i + 2);
+    return (
+      <Shelf key={p.id} hue={hue}>
+        <View style={styles.packPreview} accessibilityLabel={p.stickers.slice(0, 4).map((x) => x.name).join(', ')}>
+          {p.stickers.slice(0, 4).map((x) => (
+            <StickerArt key={x.id} id={x.id} size={30} />
+          ))}
+        </View>
+        <Text style={styles.name}>{p.name}</Text>
+        <Text style={styles.meta}>
+          {p.stickers.length} çıkartma · {p.animated ? 'animasyonlu · kalıcı' : p.price || p.minVip ? 'kalıcı' : 'ücretsiz'}
+        </Text>
+        {/* Pinned to the card bottom, as on the other tabs. */}
+        <View style={styles.cta}>
+          {owned ? (
+            <Text style={styles.owned}>✓ Açık</Text>
+          ) : p.soon || (!liveMode() && (p.price > 0 || !!p.minVip)) ? (
+            <GlossButton label="Yakında" tone="locked" small icon={<Ionicons name="time-outline" size={12} color={t.dark ? '#C7D2E5' : t.colors.textDim} />} />
+          ) : p.minVip && !p.price ? (
+            <View>
+              <GlossButton label={`VIP ${p.minVip}`} tone="locked" small icon={<Ionicons name="lock-closed" size={12} color={t.dark ? '#C7D2E5' : t.colors.textDim} />} />
+            </View>
+          ) : (
+            <PressableScale
+              hitSlop={7}
+              onPress={() => {
+                const buyNow = () => {
+                  const err = buyEmojiPack(p.id);
+                  if (err) showAlert('Satın alınamadı', err);
+                };
+                // Coins go only after a yes, as with every other thing in the shop.
+                if (p.price <= 0) return buyNow();
+                showAlert(p.name, `${p.price.toLocaleString('tr-TR')} jeton karşılığında kalıcı olarak alınsın mı?`, [
+                  { text: 'Vazgeç', style: 'cancel' },
+                  { text: 'Satın al', onPress: buyNow },
+                ]);
+              }}
+            >
+              <GlossButton label={p.price > 0 ? p.price.toLocaleString('tr-TR') : 'Al'} small icon={<Icon3D name="coin" size={16} />} />
+            </PressableScale>
+          )}
+        </View>
+      </Shelf>
+    );
+  };
+  const itemCard = (c: Cosmetic, i: number) => {
+    const isEquipped = equipped[c.kind] === c.id;
+    return (
+      <Shelf
+        hue={c.color?.[0] ?? hueAt(i)}
+        on={isEquipped}
+        onPress={previewOf(c)}
+        key={c.id}
+        label={previewOf(c) ? `${c.name} önizle` : undefined}
+        // Mağaza hediyesi: a small 🎁 in the corner ("Kullanılıyor" has the other one); the card stays as it was.
+        corner={
+          canGift(c) ? (
+            <Pressable onPress={() => setGiftShown(c.id)} hitSlop={8} style={styles.giftBtn} accessibilityRole="button" accessibilityLabel={`${c.name} hediye et`}>
+              <Ionicons name="gift-outline" size={13} color={t.semantic.action} />
+            </Pressable>
+          ) : undefined
+        }
+      >
+        {/* One height for every kind of preview, so names and durations line up across a row. */}
+        <View style={styles.previewSlot}>
+          <ItemPreview item={c} avatar={me.avatar} voice={voiceOf(me.gender, me.showGender !== false)} still={settings.reduceMotion} />
+        </View>
+        <Text style={styles.name} numberOfLines={2}>
+          {c.name}
+        </Text>
+        {durationsOf(c) && !inventory.has(c.id) ? (
+          <View style={styles.durations} accessibilityRole="radiogroup" accessibilityLabel="Süre">
+            {durationsOf(c)!.map((o) => {
+              const on = o.days === chosenOf(c).days;
+              return (
+                <Pressable key={o.days} onPress={() => setPicked((m) => ({ ...m, [c.id]: o.days }))} hitSlop={4} style={[styles.duration, on && styles.durationOn]} accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={`${o.days} gün, ${o.price > 0 ? `${o.price.toLocaleString('tr-TR')} jeton` : 'ücretsiz'}`}>
+                  <Text style={[styles.durationText, on && styles.durationTextOn]}>{o.days}g</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : (
+          <Text style={styles.meta}>
+            {c.days ? `${c.days} gün` : 'Kalıcı'}
+            {c.minVip ? ` · VIP ${c.minVip}+` : ''}
+          </Text>
+        )}
+        {/* Pinned to the card bottom so prices line up when a name wraps to two lines. No Önizle button
+            (owners, 14 Dec 2026): a touch on the card opens the preview. */}
+        <View style={[styles.cta, styles.ctaRow]}>{cta(c)}</View>
+      </Shelf>
+    );
+  };
+  // Drawn by the row (lib/shelf-rows): the rows near the screen only, so a shelf of a hundred frames opens and scrolls
+  // as one of ten does, and only the pictures someone comes to are fetched.
+  const rows: ShelfRow[] =
+    tab === 'emoji'
+      ? gridRows(stickerPacks.filter((p) => !p.roomOnly && !p.retired && p.stickers.length > 0).map((p) => ({ p })), (x) => x.p.id)
+      : gridRows(items.map((c) => ({ c })), (x) => x.c.id, (x) => (tab === 'season' ? (x.c.season ?? null) : null));
+  const [seen] = useState(rowsInView);
+  const [onSeen] = useState(() => ({ viewableItems }: { viewableItems: { item: ShelfRow }[] }) => seen.set(viewableItems.map((v) => v.item.key)));
+  const drawRow = ({ item: row }: { item: ShelfRow }) =>
+    'head' in row ? (
+      // Sezonluk: the event's name over its first item (Koç Burcu, Yılbaşı …).
+      <Text style={styles.seasonHead} numberOfLines={1}>
+        {row.head}
+      </Text>
+    ) : (
+      <SeenRow id={row.key} seen={seen}>
+        <View style={styles.row}>{row.items.map(({ item: x, at }) => (x.p ? packCard(x.p, at) : itemCard(x.c, at)))}</View>
+      </SeenRow>
+    );
+  const note =
+    tab === 'season'
+      ? items.length ? 'Burç sezonlarının ve özel günlerin ürünleri; her biri kendi döneminde satılır.' : 'Yakında: burç sezonlarının ve özel günlerin çerçeve, balon ve efektleri burada olacak.'
+      : tab === 'emoji' ? 'Standart emojiler herkese ücretsiz. Buradaki paketler özel çizim çıkartmalardır.' : null;
+
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: t.colors.bg }}>
       <Backdrop scene={SCENES.store} />
@@ -201,114 +334,21 @@ export default function StoreScreen() {
       )}
 
       <View style={{ flex: 1 }} {...swipe.pan.panHandlers}>
-      <ScrollView ref={shelves} contentContainerStyle={styles.grid}>
-        {tab === 'season' && <Text style={styles.freeNote}>{items.length ? 'Burç sezonlarının ve özel günlerin ürünleri; her biri kendi döneminde satılır.' : 'Yakında: burç sezonlarının ve özel günlerin çerçeve, balon ve efektleri burada olacak.'}</Text>}
-        {tab === 'emoji' && <Text style={styles.freeNote}>Standart emojiler herkese ücretsiz. Buradaki paketler özel çizim çıkartmalardır.</Text>}
-        {tab === 'emoji'
-          ? stickerPacks.filter((p) => !p.roomOnly && !p.retired && p.stickers.length > 0).map((p, i) => {
-              const owned = packUnlocked(p.id);
-              const hue = hueAt(i + 2);
-              return (
-                <Shelf key={p.id} hue={hue}>
-                  <View style={styles.packPreview} accessibilityLabel={p.stickers.slice(0, 4).map((x) => x.name).join(', ')}>
-                    {p.stickers.slice(0, 4).map((x) => (
-                      <StickerArt key={x.id} id={x.id} size={30} />
-                    ))}
-                  </View>
-                  <Text style={styles.name}>{p.name}</Text>
-                  <Text style={styles.meta}>
-                    {p.stickers.length} çıkartma · {p.animated ? 'animasyonlu · kalıcı' : p.price || p.minVip ? 'kalıcı' : 'ücretsiz'}
-                  </Text>
-                  {/* Pinned to the card bottom, as on the other tabs. */}
-                  <View style={styles.cta}>
-                    {owned ? (
-                      <Text style={styles.owned}>✓ Açık</Text>
-                    ) : p.soon || (!liveMode() && (p.price > 0 || !!p.minVip)) ? (
-                      <GlossButton label="Yakında" tone="locked" small icon={<Ionicons name="time-outline" size={12} color={t.dark ? '#C7D2E5' : t.colors.textDim} />} />
-                    ) : p.minVip && !p.price ? (
-                      <View>
-                        <GlossButton label={`VIP ${p.minVip}`} tone="locked" small icon={<Ionicons name="lock-closed" size={12} color={t.dark ? '#C7D2E5' : t.colors.textDim} />} />
-                      </View>
-                    ) : (
-                      <PressableScale
-                        hitSlop={7}
-                        onPress={() => {
-                          const buyNow = () => {
-                            const err = buyEmojiPack(p.id);
-                            if (err) showAlert('Satın alınamadı', err);
-                          };
-                          // Coins go only after a yes, as with every other thing in the shop.
-                          if (p.price <= 0) return buyNow();
-                          showAlert(p.name, `${p.price.toLocaleString('tr-TR')} jeton karşılığında kalıcı olarak alınsın mı?`, [
-                            { text: 'Vazgeç', style: 'cancel' },
-                            { text: 'Satın al', onPress: buyNow },
-                          ]);
-                        }}
-                      >
-                        <GlossButton label={p.price > 0 ? p.price.toLocaleString('tr-TR') : 'Al'} small icon={<Icon3D name="coin" size={16} />} />
-                      </PressableScale>
-                    )}
-                  </View>
-                </Shelf>
-              );
-            })
-          : items.map((c, i) => {
-              const isEquipped = equipped[c.kind] === c.id;
-              // Sezonluk: the event's name over its first item (Koç Burcu, Yılbaşı …).
-              const head = tab === 'season' && c.season && c.season.key !== items[i - 1]?.season?.key ? c.season.name : null;
-              return (
-                <Fragment key={c.id}>
-                {head && (
-                  <Text style={styles.seasonHead} numberOfLines={1}>
-                    {head}
-                  </Text>
-                )}
-                <Shelf
-                  hue={c.color?.[0] ?? hueAt(i)}
-                  on={isEquipped}
-                  onPress={previewOf(c)}
-                  label={previewOf(c) ? `${c.name} önizle` : undefined}
-                  // Mağaza hediyesi: a small 🎁 in the corner ("Kullanılıyor" has the other one); the card stays as it was.
-                  corner={
-                    canGift(c) ? (
-                      <Pressable onPress={() => setGiftShown(c.id)} hitSlop={8} style={styles.giftBtn} accessibilityRole="button" accessibilityLabel={`${c.name} hediye et`}>
-                        <Ionicons name="gift-outline" size={13} color={t.semantic.action} />
-                      </Pressable>
-                    ) : undefined
-                  }
-                >
-                  {/* One height for every kind of preview, so names and durations line up across a row. */}
-                  <View style={styles.previewSlot}>
-                    <ItemPreview item={c} avatar={me.avatar} voice={voiceOf(me.gender, me.showGender !== false)} still={settings.reduceMotion} />
-                  </View>
-                  <Text style={styles.name} numberOfLines={2}>
-                    {c.name}
-                  </Text>
-                  {durationsOf(c) && !inventory.has(c.id) ? (
-                    <View style={styles.durations} accessibilityRole="radiogroup" accessibilityLabel="Süre">
-                      {durationsOf(c)!.map((o) => {
-                        const on = o.days === chosenOf(c).days;
-                        return (
-                          <Pressable key={o.days} onPress={() => setPicked((m) => ({ ...m, [c.id]: o.days }))} hitSlop={4} style={[styles.duration, on && styles.durationOn]} accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={`${o.days} gün, ${o.price > 0 ? `${o.price.toLocaleString('tr-TR')} jeton` : 'ücretsiz'}`}>
-                            <Text style={[styles.durationText, on && styles.durationTextOn]}>{o.days}g</Text>
-                          </Pressable>
-                        );
-                      })}
-                    </View>
-                  ) : (
-                    <Text style={styles.meta}>
-                      {c.days ? `${c.days} gün` : 'Kalıcı'}
-                      {c.minVip ? ` · VIP ${c.minVip}+` : ''}
-                    </Text>
-                  )}
-                  {/* Pinned to the card bottom so prices line up when a name wraps to two lines. No Önizle button
-                      (owners, 14 Dec 2026): a touch on the card opens the preview. */}
-                  <View style={[styles.cta, styles.ctaRow]}>{cta(c)}</View>
-                </Shelf>
-                </Fragment>
-              );
-            })}
-      </ScrollView>
+      <FlatList
+        // Keyed by tab: each opens at its top with its own first rows.
+        key={tab}
+        ref={shelves}
+        data={rows}
+        keyExtractor={(r) => r.key}
+        renderItem={drawRow}
+        ListHeaderComponent={note ? <Text style={styles.freeNote}>{note}</Text> : undefined}
+        contentContainerStyle={styles.grid}
+        initialNumToRender={5}
+        maxToRenderPerBatch={3}
+        windowSize={5}
+        onViewableItemsChanged={onSeen}
+        viewabilityConfig={VIEW}
+      />
       </View>
       <Text style={styles.footer}>Kozmetik satın alımları komisyon programına dahil değildir.</Text>
       <FramePreviewSheet item={framePreview ? { ...framePreview, ...chosenOf(framePreview) } : null} onClose={() => setFrameShown(null)} footer={framePreview ? cta(framePreview, () => setFrameShown(null)) : undefined} />
@@ -341,7 +381,9 @@ const useStyles = makeStyles((t) => ({
   tabText: { color: t.colors.textDim, fontFamily: fonts.displayBold, fontSize: 13, lineHeight: 18 },
   tabRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   warn: { color: t.colors.gold, fontSize: 12, paddingHorizontal: 16, paddingBottom: 8 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10, paddingHorizontal: 16, paddingBottom: 30 },
+  grid: { rowGap: 10, paddingHorizontal: 16, paddingBottom: 30 },
+  // Cards of one line share its height, as in a wrapping grid.
+  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'stretch' },
   cta: { marginTop: 'auto', paddingTop: 2 },
   packPreview: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2, height: 64 },
   freeNote: { width: '100%', color: t.colors.textDim, fontSize: 12, textAlign: 'center' },

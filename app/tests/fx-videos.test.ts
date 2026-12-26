@@ -6,7 +6,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { fxFileName, fxSafetyMs, parseFxList, planFxSync, type FxVideo } from '@/lib/fx-videos-core';
+import { fxFileName, fxRetryMs, fxSafetyMs, parseFxList, planFxSync, type FxVideo } from '@/lib/fx-videos-core';
 import { parseLiveCatalog, parseSavedLiveCatalog } from '@/lib/live/catalog-live';
 
 const roket: FxVideo = { kind: 'gift', id: 'g6', url: '/api/fx/roket.mp4?v=0123456789ab', bytes: 2_716_520, ms: 5000 };
@@ -65,6 +65,26 @@ describe('hediye videoları: sunucunun listesi', () => {
     assert.deepEqual(planFxSync([roket, pist], [], true).fetch, [roket]);
     const there = planFxSync([roket, pist], ['d-seviye-1-aaaaaabbbbbb.mp4', 'd-seviye-1-000000000000.mp4'], true);
     assert.deepEqual(there.drop, ['d-seviye-1-000000000000.mp4']);
+  });
+
+  test('uzun liste: 200 klibin ötesi de okunur; önden inen ve telefonda duran bayt sınırlı, liste sırasıyla', () => {
+    // Up to 1.2.11 clips past the 200th were never fetched and their files deleted; the list had 175 on 26 Dec 2026.
+    const many = Array.from({ length: 1750 }, (_, i): FxVideo => ({ kind: 'gift', id: `x${i}`, url: `/api/fx/g/x${i}.mp4?v=0123456789ab`, bytes: 100, ms: 5000 }));
+    assert.equal(parseFxList(many)?.length, 1750);
+    const budget = { ahead: 1000, keep: 1500 };
+    assert.deepEqual(planFxSync(many, [], true, new Set(), budget).fetch, many.slice(0, 10), 'ilk 1000 bayt');
+    // What is there counts too, and stays as long as there is room; the lowest in the list go first.
+    const have = [...many.slice(0, 4), ...many.slice(100, 115)].map(fxFileName);
+    const plan = planFxSync(many, have, true, new Set(), budget);
+    assert.deepEqual(plan.fetch, many.slice(4, 10));
+    assert.deepEqual(plan.drop, many.slice(111, 115).map(fxFileName));
+    // Today's whole list fits.
+    const today = Array.from({ length: 175 }, (_, i): FxVideo => ({ ...many[i], bytes: 2_811_000 }));
+    assert.equal(planFxSync(today, [], true).fetch.length, 175);
+  });
+
+  test('ağ gidince bekleme: 30 saniyeden 5 dakikaya', () => {
+    assert.deepEqual([1, 2, 3, 4, 5, 50].map(fxRetryMs), [30_000, 60_000, 120_000, 240_000, 300_000, 300_000]);
   });
 
   test('güvenlik süresi klibin uzunluğuna göre', () => {
