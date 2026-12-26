@@ -13,16 +13,19 @@
 // update: their address comes with the catalog (lib/live/emoji-live stickerArt), a PNG/WebP drawn as an image or a
 // Lottie animation played like the Duygular ones; such a picture wins over the app's own. Names and emoji come from
 // there too.
-import { Image, StyleSheet, View, type StyleProp, type TextStyle } from 'react-native';
+import { useCallback, useContext, useState } from 'react';
+import { Image, Platform, StyleSheet, View, type StyleProp, type TextStyle } from 'react-native';
 
 import { Text } from '@/components/text';
 import { LottieSticker, type StickerPlay } from '@/components/lottie-sticker';
 import { StageDancer, type DancerArt } from '@/components/stage-dancer';
 import { SpriteSticker, type SpriteArt } from '@/components/sprite-sticker';
+import { StickersHidden } from '@/components/sticker-rest';
 import { isStageSticker, liveSticker, stickerArt } from '@/lib/live/emoji-live';
 import { bigEmojiSize, emojiOnlyCount, emojiRuns } from '@/lib/emoji-text';
 import { mentionRuns } from '@/lib/room-mention';
 import { MIRRORED_ART, MOVE_ART } from '@/lib/room-moves';
+import { restsAtOnce } from '@/lib/sticker-play';
 import { stickerIdOf, stickersOf as matchStickers, stickerText } from '@/lib/stickers';
 import { colors, fonts, inMyTone } from '@/theme';
 
@@ -463,19 +466,48 @@ const remoteSource = (uri: string) => {
 
 export type { StickerPlay };
 
-/** A sticker by id. One drawn facing the other way (the kiss to the left) is turned round here, wherever it shows. */
-export function StickerArt({ id, size, play = 'still' }: { id: string; size: number; play?: StickerPlay }) {
+/**
+ * A sticker by id. One drawn facing the other way (the kiss to the left) is turned round here, wherever it shows.
+ * `at`: when the line it stands in was sent (a chat's), so an iPhone moves only the new ones (lib/sticker-play).
+ */
+export function StickerArt({ id, size, play = 'still', at }: { id: string; size: number; play?: StickerPlay; at?: number | string }) {
   if (MIRRORED_ART.has(id)) {
     return (
       <View style={{ transform: [{ scaleX: -1 }] }}>
-        <StickerFace id={id} size={size} play={play} />
+        <StickerFace id={id} size={size} play={play} at={at} />
       </View>
     );
   }
-  return <StickerFace id={id} size={size} play={play} />;
+  return <StickerFace id={id} size={size} play={play} at={at} />;
 }
 
-function StickerFace({ id, size, play }: { id: string; size: number; play: StickerPlay }) {
+/**
+ * An animated sticker that plays once, on an iPhone: a new line's plays, then its picture takes its place (lib/sticker-play);
+ * the animation goes only once the picture is there, so nothing blinks. An old line's is the picture from the start.
+ */
+function OnceSticker({ source, still, size, at, label, fallback }: { source: object; still: number; size: number; at?: number | string; label?: string; fallback: string }) {
+  const hidden = useContext(StickersHidden);
+  const [stage, setStage] = useState<'moving' | 'played' | 'still'>(() => (restsAtOnce({ platform: Platform.OS, at, hidden, now: Date.now() }) ? 'still' : 'moving'));
+  const played = useCallback(() => setStage((s) => (s === 'moving' ? 'played' : s)), []);
+  const box = { width: size, height: size };
+  return (
+    <View style={box}>
+      {stage !== 'still' && <LottieSticker source={source} size={size} play="once" label={label} fallback={fallback} onPlayed={played} />}
+      {stage !== 'moving' && (
+        <Image
+          source={still}
+          style={[box, stage === 'played' && StyleSheet.absoluteFill]}
+          resizeMode="contain"
+          onLoadEnd={stage === 'played' ? () => setStage('still') : undefined}
+          accessibilityLabel={label}
+          accessibilityIgnoresInvertColors
+        />
+      )}
+    </View>
+  );
+}
+
+function StickerFace({ id, size, play, at }: { id: string; size: number; play: StickerPlay; at?: number | string }) {
   const src = SRC[id];
   // A catalog sticker, or one of the pictures a Hamle plays (lib/room-moves).
   const sticker = liveSticker(id) ?? MOVE_ART[id];
@@ -492,6 +524,7 @@ function StickerFace({ id, size, play }: { id: string; size: number; play: Stick
   if (dancer) return <StageDancer art={dancer} size={size} label={sticker?.name} />;
   if (play === 'still' && ANIM_STILL[id]) return <Image source={ANIM_STILL[id]} style={{ width: size, height: size }} resizeMode="contain" accessibilityLabel={sticker?.name} accessibilityIgnoresInvertColors />;
   const anim = ANIM[id];
+  if (anim && play === 'once' && Platform.OS === 'ios' && ANIM_STILL[id]) return <OnceSticker source={anim()} still={ANIM_STILL[id]} size={size} at={at} label={sticker?.name} fallback={sticker?.emoji ?? '❔'} />;
   if (anim) return <LottieSticker source={anim()} size={size} play={play} label={sticker?.name} fallback={sticker?.emoji ?? '❔'} />;
   if (!src) return <Text style={{ fontSize: Math.round(size * 0.82), lineHeight: Math.round(size * 1.05) }}>{sticker?.emoji ?? '❔'}</Text>;
   return <Image source={src} style={{ width: size, height: size }} resizeMode="contain" accessibilityLabel={sticker?.name} accessibilityIgnoresInvertColors />;
@@ -558,13 +591,14 @@ export function EmojiText({ text, style, mentions, me }: { text: string; style?:
   return <Text style={roomy(style, base)}>{emojiPieces(text, base, 'e')}</Text>;
 }
 
-export function MessageText({ text, style, size = 44 }: { text: string; style?: StyleProp<TextStyle>; size?: number }) {
+/** `at`: when the message was sent (StickerArt). */
+export function MessageText({ text, style, size = 44, at }: { text: string; style?: StyleProp<TextStyle>; size?: number; at?: number | string }) {
   const stickers = stickersOf(text);
   if (!stickers) return <EmojiText text={messagePreview(text)} style={style} />;
   return (
     <View style={{ flexDirection: 'row', gap: 2 }} accessibilityLabel={messagePreview(text)}>
       {stickers.map((id, i) => (
-        <StickerArt key={i} id={id} size={size} play="once" />
+        <StickerArt key={i} id={id} size={size} play="once" at={at} />
       ))}
     </View>
   );

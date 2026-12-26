@@ -13,6 +13,8 @@ export type LottieStickerProps = {
   label?: string;
   /** Where in the animation `still` stops (0–1): one that opens empty shows nothing at its first frame. */
   stillAt?: number;
+  /** It has played to its end (`once`). */
+  onPlayed?: () => void;
   /** The emoji it stands for: what the web draws. */
   fallback: string;
 };

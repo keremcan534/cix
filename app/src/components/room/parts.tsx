@@ -739,7 +739,7 @@ export const ChatLine = memo(function ChatLine({
   const body = stickers ? (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
       {stickers.map((id, i) => (
-        <StickerArt key={i} id={id} size={34} play="once" />
+        <StickerArt key={i} id={id} size={34} play="once" at={msg.at} />
       ))}
     </View>
   ) : (
