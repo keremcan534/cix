@@ -20,7 +20,7 @@ import { userById } from '@/data/mock';
 import { showAlert } from '@/lib/alert';
 import { applyBeautyStrength, beautyAvailable, BEAUTY_LEVELS, nextBeautyLevel, useBeautyLevel } from '@/lib/beauty';
 import { callGifts } from '@/lib/call-gifts';
-import { flipCallCamera, setCallCamera, setCallMic, useCallMedia } from '@/lib/call-media';
+import { flipCallCamera, pressCallSpeaker, setCallCamera, setCallMic, useCallMedia } from '@/lib/call-media';
 import { raw } from '@/lib/i18n';
 import { giftById, giftShelf, useLiveCatalog } from '@/lib/live/catalog-live';
 import { applyMask, maskAvailable, maskName, nextMaskKind, useMaskKind } from '@/lib/mask';
@@ -29,6 +29,7 @@ import { beatNow, liveSeconds, MODE_NAME, otherId, useEnding, type CallView } fr
 import { useApp } from '@/store';
 import { colors, tonedSheet } from '@/theme';
 import { GlyphIcon } from '@/components/UiIcon';
+import { callOutputAvailable } from '../../modules/similar-call-audio';
 
 const fmt = (n: number) => n.toLocaleString('tr-TR');
 /** Every this many minutes the earner's cheer is a bigger one. */
@@ -288,6 +289,7 @@ export function CallStage({ call, onEnd, onMinimize, extra, banner }: { call: Ca
 
         <View style={styles.controls}>
           <Ctrl icon={media.micOn ? 'mic' : 'mic-off'} active={!media.micOn} label={media.micOn ? 'Mikrofonu kapat' : 'Mikrofonu aç'} onPress={() => setCallMic(!media.micOn)} />
+          {callOutputAvailable && <Ctrl icon={media.route === 'speaker' ? 'volume-high' : 'volume-low'} active={media.route === 'speaker'} label={media.route === 'speaker' ? 'Hoparlörü kapat' : 'Hoparlörü aç'} onPress={pressCallSpeaker} />}
           {video && <Ctrl icon={media.camOn ? 'videocam' : 'videocam-off'} active={!media.camOn} label={media.camOn ? 'Kamerayı kapat' : 'Kamerayı aç'} onPress={() => setCallCamera(!media.camOn)} />}
           {video && <Ctrl icon="camera-reverse" label="Kamerayı çevir" onPress={flipCallCamera} />}
           {call.kind === 'call' && <Ctrl icon="gift" label="Hediye gönder" onPress={gift.open} />}

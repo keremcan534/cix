@@ -14,7 +14,7 @@
 // my mic go on while the app is away, as Android's room service does.
 
 type Category = 'playAndRecord';
-type Mode = 'default' | 'videoChat';
+type Mode = 'default' | 'videoChat' | 'voiceChat';
 type Option = 'mixWithOthers' | 'allowBluetooth' | 'allowBluetoothA2DP' | 'allowAirPlay' | 'defaultToSpeaker';
 type Config = { audioCategory: Category; audioCategoryOptions: Option[]; audioMode: Mode };
 
@@ -24,7 +24,8 @@ const LISTEN: Option[] = ['mixWithOthers', 'allowBluetoothA2DP', 'allowAirPlay',
 const TALK: Option[] = ['mixWithOthers', 'allowBluetooth', 'allowBluetoothA2DP', 'allowAirPlay', 'defaultToSpeaker'];
 
 /** setupIOSAudioManagement's static policy (IOSAudioSessionPolicy). */
-export const IOS_AUDIO_POLICY: { recording: Config; recordingWithoutVoiceProcessing: Config; playout: Config; deactivateOnStop: boolean } = {
+export type IosAudioPolicy = { recording: Config; recordingWithoutVoiceProcessing: Config; playout: Config; deactivateOnStop: boolean };
+export const IOS_AUDIO_POLICY: IosAudioPolicy = {
   // Apple's voice processing (echo cancellation) on: LiveKit's speaker preset.
   recording: { audioCategory: 'playAndRecord', audioCategoryOptions: TALK, audioMode: 'videoChat' },
   // Without it the call-tuned mode would play the room quieter: the default mode keeps the media volume.
