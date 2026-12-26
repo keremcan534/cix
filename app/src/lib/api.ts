@@ -1171,6 +1171,8 @@ export type EventDetail = EventItem & {
   startFrom: string;
   startUntil: string;
   history?: { action: string; by: string; at: string; detail: Record<string, unknown> }[];
+  /** The Süper Yönetici who entered it for the room's owner (null: the owner's own; the room's staff and admins only). */
+  enteredBy?: { name: string; publicNo: string | null } | null;
   /** Aşama 4 (older servers leave them out): this place's reminders (null without a confirmed place), every event's
    *  reminders off (Ayarlar), the kinds the platform sends, and taken down by the platform. */
   remind?: boolean | null;
@@ -1186,7 +1188,10 @@ export type EventMeta = {
   categories: EventCategory[];
   themes: EventTheme[];
   rules: { minRoomLevel: number; minLeadMinutes: number; maxMinutes: number; maxCapacity: number; graceMinutes: number; /** Older servers leave these out (lib/events guideRules). */ earlyMinutes?: number; strikeLimit?: number; blockDays?: number; reminders?: ReminderKind[] };
-  rooms: { id: string; title: string; level: number }[];
+  /** The rooms I may apply for: mine first, then those I am Süper Yönetici of (`mine` false). `blockedUntil`: that
+   *  room's own block after events left unstarted. Older servers leave both out: only my rooms are listed. */
+  rooms: { id: string; title: string; level: number; mine?: boolean; blockedUntil?: string | null }[];
+  /** Set only when no room of mine may apply now. */
   blockedUntil: string | null;
 };
 export type EventForm = {
