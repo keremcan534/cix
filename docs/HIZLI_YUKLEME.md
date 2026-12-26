@@ -42,7 +42,7 @@ duruyor; hiçbiri sırayı, önbelleğin boyutunu, emoji oynatıcılarını ve �
 - **Simgeler önden iner** (`lib/gift-icons`): katalogdan 4 saniye sonra, dörder dörder, her rafın ilk 12'si önce, en çok 400.
   Gelmeyen simgenin yerinde boşluk yerine emojisi durur. Düşük veri modunda inmez.
 - **Emoji sekmesi durağan resimle** (`assets/reactions/duygu/*.webp`): animasyon yalnız gerçekten oynarken açılır.
-- **Çarşı** (`lib/shelf-rows`): yalnız ekrana yakın satırlar çizilir ve iner; hareket yalnız ekrandaki satırdadır.
+- **Çarşı** (`lib/shelf-rows`, `app/magaza`): yalnız ekrana yakın satırlar çizilir ve iner; hareket yalnız ekrandaki satırdadır.
 - **Hediye kutusu** (`lib/use-grow`): 24 hediye çizilir, kaydırdıkça artar.
 - Katalog kopyası 300.000 harflik parçalarda saklanır (Android tek satırda 2 MB'tan fazlasını geri okuyamaz). Sınırlar:
   5.000 klip, 5.000 mağaza ürünü, 500 emoji paketi.
@@ -62,6 +62,20 @@ Canlı katalogun kendisi ve on kere çoğaltılmış hali, bilgisayarda hesaplan
 ¹ Hediyelerin ne sıklıkla gönderildiği varsayımdır (Zipf dağılımı); canlı sayılar okunmadı, sunucu kendisi sayar.
 
 Yeni uygulama on kat katalogda önden 600 MB indirir; listenin altındaki bir klip ilk gerektiğinde iner.
+
+### Çarşı'nın akıcılığı
+
+Eski ve yeni kodun son kullanıcı derlemesi, bilgisayar tarayıcısında, işlemci dört kat yavaşlatılmış, 375×812 ekran,
+aynı canlı katalog. Sayılar telefonun kendisi değildir; eski ile yeniyi kıyaslar.
+
+| Çerçeveler sekmesi | Önce | Sonra | 10 kat: önce | 10 kat: sonra |
+| --- | --- | --- | --- | --- |
+| Çizilen kart | 128 | 24 | 1.154 | 24 |
+| Ekran dururken | 5 kare/sn | 60 kare/sn | 2 kare/sn | 88 kare/sn |
+| Normal kaydırma | 4 kare/sn | 33 kare/sn | ölçüm bitmedi (100 sn) | 38 kare/sn |
+| Çok hızlı kaydırma | 5 kare/sn | 19 kare/sn | ölçüm bitmedi | 9 kare/sn |
+
+Çok hızlı kaydırmada yeni satırlar o anda çizildiği için kart kısa süre geç görünebilir.
 
 ## Animasyonlu emoji eklenince
 
