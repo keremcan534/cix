@@ -21,6 +21,8 @@ class SimilarCallAudioModule : Module() {
   // The audio switch isn't safe across threads: LiveKit touches it on the main thread only, and so does this.
   private val main = Handler(Looper.getMainLooper())
   private var dark: PowerManager.WakeLock? = null
+  /** The speaker was chosen by the button (main thread). */
+  private var pinned = false
 
   override fun definition() = ModuleDefinition {
     Name("SimilarCallAudio")
@@ -33,9 +35,22 @@ class SimilarCallAudioModule : Module() {
       main.post {
         try {
           val switch = running(manager) ?: return@post
+          if (mode == "speaker") {
+            switch.availableAudioDevices.firstOrNull { it is AudioDevice.Speakerphone }?.let {
+              switch.selectDevice(it)
+              pinned = true
+            }
+            return@post
+          }
+          // The button's choice is dropped, so a headset put in later (in the call or the room) is taken by itself again.
+          // selectDevice(null) leaves no device chosen, and only a list that differs chooses one: the same order with the
+          // two headsets swapped does it, without a moment on the speaker.
+          if (pinned) {
+            pinned = false
+            switch.selectDevice(null)
+            switch.setPreferredDeviceList(listOf(order[1], order[0], order[2], order[3]))
+          }
           switch.setPreferredDeviceList(order)
-          // null: back to the order, so a headset put in later is taken by itself again.
-          switch.selectDevice(if (mode == "speaker") switch.availableAudioDevices.firstOrNull { it is AudioDevice.Speakerphone } else null)
         } catch (e: Exception) {
           Log.w(TAG, "output $mode", e)
         }
