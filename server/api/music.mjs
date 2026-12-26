@@ -59,6 +59,7 @@ import { readyTrack, readyUrl } from './dance.mjs';
 import { endDjLive } from './dj-live.mjs';
 import { announceRoom } from './live.mjs';
 import { audit } from './sanctions.mjs';
+import { lockSendAccounts } from './send-locks.mjs';
 import { ROOM_MAX_LEVEL, liveKitName, pushRoomMeta, roomLevel } from './rooms.mjs';
 
 /** DJs a room may have at each level (app data/catalog ROOM_LIMITS djs): 3, rising at the admins' rate. */
@@ -388,7 +389,7 @@ export const musicRoutes = {
       // as staff lock it before the rooms playing it (dance.mjs): one they switch off meanwhile isn't started.
       let ready = null;
       if (b.action === 'dance') {
-        await c.query('SELECT 1 FROM users WHERE id = $1 FOR KEY SHARE', [me.id]);
+        await lockSendAccounts(c, [me.id]);
         ready = await readyTrack(c, b.track);
       }
       const s = await settle(c, room.id, now);

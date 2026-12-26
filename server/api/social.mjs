@@ -46,6 +46,7 @@ import { shownRoomOf } from './presence-room.mjs';
 import { clearMarks, eraseMarks, profileMarksOf } from './profile-marks.mjs';
 import { endBondOnBlock } from './bonds.mjs';
 import { followersChanged } from './room-follow.mjs';
+import { lockSendAccounts } from './send-locks.mjs';
 import { live } from './live-settings.mjs';
 import { eraseChecks, genderChecked, sweepSoon } from './verify.mjs';
 import { shownGender, womanOk } from './woman-rule.mjs';
@@ -275,7 +276,7 @@ export async function leaveNow(c, id) {
  * carryMutes).
  */
 export async function eraseAccount(c, id, phone) {
-    // Its row first, for the whole erasure: a follow under way (POST /api/follow, which key-locks both rows) finishes
+    // Its row first, for the whole erasure: a follow under way (POST /api/follow, which locks both rows) finishes
     // before, and its row goes below; one that comes later waits and finds the account gone. The UPDATE alone would
     // not wait for it when no key column changes (an account with no phone, device key or user name).
     await c.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [id]);
@@ -664,13 +665,12 @@ export const socialRoutes = {
     }
     await liveUser(to);
     if (await blockedBetween(me.id, to)) throw new HttpError(403, 'Bu kişiyi takip edemezsin');
-    // The two accounts' key locks first, in id order (as the bond and gift routes take theirs): the row's foreign keys
-    // would take them follower-then-followee and could wait on a bond answer holding the other (a deadlock the
-    // concurrent money test found, 21 Nov 2026). Read again under the lock: an account erased meanwhile (eraseAccount
+    // The two accounts first, in id order (as the bond and gift routes take theirs): the row's foreign keys would take
+    // them follower-then-followee and could wait on a bond answer holding the other (a deadlock the concurrent money
+    // test found, 21 Nov 2026; why not FOR KEY SHARE: send-locks.mjs). Read again under the lock: an account erased meanwhile (eraseAccount
     // locks its row first) is gone, so no follow row outlives an erasure (profile counts rely on it, GET /api/user).
     const r = await tx(async (c) => {
-      const both = await c.query('SELECT id FROM users WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL ORDER BY id FOR KEY SHARE', [[me.id, to]]);
-      if (both.rowCount < 2) throw new HttpError(404, 'Kullanıcı bulunamadı');
+      if (!(await lockSendAccounts(c, [me.id, to]))) throw new HttpError(404, 'Kullanıcı bulunamadı');
       const f = await c.query('INSERT INTO follows (follower, followee) VALUES ($1, $2) ON CONFLICT DO NOTHING', [me.id, to]);
       // Mesajlar (owners, 22 Nov 2026): a new follow is a line in the two's private chat, "Seni takip etti", which only
       // the person followed sees (messages.mjs). At most one a day from the same follower (its ref, a server ref with
