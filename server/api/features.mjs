@@ -59,6 +59,7 @@ export const ROUTES = {
   // New calls and matches; a live one can still be answered, charged and ended.
   'POST /api/calls': ['dm'],
   'POST /api/match/join': ['dm'],
+  'POST /api/match/accept': ['dm'],
   'POST /api/rooms': ['rooms'],
   'POST /api/events': ['rooms'],
   'POST /api/events/edit': ['rooms'],

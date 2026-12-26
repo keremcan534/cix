@@ -2,6 +2,32 @@
 
 Kaynak: *Similarclup – Hemen Tanış Özellik Gereksinimleri*. Uygulama şu an prototip olduğu için eşleştirme sunucusu yerine zamanlayıcılar kullanılıyor. Durum geçişleri, ücret ve kaynak kuralları ise gerçek akışla aynı.
 
+## Canlı sürüm: çağrı kartı (27 Aralık 2026)
+
+Bugün telefonlarda çalışan Hemen Tanış budur (`server/api/one-on-one.mjs`, `match-rings.mjs`; uygulamada `components/live-match.tsx`). Aşağıdaki "Dosyalar" ve sonrası ilk prototipi anlatır; prototip yalnız sunucusuz demo sürümünde açılır.
+
+Sahiplerin isteği: erkek sıraya girince uygulamadaki uygun kadın yayıncılara "Biri tanışmak istiyor · Katıl" kartı çıkar, ilk basan görüşür.
+
+| Konu | Kural |
+|---|---|
+| Kime gider | Uygulaması açık (canlı hattı bağlı) bütün uygun yayıncı kadınlara: hangi sayfada, odada, mikte ya da Balkon'da olursa olsun. O türün aramasını (sesli / görüntülü) kapatan, "Beni kimler arayabilir?" ayarı uymayan, engelleşen, son 10 dakikada onunla eşleşen, görüşmede olan ve Hemen Tanış'a giremeyen (doğrulama, yaptırım, ekip/test duvarı) almaz. |
+| Bekleyen kadın varsa | Kart çıkmaz; eskisi gibi hemen eşleşir. |
+| Kart | Gelen aramanın kartıyla aynı bileşen (`components/incoming-call.tsx`), aynı titreşim. Katılmadan önce kim olduğu yazmaz. Ücretli eşleşmede "Sesli · Her dakika 60 elmas kazanırsın" yazar; ücretsizde yalnız "Sesli" ya da "Görüntülü" (sahiplerin kararı: "ücretsiz" yazmaz). |
+| Katıl | İlk basan alır; sunucu eşleştirme kilidinde (28028) sırayla bakar, bir karttan en çok bir görüşme çıkar. Diğerlerinde kart hemen kapanır; aynı anda basan "Başka biri senden önce katıldı." görür. Görüşme cevaplanan arama gibi açılır: mikteki kişi Balkon'a iner, odası susar, bitince yerinde kalır. |
+| Reddet | Kart yalnız o kişide kapanır; mikte kalır, oda sesi değişmez. |
+| Süre | 40 saniye. Erkek çıkarsa, eşleşirse ya da uygulaması 12 saniye ses vermezse kart erken kapanır. Uygulama arka plana gidince kart silinir, dönünce hâlâ bekleyen varsa yeniden okunur. |
+| Kimse katılmazsa | Erkek "Şu an müsait kimse yok", **Tekrar dene** ve çevrim içi kadınları (Selam, Ara) görür. Jeton ve ücretsiz hak gitmez. |
+| Başka biriyle tanış | Aradığı kişi açmazsa, reddederse ya da meşgulse arama sonu ekranında çıkar; aynı türle Hemen Tanış'ı kendiliğinden başlatır. Hemen Tanış'a giremeyene çıkmaz. |
+| Kart yağmuru | Son 10 dakikada kimsenin katılmadığı 5 çağrısı olan erkeğin yeni beklemesi kart çıkarmaz; sırada normal bekler. |
+| Eski uygulama (1.2.10 ve öncesi) | Kartı bilmez, sunucu ona göndermez. Eski uygulamadaki erkeğin beklemesi yeni uygulamalı yayıncılarda kart çıkarır; kendisi 40 saniyeden sonra da eskisi gibi bekler. |
+| Uygulama kapalıysa | Bildirim gitmez. |
+
+Fiyat, ücretsiz hak ve elmas kuralları değişmedi: ücretsiz eşleşmede yayıncı elmas kazanmaz.
+
+**Uçlar:** `POST /api/match/state` `{ring: true}` (yeni uygulama; kimse katılmadıysa `{state: 'idle', nobody: true}`) · `GET /api/calls/current?rings=1` → `{call, rings: [{id, mode, seconds, earn}]}` · `POST /api/match/accept` `{ring}` → `{call, rights}` ya da 409 `ring_taken` / `ring_over` · canlı hat `GET /api/live?match=1` → `{type: 'match_ring', ring, on}`. Tablo `match_rings` (göç 333; 30 gün sonra silinir).
+
+**Testler:** `server/api/test/match-ring.test.mjs`, `money-fuzz.test.mjs` (aynı karta aynı anda basma), `app/tests/match-ring.test.ts`.
+
 ## Dosyalar
 
 | Dosya | Görevi |

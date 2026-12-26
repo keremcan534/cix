@@ -28,6 +28,7 @@ import { CATEGORIES } from './contact-filter.mjs';
 import { withSignIn } from './auth.mjs';
 import { notify } from './push.mjs';
 import { line } from './live-line.mjs';
+import { endRings } from './match-rings.mjs';
 import { autoFromReports } from './sanctions.mjs';
 import { adReport } from './ad-reports.mjs';
 import { announceLook, looksOf, revokeAllForDelete } from './economy.mjs';
@@ -276,6 +277,7 @@ export async function leaveNow(c, id) {
   await c.query('DELETE FROM sessions WHERE user_id = $1', [id]);
   // 1v1: out of the match queue, an open call ends (the paid rows stay as accounting records).
   await c.query('DELETE FROM match_queue WHERE user_id = $1', [id]);
+  await endRings(c, [id]);
   await c.query("UPDATE calls SET status = CASE WHEN status = 'live' THEN 'ended' ELSE 'cancelled' END, end_reason = 'deleted', ended_at = now() WHERE (caller = $1 OR callee = $1) AND status IN ('ringing', 'live')", [id]);
   // Off any Patron koltuğu they sit on (boss-seat.mjs); the rooms read it empty.
   await c.query('UPDATE rooms SET boss_id = NULL, boss_since = NULL, boss_until = NULL, boss_spent = 0 WHERE boss_id = $1', [id]);
