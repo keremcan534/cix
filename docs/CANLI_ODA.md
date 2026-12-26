@@ -169,6 +169,8 @@ yöneticileri, sahibi yokken odayı açabilsin.
   - İki yönetici aynı anda açarsa oda bir kez açılır, ikisi de içeri girer; kayıt bir kez yazılır.
 - Panel: Canlı ayarlar › Oda kuralları › Oda › **Yönetici kapanan odayı açar** (`room_admin_open`, varsayılan açık).
   Kapalıyken yalnız oda sahibi açar.
+- Panel: aynı yerde **Boş oda kapanır** (`room_empty_close_on` + `room_empty_minutes`, varsayılan kapalı; sahiplerin isteği,
+  26 Aralık 2026): son kişi çıktıktan bu kadar dakika sonra boş oda kapanır; açan yine sahibi ya da yöneticisi.
 - Eski APK: listeyi görmez; ama yönetici zaten odaya girince oda açılıyordu, bu sürüyor (ayar kapalıysa açamaz).
 - Sunucu: [`SUNUCU.md`](SUNUCU.md) › Yetkilisiz oda, `GET /api/rooms/managed`, `POST /api/rooms/open`.
 
