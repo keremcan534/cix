@@ -1,7 +1,7 @@
 // Which of a chat's animated stickers move (components/ReactionArt). On an iPhone each one is unpacked and set up on the
-// thread that draws the screen, and it keeps every one of its animations after it has played: a chat full of them held
-// the screen on opening, and on coming back to the app (Sentry, 25 Dec 2026; measured: 5 stickers 0.2–0.4 s on a fast
-// Mac). So only a new line's sticker moves there, and once it has played its picture takes its place.
+// thread that draws the screen, and it keeps every one of its animations after it has played: a chat full of them holds
+// the screen on opening, and on coming back to the app (measured 26 Dec 2026 on a fast Mac's virtual iPhone: 16 stickers
+// some 0.4 s, 5 under 0.1 s; a warm phone takes longer). So only a new line's sticker moves there, and once it has played its picture takes its place.
 
 /** A line older than this stands still. A minute, so a phone whose clock is a little off still plays the new ones. */
 export const FRESH_MS = 60_000;
