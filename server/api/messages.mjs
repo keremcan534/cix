@@ -69,6 +69,7 @@ import { line, lineMessage } from './live-line.mjs';
 import { notify } from './push.mjs';
 import { assertMay } from './sanctions.mjs';
 import { assertRankEmojiText } from './rank-emoji.mjs';
+import { lockSendAccounts } from './send-locks.mjs';
 import { womanOk } from './woman-rule.mjs';
 
 const PAGE = 50;
@@ -80,9 +81,10 @@ const TALK_WINDOW = 3000;
 /**
  * Both people's rows, in id order, before a message names them. The message's keys are checked against both rows
  * (sender first): without this a message could hold one person's row and wait for the other's while a gift, a bond or
- * a refund that locks both in id order waits the other way round (test/money-fuzz.test.mjs found it).
+ * a refund that locks both in id order waits the other way round (test/money-fuzz.test.mjs found it). Not FOR KEY SHARE,
+ * which Postgres can lose under a concurrent update (send-locks.mjs).
  */
-export const keyLock = (c, a, b) => c.query('SELECT 1 FROM users WHERE id = ANY($1::uuid[]) ORDER BY id FOR KEY SHARE', [[a, b]]);
+const lockPair = (c, a, b) => lockSendAccounts(c, [a, b]);
 export const UNSEND_SECONDS = 120;
 export const PAID_PHOTO_SECONDS = 120;
 export const UNSENT_TEXT = 'Bu mesaj geri alındı';
@@ -351,7 +353,7 @@ export async function sendCard(me, to, body, card, ref) {
   const refused = await dmRefusal(db, me.id, to);
   if (refused) throw Object.assign(new HttpError(403, refused), { extra: { code: 'privacy' } });
   const row = await tx(async (c) => {
-    await keyLock(c, me.id, to);
+    await lockPair(c, me.id, to);
     const r = await c.query(
       `INSERT INTO messages (sender, recipient, body, ref, source, card) VALUES ($1, $2, $3, $4, 'manual', $5)
        ON CONFLICT (sender, ref) DO NOTHING RETURNING *`,
@@ -517,7 +519,7 @@ export const messageRoutes = {
     } else if (quickNo) {
       // One of today's quick replies, taken with the message: a refusal or a replay takes none.
       row = await tx(async (c) => {
-        await keyLock(c, me.id, to);
+        await lockPair(c, me.id, to);
         const r = await insert(c);
         if (!r.rowCount) return null;
         quickUsed = await takeQuota(c, me.id, 'quick', live().quickDaily);
@@ -532,7 +534,7 @@ export const messageRoutes = {
       // takes one of the day's greet_daily_women rights with the message; past them nothing is stored.
       const greetMax = womanOk(me) && body === GREETING ? live().greetDaily : 0;
       row = await tx(async (c) => {
-        await keyLock(c, me.id, to);
+        await lockPair(c, me.id, to);
         const r = await insert(c);
         if (!r.rowCount) return null;
         if (greetMax > 0 && (await takeQuota(c, me.id, 'greet', greetMax)) === null)
