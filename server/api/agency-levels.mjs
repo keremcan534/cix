@@ -482,7 +482,7 @@ export async function levelView(c, a, s) {
  * levelView of many agencies (rows of agencies) in one statement (weekNumbersMany), for Ajans seviyeleri's list: Map
  * agency id → the same view, without last week's level (`last` null; the list doesn't show it).
  */
-async function levelViews(c, agencies, s) {
+export async function levelViews(c, agencies, s) {
   const lv = s.weekly_levels;
   const week = weekStartOf();
   const { from, to } = weekBounds(week);

@@ -48,6 +48,7 @@ import { CONFIG_CACHE, configRoutes, gate } from './features.mjs';
 import { agencyRoutes } from './agency.mjs';
 import { agencyAdminRoutes, startAgencyJobs } from './agency-admin.mjs';
 import { agencyLevelRoutes } from './agency-levels.mjs';
+import { agencyAnalysisRoutes } from './agency-analysis.mjs';
 import { agencyChatRoutes } from './agency-chat.mjs';
 import { agencyAssistantRoutes } from './agency-assistants.mjs';
 import { agencyLeaveRoutes } from './agency-leave.mjs';
@@ -535,6 +536,7 @@ const routes = {
   ...agencyRoutes,
   ...agencyAdminRoutes,
   ...agencyLevelRoutes,
+  ...agencyAnalysisRoutes,
   ...agencyChatRoutes,
   ...agencyAssistantRoutes,
   ...agencyLeaveRoutes,
