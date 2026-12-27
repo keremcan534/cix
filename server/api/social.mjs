@@ -42,6 +42,7 @@ import { keyOf, removeFiles, verifyUpload } from './media.mjs';
 import { presenceOf, privacyMap, privacyOf, shownToViewer } from './privacy.mjs';
 import { cardsMore, medalsOf, privateMore, profileMore } from './profiles.mjs';
 import { cityDistance } from './city-coords.mjs';
+import { nearFrom, nearPage } from './nearby.mjs';
 import { eraseDecor } from './room-decor.mjs';
 import { shownRoomOf } from './presence-room.mjs';
 import { clearMarks, eraseMarks, profileMarksOf } from './profile-marks.mjs';
@@ -332,6 +333,8 @@ export async function eraseAccount(c, id, phone) {
     sweepSoon();
     // Gizlilik choices and the "Arama geçmişini temizle" mark (privacy.mjs, call-log.mjs).
     await c.query('DELETE FROM privacy_settings WHERE user_id = $1', [id]);
+    // The phone's approximate location and Uzaklığımı gizle (nearby.mjs).
+    await c.query('DELETE FROM user_nearby WHERE user_id = $1', [id]);
     // Bildirimler choices (notify-prefs.mjs).
     await c.query('DELETE FROM notify_settings WHERE user_id = $1', [id]);
     await c.query('DELETE FROM call_history_cleared WHERE user_id = $1', [id]);
@@ -611,6 +614,7 @@ export const socialRoutes = {
     const looks = (await looksOf([u.id], db, me.id))[u.id] ?? null;
     // "Çevrimiçi" / "Son görülme" on the profile, as far as they (and I) show it (privacy.mjs presenceOf); none for me.
     const seen = id === me.id ? null : (await presenceOf(db, me.id, [id])).get(id);
+    const near = (await nearFrom(me.id, [id])).get(id);
     return {
       user: {
         ...shown,
@@ -631,6 +635,8 @@ export const socialRoutes = {
         // How far they are from me by our two cities (city-coords.mjs): none for me, for a city either of us didn't
         // give or that isn't in the table, and for a private profile (its city is hidden above).
         distance: id === me.id ? null : cityDistance(me.city, shown.city),
+        // By the two phones' approximate locations, when both have one (nearby.mjs); an older app reads only `distance`.
+        ...(near && { near }),
         // A private profile keeps its personal extras and album from people it doesn't follow, like age and city.
         ...(shown.private ? privateMore(more) : more),
         // Their medals (Vitrin's Madalyalar, the same rules) for the person card, only when asked: older apps don't.
@@ -715,12 +721,12 @@ export const socialRoutes = {
    * blocks either way, deleted accounts and, for real people, the test accounts (crew-rule.mjs) are left out. `list`: 'home' (most recently active first), 'new' (newest
    * accounts first) or 'featured' (owners, 25 Nov 2026): this week's 1v1 score, highest first (featuredScores). A woman
    * sees the men who use 1v1 most (only those with a score); anyone else the agency streamers (all of them, the
-   * highest first).
+   * highest first). 'near' (28 Dec 2026): nearby.mjs nearPage, with `located`: whether it went by my phone's location.
    */
   async 'GET /api/discover'(req, url) {
     const me = await auth(req);
     const list = url.searchParams.get('list') ?? 'home';
-    if (!['home', 'new', 'featured'].includes(list)) throw new HttpError(400, 'Geçersiz liste');
+    if (!['home', 'new', 'featured', 'near'].includes(list)) throw new HttpError(400, 'Geçersiz liste');
     const featured = list === 'featured';
     const streamerOnly = `EXISTS (SELECT 1 FROM agency_streamers s WHERE s.streamer_id = u.id AND s.ended_at IS NULL AND s.contract = 'approved')`;
     // A woman sees the men with a score; anyone else the agency streamers.
@@ -747,7 +753,10 @@ export const socialRoutes = {
       ).rows;
     // Every call looked at every account (perf audit, Dec 2026). Now each list first reads the few who can be on it:
     let rows = null;
-    if (list === 'home') {
+    let located = false;
+    if (list === 'near') {
+      ({ rows, located } = await nearPage(me));
+    } else if (list === 'home') {
       // The people of the most recently seen sessions (index sessions_seen), those seen after the window's last one:
       // nobody outside is seen later, so when they fill the page after the filters, it is the whole list's first page.
       // Otherwise a wider window; with every session in it, every account is read (people never seen come last).
@@ -792,7 +801,10 @@ export const socialRoutes = {
     const users = await shownToViewer(db, me.id, rows.map((u) => ({ id: u.id, name: u.name, ...profileOf(u), online: !!u.seen && new Date(u.seen).getTime() > fresh, ...more[u.id], ...(choices.get(u.id)?.discoverBoost === false && { noBoost: true }) })));
     // How far each one is from me by our two cities (city-coords.mjs); none where a city is unknown or hidden.
     for (const u of users) u.distance = cityDistance(me.city, u.city);
-    return { users: users.map((u) => (u.private ? { ...u, country: null } : u)) };
+    // And by the two phones, where both have a location (nearby.mjs).
+    const near = await nearFrom(me.id, users.map((u) => u.id));
+    for (const u of users) if (near.has(u.id)) u.near = near.get(u.id);
+    return { ...(list === 'near' && { located }), users: users.map((u) => (u.private ? { ...u, country: null } : u)) };
   },
 
   /** Who `user` follows (default: me). Another person's list leaves out anyone either of us blocked. */

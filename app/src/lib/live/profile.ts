@@ -128,7 +128,7 @@ export async function loadPublicProfile(serverId: string, mine = false, visit = 
   putTies(serverId, p);
   putLevels(serverId, p.levels);
   // "Ankara · 350 km" after their city (lib/live/distances).
-  putDistance(serverId, p.distance);
+  putDistance(serverId, p.distance, p.near);
   if (mine) noteMyProfile(serverId, p);
   else {
     putServerUser({

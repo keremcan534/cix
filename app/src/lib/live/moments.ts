@@ -8,7 +8,7 @@ import { myFilledOwner, putMyFilled } from '@/lib/live/my-filled';
 import { uploadPhoto, type PickedImage } from '@/lib/live/profile';
 
 /** `distance`: how far the writer is from me by our two cities (posts only; null when unknown or private). */
-export type MomentAuthor = { id: string; name: string; avatarUrl: string | null; gender: 'Kadın' | 'Erkek' | null; age: number | null; vipLevel: number; /** False when they turned their VIP icon / ring off (sent only then). */ vipIcon?: boolean; vipFrame?: boolean; frame: string | null; distance?: api.CityDistance | null };
+export type MomentAuthor = { id: string; name: string; avatarUrl: string | null; gender: 'Kadın' | 'Erkek' | null; age: number | null; vipLevel: number; /** False when they turned their VIP icon / ring off (sent only then). */ vipIcon?: boolean; vipFrame?: boolean; frame: string | null; distance?: api.CityDistance | null; /** By the two phones, when both have a place (lib/live/distances). */ near?: api.NearDistance };
 export type LiveMoment = {
   id: string;
   author: MomentAuthor;
@@ -29,7 +29,7 @@ export type FeedTab = 'popular' | 'recent' | 'friends';
 /** What this phone knows about a writer, so their profile and chat open with their name and photo. */
 function know(a: MomentAuthor) {
   putServerUser({ id: a.id, name: a.name, ...(a.avatarUrl && { avatar: a.avatarUrl }), ...(a.gender && { gender: a.gender }), ...(typeof a.age === 'number' && { age: a.age }) });
-  putDistance(a.id, a.distance);
+  putDistance(a.id, a.distance, a.near);
 }
 
 type FeedQuery = { tab?: FeedTab; topic?: string | null; user?: string; before?: string };

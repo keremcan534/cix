@@ -28,6 +28,8 @@ import { useEventReminderSetting } from '@/lib/live/event-reminders';
 import { useNotifySetter } from '@/lib/live/notify-prefs';
 import { SNOOZE_HOURS, type NotifySwitch } from '@/lib/notify-prefs';
 import { type CodeKind } from '@/lib/live/account';
+import { useHiddenDistance } from '@/lib/live/nearby';
+import { isOff } from '@/lib/remote-config';
 import { useRemoteConfig } from '@/lib/remote-control';
 import { installUpdate, useInstallState } from '@/lib/app-install';
 import { useAppUpdate, versionLabel } from '@/lib/app-update';
@@ -164,6 +166,9 @@ export default function SettingsScreen() {
   // A live build shows only what the server really does: its sessions, the privacy and contact choices it keeps
   // and enforces, and no spending switches. The demo keeps every prototype setting.
   const live = liveMode();
+  // Yakındakiler by the phone's approximate place, unless staff switched it off (then by the profile city).
+  const byPhone = !isOff(useRemoteConfig(), 'nearby');
+  const [hiddenDistance, hideDistance] = useHiddenDistance();
   const stalePrivacy = live && PRIVACY_KEYS.some((k) => settings[k] !== PRIVACY_DEFAULTS[k]);
   const resetPrivacy = () => {
     for (const k of PRIVACY_KEYS) setSetting(k, PRIVACY_DEFAULTS[k]);
@@ -221,11 +226,19 @@ export default function SettingsScreen() {
 
         {live && (
           <>
-            {/* Only what this phone shows: Keşfet › Yakındaki (people whose profile city is mine) and how far people are
-                by our two cities (lib/live/distances). Nothing is sent to the server, so it does not promise who can
-                find me. */}
+            {/* Yakındakiler and how far people are (docs/YAKINDAKILER.md). Off: my phone's place is deleted from the
+                server too (components/nearby-keeper). Uzaklığımı gizle is kept on the server and free for everyone. */}
             <ListGroup label="Keşfet">
-              <Toggle k="cityDiscovery" icon="location-outline" title="Yakındakileri göster" subtitle="Profilindeki şehre göre; kesin konum kullanılmaz." />
+              <Toggle k="cityDiscovery" icon="location-outline" title="Yakındakileri göster" subtitle={byPhone ? 'Telefonunun yaklaşık konumuna göre; tam yerin alınmaz.' : 'Profilindeki şehre göre; kesin konum kullanılmaz.'} />
+              {byPhone && hiddenDistance !== null && (
+                <ListSwitch
+                  icon="eye-off-outline"
+                  title="Uzaklığımı gizle"
+                  subtitle="Açıkken konumun kimse için kullanılmaz; herkes yalnız profilindeki şehre göre görür."
+                  value={hiddenDistance}
+                  onChange={hideDistance}
+                />
+              )}
             </ListGroup>
           </>
         )}

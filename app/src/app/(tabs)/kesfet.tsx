@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from '@/lib/router';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
-import { FlatList, Image, Modal, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { AppState, FlatList, Image, Linking, Modal, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/text';
@@ -26,16 +26,21 @@ import { Photo } from '@/components/photo';
 import { liveMode, oneOnOneOpen, reloadDiscoverPeople, useDiscoverPeople, useDiscoverState } from '@/lib/live';
 import { boosts, levelsOf } from '@/lib/live/levels';
 import { cityDistanceText, distanceOf } from '@/lib/live/distances';
+import { nearby, useNearbyPlace } from '@/lib/live/nearby';
+import type { NearbyPlace } from '@/lib/live/nearby-core';
+import { isOff } from '@/lib/remote-config';
+import { useRemoteConfig } from '@/lib/remote-control';
 import type { DiscoverList } from '@/lib/api';
 import { PersonRow } from '@/components/person-row';
 import { MessagePrefsButton } from '@/components/message-prefs';
 import { LANG, shown } from '@/lib/i18n';
+import { useIsFocused } from 'expo-router';
 
 
 const TABS = ['Ana Sayfa', 'Yakındakiler', 'Öne çıkanlar', 'Çevrim içi', 'Yeni kullanıcılar'] as const;
 type Tab = (typeof TABS)[number];
-/** The server list each tab reads in a live build (Yakındakiler and Çevrim içi narrow Ana Sayfa's). */
-const LIST_OF: Record<Tab, DiscoverList> = { 'Ana Sayfa': 'home', Yakındakiler: 'home', 'Çevrim içi': 'home', 'Öne çıkanlar': 'featured', 'Yeni kullanıcılar': 'new' };
+/** The server list each tab reads in a live build (Çevrim içi narrows Ana Sayfa's). */
+const LIST_OF: Record<Tab, DiscoverList> = { 'Ana Sayfa': 'home', Yakındakiler: 'near', 'Çevrim içi': 'home', 'Öne çıkanlar': 'featured', 'Yeni kullanıcılar': 'new' };
 type Filters = { country: string };
 type Row = { kind: 'user'; user: User } | { kind: 'promo' };
 
@@ -79,14 +84,30 @@ export default function DiscoverScreen() {
   const [hour] = useState(() => new Date().getHours());
   // A live build lists real people from the server (no sample profiles; distances by city: lib/live/distances).
   const live = liveMode();
-  const list = LIST_OF[tab];
+  // Before Yakındakiler is turned on there is nothing to read for it.
+  const needsOptIn = tab === 'Yakındakiler' && !settings.cityDiscovery;
+  const list = needsOptIn ? 'home' : LIST_OF[tab];
   const serverPeople = useDiscoverPeople(list);
   const peopleState = useDiscoverState(list);
   const pool = live ? (serverPeople ?? []) : USERS;
   const { colors, dark, tone } = useTheme();
   const styles = useStyles();
-  // Nearby discovery only with the user's opt-in; blocked users never show up (spec §8.3, PRIV-01).
-  const needsOptIn = tab === 'Yakındakiler' && !settings.cityDiscovery;
+  // Nearby discovery only with the user's opt-in (needsOptIn); blocked users never show up (spec §8.3, PRIV-01).
+  // By the phone's approximate place (docs/YAKINDAKILER.md): looked up when the tab is in front, and when the app comes
+  // back to it (the permission may have changed in the phone's settings). The phone's question comes only from a press.
+  const config = useRemoteConfig();
+  const byPhone = live && !isOff(config, 'nearby');
+  const place = useNearbyPlace();
+  const focused = useIsFocused();
+  const nearFront = byPhone && focused && tab === 'Yakındakiler' && settings.cityDiscovery;
+  useEffect(() => {
+    if (!nearFront) return;
+    const look = () => void nearby.open().then((moved) => moved && void reloadDiscoverPeople('near'));
+    look();
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && look());
+    return () => sub.remove();
+  }, [nearFront]);
+  const askPlace = () => void nearby.ask().then((moved) => moved && void reloadDiscoverPeople('near'));
   const showDistance = tab === 'Yakındakiler' || settings.cityDiscovery;
 
   const base = pool.filter((u) => !blocked.has(u.id) && matches(me, u) && (filters.country === 'ALL' || countryOf(u) === filters.country));
@@ -94,8 +115,8 @@ export default function DiscoverScreen() {
   const users =
     tab === 'Yakındakiler'
       ? live
-        ? // My city: the same text, or what the server reads as one city ('İzmit' and 'Kocaeli', lib/live/distances).
-          base.filter((u) => !!me.city && (!!distanceOf(u.id)?.sameCity || u.city.toLocaleLowerCase('tr-TR') === me.city.toLocaleLowerCase('tr-TR')))
+        ? // The server's list: nearest first, then my city (server/api/nearby.mjs nearPage).
+          base
         : base.filter((u) => u.distanceKm < 20).sort((a, b) => a.distanceKm - b.distanceKm)
       : tab === 'Çevrim içi'
         ? base.filter((u) => u.online)
@@ -204,7 +225,8 @@ export default function DiscoverScreen() {
               </View>
             )}
 
-            {tab === 'Yakındakiler' && settings.cityDiscovery && (
+            {tab === 'Yakındakiler' && settings.cityDiscovery && byPhone && <PlaceRow place={place} onAsk={askPlace} onOff={() => setSetting('cityDiscovery', false)} />}
+            {tab === 'Yakındakiler' && settings.cityDiscovery && !byPhone && (
               <View style={styles.cityRow}>
                 <Ionicons name="location" size={13} color={colors.green} />
                 <Text style={styles.cityText}>Şehir bazlı keşif açık · kesin konumun paylaşılmaz</Text>
@@ -216,7 +238,24 @@ export default function DiscoverScreen() {
           </View>
         }
         ListEmptyComponent={
-          needsOptIn ? (
+          needsOptIn && byPhone ? (
+            <View style={styles.placeCard}>
+              <View style={styles.placeIcon}>
+                <Ionicons name="location-outline" size={32} color={glass.pink} />
+              </View>
+              <Text style={styles.placeTitle}>Yakınındaki kişileri gör</Text>
+              <Text style={styles.placeText}>Sana yakın kişileri göstermek için telefonunun yaklaşık konumunu kullanırız. Tam yerin alınmaz, haritada görünmezsin.</Text>
+              <Button
+                title="Devam et"
+                style={{ alignSelf: 'stretch' }}
+                onPress={() => {
+                  setSetting('cityDiscovery', true);
+                  askPlace();
+                }}
+              />
+              <Text style={styles.placeSmall}>İzin vermezsen liste, profilindeki şehre göre gelir.</Text>
+            </View>
+          ) : needsOptIn ? (
             <View style={styles.optIn}>
               <StateIcon name="location-outline" tone="social" />
               <Text style={{ color: colors.text, fontWeight: '800', fontSize: 16, textAlign: 'center' }}>Yakındakileri görmek için şehir bazlı keşfi aç</Text>
@@ -246,7 +285,11 @@ export default function DiscoverScreen() {
                 {live && serverPeople === null
                   ? 'Kişiler yükleniyor…'
                   : live && tab === 'Yakındakiler' && !me.city
-                    ? 'Yakındakileri görmek için profiline şehrini ekle.'
+                    ? byPhone
+                      ? place === 'on'
+                        ? 'Yakınında şu an kimse yok. Biraz sonra tekrar bak.'
+                        : 'Yakındakileri görmek için konumunu aç ya da profiline şehrini ekle.'
+                      : 'Yakındakileri görmek için profiline şehrini ekle.'
                     : tab === 'Çevrim içi'
                       ? 'Şu an çevrim içi kimse yok. Biraz sonra tekrar bak.'
                       : tab === 'Öne çıkanlar'
@@ -280,6 +323,30 @@ export default function DiscoverScreen() {
 
       <FilterSheet visible={filterOpen} filters={filters} onChange={setFilters} onClose={() => setFilterOpen(false)} />
     </SafeAreaView>
+  );
+}
+
+/** The line over Yakındakiler: how the list was made, and what changes it (Kapat, the phone's question or its settings). */
+function PlaceRow({ place, onAsk, onOff }: { place: NearbyPlace; onAsk: () => void; onOff: () => void }) {
+  const styles = useStyles();
+  const { colors } = useTheme();
+  const on = place === 'on';
+  const text = on
+    ? 'Yaklaşık konumun açık · tam yerin alınmaz'
+    : place === 'finding'
+      ? 'Konumuna bakılıyor…'
+      : place === 'none'
+        ? 'Konumun bulunamadı · şehrine göre gösteriliyor'
+        : 'Şehrine göre gösteriliyor';
+  const act = on || place === 'finding' ? { title: 'Kapat', go: onOff } : place === 'denied' ? { title: 'Konumu aç', go: () => void Linking.openSettings() } : { title: place === 'none' ? 'Tekrar dene' : 'Konumu aç', go: onAsk };
+  return (
+    <View style={styles.cityRow}>
+      <Ionicons name={on ? 'location' : 'location-outline'} size={13} color={on ? colors.green : colors.textDim} />
+      <Text style={styles.cityText}>{text}</Text>
+      <Pressable onPress={act.go} hitSlop={10} accessibilityRole="button">
+        <Text style={{ color: on || place === 'finding' ? colors.textDim : colors.primaryText, fontWeight: '700', fontSize: 12 }}>{act.title}</Text>
+      </Pressable>
+    </View>
   );
 }
 
@@ -504,8 +571,14 @@ const useStyles = makeStyles(({ glass, colors, lift, dark, edge }) => ({
   filterDot: { position: 'absolute', top: 2, right: 0, width: 8, height: 8, borderRadius: 4, backgroundColor: colors.primary },
   activeFilters: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 16, marginTop: 4, backgroundColor: colors.card, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8, ...lift },
   activeText: { flex: 1, color: colors.text, fontSize: 12 },
-  cityRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginHorizontal: 16, marginTop: 4 },
+  cityRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginHorizontal: 16, marginTop: 4, marginBottom: 10 },
   cityText: { flex: 1, color: colors.textDim, fontSize: 12 },
+  // Yakındakiler's first opening: what the phone will ask, on the same glass as the cards.
+  placeCard: { alignItems: 'center', gap: 8, marginHorizontal: 16, marginTop: 6, paddingHorizontal: 18, paddingVertical: 16, borderRadius: 22, backgroundColor: glass.fill, borderWidth: 1.5, borderColor: glass.rim, boxShadow: glass.shadow },
+  placeIcon: { width: 58, height: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center', backgroundColor: glass.tint },
+  placeTitle: { color: glass.ink, fontFamily: fonts.display, fontSize: 17, textAlign: 'center' },
+  placeText: { color: glass.plum, fontSize: 13, lineHeight: 18, textAlign: 'center', marginBottom: 4 },
+  placeSmall: { color: glass.plum, fontSize: 12, textAlign: 'center' },
   optIn: { alignItems: 'center', gap: 10, padding: 24, marginTop: 20 },
   promoWrap: { marginHorizontal: 16, marginVertical: 10 },
   promo: { borderRadius: 20, padding: 14, gap: 12, borderWidth: 1, borderColor: colors.border },

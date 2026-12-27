@@ -10055,5 +10055,20 @@
  "Aramadasın: mikrofonun ve oda sesi kapalı, arama bitince kendiliğinden açılır.": "Zəngdəsən: mikrofonun və otaq səsi bağlıdır, zəng bitəndə özü açılacaq.",
  "Aramadasın: oda sesi kapalı, arama bitince kendiliğinden açılır.": "Zəngdəsən: otaq səsi bağlıdır, zəng bitəndə özü açılacaq.",
  "Aramadasın · mikrofonun kapalı": "Zəngdəsən · mikrofonun bağlıdır",
- "Aramadasın: odadaki mikrofonun kapalı, arama bitince kendiliğinden açılır.": "Zəngdəsən: otaqdakı mikrofonun bağlıdır, zəng bitəndə özü açılacaq."
+ "Aramadasın: odadaki mikrofonun kapalı, arama bitince kendiliğinden açılır.": "Zəngdəsən: otaqdakı mikrofonun bağlıdır, zəng bitəndə özü açılacaq.",
+ "10 km içi": "10 km daxilində",
+ "Açıkken konumun kimse için kullanılmaz; herkes yalnız profilindeki şehre göre görür.": "Açıq olanda məkanın heç kim üçün istifadə olunmur; hamı yalnız profilindəki şəhərə görə görür.",
+ "Konumu aç": "Məkanı aç",
+ "Konumun bulunamadı · şehrine göre gösteriliyor": "Məkanın tapılmadı · şəhərinə görə göstərilir",
+ "Konumuna bakılıyor…": "Məkanına baxılır…",
+ "Sana yakın kişileri göstermek için telefonunun yaklaşık konumunu kullanırız. Tam yerin alınmaz, haritada görünmezsin.": "Sənə yaxın insanları göstərmək üçün telefonunun təxmini məkanından istifadə edirik. Dəqiq yerin götürülmür, xəritədə görünmürsən.",
+ "Telefonunun yaklaşık konumuna göre; tam yerin alınmaz.": "Telefonunun təxmini məkanına görə; dəqiq yerin götürülmür.",
+ "Uzaklığımı gizle": "Məsafəmi gizlət",
+ "Yaklaşık konumun açık · tam yerin alınmaz": "Təxmini məkanın açıqdır · dəqiq yerin götürülmür",
+ "Yakındakiler (telefon konumu)": "Yaxındakılar (telefon məkanı)",
+ "Yakındakileri görmek için konumunu aç ya da profiline şehrini ekle.": "Yaxındakıları görmək üçün məkanını aç və ya profilinə şəhərini əlavə et.",
+ "Yakınında şu an kimse yok. Biraz sonra tekrar bak.": "Yaxınlığında hazırda heç kim yoxdur. Bir az sonra yenə bax.",
+ "Yakınındaki kişileri gör": "Yaxınlığındakı insanları gör",
+ "İzin vermezsen liste, profilindeki şehre göre gelir.": "İcazə verməsən, siyahı profilindəki şəhərə görə gəlir.",
+ "Şehrine göre gösteriliyor": "Şəhərinə görə göstərilir"
 }
