@@ -1,12 +1,15 @@
 // Phone build: @livekit/react-native's WebRTC globals and audio session, shared by the voice rooms
 // (voice-setup.ts) and 1v1 calls (call-media.ts). registerGlobals patches globals, so it runs once.
 import { AudioSession, registerGlobals, setupIOSAudioManagement } from '@livekit/react-native';
+import { AudioDeviceModule } from '@livekit/react-native-webrtc';
+import { setIsAudioActiveAsync } from 'expo-audio';
 import { AppRegistry, AppState, Platform } from 'react-native';
 
 import { GUARD_MS, guardCallMode, startDelay } from '@/lib/android-call-mode';
 import { earPolicy, needsSpeakerAgain, type CallRoute, type OutputMode } from '@/lib/call-output';
 import { keepSessionForVoices } from '@/lib/audio-mode';
 import { IOS_AUDIO_POLICY, backgroundAudioNow, voiceAudio } from '@/lib/ios-audio-policy';
+import { LOOK_MS, createVoiceWatch, timeToLook, type VoiceLook } from '@/lib/ios-voice-watch';
 import { callRoute, setCallOutput } from '../../modules/similar-call-audio';
 import { restoreCallMode, startRoomService, stopRoomService } from '../../modules/similar-room-service';
 
@@ -39,11 +42,51 @@ let guard: ReturnType<typeof setInterval> | undefined;
 export const checkCallMode = () => {
   if (guardCallMode(Platform.OS, voiceAudio.held())) restoreCallMode();
 };
+// iPhone: the voices come back after a phone call (lib/ios-voice-watch). Looks only while a room or a call is open and
+// the app is on screen.
+type RoomVoices = { due: () => boolean; rejoin: () => void; calling: () => boolean };
+let roomVoices: RoomVoices | undefined;
+/** The voice room's side of it (lib/voice-setup). */
+export const watchRoomVoices = (room: RoomVoices) => void (roomVoices = room);
+const voiceWatch = createVoiceWatch({
+  device: {
+    running: () => AudioDeviceModule.isEngineRunning(),
+    believed: () => AudioDeviceModule.isPlaying() || AudioDeviceModule.isRecording(),
+    available: () => AudioDeviceModule.getEngineAvailability().isOutputAvailable,
+    setAvailable: (on) => AudioDeviceModule.setEngineAvailability({ isInputAvailable: on, isOutputAvailable: on }),
+    activate: () => setIsAudioActiveAsync(true),
+  },
+  due: () => voiceAudio.held() > 0 && AppState.currentState === 'active' && !roomVoices?.calling(),
+  voices: () => !voiceAudio.has('call') && (roomVoices?.due() ?? false),
+  rejoin: () => roomVoices?.rejoin(),
+});
+let looking: ReturnType<typeof setInterval> | undefined;
+let frontAt = 0;
+let lastLook: { at: number; found: VoiceLook } = { at: 0, found: 'off' };
+async function lookAtVoices() {
+  const at = Date.now();
+  if (AppState.currentState !== 'active' || !timeToLook(at, frontAt, lastLook)) return;
+  lastLook = { at, found: lastLook.found };
+  lastLook = { at, found: await voiceWatch.look().catch((): VoiceLook => 'failed') };
+}
+let front: { remove: () => void } | undefined;
+function lookAfterVoices(on: boolean) {
+  if (looking !== undefined) clearInterval(looking);
+  front?.remove();
+  looking = front = undefined;
+  if (!on || Platform.OS !== 'ios') return;
+  frontAt = Date.now();
+  front = AppState.addEventListener('change', (state) => {
+    if (state === 'active') frontAt = Date.now();
+  });
+  looking = setInterval(() => void lookAtVoices(), LOOK_MS);
+}
 export async function holdAudio(who: 'room' | 'call') {
   if (voiceAudio.has(who) || voiceAudio.hold(who) > 1) return;
   service = startRoomService(NOTE_TITLE, who === 'call' ? NOTE_CALL : NOTE_ROOM);
   if (Platform.OS !== 'ios') await startSession();
   else keepSessionForVoices();
+  lookAfterVoices(voiceAudio.held() > 0);
 }
 async function startSession() {
   // LiveKit skips a start made before its last stop has run: a moment after it, then.
@@ -55,6 +98,7 @@ async function startSession() {
 }
 export async function releaseAudio(who: 'room' | 'call') {
   if (voiceAudio.release(who) !== 0) return;
+  lookAfterVoices(false);
   if (service) stopRoomService();
   service = false;
   if (guard !== undefined) clearInterval(guard);
