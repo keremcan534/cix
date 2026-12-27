@@ -91,6 +91,8 @@ describe('Aile gücü', () => {
 
     // A member the move finds busy is left for later, and still counted whole: the list (the minute's count) adds
     // their gifts from joining up to the horizon by sender, the page from joining on.
+    // The server's own minute count may have moved them while the gifts were being made: back to never moved.
+    await q('UPDATE family_members SET power_settled = 0, power_settled_to = NULL WHERE user_id = $1', [a.user.id]);
     await busy(a.user.id, async () => {
       await recount(async () => true, 'meşgul üye');
       assert.equal((await stored(a.user.id)).power_settled_to, null, 'meşgul üye taşınmadı');
