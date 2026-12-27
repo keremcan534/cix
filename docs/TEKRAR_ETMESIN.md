@@ -24,6 +24,8 @@ kararı değiştirirlerse satır da değişir. Kişi, ajans ya da oda bilgisi ya
 - Oda sesini kapatan kişide ses kapalı kalır: arka plana gidip dönünce de, bağlantı yenilenince de. Başka odaya geçince
   ses gelir.
 - Müziğe dokunan bir iş ses ayarlarını bozmaz. Herkes müzik listesinde yalnız kendi eklediğini görür.
+- Çalma listesi telefondaki şarkılara kısayoldur: en çok 200, çalınca ya da oda kapanınca silinmez, sunucuda yer tutmaz.
+  Müzik penceresinin görünüşü istenmeden değiştirilmez.
 - Ajans sahibi 60 dakika kuralıyla mikten düşmez, 1. koltukta da.
 - Odadan çıkmış kişinin kartında oda yöneticisi için Yönet durur.
 - Kişi kartında önce Cömertlik, sonra Yankı gelir.

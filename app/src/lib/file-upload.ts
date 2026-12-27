@@ -23,6 +23,9 @@ export async function openLocal(uri: string): Promise<LocalFile> {
   return { uri, size: f.data.byteLength, type: f.type, data: f.data, release: async () => {} };
 }
 
+/** A file's size in bytes. Throws when it can't be read. */
+export const sizeOf = async (uri: string): Promise<number> => (await api.readFile(uri)).data.byteLength;
+
 /** PUTs the file to the storage. Throws when the network fails; a refusal comes back as `ok: false`. */
 export async function sendFile(file: LocalFile, target: UploadTarget): Promise<Sent> {
   const res = await fetch(target.uploadUrl, { method: target.method ?? 'PUT', headers: target.headers, body: file.data });

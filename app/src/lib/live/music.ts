@@ -1,30 +1,31 @@
-// Live mode (lib/live): music in the rooms (server/api/music.mjs). The owner, the room's admins and its DJs keep
-// a library of tracks they added from their phone (the file goes to the photo storage, media kind 'music') and
-// put them on the room's playlist. Everyone in the room hears the same point of the same track: the server keeps
-// the list, which row plays and when it started (the room metadata `music`, lib/live/room-bus), and each phone
-// plays the file itself at the position the server's clock gives (nowPlaying). Only lib/api and lib/sanction-time
-// are used, so Node tests can load this; the sheet and the player are in components/room/room-music.
+// Live mode (lib/live): music in the rooms (server/api/music.mjs). The owner, the room's admins and its DJs play songs
+// of their own phone there (lib/live/my-songs keeps the list, lib/live/song-feeder plays it). Everyone in the room hears
+// the same point of the same track: the server keeps the room's rows, which one plays and when it started (the room
+// metadata `music`, lib/live/room-bus), and each phone plays the file itself at the position the server's clock gives
+// (nowPlaying). Only lib/api and lib/sanction-time are used, so Node tests can load this; the sheet and the player are in
+// components/room/room-music.
 import * as api from '@/lib/api';
-import { openLocal, sendFile, type LocalFile, type Sent } from '@/lib/file-upload';
 import { raw } from '@/lib/i18n';
 import { LIST_MAX, parseMusic, type MusicRepeat, type QueueTrack, type RoomMusic } from '@/lib/live/room-bus';
 import { serverNow, setServerNow } from '@/lib/sanction-time';
 
 export type { MusicRepeat, QueueTrack, RoomMusic };
 export { LIST_MAX };
-/** A track in my library (`artist` '' when none). */
+/** A track the server keeps for me: one an app from before lib/live/my-songs uploaded (`artist` '' when none). */
 export type LibraryTrack = { id: string; title: string; artist?: string; url: string; seconds: number; createdAt: string };
 /** A file the picker returned (expo-document-picker asset). */
 export type PickedAudio = { uri: string; name: string; size?: number | null; mimeType?: string | null };
 /**
- * What the owner, admins and DJs do to the room's music (server/api/music.mjs): add tracks of my library to the
- * list; play one now (older apps' "Çal"); a row now (jump), next (top) or off the list (remove); next, previous,
- * pause, resume; the repeat mode; stop (the music stops, the list stays: "Kapat"); clear (the list empties too);
+ * What the owner, admins and DJs do to the room's music (server/api/music.mjs): add tracks to the room's list; ahead:
+ * my rows other than the playing one become these; play one now; a row now (jump), next (top) or off the list
+ * (remove); next, previous, pause, resume; the repeat mode; stop (the music stops, the list stays: "Kapat"); clear (the
+ * list empties too);
  * volume: how loud the music is for everyone in the room (0–100);
  * dance: a ready-made song (lib/live/dance) now, round and round, and the room's Dans Pisti with it.
  */
 export type MusicAction =
   | { action: 'add'; tracks: string[] }
+  | { action: 'ahead'; tracks: string[]; start?: true }
   | { action: 'play' | 'add' | 'dance'; track: string }
   | { action: 'jump' | 'top' | 'remove'; key: string }
   | { action: 'skip' | 'prev' | 'pause' | 'resume' | 'stop' }
@@ -32,22 +33,9 @@ export type MusicAction =
   | { action: 'repeat'; mode: MusicRepeat }
   | { action: 'volume'; level: number };
 
-/** The server's limits (music.mjs, media.mjs). */
-export const LIBRARY_MAX = 50;
+/** The server's limit (media.mjs). */
 export const TRACK_MAX_BYTES = 20 * 1024 * 1024;
 export const NO_MUSIC: RoomMusic = { tracks: [], startedAt: null, pausedAt: null, repeat: 'off', list: [] };
-
-/**
- * The rows of the room's list I added: the sheet shows a person only these, whatever their rank (owners, 23 Dec 2026).
- * What plays now is still named in the player, whoever added it. `me`: my server id.
- */
-export const myRows = (list: QueueTrack[], me: string | null) => (me ? list.filter((t) => t.by === me) : []);
-/**
- * What ▶ and ⏮ ask while nothing plays: my first / last row, never a song of someone else's that I can't see.
- * null: I have none.
- */
-export const startMine = (mine: QueueTrack[], from: 'first' | 'last'): MusicAction | null =>
-  mine.length ? { action: 'jump', key: mine[from === 'first' ? 0 : mine.length - 1].key } : null;
 
 /** How loud the music is in the room (0–1). */
 export const roomLevelOf = (m: RoomMusic | null) => m?.volume ?? 1;
@@ -154,15 +142,11 @@ export function matchTrack(t: { title: string; artist?: string; byName?: string 
   return words.every((w) => hay.includes(w));
 }
 
+/** What older apps uploaded for me. */
 export const myMusic = () => api.apiRequest<{ tracks: LibraryTrack[] }>('GET', '/api/music').then((r) => r.tracks);
-/** Takes the track out of my library and off every room list it is on. */
+/** Deletes one of them there, and off every room list it is on. */
 export const removeTrack = (id: string) => api.apiRequest<{ removed: true }>('POST', '/api/music/remove', { id });
 
-/**
- * A picked file into my library: checked here first (type, size, length), then a signed upload address for its
- * exact type and size, the file PUT there, then the track saved. `seconds` is its length (the player reads it).
- * Throws with a message to show when a step fails (nothing is saved then).
- */
 /**
  * The checks a picked file passes before anything is read or copied (its type by name or the picker's type, its size
  * when the picker knows it). Throws with the sentence to show.
@@ -172,34 +156,6 @@ export function checkTrackFile(a: PickedAudio): string {
   if (!type) throw new Error('Bu dosya çalınamıyor. MP3, M4A, AAC, OGG, FLAC ya da WAV seç.');
   if (a.size && a.size > TRACK_MAX_BYTES) throw new Error('Dosya en fazla 20 MB olabilir.');
   return type;
-}
-
-export async function uploadTrack(a: PickedAudio, seconds: number, name = trackName(a.name)): Promise<LibraryTrack> {
-  const type = checkTrackFile(a);
-  const secs = Math.round(seconds);
-  if (!(secs >= 5 && secs <= 1200)) throw new Error('Parça 5 saniye ile 20 dakika arası olmalı.');
-  let file: LocalFile;
-  try {
-    file = await openLocal(a.uri);
-  } catch {
-    throw new Error('Dosya okunamadı. Başka bir dosya seç.');
-  }
-  try {
-    const size = file.size;
-    if (!size || size > TRACK_MAX_BYTES) throw new Error('Dosya en fazla 20 MB olabilir.');
-    const target = await api.uploadUrl('music', type, size);
-    let res: Sent;
-    try {
-      res = await sendFile(file, target);
-    } catch {
-      throw new Error('Parça yüklenemedi. İnternetini kontrol edip tekrar dene.');
-    }
-    if (!res.ok) throw new Error(`Parça yüklenemedi (${res.refusal}). Tekrar dene.`);
-    const body = { title: name.title, ...(name.artist ? { artist: name.artist } : {}), url: target.publicUrl, seconds: secs, size };
-    return (await api.apiRequest<{ track: LibraryTrack }>('POST', '/api/music', body)).track;
-  } finally {
-    await file.release();
-  }
 }
 
 /** The room's music now and whether I may play there; also sets the server clock the position is read on. */

@@ -93,7 +93,7 @@ describe('ana iş parçacığı ve bellek: kaynak kuralları', () => {
       assert.match(s, /copyToCacheDirectory: false/, f);
       assert.doesNotMatch(s, /copyToCacheDirectory: true/, f);
     }
-    assert.match(src('components/room/room-music.tsx'), /localCopy\(f\.uri, f\.name\)/);
+    assert.match(src('components/room/room-music.tsx'), /keepSong\(f\.uri, f\.name\)/);
   });
 
   test('yüklemeler lib/file-upload ile gider; dosya yalnız webde belleğe okunur', () => {
@@ -101,6 +101,25 @@ describe('ana iş parçacığı ve bellek: kaynak kuralları', () => {
       if (f.endsWith('lib/api.ts') || f.endsWith('lib/file-upload.ts')) continue;
       assert.doesNotMatch(s, /api\.readFile\(|\.arrayBuffer\(\)/, f);
     }
-    for (const f of ['lib/live/music.ts', 'lib/live/profile.ts', 'lib/live/family.ts', 'lib/live/voice-intro.ts']) assert.match(src(f), /sendFile\(file, target\)/, f);
+    for (const f of ['lib/live/profile.ts', 'lib/live/family.ts', 'lib/live/voice-intro.ts']) assert.match(src(f), /sendFile\(file, target\)/, f);
+    assert.match(src('lib/live/send-song.ts'), /sendFile\(file, r\)/);
+  });
+});
+
+describe('telefonda saklanan şarkılar (lib/kept-songs)', () => {
+  const songsDir = () => (fs.existsSync(path.join(root, 'songs')) ? fs.readdirSync(path.join(root, 'songs')) : []);
+  test('seçilen dosya uygulamanın kendi klasörüne alınır, adıyla bulunur, şarkı silinince gider', async () => {
+    const { dropSong, keepSong, keptUri } = await import('@/lib/kept-songs.native');
+    fs.mkdirSync(path.join(root, 'content/dosyalar'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'content/dosyalar/7'), 'ses');
+    const name = await keepSong('content://dosyalar/7', 'Sezen Aksu - Gülümse.MP3');
+    assert.match(name, /^[a-z0-9-]+\.mp3$/, 'yalnız adı saklanır: iPhone klasörün yerini her güncellemede değiştirir');
+    assert.equal(fs.readFileSync(keptUri(name).replace('file://', ''), 'utf8'), 'ses');
+    assert.equal(await (await up()).sizeOf(keptUri(name)), 3);
+    await assert.rejects(keepSong('content://dosyalar/yok', 'yok.mp3'));
+    assert.deepEqual(songsDir(), [name], 'yarım kalan kopya kalmaz');
+    await dropSong(name);
+    assert.deepEqual(songsDir(), []);
+    await assert.rejects((await up()).sizeOf(keptUri(name)));
   });
 });
