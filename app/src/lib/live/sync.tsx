@@ -237,7 +237,7 @@ export function LiveSync() {
       // A big win or a rocket launch somewhere (lib/live/win-news): a banner, nothing to read again.
       if (takeWinEvent(e)) return;
       // News the screens read on their own (calls, read receipts, the room rocket): nothing to read again here.
-      if (e.type === 'call' || e.type === 'message_read' || e.type === 'rocket') return;
+      if (e.type === 'call' || e.type === 'match_ring' || e.type === 'message_read' || e.type === 'rocket') return;
       // The family chat changed (server/api/family-chat.mjs): its own screen reads it again; nothing else to read.
       if (e.type === 'family_chat') return;
       // Coins came in (a purchase, a load, a Coins Bank sale; server topup-notice.mjs): the cash sound at once and the

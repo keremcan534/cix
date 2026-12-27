@@ -1,6 +1,7 @@
 // What Hemen Tanış shows before a match (the client's design, Nov 2026): a light pink screen in either colour scheme,
 // my photo in its ring, the two ways to start, my free matches and the safety rules. Numbers come from the server
-// (MatchRights); live-match.tsx holds the queue and the call.
+// (MatchRights); live-match.tsx holds the queue and the call. When nobody joined, the same screen says so, offers the same
+// kind again and lists who is online.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -32,6 +33,9 @@ export type LobbyGate = 'minor' | 'adult' | 'loading' | null;
 type Props = {
   avatar?: string;
   waiting: boolean;
+  /** Nobody joined: the kind I waited for ("Tekrar dene" starts it again); `people` is who is online. */
+  nobody: CallMode | null;
+  people: ReactNode;
   status: string;
   still: boolean;
   gate: LobbyGate;
@@ -43,7 +47,7 @@ type Props = {
   onCancel: () => void;
 };
 
-export function MatchLobby({ avatar, waiting, status, still, gate, rights, busy, error, onAccept, onStart, onCancel }: Props) {
+export function MatchLobby({ avatar, waiting, nobody, people, status, still, gate, rights, busy, error, onAccept, onStart, onCancel }: Props) {
   const insets = useSafeAreaInsets();
   return (
     <View style={s.screen}>
@@ -89,8 +93,8 @@ export function MatchLobby({ avatar, waiting, status, still, gate, rights, busy,
                 <Waves flip />
               </View>
 
-              <Text style={s.status} accessibilityLiveRegion="polite">
-                {status}
+              <Text style={[s.status, nobody && s.nobody]} accessibilityLiveRegion="polite">
+                {nobody ? 'Şu an müsait kimse yok' : status}
               </Text>
               <View style={s.divider}>
                 <View style={s.dividerLine} />
@@ -109,7 +113,17 @@ export function MatchLobby({ avatar, waiting, status, still, gate, rights, busy,
                 <Pressable style={s.cancel} onPress={onCancel} accessibilityRole="button" accessibilityLabel="Aramayı iptal et">
                   <Text style={s.cancelText}>Aramayı iptal et</Text>
                 </Pressable>
-              ) : (
+              ) : nobody ? (
+                <>
+                  <Pressable onPress={() => onStart(nobody)} disabled={busy} style={busy && { opacity: 0.6 }} accessibilityRole="button">
+                    <LinearGradient colors={['#DD2AA4', '#B5117F']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={s.retry}>
+                      <Text style={s.retryText}>{`Tekrar dene · ${MODE_NAME[nobody]}`}</Text>
+                    </LinearGradient>
+                  </Pressable>
+                  {people}
+                </>
+              ) : null}
+              {!waiting && (
                 <View style={s.modes}>
                   <ModeCard mode="voice" pill={modePill(rights, 'voice')} busy={busy} onPress={() => onStart('voice')} />
                   <ModeCard mode="video" pill={modePill(rights, 'video')} busy={busy} onPress={() => onStart('video')} />
@@ -336,6 +350,9 @@ const s = StyleSheet.create({
   waves: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   wave: { width: 5, borderRadius: 3, backgroundColor: '#F27FB6' },
   status: { color: INK.text, fontSize: 15, fontWeight: '600', lineHeight: 21, textAlign: 'center', paddingHorizontal: 8 },
+  nobody: { color: INK.deep, fontSize: 18, fontWeight: '800' },
+  retry: { borderRadius: 999, paddingVertical: 13, alignItems: 'center' },
+  retryText: { color: '#fff', fontSize: 15, fontWeight: '800' },
   divider: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, marginTop: -6 },
   dividerLine: { width: 56, height: 1, backgroundColor: 'rgba(184,31,102,0.45)' },
   modes: { flexDirection: 'row', gap: 12 },

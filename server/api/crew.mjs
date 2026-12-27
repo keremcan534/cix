@@ -27,6 +27,7 @@ import { isPanelActor, panelDetail, superAdmin } from './panel.mjs';
 import { approveAgency, setStatus, unlinkStreamer } from './agency-ops.mjs';
 import { insertAgency } from './agency.mjs';
 import { topPoints } from './levels.mjs';
+import { endRings } from './match-rings.mjs';
 import { nextMonthStart } from './vip-month.mjs';
 
 /** The roles a test account may try, as the panel names them. */
@@ -191,6 +192,7 @@ async function clearWaiting(c, id) {
   await c.query("UPDATE referrals SET status = 'refused', reason = 'staff', settled_at = now() WHERE status = 'pending' AND $1 IN (invitee_id, inviter_id)", [id]);
   await c.query('DELETE FROM family_invites WHERE $1 IN (user_id, invited_by)', [id]);
   await c.query('DELETE FROM match_queue WHERE user_id = $1', [id]);
+  await endRings(c, [id]);
 }
 
 /** Their rooms, seats and profile show the account as it is now (economy.mjs, as after a gender correction). */
