@@ -17,7 +17,7 @@ import { cityDistance, findCity, kmBetween } from './city-coords.mjs';
 import { crewSeen } from './crew-rule.mjs';
 import { isOn } from './features.mjs';
 import { live } from './live-settings.mjs';
-import { KEEP_DAYS, MOVES_A_DAY, MOVE_MINUTES, NEAR_PAGE, cellOf, nearKm } from './nearby-rules.mjs';
+import { KEEP_DAYS, MOVES_A_DAY, MOVE_MINUTES, CITY_AFTER_KM, NEAR_PAGE, cellOf, nearKm } from './nearby-rules.mjs';
 import { ONLINE_MS } from './privacy.mjs';
 
 const FRESH = `interval '${KEEP_DAYS} days'`;
@@ -60,8 +60,9 @@ async function sameCityNames(city) {
 }
 
 /**
- * The Yakındakiler list of `me` (a users row): the people whose phone is within nearby_max_km, nearest first and, as far
- * apart, who is online first; then the people of my city I have no such distance to. Without my location, my city alone.
+ * The Yakındakiler list of `me` (a users row): the people whose phone sent a place, nearest first and, as far apart, who
+ * is online first, within nearby_max_km when there is a limit; the people of my city I have no such distance to come
+ * after those within CITY_AFTER_KM. Without my location, my city alone.
  * Who Keşfet leaves out is left out here too. Rows as GET /api/discover reads them.
  */
 export async function nearPage(me) {
@@ -71,7 +72,7 @@ export async function nearPage(me) {
     AND ${unblocked('u.id', 1)} AND ${shows('u.id', 1)}`;
   const order = `(a.seen > now() - interval '${ONLINE_MS / 1000} seconds' AND coalesce(p.show_online, true)) DESC NULLS LAST, a.seen DESC NULLS LAST, u.created_at DESC`;
   const shownPlace = `n.located_at > now() - ${FRESH} AND NOT n.hidden`;
-  const out = [];
+  let out = [];
   if (place) {
     const max = live().nearbyMaxKm;
     // The box around me first (index user_nearby_cell), then the distance itself.
@@ -81,21 +82,22 @@ export async function nearPage(me) {
       `SELECT u.*, a.seen, 0 AS score, k.km
          FROM user_nearby n JOIN users u ON u.id = n.user_id ${seen}
          JOIN LATERAL (SELECT 12742 * asin(least(1, sqrt(sin(radians(n.lat - $3) / 2) ^ 2 + cos(radians($3)) * cos(radians(n.lat)) * sin(radians(n.lon - $4) / 2) ^ 2))) AS km) k ON true
-        WHERE n.lat BETWEEN $3 - $5 AND $3 + $5 AND n.lon BETWEEN $4 - $6 AND $4 + $6 AND ${shownPlace} AND k.km <= $7 AND ${rule}
+        WHERE ($7 = 0 OR (n.lat BETWEEN $3 - $5 AND $3 + $5 AND n.lon BETWEEN $4 - $6 AND $4 + $6 AND k.km <= $7)) AND ${shownPlace} AND ${rule}
         ORDER BY greatest(1, ceil(k.km / 10 - 1e-9)), ${order} LIMIT ${NEAR_PAGE}`,
       [me.id, me.gender ?? null, place.lat, place.lon, dLat, dLon, max],
     );
     out.push(...r.rows);
   }
-  if (me.city && out.length < NEAR_PAGE) {
+  const close = out.filter((x) => x.km <= CITY_AFTER_KM);
+  if (me.city && close.length < NEAR_PAGE) {
     const r = await db.query(
       `SELECT u.*, a.seen, 0 AS score FROM users u ${seen}
         WHERE u.city = ANY($3::text[]) AND ${rule}
           ${place ? `AND NOT EXISTS (SELECT 1 FROM user_nearby n WHERE n.user_id = u.id AND ${shownPlace})` : ''}
-        ORDER BY ${order} LIMIT ${NEAR_PAGE - out.length}`,
+        ORDER BY ${order} LIMIT ${NEAR_PAGE - close.length}`,
       [me.id, me.gender ?? null, await sameCityNames(me.city)],
     );
-    out.push(...r.rows);
+    out = [...close, ...r.rows, ...out.slice(close.length)].slice(0, NEAR_PAGE);
   }
   return { rows: out, located: !!place };
 }

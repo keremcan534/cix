@@ -8,7 +8,8 @@ Sahiplerin kararı, 28 Aralık 2026. Keşfet › Yakındakiler artık telefonun 
 - **Telefonda yuvarlanır:** gönderilen, bulunulan yaklaşık 5,5 km'lik alanın orta noktasıdır (`app/src/lib/near-cell.ts`). Sunucu geleni yeniden yuvarlar.
 - **Görünen yalnız uzaklıktır:** "10 km içi", "20 km", "30 km"… 100'den sonra 50'şer. 10'un altı hiç yazmaz. Koordinat kimseye gönderilmez, panelde de görünmez.
 - **Uzaklık** kartta, profilde ve Anlar'da aynıdır. İki tarafın da konumu varsa telefona göre, yoksa iki şehre göre.
-- **Sıra:** yakından uzağa; aynı uzaklıkta çevrim içi olan önce; sonra aynı şehirden konumu olmayanlar ("Aynı şehir"). En çok 100 kişi.
+- **Uzaklık sınırı yok** (sahiplerin kararı, 28 Aralık: Azerbaycan'da da kullanıcı var): uzaktakiler de uzaklığıyla görünür ("1.800 km").
+- **Sıra:** önce 100 km'ye kadar olanlar, yakından uzağa; sonra aynı şehirden konumu olmayanlar ("Aynı şehir"); sonra daha uzaktakiler. Aynı uzaklıkta çevrim içi olan önce. En çok 100 kişi.
 - **Kim görünmez:** engel varsa, profilini gizleyip takip etmediğin kişi, silinen hesap. Erkek kadınları, kadın erkekleri görür.
 - **Uzaklığımı gizle** (Ayarlar › Keşfet, herkese açık, kapalı başlar): açıkken konum kimse için kullanılmaz; kişi başkalarını yine yakınlığa göre görür.
 - **Saklama:** yalnız son konum; 7 gün yenilenmezse silinir. Yakındakileri göster kapanınca, telefonun izni geri alınınca (uygulama açılınca fark eder) ve hesap silinmeye alınınca hemen silinir.
@@ -28,7 +29,7 @@ Sahiplerin kararı, 28 Aralık 2026. Keşfet › Yakındakiler artık telefonun 
 
 ## Panel
 
-- **Kullanıcılar › Yakındakiler:** en çok uzaklık (varsayılan 100 km).
+- **Kullanıcılar › Yakındakiler:** en çok uzaklık (varsayılan 0: sınır yok).
 - **Kapalı özellikler › Yakındakiler (telefon konumu):** kapatılınca herkes şehre göre görür, uygulama izin sormaz ve sunucudaki konumu sildirir.
 
 ## Mağaza formları

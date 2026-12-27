@@ -27,7 +27,11 @@ async function person(name, { gender = 'Kadın', city, at } = {}) {
   if (at) await ok(send(a, at), `${name} konumu`);
   return a;
 }
-const near = async (a) => ok(call('GET', '/api/discover?list=near', null, a.session), 'yakındakiler');
+/** `who`: only these of the list, in its order (there is no limit by default, so the other tests' people are on it too). */
+const near = async (a, who) => {
+  const j = await ok(call('GET', '/api/discover?list=near', null, a.session), 'yakındakiler');
+  return who ? { ...j, users: j.users.filter((u) => who.some((w) => w.user.id === u.id)) } : j;
+};
 const row = async (a) => (await h.sql.query('SELECT * FROM user_nearby WHERE user_id = $1', [a.user.id])).rows[0];
 const noPlace = (j, what) => assert.ok(!/"(lat|lon|latitude|longitude|km_exact)"/.test(JSON.stringify(j)), `${what}: koordinat yok`);
 
@@ -49,12 +53,13 @@ describe('Alan ve yuvarlama', () => {
 });
 
 describe('Yakındakiler', () => {
-  test('yakından uzağa, sınırın içinde, sonra aynı şehir; koordinat hiç çıkmaz', async () => {
+  test('yakından uzağa, 100 km sonrası aynı şehirden sonra ve sınırsız; koordinat hiç çıkmaz', async () => {
     const me = await person('Bakan', { gender: 'Erkek', city: 'İstanbul', at: KADIKOY });
     const close = await person('Yakın', { city: 'Bursa', at: BESIKTAS });
     const mid = await person('Orta', { at: GEBZE });
     const far = await person('Uzak', { at: IZMIT });
     const out = await person('Ankaralı', { city: 'İstanbul', at: ANKARA });
+    const baku = await person('Bakülü', { city: 'Bakı', at: [40.41, 49.87] });
     const town = await person('Konumsuz', { city: 'Kadıköy, istanbul' });
     const other = await person('Başka şehir', { city: 'İzmir' });
     const man = await person('Erkek', { gender: 'Erkek', at: KADIKOY });
@@ -62,12 +67,13 @@ describe('Yakındakiler', () => {
     noPlace(j, 'liste');
     assert.equal(j.located, true);
     const ids = j.users.map((u) => u.id);
-    assert.deepEqual(ids, [close, mid, far, town].map((a) => a.user.id));
+    assert.deepEqual(ids, [close, mid, far, town, out, baku].map((a) => a.user.id));
+    assert.deepEqual(j.users.slice(4).map((u) => u.near), [{ km: 350 }, { km: 1800 }]);
     assert.deepEqual(j.users[0].near, { km: 10 });
     assert.ok(j.users[1].near.km > 30 && j.users[1].near.km <= 50, String(j.users[1].near.km));
     assert.equal(j.users[3].near, undefined);
     assert.equal(j.users[3].distance.sameCity, true);
-    for (const x of [out, other, man, me]) assert.ok(!ids.includes(x.user.id));
+    for (const x of [other, man, me]) assert.ok(!ids.includes(x.user.id));
     // The same distance on the profile and in Anlar; the old field stays the cities'.
     const p = (await ok(call('GET', `/api/user?id=${close.user.id}`, null, me.session), 'profil')).user;
     noPlace(p, 'profil');
@@ -99,14 +105,14 @@ describe('Yakındakiler', () => {
     const me = await person('Gizleyene bakan', { gender: 'Erkek', city: 'Van', at: [38.49, 43.38] });
     const her = await person('Gizleyen', { city: 'Van', at: [38.49, 43.38] });
     const her2 = await person('Gizleyen şehirsiz', { at: [38.49, 43.38] });
-    assert.equal((await near(me)).users.length, 2);
+    assert.equal((await near(me, [her, her2])).users.length, 2);
     for (const a of [her, her2]) assert.deepEqual(await ok(call('PATCH', '/api/me/nearby', { hidden: true }, a.session), 'gizle'), { hidden: true, located: true });
-    const j = await near(me);
+    const j = await near(me, [her, her2]);
     assert.deepEqual(j.users.map((u) => u.id), [her.user.id], 'şehri olan aynı şehirden çıkar, olmayan hiç');
     assert.equal(j.users[0].near, undefined);
     assert.equal((await ok(call('GET', `/api/user?id=${her2.user.id}`, null, me.session), 'profil')).user.near, undefined);
     // It still works for them.
-    assert.deepEqual((await near(her)).users.map((u) => u.id), [me.user.id]);
+    assert.deepEqual((await near(her, [me])).users.map((u) => u.id), [me.user.id]);
     for (const bad of [{}, { hidden: 1 }, { hidden: 'true' }]) assert.equal((await call('PATCH', '/api/me/nearby', bad, her.session))[0], 400);
   });
 
@@ -114,15 +120,16 @@ describe('Yakındakiler', () => {
     const AT = [37.0, 35.32];
     const me = await person('Engelli bakan', { gender: 'Erkek', at: AT });
     const [a, b, shy, gone] = [await person('Engelleyen', { at: AT }), await person('Engellenen', { at: AT }), await person('Gizli profil', { at: AT }), await person('Silinen', { at: AT })];
-    assert.equal((await near(me)).users.length, 4);
+    const all = [a, b, shy, gone];
+    assert.equal((await near(me, all)).users.length, 4);
     await ok(call('POST', '/api/block', { to: me.user.id }, a.session), 'engel');
     await ok(call('POST', '/api/block', { to: b.user.id }, me.session), 'engel');
     await ok(call('PATCH', '/api/me/privacy', { profilePublic: false }, shy.session), 'profil gizli');
     await h.sql.query('UPDATE users SET deleted_at = now() WHERE id = $1', [gone.user.id]);
-    assert.deepEqual((await near(me)).users, []);
+    assert.deepEqual((await near(me, all)).users, []);
     for (const x of [b, shy]) assert.equal((await ok(call('GET', `/api/user?id=${x.user.id}`, null, me.session), 'profil')).user.near, undefined);
     await ok(call('POST', '/api/follow', { to: me.user.id }, shy.session), 'takip');
-    assert.deepEqual((await near(me)).users.map((u) => u.id), [shy.user.id], 'takip ettiği kişi görür');
+    assert.deepEqual((await near(me, all)).users.map((u) => u.id), [shy.user.id], 'takip ettiği kişi görür');
   });
 
   test('çevrim içi olan aynı uzaklıkta önce; çevrim içi olduğunu gizleyen öne geçmez', async () => {
@@ -213,6 +220,8 @@ describe('Panel', () => {
       return ok(call('POST', '/api/admin/live-settings', { changes, reason: 'Yakındakiler denemesi', baseV: v, confirm: true }, boss.session), 'kaydet');
     };
     const ids = async () => (await near(me)).users.map((u) => u.id);
+    assert.deepEqual((await near(me, [her, away])).users.map((u) => u.id), [her.user.id, away.user.id]);
+    await save({ nearby_max_km: 100 });
     assert.deepEqual(await ids(), [her.user.id, away.user.id]);
     await save({ nearby_max_km: 20 });
     assert.deepEqual(await ids(), [her.user.id]);

@@ -14,6 +14,8 @@ export const MOVE_MINUTES = 15;
 export const MOVES_A_DAY = 12;
 /** People on one Yakındakiler list. */
 export const NEAR_PAGE = 100;
+/** The people of my city whose phone's place I don't know come after those this near, before those farther away. */
+export const CITY_AFTER_KM = 100;
 
 const round6 = (x) => Math.round(x * 1e6) / 1e6;
 const mid = (x, step) => (Math.floor(x / step + 1e-9) + 0.5) * step;
@@ -38,10 +40,11 @@ export const NEARBY_AMOUNTS = {
     group: 'Keşfet',
     field: 'nearbyMaxKm',
     label: 'Yakındakiler en çok uzaklık',
-    default: 100,
-    bounds: { min: 10, max: 500, step: 10 },
+    // 0 is no limit (owners, 28 Dec 2026: there are people in Azerbaijan too, shown as far as they are).
+    default: 0,
+    bounds: { min: 0, max: 5000, step: 10 },
     unit: ' km',
-    help: 'Yakındakiler listesi, telefonunun yaklaşık konumunu paylaşan kişilerden en çok bu kadar uzaktakileri gösterir. Aynı şehirdekiler listenin sonunda yine çıkar.',
-    text: (a, b) => `Yakındakiler en çok ${a} → ${b} km uzaktakileri gösterir.`,
+    help: 'Yakındakiler listesi, telefonunun yaklaşık konumunu paylaşan kişilerden en çok bu kadar uzaktakileri gösterir. 0: sınır yok, uzaktakiler de uzaklığıyla görünür.',
+    text: (a, b) => `Yakındakiler en çok uzaklık: ${a === '0' ? 'sınır yok' : `${a} km`} → ${b === '0' ? 'sınır yok' : `${b} km`}.`,
   },
 };

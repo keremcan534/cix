@@ -394,7 +394,7 @@ describe('defaults are today', () => {
       dance_level_4: 40_000,
       dance_level_5: 100_000,
       dance_drop_minutes: 10,
-      nearby_max_km: 100,
+      nearby_max_km: 0,
       // Destek'te yapay zekâ (support-ai-rules.mjs): off, 190 dollars in total at most.
       support_ai_on: 0,
       support_ai_total_usd: 190,
