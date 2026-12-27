@@ -15,7 +15,7 @@ export type SessionStatus = 'connecting' | 'connected' | 'reconnecting' | 'disco
 export type EndReason = 'left' | 'switched' | 'kicked' | 'server' | 'denied';
 export type Interruption = 'phone_call' | 'focus_loss' | null;
 /** Why a microphone the user turned on isn't sending audio right now. */
-export type MicBlock = 'not_seated' | 'sanctioned' | 'mod_muted' | 'in_app_call' | 'permission' | 'phone_call' | 'focus_loss' | 'background' | 'connection' | null;
+export type MicBlock = 'not_seated' | 'sanctioned' | 'members_only' | 'mod_muted' | 'in_app_call' | 'permission' | 'phone_call' | 'focus_loss' | 'background' | 'connection' | null;
 
 export type RoomSession = {
   roomId: string;
@@ -39,6 +39,8 @@ export type RoomSession = {
   modMuted: boolean;
   /** The server took the mic (voice mute, lib/sanctions): LiveKit refuses to publish until it gives it back. */
   sanctionMuted: boolean;
+  /** The room's mics are for its members and I am not one (nor muted): no right to speak then is the room's rule, not a mute. */
+  micForMembers: boolean;
   /** The server took room chat (text mute): messages cannot go out over the voice connection. */
   sanctionChat: boolean;
   inAppCall: boolean;
@@ -122,7 +124,7 @@ export function clearNotice(id: number) {
 export function micBlock(s: RoomSession | null): MicBlock {
   if (!s || s.status === 'ended') return 'connection';
   if (!s.seated) return 'not_seated';
-  if (s.sanctionMuted) return 'sanctioned';
+  if (s.sanctionMuted) return s.micForMembers ? 'members_only' : 'sanctioned';
   if (s.modMuted) return 'mod_muted';
   if (s.inAppCall) return 'in_app_call';
   if (s.permission === 'denied') return 'permission';
@@ -137,6 +139,7 @@ export const hearing = (s: RoomSession | null) => !!s && s.status === 'connected
 export const MIC_BLOCK_LABEL: Record<Exclude<MicBlock, null>, string> = {
   not_seated: 'Mikrofonda değilsin',
   sanctioned: 'Sesli susturma uygulandı',
+  members_only: 'Mikrofon bu odada üyelere açık',
   mod_muted: 'Oda yönetimi mikrofonunu kapattı',
   in_app_call: 'Mikrofon bire bir görüşmende',
   permission: 'Mikrofon izni yok',
@@ -205,6 +208,7 @@ function start(roomId: string, info: { title: string; cover: string; via?: strin
     seated: false,
     modMuted: false,
     sanctionMuted: false,
+    micForMembers: false,
     sanctionChat: false,
     inAppCall: false,
     permission: 'granted',
@@ -279,7 +283,7 @@ export function dismissEnded() {
 }
 
 // --- Reported by the room screen -------------------------------------------------------------------------
-export function reportRoomState(roomId: string, p: Partial<Pick<RoomSession, 'seated' | 'modMuted' | 'inAppCall' | 'joined'>>) {
+export function reportRoomState(roomId: string, p: Partial<Pick<RoomSession, 'seated' | 'modMuted' | 'inAppCall' | 'joined' | 'micForMembers'>>) {
   const s = state.session;
   if (!s || s.roomId !== roomId || s.status === 'ended') return;
   if ((Object.keys(p) as (keyof typeof p)[]).every((k) => s[k] === p[k])) return;
@@ -461,8 +465,9 @@ export function engineEvent(roomId: string, e: EngineEvent) {
       const chat = !e.canChat;
       if (s.sanctionMuted === mic && s.sanctionChat === chat) return;
       patchSession({ sanctionMuted: mic, sanctionChat: chat });
-      if (mic && !s.sanctionMuted) notify('Sesli susturma uygulandı; mikrofon açılamaz.', 'warn');
-      else if (!mic && s.sanctionMuted) notify('Sesli susturman bitti.');
+      // In a room whose mics are for its members this is the room's rule (and staff letting me up), not a mute.
+      if (mic && !s.sanctionMuted && !s.micForMembers) notify('Sesli susturma uygulandı; mikrofon açılamaz.', 'warn');
+      else if (!mic && s.sanctionMuted && !s.micForMembers) notify('Sesli susturman bitti.');
       if (chat && !s.sanctionChat) notify('Yazılı susturma uygulandı; sohbete yazamazsın.', 'warn');
       else if (!chat && s.sanctionChat) notify('Yazılı susturman bitti.');
       return;

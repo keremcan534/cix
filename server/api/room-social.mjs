@@ -404,8 +404,8 @@ export const roomSocialRoutes = {
       }
       let done;
       try {
-        // A seat-bound connection (live.mjs writeSeat) gets the right to speak with the mic.
-        done = await writeSeat(name, me.id, seat, mine);
+        // The right to speak comes with the mic, also where the mics are for members: staff invited them (mic-guests.mjs).
+        done = await writeSeat(name, me.id, seat, mine, { guest: true });
       } catch (e) {
         console.error('livekit UpdateParticipant', name, String(e).slice(0, 200));
         throw new HttpError(502, 'Ses sunucusuna şu an ulaşılamadı');

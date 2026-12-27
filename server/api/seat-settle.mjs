@@ -16,6 +16,7 @@
 // who came into the room first, then the lower id.
 import { db, env } from './core.mjs';
 import { listVoiceRooms, roomPacket, voiceParticipantsDetail, writeSeat } from './live.mjs';
+import { sweepMicGuests } from './mic-guests.mjs';
 import { inTurn, unlockCrown } from './rooms.mjs';
 import { crownBumpSeat, seatClashes } from './seat-settle-rules.mjs';
 
@@ -144,6 +145,8 @@ export function startSeatSettle() {
       running = true;
       settleSeats()
         .catch((e) => console.error('seat settle', String(e).slice(0, 200)))
+        .then(sweepMicGuests)
+        .catch((e) => console.error('mic guests', String(e).slice(0, 200)))
         .finally(() => (running = false));
     },
     Math.max(100, every),
