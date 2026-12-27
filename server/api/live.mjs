@@ -249,7 +249,7 @@ export async function writeSeat(room, identity, seat, p = undefined, { guest = f
   const took = guest && seat !== null && !!roomId;
   if (took) await addMicGuest(roomId, identity);
   const lost = seat === null && !!roomId && UUID.test(identity) && (await dropMicGuest(roomId, identity));
-  const permission = peer.seats || lost || (took && !peer.permission?.canPublish) ? await voicePermission(identity, room, { ...peer, seat }) : undefined;
+  const permission = peer.seats || lost || (took && peer.permission && !peer.permission.canPublish) ? await voicePermission(identity, room, { ...peer, seat }) : undefined;
   let done = false;
   try {
     done = await roomService('UpdateParticipant', { room, identity, attributes, ...(permission && { permission }) }, { roomAdmin: true, room });
