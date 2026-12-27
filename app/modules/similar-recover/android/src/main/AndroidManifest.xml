@@ -1,0 +1,15 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application>
+    <!-- In a process of its own: it opens the app again after the app's process has ended with the error. -->
+    <activity
+      android:name="expo.modules.similarrecover.RecoverActivity"
+      android:process=":toparla"
+      android:exported="false"
+      android:excludeFromRecents="true"
+      android:taskAffinity="com.similarclub.app.toparla"
+      android:launchMode="singleTask"
+      android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|uiMode|smallestScreenSize|locale|layoutDirection|density|fontScale"
+      android:screenOrientation="portrait"
+      android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+  </application>
+</manifest>
