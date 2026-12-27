@@ -6737,12 +6737,8 @@
  "Telefon": "Phone",
  "Telefon bağlı değil": "No phone linked",
  "Telefon doğrulandı": "Phone verified",
- "Telefon görüşmesi bitti.": "Phone call ended.",
- "Telefon görüşmesi bitti; mikrofonun kapatıldı.": "Phone call ended; your mic was turned off.",
  "Telefon görüşmesi gelsin": "Simulate a phone call",
  "Telefon görüşmesi sürüyor": "Phone call in progress",
- "Telefon görüşmesi · ses duraklatıldı": "Phone call · sound paused",
- "Telefon görüşmesi: oda sesi duraklatıldı.": "Phone call: room sound is paused.",
  "Telefon görüşmesini bitir": "End the phone call",
  "Telefon hoparlörü": "Phone speaker",
  "Telefon numaran": "Your phone number",
@@ -10051,5 +10047,13 @@
  "Artık ajansta değil; ondan bahsedemezsin.": "They are no longer in the agency; you can’t mention them.",
  "Basılı tutunca adı mesajına yazılır": "Hold to add their name to your message",
  "Emoji ekranını kapat": "Close emoji panel",
- "Emojin görünsün diye önce bir mikrofona ya da masaya otur.": "Sit on a mic or at the table first so your emoji can be seen."
+ "Emojin görünsün diye önce bir mikrofona ya da masaya otur.": "Sit on a mic or at the table first so your emoji can be seen.",
+ "ARAMA BİTTİ": "CALL ENDED",
+ "Arama bitti; mikrofonun yeniden açık.": "Call ended; your mic is on again.",
+ "Arama bitti; odaya dönünce mikrofonun açılır": "Call ended; your mic turns on when you return to the room",
+ "Aramadasın · oda sesi kapalı": "On a call · room sound is off",
+ "Aramadasın: mikrofonun ve oda sesi kapalı, arama bitince kendiliğinden açılır.": "You're on a call: your mic and the room's sound are off and turn on by themselves when the call ends.",
+ "Aramadasın: oda sesi kapalı, arama bitince kendiliğinden açılır.": "You're on a call: the room's sound is off and turns on by itself when the call ends.",
+ "Aramadasın · mikrofonun kapalı": "On a call · your mic is off",
+ "Aramadasın: odadaki mikrofonun kapalı, arama bitince kendiliğinden açılır.": "You're on a call: your mic in the room is off and turns on by itself when the call ends."
 }

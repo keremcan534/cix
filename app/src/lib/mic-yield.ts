@@ -15,6 +15,8 @@
 //   watchMics), ours stops until that one ends, or until our app is back on screen; off and on again meanwhile (the
 //   room bubble) doesn't take it back sooner.
 // - On screen nothing changes: the mic is ours, and off/on stays instant.
+// - An outside call goes on (lib/outside-call, 27 Dec 2026): the recording stops, on screen or not, until it is over; else
+//   whoever I talk to on WhatsApp could hear nothing.
 
 export type MicHold = {
   platform: string;
@@ -24,13 +26,16 @@ export type MicHold = {
   want: boolean;
   /** Another app records now (Android only; always false elsewhere). */
   others: boolean;
+  /** A phone or WhatsApp call goes on. iPhone hands the mic to the call itself. */
+  call?: boolean;
 };
 
 /** Another app's recording ended: ours starts again this much later (a second voice note often follows at once). */
 export const MIC_BACK_MS = 1_000;
 
 /** Whether the phone should record for the room now; `now`: whether it does. */
-export function micHeld({ platform, away, want, others }: MicHold, now: boolean): boolean {
+export function micHeld({ platform, away, want, others, call }: MicHold, now: boolean): boolean {
+  if (call && platform === 'android') return false;
   // Off: let go in the background; on screen it is left as it is (let go stays let go until the mic is turned on).
   if (!want) return away ? false : now;
   if (!away) return true;

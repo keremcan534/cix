@@ -5,7 +5,7 @@ import { requireOptionalNativeModule } from 'expo';
 
 type BubbleAction = 'open' | 'leave';
 // bubble, canOverlay, overlaySettings and onBubble came with the room bubble (Dec 2026): an older build has none.
-// watchMics and onOtherMic came later in Dec 2026 (lib/mic-yield).
+// watchMics and onOtherMic came later in Dec 2026 (lib/mic-yield), watchCalls and onOutsideCall after them (lib/outside-call).
 const native = requireOptionalNativeModule<{
   start(title: string, text: string): boolean;
   stop(): boolean;
@@ -14,7 +14,8 @@ const native = requireOptionalNativeModule<{
   canOverlay?(): boolean;
   overlaySettings?(): boolean;
   watchMics?(on: boolean): boolean;
-  addListener?(event: 'onBubble' | 'onOtherMic', listener: (e: { action?: unknown; on?: unknown }) => void): { remove(): void };
+  watchCalls?(on: boolean): boolean;
+  addListener?(event: 'onBubble' | 'onOtherMic' | 'onOutsideCall', listener: (e: { action?: unknown; on?: unknown }) => void): { remove(): void };
 }>('SimilarRoomService');
 
 /** This build can keep a room's audio going in the background. */
@@ -110,5 +111,31 @@ export function watchOtherMics(listener: (on: boolean) => void): () => void {
     };
   } catch {
     return () => {};
+  }
+}
+
+/**
+ * A phone call or another app's call was answered (true) or none goes on any more (false), until `stop` (lib/outside-call).
+ * Nothing is told on builds without it. `look` does nothing here: the app stays awake in a room, so no change is missed.
+ */
+export function watchAndroidCalls(listener: (on: boolean) => void): { look(): void; stop(): void } {
+  const none = { look: () => {}, stop: () => {} };
+  if (typeof native?.watchCalls !== 'function') return none;
+  try {
+    const sub = native.addListener?.('onOutsideCall', (e) => listener(e?.on === true));
+    native.watchCalls(true);
+    return {
+      look: () => {},
+      stop: () => {
+        sub?.remove();
+        try {
+          native.watchCalls?.(false);
+        } catch {
+          // Already gone.
+        }
+      },
+    };
+  } catch {
+    return none;
   }
 }

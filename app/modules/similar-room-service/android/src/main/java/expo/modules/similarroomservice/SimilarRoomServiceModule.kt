@@ -27,6 +27,9 @@ class SimilarRoomServiceModule : Module() {
   // Other apps' recordings, watched while a room is open in the background (OtherMics): only touched on the UI thread.
   private var otherMics: OtherMics? = null
 
+  // Calls outside the app, watched while a room is open (OutsideCalls): only touched on the UI thread.
+  private var outsideCalls: OutsideCalls? = null
+
   // The screen's changes go on being applied while the app is in the background: only touched on the UI thread.
   private val backgroundFrames = BackgroundFrames { appContext.reactContext?.let { react(it) } }
 
@@ -60,7 +63,7 @@ class SimilarRoomServiceModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("SimilarRoomService")
 
-    Events("onBubble", "onOtherMic")
+    Events("onBubble", "onOtherMic", "onOutsideCall")
 
     OnCreate {
       RoomAudioService.events = { action -> sendEvent("onBubble", mapOf("action" to action)) }
@@ -80,6 +83,8 @@ class SimilarRoomServiceModule : Module() {
         backgroundFrames.stop()
         otherMics?.stop()
         otherMics = null
+        outsideCalls?.stop()
+        outsideCalls = null
       }
     }
 
@@ -92,6 +97,21 @@ class SimilarRoomServiceModule : Module() {
           otherMics = if (on) OtherMics(ctx) { busy -> sendEvent("onOtherMic", mapOf("on" to busy)) }.also { it.start() } else null
         } catch (e: Exception) {
           // Not watched: the room's mic goes on as before.
+        }
+      }
+      true
+    }
+
+    // While on, onOutsideCall { on } says when a phone call or another app's call is answered and when none is left
+    // (lib/outside-call).
+    Function("watchCalls") { on: Boolean ->
+      val ctx = appContext.reactContext ?: return@Function false
+      UiThreadUtil.runOnUiThread {
+        try {
+          outsideCalls?.stop()
+          outsideCalls = if (on) OutsideCalls(ctx) { call -> sendEvent("onOutsideCall", mapOf("on" to call)) }.also { it.start() } else null
+        } catch (e: Exception) {
+          // Not watched: a call then leaves the room's mic as it was before.
         }
       }
       true

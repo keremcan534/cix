@@ -14,6 +14,7 @@
 // Who keeps it: the room owner on mic 0 (the one there goes to a free mic: seat-settle-rules.mjs crownBumpSeat); else whoever the server last knew alone on it (sat there first, or was given
 // it by the server: noteSeat); else, as every phone draws it (app lib/live/seat-claims), the one whose mic is on, then
 // who came into the room first, then the lower id.
+import { onCall } from './call-hold.mjs';
 import { db, env } from './core.mjs';
 import { listVoiceRooms, roomPacket, voiceParticipantsDetail, writeSeat } from './live.mjs';
 import { sweepMicGuests } from './mic-guests.mjs';
@@ -34,10 +35,23 @@ export function noteSeat(room, identity, seat) {
   m.set(seat, identity);
 }
 
+/** Who dropped out of the voice room during an outside call and still has this mic (call-hold.mjs); null: nobody. */
+export function heldSeat(room, seat, people) {
+  const id = holders.get(room)?.get(seat);
+  return id && onCall(room.slice(4), id) && !people.some((p) => p.identity === id) ? id : null;
+}
+
 /** The room's locked mics (rooms.mjs lock | unlock), as numbers. */
 async function lockedSeats(roomId) {
   const r = await db.query('SELECT locked_seats FROM rooms WHERE id = $1', [roomId]);
   return new Set((r.rows[0]?.locked_seats ?? []).map(Number));
+}
+
+/** Nobody is in the voice room: no mic has a holder, but one who dropped during an outside call. */
+function forgetEmpty(name) {
+  const m = holders.get(name);
+  for (const s of [...(m?.keys() ?? [])]) if (!heldSeat(name, s, [])) m.delete(s);
+  if (!m?.size) holders.delete(name);
 }
 
 /** One room: two on one mic leaves one, and nobody stays on a locked mic. Returns how many were written off a mic. */
@@ -46,7 +60,7 @@ export async function settleRoom(name) {
   if (!m) return 0;
   const people = await voiceParticipantsDetail(name);
   if (!people?.length) {
-    holders.delete(name);
+    forgetEmpty(name);
     return 0;
   }
   const known = holders.get(name) ?? new Map();
@@ -55,8 +69,10 @@ export async function settleRoom(name) {
   // Who sits alone on a mic now is its holder from here on; a mic nobody claims has none.
   const claims = new Map();
   for (const p of people) if (p.seat !== null) claims.set(p.seat, (claims.get(p.seat) ?? 0) + 1);
-  for (const s of [...known.keys()]) if (!claims.has(s)) known.delete(s);
-  for (const p of people) if (p.seat !== null && claims.get(p.seat) === 1) known.set(p.seat, p.identity);
+  // Someone who dropped during an outside call keeps theirs, also under a phone that sat there by itself meanwhile.
+  const held = new Set([...known.keys()].filter((s) => heldSeat(name, s, people)));
+  for (const s of [...known.keys()]) if (!claims.has(s) && !held.has(s)) known.delete(s);
+  for (const p of people) if (p.seat !== null && claims.get(p.seat) === 1 && !held.has(p.seat)) known.set(p.seat, p.identity);
   holders.set(name, known);
   // Someone on a locked mic (their phone wrote it itself, or the mic was locked under them): every other phone draws
   // the lock and them in the Balkon while their own shows them seated (owners, 14 Dec 2026). They come off it.
@@ -124,7 +140,7 @@ export async function settleSeats() {
   let off = 0;
   const open = await listVoiceRooms(5_000);
   const names = new Set(open.map((x) => x.name));
-  for (const n of [...holders.keys()]) if (!names.has(n)) holders.delete(n);
+  for (const n of [...holders.keys()]) if (!names.has(n)) forgetEmpty(n);
   for (const x of open) {
     if (x.people < 2 || !ROOM.test(x.name)) continue;
     off += await settleRoom(x.name).catch((e) => (console.error('seat settle', x.name, String(e).slice(0, 200)), 0));

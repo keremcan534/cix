@@ -5,14 +5,27 @@
 import { apiEnabled, ensureSignedIn, voiceToken } from '@/lib/api';
 import { effectsOnNewCameras } from '@/lib/camera-effects';
 import { createLiveKitEngine } from '@/lib/livekit-engine';
-import { engineEvent, setEngine } from '@/lib/room-session';
-import { audioInBackground, ensureWebRtc, holdAudio, micStarted, releaseAudio } from '@/lib/webrtc-globals';
+import { watchOutsideCalls } from '@/lib/outside-call';
+import { engineEvent, getSession, phoneCall, setEngine, watchSession } from '@/lib/room-session';
+import { audioInBackground, checkCallMode, ensureWebRtc, holdAudio, micStarted, releaseAudio } from '@/lib/webrtc-globals';
 import { watchOtherMics } from '../../modules/similar-room-service';
 
 export function setupVoice(name: () => string) {
   const url = process.env.EXPO_PUBLIC_LIVEKIT_URL;
   if (!url || !apiEnabled()) return;
   ensureWebRtc();
+  // As long as the room is open, also while its connection is down: a call may be why it dropped, and must not look over.
+  // Over: the phone leaves the room in its normal mode, and the guard looks only every GUARD_MS. The mode comes back first,
+  // the mic opens after it; opened in the normal mode, the mic and the voices may come back quiet or with an echo.
+  const calls = watchOutsideCalls((on) => {
+    if (!on) checkCallMode();
+    phoneCall(on);
+  });
+  watchSession(() => {
+    const s = getSession().session;
+    if (s && s.status !== 'ended') calls.start();
+    else calls.stop();
+  });
   setEngine(
     createLiveKitEngine({
       url,

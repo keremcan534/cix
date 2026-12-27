@@ -277,7 +277,7 @@ describe('odanın müzik çaları', () => {
     const start = player.indexOf('type Props = {');
     assert.doesNotMatch(player.slice(start, player.indexOf('};', start)), /\bnp\?/, 'panel odanın okumasını almaz');
     const room = src('components/room/live-room.tsx');
-    assert.match(room, /useRoomMusicPlayer\(liveMusic, real && musicEnabled && !callActive && !soundOff, musicVolume, musicBar\.background\);/);
+    assert.match(room, /useRoomMusicPlayer\(liveMusic, real && musicEnabled && !callActive && !quiet, musicVolume, musicBar\.background\);/);
     assert.doesNotMatch(room, /np=\{nowMusic\}/);
   });
 });

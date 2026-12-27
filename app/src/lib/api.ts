@@ -739,7 +739,7 @@ export const setRoomSeatColor = (room: string, color: string, shown: { price: nu
   call<RoomSeatColors & { price: number; user?: ServerUser; replay?: boolean }>('POST', '/api/rooms/seat-color', { room, color, price: shown.price, days: shown.days ?? 0, ref });
 
 /** Dinamik oda sıralaması: what this phone did in its room in about the last minute (lib/live/room-activity). */
-export const roomActivity = (room: string, a: { talkSec: number; chats: number; idleSec: number; background: boolean }) => call<{ ok: boolean }>('POST', '/api/rooms/activity', { room, ...a });
+export const roomActivity = (room: string, a: { talkSec: number; chats: number; idleSec: number; background: boolean; onCall: boolean }) => call<{ ok: boolean }>('POST', '/api/rooms/activity', { room, ...a });
 
 /**
  * Cilveli Mod (server/api/cilve.mjs): while on, each person's gift coins in this room today under their mic (server

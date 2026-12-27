@@ -65,6 +65,8 @@ import { shownBackground } from './room-decor.mjs';
 import { bossOf, bossRulesChanged, clearBoss } from './boss-seat.mjs';
 import { activePins, afkHoldLeft, rankOf as roomRankOf } from './room-rank.mjs';
 import { rankOrder } from './room-rank-rules.mjs';
+import { dropCall, onCall } from './call-hold.mjs';
+import { heldSeat } from './seat-settle.mjs';
 import { HELD_OWNER, HELD_ROOM, heldByClosedAgency } from './agency-room-hold.mjs';
 
 const TYPES = ['free', 'stage', 'qa', 'music', 'event', 'private'];
@@ -407,6 +409,7 @@ async function ownSeat(room, me, b) {
     // The owner's priority on their crowned mic: whoever sits there makes way (ownerBump).
     if (there && !(seat === 0 && room.owner === me)) throw new HttpError(409, 'Bu mikrofon dolu; boş başka bir koltuk seç');
     if (!(await rankOf(room, me))) {
+      if (heldSeat(name, seat, people)) throw new HttpError(409, 'Bu mikrofondaki kişi telefon görüşmesinde; boş başka bir koltuk seç');
       if (room.mic_queue && mine.seat === null) throw new HttpError(409, 'Bu odada mikrofon sırayla: el kaldır, yetkili seni mikrofona alsın');
       const member = (await db.query("SELECT 1 FROM room_members WHERE room_id = $1 AND user_id = $2 AND status = 'member'", [room.id, me])).rowCount > 0;
       if (rulesOf(room.rules).micPermission === 'members' && !member) throw new HttpError(403, 'Bu odada mikrofon yalnızca oda üyelerine açık; önce oda üyesi ol');
@@ -578,7 +581,8 @@ export async function voiceAccess(name, u, password) {
   // A private room (Özel oda): its staff and members come in; anyone else only with its password, if it has one.
   const privateRoom = room.room_type === 'private';
   if (privateRoom && !staff && !member && !room.password_hash) throw new HttpError(403, 'Bu oda özel: yalnızca oda üyeleri girebilir');
-  const already = (await db.query('SELECT 1 FROM room_presence WHERE room = $1 AND identity = $2', [name, u.id])).rowCount > 0;
+  // Dropped during an outside call and coming back (call-hold.mjs): as if they had never left.
+  const already = onCall(room.id, u.id) || (await db.query('SELECT 1 FROM room_presence WHERE room = $1 AND identity = $2', [name, u.id])).rowCount > 0;
   if (room.password_hash && !staff && !(privateRoom && member)) {
     // A short password can't be guessed by trying them all: 10 tries a minute per person and room, and wrong ones
     // counted for the room across everyone (passwordLocked), so many accounts can't share the guessing out.
@@ -1095,6 +1099,7 @@ export const roomRoutes = {
       [room.id, target, minutes, me.id, rank],
     );
     if (!r.rowCount) throw new HttpError(403, 'Bu kişinin yasağını senden yetkili biri koydu; yalnızca o ya da oda sahibi değiştirebilir');
+    dropCall(room.id, target);
     await removeFromVoice(liveKitName(room.id), target);
     // Off the Patron koltuğu too (boss-seat.mjs): someone kept out of the room doesn't sit on its seat.
     await clearBoss(room.id, 'removed', target);

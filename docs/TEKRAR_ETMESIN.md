@@ -23,6 +23,9 @@ kararı değiştirirlerse satır da değişir. Kişi, ajans ya da oda bilgisi ya
 
 - Oda sesini kapatan kişide ses kapalı kalır: arka plana gidip dönünce de, bağlantı yenilenince de. Başka odaya geçince
   ses gelir.
+- Dış arama (telefon, WhatsApp) yanıtlanınca odadaki mikrofon kendi kapanır, arama bitip odaya dönünce kendi açılır. Arama
+  sırasında kimse odadan, mikrofondan ya da uygulamadan düşmez. Arama sürerken
+  oda sesi o telefonda susar, bitince aramadan önceki düzeyiyle döner. Uygulama içi arama kuralı ayrıdır, ona dokunulmaz.
 - Müziğe dokunan bir iş ses ayarlarını bozmaz. Herkes müzik listesinde yalnız kendi eklediğini görür.
 - Çalma listesi telefondaki şarkılara kısayoldur: en çok 200, çalınca ya da oda kapanınca silinmez, sunucuda yer tutmaz.
   Müzik penceresinin görünüşü istenmeden değiştirilmez. Müzik çubuğunda çalan kişinin adı hep görünür; yer yetmezse
