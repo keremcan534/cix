@@ -20,7 +20,7 @@ import { userById } from '@/data/mock';
 import { showAlert } from '@/lib/alert';
 import { applyBeautyStrength, beautyAvailable, BEAUTY_LEVELS, nextBeautyLevel, useBeautyLevel } from '@/lib/beauty';
 import { callGifts } from '@/lib/call-gifts';
-import { flipCallCamera, setCallCamera, setCallMic, useCallMedia } from '@/lib/call-media';
+import { flipCallCamera, pressCallSpeaker, setCallCamera, setCallMic, useCallMedia } from '@/lib/call-media';
 import { raw } from '@/lib/i18n';
 import { giftById, giftShelf, useLiveCatalog } from '@/lib/live/catalog-live';
 import { applyMask, maskAvailable, maskName, nextMaskKind, useMaskKind } from '@/lib/mask';
@@ -29,6 +29,7 @@ import { beatNow, liveSeconds, MODE_NAME, otherId, useEnding, type CallView } fr
 import { useApp } from '@/store';
 import { colors, tonedSheet } from '@/theme';
 import { GlyphIcon } from '@/components/UiIcon';
+import { callOutputAvailable } from '../../modules/similar-call-audio';
 
 const fmt = (n: number) => n.toLocaleString('tr-TR');
 /** Every this many minutes the earner's cheer is a bigger one. */
@@ -288,6 +289,7 @@ export function CallStage({ call, onEnd, onMinimize, extra, banner }: { call: Ca
 
         <View style={styles.controls}>
           <Ctrl icon={media.micOn ? 'mic' : 'mic-off'} active={!media.micOn} label={media.micOn ? 'Mikrofonu kapat' : 'Mikrofonu aç'} onPress={() => setCallMic(!media.micOn)} />
+          {callOutputAvailable && <Ctrl icon={media.route === 'speaker' ? 'volume-high' : 'volume-low'} active={media.route === 'speaker'} label={media.route === 'speaker' ? 'Hoparlörü kapat' : 'Hoparlörü aç'} onPress={pressCallSpeaker} />}
           {video && <Ctrl icon={media.camOn ? 'videocam' : 'videocam-off'} active={!media.camOn} label={media.camOn ? 'Kamerayı kapat' : 'Kamerayı aç'} onPress={() => setCallCamera(!media.camOn)} />}
           {video && <Ctrl icon="camera-reverse" label="Kamerayı çevir" onPress={flipCallCamera} />}
           {call.kind === 'call' && <Ctrl icon="gift" label="Hediye gönder" onPress={gift.open} />}
@@ -343,8 +345,9 @@ const styles = tonedSheet({
   meterRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginHorizontal: 16, marginBottom: 12 },
   meter: { backgroundColor: 'rgba(0,0,0,0.45)', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999 },
   meterText: { color: colors.gold, fontWeight: '700', fontSize: 12 },
-  controls: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, paddingBottom: 24 },
-  ctrl: { width: 52, height: 52, borderRadius: 26, backgroundColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center' },
+  // Six buttons in a video call: on a narrow phone (360) they get smaller together instead of running off its edges.
+  controls: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, paddingBottom: 24, paddingHorizontal: 12 },
+  ctrl: { width: 52, aspectRatio: 1, flexShrink: 1, borderRadius: 26, backgroundColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center' },
   tools: { position: 'absolute', right: 16, top: 280, gap: 10 },
   tool: { alignItems: 'center', gap: 3 },
   toolText: { color: '#fff', fontSize: 11, fontWeight: '700', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 3 },
@@ -357,5 +360,5 @@ const styles = tonedSheet({
   popBig: { paddingHorizontal: 20, paddingVertical: 11, backgroundColor: 'rgba(219,39,119,0.9)' },
   popText: { color: '#fff', fontSize: 14, fontWeight: '800', textAlign: 'center' },
   popTextBig: { fontSize: 16 },
-  hang: { backgroundColor: colors.red, width: 64, height: 64, borderRadius: 32 },
+  hang: { backgroundColor: colors.red, width: 64, borderRadius: 32 },
 });
