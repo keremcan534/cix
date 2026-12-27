@@ -27,6 +27,8 @@
 // A gift sent in a server room is announced to the room's voice connection from here, after it is paid
 // (LiveKit SendData, so no phone can fake one); the phones draw only these, never a peer's own claim. A global gift
 // (global-gifts.mjs) is also told, once paid, to every room of the sender's country; the catalog marks it `global`.
+import crypto from 'node:crypto';
+
 import { seasonalOff } from './calendar.mjs';
 import { checkRankGift } from './rank-privileges.mjs';
 import { assistantToLock, recordIncome } from './agency-lib.mjs';
@@ -47,6 +49,7 @@ import { catalogV } from './catalog-version.mjs';
 import { ROOM_STAFF_CAPS, SUPER_CAP } from './room-rules.mjs';
 import { emojiCatalog } from './emoji.mjs';
 import { fxCatalog } from './fx.mjs';
+import { orderFx } from './fx-order.mjs';
 import { danceFx, danceGrew, fuelDance } from './dance.mjs';
 import { live } from './live-settings.mjs';
 import { familyRulesOf, roomNumbersOf } from './live-registry.mjs';
@@ -189,86 +192,101 @@ export function announceGift(room, packet, paid = null) {
   roomService('SendData', { room, data, kind: 'RELIABLE' }, { roomAdmin: true, room }).catch((e) => console.error('livekit SendData', room, String(e).slice(0, 200)));
 }
 
+function catalogNow(url) {
+  const s = live();
+  const now = Date.now();
+  const c = s.campaign;
+  const app2 = url?.searchParams.get('gifts') === '2';
+  // The Aile ve Dost shelf (custom-gifts.mjs catalogGifts): only for a phone that has it.
+  const family = url?.searchParams.get('family') === '1';
+  // Yakında gifts (custom-gifts.mjs giftSoon): only for a phone that draws them greyed.
+  const soon = url?.searchParams.get('soon') === '1';
+  // İlişki Hediyeleri (custom-gifts.mjs catalogGifts): only for a phone that locks them (rel=1); an older one, which
+  // would offer them to anyone, doesn't get them.
+  const rel = url?.searchParams.get('rel') === '1';
+  // Ücretsiz hediye (price 0): only for a phone that shows it as free (free=1); an older one would drop it or show
+  // the app's price, so it doesn't get it.
+  const free = url?.searchParams.get('free') === '1';
+  // The gift sheet's categories as Hediyeler › Kategoriler has them (custom-gifts.mjs catalogCategories): only for a
+  // phone that draws them (giftcats=1); an older one shows each gift on its own shelf. One that is off is off for all.
+  const cats = url?.searchParams.get('giftcats') === '1';
+  // Profil izleri (profile-marks.mjs marksLevel): 0 an app without them, 1 G7's (hours), 2 kinds and minutes.
+  const marks = marksLevel(url);
+  return {
+    // Every gift on the shelves in the shelves' order (custom-gifts.mjs): the admins' with their icon (an older app
+    // skips them), the app's own as changed in the panel. Off the shelves (the app's paused ones unless put back,
+    // catalog.mjs GIFTS_PAUSED) or hidden in Canlı ayarlar: left out, so older apps drop them too.
+    // Profil izleri (profile-marks.mjs): the gifts that leave or clean a mark, and each one's `mark`, only for a phone
+    // that has them (marks=1, marks=2).
+    gifts: withMarks(catalogGifts({ app2, hidden: s.giftsHidden, family, soon, rel, free, cats }), marks, s),
+    ...(cats ? { giftCategories: catalogCategories() } : {}),
+    ...(app2 ? { giftsFormat: 2 } : {}),
+    // Oda roketi's rocket-only gifts (custom-gifts.mjs catalogBagGifts): Çantam and the room draw them, no shelf.
+    bagGifts: catalogBagGifts(s.giftsHidden),
+    counts: GIFT_COUNTS,
+    // In the panel's order, with its first-purchase gifts; `extra` (coins on every purchase) for a newer app, which an
+    // older one ignores (it still gets them).
+    packs: packsSetUp(s.packSetup).filter((p) => !s.packsHidden.has(p.id)).map(({ id, productId, coins, firstBonus, extra }) => ({ id, productId, coins, firstBonus, extra })),
+    // Abonelik's store products (vip.mjs), sold through the same stores as the packs (`purchases`).
+    // Every store product, shown or not (an older app shows its own plans and buys by product; which are shown and
+    // their words are in `levels.sub`).
+    vipPlans: VIP_SUBS.map(({ productId, days }) => ({ productId, days })),
+    // The VIP levels' points as Seviye ayarları have them (an older app counts with its own).
+    svipXp: docsNow().vip.levels.map((l) => l.points),
+    // Which packs the app may offer: free test packs, and the stores this server can verify.
+    purchases: purchaseOptions(),
+    // Only while it runs by the server's clock; a purchase gets it by the store's purchase time (purchases.mjs).
+    campaign: c && Date.parse(c.startsAt) <= now && now < Date.parse(c.endsAt) ? { percent: c.percent, startsAt: c.startsAt, endsAt: c.endsAt, label: c.label } : null,
+    // minDiamonds: Çevir's; sellMinDiamonds/sellMinUsd: a sale to a Jeton Noktası's (Canlı ayarlar › sell_min_usd; an
+    // older app ignores them and the server refuses under it anyway).
+    exchange: { usdTry: s.usdTry, coinValueTl: s.coinValueTl, payoutUsdTry: s.payoutUsdTry, diamondsPerUsd: s.diamondsPerUsd, minDiamonds: EXCHANGE.minDiamonds, sellMinDiamonds: sellMinDiamonds(s), sellMinUsd: s.sellMinUsd },
+    // The gift and entry videos the phones download and keep (fx.mjs, and the admins' gifts'); an older app ignores it.
+    // Şanslı packages' videos (lucky-art.mjs) only for an app that plays them (lucky=1), and only while Şanslı hediye is
+    // on (Canlı ayarlar › Şanslı hediye).
+    // The most played first (fx-order.mjs): a phone downloads them in this order.
+    fx: orderFx([...fxCatalog(s.giftsHidden, replacedClips(), replacedEntries()), ...giftFx(s.giftsHidden, family), ...shopFx(), ...rocketFx(), ...danceFx(), ...(s.luckyGiftsOn && url?.searchParams.get('lucky') === '1' ? luckyFx() : [])]),
+    // The emoji panel's packs and stickers as they are now (emoji.mjs): only for an app that asks (emoji=1).
+    ...(url?.searchParams.get('emoji') === '1' ? { emoji: emojiCatalog() } : {}),
+    // Seviye ve VIP ayarları (levels.mjs): only for an app that asks (levels=1).
+    ...(url?.searchParams.get('levels') === '1' ? { levels: levelsPayload() } : {}),
+    // Yönetim › Mağaza (shop-items.mjs): only for an app that asks (shop=1); a free item or seat color at 0 only for
+    // one that shows it as free (shopfree=1), as 1 coin and off the shelf for an older one (its parser drops a 0).
+    ...(url?.searchParams.get('shop') === '1' ? { shop: shopCatalog(live(), { free: url.searchParams.get('shopfree') === '1', looks: url.searchParams.get('shoplooks') === '1' }) } : {}),
+    // Mağaza › Oda arka planı (room-bgs.mjs): only for an app that draws them from the server (roombg=1).
+    ...(url?.searchParams.get('roombg') === '1' ? { roomBgs: roomBgCatalog() } : {}),
+    // Profil izleri (profile-marks.mjs): on or off and the Canlı ayar's hours, for an app that asks (marks=1); with
+    // marks=2 also the kinds (mark-kinds.mjs: name, overlay picture, minutes).
+    ...(marks ? { marks: marksInfo(s, marks) } : {}),
+    // Koruma's and Bağlar's numbers as Canlı ayarlar has them, for the screens that say them (an older app says its own).
+    guard: guardRules(s),
+    // staff: everyone who runs a room of each level, the owner and at most superCap Süper Yönetici included (a newer
+    // app shows them; an older one its compiled numbers, and the server applies these either way).
+    rooms: { ...(({ micMinLevel, bossMinLevel, caps }) => ({ micMinLevel, bossMinLevel, caps }))(roomNumbersOf(s)), staff: ROOM_STAFF_CAPS, superCap: SUPER_CAP },
+    family: { themes: Object.fromEntries(familyRulesOf(s).themes.map((t) => [t.id, t.minLevel])) },
+    bonds: bondCatalog(s),
+    // İlişki (relationships.mjs): the proposal's numbers and gifts (a newer app reads it; an older one ignores it).
+    relationship: relationshipCatalog(),
+    // Bağ işaretleri as staff designed them level by level (bond-looks.mjs): only for an app that draws them (bondlooks=1).
+    ...(url?.searchParams.get('bondlooks') === '1' ? { bondLooks: catalogLooks() } : {}),
+    // Grows with every change to what is above (catalog-version.mjs), the same as /api/config's.
+    v: catalogV(s),
+  };
+}
+/** What a catalog says, in a few letters; the server's clock in it (marks) aside, or no two would be the same. */
+const catalogTag = (c) => crypto.createHash('sha256').update(JSON.stringify(c.marks ? { ...c, marks: { ...c.marks, serverNow: undefined } } : c)).digest('base64url').slice(0, 16);
+
 export const giftRoutes = {
-  /** Public: the app can show prices before sign-in and cache them. */
+  /**
+   * Public: the app can show prices before sign-in and cache them. `have` (a newer app): the `tag` of the answer it has,
+   * or empty; when nothing changed the answer is only { same: true, tag, v, serverNow }: the whole is 186 KB unpacked
+   * today, and an open app reads it again every ten minutes.
+   */
   async 'GET /api/catalog'(req, url) {
-    const s = live();
-    const now = Date.now();
-    const c = s.campaign;
-    const app2 = url?.searchParams.get('gifts') === '2';
-    // The Aile ve Dost shelf (custom-gifts.mjs catalogGifts): only for a phone that has it.
-    const family = url?.searchParams.get('family') === '1';
-    // Yakında gifts (custom-gifts.mjs giftSoon): only for a phone that draws them greyed.
-    const soon = url?.searchParams.get('soon') === '1';
-    // İlişki Hediyeleri (custom-gifts.mjs catalogGifts): only for a phone that locks them (rel=1); an older one, which
-    // would offer them to anyone, doesn't get them.
-    const rel = url?.searchParams.get('rel') === '1';
-    // Ücretsiz hediye (price 0): only for a phone that shows it as free (free=1); an older one would drop it or show
-    // the app's price, so it doesn't get it.
-    const free = url?.searchParams.get('free') === '1';
-    // The gift sheet's categories as Hediyeler › Kategoriler has them (custom-gifts.mjs catalogCategories): only for a
-    // phone that draws them (giftcats=1); an older one shows each gift on its own shelf. One that is off is off for all.
-    const cats = url?.searchParams.get('giftcats') === '1';
-    // Profil izleri (profile-marks.mjs marksLevel): 0 an app without them, 1 G7's (hours), 2 kinds and minutes.
-    const marks = marksLevel(url);
-    return {
-      // Every gift on the shelves in the shelves' order (custom-gifts.mjs): the admins' with their icon (an older app
-      // skips them), the app's own as changed in the panel. Off the shelves (the app's paused ones unless put back,
-      // catalog.mjs GIFTS_PAUSED) or hidden in Canlı ayarlar: left out, so older apps drop them too.
-      // Profil izleri (profile-marks.mjs): the gifts that leave or clean a mark, and each one's `mark`, only for a phone
-      // that has them (marks=1, marks=2).
-      gifts: withMarks(catalogGifts({ app2, hidden: s.giftsHidden, family, soon, rel, free, cats }), marks, s),
-      ...(cats ? { giftCategories: catalogCategories() } : {}),
-      ...(app2 ? { giftsFormat: 2 } : {}),
-      // Oda roketi's rocket-only gifts (custom-gifts.mjs catalogBagGifts): Çantam and the room draw them, no shelf.
-      bagGifts: catalogBagGifts(s.giftsHidden),
-      counts: GIFT_COUNTS,
-      // In the panel's order, with its first-purchase gifts; `extra` (coins on every purchase) for a newer app, which an
-      // older one ignores (it still gets them).
-      packs: packsSetUp(s.packSetup).filter((p) => !s.packsHidden.has(p.id)).map(({ id, productId, coins, firstBonus, extra }) => ({ id, productId, coins, firstBonus, extra })),
-      // Abonelik's store products (vip.mjs), sold through the same stores as the packs (`purchases`).
-      // Every store product, shown or not (an older app shows its own plans and buys by product; which are shown and
-      // their words are in `levels.sub`).
-      vipPlans: VIP_SUBS.map(({ productId, days }) => ({ productId, days })),
-      // The VIP levels' points as Seviye ayarları have them (an older app counts with its own).
-      svipXp: docsNow().vip.levels.map((l) => l.points),
-      // Which packs the app may offer: free test packs, and the stores this server can verify.
-      purchases: purchaseOptions(),
-      // Only while it runs by the server's clock; a purchase gets it by the store's purchase time (purchases.mjs).
-      campaign: c && Date.parse(c.startsAt) <= now && now < Date.parse(c.endsAt) ? { percent: c.percent, startsAt: c.startsAt, endsAt: c.endsAt, label: c.label } : null,
-      // minDiamonds: Çevir's; sellMinDiamonds/sellMinUsd: a sale to a Jeton Noktası's (Canlı ayarlar › sell_min_usd; an
-      // older app ignores them and the server refuses under it anyway).
-      exchange: { usdTry: s.usdTry, coinValueTl: s.coinValueTl, payoutUsdTry: s.payoutUsdTry, diamondsPerUsd: s.diamondsPerUsd, minDiamonds: EXCHANGE.minDiamonds, sellMinDiamonds: sellMinDiamonds(s), sellMinUsd: s.sellMinUsd },
-      // The gift and entry videos the phones download and keep (fx.mjs, and the admins' gifts'); an older app ignores it.
-      // Şanslı packages' videos (lucky-art.mjs) only for an app that plays them (lucky=1), and only while Şanslı hediye is
-      // on (Canlı ayarlar › Şanslı hediye).
-      fx: [...fxCatalog(s.giftsHidden, replacedClips(), replacedEntries()), ...giftFx(s.giftsHidden, family), ...shopFx(), ...rocketFx(), ...danceFx(), ...(s.luckyGiftsOn && url?.searchParams.get('lucky') === '1' ? luckyFx() : [])],
-      // The emoji panel's packs and stickers as they are now (emoji.mjs): only for an app that asks (emoji=1).
-      ...(url?.searchParams.get('emoji') === '1' ? { emoji: emojiCatalog() } : {}),
-      // Seviye ve VIP ayarları (levels.mjs): only for an app that asks (levels=1).
-      ...(url?.searchParams.get('levels') === '1' ? { levels: levelsPayload() } : {}),
-      // Yönetim › Mağaza (shop-items.mjs): only for an app that asks (shop=1); a free item or seat color at 0 only for
-      // one that shows it as free (shopfree=1), as 1 coin and off the shelf for an older one (its parser drops a 0).
-      ...(url?.searchParams.get('shop') === '1' ? { shop: shopCatalog(live(), { free: url.searchParams.get('shopfree') === '1', looks: url.searchParams.get('shoplooks') === '1' }) } : {}),
-      // Mağaza › Oda arka planı (room-bgs.mjs): only for an app that draws them from the server (roombg=1).
-      ...(url?.searchParams.get('roombg') === '1' ? { roomBgs: roomBgCatalog() } : {}),
-      // Profil izleri (profile-marks.mjs): on or off and the Canlı ayar's hours, for an app that asks (marks=1); with
-      // marks=2 also the kinds (mark-kinds.mjs: name, overlay picture, minutes).
-      ...(marks ? { marks: marksInfo(s, marks) } : {}),
-      // Koruma's and Bağlar's numbers as Canlı ayarlar has them, for the screens that say them (an older app says its own).
-      guard: guardRules(s),
-      // staff: everyone who runs a room of each level, the owner and at most superCap Süper Yönetici included (a newer
-      // app shows them; an older one its compiled numbers, and the server applies these either way).
-      rooms: { ...(({ micMinLevel, bossMinLevel, caps }) => ({ micMinLevel, bossMinLevel, caps }))(roomNumbersOf(s)), staff: ROOM_STAFF_CAPS, superCap: SUPER_CAP },
-      family: { themes: Object.fromEntries(familyRulesOf(s).themes.map((t) => [t.id, t.minLevel])) },
-      bonds: bondCatalog(s),
-      // İlişki (relationships.mjs): the proposal's numbers and gifts (a newer app reads it; an older one ignores it).
-      relationship: relationshipCatalog(),
-      // Bağ işaretleri as staff designed them level by level (bond-looks.mjs): only for an app that draws them (bondlooks=1).
-      ...(url?.searchParams.get('bondlooks') === '1' ? { bondLooks: catalogLooks() } : {}),
-      // Grows with every change to what is above (catalog-version.mjs), the same as /api/config's.
-      v: catalogV(s),
-    };
+    const c = catalogNow(url);
+    const have = url?.searchParams.get('have');
+    if (have === null || have === undefined) return c;
+    const tag = catalogTag(c);
+    return have === tag ? { same: true, tag, v: c.v, serverNow: new Date().toISOString() } : { ...c, tag };
   },
 
   async 'POST /api/gifts/send'(req) {

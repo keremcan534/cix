@@ -6,15 +6,16 @@
 // Phones with the module only: the web build and an older APK keep the code-drawn effects (giftVideoOf /
 // entryVideoOf say null there), and so does a phone that hasn't downloaded that clip yet.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Animated, AppState, Easing, StyleSheet, View, type LayoutChangeEvent, type TextStyle } from 'react-native';
+import { Animated, AppState, Easing, Image, Platform, StyleSheet, View, type LayoutChangeEvent, type TextStyle } from 'react-native';
 
 import { Text } from '@/components/text';
 import type { EntryFx } from '@/components/fx/entry';
 import { useFxPlaying } from '@/lib/fx-busy';
-import { fxMedia, fxMediaKept, setFxVideos, type FxMedia } from '@/lib/fx-videos';
+import { fetchIcons, iconOrder } from '@/lib/gift-icons';
+import { fxMedia, fxMediaKept, resumeFx, setFxVideos, warmFx, type FxMedia } from '@/lib/fx-videos';
 import { fxSafetyMs } from '@/lib/fx-videos-core';
 import { plateLayout, plateText, type Plate } from '@/lib/shop-live-core';
-import { useLiveCatalog } from '@/lib/live/catalog-live';
+import { remoteIconOf, roomGiftShelf, useLiveCatalog } from '@/lib/live/catalog-live';
 import { useSettings } from '@/store';
 
 import { AlphaVideoView, alphaVideoAvailable } from '../../../modules/similar-alpha-video';
@@ -31,6 +32,10 @@ const VIDEO_FAILS = 2;
 let videoFails = 0;
 const videosWork = () => alphaVideoAvailable && videoFails < VIDEO_FAILS;
 
+/** A gift picked in a gift box: its clip comes now if it isn't on the phone yet (lib/fx-videos warmFx). */
+export const warmGiftVideo = (giftId: string) => {
+  if (videosWork()) warmFx('gift', giftId);
+};
 /** The video a gift plays instead of its show or animation (by gift id, data/mock GIFTS), when it's on the phone. */
 export const giftVideoOf = (giftId?: string): FxMedia | null => (videosWork() && giftId ? fxMedia('gift', giftId) : null);
 /** The video an entry effect plays under the name banner (by COSMETICS `fx`), when it's on the phone. */
@@ -139,12 +144,26 @@ export function PlateName({ name, plate }: { name: string; plate: Plate }) {
 }
 
 /** Keeps the phone's clips in step with the server's list; fetches ahead unless Düşük veri modu is on. Draws nothing. */
+const ICONS_AFTER_MS = 4000;
 export function FxVideoSync() {
-  const fx = useLiveCatalog()?.fx ?? null;
+  const catalog = useLiveCatalog();
+  const fx = catalog?.fx ?? null;
   const { lowData } = useSettings();
   useEffect(() => {
     if (alphaVideoAvailable) setFxVideos(fx, { prefetch: !lowData });
   }, [fx, lowData]);
+  // The gift box's icons, after the first screen has had its own pictures.
+  useEffect(() => {
+    if (!catalog || lowData || Platform.OS === 'web') return;
+    const t = setTimeout(() => void fetchIcons(iconOrder(roomGiftShelf(catalog), (id) => remoteIconOf(id, catalog)), (u) => Image.prefetch(u)), ICONS_AFTER_MS);
+    return () => clearTimeout(t);
+  }, [catalog, lowData]);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'active') resumeFx();
+    });
+    return () => sub.remove();
+  }, []);
   return null;
 }
 

@@ -139,3 +139,7 @@ Kaynaklar:
 - [rn-newarch-svga-player](https://unpkg.com/rn-newarch-svga-player@1.1.16/README.md)
 - [VAP](https://best-of-web.builder.io/library/Tencent/vap)
 - [react-native-transparent-video](https://github.com/status-im/react-native-transparent-video)
+
+## iPhone: sohbetteki hareketli çıkartmalar (26 Aralık 2026)
+
+iPhone'da her Lottie çıkartması ekranı çizen iplikte açılır ve oynayıp bittikten sonra da bütün canlandırmalarını tutar. Bu yüzden sohbetlerde yalnız yeni gelen (son bir dakika) satırın çıkartması oynar, bitince yerini duran resmi alır; eski satırlarda ve odanın kapalı sekmelerinde baştan duran resimdir (`app/src/lib/sticker-play.ts`). Android değişmez. Yönetim › Emojiler'den gelen Lottie'nin duran resmi yoktur, eskisi gibi oynar.

@@ -11,6 +11,14 @@
 // (index.mjs) sends a 320 px WebP made once (tools/thumb.py) and kept in THUMBS_DIR (compose.yaml: a volume, so a
 // deploy doesn't empty it), else this machine's temporary folder. When it can't be made (no Pillow, a storage that
 // doesn't answer) the picture goes out as it is.
+//
+// Shop frames (FRAME, `?w=640`). A frame's still picture is a PNG up to 1024 px: 176 of them were 37 MB (26 Dec 2026),
+// up to 587 KB each, and Çarşı draws a page of them. The catalog names them with `?w=640` (frameUrl): the same picture
+// as a WebP, no bigger than 640 px a side (it is drawn at 200 dp at most) at a quality the eye can't tell from the PNG, a third
+// of the bytes or less.
+//
+// Every icon and frame in the catalog has its small copy made ahead (warmThumbs, startThumbWarm): the first phone to
+// ask after an upload or on a new volume doesn't wait for it.
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -19,9 +27,11 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import { env } from './core.mjs';
-import { onFilesRemoved, readStored, sendFile } from './media.mjs';
+import { keyOf, onFilesRemoved, readStored, sendFile } from './media.mjs';
 
 export const THUMB_PX = 320;
+/** A shop frame's (FRAME): it is drawn large too, so it keeps its size and only sheds the PNG's weight. */
+export const FRAME_PX = 640;
 const PYTHON = env.PYTHON || 'python3';
 const TOOL = path.join(import.meta.dirname, 'tools', 'thumb.py');
 const TMP_DIR = path.join(os.tmpdir(), 'similar-thumbs');
@@ -44,13 +54,18 @@ const MAX_BYTES = 10 * 1024 * 1024;
 const KEY = /^gifticon\/[0-9a-f-]{36}\/[A-Za-z0-9_-]{1,80}\.(png|webp)$/;
 /** Photos people upload that lists draw small: an avatar, a room's card picture (HEIC isn't read here). */
 const PHOTO = /^(avatar|roomcover)\/[0-9a-f-]{36}\/[A-Za-z0-9_-]{1,80}\.(jpg|png|webp)$/;
+/** The shop's still pictures: a frame's, an entry effect's shelf icon. */
+const FRAME = /^shopframe\/[0-9a-f-]{36}\/[A-Za-z0-9_-]{1,80}\.(png|webp)$/;
 const PHOTO_BYTES = 5 * 1024 * 1024;
-const isThumbKey = (key) => KEY.test(key) || PHOTO.test(key);
+const isThumbKey = (key) => KEY.test(key) || PHOTO.test(key) || FRAME.test(key);
+const pxOf = (key) => (FRAME.test(key) ? FRAME_PX : THUMB_PX);
 
 /** A gift icon's address as a phone loads it: the small one, where it is a stored icon. */
 export const thumbUrl = (url) => (typeof url === 'string' && !url.includes('?') && KEY.test(url.slice(Math.max(0, url.indexOf('gifticon/')))) ? `${url}?w=${THUMB_PX}` : url);
+/** A shop frame's still picture (or an entry effect's icon) as a phone loads it: its light copy. */
+export const frameUrl = (url) => (typeof url === 'string' && !url.includes('?') && FRAME.test(url.slice(Math.max(0, url.indexOf('shopframe/')))) ? `${url}?w=${FRAME_PX}` : url);
 /** Whether GET /api/media/f/<key>?w= asks for a small picture this server makes. */
-export const wantsThumb = (key, w) => w === String(THUMB_PX) && isThumbKey(key);
+export const wantsThumb = (key, w) => isThumbKey(key) && w === String(pxOf(key));
 
 const making = new Map();
 let running = 0;
@@ -67,11 +82,11 @@ async function slot(fn) {
   }
 }
 
-const convert = (src, out, photo) =>
+const convert = (src, out, key) =>
   new Promise((resolve) => {
     let child;
     try {
-      child = spawn(PYTHON, ['-I', TOOL, src, out, '--px', String(THUMB_PX), ...(photo ? ['--photo'] : [])], { stdio: 'ignore', windowsHide: true });
+      child = spawn(PYTHON, ['-I', TOOL, src, out, '--px', String(pxOf(key)), ...(PHOTO.test(key) ? ['--photo'] : FRAME.test(key) ? ['--frame'] : [])], { stdio: 'ignore', windowsHide: true });
     } catch {
       return resolve(false);
     }
@@ -93,7 +108,7 @@ async function make(key, file) {
   try {
     await fs.promises.mkdir(DIR, { recursive: true });
     await fs.promises.writeFile(`${work}.src`, await readStored(key, photo ? PHOTO_BYTES : MAX_BYTES));
-    if (!(await convert(`${work}.src`, `${work}.webp`, photo))) return false;
+    if (!(await convert(`${work}.src`, `${work}.webp`, key))) return false;
     await fs.promises.rename(`${work}.webp`, file);
     // The first one a process makes too: the folder outlives the process (THUMBS_DIR), which may never make 500.
     if (++made % PRUNE_EVERY === 1) void prune();
@@ -134,7 +149,7 @@ async function prune() {
 }
 
 // Kept across deploys: a change to what tools/thumb.py makes needs a new name here, or the old copies stay.
-const fileOf = (key) => path.join(DIR, `${crypto.createHash('sha256').update(`${THUMB_PX}:${key}`).digest('hex')}.webp`);
+const fileOf = (key) => path.join(DIR, `${crypto.createHash('sha256').update(`${pxOf(key)}:${key}`).digest('hex')}.webp`);
 // A photo its owner removed, or a deleted account's: its small copy goes too (one being made just then as well).
 // Only a process running this code removes copies in THUMBS_DIR. The deploy's own rollback runs the image that ran
 // before it, which has this code once this has been deployed (and before, the volume is new and empty). Code without
@@ -153,7 +168,8 @@ const WAIT_MS = 1000;
 const QUEUE_MAX = 200;
 async function thumbFile(key) {
   const file = fileOf(key);
-  const photo = PHOTO.test(key);
+  // An icon has nothing to stand in for it (whole ones are up to 1 MB each); a photo or a frame goes out whole meanwhile.
+  const photo = !KEY.test(key);
   if (fs.existsSync(file)) return file;
   if (Date.now() - (failed.get(key) ?? -Infinity) < RETRY_MS) return null;
   let job = making.get(key);
@@ -177,7 +193,51 @@ async function thumbFile(key) {
  *  not for good: an HTTP cache (a browser, iOS) would keep the whole photo there and never ask for the small one.
  *  Android's image cache keeps what it got whatever this says, so the copies outlive deploys (THUMBS_DIR). */
 const WHOLE_CACHE = `public, max-age=${RETRY_MS / 1000}`;
-/** GET or HEAD /api/media/f/<key>?w=320. */
+/**
+ * Makes the small copies these stored pictures (gift icons, shop frames) don't have yet, one after another, so they never take both
+ * places from a phone that waits. How many it made.
+ */
+export async function warmThumbs(urls, go = () => true) {
+  let n = 0;
+  for (const url of urls) {
+    if (!go()) break;
+    const key = typeof url === 'string' ? keyOf(url) : null;
+    if (!key || !(KEY.test(key) || FRAME.test(key))) continue;
+    const file = fileOf(key);
+    if (fs.existsSync(file) || Date.now() - (failed.get(key) ?? -Infinity) < RETRY_MS) continue;
+    let job = making.get(key);
+    if (!job) {
+      job = slot(() => make(key, file)).finally(() => making.delete(key));
+      making.set(key, job);
+    }
+    if (await job) n++;
+    else failed.set(key, Date.now());
+  }
+  return n;
+}
+let warmTimer = null;
+let warming = false;
+/** Keeps the catalog's pictures ready: `urls()` gives them now; looked at soon after the start, then every minute. */
+export function startThumbWarm(urls, everyMs = 60_000) {
+  if (warmTimer) return;
+  warmTimer = setInterval(async () => {
+    if (warming) return;
+    warming = true;
+    try {
+      await warmThumbs(urls(), () => warmTimer !== null);
+    } catch (e) {
+      console.error('thumb warm', e?.code ?? e?.name);
+    } finally {
+      warming = false;
+    }
+  }, everyMs);
+  warmTimer.unref();
+}
+export function stopThumbWarm() {
+  clearInterval(warmTimer);
+  warmTimer = null;
+}
+/** GET or HEAD /api/media/f/<key>?w=320 (a shop frame: ?w=640). */
 export async function sendThumb(req, res, key) {
   const file = await thumbFile(key);
   const buf = file ? await fs.promises.readFile(file).catch(() => null) : null;

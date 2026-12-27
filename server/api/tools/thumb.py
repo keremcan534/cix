@@ -40,6 +40,7 @@ def main():
     ap.add_argument('src')
     ap.add_argument('out')
     ap.add_argument('--px', type=int, default=320)
+    ap.add_argument('--frame', action='store_true', help='a shop frame: as good as the eye can tell, still pictures only')
     ap.add_argument('--photo', action='store_true', help="a person's photo: the shorter side at most --px")
     a = ap.parse_args()
     Image.MAX_IMAGE_PIXELS = 4096 * 4096
@@ -48,10 +49,12 @@ def main():
             photo(a)
             return 0
         with Image.open(a.src) as im:
+            if a.frame and getattr(im, 'is_animated', False):
+                raise ValueError('animated')
             im.load()
             im = im.convert('RGBA')
         im.thumbnail((a.px, a.px), Image.LANCZOS)
-        im.save(a.out, 'WEBP', quality=86, method=4)
+        im.save(a.out, 'WEBP', quality=90 if a.frame else 86, method=4)
     except Exception as e:  # noqa: BLE001 - any failure is the same answer: the picture goes out as it is
         print(f'no thumb: {e}', file=sys.stderr)
         return 1

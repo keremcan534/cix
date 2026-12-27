@@ -96,7 +96,7 @@ describe('Mağaza: uygulamanın kendi eşyaları baştan sona düzenlenir', () =
         const art = await picture();
         const r = await save(x.id, { art, hole: 0.3, holeX: 0.5, holeY: 0.45 });
         assert.deepEqual([r.art.url, r.art.hole, r.art.at], [art, 0.3, { x: 0.5, y: 0.45 }], x.id);
-        assert.equal((await phone(x.id)).art.url, art, x.id);
+        assert.equal((await phone(x.id)).art.url, `${art}?w=640`, x.id);
       } else if (x.kind === 'entry') {
         const r = await save(x.id, { video: await clip(), plate: { x: 0.5, y: 0.7, w: 0.5, size: 0.04, color: '#FFD700', bold: true }, icon: await picture() });
         assert.ok(r.video && r.icon && r.plate.y === 0.7, x.id);
@@ -123,7 +123,7 @@ describe('Mağaza: uygulamanın kendi eşyaları baştan sona düzenlenir', () =
     assert.match(r.original.pic, /^\/api\/fx\/art\/shop\/fr-neon\.webp/);
     assert.equal((await fetch(`${h.base}${r.original.pic}`)).status, 200);
     const [now, old] = [await phone('fr-neon'), await oldPhone('fr-neon')];
-    assert.ok(now.art.url === art && !now.off);
+    assert.ok(now.art.url === `${art}?w=640` && !now.off);
     assert.ok(old.off === true && !old.art, 'eski telefon eski halini çizer: orada satılmaz');
     assert.equal((await save('fr-neon', { hole: 0.3 })).art.hole, 0.3);
     const next = await picture(300);
@@ -168,7 +168,7 @@ describe('Mağaza: uygulamanın kendi eşyaları baştan sona düzenlenir', () =
       const r = await save(x.sku, { icon });
       assert.deepEqual([r.icon.url, r.changed], [icon, ['icon']], x.sku);
       const p = await phone(x.sku);
-      if (p) assert.equal(p.icon.url, icon);
+      if (p) assert.equal(p.icon.url, `${icon}?w=640`);
       const o = await oldPhone(x.sku);
       if (o) assert.equal(o.icon, undefined);
       assert.equal((await reset(x.sku, ['icon'])).icon, null);

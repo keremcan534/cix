@@ -41,6 +41,7 @@ import { SCRIM, colors, edge, radius, semantic, space, type, tonedSheet } from '
 import { Icon3D } from '@/components/Icon3D';
 import { LoadError } from '@/components/load-error';
 import { GiftArt } from '@/components/GiftArt';
+import { warmGiftVideo } from '@/components/fx/video-fx';
 import { RollingNumber } from '@/components/fx/rolling-number';
 import { useRoomSheetSpace, useSheetMax } from '@/lib/sheet-space';
 import { marksRefusalOf, marksShelfNote, photoMarksOf, refusesMarks } from '@/lib/live/marks-live';
@@ -48,6 +49,7 @@ import { keepingMarks, keptLine, refusalLine, refusingMarks } from '@/lib/profil
 import { serverNow } from '@/lib/sanction-time';
 import { UiIcon } from '@/components/UiIcon';
 import { useCouple } from '@/lib/live/relationships';
+import { useGrow } from '@/lib/use-grow';
 import { useSteady } from '@/lib/use-steady';
 import { isPrivilegeGift, offeredGifts, privilegeOpen, privilegeShelf, privilegesOf, type PrivilegeHold, type PrivilegeKey } from '@/lib/privilege-gifts';
 import { RankBadge } from '@/components/rank/rank-badge';
@@ -248,6 +250,8 @@ export function GiftSheet({
   // ×777 is Şanslı's only: back on a plain gift's shelf the count is ×1 again.
   const count = isLucky || COUNTS.includes(chosenCount) ? chosenCount : 1;
   const list = shelfGifts(shown, shelf, sort, favs, bag, inBag, catalog, hold);
+  // A shelf's first tiles, the others as it is scrolled.
+  const grow = useGrow(`${visible}:${shelf}:${sort}`, list.length);
   const muzipNote = shelf === 'gameplay' ? marksShelfNote() : null;
   // A pick from Çantam may be a gift off the shelf for now (Kalp from the call task).
   const gift = (sel.bag ? inBag : shown).find((g) => g.id === sel.id) ?? shown[0];
@@ -346,6 +350,8 @@ export function GiftSheet({
     // Yakında: shown, never picked (the server refuses it too).
     if (shelf !== 'bag' && isSoonGift(it.id, catalog)) return showAlert('Yakında', `${it.name} yakında açılacak.`);
     setSel({ id: it.id, bag: shelf === 'bag' });
+    // On its way while they choose how many and whom.
+    warmGiftVideo(it.id);
   });
   const favTile = useSteady(toggleFav);
   const togglePerson = (id: string) => {
@@ -578,7 +584,7 @@ export function GiftSheet({
 
         {/* What: grid */}
         {/* Keyed by shelf: each shelf opens at its top, not at the previous shelf's scroll offset. */}
-        <ScrollView key={shelf} ref={gridRef} style={compact ? g.gridFill : g.gridScroll}>
+        <ScrollView key={shelf} ref={gridRef} style={compact ? g.gridFill : g.gridScroll} onScroll={grow.onScroll} scrollEventThrottle={64}>
           {/* A swipe left or right over the gifts: the next or the previous shelf (owners, 21 Nov 2026). */}
           <View style={g.grid} {...swipe.pan.panHandlers}>
           {/* Şanslı's disclaimer, the bond gifts' refund rule and Global's announcement: always in full, atop their shelf. */}
@@ -611,7 +617,7 @@ export function GiftSheet({
                       : 'Çantan boş.'}
             </Text>
           ) : (
-            list.map((it, i) => (
+            list.slice(0, grow.count).map((it, i) => (
               <Fragment key={it.id}>
               {/* Sezonluk: the event's name over its first gift (Koç Burcu, Yılbaşı …). */}
               {shelf === 'season' && giftSeason(it.id, catalog)?.key !== (i > 0 ? giftSeason(list[i - 1].id, catalog)?.key : undefined) && (
