@@ -26,6 +26,7 @@
 //
 //   ROOM_STAFF_SWEEP_MS    how often the rooms are looked at (default 30 s; tests run it fast)
 //   ROOM_CLOSE_NOTICE_MS   how long the phones get to read the notice before the voice room ends (default 1500)
+import { allCallers } from './call-hold.mjs';
 import { HELD_IDS, heldRooms } from './agency-room-hold.mjs';
 import { db, env } from './core.mjs';
 import { live } from './live-settings.mjs';
@@ -169,27 +170,31 @@ export async function sweepStaff() {
     await setRooms('no_staff_since = NULL, empty_since = NULL', '(no_staff_since IS NOT NULL OR empty_since IS NOT NULL)');
     return 0;
   }
+  // Dropped out during an outside call (call-hold.mjs): their room counts them as in it, but opens for nobody not there.
+  const inIt = new Set(seen.here.map((x) => x.join()));
+  const callers = allCallers().filter((x) => !inIt.has(x.join()));
+  const counted = [...seen.here, ...callers];
   // The rooms whose owner or one of whose admins is in the voice room.
   const present = (
     await db.query(
-      `SELECT r.id, bool_or(h.identity = r.owner::text) AS owner FROM unnest($1::uuid[], $2::text[]) h(room, identity) JOIN rooms r ON r.id = h.room
+      `SELECT r.id, bool_or(h.here) AS here, bool_or(h.here AND h.identity = r.owner::text) AS owner FROM unnest($1::uuid[], $2::text[], $3::bool[]) h(room, identity, here) JOIN rooms r ON r.id = h.room
         WHERE h.identity = r.owner::text OR EXISTS (SELECT 1 FROM room_admins a WHERE a.room_id = r.id AND a.user_id::text = h.identity)
         GROUP BY r.id`,
-      [seen.here.map((x) => x[0]), seen.here.map((x) => x[1])],
+      [counted.map((x) => x[0]), counted.map((x) => x[1]), counted.map((_, i) => i < seen.here.length)],
     )
   ).rows;
   const staffed = present.map((x) => x.id);
   // A resting room opens again for its owner; for an admin only while Canlı ayarlar › room_admin_open lets admins
   // open it (rooms.mjs openRefusal, owners 17 Dec 2026).
   // A closed agency's opens for neither.
-  const opens = present.filter((x) => (live().roomAdminOpen || x.owner) && !held.has(x.id)).map((x) => x.id);
+  const opens = present.filter((x) => x.here && (live().roomAdminOpen || x.owner) && !held.has(x.id)).map((x) => x.id);
   // Staff here, or not known: the count stops (it starts again from the next look that knows).
   const stop = [...staffed, ...seen.unknown];
   await setRooms('no_staff_since = NULL', 'no_staff_since IS NOT NULL AND id = ANY($1::uuid[])', [stop]);
   // An agency closed while this look was going isn't in `held`: asked again here, or its room opened for one look.
   await setRooms('paused_at = NULL', `paused_at IS NOT NULL AND closed_at IS NULL AND id = ANY($1::uuid[]) AND id NOT IN ${HELD_IDS}`, [opens]);
   const occupied = new Set(seen.here.map((x) => x[0]));
-  const emptied = await sweepEmpty([...occupied, ...seen.unknown]);
+  const emptied = await sweepEmpty([...occupied, ...seen.unknown, ...callers.map((x) => x[0])]);
   if (minutes === 0) {
     // Nothing closes, and no count is left to close a room at once when the setting is minutes again.
     await setRooms('no_staff_since = NULL', 'no_staff_since IS NOT NULL');

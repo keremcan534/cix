@@ -11,6 +11,8 @@ kararı değiştirirlerse satır da değişir. Kişi, ajans ya da oda bilgisi ya
 - İkon, kart ve yazı yanındakinden büyük olmaz.
 - Sunucu kimliği hiçbir yerde görünmez, paylaşılan bağlantıda da.
 - Aynı şeyin tek adı olur. "Binek" yok, adı Giriş efekti.
+- Hediyeler, emojiler ve Çarşı geç yüklenmez, katalog büyüse de ([`HIZLI_YUKLEME.md`](HIZLI_YUKLEME.md)). Uzun liste
+  ekranda olmayanları çizmez, önbelleğe sığmayan resim eklenmez.
 
 ## Şikâyet
 
@@ -23,9 +25,13 @@ kararı değiştirirlerse satır da değişir. Kişi, ajans ya da oda bilgisi ya
 
 - Oda sesini kapatan kişide ses kapalı kalır: arka plana gidip dönünce de, bağlantı yenilenince de. Başka odaya geçince
   ses gelir.
+- Dış arama (telefon, WhatsApp) yanıtlanınca odadaki mikrofon kendi kapanır, arama bitip odaya dönünce kendi açılır. Arama
+  sırasında kimse odadan, mikrofondan ya da uygulamadan düşmez. Arama sürerken
+  oda sesi o telefonda susar, bitince aramadan önceki düzeyiyle döner. Uygulama içi arama kuralı ayrıdır, ona dokunulmaz.
 - Müziğe dokunan bir iş ses ayarlarını bozmaz. Herkes müzik listesinde yalnız kendi eklediğini görür.
 - Çalma listesi telefondaki şarkılara kısayoldur: en çok 200, çalınca ya da oda kapanınca silinmez, sunucuda yer tutmaz.
-  Müzik penceresinin görünüşü istenmeden değiştirilmez.
+  Müzik penceresinin görünüşü istenmeden değiştirilmez. Müzik çubuğunda çalan kişinin adı hep görünür; yer yetmezse
+  şarkının adı kısalır.
 - Ajans sahibi 60 dakika kuralıyla mikten düşmez, 1. koltukta da.
 - Odadan çıkmış kişinin kartında oda yöneticisi için Yönet durur.
 - Oyun masası açıkken kazanan bandı odanın üstünde kalır, masanın altına inmez; ilk mikrofon sırası görünür.

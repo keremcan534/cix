@@ -10,11 +10,13 @@ import { Modal, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { GiftArt } from '@/components/GiftArt';
+import { warmGiftVideo } from '@/components/fx/video-fx';
 import { Icon3D } from '@/components/Icon3D';
 import { Text } from '@/components/text';
 import { Button } from '@/components/ui';
 import { GIFTS, type Gift } from '@/data/mock';
 import { useSheetMax } from '@/lib/sheet-space';
+import { useGrow } from '@/lib/use-grow';
 import { SCRIM, makeStyles, radius, space, type, useTheme } from '@/theme';
 import { RollingNumber } from '@/components/fx/rolling-number';
 
@@ -51,6 +53,7 @@ export function ProfileGiftSheet({
   const maxHeight = useSheetMax(0.8);
   const [picked, setPicked] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const grow = useGrow(visible ? 'open' : 'closed', gifts.length);
   const gift = gifts.find((g) => g.id === picked) ?? null;
   const locked = !!gift && (gift.minSvip ?? 0) > svipLevel;
   const short = !!gift && !locked && gift.price > coins;
@@ -104,14 +107,18 @@ export function ProfileGiftSheet({
           </Pressable>
         </View>
 
-        <ScrollView style={s.gridScroll} contentContainerStyle={s.grid}>
-          {gifts.map((g) => {
+        <ScrollView style={s.gridScroll} contentContainerStyle={s.grid} onScroll={grow.onScroll} scrollEventThrottle={64}>
+          {gifts.slice(0, grow.count).map((g) => {
             const on = g.id === picked;
             const lock = (g.minSvip ?? 0) > svipLevel;
             return (
               <Pressable
                 key={g.id}
-                onPress={() => setPicked(g.id)}
+                onPress={() => {
+                  setPicked(g.id);
+                  // On its way while they decide.
+                  warmGiftVideo(g.id);
+                }}
                 style={s.tileWrap}
                 accessibilityRole="button"
                 accessibilityState={{ selected: on }}

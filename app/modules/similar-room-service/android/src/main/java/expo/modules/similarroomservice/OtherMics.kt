@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.AudioRecordingConfiguration
+import android.media.AudioTrack
 import android.media.MediaRecorder
 import android.os.Handler
 import android.os.Looper
@@ -59,19 +60,33 @@ internal class OtherMics(context: Context, private val changed: (Boolean) -> Uni
     changed(others)
   }
 
-  /** The audio session the voice engine records in now; null while it doesn't record. Throws when it can't be read. */
-  private fun engineSession(): Int? {
-    val options = Class.forName("com.oney.WebRTCModule.WebRTCModuleOptions")
-    val module = options.getField("audioDeviceModule").get(options.getMethod("getInstance").invoke(null))
-      ?: throw IllegalStateException("no audio device module")
-    val input = module.javaClass.getField("audioInput").get(module) ?: throw IllegalStateException("no audio input")
-    val field = input.javaClass.getDeclaredField("audioRecord").apply { isAccessible = true }
-    val id = (field.get(input) as AudioRecord?)?.audioSessionId ?: return null
-    return if (id > 0) id else null
-  }
-
   private companion object {
     const val TAG = "SimilarRoomService"
     const val KEEP = 8
   }
+}
+
+/** The voice engine's audio device module (WebRTC). Throws when it can't be reached. */
+private fun engineAudio(): Any {
+  val options = Class.forName("com.oney.WebRTCModule.WebRTCModuleOptions")
+  return options.getField("audioDeviceModule").get(options.getMethod("getInstance").invoke(null))
+    ?: throw IllegalStateException("no audio device module")
+}
+
+/** The audio session the voice engine records in now; null while it doesn't record. Throws when it can't be read. */
+internal fun engineSession(): Int? {
+  val module = engineAudio()
+  val input = module.javaClass.getField("audioInput").get(module) ?: throw IllegalStateException("no audio input")
+  val field = input.javaClass.getDeclaredField("audioRecord").apply { isAccessible = true }
+  val id = (field.get(input) as AudioRecord?)?.audioSessionId ?: return null
+  return if (id > 0) id else null
+}
+
+/** Whether the voice engine plays the room now, as a call's sound. Throws when it can't be read. */
+internal fun enginePlays(): Boolean {
+  val module = engineAudio()
+  val output = module.javaClass.getField("audioOutput").get(module) ?: throw IllegalStateException("no audio output")
+  val field = output.javaClass.getDeclaredField("audioTrack").apply { isAccessible = true }
+  val track = field.get(output) as AudioTrack? ?: return false
+  return track.state == AudioTrack.STATE_INITIALIZED && track.playState == AudioTrack.PLAYSTATE_PLAYING
 }

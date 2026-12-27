@@ -33,6 +33,13 @@ describe('mikrofon başka uygulamalara: karar', () => {
     assert.equal(micHeld({ ...base, away: true, want: true }, false), true);
   });
 
+  // Owners, 27 Dec 2026: in a phone or WhatsApp call the phone's mic is the call's, on screen or not.
+  test('dış aramada kayıt hep bırakılır; bitince açık mikrofon geri gelir, kapalı olan kapalı kalır', () => {
+    for (const away of [true, false]) for (const want of [true, false]) assert.equal(micHeld({ ...base, away, want, call: true }, true), false);
+    assert.equal(micHeld({ ...base, want: true, call: false }, false), true);
+    assert.equal(micHeld({ ...base, call: false }, false), false);
+  });
+
   test('iPhone arka planda kayda başlatmaz, süren kaydı da kesmez', () => {
     const ios = { ...base, platform: 'ios', away: true, want: true };
     assert.equal(micHeld(ios, true), true);
@@ -209,6 +216,33 @@ describe('mikrofon başka uygulamalara: ses motoru', () => {
     p.engine.disconnect();
   });
 
+  test('dış arama: ekrandayken de kayıt bırakılır, bitince mikrofon gerçekten yeniden kaydeder', async () => {
+    const p = await enter();
+    await p.mic(true);
+    p.engine.setOutsideCall?.(true);
+    await p.mic(false);
+    assert.deepEqual([p.phone(), p.open(), p.rec()], [false, false, false]);
+    p.engine.setOutsideCall?.(false);
+    await p.mic(true);
+    assert.deepEqual([p.phone(), p.open()], [true, true]);
+    p.engine.disconnect();
+  });
+
+  test('dış arama arka planda gelir, WhatsApp kaydederken odaya dönülür: mikrofon arama bitene kadar onun', async () => {
+    const p = await enter();
+    await p.mic(true);
+    await p.app('background');
+    p.engine.setOutsideCall?.(true);
+    await p.mic(false);
+    await p.other(true);
+    await p.app('active');
+    assert.deepEqual([p.phone(), p.open(), p.rec()], [false, false, false]);
+    p.engine.setOutsideCall?.(false);
+    await p.mic(true);
+    assert.deepEqual([p.phone(), p.open()], [true, true]);
+    p.engine.disconnect();
+  });
+
   test('odadan çıkınca başka uygulamalar izlenmez', async () => {
     const p = await enter();
     await p.app('background');
@@ -237,7 +271,7 @@ describe('mikrofon başka uygulamalara: yerel modül', () => {
     assert.match(src, /unregisterAudioRecordingCallback/);
     assert.match(src, /clientAudioSessionId !in ours/);
     assert.match(src, /catch \(e: Throwable\) \{[\s\S]*?false\s*\}/);
-    assert.match(read(`${kt}SimilarRoomServiceModule.kt`), /Events\("onBubble", "onOtherMic"\)[\s\S]*Function\("watchMics"\)/);
+    assert.match(read(`${kt}SimilarRoomServiceModule.kt`), /Events\("onBubble", "onOtherMic", "onOutsideCall"\)[\s\S]*Function\("watchMics"\)/);
     assert.match(read(`${dir}index.ts`), /typeof native\?\.watchMics !== 'function'/);
   });
 

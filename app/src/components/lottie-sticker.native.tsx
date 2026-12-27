@@ -9,11 +9,11 @@ import { View } from 'react-native';
 
 import type { LottieStickerProps } from './lottie-sticker';
 
-export const LottieSticker = memo(function LottieSticker({ source, size, play, label, stillAt }: LottieStickerProps) {
+export const LottieSticker = memo(function LottieSticker({ source, size, play, label, stillAt, onPlayed }: LottieStickerProps) {
   const box = useMemo(() => ({ width: size, height: size }), [size]);
   return (
     <View accessible={!!label} accessibilityLabel={label} style={box}>
-      <LottieView source={source as AnimationObject} autoPlay={play !== 'still'} loop={play === 'loop'} {...(play === 'still' && stillAt ? { progress: stillAt } : null)} style={box} />
+      <LottieView source={source as AnimationObject} autoPlay={play !== 'still'} loop={play === 'loop'} onAnimationFinish={onPlayed} {...(play === 'still' && stillAt ? { progress: stillAt } : null)} style={box} />
     </View>
   );
 });
