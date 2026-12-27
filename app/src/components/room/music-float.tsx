@@ -164,7 +164,7 @@ export function FloatingMusicBar({ music, canControl, firstTop, floor, onOpen, o
         </Pressable>
         {/* Everyone opens the music: the list and their own volume; only the room's staff and DJs change what plays. */}
         <Pressable style={s.middle} onPress={onOpen} accessibilityRole="button" accessibilityLabel={`Çalan parça: ${track.title}. Müziği aç`}>
-          <Clock music={music} seconds={track.seconds} title={track.artist ? `${track.title} · ${track.artist}` : track.title} />
+          <Clock music={music} seconds={track.seconds} title={track.title} by={track.artist} />
         </Pressable>
         <Pressable
           onPress={toggleBackground}
@@ -198,8 +198,11 @@ export function FloatingMusicBar({ music, canControl, firstTop, floor, onOpen, o
   );
 }
 
-/** The title, the progress line and the time. The clock counts here, on its own: the room doesn't redraw each second. */
-function Clock({ music, seconds, title }: { music: MusicState; seconds: number; title: string }) {
+/**
+ * The title and who plays it, the progress line and the time. When both don't fit, the song's name is cut and the
+ * person's stays (owners, 27 Dec 2026). The clock counts here, on its own: the room doesn't redraw each second.
+ */
+function Clock({ music, seconds, title, by }: { music: MusicState; seconds: number; title: string; by?: string }) {
   const [shown, setShown] = useState({ from: music.position, pos: music.position });
   useEffect(() => {
     const start = Date.now();
@@ -216,9 +219,16 @@ function Clock({ music, seconds, title }: { music: MusicState; seconds: number; 
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
       <View style={{ flex: 1 }}>
-        <Text style={s.title} numberOfLines={1}>
-          🎵 {title}
-        </Text>
+        <View style={s.names}>
+          <Text style={[s.title, s.song]} numberOfLines={1}>
+            🎵 {title}
+          </Text>
+          {!!by && (
+            <Text style={[s.title, s.by]} numberOfLines={1}>
+              {` · ${by}`}
+            </Text>
+          )}
+        </View>
         <View style={s.line}>
           <View style={{ height: 3, backgroundColor: colors.primary, width: `${(position / seconds) * 100}%` }} />
         </View>
@@ -259,7 +269,11 @@ const s = tonedSheet({
   middle: { flex: 1, minWidth: 0 },
   round: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   roundOn: { backgroundColor: colors.primary },
+  names: { flexDirection: 'row' },
   title: { color: '#fff', fontSize: 12, fontWeight: '700' },
+  song: { flexShrink: 1 },
+  // A very long name leaves some room for the song's.
+  by: { flexShrink: 0, maxWidth: '70%' },
   line: { height: 3, backgroundColor: 'rgba(255,255,255,0.15)', borderRadius: 2, marginTop: 4, overflow: 'hidden' },
   time: { color: 'rgba(255,255,255,0.7)', fontSize: 11 },
   said: { position: 'absolute', alignSelf: 'center', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: 'rgba(0,0,0,0.7)' },

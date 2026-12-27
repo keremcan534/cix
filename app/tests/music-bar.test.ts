@@ -60,4 +60,15 @@ describe('müzik çubuğu', () => {
     // The audio mode is never set again under a room (it would take the voices out of call mode).
     assert.doesNotMatch(player, /shouldPlayInBackground: true/);
   });
+
+  // Owners, 27 Dec 2026: "şarkının adını kısalt gerekirse, çalan kişiyi gösterelim".
+  test('yer yetmeyince şarkının adı kısalır, çalan kişinin adı görünür kalır', () => {
+    const float = src('src/components/room/music-float.tsx');
+    // The two are apart: in one line of text the end, the person's name, was what got cut.
+    assert.doesNotMatch(float, /track\.title\} · /);
+    assert.match(float, /<Text style=\{\[s\.title, s\.song\]\} numberOfLines=\{1\}>\s*🎵 \{title\}/);
+    assert.match(float, /<Text style=\{\[s\.title, s\.by\]\} numberOfLines=\{1\}>\s*\{` · \$\{by\}`\}/);
+    assert.match(float, /song: \{ flexShrink: 1 \}/);
+    assert.match(float, /by: \{ flexShrink: 0, maxWidth: '70%' \}/, 'çok uzun ad şarkıya da yer bırakır');
+  });
 });

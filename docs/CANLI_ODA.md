@@ -191,7 +191,7 @@ Playwright (web, 390/360/320 px): sayaç ve pencere başlığı tutarlılığı,
 
 ## Odadaki müziğin sesi
 
-Müzik mikrofondan gitmez: her telefon şarkıyı kendisi çalar. Müziği yöneten (oda sahibi, yönetici, DJ) müzik penceresindeki **Odada** çubuğuyla müziği herkes için kısar (`POST /api/rooms/music`, `action: 'volume'`, 0–100; `rooms.music_volume`). Müzik çubuğundaki hoparlör düğmesi tek dokunuşla konuşma sesine (35) indirir, ikinci dokunuş eski yerine getirir. Her telefon kendi müzik sesini bununla çarpar (0,4 sn yumuşak geçiş). Konuşma sesine, mikrofona, gürültü ve yankı engellemeye, Oda sesine dokunmaz. Eski uygulamalar kısılmayı bilmez, müziği eskisi gibi duyar.
+Müzik mikrofondan gitmez: her telefon şarkıyı kendisi çalar. Müziği yöneten (oda sahibi, yönetici, DJ) müzik penceresindeki **Odada** çubuğuyla müziği herkes için kısar (`POST /api/rooms/music`, `action: 'volume'`, 0–100; `rooms.music_volume`). Müzik çubuğundaki hoparlör düğmesi tek dokunuşla konuşma sesine (35) indirir, ikinci dokunuş eski yerine getirir. Çubukta şarkının adı ve çalan kişi yazar; yer yetmezse şarkının adı kısalır, kişinin adı kalır (27 Aralık 2026). Her telefon kendi müzik sesini bununla çarpar (0,4 sn yumuşak geçiş). Konuşma sesine, mikrofona, gürültü ve yankı engellemeye, Oda sesine dokunmaz. Eski uygulamalar kısılmayı bilmez, müziği eskisi gibi duyar.
 
 **iPhone'da müzik sesi (26 Aralık 2026):** iPhone, yankı engelleme çalışırken konuşma dışındaki sesleri kendiliğinden kısar; bu, yankı engelleme kapatılmadan kapanmaz. Bu yüzden “Bu telefonda” çubuğu iPhone'da daha çabuk yükselir (`lib/live/music` `playerVolume`): çubuğun başladığı yerde müzik eskisinin yaklaşık iki katı güçle çalar, sonda aynıdır. Android, mikrofon, konuşma sesi ve ses oturumu değişmez.
 
