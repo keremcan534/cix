@@ -76,6 +76,16 @@ export const agencyAssistantSql = (x) =>
 /** Whether account `x` streams for an agency now (contract approved). */
 export const agencyStreamerSql = (x) => `EXISTS (SELECT 1 FROM agency_streamers s WHERE s.streamer_id = ${x} AND s.ended_at IS NULL AND s.contract = 'approved')`;
 
+/**
+ * Whether account `x` is an approved streamer ("onaylı yayıncı"): a woman whose contract is approved in an approved
+ * agency (or a test account in the role "Yayıncı"). From the day earnings need the check (woman_earn_from), verified
+ * too. Narrower than streamerSql: not a woman the centre holds, not one who only owns an agency or leads a family.
+ */
+export const approvedStreamerSql = (x) =>
+  `(EXISTS (SELECT 1 FROM agency_streamers s JOIN agencies g ON g.id = s.agency_id JOIN users w ON w.id = s.streamer_id
+            WHERE s.streamer_id = ${x} AND s.ended_at IS NULL AND s.contract = 'approved' AND g.status = 'approved' AND ${womanSql('w', heldDay())})
+    OR ${crewRoleSql(x, 'host')})`;
+
 /** The day leading a family stops making a streamer ('YYYY-MM-DD', Canlı ayarlar family_owner_streamer_ends), or null. */
 export const familyStreamerEnds = () => live().familyOwnerStreamerEnds ?? null;
 /** Whether that day has begun (00:00 in Istanbul) at `now`. */

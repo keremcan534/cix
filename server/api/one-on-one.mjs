@@ -15,7 +15,8 @@
 //
 // Who pays: between a streamer (streamer-rule.mjs; never a man here, earnerSql) and anyone else, the other one pays and the streamer
 // earns the same number of diamonds. Messages are free when the two follow each other, calls open at a heart
-// level (heart_voice_level, heart_video_level). Between two streamers, or two people who aren't: messages are free
+// level (heart_voice_level, heart_video_level); the level protects the streamer, so an approved one calls a man at any
+// level (owners, 27 Dec 2026), and he still pays. Between two streamers, or two people who aren't: messages are free
 // and calls need a mutual follow; nobody earns from such a call, and its caller has call_free free calls in 24
 // hours, each at most call_free_seconds long and one right however long it lasts (a call declined or never
 // answered gives its right back). Past them the caller pays its minutes (call_plain_*_price). In a match of two
@@ -47,7 +48,7 @@ import { callXp } from './relationship-xp.mjs';
 import { assertMay } from './sanctions.mjs';
 import { giftDiamonds, paidCoins, spendCoins } from './wallet.mjs';
 import { assertUnderLimit, limitRefusal } from './spend-limit.mjs';
-import { assertWoman, streamerSql } from './streamer-rule.mjs';
+import { approvedStreamerSql, assertWoman, streamerSql } from './streamer-rule.mjs';
 import { womanOk } from './woman-rule.mjs';
 
 /**
@@ -143,6 +144,7 @@ export async function pairOf(c, me, other) {
   const x = (
     await c.query(
       `SELECT ${earnerSql('$1')} AS me_s, ${earnerSql('$2')} AS other_s,
+              (${approvedStreamerSql('$1')} AND EXISTS (SELECT 1 FROM users WHERE id = $2 AND gender = 'Erkek')) AS any_heat,
               EXISTS (SELECT 1 FROM follows WHERE follower = $1 AND followee = $2) AS i_follow,
               EXISTS (SELECT 1 FROM follows WHERE follower = $2 AND followee = $1) AS they_follow,
               EXISTS (SELECT 1 FROM users WHERE id = $1 AND role IN ('admin', 'moderator')) AS me_staff,
@@ -158,8 +160,12 @@ export async function pairOf(c, me, other) {
   const level = heartLevel(points);
   // A call nobody earns from: free while I have rights, then I pay its minutes (iPay: I'd pay for this call).
   const rights = paid ? null : await callRightsOf(c, me);
+  // The heart level each call opens at. It protects the streamer from the ones who call her: none when an approved
+  // streamer calls a man (owners, 27 Dec 2026). He keeps his own choices (callRefusals below).
+  const anyHeat = paid && x.me_s && x.any_heat;
+  const needs = { voice: anyHeat ? 0 : s.heartVoice, video: anyHeat ? 0 : s.heartVideo };
   const call = (mode) => {
-    const need = mode === 'voice' ? s.heartVoice : s.heartVideo;
+    const need = needs[mode];
     if (!paid) {
       const price = rights.left > 0 ? 0 : mode === 'voice' ? s.callPlainVoice : s.callPlainVideo;
       return { open: mutual, price, iPay: price > 0, free: rights, why: mutual ? null : 'Arama için karşılıklı takip gerekli' };
@@ -180,7 +186,7 @@ export async function pairOf(c, me, other) {
     // A Coins Bank account writes free too (owners, 11 Dec 2026): its loaded coins are for selling, not for messages.
     // So does an account with Mesaj izni (dm-right.mjs; owners, 24 Dec 2026).
     dmPrice: payer === me && !mutual && !x.me_staff && !x.me_bank && !x.me_right ? s.dmPrice : 0,
-    heart: { points, level, next: HEART_LEVELS[level + 1] ?? null, floor: HEART_LEVELS[level], voiceAt: s.heartVoice, videoAt: s.heartVideo, photoAt: PHOTO_HEART_LEVEL },
+    heart: { points, level, next: HEART_LEVELS[level + 1] ?? null, floor: HEART_LEVELS[level], voiceAt: needs.voice, videoAt: needs.video, photoAt: PHOTO_HEART_LEVEL },
     calls: { voice: closed('voice', call('voice')), video: closed('video', call('video')) },
     // Sesli mesaj (messages.mjs): whether the chat offers the microphone and a voice message's longest length. It is a
     // message like a typed one (its price is dmPrice), so nothing else gates it here.

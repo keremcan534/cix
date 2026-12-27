@@ -339,6 +339,60 @@ describe('Birebir arama', () => {
     assert.equal((await pair(man.session, star.user.id)).heart.points, 5500, 'dakikalar kalbe sayılır');
   });
 
+  // Owners, 27 Dec 2026: the level protects the streamer from the ones who call her, not a man from her.
+  test('onaylı yayıncı erkeği sıcaklık seviyesi olmadan arar, ücreti yine erkek öder; erkek onu ararken seviye aranır', async () => {
+    const star = await streamer('Sınırsız Defne');
+    for (const mode of ['voice', 'video']) {
+      const man = await person('Aranan Emre', 'Erkek');
+      await topUp(man.session, 10_000);
+      const his = await pair(man.session, star.user.id);
+      assert.deepEqual([his.heart.level, his.calls.voice.open, his.calls.video.open], [0, false, false], 'erkeğe kapalı');
+      assert.deepEqual([his.heart.voiceAt, his.heart.videoAt], [2, 3], 'erkek hangi seviyede açılacağını görür');
+      const hers = await pair(star.session, man.user.id);
+      assert.deepEqual([hers.calls.voice.open, hers.calls.video.open, hers.calls.voice.why, hers.calls.video.why], [true, true, null, null]);
+      assert.deepEqual([hers.heart.voiceAt, hers.heart.videoAt], [0, 0], 'yayıncının ekranı "Lv2 açılır" demez');
+      assert.deepEqual([hers.iPay, hers.calls[mode].iPay, hers.calls[mode].free], [false, false, null]);
+      const [no, locked] = await ring(man.session, star.user.id, mode);
+      assert.deepEqual([no, locked.code], [403, 'locked'], 'erkek arayamaz');
+      const k = (await ok(ring(star.session, man.user.id, mode), 'yayıncı arar')).call;
+      const got = await ok(call('POST', '/api/calls/answer', { id: k.id }, man.session), 'erkek açar');
+      assert.deepEqual([got.call.status, got.call.iPay], ['live', true]);
+      await backdate(k.id, 35);
+      await ok(call('POST', '/api/calls/end', { id: k.id }, star.session), 'biter');
+      const [row] = (await q('SELECT payer, earner, price, minutes FROM calls WHERE id = $1', [k.id])).rows;
+      const price = mode === 'voice' ? 2000 : 3200;
+      assert.deepEqual([row.payer, row.earner, Number(row.price), Number(row.minutes)], [man.user.id, star.user.id, price, 1], 'erkek öder, yayıncı kazanır');
+      assert.equal((await ok(call('GET', '/api/me', null, man.session), 'ben')).user.coins, 10_000 - price);
+    }
+  });
+
+  test('sıcaklık seviyesi yalnız onaylı yayıncının erkeği aramasında kalkar', async () => {
+    const man = await person('Aranan Can', 'Erkek');
+    const open = async (who, to = man) => {
+      const c = (await pair(who.session, to.user.id)).calls;
+      return [c.voice.open, c.video.open];
+    };
+    const star = await streamer('Onaylı Naz');
+    assert.deepEqual(await open(star), [true, true]);
+    assert.deepEqual(await open(star, await person('Kadın Üye', 'Kadın')), [false, false], 'yayıncı olmayan kadın');
+    assert.deepEqual(await open(star, await person('Cinsiyetsiz', null)), [false, false], 'cinsiyetini seçmemiş');
+    const pending = await streamer('Onay Bekleyen');
+    await q("UPDATE agency_streamers SET contract = 'pending' WHERE streamer_id = $1", [pending.user.id]);
+    assert.deepEqual(await open(pending), [false, false], 'sözleşmesi onaylanmamış');
+    const closed = await streamer('Ajansı Kapalı');
+    await q("UPDATE agencies SET status = 'closed' WHERE id = (SELECT agency_id FROM agency_streamers WHERE streamer_id = $1)", [closed.user.id]);
+    assert.deepEqual(await open(closed), [false, false], 'ajansı onaylı değil');
+    const held = await person('Ajanssız Kadın', 'Kadın');
+    await q("UPDATE users SET created_at = now() - interval '10 days' WHERE id = $1", [held.user.id]);
+    assert.equal((await pair(held.session, man.user.id)).meStreamer, true, 'merkezin tuttuğu yayıncı');
+    assert.deepEqual(await open(held), [false, false], 'ajansı yok, onaylı değil');
+    // Photos keep their level, and what he chose stands.
+    assert.equal((await pair(star.session, man.user.id)).photo.open, false);
+    await ok(call('PATCH', '/api/me/privacy', { callsFrom: 'nobody' }, man.session), 'kimse arayamaz');
+    assert.deepEqual(await open(star), [false, false], 'erkeğin kendi seçimi geçerli');
+    assert.equal((await ring(star.session, man.user.id))[0], 403);
+  });
+
   test('5.000 jetonluk hediye görüntülü aramayı da açar (kalp seviyesi 3)', async () => {
     const man = await person('Cömert', 'Erkek');
     const star = await streamer('Işıl');
