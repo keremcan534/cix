@@ -649,6 +649,38 @@ function spendDaily(uid, size) {
   daily.set(uid, { day, bytes: used + size });
 }
 
+/** A signed address for one new file of `uid`: this kind, type and size, for ten minutes. */
+export function uploadAddress(kind, uid, contentType, size) {
+  const key = newKey(kind, uid, contentType);
+  // Write-once (If-None-Match: *, signed, so it must be sent): the address can't put other bytes over a file once
+  // the server has checked it (the face check's portrait, a voice clip, an album photo are read back, then used
+  // by their address). Every app sends `headers` as given; R2 evaluates it atomically. Not for staff's kinds:
+  // they upload from the app's web version too, where the bucket's CORS rule allows only content-type
+  // (docs/HEDIYE_YONETIMI.md), and a staff file isn't checked against the one who uploaded it.
+  const once = KINDS[kind].admin ? {} : { 'if-none-match': '*' };
+  // The address and the size are signed, the type isn't: Expo's fetch on the phone sends a file with the
+  // file's own type, which is empty for a file read from the phone, and the storage refused that against a
+  // signed type (403). The type is checked where the file is used (verifyUpload). It still goes back for the
+  // phone to send, as the storage keeps it with the file.
+  const headers = { 'content-type': contentType, ...once };
+  const uploadUrl = presign({
+    method: 'PUT',
+    url: `${endpointOf()}/${env.S3_BUCKET}/${key}`,
+    region: env.S3_REGION ?? 'auto',
+    accessKey: env.S3_KEY,
+    secretKey: env.S3_SECRET,
+    expires: EXPIRES,
+    headers: { 'content-length': String(size), ...once },
+  });
+  return { uploadUrl, method: 'PUT', headers, publicUrl: storedUrl(key), expiresIn: EXPIRES };
+}
+
+/** The type and size a file of this kind may have; throws the sentence to show. */
+export function checkUpload(kind, contentType, size) {
+  if (!KINDS[kind].types.includes(contentType)) throw new HttpError(400, 'Bu dosya türü yüklenemez');
+  if (!Number.isSafeInteger(size) || size < 1 || size > kindMax(kind, contentType)) throw tooBig(kindMax(kind, contentType), Number.isSafeInteger(size) ? size : 0);
+}
+
 export const mediaRoutes = {
   async 'POST /api/media/upload-url'(req) {
     const u = await auth(req);
@@ -660,30 +692,8 @@ export const mediaRoutes = {
     if (!k) throw new HttpError(400, 'Geçersiz yükleme türü');
     if (k.admin && u.role !== 'admin') throw new HttpError(403, 'Yönetici hesabı gerekli');
     if (k.may && !(await k.may(u.id))) throw new HttpError(403, k.refused);
-    if (!k.types.includes(contentType)) throw new HttpError(400, 'Bu dosya türü yüklenemez');
-    if (!Number.isSafeInteger(size) || size < 1 || size > kindMax(kind, contentType)) throw tooBig(kindMax(kind, contentType), Number.isSafeInteger(size) ? size : 0);
+    checkUpload(kind, contentType, size);
     if (u.role !== 'admin') spendDaily(u.id, size);
-    const key = newKey(kind, u.id, contentType);
-    // Write-once (If-None-Match: *, signed, so it must be sent): the address can't put other bytes over a file once
-    // the server has checked it (the face check's portrait, a voice clip, an album photo are read back, then used
-    // by their address). Every app sends `headers` as given; R2 evaluates it atomically. Not for staff's kinds:
-    // they upload from the app's web version too, where the bucket's CORS rule allows only content-type
-    // (docs/HEDIYE_YONETIMI.md), and a staff file isn't checked against the one who uploaded it.
-    const once = k.admin ? {} : { 'if-none-match': '*' };
-    // The address and the size are signed, the type isn't: Expo's fetch on the phone sends a file with the
-    // file's own type, which is empty for a file read from the phone, and the storage refused that against a
-    // signed type (403). The type is checked where the file is used (verifyUpload). It still goes back for the
-    // phone to send, as the storage keeps it with the file.
-    const headers = { 'content-type': contentType, ...once };
-    const uploadUrl = presign({
-      method: 'PUT',
-      url: `${endpointOf()}/${env.S3_BUCKET}/${key}`,
-      region: env.S3_REGION ?? 'auto',
-      accessKey: env.S3_KEY,
-      secretKey: env.S3_SECRET,
-      expires: EXPIRES,
-      headers: { 'content-length': String(size), ...once },
-    });
-    return { uploadUrl, method: 'PUT', headers, publicUrl: `${env.S3_PUBLIC_URL.replace(/\/$/, '')}/${key}`, expiresIn: EXPIRES };
+    return uploadAddress(kind, u.id, contentType, size);
   },
 };

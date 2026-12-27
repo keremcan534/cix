@@ -145,6 +145,7 @@ import { followerInviteAt, inviteSeat as pickInviteSeat, roomShareText, serverIn
 import { bumpMic, crownBumpLine, crownBumpNotice, freeMic } from '@/lib/crown-seat';
 import { liveDm } from '@/lib/live/messages';
 import { FloatingMusicBar } from '@/components/room/music-float';
+import { useSongFeeder } from '@/components/room/my-music';
 import { LiveMusicSheet, useRoomMusicPlayer } from '@/components/room/room-music';
 import { DjLiveBar, DjLiveSheet } from '@/components/room/dj-live';
 import { PhoneSoundBar, usePhoneSoundEnd } from '@/components/room/phone-sound';
@@ -1261,6 +1262,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const musicBar = useMusicBar();
   /** The room's level before I turned it down with the bar (0–100). */
   const musicBefore = useRef<number | null>(null);
+  // My own list plays on in the room with its window closed.
+  const songFeeder = useSongFeeder(real && canControlMusic ? id : null, liveMusic);
   const nowMusic = useRoomMusicPlayer(liveMusic, real && musicEnabled && !callActive && !soundOff, musicVolume, musicBar.background);
   // Dans Pisti (docs/DANS_PISTI.md): a gift's packet moves the floor at once; the room's metadata, when it changes, is newer.
   const metaDance = liveState?.dance ?? null;
@@ -3790,7 +3793,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     }
   };
 
-  const liveMusicAct = (body: MusicAction) => void roomMusicAction(id, body).catch((e) => showAlert('Müzik değişmedi', errorText(e)));
+  const liveMusicAct = (body: MusicAction) => void (songFeeder ? (body.action === 'stop' ? songFeeder.stop() : songFeeder.act(body)) : roomMusicAction(id, body)).catch((e) => showAlert('Müzik değişmedi', errorText(e)));
   // The bar's "kıs": the room's music down while I talk, and back to where it was with the next tap.
   const lowerMusic = () => {
     const level = roomLevelOf(liveMusic);
@@ -5024,6 +5027,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
           onPhone={panel === 'phone'}
           music={liveMusic}
           canPlay={canControlMusic}
+          feeder={songFeeder}
           enabled={musicEnabled}
           setEnabled={setMusicEnabled}
           volume={musicVolume}
