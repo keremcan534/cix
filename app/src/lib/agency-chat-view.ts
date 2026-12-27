@@ -1,7 +1,7 @@
 // Ajans sohbet grubu, the parts that only read the server's answer (server/api/agency-chat.mjs): how a member's
 // status reads and in which order members are listed. No network here, so it is unit tested (tests/agency-chat).
 export type AgencyGroup = { id: string; name: string; role: 'owner' | 'staff' | 'streamer'; /** Its agency was closed: read only. */ passive?: boolean };
-export type AgencyChatMessage = { id: string; author: { id: string; name: string; avatarUrl: string | null; gender: string | null }; text: string; createdAt: string };
+export type AgencyChatMessage = { id: string; author: { id: string; name: string; avatarUrl: string | null; gender: string | null }; text: string; /** The people it names (@), by id; an older server sends none. */ mentions?: string[]; createdAt: string };
 export type AgencyChatMember = {
   id: string;
   name: string;

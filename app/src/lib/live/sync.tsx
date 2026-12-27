@@ -240,6 +240,8 @@ export function LiveSync() {
       if (e.type === 'call' || e.type === 'match_ring' || e.type === 'message_read' || e.type === 'rocket') return;
       // The family chat changed (server/api/family-chat.mjs): its own screen reads it again; nothing else to read.
       if (e.type === 'family_chat') return;
+      // A line of the agency's chat names me (server/api/agency-chat.mjs): that screen reads it, if it is open.
+      if (e.type === 'agency_chat') return;
       // Coins came in (a purchase, a load, a Coins Bank sale; server topup-notice.mjs): the cash sound at once and the
       // balance read again; the notice itself is read with the rest below.
       if (isCoinNotice(e)) {

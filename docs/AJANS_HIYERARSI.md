@@ -120,6 +120,10 @@ aileleri kendiliğinden dağılmaz.
 **Sohbet** (`agency-chat.mjs`): pasif olur. Kapanırken içinde olanlar (sahip, ekip, yayıncılar) eski mesajları okur,
 kimse yazamaz (409), üyelerin çevrimiçi bilgisi görünmez. `GET /api/agency/chat/groups` satırında `passive: true`.
 
+**Ajans sohbetinde @bahset** (27 Aralık 2026): "@" yazınca ajanstaki kişiler çıkar; birinin fotoğrafına basılı tutmak da
+adını yazar. Bahsedilen kişiye bildirim gider (Ayarlar › Bildirimler › Ajans bildirimleri kapalıysa gitmez), satır onda
+altın çerçeveli görünür.
+
 Yayıncı edinme yolları: davet kodu, bağlantı, başvuru ve merkez ataması. **Davet (ajans çağırır, yayıncı kabul eder) 22 Kasım 2026'dan beri kapalı** (sahiplerin kararı): "Yayıncı davet et" düğmesi kalktı, sunucu her uygulamanın davetini reddeder, bekleyen davetler iptal edildi (yayıncıya bildirim gitmedi). Yayıncı ajans koduyla ya da ajansın davet bağlantısıyla gelir. Sunucunun `.env`'inde `AGENCY_INVITES=1` daveti yeniden açar.
 
 Katılım onayı `join_policy.requires_approval` ile yönetilir.

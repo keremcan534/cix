@@ -4,7 +4,7 @@
 //   - cleanDisplayName: format characters (zero-width, direction overrides and isolates, tags) and fillers that
 //     render as blank are taken out, a zero-width joiner inside an emoji kept; at most two combining marks in a row.
 //   - colorLetters: the letter emoji people tag their names with (🅰 🅱 🅾 🅿) always carries the colour mark; phones
-//     draw it as black text without. Plain letters aren't touched. Names saved before: migrations/333.
+//     draw it as black text without. Plain letters aren't touched. Names saved before: migrations/335.
 //   - reservedName: whether the name reads as one of the company's senders: the brand anywhere ('Similar', 'S1milar',
 //     'Simi lar'), or an official word on its own ('Sistem', 'Destek Ekibi', 'D e s t e k', 'Admin'), read through
 //     the contact filter's normalisation (look-alike letters, styled letters, Turkish letters folded). A word that

@@ -1,6 +1,6 @@
 // The blood-type letters (🅰 🅱 🅾 🅿) people put in their names as a tag (owners, 27 Dec 2026: "aynı A niye birinde siyah
 // diğerinde kırmızı"): without the colour mark (U+FE0F) phones draw them as black text. A name gets the mark when it is
-// saved, migrations/333 gives it to the names saved before, and nothing else in a name changes.
+// saved, migrations/335 gives it to the names saved before, and nothing else in a name changes.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -57,7 +57,7 @@ describe('İsimdeki harf emojisi hep renkli', () => {
       ids.push(u.user.id);
       await h.sql.query('UPDATE users SET name = $2 WHERE id = $1', [u.user.id, before]);
     }
-    const sql = readFileSync(new URL('../migrations/333_name_letter_emoji.sql', import.meta.url), 'utf8');
+    const sql = readFileSync(new URL('../migrations/335_name_letter_emoji.sql', import.meta.url), 'utf8');
     for (let run = 0; run < 2; run++) {
       await h.sql.query(sql);
       for (const [i, [before, after]] of cases.entries()) {

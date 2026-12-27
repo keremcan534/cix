@@ -522,7 +522,6 @@
  "Ajans adı en az 3 karakter olmalı.": "Agentlik adı ən azı 3 simvol olmalıdır.",
  "Ajans adı veya kodu": "Agentlik adı və ya kodu",
  "Ajans aktif olur, kodu yayıncı ve referans ajans kabul etmeye başlar.": "Agentlik aktiv olur, kodu yayımçı və referal agentlik qəbul etməyə başlayır.",
- "Ajans asistanlığı teklifleri ve pay değişiklikleri": "Agentlik assistentliyi təklifləri və pay dəyişiklikləri",
  "Ajans asistanlığım": "Agentlik assistentliyim",
  "Ajans asistanı olabilirsin: ajansa yayıncı getirir, onların kazancından ajans komisyonunun payını elmas olarak alırsın ve çekebilirsin. Ajans sahibine 8 haneli ID’ni ver; sana asistanlık teklifi gönderir.": "Agentlik assistenti ola bilərsən: agentliyə yayımçı gətirir, onların qazancından agentlik komissiyasının payını almaz kimi alırsan və çıxara bilərsən. Agentlik sahibinə 8 rəqəmli ID-ni ver; sənə assistentlik təklifi göndərəcək.",
  "Ajans asistanı payı": "Agentlik assistenti payı",
@@ -9960,5 +9959,9 @@
  "Telefonundaki şarkıları listeleyebilmemiz için “Müzik ve ses” iznine ihtiyacımız var. Yalnızca müzik dosyalarına bakılır; fotoğraf ve videolarına erişilmez. Şarkıların telefonunda kalır; biri, sen çalma listene koymadıkça hiçbir yere gönderilmez.": "Telefonundakı mahnıları siyahıya ala bilməyimiz üçün “Musiqi və səs” icazəsi lazımdır. Yalnız musiqi fayllarına baxılır; şəkillərinə və videolarına toxunulmur. Mahnıların telefonunda qalır; biri, sən pleylistinə qoymadıqca heç yerə göndərilmir.",
  "Şarkı odaya gönderilemedi ({0}). Tekrar dene.": "Mahnı otağa göndərilmədi ({0}). Yenidən cəhd et.",
  "Şarkı odaya gönderilemedi. İnternetini kontrol edip tekrar dene.": "Mahnı otağa göndərilmədi. İnternetini yoxlayıb yenidən cəhd et.",
- "Şarkı telefonunda bulunamadı. Silinmiş ya da taşınmış olabilir.": "Mahnı telefonunda tapılmadı. Silinmiş və ya yeri dəyişmiş ola bilər."
+ "Şarkı telefonunda bulunamadı. Silinmiş ya da taşınmış olabilir.": "Mahnı telefonunda tapılmadı. Silinmiş və ya yeri dəyişmiş ola bilər.",
+ "Ajans sohbetinde senden bahsedilmesi, asistanlık teklifleri ve pay değişiklikleri": "Agentlik söhbətində səndən bəhs edilməsi, assistentlik təklifləri və pay dəyişiklikləri",
+ "Artık ailede değil; ondan bahsedemezsin.": "Artıq ailədə deyil; ondan bəhs edə bilməzsən.",
+ "Artık ajansta değil; ondan bahsedemezsin.": "Artıq agentlikdə deyil; ondan bəhs edə bilməzsən.",
+ "Basılı tutunca adı mesajına yazılır": "Basıb saxlayanda adı mesajına yazılır"
 }

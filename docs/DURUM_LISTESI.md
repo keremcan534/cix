@@ -18,7 +18,7 @@ Son güncelleme: preview-96 sonrası (Küçült, çanta yağmuru, @bahset düzel
 ## 27 Aralık 2026: isimdeki harf emojisi hep renkli (yalnız sunucu)
 
 - Kullanıcı adındaki 🅰️ 🅱️ 🅾️ 🅿️ emojisi kiminde siyah, kiminde kırmızı görünüyordu: siyah olanlarda emojinin görünmeyen
-  renk işareti eksikti. Artık ad kaydedilirken (kayıt, profil, panelden ad düzeltme) işaret eklenir, eski adları geçiş 333
+  renk işareti eksikti. Artık ad kaydedilirken (kayıt, profil, panelden ad düzeltme) işaret eklenir, eski adları geçiş 335
   düzeltir. Normal harfler, mesajlar ve oda adları değişmez. İşaretle 40 karakteri aşan ad olduğu gibi kalır.
 
 ## 20 Aralık 2026: İngilizce ve Azerbaycanca (yeni derlemeyle, 1.2.7'den sonraki sürüm)

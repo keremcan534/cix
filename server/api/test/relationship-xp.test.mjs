@@ -155,6 +155,9 @@ describe('İlişki Deneyimi ve Kalp Seviyesi', () => {
     await ok(call('POST', '/api/relationships/visit', null, b.session), 'ziyaret');
     await until(async () => (await bond(id)).xp === 35, 'ziyaret 10');
     for (let i = 0; i < 3; i++) await send(a.session, b);
+    // The count is written after the message's answer (messages.mjs messageXp): wait for all of them.
+    const counts = async () => (await call('GET', '/api/relationships/me', null, a.session))[1].relationship.today.messages;
+    await until(async () => (await counts()).me === 6, 'altı mesaj da sayıldı');
     await settled(id);
     assert.equal((await bond(id)).xp, 35, 'aynı gün ikinci sohbet ve gün puanı yok');
     const [, me] = await call('GET', '/api/relationships/me', null, a.session);

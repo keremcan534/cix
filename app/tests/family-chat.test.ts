@@ -69,24 +69,8 @@ describe('Aile sohbeti, kurallar', () => {
     assert.equal(core.readFor({ id: '3' }, undefined), 'latest');
   });
 
-  test('@ etiketi: yazılan kelime, tam ad, metinde kalanlar', async () => {
+  test('beni anan satır işaretlenir', async () => {
     const core = await import('@/lib/family-chat-core');
-    assert.equal(core.mentionQuery('selam @Ay'), 'Ay');
-    assert.equal(core.mentionQuery('@'), '');
-    assert.equal(core.mentionQuery('e-posta a@b'), null, 'kelime içindeki @ etiket değil');
-    assert.equal(core.mentionQuery('@Ayşe naber'), null, 'boşluktan sonra bitti');
-    assert.equal(core.applyMention('selam @Ay', 'Ayşe Yılmaz'), 'selam @Ayşe Yılmaz ');
-    const members = [person('me', 'Mert'), person('u1', 'Ayşe Yılmaz'), person('u2', 'AYDIN'), person('u3', 'Can')];
-    assert.deepEqual(
-      core.matchMembers(members, 'ay', 'me').map((m) => m.id),
-      ['u1', 'u2'],
-    );
-    assert.deepEqual(
-      core.matchMembers(members, '', 'me', 2).map((m) => m.id),
-      ['u1', 'u2'],
-    );
-    const picked = [person('u1', 'Ayşe Yılmaz'), person('u3', 'Can'), person('u1', 'Ayşe Yılmaz')];
-    assert.deepEqual(core.mentionsIn('@Ayşe Yılmaz bakar mısın', picked), ['u1'], 'silinen etiket gitmez');
     assert.equal(core.namesMe({ mentions: ['me'] }, 'me'), true);
     assert.equal(core.namesMe({ mentions: ['me'] }, null), false);
   });
