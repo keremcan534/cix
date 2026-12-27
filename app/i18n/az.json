@@ -6735,12 +6735,8 @@
  "Telefon": "Telefon",
  "Telefon bağlı değil": "Telefon bağlı deyil",
  "Telefon doğrulandı": "Telefon doğrulandı",
- "Telefon görüşmesi bitti.": "Telefon zəngi bitdi.",
- "Telefon görüşmesi bitti; mikrofonun kapatıldı.": "Telefon zəngi bitdi; mikrofonun bağlandı.",
  "Telefon görüşmesi gelsin": "Telefon zəngi gəlsin",
  "Telefon görüşmesi sürüyor": "Telefon zəngi davam edir",
- "Telefon görüşmesi · ses duraklatıldı": "Telefon zəngi · səs dayandırıldı",
- "Telefon görüşmesi: oda sesi duraklatıldı.": "Telefon zəngi: otaq səsi dayandırıldı.",
  "Telefon görüşmesini bitir": "Telefon zəngini bitir",
  "Telefon hoparlörü": "Telefonun dinamiki",
  "Telefon numaran": "Telefon nömrən",
@@ -10051,5 +10047,10 @@
  "Artık ajansta değil; ondan bahsedemezsin.": "Artıq agentlikdə deyil; ondan bəhs edə bilməzsən.",
  "Basılı tutunca adı mesajına yazılır": "Basıb saxlayanda adı mesajına yazılır",
  "Emoji ekranını kapat": "Emoji pəncərəsini bağla",
- "Emojin görünsün diye önce bir mikrofona ya da masaya otur.": "Emojin görünsün deyə əvvəlcə bir mikrofona və ya masaya otur."
+ "Emojin görünsün diye önce bir mikrofona ya da masaya otur.": "Emojin görünsün deyə əvvəlcə bir mikrofona və ya masaya otur.",
+ "ARAMA BİTTİ": "ZƏNG BİTDİ",
+ "Arama bitti; mikrofonun yeniden açık.": "Zəng bitdi; mikrofonun yenidən açıqdır.",
+ "Arama bitti; odaya dönünce mikrofonun açılır": "Zəng bitdi; otağa qayıdanda mikrofonun açılacaq",
+ "Aramadasın · mikrofonun kapalı": "Zəngdəsən · mikrofonun bağlıdır",
+ "Aramadasın: odadaki mikrofonun kapalı, arama bitince kendiliğinden açılır.": "Zəngdəsən: otaqdakı mikrofonun bağlıdır, zəng bitəndə özü açılacaq."
 }

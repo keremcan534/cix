@@ -13,9 +13,10 @@ import { isOnline } from '@/lib/room-presence';
 
 export type SessionStatus = 'connecting' | 'connected' | 'reconnecting' | 'disconnected' | 'ended';
 export type EndReason = 'left' | 'switched' | 'kicked' | 'server' | 'denied';
-export type Interruption = 'phone_call' | 'focus_loss' | null;
+/** `call_ended`: the outside call is over, but I am still in another app; my mic opens when I am back. */
+export type Interruption = 'phone_call' | 'call_ended' | 'focus_loss' | null;
 /** Why a microphone the user turned on isn't sending audio right now. */
-export type MicBlock = 'not_seated' | 'sanctioned' | 'mod_muted' | 'in_app_call' | 'permission' | 'phone_call' | 'focus_loss' | 'background' | 'connection' | null;
+export type MicBlock = 'not_seated' | 'sanctioned' | 'mod_muted' | 'in_app_call' | 'permission' | 'phone_call' | 'call_ended' | 'focus_loss' | 'background' | 'connection' | null;
 
 export type RoomSession = {
   roomId: string;
@@ -94,6 +95,8 @@ function stopTimers() {
 let noticeSeq = 0;
 let persist: (s: { roomId: string; title: string } | null) => void = () => {};
 let pendingLeave: (() => void) | null = null;
+/** An outside call goes on now (phoneCall): kept apart from the session, so a room opened during it knows too. */
+let outsideCall = false;
 /** Between two rooms the engine keeps the last room's silence, so nothing is heard on the way out. */
 let lastSoundOff = false;
 
@@ -107,6 +110,8 @@ const subscribe = (l: () => void) => {
   return () => listeners.delete(l);
 };
 export const getSession = () => state;
+/** Tells on every change of the session, for what lives outside React (lib/live/room-activity). */
+export const watchSession = subscribe;
 export function useRoomSession() {
   return useSyncExternalStore(subscribe, getSession, getSession);
 }
@@ -132,8 +137,8 @@ export function micBlock(s: RoomSession | null): MicBlock {
   return null;
 }
 export const micSending = (s: RoomSession | null) => !!s && s.micWant && micBlock(s) === null;
-/** Audio from the room reaches the user's ears right now. */
-export const hearing = (s: RoomSession | null) => !!s && s.status === 'connected' && !s.audioSuspended && s.interruption === null && !s.soundOff;
+/** The room plays on this phone right now. An outside call takes only my mic (owners, 27 Dec 2026), not the room's sound. */
+export const hearing = (s: RoomSession | null) => !!s && s.status === 'connected' && !s.audioSuspended && s.interruption !== 'focus_loss' && !s.soundOff;
 export const MIC_BLOCK_LABEL: Record<Exclude<MicBlock, null>, string> = {
   not_seated: 'Mikrofonda değilsin',
   sanctioned: 'Sesli susturma uygulandı',
@@ -141,6 +146,7 @@ export const MIC_BLOCK_LABEL: Record<Exclude<MicBlock, null>, string> = {
   in_app_call: 'Mikrofon bire bir görüşmende',
   permission: 'Mikrofon izni yok',
   phone_call: 'Telefon görüşmesi sürüyor',
+  call_ended: 'Arama bitti; odaya dönünce mikrofonun açılır',
   focus_loss: 'Ses başka bir uygulamada',
   background: 'Uygulama arka planda',
   connection: 'Oda bağlantısı yok',
@@ -166,6 +172,8 @@ export function connectionLine(s: RoomSession, offline: boolean): ConnectionLine
 /** The engine always follows the session: one place decides whether the mic track is published and how loud the room plays. */
 function syncEngine() {
   const s = state.session;
+  // Before the mic: in a call the phone stops recording for the room, and after it records again before the mic opens.
+  engine.setOutsideCall?.(s?.interruption === 'phone_call');
   engine.setPublishing(!!s && s.status !== 'ended' && micSending(s));
   if (s) engine.setRoute(s.route);
   syncVolume();
@@ -208,7 +216,7 @@ function start(roomId: string, info: { title: string; cover: string; via?: strin
     sanctionChat: false,
     inAppCall: false,
     permission: 'granted',
-    interruption: null,
+    interruption: outsideCall ? 'phone_call' : null,
     route: engine.stats().route,
     appState: 'active',
     audioSuspended: false,
@@ -283,7 +291,9 @@ export function reportRoomState(roomId: string, p: Partial<Pick<RoomSession, 'se
   const s = state.session;
   if (!s || s.roomId !== roomId || s.status === 'ended') return;
   if ((Object.keys(p) as (keyof typeof p)[]).every((k) => s[k] === p[k])) return;
-  patchSession(p);
+  // Taken off the mic during an outside call: the call's end must not open it, nor a later mic (owners, 27 Dec 2026).
+  const takenOff = p.seated === false && s.seated && onOutsideCall(s);
+  patchSession(takenOff ? { ...p, micWant: false } : p);
 }
 export function setMicWant(on: boolean) {
   const s = state.session;
@@ -357,7 +367,9 @@ export function onAppState(next: 'active' | 'background') {
     return;
   }
   const wasSuspended = s.audioSuspended;
-  patchSession({ appState: 'active', audioSuspended: false });
+  const callEnded = s.interruption === 'call_ended';
+  patchSession({ appState: 'active', audioSuspended: false, ...(callEnded ? { interruption: null } : null) });
+  if (callEnded) tellCallEnded();
   // Back from the background the phone may play the voices at full again (Android restarts its audio): the
   // chosen volume is given once more, 0 while "Oda sesi" is off.
   resyncVolume();
@@ -380,7 +392,8 @@ function scheduleRetry() {
   stopRetry();
   const s = state.session;
   if (!s || s.status !== 'reconnecting') return;
-  const delay = RECONNECT_DELAYS[s.reconnectAttempt];
+  // In an outside call it never gives up: many networks cut the internet for as long as the call lasts.
+  const delay = RECONNECT_DELAYS[s.reconnectAttempt] ?? (onOutsideCall(s) ? RECONNECT_DELAYS[RECONNECT_DELAYS.length - 1] : undefined);
   if (delay === undefined) {
     patchSession({ status: 'disconnected' });
     notify('Oda bağlantısı kurulamadı.', 'warn');
@@ -473,15 +486,32 @@ export function engineEvent(roomId: string, e: EngineEvent) {
 }
 
 // --- Device events (from the OS in a real build; from the test panel in the prototype) ----------------
-/** A phone call takes the audio. When it ends the room plays again, but the mic stays off until the user turns it on. */
+/** From an answered outside call until I am back in the app after it. */
+const onOutsideCall = (s: RoomSession) => s.interruption === 'phone_call' || s.interruption === 'call_ended';
+/**
+ * An outside call (phone, WhatsApp…) was answered, or is over (lib/outside-call). Owners, 27 Dec 2026: answered, my mic in
+ * the room turns off by itself; over and back in the room, it turns on by itself; nobody leaves the room or their mic for
+ * it. What I asked for with the mic button (micWant) isn't touched: a mic I had turned off stays off.
+ */
 export function phoneCall(active: boolean) {
+  outsideCall = active;
   const s = state.session;
   if (!s || s.status === 'ended') return;
-  if (active) return patchSession({ interruption: 'phone_call' });
+  if (active) {
+    if (s.interruption !== 'phone_call') patchSession({ interruption: 'phone_call' });
+    return;
+  }
   if (s.interruption !== 'phone_call') return;
-  const hadMic = s.micWant;
-  patchSession({ interruption: null, micWant: false });
-  notify(hadMic ? 'Telefon görüşmesi bitti; mikrofonun kapatıldı.' : 'Telefon görüşmesi bitti.');
+  // The call may have left the voices at another volume: the room plays as it did before (owners, 27 Dec 2026), 0 while
+  // "Oda sesi" is off. The phone's own volume and speaker: modules/similar-room-service RoomSound.
+  resyncVolume();
+  setTimeout(resyncVolume, 1500);
+  if (s.appState === 'background') return patchSession({ interruption: 'call_ended' });
+  patchSession({ interruption: null });
+  tellCallEnded();
+}
+function tellCallEnded() {
+  if (micSending(state.session)) notify('Arama bitti; mikrofonun yeniden açık.');
 }
 /** Short audio focus loss (another app plays a sound): audio and mic resume as they were. */
 export function audioFocus(lost: boolean) {
@@ -570,6 +600,7 @@ export function holdForCall(on: boolean) {
   if (on && s && s.status !== 'ended' && s.micWant) patchSession({ micWant: false });
 }
 export function resetSession() {
+  outsideCall = false;
   callHold = false;
   lastSoundOff = false;
   volume = 1;

@@ -2,7 +2,8 @@
 // open room gets a score every `rankEverySec` from who is really in it and what they do, and the Odalar list is
 // ordered by it, after the rooms staff pinned. All on the server: a phone can't send a score.
 //
-//   POST /api/rooms/activity      { room, talkSec, chats, idleSec, background } → { ok }   (phones in a room, each minute)
+//   POST /api/rooms/activity      { room, talkSec, chats, idleSec, background, onCall } → { ok }   (phones in a room, each
+//     minute; onCall: an outside call was answered, call-hold.mjs, also said once more when it is over or the room was left)
 //   GET  /api/admin/room-rank                                     → { rooms, pins, rules, computedAt }   (admin, panel)
 //   POST /api/admin/room-rank/pin   { owner, position, until?, note? } → { pin }  (admin; owner: id or 8-digit number)
 //   POST /api/admin/room-rank/unpin { owner }                     → { ok }        (admin)
@@ -20,11 +21,12 @@
 //   - returning: room_returns, by the room's owner (a room opened again is the same room to its regulars), written when
 //     someone takes a voice token (live.mjs GET /token, noteRoomVisit) and while they are in the room (each count).
 // The scores live in memory for the list and in room_rank for the panel; pins in room_rank_pins.
-import { HttpError, PLAN_PER_CALL, UUID, auth, clientIp, db, int, limit, readJson, tx } from './core.mjs';
+import { HttpError, PLAN_PER_CALL, UUID, auth, clientIp, db, env, int, limit, readJson, tx } from './core.mjs';
 import { notCrew } from './crew-rule.mjs';
 import { live } from './live-settings.mjs';
-import { presenceTracked, roomPacket, voiceParticipantsDetail, writeSeat } from './live.mjs';
+import { presenceTracked, roomPacket, voiceParticipants, voiceParticipantsDetail, writeSeat } from './live.mjs';
 import { afkExempt, afkSeatAction } from './afk-seat-rules.mjs';
+import { noteCall, onCall } from './call-hold.mjs';
 import { whoIs } from './public-no.mjs';
 import { RANK_PARTS, rankRulesOf, scoreRoom } from './room-rank-rules.mjs';
 import { roomTick } from './relationship-xp.mjs';
@@ -221,6 +223,8 @@ async function afkSeats(rooms, people, real, minutes, holdMin, now) {
         if (done) await roomPacket(name, { type: 'afkSeat', user: p.identity, minutes, until: held, again: true });
         continue;
       }
+      // On an outside call their mic is off by itself and they can't touch the room: not AFK (owners, 27 Dec 2026).
+      if (onCall(r.id, p.identity, now)) continue;
       const act = afkSeatAction({ seat: p.seat, micOn: p.micOn, report: x ? { idleSec: x.idleSec, at: x.at, background: x.background } : null, exempt, minutes, now });
       if (act === 'warn') {
         keep.add(key);
@@ -370,6 +374,13 @@ export function talkReports(since) {
   return out;
 }
 
+/** Whether `uid` is in the room's voice room now (LiveKit's webhooks, else its own word); false when it can't be told. */
+async function inVoice(roomId, uid) {
+  if ((await db.query('SELECT 1 FROM room_presence WHERE room = $1 AND identity = $2', [`oda-${roomId}`, uid])).rowCount) return true;
+  if (!env.LIVEKIT_API_URL) return false;
+  return (await voiceParticipants(`oda-${roomId}`).catch(() => [])).some((p) => p.identity === uid);
+}
+
 export const roomRankRoutes = {
   /** A phone in a room says what it did in about the last minute; counted at the next count, never trusted alone. */
   async 'POST /api/rooms/activity'(req) {
@@ -391,6 +402,8 @@ export const roomRankRoutes = {
     x.idleSec = b.idle === true ? 86_400 : Math.max(0, int(b.idleSec, 0, 86_400) ?? 0);
     x.background = b.background === true;
     x.at = now;
+    // Holds a place only for someone who was in the room when the call came: else anyone could say it to get into a full one.
+    noteCall(room, me.id, b.onCall === true && (onCall(room, me.id, now) || (await inVoice(room, me.id))), now);
     // Two hours of reports at most (the widest window is the voice and chat ones, minutes).
     x.talk = x.talk.filter((t) => now - t.at <= 2 * 60 * 60_000).slice(-150);
     x.chats = x.chats.filter((t) => now - t <= 2 * 60 * 60_000).slice(-150);

@@ -330,6 +330,10 @@ Ayrıntı: [`AILE_FAZ6.md`](AILE_FAZ6.md).
   Bluetooth bağlıysa ses oradan gelir, arama sırasında takılınca da ona geçer. Görüşme ekranındaki hoparlör düğmesi açar,
   kapatır. Sesli aramada telefon kulağa gelince ekran kararır. Arama bitince odanın sesi eskisi gibi hoparlörden sürer;
   odaların ses ayarına dokunulmaz. Kural: `app/src/lib/call-output.ts`, telefon tarafı `app/modules/similar-call-audio`.
+- **Odadayken dış arama (27 Aralık 2026, yeni AAB + IPA):** telefon ya da WhatsApp araması yanıtlanınca odadaki mikrofon
+  kendiliğinden kapanır ("ARAMADA"), arama bitip odaya dönünce kendiliğinden açılır; kapalı bıraktıysa kapalı kalır. Android'de
+  oda aramadan önceki ses düzeyi ve hoparlörüyle döner. Oda sesi, koltuk ve oda sürer; bağlantı koparsa yeri tutulur. Android 9 ve öncesinde yalnız telefonun kendi araması
+  tanınır. Gerçek telefonda ve iPhone'da denenmeli. Kural: ODA_OTURUMU.md.
 - **Yarım kalan arama ve eşleşmeler (Aralık 2026):**
   - **Sunucu (eski APK dahil):** Hemen Tanış'ta beklerken çıkan kişiyi sunucu tam o anda biriyle eşleştirmişse, eşleşme artık çıkışta ücretsiz kapanır. Eskiden çıkan kişinin telefonunda ekransız sürüyordu: karşı taraf sessiz bir görüşme görüyor, ödeyen dakika ücreti ödüyordu. Ayrıntı: [`HEMEN_TANIS.md`](HEMEN_TANIS.md) › Beklerken çıkış.
   - **Yeni APK:** arama kurulurken ("Aranıyor…" yazarken) basılan İptal aramayı iptal eder; eskiden arama karşı tarafta çalmaya devam ediyor, küçük pencereye düşüyordu. Geri tuşu eskisi gibi aramayı küçültür. Görüşme bittikten sonra geç gelen ses bağlantısıyla artık görüşme odasına girilmez; eskiden telefon boş bir görüşmede kalabiliyor, odalar sessiz kalıyor, mikrofon "Görüşmedesin" diyordu. Telefon görüşmenin bittiğini görmeden "açık görüşme yok" bilgisini alırsa da görüşme odasından çıkar. Telefonda denenmeli.

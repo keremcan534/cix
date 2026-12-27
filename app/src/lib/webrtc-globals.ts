@@ -35,7 +35,8 @@ const NOTE_CALL = 'Görüşme sürüyor';
 // Android: the room stays in the phone's call mode, where its echo cancellation works (lib/android-call-mode).
 let lastStopAt = 0;
 let guard: ReturnType<typeof setInterval> | undefined;
-const checkCallMode = () => {
+/** Also called the moment an outside call ends (lib/voice-setup), before the room's mic opens again. */
+export const checkCallMode = () => {
   if (guardCallMode(Platform.OS, voiceAudio.held())) restoreCallMode();
 };
 export async function holdAudio(who: 'room' | 'call') {

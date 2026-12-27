@@ -345,6 +345,7 @@ const HELD_CAPTION: Record<Exclude<MicBlock, null>, string> = {
   in_app_call: 'GÖRÜŞMEDE',
   permission: 'İZİN YOK',
   phone_call: 'ARAMADA',
+  call_ended: 'ARAMA BİTTİ',
   focus_loss: 'DURAKLADI',
   background: 'DURAKLADI',
   connection: 'BAĞLANTI',
