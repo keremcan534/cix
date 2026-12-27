@@ -828,3 +828,10 @@ Sahiplerin isteğiyle Ayarlar'dan şunlar kalktı:
 - Kural `app/src/lib/me-view.ts` `benTiles`, testi `app/tests/ben-tiles.test.ts`. Sunucuda değişiklik yok; eski
   APK'lar satırları listede görmeye devam eder.
 - Telefonda denenmedi; telefon boyutunda önizlemede denendi.
+
+## Reklam ölçümü (27 Aralık 2026, yeni AAB)
+
+- TikTok reklamından gelen kurulum ve üyelik TikTok'a bildirilir; yalnız izin verenlerde, yalnız Android'de. Anahtar
+  (`TIKTOK_APP_SECRET`) girilene kadar kapalıdır: izin sorulmaz, SDK başlamaz. [`REKLAM_OLCUMU.md`](REKLAM_OLCUMU.md)
+- Küçültülmüş derlemeyle sanal telefonda denendi (TikTok'a bağlantı kapalıyken); gerçek telefonda ve TikTok panelinde
+  denenmedi.

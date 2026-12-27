@@ -10055,5 +10055,9 @@
  "Aramadasın: mikrofonun ve oda sesi kapalı, arama bitince kendiliğinden açılır.": "You're on a call: your mic and the room's sound are off and turn on by themselves when the call ends.",
  "Aramadasın: oda sesi kapalı, arama bitince kendiliğinden açılır.": "You're on a call: the room's sound is off and turns on by itself when the call ends.",
  "Aramadasın · mikrofonun kapalı": "On a call · your mic is off",
- "Aramadasın: odadaki mikrofonun kapalı, arama bitince kendiliğinden açılır.": "You're on a call: your mic in the room is off and turns on by itself when the call ends."
+ "Aramadasın: odadaki mikrofonun kapalı, arama bitince kendiliğinden açılır.": "You're on a call: your mic in the room is off and turns on by itself when the call ends.",
+ "18 yaşından büyüğüm, reklam ölçümüne izin veriyorum (isteğe bağlı)": "I'm over 18 and I allow ad measurement (optional)",
+ "Uygulamayı kurduğun ve üye olduğun, telefonunun reklam kimliği ve cihaz bilgileriyle TikTok'a bildirilir. Ayarlar'dan kapatabilirsin.": "TikTok is told that you installed the app and signed up, with your phone's advertising ID and device details. You can turn it off in Settings.",
+ "Reklam ölçümü": "Ad measurement",
+ "Açıkken uygulamayı kurduğun ve üye olduğun, telefonunun reklam kimliği ve cihaz bilgileriyle TikTok'a bildirilir. Kapatınca yeni bilgi gitmez.": "When on, TikTok is told that you installed the app and signed up, with your phone's advertising ID and device details. When off, nothing new is sent."
 }

@@ -7,6 +7,7 @@ import { Image, Platform, Pressable, View, useWindowDimensions } from 'react-nat
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/text';
+import { AdConsentBox } from '@/components/ad-consent';
 import { useIntroLanding } from '@/components/fx/intro';
 import { SCENES } from '@/components/fx/scenes';
 import { Backdrop } from '@/components/fx/surface';
@@ -196,6 +197,7 @@ export default function WelcomeScreen() {
               <Text style={styles.link}>Demo hesabıyla hızlı giriş</Text>
             </Pressable>
           )}
+          <AdConsentBox />
           <Text style={styles.terms}>
             Devam ederek{' '}
             <Text style={styles.link} onPress={() => openLegal('terms')} accessibilityRole="link">

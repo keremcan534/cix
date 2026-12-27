@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { SwipeRow } from '@/components/swipe-row';
 import { Text } from '@/components/text';
 import { ChoiceChips, ListBlock, ListGroup, ListRow, ListSwitch } from '@/components/list';
+import { AdConsentSwitch } from '@/components/ad-consent';
 import { useBeautyOffered } from '@/components/beauty/gate';
 import { BeautyStudio } from '@/components/beauty/studio';
 import { LicensesSheet } from '@/components/licenses-sheet';
@@ -447,6 +448,7 @@ export default function SettingsScreen() {
           <ListRow icon="shield-checkmark-outline" title="Gizlilik Politikası" onPress={() => openLegal('privacy')} />
           {/* Every other text (KVKK, deletion, coins and gifts, refunds, VIP, copyright, cookies), quietly under the two above. */}
           <ListRow icon="library-outline" title="Diğer yasal metinler" onPress={() => openLegal('center')} />
+          <AdConsentSwitch />
           {/* The version, and a newer build when one is out (lib/app-update): a tap downloads and installs it in the app. */}
           {update ? (
             <ListRow
