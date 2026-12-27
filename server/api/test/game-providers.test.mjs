@@ -265,8 +265,8 @@ describe('API oyunları sunucuda', () => {
     const changed = await provider({ id: P, name: 'Acme Oyunları' });
     assert.deepEqual([changed.created, changed.secret, changed.provider.name, changed.provider.launchUrl, changed.provider.status], [false, undefined, 'Acme Oyunları', URL_, 'on']);
     const view = await ok(call('GET', '/api/admin/games', null, s));
-    // Our own game's provider comes with the migrations (Yörünge, orbit.test.mjs).
-    const [added, ...rest] = view.providers.filter((x) => x.id !== 'yorunge');
+    // Our own games' providers come with the migrations (Yörünge, orbit.test.mjs; Rüzgâr, wind.test.mjs).
+    const [added, ...rest] = view.providers.filter((x) => !['yorunge', 'ruzgar'].includes(x.id));
     assert.deepEqual(rest, []);
     assert.equal(added.secret, '••••••••');
     assert.deepEqual(view.settings, { gamesOn: true, minWealth: 2, minBet: 0, maxBet: 10_000, maxWinX: 500 });
@@ -805,7 +805,7 @@ describe('API oyunları sunucuda', () => {
         headers: { 'content-type': 'application/json', 'x-panel-key': PANEL_KEY, 'x-panel-user': Buffer.from(JSON.stringify(who)).toString('base64url') },
         body: body ? JSON.stringify(body) : undefined,
       }).then(async (r) => [r.status, await r.json()]);
-    assert.equal((await ok(panel('GET', '/api/admin/games'))).providers.filter((x) => x.id !== 'yorunge').length, 2);
+    assert.equal((await ok(panel('GET', '/api/admin/games'))).providers.filter((x) => !['yorunge', 'ruzgar'].includes(x.id)).length, 2);
     await ok(panel('POST', '/api/admin/games/game', { id: 'bulmaca', sort: 9 }));
     const [row] = await q("SELECT detail FROM audit_events WHERE action = 'games.game.update' ORDER BY id DESC LIMIT 1");
     assert.deepEqual(row.detail.panelUser, who);

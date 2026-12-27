@@ -86,6 +86,9 @@ export function useGamesShown() {
   return useApiGames().games.length > 0;
 }
 
+/** The game whose icon stands in the rooms, if the server has one for me (it says who sees it). */
+export const useRoomGame = () => useApiGames().inRoom;
+
 /** A fresh session for `game`: the address to open. Throws the server's sentence (off, closed, locked). */
 export async function launchApiGame(game: string): Promise<ApiLaunch> {
   const r = parseApiLaunch(await api.apiGameLaunch(game));

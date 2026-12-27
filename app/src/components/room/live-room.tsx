@@ -62,7 +62,8 @@ import { GiftSheet } from '@/components/room/gift-sheet';
 import { ComboWheel, GiftAir, LuckyAir, RoomFeed, StageFx, bigFxOn, type Combo, type ComboSpec, type StagePlay } from '@/components/room/room-air';
 import { STRIP_HOLD_MS, rollMs, type LuckyStrip } from '@/components/room/lucky-banner';
 import { luckyGift, type LuckyRecord } from '@/lib/lucky';
-import { refreshApiGames, useGamesOn, useGamesShown } from '@/lib/live/api-games';
+import type { RoomGame } from '@/lib/api-games-core';
+import { refreshApiGames, useGamesOn, useGamesShown, useRoomGame } from '@/lib/live/api-games';
 import { liveLuckySend, refreshLucky } from '@/lib/live/lucky';
 import { noteLuckyIcon } from '@/lib/lucky-art';
 import { SeatMenu, type Rect, type SeatMenuItem } from '@/components/room/seat-menu';
@@ -1100,6 +1101,13 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   // Oyunlar (owners, 12 Dec 2026): the ⋯ menu's games over the lower half of the room, while the server has them on.
   const gamesOn = useGamesShown();
   const [gamesOpen, setGamesOpen] = useState(false);
+  // The game whose icon stands over the rocket, and the one opened from it: that game alone.
+  const roomGame = useRoomGame();
+  const [iconGame, setIconGame] = useState<RoomGame | null>(null);
+  const closeGames = () => {
+    setGamesOpen(false);
+    setIconGame(null);
+  };
   // Opening the ⋯ menu reads the list again (at most every 20 seconds): a read that failed as the room opened, or a level
   // reached meanwhile, doesn't keep Oyunlar away for the whole visit.
   const gamesLive = useGamesOn();
@@ -5289,7 +5297,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         }
       />
       {real && <TableScreen roomId={id} me={myServerId()} staff={canManage} visible={tableOpen} row={tableMics} emoji={tableEmoji} onEmoji={onTableEmoji} from={insets.top + headerH + firstRow.height} hush={quiet || callActive || metaVideo?.status === 'playing' || (musicEnabled && !!liveMusic && liveMusic.startedAt !== null)} typing={typing} reactions={settings.seatReactions ? reactions : undefined} onEnd={setTableEnd} onClose={closeTable} />}
-      {real && gamesOn && <RoomGames visible={gamesOpen && full} onClose={() => setGamesOpen(false)} />}
+      {real && (gamesOn || iconGame) && <RoomGames visible={gamesOpen && full} only={iconGame} onClose={closeGames} />}
       <RoomMenuSheet visible={panel === 'menu'} onClose={() => setPanel(null)} sections={menuSections.map((sec) => ({ ...sec, items: sec.items.map((it) => (MENU_TOGGLES.has(it.key) ? it : { ...it, onPress: () => (menuReturn.current.push('menu'), it.onPress()) })) }))} />
       <ActionSheet
         visible={panel === 'msgSettings'}
@@ -5354,9 +5362,9 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         </Pressable>
       )}
       <GiftAir bursts={bursts} flights={flights} />
-      {/* Oda roketi and Çiftler Sıralaması: one tap from the room. */}
+      {/* The rooms' game, Oda roketi and Çiftler Sıralaması: one tap from the room. */}
       {/* Not over the room's games (owners, 14 Dec 2026: the rocket and Çiftler Sıralaması hide while they are open). */}
-      {shortcutsShown && !gamesOpen && !tableEnd && <RoomShortcuts rocket={rocketNow} onRocket={() => setPanel('rocket')} style={[styles.wheelBtn, { bottom: overBar }]} />}
+      {shortcutsShown && !gamesOpen && !tableEnd && <RoomShortcuts game={roomGame} onGame={(g) => (setIconGame(g), setGamesOpen(true))} rocket={rocketNow} onRocket={() => setPanel('rocket')} style={[styles.wheelBtn, { bottom: overBar }]} />}
       <StageFx stage={fxStage} muted={fxMuted} still={settings.reduceMotion} lite={settings.lowData} onDone={closeCue} />
       <ComboWheel combo={combo} onPress={pressCombo} onExpire={endCombo} under={overGame} />
       {visible && <LuckyAir strips={luckyStrips} under={overGame} bottom={tableEnd ? overBar : undefined} />}

@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' https://api.similarclub.online; connect-src 'self' https://api.similarclub.online; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#071034">
+<title>Rüzgâr Gülü</title>
+<link rel="icon" href="img/simge.webp">
+<link rel="stylesheet" href="oyun.css?v=1">
+</head>
+<body>
+<main id="oyun" data-alan="kiyi" data-hal="bos">
+  <div id="dunya" aria-hidden="true">
+    <i class="yer" data-yer="okyanus"></i>
+    <i class="yer" data-yer="acik"></i>
+    <i class="yer" data-yer="kiyi"></i>
+  </div>
+  <canvas id="hava" aria-hidden="true"></canvas>
+
+  <header class="ust">
+    <button class="yuvarlak" id="nasil" aria-label="Nasıl oynanır">?</button>
+    <button class="yuvarlak" id="ses" aria-label="Ses" aria-pressed="true">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z" fill="currentColor"/><path class="acik" d="M15 9a4.200 4.200 0 0 1 0 6M17.300 6.700a7.500 7.500 0 0 1 0 10.600"/><path class="kapali" d="m15.500 9.500 5 5m0-5-5 5"/></svg>
+    </button>
+    <button class="yuvarlak" id="cantaAc" aria-label="Çantam"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9.500h14l1 10.500H4zM8.500 9.500V7.500a3.500 3.500 0 0 1 7 0v2"/><path d="M9.500 13.500a2.500 2.500 0 0 0 5 0"/></svg><i id="cantaSayi" hidden></i></button>
+    <button class="cuzdan" id="yukle" aria-label="Jeton yükle"><img src="img/jeton.webp" alt=""><span id="bakiye">–</span><b aria-hidden="true">+</b></button>
+  </header>
+
+  <section class="meydan" id="meydan">
+    <div class="fon" id="fon" role="img"><p>JACKPOT</p><canvas id="fonSayi"></canvas></div>
+    <div class="cark" id="cark">
+      <img class="ayak" id="ayak" alt="">
+      <div class="golge"></div>
+      <div class="disk" id="disk"><canvas id="diskNet"></canvas><canvas id="diskHiz"></canvas><i id="dilimIsik"></i></div>
+      <i class="parla"></i>
+      <canvas id="isilti"></canvas>
+      <div class="cerceve" id="cerceve"></div>
+      <div class="gobek" id="gobek"></div>
+      <div class="ibre" id="ibre"></div>
+      <button class="carkTus" id="carkTus" tabindex="-1" aria-hidden="true"></button>
+    </div>
+    <div class="levha" id="levha" aria-live="polite">
+      <div class="raf" id="raf"></div>
+      <div class="taneler" id="taneler"></div>
+      <div class="toplam" id="toplam"></div>
+      <p id="soz"></p>
+    </div>
+    <div class="kazanc" id="kazanc" aria-hidden="true"><canvas id="kazancSoz"></canvas><canvas id="kazancSayi"></canvas></div>
+  </section>
+
+  <section class="masa">
+    <div class="alanlar" id="alanlar" role="radiogroup" aria-label="Alan"></div>
+    <div class="adetler" id="adetler" role="radiogroup" aria-label="Tur sayısı"></div>
+    <button class="cevir" id="cevir"><canvas id="cevirYazi" aria-hidden="true"></canvas><span class="ucret"><img src="img/jeton.webp" alt=""><b id="ucret"></b></span></button>
+  </section>
+
+  <section class="buyuk" id="buyuk" hidden aria-live="assertive">
+    <i class="huzme"></i><i class="huzme iki"></i>
+    <canvas class="buyukSoz" id="buyukSoz"></canvas>
+    <img class="sandik" src="img/sandik-acik.webp" alt="">
+    <canvas class="buyukSayi" id="buyukSayi"></canvas>
+    <p>Dokun, devam et</p>
+  </section>
+  <section class="odul" id="odul" hidden aria-live="assertive">
+    <i class="huzme"></i>
+    <div class="odulEsya" id="odulEsya"></div>
+    <h2 id="odulAd"></h2>
+    <p id="odulYazi"></p>
+    <div class="odulTus" id="odulTus"></div>
+  </section>
+  <canvas id="one" aria-hidden="true"></canvas>
+
+  <dialog id="canta" class="alttan" aria-label="Çantam">
+    <header><h2>Çantam</h2><button class="kapat" data-kapat aria-label="Kapat">×</button></header>
+    <div id="cantaListe"></div>
+    <p class="cantaNot" id="cantaNot" hidden>Hediyeyi odadaki hediye panelinin Çantam bölümünden istediğin kişiye gönderirsin.</p>
+  </dialog>
+  <dialog id="kime" class="alttan" aria-label="Kime gönderelim">
+    <header><h2>Kime gönderelim?</h2><button class="kapat" data-kapat aria-label="Kapat">×</button></header>
+    <div class="kimeEsya" id="kimeEsya"></div>
+    <form class="ara" id="ara" novalidate>
+      <input id="araId" type="text" inputmode="numeric" autocomplete="off" enterkeyhint="search" maxlength="16" placeholder="8 ya da 12 haneli ID" aria-label="Kişinin uygulama ID'si" aria-describedby="araHata">
+      <button type="submit">Bul</button>
+    </form>
+    <p class="araHata" id="araHata" role="alert"></p>
+    <div class="bulunan" id="bulunan" hidden></div>
+    <div class="kisiler" id="kisiler" role="radiogroup" aria-label="Odadakiler"></div>
+    <button class="altinTus" id="gonder" disabled>Gönder</button>
+  </dialog>
+
+  <dialog id="bilgi">
+    <h2>Nasıl oynanır</h2>
+    <ol>
+      <li>Alanını seç. Yükseldikçe ücret de ödüller de büyür.</li>
+      <li>1, 10 ya da 50 tur seç ve çarkı çevir. 10 ve 50 turda çark bir kez döner, en iyi ödülde durur.</li>
+      <li>Jeton bakiyene, çerçeve, giriş efekti ve hediye Çantam'a gelir. Hediyeyi istediğin zaman, odadaki hediye panelinin Çantam bölümünden istediğin kişiye gönderirsin.</li>
+      <li>Oyun sorarsa, kazandığın çerçeveyi ya da giriş efektini başkasına gönderebilirsin.</li>
+      <li>Büyük ödüller daha seyrek gelir.</li>
+    </ol>
+    <div class="sandikSatir"><img src="img/sandik-kapali.webp" alt=""><p>Sandıkta duran, o alandaki JACKPOT'un tamamını alır.</p></div>
+    <button id="bilgiKapat" class="altinTus">Tamam</button>
+  </dialog>
+  <section class="perde" id="perde" role="status">
+    <p id="perdeSoz">Çark hazırlanıyor…</p>
+    <button class="altinTus" id="perdeTus" hidden>Oyunu kapat</button>
+  </section>
+</main>
+<script src="ayar.js?v=1"></script>
+<script src="cizim.js?v=1"></script>
+<script src="oyun.js?v=1"></script>
+</body>
+</html>

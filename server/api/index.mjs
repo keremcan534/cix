@@ -189,7 +189,9 @@ import { startSeatSettle, stopSeatSettle } from './seat-settle.mjs';
 import { TEST_DAILY, creditCoins, giftCoins, playCoinsToday, spendDiamonds, walletRoutes as walletInfoRoutes } from './wallet.mjs';
 import { whatsappRoutes } from './whatsapp.mjs';
 import { closeLines, lineRoutes, openLine } from './live-line.mjs';
-import { ORBIT_FACE, ORBIT_LINE, ORBIT_PATH, openOrbitLine, orbitRoutes, recoverOrbit, sendOrbitFace, startOrbit, stopOrbit } from './orbit.mjs';
+import { ORBIT_FACE, ORBIT_LINE, ORBIT_PATH, openOrbitLine, orbitRoutes, recoverOrbit, startOrbit, stopOrbit } from './orbit.mjs';
+import { sendFace } from './own-games.mjs';
+import { WIND_PATH, recoverWind, startWind, stopWind, windRoutes } from './wind.mjs';
 import { withdrawRoutes } from './withdraw.mjs';
 import { RETURN_HTML as PAYONEER_RETURN_HTML, RETURN_PATH as PAYONEER_RETURN, payoneerRoutes, startPayoneerJobs } from './payoneer.mjs';
 import { financeGuardRoutes, startFinanceSweep } from './finance-guard.mjs';
@@ -228,7 +230,7 @@ const EXCHANGE_MAX = 1_000_000_000;
  */
 const ORIGIN = /^(https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?|https:\/\/[a-z0-9-]+\.github\.io)$/;
 const EXTRA_ORIGINS = new Set((env.ALLOWED_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean));
-/** The website, for its game page's own routes only (Yörünge, orbit.mjs). */
+/** The website, for its game pages' own routes only (Yörünge, orbit.mjs; Rüzgâr, wind.mjs). */
 const SITE_ORIGIN = /^https:\/\/(www\.)?similarclub\.online$/;
 /**
  * Requests per minute. Sign-in is counted per IP. Everything else per session, plus a wider per-IP ceiling:
@@ -466,6 +468,7 @@ const routes = {
   ...relationshipRoutes,
   ...gameProviderRoutes,
   ...orbitRoutes,
+  ...windRoutes,
   ...roomXpRoutes,
   ...familyRoutes,
   ...familyMoreRoutes,
@@ -600,7 +603,7 @@ const server = http.createServer(async (req, res) => {
   res.on('close', () => inFlight--);
 
   const origin = req.headers.origin;
-  if (origin && (ORIGIN.test(origin) || EXTRA_ORIGINS.has(origin) || (url.pathname.startsWith(ORBIT_PATH) && SITE_ORIGIN.test(origin)))) {
+  if (origin && (ORIGIN.test(origin) || EXTRA_ORIGINS.has(origin) || ((url.pathname.startsWith(ORBIT_PATH) || url.pathname.startsWith(WIND_PATH)) && SITE_ORIGIN.test(origin)))) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-App-Lang');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE');
@@ -637,11 +640,11 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  // The photo of someone in Yörünge's round (orbit.mjs), as a stored file.
+  // The photo of someone in one of our web games (own-games.mjs faceName), as a stored file.
   if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname.startsWith(ORBIT_FACE)) {
     if (!allow(`ip-file:${clientIp(req)}`, RATE_FILES)) return void res.writeHead(429).end(JSON.stringify({ error: 'Çok fazla istek, biraz bekle' }));
     try {
-      await sendOrbitFace(req, res, url.pathname.slice(ORBIT_FACE.length));
+      await sendFace(req, res, url.pathname.slice(ORBIT_FACE.length));
     } catch (e) {
       console.error('orbit face', e?.code ?? e?.name);
       if (res.headersSent) res.destroy();
@@ -755,6 +758,7 @@ function shutdown(signal) {
   // Open live lines would hold the shutdown up; the phones reconnect to the next process.
   closeLines();
   stopOrbit();
+  stopWind();
   stopFinanceSync();
   stopRefundSync();
   stopVipRecheck();
@@ -835,8 +839,10 @@ await refreshRoomBgs();
 await refreshMarkKinds();
 await refreshBondLooks();
 await recoverOrbit();
+await recoverWind();
 server.listen(PORT, '127.0.0.1', () => console.log(`api on 127.0.0.1:${PORT} version ${VERSION}${TEST_TOPUP ? ' (test top-up on)' : ''}`));
 startOrbit();
+startWind();
 startFinanceSync();
 startRefundSync();
 startVipRecheck();
