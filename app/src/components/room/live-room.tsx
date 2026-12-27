@@ -341,6 +341,7 @@ const BOT_RIDES = COSMETICS.filter((c) => c.kind === 'ride');
 const HELD_CAPTION: Record<Exclude<MicBlock, null>, string> = {
   not_seated: 'KAPALI',
   sanctioned: 'SUSTURMA',
+  members_only: 'ÜYELERE',
   mod_muted: 'SUSTURULDU',
   in_app_call: 'GÖRÜŞMEDE',
   permission: 'İZİN YOK',
@@ -1196,6 +1197,11 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   useEffect(() => {
     reportRoomState(id, { seated: amSeated, modMuted, inAppCall: callActive });
   }, [id, amSeated, modMuted, callActive]);
+  // Not being let to speak here is then the room's rule, not a mute (lib/room-session micBlock).
+  const micForMembers = real && myRole === 'member' && micPermission === 'members' && membership !== 'member' && !voiceMuted;
+  useEffect(() => {
+    reportRoomState(id, { micForMembers });
+  }, [id, micForMembers]);
   // Removed from the room by its managers (the presence server dropped me): the session ends, it says why.
   const joined = !!session?.joined;
   const inRoom = live.members.includes('me');

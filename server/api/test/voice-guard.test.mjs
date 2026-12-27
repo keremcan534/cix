@@ -52,7 +52,7 @@ await new Promise((r) => lk.listen(0, '127.0.0.1', r));
 const LK_PORT = lk.address().port;
 after(() => new Promise((r) => (lk.closeAllConnections?.(), lk.close(r))));
 
-const h = startApi({ LIVEKIT_API_URL: `http://127.0.0.1:${LK_PORT}`, VOICE_SWEEP_MS: '200' });
+const h = startApi({ LIVEKIT_API_URL: `http://127.0.0.1:${LK_PORT}`, VOICE_SWEEP_MS: '200', SEAT_SETTLE_MS: '200', MIC_GUEST_OFF_MS: '300' });
 const { call, signUp } = h;
 
 const ok = async (p, what = 'istek') => {
@@ -270,6 +270,86 @@ describe('Ses hakları', () => {
       [],
       'başka odaya sorulmaz',
     );
+  });
+
+  test('mikrofon yalnız üyelere açıkken: yetkilinin mikrofona aldığı (davet, taşıma, sıra) üye olmadan konuşur; inince, susturulunca konuşamaz', async () => {
+    const owner = await signUp('Sahip');
+    await h.sql.query('UPDATE users SET room_xp = 62500 WHERE id = $1', [owner.user.id]);
+    const [davetli, tasinan, sirada, susturulan, davetsiz] = [await signUp('Davetli'), await signUp('Taşınan'), await signUp('Sırada'), await signUp('Susturulan'), await signUp('Davetsiz')];
+    const guests = [davetli, tasinan, sirada, susturulan, davetsiz];
+    const room = await openRoom(owner);
+    const name = `oda-${room}`;
+    await ok(call('POST', '/api/rooms/update', { id: room, rules: { micPermission: 'members' } }, owner.session), 'yalnız üyeler');
+    enter(name, owner);
+    // Everyone else comes in with what the token gives them: no right to speak.
+    const token = async (who, seats = '') => tokenOf((await ok(call('GET', `/token?room=${name}${seats}`, null, who.session), 'anahtar')).token).video.canPublish;
+    for (const g of guests) {
+      assert.equal(await token(g), false, 'üye olmayan konuşma izni almadan girer');
+      enter(name, g, {}, { canSubscribe: true, canPublish: false, canPublishData: true, canUpdateMetadata: true });
+    }
+    const speaks = (who) => peer(name, who).permission.canPublish;
+    const invited = async (who, seat) => {
+      const { invite } = await ok(call('POST', '/api/rooms/invite', { room, user: who.user.id, seat }, owner.session), 'davet');
+      await ok(call('POST', '/api/rooms/invite/answer', { id: invite.id, accept: true }, who.session), 'kabul');
+    };
+
+    // An invite, a move by staff and the mic queue: on the mic and speaking, in one write.
+    const from = lkCalls.length;
+    await invited(davetli, 2);
+    assert.deepEqual([peer(name, davetli).attributes.seat, speaks(davetli)], ['2', true], 'davetli konuşur');
+    assert.equal(updatesOf(from, davetli).length, 1, 'koltuk ve izin tek yazıda');
+    await ok(call('POST', '/api/rooms/seat', { room, action: 'move', user: tasinan.user.id, seat: 3 }, owner.session), 'taşı');
+    assert.equal(speaks(tasinan), true, 'taşınan konuşur');
+    await ok(call('POST', '/api/rooms/update', { id: room, micQueue: true }, owner.session), 'sıra açık');
+    await ok(call('POST', '/api/rooms/queue', { room, action: 'join' }, sirada.session), 'el kaldır');
+    await ok(call('POST', '/api/rooms/queue', { room, action: 'approve', user: sirada.user.id, seat: 4 }, owner.session), 'sıradan al');
+    assert.equal(speaks(sirada), true, 'sıradan alınan konuşur');
+    await ok(call('POST', '/api/rooms/update', { id: room, micQueue: false }, owner.session), 'sıra kapalı');
+
+    // Nobody took this one up: still refused, still silent.
+    await refused(call('POST', '/api/rooms/seat', { room, action: 'take', seat: 6 }, davetsiz.session), 403, /oda üyelerine/);
+    assert.equal(speaks(davetsiz), false, 'davetsiz konuşamaz');
+
+    // A connection that drops and comes back while they are on the mic keeps the right.
+    assert.equal(await token(davetli), true, 'kopup gelen davetli konuşur');
+    await joined(name, davetli, { attributes: { seat: '2' }, permission: { canSubscribe: true, canPublish: true, canPublishData: true, canUpdateMetadata: true } });
+    assert.equal(speaks(davetli), true);
+
+    // A mute counts for them as for anyone; when it ends they speak again.
+    const mute = await ok(call('POST', '/api/rooms/mute', { room, user: tasinan.user.id, kind: 'voice', minutes: 10, reason: 'other' }, owner.session), 'sustur');
+    assert.ok(await until(() => speaks(tasinan) === false), 'susturulan davetli konuşamaz');
+    assert.ok(mute);
+
+    // A muted person taken up sits, silent.
+    await ok(call('POST', '/api/rooms/mute', { room, user: susturulan.user.id, kind: 'voice', minutes: 10, reason: 'other' }, owner.session), 'sustur');
+    await invited(susturulan, 5);
+    assert.deepEqual([peer(name, susturulan).attributes.seat, speaks(susturulan)], ['5', false], 'susturulmuş kişi davetle de konuşamaz');
+
+    // Taken off by staff: the right goes with the mic.
+    await ok(call('POST', '/api/rooms/seat', { room, action: 'remove', user: sirada.user.id }, owner.session), 'indir');
+    assert.equal(speaks(sirada), false, 'indirilen konuşamaz');
+    assert.equal(await token(sirada), false);
+    // Off by themself (their phone clears its own seat, the server isn't asked): the sweep takes it back.
+    delete peer(name, davetli).attributes.seat;
+    assert.ok(await until(() => speaks(davetli) === false, 6000), 'kendi inen konuşamaz');
+    assert.equal(await token(davetli), false);
+    await refused(call('POST', '/api/rooms/seat', { room, action: 'take', seat: 2 }, davetli.session), 403, /oda üyelerine/);
+  });
+
+  test('mikrofon izni sonradan üyelere çevrilince: kendi oturan susar, yetkilinin aldığı konuşmayı sürdürür', async () => {
+    const owner = await signUp('Sahip');
+    await h.sql.query('UPDATE users SET room_xp = 62500 WHERE id = $1', [owner.user.id]);
+    const [kendi, davetli] = [await signUp('Kendi Oturan'), await signUp('Alınan')];
+    const room = await openRoom(owner);
+    const name = `oda-${room}`;
+    enter(name, owner);
+    enter(name, kendi);
+    enter(name, davetli);
+    await ok(call('POST', '/api/rooms/seat', { room, action: 'take', seat: 2 }, kendi.session), 'otur');
+    await ok(call('POST', '/api/rooms/seat', { room, action: 'move', user: davetli.user.id, seat: 3 }, owner.session), 'al');
+    await ok(call('POST', '/api/rooms/update', { id: room, rules: { micPermission: 'members' } }, owner.session), 'yalnız üyeler');
+    assert.ok(await until(() => peer(name, kendi).permission.canPublish === false), 'kendi oturan susar');
+    assert.equal(peer(name, davetli).permission.canPublish, true, 'alınan konuşur');
   });
 
   test('koltuğa bağlı anahtar (seats=1): konuşma hakkı sunucunun verdiği mikrofonla gelir ve gider; eski uygulama eskisi gibi', async () => {

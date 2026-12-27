@@ -120,6 +120,7 @@ export const NOT_EXPORTED = {
   match_queue: 'kept for seconds while waiting for a match',
   match_rings: 'when a wait for a match rang the streamers, kept 30 days; the match it made is in calls',
   room_mic_queue: 'kept while waiting for a seat in a room',
+  room_mic_guests: 'kept while on a mic the room’s staff gave',
   room_music_queue: 'kept while the track is on a room’s playlist',
   phone_claims: 'a phone check’s one-time code, kept minutes',
   room_seat_colors: 'a room’s seat colors; the coins paid for each are in ledger',

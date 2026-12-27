@@ -28,6 +28,7 @@ import { connectionEnded, roomEnded, sessionsEnded, trackPublished, trackUnpubli
 import { leftVoiceRoom, mayStay, refreshRoomMetaSoon, voiceAccess, voiceRoomStarted } from './rooms.mjs';
 import { applyVoice, voiceGrant, voicePermission } from './sanctions.mjs';
 import { noteRoomVisit } from './room-rank.mjs';
+import { addMicGuest, dropMicGuest } from './mic-guests.mjs';
 import { noteSeat } from './seat-settle.mjs';
 import { coupleEntered } from './relationship-room.mjs';
 
@@ -236,14 +237,25 @@ export async function participantOf(room, identity) {
  * Puts someone on mic `seat` (null: off the mic), as their `seat` attribute, which their phone follows. Someone who
  * joined with a seat-bound token (seats) gets the right to speak with it and loses it off the mic; an older app's
  * connection keeps its permission (it writes its own seat, and would otherwise stay silent on its next mic). `p`:
- * the person as LiveKit listed them, if known. False when they aren't in the room; throws when LiveKit can't be reached.
+ * the person as LiveKit listed them, if known. `guest`: the room's staff put them there (an invite, a move, the mic
+ * queue), so they speak on it even where the mics are for members (mic-guests.mjs), whatever their token gave them; off
+ * the mic that ends. False when they aren't in the room; throws when LiveKit can't be reached.
  */
-export async function writeSeat(room, identity, seat, p = undefined) {
+export async function writeSeat(room, identity, seat, p = undefined, { guest = false } = {}) {
   const peer = p ?? (await participantOf(room, identity));
   if (!peer) return false;
   const attributes = { seat: seat === null ? '' : String(seat) };
-  const permission = peer.seats ? await voicePermission(identity, room, { ...peer, seat }) : undefined;
-  const done = await roomService('UpdateParticipant', { room, identity, attributes, ...(permission && { permission }) }, { roomAdmin: true, room });
+  const roomId = /^oda-([0-9a-f-]{36})$/.exec(room)?.[1] ?? null;
+  const took = guest && seat !== null && !!roomId;
+  if (took) await addMicGuest(roomId, identity);
+  const lost = seat === null && !!roomId && UUID.test(identity) && (await dropMicGuest(roomId, identity));
+  const permission = peer.seats || lost || (took && peer.permission && !peer.permission.canPublish) ? await voicePermission(identity, room, { ...peer, seat }) : undefined;
+  let done = false;
+  try {
+    done = await roomService('UpdateParticipant', { room, identity, attributes, ...(permission && { permission }) }, { roomAdmin: true, room });
+  } finally {
+    if (took && !done) await dropMicGuest(roomId, identity);
+  }
   // The server put them there: on a mic two claim later, they keep it (seat-settle.mjs).
   if (done) noteSeat(room, identity, seat);
   return done;

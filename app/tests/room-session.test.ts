@@ -462,6 +462,26 @@ describe('Gerçek ses motoru durumu bildirir', () => {
   });
 });
 
+describe('Mikrofonu üyelere açık oda susturma sanılmaz', () => {
+  test('üye olmayan girince "susturma" demez; davetle konuşma hakkı gelince de "susturman bitti" demez', () => {
+    openRoom('r1', info);
+    engineEvent('r1', { type: 'connected' });
+    reportRoomState('r1', { micForMembers: true });
+    const before = getSession().notice?.id;
+    engineEvent('r1', { type: 'grant', canPublish: false, canChat: true });
+    assert.equal(getSession().notice?.id, before, 'susturma uyarısı yok');
+    reportRoomState('r1', { seated: true });
+    setMicWant(true);
+    assert.deepEqual([micBlock(s()), micSending(s())], ['members_only', false]);
+    engineEvent('r1', { type: 'grant', canPublish: true, canChat: true });
+    assert.deepEqual([micBlock(s()), micSending(s())], [null, true]);
+    assert.equal(getSession().notice?.id, before, 'bitti uyarısı yok');
+    // The chat's own mute still says so.
+    engineEvent('r1', { type: 'grant', canPublish: true, canChat: false });
+    assert.match(getSession().notice?.text ?? '', /Yazılı susturma/);
+  });
+});
+
 describe('Hiç bağlanmamış oda "koptu" demez', () => {
   const reporting = () => {
     const e = createSimulatedEngine(() => isOnline());

@@ -402,7 +402,8 @@ const roomUuid = (name) => /^oda-([0-9a-f-]{36})$/.exec(name)?.[1] ?? null;
 
 /**
  * What the voice token for `room` may do for this person: no mic while voice muted, no chat while text muted, and
- * in a room whose mics are for its members (room-rules.mjs micPermission) no mic for anyone but its staff and members.
+ * in a room whose mics are for its members (room-rules.mjs micPermission) no mic for anyone but its staff, its members
+ * and whoever its staff put on one (mic-guests.mjs), while they are on it.
  */
 export async function voiceGrant(uid, roomName) {
   const room = roomUuid(roomName);
@@ -416,12 +417,13 @@ async function roomRights(roomId, uid) {
   const r = await db.query(
     `SELECT r.owner, r.rules->>'micPermission' AS perm, r.layout_id,
             EXISTS (SELECT 1 FROM room_admins a WHERE a.room_id = r.id AND a.user_id::text = $2) AS admin,
-            EXISTS (SELECT 1 FROM room_members m WHERE m.room_id = r.id AND m.user_id::text = $2 AND m.status = 'member') AS member
+            EXISTS (SELECT 1 FROM room_members m WHERE m.room_id = r.id AND m.user_id::text = $2 AND m.status = 'member') AS member,
+            EXISTS (SELECT 1 FROM room_mic_guests g WHERE g.room_id = r.id AND g.user_id::text = $2) AS guest
        FROM rooms r WHERE r.id = $1`,
     [roomId, uid],
   );
   const x = r.rows[0];
-  return { mic: !x || x.perm !== 'members' || x.owner === uid || x.admin || x.member, camera: !x || (videoLayout(x.layout_id) && !!liveNow().roomVideoOn) };
+  return { mic: !x || x.perm !== 'members' || x.owner === uid || x.admin || x.member || x.guest, camera: !x || (videoLayout(x.layout_id) && !!liveNow().roomVideoOn) };
 }
 /** Whether a room layout has camera seats (app data/room-layouts: the Video mode's layouts, all `video-…`). */
 export const videoLayout = (id) => typeof id === 'string' && id.startsWith('video-');
