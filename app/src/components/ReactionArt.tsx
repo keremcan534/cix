@@ -22,6 +22,7 @@ import { SpriteSticker, type SpriteArt } from '@/components/sprite-sticker';
 import { isStageSticker, liveSticker, stickerArt } from '@/lib/live/emoji-live';
 import { bigEmojiSize, emojiOnlyCount, emojiRuns } from '@/lib/emoji-text';
 import { mentionRuns } from '@/lib/room-mention';
+import { STILL_AT } from '@/lib/emoji-panel';
 import { MIRRORED_ART, MOVE_ART } from '@/lib/room-moves';
 import { stickerIdOf, stickersOf as matchStickers, stickerText } from '@/lib/stickers';
 import { colors, fonts, inMyTone } from '@/theme';
@@ -397,7 +398,7 @@ function StickerFace({ id, size, play }: { id: string; size: number; play: Stick
   const dancer = DANCERS[id] ?? STORIES[id] ?? TOGETHER[id];
   if (dancer) return <StageDancer art={dancer} size={size} label={sticker?.name} />;
   const anim = ANIM[id];
-  if (anim) return <LottieSticker source={anim()} size={size} play={play} label={sticker?.name} fallback={sticker?.emoji ?? '❔'} />;
+  if (anim) return <LottieSticker source={anim()} size={size} play={play} label={sticker?.name} fallback={sticker?.emoji ?? '❔'} stillAt={STILL_AT[id]} />;
   if (!src) return <Text style={{ fontSize: Math.round(size * 0.82), lineHeight: Math.round(size * 1.05) }}>{sticker?.emoji ?? '❔'}</Text>;
   return <Image source={src} style={{ width: size, height: size }} resizeMode="contain" accessibilityLabel={sticker?.name} accessibilityIgnoresInvertColors />;
 }
