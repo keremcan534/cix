@@ -70,7 +70,7 @@ const NOTIFY_ROWS: [NotifyType, string, IconName, string?][] = [
   ['invite', 'Davetler', 'mail-outline', 'Oda, PK ve aile davetleri'],
   // Etkinlik Merkezi: 1 hour and 15 minutes before and at the start of events I have a place at (server-kept in a live build).
   ['event', 'Etkinlik hatırlatmaları', 'calendar-outline', 'Yer ayırttığın etkinlikler başlamadan ve başlarken'],
-  ['agency', 'Ajans bildirimleri', 'business-outline', 'Ajans asistanlığı teklifleri ve pay değişiklikleri'],
+  ['agency', 'Ajans bildirimleri', 'business-outline', 'Ajans sohbetinde senden bahsedilmesi, asistanlık teklifleri ve pay değişiklikleri'],
   ['payment', 'Ödeme ve hak ediş', 'card-outline'],
   ['system', 'Hesap, güvenlik ve aramalar', 'settings-outline'],
 ];

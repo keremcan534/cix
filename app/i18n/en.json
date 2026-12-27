@@ -522,7 +522,6 @@
  "Ajans adı en az 3 karakter olmalı.": "Agency name must be at least 3 characters.",
  "Ajans adı veya kodu": "Agency name or code",
  "Ajans aktif olur, kodu yayıncı ve referans ajans kabul etmeye başlar.": "The agency becomes active and its code starts accepting hosts and referral agencies.",
- "Ajans asistanlığı teklifleri ve pay değişiklikleri": "Agency assistant offers and share changes",
  "Ajans asistanlığım": "My agency assistant role",
  "Ajans asistanı olabilirsin: ajansa yayıncı getirir, onların kazancından ajans komisyonunun payını elmas olarak alırsın ve çekebilirsin. Ajans sahibine 8 haneli ID’ni ver; sana asistanlık teklifi gönderir.": "You can be an agency assistant: you bring hosts to the agency, get a share of the agency commission on their earnings as diamonds, and can withdraw it. Give the agency owner your 8-digit ID; they'll send you an assistant offer.",
  "Ajans asistanı payı": "Agency assistant share",
@@ -9952,5 +9951,9 @@
  "Önceki satırlar ({0})": "Earlier lines ({0})",
  "Şikâyet ettiğin satırı seç. Satır yoksa ne olduğunu yaz ya da ekran görüntüsü ekle.": "Pick the line you are reporting. If there is none, say what happened or add a screenshot.",
  "Ne oldu?": "What happened?",
- "Ekran görüntüsü ekle ({0}/{1})": "Add a screenshot ({0}/{1})"
+ "Ekran görüntüsü ekle ({0}/{1})": "Add a screenshot ({0}/{1})",
+ "Ajans sohbetinde senden bahsedilmesi, asistanlık teklifleri ve pay değişiklikleri": "Mentions in the agency chat, assistant offers and share changes",
+ "Artık ailede değil; ondan bahsedemezsin.": "They are no longer in the family; you can’t mention them.",
+ "Artık ajansta değil; ondan bahsedemezsin.": "They are no longer in the agency; you can’t mention them.",
+ "Basılı tutunca adı mesajına yazılır": "Hold to add their name to your message"
 }

@@ -78,9 +78,9 @@ describe('iPhone: satır kaydırma', () => {
   });
 
   // A list row's long press is Android's: a new one needs its swipe on iPhone. What keeps it on both phones does so on
-  // iPhone's own apps too: messages, and a gift in the grid.
+  // iPhone's own apps too: messages (and their writer's photo, which a hold names: owners, 27 Dec 2026), and a gift in the grid.
   test('iPhone’da satırın basılı tutması yok', () => {
-    const both = ['components/chat-thread.tsx', 'components/dm-voice.tsx', 'components/family-chat-live.tsx', 'components/room/gift-sheet.tsx'];
+    const both = ['components/chat-thread.tsx', 'components/dm-voice.tsx', 'components/family-chat-live.tsx', 'components/agency-chat-live.tsx', 'components/room/gift-sheet.tsx'];
     for (const f of readdirSync(root, { recursive: true, encoding: 'utf8' }).map((x) => x.replaceAll('\\', '/'))) {
       if (!f.endsWith('.tsx') || both.includes(f)) continue;
       for (const [line] of src(f).matchAll(/<(?:Pressable|\w*Touchable\w*)[^]*?onLongPress=\{.*/g)) {
