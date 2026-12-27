@@ -33,6 +33,7 @@ import { UpdatePrompt } from '@/components/update-prompt';
 import { ME } from '@/data/mock';
 import { prepareAudioMode } from '@/lib/audio-mode';
 import { IS_DEMO } from '@/lib/build';
+import { adMeasure } from '@/lib/ad-measure';
 import { installCrashGuard, markStarted } from '@/lib/crash-guard';
 import { startNativeGc } from '@/lib/native-gc';
 import { preloadState } from '@/lib/persist';
@@ -60,6 +61,9 @@ initReporting();
 
 // Davet bağlantısı: the agency or friend code Google Play passed with this install, read once (lib/invite-pending).
 void readInstallReferrer();
+
+// Reklam ölçümü: goes on only on a phone whose owner allowed it (lib/ad-measure).
+void adMeasure.boot();
 
 // A stray error in a timer or a button handler no longer closes the app once it is up (lib/crash-guard).
 installCrashGuard();
