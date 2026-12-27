@@ -117,6 +117,16 @@ const MARKED = {
     '`${PLAN_PER_CALL} WITH ${stays("SELECT 1 AS key,',
     '`${PLAN_PER_CALL} WITH ${REVERSED} SELECT a.code, a.name,',
   ],
+  // Haftalık ödeme kontrolü: a quiet week's incomes or a big one's; everyone's share of one period.
+  'payday.mjs': [
+    '`${PLAN_PER_CALL} WITH ${WEEK}, got AS (SELECT l.commission_id,',
+    '`${PLAN_PER_CALL} WITH ${WEEK} SELECT m.agency_id, u.name,',
+    '`${PLAN_PER_CALL} WITH ${WEEK}, p AS (SELECT com.agency_id,',
+    '`${PLAN_PER_CALL} SELECT l.agency_id, count(*) FILTER (WHERE ${IN})::int AS n,',
+    "`${PLAN_PER_CALL} SELECT l.id, l.user_id, l.amount, l.balance, l.ref, l.detail->>'week' AS week",
+    '`${PLAN_PER_CALL} WITH mine AS MATERIALIZED ${SHARES},',
+    '`${PLAN_PER_CALL} WITH at AS MATERIALIZED (SELECT DISTINCT user_id, created_at FROM ${SHARES} s)',
+  ],
   'family-score.mjs': ['`${PLAN_PER_CALL} SELECT e.*, u.name, u.public_no, a.name AS actor_name, a.public_no AS actor_no FROM family_score_events e'],
   'team.mjs': ['`${PLAN_PER_CALL} SELECT n.* FROM team_notices n WHERE ${MINE} AND ($2::bigint IS NULL OR n.id < $2)'],
   'relationship-life.mjs': ['`${PLAN_PER_CALL} SELECT gift_id, sender, count, unit_price, created_at FROM gift_events'],

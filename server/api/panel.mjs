@@ -415,6 +415,8 @@ export const PANEL_ROUTES = new Set([
   'GET /api/admin/agency/analysis',
   'GET /api/admin/agency/analysis/agencies',
   'GET /api/admin/agency/streamer-analysis',
+  // Haftalık ödeme kontrolü (payday.mjs).
+  'GET /api/admin/agency/payday',
   'GET /api/admin/agency/bd-report',
   // The commission ledger and the network's rules: a recalculation, a manual income, a reversal, an adjustment,
   // closing a period, a setting.
