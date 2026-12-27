@@ -3,7 +3,7 @@
 // happens completely or not at all.
 import { HttpError, afterCommit } from './core.mjs';
 import { audit, d4, e4, fmt4, notice, periodOf, settingsAt } from './agency-lib.mjs';
-import { endOutsideElsewhere } from './agency-assistants.mjs';
+import { endElsewhere } from './agency-assistants.mjs';
 import { crewSql, sameSide } from './crew-rule.mjs';
 import { joinedNotice } from './earn-notices.mjs';
 import { deviceTakenSql } from './streamer-rule.mjs';
@@ -165,8 +165,8 @@ export async function linkStreamer(c, streamerId, agency, method, actor, transfe
     const r = await c.query('INSERT INTO agency_streamers (streamer_id, agency_id, method, transfer_id, created_by, invited_by) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *', [streamerId, agency.id, method, transferId, actor, by]);
     await c.query('RELEASE SAVEPOINT link');
     await c.query("UPDATE agency_requests SET status = 'cancelled', decided_at = now() WHERE user_id = $1 AND status = 'pending' AND agency_id <> $2", [streamerId, agency.id]);
-    // A streamer belongs to her own agency: an assistantship she held in another one from outside it ends (15 Dec 2026).
-    await endOutsideElsewhere(c, streamerId, agency.id);
+    // A streamer belongs to her own agency: an assistantship she held in another one ends (15 and 28 Dec 2026).
+    await endElsewhere(c, streamerId, agency.id);
     await audit(c, actor, 'streamer.link', 'streamer', streamerId, { after: { agency: agency.id, method } });
     // An unverified one hears at once that her earnings wait for the check (older apps read only this).
     afterCommit(c, () => joinedNotice(streamerId, r.rows[0].id, agency.name));
