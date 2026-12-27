@@ -451,7 +451,7 @@ describe('Yaptırımlar', () => {
       const u = await signUp('Şikâyetli');
       for (let i = 0; i < 3; i++) {
         const r = await signUp(`Şikâyetçi ${i}`);
-        assert.equal((await call('POST', '/api/report', { type: 'user', id: u.user.id, reason: 'Taciz / hakaret' }, r.session))[0], 200);
+        assert.equal((await call('POST', '/api/report', { type: 'user', id: u.user.id, reason: 'Taciz / hakaret', note: 'Odada herkese küfretti.' }, r.session))[0], 200);
       }
       const [, mine] = await call('GET', '/api/sanctions/mine', null, u.session);
       assert.equal(mine.sanctions.length, 1);

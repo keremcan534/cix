@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 
 import { checkText } from '@/lib/contact-filter';
 import { formerNames, noteName } from '@/lib/former-names';
-import { insertMention, mentionPicks, mentionQuery, mentionRuns, mentions, renameMentions, SEEN_NAMES_MAX, seenName, stripMentions } from '@/lib/room-mention';
+import { insertMention, mentionedIds, mentionPicks, mentionQuery, mentionRuns, mentions, renameMentions, SEEN_NAMES_MAX, seenName, stripMentions } from '@/lib/room-mention';
 
 describe('@bahset', () => {
   test('odadan çıkmış birine "@İsim hoşgeldiniz" bahsetmedir, hesap sanılmaz (21 Aralık, GARİPP)', () => {
@@ -41,6 +41,29 @@ describe('@bahset', () => {
     assert.deepEqual(mentionPicks(people, 'me').map((p) => p.name), ['Mehmet', 'Melis', 'Ahmet']);
     assert.deepEqual(mentionPicks(people, 'il').map((p) => p.name), ['İlker']);
     assert.equal(mentionPicks(people, '', 2).length, 2);
+  });
+
+  // 60 of 512 family and agency members (27 Dec 2026) wrote their name in styled letters: "ec" offered nobody.
+  test('süslü harfle yazılmış ad, düz harfle aranınca da çıkar', () => {
+    const people = ['✨𝓔𝓬𝓮✨', 'ᴇᴄᴇᴍ', 'Ⓢⓔⓒⓔⓝ', '꧁ŞULE꧂', 'Çağla', 'أحمد'].map((name) => ({ name }));
+    const found = (q: string) => mentionPicks(people, q).map((p) => p.name);
+    assert.deepEqual(found('ec'), ['✨𝓔𝓬𝓮✨', 'ᴇᴄᴇᴍ', 'Ⓢⓔⓒⓔⓝ']);
+    assert.deepEqual(found('Sule'), ['꧁ŞULE꧂']);
+    assert.deepEqual(found('cag'), ['Çağla']);
+    assert.deepEqual(found('أح'), ['أحمد'], 'kendi harfiyle');
+    assert.deepEqual(found('✨'), ['✨𝓔𝓬𝓮✨'], 'yalnız simge herkesi getirmez');
+  });
+
+  test('grup sohbeti: kimler etiketlenir (listeden seçilen, elle yazılan)', () => {
+    const p = (id: string, name: string) => ({ id, name });
+    const people = [p('u1', 'Ayşe'), p('u2', 'Ayşegül'), p('u3', 'Can⚡'), p('u4', 'Can⚡'), p('u5', 'Ayşe Yılmaz')];
+    assert.deepEqual(mentionedIds('@Ayşegül bakar mısın', [], people), ['u2'], 'Ayşe değil');
+    assert.deepEqual(mentionedIds('@ayşe yılmaz ve @Ayşe', [], people).sort(), ['u1', 'u5'], 'elle, küçük harfle');
+    assert.deepEqual(mentionedIds('@Can⚡ gel', [p('u4', 'Can⚡')], people), ['u4'], 'aynı adlı iki kişiden seçilen');
+    assert.deepEqual(mentionedIds('gel', [p('u4', 'Can⚡')], people), [], 'silinen etiket gitmez');
+    assert.deepEqual(mentionedIds('@Can⚡gel @Can⚡', [p('u3', 'Can⚡'), p('u3', 'Can⚡')], people), ['u3'], 'bir kez');
+    const many = Array.from({ length: 12 }, (_, i) => p(`k${i}`, `Kişi${i}x`));
+    assert.equal(mentionedIds(many.map((x) => `@${x.name}`).join(' '), [], many).length, 10, 'sunucu 10 kişi alır');
   });
 
   test('beni anan satır: ad tam yazılmalı', () => {

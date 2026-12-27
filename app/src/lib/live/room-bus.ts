@@ -43,9 +43,10 @@ import { noteChat, noteSpeaking } from '@/lib/room-activity-core';
  */
 /**
  * dj: in DJ modu (the `dj` attribute, server/api/dj-live.mjs); a phone can write its own, so the room checks who may.
+ * phone: their phone's sound goes to the room (Telefon sesi: the same attribute, "phone").
  * speaking: as reported; a kept list may be older, who talks now is getTalking.
  */
-export type LivePeer = { identity: string; name: string; seat: number | null; speaking: boolean; micOn: boolean; joinedAt?: number; via?: string; dj?: boolean };
+export type LivePeer = { identity: string; name: string; seat: number | null; speaking: boolean; micOn: boolean; joinedAt?: number; via?: string; dj?: boolean; phone?: boolean };
 /** What one phone may send the others: a chat line, an emoji or sticker over its own seat, a free Hareketli. */
 export type PeerSignal =
   | { t: 'chat'; text: string }
@@ -206,7 +207,8 @@ export function reportPeers(roomId: string | null, peers: LivePeer[], meSpeaking
         p.name === peers[i].name &&
         p.joinedAt === peers[i].joinedAt &&
         p.via === peers[i].via &&
-        !!p.dj === !!peers[i].dj,
+        !!p.dj === !!peers[i].dj &&
+        !!p.phone === !!peers[i].phone,
     );
   // The same people: only the rings may have moved.
   if (same) {

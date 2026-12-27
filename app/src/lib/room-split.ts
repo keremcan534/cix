@@ -6,7 +6,8 @@
 //   - the bottom: the chat, the notes over the controls and the controls. Everything done there stays under the
 //     Balkon line: the keyboard takes room from the chat (the last lines stay in sight over the field), the emoji
 //     panel lies over the chat, and a sheet opened from the bottom rises to the line (lib/sheet-space), or a little
-//     past it on a short, crowded phone, where the line would leave the sheet no room for its rows (SHEET_LEAST).
+//     past it on a short, crowded phone, where the line would leave the sheet no room for its rows (SHEET_LEAST). Two
+//     sheets don't stop at the line: the gifts (gift-sheet, three rows in sight) and the messages (INBOX_SHARE).
 // Pure numbers, so they are unit tested; live-room and fit-stage measure and draw with them.
 
 /** The chat's least height under the stage when nothing is over the controls (chat-feed's handle, tabs and a line). */
@@ -71,6 +72,13 @@ export const SHEET_LEAST = 400;
  */
 export const sheetSpace = (roomH: number, bottomInset: number, headerH: number, line: number) =>
   roomH > 0 && headerH > 0 && line > 0 ? Math.max(SHEET_LEAST, Math.round(roomH + bottomInset - headerH - line)) : null;
+
+/**
+ * The room's messages (inbox-sheet), the list and a chat alike: this share of the screen in every room, however many
+ * mics are open (the owner, 26 Dec 2026). The mics it reaches stay behind it, drawn as they were.
+ */
+export const INBOX_SHARE = 0.59;
+export const inboxHeight = (screenH: number) => Math.round(screenH * INBOX_SHARE);
 
 /** A bottom sheet's maxHeight: `share` of the screen; over a room never above its Balkon line (`space`). */
 export const sheetMax = (share: number, screenH: number, space: number | null): number | `${number}%` =>

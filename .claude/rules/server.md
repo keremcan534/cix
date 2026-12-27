@@ -15,6 +15,8 @@ paths:
 - Server-made ledger refs contain `:`; client refs can't, so a client can't take one first.
 - Lock accounts before a shared row (bank, round) and in the order the other routes use. Under a shared lock write a row
   once: writing it again re-checks its foreign keys and waits on `users`, which deadlocks.
+- Lock people with `lockSendAccounts` (FOR NO KEY UPDATE) or FOR UPDATE, never FOR KEY SHARE: Postgres can lose that one
+  when the row is updated at the same moment (`send-locks.mjs`).
 - A refund or an account closing also counts money held in escrow (pending bonds).
 
 ## Speed

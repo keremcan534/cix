@@ -8,11 +8,14 @@
 import { ConnectionState, Room, RoomEvent, Track, type LocalVideoTrack, type Participant, type RemoteTrack, type TrackPublication } from 'livekit-client';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
+import { callCamera, effectsOnNewCameras, setEffects, type CameraTrack } from '@/lib/camera-effects';
+import { nearEar, pressSpeaker, ROUTE_MS, startOutput, type CallRoute, type OutputMode } from '@/lib/call-output';
 import { beginCall, endCall } from '@/lib/media';
 import { holdForCall } from '@/lib/room-session';
 import { videoEffects } from '../../modules/similar-beauty';
+import { darkAtEar } from '../../modules/similar-call-audio';
 import { TWO_CONNECTIONS } from '@/lib/voice-connection';
-import { ensureWebRtc, holdAudio, micStarted, playRemote, releaseAudio } from '@/lib/webrtc-globals';
+import { endOutput, ensureWebRtc, holdAudio, leaveOutput, micStarted, outputRoute, playRemote, releaseAudio, setOutput } from '@/lib/webrtc-globals';
 
 /** What a video view shows (the shape of @livekit/components-react's TrackReference). */
 export type TrackRef = { participant: Participant; publication: TrackPublication; source: Track.Source };
@@ -26,9 +29,11 @@ export type CallMediaState = {
   micOn: boolean;
   camOn: boolean;
   front: boolean;
+  /** Where the call sounds (lib/call-output); null: not known. */
+  route: CallRoute | null;
   error: string | null;
 };
-const IDLE: CallMediaState = { callId: null, status: 'idle', peerHere: false, remoteVideo: null, localVideo: null, micOn: true, camOn: true, front: true, error: null };
+const IDLE: CallMediaState = { callId: null, status: 'idle', peerHere: false, remoteVideo: null, localVideo: null, micOn: true, camOn: true, front: true, route: null, error: null };
 
 let state = IDLE;
 const listeners = new Set<() => void>();
@@ -46,6 +51,20 @@ const URL = process.env.EXPO_PUBLIC_LIVEKIT_URL ?? '';
 const CAPTURE = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
 
 let room: Room | null = null;
+let output: OutputMode = 'open';
+let watch: ReturnType<typeof setInterval> | undefined;
+let videoCall = false;
+/** Looks where the call sounds now: the speaker button and the dark screen at the ear follow it. */
+function readRoute() {
+  const route = outputRoute(output);
+  if (route !== state.route) patch({ route });
+  darkAtEar(nearEar(videoCall, route));
+}
+function watchRoute(on: boolean) {
+  if (watch !== undefined) clearInterval(watch);
+  watch = on ? setInterval(readRoute, ROUTE_MS) : undefined;
+  if (!on) darkAtEar(false);
+}
 // Remote voices this phone plays (web needs an element each; a phone plays them by itself).
 const playing = new Map<string, () => void>();
 
@@ -72,6 +91,8 @@ export async function joinCallMedia(callId: number, token: string, video: boolea
   // A connection that failed is made again as the call was: a mic I muted or a camera I turned off stays off.
   const mine = again ? { micOn: state.micOn, camOn: state.camOn, front: state.front } : { micOn: true, camOn: video, front: true };
   leaveCallMedia(again);
+  if (!again) output = startOutput(video);
+  videoCall = video;
   if (!URL) return patch({ ...IDLE, callId, status: 'failed', error: 'Arama sunucusu ayarlı değil' });
   // A voice room I'm in stays: I go to its Balkon and its voices go quiet until the call ends (room-session).
   holdForCall(true);
@@ -101,8 +122,12 @@ export async function joinCallMedia(callId: number, token: string, video: boolea
     .on(RoomEvent.Reconnected, () => room === r && patch({ status: 'connected' }))
     .on(RoomEvent.Disconnected, () => room === r && patch({ status: 'failed', error: 'Görüşme bağlantısı koptu' }));
   try {
+    // Chosen before the sound starts: a voice call is never heard on the speaker, not even its first word.
+    await setOutput(output);
+    if (room !== r) return;
     await holdAudio('call');
     if (room !== r) return;
+    watchRoute(true);
     await r.connect(URL, token);
     if (room !== r) return void r.disconnect();
     await r.startAudio().catch(() => {});
@@ -118,53 +143,16 @@ export async function joinCallMedia(callId: number, token: string, video: boolea
 }
 
 /**
- * My camera's effects (modules/similar-beauty): the beauty filter, then the mask, each at what the call screen sets,
- * which is off (the frames pass untouched) unless it is mine to use. Without the mask (an APK from before it) only
- * the filter, as before. They go on a camera track of the call the moment getUserMedia hands it over (camera on,
- * turned back on, flipped), before LiveKit sends a frame of it: put on after the track is out, its first frames could
- * leave without the mask. beautify puts them on a camera track that came another way, after every new one.
+ * My camera's effects in a call (modules/similar-beauty): the beauty and the filter, then the mask, each at what the
+ * screens set. lib/camera-effects puts them on the moment a camera opens; beautify puts them on a camera track that
+ * came another way, after every new one. Without the mask (iPhone, an APK from before it) only the first.
  */
-type CameraTrack = { kind?: string; _setVideoEffects?: (names: string[]) => void };
-const withEffects = new WeakSet<object>();
-function setEffects(media: CameraTrack | undefined) {
-  if (!media || media.kind !== 'video' || withEffects.has(media)) return;
-  const names = videoEffects();
-  if (!names) return;
-  try {
-    media._setVideoEffects?.(names);
-    withEffects.add(media);
-  } catch {
-    // An older WebRTC build without video effects: the camera goes as it is.
-  }
-}
-
-type GetUserMedia = (constraints: unknown) => Promise<{ getVideoTracks?: () => CameraTrack[] }>;
-let camerasWatched = false;
-/** Once, after the WebRTC globals are in: the cameras getUserMedia opens during a call get the effects at once. */
-function effectsOnNewCameras() {
-  if (camerasWatched || !videoEffects()) return;
-  const devices = (globalThis.navigator as unknown as { mediaDevices?: { getUserMedia?: GetUserMedia } } | undefined)?.mediaDevices;
-  const getUserMedia = devices?.getUserMedia;
-  if (!devices || !getUserMedia) return;
-  camerasWatched = true;
-  devices.getUserMedia = async (constraints) => {
-    const stream = await getUserMedia.call(devices, constraints);
-    // A call's camera only: a voice room's camera goes its own way.
-    if (room && state.camOn) {
-      try {
-        stream.getVideoTracks?.().forEach((t) => setEffects(t));
-      } catch {
-        // beautify puts them on after.
-      }
-    }
-    return stream;
-  };
-}
+callCamera(() => (room && state.camOn ? videoEffects() : null));
 
 function beautify(r: Room) {
   if (room !== r) return;
   const track = r.localParticipant.getTrackPublication(Track.Source.Camera)?.track;
-  setEffects(track?.mediaStreamTrack as unknown as CameraTrack | undefined);
+  setEffects(track?.mediaStreamTrack as unknown as CameraTrack | undefined, videoEffects());
 }
 
 /** The call whose room this phone is in or joining now, else null: a screen leaves only its own call's media. */
@@ -204,10 +192,23 @@ export function leaveCallMedia(again = false) {
   if (!again) holdForCall(false);
   playing.forEach((stop) => stop());
   playing.clear();
+  watchRoute(false);
+  if (!again) leaveOutput();
   // A call joined meanwhile (the same one again, or the next match) has the phone's audio now: it isn't taken from it.
-  void r.disconnect().finally(() => void (room === null && releaseAudio('call')));
+  void r.disconnect().finally(() => {
+    if (room === null) void releaseAudio('call').finally(() => void (room === null && endOutput()));
+  });
   endCall();
   patch(IDLE);
+}
+
+/** The speaker button. */
+export function pressCallSpeaker() {
+  const r = room;
+  if (!r) return;
+  output = pressSpeaker(state.route);
+  // The button answers at once; the next look says where the sound really went.
+  void setOutput(output, state.micOn).finally(() => setTimeout(() => room === r && readRoute(), 300));
 }
 
 export function setCallMic(on: boolean) {

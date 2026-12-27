@@ -409,6 +409,10 @@ export const PANEL_ROUTES = new Set([
   'GET /api/admin/agency/audit',
   'POST /api/admin/agency/simulate',
   'GET /api/admin/agency/report',
+  // Ajans / Yayıncı performans analizi (agency-analysis.mjs).
+  'GET /api/admin/agency/analysis',
+  'GET /api/admin/agency/analysis/agencies',
+  'GET /api/admin/agency/streamer-analysis',
   'GET /api/admin/agency/bd-report',
   // The commission ledger and the network's rules: a recalculation, a manual income, a reversal, an adjustment,
   // closing a period, a setting.

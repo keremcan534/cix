@@ -26,8 +26,8 @@ export type CallEndProps = {
   onClose: () => void;
   onAgain?: () => void;
   onMessage?: () => void;
-  /** Another way on (Jeton yükle). */
-  action?: { label: string; onPress: () => void };
+  /** Another way on (Jeton yükle, Başka biriyle tanış); `note`: what it costs, small under it. */
+  action?: { label: string; note?: string; onPress: () => void };
 };
 
 export function CallEnd({ name, avatar, seed, reason, unanswered, video, duration, earned = 0, onClose, onAgain, onMessage, action }: CallEndProps) {
@@ -78,6 +78,7 @@ export function CallEnd({ name, avatar, seed, reason, unanswered, video, duratio
           {action && (
             <Pressable onPress={action.onPress} accessibilityRole="button" style={({ pressed }) => [s.main, pressed && { opacity: 0.85 }]}>
               <Text style={s.mainText}>{action.label}</Text>
+              {!!action.note && <Text style={s.mainNote}>{action.note}</Text>}
             </Pressable>
           )}
           <Pressable onPress={onClose} accessibilityRole="button" style={({ pressed }) => [s.shut, pressed && { opacity: 0.8 }]}>
@@ -133,6 +134,7 @@ const s = StyleSheet.create({
   bigText: { color: '#fff', fontSize: 15, fontWeight: '700', flexShrink: 1 },
   main: { minHeight: 54, alignItems: 'center', justifyContent: 'center', borderRadius: 18, backgroundColor: '#F6BD60' },
   mainText: { color: '#2B1B00', fontSize: 16, fontWeight: '800' },
+  mainNote: { color: 'rgba(43,27,0,0.78)', fontSize: 12, fontWeight: '600' },
   shut: { minHeight: 54, alignItems: 'center', justifyContent: 'center', borderRadius: 18, backgroundColor: '#fff' },
   shutText: { color: '#14101F', fontSize: 16, fontWeight: '800' },
 });

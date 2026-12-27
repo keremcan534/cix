@@ -57,6 +57,10 @@ mesajında her şeyi yeniden okumaz. Eski uygulamanın gönderdiği mesaj, sustu
 
 ## Dikkat
 
+- **Basılı tutunca bahset** (27 Aralık 2026, sahiplerin isteği): aile sohbetinde ve ajans sohbet grubunda birinin profil
+  fotoğrafına basılı tutunca adı mesaja "@Ad" olarak yazılır; dokunmak eskisi gibi profili açar. "@" listesi artık en çok
+  30 kişi gösterir ve süslü harfle yazılmış adları düz harfle de bulur (odadaki liste de öyle). Elle tam yazılan "@Ad" da
+  etiketler. Kural `app/src/lib/room-mention.ts`, liste `app/src/components/mention-picks.tsx`.
 - **@etiket ve iletişim filtresi:** filtre her "@kelime"yi sosyal medya hesabı sayıyordu; aile sohbetinde ailedeki
   kişilerin adları artık hesap sayılmıyor ("@Elif Şahin selam" gider), aile dışı "@hesap" yine reddedilir.
 - **Sesli mesaj ve fotoğraf depolama ister** (R2): depolama kapalıysa "Sesli mesaj şu an gönderilemiyor" der.

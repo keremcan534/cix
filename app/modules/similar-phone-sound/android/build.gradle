@@ -1,0 +1,25 @@
+// Telefon sesi: what other apps play on the phone (YouTube, Spotify...) goes to the room in the mic's track, mixed in
+// after the voice's own cleaning (modules/similar-denoise, AiDenoise.setAfter).
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.similarclub'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.similarphonesound"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+  lintOptions {
+    abortOnError false
+  }
+}
+
+dependencies {
+  implementation project(':similar-denoise')
+  implementation 'com.facebook.react:react-android'
+}

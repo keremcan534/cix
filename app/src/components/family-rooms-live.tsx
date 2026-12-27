@@ -10,6 +10,7 @@ import { useCallback, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { ActionSheet } from '@/components/ActionSheet';
+import { ROWS_SWIPE, SwipeRow, swipeActions, type SwipeButton } from '@/components/swipe-row';
 import { Text } from '@/components/text';
 import { Card } from '@/components/ui';
 import { showAlert } from '@/lib/alert';
@@ -66,6 +67,7 @@ export function FamilyRoomsCard({ may }: { may: fam.FamilyMay }) {
           ),
       },
     ]);
+  const mayUnlink = (r: fam.FamilyRoom) => r.linked && (r.owner.id === me || may.rooms);
   const canLink = may.rooms && mine?.linked === 'none';
   if (rooms === null) return null;
   return (
@@ -83,8 +85,11 @@ export function FamilyRoomsCard({ may }: { may: fam.FamilyMay }) {
           {may.rooms ? (mine ? 'Henüz aile odası yok. Odanı bağla; üyeler buradan girsin.' : 'Henüz aile odası yok. Bir oda açınca buradan aileye bağlayabilirsin.') : 'Henüz aile odası yok. Reis odasını açınca burada görünür.'}
         </Text>
       ) : (
-        rooms.map((r) => (
-          <Pressable key={r.id} onPress={() => router.push(`/oda/${r.id}`)} onLongPress={r.linked && (r.owner.id === me || may.rooms) ? () => unlink(r) : undefined} style={styles.row} accessibilityRole="button" accessibilityLabel={`${r.title || 'Oda'}, ${r.kindName}, ${r.listeners} kişi. Gir`}>
+        rooms.map((r) => {
+          const swipes: SwipeButton[] = mayUnlink(r) ? [{ label: 'Aileden çıkar', tone: 'red', onPress: () => unlink(r) }] : [];
+          return (
+          <SwipeRow key={r.id} trailing={swipes}>
+          <Pressable {...swipeActions(swipes)} onPress={() => router.push(`/oda/${r.id}`)} onLongPress={mayUnlink(r) && !ROWS_SWIPE ? () => unlink(r) : undefined} style={styles.row} accessibilityRole="button" accessibilityLabel={`${r.title || 'Oda'}, ${r.kindName}, ${r.listeners} kişi. Gir`}>
             <LinearGradient colors={r.kind === 'uyeler' ? ['#F6BD60', '#E07A1F'] : r.kind === 'etkinlik' ? ['#3DD6C6', '#2A7FFF'] : ['#7C5CFF', inMyTone('#FF5FA2')]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.icon}>
               <Ionicons name={KIND_ICON[r.kind]} size={18} color="#fff" />
             </LinearGradient>
@@ -104,9 +109,11 @@ export function FamilyRoomsCard({ may }: { may: fam.FamilyMay }) {
               <Text style={styles.goText}>Gir</Text>
             </View>
           </Pressable>
-        ))
+          </SwipeRow>
+          );
+        })
       )}
-      {rooms.some((r) => r.linked && (r.owner.id === me || may.rooms)) && <Text style={[styles.dim, { fontSize: 11.5 }]}>Bir odayı aileden çıkarmak için üzerine basılı tut.</Text>}
+      {rooms.some(mayUnlink) && <Text style={[styles.dim, { fontSize: 11.5 }]}>{ROWS_SWIPE ? 'Bir odayı aileden çıkarmak için sola kaydır.' : 'Bir odayı aileden çıkarmak için üzerine basılı tut.'}</Text>}
       <ActionSheet
         visible={choosing}
         title={`${mine?.title || 'Odan'} nasıl bağlansın?`}

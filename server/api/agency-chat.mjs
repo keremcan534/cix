@@ -7,14 +7,18 @@
 //
 //   GET  /api/agency/chat/groups        → { groups: [{ id, name, role, passive? }] }   (the groups I am in)
 //   GET  /api/agency/chat?id=&after=    → { messages }                       (oldest first, at most 100)
-//   POST /api/agency/chat { id, text }  → { message }
+//   POST /api/agency/chat { id, text, mentions? } → { message }
 //   GET  /api/agency/chat/members?id=   → { members }                        (who is online, in which room, last seen)
 //
-// Messages pass the contact filter and a mute on public text stops writing (as in the family chat). The members
+// Messages pass the contact filter and a mute on public text stops writing (as in the family chat). "@Name" of someone
+// in the group is a mention, no social media handle; the people in `mentions` get a notification that opens this chat
+// (not the writer, nor someone who blocked them), and the line stands out for them (owners, 27 Dec 2026). The members
 // list respects each person's own privacy choices (privacy.mjs): "Çevrimiçi durumumu göster" off hides whether they
 // are online and when they were last seen, "Bulunduğum odayı göster" off hides the room.
-import { HttpError, auth, db, limit, publicText, readJson } from './core.mjs';
+import { HttpError, assertClean, auth, db, limit, readJson, text } from './core.mjs';
+import { stripMentions } from './family-rules.mjs';
 import { privacyMap } from './privacy.mjs';
+import { notify } from './push.mjs';
 import { assertMay } from './sanctions.mjs';
 import { assertRankEmojiText } from './rank-emoji.mjs';
 import { shownGender, shownGenderSql } from './woman-rule.mjs';
@@ -23,6 +27,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 /** Seen in the last 5 minutes counts as online (the family's list says the same). */
 const ONLINE_MS = 5 * 60_000;
 const MEMBERS_MAX = 500;
+/** People one line may name (as the family chat's). */
+const MENTIONS_MAX = 10;
 
 /** My place in each approved agency's group, and in each closed one's: owner before staff before streamer. */
 const GROUPS = `
@@ -45,6 +51,17 @@ async function groupOf(uid, id) {
 }
 
 const authorOf = (x) => ({ id: x.author, name: x.name, avatarUrl: x.avatar_url ?? null, gender: x.gender ?? null });
+
+/** Everyone in agency $1's group, once each. */
+const PEOPLE = `SELECT owner_id AS id FROM agencies WHERE id = $1 AND owner_id IS NOT NULL
+         UNION SELECT user_id FROM staff_assignments WHERE agency_id = $1 AND revoked_at IS NULL
+         UNION SELECT streamer_id FROM agency_streamers WHERE agency_id = $1 AND ended_at IS NULL`;
+
+/** Tells the people a new line names, except its writer and who blocked them. */
+async function tellNamed(g, me, body, named) {
+  const to = (await db.query('SELECT x.id FROM unnest($1::uuid[]) AS x(id) WHERE x.id <> $2 AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.blocker = x.id AND b.blocked = $2)', [named, me.id])).rows.map((x) => x.id);
+  if (to.length) notify(to, { title: g.name, body: `${me.name}: ${body}`, data: { type: 'agency_chat', agency: g.id } });
+}
 
 /**
  * The members list of agency $1: one line per person, by their highest place in the agency. Their room is joined on
@@ -80,12 +97,12 @@ export const agencyChatRoutes = {
     const g = await groupOf(me.id, url.searchParams.get('id'));
     const after = Number(url.searchParams.get('after') ?? 0);
     const r = await db.query(
-      `SELECT * FROM (SELECT m.id, m.author, m.body, m.created_at, u.name, u.avatar_url, ${shownGenderSql('u')} AS gender
+      `SELECT * FROM (SELECT m.id, m.author, m.body, m.mentions, m.created_at, u.name, u.avatar_url, ${shownGenderSql('u')} AS gender
          FROM agency_messages m JOIN users u ON u.id = m.author
         WHERE m.agency_id = $1 AND m.id > $2 AND u.deleted_at IS NULL ORDER BY m.id DESC LIMIT 100) x ORDER BY id`,
       [g.id, Number.isSafeInteger(after) && after > 0 ? after : 0],
     );
-    return { messages: r.rows.map((x) => ({ id: String(x.id), author: authorOf(x), text: x.body, createdAt: x.created_at })) };
+    return { messages: r.rows.map((x) => ({ id: String(x.id), author: authorOf(x), text: x.body, mentions: x.mentions, createdAt: x.created_at })) };
   },
 
   async 'POST /api/agency/chat'(req) {
@@ -94,16 +111,24 @@ export const agencyChatRoutes = {
     const g = await groupOf(me.id, b.id);
     if (g.passive) throw new HttpError(409, 'Ajans kapandı; bu sohbete artık yazılamaz');
     await assertMay(me, 'post');
-    const body = await publicText(b.text, 1, 500, 'Mesaj', me, 'agency.chat', 'text');
+    const body = text(b.text, 1, 500, 'Mesaj');
+    // The group's @names aren't contact handles: the filter reads them as plain names (the line keeps them).
+    const names = body.includes('@') ? (await db.query(`SELECT u.name FROM (${PEOPLE}) p JOIN users u ON u.id = p.id`, [g.id])).rows.map((x) => x.name) : [];
+    await assertClean(stripMentions(body, names), me, 'agency.chat', 'text');
     // Rütbe Emojileri: only a Rütbe that opens them sends one (rank-emoji.mjs).
     await assertRankEmojiText(db, me.id, body);
     limit(`agency-chat:${me.id}`, 30, 'Çok hızlı yazıyorsun, biraz bekle');
-    const r = await db.query('INSERT INTO agency_messages (agency_id, author, body) VALUES ($1, $2, $3) RETURNING id, created_at', [g.id, me.id, body]);
+    // An older app sends none; someone who isn't in the group isn't named.
+    const asked = Array.isArray(b.mentions) ? [...new Set(b.mentions.filter((x) => typeof x === 'string' && UUID.test(x)))].slice(0, MENTIONS_MAX) : [];
+    const named = asked.length ? (await db.query(`SELECT p.id FROM (${PEOPLE}) p WHERE p.id = ANY($2::uuid[])`, [g.id, asked])).rows.map((x) => x.id) : [];
+    const r = await db.query('INSERT INTO agency_messages (agency_id, author, body, mentions) VALUES ($1, $2, $3, $4) RETURNING id, created_at', [g.id, me.id, body, named]);
+    if (named.length) void tellNamed(g, me, body, named).catch((e) => console.error('agency mention', e.message));
     return {
       message: {
         id: String(r.rows[0].id),
         author: { id: me.id, name: me.name, avatarUrl: me.avatar_url ?? null, gender: shownGender(me) },
         text: body,
+        mentions: named,
         createdAt: r.rows[0].created_at,
       },
     };

@@ -366,7 +366,7 @@ describe('Şikâyet ve moderasyon', () => {
     const reporter = await signUp('Şikâyetçi');
     const bad = await signUp('Kötü');
     const mod = await signUp('Moderatör');
-    for (let i = 0; i < 2; i++) assert.equal((await call('POST', '/api/report', { type: 'user', id: bad.user.id, reason: 'Taciz' }, reporter.session))[0], 200);
+    for (let i = 0; i < 2; i++) assert.equal((await call('POST', '/api/report', { type: 'user', id: bad.user.id, reason: 'Taciz', note: 'Odada herkese küfretti.' }, reporter.session))[0], 200);
     assert.equal((await call('POST', '/api/report', { type: 'kedi', id: 'x', reason: 'a' }, reporter.session))[0], 400);
 
     assert.equal((await call('GET', '/api/admin/reports', null, reporter.session))[0], 403, 'kullanıcı kuyruğu göremez');
@@ -393,7 +393,7 @@ describe('Şikâyet ve moderasyon', () => {
     assert.equal((await call('POST', '/api/admin/ban', { user: mod.user.id, days: 1 }, mod.session))[0], 404, 'yetkili askıya alınamaz');
 
     // Handled: a new report of the same person is a new item in the queue, not dropped.
-    assert.equal((await call('POST', '/api/report', { type: 'user', id: bad.user.id, reason: 'Yine taciz' }, reporter.session))[0], 200);
+    assert.equal((await call('POST', '/api/report', { type: 'user', id: bad.user.id, reason: 'Yine taciz', note: 'Odada herkese küfretti.' }, reporter.session))[0], 200);
     const again = (await call('GET', '/api/admin/reports', null, mod.session))[1].reports.filter((r) => r.target.id === bad.user.id);
     assert.equal(again.length, 1, 'yeni şikâyet kuyrukta');
     assert.notEqual(again[0].id, mine[0].id);
@@ -411,8 +411,8 @@ describe('Şikâyet ve moderasyon', () => {
     const mod = await signUp('Moderatör');
     await h.sql.query("UPDATE users SET role = 'moderator' WHERE id = $1", [mod.user.id]);
     const [, j] = await call('POST', '/api/rooms', { title: 'Gece Sohbeti' }, owner.session);
-    assert.equal((await call('POST', '/api/report', { type: 'room', id: j.room.id, reason: 'Spam' }, reporter.session))[0], 200);
-    assert.equal((await call('POST', '/api/report', { type: 'user', id: mod.user.id, reason: 'Spam' }, reporter.session))[0], 200);
+    assert.equal((await call('POST', '/api/report', { type: 'room', id: j.room.id, reason: 'Spam', note: 'Odada herkese küfretti.' }, reporter.session))[0], 200);
+    assert.equal((await call('POST', '/api/report', { type: 'user', id: mod.user.id, reason: 'Spam', note: 'Odada herkese küfretti.' }, reporter.session))[0], 200);
     const [, q] = await call('GET', '/api/admin/reports', null, mod.session);
     const room = q.reports.find((r) => r.target.id === j.room.id);
     assert.deepEqual([room.target.type, room.target.name, room.target.staff], ['room', 'Gece Sohbeti', false]);

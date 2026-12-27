@@ -53,7 +53,7 @@ export async function whoIs(no, q = db, { anyRoom = false, deleted = false } = {
 // as a person types (load audit, Dec 2026). Now the open rooms are read
 // whole at most every CODES_MS, and a search reads only the rooms opened since, by the index of awake rooms (193
 // rooms_awake). A new room is in that index until it rests, and it rests a minute after it opens at the earliest
-// (room_staff_away_minutes is at least 1, or 0: it never rests by itself), longer than CODES_MS plus the 15 seconds before the read that a room's
+// (room_staff_away_minutes is at least 1, or 0: it never rests by its staff's rule; room_empty_minutes at least 1), longer than CODES_MS plus the 15 seconds before the read that a room's
 // created_at (its insert's start) may lag, so no open room is missed. The rooms a code names are read again by id:
 // one closed since is never answered (a closed room never opens again), and the newest open one counts, as before.
 const CODES_MS = 30_000;

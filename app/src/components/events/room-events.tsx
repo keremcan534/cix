@@ -159,8 +159,8 @@ function Rise({ x, size, delay, dur, color, width, height, icon }: { x: number; 
   );
 }
 
-/** The room's Etkinlikler sheet: running, coming and the last week's, and for the owner the way to apply. */
-export function RoomEventsSheet({ visible, onClose, data, roomId, isOwner }: { visible: boolean; onClose: () => void; data: RoomEvents | null; roomId: string; isOwner: boolean }) {
+/** The room's Etkinlikler sheet: running, coming and the last week's, and for the owner and the Süper Yönetici the way to apply. */
+export function RoomEventsSheet({ visible, onClose, data, roomId, canApply }: { visible: boolean; onClose: () => void; data: RoomEvents | null; roomId: string; canApply: boolean }) {
   const { colors } = useTheme();
   const styles = useStyles();
   const insets = useSafeAreaInsets();
@@ -212,7 +212,7 @@ export function RoomEventsSheet({ visible, onClose, data, roomId, isOwner }: { v
           {empty && <Text style={styles.dim}>{data ? 'Bu odanın planlanmış etkinliği yok.' : 'Yükleniyor…'}</Text>}
         </ScrollView>
         <View style={{ gap: 8 }}>
-          {isOwner && (
+          {canApply && (
             <Button
               title="Etkinlik oluştur"
               icon="add"

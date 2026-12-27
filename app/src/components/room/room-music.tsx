@@ -1,22 +1,29 @@
 // Music in a server room (lib/live/music): the sheet and the player that keeps this phone on the room's clock.
-// The sheet is what I put on the room's playlist ("Çalma listesi"; nobody sees the rows others added): a search, the rows (the playing one lit), and a small player
-// under them: previous, play/pause, next and repeat for the owner, the room's admins and its DJs; the progress
-// and this phone's volume for everyone. "Müzik ekle" opens Kütüphanem: my tracks, several of them picked at once
-// and put on the list, more added from the phone, or deleted. The server keeps the list and its clock (every phone
-// plays the same thing, as loud as whoever runs the music set it for the room); this only shows it, asks the server for changes and plays the file at the point the clock
-// gives. What is on the list comes from people's own phones, or from Dans Pisti's ready-made songs (components/room/
-// dance-sheet, opened from here): one of those goes round and round and the room's floor dances to it.
+// The sheet is my own list ("Çalma listesi": up to 200 shortcuts to songs on this phone, lib/live/my-songs; nobody sees
+// another's): a search, the rows (the playing one lit), and a small player under them: previous, play/pause, next and
+// repeat for the owner, the room's admins and its DJs; the progress and this phone's volume for everyone. "Müzik ekle"
+// opens Kütüphanem: my songs, several of them picked at once and put on the list, more added from the phone, or taken
+// out. Songs stay on both until the person takes them out, whatever has played. lib/live/song-feeder plays the list in
+// the room: it sends a song's file for its turn, and every phone plays the same thing at the point the server's clock
+// gives, as loud as whoever runs the music set it for the room. Besides people's songs a room plays Dans Pisti's
+// ready-made ones (components/room/dance-sheet, opened from here): one of those goes round and round and the room's floor
+// dances to it. Telefon sesi (components/room/phone-sound), what another app plays on this phone, is a page of this sheet
+// too.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
 import * as DocumentPicker from 'expo-document-picker';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { ActivityIndicator, AppState, FlatList, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { KeyboardAvoid } from '@/components/keyboard-avoid';
 import { LoadError } from '@/components/load-error';
 import { DeviceSongs } from '@/components/room/device-songs';
+import { useFeederView } from '@/components/room/my-music';
 import { useSheetBottom } from '@/components/room/parts';
+import { PhoneSoundRow, PhoneSoundView } from '@/components/room/phone-sound';
+import { VolumeSlider } from '@/components/room/volume-slider';
+import { SwipeRow, swipeActions, type SwipeButton } from '@/components/swipe-row';
 import { Text, TextInput } from '@/components/text';
 import { sheetClosed } from '@/lib/closed-sheet';
 import { showAlert } from '@/lib/alert';
@@ -24,17 +31,15 @@ import { mixWithVoices } from '@/lib/audio-mode';
 import { dropPlayer } from '@/lib/drop-player';
 import { roundOff } from '@/lib/dance-core';
 import { useKeyboardOpen } from '@/lib/keyboard-open';
-import { message, myServerId } from '@/lib/live';
+import { message } from '@/lib/live';
 import { addBeatSource, reportLoudness } from '@/lib/live/beat';
 import {
-  LIBRARY_MAX,
   REPEAT_LABEL,
+  TRACK_MAX_BYTES,
   checkTrackFile,
   clockReadIn,
   matchTrack,
   mmss,
-  myMusic,
-  myRows,
   nextRepeat,
   playingNow,
   removeTrack,
@@ -42,19 +47,18 @@ import {
   roomLevelOf,
   roomMusicAction,
   roomMusicGet,
-  startMine,
   trackName,
-  uploadTrack,
   NO_MUSIC,
-  type LibraryTrack,
   type MusicAction,
   type NowPlaying,
-  type QueueTrack,
   type RoomMusic,
 } from '@/lib/live/music';
+import { NO_SONGS, SONGS_MAX, withAdded, type MySong, type SongStore } from '@/lib/live/my-songs';
 import { deviceSongsSupported, songAccess, songFileUris } from '@/lib/device-songs';
-import { localCopy } from '@/lib/file-upload';
-import { importReport, planImport, runImport, type DeviceSong } from '@/lib/live/music-import';
+import { localCopy, sizeOf } from '@/lib/file-upload';
+import { dropSong, keepSong, keptUri } from '@/lib/kept-songs';
+import { TRACK_MAX_SECONDS, TRACK_MIN_SECONDS, importReport, planImport, runImport, type DeviceSong } from '@/lib/live/music-import';
+import type { SongFeeder } from '@/lib/live/song-feeder';
 import { onLibraryAdded } from '@/lib/shared-song';
 import { useRoomSheetSpace, useSheetMax } from '@/lib/sheet-space';
 import { useApp } from '@/store';
@@ -273,6 +277,8 @@ type Props = {
   music: RoomMusic | null;
   /** Owner, admin or DJ (the server checks it again). */
   canPlay: boolean;
+  /** Plays my list here (components/room/my-music); null for those who may not. */
+  feeder: SongFeeder | null;
   /** Room music on this phone; the sheet turns it back on when the volume goes up. */
   enabled: boolean;
   setEnabled: (v: boolean) => void;
@@ -283,12 +289,16 @@ type Props = {
   onDone?: (text: string) => void;
   /** Opens Dans Pisti's songs; missing while it is off. */
   onDance?: () => void;
+  /** My mic, for Telefon sesi: whether I am on one, whether it is open, and how to open it. */
+  mic: { seated: boolean; on: boolean; open: () => void };
+  /** Opens on Telefon sesi's page (the room's bar) instead of the list. */
+  onPhone?: boolean;
 };
 
 /** What a row's second line says: its length and the performer when the file's name gave one. */
 const subOf = (t: { seconds: number; artist?: string }) => [mmss(t.seconds), t.artist].filter(Boolean).join(' · ');
 
-export function LiveMusicSheet({ visible, onClose, room, music, canPlay, enabled, setEnabled, volume, setVolume, onDone, onDance }: Props) {
+export function LiveMusicSheet({ visible, onClose, room, music, canPlay, feeder, enabled, setEnabled, volume, setVolume, onDone, onDance, mic, onPhone = false }: Props) {
   const s = useStyles();
   const t = useTheme();
   const sheetBottom = useSheetBottom();
@@ -299,15 +309,25 @@ export function LiveMusicSheet({ visible, onClose, room, music, canPlay, enabled
   const maxHeight = useSheetMax(0.92);
   const roomSpace = useRoomSheetSpace();
   const compactPlayer = roomSpace !== null && roomSpace < 600;
-  const [view, setView] = useState<'list' | 'library'>('list');
+  const [view, setView] = useState<'list' | 'library' | 'phone'>('list');
+  const [was, setWas] = useState(false);
+  if (was !== visible) {
+    setWas(visible);
+    if (visible) setView(onPhone ? 'phone' : 'list');
+  }
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [serverCanPlay, setServerCanPlay] = useState<boolean | null>(null);
   // The server's answer to my last change, shown until the room's metadata brings the music again (it is newer).
   const [answer, setAnswer] = useState<{ base: RoomMusic | null; music: RoomMusic } | null>(null);
-  const may = serverCanPlay ?? canPlay;
+  const may = !!feeder && (serverCanPlay ?? canPlay);
   const shown = answer && answer.base === music ? answer.music : (music ?? NO_MUSIC);
-  const mine = myRows(shown.list, myServerId());
+  const songs = useSongs(feeder?.store);
+  const mine = useMemo(() => {
+    const byId = new Map(songs.library.map((x) => [x.id, x]));
+    return songs.list.map((id) => byId.get(id)).filter((x): x is MySong => !!x);
+  }, [songs]);
+  const { preparing, bad } = useFeederView(feeder);
 
   // The progress moves each second while the sheet is open and something plays.
   const [, setTick] = useState(0);
@@ -341,30 +361,32 @@ export function LiveMusicSheet({ visible, onClose, room, music, canPlay, enabled
     };
   }, [visible, room]);
 
-  const act = (body: MusicAction, done?: string) => {
+  const act = (body: MusicAction) => {
     if (busy) return;
-    setBusy('key' in body ? `${body.action}:${body.key}` : body.action);
+    setBusy(body.action);
     const base = music;
-    roomMusicAction(room, body)
-      .then((m) => {
-        setAnswer({ base, music: m });
-        if (done) onDone?.(done);
-      })
+    (feeder ? feeder.act(body) : roomMusicAction(room, body))
+      .then((m) => setAnswer({ base, music: m }))
       .catch((e) => showAlert('Müzik değişmedi', message(e)))
       .finally(() => setBusy(null));
   };
-
-  // Kütüphanem's picks onto the list; back to the list once they are on it.
-  const addTracks = async (ids: string[]) => {
+  // A song of my list: its file may have to go first (its row says so), and another tap meanwhile takes its place.
+  const go = (job: Promise<RoomMusic | null> | undefined, done?: string) => {
     const base = music;
-    try {
-      const m = await roomMusicAction(room, { action: 'add', tracks: ids });
-      setAnswer({ base, music: m });
-      setView('list');
-      onDone?.(`🎵 ${ids.length} parça çalma listesine eklendi`);
-    } catch (e) {
-      showAlert('Listeye eklenmedi', message(e));
-    }
+    job
+      ?.then((m) => {
+        if (!m) return;
+        setAnswer({ base, music: m });
+        if (done) onDone?.(done);
+      })
+      .catch((e) => showAlert('Müzik değişmedi', message(e)));
+  };
+
+  // Kütüphanem's picks onto the list, and back to it: the first of them plays when nothing does.
+  const addSongs = (ids: string[]) => {
+    setView('list');
+    onDone?.(`🎵 ${ids.length} parça çalma listesine eklendi`);
+    go(feeder?.add(ids));
   };
 
   // The room's level, for who plays: shown where it was let go until the server answers.
@@ -405,7 +427,9 @@ export function LiveMusicSheet({ visible, onClose, room, music, canPlay, enabled
         <View style={[s.sheet, { flexShrink: 1, height, maxHeight, paddingBottom: keyboardOpen ? 16 : sheetBottom }]}>
           <View style={s.grip} />
           {view === 'library' && may ? (
-            <Library list={mine} onBack={() => setView('list')} onAdd={addTracks} />
+            <Library feeder={feeder} onBack={() => setView('list')} onAdd={addSongs} />
+          ) : view === 'phone' && may ? (
+            <PhoneSoundView room={room} mic={mic} onBack={() => setView('list')} onClose={close} onDone={onDone} />
           ) : (
             <>
               <View style={s.head}>
@@ -427,6 +451,8 @@ export function LiveMusicSheet({ visible, onClose, room, music, canPlay, enabled
                   <Ionicons name="close" size={22} color={t.colors.textDim} />
                 </Pressable>
               </View>
+
+              {may && <PhoneSoundRow room={room} onOpen={() => setView('phone')} />}
 
               {mine.length > 0 && (
                 <View style={s.search}>
@@ -451,23 +477,25 @@ export function LiveMusicSheet({ visible, onClose, room, music, canPlay, enabled
 
               <Playlist
                 list={mine}
-                order={shown.list}
+                playing={feeder?.songAt(np?.track) ?? null}
+                nextId={feeder?.nextId() ?? null}
+                preparing={preparing}
+                bad={bad}
                 query={query}
-                np={np}
+                paused={!!np?.paused}
                 may={may}
-                busy={busy}
-                onJump={(r) => act({ action: 'jump', key: r.key }, `🎵 ${r.title} çalıyor`)}
-                onTop={(r) => act({ action: 'top', key: r.key })}
-                onRemove={(r) => act({ action: 'remove', key: r.key })}
+                onPlay={(r) => go(feeder?.play(r.id), `🎵 ${r.title} çalıyor`)}
+                onTop={(r) => go(feeder?.top(r.id).then(() => null))}
+                onRemove={(r) => go(feeder?.remove(r.id))}
                 onClear={() =>
                   showAlert('Liste boşaltılsın mı?', 'Yalnızca senin eklediğin parçalar listeden çıkar. Kütüphanendekiler yerinde kalır.', [
                     { text: 'Vazgeç', style: 'cancel' },
-                    { text: 'Boşalt', style: 'destructive', onPress: () => act({ action: 'clear', mine: true }, 'Çalma listesi boşaltıldı') },
+                    { text: 'Boşalt', style: 'destructive', onPress: () => go(feeder?.clear().then((m) => (onDone?.('Çalma listesi boşaltıldı'), m))) },
                   ])
                 }
               />
 
-              <Player music={shown} mine={mine} np={np} may={may} busy={busy} act={act} level={level} setLevel={setLevel} onMute={toggleMute} roomLevel={roomLevel} setRoomLevel={setRoomLevel} compact={compactPlayer} />
+              <Player music={shown} has={mine.length > 0 || !!np} np={np} may={may} busy={busy} waiting={!!preparing} act={act} go={(to) => go(to === 'next' ? feeder?.skip() : to === 'prev' ? feeder?.prev() : feeder?.start(to))} level={level} setLevel={setLevel} onMute={toggleMute} roomLevel={roomLevel} setRoomLevel={setRoomLevel} compact={compactPlayer} />
             </>
           )}
         </View>
@@ -476,38 +504,46 @@ export function LiveMusicSheet({ visible, onClose, room, music, canPlay, enabled
   );
 }
 
+/** The store's lists; empty where there is none (I may not play here). */
+const none = () => () => {};
+const useSongs = (store: SongStore | undefined) => useSyncExternalStore(store?.on ?? none, store?.get ?? (() => NO_SONGS), store?.get ?? (() => NO_SONGS));
+
 function Playlist({
   list,
-  order,
+  playing,
+  nextId,
+  preparing,
+  bad,
   query,
-  np,
+  paused,
   may,
-  busy,
-  onJump,
+  onPlay,
   onTop,
   onRemove,
   onClear,
 }: {
-  /** The rows I added. */
-  list: QueueTrack[];
-  /** Everyone's rows in the order they play. */
-  order: QueueTrack[];
+  /** My songs in the order they play. */
+  list: MySong[];
+  /** The one that plays in the room now. */
+  playing: string | null;
+  /** The one after it: no "öne al" on it. */
+  nextId: string | null;
+  /** The one I asked for, while its file goes. */
+  preparing: string | null;
+  /** Songs that couldn't be played, and why. */
+  bad: Readonly<Record<string, string>>;
   query: string;
-  np: NowPlaying | null;
+  paused: boolean;
   may: boolean;
-  busy: string | null;
-  onJump: (r: QueueTrack) => void;
-  onTop: (r: QueueTrack) => void;
-  onRemove: (r: QueueTrack) => void;
+  onPlay: (r: MySong) => void;
+  onTop: (r: MySong) => void;
+  onRemove: (r: MySong) => void;
   onClear: () => void;
 }) {
   const s = useStyles();
   const t = useTheme();
   const rows = query.trim() ? list.filter((r) => matchTrack(r, query)) : list;
-  const playing = np?.track.key ?? null;
-  // The row after the playing one already plays next: no "öne al" on it (nor on the first when nothing plays).
-  const at = order.findIndex((r) => r.key === playing);
-  const nextKey = order[at + 1]?.key ?? null;
+  const first = playing ?? list[0]?.id;
 
   if (!list.length)
     return (
@@ -518,62 +554,76 @@ function Playlist({
       </View>
     );
   return (
-    <ScrollView style={s.rows} contentContainerStyle={{ paddingBottom: space.sm }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-      {rows.map((r) => {
-        const on = r.key === playing;
-        const sub = subOf(r);
+    <FlatList
+      style={s.rows}
+      contentContainerStyle={{ paddingBottom: space.sm }}
+      keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={false}
+      data={rows}
+      keyExtractor={(r) => r.id}
+      initialNumToRender={12}
+      windowSize={7}
+      renderItem={({ item: r }) => {
+        const on = r.id === playing;
+        const why = r.refused ?? bad[r.id];
         return (
-          <View key={r.key} style={[s.row, on && s.rowOn]}>
+          <SwipeRow trailing={may ? [{ label: 'Listeden çıkar', tone: 'red', onPress: () => onRemove(r) }] : undefined}>
+          <View style={[s.row, on && s.rowOn]}>
             {/* The row's text plays it (who may play); its buttons sit beside it, not inside. */}
             <Pressable
               style={({ pressed }) => [s.rowMain, pressed && may && !on && s.rowPressed]}
-              onPress={may && !on ? () => onJump(r) : undefined}
-              disabled={!may || on || !!busy}
+              onPress={may && !on ? () => onPlay(r) : undefined}
+              disabled={!may || on}
               accessibilityRole={may && !on ? 'button' : 'text'}
-              accessibilityLabel={`${r.title}${r.artist ? `, ${r.artist}` : ''}, ${mmss(r.seconds)}${on ? (np?.paused ? ', duraklatıldı' : ', çalıyor') : ''}`}
+              accessibilityLabel={`${r.title}${r.artist ? `, ${r.artist}` : ''}, ${mmss(r.seconds)}${on ? (paused ? ', duraklatıldı' : ', çalıyor') : ''}`}
               accessibilityHint={may && !on ? 'Odada bu parça çalar' : undefined}
             >
-              {on && <Ionicons name={np?.paused ? 'pause' : 'volume-high'} size={16} color={t.semantic.actionText} />}
+              {r.id === preparing ? <ActivityIndicator size="small" color={t.semantic.actionText} /> : on && <Ionicons name={paused ? 'pause' : 'volume-high'} size={16} color={t.semantic.actionText} />}
               <View style={{ flex: 1 }}>
                 <Text style={[s.rowTitle, on && s.rowTitleOn]} numberOfLines={1}>
                   {r.title}
                 </Text>
-                <Text style={s.rowSub} numberOfLines={1}>
-                  {sub}
+                <Text style={s.rowSub} numberOfLines={why ? 2 : 1}>
+                  {why ?? subOf(r)}
                 </Text>
               </View>
             </Pressable>
-            {may && !on && r.key !== nextKey && (
-              <Pressable onPress={() => onTop(r)} disabled={!!busy} hitSlop={8} style={s.rowBtn} accessibilityRole="button" accessibilityLabel={`${r.title} sıradaki olsun`}>
-                {busy === `top:${r.key}` ? <ActivityIndicator size="small" color={t.colors.textDim} /> : <Ionicons name="arrow-up-circle-outline" size={22} color={t.colors.textDim} />}
+            {may && !on && r.id !== nextId && r.id !== first && (
+              <Pressable onPress={() => onTop(r)} hitSlop={8} style={s.rowBtn} accessibilityRole="button" accessibilityLabel={`${r.title} sıradaki olsun`}>
+                <Ionicons name="arrow-up-circle-outline" size={22} color={t.colors.textDim} />
               </Pressable>
             )}
             {may && (
-              <Pressable onPress={() => onRemove(r)} disabled={!!busy} hitSlop={8} style={s.rowBtn} accessibilityRole="button" accessibilityLabel={`${r.title} listeden çıksın`}>
-                {busy === `remove:${r.key}` ? <ActivityIndicator size="small" color={t.colors.textDim} /> : <Ionicons name="close" size={20} color={t.colors.textDim} />}
+              <Pressable onPress={() => onRemove(r)} hitSlop={8} style={s.rowBtn} accessibilityRole="button" accessibilityLabel={`${r.title} listeden çıksın`}>
+                <Ionicons name="close" size={20} color={t.colors.textDim} />
               </Pressable>
             )}
           </View>
+          </SwipeRow>
         );
-      })}
-      {!rows.length && <Text style={[s.emptyText, { marginTop: space.lg }]}>“{query.trim()}” listede yok.</Text>}
-      {may && !query.trim() && (
-        <Pressable onPress={onClear} disabled={!!busy} style={s.clear} accessibilityRole="button" hitSlop={6}>
-          <Text style={s.clearText}>Listeyi boşalt</Text>
-        </Pressable>
-      )}
-    </ScrollView>
+      }}
+      ListEmptyComponent={<Text style={[s.emptyText, { marginTop: space.lg }]}>“{query.trim()}” listede yok.</Text>}
+      ListFooterComponent={
+        may && !query.trim() ? (
+          <Pressable onPress={onClear} style={s.clear} accessibilityRole="button" hitSlop={6}>
+            <Text style={s.clearText}>Listeyi boşalt</Text>
+          </Pressable>
+        ) : undefined
+      }
+    />
   );
 }
 
 /** The small player under the list: progress and this phone's volume for everyone, the controls for who plays. */
 function Player({
   music,
-  mine,
+  has,
   np,
   may,
   busy,
+  waiting,
   act,
+  go,
   level,
   setLevel,
   onMute,
@@ -582,12 +632,16 @@ function Player({
   compact,
 }: {
   music: RoomMusic;
-  /** The rows I added. */
-  mine: QueueTrack[];
+  /** Something plays, or my list has a song to start. */
+  has: boolean;
   np: NowPlaying | null;
   may: boolean;
   busy: string | null;
+  /** A song I asked for is on its way. */
+  waiting: boolean;
   act: (body: MusicAction) => void;
+  /** Another song: the next, the one before; nothing plays: my first or last one. */
+  go: (to: 'next' | 'prev' | 'first' | 'last') => void;
   level: number;
   setLevel: (v: number) => void;
   onMute: () => void;
@@ -604,12 +658,6 @@ function Player({
   const pos = np?.position ?? 0;
   const by = [track?.artist, track?.byName && `${track.byName} ekledi`].filter(Boolean).join(' · ');
   const repeatOn = music.repeat !== 'off';
-  const has = mine.length > 0 || !!np;
-  // Nothing plays: these start my own rows.
-  const start = (from: 'first' | 'last') => {
-    const body = startMine(mine, from);
-    if (body) act(body);
-  };
   const spin = (a: string, icon: keyof typeof Ionicons.glyphMap, size: number, color: string) =>
     busy === a ? <ActivityIndicator size="small" color={color} /> : <Ionicons name={icon} size={size} color={color} />;
 
@@ -627,19 +675,19 @@ function Player({
     </Pressable>
   );
   const prevBtn = (
-    <Pressable onPress={() => (np ? act({ action: 'prev' }) : start('last'))} disabled={!!busy || !has} style={[s.ctrl, !has && s.off]} hitSlop={6} accessibilityRole="button" accessibilityLabel="Önceki parça">
-      {spin('prev', 'play-skip-back', 24, t.colors.text)}
+    <Pressable onPress={() => go(np ? 'prev' : 'last')} disabled={!!busy || !has} style={[s.ctrl, !has && s.off]} hitSlop={6} accessibilityRole="button" accessibilityLabel="Önceki parça">
+      <Ionicons name="play-skip-back" size={24} color={t.colors.text} />
     </Pressable>
   );
   const playBtn = (
     <Pressable
-      onPress={() => (np ? act({ action: np.paused ? 'resume' : 'pause' }) : start('first'))}
+      onPress={() => (np ? act({ action: np.paused ? 'resume' : 'pause' }) : go('first'))}
       disabled={!!busy || !has}
       style={[s.play, compact && s.playSmall, !has && s.off]}
       accessibilityRole="button"
       accessibilityLabel={np && !np.paused ? 'Duraklat' : 'Çal'}
     >
-      {busy === 'pause' || busy === 'resume' ? (
+      {busy === 'pause' || busy === 'resume' || (waiting && !np) ? (
         <ActivityIndicator color={t.semantic.actionInk} />
       ) : (
         <Ionicons name={np && !np.paused ? 'pause' : 'play'} size={compact ? 22 : 26} color={t.semantic.actionInk} style={np && !np.paused ? undefined : { marginLeft: 3 }} />
@@ -647,8 +695,8 @@ function Player({
     </Pressable>
   );
   const skipBtn = (
-    <Pressable onPress={() => act({ action: 'skip' })} disabled={!!busy || !np} style={[s.ctrl, !np && s.off]} hitSlop={6} accessibilityRole="button" accessibilityLabel="Sonraki parça">
-      {spin('skip', 'play-skip-forward', 24, t.colors.text)}
+    <Pressable onPress={() => go('next')} disabled={!!busy || !np} style={[s.ctrl, !np && s.off]} hitSlop={6} accessibilityRole="button" accessibilityLabel="Sonraki parça">
+      {waiting && np ? <ActivityIndicator size="small" color={t.colors.text} /> : <Ionicons name="play-skip-forward" size={24} color={t.colors.text} />}
     </Pressable>
   );
   const muteBtn = (
@@ -751,104 +799,77 @@ function Player({
   );
 }
 
-const clamp = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 100) / 100;
-
-/** A horizontal slider, 0–1: drag or tap along it; the value is set when the finger lifts. */
-function VolumeSlider({ value, onChange, label = 'Bu telefonda müziğin sesi' }: { value: number; onChange: (v: number) => void; label?: string }) {
-  const s = useStyles();
-  const [drag, setDrag] = useState<number | null>(null);
-  const width = useRef(1);
-  // Where the finger came down: along the slider and on the screen; a move is read from the screen.
-  const start = useRef({ x: 0, page: 0 });
-  const last = useRef(value);
-  const to = (pageX: number) => {
-    last.current = clamp((start.current.x + pageX - start.current.page) / width.current);
-    setDrag(last.current);
-  };
-  const end = () => {
-    onChange(last.current);
-    setDrag(null);
-  };
-  const v = drag ?? value;
-  return (
-    <View
-      style={s.slider}
-      onLayout={(e) => (width.current = Math.max(1, e.nativeEvent.layout.width))}
-      onStartShouldSetResponder={() => true}
-      onMoveShouldSetResponder={() => true}
-      onResponderTerminationRequest={() => false}
-      onResponderGrant={(e) => {
-        start.current = { x: e.nativeEvent.locationX, page: e.nativeEvent.pageX };
-        to(e.nativeEvent.pageX);
-      }}
-      onResponderMove={(e) => to(e.nativeEvent.pageX)}
-      onResponderRelease={end}
-      onResponderTerminate={end}
-      accessible
-      accessibilityRole="adjustable"
-      accessibilityLabel={label}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={Math.round(v * 100)}
-      accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-      onAccessibilityAction={(e) => onChange(clamp(value + (e.nativeEvent.actionName === 'increment' ? 0.1 : -0.1)))}
-    >
-      <View style={s.sliderTrack} pointerEvents="none">
-        <View style={[s.sliderFill, { width: `${v * 100}%` }]} />
-      </View>
-      <View style={[s.sliderThumb, { left: `${v * 100}%` }]} pointerEvents="none" />
-    </View>
-  );
-}
+const lengthOf = (seconds: number | null) => {
+  if (seconds === null) throw new Error('Parçanın süresi okunamadı.');
+  const secs = Math.round(seconds);
+  if (!(secs >= TRACK_MIN_SECONDS && secs <= TRACK_MAX_SECONDS)) throw new Error('Parça 5 saniye ile 20 dakika arası olmalı.');
+  return secs;
+};
+const tooBig = (size: number) => {
+  if (size > TRACK_MAX_BYTES) throw new Error('Dosya en fazla 20 MB olabilir.');
+};
 
 /**
- * One file into my library: checked (type, size), copied off the main thread when it is a content:// one, its length
- * read (the phone's library gives it for a listed song; else a player reads it), then uploaded (lib/live/music
- * uploadTrack). Throws with the sentence to show.
+ * A file picked in Dosyalar or shared to the app as a song of mine: checked, kept in the app's own folder (the phone lets
+ * the app read it only now) and its length read. Nothing is sent. Throws with the sentence to show.
  */
-export async function importFile(f: { uri: string; name: string; size?: number | null; mimeType?: string | null }, known?: number | null) {
-  let copy: Awaited<ReturnType<typeof localCopy>> | null = null;
+export async function songOfFile(f: { uri: string; name: string; size?: number | null; mimeType?: string | null }): Promise<MySong> {
+  const type = checkTrackFile(f);
+  let name: string;
   try {
-    const picked = { uri: f.uri, name: f.name, size: f.size, mimeType: f.mimeType };
-    checkTrackFile(picked);
-    try {
-      copy = await localCopy(f.uri, f.name);
-    } catch {
-      // Marked so a listed song can be tried again from its file's path (importSong).
-      throw Object.assign(new Error('Dosya okunamadı. Başka bir dosya seç.'), { unreadable: true });
-    }
-    const seconds = known && known > 0 ? known : await probeSeconds(copy.uri);
-    if (seconds === null) throw new Error('Parçanın süresi okunamadı.');
-    return await uploadTrack({ ...picked, uri: copy.uri }, seconds);
-  } finally {
-    await copy?.release();
+    name = await keepSong(f.uri, f.name);
+  } catch {
+    throw new Error('Dosya okunamadı. Başka bir dosya seç.');
+  }
+  try {
+    tooBig(await sizeOf(keptUri(name)));
+    const seconds = lengthOf(await probeSeconds(keptUri(name)));
+    return { id: `f:${name}`, ...trackName(f.name), seconds, type, src: { kind: 'file', name } };
+  } catch (e) {
+    await dropSong(name);
+    throw e;
   }
 }
 
-/** A song of the phone's list into my library: from its content:// address, its file's path if that can't be read. */
-async function importSong(song: DeviceSong) {
-  const [first, ...rest] = songFileUris(song);
-  try {
-    return await importFile({ uri: first, name: song.filename }, song.seconds);
-  } catch (e) {
-    if (!rest.length || !(e as { unreadable?: boolean }).unreadable) throw e;
-    return importFile({ uri: rest[0], name: song.filename }, song.seconds);
+/** A song of the phone's list as one of mine: a shortcut to it where it is. Nothing is copied or sent. */
+async function songOfPhone(song: DeviceSong): Promise<MySong> {
+  const type = checkTrackFile({ uri: song.uri, name: song.filename });
+  let read: string | null = null;
+  for (const uri of songFileUris(song)) {
+    const size = await sizeOf(uri).catch(() => null);
+    if (size === null) continue;
+    tooBig(size);
+    read = uri;
+    break;
   }
+  if (!read) throw new Error('Dosya okunamadı. Başka bir dosya seç.');
+  let seconds = song.seconds;
+  if (!seconds) {
+    // The phone's library doesn't know its length: a player reads it from a copy.
+    const copy = await localCopy(read, song.filename);
+    try {
+      seconds = lengthOf(await probeSeconds(copy.uri));
+    } finally {
+      await copy.release();
+    }
+  }
+  return { id: `m:${song.id}`, title: song.title, artist: song.artist, seconds, type, src: { kind: 'media', id: song.id, uri: song.uri } };
 }
 
 // The phone's own "Müzik ve ses" question shows once per app run when Kütüphanem opens in a room (owners, 21 Dec 2026:
 // ask with the phone's window, from the room), so "Telefondan ekle" opens the song list straight away.
 let askedSongs = false;
 
-/** Kütüphanem: my tracks, picked (several at once) and put on the room's list; more from the phone; deleted. */
-function Library({ list, onBack, onAdd }: { list: QueueTrack[]; onBack: () => void; onAdd: (ids: string[]) => Promise<void> }) {
+/** Kütüphanem: my songs, picked (several at once) and put on my list; more from the phone; taken out. */
+function Library({ feeder, onBack, onAdd }: { feeder: SongFeeder; onBack: () => void; onAdd: (ids: string[]) => void }) {
   const s = useStyles();
   const t = useTheme();
-  const [lib, setLib] = useState<LibraryTrack[] | null>(null);
+  const { store } = feeder;
+  const { library: tracks, list } = useSongs(store);
   // Picked ids in the order they were tapped: that is the order they go on the list.
   const [picked, setPicked] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
-  const [upload, setUpload] = useState<{ done: number; total: number } | null>(null);
+  const [adding, setAdding] = useState<{ done: number; total: number } | null>(null);
   // Android: the phone's song list over this view ("Telefondan ekle").
   const [device, setDevice] = useState(false);
 
@@ -865,41 +886,33 @@ function Library({ list, onBack, onAdd }: { list: QueueTrack[]; onBack: () => vo
   const [tries, setTries] = useState(0);
   useEffect(() => {
     let on = true;
-    myMusic()
-      .then((x) => on && setLib(x))
-      .catch(() => on && setUnread(true));
+    store.load().catch(() => on && setUnread(true));
     return () => {
       on = false;
     };
-  }, [tries]);
+  }, [store, tries]);
 
-  // A song shared to the app meanwhile (iPhone, components/shared-songs): on top and ticked, ready for the list.
-  useEffect(
-    () =>
-      onLibraryAdded((x) => {
-        setLib((l) => (l && !l.some((y) => y.id === x.id) ? [x, ...l] : l));
-        setPicked((p) => (p.includes(x.id) ? p : [...p, x.id]));
-      }),
-    [],
-  );
+  // A song shared to the app meanwhile (iPhone, components/shared-songs): ticked, ready for the list.
+  useEffect(() => onLibraryAdded((x) => setPicked((p) => (p.includes(x.id) ? p : [...p, x.id]))), []);
 
-  const tracks = lib ?? [];
-  const onList = new Set(list.map((r) => r.url));
+  const onList = new Set(list);
   const all = tracks.length > 0 && picked.length === tracks.length;
   const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
-
-  const addPicked = () => {
-    if (!picked.length || busy) return;
-    setBusy(true);
-    // On success the sheet goes back to the list (this view closes); on failure the picks stay.
-    void onAdd(picked).finally(() => setBusy(false));
+  /** Into the library; answers the song, or throws when it is full. */
+  const save = async (song: MySong) => {
+    const now = await store.change((x) => withAdded(x, [song]));
+    if (!now.library.some((x) => x.id === song.id)) throw new Error('Kütüphanede yer kalmadı');
+    return song;
   };
 
-  const deletePicked = () => {
-    const ids = [...picked];
+  const addPicked = () => {
+    if (picked.length && !busy) onAdd(picked);
+  };
+
+  const deleteTracks = (ids: string[]) => {
     showAlert(
       ids.length === 1 ? 'Parça silinsin mi?' : `${ids.length} parça silinsin mi?`,
-      'Kütüphanenden ve odalardaki çalma listelerinden çıkar.',
+      'Kütüphanenden ve çalma listenden çıkar. Telefonundaki şarkı silinmez.',
       [
         { text: 'Vazgeç', style: 'cancel' },
         {
@@ -910,14 +923,18 @@ function Library({ list, onBack, onAdd }: { list: QueueTrack[]; onBack: () => vo
             const gone: string[] = [];
             let failed: unknown = null;
             for (const id of ids) {
+              const src = store.song(id)?.src;
               try {
-                await removeTrack(id);
+                // An older app's upload leaves the server too.
+                if (src?.kind === 'track') await removeTrack(src.id);
                 gone.push(id);
               } catch (e) {
                 failed = e;
               }
             }
-            setLib((l) => (l ?? []).filter((x) => !gone.includes(x.id)));
+            const files = gone.map((id) => store.song(id)?.src);
+            await feeder.forget(gone).catch((e) => (failed ??= e));
+            for (const src of files) if (src?.kind === 'file') await dropSong(src.name);
             setPicked((p) => p.filter((x) => !gone.includes(x)));
             setBusy(false);
             if (failed) showAlert('Bazı parçalar silinemedi', message(failed));
@@ -928,14 +945,14 @@ function Library({ list, onBack, onAdd }: { list: QueueTrack[]; onBack: () => vo
   };
 
   const addFromPhone = async () => {
-    if (upload) return;
-    const left = LIBRARY_MAX - tracks.length;
-    if (left <= 0) return showAlert('Kütüphane dolu', `En fazla ${LIBRARY_MAX} parça olabilir; önce birini sil.`);
+    if (adding) return;
+    const left = SONGS_MAX - tracks.length;
+    if (left <= 0) return showAlert('Kütüphane dolu', `En fazla ${SONGS_MAX} parça olabilir; önce birini sil.`);
     let res: DocumentPicker.DocumentPickerResult;
     try {
       // copyToCacheDirectory off: the picker copied every chosen file on the main thread, and a big or cloud-backed
       // song froze the app until Android called it not responding (Play Console ANR, Dec 2026). Each file is
-      // copied off the main thread below (lib/file-upload localCopy), one at a time, after its checks.
+      // copied off the main thread below (lib/kept-songs), one at a time, after its checks.
       res = await DocumentPicker.getDocumentAsync({ type: ['audio/*'], multiple: true, copyToCacheDirectory: false });
     } catch (e) {
       return showAlert('Dosya seçilemedi', message(e));
@@ -949,18 +966,19 @@ function Library({ list, onBack, onAdd }: { list: QueueTrack[]; onBack: () => vo
     );
     const failed = [...plan.skipped];
     if (plan.queue.length) {
-      setUpload({ done: 0, total: plan.queue.length });
+      setAdding({ done: 0, total: plan.queue.length });
       const r = await runImport(
         plan.queue,
         async ({ file: f }) => {
-          const added = await importFile(f);
-          setLib((l) => [added, ...(l ?? [])]);
-          return added;
+          const song = await save(await songOfFile(f));
+          // Ticked, ready for "Çalma listesine ekle".
+          setPicked((p) => [...p, song.id]);
+          return song;
         },
         (x) => x.filename,
-        (done, total) => setUpload({ done, total }),
+        (done, total) => setAdding({ done, total }),
       );
-      setUpload(null);
+      setAdding(null);
       failed.unshift(...r.failed);
     }
     if (failed.length) showAlert('Bazı parçalar eklenmedi', importReport(failed));
@@ -968,8 +986,8 @@ function Library({ list, onBack, onAdd }: { list: QueueTrack[]; onBack: () => vo
 
   // "Telefondan ekle": the phone's song list on Android; the file picker on iPhone (its music library gives no files).
   const fromPhone = () => {
-    if (upload) return;
-    if (LIBRARY_MAX - tracks.length <= 0) return showAlert('Kütüphane dolu', `En fazla ${LIBRARY_MAX} parça olabilir; önce birini sil.`);
+    if (adding) return;
+    if (tracks.length >= SONGS_MAX) return showAlert('Kütüphane dolu', `En fazla ${SONGS_MAX} parça olabilir; önce birini sil.`);
     if (deviceSongsSupported) setDevice(true);
     else void addFromPhone();
   };
@@ -978,13 +996,10 @@ function Library({ list, onBack, onAdd }: { list: QueueTrack[]; onBack: () => vo
     return (
       <DeviceSongs
         lib={tracks}
-        left={LIBRARY_MAX - tracks.length}
-        importOne={importSong}
+        room={SONGS_MAX}
+        importOne={(x) => songOfPhone(x).then(save)}
         onBack={(added) => {
           setDevice(false);
-          if (!added.length) return;
-          const ids = new Set(tracks.map((x) => x.id));
-          setLib((l) => [...added.filter((x) => !ids.has(x.id)), ...(l ?? [])]);
           // Ticked, ready for "Çalma listesine ekle".
           setPicked((p) => [...p, ...added.map((x) => x.id).filter((id) => !p.includes(id))]);
         }}
@@ -1004,11 +1019,11 @@ function Library({ list, onBack, onAdd }: { list: QueueTrack[]; onBack: () => vo
         <Text style={[s.title, { flex: 1 }]} accessibilityRole="header">
           Kütüphanem{' '}
           <Text style={s.count}>
-            {tracks.length}/{LIBRARY_MAX}
+            {tracks.length}/{SONGS_MAX}
           </Text>
         </Text>
         {picked.length > 0 && (
-          <Pressable onPress={deletePicked} disabled={busy} style={s.delBtn} hitSlop={6} accessibilityRole="button" accessibilityLabel={`Seçilen ${picked.length} parçayı sil`}>
+          <Pressable onPress={() => deleteTracks([...picked])} disabled={busy} style={s.delBtn} hitSlop={6} accessibilityRole="button" accessibilityLabel={`Seçilen ${picked.length} parçayı sil`}>
             <Ionicons name="trash-outline" size={17} color={t.semantic.danger} />
             <Text style={s.delText}>Sil</Text>
           </Pressable>
@@ -1029,24 +1044,37 @@ function Library({ list, onBack, onAdd }: { list: QueueTrack[]; onBack: () => vo
         </Pressable>
       )}
 
-      <ScrollView style={s.rows} contentContainerStyle={{ paddingBottom: space.sm }} showsVerticalScrollIndicator={false}>
-        {lib === null && unread && <LoadError text="Kütüphanen okunamadı" onRetry={() => (setUnread(false), setTries((n) => n + 1))} />}
-        {lib === null && !unread && <ActivityIndicator color={t.semantic.actionText} style={{ marginVertical: space.lg }} />}
-        {lib?.length === 0 && (
-          <View style={s.empty}>
-            <Ionicons name="library-outline" size={30} color={t.colors.textDim} />
-            <Text style={s.emptyTitle}>Kütüphanen boş</Text>
-            <Text style={s.emptyText}>“Telefondan ekle” ile telefonundaki müzik dosyalarını seç; burada durur, istediğini listeye koyarsın.</Text>
-          </View>
-        )}
-        {lib !== null && Platform.OS === 'ios' && (
-          <Text style={s.note}>WhatsApp ya da Dosyalar’daki bir şarkıda Paylaş’a dokunup Similar Club’ı seçersen şarkı doğrudan buraya eklenir.</Text>
-        )}
-        {tracks.map((x) => {
+      <FlatList
+        style={s.rows}
+        contentContainerStyle={{ paddingBottom: space.sm }}
+        showsVerticalScrollIndicator={false}
+        data={tracks}
+        keyExtractor={(x) => x.id}
+        initialNumToRender={12}
+        windowSize={7}
+        ListHeaderComponent={
+          <>
+            {!store.loaded && unread && <LoadError text="Kütüphanen okunamadı" onRetry={() => (setUnread(false), setTries((n) => n + 1))} />}
+            {!store.loaded && !unread && <ActivityIndicator color={t.semantic.actionText} style={{ marginVertical: space.lg }} />}
+            {store.loaded && !tracks.length && (
+              <View style={s.empty}>
+                <Ionicons name="library-outline" size={30} color={t.colors.textDim} />
+                <Text style={s.emptyTitle}>Kütüphanen boş</Text>
+                <Text style={s.emptyText}>“Telefondan ekle” ile telefonundaki müzik dosyalarını seç; burada durur, istediğini listeye koyarsın.</Text>
+              </View>
+            )}
+            {store.loaded && Platform.OS === 'ios' && (
+              <Text style={s.note}>WhatsApp ya da Dosyalar’daki bir şarkıda Paylaş’a dokunup Similar Club’ı seçersen şarkı doğrudan buraya eklenir.</Text>
+            )}
+          </>
+        }
+        renderItem={({ item: x }) => {
           const on = picked.includes(x.id);
+          const swipes: SwipeButton[] = busy ? [] : [{ label: 'Sil', icon: 'trash', tone: 'red', onPress: () => deleteTracks([x.id]) }];
           return (
+            <SwipeRow trailing={swipes}>
             <Pressable
-              key={x.id}
+              {...swipeActions(swipes)}
               style={({ pressed }) => [s.row, on && s.rowPicked, pressed && s.rowPressed]}
               onPress={() => toggle(x.id)}
               accessibilityRole="checkbox"
@@ -1062,18 +1090,19 @@ function Library({ list, onBack, onAdd }: { list: QueueTrack[]; onBack: () => vo
                   {subOf(x)}
                 </Text>
               </View>
-              {onList.has(x.url) && <Text style={s.tag}>Listede</Text>}
+              {onList.has(x.id) && <Text style={s.tag}>Listede</Text>}
             </Pressable>
+            </SwipeRow>
           );
-        })}
-        {tracks.length > 0 && <Text style={s.note}>Yalnızca çalma hakkın olan müzikleri ekle. Parça başına en fazla 20 MB ve 20 dakika.</Text>}
-      </ScrollView>
+        }}
+        ListFooterComponent={tracks.length > 0 ? <Text style={s.note}>Yalnızca çalma hakkın olan müzikleri ekle. Parça başına en fazla 20 MB ve 20 dakika.</Text> : undefined}
+      />
 
       <View style={s.libBar}>
-        <Pressable style={[s.secondary, !!upload && { opacity: 0.7 }]} onPress={fromPhone} disabled={!!upload} accessibilityRole="button">
-          {upload ? <ActivityIndicator size="small" color={t.semantic.actionText} /> : <Ionicons name="phone-portrait-outline" size={18} color={t.semantic.actionText} />}
+        <Pressable style={[s.secondary, !!adding && { opacity: 0.7 }]} onPress={fromPhone} disabled={!!adding} accessibilityRole="button">
+          {adding ? <ActivityIndicator size="small" color={t.semantic.actionText} /> : <Ionicons name="phone-portrait-outline" size={18} color={t.semantic.actionText} />}
           <Text style={s.secondaryText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
-            {upload ? `Yükleniyor ${upload.done}/${upload.total}` : 'Telefondan ekle'}
+            {adding ? `Ekleniyor ${adding.done}/${adding.total}` : 'Telefondan ekle'}
           </Text>
         </Pressable>
         <Pressable style={[s.primary, (!picked.length || busy) && s.primaryOff]} onPress={addPicked} disabled={!picked.length || busy} accessibilityRole="button">
@@ -1090,7 +1119,6 @@ function Library({ list, onBack, onAdd }: { list: QueueTrack[]; onBack: () => vo
   );
 }
 
-const THUMB = 18;
 const useStyles = makeStyles(({ colors, semantic, surface, edge, ink }) => ({
   scrim: { flex: 1, backgroundColor: SCRIM },
   sheet: {
@@ -1150,10 +1178,6 @@ const useStyles = makeStyles(({ colors, semantic, surface, edge, ink }) => ({
   controlsCompact: { flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: 2 },
   playSmall: { width: 44, height: 44, borderRadius: 22 },
   volumeInline: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.sm, marginLeft: space.sm },
-  slider: { flex: 1, height: 28, justifyContent: 'center' },
-  sliderTrack: { height: 4, borderRadius: 2, backgroundColor: ink(0.12), overflow: 'hidden' },
-  sliderFill: { height: 4, backgroundColor: colors.textDim },
-  sliderThumb: { position: 'absolute', width: THUMB, height: THUMB, borderRadius: THUMB / 2, marginLeft: -THUMB / 2, backgroundColor: colors.text, boxShadow: '0 1px 4px rgba(0,0,0,0.4)' },
   // Library
   delBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: space.sm, paddingVertical: 4 },
   delText: { color: semantic.danger, fontSize: 13, fontWeight: '700' },

@@ -4,8 +4,11 @@ import { useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { SwipeRow } from '@/components/swipe-row';
 import { Text } from '@/components/text';
 import { ChoiceChips, ListBlock, ListGroup, ListRow, ListSwitch } from '@/components/list';
+import { useBeautyOffered } from '@/components/beauty/gate';
+import { BeautyStudio } from '@/components/beauty/studio';
 import { LicensesSheet } from '@/components/licenses-sheet';
 import { Avatar, Header } from '@/components/ui';
 import { userById } from '@/data/mock';
@@ -69,7 +72,7 @@ const NOTIFY_ROWS: [NotifyType, string, IconName, string?][] = [
   ['invite', 'Davetler', 'mail-outline', 'Oda, PK ve aile davetleri'],
   // Etkinlik Merkezi: 1 hour and 15 minutes before and at the start of events I have a place at (server-kept in a live build).
   ['event', 'Etkinlik hatırlatmaları', 'calendar-outline', 'Yer ayırttığın etkinlikler başlamadan ve başlarken'],
-  ['agency', 'Ajans bildirimleri', 'business-outline', 'Ajans asistanlığı teklifleri ve pay değişiklikleri'],
+  ['agency', 'Ajans bildirimleri', 'business-outline', 'Ajans sohbetinde senden bahsedilmesi, asistanlık teklifleri ve pay değişiklikleri'],
   ['payment', 'Ödeme ve hak ediş', 'card-outline'],
   ['system', 'Hesap, güvenlik ve aramalar', 'settings-outline'],
 ];
@@ -125,6 +128,8 @@ function AppearancePicker() {
 export default function SettingsScreen() {
   const { nobleTier, me, phone, deletionRequested, requestDeletion, logout, resetAll, blocked, toggleBlock, safetyLog, settings, setSetting } = useApp();
   const [licenses, setLicenses] = useState(false);
+  const beautyOffered = useBeautyOffered();
+  const [beautyOpen, setBeautyOpen] = useState(false);
   // Gizlilik is a VIP / Rütbe right: each choice shows only with its right (lib/privacy-perks).
   const privacyPerks = usePrivacyPerks();
   // VIP ayrıcalıklarım: once my rights are read, from a server that keeps these choices.
@@ -333,8 +338,8 @@ export default function SettingsScreen() {
             [...blocked].map((id) => {
               const u = userById(id);
               return (
+                <SwipeRow key={id} trailing={[{ label: 'Engeli kaldır', tone: 'grey', onPress: () => toggleBlock(id) }]}>
                 <ListRow
-                  key={id}
                   leading={<Avatar uri={u.avatar} size={36} />}
                   title={u.name}
                   subtitle={u.username ? `@${u.username}` : undefined}
@@ -346,6 +351,7 @@ export default function SettingsScreen() {
                     </Pressable>
                   }
                 />
+                </SwipeRow>
               );
             })
           )}
@@ -370,6 +376,7 @@ export default function SettingsScreen() {
         <ListGroup label="Görünüm ve erişilebilirlik" footer="Odalar ve aramalar her temada koyu kalır.">
           <LanguagePicker />
           <AppearancePicker />
+          {beautyOffered && <ListRow icon="sparkles-outline" title="Güzellik ve filtre" subtitle="Görüntülü aramada ve odada kameran. Önce burada dene." onPress={() => setBeautyOpen(true)} />}
           <Toggle k="haptics" icon="pulse-outline" title="Dokunuş titreşimi" />
           <Toggle k="reduceMotion" icon="contrast-outline" title="Hareketi azalt" subtitle="Geçişler ve titreşimli efektler sadeleştirilir." />
           <Toggle k="lowData" icon="cellular-outline" title="Düşük veri modu" subtitle="Düşük çözünürlük, otomatik oynatma kapalı." />
@@ -513,6 +520,7 @@ export default function SettingsScreen() {
           )}
         </ListGroup>
       </ScrollView>
+      {beautyOffered && <BeautyStudio visible={beautyOpen} onClose={() => setBeautyOpen(false)} />}
       <LicensesSheet visible={licenses} onClose={() => setLicenses(false)} />
       {liveMode() && <VerifySheet kind={verifyKind} onClose={() => setVerifyKind(null)} />}
       {liveMode() && (

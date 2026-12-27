@@ -14,7 +14,7 @@ on:
   # A pull request that changes the iPhone's own native code (Apple targets, iOS modules) is built as a check: the
   # archive runs, nothing is published (release below skips it).
   pull_request:
-    paths: ['.github/workflows/ios.yml', 'app/targets/**', 'app/modules/*/ios/**']
+    paths: ['.github/workflows/ios.yml', 'app/targets/**', 'app/modules/*/ios/**', 'app/modules/*/cpp/**', 'app/modules/*/*.podspec']
 
 permissions:
   contents: read
@@ -48,6 +48,14 @@ jobs:
           echo "Using Xcode $V"
           sudo xcode-select -s "/Applications/Xcode_$V.app"
           xcodebuild -version
+      # The beauty engine's shaders are compiled on the phone from text (modules/similar-beauty/ios/SBShaders.h): a mistake
+      # there would only show as an effect that never comes on.
+      - name: The camera effects' Metal shaders compile
+        run: |
+          clang++ -std=c++17 modules/similar-beauty/tools/msl.cpp -o "$RUNNER_TEMP/msl"
+          "$RUNNER_TEMP/msl" > "$RUNNER_TEMP/beauty.metal"
+          xcrun -sdk iphoneos metal --version || xcodebuild -downloadComponent MetalToolchain
+          xcrun -sdk iphoneos metal -c "$RUNNER_TEMP/beauty.metal" -o "$RUNNER_TEMP/beauty.air"
       - run: npm ci
       - name: Native iOS project
         env:
@@ -72,7 +80,7 @@ jobs:
           xcodebuild -workspace "$WS" -scheme "$SCHEME" -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/app.xcarchive" archive \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" > "$RUNNER_TEMP/xcodebuild.log" 2>&1 \
-            || { grep -inE "error|fatal|\[ExpoModulesJSI\]|ARCHIVE FAILED|Command PhaseScriptExecution failed" "$RUNNER_TEMP/xcodebuild.log" | grep -v "^[0-9]*:note:" | head -120; tail -30 "$RUNNER_TEMP/xcodebuild.log"; exit 1; }
+            || { grep -nE "(^|[ :])(fatal )?error:|Undefined symbol|duplicate symbol|\[ExpoModulesJSI\]|ARCHIVE FAILED|Command PhaseScriptExecution failed" "$RUNNER_TEMP/xcodebuild.log" | cut -c1-600 | sed -n 1,120p || true; tail -30 "$RUNNER_TEMP/xcodebuild.log" | cut -c1-600; exit 1; }
           tail -40 "$RUNNER_TEMP/xcodebuild.log"
       - name: Unsigned IPA
         run: |

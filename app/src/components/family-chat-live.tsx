@@ -8,8 +8,8 @@ import { RecordingPresets, requestRecordingPermissionsAsync, useAudioPlayer, use
 import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from '@/lib/router';
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Linking, Platform, Pressable, ScrollView, View } from 'react-native';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { ActivityIndicator, FlatList, Linking, Platform, Pressable, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ActionSheet, type SheetOption } from '@/components/ActionSheet';
@@ -24,7 +24,9 @@ import { BubbleSkin, DRESSED, rankDressOf } from '@/components/fx/dressed-bubble
 import type { BubbleDress } from '@/data/bubbles';
 import { EmojiText } from '@/components/ReactionArt';
 import { RoomShareChip } from '@/components/room-share-chip';
+import { SwipeReply } from '@/components/swipe-reply';
 import { Text, TextInput } from '@/components/text';
+import { MentionPicks } from '@/components/mention-picks';
 import { Avatar, GradientButton, Header } from '@/components/ui';
 import { CHAT_GIFT_IDS, KABILE_ROUTES } from '@/data/kabile';
 import { GIFTS } from '@/data/mock';
@@ -44,6 +46,7 @@ import { useLooks } from '@/lib/live/looks';
 import { refreshRank, useMyRank } from '@/lib/live/rank';
 import { everyWhileActive } from '@/lib/live/while-active';
 import { uploadPhoto } from '@/lib/live/profile';
+import { insertMention, mentionedIds, mentionQuery } from '@/lib/room-mention';
 import { getSession } from '@/lib/room-session';
 import { makeStyles, useTheme, inMyTone } from '@/theme';
 import { voiceAudio } from '@/lib/ios-audio-policy';
@@ -102,6 +105,7 @@ export function LiveFamilyChat() {
   const trFrom = useTierName(trRight?.requiredRank ?? 3);
   const [translations, setTranslations] = useState<Record<string, Translation>>({});
   const list = useRef<FlatList<fam.ChatLine>>(null);
+  const field = useRef<ComponentRef<typeof TextInput>>(null);
   const shown = useRef<fam.ChatLine[]>([]);
   const readUpTo = useRef(0);
   const atEnd = useRef(true);
@@ -191,8 +195,16 @@ export function LiveFamilyChat() {
   const myName = members.find((m) => m.id === me)?.name;
   const rankOf = useCallback((id: string) => members.find((m) => m.id === id)?.rank ?? null, [members]);
   const may = detail?.may ?? NOBODY;
-  const query = core.mentionQuery(draft);
-  const suggestions = query === null ? [] : core.matchMembers(members, query, me);
+  const others = useMemo(() => members.filter((m) => m.id !== me), [members, me]);
+  // The family's page didn't come on opening (a weak network): an "@" asks for its people again.
+  const asking = mentionQuery(draft) !== null;
+  useEffect(() => {
+    if (asking && !detail) fam.family().then(setDetail, () => undefined);
+  }, [asking, detail]);
+  const name = (p: { id: string; name: string }) => {
+    setDraft((d) => insertMention(d, p.name));
+    setPicked((xs) => [...xs, { id: p.id, name: p.name }]);
+  };
   // A long press on a line opens its options when it has any. The lines get a function that never changes (`onLong`)
   // and reaches this render's check (`longPress`), so they (Row, memo) don't redraw on a keystroke.
   const lineCtx = { me, myRank: detail?.myRank ?? null, may, rankOf, muted, translate: translateState };
@@ -203,12 +215,26 @@ export function LiveFamilyChat() {
   });
   const onLong = useCallback((m: fam.ChatLine) => longPress.current(m), []);
 
+  // A long press on someone's photo writes "@Name " into the line (owners, 27 Dec 2026).
+  const callOut = (p: { id: string; name: string }) => {
+    if (muted || recording) return;
+    if (detail && !rankOf(p.id)) return showAlert(p.name, 'Artık ailede değil; ondan bahsedemezsin.');
+    tapHaptic();
+    name(p);
+    field.current?.focus();
+  };
+  const callOutRef = useRef(callOut);
+  useEffect(() => {
+    callOutRef.current = callOut;
+  });
+  const onName = useCallback((p: { id: string; name: string }) => callOutRef.current(p), []);
+
   const deliver = async (extra: fam.ChatSend) => {
     const text = draft.trim();
     const body: fam.ChatSend = { ...extra };
     if (text && !extra.voice) body.text = text;
     if (replyTo) body.replyTo = replyTo.id;
-    const mentions = core.mentionsIn(text, picked);
+    const mentions = mentionedIds(text, picked, others);
     if (mentions.length) body.mentions = mentions;
     const loud = announce && !extra.image && !extra.voice && !extra.room;
     if (loud) body.announce = true;
@@ -480,6 +506,8 @@ export function LiveFamilyChat() {
                   translation={translations[m.id]}
                   onTranslate={onTranslate}
                   onLong={onLong}
+                  onName={onName}
+                  onReply={core.lineActions(m, lineCtx).includes('reply') ? setReplyTo : undefined}
                   onImage={setViewing}
                 />
               );
@@ -508,26 +536,7 @@ export function LiveFamilyChat() {
                   </Pressable>
                 </View>
               )}
-              {suggestions.length > 0 && (
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" contentContainerStyle={styles.mentions} style={{ flexGrow: 0 }}>
-                  {suggestions.map((p) => (
-                    <Pressable
-                      key={p.id}
-                      style={styles.mentionChip}
-                      onPress={() => {
-                        setDraft((d) => core.applyMention(d, p.name));
-                        setPicked((xs) => [...xs, { id: p.id, name: p.name }]);
-                      }}
-                      accessibilityRole="button"
-                      accessibilityLabel={`${p.name} adlı kişiyi etiketle`}
-                    >
-                      <Avatar uri={p.avatarUrl ?? undefined} name={p.name} size={22} />
-                      <Text style={styles.name}>{p.name}</Text>
-                      <RankBadge rank={p.rank} />
-                    </Pressable>
-                  ))}
-                </ScrollView>
-              )}
+              <MentionPicks draft={draft} people={others} badge={(p) => <RankBadge rank={p.rank} />} onPick={name} />
               {announce && (
                 <View style={styles.announceNote}>
                   <Ionicons name="megaphone" size={14} color={colors.gold} />
@@ -550,6 +559,7 @@ export function LiveFamilyChat() {
                   </Pressable>
                 )}
                 <TextInput
+                  ref={field}
                   value={draft}
                   onChangeText={(t) => setDraft(t)}
                   placeholder={announce ? 'Duyurunu yaz' : 'Ailene yaz'}
@@ -613,6 +623,10 @@ type LineProps = {
   /** A tap under a translated line: original / translation. */
   onTranslate: (m: fam.ChatLine) => void;
   onLong: (m: fam.ChatLine) => void;
+  /** A long press on someone's photo: "@Name " into my line. */
+  onName: (p: { id: string; name: string }) => void;
+  /** iPhone: the line was swiped to the right (components/swipe-reply); none on a line that can't be answered. */
+  onReply?: (m: fam.ChatLine) => void;
   onImage: (uri: string) => void;
 };
 
@@ -620,7 +634,7 @@ type LineProps = {
  * A line and, over the first one of a day, the day's heading. Memo: drawn again only when the line or what it shows
  * changes (mergeLines keeps an unchanged line's object), not on a keystroke or a read that brought nothing.
  */
-const Row = memo(function Row({ newDay, ...line }: LineProps & { newDay: boolean }) {
+const Row = memo(function Row({ newDay, onReply, ...line }: LineProps & { newDay: boolean }) {
   const styles = useStyles();
   return (
     <View>
@@ -629,13 +643,15 @@ const Row = memo(function Row({ newDay, ...line }: LineProps & { newDay: boolean
           <Text style={styles.day}>{core.dayLabel(line.m.createdAt)}</Text>
         </View>
       )}
-      <Line {...line} />
+      <SwipeReply onReply={onReply && (() => onReply(line.m))}>
+        <Line {...line} />
+      </SwipeReply>
     </View>
   );
 });
 
 /** One line of the chat, drawn by its kind. */
-function Line({ m, me, names, myName, grouped, rankOf, rankBubble, translation, onTranslate, onLong: onLongLine, onImage }: LineProps) {
+function Line({ m, me, names, myName, grouped, rankOf, rankBubble, translation, onTranslate, onLong: onLongLine, onName, onImage }: Omit<LineProps, 'onReply'>) {
   const styles = useStyles();
   const { colors } = useTheme();
   const onLong = () => onLongLine(m);
@@ -698,7 +714,7 @@ function Line({ m, me, names, myName, grouped, rankOf, rankBubble, translation, 
         <EmojiText text={shownText} style={[styles.msgText, { fontWeight: '600' }]} mentions={names} me={myName} />
         {trNote(false)}
         {m.author && (
-          <Pressable onPress={() => openProfile(m.author!.id)} style={styles.announceBy} accessibilityRole="link">
+          <Pressable onPress={() => openProfile(m.author!.id)} onLongPress={mine ? undefined : () => onName(m.author!)} delayLongPress={300} style={styles.announceBy} accessibilityRole="link">
             <Avatar uri={m.author.avatarUrl ?? undefined} name={m.author.name} size={20} />
             <Text style={styles.dim}>{m.author.name}</Text>
             {rank && <RankBadge rank={rank} />}
@@ -717,7 +733,7 @@ function Line({ m, me, names, myName, grouped, rankOf, rankBubble, translation, 
         (grouped || !m.author ? (
           <View style={{ width: 32 }} />
         ) : (
-          <Pressable onPress={() => openProfile(m.author!.id)} accessibilityLabel={`${m.author.name} profili`}>
+          <Pressable onPress={() => openProfile(m.author!.id)} onLongPress={() => onName(m.author!)} delayLongPress={300} accessibilityLabel={`${m.author.name} profili`} accessibilityHint="Basılı tutunca adı mesajına yazılır">
             <Avatar uri={m.author.avatarUrl ?? undefined} name={m.author.name} size={32} />
           </Pressable>
         ))}
@@ -986,8 +1002,6 @@ const useStyles = makeStyles(({ colors, semantic, surface }) => ({
   replyBar: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 8, borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.card },
   replyAccent: { width: 3, alignSelf: 'stretch', borderRadius: 2, backgroundColor: colors.primary },
   replyName: { color: colors.primary, fontWeight: '800', fontSize: 12 },
-  mentions: { flexDirection: 'row', gap: 8, paddingHorizontal: 12, paddingVertical: 8 },
-  mentionChip: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.card, borderRadius: 999, paddingLeft: 4, paddingRight: 10, paddingVertical: 4, borderWidth: 1, borderColor: surface.rim },
   announceNote: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingTop: 8 },
   composer: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, padding: 10, borderTopWidth: 1, borderTopColor: colors.border },
   round: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },

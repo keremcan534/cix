@@ -1,8 +1,10 @@
-// Room chat @mentions (components/room/live-room): typing "@" offers the people in the room, picking one writes
+// Room chat @mentions (components/room/live-room), and the family's and the agency's chats': typing "@" offers the people in the room, picking one writes
 // "@Name " into the line, and a line that names me stands out in the feed. A mention is plain text in the line, so
 // the room chat carries it as it is. The contact filter takes any "@word" for a social media handle, so the room
 // checks a line with the mentions of people in the room written as plain names (stripMentions): "@Ayşe selam"
 // goes, "@ayse.insta" (nobody in the room) is still refused. Pure, so the unit tests run it under Node.
+
+import { normalizeText } from '@/lib/contact-filter';
 
 const lower = (s: string) => s.toLocaleLowerCase('tr-TR');
 
@@ -19,13 +21,30 @@ export function insertMention(draft: string, name: string): string {
   return `${base}@${name} `;
 }
 
-/** People whose name starts with (first) or contains what was typed; at most `max`. */
+/** Names in plain letters, kept: every keystroke after an "@" looks at the same people again. */
+const plain = new Map<string, string>();
+/** The name in plain letters without what comes before the first of them: "✨𝓔𝓬𝓮" and "ᴇᴄᴇ" are found by "ec". */
+function plainName(name: string): string {
+  let p = plain.get(name);
+  if (p === undefined) {
+    if (plain.size > 2_000) plain.clear();
+    p = normalizeText(name).replace(/^[^\p{L}\p{N}]+/u, '');
+    plain.set(name, p);
+  }
+  return p;
+}
+
+/** People whose name starts with (first) or contains what was typed, as written or in plain letters; at most `max`. */
 export function mentionPicks<T extends { name: string }>(people: T[], q: string, max = 8): T[] {
   const k = lower(q.trim());
   if (!k) return people.slice(0, max);
-  const starts = people.filter((p) => lower(p.name).startsWith(k));
-  const has = people.filter((p) => !lower(p.name).startsWith(k) && lower(p.name).includes(k));
-  return [...starts, ...has].slice(0, max);
+  const flat = normalizeText(k);
+  const at = (p: T) => {
+    if (lower(p.name).startsWith(k) || (flat && plainName(p.name).startsWith(flat))) return 0;
+    return lower(p.name).includes(k) || (flat && plainName(p.name).includes(flat)) ? 1 : 2;
+  };
+  const placed = people.map((p) => [at(p), p] as const);
+  return [0, 1].flatMap((n) => placed.filter(([x]) => x === n).map(([, p]) => p)).slice(0, max);
 }
 
 /** How many names seen in the room a visit keeps (the oldest go first). */
@@ -41,6 +60,11 @@ export function seenName(list: readonly string[], name: string | null | undefine
 }
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/**
+ * What must follow a name: one that ends in a letter or a digit must end there ("@Ayşe" isn't "@Ayşegül"); one that ends
+ * in a symbol ("Kontes⤤🅰⤣") ends with it, even with the next word written straight after.
+ */
+const edge = (n: string) => (/[\p{L}\p{N}_]$/u.test(n) ? '(?![\\p{L}\\p{N}_])' : '');
 
 /**
  * The line as the contact filter should read it: each "@Name" of someone in `names` (the room's people and me)
@@ -50,10 +74,7 @@ export function stripMentions(text: string, names: readonly string[]): string {
   const list = [...new Set(names.map((n) => n.trim()).filter((n) => n.length > 0))].sort((a, b) => b.length - a.length);
   let out = text;
   for (const n of list) {
-    // A name that ends in a letter or a digit must end there ("@Ayşe" isn't "@Ayşegül"); one that ends in a symbol
-    // ("Kontes⤤🅰⤣") ends with it, even with the next word written straight after.
-    const edge = /[\p{L}\p{N}_]$/u.test(n) ? '(?![\\p{L}\\p{N}_])' : '';
-    out = out.replace(new RegExp(`@\\s*${escape(n)}${edge}`, 'giu'), (m) => m.replace(/^@\s*/u, ''));
+    out = out.replace(new RegExp(`@\\s*${escape(n)}${edge(n)}`, 'giu'), (m) => m.replace(/^@\s*/u, ''));
   }
   return out;
 }
@@ -83,7 +104,7 @@ function namePattern(names: readonly string[]) {
   const byLower = new Map<string, string>();
   for (const n of list) if (!byLower.has(lower(n))) byLower.set(lower(n), n);
   // matchAll works on a copy of the pattern, so one kept pattern serves every line.
-  const made = { byLower, re: list.length ? new RegExp(`@\\s*(${list.map(escape).join('|')})(?![\\p{L}\\p{N}_])`, 'giu') : null };
+  const made = { byLower, re: list.length ? new RegExp(`@\\s*(${list.map((n) => escape(n) + edge(n)).join('|')})`, 'giu') : null };
   patterns.set(names, made);
   return made;
 }
@@ -117,4 +138,17 @@ export function mentionRuns(text: string, names: readonly string[]): { text: str
   }
   if (at < text.length) out.push({ text: text.slice(at) });
   return out.length ? out : [{ text }];
+}
+
+/**
+ * The ids a group chat's line names, for the server (it takes 10): the people picked from the list whose @name is still
+ * in the text, and those in `people` (not me) whose @name was written by hand. Of two with the same name, the picked one.
+ */
+export function mentionedIds(text: string, picked: readonly { id: string; name: string }[], people: readonly { id: string; name: string }[]): string[] {
+  if (!text.includes('@')) return [];
+  const key = (p: { name: string }) => lower((p.name ?? '').trim());
+  const said = new Set(mentionRuns(text, [...picked, ...people].map((p) => p.name ?? '')).flatMap((r) => (r.name === undefined ? [] : [lower(r.name)])));
+  const chosen = picked.filter((p) => said.has(key(p)));
+  const had = new Set(chosen.map(key));
+  return [...new Set([...chosen, ...people.filter((p) => said.has(key(p)) && !had.has(key(p)))].map((p) => p.id))].slice(0, 10);
 }

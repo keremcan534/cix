@@ -24,6 +24,7 @@ import { StickersHidden } from '@/components/sticker-rest';
 import { isStageSticker, liveSticker, stickerArt } from '@/lib/live/emoji-live';
 import { bigEmojiSize, emojiOnlyCount, emojiRuns } from '@/lib/emoji-text';
 import { mentionRuns } from '@/lib/room-mention';
+import { STILL_AT } from '@/lib/emoji-panel';
 import { MIRRORED_ART, MOVE_ART } from '@/lib/room-moves';
 import { restsAtOnce } from '@/lib/sticker-play';
 import { stickerIdOf, stickersOf as matchStickers, stickerText } from '@/lib/stickers';
@@ -525,7 +526,7 @@ function StickerFace({ id, size, play, at }: { id: string; size: number; play: S
   if (play === 'still' && ANIM_STILL[id]) return <Image source={ANIM_STILL[id]} style={{ width: size, height: size }} resizeMode="contain" accessibilityLabel={sticker?.name} accessibilityIgnoresInvertColors />;
   const anim = ANIM[id];
   if (anim && play === 'once' && Platform.OS === 'ios' && ANIM_STILL[id]) return <OnceSticker source={anim()} still={ANIM_STILL[id]} size={size} at={at} label={sticker?.name} fallback={sticker?.emoji ?? '❔'} />;
-  if (anim) return <LottieSticker source={anim()} size={size} play={play} label={sticker?.name} fallback={sticker?.emoji ?? '❔'} />;
+  if (anim) return <LottieSticker source={anim()} size={size} play={play} label={sticker?.name} fallback={sticker?.emoji ?? '❔'} stillAt={STILL_AT[id]} />;
   if (!src) return <Text style={{ fontSize: Math.round(size * 0.82), lineHeight: Math.round(size * 1.05) }}>{sticker?.emoji ?? '❔'}</Text>;
   return <Image source={src} style={{ width: size, height: size }} resizeMode="contain" accessibilityLabel={sticker?.name} accessibilityIgnoresInvertColors />;
 }

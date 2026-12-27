@@ -13,7 +13,7 @@
 | 3.2 Arama (ad, oda, düzenleyen, tür), yazdıkça | ✅ | 300 ms bekleyip sunucuda arar |
 | 4. Detay sayfası ve duruma göre düğmeler | ✅ | `event-detail.tsx`. "Paylaş" ve hatırlatma anahtarı Aşama 4'te eklendi |
 | 5. Başvuru formu, taslak, inceleme, ret gerekçesi, yeniden gönderme | ✅ | `event-form.tsx`; kapak 16:9 kesilip yüklenir |
-| 6. Yetkiler | ✅ | Başvuru/düzenleme/iptal: oda sahibi. Başlat/bitir: sahip ve Süper Yönetici. Katılımcıları görme: oda yöneticileri. Onay/ret/kaldırma: platform yöneticisi |
+| 6. Yetkiler | ✅ | Başvuru: oda sahibi ve odanın Süper Yöneticileri (26 Aralık 2026). Düzenleme/iptal: oda sahibi hepsini, Süper Yönetici yalnız kendi girdiğini. Başlat/bitir: sahip ve Süper Yönetici. Katılımcıları görme: oda yöneticileri. Onay/ret/kaldırma: platform yöneticisi |
 | 7. Rezervasyon (kimlik, açık mı, kapasite, mükerrer, iptal) | ✅ | Bekleme listesi için `waiting` durumu ayrıldı, açılmadı; ücretli rezervasyon yok |
 | 9. Canlı oda: başlık, süre, katılımcı, tema, bitiş, oda kapanınca bitme | ✅ | `components/events/room-events.tsx`; sunucuda her 30 sn kontrol |
 | 10. Tema ve efektler, kapatılabilir | ✅ | 12 tema (aşağıda "Etkinlik görünümü"), oda seviyesiyle açılır; "Efektleri kapat" ve "Animasyonları azalt" efekti kapatır. Görseller: GORSEL_URETIM_LISTESI § 20 |
@@ -90,6 +90,19 @@ Süren etkinliğin teması odayı baştan sona giydirir: **arka plan**, mikrofon
 - Görseller: `app/assets/events/` (`tema/`: çerçeve, 26 kareli hareketli tabaka, 50 kareli dalga, balon). Test: `app/tests/event-dress.test.ts`, `server/api/test/event-types.test.mjs`.
 
 **Panel:** "Odalar ve oyunlar › Etkinlikler" → **Etkinlikler › Etkinlik başvuruları**; "Odalar ve oyunlar › Etkinlik kuralları" → **Etkinlikler › Etkinlik kuralları**. Bekleyen başvuru sayısı menüde +1, +2 diye görünür.
+
+## Süper Yönetici etkinlik girer (26 Aralık 2026)
+
+Sahibin isteği: odada Süper Yönetici yapılmış kişiler de o oda için etkinlik girebilsin.
+
+- **Kim girer:** oda sahibi ve odanın Süper Yöneticileri (`room_admins.super`). Yönetici ve başka odanın Süper Yöneticisi giremez. Sahibin engellediği kişi ve hesabı askıda olan sahibin odası için de girilemez.
+- **Koşullar sahibinkiyle aynı:** oda seviyesi, tema seviyesi, saat çakışması, bekleyen etkinlik sınırı ve yönetim onayı.
+- **Etkinlik odanındır:** `events.owner_id` hep oda sahibi, `events.created_by` giren kişidir. Etkinlik sahibin adıyla yayınlanır. Zamanında başlatılmazsa ihlal, kim girmiş olursa olsun, sahibine yazılır; başvuru kısıtı da sahibe bakar, yani kısıtlı oda için Süper Yönetici de giremez.
+- **Düzenleme ve iptal:** sahip hepsini, Süper Yönetici yalnız kendi girdiğini. Yetkisi geri alınan kişi artık düzenleyemez ve iptal edemez; etkinlik kalır, sahibi yönetir.
+- **Kim girdi:** oda sahibi, oda yetkilileri ve panel görür ("Etkinliği giren", "Giren Süper Yönetici"); üyeler görmez.
+- **Bildirimler (Similar Ekibi ve anlık bildirim):** Süper Yönetici incelemeye gönderince ya da iptal edince sahibine; onay, ret, yayından kaldırma ve odanın kapanması hem sahibine hem girene. Taslak kimseye bildirilmez.
+- **Eski uygulama:** Süper Yönetici, sunucu canlıya çıkınca Etkinlik Merkezi › Odamın Etkinlikleri'nden başvurabilir. Oda içindeki "Etkinlik oluştur" düğmesi, "Etkinliği giren" satırı ve odaya göre kısıt uyarısı yeni sürüm ister.
+- **Teknik:** `GET /api/events/meta` `rooms[]` artık `mine` ve `blockedUntil` taşır (önce kendi odam); etkinlik ayrıntısı ve yönetim listesi `enteredBy` `{name, publicNo}` taşır. Göç yok. Test: `server/api/test/event-super.test.mjs`, `app/tests/events.test.ts`.
 
 ## Sonraya kalanlar
 

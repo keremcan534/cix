@@ -48,6 +48,7 @@ import { CONFIG_CACHE, configRoutes, gate } from './features.mjs';
 import { agencyRoutes } from './agency.mjs';
 import { agencyAdminRoutes, startAgencyJobs } from './agency-admin.mjs';
 import { agencyLevelRoutes } from './agency-levels.mjs';
+import { agencyAnalysisRoutes } from './agency-analysis.mjs';
 import { agencyChatRoutes } from './agency-chat.mjs';
 import { agencyAssistantRoutes } from './agency-assistants.mjs';
 import { agencyLeaveRoutes } from './agency-leave.mjs';
@@ -158,7 +159,7 @@ import { calendarRoutes, startCalendar, stopCalendar } from './calendar.mjs';
 import { introRoutes } from './intro-screens.mjs';
 import { TEST_ADMIN } from './test-admin.mjs';
 import { djLiveRoutes } from './dj-live.mjs';
-import { musicRoutes } from './music.mjs';
+import { musicRoutes, startMusicSweep, stopMusicSweep } from './music.mjs';
 import { danceRoutes, sendDanceFile, startDance, stopDance } from './dance.mjs';
 import { roomVideoRoutes } from './room-video.mjs';
 import { roomSeatColorRoutes, startSeatColorSweep } from './room-seat-color.mjs';
@@ -536,6 +537,7 @@ const routes = {
   ...agencyRoutes,
   ...agencyAdminRoutes,
   ...agencyLevelRoutes,
+  ...agencyAnalysisRoutes,
   ...agencyChatRoutes,
   ...agencyAssistantRoutes,
   ...agencyLeaveRoutes,
@@ -768,6 +770,7 @@ function shutdown(signal) {
   stopWomanNoticeSweep();
   stopRocketSweep();
   stopDance();
+  stopMusicSweep();
   stopTables();
   stopDecorSweep();
   stopRankMedia();
@@ -852,6 +855,8 @@ startEraseSweep();
 startWomanNoticeSweep();
 startRocketSweep();
 startDance().catch((e) => console.error('dance start', e.message));
+// Telefondaki şarkıların geçici kopyaları: gone once no room needs them (music.mjs).
+startMusicSweep();
 startTables();
 startDecorSweep();
 startEventSweep();

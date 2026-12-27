@@ -326,6 +326,18 @@ export const LICENSES: LicenseEntry[] = [
     "version": "0.1.1",
     "license": "BSD-3-Clause",
     "url": "https://github.com/xiph/rnnoise"
+  },
+  {
+    "name": "LiteRT (TensorFlow Lite)",
+    "version": "1.4.2",
+    "license": "Apache-2.0",
+    "url": "https://github.com/google-ai-edge/LiteRT"
+  },
+  {
+    "name": "MediaPipe (yüz ve arka plan modelleri)",
+    "version": "1",
+    "license": "Apache-2.0",
+    "url": "https://github.com/google-ai-edge/mediapipe"
   }
 ];
 

@@ -215,8 +215,8 @@ export type ReportType = 'user' | 'room' | 'moment' | 'comment' | 'family';
 export const reportsToServer = (type: ReportType, id: string) =>
   liveMode() && (type === 'user' ? id !== 'me' && !!toServer(id) : type === 'room' ? isServerId(id) : /^\d{1,18}$/.test(id));
 
-/** Evidence picked or gathered on the phone (owners, 17 Dec 2026): screenshots, and from a room its id and the person's lines. */
-export type ReportExtras = { photos?: readonly PickedImage[]; room?: string; lines?: readonly PersonLine[] };
+/** Evidence picked or gathered on the phone (owners, 17 Dec 2026): screenshots, from a room its id and the person's lines, and the direct messages picked (their server ids). */
+export type ReportExtras = { photos?: readonly PickedImage[]; room?: string; lines?: readonly PersonLine[]; messages?: readonly number[] };
 
 /** The screenshots put in the storage (made smaller, lib/live/profile 'report'), in order; their addresses. */
 export async function uploadReportPhotos(photos: readonly PickedImage[] = []) {
@@ -235,7 +235,7 @@ export async function liveReport(type: ReportType, id: string, reason: string, n
   const target = type === 'user' ? toServer(id) : id;
   if (!target) throw new Error('Bu kişiye şu an ulaşılamıyor');
   const photos = await uploadReportPhotos(extras?.photos);
-  const evidence = { room: extras?.room, lines: extras?.lines, photos };
+  const evidence = { room: extras?.room, lines: extras?.lines, messages: extras?.messages, photos };
   if (type === 'user') {
     await api.apiRequest('POST', '/api/report', userReportBody(target, reason, note, line, evidence));
     return;

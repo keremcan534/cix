@@ -14,13 +14,23 @@ kararı değiştirirlerse satır da değişir. Kişi, ajans ya da oda bilgisi ya
 - Hediyeler, emojiler ve Çarşı geç yüklenmez, katalog büyüse de ([`HIZLI_YUKLEME.md`](HIZLI_YUKLEME.md)). Uzun liste
   ekranda olmayanları çizmez, önbelleğe sığmayan resim eklenmez.
 
+## Şikâyet
+
+- **Boş şikâyet gelmez.** Şikâyet eden, karşı tarafın yazdığı satırları listede görüp seçer; satır yoksa açıklama ya da
+  ekran görüntüsü gerekir. Şikâyetin açıldığı her yerde (oda, profil, sohbet, görüşme) aynıdır.
+- Sistemin gönderdiği otomatik mesaj ve uygulamanın yazdığı oda adı panelde kanıt gibi görünmez.
+- Otomatik mesajı alan kişiye "otomatik mesaj" yazısı gösterilmez; bu işaret yalnız panelde.
+
 ## Oda
 
 - Oda sesini kapatan kişide ses kapalı kalır: arka plana gidip dönünce de, bağlantı yenilenince de. Başka odaya geçince
   ses gelir.
 - Müziğe dokunan bir iş ses ayarlarını bozmaz. Herkes müzik listesinde yalnız kendi eklediğini görür.
+- Çalma listesi telefondaki şarkılara kısayoldur: en çok 200, çalınca ya da oda kapanınca silinmez, sunucuda yer tutmaz.
+  Müzik penceresinin görünüşü istenmeden değiştirilmez.
 - Ajans sahibi 60 dakika kuralıyla mikten düşmez, 1. koltukta da.
 - Odadan çıkmış kişinin kartında oda yöneticisi için Yönet durur.
+- Oyun masası açıkken kazanan bandı odanın üstünde kalır, masanın altına inmez; ilk mikrofon sırası görünür.
 - Kişi kartında önce Cömertlik, sonra Yankı gelir.
 
 ## Panel

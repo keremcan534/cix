@@ -5,7 +5,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from '@/lib/router';
 import { useEffect, useState } from 'react';
-import { FlatList, Modal, Pressable, View } from 'react-native';
+import { FlatList, Modal, Pressable, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/text';
@@ -21,8 +21,8 @@ import { sheetClosed } from '@/lib/closed-sheet';
 import { useKeyboardOpen } from '@/lib/keyboard-open';
 import { callsAvailable, liveCalls, loadProfile } from '@/lib/live';
 import { isLiveUser } from '@/lib/live/messages';
-import { useSheetMax } from '@/lib/sheet-space';
 import { usePresenceVersion } from '@/lib/presence';
+import { inboxHeight } from '@/lib/room-split';
 import { useApp } from '@/store';
 import { SCRIM, colors, semantic, tonedSheet } from '@/theme';
 
@@ -47,9 +47,12 @@ export function InboxSheet({ visible, onClose, onPerson }: { visible: boolean; o
   const user = openId ? userById(openId) : null;
   const { top, bottom } = useSafeAreaInsets();
   const keyboardOpen = useKeyboardOpen();
-  // The list, and a chat lower still; over the room never above its Balkon line (lib/sheet-space).
-  const listHeight = useSheetMax(0.78);
-  const threadHeight = useSheetMax(0.6);
+  // One height in every room, for the list and a chat alike (lib/room-split inboxHeight): not tied to the Balkon line
+  // as the room's other sheets are, so with many mics it covers the lower ones while it is open.
+  const height = inboxHeight(useWindowDimensions().height);
+  // Clear of the navigation bar. A chat's reply box stands over it; the list runs under it and only its end keeps clear,
+  // so no empty band is left below the rows.
+  const foot = Math.max(12, bottom + 4);
   // A real person's chat header shows the loaded profile (name, photo, city), drawn again once it arrives.
   const [, setLoaded] = useState(0);
   useEffect(() => {
@@ -70,16 +73,14 @@ export function InboxSheet({ visible, onClose, onPerson }: { visible: boolean; o
     <Modal visible={visible} transparent animationType="slide" onRequestClose={() => (openId ? setOpenId(null) : close())}>
       <KeyboardAvoid style={[s.root, { paddingTop: top + 8 }]}>
         <Pressable style={s.backdrop} onPress={close} accessibilityLabel="Kapat" />
-        {/* The sheet runs to the screen's bottom: its reply box and last row stay over the navigation bar (not over the keyboard). */}
-        <View style={[s.sheet, { height: user ? threadHeight : listHeight, paddingBottom: keyboardOpen ? 12 : Math.max(12, bottom + 4) }]}>
+        <View style={[s.sheet, { height, paddingBottom: !user ? 0 : keyboardOpen ? 12 : foot }]}>
           <View style={s.handle} />
           {user ? (
             <ChatThread
               key={user.id}
               user={user}
               compact
-              // In the room only the newest 5 show, so the sheet stays low and the room in view; the rest open
-              // the whole chat.
+              // In the room only the newest 5 show; the rest open the whole chat.
               last={5}
               onMore={() => {
                 close();
@@ -95,6 +96,7 @@ export function InboxSheet({ visible, onClose, onPerson }: { visible: boolean; o
                   {/* Photo and name open the person's card over the room (closing this sheet), as in the room's rows. */}
                   <Pressable
                     style={s.who}
+                    hitSlop={{ top: 6, bottom: 4 }}
                     onPress={() => {
                       const id = user.id;
                       close();
@@ -137,13 +139,13 @@ export function InboxSheet({ visible, onClose, onPerson }: { visible: boolean; o
           ) : (
             <>
               <View style={s.head}>
-                <Text style={[s.name, { flex: 1, fontSize: 17 }]}>Mesajlar</Text>
+                <Text style={[s.name, { flex: 1, fontSize: 16 }]}>Mesajlar</Text>
                 <Pressable
                   onPress={() => {
                     close();
                     router.push('/mesajlar');
                   }}
-                  hitSlop={8}
+                  hitSlop={{ top: 13, bottom: 13, left: 12, right: 6 }}
                   accessibilityLabel="Tüm mesajlar"
                 >
                   <Text style={s.link}>Tümü</Text>
@@ -152,12 +154,11 @@ export function InboxSheet({ visible, onClose, onPerson }: { visible: boolean; o
                   <Ionicons name="close" size={24} color={colors.textDim} />
                 </Pressable>
               </View>
-              <Text style={[s.dim, { paddingHorizontal: 16 }]}>Odadan çıkmadan cevap ver; oda arkada devam eder.</Text>
               <FlatList
                 data={convs}
                 extraData={presence}
                 keyExtractor={(c) => c.id}
-                contentContainerStyle={{ paddingVertical: 8 }}
+                contentContainerStyle={{ paddingTop: 4, paddingBottom: foot }}
                 ListEmptyComponent={<Text style={[s.dim, { textAlign: 'center', paddingTop: 40 }]}>Henüz mesajın yok.</Text>}
                 renderItem={({ item }) => {
                   const u = userById(item.userId);
@@ -165,7 +166,7 @@ export function InboxSheet({ visible, onClose, onPerson }: { visible: boolean; o
                   return (
                     <Pressable style={({ pressed }) => [s.row, pressed && { backgroundColor: 'rgba(255,255,255,0.05)' }]} onPress={() => setOpenId(u.id)} accessibilityLabel={`${u.name} ile sohbet`}>
                       <View>
-                        <Avatar uri={u.avatar} size={46} online={u.online} />
+                        <Avatar uri={u.avatar} size={40} online={u.online} />
                         {item.unread > 0 && (
                           <View style={s.badge}>
                             <Text style={s.badgeText}>{item.unread > 99 ? '99+' : item.unread}</Text>
@@ -199,27 +200,26 @@ export function InboxSheet({ visible, onClose, onPerson }: { visible: boolean; o
 const s = tonedSheet({
   root: { flex: 1, backgroundColor: SCRIM },
   backdrop: { flex: 1 },
-  // Its height from lib/sheet-space: the list, or a chat (the newest 5 messages) lower, the room in view above it.
+  // Its height from lib/room-split inboxHeight; it gives way (flexShrink) only to the keyboard.
   sheet: {
     flexShrink: 1,
     backgroundColor: colors.card,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    paddingTop: 8,
-    paddingBottom: 12,
+    paddingTop: 6,
     borderTopWidth: 1,
     borderColor: 'rgba(255,255,255,0.12)',
     boxShadow: '0 -10px 30px rgba(0,0,0,0.45)',
     overflow: 'hidden',
   },
-  handle: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: colors.border, marginBottom: 6 },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: colors.border },
+  handle: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: colors.border, marginBottom: 2 },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 4, borderBottomWidth: 1, borderBottomColor: colors.border },
   who: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
   name: { color: '#fff', fontWeight: '700', fontSize: 15 },
   dim: { color: colors.textDim, fontSize: 12 },
   link: { color: semantic.action, fontWeight: '700', fontSize: 14, marginRight: 6 },
   time: { color: colors.textDim, fontSize: 11 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 10 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 6 },
   badge: { position: 'absolute', top: -2, right: -4, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, backgroundColor: semantic.social, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: colors.card },
   badgeText: { color: '#fff', fontSize: 10, fontWeight: '800' },
 });

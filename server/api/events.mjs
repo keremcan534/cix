@@ -1,17 +1,18 @@
-// Etkinlik Merkezi: events a room's owner applies for, the platform's review, reservations, the run in the live
-// room, and the admin's tools. The pure rules (themes, states, time windows, plan checks) are in event-rules.mjs, the
+// Etkinlik Merkezi: events a room's owner or its Süper Yönetici applies for, the platform's review, reservations, the
+// run in the live room, and the admin's tools. The pure rules (themes, states, time windows, plan checks) are in event-rules.mjs, the
 // limits in Canlı ayarlar › Etkinlikler (live-registry.mjs EVENT_RULES).
 //
 //   GET  /api/events?status=&cat=&when=&sort=&following=&q=&tz=&skip=  → { events, more }   Etkinlik Alanı
-//   GET  /api/events/meta                     → { categories, themes, rules, rooms }      the form's choices, my rooms
+//   GET  /api/events/meta                     → { categories, themes, rules, rooms, blockedUntil }  the form's choices,
+//                                               the rooms I may apply for ({ mine, blockedUntil } each; mine first)
 //   GET  /api/events/one?id=                  → { event }                                  one event, with what I may do
 //   GET  /api/events/mine                     → { events, reserved }                       Odamın Etkinlikleri, my places
 //   GET  /api/events/room?room=               → { running, upcoming, recent }              the room's own events
 //   GET  /api/events/people?id=               → { reservations, participants }             (room staff, admins)
 //   POST /api/events          { room, category, theme?, title, description?, rules?, coverUrl?, startsAt, minutes,
-//                               capacity?, reservation?, visibility?, draft? }  → { event }  (the room's owner)
-//   POST /api/events/edit     { id, …the same }  → { event }   (the owner; an admin keeps the status)
-//   POST /api/events/cancel   { id, reason? }    → { event }   (the owner or an admin; before it starts)
+//                               capacity?, reservation?, visibility?, draft? }  → { event }  (the room's owner or Süper Yönetici)
+//   POST /api/events/edit     { id, …the same }  → { event }   (the owner, the Süper Yönetici who entered it; an admin keeps the status)
+//   POST /api/events/cancel   { id, reason? }    → { event }   (the same people; before it starts)
 //   POST /api/events/start    { id }             → { event }   (the owner or a Süper Yönetici, near its time)
 //   POST /api/events/end      { id }             → { event }   (the owner, a Süper Yönetici or an admin)
 //   POST /api/events/reserve  { id }             → { event }
@@ -29,6 +30,10 @@
 //   POST /api/admin/events/categories { id?, name, icon, theme, sort, active } → { category } (admin)
 //   POST /api/admin/events/categories/remove { id } → { removed }                            (admin)
 //   GET  /api/admin/events/report?days=          → { report }                                  (admin) every room
+//
+// An event is always the room owner's (owner_id): its host, its strikes, the report, blocks. created_by is who entered
+// it. A Süper Yönetici (owners, 26 Dec 2026) enters one under the owner's own limits, edits and cancels only what they
+// entered and only while they hold the rank; the owner is told of it, and both hear the platform's decision.
 //
 // The server alone decides an event's state: the app's clock and timer only show it. A sweep (EVENT_SWEEP_MS) starts
 // events whose time has come in an open room, ends those past their time, and ends those left unstarted past the
@@ -71,7 +76,7 @@ import { live } from './live-settings.mjs';
 import { keyOf, verifyUpload } from './media.mjs';
 import { panelDetail } from './panel.mjs';
 import { notify } from './push.mjs';
-import { liveKitName, rankOf, roomLevel, roomRow } from './rooms.mjs';
+import { adminBarred, liveKitName, rankOf, roomLevel, roomRow } from './rooms.mjs';
 
 const PAGE = 20;
 const MAX_SKIP = 400;
@@ -94,11 +99,11 @@ function rules() {
 }
 
 const SELECT = `SELECT e.*, c.name AS cat_name, c.icon AS cat_icon, r.title AS room_title, r.closed_at AS room_closed, r.room_type,
-                       o.name AS host_name, o.avatar_url AS host_avatar, o.public_no AS host_no,
+                       o.name AS host_name, o.avatar_url AS host_avatar, o.public_no AS host_no, mk.name AS maker_name, mk.public_no AS maker_no,
                        (SELECT count(*) FROM event_reservations x WHERE x.event_id = e.id AND x.status IN ('confirmed', 'attended', 'missed'))::int AS reserved,
                        (SELECT count(*) FROM event_participants p WHERE p.event_id = e.id)::int AS came,
                        (SELECT x.status FROM event_reservations x WHERE x.event_id = e.id AND x.user_id = $1) AS my_reservation
-                  FROM events e JOIN event_categories c ON c.id = e.category JOIN rooms r ON r.id = e.room_id JOIN users o ON o.id = e.owner_id`;
+                  FROM events e JOIN event_categories c ON c.id = e.category JOIN rooms r ON r.id = e.room_id JOIN users o ON o.id = e.owner_id JOIN users mk ON mk.id = e.created_by`;
 /** Neither of us blocked the other (owner `o`). */
 const NOT_BLOCKED = `NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker = $1 AND b.blocked = e.owner_id) OR (b.blocked = $1 AND b.blocker = e.owner_id))`;
 const iso = (t) => (t ? new Date(t).toISOString() : null);
@@ -134,6 +139,9 @@ function view(e) {
   };
 }
 
+/** Who entered the event when it wasn't the room's owner: for the room's staff and the platform only. */
+const enteredBy = (e) => (e.created_by === e.owner_id ? null : { name: e.maker_name ?? 'Üye', publicNo: e.maker_no === null || e.maker_no === undefined ? null : String(e.maker_no) });
+
 /** What everyone who comes gets (the team's, in the panel), as Çantam will hold it; `given`: to how many, once given. */
 function rewardView(e) {
   const item = e.reward_sku ? rewardItem(e.reward_sku) : null;
@@ -159,7 +167,7 @@ async function rowOf(id, me, c = db) {
  * someone else changed it, since the request read it.
  */
 const heldRow = async (c, id) => (await c.query('SELECT * FROM events WHERE id = $1 FOR NO KEY UPDATE', [id])).rows[0];
-/** The states the owner (or an admin) may still edit or cancel. */
+/** The states an event may still be edited or cancelled in. */
 const CHANGEABLE = ['draft', 'review', 'rejected', 'upcoming'];
 const log = (c, id, actor, action, detail = {}) => c.query('INSERT INTO event_log (event_id, actor, action, detail) VALUES ($1, $2, $3, $4)', [id, actor, action, JSON.stringify(detail)]);
 /** A personal notice for each of `ids` in Similar Ekibi (where the app shows one person's notices), opening the event. */
@@ -167,10 +175,19 @@ const placeNotices = (c, ids, eventId, title, body) =>
   ids.length
     ? c.query("INSERT INTO team_notices (kind, title, body, link, target) SELECT 'event', $2, $3, $4, t FROM unnest($1::uuid[]) t", [ids, title, body.slice(0, 1000), `/?etkinlik=${eventId}`])
     : null;
+/** The Süper Yönetici who entered row `e` for its room's owner, while they still hold the rank; else null. */
+async function entrantOf(c, e) {
+  if (e.created_by === e.owner_id) return null;
+  const r = await c.query('SELECT 1 FROM room_admins a JOIN users u ON u.id = a.user_id WHERE a.room_id = $1 AND a.user_id = $2 AND a.super AND u.deleted_at IS NULL', [e.room_id, e.created_by]);
+  return r.rowCount ? e.created_by : null;
+}
 /** The line told to people whose place went with a cancelled event. */
 const cancelText = (title, reason) => (reason ? `“${title}” iptal edildi. Neden: ${reason}` : `“${title}” iptal edildi.`);
 
-/** What `me` may see and do with row `e`: my rank in its room, whether I am an admin; a 404 when it isn't mine to see. */
+/**
+ * What `me` may see and do with row `e`: my rank in its room, whether I am an admin, whether I organise it (its owner,
+ * or the Süper Yönetici who entered it, while they are one); a 404 when it isn't mine to see.
+ */
 async function accessOf(e, me) {
   const admin = me.role === 'admin';
   const rank = await rankOf({ id: e.room_id, owner: e.owner_id }, me.id);
@@ -178,7 +195,8 @@ async function accessOf(e, me) {
   // An application is the room's and the platform's business until it is approved.
   const open = e.status === 'approved' || e.status === 'cancelled';
   if (!admin && rank < 1 && (!open || blocked)) throw new HttpError(404, 'Etkinlik bulunamadı');
-  return { admin, rank, owner: e.owner_id === me.id };
+  const owner = e.owner_id === me.id;
+  return { admin, rank, owner, organiser: owner || (rank >= 2 && e.created_by === me.id) };
 }
 
 /** One event with what `me` may do with it (and, for its staff and admins, its history). */
@@ -195,8 +213,8 @@ async function detail(id, me) {
     cancelReason: e.cancel_reason ?? null,
     rank: a.rank,
     can: {
-      edit: (a.owner || a.admin) && CHANGEABLE.includes(state),
-      cancel: (a.owner || a.admin) && CHANGEABLE.includes(state),
+      edit: (a.organiser || a.admin) && CHANGEABLE.includes(state),
+      cancel: (a.organiser || a.admin) && CHANGEABLE.includes(state),
       start: a.rank >= 2 && state === 'upcoming' && !e.room_closed && mayStartAt(new Date(e.starts_at).getTime(), now, r.grace),
       end: (a.rank >= 2 || a.admin) && state === 'live',
       reserve: state === 'upcoming' && e.reservation && !e.room_closed && !['confirmed'].includes(e.my_reservation ?? ''),
@@ -214,6 +232,7 @@ async function detail(id, me) {
   // Taken down by the platform (not cancelled by its organiser): a shared link says so.
   out.removed = e.status === 'cancelled' && (await db.query("SELECT 1 FROM event_log WHERE event_id = $1 AND action = 'remove' LIMIT 1", [e.id])).rowCount > 0;
   if (a.rank >= 1 || a.admin) {
+    out.enteredBy = enteredBy(e);
     const h = await db.query('SELECT l.action, l.detail, l.created_at, u.name FROM event_log l LEFT JOIN users u ON u.id = l.actor WHERE l.event_id = $1 ORDER BY l.id DESC LIMIT 30', [e.id]);
     out.history = h.rows.map((x) => ({ action: x.action, by: x.name ?? 'Sistem', at: iso(x.created_at), detail: x.detail }));
   }
@@ -229,6 +248,20 @@ async function blockedUntil(ownerId, r) {
   const until = new Date(x.last).getTime() + r.blockDays * DAY;
   return until > Date.now() ? new Date(until) : null;
 }
+/** Refused unless `me` may apply for events of `room`: its owner, or its Süper Yönetici while they may stand in for the owner. */
+async function mayApply(room, me) {
+  if (room.owner === me.id) return;
+  if ((await rankOf(room, me.id)) < 2) throw new HttpError(403, 'Etkinlik başvurusunu oda sahibi veya Süper Yönetici yapar');
+  const barred = await adminBarred(room, me.id);
+  if (barred === 'owner') throw new HttpError(403, 'Oda sahibinin hesabı askıda; etkinlik başvurusu şu an yapılamaz');
+  if (barred) throw new HttpError(403, 'Bu odaya giremezsin');
+}
+/** Similar Ekibi's line and a push to the room's owner about the event their Süper Yönetici sent for review. */
+const toldOwner = (name, title, startsAt, again) =>
+  again
+    ? { title: 'Odandaki etkinlik değişti', body: `${name} “${title}” etkinliğini değiştirdi; yeniden incelemede. Başlangıç: ${trTime(startsAt)}.` }
+    : { title: 'Odana etkinlik girildi', body: `${name} “${title}” etkinliğini girdi; şimdi incelemede. Başlangıç: ${trTime(startsAt)}. İstemezsen etkinliğin sayfasından iptal edebilirsin.` };
+const pushEvent = (ids, id, { title, body }) => notify(ids, { title, body, data: { type: 'event', id: String(id) } });
 /** Another event of the room waiting for review or still to come in [from, to). */
 const clash = async (c, roomId, from, to, except = 0) =>
   (await c.query("SELECT 1 FROM events WHERE room_id = $1 AND id <> $4 AND status IN ('review', 'approved') AND ended_at IS NULL AND starts_at < $3 AND ends_at > $2 LIMIT 1", [roomId, from, to, except])).rowCount > 0;
@@ -524,8 +557,9 @@ export async function closeRoomEvents(roomId, actor) {
   try {
     const running = await db.query('SELECT id FROM events WHERE room_id = $1 AND started_at IS NOT NULL AND ended_at IS NULL', [roomId]);
     for (const { id } of running.rows) await tx((c) => finish(c, id, 'room_closed', actor));
-    const later = await db.query("SELECT id, title FROM events WHERE room_id = $1 AND status IN ('draft', 'review', 'approved') AND started_at IS NULL AND ended_at IS NULL", [roomId]);
-    for (const { id, title } of later.rows) {
+    const later = await db.query("SELECT id, title, room_id, owner_id, created_by FROM events WHERE room_id = $1 AND status IN ('draft', 'review', 'approved') AND started_at IS NULL AND ended_at IS NULL", [roomId]);
+    for (const e of later.rows) {
+      const { id, title } = e;
       const who = await tx(async (c) => {
         // Only one still not started: a start in between leaves it running, and the sweep ends it (room_closed).
         const x = await c.query(
@@ -534,7 +568,8 @@ export async function closeRoomEvents(roomId, actor) {
         );
         if (!x.rowCount) return [];
         await log(c, id, actor, 'cancel', { reason: 'Oda kapatıldı' });
-        const ids = (await c.query("SELECT user_id FROM event_reservations WHERE event_id = $1 AND status = 'confirmed'", [id])).rows.map((x) => x.user_id);
+        const places = (await c.query("SELECT user_id FROM event_reservations WHERE event_id = $1 AND status = 'confirmed'", [id])).rows.map((x) => x.user_id);
+        const ids = [...new Set([...places, await entrantOf(c, e)])].filter(Boolean);
         await placeNotices(c, ids, id, 'Etkinlik iptal edildi', cancelText(title, 'Oda kapatıldı.'));
         return ids;
       });
@@ -738,14 +773,26 @@ export const eventRoutes = {
     const me = await auth(req);
     const r = rules();
     const cats = await db.query('SELECT id, name, icon, theme FROM event_categories WHERE active ORDER BY sort, name');
-    const rooms = await db.query('SELECT r.id, r.title, u.room_xp FROM rooms r JOIN users u ON u.id = r.owner WHERE r.owner = $1 AND r.closed_at IS NULL ORDER BY r.created_at DESC', [me.id]);
-    const until = rooms.rowCount ? await blockedUntil(me.id, r) : null;
+    // My own rooms first (an older app starts the form on the first), then those I am Süper Yönetici of.
+    const found = await db.query(
+      `SELECT r.id, r.title, r.owner, u.room_xp FROM rooms r JOIN users u ON u.id = r.owner
+        WHERE r.closed_at IS NULL AND (r.owner = $1 OR r.id IN (SELECT a.room_id FROM room_admins a WHERE a.user_id = $1 AND a.super))
+        ORDER BY (r.owner = $1) DESC, r.created_at DESC LIMIT 30`,
+      [me.id],
+    );
+    const rooms = [];
+    for (const x of found.rows) {
+      const mine = x.owner === me.id;
+      if (mine || !(await adminBarred(x, me.id))) rooms.push({ id: x.id, title: x.title, level: roomLevel(x.room_xp ?? 0), mine, blockedUntil: iso(await blockedUntil(x.owner, r)) });
+    }
+    // Older apps know one block for everything: only when no room of mine is free, until the first one is.
+    const until = rooms.length && rooms.every((x) => x.blockedUntil) ? rooms.map((x) => x.blockedUntil).sort()[0] : null;
     return {
       categories: cats.rows,
       themes: THEMES,
       rules: { minRoomLevel: r.minLevel, minLeadMinutes: r.minLead, maxMinutes: r.maxMinutes, maxCapacity: r.maxCapacity, graceMinutes: r.grace, earlyMinutes: EARLY_START_MINUTES, strikeLimit: r.strikeLimit, blockDays: r.blockDays, reminders: r.reminders },
-      rooms: rooms.rows.map((x) => ({ id: x.id, title: x.title, level: roomLevel(x.room_xp ?? 0) })),
-      blockedUntil: iso(until),
+      rooms,
+      blockedUntil: until,
     };
   },
 
@@ -814,13 +861,22 @@ export const eventRoutes = {
     limit(`event-apply:${me.id}`, 10, 'Çok sık başvuru yapıyorsun, biraz bekle');
     const room = await roomRow(b.room);
     if (room.closed_at) throw new HttpError(410, 'Oda kapandı');
-    if (room.owner !== me.id) throw new HttpError(403, 'Etkinlik başvurusunu oda sahibi yapar');
+    await mayApply(room, me);
+    const own = room.owner === me.id;
     const r = rules();
     if (roomLevel(room.owner_room_xp ?? 0) < r.minLevel) throw new HttpError(403, `Etkinlik başvurusu Lv.${r.minLevel} ve üstü odalar için`);
-    const until = await blockedUntil(me.id, r);
-    if (until) throw new HttpError(403, `Zamanında başlatılmayan etkinlikler nedeniyle ${trTime(until)} tarihine kadar yeni başvuru yapamazsın`);
+    // The owner's strikes hold whoever applies: a Süper Yönetici is no way round them.
+    const until = await blockedUntil(room.owner, r);
+    if (until)
+      throw new HttpError(
+        403,
+        own
+          ? `Zamanında başlatılmayan etkinlikler nedeniyle ${trTime(until)} tarihine kadar yeni başvuru yapamazsın`
+          : `Zamanında başlatılmayan etkinlikler nedeniyle bu oda ${trTime(until)} tarihine kadar yeni başvuru yapamaz`,
+      );
     const f = await formOf(b, me, room, r);
     const draft = b.draft === true;
+    const told = own || draft ? null : toldOwner(me.name ?? 'Üye', f.title, f.startsAt, false);
     const id = await tx(async (c) => {
       // One application at a time per room, so two can't both pass the clash check.
       await c.query('SELECT 1 FROM rooms WHERE id = $1 FOR UPDATE', [room.id]);
@@ -829,12 +885,14 @@ export const eventRoutes = {
       if (!draft && (await clash(c, room.id, f.startsAt, f.endsAt))) throw new HttpError(409, 'Bu saatlerde odanın başka bir etkinliği var');
       const x = await c.query(
         `INSERT INTO events (room_id, owner_id, created_by, category, theme, title, description, rules, cover_url, starts_at, ends_at, capacity, reservation, visibility, status, submitted_at)
-         VALUES ($1, $2, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING id`,
-        [room.id, me.id, f.category, f.theme, f.title, f.description, f.rules, f.cover, f.startsAt, f.endsAt, f.capacity, f.reservation, f.visibility, draft ? 'draft' : 'review', draft ? null : new Date()],
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING id`,
+        [room.id, room.owner, me.id, f.category, f.theme, f.title, f.description, f.rules, f.cover, f.startsAt, f.endsAt, f.capacity, f.reservation, f.visibility, draft ? 'draft' : 'review', draft ? null : new Date()],
       );
       await log(c, x.rows[0].id, me.id, draft ? 'draft' : 'apply');
+      if (told) await placeNotices(c, [room.owner], x.rows[0].id, told.title, told.body);
       return x.rows[0].id;
     });
+    if (told) pushEvent([room.owner], id, told);
     return { event: await detail(id, me) };
   },
 
@@ -844,21 +902,22 @@ export const eventRoutes = {
     limit(`event-apply:${me.id}`, 20, 'Çok sık değişiklik yapıyorsun, biraz bekle');
     const e = await rowOf(b.id, me.id);
     const a = await accessOf(e, me);
-    if (!a.owner && !a.admin) throw new HttpError(403, 'Etkinliği oda sahibi düzenler');
+    if (!a.organiser && !a.admin) throw new HttpError(403, a.rank >= 2 ? 'Süper Yönetici yalnız kendi girdiği etkinliği düzenler' : 'Etkinliği oda sahibi veya giren Süper Yönetici düzenler');
     const editable = (x) => {
       if (!CHANGEABLE.includes(stateOf(x))) throw new HttpError(409, 'Başlamış, bitmiş ya da iptal edilmiş etkinlik düzenlenemez');
     };
     editable(e);
     const room = await roomRow(e.room_id);
     if (room.closed_at) throw new HttpError(410, 'Oda kapandı');
+    if (a.organiser && !a.owner) await mayApply(room, me);
     const f = await formOf(b, me, room, rules(), e.cover_url, e.theme);
-    const was = await tx(async (c) => {
+    const { was, told } = await tx(async (c) => {
       await c.query('SELECT 1 FROM rooms WHERE id = $1 FOR UPDATE', [e.room_id]);
       const x = await heldRow(c, e.id);
       editable(x);
       if (f.lockedTheme && f.theme !== x.theme) throw new HttpError(403, f.lockedTheme);
-      // The owner's change goes back to review (a draft stays one if they keep it so); an admin's keeps the status.
-      const status = a.admin && !a.owner ? x.status : b.draft === true && x.status === 'draft' ? 'draft' : 'review';
+      // Its organiser's change goes back to review (a draft stays one if they keep it so); an admin's keeps the status.
+      const status = a.admin && !a.organiser ? x.status : b.draft === true && x.status === 'draft' ? 'draft' : 'review';
       if (status !== 'draft' && (await clash(c, e.room_id, f.startsAt, f.endsAt, e.id))) throw new HttpError(409, 'Bu saatlerde odanın başka bir etkinliği var');
       await c.query(
         `UPDATE events SET category = $2, theme = $3, title = $4, description = $5, rules = $6, cover_url = $7, starts_at = $8, ends_at = $9,
@@ -868,8 +927,12 @@ export const eventRoutes = {
         [e.id, f.category, f.theme, f.title, f.description, f.rules, f.cover, f.startsAt, f.endsAt, f.capacity, f.reservation, f.visibility, status],
       );
       await log(c, e.id, me.id, 'edit', { status });
-      return stateOf(x);
+      // Sent for review by the Süper Yönetici: the owner hears of it, not of each change while it waits there.
+      const news = a.organiser && !a.owner && status === 'review' && x.status !== 'review' ? toldOwner(me.name ?? 'Üye', f.title, f.startsAt, x.status !== 'draft') : null;
+      if (news) await placeNotices(c, [e.owner_id], e.id, news.title, news.body);
+      return { was: stateOf(x), told: news };
     });
+    if (told) pushEvent([e.owner_id], e.id, told);
     if (was === 'upcoming') announceRoom(liveKitName(e.room_id));
     return { event: await detail(e.id, me) };
   },
@@ -879,21 +942,30 @@ export const eventRoutes = {
     const b = await readJson(req);
     const e = await rowOf(b.id, me.id);
     const a = await accessOf(e, me);
-    if (!a.owner && !a.admin) throw new HttpError(403, 'Etkinliği oda sahibi iptal eder');
+    if (!a.organiser && !a.admin) throw new HttpError(403, a.rank >= 2 ? 'Süper Yönetici yalnız kendi girdiği etkinliği iptal eder' : 'Etkinliği oda sahibi veya giren Süper Yönetici iptal eder');
     const cancellable = (x) => {
       if (!CHANGEABLE.includes(stateOf(x))) throw new HttpError(409, stateOf(x) === 'live' ? 'Süren etkinlik iptal edilemez; bitirebilirsin' : 'Etkinlik zaten sona erdi');
     };
     cancellable(e);
     const reason = b.reason === undefined || b.reason === null || b.reason === '' ? null : await publicText(b.reason, 3, 300, 'İptal nedeni', me, 'event', 'cancel');
-    const { who, row } = await tx(async (c) => {
+    const { who, row, told } = await tx(async (c) => {
       const x = await heldRow(c, e.id);
       cancellable(x);
       await c.query("UPDATE events SET status = 'cancelled', cancel_reason = $2, cancelled_by = $3, cancelled_at = now(), updated_at = now() WHERE id = $1", [e.id, reason, me.id]);
       await log(c, e.id, me.id, 'cancel', reason ? { reason } : {});
-      const ids = (await c.query("SELECT user_id FROM event_reservations WHERE event_id = $1 AND status = 'confirmed'", [e.id])).rows.map((r) => r.user_id);
+      // The owner hears that their Süper Yönetici cancelled it (a draft they were never told of stays quiet); someone
+      // else's cancel is told to its organisers as it is to those with a place. Each of them once.
+      const name = me.name ?? 'Üye';
+      const said = reason ? `${name} “${x.title}” etkinliğini iptal etti. Neden: ${reason}` : `${name} “${x.title}” etkinliğini iptal etti.`;
+      const news = !a.owner && a.organiser && x.status !== 'draft' ? { title: 'Odandaki etkinlik iptal edildi', body: said } : null;
+      if (news) await placeNotices(c, [x.owner_id], e.id, news.title, news.body);
+      const places = (await c.query("SELECT user_id FROM event_reservations WHERE event_id = $1 AND status = 'confirmed'", [e.id])).rows.map((r) => r.user_id);
+      const others = a.organiser && !a.owner ? [] : [a.owner ? null : x.owner_id, await entrantOf(c, x)].filter((u) => u !== me.id);
+      const ids = [...new Set([...places, ...others])].filter((u) => u && !(news && u === x.owner_id));
       await placeNotices(c, ids, e.id, 'Etkinlik iptal edildi', cancelText(x.title, reason));
-      return { who: ids, row: x };
+      return { who: ids, row: x, told: news };
     });
+    if (told) pushEvent([e.owner_id], e.id, told);
     if (who.length) notify(who, { title: 'Etkinlik iptal edildi', body: row.title, data: { type: 'event', id: String(e.id) } });
     if (row.status === 'approved') announceRoom(liveKitName(e.room_id));
     return { event: await detail(e.id, me) };
@@ -1040,7 +1112,7 @@ export const eventRoutes = {
     if (search) {
       args.push(likeOf(search));
       const n = args.length;
-      where.push(`(e.title ILIKE $${n} OR r.title ILIKE $${n} OR o.name ILIKE $${n})`);
+      where.push(`(e.title ILIKE $${n} OR r.title ILIKE $${n} OR o.name ILIKE $${n} OR mk.name ILIKE $${n})`);
     }
     const skip = Math.min(MAX_SKIP, Math.max(0, Number.parseInt(q.get('skip') ?? '0', 10) || 0));
     const order = status === 'review' ? 'e.submitted_at ASC NULLS LAST' : 'e.starts_at DESC';
@@ -1054,7 +1126,7 @@ export const eventRoutes = {
       )
     ).rows[0];
     return {
-      events: r.rows.slice(0, PAGE).map((e) => ({ ...view(e), rules: e.rules, submittedAt: iso(e.submitted_at), rejectReason: e.reject_reason ?? null })),
+      events: r.rows.slice(0, PAGE).map((e) => ({ ...view(e), enteredBy: enteredBy(e), rules: e.rules, submittedAt: iso(e.submitted_at), rejectReason: e.reject_reason ?? null })),
       counts,
       more: r.rowCount > PAGE,
       // What the panel may attach as an event's reward.
@@ -1074,8 +1146,8 @@ export const eventRoutes = {
     };
     reviewable(e);
     const status = b.approve ? 'approved' : 'rejected';
-    // The row as the owner left it: they may have cancelled or changed it since the request read it.
-    const row = await tx(async (c) => {
+    // The row as its organiser left it: they may have cancelled or changed it since the request read it.
+    const { row, entrant } = await tx(async (c) => {
       await c.query('SELECT 1 FROM rooms WHERE id = $1 FOR UPDATE', [e.room_id]);
       const x = await heldRow(c, e.id);
       reviewable(x);
@@ -1088,17 +1160,25 @@ export const eventRoutes = {
         JSON.stringify({ event: x.id, title: x.title, before: { status: x.status }, after: { status, ...(reason ? { reason } : {}) }, ...panelDetail(me) }),
         clientIp(req),
       ]);
-      // The owner reads the decision in Similar Ekibi (and the reason, on a refusal) and gets a push.
-      await c.query("INSERT INTO team_notices (kind, title, body, link, target, created_by) VALUES ('event', $1, $2, $3, $4, $5)", [
-        b.approve ? 'Etkinliğin onaylandı' : 'Etkinlik başvurun reddedildi',
-        b.approve ? `“${x.title}” Etkinlik Alanı’nda yayında. Zamanı gelince odanı açmayı unutma.` : `“${x.title}” onaylanmadı. Gerekçe: ${reason} Düzenleyip yeniden gönderebilirsin.`,
-        `/?etkinlik=${e.id}`,
-        e.owner_id,
-        me.id,
-      ]);
-      return x;
+      // The owner and the Süper Yönetici who entered it read the decision in Similar Ekibi (and the reason, on a
+      // refusal) and get a push.
+      const by = await entrantOf(c, x);
+      for (const to of [x.owner_id, by].filter(Boolean)) {
+        await c.query("INSERT INTO team_notices (kind, title, body, link, target, created_by) VALUES ('event', $1, $2, $3, $4, $5)", [
+          b.approve ? 'Etkinliğin onaylandı' : 'Etkinlik başvurun reddedildi',
+          b.approve
+            ? to === by
+              ? `“${x.title}” Etkinlik Alanı’nda yayında. Zamanı gelince odayı açmayı unutma.`
+              : `“${x.title}” Etkinlik Alanı’nda yayında. Zamanı gelince odanı açmayı unutma.`
+            : `“${x.title}” onaylanmadı. Gerekçe: ${reason} Düzenleyip yeniden gönderebilirsin.`,
+          `/?etkinlik=${e.id}`,
+          to,
+          me.id,
+        ]);
+      }
+      return { row: x, entrant: by };
     });
-    notify([e.owner_id], { title: b.approve ? 'Etkinliğin onaylandı' : 'Etkinlik başvurun reddedildi', body: row.title, data: { type: 'event', id: String(e.id) } });
+    notify([e.owner_id, entrant].filter(Boolean), { title: b.approve ? 'Etkinliğin onaylandı' : 'Etkinlik başvurun reddedildi', body: row.title, data: { type: 'event', id: String(e.id) } });
     if (b.approve) announceRoom(liveKitName(e.room_id));
     return { event: await detail(e.id, me) };
   },
@@ -1126,7 +1206,9 @@ export const eventRoutes = {
         JSON.stringify({ event: x.id, title: x.title, reason, before: { status: x.status, state: stateOf(x) }, after: { status: 'cancelled', ...(x.started_at ? { endReason: 'admin' } : {}) }, ...panelDetail(me) }),
         clientIp(req),
       ]);
-      const ids = (await c.query("SELECT user_id FROM event_reservations WHERE event_id = $1 AND status = 'confirmed'", [e.id])).rows.map((r) => r.user_id);
+      // The Süper Yönetici who entered it is told as those with a place are.
+      const places = (await c.query("SELECT user_id FROM event_reservations WHERE event_id = $1 AND status = 'confirmed'", [e.id])).rows.map((r) => r.user_id);
+      const ids = [...new Set([...places, await entrantOf(c, x)])].filter(Boolean);
       await placeNotices(c, ids, e.id, 'Etkinlik yayından kaldırıldı', `“${x.title}” yayından kaldırıldı. Neden: ${reason}`);
       return { who: ids, row: x };
     });

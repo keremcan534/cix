@@ -15,6 +15,21 @@ Son güncelleme: preview-96 sonrası (Küçült, çanta yağmuru, @bahset düzel
 
 ---
 
+## 27 Aralık 2026: emoji listesindeki boşluklar (yeni derlemeyle)
+
+- **Telefonda denenmeli:** Sabit › Emoji'de Müzik'in üçüncü yeri (Eller havaya) boş, Muzip ise yüzsüz sarı bir top
+  görünüyordu: liste animasyonun ilk karesini gösterir, onlarınki böyle. Artık ortadaki kareleri gösterilir; atılınca
+  eskisi gibi oynarlar.
+- Yüzlerin son satırında iki emoji kalıyordu (Gül ve Midem bulandı eklenince 52 oldu). Benzeri olan İğrenç ve Neşeli
+  listeden kalktı, satırlar beşer dolu. Eskiden gönderilenler görünür, Favoriler'deki kalır.
+- Penguen, Sahne ve VIP paketlerinde dolmayan son satır ortada durur.
+
+## 27 Aralık 2026: isimdeki harf emojisi hep renkli (yalnız sunucu)
+
+- Kullanıcı adındaki 🅰️ 🅱️ 🅾️ 🅿️ emojisi kiminde siyah, kiminde kırmızı görünüyordu: siyah olanlarda emojinin görünmeyen
+  renk işareti eksikti. Artık ad kaydedilirken (kayıt, profil, panelden ad düzeltme) işaret eklenir, eski adları geçiş 335
+  düzeltir. Normal harfler, mesajlar ve oda adları değişmez. İşaretle 40 karakteri aşan ad olduğu gibi kalır.
+
 ## 20 Aralık 2026: İngilizce ve Azerbaycanca (yeni derlemeyle, 1.2.7'den sonraki sürüm)
 
 - Ayarlar › Görünüm ve erişilebilirlik › **Dil**: Otomatik, Türkçe, English, Azərbaycanca. Seçince uygulama yeniden açılır.
@@ -310,6 +325,11 @@ Ayrıntı: [`AILE_FAZ6.md`](AILE_FAZ6.md).
   gibi o anki ücreti öder. Ücret göstermeyen yerler de eskisi gibi o anki ücretle gider: Selam düğmesi, etkinlik ve oda
   paylaşımı, sohbetteki cevapsız arama satırından geri arama, odadaki Mesajlar penceresinden arama.
 - **Arama sırasında:** ödeyen taraf dakika ücretini ve harcadığını görmez; arama bitince yalnız süreyi görür (harcama cüzdan geçmişinde ve Aramalar listesinde). Kazanan taraf her dakika kazandığı elması ve büyüyen toplamı görür, 5 dakikada bir daha büyük bir teşvik notu çıkar; bitişte kazandığı elması görür.
+- **Aramada ses nereden çıkar (27 Aralık 2026, yeni sürüm):** sesli arama ve sesli Hemen Tanış **ahizeden** başlar; eskiden
+  odanın ses ayarını kullandığı için kendiliğinden hoparlörden geliyordu. Görüntülü arama hoparlörden başlar. Kulaklık ya da
+  Bluetooth bağlıysa ses oradan gelir, arama sırasında takılınca da ona geçer. Görüşme ekranındaki hoparlör düğmesi açar,
+  kapatır. Sesli aramada telefon kulağa gelince ekran kararır. Arama bitince odanın sesi eskisi gibi hoparlörden sürer;
+  odaların ses ayarına dokunulmaz. Kural: `app/src/lib/call-output.ts`, telefon tarafı `app/modules/similar-call-audio`.
 - **Yarım kalan arama ve eşleşmeler (Aralık 2026):**
   - **Sunucu (eski APK dahil):** Hemen Tanış'ta beklerken çıkan kişiyi sunucu tam o anda biriyle eşleştirmişse, eşleşme artık çıkışta ücretsiz kapanır. Eskiden çıkan kişinin telefonunda ekransız sürüyordu: karşı taraf sessiz bir görüşme görüyor, ödeyen dakika ücreti ödüyordu. Ayrıntı: [`HEMEN_TANIS.md`](HEMEN_TANIS.md) › Beklerken çıkış.
   - **Yeni APK:** arama kurulurken ("Aranıyor…" yazarken) basılan İptal aramayı iptal eder; eskiden arama karşı tarafta çalmaya devam ediyor, küçük pencereye düşüyordu. Geri tuşu eskisi gibi aramayı küçültür. Görüşme bittikten sonra geç gelen ses bağlantısıyla artık görüşme odasına girilmez; eskiden telefon boş bir görüşmede kalabiliyor, odalar sessiz kalıyor, mikrofon "Görüşmedesin" diyordu. Telefon görüşmenin bittiğini görmeden "açık görüşme yok" bilgisini alırsa da görüşme odasından çıkar. Telefonda denenmeli.
@@ -330,6 +350,7 @@ Ayrıntı: [`AILE_FAZ6.md`](AILE_FAZ6.md).
   - **Bağı bitir (yeni APK):** her satırda görünür düğme; bekleme süresi panelden.
   - **Panelden bağ işaretleri (yeni APK, 21 Kasım; [`BAGLAR.md`](BAGLAR.md)):** panelde Hediyeler › Bağ işaretleri: her bağ türünün 20 seviyesine durağan resim, hareketli WebP ya da SVGA ve boyut. Yeni APK odada ve profilde tasarımı çizer (tasarım bir üst tasarıma kadar sürer); eski APK kendi işaretini çizer. Telefonda denenmeli: hareketli WebP'nin odada oynaması ve büyük boyutun yüzlere taşması.
   - Telefonda denenmeli: odadaki işaretin büyüklüğü ve "Lv" etiketinin okunması küçük ekranlı telefonlarda.
+- **Güzellik ve filtre (yeni AAB + IPA; [`GUZELLIK.md`](GUZELLIK.md)):** 40 ayar, 4 hazır set, 36 filtre; görüntülü aramada (Güzellik düğmesi), odada kamera koltuğunda (✨ ya da koltuk menüsü) ve Ayarlar › Görünüm ve erişilebilirlik'te. Herkese açık, Android ve iPhone. Kapatma: panel › Canlı ayarlar › Kapalı özellikler. Telefonda denenmeli (liste belgede).
 - **Maske (görüntülü arama ve eşleşme, kadınlar, Android):** kendi küçük görüntüsünün altındaki **Maske** düğmesi sırayla Kapalı → Göz maskesi → Mozaik yüz → Emoji yüz yapar. Güzellik düğmesi de oraya taşındı. Seçim telefonda kalır, bir sonraki aramada da açık başlar.
   - **Yenilendi (27 Kasım 2026, sahiplerin şikâyeti: maske yüzü takip etmiyor, kayıyor, çirkin):**
     - Yüzü artık Google ML Kit buluyor. Modeli APK'nın içinde geldiği için internet gerekmez. Yüzü saniyede 25 kereye kadar arıyor ve göz noktalarını da veriyor.
@@ -501,6 +522,7 @@ Güncelleme 7'de geldi; 20 Kasım'da "Muzip hediyeler" ile değişti (aşağıda
 | 40 | @bahset | Yarım | Bahsetmeli mesaj iletişim filtresine takılıyordu. Düzeltmesi PR #87'de, sonraki APK'da gelir. Güncelleme 7 (yeni APK): görülmeden geçen bahsetme için sohbetin üstünde "Senden bahsedildi" düğmesi, dokununca o mesaja gider; telefonda denenmeli |
 | 41–42 | Kişi kartı | Çalışıyor | Güncelleme 7 (yeni APK): tasarımdaki gibi; profil ID'si (dokununca kopyalanır) ve ülkesi, Cömertlik ve Yankı seviyesi (VIP'nin gizlediği gizli kalır), VIP seviyesi, madalyaları (dokununca profilin Onur sekmesi). Eski APK eski kartı gösterir. Sonraki güncelleme: adının yanındaki kutuda kişinin giriş efekti döner (odaya girince ne görünüyorsa: videosu telefonda varsa video, yoksa küçük çizili bant; yalnız VIP'de VIP bandı; Hareketi azalt'ta duran bant, Düşük veri'de video yok; kart video indirmez), hiçbir şey takmayanda kutu yok; dar telefonda kutu daralır; telefonda denenmeli. **22 Kasım (yeni APK):** sahiplerin net tasarımına göre yeniden dizildi: fotoğraf, ad, altında ID ve ülke, yanında giriş kutusu; tek sıra rozet (yaş, Yankı, Cömertlik, VIP, kalp); ajans ve Aile; üç duvar; Bahset · Takip · Mesaj · Hediye; Profili gör · Yönet · Şikâyet et. Kart kodla çizilen mor neon kart; VIP 1–10'un süsü tam haliyle üst kenara oturur. İlgi alanları, takipçi, madalyalar ve mikrofon/rol satırı karttan kalktı (profilde duruyor); kart artık sunucudan madalya istemez. Eski APK eski kartı gösterir |
 | 43–44 | DJ yetkisi | Çalışıyor | **24 Kasım (yeni APK):** DJ modu: oda sahibi ve DJ'ler mikser ya da DJ kontrolcüsünü (USB-OTG ses kartı, kablo) bağlayıp mikrofondan müzik kalitesinde, işlemesiz canlı yayın yapar; giriş seçilir, odada "Canlı DJ" şeridi. Telefonda (USB ses kartıyla) denenmeli. [`DJ_MODU.md`](DJ_MODU.md) |
+| 43–44 | Telefon sesi | Yazıldı, telefonda denenmedi | **26 Aralık (yeni AAB):** oda sahibi, yöneticiler ve DJ'ler telefonda (YouTube, Spotify…) çalanı mikrofonundan odaya verir; Android 10 ve üstü, her seferinde Android'in izniyle. iPhone'da yok. [`TELEFON_SESI.md`](TELEFON_SESI.md) |
 | 45 | Telefondan müzik çalma | Telefonda denenmeli | Depo (R2) kuruldu, şarkı yükleme açık · **15 Aralık:** oda boşalıp yeniden açılınca oda sahibinin eklediği parçalar çalma listesinde kalır (önceden liste her seferinde boşalıyordu; yönetici ve DJ'lerin ekledikleri yine temizlenir, kütüphaneler hep kalıcıydı). **Yeni APK:** müzik çubuğu odanın üstünde yüzer (koltuklar kaymaz), sürüklenir, köşedeki düğmeyle küçük hap olur (oynat/durdur, ×) ve kulaklık düğmesiyle uygulama arka plandayken de çalar (varsayılan kapalı; yalnız müzik, oda sesi değişmez). |
 | 46 | "Benzer" yerine "Ana Sayfa" | Çalışıyor | Alt menüde de "Ana Sayfa" |
 | 47 | Cinsiyet filtresi kalksın | Çalışıyor | |
@@ -760,6 +782,24 @@ Sahiplerin isteğiyle Ayarlar'dan şunlar kalktı:
 - Panel: Şikâyetler › her satırda **Kanıtlar** (kanıtı olanda sayısıyla).
 - Eski APK: şikâyeti önceki gibi gönderir (açıklama ve fotoğraf yok, not "Oda: …").
 - Telefonda denenmedi; sunucu, uygulama ve panel testleri geçiyor. [`SUNUCU.md`](SUNUCU.md)
+
+## Şikâyet edilen satırlar (26 Aralık 2026)
+
+- Kişi şikâyetinde pencere, o kişinin yazdıklarını listeler (en yeni 30; önce 4'ü, sonra "Önceki satırlar"): bulunduğum ya
+  da son 30 dakikada çıktığım odadaki satırları ve bana yazdığı özel mesajlar. En çok 10 satır seçilir. Kişi kartında,
+  profilde, sohbet menüsünde ve bire bir görüşmede aynıdır. Sistemin onun adına gönderdiği otomatik mesajlar listede yok.
+- Satır, en az 10 karakterlik açıklama ya da ekran görüntüsünden biri olmadan Gönder açılmaz; eksik olan düğmenin
+  üstünde yazar. Dolandırıcılık ve Taciz veya hakaret'te açıklama yine zorunlu. Aile şikâyetinde de açıklama ya da ekran
+  görüntüsü gerekir.
+- Seçilen satır reklamsa uyarı düşer: özel mesaj tek şikâyetle, oda satırı 10 dakikada iki kişiyle susturur (satıra
+  dokunarak yapılan şikâyetle aynı kural).
+- Panel: Kanıtlar'da en üstte "Şikâyet edilen satırlar"; otomatik mesajda "Sistem gönderdi"; uygulamanın yazdığı oda adı
+  açıklama diye görünmez; hiçbir şey yoksa listede ve pencerede "Kanıt yok". İtiraz ayrıntısında da seçilen satırlar görünür.
+- Otomatik mesaj şikâyeti kimseyi susturmaz ve otomatik yaptırım sayısına girmez.
+- **Eski uygulama:** bu sunucu canlıya çıkınca bomboş şikâyet ondan da geçmez; "Ne olduğunu en az 10 karakterle yaz ya da
+  ekran görüntüsü ekle" yazar. Odadaki satırları kendiliğinden giden ya da şikâyet ettiği kişiden mesaj almış olanınki
+  geçer. Satır seçme yeni sürümle gelir.
+- Telefonda denenmedi. [`SUNUCU.md`](SUNUCU.md)
 
 ## Ben'de ajans kutusu (23 Aralık 2026, yeni APK)
 

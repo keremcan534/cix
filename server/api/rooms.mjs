@@ -189,15 +189,24 @@ async function openRefusal(room, uid) {
   if (!owner && !(await isAdmin(room.id, uid))) return [403, 'Odayı yalnızca oda sahibi ve yöneticileri açabilir'];
   if (owner) return null;
   if (!live().roomAdminOpen) return [403, 'Kapanan odayı şu an yalnızca oda sahibi açabilir'];
+  const barred = await adminBarred(room, uid);
+  if (barred === 'owner') return [403, 'Oda sahibinin hesabı askıda; oda şu an açılamaz'];
+  return barred ? [403, 'Bu odaya giremezsin'] : null;
+}
+/**
+ * Why the room's admin `uid` can't act in its owner's place now (opening the resting room, an event application in
+ * events.mjs): 'owner' (their account is deleted or suspended), 'me' (kicked from the room, or blocked with the owner),
+ * or null.
+ */
+export async function adminBarred(room, uid) {
   const o = await db.query(
     `SELECT u.deleted_at IS NOT NULL OR EXISTS (SELECT 1 FROM user_sanctions s WHERE s.user_id = u.id AND s.sanction_type = 'account_ban' AND ${LIVE_SANCTION}) AS out
        FROM users u WHERE u.id = $1`,
     [room.owner],
   );
-  if (!o.rowCount || o.rows[0].out) return [403, 'Oda sahibinin hesabı askıda; oda şu an açılamaz'];
-  if ((await db.query('SELECT 1 FROM room_bans WHERE room_id = $1 AND user_id = $2 AND (until IS NULL OR until > now())', [room.id, uid])).rowCount) return [403, 'Bu odaya giremezsin'];
-  if (await blockedBetween(room.owner, uid)) return [403, 'Bu odaya giremezsin'];
-  return null;
+  if (!o.rowCount || o.rows[0].out) return 'owner';
+  if ((await db.query('SELECT 1 FROM room_bans WHERE room_id = $1 AND user_id = $2 AND (until IS NULL OR until > now())', [room.id, uid])).rowCount) return 'me';
+  return (await blockedBetween(room.owner, uid)) ? 'me' : null;
 }
 /**
  * Opens a resting room for its owner or admin `uid` (openRefusal said yes). Two admins at once: one opens it, the
@@ -785,7 +794,8 @@ export const roomRoutes = {
    * Open rooms, fullest first, without the ones whose owner and you have blocked each other. Once LiveKit's
    * webhooks arrive (live.mjs presenceTracked), also without other people's rooms nobody is in: such a room stays
    * open with its blacklist and admins, and is listed again as soon as someone joins. A room resting for lack of
-   * staff (room-autoclose.mjs) is left out the same way; when that rule is off (0 minutes), the empty rooms are listed. Your own room is always listed. The rooms you run are listed
+   * staff (room-autoclose.mjs) is left out the same way; when that rule is off (0 minutes), the empty rooms are listed until their own time
+   * (room_empty_minutes) puts them to rest. Your own room is always listed. The rooms you run are listed
    * as for everyone else (owners, 22 Dec 2026): resting or empty they looked open in the list, with 0 people; their
    * place is Odalarım (GET /api/rooms/managed, and /joined on older apps). A test account's room (crew-rule.mjs) only
    * the test accounts see here; its link and its ID open it for anyone.
@@ -1001,6 +1011,8 @@ export const roomRoutes = {
     if (b.admin === false) {
       const r = await db.query('DELETE FROM room_admins WHERE room_id = $1 AND user_id = $2', [room.id, target]);
       if (r.rowCount) await audit(db, { actor: me.id, role: 'room_owner', action: 'room_admin_remove', target, detail: { room: room.id } });
+      // Their phone's sound was theirs to give as an admin (dj-live.mjs, Telefon sesi): it stops with the rank.
+      if (r.rowCount) endDjLive(room.id, target);
       // Every phone in the room reads who runs it again, so the rank is gone at once (not at their next read).
       announceRoom(liveKitName(room.id));
       return { admin: false, super: false };

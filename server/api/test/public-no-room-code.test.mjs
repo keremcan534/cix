@@ -80,6 +80,8 @@ describe('Eski 8 haneli oda ID’si', () => {
     const minutes = Number(min) || Number(step);
     const kept = Number(/const CODES_MS = ([\d_]+);/.exec(fs.readFileSync(path.join(api, 'public-no.mjs'), 'utf8'))?.[1].replaceAll('_', ''));
     assert.ok(minutes >= 1 && kept > 0, `okunamadı: ${minutes} dakika, ${kept} ms`);
+    const empty = Number(/room_empty_minutes: \{[^\n]*?bounds: \{ min: (\d+)/.exec(registry)?.[1]);
+    assert.ok(empty >= 1 && kept + 15_000 < empty * 60_000, `CODES_MS (${kept}) + 15 sn, room_empty_minutes en azından (${empty} dk) kısa olmalı`);
     assert.ok(kept + 15_000 < minutes * 60_000, `CODES_MS (${kept}) + 15 sn, room_staff_away_minutes en azından (${minutes} dk) kısa olmalı`);
   });
 });

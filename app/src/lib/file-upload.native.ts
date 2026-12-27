@@ -43,6 +43,13 @@ export async function openLocal(uri: string): Promise<LocalFile> {
   }
 }
 
+/** A file's size in bytes without copying it (0: the phone doesn't say). Throws when it can't be read. */
+export async function sizeOf(uri: string): Promise<number> {
+  const info = await FileSystem.getInfoAsync(uri);
+  if (!info.exists || info.isDirectory) throw new Error('no file');
+  return info.size ?? 0;
+}
+
 /** PUTs the file to the storage from disk. Throws when the network fails; a refusal comes back as `ok: false`. */
 export async function sendFile(file: LocalFile, target: UploadTarget): Promise<Sent> {
   const r = await FileSystem.uploadAsync(target.uploadUrl, file.uri, {

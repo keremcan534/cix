@@ -3,15 +3,20 @@
 // from the input they picked (lib/livekit-engine setDjMode, modules/similar-dj-input). The server says who may and
 // writes the `dj` attribute every phone in the room shows; the voice engine reports here whether this phone is in it
 // (and why it stopped), for the sheet (components/room/dj-live). No LiveKit import here, so Node tests can load it.
+// Telefon sesi (lib/live/phone-sound) goes the same way, with `phone` on it: the phone's own sound instead of a mixer.
 import { useSyncExternalStore } from 'react';
 
 import * as api from '@/lib/api';
 
 import type { DjInputDevice, DjInputKind } from '../../../modules/similar-dj-input';
 
-export type DjPerson = { id: string; publicNo: string | null; name: string };
-/** GET /api/rooms/dj-live: whether I may, whether I am on, the quality, how many at once, who is on now. */
-export type DjLiveInfo = { may: boolean; on: boolean; kbps: number; perRoom: number; live: DjPerson[] };
+/** `phone`: their phone's sound (Telefon sesi), not a mixer. */
+export type DjPerson = { id: string; publicNo: string | null; name: string; phone?: true };
+/**
+ * GET /api/rooms/dj-live: whether I may, whether I am on, the quality, how many at once, who is on now. `phone`: the
+ * same for Telefon sesi; `open` false while the team has it off (or the server is older than it).
+ */
+export type DjLiveInfo = { may: boolean; on: boolean; kbps: number; perRoom: number; live: DjPerson[]; phone: { may: boolean; on: boolean; open: boolean } };
 
 /** Music quality bounds the engine keeps to whatever the server says (a voice is ~32 kbps). */
 export const DJ_KBPS_MIN = 32;
@@ -21,7 +26,8 @@ export const djKbps = (v: unknown) => {
   return Math.min(DJ_KBPS_MAX, Math.max(DJ_KBPS_MIN, n));
 };
 
-const OFF: DjLiveInfo = { may: false, on: false, kbps: 0, perRoom: 1, live: [] };
+const NO_PHONE = { may: false, on: false, open: false };
+const OFF: DjLiveInfo = { may: false, on: false, kbps: 0, perRoom: 1, live: [], phone: NO_PHONE };
 /** A malformed answer reads as "may not" (the switch stays hidden), never a crash. */
 export function parseDjLive(raw: unknown): DjLiveInfo {
   if (!raw || typeof raw !== 'object') return OFF;
@@ -32,44 +38,47 @@ export function parseDjLive(raw: unknown): DjLiveInfo {
         if (!p || typeof p !== 'object') return [];
         const x = p as Record<string, unknown>;
         if (typeof x.id !== 'string') return [];
-        return [{ id: x.id, publicNo: typeof x.publicNo === 'string' ? x.publicNo : null, name: typeof x.name === 'string' && x.name ? x.name : 'Üye' }];
+        return [{ id: x.id, publicNo: typeof x.publicNo === 'string' ? x.publicNo : null, name: typeof x.name === 'string' && x.name ? x.name : 'Üye', ...(x.phone === true ? { phone: true as const } : {}) }];
       })
     : [];
+  const phone = r.phone && typeof r.phone === 'object' ? (r.phone as Record<string, unknown>) : NO_PHONE;
   return {
     may: r.may === true && kbps > 0,
     on: r.on === true,
     kbps,
     perRoom: typeof r.perRoom === 'number' && r.perRoom >= 1 ? Math.floor(r.perRoom) : 1,
     live,
+    phone: { may: phone.may === true && kbps > 0, on: phone.on === true, open: phone.open === true && kbps > 0 },
   };
 }
 
 export async function djLiveGet(room: string) {
   return parseDjLive(await api.apiRequest<unknown>('GET', `/api/rooms/dj-live?room=${encodeURIComponent(room)}`));
 }
-/** On: the server checks who I am, my mic and the others first; answers the quality to send at. */
-export async function djLiveSet(room: string, on: boolean) {
-  const r = await api.apiRequest<{ on?: unknown; kbps?: unknown }>('POST', '/api/rooms/dj-live', { room, on });
+/** On: the server checks who I am, my mic and the others first; answers the quality to send at. `phone`: Telefon sesi. */
+export async function djLiveSet(room: string, on: boolean, phone = false) {
+  const r = await api.apiRequest<{ on?: unknown; kbps?: unknown }>('POST', '/api/rooms/dj-live', { room, on, ...(phone ? { source: 'phone' } : {}) });
   return { on: r?.on === true, kbps: djKbps(r?.kbps) };
 }
 
 // --- This phone's DJ modu, as the voice engine runs it -------------------------------------------------
 /** Why it stopped by itself: I left the mic, the server took it (no longer a DJ), the room ended. */
 export type DjStop = 'seat' | 'server' | 'room';
-export type DjState = { on: boolean; kbps: number; stopped: DjStop | null };
+/** `phone`: it is (or was, when it stopped) the phone's own sound, not a mixer. */
+export type DjState = { on: boolean; kbps: number; stopped: DjStop | null; phone?: true };
 let state: DjState = { on: false, kbps: 0, stopped: null };
 const listeners = new Set<() => void>();
 export function reportDj(next: DjState) {
-  if (next.on === state.on && next.kbps === state.kbps && next.stopped === state.stopped) return;
+  if (next.on === state.on && next.kbps === state.kbps && next.stopped === state.stopped && !!next.phone === !!state.phone) return;
   state = next;
   listeners.forEach((l) => l());
 }
 export const djState = () => state;
-const subscribe = (l: () => void) => {
+export const onDjState = (l: () => void) => {
   listeners.add(l);
   return () => void listeners.delete(l);
 };
-export const useDjState = () => useSyncExternalStore(subscribe, djState, djState);
+export const useDjState = () => useSyncExternalStore(onDjState, djState, djState);
 
 /** What the sheet says when it stopped by itself. */
 export const DJ_STOP_TEXT: Record<DjStop, string> = {
@@ -84,6 +93,10 @@ export const DJ_STOP_TEXT: Record<DjStop, string> = {
  */
 export function liveDjsOf<P extends { identity: string; name: string; dj?: boolean }>(peers: readonly P[], may: (identity: string) => boolean): P[] {
   return peers.filter((p) => p.dj === true && may(p.identity));
+}
+/** The same for Telefon sesi: whose phone's sound the room hears now, of those it lets (its owner, admins and DJs). */
+export function phonesOf<P extends { identity: string; name: string; phone?: boolean }>(peers: readonly P[], may: (identity: string) => boolean): P[] {
+  return peers.filter((p) => p.phone === true && may(p.identity));
 }
 
 // --- The inputs to pick (Android: modules/similar-dj-input) ----------------------------------------------

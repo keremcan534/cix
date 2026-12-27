@@ -666,14 +666,15 @@ export async function policyStep(uid, reason) {
  */
 export async function autoFromReports(target, reasonText) {
   if (!UUID.test(target) || !(AUTO_REPORTS > 0)) return null;
-  // A direct message its recipient reported counts against its sender (report_messages, social.mjs POST /api/report).
+  // A direct message its recipient reported counts against its sender (report_messages, social.mjs POST /api/report),
+  // unless the system sent it in their name (auto-chat.mjs).
   const n = Number(
     (
       await db.query(
         `SELECT count(DISTINCT reporter) AS n FROM (
            SELECT reporter FROM reports WHERE target_type = 'user' AND target_id = $1 AND created_at > now() - interval '1 day'
            UNION ALL
-           SELECT r.reporter FROM report_messages x JOIN reports r ON r.id = x.report_id WHERE x.sender = $1::uuid AND r.created_at > now() - interval '1 day'
+           SELECT r.reporter FROM report_messages x JOIN reports r ON r.id = x.report_id WHERE x.sender = $1::uuid AND coalesce(x.source, '') NOT IN ('auto_streamer', 'auto_opener') AND r.created_at > now() - interval '1 day'
          ) t`,
         [target],
       )
@@ -902,7 +903,12 @@ async function appealDetail(id, me = null) {
   const fromReports = row.source === 'auto' && row.reason_code !== CONTACT_REASON;
   const reports = (
     await db.query(
-      `SELECT r.id, r.created_at, r.reason, r.note, r.target_type, p.public_no, p.deleted_at, m.body, m.image_url, m.sent_at
+      `SELECT r.id, r.created_at, r.reason, r.note, r.target_type, p.public_no, p.deleted_at, m.body, m.image_url, m.sent_at, m.source,
+              -- The lines the report is about: the room line tapped, those picked from the person's list (331).
+              (SELECT json_agg(json_build_object('place', l.place, 'text', l.body, 'at', l.at) ORDER BY l.o, l.at, l.n) FROM (
+                 SELECT 0 AS o, 'room' AS place, body, said_at AS at, 0::bigint AS n FROM report_lines WHERE report_id = r.id
+                 UNION ALL SELECT 1, 'room', body, said_at, n FROM report_room_lines WHERE report_id = r.id AND picked
+                 UNION ALL SELECT 2, 'dm', body, sent_at, message_id FROM report_chats WHERE report_id = r.id AND picked) l) AS lines
          FROM reports r JOIN users p ON p.id = r.reporter LEFT JOIN report_messages m ON m.report_id = r.id
         WHERE r.id = $1 OR ($2 AND ((r.target_type = 'user' AND r.target_id = $3) OR m.sender::text = $3)
                              AND r.created_at <= $4 AND r.created_at > $4::timestamptz - interval '1 day')
@@ -917,7 +923,8 @@ async function appealDetail(id, me = null) {
     target: x.target_type,
     reporterNo: publicNoOf(x),
     reporterDeleted: !!x.deleted_at,
-    message: x.body !== null && x.body !== undefined ? { text: x.body, image: x.image_url ?? null, sentAt: x.sent_at } : null,
+    message: x.body !== null && x.body !== undefined ? { text: x.body, image: x.image_url ?? null, sentAt: x.sent_at, auto: ['auto_streamer', 'auto_opener'].includes(x.source) } : null,
+    lines: x.lines ?? [],
   }));
   let contact = s.evidence.map(refusalLineOf).filter(Boolean);
   // A contact mute without its lines (given before refusalEvidence, or its copy failed): the refusals counted in the

@@ -23,6 +23,8 @@ Odadaki herkes üstte **🎧 Canlı DJ: ad** şeridini görür.
 - Oda sahibi birini DJ'likten alırsa ya da yönetici yaparsa, o kişinin DJ modu o anda kapanır.
 - Bir odada aynı anda en çok `dj_live_per_room` kişi (varsayılan 1): her DJ yayını her dinleyiciye ayrı bir müzik akışıdır.
 - Yönetim `dj_live_kbps`'i 0 yaparsa DJ modu kimse için açılmaz.
+- Telefonda başka uygulamada çalanı odaya vermek ayrı bir özelliktir ([`TELEFON_SESI.md`](TELEFON_SESI.md)); odadaki yeri ve
+  kaliteyi DJ moduyla paylaşır, ikisi aynı anda açılmaz.
 - Odanın çalma listesi (dosyadan müzik) ayrı bir şeydir, aynen çalışır; DJ'e "çalma listesini durdur" diye hatırlatılır.
 
 ## Bağlı sonuçlar
