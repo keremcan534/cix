@@ -38,6 +38,7 @@
 // named "Test A" or "Test B", development sign-in only (no Google or e-mail), role user.
 import { HttpError, LIVE_SANCTION, SANCTION_SELECT, auth, db, env, int, publicNoOf, readJson, text, tx, userId } from './core.mjs';
 import { whoIs } from './public-no.mjs';
+import { colorLetters } from './display-name.mjs';
 import { deviceHolderSql, streamerKindSql } from './streamer-rule.mjs';
 import { womanSql } from './woman-rule.mjs';
 import { STAFF_RANK, applySanction, audit, liftSanction, mayLift, permsOf, staffActor, staffRank } from './sanctions.mjs';
@@ -426,7 +427,7 @@ export const adminRoutes = {
     const me = await owner(req);
     const b = await readJson(req);
     const id = userId(b.id);
-    const name = text(typeof b.name === 'string' ? b.name.replace(/\s+/g, ' ') : b.name, 1, 40, 'Ad');
+    const name = colorLetters(text(typeof b.name === 'string' ? b.name.replace(/\s+/g, ' ') : b.name, 1, 40, 'Ad'));
     const reason = reasonOf(b.reason);
     const before = await tx(async (c) => {
       const t = await correctable(c, me, id, 'adını');
