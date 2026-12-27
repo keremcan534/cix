@@ -156,6 +156,15 @@ describe('dış arama: yerel modüller', () => {
     assert.match(read('src/lib/voice-setup.ts'), /watchOutsideCalls\(\(on\) => \{\s*if \(!on\) checkCallMode\(\);\s*phoneCall\(on\);\s*\}\)/);
   });
 
+  test('arama sürerken odanın hiçbir sesi duyulmaz: müzik, efektler, masa, ekran videosu', () => {
+    const room = read('src/components/room/live-room.tsx');
+    assert.match(room, /const quiet = soundOff \|\| session\?\.interruption === 'phone_call';/);
+    assert.match(room, /const fxMuted = quiet \|\| !settings\.giftSounds \|\| callActive;/);
+    assert.match(room, /musicEnabled && !callActive && !quiet, musicVolume/);
+    assert.match(room, /hush=\{quiet \|\| callActive/);
+    assert.match(room, /soundOff=\{quiet\}/);
+  });
+
   test('iPhone: yanıtlanan ve bitmeyen arama', () => {
     const src = read('modules/similar-outside-call/ios/SimilarOutsideCallModule.swift');
     assert.match(src, /hasConnected && !\$0\.hasEnded/);

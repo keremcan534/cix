@@ -28,6 +28,7 @@ import {
   engineInfo,
   hasOpener,
   hearing,
+  inOutsideCall,
   micBlock,
   micSending,
   onAppState,
@@ -77,10 +78,10 @@ export function sessionStatus(s: RoomSession, invited = false): { text: string; 
   if (s.micWant && micSending(s)) return { text: 'Mikrofonun açık', tone: 'live', icon: 'mic' };
   if (s.micWant) {
     const block = micBlock(s);
-    // An outside call takes only the mic; the room goes on (owners, 27 Dec 2026).
     if (block === 'phone_call') return { text: 'Aramadasın · mikrofonun kapalı', tone: 'warn', icon: 'call' };
     return { text: block ? MIC_BLOCK_LABEL[block] : 'Mikrofonun açık', tone: 'warn', icon: 'mic-off' };
   }
+  if (inOutsideCall(s) && !s.soundOff) return { text: 'Aramadasın · oda sesi kapalı', tone: 'warn', icon: 'call' };
   if (s.seated) return { text: 'Mikrofonun kapalı', tone: 'calm', icon: 'mic-off' };
   if (s.soundOff) return { text: 'Oda sesi kapalı', tone: 'calm', icon: 'volume-mute' };
   return { text: 'Dinliyorsun', tone: 'live', icon: 'headset' };
@@ -399,7 +400,11 @@ export function SessionBanner({ session }: { session: RoomSession }) {
   if (line && (session.status !== 'connecting' || offline || slowJoin)) {
     text = line.text;
     if (line.bad) tone = 'bad';
-  } else if (block === 'phone_call') text = 'Aramadasın: odadaki mikrofonun kapalı, arama bitince kendiliğinden açılır.';
+  } else if (block === 'phone_call')
+    text = session.soundOff
+      ? 'Aramadasın: odadaki mikrofonun kapalı, arama bitince kendiliğinden açılır.'
+      : 'Aramadasın: mikrofonun ve oda sesi kapalı, arama bitince kendiliğinden açılır.';
+  else if (inOutsideCall(session) && !session.soundOff) text = 'Aramadasın: oda sesi kapalı, arama bitince kendiliğinden açılır.';
   else if (session.interruption === 'focus_loss') text = 'Ses başka bir uygulamada.';
   else if (block === 'permission') text = 'Mikrofon izni yok; konuşmak için ayarlardan izin ver.';
   if (!text) return null;

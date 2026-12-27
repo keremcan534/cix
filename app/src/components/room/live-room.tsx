@@ -1085,8 +1085,10 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const callActive = !!media.call;
   // "Oda sesi" off: nothing the room plays is heard here (voices, music, the shared screen, effects).
   const soundOff = !!session?.soundOff;
+  // Nor during an outside call (lib/room-session phoneCall); the button and the setting go on showing "Oda sesi" itself.
+  const quiet = soundOff || session?.interruption === 'phone_call';
   // The video gifts and entries play their sound unless the room's sound or gift sounds are off, or a call is on.
-  const fxMuted = soundOff || !settings.giftSounds || callActive;
+  const fxMuted = quiet || !settings.giftSounds || callActive;
   useEffect(() => {
     reportRoom({ roomId: id, title, seated: amSeated, micOn: amSeated && micOn, camOn: amSeated && camOn });
   }, [id, title, amSeated, micOn, camOn]);
@@ -1294,7 +1296,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const musicBefore = useRef<number | null>(null);
   // My own list plays on in the room with its window closed.
   const songFeeder = useSongFeeder(real && canControlMusic ? id : null, liveMusic);
-  const nowMusic = useRoomMusicPlayer(liveMusic, real && musicEnabled && !callActive && !soundOff, musicVolume, musicBar.background);
+  const nowMusic = useRoomMusicPlayer(liveMusic, real && musicEnabled && !callActive && !quiet, musicVolume, musicBar.background);
   // Dans Pisti (docs/DANS_PISTI.md): a gift's packet moves the floor at once; the room's metadata, when it changes, is newer.
   const metaDance = liveState?.dance ?? null;
   const [giftDance, setGiftDance] = useState<{ base: Dance; dance: Dance } | null>(null);
@@ -4733,7 +4735,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
                     offline={offline}
                     onChanged={(text) => addMsg({ system: true, text: `${ME.name}: ${text}` })}
                     share={real ? shareScreen : undefined}
-                    soundOff={soundOff}
+                    soundOff={quiet}
                   />
                 )}
               </>
@@ -5280,7 +5282,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
               : { count: followerCount(hostId), lastAt: followerInvites[id], onSend: inviteFollowers }
         }
       />
-      {real && <TableScreen roomId={id} me={myServerId()} staff={canManage} visible={tableOpen} row={tableMics} emoji={tableEmoji} onEmoji={onTableEmoji} from={insets.top + headerH + firstRow.height} hush={soundOff || callActive || metaVideo?.status === 'playing' || (musicEnabled && !!liveMusic && liveMusic.startedAt !== null)} typing={typing} reactions={settings.seatReactions ? reactions : undefined} onEnd={setTableEnd} onClose={closeTable} />}
+      {real && <TableScreen roomId={id} me={myServerId()} staff={canManage} visible={tableOpen} row={tableMics} emoji={tableEmoji} onEmoji={onTableEmoji} from={insets.top + headerH + firstRow.height} hush={quiet || callActive || metaVideo?.status === 'playing' || (musicEnabled && !!liveMusic && liveMusic.startedAt !== null)} typing={typing} reactions={settings.seatReactions ? reactions : undefined} onEnd={setTableEnd} onClose={closeTable} />}
       {real && gamesOn && <RoomGames visible={gamesOpen && full} onClose={() => setGamesOpen(false)} />}
       <RoomMenuSheet visible={panel === 'menu'} onClose={() => setPanel(null)} sections={menuSections.map((sec) => ({ ...sec, items: sec.items.map((it) => (MENU_TOGGLES.has(it.key) ? it : { ...it, onPress: () => (menuReturn.current.push('menu'), it.onPress()) })) }))} />
       <ActionSheet

@@ -340,12 +340,12 @@ describe('Dış arama (telefon, WhatsApp)', () => {
     assert.equal(stats().publishing, false);
   });
 
-  test('oda sesi ayarına dokunulmaz: açık olan açık, kapalı olan kapalı kalır', () => {
+  test('arama sürerken oda duyulmaz, ayarına dokunulmaz: açık olan açık, kapalı olan kapalı döner', () => {
     talking();
     phoneCall(true);
-    assert.equal(hearing(s()), true);
+    assert.deepEqual([hearing(s()), s().soundOff], [false, false]);
     phoneCall(false);
-    assert.equal(s().soundOff, false);
+    assert.deepEqual([hearing(s()), s().soundOff], [true, false]);
     setRoomSound(false);
     phoneCall(true);
     phoneCall(false);
@@ -425,10 +425,45 @@ describe('Oda sesi: kapatılan odaya hemen dönünce hatırlanır', () => {
     for (const [on, v] of [[true, 0.6], [false, 0]] as const) {
       setRoomSound(on);
       phoneCall(true);
+      assert.deepEqual([playing(), hearing(s()), s().soundOff], [0, false, !on], 'aramada oda bu telefonda susar');
       volumes = [];
       phoneCall(false);
-      assert.deepEqual([volumes, s().soundOff], [[v], !on]);
+      assert.deepEqual([volumes, hearing(s()), s().soundOff], [[v], on, !on]);
     }
+  });
+
+  test('dış aramada bağlantı kopup gelse, ekrana dönülse, ses ayarı oynansa da oda susar; bitince seçilen düzeyde gelir', () => {
+    talking();
+    onAppState('background');
+    phoneCall(true);
+    const before = volumes.length;
+    onNetwork(false);
+    onNetwork(true);
+    onAppState('active');
+    setPlaybackVolume(0.8);
+    mock.timers.tick(CONNECT_MS);
+    assert.equal(volumes.slice(before).some((v) => v > 0), false);
+    phoneCall(false);
+    assert.equal(playing(), 0.8);
+  });
+
+  test('dış arama başka uygulamadayken biterse oda hemen duyulur, mikrofon dönünce açılır', () => {
+    talking();
+    onAppState('background');
+    phoneCall(true);
+    phoneCall(false);
+    assert.deepEqual([playing(), stats().publishing], [0.6, false]);
+  });
+
+  test('dış aramadayken odadan çıkılırsa sonraki oda, arama bitince sesli gelir', () => {
+    talking();
+    phoneCall(true);
+    endRoom('left');
+    openRoom('r2', info);
+    mock.timers.tick(CONNECT_MS);
+    assert.equal(playing(), 0);
+    phoneCall(false);
+    assert.equal(playing(), 0.6);
   });
 
   test('küçültmek, mini kartı gizlemek, arka plana geçmek aynı ziyarettir: oda sesi kapalı kalır', () => {

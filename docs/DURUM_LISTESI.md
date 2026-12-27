@@ -332,7 +332,7 @@ Ayrıntı: [`AILE_FAZ6.md`](AILE_FAZ6.md).
   odaların ses ayarına dokunulmaz. Kural: `app/src/lib/call-output.ts`, telefon tarafı `app/modules/similar-call-audio`.
 - **Odadayken dış arama (27 Aralık 2026, yeni AAB + IPA):** telefon ya da WhatsApp araması yanıtlanınca odadaki mikrofon
   kendiliğinden kapanır ("ARAMADA"), arama bitip odaya dönünce kendiliğinden açılır; kapalı bıraktıysa kapalı kalır. Android'de
-  oda aramadan önceki ses düzeyi ve hoparlörüyle döner. Oda sesi, koltuk ve oda sürer; bağlantı koparsa yeri tutulur. Android 9 ve öncesinde yalnız telefonun kendi araması
+  oda aramadan önceki ses düzeyi ve hoparlörüyle döner. Oda sesi arama boyunca susar, koltuk ve oda sürer; bağlantı koparsa yeri tutulur. Android 9 ve öncesinde yalnız telefonun kendi araması
   tanınır. Gerçek telefonda ve iPhone'da denenmeli. Kural: ODA_OTURUMU.md.
 - **Yarım kalan arama ve eşleşmeler (Aralık 2026):**
   - **Sunucu (eski APK dahil):** Hemen Tanış'ta beklerken çıkan kişiyi sunucu tam o anda biriyle eşleştirmişse, eşleşme artık çıkışta ücretsiz kapanır. Eskiden çıkan kişinin telefonunda ekransız sürüyordu: karşı taraf sessiz bir görüşme görüyor, ödeyen dakika ücreti ödüyordu. Ayrıntı: [`HEMEN_TANIS.md`](HEMEN_TANIS.md) › Beklerken çıkış.

@@ -137,8 +137,10 @@ export function micBlock(s: RoomSession | null): MicBlock {
   return null;
 }
 export const micSending = (s: RoomSession | null) => !!s && s.micWant && micBlock(s) === null;
-/** The room plays on this phone right now. An outside call takes only my mic (owners, 27 Dec 2026), not the room's sound. */
-export const hearing = (s: RoomSession | null) => !!s && s.status === 'connected' && !s.audioSuspended && s.interruption !== 'focus_loss' && !s.soundOff;
+/** An outside call goes on (phoneCall): the room is silent on this phone and my mic is off, until it is over. */
+export const inOutsideCall = (s: RoomSession | null) => s?.interruption === 'phone_call';
+/** The room plays on this phone right now. */
+export const hearing = (s: RoomSession | null) => !!s && s.status === 'connected' && !s.audioSuspended && s.interruption !== 'focus_loss' && !inOutsideCall(s) && !s.soundOff;
 export const MIC_BLOCK_LABEL: Record<Exclude<MicBlock, null>, string> = {
   not_seated: 'Mikrofonda değilsin',
   sanctioned: 'Sesli susturma uygulandı',
@@ -504,7 +506,7 @@ export function phoneCall(active: boolean) {
   if (s.interruption !== 'phone_call') return;
   // The call may have left the voices at another volume: the room plays as it did before (owners, 27 Dec 2026), 0 while
   // "Oda sesi" is off. The phone's own volume and speaker: modules/similar-room-service RoomSound.
-  resyncVolume();
+  played = -1;
   setTimeout(resyncVolume, 1500);
   if (s.appState === 'background') return patchSession({ interruption: 'call_ended' });
   patchSession({ interruption: null });
@@ -572,9 +574,9 @@ export function setPlaybackVolume(v: number) {
 }
 /** The voices' volume the engine was last given (-1: none yet); given again only when it changes. */
 let played = -1;
-/** Silent during a 1v1 call and while the room sound is off; otherwise "Konuşma sesi". */
+/** Silent during a 1v1 call, during an outside call (owners, 27 Dec 2026) and while the room sound is off; otherwise "Konuşma sesi". */
 function syncVolume() {
-  const v = callHold || (state.session ? state.session.soundOff : lastSoundOff) ? 0 : volume;
+  const v = callHold || inOutsideCall(state.session) || (state.session ? state.session.soundOff : lastSoundOff) ? 0 : volume;
   if (v === played) return;
   played = v;
   engine.setPlaybackVolume?.(v);
