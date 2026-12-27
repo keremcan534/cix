@@ -1,5 +1,5 @@
 // Aile sohbeti's rules that need no screen (components/family-chat-live): merging what the server sent into what is
-// shown, the @ being typed and the people it names, and what a long press on a line offers. Pure, so the unit tests
+// shown and what a long press on a line offers (the @ names: lib/room-mention). Pure, so the unit tests
 // run it under Node. The server decides everything again (server/api/family-chat.mjs); these only keep the screen from
 // offering what it would refuse.
 import { raw } from '@/lib/i18n';
@@ -41,27 +41,6 @@ export const newestId = (xs: readonly ChatLine[]) => (xs.length ? xs[xs.length -
 export function readFor(event: { id?: unknown }, newest: string | undefined): 'after' | 'latest' {
   const id = typeof event.id === 'string' ? idNum(event.id) : 0;
   return id && newest && id > idNum(newest) ? 'after' : 'latest';
-}
-
-const TYPING = /(^|\s)@([^\s@]{0,24})$/u;
-/** The @ word being typed at the end of the draft: what follows the @ ('' right after it), or null when there is none. */
-export function mentionQuery(draft: string): string | null {
-  const m = TYPING.exec(draft);
-  return m ? m[2] : null;
-}
-
-/** The draft with the @ word being typed replaced by the chosen person's whole name. */
-export const applyMention = (draft: string, name: string) => draft.replace(TYPING, (_all, pre: string) => `${pre}@${name} `);
-
-/** The members whose name holds `q` (not me), at most `max`, for the @ list. */
-export function matchMembers<T extends { id: string; name: string }>(members: readonly T[], q: string, me: string | null, max = 6): T[] {
-  const k = q.toLocaleLowerCase('tr-TR');
-  return members.filter((m) => m.id !== me && !!m.name && m.name.toLocaleLowerCase('tr-TR').includes(k)).slice(0, max);
-}
-
-/** The ids of the people picked from the @ list whose @name is still in the text (the server takes 10). */
-export function mentionsIn(text: string, picked: readonly { id: string; name: string }[]): string[] {
-  return [...new Set(picked.filter((p) => p.name && text.includes(`@${p.name}`)).map((p) => p.id))].slice(0, 10);
 }
 
 /** Whether a line names me (it shows highlighted). */

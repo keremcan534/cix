@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-import { isOpenChat, markChatOpen, markRoomOpen, quietInApp } from '@/lib/open-chat';
+import { isOpenChat, markAgencyChatOpen, markChatOpen, markRoomOpen, quietInApp } from '@/lib/open-chat';
 
 describe('Açık sohbetin bildirimi', () => {
   test('yalnız ekrandaki kişinin mesajı susturulur', () => {
@@ -47,6 +47,16 @@ describe('Uygulama açıkken gelen bildirim', () => {
     for (const d of shown) assert.equal(quietInApp(d), false, JSON.stringify(d));
     leave();
     assert.equal(quietInApp(undefined), false);
+  });
+
+  test('ajans sohbetinde bahsedilme yalnız o sohbet ekrandayken susar', () => {
+    const line = { type: 'agency_chat', agency: 'a1' };
+    assert.equal(quietInApp(line), false, 'uygulamada başka yerde yazmaz');
+    const leave = markAgencyChatOpen('a1');
+    assert.equal(quietInApp(line), true);
+    assert.equal(quietInApp({ ...line, agency: 'a2' }), false, 'başka ajansın sohbeti');
+    leave();
+    assert.equal(quietInApp(line), false);
   });
 
   test('ekrandaki odanın roketi ve PK daveti susar, başka odanınki görünür', () => {

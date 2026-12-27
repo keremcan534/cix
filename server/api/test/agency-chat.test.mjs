@@ -16,6 +16,30 @@ const ok = ([st, j], msg = '') => {
   assert.equal(st, 200, `${msg} ${j?.error ?? ''}`);
   return j;
 };
+/** An open live line of `session`: what it heard (type and ids). */
+async function listen(session) {
+  const ctl = new AbortController();
+  const res = await fetch(`${h.base}/api/live`, { headers: { authorization: `Bearer ${session}` }, signal: ctl.signal });
+  const events = [];
+  (async () => {
+    const dec = new TextDecoder();
+    let raw = '';
+    try {
+      for await (const chunk of res.body) {
+        raw += dec.decode(chunk, { stream: true });
+        const blocks = raw.split('\n\n');
+        raw = blocks.pop();
+        for (const l of blocks.join('\n').split('\n')) if (l.startsWith('data: ')) events.push(JSON.parse(l.slice(6)));
+      }
+    } catch {
+      // closed
+    }
+  })();
+  return { events, close: () => ctl.abort() };
+}
+async function until(done, ms = 3000) {
+  for (const end = Date.now() + ms; !done(); await new Promise((r) => setTimeout(r, 25))) if (Date.now() > end) throw new Error('beklenen olmadı');
+}
 const join = (agency, user) => h.sql.query("INSERT INTO agency_streamers (agency_id, streamer_id, method) VALUES ($1, $2, 'code')", [agency, user]);
 
 describe('Ajans sohbet grubu', () => {
@@ -167,6 +191,40 @@ describe('Ajans sohbet grubu', () => {
     const members = ok(await owner.get(`/api/agency/chat/members?id=${A.id}`)).members;
     assert.equal(members.length, 301);
     assert.equal(members.filter((m) => m.room).length, 150);
+  });
+
+  test('@bahset: adı yazılan kişi etiketlenir ve haberi olur; gruptan olmayan etiketlenmez', async () => {
+    const [admin, owner, a, b, blocker, outsider] = await Promise.all(['Merkez 7', 'Etiket Sahip', 'Yazan 7', '⚡Yıldız⚡', 'Engelleyen 7', 'Dışarıdan 7'].map(account));
+    await h.sql.query("UPDATE users SET role = 'admin' WHERE id = $1", [admin.id]);
+    const A = ok(await admin.post('/api/admin/agency/create', { name: 'Etiket Ajans', owner: owner.id })).agency;
+    for (const u of [a, b, blocker]) await join(A.id, u.id);
+    await h.sql.query('INSERT INTO blocks (blocker, blocked) VALUES ($1, $2)', [blocker.id, a.id]);
+    const heard = Object.fromEntries(await Promise.all([owner, a, b, blocker, outsider].map(async (u) => [u.id, await listen(u.session)])));
+
+    // The @name of someone in the group is no social media handle.
+    const text = `@${b.name} @${owner.name} akşam yayına gelin`;
+    const m = ok(await a.post('/api/agency/chat', { id: A.id, text, mentions: [b.id, owner.id, blocker.id, a.id, outsider.id, b.id, 'yabancı', 7] }), '@isim').message;
+    assert.equal(m.text, text, 'satır @ işaretini taşır');
+    assert.deepEqual([...m.mentions].sort(), [b.id, owner.id, blocker.id, a.id].sort(), 'yalnız gruptakiler, birer kez');
+    const read = ok(await owner.get(`/api/agency/chat?id=${A.id}`)).messages;
+    assert.deepEqual([...read[0].mentions].sort(), [...m.mentions].sort(), 'okuyan da görür');
+    // Any other @word is still refused, also another person's name who isn't in the group.
+    assert.equal((await a.post('/api/agency/chat', { id: A.id, text: '@ayse.insta yaz' }))[0], 400);
+    assert.equal((await a.post('/api/agency/chat', { id: A.id, text: '@yildiz_canli yaz', mentions: [b.id] }))[0], 400, 'etiket bir hesap adını geçirmez');
+    // An older app sends no mentions; a broken field is no mention, not an error.
+    assert.deepEqual(ok(await a.post('/api/agency/chat', { id: A.id, text: 'Selam' })).message.mentions, []);
+    assert.deepEqual(ok(await a.post('/api/agency/chat', { id: A.id, text: 'Selam', mentions: 'hepsi' })).message.mentions, []);
+
+    // The named hear of it once; the writer, who blocked the writer and everyone else don't.
+    const told = (u) => heard[u.id].events.filter((e) => e.type === 'agency_chat');
+    await until(() => told(b).length && told(owner).length);
+    assert.deepEqual([owner, a, b, blocker, outsider].map((u) => told(u).length), [1, 0, 1, 0, 0]);
+    assert.equal(told(b)[0].agency, A.id, 'bildirim o ajansın sohbetini açar');
+    Object.values(heard).forEach((x) => x.close());
+
+    // A closed agency's lines still say whom they named (read only).
+    await h.sql.query("UPDATE agencies SET status = 'closed' WHERE id = $1", [A.id]);
+    assert.equal(ok(await owner.get(`/api/agency/chat?id=${A.id}`)).messages[0].mentions.length, 4);
   });
 
   test('susturulan yazamaz; hesabını silenin satırları gider; verilerimde görünür', async () => {

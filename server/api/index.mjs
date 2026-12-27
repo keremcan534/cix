@@ -158,7 +158,7 @@ import { calendarRoutes, startCalendar, stopCalendar } from './calendar.mjs';
 import { introRoutes } from './intro-screens.mjs';
 import { TEST_ADMIN } from './test-admin.mjs';
 import { djLiveRoutes } from './dj-live.mjs';
-import { musicRoutes } from './music.mjs';
+import { musicRoutes, startMusicSweep, stopMusicSweep } from './music.mjs';
 import { danceRoutes, sendDanceFile, startDance, stopDance } from './dance.mjs';
 import { roomVideoRoutes } from './room-video.mjs';
 import { roomSeatColorRoutes, startSeatColorSweep } from './room-seat-color.mjs';
@@ -769,6 +769,7 @@ function shutdown(signal) {
   stopWomanNoticeSweep();
   stopRocketSweep();
   stopDance();
+  stopMusicSweep();
   stopTables();
   stopDecorSweep();
   stopRankMedia();
@@ -851,6 +852,8 @@ startEraseSweep();
 startWomanNoticeSweep();
 startRocketSweep();
 startDance().catch((e) => console.error('dance start', e.message));
+// Telefondaki şarkıların geçici kopyaları: gone once no room needs them (music.mjs).
+startMusicSweep();
 startTables();
 startDecorSweep();
 startEventSweep();

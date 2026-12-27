@@ -1,0 +1,25 @@
+// Where a 1v1 call sounds: the ear, a headset or the speaker, inside LiveKit's running audio session.
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.similarclub'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.similarcallaudio"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+  lintOptions {
+    abortOnError false
+  }
+}
+
+dependencies {
+  implementation 'com.facebook.react:react-android'
+  // LiveKit's audio switch (com.twilio.audioswitch comes with it).
+  implementation project(':livekit_react-native')
+}
