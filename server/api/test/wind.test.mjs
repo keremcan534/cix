@@ -24,13 +24,15 @@ const refused = async (p, status, re) => {
   if (re) assert.match(j.error, re);
   return j;
 };
-async function until(fn, what, ms = 15_000) {
+/** Between two looks through the page's own calls: they have a per-minute limit, and a slow machine asks many times. */
+const POLL_PAGE = 500;
+async function until(fn, what, ms = 15_000, every = 20) {
   const end = Date.now() + ms;
   for (;;) {
     const v = await fn();
     if (v) return v;
     if (Date.now() > end) assert.fail(`beklenen olmadı: ${what}`);
-    await wait(20);
+    await wait(every);
   }
 }
 
@@ -79,7 +81,7 @@ async function player(name, coins = 100_000) {
   p.open = await until(async () => {
     const o = await ok(post('open', { token: p.token }), 'oyun');
     return Object.values(o.arenas).every((a) => a.open) && o;
-  }, 'çarklar açık');
+  }, 'çarklar açık', 15_000, POLL_PAGE);
   return p;
 }
 const spin = (p, arena = 'kiyi', count = 1, ref = rnd(6), stake = ARENAS[arena].price * count) => post('spin', { token: p.token, arena, count, stake, ref });
@@ -266,14 +268,14 @@ describe('Rüzgâr: çevirme', () => {
     const price = async (n) => q("UPDATE shop_items SET price = $1, rev = nextval('shop_item_rev') WHERE id = 'sf27'", [n]);
     try {
       await price(900_000);
-      await until(async () => !(await wait(200), await ok(post('open', { token: p.token }))).arenas.kiyi.open, 'çark kapandı');
+      await until(async () => !(await ok(post('open', { token: p.token }))).arenas.kiyi.open, 'çark kapandı', 15_000, POLL_PAGE);
       await refused(spin(p, 'kiyi', 1), 409, /kapalı/);
       assert.equal(await coinsOfUser(p.id), 10_000);
       assert.equal((await ok(post('open', { token: p.token }))).arenas.acik.open, true);
     } finally {
       await price(499);
     }
-    await until(async () => (await ok(post('open', { token: p.token }))).arenas.kiyi.open, 'çark açıldı');
+    await until(async () => (await ok(post('open', { token: p.token }))).arenas.kiyi.open, 'çark açıldı', 15_000, POLL_PAGE);
   });
 });
 
