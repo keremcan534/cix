@@ -15,6 +15,12 @@ Son güncelleme: preview-96 sonrası (Küçült, çanta yağmuru, @bahset düzel
 
 ---
 
+## 27 Aralık 2026: isimdeki harf emojisi hep renkli (yalnız sunucu)
+
+- Kullanıcı adındaki 🅰️ 🅱️ 🅾️ 🅿️ emojisi kiminde siyah, kiminde kırmızı görünüyordu: siyah olanlarda emojinin görünmeyen
+  renk işareti eksikti. Artık ad kaydedilirken (kayıt, profil, panelden ad düzeltme) işaret eklenir, eski adları geçiş 335
+  düzeltir. Normal harfler, mesajlar ve oda adları değişmez. İşaretle 40 karakteri aşan ad olduğu gibi kalır.
+
 ## 20 Aralık 2026: İngilizce ve Azerbaycanca (yeni derlemeyle, 1.2.7'den sonraki sürüm)
 
 - Ayarlar › Görünüm ve erişilebilirlik › **Dil**: Otomatik, Türkçe, English, Azərbaycanca. Seçince uygulama yeniden açılır.
@@ -310,6 +316,11 @@ Ayrıntı: [`AILE_FAZ6.md`](AILE_FAZ6.md).
   gibi o anki ücreti öder. Ücret göstermeyen yerler de eskisi gibi o anki ücretle gider: Selam düğmesi, etkinlik ve oda
   paylaşımı, sohbetteki cevapsız arama satırından geri arama, odadaki Mesajlar penceresinden arama.
 - **Arama sırasında:** ödeyen taraf dakika ücretini ve harcadığını görmez; arama bitince yalnız süreyi görür (harcama cüzdan geçmişinde ve Aramalar listesinde). Kazanan taraf her dakika kazandığı elması ve büyüyen toplamı görür, 5 dakikada bir daha büyük bir teşvik notu çıkar; bitişte kazandığı elması görür.
+- **Aramada ses nereden çıkar (27 Aralık 2026, yeni sürüm):** sesli arama ve sesli Hemen Tanış **ahizeden** başlar; eskiden
+  odanın ses ayarını kullandığı için kendiliğinden hoparlörden geliyordu. Görüntülü arama hoparlörden başlar. Kulaklık ya da
+  Bluetooth bağlıysa ses oradan gelir, arama sırasında takılınca da ona geçer. Görüşme ekranındaki hoparlör düğmesi açar,
+  kapatır. Sesli aramada telefon kulağa gelince ekran kararır. Arama bitince odanın sesi eskisi gibi hoparlörden sürer;
+  odaların ses ayarına dokunulmaz. Kural: `app/src/lib/call-output.ts`, telefon tarafı `app/modules/similar-call-audio`.
 - **Yarım kalan arama ve eşleşmeler (Aralık 2026):**
   - **Sunucu (eski APK dahil):** Hemen Tanış'ta beklerken çıkan kişiyi sunucu tam o anda biriyle eşleştirmişse, eşleşme artık çıkışta ücretsiz kapanır. Eskiden çıkan kişinin telefonunda ekransız sürüyordu: karşı taraf sessiz bir görüşme görüyor, ödeyen dakika ücreti ödüyordu. Ayrıntı: [`HEMEN_TANIS.md`](HEMEN_TANIS.md) › Beklerken çıkış.
   - **Yeni APK:** arama kurulurken ("Aranıyor…" yazarken) basılan İptal aramayı iptal eder; eskiden arama karşı tarafta çalmaya devam ediyor, küçük pencereye düşüyordu. Geri tuşu eskisi gibi aramayı küçültür. Görüşme bittikten sonra geç gelen ses bağlantısıyla artık görüşme odasına girilmez; eskiden telefon boş bir görüşmede kalabiliyor, odalar sessiz kalıyor, mikrofon "Görüşmedesin" diyordu. Telefon görüşmenin bittiğini görmeden "açık görüşme yok" bilgisini alırsa da görüşme odasından çıkar. Telefonda denenmeli.

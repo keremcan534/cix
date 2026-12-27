@@ -11,6 +11,7 @@
 //                             an older one would take each line of a busy family for "read everything again".
 //   GET /api/live?dm=1        the same, and every message to me, also those that send me no push (lineMessage): a
 //                             newer app reads its open chat on the line and only seldom on its own.
+//   GET /api/live?match=1     the same, and Hemen Tanış's cards opening and closing (lineMatch, match-rings.mjs).
 //
 // Server-Sent Events: plain HTTP, no extra package, and Caddy passes the stream through as it is written. An event
 // says only what changed (its type and ids, never a message's text or a name): the phone reads the thing itself
@@ -30,6 +31,8 @@ const winLines = new WeakSet();
 const familyLines = new WeakSet();
 /** The lines of an app that hears every message to its person on the line (lineMessage). */
 const dmLines = new WeakSet();
+/** The lines of an app that shows Hemen Tanış's cards (match-rings.mjs; an older one: "read everything again"). */
+const matchLines = new WeakSet();
 /** The session (its hash) each line was opened with: a sign-in on another phone ends those lines (endSessionLines). */
 const lineSession = new WeakMap();
 const MAX_PER_USER = 3;
@@ -44,6 +47,7 @@ export async function openLine(req, res) {
   if (ask.get('wins') === '1') winLines.add(res);
   if (ask.get('family') === '1') familyLines.add(res);
   if (ask.get('dm') === '1') dmLines.add(res);
+  if (ask.get('match') === '1') matchLines.add(res);
   lineSession.set(res, me.session_hash);
   // no-transform: nothing on the way (Caddy's compression) may hold the events back to pack them.
   res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store, no-transform', 'X-Accel-Buffering': 'no' });
@@ -131,6 +135,28 @@ export function lineMessage(userIds, data = {}) {
   for (const uid of new Set(userIds.map(String))) {
     for (const res of lines.get(uid) ?? []) {
       if (!dmLines.has(res)) continue;
+      try {
+        res.write(event);
+      } catch {
+        // A line that just broke: its 'close' removes it.
+      }
+    }
+  }
+}
+
+/** Who has a line open that shows Hemen Tanış's cards (match-rings.mjs picks who of them gets one). */
+export function matchListeners() {
+  const out = [];
+  for (const [uid, mine] of lines) if ([...mine].some((res) => matchLines.has(res))) out.push(uid);
+  return out;
+}
+/** A Hemen Tanış card opened or closed ({ ring, on }) for these people's lines that asked for it. Never throws. */
+export function lineMatch(userIds, data = {}) {
+  if (!lines.size) return;
+  const event = `data: ${JSON.stringify({ ...facts(data), type: 'match_ring' })}\n\n`;
+  for (const uid of new Set(userIds.map(String))) {
+    for (const res of lines.get(uid) ?? []) {
+      if (!matchLines.has(res)) continue;
       try {
         res.write(event);
       } catch {

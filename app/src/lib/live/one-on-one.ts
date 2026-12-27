@@ -5,14 +5,16 @@
 // The open call is one module-level store (useCall), so the incoming call card (components/incoming-call) and the
 // call and Eşleşme screens read the same thing. While a call is open it is beaten every few seconds (the server
 // ends a call nobody hears from); otherwise GET /api/calls/current is read now and then, so a call that rings
-// while the app is open shows at once.
+// while the app is open shows at once. The same read brings Hemen Tanış's cards (useRing): a man who waits for somebody to join.
 import { useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
 import * as api from '@/lib/api';
 import type { CallGifts } from '@/lib/call-gifts';
 import { liveCalls, once, refreshWallet, rememberUser, toLocal } from '@/lib/live';
+import { holdCall } from '@/lib/live/call-session';
 import { lineOpen, onLine } from '@/lib/live/live-line';
+import { firstRing, readRings, type MatchRing } from '@/lib/live/match-ring';
 import { callCheckMs, callReadDue } from '@/lib/live/pace';
 
 export type CallMode = 'voice' | 'video';
@@ -59,8 +61,9 @@ export type Pair = {
   /** Sesli mesaj (17 Dec 2026 servers): the microphone shows while open; a recording stops at `seconds`. Missing (an older server): none. */
   voice?: { open: boolean; seconds: number };
 };
-export type MatchRights = { streamer: boolean; free: number; freeLeft: number; nextFreeAt: string | null; seconds: number; price: { voice: number; video: number } };
-export type MatchAnswer = { state: 'idle' | 'waiting' | 'matched'; mode?: CallMode | null; call: CallView | null; rights: MatchRights };
+/** `can`: Hemen Tanış is open to me (a gender chosen, a woman checked). Missing from an older server. */
+export type MatchRights = { can?: boolean; streamer: boolean; free: number; freeLeft: number; nextFreeAt: string | null; seconds: number; price: { voice: number; video: number } };
+export type MatchAnswer = { state: 'idle' | 'waiting' | 'matched'; mode?: CallMode | null; call: CallView | null; rights: MatchRights; /** Nobody joined in 40 seconds: out of the queue, nothing paid. */ nobody?: boolean };
 
 export { liveCalls };
 
@@ -89,6 +92,8 @@ function put(c: CallView | null) {
   if (ending !== null && !(c?.id === ending && isOpen(c))) ending = null;
   // Money moved (a minute or a match charged): the wallet follows.
   if (c && was && c.id === was.id && c.coins !== was.coins && c.iPay) void refreshWallet().catch(() => {});
+  // Free again: somebody may be waiting for me to join (Hemen Tanış's card), so the next look reads.
+  if (isOpen(was) && !isOpen(c)) lastRead = -Infinity;
   listeners.forEach((l) => l());
   schedule();
 }
@@ -144,8 +149,9 @@ async function tick(asked = true) {
     else if (current && isOpen(current)) put((await api.apiRequest<{ call: CallView }>('POST', '/api/calls/beat', { id: current.id })).call);
     else {
       // Nothing open: a call that rings now shows (an ended one this phone still shows stays until dismissed).
-      const r = await api.apiRequest<{ call: CallView | null }>('GET', '/api/calls/current');
+      const r = await api.apiRequest<{ call: CallView | null; rings?: unknown }>('GET', CURRENT);
       if (r.call) put(r.call);
+      takeRings(r.rings);
     }
   } catch {
     // No connection: the next tick asks again.
@@ -157,19 +163,86 @@ async function tick(asked = true) {
     } else schedule();
   }
 }
+
+// --- Hemen Tanış's card --------------------------------------------------------------------------------------
+/** My open call, and the men who wait for somebody to join (server/api/match-rings.mjs; an older server sends none). */
+const CURRENT = '/api/calls/current?rings=1';
+let rings: MatchRing[] = [];
+let shownRing: MatchRing | null = null;
+/** Cards I declined, or that ended before my press: never again on this phone. */
+const goneRings = new Set<number>();
+let ringTimer: ReturnType<typeof setTimeout> | undefined;
+/** I pressed "Katıl" and the answer never came: the match may be on (the card's component opens it once it is read). */
+let pressed = false;
+function showRing() {
+  clearTimeout(ringTimer);
+  const next = firstRing(rings, goneRings, Date.now());
+  // Its time is over on this phone too, with no news from the server.
+  if (next) ringTimer = setTimeout(showRing, next.endsAt - Date.now() + 20);
+  if (next?.id === shownRing?.id) return;
+  shownRing = next;
+  listeners.forEach((l) => l());
+}
+function takeRings(v: unknown) {
+  rings = readRings(v, Date.now());
+  showRing();
+}
+export const currentRing = () => shownRing;
+export const useRing = () => useSyncExternalStore(subscribe, currentRing, currentRing);
+export const pressedRing = () => pressed;
+/** I declined the card, or its match is somebody else's. */
+export function dropRing(id: number) {
+  goneRings.add(id);
+  showRing();
+}
+/**
+ * "Katıl": the match with the man behind the card, if I was the first. `hold`: the call screen shows it, as a call I
+ * answered (CallHost joins its voice, going back makes it small); not on the Hemen Tanış screen, which shows its own.
+ * Refused, the card goes and the server's sentence comes back; with no connection it stays, and the same press again
+ * gives the same match.
+ */
+export async function acceptRing(id: number, hold: boolean) {
+  pressed = true;
+  try {
+    const r = await api.apiRequest<{ call: CallView }>('POST', '/api/match/accept', { ring: id });
+    pressed = false;
+    if (hold) holdCall({ id: r.call.id, peer: toLocal(r.call.other.id) });
+    put(r.call);
+    dropRing(id);
+    return r.call;
+  } catch (e) {
+    if (e instanceof api.ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429) {
+      pressed = false;
+      dropRing(id);
+    } else void tick();
+    throw e;
+  }
+}
+/** The match my lost press made is on its screen. */
+export const ringOpened = () => void (pressed = false);
+
 /** Starts reading the open call (components/incoming-call, once signed in). Returns the stop. */
 export function watchCalls() {
   watching = true;
   void tick();
   // Back in the app (a push about a call opened it): ask at once.
-  const sub = AppState.addEventListener('change', (s) => s === 'active' && void tick());
+  // Away from it no card is kept: the one still waiting is read again.
+  const sub = AppState.addEventListener('change', (s) => {
+    if (s === 'active') void tick();
+    else if (s === 'background') takeRings([]);
+  });
   // The live line: a call ringing for me, answered, declined or ended shows within a second.
   const off = onLine((e) => {
-    if (e.type === 'call' || e.type === 'reconnected') void tick();
+    if (e.type === 'match_ring' && e.on === false) {
+      // Somebody joined him, or he left: the card goes at once.
+      rings = rings.filter((r) => r.id !== e.ring);
+      showRing();
+    } else if (e.type === 'call' || e.type === 'match_ring' || e.type === 'reconnected') void tick();
   });
   return () => {
     watching = false;
     clearTimeout(timer);
+    takeRings([]);
     sub.remove();
     off();
   };
@@ -178,8 +251,9 @@ export function watchCalls() {
 export const beatNow = () => void tick();
 /** Reads the open call now (a screen that just opened). */
 export async function refreshCall() {
-  const r = await api.apiRequest<{ call: CallView | null }>('GET', '/api/calls/current');
+  const r = await api.apiRequest<{ call: CallView | null; rings?: unknown }>('GET', CURRENT);
   put(r.call);
+  takeRings(r.rings);
   return r.call;
 }
 /** A call this screen is done with stops showing (the ended call stays only until it is dismissed). */
@@ -254,7 +328,10 @@ function matchPut(r: MatchAnswer) {
   return r;
 }
 export const joinMatch = async (mode: CallMode) => matchPut(await api.apiRequest<MatchAnswer>('POST', '/api/match/join', { mode }));
-export const matchState = async () => matchPut(await api.apiRequest<MatchAnswer>('POST', '/api/match/state', {}));
+/** `ring`: this app says "Şu an müsait kimse yok" when nobody joined (`nobody`); an older one waits on without it. */
+export const matchState = async () => matchPut(await api.apiRequest<MatchAnswer>('POST', '/api/match/state', { ring: true }));
+/** "Başka biriyle tanış" after my call to them: they didn't answer or declined, and Hemen Tanış is open to me. */
+export const offersMatch = (c: CallView, rights: MatchRights | null) => c.kind === 'call' && !c.incoming && (c.status === 'missed' || c.status === 'declined') && rights?.can === true;
 export const leaveMatch = async () => matchPut(await api.apiRequest<MatchAnswer>('POST', '/api/match/leave', {}));
 
 /** Hangs up the open match an answer brought: a Hemen Tanış screen that is gone has no place to show it. */
@@ -294,12 +371,13 @@ export function endText(c: CallView): string {
 }
 
 /** A refusal from the server, in words the call screens show; `price`: a minute's price now, when it moved (nothing rang). */
-export function refusal(e: unknown): { text: string; coins: boolean; price?: number } {
+export function refusal(e: unknown): { text: string; coins: boolean; price?: number; busy?: boolean } {
   if (e instanceof api.ApiError) {
     const code = e.data.code;
     if (code === 'insufficient' || code === 'reward_coins_only') return { text: code === 'insufficient' ? 'Yetersiz jeton. Jeton yükleyip tekrar dene.' : e.message, coins: true };
     const price = api.movedPrice(e);
-    return { text: e.message, coins: false, ...(price !== undefined && { price }) };
+    // `busy`: the person I called is in another call.
+    return { text: e.message, coins: false, ...(price !== undefined && { price }), ...(code === 'busy' && { busy: true }) };
   }
   return { text: 'Bağlantı kurulamadı. İnternetini kontrol edip tekrar dene.', coins: false };
 }

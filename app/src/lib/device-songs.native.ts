@@ -42,6 +42,6 @@ export async function loadDeviceSongs(): Promise<DeviceSong[]> {
  * through the ContentResolver and copied to the cache, as a file picked in Dosyalar is; the library's asset id is the
  * MediaStore id), then the file's own path.
  */
-export function songFileUris(song: DeviceSong): string[] {
+export function songFileUris(song: Pick<DeviceSong, 'id' | 'uri'>): string[] {
   return /^\d+$/.test(song.id) ? [`content://media/external/audio/media/${song.id}`, song.uri] : [song.uri];
 }

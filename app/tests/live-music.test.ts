@@ -1,8 +1,8 @@
 /// <reference types="node" />
 // Live mode, music in the rooms (lib/live/music, lib/live/room-bus parseMusic): every phone reads the same point of
 // the same track from the room's clock (pauses included, played-through tracks walked past, round and round with
-// repeat), the playlist is built from the server's order, a picked file is checked before anything is sent and then
-// goes to the storage as kind music before the track is saved (its "Sanatçı - Parça" name split), the search folds
+// repeat), the playlist is built from the server's order, a song of the phone goes to the
+// storage for its turn after the server took its name (lib/live/send-song; a "Sanatçı - Parça" name is split), the search folds
 // Turkish letters, the room actions carry the server's clock, and the DJ counts and list size are the server's
 // (server/api/music.mjs). The phone's storage is a stand-in (tests/api-stub-hooks.mjs); fetch is a fake server and a
 // fake storage.
@@ -138,22 +138,11 @@ describe('odanın saati', () => {
     assert.match(src, /const to = playerVolume\(volume, roomLevel, Platform\.OS\);/);
   });
 
-  test('herkes listede yalnız kendi eklediklerini görür; hiçbir şey çalmazken ▶ kendi parçasını başlatır', async () => {
-    const { myRows, startMine } = await music();
-    const list = [{ ...T('1', 60), by: 'a' }, { ...T('2', 60), by: 'b' }, { ...T('3', 60), by: 'a' }];
-    assert.deepEqual(myRows(list, 'a').map((t) => t.key), ['1', '3']);
-    assert.deepEqual(myRows(list, 'b').map((t) => t.key), ['2']);
-    assert.deepEqual(myRows(list, 'c'), []);
-    assert.deepEqual(myRows(list, null), []);
-    assert.deepEqual(startMine(myRows(list, 'a'), 'first'), { action: 'jump', key: '1' });
-    assert.deepEqual(startMine(myRows(list, 'a'), 'last'), { action: 'jump', key: '3' });
-    assert.equal(startMine([], 'first'), null);
-    // The sheet draws, counts and picks from my rows only.
+  test('herkes listede yalnız kendi şarkılarını görür: pencere telefondaki listeyi çizer, odanın satırlarını değil', () => {
     const src = fs.readFileSync(path.resolve(import.meta.dirname, '../src/components/room/room-music.tsx'), 'utf8');
-    assert.match(src, /const mine = myRows\(shown\.list, myServerId\(\)\);/);
-    assert.match(src, /list=\{mine\}\n\s+order=\{shown\.list\}/);
-    assert.equal(src.split('shown.list').length - 1, 2, 'başkalarının satırları yalnız sıra hesabına girer');
-    assert.match(src, /action: 'clear', mine: true/);
+    assert.match(src, /const songs = useSongs\(feeder\?\.store\);/);
+    assert.match(src, /list=\{mine\}\n\s+playing=\{feeder\?\.songAt\(np\?\.track\) \?\? null\}/);
+    assert.doesNotMatch(src, /\.list\.map\(\(r\)|shown\.list|music\.list/, 'başkalarının satırları pencereye girmez');
   });
 
   test('arama Türkçe harfleri ayırt etmez; ad, sanatçı ya da ekleyende arar', async () => {
@@ -188,37 +177,44 @@ describe('Kütüphanem', () => {
     assert.deepEqual(trackName(' - .mp3'), { title: '-', artist: '' });
   });
 
-  test('parça: önce depoya (tür music), sonra kütüphaneye; uygunsuz dosya hiç gönderilmez', async () => {
-    const { uploadTrack } = await music();
-    const track = { id: '7', title: 'gece mavisi', url: TARGET.publicUrl, seconds: 185, createdAt: '2026-11-08T10:00:00.000Z' };
-    route = (s) => (s.url === 'file:///gece_mavisi.mp3' ? { blob: FILE } : s.path === '/api/media/upload-url' ? { body: TARGET } : s.url === TARGET.uploadUrl ? { status: 200 } : { body: { track } });
-    assert.deepEqual(await uploadTrack({ uri: 'file:///gece_mavisi.mp3', name: 'gece_mavisi.mp3', size: 4096, mimeType: 'audio/mpeg' }, 184.6), track);
+  const SONG = { id: 'f:a.mp3', title: 'gece mavisi', artist: '', seconds: 185, type: 'audio/mpeg', src: { kind: 'file' as const, name: 'file:///gece_mavisi.mp3' } };
+  const ROW = { id: '7', title: 'gece mavisi', url: 'https://api.test/api/media/f/music/u1/a.mp3', seconds: 185, createdAt: '2026-11-08T10:00:00.000Z' };
+  const send = () => import('@/lib/live/send-song');
+
+  test('sırası gelen şarkı: önce adı ve boyu sunucuya, sonra dosya doğrudan depoya; kütüphaneye yazılmaz', async () => {
+    const { sendSong } = await send();
+    route = (s) => (s.url.startsWith('file:') ? { blob: FILE } : s.path === '/api/music/passing' ? { body: { track: ROW, ...TARGET } } : { status: 200 });
+    assert.deepEqual(await sendSong('oda-1', SONG, false), { track: '7', file: 'a.mp3' });
     assert.deepEqual(
       seen.map((s) => `${s.method} ${s.url}`),
-      ['GET file:///gece_mavisi.mp3', 'POST http://api.test/api/media/upload-url', `PUT ${TARGET.uploadUrl}`, 'POST http://api.test/api/music'],
+      ['GET file:///gece_mavisi.mp3', 'POST http://api.test/api/music/passing', `PUT ${TARGET.uploadUrl}`],
     );
-    assert.deepEqual(seen[1].body, { kind: 'music', contentType: 'audio/mpeg', size: 4096 });
-    assert.deepEqual(seen[3].body, { title: 'gece mavisi', url: TARGET.publicUrl, seconds: 185, size: 4096 });
-
-    // A "Sanatçı - Parça" name goes with its performer.
+    assert.deepEqual(seen[1].body, { room: 'oda-1', title: 'gece mavisi', seconds: 185, size: 4096, contentType: 'audio/mpeg' });
     seen = [];
-    route = (s) => (s.url.startsWith('file:') ? { blob: FILE } : s.path === '/api/media/upload-url' ? { body: TARGET } : s.url === TARGET.uploadUrl ? { status: 200 } : { body: { track } });
-    await uploadTrack({ uri: 'file:///a.mp3', name: 'Gece Grubu - Yol.mp3', mimeType: 'audio/mpeg' }, 60);
-    assert.deepEqual(seen[3].body, { title: 'Yol', artist: 'Gece Grubu', url: TARGET.publicUrl, seconds: 60, size: 4096 });
-
-    seen = [];
-    await assert.rejects(uploadTrack({ uri: 'file:///a.mkv', name: 'a.mkv' }, 100), /MP3, M4A/);
-    await assert.rejects(uploadTrack({ uri: 'file:///b.mp3', name: 'b.mp3', size: 21 * 1024 * 1024 }, 100), /20 MB/);
-    await assert.rejects(uploadTrack({ uri: 'file:///c.mp3', name: 'c.mp3' }, 3), /5 saniye/);
-    await assert.rejects(uploadTrack({ uri: 'file:///d.mp3', name: 'd.mp3' }, 1300), /20 dakika/);
-    assert.equal(seen.length, 0);
+    await sendSong('oda-1', { ...SONG, artist: 'Gece Grubu' }, true);
+    assert.deepEqual(seen[1].body, { room: 'oda-1', title: 'gece mavisi', artist: 'Gece Grubu', seconds: 185, size: 4096, contentType: 'audio/mpeg', now: true });
   });
 
-  test('depo yüklemeyi reddederse parça kaydedilmez', async () => {
-    const { uploadTrack } = await music();
-    route = (s) => (s.url.startsWith('file:') ? { blob: FILE } : s.path === '/api/media/upload-url' ? { body: TARGET } : { status: 403 });
-    await assert.rejects(uploadTrack({ uri: 'file:///a.mp3', name: 'a.mp3' }, 60), /yüklenemedi \(403\)/);
-    assert.ok(!seen.some((s) => s.path === '/api/music'));
+  test('silinmiş ya da büyük dosya hiç gönderilmez; sunucunun reddettiği ad işaretlenir, internet hatası işaretlenmez', async () => {
+    const { sendSong } = await send();
+    const { SongProblem } = await import('@/lib/live/song-feeder');
+    const is = (refused: boolean, text: RegExp) => (e: unknown) => e instanceof SongProblem && e.refused === refused && text.test(e.message);
+    route = () => ({ status: 404 });
+    await assert.rejects(sendSong('o', SONG, false), is(false, /bulunamadı/));
+    route = (s) => (s.url.startsWith('file:') ? { blob: new Blob([new Uint8Array(20 * 1024 * 1024 + 1)]) } : {});
+    await assert.rejects(sendSong('o', SONG, false), is(false, /20 MB/));
+    assert.ok(!seen.some((s) => s.path.startsWith('/api/')), 'sunucuya hiçbir şey gitmez');
+    route = (s) => (s.url.startsWith('file:') ? { blob: FILE } : { status: 400, body: { error: 'Telefon numarası yazılamaz' } });
+    await assert.rejects(sendSong('o', SONG, false), is(true, /Telefon numarası/));
+    route = (s) => (s.url.startsWith('file:') ? { blob: FILE } : s.path === '/api/music/passing' ? { body: { track: ROW, ...TARGET } } : { status: 403 });
+    await assert.rejects(sendSong('o', SONG, false), (e: Error) => !(e instanceof SongProblem) && /gönderilemedi \(403\)/.test(e.message));
+  });
+
+  test('seçilen dosya: türü ve boyu dosya okunmadan denetlenir', async () => {
+    const { checkTrackFile } = await music();
+    assert.equal(checkTrackFile({ uri: 'file:///a.mp3', name: 'a.mp3' }), 'audio/mpeg');
+    assert.throws(() => checkTrackFile({ uri: 'file:///a.mkv', name: 'a.mkv' }), /MP3, M4A/);
+    assert.throws(() => checkTrackFile({ uri: 'file:///b.mp3', name: 'b.mp3', size: 21 * 1024 * 1024 }), /20 MB/);
   });
 });
 

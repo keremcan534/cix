@@ -123,7 +123,9 @@ export function stripMentions(text, names) {
   const list = [...new Set(names.map((n) => String(n ?? '').trim()).filter((n) => n.length > 0))].sort((a, b) => b.length - a.length);
   let out = text;
   const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  for (const n of list) out = out.replace(new RegExp(`@\\s*${escape(n)}(?![\\p{L}\\p{N}_])`, 'giu'), (m) => m.replace(/^@\s*/u, ''));
+  // A name that ends in a letter or a digit must end there ("@Ayşe" isn't "@Ayşegül"); one that ends in a symbol ends with it.
+  const edge = (n) => (/[\p{L}\p{N}_]$/u.test(n) ? '(?![\\p{L}\\p{N}_])' : '');
+  for (const n of list) out = out.replace(new RegExp(`@\\s*${escape(n)}${edge(n)}`, 'giu'), (m) => m.replace(/^@\s*/u, ''));
   return out;
 }
 
