@@ -3,10 +3,12 @@
 // (owners, 22 Dec 2026), so the room's chat, mic, sound, emoji and gifts stay in use under it.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useCell, type ReadCell } from '@/lib/cell';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Animated, BackHandler, Easing, Image, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { NewsBanner, newsTop } from '@/components/fx/news-banner';
 import { EdgeLight } from '@/components/fx/surface';
 import type { SeatReactions } from '@/components/room/parts';
 import { ART, GOLD, TONE } from '@/components/tables/art';
@@ -28,6 +30,7 @@ import { showMs as fiskeMs } from '@/lib/tables/fiske';
 import { showMs as ludoMs } from '@/lib/tables/ludo';
 import { MotionCover } from '@/lib/motion-scope';
 import { playTable, setTableSound, useTableMusic, useTableSound } from '@/lib/table-sound';
+import { chatUnder } from '@/lib/tables/room-row';
 import { GAME_NAME, isMyTurn, liesInRoom, matchText, mayHost, oneAtATime, resultKey, type GameTable } from '@/lib/tables/view';
 import type * as api from '@/lib/api';
 import { fonts, SCRIM } from '@/theme';
@@ -43,6 +46,10 @@ type Props = {
   typing?: boolean;
   /** The emoji playing over people in the room: over their photo at the table too. */
   reactions?: SeatReactions;
+  /** That row for a table with a window of its own (the room is behind it), drawn by the room. */
+  row?: ReadCell<ReactNode>;
+  /** Where a table lying in the room starts, from the screen's top: under the room's header and its first row of mics. */
+  from?: number;
   /** How far down the screen a table lying in the room reaches; 0: none does. */
   onEnd?: (y: number) => void;
   onClose: () => void;
@@ -70,7 +77,7 @@ export const TableScreen = memo(
     const body = (panel: boolean) => (
       <MotionCover>
         <TableReactions.Provider value={p.reactions ?? null}>
-          <Body roomId={p.roomId} me={p.me} staff={p.staff} hush={p.hush} panel={panel} onClose={onClose} />
+          <Body roomId={p.roomId} me={p.me} staff={p.staff} hush={p.hush} from={panel ? (p.from ?? 0) : undefined} row={panel ? undefined : p.row} onClose={onClose} />
         </TableReactions.Provider>
       </MotionCover>
     );
@@ -78,21 +85,34 @@ export const TableScreen = memo(
       <>
         <Modal visible={p.visible && !inRoom} animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
           {p.visible && !inRoom && body(false)}
+          {p.visible && !inRoom && <TopNews onClose={onClose} />}
         </Modal>
-        <Panel on={inRoom && !gone} typing={!!p.typing} onEnd={p.onEnd} onClose={onClose}>
+        <Panel on={inRoom && !gone} from={p.from ?? 0} typing={!!p.typing} onEnd={p.onEnd} onClose={onClose}>
           {!!brief && body(true)}
         </Panel>
       </>
     );
   },
-  (a, b) => a.roomId === b.roomId && a.me === b.me && a.staff === b.staff && a.visible === b.visible && a.hush === b.hush && a.typing === b.typing && a.reactions === b.reactions && a.onEnd === b.onEnd,
+  (a, b) => a.roomId === b.roomId && a.me === b.me && a.staff === b.staff && a.visible === b.visible && a.hush === b.hush && a.typing === b.typing && a.from === b.from && a.reactions === b.reactions && a.onEnd === b.onEnd,
 );
+
+/** The room's first mics inside the table's window; only this is drawn again when one of them changes. */
+function MicRow({ row }: { row: ReadCell<ReactNode> }) {
+  return <>{useCell(row)}</>;
+}
+
+/** The wins, rocket launches and global gifts over a table with a window of its own: the room's line is behind it. */
+function TopNews({ onClose }: { onClose: () => void }) {
+  const inset = useSafeAreaInsets();
+  const { still } = useTableFx();
+  return <NewsBanner top={newsTop(inset.top)} still={still} onGo={onClose} />;
+}
 
 const OUT = Easing.bezier(0.23, 1, 0.32, 1);
 /** What the room keeps over the keyboard while something is written: its field and the chat's last lines. */
 const WRITING = 122;
 /** A table in the room's upper part, as tall as what it holds. While someone writes it gives way up to the chat's last lines. */
-function Panel({ on, typing, onEnd, onClose, children }: { on: boolean; typing: boolean; onEnd?: (y: number) => void; onClose: () => void; children: ReactNode }) {
+function Panel({ on, from, typing, onEnd, onClose, children }: { on: boolean; from: number; typing: boolean; onEnd?: (y: number) => void; onClose: () => void; children: ReactNode }) {
   const { still } = useTableFx();
   const [v] = useState(() => ({ in: new Animated.Value(0), up: new Animated.Value(0) }));
   const [there, setThere] = useState(on);
@@ -104,13 +124,13 @@ function Panel({ on, typing, onEnd, onClose, children }: { on: boolean; typing: 
     return () => a.stop();
   }, [on, still, v]);
   const keys = useKeyboardTop();
-  const up = typing && keys ? Math.max(0, height - (keys - WRITING)) : 0;
+  const up = typing && keys ? Math.max(0, from + height - (keys - WRITING)) : 0;
   useEffect(() => {
     const a = Animated.timing(v.up, { toValue: -up, duration: still ? 0 : 180, easing: OUT, useNativeDriver: true });
     a.start();
     return () => a.stop();
   }, [up, still, v]);
-  const end = on ? height - up : 0;
+  const end = on && height ? from + height - up : 0;
   useEffect(() => onEnd?.(end), [end, onEnd]);
   useEffect(() => () => onEnd?.(0), [onEnd]);
   // The phone's back button puts the table away, not the room.
@@ -124,16 +144,20 @@ function Panel({ on, typing, onEnd, onClose, children }: { on: boolean; typing: 
     <Animated.View
       pointerEvents={on ? 'auto' : 'none'}
       onLayout={(e) => setHeight(Math.round(e.nativeEvent.layout.height))}
-      style={[s.panel, { opacity: v.in, transform: [{ translateY: Animated.add(v.up, v.in.interpolate({ inputRange: [0, 1], outputRange: [-24, 0] })) }] }]}
+      style={[s.panel, { top: from, opacity: v.in, transform: [{ translateY: Animated.add(v.up, v.in.interpolate({ inputRange: [0, 1], outputRange: [-24, 0] })) }] }]}
     >
       {children}
     </Animated.View>
   );
 }
 
-/** `panel`: in the room's upper part, only as tall as the board needs. */
-function Body({ roomId, me, staff, hush, panel, onClose }: Pick<Props, 'roomId' | 'me' | 'staff' | 'hush' | 'onClose'> & { panel: boolean }) {
+/** `from`: in the room, starting there, only as tall as the board needs; none: a window of its own. */
+function Body({ roomId, me, staff, hush, from, row, onClose }: Pick<Props, 'roomId' | 'me' | 'staff' | 'hush' | 'from' | 'row' | 'onClose'>) {
+  const panel = from !== undefined;
   const inset = useSafeAreaInsets();
+  // Over the table: the room's header and first mics, or only the phone's own bar inside the window.
+  const above = from ?? inset.top;
+  const pad = panel ? 0 : inset.top;
   const { width: full, height: tall } = useWindowDimensions();
   const width = Math.min(full, 560);
   const { table: t, brief } = useRoomTable(roomId);
@@ -141,8 +165,8 @@ function Body({ roomId, me, staff, hush, panel, onClose }: Pick<Props, 'roomId' 
   const fiske = (t ?? brief)?.game === 'fiske';
   const more = fiske ? ROW - 40 : 0;
   // A short phone: the board gets smaller before the chat under it has no line left.
-  const board = Math.max(240, Math.min(width - (fiske ? 4 : 16), tall - inset.top - inset.bottom - ABOVE - more - CHAT));
-  const top = inset.top + 6 + BAR;
+  const board = Math.max(240, Math.min(width - (fiske ? 4 : 16), tall - above - inset.bottom - ABOVE - more - chatUnder(tall)));
+  const top = pad + 6 + BAR;
   const { error, reload, read } = useTableOpen(roomId, true);
   const [menu, setMenu] = useState<'menu' | 'rules' | null>(null);
   const rules = useCallback(() => setMenu('rules'), []);
@@ -206,7 +230,7 @@ function Body({ roomId, me, staff, hush, panel, onClose }: Pick<Props, 'roomId' 
       </View>
       <LinearGradient colors={['rgba(12,3,8,0.88)', 'rgba(12,3,8,0)']} style={s.shade} />
       {t && <LinearGradient colors={[`${TONE[t.game].light}2E`, 'rgba(0,0,0,0)']} style={s.light} />}
-      <View style={[s.page, { paddingTop: inset.top + 6, paddingBottom: Math.max(inset.bottom, 10) }, panel && s.pageInRoom]}>
+      <View style={[s.page, { paddingTop: pad + 6, paddingBottom: Math.max(inset.bottom, 10) }, panel && s.pageInRoom]}>
         <View style={s.bar}>
           <Round icon="chevron-down" label="Masayı küçült" onPress={onClose} />
           <View style={{ flex: 1, alignItems: 'center' }}>
@@ -222,6 +246,7 @@ function Body({ roomId, me, staff, hush, panel, onClose }: Pick<Props, 'roomId' 
           {t ? <Round icon="ellipsis-horizontal" label="Masa menüsü" onPress={() => (tapHaptic(), setMenu('menu'))} /> : <View style={s.round0} />}
         </View>
 
+        {t && row && <MicRow row={row} />}
         {!t ? (
           !read || brief ? (
             <View style={[s.mid, panel && { flex: undefined, height: board + more + 48 }]}>{error ? <GlassButton icon="refresh" label="Tekrar dene" onPress={() => void reload()} /> : <ActivityIndicator color={GOLD.base} />}</View>
@@ -422,13 +447,11 @@ function Ticks({ endsAt }: { endsAt: number | null }) {
 const BAR = 58;
 /** Round the board of a table in the room, under the status bar: the bar, the line over the board, the rim under it. */
 const ABOVE = 6 + BAR + 40 + 12;
-/** Under it, at the least: the chat's last lines and the room's controls. */
-const CHAT = 140;
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#0A0407' },
   // As the room's games (room-games `layer`): over every effect of the room, under a question to answer.
-  panel: { zIndex: 25, position: 'absolute', left: 0, right: 0, top: 0, borderBottomLeftRadius: 24, borderBottomRightRadius: 24, boxShadow: '0 10px 28px rgba(0,0,0,0.6)' },
-  inRoom: { backgroundColor: '#0A0407', overflow: 'hidden', borderBottomLeftRadius: 24, borderBottomRightRadius: 24, borderBottomWidth: 1.5, borderColor: 'rgba(242,199,110,0.55)' },
+  panel: { zIndex: 25, position: 'absolute', left: 0, right: 0, borderRadius: 24, boxShadow: '0 10px 28px rgba(0,0,0,0.6)' },
+  inRoom: { backgroundColor: '#0A0407', overflow: 'hidden', borderRadius: 24, borderTopWidth: 1, borderBottomWidth: 1.5, borderColor: 'rgba(242,199,110,0.55)' },
   pageInRoom: { flex: undefined, paddingBottom: 12 },
   gameInRoom: { flex: undefined, paddingTop: 0, alignItems: 'center' },
   shade: { position: 'absolute', left: 0, right: 0, top: 0, height: 170 },

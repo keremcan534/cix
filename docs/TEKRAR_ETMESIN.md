@@ -26,6 +26,7 @@ kararı değiştirirlerse satır da değişir. Kişi, ajans ya da oda bilgisi ya
 - Müziğe dokunan bir iş ses ayarlarını bozmaz. Herkes müzik listesinde yalnız kendi eklediğini görür.
 - Ajans sahibi 60 dakika kuralıyla mikten düşmez, 1. koltukta da.
 - Odadan çıkmış kişinin kartında oda yöneticisi için Yönet durur.
+- Oyun masası açıkken kazanan bandı odanın üstünde kalır, masanın altına inmez; ilk mikrofon sırası görünür.
 - Kişi kartında önce Cömertlik, sonra Yankı gelir.
 
 ## Panel

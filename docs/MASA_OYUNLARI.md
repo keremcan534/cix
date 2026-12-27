@@ -10,6 +10,13 @@ formlarında "oyun var" diye yazılır ([`YAYIN_HAZIRLIGI.md`](YAYIN_HAZIRLIGI.m
 - Masa varken mikrofonların üstünde bir **şerit** durur: hangi oyun, kaç kişi, "Sıra sende!". Dokununca masa açılır.
 - Okey, Pişti ve Batak tam ekrandır, oda arkada sürer: sesler ve müzik kesilmez. **Ludo** ve **Fiske** odanın üst kısmında durur,
   altta odanın sohbeti, mikrofonu, sesi, emojisi ve hediyesi kullanılır (aşağıda "Ludo" ve "Fiske"). Aşağı ok masayı küçültür, koltuk sizde kalır.
+- **İlk mikrofon sırası masa açıkken de görünür** (27 Aralık 2026), beş oyunda da: izleyenler ilk sıraya oturur, konuşmaları ve
+  emojileri görünür. Ludo ve Fiske odanın başlığının ve ilk sıranın altında başlar; Okey, Pişti ve Batak'ta sıra pencerenin
+  içinde, başlığın altındadır. Koltuklar odanın kendi koltuklarıdır: boşa dokunan oturur, birine dokununca kartı açılır (tam
+  ekran masa önce küçülür). Patron koltuğunda biri varsa o da sıradadır. Arka sıralar masa kapanınca geri gelir. Ölçüler
+  `app/src/lib/tables/room-row.ts` içindedir; 700'den kısa ekranda yüzler ve tahta küçülür.
+- **Kazanan, roket ve genel hediye bandı** masa açıkken de her zamanki yerinde, odanın üstünde çıkar (27 Aralık 2026). Tam ekran
+  masada da görünür; banttan başka odaya geçen kişinin masası küçülür.
 - Boş koltuğa odadaki herkes oturur. Oyun başlayınca boş kalanlara **bot** geçer. Süren oyunda botun yerine de oturulur.
 - Süre biterse masa o kişinin yerine oynar; üst üste iki kez olursa yerine bot geçer.
 - El bitince 9 saniye sonra yeni el dağıtılır; "Hemen devam" beklemez. Masada kimse kalmazsa masa silinir.
@@ -46,7 +53,7 @@ formlarında "oyun var" diye yazılır ([`YAYIN_HAZIRLIGI.md`](YAYIN_HAZIRLIGI.m
   mikrofonu, "Oda sesi", mesajları ve hediyesi açıktır. Yazarken tahta sohbetin son satırlarına yer açar. Oda roketi ve müzik
   çubuğu masa açıkken gizlenir.
 - Hediye, giriş, roket, Hareketli ve Şanslı efektleri tahtanın **altında** kalır, oyunun üstüne hiçbir efekt çizilmez (22 Aralık
-  2026; oda içi API oyunlarıyla aynı kural). Duyuru bandı ve Şanslı şeritleri tahtanın altındaki sohbet alanında çıkar.
+  2026; oda içi API oyunlarıyla aynı kural). Şanslı şeritleri tahtanın altındaki sohbet alanında çıkar; duyuru bandı odanın üstündedir.
 - Zar, oyuncunun yanında durur; sıra sendeyken parlar ve **zarın kendisine dokunulur** (ayrı düğme yoktur).
 - **1.2.9'da zar takılıyordu:** telefonda ilk atıştan sonraki her atışta zar havada donuk duruyor, sonra sayı çıkıyordu. Telefonun
   tekrar eden animasyonu değerin **durduğu yerden** başlar, tarayıcınınki baştan; bu yüzden tarayıcıda görünmez. Döngüden önce

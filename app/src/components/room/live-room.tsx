@@ -77,7 +77,7 @@ import { storeArtOf } from '@/components/StoreArt';
 import { ROOM_ICON_ART } from '@/components/RoomArt';
 import { Art, artSource } from '@/components/Art';
 import { AnimLayer, type FullscreenAnim } from '@/components/fx/anim-layer';
-import { NewsBanner } from '@/components/fx/news-banner';
+import { NewsBanner, newsTop } from '@/components/fx/news-banner';
 import { type Burst, type Flight, type Point } from '@/components/fx/gift-flight';
 import { PlateName, VideoFx, entryClipOf, entryVideoOf, giftVideoOf } from '@/components/fx/video-fx';
 import { giftShowOf } from '@/data/gift-shows';
@@ -228,6 +228,7 @@ import { playEntryMusic } from '@/components/rank/entry-music';
 import { refreshRank, useMyRank } from '@/lib/live/rank';
 import { similarity } from '@/lib/similarity';
 import { useSteady } from '@/lib/use-steady';
+import { roomRow } from '@/lib/tables/room-row';
 import { ROW_GAP, STAGE_PAD_TOP, fitGrid, fitLayout, layoutPlan, type FitOpts, type Fitted } from '@/lib/seat-fit';
 import { gridPlace, stageTop } from '@/lib/stage-rows';
 import { BOSS_SEAT_DEFAULTS, bossLine, bossStep, patronOnSeat, type BossSitting } from '@/lib/patron-seat';
@@ -725,6 +726,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const sheetRoom = sheetSpace(roomH, insets.bottom, headerH, balkonLine);
   // Seat emoji reactions currently playing, by user id.
   const [reactions] = useState(() => newCell<Record<string, SeatReactionData>>({}));
+  // The first row of mics as a full-screen table shows it (components/tables/screen MicRow).
+  const [tableMics] = useState(() => newCell<ReactNode>(null));
   const [giftOpen, setGiftOpen] = useState(false);
   const [giftTo, setGiftTo] = useState<string | null>(null);
   // The stage (lib/fx-queue): gift videos, big gift shows, the other gifts' pop and full-screen Hareketli take the
@@ -837,18 +840,24 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const [seatViews] = useState(() => new Map<string, HostInstance>());
   const [seatSlots] = useState(() => new Map<number, HostInstance>());
   // One function per seat and person, kept: a seat's props stay the same from draw to draw (parts Seat).
-  const [seatRefs] = useState(() => new Map<number, { uid: string | null; ref: (v: HostInstance | null) => void }>());
-  const seatAnchor = (uid: string | null, index: number) => {
-    const had = seatRefs.get(index);
+  const [seatRefs] = useState(() => new Map<string, { uid: string | null; ref: (v: HostInstance | null) => void }>());
+  // The same for the first row over an open table (lib/tables/room-row): while it shows, those mics are there.
+  const [rowViews] = useState(() => new Map<string, HostInstance>());
+  const [rowSlots] = useState(() => new Map<number, HostInstance>());
+  const viewOf = (uid: string) => rowViews.get(uid) ?? seatViews.get(uid);
+  const seatAnchor = (uid: string | null, index: number, row = false) => {
+    const key = `${row ? 'r' : ''}${index}`;
+    const [slots, views] = row ? [rowSlots, rowViews] : [seatSlots, seatViews];
+    const had = seatRefs.get(key);
     if (had && had.uid === uid) return had.ref;
     const ref = (v: HostInstance | null) => {
-      if (v) seatSlots.set(index, v);
-      else seatSlots.delete(index);
+      if (v) slots.set(index, v);
+      else slots.delete(index);
       if (!uid) return;
-      if (v) seatViews.set(uid, v);
-      else seatViews.delete(uid);
+      if (v) views.set(uid, v);
+      else views.delete(uid);
     };
-    seatRefs.set(index, { uid, ref });
+    seatRefs.set(key, { uid, ref });
     return ref;
   };
   const [flights] = useState(() => newCell<Flight[]>([]));
@@ -1916,7 +1925,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   // Seat position for an animation; listeners send from the bottom of the room.
   const originOf = (uid: string) =>
     new Promise<Point | null>((resolve) => {
-      const v = seatViews.get(uid);
+      const v = viewOf(uid);
       if (!v) return resolve(uid === 'me' ? { x: win.width / 2, y: win.height - 150 } : null);
       v.measureInWindow((x, y, w, h) => resolve(w ? { x: x + w / 2, y: y + h / 2 } : null));
     });
@@ -2031,13 +2040,13 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const measured = (v: HostInstance) => new Promise<MicRect | null>((done) => v.measureInWindow((x, y, w, h) => done(w ? { x, y, w, h } : null)));
   /** A throw (a kiss, a punch, a spit, a kick, a nazar boncuğu) leaves `uid`'s mic for the mic on that side and lands on whoever sits there. */
   const flyMove = async (uid: string, move: Extract<Move, { a: Throw }>) => {
-    const fromView = seatViews.get(uid);
+    const fromView = viewOf(uid);
     if (!fromView) return;
     const from = await measured(fromView);
     if (!from) return;
     // Every mic's place on the screen, the Patron seat as mic -1.
-    const places = [...seatSlots.entries()].filter(([, v]) => v !== fromView);
-    const patron = bossId ? seatViews.get(bossId) : undefined;
+    const places = [...(rowSlots.size ? rowSlots : seatSlots).entries()].filter(([, v]) => v !== fromView);
+    const patron = bossId ? viewOf(bossId) : undefined;
     if (patron && patron !== fromView) places.push([-1, patron]);
     const slots = (await Promise.all(places.map(async ([index, v]) => ({ index, rect: await measured(v) })))).filter((x): x is { index: number; rect: MicRect } => !!x.rect);
     const hit = sideTarget(from, slots, move.d);
@@ -2139,7 +2148,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     // A gift with a full-screen video or show of its own has that as its show instead.
     if (hold && !(giftId && (giftVideoOf(giftId) || giftShowOf(giftId)))) bursts.set((b) => [...b.slice(-3), { key: `b${++burstSeq.current}`, emoji, giftId, at: from, copies: toIds.length, count, ms: hold }]);
     toIds.forEach((uid, i) =>
-      seatViews.get(uid)?.measureInWindow((x, y, w, h) => {
+      viewOf(uid)?.measureInWindow((x, y, w, h) => {
         if (!w) return;
         const key = `${Date.now()}-${uid}-${Math.random()}`;
         flights.set((f) => [...f.slice(-23), { key, emoji, count, from, to: { x: x + w / 2, y: y + h / 2 }, delay: hold ? 0 : i * 90, giftId, ...(hold ? { hold } : {}) }]);
@@ -2159,7 +2168,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     const from = giftMiddle();
     const copies = toIds.length > 6 ? 1 : toIds.length > 3 ? 2 : 3;
     toIds.forEach((uid, i) =>
-      seatViews.get(uid)?.measureInWindow((x, y, w, h) => {
+      viewOf(uid)?.measureInWindow((x, y, w, h) => {
         if (!w) return;
         const to = { x: x + w / 2, y: y + h / 2 };
         const add = Array.from({ length: copies }, (_, c) => ({ key: `${Date.now()}-${uid}-${c}-${Math.random()}`, emoji, count: 1, from, to, delay: c * 120 + (i % 5) * 35, giftId, perch: c === copies - 1 }));
@@ -2659,7 +2668,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   /** The mic someone is on as the room is now (-1: none), for a press on a menu or card opened a while ago. */
   const seatNow = (uid: string) => (getRoom(id)?.seats ?? []).indexOf(uid);
   const openSeatMenu = (index: number, title: string, items: SeatMenuItem[]) => {
-    const v = seatSlots.get(index);
+    const v = rowSlots.get(index) ?? seatSlots.get(index);
     if (!v) return setSeatMenu({ anchor: { x: win.width / 2 - 30, y: win.height / 3, w: 60, h: 60 }, title, items });
     v.measureInWindow((x, y, w, h) => setSeatMenu({ anchor: { x, y, w, h }, title, items }));
   };
@@ -4315,12 +4324,19 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   // Empty / locked / invite pending / mic on / mic off / muted by the room, per numbered mic.
   const slots = useMemo(() => slotStates(live, (uid) => uid === 'me' && !sending), [live, sending]);
   const pressSeat = useSteady(onSeatPress);
+  // A mic inside a full-screen table's window: sitting down happens there, a menu or card belongs to the room behind it,
+  // so the window goes first.
+  const pressOverTable = useSteady((i: number) => {
+    if (!allSeats[i] && !canManage && !moving) return pressSeat(i);
+    setTableOpen(false);
+    setTimeout(() => pressSeat(i), 450);
+  });
   // The effects over the room are drawn once, not with each of its draws: what they call stays the same function.
   const closeCue = useSteady(endFx);
   const pressCombo = useSteady(tapCombo);
   const endCombo = useSteady(() => combo.set(null));
   const entryDone = useSteady(nextEntry);
-  const renderSeat = (i: number, extra?: { host?: boolean; compact?: boolean; slot?: ArenaSlot; grid?: ArenaSlot; next?: Beside; prev?: Beside; mini?: boolean; layer?: number }) => {
+  const renderSeat = (i: number, extra?: { host?: boolean; compact?: boolean; slot?: ArenaSlot; grid?: ArenaSlot; next?: Beside; prev?: Beside; mini?: boolean; layer?: number; /** On the row over an open table; 'window': inside a full-screen one. */ row?: boolean | 'window' }) => {
     const uid = allSeats[i];
     // Lv4 bond line: this seat draws the line to the next one behind both frames, the knot of the one from the seat
     // before over them (lib/bond-link).
@@ -4352,7 +4368,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         compact={extra?.compact}
         reactions={settings.seatReactions ? reactions : undefined}
         still={settings.reduceMotion}
-        anchorRef={seatAnchor(uid, i)}
+        anchorRef={seatAnchor(uid, i, !!extra?.row)}
         camera={uid === 'me' ? camOn : !!camOf(uid)}
         teamColor={teamColorOf(uid)}
         pkPoints={pkPointsOf(uid)}
@@ -4366,9 +4382,9 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         bondKnot={link.knot}
         mini={extra?.mini}
         seatColor={seatColor}
-        enterDelay={Math.min(i, 24) * 22}
+        enterDelay={extra?.row ? undefined : Math.min(i, 24) * 22}
         face={seatFace(uid)}
-        onPress={pressSeat}
+        onPress={extra?.row === 'window' ? pressOverTable : pressSeat}
       />
     );
   };
@@ -4376,11 +4392,25 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   // The Patron seat plays its holder's emoji like any mic.
   const bossReactions = settings.seatReactions ? reactions : undefined;
   // Its place on the screen, kept with the mics' (gift flights and a Hamle's kiss or punch).
-  const bossAnchor = (v: HostInstance | null) => {
+  const bossAt = (views: Map<string, HostInstance>) => (v: HostInstance | null) => {
     if (!bossId) return;
-    if (v) seatViews.set(bossId, v);
-    else seatViews.delete(bossId);
+    if (v) views.set(bossId, v);
+    else views.delete(bossId);
   };
+  const bossAnchor = bossAt(seatViews);
+  // Ludo or Fiske open: the header and the first row of mics stay over the table (owners, 27 Dec 2026).
+  const firstRow = roomRow(allSeats.length, win.width, win.height, !!bossId);
+  const pressBossOverTable = () => {
+    setTableOpen(false);
+    setTimeout(onBossPress, 450);
+  };
+  const micsOver = (row: true | 'window') => (
+    <View style={[styles.tableRow, { height: firstRow.height, paddingTop: firstRow.top }]}>
+      {bossId && <BossSeat userId={bossId} talkers={talkers} onPress={row === 'window' ? pressBossOverTable : onBossPress} dress={eventDress} mini={{ size: firstRow.face - 6, width: firstRow.slot }} reactions={bossReactions} still={settings.reduceMotion} anchor={bossAt(rowViews)} />}
+      {Array.from({ length: firstRow.mics }, (_, i) => renderSeat(i, { grid: { width: firstRow.slot, size: firstRow.face, top: firstRow.top }, row }))}
+    </View>
+  );
+  useEffect(() => tableMics.set(tableOpen && !tableEnd ? micsOver('window') : null));
   /**
    * The stage's mics, drawn with the sizes FitStage gives them (`f`: null for the strip and a team PK); `boards`: a board
    * or banner is over them (FitStage measures them). The first row's faces have a row's room above them for their
@@ -4567,6 +4597,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
             box={steadyBox(roomH, headerH, controlsH)}
             floor={strip ? 0 : 120}
             onLine={setBalkonLine}
+            hidden={tableEnd > 0}
             under={Math.max(0, tableEnd - insets.top - headerH)}
             typing={typing}
             guess={Math.round(win.height * 0.34)}
@@ -4703,6 +4734,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
               )
             }
           />
+          {/* The first row over an open table: the stage behind keeps its places, out of sight. */}
+          {tableEnd > 0 && <View style={{ position: 'absolute', left: 0, right: 0, top: headerH }}>{micsOver(true)}</View>}
           {duetAsk && amSeated && (
             <Pressable style={[styles.mentionNote, { bottom: controlsH + notesH + (mentionNote ? 52 : 8) }]} onPress={answerDuet} accessibilityRole="button" accessibilityLiveRegion="polite">
               <Text style={styles.mentionNoteAt}>🙌</Text>
@@ -5213,7 +5246,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
               : { count: followerCount(hostId), lastAt: followerInvites[id], onSend: inviteFollowers }
         }
       />
-      {real && <TableScreen roomId={id} me={myServerId()} staff={canManage} visible={tableOpen} hush={soundOff || callActive || metaVideo?.status === 'playing' || (musicEnabled && !!liveMusic && liveMusic.startedAt !== null)} typing={typing} reactions={settings.seatReactions ? reactions : undefined} onEnd={setTableEnd} onClose={() => setTableOpen(false)} />}
+      {real && <TableScreen roomId={id} me={myServerId()} staff={canManage} visible={tableOpen} row={tableMics} from={insets.top + headerH + firstRow.height} hush={soundOff || callActive || metaVideo?.status === 'playing' || (musicEnabled && !!liveMusic && liveMusic.startedAt !== null)} typing={typing} reactions={settings.seatReactions ? reactions : undefined} onEnd={setTableEnd} onClose={() => setTableOpen(false)} />}
       {real && gamesOn && <RoomGames visible={gamesOpen && full} onClose={() => setGamesOpen(false)} />}
       <RoomMenuSheet visible={panel === 'menu'} onClose={() => setPanel(null)} sections={menuSections.map((sec) => ({ ...sec, items: sec.items.map((it) => (MENU_TOGGLES.has(it.key) ? it : { ...it, onPress: () => (menuReturn.current.push('menu'), it.onPress()) })) }))} />
       <ActionSheet
@@ -5285,9 +5318,10 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       <ComboWheel combo={combo} onPress={pressCombo} onExpire={endCombo} under={overGame} />
       {visible && <LuckyAir strips={luckyStrips} under={overGame} bottom={tableEnd ? overBar : undefined} />}
       {/* Platform-wide win announcements (every room shows every win): a short pill at the very top, under the room's
-          own bar (owners, 21 Nov 2026), clear of the seats and the entry banners. With Ludo open: under its board, where
-          the entry banners come too, so one waits for them and for what is being written. */}
-      {visible && !promptUp && !(tableEnd && (entries.now || typing)) && <NewsBanner top={tableEnd ? noticeTop : insets.top + 50} still={settings.reduceMotion} />}
+          own bar (owners, 21 Nov 2026), clear of the seats and the entry banners. The same place with Ludo or Fiske open
+          (owners, 27 Dec 2026; it stood under their board since 22 Dec). A table with a window of its own (Okey, Pişti,
+          Batak) covers the room and draws the line itself (components/tables/screen TopNews): one of the two, never both. */}
+      {visible && !promptUp && !(tableOpen && !tableEnd) && <NewsBanner top={newsTop(insets.top)} still={settings.reduceMotion} />}
       {entries.now &&
         (entryMedia ? (
           // A video entry (Ejderha): the name banner over the full-screen clip, which ends the turn; the team's own
@@ -5359,6 +5393,7 @@ const styles = tonedSheet({
   // middle, so the stage stays symmetric.
   guestGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', rowGap: ROW_GAP },
   // Küçült: the mics as one short strip (ten to a row, from the left), the chat takes the rest.
+  tableRow: { flexDirection: 'row', justifyContent: 'center' },
   micStrip: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-start', paddingHorizontal: 8, paddingTop: 6, paddingBottom: 2, rowGap: 6 },
   bottom: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 6 },
   bottomNarrow: { gap: 4, paddingHorizontal: 8 },

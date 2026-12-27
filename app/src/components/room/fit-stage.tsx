@@ -67,6 +67,7 @@ export function FitStage({
   typing = false,
   onLine,
   under = 0,
+  hidden = false,
   onTouchStart,
   onSwipe,
 }: {
@@ -110,6 +111,8 @@ export function FitStage({
    * emoji panel start under it. The stage keeps its sizes behind it.
    */
   under?: number;
+  /** That table is open: the stage stays as it is, unseen (the room draws its first row over the table). */
+  hidden?: boolean;
   onTouchStart?: () => void;
   /**
    * A clear up or down swipe on the stage (1: up, -1: down): another room (owners, 21 Nov 2026). Only while the stage
@@ -175,7 +178,7 @@ export function FitStage({
   }, [line, onLine]);
   return (
     <View style={[{ flex: 1 }, squeezed && { overflow: 'hidden' }]} onLayout={measure(setOwn)}>
-      <ScrollView style={style} onLayout={measure(setStageH)} onTouchStart={onTouchStart} scrollEnabled={scrolls || !onSwipe} contentContainerStyle={{ paddingTop: HEADROOM, paddingBottom: STAGE_PAD, flexGrow: 1 }} showsVerticalScrollIndicator={scrolls} persistentScrollbar={scrolls} alwaysBounceVertical={false}>
+      <ScrollView style={hidden ? [style, { opacity: 0 }] : style} accessibilityElementsHidden={hidden} importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'} onLayout={measure(setStageH)} onTouchStart={onTouchStart} scrollEnabled={scrolls || !onSwipe} contentContainerStyle={{ paddingTop: HEADROOM, paddingBottom: STAGE_PAD, flexGrow: 1 }} showsVerticalScrollIndicator={scrolls} persistentScrollbar={scrolls} alwaysBounceVertical={false}>
         <View style={{ flexGrow: 1 }} {...swipe.pan.panHandlers}>
         <View onLayout={measure(setTopH)}>
           {top}

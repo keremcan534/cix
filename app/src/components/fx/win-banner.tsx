@@ -134,7 +134,7 @@ export function WinBanner({ news, win: w, top, still }: { news: WinNews; win: Wi
   );
 }
 
-export function RocketBanner({ news, win: w, top, still }: { news: WinNews; win: WinItem; top: number; still?: boolean }) {
+export function RocketBanner({ news, win: w, top, still, onGo }: { news: WinNews; win: WinItem; top: number; still?: boolean; onGo?: () => void }) {
   const { style, loop } = useShow(news, ROCKET_HOLD_MS, still);
   const level = w.level ?? 1;
   const hue = ROCKET_HUES[level - 1] ?? ROCKET_HUES[0];
@@ -142,7 +142,9 @@ export function RocketBanner({ news, win: w, top, still }: { news: WinNews; win:
   const lift = still ? 0 : loop.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, -3, 0] });
   const tap = () => {
     shiftWinNews(news.id);
-    if (w.room && !here) router.push({ pathname: '/oda/[id]', params: { id: w.room.id } });
+    if (!w.room || here) return;
+    onGo?.();
+    router.push({ pathname: '/oda/[id]', params: { id: w.room.id } });
   };
   return (
     <View pointerEvents="box-none" style={[s.wrap, { top }]}>
