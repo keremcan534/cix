@@ -24,6 +24,7 @@ import { InviteLinkJoin } from '@/components/invite-link-join';
 import { EventCenterHost } from '@/components/events/event-center';
 import { BeautyKeeper } from '@/components/beauty/gate';
 import { FeatureGate, RemoteControl } from '@/components/remote-control';
+import { ASKS_REVIEW, PlayReview } from '@/components/play-review';
 import { RelationshipCelebration } from '@/components/relationship-celebration';
 import { RoomHost } from '@/components/room/room-host';
 import { SanctionLayer } from '@/components/sanction-screen';
@@ -279,6 +280,8 @@ const Screens = memo(function Screens({ loggedIn }: { loggedIn: boolean }) {
       {loggedIn && liveMode() && <InviteLinkJoin />}
       {/* A song shared to the app on iPhone goes into Kütüphanem (components/shared-songs). */}
       {loggedIn && liveMode() && <SharedSongs />}
+      {/* Google Play's own rating window, once, after a good room visit (components/play-review). */}
+      {loggedIn && ASKS_REVIEW && <PlayReview />}
       {/* Over everything, signed in or not: a ban refusal can come from the sign-in screen itself. */}
       <SanctionLayer signedIn={loggedIn} />
       {/* The server's notice and required update, signed in or not. */}
