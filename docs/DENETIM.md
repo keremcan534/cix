@@ -64,9 +64,9 @@ birleşmeden önce yakalanmaması. (Sunucu 17 Aralık 2026'da büyütüldü, tes
   Veritabanı 4 Aralık 2026'da temizlendi. E-posta ve Apple ile giriş kapalı.
 
 ### 4. Hata ve çökme takibi yok (siz: hesap · Claude: bağlantı)
-- Sentry kodu hazır ama hesap ve DSN yok (`docs/SUNUCU.md` → Sentry). Reklamla gelen kişinin telefonunda uygulama
-  çökerse bunu hiç görmeyiz.
-- **Yapılacak:** Ücretsiz Sentry hesabı açılır, iki DSN verilir, Claude bağlar.
+- Sentry kodu hazır ama Android derlemesinde DSN yok ([`CIZIM_HATASI.md`](CIZIM_HATASI.md) › Sentry). Çökmeler, 28 Aralık
+  2026'dan sonraki sürümde ekranı boş bırakan çizim hataları da, Play Console'da görünür; Sentry'nin ayrıntısı yok.
+- **Yapılacak:** Sentry'de Android projesi açılır, DSN GitHub değişkeni olur, Claude `play.yml`'e bağlar.
 
 ### 5. Kırık kod birleşmeden önce yakalanmıyordu (Claude, bu PR'da yapıldı · siz: bir ayar)
 - Uygulama testleri PR'da hiç çalışmıyordu, yalnız birleştikten sonra çalışıyordu. Tip denetimi ve lint hiç

@@ -124,6 +124,7 @@
       "./plugins/with-large-heap",
       "./plugins/with-safe-text-input",
       "./plugins/with-image-cache",
+      "./plugins/with-recover",
       [
         "expo-secure-store",
         {
