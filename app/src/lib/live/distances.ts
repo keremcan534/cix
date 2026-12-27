@@ -1,22 +1,31 @@
-// How far other people are from me in a live build: the server's rounded distance between our two profile cities
-// (server/api/city-coords.mjs), by server id, for Keşfet's cards, the profile and Anlar. Put by the lists and the
-// profile screen when they read someone. Never worked out here (the phone has no location and no city table), so
-// someone not read yet, with an unknown city or a profile private to me shows none.
-import type { CityDistance } from '@/lib/api';
+// How far other people are from me in a live build, by server id, for Keşfet's cards, the profile and Anlar: by our two
+// phones' approximate places when both have one (server/api/nearby.mjs), else between our two profile cities
+// (server/api/city-coords.mjs). Always the server's rounded number, put by the lists and the profile screen when they
+// read someone; never worked out here, so someone not read yet, with an unknown city or a profile private to me shows none.
+import type { CityDistance, NearDistance } from '@/lib/api';
 
-const known = new Map<string, CityDistance | null>();
+/** `near`: by the phones, not the cities. */
+export type Distance = CityDistance & { near?: true };
+const known = new Map<string, Distance | null>();
 
-/** What a server answer said about them; `undefined` (an older server sends no field) keeps what was known. */
-export function putDistance(serverId: string, d: CityDistance | null | undefined) {
-  if (d !== undefined) known.set(serverId, d ? { km: d.km, sameCity: d.sameCity } : null);
+/** The one to show of a server answer's two. */
+export function shownDistance(d: CityDistance | null | undefined, near?: NearDistance | null): Distance | null {
+  if (near && Number.isFinite(near.km) && near.km > 0) return { km: near.km, sameCity: false, near: true };
+  return d ? { km: d.km, sameCity: d.sameCity } : null;
+}
+
+/** What a server answer said about them; neither (an older server sends no field) keeps what was known. */
+export function putDistance(serverId: string, d: CityDistance | null | undefined, near?: NearDistance | null) {
+  if (d !== undefined || near) known.set(serverId, shownDistance(d, near));
 }
 
 /** Their distance, or null when there is none to show or it hasn't been read. */
 export const distanceOf = (serverId: string) => known.get(serverId) ?? null;
 
-/** As the screens show it: "Aynı şehir", "40 km", "1.250 km"; null when there is none. */
-export function cityDistanceText(d: CityDistance | null | undefined): string | null {
+/** As the screens show it: "10 km içi" (by the phones, the least there is), "Aynı şehir", "40 km", "1.250 km"; null when there is none. */
+export function cityDistanceText(d: Distance | null | undefined): string | null {
   if (!d) return null;
   if (d.sameCity) return 'Aynı şehir';
+  if (d.near && d.km <= 10) return '10 km içi';
   return Number.isFinite(d.km) && d.km > 0 ? `${Math.round(d.km).toLocaleString('tr-TR')} km` : null;
 }

@@ -382,7 +382,7 @@ export async function loadProfileRoom(id: string) {
 }
 
 function putProfile(p: Awaited<ReturnType<typeof api.userProfile>>) {
-  putDistance(p.id, p.distance);
+  putDistance(p.id, p.distance, p.near);
   return putServerUser({
     id: p.id,
     name: p.name,
@@ -401,9 +401,9 @@ function putProfile(p: Awaited<ReturnType<typeof api.userProfile>>) {
 export type LoadState = 'loading' | 'ready' | 'failed';
 
 type DiscoverList = api.DiscoverList;
-const people: Record<DiscoverList, User[] | null> = { home: null, new: null, featured: null };
-const peopleState: Record<DiscoverList, LoadState> = { home: 'loading', new: 'loading', featured: 'loading' };
-const peopleBeside: Record<DiscoverList, string> = { home: '', new: '', featured: '' };
+const people: Record<DiscoverList, User[] | null> = { home: null, new: null, featured: null, near: null };
+const peopleState: Record<DiscoverList, LoadState> = { home: 'loading', new: 'loading', featured: 'loading', near: 'loading' };
+const peopleBeside: Record<DiscoverList, string> = { home: '', new: '', featured: '', near: '' };
 const peopleListeners = new Set<() => void>();
 const subscribePeople = (l: () => void) => {
   peopleListeners.add(l);
@@ -420,8 +420,8 @@ export async function reloadDiscoverPeople(list: DiscoverList = 'home') {
       putLevels(p.id, p.levels);
       // Whether their Yankı lifts them on Ana Sayfa (they may turn it off).
       putBoost(p.id, p.noBoost);
-      // The card's "Aynı şehir" or "350 km" (lib/live/distances).
-      putDistance(p.id, p.distance);
+      // The card's "10 km içi", "Aynı şehir" or "350 km" (lib/live/distances).
+      putDistance(p.id, p.distance, p.near);
       return putServerUser({
         id: p.id,
         name: p.name,

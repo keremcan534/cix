@@ -1,5 +1,5 @@
 // Where the app's cities are, for how far apart two people are (Keşfet, Anlar and the profile: GET /api/discover,
-// GET /api/moments, GET /api/user). Only the two profile cities are used, never a phone's location, and only a
+// GET /api/moments, GET /api/user). Only the two profile cities are used here (the phones' approximate locations: nearby.mjs), and only a
 // rounded distance leaves the server, never these coordinates. Plain values with no imports, so the app's test
 // (app/tests/city-distance.test.ts) can read them.
 //
