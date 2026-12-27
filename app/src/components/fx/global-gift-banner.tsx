@@ -20,7 +20,7 @@ import { colors } from '@/theme';
 /** Longer than a win's: it can be tapped, and it says more. */
 const HOLD_MS = 4500;
 
-export function GlobalGiftBanner({ news, gift: g, top, still }: { news: WinNews; gift: GlobalGift; top: number; still?: boolean }) {
+export function GlobalGiftBanner({ news, gift: g, top, still, onGo }: { news: WinNews; gift: GlobalGift; top: number; still?: boolean; onGo?: () => void }) {
   const [enter] = useState(() => new Animated.Value(0));
   const [sweep] = useState(() => new Animated.Value(0));
   const [width, setWidth] = useState(320);
@@ -50,7 +50,9 @@ export function GlobalGiftBanner({ news, gift: g, top, still }: { news: WinNews;
 
   const tap = () => {
     shiftWinNews(id.current);
-    if (goable && g.room) router.push({ pathname: '/oda/[id]', params: { id: g.room.id } });
+    if (!goable || !g.room) return;
+    onGo?.();
+    router.push({ pathname: '/oda/[id]', params: { id: g.room.id } });
   };
   const translateY = enter.interpolate({ inputRange: [0, 1], outputRange: [-70, 0] });
   const scale = enter.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] });
