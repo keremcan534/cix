@@ -1,51 +1,72 @@
-// Güzellik filtresi in video calls (modules/similar-beauty): the level I chose, kept on this phone. Women see the
-// control on their video call screen; for everyone else the filter stays off.
+// Güzellik ve filtre (docs/GUZELLIK.md): what I chose, kept on this phone only, and sent to my camera's engine
+// (modules/similar-beauty). One store for the video call, the room's camera seat and the preview; the panel over it is
+// components/beauty/studio. The pure part (the settings, the looks, the ready sets) is lib/beauty-core.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
 
-import { registerBeauty, setBeautyStrength } from '../../modules/similar-beauty';
+import { firstState, fromOldLevel, parseState, toEngine, type BeautyState } from '@/lib/beauty-core';
+import { hasEngine, setBeauty } from '../../modules/similar-beauty';
 
-export const BEAUTY_LEVELS = [
-  { name: 'Kapalı', strength: 0 },
-  { name: 'Hafif', strength: 35 },
-  { name: 'Orta', strength: 65 },
-  { name: 'Güçlü', strength: 100 },
-] as const;
+const KEY = 'similarclub:beauty:v2';
+/** The old one-button filter's level (Kapalı, Hafif, Orta, Güçlü). */
+const OLD_KEY = 'similarclub:beauty:v1';
 
-const KEY = 'similarclub:beauty:v1';
-// Light by default: the filter is there from the first call, and one tap changes or turns it off.
-let level = 1;
+// null: nothing chosen on this phone yet; what is on then depends on my profile (firstState).
+let chosen: BeautyState | null = null;
+let woman = false;
+let off = false;
+const now = () => chosen ?? firstState(woman);
+let shown = now();
 const listeners = new Set<() => void>();
-void AsyncStorage.getItem(KEY)
-  .then((v) => {
-    const n = Number(v);
-    if (v !== null && Number.isInteger(n) && n >= 0 && n < BEAUTY_LEVELS.length && n !== level) {
-      level = n;
-      listeners.forEach((l) => l());
-    }
-  })
-  .catch(() => {});
 
-export function useBeautyLevel() {
+const NOTHING = toEngine({ values: {}, look: null, strengths: {} });
+/** To the camera: what I chose, or nothing while the staff have it switched off. */
+const send = () => {
+  const e = off ? NOTHING : toEngine(shown);
+  setBeauty(e.values, e.look, e.lookStrength);
+};
+const changed = () => {
+  shown = now();
+  send();
+  listeners.forEach((l) => l());
+};
+
+void (async () => {
+  const saved = parseState(await AsyncStorage.getItem(KEY).catch(() => null)) ?? fromOldLevel(await AsyncStorage.getItem(OLD_KEY).catch(() => null));
+  // A choice made before the saved one was read stays.
+  if (saved && !chosen) chosen = saved;
+  changed();
+})();
+
+export function useBeauty(): BeautyState {
   return useSyncExternalStore(
     (l) => (listeners.add(l), () => void listeners.delete(l)),
-    () => level,
-    () => level,
+    () => shown,
+    () => shown,
   );
 }
+export const beautyNow = () => shown;
 
-/** The next level (Kapalı → Hafif → Orta → Güçlü → Kapalı), kept for the next calls. */
-export function nextBeautyLevel() {
-  level = (level + 1) % BEAUTY_LEVELS.length;
-  void AsyncStorage.setItem(KEY, String(level)).catch(() => {});
-  listeners.forEach((l) => l());
-  return level;
+/** A change from the panel: on my camera at once; `keep` false while a finger is still on the slider. */
+export function changeBeauty(next: BeautyState, keep = true) {
+  chosen = next;
+  changed();
+  if (keep) void AsyncStorage.setItem(KEY, JSON.stringify(next)).catch(() => {});
 }
 
-/** Sends the strength to the camera's filter: mine when the filter is mine to use, else off. */
-export function applyBeautyStrength(on: boolean, lvl: number) {
-  setBeautyStrength(on ? (BEAUTY_LEVELS[lvl]?.strength ?? 0) : 0);
+/** Whose phone this is: before a first choice a woman's camera has the light "Doğal" set, everyone else's nothing. */
+export function beautyFor(isWoman: boolean) {
+  if (isWoman === woman) return;
+  woman = isWoman;
+  if (!chosen) changed();
 }
 
-/** Whether this phone has the filter (Android's module; none on iPhone or the web): the control shows only then. */
-export const beautyAvailable = () => registerBeauty();
+/** The staff's switch (Canlı ayarlar › Kapalı özellikler › Güzellik ve filtre): off, the camera goes as it is. */
+export function switchBeauty(on: boolean) {
+  if (off === !on) return;
+  off = !on;
+  send();
+}
+
+/** Whether this phone has the panel (the web and older builds don't): its buttons show only then. */
+export const beautyAvailable = () => hasEngine();

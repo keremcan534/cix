@@ -47,6 +47,8 @@ import {
 } from '@/components/room/community';
 import { eventDressId } from '@/data/event-dress';
 import { EventRoomBanner, EventThemeLayer, RoomEventsSheet, type RoomEvents } from '@/components/events/room-events';
+import { useBeautyOffered } from '@/components/beauty/gate';
+import { BeautyStudio } from '@/components/beauty/studio';
 import { RoomMenuSheet, type MenuSection } from '@/components/room/menu';
 import { TableStrip, useTableOfRoom } from '@/components/tables/room-table';
 import { TableScreen } from '@/components/tables/screen';
@@ -872,6 +874,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const [peak, setPeak] = useState(view.total);
   if (view.total > peak) setPeak(view.total);
   const [peopleOpen, setPeopleOpen] = useState(false);
+  const beautyOffered = useBeautyOffered();
+  const [beautyOpen, setBeautyOpen] = useState(false);
   const [seatMenu, setSeatMenu] = useState<{ anchor: Rect; title: string; items: SeatMenuItem[] } | null>(null);
   // The person card (components/room/person-card): someone tapped on a mic, on the balcony list or in the chat.
   // `manage`: room staff's actions on them (the seat menu), when there are any.
@@ -3004,6 +3008,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     if (uid === 'me') {
       const items: SeatMenuItem[] = [{ key: 'profile', label: 'Profilim', icon: 'person-circle-outline', onPress: () => router.push('/kullanici/me') }];
       if (camAllowed) items.push({ key: 'cam', label: camOn ? 'Kamerayı kapat' : 'Kamerayı aç', icon: camOn ? 'videocam-off-outline' : 'videocam-outline', onPress: toggleCam });
+      if (camAllowed && beautyOffered) items.push({ key: 'beauty', label: 'Güzellik ve filtre', icon: 'sparkles-outline', onPress: () => setBeautyOpen(true) });
       if (real && canManage && cilve.on) items.push({ key: 'cilve', label: 'Cilvemi sıfırla', icon: 'heart-dislike-outline', onPress: () => confirmCilveReset('me') });
       if (!isOwn || index !== 0) items.push({ key: 'leave', label: 'Koltuktan in', icon: 'arrow-down-circle-outline', onPress: () => !offlineBlocked() && removeFromSeat('me') });
       return openSeatMenu(index, `${index + 1}. koltuk · sen`, items);
@@ -4512,6 +4517,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
           pkRoom={theme === 'pk'}
           cameraOf={(uid) => (uid === 'me' ? camOn : !!camOf(uid))}
           videoOf={camOf}
+          onBeauty={beautyOffered ? () => setBeautyOpen(true) : undefined}
           top={stageTop({ boss: bossOn, boards, layout: true })}
           renderSeat={(i, slot, next, prev) => renderSeat(i, { slot, next, prev })}
         />
@@ -5321,6 +5327,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       {full && real && canManage && incomingPk && !myInvite && !offline && <CrossPkInvitePrompt key={incomingPk.id} invite={incomingPk} busy={pkAnswering} top={promptTop} onAnswer={answerIncomingPk} />}
       {session && <SessionTestSheet visible={panel === 'session'} session={session} onClose={closePanel} onKickMe={kickMeTest} />}
       <SeatMenu anchor={seatMenu?.anchor ?? null} title={seatMenu?.title} items={seatMenu?.items ?? []} onClose={() => setSeatMenu(null)} />
+      {beautyOffered && <BeautyStudio visible={beautyOpen && !!camAllowed && full && !callActive} onClose={() => setBeautyOpen(false)} track={camOf('me')} busy={camLive} />}
       {person && (
         <PersonCard
           uid={person.uid}

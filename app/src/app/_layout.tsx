@@ -22,6 +22,7 @@ import { IncomingCall } from '@/components/incoming-call';
 import { IntroScreenHost } from '@/components/intro-screen';
 import { InviteLinkJoin } from '@/components/invite-link-join';
 import { EventCenterHost } from '@/components/events/event-center';
+import { BeautyKeeper } from '@/components/beauty/gate';
 import { FeatureGate, RemoteControl } from '@/components/remote-control';
 import { RelationshipCelebration } from '@/components/relationship-celebration';
 import { RoomHost } from '@/components/room/room-host';
@@ -282,6 +283,8 @@ const Screens = memo(function Screens({ loggedIn }: { loggedIn: boolean }) {
       <SanctionLayer signedIn={loggedIn} />
       {/* The server's notice and required update, signed in or not. */}
       <RemoteControl />
+      {/* Güzellik ve filtre: my camera's settings, ready before a call or a room opens it. */}
+      {loggedIn && <BeautyKeeper />}
       {/* A newer APK is out: download and install it from inside the app (components/update-prompt). */}
       <UpdatePrompt />
     </>

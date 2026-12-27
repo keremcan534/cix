@@ -10,6 +10,8 @@ import { Animated, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ActionSheet } from '@/components/ActionSheet';
+import { useBeautyOffered } from '@/components/beauty/gate';
+import { BeautyStudio } from '@/components/beauty/studio';
 import { CallVideo } from '@/components/call-video';
 import { useGiftStage } from '@/components/fx/gift-stage';
 import { useChatGift } from '@/components/one-on-one-bar';
@@ -18,7 +20,8 @@ import { useReport } from '@/components/report-sheet';
 import { Text } from '@/components/text';
 import { userById } from '@/data/mock';
 import { showAlert } from '@/lib/alert';
-import { applyBeautyStrength, beautyAvailable, BEAUTY_LEVELS, nextBeautyLevel, useBeautyLevel } from '@/lib/beauty';
+import { useBeauty } from '@/lib/beauty';
+import { nothingOn } from '@/lib/beauty-core';
 import { callGifts } from '@/lib/call-gifts';
 import { flipCallCamera, pressCallSpeaker, setCallCamera, setCallMic, useCallMedia } from '@/lib/call-media';
 import { raw } from '@/lib/i18n';
@@ -144,20 +147,11 @@ export function CallStage({ call, onEnd, onMinimize, extra, banner }: { call: Ca
     if (timeUp) beatNow();
   }, [timeUp]);
   const avatar = call.other.avatarUrl ?? user.avatar;
-  // Güzellik filtresi: women's own camera in a video call, at the level they chose (one tap: the next level).
+  // Güzellik ve filtre: everyone's own camera in a video call; the button opens the panel over my picture.
   const me = useApp().me;
-  // Only where the filter exists (none on iPhone): a button that changes nothing is worse than none.
-  const [hasBeauty] = useState(beautyAvailable);
-  const beautyMine = video && me.gender === 'Kadın';
-  const beauty = useBeautyLevel();
-  useEffect(() => applyBeautyStrength(beautyMine, beauty), [beautyMine, beauty]);
-  const [beautyNote, setBeautyNote] = useState<string | null>(null);
-  useEffect(() => {
-    if (!beautyNote) return;
-    const t = setTimeout(() => setBeautyNote(null), 1500);
-    return () => clearTimeout(t);
-  }, [beautyNote]);
-  const changeBeauty = () => setBeautyNote(`Güzellik: ${BEAUTY_LEVELS[nextBeautyLevel()].name}`);
+  const hasBeauty = useBeautyOffered();
+  const beautyOn = !nothingOn(useBeauty());
+  const [studio, setStudio] = useState(false);
   // Maske: what covers a woman's face on her camera (one tap: the next mask). It stays on through a voice call, so the
   // next video call starts covered; her own small video shows what the other side sees.
   const maskMine = me.gender === 'Kadın';
@@ -239,10 +233,10 @@ export function CallStage({ call, onEnd, onMinimize, extra, banner }: { call: Ca
           </View>
         ) : null}
 
-        {beautyMine && (hasBeauty || hasMask) && (
+        {video && (hasBeauty || (maskMine && hasMask)) && (
           <View style={styles.tools}>
-            {hasBeauty && <Tool icon="sparkles" active={beauty > 0} text="Güzellik" label={`Güzellik: ${BEAUTY_LEVELS[beauty].name}. Değiştirmek için dokun`} onPress={changeBeauty} />}
-            {hasMask && <Tool icon="glasses" active={mask !== 'off'} text="Maske" label={`Maske: ${maskName(mask)}. Değiştirmek için dokun`} onPress={changeMask} />}
+            {hasBeauty && <Tool icon="sparkles" active={beautyOn} text="Güzellik" label="Güzellik ve filtre ayarlarını aç" onPress={() => setStudio(true)} />}
+            {maskMine && hasMask && <Tool icon="glasses" active={mask !== 'off'} text="Maske" label={`Maske: ${maskName(mask)}. Değiştirmek için dokun`} onPress={changeMask} />}
           </View>
         )}
 
@@ -281,9 +275,9 @@ export function CallStage({ call, onEnd, onMinimize, extra, banner }: { call: Ca
         {banner}
         <Pop text={cheer} big={!!cheer?.startsWith('Harika')} />
         <Pop text={giftNote} />
-        {(beautyNote ?? maskNote) && (
+        {maskNote && (
           <View style={styles.beautyNote} pointerEvents="none">
-            <Text style={styles.beautyNoteText}>{beautyNote ?? maskNote}</Text>
+            <Text style={styles.beautyNoteText}>{maskNote}</Text>
           </View>
         )}
 
@@ -299,6 +293,17 @@ export function CallStage({ call, onEnd, onMinimize, extra, banner }: { call: Ca
           </Pressable>
         </View>
       </SafeAreaView>
+      {hasBeauty && (
+        <BeautyStudio
+          visible={studio && video}
+          onClose={() => setStudio(false)}
+          track={media.camOn ? media.localVideo : null}
+          busy={media.camOn && media.status === 'connected'}
+          front={media.front}
+          onFlip={flipCallCamera}
+          corner={media.remoteVideo ? <CallVideo track={media.remoteVideo} style={{ flex: 1 }} onTop /> : <Photo uri={avatar} kind="face" seed={peer} style={{ flex: 1 }} />}
+        />
+      )}
       {safety.sheet}
       {gift.sheet}
       {stage.node}
