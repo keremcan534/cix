@@ -80,7 +80,7 @@ jobs:
           xcodebuild -workspace "$WS" -scheme "$SCHEME" -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/app.xcarchive" archive \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" > "$RUNNER_TEMP/xcodebuild.log" 2>&1 \
-            || { grep -inE "error|fatal|\[ExpoModulesJSI\]|ARCHIVE FAILED|Command PhaseScriptExecution failed" "$RUNNER_TEMP/xcodebuild.log" | grep -v "^[0-9]*:note:" | head -120; tail -30 "$RUNNER_TEMP/xcodebuild.log"; exit 1; }
+            || { grep -nE "(^|[ :])(fatal )?error:|Undefined symbol|duplicate symbol|\[ExpoModulesJSI\]|ARCHIVE FAILED|Command PhaseScriptExecution failed" "$RUNNER_TEMP/xcodebuild.log" | cut -c1-600 | sed -n 1,120p || true; tail -30 "$RUNNER_TEMP/xcodebuild.log" | cut -c1-600; exit 1; }
           tail -40 "$RUNNER_TEMP/xcodebuild.log"
       - name: Unsigned IPA
         run: |

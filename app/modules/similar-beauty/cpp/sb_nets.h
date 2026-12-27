@@ -1,6 +1,7 @@
 // The engine's three networks (../models) on TensorFlow Lite's C functions, on the phone's own processor. Android finds
 // the functions in LiteRT's library (dlsym); the iPhone links them (TensorFlowLiteC).
 #pragma once
+#include <stddef.h>
 #include "sb_core.h"
 #ifdef __cplusplus
 extern "C" {
