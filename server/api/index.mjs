@@ -50,6 +50,7 @@ import { agencyRoutes } from './agency.mjs';
 import { agencyAdminRoutes, startAgencyJobs } from './agency-admin.mjs';
 import { agencyLevelRoutes } from './agency-levels.mjs';
 import { agencyAnalysisRoutes } from './agency-analysis.mjs';
+import { paydayRoutes } from './payday.mjs';
 import { agencyChatRoutes } from './agency-chat.mjs';
 import { agencyAssistantRoutes } from './agency-assistants.mjs';
 import { agencyLeaveRoutes } from './agency-leave.mjs';
@@ -542,6 +543,7 @@ const routes = {
   ...agencyAdminRoutes,
   ...agencyLevelRoutes,
   ...agencyAnalysisRoutes,
+  ...paydayRoutes,
   ...agencyChatRoutes,
   ...agencyAssistantRoutes,
   ...agencyLeaveRoutes,
