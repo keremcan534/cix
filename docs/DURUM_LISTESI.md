@@ -15,6 +15,15 @@ Son güncelleme: preview-96 sonrası (Küçült, çanta yağmuru, @bahset düzel
 
 ---
 
+## 27 Aralık 2026: emoji listesindeki boşluklar (yeni derlemeyle)
+
+- **Telefonda denenmeli:** Sabit › Emoji'de Müzik'in üçüncü yeri (Eller havaya) boş, Muzip ise yüzsüz sarı bir top
+  görünüyordu: liste animasyonun ilk karesini gösterir, onlarınki böyle. Artık ortadaki kareleri gösterilir; atılınca
+  eskisi gibi oynarlar.
+- Yüzlerin son satırında iki emoji kalıyordu (Gül ve Midem bulandı eklenince 52 oldu). Benzeri olan İğrenç ve Neşeli
+  listeden kalktı, satırlar beşer dolu. Eskiden gönderilenler görünür, Favoriler'deki kalır.
+- Penguen, Sahne ve VIP paketlerinde dolmayan son satır ortada durur.
+
 ## 27 Aralık 2026: isimdeki harf emojisi hep renkli (yalnız sunucu)
 
 - Kullanıcı adındaki 🅰️ 🅱️ 🅾️ 🅿️ emojisi kiminde siyah, kiminde kırmızı görünüyordu: siyah olanlarda emojinin görünmeyen

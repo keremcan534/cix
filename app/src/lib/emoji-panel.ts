@@ -36,10 +36,14 @@ const inEmojiTab = (id: string) => (EMOJI_TAB_PACKS as readonly string[]).includ
 export const isVipPack = (p: StickerPack) => p.price > 0 || !!p.minVip;
 
 /**
- * Stickers the Emoji tab leaves out so Müzik fills its rows of five (owners, 26 Nov 2026: "müzik kısmında boşluk var";
- * 12 left a row of two). They stay in the catalog: one sent by an older app still shows in chats.
+ * Stickers the Emoji tab leaves out so each pack fills its rows of five (owners, 26 Nov 2026: "müzik kısmında boşluk
+ * var"; 27 Dec 2026: the faces too, 52 of them since Gül and Midem bulandı). The two faces are the ones another says as
+ * well (Midem bulandı, Sırıttım). They stay in the catalog: one sent by an older app still shows in chats, and one in
+ * somebody's Favoriler stays there.
  */
-export const EMOJI_TAB_HIDDEN: ReadonlySet<string> = new Set(['muzik-saksafon', 'muzik-keman']);
+export const EMOJI_TAB_HIDDEN: ReadonlySet<string> = new Set(['muzik-saksafon', 'muzik-keman', 'duygu-igrenc', 'duygu-neseli']);
+/** Animations whose first frame says nothing (empty, or Muzip's face turned away): where in them (0–1) the panel's still is taken. */
+export const STILL_AT: Readonly<Record<string, number>> = { 'duygu-muzip': 0.5, 'muzik-eller-havaya': 0.5 };
 /** The packs of the Emoji tab this panel shows (one taken off, or with no sticker left, isn't). */
 export const emojiTabPacks = (room: boolean, packs: readonly StickerPack[] = STICKER_PACKS) =>
   EMOJI_TAB_PACKS.map((id) => packs.find((p) => p.id === id))

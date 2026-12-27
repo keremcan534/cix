@@ -369,7 +369,7 @@ export function EmojiPanel({ onPick, hint, onAnimate, onClose, fill }: { onPick:
         </ScrollView>
       ) : pack ? (
         <ScrollView style={list} nestedScrollEnabled>
-          <View style={[styles.grid, locked && { opacity: 0.4 }]}>{pack.stickers.map((x) => (pack.roomOnly || isBigArt(x.id) ? moveCell(x) : stickerCell(x)))}</View>
+          <View style={[styles.grid, styles.gridMid, locked && { opacity: 0.4 }]}>{pack.stickers.map((x) => (pack.roomOnly || isBigArt(x.id) ? moveCell(x) : stickerCell(x)))}</View>
         </ScrollView>
         ) : null}
       </View>
@@ -424,6 +424,8 @@ const useStyles = makeStyles(({ colors, semantic, dark }) => ({
   tabActive: { backgroundColor: colors.cardAlt },
   tabText: { color: colors.text, fontSize: 12, fontWeight: '600' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', padding: 6, minHeight: 60 },
+  // A pack whose last row isn't full: that row stands in the middle, no hole at its end.
+  gridMid: { justifyContent: 'center' },
   stickerCell: { width: '20%', alignItems: 'center', paddingVertical: 6 },
   rankLock: { position: 'absolute', top: 4, right: '22%', width: 16, height: 16, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.55)' },
   moveCell: { width: '33.33%', alignItems: 'center', gap: 4, paddingVertical: 8, paddingHorizontal: 4 },

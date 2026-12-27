@@ -60,8 +60,8 @@ describe('Emoji paneli: sekmeler', () => {
       for (const gone of ['basic', 'duygu', 'muzik', 'hamle', 'recent']) assert.ok(!ids.includes(gone), `${room ? 'oda' : 'sohbet'}: ${gone}`);
     }
     assert.deepEqual(emojiTabPacks(true).map((p) => p.id), ['duygu', 'muzik', 'hamle']);
-    // Müzik fills two rows of five; no half-empty row.
-    assert.equal(emojiTabPacks(true).find((p) => p.id === 'muzik')!.stickers.length % 5, 0);
+    // The faces and Müzik fill their rows of five; no half-empty row (owners, 26 Nov and 27 Dec 2026).
+    for (const id of ['duygu', 'muzik']) assert.equal(emojiTabPacks(true).find((p) => p.id === id)!.stickers.length % 5, 0, id);
     // Hamle acts on the room's mics: a chat's Emoji tab doesn't have it.
     assert.deepEqual(emojiTabPacks(false).map((p) => p.id), ['duygu', 'muzik']);
   });
@@ -96,6 +96,20 @@ describe('Emoji paneli: sekmeler', () => {
     assert.equal(openTab('animated-free', chat).id, 'emoji');
     assert.equal(openTab('basic', room).id, 'emoji');
     assert.equal(openTab('yok', room).id, 'emoji');
+  });
+});
+
+describe('Emoji paneli: resimler', () => {
+  // Their first frame is empty (Eller havaya) or a face turned away (Muzip): the panel showed a hole (owners, 27 Dec 2026).
+  test('ilk karesi bir şey göstermeyen animasyonlar listede ortadaki karesiyle durur', async () => {
+    const { STILL_AT, emojiTabPacks } = await pure();
+    const shown = emojiTabPacks(true).flatMap((p) => p.stickers.map((s) => s.id));
+    for (const id of ['duygu-muzip', 'muzik-eller-havaya']) {
+      assert.ok(shown.includes(id), id);
+      assert.ok(STILL_AT[id] > 0 && STILL_AT[id] < 1, id);
+    }
+    const art = readFileSync(new URL('../src/components/ReactionArt.tsx', import.meta.url), 'utf8');
+    assert.match(art, /stillAt=\{STILL_AT\[id\]\}/);
   });
 });
 
