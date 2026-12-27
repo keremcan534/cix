@@ -10,17 +10,22 @@ import {
   LINE_MAX,
   LINE_REPORT_REASONS,
   NOTE_MAX,
+  PICK_LIST_MAX,
   REPORT_LINES_MAX,
+  dmLines,
   dmReportBody,
   evidenceOf,
   explainRequired,
   lineOf,
   linesOf,
   personLines,
+  pickList,
+  pickedEvidence,
   reportProblem,
   reportableLine,
   userReportBody,
 } from '@/lib/line-report';
+import { ROOM_LINES_KEEP_MS, keepRoomLines, lastRoomLines } from '@/lib/room-lines';
 
 const SENDER = '00000000-0000-4000-8000-000000000001';
 const ROOM = '00000000-0000-4000-8000-0000000000aa';
@@ -157,5 +162,91 @@ describe('the reported person\'s lines in the room', () => {
     assert.equal(got.length, REPORT_LINES_MAX);
     assert.deepEqual([got[0].text, got.at(-1)?.text], ['s5', 's14']);
     assert.deepEqual(personLines(feed, 'u9'), []);
+  });
+});
+
+// Owners, 25 Dec 2026: "kişi satırı seçsin veya sen şikâyet edebileceği satırları göster … bomboş kayıt bir işe
+// yaramıyor". A person's report shows what they wrote (the room's lines, their messages to me) to pick from, and
+// nothing goes without a line, an explanation or a screenshot.
+describe('the lines to pick from', () => {
+  const dm = (sid: number, more: object = {}) => ({ id: `s${sid}`, sid, fromMe: false, text: `mesaj ${sid}`, time: '', at: new Date(sid * 1000).toISOString(), ...more });
+  test('their messages to me: never mine, an automatic one, a note, a gift or one the server has no id for', () => {
+    const thread = [
+      dm(1),
+      dm(2, { fromMe: true }),
+      dm(3, { source: 'auto_streamer' }),
+      dm(4, { source: 'auto_opener' }),
+      dm(5, { source: 'quick_reply' }),
+      dm(6, { follow: true }),
+      dm(7, { missed: 'voice' }),
+      dm(8, { gift: { id: 'g1', count: 1 } }),
+      dm(9, { shopGift: {} }),
+      { ...dm(10), sid: undefined },
+      dm(11, { retracted: 'unsent', text: '' }),
+      dm(12, { retracted: 'expired' }),
+      dm(13, { text: ':kalp:' }),
+    ];
+    assert.deepEqual(
+      dmLines(thread as never, (t) => t.replace(':kalp:', '❤️')).map((l) => [l.sid, l.text]),
+      [[1, 'mesaj 1'], [5, 'mesaj 5'], [11, 'Geri aldığı mesaj'], [13, '❤️']],
+    );
+  });
+  test('room lines and messages in one list, the newest first, each with its own key', () => {
+    const list = pickList([{ text: 'odada', at: 5000 }, { text: 'odada', at: 9000 }], [{ sid: 7, text: 'bana', at: 7000 }]);
+    assert.deepEqual(list.map((l) => [l.place, l.text, l.at]), [['room', 'odada', 9000], ['dm', 'bana', 7000], ['room', 'odada', 5000]]);
+    assert.equal(new Set(list.map((l) => l.key)).size, 3);
+    assert.equal(pickList(Array.from({ length: 50 }, (_, i) => ({ text: `s${i}`, at: i })), []).length, PICK_LIST_MAX);
+  });
+  test('what goes: the picked room lines marked among the newest ones, at most 10, oldest first; the picked messages by id', () => {
+    const lines = Array.from({ length: 15 }, (_, i) => ({ text: `s${i}`, at: i }));
+    const list = pickList(lines, [{ sid: 7, text: 'bana', at: 99 }, { sid: 8, text: 'ona', at: 98 }]);
+    const picked = list.filter((l) => l.text === 's1' || l.sid === 7);
+    const e = pickedEvidence(list, picked, true);
+    assert.deepEqual(e.messages, [7]);
+    assert.equal(e.lines.length, REPORT_LINES_MAX);
+    assert.deepEqual(e.lines[0], { text: 's1', at: 1, picked: true });
+    assert.deepEqual([e.lines[1], e.lines.at(-1)], [{ text: 's6', at: 6 }, { text: 's14', at: 14 }]);
+    assert.deepEqual(userReportBody(SENDER, 'Spam', undefined, undefined, { room: ROOM, ...e }).lines?.[0], { text: 's1', at: new Date(1).toISOString(), picked: true });
+    assert.deepEqual(userReportBody(SENDER, 'Spam', undefined, undefined, e).messages, [7]);
+  });
+  test('opened away from the room: its lines go only when one of them is picked', () => {
+    const list = pickList([{ text: 'odada', at: 1 }], [{ sid: 7, text: 'bana', at: 2 }]);
+    assert.deepEqual(pickedEvidence(list, [list[0]], false), { lines: [], messages: [7] });
+    assert.equal(pickedEvidence(list, [list[1]], false).lines.length, 1);
+  });
+});
+
+describe('no empty report', () => {
+  const nothing = { lines: 3, picked: 0, photos: 0 };
+  test('a line, an explanation or a screenshot is needed, whichever they have', () => {
+    assert.match(reportProblem(AD_REASON, '', nothing) ?? '', /satırı seç/);
+    assert.match(reportProblem(AD_REASON, 'kısa', nothing) ?? '', /satırı seç/);
+    assert.equal(reportProblem(AD_REASON, '', { ...nothing, picked: 1 }), null);
+    assert.equal(reportProblem(AD_REASON, '', { ...nothing, photos: 1 }), null);
+    assert.equal(reportProblem(AD_REASON, 'Mikrofonda başka uygulamayı anlattı', nothing), null);
+    assert.doesNotMatch(reportProblem(AD_REASON, '', { ...nothing, lines: 0 }) ?? '', /satırı seç/);
+  });
+  test('a serious reason still asks what happened', () => {
+    assert.match(reportProblem('Dolandırıcılık', '', { ...nothing, picked: 2 }) ?? '', /en az/);
+  });
+  test('a report that is its own evidence (a message, a post) stays as it was', () => {
+    assert.equal(reportProblem('Spam', ''), null);
+  });
+});
+
+describe('the lines of the room I am in, or just left', () => {
+  test('kept for reports made elsewhere (the profile), for a while after leaving', () => {
+    assert.equal(lastRoomLines('u1'), null);
+    const leave = keepRoomLines(ROOM, (id) => (id === 'u1' ? [{ text: 'merhaba', at: 1 }] : []));
+    assert.deepEqual(lastRoomLines('u1'), { room: ROOM, lines: [{ text: 'merhaba', at: 1 }] });
+    assert.equal(lastRoomLines('u2'), null, 'nothing written: no room either');
+    leave(1000);
+    assert.equal(lastRoomLines('u1', 1000 + ROOM_LINES_KEEP_MS)?.room, ROOM);
+    assert.equal(lastRoomLines('u1', 1001 + ROOM_LINES_KEEP_MS), null);
+    const second = keepRoomLines('b', () => [{ text: 'x' }]);
+    const third = keepRoomLines('c', () => [{ text: 'y' }]);
+    second(5);
+    assert.equal(lastRoomLines('u1', 10 ** 12)?.room, 'c', 'leaving the old room leaves the new one');
+    third(5);
   });
 });

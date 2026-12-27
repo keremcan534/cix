@@ -26,6 +26,7 @@ sözleşmeleri (DPA) onaylanmadan bu cevap kesin değildir.
 | E-posta adresi (Google/e-posta girişi ya da para çekme açıksa) | Giriş için gerekiyorsa zorunlu | Hesap yönetimi, güvenlik |
 | Telefon numarası (doğrulama açılırsa) | İsteğe bağlı | Hesap yönetimi, güvenlik |
 | Kullanıcı kimlikleri | Zorunlu | Uygulama işlevi, hesap yönetimi, güvenlik |
+| Yaklaşık konum (Yakındakiler; telefonda yaklaşık 5 km'lik alana yuvarlanır, yalnız son hâli, en çok 7 gün) | İsteğe bağlı | Uygulama işlevi. "Geçici işleme": Hayır |
 | Diğer kişisel bilgi (doğum tarihi, cinsiyet, şehir, ilgi alanı; kimlik doğrulama sonucu) | Zorunlu (bazı alanlar isteğe bağlı) | Uygulama işlevi, kişiselleştirme, güvenlik |
 | Kullanıcı ödeme bilgisi (para çekerken alıcı adı ve hesap) | İsteğe bağlı | Uygulama işlevi, güvenlik ve yasal uyum |
 | Satın alma geçmişi | İsteğe bağlı | Uygulama işlevi, güvenlik ve yasal uyum |
@@ -39,9 +40,12 @@ sözleşmeleri (DPA) onaylanmadan bu cevap kesin değildir.
 | Diğer kullanıcı içeriği (Anlar, yorum, oda adı, destek talebi) | İsteğe bağlı | Uygulama işlevi, güvenlik |
 | Cihaz ya da diğer kimlikler (cihaz izi, bildirim anahtarı) | Zorunlu | Uygulama işlevi, güvenlik |
 
-**Toplanmıyor:** hassas/yaklaşık konum (şehri kullanıcı yazar), rehber, SMS, takvim, sağlık, web geçmişi, yüklü
+**Toplanmıyor:** hassas (tam) konum, rehber, SMS, takvim, sağlık, web geçmişi, yüklü
 uygulamalar, reklam kimliği. **Çökme kaydı ve tanılama:** mağaza derlemesinde Sentry anahtarı yok, toplanmıyor;
 anahtar eklenirse "Kilitlenme günlükleri" ve "Tanılama" işaretlenir.
+
+**Reklam ölçümü açılınca** (derlemeye `TIKTOK_APP_SECRET` konunca) reklam kimliği toplanır ve TikTok ile paylaşılır; değişen
+satırlar: [`REKLAM_OLCUMU.md`](REKLAM_OLCUMU.md). Anahtarsız sürümde bu sayfa olduğu gibi doğrudur.
 
 ## Göndermeden önce sahiplerin kararı ya da işi
 

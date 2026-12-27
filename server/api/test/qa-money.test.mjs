@@ -20,7 +20,7 @@ describe('NUL baytı içeren metin 400 döner, 500 değil', () => {
       ['PATCH', '/api/me', { name: NUL }, a.session],
       ['PATCH', '/api/me', { bio: NUL }, a.session],
       ['POST', '/api/rooms', { title: NUL }, a.session],
-      ['POST', '/api/report', { type: 'user', id: b.user.id, reason: NUL }, a.session],
+      ['POST', '/api/report', { type: 'user', id: b.user.id, reason: NUL, note: 'Odada herkese küfretti.' }, a.session],
       ['POST', '/api/auth/dev', { deviceKey: rnd(24), name: NUL }, null],
     ];
     for (const [m, p, body, s] of cases) {
@@ -182,7 +182,7 @@ describe('Aynı kişiye ikinci şikâyet', () => {
     const a = await signUp('Şikâyetçi');
     const b = await signUp('Şikâyet Edilen');
     const report = (body) => call('POST', '/api/report', { type: 'user', id: b.user.id, ...body }, a.session);
-    const [st1, j1] = await report({ reason: 'Spam' });
+    const [st1, j1] = await report({ reason: 'Spam', note: 'Aynı şeyi yazıp duruyor' });
     assert.equal(st1, 200, j1.error);
     assert.equal(j1.updated, false);
     const [st2, j2] = await report({ reason: 'Taciz veya hakaret', note: 'Mesajda küfür' });

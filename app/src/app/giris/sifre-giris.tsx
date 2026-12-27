@@ -12,6 +12,7 @@ import { Text, TextInput } from '@/components/text';
 import { GradientButton, TextLink } from '@/components/ui';
 import { showAlert } from '@/lib/alert';
 import { ApiError } from '@/lib/api';
+import { pendingDelete } from '@/lib/delete-wait';
 import { errorHaptic, successHaptic } from '@/lib/haptics';
 import { message } from '@/lib/live';
 import { profileFromServer, signInWithPassword } from '@/lib/live/account';
@@ -46,6 +47,7 @@ export default function PasswordSignInScreen() {
       if (r.needsProfile) router.replace({ pathname: '/giris/profil', params: { ad: r.user.name === 'Yeni üye' ? '' : r.user.name } });
       else login();
     } catch (e) {
+      if (pendingDelete()) return router.replace('/giris/geri-al');
       errorHaptic();
       if (e instanceof ApiError && e.data.code === 'device_has_account') return showAlert('Giriş yapılamadı', deviceAccountText(message(e), e.data.method));
       setError(message(e));

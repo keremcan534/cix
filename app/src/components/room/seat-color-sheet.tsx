@@ -9,6 +9,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, View } from 'react-native';
 
 import { Icon3D } from '@/components/Icon3D';
+import { LoadError } from '@/components/load-error';
 import { useSheetBottom } from '@/components/room/parts';
 import { SeatGlass, SeatPouf } from '@/components/room/seat-pouf';
 import { Text } from '@/components/text';
@@ -47,6 +48,9 @@ export function SeatColorSheet({ visible, onClose, room, current, onDone }: Prop
   // The shop's list (lib/live/catalog-live): a color the panel changed shows as it is once the catalog is read again.
   useLiveCatalog();
   const [owned, setOwned] = useState<SeatColorId[] | null>(null);
+  // A failed read: "Tekrar dene", never the colors with a price on one the room already has.
+  const [failed, setFailed] = useState(false);
+  const [tries, setTries] = useState(0);
   const [until, setUntil] = useState<Record<SeatColorId, string>>({});
   const [now, setNow] = useState(() => Date.now());
   const [busy, setBusy] = useState<SeatColorId | null>(null);
@@ -67,14 +71,15 @@ export function SeatColorSheet({ visible, onClose, room, current, onDone }: Prop
       .roomSeatColor(room)
       .then((r) => {
         if (!on) return;
+        setFailed(false);
         read(r);
         setPicked(isSeatColorId(r.color) ? r.color : null);
       })
-      .catch(() => on && setOwned([]));
+      .catch(() => on && setFailed(true));
     return () => {
       on = false;
     };
-  }, [visible, room]);
+  }, [visible, room, tries]);
 
   const apply = async (c: SeatColor) => {
     setBusy(c.id);
@@ -123,7 +128,9 @@ export function SeatColorSheet({ visible, onClose, room, current, onDone }: Prop
         <Text style={s.hint}>
           Boş mikrofonların rengi, odadaki herkes görür. {seatColorOf(SEAT_DEFAULT).name} ücretsiz; alınan renk süresince odanın olur, ona ücretsiz dönersin.
         </Text>
-        {owned === null ? (
+        {owned === null && failed ? (
+          <LoadError text="Odanın renkleri okunamadı" onRetry={() => (setFailed(false), setTries((n) => n + 1))} style={{ marginVertical: space.lg }} />
+        ) : owned === null ? (
           <ActivityIndicator style={{ marginVertical: space.xl }} />
         ) : (
           <ScrollView contentContainerStyle={s.grid}>

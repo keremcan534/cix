@@ -2,7 +2,7 @@
 // bonds (requests, answers, bond gifts again in and out of the room, ends, the nightly end, blocks), the room owner's
 // polls beside the room's gifts, Özel albüm unlocks, paid messages waiting for the streamer's answer (answers, quick
 // replies, time running out), paid calls (rings, answers, both phones' beats, ends and the sweep on the same minute),
-// Hemen Tanış (joins, paid and free matches, leaves racing a pairing, a leave that charges a first minute), the shop
+// Hemen Tanış (joins, paid and free matches, cards everyone presses at once, leaves racing a pairing, a leave that charges a first minute), the shop
 // and the older apps' spends, room backgrounds and seat colours, staff's own items deleted while people buy them, items
 // staff give and take back, Çantam, the call task, invites, founding a family, Para Çek (asked, cancelled, refused),
 // a streamer without the gender check, whose earnings are not written, and one whose check comes and goes meanwhile
@@ -40,7 +40,10 @@ const ok = async (p, what) => {
 const { start: startSeed, random, pick } = seeded();
 const OPS = Number(process.env.MONEY_FUZZ_OPS ?? 700);
 
-/** How each request may answer besides 200 (fuzz-run.mjs): anything else fails the run, and each must go through. */
+/**
+ * How each request may answer besides 200 (fuzz-run.mjs): anything else fails the run, and each must go through. `after`:
+ * the requests it waits for, sent before it while it hasn't gone through.
+ */
 const LABELS = {
   'yükleme': { refuse: [] },
   'satın alma': { refuse: [] },
@@ -52,19 +55,19 @@ const LABELS = {
   'çevir': { refuse: [409] },
   'bağ isteği': { refuse: [403, 409, 429] },
   'ilişki teklifi': { refuse: [403, 409, 429] },
-  'bağ cevabı': { refuse: [403, 409, 410] },
-  'bağ geri alma': { refuse: [403, 409] },
-  'bağ hediyesi': { refuse: [403, 409] },
+  'bağ cevabı': { refuse: [403, 409, 410], after: ['bağ isteği'] },
+  'bağ geri alma': { refuse: [403, 409], after: ['bağ isteği'] },
+  'bağ hediyesi': { refuse: [403, 409], after: ['yükleme', 'bağ isteği', 'bağ cevabı'] },
   'anket kapatma': { refuse: [409] },
   'anket': { refuse: [409, 429] },
   'engel': { refuse: [] },
-  'bağ bitirme': { refuse: [409] },
+  'bağ bitirme': { refuse: [409], after: ['bağ isteği', 'bağ cevabı'] },
   // 400: the same text a third time in a row.
   'mesaj': { refuse: [400, 403, 409, 429] },
-  'hazır cevap': { refuse: [403, 429] },
+  'hazır cevap': { refuse: [403, 429], after: ['mesaj'] },
   'ücretli fotoğraf': { refuse: [403, 429] },
-  'fotoğraf açma': { refuse: [403, 409, 410] },
-  'geri alma': { refuse: [409, 429] },
+  'fotoğraf açma': { refuse: [403, 409, 410], after: ['yükleme', 'ücretli fotoğraf'] },
+  'geri alma': { refuse: [409, 429], after: ['mesaj'] },
   'mağaza': { refuse: [409, 429] },
   // Mağaza hediyesi: 403 blocked (engel races it), 409 too far ahead or not enough coins.
   'mağaza hediyesi': { refuse: [403, 409, 429] },
@@ -72,32 +75,36 @@ const LABELS = {
   'elmas bozdurma': { refuse: [409], never: true },
   'VIP koruma dönemi': { refuse: [409] },
   'yönetim yüklemesi': { refuse: [] },
-  'yükleme geri alma': { refuse: [409] },
+  'tanıtım jetonu': { refuse: [] },
+  'yükleme geri alma': { refuse: [409], after: ['yönetim yüklemesi'] },
   'toptan üretim': { refuse: [] },
   // 409: taken back already, or all of it sold on.
-  'toptan geri alma': { refuse: [409] },
-  'iade': { refuse: [409] },
+  'toptan geri alma': { refuse: [409], after: ['toptan üretim'] },
+  'iade': { refuse: [409], after: ['satın alma'] },
   'api bahis': { refuse: [402, 409] },
-  'api kazanç': { refuse: [409] },
+  'api kazanç': { refuse: [409], after: ['api bahis'] },
   'api geri ödeme': { refuse: [409] },
   'api geç bahis': { refuse: [409], never: true },
   'rüzgâr': { refuse: [402, 429] },
   'rüzgâr hediye etme': { refuse: [403, 409, 429] },
   'arama': { refuse: [403, 409, 429] },
-  'arama açma': { refuse: [409] },
-  'arama dakikası': { refuse: [] },
-  'arama bitirme': { refuse: [] },
+  'arama açma': { refuse: [409], after: ['arama'] },
+  'arama dakikası': { refuse: [], after: ['arama', 'arama açma'] },
+  'arama bitirme': { refuse: [], after: ['arama'] },
   'arama görevi': { refuse: [409, 429] },
   // 409: in a call already, or the coins for a paid match's first minute missing (before waiting, or as paired).
   'eşleşme': { refuse: [409, 429] },
   'eşleşme durumu': { refuse: [] },
-  'eşleşmeden çıkış': { refuse: [] },
-  // Goes through only when the leave charged the first minute itself (fuzzCall below).
-  'eşleşme ilk dakikası': { refuse: [] },
-  'Çantam': { refuse: [403, 409, 429] },
+  'eşleşmeden çıkış': { refuse: [], after: ['eşleşme'] },
+  // Goes through only when the leave charged the first minute itself (fuzzCall below). Only three men pay: one of them must
+  // be out of a call.
+  'eşleşme ilk dakikası': { refuse: [], after: ['arama bitirme'] },
+  // 409: another woman was first, he left or found somebody else, or his coins went meanwhile.
+  'eşleşmeye katılma': { refuse: [409, 429], after: ['arama bitirme'] },
+  'Çantam': { refuse: [403, 409, 429], after: ['arama görevi'] },
   'eski uygulama harcaması': { refuse: [409] },
   'davet kodu': { refuse: [409, 429] },
-  'davet geri alma': { refuse: [409] },
+  'davet geri alma': { refuse: [409], after: ['davet kodu'] },
   'aile kurma': { refuse: [409] },
   'oda arka planı': { refuse: [409, 429] },
   'arka plan silme': { refuse: [404, 429] },
@@ -109,11 +116,11 @@ const LABELS = {
   // 404: the other of two sent at once deleted it.
   'eşya silme': { refuse: [404] },
   'ürün verme': { refuse: [409] },
-  'ürün geri alma': { refuse: [409] },
+  'ürün geri alma': { refuse: [409], after: ['ürün verme'] },
   'çekim talebi': { refuse: [409] },
-  'çekim iptali': { refuse: [409] },
-  'çekim reddi': { refuse: [409] },
-  'çekim ödemesi (test parası)': { refuse: [409], never: true },
+  'çekim iptali': { refuse: [409], after: ['çekim talebi'] },
+  'çekim reddi': { refuse: [409], after: ['çekim talebi'] },
+  'çekim ödemesi (test parası)': { refuse: [409], never: true, after: ['çekim talebi'] },
   'bonus haftası': { refuse: [429] },
   'bonus ödeme': { refuse: [409, 429] },
   'bonus geri alma': { refuse: [409, 429] },
@@ -121,12 +128,12 @@ const LABELS = {
   // orders of an hour, failed payments of a day.
   'web sipariş': { refuse: [409, 429] },
   'web büyük sipariş': { refuse: [409, 429] },
-  'web ödeme': { refuse: [] },
-  'web sipariş durumu': { refuse: [] },
-  'web sağlayıcı iadesi': { refuse: [] },
+  'web ödeme': { refuse: [], after: ['web sipariş'] },
+  'web sipariş durumu': { refuse: [], after: ['web sipariş'] },
+  'web sağlayıcı iadesi': { refuse: [], after: ['web sipariş', 'web ödeme'] },
   // 409: another action waits on the order, or the order moved on (paid, refunded, closed) since it was read.
-  'web işlem isteği': { refuse: [409] },
-  'web işlem onayı': { refuse: [409] },
+  'web işlem isteği': { refuse: [409], after: ['web sipariş'] },
+  'web işlem onayı': { refuse: [409], after: ['web sipariş', 'web ödeme', 'web işlem isteği'] },
   // 409: the same, or the coins it asked for were taken back meanwhile.
   'web geri alma': { refuse: [409] },
 };
@@ -374,7 +381,13 @@ describe('Para: aynı anda rastgele işlemler', () => {
       // A message: paid (and held) from someone who isn't a streamer to one who is; from a streamer, an answer that
       // settles what waits for her. A quick reply (only a streamer's, only to someone who wrote: else refused).
       [8, ['mesaj'], async (u) => ['mesaj', 'POST', '/api/messages', { to: other(u).user.id, text: pick(['Selam', 'Merhaba, nasılsın?', '.']), ref: rnd(6), ...shownDm() }, u.session]],
-      [2, ['hazır cevap'], async () => ['hazır cevap', 'POST', '/api/messages', { to: pick(men).user.id, quick: 1, ref: rnd(6) }, pick(women).session]],
+      [2, ['hazır cevap'], async () => {
+        // Mostly to a man who wrote to her. A refused one counts in her messages of the minute too: sent only at random,
+        // they used those up and none went through.
+        const wrote = "SELECT sender, recipient FROM messages WHERE sender = ANY($1::uuid[]) AND recipient = ANY($2::uuid[]) AND source NOT IN ('follow', 'call') ORDER BY random() LIMIT 1";
+        const [m] = random() < 0.7 ? await q(wrote, [men, women].map((x) => x.map((p) => p.user.id))) : [];
+        return ['hazır cevap', 'POST', '/api/messages', { to: m?.sender ?? pick(men).user.id, quick: 1, ref: rnd(6) }, (m ? personOf(m.recipient) : pick(women)).session];
+      }],
       // Ücretli fotoğraf (messages.mjs): an album owner (an approved streamer) sends one to anyone (to a non-payer: refused);
       // the recipient opens a locked one at its price (the mix often sends the same one twice at once); a message taken back (one that
       // carries money: refused) beside the answers that settle holds.
@@ -418,16 +431,18 @@ describe('Para: aynı anda rastgele işlemler', () => {
       // Yönetim jeton yüklemesi: management's bank to a person, and a load taken back while they spend it.
       [3, ['VIP koruma dönemi'], async (u) => ['VIP koruma dönemi', 'POST', '/api/vip/extend', { price: random() < 0.15 ? 900 : 1000, ref: rnd(6) }, u.session]],
       [3, ['yönetim yüklemesi'], async (u) => ['yönetim yüklemesi', 'POST', '/api/admin/jeton/load', { bank: bank.user.id, to: u.user.id, coins: pick([500, 1500]), valueTl: 25, ref: rnd(6) }, admin.session]],
+      // Tanıtım jetonu: free coins straight to a person, no bank in it; taken back like a load.
+      [2, ['tanıtım jetonu'], async (u) => ['tanıtım jetonu', 'POST', '/api/admin/jeton/promo', { to: u.user.id, coins: pick([300, 1000]), note: 'Fuzz', ref: rnd(6) }, admin.session]],
       // Half the time a load whose coins wait in a pending bond request or a paid message (the take-back ends those and
       // takes their part too, while their answers and the sweeps race it).
       [2, ['yükleme geri alma'], async () => {
         const held = random() < 0.5
-          ? await q(`SELECT DISTINCT l.transfer_id AS id FROM coin_lots l JOIN coin_transfers t ON t.id = l.transfer_id AND t.kind = 'admin_load' AND t.to_user = l.user_id
+          ? await q(`SELECT DISTINCT l.transfer_id AS id FROM coin_lots l JOIN coin_transfers t ON t.id = l.transfer_id AND t.kind IN ('admin_load', 'promo') AND t.to_user = l.user_id
                       WHERE EXISTS (SELECT 1 FROM bonds b, jsonb_array_elements(b.held_lots) p WHERE b.status = 'pending' AND b.a = l.user_id AND (p->>'lot')::bigint = l.id)
                          OR EXISTS (SELECT 1 FROM message_holds m, jsonb_array_elements(m.held_lots) p WHERE m.status = 'pending' AND m.payer = l.user_id AND (p->>'lot')::bigint = l.id)
                       ORDER BY 1`)
           : [];
-        const t = pick(held.length ? held : await q("SELECT id FROM coin_transfers WHERE kind = 'admin_load'"));
+        const t = pick(held.length ? held : await q("SELECT id FROM coin_transfers WHERE kind IN ('admin_load', 'promo')"));
         return t ? ['yükleme geri alma', 'POST', '/api/admin/jeton/reverse', { transfer: Number(t.id) }, admin.session] : null;
       }],
       // Small wholesales (stock, at no price since 17 Dec 2026) and one of them taken back while the bank sells and loads:
@@ -548,7 +563,11 @@ describe('Para: aynı anda rastgele işlemler', () => {
               ORDER BY random() LIMIT 1`,
             [women.map((p) => p.user.id), men.slice(0, 3).map((p) => p.user.id)],
           );
-          if (!x) return null;
+          if (!x) {
+            // Every pair met in the last 10 minutes (that keeps two apart): the ended ones' clock goes back, so they can again.
+            await q("UPDATE calls SET created_at = created_at - interval '11 minutes' WHERE kind = 'match' AND status = 'ended' AND created_at > now() - interval '10 minutes'");
+            return null;
+          }
           for (const id of [x.w, x.m]) {
             const [st, j] = await call('POST', '/api/match/join', { mode: 'voice' }, personOf(id).session);
             assert.ok(LABELS['eşleşme'].refuse.concat(200).includes(st), `eşleşme: ${st} ${j.error}`);
@@ -562,6 +581,27 @@ describe('Para: aynı anda rastgele işlemler', () => {
         // The other phone beats it at that moment, or hangs it up: one of the two ends charges the minute, once.
         const other = random() < 0.3 ? ['arama bitirme', 'POST', '/api/calls/end', { id: Number(k.id) }, personOf(b).session] : ['arama dakikası', 'POST', '/api/calls/beat', { id: Number(k.id) }, personOf(b).session];
         return [['eşleşme ilk dakikası', 'POST', '/api/match/leave', null, personOf(a).session, { leaving: Number(k.id) }], other];
+      }],
+      // Hemen Tanış's card (match-rings.mjs): every woman presses at once, now and then as he leaves or as one of them joins
+      // the queue: one match at most, its minutes charged by the call entries above.
+      [4, ['eşleşmeye katılma'], async () => {
+        let [r] = await q('SELECT r.id, r.user_id, r.mode FROM match_rings r JOIN match_queue m ON m.user_id = r.user_id WHERE r.ended_at IS NULL ORDER BY random() LIMIT 1');
+        if (!r) {
+          // Nobody waits with a card: a man who is free starts to (the limit against raining cards looks 10 minutes back).
+          const [m] = await q("SELECT m.id FROM unnest($1::uuid[]) AS m(id) WHERE NOT EXISTS (SELECT 1 FROM calls c WHERE c.status IN ('ringing', 'live') AND m.id IN (c.caller, c.callee)) ORDER BY random() LIMIT 1", [men.map((p) => p.user.id)]);
+          if (!m) return null;
+          await q("UPDATE match_rings SET created_at = created_at - interval '11 minutes' WHERE user_id = $1 AND ended_at IS NOT NULL", [m.id]);
+          await q("UPDATE calls SET created_at = created_at - interval '11 minutes' WHERE kind = 'match' AND status = 'ended' AND created_at > now() - interval '10 minutes' AND $1 IN (caller, callee)", [m.id]);
+          const [st, j] = await call('POST', '/api/match/join', { mode: random() < 0.7 ? 'voice' : 'video' }, personOf(m.id).session);
+          assert.ok(LABELS['eşleşme'].refuse.concat(200).includes(st), `eşleşme: ${st} ${j.error}`);
+          [r] = await q('SELECT id, user_id, mode FROM match_rings WHERE user_id = $1 AND ended_at IS NULL', [m.id]);
+          if (!r) return null;
+        }
+        const out = women.map((w) => ['eşleşmeye katılma', 'POST', '/api/match/accept', { ring: Number(r.id) }, w.session]);
+        const x = random();
+        if (x < 0.2) out.push(['eşleşmeden çıkış', 'POST', '/api/match/leave', null, personOf(r.user_id).session]);
+        else if (x < 0.4) out.push(['eşleşme', 'POST', '/api/match/join', { mode: r.mode }, pick(women).session]);
+        return out;
       }],
       // The call task (call-log.mjs): reward coins and a gift into Çantam, once a day each; that gift sent from the bag.
       [2, ['arama görevi'], async (u) => ['arama görevi', 'POST', '/api/me/call-task/claim', {}, u.session]],
@@ -742,8 +782,8 @@ describe('Para: aynı anda rastgele işlemler', () => {
     let on = false;
     let flip = Promise.resolve();
     const flips = setInterval(() => (flip = flip.then(() => verified([women[4]], (on = !on)))), 150);
-    const result = await runFuzz({ call: fuzzCall, people, mix: MIX, labels: LABELS, ops: OPS, random, pick });
-    clearInterval(flips);
+    // Stopped whatever happens: left running, it would keep a failed run from ever ending.
+    const result = await runFuzz({ call: fuzzCall, people, mix: MIX, labels: LABELS, ops: OPS, random, pick }).finally(() => clearInterval(flips));
     await flip;
     const { summary } = result;
     // A web store action done to its end is never left to luck either: every one of the run may have been turned down, or
@@ -771,11 +811,16 @@ describe('Para: aynı anda rastgele işlemler', () => {
     const payer = await signUp('Son Arayan');
     await q("UPDATE users SET gender = 'Erkek' WHERE id = $1", [payer.user.id]);
     await ok(call('POST', '/api/wallet/test-topup', { amount: 5000, ref: rnd(6) }, payer.session), 'yükleme');
-    // A paid message answered in time, and one nobody answers (its time is ended below).
-    for (const w of [women[1], women[2]]) await ok(call('POST', '/api/messages', { to: w.user.id, text: 'Merhaba, nasılsın bugün?', ref: rnd(6) }, payer.session), 'son mesaj');
-    await ok(call('POST', '/api/messages', { to: payer.user.id, text: 'Selam, ben de iyiyim teşekkürler', ref: rnd(6) }, women[1].session), 'son cevap');
-    const last = (await ok(call('POST', '/api/calls', { to: women[1].user.id, mode: 'voice', ref: rnd(6) }, payer.session), 'son arama')).call.id;
-    await ok(call('POST', '/api/calls/answer', { id: last }, women[1].session), 'son arama açma');
+    // A gift to a streamer without the check (her earning isn't written), so the count below never waits for the mix.
+    await ok(call('POST', '/api/gifts/send', { to: women[0].user.id, giftId: gift0.id, count: 1, price: gift0.price, place: 'profile', ref: rnd(6) }, payer.session), 'son hediye');
+    // A paid message answered in time, and one nobody answers (its time is ended below). The one who answers is new too:
+    // whoever was in the mix may have used up her messages of the minute.
+    const answerer = await signUp('Son Yayıncı');
+    await q("UPDATE users SET gender = 'Kadın', created_at = now() - interval '10 days', woman_verified_at = now() WHERE id = $1", [answerer.user.id]);
+    for (const w of [answerer, women[2]]) await ok(call('POST', '/api/messages', { to: w.user.id, text: 'Merhaba, nasılsın bugün?', ref: rnd(6) }, payer.session), 'son mesaj');
+    await ok(call('POST', '/api/messages', { to: payer.user.id, text: 'Selam, ben de iyiyim teşekkürler', ref: rnd(6) }, answerer.session), 'son cevap');
+    const last = (await ok(call('POST', '/api/calls', { to: answerer.user.id, mode: 'voice', ref: rnd(6) }, payer.session), 'son arama')).call.id;
+    await ok(call('POST', '/api/calls/answer', { id: last }, answerer.session), 'son arama açma');
     await q("UPDATE calls SET started_at = started_at - interval '90 seconds', caller_seen = caller_seen - interval '50 seconds' WHERE id = $1", [last]);
     await quiet();
     await q("UPDATE bonds SET expires_at = now() - interval '1 second' WHERE status = 'pending'");
@@ -789,7 +834,7 @@ describe('Para: aynı anda rastgele işlemler', () => {
     }
     const [unwritten] = await q('SELECT count(*)::int AS n FROM unpaid_earnings');
     assert.ok(unwritten.n > 0, 'doğrulamasız yayıncının yazılmayan kazancı da oldu');
-    assert.equal((await q('SELECT 1 FROM unpaid_earnings WHERE user_id = ANY($1::uuid[])', [[women[1], women[2], ...men].map((x) => x.user.id)])).length, 0, 'doğrulanmışın ve erkeğin kazancı hep yazılır');
+    assert.equal((await q('SELECT 1 FROM unpaid_earnings WHERE user_id = ANY($1::uuid[])', [[women[1], women[2], answerer, ...men].map((x) => x.user.id)])).length, 0, 'doğrulanmışın ve erkeğin kazancı hep yazılır');
     assertFuzz(result, startSeed);
     const [open] = await q("SELECT count(*) AS bonds FROM bonds WHERE status = 'pending'");
     assert.equal(Number(open.bonds), 0, 'bekleyen bağ kalmadı');
@@ -836,6 +881,14 @@ describe('Para: aynı anda rastgele işlemler', () => {
     assert.deepEqual([kept.items, kept.seats], [0, 0], `silinen eşya kimsede kalmaz: ${JSON.stringify(kept)}`);
     const [idle] = await q("SELECT count(*) AS n FROM bonds WHERE end_reason = 'idle'");
     const [matches] = await q("SELECT count(*) FILTER (WHERE price > 0) AS paid, count(*) FILTER (WHERE free) AS free FROM calls WHERE kind = 'match' AND started_at > now() - interval '30 minutes'");
+    // However many pressed at once: a card made one match at most, with its own man, and nobody ended up in two.
+    const [cards] = await q(
+      `SELECT count(*) FILTER (WHERE r.call_id IS NOT NULL)::int AS joined, count(r.call_id)::int - count(DISTINCT r.call_id)::int AS twice,
+              count(*) FILTER (WHERE k.id IS NOT NULL AND r.user_id NOT IN (k.caller, k.callee))::int AS other
+         FROM match_rings r LEFT JOIN calls k ON k.id = r.call_id`,
+    );
+    assert.ok(cards.joined > 0, 'karta basılıp görüşüldü');
+    assert.deepEqual([cards.twice, cards.other], [0, 0], `kart başına tek görüşme: ${JSON.stringify(cards)}`);
     console.log(
       `para karıştırma: tohum ${startSeed}; ${summary}; kendiliğinden biten bağ: ${idle.n}; oda XP: ${xp.xp}; iz satırı: ${marks.total}; eşleşme: ${matches.paid} ücretli, ${matches.free} ücretsiz; çıkışın kestiği ilk dakika: ${leaveCharged} / ${leftPaid.size}`,
     );

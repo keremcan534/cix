@@ -37,7 +37,7 @@ export function ThemeThumb({ theme, height, width }: { theme: string; height: nu
   return (
     <View style={[{ height, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }, width ? { width, borderRadius: 10 } : null]}>
       <LinearGradient colors={look.colors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-      {art && <Image source={art} style={[StyleSheet.absoluteFill, { width: '100%', height: '100%' }]} resizeMode="cover" accessibilityIgnoresInvertColors />}
+      {art && <Image source={art} style={[StyleSheet.absoluteFill, { width: '100%', height: '100%' }]} resizeMode="cover" resizeMethod="resize" accessibilityIgnoresInvertColors />}
       {frame ? <Image source={frame.src} style={{ width: side, height: side }} resizeMode="contain" accessibilityIgnoresInvertColors /> : <Ionicons name={look.icon} size={height * 0.34} color="#fff" />}
     </View>
   );
@@ -77,7 +77,7 @@ export function RoomSample({ theme, name, width, on = true, still }: { theme: st
     <View style={{ width, height: H * k, borderRadius: 22 * Math.min(1, k + 0.2), overflow: 'hidden' }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, width: W, height: H, transformOrigin: 'top left', transform: [{ scale: k }] }}>
         <LinearGradient colors={['#4A2A55', '#1B1426', '#14101C']} style={StyleSheet.absoluteFill} />
-        {art && <Image source={art} style={[StyleSheet.absoluteFill, { width: '100%', height: '100%' }]} resizeMode="cover" accessibilityIgnoresInvertColors />}
+        {art && <Image source={art} style={[StyleSheet.absoluteFill, { width: '100%', height: '100%' }]} resizeMode="cover" resizeMethod="resize" accessibilityIgnoresInvertColors />}
         {art && <LinearGradient colors={['rgba(0,0,0,0.45)', 'rgba(0,0,0,0.12)', 'rgba(0,0,0,0.5)']} locations={[0, 0.4, 1]} style={StyleSheet.absoluteFill} />}
         <View style={styles.head}>
           <Image source={SAMPLE_FACES[0]} style={{ width: 32, height: 32, borderRadius: 16 }} />

@@ -20,6 +20,7 @@ const q = (params: Record<string, string | undefined>) => {
 
 // --- Who may open it ---------------------------------------------------------------------------------------
 let role: string | null = null;
+let sharesNumber = false;
 const roleListeners = new Set<() => void>();
 const subscribeRole = (l: () => void) => {
   roleListeners.add(l);
@@ -42,6 +43,7 @@ export function readRole(force = false) {
       // Not the account held now (or none yet): read again once it is known (onAccountChange below).
       if (r.user.id !== myServerId()) return void (roleRead = null);
       role = r.user.role ?? 'user';
+      sharesNumber = role === 'coins_bank' || r.user.messageRight === true;
       roleListeners.forEach((l) => l());
     })
     .catch(() => {
@@ -57,6 +59,7 @@ onAccountChange(() => {
   roleRead = null;
   if (role !== null) {
     role = null;
+    sharesNumber = false;
     roleListeners.forEach((l) => l());
   }
   if (myServerId()) void readRole(true);
@@ -65,11 +68,17 @@ onAccountChange(() => {
 export function useIsAdmin() {
   return useStaffRole() === 'admin';
 }
-/** A Coins Bank account in a live build (the server's role 'coins_bank'): may share a phone number in private messages. */
+/** A Coins Bank account in a live build (the server's role 'coins_bank'): sends its pay card in a chat. */
 export function useIsCoinsBank() {
   const r = useSyncExternalStore(subscribeRole, () => role, () => role);
   useEffect(() => void readRole(), []);
   return liveMode() && r === 'coins_bank';
+}
+/** Whether my phone number passes in private messages: a Coins Bank account, or one with Mesaj izni (server dm-right.mjs). */
+export function useSharesNumber() {
+  const r = useSyncExternalStore(subscribeRole, () => sharesNumber, () => sharesNumber);
+  useEffect(() => void readRole(), []);
+  return liveMode() && r;
 }
 /** admin or moderator in a live build (a moderator's panel holds only Yaptırımlar); null for everyone else. */
 export function useStaffRole(): 'admin' | 'moderator' | null {

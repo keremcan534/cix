@@ -39,13 +39,30 @@ hediyeyi sessizce atlar, videosunu indirmez (adresi `/api/fx/g/…`, onların s�
 | İkon | PNG ya da WebP, saydam, kare (en çok 1:1,25), 128–4096 px (önerilen 512 × 512), en çok 10 MB. Telefonlar hediye panelinin bütün ikonlarını indirir: 1024 px'ten ya da 1 MB'tan büyük ikonu sunucu kaydederken küçültür (en çok 1024 px ve 1 MB, saydam PNG, `tools/icon-fit.py`); yüklenen büyük dosya silinir |
 | Video (hazır) | Yığılmış MP4: H.264, üst yarı renk, alt yarı alfa (ör. 540 × 1920), 1–15 sn, en çok 12 MB |
 | Video (kaynak) | Saydam WebM (VP8/VP9 alfa) ya da ProRes 4444 .mov, en çok 500 MB; sunucu 540 × 960 görünür, 20 fps, AAC sesli yığılmış MP4'e çevirir. Dosya küçük olsun diye bu boyutta (540 × 960, 20 fps) dışa aktarın: görüntü aynı kalır, ProRes 4444 dosyası 1080 × 1920'ye göre kabaca dörtte birine iner |
-| SVGA | SVGA 2.x, en çok 350 MB ve 15 sn (çevirici dosyayı bütün okur: 244 MB'lık bir SVGA 0,8 GB bellekle yaklaşık bir dakikada çevrildi; API'nin çeviriden önceki boyut ve süre denetimi dosyayı parça parça açar, bu sırada uygulamanın isteklerini bekletmez); sunucu aynı biçime çevirir, sesini korur. Ekrandaki boyutu: Küçük %45, Orta %60, Büyük %80, Tam ekran %100 (varsayılan; uygulamanın kendi hediye videoları da tam ekran) |
+| SVGA | SVGA 1.x ya da 2.x, en çok 350 MB ve 15 sn (çevirici dosyayı bütün okur: 244 MB'lık bir SVGA 0,8 GB bellekle yaklaşık bir dakikada çevrildi; API'nin çeviriden önceki boyut ve süre denetimi dosyayı parça parça açar, bu sırada uygulamanın isteklerini bekletmez); sunucu aynı biçime çevirir, sesini korur. Ekrandaki boyutu: Küçük %45, Orta %60, Büyük %80, Tam ekran %100 (varsayılan; uygulamanın kendi hediye videoları da tam ekran) |
 | Eski %60 videolar | Tam ekran varsayılan olmadan önce SVGA'lar %60 boyutunda çevriliyordu (panel boyutu formun altında, yalnız yeni dosya seçince gösteriyordu; var olan videonun boyutu hiç değiştirilemiyordu). 074 bu videoları bir kez işaretler, sunucu açılınca tam ekrana büyütür: SVGA çevrildikten sonra silindiği için videonun kendisinden (ortadaki %60 kesilip 5/3 büyütülür; svga-to-fx.py'nin Tam ekranda yapacağının aynısı, yalnız küçük resimden, biraz yumuşak). Ölçülüp o boyutta olmayan ya da o arada değişen videoya dokunulmaz (`custom_gifts.video_enlarge`, denetimde `gift.video_enlarged`). En net hali için SVGA yeniden yüklenir |
 | Arka plan silme | **Yapılmaz.** Kaynakta saydamlık yoksa ya da çıkan videonun hiçbir yeri saydam değilse reddedilir; arka planı silinmiş kaynak yükleyin. Reddedilen videonun odada nasıl görüneceği (arka planıyla kutu gibi) listede **Önizle** ile izlenir |
 | Arka planlı tam ekran | Video bir sahneyse (ör. gece yolunda giden araba) ve arka planıyla bütün ekranı kaplaması isteniyorsa formda **Arka planlı tam ekran** seçilir: saydamlık aranmaz, oda video bitene kadar görünmez (`video.opaque: true`, `custom_gifts.job_opaque`, 073). Kaynakta, SVGA'da ve hazır MP4'te geçer. Arka planlı bir SVGA **Tam ekran** boyutunda bu seçim olmadan da kabul edilir: çevirici videoyu başta ve sonda saydamlaştırır (arka planlı 9:16 ve 4:7 SVGA'yla denendi). Telefon videoyu ekrana sığdırır: 9:16'dan uzun ekranlarda üstte ve altta oda görünür |
 | Silme | Hediye raflardan ve panelden kalkar, gönderilemez; satır geçmiş için saklanır, ikonu ve videosu depodan silinir |
 | Bağlantıdan dosya | Finans panelinde her dosyanın yanında "ya da bağlantı yapıştır": sunucu dosyayı bir kez indirir, yüklenmiş gibi denetler ve kendisi sunar (aşağıda **Bağlantıdan dosya**) |
 | Raftan kaldırma | Panelde kalır, kataloğda görünmez, gönderilemez; tekrar rafa konabilir |
+
+## Kategoriler (25 Aralık 2026)
+
+Hediye sayfasındaki sekmeler panelden yönetilir: Hediyeler'de süzgeçlerin yanındaki **+ Yeni kategori** ve **Kategorileri
+düzenle** (`app.gifts`; her değişiklik kayıtta). Tablo `gift_categories`, sütun `custom_gifts.category` (330).
+
+- **Uygulamanın altı kategorisi** (Popüler, Çift, Aile ve Dost, Muzip, VIP, Rütbe) silinmez. İlk dördünün adı değişir; ad
+  boşaltılınca eskisi döner. VIP ve Rütbe uygulamada Ayrıcalık sekmesinde birlikte durur, adları değişmez.
+- **Yeni kategori** kendi sekmesiyle görünür. İçinde rafta hediye yoksa telefonda sekmesi çıkmaz.
+- **Görünüyor / Gizli:** gizli kategorinin hediyeleri hiçbir telefonda rafta çıkmaz (eski sürümde de); hediyenin Rafta /
+  Kapalı ayarı değişmez, çantasında olan yine gönderir. Popüler gizlenmez: sayfa onunla açılır.
+- **Sıra** oklarla değişir. Global başta, Şanslı Popüler'in hemen ardında, Sezonluk, Favoriler ve Çantam sonda kalır.
+- **Taşıma:** listede hediyeler işaretlenir, alttaki çubuktan taşınır; tek hediye Düzenle'deki Kategori ile. Taşınamayan
+  yerinde kalır, nedeni yazar (bağ hediyesi yalnız Aile ve Dost ya da Çift; VIP ve Rütbe seviyesi ister).
+- **Silme:** hediyeler silinmez, geldikleri kategoriye döner.
+- **Telefonlar:** yeni kategori, ad ve sıra bu özelliği taşıyan sürümde görünür (`giftcats=1`, `app/src/lib/gift-shelves.ts`);
+  eski sürüm hediyeyi eski rafında gösterir. Gizlemek hepsinde hemen geçer.
 
 ## Uygulamanın kendi hediyeleri (hazır 75 hediye)
 
@@ -441,7 +458,9 @@ Kendi alan adınızda yönetim açılırsa o adres de `AllowedOrigins`'e eklenir
 
 ## Sınırlar
 
-- SVGA 1.x (zip) okunmaz; 2.x'te vektör şekiller, maskeler ve kırpma yolları çizilmez (betik sayar ve atlar).
+- SVGA'nın resimleri, vektör şekilleri, maskeleri ve kesme yolları çizilir (1.x ve 2.x). Dosyada olmayan ya da bozuk
+  resim, olmayan maske ve okunamayan şekil atlanır; kalanı çevrilir ve panel videonun yanında **Eksik parça var** notunu
+  gösterir (`videoNote`; yeni videoyla ya da video kalkınca gider). Sonradan doldurulan yazı ve resim yerleri boş kalır.
 - Sunucu 1 OCPU: 5 saniyelik bir SVGA birkaç on saniyede, 15 saniyelik büyük bir kaynak birkaç dakikada çevrilir.
 - Panelin önizlemesi videoyu telefonlardaki gibi saydam çizer (oda sahnesinin üstünde); yalnız ses ve hız tarayıcıya göre
   az farklı olabilir.
@@ -452,13 +471,16 @@ Kendi alan adınızda yönetim açılırsa o adres de `AllowedOrigins`'e eklenir
   kaydedilir, bağlantı saklanır ve denetimde; türü baytlarından; MP4, SVGA 1.x, web sayfası, büyük dosya, 404, döngü;
   ikonun alanına yapıştırılan video ve videonun alanına yapıştırılan resim, ikonun 10 MB'ı yerine "bu bir video";
   bu sunucu, özel ağ, bulut üst verisi, yönlendirme ve ad üzerinden iç adres reddi).
+- Kategoriler: `server/api/test/gift-categories.test.mjs`, `app/tests/gift-shelf-order.test.ts`.
+- SVGA çizimi: `server/api/test/svga-draw.test.mjs` (şekil, yol, çizgi, maske, kesme yolu, "öncekiyle aynı" karesi, 1.x, eksik
+  parça sayımı; kareler piksel piksel okunur).
 - Uygulamanın kendi hediyeleri: `server/api/test/builtin-gifts.test.mjs` (panel listesi ve uygulamadaki değerler, ad /
   emoji / fiyat, eski uygulamanın kataloğu ve 409'ları, gösterilen fiyatla gönderim ve tekrar, ad çakışması, raf ve VIP,
   rafa koyma ve kaldırma, karışık sıra, ikon, video ve kapatma, orijinale dönme, silinmezlik, denetim),
   `app/tests/app-gift-edits.test.ts` (telefonda `gifts=2`: değerler, sıra, raftakiler, ikon, bozuk alanlar, eski sunucu, kopya).
 - Sunucu: `server/api/test/custom-gifts.test.mjs` (yetki, ikon kuralları, katalog ve sürüm, eski uygulamanın süzgeci,
   sunucu fiyatıyla gönderim, fiyat değişikliği, raftan kaldırma, sıra, hazır video, WebM çevirme, saydamlığı olmayan
-  ve alfası hiçbir yerde saydam olmayan kaynağın reddi ve önizlemesi (maskesi her yerde beyaz; yeni videoyla silinir), SVGA çevirme ve boyutu, SVGA 1.x ve 15 sn'den uzunun reddi, silme ve denetim kaydı). CI ffmpeg,
+  ve alfası hiçbir yerde saydam olmayan kaynağın reddi ve önizlemesi (maskesi her yerde beyaz; yeni videoyla silinir), SVGA çevirme ve boyutu, eksik parça notu, bozuk zip ve 15 sn'den uzunun reddi, silme ve denetim kaydı). CI ffmpeg,
   numpy ve Pillow'u kurar.
 - Uygulama: `app/tests/custom-gifts.test.ts` (katalogdan okuma, bozuk kayıtların atlanması, raf sırası, kimlikle bulma,
   telefondaki kopya, video adresi ve eski uygulamanın süzgeci, paneldeki yardımcılar).

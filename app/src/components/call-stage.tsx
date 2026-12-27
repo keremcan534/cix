@@ -10,6 +10,8 @@ import { Animated, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ActionSheet } from '@/components/ActionSheet';
+import { useBeautyOffered } from '@/components/beauty/gate';
+import { BeautyStudio } from '@/components/beauty/studio';
 import { CallVideo } from '@/components/call-video';
 import { useGiftStage } from '@/components/fx/gift-stage';
 import { useChatGift } from '@/components/one-on-one-bar';
@@ -18,16 +20,19 @@ import { useReport } from '@/components/report-sheet';
 import { Text } from '@/components/text';
 import { userById } from '@/data/mock';
 import { showAlert } from '@/lib/alert';
-import { applyBeautyStrength, beautyAvailable, BEAUTY_LEVELS, nextBeautyLevel, useBeautyLevel } from '@/lib/beauty';
+import { useBeauty } from '@/lib/beauty';
+import { nothingOn } from '@/lib/beauty-core';
 import { callGifts } from '@/lib/call-gifts';
-import { flipCallCamera, setCallCamera, setCallMic, useCallMedia } from '@/lib/call-media';
+import { flipCallCamera, pressCallSpeaker, setCallCamera, setCallMic, useCallMedia } from '@/lib/call-media';
 import { raw } from '@/lib/i18n';
 import { giftById, giftShelf, useLiveCatalog } from '@/lib/live/catalog-live';
 import { applyMask, maskAvailable, maskName, nextMaskKind, useMaskKind } from '@/lib/mask';
-import { beatNow, liveSeconds, MODE_NAME, otherId, type CallView } from '@/lib/live/one-on-one';
+import { useKeepAwakeWhileFocused } from '@/lib/keep-awake-focus';
+import { beatNow, liveSeconds, MODE_NAME, otherId, useEnding, type CallView } from '@/lib/live/one-on-one';
 import { useApp } from '@/store';
 import { colors, tonedSheet } from '@/theme';
 import { GlyphIcon } from '@/components/UiIcon';
+import { callOutputAvailable } from '../../modules/similar-call-audio';
 
 const fmt = (n: number) => n.toLocaleString('tr-TR');
 /** Every this many minutes the earner's cheer is a bigger one. */
@@ -131,6 +136,9 @@ export function CallStage({ call, onEnd, onMinimize, extra, banner }: { call: Ca
   const peer = otherId(call);
   const user = userById(peer);
   const video = call.mode === 'video';
+  // A video call is watched, not touched: the phone's sleep time would turn its screen off.
+  useKeepAwakeWhileFocused('arama', video);
+  const ending = useEnding() === call.id;
   const safety = useSafetyMenu(peer, call.other.name, onEnd);
   const left = call.free && call.maxSeconds ? Math.max(0, call.maxSeconds - seconds) : null;
   // A free call's time ran out here: ask the server now, so the call ends on time rather than at the next beat.
@@ -139,20 +147,11 @@ export function CallStage({ call, onEnd, onMinimize, extra, banner }: { call: Ca
     if (timeUp) beatNow();
   }, [timeUp]);
   const avatar = call.other.avatarUrl ?? user.avatar;
-  // Güzellik filtresi: women's own camera in a video call, at the level they chose (one tap: the next level).
+  // Güzellik ve filtre: everyone's own camera in a video call; the button opens the panel over my picture.
   const me = useApp().me;
-  // Only where the filter exists (none on iPhone): a button that changes nothing is worse than none.
-  const [hasBeauty] = useState(beautyAvailable);
-  const beautyMine = video && me.gender === 'Kadın';
-  const beauty = useBeautyLevel();
-  useEffect(() => applyBeautyStrength(beautyMine, beauty), [beautyMine, beauty]);
-  const [beautyNote, setBeautyNote] = useState<string | null>(null);
-  useEffect(() => {
-    if (!beautyNote) return;
-    const t = setTimeout(() => setBeautyNote(null), 1500);
-    return () => clearTimeout(t);
-  }, [beautyNote]);
-  const changeBeauty = () => setBeautyNote(`Güzellik: ${BEAUTY_LEVELS[nextBeautyLevel()].name}`);
+  const hasBeauty = useBeautyOffered();
+  const beautyOn = !nothingOn(useBeauty());
+  const [studio, setStudio] = useState(false);
   // Maske: what covers a woman's face on her camera (one tap: the next mask). It stays on through a voice call, so the
   // next video call starts covered; her own small video shows what the other side sees.
   const maskMine = me.gender === 'Kadın';
@@ -230,14 +229,14 @@ export function CallStage({ call, onEnd, onMinimize, extra, banner }: { call: Ca
           // In a video call the photo centres in the space left of my own small video, which would cover it.
           <View style={[styles.center, video && { paddingRight: 120 }]}>
             <Photo uri={avatar} kind="face" seed={peer} style={styles.bigAvatar} />
-            <Text style={styles.state}>{media.status === 'connecting' ? 'Bağlanıyor…' : media.status === 'reconnecting' ? 'Yeniden bağlanıyor…' : media.status === 'failed' ? (media.error ?? 'Bağlantı kurulamadı') : !media.peerHere ? `${call.other.name} bekleniyor…` : video ? 'Kamerası kapalı' : 'Görüşme sürüyor'}</Text>
+            <Text style={styles.state}>{ending ? 'Bitiriliyor…' : media.status === 'connecting' || media.status === 'idle' ? 'Bağlanıyor…' : media.status === 'reconnecting' || media.status === 'failed' ? 'Yeniden bağlanıyor…' : media.error ? media.error : !media.peerHere ? `${call.other.name} bekleniyor…` : video ? 'Kamerası kapalı' : 'Görüşme sürüyor'}</Text>
           </View>
         ) : null}
 
-        {beautyMine && (hasBeauty || hasMask) && (
+        {video && (hasBeauty || (maskMine && hasMask)) && (
           <View style={styles.tools}>
-            {hasBeauty && <Tool icon="sparkles" active={beauty > 0} text="Güzellik" label={`Güzellik: ${BEAUTY_LEVELS[beauty].name}. Değiştirmek için dokun`} onPress={changeBeauty} />}
-            {hasMask && <Tool icon="glasses" active={mask !== 'off'} text="Maske" label={`Maske: ${maskName(mask)}. Değiştirmek için dokun`} onPress={changeMask} />}
+            {hasBeauty && <Tool icon="sparkles" active={beautyOn} text="Güzellik" label="Güzellik ve filtre ayarlarını aç" onPress={() => setStudio(true)} />}
+            {maskMine && hasMask && <Tool icon="glasses" active={mask !== 'off'} text="Maske" label={`Maske: ${maskName(mask)}. Değiştirmek için dokun`} onPress={changeMask} />}
           </View>
         )}
 
@@ -276,14 +275,15 @@ export function CallStage({ call, onEnd, onMinimize, extra, banner }: { call: Ca
         {banner}
         <Pop text={cheer} big={!!cheer?.startsWith('Harika')} />
         <Pop text={giftNote} />
-        {(beautyNote ?? maskNote) && (
+        {maskNote && (
           <View style={styles.beautyNote} pointerEvents="none">
-            <Text style={styles.beautyNoteText}>{beautyNote ?? maskNote}</Text>
+            <Text style={styles.beautyNoteText}>{maskNote}</Text>
           </View>
         )}
 
         <View style={styles.controls}>
           <Ctrl icon={media.micOn ? 'mic' : 'mic-off'} active={!media.micOn} label={media.micOn ? 'Mikrofonu kapat' : 'Mikrofonu aç'} onPress={() => setCallMic(!media.micOn)} />
+          {callOutputAvailable && <Ctrl icon={media.route === 'speaker' ? 'volume-high' : 'volume-low'} active={media.route === 'speaker'} label={media.route === 'speaker' ? 'Hoparlörü kapat' : 'Hoparlörü aç'} onPress={pressCallSpeaker} />}
           {video && <Ctrl icon={media.camOn ? 'videocam' : 'videocam-off'} active={!media.camOn} label={media.camOn ? 'Kamerayı kapat' : 'Kamerayı aç'} onPress={() => setCallCamera(!media.camOn)} />}
           {video && <Ctrl icon="camera-reverse" label="Kamerayı çevir" onPress={flipCallCamera} />}
           {call.kind === 'call' && <Ctrl icon="gift" label="Hediye gönder" onPress={gift.open} />}
@@ -293,6 +293,17 @@ export function CallStage({ call, onEnd, onMinimize, extra, banner }: { call: Ca
           </Pressable>
         </View>
       </SafeAreaView>
+      {hasBeauty && (
+        <BeautyStudio
+          visible={studio && video}
+          onClose={() => setStudio(false)}
+          track={media.camOn ? media.localVideo : null}
+          busy={media.camOn && media.status === 'connected'}
+          front={media.front}
+          onFlip={flipCallCamera}
+          corner={media.remoteVideo ? <CallVideo track={media.remoteVideo} style={{ flex: 1 }} onTop /> : <Photo uri={avatar} kind="face" seed={peer} style={{ flex: 1 }} />}
+        />
+      )}
       {safety.sheet}
       {gift.sheet}
       {stage.node}
@@ -339,8 +350,9 @@ const styles = tonedSheet({
   meterRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginHorizontal: 16, marginBottom: 12 },
   meter: { backgroundColor: 'rgba(0,0,0,0.45)', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999 },
   meterText: { color: colors.gold, fontWeight: '700', fontSize: 12 },
-  controls: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, paddingBottom: 24 },
-  ctrl: { width: 52, height: 52, borderRadius: 26, backgroundColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center' },
+  // Six buttons in a video call: on a narrow phone (360) they get smaller together instead of running off its edges.
+  controls: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, paddingBottom: 24, paddingHorizontal: 12 },
+  ctrl: { width: 52, aspectRatio: 1, flexShrink: 1, borderRadius: 26, backgroundColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center' },
   tools: { position: 'absolute', right: 16, top: 280, gap: 10 },
   tool: { alignItems: 'center', gap: 3 },
   toolText: { color: '#fff', fontSize: 11, fontWeight: '700', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 3 },
@@ -353,5 +365,5 @@ const styles = tonedSheet({
   popBig: { paddingHorizontal: 20, paddingVertical: 11, backgroundColor: 'rgba(219,39,119,0.9)' },
   popText: { color: '#fff', fontSize: 14, fontWeight: '800', textAlign: 'center' },
   popTextBig: { fontSize: 16 },
-  hang: { backgroundColor: colors.red, width: 64, height: 64, borderRadius: 32 },
+  hang: { backgroundColor: colors.red, width: 64, borderRadius: 32 },
 });

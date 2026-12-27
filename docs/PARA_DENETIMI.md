@@ -152,6 +152,8 @@ Payoneer'in kendi durumu ödendi yapar; bildirimin içeriğine bakılmaz. Her ad
      eşleşenin çıkışı ve 10 saniyeyi geçmiş ücretli eşleşmeden 12. saniyeden önce çıkış (çıkış ilk dakikayı keser).
      Test, bu çıkışın dakikayı gerçekten kestiğini görene kadar dener; hiç göremezse başarısız olur.
    - İşlemlerin onda biri aynı anda iki kez gönderiliyor (çift dokunma ya da yeniden deneme gibi).
+   - Her işlem türü en az bir kez gerçekten geçmeli. Başka bir işlemi bekleyen tür (bağ bitirme: istek ve kabul; çekim
+     reddi: talep) bunu `after` ile söyler; eksik kalırsa test önce onları gönderir, iş şansa kalmaz.
    - Hiçbiri sunucu hatası vermemeli ve sonunda para denetiminden geçmeli.
    - Düzeltmelerden sonra 1500 işlemlik 13 tur daha çalıştırıldı, toplam yaklaşık 20.000 işlem. Hiç hata çıkmadı,
      para tuttu.

@@ -4,8 +4,10 @@ import { AudioSession, registerGlobals, setupIOSAudioManagement } from '@livekit
 import { AppRegistry, AppState, Platform } from 'react-native';
 
 import { GUARD_MS, guardCallMode, startDelay } from '@/lib/android-call-mode';
+import { earPolicy, needsSpeakerAgain, type CallRoute, type OutputMode } from '@/lib/call-output';
 import { keepSessionForVoices } from '@/lib/audio-mode';
 import { IOS_AUDIO_POLICY, backgroundAudioNow, voiceAudio } from '@/lib/ios-audio-policy';
+import { callRoute, setCallOutput } from '../../modules/similar-call-audio';
 import { restoreCallMode, startRoomService, stopRoomService } from '../../modules/similar-room-service';
 
 let registered = false;
@@ -33,7 +35,8 @@ const NOTE_CALL = 'Görüşme sürüyor';
 // Android: the room stays in the phone's call mode, where its echo cancellation works (lib/android-call-mode).
 let lastStopAt = 0;
 let guard: ReturnType<typeof setInterval> | undefined;
-const checkCallMode = () => {
+/** Also called the moment an outside call ends (lib/voice-setup), before the room's mic opens again. */
+export const checkCallMode = () => {
   if (guardCallMode(Platform.OS, voiceAudio.held())) restoreCallMode();
 };
 export async function holdAudio(who: 'room' | 'call') {
@@ -59,6 +62,49 @@ export async function releaseAudio(who: 'room' | 'call') {
   if (Platform.OS === 'ios') return;
   lastStopAt = Date.now();
   await AudioSession.stopAudioSession();
+}
+
+// A call's own output (lib/call-output) over the room's order, and the room's back when the call ends. Android changes the
+// order inside the running session (modules/similar-call-audio), so a room held under the call never restarts. iPhone
+// takes the policy at the voice engine's next step (the call's mic opening); one already playing a room gets it now too.
+let iosEar = false;
+const iosNow = (recording: boolean) => {
+  const p = iosEar ? earPolicy() : IOS_AUDIO_POLICY;
+  return AudioSession.setAppleAudioConfiguration(recording ? p.recording : p.playout);
+};
+const iosPolicy = (ear: boolean) => {
+  if (iosEar === ear) return false;
+  iosEar = ear;
+  setupIOSAudioManagement(!ear, ear ? earPolicy() : IOS_AUDIO_POLICY);
+  return true;
+};
+/** `mic`: my mic runs in the call now. */
+export async function setOutput(mode: OutputMode, mic = false) {
+  if (Platform.OS !== 'ios') return void setCallOutput(mode);
+  try {
+    // On the speaker by the button the policy stays: only the port is overridden, so nothing restarts.
+    if (mode !== 'speaker' && iosPolicy(mode === 'ear') && voiceAudio.held() > 0) await iosNow(mic);
+    if (voiceAudio.held() > 0) await AudioSession.selectAudioOutput(mode === 'speaker' ? 'force_speaker' : 'default');
+  } catch {
+    // The phone refused the change: the sound stays where it is, and the button shows where that is.
+  }
+}
+/** Where the call sounds now; puts a chosen speaker back when iPhone dropped it. */
+export function outputRoute(mode: OutputMode): CallRoute | null {
+  const route = callRoute();
+  if (Platform.OS === 'ios' && needsSpeakerAgain(mode, route)) void AudioSession.selectAudioOutput('force_speaker').catch(() => {});
+  return route;
+}
+/** The call is being left: the voice engine's next step already takes the room's policy (iPhone). */
+export function leaveOutput() {
+  if (Platform.OS === 'ios') iosPolicy(false);
+}
+/** The call is gone: the room's order again, at once for a room that plays on. */
+export async function endOutput() {
+  if (Platform.OS !== 'ios') return void setCallOutput('open');
+  if (voiceAudio.held() === 0) return;
+  await iosNow(false).catch(() => {});
+  await AudioSession.selectAudioOutput('default').catch(() => {});
 }
 
 // Android stops the app's timers in the background unless a headless task runs. The room service holds this one for as

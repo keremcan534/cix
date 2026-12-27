@@ -18,9 +18,11 @@ const toGift = (g: ServerLuckyPackage): LuckyGift => ({ id: g.id, name: g.name, 
 function records(s: api.ServerLuckySend, gifts: Map<string, ServerLuckyPackage>, ts = Date.parse(s.at)): LuckyRecord[] {
   const g = gifts.get(s.giftId);
   const draws = Array.isArray(s.draws) ? s.draws : [];
+  // Once per send: a send can hold thousands of draws, and the date's words are slow to make.
+  const at = clock(ts);
   return draws.map((mult, k) => ({
     txId: `${s.ref}-${k}`,
-    at: clock(ts),
+    at,
     ts,
     roomId: s.room ?? '',
     giftId: s.giftId,
@@ -36,7 +38,8 @@ function records(s: api.ServerLuckySend, gifts: Map<string, ServerLuckyPackage>,
 
 let known = new Map<string, ServerLuckyPackage>();
 
-/** Reads the packages (and my last sends) from the server. Offline, or the server says it is off: nothing. */
+/** Reads the packages from the server. Offline, or the server says it is off: nothing. My own sends in the answer
+ *  aren't kept: no screen lists them (owners, 13 Dec 2026), and big ones held thousands of draws each. */
 export async function refreshLucky() {
   if (!liveMode()) return;
   const r = await api.lucky();
@@ -60,7 +63,6 @@ export async function refreshLucky() {
     allowed: r.allowed === true,
     // Below the Cömertlik level the panel set: the shelf says which level opens it (an older server sends none).
     needWealth: r.wealthOk === false && typeof r.minWealth === 'number' ? r.minWealth : null,
-    records: (Array.isArray(r.mine) ? r.mine : []).flatMap((s) => records(s, known)),
   });
 }
 

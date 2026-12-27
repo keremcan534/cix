@@ -2,7 +2,8 @@
 // header, boards and mics, stays in sight. live-room measures the line and provides the height from the screen's
 // bottom up to it; every bottom sheet takes its maxHeight from useSheetMax, with its content between a fixed head
 // and foot in a ScrollView or list, so a shorter sheet scrolls rather than cuts. Outside a room, or before the room
-// is measured, a sheet keeps its own share of the screen.
+// is measured, a sheet keeps its own share of the screen. Only the gifts (gift-sheet) and the messages (inbox-sheet)
+// rise past the line.
 import { createContext, useContext } from 'react';
 import { useWindowDimensions, type DimensionValue } from 'react-native';
 

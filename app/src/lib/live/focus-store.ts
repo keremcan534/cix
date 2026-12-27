@@ -31,8 +31,14 @@ export function focusStore<T>(read: () => Promise<T>) {
     if (!liveMode()) return Promise.resolve();
     reading ??= (async () => {
       setFailed(null);
-      const owner = myServerId();
-      const data = await read();
+      let owner = myServerId();
+      let data = await read();
+      // Asked before the sign-in of a cold start was done: whose answer this is can't be told, so it is read again as
+      // mine (dropping it left the screen loading until it was opened again).
+      if (owner === null && myServerId()) {
+        owner = myServerId();
+        data = await read();
+      }
       // Signed in as someone else meanwhile: this answer was theirs.
       if (owner === myServerId()) put(data);
     })()

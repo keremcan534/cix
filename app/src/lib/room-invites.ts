@@ -75,7 +75,7 @@ export function shareFriendIds(
   const lastAt = (c: (typeof conversations)[number]) => c.messages[c.messages.length - 1]?.at ?? '';
   const chats = conversations
     .map((c, i) => ({ id: c.userId, at: lastAt(c), i }))
-    .sort((a, b) => (a.at && b.at ? b.at.localeCompare(a.at) : a.at ? -1 : b.at ? 1 : a.i - b.i));
+    .sort((a, b) => (a.at && b.at ? b.at < a.at ? -1 : b.at > a.at ? 1 : 0 : a.at ? -1 : b.at ? 1 : a.i - b.i));
   const seen = new Set<string>();
   const take = (id: string) => (seen.has(id) || !ok(id) ? false : (seen.add(id), true));
   const ordered = chats.map((c) => c.id).filter(take);

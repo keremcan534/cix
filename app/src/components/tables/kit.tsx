@@ -273,7 +273,7 @@ export const Seat = memo(
           </Text>
           {!bare && <Text style={k.score}>{signed(v.score)}</Text>}
         </View>
-        {takeBot ? <Text style={[k.note, { color: GOLD.light }]}>Yerine otur</Text> : note ? <Text style={k.note}>{note}</Text> : null}
+        {takeBot ? <Text style={[k.note, { color: GOLD.light }]} numberOfLines={1}>Yerine otur</Text> : note ? <Text style={k.note}>{note}</Text> : null}
       </Pressable>
     );
   },

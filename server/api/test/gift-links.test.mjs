@@ -5,6 +5,7 @@
 import { after, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import dns from 'node:dns/promises';
+import { spawnSync } from 'node:child_process';
 import http from 'node:http';
 import zlib from 'node:zlib';
 
@@ -68,6 +69,8 @@ function png(w) {
 }
 const ICON = png(256);
 // Only what the fetch reads (the first bytes): an MP4's ftyp box; an SVGA 1.x (a zip).
+const has = (cmd, args) => spawnSync(cmd, args).status === 0;
+const NO_SVGA = !(has(process.env.FFMPEG || 'ffmpeg', ['-version']) && has(process.env.FFPROBE || 'ffprobe', ['-version']) && has(process.env.PYTHON || 'python3', ['-I', '-c', 'import numpy, PIL']));
 const MP4 = Buffer.concat([Buffer.from('\x00\x00\x00\x18ftypisom\x00\x00\x02\x00isomiso2', 'latin1'), Buffer.alloc(4000)]);
 const ZIP = Buffer.concat([Buffer.from('PK\x03\x04', 'latin1'), Buffer.alloc(500)]);
 const PAGE_HTML = '<!DOCTYPE html><html><head><title>Google Drive</title></head><body>Dosyayı indir</body></html>';
@@ -195,13 +198,18 @@ describe('Hediye dosyası bağlantıdan', () => {
     await refused(call('POST', '/api/admin/gifts/update', { id: gift.id, iconLink: 'ftp://x.com/a.png' }, admin.session), 400, /http/);
   });
 
-  test('video alanı: hazır MP4 hazır video olarak, SVGA 1.x ve yanlış tür net bir cümleyle', async () => {
+  test('video alanı: hazır MP4 hazır video olarak, SVGA 1.x kaynak olarak, yanlış tür net bir cümleyle', async () => {
     const admin = await freshAdmin();
     const mp4 = await ok(fetchAs(admin, 'video', `${HOST}/hediyeler/hazir.mp4`), 'mp4 çek');
     assert.equal(mp4.kind, 'giftvideo');
     assert.equal(mp4.video, 'stacked');
     assert.match(keyIn(mp4.url), /^giftvideo\/.+\.mp4$/);
-    await refused(fetchAs(admin, 'video', `${HOST}/hediyeler/eski.svga`), 400, /SVGA 1\.x/);
+    if (NO_SVGA) await refused(fetchAs(admin, 'video', `${HOST}/hediyeler/eski.svga`), 400, /SVGA çeviremiyor/);
+    else {
+      const old = await ok(fetchAs(admin, 'video', `${HOST}/hediyeler/eski.svga`), '1.x çek');
+      assert.equal(old.svga, true);
+      assert.match(keyIn(old.url), /^giftsource\/.+\.svga$/);
+    }
     // In the other slot's field: said so, whichever way round.
     await refused(fetchAs(admin, 'video', `${HOST}/hediyeler/ikon.png`), 400, /^Bu bağlantı bir resim: videonun değil, ikonun bağlantı alanına yapıştırın$/);
     await refused(fetchAs(admin, 'icon', `${HOST}/hediyeler/hazir.mp4`), 400, /^Bu bağlantı bir video: ikonun değil, videonun bağlantı alanına yapıştırın$/);
@@ -269,7 +277,7 @@ describe('Hediye dosyası bağlantıdan', () => {
     assert.equal(sniff(Buffer.from('\0\0\0\x14ftypqt  \0\0\0\0', 'latin1')), 'video/quicktime');
     assert.equal(sniff(Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0x9f])), 'video/webm');
     assert.equal(sniff(zlib.deflateSync(Buffer.from('svga'))), 'application/x-svga');
-    assert.equal(sniff(ZIP), 'zip');
+    assert.equal(sniff(ZIP), 'application/x-svga');
     assert.equal(sniff(Buffer.from('GIF89a')), null);
     assert.ok(looksLikePage(Buffer.from('﻿  <!doctype HTML><html>')));
     assert.ok(!looksLikePage(ICON));

@@ -11,6 +11,8 @@ import { useSyncExternalStore } from 'react';
 import { ODDS_TOTAL } from '@/lib/lucky-art';
 
 export const LUCKY_MIN_AGE = 18;
+/** Most people one Şanslı send reaches (server/api/lucky.mjs MAX_TO). */
+export const LUCKY_MAX_TO = 20;
 
 /** mult 0 = "Ödül yok". Every package lists it, so the shown table always adds up to 100 %. */
 export type LuckyTier = { mult: number; weight: number };

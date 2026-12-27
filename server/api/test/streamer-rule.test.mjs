@@ -234,7 +234,7 @@ describe('Aile ve Dost rafı', () => {
   });
 
   test('panel: bağ hediyesinin rafı değişmez, adı değişir', async () => {
-    await refused(call('POST', '/api/admin/gifts/update', { id: 'bag-kanka', cat: 'hot' }, admin.session), 400, /rafında/);
+    await refused(call('POST', '/api/admin/gifts/update', { id: 'bag-kanka', cat: 'hot' }, admin.session), 400, /kategorisinde/);
     const g = await ok(call('POST', '/api/admin/gifts/update', { id: 'bag-kanka', name: 'Kanka Madalyası' }, admin.session));
     assert.equal(g.gift.name, 'Kanka Madalyası');
   });
@@ -244,7 +244,7 @@ describe('Aile ve Dost rafı', () => {
     assert.deepEqual(['name', 'price', 'cat'].map((k) => fresh.find((g) => g.id === 'bag-cift')?.[k]), ['Bağ Yüzüğü', 5000, 'couple']);
     for (const q of ['/api/catalog?gifts=2', '/api/catalog']) assert.equal((await ok(call('GET', q))).gifts.some((g) => g.id === 'bag-cift'), false, q);
     // Panel: it is listed with the other bond gifts; a bond gift goes on Aile ve Dost or Çift, no other shelf.
-    await refused(call('POST', '/api/admin/gifts/update', { id: 'bag-cift', cat: 'hot' }, admin.session), 400, /Aile ve Dost ya da Çift rafında/);
+    await refused(call('POST', '/api/admin/gifts/update', { id: 'bag-cift', cat: 'hot' }, admin.session), 400, /Aile ve Dost ya da Çift kategorisinde/);
     assert.ok((await ok(call('GET', '/api/admin/gifts?builtin=1', null, admin.session))).gifts.some((g) => g.id === 'bag-cift' && g.cat === 'couple'));
     await ok(call('POST', '/api/admin/gifts/update', { id: 'bag-cift', name: 'Sevgili Yüzüğü', price: 6000 }, admin.session));
     try {

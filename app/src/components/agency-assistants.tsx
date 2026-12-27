@@ -4,6 +4,7 @@
 // 15 Dec 2026: men can't stream but may bring streamers), sets the share (whole percent of the owner's own
 // commission from the streamers the assistant brought), changes it once a calendar week (it starts next Monday
 // 00:00, Türkiye) and can end it. Every number and every rule is the server's; these screens only show and send.
+import { type Href } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
@@ -18,7 +19,9 @@ import { Avatar, Button } from '@/components/ui';
 import { assistantExample, idQuery, relationLabel, shareIn } from '@/lib/agency-assistant';
 import { agencyNet, errorText, fmtD, fmtDate, fmtDateTime, runAction, useNet, type Assistant, type AssistantCandidate, type AssistantList, type MyAssistant } from '@/lib/agency-net';
 import { showAlert } from '@/lib/alert';
-import { AssistantOfferCard, AssistantRemovalCard, NoteSheet, removalStateText } from '@/components/assistant-removal';
+import { SYSTEM_CHAT } from '@/lib/assistant-ask';
+import { router } from '@/lib/router';
+import { NoteSheet, removalStateText } from '@/components/assistant-removal';
 import { SCRIM, colors, edge, fonts, radius, semantic, space, tonedSheet } from '@/theme';
 import { agencyInviteMessage } from '@/lib/invite-view';
 
@@ -276,7 +279,7 @@ function AddSheet({ agencyId, rate, demo, onClose, onDone }: { agencyId: string;
       </ScrollView>
       <PctField value={pct} onChange={setPct} />
       {value === null ? <Text style={[st.foot, { color: semantic.danger }]}>0 ile 100 arasında bir sayı yaz.</Text> : <Text style={st.foot}>{assistantExample(rate, value)}</Text>}
-      <Text style={st.rule}>İlk pay hemen başlar. Sonra her takvim haftasında bir kez değiştirebilirsin.</Text>
+      <Text style={st.rule}>Payı doğru yaz: asistan kabul edince kesinleşir, sonra yalnız yönetim değiştirebilir.</Text>
       <View style={{ flexDirection: 'row', gap: space.sm }}>
         <Button title="Vazgeç" variant="ghost" onPress={onClose} style={{ flex: 1 }} />
         <Button title="Asistan yap" disabled={!pick || value === null || busy} onPress={save} style={{ flex: 1 }} />
@@ -314,7 +317,7 @@ function RulesSheet({ max, rate, onClose }: { max: number; rate: number; onClose
     `Aynı anda en fazla ${max} asistanın olabilir. Bu sınırı merkez belirler; daha fazlası gerekirse merkeze başvur.`,
     'Asistanın getirdiği yayıncılar: asistanın kendi davet koduyla ajansına katılanlar ve asistanın uygulamadan gönderdiği daveti kabul edenler.',
     'Bu yayıncılar kazandıkça, onlardan aldığın ajans komisyonunun belirlediğin yüzdesi asistanın hesabına elmas olarak geçer. Yayıncının kendi kazancından bir şey kesilmez.',
-    'Pay %0 ile %100 arasıdır. Her takvim haftasında bir kez değiştirilebilir; yeni pay sonraki pazartesi 00:00’da (Türkiye saati) başlar. Geçmiş kazançlar değişmez.',
+    'Pay %0 ile %100 arasıdır ve asistan kabul edince kesinleşir. Sonra yalnız yönetim değiştirebilir; yeni pay sonraki pazartesi 00:00’da (Türkiye saati) başlar. Geçmiş kazançlar değişmez.',
     'Asistanı çıkarmak için ona istek gönderirsin: onaylarsa asistanlığı biter, reddederse sürer. Reddederse ya da itiraz ederse konu yönetime geçer; yönetim iki tarafla iletişime geçip karar verir.',
     'Asistanlık bittiğinde ya da asistan ajanstan ayrılırsa (ajans dışından gelen asistan başka bir ajansa yayıncı olursa) o andan sonra pay yazılmaz. Getirdiği yayıncılar ajansında kalır, komisyonun tamamı sana yazılır. Çıkan kişiyi aynı hafta yeniden ekleyemezsin.',
     'Bir hediye iade edilirse asistanın o hediyeden aldığı pay da geri alınır.',
@@ -337,39 +340,46 @@ function RulesSheet({ max, rate, onClose }: { max: number; rate: number; onClose
 }
 
 // --- The assistant's own card (the agency screen) -------------------------------------------------------------
-export function MyAssistantCard({ a, onChange }: { a: MyAssistant; onChange?: () => void }) {
+export function MyAssistantCard({ a }: { a: MyAssistant }) {
   const share = () => Share.share({ message: agencyInviteMessage(a.agency.name, a.code) }).catch(() => {});
   const live = a.active && a.member;
   return (
     <Section title="Ajans asistanlığım">
-      {a.pending && <AssistantOfferCard a={a} onDone={() => onChange?.()} />}
-      {a.removal && <AssistantRemovalCard r={a.removal} onDone={() => onChange?.()} />}
-      <Panel>
-        <View style={ns.rowBetween}>
-          <View style={{ flex: 1 }}>
-            <Text style={ns.title}>{a.agency.name}</Text>
-            <Text style={ns.dim}>{a.active ? `${fmtDate(a.assignedAt)} tarihinden beri asistansın` : `Asistanlığın ${fmtDate(a.endedAt)} tarihinde sona erdi`}</Text>
+      {/* An offer or a removal request is answered in SimilarClub Sistem only (owners, 24 Dec 2026). */}
+      {(a.pending || a.removal?.status === 'pending') && (
+        <Panel>
+          <Text style={st.msg}>{a.pending ? `${a.agency.name} sana asistanlık teklif etti. Cevabını SimilarClub Sistem mesajından ver.` : `${a.agency.name} seni asistanlıktan çıkarmak istiyor. Cevabını SimilarClub Sistem mesajından ver.`}</Text>
+          <Button title="Mesajı aç" variant="tonal" small icon="chatbubble-ellipses-outline" onPress={() => router.push(SYSTEM_CHAT as Href)} />
+        </Panel>
+      )}
+      {!a.pending && (
+        <Panel>
+          <View style={ns.rowBetween}>
+            <View style={{ flex: 1 }}>
+              <Text style={ns.title}>{a.agency.name}</Text>
+              <Text style={ns.dim}>{a.active ? `${fmtDate(a.assignedAt)} tarihinden beri asistansın` : `Asistanlığın ${fmtDate(a.endedAt)} tarihinde sona erdi`}</Text>
+            </View>
+            <Pill text={live ? 'Asistan' : a.active ? 'Ajanstan ayrıldın' : 'Sona erdi'} tone={live ? 'success' : 'neutral'} icon={live ? 'ribbon-outline' : undefined} />
           </View>
-          <Pill text={live ? 'Asistan' : a.active ? 'Ajanstan ayrıldın' : 'Sona erdi'} tone={live ? 'success' : 'neutral'} icon={live ? 'ribbon-outline' : undefined} />
-        </View>
-        <View style={{ gap: 2 }}>
-          <Line label="Payın" value={`%${a.share.pct}`} strong />
-          {a.upcoming && <Line label={`${fmtDate(a.upcoming.from)} itibarıyla`} value={`%${a.upcoming.pct}`} />}
-          {a.active && <Line label="Davet kodun" value={a.code} strong />}
-          <Line label="Getirdiğin yayıncı" value={`${a.invited.total}`} />
-          <Line label="Bu hafta getirdiklerinin kazancı" value={`${fmtD(a.week.streamerIncome)} elmas`} />
-          <Line label="Bu hafta payın" value={`${fmtD(a.week.share)} elmas`} />
-          <Line label="Bu ay payın" value={`${fmtD(a.month.share)} elmas`} />
-          <Line label="Hesabına geçen toplam" value={`${fmtD(a.total.wallet)} elmas`} strong />
-        </View>
-        {live && a.outside && a.relation === 'outside' && <Text style={st.foot}>Ajans dışından asistansın: ajansın yönetim yetkileri sende olmaz; payın yalnız getirdiğin yayıncılardan gelir.</Text>}
-        <Text style={st.foot}>
-          {live
-            ? `Getirdiğin yayıncılar kazandıkça ajansın onlardan aldığı komisyonun %${a.share.pct}’i sana elmas olarak geçer. Yayıncının kendi kazancından kesilmez. Küsuratlar birikir, tam elmas olunca hesabına eklenir.`
-            : 'Bundan sonraki kazançlardan pay yazılmaz; hesabına geçen elmaslar sende kalır.'}
-        </Text>
-        {a.active && <Button title="Davet kodunu paylaş" variant="tonal" small icon="share-outline" onPress={share} />}
-      </Panel>
+          <View style={{ gap: 2 }}>
+            <Line label="Payın" value={`%${a.share.pct}`} strong />
+            {a.upcoming && <Line label={`${fmtDate(a.upcoming.from)} itibarıyla`} value={`%${a.upcoming.pct}`} />}
+            {a.active && <Line label="Davet kodun" value={a.code} strong />}
+            <Line label="Getirdiğin yayıncı" value={`${a.invited.total}`} />
+            <Line label="Bu hafta getirdiklerinin kazancı" value={`${fmtD(a.week.streamerIncome)} elmas`} />
+            <Line label="Bu hafta payın" value={`${fmtD(a.week.share)} elmas`} />
+            <Line label="Bu ay payın" value={`${fmtD(a.month.share)} elmas`} />
+            <Line label="Hesabına geçen toplam" value={`${fmtD(a.total.wallet)} elmas`} strong />
+          </View>
+          {live && a.outside && a.relation === 'outside' && <Text style={st.foot}>Ajans dışından asistansın: ajansın yönetim yetkileri sende olmaz; payın yalnız getirdiğin yayıncılardan gelir.</Text>}
+          <Text style={st.foot}>
+            {live
+              ? `Getirdiğin yayıncılar kazandıkça ajansın onlardan aldığı komisyonun %${a.share.pct}’i sana elmas olarak geçer. Yayıncının kendi kazancından kesilmez. Küsuratlar birikir, tam elmas olunca hesabına eklenir.`
+              : 'Bundan sonraki kazançlardan pay yazılmaz; hesabına geçen elmaslar sende kalır.'}
+          </Text>
+          {a.active && <Button title="Davet kodunu paylaş" variant="tonal" small icon="share-outline" onPress={share} />}
+        </Panel>
+      )}
       {a.rows.length > 0 && (
         <ListGroup label="Son asistan payları" footer="Gelir ekranında “Ajans asistanı payı” olarak görünür.">
           {a.rows.map((r) => (

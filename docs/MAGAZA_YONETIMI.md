@@ -28,9 +28,9 @@ Sahibin isteği (17 Kasım, koltuk rengi): koltuk rengi kendi kendine değişmes
 
 **Satış raporu:** Mağaza sayfasında son 7 / 30 / 90 günün satışları eşya başına **Kendine** ve **Hediye** ayrı (adet, jeton, geri alınan). Ayrıntı: [`CANTA.md`](CANTA.md) › Mağaza hediyesi.
 
-Beş sekme var: **Giriş efektleri**, **Çerçeveler**, **Sohbet balonları**, **Ses dalgaları** ve **Koltuk renkleri**.
+Sekmeler: **Giriş efektleri**, **Çerçeveler**, **Sohbet balonları**, **Ses dalgaları**, **Koltuk renkleri**, **Özel ID**, **Oda arka planı**, **Çıkartma paketleri** (Emojiler sayfasını açar) ve **Satış raporu**.
 
-- **Uygulamanın kendi eşyaları:** şunlar değişir ve "Orijinaline dön" ile geri gelir:
+- **Uygulamanın kendi eşyaları (25 Aralık 2026):** **Düzenle** penceresi, aynı bölümün "Yeni … ekle" penceresiyle aynıdır; tek alan eksik olmaz (panelin `tests/magaza-duzenle.test.ts` testi her bölümde ikisini alan alan karşılaştırır). Kartta uygulamadaki resmi, videosu ya da rengi görünür, form ondan başlar. Yalnız değiştirilen gider; "Orijinaline dön" hepsini, penceredeki "Uygulamadaki görünüşe dön" yalnız görünüşü geri alır:
   - ad
   - fiyat
   - süre (0 = süresiz)
@@ -39,13 +39,16 @@ Beş sekme var: **Giriş efektleri**, **Çerçeveler**, **Sohbet balonları**, *
   - hediye edilebilir mi (Mağaza hediyesi; varsayılan açık, kapatılınca kimse onu başkasına alamaz)
   - sıra
 
-  Resimleri, animasyonları ve renkleri uygulamanın içinde; onlar buradan değişmez.
+  - çerçevede resim, hareketli hali ve fotoğrafın yeri; giriş efektinde video, isim plakası ve ikon; balonda renkler, yazı rengi ve resim; ses dalgasında biçim, renkler ve resim; koltukta renk; Özel ID ve Takma isimde kart resmi
+
+  Yeni görünüşü bu özelliği taşıyan uygulama çizer (`shoplooks=1`). Eski sürüm kendi içindeki resmi çizeceği için görünüşü değişen eşya eski sürümde güncelleyene kadar satılmaz (Ejderha'nın yeni videosu her sürümde oynar). Eşya birinde varsa pencere kaydederken kaç kişide olduğunu söyler: onlarda da yeni hali görünür. Köşesi süslü balonun rengi ya da resmi değişince süsü çizilmez; süs kalsın istenirse balon resminin içine konur. Kodla çizilen giriş efektlerinde isim plakası, videosu yüklenince geçerli olur.
+  Uygulamanın eşyası silinmez, satıştan kaldırılır.
 - **Yeni çerçeve:**
   - **Çerçeve resmi:** durağan, saydam, kare PNG ya da WebP (128–1024 px, en çok 4 MB). Hareketli bir WebP buraya kabul edilmez.
   - Fotoğraf çerçevenin halkasına oturur. Resim seçilince halkanın iç kenarı bulunur ve ona bir daire oturtulur: fotoğrafın büyüklüğü ve yeri. Halkanın içine uzanan bir süs (taş, kanat ucu, ay) daireyi küçültmez ya da itmez; tasarımcının çizdiği gibi fotoğrafın kenarının üstünde kalır. Halka resmin ortasında değilse (üstte taç, altta isim levhası) fotoğraf halkaya kayar.
   - Oturmadıysa elle: önizlemede fotoğraf fareyle sürüklenir (ya da istenen yere tıklanır), kenarındaki noktayla ya da fare tekerleğiyle büyütülüp küçültülür, ok tuşlarıyla (Shift ile daha büyük adım) kaydırılır, + ve − ile boyu değişir. Üç kaydırıcı (büyüklük, yatay, dikey) da durur; "Resimden yeniden ölç" ölçümü tekrarlar.
   - Eski APK'lar fotoğrafı her zaman resmin ortasına koyar; halkası ortada olmayan çerçeve onlarda biraz kayık görünür.
-  - **SVGA:** "Hareketli hali" alanına SVGA 2.x seçilebilir. Uygulamada SVGA oynatıcı olmadığı için sunucu onu kare, saydam, en çok 3 MB'lık hareketli WebP'ye ve durağan PNG'ye çevirir; ikisi de çerçeveye konur. Çevirme bir dakika kadar sürebilir.
+  - **SVGA:** "Hareketli hali" alanına SVGA (1.x ya da 2.x) seçilebilir. Uygulamada SVGA oynatıcı olmadığı için sunucu onu kare, saydam, en çok 3 MB'lık hareketli WebP'ye ve durağan PNG'ye çevirir; ikisi de çerçeveye konur. Çevirme bir dakika kadar sürebilir. Çizilemeyen parça kalırsa panel çevirme bitince söyler.
   - **Hareketli hali (isteğe bağlı):** aynı çerçevenin hareketli WebP'si (saydam, kare, 128–512 px, en çok 3 MB). Durağan resim seçilmezse hareketlinin ilk karesi durağan resim olur. Yeni APK onu oynatır. Durağan resim kalır: eski APK'lar, Düşük veri modu, "hareketi azalt" ve listelerdeki küçük fotoğraflar (48 noktadan küçük) onu gösterir. Kaldırılınca durağan resim kalır.
   - **Görünen alan:** çerçeve kaydedilince ya da resmi veya hareketli hali değişince sunucu resmin gerçekten çizili (saydam olmayan) kısmını ölçer; hareketli halin her karesi de bu ölçüye girer. Böylece telefon çerçevenin kare resmin tamamı değil, süsün ne kadar uzandığını bilir. Bir sonraki APK'dan itibaren telefonlar bunu kullanır: çerçeve koltukta daha büyük ve kesilmeden çizilir. Eski APK'lar çerçeveyi eskisi gibi çizer. Hafif parıltı ve gölge de çizili sayılır, telefon onlara da yer açar. Ölçüm kaydı hiç engellemez: sunucuda Python ve Pillow yoksa ya da resim okunamazsa çerçeve yine kaydedilir ve eskisi gibi çizilir. Önceden eklenmiş çerçeveler sunucu açılınca bir kez arka planda ölçülür; telefonlar listeyi kendiliğinden yeniden okur.
 - **Toplu çerçeve ekle** (Çerçeveler sekmesi): tasarımcının klasörü seçilir.
@@ -205,7 +208,7 @@ Sahipler: "binek ve giriş efekti aynı şey, iki farklı isme gerek yok." Panel
 
 ## Özel ID, Takma isim ve "Yakında" (25 Kasım 2026)
 
-- **Mağaza › Özel ID** sekmesi: ID 777, ID 2026, ID 1001 ve **Takma isim oluştur** (5.000 jeton, ücretli). Uygulamanın kendisinin; adı, fiyatı, VIP seviyesi, satışta ve Yakında olup olmadığı değişir, yenisi eklenmez.
+- **Mağaza › Özel ID** sekmesi: ID 777, ID 2026, ID 1001 ve **Takma isim oluştur** (5.000 jeton, ücretli). Uygulamanın kendisinin; adı, kart resmi, fiyatı, süresi, VIP seviyesi, satışta ve Yakında olup olmadığı değişir, yenisi eklenmez.
 - **Yakında**: her eşyanın Düzenle penceresinde bir kutu. İşaretli eşya Çarşı'da "Yakında" etiketiyle durur, satın alınamaz ("… yakında satışa çıkacak"). Özel ID'lerin ve Takma isim'in hepsi Yakında başlar.
 - Eski APK: Özel ID'ler eskisi gibi görünür ama satın alınamaz; Takma isim görünmez.
 - Takma isim henüz bir özellik değil: Yakında kalkmadan önce ne yapacağı (adın yanında mı, yerine mi görünecek, kaç harf, filtre) yazılmalı.

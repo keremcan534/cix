@@ -6,9 +6,11 @@
 // Ödeme bilgisi (21 Dec 2026): the request carries the IBAN or account and its holder (components/payout-account-fields).
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from '@/lib/router';
-import { useEffect, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
+import { LoadError } from '@/components/load-error';
 import { Text } from '@/components/text';
 import { PayoutAccountFields, payToLine, usePayToForm } from '@/components/payout-account-fields';
 import { Button, Card } from '@/components/ui';
@@ -34,7 +36,8 @@ export function AgencyPayoutCard() {
   const [picks, setPicks] = useState<PayoutPick[]>([]);
   // The first card of an agency I own carries the Payoneer row (one link per person).
   const [ownerCard, setOwnerCard] = useState<string | null>(null);
-  useEffect(() => {
+  // Read again on every return: a transfer to a Coins Bank on the next screen empties what this one shows.
+  useFocusEffect(useCallback(() => {
     if (!liveMode()) return;
     let alive = true;
     agencyNet
@@ -49,7 +52,7 @@ export function AgencyPayoutCard() {
     return () => {
       alive = false;
     };
-  }, []);
+  }, []));
   return (
     <>
       {picks.map((p) => (
@@ -102,15 +105,27 @@ function OnePayoutCard({ agency, payoneer }: { agency: PayoutPick; payoneer: boo
   const [d, setD] = useState<Payouts | null>(null);
   const [currency, setCurrency] = useState('');
   const form = usePayToForm(d?.lastPayTo);
-  const load = (id: string) =>
-    agencyNet
-      .payouts(id)
-      .then(setD)
-      .catch(() => {});
-  useEffect(() => {
-    void load(agency.id);
-  }, [agency.id]);
-  if (!d) return null;
+  const [failed, setFailed] = useState(false);
+  // One action at a time: a second tap while the first was on its way asked twice.
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(
+    (id: string) =>
+      agencyNet
+        .payouts(id)
+        .then((x) => (setD(x), setFailed(false)))
+        .catch(() => setFailed(true)),
+    [],
+  );
+  useFocusEffect(useCallback(() => void load(agency.id), [load, agency.id]));
+  if (!d) return failed ? <LoadError text={`${agency.name} komisyonu okunamadı`} onRetry={() => (setFailed(false), void load(agency.id))} /> : null;
+  const act = async (fn: () => Promise<unknown>, done: string, after?: () => void) => {
+    if (busy) return;
+    setBusy(true);
+    await runAction(false, fn, done, after);
+    // Also after a refusal or a lost answer: what is really there now decides which buttons show.
+    await load(agency.id);
+    setBusy(false);
+  };
   const cur = currency || d.policy.currencies[0] || 'USD';
   const enough = canAskPayout(agency, d.balances.available, d.policy.min_diamonds);
   const open = d.payouts.filter((p) => p.status === 'pending' || p.status === 'ready' || p.status === 'approved').slice(0, 3);
@@ -120,8 +135,14 @@ function OnePayoutCard({ agency, payoneer }: { agency: PayoutPick; payoneer: boo
   const ask = () => {
     const c = form.check();
     if (!c.payTo) return showAlert('Ödeme bilgileri', c.error);
-    void runAction(false, () => agencyNet.requestPayout(agency.id, cur, c.payTo), 'Ödeme talebin alındı. Merkez onayından sonra ödenir.', () => void load(agency.id));
+    void act(() => agencyNet.requestPayout(agency.id, cur, c.payTo), 'Ödeme talebin alındı. Merkez onayından sonra ödenir.');
   };
+  // Until the centre approves it (server payouts/cancel): a wrong IBAN is asked again with the right one.
+  const cancel = (payoutId: number) =>
+    showAlert('Talep iptal edilsin mi?', 'Elmaslar ajans komisyonunda kalır; istediğin zaman yeniden talep edebilirsin.', [
+      { text: 'Vazgeç', style: 'cancel' },
+      { text: 'Talebi iptal et', style: 'destructive', onPress: () => void act(() => agencyNet.cancelPayout(agency.id, payoutId), 'Talep iptal edildi.') },
+    ]);
   // Hesabıma aktar (owner only, 11 Dec 2026): into my own diamonds, to withdraw with the rest in one go.
   const mine = bankSaleState(selfTransferOf(d.selfTransfer), d.balances.available, waiting);
   const toMine = () => {
@@ -130,11 +151,7 @@ function OnePayoutCard({ agency, payoneer }: { agency: PayoutPick; payoneer: boo
       { text: 'Vazgeç', style: 'cancel' },
       {
         text: 'Aktar',
-        onPress: () =>
-          void runAction(false, () => agencyNet.toMyAccount(agency.id), `${fmtD(n)} elmas hesabına geçti.`, () => {
-            void load(agency.id);
-            void refreshWallet().catch(() => {});
-          }),
+        onPress: () => void act(() => agencyNet.toMyAccount(agency.id), `${fmtD(n)} elmas hesabına geçti.`, () => void refreshWallet().catch(() => {})),
       },
     ]);
   };
@@ -161,14 +178,14 @@ function OnePayoutCard({ agency, payoneer }: { agency: PayoutPick; payoneer: boo
       )}
       {/* Where to send it, while a request can be made (one open request at a time). */}
       {enough && !waiting && <PayoutAccountFields form={form} />}
-      <Button title="Ödeme talep et" variant="money" icon="cash-outline" disabled={!enough || waiting} onPress={ask} />
-      {mine.show && <Button title="Hesabıma aktar" variant="tonal" icon="wallet-outline" disabled={!mine.ready} onPress={toMine} />}
+      <Button title="Ödeme talep et" variant="money" icon="cash-outline" disabled={!enough || waiting || busy} onPress={ask} />
+      {mine.show && <Button title="Hesabıma aktar" variant="tonal" icon="wallet-outline" disabled={!mine.ready || busy} onPress={toMine} />}
       {bank.show && (
         <Button
           title="Coins Bank'a aktar"
           variant="tonal"
           icon="swap-horizontal"
-          disabled={!bank.ready}
+          disabled={!bank.ready || busy}
           onPress={() => router.push({ pathname: '/ajans/coins-bank', params: { id: agency.id, name: agency.name } })}
         />
       )}
@@ -186,6 +203,7 @@ function OnePayoutCard({ agency, payoneer }: { agency: PayoutPick; payoneer: boo
             {fmtDate(p.requestedAt)} · {fmtD(p.amount)} elmas · {p.statusLabel}
           </Text>
           {p.payTo && <Text style={s.dim}>{payToLine(p.payTo)}</Text>}
+          {p.status === 'pending' && <Button title="Talebi iptal et" variant="ghost" small disabled={busy} onPress={() => cancel(p.id)} style={{ alignSelf: 'flex-start' }} />}
         </View>
       ))}
     </Card>

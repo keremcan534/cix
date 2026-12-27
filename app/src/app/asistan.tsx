@@ -38,7 +38,7 @@ export default function AssistantCenter() {
               <Empty icon="ribbon-outline" text="Şu an bir ajansın asistanı değilsin." />
             ) : (
               <View style={{ gap: space.lg }}>
-                <MyAssistantCard a={d.assistant} onChange={q.reload} />
+                <MyAssistantCard a={d.assistant} />
                 <Section title={`Getirdiğim yayıncılar · ${fmtD(d.assistant.streamers?.length ?? d.assistant.invited.total)}`}>
                   {!d.assistant.streamers ? (
                     <Text style={st.dim}>Bu liste sunucu güncellenince görünür.</Text>

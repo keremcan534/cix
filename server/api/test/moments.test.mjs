@@ -164,7 +164,7 @@ describe('Anlar', () => {
     assert.deepEqual(rp.target.content, { text: 'Kötü bir an', imageUrl: null, removed: false, author: { id: a.user.id, name: 'Şikâyet Edilen' } });
     assert.equal(rc.target.content.text, 'Kötü yorum');
 
-    const userReport = (await ok(call('POST', '/api/report', { type: 'user', id: a.user.id, reason: 'Hakaret' }, r.session)));
+    const userReport = (await ok(call('POST', '/api/report', { type: 'user', id: a.user.id, reason: 'Hakaret', note: 'Odada herkese küfretti.' }, r.session)));
     assert.ok(userReport.reported);
     const ru = (await ok(call('GET', '/api/admin/reports?status=open', null, mod.session))).reports.find((x) => x.target.type === 'user' && x.target.id === a.user.id);
     assert.equal((await call('POST', '/api/admin/reports/handle', { id: ru.id, status: 'actioned', remove: true }, mod.session))[0], 400, 'kişi şikâyetinde kaldırma yok');

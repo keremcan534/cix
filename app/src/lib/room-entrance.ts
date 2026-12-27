@@ -189,7 +189,7 @@ export function entryPlanOf(look: { entry?: string | null; ride?: string | null;
   // Only an item of its own slot. The team's own item still plays for whoever has it after it left the shelf.
   const worn = (id: string | null | undefined, kind: 'entry' | 'ride') => {
     const c = cosmeticById(id ?? undefined);
-    return c?.kind === kind && (!c.retired || !!c.remote) ? c : undefined;
+    return c?.kind === kind && (!c.retired || !!c.remote?.video) ? c : undefined;
   };
   const entryItem = worn(look.entry, 'entry');
   const ride = worn(look.ride, 'ride');

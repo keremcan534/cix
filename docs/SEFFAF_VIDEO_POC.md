@@ -79,8 +79,9 @@ uygulamanın biçimine çevrilir (Python 3, numpy, Pillow, ffmpeg):
 python3 server/api/tools/svga-to-fx.py yuzuk.svga server/api/fx/pirlanta-yuzuk.mp4 --despill green --audio eski-yuzuk.mp4
 ```
 
-- **Okuma:** SVGA 2.x okunur (zlib ile sıkıştırılmış protobuf). Her kare, içindeki resimler yerleşimleri, dönüşümleri
-  ve saydamlıklarıyla çizilir. Kesme yolları, vektör şekilleri ve maskeler çizilmez; varsa sayısı yazılır.
+- **Okuma:** SVGA 2.x (zlib ile sıkıştırılmış protobuf) ve 1.x (zip: `movie.spec` ya da `movie.binary`) okunur. Her kare, içindeki resimler yerleşimleri, dönüşümleri
+  ve saydamlıklarıyla çizilir. Kesme yolları, vektör şekilleri ve maskeler de çizilir (`svga_paint.py`, yalnız
+  numpy). Çizilemeyen (eksik ya da bozuk resim, olmayan maske, okunamayan yol) sayılır ve son satırda yazılır.
 - **Yerleşim:** Görünen kısım (bütün kareler birlikte) 540×960 dikey karenin genişliğinin `--fill` kadarını (varsayılan
   %60) kaplayacak şekilde büyütülür ve ortalanır.
 - **Giriş ve çıkış:** Başta 0,2 sn'de belirir, sonda 0,4 sn'de kaybolur.

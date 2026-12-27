@@ -13,16 +13,20 @@
 // update: their address comes with the catalog (lib/live/emoji-live stickerArt), a PNG/WebP drawn as an image or a
 // Lottie animation played like the Duygular ones; such a picture wins over the app's own. Names and emoji come from
 // there too.
-import { Image, StyleSheet, View, type StyleProp, type TextStyle } from 'react-native';
+import { useCallback, useContext, useState } from 'react';
+import { Image, Platform, StyleSheet, View, type StyleProp, type TextStyle } from 'react-native';
 
 import { Text } from '@/components/text';
 import { LottieSticker, type StickerPlay } from '@/components/lottie-sticker';
 import { StageDancer, type DancerArt } from '@/components/stage-dancer';
 import { SpriteSticker, type SpriteArt } from '@/components/sprite-sticker';
+import { StickersHidden } from '@/components/sticker-rest';
 import { isStageSticker, liveSticker, stickerArt } from '@/lib/live/emoji-live';
 import { bigEmojiSize, emojiOnlyCount, emojiRuns } from '@/lib/emoji-text';
 import { mentionRuns } from '@/lib/room-mention';
+import { STILL_AT } from '@/lib/emoji-panel';
 import { MIRRORED_ART, MOVE_ART } from '@/lib/room-moves';
+import { restsAtOnce } from '@/lib/sticker-play';
 import { stickerIdOf, stickersOf as matchStickers, stickerText } from '@/lib/stickers';
 import { colors, fonts, inMyTone } from '@/theme';
 
@@ -234,6 +238,100 @@ const ANIM: Record<string, () => object> = {
   'hamle-boncuk': () => require('../../assets/reactions/duygu/hamle-boncuk.json'),
   'hamle-pirilti': () => require('../../assets/reactions/duygu/hamle-pirilti.json'),
 };
+/**
+ * Each of those standing still, as a picture (scripts/emoji-stills.mjs, its first frame): the emoji panel shows a page of
+ * them at once, and as animations every one was written out, sent over and unpacked before the page could show (76 of
+ * them, 5.4 MB, each time the Emoji tab opened).
+ */
+const ANIM_STILL: Record<string, number> = {
+  'duygu-kahkaha': require('../../assets/reactions/duygu/duygu-kahkaha.webp'),
+  'duygu-yerlere-yattim': require('../../assets/reactions/duygu/duygu-yerlere-yattim.webp'),
+  'duygu-sirit': require('../../assets/reactions/duygu/duygu-sirit.webp'),
+  'duygu-asik': require('../../assets/reactions/duygu/duygu-asik.webp'),
+  'duygu-opucuk': require('../../assets/reactions/duygu/duygu-opucuk.webp'),
+  'duygu-sevgi': require('../../assets/reactions/duygu/duygu-sevgi.webp'),
+  'duygu-kalbim': require('../../assets/reactions/duygu/duygu-kalbim.webp'),
+  'duygu-yanan-kalp': require('../../assets/reactions/duygu/duygu-yanan-kalp.webp'),
+  'duygu-havali': require('../../assets/reactions/duygu/duygu-havali.webp'),
+  'duygu-goz-kirp': require('../../assets/reactions/duygu/duygu-goz-kirp.webp'),
+  'duygu-sarildim': require('../../assets/reactions/duygu/duygu-sarildim.webp'),
+  'duygu-yalvaris': require('../../assets/reactions/duygu/duygu-yalvaris.webp'),
+  'duygu-duygulandim': require('../../assets/reactions/duygu/duygu-duygulandim.webp'),
+  'duygu-hungur': require('../../assets/reactions/duygu/duygu-hungur.webp'),
+  'duygu-uyudum': require('../../assets/reactions/duygu/duygu-uyudum.webp'),
+  'duygu-of-ya': require('../../assets/reactions/duygu/duygu-of-ya.webp'),
+  'duygu-olamaz': require('../../assets/reactions/duygu/duygu-olamaz.webp'),
+  'duygu-dusunceli': require('../../assets/reactions/duygu/duygu-dusunceli.webp'),
+  'duygu-afalladim': require('../../assets/reactions/duygu/duygu-afalladim.webp'),
+  'duygu-beyin-yakti': require('../../assets/reactions/duygu/duygu-beyin-yakti.webp'),
+  'duygu-parti': require('../../assets/reactions/duygu/duygu-parti.webp'),
+  'duygu-alkis': require('../../assets/reactions/duygu/duygu-alkis.webp'),
+  'duygu-super': require('../../assets/reactions/duygu/duygu-super.webp'),
+  'duygu-alev': require('../../assets/reactions/duygu/duygu-alev.webp'),
+  'duygu-sinirli': require('../../assets/reactions/duygu/duygu-sinirli.webp'),
+  'duygu-sus': require('../../assets/reactions/duygu/duygu-sus.webp'),
+  'duygu-yildiz-goz': require('../../assets/reactions/duygu/duygu-yildiz-goz.webp'),
+  'duygu-eriyorum': require('../../assets/reactions/duygu/duygu-eriyorum.webp'),
+  'duygu-selam-dur': require('../../assets/reactions/duygu/duygu-selam-dur.webp'),
+  'duygu-deli-dolu': require('../../assets/reactions/duygu/duygu-deli-dolu.webp'),
+  'duygu-kikirdama': require('../../assets/reactions/duygu/duygu-kikirdama.webp'),
+  'duygu-yuz-numara': require('../../assets/reactions/duygu/duygu-yuz-numara.webp'),
+  'duygu-neseli': require('../../assets/reactions/duygu/duygu-neseli.webp'),
+  'duygu-tatli': require('../../assets/reactions/duygu/duygu-tatli.webp'),
+  'duygu-agzim-sulandi': require('../../assets/reactions/duygu/duygu-agzim-sulandi.webp'),
+  'duygu-muzip': require('../../assets/reactions/duygu/duygu-muzip.webp'),
+  'duygu-esniyorum': require('../../assets/reactions/duygu/duygu-esniyorum.webp'),
+  'duygu-goz-ucuyla': require('../../assets/reactions/duygu/duygu-goz-ucuyla.webp'),
+  'duygu-basim-dondu': require('../../assets/reactions/duygu/duygu-basim-dondu.webp'),
+  'duygu-dondum': require('../../assets/reactions/duygu/duygu-dondum.webp'),
+  'duygu-igrenc': require('../../assets/reactions/duygu/duygu-igrenc.webp'),
+  'duygu-hapsu': require('../../assets/reactions/duygu/duygu-hapsu.webp'),
+  'duygu-hastayim': require('../../assets/reactions/duygu/duygu-hastayim.webp'),
+  'duygu-kaka': require('../../assets/reactions/duygu/duygu-kaka.webp'),
+  'duygu-seytan': require('../../assets/reactions/duygu/duygu-seytan.webp'),
+  'duygu-hayalet': require('../../assets/reactions/duygu/duygu-hayalet.webp'),
+  'duygu-duymadim': require('../../assets/reactions/duygu/duygu-duymadim.webp'),
+  'duygu-soylemem': require('../../assets/reactions/duygu/duygu-soylemem.webp'),
+  'duygu-kavga': require('../../assets/reactions/duygu/duygu-kavga.webp'),
+  'duygu-dudak': require('../../assets/reactions/duygu/hamle-opucuk.webp'),
+  'muzik-dans': require('../../assets/reactions/duygu/muzik-dans.webp'),
+  'muzik-disko': require('../../assets/reactions/duygu/muzik-disko.webp'),
+  'muzik-eller-havaya': require('../../assets/reactions/duygu/muzik-eller-havaya.webp'),
+  'muzik-rock': require('../../assets/reactions/duygu/muzik-rock.webp'),
+  'muzik-notalar': require('../../assets/reactions/duygu/muzik-notalar.webp'),
+  'muzik-konfeti': require('../../assets/reactions/duygu/muzik-konfeti.webp'),
+  'muzik-davul': require('../../assets/reactions/duygu/muzik-davul.webp'),
+  'muzik-gitar': require('../../assets/reactions/duygu/muzik-gitar.webp'),
+  'muzik-marakas': require('../../assets/reactions/duygu/muzik-marakas.webp'),
+  'muzik-trompet': require('../../assets/reactions/duygu/muzik-trompet.webp'),
+  'muzik-saksafon': require('../../assets/reactions/duygu/muzik-saksafon.webp'),
+  'muzik-keman': require('../../assets/reactions/duygu/muzik-keman.webp'),
+  'hamle-yumruk-sol': require('../../assets/reactions/duygu/hamle-yumruk-sol.webp'),
+  'hamle-yumruk-sag': require('../../assets/reactions/duygu/hamle-yumruk-sag.webp'),
+  'hamle-zar': require('../../assets/reactions/duygu/hamle-zar.webp'),
+  'hamle-tas': require('../../assets/reactions/duygu/hamle-tas.webp'),
+  'hamle-kagit': require('../../assets/reactions/duygu/hamle-kagit.webp'),
+  'hamle-makas': require('../../assets/reactions/duygu/hamle-makas.webp'),
+  'hamle-carpma': require('../../assets/reactions/duygu/hamle-carpma.webp'),
+  'hamle-opucuk': require('../../assets/reactions/duygu/hamle-opucuk.webp'),
+  'hamle-opucuk-sol': require('../../assets/reactions/duygu/duygu-opucuk.webp'),
+  'hamle-opucuk-sag': require('../../assets/reactions/duygu/duygu-opucuk.webp'),
+  'hamle-tkm': require('../../assets/reactions/duygu/hamle-tas.webp'),
+  'duygu-gul': require('../../assets/reactions/duygu/duygu-gul.webp'),
+  'duygu-gokkusagi': require('../../assets/reactions/duygu/duygu-gokkusagi.webp'),
+  'hamle-tukur-sol': require('../../assets/reactions/duygu/hamle-tukur.webp'),
+  'hamle-tukur-sag': require('../../assets/reactions/duygu/hamle-tukur.webp'),
+  'hamle-tekme-sol': require('../../assets/reactions/duygu/hamle-tekme.webp'),
+  'hamle-tekme-sag': require('../../assets/reactions/duygu/hamle-tekme.webp'),
+  'hamle-nazar-sol': require('../../assets/reactions/duygu/hamle-nazar.webp'),
+  'hamle-nazar-sag': require('../../assets/reactions/duygu/hamle-nazar.webp'),
+  'hamle-damla': require('../../assets/reactions/duygu/hamle-damla.webp'),
+  'hamle-sicrama': require('../../assets/reactions/duygu/hamle-sicrama.webp'),
+  'hamle-ayak-sol': require('../../assets/reactions/duygu/hamle-ayak.webp'),
+  'hamle-ayak-sag': require('../../assets/reactions/duygu/hamle-ayak.webp'),
+  'hamle-boncuk': require('../../assets/reactions/duygu/hamle-boncuk.webp'),
+  'hamle-pirilti': require('../../assets/reactions/duygu/hamle-pirilti.webp'),
+};
 /** Sahne's dancers: a sheet of eight poses each, danced on the room's beat (components/stage-dancer). */
 const DANCERS: Record<string, DancerArt> = {
   'sahne-dj-panda': { sheet: require('../../assets/reactions/sahne/sahne-dj-panda-pozlar.webp') },
@@ -369,19 +467,48 @@ const remoteSource = (uri: string) => {
 
 export type { StickerPlay };
 
-/** A sticker by id. One drawn facing the other way (the kiss to the left) is turned round here, wherever it shows. */
-export function StickerArt({ id, size, play = 'still' }: { id: string; size: number; play?: StickerPlay }) {
+/**
+ * A sticker by id. One drawn facing the other way (the kiss to the left) is turned round here, wherever it shows.
+ * `at`: when the line it stands in was sent (a chat's), so an iPhone moves only the new ones (lib/sticker-play).
+ */
+export function StickerArt({ id, size, play = 'still', at }: { id: string; size: number; play?: StickerPlay; at?: number | string }) {
   if (MIRRORED_ART.has(id)) {
     return (
       <View style={{ transform: [{ scaleX: -1 }] }}>
-        <StickerFace id={id} size={size} play={play} />
+        <StickerFace id={id} size={size} play={play} at={at} />
       </View>
     );
   }
-  return <StickerFace id={id} size={size} play={play} />;
+  return <StickerFace id={id} size={size} play={play} at={at} />;
 }
 
-function StickerFace({ id, size, play }: { id: string; size: number; play: StickerPlay }) {
+/**
+ * An animated sticker that plays once, on an iPhone: a new line's plays, then its picture takes its place (lib/sticker-play);
+ * the animation goes only once the picture is there, so nothing blinks. An old line's is the picture from the start.
+ */
+function OnceSticker({ source, still, size, at, label, fallback }: { source: object; still: number; size: number; at?: number | string; label?: string; fallback: string }) {
+  const hidden = useContext(StickersHidden);
+  const [stage, setStage] = useState<'moving' | 'played' | 'still'>(() => (restsAtOnce({ platform: Platform.OS, at, hidden, now: Date.now() }) ? 'still' : 'moving'));
+  const played = useCallback(() => setStage((s) => (s === 'moving' ? 'played' : s)), []);
+  const box = { width: size, height: size };
+  return (
+    <View style={box}>
+      {stage !== 'still' && <LottieSticker source={source} size={size} play="once" label={label} fallback={fallback} onPlayed={played} />}
+      {stage !== 'moving' && (
+        <Image
+          source={still}
+          style={[box, stage === 'played' && StyleSheet.absoluteFill]}
+          resizeMode="contain"
+          onLoadEnd={stage === 'played' ? () => setStage('still') : undefined}
+          accessibilityLabel={label}
+          accessibilityIgnoresInvertColors
+        />
+      )}
+    </View>
+  );
+}
+
+function StickerFace({ id, size, play, at }: { id: string; size: number; play: StickerPlay; at?: number | string }) {
   const src = SRC[id];
   // A catalog sticker, or one of the pictures a Hamle plays (lib/room-moves).
   const sticker = liveSticker(id) ?? MOVE_ART[id];
@@ -396,8 +523,10 @@ function StickerFace({ id, size, play }: { id: string; size: number; play: Stick
   if (still) return <Image source={still} style={{ width: size, height: size }} resizeMode="contain" accessibilityLabel={sticker?.name} accessibilityIgnoresInvertColors />;
   const dancer = DANCERS[id] ?? STORIES[id] ?? TOGETHER[id];
   if (dancer) return <StageDancer art={dancer} size={size} label={sticker?.name} />;
+  if (play === 'still' && ANIM_STILL[id]) return <Image source={ANIM_STILL[id]} style={{ width: size, height: size }} resizeMode="contain" accessibilityLabel={sticker?.name} accessibilityIgnoresInvertColors />;
   const anim = ANIM[id];
-  if (anim) return <LottieSticker source={anim()} size={size} play={play} label={sticker?.name} fallback={sticker?.emoji ?? '❔'} />;
+  if (anim && play === 'once' && Platform.OS === 'ios' && ANIM_STILL[id]) return <OnceSticker source={anim()} still={ANIM_STILL[id]} size={size} at={at} label={sticker?.name} fallback={sticker?.emoji ?? '❔'} />;
+  if (anim) return <LottieSticker source={anim()} size={size} play={play} label={sticker?.name} fallback={sticker?.emoji ?? '❔'} stillAt={STILL_AT[id]} />;
   if (!src) return <Text style={{ fontSize: Math.round(size * 0.82), lineHeight: Math.round(size * 1.05) }}>{sticker?.emoji ?? '❔'}</Text>;
   return <Image source={src} style={{ width: size, height: size }} resizeMode="contain" accessibilityLabel={sticker?.name} accessibilityIgnoresInvertColors />;
 }
@@ -463,13 +592,14 @@ export function EmojiText({ text, style, mentions, me }: { text: string; style?:
   return <Text style={roomy(style, base)}>{emojiPieces(text, base, 'e')}</Text>;
 }
 
-export function MessageText({ text, style, size = 44 }: { text: string; style?: StyleProp<TextStyle>; size?: number }) {
+/** `at`: when the message was sent (StickerArt). */
+export function MessageText({ text, style, size = 44, at }: { text: string; style?: StyleProp<TextStyle>; size?: number; at?: number | string }) {
   const stickers = stickersOf(text);
   if (!stickers) return <EmojiText text={messagePreview(text)} style={style} />;
   return (
     <View style={{ flexDirection: 'row', gap: 2 }} accessibilityLabel={messagePreview(text)}>
       {stickers.map((id, i) => (
-        <StickerArt key={i} id={id} size={size} play="once" />
+        <StickerArt key={i} id={id} size={size} play="once" at={at} />
       ))}
     </View>
   );

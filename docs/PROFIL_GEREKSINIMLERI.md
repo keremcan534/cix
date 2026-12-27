@@ -137,7 +137,7 @@ Denemek için demo kullanıcılar:
 | Doğum tarihi gizli, yalnızca yaş | 2 | ✓ | |
 | Fotoğraf ve biyografi denetimi | 2 | 🆕 | Biyografi ve ad: küfür sözlüğü ve iletişim bilgisi filtresi (`src/lib/profile-rules.ts`). Fotoğraf: onaylanana kadar yalnızca sahibine görünür. Gerçek görsel denetimi sunucuda yapılmalı (aşağıya bak). |
 | Şikâyet ve engellemenin kaydı | 2 | 🆕 | Ayarlar → **Güvenlik kayıtları**: engelleme, engel kaldırma, şikâyet, veri talebi ve fotoğraf incelemesi tarih ve saatiyle tutulur. Şikâyetler ayrıca destek talebi açar. |
-| Hesap silme ve kişisel veri yönetimi | 2 | ✓ (veri dökümü 🆕) | Hesabı sil (30 gün bekleme süresi) ve **Verilerimin kopyasını iste (KVKK md. 11)**. |
+| Hesap silme ve kişisel veri yönetimi | 2 | ✓ (veri dökümü 🆕) | Hesabı sil (7 gün bekleme süresi, `HESAP_SILME.md`) ve **Verilerimin kopyasını iste (KVKK md. 11)**. |
 
 ## 6. Sunucu ve veritabanı gereksinimleri
 

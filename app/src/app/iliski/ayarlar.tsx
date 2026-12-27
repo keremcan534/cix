@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, Switch, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { LoadError } from '@/components/load-error';
 import { Text } from '@/components/text';
 import { Header, Screen } from '@/components/ui';
 import { showAlert } from '@/lib/alert';
@@ -19,11 +20,12 @@ export default function RelationshipSettings() {
   const { colors, ink } = useTheme();
   const { data } = useRelationshipMe();
   const [state, setState] = useState<{ prefs: RelPrefs; shared: RelPrefs } | null>(null);
+  const [failed, setFailed] = useState(false);
   const [saving, setSaving] = useState<keyof RelPrefs | null>(null);
   const load = useCallback(() => {
     loadRelationshipPrefs()
-      .then(setState)
-      .catch(() => {});
+      .then((x) => (setState(x), setFailed(false)))
+      .catch(() => setFailed(true));
   }, []);
   useEffect(load, [load]);
   // The partner changed something: the screen hook reloads `data`; the switches follow.
@@ -49,8 +51,8 @@ export default function RelationshipSettings() {
       <SafeAreaView style={{ flex: 1 }} edges={['top']}>
         <Header title="İlişki Ayarları" />
         {!state ? (
-          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-            <ActivityIndicator color={colors.textDim} />
+          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+            {failed ? <LoadError text="İlişki ayarların okunamadı" onRetry={() => (setFailed(false), load())} /> : <ActivityIndicator color={colors.textDim} />}
           </View>
         ) : (
           <ScrollView contentContainerStyle={styles.body}>

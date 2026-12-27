@@ -48,11 +48,11 @@ export function ActionSheet({ visible, title, titleArt, options, onClose }: { vi
           {options.map((o) => {
             // iPhone: a picker or another sheet opened from here waits until this one has gone (lib/sheet-gap).
             const pick = (run: () => void) => (onClose(), afterSheet(run));
-            const swiped = o.swipe && (() => pick(o.swipe!.onPress));
+            const swiped = o.swipe && [{ label: o.swipe.label, tone: 'red' as const, onPress: () => pick(o.swipe!.onPress) }];
             return (
-            <SwipeRow key={o.label} label={o.swipe?.label} onAction={swiped}>
+            <SwipeRow key={o.label} trailing={swiped}>
             <Pressable
-              {...swipeActions(o.swipe?.label, swiped)}
+              {...swipeActions(swiped)}
               style={({ pressed }) => [styles.option, listed && styles.listed, pressed && { backgroundColor: colors.cardAlt }]}
               accessibilityRole="button"
               onPress={() => pick(o.onPress)}

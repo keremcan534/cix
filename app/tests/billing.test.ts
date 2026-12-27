@@ -211,12 +211,13 @@ function rig(opts: { saved?: SavedToken[]; owned?: StorePurchase[]; storeName?: 
     account: ACCOUNT as string | null,
     emitPurchase: (_p: StorePurchase) => {},
     emitError: (_e: StoreError) => {},
+    products: async (ids: string[]): Promise<{ id: string; price: string }[]> => ids.map((id) => ({ id, price: '₺29,99' })),
   };
   let balance = 0;
   const credited = new Set<string>();
   const store: StoreAdapter = {
     connect: async () => s.connectOk,
-    products: async (ids) => ids.map((id) => ({ id, price: '₺29,99' })),
+    products: (ids) => s.products(ids),
     async buy(productId, accountId) {
       s.bought.push([productId, accountId]);
       log.push(`buy:${productId}`);
@@ -359,6 +360,29 @@ describe('Satın alma akışı', () => {
     assert.deepEqual(next.s.saved, []);
   });
 
+  test('sunucu cevap vermediyse bağlantı geri gelince yeniden sorulur, uygulama yeniden açılmadan', async () => {
+    const { s, log, billing, purchase } = rig();
+    await billing.start();
+    await billing.retrySaved();
+    assert.deepEqual(log, [], 'bekleyen yoksa mağazaya da sunucuya da sorulmaz');
+    s.verify = async () => {
+      throw httpError(0, 'Sunucuya ulaşılamadı.');
+    };
+    s.onBuy = () =>
+      setTimeout(() => {
+        s.owned = [purchase()];
+        s.emitPurchase(purchase());
+      }, 0);
+    assert.deepEqual(await billing.buy('coins_1000'), { kind: 'saved' });
+    log.length = 0;
+    s.verify = null;
+    await billing.retrySaved();
+    assert.deepEqual(log, [`verify:${TOKEN}`, 'apply:1000', `finish:${TOKEN}`]);
+    assert.deepEqual(s.late, [{ kind: 'done', coins: 1000, bonus: 0, replay: false }], 'jetonun geldiği söylenir');
+    await billing.retrySaved();
+    assert.equal(log.length, 3, 'bir kez');
+  });
+
   test('yalnızca telefonda saklanan belirteç (Play’de yok): yine sunucuya sorulur', async () => {
     const { log, billing, s } = rig({ saved: [{ productId: 'coins_1000', token: TOKEN, at: Date.now() }] });
     await billing.start();
@@ -442,6 +466,20 @@ describe('Satın alma akışı', () => {
     assert.equal(await off.billing.start(), false);
     assert.deepEqual(await off.billing.buy('coins_1000'), { kind: 'unavailable' });
     assert.deepEqual(await off.billing.products(['coins_1000']), []);
+    assert.equal(await off.billing.prices(['coins_1000']), null);
+  });
+
+  test('mağaza fiyatı okunamadı ile mağazada ürün yok ayrı şeylerdir', async () => {
+    const { s, billing } = rig();
+    await billing.start();
+    assert.deepEqual(await billing.prices(['coins_1000']), [{ id: 'coins_1000', price: '₺29,99' }]);
+    s.products = async () => [];
+    assert.deepEqual(await billing.prices(['coins_1000']), []);
+    s.products = async () => {
+      throw new Error('network');
+    };
+    assert.equal(await billing.prices(['coins_1000']), null);
+    assert.deepEqual(await billing.products(['coins_1000']), []);
   });
 
   test('Play sonucu gecikirse ekran bekleyen notuyla kapanır; sonuç gelince yine yüklenir', async () => {

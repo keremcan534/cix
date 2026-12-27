@@ -54,7 +54,7 @@ export function EventGuide({ meta, onClose }: { meta: EventMeta | null; onClose:
               <Text style={styles.heroText}>Temayı sen seç, odan etkinlik boyunca baştan sona değişsin.</Text>
             </View>
 
-            <Step n={1} title="Başvur" text={`Odamın Etkinlikleri’nde “Etkinlik Oluştur”a dokun. Ad, tür, tema, gün, saat ve süreyi seç. En erken ${r.lead} dakika sonrası için başvurabilirsin; etkinlik en çok ${r.max} dakika sürer.`}>
+            <Step n={1} title="Başvur" text={`Başvuruyu oda sahibi ya da odanın Süper Yöneticisi yapar. Odamın Etkinlikleri’nde “Etkinlik Oluştur”a dokun. Ad, tür, tema, gün, saat ve süreyi seç. En erken ${r.lead} dakika sonrası için başvurabilirsin; etkinlik en çok ${r.max} dakika sürer.`}>
               <View style={styles.box}>
                 <Text style={styles.small}>Etkinlik adı</Text>
                 <View style={styles.fake}>

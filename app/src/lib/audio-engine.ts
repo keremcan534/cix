@@ -12,8 +12,10 @@ export type AudioRoute = 'speaker' | 'bluetooth';
 /**
  * DJ modu (lib/live/dj-live): the mic sent without any voice processing at `kbps`, from a picked input: `nativeInput`
  * (Android, modules/similar-dj-input) or `deviceId` (the browser's).
+ * `phone`: Telefon sesi (lib/phone-sound) instead of a mixer: what other apps play here is mixed into the mic's track on
+ * the phone, after the voice's processing. The mic itself keeps its own settings; only the track's quality is `kbps`.
  */
-export type DjMode = { kbps: number; nativeInput?: number; deviceId?: string };
+export type DjMode = { kbps: number; nativeInput?: number; deviceId?: string; phone?: true };
 export type EngineCapabilities = {
   /** Plays and captures real audio. The prototype engine doesn't. */
   realAudio: boolean;
@@ -48,6 +50,8 @@ export interface AudioEngine {
   disconnect(bye?: boolean): void;
   setPublishing(on: boolean): void;
   setRoute(route: AudioRoute): void;
+  /** A phone or WhatsApp call goes on: the phone doesn't record for the room until it is over (lib/outside-call). */
+  setOutsideCall?(on: boolean): void;
   /** "Gürültü Engelleme": the AI cleaning on the live mic, on top of the always-on noise suppression (engines without a real mic skip it). */
   setNoiseSuppression?(on: boolean): void;
   /** "Ham mikrofon": no voice processing at all (no noise suppression, echo cancellation or gain control), for singing. */

@@ -77,9 +77,10 @@ Müşterinin videosunda klavye açılınca sohbet koltukların üstüne çıkıy
   - Son mesajlar tek satır halinde ("İsim: mesaj") Balkon ile yazı alanı arasında görünür. 891 dp boyunda bir telefonda (Galaxy A sınıfı) bu iki satırdır.
 - **Alttan açılan pencereler:** En fazla Balkon çizgisine kadar açılır (`app/src/lib/sheet-space.ts`). Oda bu çizgiyi ölçer, her alt pencere boyunu oradan alır ve içeriği kayar.
   - İki istisna var (19 Kasım 2026 arayüz çalışması, sahip onayı bekliyor): oda üstündeki hediye paneli en az 3 sıra hediye gösterecek kadar çizginin üstüne çıkar. Kısa telefonlarda ve kalabalık odalarda diğer pencereler de en az 400 dp açılır (`SHEET_LEAST`, `app/src/lib/room-split.ts`).
+  - **Mesajlar penceresi çizgiye bağlı değil (sahip kararı, 26 Aralık 2026, yeni sürüm ister):** hem liste hem açılan sohbet her odada ekranın %59'u kadardır (`INBOX_SHARE`, `app/src/lib/room-split.ts`). Çok mikrofonlu odada alttaki mikrofonlar pencerenin arkasında kalır, pencere kapanınca aynen görünür. Klavye açılınca pencere yine yükselir. Başlık ve kişi satırları sıkıdır, açıklama yazısı yoktur; liste ekranın altına kadar iner.
   - Emoji paneli de çizginin altında açılır.
   - Hediye penceresi orada sıkışık düzendedir: tutamak ve seviye satırı yok, raf notu yok, toplam tutar düğmede, uyarı yalnız sorun varsa. Adet listesi iki sütundur.
-  - Sınırlanan pencereler: hediye, kişi kartı, menü, Odadaki Kullanıcılar, üye listesi, Mesajlar (sohbet ve hediye dahil), katkı sıralaması, müzik, oda kartı, Patron koltuğu, düzen seçici, koltuk rengi, PK kurulumu, anket/hedef/etkinlik/soru, paylaş, efektler, moderasyon ve seçenek pencereleri.
+  - Sınırlanan pencereler: hediye, kişi kartı, menü, Odadaki Kullanıcılar, üye listesi, katkı sıralaması, müzik, oda kartı, Patron koltuğu, düzen seçici, koltuk rengi, PK kurulumu, anket/hedef/etkinlik/soru, paylaş, efektler, moderasyon ve seçenek pencereleri.
   - Kısa pencerede başlık ve ana düğme sabit kalır, arası kayar.
   - Müzik penceresinde oynatıcı üç kısa satıra iner, böylece listeye yer kalır.
   - Mesajlar penceresinde emoji paneli açılınca panel küçülür, yazı alanı kesilmez.
@@ -100,4 +101,4 @@ Müşterinin videosunda klavye açılınca sohbet koltukların üstüne çıkıy
 - **Düzen:**
   - Emoji panelini açınca koltuklar kıpırdamamalı; tablette katkı kürsüsü sığmalı.
   - **Oda iki parça:** Odada yazı alanına dokun, birkaç mesaj yaz ve gönder, klavyeyi geri tuşuyla kapat. Koltuklar ve Balkon çubuğu hiç küçülmemeli, kaymamalı, örtülmemeli. Yazarken son mesajlar Balkon'un altında görünmeli.
-  - Kişi kartı, menü, kişiler ve mesajlar pencereleri Balkon çizgisine kadar açılmalı (kısa telefonda en az 400 dp); içleri kaymalı. Hediye paneli çizginin üstüne çıkar ve en az 3 sıra hediye gösterir.
+  - Kişi kartı, menü ve kişiler pencereleri Balkon çizgisine kadar açılmalı (kısa telefonda en az 400 dp); içleri kaymalı. Mesajlar penceresi 10, 20 ve 30 mikrofonlu odada aynı boyda açılmalı; klavye açılınca yazı alanı görünür kalmalı. Hediye paneli çizginin üstüne çıkar ve en az 3 sıra hediye gösterir.

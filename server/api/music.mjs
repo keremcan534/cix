@@ -6,11 +6,15 @@
 //
 //   GET  /api/music                          → { tracks }               my library, newest first
 //   POST /api/music { title, artist?, url, seconds, size } → { track }  url: one I uploaded (media.mjs kind music)
+//   POST /api/music/passing { room, now?, title, artist?, seconds, size, contentType } → { track, uploadUrl, method, headers, … }
+//                                            a song of my phone's own list, for its turn in a room (Geçici kopya, below)
 //   POST /api/music/remove { id }            → { removed }              also leaves every room's list
 //   GET  /api/rooms/music?room=              → { music, canPlay, serverNow }
 //   POST /api/rooms/music { room, action, … } → { music, serverNow }   (owner, admin, DJ)
 //     add { tracks: [id…] }  my tracks to the end of the list (older apps send one as { track }); the first of
 //                            them plays at once when nothing does
+//     ahead { tracks, start? } my rows other than the playing one become these, in this order ([]: none): the song or two
+//                            that come next on my phone's own list. start: the first of them plays when nothing does
 //     play { track }         one of my tracks now, from the start, right after the row that played (older apps'
 //                            "Çal")
 //     jump { key }           that row now, from the start
@@ -45,6 +49,12 @@
 //   (someone joins it empty), nothing plays and the rows the room's owner, admins and DJs added stay on the list
 //   (clearRoomMusic).
 //
+// Geçici kopya (owners, 26 Dec 2026: "kısayol listesi gibi", no storage cost): newer apps keep a person's songs as
+// shortcuts on the phone itself (app lib/live/my-songs) and send a song's file only when its turn comes near. Its
+// music_tracks row has `passing_at`: it is in nobody's library, doesn't count in LIBRARY_MAX, and goes on a room's list
+// like any other track once its file has arrived. sweepPassing drops it, file and row, PASSING_KEEP after no room
+// needed it any more (played, taken off, the music stopped). The list on the phone keeps the song.
+//
 // A library is for people who can play somewhere: the owner of a room, or an admin or DJ of one (media.mjs asks
 // mayKeepMusic before it hands out an upload address). What people add comes from their own phone; the ready-made
 // tracks (Dans Pisti, dance.mjs) are the company's own songs: rows of music_tracks with no owner, in nobody's library.
@@ -52,13 +62,14 @@
 // its tempo (bpm, beatMs) so the dancers keep to it. Playing music to a room is a public performance: see docs (PRS/PPL
 // licence) before launch.
 import { HttpError, UUID, auth, db, env, int, limit, publicText, readJson, tx, userId } from './core.mjs';
-import { mayKeepMusic, removeFiles, verifyUpload } from './media.mjs';
+import { checkUpload, mayKeepMusic, removeFiles, storageOn, uploadAddress, verifyUpload } from './media.mjs';
 // dance.mjs imports this file too; its functions are only used inside handlers, after both have loaded.
 import { readyTrack, readyUrl } from './dance.mjs';
 // rooms.mjs imports this file too; its functions are only used inside handlers, after both have loaded.
-import { endDjLive } from './dj-live.mjs';
+import { endDjLive, phoneSoundOf } from './dj-live.mjs';
 import { announceRoom } from './live.mjs';
 import { audit } from './sanctions.mjs';
+import { lockSendAccounts } from './send-locks.mjs';
 import { ROOM_MAX_LEVEL, liveKitName, pushRoomMeta, roomLevel } from './rooms.mjs';
 
 /** DJs a room may have at each level (app data/catalog ROOM_LIMITS djs): 3, rising at the admins' rate. */
@@ -67,9 +78,16 @@ export const djLimit = (level) => DJ_LIMITS[Math.min(Math.max(level, 1), ROOM_MA
 const LIBRARY_MAX = 50;
 /** Rows on a room's list (the app's LIST_MAX). */
 export const LIST_MAX = 50;
+/** Passing copies one person has at a time: what plays, what comes next and what has just played. */
+const PASSING_MAX = 8;
+const PASSING_KEEP_MS = Number(env.MUSIC_KEEP_MS ?? 15 * 60_000);
 const REPEAT = ['off', 'one', 'all'];
 /** "Önceki" in the first seconds of a track goes to the row before; later it starts the track again. */
 const PREV_RESTART_MS = 3000;
+/** What may start a song where none plays: it doesn't start over someone's Telefon sesi (dj-live.mjs). */
+const STARTS = new Set(['add', 'ahead', 'play', 'dance', 'jump', 'resume', 'prev']);
+/** These put songs at the end: they start one only when nothing plays, and wait for a phone's sound to end. */
+const WAITS = new Set(['add', 'ahead']);
 
 const trackView = (t) => ({ id: String(t.id), title: t.title, artist: t.artist ?? '', url: t.url, seconds: t.seconds, createdAt: t.created_at.toISOString() });
 const ID = /^\d{1,18}$/;
@@ -125,6 +143,21 @@ async function musicRanks(c, room, ids) {
   return new Map(r.rows.map((x) => [String(x.id), x.rank]));
 }
 
+const notYours = () => new HttpError(403, 'Bu parçayı senin yetkinde ya da senden üst yetkide biri ekledi; ona yalnızca daha üst yetkiler karışabilir');
+/** Someone's phone's sound plays (dj-live.mjs, Telefon sesi) and this person isn't above them. */
+const phoneBusy = (phone) => new HttpError(403, `${phone.name} şu an telefonundan çalıyor; o durunca başlatabilirsin`);
+/**
+ * Before the room's YouTube screen opens (room-video.mjs): whose phone's sound makes way for it ({ id, name }; the
+ * caller ends it with endDjLive), null when nobody's plays. Throws for one of my rank or above, as for a song.
+ */
+export async function phoneMakesWay(room, uid) {
+  const phone = await phoneSoundOf(room);
+  if (!phone || phone.id === String(uid)) return phone;
+  const ranks = await musicRanks(db, room, [uid, phone.id]);
+  if ((ranks.get(phone.id) ?? 0) >= (ranks.get(String(uid)) ?? 0)) throw phoneBusy(phone);
+  return phone;
+}
+
 /**
  * The room's list and clock, with the pointer moved past the tracks that have played through (see the top of
  * this file). In the caller's transaction, with the room row locked. `index` is the playing row in `list`, -1
@@ -134,7 +167,7 @@ async function settle(c, roomId, now = Date.now()) {
   const r = (await c.query('SELECT music_started_at, music_paused_at, music_current, music_repeat, music_volume FROM rooms WHERE id = $1 FOR UPDATE', [roomId])).rows[0];
   const list = (
     await c.query(
-      `SELECT q.id, q.pos, q.added_by, t.title, t.artist, t.url, t.seconds, t.bpm, t.beat_ms, t.owner IS NULL AS ready, u.name AS by_name
+      `SELECT q.id, q.pos, q.track_id, q.added_by, t.title, t.artist, t.url, t.seconds, t.bpm, t.beat_ms, t.owner IS NULL AS ready, u.name AS by_name
          FROM room_music_queue q JOIN music_tracks t ON t.id = q.track_id JOIN users u ON u.id = q.added_by
         WHERE q.room_id = $1 ORDER BY q.pos, q.id`,
       [roomId],
@@ -324,10 +357,65 @@ async function append(c, roomId, trackIds, uid) {
   return r.rows.sort((a, b) => Number(a.pos) - Number(b.pos)).map((x) => String(x.id));
 }
 
+// --- Passing copies ----------------------------------------------------------------------------------------------
+/** Track `t` still has its turn to come in a room: it plays there or stands after the row that does. */
+const NEEDED = `EXISTS (SELECT 1 FROM room_music_queue q JOIN rooms r ON r.id = q.room_id JOIN room_music_queue cur ON cur.id = r.music_current
+   WHERE q.track_id = t.id AND r.closed_at IS NULL AND q.pos >= cur.pos AND (r.music_paused_at IS NULL OR r.music_paused_at > now() - interval '2 hours'))`;
+
+/**
+ * Takes passing copies away, file and row: those `where` picks. The rooms are locked before the tracks, as when a row
+ * is added; one put on a list meanwhile has a new passing_at, so the same condition leaves it. Answers how many went.
+ */
+async function dropPassing(where, args) {
+  const ids = (await db.query(`SELECT t.id FROM music_tracks t WHERE t.passing_at IS NOT NULL AND ${where}`, args)).rows.map((x) => x.id);
+  if (!ids.length) return 0;
+  const n = args.length + 1;
+  const { rooms, gone } = await tx(async (c) => {
+    const rooms = await dropFromQueues(c, 'track_id = ANY($1::bigint[])', [ids]);
+    const r = await c.query(`DELETE FROM music_tracks t WHERE t.id = ANY($${n}::bigint[]) AND t.passing_at IS NOT NULL AND ${where} RETURNING url, owner`, [...args, ids]);
+    return { rooms, gone: r.rows };
+  });
+  for (const f of gone) removeFiles([f.url], f.owner);
+  for (const roomId of rooms) await pushRoomMeta(roomId);
+  return gone.length;
+}
+
+/** Marks the copies rooms still need, then drops those nobody has needed for PASSING_KEEP_MS, and any a day old. */
+export async function sweepPassing() {
+  // A room nobody is in has no timer (endTimer): its clock is moved on first, so what has played through counts as played.
+  const rooms = (await db.query('SELECT DISTINCT q.room_id AS id FROM room_music_queue q JOIN music_tracks t ON t.id = q.track_id WHERE t.passing_at IS NOT NULL')).rows;
+  for (const r of rooms) await roomMusic(r.id);
+  await db.query(`UPDATE music_tracks t SET passing_at = now() WHERE t.passing_at IS NOT NULL AND t.arrived AND ${NEEDED}`);
+  return dropPassing("(t.passing_at < now() - $1::double precision * interval '1 millisecond' OR t.created_at < now() - interval '1 day')", [PASSING_KEEP_MS]);
+}
+let sweep = null;
+export function startMusicSweep() {
+  if (sweep) return;
+  const every = Number(env.MUSIC_SWEEP_MS);
+  const run = () => sweepPassing().catch((e) => console.error('passing songs', e.message));
+  sweep = setInterval(run, Number.isFinite(every) && every >= 100 ? every : 60_000);
+  sweep.unref();
+}
+export function stopMusicSweep() {
+  clearInterval(sweep);
+  sweep = null;
+}
+
+/** The files of these passing copies of mine are there and are what was announced; throws the sentence to show. */
+async function checkArrived(uid, ids) {
+  const want = ids.filter((x) => idOf(x));
+  if (!want.length) return;
+  const r = await db.query('SELECT id, url FROM music_tracks WHERE id = ANY($1::bigint[]) AND owner = $2 AND passing_at IS NOT NULL AND NOT arrived', [want, uid]);
+  for (const t of r.rows) {
+    await verifyUpload(t.url, 'music');
+    await db.query('UPDATE music_tracks SET arrived = true, passing_at = now() WHERE id = $1', [t.id]);
+  }
+}
+
 export const musicRoutes = {
   async 'GET /api/music'(req) {
     const me = await auth(req);
-    const r = await db.query('SELECT * FROM music_tracks WHERE owner = $1 AND removed_at IS NULL ORDER BY id DESC LIMIT $2', [me.id, LIBRARY_MAX]);
+    const r = await db.query('SELECT * FROM music_tracks WHERE owner = $1 AND removed_at IS NULL AND passing_at IS NULL ORDER BY id DESC LIMIT $2', [me.id, LIBRARY_MAX]);
     return { tracks: r.rows.map(trackView) };
   },
 
@@ -345,10 +433,48 @@ export const musicRoutes = {
     const size = int(b.size, 1, 20 * 1024 * 1024);
     if (size === null) throw new HttpError(400, 'Dosya en fazla 20 MB olabilir');
     limit(`music:${me.id}`, 30, 'Çok fazla parça ekledin, biraz bekle');
-    const n = (await db.query('SELECT count(*)::int AS n FROM music_tracks WHERE owner = $1 AND removed_at IS NULL', [me.id])).rows[0].n;
+    const n = (await db.query('SELECT count(*)::int AS n FROM music_tracks WHERE owner = $1 AND removed_at IS NULL AND passing_at IS NULL', [me.id])).rows[0].n;
     if (n >= LIBRARY_MAX) throw new HttpError(409, `Kütüphanede en fazla ${LIBRARY_MAX} parça olabilir; önce birini sil`);
     const r = await db.query('INSERT INTO music_tracks (owner, title, artist, url, seconds, size) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *', [me.id, title, artist, url, seconds, size]);
     return { track: trackView(r.rows[0]) };
+  },
+
+  // A song of the phone's own list, before its turn in a room: its row, and where the phone sends the file.
+  async 'POST /api/music/passing'(req) {
+    const me = await auth(req);
+    const b = await readJson(req);
+    const room = await roomOf(b.room);
+    if (room.closed_at) throw new HttpError(410, 'Oda kapandı');
+    if (!(await mayPlay(room, me.id))) throw new HttpError(403, 'Odada müziği oda sahibi, yöneticiler ve DJ’ler çalar');
+    if (!storageOn()) throw new HttpError(503, 'Müzik şu an odaya verilemiyor');
+    limit(`passing:${me.id}`, 30, 'Çok sık değiştirdin, biraz bekle');
+    // Said before anything is sent: everyone in the room reads the names (contact-filter.mjs).
+    const title = await publicText(b.title, 1, 80, 'Parça adı', me, 'room.music', 'title');
+    const artist = typeof b.artist === 'string' && b.artist.trim() ? await publicText(b.artist, 1, 80, 'Sanatçı adı', me, 'room.music', 'artist') : null;
+    const seconds = int(b.seconds, 5, 1200);
+    if (seconds === null) throw new HttpError(400, 'Parça 5 saniye ile 20 dakika arası olmalı');
+    checkUpload('music', b.contentType, b.size);
+    // Wanted at once ("Çal"): refused before the phone sends megabytes, for the reason 'play' would give after them.
+    if (b.now === true) {
+      const [now, phone] = [(await roomMusic(room.id)).tracks[0], await phoneSoundOf(room)];
+      const ranks = await musicRanks(db, room, [me.id, ...(now ? [now.by] : []), ...(phone ? [phone.id] : [])]);
+      const over = (id) => String(id) !== String(me.id) && (ranks.get(String(id)) ?? 0) >= (ranks.get(String(me.id)) ?? 0);
+      if (now && over(now.by)) throw notYours();
+      if (phone && over(phone.id)) throw phoneBusy(phone);
+    }
+    // Quick skips leave copies nobody needs: the oldest go now, not at the next sweep.
+    const spare = (await db.query(`SELECT t.id, NOT ${NEEDED} AS free FROM music_tracks t WHERE t.owner = $1 AND t.passing_at IS NOT NULL ORDER BY t.passing_at`, [me.id])).rows;
+    if (spare.length >= PASSING_MAX) {
+      const ids = spare.filter((x) => x.free).slice(0, spare.length - PASSING_MAX + 1).map((x) => x.id);
+      if (spare.length - ids.length >= PASSING_MAX) throw new HttpError(409, 'Sıradaki şarkıların bitmesini bekle');
+      await dropPassing(`t.id = ANY($1::bigint[]) AND NOT ${NEEDED}`, [ids]);
+    }
+    const target = uploadAddress('music', me.id, b.contentType, b.size);
+    const r = await db.query(
+      'INSERT INTO music_tracks (owner, title, artist, url, seconds, size, passing_at, arrived) VALUES ($1,$2,$3,$4,$5,$6, now(), false) RETURNING *',
+      [me.id, title, artist, target.publicUrl, seconds, b.size],
+    );
+    return { track: trackView(r.rows[0]), ...target };
   },
 
   async 'POST /api/music/remove'(req) {
@@ -382,30 +508,38 @@ export const musicRoutes = {
     if (room.closed_at) throw new HttpError(410, 'Oda kapandı');
     if (!(await mayPlay(room, me.id))) throw new HttpError(403, 'Odada müziği oda sahibi, yöneticiler ve DJ’ler çalar');
     limit(`roommusic:${me.id}`, 60, 'Çok sık değiştirdin, biraz bekle');
+    if (b.action === 'play' || WAITS.has(b.action)) await checkArrived(me.id, Array.isArray(b.tracks) ? b.tracks.slice(0, LIST_MAX) : [b.track]);
+    // One music at a time in a room: whose phone's sound plays there now (dj-live.mjs), asked only before a start.
+    const phone = STARTS.has(b.action) ? await phoneSoundOf(room) : null;
     const now = Date.now();
     await tx(async (c) => {
       // A new row points at its adder: locked before the room, as a gift locks its people before the room. The song too,
       // as staff lock it before the rooms playing it (dance.mjs): one they switch off meanwhile isn't started.
       let ready = null;
       if (b.action === 'dance') {
-        await c.query('SELECT 1 FROM users WHERE id = $1 FOR KEY SHARE', [me.id]);
+        await lockSendAccounts(c, [me.id]);
         ready = await readyTrack(c, b.track);
       }
       const s = await settle(c, room.id, now);
       const cur = s.index < 0 ? null : s.list[s.index];
       // Whose song a change touches (MUSIC_RANK): mine, or a lower rank's; never one of my rank or above.
-      const ranks = await musicRanks(c, room, [me.id, ...s.list.map((t) => t.added_by)]);
+      const ranks = await musicRanks(c, room, [me.id, ...s.list.map((t) => t.added_by), ...(phone ? [phone.id] : [])]);
       const mine0 = ranks.get(String(me.id)) ?? 0;
       const guard = (t) => {
         if (!t || String(t.added_by) === String(me.id)) return;
         if ((ranks.get(String(t.added_by)) ?? 0) >= mine0)
-          throw new HttpError(403, 'Bu parçayı senin yetkinde ya da senden üst yetkide biri ekledi; ona yalnızca daha üst yetkiler karışabilir');
+          throw notYours();
       };
+      // The same for a phone's sound: a song starts over mine or a lower rank's (it then stops, below). Added rows wait.
+      if (phone && !WAITS.has(b.action) && phone.id !== String(me.id) && (ranks.get(phone.id) ?? 0) >= mine0)
+        throw phoneBusy(phone);
       // Only from my own library, each one once, in the order given.
       const mine = async (ids) => {
         const want = [...new Set(ids)];
         if (!want.length || want.length > LIST_MAX || want.some((x) => !idOf(x))) throw new HttpError(400, 'Geçersiz parça');
-        const r = await c.query('SELECT id FROM music_tracks WHERE id = ANY($1::bigint[]) AND owner = $2 AND removed_at IS NULL', [want, me.id]);
+        // A passing copy is needed again from now on (sweepPassing); one it has just dropped isn't there any more.
+        await c.query('UPDATE music_tracks SET passing_at = now() WHERE id = ANY($1::bigint[]) AND owner = $2 AND passing_at IS NOT NULL', [want, me.id]);
+        const r = await c.query('SELECT id FROM music_tracks WHERE id = ANY($1::bigint[]) AND owner = $2 AND removed_at IS NULL AND arrived', [want, me.id]);
         if (r.rowCount !== want.length) throw new HttpError(404, 'Parça kütüphanende yok');
         return want;
       };
@@ -420,7 +554,18 @@ export const musicRoutes = {
         const ids = await mine(Array.isArray(b.tracks) ? b.tracks : [b.track]);
         await makeRoom(c, s, ids.length);
         const added = await append(c, room.id, ids, me.id);
-        if (!cur) await startRow(c, room.id, added[0], now, null);
+        if (!cur && !phone) await startRow(c, room.id, added[0], now, null);
+      } else if (b.action === 'ahead') {
+        if (!Array.isArray(b.tracks)) throw new HttpError(400, 'Geçersiz parça');
+        let ids = b.tracks.length ? await mine(b.tracks) : [];
+        // The phone asked before it knew the first of them had started: what plays doesn't come again right after.
+        if (cur && String(cur.added_by) === String(me.id)) ids = ids.slice(ids.indexOf(String(cur.track_id)) + 1);
+        const old = s.list.filter((t) => t !== cur && !t.ready && String(t.added_by) === String(me.id));
+        await c.query('DELETE FROM room_music_queue WHERE id = ANY($1::bigint[])', [old.map((t) => String(t.id))]);
+        const rest = s.list.filter((t) => !old.includes(t));
+        await makeRoom(c, { list: rest, index: rest.indexOf(cur) }, ids.length);
+        const added = ids.length ? await append(c, room.id, ids, me.id) : [];
+        if (!cur && !phone && b.start === true && added.length) await startRow(c, room.id, added[0], now, null);
       } else if (b.action === 'play') {
         guard(cur);
         const [id] = await mine([b.track]);
@@ -503,6 +648,7 @@ export const musicRoutes = {
         await setClock(c, room.id, null, null, null);
       } else throw new HttpError(400, 'Geçersiz müzik işlemi');
     });
+    if (phone && !WAITS.has(b.action)) endDjLive(room.id, phone.id);
     // Read again after the change (settle on the new clock), then out to every phone; the timer follows.
     const music = await roomMusic(room.id);
     await pushRoomMeta(room.id);

@@ -383,6 +383,9 @@ export function isNews(cur: GameTable | null, curVersion: number, next: GameTabl
   return !(cur && next.version === cur.version && next.mySeat === cur.mySeat && next.status === cur.status);
 }
 
+/** Whether the board a phone holds (`t`) is the brief's table: another game, or one waiting for players again, isn't. */
+export const isSameTable = (t: GameTable | null, b: TableBrief) => !!t && t.game === b.game && (b.status !== 'waiting' || t.status === 'waiting');
+
 /**
  * The key the hand's result waits on (components/tables/screen): set when this phone first sees the hand over, kept
  * while it stays over. Someone sitting down or getting up then makes a new version, which used to put the result away

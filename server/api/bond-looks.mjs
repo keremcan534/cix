@@ -313,6 +313,6 @@ export const bondLookRoutes = {
     const motion = await writeStored(`${name}.webp`, out.motion, 'image/webp');
     removeFiles([b.source]);
     await audited(db, a.id, 'bondlook.svga', { art, motion, px: out.px, bytes: out.motion.length, ...panelDetail(a) }, clientIp(req));
-    return { art, motion, px: out.px, bytes: out.motion.length };
+    return { art, motion, px: out.px, bytes: out.motion.length, note: out.note };
   },
 };

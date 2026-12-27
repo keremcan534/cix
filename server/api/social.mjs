@@ -1,7 +1,7 @@
 // Profiles, follows, blocks, reports and account deletion.
 //
 //   PATCH  /api/me      { name?, username?, gender?, birthDate?, city?, bio?, interests?, avatarUrl?, coverUrl? } → { user }
-//   DELETE /api/me                                        → { deleted: true }
+//   (DELETE /api/me: account-delete.mjs; what an erasure takes away is eraseAccount here)
 //   GET    /api/user?id=&visit=1                          → { user }  (public profile + counts (oneWay: Takipçi / Takip without friends) + relation; visit=1 from the profile screen records a visit;
 //                                                                       levels, friends, gifts, staff, extras and album: profiles.mjs;
 //                                                                       room: the room they are in now or null, presence-room.mjs;
@@ -25,9 +25,10 @@ import { HttpError, PLAN_PER_CALL, UUID, ageOf, allow, assertClean, auth, blocke
 import { crewSeen } from './crew-rule.mjs';
 import { cleanDisplayName, reservedName } from './display-name.mjs';
 import { CATEGORIES } from './contact-filter.mjs';
-import { assertRecentSignIn, withSignIn } from './auth.mjs';
+import { withSignIn } from './auth.mjs';
 import { notify } from './push.mjs';
 import { line } from './live-line.mjs';
+import { endRings } from './match-rings.mjs';
 import { autoFromReports } from './sanctions.mjs';
 import { adReport } from './ad-reports.mjs';
 import { announceLook, looksOf, revokeAllForDelete } from './economy.mjs';
@@ -37,15 +38,17 @@ import { eraseWelcomes } from './rank-room-welcome.mjs';
 import { eraseCustomEntry } from './rank-custom-entry.mjs';
 import { familyOf, leaveFamily } from './families.mjs';
 import { dropFromQueues } from './music.mjs';
-import { keyOf, removeFiles, removeUserFiles, verifyUpload } from './media.mjs';
+import { keyOf, removeFiles, verifyUpload } from './media.mjs';
 import { presenceOf, privacyMap, privacyOf, shownToViewer } from './privacy.mjs';
 import { cardsMore, medalsOf, privateMore, profileMore } from './profiles.mjs';
 import { cityDistance } from './city-coords.mjs';
+import { nearFrom, nearPage } from './nearby.mjs';
 import { eraseDecor } from './room-decor.mjs';
 import { shownRoomOf } from './presence-room.mjs';
 import { clearMarks, eraseMarks, profileMarksOf } from './profile-marks.mjs';
 import { endBondOnBlock } from './bonds.mjs';
 import { followersChanged } from './room-follow.mjs';
+import { lockSendAccounts } from './send-locks.mjs';
 import { live } from './live-settings.mjs';
 import { eraseChecks, genderChecked, sweepSoon } from './verify.mjs';
 import { shownGender, womanOk } from './woman-rule.mjs';
@@ -99,9 +102,29 @@ function linesOf(b) {
   if (b.type !== 'user' || !Array.isArray(b.lines) || b.lines.length > REPORT_LINES) throw new HttpError(400, `En fazla ${REPORT_LINES} sohbet satırı eklenebilir`);
   return b.lines.map((l) => {
     if (!l || typeof l !== 'object' || Array.isArray(l)) throw new HttpError(400, 'Geçersiz satır');
-    return { text: text(l.text, 1, 500, 'Satır'), at: fairAt(l.at) };
+    return { text: text(l.text, 1, 500, 'Satır'), at: fairAt(l.at), picked: l.picked === true };
   });
 }
+/**
+ * The direct messages the reporter picked (`messages`: their ids, at most REPORT_LINES; owners, 25 Dec 2026). Only with
+ * a report of a person; the route takes only those that person wrote to the reporter.
+ */
+function pickedOf(b) {
+  if (b.messages === undefined || b.messages === null) return [];
+  if (b.type !== 'user' || !Array.isArray(b.messages) || b.messages.length > REPORT_LINES) throw new HttpError(400, `En fazla ${REPORT_LINES} mesaj seçebilirsin`);
+  if (!b.messages.every((x) => Number.isSafeInteger(x) && x > 0)) throw new HttpError(400, 'Geçersiz mesaj');
+  return [...new Set(b.messages)];
+}
+/**
+ * A report staff can judge (owners, 25 Dec 2026: "bomboş kayıt bir işe yaramıyor"). An explanation counts from
+ * PROOF_NOTE characters; what an app writes by itself (the room's name, "Bire bir görüşme") is no explanation. The
+ * automatic messages the system sends in a person's name (auto-chat.mjs) are not their words.
+ */
+const PROOF_NOTE = 10;
+const PLACE_NOTE = /^(Oda: [^\n]*|Bire bir görüşme)$/;
+const AUTO_SOURCES = ['auto_streamer', 'auto_opener'];
+const isAuto = (source) => AUTO_SOURCES.includes(source);
+const explained = (note) => note.length >= PROOF_NOTE && !PLACE_NOTE.test(note);
 /** The room the report was made in (`room`, a person reported from a room): its id, or null. */
 function roomOf(b) {
   const v = b.room ?? (b.line && typeof b.line === 'object' ? b.line.room : null);
@@ -245,17 +268,45 @@ async function tellVisit(owner, visitor) {
   else notify([owner], { title: 'Profil ziyareti', body: 'Biri profiline baktı. Kim olduğunu abonelikle görebilirsin.', data: { type: 'visit' } });
 }
 
-/** The erasure of DELETE /api/me inside transaction `c`, for account `id` (its phone `phone`); also the admin's
- * deletion of test accounts (admin.mjs). */
+/**
+ * Takes account `id` off everything that is live, in the caller's transaction (its row locked): signed out everywhere,
+ * no notifications, out of calls, seats and game tables. "Hesabı sil" does this at once (account-delete.mjs), the
+ * erasure again for what came since.
+ */
+export async function leaveNow(c, id) {
+  await c.query('DELETE FROM push_tokens WHERE user_id = $1', [id]);
+  await c.query('DELETE FROM sessions WHERE user_id = $1', [id]);
+  // 1v1: out of the match queue, an open call ends (the paid rows stay as accounting records).
+  await c.query('DELETE FROM match_queue WHERE user_id = $1', [id]);
+  await endRings(c, [id]);
+  await c.query("UPDATE calls SET status = CASE WHEN status = 'live' THEN 'ended' ELSE 'cancelled' END, end_reason = 'deleted', ended_at = now() WHERE (caller = $1 OR callee = $1) AND status IN ('ringing', 'live')", [id]);
+  // Off any Patron koltuğu they sit on (boss-seat.mjs); the rooms read it empty.
+  await c.query('UPDATE rooms SET boss_id = NULL, boss_since = NULL, boss_until = NULL, boss_spent = 0 WHERE boss_id = $1', [id]);
+  // Their mic invites (room-social.mjs).
+  await c.query('DELETE FROM room_mic_invites WHERE from_user = $1 OR to_user = $1', [id]);
+  // The game table they opened, sit at or held a seat of in this hand (tables.mjs): free, kept only while it is played.
+  await c.query("DELETE FROM game_tables WHERE opened_by = $1 OR players @> ARRAY[$1::uuid] OR state->'held' ? $1::text", [id]);
+}
+
+/**
+ * The erasure of account `id` (its phone `phone`) inside transaction `c`: when "Hesabı sil"s wait is over
+ * (account-delete.mjs eraseDue), or at once by an admin (admin.mjs). Personal data goes: profile fields, phone number,
+ * sign-in key, the linked Google account and e-mail address (with their pending codes and phone checks), sessions, push
+ * tokens, follows, blocks, messages, contact-filter refusal counts, own rooms. The id, ledger, gifts and purchases stay,
+ * because financial records must be kept; they no longer point to anything personal. The phone number, the address, the
+ * Google account and the device are free again for a new account. Never refused for a mute: the sanction records and the
+ * device link stay, and a general mute still running moves to a new account made on the same device (sanctions.mjs
+ * carryMutes).
+ */
 export async function eraseAccount(c, id, phone) {
-    // Its row first, for the whole erasure: a follow under way (POST /api/follow, which key-locks both rows) finishes
+    // Its row first, for the whole erasure: a follow under way (POST /api/follow, which locks both rows) finishes
     // before, and its row goes below; one that comes later waits and finds the account gone. The UPDATE alone would
     // not wait for it when no key column changes (an account with no phone, device key or user name).
     await c.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [id]);
     await c.query(
       `UPDATE users SET name = 'Silinmiş hesap', username = NULL, gender = NULL, birth_date = NULL, city = NULL, bio = '',
          interests = '{}', avatar_url = NULL, cover_url = NULL, avatar_anim_url = NULL, avatar_anim_until = NULL, avatar_anim_src = NULL, voice_url = NULL, voice_ms = NULL, voice_at = NULL, device_key_hash = NULL, phone = NULL, equipped = '{}',
-         deleted_at = now() WHERE id = $1`,
+         deleted_at = now(), erase_at = NULL, erase_hold = NULL WHERE id = $1`,
       [id],
     );
     // Shop items are revoked (a special ID is free again); the rows stay as accounting records.
@@ -265,8 +316,7 @@ export async function eraseAccount(c, id, phone) {
     await c.query('DELETE FROM phone_claims WHERE user_id = $1', [id]);
     await c.query('DELETE FROM auth_identities WHERE user_id = $1', [id]);
     await c.query('DELETE FROM user_passwords WHERE user_id = $1', [id]);
-    await c.query('DELETE FROM push_tokens WHERE user_id = $1', [id]);
-    await c.query('DELETE FROM sessions WHERE user_id = $1', [id]);
+    await leaveNow(c, id);
     await c.query('DELETE FROM follows WHERE follower = $1 OR followee = $1', [id]);
     await c.query('DELETE FROM blocks WHERE blocker = $1 OR blocked = $1', [id]);
     await c.query('DELETE FROM profile_visits WHERE owner_id = $1 OR visitor_id = $1', [id]);
@@ -283,6 +333,8 @@ export async function eraseAccount(c, id, phone) {
     sweepSoon();
     // Gizlilik choices and the "Arama geçmişini temizle" mark (privacy.mjs, call-log.mjs).
     await c.query('DELETE FROM privacy_settings WHERE user_id = $1', [id]);
+    // The phone's approximate location and Uzaklığımı gizle (nearby.mjs).
+    await c.query('DELETE FROM user_nearby WHERE user_id = $1', [id]);
     // Bildirimler choices (notify-prefs.mjs).
     await c.query('DELETE FROM notify_settings WHERE user_id = $1', [id]);
     await c.query('DELETE FROM call_history_cleared WHERE user_id = $1', [id]);
@@ -293,7 +345,7 @@ export async function eraseAccount(c, id, phone) {
     await c.query('DELETE FROM profile_photos WHERE user_id = $1', [id]);
     // Özel albüm: the photos go (their files with the account's, media.mjs removeUserFiles); the unlocks stay as money records.
     await c.query('DELETE FROM private_album_photos WHERE user_id = $1', [id]);
-    await c.query('UPDATE users SET gender_hidden = false WHERE id = $1', [id]);
+    await c.query('UPDATE users SET gender_hidden = false, message_right_at = NULL WHERE id = $1', [id]);
     await c.query('DELETE FROM messages WHERE sender = $1 OR recipient = $1', [id]);
     // Their own wording of the automatic messages (auto-chat.mjs). The rights used and the sends stay as records; a
     // paid message still waiting for an answer goes back to its payer at its time (message-holds.mjs sweep).
@@ -302,9 +354,6 @@ export async function eraseAccount(c, id, phone) {
     await c.query('DELETE FROM chat_days WHERE lo = $1 OR hi = $1', [id]);
     // The wait after leaving a family as a streamer (families.mjs).
     await c.query('DELETE FROM family_cooldowns WHERE user_id = $1', [id]);
-    // 1v1: out of the match queue, an open call ends (the paid rows stay as accounting records).
-    await c.query('DELETE FROM match_queue WHERE user_id = $1', [id]);
-    await c.query("UPDATE calls SET status = CASE WHEN status = 'live' THEN 'ended' ELSE 'cancelled' END, end_reason = 'deleted', ended_at = now() WHERE (caller = $1 OR callee = $1) AND status IN ('ringing', 'live')", [id]);
     // Anlar: their posts (with the likes and comments on them), their likes and comments elsewhere.
     await c.query('DELETE FROM moment_likes WHERE user_id = $1', [id]);
     await c.query('DELETE FROM moment_comment_likes WHERE user_id = $1', [id]);
@@ -315,8 +364,9 @@ export async function eraseAccount(c, id, phone) {
     await c.query('DELETE FROM moments WHERE author = $1', [id]);
     await c.query('DELETE FROM contact_refusals WHERE user_id = $1', [id]);
     await c.query('DELETE FROM room_admins WHERE user_id = $1', [id]);
-    // Off any Patron koltuğu they sit on (boss-seat.mjs); the rooms read it empty.
-    await c.query('UPDATE rooms SET boss_id = NULL, boss_since = NULL, boss_until = NULL, boss_spent = 0 WHERE boss_id = $1', [id]);
+    // The events they entered as someone else's Süper Yönetici stay the room's, without the cover they uploaded (their
+    // files go with them, media.mjs removeUserFiles).
+    await c.query("UPDATE events SET cover_url = NULL, updated_at = now() WHERE created_by = $1 AND owner_id <> $1 AND position('/eventcover/' || $1::text || '/' IN cover_url) > 0", [id]);
     // Room music: no longer a DJ; their library goes, and with it what they had queued in rooms.
     await c.query('DELETE FROM room_djs WHERE user_id = $1', [id]);
     await c.query('UPDATE music_tracks SET removed_at = now() WHERE owner = $1 AND removed_at IS NULL', [id]);
@@ -345,15 +395,12 @@ export async function eraseAccount(c, id, phone) {
     await c.query('DELETE FROM agency_messages WHERE author = $1', [id]);
     // No longer an agency assistant (agency-assistants.mjs): no share from now on; the share records stay.
     await c.query("UPDATE agency_assistants SET ended_at = now(), end_reason = 'deleted' WHERE user_id = $1 AND ended_at IS NULL", [id]);
-    // Room social (room-social.mjs): their mic invites, poll votes and polls, and the follower invites they sent or
+    // Room social (room-social.mjs): their poll votes and polls, and the follower invites they sent or
     // that were for their account.
-    await c.query('DELETE FROM room_mic_invites WHERE from_user = $1 OR to_user = $1', [id]);
     await c.query('DELETE FROM room_poll_votes WHERE user_id = $1', [id]);
     await c.query('UPDATE room_polls SET closed_by = NULL WHERE closed_by = $1', [id]);
     await c.query('DELETE FROM room_polls WHERE creator = $1', [id]);
     await c.query('DELETE FROM room_follower_invites WHERE owner_id = $1 OR sent_by = $1', [id]);
-    // The game table they opened, sit at or held a seat of in this hand (tables.mjs): free, kept only while it is played.
-    await c.query("DELETE FROM game_tables WHERE opened_by = $1 OR players @> ARRAY[$1::uuid] OR state->'held' ? $1::text", [id]);
     // Following rooms (room-follow.mjs): the rooms they follow, who follows theirs, and their "room opened" notices.
     // The follow counts the room reads keep drop for theirs and each room they followed (at most ROOM_FOLLOW_MAX).
     await c.query('DELETE FROM room_follows WHERE owner_id = $1', [id]);
@@ -530,26 +577,6 @@ export const socialRoutes = {
     }
   },
 
-  /**
-   * Account deletion (Play and Apple require it in the app). Personal data goes: profile fields, phone number,
-   * sign-in key, the linked Google account and e-mail address (with their pending codes and phone checks),
-   * sessions, push tokens, follows, blocks, messages, contact-filter refusal counts, own rooms. The id, ledger,
-   * gifts and purchases stay, because financial records must be kept; they no longer point to anything personal.
-   * The phone number, the address, the Google account and the device are free again for a new account.
-   * Never refused for a mute (UK GDPR erasure; a ban already stops auth): the sanction records and the device
-   * link stay, and a general mute still running moves to a new account made on the same device
-   * (sanctions.mjs carryMutes).
-   */
-  async 'DELETE /api/me'(req) {
-    const u = await auth(req);
-    // For good, with every way in: only a recent sign-in, never a session that may have been taken (audit auth#4).
-    assertRecentSignIn(u);
-    await tx((c) => eraseAccount(c, u.id, u.phone));
-    // Their photos and music leave the storage too, once the account is gone.
-    removeUserFiles(u.id);
-    return { deleted: true };
-  },
-
   async 'GET /api/user'(req, url) {
     const me = await auth(req);
     const id = userId(url.searchParams.get('id'));
@@ -589,6 +616,7 @@ export const socialRoutes = {
     const looks = (await looksOf([u.id], db, me.id))[u.id] ?? null;
     // "Çevrimiçi" / "Son görülme" on the profile, as far as they (and I) show it (privacy.mjs presenceOf); none for me.
     const seen = id === me.id ? null : (await presenceOf(db, me.id, [id])).get(id);
+    const near = (await nearFrom(me.id, [id])).get(id);
     return {
       user: {
         ...shown,
@@ -609,6 +637,8 @@ export const socialRoutes = {
         // How far they are from me by our two cities (city-coords.mjs): none for me, for a city either of us didn't
         // give or that isn't in the table, and for a private profile (its city is hidden above).
         distance: id === me.id ? null : cityDistance(me.city, shown.city),
+        // By the two phones' approximate locations, when both have one (nearby.mjs); an older app reads only `distance`.
+        ...(near && { near }),
         // A private profile keeps its personal extras and album from people it doesn't follow, like age and city.
         ...(shown.private ? privateMore(more) : more),
         // Their medals (Vitrin's Madalyalar, the same rules) for the person card, only when asked: older apps don't.
@@ -668,13 +698,12 @@ export const socialRoutes = {
     }
     await liveUser(to);
     if (await blockedBetween(me.id, to)) throw new HttpError(403, 'Bu kişiyi takip edemezsin');
-    // The two accounts' key locks first, in id order (as the bond and gift routes take theirs): the row's foreign keys
-    // would take them follower-then-followee and could wait on a bond answer holding the other (a deadlock the
-    // concurrent money test found, 21 Nov 2026). Read again under the lock: an account erased meanwhile (eraseAccount
+    // The two accounts first, in id order (as the bond and gift routes take theirs): the row's foreign keys would take
+    // them follower-then-followee and could wait on a bond answer holding the other (a deadlock the concurrent money
+    // test found, 21 Nov 2026; why not FOR KEY SHARE: send-locks.mjs). Read again under the lock: an account erased meanwhile (eraseAccount
     // locks its row first) is gone, so no follow row outlives an erasure (profile counts rely on it, GET /api/user).
     const r = await tx(async (c) => {
-      const both = await c.query('SELECT id FROM users WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL ORDER BY id FOR KEY SHARE', [[me.id, to]]);
-      if (both.rowCount < 2) throw new HttpError(404, 'Kullanıcı bulunamadı');
+      if (!(await lockSendAccounts(c, [me.id, to]))) throw new HttpError(404, 'Kullanıcı bulunamadı');
       const f = await c.query('INSERT INTO follows (follower, followee) VALUES ($1, $2) ON CONFLICT DO NOTHING', [me.id, to]);
       // Mesajlar (owners, 22 Nov 2026): a new follow is a line in the two's private chat, "Seni takip etti", which only
       // the person followed sees (messages.mjs). At most one a day from the same follower (its ref, a server ref with
@@ -694,12 +723,12 @@ export const socialRoutes = {
    * blocks either way, deleted accounts and, for real people, the test accounts (crew-rule.mjs) are left out. `list`: 'home' (most recently active first), 'new' (newest
    * accounts first) or 'featured' (owners, 25 Nov 2026): this week's 1v1 score, highest first (featuredScores). A woman
    * sees the men who use 1v1 most (only those with a score); anyone else the agency streamers (all of them, the
-   * highest first).
+   * highest first). 'near' (28 Dec 2026): nearby.mjs nearPage, with `located`: whether it went by my phone's location.
    */
   async 'GET /api/discover'(req, url) {
     const me = await auth(req);
     const list = url.searchParams.get('list') ?? 'home';
-    if (!['home', 'new', 'featured'].includes(list)) throw new HttpError(400, 'Geçersiz liste');
+    if (!['home', 'new', 'featured', 'near'].includes(list)) throw new HttpError(400, 'Geçersiz liste');
     const featured = list === 'featured';
     const streamerOnly = `EXISTS (SELECT 1 FROM agency_streamers s WHERE s.streamer_id = u.id AND s.ended_at IS NULL AND s.contract = 'approved')`;
     // A woman sees the men with a score; anyone else the agency streamers.
@@ -726,7 +755,10 @@ export const socialRoutes = {
       ).rows;
     // Every call looked at every account (perf audit, Dec 2026). Now each list first reads the few who can be on it:
     let rows = null;
-    if (list === 'home') {
+    let located = false;
+    if (list === 'near') {
+      ({ rows, located } = await nearPage(me));
+    } else if (list === 'home') {
       // The people of the most recently seen sessions (index sessions_seen), those seen after the window's last one:
       // nobody outside is seen later, so when they fill the page after the filters, it is the whole list's first page.
       // Otherwise a wider window; with every session in it, every account is read (people never seen come last).
@@ -771,7 +803,10 @@ export const socialRoutes = {
     const users = await shownToViewer(db, me.id, rows.map((u) => ({ id: u.id, name: u.name, ...profileOf(u), online: !!u.seen && new Date(u.seen).getTime() > fresh, ...more[u.id], ...(choices.get(u.id)?.discoverBoost === false && { noBoost: true }) })));
     // How far each one is from me by our two cities (city-coords.mjs); none where a city is unknown or hidden.
     for (const u of users) u.distance = cityDistance(me.city, u.city);
-    return { users: users.map((u) => (u.private ? { ...u, country: null } : u)) };
+    // And by the two phones, where both have a location (nearby.mjs).
+    const near = await nearFrom(me.id, users.map((u) => u.id));
+    for (const u of users) if (near.has(u.id)) u.near = near.get(u.id);
+    return { ...(list === 'near' && { located }), users: users.map((u) => (u.private ? { ...u, country: null } : u)) };
   },
 
   /** Who `user` follows (default: me). Another person's list leaves out anyone either of us blocked. */
@@ -831,6 +866,7 @@ export const socialRoutes = {
     const note = b.note === undefined ? '' : text(b.note, 0, 500, 'Not');
     const said = lineOf(b);
     const lines = linesOf(b);
+    const wanted = pickedOf(b);
     const photos = reportPhotosOf(b.photos, me);
     let inRoom = roomOf(b);
     const target = REPORT_TARGETS[b.type];
@@ -844,6 +880,26 @@ export const socialRoutes = {
       if (day.rows[0].n >= REPORTS_PER_DAY) {
         throw Object.assign(new HttpError(429, `Bir günde en fazla ${REPORTS_PER_DAY} şikâyet gönderebilirsin. Yarın tekrar dene; acil bir durum varsa Destek merkezinden bize yaz.`), {
           extra: { code: 'reports_day' },
+        });
+      }
+    }
+    // The messages picked: only what this person wrote to me themselves.
+    const picks = wanted.length && b.id !== me.id
+      ? (await db.query('SELECT id, body FROM messages WHERE id = ANY($1::bigint[]) AND sender = $2 AND recipient = $3 AND source <> ALL($4) ORDER BY id', [wanted, b.id, me.id, [...AUTO_SOURCES, 'follow', 'call']])).rows
+      : [];
+    // Nothing for staff to judge by: refused, with what to add. A message, an Anlar post or a comment is its own
+    // evidence; a repeat of an open report only adds to it. An older app's report (it picks nothing) also passes with
+    // the person's room lines it sends along, or when they wrote to the reporter (copied below).
+    if (!repeat.rowCount && ['user', 'room', 'family'].includes(b.type) && !photos.length && !explained(note) && !said && !lines.length && !picks.length) {
+      const wrote = b.type === 'user' && !wanted.length && (await db.query(
+        `SELECT 1 FROM (SELECT m.sender, m.source FROM messages m
+                         WHERE LEAST(m.sender, m.recipient) = LEAST($1::uuid, $2::uuid) AND GREATEST(m.sender, m.recipient) = GREATEST($1::uuid, $2::uuid)
+                         ORDER BY m.id DESC LIMIT $3) t WHERE t.sender = $2::uuid AND t.source <> ALL($4) LIMIT 1`,
+        [me.id, b.id, REPORT_CHAT, [...AUTO_SOURCES, 'follow', 'call']],
+      )).rowCount;
+      if (!wrote) {
+        throw Object.assign(new HttpError(400, `Şikâyetinde bakacağımız bir şey yok. Ne olduğunu en az ${PROOF_NOTE} karakterle yaz ya da ekran görüntüsü ekle; ekibimiz buna bakarak karar verir.`), {
+          extra: { code: 'report_empty' },
         });
       }
     }
@@ -875,9 +931,9 @@ export const socialRoutes = {
     if (lines.length && b.id !== me.id) {
       await db.query('DELETE FROM report_room_lines WHERE report_id = $1', [reportId]);
       await db.query(
-        `INSERT INTO report_room_lines (report_id, n, sender, room_id, body, said_at)
-         SELECT $1, o.n, $2, $3, o.body, o.said_at FROM unnest($4::text[], $5::timestamptz[]) WITH ORDINALITY o(body, said_at, n)`,
-        [reportId, b.id, inRoom, lines.map((l) => l.text), lines.map((l) => l.at)],
+        `INSERT INTO report_room_lines (report_id, n, sender, room_id, body, said_at, picked)
+         SELECT $1, o.n, $2, $3, o.body, o.said_at, o.picked FROM unnest($4::text[], $5::timestamptz[], $6::boolean[]) WITH ORDINALITY o(body, said_at, picked, n)`,
+        [reportId, b.id, inRoom, lines.map((l) => l.text), lines.map((l) => l.at), lines.map((l) => l.picked)],
       );
     }
     // A direct message reported by the person it was sent to: a copy stays with the report as the staff's evidence
@@ -885,15 +941,18 @@ export const socialRoutes = {
     // copies nothing: a report doesn't open other people's chats to staff.
     let sender = null;
     let copied = null;
+    let byItself = false;
     if (b.type === 'message' && /^\d{1,18}$/.test(b.id)) {
       const copy = await db.query(
-        `INSERT INTO report_messages (report_id, message_id, sender, recipient, body, image_url, sent_at, voice_url, voice_ms)
-         SELECT $1, m.id, m.sender, m.recipient, m.body, m.image_url, m.created_at, m.voice_url, m.voice_ms FROM messages m WHERE m.id = $2 AND m.recipient = $3
-         ON CONFLICT (report_id) DO NOTHING RETURNING sender, body`,
+        `INSERT INTO report_messages (report_id, message_id, sender, recipient, body, image_url, sent_at, voice_url, voice_ms, source)
+         SELECT $1, m.id, m.sender, m.recipient, m.body, m.image_url, m.created_at, m.voice_url, m.voice_ms, m.source FROM messages m WHERE m.id = $2 AND m.recipient = $3
+         ON CONFLICT (report_id) DO NOTHING RETURNING sender, body, source`,
         [reportId, b.id, me.id],
       );
       sender = copy.rows[0]?.sender ?? null;
       copied = copy.rows[0]?.body ?? null;
+      // The system wrote it in their name: kept (marked) for staff, but it counts against nobody.
+      byItself = isAuto(copy.rows[0]?.source);
     }
     // Its sender, also on a repeat (the copy is already there): whose chat with the reporter is copied below.
     const dmWith = b.type === 'message' ? (sender ?? (await db.query('SELECT sender FROM report_messages WHERE report_id = $1 AND recipient = $2', [reportId, me.id])).rows[0]?.sender ?? null) : null;
@@ -903,12 +962,21 @@ export const socialRoutes = {
     const other = b.type === 'user' ? (b.id !== me.id ? b.id : null) : dmWith;
     if (other) {
       await db.query(
-        `INSERT INTO report_chats (report_id, message_id, sender, recipient, body, image_url, voice_url, voice_ms, sent_at, retracted_at)
-         SELECT $1, m.id, m.sender, m.recipient, m.body, m.image_url, m.voice_url, m.voice_ms, m.created_at, m.retracted_at FROM messages m
+        `INSERT INTO report_chats (report_id, message_id, sender, recipient, body, image_url, voice_url, voice_ms, sent_at, retracted_at, source)
+         SELECT $1, m.id, m.sender, m.recipient, m.body, m.image_url, m.voice_url, m.voice_ms, m.created_at, m.retracted_at, m.source FROM messages m
           WHERE LEAST(m.sender, m.recipient) = LEAST($2::uuid, $3::uuid) AND GREATEST(m.sender, m.recipient) = GREATEST($2::uuid, $3::uuid)
           ORDER BY m.id DESC LIMIT $4
          ON CONFLICT (report_id, message_id) DO NOTHING`,
         [reportId, me.id, other, REPORT_CHAT],
+      );
+    }
+    // The ones picked, marked; an older one than those 20 is copied too. A repeat adds its picks to the earlier ones.
+    if (picks.length) {
+      await db.query(
+        `INSERT INTO report_chats (report_id, message_id, sender, recipient, body, image_url, voice_url, voice_ms, sent_at, retracted_at, source, picked)
+         SELECT $1, m.id, m.sender, m.recipient, m.body, m.image_url, m.voice_url, m.voice_ms, m.created_at, m.retracted_at, m.source, true FROM messages m WHERE m.id = ANY($2::bigint[])
+         ON CONFLICT (report_id, message_id) DO UPDATE SET picked = true`,
+        [reportId, picks.map((m) => m.id)],
       );
     }
     // A room chat line (Mesajı şikâyet et, owners 16 Dec 2026): kept with the report as the reporter's phone showed it
@@ -924,10 +992,17 @@ export const socialRoutes = {
     }
     // Another app's ad in the reported line (ad-reports.mjs): a warning for staff, and the sender muted at once for a
     // direct message (the server's own copy) or once enough people reported their room lines. Never fails the report.
-    const ad = sender ? { place: 'dm', sender, body: copied } : said && b.id !== me.id ? { place: 'room', sender: b.id, body: said.text, roomId: room } : null;
-    if (ad) await adReport({ reportId: r.rows[0].id, reporter: me.id, ...ad }).catch((e) => console.error('ad report', e.message));
+    // Lines picked in the report of a person go the same way (direct messages first), until one is an ad.
+    const toCheck = [];
+    if (sender && !byItself) toCheck.push({ place: 'dm', sender, body: copied });
+    if (b.type === 'user' && b.id !== me.id) {
+      if (said) toCheck.push({ place: 'room', sender: b.id, body: said.text, roomId: room });
+      for (const m of picks) toCheck.push({ place: 'dm', sender: b.id, body: m.body, picked: true });
+      for (const l of lines) if (l.picked) toCheck.push({ place: 'room', sender: b.id, body: l.text, roomId: inRoom, picked: true });
+    }
+    for (const line of toCheck) if (await adReport({ reportId, reporter: me.id, ...line }).catch((e) => void console.error('ad report', e.message))) break;
     // Many people reporting one account (or messages it sent): the category's policy step (sanctions.mjs). Never fails the report.
-    const accused = b.type === 'user' && b.id !== me.id ? b.id : sender;
+    const accused = b.type === 'user' && b.id !== me.id ? b.id : byItself ? null : sender;
     if (accused) await autoFromReports(accused, reason).catch((e) => console.error('auto sanction', e.message));
     return { ok: true, reported: true, updated: r.rows[0].updated };
   },

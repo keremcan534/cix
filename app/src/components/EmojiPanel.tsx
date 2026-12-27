@@ -53,7 +53,8 @@ class TabSwipe {
  * `fill`: the panel fills the box it is given (a room lays it over its chat, components/room/fit-stage) and its lists
  * scroll inside it; otherwise it is as tall as its content, its lists at most four rows.
  */
-export function EmojiPanel({ onPick, hint, onAnimate, onClose, fill }: { onPick: (e: string) => void; hint?: string; onAnimate?: (animationId: string) => void; onClose?: () => void; fill?: boolean }) {
+/** `onGo`: before a press here opens another page (VIP, Rütbe), for a panel in a window that would stay over it. */
+export function EmojiPanel({ onPick, hint, onAnimate, onClose, onGo, fill }: { onGo?: () => void; onPick: (e: string) => void; hint?: string; onAnimate?: (animationId: string) => void; onClose?: () => void; fill?: boolean }) {
   const close = useRef(onClose);
   useEffect(() => {
     close.current = onClose;
@@ -276,15 +277,22 @@ export function EmojiPanel({ onPick, hint, onAnimate, onClose, fill }: { onPick:
               key={a.animation_id}
               onPress={() => {
                 if (on) return setMicFx(null);
-                const err = buyMicFx(a.animation_id);
-                if (err) showAlert('Alınamadı', err);
+                const take = () => {
+                  const err = buyMicFx(a.animation_id);
+                  if (err) showAlert('Alınamadı', err);
+                };
+                if (owned || a.is_free || !(a.coin_price > 0)) return take();
+                showAlert(a.name, `${a.coin_price.toLocaleString('tr-TR')} jeton karşılığında bu mikrofon efekti alınsın mı?`, [
+                  { text: 'Vazgeç', style: 'cancel' },
+                  { text: 'Satın al', onPress: take },
+                ]);
               }}
               style={[styles.fx, on && styles.fxOn]}
               accessibilityLabel={`${a.name} mikrofon efekti`}
             >
               <AssetView asset={a.preview_asset} size={18} />
               <Text style={styles.fxText}>{a.name}</Text>
-              <Text style={styles.fxPrice}>{on ? '✓ Açık' : owned || a.is_free ? 'Kullan' : `${a.coin_price}`}</Text>
+              <Text style={styles.fxPrice}>{on ? '✓ Açık' : owned || a.is_free ? 'Kullan' : a.coin_price.toLocaleString('tr-TR')}</Text>
             </Pressable>
           );
         })}
@@ -338,7 +346,7 @@ export function EmojiPanel({ onPick, hint, onAnimate, onClose, fill }: { onPick:
           <Text style={styles.section}>{rankList.tier ? 'Rütbe Emojileri · kademen yükseldikçe daha çok emoji açılır' : 'Rütbe Emojileri · rütbe alınca açılır'}</Text>
           <View style={styles.grid}>{rankList.emoji.map(rankCell)}</View>
           {!rankList.emoji.every((e) => e.open) && (
-            <Pressable onPress={() => router.push({ pathname: '/vip', params: { tab: 'noble' } })} style={styles.unlock} accessibilityRole="button">
+            <Pressable onPress={() => (onGo?.(), router.push({ pathname: '/vip', params: { tab: 'noble' } }))} style={styles.unlock} accessibilityRole="button">
               <Text style={{ color: '#fff', fontWeight: '700' }}>{rankList.tier ? 'Rütbeni Yükselt' : 'Rütbe Al'}</Text>
             </Pressable>
           )}
@@ -362,7 +370,7 @@ export function EmojiPanel({ onPick, hint, onAnimate, onClose, fill }: { onPick:
         </ScrollView>
       ) : pack ? (
         <ScrollView style={list} nestedScrollEnabled>
-          <View style={[styles.grid, locked && { opacity: 0.4 }]}>{pack.stickers.map((x) => (pack.roomOnly || isBigArt(x.id) ? moveCell(x) : stickerCell(x)))}</View>
+          <View style={[styles.grid, styles.gridMid, locked && { opacity: 0.4 }]}>{pack.stickers.map((x) => (pack.roomOnly || isBigArt(x.id) ? moveCell(x) : stickerCell(x)))}</View>
         </ScrollView>
         ) : null}
       </View>
@@ -375,12 +383,19 @@ export function EmojiPanel({ onPick, hint, onAnimate, onClose, fill }: { onPick:
         <Pressable
           style={styles.unlock}
           onPress={() => {
-            if (pack.minVip && !pack.price) return router.push('/vip');
-            const err = buyEmojiPack(pack.id);
-            if (err) showAlert('Açılamadı', err);
+            if (pack.minVip && !pack.price) return onGo?.(), router.push('/vip');
+            const open = () => {
+              const err = buyEmojiPack(pack.id);
+              if (err) showAlert('Açılamadı', err);
+            };
+            if (!(pack.price > 0)) return open();
+            showAlert(pack.name, `${pack.price.toLocaleString('tr-TR')} jeton karşılığında kalıcı olarak alınsın mı?`, [
+              { text: 'Vazgeç', style: 'cancel' },
+              { text: 'Satın al', onPress: open },
+            ]);
           }}
         >
-          <Text style={{ color: '#fff', fontWeight: '700' }}>{pack.minVip && !pack.price ? `VIP ${pack.minVip} ile açılır` : `${pack.stage ? 'Sahne' : 'Çıkartma'} paketini aç · 🪙 ${pack.price}`}</Text>
+          <Text style={{ color: '#fff', fontWeight: '700' }}>{pack.minVip && !pack.price ? `VIP ${pack.minVip} ile açılır` : `${pack.stage ? 'Sahne' : 'Çıkartma'} paketini aç · 🪙 ${pack.price.toLocaleString('tr-TR')}`}</Text>
         </Pressable>
       )}
     </View>
@@ -410,6 +425,8 @@ const useStyles = makeStyles(({ colors, semantic, dark }) => ({
   tabActive: { backgroundColor: colors.cardAlt },
   tabText: { color: colors.text, fontSize: 12, fontWeight: '600' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', padding: 6, minHeight: 60 },
+  // A pack whose last row isn't full: that row stands in the middle, no hole at its end.
+  gridMid: { justifyContent: 'center' },
   stickerCell: { width: '20%', alignItems: 'center', paddingVertical: 6 },
   rankLock: { position: 'absolute', top: 4, right: '22%', width: 16, height: 16, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.55)' },
   moveCell: { width: '33.33%', alignItems: 'center', gap: 4, paddingVertical: 8, paddingHorizontal: 4 },

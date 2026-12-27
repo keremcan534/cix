@@ -79,8 +79,9 @@ const KINDS = {
   // checked (an MP4 sound file within the family's longest voice note) before the chat shows it.
   familychat: { types: ['image/jpeg', 'image/png', 'image/webp', 'image/heic'], max: 8 * 1024 * 1024, may: inAFamily, refused: 'Aile sohbetine yalnız ailenin üyeleri fotoğraf gönderir' },
   familyvoice: { types: ['audio/mp4', 'audio/x-m4a', 'audio/m4a'], max: 3 * 1024 * 1024, may: inAFamily, refused: 'Aile sohbetine yalnız ailenin üyeleri sesli mesaj gönderir' },
-  // An event's cover (events.mjs), cut to 1280 × 720 on the phone: for owners of an open room, who apply for events.
-  eventcover: { types: ['image/jpeg', 'image/png', 'image/webp'], max: 2 * 1024 * 1024, may: hasOpenRoom, refused: 'Etkinlik kapağını açık bir odası olan oda sahibi yükler' },
+  // An event's cover (events.mjs), cut to 1280 × 720 on the phone: for those who apply for events, the owner and the
+  // Süper Yönetici of an open room (as with its cover).
+  eventcover: { types: ['image/jpeg', 'image/png', 'image/webp'], max: 2 * 1024 * 1024, may: mayChangeCover, refused: 'Etkinlik kapağını oda sahibi veya Süper Yönetici yükler' },
   // Yönetim › Hediyeler (custom-gifts.mjs), admins only: a gift's icon (a transparent PNG or WebP), its ready stacked
   // video, or a transparent source the server turns into one (a WebM, a ProRes .mov or an SVGA animation). The
   // company's files, like a notice's picture.
@@ -158,7 +159,7 @@ async function mayEditFamily(uid) {
   const m = (await db.query('SELECT fm.rank FROM family_members fm JOIN families f ON f.id = fm.family_id AND f.closed_at IS NULL WHERE fm.user_id = $1', [uid])).rows[0];
   return !!m && rankStep(m.rank) <= familyRulesOf(live()).perms.profile;
 }
-/** Whether `uid` may change some open room's cover: its owner or a Süper Yönetici of it (room-decor.mjs). */
+/** Whether `uid` may change some open room's cover or its events': its owner or a Süper Yönetici of it (room-decor.mjs, events.mjs). */
 async function mayChangeCover(uid) {
   if (await hasOpenRoom(uid)) return true;
   return (await db.query('SELECT 1 FROM room_admins a JOIN rooms r ON r.id = a.room_id WHERE a.user_id = $1 AND a.super AND r.closed_at IS NULL LIMIT 1', [uid])).rowCount > 0;
@@ -648,6 +649,38 @@ function spendDaily(uid, size) {
   daily.set(uid, { day, bytes: used + size });
 }
 
+/** A signed address for one new file of `uid`: this kind, type and size, for ten minutes. */
+export function uploadAddress(kind, uid, contentType, size) {
+  const key = newKey(kind, uid, contentType);
+  // Write-once (If-None-Match: *, signed, so it must be sent): the address can't put other bytes over a file once
+  // the server has checked it (the face check's portrait, a voice clip, an album photo are read back, then used
+  // by their address). Every app sends `headers` as given; R2 evaluates it atomically. Not for staff's kinds:
+  // they upload from the app's web version too, where the bucket's CORS rule allows only content-type
+  // (docs/HEDIYE_YONETIMI.md), and a staff file isn't checked against the one who uploaded it.
+  const once = KINDS[kind].admin ? {} : { 'if-none-match': '*' };
+  // The address and the size are signed, the type isn't: Expo's fetch on the phone sends a file with the
+  // file's own type, which is empty for a file read from the phone, and the storage refused that against a
+  // signed type (403). The type is checked where the file is used (verifyUpload). It still goes back for the
+  // phone to send, as the storage keeps it with the file.
+  const headers = { 'content-type': contentType, ...once };
+  const uploadUrl = presign({
+    method: 'PUT',
+    url: `${endpointOf()}/${env.S3_BUCKET}/${key}`,
+    region: env.S3_REGION ?? 'auto',
+    accessKey: env.S3_KEY,
+    secretKey: env.S3_SECRET,
+    expires: EXPIRES,
+    headers: { 'content-length': String(size), ...once },
+  });
+  return { uploadUrl, method: 'PUT', headers, publicUrl: storedUrl(key), expiresIn: EXPIRES };
+}
+
+/** The type and size a file of this kind may have; throws the sentence to show. */
+export function checkUpload(kind, contentType, size) {
+  if (!KINDS[kind].types.includes(contentType)) throw new HttpError(400, 'Bu dosya türü yüklenemez');
+  if (!Number.isSafeInteger(size) || size < 1 || size > kindMax(kind, contentType)) throw tooBig(kindMax(kind, contentType), Number.isSafeInteger(size) ? size : 0);
+}
+
 export const mediaRoutes = {
   async 'POST /api/media/upload-url'(req) {
     const u = await auth(req);
@@ -659,30 +692,8 @@ export const mediaRoutes = {
     if (!k) throw new HttpError(400, 'Geçersiz yükleme türü');
     if (k.admin && u.role !== 'admin') throw new HttpError(403, 'Yönetici hesabı gerekli');
     if (k.may && !(await k.may(u.id))) throw new HttpError(403, k.refused);
-    if (!k.types.includes(contentType)) throw new HttpError(400, 'Bu dosya türü yüklenemez');
-    if (!Number.isSafeInteger(size) || size < 1 || size > kindMax(kind, contentType)) throw tooBig(kindMax(kind, contentType), Number.isSafeInteger(size) ? size : 0);
+    checkUpload(kind, contentType, size);
     if (u.role !== 'admin') spendDaily(u.id, size);
-    const key = newKey(kind, u.id, contentType);
-    // Write-once (If-None-Match: *, signed, so it must be sent): the address can't put other bytes over a file once
-    // the server has checked it (the face check's portrait, a voice clip, an album photo are read back, then used
-    // by their address). Every app sends `headers` as given; R2 evaluates it atomically. Not for staff's kinds:
-    // they upload from the app's web version too, where the bucket's CORS rule allows only content-type
-    // (docs/HEDIYE_YONETIMI.md), and a staff file isn't checked against the one who uploaded it.
-    const once = k.admin ? {} : { 'if-none-match': '*' };
-    // The address and the size are signed, the type isn't: Expo's fetch on the phone sends a file with the
-    // file's own type, which is empty for a file read from the phone, and the storage refused that against a
-    // signed type (403). The type is checked where the file is used (verifyUpload). It still goes back for the
-    // phone to send, as the storage keeps it with the file.
-    const headers = { 'content-type': contentType, ...once };
-    const uploadUrl = presign({
-      method: 'PUT',
-      url: `${endpointOf()}/${env.S3_BUCKET}/${key}`,
-      region: env.S3_REGION ?? 'auto',
-      accessKey: env.S3_KEY,
-      secretKey: env.S3_SECRET,
-      expires: EXPIRES,
-      headers: { 'content-length': String(size), ...once },
-    });
-    return { uploadUrl, method: 'PUT', headers, publicUrl: `${env.S3_PUBLIC_URL.replace(/\/$/, '')}/${key}`, expiresIn: EXPIRES };
+    return uploadAddress(kind, u.id, contentType, size);
   },
 };

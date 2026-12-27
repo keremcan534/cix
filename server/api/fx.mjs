@@ -33,6 +33,8 @@ export const FX_VIDEOS = {
   },
   entry: { dragon: 'ejderha.mp4' },
 };
+/** The app's own shop entry effects with a clip here: the item's sku → the clip's name in FX_VIDEOS.entry. */
+export const ENTRY_CLIPS = Object.freeze({ 'en-dragon': 'dragon' });
 
 /** An MP4's length in ms from its movie header (moov › mvhd); 0 when it can't be read. */
 export function mp4Duration(buf) {
@@ -93,9 +95,15 @@ const fx = () => (loaded ??= load());
 
 /**
  * GET /api/catalog `fx`: [{kind: 'gift' | 'entry', id, url, bytes, ms}], the gifts hidden in Canlı ayarlar left out,
- * and those whose clip Yönetim › Hediyeler replaced or stopped (`replaced`, custom-gifts.mjs replacedClips).
+ * and those whose clip Yönetim › Hediyeler replaced or stopped (`replaced`, custom-gifts.mjs replacedClips); an app's
+ * entry effect given another video in Mağaza plays that one (`entries`, shop-items.mjs replacedEntries).
  */
-export const fxCatalog = (giftsHidden = new Set(), replaced = new Set()) => fx().list.filter((x) => !(x.kind === 'gift' && (giftsHidden.has(x.id) || replaced.has(x.id))));
+export const fxCatalog = (giftsHidden = new Set(), replaced = new Set(), entries = new Map()) =>
+  fx()
+    .list.filter((x) => !(x.kind === 'gift' && (giftsHidden.has(x.id) || replaced.has(x.id))))
+    .map((x) => (x.kind === 'entry' && entries.has(x.id) ? { ...x, ...entries.get(x.id) } : x));
+/** The clip of one of the app's own shop entry effects ({ url, bytes, ms }), or null when it has none. */
+export const entryClip = (sku) => fx().list.find((x) => x.kind === 'entry' && x.id === ENTRY_CLIPS[sku]) ?? null;
 /** A gift's own clip here ({ url, bytes, ms }), or null: the panel shows and plays it. */
 export const giftClip = (id) => fx().list.find((x) => x.kind === 'gift' && x.id === id) ?? null;
 

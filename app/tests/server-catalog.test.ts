@@ -221,6 +221,20 @@ describe('Sunucu kataloğu uygulamayla aynı', () => {
     assert.deepEqual(family.FAMILY_RATES, RULES.familyRates);
   });
 
+  test('balonların ve ses halkalarının görünüşü: panelin Düzenle formu uygulamanın çizdiğinden başlar', async () => {
+    const { APP_LOOKS } = await import('../../server/api/app-looks.mjs');
+    const { SHOP_BUBBLES } = await import('@/data/bubbles');
+    const own = (kind: string) => COSMETICS.filter((c) => c.kind === kind).map((c) => c.id);
+    assert.deepEqual(Object.keys(APP_LOOKS).sort(), [...own('bubble'), ...own('wave')].sort());
+    for (const id of own('bubble')) {
+      const body = SHOP_BUBBLES[id]?.body ?? COSMETICS.find((c) => c.id === id)!.color;
+      assert.deepEqual([...APP_LOOKS[id as 'bb-candy'].colors], [...body], id);
+    }
+    // The waves' styles are in the component that draws them, read as text (it needs React Native).
+    const drawn = fs.readFileSync(path.join(import.meta.dirname, '..', 'src', 'components', 'room', 'voice-wave.tsx'), 'utf8');
+    for (const id of own('wave')) assert.ok(new RegExp(`'${id}': \\([a-z]*\\) => \\(\\{ style: '${APP_LOOKS[id as 'wv-gold'].style}'`).test(drawn), id);
+  });
+
   test('odanın yetkili kontenjanı (sahip dahil) ve tek Süper Yönetici sunucudakiyle aynı', () => {
     // room-rules.mjs reaches the database through core.mjs, so it is read as text (as live-music.test.ts reads DJ_LIMITS).
     const rules = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'server', 'api', 'room-rules.mjs'), 'utf8');

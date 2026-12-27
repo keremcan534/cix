@@ -1,0 +1,24 @@
+// Resimlerin telefonda saklandığı yer: React Native's image cache on the phone's storage, larger (ImageCachePackage).
+// plugins/with-image-cache.js puts it in the app.
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.similarclub'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.similarimagecache"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+  lintOptions {
+    abortOnError false
+  }
+}
+
+dependencies {
+  implementation 'com.facebook.react:react-android'
+}

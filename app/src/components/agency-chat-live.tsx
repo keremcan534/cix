@@ -4,7 +4,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useLocalSearchParams } from 'expo-router';
 import { router } from '@/lib/router';
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { FlatList, Pressable, ScrollView, View, type ListRenderItem } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -12,15 +12,20 @@ import { EmojiText } from '@/components/ReactionArt';
 import { RoomShareChip } from '@/components/room-share-chip';
 import { KeyboardAvoid } from '@/components/keyboard-avoid';
 import { Text, TextInput } from '@/components/text';
+import { MentionPicks } from '@/components/mention-picks';
 import { Avatar, GradientButton, Header, StateIcon } from '@/components/ui';
 import { showAlert } from '@/lib/alert';
 import { message, myServerId, rememberUser } from '@/lib/live';
 import { followRoute } from '@/data/presence';
+import { tapHaptic } from '@/lib/haptics';
 import * as ac from '@/lib/live/agency-chat';
+import { onLine } from '@/lib/live/live-line';
 import { useMyServerAgency } from '@/lib/live/me-stats';
 import { everyWhileActive } from '@/lib/live/while-active';
 import { agencyScreensHidden } from '@/lib/me-view';
 import { goBack } from '@/lib/nav';
+import { markAgencyChatOpen } from '@/lib/open-chat';
+import { insertMention, mentionedIds, mentionQuery } from '@/lib/room-mention';
 import { useApp } from '@/store';
 import { makeStyles, useTheme } from '@/theme';
 
@@ -41,10 +46,14 @@ export function LiveAgencyChat() {
   const [members, setMembers] = useState<ac.AgencyChatMember[] | null>(null);
   const [closed, setClosed] = useState(false);
   const [draft, setDraft] = useState('');
+  // People picked from the @ list or by a long press on their photo; those whose name is still in the line are told.
+  const [named, setNamed] = useState<{ id: string; name: string }[]>([]);
   const [sending, setSending] = useState(false);
   const [tries, setTries] = useState(0);
   const list = useRef<FlatList<ac.AgencyChatMessage>>(null);
+  const field = useRef<ComponentRef<typeof TextInput>>(null);
   const last = useRef<string | undefined>(undefined);
+  const atEnd = useRef(true);
   const me = myServerId();
   // A woman streaming for an agency comes from Ben's box and never sees the agency's page (lib/me-view).
   const { me: my } = useApp();
@@ -70,6 +79,7 @@ export function LiveAgencyChat() {
     setShownGid(gid);
     setMsgs(null);
     setMembers(null);
+    setNamed([]);
     setClosed(false);
   }
 
@@ -91,9 +101,14 @@ export function LiveAgencyChat() {
     void pull();
     // Not while the app is in the background with a room open (its timers go on there); once on the way back.
     const stop = everyWhileActive(() => void pull(), CHAT_MS);
+    // A line that names me is read at once; its notification stays silent while this chat is on screen.
+    const off = onLine((e) => e.type === 'agency_chat' && e.agency === gid && void pull());
+    const left = markAgencyChatOpen(gid);
     return () => {
       on = false;
       stop();
+      off();
+      left();
     };
   }, [gid]);
 
@@ -118,15 +133,53 @@ export function LiveAgencyChat() {
   const onlineCount = sorted.filter((m) => m.online === true || m.room).length;
   // Stable, so a keystroke or a read that brought nothing redraws no row (the rows are memo).
   const renderMember = useCallback<ListRenderItem<ac.AgencyChatMember>>(({ item }) => <MemberRow m={item} me={me} />, [me]);
-  const renderMessage = useCallback<ListRenderItem<ac.AgencyChatMessage>>(({ item }) => <MessageRow m={item} mine={item.author.id === me} />, [me]);
+  const names = useMemo(() => (members ?? []).map((m) => m.name), [members]);
+  const myName = members?.find((m) => m.id === me)?.name;
+  const others = useMemo(() => (members ?? []).filter((m) => m.id !== me), [members, me]);
+  const name = (p: { id: string; name: string }) => {
+    setDraft((d) => insertMention(d, p.name));
+    setNamed((xs) => [...xs, { id: p.id, name: p.name }]);
+  };
+  // The members didn't come on opening (a weak network): an "@" asks for them again.
+  const asking = mentionQuery(draft) !== null;
+  useEffect(() => {
+    if (!asking || members || !gid) return;
+    let on = true;
+    ac.members(gid).then(
+      (m) => on && setMembers(m),
+      () => undefined,
+    );
+    return () => {
+      on = false;
+    };
+  }, [asking, members, gid]);
+  // A long press on someone's photo writes "@Name " into the line, as in the family chat (owners, 27 Dec 2026).
+  const callOut = (p: { id: string; name: string }) => {
+    if (group?.passive) return;
+    if (members && !members.some((m) => m.id === p.id)) return showAlert(p.name, 'Artık ajansta değil; ondan bahsedemezsin.');
+    tapHaptic();
+    name(p);
+    field.current?.focus();
+  };
+  const callOutRef = useRef(callOut);
+  useEffect(() => {
+    callOutRef.current = callOut;
+  });
+  const onName = useCallback((p: { id: string; name: string }) => callOutRef.current(p), []);
+  const renderMessage = useCallback<ListRenderItem<ac.AgencyChatMessage>>(
+    ({ item }) => <MessageRow m={item} mine={item.author.id === me} forMe={!!me && item.author.id !== me && !!item.mentions?.includes(me)} names={names} myName={myName} onName={onName} />,
+    [me, names, myName, onName],
+  );
 
   const send = async () => {
     const t = draft.trim();
     if (!t || sending || !gid) return;
     setSending(true);
     try {
-      const m = await ac.say(gid, t);
-      setDraft('');
+      const m = await ac.say(gid, t, mentionedIds(t, named, others));
+      atEnd.current = true;
+      setDraft((d) => (d.trim() === t ? '' : d));
+      setNamed([]);
       setMsgs((cur) => ac.mergeMessages(cur ?? [], [m]));
     } catch (e) {
       showAlert('Gönderilemedi', message(e));
@@ -208,7 +261,12 @@ export function LiveAgencyChat() {
                 data={msgs ?? []}
                 keyExtractor={(m) => m.id}
                 contentContainerStyle={{ padding: 12, gap: 8, flexGrow: 1 }}
-                onContentSizeChange={() => list.current?.scrollToEnd({ animated: false })}
+                // Follows new lines only while I am at the end: someone reading older ones isn't pulled down.
+                onContentSizeChange={() => atEnd.current && list.current?.scrollToEnd({ animated: false })}
+                scrollEventThrottle={100}
+                onScroll={({ nativeEvent: { contentOffset, layoutMeasurement, contentSize } }) => {
+                  atEnd.current = contentOffset.y + layoutMeasurement.height >= contentSize.height - 80;
+                }}
                 ListEmptyComponent={<Text style={[styles.dim, styles.center]}>{!msgs ? 'Yükleniyor…' : group.passive ? 'Bu sohbette mesaj yok.' : 'Henüz mesaj yok. İlk merhabayı sen yaz.'}</Text>}
                 renderItem={renderMessage}
               />
@@ -217,11 +275,14 @@ export function LiveAgencyChat() {
                   <Text style={[styles.dim, { flex: 1, textAlign: 'center' }]}>Ajans kapandı. Bu sohbet pasif; yalnızca okunur.</Text>
                 </View>
               ) : (
+                <View>
+                <MentionPicks draft={draft} people={others} badge={(p) => (p.role === 'streamer' ? null : <Text style={styles.role}>{ac.ROLE_LABEL[p.role]}</Text>)} onPick={name} />
                 <View style={styles.composer}>
-                  <TextInput value={draft} onChangeText={setDraft} placeholder="Ajansına yaz" placeholderTextColor={colors.textDim} style={[styles.input, { flex: 1 }]} maxLength={500} onSubmitEditing={send} returnKeyType="send" />
+                  <TextInput ref={field} value={draft} onChangeText={setDraft} placeholder="Ajansına yaz" placeholderTextColor={colors.textDim} style={[styles.input, { flex: 1 }]} maxLength={500} onSubmitEditing={send} returnKeyType="send" />
                   <Pressable onPress={send} disabled={sending} style={[styles.send, { backgroundColor: draft.trim() ? colors.primary : colors.cardAlt }]} accessibilityLabel="Gönder">
                     <Ionicons name="send" size={18} color="#fff" />
                   </Pressable>
+                </View>
                 </View>
               )}
             </KeyboardAvoid>
@@ -264,19 +325,29 @@ const MemberRow = memo(function MemberRow({ m, me }: { m: ac.AgencyChatMember; m
 });
 
 /** One chat line. Memo: a line already shown keeps its object (mergeMessages), so it is drawn once. */
-const MessageRow = memo(function MessageRow({ m, mine }: { m: ac.AgencyChatMessage; mine: boolean }) {
+type MessageRowProps = {
+  m: ac.AgencyChatMessage;
+  mine: boolean;
+  /** It names me (@): marked in gold. */
+  forMe: boolean;
+  names: string[];
+  myName?: string;
+  /** A long press on the writer's photo: "@Name " into my line. */
+  onName: (p: { id: string; name: string }) => void;
+};
+const MessageRow = memo(function MessageRow({ m, mine, forMe, names, myName, onName }: MessageRowProps) {
   const styles = useStyles();
   const { colors } = useTheme();
   return (
     <View style={[styles.msgRow, mine && { flexDirection: 'row-reverse' }]}>
       {!mine && (
-        <Pressable onPress={() => openProfile(m.author.id)} accessibilityLabel={`${m.author.name} profili`}>
+        <Pressable onPress={() => openProfile(m.author.id)} onLongPress={() => onName(m.author)} delayLongPress={300} accessibilityLabel={`${m.author.name} profili`} accessibilityHint="Basılı tutunca adı mesajına yazılır">
           <Avatar uri={m.author.avatarUrl ?? undefined} name={m.author.name} size={32} />
         </Pressable>
       )}
-      <View style={[styles.bubble, { backgroundColor: mine ? colors.primary : colors.card }]}>
+      <View style={[styles.bubble, { backgroundColor: mine ? colors.primary : colors.card }, forMe && styles.bubbleForMe]}>
         {!mine && <Text style={styles.author}>{m.author.name}</Text>}
-        <EmojiText text={m.text} style={[styles.msgText, mine && { color: '#fff' }]} />
+        <EmojiText text={m.text} style={[styles.msgText, mine && { color: '#fff' }]} mentions={names} me={myName} />
         <RoomShareChip text={m.text} mine={mine} />
       </View>
     </View>
@@ -303,6 +374,7 @@ const useStyles = makeStyles(({ colors }) => ({
   pillText: { color: '#fff', fontWeight: '700', fontSize: 13 },
   msgRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
   bubble: { maxWidth: '78%', borderRadius: 16, paddingHorizontal: 12, paddingVertical: 8 },
+  bubbleForMe: { borderWidth: 1.5, borderColor: colors.gold },
   author: { color: colors.textDim, fontSize: 11, fontWeight: '700', marginBottom: 2 },
   msgText: { color: colors.text, fontSize: 15, lineHeight: 20 },
   input: { backgroundColor: colors.cardAlt, borderRadius: 14, color: colors.text, fontSize: 16, paddingHorizontal: 16, paddingVertical: 12 },

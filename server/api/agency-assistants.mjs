@@ -40,8 +40,10 @@
 //  - Supporters' top-ups give an agency no commission (only streamers' income does), so there is no supporter share.
 import { HttpError, UUID, auth, db, readJson, text, tx } from './core.mjs';
 import { JOIN_CODE, accessOf, agencyRow, audit, d4, freeJoinCode, needPlatform, nextWeekStart, notice, refusal, settingsAt, weekStart } from './agency-lib.mjs';
+import { CATEGORY, dropOffer, putAsk, removalRef, offerRef } from './agency-asks.mjs';
 import { whoIs } from './public-no.mjs';
 import { notify } from './push.mjs';
+import { systemNotice } from './system-notices.mjs';
 
 const bad = (m) => {
   throw new HttpError(400, m);
@@ -313,6 +315,18 @@ async function endGone(c, agencyId) {
   await closeStale(c, 'r.agency_id = $1', [agencyId]);
 }
 
+/**
+ * One step of an assistantship to the person it concerns: the push as before (`type`: the screen it opens), and the
+ * same words in SimilarClub Sistem, once per `ref` (owners, 24 Dec 2026: whoever missed the push heard of nothing). The
+ * message doesn't ring again. Call it after the change is committed. What asks for an answer (the offer, the removal
+ * request) is written with the record instead: agency-asks.mjs putAsk.
+ */
+async function tell({ to, ref, title, body, type }) {
+  if (type === 'assistant_removal') notify([to], { title, body, data: { type: 'assistant_removal' } });
+  else notify([to], { title, body, data: { type: 'agency_assistant' } });
+  await systemNotice({ target: to, category: CATEGORY, ref, title, body, link: type === 'assistant_removal' ? '/(tabs)/profil' : '/ajans', push: false });
+}
+
 export const agencyAssistantRoutes = {
   async 'GET /api/agency/assistants'(req, url) {
     const x = await ctx(db, req);
@@ -404,10 +418,12 @@ export const agencyAssistantRoutes = {
       await audit(c, x.u.id, 'assistant.add', 'agency', a.id, { after: { assistant: Number(row.id), user, pct, outside } });
       await notice(c, a.id, 'team', `${p.rows[0].name} kişisine asistanlık teklifi gitti`, `Pay: getirdiği yayıncıların kazancından ajans komisyonunun %${pct}'i. Onaylayınca başlar.`);
       const v = (await c.query(`${ROW} WHERE x.id = $1`, [row.id])).rows[0];
-      return { assistant: await viewOf(c, v), notify: { user, agency: a.name, pct } };
+      const words = { title: 'Asistanlık teklifi', body: `${a.name} seni asistan yapmak istiyor: getirdiğin yayıncıların kazancından ajans komisyonunun %${pct}'i. Onayla ya da reddet.` };
+      await putAsk(c, { to: user, ref: offerRef(row.id), ...words, ask: 'offer', id: row.id, agency: a.name });
+      return { assistant: await viewOf(c, v), notify: { user, words } };
     });
     // The offer follows Ayarlar › 'Ajans bildirimleri' (kind); data.type stays, so older apps open it as before.
-    notify([out.notify.user], { title: 'Asistanlık teklifi', body: `${out.notify.agency} seni asistan yapmak istiyor: getirdiğin yayıncıların kazancından ajans komisyonunun %${out.notify.pct}'i. Onayla ya da reddet.`, data: { type: 'assistant_removal' }, kind: 'agency_assistant' });
+    notify([out.notify.user], { ...out.notify.words, data: { type: 'assistant_removal' }, kind: 'agency_assistant' });
     return { assistant: out.assistant };
   },
 
@@ -432,9 +448,9 @@ export const agencyAssistantRoutes = {
       if (last.rows[0]?.streamer_pct === pct) throw new HttpError(409, `Pay zaten %${pct}`);
       await c.query('INSERT INTO agency_assistant_shares (assistant_id, streamer_pct, effective_from, set_by) VALUES ($1, $2, $3, $4)', [row.id, pct, from, x.u.id]);
       await audit(c, x.u.id, 'assistant.share', 'agency', a.id, { before: { pct: last.rows[0]?.streamer_pct ?? null }, after: { assistant: Number(row.id), pct, from } });
-      return { assistant: await viewOf(c, row), replay: false, notify: { user: row.user_id, agency: a.name, pct } };
+      return { assistant: await viewOf(c, row), replay: false, notify: { user: row.user_id, agency: a.name, pct, from } };
     });
-    if (out.notify) notify([out.notify.user], { title: 'Asistan payın değişiyor', body: `${out.notify.agency}: payın pazartesiden itibaren %${out.notify.pct} olacak.`, data: { type: 'agency_assistant' } });
+    if (out.notify) await tell({ to: out.notify.user, ref: `asistan:${out.assistant.id}:pay:${out.notify.from.toISOString().slice(0, 10)}`, title: 'Asistan payın değişiyor', body: `${out.notify.agency}: payın pazartesiden itibaren %${out.notify.pct} olacak.`, type: 'agency_assistant' });
     return { assistant: out.assistant, replay: out.replay };
   },
 
@@ -449,6 +465,8 @@ export const agencyAssistantRoutes = {
       // An offer not yet answered: the owner takes it back at once (nothing had started).
       if (!own.accepted_at && x.acc.owned.has(a.id)) {
         await c.query("UPDATE agency_assistants SET ended_at = now(), ended_by = $2, end_reason = 'withdrawn' WHERE id = $1", [id, x.u.id]);
+        // Its message goes too: there is nothing left to answer.
+        await dropOffer(c, own.user_id, id);
         await audit(c, x.u.id, 'assistant.offer_withdraw', 'agency', a.id, { after: { assistant: id } });
         return { removed: true, request: null };
       }
@@ -457,7 +475,7 @@ export const agencyAssistantRoutes = {
         await endAssistant(c, id, x.u.id, 'center');
         await closeStale(c, 'r.assistant_id = $1', [id]);
         await audit(c, x.u.id, 'assistant.remove', 'agency', a.id, { after: { assistant: id, user: own.user_id } });
-        return { removed: true, request: null, user: own.user_id, agency: a.name, ended: true };
+        return { removed: true, request: null, user: own.user_id, agency: a.name, ended: true, assistantId: id };
       }
       // The owner asks the assistant (owners, 25 Nov 2026). A second tap gets the same open request.
       const open = await c.query(`${REMOVAL} WHERE r.assistant_id = $1 AND r.status IN ('pending', 'rejected', 'disputed')`, [id]);
@@ -469,10 +487,12 @@ export const agencyAssistantRoutes = {
       const r = (await c.query('INSERT INTO agency_assistant_removals (assistant_id, agency_id, user_id, asked_by) VALUES ($1, $2, $3, $4) RETURNING id', [id, a.id, own.user_id, x.u.id])).rows[0];
       await audit(c, x.u.id, 'assistant.remove_ask', 'agency', a.id, { after: { assistant: id, user: own.user_id, request: Number(r.id) } });
       const v = removalView((await c.query(`${REMOVAL} WHERE r.id = $1`, [r.id])).rows[0]);
-      return { removed: false, request: v, user: own.user_id, agency: a.name, asked: true, name: own.user_name };
+      const words = { title: 'Asistanlıktan çıkarma isteği', body: `${a.name} seni asistanlıktan çıkarmak istiyor. Onayla, reddet ya da itiraz et.` };
+      await putAsk(c, { to: own.user_id, ref: removalRef(r.id), ...words, ask: 'removal', id: r.id, agency: a.name });
+      return { removed: false, request: v, user: own.user_id, words, asked: true, name: own.user_name };
     });
-    if (out.ended) notify([out.user], { title: 'Ajans asistanlığın sona erdi', body: `${out.agency}: bundan sonraki kazançlardan asistan payı yazılmaz.`, data: { type: 'agency_assistant' } });
-    if (out.asked) notify([out.user], { title: 'Asistanlıktan çıkarma isteği', body: `${out.agency} seni asistanlıktan çıkarmak istiyor. Onayla, reddet ya da itiraz et.`, data: { type: 'assistant_removal' } });
+    if (out.ended) await tell({ to: out.user, ref: `asistan:${out.assistantId}:bitti`, title: 'Ajans asistanlığın sona erdi', body: `${out.agency}: bundan sonraki kazançlardan asistan payı yazılmaz.`, type: 'agency_assistant' });
+    if (out.asked) notify([out.user], { ...out.words, data: { type: 'assistant_removal' } });
     // An older app (no `ask`) said "ended" on any answer: it is told what happens now instead (the request stands).
     if (out.asked && b.ask !== true) throw new HttpError(409, `İsteğin ${out.name} kişisine gönderildi: onaylarsa asistanlıktan çıkar. Durumunu görmek için uygulamayı güncelle.`);
     return { removed: out.removed, request: out.request };
@@ -509,7 +529,7 @@ export const agencyAssistantRoutes = {
       return { assistant: v, owner, name: row.user_name, answer };
     });
     if (!out.replay && out.owner)
-      notify([out.owner], { title: 'Asistanlık teklifi', body: out.answer === 'accept' ? `${out.name} teklifini onayladı; artık ajans asistanın.` : `${out.name} asistanlık teklifini reddetti.`, data: { type: 'agency_assistant' } });
+      await tell({ to: out.owner, ref: `asistan:${out.assistant.id}:cevap`, title: 'Asistanlık teklifi', body: out.answer === 'accept' ? `${out.name} teklifini onayladı; artık ajans asistanın.` : `${out.name} asistanlık teklifini reddetti.`, type: 'agency_assistant' });
     return { assistant: out.assistant };
   },
 
@@ -549,7 +569,7 @@ export const agencyAssistantRoutes = {
         reject: `${out.name} isteğini reddetti; asistanlığı sürüyor. Yönetime itiraz edebilirsin.`,
         dispute: `${out.name} isteğine itiraz etti. Konu yönetime aktarıldı; yönetim iki tarafla iletişime geçecek.`,
       }[out.answer];
-      notify([out.owner], { title: 'Asistanlıktan çıkarma isteği', body, data: { type: 'agency_assistant' } });
+      await tell({ to: out.owner, ref: `asistan-cikarma:${out.request.id}:cevap`, title: 'Asistanlıktan çıkarma isteği', body, type: 'agency_assistant' });
     }
     return { request: out.request };
   },
@@ -569,7 +589,7 @@ export const agencyAssistantRoutes = {
       await audit(c, u.id, 'assistant.remove_dispute', 'agency', r.agency_id, { after: { request: Number(r.id), assistant: Number(r.assistant_id), note } });
       return { request: removalView((await c.query(`${REMOVAL} WHERE r.id = $1`, [r.id])).rows[0]), user: r.user_id, agency: own.name };
     });
-    if (!out.replay) notify([out.user], { title: 'Asistanlık itirazı yönetimde', body: `${out.agency} ajans sahibi itiraz etti. Yönetim iki tarafla iletişime geçecek.`, data: { type: 'assistant_removal' } });
+    if (!out.replay) await tell({ to: out.user, ref: `asistan-cikarma:${out.request.id}:itiraz`, title: 'Asistanlık itirazı yönetimde', body: `${out.agency} ajans sahibi itiraz etti. Yönetim iki tarafla iletişime geçecek.`, type: 'assistant_removal' });
     return { request: out.request };
   },
 
@@ -602,7 +622,7 @@ export const agencyAssistantRoutes = {
     });
     if (!out.replay) {
       const body = out.outcome === 'remove' ? `Yönetim kararı: ${out.name} artık ${out.agency} ajansının asistanı değil.` : `Yönetim kararı: ${out.name} ${out.agency} ajansının asistanı olarak kalıyor.`;
-      notify(out.users, { title: 'Asistanlık itirazı sonuçlandı', body, data: { type: 'agency_assistant' } });
+      for (const to of new Set(out.users)) await tell({ to, ref: `asistan-cikarma:${out.request.id}:karar`, title: 'Asistanlık itirazı sonuçlandı', body, type: 'agency_assistant' });
     }
     return { request: out.request };
   },

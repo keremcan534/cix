@@ -120,7 +120,8 @@ describe('Sınırsız bağ: aynı iki kişi arasında her tür', () => {
     assert.ok(g, 'sıradan bir hediye');
     return g;
   };
-  const quiet = (ids, days = 3) => q('UPDATE bonds SET gift_day = gift_day - $2::int WHERE id = ANY($1::bigint[])', [Object.values(ids), days]);
+  // Tonight's drop is done already: the sweep (every 300 ms here) would else take points between this and the gift.
+  const quiet = (ids, days = 3) => q("UPDATE bonds SET gift_day = gift_day - $2::int, decayed_on = (now() AT TIME ZONE 'Europe/Istanbul')::date WHERE id = ANY($1::bigint[])", [Object.values(ids), days]);
   const today = async (ids) => Object.fromEntries((await q("SELECT kind, gift_day = (now() AT TIME ZONE 'Europe/Istanbul')::date AS t FROM bonds WHERE id = ANY($1::bigint[])", [Object.values(ids)])).map((r) => [r.kind, r.t]));
 
   test('sıradan hediye yalnız en yüksek bağa yazılır; o gün yalnız puan alan bağ korunur', async () => {

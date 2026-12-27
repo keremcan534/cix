@@ -2,12 +2,14 @@
 // time. The server enforces it through the voice token, keeps the record and decides who may do it (an admin up
 // to 7 days, the owner longer or until lifted; nobody mutes the owner). The first sheet picks what, the second
 // for how long; "Mikrofonunu sustur" on a mic already says what, so it opens the second one straight away.
-import { useRef, useState } from 'react';
+import { useState } from 'react';
+import { Platform } from 'react-native';
 
 import { ActionSheet } from '@/components/ActionSheet';
 import { showAlert } from '@/lib/alert';
 import { roomMute } from '@/lib/api';
 import { message, toServer } from '@/lib/live';
+import { SHEET_GAP_MS } from '@/lib/sheet-gap';
 
 const TIMES: { label: string; minutes: number | null; ownerOnly?: boolean }[] = [
   { label: '5 dakika', minutes: 5 },
@@ -23,25 +25,16 @@ type Target = { uid: string; name: string };
 
 /** `start(uid, name, kind?)` opens the sheets; render `sheet`. `owner`: the room's owner (longer times). */
 export function useRoomMute(roomId: string, owner: boolean, onDone?: (text: string) => void) {
+  // Who and what stay as they are while a sheet closes: an option runs after its sheet has closed (on iPhone
+  // SHEET_GAP_MS later, lib/sheet-gap), and a target forgotten at the closing left it with nobody to mute.
   const [target, setTarget] = useState<Target | null>(null);
   const [kind, setKind] = useState<'text' | 'voice' | null>(null);
-
-  const [picking, setPicking] = useState(false);
-  const picked = useRef(false);
-  const close = () => {
-    picked.current = false;
-    setTarget(null);
-    setKind(null);
-    setPicking(false);
-  };
-  // One sheet at a time: the second opens once the first has slid away.
+  const [step, setStep] = useState<'what' | 'long' | null>(null);
+  const close = () => setStep(null);
+  // One sheet at a time: the second opens once the first has slid away (on iPhone it has, by the time this runs).
   const pick = (k: 'text' | 'voice') => {
-    picked.current = true;
-    setPicking(true);
-    setTimeout(() => {
-      setKind(k);
-      setPicking(false);
-    }, 250);
+    setKind(k);
+    setTimeout(() => setStep('long'), Platform.OS === 'ios' ? 0 : 250);
   };
   const apply = async (t: Target, k: 'text' | 'voice', minutes: number | null, label: string) => {
     const user = toServer(t.uid);
@@ -57,36 +50,35 @@ export function useRoomMute(roomId: string, owner: boolean, onDone?: (text: stri
   const sheet = (
     <>
       <ActionSheet
-        visible={!!target && !kind && !picking}
+        visible={step === 'what'}
         title={target ? `${target.name} · ne susturulsun?` : ''}
-        // A pick closes this sheet too (ActionSheet calls onClose just before the option): only a real dismissal
-        // forgets the target, so wait until the option has had its say.
-        onClose={() => setTimeout(() => !picked.current && close(), 0)}
+        onClose={close}
         options={[
           { label: 'Oda sohbeti (yazılı)', icon: 'chatbubble-outline', onPress: () => pick('text') },
           { label: 'Mikrofon (sesli)', icon: 'mic-off-outline', onPress: () => pick('voice') },
         ]}
       />
       <ActionSheet
-        visible={!!target && !!kind}
+        visible={step === 'long'}
         title="Ne kadar süre?"
         onClose={close}
         options={TIMES.filter((x) => owner || !x.ownerOnly).map((x) => ({
           label: x.label,
           onPress: () => {
-            const t = target;
-            const k = kind;
-            close();
-            if (t && k) void apply(t, k, x.minutes, x.label);
+            if (target && kind) void apply(target, kind, x.minutes, x.label);
           },
         }))}
       />
     </>
   );
   const start = (uid: string, name: string, k?: 'text' | 'voice') =>
-    setTimeout(() => {
-      setTarget({ uid, name });
-      if (k) setKind(k);
-    }, 300);
+    setTimeout(
+      () => {
+        setTarget({ uid, name });
+        setKind(k ?? null);
+        setStep(k ? 'long' : 'what');
+      },
+      Platform.OS === 'ios' ? SHEET_GAP_MS : 300,
+    );
   return { start, sheet };
 }

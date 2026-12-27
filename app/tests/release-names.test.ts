@@ -68,7 +68,7 @@ describe('yayın derlemesinde adıyla aranan sınıflar', () => {
     const lost = found.filter(({ name }) => !kept(name)).map(({ file, name }) => `${name} (${file})`);
     assert.deepEqual(lost, [], 'plugins/with-android-release-build.js içine -keep satırı gerekir');
     // The search itself works: the features known to look classes up are in it.
-    for (const f of ['PhoneNoiseSuppressor.java', 'AiDenoise.java', 'DjInput.java', 'OtherMics.kt', 'MicStartGuard.kt', 'BeautyEffect.java', 'MaskEffect.java']) {
+    for (const f of ['PhoneNoiseSuppressor.java', 'AiDenoise.java', 'DjInput.java', 'OtherMics.kt', 'MicStartGuard.kt', 'MaskEffect.java']) {
       assert.ok(found.some(({ file }) => file.endsWith(`/${f}`)), f);
     }
   });

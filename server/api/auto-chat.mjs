@@ -47,6 +47,7 @@ import { dmRefusal, privacyOf } from './privacy.mjs';
 import { notify } from './push.mjs';
 import { lineMessage } from './live-line.mjs';
 import { muteFor } from './sanctions.mjs';
+import { lockSendAccounts } from './send-locks.mjs';
 import { streamerSql } from './streamer-rule.mjs';
 import { systemNotice } from './system-notices.mjs';
 import { womanSql } from './woman-rule.mjs';
@@ -269,8 +270,8 @@ async function sendAuto(kind, from, to) {
   if (await dmRefusal(db, from.id, to)) return null;
   const s = live();
   const row = await tx(async (c) => {
-    // Both rows in id order first, as every message does (messages.mjs keyLock).
-    await c.query('SELECT 1 FROM users WHERE id = ANY($1::uuid[]) ORDER BY id FOR KEY SHARE', [[from.id, to]]);
+    // Both rows in id order first, as every message does (messages.mjs lockPair).
+    await lockSendAccounts(c, [from.id, to]);
     const quota = kind === 'streamer' ? await takeQuota(c, from.id, 'auto', s.autoDaily) : await takeQuota(c, from.id, 'opener', s.openerDaily);
     if (quota === null) return null;
     let no;

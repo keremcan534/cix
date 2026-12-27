@@ -8,7 +8,7 @@ import { useIsFocused } from 'expo-router';
 import { useEffect, useSyncExternalStore } from 'react';
 
 import * as api from '@/lib/api';
-import { agencyNet, type AssistantRemoval, type Me } from '@/lib/agency-net';
+import { agencyNet, type Me } from '@/lib/agency-net';
 import { tieCounts } from '@/lib/follow-ties';
 import { liveMode, myServerId } from '@/lib/live';
 import { myFeed } from '@/lib/live/moments';
@@ -21,8 +21,7 @@ import { agencyLinkOf, joinWaiting, photoUnsettled, type AgencyLink } from '@/li
 /** `friends` null: an older server that doesn't count them. */
 export type MeStats = { serverId: string; followers: number; following: number; friends: number | null };
 /** `agency` undefined: not read yet (or the read failed); null: I have no agency. `owner`: whose numbers these are. */
-/** `removal`: a request to end my assistant role that waits for me or sits with management (owners, 25 Nov 2026). */
-type Snap = { owner: string | null; stats: MeStats | null; agency: AgencyLink | null | undefined; removal?: AssistantRemoval | null; /** An agency assistant now (Asistan merkezi). */ assistant?: boolean; /** Another account on this phone is its streamer: no "Yayıncı Ol" (owners, 26 Nov 2026). */ deviceTaken?: boolean; /** My request to join an agency waits for its answer. */ joinWaiting?: boolean; /** My agency's commission this week (null: none, or a server before it). */ commission?: AgencyCommission | null; /** My gender check passed (Cinsiyet doğrulaması); undefined: not read yet, null: an older server that doesn't say. */ genderVerified?: boolean | null; /** An assistant offer waiting for my answer. */ offer?: { id: number; agency: { id: string; name: string }; share: { pct: number; since: string } } | null };
+type Snap = { owner: string | null; stats: MeStats | null; agency: AgencyLink | null | undefined; /** An agency assistant now (Asistan merkezi). */ assistant?: boolean; /** Another account on this phone is its streamer: no "Yayıncı Ol" (owners, 26 Nov 2026). */ deviceTaken?: boolean; /** My request to join an agency waits for its answer. */ joinWaiting?: boolean; /** My agency's commission this week (null: none, or a server before it). */ commission?: AgencyCommission | null; /** My gender check passed (Cinsiyet doğrulaması); undefined: not read yet, null: an older server that doesn't say. */ genderVerified?: boolean | null; };
 
 const EMPTY: Snap = { owner: null, stats: null, agency: undefined };
 let snap: Snap = EMPTY;
@@ -61,7 +60,7 @@ export function refreshMeStats(): Promise<void> {
 }
 
 /** My agency's part of the snapshot from a GET /api/agency/me answer (the commission is not in it: see below). */
-const agencyPart = (a: Me): Partial<Snap> => ({ agency: agencyLinkOf(a), removal: openRemoval(a.assistant?.removal), assistant: a.assistant?.active === true, deviceTaken: a.streamer?.deviceTaken === true, joinWaiting: joinWaiting(a), offer: a.assistant?.pending ? a.assistant : null });
+const agencyPart = (a: Me): Partial<Snap> => ({ agency: agencyLinkOf(a), assistant: a.assistant?.active === true, deviceTaken: a.streamer?.deviceTaken === true, joinWaiting: joinWaiting(a)});
 
 let readingRate: Promise<void> | null = null;
 /**
@@ -79,9 +78,6 @@ export function refreshMyCommission(): Promise<void> {
   })().finally(() => (readingRate = null));
   return readingRate;
 }
-
-/** Only a request I can act on or that is with management; anything malformed is none. */
-const openRemoval = (r: AssistantRemoval | null | undefined) => (r && typeof r.id === 'number' && (r.status === 'pending' || r.status === 'disputed') ? r : null);
 
 const useSnap = () => {
   const s = useSyncExternalStore(subscribe, () => snap, () => snap);
@@ -102,7 +98,7 @@ export function useMeStats() {
     return readWhileShown(refreshMeStats, () => !!snap.stats && snap.owner === myServerId() && !photoUnsettled(myFilled(snap.owner)));
   }, [focused]);
   const filled = useMyFilled(myServerId() ?? s.owner);
-  return { stats: s.stats, filled, agency: s.agency, removal: s.removal ?? null, assistant: s.assistant === true, offer: s.offer ?? null, deviceTaken: s.deviceTaken === true, joinWaiting: s.joinWaiting === true, genderVerified: s.genderVerified };
+  return { stats: s.stats, filled, agency: s.agency, assistant: s.assistant === true, deviceTaken: s.deviceTaken === true, joinWaiting: s.joinWaiting === true, genderVerified: s.genderVerified };
 }
 
 /** My agency on the server for the profile pill: undefined until known. `read`: start a read if there is none yet. */

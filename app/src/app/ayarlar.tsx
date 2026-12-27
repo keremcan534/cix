@@ -4,8 +4,12 @@ import { useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { SwipeRow } from '@/components/swipe-row';
 import { Text } from '@/components/text';
 import { ChoiceChips, ListBlock, ListGroup, ListRow, ListSwitch } from '@/components/list';
+import { AdConsentSwitch } from '@/components/ad-consent';
+import { useBeautyOffered } from '@/components/beauty/gate';
+import { BeautyStudio } from '@/components/beauty/studio';
 import { LicensesSheet } from '@/components/licenses-sheet';
 import { Avatar, Header } from '@/components/ui';
 import { userById } from '@/data/mock';
@@ -25,6 +29,8 @@ import { useEventReminderSetting } from '@/lib/live/event-reminders';
 import { useNotifySetter } from '@/lib/live/notify-prefs';
 import { SNOOZE_HOURS, type NotifySwitch } from '@/lib/notify-prefs';
 import { type CodeKind } from '@/lib/live/account';
+import { useHiddenDistance } from '@/lib/live/nearby';
+import { isOff } from '@/lib/remote-config';
 import { useRemoteConfig } from '@/lib/remote-control';
 import { installUpdate, useInstallState } from '@/lib/app-install';
 import { useAppUpdate, versionLabel } from '@/lib/app-update';
@@ -69,7 +75,7 @@ const NOTIFY_ROWS: [NotifyType, string, IconName, string?][] = [
   ['invite', 'Davetler', 'mail-outline', 'Oda, PK ve aile davetleri'],
   // Etkinlik Merkezi: 1 hour and 15 minutes before and at the start of events I have a place at (server-kept in a live build).
   ['event', 'Etkinlik hatırlatmaları', 'calendar-outline', 'Yer ayırttığın etkinlikler başlamadan ve başlarken'],
-  ['agency', 'Ajans bildirimleri', 'business-outline', 'Ajans asistanlığı teklifleri ve pay değişiklikleri'],
+  ['agency', 'Ajans bildirimleri', 'business-outline', 'Ajans sohbetinde senden bahsedilmesi, asistanlık teklifleri ve pay değişiklikleri'],
   ['payment', 'Ödeme ve hak ediş', 'card-outline'],
   ['system', 'Hesap, güvenlik ve aramalar', 'settings-outline'],
 ];
@@ -125,6 +131,8 @@ function AppearancePicker() {
 export default function SettingsScreen() {
   const { nobleTier, me, phone, deletionRequested, requestDeletion, logout, resetAll, blocked, toggleBlock, safetyLog, settings, setSetting } = useApp();
   const [licenses, setLicenses] = useState(false);
+  const beautyOffered = useBeautyOffered();
+  const [beautyOpen, setBeautyOpen] = useState(false);
   // Gizlilik is a VIP / Rütbe right: each choice shows only with its right (lib/privacy-perks).
   const privacyPerks = usePrivacyPerks();
   // VIP ayrıcalıklarım: once my rights are read, from a server that keeps these choices.
@@ -159,6 +167,9 @@ export default function SettingsScreen() {
   // A live build shows only what the server really does: its sessions, the privacy and contact choices it keeps
   // and enforces, and no spending switches. The demo keeps every prototype setting.
   const live = liveMode();
+  // Yakındakiler by the phone's approximate place, unless staff switched it off (then by the profile city).
+  const byPhone = !isOff(useRemoteConfig(), 'nearby');
+  const [hiddenDistance, hideDistance] = useHiddenDistance();
   const stalePrivacy = live && PRIVACY_KEYS.some((k) => settings[k] !== PRIVACY_DEFAULTS[k]);
   const resetPrivacy = () => {
     for (const k of PRIVACY_KEYS) setSetting(k, PRIVACY_DEFAULTS[k]);
@@ -216,11 +227,19 @@ export default function SettingsScreen() {
 
         {live && (
           <>
-            {/* Only what this phone shows: Keşfet › Yakındaki (people whose profile city is mine) and how far people are
-                by our two cities (lib/live/distances). Nothing is sent to the server, so it does not promise who can
-                find me. */}
+            {/* Yakındakiler and how far people are (docs/YAKINDAKILER.md). Off: my phone's place is deleted from the
+                server too (components/nearby-keeper). Uzaklığımı gizle is kept on the server and free for everyone. */}
             <ListGroup label="Keşfet">
-              <Toggle k="cityDiscovery" icon="location-outline" title="Yakındakileri göster" subtitle="Profilindeki şehre göre; kesin konum kullanılmaz." />
+              <Toggle k="cityDiscovery" icon="location-outline" title="Yakındakileri göster" subtitle={byPhone ? 'Telefonunun yaklaşık konumuna göre; tam yerin alınmaz.' : 'Profilindeki şehre göre; kesin konum kullanılmaz.'} />
+              {byPhone && hiddenDistance !== null && (
+                <ListSwitch
+                  icon="eye-off-outline"
+                  title="Uzaklığımı gizle"
+                  subtitle="Açıkken konumun kimse için kullanılmaz; herkes yalnız profilindeki şehre göre görür."
+                  value={hiddenDistance}
+                  onChange={hideDistance}
+                />
+              )}
             </ListGroup>
           </>
         )}
@@ -333,11 +352,11 @@ export default function SettingsScreen() {
             [...blocked].map((id) => {
               const u = userById(id);
               return (
+                <SwipeRow key={id} trailing={[{ label: 'Engeli kaldır', tone: 'grey', onPress: () => toggleBlock(id) }]}>
                 <ListRow
-                  key={id}
                   leading={<Avatar uri={u.avatar} size={36} />}
                   title={u.name}
-                  subtitle={`@${u.username}`}
+                  subtitle={u.username ? `@${u.username}` : undefined}
                   onPress={() => router.push(`/kullanici/${id}`)}
                   chevron={false}
                   right={
@@ -346,6 +365,7 @@ export default function SettingsScreen() {
                     </Pressable>
                   }
                 />
+                </SwipeRow>
               );
             })
           )}
@@ -370,6 +390,7 @@ export default function SettingsScreen() {
         <ListGroup label="Görünüm ve erişilebilirlik" footer="Odalar ve aramalar her temada koyu kalır.">
           <LanguagePicker />
           <AppearancePicker />
+          {beautyOffered && <ListRow icon="sparkles-outline" title="Güzellik ve filtre" subtitle="Görüntülü aramada ve odada kameran. Önce burada dene." onPress={() => setBeautyOpen(true)} />}
           <Toggle k="haptics" icon="pulse-outline" title="Dokunuş titreşimi" />
           <Toggle k="reduceMotion" icon="contrast-outline" title="Hareketi azalt" subtitle="Geçişler ve titreşimli efektler sadeleştirilir." />
           <Toggle k="lowData" icon="cellular-outline" title="Düşük veri modu" subtitle="Düşük çözünürlük, otomatik oynatma kapalı." />
@@ -440,6 +461,7 @@ export default function SettingsScreen() {
           <ListRow icon="shield-checkmark-outline" title="Gizlilik Politikası" onPress={() => openLegal('privacy')} />
           {/* Every other text (KVKK, deletion, coins and gifts, refunds, VIP, copyright, cookies), quietly under the two above. */}
           <ListRow icon="library-outline" title="Diğer yasal metinler" onPress={() => openLegal('center')} />
+          <AdConsentSwitch />
           {/* The version, and a newer build when one is out (lib/app-update): a tap downloads and installs it in the app. */}
           {update ? (
             <ListRow
@@ -501,7 +523,7 @@ export default function SettingsScreen() {
               title="Hesabı sil"
               chevron={false}
               onPress={() =>
-                // Live mode: deleted on the server right away (asked twice), then this phone starts over.
+                // Live mode: sent to the server (asked twice), where it waits 7 days; this phone starts over.
                 liveMode()
                   ? confirmDeleteLiveAccount(resetAll)
                   : showAlert('Hesabı sil', 'Hesabın ve kişisel verilerin silinecek. Aktif abonelikleri mağazadan ayrıca iptal etmen gerekir. Devam edilsin mi?', [
@@ -513,6 +535,7 @@ export default function SettingsScreen() {
           )}
         </ListGroup>
       </ScrollView>
+      {beautyOffered && <BeautyStudio visible={beautyOpen} onClose={() => setBeautyOpen(false)} />}
       <LicensesSheet visible={licenses} onClose={() => setLicenses(false)} />
       {liveMode() && <VerifySheet kind={verifyKind} onClose={() => setVerifyKind(null)} />}
       {liveMode() && (

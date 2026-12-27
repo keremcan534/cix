@@ -1,8 +1,8 @@
-// The app's own pictures for the finance panel and Yönetim: small WebP copies of the gifts' and the stickers' art
+// The app's own pictures for the finance panel and Yönetim: small WebP copies of the gifts', the stickers' and the shop items' art
 // (made from app/assets by tools/panel-art.py, kept in ./art), so the panel can show one of the app's gifts or
 // stickers next to what was changed about it. Phones never load these: they draw their own.
 //
-//   GET|HEAD /api/fx/art/<gifts|stickers>/<id>.webp → the picture (public, kept a day)
+//   GET|HEAD /api/fx/art/<gifts|stickers|shop>/<id>.webp → the picture (public, kept a day)
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -11,7 +11,7 @@ import { FX_PATH } from './fx.mjs';
 
 const DIR = path.join(import.meta.dirname, 'art');
 // rank-emoji, rank-gifts: Rütbe Emojileri and Rütbe Hediyeleri (tools/rank-art.py), which phones do load from here.
-const KINDS = ['gifts', 'stickers', 'rank-emoji', 'rank-gifts'];
+const KINDS = ['gifts', 'stickers', 'shop', 'rank-emoji', 'rank-gifts'];
 const NAME = /^[a-z0-9-]{1,64}\.webp$/;
 
 /** `<kind>/<file>` → its bytes, read once (about a megabyte in all). */

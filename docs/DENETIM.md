@@ -120,7 +120,8 @@ birleşmeden önce yakalanmaması. (Sunucu 17 Aralık 2026'da büyütüldü, tes
 0. **Para çekme kuralı cinsiyet beyanına dayanıyor (siz: Didit hesabı ve bir ayar):** Erkek hesaplar 18 Kasım'dan beri para çekemiyor ([`YAYINCI_KURALLARI.md`](YAYINCI_KURALLARI.md)). Cinsiyet hesap sahibinin kendi seçimi: kendini kadın seçen erkek hesap kuralı aşar. **26 Kasım 2026:** kimlik doğrulaması yapıldı ([`YUZ_DOGRULAMA.md`](YUZ_DOGRULAMA.md)): kimlikteki cinsiyet hesaptakinden farklıysa para çekme açılmaz, yönetim karar verir. Açık kapanması için Didit hesabı, yeni APK, Zorunlu sürüm ve Canlı ayarlar › Kimlik doğrulama › "Para çekmede kimlik şartı" 1. **29 Kasım 2026:** en az 10 üyeli ailenin liderinin cinsiyetten bağımsız çekim hakkı sahiplerin kararıyla kalkıyor: Canlı ayarlar › Aile › "Aile liderliğinin yayıncılık hakkı: bitiş günü" kaydedilince (en erken 30 gün sonrası) etkilenenlere haber gider, gün gelince hak biter; kazanılmış elmaslar ve o güne kadar açılmış talepler kalır ([`YAYINCI_KURALLARI.md`](YAYINCI_KURALLARI.md)). Gün kaydedilene kadar açık sürer (siz: bir ayar).
 1. **Reklam ölçümü yok (siz + Claude):** Uygulamada analitik ya da yükleme kaynağı ölçümü yok. Reklam ekibi hangi
    reklamın kullanıcı ve ödeme getirdiğini göremez. Firebase Analytics ve Google Ads dönüşümü, ya da AppsFlyer / Adjust
-   gibi bir ölçüm hizmeti kurulmalı.
+   gibi bir ölçüm hizmeti kurulmalı. **27 Aralık 2026:** TikTok için kurulum ve üyelik ölçümü yazıldı, anahtar girilene
+   kadar kapalı ([`REKLAM_OLCUMU.md`](REKLAM_OLCUMU.md)); öbür reklam ağları ve ödeme ölçümü hâlâ yok.
 2. **Görsel moderasyon (siz: hizmet seçimi · Claude: bağlantı):** Anlar'daki ve mesajlardaki fotoğraflar otomatik
    denetlenmiyor (yazı filtreleniyor). 18+ sosyal uygulamada çıplaklık ya da şiddet içeren tek bir görsel mağazadan
    kaldırılmaya yol açabilir. Google Vision SafeSearch, AWS Rekognition ya da Sightengine eklenmeli.
@@ -761,6 +762,63 @@ Bilinmeli: adımları artık JS atar; uygulama çok yoğunken (ör. büyük hedi
 **Temiz çıkanlar:** Ana Sayfa, Anlar, Mesajlar ve Ben boşta dururken ekranı hiç yeniden çizmiyor.
 **Dokunulmayan:** oda açıkken React Native'in saat düzeni ana akışı saniyede ~60 kez uyandırır; bunu değiştirmek arka plan
 sesini ayakta tutan parçaya dokunur. Müzik çubuğunun saniye sayacı ve masa okumaları da olduğu gibi kaldı.
+
+### 24 Aralık 2026: uygulamanın kodu baştan okundu (hata ve cila; yeni AAB / IPA gerekir)
+
+Sunucuya dokunulmadı; fiyat, oran ve kural değişmedi. Bulunanlar koddan doğrulanıp düzeltildi, gerçek telefonda
+denenmedi. Ekranlar demo sürümde (tarayıcı) açılıp bakıldı.
+
+**Para ve oturum**
+- **Cevabı kaybolan ödeme:** parası çekilen ama sunucunun cevabı gelmeyen jeton ve VIP alımı, bağlantı ya da uygulama geri
+  gelince kendiliğinden yeniden sorulur. Önceden uygulamanın yeniden açılması gerekiyordu.
+- **Yarım kalan cevap:** sunucunun sözü yolda kesilirse "olmadı" sayılmaz; aynı işlem aynı numarayla yeniden sorulur, iki
+  kez ödenmez. Fotoğraf ve ses mesajı da böyle.
+- **Çok kişiye hediye yarıda kalırsa** kimlere gitmediği adıyla yazılır; önceden kalanı bilmeyen kişi herkese yeniden
+  gönderip iki kez ödeyebiliyordu.
+- **Oturum bitince** uygulama "giriş yapılmış" görünüp hiçbir şey çalışmıyordu; artık yeniden giriş ister. Yavaş ağda
+  "Çıkış yap", arada yeniden giren kişinin oturumunu kapatmaz.
+- **Rütbe:** kutlama yalnız sunucu "oldu" dedikten sonra çıkar. Çıkartma paketi ve mikrofon efekti almadan önce sorulur.
+- **Para Çek:** işlemdeki ödeme "Ödeme işlemde" yazar, iptal düğmesi o anda görünmez.
+
+**Oda, arama, mesaj**
+- Bağlantı yokken basılan **Kapat** aramayı bu telefonda hemen bitirir ve sunucuya ulaşana kadar yeniden söyler (dakika
+  işlemeye devam etmesin). Arama kopup yeniden bağlanınca kapalı mikrofon ve kamera kapalı kalır.
+- Uygulama arka plandayken gelen mesaj "okundu" sayılmaz. Bildirime dokununca kapalı uygulama doğru yeri açar.
+- Anket, soru ve oda ayarı sunucuda reddedilirse yazılan silinmez. Yavaş kipte gönderilemeyen satır bekletmez.
+- Binlerce şarkısı olan telefonda müzik listesi açılırken donma kalktı; uzun hediye serisi hediye kaydını doldurmaz.
+- iPhone'da bir pencere kapanırken açılan ikinci pencerenin hiç görünmemesi kalan yerlerde de giderildi.
+
+**Aile, ajans, ilişki, etkinlik, masa**
+- Yüklenemeyen liste "boş" görünmez, "Tekrar dene" çıkar (aile, ajans, ilişki, Coins Bank, Çarşı ve fiyatlar).
+- Ailede Android geri tuşu bir adım geri gider; yazılan mesaj kaybolmaz; eski geçmiş "Daha fazla" ile okunur.
+- Okey taşı her okumada yeniden uçmaz; masa sesleri arka planda çalmaz. Oyunlar ekranı arkada kalınca animasyonu durur.
+
+**Kalan (bilerek dokunulmadı):** aile sohbetinin oda içi ses kuralı (sizin kararınız); sunucudaki "…’e kadar
+susturuldun" ekinin yanlış gelebilmesi; iPhone'da açık pencerenin altında kalan gelen arama kartı (telefonda denenmeli).
+
+### 26 Aralık 2026: donma geri gelmedi, ama 1.2.9'da yeni bir çökme var (yeni AAB gerekir)
+
+Play (25 Aralık 11:00 verisi). **Donma (ANR):** 28 günlük %0,72 (sınır %0,47) ama düşüyor (22 Aralık'ta %0,91); 21
+Aralık'tan beri yeni donma yok, 1.2.9'da ~300 oturumda 0. Yenisi gelmezse oran 31 Aralık dolayında sınırın altına iner.
+**Çökme:** 1.2.9'da ~300 oturumda ~5 (%1,52); 1.2.8'de ~400 oturumda 0.
+
+- **Çökme ne:** okunan 4 kaydın 3'ü aynı: uygulama içindeki web penceresinin çizim akışı, Mali ekran kartı sürücüsünde
+  yok edilmiş bir kilide takılıyor (`eglCreateSyncImpl`, "called on a destroyed mutex") ve uygulama kapanıyor. realme
+  note 50, realme C63, vivo V70 FE.
+- **Nereden geliyor:** panel kayıtlarında note 50 ve V70 FE, çöktükleri sıralarda **yüz doğrulaması yapan** telefonlar; o
+  saatlerde oyun oynayanların hiçbirinde bu modeller yok. Üçüncüsünde yalnız marka ve Android sürümü tutuyor, model
+  tutmuyor. 1.2.9, sayfanın dönüş adresinin pencereyi kendiliğinden kapattığı ilk Android sürümü
+  (`components/verify-web`): kapanış kameranın açık olduğu ana denk geldi.
+- **Ölçüm** (sanal telefon, küçültülmüş yayın derlemesi, kamerası ve çizimi açık bir deneme sayfası): eski pencere yok
+  edildikten 0,40–1,24 sn **sonra** kamera kapanıyordu (8/8).
+- **Yapılan:** Android'de pencere kapanırken önce sayfa boşaltılır, kamera ve çizim durur, pencere sonra gider
+  (`lib/verify-browser` `WindowPhase`). Kamera artık pencereden 0,38–0,50 sn **önce** kapanıyor (10/10); geri tuşu, X ve
+  sayfa yüklenirken kapatma da denendi. İlk denenen 0,25 sn'lik bekleme yetmemişti (8'de 5 yine geç), bekleme 0,7 sn.
+  Görünen tek fark: kapanırken bir saniyeden kısa bir yükleme simgesi. iPhone'da değişiklik yok.
+- **Kesin olmayan:** çökme sanal telefonda üretilemez (Mali sürücüsü yok). Sıra düzeldi; çökmenin bittiği ancak yeni sürüm
+  yayına çıkınca Play'den anlaşılır. Bitmezse sıradaki adım, sayfayı Mali telefonlarda Chrome'un penceresinde açmak.
+- **Açık kalan:** dördüncü kayıt (Xiaomi 11T, Android 12) yalnız ekran kartı sürücüsünde, web penceresi izi yok ve o saatte
+  doğrulama da yok: başka bir çökme, tek kayıt, dokunulmadı.
 
 ## Bağlar, Güncelleme 7 (19 Kasım 2026, sahiplerin kararları)
 

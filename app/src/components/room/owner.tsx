@@ -3,11 +3,12 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { type Href } from 'expo-router';
 import { router } from '@/lib/router';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Image, Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type HostInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Switch } from '@/components/luxe-switch';
+import { SwipeRow } from '@/components/swipe-row';
 import { Text, TextInput } from '@/components/text';
 import { Art, type ArtName } from '@/components/Art';
 import { GiftArt } from '@/components/GiftArt';
@@ -343,7 +344,8 @@ export function RoomInfoSheet({
   look?: RoomLook;
   /** Name and bulletin can be edited without the other owner tools (my live-mode server room). */
   canEditText?: boolean;
-  onSave: (p: Partial<Pick<MyRoom, 'title' | 'announcement'>>) => void;
+  /** Resolves false when the server refused it (its sentence is on the screen): the sheet keeps the text. */
+  onSave: (p: Partial<Pick<MyRoom, 'title' | 'announcement'>>) => Promise<boolean> | void;
   onSettings: () => void;
   onShare: () => void;
   onInvite: () => void;
@@ -358,6 +360,7 @@ export function RoomInfoSheet({
 }) {
   const [sub, setSub] = useState<null | 'level' | 'traffic' | 'gifts' | 'decor' | 'cover' | 'title' | 'bulletin' | 'welcome'>(null);
   const [draft, setDraft] = useState('');
+  const [saving, setSaving] = useState(false);
   const th = roomThemeInfo(theme);
   const type = ROOM_TYPES.find((t) => t.id === roomType);
   const textEditor = owner || canEditText;
@@ -568,14 +571,17 @@ export function RoomInfoSheet({
       <BottomSheet visible={sub === 'title' || sub === 'bulletin'} onClose={() => setSub(null)} title={sub === 'title' ? 'Oda adı' : 'Bülten'}>
         <TextInput value={draft} onChangeText={setDraft} style={[styles.input, sub === 'bulletin' && { minHeight: 70 }]} multiline={sub === 'bulletin'} maxLength={sub === 'title' ? 30 : 120} />
         <Pressable
-          style={[styles.bigBtn, { backgroundColor: colors.primary, flex: 0 }]}
-          onPress={() => {
+          style={[styles.bigBtn, { backgroundColor: colors.primary, flex: 0, opacity: saving ? 0.6 : 1 }]}
+          disabled={saving}
+          onPress={async () => {
             if (sub === 'title' && draft.trim().length < 3) return showAlert('Oda adı en az 3 karakter olmalı');
             // Contact details never go on the room (lib/contact-filter): the sheet stays open with the text in it.
             const refusal = contactRefusal(draft.trim(), sub === 'title' ? 'room.title' : 'room.announcement');
             if (refusal) return showAlert(CONTACT_TITLE, refusal);
-            onSave(sub === 'title' ? { title: draft.trim() } : { announcement: draft.trim() });
-            setSub(null);
+            setSaving(true);
+            const saved = await onSave(sub === 'title' ? { title: draft.trim() } : { announcement: draft.trim() });
+            setSaving(false);
+            if (saved !== false) setSub(null);
           }}>
           <Text style={{ color: '#fff', fontWeight: '800' }}>Kaydet</Text>
         </Pressable>
@@ -594,8 +600,10 @@ function WelcomeSheet({ visible, room, onClose }: { visible: boolean; room: stri
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const [reads, setReads] = useState(0);
+  // The switch reads the sheet again while a new text may be half written: that text stays.
+  const keepDraft = useRef(false);
   useEffect(() => {
-    if (!visible) return;
+    if (!visible) return void (keepDraft.current = false);
     let on = true;
     api
       .roomWelcome(room)
@@ -603,7 +611,8 @@ function WelcomeSheet({ visible, room, onClose }: { visible: boolean; room: stri
         if (!on) return;
         const v = parseWelcomeEditor(x);
         setView(v ?? 'error');
-        setDraft(v?.welcome?.text ?? '');
+        if (!keepDraft.current) setDraft(v?.welcome?.text ?? '');
+        keepDraft.current = false;
       })
       .catch(() => on && setView('error'));
     return () => {
@@ -660,7 +669,7 @@ function WelcomeSheet({ visible, room, onClose }: { visible: boolean; room: stri
               <Switch
                 value={w.enabled}
                 disabled={busy}
-                onValueChange={(on) => (on && lock ? showAlert('Kilitli', lock) : act(() => api.saveRoomWelcome(room, { enabled: on })))}
+                onValueChange={(on) => (on && lock ? showAlert('Kilitli', lock) : ((keepDraft.current = true), act(() => api.saveRoomWelcome(room, { enabled: on }))))}
               />
             </View>
           )}
@@ -1171,19 +1180,22 @@ export function RoomSettingsScreen({
         {blacklist.length === 0 && <Text style={styles.dim}>Kara listede kimse yok.</Text>}
         {blacklist.map((id) => {
           const ban = bans.find((b) => b.userId === id);
+          const lift = () => (live ? live.unban(id) : update({ blacklist: room.blacklist.filter((x) => x !== id) }));
           return (
-            <View key={id} style={styles.listRow}>
+            <SwipeRow key={id} trailing={room.blacklist.includes(id) ? [{ label: 'Yasağı kaldır', tone: 'grey', onPress: lift }] : undefined}>
+            <View style={styles.listRow}>
               <Avatar uri={userById(id).avatar} size={36} />
               <View style={{ flex: 1 }}>
                 <Text style={{ color: '#fff' }}>{userById(id).name}</Text>
                 <Text style={styles.dim}>{room.blacklist.includes(id) ? 'Kalıcı · odaya giremez' : `Geçici yasak · ${ban?.until}`}</Text>
               </View>
               {room.blacklist.includes(id) && (
-                <Pressable onPress={() => (live ? live.unban(id) : update({ blacklist: room.blacklist.filter((x) => x !== id) }))} hitSlop={{ top: 13, bottom: 13, left: 8, right: 8 }}>
+                <Pressable onPress={lift} hitSlop={{ top: 13, bottom: 13, left: 8, right: 8 }}>
                   <Text style={{ color: colors.green, fontWeight: '700' }}>Kaldır</Text>
                 </Pressable>
               )}
             </View>
+            </SwipeRow>
           );
         })}
         <Text style={styles.dim}>Koltuktaki birine dokunup &quot;Kara listeye ekle&quot; diyerek kalıcı olarak engelleyebilirsin.</Text>

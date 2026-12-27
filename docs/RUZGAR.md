@@ -80,7 +80,7 @@ da kapanır; yeniden açılınca kendiliğinden döner.
 
 ## Açma sırası
 
-1. Panel, sonra uygulama sunucusu birleşir ve kurulur (göç 324). Sağlayıcı **kapalı** gelir, kimse bir şey görmez.
+1. Panel, sonra uygulama sunucusu birleşir ve kurulur (göç 339). Sağlayıcı **kapalı** gelir, kimse bir şey görmez.
 2. Site yüklenir: `website/ruzgar/`. Simge resmi de oradadır, önce bu olmalı.
 3. Uygulamanın simge yeri olan yeni sürümü çıkar. Eski sürümler simgeyi göstermez, başka bir şeyleri değişmez.
 4. Panel › **API oyunları** › sağlayıcı **Similar Club Rüzgâr**'ı açın. Oyun **Yöneticiler ve test hesapları** durumunda

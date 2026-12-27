@@ -16,6 +16,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CallEnd } from '@/components/call-end';
 import { CallStage, callStyles, mmss, priceLine, useSafetyMenu } from '@/components/call-stage';
+import { modePill } from '@/components/match-lobby';
 import { Photo } from '@/components/photo';
 import { Text } from '@/components/text';
 import { Button } from '@/components/ui';
@@ -23,9 +24,11 @@ import { userById } from '@/data/mock';
 import { askFirstLine, myMinutePrice, priceParam } from '@/lib/call-link';
 import { callGifts } from '@/lib/call-gifts';
 import { toServer } from '@/lib/live';
-import { answerCall, currentCall, dismissCall, endText, hangUp, isOpen, loadPair, MODE_NAME, otherId, refreshCall, refusal, startCall, useCall, type CallMode, type CallView, type Pair } from '@/lib/live/one-on-one';
+import { answerCall, currentCall, dismissCall, endCall, endText, isOpen, loadPair, matchState, MODE_NAME, offersMatch, otherId, refreshCall, refusal, startCall, useCall, useEnding, type CallMode, type CallView, type MatchRights, type Pair } from '@/lib/live/one-on-one';
 import { holdCall, releaseCall } from '@/lib/live/call-session';
+import { askMatch } from '@/lib/live/match-ring';
 import { goBack } from '@/lib/nav';
+import { useApp } from '@/store';
 import { colors, tonedSheet } from '@/theme';
 
 /** A new "Tekrar ara" is a new call: the screen starts over. */
@@ -47,7 +50,7 @@ function CallOf() {
   const [shown, setShown] = useState<number | undefined>(() => (outside ? undefined : priceParam(priceArg)));
   const current = useCall();
   const [mine, setMine] = useState<number | null>(callParam ? Number(callParam) : null);
-  const [refused, setRefused] = useState<{ text: string; coins: boolean; price?: number } | null>(null);
+  const [refused, setRefused] = useState<{ text: string; coins: boolean; price?: number; busy?: boolean } | null>(null);
   // The last state of my call, kept when the store moves on (another call rings after this one ended).
   const [kept, setKept] = useState<CallView | null>(null);
   if (current && current.id === mine && current !== kept) setKept(current);
@@ -110,7 +113,7 @@ function CallOf() {
   );
 
   const end = () => {
-    if (call && isOpen(call)) return void hangUp(call.id).catch(() => {});
+    if (call && isOpen(call)) return void endCall(call.id);
     if (!mine) cancelled.current = true;
     close();
   };
@@ -134,6 +137,13 @@ function CallOf() {
   // The price moved since it was shown (nothing rang): a call at the price now, which the refusal just said.
   const atPrice = (price: number) =>
     router.replace({ pathname: '/arama/[id]', params: { id, mode: callMode === 'voice' ? 'sesli' : 'goruntulu', again: String(Date.now()), price: String(price) } });
+
+  // Nobody picked up: Hemen Tanış with the same kind, at once ("Başka biriyle tanış").
+  const other = useOtherMatch(!!refused?.busy || (!!call && offersMatch(call, { can: true } as MatchRights)), call?.mode ?? callMode, () => {
+    if (!mine) return;
+    dismissCall(mine);
+    releaseCall(mine);
+  });
 
   if (!asked)
     return (
@@ -166,7 +176,7 @@ function CallOf() {
             ? { label: 'Jeton yükle', onPress: () => router.replace('/cuzdan') }
             : moved !== undefined
               ? { label: `Ara · dakikası ${moved.toLocaleString('tr-TR')} jeton`, onPress: () => atPrice(moved) }
-              : undefined
+              : other
         }
       />
     );
@@ -192,11 +202,36 @@ function CallOf() {
         onClose={close}
         onAgain={call.kind === 'call' ? again : undefined}
         onMessage={() => router.replace({ pathname: '/sohbet/[id]', params: { id } })}
+        action={other}
       />
     );
   }
 
   return <Ringing call={call} name={peer.name} avatar={peer.avatar} peer={peer.id} mode={call?.mode ?? callMode} onEnd={end} />;
+}
+
+/** "Başka biriyle tanış" with what it costs me now, once it is known that Hemen Tanış is open to me; until then none. */
+function useOtherMatch(on: boolean, mode: CallMode, leave: () => void) {
+  const { me } = useApp();
+  const [rights, setRights] = useState<MatchRights | null>(null);
+  useEffect(() => {
+    if (!on) return;
+    let alive = true;
+    matchState()
+      .then((r) => alive && setRights(r.rights))
+      .catch(() => {});
+    return () => void (alive = false);
+  }, [on]);
+  if (!on || !rights?.can || (me.age > 0 && me.age < 18)) return undefined;
+  return {
+    label: 'Başka biriyle tanış',
+    note: `${MODE_NAME[mode]} · ${modePill(rights, mode)}`,
+    onPress: () => {
+      leave();
+      askMatch(mode);
+      router.replace('/eslesme');
+    },
+  };
 }
 
 /** A call a link from outside asked for: the person, what the call costs, and "Ara" (nothing rings before it). */
@@ -242,6 +277,7 @@ function Ringing({ call, name, avatar, peer, mode, onEnd }: { call: CallView | n
     return () => loop.stop();
   }, [pulse]);
   const incoming = !!call?.incoming;
+  const ending = useEnding() === (call?.id ?? 0);
   const pickUp = () => {
     if (!call || answering) return;
     setAnswering(true);
@@ -263,7 +299,7 @@ function Ringing({ call, name, avatar, peer, mode, onEnd }: { call: CallView | n
         <View style={{ flex: 1 }}>
           <Text style={callStyles.name}>{call?.other.name ?? name}</Text>
           <Text style={callStyles.sub}>
-            {MODE_NAME[mode]} arama · {incoming ? 'Seni arıyor' : call ? 'Çalıyor…' : 'Aranıyor…'}
+            {MODE_NAME[mode]} arama · {ending ? 'Bitiriliyor…' : incoming ? 'Seni arıyor' : call ? 'Çalıyor…' : 'Aranıyor…'}
           </Text>
         </View>
         {safety.button}

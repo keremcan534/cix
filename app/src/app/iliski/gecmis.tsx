@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { LoadError } from '@/components/load-error';
 import { Text } from '@/components/text';
 import { Header, Screen } from '@/components/ui';
 import { wholeTr } from '@/lib/fast-tr-core';
@@ -19,7 +20,7 @@ const fmt = (n: number) => wholeTr(n) ?? n.toLocaleString('tr-TR');
 export default function XpHistory() {
   const styles = useStyles();
   const { colors } = useTheme();
-  const { data } = useRelationshipMe();
+  const { data, error: meError, reload } = useRelationshipMe();
   const [list, setList] = useState<XpEvent[] | null>(null);
   const [next, setNext] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -60,13 +61,9 @@ export default function XpHistory() {
         <Header title="Puan geçmişi" />
         {!list ? (
           <View style={styles.empty}>
-            {error ? (
-              <>
-                <Text style={styles.dim}>{error}</Text>
-                <Pressable onPress={() => (setError(null), setTick((n) => n + 1))} style={styles.moreBtn} accessibilityRole="button">
-                  <Text style={styles.moreText}>Tekrar dene</Text>
-                </Pressable>
-              </>
+            {/* My relationship itself unread counts too: the history waits for it, and nothing asked again (F8). */}
+            {error || (!data && meError) ? (
+              <LoadError text={error ?? meError ?? ''} onRetry={() => (setError(null), data ? setTick((n) => n + 1) : reload())} />
             ) : (
               <ActivityIndicator color={colors.textDim} />
             )}

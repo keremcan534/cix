@@ -419,7 +419,7 @@ export async function sweepBonds() {
 async function expireBonds() {
   const due = await db.query(
     `SELECT x.id FROM bonds x JOIN users ub ON ub.id = x.b
-      WHERE x.status = 'pending' AND (x.expires_at <= now() OR ub.deleted_at IS NOT NULL) ORDER BY x.id LIMIT 200`,
+      WHERE x.status = 'pending' AND (x.expires_at <= now() OR (ub.deleted_at IS NOT NULL AND ub.erase_at IS NULL)) ORDER BY x.id LIMIT 200`,
   );
   let n = 0;
   for (const { id } of due.rows) {
@@ -430,9 +430,10 @@ async function expireBonds() {
       n++;
     });
   }
+  // An erased account's bonds end; one that waits to be erased may still come back (account-wait.mjs).
   const gone = await db.query(
     `UPDATE bonds x SET status = 'ended', ended_at = now(), end_reason = 'gone' FROM users u
-      WHERE x.status = 'active' AND u.id IN (x.a, x.b) AND u.deleted_at IS NOT NULL RETURNING x.id`,
+      WHERE x.status = 'active' AND u.id IN (x.a, x.b) AND u.deleted_at IS NOT NULL AND u.erase_at IS NULL RETURNING x.id`,
   );
   return n + gone.rowCount;
 }

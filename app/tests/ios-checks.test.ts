@@ -44,7 +44,8 @@ describe('iPhone denetimi', () => {
     const ring = src('components/incoming-call.tsx');
     assert.match(ring, /Platform\.OS !== 'ios'\) return;[\s\S]*setInterval\(buzz, IOS_BUZZ_MS\)/);
     assert.match(src('app/_layout.tsx'), /<Stack\.Screen name="oyun" options=\{\{ gestureEnabled: false \}\} \/>/);
-    assert.match(src('components/api-game-view.tsx'), /if \(r\.isTopFrame === false\) return true;/);
+    // A frame inside the game loads (iPhone asks for those too); only an address that opens another app doesn't.
+    assert.match(src('components/api-game-view.tsx'), /if \(r\.isTopFrame === false\) return !leavesApp\(r\.url\);/);
   });
 
   test('klavye pencere içindeki alanları kapatmaz', () => {

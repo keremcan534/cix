@@ -1,4 +1,5 @@
-// Stands in for the phone's modules so tests/mic-yield.test.ts can drive the real voice engine (lib/livekit-engine).
+// Stands in for the phone's modules so tests/mic-yield.test.ts and tests/phone-sound.test.ts can drive the real voice
+// engine (lib/livekit-engine). `globalThis.__native`: the app's own Android modules a test plays, by name.
 const STUBS = {
   'react-native': `
     export const NativeEventEmitter = class {}, NativeModules = {}, Animated = { Value: class {} }, Easing = {};
@@ -6,7 +7,7 @@ const STUBS = {
     export const Platform = { get OS() { return globalThis.__os ?? 'android'; } };
     export const AppState = { currentState: 'active', addEventListener: (_e, l) => (ls.add(l), { remove: () => ls.delete(l) }) };
     globalThis.__appState = (s) => { AppState.currentState = s; ls.forEach((l) => l(s)); };`,
-  expo: `export const requireOptionalNativeModule = () => null;`,
+  expo: `export const requireOptionalNativeModule = (name) => globalThis.__native?.[name] ?? null;`,
   'expo-crypto': `export const getRandomBytes = (n) => new Uint8Array(n), digestStringAsync = async () => '', CryptoDigestAlgorithm = {};`,
   'livekit-client': `
     const names = () => new Proxy({}, { get: (_t, k) => String(k) });

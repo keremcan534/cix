@@ -86,7 +86,8 @@ export const isRankMicFx = (id: unknown): id is string => typeof id === 'string'
 
 /** How the worn wave is drawn: the app's own, or the team's (taken off the shelf too); null is the plain ring. */
 export function waveLookOf(wave: string | null | undefined, voice: string): WaveLook | null {
-  if (isWave(wave)) return OWN_LOOKS[wave](voice);
+  // An app's own wave drawn anew in the panel (shoplooks=1) wears that look, in the shop and in every room.
+  if (isWave(wave)) return cosmeticById(wave)?.remote?.wave ?? OWN_LOOKS[wave](voice);
   if (isRankMicFx(wave)) return RANK_WAVES[wave];
   // A running event's theme, worn by everyone on a mic (data/event-dress).
   return eventWaveOf(wave) ?? (wave ? cosmeticById(wave)?.remote?.wave : undefined) ?? null;

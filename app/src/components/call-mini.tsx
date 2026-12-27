@@ -14,10 +14,10 @@ import { mmss, useCallSeconds } from '@/components/call-stage';
 import { Photo } from '@/components/photo';
 import { Text } from '@/components/text';
 import { callGifts } from '@/lib/call-gifts';
-import { callMediaId, joinCallMedia, leaveCallMedia, setCallMic, useCallMedia } from '@/lib/call-media';
+import { callMediaId, joinCallMedia, leaveCallMedia, setCallMic, useCallMedia, useRejoin } from '@/lib/call-media';
 import { liveCalls } from '@/lib/live';
 import { heldCall, releaseCall, useHeldCall } from '@/lib/live/call-session';
-import { callToken, currentCall, dismissCall, endText, hangUp, isOpen, otherId, stillLive, useCall, type CallView } from '@/lib/live/one-on-one';
+import { callToken, currentCall, dismissCall, endCall, endText, hangUp, isOpen, otherId, stillLive, useCall, useEnding, type CallView } from '@/lib/live/one-on-one';
 import { colors, tonedSheet } from '@/theme';
 
 /** How long the "görüşme bitti" card stays. */
@@ -35,11 +35,15 @@ export function CallHost() {
   const held = useHeldCall();
   const path = usePathname();
   const on = liveCalls() && !!held && !!call && call.id === held.id;
-  const status = on ? call.status : null;
+  // Hung up here but not yet heard by the server: over for this phone already.
+  const ending = useEnding();
+  const status = on ? (ending === call.id && call.status === 'live' ? 'ending' : call.status) : null;
   const id = on ? call.id : null;
+  const { turn, missed } = useRejoin(id, status === 'live');
 
   // Live: join the voice and video. Over: leave them. Wherever in the app the person is.
   const joined = useRef<number | null>(null);
+  const joinedTurn = useRef(0);
   useEffect(() => {
     const k = currentCall();
     if (id === null || !k || k.id !== id) {
@@ -47,18 +51,20 @@ export function CallHost() {
       leaveJoined(joined);
       return;
     }
-    if (status === 'live' && joined.current !== id) {
+    if (status === 'live' && (joined.current !== id || joinedTurn.current !== turn)) {
       joined.current = id;
+      joinedTurn.current = turn;
       const video = k.mode === 'video';
       const peer = otherId(k);
       // Only a call still held and live when its token comes: one that ended meanwhile already ran its leave below
       // (with nothing joined yet), and nothing would leave a late join.
       void callToken(id)
         .then((token) => (heldCall()?.id === id && stillLive(id) ? joinCallMedia(id, token, video, peer) : undefined))
-        .catch(() => (joined.current = null));
+        .catch(missed);
     }
     if (status !== 'live' && status !== 'ringing' && joined.current === id) leaveJoined(joined);
-  }, [status, id]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, id, turn]);
   // Another call took the store's place: this one is over.
   const gone = !!held && !!call && call.id !== held.id;
   useEffect(() => {
@@ -124,6 +130,7 @@ function MiniCall({ call }: { call: CallView }) {
     drag.setArea({ left: -(win.width - W - 20), right: 0, top: insets.top + 8 - top, bottom: win.height - insets.bottom - H - 72 - top });
   }, [drag, win.width, win.height, insets.top, insets.bottom, top]);
   const live = call.status === 'live';
+  const ending = useEnding() === call.id;
   const video = call.mode === 'video' && media.remoteVideo;
   const earned = call.iEarn && call.price > 0 ? call.coins + callGifts(call).received : 0;
   return (
@@ -134,7 +141,7 @@ function MiniCall({ call }: { call: CallView }) {
       <View style={s.head} pointerEvents="none">
         <View style={[s.dot, !live && { backgroundColor: '#F6BD60' }]} />
         <Text style={s.time} numberOfLines={1}>
-          {live ? mmss(seconds) : 'Çalıyor…'}
+          {ending ? 'Bitiriliyor…' : live ? mmss(seconds) : 'Çalıyor…'}
         </Text>
       </View>
       <View style={s.foot} pointerEvents="box-none">
@@ -142,12 +149,12 @@ function MiniCall({ call }: { call: CallView }) {
           {earned > 0 ? `💎 ${earned.toLocaleString('tr-TR')}` : call.other.name}
         </Text>
         <View style={s.btns}>
-          {live && (
+          {live && !ending && (
             <Pressable onPress={() => setCallMic(!media.micOn)} hitSlop={4} style={[s.btn, !media.micOn && { backgroundColor: '#fff' }]} accessibilityRole="button" accessibilityLabel={media.micOn ? 'Mikrofonu kapat' : 'Mikrofonu aç'}>
               <Ionicons name={media.micOn ? 'mic' : 'mic-off'} size={18} color={media.micOn ? '#fff' : '#111'} />
             </Pressable>
           )}
-          <Pressable onPress={() => void hangUp(call.id).catch(() => {})} hitSlop={4} style={[s.btn, { backgroundColor: colors.red }]} accessibilityRole="button" accessibilityLabel="Görüşmeyi bitir">
+          <Pressable onPress={() => void endCall(call.id)} hitSlop={4} style={[s.btn, { backgroundColor: colors.red }]} accessibilityRole="button" accessibilityLabel="Görüşmeyi bitir">
             <Ionicons name="call" size={18} color="#fff" style={{ transform: [{ rotate: '135deg' }] }} />
           </Pressable>
         </View>

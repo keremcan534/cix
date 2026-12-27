@@ -2,6 +2,7 @@
 // message is reported by whoever taps that line, with the line itself attached. The server checks the line for ads,
 // may mute the sender and alerts the staff in the panel; the reporter is never told which. Pure (node --test): the
 // reasons and the request bodies both sides agree on live here; lib/live/account and lib/live/messages send them.
+import type { ChatMessage } from '@/lib/dm-thread';
 import { raw } from '@/lib/i18n';
 
 /**
@@ -42,10 +43,22 @@ export const EXPLAIN_REASONS: readonly string[] = raw(['Dolandırıcılık', 'Ta
 /** The shortest explanation a serious reason takes (trimmed). */
 export const EXPLAIN_MIN = 10;
 export const explainRequired = (reason?: string | null) => !!reason && EXPLAIN_REASONS.includes(reason);
-/** What still stops the report: no reason, or a serious reason with too short an explanation (a sentence to show). */
-export function reportProblem(reason: string | null | undefined, note: string): string | null {
+/**
+ * What a person's (or a room's, a family's) report has besides its reason: how many lines there are to pick from, how
+ * many are picked, how many screenshots. A message, a post or a comment is its own evidence and has none of this.
+ */
+export type ReportProof = { lines: number; picked: number; photos: number };
+/** Nothing for the team to judge by yet (owners, 25 Dec 2026: "bomboş kayıt bir işe yaramıyor"). */
+export const proofMissing = (note: string, proof?: ReportProof) => !!proof && !proof.picked && !proof.photos && note.trim().length < EXPLAIN_MIN;
+/**
+ * What still stops the report (a sentence to show): no reason, a serious reason with too short an explanation, or
+ * nothing to judge by: neither a picked line, nor an explanation, nor a screenshot.
+ */
+export function reportProblem(reason: string | null | undefined, note: string, proof?: ReportProof): string | null {
   if (!reason) return 'Önce bir neden seç.';
   if (explainRequired(reason) && note.trim().length < EXPLAIN_MIN) return `Ne olduğunu en az ${EXPLAIN_MIN} karakterle yaz; ekibimiz buna bakarak karar verir.`;
+  if (proofMissing(note, proof))
+    return proof?.lines ? 'Şikâyet ettiğin satırı seç. Satır yoksa ne olduğunu yaz ya da ekran görüntüsü ekle.' : `Ne olduğunu en az ${EXPLAIN_MIN} karakterle yaz ya da ekran görüntüsü ekle.`;
   return null;
 }
 
@@ -53,16 +66,16 @@ export function reportProblem(reason: string | null | undefined, note: string): 
 export const REPORT_PHOTOS_MAX = 3;
 export const REPORT_LINES_MAX = 10;
 
-/** A room line of the reported person as this phone had it (text as shown, when it arrived in ms). */
-export type PersonLine = { text: string; at?: number };
+/** A room line of the reported person as this phone had it (text as shown, when it arrived in ms). `picked`: the reporter chose it. */
+export type PersonLine = { text: string; at?: number; picked?: true };
 
 /** The lines part of a report: up to REPORT_LINES_MAX, oldest first, each cut to LINE_MAX; empty ones left out. */
-export function linesOf(lines: readonly PersonLine[]): { text: string; at?: string }[] {
+export function linesOf(lines: readonly PersonLine[]): { text: string; at?: string; picked?: true }[] {
   return lines
-    .map((l) => ({ text: l.text.trim().slice(0, LINE_MAX), at: l.at !== undefined && Number.isFinite(l.at) ? new Date(l.at).toISOString() : undefined }))
+    .map((l) => ({ text: l.text.trim().slice(0, LINE_MAX), at: l.at !== undefined && Number.isFinite(l.at) ? new Date(l.at).toISOString() : undefined, picked: l.picked }))
     .filter((l) => l.text)
     .slice(-REPORT_LINES_MAX)
-    .map((l) => (l.at ? l : { text: l.text }));
+    .map((l) => ({ text: l.text, ...(l.at ? { at: l.at } : {}), ...(l.picked ? { picked: true as const } : {}) }));
 }
 
 /**
@@ -81,8 +94,61 @@ export function personLines<M extends LineLike & { at?: number }>(feed: readonly
   return out;
 }
 
-/** Evidence a report carries besides its note: the room it was made in, the person's lines there, screenshot addresses. */
-export type ReportEvidence = { room?: string; lines?: readonly PersonLine[]; photos?: readonly string[] };
+/** The most lines the sheet lists to pick from, and the most the server takes as picked (each kind). */
+export const PICK_LIST_MAX = 30;
+export const PICKS_MAX = REPORT_LINES_MAX;
+/** A line the reporter can pick: said in the room, or written to them (`sid`: the message's server id). */
+export type PickLine = { key: string; place: 'room' | 'dm'; text: string; at?: number; sid?: number };
+
+/**
+ * What the person wrote to me themselves, oldest first: not my own messages, not the ones the system sent in their name
+ * (server/api/auto-chat.mjs), not a note, a gift's line or one the server has no id for. One they took back can be
+ * picked too: the server still has it for the team. `show`: the text as the chat draws it.
+ */
+export function dmLines(messages: readonly ChatMessage[], show: (text: string) => string = (t) => t): { sid: number; text: string; at?: number }[] {
+  return messages.flatMap((m) => {
+    if (m.fromMe || m.sid === undefined || m.follow || m.missed || m.gift || m.shopGift || m.retracted === 'expired') return [];
+    if (m.source === 'auto_streamer' || m.source === 'auto_opener') return [];
+    const text = m.retracted ? 'Geri aldığı mesaj' : show(m.text).trim();
+    const at = m.at ? Date.parse(m.at) : NaN;
+    return text ? [{ sid: m.sid, text, ...(Number.isFinite(at) ? { at } : {}) }] : [];
+  });
+}
+
+/** Both kinds in one list, the newest first, at most PICK_LIST_MAX. `room` and `dms` come oldest first. */
+export function pickList(room: readonly PersonLine[], dms: readonly { sid: number; text: string; at?: number }[]): PickLine[] {
+  const lines: PickLine[] = [
+    ...room.map((l, i): PickLine => ({ key: `r${i}`, place: 'room', text: l.text, ...(l.at !== undefined ? { at: l.at } : {}) })),
+    ...dms.map((m): PickLine => ({ key: `m${m.sid}`, place: 'dm', text: m.text, sid: m.sid, ...(m.at !== undefined ? { at: m.at } : {}) })),
+  ];
+  return lines.reverse().sort((a, b) => (b.at ?? 0) - (a.at ?? 0)).slice(0, PICK_LIST_MAX);
+}
+
+/**
+ * What a report takes from the list: the picked messages by id, and the picked room lines (marked) with the person's
+ * newest ones around them, oldest first, at most REPORT_LINES_MAX. `inRoom` false (the report was opened elsewhere):
+ * the room's lines go only when one of them is picked.
+ */
+export function pickedEvidence(list: readonly PickLine[], picked: readonly PickLine[], inRoom: boolean): { lines: PersonLine[]; messages: number[] } {
+  const keys = new Set(picked.map((l) => l.key));
+  const room = list.filter((l) => l.place === 'room');
+  const chosen = room.filter((l) => keys.has(l.key)).slice(0, REPORT_LINES_MAX);
+  const rest = inRoom || chosen.length ? room.filter((l) => !keys.has(l.key)).slice(0, REPORT_LINES_MAX - chosen.length) : [];
+  const going = new Set([...chosen, ...rest]);
+  return {
+    lines: room
+      .filter((l) => going.has(l))
+      .reverse()
+      .map((l) => ({ text: l.text, ...(l.at !== undefined ? { at: l.at } : {}), ...(keys.has(l.key) ? { picked: true as const } : {}) })),
+    messages: picked.flatMap((l) => (l.sid !== undefined ? [l.sid] : [])).slice(0, PICKS_MAX),
+  };
+}
+
+/**
+ * Evidence a report carries besides its note: the room it was made in, the person's lines there, the direct messages
+ * picked (their server ids), screenshot addresses.
+ */
+export type ReportEvidence = { room?: string; lines?: readonly PersonLine[]; messages?: readonly number[]; photos?: readonly string[] };
 
 /** The evidence fields of a request body; nothing at all when there is none (the body an older server reads). */
 export function evidenceOf(type: string, e?: ReportEvidence) {
@@ -90,7 +156,8 @@ export function evidenceOf(type: string, e?: ReportEvidence) {
   const photos = (e.photos ?? []).filter(Boolean).slice(0, REPORT_PHOTOS_MAX);
   // A room and its lines belong to a report of a person (the server refuses them elsewhere).
   const lines = type === 'user' && e.lines ? linesOf(e.lines) : [];
-  return { ...(type === 'user' && e.room ? { room: e.room } : {}), ...(lines.length ? { lines } : {}), ...(photos.length ? { photos } : {}) };
+  const messages = type === 'user' ? (e.messages ?? []).slice(0, PICKS_MAX) : [];
+  return { ...(type === 'user' && e.room ? { room: e.room } : {}), ...(lines.length ? { lines } : {}), ...(messages.length ? { messages: [...messages] } : {}), ...(photos.length ? { photos } : {}) };
 }
 
 /** POST /api/report for a person, with the room line they wrote when there is one. `target`: their server id. */

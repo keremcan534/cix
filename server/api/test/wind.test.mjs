@@ -1,4 +1,4 @@
-// Rüzgâr Gülü (wind.mjs, wind-rules.mjs, migration 324, docs/RUZGAR.md) against a real Postgres: our own wheel, only in
+// Rüzgâr Gülü (wind.mjs, wind-rules.mjs, migration 339, docs/RUZGAR.md) against a real Postgres: our own wheel, only in
 // the rooms and only from Cömertlik 6 or Yankı 6 on. The server alone draws; the coins move through the API games
 // wallet's signed calls and nothing else; what else is won goes into the winner's Çantam, and an item of it can be given
 // on; a request sent again changes nothing; what a restart cut off is settled. The harness's money checks run after.

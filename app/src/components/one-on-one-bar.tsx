@@ -5,7 +5,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from '@/lib/router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import type { GiftStage } from '@/components/fx/gift-stage';
@@ -30,15 +30,27 @@ const fmt = (n: number) => n.toLocaleString('tr-TR');
 export function usePair(peer: string, on: boolean) {
   const [pair, setPair] = useState<Pair | null>(null);
   const [n, setN] = useState(0);
+  // A read that failed is tried again (3, 9, 27 s): without it the chat kept no call buttons and no photo until it
+  // was opened anew.
+  const tries = useRef(0);
   useEffect(() => {
     const id = on ? toServer(peer) : null;
     if (!id) return;
     let alive = true;
+    let retry: ReturnType<typeof setTimeout> | undefined;
     loadPair(id)
-      .then((p) => alive && setPair(p))
-      .catch(() => {});
+      .then((p) => {
+        tries.current = 0;
+        if (alive) setPair(p);
+      })
+      .catch(() => {
+        if (!alive || tries.current >= 3) return;
+        tries.current += 1;
+        retry = setTimeout(() => setN((x) => x + 1), 1000 * 3 ** tries.current);
+      });
     return () => {
       alive = false;
+      clearTimeout(retry);
     };
   }, [peer, on, n]);
   return { pair: on ? pair : null, reload: () => setN((x) => x + 1) };

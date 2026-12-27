@@ -33,6 +33,11 @@ const entries = Object.keys(app.dependencies)
 entries.push(
   { name: 'DeepFilterNet', version: '0.5.6', license: 'MIT OR Apache-2.0', url: 'https://github.com/Rikorose/DeepFilterNet' },
   { name: 'RNNoise', version: '0.1.1', license: 'BSD-3-Clause', url: 'https://github.com/xiph/rnnoise' },
+  // Güzellik ve filtre (modules/similar-beauty): the networks and what runs them.
+  { name: 'LiteRT (TensorFlow Lite)', version: '1.4.2', license: 'Apache-2.0', url: 'https://github.com/google-ai-edge/LiteRT' },
+  { name: 'MediaPipe (yüz ve arka plan modelleri)', version: '1', license: 'Apache-2.0', url: 'https://github.com/google-ai-edge/mediapipe' },
+  // Reklam ölçümü (modules/similar-ad-measure), Android only.
+  { name: 'TikTok Business SDK (Android)', version: '1.7.1', license: 'MIT', url: 'https://github.com/tiktok/tiktok-business-android-sdk' },
 );
 
 const FONT_DIR = 'node_modules/@expo-google-fonts/plus-jakarta-sans';

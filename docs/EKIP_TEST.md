@@ -26,7 +26,7 @@ Hesaplar arasında geçiş yine çıkış yapıp öteki hesapla girerek olur.
 ## Ekip cihazı
 
 - Telefon başına bir hesap kuralı (`ONE_ACCOUNT_PER_DEVICE`) o telefonda **5 canlı hesap** olur. Altıncıda uygulama şunu
-  gösterir: "Bu Ekip cihazında zaten 5 hesap var. Yeni hesap açmak için önce birini sil." Biri silinince yeri açılır. Aynı anda
+  gösterir: "Bu Ekip cihazında zaten 5 hesap var. Yeni hesap açmak için önce birini sil." Biri silinince (7 günlük beklemesinde de, `HESAP_SILME.md`) yeri açılır. Aynı anda
   gelen iki kayıt da 5'i aşamaz. Başka herkes için kural aynıdır.
 - **Değişmeyenler:** hesap ve cihaz yasağı, emülatör engeli, Tek cihaz (hesap başka telefonda açılınca buradaki oturum
   kapanır). Yasaklı telefon Ekip cihazı yapılamaz.

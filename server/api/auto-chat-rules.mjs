@@ -42,7 +42,7 @@ export const AUTO_PART_OFF = {
  * SimilarClub Sistem's categories (system-notices.mjs); each one can be switched off (system_notices_off). 'pk' (PK
  * sonucu) was retired on 17 Dec 2026: a PK's result is shown only in its room (owner); its old notices stay as they are.
  */
-export const NOTICE_CATEGORIES = ['voice_call', 'video_call', 'call_paid', 'message_summary', 'message_reward', 'rocket', 'event_reward', 'bag_gift', 'bonus', 'performance', 'quota', 'bond', 'vip', 'rank', 'streamer_rights', 'withdrawal', 'birthday', 'coins_bank', 'topup', 'refund', 'security'];
+export const NOTICE_CATEGORIES = ['voice_call', 'video_call', 'call_paid', 'message_summary', 'message_reward', 'rocket', 'event_reward', 'bag_gift', 'bonus', 'performance', 'quota', 'bond', 'vip', 'rank', 'streamer_rights', 'withdrawal', 'birthday', 'coins_bank', 'topup', 'refund', 'security', 'agency_assistant'];
 export const NOTICE_LABEL = {
   vip: 'VIP aylık değerlendirmesi',
   voice_call: 'Sesli arama kazancı',
@@ -68,6 +68,8 @@ export const NOTICE_LABEL = {
   security: 'Hesap güvenliği (şifre, yeni telefondan giriş)',
   // A streamer's fine and its cancel (streamer-penalty.mjs).
   penalty: 'Yayıncı cezası ve iptali',
+  // The offer, its answer, a changed share and the removal's steps (agency-assistants.mjs; owners, 24 Dec 2026).
+  agency_assistant: 'Ajans asistanlığı (cevap, pay, karar; teklif ve çıkarma isteği hep gider)',
   // Doğum günü (birthday.mjs): the celebration with the day's frame and bubble.
   birthday: 'Doğum günü kutlaması',
   // Coins a Coins Bank loaded (jeton.mjs), to the buyer (owners, 12 Dec 2026).

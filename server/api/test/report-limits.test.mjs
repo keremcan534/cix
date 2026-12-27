@@ -17,7 +17,7 @@ const ok = async (p, what) => {
   assert.equal(st, 200, `${what}: ${j.error}`);
   return j;
 };
-const report = (who, body) => call('POST', '/api/report', { reason: 'Spam', ...body }, who.session);
+const report = (who, body) => call('POST', '/api/report', { reason: 'Spam', note: 'Odada herkese küfretti.', ...body }, who.session);
 const openOf = async (who) => (await q("SELECT target_type, target_id FROM reports WHERE reporter = $1 AND status = 'open' ORDER BY id", [who.user.id])).rows;
 
 describe('Şikâyet sınırları', () => {

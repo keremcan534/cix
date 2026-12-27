@@ -50,6 +50,7 @@
 //   rank-media.mjs); older apps and everyone after the right ends see the still cover. A plain cover put up or taken
 //   off, staff removing the cover, the room closing or the owner's account going take the animated one with it.
 // Kept: room_decor while the account exists (the picture as above); deleted with the account (eraseDecor).
+import { seasonalOff } from './calendar.mjs';
 import { HttpError, UUID, auth, claimRef, clientIp, db, env, limit, once, readJson, text, tx } from './core.mjs';
 import { grantInTx, statusOf } from './economy.mjs';
 import { assertOn } from './features.mjs';
@@ -145,7 +146,7 @@ async function decorOf(room, rank, full = false) {
         .filter((x) => x.section === 'paid' && (full || (appRoomBg(x.id) && x.days !== null)))
         .map((x) => {
           const has = st.items.get(x.id);
-          const base = { sku: x.id, name: x.name, price: x.price, days: x.days, onSale: x.sale, until: iso(has?.until ?? null) };
+          const base = { sku: x.id, name: x.name, price: x.price, days: x.days, onSale: x.sale && !seasonalOff('roombg', x.id), until: iso(has?.until ?? null) };
           return full ? { ...base, owned: !!has, url: x.art?.url ?? null } : base;
         }),
     },
@@ -314,6 +315,8 @@ export const roomDecorRoutes = {
       const x = paidRoomBg(sku);
       if (!x || !held) throw err(409, 'Bu süsleme artık satışta değil', 'gone');
       if (!x.sale) throw err(409, 'Bu süsleme yakında satışa çıkacak', 'not_on_sale');
+      // A seasonal one (calendar.mjs) only in its season; after the ref claim, as the shop's.
+      if (seasonalOff('roombg', x.id)) throw err(409, `${x.name} dönemi dışında; dönemi gelince yeniden satışa çıkar`, 'off_season');
       const moved = () => err(409, `Fiyat değişti: şimdi ${fmt(x.price)} jeton, ${x.days ? `${x.days} gün` : 'süresiz'}`, 'price_changed', { price: x.price, days: x.days });
       if (full) {
         if (!(Number.isSafeInteger(b.price) && b.price >= x.price)) throw moved();

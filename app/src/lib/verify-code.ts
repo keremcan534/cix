@@ -5,6 +5,15 @@
 export const CODE_LENGTH = 6;
 const DEFAULT_WAIT = 60;
 
+/**
+ * A Turkish mobile number as typed or pasted, its ten digits: "+90 532 …", "0532 …" and "532 …" are the same number.
+ * Cut at ten first, a pasted "+90532…" lost its last digits and the person saw "Numara 5 ile başlamalı".
+ */
+export function phoneDigits(typed: string): string {
+  const d = typed.replace(/\D/g, '');
+  return (d.length > 10 && d.startsWith('90') ? d.slice(2) : d).replace(/^0+/, '').slice(0, 10);
+}
+
 /** The wait the server asked for, in whole seconds within 1–600; `fallback` when it sent nothing usable. */
 export function retrySeconds(raw: unknown, fallback = DEFAULT_WAIT): number {
   const n = typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() ? Number(raw) : NaN;

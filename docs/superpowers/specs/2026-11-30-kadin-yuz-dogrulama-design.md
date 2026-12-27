@@ -108,7 +108,7 @@ Sahipler A'yı seçti (30 Kasım 2026).
   kadın görünmez olur). Didit'teki yüz izi de silinir, böylece aynı yüz sonra başka hesapta doğrulanabilir; bu kabul
   edilir (rızasını geri alan kişi o hesapta doğrulanmamış olur).
 - Hesap silinince aynısı.
-- Günde 3 deneme, aylık bütçe (100 USD) bugünkü gibi. Kadın hesabın denemesi 0,25 USD sayılır (0,15 + 0,10).
+- Günde 10 deneme (25 Aralık 2026'ya kadar 3), aylık bütçe (100 USD) bugünkü gibi. Kadın hesabın denemesi 0,25 USD sayılır (0,15 + 0,10).
 - Yönetici `reset` ve `decide` rotaları `woman_verified_at`'i de yönetir.
 
 ### Eski APK'lar
@@ -156,7 +156,7 @@ Sahipler A'yı seçti (30 Kasım 2026).
   rozet doğrulamalarını sınırlar); harcanan yine sayılır ve gösterilir.
 
 - **Kontrol elinde olmayan kadın süre bitince düşmez:** açık ya da incelemedeki bir yüz doğrulaması olan kadın,
-  sonuç çıkana kadar etkin kadın sayılır. Günlük 3 deneme sınırı süreyi uzatmaz.
+  sonuç çıkana kadar etkin kadın sayılır. Günlük 10 deneme sınırı süreyi uzatmaz.
 - **Bütçe uyarısı:** kural açılmadan önce sahiplere "aylık bütçeyi kadın sayısı × 0,25 USD kadar yükseltin" uyarısı
   (Canlı ayarlar yardım metni ve bu belge). Bugün 100 USD ≈ 400 kadın.
 - **Önceden doğrulanmış olanlar:** kimlik doğrulaması onaylı ve belgedeki cinsiyeti K olan kadın hesaplar

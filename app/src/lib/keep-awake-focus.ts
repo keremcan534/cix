@@ -5,11 +5,13 @@ import { useFocusEffect } from 'expo-router';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useCallback } from 'react';
 
-export function useKeepAwakeWhileFocused(tag: string) {
+/** `on`: only while it is true (a video call, not a voice one held to the ear). */
+export function useKeepAwakeWhileFocused(tag: string, on = true) {
   useFocusEffect(
     useCallback(() => {
+      if (!on) return;
       activateKeepAwakeAsync(tag).catch(() => {});
       return () => void deactivateKeepAwake(tag).catch(() => {});
-    }, [tag]),
+    }, [tag, on]),
   );
 }

@@ -1,6 +1,7 @@
 // Etkinlik Merkezi: one event. What it is, when and where, its rules, and what I can do now: reserve a place (or
 // give it back) before it starts, join its room while it runs, go to the organiser's room after. The room's owner
-// and Süper Yönetici also start and end it, see who reserved and came, and the owner edits or cancels it. With a
+// and Süper Yönetici also start and end it, see who reserved and came; the owner edits or cancels it, the
+// Süper Yönetici only what they entered. With a
 // place I can turn its reminders off (all of them are in Ayarlar › Bildirimler); anyone can share it (Paylaş:
 // components/events/event-share). Opened from a link, a removed or ended event says so. Every action is the
 // server's answer (server/api/events.mjs); the demo keeps a place and its reminder on this screen only.
@@ -20,12 +21,15 @@ import * as api from '@/lib/api';
 import { eventRewardText } from '@/lib/bag-core';
 import { END_TEXT, REMINDER_KINDS, elapsedText, lookOf, placesText, reminderLine, spanText, whenText } from '@/lib/events';
 import { MotionCover } from '@/lib/motion-scope';
+import { everyWhileShown } from '@/lib/while-shown';
 import { SCRIM, makeStyles, useTheme } from '@/theme';
 
 type Props = {
   id: number;
   /** The demo's event (no server), else null. */
   demo: api.EventItem | null;
+  /** Counts the changes saved in the form: each one reads the event again. */
+  saves?: number;
   onDemoReserve: (id: number, on: boolean) => void;
   onClose: () => void;
   /** Something changed on the server: the lists read again. */
@@ -63,7 +67,7 @@ const ACTION_LABEL: Record<string, string> = {
   reward: 'Katılım ödülü değişti',
 };
 
-export function EventDetailView({ id, demo, onDemoReserve, onClose, onChanged, onEdit, onRoom }: Props) {
+export function EventDetailView({ id, demo, saves = 0, onDemoReserve, onClose, onChanged, onEdit, onRoom }: Props) {
   const { colors } = useTheme();
   const styles = useStyles();
   const insets = useSafeAreaInsets();
@@ -84,11 +88,11 @@ export function EventDetailView({ id, demo, onDemoReserve, onClose, onChanged, o
       () => setFailed(true),
     );
   }, [id, demo]);
-  useEffect(load, [load]);
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, []);
+  // `saves`: the form behind it saved a change, so it is read again.
+  useEffect(load, [load, saves]);
+  // Second by second only while it runs (its clock); the other times are in minutes. Not while out of sight.
+  const running = e?.state === 'live';
+  useEffect(() => everyWhileShown(() => setNow(Date.now()), running ? 1000 : 15_000), [running]);
 
   /** One action on the server; the event comes back as it is now. */
   const act = async (what: string, fn: () => Promise<api.EventDetail>, done?: string) => {
@@ -227,9 +231,9 @@ export function EventDetailView({ id, demo, onDemoReserve, onClose, onChanged, o
                     <Text style={styles.liveText}>Devam ediyor · {elapsedText(now - new Date(e.startedAt).getTime())}</Text>
                   </View>
                 )}
-                {e.state === 'rejected' && e.rejectReason && <Notice icon="alert-circle" tone="danger" title="Başvuru reddedildi" text={`${e.rejectReason} Düzenleyip yeniden gönderebilirsin.`} />}
+                {e.state === 'rejected' && e.rejectReason && <Notice icon="alert-circle" tone="danger" title="Başvuru reddedildi" text={e.can.edit ? `${e.rejectReason} Düzenleyip yeniden gönderebilirsin.` : e.rejectReason} />}
                 {e.state === 'review' && <Notice icon="hourglass-outline" title="İncelemede" text="Yönetim inceledikten sonra yayınlanır; sonucu Similar Ekibi mesajlarında görürsün." />}
-                {e.state === 'draft' && <Notice icon="document-outline" title="Taslak" text="Henüz gönderilmedi. Düzenleyip incelemeye gönderebilirsin." />}
+                {e.state === 'draft' && <Notice icon="document-outline" title="Taslak" text={e.can.edit ? 'Henüz gönderilmedi. Düzenleyip incelemeye gönderebilirsin.' : 'Henüz gönderilmedi.'} />}
                 {e.state === 'cancelled' &&
                   (e.removed ? (
                     <Notice icon="remove-circle" tone="danger" title="Yayından kaldırıldı" text={e.cancelReason ?? 'Etkinlik yönetim tarafından kaldırıldı.'} />
@@ -272,6 +276,10 @@ export function EventDetailView({ id, demo, onDemoReserve, onClose, onChanged, o
                   {!e.room.closed && <Ionicons name="chevron-forward" size={18} color={colors.textDim} />}
                 </Pressable>
 
+                {e.enteredBy && (
+                  <Text style={styles.dim}>{e.enteredBy.publicNo ? `Etkinliği giren: ${e.enteredBy.name} · ID ${e.enteredBy.publicNo}` : `Etkinliği giren: ${e.enteredBy.name}`}</Text>
+                )}
+
                 {e.description ? (
                   <View style={styles.block}>
                     <Text style={styles.blockTitle}>Açıklama</Text>
@@ -289,7 +297,7 @@ export function EventDetailView({ id, demo, onDemoReserve, onClose, onChanged, o
                     <Text style={styles.blockTitle}>Yönetim</Text>
                     {e.rank >= 2 && e.state === 'upcoming' && !e.can.start && (
                       <Text style={styles.dim}>
-                        Başlatma {whenText(e.startFrom, now)} ile {whenText(e.startUntil, now)} arasında açık. Önce odanı aç; zamanı gelince odada biri varsa etkinlik kendiliğinden de başlar.
+                        Başlatma {whenText(e.startFrom, now)} ile {whenText(e.startUntil, now)} arasında açık. Önce odayı aç; zamanı gelince odada biri varsa etkinlik kendiliğinden de başlar.
                       </Text>
                     )}
                     <View style={styles.actions}>

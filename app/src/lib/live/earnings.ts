@@ -78,7 +78,7 @@ function take(r: api.ServerEarnings) {
 onEarningsRead(take);
 
 /** The server's totals and locks. A failed read keeps the last good numbers and says why. */
-export async function loadEarnings() {
+export async function loadEarnings(): Promise<LiveEarnings> {
   const owner = myServerId();
   // Numbers already shown stay as they are while they are read again: nothing to draw for that.
   const status = earnings.status === 'ready' ? 'ready' : 'loading';
@@ -88,11 +88,13 @@ export async function loadEarnings() {
   }
   try {
     const r = await api.earnings();
+    // Asked before the sign-in of a cold start was done: read again as mine.
+    if (owner === null && myServerId()) return loadEarnings();
     // Signed in as someone else meanwhile: this answer was theirs.
     if (owner !== myServerId()) return earnings;
     take(r);
   } catch (e) {
-    if (owner !== myServerId()) return earnings;
+    if (owner !== null && owner !== myServerId()) return earnings;
     earnings = { ...earnings, status: earnings.status === 'ready' ? 'ready' : 'error', error: message(e) };
     emit();
   }
@@ -110,17 +112,19 @@ async function learnNames(rows: LedgerEntry[]) {
 }
 
 /** The latest wallet rows (the server sends the newest 50). */
-export async function loadLedger() {
+export async function loadLedger(): Promise<LiveLedger> {
   const owner = myServerId();
   ledger = { ...ledger, status: ledger.status === 'ready' ? 'ready' : 'loading', error: null };
   emit();
   try {
     const r = await api.apiRequest<{ rows: RawLedgerRow[] }>('GET', '/api/ledger');
+    // Asked before the sign-in of a cold start was done: read again as mine (nothing else reads this list on its own).
+    if (owner === null && myServerId()) return loadLedger();
     if (owner !== myServerId()) return ledger;
     ledger = { status: 'ready', error: null, rows: r.rows.map(toLedgerEntry) };
     void learnNames(ledger.rows);
   } catch (e) {
-    if (owner !== myServerId()) return ledger;
+    if (owner !== null && owner !== myServerId()) return ledger;
     ledger = { ...ledger, status: ledger.status === 'ready' ? 'ready' : 'error', error: message(e) };
   }
   emit();

@@ -25,7 +25,7 @@ const LUCKY_WORDS = new Set(['lucky', 'şanslı', 'çekiliş', '\\bodds\\b', 'ol
 const BANNED_THERE = new RegExp(WORDS.filter((w) => !LUCKY_WORDS.has(w)).join('|'), 'iu');
 const LUCKY_FILES = new Set([
   'src/lib/lucky.ts', 'src/lib/lucky-art.ts', 'src/lib/lucky-strip.ts', 'src/lib/live/lucky.ts', 'src/components/room/lucky-banner.tsx',
-  'src/components/room/gift-sheet.tsx', 'src/components/room/live-room.tsx', 'src/components/room/room-air.tsx', 'src/components/GiftArt.tsx',
+  'src/components/room/gift-sheet.tsx', 'src/lib/gift-shelves.ts', 'src/components/room/live-room.tsx', 'src/components/room/room-air.tsx', 'src/components/GiftArt.tsx',
   'src/components/fx/gift-flight.tsx', 'src/lib/api.ts', 'src/lib/live/room-bus.ts', 'src/lib/remote-config.ts', 'src/lib/fx-videos-core.ts',
   'src/lib/live/catalog-live.ts',
 ]);

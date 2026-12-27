@@ -237,15 +237,137 @@ describe('Arka plan', () => {
   });
 });
 
-describe('Kesintiler ve ses çıkışı', () => {
-  test('telefon görüşmesi: ses durur, mikrofon gitmez; bitince ses sürer, mikrofon güvenlik için kapalı kalır', () => {
+// Owners, 27 Dec 2026: "aramayı cevapladığında oda içindeki mikrofonun otomatik kapansın, arama bitince odaya döndüğünde
+// mikrofon kendi açılsın; odadan ve uygulamadan kimseyi düşürmeyelim".
+describe('Dış arama (telefon, WhatsApp)', () => {
+  const mic = () => [micBlock(s()), stats().publishing];
+
+  test('cevaplanınca mikrofon kapanır, bitince kendiliğinden açılır; koltuk ve bağlantı olduğu gibi kalır', () => {
     talking();
     phoneCall(true);
-    assert.deepEqual([micBlock(s()), stats().publishing], ['phone_call', false]);
+    assert.deepEqual(mic(), ['phone_call', false]);
+    assert.deepEqual([s().seated, s().joined, s().status], [true, true, 'connected']);
     phoneCall(false);
-    assert.deepEqual([s().interruption, s().micWant, s().status], [null, false, 'connected']);
+    assert.deepEqual([s().interruption, s().micWant, ...mic()], [null, true, null, true]);
+    assert.deepEqual([stats().connects, stats().reconnects], [1, 0]);
+    assert.match(getSession().notice!.text, /mikrofonun yeniden açık/);
   });
 
+  test('başka uygulamadayken biterse mikrofon odaya dönünce açılır, önce değil', () => {
+    talking();
+    onAppState('background');
+    phoneCall(true);
+    phoneCall(false);
+    assert.deepEqual([s().interruption, stats().publishing], ['call_ended', false]);
+    onAppState('active');
+    assert.deepEqual([s().interruption, ...mic()], [null, null, true]);
+  });
+
+  test('arama sürerken odaya dönülürse mikrofon kapalı kalır, bitince açılır', () => {
+    talking();
+    onAppState('background');
+    phoneCall(true);
+    onAppState('active');
+    assert.deepEqual(mic(), ['phone_call', false]);
+    phoneCall(false);
+    assert.deepEqual(mic(), [null, true]);
+  });
+
+  test('aramadan önce kendisi kapattıysa kapalı kalır; aramada kapatırsa da', () => {
+    talking();
+    setMicWant(false);
+    phoneCall(true);
+    phoneCall(false);
+    assert.deepEqual([s().micWant, stats().publishing], [false, false]);
+    setMicWant(true);
+    phoneCall(true);
+    setMicWant(false);
+    phoneCall(false);
+    assert.deepEqual([s().micWant, stats().publishing], [false, false]);
+  });
+
+  test('aramada yetkili indirdiyse açılmaz, yeniden mikrofona alınsa da kendiliğinden açılmaz', () => {
+    talking();
+    phoneCall(true);
+    reportRoomState('r1', { seated: false });
+    phoneCall(false);
+    assert.deepEqual([s().micWant, stats().publishing], [false, false]);
+    reportRoomState('r1', { seated: true });
+    assert.equal(stats().publishing, false);
+  });
+
+  test('aramada susturulduysa açılmaz', () => {
+    talking();
+    phoneCall(true);
+    reportRoomState('r1', { modMuted: true });
+    phoneCall(false);
+    assert.deepEqual(mic(), ['mod_muted', false]);
+    assert.doesNotMatch(getSession().notice?.text ?? '', /yeniden açık/);
+  });
+
+  test('ardı ardına iki arama: ikisinde de kapanır, ikisinden sonra da açılır', () => {
+    talking();
+    onAppState('background');
+    phoneCall(true);
+    phoneCall(false);
+    phoneCall(true);
+    assert.deepEqual(mic(), ['phone_call', false]);
+    onAppState('active');
+    assert.deepEqual(mic(), ['phone_call', false]);
+    phoneCall(false);
+    assert.deepEqual(mic(), [null, true]);
+  });
+
+  test('aramadayken başka odaya girilirse orada da mikrofon arama bitene kadar kapalı', () => {
+    talking();
+    phoneCall(true);
+    endRoom('left');
+    openRoom('r2', { title: 'İki', cover: '' });
+    mock.timers.tick(CONNECT_MS);
+    reportRoomState('r2', { seated: true, joined: true });
+    setMicWant(true);
+    assert.deepEqual(mic(), ['phone_call', false]);
+    phoneCall(false);
+    assert.deepEqual(mic(), [null, true]);
+  });
+
+  test('odadan bilerek çıkınca arama bitişi hiçbir şey açmaz', () => {
+    talking();
+    phoneCall(true);
+    endRoom('left');
+    phoneCall(false);
+    assert.equal(getSession().session, null);
+    assert.equal(stats().publishing, false);
+  });
+
+  test('arama sürerken oda duyulmaz, ayarına dokunulmaz: açık olan açık, kapalı olan kapalı döner', () => {
+    talking();
+    phoneCall(true);
+    assert.deepEqual([hearing(s()), s().soundOff], [false, false]);
+    phoneCall(false);
+    assert.deepEqual([hearing(s()), s().soundOff], [true, false]);
+    setRoomSound(false);
+    phoneCall(true);
+    phoneCall(false);
+    assert.equal(s().soundOff, true);
+  });
+
+  test('uzun aramada internet kesilirse denemeyi bırakmaz; arama bitince oda ve mikrofon yerinde', () => {
+    talking();
+    phoneCall(true);
+    setConnection('offline');
+    onNetwork(false);
+    for (let i = 0; i < 30 * 60; i++) mock.timers.tick(1_000);
+    assert.equal(s().status, 'reconnecting');
+    setConnection('online');
+    for (let i = 0; i < 20; i++) mock.timers.tick(1_000);
+    assert.deepEqual([s().status, s().seated], ['connected', true]);
+    phoneCall(false);
+    assert.deepEqual(mic(), [null, true]);
+  });
+});
+
+describe('Kesintiler ve ses çıkışı', () => {
   test('kısa ses odağı kaybı: geri gelince her şey olduğu gibi sürer', () => {
     talking();
     audioFocus(true);
@@ -296,6 +418,52 @@ describe('Oda sesi: kapatılan odaya hemen dönünce hatırlanır', () => {
     volumes = [];
     onAppState('active');
     assert.deepEqual(volumes, [0.6]);
+  });
+
+  test('dış arama bitince oda, aramadan önceki sesiyle sürer; kapalıysa kapalı kalır', () => {
+    talking();
+    for (const [on, v] of [[true, 0.6], [false, 0]] as const) {
+      setRoomSound(on);
+      phoneCall(true);
+      assert.deepEqual([playing(), hearing(s()), s().soundOff], [0, false, !on], 'aramada oda bu telefonda susar');
+      volumes = [];
+      phoneCall(false);
+      assert.deepEqual([volumes, hearing(s()), s().soundOff], [[v], on, !on]);
+    }
+  });
+
+  test('dış aramada bağlantı kopup gelse, ekrana dönülse, ses ayarı oynansa da oda susar; bitince seçilen düzeyde gelir', () => {
+    talking();
+    onAppState('background');
+    phoneCall(true);
+    const before = volumes.length;
+    onNetwork(false);
+    onNetwork(true);
+    onAppState('active');
+    setPlaybackVolume(0.8);
+    mock.timers.tick(CONNECT_MS);
+    assert.equal(volumes.slice(before).some((v) => v > 0), false);
+    phoneCall(false);
+    assert.equal(playing(), 0.8);
+  });
+
+  test('dış arama başka uygulamadayken biterse oda hemen duyulur, mikrofon dönünce açılır', () => {
+    talking();
+    onAppState('background');
+    phoneCall(true);
+    phoneCall(false);
+    assert.deepEqual([playing(), stats().publishing], [0.6, false]);
+  });
+
+  test('dış aramadayken odadan çıkılırsa sonraki oda, arama bitince sesli gelir', () => {
+    talking();
+    phoneCall(true);
+    endRoom('left');
+    openRoom('r2', info);
+    mock.timers.tick(CONNECT_MS);
+    assert.equal(playing(), 0);
+    phoneCall(false);
+    assert.equal(playing(), 0.6);
   });
 
   test('küçültmek, mini kartı gizlemek, arka plana geçmek aynı ziyarettir: oda sesi kapalı kalır', () => {
@@ -459,6 +627,26 @@ describe('Gerçek ses motoru durumu bildirir', () => {
     // Another room's word changes nothing here.
     engineEvent('r2', { type: 'grant', canPublish: false, canChat: false });
     assert.equal(s().sanctionMuted, false);
+  });
+});
+
+describe('Mikrofonu üyelere açık oda susturma sanılmaz', () => {
+  test('üye olmayan girince "susturma" demez; davetle konuşma hakkı gelince de "susturman bitti" demez', () => {
+    openRoom('r1', info);
+    engineEvent('r1', { type: 'connected' });
+    reportRoomState('r1', { micForMembers: true });
+    const before = getSession().notice?.id;
+    engineEvent('r1', { type: 'grant', canPublish: false, canChat: true });
+    assert.equal(getSession().notice?.id, before, 'susturma uyarısı yok');
+    reportRoomState('r1', { seated: true });
+    setMicWant(true);
+    assert.deepEqual([micBlock(s()), micSending(s())], ['members_only', false]);
+    engineEvent('r1', { type: 'grant', canPublish: true, canChat: true });
+    assert.deepEqual([micBlock(s()), micSending(s())], [null, true]);
+    assert.equal(getSession().notice?.id, before, 'bitti uyarısı yok');
+    // The chat's own mute still says so.
+    engineEvent('r1', { type: 'grant', canPublish: true, canChat: false });
+    assert.match(getSession().notice?.text ?? '', /Yazılı susturma/);
   });
 });
 

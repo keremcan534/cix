@@ -16,6 +16,7 @@ import { Backdrop } from '@/components/fx/surface';
 import { SCENES } from '@/components/fx/scenes';
 import { KeyboardAvoid } from '@/components/keyboard-avoid';
 import { interestWords } from '@/components/person-showcase';
+import { LoadError } from '@/components/load-error';
 import { Text, TextInput } from '@/components/text';
 import { Card, GradientButton, Header } from '@/components/ui';
 import { FAMILY_CATEGORIES, FAMILY_COLORS, FAMILY_EMBLEMS, RANK_FAMILY_EMBLEMS } from '@/data/family-look';
@@ -480,8 +481,12 @@ export function LiveFamilyHistory() {
   const [read, setRead] = useState<{
     manage: boolean;
     entries: fam.FamilyLogEntry[];
+    more: boolean;
   } | null>(null);
   const entries = read && read.manage === manage ? read.entries : null;
+  const [failed, setFailed] = useState(false);
+  const [tries, setTries] = useState(0);
+  const [busy, setBusy] = useState(false);
   useEffect(() => {
     fam.family().then(
       (d) => setMay(d.may.log),
@@ -489,11 +494,29 @@ export function LiveFamilyHistory() {
     );
   }, []);
   useEffect(() => {
+    let on = true;
     fam.log(manage).then(
-      (r) => setRead({ manage, entries: r.entries }),
-      (e) => (showAlert('Yüklenemedi', message(e)), setRead({ manage, entries: [] })),
+      (r) => on && (setRead({ manage, ...r }), setFailed(false)),
+      () => on && setFailed(true),
     );
-  }, [manage]);
+    return () => {
+      on = false;
+    };
+  }, [manage, tries]);
+  /** The page before the oldest shown (the server sends 50 at a time). */
+  const older = async () => {
+    const last = entries?.at(-1);
+    if (!last || busy) return;
+    setBusy(true);
+    try {
+      const r = await fam.log(manage, last.id);
+      setRead((cur) => (cur?.manage === manage ? { manage, entries: [...cur.entries, ...r.entries.filter((e) => !cur.entries.some((x) => x.id === e.id))], more: r.more } : cur));
+    } catch (e) {
+      showAlert('Yüklenemedi', message(e));
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <SafeAreaView style={styles.safe}>
       <Backdrop scene={SCENES.family} />
@@ -505,7 +528,9 @@ export function LiveFamilyHistory() {
             <Chip label="Yönetim kayıtları" on={manage} onPress={() => setManage(true)} />
           </View>
         )}
-        {entries === null ? (
+        {entries === null && failed ? (
+          <LoadError text="Aile geçmişi okunamadı" onRetry={() => (setFailed(false), setTries((n) => n + 1))} />
+        ) : entries === null ? (
           <Text style={styles.dim}>Yükleniyor…</Text>
         ) : entries.length === 0 ? (
           <Text style={styles.dim}>Henüz kayıt yok.</Text>
@@ -522,6 +547,7 @@ export function LiveFamilyHistory() {
             ))}
           </Card>
         )}
+        {!!entries?.length && read?.more && <GradientButton title={busy ? 'Yükleniyor…' : 'Daha fazla'} onPress={() => void older()} />}
       </ScrollView>
     </SafeAreaView>
   );

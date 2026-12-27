@@ -132,11 +132,10 @@ export default function ProfileSetupScreen() {
         // The server's contact note is the whole answer: the connection is fine, the text has to change.
         if (isContactBlocked(e)) setContactError(message(e));
         showAlert(refusalTitle(e, 'Hesap açılamadı'), isContactBlocked(e) ? message(e) : `${message(e)}\n\nİnternet bağlantını kontrol edip tekrar dene.`);
-        return;
-      } finally {
         setBusy(false);
+        return;
       }
-      // The photo goes up now the account exists; if it can't, the account still opens and the person is told.
+      // The photo goes up now the account exists (the button stays busy, or a second tap opened it again); if it can't, the account still opens and the person is told.
       if (picked) {
         try {
           updateMe(await uploadAvatar(picked));
@@ -146,6 +145,7 @@ export default function ProfileSetupScreen() {
 Profil › Düzenle’den fotoğrafını yeniden ekleyebilirsin.`);
         }
       }
+      setBusy(false);
       login();
       const invited = code ? ` Davet kodun kaydedildi: ilk odana girdiğinde ikinize de ${rewards!.invite.coins.toLocaleString('tr-TR')} jeton gelir.` : '';
       showAlert('Hoş geldin! 🎉', welcomeText(true, IS_DEMO, rewards?.welcome.coins ?? 0) + invited);

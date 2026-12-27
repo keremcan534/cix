@@ -43,9 +43,10 @@ import { noteChat, noteSpeaking } from '@/lib/room-activity-core';
  */
 /**
  * dj: in DJ modu (the `dj` attribute, server/api/dj-live.mjs); a phone can write its own, so the room checks who may.
+ * phone: their phone's sound goes to the room (Telefon sesi: the same attribute, "phone").
  * speaking: as reported; a kept list may be older, who talks now is getTalking.
  */
-export type LivePeer = { identity: string; name: string; seat: number | null; speaking: boolean; micOn: boolean; joinedAt?: number; via?: string; dj?: boolean };
+export type LivePeer = { identity: string; name: string; seat: number | null; speaking: boolean; micOn: boolean; joinedAt?: number; via?: string; dj?: boolean; phone?: boolean };
 /** What one phone may send the others: a chat line, an emoji or sticker over its own seat, a free Hareketli. */
 export type PeerSignal =
   | { t: 'chat'; text: string }
@@ -86,6 +87,8 @@ export type LuckySignal = { t: 'lucky'; giftId: string; name: string; emoji: str
 /** A Rütbe emoji the server checked and announced (server/api/rank-emoji.mjs): over the sender's mic, or a chat line. */
 export type RankEmojiSignal = { t: 'rankEmoji'; id: string; seat: boolean };
 export type RoomSignal = Exclude<PeerSignal, { t: 'aim' }> | GiftSignal | LuckySignal | FxSignal | RankEmojiSignal;
+/** A gift of either kind, as the server announced it. */
+export const isGift = (m: RoomSignal): m is GiftSignal | LuckySignal => m.t === 'gift' || m.t === 'lucky';
 
 /** `send` is false when the voice connection isn't up and nothing went out. */
 type Link = { setSeat: (seat: number | null) => void; send: (msg: PeerSignal) => boolean };
@@ -204,7 +207,8 @@ export function reportPeers(roomId: string | null, peers: LivePeer[], meSpeaking
         p.name === peers[i].name &&
         p.joinedAt === peers[i].joinedAt &&
         p.via === peers[i].via &&
-        !!p.dj === !!peers[i].dj,
+        !!p.dj === !!peers[i].dj &&
+        !!p.phone === !!peers[i].phone,
     );
   // The same people: only the rings may have moved.
   if (same) {

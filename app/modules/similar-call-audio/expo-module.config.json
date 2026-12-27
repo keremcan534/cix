@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["SimilarCallAudioModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.similarcallaudio.SimilarCallAudioModule"]
+  }
+}

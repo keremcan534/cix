@@ -111,8 +111,8 @@ function PreviewBody({ item, avatar, voice, still }: { item: Cosmetic; avatar: s
       </View>
     );
   }
-  // The app's own picture, or the icon the team gave its own entry effect (Yönetim › Mağaza).
-  const pic = storeArtOf(item.id) ?? (item.kind === 'entry' && item.remote?.icon ? { uri: item.remote.icon.url } : undefined);
+  // The picture the team gave the item (Yönetim › Mağaza: an entry effect's, Özel ID's or Takma isim's), else the app's own.
+  const pic = item.remote?.icon ? { uri: item.remote.icon.url } : storeArtOf(item.id);
   if (item.kind === 'entry') {
     // Owners, 30 Nov 2026: no "Hoş geldin" banner on the card. Its picture alone, larger; without one, a round badge in
     // the effect's colours with its creature or mark (Önizle plays the whole effect).
@@ -170,8 +170,9 @@ function PreviewBody({ item, avatar, voice, still }: { item: Cosmetic; avatar: s
   if (item.kind === 'specialId') {
     return (
       <View style={styles.artStack}>
-        <Image source={item.id === 'nick-name' ? NICKNAME_ART : SPECIAL_ID_ART} style={styles.idArt} accessibilityLabel={item.name} />
-        <Text style={[styles.idPreview, styles.idPreviewSmall]}>{item.name.replace('ID ', '')}</Text>
+        <Image source={pic ?? (item.id === 'nick-name' ? NICKNAME_ART : SPECIAL_ID_ART)} style={styles.idArt} accessibilityLabel={item.name} />
+        {/* The number itself; Takma isim and a renamed item have only their name, which stands under it. */}
+        {item.name.startsWith('ID ') && <Text style={[styles.idPreview, styles.idPreviewSmall]}>{item.name.slice(3)}</Text>}
       </View>
     );
   }

@@ -14,6 +14,8 @@ import java.nio.ByteBuffer;
  * (rooms and 1v1 calls) after WebRTC's own processing. Reached by reflection: a LiveKit update that moves it leaves
  * the switch doing nothing (logged) rather than breaking the build. Only full 10 ms frames at 48 kHz (480 samples)
  * are touched; anything else passes as it is.
+ * After it comes whatever else goes into the mic's track (setAfter: Telefon sesi, modules/similar-phone-sound); with
+ * nothing set there, every frame passes exactly as it did before that existed.
  */
 public final class AiDenoise implements InvocationHandler {
   private static final String TAG = "SimilarDenoise";
@@ -23,6 +25,13 @@ public final class AiDenoise implements InvocationHandler {
   /** 10 ms frames cleaned since the app started: shows on the phone whether the cleaning really runs. */
   private static volatile long frames = 0;
   private static AiDenoise instance;
+
+  /** Gets each 10 ms mic frame after all of the voice's cleaning (float samples in 16-bit size), and may change it. */
+  public interface After {
+    void frame(int numFrames, ByteBuffer buffer);
+  }
+
+  private static volatile After after = null;
 
   /** What cleaned the last frame ("strong": DeepFilterNet, "light": RNNoise, "none" so far). */
   private static volatile String engine = "none";
@@ -40,6 +49,13 @@ public final class AiDenoise implements InvocationHandler {
   public static synchronized boolean setEnabled(boolean on) {
     enabled = on;
     if (!attached) attached = attach();
+    return attached;
+  }
+
+  /** Puts `next` after the cleaning (null: nothing); the cleaning itself stays on or off as it is. True when it is in the mic's path. */
+  public static synchronized boolean setAfter(After next) {
+    after = next;
+    if (next != null && !attached) attached = attach();
     return attached;
   }
 
@@ -86,11 +102,12 @@ public final class AiDenoise implements InvocationHandler {
   public Object invoke(Object proxy, Method method, Object[] args) {
     switch (method.getName()) {
       case "isEnabled":
-        return enabled && !broken;
+        return (enabled && !broken) || after != null;
       case "getName":
         return "similar-denoise";
       case "processAudio":
         process((Integer) args[0], (Integer) args[1], (ByteBuffer) args[2]);
+        then((Integer) args[1], (ByteBuffer) args[2]);
         return null;
       case "hashCode":
         return System.identityHashCode(proxy);
@@ -121,6 +138,18 @@ public final class AiDenoise implements InvocationHandler {
       // Never take the mic down: off for the rest of this run.
       broken = true;
       Log.e(TAG, "AI denoise failed, turned off", t);
+    }
+  }
+
+  private static void then(int numFrames, ByteBuffer buffer) {
+    After a = after;
+    if (a == null || buffer == null) return;
+    try {
+      a.frame(numFrames, buffer);
+    } catch (Throwable t) {
+      // Never take the mic down: the voice goes on without it.
+      after = null;
+      Log.e(TAG, "what comes after the denoise failed, taken out", t);
     }
   }
 

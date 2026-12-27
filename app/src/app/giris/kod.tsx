@@ -15,6 +15,7 @@ import { makeStyles, useTheme } from '@/theme';
 import { IS_DEMO } from '@/lib/build';
 import { showAlert } from '@/lib/alert';
 import { ApiError, rawMessage } from '@/lib/api';
+import { pendingDelete } from '@/lib/delete-wait';
 import { errorHaptic, successHaptic } from '@/lib/haptics';
 import { liveMode, message } from '@/lib/live';
 import { profileFromServer, signInWithCode, startSignInCode } from '@/lib/live/account';
@@ -53,6 +54,7 @@ export default function CodeScreen() {
       else if (next === 'profil') router.replace({ pathname: '/giris/profil', params: { ad } });
       else login();
     } catch (e) {
+      if (pendingDelete()) return router.replace('/giris/geri-al');
       errorHaptic();
       const failure = e instanceof ApiError ? codeFailure(e.status, e.data.code, rawMessage(e)) : 'other';
       setCode('');

@@ -9,7 +9,9 @@
 // its ledger reason into sources:
 //   gift (given away): Hoş geldin, Davet ödülü, Görev ödülü, Aile sandığı, other reward coins ('odul'), Oda roketi's
 //                      coin prizes ('ugurlu', "Oda roketi …"), a purchase's first-buy and campaign extra coins ('bonus',
-//                      'kampanya'; never a test or sandbox purchase's), the coins once handed out in rooms ('canta')
+//                      'kampanya'; never a test or sandbox purchase's), the coins once handed out in
+//                      rooms ('canta'); Tanıtım jetonu ('tanitim', jeton.mjs; what was taken back is not counted) with
+//                      the treats once sent through the Coins Bank (TREAT_SQL)
 //   play (won back):   Şanslı hediye's rewards ('ugurlu', "Şanslı ödülü …") and the API games' wins ('oyun'): paid
 //                      for by the coins staked, so they stand apart, with those stakes beside them (`play`)
 // Left out: coins bought (Google Play, App Store, web store, Coins Bank, wholesale stock and its reversal), coins
@@ -35,6 +37,7 @@ import { giftOf } from './custom-gifts.mjs';
 import { testIdsOf } from './live-registry.mjs';
 import { live } from './live-settings.mjs';
 import { shopItem } from './shop-items.mjs';
+import { treatSale } from './treat-sales.mjs';
 
 const TZ = 'Europe/Istanbul';
 const DAY = `(date_trunc('day', now() AT TIME ZONE '${TZ}') AT TIME ZONE '${TZ}')`;
@@ -56,12 +59,13 @@ export const FREE_SOURCES = Object.freeze([
   ['family', 'Aile sandığı', 'gift'],
   ['rocket', 'Oda roketi', 'gift'],
   ['purchase', 'Alım hediyesi ve kampanya', 'gift'],
+  ['promo', 'Tanıtım jetonu', 'gift'],
   ['room', 'Odada dağıtılan (eski)', 'gift'],
   ['reward', 'Diğer ödüller', 'gift'],
   ['lucky', 'Şanslı hediye ödülleri', 'play'],
   ['game', 'Oyun kazançları', 'play'],
 ]);
-const FREE_CHANNELS = ['hosgeldin', 'davet', 'odul', 'ugurlu', 'bonus', 'kampanya', 'canta', 'oyun'];
+const FREE_CHANNELS = ['hosgeldin', 'davet', 'odul', 'ugurlu', 'bonus', 'kampanya', 'canta', 'oyun', 'tanitim'];
 
 /** A lot's source, over `l` (coin_lots) and `g` (its ledger row). */
 const SOURCE_SQL = `CASE
@@ -74,7 +78,16 @@ const SOURCE_SQL = `CASE
   WHEN l.channel = 'oyun' THEN 'game'
   WHEN l.channel IN ('bonus', 'kampanya') THEN 'purchase'
   WHEN l.channel = 'canta' THEN 'room'
+  WHEN l.channel IN ('tanitim', 'jeton_noktasi') THEN 'promo'
   ELSE 'reward' END`;
+
+/**
+ * Coins given to the staff through the Coins Bank before Tanıtım jetonu: the sale's booking went back as a treat
+ * (treat-sales.mjs), so nobody paid. Only the sale's own lots, never one a later refund gave back.
+ */
+const TREAT_SQL = `(l.channel = 'jeton_noktasi' AND EXISTS (
+         SELECT 1 FROM coin_transfers t
+          WHERE t.id = l.transfer_id AND ${treatSale('t')} AND t.to_user = l.user_id AND l.ref = t.ref || '-in'))`;
 
 /**
  * The free lots of [$2, now()) with their source, owner's test mark and the diamonds they made; $1 the Test hesapları's
@@ -82,14 +95,15 @@ const SOURCE_SQL = `CASE
  */
 const LOTS = (from) => `
   WITH f AS MATERIALIZED (
-    SELECT l.id, l.user_id, l.amount, l.remaining, l.created_at, ${SOURCE_SQL} AS source,
+    SELECT l.id, l.user_id, l.remaining,
+           l.amount - CASE WHEN l.channel = 'tanitim' THEN coalesce((SELECT b.coins FROM coin_transfers b WHERE b.reverses = l.transfer_id), 0) ELSE 0 END AS amount,
+           l.created_at, ${SOURCE_SQL} AS source,
            coalesce(u.public_no::text, '') = ANY($1::text[]) OR ${crewSql('u.id')} AS test
       FROM coin_lots l
       JOIN users u ON u.id = l.user_id
       LEFT JOIN ledger g ON g.user_id = l.user_id AND g.currency = 'coin' AND g.ref = l.ref AND g.amount > 0
       LEFT JOIN purchases p ON p.id = l.purchase_id
-     WHERE l.channel = ANY('{${FREE_CHANNELS.join(',')}}'::text[])
-       AND l.source_lot IS NULL
+     WHERE ((l.channel = ANY('{${FREE_CHANNELS.join(',')}}'::text[]) AND l.source_lot IS NULL) OR ${TREAT_SQL})
        AND NOT (l.channel IN ('bonus', 'kampanya') AND (p.platform = 'test' OR coalesce(p.sandbox, false)))
        AND l.created_at >= ${from}),
   d AS (

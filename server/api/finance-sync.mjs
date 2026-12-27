@@ -81,6 +81,8 @@
 //   diamonds → coins (Çevir/bozdurma) → bonus_grant (campaign elmas_cevirme / elmas_bozdurma)
 //   test top-up / test purchase    → promotion (campaign test_yukleme / test_satin_alma); store sandbox the same
 //   reward coins ('odul')          → bonus_grant (hos_geldin, davet_odulu, gorev_odulu, aile_sandigi); taken back → coin_spend
+//   Tanıtım jetonu ('tanitim')     → bonus_grant tanitim_jetonu (no sale, no Coins Bank); taken back → coin_spend
+//                                    tanitim_geri_alindi
 //   prize coins ('ugurlu')         → bonus_grant (ugurlu_odul: Şanslı hediye; oda_roketi: Oda roketi)
 //   paid message (one-on-one.mjs)  → gift (gift_ref mesaj_ucreti) from the payer's row, which names the earner; one
 //                                    held for the streamer's answer (message-holds.mjs) only once she wins it, from
@@ -217,6 +219,8 @@ export function eventsOf(r) {
     if (r.channel === 'hosgeldin') return [{ ...base, type: 'bonus_grant', user_ref: r.user_id, coins: amount, campaign_ref: 'hos_geldin' }];
     // Davet ödülü, a normal coin since 12 Dec 2026 (referrals.mjs): the same grant as when it was a reward coin.
     if (r.channel === 'davet') return [{ ...base, type: 'bonus_grant', user_ref: r.user_id, coins: amount, campaign_ref: 'davet_odulu' }];
+    // Tanıtım jetonu (jeton.mjs): management's free coins straight to a person, no Coins Bank in it.
+    if (r.channel === 'tanitim') return [{ ...base, type: 'bonus_grant', user_ref: r.user_id, coins: amount, campaign_ref: 'tanitim_jetonu' }];
     if (r.channel === 'odul') return [{ ...base, type: 'bonus_grant', user_ref: r.user_id, coins: amount, campaign_ref: rewardOf(r.reason) }];
     // An API game's win, a normal coin since 12 Dec 2026 (game-providers.mjs credit, channel 'oyun'): coins the game
     // paid out, a grant like the other coins nobody bought.
@@ -282,6 +286,7 @@ function sinkOf(reason, d) {
   if (reason.startsWith('Koltuk rengi:')) return `koltuk_rengi:${d.seatColor ?? ''}`.slice(0, 100);
   if (reason.startsWith('Oda süslemesi: özel görsel')) return 'oda_ozel_gorsel';
   if (reason.startsWith('Davet ödülü geri alındı')) return 'davet_odulu_geri_alindi';
+  if (reason.startsWith('Tanıtım jetonu geri alındı')) return 'tanitim_geri_alindi';
   // VIP's protection period before its next evaluation (vip-month.mjs, detail.vipExtend).
   if (reason.startsWith('VIP yükseltme koruma dönemi')) return 'vip_uzatma';
   // A web store refund's spent coins taken back later from the buyer's balance (web-store.mjs recover).

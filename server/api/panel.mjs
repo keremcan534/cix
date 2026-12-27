@@ -47,6 +47,9 @@ export const PANEL_ROUTES = new Set([
   'POST /api/admin/crew/device',
   'POST /api/admin/crew/account',
   'POST /api/admin/crew/account/end',
+  // Mesaj izni (dm-right.mjs; Süper yönetici only): an account that writes free and may share its phone number.
+  'GET /api/admin/users/message-right',
+  'POST /api/admin/users/message-right',
   // Doğum günü (birthday.mjs): who was celebrated on a day and how many are still due today. Its switch and texts are Canlı ayarlar.
   'GET /api/admin/birthdays',
   // Hediyeler (custom-gifts.mjs: the admins' and the app's own) and its uploads (media.mjs kinds gifticon, giftvideo,
@@ -57,6 +60,12 @@ export const PANEL_ROUTES = new Set([
   'POST /api/admin/gifts/reset',
   'POST /api/admin/gifts/delete',
   'POST /api/admin/gifts/order',
+  // Hediye kategorileri (330): a new one, its name and whether the app shows it, the order, taking one away, moving gifts.
+  'POST /api/admin/gifts/categories',
+  'POST /api/admin/gifts/categories/update',
+  'POST /api/admin/gifts/categories/order',
+  'POST /api/admin/gifts/categories/delete',
+  'POST /api/admin/gifts/move',
   'POST /api/admin/gifts/fetch',
   'POST /api/media/upload-url',
   // Emojiler (emoji.mjs): the emoji panel's packs and stickers, the app's and the admins' own (upload kind stickerart).
@@ -220,11 +229,15 @@ export const PANEL_ROUTES = new Set([
   'GET /api/admin/economy/free-coins',
   // Ana panel › Didit maliyeti (didit-cost.mjs): the verification sessions' cost to date, by month and by account.
   'GET /api/admin/economy/didit',
+  // Ana panel › SMS (Twilio) maliyeti (sms-cost.mjs): the sign-in codes' cost and the balance left, as Twilio reports them.
+  'GET /api/admin/economy/sms',
   // An account by the person's own number, for every field of the panel that takes an account (public-no.mjs).
   'GET /api/admin/lookup',
   // The names behind the account ids in the panel's own books (public-no.mjs): Ana panel's source records.
   'GET /api/admin/people/names',
   'POST /api/admin/users/delete',
+  // Silinmeyi bekleyen hesaplar (account-delete.mjs): who asked to delete their account and is within the 7 days.
+  'GET /api/admin/users/deleting',
   'POST /api/admin/users/room-level',
   // Doğum tarihini düzelt (admin.mjs): the app takes it once; the panel corrects it with a reason, audited.
   'POST /api/admin/users/birth-date',
@@ -330,6 +343,10 @@ export const PANEL_ROUTES = new Set([
   'POST /api/admin/calendar',
   'POST /api/admin/calendar/status',
   'POST /api/admin/calendar/items',
+  'POST /api/admin/calendar/items/add',
+  'POST /api/admin/calendar/items/remove',
+  'POST /api/admin/calendar/items/move',
+  'POST /api/admin/calendar/items/order',
   'POST /api/admin/calendar/dates',
   'POST /api/admin/calendar/dates/remove',
   // Açılış ekranı (intro-screens.mjs): the full-screen event poster at the app's start, the same team.
@@ -396,6 +413,10 @@ export const PANEL_ROUTES = new Set([
   'GET /api/admin/agency/audit',
   'POST /api/admin/agency/simulate',
   'GET /api/admin/agency/report',
+  // Ajans / Yayıncı performans analizi (agency-analysis.mjs).
+  'GET /api/admin/agency/analysis',
+  'GET /api/admin/agency/analysis/agencies',
+  'GET /api/admin/agency/streamer-analysis',
   'GET /api/admin/agency/bd-report',
   // The commission ledger and the network's rules: a recalculation, a manual income, a reversal, an adjustment,
   // closing a period, a setting.
@@ -477,6 +498,7 @@ export const PANEL_ROUTES = new Set([
   // Yönetim jeton yüklemesi: management's loads to people and taking a wrong one back (the panel's Süper yönetici).
   'GET /api/admin/jeton/loads',
   'POST /api/admin/jeton/load',
+  'POST /api/admin/jeton/promo',
   'POST /api/admin/jeton/reverse',
   // Elmas bozdurmaları: who sold diamonds to which bank, and giving a mistaken one back (jeton.mjs reverseDiamondSale).
   'GET /api/admin/jeton/diamond-sales',

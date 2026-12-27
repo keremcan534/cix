@@ -9,6 +9,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { LoadError } from '@/components/load-error';
 import { Text } from '@/components/text';
 import { Button, Card, Header } from '@/components/ui';
 import { showAlert } from '@/lib/alert';
@@ -35,21 +36,24 @@ export default function AgencyToCoinsBank() {
   const [bank, setBank] = useState<JetonBank | null>(null);
   const [busy, setBusy] = useState(false);
   const ref = useMemo(() => newRef(), []);
+  const [banksFailed, setBanksFailed] = useState(false);
+  const [tries, setTries] = useState(0);
+  const again = () => (setFailed(null), setBanksFailed(false), setTries((x) => x + 1));
 
   useEffect(() => {
     if (!liveMode() || !id) return;
     let on = true;
     agencyNet
       .payouts(id)
-      .then((x) => on && setD(x))
+      .then((x) => on && (setD(x), setFailed(null)))
       .catch((e) => on && setFailed(message(e)));
     loadBanks()
       .then((b) => on && setBanks(b))
-      .catch(() => on && setBanks([]));
+      .catch(() => on && setBanksFailed(true));
     return () => {
       on = false;
     };
-  }, [id]);
+  }, [id, tries]);
 
   const sale = bankSaleOf(d?.bankSale);
   const available = d?.balances.available ?? 0;
@@ -73,7 +77,9 @@ export default function AgencyToCoinsBank() {
             .sendToBank(id, bank.id, ref)
             .then((r) => {
               const paid = r.payout.valueTl ?? value;
-              showAlert('Aktarıldı', `${fmt(r.payout.amount)} elmas ${bank.name} hesabına geçti. Ajansına ödeyeceği tutar: ${tl(paid)}. Ödeme için Coins Bank ile görüş.`, [{ text: 'Tamam', onPress: () => router.back() }]);
+              // A second try after a lost answer gets the first one's back: the bank the diamonds really went to.
+              const to = r.payout.bank?.name ?? bank.name;
+              showAlert('Aktarıldı', `${fmt(r.payout.amount)} elmas ${to} hesabına geçti. Ajansına ödeyeceği tutar: ${tl(paid)}. Ödeme için Coins Bank ile görüş.`, [{ text: 'Tamam', onPress: () => router.back() }]);
             })
             .catch((e) => showAlert('Aktarılamadı', message(e)))
             .finally(() => setBusy(false));
@@ -87,7 +93,7 @@ export default function AgencyToCoinsBank() {
       <Header title="Coins Bank'a aktar" />
       <ScrollView contentContainerStyle={styles.body}>
         {!d ? (
-          <Text style={styles.dim}>{failed ?? 'Yükleniyor…'}</Text>
+          failed ? <LoadError text={failed} onRetry={again} /> : <Text style={styles.dim}>Yükleniyor…</Text>
         ) : (
           <>
             <Card style={{ gap: 4 }}>
@@ -100,7 +106,9 @@ export default function AgencyToCoinsBank() {
             </Card>
 
             <Text style={styles.label}>Coins Bank</Text>
-            {banks === null ? (
+            {banks === null && banksFailed ? (
+              <LoadError text="Coins Bank hesapları okunamadı" onRetry={again} />
+            ) : banks === null ? (
               <Text style={styles.dim}>Coins Bank hesapları yükleniyor…</Text>
             ) : banks.length === 0 ? (
               <Text style={styles.dim}>Şu an aktif Coins Bank yok.</Text>

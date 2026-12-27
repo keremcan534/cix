@@ -157,8 +157,10 @@ describe('şikâyet kanıtları', () => {
     assert.deepEqual([same.evidence.photos, same.evidence.lines.length], [[shot.url], 1]);
   });
 
-  test('eski uygulamanın şikâyeti: kanıt listeleri boş, yalnız özel mesajlar sunucudan', async () => {
-    await ok(report(c, { type: 'user', id: a.user.id, reason: 'Sahte profil', note: 'Oda: Akşam Sohbeti' }), 'eski şikâyet');
+  test('yalnız oda adı taşıyan şikâyet artık geçmez; önceden yazılmış olan boş listelerle görünür', async () => {
+    const [st, j] = await report(c, { type: 'user', id: a.user.id, reason: 'Sahte profil', note: 'Oda: Akşam Sohbeti' });
+    assert.deepEqual([st, j.code], [400, 'report_empty']);
+    await q("INSERT INTO reports (reporter, target_type, target_id, reason, note) VALUES ($1, 'user', $2, 'Sahte profil', 'Oda: Akşam Sohbeti')", [c.user.id, a.user.id]);
     const [r] = (await queue()).filter((x) => x.reporter.id === c.user.id && x.target.id === a.user.id);
     assert.deepEqual(r.evidence, { room: null, photos: [], lines: [], chat: [] });
     assert.equal(r.note, 'Oda: Akşam Sohbeti');

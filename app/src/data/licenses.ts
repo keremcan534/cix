@@ -101,6 +101,12 @@ export const LICENSES: LicenseEntry[] = [
     "url": "https://github.com/expo/expo"
   },
   {
+    "name": "expo-apple-authentication",
+    "version": "58.0.2",
+    "license": "MIT",
+    "url": "https://github.com/expo/expo"
+  },
+  {
     "name": "expo-application",
     "version": "58.1.2",
     "license": "MIT",
@@ -108,13 +114,13 @@ export const LICENSES: LicenseEntry[] = [
   },
   {
     "name": "expo-asset",
-    "version": "58.0.20",
+    "version": "58.0.18",
     "license": "MIT",
     "url": "https://github.com/expo/expo"
   },
   {
     "name": "expo-audio",
-    "version": "58.0.11",
+    "version": "58.0.10",
     "license": "MIT",
     "url": "https://github.com/expo/expo"
   },
@@ -132,13 +138,19 @@ export const LICENSES: LicenseEntry[] = [
   },
   {
     "name": "expo-constants",
-    "version": "58.0.15",
+    "version": "58.0.13",
     "license": "MIT",
     "url": "https://github.com/expo/expo"
   },
   {
     "name": "expo-crypto",
     "version": "58.0.7",
+    "license": "MIT",
+    "url": "https://github.com/expo/expo"
+  },
+  {
+    "name": "expo-device",
+    "version": "58.0.5",
     "license": "MIT",
     "url": "https://github.com/expo/expo"
   },
@@ -150,7 +162,7 @@ export const LICENSES: LicenseEntry[] = [
   },
   {
     "name": "expo-file-system",
-    "version": "58.0.13",
+    "version": "58.0.11",
     "license": "MIT",
     "url": "https://github.com/expo/expo"
   },
@@ -173,8 +185,14 @@ export const LICENSES: LicenseEntry[] = [
     "url": "https://github.com/hyodotdev/openiap"
   },
   {
+    "name": "expo-image",
+    "version": "58.0.17",
+    "license": "MIT",
+    "url": "https://github.com/expo/expo"
+  },
+  {
     "name": "expo-image-manipulator",
-    "version": "58.0.16",
+    "version": "58.0.15",
     "license": "MIT",
     "url": "https://github.com/expo/expo"
   },
@@ -186,6 +204,12 @@ export const LICENSES: LicenseEntry[] = [
   },
   {
     "name": "expo-intent-launcher",
+    "version": "58.0.3",
+    "license": "MIT",
+    "url": "https://github.com/expo/expo"
+  },
+  {
+    "name": "expo-keep-awake",
     "version": "58.0.3",
     "license": "MIT",
     "url": "https://github.com/expo/expo"
@@ -203,8 +227,26 @@ export const LICENSES: LicenseEntry[] = [
     "url": "https://github.com/expo/expo"
   },
   {
+    "name": "expo-localization",
+    "version": "58.0.5",
+    "license": "MIT",
+    "url": "https://github.com/expo/expo"
+  },
+  {
+    "name": "expo-location",
+    "version": "58.0.19",
+    "license": "MIT",
+    "url": "https://github.com/expo/expo"
+  },
+  {
+    "name": "expo-media-library",
+    "version": "58.0.12",
+    "license": "MIT",
+    "url": "https://github.com/expo/expo"
+  },
+  {
     "name": "expo-notifications",
-    "version": "58.1.8",
+    "version": "58.1.6",
     "license": "MIT",
     "url": "https://github.com/expo/expo"
   },
@@ -228,7 +270,7 @@ export const LICENSES: LicenseEntry[] = [
   },
   {
     "name": "expo-sharing",
-    "version": "58.0.22",
+    "version": "58.0.20",
     "license": "MIT",
     "url": "https://github.com/expo/expo"
   },
@@ -246,7 +288,13 @@ export const LICENSES: LicenseEntry[] = [
   },
   {
     "name": "expo-updates",
-    "version": "58.0.20",
+    "version": "58.0.18",
+    "license": "MIT",
+    "url": "https://github.com/expo/expo"
+  },
+  {
+    "name": "expo-web-browser",
+    "version": "58.0.6",
     "license": "MIT",
     "url": "https://github.com/expo/expo"
   },
@@ -326,6 +374,24 @@ export const LICENSES: LicenseEntry[] = [
     "version": "0.1.1",
     "license": "BSD-3-Clause",
     "url": "https://github.com/xiph/rnnoise"
+  },
+  {
+    "name": "LiteRT (TensorFlow Lite)",
+    "version": "1.4.2",
+    "license": "Apache-2.0",
+    "url": "https://github.com/google-ai-edge/LiteRT"
+  },
+  {
+    "name": "MediaPipe (yüz ve arka plan modelleri)",
+    "version": "1",
+    "license": "Apache-2.0",
+    "url": "https://github.com/google-ai-edge/mediapipe"
+  },
+  {
+    "name": "TikTok Business SDK (Android)",
+    "version": "1.7.1",
+    "license": "MIT",
+    "url": "https://github.com/tiktok/tiktok-business-android-sdk"
   }
 ];
 

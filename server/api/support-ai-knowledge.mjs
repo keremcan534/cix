@@ -58,7 +58,7 @@ export const qa = () => [
   ['Nasıl giriş yapılır?', 'Giriş ekranındaki seçeneklerden birini seç. E-posta ve telefonda 6 haneli kod gelir; yeni kodu 60 saniye sonra isteyebilirsin. Şifren varsa Şifreyle giriş ile ID ya da telefon numaran ve şifrenle kod beklemeden girersin.'],
   ['Şifre nasıl belirlenir, değişir, unutunca ne olur?', "Ben > Ayarlar > Şifre. Unuttuysan giriş ekranında Şifreyle giriş > Şifremi unuttum ile telefonuna gelen kodla yenile. Hesabında telefon yoksa Google, Apple ya da e-postayla girip 10 dakika içinde Ayarlar > Şifre'den belirle. Şifreni kimseye, destek ekibine de söyleme."],
   ['Nasıl çıkış yapılır?', 'Ben > Ayarlar > Çıkış yap.'],
-  ['Hesap nasıl silinir, geri gelir mi?', "Ben > Ayarlar > Hesabı sil; iki kez onay istenir. Hesap hemen silinir, geri getirilemez; kalan jeton ve elmas kullanılamaz. Son 10 dakikada giriş yapmadıysan önce yeniden giriş istenir."],
+  ['Hesap nasıl silinir, geri gelir mi?', "Ben > Ayarlar > Hesabı sil; iki kez onay istenir. Hesap hemen kapanır ve 7 gün sonra kalıcı olarak silinir. Bu 7 gün içinde aynı hesapla giriş yapan hesabını olduğu gibi geri alır; süre dolunca geri getirilemez, kalan jeton ve elmas kullanılamaz. Son 10 dakikada giriş yapmadıysan önce yeniden giriş istenir."],
   ['Bildirimler nasıl ayarlanır?', "Ben > Ayarlar > Bildirimler'de türleri tek tek aç ya da kapat. Bildirimleri ertele ile 1, 8 ya da 24 saat susturabilirsin. Ödeme ve Sistem bildirimleri her zaman açıktır."],
   ['Yüz doğrulaması ne işe yarar?', 'Ben > Kimlik Doğrulamam. Yüzün profil fotoğrafınla eşleşirse profilinde mavi rozet görünür; fotoğrafını değiştirirsen rozet düşer.'],
   ['Yaş sınırı var mı?', 'Evet, uygulama 18 yaş ve üzeri içindir.'],

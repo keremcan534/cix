@@ -1,0 +1,140 @@
+name: Mesaj ücreti sorgusu
+
+# Why a streamer did or didn't earn from someone's private messages: is she a streamer, does she follow the other
+# person, what a message to her costs them now and how their last messages ended. Run by hand (Actions › "Mesaj ücreti
+# sorgusu") with app IDs. The answers come from the API's own code on the server (streamer-rule.mjs, one-on-one.mjs
+# pairOf), so they are what the app itself decides.
+#
+# It only reads: every connection is opened with default_transaction_read_only, which the script checks before its
+# first question. Nothing is written, restarted or deployed.
+#
+# Logs are public: the IDs are masked, and the answer is printed encrypted for public_key, as in panel.yml (KEY: a
+# random key, RSA-OAEP-SHA256; DATA: the answer, AES-256-CBC with that key, PBKDF2). No message text, name or server id
+# is read out, only times, lengths and results.
+on:
+  workflow_dispatch:
+    inputs:
+      streamer:
+        description: 'Yayıncının ID’si (8 hane)'
+        required: true
+      others:
+        description: 'Karşı tarafların ID’leri (en çok 10, boşlukla ayır)'
+        required: true
+      public_key:
+        description: 'Açık anahtar (base64, en az 3072 bit RSA)'
+        required: true
+
+# This workflow uses no GitHub token; only the server key below.
+permissions: {}
+
+jobs:
+  # Run from another branch: stops here with a message, and the job below, the only one that can read the server key,
+  # does not start.
+  branch:
+    if: github.ref != format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Default branch only
+        env:
+          DEFAULT: ${{ github.event.repository.default_branch }}
+        run: echo "::error::Sorgu yalnız varsayılan daldan çalışır. Run workflow › Use workflow from › $DEFAULT seçip yeniden başlatın."; exit 1
+
+  query:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    # The server key (DEPLOY_SSH_KEY) belongs to the "production" environment, as the deploy in server.yml.
+    environment: production
+    # Not while a deploy is rebuilding the server.
+    concurrency:
+      group: server-deploy
+      cancel-in-progress: false
+    steps:
+      # The inputs are read from the event's file, not from env: a step's env is printed in the public log. Only 8-digit
+      # numbers go any further, so nothing else reaches the server's shell or the script.
+      - name: Check the input
+        run: |
+          field() { jq -r --arg k "$1" '.inputs[$k] // ""' "$GITHUB_EVENT_PATH"; }
+          ids=()
+          for no in $(field streamer) $(field others | tr ',;' '  '); do
+            echo "::add-mask::$no"
+            if ! [[ "$no" =~ ^[0-9]{8}$ ]]; then echo "::error::ID 8 haneli olmalı"; exit 1; fi
+            ids+=("$no")
+          done
+          if [ "$(field streamer | wc -w)" != 1 ] || [ ${#ids[@]} -lt 2 ] || [ ${#ids[@]} -gt 11 ]; then echo "::error::Bir yayıncı ve en çok 10 karşı taraf yaz"; exit 1; fi
+          (IFS=,; printf 'const IDS = "%s".split(",");\n' "${ids[*]}") > "$RUNNER_TEMP/ids.mjs"
+          field public_key | base64 -d > "$RUNNER_TEMP/pub.pem" 2>/dev/null || { echo "::error::public_key base64 değil"; exit 1; }
+          bits=$(openssl pkey -pubin -in "$RUNNER_TEMP/pub.pem" -text -noout 2>/dev/null | sed -n 's/.*Public-Key: (\([0-9]*\) bit).*/\1/p')
+          if [ -z "$bits" ] || [ "$bits" -lt 3072 ]; then echo "::error::public_key en az 3072 bitlik bir RSA açık anahtarı olmalı"; exit 1; fi
+      - name: Ask the server
+        env:
+          HOST: ${{ vars.DEPLOY_HOST || '130.61.230.94' }}
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          if [ -z "$SSH_KEY" ]; then echo "::error::DEPLOY_SSH_KEY secret is not set (docs/SUNUCU.md)."; exit 1; fi
+          cat > "$RUNNER_TEMP/query.mjs" <<'JS'
+          const { db } = await import('./core.mjs');
+          const { refreshLive } = await import('./live-settings.mjs');
+          const { whoIs } = await import('./public-no.mjs');
+          const { streamerKindSql } = await import('./streamer-rule.mjs');
+          const { earnerSql, pairOf } = await import('./one-on-one.mjs');
+          const { crewSql } = await import('./crew-rule.mjs');
+          const one = async (sql, args) => (await db.query(sql, args)).rows[0];
+          if ((await one('SHOW default_transaction_read_only')).default_transaction_read_only !== 'on') throw new Error('not read only');
+          const s = await refreshLive();
+          const at = (t) => (t ? new Date(t).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul' }) : null);
+          const out = { ayar: { mesaj: s.dmPrice, dakika: s.replyMinutes, karakter: s.replyMinChars } };
+          const person = async (no) => {
+            const u = await whoIs(no);
+            if (!u) return null;
+            const x = await one(
+              `SELECT ${streamerKindSql('$1::uuid')} AS kind, ${earnerSql('$1::uuid')} AS earns, ${crewSql('$1::uuid')} AS crew,
+                      (SELECT s.contract FROM agency_streamers s WHERE s.streamer_id = $1 AND s.ended_at IS NULL LIMIT 1) AS contract`,
+              [u.id],
+            );
+            return { id: u.id, view: { no, cinsiyet: u.gender ?? null, dogrulandi: !!u.woman_verified_at, rol: u.role, mesajIzni: !!u.message_right_at, ekipTesti: x.crew, yayinci: x.kind, ajansSozlesmesi: x.contract, birebirdeKazanir: x.earns, kayit: at(u.created_at) } };
+          };
+          const [starNo, ...others] = IDS;
+          const star = await person(starNo);
+          out.yayinci = star?.view ?? 'hesap yok';
+          out.karsi = [];
+          if (star) {
+            out.yayinci.son7gun = await one(
+              `SELECT count(*)::int AS ucretli, count(*) FILTER (WHERE status = 'won')::int AS kazanildi, count(*) FILTER (WHERE status = 'expired')::int AS iade
+                 FROM message_holds WHERE earner = $1 AND delivered_at > now() - interval '7 days'`,
+              [star.id],
+            );
+            for (const no of others) {
+              const p = await person(no);
+              if (!p) { out.karsi.push({ no, hesap: 'yok' }); continue; }
+              const f = async (a, b) => at((await one('SELECT created_at FROM follows WHERE follower = $1 AND followee = $2', [a, b]))?.created_at);
+              const pair = await pairOf(db, p.id, star.id);
+              const last = await db.query(
+                `SELECT m.created_at, m.source, char_length(m.body) AS len, h.status, h.coins, extract(epoch FROM h.replied_at - h.delivered_at)::int AS secs,
+                        (SELECT json_build_object('sn', extract(epoch FROM r.created_at - m.created_at)::int, 'karakter', char_length(btrim(r.body)), 'tur', r.source)
+                           FROM messages r WHERE r.sender = $2 AND r.recipient = $1 AND r.id > m.id AND r.source NOT IN ('follow', 'call') ORDER BY r.id LIMIT 1) AS reply
+                   FROM messages m LEFT JOIN message_holds h ON h.message_id = m.id
+                  WHERE m.sender = $1 AND m.recipient = $2 AND m.source NOT IN ('follow', 'call') ORDER BY m.id DESC LIMIT 15`,
+                [p.id, star.id],
+              );
+              out.karsi.push({
+                ...p.view,
+                yayinciOnuTakipEdiyor: await f(star.id, p.id),
+                oYayinciyiTakipEdiyor: await f(p.id, star.id),
+                simdiMesajUcreti: pair.dmPrice,
+                sonMesajlar: last.rows.map((m) => ({ zaman: at(m.created_at), tur: m.source, sonuc: m.status ?? 'ucretsiz', jeton: m.coins ?? 0, sayilanCevapSn: m.secs, ilkCevap: m.reply })),
+              });
+            }
+          }
+          console.log(JSON.stringify(out, null, 1));
+          process.exit(0);
+          JS
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          # PG_JIT=1 only makes core.mjs leave the connection's options to PGOPTIONS. Errors stay out of the public log.
+          answer=$(cat "$RUNNER_TEMP/ids.mjs" "$RUNNER_TEMP/query.mjs" | ssh -i ~/.ssh/deploy "ubuntu@$HOST" "cd /opt/similar && sudo docker compose exec -T -e PG_JIT=1 -e PGOPTIONS='-c default_transaction_read_only=on -c jit=off' api node --no-warnings --input-type=module -" 2> "$RUNNER_TEMP/err.txt") || answer="HATA: $(tail -c 1500 "$RUNNER_TEMP/err.txt")"
+          K=$(openssl rand -hex 32)
+          key=$(printf '%s' "$K" | openssl pkeyutl -encrypt -pubin -inkey "$RUNNER_TEMP/pub.pem" -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 | base64 -w0)
+          data=$(printf '%s\n' "$answer" | K="$K" openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:K | base64 -w0)
+          echo "KEY:$key"
+          echo "DATA:$data"

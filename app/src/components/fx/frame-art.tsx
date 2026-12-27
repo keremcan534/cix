@@ -119,7 +119,8 @@ const ART: Record<string, Art> = {
 const remote = new Map<string, Art>();
 export const frameArtOf = (id?: string): Art | undefined => {
   if (!id) return undefined;
-  if (ART[id]) return ART[id];
+  // A picture the panel gave one of the app's own frames (Yönetim › Mağaza) is drawn in place of the app's.
+  if (ART[id] && !cosmeticById(id)?.remote?.art) return ART[id];
   // The room's running event dresses everyone on a mic in its theme's frame (data/event-dress).
   const event = eventFrameOf(id);
   if (event) return event;

@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KalpHeart } from '@/components/kalp-heart';
 import { PROFILE_GRADIENT } from '@/components/profile-design';
 import { coverColors } from '@/components/relationship-covers';
+import { LoadError } from '@/components/load-error';
 import { Text, TextInput } from '@/components/text';
 import { Avatar } from '@/components/ui';
 import { showAlert } from '@/lib/alert';
@@ -229,12 +230,13 @@ export function ProposalSheet({ visible, to, me, closes, onClose, onSent }: { vi
       if (e instanceof ApiError && e.status === 409 && (e.data?.code === 'insufficient' || /Bakiye/.test(rawMessage(e)))) {
         showAlert('Yetersiz jeton', `${chosen.name} ${fmt(chosen.price)} jeton. Jeton yükleyebilir ya da ücretsiz teklif seçebilirsin.`, [
           { text: 'Vazgeç', style: 'cancel' },
-          { text: 'Jeton yükle', onPress: () => router.push('/cuzdan') },
+          // The sheet closes first: the wallet opened under it.
+          { text: 'Jeton yükle', onPress: () => (onClose(), router.push('/cuzdan')) },
         ]);
       } else if (e instanceof ApiError && e.data?.code === 'age_needed') {
         showAlert('Doğum tarihin gerekli', message(e), [
           { text: 'Vazgeç', style: 'cancel' },
-          { text: 'Profili düzenle', onPress: () => router.push('/kullanici/me') },
+          { text: 'Profili düzenle', onPress: () => (onClose(), router.push('/kullanici/me')) },
         ]);
       } else showAlert('Teklif gitmedi', message(e));
     } finally {
@@ -338,16 +340,18 @@ export function EndSheet({ id, visible, onClose, onEnded }: { id: number; visibl
   const { colors, semantic } = useTheme();
   const [preview, setPreview] = useState<EndPreview | null>(null);
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [tries, setTries] = useState(0);
   useEffect(() => {
     if (!visible) return;
     let alive = true;
     loadEndPreview(id)
-      .then((p) => alive && setPreview(p))
-      .catch(() => alive && setPreview(null));
+      .then((p) => alive && (setPreview(p), setFailed(false)))
+      .catch(() => alive && (setPreview(null), setFailed(true)));
     return () => {
       alive = false;
     };
-  }, [visible, id]);
+  }, [visible, id, tries]);
   const end = async () => {
     setBusy(true);
     try {
@@ -387,6 +391,8 @@ export function EndSheet({ id, visible, onClose, onEnded }: { id: number; visibl
             </View>
             <Text style={[styles.dim, { marginTop: 8 }]}>Aynı kişiyle {preview.cooldownDays} gün yeniden ilişki kurulamaz. Yeniden kurarsanız yeni bir dönem başlar.</Text>
           </View>
+        ) : failed ? (
+          <LoadError text="Nelerin biteceği okunamadı" onRetry={() => (setFailed(false), setTries((n) => n + 1))} style={{ marginVertical: 16 }} />
         ) : (
           <ActivityIndicator color={colors.textDim} style={{ marginVertical: 24 }} />
         )}

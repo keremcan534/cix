@@ -57,6 +57,9 @@ export const CHANNELS = {
   // Prize coins: Oda roketi's (room-rocket.mjs) and Şanslı hediye's rewards (lucky.mjs; the id is theirs, older than
   // the rocket): spent like any coin; what they pay for never counts for Cömertlik. A neutral label: both show it.
   ugurlu: { label: 'Kazanılan ödül', lock: 'store' },
+  // Tanıtım jetonu (jeton.mjs, POST /api/admin/jeton/promo): management's own free coins, spent anywhere; like every
+  // coin nobody bought, what it pays for never counts for Cömertlik.
+  tanitim: { label: 'Tanıtım jetonu', lock: 'store' },
   // An API game's win (game-providers.mjs credit): a normal coin since 12 Dec 2026 (owners: "kazandım hediye attım fark
   // yok"), spent anywhere; like every coin nobody bought, what it pays for never counts for Cömertlik.
   oyun: { label: 'Oyun kazancı', lock: 'store' },

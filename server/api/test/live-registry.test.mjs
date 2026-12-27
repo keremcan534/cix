@@ -130,6 +130,8 @@ describe('defaults are today', () => {
       room_bg_custom_days: 30,
       room_open_min_wealth: 10,
       room_staff_away_minutes: 5,
+      room_empty_close_on: 0,
+      room_empty_minutes: 5,
       room_admin_open: 1,
       room_video_on: 0,
       boss_seat_coins: 25_000,
@@ -137,6 +139,7 @@ describe('defaults are today', () => {
       boss_seat_minutes: 10,
       dj_live_kbps: 96,
       dj_live_per_room: 1,
+      phone_sound_on: 1,
       family_found_price: 5000,
       family_cashout_members: 10,
       family_rejoin_days: 90,
@@ -394,6 +397,7 @@ describe('defaults are today', () => {
       dance_level_4: 40_000,
       dance_level_5: 100_000,
       dance_drop_minutes: 10,
+      nearby_max_km: 0,
       // Destek'te yapay zekâ (support-ai-rules.mjs): off, 190 dollars in total at most.
       support_ai_on: 0,
       support_ai_total_usd: 190,
@@ -606,6 +610,8 @@ describe('defaults are today', () => {
       'room_bg_custom_days',
       'room_open_min_wealth',
       'room_staff_away_minutes',
+      'room_empty_close_on',
+      'room_empty_minutes',
       'room_admin_open',
       'boss_seat_coins',
       'room_owner_bonus_pct',
@@ -613,6 +619,7 @@ describe('defaults are today', () => {
       'dj_live_kbps',
       'room_video_on',
       'dj_live_per_room',
+      'phone_sound_on',
       'family_found_price',
       'family_cashout_members',
       'family_rejoin_days',
@@ -867,6 +874,7 @@ describe('defaults are today', () => {
       'dance_level_4',
       'dance_level_5',
       'dance_drop_minutes',
+      'nearby_max_km',
       'support_ai_on',
       'support_ai_total_usd',
       'support_ai_daily_usd',
@@ -1250,7 +1258,10 @@ describe('Odalar', () => {
     // Oda sahibi bonusu: 0 now, nothing higher until the server pays one.
     assert.equal(validate('room_owner_bonus_pct', 0), 0);
     refused(() => validate('room_owner_bonus_pct', 10), /Oda sahibi bonusu/);
-    for (const k of ['room_open_min_wealth', 'room_staff_away_minutes', 'room_admin_open', 'boss_seat_coins', 'room_owner_bonus_pct', 'boss_seat_minutes', 'dj_live_kbps', 'room_video_on', 'dj_live_per_room']) assert.equal(REGISTRY[k].group, 'Odalar', k);
+    for (const k of ['room_open_min_wealth', 'room_staff_away_minutes', 'room_empty_close_on', 'room_empty_minutes', 'room_admin_open', 'boss_seat_coins', 'room_owner_bonus_pct', 'boss_seat_minutes', 'dj_live_kbps', 'room_video_on', 'dj_live_per_room', 'phone_sound_on']) assert.equal(REGISTRY[k].group, 'Odalar', k);
+    assert.equal(validate('phone_sound_on', 0), 0);
+    refused(() => validate('phone_sound_on', 2), /Telefon sesini odaya verme/);
+    assert.equal(impactOf('phone_sound_on', 1, 0), 'Telefon sesini odaya verme: açık → kapalı.');
     // DJ modu: 0 turns it off; at most 192 kbps, at most 4 at once in a room.
     assert.equal(validate('dj_live_kbps', 0), 0);
     refused(() => validate('dj_live_kbps', 256), /DJ modu/);
@@ -1261,17 +1272,26 @@ describe('Odalar', () => {
     assert.equal(impactOf('private_album_price', 500, 0), 'Özel albüm kapatıldı (500 jetondu).');
     assert.equal(impactOf('vip_extend_price', 0, 5000), 'VIP koruma dönemi fiyatı 0 → 5.000 jeton.');
     assert.equal(impactOf('vip_extend_price', 5000, 0), 'VIP koruma dönemi kapatıldı (5.000 jetondu).');
-    assert.equal(validate('room_staff_away_minutes', 1), 1);
-    for (const v of [0, 61, 2.5, '5']) refused(() => validate('room_staff_away_minutes', v), /Yetkilisiz oda/);
+    // 0: an unattended room never closes (owners, 24 Dec 2026).
+    for (const v of [0, 1, 60]) assert.equal(validate('room_staff_away_minutes', v), v);
+    for (const v of [-1, 61, 2.5, '5']) refused(() => validate('room_staff_away_minutes', v), /Yetkilisiz oda/);
     assert.equal(validate('boss_seat_coins', 50_000), 50_000);
     for (const v of [999, 25_500, 1_001_000]) refused(() => validate('boss_seat_coins', v), /Patron koltuğu: tek seferde en az 1\.000–1\.000\.000 jeton arasında, 1\.000'in katı/);
     assert.equal(validate('boss_seat_minutes', 60), 60);
     refused(() => validate('boss_seat_minutes', 0), /Patron koltuğu süresi/);
     // Closing sooner than 3 minutes, or a seat price that more than doubles or halves, asks again.
-    assert.deepEqual([isBig('room_staff_away_minutes', 5, 3), isBig('room_staff_away_minutes', 5, 2), isBig('room_staff_away_minutes', 5, null)], [false, true, false]);
+    assert.deepEqual([isBig('room_staff_away_minutes', 5, 3), isBig('room_staff_away_minutes', 5, 2), isBig('room_staff_away_minutes', 5, null), isBig('room_staff_away_minutes', 5, 0)], [false, true, false, true]);
     assert.deepEqual([isBig('boss_seat_coins', 25_000, 50_000), isBig('boss_seat_coins', 25_000, 51_000), isBig('boss_seat_coins', 25_000, 12_000)], [false, true, true]);
     assert.equal(isBig('boss_seat_minutes', 10, 1), false);
     assert.equal(impactOf('room_staff_away_minutes', 5, 10), 'Yetkilisiz kalan oda 5 → 10 dakika sonra kapanır.');
+    assert.equal(impactOf('room_staff_away_minutes', 5, 0), 'Yetkilisiz kalan oda artık kendiliğinden kapanmaz (önce 5 dakika sonra kapanıyordu).');
+    assert.equal(impactOf('room_staff_away_minutes', 0, 5), 'Yetkilisiz kalan oda 5 dakika sonra kapanır (önce hiç kapanmıyordu).');
+    // Boş oda (owners, 26 Dec 2026): a switch and its own minutes, up to a day.
+    for (const v of [1, 60, 1440]) assert.equal(validate('room_empty_minutes', v), v);
+    for (const v of [0, 1441, 2.5]) refused(() => validate('room_empty_minutes', v), /Boş oda/);
+    refused(() => validate('room_empty_close_on', 2), /Boş oda/);
+    assert.equal(impactOf('room_empty_close_on', 0, 1), 'Boş oda kendiliğinden kapanır: kapalı → açık.');
+    assert.equal(impactOf('room_empty_minutes', 5, 30), 'İçinde kimse kalmayan oda 5 → 30 dakika sonra kapanır.');
     assert.equal(impactOf('boss_seat_coins', 25_000, 30_000), 'Boş koltuğa oturmak için tek seferde 25.000 → 30.000 jeton.');
     assert.equal(impactOf('boss_seat_minutes', 10, 15), 'Patron koltuğunda oturma ve uzatma 10 → 15 dakika.');
     const s = snapshotOf([{ key: 'boss_seat_coins', value: 40_000 }, { key: 'room_staff_away_minutes', value: 90 }]);

@@ -1,16 +1,21 @@
 // A call that rings for me, on every screen (live build, lib/live/one-on-one): who calls, voice or video, what it
 // earns or costs, answer or decline. Answering opens the call screen. Also starts reading the open call.
+// Hemen Tanış's card is the same one (owners, 27 Dec 2026: "farklı bir tasarım olmasın"): a man who waits rings every
+// fitting streamer in the app (server/api/match-rings.mjs); the first to press "Katıl" talks to him, and it opens as an
+// answered call does, so a mic in a room goes to the Balkon the same way (lib/call-media).
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { usePathname } from 'expo-router';
 import { router } from '@/lib/router';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { AppState, Platform, Pressable, Vibration, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { priceLine } from '@/components/call-stage';
 import { Photo } from '@/components/photo';
 import { Text } from '@/components/text';
-import { hangUp, liveCalls, MODE_NAME, otherId, useCall, watchCalls } from '@/lib/live/one-on-one';
+import { heldCall } from '@/lib/live/call-session';
+import type { MatchRing } from '@/lib/live/match-ring';
+import { acceptRing, currentCall, dropRing, endCall, isOpen, liveCalls, MODE_NAME, otherId, pressedRing, refusal, ringOpened, useCall, useEnding, useRing, watchCalls, type CallView } from '@/lib/live/one-on-one';
 import { colors, semantic, tonedSheet } from '@/theme';
 
 /** The buzz of a ringing call: wait, buzz, pause, buzz, then again from the start. */
@@ -56,39 +61,135 @@ export function IncomingCall() {
   useEffect(() => (liveCalls() ? watchCalls() : undefined), []);
   const call = useCall();
   const path = usePathname();
+  const ring = useRing();
+  // Declined with no connection: the card goes at once, the server hears it when it can (endCall).
+  const ending = useEnding();
+  if (!liveCalls()) return null;
+  if (call && call.id !== ending && call.incoming && call.status === 'ringing') return path.startsWith('/arama') ? null : <CallCard key={`call-${call.id}`} call={call} />;
+  // A call for me goes first; in a call of mine no card comes.
+  return <RingCard ring={isOpen(call) ? null : ring} call={call} path={path} />;
+}
+
+function CallCard({ call }: { call: CallView }) {
   const [busy, setBusy] = useState(false);
-  const ringing = liveCalls() && !!call && call.incoming && call.status === 'ringing' && !path.startsWith('/arama');
-  useRingBuzz(ringing);
-  if (!ringing) return null;
+  useRingBuzz(true);
   const peer = otherId(call);
   const answer = () =>
     router.push({ pathname: '/arama/[id]', params: { id: peer, mode: call.mode === 'voice' ? 'sesli' : 'goruntulu', call: String(call.id), answer: '1' } });
   const decline = () => {
     if (busy) return;
     setBusy(true);
-    void hangUp(call.id)
-      .catch(() => {})
-      .finally(() => setBusy(false));
+    void endCall(call.id).finally(() => setBusy(false));
   };
   return (
-    <SafeAreaView edges={['top']} style={s.wrap} pointerEvents="box-none">
-      <View style={s.card} accessibilityLiveRegion="assertive">
-        <Photo uri={call.other.avatarUrl ?? undefined} kind="face" seed={peer} style={s.photo} />
-        <View style={{ flex: 1 }}>
-          <Text style={s.name} numberOfLines={1}>
-            {call.other.name}
-          </Text>
-          {/* Wraps instead of cutting: what the call earns or costs comes last and is read before answering. */}
-          <Text style={s.dim} numberOfLines={4}>
-            {MODE_NAME[call.mode]} arıyor · {priceLine(call)}
-          </Text>
-        </View>
-        <Pressable onPress={decline} style={[s.btn, { backgroundColor: colors.red }]} accessibilityLabel="Aramayı reddet">
-          <Ionicons name="call" size={20} color="#fff" style={{ transform: [{ rotate: '135deg' }] }} />
-        </Pressable>
+    <Card
+      photo={<Photo uri={call.other.avatarUrl ?? undefined} kind="face" seed={peer} style={s.photo} />}
+      title={call.other.name}
+      line={`${MODE_NAME[call.mode]} arıyor · ${priceLine(call)}`}
+      onDecline={decline}
+      declineLabel="Aramayı reddet"
+      accept={
         <Pressable onPress={answer} style={[s.btn, { backgroundColor: semantic.success }]} accessibilityLabel="Aramayı cevapla">
           <Ionicons name={call.mode === 'video' ? 'videocam' : 'call'} size={20} color="#fff" />
         </Pressable>
+      }
+    />
+  );
+}
+
+/** How long a late press's sentence stays on the card. */
+const NOTE_MS = 3500;
+
+/** Opens the match I joined: the call screen, as for an answered call. */
+function openMatch(call: CallView, path: string) {
+  const to = { pathname: '/arama/[id]' as const, params: { id: otherId(call), mode: call.mode === 'voice' ? 'sesli' : 'goruntulu', call: String(call.id) } };
+  // Over an ended call's screen: in its place.
+  if (path.startsWith('/arama')) router.replace(to);
+  else router.push(to);
+}
+
+function RingCard({ ring, call, path }: { ring: MatchRing | null; call: CallView | null; path: string }) {
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  useEffect(() => {
+    if (!note) return;
+    const t = setTimeout(() => setNote(null), NOTE_MS);
+    return () => clearTimeout(t);
+  }, [note]);
+  useRingBuzz(!!ring && !busy && !note);
+  // Hemen Tanış itself shows the match (components/live-match).
+  const onMatch = path.startsWith('/eslesme');
+  // My press went through but its answer was lost: the match that was read since opens now.
+  const lost = call?.kind === 'match' && call.status === 'live' && !busy && pressedRing() ? call.id : null;
+  useEffect(() => {
+    const c = currentCall();
+    if (lost === null || c?.id !== lost || heldCall()?.id === lost) return;
+    ringOpened();
+    if (onMatch) return;
+    openMatch(c, path);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lost]);
+
+  if (note) return <Card photo={<Face />} title="Biri tanışmak istiyor" line={note} />;
+  if (!ring) return null;
+  const join = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const c = await acceptRing(ring.id, !onMatch);
+      if (!onMatch) openMatch(c, path);
+    } catch (e) {
+      setNote(refusal(e).text);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Card
+      photo={<Face />}
+      title="Biri tanışmak istiyor"
+      // Paid: what a minute brings. A free one says nothing about it (owners, 27 Dec 2026).
+      line={ring.earn > 0 ? `${MODE_NAME[ring.mode]} · Her dakika ${ring.earn.toLocaleString('tr-TR')} elmas kazanırsın` : MODE_NAME[ring.mode]}
+      onDecline={() => !busy && dropRing(ring.id)}
+      declineLabel="Reddet"
+      accept={
+        <Pressable onPress={() => void join()} disabled={busy} style={[s.btn, s.join, { backgroundColor: semantic.success }, busy && { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel="Katıl">
+          <Text style={s.joinText}>Katıl</Text>
+        </Pressable>
+      }
+    />
+  );
+}
+
+/** Nobody's face: who it is shows after joining. */
+function Face() {
+  return (
+    <View style={[s.photo, s.face]}>
+      <Ionicons name="person" size={24} color="#9FB2D3" />
+    </View>
+  );
+}
+
+function Card({ photo, title, line, onDecline, declineLabel, accept }: { photo: ReactNode; title: string; line: string; onDecline?: () => void; declineLabel?: string; accept?: ReactNode }) {
+  return (
+    <SafeAreaView edges={['top']} style={s.wrap} pointerEvents="box-none">
+      <View style={s.card} accessibilityLiveRegion="assertive">
+        {photo}
+        <View style={{ flex: 1 }}>
+          <Text style={s.name} numberOfLines={accept ? 1 : 2} adjustsFontSizeToFit minimumFontScale={0.8}>
+            {title}
+          </Text>
+          {/* Wraps instead of cutting: what the call earns or costs comes last and is read before answering. */}
+          <Text style={s.dim} numberOfLines={4}>
+            {line}
+          </Text>
+        </View>
+        {onDecline && (
+          <Pressable onPress={onDecline} style={[s.btn, { backgroundColor: colors.red }]} accessibilityLabel={declineLabel}>
+            <Ionicons name="call" size={20} color="#fff" style={{ transform: [{ rotate: '135deg' }] }} />
+          </Pressable>
+        )}
+        {accept}
       </View>
     </SafeAreaView>
   );
@@ -98,7 +199,10 @@ const s = tonedSheet({
   wrap: { position: 'absolute', top: 0, left: 0, right: 0, paddingHorizontal: 12, paddingTop: 6 },
   card: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#101B2E', borderRadius: 22, padding: 12, borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)', shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 16, shadowOffset: { width: 0, height: 8 }, elevation: 12 },
   photo: { width: 46, height: 46, borderRadius: 23 },
+  face: { alignItems: 'center', justifyContent: 'center', backgroundColor: '#2B3A57' },
   name: { color: '#fff', fontSize: 16, fontWeight: '800' },
   dim: { color: 'rgba(255,255,255,0.75)', fontSize: 12, marginTop: 2 },
   btn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  join: { width: 'auto', minWidth: 60, paddingHorizontal: 14 },
+  joinText: { color: '#fff', fontSize: 15, fontWeight: '800' },
 });

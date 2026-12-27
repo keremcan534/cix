@@ -16,6 +16,7 @@ process.env.EXPO_PUBLIC_API_URL = 'http://api.test';
 
 type Seen = { method: string; path: string; body: Record<string, unknown> | undefined };
 type Reply = { status?: number; body?: unknown } | Promise<{ status?: number; body?: unknown }>;
+type FakeNotifications = { token: string; listeners: number; tapped?: unknown };
 type Live = { id: string | null; switchTo: (id: string | null) => void };
 
 const { createElement } = await import('react');
@@ -37,7 +38,7 @@ const earnings = await import('@/lib/live/earnings');
 const withdraw = await import('@/lib/live/withdraw');
 const live = (globalThis as unknown as { __live: Live }).__live;
 // The expo-notifications stand-in keeps its state here (made before push.ts first loads it).
-const notifications = ((globalThis as unknown as { __notifications?: { token: string; listeners: number } }).__notifications ??= { token: 'fcm-token-1', listeners: 0 });
+const notifications = ((globalThis as unknown as { __notifications?: FakeNotifications }).__notifications ??= { token: 'fcm-token-1', listeners: 0 });
 
 beforeEach(() => {
   seen = [];
@@ -93,7 +94,51 @@ describe('Bildirim kaydı hesaba göre', () => {
   });
 });
 
+describe('Bildirime dokunarak açılan uygulama', () => {
+  test('telefon sunucuya kaydolamasa da dokunulan bildirim açılır; dinleyici bir tane kalır', async () => {
+    live.switchTo('C');
+    const pushes = ((globalThis as unknown as { __routerPushes?: unknown[] }).__routerPushes ??= []);
+    pushes.length = 0;
+    const before = notifications.listeners;
+    notifications.tapped = { notification: { request: { content: { data: { type: 'follow', userId: '11111111-2222-3333-4444-555555555555' } } } } };
+    route = (s) => (s.path === '/api/push/register' ? { status: 503, body: { error: 'Sunucu meşgul' } } : { body: {} });
+    await push.startPush();
+    assert.equal(pushes.length, 1, 'bildirimin gösterdiği yer açıldı');
+    assert.equal(notifications.tapped, null, 'bir kez');
+    route = () => ({ body: {} });
+    await push.startPush();
+    assert.equal(pushes.length, 1);
+    assert.equal(notifications.listeners - before, 2, 'dokunma ve anahtar dinleyicisi, ikisi de bir tane');
+  });
+});
+
 describe('Cüzdan, Gelir ve Para çek hesaba göre', () => {
+  test('soğuk açılışta giriş bitmeden başlayan okuma atılmaz, girişten sonra yeniden okunur', async () => {
+    live.switchTo(null);
+    route = async (s) => {
+      if (myId() === null) live.switchTo('A');
+      return s.path === '/api/ledger' ? { body: A_LEDGER } : s.path === '/api/wallet/earnings' ? { body: A_EARNINGS } : { body: {} };
+    };
+    const myId = () => live.id;
+    await earnings.loadLedger();
+    assert.deepEqual([screens().ledger.status, screens().ledger.rows.length], ['ready', 1]);
+    live.switchTo(null);
+    await earnings.loadEarnings();
+    assert.deepEqual([screens().earnings.status, screens().earnings.diamonds], ['ready', 4200]);
+  });
+
+  test('ilk okuma başarısızsa bekleyen talepler bir sonraki turda yine sorulur', async () => {
+    live.switchTo('D');
+    route = () => ({ status: 503, body: { error: 'Sunucu meşgul' } });
+    await assert.rejects(withdraw.settleWithdrawals());
+    route = (s) => (s.path === '/api/wallet/withdrawals' ? { body: A_WITHDRAWALS } : { body: {} });
+    await withdraw.settleWithdrawals();
+    assert.equal(screens().withdraw.list.length, 1);
+    seen = [];
+    await withdraw.settleWithdrawals();
+    assert.equal(seen.length, 0, 'okunduktan sonra yalnızca bekleyen varsa sorulur');
+  });
+
   test('B girince A’nın satırları, bakiyesi ve talepleri görünmez; B’nin okuması başarısızsa da', async () => {
     route = (s) => (s.path === '/api/ledger' ? { body: A_LEDGER } : s.path === '/api/wallet/earnings' ? { body: A_EARNINGS } : s.path === '/api/wallet/withdrawals' ? { body: A_WITHDRAWALS } : { body: {} });
     await earnings.loadLedger();

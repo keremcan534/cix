@@ -76,6 +76,26 @@ export function pageNav(url: string, top = true): 'back' | 'load' | 'block' {
   return 'block';
 }
 
+/**
+ * How the window closes on Android (Play, 26 Dec 2026). Since 1.2.9 the page's way back closes it by itself, the moment
+ * the camera step ends: the WebView was destroyed while its camera and drawing were still running, and on some Mali
+ * phones (realme note 50, vivo V70 FE) the graphics driver then stopped the whole app. So the page is emptied first and
+ * the window goes once that has happened: 'open' → 'emptying' (an empty page is loading) → 'empty' → closed.
+ */
+export type WindowPhase = 'open' | 'emptying' | 'empty';
+export const EMPTY_PAGE = 'about:blank';
+/** What the window shows: the provider's page, or the empty one while it closes. */
+export const pageFor = (url: string, phase: WindowPhase) => (phase === 'open' ? url : EMPTY_PAGE);
+/** Whether closing waits for the page to be emptied. iPhone closes at once; so does a page that never loaded. */
+export const emptiesFirst = (os: string, failed: boolean) => os === 'android' && !failed;
+/** A page finished loading: only the empty one moves the closing on (the provider's may still report itself). */
+export const afterLoad = (phase: WindowPhase, url: unknown): WindowPhase => (phase === 'emptying' && url === EMPTY_PAGE ? 'empty' : phase);
+/**
+ * How long until the window goes (ms). Emptied: the camera still takes a moment to stop (0.2–0.35 s on the emulator;
+ * 250 ms was too short in 5 of 8 tries), so a slow phone gets twice that. Nothing answered: it goes anyway.
+ */
+export const closeWait = (phase: WindowPhase): number | null => (phase === 'open' ? null : phase === 'empty' ? 700 : 1500);
+
 /** The browser the provider tells apps to name in a WebView (a plain mobile Chrome), so its camera step runs. */
 export const VERIFY_WEB_UA = 'Mozilla/5.0 (Linux; Android 10; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36';
 

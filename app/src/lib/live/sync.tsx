@@ -107,6 +107,12 @@ export function LiveSync() {
     const followers = coalesce(() => {
       if (alive) void checkNewFollowers((n) => alive && appRef.current.notify(n)).catch(() => {});
     }, FOLLOW_READ_GAP_MS);
+    // The connection or the app is back: a payment whose server answer was lost gets it now, as its alert promised.
+    const resumePaid = () => {
+      if (!signedIn) return;
+      resumePurchases();
+      resumeVip();
+    };
     const run = async () => {
       // A nudge from the live line while a run is going: one more run right after it, so nothing waits a tick.
       if (running) {
@@ -231,9 +237,11 @@ export function LiveSync() {
       // A big win or a rocket launch somewhere (lib/live/win-news): a banner, nothing to read again.
       if (takeWinEvent(e)) return;
       // News the screens read on their own (calls, read receipts, the room rocket): nothing to read again here.
-      if (e.type === 'call' || e.type === 'message_read' || e.type === 'rocket') return;
+      if (e.type === 'call' || e.type === 'match_ring' || e.type === 'message_read' || e.type === 'rocket') return;
       // The family chat changed (server/api/family-chat.mjs): its own screen reads it again; nothing else to read.
       if (e.type === 'family_chat') return;
+      // A line of the agency's chat names me (server/api/agency-chat.mjs): that screen reads it, if it is open.
+      if (e.type === 'agency_chat') return;
       // Coins came in (a purchase, a load, a Coins Bank sale; server topup-notice.mjs): the cash sound at once and the
       // balance read again; the notice itself is read with the rest below.
       if (isCoinNotice(e)) {
@@ -256,6 +264,7 @@ export function LiveSync() {
       // the photo or words go and the chat list's line says "Bu mesaj geri alındı" without the chat being opened.
       if (e.type === 'message_unsent' && typeof e.from === 'string') markThreadChanged(e.from);
       if (e.type === 'follow' || e.type === 'reconnected') resumed = true;
+      if (e.type === 'reconnected') resumePaid();
       if (e.type === 'room_invite' || e.type === 'reconnected') invitesDue = true;
       if (e.type === 'level_drop' || e.type === 'reconnected') dropsDue = true;
       nudge(e.type);
@@ -263,6 +272,7 @@ export function LiveSync() {
     const sub = AppState.addEventListener('change', (s) => {
       if (s !== 'active') return;
       resumed = true;
+      resumePaid();
       void run();
     });
     return () => {

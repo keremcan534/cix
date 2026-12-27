@@ -6,7 +6,9 @@
 //   WebRTC library's video effects: kept too. So is WebRTCModuleOptions, through which "Ham mikrofon", DJ modu, the mic
 //   let go for other apps and the mic start guard (modules/similar-denoise, similar-dj-input, similar-room-service)
 //   reach the voice engine's audio device: without it R8 renamed its field, and all four did nothing in a release
-//   build until Dec 2026. tests/release-names.test.ts fails when a class looked up by name has no rule here.
+//   build until Dec 2026. AudioSwitchManager holds the audio switch a call sets its output on (modules/similar-call-audio),
+//   read by its field's name. The last two are the fields of TikTok's SDK that modules/similar-ad-measure shuts by
+//   name. tests/release-names.test.ts fails when a class looked up by name has no rule here.
 // - More Gradle memory: the release build ran out of JVM metaspace on CI.
 const { withDangerousMod, withGradleProperties } = require('expo/config-plugins');
 const fs = require('fs');
@@ -23,10 +25,13 @@ ${MARKER}
 -dontwarn io.sentry.**
 -keep class com.livekit.reactnative.LiveKitReactNative { *; }
 -keep class com.livekit.reactnative.audio.processing.** { *; }
+-keep class com.livekit.reactnative.audio.AudioSwitchManager { *; }
 -keep class expo.modules.similardenoise.** { *; }
 -keep class expo.modules.similarbeauty.** { *; }
 -keep class com.oney.WebRTCModule.videoEffects.** { *; }
 -keep class com.oney.WebRTCModule.WebRTCModuleOptions { *; }
+-keepclassmembers class com.tiktok.TikTokBusinessSdk { java.util.concurrent.atomic.AtomicBoolean networkSwitch; }
+-keepclassmembers class com.tiktok.iap.TTInAppPurchaseWrapper { com.tiktok.iap.billing.client.IBillingProxy sBillingProxy; }
 `;
 
 const JVM_ARGS = '-Xmx4096m -XX:MaxMetaspaceSize=1024m';

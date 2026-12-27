@@ -93,7 +93,8 @@ export async function sweepVoiceScans(max = 10) {
     await db.query(
       `UPDATE messages m SET voice_scan_due = now() + interval '10 minutes'
          WHERE m.id IN (SELECT id FROM messages WHERE voice_scan_due <= now() ORDER BY voice_scan_due LIMIT $1 FOR UPDATE SKIP LOCKED)
-       RETURNING m.id, m.sender, m.recipient, m.voice_url, m.voice_scan_tries, m.retracted_at, (SELECT role FROM users WHERE id = m.sender) AS role, (SELECT role FROM users WHERE id = m.recipient) AS to_role`,
+       RETURNING m.id, m.sender, m.recipient, m.voice_url, m.voice_scan_tries, m.retracted_at, 
+         (SELECT role = 'coins_bank' OR message_right_at IS NOT NULL FROM users WHERE id = m.sender) AS shares, (SELECT role = 'coins_bank' OR message_right_at IS NOT NULL FROM users WHERE id = m.recipient) AS to_shares`,
       [max],
     )
   ).rows;
@@ -106,7 +107,7 @@ export async function sweepVoiceScans(max = 10) {
     let s;
     try {
       const key = keyOf(m.voice_url, m.sender);
-      s = key ? await scanVoice(await readStored(key, VOICE_BYTES), { allowPhone: m.role === 'coins_bank', noAsk: m.role !== 'coins_bank' && m.to_role !== 'coins_bank' }) : { state: 'clean' };
+      s = key ? await scanVoice(await readStored(key, VOICE_BYTES), { allowPhone: m.shares === true, noAsk: !m.shares && !m.to_shares }) : { state: 'clean' };
     } catch {
       s = { state: 'failed' };
     }

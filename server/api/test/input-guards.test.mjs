@@ -200,10 +200,10 @@ describe('18 yaş altı şikâyeti', () => {
     const admin = await signUp('Uyarı Yönetici');
     await q("UPDATE users SET role = 'admin' WHERE id = $1", [admin.user.id]);
     const minorAlert = async () => (await ok(call('GET', '/api/admin/alerts', null, admin.session), 'uyarılar')).warnings.find((w) => w.code === 'report_minor');
-    await ok(call('POST', '/api/report', { type: 'user', id: target.user.id, reason: 'Taciz / hakaret' }, r1.session), 'başka şikâyet');
+    await ok(call('POST', '/api/report', { type: 'user', id: target.user.id, reason: 'Taciz / hakaret', note: 'Odada herkese küfretti.' }, r1.session), 'başka şikâyet');
     assert.equal(await minorAlert(), undefined);
     await ok(call('POST', '/api/report', { type: 'user', id: target.user.id, reason: 'Reşit değil' }, r1.session), 'şikâyet 1');
-    await ok(call('POST', '/api/report', { type: 'user', id: target.user.id, reason: '18 yaşından küçük olabilir' }, r2.session), 'şikâyet 2');
+    await ok(call('POST', '/api/report', { type: 'user', id: target.user.id, reason: '18 yaşından küçük olabilir', note: 'Lisede okuduğunu söyledi.' }, r2.session), 'şikâyet 2');
     const w = await minorAlert();
     assert.ok(w, 'uyarı var');
     assert.deepEqual(w.details.map((d) => [d.user, d.reporters]), [[target.user.id, 2]]);

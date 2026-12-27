@@ -35,11 +35,13 @@ import http from 'node:http';
 
 // First, so its console.error hook is in place before anything else runs.
 import { failed } from './reporting.mjs';
+import { accountDeleteRoutes, startEraseSweep, stopEraseSweep } from './account-delete.mjs';
 import { adminRoutes, startReportEvidenceSweep, stopReportEvidenceSweep } from './admin.mjs';
 import { userCardRoutes } from './user-card.mjs';
 import { userSummaryRoutes } from './user-summary.mjs';
 import { freeCoinRoutes } from './free-coins.mjs';
 import { diditCostRoutes } from './didit-cost.mjs';
+import { smsCostRoutes } from './sms-cost.mjs';
 import { lookupRoutes } from './public-no.mjs';
 import { alertRoutes, warningCodes } from './alerts.mjs';
 import { serverLoadRoutes, startServerLoad, stopServerLoad } from './server-load.mjs';
@@ -47,6 +49,7 @@ import { CONFIG_CACHE, configRoutes, gate } from './features.mjs';
 import { agencyRoutes } from './agency.mjs';
 import { agencyAdminRoutes, startAgencyJobs } from './agency-admin.mjs';
 import { agencyLevelRoutes } from './agency-levels.mjs';
+import { agencyAnalysisRoutes } from './agency-analysis.mjs';
 import { agencyChatRoutes } from './agency-chat.mjs';
 import { agencyAssistantRoutes } from './agency-assistants.mjs';
 import { agencyLeaveRoutes } from './agency-leave.mjs';
@@ -71,12 +74,14 @@ import { sendStorePage } from './web-store-pages.mjs';
 import { answer, langOf } from './i18n.mjs';
 import { FILE_PATH, HttpError, JsonParts, RawText, allow, auth, claimRef, clientIp, db, dbBusy, env, filesOut, int, migrate, once, readJson, sha, tx, userId } from './core.mjs';
 import { crewRoutes } from './crew.mjs';
+import { dmRightRoutes } from './dm-right.mjs';
 import { crewErrorOf } from './crew-rule.mjs';
 import { giftRoutes } from './gifts.mjs';
 import { auditPanel, panelOf, panelUser } from './panel.mjs';
 import { sendArt } from './art.mjs';
 import { refreshAutoWords, startAutoWords, stopAutoWords } from './auto-words.mjs';
-import { customGiftRoutes, refreshCustomGifts, sendCustomFx, startCustomGifts, stopCustomGifts, hasRankGifts } from './custom-gifts.mjs';
+import { startFxOrder, stopFxOrder } from './fx-order.mjs';
+import { allGifts, customGiftRoutes, refreshCustomGifts, sendCustomFx, startCustomGifts, stopCustomGifts, hasRankGifts } from './custom-gifts.mjs';
 import { luckyRoutes } from './lucky.mjs';
 import { refreshLuckyArt, sendLuckyFx, startLuckyArt, stopLuckyArt } from './lucky-art.mjs';
 import { addCatalogPack, emojiRoutes, refreshEmoji, startEmoji, stopEmoji } from './emoji.mjs';
@@ -91,7 +96,7 @@ import { rankTranslateRoutes } from './rank-translate.mjs';
 import { startRankNotices, stopRankNotices } from './rank-lifecycle.mjs';
 import { startFineDebts, stopFineDebts, streamerPenaltyRoutes } from './streamer-penalty.mjs';
 import { registerReadiness } from './rank-privileges.mjs';
-import { ownerShopMoves, ownerShopWaves, refreshShopItems, sendShopFx, shopRoutes, startShopItems, stopShopItems } from './shop-items.mjs';
+import { allShopItems, ownerShopMoves, ownerShopWaves, refreshShopItems, sendShopFx, shopRoutes, startShopItems, stopShopItems } from './shop-items.mjs';
 import { refreshRoomBgs, roomBgRoutes, startRoomBgs, stopRoomBgs } from './room-bgs.mjs';
 import { addVipSet } from './vip-set.mjs';
 import { addAnimWaves } from './anim-waves.mjs';
@@ -120,7 +125,7 @@ import { familyAdminRoutes, startFamilySweep, stopFamilySweep } from './family-a
 import { exchangeOk } from './live-registry.mjs';
 import { live, liveSettingsRoutes, refreshLive, startLiveSync, stopLiveSync } from './live-settings.mjs';
 import { mediaRoutes, sendFile } from './media.mjs';
-import { sendThumb, wantsThumb } from './thumbs.mjs';
+import { sendThumb, startThumbWarm, stopThumbWarm, wantsThumb } from './thumbs.mjs';
 import { messageRoutes, photoTakenBack } from './messages.mjs';
 import { autoChatRoutes, startAutoChat, stopAutoChat } from './auto-chat.mjs';
 import { startHoldSweep, stopHoldSweep } from './message-holds.mjs';
@@ -132,6 +137,7 @@ import { momentRoutes } from './moments.mjs';
 import { oneOnOneRoutes, startCallSweep, stopCallSweep } from './one-on-one.mjs';
 import { callLogRoutes } from './call-log.mjs';
 import { privacyRoutes, startPrivacyPerks, stopPrivacyPerks } from './privacy.mjs';
+import { nearbyRoutes, startNearby, stopNearby } from './nearby.mjs';
 import { notifyPrefsRoutes } from './notify-prefs.mjs';
 import { purchaseRoutes } from './purchases.mjs';
 import { pkRoutes } from './pk.mjs';
@@ -155,7 +161,7 @@ import { calendarRoutes, startCalendar, stopCalendar } from './calendar.mjs';
 import { introRoutes } from './intro-screens.mjs';
 import { TEST_ADMIN } from './test-admin.mjs';
 import { djLiveRoutes } from './dj-live.mjs';
-import { musicRoutes } from './music.mjs';
+import { musicRoutes, startMusicSweep, stopMusicSweep } from './music.mjs';
 import { danceRoutes, sendDanceFile, startDance, stopDance } from './dance.mjs';
 import { roomVideoRoutes } from './room-video.mjs';
 import { roomSeatColorRoutes, startSeatColorSweep } from './room-seat-color.mjs';
@@ -445,6 +451,7 @@ const routes = {
   ...rankWelcomeRoutes,
   ...rankCustomEntryRoutes,
   ...birthdayRoutes,
+  ...accountDeleteRoutes,
   ...rankTranslateRoutes,
   ...shopRoutes,
   ...roomBgRoutes,
@@ -476,6 +483,7 @@ const routes = {
   ...purchaseRoutes,
   ...vipRoutes,
   ...crewRoutes,
+  ...dmRightRoutes,
   ...mediaRoutes,
   ...liveRoutes,
   ...socialRoutes,
@@ -494,6 +502,7 @@ const routes = {
   ...systemNoticeRoutes,
   ...oneOnOneRoutes,
   ...privacyRoutes,
+  ...nearbyRoutes,
   ...notifyPrefsRoutes,
   ...callLogRoutes,
   ...eventRoutes,
@@ -529,11 +538,13 @@ const routes = {
   ...userSummaryRoutes,
   ...freeCoinRoutes,
   ...diditCostRoutes,
+  ...smsCostRoutes,
   ...lookupRoutes,
   ...financeSyncRoutes,
   ...agencyRoutes,
   ...agencyAdminRoutes,
   ...agencyLevelRoutes,
+  ...agencyAnalysisRoutes,
   ...agencyChatRoutes,
   ...agencyAssistantRoutes,
   ...agencyLeaveRoutes,
@@ -763,9 +774,11 @@ function shutdown(signal) {
   stopCallNoticeSweep();
   stopFamilyStreamerSweep();
   stopBirthdays();
+  stopEraseSweep();
   stopWomanNoticeSweep();
   stopRocketSweep();
   stopDance();
+  stopMusicSweep();
   stopTables();
   stopDecorSweep();
   stopRankMedia();
@@ -775,6 +788,8 @@ function shutdown(signal) {
   stopStaffSweep();
   stopSeatSettle();
   stopCustomGifts();
+  stopFxOrder();
+  stopThumbWarm();
   stopAutoWords();
   stopLuckyArt();
   stopEmoji();
@@ -783,6 +798,7 @@ function shutdown(signal) {
   stopRankNotices();
   stopFineDebts();
   stopPrivacyPerks();
+  stopNearby();
   stopLevelDecay();
   stopRoleGifts();
   stopGuardSweep();
@@ -846,9 +862,12 @@ startAutoChat();
 startCallNoticeSweep();
 startFamilyStreamerSweep();
 startBirthdays();
+startEraseSweep();
 startWomanNoticeSweep();
 startRocketSweep();
 startDance().catch((e) => console.error('dance start', e.message));
+// Telefondaki şarkıların geçici kopyaları: gone once no room needs them (music.mjs).
+startMusicSweep();
 startTables();
 startDecorSweep();
 startEventSweep();
@@ -862,6 +881,9 @@ startStaffSweep();
 // Bir mikrofonda tek kişi: older apps write their own mic (seat-settle.mjs).
 startSeatSettle();
 startCustomGifts();
+// The gift videos' download order, and the gift icons' and shop frames' small copies made ahead.
+startFxOrder();
+startThumbWarm(() => [...allGifts().map((g) => g.icon), ...allShopItems().flatMap((x) => [x.art?.url, x.icon?.url])]);
 startAutoWords();
 startLuckyArt();
 startEmoji();
@@ -880,6 +902,7 @@ registerReadiness('RANK_EXCLUSIVE_GIFT_CATALOG', () => hasRankGifts(true), { gat
 addCatalogPack(rankEmojiPack);
 // Gizlilik as a VIP / Rütbe right: a lapsed right puts its setting back (privacy.mjs).
 startPrivacyPerks();
+startNearby();
 startLevelDecay();
 // Ajans rol hediyeleri: agency owners', teams' and assistants' items squared with their roles (role-gifts.mjs).
 startRoleGifts();

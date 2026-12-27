@@ -21,7 +21,7 @@
 // - Staff may take a bonus back: what of it is still under its own lock or may leave the account returns, the rest
 //   stays.
 import { HOST_BONUS_DEFAULT, HOST_BONUS_MIN, addDays, nextTierOf, payingTiers, tierOf, weekBounds, weekStartOf } from './host-bonus-rules.mjs';
-import { HttpError, PLAN_PER_CALL, auth, clientIp, db, env, limit, readJson, tx, move } from './core.mjs';
+import { HttpError, PLAN_PER_CALL, auth, canSignIn, clientIp, db, env, limit, readJson, tx, move } from './core.mjs';
 import { notCrew } from './crew-rule.mjs';
 import { blockedSql } from './earning-rule.mjs';
 import { live } from './live-settings.mjs';
@@ -79,7 +79,8 @@ export async function earnedOf(c, ids, from, to, least = 1) {
  * Who of `ids` counts at instant `at`: id → { kind: 'agency', agencyId } (an approved contract with an approved
  * agency) or { kind: 'management', agencyId: null } (the yönetim yayıncısı). The others are absent, and so is the
  * owner of an approved agency (now), a test account (crew-rule.mjs) and an unverified streamer whose earnings were not
- * written at the last moment before `at` (earning-rule.mjs): the week that ends as the rule begins is still paid.
+ * written at the last moment before `at` (earning-rule.mjs): the week that ends as the rule begins is still paid. An
+ * account waiting to be erased counts (account-wait.mjs): the week it worked is there if it comes back.
  */
 export async function eligibleAt(c, ids, at) {
   if (!ids.length) return new Map();
@@ -91,7 +92,7 @@ export async function eligibleAt(c, ids, at) {
                 AND s.joined_at < $2 AND (s.ended_at IS NULL OR s.ended_at >= $2)
               ORDER BY s.joined_at DESC LIMIT 1) AS agency_id,
             ${heldWomanAtSql('u.id', '$2::timestamptz', last)} AS held
-       FROM users u WHERE u.id = ANY($1::uuid[]) AND u.deleted_at IS NULL AND NOT ${agencyOwnerSql('u.id')} AND ${notCrew('u.id')} AND NOT ${blockedSql('u', last)}`,
+       FROM users u WHERE u.id = ANY($1::uuid[]) AND ${canSignIn('u')} AND NOT ${agencyOwnerSql('u.id')} AND ${notCrew('u.id')} AND NOT ${blockedSql('u', last)}`,
     [ids, at],
   );
   const out = new Map();

@@ -40,17 +40,18 @@ export function IncomeSources() {
   const { colors } = useTheme();
   const [period, setPeriod] = useState<IncomePeriod>('month');
   const [data, setData] = useState<{ period: IncomePeriod; total: number; sources: IncomeSource[] } | null>(null);
-  const [failed, setFailed] = useState(false);
+  // The period that couldn't be read: another one starts without it.
+  const [failed, setFailed] = useState<IncomePeriod | null>(null);
   const [tries, setTries] = useState(0);
   useEffect(() => {
     let on = true;
     incomeSources(period)
       .then((r) => {
         if (!on) return;
-        setFailed(false);
+        setFailed(null);
         setData(r);
       })
-      .catch(() => on && setFailed(true));
+      .catch(() => on && setFailed(period));
     return () => {
       on = false;
     };
@@ -61,17 +62,18 @@ export function IncomeSources() {
     <View style={{ gap: 10 }}>
       <View style={styles.head}>
         <Text style={styles.title}>Gelir kaynakları</Text>
-        {data && <Text style={styles.total}>{fmt(data.total)} 💎</Text>}
+        {data && data.period === period && <Text style={styles.total}>{fmt(data.total)} 💎</Text>}
       </View>
       <ChoiceChips value={period} options={PERIODS} onChange={setPeriod} />
-      {failed && !data ? (
+      {/* A period that couldn't be read says so: the rows below would be the period before's, under the new chip. */}
+      {failed === period && (!data || data.period !== period) ? (
         <LoadError text="Gelir kaynakları sunucudan okunamadı." onRetry={() => setTries((t) => t + 1)} />
       ) : !data ? (
         <Card>
           <Text style={styles.dim}>Yükleniyor…</Text>
         </Card>
       ) : (
-        <Card style={styles.list}>
+        <Card style={[styles.list, data.period !== period && { opacity: 0.5 }]}>
           {rows.map((s, i) => (
             <Pressable
               key={s.key}

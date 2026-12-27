@@ -7,6 +7,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Animated, Easing, Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions, type ImageSourcePropType } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { useIsFocused } from 'expo-router';
+
 import { Text } from '@/components/text';
 import { stageOf, type ApiGame, type ApiWin } from '@/lib/api-games-core';
 import { goBack } from '@/lib/nav';
@@ -63,7 +65,9 @@ export default function GameCenterScreen() {
   const { width } = useWindowDimensions();
   const { coins } = useApp();
   const { reduceMotion, effectsOff } = useSettings();
-  const calm = reduceMotion || effectsOff;
+  // Behind a game or another screen the lights and the ticker stop: they ran on unseen.
+  const focused = useIsFocused();
+  const calm = reduceMotion || effectsOff || !focused;
   const [fontReady] = useFonts({ Limelight: require('../../assets/fonts/Limelight-Regular.ttf') });
   const deco = fontReady ? 'Limelight' : fonts.display;
   const games = useApiGames();

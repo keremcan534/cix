@@ -13,6 +13,7 @@
 //   (Google Play, App Store, the web store's card payments) and Jeton Noktası sales and management loads.
 // People appear by their own number (publicNo), never by the server's ids, apart from the card's own `user.id` the
 // panel already holds from the list.
+import { treatSale } from './treat-sales.mjs';
 import { HttpError, LIVE_SANCTION, SANCTION_SELECT, ageOf, auth, db, publicNoOf, sanctionView, subUntil, userId } from './core.mjs';
 import { docsNow, pointsAt, roomLevelOf, roomPoints } from './levels.mjs';
 import { levelPointsBoth } from './wealth-points.mjs';
@@ -93,7 +94,7 @@ async function cardOf(id) {
                 coalesce(sum(t.value_tl) FILTER (WHERE x.id IS NULL), 0) AS tl, count(*) FILTER (WHERE x.id IS NOT NULL)::int AS reversed,
                 max(t.created_at) FILTER (WHERE x.id IS NULL) AS last
            FROM coin_transfers t LEFT JOIN coin_transfers x ON x.reverses = t.id
-          WHERE t.to_user = $1 AND t.kind IN ('bank_sale', 'admin_load')`),
+          WHERE t.to_user = $1 AND t.kind IN ('bank_sale', 'admin_load') AND NOT ${treatSale('t')}`),
     all(`${SANCTION_SELECT} WHERE ${LIVE_SANCTION} AND s.user_id = $1 ORDER BY s.is_permanent DESC, s.expires_at DESC NULLS FIRST, s.id DESC`),
     one('SELECT count(*)::int AS n FROM user_sanctions WHERE user_id = $1'),
     membershipOf(db, id),

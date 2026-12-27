@@ -13,6 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Art } from '@/components/Art';
 import { CustomEntryCard } from '@/components/rank/custom-entry-card';
+import { KeyboardAvoid } from '@/components/keyboard-avoid';
 import { MovingImage } from '@/components/moving-image';
 import { playEntryMusic } from '@/components/rank/entry-music';
 import { RankName } from '@/components/rank/rank-name';
@@ -129,7 +130,8 @@ export default function RankPrivilegesScreen() {
             <Text style={s.dim}>Ayrıcalıkların yükleniyor…</Text>
           </View>
         ) : (
-          <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40, gap: 14 }}>
+          <KeyboardAvoid style={{ flex: 1 }}>
+          <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40, gap: 14 }} keyboardShouldPersistTaps="handled">
             <View style={s.top}>
               {art ? <Art name={art} size={64} /> : <Ionicons name="ribbon-outline" size={48} color={GOLD} />}
               <View style={{ flex: 1, gap: 2 }}>
@@ -256,6 +258,7 @@ export default function RankPrivilegesScreen() {
             })}
             <Text style={[s.dim, { textAlign: 'center' }]}>Ayarların sunucuda saklanır; telefon değiştirsen de kalır. Bir ayrıcalığı kapatmak rütbeni etkilemez.</Text>
           </ScrollView>
+          </KeyboardAvoid>
         )}
       </SafeAreaView>
     </LinearGradient>

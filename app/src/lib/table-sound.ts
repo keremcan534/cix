@@ -130,7 +130,8 @@ function ready() {
 const players = new Map<TableSound, { list: AudioPlayer[]; next: number }>();
 /** `part` (0–1): how much of its loudness, for a soft hit. */
 export function playTable(name: TableSound, part = 1) {
-  if (!on) return;
+  // The table left open behind another app or a locked screen makes no sound, as its music doesn't.
+  if (!on || AppState.currentState === 'background') return;
   try {
     ready();
     let e = players.get(name);

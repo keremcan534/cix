@@ -187,6 +187,11 @@ export function recordText(x: EventReport['records'][number]): string {
   return why ? `Bitti · ${why}` : 'Bitti';
 }
 
+/** The room a new application starts on: the first that isn't blocked (mine come first), else the first. */
+export const roomToApply = (rooms: EventMeta['rooms']) => rooms.find((r) => !r.blockedUntil) ?? rooms[0] ?? null;
+/** Whether I own one of the rooms I may apply for (the report is the owner's). An older server lists only mine. */
+export const ownsOne = (rooms: EventMeta['rooms']) => rooms.some((r) => r.mine !== false);
+
 /** The first start the form offers: the next quarter hour past the earliest allowed time. */
 export function firstStart(minLeadMinutes: number, now = Date.now()): Date {
   const q = 15 * 60_000;

@@ -6,7 +6,24 @@ import assert from 'node:assert/strict';
 
 import { readFileSync } from 'node:fs';
 
-import { ANDROID_START_HINT, GOOD_BROWSERS, IOS_START_HINT, VERIFY_RETURN, VERIFY_WEB_TEXT, VERIFY_WEB_UA, clientText, pageNav, pickBrowser, verifyInApp, verifyUa } from '@/lib/verify-browser';
+import {
+  ANDROID_START_HINT,
+  EMPTY_PAGE,
+  GOOD_BROWSERS,
+  IOS_START_HINT,
+  VERIFY_RETURN,
+  VERIFY_WEB_TEXT,
+  VERIFY_WEB_UA,
+  afterLoad,
+  clientText,
+  closeWait,
+  emptiesFirst,
+  pageFor,
+  pageNav,
+  pickBrowser,
+  verifyInApp,
+  verifyUa,
+} from '@/lib/verify-browser';
 
 test('tarayıcı: varsayılan iyiyse o, değilse yüklü ilk iyi tarayıcı, hiçbiri yoksa telefonun seçimi', () => {
   // A Xiaomi with Mi Browser as default and Chrome installed: Chrome.
@@ -96,4 +113,36 @@ test('dönüş adresi pencereye ulaşır; iPhone sayfanın kendi çerçevelerini
   for (const u of ['about:srcdoc', 'about:blank', 'blob:https://verify.didit.me/1', 'https://x.example/f']) assert.equal(pageNav(u, false), 'load', u);
   for (const u of ['http://x.example', 'intent://a', 'file:///a', 'tel:1', 'similarclub://cuzdan']) assert.equal(pageNav(u, false), 'block', u);
   assert.equal(pageNav('blob:https://verify.didit.me/1'), 'block');
+});
+
+test('Android: pencere kapanmadan önce sayfa boşaltılır (kamera açıkken yok edilince uygulama kapanıyordu, 26 Aralık 2026)', () => {
+  const page = 'https://verify.didit.me/session/abc';
+  // Open: the provider's page, and no timer runs whatever finishes loading.
+  assert.equal(pageFor(page, 'open'), page);
+  assert.equal(closeWait('open'), null);
+  assert.equal(afterLoad('open', page), 'open');
+  assert.equal(afterLoad('open', EMPTY_PAGE), 'open');
+  // Closing: the empty page is loaded; the provider's page finishing late doesn't count as emptied, nor does a bad event.
+  assert.equal(pageFor(page, 'emptying'), 'about:blank');
+  for (const late of [page, VERIFY_RETURN, '', undefined, null]) assert.equal(afterLoad('emptying', late), 'emptying');
+  assert.equal(afterLoad('emptying', EMPTY_PAGE), 'empty');
+  assert.equal(afterLoad('empty', page), 'empty');
+  assert.equal(pageFor(page, 'empty'), 'about:blank');
+  // Emptied: the camera gets its time to stop (it took up to 0.35 s). Nothing answered: still gone, soon.
+  const [emptied, stuck] = [closeWait('empty')!, closeWait('emptying')!];
+  assert.ok(emptied >= 600 && emptied < stuck && stuck <= 1500);
+  // iPhone closes at once, and so does a window whose page never loaded (it has no WebView by then).
+  assert.equal(emptiesFirst('android', false), true);
+  assert.equal(emptiesFirst('android', true), false);
+  assert.equal(emptiesFirst('ios', false), false);
+});
+
+test('pencerenin her kapanışı aynı yoldan: X, geri tuşu ve sayfanın dönüş adresi', () => {
+  const web = readFileSync(new URL('../src/components/verify-web.tsx', import.meta.url), 'utf8');
+  assert.match(web, /onRequestClose=\{close\}/);
+  assert.match(web, /<Pressable onPress=\{close\}/);
+  assert.match(web, /if \(nav === 'back'\) \{\s*close\(\);/);
+  // Only `gone` tells the screen, which then takes the WebView away.
+  assert.equal(web.match(/onClose\(\)/g)?.length, 1);
+  assert.match(web, /source=\{\{ uri: pageFor\(url, phase\) \}\}/);
 });

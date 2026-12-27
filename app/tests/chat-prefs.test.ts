@@ -35,8 +35,8 @@ describe('silinen sohbetler', () => {
 
 describe('Mesajlar ekranı', () => {
   const screen = readFileSync(new URL('../src/app/(tabs)/mesajlar.tsx', import.meta.url), 'utf8');
-  test('uzun basınca Sabitle, Seç, Sil; seçme modunda Tümünü seç ve Sil (N)', () => {
-    for (const w of ["'Sohbeti sabitle'", "'Sabitlemeyi kaldır'", "label: 'Seç'", "'Sohbeti sil'", "'Sohbetleri seç'", 'Tümünü seç', 'Sil (${picked.size})', 'onLongPress={() => onLongPress(conv.userId)}'])
+  test('uzun basınca (iPhone’da kaydırınca, tests/swipe-row) Sabitle, Seç, Sil; seçme modunda Tümünü seç ve Sil (N)', () => {
+    for (const w of ["'Sohbeti sabitle'", "'Sabitlemeyi kaldır'", "label: 'Seç'", "'Sohbeti sil'", "'Sohbetleri seç'", 'Tümünü seç', 'Sil (${picked.size})', 'onLongPress={ROWS_SWIPE ? undefined : () => onLongPress(conv.userId)}'])
       assert.ok(screen.includes(w), w);
   });
   test('sabitlenenler üstte (Yakınlık sırası hariç)', () => {

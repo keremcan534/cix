@@ -8,7 +8,7 @@
 //
 // Nothing here may ever be shown to a player: no chance, rate or limit is written in the game (owners).
 
-/** The provider and the game in API oyunları (migration 324): our own, so no provider's commission is due on it. */
+/** The provider and the game in API oyunları (migration 339): our own, so no provider's commission is due on it. */
 export const WIND_PROVIDER = 'ruzgar';
 /** A turn's draw is uniform over this many. */
 export const TOTAL = 1_000_000;

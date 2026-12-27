@@ -53,7 +53,7 @@ test('ekranlar ve mağaza bu kararları kullanır', () => {
   const fan = store.indexOf('addFanPoints: (hostId, pts, text) => {');
   assert.match(store.slice(fan, fan + 120), /if \(!fanClubOn\(liveMode\(\)\)\) return;/);
   assert.match(store, /if \(coinsRef\.current < n \|\| purchaseBlock\(\)\) return false;/);
-  for (const fn of ['buyCosmetic: (id, days) => {', 'buyEmojiPack: (id) => {', 'buyNoble: (tier, days) => {', 'buyMicFx: (animationId) => {']) {
+  for (const fn of ['buyCosmetic: (id, days) => {', 'buyEmojiPack: (id) => {', 'buyNoble: (tier, days, taken) => {', 'buyMicFx: (animationId) => {']) {
     const at = store.indexOf(fn);
     assert.ok(at > 0, fn);
     const body = store.slice(at, store.indexOf('spend(', at));

@@ -57,7 +57,11 @@ Kartta oda kapağı (yuvarlatılmış kare, durum renginde kenar) kullanılır; 
 - Oturum (`lib/room-session`) hiçbir ekrana bağlı değildir; ekranlar yalnızca okur. Oda ekranı küçülse, gizlense veya başka ekrana geçilse oturum sürer.
 - **Çıkış sırası** (`endRoom`): mikrofon isteği kapatılır → mikrofon yayını durdurulur → ses bağlantısı kapatılır → kayıt silinir → oturum kalkar → oda bileşeni kaldırılır ve oda üyeliğinden çıkılır (`exitRoom`, sunucu sayaçları ve Balkon anında güncellenir).
 - **Oda tarafından bitirme:** Odadan çıkarılma (sunucu listeden düşürür) veya odanın kapanması oturumu "bitti" durumuna alır; neden kullanıcıya gösterilir, kapatılınca temizlenir. Giriş reddi (ör. çıkarılma sonrası 10 dk yasak) oturumu iz bırakmadan kapatır.
-- **Mikrofon:** "İstenen" (`micWant`, kullanıcının düğmesi) ile "gerçekten giden" (`micSending`) ayrıdır. Ses yalnızca: mikrofonda oturuyorsa, yönetim susturmamışsa, bire bir görüşme yoksa, izin varsa, telefon görüşmesi/ses odağı kaybı yoksa, bağlantı varsa ve (arka plan sesini desteklemeyen motorda) uygulama ön plandaysa gider. Motor her durum değişiminde bu tek kurala göre yayını açar/kapatır. Yaşam döngüsü olayları kullanıcının ayarını değiştirmez; yalnızca telefon görüşmesi bitince güvenlik için mikrofon kapalı kalır (bire bir görüşmedeki kuralla aynı) ve bu kullanıcıya söylenir.
+- **Mikrofon:** "İstenen" (`micWant`, kullanıcının düğmesi) ile "gerçekten giden" (`micSending`) ayrıdır. Ses yalnızca: mikrofonda oturuyorsa, yönetim susturmamışsa, bire bir görüşme yoksa, izin varsa, telefon görüşmesi/ses odağı kaybı yoksa, bağlantı varsa ve (arka plan sesini desteklemeyen motorda) uygulama ön plandaysa gider. Motor her durum değişiminde bu tek kurala göre yayını açar/kapatır. Yaşam döngüsü olayları kullanıcının ayarını değiştirmez; uygulama içi bire bir görüşme (`holdForCall`) bunun tek istisnasıdır.
+- **Dış arama (sahip, 27 Aralık 2026):** telefon ya da başka uygulamanın araması (WhatsApp, Telegram…) **yanıtlanınca** odadaki mikrofon kendiliğinden kapanır; arama bitip kişi odaya dönünce kendiliğinden açılır. Aramadan önce kapattığı mikrofon kapalı kalır; aramadayken yetkili indirdiyse ya da susturduysa açılmaz. Çalan, reddedilen, cevapsız arama hiçbir şeyi değiştirmez. Arama sürerken odanın sesi de o telefonda susar (sahip: "evet, kısılsın"): konuşmalar, müzik, efektler, masa ve ekran videosu; mikrofonda olmayanlarda da. Arama bitince, kişi daha odaya dönmemiş olsa da, aramadan önceki düzeyiyle sürer; "Oda sesi" ayarı değişmez. Kimse odadan ya da mikrofondan düşmez: bağlantı koparsa arama boyunca yeniden denenir (5 denemeden sonra da), sunucu yerini tutar (`server/api/call-hold.mjs`, SUNUCU.md).
+  - Aramayı `lib/outside-call` söyler; hiçbir telefon izni istenmez. Android (`modules/similar-room-service` `OutsideCalls`): telefonun kendi araması ses kipinden (`MODE_IN_CALL`), uygulama aramaları mikrofonu kullanan başka uygulamanın arama kalitesindeki kaydından ya da kaydın yanında çalan arama sesinden. iPhone (`modules/similar-outside-call`): CallKit'in arama listesi; WhatsApp, Telegram, FaceTime de oradadır.
+  - **Oda, aramadan önceki sesiyle döner (sahip, 27 Aralık 2026):** Android'de oda da arama gibi çalar ve telefonun arama ses düzeyini paylaşır; aramada kısılan ses odada da kısık kalırdı. `RoomSound` aramadan önceki düzeyi ve hoparlörü tutar, arama bitince bir kez geri verir. Arada kulaklık takıldıysa ya da çıkarıldıysa dokunmaz: her çıkışın kendi düzeyi vardır. Uygulamanın "Konuşma sesi" ayarı da yeniden verilir; "Oda sesi" kapalıysa kapalı kalır. Sıra değişmez: arama biter → telefonun oda ses kipi döner (`checkCallMode`) → mikrofon sıfırdan açılır, ses düzeyi verilir. Kipi 2 saniyelik bekçiye bırakmak yetmez: mikrofon ondan önce, normal kipte açılabiliyordu.
+  - Sınırlar: Android 9 ve öncesinde yalnız telefonun kendi araması görülür. iPhone çalma sesinde de uygulamaların sesini kendisi keser.
 - **Uygulama kapanırsa:** Oda kimliği oturum başında ve arka plana geçerken diske yazılır. Yeniden açılışta aynı oturumun sürdüğü varsayılmaz: ana sayfada "“…” odasındaydın" kartı çıkar; "Yeniden bağlan" ile yeni bir katılım yapılır ve mikrofon kapalı başlar. Aynı odanın bağlantısıyla doğrudan açılırsa (bildirim, web'de yenileme) oda açılır, yine mikrofon kapalı başlar ve kullanıcıya bildirilir.
 
 ### Şartname §9 durumları
@@ -72,7 +76,7 @@ Kartta oda kapağı (yuvarlatılmış kare, durum renginde kenar) kullanılır; 
 | Arka plana alma / ön plana gelme | Üyelik ve mikrofon ayarı korunur; bu motor arka planda ses çalamadığı için ses "duraklatıldı" gösterilir, dönüşte bildirilir | Birim + tarayıcı (sayfa görünürlüğü) |
 | Mikrofon izni kaldırma | Ses gitmez, ayar korunur, uyarı ve bant | Birim + tarayıcı (test paneli) |
 | Ses odağı kaybı / geri gelme | Duraklar, geri gelince kaldığı gibi sürer | Birim + tarayıcı (test paneli) |
-| Telefon görüşmesi | Ses ve mikrofon durur; bitince oda sesi sürer, mikrofon kapalı kalır | Birim + tarayıcı (test paneli) |
+| Dış arama (telefon, WhatsApp…) | Yanıtlanınca mikrofon kapanır, bitip odaya dönünce kendiliğinden açılır; oda sesi arama boyunca susar, bitince döner; koltuk ve oturum sürer | Birim + sanal Android telefon; iPhone'da denenmedi |
 | Bluetooth bağlanma/ayrılma | Ses çıkışı değişir, bildirilir | Birim + tarayıcı (test paneli) |
 | Ağ kesilmesi | "Yeniden bağlanıyor (n. deneme)", 5 deneme sonra "Bağlantı kesildi" + yeniden dene; ağ dönünce aynı oturum (yeni katılım yok) | Birim + tarayıcı |
 | Sunucunun odayı kapatması | "Oda sona erdi", kaynaklar serbest | Birim + tarayıcı (test paneli) |
@@ -88,7 +92,7 @@ Oda içindeki "Menü › Ses ve bağlantı testi" paneli bu olayları (arka plan
 Gerçek ses motoru olmadan Android'de ön plan hizmeti (foreground service) çalıştırmak, sessiz bir bildirimle kullanıcıyı yanıltır ve Google Play'in ön plan hizmeti türü beyanında gerekçesiz kalır. Bu yüzden eklenmedi. Motor seçildiğinde:
 
 - Odaya katılırken (uygulama ön plandayken; Android 14 bu türü yalnızca ön planda başlatmaya izin verir) `microphone|mediaPlayback` türünde ön plan hizmeti başlatılır; "Gece Sohbeti · canlı odadasın" bildirimi "Odaya dön" ve "Odadan çık" eylemleriyle gösterilir. `endRoom` hizmeti durdurur.
-- Ses odağı: `AUDIOFOCUS_GAIN` (iletişim) istenir; `LOSS_TRANSIENT` → `audioFocus(true)`, geri gelince `audioFocus(false)`; telefon durumu → `phoneCall()`. Bluetooth/kablolu kulaklık değişimleri → `setRoute()`.
+- Ses odağı: `AUDIOFOCUS_GAIN` (iletişim) istenir; `LOSS_TRANSIENT` → `audioFocus(true)`, geri gelince `audioFocus(false)`; dış arama → `phoneCall()` (yapıldı: `lib/outside-call`). Bluetooth/kablolu kulaklık değişimleri → `setRoute()`.
 - İzin kaldırılırsa (`RECORD_AUDIO`) → `setPermission(false)`.
 
 ## 6. iOS arka plan sesi — **uygulanmadı**, plan hazır
@@ -96,7 +100,7 @@ Gerçek ses motoru olmadan Android'de ön plan hizmeti (foreground service) çal
 `UIBackgroundModes: audio` gerçek ses çalmayan bir uygulamada App Store incelemesinde reddedilme nedenidir (Yönerge 2.5.4); bu yüzden eklenmedi. Motor seçildiğinde:
 
 - `AVAudioSession` kategorisi `playAndRecord`, mod `voiceChat`, seçenekler `allowBluetooth`, `defaultToSpeaker`; odaya katılırken etkinleştirilir, `endRoom` ile kapatılır.
-- Kesinti bildirimi (`began` → `phoneCall(true)` veya `audioFocus(true)`; `ended` + `shouldResume`) ve rota değişimi bildirimi (`setRoute`) oturuma bağlanır.
+- Kesinti bildirimi (`began` → `audioFocus(true)`; `ended` + `shouldResume`; dış arama ayrı: `lib/outside-call`) ve rota değişimi bildirimi (`setRoute`) oturuma bağlanır.
 
 ## 7. Eklenen izinler ve platform yapılandırmaları
 
@@ -147,7 +151,7 @@ Küçültülünce iş yükü yaklaşık 10 kat düşüyor: konuşma halkası dö
 
 - Başarısız otomatik test yok.
 - Gerçek ses, gerçek mikrofon, arka plan sesi, Android ön plan hizmeti, iOS ses oturumu yok (simülasyon motoru).
-- Telefon görüşmesi, ses odağı, Bluetooth ve izin olayları işletim sisteminden değil test panelinden geliyor.
+- Ses odağı, Bluetooth ve izin olayları işletim sisteminden değil test panelinden geliyor.
 - Web'de yazılım klavyesi olayı olmadığı için "klavye açıkken kenar sekmesi" davranışı yalnızca kodda; cihazda doğrulanmadı.
 - Mini kart sürüklenerek serbestçe konumlanmaz; yalnızca üst/alt konum ve sağa kaydırarak gizleme var.
 - Oda küçükken gelen mikrofon daveti kartta görünür; davet penceresi oda açılınca çıkar (30 sn süre devam eder).

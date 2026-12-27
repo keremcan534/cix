@@ -399,6 +399,15 @@ describe('Doğrulamasız yayıncının kazancı', () => {
     assert.equal((await refs()).length, 3, 'her biri bir kez');
   });
 
+  test('kural başlayınca doğrulanmamış yayıncı erkeği sıcaklık seviyesi olmadan arayamaz', async () => {
+    const [no, yes, man] = [await streamer('Arayan Eksik'), await streamer('Arayan Tamam', { verified: true }), await payer()];
+    const open = async (who) => (await get(who, `/api/one-on-one?with=${man.user.id}`)).pair.calls.voice.open;
+    await earnFrom(null);
+    assert.deepEqual([await open(no), await open(yes)], [true, true], 'kural yokken ikisi de');
+    await earnFrom(BEGUN);
+    assert.deepEqual([await open(no), await open(yes)], [false, true]);
+  });
+
   test('panel listesi: kim, hangi ajans, hangi durumda, ne kadar yazılmadı', async () => {
     await earnFrom(BEGUN);
     const [to, from] = [await streamer('Panelde Görünen'), await payer()];

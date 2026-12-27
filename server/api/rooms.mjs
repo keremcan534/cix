@@ -65,6 +65,8 @@ import { shownBackground } from './room-decor.mjs';
 import { bossOf, bossRulesChanged, clearBoss } from './boss-seat.mjs';
 import { activePins, afkHoldLeft, rankOf as roomRankOf } from './room-rank.mjs';
 import { rankOrder } from './room-rank-rules.mjs';
+import { dropCall, onCall } from './call-hold.mjs';
+import { heldSeat } from './seat-settle.mjs';
 import { HELD_OWNER, HELD_ROOM, heldByClosedAgency } from './agency-room-hold.mjs';
 
 const TYPES = ['free', 'stage', 'qa', 'music', 'event', 'private'];
@@ -189,15 +191,24 @@ async function openRefusal(room, uid) {
   if (!owner && !(await isAdmin(room.id, uid))) return [403, 'Odayı yalnızca oda sahibi ve yöneticileri açabilir'];
   if (owner) return null;
   if (!live().roomAdminOpen) return [403, 'Kapanan odayı şu an yalnızca oda sahibi açabilir'];
+  const barred = await adminBarred(room, uid);
+  if (barred === 'owner') return [403, 'Oda sahibinin hesabı askıda; oda şu an açılamaz'];
+  return barred ? [403, 'Bu odaya giremezsin'] : null;
+}
+/**
+ * Why the room's admin `uid` can't act in its owner's place now (opening the resting room, an event application in
+ * events.mjs): 'owner' (their account is deleted or suspended), 'me' (kicked from the room, or blocked with the owner),
+ * or null.
+ */
+export async function adminBarred(room, uid) {
   const o = await db.query(
     `SELECT u.deleted_at IS NOT NULL OR EXISTS (SELECT 1 FROM user_sanctions s WHERE s.user_id = u.id AND s.sanction_type = 'account_ban' AND ${LIVE_SANCTION}) AS out
        FROM users u WHERE u.id = $1`,
     [room.owner],
   );
-  if (!o.rowCount || o.rows[0].out) return [403, 'Oda sahibinin hesabı askıda; oda şu an açılamaz'];
-  if ((await db.query('SELECT 1 FROM room_bans WHERE room_id = $1 AND user_id = $2 AND (until IS NULL OR until > now())', [room.id, uid])).rowCount) return [403, 'Bu odaya giremezsin'];
-  if (await blockedBetween(room.owner, uid)) return [403, 'Bu odaya giremezsin'];
-  return null;
+  if (!o.rowCount || o.rows[0].out) return 'owner';
+  if ((await db.query('SELECT 1 FROM room_bans WHERE room_id = $1 AND user_id = $2 AND (until IS NULL OR until > now())', [room.id, uid])).rowCount) return 'me';
+  return (await blockedBetween(room.owner, uid)) ? 'me' : null;
 }
 /**
  * Opens a resting room for its owner or admin `uid` (openRefusal said yes). Two admins at once: one opens it, the
@@ -335,10 +346,10 @@ async function mustExist(uid) {
   if (!(await db.query('SELECT 1 FROM users WHERE id = $1 AND deleted_at IS NULL', [uid])).rowCount) throw new HttpError(404, 'Kullanıcı bulunamadı');
 }
 /** One seat change in LiveKit (live.mjs writeSeat); false when LiveKit doesn't have the room or the person. */
-async function seatWrite(room, identity, seat, p = undefined) {
+async function seatWrite(room, identity, seat, p = undefined, how = undefined) {
   if (!env.LIVEKIT_API_URL) throw new HttpError(503, 'Ses sunucusu şu an bağlı değil');
   try {
-    return await writeSeat(room, identity, seat, p);
+    return await writeSeat(room, identity, seat, p, how);
   } catch (e) {
     console.error('livekit seat', room, String(e).slice(0, 200));
     throw new HttpError(502, 'Ses sunucusuna şu an ulaşılamadı');
@@ -398,6 +409,7 @@ async function ownSeat(room, me, b) {
     // The owner's priority on their crowned mic: whoever sits there makes way (ownerBump).
     if (there && !(seat === 0 && room.owner === me)) throw new HttpError(409, 'Bu mikrofon dolu; boş başka bir koltuk seç');
     if (!(await rankOf(room, me))) {
+      if (heldSeat(name, seat, people)) throw new HttpError(409, 'Bu mikrofondaki kişi telefon görüşmesinde; boş başka bir koltuk seç');
       if (room.mic_queue && mine.seat === null) throw new HttpError(409, 'Bu odada mikrofon sırayla: el kaldır, yetkili seni mikrofona alsın');
       const member = (await db.query("SELECT 1 FROM room_members WHERE room_id = $1 AND user_id = $2 AND status = 'member'", [room.id, me])).rowCount > 0;
       if (rulesOf(room.rules).micPermission === 'members' && !member) throw new HttpError(403, 'Bu odada mikrofon yalnızca oda üyelerine açık; önce oda üyesi ol');
@@ -479,9 +491,10 @@ async function fitSeats(room, mics) {
  * the same free mic at once, or someone taking it meanwhile, would otherwise both sit there, and every phone draws
  * only one of them (the other speaks from no mic). A locked mic or one someone else is on is refused (`full`: what
  * the refusal says); the mic they already sit on is fine. `mics`: making room for a smaller layout of that many mics,
- * so only someone sitting beyond it. False when they aren't in the voice room.
+ * so only someone sitting beyond it. `guest`: they may speak there without being a member (mic-guests.mjs). False when
+ * they aren't in the voice room.
  */
-function staffSeat(room, target, seat, { mics = null, full = 'Bu mikrofon dolu; boş başka bir koltuk seç' } = {}) {
+function staffSeat(room, target, seat, { mics = null, guest = false, full = 'Bu mikrofon dolu; boş başka bir koltuk seç' } = {}) {
   if (!env.LIVEKIT_API_URL) throw new HttpError(503, 'Ses sunucusu şu an bağlı değil');
   const name = liveKitName(room.id);
   return inTurn(room.id, async () => {
@@ -499,7 +512,7 @@ function staffSeat(room, target, seat, { mics = null, full = 'Bu mikrofon dolu; 
       if ((room.locked_seats ?? []).map(Number).includes(seat)) throw new HttpError(409, 'Bu mikrofon kilitli; başka bir koltuk seç');
       if (people.some((p) => p.identity !== target && p.seat === seat)) throw new HttpError(409, full);
     }
-    return seatWrite(name, target, seat, them);
+    return seatWrite(name, target, seat, them, { guest });
   });
 }
 
@@ -568,7 +581,8 @@ export async function voiceAccess(name, u, password) {
   // A private room (Özel oda): its staff and members come in; anyone else only with its password, if it has one.
   const privateRoom = room.room_type === 'private';
   if (privateRoom && !staff && !member && !room.password_hash) throw new HttpError(403, 'Bu oda özel: yalnızca oda üyeleri girebilir');
-  const already = (await db.query('SELECT 1 FROM room_presence WHERE room = $1 AND identity = $2', [name, u.id])).rowCount > 0;
+  // Dropped during an outside call and coming back (call-hold.mjs): as if they had never left.
+  const already = onCall(room.id, u.id) || (await db.query('SELECT 1 FROM room_presence WHERE room = $1 AND identity = $2', [name, u.id])).rowCount > 0;
   if (room.password_hash && !staff && !(privateRoom && member)) {
     // A short password can't be guessed by trying them all: 10 tries a minute per person and room, and wrong ones
     // counted for the room across everyone (passwordLocked), so many accounts can't share the guessing out.
@@ -785,7 +799,8 @@ export const roomRoutes = {
    * Open rooms, fullest first, without the ones whose owner and you have blocked each other. Once LiveKit's
    * webhooks arrive (live.mjs presenceTracked), also without other people's rooms nobody is in: such a room stays
    * open with its blacklist and admins, and is listed again as soon as someone joins. A room resting for lack of
-   * staff (room-autoclose.mjs) is left out the same way. Your own room is always listed. The rooms you run are listed
+   * staff (room-autoclose.mjs) is left out the same way; when that rule is off (0 minutes), the empty rooms are listed until their own time
+   * (room_empty_minutes) puts them to rest. Your own room is always listed. The rooms you run are listed
    * as for everyone else (owners, 22 Dec 2026): resting or empty they looked open in the list, with 0 people; their
    * place is Odalarım (GET /api/rooms/managed, and /joined on older apps). A test account's room (crew-rule.mjs) only
    * the test accounts see here; its link and its ID open it for anyone.
@@ -804,6 +819,9 @@ export const roomRoutes = {
     const pins = await activePins();
     // The pinned owners in rankOrder's order (the place, then the older pin): array_position ranks them in the cut.
     const pinOrder = [...pins].sort(([, a], [, b]) => a.position - b.position || new Date(a.createdAt) - new Date(b.createdAt)).map(([owner]) => owner);
+    // While an unattended room never closes (room_staff_away_minutes 0; owners, 24 Dec 2026) the empty rooms are listed
+    // too, after the ones with people: the score counts the last minutes, so one just left could lead the list.
+    const empties = live().roomStaffAwayMinutes === 0;
     // Only rooms that can be listed are looked at: the awake ones (index rooms_awake) and mine. A resting
     // room is paused, not closed, so the open ones are every room ever opened (perf audit, Dec 2026).
     // The score is a subquery, not a join: a join here doubled the planning, paid on every call (custom plans).
@@ -814,15 +832,17 @@ export const roomRoutes = {
          AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker = r.owner AND b.blocked = $1) OR (b.blocker = $1 AND b.blocked = r.owner))
          AND ${crewSeen('r.owner', '$1')}
          AND (r.owner = $1
-              OR (r.paused_at IS NULL AND (NOT $2::boolean OR r.owner = ANY($3::uuid[]) OR EXISTS (SELECT 1 FROM room_presence p WHERE p.room = 'oda-' || r.id::text))))
+              OR (r.paused_at IS NULL AND (NOT $2::boolean OR $4::boolean OR r.owner = ANY($3::uuid[]) OR EXISTS (SELECT 1 FROM room_presence p WHERE p.room = 'oda-' || r.id::text))))
        ORDER BY array_position($3::uuid[], r.owner),
                 (r.owner = $1 OR EXISTS (SELECT 1 FROM room_admins a WHERE a.room_id = r.id AND a.user_id = $1)) DESC,
+                ($4::boolean AND NOT EXISTS (SELECT 1 FROM room_presence p WHERE p.room = 'oda-' || r.id::text)),
                 (SELECT k.score FROM room_rank k WHERE k.room_id = r.id) DESC NULLS LAST, listeners DESC, r.created_at DESC
        LIMIT 100`,
-      [me.id, presenceTracked(), pinOrder],
+      [me.id, presenceTracked(), pinOrder, empties],
     );
     const rows = (await withVoiceCounts(r.rows)).map((x) => ({ ...x, pin: pins.get(x.owner) ?? null, score: roomRankOf(x.id)?.score ?? null }));
-    rows.sort(rankOrder);
+    const last = (x) => empties && !x.pin && x.owner !== me.id && !Number(x.listeners);
+    rows.sort((a, b) => last(a) - last(b) || rankOrder(a, b));
     // The Odalar rows' agency or family chip, PK pill and weekly TOP place (room-social.mjs).
     const listed = await withRoomBadges(rows.map(out));
     return { rooms: listed.map((x, i) => ({ ...x, rankScore: rows[i].score, pinned: !!rows[i].pin })) };
@@ -996,6 +1016,8 @@ export const roomRoutes = {
     if (b.admin === false) {
       const r = await db.query('DELETE FROM room_admins WHERE room_id = $1 AND user_id = $2', [room.id, target]);
       if (r.rowCount) await audit(db, { actor: me.id, role: 'room_owner', action: 'room_admin_remove', target, detail: { room: room.id } });
+      // Their phone's sound was theirs to give as an admin (dj-live.mjs, Telefon sesi): it stops with the rank.
+      if (r.rowCount) endDjLive(room.id, target);
       // Every phone in the room reads who runs it again, so the rank is gone at once (not at their next read).
       announceRoom(liveKitName(room.id));
       return { admin: false, super: false };
@@ -1077,6 +1099,7 @@ export const roomRoutes = {
       [room.id, target, minutes, me.id, rank],
     );
     if (!r.rowCount) throw new HttpError(403, 'Bu kişinin yasağını senden yetkili biri koydu; yalnızca o ya da oda sahibi değiştirebilir');
+    dropCall(room.id, target);
     await removeFromVoice(liveKitName(room.id), target);
     // Off the Patron koltuğu too (boss-seat.mjs): someone kept out of the room doesn't sit on its seat.
     await clearBoss(room.id, 'removed', target);
@@ -1332,7 +1355,7 @@ export const roomRoutes = {
       if (mics !== null && seat >= mics) throw new HttpError(400, 'Geçersiz koltuk');
       limit(`roomseat:${me.id}`, 60, 'Çok sık işlem yaptın, biraz bekle');
       // Off a mic frees one; onto one, it must still be free when written (staffSeat).
-      const done = b.action === 'remove' ? await seatWrite(name, target, null) : await staffSeat(room, target, seat, { mics });
+      const done = b.action === 'remove' ? await seatWrite(name, target, null) : await staffSeat(room, target, seat, { mics, guest: mics === null && target !== me.id });
       if (!done) throw new HttpError(409, 'Bu kişi şu an sesli odada değil');
       await audit(db, { actor: me.id, role: roleOfRank(rank), action: b.action === 'move' ? 'room_seat_move' : 'room_seat_remove', target, detail: { room: room.id, seat } });
       return { done: true };
@@ -1394,7 +1417,7 @@ export const roomRoutes = {
         if ((room.locked_seats ?? []).map(Number).includes(seat)) throw new HttpError(409, 'Bu mikrofon kilitli');
         // A mic taken meanwhile is refused and they keep waiting; the staff phone, which offers the first free mic,
         // offers the next one when approving again.
-        const done = await staffSeat(room, target, seat, { full: 'Bu mikrofon az önce doldu; isteği yeniden onayla' });
+        const done = await staffSeat(room, target, seat, { guest: true, full: 'Bu mikrofon az önce doldu; isteği yeniden onayla' });
         await drop(target);
         await pushRoomMeta(room.id);
         if (!done) throw new HttpError(409, 'Bu kişi şu an sesli odada değil');

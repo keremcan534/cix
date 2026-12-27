@@ -1,7 +1,9 @@
 // Runs a random mix of requests many at a time, for the money fuzz tests (money-fuzz.test.mjs on a play-money server,
 // money-fuzz-prod.test.mjs on one like production). Every label of the mix must be in `labels`, which says how it may
 // answer besides 200: an answer not listed fails the run, and so does a label that never went through. A label marked
-// `never` is there for its refusal: it fails if it ever goes through.
+// `never` is there for its refusal: it fails if it ever goes through. A label whose request waits for another one (the end
+// of a bond: a request and its yes) names those in `after`, the first step first: while it is missing they are sent before
+// it, so what it needs is there when its turn comes and no rare one is a matter of luck.
 import assert from 'node:assert/strict';
 
 /** A seeded random, so a failing run can be replayed with the same MONEY_FUZZ_SEED. */
@@ -39,10 +41,14 @@ export function problemsOf(labels, answers) {
 /**
  * `mix`: [{ w, labels, build }]: build(person) makes the request when it is its turn: [label, method, path, body,
  * session, headers?], several of them (sent at the same moment), or null (nothing to do now). `ops` requests go out
- * `workers` at a time; then the labels that haven't gone through yet are tried on, still several at a time, so a rare
- * one is no matter of luck. Returns { answers, summary, problems }.
+ * `workers` at a time; then the labels that haven't gone through yet are tried on, each after the requests it waits for
+ * (`after`), still several at a time. Returns { answers, summary, problems }.
  */
 export async function runFuzz({ call, people, mix, labels, ops, random, pick, workers = 8 }) {
+  // Of the entries that make a label, the one that makes the fewest others: a mixed one may undo what is waited for (a
+  // payout's yes beside its cancelling).
+  const makerOf = (label) => mix.filter((m) => m.labels.includes(label)).sort((x, y) => x.labels.length - y.labels.length)[0];
+  for (const [label, { after = [] }] of Object.entries(labels)) for (const l of after) assert.ok(makerOf(l), `${label}: beklediği ${l} karışımda yok`);
   const answers = new Map();
   const note = (label, st, j) => {
     const byStatus = answers.get(label) ?? answers.set(label, new Map()).get(label);
@@ -74,23 +80,29 @@ export async function runFuzz({ call, people, mix, labels, ops, random, pick, wo
     for (const m of mix) if ((r -= m.w) <= 0) return m;
     return mix[0];
   };
+  const isMissing = (l) => (labels[l]?.never ? !answers.has(l) : !(answers.get(l)?.get(200)?.fresh > 0));
+  const missing = () => mix.filter((m) => m.labels.some(isMissing));
+  // A missing one's turn: first what its request waits for, by the same rules as any other request.
+  const complete = async (m) => {
+    for (const l of new Set(m.labels.filter(isMissing).flatMap((x) => labels[x]?.after ?? []))) await go(makerOf(l).build);
+    await go(m.build);
+  };
   const run = async (n, next) => {
     let left = n;
     const worker = async () => {
-      while (left-- > 0) {
-        const m = next();
-        if (!m) return;
-        await go(m.build);
-      }
+      while (left-- > 0 && (await next()) !== false);
     };
     await Promise.all(Array.from({ length: workers }, worker));
   };
-  await run(ops, choose);
-  const missing = () => mix.filter((m) => m.labels.some((l) => (labels[l]?.never ? !answers.has(l) : !(answers.get(l)?.get(200)?.fresh > 0))));
-  // Up to 40 rounds: with 12 a rare one was at times never its turn ("hiç denenmedi", CI, Dec 2026).
-  for (let round = 0; round < 40 && missing().length; round++) {
+  await run(ops, () => go(choose().build));
+  // One round is nearly always enough. Many more would only use up the people's requests of the minute (429).
+  for (let round = 0; round < 12 && missing().length; round++) {
     // The missing ones beside some of everything else: what they wait for may come from another request.
-    await run(Math.max(40, missing().length * 8), () => (random() < 0.5 ? (pick(missing()) ?? null) : choose()));
+    await run(Math.max(40, missing().length * 8), () => {
+      if (random() >= 0.5) return go(choose().build);
+      const m = pick(missing());
+      return m ? complete(m) : false; // none left: the round is over
+    });
   }
   const summary = [...answers]
     .sort(([a], [b]) => a.localeCompare(b, 'tr'))

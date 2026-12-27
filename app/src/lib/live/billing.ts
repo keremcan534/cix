@@ -107,16 +107,23 @@ export function openShop(): Promise<void> {
     if (!storeReady) return;
     // A first start verifies what is left by itself; a later visit asks again.
     if (wasReady) void billing.reconcile();
-    packs = shopPacks(c.packs, await billing.products(c.packs.map((p) => p.productId)));
+    const priced = await billing.prices(c.packs.map((p) => p.productId));
+    // Prices that couldn't be read: the packs an earlier visit loaded stay; with none, the retry line, not "çok yakında".
+    if (priced) packs = shopPacks(c.packs, priced);
+    else if (!packs?.length) catalog = 'failed';
     publish();
   })().finally(() => (opening = null));
   return opening;
 }
 
-/** Once signed in at app start (LiveSync): verifies purchases that never got the server's answer. */
+/**
+ * Once signed in, and when the connection or the app is back (LiveSync): verifies purchases that never got the
+ * server's answer ("bağlantı kurulur kurulmaz eklenecek", billing-core outcomeAlert).
+ */
 export function resumePurchases() {
   const billing = (android || ios) && liveMode() ? getBilling() : null;
   if (!billing) return;
+  if (billing.ready) return void billing.retrySaved();
   void billing.start().then((ok) => {
     if (ok && storeReady !== true) {
       storeReady = true;

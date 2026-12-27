@@ -203,6 +203,25 @@ describe('Play aboneliği akışı', () => {
     assert.deepEqual(first.s.applied, []);
     assert.ok(!first.log.some((l) => l.startsWith('finish')), 'Play’de onaylanmaz');
 
+    // The connection is back while the app is still open: asked again once, not only at the next start.
+    const back = rig();
+    await back.billing.start();
+    await back.billing.retrySaved();
+    assert.deepEqual(back.log, [], 'bekleyen yoksa sorulmaz');
+    back.s.verify = first.s.verify;
+    back.s.onBuy = () =>
+      setTimeout(() => {
+        back.s.owned = [back.purchase()];
+        back.s.emitPurchase(back.purchase());
+      }, 0);
+    assert.deepEqual(await back.billing.buy('vip_30d'), { kind: 'saved' });
+    back.log.length = 0;
+    back.s.verify = null;
+    await back.billing.retrySaved();
+    await back.billing.retrySaved();
+    assert.deepEqual(back.log, [`verify:${TOKEN}`, 'apply', `finish:${TOKEN}`]);
+    assert.equal(back.s.late.length, 1);
+
     // Next start: Play still holds it unacknowledged; an acknowledged one (already counted) isn't sent again.
     const next = rig({ owned: [...first.s.owned, { ...first.purchase('done_'.padEnd(40, 'd')), acknowledged: true }] });
     await next.billing.start();

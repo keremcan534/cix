@@ -17,6 +17,6 @@ export async function loadDeviceSongs(): Promise<DeviceSong[]> {
 }
 
 /** The addresses the upload may read the song from, best first. */
-export function songFileUris(song: DeviceSong): string[] {
+export function songFileUris(song: Pick<DeviceSong, 'id' | 'uri'>): string[] {
   return [song.uri];
 }

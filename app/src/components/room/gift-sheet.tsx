@@ -23,7 +23,8 @@ import { Text } from '@/components/text';
 import { nobleInfo } from '@/data/status';
 import { Avatar, Button, VipTitle } from '@/components/ui';
 import { bondGiftMode, bondPointsOf, bondsBetween, type RoomBond } from '@/data/bonds';
-import { GIFTS, isBondGift, userById, type Gift, type GiftCat } from '@/data/mock';
+import { GIFTS, isBondGift, userById, type Gift } from '@/data/mock';
+import { isCategoryShelf, isOwnShelf, shelfOfGift, shelfTabs, type OwnShelf, type Shelf } from '@/lib/gift-shelves';
 import { sheetClosed } from '@/lib/closed-sheet';
 import { bagCounts, bagLabel, bagNeed as needOf, bagShort as shortOf } from '@/lib/backpack';
 import { pressHaptic, tapHaptic } from '@/lib/haptics';
@@ -31,14 +32,16 @@ import { showAlert } from '@/lib/alert';
 import { bagGifts, giftMarkOf, giftRelLevel, giftSeason, isGlobalGift, isSoonGift, roomGiftShelf, useLiveCatalog, type LiveCatalog } from '@/lib/live/catalog-live';
 import { bySeason } from '@/lib/season-core';
 import { liveMode } from '@/lib/live';
-import { refreshBackpack, useBackpack } from '@/lib/live/backpack';
+import { refreshBackpack, useBackpack, useBackpackFailed } from '@/lib/live/backpack';
 import { refreshLucky, useLuckyOn } from '@/lib/live/lucky';
-import { luckyShare, maxMult, unavailable, useLucky, type LuckyGift } from '@/lib/lucky';
+import { LUCKY_MAX_TO, luckyShare, maxMult, unavailable, useLucky, type LuckyGift } from '@/lib/lucky';
 import { pctOf } from '@/data/rules';
 import { useApp } from '@/store';
 import { SCRIM, colors, edge, radius, semantic, space, type, tonedSheet } from '@/theme';
 import { Icon3D } from '@/components/Icon3D';
+import { LoadError } from '@/components/load-error';
 import { GiftArt } from '@/components/GiftArt';
+import { warmGiftVideo } from '@/components/fx/video-fx';
 import { RollingNumber } from '@/components/fx/rolling-number';
 import { useRoomSheetSpace, useSheetMax } from '@/lib/sheet-space';
 import { marksRefusalOf, marksShelfNote, photoMarksOf, refusesMarks } from '@/lib/live/marks-live';
@@ -46,6 +49,7 @@ import { keepingMarks, keptLine, refusalLine, refusingMarks } from '@/lib/profil
 import { serverNow } from '@/lib/sanction-time';
 import { UiIcon } from '@/components/UiIcon';
 import { useCouple } from '@/lib/live/relationships';
+import { useGrow } from '@/lib/use-grow';
 import { useSteady } from '@/lib/use-steady';
 import { isPrivilegeGift, offeredGifts, privilegeOpen, privilegeShelf, privilegesOf, type PrivilegeHold, type PrivilegeKey } from '@/lib/privilege-gifts';
 import { RankBadge } from '@/components/rank/rank-badge';
@@ -60,36 +64,12 @@ const MARK: Record<PrivilegeKey, (level: number) => ReactNode> = {
 };
 const PrivilegeMark = ({ kind, level }: { kind: PrivilegeKey; level: number }) => <>{MARK[kind](level)}</>;
 
-type Shelf = GiftCat | 'lucky' | 'fav' | 'bag' | 'global' | 'season' | 'ayricalik';
 type PriceSort = 'default' | 'asc' | 'desc';
 
-const SHELVES: { key: Shelf; label: string; icon?: keyof typeof Ionicons.glyphMap }[] = [
-  // Global first, the sheet still opens on Popüler (owners, 3 Dec 2026).
-  { key: 'global', label: 'Global', icon: 'globe' },
-  { key: 'hot', label: 'Popüler' },
-  // Şanslı (back on 11 Dec 2026): only while the server has it on (Canlı ayarlar › Şanslı hediye).
-  { key: 'lucky', label: 'Şanslı', icon: 'leaf' },
-  { key: 'couple', label: 'Çift' },
-  { key: 'family', label: 'Aile ve Dost' },
-  // Muzip (the owners' name, 20 Nov 2026; Kutlama before): the id stays, an older app keeps its own name.
-  { key: 'gameplay', label: 'Muzip' },
-  // Sezonluk (owner, 8 Dec 2026): the burç seasons' and special days' gifts, grouped by the event (lib/season-core);
-  // Right after Muzip (owners, 13 Dec 2026). Always there: until the calendar is open (Canlı ayarlar calendar_on) and a gift is linked, it says Yakında.
-  // Ayrıcalık (owners, 18 Dec 2026): right before Sezonluk, every gift a privilege opens (VIP, Rütbe; lib/privilege-gifts),
-  // the open ones first, each with the badge of where it comes from. It takes the old VIP and Rütbe shelves' place; their
-  // server categories stay, so an older app keeps its own two shelves.
-  { key: 'ayricalik', label: 'Ayrıcalık', icon: 'diamond' },
-  { key: 'season', label: 'Sezonluk', icon: 'calendar' },
-  { key: 'fav', label: 'Favoriler', icon: 'star' },
-  // Drawn as the 3D bag with its count (the label is for screen readers).
-  { key: 'bag', label: 'Çantam' },
-];
-/** The shelves that are a gift category: one with no gift left on it (all off the shelf for now) isn't shown. */
-const CATEGORY_SHELVES = new Set<Shelf>(['hot', 'couple', 'family', 'gameplay']);
 /** One neutral line that explains the shelf; no countdowns, no "spend more" nudges. */
 /** Şanslı's line, with the recipient's share as the server set it now. */
 const luckyNote = () => `Her gönderimde bir çekiliş yapılır. Ödül garanti değildir. Alıcıya ve PK puanına hediye değerinin ${pctOf(luckyShare())} yazılır.`;
-const SHELF_NOTE: Record<Shelf, string> = {
+const SHELF_NOTE: Record<Exclude<Shelf, OwnShelf>, string> = {
   hot: 'En çok gönderilen hediyeler.',
   season: 'Burç sezonlarının ve özel günlerin hediyeleri; her biri kendi döneminde gönderilir.',
   // How it is played and where its odds are, nothing about what can be won (the owners, Güncelleme 7).
@@ -163,7 +143,7 @@ function shelfGifts(shown: Gift[], shelf: Shelf, sort: PriceSort, favs: Set<stri
     if (sort !== 'default') groups.forEach((x) => x.items.sort((a, b) => (sort === 'asc' ? a.price - b.price : b.price - a.price)));
     return groups.flatMap((x) => x.items);
   }
-  const list = shown.filter((g) => (shelf === 'global' ? isGlobalGift(g.id, catalog) : (g.cat ?? 'hot') === shelf && !giftSeason(g.id, catalog)));
+  const list = shown.filter((g) => (shelf === 'global' ? isGlobalGift(g.id, catalog) : shelfOfGift(g, catalog) === shelf && !giftSeason(g.id, catalog)));
   if (sort !== 'default') list.sort((a, b) => (sort === 'asc' ? a.price - b.price : b.price - a.price));
   return list;
 }
@@ -233,19 +213,23 @@ export function GiftSheet({
   // No odds table or own history under the Şanslı gifts (owners, 13 Dec 2026: "olasılıklar ve geçmişim tamamen kalksın").
   const gridRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const [pickedShelf, setShelf] = useState<Shelf>('hot');
-  const shelf: Shelf = pickedShelf === 'lucky' && !(luckyShelf && lucky.config.version > 0 && !lucky.needWealth) ? 'hot' : pickedShelf;
+  // A category the panel hid or deleted while the sheet is open: back to Popüler.
+  const tabs = shelfTabs(catalog?.giftCategories);
+  const shelf: Shelf = (pickedShelf === 'lucky' && !(luckyShelf && lucky.config.version > 0 && !lucky.needWealth)) || !tabs.some((s) => s.key === pickedShelf) ? 'hot' : pickedShelf;
   const [sort, setSort] = useState<PriceSort>('default');
   const [favs, setFavs] = useState(() => new Set(favoriteGifts));
   const [demoBag, setBag] = useState(() => ({ ...backpackStock }));
   // Live: the server's backpack, read again each time the sheet opens.
   const live = liveMode();
   const server = useBackpack(live);
+  const bagFailed = useBackpackFailed(live);
   useEffect(() => {
     if (visible && live) void refreshBackpack();
   }, [visible, live]);
   const bag = live ? bagCounts(server?.items ?? []) : demoBag;
   const sourceOf = (id: string) => (live ? bagLabel(server?.items ?? [], id) : (BACKPACK_SOURCES[id] ?? 'Çanta'));
-  const [sel, setSel] = useState<{ id: string; bag: boolean }>(() => ({ id: (shown.find((g) => (g.cat ?? 'hot') === 'hot') ?? shown[0]).id, bag: false }));
+  // Yakında gifts are shown, never picked: not by the sheet itself either.
+  const [sel, setSel] = useState<{ id: string; bag: boolean }>(() => ({ id: (shown.find((g) => shelfOfGift(g, catalog) === 'hot' && !isSoonGift(g.id, catalog)) ?? shown[0]).id, bag: false }));
   const [chosenCount, setCount] = useState(1);
   const [countOpen, setCountOpen] = useState(false);
   const micIds = seated.map((x) => x.id);
@@ -266,12 +250,16 @@ export function GiftSheet({
   // ×777 is Şanslı's only: back on a plain gift's shelf the count is ×1 again.
   const count = isLucky || COUNTS.includes(chosenCount) ? chosenCount : 1;
   const list = shelfGifts(shown, shelf, sort, favs, bag, inBag, catalog, hold);
+  // A shelf's first tiles, the others as it is scrolled.
+  const grow = useGrow(`${visible}:${shelf}:${sort}`, list.length);
   const muzipNote = shelf === 'gameplay' ? marksShelfNote() : null;
   // A pick from Çantam may be a gift off the shelf for now (Kalp from the call task).
   const gift = (sel.bag ? inBag : shown).find((g) => g.id === sel.id) ?? shown[0];
   // An empty shelf (bag, favorites, no Lucky packages) keeps the last pick in state; never send it from here.
   const onShelf = shelf === 'lucky' ? !!lg : list.some((it) => it.id === sel.id && sel.bag === (shelf === 'bag'));
   const fromBag = sel.bag;
+  // The only gifts of its shelf may all be on their way: shown picked, never sent.
+  const soon = !fromBag && isSoonGift(gift.id, catalog);
   // İlişki Hediyesi (İlişki Faz 5): only to my partner, from its Kalp Seviyesi (the server checks it again).
   const relNeed = fromBag ? 0 : giftRelLevel(gift.id);
   const partnerPick = targets.length === 1 ? targets[0] : '';
@@ -292,7 +280,8 @@ export function GiftSheet({
   const sendCount = bondGift ? 1 : count;
   // Profil izleri: a gift that leaves a mark doesn't go to someone who takes none from me (Gizlilik: nobody, or only
   // the people they follow); the others still get it, each paid apart.
-  const refusing = isLucky ? [] : refusingMarks(giftMarkOf(gift.id), targets, refusesMarks);
+  // Not from Çantam: it leaves no mark, so nobody refuses it.
+  const refusing = isLucky || fromBag ? [] : refusingMarks(giftMarkOf(gift.id), targets, refusesMarks);
   const sendTo = refusing.length ? targets.filter((id) => !refusing.includes(id)) : targets;
   // Profil izleri: whoever already shows a mark of another kind gets it as a plain gift (the server leaves their mark as
   // it is); said before the tap, and it still goes. Not from Çantam (a plain gift anyway).
@@ -310,7 +299,7 @@ export function GiftSheet({
   const progress = nextXp === undefined ? 1 : Math.min(1, (spentTotal - prevXp) / (nextXp - prevXp));
 
   // The shelves in sight (one with no gift on it isn't shown), in their order.
-  const shelvesShown = SHELVES.filter((s) =>
+  const shelvesShown = tabs.filter((s) =>
     s.key === 'lucky'
       ? // Only once the server's read says I may (owners, 11 Dec 2026): below the Cömertlik level (lucky_min_wealth) the
         // shelf isn't there at all; reaching it, the next opening of the sheet reads again and the shelf comes by itself.
@@ -321,7 +310,7 @@ export function GiftSheet({
         ? true
         : s.key === 'ayricalik'
         ? shown.some((g) => isPrivilegeGift(g) && !giftSeason(g.id, catalog))
-        : !CATEGORY_SHELVES.has(s.key) || shown.some((g) => (g.cat ?? 'hot') === s.key && !giftSeason(g.id, catalog)),
+        : !isCategoryShelf(s.key) || shown.some((g) => shelfOfGift(g, catalog) === s.key && !giftSeason(g.id, catalog)),
   );
   // The picked shelf's tab is kept in sight in its bar (after a swipe, it may be one off the screen).
   const shelfBarRef = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -335,7 +324,8 @@ export function GiftSheet({
     setShelf(s);
     const l = shelfGifts(shown, s, sort, favs, bag, inBag, catalog, hold);
     const keep = l.some((g) => g.id === sel.id) && sel.bag === (s === 'bag');
-    if (!keep && l[0]) setSel({ id: l[0].id, bag: s === 'bag' });
+    const first = l.find((g) => s === 'bag' || !isSoonGift(g.id, catalog)) ?? l[0];
+    if (!keep && first) setSel({ id: first.id, bag: s === 'bag' });
   };
   // Sideways over the gifts: the shelf after this one (a swipe to the left) or before it, as a tap on its tab would.
   const stepShelf = (dir: 1 | -1) => {
@@ -360,6 +350,8 @@ export function GiftSheet({
     // Yakında: shown, never picked (the server refuses it too).
     if (shelf !== 'bag' && isSoonGift(it.id, catalog)) return showAlert('Yakında', `${it.name} yakında açılacak.`);
     setSel({ id: it.id, bag: shelf === 'bag' });
+    // On its way while they choose how many and whom.
+    warmGiftVideo(it.id);
   });
   const favTile = useSteady(toggleFav);
   const togglePerson = (id: string) => {
@@ -388,7 +380,7 @@ export function GiftSheet({
   // No age line: the app is 18+ as a whole; below the Cömertlik level the shelf isn't shown (owners, 11 Dec 2026).
   const luckyBlock = isLucky ? unavailable(lg) : null;
   const sendLucky = () => {
-    if (!targets.length || luckyBlock || overLimit) return;
+    if (!targets.length || targets.length > LUCKY_MAX_TO || luckyBlock || overLimit) return;
     if (total > coins) return goWallet();
     pressHaptic();
     onSendLucky(lg.id, targets, count);
@@ -397,7 +389,7 @@ export function GiftSheet({
   const send = () => {
     if (!onShelf) return;
     if (isLucky) return sendLucky();
-    if (!sendTo.length || locked || bagShort) return;
+    if (!sendTo.length || locked || bagShort || soon) return;
     if (bondGift) {
       if (targets.length !== 1) return;
       if (short > 0) return goWallet();
@@ -428,12 +420,16 @@ export function GiftSheet({
     : isLucky
       ? luckyBlock
         ? { tone: 'lock' as const, text: luckyBlock, cta: 'Şu an gönderilemez', disabled: true }
+        : targets.length > LUCKY_MAX_TO
+          ? { tone: 'info' as const, text: `Şanslı hediye tek seferde en çok ${LUCKY_MAX_TO} kişiye gider.`, cta: 'Alıcıları azalt', disabled: true }
         : total > coins
           ? { tone: 'warn' as const, text: `${fmt(total - coins)} jeton eksik.`, cta: 'Jeton yükle', variant: 'money' as const }
           : overLimit
             ? { tone: 'lock' as const, text: overLimit, cta: 'Günlük limiti aşıyor', disabled: true }
           : // The odds a tap away, next to the purchase (store rules); no prize amount here.
             { tone: 'info' as const, text: `${count * targets.length > 1 ? `Her hediye için ayrı çekiliş yapılır. ` : ''}Ödül garanti değildir`, cta: `Gönder · ${fmt(total)}`, variant: 'money' as const }
+    : soon
+      ? { tone: 'lock' as const, text: `${gift.name} yakında açılacak.`, cta: 'Yakında', disabled: true }
     : bondGift && targets.length !== 1
       ? { tone: 'info' as const, text: 'Bağ hediyesi tek kişiye gönderilir: alıcılardan birini seç.', cta: 'Tek kişi seç', disabled: true }
     : bondMode?.mode === 'other'
@@ -580,7 +576,7 @@ export function GiftSheet({
         {!compact && shelf !== 'lucky' && (
         <View style={g.noteRow}>
           <Text style={[g.dim, { flex: 1 }]} numberOfLines={2}>
-            {shelf === 'family' || shelf === 'global' || (shelf === 'gameplay' && muzipNote) ? '' : shelf === 'ayricalik' ? `Açtıkların önde. Sen: ${svipLevel ? `VIP ${svipLevel}` : 'VIP yok'} · ${nobleTier ? (nobleInfo(nobleTier)?.name ?? 'Rütbe') : 'rütbe yok'}.` : shelf === 'bag' && live ? LIVE_BAG_NOTE : SHELF_NOTE[shelf]}
+            {shelf === 'family' || shelf === 'global' || (shelf === 'gameplay' && muzipNote) ? '' : shelf === 'ayricalik' ? `Açtıkların önde. Sen: ${svipLevel ? `VIP ${svipLevel}` : 'VIP yok'} · ${nobleTier ? (nobleInfo(nobleTier)?.name ?? 'Rütbe') : 'rütbe yok'}.` : shelf === 'bag' && live ? LIVE_BAG_NOTE : isOwnShelf(shelf) ? '' : SHELF_NOTE[shelf]}
           </Text>
           {sortBtn}
         </View>
@@ -588,7 +584,7 @@ export function GiftSheet({
 
         {/* What: grid */}
         {/* Keyed by shelf: each shelf opens at its top, not at the previous shelf's scroll offset. */}
-        <ScrollView key={shelf} ref={gridRef} style={compact ? g.gridFill : g.gridScroll}>
+        <ScrollView key={shelf} ref={gridRef} style={compact ? g.gridFill : g.gridScroll} onScroll={grow.onScroll} scrollEventThrottle={64}>
           {/* A swipe left or right over the gifts: the next or the previous shelf (owners, 21 Nov 2026). */}
           <View style={g.grid} {...swipe.pan.panHandlers}>
           {/* Şanslı's disclaimer, the bond gifts' refund rule and Global's announcement: always in full, atop their shelf. */}
@@ -604,6 +600,8 @@ export function GiftSheet({
                 setLuckyId(id);
               }}
             />
+          ) : shelf === 'bag' && bagFailed ? (
+            <LoadError text="Çantan okunamadı" onRetry={() => void refreshBackpack()} style={{ width: '100%' }} />
           ) : list.length === 0 ? (
             <Text style={[g.dim, { padding: space.xl, textAlign: 'center', width: '100%' }]}>
               {shelf === 'season'
@@ -619,7 +617,7 @@ export function GiftSheet({
                       : 'Çantan boş.'}
             </Text>
           ) : (
-            list.map((it, i) => (
+            list.slice(0, grow.count).map((it, i) => (
               <Fragment key={it.id}>
               {/* Sezonluk: the event's name over its first gift (Koç Burcu, Yılbaşı …). */}
               {shelf === 'season' && giftSeason(it.id, catalog)?.key !== (i > 0 ? giftSeason(list[i - 1].id, catalog)?.key : undefined) && (
@@ -632,7 +630,7 @@ export function GiftSheet({
                 selected={sel.id === it.id && sel.bag === (shelf === 'bag')}
                 favorite={favs.has(it.id)}
                 locked={shelf !== 'bag' && isLocked(it, svipLevel, nobleTier)}
-                muted={targets.length > 0 && refusingMarks(giftMarkOf(it.id), targets, refusesMarks).length === targets.length}
+                muted={shelf !== 'bag' && targets.length > 0 && refusingMarks(giftMarkOf(it.id), targets, refusesMarks).length === targets.length}
                 global={isGlobalGift(it.id, catalog)}
                 soon={shelf !== 'bag' && isSoonGift(it.id, catalog)}
                 stock={shelf === 'bag' ? bag[it.id] : undefined}

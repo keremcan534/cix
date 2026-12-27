@@ -732,7 +732,7 @@ export const FAQ = [
   { q: 'Elmasları nasıl çekerim?', a: 'Ben > Gelir > Para Çek. En az 10.000 elmas (10 USD) gerekir; ödeme yapılınca haber veririz.' },
   { q: 'Ajanstan nasıl ayrılırım?', a: 'Ajans, transferle değişir. Ajans ekranını görmüyorsan "Ajans transferi" kategorisinde bir talep aç; itiraz hakkın her zaman vardır.' },
   { q: 'Bir kullanıcıyı nasıl şikâyet ederim?', a: 'Profilinde ••• > Şikâyet et ve bir neden seç. Kimliğin karşı tarafla paylaşılmaz.' },
-  { q: 'Hesabımı nasıl silerim?', a: 'Ayarlar > Hesabı sil. İki kez onay istenir; hesap hemen silinir ve geri getirilemez. Yasal kayıtlar saklama süresi boyunca tutulur.' },
+  { q: 'Hesabımı nasıl silerim?', a: 'Ayarlar > Hesabı sil. İki kez onay istenir; hesabın hemen kapanır ve 7 gün sonra kalıcı olarak silinir. Bu 7 gün içinde aynı hesapla giriş yaparsan geri alabilirsin. Yasal kayıtlar saklama süresi boyunca tutulur.' },
 ];
 
 // --- Fan clubs ------------------------------------------------------------------------

@@ -740,13 +740,15 @@ describe('Kadın yüz doğrulaması', () => {
 describe('Sınırlar ve hatalar', () => {
   test('günlük deneme, bütçe, sağlayıcıya ulaşılamaması, aynı anda iki dokunuş', async () => {
     const w = await person('Sınır Kadın');
-    // Three sessions a day: each stale one (older than an hour) is closed and its provider copy deleted.
-    for (let i = 0; i < 3; i++) {
+    // Ten sessions a day (three until 25 Dec 2026, owners): each stale one (older than an hour) is closed and its provider copy deleted.
+    for (let i = 0; i < 4; i++) {
       await ok(start(w, 'id'), `deneme ${i + 1}`);
       await q("UPDATE identity_checks SET created_at = now() - interval '2 hours' + make_interval(secs => $2) WHERE user_id = $1 AND status = 'pending'", [w.user.id, i]);
     }
+    // The next six as rows: a phone opens at most five a minute.
+    await q("INSERT INTO identity_checks (user_id, kind, consent_version, status, provider) SELECT $1, 'id', 'x', 'expired', 'didit' FROM generate_series(1, 6)", [w.user.id]);
     await q("UPDATE identity_checks SET created_at = now() - interval '2 hours' WHERE user_id = $1", [w.user.id]);
-    await refused(start(w, 'id'), 429, 'tries', 'dördüncü');
+    await refused(start(w, 'id'), 429, 'tries', 'on birinci');
     const closed = (await q('SELECT status, provider_deleted_at FROM identity_checks WHERE user_id = $1 ORDER BY id', [w.user.id])).rows;
     assert.deepEqual(closed.slice(0, 2).map((x) => [x.status, !!x.provider_deleted_at]), [['expired', true], ['expired', true]]);
 

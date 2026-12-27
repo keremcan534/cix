@@ -9,8 +9,8 @@ export const KINDS = ['id', 'face'];
 export const PRICE_USD = { id: 0.33, face: 0.15, gender: 0.1 };
 /** Days the provider keeps a decided check's images and data before verify.mjs deletes them (an appeal's time). */
 export const KEEP_DAYS = 30;
-/** Sessions one person may open per kind in 24 hours (each one costs). */
-export const DAILY_TRIES = 3;
+/** Sessions one person may open per kind in 24 hours (each one costs). 3 until 25 Dec 2026: it stopped real women (owners). */
+export const DAILY_TRIES = 10;
 /** A session left open this long is reopened (the provider's link may have gone stale). */
 export const OPEN_MINUTES = 60;
 /** A session never finished is closed (expired) after this long. */

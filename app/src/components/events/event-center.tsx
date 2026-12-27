@@ -1,12 +1,12 @@
 // Etkinlik Merkezi: a full screen over the app (no route of its own; components/events/open opens it). Two tabs:
 // Etkinlik Alanı (every approved public event: status, type, time and order filters that work together, search) and
 // Odamın Etkinlikleri (the events of the rooms I own or help run, by state, the places I reserved and the ones that
-// passed, and the owner's report of their rooms: components/events/event-report). The owner of an open room applies
-// from here. Ben › Etkinliklerim opens it on this tab. Every list is the server's (server/api/events.mjs); the demo shows sample events.
+// passed, and the owner's report of their rooms: components/events/event-report). The owner of an open room and its
+// Süper Yönetici apply from here. Ben › Etkinliklerim opens it on this tab. Every list is the server's (server/api/events.mjs); the demo shows sample events.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from '@/lib/router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Image, Modal, Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { ActivityIndicator, FlatList, Image, Modal, Platform, Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ActionSheet } from '@/components/ActionSheet';
@@ -17,14 +17,16 @@ import { EventFormView } from '@/components/events/event-form';
 import { EventGuide } from '@/components/events/event-guide';
 import { EventReportSheet } from '@/components/events/event-report';
 import { closeEvents, useEventsOpen, type CenterOpen, type CenterTab } from '@/components/events/open';
+import { LoadError } from '@/components/load-error';
 import { Text, TextInput } from '@/components/text';
 import { Button, StateIcon } from '@/components/ui';
 import { ROOMS, userById } from '@/data/mock';
 import { showAlert } from '@/lib/alert';
 import * as api from '@/lib/api';
-import { SORT_OPTIONS, STATUS_OPTIONS, WHEN_OPTIONS, demoEvents, whenText } from '@/lib/events';
+import { SORT_OPTIONS, STATUS_OPTIONS, WHEN_OPTIONS, demoEvents, ownsOne, roomToApply, whenText } from '@/lib/events';
 import { liveMode } from '@/lib/live';
 import { MotionCover } from '@/lib/motion-scope';
+import { afterSheet } from '@/lib/sheet-gap';
 import { makeStyles, useTheme } from '@/theme';
 
 /** The host: mounted once for the signed-in app, shows the centre while something opened it. */
@@ -46,6 +48,20 @@ function EventCenter({ open }: { open: NonNullable<CenterOpen> }) {
   const [detail, setDetail] = useState<number | null>(open.id ?? null);
   const [form, setForm] = useState<{ edit?: api.EventDetail; room?: string } | null>(open.create ? { room: open.room } : null);
   const [filters, setFilters] = useState<Filters>(START);
+  // Opened again while it is open (a reminder tapped, a link): it goes there. A form being filled stays.
+  const [seen, setSeen] = useState(open);
+  if (open !== seen) {
+    setSeen(open);
+    if (!form) {
+      setTab(open.tab ?? 'all');
+      setDetail(open.id ?? null);
+      if (open.create) setForm({ room: open.room });
+    }
+  }
+  // Counts the saved edits: the page behind the form showed the event as it was before.
+  const [saves, setSaves] = useState(0);
+  // The next page couldn't be read: the footer offers it again instead of turning for ever.
+  const [moreFailed, setMoreFailed] = useState(false);
   const [q, setQ] = useState('');
   const [query, setQuery] = useState('');
   const [picker, setPicker] = useState<null | 'status' | 'cat' | 'when' | 'sort'>(null);
@@ -115,6 +131,7 @@ function EventCenter({ open }: { open: NonNullable<CenterOpen> }) {
     if (!live || busy.current || !more) return;
     const n = ++seq.current;
     busy.current = true;
+    setMoreFailed(false);
     api
       .eventList({ ...filters, q: query, skip: list?.length ?? 0 })
       .then((r) => {
@@ -122,7 +139,7 @@ function EventCenter({ open }: { open: NonNullable<CenterOpen> }) {
         setList((old) => [...(old ?? []), ...r.events.filter((e) => !old?.some((o) => o.id === e.id))]);
         setMore(r.more);
       })
-      .catch(() => {})
+      .catch(() => n === seq.current && setMoreFailed(true))
       .finally(() => {
         if (n === seq.current) busy.current = false;
       });
@@ -147,8 +164,9 @@ function EventCenter({ open }: { open: NonNullable<CenterOpen> }) {
   const create = () => {
     if (!live) return showAlert('Etkinlik oluştur', 'Etkinlik başvurusu sunucu bağlantısıyla yapılır.');
     if (meta?.blockedUntil) return showAlert('Başvuru şu an kapalı', `Zamanında başlatılmayan etkinlikler nedeniyle ${new Date(meta.blockedUntil).toLocaleDateString('tr-TR')} tarihine kadar yeni başvuru yapamazsın.`);
-    if (!meta?.rooms.length) return showAlert('Önce odanı aç', 'Etkinlik başvurusunu açık bir odası olan oda sahibi yapar.');
-    setForm({ room: meta.rooms[0].id });
+    const room = meta && roomToApply(meta.rooms);
+    if (!room) return showAlert('Önce odanı aç', 'Etkinlik başvurusunu açık bir odanın sahibi ya da Süper Yöneticisi yapar.');
+    setForm({ room: room.id });
   };
   const goRoom = (room: string) => {
     closeEvents();
@@ -279,7 +297,7 @@ function EventCenter({ open }: { open: NonNullable<CenterOpen> }) {
             onEndReached={loadMore}
             onEndReachedThreshold={0.4}
             renderItem={({ item }) => <EventCard e={item} now={now} onPress={() => setDetail(item.id)} />}
-            ListFooterComponent={live && more ? <ActivityIndicator color={colors.primaryText} style={{ marginVertical: 12 }} /> : undefined}
+            ListFooterComponent={live && more && moreFailed ? <LoadError text="Devamı yüklenemedi" onRetry={loadMore} style={{ marginVertical: 12 }} /> : live && more ? <ActivityIndicator color={colors.primaryText} style={{ marginVertical: 12 }} /> : undefined}
           />
         ) : (
           <MineTab
@@ -288,6 +306,7 @@ function EventCenter({ open }: { open: NonNullable<CenterOpen> }) {
             mine={mine}
             demoReserved={demo.filter((e) => demoMine.has(e.id))}
             hasRoom={canCreate}
+            ownRoom={ownsOne(meta?.rooms ?? [])}
             failed={failed}
             onRetry={refresh}
             onOpen={setDetail}
@@ -322,7 +341,12 @@ function EventCenter({ open }: { open: NonNullable<CenterOpen> }) {
           onDemoReserve={(id, on) => setDemoMine((s) => (on ? new Set([...s, id]) : new Set([...s].filter((x) => x !== id))))}
           onClose={() => setDetail(null)}
           onChanged={refresh}
-          onEdit={(e) => setForm({ edit: e })}
+          saves={saves}
+          // iPhone shows one sheet at a time (lib/sheet-gap): the event closes, then its form opens.
+          onEdit={(e) => {
+            if (Platform.OS === 'ios') setDetail(null);
+            afterSheet(() => setForm({ edit: e }));
+          }}
           onRoom={goRoom}
         />
       )}
@@ -333,12 +357,17 @@ function EventCenter({ open }: { open: NonNullable<CenterOpen> }) {
           meta={meta}
           room={form.room}
           edit={form.edit}
-          onClose={() => setForm(null)}
+          onClose={() => {
+            const back = form.edit?.id;
+            setForm(null);
+            if (Platform.OS === 'ios' && back) afterSheet(() => setDetail(back));
+          }}
           onSaved={(e) => {
             setForm(null);
+            setSaves((n) => n + 1);
             setTab('mine');
             loadMine();
-            setDetail(e.id);
+            afterSheet(() => setDetail(e.id));
             showAlert(e.state === 'draft' ? 'Taslak kaydedildi' : 'Başvurun alındı', e.state === 'draft' ? 'Hazır olunca incelemeye gönderebilirsin.' : 'Yönetim inceledikten sonra Etkinlik Alanı’nda yayınlanır. Sonucu Similar Ekibi mesajlarında görürsün.');
           }}
         />
@@ -363,6 +392,7 @@ function MineTab({
   mine,
   demoReserved,
   hasRoom,
+  ownRoom,
   failed,
   onRetry,
   onOpen,
@@ -374,7 +404,10 @@ function MineTab({
   live: boolean;
   mine: { events: api.EventItem[]; reserved: api.EventItem[] } | null;
   demoReserved: api.EventItem[];
+  /** I may apply for some open room: mine, or one I am Süper Yönetici of. */
   hasRoom: boolean;
+  /** One of them is my own (its report is mine to read). */
+  ownRoom: boolean;
   failed: boolean;
   onRetry: () => void;
   onOpen: (id: number) => void;
@@ -430,7 +463,7 @@ function MineTab({
         </View>
         <Ionicons name="chevron-forward" size={16} color={colors.textDim} />
       </Pressable>
-      {live && hasRoom && (
+      {live && ownRoom && (
         <Pressable onPress={onReport} style={({ pressed }) => [styles.row, pressed && { opacity: 0.85 }]} accessibilityRole="button">
           <Ionicons name="bar-chart-outline" size={20} color={colors.primaryText} />
           <View style={{ flex: 1, gap: 3 }}>
@@ -461,7 +494,7 @@ function MineTab({
           <View style={styles.emptyBox}>
             <StateIcon name="sparkles-outline" size={56} />
             <Text style={styles.emptyTitle}>{hasRoom ? 'Odanın henüz etkinliği yok' : 'Etkinlik düzenlemek için bir oda aç'}</Text>
-            <Text style={styles.emptyText}>{hasRoom ? '“Etkinlik Oluştur” ile ilk başvurunu yap; onaylanınca herkes görür.' : 'Açık odası olan oda sahipleri etkinlik başvurusu yapabilir.'}</Text>
+            <Text style={styles.emptyText}>{hasRoom ? '“Etkinlik Oluştur” ile ilk başvurunu yap; onaylanınca herkes görür.' : 'Etkinlik başvurusunu oda sahibi ya da odanın Süper Yöneticisi yapar.'}</Text>
             {!hasRoom && <Button title="Oda aç" icon="add" small variant="tonal" onPress={onOpenRoom} style={styles.emptyAction} />}
           </View>
         ))}

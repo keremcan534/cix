@@ -12,6 +12,7 @@ import { ActionSheet, type SheetOption } from '@/components/ActionSheet';
 import { RankBadge } from '@/components/family-ui';
 import { Backdrop } from '@/components/fx/surface';
 import { SCENES } from '@/components/fx/scenes';
+import { LoadError } from '@/components/load-error';
 import { Text } from '@/components/text';
 import { Avatar, Card, GradientButton, Header } from '@/components/ui';
 import { showAlert } from '@/lib/alert';
@@ -192,7 +193,7 @@ export function LiveFamilyMembers() {
                             {m.id === me ? `${m.name} (sen)` : m.name}
                           </Text>
                           <Text style={styles.dim} numberOfLines={1}>
-                            {dayText(m.joinedAt)}’den beri
+                            {dayText(m.joinedAt)} tarihinden beri
                           </Text>
                         </View>
                         <RankBadge rank={m.rank} name={rankName(m.rank)} />
@@ -252,12 +253,14 @@ function InvitePanel({ detail }: { detail: fam.FamilyDetail }) {
   const { colors } = useTheme();
   const f = detail.family!;
   const [code, setCode] = useState<{ code: string; expiresAt: string } | null>(null);
+  const [noCode, setNoCode] = useState(false);
+  const [tries, setTries] = useState(0);
   const [people, setPeople] = useState<api.UserCard[] | null>(null);
   const [sent, setSent] = useState<Set<string>>(() => new Set());
   useEffect(() => {
     if (!detail.may.link) return;
-    fam.link().then(setCode, () => undefined);
-  }, [detail.may.link]);
+    fam.link().then(setCode, () => setNoCode(true));
+  }, [detail.may.link, tries]);
   useEffect(() => {
     if (!detail.may.members) return;
     let on = true;
@@ -307,6 +310,8 @@ function InvitePanel({ detail }: { detail: fam.FamilyDetail }) {
                 </Pressable>
               </View>
             </>
+          ) : noCode ? (
+            <LoadError text="Davet kodu okunamadı" onRetry={() => (setNoCode(false), setTries((n) => n + 1))} />
           ) : (
             <Text style={styles.dim}>Yükleniyor…</Text>
           )}
@@ -314,7 +319,7 @@ function InvitePanel({ detail }: { detail: fam.FamilyDetail }) {
       )}
       {detail.may.members && (
         <Card style={{ gap: 4 }}>
-          <Text style={styles.h3}>Takip ettiklerin</Text>
+          <Text style={styles.h3}>Takip ettiklerin ve takipçilerin</Text>
           <Text style={styles.dim}>Daveti kabul eden aileye katılır; başka bir ailedeyse davet gitmez.</Text>
           {people === null ? (
             <Text style={styles.dim}>Yükleniyor…</Text>

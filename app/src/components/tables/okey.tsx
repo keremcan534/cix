@@ -71,17 +71,15 @@ export const OkeyBoard = memo(function OkeyBoard({ t, onSit, onMove, width }: { 
                       accessibilityLabel={take ? `Yerden al: ${tileName(shown[shown.length - 1], okey)}` : 'Atılan taşlar'}
                       style={{ width: CORNER_W, height: tileHeight(CORNER_W) }}
                     >
-                      {shown.map((id, i) =>
-                        i === shown.length - 1 ? (
-                          <Fly key={`${t.hand}-${id}`} from={FROM[place]} style={StyleSheet.absoluteFill}>
+                      {/* Both in a Fly: the one under is the same piece when the top one is taken, and doesn't fly in again. */}
+                      {shown.map((id, i) => {
+                        const top = i === shown.length - 1;
+                        return (
+                          <Fly key={`${t.hand}-${id}`} from={top ? FROM[place] : null} style={[StyleSheet.absoluteFill, !top && { opacity: 0.7, transform: [{ translateX: -5 }, { translateY: -4 }, { rotate: '-9deg' }] }]}>
                             <Tile id={id} w={CORNER_W} okey={okey} />
                           </Fly>
-                        ) : (
-                          <View key={`${t.hand}-${id}`} style={[StyleSheet.absoluteFill, { opacity: 0.7, transform: [{ translateX: -5 }, { translateY: -4 }, { rotate: '-9deg' }] }]}>
-                            <Tile id={id} w={CORNER_W} okey={okey} />
-                          </View>
-                        ),
-                      )}
+                        );
+                      })}
                     </PressableScale>
                   </Glow>
                 </View>

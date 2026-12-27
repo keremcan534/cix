@@ -5,6 +5,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } f
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/text';
+import { afterSheet } from '@/lib/sheet-gap';
 import { colors, tonedSheet } from '@/theme';
 import { GlyphIcon } from '@/components/UiIcon';
 
@@ -50,7 +51,8 @@ export function SeatMenu({ anchor, title, items, onClose }: { anchor: Rect | nul
                 style={({ pressed }) => [s.row, pressed && { backgroundColor: colors.cardAlt }]}
                 onPress={() => {
                   onClose();
-                  it.onPress();
+                  // What it opens is often a sheet: on iPhone once this menu has gone (lib/sheet-gap).
+                  afterSheet(it.onPress);
                 }}
                 accessibilityRole="button"
                 accessibilityLabel={it.label}

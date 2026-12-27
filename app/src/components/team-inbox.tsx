@@ -11,8 +11,11 @@ import { ActivityIndicator, FlatList, Image, Modal, Pressable, RefreshControl, S
 
 import { Text } from '@/components/text';
 import { Button, Header, VerifiedBadge } from '@/components/ui';
+import { AssistantAskActions } from '@/components/assistant-removal';
 import { ago } from '@/lib/admin-format';
+import { askOf, systemLink, type AskState } from '@/lib/assistant-ask';
 import { liveMode } from '@/lib/live';
+import { refreshMeStats } from '@/lib/live/me-stats';
 import { TEAM_KIND_LABEL, markTeamSeen, teamPage, type TeamKind, type TeamNotice } from '@/lib/live/team';
 import { noticeHref } from '@/lib/notice-links';
 import { makeStyles, radius, space, useTheme } from '@/theme';
@@ -53,6 +56,8 @@ const CATEGORY: Record<string, { icon: keyof typeof Ionicons.glyphMap; color: st
   withdrawal: { icon: 'cash', color: '#15803D', label: 'Para çekme' },
   // A password sign-in from a new phone, a new or changed password (server/api/auth.mjs, docs/SIFRE.md).
   security: { icon: 'lock-closed', color: '#1D4ED8', label: 'Hesap güvenliği' },
+  // Ajans asistanlığı: the offer, its answer, the share, the removal's steps (server/api/agency-assistants.mjs).
+  agency_assistant: { icon: 'business', color: '#7C3AED', label: 'Ajans asistanlığı' },
   coins_bank: { icon: 'wallet', color: '#B45309', label: 'Coins Bank jeton yüklemesi' },
   // Every coin top-up: a purchase on Google Play, the App Store or the web store, a load by the team (server/api/topup-notice.mjs).
   topup: { icon: 'wallet', color: '#B45309', label: 'Jeton yükleme' },
@@ -69,6 +74,7 @@ export const birthdayCardOf = (n: Pick<TeamNotice, 'category' | 'data'>) =>
 const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
 /** The demo's Similar Ekibi. */
 export const DEMO_TEAM: TeamNotice[] = [
+  { id: '5', kind: 'notice', title: 'Asistanlık teklifi', body: 'Yıldız Ajans seni asistan yapmak istiyor: getirdiğin yayıncıların kazancından ajans komisyonunun %40’ı. Onayla ya da reddet.', imageUrl: null, link: null, personal: true, createdAt: hoursAgo(1), category: 'agency_assistant', data: { ask: 'offer', id: 1, agency: 'Yıldız Ajans', state: 'pending' } },
   { id: '4', kind: 'reward', title: 'Hoş geldin hediyen hazır', body: '200 jeton cüzdanına eklendi. Keyifli sohbetler!', imageUrl: null, link: '/cuzdan', personal: true, createdAt: hoursAgo(2) },
   { id: '3', kind: 'event', title: 'Hafta sonu PK turnuvası', body: 'Cumartesi 21:00’de Odalar’da. Haftanın ilk üç odası ödül kazanır.', imageUrl: null, link: '/siralama', personal: false, createdAt: hoursAgo(20) },
   { id: '2', kind: 'rule', title: 'Oda kuralları güncellendi', body: 'Hakaret, reklam ve kişisel bilgi paylaşımı yasaktır. Şikâyetler 24 saat içinde incelenir.', imageUrl: null, link: null, personal: false, createdAt: hoursAgo(50) },
@@ -134,6 +140,13 @@ function InboxBody({ onClose, onUnread }: { onClose: () => void; onUnread: (n: n
       .finally(() => setBusy(false));
   };
 
+  /** A question answered here: its message says so at once, and Ben and the agency screens learn of it; null: read again. */
+  const answered = (id: string, state: AskState | null) => {
+    if (!state) return setTick((t) => t + 1);
+    setItems((xs) => xs?.map((n) => (n.id === id ? { ...n, data: { ...n.data, state } } : n)) ?? xs);
+    void refreshMeStats().catch(() => {});
+  };
+
   const open = (href: string) => {
     onClose();
     router.push(href as Href);
@@ -188,7 +201,7 @@ function InboxBody({ onClose, onUnread }: { onClose: () => void; onUnread: (n: n
             </View>
           }
           ListFooterComponent={busy && items.length ? <ActivityIndicator color={colors.textDim} style={{ marginTop: space.md }} /> : undefined}
-          renderItem={({ item }) => <NoticeCard n={item} href={noticeHref(item.link ?? undefined, live)} onOpen={open} />}
+          renderItem={({ item }) => <NoticeCard n={item} href={noticeHref(systemLink(item), live)} onOpen={open} onAnswered={answered} />}
         />
       )}
       {/* One-way: only the server writes here. */}
@@ -204,12 +217,13 @@ function InboxBody({ onClose, onUnread }: { onClose: () => void; onUnread: (n: n
 const KIND_COLOR: Record<TeamKind, string> = { event: '#4F46E5', update: '#0891B2', notice: '#DB2777', reward: '#D97706', rule: '#0F766E' };
 
 /** One notice: the kind's symbol, the title and the time on one line, the words, its picture; a tap opens its link. */
-function NoticeCard({ n, href, onOpen }: { n: TeamNotice; href: string | undefined; onOpen: (href: string) => void }) {
+function NoticeCard({ n, href, onOpen, onAnswered }: { n: TeamNotice; href: string | undefined; onOpen: (href: string) => void; onAnswered: (id: string, state: AskState | null) => void }) {
   const { colors } = useTheme();
   const s = useStyles();
   const cat = n.category ? CATEGORY[n.category] : undefined;
   const color = cat?.color ?? KIND_COLOR[n.kind] ?? KIND_COLOR.notice;
   const card = birthdayCardOf(n);
+  const ask = askOf(n);
   return (
     <Pressable
       style={({ pressed }) => [s.card, pressed && href ? { opacity: 0.85 } : null]}
@@ -242,6 +256,7 @@ function NoticeCard({ n, href, onOpen }: { n: TeamNotice; href: string | undefin
         </View>
       )}
       {!!n.body && <Text style={s.body}>{n.body}</Text>}
+      {ask && <AssistantAskActions a={ask} onDone={(state) => onAnswered(n.id, state)} />}
       {!!n.imageUrl && <Image source={{ uri: n.imageUrl }} style={s.image} resizeMode="cover" accessibilityIgnoresInvertColors />}
     </Pressable>
   );

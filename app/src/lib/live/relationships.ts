@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 
 import * as api from '@/lib/api';
-import { liveMode, rememberUser, toLocal, toServer } from '@/lib/live';
+import { liveMode, onAccountChange, rememberUser, toLocal, toServer } from '@/lib/live';
 import { onLine } from '@/lib/live/live-line';
 import {
   RULES_DEFAULT,
@@ -63,6 +63,12 @@ export const useHeartSteps = () => useSyncExternalStore(subscribe, () => steps);
 export type CoupleLook = { partnerId: string; level: number; rights: string[]; cover: string | null };
 let couple: CoupleLook | null = null;
 let coupleRead = false;
+// Another account on this phone starts from nothing: never the last one's partner in its chats.
+onAccountChange(() => {
+  couple = null;
+  coupleRead = false;
+  subs.forEach((f) => f());
+});
 /**
  * My partner's look when `userId` is my partner (null otherwise). Reads my relationship once a session if no screen
  * has yet; İlişki Merkezi and the others keep it fresh.

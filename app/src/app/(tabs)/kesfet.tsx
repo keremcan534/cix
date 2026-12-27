@@ -1,18 +1,18 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from '@/lib/router';
-import { memo, useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
-import { FlatList, Image, Modal, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
+import { AppState, FlatList, Image, Linking, Modal, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/text';
 import { Art } from '@/components/Art';
 import { countryArt } from '@/data/rooms-ui';
 import { SCENES } from '@/components/fx/scenes';
-import { Backdrop, StillRow } from '@/components/fx/surface';
-import { Button, LevelBubble, StateIcon, VerifiedBadge, VipBadge } from '@/components/ui';
+import { Backdrop } from '@/components/fx/surface';
+import { Button, StateIcon } from '@/components/ui';
 import { roomById, USERS, userById, type User } from '@/data/mock';
-import { COUNTRIES, DISCOVER_PROMO, DISCOVER_SHORTCUTS, REAL_PERSON, countryOf, preciseKm } from '@/data/social-ui';
+import { COUNTRIES, DISCOVER_PROMO, DISCOVER_SHORTCUTS, countryOf, preciseKm } from '@/data/social-ui';
 import { charmRankBoost } from '@/data/charm';
 import { wealthCharmOf } from '@/data/profile';
 import { useGreet } from '@/components/use-greet';
@@ -22,20 +22,25 @@ import { inTone } from '@/lib/tone';
 import { firstName, greetingFor } from '@/lib/greeting';
 import { RowSkeleton, Skeletons } from '@/components/fx/skeleton';
 import { EmojiIcon, Icon3D } from '@/components/Icon3D';
-import { similarity } from '@/lib/similarity';
 import { Photo } from '@/components/photo';
 import { liveMode, oneOnOneOpen, reloadDiscoverPeople, useDiscoverPeople, useDiscoverState } from '@/lib/live';
 import { boosts, levelsOf } from '@/lib/live/levels';
 import { cityDistanceText, distanceOf } from '@/lib/live/distances';
+import { nearby, useNearbyPlace } from '@/lib/live/nearby';
+import type { NearbyPlace } from '@/lib/live/nearby-core';
+import { isOff } from '@/lib/remote-config';
+import { useRemoteConfig } from '@/lib/remote-control';
 import type { DiscoverList } from '@/lib/api';
+import { PersonRow } from '@/components/person-row';
 import { MessagePrefsButton } from '@/components/message-prefs';
 import { LANG, shown } from '@/lib/i18n';
+import { useIsFocused } from 'expo-router';
 
 
 const TABS = ['Ana Sayfa', 'Yakındakiler', 'Öne çıkanlar', 'Çevrim içi', 'Yeni kullanıcılar'] as const;
 type Tab = (typeof TABS)[number];
-/** The server list each tab reads in a live build (Yakındakiler and Çevrim içi narrow Ana Sayfa's). */
-const LIST_OF: Record<Tab, DiscoverList> = { 'Ana Sayfa': 'home', Yakındakiler: 'home', 'Çevrim içi': 'home', 'Öne çıkanlar': 'featured', 'Yeni kullanıcılar': 'new' };
+/** The server list each tab reads in a live build (Çevrim içi narrows Ana Sayfa's). */
+const LIST_OF: Record<Tab, DiscoverList> = { 'Ana Sayfa': 'home', Yakındakiler: 'near', 'Çevrim içi': 'home', 'Öne çıkanlar': 'featured', 'Yeni kullanıcılar': 'new' };
 type Filters = { country: string };
 type Row = { kind: 'user'; user: User } | { kind: 'promo' };
 
@@ -79,14 +84,30 @@ export default function DiscoverScreen() {
   const [hour] = useState(() => new Date().getHours());
   // A live build lists real people from the server (no sample profiles; distances by city: lib/live/distances).
   const live = liveMode();
-  const list = LIST_OF[tab];
+  // Before Yakındakiler is turned on there is nothing to read for it.
+  const needsOptIn = tab === 'Yakındakiler' && !settings.cityDiscovery;
+  const list = needsOptIn ? 'home' : LIST_OF[tab];
   const serverPeople = useDiscoverPeople(list);
   const peopleState = useDiscoverState(list);
   const pool = live ? (serverPeople ?? []) : USERS;
   const { colors, dark, tone } = useTheme();
   const styles = useStyles();
-  // Nearby discovery only with the user's opt-in; blocked users never show up (spec §8.3, PRIV-01).
-  const needsOptIn = tab === 'Yakındakiler' && !settings.cityDiscovery;
+  // Nearby discovery only with the user's opt-in (needsOptIn); blocked users never show up (spec §8.3, PRIV-01).
+  // By the phone's approximate place (docs/YAKINDAKILER.md): looked up when the tab is in front, and when the app comes
+  // back to it (the permission may have changed in the phone's settings). The phone's question comes only from a press.
+  const config = useRemoteConfig();
+  const byPhone = live && !isOff(config, 'nearby');
+  const place = useNearbyPlace();
+  const focused = useIsFocused();
+  const nearFront = byPhone && focused && tab === 'Yakındakiler' && settings.cityDiscovery;
+  useEffect(() => {
+    if (!nearFront) return;
+    const look = () => void nearby.open().then((moved) => moved && void reloadDiscoverPeople('near'));
+    look();
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && look());
+    return () => sub.remove();
+  }, [nearFront]);
+  const askPlace = () => void nearby.ask().then((moved) => moved && void reloadDiscoverPeople('near'));
   const showDistance = tab === 'Yakındakiler' || settings.cityDiscovery;
 
   const base = pool.filter((u) => !blocked.has(u.id) && matches(me, u) && (filters.country === 'ALL' || countryOf(u) === filters.country));
@@ -94,8 +115,8 @@ export default function DiscoverScreen() {
   const users =
     tab === 'Yakındakiler'
       ? live
-        ? // My city: the same text, or what the server reads as one city ('İzmit' and 'Kocaeli', lib/live/distances).
-          base.filter((u) => !!me.city && (!!distanceOf(u.id)?.sameCity || u.city.toLocaleLowerCase('tr-TR') === me.city.toLocaleLowerCase('tr-TR')))
+        ? // The server's list: nearest first, then my city (server/api/nearby.mjs nearPage).
+          base
         : base.filter((u) => u.distanceKm < 20).sort((a, b) => a.distanceKm - b.distanceKm)
       : tab === 'Çevrim içi'
         ? base.filter((u) => u.online)
@@ -204,7 +225,8 @@ export default function DiscoverScreen() {
               </View>
             )}
 
-            {tab === 'Yakındakiler' && settings.cityDiscovery && (
+            {tab === 'Yakındakiler' && settings.cityDiscovery && byPhone && <PlaceRow place={place} onAsk={askPlace} onOff={() => setSetting('cityDiscovery', false)} />}
+            {tab === 'Yakındakiler' && settings.cityDiscovery && !byPhone && (
               <View style={styles.cityRow}>
                 <Ionicons name="location" size={13} color={colors.green} />
                 <Text style={styles.cityText}>Şehir bazlı keşif açık · kesin konumun paylaşılmaz</Text>
@@ -216,7 +238,24 @@ export default function DiscoverScreen() {
           </View>
         }
         ListEmptyComponent={
-          needsOptIn ? (
+          needsOptIn && byPhone ? (
+            <View style={styles.placeCard}>
+              <View style={styles.placeIcon}>
+                <Ionicons name="location-outline" size={32} color={glass.pink} />
+              </View>
+              <Text style={styles.placeTitle}>Yakınındaki kişileri gör</Text>
+              <Text style={styles.placeText}>Sana yakın kişileri göstermek için telefonunun yaklaşık konumunu kullanırız. Tam yerin alınmaz, haritada görünmezsin.</Text>
+              <Button
+                title="Devam et"
+                style={{ alignSelf: 'stretch' }}
+                onPress={() => {
+                  setSetting('cityDiscovery', true);
+                  askPlace();
+                }}
+              />
+              <Text style={styles.placeSmall}>İzin vermezsen liste, profilindeki şehre göre gelir.</Text>
+            </View>
+          ) : needsOptIn ? (
             <View style={styles.optIn}>
               <StateIcon name="location-outline" tone="social" />
               <Text style={{ color: colors.text, fontWeight: '800', fontSize: 16, textAlign: 'center' }}>Yakındakileri görmek için şehir bazlı keşfi aç</Text>
@@ -246,7 +285,11 @@ export default function DiscoverScreen() {
                 {live && serverPeople === null
                   ? 'Kişiler yükleniyor…'
                   : live && tab === 'Yakındakiler' && !me.city
-                    ? 'Yakındakileri görmek için profiline şehrini ekle.'
+                    ? byPhone
+                      ? place === 'on'
+                        ? 'Yakınında şu an kimse yok. Biraz sonra tekrar bak.'
+                        : 'Yakındakileri görmek için konumunu aç ya da profiline şehrini ekle.'
+                      : 'Yakındakileri görmek için profiline şehrini ekle.'
                     : tab === 'Çevrim içi'
                       ? 'Şu an çevrim içi kimse yok. Biraz sonra tekrar bak.'
                       : tab === 'Öne çıkanlar'
@@ -262,7 +305,7 @@ export default function DiscoverScreen() {
           item.kind === 'promo' ? (
             <PromoCard />
           ) : (
-            <UserRow
+            <PersonRow
               user={item.user}
               me={me}
               charm={charmOf(item.user)}
@@ -280,6 +323,30 @@ export default function DiscoverScreen() {
 
       <FilterSheet visible={filterOpen} filters={filters} onChange={setFilters} onClose={() => setFilterOpen(false)} />
     </SafeAreaView>
+  );
+}
+
+/** The line over Yakındakiler: how the list was made, and what changes it (Kapat, the phone's question or its settings). */
+function PlaceRow({ place, onAsk, onOff }: { place: NearbyPlace; onAsk: () => void; onOff: () => void }) {
+  const styles = useStyles();
+  const { colors } = useTheme();
+  const on = place === 'on';
+  const text = on
+    ? 'Yaklaşık konumun açık · tam yerin alınmaz'
+    : place === 'finding'
+      ? 'Konumuna bakılıyor…'
+      : place === 'none'
+        ? 'Konumun bulunamadı · şehrine göre gösteriliyor'
+        : 'Şehrine göre gösteriliyor';
+  const act = on || place === 'finding' ? { title: 'Kapat', go: onOff } : place === 'denied' ? { title: 'Konumu aç', go: () => void Linking.openSettings() } : { title: place === 'none' ? 'Tekrar dene' : 'Konumu aç', go: onAsk };
+  return (
+    <View style={styles.cityRow}>
+      <Ionicons name={on ? 'location' : 'location-outline'} size={13} color={on ? colors.green : colors.textDim} />
+      <Text style={styles.cityText}>{text}</Text>
+      <Pressable onPress={act.go} hitSlop={10} accessibilityRole="button">
+        <Text style={{ color: on || place === 'finding' ? colors.textDim : colors.primaryText, fontWeight: '700', fontSize: 12 }}>{act.title}</Text>
+      </Pressable>
+    </View>
   );
 }
 
@@ -370,110 +437,6 @@ function QuickTile({ id, title, subtitle, emoji, colors: fill, count, onPress }:
     </Pressable>
   );
 }
-
-/** "%75 benzer": a pink ring when it's a good match (its words deep pink: pink this small is too faint), plum below half. */
-function MatchChip({ score }: { score: number }) {
-  const { glass } = useTheme();
-  const styles = useStyles();
-  const good = score >= 50;
-  return (
-    <View style={[styles.matchChip, { borderColor: good ? glass.pink : glass.plum }]} accessibilityLabel={`Yüzde ${score} benzer`}>
-      <Text style={[styles.matchText, { color: good ? glass.deep : glass.plum }]} numberOfLines={1}>
-        %{score} benzer
-      </Text>
-    </View>
-  );
-}
-
-/** A person's card. Memoised: the list is drawn with every change of the store, a card only with its own. */
-const UserRow = memo(function UserRow({
-  user,
-  me,
-  charm,
-  distance,
-  greeted,
-  onGreet,
-  isFollowing,
-  onToggleFollow,
-}: {
-  user: User;
-  me: User;
-  charm: number;
-  distance: string | null;
-  greeted: boolean;
-  onGreet: (user: User) => void;
-  isFollowing: boolean;
-  onToggleFollow: (id: string) => void;
-}) {
-  const female = user.gender === 'Kadın';
-  const { colors, glass, tone } = useTheme();
-  const styles = useStyles();
-  const sim = similarity(me, user);
-  return (
-    // A pink glass card (the owner's design): photo, name and level, age and match, then Selam or Sohbet and Takip.
-    // No interests here (the client: they're on the profile; the cards stay short, so more people fit on the screen).
-    <StillRow>
-    <Pressable style={({ pressed }) => [styles.card, pressed && { opacity: 0.92 }]} onPress={() => router.push(`/kullanici/${user.id}`)}>
-      <View>
-        <Photo uri={user.avatar} kind="face" style={[styles.photo, user.online && styles.photoOnline]} />
-        {user.online && <View style={styles.onlineDot} />}
-      </View>
-      <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
-        <View style={styles.nameRow}>
-          <Text style={styles.name} numberOfLines={1}>
-            {user.name}
-          </Text>
-          {REAL_PERSON.has(user.id) ? (
-            <View accessibilityLabel="Gerçek kişi, doğrulandı">
-              <Ionicons name="checkmark-circle" size={16} color={colors.green} />
-            </View>
-          ) : (
-            user.verified && <VerifiedBadge size={16} />
-          )}
-          {user.vip && <VipBadge />}
-          {/* Beside the name (the owners, 25 Nov 2026), the same bubble as everywhere (17 Dec 2026); level 0 has nothing to show. */}
-          {charm > 0 && <LevelBubble kind="charm" level={charm} />}
-        </View>
-        <View style={styles.chips}>
-          {!!distance && (
-            <View style={styles.chip}>
-              <Text style={styles.chipText}>{distance}</Text>
-            </View>
-          )}
-          {/* An age or gender the person didn't give stays out (never "0", never a guessed icon). */}
-          {(!!user.gender || user.age > 0) && (
-            <View style={styles.chip}>
-              {!!user.gender && <Art name={female ? 'cinsiyet-kadin' : 'cinsiyet-erkek'} size={15} />}
-              {user.age > 0 && <Text style={styles.chipText}>{user.age}</Text>}
-            </View>
-          )}
-          <MatchChip score={sim.score} />
-        </View>
-      </View>
-      <View style={styles.cardSep} />
-      <View style={styles.actions}>
-        <Pressable onPress={() => onGreet(user)} hitSlop={6} accessibilityRole="button" accessibilityLabel={greeted ? `${user.name} ile sohbet` : `${user.name} kişisine selam ver`}>
-          {greeted ? (
-            <View style={styles.chatBtn}>
-              <Ionicons name="chatbubble-ellipses" size={15} color={glass.pink} />
-              <Text style={styles.chatText}>Sohbet</Text>
-            </View>
-          ) : (
-            <LinearGradient colors={[inTone(tone, '#FF4A86'), inTone(tone, '#D8175E')]} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={styles.hiBtn}>
-              <Ionicons name="hand-left" size={15} color="#fff" />
-              <Text style={styles.hiText}>Selam</Text>
-            </LinearGradient>
-          )}
-        </Pressable>
-        <Pressable onPress={() => onToggleFollow(user.id)} hitSlop={6} style={[styles.followBtn, isFollowing && styles.followOn]} accessibilityRole="button" accessibilityLabel={isFollowing ? `${user.name}, takiptesin. Takibi bırak` : `${user.name} kişisini takip et`}>
-          <Ionicons name={isFollowing ? 'heart' : 'heart-outline'} size={15} color={isFollowing ? glass.pink : glass.ink} />
-          <Text style={[styles.followText, isFollowing && { color: glass.deep }]}>{isFollowing ? 'Takipte' : 'Takip et'}</Text>
-        </Pressable>
-      </View>
-    </Pressable>
-    </StillRow>
-  );
-});
 
 function PromoCard() {
   const room = roomById(DISCOVER_PROMO.roomId);
@@ -608,45 +571,15 @@ const useStyles = makeStyles(({ glass, colors, lift, dark, edge }) => ({
   filterDot: { position: 'absolute', top: 2, right: 0, width: 8, height: 8, borderRadius: 4, backgroundColor: colors.primary },
   activeFilters: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 16, marginTop: 4, backgroundColor: colors.card, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8, ...lift },
   activeText: { flex: 1, color: colors.text, fontSize: 12 },
-  cityRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginHorizontal: 16, marginTop: 4 },
+  cityRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginHorizontal: 16, marginTop: 4, marginBottom: 10 },
   cityText: { flex: 1, color: colors.textDim, fontSize: 12 },
+  // Yakındakiler's first opening: what the phone will ask, on the same glass as the cards.
+  placeCard: { alignItems: 'center', gap: 8, marginHorizontal: 16, marginTop: 6, paddingHorizontal: 18, paddingVertical: 16, borderRadius: 22, backgroundColor: glass.fill, borderWidth: 1.5, borderColor: glass.rim, boxShadow: glass.shadow },
+  placeIcon: { width: 58, height: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center', backgroundColor: glass.tint },
+  placeTitle: { color: glass.ink, fontFamily: fonts.display, fontSize: 17, textAlign: 'center' },
+  placeText: { color: glass.plum, fontSize: 13, lineHeight: 18, textAlign: 'center', marginBottom: 4 },
+  placeSmall: { color: glass.plum, fontSize: 12, textAlign: 'center' },
   optIn: { alignItems: 'center', gap: 10, padding: 24, marginTop: 20 },
-  // A person on a pink glass card .
-  card: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginHorizontal: 16,
-    marginBottom: 8,
-    padding: 8,
-    borderRadius: 20,
-    backgroundColor: glass.fill,
-    borderWidth: 1.5,
-    borderColor: glass.rim,
-    boxShadow: glass.shadow,
-  },
-  photo: { width: 64, height: 64, borderRadius: 16, backgroundColor: glass.well },
-  photoOnline: { borderWidth: 2, borderColor: '#F25FA8' },
-  onlineDot: { position: 'absolute', right: -2, bottom: -2, width: 16, height: 16, borderRadius: 8, backgroundColor: '#22C55E', borderWidth: 2.5, borderColor: glass.fill },
-  // One line of fixed height (owners, 15 Dec 2026): a name in decorated letters (tall symbols, other scripts) made the
-  // line taller and pushed that card's chips and photo out of line with the others. The name shrinks and ends in "…";
-  // the badges beside it keep their size and never wrap below it.
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 22, overflow: 'hidden' },
-  name: { color: glass.ink, fontFamily: fonts.display, fontSize: 16, lineHeight: 21, height: 21, maxWidth: 130, flexShrink: 1, includeFontPadding: false },
-  chips: { flexDirection: 'row', gap: 5, alignItems: 'center', flexWrap: 'wrap' },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: glass.white, borderWidth: 1, borderColor: glass.line, borderRadius: 999, paddingHorizontal: 6, paddingVertical: 2 },
-  chipText: { color: glass.ink, fontSize: 12 },
-  matchChip: { backgroundColor: glass.white, borderWidth: 1.5, borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1 },
-  matchText: { fontSize: 12, fontWeight: '800' },
-  cardSep: { width: 1, alignSelf: 'stretch', marginVertical: 8, backgroundColor: glass.line },
-  actions: { gap: 5, alignItems: 'stretch', width: 82 },
-  hiBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, borderRadius: 999, paddingVertical: 7, boxShadow: '0 3px 8px rgba(216,23,94,0.35)' },
-  hiText: { color: '#fff', fontWeight: '800', fontSize: 14 },
-  chatBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, borderRadius: 999, paddingVertical: 6, backgroundColor: glass.white, borderWidth: 1, borderColor: glass.line },
-  chatText: { color: glass.ink, fontWeight: '800', fontSize: 14 },
-  followBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, borderRadius: 999, paddingVertical: 5 },
-  followOn: { backgroundColor: glass.tint },
-  followText: { color: glass.ink, fontSize: 13, fontWeight: '700' },
   promoWrap: { marginHorizontal: 16, marginVertical: 10 },
   promo: { borderRadius: 20, padding: 14, gap: 12, borderWidth: 1, borderColor: colors.border },
   promoTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },

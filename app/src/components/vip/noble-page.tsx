@@ -310,10 +310,7 @@ export function NoblePage({ onTier }: { onTier?: (tier: number) => void } = {}) 
               { text: 'Vazgeç', style: 'cancel' },
               {
                 text: 'Al',
-                onPress: () => {
-                  if (!buyNoble(t.tier, p.days)) return;
-                  showAlert(`${t.emoji} ${t.name} oldun!`, `${daysText(p.days)} boyunca ${count.have} hak senin.`);
-                },
+                onPress: () => void buyNoble(t.tier, p.days, () => showAlert(`${t.emoji} ${t.name} oldun!`, `${daysText(p.days)} boyunca ${count.have} hak senin.`)),
               },
             ]);
           }}

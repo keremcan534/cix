@@ -120,7 +120,7 @@ describe('itiraz ayrıntısı: karar neye dayanıyor', () => {
     for (let i = 0; i < 3; i++) {
       const r = await signUp(`Şikâyetçi ${i}`);
       reporters.push(await noOf(r));
-      assert.equal((await call('POST', '/api/report', { type: 'user', id: u.user.id, reason: 'Taciz / hakaret', note: i === 0 ? 'Bana küfretti' : '' }, r.session))[0], 200);
+      assert.equal((await call('POST', '/api/report', { type: 'user', id: u.user.id, reason: 'Taciz / hakaret', note: i === 0 ? 'Bana küfretti' : '', lines: [{ text: 'merhaba' }, { text: 'kötü söz', picked: true }] }, r.session))[0], 200);
     }
     const [s] = await q("SELECT id FROM user_sanctions WHERE user_id = $1 AND source = 'auto'", [u.user.id]);
     assert.ok(s, 'otomatik susturma');
@@ -130,6 +130,7 @@ describe('itiraz ayrıntısı: karar neye dayanıyor', () => {
     assert.deepEqual(d.trigger.reports.map((x) => x.reporterNo).sort(), [...reporters].sort());
     assert.equal(d.trigger.reports.find((x) => x.note)?.note, 'Bana küfretti');
     assert.equal(d.trigger.reports[0].reason, 'Taciz / hakaret');
+    assert.deepEqual(d.trigger.reports[0].lines.map((l) => [l.place, l.text]), [['room', 'kötü söz']], 'yalnız şikâyet edilen satır');
     assert.equal(d.policy.step, 1);
     assert.equal(d.policy.violationsBefore, 0);
     assert.ok(d.policy.steps.length >= 1 && d.policy.windowDays > 0);

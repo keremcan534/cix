@@ -2,7 +2,7 @@
   "expo": {
     "name": "Similar Club",
     "slug": "similar-club",
-    "version": "1.2.9",
+    "version": "1.2.11",
     "runtimeVersion": {
       "policy": "appVersion"
     },
@@ -119,15 +119,29 @@
         }
       ],
       "./plugins/with-no-media-read",
+      "./plugins/with-ad-measure",
       "./plugins/with-animated-webp",
       "./plugins/with-large-heap",
       "./plugins/with-safe-text-input",
+      "./plugins/with-image-cache",
       [
         "expo-secure-store",
         {
           "faceIDPermission": "Similar Club, hesabının güvenliği için Face ID kullanabilir."
         }
       ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Yakındakiler'de sana yakın kişileri göstermek için yaklaşık konumunu kullanırız. Tam yerin alınmaz ve kimseye gösterilmez.",
+          "locationAlwaysAndWhenInUsePermission": "Yakındakiler'de sana yakın kişileri göstermek için yaklaşık konumunu kullanırız. Tam yerin alınmaz ve kimseye gösterilmez.",
+          "locationAlwaysPermission": "Yakındakiler'de sana yakın kişileri göstermek için yaklaşık konumunu kullanırız. Tam yerin alınmaz ve kimseye gösterilmez.",
+          "motionUsagePermission": false,
+          "locationFullAccuracyPermission": false,
+          "isIosReducedAccuracyByDefault": true
+        }
+      ],
+      "./plugins/with-coarse-location",
       "expo-apple-authentication",
       "./plugins/with-google-ios",
       [

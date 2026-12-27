@@ -10,6 +10,7 @@ import { GiftShowFx } from '@/components/fx/gift-show';
 import { GiftVideoFx, type giftVideoOf } from '@/components/fx/video-fx';
 import { ChatFeed } from '@/components/room/chat-feed';
 import { GiftCombo } from '@/components/room/gift-combo';
+import { LuckyStrips, type LuckyStrip } from '@/components/room/lucky-banner';
 import { GiftAnimation, type ChatMsg } from '@/components/room/parts';
 import { RocketShow } from '@/components/room/room-rocket';
 import type { Animation } from '@/data/animations';
@@ -51,6 +52,13 @@ export const GiftAir = memo(function GiftAir({ bursts, flights }: { bursts: Cell
       {f.length > 0 && <GiftFlights flights={f} onDone={(k) => flights.set((l) => l.filter((x) => x.key !== k))} />}
     </>
   );
+});
+
+/** The Şanslı sends' strips: a long combo counts up on its strip several times a second. */
+export const LuckyAir = memo(function LuckyAir({ strips, under, bottom }: { strips: Cell<LuckyStrip[]>; under?: boolean; bottom?: number }) {
+  const list = useCell(strips);
+  if (!list.length) return null;
+  return <LuckyStrips strips={list} under={under} bottom={bottom} onDone={(k) => strips.set((l) => l.filter((x) => x.key !== k))} />;
 });
 
 /** Whether a stage play goes under the room's mics and chat: a gift's video marked so (Oynatma katmanı). */

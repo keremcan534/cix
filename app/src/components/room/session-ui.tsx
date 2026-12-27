@@ -6,7 +6,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { usePathname } from 'expo-router';
 import { router } from '@/lib/router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Animated, Linking, Modal, PanResponder, Platform, Pressable, ScrollView, View, useWindowDimensions, type LayoutRectangle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -28,6 +28,7 @@ import {
   engineInfo,
   hasOpener,
   hearing,
+  inOutsideCall,
   micBlock,
   micSending,
   onAppState,
@@ -42,6 +43,7 @@ import {
   type RoomSession,
 } from '@/lib/room-session';
 import { saveRoom } from '@/lib/room-session-persist';
+import { SHEET_GAP_MS } from '@/lib/sheet-gap';
 import { useSheetMax } from '@/lib/sheet-space';
 import { SCRIM, colors, edge, radius, semantic, space, type, tonedSheet, inMyTone } from '@/theme';
 import { Photo } from '@/components/photo';
@@ -71,14 +73,15 @@ export function sessionStatus(s: RoomSession, invited = false): { text: string; 
   if (s.status === 'disconnected') return { text: s.everConnected ? 'Bağlantı kesildi' : 'Bağlanılamadı', tone: 'bad', icon: 'cloud-offline' };
   if (s.status === 'reconnecting') return { text: s.everConnected ? 'Yeniden bağlanıyor…' : 'Bağlanılamadı · yeniden deneniyor', tone: 'warn', icon: 'sync' };
   // Joining is shown as the room itself (owners, 29 Nov 2026: no "Bağlanıyor").
-  if (s.interruption === 'phone_call') return { text: 'Telefon görüşmesi · ses duraklatıldı', tone: 'warn', icon: 'call' };
   if (s.interruption === 'focus_loss') return { text: 'Ses başka bir uygulamada', tone: 'warn', icon: 'volume-mute' };
   if (invited) return { text: 'Mikrofon daveti · aç', tone: 'warn', icon: 'mic' };
   if (s.micWant && micSending(s)) return { text: 'Mikrofonun açık', tone: 'live', icon: 'mic' };
   if (s.micWant) {
     const block = micBlock(s);
+    if (block === 'phone_call') return { text: 'Aramadasın · mikrofonun kapalı', tone: 'warn', icon: 'call' };
     return { text: block ? MIC_BLOCK_LABEL[block] : 'Mikrofonun açık', tone: 'warn', icon: 'mic-off' };
   }
+  if (inOutsideCall(s) && !s.soundOff) return { text: 'Aramadasın · oda sesi kapalı', tone: 'warn', icon: 'call' };
   if (s.seated) return { text: 'Mikrofonun kapalı', tone: 'calm', icon: 'mic-off' };
   if (s.soundOff) return { text: 'Oda sesi kapalı', tone: 'calm', icon: 'volume-mute' };
   return { text: 'Dinliyorsun', tone: 'live', icon: 'headset' };
@@ -110,6 +113,12 @@ class MiniDrag {
     this.screen = { w, h, top, bottom };
   }
   private off = { x: 0, y: 0 };
+  /** Its own place moved up by `dy` (another tab's button under it): a card the finger moved stays where it was left. */
+  lift(dy: number) {
+    if (!dy || (!this.off.x && !this.off.y)) return;
+    this.off = { x: this.off.x, y: this.off.y + dy };
+    this.xy.setValue(this.off);
+  }
   reset() {
     this.off = { x: 0, y: 0 };
     this.xy.setValue(this.off);
@@ -165,6 +174,11 @@ export function MiniRoom({ session }: { session: RoomSession }) {
   useEffect(() => {
     drag.setScreen(win.width, win.height, insets.top, insets.bottom);
   }, [drag, win.width, win.height, insets.top, insets.bottom]);
+  const placedAt = useRef(bottom);
+  useEffect(() => {
+    if (!atTop) drag.lift(bottom - placedAt.current);
+    placedAt.current = bottom;
+  }, [bottom, atTop, drag]);
   useEffect(() => drag.reset(), [atTop, drag]);
 
   if (compact)
@@ -289,8 +303,15 @@ export function SwitchDialog() {
 export function EndedDialog({ session }: { session: RoomSession }) {
   const kicked = session.endReason === 'kicked';
   const { title, body } = endedText(session);
+  // On iPhone once a sheet that was open when the room ended has gone: opened in the same moment it never showed, and
+  // the room stayed on the screen with nothing to tap (lib/sheet-gap).
+  const [shown, setShown] = useState(Platform.OS !== 'ios');
+  useEffect(() => {
+    const t = setTimeout(() => setShown(true), SHEET_GAP_MS);
+    return () => clearTimeout(t);
+  }, []);
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={dismissEnded}>
+    <Modal visible={shown} transparent animationType="fade" onRequestClose={dismissEnded}>
       <View style={s.centerDim}>
         <View style={s.dialog} accessibilityViewIsModal>
           <Ionicons name={kicked ? 'remove-circle' : 'radio'} size={28} color={semantic.danger} />
@@ -379,7 +400,11 @@ export function SessionBanner({ session }: { session: RoomSession }) {
   if (line && (session.status !== 'connecting' || offline || slowJoin)) {
     text = line.text;
     if (line.bad) tone = 'bad';
-  } else if (session.interruption === 'phone_call') text = 'Telefon görüşmesi: oda sesi duraklatıldı.';
+  } else if (block === 'phone_call')
+    text = session.soundOff
+      ? 'Aramadasın: odadaki mikrofonun kapalı, arama bitince kendiliğinden açılır.'
+      : 'Aramadasın: mikrofonun ve oda sesi kapalı, arama bitince kendiliğinden açılır.';
+  else if (inOutsideCall(session) && !session.soundOff) text = 'Aramadasın: oda sesi kapalı, arama bitince kendiliğinden açılır.';
   else if (session.interruption === 'focus_loss') text = 'Ses başka bir uygulamada.';
   else if (block === 'permission') text = 'Mikrofon izni yok; konuşmak için ayarlardan izin ver.';
   if (!text) return null;

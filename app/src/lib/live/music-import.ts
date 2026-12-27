@@ -35,7 +35,10 @@ export function songOf(a: DeviceAsset): DeviceSong {
 
 /** Songs in A–Z order by title (Turkish letters in their place), the same title by artist. */
 export function sortSongs(list: DeviceSong[]): DeviceSong[] {
-  const c = (a: string, b: string) => a.localeCompare(b, 'tr', { sensitivity: 'base' });
+  // One collator for the whole sort: localeCompare with options makes a new one for every comparison, and a phone with
+  // thousands of songs stood still.
+  const collator = typeof Intl !== 'undefined' && Intl.Collator ? new Intl.Collator('tr', { sensitivity: 'base' }) : null;
+  const c = collator ? collator.compare : (a: string, b: string) => a.localeCompare(b, 'tr', { sensitivity: 'base' });
   return [...list].sort((a, b) => c(a.title, b.title) || c(a.artist, b.artist) || c(a.id, b.id));
 }
 
@@ -69,10 +72,18 @@ const fold = (s: string) =>
  * known, within 2 seconds of each other. A file picked from Dosyalar has no length yet: its name alone decides.
  */
 type Named = { title: string; artist?: string; seconds?: number };
-export function inLibrary(s: Named, lib: Named[]) {
-  const t = fold(s.title);
-  const a = fold(s.artist ?? '');
-  return lib.some((x) => fold(x.title) === t && fold(x.artist ?? '') === a && (!s.seconds || !x.seconds || Math.abs(x.seconds - s.seconds) <= 2));
+export const inLibrary = (s: Named, lib: Named[]) => libraryIndex(lib)(s);
+/** The same question for many songs: the library's names are folded once, not again for every song asked. */
+export function libraryIndex(lib: Named[]): (s: Named) => boolean {
+  const key = (x: Named) => `${fold(x.title)}\n${fold(x.artist ?? '')}`;
+  const lengths = new Map<string, number[]>();
+  for (const x of lib) {
+    const k = key(x);
+    const held = lengths.get(k);
+    if (held) held.push(x.seconds ?? 0);
+    else lengths.set(k, [x.seconds ?? 0]);
+  }
+  return (s) => !!lengths.get(key(s))?.some((n) => !s.seconds || !n || Math.abs(n - s.seconds) <= 2);
 }
 
 /** A song left out of an import and why (shown to the person). */
@@ -90,11 +101,12 @@ export function planImport<T extends { title: string; artist?: string; seconds?:
   const queue: T[] = [];
   const skipped: Skipped[] = [];
   const seen: Named[] = [];
+  const have = libraryIndex(lib);
   for (const s of picked) {
     const name = s.artist ? `${s.artist} - ${s.title}` : s.title;
     const problem = songProblem({ filename: s.filename, seconds: s.seconds ?? 0 });
     if (problem) skipped.push({ name, reason: problem });
-    else if (inLibrary(s, lib)) skipped.push({ name, reason: 'Zaten kütüphanende' });
+    else if (have(s)) skipped.push({ name, reason: 'Zaten kütüphanende' });
     else if (inLibrary(s, seen)) skipped.push({ name, reason: 'İki kez seçildi' });
     else if (queue.length >= left) skipped.push({ name, reason: 'Kütüphanede yer kalmadı' });
     else {

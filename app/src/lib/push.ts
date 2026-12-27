@@ -75,6 +75,18 @@ export function startPush(): Promise<void> {
         return { shouldShowBanner: show, shouldShowList: show, shouldPlaySound: show, shouldSetBadge: false };
       },
     });
+    if (mine !== run) return;
+    // Taps first, before the permission question, the token and the server: on a weak network those take long or fail,
+    // and the message or call that was tapped would open the home page only.
+    for (const s of subs.splice(0)) s.remove();
+    subs.push(N.addNotificationResponseReceivedListener((r) => open(r.notification.request.content.data)));
+    // The tap that opened the app from closed.
+    const first = N.getLastNotificationResponse();
+    if (first) {
+      open(first.notification.request.content.data);
+      // Once: signing in again later doesn't open it a second time.
+      N.clearLastNotificationResponse();
+    }
     const perm = await N.getPermissionsAsync();
     if (!perm.granted && perm.canAskAgain) await N.requestPermissionsAsync();
     let device: string;
@@ -89,14 +101,6 @@ export function startPush(): Promise<void> {
     await send(device);
     if (mine !== run) return;
     subs.push(N.addPushTokenListener((t) => void send(String(t.data))));
-    subs.push(N.addNotificationResponseReceivedListener((r) => open(r.notification.request.content.data)));
-    // The tap that opened the app from closed.
-    const first = N.getLastNotificationResponse();
-    if (first) {
-      open(first.notification.request.content.data);
-      // Once: signing in again later doesn't open it a second time.
-      N.clearLastNotificationResponse();
-    }
   })().catch((e) => {
     if (mine === run) started = null;
     console.warn('[bildirim]', e instanceof Error ? e.message : String(e));

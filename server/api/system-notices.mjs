@@ -11,7 +11,7 @@
 // (system_notice_failures) for the panel. Each category can be switched off (Canlı ayarlar system_notices_off).
 // A woman streamer's notices carry her earnings in detail; the person who paid sees only their own amount, never what
 // the other one earned.
-import { HttpError, auth, db, env } from './core.mjs';
+import { HttpError, auth, canSignIn, db, env } from './core.mjs';
 import { NOTICE_CATEGORIES, NOTICE_LABEL } from './auto-chat-rules.mjs';
 import { unpaidSql } from './earning-rule.mjs';
 import { live } from './live-settings.mjs';
@@ -19,7 +19,7 @@ import { notify } from './push.mjs';
 
 export const SYSTEM_NAME = 'SimilarClub Sistem';
 /** The Similar Ekibi kind an older APK draws each category with (its icon and label). */
-const KIND = { event_reward: 'event', performance: 'notice', quota: 'notice', bond: 'notice', vip: 'notice', rank: 'notice', streamer_rights: 'notice', withdrawal: 'notice', penalty: 'notice', refund: 'notice', security: 'notice' };
+const KIND = { event_reward: 'event', performance: 'notice', quota: 'notice', bond: 'notice', vip: 'notice', rank: 'notice', streamer_rights: 'notice', withdrawal: 'notice', penalty: 'notice', refund: 'notice', security: 'notice', agency_assistant: 'notice' };
 /** Categories that also ring the phone; the rest only wait in the chat. */
 const PUSH = new Set(['voice_call', 'video_call', 'message_reward', 'rocket', 'event_reward', 'bag_gift', 'bonus', 'performance', 'vip', 'rank', 'streamer_rights', 'withdrawal', 'birthday', 'coins_bank', 'topup', 'refund', 'security']);
 
@@ -53,7 +53,7 @@ export async function systemNotice({ target, category, title, body, data = {}, r
     if (live().systemNoticesOff.has(category)) return false;
     const r = await db.query(
       `INSERT INTO team_notices (kind, title, body, link, target, category, ref, data)
-       SELECT $1, $2, $3, $4, u.id, $5, $6, $7 FROM users u WHERE u.id = $8 AND u.deleted_at IS NULL
+       SELECT $1, $2, $3, $4, u.id, $5, $6, $7 FROM users u WHERE u.id = $8 AND ${canSignIn('u')}
        ON CONFLICT (target, ref) WHERE ref IS NOT NULL DO NOTHING RETURNING id`,
       [KIND[category] ?? 'reward', String(title).slice(0, 80), String(body ?? '').slice(0, 1000), link, category, String(ref).slice(0, 120), JSON.stringify(data), target],
     );
