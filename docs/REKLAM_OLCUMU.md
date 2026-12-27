@@ -15,7 +15,8 @@ Ayarlar'da satırı görünmez ve reklam kimliği izni (`AD_ID`) uygulamaya girm
 
 - **İzin:** Giriş ekranında işaretsiz gelen, isteğe bağlı bir kutu; sonradan Ayarlar › Yasal bilgiler › Reklam ölçümü.
   İzin telefona aittir, çıkış yapınca değişmez. İzinden önce olan hiçbir şey sonradan gönderilmez.
-- **İzin geri alınınca** gönderme hemen kapanır, bekleyen olaylar ve SDK'nın telefona yazdığı kimlikler silinir; sonraki açılışta SDK hiç başlamaz. Daha önce
+- **İzin geri alınınca** gönderme hemen kapanır, bekleyen olaylar, SDK'nın telefona yazdığı reklam kimliği ve
+  rastgele kimlik silinir; sonraki açılışta SDK hiç başlamaz. Daha önce
   gönderilen geri alınmaz.
 - **Kapatılanlar:** açılış (`LaunchAPP`), 2. gün (`2Dretention`), satın alma ve abonelik izleme, ekran ve dokunma kaydı,
   ekran görüntüsü, SDK'nın kendi performans ölçümü. Son dördünden bazılarını TikTok kendi sunucusundan açabiliyor; bu
@@ -39,8 +40,9 @@ da izin ilk açılıştan 24 saat sonra geldiyse `InstallApp` kapalı başlar.
 
 ## Açmak için (sahibi)
 
-1. TikTok Events Manager'da uygulamanın sayfası › Ayarlar › **App Secret** değerini kopyala. Sohbete ya da dosyaya yazma.
-2. GitHub › `cix` › Settings › Environments › **play** › Add environment secret. Ad: `TIKTOK_APP_SECRET`, değer: kopyaladığın.
+1. TikTok Events Manager'da uygulamanın sayfası › Ayarlar › TikTok Uygulama Etkinlik SDK'sı › **Uygulama Gizli
+   Anahtarını göster**; değeri kopyala. Sohbete ya da dosyaya yazma.
+2. GitHub › `cix` › Settings › Environments › **play** › Add environment secret. Ad: `TIKTOK_APP_SECRET`, değer: kopyaladığın. (27 Aralık'ta girildi.)
 3. Play Console › Uygulama içeriği › **Reklam kimliği**: "Evet"; amaç: Reklam veya pazarlama, Analiz.
 4. Play Console › **Veri güvenliği**: aşağıdaki satırlar.
 5. Site › Gizlilik Politikası (tr ve en): "reklam izleme SDK'sı yok" cümlesi değişir. Yerine: "İzin verirsen, reklamımızdan
@@ -57,6 +59,17 @@ Kapatmak: gizliyi silip yeni sürüm çıkarmak. Yayındaki sürümde uzaktan ka
 | Cihaz ya da diğer kimlikler | Evet | **Evet** | Reklam kimliği isteğe bağlı | Reklam veya pazarlama, Analiz (öncekilere ek) |
 | Uygulama etkileşimleri | Evet | **Evet** | Kurulum ve üyelik bildirimi isteğe bağlı | Reklam veya pazarlama, Analiz (öncekilere ek) |
 | Tanılama | **Evet** | **Evet** | İsteğe bağlı | Analiz (SDK'nın kendi hata kaydı) |
+
+## Denenen (27 Aralık 2026, küçültülmüş derleme, sanal telefon, TikTok'a bağlantı kapalı)
+
+SDK'nın göndermek için telefona yazdığı olaylara bakıldı:
+
+- İzin yokken SDK'nın hiçbir dosyası oluşmadı. İzin verilen temiz kurulumda yalnız `InstallApp`.
+- Eski sürümün üstüne güncellemede `InstallApp` yok. Yeni hesapta bir `Registration`; aynı hesapla yeniden girişte artmadı.
+- Ayarlar'dan kapatınca bekleyen olay ve kimlikler silindi, yeniden açılışta geri gelmedi.
+- Anahtarsız derlemede izin kutusu ve `AD_ID` izni yok.
+
+Denenmeyen: gerçek telefon, TikTok'a gerçekten ulaşma, Google Play'den kurulum, satın alma.
 
 ## Beklenen sonuçlar (gerçek TikTok hesabıyla henüz denenmedi)
 

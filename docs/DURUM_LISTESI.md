@@ -833,4 +833,5 @@ Sahiplerin isteğiyle Ayarlar'dan şunlar kalktı:
 
 - TikTok reklamından gelen kurulum ve üyelik TikTok'a bildirilir; yalnız izin verenlerde, yalnız Android'de. Anahtar
   (`TIKTOK_APP_SECRET`) girilene kadar kapalıdır: izin sorulmaz, SDK başlamaz. [`REKLAM_OLCUMU.md`](REKLAM_OLCUMU.md)
-- Yazıldı, telefonda denenmedi.
+- Küçültülmüş derlemeyle sanal telefonda denendi (TikTok'a bağlantı kapalıyken); gerçek telefonda ve TikTok panelinde
+  denenmedi.
