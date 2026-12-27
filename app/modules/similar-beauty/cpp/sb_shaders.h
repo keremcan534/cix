@@ -184,21 +184,21 @@ vec4 f_final(vec2 uv, vec2 at, vec4 col) FN {
     if (p[1].x > 0.0) {
       // Under the eyes: up to the cheek's own light, and the blue-grey turned to skin.
       float k = m.b * p[1].x * dark;
-      float lift = clamp(fb.x * 0.99 - y, 0.0, 0.15) * 0.85 + 0.028;
+      float lift = clamp(fb.x * 0.99 - y, 0.0, 0.18) * 0.95 + 0.050;
       vec3 t = mix(c, soft + vec3(fine) * 0.5, 0.65);
       float ty = luma(t) + lift;
       vec3 warm = vec3(ty + 1.403 * fb.z, ty - 0.344 * fb.y - 0.714 * fb.z, ty + 1.773 * fb.y);
-      c = mix(c, mix(t + vec3(lift), warm, 0.45), k * 0.85);
+      c = mix(c, mix(t + vec3(lift), warm, 0.55), k * 0.95);
     }
     if (p[1].y > 0.0) {
       float k = m.a * p[1].y * dark;
       float cy = luma(c);
-      float up = clamp(max(y, fb.x * 0.96) - cy, 0.0, 0.16);
-      c = mix(c, mix(c, soft, 0.75) + vec3(up * 0.75), k);
+      float up = clamp(max(y, fb.x * 0.96) - cy, 0.0, 0.20);
+      c = mix(c, mix(c, soft, 0.92) + vec3(up * 0.95), k);
     }
     if (p[0].y > 0.0) {
       // Whitening: a logarithmic lift that keeps the lights from burning out, and a little less yellow and red.
-      float b = 1.0 + 1.7 * p[0].y;
+      float b = 1.0 + 2.8 * p[0].y;
       vec3 up = log(c * (b - 1.0) + vec3(1.0)) / log(b);
       // Most of the skin's own colour stays with it, a touch rosier: lifted alone it turns to chalk.
       float uy = luma(up);
@@ -208,8 +208,8 @@ vec4 f_final(vec2 uv, vec2 at, vec4 col) FN {
     }
     if (p[0].z > 0.0) {
       // A healthy shine: the soft light of the skin over itself, strongest where the light already falls.
-      float hi = smoothstep(fb.x * 0.92, fb.x * 1.32, y);
-      vec3 g = (soft * (0.14 + 0.42 * hi) + vec3(0.17 * hi * hi)) * p[0].z;
+      float hi = smoothstep(fb.x * 0.84, fb.x * 1.26, y);
+      vec3 g = (soft * (0.22 + 0.58 * hi) + vec3(0.25 * hi * hi)) * p[0].z;
       c = mix(c, vec3(1.0) - (vec3(1.0) - c) * (vec3(1.0) - g), body);
     }
     if (m.g > 0.004 && (p[0].w > 0.0 || p[1].z > 0.0)) {
@@ -221,14 +221,14 @@ vec4 f_final(vec2 uv, vec2 at, vec4 col) FN {
         // Eyes: the white whiter, the iris deeper and brighter; the pupil and the lashes stay dark.
         float k = m.g * p[0].w;
         float white = smoothstep(0.20, 0.42, cy / max(fb.x, 0.2)) * smoothstep(0.35, 0.7, grey);
-        vec3 w = mix(c, vec3(cy), 0.5) * 1.06 + vec3(0.13) * (1.0 - cy);
-        vec3 i = vec3(cy) + (c - vec3(cy)) * 1.35 + (c - soft) * 0.5 + vec3(0.17 * smoothstep(0.05, 0.28, cy));
+        vec3 w = mix(c, vec3(cy), 0.6) * 1.08 + vec3(0.20) * (1.0 - cy);
+        vec3 i = vec3(cy) + (c - vec3(cy)) * 1.55 + (c - soft) * 0.7 + vec3(0.27 * smoothstep(0.05, 0.28, cy));
         c = mix(c, mix(i, w * 1.10, white), k);
       } else {
         // Teeth: bright and not red; the tongue and the lips are neither.
         float t = smoothstep(0.42, 0.68, cy / max(fb.x, 0.2)) * smoothstep(0.42, 0.62, grey) * m.g * p[1].z;
         vec3 w = mix(c, vec3(cy * 1.0, cy * 0.995, cy * 0.985), 0.72);
-        c = mix(c, w + (vec3(1.0) - w) * 0.22, t * 0.9);
+        c = mix(c, w + (vec3(1.0) - w) * 0.36, t * 0.95);
       }
     }
   }

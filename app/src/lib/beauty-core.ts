@@ -144,10 +144,10 @@ export const lookStrength = (s: BeautyState, look: LookId) => s.strengths[look] 
 
 /** One-tap sets: they change the Güzellik tab only; the filter stays as it is. */
 export const SETS = [
-  { id: 'dogal', name: 'Doğal', values: { smooth: 38, whiten: 12, glow: 12, darkCircles: 25, brightEyes: 15 } },
-  { id: 'taze', name: 'Taze', values: { smooth: 50, whiten: 24, glow: 22, darkCircles: 45, smileLines: 25, slimFace: 18, bigEyes: 14, brightEyes: 28, teeth: 25 } },
-  { id: 'isiltili', name: 'Işıltılı', values: { smooth: 62, whiten: 32, glow: 42, darkCircles: 60, smileLines: 40, slimFace: 30, graceful: 20, bigEyes: 26, noseSlim: 20, brightEyes: 42, teeth: 40, clarity: 12 } },
-  { id: 'sahne', name: 'Sahne', values: { smooth: 72, whiten: 36, glow: 34, darkCircles: 70, smileLines: 55, slimFace: 42, graceful: 30, jaw: 25, bigEyes: 38, noseSlim: 34, lips: 18, brightEyes: 55, teeth: 55, contrast: 10, saturation: 10, bgBlur: 35 } },
+  { id: 'dogal', name: 'Doğal', values: { smooth: 38, whiten: 10, glow: 10, darkCircles: 22, brightEyes: 12 } },
+  { id: 'taze', name: 'Taze', values: { smooth: 50, whiten: 20, glow: 18, darkCircles: 40, smileLines: 22, slimFace: 14, bigEyes: 12, brightEyes: 22, teeth: 20 } },
+  { id: 'isiltili', name: 'Işıltılı', values: { smooth: 62, whiten: 27, glow: 34, darkCircles: 52, smileLines: 35, slimFace: 24, graceful: 16, bigEyes: 22, noseSlim: 16, brightEyes: 34, teeth: 32, clarity: 12 } },
+  { id: 'sahne', name: 'Sahne', values: { smooth: 72, whiten: 32, glow: 30, darkCircles: 62, smileLines: 48, slimFace: 34, graceful: 24, jaw: 22, bigEyes: 32, noseSlim: 26, lips: 14, brightEyes: 44, teeth: 42, contrast: 10, saturation: 10, bgBlur: 35 } },
 ] as const satisfies readonly { id: string; name: string; values: BeautyState['values'] }[];
 export type SetId = (typeof SETS)[number]['id'];
 /** A ready set at `strength` (100: as it is listed), in place of whatever the Güzellik tab was at. */

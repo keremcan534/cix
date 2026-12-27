@@ -27,24 +27,24 @@ void bumps_of(const P3 *p, const float *v, float k, std::vector<Bump> &out) {
   // --- Face
   const float slim = v[SB_SLIM_FACE] + 0.35f * v[SB_GRACEFUL], grace = v[SB_GRACEFUL];
   if (slim > 0) {
-    both(mid(132, 58), mid(361, 288), 0.34f, 0.40f, 0.057f * slim);
-    both(mid(172, 136), mid(397, 365), 0.32f, 0.32f, 0.052f * slim);
+    both(mid(132, 58), mid(361, 288), 0.34f, 0.40f, 0.096f * slim);
+    both(mid(172, 136), mid(397, 365), 0.33f, 0.33f, 0.088f * slim);
   }
   if (grace > 0) {
-    both(mid(150, 149), mid(379, 378), 0.26f, 0.24f, 0.050f * grace, -0.006f * grace);
-    add(xy(p[152]), 0.26f, 0.26f, ey * (0.018f * w * grace));
+    both(mid(150, 149), mid(379, 378), 0.29f, 0.27f, 0.074f * grace, -0.010f * grace);
+    add(xy(p[152]), 0.26f, 0.26f, ey * (0.026f * w * grace));
   }
-  if (v[SB_JAW] > 0) both(mid(58, 172), mid(288, 397), 0.27f, 0.27f, 0.066f * v[SB_JAW], -0.008f * v[SB_JAW]);
-  if (v[SB_CHEEKBONES] > 0) both(mid(123, 116), mid(352, 345), 0.24f, 0.20f, 0.052f * v[SB_CHEEKBONES]);
-  if (v[SB_CHEEKS] > 0) both(mid(213, 192), mid(433, 416), 0.28f, 0.26f, 0.060f * v[SB_CHEEKS]);
-  if (v[SB_SMALL_FACE] > 0) add(xy(p[5]), 1.00f, 1.20f, {0, 0}, -0.11f * v[SB_SMALL_FACE], -0.11f * v[SB_SMALL_FACE]);
-  if (v[SB_NARROW_FACE] > 0) add(xy(p[5]), 0.95f, 1.35f, {0, 0}, -0.13f * v[SB_NARROW_FACE], 0);
-  if (v[SB_SMALL_HEAD] > 0) add(xy(p[168]), 1.75f, 1.95f, {0, 0}, -0.15f * v[SB_SMALL_HEAD], -0.15f * v[SB_SMALL_HEAD]);
-  if (v[SB_CHIN] != 0) add(xy(p[152]) + ey * (0.02f * w), 0.40f, 0.34f, ey * (0.058f * w * v[SB_CHIN]));
-  if (v[SB_FOREHEAD] != 0) add(mid(151, 10), 0.62f, 0.36f, ey * (-0.055f * w * v[SB_FOREHEAD]));
-  if (v[SB_HAIRLINE] != 0) add(xy(p[10]) - ey * (0.10f * w), 0.66f, 0.34f, ey * (0.060f * w * v[SB_HAIRLINE]));
+  if (v[SB_JAW] > 0) both(mid(58, 172), mid(288, 397), 0.31f, 0.30f, 0.088f * v[SB_JAW], -0.012f * v[SB_JAW]);
+  if (v[SB_CHEEKBONES] > 0) both(mid(123, 116), mid(352, 345), 0.28f, 0.23f, 0.074f * v[SB_CHEEKBONES]);
+  if (v[SB_CHEEKS] > 0) both(mid(213, 192), mid(433, 416), 0.31f, 0.29f, 0.084f * v[SB_CHEEKS]);
+  if (v[SB_SMALL_FACE] > 0) add(xy(p[5]), 1.00f, 1.20f, {0, 0}, -0.19f * v[SB_SMALL_FACE], -0.19f * v[SB_SMALL_FACE]);
+  if (v[SB_NARROW_FACE] > 0) add(xy(p[5]), 0.95f, 1.35f, {0, 0}, -0.22f * v[SB_NARROW_FACE], 0);
+  if (v[SB_SMALL_HEAD] > 0) add(xy(p[168]), 1.75f, 1.95f, {0, 0}, -0.23f * v[SB_SMALL_HEAD], -0.23f * v[SB_SMALL_HEAD]);
+  if (v[SB_CHIN] != 0) add(xy(p[152]) + ey * (0.02f * w), 0.40f, 0.34f, ey * (0.100f * w * v[SB_CHIN]));
+  if (v[SB_FOREHEAD] != 0) add(mid(151, 10), 0.62f, 0.31f, ey * (-0.090f * w * v[SB_FOREHEAD]));
+  if (v[SB_HAIRLINE] != 0) add(xy(p[10]) - ey * (0.10f * w), 0.66f, 0.34f, ey * (0.110f * w * v[SB_HAIRLINE]));
   if (v[SB_MIDFACE] != 0) {
-    add(xy(p[2]) + ey * (0.12f * w), 0.62f, 0.52f, ey * (-0.040f * w * v[SB_MIDFACE]));
+    add(xy(p[2]) + ey * (0.12f * w), 0.62f, 0.52f, ey * (-0.078f * w * v[SB_MIDFACE]));
   }
 
   // --- Eyes: right (picture's left) then left
@@ -54,35 +54,35 @@ void bumps_of(const P3 *p, const float *v, float k, std::vector<Bump> &out) {
     P2 c = (o + i + xy(p[ring[s][2]]) + xy(p[ring[s][3]])) * 0.25f;
     float out_ = s ? 1.f : -1.f, sd = std::min(1.f, s ? right : left);
     float big = v[SB_BIG_EYES] + 0.25f * grace;
-    if (big > 0) add(c, 0.25f, 0.21f, {0, 0}, 0.24f * big, 0.27f * big);
-    if (v[SB_ROUND_EYES] > 0) add(c, 0.22f, 0.17f, {0, 0}, 0.04f * v[SB_ROUND_EYES], 0.36f * v[SB_ROUND_EYES]);
-    if (v[SB_EYE_DISTANCE] != 0) add(c, 0.27f, 0.24f, ex * (out_ * 0.034f * w * v[SB_EYE_DISTANCE] * sd));
-    if (v[SB_EYE_LIFT] != 0) add(c, 0.27f, 0.24f, ey * (-0.034f * w * v[SB_EYE_LIFT]));
+    if (big > 0) add(c, 0.25f, 0.21f, {0, 0}, 0.35f * big, 0.39f * big);
+    if (v[SB_ROUND_EYES] > 0) add(c, 0.22f, 0.17f, {0, 0}, 0.10f * v[SB_ROUND_EYES], 0.50f * v[SB_ROUND_EYES]);
+    if (v[SB_EYE_DISTANCE] != 0) add(c, 0.27f, 0.24f, ex * (out_ * 0.062f * w * v[SB_EYE_DISTANCE] * sd));
+    if (v[SB_EYE_LIFT] != 0) add(c, 0.27f, 0.24f, ey * (-0.060f * w * v[SB_EYE_LIFT]));
     if (v[SB_EYE_TILT] != 0) {
-      add(o, 0.17f, 0.16f, ey * (-0.034f * w * v[SB_EYE_TILT]));
-      add(i, 0.11f, 0.11f, ey * (0.012f * w * v[SB_EYE_TILT]));
+      add(o, 0.17f, 0.16f, ey * (-0.038f * w * v[SB_EYE_TILT]));
+      add(i, 0.11f, 0.11f, ey * (0.018f * w * v[SB_EYE_TILT]));
     }
-    if (v[SB_INNER_CORNER] > 0) add(i, 0.11f, 0.10f, ex * (-out_ * 0.030f * w * v[SB_INNER_CORNER] * sd));
-    if (v[SB_OUTER_CORNER] > 0) add(o, 0.14f, 0.12f, ex * (out_ * 0.040f * w * v[SB_OUTER_CORNER] * sd));
+    if (v[SB_INNER_CORNER] > 0) add(i, 0.11f, 0.10f, ex * (-out_ * 0.046f * w * v[SB_INNER_CORNER] * sd));
+    if (v[SB_OUTER_CORNER] > 0) add(o, 0.14f, 0.12f, ex * (out_ * 0.050f * w * v[SB_OUTER_CORNER] * sd));
   }
 
   // --- Nose
   if (v[SB_NOSE_SLIM] > 0) {
     float n = v[SB_NOSE_SLIM] * (0.35f + 0.65f * front);
-    add(mid(4, 2), 0.25f, 0.24f, {0, 0}, -0.30f * n, 0);
-    add(xy(p[197]), 0.19f, 0.26f, {0, 0}, -0.16f * n, 0);
+    add(mid(4, 2), 0.25f, 0.24f, {0, 0}, -0.50f * n, 0);
+    add(xy(p[197]), 0.19f, 0.26f, {0, 0}, -0.28f * n, 0);
   }
-  if (v[SB_NOSE_LENGTH] != 0) add(xy(p[4]), 0.22f, 0.24f, ey * (0.036f * w * v[SB_NOSE_LENGTH]));
+  if (v[SB_NOSE_LENGTH] != 0) add(xy(p[4]), 0.22f, 0.24f, ey * (0.068f * w * v[SB_NOSE_LENGTH]));
   if (v[SB_NOSE_LIFT] > 0) {
-    add(mid(1, 2), 0.16f, 0.16f, ey * (-0.026f * w * v[SB_NOSE_LIFT]), -0.08f * v[SB_NOSE_LIFT], 0);
+    add(mid(1, 2), 0.17f, 0.145f, ey * (-0.042f * w * v[SB_NOSE_LIFT]), -0.18f * v[SB_NOSE_LIFT], 0);
   }
 
   // --- Mouth
-  if (v[SB_LIPS] != 0) add(mid(13, 14), 0.30f, 0.19f, {0, 0}, 0.07f * v[SB_LIPS], (v[SB_LIPS] > 0 ? 0.30f : 0.24f) * v[SB_LIPS]);
+  if (v[SB_LIPS] != 0) add(mid(13, 14), 0.30f, 0.19f, {0, 0}, 0.12f * v[SB_LIPS], (v[SB_LIPS] > 0 ? 0.52f : 0.36f) * v[SB_LIPS]);
   if (v[SB_SMILE] > 0) {
     float m = v[SB_SMILE];
-    add(xy(p[61]), 0.16f, 0.15f, ex * (-0.018f * w * m * std::min(1.f, left)) + ey * (-0.036f * w * m));
-    add(xy(p[291]), 0.16f, 0.15f, ex * (0.018f * w * m * std::min(1.f, right)) + ey * (-0.036f * w * m));
+    add(xy(p[61]), 0.16f, 0.15f, ex * (-0.030f * w * m * std::min(1.f, left)) + ey * (-0.060f * w * m));
+    add(xy(p[291]), 0.16f, 0.15f, ex * (0.030f * w * m * std::min(1.f, right)) + ey * (-0.060f * w * m));
   }
 }
 

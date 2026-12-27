@@ -45,6 +45,8 @@ Bir kare: kamera → `cpp/` motoru → (Android'de maske) → LiveKit. Aynı C++
 
 - **Hız denetimi:** motor her karenin süresini ve telefonun ısısını izler; ağırlaşınca adım adım hafifler (yüz noktaları seyrekleşir,
   bulanıklık küçülür, en sonda görüntü bir süre olduğu gibi gider), soğuyunca geri döner. Hiçbir ayar açık değilken kare hiç işlenmez.
+- Güç: 100'de fark açıkça görünür (27 Aralık'ta sahibin isteğiyle artırıldı); şekil katsayıları `sb_warp.cpp`, cilt ve göz `sb_shaders.h` içinde. Katsayı değişirse
+  hazır setlerin sayıları da (`beauty-core.ts` `SETS`) ona göre ayarlanır ki setler doğal kalsın.
 - Ayar eklemek: `sb_params.h` ve `beauty-core.ts` `ENGINE_ORDER` listelerinin **sonuna** (sıra değişirse eski ayarlar karışır; `tests/beauty.test.ts` bakar),
   simge `scripts/beauty-icons.mjs`.
 - Kamera etkilerini takan yer: `app/src/lib/camera-effects.ts`; kamera açıldığı an, ilk kare gitmeden.
