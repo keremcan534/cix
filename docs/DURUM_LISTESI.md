@@ -835,3 +835,17 @@ Sahiplerin isteğiyle Ayarlar'dan şunlar kalktı:
   (`TIKTOK_APP_SECRET`) girilene kadar kapalıdır: izin sorulmaz, SDK başlamaz. [`REKLAM_OLCUMU.md`](REKLAM_OLCUMU.md)
 - Küçültülmüş derlemeyle sanal telefonda denendi (TikTok'a bağlantı kapalıyken); gerçek telefonda ve TikTok panelinde
   denenmedi.
+
+## Google Play puan penceresi (27 Aralık 2026, yeni AAB)
+
+- Google Play'in kendi yıldız verme penceresi uygulamanın içinde açılır. Ne zaman: uygulamayı en az 3 ayrı gün açmış biri,
+  en az 5 dakika kaldığı odadan kendi isteğiyle çıkıp ana sekmelerden birine dönünce, 2,5 saniye sonra. Telefon başına bir kez.
+- Açılmaz: odadan çıkarılana, oda kapanınca, başka odaya geçene, aramadayken, sohbetin, cüzdanın ya da bir formun üstünde.
+- İnternet yoksa ya da Google pencereyi açamazsa hak yanmaz, sonraki uygun çıkışta yeniden denenir.
+- Pencereyi gösterip göstermemeye Google karar verir (kendi sınırı var) ve kimin ne verdiğini uygulamaya söylemez. Bu
+  yüzden panelde sayısı yoktur; puanlar Play Console › Puanlar ve yorumlar'da görünür. Google'ın kuralı gereği öncesinde
+  soru sorulmaz, "puan ver" düğmesi bu pencereyi açmaz, karşılığında ödül verilmez.
+- Yalnız Google Play sürümünde; iPhone'da ve önizleme APK'sında yok. Sunucuda ve panelde değişiklik yok, telefonda
+  tutulan tek şey açılan ilk 3 gün ve sorulduğu an.
+- Kural `app/src/lib/play-review-core.ts`, testi `app/tests/play-review.test.ts`. Telefonda denenmedi: pencere yalnız Google
+  Play'den kurulan sürümde açılır.
