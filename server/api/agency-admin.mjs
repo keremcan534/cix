@@ -70,6 +70,7 @@ import {
   transferView,
   unlinkStreamer,
 } from './agency-ops.mjs';
+import { endAllOf } from './agency-assistants.mjs';
 import { applyTier, calcPending, runPerformance } from './agency-perf.mjs';
 import { PLAY_PAYOUT, insertAgency, payToView, playMoneyOn } from './agency.mjs';
 import { ownAccounts, panelDetail } from './panel.mjs';
@@ -872,6 +873,7 @@ export const agencyAdminRoutes = {
         const ended = await c.query("UPDATE agency_streamers SET ended_at = now(), end_reason = 'agency_closed' WHERE agency_id = $1 AND ended_at IS NULL", [a.id]);
         await c.query('UPDATE agency_parents SET valid_to = now() WHERE agency_id = $1 AND valid_to IS NULL', [a.id]);
         await c.query("UPDATE agency_requests SET status = 'cancelled', decided_at = now() WHERE agency_id = $1 AND status = 'pending'", [a.id]);
+        await endAllOf(c, a.id, x.u.id);
         b.ended = ended.rowCount;
       } else bad('Durum: suspended, approved veya closed');
       // Financial history stays as it is: ledger, commissions and payouts are never touched by a status change.

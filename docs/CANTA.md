@@ -123,7 +123,7 @@ Panelde **Seviye ve VIP › Seviye ve görev ödülleri** › **Ajans rolleri** 
 - Aynı eşya iki kez verilmez: iki rolü aynı eşyayı veren kişi bir tane alır; eşyaya başka yoldan süresiz sahip olan
   (yetkili hediyesi gibi) almaz, rolü bitince de onunki alınmaz.
 - **Rol bitince** (ajans kapanır ya da reddedilir, sahibi değişir, ekipten çıkarılır, asistanlık biter) o rolün verdiği
-  eşya çantadan çıkar ve takılıysa çıkarılır; kişinin başka bir rolü aynı eşyayı veriyorsa kalır. Ajans askıya alınınca
+  eşya çantadan çıkar ve takılıysa çıkarılır (odadaysa oradakiler de hemen görür); kişinin başka bir rolü aynı eşyayı veriyorsa kalır. Ajans askıya alınınca
   eşya kalır. Role yeniden gelen yeniden alır.
 - Kural kaldırılınca o rolde olanların çantasından da çıkar.
 - Nasıl çalışır: rol tablolarındaki her değişiklik (hangi yoldan olursa olsun) veritabanı tetikleyicisiyle kişiyi

@@ -27,7 +27,8 @@
 //    else ("ajans dışından", `outside`) only if they own no agency, stream for no other agency and are on no other
 //    agency's team (a streamer belongs to her own agency). An outside assistant gets no team rights (accessOf reads
 //    staff_assignments only) and, not being a streamer, no commission of their own: only the share of the streamers
-//    they bring. Joining another agency as a streamer ends it (linkStreamer, endOutsideElsewhere).
+//    they bring. Joining another agency as a streamer ends it, for the agency's own people too unless they are still on
+//    its team (linkStreamer, endElsewhere); so does the agency closing (endAllOf).
 //  - The first share starts with the assignment. A change starts the next Monday 00:00 (Türkiye) and comes at most
 //    once a calendar week. Shares never change backwards.
 //  - Removed (or gone from the agency, or the account deleted): no share from then on; the streamers they brought
@@ -81,12 +82,17 @@ export async function outsideWhy(c, userId, agencyId, { self = false } = {}) {
 }
 
 /**
- * Ends the open outside assignments of `userId` in agencies other than `agencyId` (they joined it as a streamer: a
- * streamer belongs to her own agency). The streamers they brought stay where they are.
+ * Ends the open assignments (and offers) of `userId` in agencies other than `agencyId`: they joined it as a streamer, and
+ * a streamer belongs to her own agency, whether she was named from outside the other one or was its own streamer until
+ * now (owners, 28 Dec 2026: left open, it paid nothing and kept every other agency from naming her). One still on the
+ * other agency's team stays. The streamers they brought stay where they are.
  */
-export async function endOutsideElsewhere(c, userId, agencyId) {
+export async function endElsewhere(c, userId, agencyId) {
   const r = await c.query(
-    "UPDATE agency_assistants SET ended_at = now(), end_reason = 'left' WHERE user_id = $1 AND agency_id <> $2 AND outside AND ended_at IS NULL RETURNING id, agency_id, accepted_at",
+    `UPDATE agency_assistants x SET ended_at = now(), end_reason = 'left'
+      WHERE x.user_id = $1 AND x.agency_id <> $2 AND x.ended_at IS NULL
+        AND (x.outside OR NOT EXISTS (SELECT 1 FROM staff_assignments s WHERE s.user_id = x.user_id AND s.agency_id = x.agency_id AND s.revoked_at IS NULL))
+      RETURNING x.id, x.agency_id, x.accepted_at`,
     [userId, agencyId],
   );
   if (!r.rowCount) return 0;
@@ -95,6 +101,13 @@ export async function endOutsideElsewhere(c, userId, agencyId) {
   for (const x of r.rows) {
     if (x.accepted_at) await notice(c, x.agency_id, 'team', `${who} artık ajans asistanı değil`, 'Başka bir ajansa yayıncı olarak katıldı. Getirdiği yayıncılar ajansta kalır; kazançlarından komisyonun tamamı ajansa yazılır.');
   }
+  return r.rowCount;
+}
+
+/** The agency closed: every open assignment and offer in it ends, so its people may be named by another agency. */
+export async function endAllOf(c, agencyId, actor) {
+  const r = await c.query("UPDATE agency_assistants SET ended_at = now(), ended_by = $2, end_reason = 'center' WHERE agency_id = $1 AND ended_at IS NULL", [agencyId, actor]);
+  if (r.rowCount) await closeStale(c, 'r.agency_id = $1', [agencyId]);
   return r.rowCount;
 }
 
