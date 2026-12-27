@@ -131,6 +131,18 @@
           "faceIDPermission": "Similar Club, hesabının güvenliği için Face ID kullanabilir."
         }
       ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Yakındakiler'de sana yakın kişileri göstermek için yaklaşık konumunu kullanırız. Tam yerin alınmaz ve kimseye gösterilmez.",
+          "locationAlwaysAndWhenInUsePermission": "Yakındakiler'de sana yakın kişileri göstermek için yaklaşık konumunu kullanırız. Tam yerin alınmaz ve kimseye gösterilmez.",
+          "locationAlwaysPermission": "Yakındakiler'de sana yakın kişileri göstermek için yaklaşık konumunu kullanırız. Tam yerin alınmaz ve kimseye gösterilmez.",
+          "motionUsagePermission": false,
+          "locationFullAccuracyPermission": false,
+          "isIosReducedAccuracyByDefault": true
+        }
+      ],
+      "./plugins/with-coarse-location",
       "expo-apple-authentication",
       "./plugins/with-google-ios",
       [

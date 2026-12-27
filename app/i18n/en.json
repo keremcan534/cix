@@ -10059,5 +10059,20 @@
  "18 yaşından büyüğüm, reklam ölçümüne izin veriyorum (isteğe bağlı)": "I'm over 18 and I allow ad measurement (optional)",
  "Uygulamayı kurduğun ve üye olduğun, telefonunun reklam kimliği ve cihaz bilgileriyle TikTok'a bildirilir. Ayarlar'dan kapatabilirsin.": "TikTok is told that you installed the app and signed up, with your phone's advertising ID and device details. You can turn it off in Settings.",
  "Reklam ölçümü": "Ad measurement",
- "Açıkken uygulamayı kurduğun ve üye olduğun, telefonunun reklam kimliği ve cihaz bilgileriyle TikTok'a bildirilir. Kapatınca yeni bilgi gitmez.": "When on, TikTok is told that you installed the app and signed up, with your phone's advertising ID and device details. When off, nothing new is sent."
+ "Açıkken uygulamayı kurduğun ve üye olduğun, telefonunun reklam kimliği ve cihaz bilgileriyle TikTok'a bildirilir. Kapatınca yeni bilgi gitmez.": "When on, TikTok is told that you installed the app and signed up, with your phone's advertising ID and device details. When off, nothing new is sent.",
+ "10 km içi": "Within 10 km",
+ "Açıkken konumun kimse için kullanılmaz; herkes yalnız profilindeki şehre göre görür.": "While this is on, your location is not used for anyone; people only see the distance by the city in your profile.",
+ "Konumu aç": "Turn on location",
+ "Konumun bulunamadı · şehrine göre gösteriliyor": "Location not found · showing by your city",
+ "Konumuna bakılıyor…": "Checking your location…",
+ "Sana yakın kişileri göstermek için telefonunun yaklaşık konumunu kullanırız. Tam yerin alınmaz, haritada görünmezsin.": "We use your phone's approximate location to show people near you. Your exact location is not collected and you don't appear on a map.",
+ "Telefonunun yaklaşık konumuna göre; tam yerin alınmaz.": "By your phone's approximate location; your exact location is not collected.",
+ "Uzaklığımı gizle": "Hide my distance",
+ "Yaklaşık konumun açık · tam yerin alınmaz": "Approximate location on · exact location not collected",
+ "Yakındakiler (telefon konumu)": "Nearby (phone location)",
+ "Yakındakileri görmek için konumunu aç ya da profiline şehrini ekle.": "Turn on location or add your city to your profile to see people nearby.",
+ "Yakınında şu an kimse yok. Biraz sonra tekrar bak.": "There's no one near you right now. Check again a little later.",
+ "Yakınındaki kişileri gör": "See people near you",
+ "İzin vermezsen liste, profilindeki şehre göre gelir.": "If you don't allow it, the list goes by the city in your profile.",
+ "Şehrine göre gösteriliyor": "Showing by your city"
 }

@@ -9,6 +9,7 @@
 //   - a sign-in finds it (canSignIn). An older app's sign-in brings it back at once, since it has no screen to ask on; an
 //     app that sends `askRestore` gets 403 { code: 'delete_pending', eraseAt, restoreToken } and asks the person first.
 import { HttpError, db, env, tx } from './core.mjs';
+import { forgetPlace } from './nearby.mjs';
 import { systemNotice } from './system-notices.mjs';
 
 /** Days an account waits after "Hesabı sil"; 0 erases at once. */
@@ -32,6 +33,8 @@ export async function holdAccount(c, id) {
       WHERE id = $1 RETURNING erase_at`,
     [id, DELETE_DAYS],
   );
+  // The phone's location goes at once, not after the wait (nearby.mjs).
+  await forgetPlace(c, id);
   return r.rows[0].erase_at;
 }
 

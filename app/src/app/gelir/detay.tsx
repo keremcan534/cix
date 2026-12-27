@@ -131,6 +131,8 @@ export default function EarningsDetail() {
             keyExtractor={(x) => x.key}
             renderItem={renderItem}
             stickyHeaderIndices={sticky}
+            // Android: the first day heading comes with the rows, and clipping switched off then blanks the app (tests/sticky-lists).
+            removeClippedSubviews={false}
             initialNumToRender={14}
             windowSize={9}
             contentContainerStyle={styles.list}

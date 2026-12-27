@@ -24,6 +24,7 @@ import { GLOBAL_GIFT_AMOUNTS } from './global-gift-rules.mjs';
 import { LUCKY_AMOUNTS } from './lucky-live-rules.mjs';
 import { WIN_NEWS_AMOUNTS } from './win-news-rules.mjs';
 import { DANCE_AMOUNTS } from './dance-rules.mjs';
+import { NEARBY_AMOUNTS } from './nearby-rules.mjs';
 import { GAME_API_AMOUNTS } from './game-provider-rules.mjs';
 import { RANK_AMOUNTS } from './room-rank-rules.mjs';
 import { REL_AMOUNTS, REL_ANNIVERSARIES, REL_LEVELS, REL_STORY_STEPS, REL_TITLES, relAnniversaryListOf, relLevelsOf, relStoryStepsOf, relTitlesOf } from './relationship-rules.mjs';
@@ -33,7 +34,7 @@ import { BIRTHDAY_AMOUNTS, BIRTHDAY_TEXTS } from './birthday-rules.mjs';
 import { CALENDAR_AMOUNTS } from './calendar-rules.mjs';
 
 /** Every feature that can be switched off (features.mjs ROUTES). A stored list naming one no longer here still loads. */
-export const FEATURES = ['gifts', 'purchases', 'topup', 'exchange', 'jeton', 'dm', 'rooms', 'withdraw', 'shop', 'iliski', 'tables', 'beauty'];
+export const FEATURES = ['gifts', 'purchases', 'topup', 'exchange', 'jeton', 'dm', 'rooms', 'withdraw', 'shop', 'iliski', 'tables', 'beauty', 'nearby'];
 export const FEATURE_LABEL = {
   gifts: 'Hediye',
   purchases: 'Jeton satın alma',
@@ -50,6 +51,8 @@ export const FEATURE_LABEL = {
   tables: 'Oyun masası',
   // The camera panel (app: components/beauty): only the app's; no route of its own.
   beauty: 'Güzellik ve filtre',
+  // Yakındakiler by the phone's approximate location (nearby.mjs); off, by the profile cities.
+  nearby: 'Yakındakiler (telefon konumu)',
 };
 /**
  * The app's emergency stop (live-settings-format.ts MONEY_STOP) as admin builds before the shop moved to the
@@ -223,6 +226,8 @@ export function defaultsOf(e = process.env) {
     ...Object.fromEntries(Object.entries(WIN_NEWS_AMOUNTS).map(([k, x]) => [k, x.default])),
     // Dans Pisti (dance.mjs): off until every level's dance is there.
     ...Object.fromEntries(Object.entries(DANCE_AMOUNTS).map(([k, x]) => [k, x.default])),
+    // Yakındakiler (nearby.mjs): how far it looks.
+    ...Object.fromEntries(Object.entries(NEARBY_AMOUNTS).map(([k, x]) => [k, x.default])),
     // Destek'te yapay zekâ yanıtı (support-ai-rules.mjs SUPPORT_AI_AMOUNTS): off; its limits in dollars.
     ...Object.fromEntries(Object.entries(SUPPORT_AI_AMOUNTS).map(([k, x]) => [k, x.default])),
     // Otomatik mesaj (auto-chat-rules.mjs): the spec's numbers and texts, every part on, every SimilarClub Sistem notice on.
@@ -1121,6 +1126,7 @@ const OFF_EFFECT = {
   shop: 'Mağazadan alım durur (eski uygulamalar dahil); alınmış ürünler kalır ve giyilebilir.',
   tables: 'Odalarda yeni oyun masası açılamaz, el dağıtılmaz; süren el biter.',
   beauty: 'Görüntülü aramada ve odadaki kamerada güzellik ve filtre düğmesi gizlenir, görüntü olduğu gibi gider; maske çalışır, seçilen ayarlar telefonda kalır.',
+  nearby: 'Yakındakiler telefonun konumunu sormaz, yalnız profildeki şehre göre gösterir; uzaklıklar da şehirden hesaplanır.',
 };
 
 /**
@@ -2154,6 +2160,7 @@ export const REGISTRY = {
   ...roomEntries(LUCKY_AMOUNTS),
   ...roomEntries(WIN_NEWS_AMOUNTS),
   ...roomEntries(DANCE_AMOUNTS),
+  ...roomEntries(NEARBY_AMOUNTS),
   ...gameApiEntries(SUPPORT_AI_AMOUNTS),
   ...autoEntries(),
   ...assistantEntries(),
@@ -2358,6 +2365,7 @@ export function snapshotOf(rows = [], e = process.env, { v = 0 } = {}) {
     ...Object.fromEntries(Object.entries(LUCKY_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
     ...Object.fromEntries(Object.entries(WIN_NEWS_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
     ...Object.fromEntries(Object.entries(DANCE_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
+    ...Object.fromEntries(Object.entries(NEARBY_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
     ...Object.fromEntries(Object.entries(SUPPORT_AI_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
     autoChatOff: readOnlySet(val('auto_chat_off')),
     ...Object.fromEntries(Object.entries(AUTO_CHAT).map(([k, x]) => [x.field, val(k)])),

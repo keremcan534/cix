@@ -137,6 +137,7 @@ import { momentRoutes } from './moments.mjs';
 import { oneOnOneRoutes, startCallSweep, stopCallSweep } from './one-on-one.mjs';
 import { callLogRoutes } from './call-log.mjs';
 import { privacyRoutes, startPrivacyPerks, stopPrivacyPerks } from './privacy.mjs';
+import { nearbyRoutes, startNearby, stopNearby } from './nearby.mjs';
 import { notifyPrefsRoutes } from './notify-prefs.mjs';
 import { purchaseRoutes } from './purchases.mjs';
 import { pkRoutes } from './pk.mjs';
@@ -498,6 +499,7 @@ const routes = {
   ...systemNoticeRoutes,
   ...oneOnOneRoutes,
   ...privacyRoutes,
+  ...nearbyRoutes,
   ...notifyPrefsRoutes,
   ...callLogRoutes,
   ...eventRoutes,
@@ -792,6 +794,7 @@ function shutdown(signal) {
   stopRankNotices();
   stopFineDebts();
   stopPrivacyPerks();
+  stopNearby();
   stopLevelDecay();
   stopRoleGifts();
   stopGuardSweep();
@@ -893,6 +896,7 @@ registerReadiness('RANK_EXCLUSIVE_GIFT_CATALOG', () => hasRankGifts(true), { gat
 addCatalogPack(rankEmojiPack);
 // Gizlilik as a VIP / Rütbe right: a lapsed right puts its setting back (privacy.mjs).
 startPrivacyPerks();
+startNearby();
 startLevelDecay();
 // Ajans rol hediyeleri: agency owners', teams' and assistants' items squared with their roles (role-gifts.mjs).
 startRoleGifts();

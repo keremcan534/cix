@@ -802,10 +802,13 @@ export type ServerMe = ServerUser & ServerProfile & { role?: string; messageRigh
 /** How far someone is from me by our two profile cities (server/api/city-coords.mjs), rounded: never a location.
  *  Null when either city is unknown or their profile is private to me; an older server sends none. */
 export type CityDistance = { km: number; sameCity: boolean };
+/** By the two phones' approximate places (server/api/nearby.mjs), up to the next 10 km: sent only when both have one. It is
+ *  the one to show then; `distance` stays the cities'. */
+export type NearDistance = { km: number };
 /** `followers` / `following`: totals; `oneWay`: the same without the people who follow each other (friends), as the
  *  profile shows them (lib/follow-ties tieCounts; an older server sends none). */
 /** `genderVerified`: their gender check passed (server verify.mjs genderChecked), yes or no; an older server sends none. */
-export type PublicUser = { id: string; name: string } & ServerProfile & { genderVerified?: boolean } & { followers: number; following: number; oneWay?: { followers: number; following: number }; isFollowing: boolean; blockedByMe: boolean } & Partial<ProfileMore> & { distance?: CityDistance | null } & {
+export type PublicUser = { id: string; name: string } & ServerProfile & { genderVerified?: boolean } & { followers: number; following: number; oneWay?: { followers: number; following: number }; isFollowing: boolean; blockedByMe: boolean } & Partial<ProfileMore> & { distance?: CityDistance | null; near?: NearDistance } & {
   /** Asked with `card` (userProfile): their medal ids; unchecked, lib/person-card medalIds reads them. */
   medals?: unknown;
   /** Ses tanıtımı (server/api/voice-intro.mjs): their clip or null; an older server sends none. Unchecked: lib/voice-intro-core parseVoice. */
@@ -987,10 +990,16 @@ export type HiddenVisitor = { visits: number; lastAt: string };
 export const myVisitors = () => call<{ count: number; visitors: ServerVisitor[] | null; hidden?: HiddenVisitor[]; days?: number }>('GET', '/api/me/visitors');
 export const follow = (to: string, on: boolean) => call<{ following: boolean }>('POST', '/api/follow', { to, follow: on }).then((r) => r.following);
 /** Keşfet: real people, most recently active first, with how far each is from me by city (no location). */
-export type DiscoverUser = { id: string; name: string } & ServerProfile & { online: boolean; levels?: Levels; country?: string | null; distance?: CityDistance | null; /** They turned "Ana Sayfa'da öne çıkma" off: their Yankı doesn't lift them (sent only then). */ noBoost?: boolean };
-/** Keşfet's lists (server/api/social.mjs): most recently active, newest accounts, or who 1v1 lifts. */
-export type DiscoverList = 'home' | 'new' | 'featured';
+export type DiscoverUser = { id: string; name: string } & ServerProfile & { online: boolean; levels?: Levels; country?: string | null; distance?: CityDistance | null; near?: NearDistance; /** They turned "Ana Sayfa'da öne çıkma" off: their Yankı doesn't lift them (sent only then). */ noBoost?: boolean };
+/** Keşfet's lists (server/api/social.mjs): most recently active, newest accounts, who 1v1 lifts, or Yakındakiler (nearest first, then my city). */
+export type DiscoverList = 'home' | 'new' | 'featured' | 'near';
 export const discover = (list: DiscoverList = 'home') => call<{ users: DiscoverUser[] }>('GET', `/api/discover${list === 'home' ? '' : `?list=${list}`}`).then((r) => r.users);
+/** Yakındakiler (server/api/nearby.mjs): my place as the middle of a cell (lib/near-cell), its deletion, and Uzaklığımı gizle. */
+export type MyNearby = { hidden: boolean; located: boolean };
+export const myNearby = () => call<MyNearby>('GET', '/api/me/nearby');
+export const sendNearPlace = (cell: { lat: number; lon: number }) => call<MyNearby>('POST', '/api/me/nearby/location', cell);
+export const forgetNearPlace = () => call<MyNearby>('DELETE', '/api/me/nearby/location');
+export const hideNearDistance = (hidden: boolean) => call<MyNearby>('PATCH', '/api/me/nearby', { hidden });
 /** Blocking also ends follows both ways on the server; the other person is not told. */
 export const block = (to: string, on: boolean) => call<{ blocked: boolean }>('POST', '/api/block', { to, block: on }).then((r) => r.blocked);
 export const followingList = () => call<{ users: UserCard[] }>('GET', '/api/following').then((r) => r.users);

@@ -14,7 +14,7 @@ import type { MomentComment } from '@/data/social-ui';
 import { showAlert } from '@/lib/alert';
 import { newRef } from '@/lib/api';
 import { message, toLocal } from '@/lib/live';
-import { cityDistanceText } from '@/lib/live/distances';
+import { cityDistanceText, shownDistance } from '@/lib/live/distances';
 import { dropComment, dropMoment, onMomentChange, sendComment, toggleLike, withChange } from '@/lib/live/moment-list';
 import * as live from '@/lib/live/moments';
 import { useApp } from '@/store';
@@ -159,7 +159,7 @@ export function useLiveMomentCards(items: live.LiveMoment[] | null, profileOf?: 
         vipLook={isMe ? settings : item.author}
         frameId={item.author.frame ?? undefined}
         showDistance={settings.cityDiscovery}
-        distanceText={cityDistanceText(item.author.distance)}
+        distanceText={cityDistanceText(shownDistance(item.author.distance, item.author.near))}
         liked={item.liked}
         likeCount={item.likes}
         timeLabel={live.agoText(item.createdAt)}

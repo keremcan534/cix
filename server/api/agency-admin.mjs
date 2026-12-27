@@ -232,8 +232,8 @@ async function backfillGiftIncome(full) {
 }
 
 /**
- * Runs the periodic work once: gift income a failed write left out, missed commissions, closing periods past their
- * grace days, the week's agency levels (once), transfer decision timeouts. Safe to run any number of times. Each step
+ * Runs the periodic work once: gift income a failed write left out, missed commissions, the week's agency levels
+ * (once), closing periods past their grace days, transfer decision timeouts. Safe to run any number of times. Each step
  * on its own: one that fails is logged (out.failed) and the steps after it still run. `fullBackfill`: the whole 35
  * days of gift income now (staff ran the jobs), not only the last hours.
  */
@@ -270,6 +270,13 @@ export async function runJobs(now = new Date(), { fullBackfill = false } = {}) {
     out.calc = await calcPending();
   });
   const { values: s } = await settingsAt(db);
+  // Ajans seviyeleri (agency-levels.mjs): the week that ended is settled once. They replaced the performance
+  // engine's monthly run, which no longer sets any rate (24 Nov 2026).
+  // Before the periods close: a referral reward goes into the week it is for, and that week's money opens with it. With
+  // period_close_days 0 the week closed first and the rewards waited a week more (28 Dec 2026).
+  await step('levels', async () => {
+    out.levels = await settleLevels(now);
+  });
   await step('periods', async () => {
     // A row written in the other kind of period (the period was changed, or a weekly level written with its incomes'
     // older period) moves to the current kind first (alignOpenPeriods).
@@ -283,11 +290,6 @@ export async function runJobs(now = new Date(), { fullBackfill = false } = {}) {
         out.closed.push(period);
       }
     }
-  });
-  // Ajans seviyeleri (agency-levels.mjs): the week that ended is settled once. They replaced the performance
-  // engine's monthly run, which no longer sets any rate (24 Nov 2026).
-  await step('levels', async () => {
-    out.levels = await settleLevels(now);
   });
   // Transfer timeouts: the agency a streamer leaves did not answer in time → its approval is given by the rule.
   await step('timeouts', async () => {

@@ -5,7 +5,7 @@
 
 // The server's list (live-registry.mjs FEATURES; tests/remote-config keeps them equal): one missing here is dropped
 // from featuresOff, so no screen can say it is off.
-export const FEATURES = ['gifts', 'purchases', 'topup', 'exchange', 'jeton', 'dm', 'rooms', 'withdraw', 'shop', 'iliski', 'tables', 'beauty'] as const;
+export const FEATURES = ['gifts', 'purchases', 'topup', 'exchange', 'jeton', 'dm', 'rooms', 'withdraw', 'shop', 'iliski', 'tables', 'beauty', 'nearby'] as const;
 export type Feature = (typeof FEATURES)[number];
 
 /** The welcome screen's ways in. `dev` = this device's development account (test servers only); `apple` = iPhone only;
@@ -126,6 +126,7 @@ const LABEL: Record<Feature, string> = {
   iliski: 'İlişki',
   tables: 'Oyun masası',
   beauty: 'Güzellik ve filtre',
+  nearby: 'Yakındakiler (telefon konumu)',
 };
 export const featureLabel = (f: Feature) => LABEL[f];
 
