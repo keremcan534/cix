@@ -1,17 +1,24 @@
-// Güzellik filtresi and Maske (video calls, Android), both on my camera: skin smoothing and brightening at the strength
-// I choose (android/, BeautyEffect), then the mask I choose so I can't be recognized (MaskEffect: a masquerade over the
-// eyes, the face in big blocks, or an emoji over it; while the phone finds no face, the whole picture goes in blocks).
+// Güzellik ve filtre and Maske, both on my camera (docs/GUZELLIK.md): the beauty engine (cpp/, shared by android/ and
+// ios/) makes what the panel asks for (skin, face, eyes, picture, a colour look), then on Android the mask I choose so I
+// can't be recognized (MaskEffect: a masquerade over the eyes, the face in big blocks, or an emoji over it; while the
+// phone finds no face, the whole picture goes in blocks).
 // They are WebRTC video effects: a camera track gets them with `mediaStreamTrack._setVideoEffects(videoEffects())`.
-// Not on iOS or the web: there they do nothing.
+// Everything happens on the phone; nothing of a face is kept or sent. Not on the web: there they do nothing.
 import { requireOptionalNativeModule } from 'expo';
 
 /** What covers my face: nothing, a masquerade over the eyes, the face in big blocks, an emoji over it. */
 export type MaskKind = 'off' | 'eyes' | 'mosaic' | 'emoji';
 
-// registerMask and setMask are missing in an APK from before the mask (a newer JS update can run on it).
+/** The engine's own report: its step (0 all of it .. 4 resting), a frame's mean ms, the faces it follows. */
+export type BeautyStats = { step: number; ms: number; faces: number; meshMs: number; frames: number };
+
+// registerMask and setMask are missing on iPhone; configure is missing in an APK from before the engine.
 const native = requireOptionalNativeModule<{
   register(): boolean;
-  setStrength(value: number): void;
+  setStrength?(value: number): void;
+  configure?(values: number[], look: number[], lookStrength: number): void;
+  original?(): Promise<string | null>;
+  stats?(): number[] | null;
   registerMask?(): boolean;
   setMask?(kind: MaskKind): void;
 }>('SimilarBeauty');
@@ -20,7 +27,7 @@ const native = requireOptionalNativeModule<{
 export const BEAUTY_EFFECT = 'similar-beauty';
 export const MASK_EFFECT = 'similar-mask';
 
-/** Makes the effect known to WebRTC; false where there is none (iOS, web, an older app build). */
+/** Makes the effect known to WebRTC; false where there is none (the web, an older app build). */
 export function registerBeauty(): boolean {
   try {
     return native?.register() ?? false;
@@ -29,12 +36,37 @@ export function registerBeauty(): boolean {
   }
 }
 
-/** 0 (off) to 100. */
-export function setBeautyStrength(value: number) {
+/** Whether this build has the whole panel, not just the old smoothing. */
+export const hasEngine = () => registerBeauty() && typeof native?.configure === 'function';
+
+/** The settings on my camera from its next frame: lib/beauty-core toEngine. All 0 and no look: the frames pass untouched. */
+export function setBeauty(values: number[], look: number[], lookStrength: number) {
   try {
-    native?.setStrength(Math.max(0, Math.min(100, Math.round(value))));
+    if (native?.configure) native.configure(values, look, lookStrength);
+    else native?.setStrength?.(Math.max(0, Math.min(100, Math.round((values[0] ?? 0) * 100))));
   } catch {
     // No filter on this phone.
+  }
+}
+
+/**
+ * My camera's picture as it was before the effects, small, as a data address: what "Karşılaştır" shows me while I hold
+ * it. The others go on seeing the picture with its effects. Null when no camera is running.
+ */
+export async function originalPicture(): Promise<string | null> {
+  try {
+    return (await native?.original?.()) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function beautyStats(): BeautyStats | null {
+  try {
+    const s = native?.stats?.();
+    return s && s.length >= 5 ? { step: s[0], ms: s[1], faces: s[2], meshMs: s[3], frames: s[4] } : null;
+  } catch {
+    return null;
   }
 }
 

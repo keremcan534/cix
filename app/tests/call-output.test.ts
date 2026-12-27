@@ -55,7 +55,7 @@ describe('Aramada sesin çıktığı yer', () => {
 
   test('arama başlarken ses açılmadan önce seçilir, bitince oda eskisine döner', () => {
     const src = read('src/lib/call-media.ts');
-    const join = src.slice(src.indexOf('export async function joinCallMedia'), src.indexOf('type CameraTrack'));
+    const join = src.slice(src.indexOf('export async function joinCallMedia'), src.indexOf('callCamera(() =>'));
     assert.ok(join.indexOf('setOutput(') > 0 && join.indexOf('setOutput(') < join.indexOf("holdAudio('call')"), 'önce ahize, sonra ses');
     const leave = src.slice(src.indexOf('export function leaveCallMedia'), src.indexOf('export function setCallMic'));
     assert.match(leave, /endOutput\(/);

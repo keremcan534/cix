@@ -20,7 +20,7 @@ const store = ((globalThis as { __asyncStore?: Map<string, string> }).__asyncSto
 const sent: string[] = [];
 const native: Record<string, unknown> = {
   register: () => true,
-  setStrength: () => {},
+  configure: () => {},
   registerMask: () => true,
   setMask: (kind: string) => void sent.push(kind),
 };

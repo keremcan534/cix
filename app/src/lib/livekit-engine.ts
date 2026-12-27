@@ -39,6 +39,8 @@ export type LiveKitConfig = {
   /** Native: start / stop the phone's audio session around a room. */
   onRoomOpen?: () => Promise<void> | void;
   onRoomClosed?: () => Promise<void> | void;
+  /** Native: my camera is about to open (its effects go on it, lib/camera-effects). */
+  onCamera?: () => void;
   /** Native: the room's audio keeps going in the background right now (Android foreground service, webrtc-globals). */
   backgroundAudio?: () => boolean;
   /** Native: my mic track is on (the background service then keeps the mic going too). */
@@ -256,6 +258,7 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
     if (r.state !== ConnectionState.Connected) return;
     // A voice mute takes everything I send away, the camera too.
     if (on && !grant(r).canPublish) return;
+    if (on) cfg.onCamera?.();
     r.localParticipant.setCameraEnabled(on, on ? { facingMode: 'user', resolution: VideoPresets.h360.resolution } : undefined).then(
       () => showCams(r),
       (e) => fail('Kamera', e),

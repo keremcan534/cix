@@ -8,7 +8,7 @@
 // names and points pills cover a lower crown's tip.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { ReactNode } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 import { CallVideo } from '@/components/call-video';
 import { Text } from '@/components/text';
@@ -33,6 +33,7 @@ export function StageLayout({
   pkRoom,
   cameraOf,
   videoOf,
+  onBeauty,
   top = SEAT_TOP,
   renderSeat,
 }: {
@@ -47,6 +48,8 @@ export function StageLayout({
   cameraOf: (uid: string) => boolean;
   /** A server room: the seat holder's live camera, drawn over the whole tile (lib/live/room-cams). */
   videoOf?: (uid: string) => TrackRef | null;
+  /** Opens Güzellik ve filtre: the small button on my own tile (none: this phone has no panel). */
+  onBeauty?: () => void;
   /**
    * The px free above the first row's faces (lib/stage-rows stageTop: a row's, SEAT_TOP, wherever the stage gives it).
    */
@@ -87,6 +90,11 @@ export function StageLayout({
           <View style={[st.tileMiddle, { top: middle.y }]}>{renderSeat(x.index, { width: middle.width, size: middle.size, top: middle.top })}</View>
         ) : (
           <View style={st.tileSeat}>{renderSeat(x.index, tileCornerSeat(h))}</View>
+        )}
+        {uid === 'me' && onBeauty && (
+          <Pressable style={st.tileBeauty} onPress={onBeauty} hitSlop={8} accessibilityRole="button" accessibilityLabel="Güzellik ve filtre ayarlarını aç">
+            <Ionicons name="sparkles" size={14} color="#fff" />
+          </Pressable>
         )}
       </View>
     );
@@ -188,6 +196,7 @@ const st = tonedSheet({
   tile: { backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: radius.md, borderWidth: TILE_BORDER, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   tileLive: { borderColor: semantic.live },
   tileIcon: { position: 'absolute', left: 6, top: 6 },
+  tileBeauty: { position: 'absolute', right: 5, top: 5, width: 26, height: 26, borderRadius: 13, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center' },
   tileVideo: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 },
   tileSeat: { position: 'absolute', left: TILE_INSET, bottom: TILE_INSET },
   // The camera-off seat: across the tile, its top where lib/stage-rows tileSeat puts it.
