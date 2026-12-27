@@ -33,7 +33,7 @@ import { BIRTHDAY_AMOUNTS, BIRTHDAY_TEXTS } from './birthday-rules.mjs';
 import { CALENDAR_AMOUNTS } from './calendar-rules.mjs';
 
 /** Every feature that can be switched off (features.mjs ROUTES). A stored list naming one no longer here still loads. */
-export const FEATURES = ['gifts', 'purchases', 'topup', 'exchange', 'jeton', 'dm', 'rooms', 'withdraw', 'shop', 'iliski', 'tables'];
+export const FEATURES = ['gifts', 'purchases', 'topup', 'exchange', 'jeton', 'dm', 'rooms', 'withdraw', 'shop', 'iliski', 'tables', 'beauty'];
 export const FEATURE_LABEL = {
   gifts: 'Hediye',
   purchases: 'Jeton satın alma',
@@ -48,6 +48,8 @@ export const FEATURE_LABEL = {
   iliski: 'İlişki',
   // Oyun masası (tables.mjs): no new table, seat or hand; one being played ends.
   tables: 'Oyun masası',
+  // The camera panel (app: components/beauty): only the app's; no route of its own.
+  beauty: 'Güzellik ve filtre',
 };
 /**
  * The app's emergency stop (live-settings-format.ts MONEY_STOP) as admin builds before the shop moved to the
@@ -1118,6 +1120,7 @@ const OFF_EFFECT = {
   withdraw: 'Yeni para çekme talebi alınmaz; bekleyen talepler sürer.',
   shop: 'Mağazadan alım durur (eski uygulamalar dahil); alınmış ürünler kalır ve giyilebilir.',
   tables: 'Odalarda yeni oyun masası açılamaz, el dağıtılmaz; süren el biter.',
+  beauty: 'Görüntülü aramada ve odadaki kamerada güzellik ve filtre düğmesi gizlenir, görüntü olduğu gibi gider; maske çalışır, seçilen ayarlar telefonda kalır.',
 };
 
 /**

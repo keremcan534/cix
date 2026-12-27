@@ -3,6 +3,7 @@
 // WebRTC to React Native; it needs a built app (EAS), not Expo Go. Without the addresses the simulated engine stays.
 // The web build has its own setup (voice-setup.web.ts).
 import { apiEnabled, ensureSignedIn, voiceToken } from '@/lib/api';
+import { effectsOnNewCameras } from '@/lib/camera-effects';
 import { createLiveKitEngine } from '@/lib/livekit-engine';
 import { engineEvent, setEngine } from '@/lib/room-session';
 import { audioInBackground, ensureWebRtc, holdAudio, micStarted, releaseAudio } from '@/lib/webrtc-globals';
@@ -25,6 +26,7 @@ export function setupVoice(name: () => string) {
       attachAudio: false,
       onRoomOpen: () => holdAudio('room'),
       onRoomClosed: () => releaseAudio('room'),
+      onCamera: effectsOnNewCameras,
       backgroundAudio: audioInBackground,
       onMicStarted: micStarted,
       shareMic: watchOtherMics,

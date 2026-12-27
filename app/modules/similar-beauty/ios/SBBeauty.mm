@@ -1,0 +1,245 @@
+#import "SBBeauty.h"
+#import "SBMetal.h"
+
+#import <LiveKitWebRTC/RTCCVPixelBuffer.h>
+#import <LiveKitWebRTC/RTCVideoCapturer.h>
+#import <LiveKitWebRTC/RTCVideoFrame.h>
+#import <QuartzCore/QuartzCore.h>
+#import <UIKit/UIKit.h>
+#include <atomic>
+#include <mutex>
+#include <vector>
+#include "../cpp/sb_nets.h"
+
+namespace {
+const double IDLE_S = 10;
+const int MAX_FAILURES = 30;
+/// The long side of what "Karşılaştır" shows.
+const int ORIGINAL_SIDE = 960;
+
+void *read_model(void *, const char *name, size_t *size) {
+  // With the app's pods as static libraries the models' bundle lies in the app itself.
+  NSBundle *home = [NSBundle bundleForClass:SBBeauty.class];
+  NSURL *at = [home URLForResource:@"SimilarBeautyModels" withExtension:@"bundle"]
+      ?: [NSBundle.mainBundle URLForResource:@"SimilarBeautyModels" withExtension:@"bundle"];
+  NSData *d = at ? [NSData dataWithContentsOfURL:[at URLByAppendingPathComponent:@(name)]] : nil;
+  void *b = d.length ? malloc(d.length) : nullptr;
+  if (!b) {
+    NSLog(@"SimilarBeauty: %s isn't in the app", name);
+    return nullptr;
+  }
+  memcpy(b, d.bytes, d.length);
+  *size = d.length;
+  return b;
+}
+}  // namespace
+
+/// What the WebRTC library calls (its VideoFrameProcessorDelegate; found by name, so a library without it only leaves
+/// the effect out).
+@interface SBBeauty ()
+- (LKRTCVideoFrame *)capturer:(LKRTCVideoCapturer *)capturer didCaptureVideoFrame:(LKRTCVideoFrame *)frame;
+@end
+
+@implementation SBBeauty {
+  std::mutex _lock;  // everything below but the atomics
+  std::vector<float> _values, _look;
+  float _strength;
+  bool _fresh;  // settings the engine hasn't seen
+  SBMetal *_metal;
+  SbEngine *_engine;
+  SbNets *_nets;
+  __weak LKRTCVideoCapturer *_owner;
+  int _width, _height, _rotation, _failures;
+  double _last;
+  bool _watching;
+  std::atomic<bool> _on, _broken, _away, _opening;
+  dispatch_queue_t _work;
+  BOOL _registered;
+}
+
++ (SBBeauty *)shared {
+  static SBBeauty *one;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{ one = [SBBeauty new]; });
+  return one;
+}
+
+- (instancetype)init {
+  if ((self = [super init])) {
+    _work = dispatch_queue_create("online.similarclub.beauty", dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INITIATED, 0));
+    // An app in the background may not draw: its frames pass as they are, and that is no failure.
+    NSNotificationCenter *n = NSNotificationCenter.defaultCenter;
+    [n addObserver:self selector:@selector(away) name:UIApplicationDidEnterBackgroundNotification object:nil];
+    [n addObserver:self selector:@selector(back) name:UIApplicationWillEnterForegroundNotification object:nil];
+  }
+  return self;
+}
+
+- (void)away { _away = true; }
+- (void)back { _away = false; }
+
+- (BOOL)registerEffect {
+  @synchronized(self) {
+    if (_registered) return YES;
+    Class provider = NSClassFromString(@"ProcessorProvider");
+    SEL add = NSSelectorFromString(@"addProcessor:forName:");
+    if (![provider respondsToSelector:add] || !MTLCreateSystemDefaultDevice()) return NO;
+    using Add = void (*)(Class, SEL, id, NSString *);
+    reinterpret_cast<Add>([provider methodForSelector:add])(provider, add, self, @"similar-beauty");
+    return _registered = YES;
+  }
+}
+
+- (void)configureValues:(NSArray<NSNumber *> *)values look:(NSArray<NSNumber *> *)look strength:(float)strength {
+  // A list longer or shorter than this build knows (an update of the app's other half) gives what both know.
+  std::vector<float> v(SB_PARAMS, 0.f), g;
+  bool on = false;
+  for (NSUInteger i = 0; i < values.count && i < SB_PARAMS; i++) {
+    v[i] = values[i].floatValue;
+    on = on || v[i] != 0;
+  }
+  if (look.count) {
+    g.assign(SB_GRADES, 0.f);
+    for (NSUInteger i = 0; i < look.count && i < SB_GRADES; i++) g[i] = look[i].floatValue;
+    on = on || strength > 0;
+  }
+  {
+    std::lock_guard<std::mutex> l(_lock);
+    _values = v;
+    _look = g;
+    _strength = strength;
+    _fresh = true;
+  }
+  _on = on;
+}
+
+/// The engine and its shaders, made off the camera's thread; until they are there the camera goes on as it is.
+- (void)open {
+  if (_opening.exchange(true)) return;
+  dispatch_async(_work, ^{
+    SBMetal *m = [SBMetal new];
+    if (!m) {
+      self->_broken = true;
+    } else {
+      std::lock_guard<std::mutex> l(self->_lock);
+      self->_metal = m;
+      self->_nets = sb_nets_create(read_model, nullptr);
+      self->_engine = sb_create(sb_nets_run, self->_nets, 0);
+      self->_fresh = true;
+      self->_last = CACurrentMediaTime();
+      [self watch];
+    }
+    self->_opening = false;
+  });
+}
+
+/// Ten seconds after the last frame the engine, its networks and its pictures go. Under the lock.
+- (void)watch {
+  if (_watching) return;
+  _watching = true;
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, int64_t(IDLE_S * NSEC_PER_SEC)), _work, ^{
+    std::lock_guard<std::mutex> l(self->_lock);
+    self->_watching = false;
+    if (!self->_engine) return;
+    if (CACurrentMediaTime() - self->_last < IDLE_S) return [self watch];
+    sb_destroy(self->_engine);  // its threads end before the networks they use
+    sb_nets_destroy(self->_nets);
+    self->_engine = nullptr;
+    self->_nets = nullptr;
+    self->_metal = nil;
+    self->_width = self->_height = 0;
+  });
+}
+
+- (LKRTCVideoFrame *)capturer:(LKRTCVideoCapturer *)capturer didCaptureVideoFrame:(LKRTCVideoFrame *)frame {
+  if (!_on || _broken || _away || ![(id)frame.buffer isKindOfClass:LKRTCCVPixelBuffer.class]) return frame;
+  LKRTCCVPixelBuffer *in = (LKRTCCVPixelBuffer *)frame.buffer;
+  if (![SBMetal takes:in.pixelBuffer]) return frame;
+  std::lock_guard<std::mutex> l(_lock);
+  if (!_engine) {
+    [self open];
+    return frame;
+  }
+  @autoreleasepool {
+    if (_fresh) {
+      sb_set(_engine, _values.data(), _look.empty() ? nullptr : _look.data(), _strength);
+      _fresh = false;
+    }
+    if (_owner != capturer) {
+      sb_reset(_engine);
+      _owner = capturer;
+    }
+    double t0 = CACurrentMediaTime();
+    BOOL failed = NO;
+    CVPixelBufferRef out = [_metal draw:in.pixelBuffer engine:_engine rotation:int(frame.rotation) ms:t0 * 1000 failed:&failed];
+    _last = CACurrentMediaTime();
+    if (!out) {
+      if (failed && !_away && ++_failures > MAX_FAILURES) {
+        _broken = true;
+        NSLog(@"SimilarBeauty: the beauty engine is off for this run");
+      }
+      return frame;
+    }
+    _failures = 0;
+    sb_done(_engine, float((_last - t0) * 1000), [self heat]);
+    _width = int(CVPixelBufferGetWidth(out));
+    _height = int(CVPixelBufferGetHeight(out));
+    _rotation = int(frame.rotation);
+    LKRTCCVPixelBuffer *buffer = [[LKRTCCVPixelBuffer alloc] initWithPixelBuffer:out
+                                                                    adaptedWidth:in.width
+                                                                   adaptedHeight:in.height
+                                                                       cropWidth:in.cropWidth
+                                                                      cropHeight:in.cropHeight
+                                                                           cropX:in.cropX
+                                                                           cropY:in.cropY];
+    CVPixelBufferRelease(out);
+    return [[LKRTCVideoFrame alloc] initWithBuffer:buffer rotation:frame.rotation timeStampNs:frame.timeStampNs];
+  }
+}
+
+/// How hot the phone says it is: 0 cool, 1 light, 2 warm, 3 hot.
+- (int)heat {
+  switch (NSProcessInfo.processInfo.thermalState) {
+    case NSProcessInfoThermalStateNominal: return 0;
+    case NSProcessInfoThermalStateFair: return 1;
+    case NSProcessInfoThermalStateSerious: return 2;
+    default: return 3;
+  }
+}
+
+- (NSString *)original {
+  NSData *px = nil;
+  int w = 0, h = 0;
+  {
+    std::lock_guard<std::mutex> l(_lock);
+    if (!_metal || !_width || _away || CACurrentMediaTime() - _last > 1) return nil;
+    bool turned = _rotation % 180 != 0;
+    w = turned ? _height : _width;
+    h = turned ? _width : _height;
+    float k = MIN(1.f, float(ORIGINAL_SIDE) / MAX(w, h));
+    w = MAX(2, int(w * k));
+    h = MAX(2, int(h * k));
+    px = [_metal originalWidth:w height:h rotation:_rotation];
+  }
+  if (!px) return nil;
+  CGDataProviderRef from = CGDataProviderCreateWithCFData((__bridge CFDataRef)px);
+  CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+  CGImageRef image = CGImageCreate(w, h, 8, 32, size_t(w) * 4, space, CGBitmapInfo(kCGImageAlphaNoneSkipLast), from, nullptr, false, kCGRenderingIntentDefault);
+  NSData *jpeg = image ? UIImageJPEGRepresentation([UIImage imageWithCGImage:image], 0.82) : nil;
+  CGImageRelease(image);
+  CGColorSpaceRelease(space);
+  CGDataProviderRelease(from);
+  return jpeg ? [@"data:image/jpeg;base64," stringByAppendingString:[jpeg base64EncodedStringWithOptions:0]] : nil;
+}
+
+- (NSArray<NSNumber *> *)stats {
+  std::lock_guard<std::mutex> l(_lock);
+  if (!_engine) return nil;
+  float s[8] = {};
+  sb_stats(_engine, s);
+  NSMutableArray *a = [NSMutableArray array];
+  for (float x : s) [a addObject:@(x)];
+  return a;
+}
+
+@end
