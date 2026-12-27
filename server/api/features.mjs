@@ -56,6 +56,8 @@ export const ROUTES = {
   'POST /api/relationships/profile/answer': ['iliski'],
   'POST /api/wallet/spend': ['shop'],
   'POST /api/messages': ['dm'],
+  // Yakındakiler (nearby.mjs): no new location; deleting it and the list (by city then) stay open.
+  'POST /api/me/nearby/location': ['nearby'],
   // New calls and matches; a live one can still be answered, charged and ended.
   'POST /api/calls': ['dm'],
   'POST /api/match/join': ['dm'],

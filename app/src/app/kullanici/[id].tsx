@@ -937,15 +937,15 @@ function UserProfile() {
                 ) : (
                   <Text style={styles.statusText}>{isMe ? 'Durumun gizli' : 'Durum gizli'}</Text>
                 )}
-                {!!user.city && (
+                {(!!user.city || (!isMe && settings.cityDiscovery && !!distanceText)) && (
                   // No room beside "Son görülme …" on a narrow phone: the place takes a second line instead of being cut.
                   <View style={styles.statusPlace}>
                     <Text style={styles.statusText}>·</Text>
                     <Ionicons name="location-outline" size={14} color={colors.textDim} />
                     <Text style={[styles.statusText, { flexShrink: 1 }]} numberOfLines={1}>
                       {user.city}
-                      {/* Live: the server's distance by city ("Aynı şehir", "350 km"); the demo's sample one. */}
-                      {!isMe && settings.cityDiscovery && (live ? (distanceText ? ` · ${distanceText}` : null) : ` · ${user.distanceKm} km`)}
+                      {/* Live: the server's distance ("10 km içi", "Aynı şehir", "350 km"), also with no city written; the demo's sample one. */}
+                      {!isMe && settings.cityDiscovery && (live ? (distanceText ? `${user.city ? ' · ' : ''}${distanceText}` : null) : ` · ${user.distanceKm} km`)}
                     </Text>
                   </View>
                 )}

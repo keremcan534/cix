@@ -136,6 +136,7 @@ describe('nothing saved', () => {
         'win_news_rocket_on',
         'win_news_rocket_min_level',
         ...['dance_on', 'dance_level_2', 'dance_level_3', 'dance_level_4', 'dance_level_5', 'dance_drop_minutes'],
+        'nearby_max_km',
         ...['support_ai_on', 'support_ai_total_usd', 'support_ai_daily_usd'],
         ...['auto_chat_off', 'auto_daily', 'quick_daily', 'opener_daily', 'auto_gap_minutes', 'auto_man_daily', 'auto_man_gap_minutes', 'auto_quiet_cut', 'auto_new_days', 'auto_new_weight', 'auto_reply_weight'],
         ...['auto_online_weight', 'auto_streamer_coef', 'auto_busy_pending', 'auto_active_minutes', 'auto_online_minutes', 'template_max_chars', 'template_min_chars', 'reply_minutes', 'reply_grace_seconds'],
@@ -266,7 +267,7 @@ describe('saving', () => {
 
     // Everything off: the owner can still look, save and undo.
     ok(await save(B.session, { features_off: FEATURES }));
-    assert.deepEqual((await config()).featuresOff, ['dm', 'gifts', 'purchases', 'topup', 'exchange', 'jeton', 'rooms', 'withdraw', 'shop', 'iliski', 'tables', 'beauty']);
+    assert.deepEqual((await config()).featuresOff, ['dm', 'gifts', 'purchases', 'topup', 'exchange', 'jeton', 'rooms', 'withdraw', 'shop', 'iliski', 'tables', 'beauty', 'nearby']);
     assert.equal((await call('POST', '/api/rooms', { title: 'Oda' }, a.session))[0], 503);
     ok(await call('GET', HISTORY, null, B.session));
     ok(await save(B.session, { features_off: null }));

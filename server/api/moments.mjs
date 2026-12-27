@@ -32,6 +32,7 @@ import { charmPoints } from './wallet.mjs';
 import { momentsNeed } from './levels.mjs';
 import { removeFiles, verifyUpload } from './media.mjs';
 import { distancesFrom } from './distances.mjs';
+import { nearFrom } from './nearby.mjs';
 import { hiddenFrom } from './privacy.mjs';
 import { shownGender, shownGenderSql } from './woman-rule.mjs';
 
@@ -144,11 +145,12 @@ async function withWriters(rows, me) {
   const authors = [...new Set(rows.map((x) => x.author))];
   const looks = await looksOf(authors);
   const far = await distancesFrom(me, rows.map((x) => x.author));
+  const near = await nearFrom(me.id, authors);
   // "Profilim herkese açık" off: someone the writer doesn't follow doesn't get their age (privacy.mjs).
   const hidden = await hiddenFrom(db, me.id, authors);
   return rows.map((x) => ({
     id: String(x.id),
-    author: { ...writer(x, looks[x.author]), ...(hidden.has(x.author) && { age: null }), distance: far.get(x.author) ?? null },
+    author: { ...writer(x, looks[x.author]), ...(hidden.has(x.author) && { age: null }), distance: far.get(x.author) ?? null, ...(near.has(x.author) && { near: near.get(x.author) }) },
     text: x.body,
     imageUrl: x.image_url ?? null,
     topic: x.topic ?? null,
