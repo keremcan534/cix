@@ -13,6 +13,8 @@ Müşterinin notları ve sahibin kararları (18 Kasım 2026). Kod: `server/api/s
 
 Yayıncı olmak birebir mesaj ve aramada kimin ödeyip kimin kazandığını belirler.
 
+**Onaylı yayıncı erkeği sıcaklık sınırı olmadan arar (27 Aralık 2026, sahiplerin kararı):** arama için istenen sıcaklık seviyesi yayıncıyı, onu arayanlardan korumak içindir. Ajanstaki onaylı yayıncı (kadın, sözleşmesi ve ajansı onaylı; doğrulama kuralı başlayınca yüzü de doğrulanmış) bir erkeği sesli ya da görüntülü ararken seviye aranmaz; ücreti yine erkek öder. Erkek onu ararken seviye bugünkü gibi gerekir. Ajansı olmayan (yönetim) yayıncıda, sözleşmesi bekleyende ve aranan kişi erkek değilse kural değişmedi. Erkeğin "Beni kimler arayabilir?" seçimi, sesli/görüntülü arama ayarı ve engeli geçerlidir. Kod: `one-on-one.mjs` `pairOf`, `streamer-rule.mjs` `approvedStreamerSql`.
+
 **Erkek birebirde hep öder (6 Aralık 2026, sahiplerin kararı):** erkek ajans sahibi ve erkek aile lideri para çekme ve bozdurma için yayıncı sayılır, ama ücretli mesaj, sesli/görüntülü arama ve eşleşmede yayıncı sayılmaz: kim ararsa arasın, yayıncı kadınla görüşmesinin dakikasını o öder, kendisi birebirden elmas kazanmaz. Ücretsiz eşleşme ve arama hakları ona da her erkek gibi işler. Yayıncı olmayan kadınla görüşmesi değişmedi. Kod: `one-on-one.mjs` `earnerSql`.
 
 **Ücretli mesajda 5 dakika kuralı (18 Kasım 2026):** yayıncı ücretli mesajın elmasını ancak 5 dakika içinde cevap verirse alır; cevap gelmezse jeton gönderene iade edilir. Otomatik mesaj, hazır cevap ve şablonlar yalnız kadın yayıncılarda. Ayrıntı: [`OTOMATIK_MESAJ.md`](OTOMATIK_MESAJ.md).
