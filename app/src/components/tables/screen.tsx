@@ -48,6 +48,9 @@ type Props = {
   reactions?: SeatReactions;
   /** That row for a table with a window of its own (the room is behind it), drawn by the room. */
   row?: ReadCell<ReactNode>;
+  /** The room's emoji panel for such a table while it is open, and what opens it (false: puts it away); it says why it can't. */
+  emoji?: ReadCell<ReactNode>;
+  onEmoji?: (open: boolean) => string | null;
   /** Where a table lying in the room starts, from the screen's top: under the room's header and its first row of mics. */
   from?: number;
   /** How far down the screen a table lying in the room reaches; 0: none does. */
@@ -77,13 +80,13 @@ export const TableScreen = memo(
     const body = (panel: boolean) => (
       <MotionCover>
         <TableReactions.Provider value={p.reactions ?? null}>
-          <Body roomId={p.roomId} me={p.me} staff={p.staff} hush={p.hush} from={panel ? (p.from ?? 0) : undefined} row={panel ? undefined : p.row} onClose={onClose} />
+          <Body roomId={p.roomId} me={p.me} staff={p.staff} hush={p.hush} from={panel ? (p.from ?? 0) : undefined} row={panel ? undefined : p.row} emoji={panel ? undefined : p.emoji} onEmoji={panel ? undefined : p.onEmoji} onClose={onClose} />
         </TableReactions.Provider>
       </MotionCover>
     );
     return (
       <>
-        <Modal visible={p.visible && !inRoom} animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
+        <Modal visible={p.visible && !inRoom} animationType="slide" onRequestClose={() => void (p.emoji?.get() ? p.onEmoji?.(false) : onClose())} statusBarTranslucent navigationBarTranslucent>
           {p.visible && !inRoom && body(false)}
           {p.visible && !inRoom && <TopNews onClose={onClose} />}
         </Modal>
@@ -99,6 +102,18 @@ export const TableScreen = memo(
 /** The room's first mics inside the table's window; only this is drawn again when one of them changes. */
 function MicRow({ row }: { row: ReadCell<ReactNode> }) {
   return <>{useCell(row)}</>;
+}
+
+/** The room's emoji panel over the table; a press beside it puts it away. */
+function EmojiSheet({ emoji, bottom, height, onClose }: { emoji: ReadCell<ReactNode>; bottom: number; height: number; onClose: () => void }) {
+  const panel = useCell(emoji);
+  if (!panel) return null;
+  return (
+    <View style={StyleSheet.absoluteFill}>
+      <Pressable style={{ flex: 1 }} onPress={onClose} accessibilityLabel="Emoji ekranını kapat" />
+      <View style={[s.emoji, { height: height + bottom, paddingBottom: bottom }]}>{panel}</View>
+    </View>
+  );
 }
 
 /** The wins, rocket launches and global gifts over a table with a window of its own: the room's line is behind it. */
@@ -152,7 +167,7 @@ function Panel({ on, from, typing, onEnd, onClose, children }: { on: boolean; fr
 }
 
 /** `from`: in the room, starting there, only as tall as the board needs; none: a window of its own. */
-function Body({ roomId, me, staff, hush, from, row, onClose }: Pick<Props, 'roomId' | 'me' | 'staff' | 'hush' | 'from' | 'row' | 'onClose'>) {
+function Body({ roomId, me, staff, hush, from, row, emoji, onEmoji, onClose }: Pick<Props, 'roomId' | 'me' | 'staff' | 'hush' | 'from' | 'row' | 'emoji' | 'onEmoji' | 'onClose'>) {
   const panel = from !== undefined;
   const inset = useSafeAreaInsets();
   // Over the table: the room's header and first mics, or only the phone's own bar inside the window.
@@ -231,8 +246,10 @@ function Body({ roomId, me, staff, hush, from, row, onClose }: Pick<Props, 'room
       <LinearGradient colors={['rgba(12,3,8,0.88)', 'rgba(12,3,8,0)']} style={s.shade} />
       {t && <LinearGradient colors={[`${TONE[t.game].light}2E`, 'rgba(0,0,0,0)']} style={s.light} />}
       <View style={[s.page, { paddingTop: pad + 6, paddingBottom: Math.max(inset.bottom, 10) }, panel && s.pageInRoom]}>
-        <View style={s.bar}>
+        <View style={[s.bar, onEmoji && { gap: 6 }]}>
           <Round icon="chevron-down" label="Masayı küçült" onPress={onClose} />
+          {/* As wide as the emoji button, so the name stays in the middle. */}
+          {t && onEmoji && <View style={s.round0} />}
           <View style={{ flex: 1, alignItems: 'center' }}>
             <Text style={s.name} numberOfLines={1}>
               {t ? GAME_NAME[t.game] : 'Oyun masası'}
@@ -243,6 +260,7 @@ function Body({ roomId, me, staff, hush, from, row, onClose }: Pick<Props, 'room
               </View>
             )}
           </View>
+          {t && onEmoji && <Round icon="happy-outline" label="Emoji gönder" onPress={() => (tapHaptic(), setSay(onEmoji(true)))} />}
           {t ? <Round icon="ellipsis-horizontal" label="Masa menüsü" onPress={() => (tapHaptic(), setMenu('menu'))} /> : <View style={s.round0} />}
         </View>
 
@@ -297,6 +315,8 @@ function Body({ roomId, me, staff, hush, from, row, onClose }: Pick<Props, 'room
 
       <Ticks endsAt={ticking} />
       {t && over && showResult && <Result t={t} top={top} room={panel ? board + more + ABOVE - 6 - BAR : undefined} busy={busy} onAgain={() => (pressHaptic(), void act('again'))} onLeave={() => (t.mySeat >= 0 ? up() : onClose())} />}
+
+      {t && emoji && <EmojiSheet emoji={emoji} bottom={inset.bottom} height={Math.min(330, tall * 0.46)} onClose={() => onEmoji?.(false)} />}
 
       {t && menu && (
         <View style={StyleSheet.absoluteFill}>
@@ -477,6 +497,7 @@ const s = StyleSheet.create({
   sayText: { textAlign: 'center', color: '#FFFFFF', fontSize: 13, lineHeight: 18, fontWeight: '700' },
   scrim: { flex: 1, backgroundColor: SCRIM },
   sheet: { borderTopLeftRadius: 26, borderTopRightRadius: 26, borderTopWidth: 1.5, borderColor: GOLD.mid, boxShadow: '0 -14px 40px rgba(0,0,0,0.75)', padding: 18, position: 'absolute', left: 0, right: 0, bottom: 0, width: '100%', maxWidth: 560, alignSelf: 'center' },
+  emoji: { backgroundColor: '#1C0A13', borderTopLeftRadius: 17, borderTopRightRadius: 17, borderTopWidth: 1.5, borderColor: GOLD.mid, boxShadow: '0 -14px 40px rgba(0,0,0,0.75)' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, height: 52, paddingHorizontal: 12, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.05)' },
   rowText: { color: '#FFFFFF', fontSize: 15, lineHeight: 20, fontWeight: '700' },
 });

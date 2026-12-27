@@ -17,6 +17,10 @@ formlarında "oyun var" diye yazılır ([`YAYIN_HAZIRLIGI.md`](YAYIN_HAZIRLIGI.m
   `app/src/lib/tables/room-row.ts` içindedir; 700'den kısa ekranda yüzler ve tahta küçülür.
 - **Kazanan, roket ve genel hediye bandı** masa açıkken de her zamanki yerinde, odanın üstünde çıkar (27 Aralık 2026). Tam ekran
   masada da görünür; banttan başka odaya geçen kişinin masası küçülür.
+- **Okey, Pişti ve Batak'ta emoji** (27 Aralık 2026): üst çubukta, menünün yanındaki gülen yüz odanın kendi emoji ekranını masanın
+  içinde açar; masa küçülmez. Emoji mikrofonda oturanın koltuğunda, masada oynayanın masadaki yüzünde görünür. İkisinde de
+  oturmayana neden gönderemediği yazılır. Seçince, yana dokununca ve geri tuşunda kapanır. Ludo ve Fiske'de odanın altındaki
+  emoji düğmesi kullanılır, masada ayrı düğme yoktur.
 - Boş koltuğa odadaki herkes oturur. Oyun başlayınca boş kalanlara **bot** geçer. Süren oyunda botun yerine de oturulur.
 - Süre biterse masa o kişinin yerine oynar; üst üste iki kez olursa yerine bot geçer.
 - El bitince 9 saniye sonra yeni el dağıtılır; "Hemen devam" beklemez. Masada kimse kalmazsa masa silinir.

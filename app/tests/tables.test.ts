@@ -260,7 +260,7 @@ describe('masa: ludo odanın içinde', () => {
 
   test('oyuncunun emojisi mikrofonu olmasa da gider; yazması kapalıysa gitmez', () => {
     const room = src('room/live-room.tsx');
-    assert.match(room, /const faceShown = \(\) => amSeated \|\| \(tableEnd > 0 && atTableOf\(id\)\);/);
+    assert.match(room, /const faceShown = \(\) => amSeated \|\| \(tableOpen && atTableOf\(id\)\);/);
     assert.match(room, /if \(faceShown\(\)\) \{\s+if \(!amSeated && chatBlocked\) return/);
   });
 
@@ -494,10 +494,28 @@ test('masa açıkken ilk sıranın yerleşimi: Ludo ve Fiske odanın başlığı
   const screen = readFileSync(new URL('../src/components/tables/screen.tsx', import.meta.url), 'utf8');
   assert.ok(room.includes('from={insets.top + headerH + firstRow.height}'));
   assert.ok(room.includes('{tableEnd > 0 && <View style={{ position: \'absolute\', left: 0, right: 0, top: headerH }}>{micsOver(true)}</View>}'));
-  assert.ok(room.includes("tableMics.set(tableOpen && !tableEnd ? micsOver('window') : null)"));
+  assert.ok(room.includes("tableMics.set(inWindow ? micsOver('window') : null)"));
   assert.ok(screen.includes('{t && row && <MicRow row={row} />}'));
+  assert.ok(room.includes('const inWindow = tableOpen && !tableEnd;'));
   // Emojiler, ses halkası ve dokunma odanın kendi koltuğundan gelir: sıra ayrı bir çizim değil.
   assert.match(room, /const micsOver = [\s\S]{0,900}renderSeat\(i,/);
   // Odanın kendi koltukları yerinde kalır, yalnız görünmez: masa kapanınca hiçbir şey kaymaz.
   assert.ok(room.includes('hidden={tableEnd > 0}'));
+});
+
+test('tam ekran masadan emoji gönderilir: odanın kendi emoji ekranı masanın içinde açılır, masa kapanınca o da kapanır', () => {
+  const read = (p: string) => readFileSync(new URL(`../src/components/${p}`, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
+  const room = read('room/live-room.tsx');
+  const screen = read('tables/screen.tsx');
+  // Tek emoji ekranı, iki yerde: seçim iki yerde de aynı kurallardan geçer.
+  assert.equal(room.split('<EmojiPanel').length - 1, 1);
+  assert.ok(room.includes("tableEmoji.set(inWindow && emojiOpen ? emojiPanel('window') : null)"));
+  assert.ok(room.includes('emojiOpen && !inWindow && emojiPanel()'), 'arkadaki odada ikinci bir ekran açılmaz');
+  // Yüzü görünmeyen kişiye neden gönderemediği söylenir.
+  assert.ok(room.includes("if (!faceShown()) return 'Emojin görünsün diye önce bir mikrofona ya da masaya otur.';"));
+  assert.match(room, /const closeTable = useSteady\(\(\) => \{\s+setTableOpen\(false\);\s+if \(inWindow\) setEmojiOpen\(false\);/);
+  // Düğme yalnız tam ekran masada: Ludo ve Fiske'de odanınki altta durur.
+  assert.ok(screen.includes('{t && onEmoji && <Round icon="happy-outline" label="Emoji gönder"'));
+  // Telefonun geri tuşu önce emoji ekranını kapatır, sonra masayı.
+  assert.match(screen, /onRequestClose=\{\(\) => void \(p\.emoji\?\.get\(\) \? p\.onEmoji\?\.\(false\) : onClose\(\)\)\}/);
 });

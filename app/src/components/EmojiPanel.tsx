@@ -53,7 +53,8 @@ class TabSwipe {
  * `fill`: the panel fills the box it is given (a room lays it over its chat, components/room/fit-stage) and its lists
  * scroll inside it; otherwise it is as tall as its content, its lists at most four rows.
  */
-export function EmojiPanel({ onPick, hint, onAnimate, onClose, fill }: { onPick: (e: string) => void; hint?: string; onAnimate?: (animationId: string) => void; onClose?: () => void; fill?: boolean }) {
+/** `onGo`: before a press here opens another page (VIP, Rütbe), for a panel in a window that would stay over it. */
+export function EmojiPanel({ onPick, hint, onAnimate, onClose, onGo, fill }: { onGo?: () => void; onPick: (e: string) => void; hint?: string; onAnimate?: (animationId: string) => void; onClose?: () => void; fill?: boolean }) {
   const close = useRef(onClose);
   useEffect(() => {
     close.current = onClose;
@@ -345,7 +346,7 @@ export function EmojiPanel({ onPick, hint, onAnimate, onClose, fill }: { onPick:
           <Text style={styles.section}>{rankList.tier ? 'Rütbe Emojileri · kademen yükseldikçe daha çok emoji açılır' : 'Rütbe Emojileri · rütbe alınca açılır'}</Text>
           <View style={styles.grid}>{rankList.emoji.map(rankCell)}</View>
           {!rankList.emoji.every((e) => e.open) && (
-            <Pressable onPress={() => router.push({ pathname: '/vip', params: { tab: 'noble' } })} style={styles.unlock} accessibilityRole="button">
+            <Pressable onPress={() => (onGo?.(), router.push({ pathname: '/vip', params: { tab: 'noble' } }))} style={styles.unlock} accessibilityRole="button">
               <Text style={{ color: '#fff', fontWeight: '700' }}>{rankList.tier ? 'Rütbeni Yükselt' : 'Rütbe Al'}</Text>
             </Pressable>
           )}
@@ -382,7 +383,7 @@ export function EmojiPanel({ onPick, hint, onAnimate, onClose, fill }: { onPick:
         <Pressable
           style={styles.unlock}
           onPress={() => {
-            if (pack.minVip && !pack.price) return router.push('/vip');
+            if (pack.minVip && !pack.price) return onGo?.(), router.push('/vip');
             const open = () => {
               const err = buyEmojiPack(pack.id);
               if (err) showAlert('Açılamadı', err);

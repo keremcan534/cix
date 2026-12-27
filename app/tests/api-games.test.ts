@@ -156,7 +156,7 @@ describe('Oda oyunları: oyunun üstüne efekt çizilmez', () => {
   // Owners, 27 Dec 2026: "normalde odanın üstünde çıkıyor, masa açıkken masanın altına gidiyormuş".
   test('kazanan bandı masa açıkken de odanın üstünde çıkar; tam ekran masada pencerenin içinde, aynı yerde, bir kez', () => {
     const room = read('components/room/live-room.tsx');
-    assert.match(room, /\{visible && !promptUp && !\(tableOpen && !tableEnd\) && <NewsBanner top=\{newsTop\(insets\.top\)\} /);
+    assert.match(room, /\{visible && !promptUp && !inWindow && <NewsBanner top=\{newsTop\(insets\.top\)\} /);
     assert.equal(room.match(/<NewsBanner/g)?.length, 1);
     const table = read('components/tables/screen.tsx');
     assert.match(table, /<NewsBanner top=\{newsTop\(inset\.top\)\} [^>]*onGo=\{onClose\}/, 'başka odaya giderken masa penceresi kapanır');

@@ -728,6 +728,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const [reactions] = useState(() => newCell<Record<string, SeatReactionData>>({}));
   // The first row of mics as a full-screen table shows it (components/tables/screen MicRow).
   const [tableMics] = useState(() => newCell<ReactNode>(null));
+  // The room's emoji panel while it is open inside that window.
+  const [tableEmoji] = useState(() => newCell<ReactNode>(null));
   const [giftOpen, setGiftOpen] = useState(false);
   const [giftTo, setGiftTo] = useState<string | null>(null);
   // The stage (lib/fx-queue): gift videos, big gift shows, the other gifts' pop and full-screen Hareketli take the
@@ -1096,13 +1098,27 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   useEffect(() => {
     if (menuOpen && real && gamesLive) void refreshApiGames();
   }, [menuOpen, real, gamesLive]);
-  const openTable = useCallback(() => setTableOpen(true), []);
   // Ludo and Fiske lie over the room's upper part, down to here on the screen (0: no table over the room).
   const [tableEnd, setTableEnd] = useState(0);
+  const openTable = useCallback(() => (setEmojiOpen(false), setTableOpen(true)), []);
+  /** Okey, Pişti, Batak: the table has a window of its own over the room. */
+  const inWindow = tableOpen && !tableEnd;
+  const closeTable = useSteady(() => {
+    setTableOpen(false);
+    if (inWindow) setEmojiOpen(false);
+  });
   // A game is open over the room: no effect is drawn over it (owners, 22 Dec 2026).
   const overGame = gamesOpen || tableEnd > 0;
-  // My emoji plays over my photo: on my mic, or at the Ludo or Fiske table I am playing at (owners, 22 Dec 2026), mic or not.
-  const faceShown = () => amSeated || (tableEnd > 0 && atTableOf(id));
+  // My emoji plays over my photo: on my mic, or at the game table I am playing at (owners, 22 and 27 Dec 2026), mic or not.
+  const faceShown = () => amSeated || (tableOpen && atTableOf(id));
+  /** The table window's emoji button (false: put the panel away); the reason when my face isn't shown anywhere. */
+  const onTableEmoji = useSteady((open: boolean): string | null => {
+    if (!open) return setEmojiOpen(false), null;
+    if (!faceShown()) return 'Emojin görünsün diye önce bir mikrofona ya da masaya otur.';
+    if (!amSeated && chatBlocked) return 'Sohbete yazman kısıtlı';
+    setEmojiOpen(true);
+    return null;
+  });
   // Own server room: mic 1 still to take once the voice server says who sits where (the effect after sitMe below).
   const ownerEntry = useRef(false);
   // Enter the room (presence) once past the password, and leave it when the screen closes. Own room: the host takes mic 1.
@@ -3980,7 +3996,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         ...(canFunctions ? [{ key: 'poll', label: 'Anket', emoji: '📊', art: ROOM_ICON_ART.poll, colors: ['#0EA5E9', '#2563EB'] as [string, string], onPress: () => setPanel('poll') }] : []),
         ...(roomType === 'qa' ? [{ key: 'qa', label: 'Sorular', emoji: '❓', art: ROOM_ICON_ART.questions, colors: ['#F97316', '#DC2626'] as [string, string], onPress: () => setPanel('qa'), badge: questions.filter((q) => !q.picked).length }] : []),
         // Oyun masası: free Okey, Pişti, Batak, Ludo and Fiske (docs/MASA_OYUNLARI.md); everyone may look, the staff open it.
-        ...(real && !featureOff('tables') ? [{ key: 'table', label: 'Oyun masası', art: ROOM_ICON_ART.table, colors: ['#F2C76E', '#B8860B'] as [string, string], onPress: () => (setPanel(null), setTableOpen(true)) }] : []),
+        ...(real && !featureOff('tables') ? [{ key: 'table', label: 'Oyun masası', art: ROOM_ICON_ART.table, colors: ['#F2C76E', '#B8860B'] as [string, string], onPress: () => (setPanel(null), openTable()) }] : []),
         ...(real && gamesOn ? [{ key: 'games', label: 'Oyunlar', emoji: '🎮', colors: ['#22C55E', '#0E7490'] as [string, string], onPress: () => (setPanel(null), setGamesOpen(true)) }] : []),
         // Müzik is the room's staff's and its DJs' (they play it); everyone else just hears it.
         ...(canControlMusic ? [{ key: 'music', label: 'Müzik', emoji: '🎵', art: ROOM_ICON_ART.music, colors: ['#C93C4F', '#D02E78'] as [string, string], onPress: () => setPanel('music') }] : []),
@@ -4328,7 +4344,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   // so the window goes first.
   const pressOverTable = useSteady((i: number) => {
     if (!allSeats[i] && !canManage && !moving) return pressSeat(i);
-    setTableOpen(false);
+    closeTable();
     setTimeout(() => pressSeat(i), 450);
   });
   // The effects over the room are drawn once, not with each of its draws: what they call stays the same function.
@@ -4401,7 +4417,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   // Ludo or Fiske open: the header and the first row of mics stay over the table (owners, 27 Dec 2026).
   const firstRow = roomRow(allSeats.length, win.width, win.height, !!bossId);
   const pressBossOverTable = () => {
-    setTableOpen(false);
+    closeTable();
     setTimeout(onBossPress, 450);
   };
   const micsOver = (row: true | 'window') => (
@@ -4410,7 +4426,54 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       {Array.from({ length: firstRow.mics }, (_, i) => renderSeat(i, { grid: { width: firstRow.slot, size: firstRow.face, top: firstRow.top }, row }))}
     </View>
   );
-  useEffect(() => tableMics.set(tableOpen && !tableEnd ? micsOver('window') : null));
+  /** The room's emoji panel: over its chat, or ('window') inside a full-screen table's window. */
+  const emojiPanel = (where?: 'window') => (
+    <EmojiPanel
+      fill
+      onClose={() => setEmojiOpen(false)}
+      onAnimate={sendAnim}
+      onGo={where === 'window' ? closeTable : undefined}
+      hint={where === 'window' || faceShown() ? undefined : 'Koltukta değilsin; emoji mesaja eklenir.'}
+      onPick={(e) => {
+        // A Rütbe emoji goes through the server, which checks it (never phone to phone).
+        const rankId = stickerIdOf(e);
+        if (rankId && isRankEmojiId(rankId)) return void sendRank(rankId);
+        // A Hamle pick does something (lib/room-moves); it is never a chat sticker.
+        if (isMovePick(stickerIdOf(e))) {
+          const move = moveOfPick(stickerIdOf(e));
+          if (move) doMove(move);
+          return setEmojiOpen(false);
+        }
+        // Sahne: only from a mic, and not one after another.
+        if (isStageSticker(stickerIdOf(e))) {
+          if (!amSeated) return showAlert('Önce mikrofona otur', 'Sahne animasyonları oturduğun mikrofonda oynar.');
+          if (nowMs() - lastStage.current < STAGE_GAP_MS) return showAlert('Biraz yavaş', 'Birkaç saniye sonra yeniden gönderebilirsin.');
+          const duet = duetOf(stickerIdOf(e));
+          if (duet && !seatedKey.split(',').some(Boolean)) return showAlert('Mikrofonda başka kimse yok', 'Bu animasyona mikrofondaki bir kişi karşılık verir.');
+          lastStage.current = nowMs();
+          if (duet) {
+            tapHaptic();
+            startDuet(duet);
+            return setEmojiOpen(false);
+          }
+        }
+        if (faceShown()) {
+          if (!amSeated && chatBlocked) return chatMuted ? showSanction(chatMuted) : undefined;
+          tapHaptic();
+          react('me', e);
+          // Server room: the others see it over my seat, or at the table, too (lib/live/room-bus 'react').
+          if (real) sendSignal({ t: 'react', emoji: e });
+          setEmojiOpen(false);
+        } else if (where === 'window') {
+          // Off the mic since the panel opened: there is no message field in the window to add it to.
+          setEmojiOpen(false);
+        } else if (stickerIdOf(e)) send(e);
+        else editDraft((d) => d + e);
+      }}
+    />
+  );
+  useEffect(() => tableEmoji.set(inWindow && emojiOpen ? emojiPanel('window') : null));
+  useEffect(() => tableMics.set(inWindow ? micsOver('window') : null));
   /**
    * The stage's mics, drawn with the sizes FitStage gives them (`f`: null for the strip and a team PK); `boards`: a board
    * or banner is over them (FitStage measures them). The first row's faces have a row's room above them for their
@@ -4691,47 +4754,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
               </DanceStage>
             )}
             overlay={
-              emojiOpen && (
-                <EmojiPanel
-                  fill
-                  onClose={() => setEmojiOpen(false)}
-                  onAnimate={sendAnim}
-                  hint={faceShown() ? undefined : 'Koltukta değilsin; emoji mesaja eklenir.'}
-                  onPick={(e) => {
-                    // A Rütbe emoji goes through the server, which checks it (never phone to phone).
-                    const rankId = stickerIdOf(e);
-                    if (rankId && isRankEmojiId(rankId)) return void sendRank(rankId);
-                    // A Hamle pick does something (lib/room-moves); it is never a chat sticker.
-                    if (isMovePick(stickerIdOf(e))) {
-                      const move = moveOfPick(stickerIdOf(e));
-                      if (move) doMove(move);
-                      return setEmojiOpen(false);
-                    }
-                    // Sahne: only from a mic, and not one after another.
-                    if (isStageSticker(stickerIdOf(e))) {
-                      if (!amSeated) return showAlert('Önce mikrofona otur', 'Sahne animasyonları oturduğun mikrofonda oynar.');
-                      if (nowMs() - lastStage.current < STAGE_GAP_MS) return showAlert('Biraz yavaş', 'Birkaç saniye sonra yeniden gönderebilirsin.');
-                      const duet = duetOf(stickerIdOf(e));
-                      if (duet && !seatedKey.split(',').some(Boolean)) return showAlert('Mikrofonda başka kimse yok', 'Bu animasyona mikrofondaki bir kişi karşılık verir.');
-                      lastStage.current = nowMs();
-                      if (duet) {
-                        tapHaptic();
-                        startDuet(duet);
-                        return setEmojiOpen(false);
-                      }
-                    }
-                    if (faceShown()) {
-                      if (!amSeated && chatBlocked) return chatMuted ? showSanction(chatMuted) : undefined;
-                      tapHaptic();
-                      react('me', e);
-                      // Server room: the others see it over my seat, or at the table, too (lib/live/room-bus 'react').
-                      if (real) sendSignal({ t: 'react', emoji: e });
-                      setEmojiOpen(false);
-                    } else if (stickerIdOf(e)) send(e);
-                    else editDraft((d) => d + e);
-                  }}
-                />
-              )
+              emojiOpen && !inWindow && emojiPanel()
             }
           />
           {/* The first row over an open table: the stage behind keeps its places, out of sight. */}
@@ -5246,7 +5269,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
               : { count: followerCount(hostId), lastAt: followerInvites[id], onSend: inviteFollowers }
         }
       />
-      {real && <TableScreen roomId={id} me={myServerId()} staff={canManage} visible={tableOpen} row={tableMics} from={insets.top + headerH + firstRow.height} hush={soundOff || callActive || metaVideo?.status === 'playing' || (musicEnabled && !!liveMusic && liveMusic.startedAt !== null)} typing={typing} reactions={settings.seatReactions ? reactions : undefined} onEnd={setTableEnd} onClose={() => setTableOpen(false)} />}
+      {real && <TableScreen roomId={id} me={myServerId()} staff={canManage} visible={tableOpen} row={tableMics} emoji={tableEmoji} onEmoji={onTableEmoji} from={insets.top + headerH + firstRow.height} hush={soundOff || callActive || metaVideo?.status === 'playing' || (musicEnabled && !!liveMusic && liveMusic.startedAt !== null)} typing={typing} reactions={settings.seatReactions ? reactions : undefined} onEnd={setTableEnd} onClose={closeTable} />}
       {real && gamesOn && <RoomGames visible={gamesOpen && full} onClose={() => setGamesOpen(false)} />}
       <RoomMenuSheet visible={panel === 'menu'} onClose={() => setPanel(null)} sections={menuSections.map((sec) => ({ ...sec, items: sec.items.map((it) => (MENU_TOGGLES.has(it.key) ? it : { ...it, onPress: () => (menuReturn.current.push('menu'), it.onPress()) })) }))} />
       <ActionSheet
@@ -5321,7 +5344,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
           own bar (owners, 21 Nov 2026), clear of the seats and the entry banners. The same place with Ludo or Fiske open
           (owners, 27 Dec 2026; it stood under their board since 22 Dec). A table with a window of its own (Okey, Pişti,
           Batak) covers the room and draws the line itself (components/tables/screen TopNews): one of the two, never both. */}
-      {visible && !promptUp && !(tableOpen && !tableEnd) && <NewsBanner top={newsTop(insets.top)} still={settings.reduceMotion} />}
+      {visible && !promptUp && !inWindow && <NewsBanner top={newsTop(insets.top)} still={settings.reduceMotion} />}
       {entries.now &&
         (entryMedia ? (
           // A video entry (Ejderha): the name banner over the full-screen clip, which ends the turn; the team's own
