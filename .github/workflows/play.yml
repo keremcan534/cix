@@ -9,6 +9,8 @@ name: Google Play AAB
 # Secrets (Settings → Secrets and variables → Actions, best in the "play" environment), set by the owners, never printed:
 #   PLAY_UPLOAD_KEYSTORE           the upload keystore (.jks, PKCS12, alias "upload"), base64
 #   PLAY_UPLOAD_KEYSTORE_PASSWORD  its password (the key's password is the same: PKCS12)
+#   TIKTOK_APP_SECRET              optional: TikTok Events Manager's App Secret (docs/REKLAM_OLCUMU.md). Without it the
+#                                  build has no ad measurement and no advertising ID permission.
 # The signed build runs only from the default branch and in the "play" environment (Settings › Environments › play:
 # required reviewers and "Deployment branches: default branch" there make the key unreachable from anything else). A
 # run from another branch stops with a message before any key is read.
@@ -19,7 +21,7 @@ name: Google Play AAB
 on:
   workflow_dispatch:
   pull_request:
-    paths: ['.github/workflows/play.yml', 'app/plugins/with-app-self-update.js', 'app/plugins/with-no-media-read.js']
+    paths: ['.github/workflows/play.yml', 'app/plugins/with-app-self-update.js', 'app/plugins/with-no-media-read.js', 'app/plugins/with-ad-measure.js', 'app/modules/similar-ad-measure/**']
 
 permissions:
   contents: read
@@ -143,7 +145,10 @@ jobs:
         run: |
           node -e 'const fs = require("fs"); const a = JSON.parse(fs.readFileSync("app.json", "utf8")); a.expo.android.versionCode = 1000 + Number(process.env.RUN); fs.writeFileSync("app.json", JSON.stringify(a, null, 2)); console.log(`versionCode ${a.expo.android.versionCode}, versionName ${a.expo.version}`);'
           echo "code=$((1000 + RUN))" >> "$GITHUB_OUTPUT"
-      - run: npx expo prebuild --platform android --no-install
+      # TIKTOK_APP_SECRET goes only to the steps that build with it: prebuild (the permission) and Gradle (the key).
+      - env:
+          TIKTOK_APP_SECRET: ${{ github.event_name != 'pull_request' && secrets.TIKTOK_APP_SECRET || '' }}
+        run: npx expo prebuild --platform android --no-install
       # A private repository's runner is small (2 cores, ~7 GB, little free disk). Room comes first (above) and a little
       # swap here. 1 Dec 2026: bundleRelease started R8 (4 GB of Gradle heap) while the native compilers still ran,
       # filled the machine and hung until GitHub shut it down, three times. The preview APK never hit it: there the
@@ -157,12 +162,16 @@ jobs:
           df -h / /mnt
       - name: Native libraries
         working-directory: app/android
+        env:
+          TIKTOK_APP_SECRET: ${{ github.event_name != 'pull_request' && secrets.TIKTOK_APP_SECRET || '' }}
         run: ./gradlew :app:mergeReleaseNativeLibs --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
       # Android Gradle's injected signing (as Android Studio's "Generate Signed Bundle" passes it); GitHub hides the
       # password in the log. Phones' two architectures only, as the preview APK (x86 and x86_64 are for emulators and
       # some Chromebooks); arm64-v8a is Play's 64-bit requirement.
       - name: Build AAB
         working-directory: app/android
+        env:
+          TIKTOK_APP_SECRET: ${{ github.event_name != 'pull_request' && secrets.TIKTOK_APP_SECRET || '' }}
         run: |
           ./gradlew bundleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a \
             "-Pandroid.injected.signing.store.file=$RUNNER_TEMP/upload.jks" \
@@ -175,6 +184,8 @@ jobs:
         run: df -h / /mnt; free -h
       # Checks before anyone uploads it: signed with our key (not Android's debug key) and without the install permission.
       - name: Check the bundle
+        env:
+          MEASURES: ${{ github.event_name != 'pull_request' && secrets.TIKTOK_APP_SECRET != '' }}
         run: |
           AAB=android/app/build/outputs/bundle/release/app-release.aab
           test -f "$AAB"
@@ -186,6 +197,8 @@ jobs:
           if ! echo "$MANIFEST" | grep -q "com.similarclub.app"; then echo "::error::AAB'nin manifesti okunamadı."; exit 1; fi
           if echo "$MANIFEST" | grep -q "REQUEST_INSTALL_PACKAGES"; then echo "::error::REQUEST_INSTALL_PACKAGES izni AAB'de: Play bunu reddeder."; exit 1; fi
           if echo "$MANIFEST" | grep -qE "READ_MEDIA_(IMAGES|VIDEO)"; then echo "::error::READ_MEDIA_IMAGES/VIDEO izni AAB'de: Play fotoğraf/video izni beyanı ister; fotoğraf seçici yeterli."; exit 1; fi
+          # The advertising ID permission and Play Console's answer about it go together (docs/REKLAM_OLCUMU.md).
+          if [ "$MEASURES" != true ] && echo "$MANIFEST" | grep -q "gms.permission.AD_ID"; then echo "::error::Reklam ölçümü kapalı ama AD_ID izni AAB'de."; exit 1; fi
           # Play refuses 64-bit native libraries not aligned to 16 KB pages (apps targeting Android 15+; found on 1016).
           LIBS=$(mktemp -d)
           unzip -q -o "$AAB" 'base/lib/arm64-v8a/*' -d "$LIBS"

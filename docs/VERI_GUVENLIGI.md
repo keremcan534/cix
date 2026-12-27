@@ -43,6 +43,9 @@ sözleşmeleri (DPA) onaylanmadan bu cevap kesin değildir.
 uygulamalar, reklam kimliği. **Çökme kaydı ve tanılama:** mağaza derlemesinde Sentry anahtarı yok, toplanmıyor;
 anahtar eklenirse "Kilitlenme günlükleri" ve "Tanılama" işaretlenir.
 
+**Reklam ölçümü açılınca** (derlemeye `TIKTOK_APP_SECRET` konunca) reklam kimliği toplanır ve TikTok ile paylaşılır; değişen
+satırlar: [`REKLAM_OLCUMU.md`](REKLAM_OLCUMU.md). Anahtarsız sürümde bu sayfa olduğu gibi doğrudur.
+
 ## Göndermeden önce sahiplerin kararı ya da işi
 
 1. **Giriş:** Google ya da e-posta girişi açılmalı. Cihazla girişte silme isteyen kişinin kimliğini e-postayla

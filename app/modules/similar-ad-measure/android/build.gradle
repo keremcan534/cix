@@ -1,0 +1,38 @@
+// Reklam ölçümü: TikTok's App Events SDK (docs/REKLAM_OLCUMU.md). The key (Events Manager's App Secret) comes only from
+// the TIKTOK_APP_SECRET environment variable of the build, never from a file here. Without it the build is the same with
+// the measurement shut (TikTokMeasure.ready).
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.similarclub'
+version = '1.0.0'
+
+def tiktokSecret = (providers.environmentVariable('TIKTOK_APP_SECRET').getOrElse('')).trim()
+// It is written into Java source: anything printable that can't end or change the text.
+if (!(tiktokSecret ==~ /[!#%-\[\]-~]*/)) {
+  // The value itself is never printed.
+  throw new GradleException('TIKTOK_APP_SECRET beklenmeyen bir karakter iceriyor')
+}
+
+android {
+  namespace "expo.modules.similaradmeasure"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+    buildConfigField 'String', 'TIKTOK_APP_SECRET', "\"${tiktokSecret}\""
+  }
+  buildFeatures {
+    buildConfig true
+  }
+  lintOptions {
+    abortOnError false
+  }
+}
+
+dependencies {
+  // An exact version: TikTokMeasure closes parts of it by hand, checked against this version's source. Read those places
+  // again before raising it (docs/REKLAM_OLCUMU.md › SDK sürümü yükseltilirken).
+  implementation 'com.github.tiktok:tiktok-business-android-sdk:1.7.1'
+}

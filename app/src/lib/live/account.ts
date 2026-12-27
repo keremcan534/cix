@@ -3,6 +3,7 @@
 // these only in live mode; the prototype keeps its local flows.
 import { Platform } from 'react-native';
 
+import { adMeasure } from '@/lib/ad-measure';
 import { showAlert } from '@/lib/alert';
 import * as api from '@/lib/api';
 import { appleCredential } from '@/lib/apple-sign-in';
@@ -39,6 +40,7 @@ export async function signInWithGoogle() {
   const token = await googleIdToken();
   if (!token) return null;
   const { user, isNew } = await api.googleSignIn(token, deviceLabel()).catch(orWaiting('google'));
+  void adMeasure.signedIn(user.id, isNew);
   // The balance into the store, like every other sign-in.
   await liveSignIn(user.name);
   return { user, isNew, needsProfile: isNew || !user.gender || user.age === null };
@@ -53,6 +55,7 @@ export async function signInWithApple() {
   const c = await appleCredential();
   if (!c) return null;
   const { user, isNew } = await api.appleSignIn(c.idToken, c.nonce, c.name, deviceLabel()).catch(orWaiting('apple'));
+  void adMeasure.signedIn(user.id, isNew);
   await liveSignIn(user.name);
   return { user, isNew, needsProfile: isNew || !user.gender || user.age === null };
 }
@@ -111,6 +114,7 @@ export async function signInWithCode(kind: CodeKind, target: string, code: strin
     return orWaiting(kind)(e);
   });
   const { user: u, isNew } = r;
+  void adMeasure.signedIn(u.id, isNew);
   lastCode = null;
   // The full account (profile, e-mail) and the balance into the store, like every other sign-in.
   const user = (await liveSignIn(u.name)) as api.ServerMe;

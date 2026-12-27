@@ -120,7 +120,8 @@ birleşmeden önce yakalanmaması. (Sunucu 17 Aralık 2026'da büyütüldü, tes
 0. **Para çekme kuralı cinsiyet beyanına dayanıyor (siz: Didit hesabı ve bir ayar):** Erkek hesaplar 18 Kasım'dan beri para çekemiyor ([`YAYINCI_KURALLARI.md`](YAYINCI_KURALLARI.md)). Cinsiyet hesap sahibinin kendi seçimi: kendini kadın seçen erkek hesap kuralı aşar. **26 Kasım 2026:** kimlik doğrulaması yapıldı ([`YUZ_DOGRULAMA.md`](YUZ_DOGRULAMA.md)): kimlikteki cinsiyet hesaptakinden farklıysa para çekme açılmaz, yönetim karar verir. Açık kapanması için Didit hesabı, yeni APK, Zorunlu sürüm ve Canlı ayarlar › Kimlik doğrulama › "Para çekmede kimlik şartı" 1. **29 Kasım 2026:** en az 10 üyeli ailenin liderinin cinsiyetten bağımsız çekim hakkı sahiplerin kararıyla kalkıyor: Canlı ayarlar › Aile › "Aile liderliğinin yayıncılık hakkı: bitiş günü" kaydedilince (en erken 30 gün sonrası) etkilenenlere haber gider, gün gelince hak biter; kazanılmış elmaslar ve o güne kadar açılmış talepler kalır ([`YAYINCI_KURALLARI.md`](YAYINCI_KURALLARI.md)). Gün kaydedilene kadar açık sürer (siz: bir ayar).
 1. **Reklam ölçümü yok (siz + Claude):** Uygulamada analitik ya da yükleme kaynağı ölçümü yok. Reklam ekibi hangi
    reklamın kullanıcı ve ödeme getirdiğini göremez. Firebase Analytics ve Google Ads dönüşümü, ya da AppsFlyer / Adjust
-   gibi bir ölçüm hizmeti kurulmalı.
+   gibi bir ölçüm hizmeti kurulmalı. **27 Aralık 2026:** TikTok için kurulum ve üyelik ölçümü yazıldı, anahtar girilene
+   kadar kapalı ([`REKLAM_OLCUMU.md`](REKLAM_OLCUMU.md)); öbür reklam ağları ve ödeme ölçümü hâlâ yok.
 2. **Görsel moderasyon (siz: hizmet seçimi · Claude: bağlantı):** Anlar'daki ve mesajlardaki fotoğraflar otomatik
    denetlenmiyor (yazı filtreleniyor). 18+ sosyal uygulamada çıplaklık ya da şiddet içeren tek bir görsel mağazadan
    kaldırılmaya yol açabilir. Google Vision SafeSearch, AWS Rekognition ya da Sightengine eklenmeli.

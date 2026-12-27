@@ -338,6 +338,12 @@ export const LICENSES: LicenseEntry[] = [
     "version": "1",
     "license": "Apache-2.0",
     "url": "https://github.com/google-ai-edge/mediapipe"
+  },
+  {
+    "name": "TikTok Business SDK (Android)",
+    "version": "1.7.1",
+    "license": "MIT",
+    "url": "https://github.com/tiktok/tiktok-business-android-sdk"
   }
 ];
 
