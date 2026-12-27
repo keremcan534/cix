@@ -64,7 +64,7 @@ describe('Anlar akışı', () => {
   // screens of cards each way drawn (the default), every one drawn again at each like.
   test('fotoğraf çizildiği boyda açılır, liste yakınındakileri tutar', () => {
     const src = read('app/(tabs)/anlar.tsx');
-    const photo = src.match(/<Image source=\{\{ uri: moment\.image \}\}[^>]*\/>/)?.[0];
+    const photo = read('components/moments/moment-card.tsx').match(/<Image source=\{\{ uri: moment\.image \}\}[^>]*\/>/)?.[0];
     assert.ok(photo, 'anın fotoğrafı bulunamadı');
     assert.match(photo, /resizeMethod="resize"/);
     const lists = [...src.matchAll(/<FlatList\b([\s\S]*?)renderItem=/g)].map((m) => m[1]);

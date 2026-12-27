@@ -14,7 +14,7 @@ import { FollowListSheet, MY_LISTS } from '@/components/follow-list-sheet';
 import { Avatar, Button, FramedAvatar, GradientButton, LevelChips, VerifiedBadge, VipBadge, VipTitle, vipShown } from '@/components/ui';
 import { FAN_LEVELS, cosmeticById, fanLevel, roomLevel } from '@/data/catalog';
 import { callPrice } from '@/data/economy';
-import { FOLLOWS_ME, INTERESTS, MOMENTS, ROOMS, isServerId, userById, type Gift, type Moment, type Room, type User } from '@/data/mock';
+import { FOLLOWS_ME, INTERESTS, ROOMS, isServerId, userById, type Gift, type Room, type User } from '@/data/mock';
 import { giftById, giftMarkOf, giftShelf, useLiveCatalog } from '@/lib/live/catalog-live';
 import { offeredInSmall } from '@/lib/privilege-gifts';
 import { hasPerkLive } from '@/lib/levels-live-core';
@@ -44,6 +44,8 @@ import {
   type GuardEntry,
 } from '@/components/profile-design';
 import { CoverPhoto } from '@/components/cover-photo';
+import { useMomentChanges } from '@/components/moments/live-moments';
+import { DemoProfileMoments, LiveProfileMoments } from '@/components/moments/profile-moments';
 import { PhotoViewer } from '@/components/photo-viewer';
 import { CoverEditPill, CoverPills, RoomPill, VoicePill } from '@/components/cover-pills';
 import { BirthDatePicker, CityPicker } from '@/components/list-picker';
@@ -74,7 +76,7 @@ import { callLabel, callPair, heartOf, usePair } from '@/components/one-on-one-b
 import { HeartCard, HeartPin } from '@/components/heart-level';
 import { loadMyList } from '@/lib/live/follows';
 import { splitTies, tieCounts, tiesOf, type TieSide } from '@/lib/follow-ties';
-import { agoText, feed as momentFeed, myFeed } from '@/lib/live/moments';
+import { feed as momentFeed, myFeed, type LiveMoment } from '@/lib/live/moments';
 import { useMyFilled } from '@/lib/live/my-filled';
 import { addAlbumPhoto, followOnServer, loadMe, loadPublicProfile, loadShowcase, profilePatch, removeAlbumPhoto, removeCover, saveMyExtras, saveMyProfile, uploadAvatar, uploadCover, type ProfileEdit, type SocialCounts } from '@/lib/live/profile';
 import { lookOf, useLooks } from '@/lib/live/looks';
@@ -200,14 +202,15 @@ function UserProfile() {
   // Live mode, my own profile: my open room as the server has it (null: none open), never the demo's sample room.
   const [myLiveRoom, setMyLiveRoom] = useState<Room | null>(null);
   // Live mode: this person's Anlar posts from the server (null until read).
-  const [liveMoments, setLiveMoments] = useState<Moment[] | null>(null);
+  const [liveMoments, setLiveMoments] = useState<LiveMoment[] | null>(null);
+  useMomentChanges(setLiveMoments);
   const [momentsFailed, setMomentsFailed] = useState(false);
   const [momentTries, setMomentTries] = useState(0);
   useEffect(() => {
     if (!serverId) return;
     let alive = true;
     (isMe ? myFeed(serverId) : momentFeed({ user: serverId }))
-      .then((list) => alive && setLiveMoments(list.map((m) => ({ id: m.id, userId: id, text: m.text, image: m.imageUrl ?? undefined, likes: m.likes, comments: m.comments, time: agoText(m.createdAt) }))))
+      .then((list) => alive && setLiveMoments(list))
       .catch(() => alive && setMomentsFailed(true));
     return () => {
       alive = false;
@@ -280,7 +283,12 @@ function UserProfile() {
   const isFollowing = !isBlocked && (counts ? counts.isFollowing : following.has(user.id));
   // Live mode: what the person filled in, as the server has it (none until read); the demo's sample values offline.
   const extras = live ? extrasFromServer(counts?.extras) : profileExtras(user);
-  const moments = live ? (liveMoments ?? []) : MOMENTS.filter((m) => m.userId === user.id);
+  const noMoments = (
+    <PCard style={styles.empty}>
+      <Art name="maskot-bos-durum-maskotu" size={88} />
+      <Text style={styles.glassMeta}>{isMe ? 'Henüz bir an paylaşmadın.' : 'Henüz paylaşım yok.'}</Text>
+    </PCard>
+  );
   // Live mode: the album is on the server (with ids, to remove one of mine).
   const livePhotos = counts?.photos ?? [];
   // My own completion: Ben's count (null, live: not read yet).
@@ -1127,7 +1135,7 @@ function UserProfile() {
           )}
 
           {tab === 'dinamik' && (
-            // Anlar: their posts as before (the package has no Anlar screen), on the profile's cards.
+            // Anlar: their posts with the Anlar tab's own cards (like, comments, menu), on the profile's cards.
             <>
               {/* Live mode: their posts are still coming from the server. */}
               {live && !!serverId && liveMoments === null && momentsFailed ? (
@@ -1136,13 +1144,10 @@ function UserProfile() {
                 <Skeletons count={2}>
                   <PostSkeleton />
                 </Skeletons>
-              ) : moments.length > 0 ? (
-                moments.map((m) => <MomentItem key={m.id} moment={m} user={user} onOpenPhoto={setViewing} />)
+              ) : live ? (
+                <LiveProfileMoments items={liveMoments ?? []} userId={user.id} empty={noMoments} />
               ) : (
-                <PCard style={styles.empty}>
-                  <Art name="maskot-bos-durum-maskotu" size={88} />
-                  <Text style={styles.glassMeta}>{isMe ? 'Henüz bir an paylaşmadın.' : 'Henüz paylaşım yok.'}</Text>
-                </PCard>
+                <DemoProfileMoments userId={user.id} empty={noMoments} />
               )}
               {isMe && <GradientButton title="bir an yayınla" icon="add-circle-outline" style={{ marginTop: 4, marginHorizontal: 24 }} onPress={() => router.push('/(tabs)/anlar')} />}
             </>
@@ -1557,40 +1562,6 @@ function FanClubCard({ name, club }: { name: string; club: FanClub | undefined }
           <Text style={styles.glassMeta}>Henüz puan yok.</Text>
         ))}
       <Text style={[styles.glassMeta, { fontSize: 12 }]}>Seviyeler: {FAN_LEVELS.map((l) => l.name).join(' → ')}</Text>
-    </PCard>
-  );
-}
-
-function MomentItem({ moment, user, onOpenPhoto }: { moment: Moment; user: User; onOpenPhoto: (uri: string) => void }) {
-  const { glass } = useTheme();
-  const styles = useStyles();
-  return (
-    <PCard style={{ gap: 10 }}>
-      <View style={styles.row}>
-        <Avatar uri={user.avatar} size={36} name={user.name} />
-        <View style={{ flex: 1 }}>
-          <Text style={styles.momentName} numberOfLines={1}>
-            {user.name}
-          </Text>
-          <Text style={[styles.glassMeta, { fontSize: 12 }]}>{moment.time}</Text>
-        </View>
-      </View>
-      {!!moment.text && <Text style={styles.momentText}>{moment.text}</Text>}
-      {moment.image && (
-        <Pressable onPress={() => onOpenPhoto(moment.image!)} accessibilityRole="imagebutton" accessibilityLabel="Fotoğrafı tam ekran aç">
-          <Image source={{ uri: moment.image }} style={styles.momentImg} resizeMethod="resize" />
-        </Pressable>
-      )}
-      <View style={[styles.row, { gap: 16 }]}>
-        <View style={styles.row} accessibilityLabel={`${moment.likes} beğeni`}>
-          <Ionicons name="heart-outline" size={16} color={glass.plum} />
-          <Text style={styles.glassMeta}>{moment.likes}</Text>
-        </View>
-        <View style={styles.row} accessibilityLabel={`${moment.comments} yorum`}>
-          <Ionicons name="chatbubble-outline" size={15} color={glass.plum} />
-          <Text style={styles.glassMeta}>{moment.comments}</Text>
-        </View>
-      </View>
     </PCard>
   );
 }
@@ -2034,9 +2005,6 @@ const useStyles = makeStyles(({ glass, colors, semantic, lift, dark, edge, tone 
   lvChip: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', backgroundColor: 'rgba(255,255,255,0.18)', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
   lvText: { color: '#fff', fontWeight: '800', fontSize: 12 },
   track: { height: 6, borderRadius: 3, backgroundColor: glass.well, overflow: 'hidden' },
-  momentName: { color: glass.ink, fontWeight: '700' },
-  momentText: { color: glass.ink, fontSize: 15 },
-  momentImg: { width: '100%', aspectRatio: 1, borderRadius: 14, backgroundColor: glass.well },
   pedestals: { flexDirection: 'row', gap: 8, marginTop: 10 },
   pedestalArt: { height: 38, alignItems: 'center', justifyContent: 'flex-end' },
   pedestal: { width: '90%', height: 10, borderRadius: 4, backgroundColor: glass.tint },

@@ -1,0 +1,83 @@
+// The styles of Anlar's pieces: the tab (app/(tabs)/anlar), a post's card, its comments.
+import { SCRIM, makeStyles } from '@/theme';
+
+/** Width of a post's photo column: the 50 px photo plus room for an illustrated frame round it. */
+export const AVATAR_COL = 64;
+
+export const useMomentStyles = makeStyles(({ colors, lift, dark, edge }) => ({
+  header: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingHorizontal: 16 },
+  // The header's vertical padding lives in the tabs, so they are 44 dp tall to the finger inside their strip.
+  tabBtn: { alignItems: 'center', paddingTop: 10, paddingBottom: 6 },
+  tab: { color: colors.textDim, fontSize: 17, fontWeight: '600' },
+  tabActive: { color: colors.text, fontSize: 20, fontWeight: '800' },
+  underline: { height: 3, borderRadius: 2, backgroundColor: colors.primary, marginTop: 4, width: 20 },
+  badge: { position: 'absolute', top: -4, right: -6, minWidth: 16, height: 16, borderRadius: 8, backgroundColor: colors.red, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 },
+  badgeText: { color: '#fff', fontSize: 9, fontWeight: '800' },
+  topics: { gap: 10, paddingHorizontal: 16, paddingVertical: 10 },
+  topic: {
+    width: 168,
+    height: 72,
+    borderRadius: 14,
+    paddingLeft: 10,
+    paddingRight: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    overflow: 'hidden',
+    borderWidth: 2,
+    borderColor: 'transparent',
+  },
+  topicActive: { borderColor: colors.text },
+  topicText: { flex: 1, gap: 4 },
+  topicTitle: { color: '#fff', fontWeight: '800', fontSize: 14, lineHeight: 18 },
+  topicViews: { color: 'rgba(255,255,255,0.8)', fontSize: 12 },
+  topicEmoji: { fontSize: 34, lineHeight: 42 },
+  topicFilter: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 16, marginBottom: 4, backgroundColor: colors.card, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8, ...lift },
+  empty: { alignItems: 'center', gap: 10, padding: 32 },
+  card: { paddingHorizontal: 16, paddingVertical: 14, gap: 8 },
+  // The profile's own card (profile-design PCard) already has the padding.
+  cardInProfile: { paddingHorizontal: 0, paddingVertical: 0 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  avatarCol: { width: AVATAR_COL, alignItems: 'center' },
+  // About as wide as the 40 px it had under the bare photo.
+  svipTag: { position: 'absolute', bottom: -6, left: (AVATAR_COL - 40) / 2, right: (AVATAR_COL - 40) / 2, alignItems: 'center', borderRadius: 6, paddingVertical: 1 },
+  svipText: { color: '#fff', fontSize: 9, fontWeight: '900' },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  name: { color: colors.text, fontWeight: '800', fontSize: 15, maxWidth: 150, flexShrink: 1 },
+  genderChip: { flexDirection: 'row', alignItems: 'center', gap: 1, borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1 },
+  meta: { color: colors.textDim, fontSize: 12 },
+  hiBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7, borderWidth: 1, borderColor: 'rgba(255,101,118,0.45)', backgroundColor: 'rgba(255,101,118,0.12)' },
+  hiBtnDone: { borderColor: 'transparent', backgroundColor: colors.cardAlt },
+  hiText: { color: colors.pink, fontWeight: '700', fontSize: 13 },
+  // Under the name: the photo column and the row's 10 px gap.
+  body: { paddingLeft: AVATAR_COL + 10, gap: 10 },
+  text: { color: colors.text, fontSize: 15, lineHeight: 21 },
+  imageBtn: { width: '78%' },
+  image: { width: '100%', aspectRatio: 0.78, borderRadius: 12, backgroundColor: colors.card },
+  // Starts at the card's own edge (out of the body's indent), so all the actions fit a 320-wide phone.
+  actions: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingTop: 2, marginLeft: -(AVATAR_COL + 10) },
+  action: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  actionText: { color: colors.textDim, fontSize: 13, fontWeight: '700' },
+  composeBar: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 16, marginTop: 10, marginBottom: 4, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 16, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border },
+  composeHint: { flex: 1, color: colors.textDim, fontSize: 14 },
+  sheetWrap: { flex: 1, backgroundColor: SCRIM },
+  sheet: { flexShrink: 1, backgroundColor: colors.card, padding: 16, borderTopLeftRadius: 24, borderTopRightRadius: 24, gap: 12, paddingBottom: 34, ...edge.sheet },
+  sheetTitle: { color: colors.text, fontWeight: '700', fontSize: 16 },
+  composeInput: { color: colors.text, minHeight: 90, maxHeight: 140, fontSize: 16, textAlignVertical: 'top' },
+  preview: { width: 110, height: 110, borderRadius: 12, backgroundColor: colors.cardAlt },
+  removeImage: { position: 'absolute', top: 4, right: 4, backgroundColor: 'rgba(0,0,0,0.6)', borderRadius: 999, padding: 3 },
+  topicChip: { backgroundColor: colors.cardAlt, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6, borderWidth: 1, borderColor: 'transparent' },
+  topicChipActive: { borderColor: colors.primaryText, backgroundColor: dark ? 'rgba(255,95,162,0.18)' : 'rgba(208,46,120,0.11)' },
+  topicChipText: { color: colors.textDim, fontSize: 12, fontWeight: '600' },
+  comment: { flexDirection: 'row', gap: 10 },
+  commentAvatar: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.cardAlt },
+  commentLike: { alignItems: 'center', minWidth: 28, paddingTop: 2, gap: 1 },
+  commentLikeText: { color: colors.textDim, fontSize: 11, fontWeight: '700' },
+  commentDelete: { flexDirection: 'row', alignItems: 'center', gap: 3, alignSelf: 'flex-start', paddingTop: 2 },
+  commentDeleteText: { color: colors.textDim, fontSize: 12, fontWeight: '600' },
+  // The contact note sits inside the sheet's own padding.
+  contactNote: { marginHorizontal: 0, marginBottom: 0 },
+  commentInputRow: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.cardAlt, borderRadius: 999, paddingLeft: 14, paddingRight: 4, paddingVertical: 4 },
+  commentInput: { flex: 1, color: colors.text, fontSize: 14, paddingVertical: 8 },
+  sendBtn: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
+}));
