@@ -90,7 +90,7 @@ describe('Jeton Ekonomisi ve Satış Tahmini', () => {
     await buy(ayse, at(5), 500, 110, { platform: 'web' });
 
     const refunded = await buy(berk, at(9, 15), 1000, 220, { status: 'refunded' });
-    await row(berk, at(6, 15), -1000, 'İade: satın alınan jeton geri alındı', { ref: `refund:${refunded}:c1`, channel: 'google', detail: { purchase: refunded }, lots: { google: 1000 } });
+    await row(berk, at(6, 15), -1000, 'İade: satın alınan jeton geri alındı', { ref: `refund:${refunded}:c1`, channel: 'google', detail: { purchase: refunded } });
     await bankSale(bank, berk, at(5, 9), 2000, 400);
     await bankSale(bank, berk, at(5, 10), 300, 60, { treat: true });
     await row(berk, at(5, 11), -200, 'Uygulama içi: Şanslı hediye Yıldız', { ref: 'lucky:a-p' });

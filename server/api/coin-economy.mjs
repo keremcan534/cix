@@ -42,6 +42,7 @@ const SAME_TIME_DAYS = 7;
 const PEOPLE_ROWS = 20;
 
 const KIND = kindSql('g');
+const PAID = `'{${PAID_CHANNELS.join(',')}}'::text[]`;
 /** Coin rows of [$1, $2) by person, kind and API game (a given-back bet's from its bet); the person's first and last balance in it by row id. */
 const MOVES = `${PLAN_PER_CALL}
   SELECT g.user_id AS user, ${KIND} AS kind,
@@ -54,8 +55,9 @@ const MOVES = `${PLAN_PER_CALL}
 /** The purchases and Coins Bank sales among them, and what a refund or a wrong load took back (below 0), one by one: the balance before, and the part that was paid for. */
 const LOADS = `${PLAN_PER_CALL}
   SELECT g.user_id AS user, g.created_at AS at, g.amount, g.balance - g.amount AS before, g.detail->>'purchase' AS purchase, CASE WHEN g.amount > 0 THEN g.detail->>'transfer' ELSE g.detail->>'reverses' END AS transfer,
-         coalesce((SELECT sum((l->>'amount')::bigint) FROM jsonb_array_elements(CASE WHEN jsonb_typeof(g.detail->'lots') = 'array' THEN g.detail->'lots' ELSE '[]' END) l
-                    WHERE l->>'channel' = ANY('{${PAID_CHANNELS.join(',')}}'::text[])), 0) AS paid
+         CASE WHEN jsonb_typeof(g.detail->'lots') = 'array'
+              THEN coalesce((SELECT sum((l->>'amount')::bigint) FROM jsonb_array_elements(g.detail->'lots') l WHERE l->>'channel' = ANY(${PAID})), 0)
+              WHEN g.channel = ANY(${PAID}) THEN abs(g.amount) ELSE 0 END AS paid
     FROM ledger g
    WHERE g.currency = 'coin' AND g.created_at >= $1 AND g.created_at < $2
      AND (g.amount > 0 OR g.ref LIKE 'refund:%' OR g.ref LIKE 'jeton-geri:%' OR g.ref LIKE 'web-recover:%') AND ${KIND} IN ('load', 'undo:load')`;
