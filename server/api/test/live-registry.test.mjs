@@ -34,6 +34,7 @@ import {
   validate,
   AD_TERMS,
 } from '../live-registry.mjs';
+import { RIVAL_APPS } from '../rival-apps.mjs';
 
 const refused = (fn, re) => assert.throws(fn, (e) => e instanceof LiveError && (!re || re.test(e.message)), String(re ?? ''));
 const NOW = Date.parse('2026-11-05T12:00:00Z');
@@ -52,6 +53,7 @@ describe('defaults are today', () => {
       kasa_bank_ids: '10100002',
       room_rules_notice: 'Müstehcen, şiddet içeren ve yasa dışı içerik yasak. Görürsen kişinin kartından şikâyet et.',
       ad_terms: AD_TERMS,
+      rival_apps: RIVAL_APPS,
       notice: null,
       min_version: null,
       admin_site: '',
@@ -534,6 +536,7 @@ describe('defaults are today', () => {
       'emulator_allow_ids',
       'room_rules_notice',
       'ad_terms',
+      'rival_apps',
       'notice',
       'campaign',
       'gifts_hidden',

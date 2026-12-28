@@ -29,6 +29,7 @@ import { GAME_API_AMOUNTS } from './game-provider-rules.mjs';
 import { RANK_AMOUNTS } from './room-rank-rules.mjs';
 import { REL_AMOUNTS, REL_ANNIVERSARIES, REL_LEVELS, REL_STORY_STEPS, REL_TITLES, relAnniversaryListOf, relLevelsOf, relStoryStepsOf, relTitlesOf } from './relationship-rules.mjs';
 import { SHOP_PLAN_AMOUNTS } from './shop-plan-rules.mjs';
+import { RIVAL_APPS, rivalListOf } from './rival-apps.mjs';
 import { SUPPORT_AI_AMOUNTS } from './support-ai-rules.mjs';
 import { BIRTHDAY_AMOUNTS, BIRTHDAY_TEXTS } from './birthday-rules.mjs';
 import { CALENDAR_AMOUNTS } from './calendar-rules.mjs';
@@ -129,6 +130,7 @@ export function defaultsOf(e = process.env) {
     kasa_bank_ids: '10100002',
     room_rules_notice: ROOM_RULES_NOTICE,
     ad_terms: AD_TERMS,
+    rival_apps: RIVAL_APPS,
     notice: cfg.notice,
     min_version: cfg.minVersion,
     // The deploy writes ADMIN_SITE (server.yml) once the finance panel it put up has all of Yönetim's pages.
@@ -1521,6 +1523,32 @@ export const REGISTRY = {
       return [add.length ? `Eklenen: ${add.join(', ')}.` : '', drop.length ? `Çıkan: ${drop.join(', ')}.` : ''].filter(Boolean).join(' ') || (b.length ? 'Liste aynı kalır.' : 'Yalnız iletişim filtresi bakılır.');
     },
   },
+  rival_apps: {
+    field: 'rivalApps',
+    group: 'Reklam şikâyeti',
+    label: 'Rakip uygulamalar',
+    help: 'Bu adlardan biri bir mesajda, oda sohbetinde, anda, yorumda, aile ya da ajans yazısında veya profilde geçerse Yaptırımlar › Reklam uyarıları\'na bilgi düşer; kimse kendiliğinden susturulmaz. Aynı kişi aynı uygulamayı gün içinde tekrar yazarsa yeni uyarı gelmez. Virgülle ayır. Gündelik bir sözcük ya da insan adı olan adın sonuna * koy (Lama*, Layla*): yalnız "uygulama", "app", "indir" gibi bir sözün yanında sayılır. Hazır listedeki adları yazan mesaj zaten gitmez; buraya senin eklediğin adda mesaj gider, yalnız bilgi gelir. Oda sohbetinde senin eklediğin adlar yakalanmaz, çünkü oda sohbeti sunucudan geçmez. Boş bırakılırsa ad uyarısı kapanır. En çok 8.000 karakter.',
+    type: 'text',
+    bounds: { max: 8000 },
+    parse(v) {
+      if (typeof v !== 'string') bad('Liste metin olmalı');
+      const xs = v.split(/[,\n]/).map((x) => x.trim().replace(/\s+/g, ' ').replace(/\s*\*+$/, '*')).filter(Boolean);
+      if (xs.some((x) => CONTROL_ALL.test(x))) bad('Listede özel karakter olamaz');
+      for (const x of xs) if (x.length > 41 || !rivalListOf(x).map.size) bad(`"${x.slice(0, 41)}" olmaz: her ad 3–40 karakter olmalı ve harf taşımalı`);
+      const { map, weak } = rivalListOf(xs.join(','));
+      const s = [...map].map(([k, name]) => (weak.has(k) ? `${name}*` : name)).join(', ');
+      if (s.length > 8000) bad('Liste en çok 8.000 karakter olabilir');
+      return s;
+    },
+    big: () => false,
+    impact: (before, after) => {
+      const a = String(before ?? '').split(', ').filter(Boolean);
+      const b = String(after ?? '').split(', ').filter(Boolean);
+      const add = b.filter((x) => !a.includes(x));
+      const drop = a.filter((x) => !b.includes(x));
+      return [add.length ? `Eklenen: ${add.join(', ')}.` : '', drop.length ? `Çıkan: ${drop.join(', ')}.` : ''].filter(Boolean).join(' ') || (b.length ? 'Liste aynı kalır.' : 'Rakip uygulama adları için uyarı gelmez.');
+    },
+  },
   notice: {
     field: 'notice',
     group: 'Acil durum',
@@ -2302,6 +2330,7 @@ export function snapshotOf(rows = [], e = process.env, { v = 0 } = {}) {
     ...Object.fromEntries(Object.entries(DEVICE_ENV_AMOUNTS).map(([k, x]) => [x.field, val(k)])),
     roomRulesNotice: val('room_rules_notice'),
     adTerms: val('ad_terms'),
+    rivalApps: val('rival_apps'),
     minVersion: val('min_version'),
     adminSite: val('admin_site') || null,
     giftsHidden: readOnlySet(val('gifts_hidden')),

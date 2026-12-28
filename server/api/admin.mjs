@@ -172,8 +172,8 @@ export async function sweepReportEvidence() {
   gone.rows.push(...chats.rows);
   // A warning about a picked line keeps that line itself: its text goes by the same rule.
   await db.query(`UPDATE ad_alerts x SET body = NULL ${keep.replace('USING', 'FROM')} AND x.body IS NOT NULL`, [EVIDENCE_DAYS]);
-  // A warning made without a report (adInviteAlert) keeps the line itself.
-  await db.query("DELETE FROM ad_alerts WHERE hit_source = 'invite' AND created_at < now() - make_interval(days => $1)", [EVIDENCE_DAYS]);
+  // A warning made without a report (adInviteAlert, rivalAlert) keeps the line itself.
+  await db.query("DELETE FROM ad_alerts WHERE hit_source IN ('invite', 'rival') AND created_at < now() - make_interval(days => $1)", [EVIDENCE_DAYS]);
   const photos = gone.rows.filter((x) => x.image_url);
   if (photos.length) {
     const free = await db.query(

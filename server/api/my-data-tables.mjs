@@ -51,7 +51,7 @@ export const NOT_EXPORTED = {
   report_lines: 'staff evidence for a report: a room chat line as the reporter’s phone showed it',
   report_room_lines: 'staff evidence for a report: the reported person’s room chat lines as the reporter’s phone showed them',
   report_chats: 'staff evidence for a report: copies of the last direct messages between the reporter and the person reported (each side’s own messages are in messages)',
-  ad_alerts: 'staff warnings: a reported chat line found to be another app’s ad (ad-reports.mjs)',
+  ad_alerts: 'staff warnings: a chat line found to be another app’s ad, or a text naming a rival app (ad-reports.mjs)',
   device_bans: 'device recognition for bans',
   crew_devices: 'staff settings: which phones are the team’s (Ekip cihazı) and which staff member said so',
   crew_accounts: 'staff settings: which accounts are the team’s test accounts, the role each one tries and who set it',

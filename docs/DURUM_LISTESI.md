@@ -15,6 +15,15 @@ Son güncelleme: preview-96 sonrası (Küçült, çanta yağmuru, @bahset düzel
 
 ---
 
+## 28 Aralık 2026: rakip uygulama adı geçince panele bilgi (sunucu ve panel)
+
+- Mesajda, oda sohbetinde, anda, yorumda, aile ya da ajans yazısında veya profilde rakip bir uygulamanın adı geçince
+  Panel › Yaptırımlar › Reklam uyarıları'na bilgi düşer: hangi uygulama, kim, nerede, kime ve yazı gitti mi.
+- Sektördeki uygulamaların adları hazır listededir; liste panelden düzenlenir. Ad yüzünden kimse kendiliğinden
+  susturulmaz.
+- **Yeni derleme ister:** listeye bu güncellemeyle giren adların oda sohbetinde yakalanması. Panelden sonradan eklenen
+  adlar oda sohbetinde yakalanmaz.
+
 ## 27 Aralık 2026: emoji listesindeki boşluklar (yeni derlemeyle)
 
 - **Telefonda denenmeli:** Sabit › Emoji'de Müzik'in üçüncü yeri (Eller havaya) boş, Muzip ise yüzsüz sarı bir top

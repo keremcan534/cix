@@ -79,8 +79,8 @@ export async function scanVoice(buf, { allowPhone = false, noAsk = false } = {})
 }
 
 /** The refusal for a hit on send, counted for `uid` at `place` (the same 400 a typed message gets). */
-export async function voiceRefusal(uid, hit, place) {
-  return contactError(hit.category, 'voice', await countRefusal(uid, hit.category, place, { text: hit.text }));
+export async function voiceRefusal(uid, hit, place, to) {
+  return contactError(hit.category, 'voice', await countRefusal(uid, hit.category, place, { text: hit.text, to }));
 }
 
 /**
@@ -125,7 +125,7 @@ export async function sweepVoiceScans(max = 10) {
       stats.takenBack++;
       line([m.recipient], 'message_unsent', { from: m.sender, id: Number(m.id) });
       line([m.sender], 'message_unsent', { from: m.recipient, id: Number(m.id) });
-      await countRefusal(m.sender, s.category, 'dm.voice', { text: s.text });
+      await countRefusal(m.sender, s.category, 'dm.voice', { text: s.text, to: m.recipient });
     }
   }
   return due.length;

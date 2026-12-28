@@ -676,13 +676,14 @@ let refusalsPrunedAt = 0;
 /**
  * Counts one refusal (at most 20 a minute per person are written; the rest still count for the automatic mute,
  * sanctions.mjs keeps their times in memory) with the refused `text` (refusalExcerpt) and, for a room's chat, the
- * `room` id, and applies the automatic mute rule. Answers
+ * `room` id, and applies the automatic mute rule. `to`: whom a direct message was written to, for the rival app warning. Answers
  * what the person is told: { strikesLeft, muteMinutes } near the limit, { muted, until, sanction, serverNow } when
  * this refusal started the mute, else {}. Never fails the request, and waits for the rule at most 2 seconds.
  */
-export async function countRefusal(uid, category, place, { text: said, room } = {}) {
+export async function countRefusal(uid, category, place, { text: said, room, to } = {}) {
   const written = allow(`contact-refusal:${uid}`, REFUSALS_PER_MINUTE);
   if (written) {
+    rivalNamed({ sender: uid, text: said, place, room, to, refused: true });
     try {
       await db.query('INSERT INTO contact_refusals (user_id, category, place, excerpt, room_id) VALUES ($1, $2, $3, $4, $5)', [
         uid,
@@ -709,6 +710,9 @@ export async function countRefusal(uid, category, place, { text: said, room } = 
   return Promise.race([rule, late]).finally(() => clearTimeout(timer));
 }
 
+/** Another app's name in a text: staff get a warning (ad-reports.mjs rivalAlert). Never waited for, never fails anything. */
+export const rivalNamed = (x) => void import('./ad-reports.mjs').then((m) => m.rivalAlert(x)).catch((e) => console.error('rival alert', e.message));
+
 /** The refusal the app shows: 400 { error, code: 'contact_blocked', category, field?, strikesLeft?, muted? … } (countRefusal). */
 export const contactError = (category, field, strike = {}) =>
   Object.assign(new HttpError(400, CONTACT_MESSAGE), { extra: { code: 'contact_blocked', category, ...(field ? { field } : {}), ...strike } });
@@ -728,10 +732,14 @@ export async function assertClean(s, user, place, field, opts) {
   if (!s) return s;
   const r = checkText(s, undefined, opts);
   if (r.ok) {
-    if (SWEAR_PLACES.has(place) || checkSwear(s)) return s;
+    if (SWEAR_PLACES.has(place) || checkSwear(s)) {
+      // A name only the owners' list knows passes here. A direct message is read once it is sent (messages.mjs).
+      if (place !== 'dm') rivalNamed({ sender: user.id, text: s, place });
+      return s;
+    }
     throw Object.assign(new HttpError(400, SWEAR_MESSAGE), { extra: { code: 'text_blocked', category: 'swear', ...(field ? { field } : {}) } });
   }
-  throw contactError(r.category, field, await countRefusal(user.id, r.category, place, { text: s }));
+  throw contactError(r.category, field, await countRefusal(user.id, r.category, place, { text: s, to: opts?.to }));
 }
 
 /** text() for what other people read: trimmed, `min`–`max` characters, and no contact details. */

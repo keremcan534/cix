@@ -49,7 +49,7 @@
 // Its words are read by the contact filter as a typed message's are (dm-voice-scan.mjs, owners 18 Dec 2026): a
 // recording that shares a number or an account is refused (400 contact_blocked, field 'voice', place 'dm.voice'); one
 // the speech-to-text service could not read in time goes through and is scanned later (voice_scan_due).
-import { HttpError, PLAN_PER_CALL, REF, auth, blockedBetween, contactError, countRefusal, db, env, int, limit, publicText, readJson, tx, userId } from './core.mjs';
+import { HttpError, PLAN_PER_CALL, REF, auth, blockedBetween, contactError, countRefusal, db, env, int, limit, publicText, readJson, rivalNamed, tx, userId } from './core.mjs';
 import { noteAutoReply, quickAfter, quickReplyOf, takeQuota } from './auto-chat.mjs';
 import { live } from './live-settings.mjs';
 import { answerHolds, holdColumns, holdMessage, holdView, replySeconds } from './message-holds.mjs';
@@ -232,7 +232,7 @@ async function assertNoSplitNumber(me, to, body, ref) {
   const verdict = checkSequence(r.rows.map((m) => m.body).reverse(), body);
   if (verdict.ok) return;
   const said = [...r.rows.map((m) => m.body).reverse(), body].join('\n');
-  throw contactError(verdict.category, 'text', await countRefusal(me.id, verdict.category, 'dm.sequence', { text: said }));
+  throw contactError(verdict.category, 'text', await countRefusal(me.id, verdict.category, 'dm.sequence', { text: said, to }));
 }
 
 /**
@@ -256,7 +256,7 @@ async function assertNoRivalName(me, to, body, ref) {
   if (verdict.ok) return;
   // Only the sender's own lines are kept with the refusal.
   const said = [...before.filter((m) => m.mine).map((m) => m.body), body].slice(-6).join('\n');
-  throw contactError(verdict.category, 'text', await countRefusal(me.id, verdict.category, 'dm.rival', { text: said }));
+  throw contactError(verdict.category, 'text', await countRefusal(me.id, verdict.category, 'dm.rival', { text: said, to }));
 }
 
 /**
@@ -425,7 +425,7 @@ export const messageRoutes = {
         ? VOICE_TEXT
         : image && (b.text === undefined || b.text === null || String(b.text).trim() === '')
         ? PHOTO_TEXT
-        : await publicText(b.text, 1, 1000, 'Mesaj', me, 'dm', 'text', { allowPhone: sharesNumber, noAsk });
+        : await publicText(b.text, 1, 1000, 'Mesaj', me, 'dm', 'text', { allowPhone: sharesNumber, noAsk, to });
     // The look of a gift's line, typed (a fake gift to lure someone): nothing is stored or charged.
     if (!quickNo && fakeGiftLine(body)) throw Object.assign(new HttpError(400, FAKE_GIFT_LINE), { extra: { code: 'fake_gift' } });
     // Spam (owners, 26 Nov 2026): one letter or digit, a run of one character; the same words a third time in a row.
@@ -478,7 +478,7 @@ export const messageRoutes = {
       const s = await scanVoice(voiceFile, { allowPhone: sharesNumber, noAsk });
       if (s.state === 'hit') {
         removeFiles([voice], me.id);
-        throw await voiceRefusal(me.id, s, 'dm.voice');
+        throw await voiceRefusal(me.id, s, 'dm.voice', to);
       }
       scanLater = s.state === 'failed';
     }
@@ -557,6 +557,8 @@ export const messageRoutes = {
       .catch((e) => console.error('message push', e.message));
     // An invitation to another app: staff get a warning (ad-reports.mjs); never fails the message.
     if (typed) adInviteAlert(me, body, to).catch((e) => console.error('ad invite', e.message));
+    // Another app's name that only the owners' list knows (rival-apps.mjs): the same, the message has gone.
+    if (typed) rivalNamed({ sender: me.id, text: body, place: 'dm', to });
     // Talking back and forth raises a bond; never fails the message.
     bondTalk(me.id, to, Number(row.id)).catch((e) => console.error('bond talk', e.message));
     // Partners writing to each other count for their İlişki Deneyimi (relationship-xp.mjs); never fails the message.
