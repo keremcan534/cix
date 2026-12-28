@@ -70,7 +70,7 @@ import {
   transferView,
   unlinkStreamer,
 } from './agency-ops.mjs';
-import { endAllOf } from './agency-assistants.mjs';
+import { endAllOf, endForOwner, toldOwner } from './agency-assistants.mjs';
 import { applyTier, calcPending, runPerformance } from './agency-perf.mjs';
 import { PLAY_PAYOUT, insertAgency, payToView, playMoneyOn } from './agency.mjs';
 import { ownAccounts, panelDetail } from './panel.mjs';
@@ -921,7 +921,9 @@ export const agencyAdminRoutes = {
    * account, as when its owner deleted their account and opened a new one. The agency stays as it is (code,
    * streamers, level, parent and sub-agencies, assistants, ledger history); only agencies.owner_id moves. Refused: a
    * closed or rejected agency, an unknown or deleted account, the same owner, a person who owns another open agency,
-   * streams in one now or is an agency assistant now, and while a payout of the agency waits (it goes to the owner).
+   * streams in one now or is another agency's assistant now, and while a payout of the agency waits (it goes to the
+   * owner). The agency's own assistant may take it over (owners, 28 Dec 2026): the assistantship, or an offer of it,
+   * ends with the change (`assistantEnded`) and they are told.
    * The agency's room moves with it: rooms.owner is the new account (the room's ID is its owner's), opened again if it
    * closed with the old account, and neither account keeps a Yönetici row in it; refused when the new account has
    * another open room. resetBalance (agencies.ledger as well): the unpaid commission the old owner earned is zeroed by
@@ -948,7 +950,7 @@ export const agencyAdminRoutes = {
       if (owns.rowCount) throw new HttpError(409, `Bu hesap zaten ${owns.rows[0].name} ajansının sahibi`);
       const streams = await c.query('SELECT g.name FROM agency_streamers s JOIN agencies g ON g.id = s.agency_id WHERE s.streamer_id = $1 AND s.ended_at IS NULL', [to.id]);
       if (streams.rowCount) throw new HttpError(409, `Bu hesap şu an ${streams.rows[0].name} ajansında yayıncı: önce oradan ayrılmalı`);
-      const assists = await c.query('SELECT g.name FROM agency_assistants s JOIN agencies g ON g.id = s.agency_id WHERE s.user_id = $1 AND s.ended_at IS NULL', [to.id]);
+      const assists = await c.query('SELECT g.name FROM agency_assistants s JOIN agencies g ON g.id = s.agency_id WHERE s.user_id = $1 AND s.agency_id <> $2 AND s.ended_at IS NULL', [to.id, a.id]);
       if (assists.rowCount) throw new HttpError(409, `Bu hesap şu an ${assists.rows[0].name} ajansında asistan: önce asistanlıktan çıkarılmalı`);
       if ((await c.query("SELECT 1 FROM agency_payouts WHERE agency_id = $1 AND status IN ('pending', 'ready')", [a.id])).rowCount)
         throw new HttpError(409, 'Ajansın bekleyen bir ödeme talebi var: ödeme eski sahibe gider. Önce onu sonuçlandırın (Ödemeler).');
@@ -971,6 +973,7 @@ export const agencyAdminRoutes = {
 
       // The new owner holds every agency permission: their staff rows in it end.
       await c.query('UPDATE staff_assignments SET revoked_at = now(), revoked_by = $3 WHERE agency_id = $1 AND user_id = $2 AND revoked_at IS NULL', [a.id, to.id, x.u.id]);
+      const assistant = await endForOwner(c, to.id, a.id, x.u.id);
       await c.query('UPDATE agencies SET owner_id = $2 WHERE id = $1', [a.id, to.id]);
 
       // The old owner's unpaid commission, zeroed bucket by bucket (agency-lib.mjs balances).
@@ -1013,7 +1016,7 @@ export const agencyAdminRoutes = {
       }
 
       const before = { owner: from ? { id: from.id, no: from.public_no === null ? null : String(from.public_no), deleted: !!from?.deleted_at } : null };
-      const after = { owner: { id: to.id, no: to.public_no === null ? null : String(to.public_no) }, room, resetBalance: reset, zeroed: d4(zeroed / 1e4), rows };
+      const after = { owner: { id: to.id, no: to.public_no === null ? null : String(to.public_no) }, room, resetBalance: reset, zeroed: d4(zeroed / 1e4), rows, ...(assistant && { assistantEnded: true }) };
       await notice(c, a.id, 'owner', 'Ajansın sahibi değişti', `Yeni sahip: ${to.name}`);
       await audit(c, x.u.id, 'agency.owner', 'agency', a.id, { before, after, reason: note });
       await c.query("INSERT INTO audit_events (actor, action, target, detail, ip) VALUES ($1, 'agency.owner_change', $2, $3, $4)", [
@@ -1022,9 +1025,10 @@ export const agencyAdminRoutes = {
         JSON.stringify({ agency: a.id, before, after, note, ...panelDetail(x.u) }),
         ip,
       ]);
-      return { owner: { id: to.id, name: to.name, no: after.owner.no }, room: room && { id: room.id, reopened: room.reopened }, zeroed: d4(zeroed / 1e4) };
+      return { answer: { owner: { id: to.id, name: to.name, no: after.owner.no }, room: room && { id: room.id, reopened: room.reopened }, zeroed: d4(zeroed / 1e4), assistantEnded: !!assistant }, assistant, agency: a.name };
     });
-    return done;
+    if (done.assistant && !done.assistant.offer) await toldOwner(done.answer.owner.id, done.assistant.id, done.agency);
+    return done.answer;
   },
 
   /** A manual rate correction: from now or a future date, with a reason; optionally held from the engine. */

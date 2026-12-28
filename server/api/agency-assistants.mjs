@@ -111,6 +111,22 @@ export async function endAllOf(c, agencyId, actor) {
   return r.rowCount;
 }
 
+/**
+ * The agency's assistant (or a person with its offer) becomes its owner (agency-admin.mjs agency/owner; owners, 28 Dec
+ * 2026): their assignment in it ends, an offer's message goes and an open removal request closes. Returns its id, or
+ * null when they had none in this agency. `toldOwner` tells them once the change is saved.
+ */
+export async function endForOwner(c, userId, agencyId, actor) {
+  const r = await c.query("UPDATE agency_assistants SET ended_at = now(), ended_by = $3, end_reason = 'center' WHERE user_id = $1 AND agency_id = $2 AND ended_at IS NULL RETURNING id, accepted_at", [userId, agencyId, actor]);
+  if (!r.rowCount) return null;
+  const { id, accepted_at: accepted } = r.rows[0];
+  if (!accepted) await dropOffer(c, userId, id);
+  await closeStale(c, 'r.assistant_id = $1', [id]);
+  return { id: Number(id), offer: !accepted };
+}
+export const toldOwner = (to, assistantId, agency) =>
+  tell({ to, ref: `asistan:${assistantId}:sahip`, title: 'Ajansın sahibi oldun', body: `${agency} artık senin. Asistanlığın sona erdi; ajansını Ben sayfasındaki Ajans Merkezi’nden yönetirsin.`, type: 'agency_assistant' });
+
 async function ctx(c, req) {
   const u = await auth(req, { q: c });
   return { u, acc: await accessOf(c, u), s: (await settingsAt(c)).values };
