@@ -5,6 +5,7 @@ import { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
+import net from 'node:net';
 import path from 'node:path';
 import pg from 'pg';
 
@@ -20,6 +21,26 @@ const PG = { host: process.env.PGHOST ?? '127.0.0.1', port: Number(process.env.P
 setInterval(() => {}, 20).unref();
 
 /**
+ * A number from 0 to 1999 no other running test file has; the API's port is 17000 + it. The process id alone is not
+ * enough: in a full run on GitHub two files running at once had ids 2000 apart, and the second API could not listen
+ * (EADDRINUSE). A held port (30000 + the number) says it is taken, and goes free with the process.
+ */
+export async function takeSlot(from = process.pid) {
+  for (let i = 0; i < 2000; i++) {
+    const slot = (from + i) % 2000;
+    const held = await new Promise((resolve) => {
+      const lock = net.createServer();
+      lock.once('error', () => resolve(false));
+      lock.listen(30000 + slot, '127.0.0.1', () => resolve(true));
+      lock.unref();
+    });
+    if (held) return slot;
+  }
+  throw new Error('no free port for the test API');
+}
+const SLOT = await takeSlot();
+
+/**
  * Registers before/after hooks that start the API with `extraEnv` on a fresh database. Returns helpers;
  * `sql` (a pool on the test database) and `logs` (the API's stdout lines) fill in once it is up. Development
  * sign-in is on unless `extraEnv` sets ALLOW_DEV_AUTH; a value of undefined leaves a variable unset.
@@ -32,7 +53,7 @@ setInterval(() => {}, 20).unref();
 export function startApi(extraEnv = {}, { moneyCheck = true } = {}) {
   const skip = new Set(moneyCheck === true ? [] : typeof moneyCheck === 'object' ? moneyCheck.skip : Object.keys(MONEY_CHECKS));
   const DB = `similar_test_${process.pid}`;
-  const PORT = 17000 + (process.pid % 2000);
+  const PORT = 17000 + SLOT;
   const base = `http://127.0.0.1:${PORT}`;
   const h = { base, sql: null, logs: [], api: null };
   let over = false;
