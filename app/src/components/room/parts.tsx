@@ -719,6 +719,15 @@ export const ChatLine = memo(function ChatLine({
       </LinearGradient>,
     );
   }
+  if (msg.system && msg.tone === 'pk') {
+    const [head, ...rest] = msg.text.split('\n');
+    return (
+      <View style={styles.pkChat}>
+        <Text style={styles.pkChatHead}>{head}</Text>
+        {rest.length > 0 && <Text style={styles.pkChatText}>{rest.join('\n')}</Text>}
+      </View>
+    );
+  }
   if (msg.system) {
     // A line about a gift (Profil izleri) leads with the gift's picture as it is now, never an emoji it once had.
     return tapAbout(
@@ -1071,6 +1080,9 @@ const styles = tonedSheet({
   systemText: { color: '#B9C7DE', fontSize: 12 },
   systemRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   birthdayMsg: { alignSelf: 'flex-start', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5, maxWidth: '92%', borderWidth: 1, borderColor: 'rgba(255,236,170,0.75)' },
+  pkChat: { alignSelf: 'flex-start', backgroundColor: 'rgba(36,16,58,0.82)', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 6, maxWidth: '92%', borderWidth: 1, borderColor: 'rgba(246,189,96,0.55)', gap: 2 },
+  pkChatHead: { color: colors.gold, fontSize: 12.5, fontWeight: '800' },
+  pkChatText: { color: '#E9DDF5', fontSize: 12, lineHeight: 17 },
   birthdayText: { color: '#FFFFFF', fontSize: 12.5, fontWeight: '800', textShadowColor: 'rgba(0,0,0,0.35)', textShadowRadius: 3, textShadowOffset: { width: 0, height: 1 } },
   // The community rules on entering a room: SimilarClub's own notice, set apart from people's lines and room notes.
   noticeMsg: { alignSelf: 'stretch', gap: 4, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 14, backgroundColor: 'rgba(246,189,96,0.08)', borderWidth: 1, borderColor: 'rgba(246,189,96,0.35)' },

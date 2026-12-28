@@ -90,7 +90,7 @@ import { bondParts, gridBeside, type Beside, type SeatCouple } from '@/lib/bond-
 import { BAR_BTN, ChatLine, MicBtn, REACTION_MS, RESULT_MS, RoomSoundBtn, RoundBtn, Seat, linePeople, seatFace, type ChatMsg, type RoomRole, type SeatReactionData } from '@/components/room/parts';
 import { isRankMicFx, micFxWave } from '@/components/room/voice-wave';
 import { type StaffMark } from '@/components/room/role-mark';
-import { CrossPkInvitePrompt, PkBoard, PkSetupSheet, SoloPkPill, TeamArena, type ArenaSlot } from '@/components/room/pk';
+import { CrossPkInvitePrompt, PkBoard, PkSetupSheet, SoloPkPill, TeamArena, nameOf, type ArenaSlot } from '@/components/room/pk';
 import { CrownScreen, PkResultScreen } from '@/components/room/pk-result';
 import { BalconyBar, MicInvitePrompt, ParticipantsSheet, type ParticipantActions } from '@/components/room/balcony';
 import { SessionBanner, SessionTestSheet, closeRoomScreen } from '@/components/room/session-ui';
@@ -175,6 +175,7 @@ import { hasPerkLive, nobleTiersOf } from '@/lib/levels-live-core';
 import { followLine, followedHere } from '@/lib/follow-room';
 import { getPk, joinRoomPk, markPkSeen, modeLabel, pkPointsFor, recordGift, reportMismatch, teamOf, usePk } from '@/lib/pk';
 import { endedPkFor, pkTicking } from '@/lib/pk-clock';
+import { pkResultLine } from '@/lib/pk-result-line';
 import {
   KICK_BAN_MIN,
   activeBans,
@@ -2524,12 +2525,13 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         invite: `📨 ${label} daveti gönderildi · ${lastPk.durationMin} dk`,
         prep: `⏳ ${label} hazırlanıyor · ${lastPk.durationMin} dk`,
         active: lastPk.mode === 'solo' ? `🎤 ${label} başladı!` : `⚔️ ${label} başladı!`,
-        done: `🏁 ${label} bitti · sonuç sunucuda kesinleşti`,
+        // The result the screen shows, kept in the chat after it closes (owner, 28 Dec 2026).
+        done: pkResultLine(lastPk, nameOf) ?? undefined,
         cancelled: `✖️ ${label} başlamadı/iptal edildi`,
       };
       // Keyed by PK and status: the same change is announced once.
       // An end is told only to whoever saw the PK run in this visit.
-      if (text[lastPk.status] && (pkTicking(lastPk) || watchedPks.has(lastPk.id))) feed.set((m) => mergeFeed(m, [{ id: `pk:${pkKey}`, system: true, at: Date.now(), text: text[lastPk.status]! }]));
+      if (text[lastPk.status] && (pkTicking(lastPk) || watchedPks.has(lastPk.id))) feed.set((m) => mergeFeed(m, [{ id: `pk:${pkKey}`, system: true, at: Date.now(), text: text[lastPk.status]!, ...(lastPk.status === 'done' && { tone: 'pk' as const }) }]));
     }
     // `pkKey` is the PK and its status: a score alone announces nothing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
