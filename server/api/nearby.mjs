@@ -12,7 +12,7 @@
 // their profile, and neither blocked the other. Everyone else keeps the distance between the two profile cities
 // (city-coords.mjs). An older app reads only that one (`distance`); the new one is a field of its own (`near`).
 // The feature switch 'nearby' (Kapalı özellikler) puts everything back to the cities; a location can still be deleted.
-import { HttpError, auth, db, limit, readJson } from './core.mjs';
+import { HttpError, auth, db, limit, readJson, unfinishedSql } from './core.mjs';
 import { cityDistance, findCity, kmBetween } from './city-coords.mjs';
 import { crewSeen } from './crew-rule.mjs';
 import { isOn } from './features.mjs';
@@ -68,7 +68,7 @@ async function sameCityNames(city) {
 export async function nearPage(me) {
   const place = nearbyOn() ? await placeOf(me.id) : null;
   const seen = 'LEFT JOIN privacy_settings p ON p.user_id = u.id JOIN LATERAL (SELECT max(s.last_seen_at) AS seen FROM sessions s WHERE s.user_id = u.id) a ON true';
-  const rule = `u.id <> $1 AND u.deleted_at IS NULL AND ${crewSeen('u.id', '$1')} AND ($2::text IS NULL OR u.gender IS NULL OR u.gender <> $2)
+  const rule = `u.id <> $1 AND u.deleted_at IS NULL AND NOT ${unfinishedSql('u')} AND ${crewSeen('u.id', '$1')} AND ($2::text IS NULL OR u.gender IS NULL OR u.gender <> $2)
     AND ${unblocked('u.id', 1)} AND ${shows('u.id', 1)}`;
   const order = `(a.seen > now() - interval '${ONLINE_MS / 1000} seconds' AND coalesce(p.show_online, true)) DESC NULLS LAST, a.seen DESC NULLS LAST, u.created_at DESC`;
   const shownPlace = `n.located_at > now() - ${FRESH} AND NOT n.hidden`;

@@ -41,7 +41,7 @@ const h = startApi({
   MOMENT_CHARM: '0',
   AUTO_MUTE_REFUSALS: '0',
 }, { moneyCheck: { skip: ['gifts'], why: 'hediye geçmişini puan için doğrudan yazar' } });
-const { call, signUp } = h;
+const { call, member: signUp } = h;
 const q = (s, p) => h.sql.query(s, p);
 const ok = async (p, what) => {
   const [st, j] = await p;

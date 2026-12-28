@@ -6,7 +6,8 @@
 // Read only, counts alone (nobody's name or ID); the panel works out the percentages. Who counts: accounts that are
 // open now and are people of the app (role user). Deleted accounts, staff, the panel's own accounts, Coins Bank
 // accounts, the smoke-test accounts (admin.mjs TEST_ACCOUNT), Test hesapları (Canlı ayarlar › test_ids) and the team's
-// test accounts (crew-rule.mjs) don't.
+// test accounts (crew-rule.mjs) don't. Nor does someone who left at the sign-up form (owners, 29 Dec 2026): those are
+// `users.unfinished`, apart (signup-unfinished.mjs erases them after a day).
 //
 // Days are Turkey's. The app keeps when someone was last seen, not each day they came, so:
 //   active    last seen today, and in the last 7 days
@@ -15,7 +16,7 @@
 //   week      last seen 7 or more days after the day they signed up; `of`: those who signed up 7 or more days ago
 // "Exactly on day 1 / day 7" needs each day's visits, which nothing records, so it isn't given.
 import { treatSale } from './treat-sales.mjs';
-import { HttpError, auth, db } from './core.mjs';
+import { HttpError, auth, db, unfinishedSql } from './core.mjs';
 import { crewSql, notCrew } from './crew-rule.mjs';
 import { TEST_ACCOUNT } from './admin.mjs';
 import { testIdsOf } from './live-registry.mjs';
@@ -24,8 +25,10 @@ import { agencyAssistantSql, agencyOwnerSql, agencyStreamerSql } from './streame
 
 const day = (x) => `(${x} AT TIME ZONE 'Europe/Istanbul')::date`;
 
-/** People of the app, over alias `u`; $1: the Test hesapları's app IDs (text[]). */
-export const PERSON = `u.deleted_at IS NULL AND u.role = 'user' AND NOT (${TEST_ACCOUNT}) AND NOT (u.public_no::text = ANY($1::text[])) AND ${notCrew('u.id')}`;
+/** Accounts of the app's people, the unfinished sign-ups too, over alias `u`; $1: the Test hesapları's app IDs (text[]). */
+export const ACCOUNT = `u.deleted_at IS NULL AND u.role = 'user' AND NOT (${TEST_ACCOUNT}) AND NOT (u.public_no::text = ANY($1::text[])) AND ${notCrew('u.id')}`;
+/** People of the app: those whose sign-up is done. Same alias and $1. */
+export const PERSON = `${ACCOUNT} AND NOT ${unfinishedSql('u')}`;
 
 /**
  * When account `u` was last seen in the app: its sessions (the website's and an appeal's aside), its phones and its
@@ -64,7 +67,8 @@ const PEOPLE = `
          count(*) FILTER (WHERE born <= today - 7 AND seen >= born + 7) AS week,
          count(*) FILTER (WHERE store OR bank) AS paying,
          count(*) FILTER (WHERE store) AS paying_store,
-         count(*) FILTER (WHERE bank) AS paying_bank
+         count(*) FILTER (WHERE bank) AS paying_bank,
+         (SELECT count(*) FROM users u WHERE ${ACCOUNT} AND ${unfinishedSql('u')}) AS unfinished
     FROM p`;
 
 /** Approved agencies, those with at least one streamer, and the applications waiting; a test account's own aside. */
@@ -83,7 +87,7 @@ export const userSummaryRoutes = {
     const [p, a] = (await Promise.all([db.query(PEOPLE, tests), db.query(AGENCIES, tests)])).map((r) => Object.fromEntries(Object.entries(r.rows[0]).map(([k, v]) => [k, Number(v)])));
     return {
       asOf: new Date().toISOString(),
-      users: { total: p.total, today: p.new_today, yesterday: p.new_yesterday, last7: p.new_7, prev7: p.new_prev_7, noGender: p.no_gender },
+      users: { total: p.total, today: p.new_today, yesterday: p.new_yesterday, last7: p.new_7, prev7: p.new_prev_7, noGender: p.no_gender, unfinished: p.unfinished },
       women: { total: p.women, verified: p.women_verified, inAgency: p.women_in_agency, streamers: p.women_streamers, noAgency: p.women - p.women_in_agency },
       men: { total: p.men },
       agencies: { total: a.total, withStreamers: a.with_streamers, pending: a.pending },

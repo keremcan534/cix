@@ -240,6 +240,13 @@ export function startApi(extraEnv = {}, { moneyCheck = true } = {}) {
     return { ...j, deviceKey };
   };
 
+  /** A new account past the sign-up form, a member: without it nobody is in a list or a count (core.mjs unfinishedSql). */
+  h.member = async (...args) => {
+    const a = await h.signUp(...args);
+    await h.sql.query("UPDATE users SET birth_date = '1995-01-01' WHERE id = $1", [a.user.id]);
+    return a;
+  };
+
   /** An account made straight in the database, with a session (for servers without development sign-in). */
   h.account = async (name = `Test ${rnd(2)}`, role = 'user') => {
     const u = (await h.sql.query('INSERT INTO users (name, role) VALUES ($1, $2) RETURNING *', [name, role])).rows[0];

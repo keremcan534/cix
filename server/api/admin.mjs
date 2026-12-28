@@ -36,7 +36,7 @@
 // ID, or an older app's 8-digit room ID, of a room closed since too: that person is listed.
 // A staff account and your own can't be deleted here. `tests: true` deletes the accounts smoke-test.mjs makes:
 // named "Test A" or "Test B", development sign-in only (no Google or e-mail), role user.
-import { HttpError, LIVE_SANCTION, SANCTION_SELECT, auth, db, env, int, publicNoOf, readJson, text, tx, userId } from './core.mjs';
+import { HttpError, LIVE_SANCTION, SANCTION_SELECT, auth, db, env, int, publicNoOf, readJson, text, tx, unfinishedSql, userId } from './core.mjs';
 import { whoIs } from './public-no.mjs';
 import { colorLetters } from './display-name.mjs';
 import { deviceHolderSql, streamerKindSql } from './streamer-rule.mjs';
@@ -286,7 +286,7 @@ export const adminRoutes = {
                 coalesce((SELECT array_agg(i.provider ORDER BY i.provider) FROM auth_identities i WHERE i.user_id = u.id), '{}')
                   || CASE WHEN u.phone IS NOT NULL THEN ARRAY['phone'] ELSE '{}' END AS sign_in,
                 (SELECT r.id FROM rooms r WHERE r.owner = u.id ORDER BY (r.closed_at IS NULL) DESC, r.created_at DESC LIMIT 1) AS room_id,
-                (${TEST_ACCOUNT}) AS test, (SELECT ca.role FROM crew_accounts ca WHERE ca.user_id = u.id AND ca.ended_at IS NULL) AS crew, ${streamerKindSql('u.id')} AS streamer, ${womanSql('u')} AS woman,
+                (${TEST_ACCOUNT}) AS test, ${unfinishedSql('u')} AS unfinished, (SELECT ca.role FROM crew_accounts ca WHERE ca.user_id = u.id AND ca.ended_at IS NULL) AS crew, ${streamerKindSql('u.id')} AS streamer, ${womanSql('u')} AS woman,
                 CASE WHEN ${womanSql('u')} THEN ${deviceHolderSql('u.id')} END AS phone_holder,
                 ag.agency_name, ag.agency_code, ag.agency_method, ag.agency_joined,
                 fw.family_id AS wait_family, (SELECT f.name FROM families f WHERE f.id = fw.family_id) AS wait_family_name, fw.until AS wait_until, fw.any_until AS wait_any
@@ -310,6 +310,8 @@ export const adminRoutes = {
         createdAt: x.created_at,
         signIn: x.sign_in,
         test: x.test,
+        // Left at the sign-up form (gender and birth date): no member yet, erased after a day (signup-unfinished.mjs).
+        unfinished: x.unfinished,
         // Ekip test hesabı (crew.mjs): the role it tries now, or null.
         crew: x.crew ?? null,
         // Streamer kind (streamer-rule.mjs): 'management' is the yönetim yayıncısı, held by the centre (no agency

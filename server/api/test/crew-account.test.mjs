@@ -451,7 +451,7 @@ describe('Ekip test hesabı: gerçek sayılara karışmaz', () => {
     assert.equal((await q('SELECT 1 FROM host_bonuses WHERE user_id = $1', [real2.id])).length, 1, 'gerçek yayıncı alır');
     assert.equal((await q('SELECT 1 FROM host_bonuses WHERE user_id = ANY($1::uuid[])', [[t1.id, t2.id]])).length, 0);
     const s = await got(admin.get('/api/admin/users/summary'), 200, 'özet');
-    const realPeople = Number((await one("SELECT count(*) AS n FROM users u WHERE deleted_at IS NULL AND role = 'user' AND NOT EXISTS (SELECT 1 FROM crew_accounts c WHERE c.user_id = u.id)")).n);
+    const realPeople = Number((await one("SELECT count(*) AS n FROM users u WHERE deleted_at IS NULL AND role = 'user' AND (gender IS NOT NULL OR birth_date IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM crew_accounts c WHERE c.user_id = u.id)")).n);
     assert.equal(s.total ?? s.users?.total ?? s.people?.total, realPeople, JSON.stringify(s).slice(0, 300));
   });
 

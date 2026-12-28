@@ -10,7 +10,7 @@ import { COUNTRIES } from '../profile-rules.mjs';
 import { rnd, startApi } from './harness.mjs';
 
 const h = startApi({ AUTO_MUTE_REFUSALS: '0', MOMENT_CHARM: '0' });
-const { call, signUp } = h;
+const { call, member: signUp } = h;
 const ok = async (p, what) => {
   const [st, j] = await p;
   assert.equal(st, 200, `${what}: ${j.error}`);

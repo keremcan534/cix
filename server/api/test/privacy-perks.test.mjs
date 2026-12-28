@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { rnd, startApi } from './harness.mjs';
 
 const h = startApi({ PRIVACY_PERKS: '1' });
-const { call, signUp } = h;
+const { call, member: signUp } = h;
 const q = async (sql, vals = []) => (await h.sql.query(sql, vals)).rows;
 const ok = async (p, what) => {
   const [st, j] = await p;

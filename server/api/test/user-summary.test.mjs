@@ -13,7 +13,7 @@ const ago = (n) => `(((now() AT TIME ZONE 'Europe/Istanbul')::date - ${n}) + tim
 
 /** Someone who signed up `born` days ago and was last seen `seen` days ago; seen 0: now. */
 async function person(name, gender, born, seen) {
-  const { user } = await h.signUp(name);
+  const { user } = await h.member(name);
   await sql(`UPDATE users SET gender = $2, created_at = ${born ? ago(born) : 'now()'} WHERE id = $1`, [user.id, gender]);
   const at = seen ? ago(seen) : 'now()';
   await sql(`UPDATE sessions SET last_seen_at = ${at} WHERE user_id = $1`, [user.id]);
@@ -65,7 +65,7 @@ describe('Kullanıcı özeti', () => {
     const { asOf, ...d } = j;
     assert.ok(Date.parse(asOf));
     assert.deepEqual(d, {
-      users: { total: 5, today: 1, yesterday: 0, last7: 2, prev7: 3, noGender: 1 },
+      users: { total: 5, today: 1, yesterday: 0, last7: 2, prev7: 3, noGender: 1, unfinished: 0 },
       women: { total: 3, verified: 0, inAgency: 1, streamers: 1, noAgency: 2 },
       men: { total: 1 },
       agencies: { total: 1, withStreamers: 1, pending: 1 },

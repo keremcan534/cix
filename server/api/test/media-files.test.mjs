@@ -65,7 +65,7 @@ for (const n of [...LEFT, ...KEPT]) fs.writeFileSync(path.join(THUMBS, n), 'x');
 const twoHoursAgo = new Date(Date.now() - 2 * 3600_000);
 for (const n of [...LEFT, OLD_COPY, 'notlar.txt']) fs.utimesSync(path.join(THUMBS, n), twoHoursAgo, twoHoursAgo);
 const h = startApi({ S3_ENDPOINT: `http://127.0.0.1:${S3_PORT}`, S3_BUCKET: 'media', S3_KEY: 'testkey', S3_SECRET: 'testsecret', S3_PUBLIC_URL: CDN, UPLOAD_VERIFY: '1', PUBLIC_URL: 'self', RATE_FILES: '100000', THUMBS_DIR: THUMBS });
-const { call, signUp } = h;
+const { call, member: signUp } = h;
 const q = (s, p) => h.sql.query(s, p);
 const ok = async (p, what) => {
   const [st, j] = await p;
