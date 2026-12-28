@@ -203,9 +203,9 @@ describe('Takip ve engelleme', () => {
 
 describe('Keşfet', () => {
   test('gerçek kişiler, en son aktif önce; ben ve engelli kişiler yok', async () => {
-    const a = await signUp('Irmak');
-    const b = await signUp('Jale');
-    const c = await signUp('Kaan');
+    const a = await h.member('Irmak');
+    const b = await h.member('Jale');
+    const c = await h.member('Kaan');
     let [st, j] = await call('GET', '/api/discover', null, a.session);
     assert.equal(st, 200);
     const ids = j.users.map((u) => u.id);

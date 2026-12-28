@@ -44,7 +44,7 @@ import { creditCoins } from './wallet.mjs';
 /** How long after sign-up a code may be entered. */
 export const ENTER_DAYS = 7;
 const DAY = 86_400_000;
-const WELCOME_REF = 'welcome:gift';
+export const WELCOME_REF = 'welcome:gift';
 const ref = (role, invitee) => `invite:${role}:${invitee}`;
 const TR_DAY = "(date_trunc('day', now() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul')";
 // 32 symbols (no 0, O, 1, I), so a random byte maps to one without bias.

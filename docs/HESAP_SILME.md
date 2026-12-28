@@ -37,6 +37,22 @@ yapan kişinin hesabı ya tam geri gelir ya tam silinir. Sonrasında aynı numar
 
 Yöneticinin panelden sildiği hesap beklemez, hemen silinir.
 
+## Yarım kalan kayıt
+
+Sahiplerin kararı (29 Aralık 2026): cinsiyet ve doğum tarihi seçmeyen kişi üye sayılmaz. Hesap, giriş yapılınca açılır; form
+hemen ardından gelir ve doldurmadan uygulamaya girilmez. Formda bırakan kişi:
+
+- hiçbir sayıya (toplam kayıt, yeni, bugün giren, reklamın kazandırdığı) ve Keşfet ile Yakındakiler listesine girmez; panelde
+  **Formu yarım bırakan** diye ayrı sayılır,
+- giriş yaptıktan **24 saat** sonra hoş geldin jetonuyla birlikte silinir; geri dönüş süresi yoktur,
+- yeniden giriş yaparsa sıfırdan kaydolur ve hoş geldin jetonunu yine alır (ilk hesabı hiç kullanılmadı).
+
+Silinmeyenler: son bir saatte görülen (o an formda olabilir); hoş geldin jetonundan başka para hareketi, alımı, mesajı, odası,
+ajansı, ailesi, yaptırımı ya da destek kaydı olan; yetkili, Coins Bank ve test hesapları. Her silme `audit_events` içine
+`signup_unfinished` diye yazılır.
+
+Kod: `server/api/signup-unfinished.mjs`; "yarım kayıt" koşulu tek yerdedir: `core.mjs` `unfinishedSql`.
+
 ## Panel
 
 Kullanıcılar › Hesaplar › **Silinmeyi bekleyenler** (`GET /api/admin/users/deleting`): kim, ne zaman istedi, kaç gün kaldı,
@@ -47,3 +63,4 @@ jeton ve elması, sahibi olduğu ajans, reisi olduğu aile, bekleyen çekim tale
 - `users.erase_at`: silineceği an. Bekleyen hesapta `deleted_at` ve `erase_at` doludur; silinmiş hesapta yalnız `deleted_at`.
   "Girilebilir mi" koşulu tek yerdedir: `core.mjs` `canSignIn`. `users.erase_hold`: beklerken gizlenen ad ve fotoğraf.
 - `ACCOUNT_DELETE_DAYS` (varsayılan 7; 0 eski davranış: hemen siler), `ACCOUNT_ERASE_SWEEP_MS` (varsayılan 5 dakika).
+- `SIGNUP_UNFINISHED_HOURS` (varsayılan 24; 0 yarım kayıtları silmez). Taramanın sıklığı `ACCOUNT_ERASE_SWEEP_MS`.

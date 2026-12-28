@@ -377,6 +377,13 @@ export async function auth(req, { appeal = false, q = db } = {}) {
 /** SQL: `u`'s account can still be signed in to: it is live, or waits to be erased (account-wait.mjs). */
 export const canSignIn = (u) => `(${u}.deleted_at IS NULL OR ${u}.erase_at IS NOT NULL)`;
 
+/**
+ * SQL: `u` left the sign-up at its form. The account is opened at the sign-in, and the app asks gender and birth date
+ * together right after; nobody goes on without them. Such a person is no member yet: in no count and no list, and
+ * erased after a day (signup-unfinished.mjs).
+ */
+export const unfinishedSql = (u) => `(${u}.role = 'user' AND ${u}.gender IS NULL AND ${u}.birth_date IS NULL)`;
+
 export const SESSION_DAYS = 30;
 export const STORE_SESSION_DAYS = 7;
 
