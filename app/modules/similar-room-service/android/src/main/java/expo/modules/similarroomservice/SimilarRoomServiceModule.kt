@@ -30,6 +30,10 @@ class SimilarRoomServiceModule : Module() {
   // Calls outside the app, watched while a room is open (OutsideCalls): only touched on the UI thread.
   private var outsideCalls: OutsideCalls? = null
 
+  // Kept for a watch that starts later: only touched on the UI thread.
+  private var away = false
+  private var ownMusic = false
+
   // The screen's changes go on being applied while the app is in the background: only touched on the UI thread.
   private val backgroundFrames = BackgroundFrames { appContext.reactContext?.let { react(it) } }
 
@@ -71,9 +75,17 @@ class SimilarRoomServiceModule : Module() {
 
     // Called on the UI thread, inside the activity's own pause and resume: never posted for later, as a pause that
     // lands after the way back would stop the screen (BackgroundFrames checks for that too).
-    OnActivityEntersBackground { backgroundFrames.start() }
+    OnActivityEntersBackground {
+      backgroundFrames.start()
+      away = true
+      outsideCalls?.away(true)
+    }
 
-    OnActivityEntersForeground { backgroundFrames.stop() }
+    OnActivityEntersForeground {
+      backgroundFrames.stop()
+      away = false
+      outsideCalls?.away(false)
+    }
 
     OnActivityDestroys { backgroundFrames.stop() }
 
@@ -109,10 +121,23 @@ class SimilarRoomServiceModule : Module() {
       UiThreadUtil.runOnUiThread {
         try {
           outsideCalls?.stop()
-          outsideCalls = if (on) OutsideCalls(ctx) { call -> sendEvent("onOutsideCall", mapOf("on" to call)) }.also { it.start() } else null
+          outsideCalls = if (on) OutsideCalls(ctx) { call -> sendEvent("onOutsideCall", mapOf("on" to call)) }.also {
+            it.away(away)
+            it.ownMusic(ownMusic)
+            it.start()
+          } else null
         } catch (e: Exception) {
           // Not watched: a call then leaves the room's mic as it was before.
         }
+      }
+      true
+    }
+
+    // The room's own music plays (components/room/room-music): OutsideCalls tells it apart from a game's sound.
+    Function("ownMusic") { on: Boolean ->
+      UiThreadUtil.runOnUiThread {
+        ownMusic = on
+        outsideCalls?.ownMusic(on)
       }
       true
     }

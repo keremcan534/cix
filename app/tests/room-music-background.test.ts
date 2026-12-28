@@ -26,12 +26,15 @@ const AppState = {
 };
 const Platform = { OS: 'android' };
 let player: ReturnType<typeof makePlayer> | null = null;
+/** What the phone was last told: the room's own music plays (OutsideCalls tells it from a game's sound). */
+let own = false;
 function makePlayer() {
   return { playing: false, isLoaded: true, isBuffering: false, currentTime: 0, volume: 1, loop: false, play() { this.playing = true; }, pause() { this.playing = false; }, replace() {}, seekTo: async () => {}, addListener: () => ({ remove() {} }) };
 }
 const deps = {
   useState: React.useState, useEffect: React.useEffect, useMemo: React.useMemo, useRef: React.useRef, AppState, Platform, playerVolume,
   createAudioPlayer: () => (player = makePlayer()),
+  tellOwnMusic: (on: boolean) => void (own = on),
   mixWithVoices() {}, dropPlayer: (p: { pause(): void } | null) => p?.pause(), addBeatSource: () => () => {}, reportLoudness() {},
   roomLevelOf: (m: { volume?: number } | null) => m?.volume ?? 1, FADE_STEPS: 8, FADE_MS: 50, roundOff: () => 0, clockReadIn: () => 10_000_000,
   playingNow: (m: { tracks: unknown[] } | null) => (m ? { track: m.tracks[0], lap: 0, paused: false, position: 5 } : null),
@@ -85,6 +88,24 @@ describe('Oda müziği: arka planda çalma ve Oda sesi', () => {
     await show({ enabled: false, background: true });
     await go('background');
     assert.equal(player?.playing, false);
+  });
+
+  test('telefon odanın kendi müziğini bilir: arka planda çalarken de, susunca ve odadan çıkınca değil', async () => {
+    await show({ enabled: true, background: true });
+    assert.equal(own, true);
+    await go('background');
+    assert.deepEqual([own, player?.playing], [true, true], 'üstüne gelen arama oyun sanılmaz');
+    await show({ enabled: false, background: true }); // a call was answered: the room goes quiet
+    assert.equal(own, false);
+    await go('active', 50);
+    await show({ enabled: true, background: false });
+    assert.equal(own, true);
+    await go('background');
+    assert.deepEqual([own, player?.playing], [false, false], 'kulaklık düğmesi kapalı: arka planda susar');
+    await go('active', 50);
+    await show({ enabled: true, background: true });
+    await React.act(async () => root.render(null));
+    assert.equal(own, false);
   });
 
   test('iPhone’da müzik aynı çubukta daha yüksek çalar, odadaki kısma aynı oranda kısar', async () => {

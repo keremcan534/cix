@@ -15,6 +15,7 @@ const native = requireOptionalNativeModule<{
   overlaySettings?(): boolean;
   watchMics?(on: boolean): boolean;
   watchCalls?(on: boolean): boolean;
+  ownMusic?(on: boolean): boolean;
   addListener?(event: 'onBubble' | 'onOtherMic' | 'onOutsideCall', listener: (e: { action?: unknown; on?: unknown }) => void): { remove(): void };
 }>('SimilarRoomService');
 
@@ -111,6 +112,15 @@ export function watchOtherMics(listener: (on: boolean) => void): () => void {
     };
   } catch {
     return () => {};
+  }
+}
+
+/** The room's own music plays on this phone: beside another app's mic it is no sign of a game (OutsideCalls). */
+export function tellOwnMusic(on: boolean) {
+  try {
+    native?.ownMusic?.(on);
+  } catch {
+    // An older build: not asked there.
   }
 }
 

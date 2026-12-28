@@ -63,6 +63,7 @@ import { onLibraryAdded } from '@/lib/shared-song';
 import { useRoomSheetSpace, useSheetMax } from '@/lib/sheet-space';
 import { useApp } from '@/store';
 import { SCRIM, makeStyles, radius, space, useTheme } from '@/theme';
+import { tellOwnMusic } from '../../../modules/similar-room-service';
 
 /** A change of volume is heard as a fade, in this many steps of FADE_MS. */
 const FADE_STEPS = 8;
@@ -159,6 +160,13 @@ export function useRoomMusicPlayer(music: RoomMusic | null, enabled: boolean, vo
   useEffect(() => {
     at.current = np;
   }, [np]);
+
+  // Told before the player starts: beside another app's mic a sound that isn't ours means a game, not a call.
+  const sounding = !!key && !!url && !paused;
+  useEffect(() => {
+    tellOwnMusic(sounding);
+    return () => tellOwnMusic(false);
+  }, [sounding]);
 
   // A track starts, changes, comes round, pauses or resumes (a resume or a restart moves the room's clock).
   useEffect(() => {

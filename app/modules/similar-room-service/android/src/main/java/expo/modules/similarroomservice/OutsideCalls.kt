@@ -9,6 +9,7 @@ import android.media.MediaRecorder
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import java.util.concurrent.Executor
 
@@ -17,7 +18,10 @@ import java.util.concurrent.Executor
  *  - the phone's own call by the audio mode: MODE_IN_CALL once it is answered (or dialled); ringing is MODE_RINGTONE;
  *  - another app's call (WhatsApp, Telegram…) by its microphone, as the room holds the call mode those apps use: a
  *    recording that isn't ours, in call quality, or in any quality while a call's sound other than ours plays. A
- *    voice note has neither, and a call that only rings doesn't record.
+ *    voice note has neither, and a call that only rings doesn't record. A game with voice chat records just like a call;
+ *    unlike one it goes on playing its own sound, while a call hushes music and games. So while our app is away, a
+ *    recording beside such a sound is no call (28 Dec 2026: people in a game heard nothing of the room, and their mic
+ *    stayed off until they came back).
  * Android 10 and newer list another app's recording beside ours; an older phone doesn't, so only the phone's own calls
  * are seen there. When our own recording can't be told apart, other apps' calls are not reported. Main thread only.
  */
@@ -28,8 +32,29 @@ internal class OutsideCalls(context: Context, private val changed: (Boolean) -> 
   // The last recordings of ours: one that just stopped may still be in the list for a moment.
   private val ours = ArrayDeque<Int>()
   private var last = false
+  // The recordings of the call that was told: they stay a call's to its end, whatever is played during it.
+  private val told = HashSet<Int>()
   private var running = false
   private var warned = false
+  // The recordings the last look took for a call's.
+  private var asCall = emptyList<Int>()
+  // Recordings that ran beside a game's or a video's sound → since when.
+  private val beside = HashMap<Int, Long>()
+
+  /** Our app is off the screen. On it, music and games that sound are our own. */
+  private var away = false
+  /** The room's own music plays on in the background (components/room/room-music): one sound that is no game's. */
+  private var ownMusic = false
+
+  fun away(on: Boolean) {
+    away = on
+    look()
+  }
+
+  fun ownMusic(on: Boolean) {
+    ownMusic = on
+    look()
+  }
 
   private val ask = Runnable { look() }
   // What was seen is told only if it still holds a moment later.
@@ -68,6 +93,8 @@ internal class OutsideCalls(context: Context, private val changed: (Boolean) -> 
     if (!running) return
     running = false
     last = false
+    told.clear()
+    beside.clear()
     handler.removeCallbacks(ask)
     forget()
     sound.stop()
@@ -108,6 +135,7 @@ internal class OutsideCalls(context: Context, private val changed: (Boolean) -> 
     val call = audio.mode == AudioManager.MODE_IN_CALL || appCall()
     if (call == last) return
     last = call
+    if (call) told.addAll(asCall) else told.clear()
     if (call) sound.keep() else sound.giveBack()
     changed(call)
   }
@@ -120,11 +148,38 @@ internal class OutsideCalls(context: Context, private val changed: (Boolean) -> 
     val others = audio.activeRecordingConfigurations.filter {
       it.clientAudioSource != MediaRecorder.AudioSource.REMOTE_SUBMIX && it.clientAudioSessionId !in ours
     }
-    others.any { it.clientAudioSource == MediaRecorder.AudioSource.VOICE_COMMUNICATION } || (others.isNotEmpty() && otherCallSound())
+    beside.keys.retainAll(others.map { it.clientAudioSessionId }.toSet())
+    val calls = others.filterNot { game(it.clientAudioSessionId) }
+    val on = calls.any { it.clientAudioSource == MediaRecorder.AudioSource.VOICE_COMMUNICATION } || (calls.isNotEmpty() && otherCallSound())
+    asCall = if (on) calls.map { it.clientAudioSessionId } else emptyList()
+    on
   } catch (e: Throwable) {
     if (!warned) Log.w(TAG, "the engine's sound not read: $e")
     warned = true
     false
+  }
+
+  /** Whether the recording `id` is a game's voice chat, or a video's: it runs beside a sound that a call would have hushed. */
+  private fun game(id: Int): Boolean {
+    if (id in told) return false
+    val now = SystemClock.elapsedRealtime()
+    if (away && otherSound()) {
+      beside.getOrPut(id) { now }
+      return true
+    }
+    // The sound is over. Music is hushed within moments of a call's start; a mic that ran longer beside one is a game's
+    // also while it is silent, or while the user comes back to us from it.
+    val since = beside[id] ?: return false
+    if (now - since >= GAME_MS) return true
+    beside.remove(id)
+    return false
+  }
+
+  /** Another app's game, music or video sounds. */
+  private fun otherSound(): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+    val playing = audio.activePlaybackConfigurations.count { it.audioAttributes.usage in SOUNDS }
+    return playing > (if (ownMusic) 1 else 0)
   }
 
   /** A call's sound plays that is not the room's. */
@@ -140,5 +195,8 @@ internal class OutsideCalls(context: Context, private val changed: (Boolean) -> 
     const val ASK_MS = 1_000L
     const val START_MS = 400L
     const val END_MS = 1_000L
+    const val GAME_MS = 3_000L
+    // Unknown: what a sound without a stated use is told as.
+    val SOUNDS = intArrayOf(AudioAttributes.USAGE_GAME, AudioAttributes.USAGE_MEDIA, AudioAttributes.USAGE_UNKNOWN)
   }
 }
