@@ -229,6 +229,8 @@ export const PANEL_ROUTES = new Set([
   'GET /api/admin/ads/cohort',
   // Ana panel › Ücretsiz verilen coin (free-coins.mjs): the coins given without a payment, by source, and their worth.
   'GET /api/admin/economy/free-coins',
+  // Jeton Ekonomisi ve Satış Tahmini (coin-economy.mjs): coins day by day, who buys when, and the sales expected next.
+  'GET /api/admin/economy/analysis',
   // Ana panel › Didit maliyeti (didit-cost.mjs): the verification sessions' cost to date, by month and by account.
   'GET /api/admin/economy/didit',
   // Ana panel › SMS (Twilio) maliyeti (sms-cost.mjs): the sign-in codes' cost and the balance left, as Twilio reports them.

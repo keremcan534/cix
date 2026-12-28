@@ -39,6 +39,7 @@ import { accountDeleteRoutes, startEraseSweep, stopEraseSweep } from './account-
 import { adminRoutes, startReportEvidenceSweep, stopReportEvidenceSweep } from './admin.mjs';
 import { userCardRoutes } from './user-card.mjs';
 import { userSummaryRoutes } from './user-summary.mjs';
+import { coinEconomyRoutes } from './coin-economy.mjs';
 import { freeCoinRoutes } from './free-coins.mjs';
 import { diditCostRoutes } from './didit-cost.mjs';
 import { smsCostRoutes } from './sms-cost.mjs';
@@ -539,6 +540,7 @@ const routes = {
   ...userCardRoutes,
   ...userSummaryRoutes,
   ...freeCoinRoutes,
+  ...coinEconomyRoutes,
   ...diditCostRoutes,
   ...smsCostRoutes,
   ...lookupRoutes,

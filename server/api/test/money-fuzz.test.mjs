@@ -22,6 +22,7 @@ import crypto from 'node:crypto';
 
 import { assertFuzz, runFuzz, seeded } from './fuzz-run.mjs';
 import { rnd, startApi } from './harness.mjs';
+import { kindSql } from '../coin-economy-rules.mjs';
 import { signatureOf } from '../game-provider-rules.mjs';
 import { weekStartOf } from '../host-bonus-rules.mjs';
 import { SECRET, login, order, orderBody, setStore, settle, storeCall, until } from './web-store-kit.mjs';
@@ -888,6 +889,12 @@ describe('Para: aynı anda rastgele işlemler', () => {
     );
     assert.ok(kept.deleted > 0, `eşya silindi: ${JSON.stringify(kept)}`);
     assert.deepEqual([kept.items, kept.seats], [0, 0], `silinen eşya kimsede kalmaz: ${JSON.stringify(kept)}`);
+    // Jeton Ekonomisi knows what every coin row is (coin-economy-rules.mjs kindSql): a new kind of row must be added there,
+    // and a load's row is told by its purchase or transfer.
+    const strange = await q(`SELECT ${kindSql('g')} AS kind, g.reason, g.channel, g.ref, g.detail FROM ledger g WHERE g.currency = 'coin' AND ${kindSql('g')} IN ('other', 'spend:other') LIMIT 5`);
+    assert.deepEqual(strange, [], 'türü bilinmeyen jeton hareketi yok');
+    const kinds = (await q(`SELECT DISTINCT ${kindSql('g')} AS kind FROM ledger g WHERE g.currency = 'coin'`)).map((x) => x.kind).sort();
+    for (const k of ['back:bond', 'back:game', 'back:shop', 'back:talk', 'bank', 'converted', 'load', 'spend:bond', 'spend:family', 'spend:game', 'spend:gift', 'spend:shop', 'spend:talk', 'undo:load', 'won:game']) assert.ok(kinds.includes(k), `${k}: ${kinds.join(', ')}`);
     const [idle] = await q("SELECT count(*) AS n FROM bonds WHERE end_reason = 'idle'");
     const [matches] = await q("SELECT count(*) FILTER (WHERE price > 0) AS paid, count(*) FILTER (WHERE free) AS free FROM calls WHERE kind = 'match' AND started_at > now() - interval '30 minutes'");
     // However many pressed at once: a card made one match at most, with its own man, and nobody ended up in two.
