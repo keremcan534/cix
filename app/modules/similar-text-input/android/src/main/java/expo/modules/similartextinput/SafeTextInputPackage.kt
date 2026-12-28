@@ -11,6 +11,7 @@ import com.facebook.react.bridge.NativeModule
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.uimanager.ThemedReactContext
 import com.facebook.react.uimanager.ViewManager
+import com.facebook.react.views.text.ReactTextViewManager
 import com.facebook.react.views.textinput.ReactEditText
 import com.facebook.react.views.textinput.ReactTextInputManager
 
@@ -34,9 +35,10 @@ class SafeEditText(context: Context) : ReactEditText(context) {
 }
 
 class SafeTextInputManager : ReactTextInputManager() {
-  // The same as ReactTextInputManager.createViewInstance, with our field.
+  // The same as ReactTextInputManager.createViewInstance, with our field and WholeText.kt's rule.
   override fun createViewInstance(context: ThemedReactContext): ReactEditText {
     val field = SafeEditText(context)
+    drawnAsMeasured(field)
     field.inputType = field.inputType and InputType.TYPE_TEXT_FLAG_MULTI_LINE.inv()
     field.returnKeyType = "done"
     field.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -50,8 +52,13 @@ class SafeTextInputPackage : ReactPackage, ViewManagerOnDemandReactPackage {
 
   override fun createViewManagers(reactContext: ReactApplicationContext): List<ViewManager<in Nothing, in Nothing>> = emptyList()
 
-  override fun getViewManagerNames(reactContext: ReactApplicationContext): Collection<String> = listOf(ReactTextInputManager.REACT_CLASS)
+  override fun getViewManagerNames(reactContext: ReactApplicationContext): Collection<String> =
+    listOf(ReactTextInputManager.REACT_CLASS, ReactTextViewManager.REACT_CLASS)
 
   override fun createViewManager(reactContext: ReactApplicationContext, viewManagerName: String): ViewManager<in Nothing, in Nothing>? =
-    if (viewManagerName == ReactTextInputManager.REACT_CLASS) SafeTextInputManager() else null
+    when (viewManagerName) {
+      ReactTextInputManager.REACT_CLASS -> SafeTextInputManager()
+      ReactTextViewManager.REACT_CLASS -> WholeTextManager()
+      else -> null
+    }
 }

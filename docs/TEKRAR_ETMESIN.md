@@ -13,6 +13,7 @@ kararı değiştirirlerse satır da değişir. Kişi, ajans ya da oda bilgisi ya
 - Aynı şeyin tek adı olur. "Binek" yok, adı Giriş efekti.
 - Hediyeler, emojiler ve Çarşı geç yüklenmez, katalog büyüse de ([`HIZLI_YUKLEME.md`](HIZLI_YUKLEME.md)). Uzun liste
   ekranda olmayanları çizmez, önbelleğe sığmayan resim eklenmez.
+- Yazının son kelimesi kaybolmaz: "iyi akşamlar" yazan balon "iyi" diye görünmez (Android).
 
 ## Şikâyet
 
