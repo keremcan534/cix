@@ -31,9 +31,10 @@ import {
   Trophy,
   VsBadge,
 } from '@/components/room/pk-premium';
-import { roomById, userById } from '@/data/mock';
+import { userById } from '@/data/mock';
 import { compact } from '@/lib/compact';
-import { computeAwards, modeLabel, roomTitle, type PkAward, type PkSession, type TeamId } from '@/lib/pk';
+import { computeAwards, modeLabel, type PkAward, type PkSession, type TeamId } from '@/lib/pk';
+import { duelOf, type Side } from '@/lib/pk-result-line';
 
 /** Short entrance (≤ 260 ms): fade and a slight scale-up. */
 function useEntrance(still: boolean) {
@@ -72,32 +73,6 @@ function Confetti({ width }: { width: number }) {
       ))}
     </View>
   );
-}
-
-/** One side of the duel: a person (Normal PK), a team with its best scorer, or a room. */
-type Side = { name: string; points: number; uid?: string; cover?: { uri?: string; seed: string }; team?: TeamId } | null;
-
-/** Who stands left (pink) and right (blue), and which of them won ('left' | 'right' | 'tie' | 'none'). */
-function duelOf(pk: PkSession) {
-  const r = pk.result;
-  if (!r) return { left: null as Side, right: null as Side, won: 'none' as const };
-  if (pk.mode === 'solo') {
-    const [a, b] = r.ranking;
-    const left: Side = a ? { name: nameOf(a.userId), points: a.points, uid: a.userId } : null;
-    const right: Side = b ? { name: nameOf(b.userId), points: b.points, uid: b.userId } : null;
-    return { left, right, won: r.winners.length === 1 ? ('left' as const) : r.winners.length > 1 ? ('tie' as const) : ('none' as const) };
-  }
-  const side = (id: TeamId): Side => {
-    const t = pk.teams.find((x) => x.id === id)!;
-    const points = id === 'red' ? r.red : r.blue;
-    if (pk.kind === 'cross') {
-      const room = roomById(t.roomId);
-      return { name: roomTitle(t.roomId), points, cover: { uri: room?.cover, seed: t.roomId }, team: id };
-    }
-    const mvp = r.ranking.find((x) => x.teamId === id && x.points > 0);
-    return { name: t.name, points, uid: mvp?.userId, team: id };
-  };
-  return { left: side('red'), right: side('blue'), won: r.winner === 'red' ? ('left' as const) : r.winner === 'blue' ? ('right' as const) : r.winner === 'tie' ? ('tie' as const) : ('none' as const) };
 }
 
 function DuelFace({ side, tone, face, onProfile, glow }: { side: Side; tone: 'pink' | 'blue'; face: number; onProfile: (uid: string) => void; glow: boolean }) {
@@ -140,7 +115,7 @@ export function PkResultScreen({
   const enter = useEntrance(still);
   const r = pk.result;
   const cancelled = pk.status === 'cancelled';
-  const { left, right, won } = duelOf(pk);
+  const { left, right, won } = duelOf(pk, nameOf);
   const ours = pk.kind === 'cross' ? pk.teams.find((t) => t.roomId === viewerRoomId)?.id : undefined;
   const winnerName = won === 'left' ? left?.name : won === 'right' ? right?.name : undefined;
   const banner = cancelled ? 'İPTAL EDİLDİ' : !r ? 'SONUÇ BEKLENİYOR' : won === 'tie' ? 'BERABERE' : won === 'none' ? 'KAZANAN YOK' : 'KAZANAN';
