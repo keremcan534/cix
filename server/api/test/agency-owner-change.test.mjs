@@ -1,7 +1,8 @@
 // Sahibini değiştir (owners, 14 Dec 2026) against a real Postgres: the centre links an agency to another account (its
 // owner deleted theirs and opened a new one). The agency keeps its code, streamers and history; its room moves to the
 // new account (opened again if it closed with the old one) and the old owner keeps no rank in it; the old owner's
-// unpaid commission is zeroed when asked; every refusal changes nothing.
+// unpaid commission is zeroed when asked; the agency's own assistant may become its owner and stops being one (owners,
+// 28 Dec 2026); every refusal changes nothing.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -125,6 +126,45 @@ describe('Ajans sahibini değiştirme', () => {
     assert.notEqual(st, 200, 'eski sahip odayı yönetemez');
   });
 
+  // Owners, 28 Dec 2026: an agency was handed to its own assistant; the change was refused and nobody saw why.
+  test('ajansın kendi asistanı sahibi olur: asistanlığı biter, açık çıkarma isteği kapanır, Ben’de Ajans merkezi çıkar', async () => {
+    const boss = await admin('Merkez Dört');
+    const { ownerA, agency } = await setup(boss);
+    const asst = await signUp('Asistan Devralan');
+    const id = (await q('INSERT INTO agency_assistants (agency_id, user_id, code, accepted_at, outside) VALUES ($1, $2, $3, now(), true) RETURNING id', [agency.id, asst.user.id, `AS${rnd(3)}`]))[0].id;
+    await q('INSERT INTO agency_assistant_removals (assistant_id, agency_id, user_id, asked_by) VALUES ($1, $2, $3, $4)', [id, agency.id, asst.user.id, ownerA.user.id]);
+    const before = await ok(call('GET', '/api/agency/me', null, asst.session), 'asistanken');
+    assert.equal(before.assistant.active, true);
+
+    const r = await ok(call('POST', '/api/admin/agency/owner', { id: agency.id, ownerNo: await noOf(asst.user.id), note: 'Asistanına devredildi' }, boss.session), 'sahip değişir');
+    assert.equal(r.owner.id, asst.user.id);
+    assert.equal(r.assistantEnded, true);
+
+    const row = (await q('SELECT ended_at IS NOT NULL AS ended, ended_by, end_reason FROM agency_assistants WHERE id = $1', [id]))[0];
+    assert.deepEqual(row, { ended: true, ended_by: boss.user.id, end_reason: 'center' });
+    assert.equal((await q('SELECT status FROM agency_assistant_removals WHERE assistant_id = $1', [id]))[0].status, 'closed');
+    const au = await q("SELECT after FROM agency_audit WHERE action = 'agency.owner' AND target_id = $1", [agency.id]);
+    assert.equal(au[0].after.assistantEnded, true);
+
+    // What Ben reads: the agency is theirs, no open assistantship.
+    const me = await ok(call('GET', '/api/agency/me', null, asst.session), 'sahipken');
+    assert.ok(me.assistant?.active !== true, 'asistanlık kapalı');
+    assert.ok(me.agencies.some((x) => x.id === agency.id && x.viewer === 'owner'), 'ajansın sahibi');
+    // They are told once.
+    assert.equal((await q("SELECT count(*)::int AS n FROM team_notices WHERE target = $1 AND ref = $2 AND removed_at IS NULL", [asst.user.id, `asistan:${id}:sahip`]))[0].n, 1);
+  });
+
+  test('yanıtlanmamış asistanlık teklifi de devirde düşer', async () => {
+    const boss = await admin('Merkez Beş');
+    const { agency } = await setup(boss);
+    const asked = await signUp('Teklif Bekleyen');
+    const id = (await q('INSERT INTO agency_assistants (agency_id, user_id, code, outside) VALUES ($1, $2, $3, true) RETURNING id', [agency.id, asked.user.id, `AS${rnd(3)}`]))[0].id;
+    await ok(call('POST', '/api/admin/agency/owner', { id: agency.id, ownerNo: await noOf(asked.user.id), note: 'Devir' }, boss.session), 'sahip değişir');
+    assert.equal((await q('SELECT ended_at IS NOT NULL AS ended FROM agency_assistants WHERE id = $1', [id]))[0].ended, true);
+    const [st] = await call('POST', '/api/agency/assistants/offer/answer', { assistantId: Number(id), answer: 'accept' }, asked.session);
+    assert.notEqual(st, 200, 'eski teklif artık kabul edilemez');
+  });
+
   test('ret durumları: hiçbiri bir şey değiştirmez', async () => {
     const boss = await admin('Merkez Üç');
     const { ownerA, agency, streamer } = await setup(boss);
@@ -156,10 +196,12 @@ describe('Ajans sahibini değiştirme', () => {
     await refuse({ ownerNo: await noOf(other.user.id) }, 409, /ajansının sahibi/);
     // A streamer now (here or anywhere).
     await refuse({ ownerNo: await noOf(streamer.user.id) }, 409, /yayıncı/);
-    // An assistant now.
+    // Another agency's assistant now: stays one, there.
     const asst = await signUp('Asistan');
-    await q("INSERT INTO agency_assistants (agency_id, user_id, code) VALUES ($1, $2, $3)", [agency.id, asst.user.id, `AS${rnd(3)}`]);
-    await refuse({ ownerNo: await noOf(asst.user.id) }, 409, /asistan/);
+    const elsewhere = (await q('SELECT id FROM agencies WHERE owner_id = $1', [other.user.id]))[0].id;
+    await q("INSERT INTO agency_assistants (agency_id, user_id, code, accepted_at) VALUES ($1, $2, $3, now())", [elsewhere, asst.user.id, `AS${rnd(3)}`]);
+    await refuse({ ownerNo: await noOf(asst.user.id) }, 409, /Başka .* ajansında asistan/);
+    assert.equal((await q('SELECT count(*)::int AS n FROM agency_assistants WHERE user_id = $1 AND ended_at IS NULL', [asst.user.id]))[0].n, 1);
     // The new account has another open room: the agency's room can't move to it.
     const roomy = await signUp('Odalı');
     await ok(call('POST', '/api/rooms', { title: 'Kendi Odası' }, roomy.session), 'kendi odası');
