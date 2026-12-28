@@ -17,7 +17,7 @@ import { env } from 'node:process';
 import { HttpError, auth, clientIp, db, int, limit, readJson, tx } from './core.mjs';
 import { SLOTS } from './catalog.mjs';
 // economy.mjs gives the item; used only inside functions.
-import { grantInTx, pickReward, rewardChoices, rewardItem } from './economy.mjs';
+import { announceLook, grantInTx, pickReward, rewardChoices, rewardItem } from './economy.mjs';
 import { panelDetail } from './panel.mjs';
 import { refreshShopItems } from './shop-items.mjs';
 import { itemNotice } from './system-notices.mjs';
@@ -54,6 +54,7 @@ export async function syncRoleGifts(uid) {
     const me = (await c.query('SELECT deleted_at FROM users WHERE id = $1 FOR UPDATE', [uid])).rows[0];
     const given = [];
     const taken = [];
+    let off = false; // something they wore was taken off
     // A deleted account's items went with it (eraseAccount): nothing to give.
     const roles = me && !me.deleted_at ? await rolesOf(c, uid) : [];
     const rules = roles.length ? (await c.query('SELECT role, sku FROM role_gifts WHERE deleted_at IS NULL AND role = ANY($1::text[]) ORDER BY id', [roles])).rows : [];
@@ -63,7 +64,7 @@ export async function syncRoleGifts(uid) {
     for (const e of have) {
       if (want.has(e.sku)) continue;
       await c.query("UPDATE entitlements SET revoked_at = now(), revoked_why = 'rol bitti' WHERE id = $1", [e.id]);
-      if (SLOTS.includes(e.kind)) await c.query('UPDATE users SET equipped = equipped - $2::text WHERE id = $1 AND equipped ->> $2::text = $3', [uid, e.kind, e.sku]);
+      if (SLOTS.includes(e.kind) && (await c.query('UPDATE users SET equipped = equipped - $2::text WHERE id = $1 AND equipped ->> $2::text = $3', [uid, e.kind, e.sku])).rowCount) off = true;
       taken.push(e.sku);
     }
     const held = new Set(have.map((e) => e.sku));
@@ -79,8 +80,10 @@ export async function syncRoleGifts(uid) {
       await grantInTx(c, uid, item, { ref: `role:${sku}:${n + 1}`, source: 'role', price: 0, mode: 'reward', days: null, origin: ROLES[role] });
       given.push({ item, role, ref: `role:${sku}:${n + 1}` });
     }
-    return { given, taken };
+    return { given, taken, off };
   });
+  // In a room now: the others there see it gone at once, not after leaving and coming back.
+  if (out.off) void announceLook(uid);
   for (const g of out.given) {
     await itemNotice({ target: uid, ref: g.ref, item: g.item, days: null, origin: ROLES[g.role], why: `${ROLES[g.role]} olduğun için ${g.item.name} hediye edildi!` }).catch(() => {});
   }

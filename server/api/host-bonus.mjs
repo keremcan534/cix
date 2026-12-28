@@ -48,7 +48,7 @@ export function weekText(week) {
 }
 
 /** The setting in effect, or the default when it is missing or malformed. */
-const setting = () => {
+export const bonusSetting = () => {
   const s = live().hostBonus;
   if (!s || !Array.isArray(s.tiers) || !s.tiers.length) return HOST_BONUS_DEFAULT;
   const tiers = payingTiers(s.tiers);
@@ -57,9 +57,9 @@ const setting = () => {
 
 /**
  * The diamonds earned in [from, to), by account: id → diamonds. `ids`: only these (null: everyone who earned at least
- * `least`).
+ * `least`). `asOf`: as it stood then, without the refunds that came later (payday.mjs; null: now).
  */
-export async function earnedOf(c, ids, from, to, least = 1) {
+export async function earnedOf(c, ids, from, to, least = 1, asOf = null) {
   if (ids && !ids.length) return new Map();
   // A refund's row (jeton.mjs refundPurchase: detail.lock, the gift lock it reversed) counts at the gift's time, so a
   // refund after the week closed lowers that week (its bonus: refundHostBonuses), not the week it came in.
@@ -69,8 +69,9 @@ export async function earnedOf(c, ids, from, to, least = 1) {
       WHERE ($1::uuid[] IS NULL OR l.user_id = ANY($1::uuid[])) AND l.currency = 'diamond' AND l.counterparty IS NOT NULL AND l.counterparty <> l.user_id
         AND (l.amount > 0 OR l.reason ~ '^İade:') AND l.created_at >= $2
         AND coalesce(k.created_at, l.created_at) >= $2 AND coalesce(k.created_at, l.created_at) < $3
+        AND ($5::timestamptz IS NULL OR l.created_at <= $5)
       GROUP BY l.user_id HAVING sum(l.amount) >= $4`,
-    [ids, from, to, least],
+    [ids, from, to, least, asOf],
   );
   return new Map(r.rows.map((x) => [x.user_id, Math.max(0, Number(x.n))]));
 }
@@ -245,7 +246,7 @@ export function runHostBonus(now = Date.now()) {
   running ??= (async () => {
     try {
       const week = addDays(weekStartOf(now), -7);
-      const s = setting();
+      const s = bonusSetting();
       await db.query('INSERT INTO host_bonus_runs (week_start, is_on, tiers, done_at) VALUES ($1, $2, $3, CASE WHEN $2 THEN NULL ELSE now() END) ON CONFLICT (week_start) DO NOTHING', [
         week,
         !!s.on,
@@ -280,7 +281,7 @@ export function stopHostBonus() {
  * (an agency's streamer or a yönetim yayıncısı). `last`: what last week paid me, if anything.
  */
 export async function myBonus(c, userId) {
-  const s = setting();
+  const s = bonusSetting();
   const week = weekStartOf();
   const { from, to } = weekBounds(week);
   const who = (await eligibleAt(c, [userId], new Date())).get(userId) ?? null;
@@ -357,7 +358,7 @@ export const hostBonusRoutes = {
     await admin(req);
     const current = weekStartOf();
     const week = url.searchParams.get('week') ? weekOf(url.searchParams.get('week')) : addDays(current, -7);
-    const s = setting();
+    const s = bonusSetting();
     const weeks = (
       await db.query(
         `SELECT r.week_start::text AS week, r.ran_at, r.done_at, r.is_on, r.people, r.diamonds,
@@ -425,7 +426,7 @@ export const hostBonusRoutes = {
     const b = await readJson(req);
     const week = weekOf(b.week);
     const reason = reasonOf(b.reason);
-    const s = setting();
+    const s = bonusSetting();
     await tx(async (c) => {
       const run = (await c.query('SELECT * FROM host_bonus_runs WHERE week_start = $1 FOR UPDATE', [week])).rows[0];
       if (!run) throw new HttpError(404, 'Bu hafta henüz kapanmadı; bonus Pazartesi 00:00’da kendiliğinden ödenir');

@@ -7,7 +7,7 @@
 // What fills it (inside the reward's own transaction): Görevler's call task (call-log.mjs, grantBackpack) gives
 // backpack_call_task Kalp a day (Canlı ayarlar, live-registry.mjs; 0 stops it), the demo's "Görev ödülü"; Oda roketi
 // (room-rocket.mjs, grantBagGift) gives the gift a level's prize names, the app's own or an admin's (owners, 21 Dec
-// 2026: party gifts as rocket prizes). The demo's other sources (the daily check-in, events) have no reward on the
+// 2026: party gifts as rocket prizes); Rüzgâr (wind.mjs) the gift its wheel stops on. The demo's other sources (the daily check-in, events) have no reward on the
 // server, so nothing else puts gifts in here.
 //
 // A send takes the gifts out (never below 0, in the same transaction) and makes a gift event, so the room's stage,
@@ -29,22 +29,31 @@ import { ROOM, announceGift, giftBatch, liveKitRoom, roomBanned } from './gifts.
 import { BACKPACK_TASK_GIFT } from './live-registry.mjs';
 import { live } from './live-settings.mjs';
 import { LOCK_HOURS, giftDiamonds } from './wallet.mjs';
+import { WIND_GIFTS } from './wind-rules.mjs';
 
 /** Where gifts come from: the label the panel shows, and the gift and count the live settings give now. */
 const SOURCES = {
   call_task: { label: 'Görev ödülü', gift: () => BACKPACK_TASK_GIFT, count: (s) => s.backpackCallTask },
   // Given by the launch itself (grantBagGift), not by the live settings.
   rocket: { label: 'Oda roketi ödülü', gift: () => null, count: () => 0 },
+  // The wheel's own draw (wind.mjs).
+  wind: { label: 'Rüzgâr ödülü', gift: () => null, count: () => 0 },
 };
 
 /**
- * A gift Çantam holds and sends now: the app's own at the app's price (a reward keeps the value it was given at: a
- * price changed in Yönetim › Hediyeler doesn't make the bag's gifts worth more), an admin's at its price, under the
- * name each has now; not hidden in Canlı ayarlar. { id, name, price, ... } or undefined.
+ * What one gift from the bag is worth to who gets it: the app's own at the app's price (a reward keeps the value it was
+ * given at: a price changed in Yönetim › Hediyeler doesn't make the bag's gifts worth more), an admin's at its price. One
+ * the wheel gives (wind-rules.mjs) is never worth more than its price on the shelf now: the wheel's share is reckoned
+ * with that, and c13 is 2.999 there but 19.999 in the app's own list.
+ */
+const bagPrice = (g) => (WIND_GIFTS.has(g.id) ? Math.min(g.appPrice, g.price) : g.appPrice);
+/**
+ * A gift Çantam holds and sends now, at bagPrice, under the name it has now; not hidden in Canlı ayarlar.
+ * { id, name, price, ... } or undefined.
  */
 export function bagGift(id, s = live()) {
   const g = bagGiftOf(id);
-  return g && !s.giftsHidden.has(g.id) ? { ...g, price: g.appPrice } : undefined;
+  return g && !s.giftsHidden.has(g.id) ? { ...g, price: bagPrice(g) } : undefined;
 }
 
 /** What `source` gives now, or null (switched off, or its gift hidden). */
@@ -86,7 +95,7 @@ export async function grantBackpack(c, userId, source, ref) {
 }
 
 /**
- * Puts `count` of `giftId` in `userId`'s backpack from `source` (Oda roketi: 'rocket'), once per `ref` (a repeat adds
+ * Puts `count` of `giftId` in `userId`'s backpack from `source` (Oda roketi: 'rocket', Rüzgâr: 'wind'), once per `ref` (a repeat adds
  * nothing). In the reward's transaction; the caller checked the gift (bagGift). Returns { giftId, count } added, or null.
  */
 export async function grantBagGift(c, userId, { giftId, count, source, ref }) {
@@ -141,9 +150,9 @@ export const backpackRoutes = {
     const s = live();
     const b = await readJson(req);
     if (!REF.test(b.ref ?? '')) throw new HttpError(400, 'Geçersiz istek kimliği');
-    // The app's own at the app's price, an admin's at its own (bagGift); hidden ones are refused below, under the locks.
+    // At bagPrice, as bagGift; hidden ones are refused below, under the locks.
     const found = bagGiftOf(b.giftId);
-    const gift = found ? { ...found, price: found.appPrice } : null;
+    const gift = found ? { ...found, price: bagPrice(found) } : null;
     if (!gift) throw new HttpError(400, 'Bu hediye artık yok');
     const count = int(b.count ?? 1, 1, 10_000);
     if (!count || !GIFT_COUNTS.includes(count)) throw new HttpError(400, `Adet ${GIFT_COUNTS.join(', ')} olabilir`);

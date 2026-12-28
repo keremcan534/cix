@@ -109,6 +109,8 @@ Her işlem kişinin yaptırım kaydına da yazılır (`sanction_audit_logs`: `cr
 
 - Yörünge'de test hesabı, o an süren turun oyuncu tablosunda gerçek oyunculara görünür. Ödül kişi başına hesaplandığı için
   kimsenin kazancını değiştirmez; oyun raporlarına girmez.
+- Rüzgâr Gülü'nde ([`RUZGAR.md`](RUZGAR.md)) test hesaplarının JACKPOT'u gerçek oyuncularınkinden ayrıdır; ödülü yalnız başka
+  bir test hesabına gönderebilir.
 - Sunucu yükü grafiği (makinenin kendi ölçümü), duyuru ve giriş ekranı görüntülenme sayıları herkesi sayar.
 - Hesap test hesabı olmadan önce aldığı görev ya da hoş geldin jetonu finans paneline gitmişti; test sırasında harcaması gitmez.
   Paneldeki "dolaşımdaki jeton" o kadar yüksek kalır; gelir ve gider değişmez.

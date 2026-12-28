@@ -21,7 +21,7 @@ const lk = http.createServer((req, res) => {
 await new Promise((r) => lk.listen(LK_PORT, '127.0.0.1', r));
 after(() => new Promise((r) => (lk.closeAllConnections?.(), lk.close(r))));
 
-const h = startApi({ LIVEKIT_API_URL: `http://127.0.0.1:${LK_PORT}` });
+const h = startApi({ LIVEKIT_API_URL: `http://127.0.0.1:${LK_PORT}`, ROLE_GIFT_SWEEP_MS: '150', AGENCY_JOBS: '0' });
 const { call, signUp } = h;
 const ok = async (p, what) => {
   const [st, j] = await p;
@@ -84,6 +84,29 @@ describe('Odada görünüm değişince', () => {
     await ok(call('POST', '/api/shop/equip', { slot: 'frame', sku: 'fr-silver' }, u.session), 'takma');
     assert.ok(await until(() => looksPackets(mark).length === 1), 'takınca duyurulmadı');
     assert.equal(looksPackets(mark)[0].look.frame, 'fr-silver');
+  });
+
+  test('rolü bitenin takılı rol çerçevesi çantadan gider, odadakiler de hemen görür', async () => {
+    const [owner, u] = await Promise.all(['Rol Sahibi', 'Rol Asistanı'].map((n) => signUp(n)));
+    const inBag = async () => (await q("SELECT 1 FROM entitlements WHERE user_id = $1 AND sku = 'fr-frost' AND revoked_at IS NULL", [u.user.id])).length;
+    const bagIs = async (n) => {
+      for (let i = 0; i < 60 && (await inBag()) !== n; i++) await new Promise((r) => setTimeout(r, 100));
+      assert.equal(await inBag(), n, 'çantadaki çerçeve');
+    };
+    await q("INSERT INTO role_gifts (role, sku) VALUES ('agency_assistant', 'fr-frost')");
+    const code = () => rnd(6).toUpperCase().replace(/[^A-Z0-9]/g, 'X').slice(0, 6);
+    const [ag] = await q("INSERT INTO agencies (code, name, level, status, owner_id) VALUES ($1, 'Rol Odası', 1, 'approved', $2) RETURNING id", [code(), owner.user.id]);
+    const [as] = await q('INSERT INTO agency_assistants (agency_id, user_id, code, accepted_at) VALUES ($1, $2, $3, now()) RETURNING id', [ag.id, u.user.id, code()]);
+    await bagIs(1);
+    await ok(call('POST', '/api/shop/equip', { slot: 'frame', sku: 'fr-frost' }, u.session), 'takma');
+    const room = `oda-${crypto.randomUUID()}`;
+    await enter(u, room);
+
+    const mark = lkCalls.length;
+    await q("UPDATE agency_assistants SET ended_at = now(), end_reason = 'left' WHERE id = $1", [as.id]);
+    await bagIs(0);
+    assert.ok(await until(() => looksPackets(mark).length === 1), 'rol bitince odaya duyurulmadı');
+    assert.deepEqual([looksPackets(mark)[0].room, looksPackets(mark)[0].user, looksPackets(mark)[0].look.frame], [room, u.user.id, null]);
   });
 
   test('yeni fotoğraf ve ad odaya gider; ad LiveKit adı da olur; gizlenen cinsiyet halkanın rengini siler', async () => {

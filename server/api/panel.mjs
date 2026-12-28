@@ -209,6 +209,8 @@ export const PANEL_ROUTES = new Set([
   'POST /api/admin/games/game',
   'GET /api/admin/games/report',
   'GET /api/admin/games/summary',
+  // Rüzgâr Gülü (wind.mjs): what the wheels took and gave in a period, their JACKPOT and prizes now.
+  'GET /api/admin/wind/summary',
   // The server's state: the warnings (alerts.mjs), the sending to this panel.
   'GET /api/admin/alerts',
   'GET /api/admin/money-check',
@@ -415,6 +417,8 @@ export const PANEL_ROUTES = new Set([
   'GET /api/admin/agency/analysis',
   'GET /api/admin/agency/analysis/agencies',
   'GET /api/admin/agency/streamer-analysis',
+  // Haftalık ödeme kontrolü (payday.mjs).
+  'GET /api/admin/agency/payday',
   'GET /api/admin/agency/bd-report',
   // The commission ledger and the network's rules: a recalculation, a manual income, a reversal, an adjustment,
   // closing a period, a setting.

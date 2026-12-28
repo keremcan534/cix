@@ -80,6 +80,8 @@ export function useGameSession(id: string | null) {
       .catch((e) => alive && setGot({ key, url: null, error: message(e) }));
     return () => {
       alive = false;
+      // Left: opened again it waits for its new session, not a moment on the old one.
+      setGot((g) => (g?.key === key ? null : g));
     };
   }, [id, key]);
   const mine = got && got.key === key ? got : null;

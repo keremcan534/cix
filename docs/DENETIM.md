@@ -64,9 +64,9 @@ birleşmeden önce yakalanmaması. (Sunucu 17 Aralık 2026'da büyütüldü, tes
   Veritabanı 4 Aralık 2026'da temizlendi. E-posta ve Apple ile giriş kapalı.
 
 ### 4. Hata ve çökme takibi yok (siz: hesap · Claude: bağlantı)
-- Sentry kodu hazır ama hesap ve DSN yok (`docs/SUNUCU.md` → Sentry). Reklamla gelen kişinin telefonunda uygulama
-  çökerse bunu hiç görmeyiz.
-- **Yapılacak:** Ücretsiz Sentry hesabı açılır, iki DSN verilir, Claude bağlar.
+- Sentry kodu hazır ama Android derlemesinde DSN yok ([`CIZIM_HATASI.md`](CIZIM_HATASI.md) › Sentry). Çökmeler, 28 Aralık
+  2026'dan sonraki sürümde ekranı boş bırakan çizim hataları da, Play Console'da görünür; Sentry'nin ayrıntısı yok.
+- **Yapılacak:** Sentry'de Android projesi açılır, DSN GitHub değişkeni olur, Claude `play.yml`'e bağlar.
 
 ### 5. Kırık kod birleşmeden önce yakalanmıyordu (Claude, bu PR'da yapıldı · siz: bir ayar)
 - Uygulama testleri PR'da hiç çalışmıyordu, yalnız birleştikten sonra çalışıyordu. Tip denetimi ve lint hiç
@@ -758,6 +758,11 @@ sırayla ve bir kez gösterilir. Sakin oda ekranda, 7 hareketli çerçeve, eski 
 | Çizim iş parçacığının uyanması (saniyede) | 62 ve 54 | 40 ve 38 |
 
 Bilinmeli: adımları artık JS atar; uygulama çok yoğunken (ör. büyük hediye) çerçevenin ışığı diğer süsler gibi bir an bekleyebilir.
+
+**Çerçevenin bir an yana kayması (24 Aralık 2026, iPhone videosu).** Bu değişiklikten önceki saat ekranla birlikte aktığı
+için bazen iki resmin tam arasında yakalanıyor, çerçeve bir an yarım resim yana kayıp yüzün üstüne biniyordu (9,5 saniyede iki
+kez). Yavaş saat bunu çok seyrekleştirdi; geç kalan ya da ilk adım yine sınıra düşebiliyordu. Artık saat her adımda resmin
+tam ortasına oturur (`lib/beat` `middleOf`), sınır hiç çizilmez. Ekibin yüklediği çerçeveler (hareketli WebP) bundan etkilenmiyordu.
 
 **Temiz çıkanlar:** Ana Sayfa, Anlar, Mesajlar ve Ben boşta dururken ekranı hiç yeniden çizmiyor.
 **Dokunulmayan:** oda açıkken React Native'in saat düzeni ana akışı saniyede ~60 kez uyandırır; bunu değiştirmek arka plan

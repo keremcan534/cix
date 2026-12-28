@@ -68,6 +68,9 @@ yetmezse alınabildiği kadar alınır; kalan borç olarak kalır ve sonraki pay
   - Ajans dışından olamaz: **başka bir ajansın sahibi**, **başka bir ajansın yayıncısı** (yayıncı kendi ajansına
     bağlıdır) ve **başka bir ajansın ekibinden** biri. Teklif sırasında ve onay anında yeniden bakılır (arada ajans
     kurduysa onaylayamaz).
+  - **Ajans değişince biter (28 Aralık 2026):** yayıncı başka ajansa geçince (kendi katılır ya da merkez taşır) eski ajanstaki
+    asistanlığı ve bekleyen teklifi kapanır, asistan çerçeveleri çantadan alınır; yeni ajans ona teklif gönderebilir. Eski
+    ajansın ekibinde görevi sürüyorsa asistanlık kalır. Ajans kapanınca oradaki asistanlıkların hepsi kapanır.
   - Asistanlık sürerken başka bir ajansın ekibine alınamaz ve ajans kuramaz (önce asistanlığın bitmesi gerekir).
     Başka bir ajansa **yayıncı olarak katılırsa** (kadın hesap) asistanlığı o anda biter (`end_reason` `left`); ajansa
     bildirim gider.
