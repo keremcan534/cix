@@ -335,12 +335,13 @@ describe('Para: aynı anda rastgele işlemler', () => {
       }],
       [6, ['test hediyesi'], async (u) => ['test hediyesi', 'POST', '/api/wallet/gift', { to: other(u).user.id, amount: 1 + Math.floor(random() * 500), ref: rnd(6) }, u.session]],
       [8, ['çevir'], async (u) => ['çevir', 'POST', '/api/wallet/exchange', { usdTry: 50.62, coinValueTl: 220, diamonds: pick([100, 500, 1000]), ref: rnd(6) }, u.session]],
-      [5, ['bağ isteği'], async (u) => ['bağ isteği', 'POST', '/api/bonds/request', { to: other(u).user.id, kind: pick(['kardes', 'kanka']), ref: rnd(6) }, u.session]],
+      // Half the requests go from the room: accepted, their coins count there (room-gift.mjs), the room's row after the accounts.
+      [5, ['bağ isteği'], async (u) => ['bağ isteği', 'POST', '/api/bonds/request', { to: other(u).user.id, kind: pick(['kardes', 'kanka']), ...(random() < 0.5 ? { room } : {}), ref: rnd(6) }, u.session]],
       // İlişki (relationships.mjs): a proposal, free (İlk Bağ) or with Kalbim Seninle held, answered by the same
       // routes as any bond; accepting one closes the two's other proposals (coins back) while gifts and ends race it.
       [3, ['ilişki teklifi'], async (u) => {
         const free = random() < 0.4;
-        return ['ilişki teklifi', 'POST', '/api/bonds/request', { to: other(u).user.id, kind: 'cift', gift: free ? 'free' : 'bag-cift', ...(free ? {} : { price: bondPrice['bag-cift'] }), ref: rnd(6) }, u.session];
+        return ['ilişki teklifi', 'POST', '/api/bonds/request', { to: other(u).user.id, kind: 'cift', gift: free ? 'free' : 'bag-cift', ...(free ? {} : { price: bondPrice['bag-cift'] }), ...(random() < 0.5 ? { room } : {}), ref: rnd(6) }, u.session];
       }],
       [5, ['bağ cevabı'], async (u) => {
         // Nearly always the one asked answers; now and then someone else tries.
