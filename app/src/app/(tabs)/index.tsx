@@ -3,7 +3,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useNavigation } from 'expo-router';
 import { router } from '@/lib/router';
 import { memo, useEffect, useState } from 'react';
-import { FlatList, Image, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/text';
@@ -50,6 +50,7 @@ import { myRoomMark, myRoomRows, type MyRoomRow } from '@/lib/room-follow';
 import { tasksDot } from '@/lib/task-center';
 import { TAB_BAR_HEIGHT, ThemeScope, fonts, makeStyles, useTheme } from '@/theme';
 import { inTone } from '@/lib/tone';
+import { SteadyList } from '@/components/steady-list';
 import { Photo } from '@/components/photo';
 import { RoomCoverPhoto } from '@/components/room-cover';
 import { RoomCardSkeleton, Skeletons } from '@/components/fx/skeleton';
@@ -57,6 +58,7 @@ import { shown } from '@/lib/i18n';
 
 type MainTab = 'mine' | 'rec';
 type MineTab = 'recent' | 'joined' | 'following';
+const roomKey = (r: Room) => r.id;
 const MINE_TABS: { key: MineTab; label: string }[] = [
   { key: 'recent', label: 'Son Ziyaretler' },
   { key: 'joined', label: 'Katıl' },
@@ -188,11 +190,13 @@ export default function RoomsScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <Backdrop scene={SCENES.home} />
-      <FlatList
+      <SteadyList
         data={main === 'rec' ? recRooms : mineRooms}
         // Two screens ahead and behind are plenty; the default keeps ten each way drawn.
         windowSize={7}
-        keyExtractor={(r) => r.id}
+        keyExtractor={roomKey}
+        rowGuess={110}
+        rowGap={8}
         contentContainerStyle={{ gap: 8, paddingTop: headerH + 8, paddingBottom: TAB_BAR_HEIGHT + insets.bottom + 96 }}
         scrollIndicatorInsets={{ top: headerH }}
         ListHeaderComponent={
