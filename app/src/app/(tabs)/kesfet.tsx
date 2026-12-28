@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from '@/lib/router';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
-import { AppState, FlatList, Image, Linking, Modal, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { AppState, Image, Linking, Modal, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/text';
@@ -32,6 +32,7 @@ import { isOff } from '@/lib/remote-config';
 import { useRemoteConfig } from '@/lib/remote-control';
 import type { DiscoverList } from '@/lib/api';
 import { PersonRow } from '@/components/person-row';
+import { SteadyList } from '@/components/steady-list';
 import { MessagePrefsButton } from '@/components/message-prefs';
 import { LANG, shown } from '@/lib/i18n';
 import { useIsFocused } from 'expo-router';
@@ -43,6 +44,7 @@ type Tab = (typeof TABS)[number];
 const LIST_OF: Record<Tab, DiscoverList> = { 'Ana Sayfa': 'home', Yakındakiler: 'near', 'Çevrim içi': 'home', 'Öne çıkanlar': 'featured', 'Yeni kullanıcılar': 'new' };
 type Filters = { country: string };
 type Row = { kind: 'user'; user: User } | { kind: 'promo' };
+const rowKey = (r: Row) => (r.kind === 'promo' ? 'promo' : r.user.id);
 
 const DEFAULT_FILTERS: Filters = { country: 'ALL' };
 const isDefault = (f: Filters) => f.country === 'ALL';
@@ -141,10 +143,11 @@ export default function DiscoverScreen() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['top']}>
       <Backdrop scene={SCENES.discover} />
-      <FlatList
+      <SteadyList
         data={rows}
+        rowGuess={100}
         windowSize={7}
-        keyExtractor={(r) => (r.kind === 'promo' ? 'promo' : r.user.id)}
+        keyExtractor={rowKey}
         contentContainerStyle={{ paddingBottom: 16 }}
         ListHeaderComponent={
           <View>
