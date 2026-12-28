@@ -46,8 +46,8 @@ describe('arka planda biriken ekran değişiklikleri (dönüşte donma, bellek t
 
   test('uygulama ekrandan çıkınca başlar; dönünce ve ekran kapanınca hemen durur', () => {
     // Called there and then: a stop posted for later could let a pause land on a visible screen.
-    assert.match(module, /OnActivityEntersBackground \{ backgroundFrames\.start\(\) \}/);
-    assert.match(module, /OnActivityEntersForeground \{ backgroundFrames\.stop\(\) \}/);
+    assert.match(module, /OnActivityEntersBackground \{\s*backgroundFrames\.start\(\)/);
+    assert.match(module, /OnActivityEntersForeground \{\s*backgroundFrames\.stop\(\)/);
     assert.match(module, /OnActivityDestroys \{ backgroundFrames\.stop\(\) \}/);
   });
 

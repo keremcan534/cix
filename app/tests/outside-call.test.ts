@@ -141,6 +141,23 @@ describe('dış arama: yerel modüller', () => {
     assert.match(read(`${kt}SimilarRoomServiceModule.kt`), /outsideCalls\?\.stop\(\)\s+outsideCalls = null/);
   });
 
+  test('Android: arka planda sesli sohbeti olan oyun arama sayılmaz (28 Aralık 2026: oda susuyor, mikrofon kapanıyordu)', () => {
+    const src = read(`${kt}OutsideCalls.kt`);
+    // A call hushes music and games; a game plays its own sound beside its mic. Only while our app is away: on screen the
+    // sounds are our own.
+    assert.match(src, /USAGE_GAME, AudioAttributes\.USAGE_MEDIA, AudioAttributes\.USAGE_UNKNOWN/);
+    assert.match(src, /away && otherSound\(\)/);
+    // The room's own music plays on in the background: it is no game, and a call answered over it is still a call.
+    assert.match(src, /playing > \(if \(ownMusic\) 1 else 0\)/);
+    // What was already told as a call stays one, whatever plays during it.
+    assert.match(src, /if \(id in told\) return false/);
+    const module = read(`${kt}SimilarRoomServiceModule.kt`);
+    assert.match(module, /OnActivityEntersBackground \{[^}]*away\(true\)/);
+    assert.match(module, /OnActivityEntersForeground \{[^}]*away\(false\)/);
+    assert.match(module, /Function\("ownMusic"\)/);
+    assert.match(read('src/components/room/room-music.tsx'), /tellOwnMusic\(sounding\)/);
+  });
+
   test('Android: aramadan sonra oda, önceki ses düzeyi ve hoparlörüyle döner', () => {
     const calls = read(`${kt}OutsideCalls.kt`);
     assert.match(calls, /if \(call\) sound\.keep\(\) else sound\.giveBack\(\)/);
