@@ -86,7 +86,8 @@ const LABELS = {
   'api geri ödeme': { refuse: [409] },
   'api geç bahis': { refuse: [409], never: true },
   'rüzgâr': { refuse: [402, 429] },
-  'rüzgâr hediye etme': { refuse: [403, 409, 429] },
+  // 404: the one it goes to has blocked the giver (engel races it), answered as an ID nobody has.
+  'rüzgâr hediye etme': { refuse: [403, 404, 409, 429] },
   'arama': { refuse: [403, 409, 429] },
   'arama açma': { refuse: [409], after: ['arama'] },
   'arama dakikası': { refuse: [], after: ['arama', 'arama açma'] },
