@@ -1,8 +1,7 @@
 // A FlatList that keeps still when its rows change places while somebody is far down (lib/row-heights says why). For the
-// lists the app puts in a new order by itself and that carry something tall above the rows. iPhone only for now: there
-// it was seen; Android keeps the plain list.
+// lists the app puts in a new order by itself and that carry something tall above the rows.
 import { useMemo, useState, type ReactNode } from 'react';
-import { FlatList, Platform, View, type FlatListProps, type LayoutChangeEvent, type ViewProps } from 'react-native';
+import { FlatList, View, type FlatListProps, type LayoutChangeEvent, type ViewProps } from 'react-native';
 
 import { RowHeights } from '@/lib/row-heights';
 
@@ -16,12 +15,7 @@ type Props<T> = Omit<FlatListProps<T>, 'data' | 'keyExtractor' | 'getItemLayout'
 };
 type CellProps = ViewProps & { cellKey: string; index: number; item: unknown; children?: ReactNode };
 
-export function SteadyList<T>(props: Props<T>) {
-  const { rowGuess, rowGap, ...list } = props;
-  return Platform.OS === 'ios' ? <Measured {...props} /> : <FlatList {...list} />;
-}
-
-function Measured<T>({ rowGuess, rowGap = 0, ...list }: Props<T>) {
+export function SteadyList<T>({ rowGuess, rowGap = 0, ...list }: Props<T>) {
   const { data, keyExtractor } = list;
   const [{ rows, Cell }] = useState(() => measuredBy(new RowHeights(rowGuess, rowGap)));
   // A new function with each new order, so the list asks again.
