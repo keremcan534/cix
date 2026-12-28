@@ -37,20 +37,20 @@ const pair = (from: string, to: string, points: number, team: 'red' | 'blue' | n
 describe('PK sonucu oda sohbetinde', () => {
   test('Normal PK: kazanan, ilk üç kişi ve taç kazandıranlar', () => {
     const line = pkResultLine(done({ pairs: [pair('u-fan', 'u-a', 12_500), pair('u-b', 'u-b', 900), pair('u-fan', 'u-c', 300), pair('u-fan', 'u-d', 100)] }), nameOf);
-    assert.equal(line, ['🏆 Normal PK bitti · Kazanan: Ada', '1. Ada 12.5k · 2. Bora 900 · 3. Can 300', '🎁 En Çok Atış Yapan: Efe · 12.9k', '👑 En Çok Atışı Alan: Ada · 12.5k'].join('\n'));
+    assert.equal(line, ['🏆 Normal PK bitti · Kazanan: Ada', '🥇 Ada · 12.5k', '🥈 Bora · 900', '🥉 Can · 300', '🎁 En Çok Atış Yapan: Efe · 12.9k', '👑 En Çok Atışı Alan: Ada · 12.5k'].join('\n'));
   });
 
   test('Normal PK beraberlik: kazanan yazılmaz, eşitler aynı sırada', () => {
     const line = pkResultLine(done({ pairs: [pair('u-fan', 'u-a', 500), pair('u-fan', 'u-b', 500), pair('u-fan', 'u-c', 100)] }), nameOf)!.split('\n');
     assert.equal(line[0], '🤝 Normal PK bitti · Berabere');
-    assert.equal(line[1], '1. Ada 500 · 1. Bora 500 · 3. Can 100');
+    assert.deepEqual(line.slice(1, 4), ['🥇 Ada · 500', '🥇 Bora · 500', '🥉 Can · 100']);
   });
 
-  test('Takım PK: kazanan takım ve iki skor', () => {
+  test('Takım PK: kazanan takım ve iki skor alt alta', () => {
     const line = pkResultLine(done({ mode: 'team', red: ['u-a'], blue: ['u-b'], pairs: [pair('u-fan', 'u-a', 100, 'red'), pair('u-fan', 'u-b', 2_000, 'blue')] }), nameOf)!.split('\n');
     assert.equal(line[0], '🏆 Takım PK bitti · Kazanan: Mavi Takım');
-    assert.equal(line[1], 'Kırmızı Takım 100 – 2k Mavi Takım');
-    assert.equal(line.length, 4);
+    assert.deepEqual(line.slice(1, 3), ['🥇 Mavi Takım · 2k', '🥈 Kırmızı Takım · 100'], 'kazanan üstte');
+    assert.equal(line.length, 5);
   });
 
   test('kimse puan almadıysa tek satır', () => {

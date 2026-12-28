@@ -31,9 +31,10 @@ export function duelOf(pk: PkSession, nameOf: (uid: string) => string) {
   return { left: side('red'), right: side('blue'), won: r.winner === 'red' ? ('left' as const) : r.winner === 'blue' ? ('right' as const) : r.winner === 'tie' ? ('tie' as const) : ('none' as const) };
 }
 
+const MEDALS = ['🥇', '🥈', '🥉'];
 /**
- * The result as one chat message: the winner first (all a one-line chat shows), then the scores (Normal PK: the first
- * three people who scored) and the two crowns. Null while there is no result (running or cancelled).
+ * The result as one chat message: the winner first (all a one-line chat shows), then the ranking (Normal PK: the first
+ * three people who scored; otherwise the two sides) and the two crowns. Null while there is no result (running or cancelled).
  */
 export function pkResultLine(pk: PkSession, nameOf: (uid: string) => string): string | null {
   const r = pk.result;
@@ -42,10 +43,11 @@ export function pkResultLine(pk: PkSession, nameOf: (uid: string) => string): st
   const { left, right, won } = duelOf(pk, nameOf);
   const winner = won === 'left' ? left : won === 'right' ? right : null;
   const lines = [winner ? `🏆 ${label} bitti · Kazanan: ${winner.name}` : won === 'tie' ? `🤝 ${label} bitti · Berabere` : `🏁 ${label} bitti · Kazanan yok`];
-  const scored = r.ranking.filter((x) => x.points > 0);
-  if (scored.length) {
-    if (pk.mode === 'solo') lines.push(scored.slice(0, 3).map((x) => `${scored.findIndex((y) => y.points === x.points) + 1}. ${nameOf(x.userId)} ${compact(x.points)}`).join(' · '));
-    else lines.push(`${left!.name} ${compact(left!.points)} – ${compact(right!.points)} ${right!.name}`);
+  // A ranking, one under another (owner, 28 Dec 2026); equal points share their medal.
+  const people = r.ranking.filter((x) => x.points > 0);
+  if (people.length) {
+    const rows = pk.mode === 'solo' ? people.slice(0, 3).map((x) => ({ name: nameOf(x.userId), points: x.points })) : [left!, right!].sort((x, y) => y.points - x.points);
+    for (const x of rows) lines.push(`${MEDALS[rows.findIndex((y) => y.points === x.points)]} ${x.name} · ${compact(x.points)}`);
   }
   const { topSender, topRecipient } = r.awards ?? computeAwards(pk);
   if (topSender) lines.push(`🎁 En Çok Atış Yapan: ${nameOf(topSender.userId)} · ${compact(topSender.points)}`);
