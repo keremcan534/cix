@@ -25,7 +25,7 @@ import { agencyAssistantSql, agencyOwnerSql, agencyStreamerSql } from './streame
 const day = (x) => `(${x} AT TIME ZONE 'Europe/Istanbul')::date`;
 
 /** People of the app, over alias `u`; $1: the Test hesapları's app IDs (text[]). */
-const PERSON = `u.deleted_at IS NULL AND u.role = 'user' AND NOT (${TEST_ACCOUNT}) AND NOT (u.public_no::text = ANY($1::text[])) AND ${notCrew('u.id')}`;
+export const PERSON = `u.deleted_at IS NULL AND u.role = 'user' AND NOT (${TEST_ACCOUNT}) AND NOT (u.public_no::text = ANY($1::text[])) AND ${notCrew('u.id')}`;
 
 /**
  * When account `u` was last seen in the app: its sessions (the website's and an appeal's aside), its phones and its
