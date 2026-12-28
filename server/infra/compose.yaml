@@ -89,6 +89,9 @@ services:
       # Wise Business bakiyesi (panel: Muhasebe › Nakit ve bütçe), salt okunur. Sahipler .env'e kendileri yazar; deploy dokunmaz.
       WISE_API_TOKEN: ${WISE_API_TOKEN:-}
       WISE_API_URL: ${WISE_API_URL:-}
+      # Reklam ödemeleri (panel: Muhasebe › Giderler › Reklam ödemeleri), salt okunur (docs/REKLAM_ODEMELERI.md).
+      TIKTOK_ADS_TOKEN: ${TIKTOK_ADS_TOKEN:-}
+      TIKTOK_ADVERTISER_ID: ${TIKTOK_ADVERTISER_ID:-}
     volumes: ['financedata:/data']
     stop_grace_period: 15s
     logging: *logging
