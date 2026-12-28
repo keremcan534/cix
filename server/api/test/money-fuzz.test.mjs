@@ -86,7 +86,8 @@ const LABELS = {
   'api geri ödeme': { refuse: [409] },
   'api geç bahis': { refuse: [409], never: true },
   'rüzgâr': { refuse: [402, 429] },
-  'rüzgâr hediye etme': { refuse: [403, 409, 429] },
+  // 404: the one it goes to has blocked the giver (engel races it), answered as an ID nobody has.
+  'rüzgâr hediye etme': { refuse: [403, 404, 409, 429], after: ['rüzgâr'] },
   'arama': { refuse: [403, 409, 429] },
   'arama açma': { refuse: [409], after: ['arama'] },
   'arama dakikası': { refuse: [], after: ['arama', 'arama açma'] },
@@ -483,7 +484,15 @@ describe('Para: aynı anda rastgele işlemler', () => {
         return ['rüzgâr', 'POST', '/api/wind/spin', { token: windToken.get(u.user.id), arena, count, stake: price * count, ref: rnd(6) }];
       }],
       [2, ['rüzgâr hediye etme'], async () => {
-        const [w] = await q('SELECT id, user_id FROM wind_prizes ORDER BY random() LIMIT 1');
+        // One in five is any prize (given already, or a newer one of the same item came: refused); else one still to give.
+        const any = random() < 0.2;
+        const [w] = await q(
+          `SELECT p.id, p.user_id FROM wind_prizes p
+            WHERE $1 OR (p.given IS NULL AND EXISTS (SELECT 1 FROM entitlements e WHERE e.id = p.entitlement AND e.revoked_at IS NULL
+              AND NOT EXISTS (SELECT 1 FROM entitlements n WHERE n.user_id = e.user_id AND n.sku = e.sku AND n.id > e.id AND n.revoked_at IS NULL)))
+            ORDER BY random() LIMIT 1`,
+          [any],
+        );
         if (!w) return null;
         const to = pick(people.filter((p) => p.user.id !== w.user_id));
         return ['rüzgâr hediye etme', 'POST', '/api/wind/give', { token: windToken.get(w.user_id), prize: Number(w.id), to: to.user.publicNo }];

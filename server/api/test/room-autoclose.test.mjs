@@ -403,6 +403,8 @@ describe('Boş oda', () => {
     await sweeps();
     failList = true;
     try {
+      // A sweep that read its list before the failure still counts this room as empty: let it end first.
+      await sweeps();
       await emptyAgo(room, 500);
       assert.ok(await until(async () => (await emptySince(room)) === null), 'bilinmeyince silinir');
       assert.equal((await rowOf(room)).paused_at, null);
