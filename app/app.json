@@ -125,6 +125,7 @@
       "./plugins/with-safe-text-input",
       "./plugins/with-image-cache",
       "./plugins/with-recover",
+      "./plugins/with-view-preallocation-off",
       [
         "expo-secure-store",
         {

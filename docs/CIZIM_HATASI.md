@@ -4,6 +4,38 @@
 düzeltmesi ayrı (cix#678). Bu belge genel açığı anlatır: hangi ekranda çıkarsa çıksın, böyle bir hata artık kullanıcıyı
 boş ekranda bırakmaz. **Yalnız Android uygulaması; yeni AAB gerekir.**
 
+## Bulunan nedenler
+Aynı `addViewAt` hatasının birbirinden ayrı iki nedeni çıktı. Yenisi gelirse kayıttaki **ilk** satıra bakılır.
+
+**1. Yapışkan başlıklı liste** (28 Aralık, Kazanç Detayları). Satır sökme liste dururken kapanıyordu; `removeClippedSubviews={false}`
+ile çözüldü (`tests/sticky-lists.test.ts`).
+
+**2. Önceden oluşturulan görünüm** (29 Aralık, yeni kayıttan sonra Anlar'a ilk geçiş). Kayıtta önce
+`Unable to find viewState for tag: [2180]` yazar, düşüren satır onun sonucudur. Anlar'ın listesiyle ilgisi yoktur; kaybolan,
+alt menüdeki Ana Sayfa simgesidir:
+
+1. Sekmeler Odalar seçili kurulur, hemen Ana Sayfa'ya geçer. Ana Sayfa'nın "seçili" simgesi bir an saydam (kendi Android
+   görünümü var), sonra tam görünür olur (React Native o görünümü gereksiz bulup siler).
+2. React Native görünümleri kareler arasında önceden oluşturmak için sıraya yazar. Telefon o an meşgulse sıra, görünüm
+   oluşturulup silindikten **sonra** boşalır ve silinmiş görünüm "var" diye kaydedilir.
+3. Başka sekmeye geçince simge yeniden gerekir. "Var" sanıldığı için oluşturulmaz, Android bütün uygulamayı düşürür.
+
+Hata React Native'in kendisinde (react-native 60018); düzeltmesi (60019) 0.88'de yok. Yalnız alt menüde değil, bir an
+görünüp düzleşen her görünümde çıkabilir. Bu yüzden tek simge değil, önceden oluşturma bütün uygulamada kapatıldı:
+`plugins/with-view-preallocation-off.js`. Görünümler gerektiği anda oluşur. **Yalnız Android; yeni AAB gerekir.** React
+Native düzeltmeyi getirince `tests/view-preallocation.test.ts` kırılır ve eklentinin kaldırılacağını söyler.
+
+Sanal telefonda (Android 16, yayın derlemesi) ekran iş parçacığı kayıt sırasında aralıklarla bekletilerek ölçüldü; iki deneme
+sürümü arasındaki tek fark bu ayardı:
+
+| | Ayar açıkken (eski) | Kapalıyken (yeni) |
+|---|---|---|
+| Kayıt → Anlar | 5 denemede 5 hata (3'ü 1.2.11'in kendisi) | 6 denemede 0 hata, Anlar açıldı |
+| Soğuk açılış (ilk kurulum açılışı hariç) | 0,87–0,93 sn | 0,86–0,93 sn |
+| Sekmelerin ilk açılışında takılan kare | %4,8–6,8 | %4,8–6,3 |
+
+Oda açılışında da belirgin bir fark görülmedi (üçer deneme). Gerçek ve yavaş bir telefonda denenmedi.
+
 ## Neden boş kalıyordu
 Android'in kendi çiziminde bir hata çıkınca React Native bütün ekranları bırakır (`ReactHostImpl.handleHostException`).
 Hatayı duyan tek yer expo-updates'ti. Uzaktan güncelleme bizde kapalı olduğu için o hiçbir şey yapmıyordu (açık olsaydı
