@@ -181,7 +181,7 @@ Kurallar:
 - Her tür Canlı ayarlar › SimilarClub Sistem › Kapalı bildirimler ile ayrı kapanır.
 - Önemli olanlar telefona da bildirim olarak gelir. Hak bitti ve görüşme bilgisi gelmez.
 - Eski APK aynı bildirimleri Similar Ekibi'nde ödül ya da duyuru kartı olarak gösterir.
-- **PK sonucu artık gelmez (17 Aralık 2026, sahip):** PK'nın sonucu yalnız odada, PK sırasında odada olanlara sonuç ekranıyla gösterilir; PK bitmeden odadan çıkan ya da bittikten sonra giren görmez. Eski PK bildirimleri sohbette olduğu gibi kalır, panelin Kapalı bildirimler listesinden de kalktı. PK puanı para taşımaz; hediyelerin elması eskisi gibi yazılır.
+- **PK sonucu artık gelmez (17 Aralık 2026, sahip):** PK'nın sonucu yalnız odada, PK sırasında odada olanlara sonuç ekranıyla gösterilir; PK bitmeden odadan çıkan ya da bittikten sonra giren görmez. Aynı sonuç oda sohbetine de yazılır (28 Aralık 2026), Sistem sohbetine yine gelmez. Eski PK bildirimleri sohbette olduğu gibi kalır, panelin Kapalı bildirimler listesinden de kalktı. PK puanı para taşımaz; hediyelerin elması eskisi gibi yazılır.
 
 ## Yönetim
 
