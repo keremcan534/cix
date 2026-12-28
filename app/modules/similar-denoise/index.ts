@@ -16,7 +16,13 @@ export type AiDenoiseStatus = {
   strongMs?: number;
 };
 
-const native = requireOptionalNativeModule<{ setEnabled(on: boolean): boolean; status?(): AiDenoiseStatus; setPhoneNs?(on: boolean): boolean }>('SimilarDenoise');
+const native = requireOptionalNativeModule<{
+  setEnabled(on: boolean): boolean;
+  status?(): AiDenoiseStatus;
+  setPhoneNs?(on: boolean): boolean;
+  setPlainMic?(on: boolean): boolean;
+  roomVoicesOut?(trackId: string): boolean;
+}>('SimilarDenoise');
 
 /** This build has the AI denoise (an Android APK with the module). */
 export const aiDenoiseAvailable = () => native !== null;
@@ -47,6 +53,30 @@ export function aiDenoiseStatus(): AiDenoiseStatus | null {
 export function setPhoneNoiseSuppressor(on: boolean): boolean {
   try {
     return native?.setPhoneNs?.(on) ?? false;
+  } catch {
+    return false;
+  }
+}
+
+/** This build can open the mic as a plain recording (an Android app with the module's newer part). */
+export const plainMicAvailable = () => typeof native?.setPlainMic === 'function';
+
+/**
+ * The mics opened from now on record plainly, not as a phone call: many phones take what their own speaker plays out of
+ * a call's mic, so music from it never reached the room. Off: as the voice engine opens them.
+ */
+export function setPlainMic(on: boolean): boolean {
+  try {
+    return native?.setPlainMic?.(on) ?? false;
+  } catch {
+    return false;
+  }
+}
+
+/** The room's voices, played by this phone's speaker, are taken out of this mic track in software; other apps' music stays. */
+export function roomVoicesOut(trackId: string): boolean {
+  try {
+    return native?.roomVoicesOut?.(trackId) ?? false;
   } catch {
     return false;
   }

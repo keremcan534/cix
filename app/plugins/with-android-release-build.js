@@ -30,6 +30,7 @@ ${MARKER}
 -keep class expo.modules.similarbeauty.** { *; }
 -keep class com.oney.WebRTCModule.videoEffects.** { *; }
 -keep class com.oney.WebRTCModule.WebRTCModuleOptions { *; }
+-keep class com.oney.WebRTCModule.WebRTCModule { *; }
 -keepclassmembers class com.tiktok.TikTokBusinessSdk { java.util.concurrent.atomic.AtomicBoolean networkSwitch; }
 -keepclassmembers class com.tiktok.iap.TTInAppPurchaseWrapper { com.tiktok.iap.billing.client.IBillingProxy sBillingProxy; }
 `;

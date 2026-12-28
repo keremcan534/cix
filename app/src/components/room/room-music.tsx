@@ -22,6 +22,7 @@ import { DeviceSongs } from '@/components/room/device-songs';
 import { useFeederView } from '@/components/room/my-music';
 import { useSheetBottom } from '@/components/room/parts';
 import { PhoneSoundRow, PhoneSoundView } from '@/components/room/phone-sound';
+import { SpeakerMusicRow } from '@/components/room/speaker-music';
 import { VolumeSlider } from '@/components/room/volume-slider';
 import { SwipeRow, swipeActions, type SwipeButton } from '@/components/swipe-row';
 import { Text, TextInput } from '@/components/text';
@@ -461,6 +462,7 @@ export function LiveMusicSheet({ visible, onClose, room, music, canPlay, feeder,
               </View>
 
               {may && <PhoneSoundRow room={room} onOpen={() => setView('phone')} />}
+              {may && <SpeakerMusicRow mic={mic} onDone={onDone} />}
 
               {mine.length > 0 && (
                 <View style={s.search}>

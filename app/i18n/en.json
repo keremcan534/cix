@@ -10078,5 +10078,11 @@
  "Yakınında şu an kimse yok. Biraz sonra tekrar bak.": "There's no one near you right now. Check again a little later.",
  "Yakınındaki kişileri gör": "See people near you",
  "İzin vermezsen liste, profilindeki şehre göre gelir.": "If you don't allow it, the list goes by the city in your profile.",
- "Şehrine göre gösteriliyor": "Showing by your city"
+ "Şehrine göre gösteriliyor": "Showing by your city",
+ "Hoparlörden çalanı duyur": "Share what my speaker plays",
+ "Hoparlöründen çalan müzik artık odaya gitmiyor": "Music from your speaker no longer goes to the room",
+ "Mikrofonun kapalı, odaya müzik gitmiyor.": "Your mic is off, no music goes to the room.",
+ "Müzik odaya mikrofonundan gider. Bir mikrofona otur, sonra aç.": "Music goes to the room through your mic. Take a mic, then turn it on.",
+ "Müziği bu telefonun hoparlöründen aç. Kulaklık takılıyken gitmez.": "Play the music on this phone's speaker. It doesn't work with headphones on.",
+ "🔊 Hoparlöründen çalan müzik artık odaya gidiyor": "🔊 Music from your speaker now goes to the room"
 }
