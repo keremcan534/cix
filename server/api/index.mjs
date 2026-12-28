@@ -66,6 +66,7 @@ import { startRelationshipXp } from './relationship-xp.mjs';
 import { startRelationshipDecay } from './relationship-decay.mjs';
 import { startRelationshipRanks } from './relationship-ranks.mjs';
 import { myLevelPoints } from './wealth-points.mjs';
+import { addVipPoints } from './vip-month.mjs';
 import { GAME_WALLET_PATH, gameProviderRoutes, gameWallet } from './game-providers.mjs';
 import { roomXpRoutes } from './room-xp.mjs';
 import { EXCHANGE, SHOP, exchangeCoins } from './catalog.mjs';
@@ -409,6 +410,8 @@ const walletRoutes = {
       }
       await spendDiamonds(c, u.id, n, 'Jetona çevrildi', ref, null, { channel: 'cevir', detail: { coins, usdTry: s.usdTry, coinValueTl: s.coinValueTl, diamondsPerUsd: s.diamondsPerUsd } });
       await creditCoins(c, u.id, [{ channel: 'cevir', amount: coins }], 'Elmastan çevrildi', ref, null, { detail: { diamonds: n } });
+      // VIP points (owner, 29 Dec 2026): a coin exchanged from diamonds is one point, as a loaded one is.
+      await addVipPoints(c, u.id, coins, 'exchange', ref);
     });
     if (!r.replay) return { ...r, coins };
     // A replay reports what that ref gave (its diamond row), not this body's amount at today's rate.

@@ -41,7 +41,7 @@ export const NOBLE_RULES = [
   'Aynı kademeyi yeniden alırsan süresi uzar; bir rütbe en fazla 365 gün ileriye alınabilir.',
   'Daha yüksek bir kademe alırsan hemen başlar; alttaki rütben süresi bitene kadar arkada bekler. Yüksek bir rütben varken daha düşüğü alınmaz.',
   '"Yakında" yazan haklar henüz açılmadı; açıldıkça kademene göre kendiliğinden gelir.',
-  'Rütbe VIP değildir: VIP seviyen yalnız yüklediğin jetonla artar.',
+  'Rütbe VIP değildir: VIP seviyen yalnız yüklediğin ve elmastan çevirdiğin jetonla artar.',
 ];
 
 /** The card's line under the emblem when the shown tier isn't mine (the design's taglines). */

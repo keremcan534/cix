@@ -287,7 +287,7 @@ export const diamondValueUsd = (diamonds, perUsd = EXCHANGE.diamondsPerUsd) => f
 
 /**
  * SVIP level n needs SVIP_XP[n - 1] points (1 loaded coin = 1 point: a store purchase, a Jeton Noktası sale, a
- * management load; owners, 24 Nov 2026): the compiled values, as the app has them. The server decides with Seviye
+ * management load; owners, 24 Nov 2026; and a coin exchanged from diamonds, 29 Dec 2026): the compiled values, as the app has them. The server decides with Seviye
  * ayarları (levels.mjs svipLevel), which start from these (migration 123 moved a saved table to them too).
  */
 export const SVIP_XP = [25_000, 62_500, 125_000, 200_000, 375_000, 750_000, 2_000_000, 5_000_000, 10_500_000, 20_000_000];

@@ -9,7 +9,8 @@
 // count from there, so reaching the next level takes the next level's step in one month.
 // Yükseltme koruma dönemi: an account that kept its level but did not move up may, in the last days of the month, put
 // the evaluation off by a number of days for coins (Canlı ayarlar › VIP; price 0: not offered).
-// VIP points: every coin loaded (a store purchase, a Jeton Noktası sale, a management load) is one point; a store
+// VIP points: every coin loaded (a store purchase, a Jeton Noktası sale, a management load) or exchanged from diamonds
+// (Gelir › Çevir; owner, 29 Dec 2026: from then on, earlier exchanges stay out) is one point; a store
 // refund and a management load taken back take theirs back (addVipPoints, written with the time in vip_points).
 import { HttpError, auth, claimRef, db, env, int, once, readJson, tx } from './core.mjs';
 import { isCrew } from './crew-rule.mjs';

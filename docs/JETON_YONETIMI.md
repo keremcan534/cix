@@ -52,7 +52,7 @@
 >   `AJANS_HIYERARSI.md`, `AJANS_STATUSU.md`.
 > - **VIP puanları (24 Kasım 2026):** VIP1 25.000 · VIP2 62.500 · VIP3 125.000 · VIP4 200.000 · VIP5 375.000 · VIP6
 >   750.000 · VIP7 2.000.000 · VIP8 5.000.000 · VIP9 10.500.000 · VIP10 20.000.000 puan; 1 yüklenen jeton = 1 puan
->   (mağaza, Jeton Noktası, yönetim yüklemesi; toptan stok sayılmaz; geri alınan yükleme puanını götürür). VIP10 ≈
+>   (mağaza, Jeton Noktası, yönetim yüklemesi; 29 Aralık 2026’dan beri elmastan çevrilen jeton da; toptan stok sayılmaz; geri alınan yükleme puanını götürür). VIP10 ≈
 >   4.400.000 TL yükleme. Eski APK'lar kendi VIP'ini eski eşiklerle gösterir; sunucunun denetimleri yeni eşiklerle.
 > - **VIP aylık koruma (24 Kasım 2026):** her ayın 1'i 00:00'da önceki ay değerlendirilir; seviyenin aylık koruma
 >   puanı (VIP1 25.000 … VIP10 9.500.000) yüklenmezse bir seviye düşer, ertesi ay da tutmazsa VIP sıfırlanır; ay içinde
