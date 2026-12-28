@@ -96,6 +96,39 @@ describe('VIP aylık değerlendirme', () => {
     assert.deepEqual(drops.map((x) => [x.from_level, x.to_level]), [[3, 2], [2, 0]]);
   });
 
+  test('Gelir › Çevir: elmastan çevrilen her jeton 1 VIP puanı, bir kez; VIP olunca ilk ay başlar (sahip, 29 Aralık 2026)', async () => {
+    const d = await account('Çeviren');
+    await h.credit(d.id, 120_000, { currency: 'diamond' });
+    const body = (diamonds, ref = `c${rnd(8)}`) => ({ diamonds, usdTry: 50.62, coinValueTl: 220, ref });
+    const first = body(1000);
+    const x = ok(await d.post('/api/wallet/exchange', first), 'çevirme');
+    assert.equal(x.coins, 230);
+    assert.equal(x.user.svipXp, 230, 'cevap yeni puanı taşır: ekran hemen gösterir');
+    // The same request again, and two copies at once: the points once.
+    assert.equal(ok(await d.post('/api/wallet/exchange', first)).replay, true);
+    const twice = body(1000);
+    const both = await Promise.all([1, 2].map(() => d.post('/api/wallet/exchange', twice)));
+    assert.deepEqual(both.map(([st]) => st), [200, 200]);
+    assert.equal(Number((await row(d)).svip_xp), 460);
+    // Refused (more diamonds than there are): no points.
+    assert.equal((await d.post('/api/wallet/exchange', body(900_000)))[0], 409);
+    assert.deepEqual([Number((await row(d)).svip_xp), (await row(d)).vip_eval_at], [460, null], 'VIP 1 altında dönem yok');
+    const big = ok(await d.post('/api/wallet/exchange', body(110_000)));
+    const total = 460 + big.coins;
+    assert.ok(total >= 25_000);
+    const r = await row(d);
+    assert.deepEqual([Number(r.svip_xp), r.vip_first, +new Date(r.vip_eval_at)], [total, true, +monthStart(1)], 'VIP 1: ilk ay başlar');
+    const log = await q('SELECT source, amount FROM vip_points WHERE user_id = $1 ORDER BY id', [d.id]);
+    assert.deepEqual(log.map((p) => [p.source, Number(p.amount)]), [['exchange', 230], ['exchange', 230], ['exchange', big.coins]]);
+    // It keeps a level as a load does: VIP 1's keep amount is 15.000.
+    const k = await account('Çevirerek Koruyan');
+    await vipNow(k, 25_000, 1);
+    await h.credit(k.id, 70_000, { currency: 'diamond' });
+    ok(await k.post('/api/wallet/exchange', body(70_000)));
+    const m = ok(await k.get('/api/vip/month'));
+    assert.ok(m.points >= m.keep, `${m.points} / ${m.keep}`);
+  });
+
   test('yükseltme koruma dönemi: kapalıyken teklif yok; açınca son günlerde, korunmuş ama yükselmemişe; fiyat denetimi, bir kez', async () => {
     await vipNow(e, 25_000, 1);
     await load(e, 30_000);

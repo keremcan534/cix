@@ -378,7 +378,7 @@ export default function WalletScreen() {
           <Pressable onPress={() => router.push('/vip')} style={styles.svipLink} accessibilityRole="link" accessibilityLabel="VIP seviyelerine bak">
             <Art name="finans-vip-elmas-paketi" size={36} />
             <Text style={styles.svipLinkText}>VIP seviyelerine bak →</Text>
-            <Text style={styles.svipLinkSub}>{svipLevel ? `VIP ${svipLevel} · ${svipXp.toLocaleString('tr-TR')} puan` : 'Yüklediğin her jeton 1 puan'}</Text>
+            <Text style={styles.svipLinkSub}>{svipLevel ? `VIP ${svipLevel} · ${svipXp.toLocaleString('tr-TR')} puan` : 'Yüklediğin ya da çevirdiğin her jeton 1 puan'}</Text>
           </Pressable>
           <Text style={styles.note}>
             Yüklemeye devam ederek{' '}

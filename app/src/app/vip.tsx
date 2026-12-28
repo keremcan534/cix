@@ -82,7 +82,7 @@ function Center({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
         onHelp={() =>
           showAlert(
             'Ayrıcalıklar',
-            `VIP: yüklediğin her jeton 1 puan; her ay seviyenin koruma puanını yüklemezsen seviyen bir düşer, iki ay üst üste tutmazsa VIP sıfırlanır.\nAbonelik: seçtiğin süre kadar geçerli.\nRütbe: jetonla alınır, kademenin süresi kadar geçerli.\nTüm ayrıcalıklar sunucuda doğrulanır.`,
+            `VIP: yüklediğin ya da elmastan çevirdiğin her jeton 1 puan; her ay seviyenin koruma puanını yüklemezsen seviyen bir düşer, iki ay üst üste tutmazsa VIP sıfırlanır.\nAbonelik: seçtiğin süre kadar geçerli.\nRütbe: jetonla alınır, kademenin süresi kadar geçerli.\nTüm ayrıcalıklar sunucuda doğrulanır.`,
           )
         }
       />
