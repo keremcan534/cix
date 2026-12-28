@@ -13,12 +13,16 @@
 // length is the advertising policy's step when that step is an automatic mute, else AD_MUTE_MINUTES (default 60).
 // A direct message that only invites to another app ('başka bir yer kullanmak ister misin') is a warning without a
 // report (adInviteAlert, hit_source 'invite'): it is sent and nobody is muted.
+// Another app's name (rival-apps.mjs, Canlı ayarlar › Rakip uygulamalar; owners, 28 Dec 2026) is the same kind of
+// warning wherever it is written (rivalAlert, hit_source 'rival'): the text the contact filter refused (`refused`), a
+// room chat line the app stopped included, or one that went. Nobody is muted for it here.
 // Staff are never muted; someone who already can't write gets no second mute (the warning still comes).
 //
 //   GET /api/admin/ad-alerts ?limit=50 → { alerts: [...], serverNow }   (sanction.view; the panel's Reklam notice)
-import { HttpError, auth, db, env, int } from './core.mjs';
+import { HttpError, UUID, auth, db, env, int, refusalExcerpt } from './core.mjs';
 import { adHit, adInvite, adTermsOf } from './ad-check.mjs';
 import { live } from './live-settings.mjs';
+import { rivalsIn } from './rival-apps.mjs';
 import { applySanction, muteFor, permsOf, policyStep } from './sanctions.mjs';
 
 const positive = (v, d) => {
@@ -35,11 +39,11 @@ const AD_MUTE_MAX = 7 * 24 * 60;
 
 const evidenceTime = new Intl.DateTimeFormat('tr-TR', { timeZone: 'Europe/Istanbul', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
 const HIT_KIND = { phone: 'telefon numarası', iban: 'IBAN', payment: 'ödeme hesabı', email: 'e-posta', link: 'bağlantı', handle: 'kullanıcı adı', social: 'sosyal medya' };
-const hitText = (source, hit) => (source === 'invite' ? 'başka uygulamaya davet' : source === 'list' ? `"${hit}"` : `iletişim filtresi: ${HIT_KIND[hit] ?? hit}`);
+const hitText = (source, hit) => (source === 'rival' ? `rakip uygulama: ${hit}` : source === 'invite' ? 'başka uygulamaya davet' : source === 'list' ? `"${hit}"` : `iletişim filtresi: ${HIT_KIND[hit] ?? hit}`);
 
 /** The ad warnings' lines with their text, place and reporter: one query for the panel and the mute's evidence. */
 const ALERT_SELECT = `
-  SELECT a.id, a.report_id, a.reporter, a.place, a.hit_source, a.hit, a.sanction_id, a.created_at, a.sender,
+  SELECT a.id, a.report_id, a.reporter, a.place, a.hit_source, a.hit, a.refused, a.sanction_id, a.created_at, a.sender,
          coalesce(a.body, l.body, m.body) AS body, CASE WHEN a.body IS NULL THEN coalesce(l.said_at, m.sent_at) END AS said_at,
          su.name AS sender_name, su.public_no AS sender_no, su.deleted_at IS NOT NULL AS sender_deleted,
          ru.public_no AS reporter_no, a.recipient, tu.name AS recipient_name, tu.public_no AS recipient_no, tu.deleted_at IS NOT NULL AS recipient_deleted,
@@ -93,7 +97,7 @@ export async function adReport({ reportId, reporter, sender, place, roomId = nul
     await db.query(
       place === 'dm'
         ? `${ALERT_SELECT} WHERE a.id = $1`
-        : `${ALERT_SELECT} WHERE a.sender = $1 AND a.place = 'room' AND a.sanction_id IS NULL AND a.created_at > now() - make_interval(mins => $2) ORDER BY a.id`,
+        : `${ALERT_SELECT} WHERE a.sender = $1 AND a.place = 'room' AND a.reporter IS NOT NULL AND a.sanction_id IS NULL AND a.created_at > now() - make_interval(mins => $2) ORDER BY a.id`,
       place === 'dm' ? [alert] : [sender, AD_ROOM_WINDOW],
     )
   ).rows;
@@ -147,6 +151,37 @@ export async function adInviteAlert(sender, body, to) {
   return r.rows[0] ? Number(r.rows[0].id) : null;
 }
 
+/** Where a text was written, as the warning keeps it: the first part of the filter's place ('room.chat' → room). */
+const RIVAL_PLACES = { dm: 'dm', room: 'room', family: 'family', agency: 'agency', moment: 'moment', profile: 'profile', signin: 'profile' };
+/** Most apps one text gives a warning for (a list of names is one advert, not ten). */
+const RIVAL_PER_TEXT = 3;
+
+/**
+ * Another app's name in a text (rival-apps.mjs; owners, 28 Dec 2026): staff get a warning with the text, where and to
+ * whom it was written, and whether it went (`refused`: the contact filter stopped it). One per sender and app a day,
+ * none for staff and Coins Bank accounts; nobody is muted here. `place`: the filter's place ('dm.rival', 'room.chat').
+ * Answers the names warned about. The caller neither waits nor fails (core.mjs rivalNamed).
+ */
+export async function rivalAlert({ sender, text, place, room = null, to = null, refused = false }) {
+  const list = live().rivalApps;
+  const said = typeof text === 'string' ? text : '';
+  // A song's title is no talk.
+  if (!list || !said.trim() || place === 'room.music') return [];
+  // 'Uygulama' … 'Zili': the lines were kept together, the last one is the name (messages.mjs assertNoRivalName).
+  const names = place === 'dm.rival' ? rivalsIn(said.slice(said.lastIndexOf('\n') + 1), list, { appTalk: true }) : rivalsIn(said, list);
+  if (!names.length) return [];
+  const r = await db.query(
+    `INSERT INTO ad_alerts (sender, place, room_id, hit_source, hit, body, recipient, refused)
+     SELECT u.id, $2, (SELECT id FROM rooms WHERE id = $3::uuid), 'rival', n.name, $5, (SELECT id FROM users WHERE id = $6::uuid), $7
+       FROM users u, unnest($4::text[]) n(name)
+      WHERE u.id = $1 AND u.deleted_at IS NULL AND u.role NOT IN ('moderator', 'admin', 'coins_bank')
+     ON CONFLICT (sender, hit, ((created_at AT TIME ZONE 'Europe/Istanbul')::date)) WHERE hit_source = 'rival' DO NOTHING
+     RETURNING hit`,
+    [sender, RIVAL_PLACES[String(place).split('.')[0]] ?? 'other', UUID.test(room ?? '') ? room : null, names.slice(0, RIVAL_PER_TEXT), refusalExcerpt(said), to, refused],
+  );
+  return r.rows.map((x) => x.hit);
+}
+
 /** A warning as the panel shows it (people by their public 8-digit number, never a UUID). */
 function alertView(x, waitingFor) {
   return {
@@ -157,6 +192,8 @@ function alertView(x, waitingFor) {
     text: x.body,
     hit: { source: x.hit_source, word: x.hit, label: hitText(x.hit_source, x.hit) },
     sender: { name: x.sender_name, publicNo: x.sender_no, deleted: x.sender_deleted },
+    // The text never reached anyone: the contact filter stopped it (migration 340; another app's name).
+    refused: x.refused,
     // Whom a direct message was written to (migration 305); null for a room line or when it can no longer be told.
     recipient: x.recipient ? { name: x.recipient_name, publicNo: x.recipient_no, deleted: x.recipient_deleted } : null,
     reporterNo: x.reporter_no,
@@ -179,14 +216,14 @@ export const adReportRoutes = {
     const open = (
       await db.query(
         `SELECT a.sender, count(DISTINCT a.reporter)::int AS n FROM ad_alerts a
-          WHERE a.place = 'room' AND a.sanction_id IS NULL AND a.created_at > now() - make_interval(mins => $1) GROUP BY a.sender`,
+          WHERE a.place = 'room' AND a.reporter IS NOT NULL AND a.sanction_id IS NULL AND a.created_at > now() - make_interval(mins => $1) GROUP BY a.sender`,
         [AD_ROOM_WINDOW],
       )
     ).rows;
     const reporters = new Map(open.map((x) => [x.sender, x.n]));
     const recent = (x) => Date.now() - new Date(x.created_at).getTime() < AD_ROOM_WINDOW * 60_000;
     return {
-      alerts: rows.map((x) => alertView(x, x.place === 'room' && !x.sanction_id && recent(x) ? Math.max(0, AD_ROOM_REPORTERS - (reporters.get(x.sender) ?? 0)) : 0)),
+      alerts: rows.map((x) => alertView(x, x.place === 'room' && x.reporter && !x.sanction_id && recent(x) ? Math.max(0, AD_ROOM_REPORTERS - (reporters.get(x.sender) ?? 0)) : 0)),
       rule: { roomReporters: AD_ROOM_REPORTERS, roomWindowMinutes: AD_ROOM_WINDOW, muteMinutes: AD_MUTE_MINUTES },
       serverNow: new Date().toISOString(),
     };

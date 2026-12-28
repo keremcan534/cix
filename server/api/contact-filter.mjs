@@ -18,6 +18,7 @@
 //   checkText(text)                   → { ok: true } | { ok: false, category }
 //   checkSequence(previous, current)  → same, for a number typed over several short messages
 //   checkRival(previous, current)     → same, for another app's name after talk of an app
+//   namesIn(text, rules)              → which names of the rules' social lists the text holds (rival-apps.mjs)
 //   isNumberOnly(text)                → whether a message is only digits and number words
 //   setRules(overrides), resetRules() → live settings over DEFAULT_RULES (lists and thresholds)
 
@@ -69,6 +70,16 @@ export const DEFAULT_RULES = {
       'tanchat', 'fofochat', 'wyak', 'witok', 'funup', 'oichat', 'cheero', 'lopme', 'liveme', 'joychat', 'aveola', 'matchpub',
       'plamfy', 'chattygo', 'vivolive', 'fogolive', 'matemet', 'tenderu', 'siberalem', 'somatch', 'voxparty', 'songora', 'vparty',
       'chingari', 'bunchat', 'hiparty', 'haloparty', 'yoparti', 'aloparty', 'lohachat', 'potalive', 'zaffalive', 'nimotv', 'weparty',
+      // The rest of the sector (owners, 28 Dec 2026: 'sektördeki tüm uygulamaları yaz'; server rival-apps.mjs has them all).
+      'soulstar', 'yaahlan', 'talaparty', '4fun', '4party', 'wejoy', 'partyhero', 'yonoparty', 'olaparty', 'sarachat', 'yuvachat', 'kkchat',
+      'beelachat', 'wechill', 'voolaa', 'voxie', 'binmo', 'fabystar', 'talkhouse', 'talkinch', 'castchat', 'starxen', 'raidcall', 'turkcord',
+      'clubhouse', 'wakie', 'spooncast', 'weelife', 'trovo', 'nonolive', 'vigolive', 'vigovideo', 'superlive', 'nikilive', 'crushlive', 'novalive',
+      'mangolive', 'alohalive', 'ashalive', 'fireflylive', 'uhulive', 'c2live', 'bobbolive', 'peplive', 'elelive', 'boloup', 'hypizo', 'orva',
+      'ayvo', 'camsurf', 'chatroulette', 'chathub', 'coomeet', 'camfrog', 'paltalk', 'livaup', 'levoo', 'poqe', 'mirami', 'vubs', 'tolky',
+      'funuo', 'nopsy', 'flamya', 'magmug', 'yfuns', 'livego', 'yallachat', 'fubby', 'yanvo', 'kisslive', 'connected2me', 'pembepanjur', '99turkiye',
+      'gonuldensevenler', 'yonja', 'freka', 'anonya', 'taksimchat', 'duladul', 'meeterview', 'ribony', 'vebuu', 'wamba', 'lovoo', 'happn', 'okcupid',
+      'jaumo', 'skout', 'waplog', 'topface', 'mingle2', 'loveplanet', 'lavinsta', 'zoosk', 'taimi', 'grindr', 'scruff', 'spavra', 'kipyo', 'qulo',
+      'knuddels', 'hellotalk', 'polychat', 'zepeto',
     ],
   },
   // Words that are also ordinary words or abbreviations:
@@ -83,14 +94,22 @@ export const DEFAULT_RULES = {
   },
   // Other apps whose names are also words, syllables or people's names. Typed alone they pass ('Zili'); they count
   // beside an app word ('zili uygulaması', 'zili indir') or, as a short message, after one in the same talk
-  // (checkRival: 'Uygulama' … 'Zili'). rivalNames are also given names: only right before 'uygulaması' or 'app'.
+  // (checkRival: 'Uygulama' … 'Zili'). rivalNames are also given names or words of every day: only right before 'uygulaması' or 'app'.
   rivalApps: [
     'zili', 'hiya', 'yoho', 'falla', 'voya', 'viya', 'higo', 'tigo', 'migo', 'saada', 'soyo', 'yoso', 'yula', 'jaco', 'jado', 'kiko',
     'kito', 'chato', 'bling', 'linko', 'lama', 'ume', 'omega', 'papaya', 'winko', 'ohla', 'hiyo', 'meego', 'vividi', 'tumile', 'halive',
     'helloyo', 'minichat', 'hichat', 'partyyou', 'partystar', 'gameparty', 'hijoy', 'youstar', 'weplay', 'catchii', 'yapie', 'toptop',
-    'hovarda', 'hornet', 'yohib', 'chamoji', 'zeetok', 'talkin', 'habi',
+    'hovarda', 'hornet', 'yohib', 'chamoji', 'zeetok', 'talkin', 'habi', 'younow',
+    'yoyo', 'ahlan', 'taka', 'funni', 'hoby', 'hicat', 'vova', 'ukaz', 'nahki', 'yoki', 'yoomi', 'sohi', 'mollo', 'ezzo', 'yayya', 'laka',
+    'topvoice', 'weroom', 'halame', 'talktalk', 'hakuna', 'liveu', 'dlive', 'sango', 'kimy', 'tikko', 'tiko', 'soop', 'sociable', 'erra', 'vone',
+    'matchu', 'mako', 'bermuda', 'hiyak', 'hulo', 'migu', 'omi', 'omo', 'soyou', 'monkey', 'holla', 'justalk', 'randoo', 'chatup', 'ecift', 'mamba',
+    'blued', 'hily', 'muzz', 'muslima', 'bumpy', 'flava', 'yubo', 'meetme', 'sayhi', 'moco', 'tandem', 'superchat',
   ],
-  rivalNames: ['layla', 'xena', 'laika', 'mory', 'amar', 'elele'],
+  rivalNames: [
+    'layla', 'xena', 'laika', 'mory', 'amar', 'elele',
+    'mira', 'tala', 'tami', 'tana', 'shahla', 'sadiq', 'junko', 'vava', 'haza', 'hapi', 'maza', 'haco', 'hoop', 'yari', 'lokum', 'fistik', 'popup',
+    'goodnight', 'azal', 'nasipse', 'goygoy', 'fingirdek', 'tada', 'dobi',
+  ],
   rivalWords: ['uygulama', '=app', '=appi', '=appte', 'aplikasyon', 'platform', '=indir', '=indirsene', '=indirin', '=indirip', '=indirdin', '=indirdim'],
   // 'zil' is a bell: 'okul zili çaldı', 'telefonun zili'.
   rivalTalk: '(?<![a-z0-9])(?:uygulama|aplikasyon|platform|app(?![a-z])|bas?ka\\s+(?:bir?\\s+)?yer)',
@@ -118,8 +137,8 @@ export const DEFAULT_RULES = {
     signal: ['=yok', 'zayif', 'cekmiyor', '=cekmez', 'gitti', 'gelmiyor', 'kesil', 'kotu', 'sebeke', '=bar', 'internet', 'kopuyor', 'full'],
   },
   // Everyday words that a channel name plus a suffix would read as ('iğde' is a tree, not 'ig' + 'de'); typed
-  // with an apostrophe ('ig'de', 'tantan'a') they are the channel again.
-  allowWords: ['=igde', 'tantana'],
+  // with an apostrophe ('ig'de', 'tantan'a') they are the channel again. 'ilk 3'e girdik' read as 'likee'.
+  allowWords: ['=igde', 'tantana', '=ilk'],
   // One typo away from these also counts (one word; a wrong, missing, extra or swapped letter; w read as v;
   // at least fuzzyMinLength letters once repeated letters are collapsed; the first letter may only go
   // missing from names of 8 letters or more: 'nstagram'); fuzzyAllow are real words that are one typo away.
@@ -478,8 +497,11 @@ const holdsWhole = (near, flat, flatSkel) => {
   return false;
 };
 
-/** Categories of the channel names in the text. `appTalk`: the talk just before was about another app (checkRival). */
-function wordHits(C, tokens, appTalk = false) {
+/**
+ * Categories of the channel names in the text. `appTalk`: the talk just before was about another app (checkRival).
+ * `keyOf`: what a found name counts as; the names themselves for namesIn.
+ */
+function wordHits(C, tokens, appTalk = false, keyOf = (kw) => kw.category) {
   const found = new Set();
   const R = C.R;
   const typoAllowed = (t) => R.fuzzyAllow.some((w) => t.startsWith(w));
@@ -549,7 +571,7 @@ function wordHits(C, tokens, appTalk = false) {
         if (flat !== triedFlat || flatSkel !== triedSkel) {
           triedFlat = flat;
           triedSkel = flatSkel;
-          alive = alive.filter((kw) => !found.has(kw.category) && (prefixOf(flat, kw.flat) || prefixOf(flatSkel, kw.flatSkel)));
+          alive = alive.filter((kw) => !found.has(keyOf(kw)) && (prefixOf(flat, kw.flat) || prefixOf(flatSkel, kw.flatSkel)));
           whole = holdsWhole(near, flat, flatSkel);
         }
         if (!alive.length) break;
@@ -564,7 +586,7 @@ function wordHits(C, tokens, appTalk = false) {
     }
     for (const c of cands) {
       for (const { kw, suffix } of matchesOf(c, near)) {
-        if (!found.has(kw.category) && counts(C, { kw, start: i, end: c.end, suffix }, tokens, appTalk)) found.add(kw.category);
+        if (!found.has(keyOf(kw)) && counts(C, { kw, start: i, end: c.end, suffix }, tokens, appTalk)) found.add(keyOf(kw));
       }
     }
     // One typo away, one word only.
@@ -578,7 +600,7 @@ function wordHits(C, tokens, appTalk = false) {
     }
     for (const kw of typoNear) {
       const target = kw.fuzzy;
-      if (!target || found.has(kw.category)) continue;
+      if (!target || found.has(keyOf(kw))) continue;
       for (const v of views) {
         if (v[0] !== target[0] && !(target.length >= 8 && v[0] === target[1])) continue;
         let suffix = null;
@@ -587,13 +609,19 @@ function wordHits(C, tokens, appTalk = false) {
           if (closeTo(v.slice(0, p), target) && kw.suffixRe.test(v.slice(p))) suffix = v.slice(p);
         }
         if (suffix !== null && counts(C, { kw, start: i, end: i, suffix }, tokens, appTalk)) {
-          found.add(kw.category);
+          found.add(keyOf(kw));
           break;
         }
       }
     }
   }
   return found;
+}
+
+/** The names of `rules`' lists that the text holds, as the lists write them; `appTalk` as in checkRival. */
+export function namesIn(text, rules = active, appTalk = false) {
+  const C = compile(rules);
+  return wordHits(C, wordsOf(normalizeText(text)), appTalk, (kw) => kw.w);
 }
 
 // --- Numbers -----------------------------------------------------------------------------------------------

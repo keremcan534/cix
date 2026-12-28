@@ -198,4 +198,14 @@ Sunucu (`server/api/ad-reports.mjs`) şikâyet edilen satırı denetler. Satır,
 
 Uyarının **Kime** bilgisi (`recipient`, migration 305): özel mesajda mesajın yazıldığı kişi (ad ve ID), oda satırında boştur (oda `room` alanındadır). Sütundan önceki uyarılarda kişi mesaj kaydından bulunur; mesaj artık yoksa boş kalır ve panel "Bilinmiyor" yazar.
 
+### Rakip uygulama adı (28 Ara 2026)
+
+Bir yazıda sektördeki başka bir uygulamanın adı geçince, şikâyet beklenmeden aynı listeye uyarı düşer (`rivalAlert`, `hit_source = 'rival'`, migration 340). Uyarı uygulamanın adını, yazıyı, yazanı, yerini, özel mesajda kime yazıldığını ve yazının gidip gitmediğini (`refused`) taşır.
+
+- **Adlar:** Canlı ayarlar › Rakip uygulamalar (`rival_apps`, hazır liste `server/api/rival-apps.mjs`: sesli oda, canlı yayın, görüntülü sohbet ve arkadaşlık uygulamaları). Sonunda `*` olan ad gündelik bir sözcük ya da insan adıdır; yalnız "uygulama", "indir" gibi bir sözün yanında sayılır.
+- **Hazır listedeki adlar** iletişim filtresinde de vardır: yazı gitmez, uyarı "Mesaj gitmedi" der. **Panelden eklenen adlarda** yazı gider, uyarı "Mesaj gitti" der. Bir adı listeden çıkarmak yalnız uyarıyı kapatır, filtre onu durdurmaya devam eder.
+- **Nerede:** özel mesaj (sesli mesajın dökümü dahil), oda sohbeti, aile ve ajans yazıları, anlar ve yorumlar, profil. Oda sohbeti sunucudan geçmez: orada yalnız uygulamanın durdurduğu satır bildirilir, bu yüzden panelden eklenen adlar oda sohbetinde yakalanmaz.
+- **Sıklık:** Bir kişi için aynı uygulama günde bir kez uyarı verir; bir yazıdan en çok üç uygulama uyarısı çıkar.
+- **Susturma yoktur.** Uyarı kimseyi susturmaz ve oda reklamındaki iki şikâyetçiden biri sayılmaz. (Filtrenin durdurduğu yazılar, eskisi gibi iletişim kuralının kendi sayısına eklenir.) Yetkililer ve Coins Bank hesapları için uyarı düşmez.
+
 Panel (Yaptırımlar › Reklam uyarıları, `GET /api/admin/ad-alerts`), her sayfanın üstünde kırmızı bir REKLAM şeridi gösterir. Sekme başlığı uyarı sayısıyla başlar ve menüdeki Yaptırımlar da bu sayıyı taşır. Her yönetici "Gördüm" diyene kadar bunlar kalır. Şikâyetler kuyruğu da şikâyet edilen satırı ve reklam bulgusunu gösterir.
