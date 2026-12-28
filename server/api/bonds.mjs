@@ -6,7 +6,8 @@
 //                                                                                        mine: those alone, on the first page of someone else's;
 //                                                                                        next: the offset of the next page, null at the end)
 //   GET  /api/bonds/requests                     → { incoming, outgoing }               (my pending requests)
-//   POST /api/bonds/request  { to, kind, ref, room?, price? } → { bond, user, replay }   (room: sent from a room's gift panel, the room sees the gift;
+//   POST /api/bonds/request  { to, kind, ref, room?, price? } → { bond, user, replay }   (room: sent from a room's gift panel, the room sees the gift
+//                                                                                   and, once accepted, counts it as one sent there;
 //                                                                                   price: the bond gift's price the phone showed)
 //   POST /api/bonds/respond  { id, accept }      → { bond }
 //   POST /api/bonds/withdraw { id }              → { bond }                             (the requester takes it back)
@@ -58,6 +59,7 @@ import { builtinGift, checkShownPrice, giftNameOf, giftSoon } from './custom-gif
 import { checkAccept, checkProposal, proposalNote, proposalPick, relRules, startRelationship } from './relationship-core.mjs';
 import { giftXp } from './relationship-xp.mjs';
 import { KINDS, LEVELS, REWARDS, levelOf, oldAppPoints, rewardLevel, scoreOf } from './bond-rules.mjs';
+import { countRoomGift, roomGiftDone, roomOfRequest } from './room-gift.mjs';
 import { bondNumbers, levelSql, levelsSoon, runBondDecay, scoreSql, tellLevels, tellRelIntros, tellStatus, warnQuietBonds } from './bond-life.mjs';
 
 export { KINDS, LEVELS, REWARDS, levelOf, scoreOf };
@@ -603,10 +605,10 @@ export const bondRoutes = {
       // A free proposal (İlk Bağ) holds nothing.
       const parts = gift.price > 0 ? await spendCoins(c, me.id, gift.price, rel ? `İlişki teklifi (${gift.name})` : `Bağ isteği: ${k.label} (${gift.name})`, b.ref, to, { detail: { bondKind: kind, ...(rel ? { gift: gift.id } : {}) } }) : [];
       await c.query(
-        `INSERT INTO bonds (a, b, pair_lo, pair_hi, kind, held_coins, held_lots, ref, expires_at, proposal_gift, proposal_note)
+        `INSERT INTO bonds (a, b, pair_lo, pair_hi, kind, held_coins, held_lots, ref, expires_at, proposal_gift, proposal_note, room)
          VALUES ($1, $2, LEAST($1::uuid, $2::uuid), GREATEST($1::uuid, $2::uuid), $3, $4, $5, $6,
-                 now() + CASE WHEN $3 = 'cift' THEN make_interval(hours => $8::int) ELSE make_interval(days => $7::int) END, $9, $10)`,
-        [me.id, to, kind, gift.price, JSON.stringify(parts), b.ref, set.bondAnswerDays, rel?.relAnswerHours ?? 24, pick?.stored ?? null, note],
+                 now() + CASE WHEN $3 = 'cift' THEN make_interval(hours => $8::int) ELSE make_interval(days => $7::int) END, $9, $10, $11)`,
+        [me.id, to, kind, gift.price, JSON.stringify(parts), b.ref, set.bondAnswerDays, rel?.relAnswerHours ?? 24, pick?.stored ?? null, note, voiceRoom(b.room)],
       );
     });
     const row = await db.query('SELECT id FROM bonds WHERE a = $1 AND ref = $2', [me.id, b.ref]);
@@ -630,6 +632,8 @@ export const bondRoutes = {
     const id = int(body.id, 1, Number.MAX_SAFE_INTEGER);
     if (id === null) throw new HttpError(400, 'Geçersiz bağ');
     const accept = body.accept === true;
+    // What the room it was sent from took of its gift (room-gift.mjs).
+    let inRoom = null;
     const result = await tx(async (c) => {
       const b = await lockPair(c, id);
       if (b.b !== me.id) throw new HttpError(403, 'Bu istek sana gelmedi');
@@ -660,16 +664,16 @@ export const bondRoutes = {
       // A free proposal (İlk Bağ) pays nothing; a paid one pays its own gift (a proposal gift of the panel, or bag-cift).
       const giftId = b.kind === 'cift' ? (b.proposal_gift ?? 'bag-cift') : `bag-${b.kind}`;
       if (total > 0) {
-        const g = await c.query(`INSERT INTO gift_events (sender, recipient, gift_id, count, unit_price, total, room, ref) VALUES ($1, $2, $3, 1, $4, $4, NULL, $5) RETURNING id`, [
-          b.a,
-          b.b,
-          giftId,
-          total,
-          ref,
-        ]);
+        const room = await roomOfRequest(c, b.room, b.a);
+        const g = await c.query(
+          `INSERT INTO gift_events (sender, recipient, gift_id, count, unit_price, total, room, ref) VALUES ($1, $2, $3, 1, $4, $4, $5, $6)
+           RETURNING id, (extract(epoch FROM created_at) * 1000000)::bigint AS at_us`,
+          [b.a, b.b, giftId, total, room, ref],
+        );
         const giftEvent = Number(g.rows[0].id);
         const label = b.kind === 'cift' ? `${giftNameOf(giftId) ?? k.gift} (ilişki teklifi)` : `${bondGift(b.kind).name} (${k.label} bağı)`;
         await giftDiamonds(c, { sender: b.a, recipient: b.b, parts: b.held_lots, total, label, ref, giftEvent });
+        inRoom = await countRoomGift(c, { roomId: room, eventId: giftEvent, at: Number(g.rows[0].at_us), sender: b.a, recipient: b.b, total });
         await recordIncome(c, b.b, 'gift', `gift:${giftEvent}`, total);
       }
       if (b.kind === 'cift') await startRelationship(c, b);
@@ -681,6 +685,7 @@ export const bondRoutes = {
     await tellStatus(id);
     const bond = await view(id, me.id, realPoints(url));
     if (result === 'expired') throw new HttpError(410, 'İsteğin süresi doldu, jeton gönderene döndü');
+    if (inRoom) await roomGiftDone(inRoom, { id: bond.partner.id, name: bond.partner.name, avatarUrl: bond.partner.avatarUrl ?? null });
     const rel = bond.kind === 'cift';
     notify([bond.partner.id], {
       title: result === 'active' ? (rel ? 'İlişkiniz başladı 💗' : 'Bağ kuruldu') : rel ? 'İlişki teklifi' : 'Bağ isteği',
