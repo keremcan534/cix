@@ -118,7 +118,7 @@ import { FAMILIES, INCOMING_GIFT_POOL, vipTier } from '@/data/economy';
 import { GATES, nobleInfo } from '@/data/status';
 import { RULES } from '@/data/rules';
 import { BOT_LINES, GIFTS, ME, ROOMS, USERS, isServerId, roomById, serverRoomCode, userById, type Gift } from '@/data/mock';
-import { swipeRoom } from '@/lib/room-picks';
+import { stageSwipes, swipeRoom } from '@/lib/room-picks';
 import { roomPassword } from '@/lib/live/room-password';
 import * as api from '@/lib/api';
 import { isLiveRoom, isLockedRoom, isMarkRefusal, isUnsure, liveGift, liveMode, liveRoomAnimation, message as errorText, myServerId, putRoomAnswer, refreshServerRoom, rememberUser, serverRoomsNow, toLocal, toServer, updateServerRoom, useServerRoomRow } from '@/lib/live';
@@ -4691,7 +4691,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
             typing={typing}
             guess={Math.round(win.height * 0.34)}
             onTouchStart={emojiOpen ? () => setEmojiOpen(false) : undefined}
-            onSwipe={typing || emojiOpen ? undefined : switchRoom}
+            onSwipe={stageSwipes({ on: settings.roomSwipe, busy: typing || emojiOpen }) ? switchRoom : undefined}
             top={
               <>
                 {real && <DjLiveBar names={liveDjNames} me={djMe.on && !djMe.phone} onOpen={mayDj ? () => setPanel('dj') : undefined} />}

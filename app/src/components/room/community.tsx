@@ -403,7 +403,7 @@ function Volume({ settings, set, k, label }: { settings: Settings; set: SetFn; k
   );
 }
 
-type ToggleKey = 'micDenoise' | 'micRaw' | 'effectsOff' | 'giftFx' | 'bigGiftsOnly' | 'entryFx' | 'micAnim' | 'seatReactions' | 'reduceMotion' | 'lowData';
+type ToggleKey = 'micDenoise' | 'micRaw' | 'effectsOff' | 'giftFx' | 'bigGiftsOnly' | 'entryFx' | 'micAnim' | 'seatReactions' | 'roomSwipe' | 'reduceMotion' | 'lowData';
 const NOTE_COLOR: Record<DenoiseLine['tone'], string> = { ok: semantic.live, wait: colors.textDim, bad: colors.gold };
 /** A switch with its name, what it does and, when there is one, how it stands on this phone right now. */
 function SwitchRow({ label, hint, note, value, onChange, off = false }: { label: string; hint?: string; note?: DenoiseLine | null; value: boolean; onChange: (v: boolean) => void; off?: boolean }) {
@@ -498,6 +498,7 @@ export function EffectsSheet({
       <SoundToggle settings={settings} set={set} k="entryFx" off={all} label="Giriş efektleri" hint="Odaya girenlerin karşılama gösterisi." />
       <SoundToggle settings={settings} set={set} k="micAnim" off={all} label="Mikrofon efekti" hint="Konuşurken koltuğundaki efekt." />
       <SoundToggle settings={settings} set={set} k="seatReactions" label="Koltuk tepkileri" hint="Koltukların üstünde beliren emojiler." />
+      <SoundToggle settings={settings} set={set} k="roomSwipe" label="Kaydırarak oda değiştirme" hint="Koltukları yukarı ya da aşağı kaydırınca oda değişir." />
       <Text style={styles.label}>Performans</Text>
       <SoundToggle settings={settings} set={set} k="reduceMotion" label="Animasyonları azalt" hint="Hareketli efektler durağan gösterilir." />
       <SoundToggle settings={settings} set={set} k="lowData" label="Hafif efektler" hint="Daha az veri ve pil harcayan sade sürüm." />

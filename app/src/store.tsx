@@ -121,6 +121,8 @@ export type Settings = {
   entryFx: boolean;
   micAnim: boolean;
   seatReactions: boolean;
+  /** "Kaydırarak oda değiştirme" (Efektler ve ses): a swipe on the mics goes to another room (lib/room-picks stageSwipes). */
+  roomSwipe: boolean;
   micDenoise: boolean;
   /** Ham mikrofon: no voice processing at all, for singing (lib/room-session setRawMic). */
   micRaw: boolean;
@@ -602,6 +604,8 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
       entryFx: true,
       micAnim: true,
       seatReactions: true,
+      // The swipe was there before its switch (28 Dec 2026): on until the person turns it off.
+      roomSwipe: true,
       invitesFrom: 'everyone',
       dailySpendLimit: 0,
       hideWealth: false,
