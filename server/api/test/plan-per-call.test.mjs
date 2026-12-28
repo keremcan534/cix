@@ -127,6 +127,14 @@ const MARKED = {
     '`${PLAN_PER_CALL} WITH mine AS MATERIALIZED ${SHARES},',
     '`${PLAN_PER_CALL} WITH at AS MATERIALIZED (SELECT DISTINCT user_id, created_at FROM ${SHARES} s)',
   ],
+  // Jeton Ekonomisi: a day of the ledger, its loads, the same hours of the week, the buyers' balances (a kept plan would
+  // be for an average span or list).
+  'coin-economy.mjs': [
+    '`${PLAN_PER_CALL} SELECT g.user_id AS user, ${KIND} AS kind,',
+    '`${PLAN_PER_CALL} SELECT g.user_id AS user, g.created_at AS at, g.amount,',
+    '`${PLAN_PER_CALL} SELECT d.i, g.user_id AS user,',
+    '`${PLAN_PER_CALL} WITH cut AS MATERIALIZED (',
+  ],
   'family-score.mjs': ['`${PLAN_PER_CALL} SELECT e.*, u.name, u.public_no, a.name AS actor_name, a.public_no AS actor_no FROM family_score_events e'],
   'team.mjs': ['`${PLAN_PER_CALL} SELECT n.* FROM team_notices n WHERE ${MINE} AND ($2::bigint IS NULL OR n.id < $2)'],
   'relationship-life.mjs': ['`${PLAN_PER_CALL} SELECT gift_id, sender, count, unit_price, created_at FROM gift_events'],

@@ -22,6 +22,7 @@ import crypto from 'node:crypto';
 
 import { assertFuzz, runFuzz, seeded } from './fuzz-run.mjs';
 import { rnd, startApi } from './harness.mjs';
+import { kindSql } from '../coin-economy-rules.mjs';
 import { signatureOf } from '../game-provider-rules.mjs';
 import { weekStartOf } from '../host-bonus-rules.mjs';
 import { SECRET, login, order, orderBody, setStore, settle, storeCall, until } from './web-store-kit.mjs';
@@ -83,7 +84,8 @@ const LABELS = {
   'iade': { refuse: [409], after: ['satın alma'] },
   'api bahis': { refuse: [402, 409] },
   'api kazanç': { refuse: [409], after: ['api bahis'] },
-  'api geri ödeme': { refuse: [409] },
+  'api geri ödeme': { refuse: [409], after: ['api bahis'] },
+  'api rastgele geri ödeme': { refuse: [409] },
   'api geç bahis': { refuse: [409], never: true },
   'rüzgâr': { refuse: [402, 429] },
   // 404: the one it goes to has blocked the giver (engel races it), answered as an ID nobody has.
@@ -458,7 +460,8 @@ describe('Para: aynı anda rastgele işlemler', () => {
         return p ? ['iade', 'POST', '/api/admin/purchases/refund', { purchase: Number(p.id) }, admin.session] : null;
       }],
       // API oyunları: a bet in a new round or one of the person's rounds; a win (0 too) of a round with a bet; a bet given
-      // back (sometimes one never seen: a tombstone), now and then a late bet with such a txId (refused).
+      // back whose round has no win; any bet given back (won or given back before: nothing moves; one never seen: a
+      // tombstone), now and then a late bet with such a txId (refused).
       [5, ['api bahis'], async (u) => {
         const r = random() < 0.5 ? await gameRow("kind = 'debit' AND user_id = $1", [u.user.id]) : null;
         return signed('api bahis', { action: 'debit', token: gameToken.get(u.user.id), txId: rnd(6), roundId: r?.round_id ?? rnd(4), amount: pick([1, 50, 250]) });
@@ -467,14 +470,18 @@ describe('Para: aynı anda rastgele işlemler', () => {
         const d = await gameRow("kind = 'debit' AND state = 'ok'");
         return d ? signed('api kazanç', { action: 'credit', token: gameToken.get(d.user_id), txId: rnd(6), roundId: d.round_id, amount: pick([0, 10, 100, 500]) }) : null;
       }],
-      [3, ['api geri ödeme'], async (u) => {
+      [2, ['api geri ödeme'], async () => {
+        const d = await gameRow("kind = 'debit' AND state = 'ok' AND NOT EXISTS (SELECT 1 FROM game_wallet_tx w WHERE w.provider = game_wallet_tx.provider AND w.user_id = game_wallet_tx.user_id AND w.round_id = game_wallet_tx.round_id AND w.kind = 'credit')");
+        return d ? signed('api geri ödeme', { action: 'rollback', token: gameToken.get(d.user_id), txId: rnd(6), refTxId: d.tx_id }) : null;
+      }],
+      [2, ['api rastgele geri ödeme'], async (u) => {
         const d = random() < 0.8 ? await gameRow("kind = 'debit'") : null;
-        return signed('api geri ödeme', { action: 'rollback', token: gameToken.get(d?.user_id ?? u.user.id), txId: rnd(6), refTxId: d?.tx_id ?? rnd(6) });
+        return signed('api rastgele geri ödeme', { action: 'rollback', token: gameToken.get(d?.user_id ?? u.user.id), txId: rnd(6), refTxId: d?.tx_id ?? rnd(6) });
       }],
       [1, ['api geç bahis'], async (u) => {
         const t = await gameRow("state = 'tombstone'");
         // None yet: a bet never seen is given back first, which leaves one.
-        if (!t) return signed('api geri ödeme', { action: 'rollback', token: gameToken.get(u.user.id), txId: rnd(6), refTxId: rnd(6) });
+        if (!t) return signed('api rastgele geri ödeme', { action: 'rollback', token: gameToken.get(u.user.id), txId: rnd(6), refTxId: rnd(6) });
         return signed('api geç bahis', { action: 'debit', token: gameToken.get(t.user_id), txId: t.tx_id, roundId: rnd(4), amount: 50 });
       }],
       // Rüzgâr Gülü: a turn, ten or fifty of a wheel; an item just won given to someone.
@@ -888,6 +895,22 @@ describe('Para: aynı anda rastgele işlemler', () => {
     );
     assert.ok(kept.deleted > 0, `eşya silindi: ${JSON.stringify(kept)}`);
     assert.deepEqual([kept.items, kept.seats], [0, 0], `silinen eşya kimsede kalmaz: ${JSON.stringify(kept)}`);
+    // Jeton Ekonomisi knows what every coin row is (coin-economy-rules.mjs kindSql): a new kind of row must be added there,
+    // and a load's row is told by its purchase or transfer.
+    const strange = await q(`SELECT ${kindSql('g')} AS kind, g.reason, g.channel, g.ref, g.detail FROM ledger g WHERE g.currency = 'coin' AND ${kindSql('g')} IN ('other', 'spend:other') LIMIT 5`);
+    assert.deepEqual(strange, [], 'türü bilinmeyen jeton hareketi yok');
+    // Read in one statement: a message may run out of time between two.
+    const [{ kinds, told }] = await q(
+      `SELECT (SELECT jsonb_object_agg(kind, coins) FROM (SELECT ${kindSql('g')} AS kind, sum(abs(g.amount)) AS coins FROM ledger g WHERE g.currency = 'coin' GROUP BY 1) k) AS kinds,
+              (SELECT jsonb_build_object('spend:game', coalesce(sum(coin_leg) FILTER (WHERE kind = 'debit'), 0), 'won:game', coalesce(sum(coin_leg) FILTER (WHERE kind = 'credit'), 0),
+                                         'back:game', coalesce(sum(coin_leg) FILTER (WHERE kind = 'rollback'), 0)) FROM game_wallet_tx)
+              || jsonb_build_object('back:talk', (SELECT coalesce(sum(returned), 0) FROM message_holds),
+                                    'back:shop', (SELECT coalesce(sum(amount), 0) FROM ledger WHERE currency = 'coin' AND (ref LIKE 'itemdel:%' OR ref LIKE 'seatdel:%' OR ref LIKE 'roombg:%:iade'))) AS told`,
+    );
+    // The ones a request of the mix always makes. How many messages run out unanswered, or items are deleted from under an
+    // owner, is a matter of luck: those are only compared with their own records, none being a right answer too.
+    for (const k of ['back:bond', 'back:game', 'bank', 'converted', 'load', 'spend:bond', 'spend:family', 'spend:game', 'spend:gift', 'spend:shop', 'spend:talk', 'undo:load', 'won:game']) assert.ok(kinds[k] > 0, `${k}: tohum ${startSeed}; ${JSON.stringify(kinds)}`);
+    for (const [k, coins] of Object.entries(told)) assert.equal(kinds[k] ?? 0, coins, `${k}: tohum ${startSeed}; kendi kaydıyla aynı`);
     const [idle] = await q("SELECT count(*) AS n FROM bonds WHERE end_reason = 'idle'");
     const [matches] = await q("SELECT count(*) FILTER (WHERE price > 0) AS paid, count(*) FILTER (WHERE free) AS free FROM calls WHERE kind = 'match' AND started_at > now() - interval '30 minutes'");
     // However many pressed at once: a card made one match at most, with its own man, and nobody ended up in two.
