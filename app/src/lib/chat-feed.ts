@@ -14,8 +14,9 @@ export type FeedMsg = {
   system?: boolean;
   /** A note from SimilarClub itself (the community rules shown on entering a room): drawn as a notice, not a line. */
   notice?: boolean;
-  /** A system line in its own colours: 'birthday', an arrival on their birthday (lib/room-entrance birthdayArrivalLine). */
-  tone?: 'birthday';
+  /** A system line in its own colours: 'birthday', an arrival on their birthday (lib/room-entrance birthdayArrivalLine);
+   *  'pk', a PK's result, several lines (lib/pk-result-line). */
+  tone?: 'birthday' | 'pk';
   bot?: boolean;
   /** Someone came in: the room's message settings can leave these out. */
   join?: boolean;

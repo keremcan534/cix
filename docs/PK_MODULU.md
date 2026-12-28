@@ -62,6 +62,7 @@ Kaynaklar: *SIMILARCLUP — PK BATTLE MODÜLÜ* ve *Gelişmiş PK Modu, Takım P
 - Süre dolduğunda sunucu PK'yı **bir kez** kesinleştirir (yalnızca aktif PK sonuçlanabilir; sonuç aynı adımda yazılır). Tüm izleyiciler aynı sonucu görür. Sayaç 0:00'a gelince istemci "Sonuç bekleniyor…" yazar; kazananı kendisi belirlemez.
 - **Normal PK:** sıralama; en yüksek puanı tek kişi aldıysa kazanan odur ve ikinciyle fark gösterilir. Birinciler eşitse **Beraberlik** (kazanan ilan edilmez). Kimse puan almadıysa **Kazanan yok**. Eşit puanlar aynı sırayı paylaşır (1, 2, 2, 4).
 - **Takım PK:** kazanan takım, iki skor, fark, iki takımın üyeleri ve bireysel katkıları; takımın en çok puan alanı ⭐ ile gösterilir. Eşitlikte iki takım da "Berabere".
+- **Oda sohbetinde (28 Aralık 2026, sahip):** PK bitince ekrandaki sonuç oda sohbetine (Tümü) tek mesaj olarak yazılır: kazanan; skorlar (Normal PK'da ilk üç kişi, takım ve odalar arasında iki taraf); En Çok Atış Yapan ve En Çok Atışı Alan. Ekranla aynı kaynaktan okunur (`lib/pk-result-line`). Her telefon kendisi yazar: PK sürerken odada olan görür, bildirim ya da SimilarClub Sistem mesajı gitmez.
 - Sonuç ekranı kapatılabilir (X veya düğme); kapatılınca **Taç Kazandıranlar** ekranına geçilir. Her ekran izleyici başına bir kez açılır (`<pkId>` ve `<pkId>:crowns` görüldü kayıtları), yanlışlıkla ikinci kez açılmaz.
 
 ## Taç Kazandıranlar ekranı (güncelleme 6)
