@@ -455,7 +455,7 @@ export const adminRoutes = {
       `SELECT r.*, u.name AS reporter_name, t.name AS target_name, fa.name AS family_name, t.role AS target_role, (SELECT max(s.expires_at) FROM user_sanctions s WHERE s.user_id = t.id AND s.sanction_type = 'account_ban' AND ${LIVE_SANCTION}) AS target_banned_until,
               EXISTS (SELECT 1 FROM user_sanctions s WHERE s.user_id = t.id AND s.sanction_type = 'account_ban' AND s.is_permanent AND ${LIVE_SANCTION}) AS target_banned_forever, ro.title AS room_title,
               (SELECT count(*) FROM reports x WHERE x.target_type = r.target_type AND x.target_id = r.target_id) AS reports_on_target,
-              coalesce(mo.body, mc.body) AS content_text, mo.image_url AS content_image, coalesce(mo.deleted_at, mc.deleted_at) AS content_removed_at,
+              CASE WHEN mo.id IS NOT NULL THEN concat_ws(E'\\n', nullif(mo.body, ''), '📅 Etkinlik: ' || (SELECT ev.title FROM events ev WHERE ev.id = mo.event_id)) ELSE mc.body END AS content_text, mo.image_url AS content_image, coalesce(mo.deleted_at, mc.deleted_at) AS content_removed_at,
               cw.id AS content_author, cw.name AS content_author_name,
               rm.sender AS msg_author, rm.body AS msg_text, rm.image_url AS msg_image, rm.voice_url AS msg_voice, rm.voice_ms AS msg_voice_ms, rm.sent_at AS msg_sent_at, rm.source AS msg_source,
               NOT EXISTS (SELECT 1 FROM messages m WHERE m.id = rm.message_id AND m.retracted_at IS NULL) AS msg_gone,

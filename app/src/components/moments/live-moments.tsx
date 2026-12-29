@@ -13,9 +13,11 @@ import { userById } from '@/data/mock';
 import type { MomentComment } from '@/data/social-ui';
 import { showAlert } from '@/lib/alert';
 import { newRef } from '@/lib/api';
+import { eventShareText } from '@/lib/events';
+import { shareLink } from '@/lib/links';
 import { message, toLocal } from '@/lib/live';
 import { cityDistanceText, shownDistance } from '@/lib/live/distances';
-import { dropComment, dropMoment, onMomentChange, sendComment, toggleLike, withChange } from '@/lib/live/moment-list';
+import { dropComment, dropMoment, onMomentChange, onNewMoment, sendComment, toggleLike, withChange, withNew } from '@/lib/live/moment-list';
 import * as live from '@/lib/live/moments';
 import { useApp } from '@/store';
 
@@ -24,6 +26,11 @@ const toSheet = (c: live.LiveComment): MomentComment => ({ id: c.id, userId: toL
 /** Keeps a screen's list up with what I do to its posts on any screen (lib/live/moment-list). */
 export function useMomentChanges(setList: Dispatch<SetStateAction<live.LiveMoment[] | null>>) {
   useEffect(() => onMomentChange((id, change) => setList((cur) => withChange(cur, id, change))), [setList]);
+}
+
+/** Puts an event I share from its page on top of a list that is mine to grow (`on`: the whole feed, my own profile). */
+export function useMyNewMoments(setList: Dispatch<SetStateAction<live.LiveMoment[] | null>>, on: boolean) {
+  useEffect(() => (on ? onNewMoment((m) => setList((cur) => withNew(cur, m))) : undefined), [setList, on]);
 }
 
 /**
@@ -150,9 +157,11 @@ export function useLiveMomentCards(items: live.LiveMoment[] | null, profileOf?: 
     const localId = toLocal(item.author.id);
     const isMe = localId === 'me';
     const author = isMe ? me : userById(localId);
+    const event = live.eventOf(item);
     return (
       <MomentCard
-        moment={{ id: item.id, userId: localId, text: item.text, image: item.imageUrl ?? undefined, likes: item.likes, comments: item.comments, time: '' }}
+        moment={{ id: item.id, userId: localId, text: event ? (item.note ?? '') : item.text, image: item.imageUrl ?? undefined, likes: item.likes, comments: item.comments, time: '' }}
+        event={event}
         author={author}
         isMe={isMe}
         svip={item.author.vipLevel}
@@ -167,7 +176,7 @@ export function useLiveMomentCards(items: live.LiveMoment[] | null, profileOf?: 
         greeted={hasGreeted(author.id)}
         onLike={() => like(item)}
         onComment={() => openComments(item)}
-        onShare={() => shareMoment(author.name, item.text)}
+        onShare={() => (event ? shareLink(eventShareText(event)) : void shareMoment(author.name, item.text))}
         onGreet={() => greet(author)}
         onGift={() => gift.open(author)}
         onMore={() => setMenuFor(item)}

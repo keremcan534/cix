@@ -24,6 +24,22 @@ export function withChange(list: LiveMoment[] | null, id: string, change: Change
   return list.flatMap((m) => (m.id === id ? (change(m) ?? []) : m));
 }
 
+const added = new Set<(m: LiveMoment) => void>();
+/** Calls `f` with each post I make outside the Anlar tab's own composer, until the returned function is called. */
+export function onNewMoment(f: (m: LiveMoment) => void) {
+  added.add(f);
+  return () => void added.delete(f);
+}
+/** `list` with my new post on top (once). */
+export const withNew = (list: LiveMoment[] | null, m: LiveMoment) => list && [m, ...list.filter((x) => x.id !== m.id)];
+
+/** A room event on my own Anlar: the open lists show it at once. */
+export async function postEvent(event: number, note: string, ref: string): Promise<LiveMoment> {
+  const m = await live.postEvent(event, note, ref);
+  added.forEach((f) => f(m));
+  return m;
+}
+
 const step = (m: LiveMoment, up: boolean) => ({ ...m, liked: up, likes: Math.max(0, m.likes + (up ? 1 : -1)) });
 
 /** Likes the post, or takes my like back. It shows at once and goes back if the server refuses it (rejects). */

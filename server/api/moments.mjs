@@ -5,7 +5,7 @@
 //                                                                         comments, one page in an order ranked for
 //                                                                         everyone and kept 30 s (popularIds);
 //                                                                         posting: whether I may post, below)
-//   POST /api/moments          { text, imageUrl?, topic?, ref }        → { moment, replay }
+//   POST /api/moments          { text, imageUrl?, topic?, event?, ref } → { moment, replay }  (event: below)
 //   POST /api/moments/delete   { id }                                  → { deleted: true }  (the writer or staff)
 //   POST /api/moments/like     { id, like }                            → { liked, likes }
 //   GET  /api/moments/comments?id=                                     → { comments }  (oldest first, with likes)
@@ -17,6 +17,13 @@
 // diamonds received in gifts, wallet.mjs charmPoints); staff may always post. Commenting and liking are open to everyone. Posts and comments also go through the spam filter
 // (spam-filter.mjs: swearing, sexual text, ads and other apps), refused with 400 code text_blocked.
 //
+// A post can carry a room event (owners, 29 Dec 2026): its room's owner and the room's Süper Yöneticileri share it on
+// their own Anlar, whatever their Yankı level, once per event while it is to come or running (events.mjs eventToPost).
+// The post keeps only their note; the event is read as it is now, so a changed time, a start, an end or a cancellation
+// shows on it. `event` holds its card, `note` the writer's words; `text` says both for an app that doesn't know the
+// card. While the event is back in review, or once the platform took it down, nobody sees the post; the same when the
+// reader and the room's owner blocked each other.
+//
 // Nobody sees the posts and comments of someone either side has blocked, of a deleted account or of a banned one.
 // Text is checked for contact details like every public text (contact-filter.mjs), and a mute that covers public
 // text (sanctions.mjs 'post') stops posting and commenting. A photo must be one this person uploaded to the
@@ -25,6 +32,7 @@
 import { HttpError, LIVE_SANCTION, REF, ageOf, auth, blockedBetween, db, env, int, limit, publicText, readJson, userId } from './core.mjs';
 import { crewSeen, notCrew } from './crew-rule.mjs';
 import { looksOf } from './economy.mjs';
+import { eventCards, eventToPost } from './events.mjs';
 import { notify } from './push.mjs';
 import { assertMay } from './sanctions.mjs';
 import { SPAM_MESSAGES, checkSpam } from './spam-filter.mjs';
@@ -39,6 +47,8 @@ import { shownGender, shownGenderSql } from './woman-rule.mjs';
 const PAGE = 50;
 /** The topics the app offers (app/src/data/social-ui.ts MOMENT_TOPICS). */
 export const TOPICS = ['date', 'pk', 'ootd', 'travel', 'music'];
+/** The longest note beside a shared event. */
+const NOTE_MAX = 300;
 const TABS = ['recent', 'popular', 'friends'];
 
 const isStaff = (u) => u.role === 'moderator' || u.role === 'admin';
@@ -75,6 +85,13 @@ const hiddenWriter = (a) => `(wu.deleted_at IS NOT NULL
   OR EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker = $1 AND b.blocked = ${a}) OR (b.blocker = ${a} AND b.blocked = $1))
   OR ${banned(a)})`;
 
+/** The event of post m (LEFT JOIN events ev) may be shown to everyone: approved, or cancelled by its organiser. */
+const EVENT_SHOWN = `(m.event_id IS NULL OR ev.status = 'approved'
+  OR (ev.status = 'cancelled' AND NOT EXISTS (SELECT 1 FROM event_log g WHERE g.event_id = ev.id AND g.action = 'remove')))`;
+/** The room owner of post m's event, hidden from $1 as a writer is (a block, a deleted or banned account). */
+const EVENT_OWNER_OK = `(m.event_id IS NULL OR (NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker = $1 AND b.blocked = ev.owner_id) OR (b.blocker = ev.owner_id AND b.blocked = $1))
+  AND NOT EXISTS (SELECT 1 FROM users eo WHERE eo.id = ev.owner_id AND eo.deleted_at IS NOT NULL) AND NOT ${banned('ev.owner_id')}))`;
+
 /** Post m's likes, and its comments not taken down by accounts not deleted: what a card shows and Önerilen ranks by. */
 const LIKES = '(SELECT count(*) FROM moment_likes l WHERE l.moment = m.id)';
 const COMMENTS = '(SELECT count(*) FROM moment_comments c JOIN users cu ON cu.id = c.author WHERE c.moment = m.id AND c.deleted_at IS NULL AND cu.deleted_at IS NULL)';
@@ -86,8 +103,8 @@ const POST = () => `SELECT m.*, wu.name, wu.avatar_url, ${shownGenderSql('wu')} 
     ${LIKES}::int AS likes,
     ${COMMENTS}::int AS comments,
     EXISTS (SELECT 1 FROM moment_likes l WHERE l.moment = m.id AND l.user_id = $1) AS liked
-  FROM moments m JOIN users wu ON wu.id = m.author
-  WHERE m.deleted_at IS NULL AND NOT ${hiddenWriter('m.author')}`;
+  FROM moments m JOIN users wu ON wu.id = m.author LEFT JOIN events ev ON ev.id = m.event_id
+  WHERE m.deleted_at IS NULL AND NOT ${hiddenWriter('m.author')} AND ${EVENT_SHOWN} AND ${EVENT_OWNER_OK}`;
 
 /**
  * Önerilen (the tab the app opens Anlar on): the week's posts by score, a like 1 and a comment 2, the newer first on a
@@ -118,8 +135,8 @@ function popularIds(topic) {
 
 async function rankPopular(topic) {
   const r = await db.query(
-    `SELECT m.id FROM moments m JOIN users wu ON wu.id = m.author
-      WHERE m.deleted_at IS NULL AND ${WEEK} AND wu.deleted_at IS NULL AND ${notCrew('m.author')} AND NOT ${banned('m.author')}${topic ? ' AND m.topic = $1' : ''}
+    `SELECT m.id FROM moments m JOIN users wu ON wu.id = m.author LEFT JOIN events ev ON ev.id = m.event_id
+      WHERE m.deleted_at IS NULL AND ${WEEK} AND wu.deleted_at IS NULL AND ${notCrew('m.author')} AND NOT ${banned('m.author')} AND ${EVENT_SHOWN}${topic ? ' AND m.topic = $1' : ''}
       ORDER BY ${LIKES} + 2 * ${COMMENTS} DESC, m.id DESC
       LIMIT ${POPULAR_KEEP}`,
     topic ? [topic] : [],
@@ -148,10 +165,15 @@ async function withWriters(rows, me) {
   const near = await nearFrom(me.id, authors);
   // "Profilim herkese açık" off: someone the writer doesn't follow doesn't get their age (privacy.mjs).
   const hidden = await hiddenFrom(db, me.id, authors);
+  const events = await eventCards([...new Set(rows.filter((x) => x.event_id).map((x) => x.event_id))], me.id);
+  const textOf = (x) => {
+    const e = x.event_id && events.get(String(x.event_id));
+    return e ? { text: [x.body, e.shareText].filter(Boolean).join('\n'), note: x.body, event: e.card } : { text: x.body };
+  };
   return rows.map((x) => ({
     id: String(x.id),
     author: { ...writer(x, looks[x.author]), ...(hidden.has(x.author) && { age: null }), distance: far.get(x.author) ?? null, ...(near.has(x.author) && { near: near.get(x.author) }) },
-    text: x.body,
+    ...textOf(x),
     imageUrl: x.image_url ?? null,
     topic: x.topic ?? null,
     likes: x.likes,
@@ -237,21 +259,28 @@ export const momentRoutes = {
   async 'POST /api/moments'(req) {
     const me = await auth(req);
     await assertMay(me, 'post');
-    const may = await posting(me);
-    if (!may.allowed) throw Object.assign(new HttpError(403, `Anlar'da paylaşım Yankı Lv.${may.needLevel} ve üstü için`), { extra: { code: 'charm', ...may } });
     const b = await readJson(req);
+    const carries = b.event !== undefined && b.event !== null;
+    const may = await posting(me);
+    if (!carries && !may.allowed) throw Object.assign(new HttpError(403, `Anlar'da paylaşım Yankı Lv.${may.needLevel} ve üstü için`), { extra: { code: 'charm', ...may } });
     if (!REF.test(b.ref ?? '')) throw new HttpError(400, 'Geçersiz istek kimliği');
+    // A retry of a post already stored: not counted against the pace, and answered even if its event moved on since.
+    const stored = (await db.query('SELECT 1 FROM moments WHERE author = $1 AND ref = $2', [me.id, b.ref])).rowCount > 0;
+    // Its picture is the event's own: a photo beside it would open posting photos below the Yankı level.
+    if (carries && b.imageUrl) throw new HttpError(400, 'Etkinlik paylaşımına fotoğraf eklenmez');
+    const event = carries && !stored ? await eventToPost(b.event, me) : null;
     const image = photoOf(b.imageUrl, me);
     if (image) await verifyUpload(image, 'moment');
     if (b.topic !== undefined && b.topic !== null && !TOPICS.includes(b.topic)) throw new HttpError(400, 'Geçersiz konu');
-    const body = noSpam(await publicText(b.text ?? '', image ? 0 : 1, 1000, 'An', me, 'moment.post', 'text'), 'text');
-    // A retry of a post already stored is not counted against the pace.
-    if (!(await db.query('SELECT 1 FROM moments WHERE author = $1 AND ref = $2', [me.id, b.ref])).rowCount) limit(`moment:${me.id}`, 3, 'Çok hızlı paylaşıyorsun, biraz bekle');
+    const body = noSpam(await publicText(b.text ?? '', image || carries ? 0 : 1, carries ? NOTE_MAX : 1000, 'An', me, 'moment.post', 'text'), 'text');
+    if (!stored) limit(`moment:${me.id}`, 3, 'Çok hızlı paylaşıyorsun, biraz bekle');
     const r = await db.query(
-      'INSERT INTO moments (author, body, image_url, topic, ref) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (author, ref) DO NOTHING RETURNING id',
-      [me.id, body, image, b.topic ?? null, b.ref],
+      'INSERT INTO moments (author, body, image_url, topic, ref, event_id) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING RETURNING id',
+      [me.id, body, image, b.topic ?? null, b.ref, event?.id ?? null],
     );
-    const id = r.rowCount ? r.rows[0].id : (await db.query('SELECT id FROM moments WHERE author = $1 AND ref = $2', [me.id, b.ref])).rows[0].id;
+    const id = r.rows[0]?.id ?? (await db.query('SELECT id FROM moments WHERE author = $1 AND ref = $2', [me.id, b.ref])).rows[0]?.id;
+    // Not this request's: the event is already on my Anlar (moments_one_event).
+    if (!id) throw Object.assign(new HttpError(409, 'Bu etkinliği zaten anında paylaştın'), { extra: { code: 'event_posted' } });
     const row = await db.query(`${POST()} AND m.id = $2`, [me.id, id]);
     if (!row.rowCount) throw new HttpError(404, 'Bu an artık yok');
     return { moment: (await withWriters(row.rows, me))[0], replay: !r.rowCount };

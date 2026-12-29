@@ -12,7 +12,7 @@ import { Art } from '@/components/Art';
 import { ContactNote } from '@/components/contact-note';
 import type { Sent } from '@/components/moments/comments-sheet';
 import { addDemoMoment, useDemoMomentCards, useDemoMoments } from '@/components/moments/demo-moments';
-import { useLiveMomentCards, useMomentChanges } from '@/components/moments/live-moments';
+import { useLiveMomentCards, useMomentChanges, useMyNewMoments } from '@/components/moments/live-moments';
 import { useMomentStyles } from '@/components/moments/styles';
 import { useKeyboardOpen } from '@/components/moments/use-keyboard-open';
 import { FramedAvatar, GradientButton, StateIcon } from '@/components/ui';
@@ -134,6 +134,7 @@ function LiveMoments() {
   const [posting, setPosting] = useState<live.Posting | null>(null);
   const { card, sheets } = useLiveMomentCards(items);
   useMomentChanges(setItems);
+  useMyNewMoments(setItems, !topic);
   const fab = useFabCollapse();
   const { colors } = useTheme();
   const styles = useMomentStyles();

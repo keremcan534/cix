@@ -71,7 +71,7 @@ export function EventGuide({ meta, onClose }: { meta: EventMeta | null; onClose:
               </View>
             </Step>
             <Step n={2} title="Onayı bekle" text="Yönetim başvurunu inceler. Onaylanınca bildirim gelir ve etkinliğin Etkinlik Alanı’nda görünür. Reddedilirse nedeni yazar; düzeltip yeniden gönderirsin." />
-            <Step n={3} title="Davet et" text={reminder ? `Etkinliğini paylaş, arkadaşların yer ayırtsın. Yer ayırtana hatırlatma gider: ${reminder}.` : 'Etkinliğini paylaş, arkadaşların yer ayırtsın.'}>
+            <Step n={3} title="Davet et" text={reminder ? `Etkinliğin sayfasında “Paylaş”a dokun: kendi anında paylaş ya da arkadaşlarına gönder. Yer ayırtana hatırlatma gider: ${reminder}.` : 'Etkinliğin sayfasında “Paylaş”a dokun: kendi anında paylaş ya da arkadaşlarına gönder.'}>
               <View style={[styles.box, { flexDirection: 'row', alignItems: 'center', gap: 12 }]}>
                 <Ionicons name="notifications" size={22} color={colors.gold} />
                 <View style={{ flex: 1 }}>
