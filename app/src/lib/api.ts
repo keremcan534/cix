@@ -1176,7 +1176,10 @@ export type EventDetail = EventItem & {
   rejectReason: string | null;
   cancelReason: string | null;
   rank: number;
-  can: { edit: boolean; cancel: boolean; start: boolean; end: boolean; reserve: boolean; people: boolean };
+  /** post: put it on my own Anlar (its room's owner and Süper Yöneticileri; an older server leaves it out). */
+  can: { edit: boolean; cancel: boolean; start: boolean; end: boolean; reserve: boolean; people: boolean; post?: boolean };
+  /** My Anlar post of it (null: none); sent only to those who may post it. */
+  post?: string | null;
   startFrom: string;
   startUntil: string;
   history?: { action: string; by: string; at: string; detail: Record<string, unknown> }[];

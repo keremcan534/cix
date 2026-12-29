@@ -328,7 +328,7 @@ export function EventDetailView({ id, demo, saves = 0, onDemoReserve, onClose, o
         )}
       </View>
       {people && e && <PeopleSheet id={e.id} onClose={() => setPeople(false)} />}
-      {share && e && <EventShareSheet e={e} onClose={() => setShare(false)} />}
+      {share && e && <EventShareSheet e={e} onClose={() => setShare(false)} onPosted={(post) => setE((cur) => cur && { ...cur, post })} />}
       </MotionCover>
     </Modal>
   );

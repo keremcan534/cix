@@ -91,6 +91,19 @@ Süren etkinliğin teması odayı baştan sona giydirir: **arka plan**, mikrofon
 
 **Panel:** "Odalar ve oyunlar › Etkinlikler" → **Etkinlikler › Etkinlik başvuruları**; "Odalar ve oyunlar › Etkinlik kuralları" → **Etkinlikler › Etkinlik kuralları**. Bekleyen başvuru sayısı menüde +1, +2 diye görünür.
 
+## Etkinliği anında paylaş (29 Aralık 2026)
+
+Sahibin isteği: "etkinlikler oda sahipleri ve süper yöneticiler tarafından kendi anlarında paylaşılabilsin."
+
+- **Kim:** odanın sahibi ve odanın Süper Yöneticileri; etkinliği kimin girdiğine bakılmaz. Yankı seviyesi aranmaz (düz an için aranmaya devam eder). Yönetici ve üyeler görmez.
+- **Nerede:** etkinliğin sayfası › Paylaş › Anında paylaş. İsteğe bağlı not (en çok 300 harf, süzgeçten geçer); fotoğraf eklenmez, kapak etkinliğindir.
+- **Ne zaman:** etkinlik yaklaşırken ve sürerken. Kişi başına bir kez; anını silen yeniden paylaşabilir.
+- **Kart etkinliği izler:** saat, "Devam Ediyor", "Tamamlandı", "İptal Edildi" kendiliğinden değişir. Etkinlik düzenlenip yeniden incelemeye giderse an onaya kadar kimseye görünmez; yönetim yayından kaldırırsa hiç görünmez.
+- **Kim görmez:** paylaşanla ya da oda sahibiyle engelli olan; oda sahibinin hesabı silinmiş ya da askıdaysa herkes.
+- **Yetki geri alınırsa** eski an kalır, yenisi paylaşılamaz. Şikâyet, beğeni, yorum ve silme düz andaki gibidir; şikâyette etkinliğin adı yazar.
+- **Eski uygulama:** kart yerine yazı görür ("📅 “Ad” etkinliği: gün saat, “Oda” odasında"); paylaşma düğmesi yeni sürüm ister.
+- Testler: `server/api/test/moment-event.test.mjs`, `app/tests/moment-event.test.ts`.
+
 ## Süper Yönetici etkinlik girer (26 Aralık 2026)
 
 Sahibin isteği: odada Süper Yönetici yapılmış kişiler de o oda için etkinlik girebilsin.

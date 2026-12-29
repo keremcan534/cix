@@ -130,6 +130,8 @@ export type Streamer = {
   username: string | null;
   /** The 8-digit ID (none from an older server). */
   no?: string | null;
+  /** A deleted account (none from an older server): in the earnings lists, never offered for the team. */
+  deleted?: boolean;
   avatarUrl: string | null;
   agencyId: string;
   joinedAt: string;

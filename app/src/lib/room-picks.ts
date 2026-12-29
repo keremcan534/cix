@@ -37,3 +37,10 @@ export function swipeRoom(rooms: readonly Room[], rules: PickRules, dir: 1 | -1)
   for (let i = at + dir; i >= 0 && i < order.length; i += dir) if (ok(order[i])) return order[i];
   return null;
 }
+
+/**
+ * Whether a swipe on the stage changes the room now; if not, the stage never takes the touch. `on` is the person's own
+ * "Kaydırarak oda değiştirme" (Efektler ve ses; owners, 28 Dec 2026: "pasif yapanda çalışmasın"); `busy` while they type
+ * or the emoji panel is open.
+ */
+export const stageSwipes = ({ on, busy }: { on: boolean; busy: boolean }) => on && !busy;

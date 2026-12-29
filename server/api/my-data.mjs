@@ -143,11 +143,12 @@ export async function exportOf(c, uid) {
   );
 
   const moments = {
-    posts: many('SELECT id, body, image_url, topic, created_at, deleted_at FROM moments WHERE author = $1 ORDER BY id', (x) => ({
+    posts: many('SELECT m.id, m.body, m.image_url, m.topic, m.created_at, m.deleted_at, e.title AS event_title FROM moments m LEFT JOIN events e ON e.id = m.event_id WHERE m.author = $1 ORDER BY m.id', (x) => ({
       id: num(x.id),
       text: x.body,
       image: x.image_url ?? null,
       topic: x.topic ?? null,
+      event: x.event_title ?? null,
       createdAt: x.created_at,
       deletedAt: x.deleted_at,
     })),

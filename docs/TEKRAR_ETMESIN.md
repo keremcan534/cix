@@ -37,6 +37,7 @@ kararı değiştirirlerse satır da değişir. Kişi, ajans ya da oda bilgisi ya
 - Ajans sahibi 60 dakika kuralıyla mikten düşmez, 1. koltukta da.
 - Odadan çıkmış kişinin kartında oda yöneticisi için Yönet durur.
 - Oyun masası açıkken kazanan bandı odanın üstünde kalır, masanın altına inmez; ilk mikrofon sırası görünür.
+- Ajansta kişi seçtiren liste (Ekip › Ekibe ekle) bütün yayıncıları kapsar, ID ve adla aranır; silinmiş hesap çıkmaz.
 - Kişi kartında önce Cömertlik, sonra Yankı gelir.
 
 ## Panel

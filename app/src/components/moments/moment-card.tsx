@@ -5,12 +5,14 @@ import { useState } from 'react';
 import { Image, Pressable, View } from 'react-native';
 
 import { Art } from '@/components/Art';
+import { MomentEvent } from '@/components/moments/moment-event';
 import { AVATAR_COL, useMomentStyles } from '@/components/moments/styles';
 import { PhotoViewer } from '@/components/photo-viewer';
 import { Text } from '@/components/text';
 import { FramedAvatar, VerifiedBadge, vipShown } from '@/components/ui';
 import type { Moment, User } from '@/data/mock';
 import { NAME_COLORS, distanceLabel } from '@/data/social-ui';
+import type { EventItem } from '@/lib/api';
 import { router } from '@/lib/router';
 import { useTheme } from '@/theme';
 
@@ -19,6 +21,7 @@ const LIGHT_NAME_COLOR: Record<string, string> = { '#FBBF24': '#9A6408', '#FF8A9
 
 export function MomentCard({
   moment,
+  event,
   author,
   isMe,
   svip,
@@ -40,6 +43,8 @@ export function MomentCard({
   inProfile = false,
 }: {
   moment: Moment;
+  /** The room event the post carries, drawn as its card. */
+  event?: EventItem | null;
   author: User;
   isMe: boolean;
   svip: number;
@@ -117,6 +122,7 @@ export function MomentCard({
 
       <View style={styles.body}>
         {!!moment.text && <Text style={styles.text}>{moment.text}</Text>}
+        {event && <MomentEvent e={event} />}
         {/* Decoded at about the size it is drawn: Android decoded the whole 1280 px photo of every card that scrolled in. */}
         {/* A tap opens the stored photo whole over the whole screen; the card's copy is cropped to the column. */}
         {moment.image && (

@@ -44,7 +44,7 @@ import {
   type GuardEntry,
 } from '@/components/profile-design';
 import { CoverPhoto } from '@/components/cover-photo';
-import { useMomentChanges } from '@/components/moments/live-moments';
+import { useMomentChanges, useMyNewMoments } from '@/components/moments/live-moments';
 import { DemoProfileMoments, LiveProfileMoments } from '@/components/moments/profile-moments';
 import { PhotoViewer } from '@/components/photo-viewer';
 import { CoverEditPill, CoverPills, RoomPill, VoicePill } from '@/components/cover-pills';
@@ -204,6 +204,7 @@ function UserProfile() {
   // Live mode: this person's Anlar posts from the server (null until read).
   const [liveMoments, setLiveMoments] = useState<LiveMoment[] | null>(null);
   useMomentChanges(setLiveMoments);
+  useMyNewMoments(setLiveMoments, isMe);
   const [momentsFailed, setMomentsFailed] = useState(false);
   const [momentTries, setMomentTries] = useState(0);
   useEffect(() => {
