@@ -46,6 +46,14 @@ describe('mikrofon başka uygulamalara: karar', () => {
     assert.equal(micHeld(ios, false), false);
   });
 
+  // Owners, 30 Dec 2026: the room heard the WhatsApp voice message recorded on an iPhone.
+  test('iPhone: uygulamadan çıkınca susturulan mikrofonun kaydı bırakılmaz, dönünce hemen açılabilsin', () => {
+    const ios = { ...base, platform: 'ios', away: true, kept: true };
+    assert.equal(micHeld(ios, true), true);
+    assert.equal(micHeld({ ...ios, kept: false }, true), false, 'kendi kapattığı mikrofon bırakılır');
+    assert.equal(micHeld({ ...ios, platform: 'android' }, true), false);
+  });
+
   test('gönderici: başarısız değişiklik geri alınır, aynı durumda çağrı yapılmaz', async () => {
     const enc = { active: true };
     let calls = 0;
@@ -257,6 +265,34 @@ describe('mikrofon başka uygulamalara: ses motoru', () => {
     await p.mic(true);
     await p.app('background');
     assert.equal(p.open(), true);
+    p.engine.disconnect();
+  });
+
+  test('iPhone: uygulamadan çıkınca oda duymaz, kayıt sürer; dönünce mikrofon açılır', async () => {
+    g.__os = 'ios';
+    const p = await enter();
+    assert.equal(p.engine.capabilities.mutesAway, true);
+    await p.mic(true);
+    await p.app('background');
+    p.engine.setPublishing(false, true);
+    await settle();
+    assert.deepEqual([p.open(), p.rec()], [false, true]);
+    await p.app('active');
+    await p.mic(true);
+    assert.equal(p.open(), true);
+    // A call meanwhile: the recording is let go, as before.
+    await p.app('background');
+    p.engine.setPublishing(false, true);
+    await settle();
+    p.engine.setPublishing(false);
+    await settle();
+    assert.equal(p.rec(), false);
+    p.engine.disconnect();
+  });
+
+  test('Android: uygulamadan çıkınca mikrofon kapanmaz', async () => {
+    const p = await enter();
+    assert.equal(p.engine.capabilities.mutesAway, false);
     p.engine.disconnect();
   });
 });

@@ -28,15 +28,18 @@ const S = await import('@/lib/room-session');
 const s = () => S.getSession().session!;
 let volumes: number[] = [];
 let publishing = false;
+let mutesAway = false;
+let kept: boolean | undefined;
 beforeEach(() => {
   S.resetSession();
   volumes = [];
   publishing = false;
+  mutesAway = false;
   S.setEngine({
-    capabilities: { backgroundAudio: true },
+    capabilities: { backgroundAudio: true, get mutesAway() { return mutesAway; } },
     connect: () => {},
     disconnect: () => {},
-    setPublishing: (on: boolean) => void (publishing = on),
+    setPublishing: (on: boolean, keep?: boolean) => void ((publishing = on), (kept = keep)),
     setRoute: () => {},
     setPlaybackVolume: (v: number) => void volumes.push(v),
     stats: () => ({ route: 'speaker', publishing }),
@@ -135,5 +138,48 @@ describe('sesli mesajı çalan her yer ve odanın her sesi', () => {
     assert.match(src, /if \(!sounding\(\)\) handler\.postDelayed\(take, QUIET_MS\)/);
     // Never taken from someone's music.
     assert.match(src, /!away \|\| held \|\| sounding\(\)\) return/);
+  });
+});
+
+// Owners, 30 Dec 2026: "iphone'da whatsappdan mesaj atarken odadakiler de duyuyor"; the mic closes as I leave the app.
+describe("iPhone'da uygulamadan çıkınca", () => {
+  test('mikrofon susar, oda duyulmaya devam eder; dönünce mikrofon kendiliğinden açılır', () => {
+    mutesAway = true;
+    talk();
+    S.setPlaybackVolume(0.6);
+    S.onAppState('background');
+    assert.deepEqual([publishing, kept, S.micBlock(s())], [false, true, 'background']);
+    assert.equal(volumes.at(-1), 0.6, 'odayı duymaya devam eder');
+    assert.deepEqual([s().seated, s().micWant, S.hearing(s())], [true, true, true]);
+    S.onAppState('active');
+    assert.equal(publishing, true);
+  });
+
+  test('kapalı mikrofon dönünce de kapalıdır, kaydı bırakılır', () => {
+    mutesAway = true;
+    talk();
+    S.setMicWant(false);
+    S.onAppState('background');
+    assert.deepEqual([publishing, kept], [false, false]);
+    S.onAppState('active');
+    assert.equal(publishing, false);
+  });
+
+  test('dışarıdayken arama gelip biterse mikrofon ancak dönünce açılır', () => {
+    mutesAway = true;
+    talk();
+    S.onAppState('background');
+    S.phoneCall(true);
+    assert.deepEqual([publishing, kept], [false, false]);
+    S.phoneCall(false);
+    assert.equal(publishing, false);
+    S.onAppState('active');
+    assert.equal(publishing, true);
+  });
+
+  test("Android'de arka planda konuşma sürer", () => {
+    talk();
+    S.onAppState('background');
+    assert.equal(publishing, true);
   });
 });
