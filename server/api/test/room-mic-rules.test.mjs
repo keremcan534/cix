@@ -177,6 +177,32 @@ describe('Bir mikrofonda bir kişi', () => {
     }
   });
 
+  test('oda sahibinin mikrofonuna (0) davet: sahip orada değilken gider, kabul eden oturur; sahibe ayrılmışsa gitmez', async () => {
+    const { admin, owner, room } = await queueRoom('Sıfır');
+    voice.get(`oda-${room}`).delete(owner.user.id);
+    const guest = await signUp('Sıfır Davetli');
+    enter(room, guest);
+    const { invite } = await ok(call('POST', '/api/rooms/invite', { room, user: guest.user.id, seat: 0 }, admin.session), 'davet');
+    assert.equal(invite.seat, 0);
+    const done = await ok(call('POST', '/api/rooms/invite/answer', { id: invite.id, accept: true }, guest.session), 'kabul');
+    assert.deepEqual([done.invite.status, done.invite.seat], ['accepted', 0]);
+    assert.deepEqual(onMic(room, 0), [guest.user.id]);
+
+    // An invite for any mic, taken on mic 0.
+    voice.get(`oda-${room}`).delete(guest.user.id);
+    const other = await signUp('Sıfır Herhangi');
+    enter(room, other);
+    const any = await ok(call('POST', '/api/rooms/invite', { room, user: other.user.id }, admin.session), 'genel davet');
+    const took = await ok(call('POST', '/api/rooms/invite/answer', { id: any.invite.id, accept: true, seat: 0 }, other.session), 'genel davet kabulü');
+    assert.deepEqual([took.invite.status, took.invite.seat], ['accepted', 0]);
+
+    voice.get(`oda-${room}`).delete(other.user.id);
+    const third = await signUp('Sıfır Ayrılmış');
+    enter(room, third);
+    await ok(call('POST', '/api/rooms/update', { id: room, rules: { ownerSeatOnly: true } }, owner.session), 'kural');
+    await refused(call('POST', '/api/rooms/invite', { room, user: third.user.id, seat: 0 }, admin.session), 400, /oda sahibine ayrılmış/);
+  });
+
   test('davete iki kez birden "Kabul" dokunuşu: ikisi de kabul edildi der, kişi bir kez oturur', async () => {
     const { owner, room } = await queueRoom('Çift Dokunuş');
     const guest = await signUp('Çift Davetli');
