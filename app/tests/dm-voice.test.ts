@@ -36,7 +36,9 @@ describe('Sesli mesaj: mikrofon', () => {
     assert.equal(audioBusy('record', false, false), null);
     assert.equal(audioBusy('play', false, false), null);
     assert.match(audioBusy('record', true, false)!.text, /Odadayken sesli mesaj kaydedilemez/);
-    assert.match(audioBusy('play', true, false)!.text, /dinlenemez/);
+    // Owners, 30 Dec 2026: a message plays in a room, which is quiet until it is over (lib/other-sound).
+    assert.equal(audioBusy('play', true, false), null);
+    assert.match(audioBusy('play', true, true)!.title, /Görüşmedesin/);
     assert.match(audioBusy('play', false, true)!.title, /Görüşmedesin/);
   });
 

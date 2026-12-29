@@ -175,7 +175,7 @@ describe('dış arama: yerel modüller', () => {
 
   test('arama sürerken odanın hiçbir sesi duyulmaz: müzik, efektler, masa, ekran videosu', () => {
     const room = read('src/components/room/live-room.tsx');
-    assert.match(room, /const quiet = soundOff \|\| session\?\.interruption === 'phone_call';/);
+    assert.match(room, /const quiet = soundOff \|\| session\?\.interruption === 'phone_call' \|\| session\?\.interruption === 'focus_loss';/);
     assert.match(room, /const fxMuted = quiet \|\| !settings\.giftSounds \|\| callActive;/);
     assert.match(room, /musicEnabled && !callActive && !quiet, musicVolume/);
     assert.match(room, /hush=\{quiet \|\| callActive/);

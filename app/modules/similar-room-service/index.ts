@@ -5,7 +5,8 @@ import { requireOptionalNativeModule } from 'expo';
 
 type BubbleAction = 'open' | 'leave';
 // bubble, canOverlay, overlaySettings and onBubble came with the room bubble (Dec 2026): an older build has none.
-// watchMics and onOtherMic came later in Dec 2026 (lib/mic-yield), watchCalls and onOutsideCall after them (lib/outside-call).
+// watchMics and onOtherMic came later in Dec 2026 (lib/mic-yield), watchCalls and onOutsideCall after them (lib/outside-call),
+// watchSounds and onOtherSound on 30 Dec 2026 (lib/other-sound).
 const native = requireOptionalNativeModule<{
   start(title: string, text: string): boolean;
   stop(): boolean;
@@ -15,8 +16,9 @@ const native = requireOptionalNativeModule<{
   overlaySettings?(): boolean;
   watchMics?(on: boolean): boolean;
   watchCalls?(on: boolean): boolean;
+  watchSounds?(on: boolean): boolean;
   ownMusic?(on: boolean): boolean;
-  addListener?(event: 'onBubble' | 'onOtherMic' | 'onOutsideCall', listener: (e: { action?: unknown; on?: unknown }) => void): { remove(): void };
+  addListener?(event: 'onBubble' | 'onOtherMic' | 'onOutsideCall' | 'onOtherSound', listener: (e: { action?: unknown; on?: unknown }) => void): { remove(): void };
 }>('SimilarRoomService');
 
 /** This build can keep a room's audio going in the background. */
@@ -106,6 +108,28 @@ export function watchOtherMics(listener: (on: boolean) => void): () => void {
       sub?.remove();
       try {
         native.watchMics?.(false);
+      } catch {
+        // Already gone.
+      }
+    };
+  } catch {
+    return () => {};
+  }
+}
+
+/**
+ * Another app plays something short, a WhatsApp voice message (true), or it is over (false), from now until the returned
+ * stop. Nothing is reported on builds without it, on iPhone, on the web and before Android 8.
+ */
+export function watchOtherSounds(listener: (on: boolean) => void): () => void {
+  if (typeof native?.watchSounds !== 'function') return () => {};
+  try {
+    const sub = native.addListener?.('onOtherSound', (e) => listener(e?.on === true));
+    native.watchSounds(true);
+    return () => {
+      sub?.remove();
+      try {
+        native.watchSounds?.(false);
       } catch {
         // Already gone.
       }

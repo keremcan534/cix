@@ -47,6 +47,7 @@ import { refreshRank, useMyRank } from '@/lib/live/rank';
 import { everyWhileActive } from '@/lib/live/while-active';
 import { uploadPhoto } from '@/lib/live/profile';
 import { insertMention, mentionedIds, mentionQuery } from '@/lib/room-mention';
+import { useHushRoom } from '@/lib/other-sound';
 import { getSession } from '@/lib/room-session';
 import { makeStyles, useTheme, inMyTone } from '@/theme';
 import { voiceAudio } from '@/lib/ios-audio-policy';
@@ -793,6 +794,7 @@ function VoiceNote({ url, ms, mine }: { url: string; ms: number | null; mine: bo
   const { colors } = useTheme();
   const player = useAudioPlayer({ uri: url });
   const st = useAudioPlayerStatus(player);
+  useHushRoom(st.playing);
   const total = st.duration > 0 ? st.duration * 1000 : (ms ?? 0);
   const at = st.currentTime * 1000;
   const played = st.playing || at > 0 ? Math.min(1, total ? at / total : 0) : 0;

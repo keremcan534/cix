@@ -23,6 +23,7 @@ import { audioBusy, barsOf, clock, maxMsOf, onRelease, slidOff, takeTurn } from 
 import { tapHaptic } from '@/lib/haptics';
 import { shown } from '@/lib/i18n';
 import { voiceAudio } from '@/lib/ios-audio-policy';
+import { useHushRoom } from '@/lib/other-sound';
 import { getSession } from '@/lib/room-session';
 import { makeStyles, useTheme } from '@/theme';
 
@@ -35,7 +36,8 @@ const inRoom = () => {
 };
 /** Why audio can't be used here now (a room, a call), already told to the person; false when it can. */
 function busy(what: 'record' | 'play') {
-  const why = audioBusy(what, inRoom(), voiceAudio.held() > 0);
+  // A room holds the audio as well: only a call stands in the way of listening.
+  const why = audioBusy(what, inRoom(), what === 'record' ? voiceAudio.held() > 0 : voiceAudio.has('call'));
   if (why) showAlert(why.title, why.text);
   return !!why;
 }
@@ -242,6 +244,7 @@ export function DmVoiceNote({ url, ms, mine, onLongPress }: { url: string; ms: n
   const { colors } = useTheme();
   const player = useAudioPlayer({ uri: url });
   const st = useAudioPlayerStatus(player);
+  useHushRoom(st.playing);
   const total = st.duration > 0 ? st.duration * 1000 : ms;
   const at = st.currentTime * 1000;
   const played = st.playing || at > 0 ? Math.min(1, total ? at / total : 0) : 0;
