@@ -15,7 +15,7 @@ import { Text } from '@/components/text';
 import type { LayoutSlot, RoomLayout } from '@/data/room-layouts';
 import { Art } from '@/components/Art';
 import type { ArenaSlot } from '@/components/room/pk';
-import { rowBeside } from '@/lib/bond-link';
+import { PAIR_HEART, rowBeside, type Beside } from '@/lib/bond-link';
 import type { TrackRef } from '@/lib/call-media';
 import { ROW_GAP, SEAT_TOP, STAGE_PAD_TOP, layoutPlan, layoutSizes, seatHeight, videoTile as videoSize } from '@/lib/seat-fit';
 import { SIDE_GAP, TILE_BORDER, TILE_INSET, layoutRows, sidePlace, tileCornerSeat, tileSeat } from '@/lib/stage-rows';
@@ -35,6 +35,7 @@ export function StageLayout({
   videoOf,
   onBeauty,
   top = SEAT_TOP,
+  bonded,
   renderSeat,
 }: {
   layout: RoomLayout;
@@ -54,6 +55,8 @@ export function StageLayout({
    * The px free above the first row's faces (lib/stage-rows stageTop: a row's, SEAT_TOP, wherever the stage gives it).
    */
   top?: number;
+  /** Whether the bond's mark is drawn between these two seats: it takes the place of a couple room's own heart. */
+  bonded: (a: number, b: number) => boolean;
   /**
    * `next` / `prev`: the seats after and before it on the same mic row (and the gap between them), for the Lv4 bond
    * line (the left seat draws the line, the right one its knot: lib/bond-link).
@@ -99,12 +102,12 @@ export function StageLayout({
       </View>
     );
   };
-  const mainSeat = (x: LayoutSlot, top?: number) => renderSeat(x.index, { ...sizes.main, top });
+  const mainSeat = (x: LayoutSlot, top?: number, next?: Beside, prev?: Beside) => renderSeat(x.index, { ...sizes.main, top }, next, prev);
   const heart = (a: number, b: number) => {
     const both = !!seats[a] && !!seats[b];
     return (
       <View key={`h${a}`} style={st.heart} accessibilityLabel={both ? 'Çift tamam: iki ana yuva dolu' : 'Çift yuvası: ana yuvalardan biri boş'}>
-        <Ionicons name={both ? 'heart' : 'heart-outline'} size={26} color={semantic.social} />
+        {!bonded(a, b) && <Ionicons name={both ? 'heart' : 'heart-outline'} size={26} color={semantic.social} />}
       </View>
     );
   };
@@ -136,7 +139,7 @@ export function StageLayout({
           // Side by side on this row (lib/bond-link rowBeside): where bond lines and a couple's mic link may be drawn.
           const { next: beside, prev: behind } = rowBeside(xs, k, micGap);
           return [
-            <View key={x.index}>{x.kind === 'main' ? mainSeat(x, above) : renderSeat(x.index, { ...(x.host && xs.length === 1 ? sizes.host : micSlot), top: above }, beside, behind)}</View>,
+            <View key={x.index}>{x.kind === 'main' ? mainSeat(x, above, beside, behind) : renderSeat(x.index, { ...(x.host && xs.length === 1 ? sizes.host : micSlot), top: above }, beside, behind)}</View>,
             linked ? heart(x.index, next.index) : null,
           ];
         })}
@@ -201,7 +204,7 @@ const st = tonedSheet({
   tileSeat: { position: 'absolute', left: TILE_INSET, bottom: TILE_INSET },
   // The camera-off seat: across the tile, its top where lib/stage-rows tileSeat puts it.
   tileMiddle: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
-  heart: { paddingHorizontal: 2 },
+  heart: { width: PAIR_HEART, alignItems: 'center' },
   zone: { borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: 5, gap: 4 },
   // Drawn over a crown that rises into the band's name line: the same shadow as a team PK half's name (pk.tsx).
   zoneName: { fontWeight: '800', fontSize: 12, textAlign: 'center', textShadowColor: 'rgba(0,0,0,0.75)', textShadowRadius: 3 },
