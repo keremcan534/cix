@@ -4538,6 +4538,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
           videoOf={camOf}
           onBeauty={beautyOffered ? () => setBeautyOpen(true) : undefined}
           top={stageTop({ boss: bossOn, boards, layout: true })}
+          bonded={(a, b) => !!bondParts(roomBonds, allSeats, a, { index: b, gap: 0 }, undefined, linkCouples).line}
           renderSeat={(i, slot, next, prev) => renderSeat(i, { slot, next, prev })}
         />
       </>

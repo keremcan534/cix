@@ -10,7 +10,7 @@ import { resolve } from 'node:path';
 
 import type { RoomBond } from '@/data/bonds';
 import { ROOM_LAYOUTS, type LayoutSchema } from '@/data/room-layouts';
-import { bondParts, gridBeside, rowBeside, type SeatCouple } from '@/lib/bond-link';
+import { PAIR_HEART, bondParts, gridBeside, rowBeside, type SeatCouple } from '@/lib/bond-link';
 
 const SRC = resolve(import.meta.dirname, '../src');
 const people = (n: number) => Array.from({ length: n }, (_, i) => `u${i}`);
@@ -39,7 +39,11 @@ function layoutLinks(s: LayoutSchema, seats: (string | null)[], couples: SeatCou
     xs.forEach((x, k) => {
       const { next, prev } = rowBeside(xs, k, 8);
       const p = bondParts([], seats, x.index, next, prev, couples);
-      if (p.line && next) out.push({ from: x.index, to: next.index, couple: p.line.couple });
+      if (p.line && next) {
+        const right = rowBeside(xs, k + 1, 8);
+        assert.deepEqual(bondParts([], seats, next.index, right.next, right.prev, couples).knot, p.line, `sağdaki koltuk (${next.index}) aynı çizginin düğümünü çizer`);
+        out.push({ from: x.index, to: next.index, couple: p.line.couple });
+      }
     });
   }
   return out;
@@ -86,7 +90,7 @@ describe('Çift mikrofon bağlantısı yalnız yan yana', () => {
     );
   });
 
-  test('her oda düzeninde: yalnız aynı sıradaki iki komşu mikrofon; ev sahibi, video ve ana yuva, yan sütun: yok', () => {
+  test('her oda düzeninde: aynı sıradaki iki komşu mikrofon (ev sahibinin 1. mikrofonu ve Çift Odasında iki ana yuva da); video ve yan sütun: yok', () => {
     for (const l of ROOM_LAYOUTS) {
       const s = l.layoutSchema;
       const seats = people(s.slots.length);
@@ -99,14 +103,37 @@ describe('Çift mikrofon bağlantısı yalnız yan yana', () => {
             y.area === 'stage' &&
             x.row === y.row &&
             y.col === x.col + 1 &&
-            x.kind === 'mic' &&
-            y.kind === 'mic' &&
-            !x.host &&
-            !y.host;
+            x.kind === y.kind &&
+            x.kind !== 'video';
           assert.equal(drawn.length, want ? 1 : 0, `${l.id}: ${x.index + 1} ile ${y.index + 1}`);
         }
       }
     }
+  });
+
+  test('1. ve 2. mikrofon: yan yana oldukları her düzende, kim önce ya da hangisinde oturursa otursun bağlanır (sahipler, 30 Aralık 2026)', () => {
+    const sideBySide: string[] = [];
+    for (const l of ROOM_LAYOUTS) {
+      const s = l.layoutSchema;
+      const [one, two] = s.slots;
+      if (one.kind === 'video' || one.row !== two.row || two.area !== 'stage') continue;
+      sideBySide.push(l.id);
+      const seats: (string | null)[] = s.slots.map(() => null);
+      for (const [a, b] of [['u0', 'u1'], ['u1', 'u0']]) {
+        [seats[0], seats[1]] = [a, b];
+        assert.deepEqual(layoutLinks(s, seats, [pair(0, 1)]), [{ from: 0, to: 1, couple: 6 }], `${l.id}: 1. koltukta ${a}`);
+      }
+    }
+    for (const id of ['audio-2', 'audio-6-grid', 'audio-15', 'audio-16-pk', 'audio-20', 'audio-24', 'audio-30', 'cinema-4', 'couple-wedding']) assert.ok(sideBySide.includes(id), id);
+  });
+
+  test("Çift Odası: iki ana yuvanın arasında kalbin yeri var; bağ işareti çizilince odanın kendi kalbi üstüne binmez", () => {
+    const main = [0, 1].map((index) => ({ index, kind: 'main' }));
+    assert.deepEqual(rowBeside(main, 0, 0).next, { index: 1, gap: PAIR_HEART });
+    assert.deepEqual(rowBeside(main, 1, 6).prev, { index: 0, gap: PAIR_HEART + 12 }, 'sıranın aralığı kalbin iki yanında');
+    const stage = readFileSync(resolve(SRC, 'components/room/stage-layout.tsx'), 'utf8');
+    assert.match(stage, /width: PAIR_HEART/);
+    assert.match(stage, /bonded\(a, b\)/);
   });
 
   test('çift bağlantısı bağın kendi çizgisinin yerine çizilir (üst üste iki çizgi yok); bağ listesinde yoksa seviye gizli', () => {
