@@ -14,7 +14,8 @@ Web mağazası ([`WEB_MAGAZA.md`](WEB_MAGAZA.md)) Stripe'a bağlandı. Alıcı S
 2. **GitHub sırları** (`keremcan534/cix` › Settings › Secrets and variables › Actions › New repository secret):
    - `STRIPE_SECRET_KEY`: Stripe › Developers › API keys. En iyisi yalnız şu izinleri olan bir **restricted key**
      (`rk_…`): Checkout Sessions *Write*, PaymentIntents *Read*, Charges *Read*, Refunds *Write*, Disputes *Read*;
-     panelin Ana panel › Stripe bakiyesi kutucuğu için Balance *Read* ve Payouts *Read*.
+     panelin Ana panel › Stripe bakiyesi kutucuğu ve Nakit ve bütçe › Stripe'tan Wise'a geçenler listesi için Balance
+     *Read* ve Payouts *Read*.
      Tam yetkili `sk_…` da çalışır.
    - `STRIPE_WEBHOOK_SECRET`: aşağıdaki webhook'u ekleyince Stripe'ın gösterdiği `whsec_…`.
    - **Publishable key (`pk_…`) hiçbir yere girilmez:** ödeme Stripe'ın sayfasında, bizim sayfada kart formu yok.
@@ -83,3 +84,13 @@ Oyunları Stripe'a sormadan açmayın.
 - **Managed Payments kapalı gönderilir** (`managed_payments[enabled]=false`). Yeni Stripe hesaplarında varsayılan açık
   geliyor (Stripe satıcı olarak görünür) ve kartla sınırlamayı reddediyor: 16 Aralık'ta ödeme sayfası bu yüzden
   açılmıyordu. Satıcı biziz; koşullar, makbuz ve iade bizim.
+
+## Stripe'tan Wise'a geçen para ve gerçek kesinti
+
+Stripe biriken parayı kendiliğinden (bugün her pazartesi) Wise GBP hesabına gönderir; panelden para gönderilmez.
+`GET /api/admin/store/stripe-money` yalnız okur: son 10 aktarım, içindeki satış, iade ve kesinti, gönderim günü ve her
+satışta Stripe'ın gerçekten kestiği tutar (kuruş). Satışın kesintisi `metadata.order_no` ile siparişe, oradan panel
+defterindeki `purchase-<no>` satışına bağlanır. Radar ve itiraz ücreti en yakın satışın kuruyla TL'ye çevrilir.
+
+Panel bunu saatte bir okur (`server/stripe-payouts.ts`): aktarımı Wise'daki girişle eşler, 3 günde ulaşmazsa Uyarılar'a
+yazar, tahmini kesinti (%5,25) ile gerçeğin farkını satışın gününe ayrı bir satır olarak işler.
