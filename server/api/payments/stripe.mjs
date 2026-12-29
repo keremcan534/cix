@@ -185,6 +185,83 @@ export async function stripeBalance() {
     payoutsError: p.status === 'rejected' ? stripeReadError(p.reason, 'ödemeler', 'Payouts').message : null,
   };
 }
+/** Every movement of the account (GET /v1/balance_transactions) that fits `params`, newest first; at most 5.000. */
+async function movements(params) {
+  const out = [];
+  for (let page = 0; page < 50; page++) {
+    const r = await stripe('GET', '/v1/balance_transactions', { limit: 100, ...params, ...(out.length && { starting_after: out.at(-1).id }) });
+    const rows = Array.isArray(r.data) ? r.data : [];
+    out.push(...rows);
+    if (!r.has_more || !rows.length) break;
+  }
+  return out;
+}
+const isSale = (t) => t.type === 'charge' || t.type === 'payment';
+/** What Stripe kept in a movement: its fee, or all of it when the movement is itself a fee (Radar, its tax). */
+const keptOf = (t) => (t.fee ?? 0) + (t.type === 'stripe_fee' || t.type === 'tax_fee' ? -t.amount : 0);
+
+/** What a payout is made of, in its currency: sales - refunds - fees + other = the payout. */
+function partsOf(rows) {
+  const p = { sales: 0, salesMinor: 0, refunds: 0, refundsMinor: 0, feesMinor: 0, otherMinor: 0 };
+  for (const t of rows) {
+    if (t.type === 'payout') continue;
+    p.feesMinor += keptOf(t);
+    if (isSale(t)) (p.sales += 1), (p.salesMinor += t.amount);
+    else if (t.type === 'refund' || t.type === 'payment_refund') (p.refunds += 1), (p.refundsMinor -= t.amount);
+    else if (t.type !== 'stripe_fee' && t.type !== 'tax_fee') p.otherMinor += t.amount;
+  }
+  return p;
+}
+/** Parts of payouts that arrived: they don't change, so Stripe is asked for each once. */
+const partsKept = new Map();
+
+/**
+ * The money Stripe sent to our bank (Wise) and what it really kept, for the panel (Nakit ve bütçe › Stripe'tan Wise'a
+ * geçenler, and the Kasa's real fee). Read only. Null when no key is set.
+ *   payouts   the newest 10 with what each is made of (`parts`, null when it can't be read)
+ *   schedule  when Stripe sends by itself ({ interval, days }), null when the key can't read it
+ *   fees      since `since`: { id, orderNo (a sale's), feeKurus, at }. A sale is paid in TRY and settled in GBP: its fee
+ *             in kuruş is the same share of the price paid. A fee of no sale (Radar, a dispute) goes at the rate of the
+ *             sale nearest in time; feeKurus is null when there is none to read a rate from.
+ */
+export async function stripeMoney(since) {
+  if (!MODE) return null;
+  const read = (p, what, perm) => p.catch((e) => Promise.reject(stripeReadError(e, what, perm)));
+  const [list, rows, plan] = await Promise.all([
+    read(stripe('GET', '/v1/payouts', { limit: 10 }), 'ödemeler', 'Payouts'),
+    read(movements({ created: { gte: Math.floor(since.getTime() / 1000) }, expand: ['data.source'] }), 'bakiye', 'Balance'),
+    stripe('GET', '/v1/balance_settings').catch(() => null),
+  ]);
+  const payouts = [];
+  for (const x of Array.isArray(list.data) ? list.data : []) {
+    let parts = partsKept.get(x.id) ?? null;
+    if (!parts) {
+      parts = await movements({ payout: x.id }).then(partsOf, () => null);
+      // A payout Stripe can't break down (sent by hand) has no sales in it: shown without parts.
+      if (parts && !parts.sales && !parts.feesMinor && !parts.otherMinor) parts = null;
+      if (parts && x.status === 'paid') partsKept.set(x.id, parts);
+    }
+    const iso = (s) => new Date(s * 1000).toISOString();
+    payouts.push({ id: x.id, amountMinor: x.amount, currency: upper(x.currency), createdAt: iso(x.created), arrivalDate: iso(x.arrival_date), status: x.status, failure: x.failure_code ?? null, parts });
+  }
+  const sales = rows.filter((t) => isSale(t) && t.exchange_rate > 0);
+  const rateAt = (t) => sales.reduce((a, s) => (!a || Math.abs(s.created - t.created) < Math.abs(a.created - t.created) ? s : a), null)?.exchange_rate ?? null;
+  const fees = [];
+  for (const t of rows) {
+    const kept = keptOf(t);
+    if (!kept) continue;
+    const src = t.source && typeof t.source === 'object' ? t.source : null;
+    const at = new Date(t.created * 1000).toISOString();
+    if (isSale(t)) {
+      if (src?.metadata?.order_no && t.amount > 0 && src.currency === 'try') fees.push({ id: t.id, orderNo: src.metadata.order_no, feeKurus: Math.round((src.amount * kept) / t.amount), at });
+      continue;
+    }
+    const rate = t.currency === 'try' ? 1 : rateAt(t);
+    fees.push({ id: t.id, orderNo: null, feeKurus: rate ? Math.round(kept / rate) : null, at });
+  }
+  const s = plan?.payments?.payouts?.schedule;
+  return { mode: MODE, payouts, schedule: s?.interval ? { interval: s.interval, days: s.weekly_payout_days ?? [] } : null, fees };
+}
 /** A Stripe read that failed, in words staff can act on. */
 function stripeReadError(e, what, perm) {
   const st = Number(e?.status);

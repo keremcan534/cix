@@ -34,11 +34,12 @@
 //   GET  /api/admin/store/audit?before=               → { rows, next }
 //   GET  /api/admin/store/links                       → { base, links, whatsapp }
 //   GET  /api/admin/store/stripe-balance?fresh=1      → { configured, mode, available, pending, nextPayout, lastPayout, payoutsError, fetchedAt } | { configured, error }
+//   GET  /api/admin/store/stripe-money?since=ISO      → { configured, mode, payouts, schedule, fees: [{ id, purchase, feeKurus, at }] } | { configured, error }
 import { HttpError, auth, clientIp, db, env, publicNoOf, readJson, text, tx } from './core.mjs';
 import { PLAY_MONEY } from './wallet.mjs';
 import { ownAccounts, panelDetail, superAdmin } from './panel.mjs';
 import { providerStates } from './payments/index.mjs';
-import { stripeBalance } from './payments/stripe.mjs';
+import { stripeBalance, stripeMoney } from './payments/stripe.mjs';
 import { ORDER_NO, RuleError, STATUSES, applyChange, packageOf, riskyChange } from './web-store-rules.mjs';
 import { ACTIONS, checkOrder, orderView, packageView, recoverable, refuse, runAction, saveSettings, storeBase, storeHome, storeSettings, storeState } from './web-store.mjs';
 import { ogImageOf } from './web-store-pages.mjs';
@@ -540,6 +541,29 @@ export const storeAdminRoutes = {
     }
     balanceKept = { at: now, value };
     return value;
+  },
+
+  // Stripe's payouts to our bank and the fees it really kept (payments/stripe.mjs stripeMoney), which the panel reads
+  // every hour (its server/stripe-payouts.ts). `purchase`: the sale's event key in the panel's books (finance-sync.mjs);
+  // a sale's fee whose order isn't credited yet waits for a later read.
+  async 'GET /api/admin/store/stripe-money'(req, url) {
+    await staff(req);
+    const asked = url.searchParams.get('since');
+    const oldest = Date.now() - 60 * 86_400_000;
+    const since = asked ? new Date(asked) : new Date(oldest);
+    if (!Number.isFinite(since.getTime())) throw new HttpError(400, 'Geçersiz tarih');
+    let m;
+    try {
+      m = await stripeMoney(since.getTime() < oldest ? new Date(oldest) : since);
+    } catch (e) {
+      return { configured: true, error: e.message || 'Stripe’a ulaşılamadı' };
+    }
+    if (!m) return { configured: false, error: 'Stripe anahtarı girilmemiş (STRIPE_SECRET_KEY)' };
+    const nos = m.fees.map((f) => f.orderNo).filter(Boolean);
+    const r = nos.length ? await db.query('SELECT order_no, purchase_id FROM store_orders WHERE order_no = ANY($1) AND purchase_id IS NOT NULL', [nos]) : { rows: [] };
+    const purchase = new Map(r.rows.map((o) => [o.order_no, `purchase-${o.purchase_id}`]));
+    const fees = m.fees.filter((f) => !f.orderNo || purchase.has(f.orderNo)).map(({ orderNo, ...f }) => ({ id: f.id, purchase: orderNo ? purchase.get(orderNo) : null, feeKurus: f.feeKurus, at: f.at }));
+    return { configured: true, ...m, fees };
   },
 
   async 'GET /api/admin/store/actions'(req, url) {

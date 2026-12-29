@@ -104,6 +104,15 @@ const server = http.createServer(async (req, res) => {
     if (fake.refuse[url.pathname]) return send(403, { error: { type: 'invalid_request_error', message: `The provided key '${KEY}' does not have the required permissions for this endpoint.` } });
     return send(200, url.pathname === '/v1/balance' ? fake.balance : { object: 'list', data: fake.payouts, has_more: false });
   }
+  // The account's movements, newest first, two a page (stripeMoney pages through them), and when it pays out.
+  if (req.method === 'GET' && url.pathname === '/v1/balance_transactions') {
+    if (fake.refuse[url.pathname]) return send(403, { error: { message: `The provided key '${KEY}' does not have the required permissions for this endpoint.` } });
+    const g = (k) => url.searchParams.get(k);
+    let rows = (fake.txns ?? []).filter((t) => (!g('payout') || t.payout === g('payout')) && (!g('created[gte]') || t.created >= Number(g('created[gte]'))));
+    if (g('starting_after')) rows = rows.slice(rows.findIndex((t) => t.id === g('starting_after')) + 1);
+    return send(200, { object: 'list', data: rows.slice(0, 2), has_more: rows.length > 2 });
+  }
+  if (req.method === 'GET' && url.pathname === '/v1/balance_settings') return send(200, { payments: { payouts: { schedule: { interval: 'weekly', weekly_payout_days: ['monday'] } } } });
   send(404, { error: { message: 'unknown route' } });
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -437,4 +446,65 @@ describe('Stripe: ödeme', () => {
     [st] = await h.call('GET', '/api/admin/store/stripe-balance', null, plain.session);
     assert.equal(st, 403);
   });
+
+  test('Stripe aktarımları: her birinin içindeki satış, iade ve kesinti; gerçek kesinti siparişin satın almasına TL olarak bağlanır', async () => {
+    const { b, c } = await fresh();
+    const o = await stripeOrder(c, b);
+    const { pi, ch } = pay(o.sessionId);
+    const [hs] = await hook('checkout.session.completed', fake.sessions.get(o.sessionId).obj);
+    assert.equal(hs, 200);
+    const [row] = (await q('SELECT purchase_id, price_kurus FROM store_orders WHERE payment_id = $1', [pi])).rows;
+    assert.ok(row.purchase_id, 'sipariş yüklendi');
+    const price = Number(row.price_kurus);
+    const at = 1_798_000_000;
+    const src = { ...ch, metadata: { order_no: o.order?.orderNo ?? fake.sessions.get(o.sessionId).obj.client_reference_id } };
+    fake.txns = [
+      { id: 'txn_po', type: 'payout', amount: -300, fee: 0, currency: 'gbp', created: at + 90, payout: 'po_g', source: 'po_g' },
+      { id: 'txn_dis', type: 'adjustment', reporting_category: 'dispute', amount: -100, fee: 20, currency: 'gbp', created: at + 60, payout: 'po_g', source: null },
+      { id: 'txn_ref', type: 'refund', amount: -50, fee: 0, currency: 'gbp', created: at + 50, payout: 'po_g', source: { object: 'refund' } },
+      { id: 'txn_radar', type: 'stripe_fee', amount: -10, fee: 0, currency: 'gbp', created: at + 40, payout: 'po_g', source: null },
+      { id: 'txn_other', type: 'charge', amount: 200, fee: 12, currency: 'gbp', exchange_rate: 0.02, created: at + 20, payout: 'po_g', source: { object: 'charge', amount: 10_000, currency: 'try', metadata: {} } },
+      { id: 'txn_ch', type: 'charge', amount: 302, fee: 10, currency: 'gbp', exchange_rate: 0.02, created: at, payout: 'po_g', source: src },
+    ];
+    fake.payouts = [
+      { id: 'po_bad', object: 'payout', amount: 90, currency: 'gbp', created: at + 200, arrival_date: at + 300, status: 'failed', failure_code: 'account_closed' },
+      { id: 'po_g', object: 'payout', amount: 300, currency: 'gbp', created: at + 90, arrival_date: at + 90, status: 'paid' },
+    ];
+    const ask = (since = at - 100) => h.call('GET', `/api/admin/store/stripe-money?since=${encodeURIComponent(new Date(since * 1000).toISOString())}`, null, admin.session);
+    let [st, j] = await ask();
+    assert.equal(st, 200, j.error);
+    assert.equal(j.mode, 'test');
+    assert.deepEqual(j.schedule, { interval: 'weekly', days: ['monday'] });
+    assert.deepEqual(j.payouts[1], {
+      id: 'po_g', amountMinor: 300, currency: 'GBP', createdAt: new Date((at + 90) * 1000).toISOString(), arrivalDate: new Date((at + 90) * 1000).toISOString(), status: 'paid', failure: null,
+      parts: { sales: 2, salesMinor: 502, refunds: 1, refundsMinor: 50, feesMinor: 52, otherMinor: -100 },
+    });
+    const p = j.payouts[1];
+    assert.equal(p.parts.salesMinor - p.parts.refundsMinor - p.parts.feesMinor + p.parts.otherMinor, p.amountMinor, 'parçalar aktarımı tutar');
+    assert.deepEqual([j.payouts[0].status, j.payouts[0].failure], ['failed', 'account_closed']);
+    // Fees in kuruş: a sale's as its share of the price paid, the others at the nearest sale's rate (0.02 GBP a lira).
+    const by = Object.fromEntries(j.fees.map((x) => [x.id, x]));
+    assert.deepEqual(Object.keys(by).sort(), ['txn_ch', 'txn_dis', 'txn_radar'], 'siparişi olmayan ödeme ve kesintisiz hareket yok');
+    assert.deepEqual(by.txn_ch, { id: 'txn_ch', purchase: `purchase-${row.purchase_id}`, feeKurus: Math.round((price * 10) / 302), at: new Date(at * 1000).toISOString() });
+    assert.deepEqual([by.txn_radar.purchase, by.txn_radar.feeKurus, by.txn_dis.feeKurus], [null, 500, 1000]);
+    // Only what is asked for.
+    [, j] = await ask(at + 30);
+    assert.deepEqual(j.fees.map((x) => x.id).sort(), ['txn_dis', 'txn_radar']);
+    assert.equal(j.fees[0].feeKurus, null, 'kuru bilinmeyen kesinti tutarsız gelir, uydurulmaz');
+    [st] = await h.call('GET', '/api/admin/store/stripe-money?since=dun', null, admin.session);
+    assert.equal(st, 400);
+    // A key without the permission: words staff can act on, nothing of the key.
+    fake.refuse['/v1/payouts'] = true;
+    try {
+      [st, j] = await ask();
+      assert.equal(st, 200);
+      assert.match(j.error, /ödemeler okuma izni yok/);
+      assert.ok(!JSON.stringify(j).includes(KEY.slice(-8)));
+    } finally {
+      delete fake.refuse['/v1/payouts'];
+    }
+    const plain = await h.account('Sıradan İki', 'user');
+    [st] = await h.call('GET', '/api/admin/store/stripe-money', null, plain.session);
+    assert.equal(st, 403);
+  });
 });
