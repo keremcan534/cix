@@ -54,6 +54,7 @@ import { agencyLevelRoutes } from './agency-levels.mjs';
 import { agencyAnalysisRoutes } from './agency-analysis.mjs';
 import { paydayRoutes } from './payday.mjs';
 import { adCohortRoutes } from './ad-cohort.mjs';
+import { googleAdsRoutes } from './google-ads.mjs';
 import { agencyChatRoutes } from './agency-chat.mjs';
 import { agencyAssistantRoutes } from './agency-assistants.mjs';
 import { agencyLeaveRoutes } from './agency-leave.mjs';
@@ -555,6 +556,7 @@ const routes = {
   ...agencyAnalysisRoutes,
   ...paydayRoutes,
   ...adCohortRoutes,
+  ...googleAdsRoutes,
   ...agencyChatRoutes,
   ...agencyAssistantRoutes,
   ...agencyLeaveRoutes,

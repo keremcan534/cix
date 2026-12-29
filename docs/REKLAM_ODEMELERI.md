@@ -3,7 +3,7 @@
 Sahipler, 28 Aralık 2026: yönetim panelinin ana sayfasında reklam ödemelerini gösteren bir kutu, tıklayınca ayrıntısı.
 Aynı kutu ve sayfa reklamın kazandırdıklarını da gösterir (gösterim, yükleme, satın alma oranı…).
 Kod paneldedir (cixcontrol: `server/ads.ts`, `server/ads-tiktok.ts`, `server/ads-results.ts`, `web/pages/ad-payments.js`);
-bu depo anahtarı taşır ve tahminin sayılarını verir (`server/api/ad-cohort.mjs`). İlk platform TikTok; Meta aynı yapıya eklenir.
+bu depo anahtarı taşır ve tahminin sayılarını verir (`server/api/ad-cohort.mjs`). İlk platform TikTok, ikincisi Google Ads (aşağıda); Meta aynı yapıya eklenir.
 
 Panel yalnız okur: bakiye yüklemez, reklam açmaz, kapatmaz, bütçe değiştirmez. Gidere ve kasaya kayıt yazmaz: yüklenen para
 ile harcanan para aynı paradır, ikisi toplanmaz.
@@ -78,3 +78,26 @@ Sahipler, 28 Aralık 2026: gösterim, yükleme, gelenlerin satın alma oranı; "
 - Satın alma kampanya ve videoya göre ölçülemez: uygulama kişinin hangi reklamdan geldiğini kaydetmiyor.
 
 `GET /api/admin/ads/cohort?targets=[…]&windows=…&weeks=N` salt okunur, yalnız toplam sayı verir; ad ya da kimlik vermez.
+
+## Google Ads (29 Aralık 2026)
+
+Ana panelde ayrı bir kutu (**Google Ads · dönem harcaması**) ve Reklam ödemeleri sayfasında ayrı bir sekme: dönemin ve
+bugünün harcaması, gösterim, tıklama, yükleme, yükleme başına maliyet; gün gün ve kampanyaya göre. Rakamlar Google'ın
+kendi saydığıdır.
+
+**Yeni anahtar yok.** Sunucu, Google Play için zaten kullandığı hizmet hesabıyla (`GOOGLE_SERVICE_ACCOUNT`) okur. Sahip bir
+kez şunları yapar; panel hangi adımda kalındığını ve hizmet hesabının adresini kendisi yazar:
+
+1. **Google Cloud** → panelin yazdığı proje → **Google Ads API** → **Etkinleştir**.
+2. Aynı projede **Google Ads API genel bakış** (console.cloud.google.com/google/ads-apis/overview) → **Explorer** erişimi
+   için başvur. Onay çoğu zaman kendiliğinden gelir. (Ayrı geliştirici anahtarı Eylül 2026'da kalktı.)
+3. **Google Ads** → **Yönetici › Erişim ve güvenlik** → **+** → hizmet hesabının adresini en düşük yetkiyle (varsa salt
+   okunur) ekle.
+
+Hesap numarası koddadır (`server/api/google-ads.mjs`); başka hesap için sunucunun `.env` dosyasına
+`GOOGLE_ADS_CUSTOMER_ID`.
+
+`GET /api/admin/ads/google?from=YYYY-MM-DD` salt okunur: yalnız Google'ın rapor adresini (`googleAds:search`) çağırır.
+
+**Olmayanlar:** Google, kartla ödeyen hesabın bakiyesini ve ödemelerini vermez. Bu reklamdan gelenlerin kaydı ve satın alması
+ölçülmez. TikTok sekmesindeki tahmin, aynı günlerde Google reklamı da sürüyorsa onun getirdiklerini de içerir.
