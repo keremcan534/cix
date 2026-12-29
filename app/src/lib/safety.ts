@@ -1,6 +1,8 @@
 // Scam and privacy check for private messages. It never blocks anyone: messages from others that look
 // like a scam get a warning under the bubble, and sending your own phone/IBAN asks once before it goes out.
 // Prototype heuristics; in production this runs on the server next to the moderation queue.
+import { withoutOwnLinks } from '@/lib/contact-filter';
+
 export type Risk = 'phone' | 'iban' | 'link' | 'offplatform' | 'money';
 
 const RULES: [Risk, RegExp][] = [
@@ -11,7 +13,8 @@ const RULES: [Risk, RegExp][] = [
   ['money', /(para (gönder|yolla|at)|havale|\beft\b|papara|doğrulama kodu|sms kodu|ucuz jeton|jeton sat(?![ıi]n)|hediye çeki|yatırım fırsatı|kripto)/i],
 ];
 
-export function scanMessage(text: string): Risk[] {
+export function scanMessage(message: string): Risk[] {
+  const text = withoutOwnLinks(message);
   // `/i` doesn't pair the Turkish İ/i and I/ı, so also test the Turkish lower-case text ("İnstagram", "KRİPTO").
   const lower = text.toLocaleLowerCase('tr-TR');
   return RULES.filter(([, re]) => re.test(text) || re.test(lower)).map(([k]) => k);

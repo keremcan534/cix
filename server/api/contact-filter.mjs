@@ -198,6 +198,10 @@ export const DEFAULT_RULES = {
     'video', 'media', 'news', 'network', 'digital', 'agency', 'studio', 'games', 'fans', 'tube', 'cam', 'webcam',
   ],
   wordyTlds: ['al', 'be', 'gg', 'su', 'in', 'es', 'us', 'by'],
+  // Our own addresses pass: the site ('similarclub.online/iphone.html', also with www) and our Google Play page (owners,
+  // 29 Dec 2026). Only as typed here: no look-alike letters, no other subdomain, nothing after the name but its path.
+  // What follows the name is still checked ('similarclub.online/@ayse').
+  ownLinks: ['similarclub.online', 'play.google.com/store/apps/details?id=com.similarclub.app'],
   linkTriggers: ['adres', 'site', 'link', '=web', 'websit', '=url', 'tikla', 'domain'],
   spacedTlds: ['com', 'org', 'info', 'biz', 'xyz'],
   spelledTlds: ['com', 'kom', 'net', 'org', 'info', 'biz', 'xyz'],
@@ -413,6 +417,8 @@ function compile(R) {
     ordinary: new Map(Object.entries(R.ordinary).map(([w, list]) => [w, wordTest(list)])),
     allowWords: wordTest(R.allowWords),
     phrases: Object.entries(R.phrases).flatMap(([category, list]) => list.map((p) => ({ category, re: new RegExp(`(?<![a-z0-9])(?:${p})`) }))),
+    // The name must end there: the text's end, a space, its path, a sentence's punctuation or a Turkish suffix.
+    ownLinks: new RegExp(`(?<![\\p{L}\\p{N}_.@/:%=&+-])(?:https?://)?(?:www\\.)?(?:${R.ownLinks.map(esc).join('|')})(?=$|[\\s/?#&]|[.,!?;:)\\]"'’…]+(?:\\s|$)|['’]\\p{L})`, 'giu'),
     phoneContext: wordTest(R.phoneContext),
     bankContext: wordTest(R.bankContext),
     accountContext: wordTest(R.accountContext),
@@ -990,7 +996,7 @@ const ASKS_PHONE =
  */
 export function checkText(text, rules = active, { allowPhone = false, noAsk = false } = {}) {
   const C = compile(rules);
-  const cased = toLatin(text);
+  const cased = toLatin(String(text ?? '').replace(C.ownLinks, ' '));
   const lower = cased.toLowerCase().replace(/ı/g, 'i');
   if (!/[a-z0-9@]/.test(lower)) return OK;
   const tokens = wordsOf(lower);
