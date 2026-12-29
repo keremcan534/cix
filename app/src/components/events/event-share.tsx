@@ -2,26 +2,86 @@
 // line and the links that open the event (lib/links: similarclub://?etkinlik=ID, and the web build), and "Arkadaşına
 // gönder" sends it as a direct message to someone I follow or write to, the way a room is shared (components/room/
 // community ShareRoomSheet). The message carries the event (server/api/messages.mjs): newer apps draw its card, older
-// ones show the words. The demo keeps the message on this phone.
+// ones show the words. The room's owner and its Süper Yöneticileri also put it on their own Anlar ("Anında paylaş"), once
+// per event, with a note if they like (server/api/moments.mjs). The demo keeps the message on this phone.
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { KeyboardAvoid } from '@/components/keyboard-avoid';
 import { Text, TextInput } from '@/components/text';
-import { Avatar } from '@/components/ui';
+import { Avatar, Button } from '@/components/ui';
 import { USERS, isServerId, userById } from '@/data/mock';
 import { showAlert } from '@/lib/alert';
 import * as api from '@/lib/api';
 import { eventMessageText, eventShareText } from '@/lib/events';
 import { shareLink } from '@/lib/links';
-import { liveMode } from '@/lib/live';
+import { liveMode, message } from '@/lib/live';
 import { liveDm } from '@/lib/live/messages';
+import { postEvent } from '@/lib/live/moment-list';
 import { useApp } from '@/store';
 import { SCRIM, makeStyles, useTheme } from '@/theme';
 
-export function EventShareSheet({ e, onClose }: { e: api.EventItem; onClose: () => void }) {
+/** The longest note beside an event on Anlar (server/api/moments.mjs NOTE_MAX). */
+const NOTE_MAX = 300;
+
+/** "Anında paylaş": opens to a note and its button; once posted it says so. */
+function PostRow({ e, onPosted }: { e: api.EventDetail; onPosted: (post: string) => void }) {
+  const { colors, semantic } = useTheme();
+  const styles = useStyles();
+  const { bump } = useApp();
+  const [open, setOpen] = useState(false);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  // A post sent again after a failure keeps its request id, so the server stores it once.
+  const ref = useRef<string | null>(null);
+  if (e.post)
+    return (
+      <View style={styles.external}>
+        <Ionicons name="checkmark-circle" size={20} color={semantic.success} />
+        <View style={{ flex: 1 }}>
+          <Text style={styles.name}>Anında paylaşıldı</Text>
+          <Text style={styles.dim}>Kartı etkinlikle birlikte güncellenir.</Text>
+        </View>
+      </View>
+    );
+  const post = async () => {
+    if (busy) return;
+    setBusy(true);
+    ref.current ??= api.newRef();
+    try {
+      const m = await postEvent(e.id, note.trim(), ref.current);
+      ref.current = null;
+      bump('moments');
+      onPosted(m.id);
+    } catch (err) {
+      showAlert('Anında paylaşılamadı', message(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <View style={[styles.external, { flexDirection: 'column', alignItems: 'stretch' }]}>
+      <Pressable onPress={() => setOpen((o) => !o)} style={styles.postHead} accessibilityRole="button" accessibilityState={{ expanded: open }}>
+        <Ionicons name="aperture-outline" size={20} color={colors.primaryText} />
+        <View style={{ flex: 1 }}>
+          <Text style={styles.name}>Anında paylaş</Text>
+          <Text style={styles.dim}>Etkinlik kartı Anlar’da senin adınla görünür.</Text>
+        </View>
+        <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={colors.textDim} />
+      </Pressable>
+      {open && (
+        <>
+          <TextInput value={note} onChangeText={setNote} placeholder="Bir not ekle (isteğe bağlı)" placeholderTextColor={colors.textDim} style={[styles.input, styles.note]} maxLength={NOTE_MAX} multiline />
+          <Button title="Anında paylaş" icon="send" small onPress={post} disabled={busy} />
+        </>
+      )}
+    </View>
+  );
+}
+
+export function EventShareSheet({ e, onClose, onPosted }: { e: api.EventDetail; onClose: () => void; onPosted: (post: string) => void }) {
   const { following, conversations, blocked, sendMessage, markMessageSent, setMessageFailed } = useApp();
   const { colors } = useTheme();
   const styles = useStyles();
@@ -70,6 +130,7 @@ export function EventShareSheet({ e, onClose }: { e: api.EventItem; onClose: () 
               <Ionicons name="close" size={22} color={colors.textDim} />
             </Pressable>
           </View>
+          {e.can.post && <PostRow e={e} onPosted={onPosted} />}
           <Pressable onPress={() => shareLink(eventShareText(e))} style={styles.external} accessibilityRole="button">
             <Ionicons name="share-social-outline" size={20} color={colors.primaryText} />
             <View style={{ flex: 1 }}>
@@ -111,6 +172,8 @@ const useStyles = makeStyles(({ colors, semantic, edge }) => ({
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   title: { color: colors.text, fontSize: 16, fontWeight: '800' },
   external: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.card, borderRadius: 14, padding: 12, borderWidth: 1, borderColor: colors.border },
+  postHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  note: { minHeight: 56, maxHeight: 110, textAlignVertical: 'top', backgroundColor: colors.bg },
   label: { color: colors.textDim, fontSize: 13, fontWeight: '700', marginTop: 4 },
   input: { backgroundColor: colors.card, borderRadius: 12, borderWidth: 1, borderColor: colors.border, color: colors.text, paddingHorizontal: 12, paddingVertical: 9, fontSize: 14 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 4 },

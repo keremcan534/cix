@@ -19,6 +19,9 @@ export type LiveMoment = {
   comments: number;
   liked: boolean;
   createdAt: string;
+  /** A room event its organiser shared (server/api/moments.mjs): its card, and the writer's own words. `text` says both, for older apps. */
+  event?: api.EventItem;
+  note?: string;
 };
 export type LiveComment = { id: string; author: MomentAuthor; text: string; likes: number; liked: boolean; createdAt: string };
 /** Whether I may post: Yankı Lv.`needLevel` (`need` points, I have `points`), or staff (server/api/moments.mjs). */
@@ -70,6 +73,20 @@ export async function post(text: string, image: PickedImage | null, topic: strin
   const r = await api.apiRequest<{ moment: LiveMoment }>('POST', '/api/moments', { text, ref, ...(imageUrl && { imageUrl }), ...(topic && { topic }) });
   if (r.moment.imageUrl) putMyFilled(owner, { photoPost: true });
   return r.moment;
+}
+
+/** A room event on my own Anlar, with an optional note (the server checks that I may). */
+export const postEvent = async (event: number, note: string, ref: string): Promise<LiveMoment> =>
+  (await api.apiRequest<{ moment: LiveMoment }>('POST', '/api/moments', { event, text: note, ref })).moment;
+
+const EVENT_STATES: api.EventState[] = ['draft', 'review', 'rejected', 'upcoming', 'live', 'ended', 'cancelled'];
+/** The event of a post, when the answer holds all its card draws; else null, and the post shows its `text`. */
+export function eventOf(m: Pick<LiveMoment, 'event'>): api.EventItem | null {
+  const e = m.event as Partial<api.EventItem> | null | undefined;
+  const ok =
+    !!e && Number.isSafeInteger(e.id) && typeof e.title === 'string' && typeof e.theme === 'string' && typeof e.stateLabel === 'string' &&
+    EVENT_STATES.includes(e.state as api.EventState) && !Number.isNaN(Date.parse(e.startsAt ?? '')) && typeof e.room?.title === 'string' && typeof e.category?.id === 'string';
+  return ok ? (e as api.EventItem) : null;
 }
 
 export async function remove(id: string) {

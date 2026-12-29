@@ -199,6 +199,38 @@ async function accessOf(e, me) {
   return { admin, rank, owner, organiser: owner || (rank >= 2 && e.created_by === me.id) };
 }
 
+/**
+ * Whether `me` may put row `e` on their own Anlar: its room's owner or a Süper Yönetici of the room (owners, 29 Dec
+ * 2026), while it is still to come or running.
+ */
+const mayPost = (rank, state) => rank >= 2 && (state === 'upcoming' || state === 'live');
+
+/** The event a new Anlar post carries ({ id }), checked for `me`; an error in words when they may not post it. */
+export async function eventToPost(v, me) {
+  const e = await rowOf(v, me.id);
+  const a = await accessOf(e, me);
+  if (a.rank < 2) throw new HttpError(403, 'Etkinliği anında yalnız oda sahibi ve Süper Yönetici paylaşabilir');
+  if (!mayPost(a.rank, stateOf(e))) throw new HttpError(409, 'Yalnız yaklaşan ya da süren etkinlik paylaşılabilir');
+  return { id: Number(e.id) };
+}
+
+/**
+ * The events `ids` as an Anlar post's card draws them for `me` (id → view). `shareText`: the sentence an app that
+ * doesn't know the card shows in its place, with the event as it is now (moments.mjs).
+ */
+export async function eventCards(ids, me) {
+  if (!ids.length) return new Map();
+  const r = await db.query(`${SELECT} WHERE e.id = ANY($2::bigint[])`, [me, ids]);
+  return new Map(r.rows.map((e) => [String(e.id), { card: view(e), shareText: postText(e) }]));
+}
+function postText(e) {
+  const state = stateOf(e);
+  if (state === 'cancelled') return `📅 “${e.title}” etkinliği iptal edildi.`;
+  if (state === 'ended') return `📅 “${e.title}” etkinliği sona erdi.`;
+  if (state === 'live') return `📅 “${e.title}” etkinliği şu an “${e.room_title}” odasında sürüyor.`;
+  return `📅 “${e.title}” etkinliği: ${trTime(e.starts_at)}, “${e.room_title}” odasında.`;
+}
+
 /** One event with what `me` may do with it (and, for its staff and admins, its history). */
 async function detail(id, me) {
   const e = await rowOf(id, me.id);
@@ -219,6 +251,7 @@ async function detail(id, me) {
       end: (a.rank >= 2 || a.admin) && state === 'live',
       reserve: state === 'upcoming' && e.reservation && !e.room_closed && !['confirmed'].includes(e.my_reservation ?? ''),
       people: a.rank >= 1 || a.admin,
+      post: mayPost(a.rank, state),
     },
     // Start window, so the button can say when it opens.
     startFrom: iso(new Date(e.starts_at).getTime() - 10 * MINUTE),
@@ -231,6 +264,8 @@ async function detail(id, me) {
   out.reminders = r.reminders;
   // Taken down by the platform (not cancelled by its organiser): a shared link says so.
   out.removed = e.status === 'cancelled' && (await db.query("SELECT 1 FROM event_log WHERE event_id = $1 AND action = 'remove' LIMIT 1", [e.id])).rowCount > 0;
+  // My Anlar post of it (null: none), for those who may post it.
+  if (a.rank >= 2) out.post = (await db.query('SELECT id::text FROM moments WHERE author = $1 AND event_id = $2 AND deleted_at IS NULL', [me.id, e.id])).rows[0]?.id ?? null;
   if (a.rank >= 1 || a.admin) {
     out.enteredBy = enteredBy(e);
     const h = await db.query('SELECT l.action, l.detail, l.created_at, u.name FROM event_log l LEFT JOIN users u ON u.id = l.actor WHERE l.event_id = $1 ORDER BY l.id DESC LIMIT 30', [e.id]);
