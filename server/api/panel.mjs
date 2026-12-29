@@ -227,6 +227,8 @@ export const PANEL_ROUTES = new Set([
   'GET /api/admin/users/summary',
   // Muhasebe › Reklam ödemeleri (ad-cohort.mjs): an ad's audience in counts, beside an earlier week.
   'GET /api/admin/ads/cohort',
+  // The same page and Ana panel's Google Ads box (google-ads.mjs): the ad account's cost and results, read only.
+  'GET /api/admin/ads/google',
   // Ana panel › Ücretsiz verilen coin (free-coins.mjs): the coins given without a payment, by source, and their worth.
   'GET /api/admin/economy/free-coins',
   // Jeton Ekonomisi ve Satış Tahmini (coin-economy.mjs): coins day by day, who buys when, and the sales expected next.

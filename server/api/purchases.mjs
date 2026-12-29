@@ -94,16 +94,20 @@ export const purchaseOptions = (e = env) => ({
 });
 
 // --- Google Play ------------------------------------------------------------------------------------------
-let googleToken = { value: '', until: 0 };
+const PLAY_SCOPE = 'https://www.googleapis.com/auth/androidpublisher';
+/** One token for each scope: scope → { value, until }. */
+const googleTokens = new Map();
 
 /** The Play Developer API base for our app (purchases, voided purchases). */
 export const googleAppUrl = () => `${GOOGLE_API}/androidpublisher/v3/applications/${PACKAGE}`;
 
-export async function googleAccessToken() {
-  if (googleToken.until > Date.now()) return googleToken.value;
+/** The service account's token, good for `scope` alone (the ad report asks for its own: google-ads.mjs). */
+export async function googleAccessToken(scope = PLAY_SCOPE) {
+  const kept = googleTokens.get(scope);
+  if (kept?.until > Date.now()) return kept.value;
   const sa = JSON.parse(env.GOOGLE_SERVICE_ACCOUNT);
   const now = Math.floor(Date.now() / 1000);
-  const body = `${b64url({ alg: 'RS256', typ: 'JWT' })}.${b64url({ iss: sa.client_email, scope: 'https://www.googleapis.com/auth/androidpublisher', aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 })}`;
+  const body = `${b64url({ alg: 'RS256', typ: 'JWT' })}.${b64url({ iss: sa.client_email, scope, aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 })}`;
   const assertion = `${body}.${crypto.sign('sha256', Buffer.from(body), sa.private_key).toString('base64url')}`;
   const r = await fetch(GOOGLE_TOKEN_URL, {
     method: 'POST',
@@ -113,8 +117,8 @@ export async function googleAccessToken() {
   });
   const j = await r.json();
   if (!r.ok) throw new Error(`google token ${r.status} ${j.error ?? ''}`);
-  googleToken = { value: j.access_token, until: Date.now() + (j.expires_in - 120) * 1000 };
-  return googleToken.value;
+  googleTokens.set(scope, { value: j.access_token, until: Date.now() + (j.expires_in - 120) * 1000 });
+  return j.access_token;
 }
 
 async function verifyGoogle(u, productId, token) {
