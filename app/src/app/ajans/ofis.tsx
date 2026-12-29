@@ -73,6 +73,7 @@ import {
   type AgencyLeave,
 } from '@/lib/agency-net';
 import { bankSaleOf, bankSaleState } from '@/lib/agency-bank-sale';
+import { TEAM_SHOWN, teamCandidates } from '@/lib/agency-team';
 import { feeText, parseFee } from '@/lib/agency-leave-view';
 import { NoticeCard, UnverifiedTag } from '@/components/earn-verify-card';
 import { earningsCsv } from '@/lib/agency-export';
@@ -1054,11 +1055,14 @@ function Team({ c }: { c: Ctx }) {
   const q = useNet(c.name, () => agencyNet.staff(c.id), demoStaff, [c.id]);
   const people = useNet(c.name, () => agencyNet.streamers(c.id, 'direct'), () => demoStreamers(c.id, 'direct'), [c.id]);
   const [pick, setPick] = useState<string | null>(null);
+  const [find, setFind] = useState('');
   return (
     <NetState q={q}>
       {(d) => {
         const role = (rid: number | null) => d.roles.find((r) => r.id === rid);
-        const candidates = (people.data ?? []).filter((p) => !d.staff.some((s) => s.user.id === p.id));
+        const onTeam = d.staff.map((s) => s.user.id);
+        const candidates = teamCandidates(people.data ?? [], onTeam, '');
+        const found = teamCandidates(candidates, onTeam, find);
         return (
           <View style={{ gap: space.xl }}>
             <Text style={st.foot}>Ekip üyeleri yalnızca bu ajansta, verilen yetkilerle işlem yapabilir. Ödeme onayı ve oran değişikliği hiçbir ajans rolünde yoktur; bunlar merkezdedir.</Text>
@@ -1101,11 +1105,32 @@ function Team({ c }: { c: Ctx }) {
               <Section title="Ekibe ekle">
                 <Panel>
                   <Text style={ns.dim}>Ajansındaki yayıncılardan birini seç, sonra rolünü belirle.</Text>
-                  <ChoiceChips value={pick ?? ''} onChange={(v) => setPick(v || null)} options={candidates.slice(0, 12).map((p) => [p.id, p.name] as [string, string])} />
+                  <TextInput value={find} onChangeText={(t) => (setFind(t), setPick(null))} placeholder="ID ya da ad ile ara" placeholderTextColor={colors.textDim} style={st.search} autoCapitalize="none" autoCorrect={false} maxLength={40} accessibilityLabel="ID ya da ad ile ara" />
+                  {found.length === 0 ? (
+                    <Text style={ns.dim}>Bu ID ya da adla yayıncı yok.</Text>
+                  ) : (
+                    // Its own small window, so a long list doesn't push the roles off the screen.
+                    <ScrollView style={st.pickBox} nestedScrollEnabled keyboardShouldPersistTaps="handled">
+                      {found.slice(0, TEAM_SHOWN).map((p) => {
+                        const on = pick === p.id;
+                        return (
+                          <Pressable key={p.id} onPress={() => setPick(on ? null : p.id)} style={[st.pickRow, on && st.pickOn]} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={[p.name, p.no ? `ID ${p.no}` : null].filter(Boolean).join(', ')}>
+                            <Avatar uri={p.avatarUrl ?? undefined} name={p.name} size={28} />
+                            <Text style={st.pickName} numberOfLines={1}>
+                              {p.name}
+                            </Text>
+                            {!!p.no && <Text style={st.small}>ID {p.no}</Text>}
+                            {on && <Ionicons name="checkmark-circle" size={18} color={semantic.actionText} />}
+                          </Pressable>
+                        );
+                      })}
+                    </ScrollView>
+                  )}
+                  {found.length > TEAM_SHOWN && <Text style={st.foot}>{`İlk 50 yayıncı gösteriliyor (toplam ${found.length}). Diğerleri için ID ya da adla ara.`}</Text>}
                   {pick && (
                     <View style={{ gap: space.sm }}>
                       {d.roles.map((r) => (
-                        <ListRow key={r.id} icon="shield-checkmark-outline" title={r.name} subtitle={r.permissions.map((p) => PERM_TEXT[p] ?? p).join(', ')} onPress={() => runAction(c.demo, () => agencyNet.setStaff(c.id, pick, r.id), `${role(r.id)?.name ?? 'Rol'} olarak eklendi.`, () => (setPick(null), q.reload()))} />
+                        <ListRow key={r.id} icon="shield-checkmark-outline" title={r.name} subtitle={r.permissions.map((p) => PERM_TEXT[p] ?? p).join(', ')} onPress={() => runAction(c.demo, () => agencyNet.setStaff(c.id, pick, r.id), `${role(r.id)?.name ?? 'Rol'} olarak eklendi.`, () => (setPick(null), setFind(''), q.reload()))} />
                       ))}
                     </View>
                   )}
@@ -1128,6 +1153,11 @@ const st = tonedSheet({
   monogram: { width: 60, height: 60, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,95,162,0.14)', borderWidth: 1, borderColor: 'rgba(255,95,162,0.35)' },
   monoText: { color: semantic.action, fontSize: 26, fontFamily: fonts.display },
   search: { color: '#fff', fontSize: 15, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)' },
+  // Four rows and a half: the cut one shows there is more to scroll.
+  pickBox: { maxHeight: 198 },
+  pickRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingHorizontal: 8, borderRadius: 12 },
+  pickOn: { backgroundColor: 'rgba(255,95,162,0.14)' },
+  pickName: { flex: 1, minWidth: 0, color: '#fff', fontSize: 14, fontWeight: '600' },
   codeBox: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', paddingVertical: 4 },
   codeText: { color: '#fff', fontSize: 15, fontWeight: '800', letterSpacing: 0.6, fontVariant: ['tabular-nums'] },
   gauge: { flexDirection: 'row', gap: 4, paddingTop: 4 },
