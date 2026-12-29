@@ -88,6 +88,7 @@ export type ContactRules = {
   tlds: string[];
   wordyTlds: string[];
   linkTriggers: string[];
+  ownLinks: string[];
   spacedTlds: string[];
   spelledTlds: string[];
   ibanLengths: Record<string, number>;
@@ -266,6 +267,10 @@ export const DEFAULT_RULES: ContactRules = {
     'video', 'media', 'news', 'network', 'digital', 'agency', 'studio', 'games', 'fans', 'tube', 'cam', 'webcam',
   ],
   wordyTlds: ['al', 'be', 'gg', 'su', 'in', 'es', 'us', 'by'],
+  // Our own addresses pass: the site ('similarclub.online/iphone.html', also with www) and our Google Play page (owners,
+  // 29 Dec 2026). Only as typed here: no look-alike letters, no other subdomain, nothing after the name but its path.
+  // What follows the name is still checked ('similarclub.online/@ayse').
+  ownLinks: ['similarclub.online', 'play.google.com/store/apps/details?id=com.similarclub.app'],
   linkTriggers: ['adres', 'site', 'link', '=web', 'websit', '=url', 'tikla', 'domain'],
   spacedTlds: ['com', 'org', 'info', 'biz', 'xyz'],
   spelledTlds: ['com', 'kom', 'net', 'org', 'info', 'biz', 'xyz'],
@@ -429,6 +434,7 @@ type Compiled = {
   numberWords: Map<string, number>;
   numberJoiners: Set<string>;
   numberPlus: Set<string>;
+  ownLinks: RegExp;
   linkTriggers: RegExp;
   domain: RegExp;
   wordyDomain: RegExp;
@@ -528,6 +534,8 @@ function compile(R: ContactRules): Compiled {
     ordinary: new Map(Object.entries(R.ordinary).map(([w, list]): [string, RegExp] => [w, wordTest(list)])),
     allowWords: wordTest(R.allowWords),
     phrases: Object.entries(R.phrases).flatMap(([category, list]) => (list ?? []).map((p) => ({ category: category as WordCategory, re: new RegExp(`(?<![a-z0-9])(?:${p})`) }))),
+    // The name must end there: the text's end, a space, its path, a sentence's punctuation or a Turkish suffix.
+    ownLinks: new RegExp(`(?<![\\p{L}\\p{N}_.@/:%=&+-])(?:https?://)?(?:www\\.)?(?:${R.ownLinks.map(esc).join('|')})(?=$|[\\s/?#&]|[.,!?;:)\\]"'’…]+(?:\\s|$)|['’]\\p{L})`, 'giu'),
     phoneContext: wordTest(R.phoneContext),
     bankContext: wordTest(R.bankContext),
     accountContext: wordTest(R.accountContext),
@@ -1096,10 +1104,13 @@ const OK: ContactVerdict = Object.freeze({ ok: true });
 const refused = (category: ContactCategory): ContactVerdict => ({ ok: false, category });
 
 /** Whether `text` may be shown to other people; if not, the kind of contact detail it carries. */
+/** The text without our own addresses (DEFAULT_RULES.ownLinks), which are no contact detail and need no warning (lib/safety). */
+export const withoutOwnLinks = (text: unknown, rules: ContactRules = active) => String(text ?? '').replace(compile(rules).ownLinks, ' ');
+
 /** `allowPhone`: a phone number passes (a Coins Bank account's private messages, the server's same rule). */
 export function checkText(text: unknown, rules: ContactRules = active, { allowPhone = false }: { allowPhone?: boolean } = {}): ContactVerdict {
   const C = compile(rules);
-  const cased = toLatin(text);
+  const cased = toLatin(withoutOwnLinks(text, rules));
   const lower = cased.toLowerCase().replace(/ı/g, 'i');
   if (!/[a-z0-9@]/.test(lower)) return OK;
   const tokens = wordsOf(lower);
