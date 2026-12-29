@@ -14,6 +14,7 @@ import { Button } from '@/components/ui';
 import { showAlert } from '@/lib/alert';
 import { mixWithVoices } from '@/lib/audio-mode';
 import { tapHaptic } from '@/lib/haptics';
+import { useHushRoom } from '@/lib/other-sound';
 import { getSession } from '@/lib/room-session';
 import { VOICE_MAX_MS, VOICE_MIN_MS, recordingLeft, voiceBars, voiceClock, type VoiceIntro } from '@/lib/voice-intro-core';
 import { makeStyles, SCRIM, useTheme } from '@/theme';
@@ -41,6 +42,7 @@ function Bars({ seed, played, n = 28 }: { seed: string; played: number; n?: numb
 export function useVoicePlayer(voice: VoiceIntro) {
   const player = useAudioPlayer({ uri: voice.url });
   const st = useAudioPlayerStatus(player);
+  useHushRoom(st.playing);
   const total = st.duration > 0 ? st.duration * 1000 : voice.ms;
   const at = st.currentTime * 1000;
   const played = st.playing || at > 0 ? Math.min(1, total ? at / total : 0) : 0;

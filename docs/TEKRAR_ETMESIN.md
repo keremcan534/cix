@@ -30,6 +30,10 @@ kararı değiştirirlerse satır da değişir. Kişi, ajans ya da oda bilgisi ya
   sırasında kimse odadan, mikrofondan ya da uygulamadan düşmez. Arama sürerken
   oda sesi o telefonda susar, bitince aramadan önceki düzeyiyle döner. Uygulama içi arama kuralı ayrıdır, ona dokunulmaz.
   Oyun arama değildir: oyun oynarken odanın sesi susmaz, mikrofon kapalı kalmaz.
+- Odadayken sesli mesaj dinlenir, odadan çıkmak gerekmez: çalarken o telefonda oda susar ve mikrofon durur, bitince ikisi de
+  eski hâline kendiliğinden döner. Müzik ve video odayı susturmaz.
+- iPhone'da uygulamadan çıkınca oda mikrofonu susar, dönünce kendiliğinden açılır (WhatsApp'a kaydedilen sesi oda duymasın);
+  oda duyulmaya devam eder. Android'de arka planda konuşma sürer.
 - Müziğe dokunan bir iş ses ayarlarını bozmaz. Herkes müzik listesinde yalnız kendi eklediğini görür.
 - Çalma listesi telefondaki şarkılara kısayoldur: en çok 200, çalınca ya da oda kapanınca silinmez, sunucuda yer tutmaz.
   Müzik penceresinin görünüşü istenmeden değiştirilmez. Müzik çubuğunda çalan kişinin adı hep görünür; yer yetmezse

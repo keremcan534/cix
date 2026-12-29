@@ -88,19 +88,21 @@ export const gridBeside = (i: number, count: number, cols: number): { next?: Bes
   prev: cols > 1 && i > 0 && i < count && i % cols !== 0 ? { index: i - 1, gap: 0 } : undefined,
 });
 
+/** The room a couple room's own heart takes between its two main seats (components/room/stage-layout). */
+export const PAIR_HEART = 30;
+
 /**
- * A layout row's neighbours (the row's slots in drawing order, left to right): two mics side by side, neither the host's
- * own seat (a main or video slot has none). `gap`: the row's gap between seats.
+ * A layout row's neighbours (the row's slots in drawing order, left to right): two mics side by side, the host's among
+ * them when it stands in the row (mics 1 and 2: the owners, 30 Dec 2026), or a couple room's two main seats, with that
+ * room's heart between them. A video tile has none: it cuts what passes its edge. `gap`: the row's gap between seats.
  */
-export function rowBeside(row: readonly { index: number; kind: string; host?: boolean }[], k: number, gap: number): { next?: Beside; prev?: Beside } {
-  const x = row[k];
-  const mic = (y: (typeof row)[number] | undefined) => !!y && y.kind === 'mic' && !y.host;
-  const next = row[k + 1];
-  const prev = row[k - 1];
-  return {
-    next: mic(x) && mic(next) ? { index: next.index, gap } : undefined,
-    prev: mic(x) && mic(prev) ? { index: prev.index, gap } : undefined,
+export function rowBeside(row: readonly { index: number; kind: string }[], k: number, gap: number): { next?: Beside; prev?: Beside } {
+  const beside = (x: (typeof row)[number] | undefined, y: (typeof row)[number] | undefined): Beside | undefined => {
+    if (!x || !y || x.kind !== y.kind) return undefined;
+    if (x.kind === 'mic') return { index: y.index, gap };
+    return x.kind === 'main' ? { index: y.index, gap: PAIR_HEART + 2 * gap } : undefined;
   };
+  return { next: beside(row[k], row[k + 1]), prev: beside(row[k], row[k - 1]) };
 }
 
 /**

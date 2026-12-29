@@ -441,7 +441,7 @@ Bunlar Faz 3–5'te gelir. Ortak görev, oyun, anı ve etkinlik puanları da kay
 - **Sohbet teması** (Lv4): partnerinizle sohbetin arkasında çiftin seçtiği kapağın renkleri durur.
 - **Çift mikrofon bağlantısı** (Lv4):
   - İki partner **aynı sırada yan yana** oturunca (ör. 3 ile 4 numara) koltukları arasında seviyelerine göre bir bağ çizilir. Ortada ilişkinin kalbi ve Kalp seviyesi durur.
-  - Yan yana değillerse hiçbir şey çizilmez: aynı sırada uzak, alt alta, çapraz ya da bir sıranın sonu ile alttaki sıranın başı. Ev sahibi koltuğu, video ve ana yuvalar, videonun yanındaki sütun da sayılmaz. (Sahipler, 30 Kasım 2026: önce koltuk fark etmeden çiziliyordu; 6–7 çiftli odada sahne karmakarışık oluyordu.)
+  - Yan yana değillerse hiçbir şey çizilmez: aynı sırada uzak, alt alta, çapraz ya da bir sıranın sonu ile alttaki sıranın başı. Video yuvaları ve videonun yanındaki sütun da sayılmaz. 1. mikrofon (ev sahibi koltuğu) sırada başkalarıyla duruyorsa ve Çift Odası'nın iki ana yuvası sayılır; orada çiftin işareti odanın kendi kalbinin yerine geçer (sahip, 30 Aralık 2026). (Sahipler, 30 Kasım 2026: önce koltuk fark etmeden çiziliyordu; 6–7 çiftli odada sahne karmakarışık oluyordu.)
   - Yan yana olmak, koltukların ekranda gerçekten çizildiği sıradır: klasik ızgarada o anki sütun sayısı, oda düzenlerinde düzenin satırları.
   - Görüntü (demo oda, telefon boyutu, örnek çiftlerle): `docs/iliski-tasarim/yanyana-mikrofon.jpg`. Yan yana Mert–Selin arasında kalp var. Çapraz oturan Elif–Defne ile arada boş koltuk olan Selin–Ayşe arasında hiçbir şey çizilmez.
   - Görünüşler (çizginin rengi ve kalınlığı): Lv4 ince pembe, Lv5 kırmızı, Lv6 kristal, Lv7 altın, Lv8 elmas, Lv9 sonsuzluk, Lv10 efsanevi. Lv7'den sonra bağ nefes alır.

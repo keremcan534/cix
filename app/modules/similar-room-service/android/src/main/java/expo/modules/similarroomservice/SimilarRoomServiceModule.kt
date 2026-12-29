@@ -30,6 +30,9 @@ class SimilarRoomServiceModule : Module() {
   // Calls outside the app, watched while a room is open (OutsideCalls): only touched on the UI thread.
   private var outsideCalls: OutsideCalls? = null
 
+  // Another app's short sounds, watched while a room is open (OtherSounds): only touched on the UI thread.
+  private var otherSounds: OtherSounds? = null
+
   // Kept for a watch that starts later: only touched on the UI thread.
   private var away = false
   private var ownMusic = false
@@ -67,7 +70,7 @@ class SimilarRoomServiceModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("SimilarRoomService")
 
-    Events("onBubble", "onOtherMic", "onOutsideCall")
+    Events("onBubble", "onOtherMic", "onOutsideCall", "onOtherSound")
 
     OnCreate {
       RoomAudioService.events = { action -> sendEvent("onBubble", mapOf("action" to action)) }
@@ -79,12 +82,14 @@ class SimilarRoomServiceModule : Module() {
       backgroundFrames.start()
       away = true
       outsideCalls?.away(true)
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) otherSounds?.away(true)
     }
 
     OnActivityEntersForeground {
       backgroundFrames.stop()
       away = false
       outsideCalls?.away(false)
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) otherSounds?.away(false)
     }
 
     OnActivityDestroys { backgroundFrames.stop() }
@@ -97,6 +102,8 @@ class SimilarRoomServiceModule : Module() {
         otherMics = null
         outsideCalls?.stop()
         outsideCalls = null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) otherSounds?.stop()
+        otherSounds = null
       }
     }
 
@@ -133,11 +140,32 @@ class SimilarRoomServiceModule : Module() {
       true
     }
 
+    // While on, onOtherSound { on } says when another app plays something short (a WhatsApp voice message) and when it is
+    // over (lib/other-sound). Nothing is told before Android 8.
+    Function("watchSounds") { on: Boolean ->
+      val ctx = appContext.reactContext
+      if (ctx == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return@Function false
+      UiThreadUtil.runOnUiThread {
+        try {
+          otherSounds?.stop()
+          otherSounds = if (on) OtherSounds(ctx) { playing -> sendEvent("onOtherSound", mapOf("on" to playing)) }.also {
+            it.away(away)
+            it.ownMusic(ownMusic)
+            it.start()
+          } else null
+        } catch (e: Exception) {
+          // Not watched: the room plays on beside it, as it did before.
+        }
+      }
+      true
+    }
+
     // The room's own music plays (components/room/room-music): OutsideCalls tells it apart from a game's sound.
     Function("ownMusic") { on: Boolean ->
       UiThreadUtil.runOnUiThread {
         ownMusic = on
         outsideCalls?.ownMusic(on)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) otherSounds?.ownMusic(on)
       }
       true
     }

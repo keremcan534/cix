@@ -5,6 +5,7 @@
 import { apiEnabled, ensureSignedIn, voiceToken } from '@/lib/api';
 import { effectsOnNewCameras } from '@/lib/camera-effects';
 import { createLiveKitEngine } from '@/lib/livekit-engine';
+import { watchSounds } from '@/lib/other-sound';
 import { watchOutsideCalls } from '@/lib/outside-call';
 import { engineEvent, getSession, phoneCall, setEngine, watchSession } from '@/lib/room-session';
 import { audioInBackground, checkCallMode, ensureWebRtc, holdAudio, micStarted, releaseAudio } from '@/lib/webrtc-globals';
@@ -25,6 +26,17 @@ export function setupVoice(name: () => string) {
     const s = getSession().session;
     if (s && s.status !== 'ended') calls.start();
     else calls.stop();
+  });
+  // A voice message played in WhatsApp: the room is quiet until it is over.
+  const sounds = watchSounds();
+  let open = false;
+  watchSession(() => {
+    const s = getSession().session;
+    const now = !!s && s.status !== 'ended';
+    if (now === open) return;
+    open = now;
+    if (now) sounds.start();
+    else sounds.stop();
   });
   setEngine(
     createLiveKitEngine({

@@ -5316,7 +5316,6 @@
  "Odadasın": "You're in a room",
  "Odadasın · ses ve mikrofon açık": "You're in a room · audio and mic on",
  "Odadayken ses kaydı yapılamaz. Önce odadan çık, sonra kaydet.": "You can't record while in a room. Leave the room first, then record.",
- "Odadayken sesli mesaj dinlenemez; oda sesiyle karışır. Odadan çıkınca dinle.": "You can't play voice messages while in a room; they mix with the room's sound. Listen after you leave.",
  "Odadayken sesli mesaj kaydedilemez. Önce odadan çık.": "You can't record a voice message while in a room. Leave the room first.",
  "Odalar": "Rooms",
  "Odalar Arası PK": "Cross-room PK",
@@ -6114,8 +6113,6 @@
  "Ses Odası": "Voice room",
  "Ses bağlantısı": "Voice connection",
  "Ses bağlantısı kurulamadı": "Couldn't connect to voice",
- "Ses başka bir uygulamada": "Sound is in another app",
- "Ses başka bir uygulamada.": "Sound is in another app.",
  "Ses dalgaları": "Voice waves",
  "Ses dalgası": "Voice wave",
  "Ses girişi": "Audio input",
@@ -10086,5 +10083,7 @@
  "İzin vermezsen liste, profilindeki şehre göre gelir.": "If you don't allow it, the list goes by the city in your profile.",
  "Şehrine göre gösteriliyor": "Showing by your city",
  "Kaydırarak oda değiştirme": "Swipe to change rooms",
- "Koltukları yukarı ya da aşağı kaydırınca oda değişir.": "Swiping the seats up or down changes the room."
+ "Koltukları yukarı ya da aşağı kaydırınca oda değişir.": "Swiping the seats up or down changes the room.",
+ "Başka bir ses dinliyorsun": "You are listening to something else",
+ "Başka bir ses dinliyorsun · oda sessizde": "Listening to something else · room muted"
 }

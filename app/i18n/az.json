@@ -5316,7 +5316,6 @@
  "Odadasın": "Otaqdasan",
  "Odadasın · ses ve mikrofon açık": "Otaqdasan · səs və mikrofon açıqdır",
  "Odadayken ses kaydı yapılamaz. Önce odadan çık, sonra kaydet.": "Otaqdaykən səs yazmaq olmur. Əvvəlcə otaqdan çıx, sonra yaz.",
- "Odadayken sesli mesaj dinlenemez; oda sesiyle karışır. Odadan çıkınca dinle.": "Otaqda olarkən səsli mesaj dinləmək olmur; otağın səsinə qarışır. Otaqdan çıxandan sonra dinlə.",
  "Odadayken sesli mesaj kaydedilemez. Önce odadan çık.": "Otaqda olarkən səsli mesaj yazmaq olmur. Əvvəlcə otaqdan çıx.",
  "Odalar": "Otaqlar",
  "Odalar Arası PK": "Otaqlararası PK",
@@ -6114,8 +6113,6 @@
  "Ses Odası": "Səs otağı",
  "Ses bağlantısı": "Səs bağlantısı",
  "Ses bağlantısı kurulamadı": "Səs bağlantısı qurulmadı",
- "Ses başka bir uygulamada": "Səs başqa tətbiqdədir",
- "Ses başka bir uygulamada.": "Səs başqa tətbiqdədir.",
  "Ses dalgaları": "Səs dalğaları",
  "Ses dalgası": "Səs dalğası",
  "Ses girişi": "Səs girişi",
@@ -10086,5 +10083,7 @@
  "İzin vermezsen liste, profilindeki şehre göre gelir.": "İcazə verməsən, siyahı profilindəki şəhərə görə gəlir.",
  "Şehrine göre gösteriliyor": "Şəhərinə görə göstərilir",
  "Kaydırarak oda değiştirme": "Sürüşdürərək otaq dəyişmə",
- "Koltukları yukarı ya da aşağı kaydırınca oda değişir.": "Yerləri yuxarı ya da aşağı sürüşdürəndə otaq dəyişir."
+ "Koltukları yukarı ya da aşağı kaydırınca oda değişir.": "Yerləri yuxarı ya da aşağı sürüşdürəndə otaq dəyişir.",
+ "Başka bir ses dinliyorsun": "Başqa bir səs dinləyirsən",
+ "Başka bir ses dinliyorsun · oda sessizde": "Başqa bir səs dinləyirsən · otaq səssizdir"
 }
