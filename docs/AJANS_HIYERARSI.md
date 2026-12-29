@@ -302,7 +302,7 @@ Ajans tarafı (`agency.mjs`):
 | `POST /api/agency/requests/respond` · `requests/cancel` | Daveti kabul/ret, isteği geri çek |
 | `POST /api/agency/transfer` | Ayrılma veya başka ajansa geçiş talebi |
 | `GET /api/agency/overview?id=` | Panel özeti: kazanç, oran, performans, bildirim |
-| `GET /api/agency/streamers?id=` | Ajansın kendi yayıncıları (`scope=sub` reddedilir); doğrulaması eksik olanda `verify: {state, blocked, day}` |
+| `GET /api/agency/streamers?id=` | Ajansın kendi yayıncıları (`scope=sub` reddedilir); doğrulaması eksik olanda `verify: {state, blocked, day}`. Silinmiş hesap `deleted: true` ile en sonda gelir (29 Ara 2026): kazanç listesinde durur, Ekip › Ekibe ekle'de çıkmaz. Uygulama ekibe eklenecek yayıncıyı bütün listeden, ID ya da adla aratır (`lib/agency-team.ts`). |
 | `GET /api/agency/subagencies?id=` | Getirilen ajanslar: yalnız ad ve durum |
 | `GET /api/agency/commissions?id=&kind=&format=csv` | Komisyon defteri, toplamlar, CSV |
 | `GET /api/agency/performance?id=` · `report?id=&group=` | Puan, kriterler, geçmiş; dönemsel rapor |

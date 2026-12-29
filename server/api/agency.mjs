@@ -301,7 +301,7 @@ async function perfOf(c, a, s) {
 
 /** The start of this day, week or month on Turkey's calendar (the periods the panel's totals use). */
 const since = (p) => `date_trunc('${p}', now() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul'`;
-const STREAMER_ROW = `SELECT ${checkStateSql('u')} AS check_state, m.streamer_id, m.agency_id, m.joined_at, m.method, m.contract, u.name, u.username, u.avatar_url, u.public_no::text AS public_no, u.phone IS NOT NULL AS verified,
+const STREAMER_ROW = `SELECT ${checkStateSql('u')} AS check_state, m.streamer_id, m.agency_id, m.joined_at, m.method, m.contract, u.name, u.username, u.avatar_url, u.public_no::text AS public_no, u.deleted_at IS NOT NULL AS deleted, u.phone IS NOT NULL AS verified,
     (SELECT coalesce(sum(e.diamonds), 0) FROM income_events e WHERE e.streamer_id = m.streamer_id AND e.occurred_at >= greatest(m.joined_at, now() - interval '30 days')) AS d30,
     (SELECT coalesce(sum(e.diamonds), 0) FROM income_events e WHERE e.streamer_id = m.streamer_id AND e.occurred_at >= greatest(m.joined_at, ${since('week')})) AS d_week,
     (SELECT coalesce(sum(e.diamonds), 0) FROM income_events e WHERE e.streamer_id = m.streamer_id AND e.occurred_at >= greatest(m.joined_at, ${since('month')})) AS d_month,
@@ -315,6 +315,8 @@ const streamerView = (r) => ({
   username: r.username,
   // The 8-digit ID the app shows (Özet's search by ID, owners 26 Nov 2026).
   no: r.public_no ?? null,
+  // A deleted account: her earnings stay in the lists, she can't be put on the team (Ekip, owners 29 Dec 2026).
+  deleted: r.deleted,
   avatarUrl: r.avatar_url,
   agencyId: r.agency_id,
   joinedAt: r.joined_at,
@@ -604,7 +606,8 @@ export const agencyRoutes = {
     if (!['direct', 'sub'].includes(scope)) bad('Geçersiz kapsam');
     const a = await agencyFor(db, x, url.searchParams.get('id'), scope === 'sub' ? 'subagencies.view' : 'streamers.view');
     if (scope === 'sub') throw new HttpError(403, SUBS_HIDDEN);
-    const r = await db.query(`${STREAMER_ROW} WHERE m.agency_id = $1 AND m.ended_at IS NULL ORDER BY m.joined_at DESC LIMIT 500`, [a.id, x.s.performance.active_days]);
+    // Deleted accounts last: apps up to 1.2.11 offer only the first 12 of these in Ekip › Ekibe ekle.
+    const r = await db.query(`${STREAMER_ROW} WHERE m.agency_id = $1 AND m.ended_at IS NULL ORDER BY u.deleted_at IS NOT NULL, m.joined_at DESC LIMIT 500`, [a.id, x.s.performance.active_days]);
     return { scope, streamers: r.rows.map((row) => ({ ...streamerView(row), agencyName: a.name })) };
   },
 
