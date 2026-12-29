@@ -20,7 +20,7 @@ import { reportLevel } from '@/lib/live/voice-level';
 import { seatHeal } from '@/lib/live/seat-claims';
 import { levelChanges } from '@/lib/live/pace';
 import type { EngineEvent } from '@/lib/room-session';
-import { setAiDenoise, setPhoneNoiseSuppressor } from '../../modules/similar-denoise';
+import { plainMicAvailable, roomVoicesOut, setAiDenoise, setPhoneNoiseSuppressor, setPlainMic } from '../../modules/similar-denoise';
 import { preferDjInput } from '../../modules/similar-dj-input';
 import { micDenied } from '@/lib/mic-denied';
 import { MIC_BACK_MS, holdSender, micHeld, senderHeld, type MicSender } from '@/lib/mic-yield';
@@ -92,6 +92,14 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
   // where the phone lets it, its own noise suppressor off too (at once on a mic that records; one opened later is
   // captured without it). The mic in use is captured again with it at once.
   let raw = false;
+  // "Hoparlörden çalanı duyur" (lib/room-session setSpeakerMusic): captured like Ham mikrofon, but the room's own voices,
+  // which my speaker plays, are taken out of it in software, or everyone would hear themselves back.
+  let speaker = false;
+  const bare = () => raw || speaker;
+  // Both open the mic as a plain recording on Android: as a phone call, many phones take out what their speaker plays.
+  // Never with DJ modu or Telefon sesi, and only while I send: a 1v1 call's mic opens as it always did.
+  // Elsewhere (iPhone, an older app) nothing of this happens: Ham mikrofon stays as it was.
+  const plain = () => bare() && !dj && plainMicAvailable();
   const RAW = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
   // DJ modu (lib/live/dj-live, server/api/dj-live.mjs): a mixer through the mic, sent as it is (RAW), at music quality,
   // from the input the DJ picked; on the web in stereo. It always comes with a new mic track (publish options are set
@@ -104,16 +112,24 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
   /** A mixer is on the mic: no voice processing. Not with Telefon sesi. */
   const mixer = () => !!dj && !dj.phone;
   const capture = () => {
-    if (!dj || dj.phone) return raw ? RAW : CAPTURE;
+    if (!dj || dj.phone) return bare() ? RAW : CAPTURE;
     return { ...RAW, ...(cfg.stereoCapture ? { channelCount: 2 } : {}), ...(dj.deviceId ? { deviceId: dj.deviceId } : {}) };
   };
   const publishing = () =>
     dj ? { audioPreset: { maxBitrate: djKbps(dj.kbps) * 1000 }, dtx: false, red: false, ...(cfg.stereoCapture ? { forceStereo: true } : {}) } : undefined;
   const voiceProcessing = () => {
-    setAiDenoise(denoise && !raw && !mixer());
-    setPhoneNoiseSuppressor(!raw && !mixer());
+    setAiDenoise(denoise && !bare() && !mixer());
+    setPhoneNoiseSuppressor(!bare() && !mixer());
+    setPlainMic(plain() && s.publishing);
   };
   let restarting: Promise<void> = Promise.resolve();
+  /** A plain mic turned off is let go rather than muted: a call's mic, or mine later, must not go on with its recording. */
+  let letGo = false;
+  /** Once a mic is open: the room's voices out of it, while the speaker's music goes. */
+  const clean = (track: LocalAudioTrack | undefined) => {
+    const id = speaker && !dj ? track?.mediaStreamTrack?.id : undefined;
+    if (id) roomVoicesOut(id);
+  };
   // "Konuşma sesi", or 0 while "Oda sesi" is off (lib/room-session): every remote voice plays at this volume, new ones too.
   let volume = 1;
   // At 0 the voice is switched off too, not only turned down: a phone that resets its volume by itself (a new
@@ -229,10 +245,12 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
   };
   const sendMic = (r: Room, on: boolean) => {
     if (r.state !== ConnectionState.Connected) return;
+    if (on) setPlainMic(plain());
     r.localParticipant.setMicrophoneEnabled(on, on ? capture() : undefined, on ? publishing() : undefined).then(() => {
       // A mic turned off while away is let go; one published anew (a reconnect) records until told otherwise.
       if (away) void syncHold(r);
       if (!on) return;
+      clean(r.localParticipant.getTrackPublication(Track.Source.Microphone)?.track as LocalAudioTrack | undefined);
       cfg.onMicStarted?.();
       void wakeMic(r);
     }, (e) => {
@@ -291,7 +309,7 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
       if (volume === 0) applyVolume(r);
       // The AI denoise goes into the mic's path once the voice engine has started (Android; no-op elsewhere).
       // Not in "Ham mikrofon": it used to come back on for singers at every room they joined (güncelleme 6).
-      setAiDenoise(denoise && !raw && !mixer());
+      setAiDenoise(denoise && !bare() && !mixer());
       // Browsers block sound until a user gesture; opening a room is one, so this usually succeeds at once.
       await r.startAudio().catch(() => {});
       if (s.publishing) setMic(r, true);
@@ -535,6 +553,25 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
       })
       .catch((e) => fail('Mikrofon', e));
   }
+  /** Ham mikrofon or the speaker's music switched: the mic in use is captured again as it is now. */
+  function recapture() {
+    voiceProcessing();
+    // In DJ modu the mic is sent without processing anyway.
+    if (mixer()) return;
+    const r = room;
+    const track = r?.localParticipant.getTrackPublication(Track.Source.Microphone)?.track as LocalAudioTrack | undefined;
+    if (!r || !track) return;
+    // One capture after another: two quick switches never race over the mic.
+    restarting = restarting
+      .then(async () => {
+        if (room !== r) return;
+        // Muted: let go, so the next one opens as it is now.
+        if (!s.publishing && plainMicAvailable()) return void (await r.localParticipant.unpublishTrack(track, true));
+        await track.restartTrack(capture());
+        clean(track);
+      })
+      .catch((e) => fail('Mikrofon', e));
+  }
   /** DJ modu off: asked (why null) or by itself (left the mic, the server, the room). The other phones' bar goes too. */
   function stopDj(why: DjStop | null) {
     if (!dj) return;
@@ -582,6 +619,8 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
       stopWatching();
       s.publishing = false;
       s.roomId = null;
+      // The next mic may be a 1v1 call's or a voice message's: as the voice engine opens it.
+      setPlainMic(false);
       seat = null;
       camera = false;
       pendingSeats = [];
@@ -611,7 +650,20 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
       if (on === s.publishing) return;
       if (on) s.publishStarts++;
       s.publishing = on;
-      if (room) setMic(room, on);
+      const r = room;
+      if (!on && plain()) {
+        setPlainMic(false);
+        if (r) setMic(r, false);
+        letGo = true;
+        restarting = restarting
+          .then(async () => {
+            letGo = false;
+            const track = r?.localParticipant.getTrackPublication(Track.Source.Microphone)?.track as LocalAudioTrack | undefined;
+            if (r && room === r && !s.publishing && track) await r.localParticipant.unpublishTrack(track, true);
+          })
+          .catch((e) => fail('Mikrofon', e));
+      } else if (r && (letGo || plain())) restarting = restarting.then(() => void (room === r && s.publishing === on && setMic(r, on)));
+      else if (r) setMic(r, on);
     },
     setCamera(on) {
       if (!s.roomId) on = false;
@@ -626,7 +678,7 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
     setNoiseSuppression(on) {
       // The AI denoise cleans what the phone's own suppression leaves (fans, traffic, keyboards), at once.
       denoise = on;
-      setAiDenoise(on && !raw && !mixer());
+      setAiDenoise(on && !bare() && !mixer());
     },
     setDjMode(next) {
       if (!next) return stopDj(null);
@@ -643,14 +695,12 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
     setRawMic(on) {
       if (raw === on) return;
       raw = on;
-      voiceProcessing();
-      // In DJ modu the mic is sent without processing anyway.
-      if (mixer()) return;
-      const r = room;
-      const track = r?.localParticipant.getTrackPublication(Track.Source.Microphone)?.track as LocalAudioTrack | undefined;
-      if (!r || !track) return;
-      // One capture after another: two quick switches never race over the mic.
-      restarting = restarting.then(() => (room === r ? track.restartTrack(capture()) : undefined)).catch((e) => fail('Mikrofon', e));
+      recapture();
+    },
+    setSpeakerMusic(on) {
+      if (speaker === on) return;
+      speaker = on;
+      recapture();
     },
     setOutsideCall(on) {
       if (on === call) return;

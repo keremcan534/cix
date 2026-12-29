@@ -57,6 +57,8 @@ export type RoomSession = {
    * a new visit (leaving, another room, the app opened again) starts with the sound on.
    */
   soundOff: boolean;
+  /** "Hoparlörden çalanı duyur" is on: until I leave the mic or the room. */
+  speakerMusic: boolean;
   reconnectAttempt: number;
   /** The voice connection was up at least once in this session. Until then a failure is "could not connect",
    *  never "the connection dropped", and nothing on screen is a stale copy of what was loaded. */
@@ -179,6 +181,7 @@ function syncEngine() {
   const s = state.session;
   // Before the mic: in a call the phone stops recording for the room, and after it records again before the mic opens.
   engine.setOutsideCall?.(s?.interruption === 'phone_call');
+  engine.setSpeakerMusic?.(!!s && s.status !== 'ended' && s.speakerMusic);
   engine.setPublishing(!!s && s.status !== 'ended' && micSending(s));
   if (s) engine.setRoute(s.route);
   syncVolume();
@@ -229,6 +232,7 @@ function start(roomId: string, info: { title: string; cover: string; via?: strin
     // Every entry starts with the room's sound on (owners, 19 Dec 2026). Turned off, it stays off for this whole visit:
     // the background, the mini card, the locked screen and a lost connection are the same visit.
     soundOff: false,
+    speakerMusic: false,
     reconnectAttempt: 0,
     everConnected: false,
     miniHidden: false,
@@ -299,12 +303,21 @@ export function reportRoomState(roomId: string, p: Partial<Pick<RoomSession, 'se
   if ((Object.keys(p) as (keyof typeof p)[]).every((k) => s[k] === p[k])) return;
   // Taken off the mic during an outside call: the call's end must not open it, nor a later mic (owners, 27 Dec 2026).
   const takenOff = p.seated === false && s.seated && onOutsideCall(s);
-  patchSession(takenOff ? { ...p, micWant: false } : p);
+  patchSession({ ...p, ...(takenOff && { micWant: false }), ...(p.seated === false && { speakerMusic: false }) });
 }
 export function setMicWant(on: boolean) {
   const s = state.session;
   if (!s || s.status === 'ended' || s.micWant === on) return;
   patchSession({ micWant: on });
+}
+/**
+ * "Hoparlörden çalanı duyur" (components/room/speaker-music): what another app plays on this phone's speaker goes with my
+ * voice. Only on a mic, and only for this stay on it: forgotten on, it would take the cleaning off my voice in every room.
+ */
+export function setSpeakerMusic(on: boolean) {
+  const s = state.session;
+  if (!s || s.status === 'ended' || s.speakerMusic === on || (on && !s.seated)) return;
+  patchSession({ speakerMusic: on });
 }
 /** "Oda sesi" on or off (the speaker button, Efektler ve ses); for this visit only. */
 export function setRoomSound(on: boolean) {

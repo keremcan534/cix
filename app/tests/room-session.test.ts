@@ -45,6 +45,7 @@ import {
   setPlaybackVolume,
   setRoomSound,
   setRoute,
+  setSpeakerMusic,
 } from '@/lib/room-session';
 
 const info = { title: 'Gece Sohbeti', cover: 'c' };
@@ -189,6 +190,29 @@ describe('Bitiş nedenleri ve mini görünüm', () => {
     resetSession();
     openRoom('r1', { ...info, recovered: true });
     assert.equal(s()?.soundOff, false);
+  });
+});
+
+describe('Hoparlörden çalanı duyur', () => {
+  test('yalnız mikrofondayken açılır; mikrofondan inince ya da odadan çıkınca kapanır, yeni odaya taşınmaz', () => {
+    openRoom('r1', info);
+    mock.timers.tick(CONNECT_MS);
+    setSpeakerMusic(true);
+    assert.equal(s().speakerMusic, false, 'mikrofonda değil');
+    reportRoomState('r1', { seated: true });
+    setSpeakerMusic(true);
+    assert.equal(s().speakerMusic, true);
+    setMicWant(true);
+    setMicWant(false);
+    assert.equal(s().speakerMusic, true, 'mikrofonu kapatıp açmak ayarı bozmaz');
+    reportRoomState('r1', { seated: false });
+    assert.equal(s().speakerMusic, false);
+    reportRoomState('r1', { seated: true });
+    assert.equal(s().speakerMusic, false, 'yeniden oturunca kendiliğinden açılmaz');
+    setSpeakerMusic(true);
+    endRoom('left');
+    openRoom('r2', info);
+    assert.equal(s().speakerMusic, false);
   });
 });
 

@@ -43,6 +43,11 @@ android {
   }
 }
 
+dependencies {
+  // PlainMic finds the voice engine's module through React Native's context.
+  implementation 'com.facebook.react:react-android'
+}
+
 // DeepFilterNet needs rustup. Without it a build at home goes on with RNNoise only; on CI (CI=true) it fails, so an
 // app never ships without the strong cleaning by accident.
 def hasRustup = {

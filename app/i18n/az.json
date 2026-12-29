@@ -10078,5 +10078,11 @@
  "Yakınında şu an kimse yok. Biraz sonra tekrar bak.": "Yaxınlığında hazırda heç kim yoxdur. Bir az sonra yenə bax.",
  "Yakınındaki kişileri gör": "Yaxınlığındakı insanları gör",
  "İzin vermezsen liste, profilindeki şehre göre gelir.": "İcazə verməsən, siyahı profilindəki şəhərə görə gəlir.",
- "Şehrine göre gösteriliyor": "Şəhərinə görə göstərilir"
+ "Şehrine göre gösteriliyor": "Şəhərinə görə göstərilir",
+ "Hoparlörden çalanı duyur": "Dinamikdən çalanı eşitdir",
+ "Hoparlöründen çalan müzik artık odaya gitmiyor": "Dinamikindən çalan musiqi artıq otağa getmir",
+ "Mikrofonun kapalı, odaya müzik gitmiyor.": "Mikrofonun bağlıdır, otağa musiqi getmir.",
+ "Müzik odaya mikrofonundan gider. Bir mikrofona otur, sonra aç.": "Musiqi otağa mikrofonundan gedir. Bir mikrofona otur, sonra aç.",
+ "Müziği bu telefonun hoparlöründen aç. Kulaklık takılıyken gitmez.": "Musiqini bu telefonun dinamikindən aç. Qulaqlıq taxılı olanda getmir.",
+ "🔊 Hoparlöründen çalan müzik artık odaya gidiyor": "🔊 Dinamikindən çalan musiqi artıq otağa gedir"
 }

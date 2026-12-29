@@ -13,6 +13,7 @@ import { message, myServerId } from '@/lib/live';
 import { djLiveGet, type DjLiveInfo } from '@/lib/live/dj-live';
 import { START_TEXT, endText, quietWatch } from '@/lib/live/phone-sound';
 import { phoneSound, usePhoneSound } from '@/lib/phone-sound';
+import { setSpeakerMusic } from '@/lib/room-session';
 import { makeStyles, radius, space, useTheme } from '@/theme';
 import { phoneSoundAvailable, phoneSoundLevel } from '../../../modules/similar-phone-sound';
 
@@ -117,7 +118,9 @@ export function PhoneSoundView({ room, mic, onBack, onClose, onDone }: { room: s
       });
       const why = START_TEXT[r];
       if (why) return showAlert('Telefon sesi açılmadı', why);
-      if (r === 'on') onDone?.('📱 Telefonunun sesi odaya gidiyor');
+      if (r !== 'on') return;
+      setSpeakerMusic(false);
+      onDone?.('📱 Telefonunun sesi odaya gidiyor');
     } catch (e) {
       showAlert('Telefon sesi açılmadı', message(e));
     }

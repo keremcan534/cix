@@ -68,6 +68,29 @@ istenir (odada Müzik › Telefonunda çalanı odaya ver › Başlat › izin �
 - Sunucu: `server/api/dj-live.mjs` `source: 'phone'`; LiveKit özniteliği `dj: "phone"` (eski uygulamalar yalnız `"1"` okur).
   `music.mjs` parça başlatmadan, `room-video.mjs` YouTube ekranını açmadan önce sorar (`phoneSoundOf`, `phoneMakesWay`).
 
+## Hoparlörden çalanı duyur (izinsiz, kolay yol)
+
+Sahiplerin isteği (28 Aralık 2026): YouTube telefonun hoparlöründen çalsın, izin penceresi çıkmadan odaya gitsin.
+**Menü › Müzik › Hoparlörden çalanı duyur** düğmesi açılır, müzik hoparlörden başlatılır.
+
+- **Neden gitmiyordu:** Android oda mikrofonunu telefon görüşmesi türünde açıyordu (`VOICE_COMMUNICATION`). Bu türde birçok
+  telefon kendi hoparlöründen çıkanı siler; "Ham mikrofon" da bunu kapatamıyordu. Artık ikisi de mikrofonu düz kayıt türünde
+  (`MIC`) açar (`modules/similar-denoise` `PlainMic`).
+- **Odadakiler kendi sesini duymasın diye** uygulamanın çaldığı oda sesleri mikrofondan yazılımla silinir; başka
+  uygulamanın müziği kalır. Ham mikrofonda bu silme yoktur: orada kulaklık gerekir.
+- Kimler: müzik çalabilenler, mikrofondayken, Android'de. Mikrofon kapalıysa düğme onu da açar.
+- Yalnız o oturuş için: mikrofondan inince ya da odadan çıkınca kapanır.
+- Açıkken gürültü engelleme ve ses ayarı yoktur (müziği silerlerdi); ortam sesi de gider. Kapanınca mikrofon eskisi gibidir.
+- Kulaklık takılıyken müzik gitmez: mikrofon onu duymaz. Daha temiz ses için "Telefonunda çalanı odaya ver" durur.
+- Telefon sesi açıkken bu düğme görünmez; DJ modu açıkken beklemeye geçer.
+- Bire bir arama ve sesli mesaj mikrofonu eski türünde açar. Normal konuşmanın hiçbir ayarı değişmez.
+- iPhone'da ve eski uygulamada düğme yoktur; oralarda Ham mikrofon da eskisi gibi çalışır.
+
+Sanal telefonda ölçüldü (29 Aralık 2026, Android 16): müzik −18 dB ile olduğu gibi gitti, uygulama arkadayken de. Odadaki
+birinin mikrofona geri dönen sesi, silme yokken (Ham mikrofon) −22 dB, düğme açıkken −47 dB; müzik çalarken −25'e karşı −40.
+Kapatınca, mikrofondan inince ve yeniden girince kayıt eski türüne döndü. Telefonun kendi hoparlöründen çıkanı silip
+silmediği sanal telefonda denenemez, gerçek telefon ister.
+
 ## Sanal telefonda denendi (26 Aralık 2026, Android 16)
 
 Odadaki ikinci kişinin duyduğu ses saniye saniye ölçüldü. Geçenler:
@@ -87,3 +110,5 @@ Bu bizim hatamız değildir; denerken önce buna bakılır.
 2. Hoparlörden çalarken karşı tarafta yankı ya da çift ses var mı? Kulaklıkla nasıl?
 3. Samsung ve Xiaomi'de uygulama arkadayken 10 dakika kesintisiz sürüyor mu?
 4. Kapattıktan sonra mikrofon eskisi gibi mi (gürültü engelleme, yankı)?
+5. Hoparlörden çalanı duyur: YouTube hoparlörden çalarken odada duyuluyor mu, odadakiler kendi sesini duyuyor mu? Samsung,
+   Xiaomi ve başka bir marka; kapatınca konuşma eskisi gibi mi?

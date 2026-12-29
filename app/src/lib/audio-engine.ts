@@ -56,6 +56,8 @@ export interface AudioEngine {
   setNoiseSuppression?(on: boolean): void;
   /** "Ham mikrofon": no voice processing at all (no noise suppression, echo cancellation or gain control), for singing. */
   setRawMic?(on: boolean): void;
+  /** "Hoparlörden çalanı duyur": the mic hears what this phone's speaker plays (another app's music), but for the room's own voices. */
+  setSpeakerMusic?(on: boolean): void;
   /** DJ modu on (only while on a mic in a room; the server allowed it first) or off. Engines without a real mic skip it. */
   setDjMode?(dj: DjMode | null): void;
   /** How loud the other people in the room play on this phone, 0 (room sound off) to 1. */
