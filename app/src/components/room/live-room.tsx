@@ -1088,8 +1088,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const callActive = !!media.call;
   // "Oda sesi" off: nothing the room plays is heard here (voices, music, the shared screen, effects).
   const soundOff = !!session?.soundOff;
-  // Nor during an outside call (lib/room-session phoneCall); the button and the setting go on showing "Oda sesi" itself.
-  const quiet = soundOff || session?.interruption === 'phone_call';
+  // Nor during an outside call or a voice message (lib/room-session phoneCall, audioFocus); the button and the setting go on showing "Oda sesi" itself.
+  const quiet = soundOff || session?.interruption === 'phone_call' || session?.interruption === 'focus_loss';
   // The video gifts and entries play their sound unless the room's sound or gift sounds are off, or a call is on.
   const fxMuted = quiet || !settings.giftSounds || callActive;
   useEffect(() => {

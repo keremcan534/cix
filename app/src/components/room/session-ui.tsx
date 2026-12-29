@@ -73,7 +73,7 @@ export function sessionStatus(s: RoomSession, invited = false): { text: string; 
   if (s.status === 'disconnected') return { text: s.everConnected ? 'Bağlantı kesildi' : 'Bağlanılamadı', tone: 'bad', icon: 'cloud-offline' };
   if (s.status === 'reconnecting') return { text: s.everConnected ? 'Yeniden bağlanıyor…' : 'Bağlanılamadı · yeniden deneniyor', tone: 'warn', icon: 'sync' };
   // Joining is shown as the room itself (owners, 29 Nov 2026: no "Bağlanıyor").
-  if (s.interruption === 'focus_loss') return { text: 'Ses başka bir uygulamada', tone: 'warn', icon: 'volume-mute' };
+  if (s.interruption === 'focus_loss') return { text: 'Başka bir ses dinliyorsun · oda sessizde', tone: 'warn', icon: 'volume-mute' };
   if (invited) return { text: 'Mikrofon daveti · aç', tone: 'warn', icon: 'mic' };
   if (s.micWant && micSending(s)) return { text: 'Mikrofonun açık', tone: 'live', icon: 'mic' };
   if (s.micWant) {
@@ -405,7 +405,6 @@ export function SessionBanner({ session }: { session: RoomSession }) {
       ? 'Aramadasın: odadaki mikrofonun kapalı, arama bitince kendiliğinden açılır.'
       : 'Aramadasın: mikrofonun ve oda sesi kapalı, arama bitince kendiliğinden açılır.';
   else if (inOutsideCall(session) && !session.soundOff) text = 'Aramadasın: oda sesi kapalı, arama bitince kendiliğinden açılır.';
-  else if (session.interruption === 'focus_loss') text = 'Ses başka bir uygulamada.';
   else if (block === 'permission') text = 'Mikrofon izni yok; konuşmak için ayarlardan izin ver.';
   if (!text) return null;
   const canRetry = !!line?.retry;
