@@ -64,6 +64,10 @@ const MIC_FINE_MS = 20_000;
 
 /** How long a leaving phone waits for its "bye" to go out before it closes the voice connection (room-bus 'bye'). */
 const BYE_WAIT_MS = 400;
+/** A join still waiting for its token after this long is given up for a new one (reconnect). */
+const JOIN_STUCK_MS = 20_000;
+/** How long the mic the voice server has may differ from the one the room shows before it is put right (micCheck). */
+const MIC_HEAL_MS = 4_000;
 /** The room screen's people at most this often (snapshotSoon). */
 const SNAPSHOT_MS = 100;
 /** How long my mic and my `seat` attribute may differ before this phone follows the server (lib/live/seat-claims seatHeal). */
@@ -158,9 +162,9 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
   const woken = new WeakSet<Room>();
   const wakeMic = async (r: Room) => {
     if (Platform.OS !== 'ios' || woken.has(r)) return;
-    woken.add(r);
     const track = r.localParticipant.getTrackPublication(Track.Source.Microphone)?.track;
     if (!track || room !== r) return;
+    woken.add(r);
     try {
       await track.mute();
       if (room === r && s.publishing) await track.unmute();
@@ -191,11 +195,15 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
         // Turned on while it was let go (setMic): it opens now that the phone records for the room again.
         if (!was && senderHeld(sender) && room === r && s.publishing) setMic(r, true);
       })
-      .catch((e) => fail('Mikrofon', e));
+      .catch((e) => {
+        fail('Mikrofon', e);
+        if (s.publishing) micLater(r);
+      });
     return holding;
   };
-  // The phone couldn't open my mic, though the room shows it on: tried again until it opens or is no longer wanted. Never
-  // while the app is away (owners, 30 Dec 2026): it waits for the way back, or a mic would open behind the user's back.
+  // My mic didn't open (the phone refused it, or it couldn't be sent), though the room shows it on: tried
+  // again until it opens or is no longer wanted. Never while the app is away (owners, 30 Dec 2026): it waits for the way
+  // back, or a mic would open behind the user's back.
   let again: ReturnType<typeof setTimeout> | undefined;
   let tries = 0;
   let failedAt = 0;
@@ -206,16 +214,22 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
     if (away) return void (waiting = true);
     holding = holding
       .then(async () => {
-        const sender = room === r && s.publishing && !away ? micSender(r) : undefined;
-        if (!sender || !senderHeld(sender)) return;
-        await holdSender(sender, false);
-        await holdSender(sender, micHeldNext(sender));
+        if (room !== r || !s.publishing || away) return;
+        const sender = micSender(r);
+        if (sender && senderHeld(sender)) {
+          await holdSender(sender, false);
+          await holdSender(sender, micHeldNext(sender));
+        }
+        // Never sent, muted or still let go: opened as a tap on the mic would.
+        if (!sender || !senderHeld(sender) || micMuted(r)) setMic(r, true);
       })
-      .catch((e) => fail('Mikrofon', e));
+      .catch((e) => {
+        fail('Mikrofon', e);
+        micLater(r);
+      });
   };
-  cfg.onMicFailed?.(() => {
-    const r = room;
-    if (!r || again) return;
+  const micLater = (r: Room) => {
+    if (room !== r || again) return;
     // The last try worked for a while: a new trouble.
     if (Date.now() - failedAt > MIC_FINE_MS) tries = 0;
     failedAt = Date.now();
@@ -223,7 +237,26 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
       again = undefined;
       micAgain(r);
     }, micAgainMs(tries++));
-  });
+  };
+  cfg.onMicFailed?.(() => room && micLater(room));
+  const micMuted = (r: Room) => r.localParticipant.getTrackPublication(Track.Source.Microphone)?.track?.isMuted;
+  /**
+   * What is sent against what the room shows (owners, 30 Dec 2026): a mic shown on that isn't sent opens, and one shown off
+   * that is still sent is turned off, whichever way they came apart. Nothing opens while the app is away or in a call.
+   */
+  let micDiffSince = 0;
+  const micCheck = (r: Room) => {
+    if (r.state !== ConnectionState.Connected) return void (micDiffSince = 0);
+    const track = r.localParticipant.getTrackPublication(Track.Source.Microphone)?.track;
+    const sender = track?.sender as MicSender | undefined;
+    const closed = !track || track.isMuted === true || (!!sender && !!cfg.shareMic && !senderHeld(sender));
+    const open = !!track && track.isMuted === false;
+    if (s.publishing ? !closed || away || call || !grant(r).canPublish : !open) return void (micDiffSince = 0);
+    micDiffSince ||= Date.now();
+    if (Date.now() - micDiffSince < MIC_HEAL_MS) return;
+    micDiffSince = 0;
+    setMic(r, s.publishing);
+  };
   const stopWatching = () => {
     unwatchMics?.();
     unwatchMics = undefined;
@@ -277,7 +310,10 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
       // The phone said no to the microphone: the session shows "Mikrofon izni yok" and keeps the room playing.
       // The phone's WebRTC rejects with a plain object ({ name: 'SecurityError', message: 'Permission denied.' }), not an Error.
       if (micDenied(e)) tell(r, { type: 'mic_denied' });
-      else fail('Mikrofon', e);
+      else {
+        fail('Mikrofon', e);
+        if (on && s.publishing) micLater(r);
+      }
     });
   };
 
@@ -317,7 +353,16 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
     if (audioRooms.delete(r) && audioRooms.size === 0) void cfg.onRoomClosed?.();
   };
 
+  // One join at a time: a retry of the session's while one still waits for its token would come in as a second me, and the
+  // voice server throws the first out. One that is stuck gives way to the retry, and says nothing any more.
+  let joinTurn = 0;
+  let joiningSince = 0;
   async function join(roomId: string, r: Room) {
+    const turn = ++joinTurn;
+    const current = () => room === r && turn === joinTurn;
+    joiningSince = Date.now();
+    // The mic of a connection that closed for good went with it: the next one is a first mic again (wakeMic).
+    woken.delete(r);
     try {
       // All at once, not one after another (owners, 29 Nov 2026: a faster join): the entry token from our server, the
       // phone's audio session, and the voice server's address warmed up (DNS, TLS) while the token comes. A room left
@@ -326,11 +371,12 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
       const opening = Promise.resolve(cfg.onRoomOpen?.());
       void r.prepareConnection(cfg.url).catch(() => {});
       const token = await cfg.getToken(roomName(roomId));
-      if (room !== r) return;
+      if (!current()) return;
       await opening;
-      if (room !== r) return;
+      if (!current()) return;
       await r.connect(cfg.url, token);
       if (room !== r) return void r.disconnect();
+      if (!current()) return;
       // Those already on a mic when I come in give no TrackPublished: turned off before the join, they are told here.
       if (volume === 0) applyVolume(r);
       // The AI denoise goes into the mic's path once the voice engine has started (Android; no-op elsewhere).
@@ -347,7 +393,7 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
       tell(r, { type: 'connected' });
       tell(r, { type: 'grant', ...grant(r) });
     } catch (e) {
-      if (room !== r) return;
+      if (!current()) return;
       fail('Ses bağlantısı', e);
       // Our API refused the token for good: closed or unknown room (410, 404), banned or wrong password (403).
       const status = (e as { status?: unknown } | null)?.status;
@@ -356,6 +402,8 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
       } else {
         tell(r, { type: 'failed', final: false, message: 'Ses bağlantısı kurulamadı' });
       }
+    } finally {
+      if (turn === joinTurn) joiningSince = 0;
     }
   }
 
@@ -444,7 +492,11 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
       .map(({ track }): BeatTrack => ({ id: track.mediaStreamTrack.id, pc: (track.mediaStreamTrack as { _peerConnectionId?: number })._peerConnectionId ?? -1 }));
   });
   // A quiet room lists no one new for a long time: my mic is checked against the server's anyway.
-  setInterval(() => room && seatCheck(room), 2_000);
+  setInterval(() => {
+    if (!room) return;
+    seatCheck(room);
+    micCheck(room);
+  }, 2_000);
   bindLink({
     setSeat(next) {
       if (next === seat) return;
@@ -620,7 +672,13 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
       if (!room || !s.roomId || (typeof navigator !== 'undefined' && navigator.onLine === false)) return false;
       s.reconnects++;
       // LiveKit retries a dropped transport by itself; only a fully closed room needs a new join.
-      if (room.state === ConnectionState.Disconnected) void join(s.roomId, room);
+      const r = room;
+      if (r.state === ConnectionState.Disconnected) {
+        if (!joiningSince || Date.now() - joiningSince > JOIN_STUCK_MS) void join(s.roomId, r);
+      } else if (r.state === ConnectionState.Connected) {
+        // Our API's connection dropped, the voices' didn't: nothing else would tell the session, and my mic stayed off.
+        void Promise.resolve().then(() => r.state === ConnectionState.Connected && !joiningSince && tell(r, { type: 'connected' }));
+      }
       return true;
     },
     disconnect(bye = false) {
@@ -628,6 +686,11 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
       const r = room;
       room = null;
       stopWatching();
+      clearTimeout(again);
+      again = undefined;
+      waiting = false;
+      tries = 0;
+      micDiffSince = 0;
       s.publishing = false;
       s.roomId = null;
       seat = null;
