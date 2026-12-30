@@ -3,7 +3,8 @@
 Sahipler, 30 Aralık 2026: "reklamlardan gelip yükleyenlerin harcamasını gösteren bir sistem". Yeni üyenin uygulamayı
 nereden yüklediği üyelikte bir kez yazılır; panel, reklamdan gelenlerin ne harcadığını reklam giderinin yanında gösterir.
 
-**Bugünkü durum: yayında değil.** Sırayla: gizlilik metni sitede, sunucu ve panel, sonra yeni mağaza sürümü.
+**Bugünkü durum: yayında değil.** Gizlilik metni sitede (30 Aralık 2026). Sırada sunucu ve panel, sonra yeni mağaza
+sürümü.
 
 ## Nasıl çalışır
 
@@ -50,19 +51,20 @@ ya da hak buna bakmaz.
 
 ### Gizlilik Politikası maddesi
 
-Site › Gizlilik Politikası, 2. bölüme bir madde. Sahip 30 Aralık 2026'da yayınlanmasını onayladı; `docs/yasal/` metinlerine
-eklendi, **siteye yüklenmesi bekliyor** (avukat görmedi):
+30 Aralık 2026'da sahibin onayıyla sitede (`/tr/privacy`, `/en/privacy`, sürüm 1.1), 2. bölümde. Avukat görmedi. Kaynağı
+`docs/yasal/`:
 
 > - Yükleme kaynağı (yalnız Android): Üye olduğunuzda, uygulamayı nereden yüklediğinizi (ör. bir reklam, davet bağlantısı
 >   veya Google Play) ve varsa kampanyanın adını, Google Play'in uygulamaya verdiği bilgiden kaydederiz. Bunu reklamlarımızın
->   sonucunu toplu olarak ölçmek için kullanırız; meşru menfaat. Reklam ağlarıyla paylaşmayız. Hesabınız silinince silinir.
+>   sonucunu toplu olarak ölçmek için kullanırız; meşru menfaat. Bu kaydı reklam ağlarıyla paylaşmayız; izninize bağlı TikTok
+>   ölçümü 4. bölümdedir. Hesabınız silinince silinir.
 
 > - Install source (Android only): when you sign up, we record where you installed the app from (for example an ad, an
 >   invite link or Google Play) and the campaign name if there is one, from the information Google Play gives the app. We use
->   it to measure the overall results of our ads; legitimate interests. We do not share it with ad networks. It is deleted
->   with your account.
+>   it to measure the overall results of our ads; legitimate interests. We do not share this record with ad networks; the
+>   TikTok measurement that depends on your permission is described in section 4. It is deleted with your account.
 
-Aynı politikanın 4. bölümündeki "reklam takip SDK'sı yoktur" cümlesi TikTok ölçümü açılınca ayrıca değişmeli
+4. bölümdeki "reklam takip SDK'sı yoktur" cümlesi aynı gün TikTok ölçümünün izinli bildirimiyle değişti
 ([`REKLAM_OLCUMU.md`](REKLAM_OLCUMU.md), 5. adım).
 
 Play Console › **Veri güvenliği**: "Uygulama etkileşimleri" satırının amaçlarına **Analiz** ve **Reklam veya pazarlama**

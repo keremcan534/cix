@@ -45,7 +45,8 @@ da izin ilk açılıştan 24 saat sonra geldiyse `InstallApp` kapalı başlar.
 2. GitHub › `cix` › Settings › Environments › **play** › Add environment secret. Ad: `TIKTOK_APP_SECRET`, değer: kopyaladığın. (27 Aralık'ta girildi.)
 3. Play Console › Uygulama içeriği › **Reklam kimliği**: "Evet"; amaç: Reklam veya pazarlama, Analiz.
 4. Play Console › **Veri güvenliği**: aşağıdaki satırlar.
-5. Site › Gizlilik Politikası (tr ve en): "reklam izleme SDK'sı yok" cümlesi değişir. Yerine: "İzin verirsen, reklamımızdan
+5. **Yapıldı (30 Aralık 2026).** Site › Gizlilik Politikası (tr ve en): "reklam izleme SDK'sı yok" cümlesi değişti; metin
+   `docs/yasal/` 4. bölümde. İlk taslağı: "İzin verirsen, reklamımızdan
    gelip gelmediğini ölçmek için uygulamayı kurduğun ve üye olduğun, reklam kimliğin ve cihaz bilgilerinle TikTok'a
    bildirilir. İzni Ayarlar'dan kapatabilirsin."
 6. Yeni mağaza sürümü (AAB). İzin ekranı ve ölçüm ancak o sürümle gelir.
