@@ -134,6 +134,22 @@ Davranış:
   - yazdığın mesaj "Gönderilemedi · tekrar dene" olarak işaretlenir;
   - gelen olaylar tamponlanır. Bağlantı dönünce zaman sırasına göre eklenir, sunucunun yeniden gönderdiği eski olaylar kimlikten elenir ve "N olay eşitlendi" yazılır.
 
+### Arka planda uyumama ve geri bağlanma (30 Aralık 2026)
+
+Sahiplerin kuralı: kişi odada kalmayı seçtiyse bağlantısını biz koparmayız; hareketsiz kalan mikrofondan Balkon'a alınır,
+odadan çıkarılmaz.
+
+- **Denemeyi bırakmaz** (`lib/room-session`): 1, 2, 4, 8, 16 saniyelik beş denemeden sonra "Oda bağlantısı kesildi" yazar ama oda
+  açık kaldığı sürece her 10 saniyede bir (`SLOW_RETRY_MS`) sessizce yeniden dener. Odadan çıkınca durur.
+- **iPhone** (`lib/stay-awake`): iPhone, sesi duran uygulamayı arka planda uyutur; ses motoru da bağlantı kopunca ya da odada
+  çalan ses kalmayınca telefonun ses oturumunu kapatır. Oda ya da arama açık ve uygulama arka plandayken sessiz bir ses
+  (`assets/sfx/sessiz.wav`) çalar, durdurulursa bir saniyede yeniden başlar. Ses moduna ve oda sesine dokunmaz.
+- **Android** (`RoomAudioService`): uyanık tutma 6 saatte bitmez, oda sürdükçe yenilenir; Wi-Fi de açık tutulur. Telefonun pil
+  kısıtlaması yine de uygulamayı durdurabilir: oda arka planda 15 saniyeden uzun kopuk kaldıysa dönüşte, haftada en çok bir kez,
+  telefonun ayar sayfasını açan bir pencere çıkar (`lib/room-battery`). Google Play izni istenmez.
+- Uygulama son açılanlardan kaydırılıp kapatılırsa oda kapanır (eskisi gibi).
+- Gerçek telefonda denenmedi.
+
 ## Odadayken ekran kapanmaz
 
 Sahiplerin kararı (11 ve 30 Aralık 2026): odadayken, iPhone'da da Android'de de, ekrana dokunulmasa bile ekran kararmaz ve kilitlenmez. Oda küçültülmüşken de böyledir. Odadan çıkınca telefonun kendi süresi geçerli olur. Güç düğmesine basmak ekranı yine kapatır; oda arka planda sürer.

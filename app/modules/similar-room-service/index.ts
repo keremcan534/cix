@@ -19,6 +19,8 @@ const native = requireOptionalNativeModule<{
   notCall?(): boolean;
   watchSounds?(on: boolean): boolean;
   ownMusic?(on: boolean): boolean;
+  batterySaving?(): boolean;
+  appSettings?(): boolean;
   addListener?(event: 'onBubble' | 'onOtherMic' | 'onOutsideCall' | 'onOtherSound' | 'onMicFailed', listener: (e: { action?: unknown; on?: unknown; why?: unknown }) => void): { remove(): void };
 }>('SimilarRoomService');
 
@@ -79,6 +81,24 @@ export function canOverlay(): boolean {
 export function openOverlaySettings(): boolean {
   try {
     return native?.overlaySettings?.() ?? false;
+  } catch {
+    return false;
+  }
+}
+
+/** The phone saves battery on this app, so it may stop it in the background; false on builds that can't tell. */
+export function batterySaving(): boolean {
+  try {
+    return native?.batterySaving?.() ?? false;
+  } catch {
+    return false;
+  }
+}
+
+/** Opens the phone's own page of this app (Pil is on it); false when it didn't open. */
+export function openAppSettings(): boolean {
+  try {
+    return native?.appSettings?.() ?? false;
   } catch {
     return false;
   }
