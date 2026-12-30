@@ -68,9 +68,9 @@ describe('arka planda biriken ekran değişiklikleri (dönüşte donma, bellek t
 
 describe('açılamayan mikrofon uygulamayı kapatmaz (Android 9 ve öncesi)', () => {
   test('oda ya da görüşme açılırken kurulur; okuyamazsa hiçbir şeye dokunmaz', () => {
-    assert.match(read(`${KT}SimilarRoomServiceModule.kt`), /Function\("start"\) \{[^}]*?MicStartGuard\.install\(\)/);
+    assert.match(read(`${KT}SimilarRoomServiceModule.kt`), /Function\("start"\) \{[^}]*?MicStartGuard\.install \{ sendEvent\("onMicFailed"/);
     const guard = read(`${KT}MicStartGuard.kt`);
-    assert.match(guard, /"onWebRtcAudioRecordStartError" -> started\.set\(false\)/);
+    assert.match(guard, /"onWebRtcAudioRecordStartError" -> \{\s+started\.set\(false\)\s+failed\(\)/);
     assert.match(guard, /if \(listener\.get\(input\) != null\) return/);
     assert.match(guard, /catch \(e: Throwable\)/);
   });

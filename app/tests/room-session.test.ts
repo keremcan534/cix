@@ -250,7 +250,7 @@ describe('Dış arama (telefon, WhatsApp)', () => {
     phoneCall(false);
     assert.deepEqual([s().interruption, s().micWant, ...mic()], [null, true, null, true]);
     assert.deepEqual([stats().connects, stats().reconnects], [1, 0]);
-    assert.match(getSession().notice!.text, /mikrofonun yeniden açık/);
+    assert.match(getSession().notice!.text, /^Mikrofonun yeniden açık/);
   });
 
   test('başka uygulamadayken biterse mikrofon odaya dönünce açılır, önce değil', () => {

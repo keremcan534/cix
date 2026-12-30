@@ -70,7 +70,7 @@ class SimilarRoomServiceModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("SimilarRoomService")
 
-    Events("onBubble", "onOtherMic", "onOutsideCall", "onOtherSound")
+    Events("onBubble", "onOtherMic", "onOutsideCall", "onOtherSound", "onMicFailed")
 
     OnCreate {
       RoomAudioService.events = { action -> sendEvent("onBubble", mapOf("action" to action)) }
@@ -121,14 +121,14 @@ class SimilarRoomServiceModule : Module() {
       true
     }
 
-    // While on, onOutsideCall { on } says when a phone call or another app's call is answered and when none is left
+    // While on, onOutsideCall { on, why } says when a phone call or another app's call is answered and when none is left
     // (lib/outside-call).
     Function("watchCalls") { on: Boolean ->
       val ctx = appContext.reactContext ?: return@Function false
       UiThreadUtil.runOnUiThread {
         try {
           outsideCalls?.stop()
-          outsideCalls = if (on) OutsideCalls(ctx) { call -> sendEvent("onOutsideCall", mapOf("on" to call)) }.also {
+          outsideCalls = if (on) OutsideCalls(ctx) { call, why -> sendEvent("onOutsideCall", mapOf("on" to call, "why" to why)) }.also {
             it.away(away)
             it.ownMusic(ownMusic)
             it.start()
@@ -137,6 +137,12 @@ class SimilarRoomServiceModule : Module() {
           // Not watched: a call then leaves the room's mic as it was before.
         }
       }
+      true
+    }
+
+    // "Aramada değilim" on the room's banner: the phone's call mode is no call now; onOutsideCall { on: false } follows.
+    Function("notCall") {
+      UiThreadUtil.runOnUiThread { outsideCalls?.notCall() }
       true
     }
 
@@ -208,7 +214,7 @@ class SimilarRoomServiceModule : Module() {
 
     Function("start") { title: String, text: String ->
       val ctx = appContext.reactContext ?: return@Function false
-      MicStartGuard.install()
+      MicStartGuard.install { sendEvent("onMicFailed", emptyMap<String, Any>()) }
       val intent = Intent(ctx, RoomAudioService::class.java)
         .putExtra(RoomAudioService.EXTRA_TITLE, title)
         .putExtra(RoomAudioService.EXTRA_TEXT, text)
