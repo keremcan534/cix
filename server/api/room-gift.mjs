@@ -1,6 +1,7 @@
-// A paid bond request sent from a room, once it is accepted (bonds.mjs): its coins count in that room as those of a
-// gift sent there do (gifts.mjs POST /api/gifts/send), at the moment of the accept: Oda içi PK or Odalar arası PK, the
-// room's level, Patron koltuğu, Oda roketi, Dans Pisti and, by gift_events.room, the Katkı boards and Gelir's sources.
+// What a room takes of a gift that isn't sent with coins at that moment, as of one that is (gifts.mjs POST
+// /api/gifts/send): Oda içi PK or Odalar arası PK, the room's level, Patron koltuğu, Oda roketi, Dans Pisti and, by
+// gift_events.room, the Katkı boards and Gelir's sources. Two kinds: a paid bond request sent from the room, once it is
+// accepted (bonds.mjs), and a gift from Çantam (backpack.mjs).
 import { announceBoss, bossGift } from './boss-seat.mjs';
 import { roomCounts } from './crew-rule.mjs';
 import { danceGrew, fuelDance } from './dance.mjs';
@@ -34,7 +35,26 @@ export async function countRoomGift(c, { roomId, eventId, at, sender, recipient,
 }
 
 /**
- * After the commit. The room saw the gift go when it was asked, so no second 'gift' packet plays it again: the phones
+ * After the commit of a gift the room hasn't seen yet (Çantam's): the owner's level first, then `show` (its 'gift'
+ * packet), then what it moved, in the order a paid gift does it. `done` null: only shown. Never fails the send.
+ */
+export async function sentRoomGift(done, show) {
+  try {
+    const levelUp = done?.xpOwner ? await addHeldRoomXp(done.xpOwner, [done.eventId]) : false;
+    show();
+    if (!done) return;
+    const { roomId, boss, rocket, dance } = done;
+    if (levelUp) announceRoom(liveKitName(roomId));
+    await announceBoss(roomId, boss);
+    if (dance) danceGrew(roomId, dance);
+    if (rocket) void launchRockets(roomId, rocket);
+  } catch (e) {
+    console.error('bag room gift', done?.roomId, String(e?.message ?? e).slice(0, 200));
+  }
+}
+
+/**
+ * After the commit of a bond's gift. The room saw the gift go when it was asked, so no second 'gift' packet plays it again: the phones
  * are only told to read the PK and the room anew.
  */
 export async function roomGiftDone(done, from) {

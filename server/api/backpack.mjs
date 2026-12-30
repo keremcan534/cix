@@ -12,9 +12,11 @@
 //
 // A send takes the gifts out (never below 0, in the same transaction) and makes a gift event, so the room's stage,
 // Yankı and the boards count it like any gift. The recipient gets the gift's value in diamonds, locked as diamonds
-// from free coins are (channel 'cantam', the store lock: 7 days), never withdrawable at once. No coins moved, so
-// nothing that counts coins counts it: no Cömertlik, no spending limit, no bond, room level or PK points. No agency
-// commission: its income event is a 'bonus' (agency-lib.mjs income_types, off by default), which also keeps the
+// from free coins are (channel 'cantam', the store lock: 7 days), never withdrawable at once. In its room it counts as
+// one paid with coins does, at its value and wherever it was won (owners, 30 Dec 2026: "hediye hediyedir bu değişiklik
+// göstermemeli"; room-gift.mjs): PK, the room's level, Oda roketi, Dans Pisti, Patron koltuğu, the bond between the two
+// and a global gift's announcement. No coins moved, so its sender gets no Cömertlik (as with any coins nobody bought)
+// and no spending limit counts it. No agency commission: its income event is a 'bonus' (agency-lib.mjs income_types, off by default), which also keeps the
 // agency job's backfill from booking the gift as paid income. The receiver rules of a paid gift hold (not myself, no
 // deleted account, no block either way, no hidden gift); a send is only in a server room, where the shelf is, and not
 // by someone banned from that room (gifts.mjs roomBanned).
@@ -23,11 +25,13 @@
 import { recordIncome } from './agency-lib.mjs';
 import { GIFTS, GIFT_COUNTS } from './catalog.mjs';
 import { HttpError, REF, auth, blockedBetween, db, int, limit, readJson, selfUser, tx, userId } from './core.mjs';
-import { bagGiftOf } from './custom-gifts.mjs';
-import { roomCounts } from './crew-rule.mjs';
+import { addBondCoins } from './bonds.mjs';
+import { bagGiftOf, giftOf } from './custom-gifts.mjs';
+import { announceGlobalGift } from './global-gifts.mjs';
 import { ROOM, announceGift, giftBatch, liveKitRoom, roomBanned } from './gifts.mjs';
 import { BACKPACK_TASK_GIFT } from './live-registry.mjs';
 import { live } from './live-settings.mjs';
+import { countRoomGift, sentRoomGift } from './room-gift.mjs';
 import { LOCK_HOURS, giftDiamonds } from './wallet.mjs';
 import { WIND_GIFTS } from './wind-rules.mjs';
 
@@ -171,6 +175,8 @@ export const backpackRoutes = {
     let eventId = null;
     // When the gift event was made (µs), for the room's Katkı boards (room-contrib.mjs noteRoomGift).
     let eventAt = null;
+    // What the room takes of it (room-gift.mjs countRoomGift); null: nothing.
+    let counted = null;
     try {
       await tx(async (c) => {
         // Lock both rows in id order, as a paid gift does (gifts.mjs), so two sends at once can't deadlock.
@@ -206,6 +212,8 @@ export const backpackRoutes = {
         // Free value: the store lock, like gifted coins from a free source (wallet.mjs CHANNELS 'cantam').
         const parts = [{ lot: null, channel: 'cantam', amount: total, lockHours: LOCK_HOURS.store }];
         await giftDiamonds(c, { sender: u.id, recipient: to, parts, total, label, ref: b.ref, giftEvent: eventId, reason: `Çanta hediyesi alındı: ${label}` });
+        await addBondCoins(c, u.id, to, total, eventId, null);
+        counted = await countRoomGift(c, { roomId: lkRoom.slice(4), eventId, at: eventAt, sender: u.id, recipient: to, total });
         // Income without commission ('bonus'); never fails the send (a savepoint inside).
         await recordIncome(c, to, 'bonus', `gift:${eventId}`, total);
       });
@@ -216,10 +224,13 @@ export const backpackRoutes = {
       if (!again) throw new HttpError(409, 'Geçersiz istek kimliği');
       return answer(u.id, true, again.total);
     }
-    // The room sees it on stage like any gift. It cost no coins, so it doesn't move the Patron koltuğu (boss-seat.mjs).
-    // A test account's gift is on no board of a real person's room, nor the reverse (crew-rule.mjs).
-    const counts = await roomCounts(db, u.id, lkRoom.slice(4)).catch(() => false);
-    announceGift(lkRoom, { giftId: gift.id, count, from: u.id, to, eventId, ...giftBatch(b.batch) }, counts ? { eventId, at: eventAt, from: { id: u.id, name: u.name, avatarUrl: u.avatar_url ?? null }, to, total } : null);
+    // The room sees it on stage like any gift. A test account's gift is on no board of a real person's room, nor the
+    // reverse (crew-rule.mjs: `counted` is null then).
+    await sentRoomGift(counted, () => {
+      const packet = { giftId: gift.id, count, from: u.id, to, eventId, ...giftBatch(b.batch), ...(counted?.dance && { dance: { ...counted.dance.dance, up: counted.dance.up } }) };
+      announceGift(lkRoom, packet, counted ? { eventId, at: eventAt, from: { id: u.id, name: u.name, avatarUrl: u.avatar_url ?? null }, to, total } : null);
+    });
+    if (giftOf(gift.id)?.global) void announceGlobalGift({ sender: u.id, to, gift, count, eventId, roomId: lkRoom.slice(4) });
     return answer(u.id, false, total);
   },
 };

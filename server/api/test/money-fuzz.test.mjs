@@ -487,6 +487,8 @@ describe('Para: aynı anda rastgele işlemler', () => {
       }],
       // Rüzgâr Gülü: a turn, ten or fifty of a wheel; an item just won given to someone.
       [6, ['rüzgâr'], async (u) => {
+        // Now and then the day's free turn, taken or not (one a day, wind.mjs spinFree).
+        if (random() < 0.25) return ['rüzgâr', 'POST', '/api/wind/spin', { token: windToken.get(u.user.id), arena: 'kiyi', count: 1, stake: 0, free: true, ref: rnd(6) }];
         const [arena, price] = pick([['kiyi', 100], ['acik', 250], ['okyanus', 550]]);
         const count = pick([1, 10, 50]);
         return ['rüzgâr', 'POST', '/api/wind/spin', { token: windToken.get(u.user.id), arena, count, stake: price * count, ref: rnd(6) }];
@@ -869,11 +871,11 @@ describe('Para: aynı anda rastgele işlemler', () => {
         GROUP BY k.id HAVING k.minutes <> count(p.id) OR k.coins <> coalesce(sum(p.coins), 0) OR coalesce(sum(p.coins), 0) <> k.price * k.minutes`,
     );
     assert.deepEqual(billed, [], 'aramanın dakikaları ödenen dakikalarla aynı');
-    // Room XP: every coin of every gift sent in the room reached its owner, once (room-xp-add.mjs); a gift from Çantam
-    // cost no coins.
+    // Room XP: every coin of every gift sent in the room reached its owner, once (room-xp-add.mjs), a gift from
+    // Çantam's too.
     const [xp] = await q(
       `SELECT (SELECT room_xp FROM users WHERE id = $1) AS xp,
-              (SELECT coalesce(sum(total), 0) FROM gift_events g WHERE room IN ($2, 'oda-' || $2) AND NOT EXISTS (SELECT 1 FROM backpack_moves m WHERE m.gift_event = g.id)) AS sent,
+              (SELECT coalesce(sum(total), 0) FROM gift_events g WHERE room IN ($2, 'oda-' || $2)) AS sent,
               (SELECT count(*) FROM room_xp_pending) AS waiting`,
       [people[0].user.id, room],
     );

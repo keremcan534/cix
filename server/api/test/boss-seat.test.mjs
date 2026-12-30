@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 
 import { BOSS_HOLD_MS, bossStep } from '../boss-rules.mjs';
+import { GIFTS } from '../catalog.mjs';
 import { rnd, startApi } from './harness.mjs';
 
 const lkCalls = [];
@@ -239,4 +240,19 @@ describe('Davet modu', () => {
     await ok(call('POST', '/api/rooms/update', { id: room, rules: { bossSeat: false } }, owner.session), 'kapat');
     assert.equal((await boss(owner, { action: 'clear' }))[0], 409, 'kapalı koltuk');
   });
+});
+
+test('Çantam’dan atılan hediye de Patron koltuğuna oturtur: jetonla alınmış gibi sayılır', async () => {
+  const [owner, sender] = [await signUp('Çanta Sahibi'), await signUp('Çantadan Atan')];
+  const room = await bossRoom(owner);
+  await h.sql.query("INSERT INTO backpack_moves (user_id, gift_id, delta, source, ref) VALUES ($1, 'g6', 100, 'wind', $2)", [sender.user.id, rnd(6)]);
+  await h.sql.query("INSERT INTO backpack_items (user_id, gift_id, count) VALUES ($1, 'g6', 100)", [sender.user.id]);
+  // The seat asks for 25.000 coins at once, as with paid gifts.
+  const enough = 25;
+  assert.ok(GIFTS.get('g6').price < 25_000 && GIFTS.get('g6').price * enough >= 25_000);
+  const send = (count) => ok(call('POST', '/api/backpack/send', { to: owner.user.id, giftId: 'g6', count, room, ref: rnd(6) }, sender.session), 'çantadan');
+  await send(1);
+  assert.equal((await read(room, sender)).boss ?? null, null, 'azı oturtmaz');
+  await send(enough);
+  assert.ok(await until(async () => !!(await read(room, sender)).boss), 'oturdu');
 });

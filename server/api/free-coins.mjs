@@ -8,7 +8,7 @@
 // What counts: every coin lot (wallet.mjs creditCoins, one lot per credit) on a channel nobody paid for, sorted by
 // its ledger reason into sources:
 //   gift (given away): Hoş geldin, Davet ödülü, Görev ödülü, Aile sandığı, other reward coins ('odul'), Oda roketi's
-//                      coin prizes ('ugurlu', "Oda roketi …"), a purchase's first-buy and campaign extra coins ('bonus',
+//                      coin prizes ('ugurlu', "Oda roketi …"), Rüzgâr Gülü's daily free turn ('ugurlu', ref wind:free:…), a purchase's first-buy and campaign extra coins ('bonus',
 //                      'kampanya'; never a test or sandbox purchase's), the coins once handed out in
 //                      rooms ('canta'); Tanıtım jetonu ('tanitim', jeton.mjs; what was taken back is not counted) with
 //                      the treats once sent through the Coins Bank (TREAT_SQL)
@@ -58,6 +58,7 @@ export const FREE_SOURCES = Object.freeze([
   ['task', 'Görev ödülü', 'gift'],
   ['family', 'Aile sandığı', 'gift'],
   ['rocket', 'Oda roketi', 'gift'],
+  ['wheel', 'Rüzgâr Gülü ücretsiz turu', 'gift'],
   ['purchase', 'Alım hediyesi ve kampanya', 'gift'],
   ['promo', 'Tanıtım jetonu', 'gift'],
   ['room', 'Odada dağıtılan (eski)', 'gift'],
@@ -74,6 +75,7 @@ const SOURCE_SQL = `CASE
   WHEN l.channel = 'odul' AND g.reason LIKE 'Görev ödülü%' THEN 'task'
   WHEN l.channel = 'odul' AND g.reason LIKE 'Aile sandığı%' THEN 'family'
   WHEN l.channel = 'ugurlu' AND g.reason LIKE 'Oda roketi%' THEN 'rocket'
+  WHEN l.channel = 'ugurlu' AND l.ref LIKE 'wind:free:%' THEN 'wheel'
   WHEN l.channel = 'ugurlu' AND g.reason LIKE 'Şanslı%' THEN 'lucky'
   WHEN l.channel = 'oyun' THEN 'game'
   WHEN l.channel IN ('bonus', 'kampanya') THEN 'purchase'
