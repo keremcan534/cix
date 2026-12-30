@@ -72,6 +72,6 @@ describe('iPhone ses oturumu', () => {
     // Taken with the first room or call on iPhone.
     const globals = readFileSync(resolve(APP, 'src/lib/webrtc-globals.ts'), 'utf8');
     const hold = globals.slice(globals.indexOf('export async function holdAudio'), globals.indexOf('export async function releaseAudio'));
-    assert.match(hold, /else keepSessionForVoices\(\)/);
+    assert.match(hold, /else \{\s*keepSessionForVoices\(\)/);
   });
 });

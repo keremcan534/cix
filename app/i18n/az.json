@@ -10063,10 +10063,12 @@
  "Emoji ekranını kapat": "Emoji pəncərəsini bağla",
  "Emojin görünsün diye önce bir mikrofona ya da masaya otur.": "Emojin görünsün deyə əvvəlcə bir mikrofona və ya masaya otur.",
  "ARAMA BİTTİ": "ZƏNG BİTDİ",
- "Arama bitti; mikrofonun yeniden açık.": "Zəng bitdi; mikrofonun yenidən açıqdır.",
+ "Mikrofonun yeniden açık.": "Mikrofonun yenidən açıqdır.",
  "Arama bitti; odaya dönünce mikrofonun açılır": "Zəng bitdi; otağa qayıdanda mikrofonun açılacaq",
  "Aramadasın · oda sesi kapalı": "Zəngdəsən · otaq səsi bağlıdır",
  "Aramadasın: mikrofonun ve oda sesi kapalı, arama bitince kendiliğinden açılır.": "Zəngdəsən: mikrofonun və otaq səsi bağlıdır, zəng bitəndə özü açılacaq.",
+ "Aramada değilim": "Zəngdə deyiləm",
+ "Aramada değilim, oda sesini aç": "Zəngdə deyiləm, otaq səsini aç",
  "Aramadasın: oda sesi kapalı, arama bitince kendiliğinden açılır.": "Zəngdəsən: otaq səsi bağlıdır, zəng bitəndə özü açılacaq.",
  "Aramadasın · mikrofonun kapalı": "Zəngdəsən · mikrofonun bağlıdır",
  "Aramadasın: odadaki mikrofonun kapalı, arama bitince kendiliğinden açılır.": "Zəngdəsən: otaqdakı mikrofonun bağlıdır, zəng bitəndə özü açılacaq.",
@@ -10092,5 +10094,7 @@
  "Kaydırarak oda değiştirme": "Sürüşdürərək otaq dəyişmə",
  "Koltukları yukarı ya da aşağı kaydırınca oda değişir.": "Yerləri yuxarı ya da aşağı sürüşdürəndə otaq dəyişir.",
  "Başka bir ses dinliyorsun": "Başqa bir səs dinləyirsən",
- "Başka bir ses dinliyorsun · oda sessizde": "Başqa bir səs dinləyirsən · otaq səssizdir"
+ "Başka bir ses dinliyorsun · oda sessizde": "Başqa bir səs dinləyirsən · otaq səssizdir",
+ "Oda arka planda koptu": "Otaq arxa planda qopdu",
+ "Telefonun pil tasarrufu uygulamayı durdurmuş olabilir. Ayarlarda Pil’e girip “Kısıtlama yok”u seçersen oda arka planda açık kalır.": "Telefonun batareya qənaəti tətbiqi dayandırmış ola bilər. Parametrlərdə Batareya bölməsinə girib “Məhdudiyyətsiz” seçsən, otaq arxa planda açıq qalar."
 }

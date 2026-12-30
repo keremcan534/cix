@@ -14,6 +14,8 @@ import { MIC_RING, UiIcon } from '@/components/UiIcon';
 import { Text } from '@/components/text';
 import { micHaptic, tapHaptic } from '@/lib/haptics';
 import { useKeyboardOpen } from '@/lib/keyboard-open';
+import { tellNotOnCall } from '@/lib/live/room-activity';
+import { notOnCall } from '@/lib/outside-call';
 import { setConnection, useOnline, useRoomLive } from '@/lib/room-presence';
 import {
   MIC_BLOCK_LABEL,
@@ -388,6 +390,12 @@ function useAfter(on: boolean, ms: number) {
   return on && late;
 }
 
+/** The room opens again; what had looked like a call goes to the server's log. */
+function sayNotOnCall() {
+  const why = notOnCall();
+  if (why) tellNotOnCall(why);
+}
+
 /** Connection and audio problems of the session, in the room. Shown only while something is wrong. */
 export function SessionBanner({ session }: { session: RoomSession }) {
   const offline = !useOnline();
@@ -418,6 +426,12 @@ export function SessionBanner({ session }: { session: RoomSession }) {
         // iPhone asks only once: after "İzin Verme" the only way is the phone's settings.
         <Pressable onPress={() => void Linking.openSettings()} hitSlop={8} accessibilityRole="button" accessibilityLabel="Ayarları aç">
           <Text style={s.bannerGo}>Ayarlar</Text>
+        </Pressable>
+      )}
+      {!line && inOutsideCall(session) && (
+        // Another app that holds the mic looks like a call: the way out when there is none.
+        <Pressable onPress={sayNotOnCall} hitSlop={12} accessibilityRole="button" accessibilityLabel="Aramada değilim, oda sesini aç">
+          <Text style={s.bannerGo}>Aramada değilim</Text>
         </Pressable>
       )}
       {canRetry && (

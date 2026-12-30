@@ -7,9 +7,10 @@ import { effectsOnNewCameras } from '@/lib/camera-effects';
 import { createLiveKitEngine } from '@/lib/livekit-engine';
 import { watchSounds } from '@/lib/other-sound';
 import { watchOutsideCalls } from '@/lib/outside-call';
+import { watchRoomBattery } from '@/lib/room-battery';
 import { engineEvent, getSession, phoneCall, setEngine, watchSession } from '@/lib/room-session';
 import { audioInBackground, checkCallMode, ensureWebRtc, holdAudio, micStarted, releaseAudio, watchRoomVoices } from '@/lib/webrtc-globals';
-import { watchOtherMics } from '../../modules/similar-room-service';
+import { watchMicFailures, watchOtherMics } from '../../modules/similar-room-service';
 
 export function setupVoice(name: () => string) {
   const url = process.env.EXPO_PUBLIC_LIVEKIT_URL;
@@ -29,6 +30,8 @@ export function setupVoice(name: () => string) {
   });
   // A voice message played in WhatsApp: the room is quiet until it is over.
   const sounds = watchSounds();
+  // Android: a room lost to the phone's battery saving while the app was away.
+  watchRoomBattery();
   let open = false;
   watchSession(() => {
     const s = getSession().session;
@@ -54,6 +57,7 @@ export function setupVoice(name: () => string) {
     backgroundAudio: audioInBackground,
     onMicStarted: micStarted,
     shareMic: watchOtherMics,
+    onMicFailed: watchMicFailures,
   });
   watchRoomVoices({
     due: () => engine.voicesDue?.() ?? false,

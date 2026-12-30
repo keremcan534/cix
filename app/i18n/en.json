@@ -10063,10 +10063,12 @@
  "Emoji ekranını kapat": "Close emoji panel",
  "Emojin görünsün diye önce bir mikrofona ya da masaya otur.": "Sit on a mic or at the table first so your emoji can be seen.",
  "ARAMA BİTTİ": "CALL ENDED",
- "Arama bitti; mikrofonun yeniden açık.": "Call ended; your mic is on again.",
+ "Mikrofonun yeniden açık.": "Your mic is on again.",
  "Arama bitti; odaya dönünce mikrofonun açılır": "Call ended; your mic turns on when you return to the room",
  "Aramadasın · oda sesi kapalı": "On a call · room sound is off",
  "Aramadasın: mikrofonun ve oda sesi kapalı, arama bitince kendiliğinden açılır.": "You're on a call: your mic and the room's sound are off and turn on by themselves when the call ends.",
+ "Aramada değilim": "I'm not on a call",
+ "Aramada değilim, oda sesini aç": "I'm not on a call, turn the room's sound on",
  "Aramadasın: oda sesi kapalı, arama bitince kendiliğinden açılır.": "You're on a call: the room's sound is off and turns on by itself when the call ends.",
  "Aramadasın · mikrofonun kapalı": "On a call · your mic is off",
  "Aramadasın: odadaki mikrofonun kapalı, arama bitince kendiliğinden açılır.": "You're on a call: your mic in the room is off and turns on by itself when the call ends.",
@@ -10092,5 +10094,7 @@
  "Kaydırarak oda değiştirme": "Swipe to change rooms",
  "Koltukları yukarı ya da aşağı kaydırınca oda değişir.": "Swiping the seats up or down changes the room.",
  "Başka bir ses dinliyorsun": "You are listening to something else",
- "Başka bir ses dinliyorsun · oda sessizde": "Listening to something else · room muted"
+ "Başka bir ses dinliyorsun · oda sessizde": "Listening to something else · room muted",
+ "Oda arka planda koptu": "The room dropped in the background",
+ "Telefonun pil tasarrufu uygulamayı durdurmuş olabilir. Ayarlarda Pil’e girip “Kısıtlama yok”u seçersen oda arka planda açık kalır.": "Your phone’s battery saver may have stopped the app. Open Battery in settings and choose “Unrestricted” to keep the room open in the background."
 }

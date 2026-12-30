@@ -19,7 +19,9 @@
 //   WhatsApp voice message too. The session turns the mic off as I leave the app and on as I come back (room-session
 //   micAway); it is only muted (`kept`), the recording goes on: stopped and started again, iPhone's sound may change.
 // - An outside call goes on (lib/outside-call, 27 Dec 2026): the recording stops, on screen or not, until it is over; else
-//   whoever I talk to on WhatsApp could hear nothing.
+//   whoever I talk to on WhatsApp could hear nothing. An app's call is one only while ours is away (30 Dec 2026).
+// - The phone couldn't open the mic, or it stopped by itself (Android): let go and taken again until
+//   it opens, only on screen.
 
 export type MicHold = {
   platform: string;
@@ -37,6 +39,9 @@ export type MicHold = {
 
 /** Another app's recording ended: ours starts again this much later (a second voice note often follows at once). */
 export const MIC_BACK_MS = 1_000;
+
+/** A mic that didn't open is tried again after this long: 1, 2, 4, then every 8 seconds. */
+export const micAgainMs = (tries: number) => Math.min(1_000 * 2 ** tries, 8_000);
 
 /** Whether the phone should record for the room now; `now`: whether it does. */
 export function micHeld({ platform, away, want, others, kept, call }: MicHold, now: boolean): boolean {

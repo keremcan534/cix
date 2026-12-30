@@ -11,9 +11,20 @@ import { watchAndroidCalls } from '../../modules/similar-room-service';
 
 type Listener = (on: boolean) => void;
 
+let deny: (() => string | undefined) | undefined;
+/**
+ * "Aramada değilim" on the room's banner (owners, 30 Dec 2026: another app held the mic, the room took it for a call and
+ * someone in it could neither hear nor speak). The room opens at once; what looked like a call is none until it is over, a
+ * call after that is told as ever. Gives what had looked like a call, for the server's log (undefined: there was none). Android's module keeps what isn't one, on iPhone it is the call that goes on now.
+ */
+export const notOnCall = () => deny?.();
+
 export function watchOutsideCalls(tell: Listener) {
   let stopWatch: (() => void) | undefined;
   let last = false;
+  // iPhone asks again on every return to the app: the denied call is still in its list.
+  let denied = false;
+  let why = '';
   const report = (on: boolean) => {
     if (on === last) return;
     last = on;
@@ -23,7 +34,23 @@ export function watchOutsideCalls(tell: Listener) {
     /** Asked on every change of the session (lib/voice-setup): one watch for all rooms. */
     start() {
       if (stopWatch) return;
-      const watch = (Platform.OS === 'ios' ? watchIosCalls : watchAndroidCalls)(report);
+      const watch: ReturnType<typeof watchAndroidCalls> =
+        Platform.OS === 'ios'
+          ? watchIosCalls((on) => {
+              if (!on) denied = false;
+              if (!denied) report(on);
+            })
+          : watchAndroidCalls((on, what) => {
+              if (on) why = what ?? '';
+              report(on);
+            });
+      deny = () => {
+        if (!last) return undefined;
+        if (watch.notCall) watch.notCall();
+        else denied = true;
+        report(false);
+        return `${Platform.OS} ${why}`.trim();
+      };
       // The phone may put the app to sleep during a call (iPhone): asked again on the way back.
       const sub = AppState.addEventListener('change', (next) => {
         if (next === 'active') watch.look();
@@ -37,6 +64,8 @@ export function watchOutsideCalls(tell: Listener) {
     stop() {
       stopWatch?.();
       stopWatch = undefined;
+      deny = undefined;
+      denied = false;
       report(false);
     },
   };

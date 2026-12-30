@@ -7,7 +7,7 @@ import { AppRegistry, AppState, Platform } from 'react-native';
 
 import { GUARD_MS, guardCallMode, startDelay } from '@/lib/android-call-mode';
 import { earPolicy, needsSpeakerAgain, type CallRoute, type OutputMode } from '@/lib/call-output';
-import { keepSessionForVoices } from '@/lib/audio-mode';
+import { awakeForVoices, keepSessionForVoices } from '@/lib/audio-mode';
 import { IOS_AUDIO_POLICY, backgroundAudioNow, voiceAudio } from '@/lib/ios-audio-policy';
 import { LOOK_MS, createVoiceWatch, timeToLook, type VoiceLook } from '@/lib/ios-voice-watch';
 import { callRoute, setCallOutput } from '../../modules/similar-call-audio';
@@ -81,11 +81,16 @@ function lookAfterVoices(on: boolean) {
   });
   looking = setInterval(() => void lookAtVoices(), LOOK_MS);
 }
+/** iPhone: while a room or a call is open and the app is away, it is kept from falling asleep (lib/stay-awake). */
+const stayAwake = () => Platform.OS === 'ios' && awakeForVoices(AppState.currentState === 'background' && voiceAudio.held() > 0);
 export async function holdAudio(who: 'room' | 'call') {
   if (voiceAudio.has(who) || voiceAudio.hold(who) > 1) return;
   service = startRoomService(NOTE_TITLE, who === 'call' ? NOTE_CALL : NOTE_ROOM);
   if (Platform.OS !== 'ios') await startSession();
-  else keepSessionForVoices();
+  else {
+    keepSessionForVoices();
+    stayAwake();
+  }
   lookAfterVoices(voiceAudio.held() > 0);
 }
 async function startSession() {
@@ -99,6 +104,7 @@ async function startSession() {
 export async function releaseAudio(who: 'room' | 'call') {
   if (voiceAudio.release(who) !== 0) return;
   lookAfterVoices(false);
+  stayAwake();
   if (service) stopRoomService();
   service = false;
   if (guard !== undefined) clearInterval(guard);
@@ -157,6 +163,7 @@ if (Platform.OS === 'android') AppRegistry.registerHeadlessTask('SimilarKeepAliv
 
 // Android refuses the service while the app is off screen (left during the join): it starts on the way back.
 AppState.addEventListener('change', (next) => {
+  stayAwake();
   if (next === 'active') checkCallMode();
   if (next !== 'active' || service || voiceAudio.held() === 0) return;
   service = startRoomService(NOTE_TITLE, voiceAudio.has('call') ? NOTE_CALL : NOTE_ROOM);

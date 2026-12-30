@@ -23,7 +23,7 @@ import type { EngineEvent } from '@/lib/room-session';
 import { setAiDenoise, setPhoneNoiseSuppressor } from '../../modules/similar-denoise';
 import { preferDjInput } from '../../modules/similar-dj-input';
 import { micDenied } from '@/lib/mic-denied';
-import { MIC_BACK_MS, holdSender, micHeld, senderHeld, type MicSender } from '@/lib/mic-yield';
+import { MIC_BACK_MS, holdSender, micAgainMs, micHeld, senderHeld, type MicSender } from '@/lib/mic-yield';
 import { TWO_CONNECTIONS } from '@/lib/voice-connection';
 
 export type LiveKitConfig = {
@@ -50,12 +50,17 @@ export type LiveKitConfig = {
    * starts and stops recording, until the returned stop.
    */
   shareMic?: (listener: (others: boolean) => void) => () => void;
+  /** Native: tells when the phone couldn't open the mic, or it stopped by itself (Android). */
+  onMicFailed?: (listener: () => void) => void;
   /** Web: the browser records a stereo input in stereo (a phone's voice engine records mono). DJ modu sends it so. */
   stereoCapture?: boolean;
 };
 
 /** A `dj` attribute "" that reaches me this soon after DJ modu went on is the server's older write, not a stop. */
 const DJ_SETTLE_MS = 3_000;
+
+/** A mic that failed this long after its last failure had worked in between. */
+const MIC_FINE_MS = 20_000;
 
 /** How long a leaving phone waits for its "bye" to go out before it closes the voice connection (room-bus 'bye'). */
 const BYE_WAIT_MS = 400;
@@ -189,6 +194,36 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
       .catch((e) => fail('Mikrofon', e));
     return holding;
   };
+  // The phone couldn't open my mic, though the room shows it on: tried again until it opens or is no longer wanted. Never
+  // while the app is away (owners, 30 Dec 2026): it waits for the way back, or a mic would open behind the user's back.
+  let again: ReturnType<typeof setTimeout> | undefined;
+  let tries = 0;
+  let failedAt = 0;
+  let waiting = false;
+  const micAgain = (r: Room) => {
+    waiting = false;
+    if (room !== r || !s.publishing) return;
+    if (away) return void (waiting = true);
+    holding = holding
+      .then(async () => {
+        const sender = room === r && s.publishing && !away ? micSender(r) : undefined;
+        if (!sender || !senderHeld(sender)) return;
+        await holdSender(sender, false);
+        await holdSender(sender, micHeldNext(sender));
+      })
+      .catch((e) => fail('Mikrofon', e));
+  };
+  cfg.onMicFailed?.(() => {
+    const r = room;
+    if (!r || again) return;
+    // The last try worked for a while: a new trouble.
+    if (Date.now() - failedAt > MIC_FINE_MS) tries = 0;
+    failedAt = Date.now();
+    again = setTimeout(() => {
+      again = undefined;
+      micAgain(r);
+    }, micAgainMs(tries++));
+  });
   const stopWatching = () => {
     unwatchMics?.();
     unwatchMics = undefined;
@@ -201,6 +236,7 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
     stopWatching();
     const r = room;
     if (!r) return;
+    if (!away && waiting) micAgain(r);
     if (away)
       unwatchMics = cfg.shareMic?.((on) => {
         clearTimeout(micBack);

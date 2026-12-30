@@ -24,6 +24,13 @@ function tick() {
   void api.roomActivity(s.roomId, { ...a, background: AppState.currentState !== 'active', onCall }).catch(() => {});
 }
 
+/** "Aramada değilim" on the room's banner: what the phone had taken for a call goes to the server's log, as only the phone knows it. */
+export function tellNotOnCall(why: string) {
+  const s = getSession().session;
+  if (!liveMode() || !s || s.status === 'ended' || !isServerId(s.roomId)) return;
+  void api.roomActivity(s.roomId, { talkSec: 0, chats: 0, idleSec: 0, background: false, onCall: false, notCall: why }).catch(() => {});
+}
+
 /** The room whose server was told that I am on an outside call. */
 let callRoom: string | null = null;
 function followCall() {
