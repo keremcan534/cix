@@ -14,15 +14,17 @@ import { useApp } from '@/store';
 import { makeStyles, useTheme } from '@/theme';
 import { SCENES } from '@/components/fx/scenes';
 import { Backdrop } from '@/components/fx/surface';
-import { Art } from '@/components/Art';
 
 import { Coins } from '@/components/fx/coins';
 import { CardPayWindow, type PayPage } from '@/components/card-pay-window';
-import { AccountStrip, Balance, Band, CustomRow, CustomSheet, MoreRow, NIGHT, PackCard, PackGrid, PaidWith, PayButton, PayTabs } from '@/components/coin-shop';
+import { AccountStrip, Balance, Band, CustomRow, CustomSheet, MoreRow, NIGHT, PackCard, PackGrid, PaidWith, PayButton, PayTabs, Sums, VipRow } from '@/components/coin-shop';
 import { cosmeticById } from '@/data/catalog';
 import { publicIdOf } from '@/data/profile';
 import { customPick, giftPctOfPacks, tl, type CardPick } from '@/lib/card-pay';
-import { bestValue, packLayout, shelved } from '@/lib/coin-shop-look';
+import { bestValue, packLayout, shelved, shownPrice } from '@/lib/coin-shop-look';
+import { vipLevelsOf } from '@/lib/levels-live-core';
+import { useLevels } from '@/lib/live/levels-live';
+import { vipNext } from '@/lib/vip-next';
 import { successHaptic } from '@/lib/haptics';
 import { IS_DEMO } from '@/lib/build';
 import { raw, shown } from '@/lib/i18n';
@@ -47,7 +49,7 @@ import { finishCardPayment, refreshCardStore, startCardPayment, useCardStore, ty
 type ShownPack = { id: string; coins: number; gift?: number; price: string; tag?: string; popular?: boolean };
 
 export default function WalletScreen() {
-  const { coins, buyPack, firstBuys, ledger, spentToday, settings, svipLevel, svipXp, addCoins, me, equipped } = useApp();
+  const { coins, buyPack, firstBuys, ledger, spentToday, settings, svipXp, addCoins, me, equipped } = useApp();
   const specialId = cosmeticById(equipped.specialId);
   const [tab, setTab] = useState<'buy' | 'history'>('buy');
   const [filter, setFilter] = useState<'coin' | 'diamond'>('coin');
@@ -125,6 +127,7 @@ export default function WalletScreen() {
   const best = bestValue(storePacks.map((p) => ({ key: p.id, coins: p.coins + (live ? (shop.packs.find((x) => x.productId === p.id)?.extra ?? 0) : 0), price: p.price })));
   const packs: ShownPack[] = (cardShop ? cardShop.packs.map((p): ShownPack => ({ id: p.code, coins: p.coins, gift: p.bonusCoins || undefined, price: tl(p.priceKurus), popular: p.popular })) : storePacks).map((p) => ({
     ...p,
+    price: shownPrice(p.price),
     tag: p.tag ?? (p.popular ? 'Popüler' : !cardShop && p.id === best ? 'En avantajlı' : undefined),
   }));
   // By card there are more packs than three rows take: the last ones wait behind "Diğer 3 paketi göster".
@@ -144,6 +147,11 @@ export default function WalletScreen() {
   // The second pack until one is chosen, as the owners drew it; a pack taken off sale gives its place back to it.
   const chosen = customOn ? null : ([...packs, ...testPacks].find((p) => p.id === picked[side]) ?? packs[1] ?? packs[0] ?? null);
   const cardPick: CardPick | null = !cardShop ? null : customOn && custom?.ok ? custom.pick : (cardShop.packs.find((p) => p.code === chosen?.id) ?? null);
+
+  // What the choice adds, and what it does for my VIP level: only paid coins are points, not their gift.
+  const free = !!chosen && testPacks.some((p) => p.id === chosen.id);
+  const total = cardPick ? cardPick.coins + cardPick.bonusCoins : chosen ? chosen.coins + (chosen.gift ?? 0) : 0;
+  const vip = vipNext(vipLevelsOf(useLevels()), svipXp, free ? 0 : (cardPick?.coins ?? chosen?.coins ?? 0));
 
   // --- Buying ------------------------------------------------------------------------------------------------------
   // Live mode: Google Play takes the payment; the coins arrive only with the server's answer.
@@ -212,7 +220,7 @@ export default function WalletScreen() {
   };
   const onPay = () => {
     if (cardPick) buyCard(cardPick);
-    else if (chosen && live && !testPacks.some((p) => p.id === chosen.id)) buyLive(chosen.id);
+    else if (chosen && live && !free) buyLive(chosen.id);
     else if (chosen) buyDemo(chosen.id);
   };
   // The sale's terms, in the same window. The hosts and paths are the server's.
@@ -226,11 +234,14 @@ export default function WalletScreen() {
   // Opening the rest keeps the cards' size: the list scrolls instead.
   const rows = Math.ceil(shelf.shown.length / 3);
   const moreH = shelf.hidden.length ? (tight ? 24 : 32) : 0;
+  const vipH = tiny ? 24 : tight ? 28 : 34;
+  // Google Play's terms stand whole above the summary where there is room; on a short phone they are scrolled to.
+  const legalH = cardShop ? 0 : view >= 540 ? 58 : 0;
   const gifts = packs.some((p) => p.gift);
   const customH = cardShop?.custom ? (tiny ? 28 : tight ? 32 : 40) : 0;
-  const bandH = cardShop ? (giftPct ? (tiny ? 36 : tight ? 50 : view < 690 ? 84 : 104) : 0) : tight ? 84 : 116;
+  const bandH = cardShop ? (giftPct ? (tiny ? 36 : tight ? 50 : view < 690 ? 84 : 104) : 0) : tight ? 72 : 116;
   const headH = tiny && cardShop ? 0 : tight ? 24 : 32;
-  const look = packLayout(view - bandH - headH - (cardShop ? 46 : 0) - (customH ? customH + 8 : 0) - (moreH ? moreH + 6 : 0) - 8, rows, gifts ? 3 : 2);
+  const look = packLayout(view - bandH - headH - (cardShop ? 46 : 0) - (customH ? customH + 8 : 0) - (moreH ? moreH + 6 : 0) - (tiny && cardShop ? 0 : vipH + 8) - legalH - 8, rows, gifts ? 3 : 2);
 
   const list = useRef<ComponentRef<typeof ScrollView>>(null);
   // The packs just opened are brought onto the screen once they are laid out.
@@ -250,7 +261,6 @@ export default function WalletScreen() {
   const limitShown = live ? (serverLimit?.limit ?? 0) : 0;
   const loadedToday = live ? coinsAddedOn(history.rows) : ledger.filter((r) => r.currency === 'coin' && r.amount > 0 && r.day === day).reduce((x, r) => x + r.amount, 0);
   const serverRows = history.rows.filter((r) => r.currency === filter);
-  const total = cardPick ? cardPick.coins + cardPick.bonusCoins : 0;
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: lux ? NIGHT.bg[2] : colors.bg }} onLayout={onLayout}>
@@ -394,6 +404,7 @@ export default function WalletScreen() {
             ) : null}
             {moreH > 0 && view > 0 && <MoreRow count={shelf.hidden.length} open={more} onPress={onMore} height={moreH} />}
             {cardShop?.custom && <CustomRow custom={cardShop.custom} coins={custom?.ok ? amount : null} chosen={customOn} onPress={() => setWriting(true)} height={customH} />}
+            {view > 0 && <VipRow next={vip} onPress={() => router.push('/vip')} height={vipH} />}
             {/* Below the packs: reached by scrolling where the screen is short. */}
             {campaign && !cardShop && (
               <View style={styles.campaign} accessibilityRole="summary">
@@ -441,15 +452,8 @@ export default function WalletScreen() {
                 <Text style={styles.testText}>Demo: +1.000.000 test jetonu</Text>
               </Pressable>
             )}
-            <Pressable onPress={() => router.push('/vip')} style={styles.svipLink} accessibilityRole="link" accessibilityLabel="VIP seviyelerine bak">
-              <Art name="finans-vip-elmas-paketi" size={30} />
-              <View style={{ flexShrink: 1 }}>
-                <Text style={styles.svipLinkText}>VIP seviyelerine bak →</Text>
-                <Text style={styles.small}>{svipLevel ? `VIP ${svipLevel} · ${svipXp.toLocaleString('tr-TR')} puan` : 'Yüklediğin ya da çevirdiğin her jeton 1 puan'}</Text>
-              </View>
-            </Pressable>
             {!cardShop && (
-              <Text style={styles.legal}>
+              <Text style={[styles.legal, view < 540 && { marginTop: 24 }]}>
             Yüklemeye devam ederek{' '}
             <Text style={styles.legalLink} onPress={() => openLegal('terms')} accessibilityRole="link">
               Kullanım Koşulları
@@ -464,10 +468,7 @@ export default function WalletScreen() {
           </ScrollView>
           {cardShop && cardPick ? (
             <View style={styles.cardFoot}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                <Text style={styles.totalLabel}>Hesabına eklenecek</Text>
-                <Text style={styles.total}>{total.toLocaleString('tr-TR')} jeton</Text>
-              </View>
+              <Sums add={total} after={box.h >= 700 ? coins + total : null} />
               <PayButton icon="card-outline" title={processing ? 'İşleniyor…' : `Kartla öde · ${tl(cardPick.priceKurus)}`} disabled={!!processing} onPress={onPay} />
               <Text style={styles.consent}>
                 <Ionicons name="lock-closed-outline" size={11} color={NIGHT.dim} /> Uygulamadan çıkmadan ödersin. Kartla ödeyerek{' '}
@@ -482,7 +483,8 @@ export default function WalletScreen() {
               </Text>
             </View>
           ) : chosen ? (
-            <View style={styles.foot}>
+            <View style={styles.cardFoot}>
+              <Sums add={total} after={coins + total} />
               <PayButton title={processing ? 'İşleniyor…' : `${chosen.coins.toLocaleString('tr-TR')} jeton al · ${chosen.price}`} disabled={!!processing} onPress={onPay} />
               {live ? <PaidWith store={STORE === 'apple' ? 'apple' : 'play'} /> : <Text style={[styles.small, { textAlign: 'center', height: 22, lineHeight: 20 }]}>Demo: gerçek ödeme alınmaz</Text>}
             </View>
@@ -531,16 +533,11 @@ const useStyles = makeStyles(({ colors, lift }) => ({
   small: { color: NIGHT.dim, fontSize: 12, fontWeight: '600' },
   testBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'center', marginTop: 12, height: 34, paddingHorizontal: 12, borderRadius: 999, backgroundColor: 'rgba(69,245,181,0.12)' },
   testText: { color: NIGHT.green, fontWeight: '700', fontSize: 13 },
-  svipLink: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 10, paddingVertical: 6, paddingHorizontal: 16 },
-  svipLinkText: { color: NIGHT.gold, fontWeight: '700', fontSize: 14 },
   campaign: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 12, marginTop: 12, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: NIGHT.gold, backgroundColor: '#0B1430' },
   campaignTitle: { color: NIGHT.text, fontSize: 15, fontWeight: '800' },
   campaignText: { color: NIGHT.dim, fontSize: 13, lineHeight: 18 },
   legal: { color: NIGHT.dim, fontSize: 12, lineHeight: 17, textAlign: 'center', marginTop: 6, paddingHorizontal: 20 },
   legalLink: { color: NIGHT.text, fontWeight: '700', textDecorationLine: 'underline' },
-  foot: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 4, gap: 4 },
   cardFoot: { marginHorizontal: 6, paddingHorizontal: 10, paddingTop: 5, paddingBottom: 5, gap: 5, borderTopLeftRadius: 16, borderTopRightRadius: 16, borderWidth: 1, borderBottomWidth: 0, borderColor: NIGHT.line, backgroundColor: '#070F2A' },
-  totalLabel: { color: NIGHT.text, fontSize: 14, fontWeight: '700' },
-  total: { color: NIGHT.green, fontSize: 18, lineHeight: 22, fontWeight: '800' },
   consent: { color: NIGHT.dim, fontSize: 10.5, lineHeight: 14, textAlign: 'center' },
 }));

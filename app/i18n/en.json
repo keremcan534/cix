@@ -6954,7 +6954,6 @@
  "VIP olduğun ilk ay: bu ay değerlendirilmez. Bu ayın puanı sonraki aya taşınır ve sonraki ayın sonunda birlikte değerlendirilir.": "Your first VIP month: this month isn't evaluated. Its points carry over and are evaluated together at the end of next month.",
  "VIP rozeti": "VIP badge",
  "VIP seviyelerine bak": "See VIP levels",
- "VIP seviyelerine bak →": "See VIP levels →",
  "VIP seviyen": "your VIP level",
  "VIP seviyen düştü": "Your VIP level dropped",
  "VIP seviyenin ve rütbenin açtığı hediyeler; jetonla gönderilir, alıcıya şart yok.": "Gifts unlocked by your VIP level and rank; sent with coins, no requirement for the receiver.",
@@ -6968,7 +6967,6 @@
  "VIP {0} seviyeni bu ay korudun ({1} / {2} puan).": "You kept VIP {0} this month ({1} / {2} points).",
  "VIP {0} seviyesini korumak için {1} tarihine kadar {2} puan daha yükle ({3} / {4}).": "To keep VIP {0}, top up {2} more {2|point|points} by {1} ({3} / {4}).",
  "VIP {0} ve üzerine özel (sen VIP {1}).": "For VIP {0} and above (you're VIP {1}).",
- "VIP {0} · {1} puan": "VIP {0} · {1} {1|point|points}",
  "VIP {0} → VIP {1}: {2}jeton yüklemedin. Yükleme yaptıkça puanın yeniden artar.": "VIP {0} → VIP {1}: {2}you haven't topped up. Your points go up again as you top up.",
  "VIP {0}: {1}": "VIP {0}: {1}",
  "VIP çerçevemi göster": "Show my VIP frame",
@@ -7404,7 +7402,6 @@
  "Yuvarlak gözler": "Round eyes",
  "Yükle": "Top up",
  "Yüklediğin her jeton 1 VIP puanı kazandırır: mağazadan, Coins Bank’tan ya da yönetimin yüklediği. Gelir’de elmastan çevirdiğin jeton da sayılır.\nBonus jetonlar ve hediye gelen jetonlar sayılmaz; iade edilen ya da geri alınan yüklemenin puanı geri alınır.": "Every coin you top up earns 1 VIP point: from the store, from Coins Bank or added by the management. Coins you convert from diamonds in Income count too.\nBonus coins and coins received as gifts don't count; points from a refunded or reversed top-up are taken back.",
- "Yüklediğin ya da çevirdiğin her jeton 1 puan": "1 point for every coin you top up or convert",
  "Yüklediğin kapak": "Your uploaded cover",
  "Yüklediğin kapak silinir; listelerde odanın önceki resmi görünür.": "Your uploaded cover is deleted; lists show the room's previous picture.",
  "Yükleme": "Top up",
@@ -10125,5 +10122,8 @@
  "Ödemen kontrol ediliyor. Onaylanınca jetonların hesabına kendiliğinden eklenir.": "Your payment is being checked. Your coins are added by themselves once it is approved.",
  "Ödemen tamamlandıysa jetonların birazdan hesabına kendiliğinden eklenir.": "If your payment went through, your coins are added by themselves shortly.",
  "%{0} hediye": "{0}% gift",
- "Diğer {0} paketi göster": "Show {0} more packs"
+ "Diğer {0} paketi göster": "Show {0} more packs",
+ "{0} ulaşmana {1} puan kaldı!": "{1} {1|point|points} left to reach {0}!",
+ "Bu yüklemeyle VIP {0} olacaksın!": "This top-up takes you to VIP {0}!",
+ "Yükleme sonrası bakiyen": "Balance after top-up"
 }

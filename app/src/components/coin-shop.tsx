@@ -8,12 +8,14 @@ import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Image, Modal, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
+import { Art } from '@/components/Art';
 import { KeyboardAvoid } from '@/components/keyboard-avoid';
 import { coinPackArtOf } from '@/components/StoreArt';
 import { Text, TextInput } from '@/components/text';
 import { Avatar } from '@/components/ui';
 import { customPick, tl, type CardCustom } from '@/lib/card-pay';
 import type { PackLayout } from '@/lib/coin-shop-look';
+import { toVip, type VipNext } from '@/lib/vip-next';
 
 export const NIGHT = {
   bg: ['#0A0B33', '#030A22', '#020817'] as const,
@@ -224,6 +226,39 @@ export function PackGrid({ look, children }: { look: PackLayout; children: React
   );
 }
 
+/** Above the buy button: the coins that will be added and the balance after them. */
+export function Sums({ add, after }: { add: number; after: number | null }) {
+  return (
+    <View style={{ paddingHorizontal: 2 }}>
+      <View style={s.sum}>
+        <Text style={s.sumLabel}>Hesabına eklenecek</Text>
+        <Text style={s.sumAdd}>{add.toLocaleString('tr-TR')} jeton</Text>
+      </View>
+      {after !== null && (
+        <View style={s.sum}>
+          <Text style={[s.sumLabel, { color: NIGHT.dim, fontWeight: '600' }]}>Yükleme sonrası bakiyen</Text>
+          <Text style={s.sumAfter}>{after.toLocaleString('tr-TR')} jeton</Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
+/** My way to the next VIP level, under the packs; opens the VIP page. */
+export function VipRow({ next, onPress, height }: { next: VipNext; onPress: () => void; height: number }) {
+  const text =
+    next.kind === 'reach' ? `Bu yüklemeyle VIP ${next.level} olacaksın!` : next.kind === 'left' ? `${toVip(next.level)} ulaşmana ${next.points.toLocaleString('tr-TR')} puan kaldı!` : 'VIP seviyelerine bak';
+  return (
+    <Pressable onPress={onPress} hitSlop={4} accessibilityRole="link" accessibilityLabel={text} style={[s.vip, { height }, next.kind === 'reach' && s.vipOn]}>
+      <Art name="finans-vip-elmas-paketi" size={Math.min(26, height - 4)} />
+      <Text style={s.vipText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+        {text}
+      </Text>
+      <Ionicons name="chevron-forward" size={15} color={NIGHT.gold} />
+    </Pressable>
+  );
+}
+
 /** "Diğer 3 paketi göster": the packs waiting under the grid, and back. */
 export function MoreRow({ count, open, onPress, height }: { count: number; open: boolean; onPress: () => void; height: number }) {
   return (
@@ -324,6 +359,13 @@ const s = StyleSheet.create({
   cardSide: { flexDirection: 'row', gap: 5, borderRadius: 12, paddingVertical: 2, paddingHorizontal: 4 },
   cardOn: { borderColor: NIGHT.green, borderWidth: 1.8 },
   glow: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 14, boxShadow: '0 0 14px 1px rgba(64,224,240,0.55), inset 0 0 18px rgba(64,224,240,0.28)' },
+  sum: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  sumLabel: { color: NIGHT.text, fontSize: 14, fontWeight: '700' },
+  sumAdd: { color: NIGHT.green, fontSize: 18, lineHeight: 22, fontWeight: '800' },
+  sumAfter: { color: NIGHT.text, fontSize: 14, lineHeight: 19, fontWeight: '700' },
+  vip: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, marginTop: 8, marginHorizontal: 12, borderRadius: 12, paddingHorizontal: 8 },
+  vipOn: { backgroundColor: 'rgba(255,214,92,0.14)' },
+  vipText: { color: NIGHT.gold, fontSize: 14, fontWeight: '700', flexShrink: 1 },
   more: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 6 },
   moreText: { color: NIGHT.dim, fontSize: 14, fontWeight: '700' },
   tick: { position: 'absolute', top: 6, right: 6, width: 18, height: 18, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: NIGHT.green },

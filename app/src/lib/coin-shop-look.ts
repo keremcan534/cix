@@ -2,6 +2,7 @@
 // the prices the store shows) and the cards' size from the room there is. Only what is true is shown: a pack is called
 // popular only by the server's count of real buyers (server/api/pack-popular.mjs), nothing counts down, nothing claims to be running out (Google Play's and the consumer law's rules on
 // misleading offers). Plain functions, checked by tests/coin-shop-look.test.ts and tests/card-pay.test.ts.
+import { tl } from '@/lib/card-pay';
 
 /**
  * A price as the store wrote it ("29,99 TL", "₺1.279,99", "TRY 23.599,99", "$4.99") in its units, or null when it
@@ -47,6 +48,15 @@ export function packLayout(space: number, rows: number, lines: 2 | 3 = 3): PackL
   const side = tile < TILE_UPRIGHT;
   const words = lines === 3 ? 48 : 35;
   return { tile, gap, side, art: side ? Math.min(30, tile - 16) : Math.min(66, tile - words - 10) };
+}
+
+/**
+ * A store's price as the card tab writes it: "₺253,00" and "TRY 253.00" → "253 TL" (owners, 30 Dec 2026: both tabs
+ * alike). Only lira is rewritten, never the amount; another currency stays as the store wrote it.
+ */
+export function shownPrice(text: string): string {
+  const v = /₺|TRY|\bTL\b/i.test(text) ? parsePrice(text) : null;
+  return v === null ? text : tl(Math.round(v * 100));
 }
 
 /** The card's packs shown before "Diğer 3 paketi göster" (owners, 30 Dec 2026: three rows, nothing squeezed). */

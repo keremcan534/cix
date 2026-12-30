@@ -6954,7 +6954,6 @@
  "VIP olduğun ilk ay: bu ay değerlendirilmez. Bu ayın puanı sonraki aya taşınır ve sonraki ayın sonunda birlikte değerlendirilir.": "VIP olduğun ilk ay: bu ay qiymətləndirilmir. Bu ayın xalı növbəti aya keçir və növbəti ayın sonunda birlikdə qiymətləndirilir.",
  "VIP rozeti": "VIP nişanı",
  "VIP seviyelerine bak": "VIP səviyyələrinə bax",
- "VIP seviyelerine bak →": "VIP səviyyələrinə bax →",
  "VIP seviyen": "VIP səviyyən",
  "VIP seviyen düştü": "VIP səviyyən düşdü",
  "VIP seviyenin ve rütbenin açtığı hediyeler; jetonla gönderilir, alıcıya şart yok.": "VIP səviyyənin və rütbənin açdığı hədiyyələr; jetonla göndərilir, alan üçün şərt yoxdur.",
@@ -6968,7 +6967,6 @@
  "VIP {0} seviyeni bu ay korudun ({1} / {2} puan).": "VIP {0} səviyyəni bu ay qorudun ({1} / {2} xal).",
  "VIP {0} seviyesini korumak için {1} tarihine kadar {2} puan daha yükle ({3} / {4}).": "VIP {0} səviyyəsini qorumaq üçün daha {2} xal yüklə ({3} / {4}). Son tarix: {1}.",
  "VIP {0} ve üzerine özel (sen VIP {1}).": "VIP {0} və yuxarıya özəl (sən VIP {1}).",
- "VIP {0} · {1} puan": "VIP {0} · {1} xal",
  "VIP {0} → VIP {1}: {2}jeton yüklemedin. Yükleme yaptıkça puanın yeniden artar.": "VIP {0} → VIP {1}: {2}jeton yükləməmisən. Yüklədikcə xalın yenidən artır.",
  "VIP {0}: {1}": "VIP {0}: {1}",
  "VIP çerçevemi göster": "VIP çərçivəmi göstər",
@@ -7404,7 +7402,6 @@
  "Yuvarlak gözler": "Dəyirmi gözlər",
  "Yükle": "Yüklə",
  "Yüklediğin her jeton 1 VIP puanı kazandırır: mağazadan, Coins Bank’tan ya da yönetimin yüklediği. Gelir’de elmastan çevirdiğin jeton da sayılır.\nBonus jetonlar ve hediye gelen jetonlar sayılmaz; iade edilen ya da geri alınan yüklemenin puanı geri alınır.": "Yüklədiyin hər jeton 1 VIP xalı qazandırır: mağazadan, Coins Bank-dan və ya rəhbərliyin yüklədiyi. Gəlir bölməsində almazdan çevirdiyin jeton da sayılır.\nBonus jetonlar və hədiyyə gələn jetonlar sayılmır; pulu qaytarılan və ya geri alınan yükləmənin xalı geri alınır.",
- "Yüklediğin ya da çevirdiğin her jeton 1 puan": "Yüklədiyin və ya çevirdiyin hər jeton 1 xal",
  "Yüklediğin kapak": "Yüklədiyin örtük",
  "Yüklediğin kapak silinir; listelerde odanın önceki resmi görünür.": "Yüklədiyin örtük silinir; siyahılarda otağın əvvəlki şəkli görünür.",
  "Yükleme": "Yükləmə",
@@ -10125,5 +10122,8 @@
  "Ödemen kontrol ediliyor. Onaylanınca jetonların hesabına kendiliğinden eklenir.": "Ödənişin yoxlanılır. Təsdiqlənəndə jetonların hesabına özü əlavə olunur.",
  "Ödemen tamamlandıysa jetonların birazdan hesabına kendiliğinden eklenir.": "Ödənişin tamamlanıbsa, jetonların bir azdan hesabına özü əlavə olunur.",
  "%{0} hediye": "{0}% hədiyyə",
- "Diğer {0} paketi göster": "Digər {0} paketi göstər"
+ "Diğer {0} paketi göster": "Digər {0} paketi göstər",
+ "{0} ulaşmana {1} puan kaldı!": "{0} səviyyəsinə çatmağına {1} xal qaldı!",
+ "Bu yüklemeyle VIP {0} olacaksın!": "Bu yükləmə ilə VIP {0} olacaqsan!",
+ "Yükleme sonrası bakiyen": "Yükləmədən sonrakı balansın"
 }
