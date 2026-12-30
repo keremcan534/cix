@@ -855,6 +855,13 @@ Sahiplerin isteğiyle Ayarlar'dan şunlar kalktı:
 - Küçültülmüş derlemeyle sanal telefonda denendi (TikTok'a bağlantı kapalıyken); gerçek telefonda ve TikTok panelinde
   denenmedi.
 
+## Yükleme kaynağı (30 Aralık 2026, yeni AAB)
+
+- Yeni üyenin uygulamayı nereden yüklediği (Google ya da TikTok reklamı, davet bağlantısı, Google Play) üyelikte bir kez kendi
+  sunucumuza yazılır; yalnız Android, ekranda bir şey görünmez. Panel, reklamdan gelenlerin harcamasını gösterir.
+  [`YUKLEME_KAYNAGI.md`](YUKLEME_KAYNAGI.md)
+- Google Play'den gerçek yüklemeyle denenmedi.
+
 ## Google Play puan penceresi (27 Aralık 2026, yeni AAB)
 
 - Google Play'in kendi yıldız verme penceresi uygulamanın içinde açılır. Ne zaman: uygulamayı en az 3 ayrı gün açmış biri,

@@ -121,7 +121,9 @@ birleşmeden önce yakalanmaması. (Sunucu 17 Aralık 2026'da büyütüldü, tes
 1. **Reklam ölçümü yok (siz + Claude):** Uygulamada analitik ya da yükleme kaynağı ölçümü yok. Reklam ekibi hangi
    reklamın kullanıcı ve ödeme getirdiğini göremez. Firebase Analytics ve Google Ads dönüşümü, ya da AppsFlyer / Adjust
    gibi bir ölçüm hizmeti kurulmalı. **27 Aralık 2026:** TikTok için kurulum ve üyelik ölçümü yazıldı, anahtar girilene
-   kadar kapalı ([`REKLAM_OLCUMU.md`](REKLAM_OLCUMU.md)); öbür reklam ağları ve ödeme ölçümü hâlâ yok.
+   kadar kapalı ([`REKLAM_OLCUMU.md`](REKLAM_OLCUMU.md)); öbür reklam ağları ve ödeme ölçümü hâlâ yok. **30 Aralık 2026:** yeni üyenin
+   yükleme kaynağı ve harcaması kendi kaydımızla ölçülür ([`YUKLEME_KAYNAGI.md`](YUKLEME_KAYNAGI.md)); yeni sürüm ve
+   gizlilik metni bekliyor, TikTok'un işaret gönderdiği doğrulanmadı.
 2. **Görsel moderasyon (siz: hizmet seçimi · Claude: bağlantı):** Anlar'daki ve mesajlardaki fotoğraflar otomatik
    denetlenmiyor (yazı filtreleniyor). 18+ sosyal uygulamada çıplaklık ya da şiddet içeren tek bir görsel mağazadan
    kaldırılmaya yol açabilir. Google Vision SafeSearch, AWS Rekognition ya da Sightengine eklenmeli.

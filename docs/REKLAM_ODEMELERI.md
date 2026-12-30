@@ -75,7 +75,8 @@ Sahipler, 28 Aralık 2026: gösterim, yükleme, gelenlerin satın alma oranı; "
 - Aynı haftadaki başka bir etki (duyuru, etkinlik, tatil) de "reklamın payı"na karışır; az kişide oran oynaktır, bu yüzden
   kişi sayısıyla yazılır. Yılbaşı haftası buna örnektir.
 - Gelir jeton satışıdır (mağazalar, web, Coins Bank), mağaza payı düşülmeden; iade ve deneme satışları sayılmaz.
-- Satın alma kampanya ve videoya göre ölçülemez: uygulama kişinin hangi reklamdan geldiğini kaydetmiyor.
+- Kimin hangi reklamdan geldiği yeni sürümle kaydedilir ve ayrı kartta gösterilir: [`YUKLEME_KAYNAGI.md`](YUKLEME_KAYNAGI.md).
+  Bu tahmin onunla toplanmaz.
 
 `GET /api/admin/ads/cohort?targets=[…]&windows=…&weeks=N` salt okunur, yalnız toplam sayı verir; ad ya da kimlik vermez.
 
@@ -99,5 +100,5 @@ Hesap numarası koddadır (`server/api/google-ads.mjs`); başka hesap için sunu
 
 `GET /api/admin/ads/google?from=YYYY-MM-DD` salt okunur: yalnız Google'ın rapor adresini (`googleAds:search`) çağırır.
 
-**Olmayanlar:** Google, kartla ödeyen hesabın bakiyesini ve ödemelerini vermez. Bu reklamdan gelenlerin kaydı ve satın alması
-ölçülmez. TikTok sekmesindeki tahmin, aynı günlerde Google reklamı da sürüyorsa onun getirdiklerini de içerir.
+**Olmayanlar:** Google, kartla ödeyen hesabın bakiyesini ve ödemelerini vermez. Gelenlerin üyeliği ve harcaması kendi
+kaydımızdandır ([`YUKLEME_KAYNAGI.md`](YUKLEME_KAYNAGI.md)). TikTok sekmesindeki tahmin, aynı günlerde Google reklamı da sürüyorsa onun getirdiklerini de içerir.
