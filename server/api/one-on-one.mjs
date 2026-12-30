@@ -61,7 +61,7 @@ export const earnerSql = (x) => `(${streamerSql(x)} AND NOT EXISTS (SELECT 1 FRO
 /** Heart points (heartPoints: what the two spent on each other and their messages, cooling when quiet) for each level. */
 export const HEART_LEVELS = [0, 300, 1500, 5000, 15_000, 40_000, 100_000, 250_000, 500_000, 1_000_000, 2_000_000];
 export const heartLevel = (points) => HEART_LEVELS.findLastIndex((p) => points >= p);
-/** A photo in a chat between a streamer and someone who isn't opens at this heart level (messages.mjs). */
+/** A photo in a chat between a man and a woman, or with a streamer, opens at this heart level (messages.mjs). */
 export const PHOTO_HEART_LEVEL = 3;
 const MODES = ['voice', 'video'];
 const MODE_TEXT = { voice: 'Sesli', video: 'Görüntülü' };
@@ -84,10 +84,12 @@ export const heartWarmth = (at, grace, half) =>
 export const HEART_WINDOW = "interval '365 days'";
 /** A day of chat (chat_days, Turkey's days) counts from its noon. */
 export const CHAT_DAY_AT = "(day + time '12:00') AT TIME ZONE 'Europe/Istanbul'";
+/** A day's messages in points (`each` per message; `cap` a day at most, 0: no cap): the query's parameters. */
+export const chatDayPoints = (each, cap) => `CASE WHEN ${cap}::numeric = 0 THEN n * ${each}::numeric ELSE least(n * ${each}::numeric, ${cap}::numeric) END`;
 
 /**
  * Heart points between two people, both ways: the coins they spent on each other (gifts, paid messages, paid
- * minutes) and their messages (chat_days: heart_msg_points each, at most heart_msg_daily a day: trust grows slowly), each as
+ * minutes) and their messages (chat_days, a voice message as a typed one: heart_msg_points each, at most heart_msg_daily a day, 0: no cap), each as
  * much as it still counts (heartWarmth). A 5,000-coin gift is level 3 at once; chatting every day keeps a heart warm.
  */
 export async function heartPoints(c, a, b) {
@@ -100,7 +102,7 @@ export async function heartPoints(c, a, b) {
        SELECT created_at, coins::numeric FROM paid_events
         WHERE ((payer = $1 AND earner = $2) OR (payer = $2 AND earner = $1)) AND created_at > now() - ${HEART_WINDOW}
        UNION ALL
-       SELECT ${CHAT_DAY_AT}, least(n * $3::numeric, $4::numeric) FROM chat_days
+       SELECT ${CHAT_DAY_AT}, ${chatDayPoints('$3', '$4')} FROM chat_days
         WHERE lo = LEAST($1::uuid, $2::uuid) AND hi = GREATEST($1::uuid, $2::uuid) AND day > (now() - ${HEART_WINDOW})::date
      )
      SELECT coalesce(sum(pts * ${heartWarmth('at', '$5', '$6')}), 0) AS points FROM ev`,
@@ -148,8 +150,10 @@ export async function pairOf(c, me, other) {
               EXISTS (SELECT 1 FROM follows WHERE follower = $1 AND followee = $2) AS i_follow,
               EXISTS (SELECT 1 FROM follows WHERE follower = $2 AND followee = $1) AS they_follow,
               EXISTS (SELECT 1 FROM users WHERE id = $1 AND role IN ('admin', 'moderator')) AS me_staff,
+              EXISTS (SELECT 1 FROM users WHERE id = $1 AND role = 'admin') AS me_admin,
               EXISTS (SELECT 1 FROM users WHERE id = $1 AND role = 'coins_bank') AS me_bank,
-              EXISTS (SELECT 1 FROM users WHERE id = $1 AND message_right_at IS NOT NULL) AS me_right`,
+              EXISTS (SELECT 1 FROM users WHERE id = $1 AND message_right_at IS NOT NULL) AS me_right,
+              (SELECT gender FROM users WHERE id = $1) IS NOT DISTINCT FROM (SELECT gender FROM users WHERE id = $2) AS same_gender`,
       [me, other],
     )
   ).rows[0];
@@ -158,6 +162,12 @@ export async function pairOf(c, me, other) {
   const payer = paid ? (x.me_s ? other : me) : null;
   const points = await heartPoints(c, me, other);
   const level = heartLevel(points);
+  // Whether a mutual follow is enough for a photo: not between a man and a woman (owners, 30 Dec 2026: without some
+  // trust a bad photo may be sent), nor with someone whose gender only one side has given.
+  const followOpens = x.same_gender;
+  // An admin and a Coins Bank account send one to anyone (owners, 30 Dec and 11 Dec 2026: the price list is a picture).
+  const anyPhoto = x.me_admin || x.me_bank;
+  const byHeart = paid || !followOpens;
   // A call nobody earns from: free while I have rights, then I pay its minutes (iPay: I'd pay for this call).
   const rights = paid ? null : await callRightsOf(c, me);
   // The heart level each call opens at. It protects the streamer from the ones who call her: none when an approved
@@ -186,20 +196,26 @@ export async function pairOf(c, me, other) {
     // A Coins Bank account writes free too (owners, 11 Dec 2026): its loaded coins are for selling, not for messages.
     // So does an account with Mesaj izni (dm-right.mjs; owners, 24 Dec 2026).
     dmPrice: payer === me && !mutual && !x.me_staff && !x.me_bank && !x.me_right ? s.dmPrice : 0,
-    heart: { points, level, next: HEART_LEVELS[level + 1] ?? null, floor: HEART_LEVELS[level], voiceAt: needs.voice, videoAt: needs.video, photoAt: PHOTO_HEART_LEVEL },
+    heart: { points, level, next: HEART_LEVELS[level + 1] ?? null, floor: HEART_LEVELS[level], voiceAt: needs.voice, videoAt: needs.video, photoAt: anyPhoto || (mutual && followOpens) ? 0 : PHOTO_HEART_LEVEL },
     calls: { voice: closed('voice', call('voice')), video: closed('video', call('video')) },
     // Sesli mesaj (messages.mjs): whether the chat offers the microphone and a voice message's longest length. It is a
     // message like a typed one (its price is dmPrice), so nothing else gates it here.
     voice: { open: !!s.dmVoiceOn, seconds: s.dmVoiceSeconds },
     // Ücretli fotoğraf (messages.mjs): its price when I, a streamer, may send one to this person (they pay me); else 0.
     paidPhoto: paid && x.me_s ? s.dmPhotoPrice : 0,
-    // A photo in the chat: with a streamer from the heart level, otherwise between people who follow each other. A
-    // Coins Bank account sends one to anyone (owners, 11 Dec 2026: its price list is a picture).
-    photo: x.me_bank
-      ? { open: true, why: null }
-      : paid
-      ? { open: level >= PHOTO_HEART_LEVEL, why: level >= PHOTO_HEART_LEVEL ? null : `Mesajda fotoğraf sıcaklık seviyesi ${PHOTO_HEART_LEVEL} olunca açılır` }
-      : { open: mutual, why: mutual ? null : 'Fotoğraf göndermek için karşılıklı takip gerekli' },
+    // A photo in the chat: between two women or two men who follow each other; between a man and a woman, and with a
+    // streamer, from the heart level (photoAt above: 0 once the follow did, so the bar promises nothing).
+    photo:
+      anyPhoto || (mutual && followOpens) || (byHeart && level >= PHOTO_HEART_LEVEL)
+        ? { open: true, why: null }
+        : {
+            open: false,
+            why: !followOpens
+              ? `Mesajda fotoğraf sıcaklık seviyesi ${PHOTO_HEART_LEVEL} olunca açılır`
+              : paid
+              ? `Fotoğraf karşılıklı takiple ya da sıcaklık seviyesi ${PHOTO_HEART_LEVEL} olunca açılır`
+              : 'Fotoğraf göndermek için karşılıklı takip gerekli',
+          },
   };
 }
 

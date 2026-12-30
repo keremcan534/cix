@@ -293,7 +293,7 @@ describe('values as the admin reads them', () => {
     assert.equal(valueText('phone_sound_on', 0), 'Kapalı');
     assert.equal(valueText('heart_video_level', 3), 'Kalp Lv.3');
     assert.equal(valueText('heart_msg_points', 2), 'Mesaj başına 2 puan');
-    assert.equal(valueText('heart_msg_daily', 0), 'Mesaj saymaz');
+    assert.equal(valueText('heart_msg_daily', 0), 'Günlük sınır yok');
     assert.equal(valueText('heart_grace_days', 7), '7 gün tam sayılır');
     assert.equal(valueText('heart_half_days', 14), '14 günde yarıya iner');
     // Birebir ve eşleşme: the admin card shows every 1v1 key.

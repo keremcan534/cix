@@ -102,7 +102,7 @@ describe('Ses tanıtımı', () => {
     assert.match(voiceCheck(m4a({ ftyp: false })).why, /okunamadı/);
     assert.match(voiceCheck(m4a({ tracks: ['soun', 'vide'] })).why, /ses kaydı değil/);
     assert.match(voiceCheck(m4a({ tracks: [] })).why, /ses kaydı değil/);
-    assert.match(voiceCheck(m4a({ ms: 600 })).why, /en az 1 saniye/);
+    assert.match(voiceCheck(m4a({ ms: 600 })).why, /yarıda kesti/);
     assert.match(voiceCheck(m4a({ ms: 16_000 })).why, /en çok 15 saniye/);
     assert.match(voiceCheck(Buffer.from('ID3 bir mp3 dosyası')).why, /okunamadı/);
     assert.equal(voiceCheck(null).ok, false);
@@ -146,7 +146,7 @@ describe('Ses tanıtımı', () => {
     const video = clip(a, m4a({ tracks: ['vide', 'soun'] }));
     await refused(save(a, video.url), 400, /ses kaydı değil/, 'görüntülü');
     const short = clip(a, m4a({ ms: 400 }));
-    await refused(save(a, short.url), 400, /en az 1 saniye/, 'kısa');
+    await refused(save(a, short.url), 400, /yarıda kesti/, 'kısa');
     const long = clip(a, m4a({ ms: 20_000 }));
     await refused(save(a, long.url), 400, /en çok 15 saniye/, 'uzun');
     await settle([noise.key, video.key, short.key, long.key]);

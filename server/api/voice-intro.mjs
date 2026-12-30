@@ -39,7 +39,9 @@ export function voiceCheck(buf, maxMs = VOICE_LIMITS.maxMs) {
   if (!tracks.includes('soun') || tracks.includes('vide')) return { ok: false, ms: 0, why: 'Bu dosya bir ses kaydı değil, yeniden kaydet' };
   const ms = mp4Duration(buf);
   if (!ms) return { ok: false, ms: 0, why: 'Ses kaydı okunamadı, yeniden kaydet' };
-  if (ms < VOICE_LIMITS.minMs) return { ok: false, ms, why: 'Ses kaydı en az 1 saniye olmalı' };
+  // Every app stops a short press itself, so a file this short is one the phone cut (owner's iPhone, 30 Dec 2026: held six
+  // seconds and told "en az 1 saniye").
+  if (ms < VOICE_LIMITS.minMs) return { ok: false, ms, why: 'Telefon ses kaydını yarıda kesti, yeniden kaydet' };
   // `maxMs`: a profile's clip 15 s; the family chat's voice note its own (family-chat.mjs).
   if (ms > maxMs + VOICE_LIMITS.slackMs) return { ok: false, ms, why: `Ses kaydı en çok ${Math.round(maxMs / 1000)} saniye olabilir` };
   return { ok: true, ms: Math.min(ms, maxMs), why: null };

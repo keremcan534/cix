@@ -126,13 +126,27 @@ describe('Sesli mesaj', () => {
     assert.equal(reply.replyTo.text, VOICE_TEXT);
   });
 
+  test('sesli mesaj sıcaklığa yazılan mesaj kadar işler, günün 30. mesajından sonra da', async () => {
+    const [a, b, c, d] = await Promise.all([signUp('Isı A'), signUp('Isı B'), signUp('Isı C'), signUp('Isı D')]);
+    await Promise.all([friends(a, b), friends(c, d)]);
+    const points = async (x, y) => (await ok(call('GET', `/api/one-on-one?with=${y.user.id}`, null, x.session), 'ikili')).pair.heart.points;
+    await ok(send(a.session, b.user.id, { voice: rec(a).url }), 'sesli');
+    await ok(send(c.session, d.user.id, { text: 'Merhaba' }), 'yazılı');
+    assert.deepEqual([await points(a, b), await points(c, d)], [2, 2]);
+    // A long day: 40 messages before it, then one more voice message still counts (owner, 30 Dec 2026).
+    await q("INSERT INTO messages (sender, recipient, body, ref) SELECT $1, $2, 'Selam', md5(random()::text) FROM generate_series(1, 40)", [a.user.id, b.user.id]);
+    const before = await points(a, b);
+    await ok(send(b.session, a.user.id, { voice: rec(b).url }), 'gün dolunca sesli');
+    assert.deepEqual([before, await points(a, b)], [82, 84]);
+  });
+
   test('yanlış dosya, başkasının klasörü, çok kısa ve çok uzun reddedilir; dosyası gider', async () => {
     const [a, b] = await Promise.all([signUp('Red A'), signUp('Red B')]);
     await friends(a, b);
     await refused(send(a.session, b.user.id, { voice: rec(b).url }), 400, /Geçersiz ses kaydı/, 'başkasının klasörü');
     await refused(send(a.session, b.user.id, { voice: `${CDN}/dm/${a.user.id}/${rnd(6)}.jpg` }), 400, /Geçersiz ses kaydı/, 'fotoğraf klasörü');
     const short = rec(a, m4a({ ms: 600 }));
-    await refused(send(a.session, b.user.id, { voice: short.url }), 400, /en az 1 saniye/, 'kısa');
+    await refused(send(a.session, b.user.id, { voice: short.url }), 400, /yarıda kesti/, 'kısa');
     const video = rec(a, m4a({ tracks: ['soun', 'vide'] }));
     await refused(send(a.session, b.user.id, { voice: video.url }), 400, /ses kaydı değil/, 'görüntülü dosya');
     const long = rec(a, m4a({ ms: 61_000 }));

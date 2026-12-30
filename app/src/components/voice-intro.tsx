@@ -14,6 +14,8 @@ import { Button } from '@/components/ui';
 import { showAlert } from '@/lib/alert';
 import { mixWithVoices } from '@/lib/audio-mode';
 import { useClip } from '@/lib/clip-player';
+import { tellCut } from '@/lib/voice-cut';
+import { createTake, takeEnd, type Take } from '@/lib/voice-take';
 import { tapHaptic } from '@/lib/haptics';
 import { useHushRoom } from '@/lib/other-sound';
 import { getSession } from '@/lib/room-session';
@@ -117,36 +119,40 @@ function RecorderBody({ current, onClose, save, remove }: { current: VoiceIntro 
   const [elapsed, setElapsed] = useState(0);
   const [busy, setBusy] = useState(false);
   const stopping = useRef(false);
+  const take = useRef<Take | null>(null);
 
   const stop = async () => {
-    if (phase.at !== 'recording' || stopping.current) return;
+    if (phase.at !== 'recording' || stopping.current || !take.current) return;
     stopping.current = true;
-    const ms = Math.min(VOICE_MAX_MS, Math.round(recorder.currentTime * 1000) || Date.now() - phase.started);
-    try {
-      await recorder.stop();
-    } catch {
-      // A recorder that failed to stop leaves no file: said below.
-    }
+    const end = await take.current.stop();
+    take.current = null;
     stopping.current = false;
-    const uri = recorder.uri;
+    const { uri } = end;
+    const what = takeEnd(end, VOICE_MIN_MS);
     if (!uri) {
       setPhase({ at: 'idle' });
       return showAlert('Kayıt alınamadı', 'Ses kaydı alınamadı. Tekrar dene.');
     }
-    if (ms < VOICE_MIN_MS) {
+    if (what === 'cut') {
+      setPhase({ at: 'idle' });
+      return tellCut('intro', end);
+    }
+    if (what === 'short') {
       setPhase({ at: 'idle' });
       return showAlert('Çok kısa', 'Ses tanıtımı en az 1 saniye olmalı. Mikrofona basıp konuş, bitince yeniden bas.');
     }
-    setPhase({ at: 'recorded', uri, ms });
+    setPhase({ at: 'recorded', uri, ms: Math.min(VOICE_MAX_MS, end.ms) });
   };
 
   // The clock while recording, and the stop at 15 seconds.
   useEffect(() => {
     if (phase.at !== 'recording') return;
     const t = setInterval(() => {
-      const ms = Math.round(recorder.currentTime * 1000) || Date.now() - phase.started;
-      setElapsed(ms);
-      if (recordingLeft(ms) === 0) void stop();
+      void take.current?.look().then(({ state, ms }) => {
+        if (stopping.current || !take.current) return;
+        setElapsed(ms);
+        if (state === 'lost' || recordingLeft(ms) === 0) void stop();
+      });
     }, 100);
     return () => clearInterval(t);
     // stop reads the phase it closes over; the interval is made again for each recording.
@@ -156,9 +162,9 @@ function RecorderBody({ current, onClose, save, remove }: { current: VoiceIntro 
   // Closing in the middle of a recording ends it.
   useEffect(
     () => () => {
-      if (recorder.isRecording) void recorder.stop().catch(() => {});
+      void take.current?.stop();
     },
-    [recorder],
+    [],
   );
 
   const start = async () => {
@@ -175,10 +181,10 @@ function RecorderBody({ current, onClose, save, remove }: { current: VoiceIntro 
         { text: 'Vazgeç', style: 'cancel' },
         { text: 'Ayarları aç', onPress: () => void Linking.openSettings() },
       ]);
+    const t = createTake(recorder, mixWithVoices);
     try {
-      mixWithVoices();
-      await recorder.prepareToRecordAsync();
-      recorder.record();
+      await t.start();
+      take.current = t;
     } catch {
       return showAlert('Kayıt başlamadı', 'Mikrofon şu an kullanılamıyor. Başka bir uygulama kullanıyorsa kapatıp tekrar dene.');
     }

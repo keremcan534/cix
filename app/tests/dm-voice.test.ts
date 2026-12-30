@@ -6,7 +6,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { VOICE_LABEL, mergeThread, quoteOf, voiceOf, type ServerDm } from '@/lib/dm-thread';
-import { CANCEL_PX, DEFAULT_SECONDS, audioBusy, barsOf, clock, maxMsOf, onRelease, slidOff, stopVoices, takeTurn } from '@/lib/dm-voice-core';
+import { CANCEL_PX, DEFAULT_SECONDS, audioBusy, barsOf, clock, maxMsOf, slidOff, stopVoices, takeTurn } from '@/lib/dm-voice-core';
 
 const ME = 'me1';
 const PEER = 'p1';
@@ -15,10 +15,7 @@ const URL = 'https://api.example.com/api/media/f/dmvoice/u/abc.m4a';
 const dm = (id: number, from: string, extra: Partial<ServerDm> = {}): ServerDm => ({ id, from, to: from === PEER ? ME : PEER, text: OLD_APP, createdAt: '2026-12-17T10:00:00Z', readAt: null, voice: { url: URL, ms: 7300 }, ...extra });
 
 describe('Sesli mesaj: mikrofon', () => {
-  test('bırakınca gönderilir; 1 saniyeden kısa basış ipucu, kaydırınca iptal', () => {
-    assert.equal(onRelease(4200, false), 'send');
-    assert.equal(onRelease(999, false), 'short');
-    assert.equal(onRelease(30_000, true), 'cancel');
+  test('sola ya da yukarı kaydırınca iptal (kısa, yarım ve gönderilen kayıt: voice-take.test)', () => {
     assert.equal(slidOff(-CANCEL_PX, 0), true, 'sola');
     assert.equal(slidOff(0, -CANCEL_PX), true, 'yukarı');
     assert.equal(slidOff(-CANCEL_PX + 1, -10), false);

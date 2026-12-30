@@ -18,12 +18,14 @@ import { showAlert } from '@/lib/alert';
 import { mixWithVoices } from '@/lib/audio-mode';
 import { useClip } from '@/lib/clip-player';
 import { VOICE_LABEL } from '@/lib/dm-thread';
-import { audioBusy, barsOf, clock, maxMsOf, onRelease, slidOff, takeTurn } from '@/lib/dm-voice-core';
+import { VOICE_MIN_MS, audioBusy, barsOf, clock, maxMsOf, slidOff, takeTurn } from '@/lib/dm-voice-core';
 import { tapHaptic } from '@/lib/haptics';
 import { shown } from '@/lib/i18n';
 import { voiceAudio } from '@/lib/ios-audio-policy';
 import { useHushRoom } from '@/lib/other-sound';
 import { getSession } from '@/lib/room-session';
+import { tellCut } from '@/lib/voice-cut';
+import { createTake, takeEnd, type Take } from '@/lib/voice-take';
 import { makeStyles, useTheme } from '@/theme';
 
 /** Mono AAC at a low bit rate: a minute is about 0.5 MB (the server takes up to 3 MB, media.mjs dmvoice). */
@@ -44,11 +46,13 @@ function busy(what: 'record' | 'play') {
 /** What the recording strip shows while the microphone is held (null: not recording). */
 export type VoiceRecording = { ms: number; maxMs: number; slid: boolean } | null;
 
-/** The microphone's press, made once: held, slid off, when recording started; it calls the latest handlers (`on`). */
+/** The microphone's press, made once: held, slid off, the recording it made; it calls the latest handlers (`on`). */
 class MicHold {
   held = false;
   slid = false;
-  started = 0;
+  /** The recorder is getting ready or letting go: a second press meanwhile begins nothing of its own. */
+  starting = false;
+  take: Take | null = null;
   done = true;
   tick: ReturnType<typeof setInterval> | null = null;
   on: { begin: () => void; finish: (send: boolean) => void } = { begin: () => {}, finish: () => {} };
@@ -57,7 +61,7 @@ class MicHold {
     this.tick = null;
   }
   /** Changes what the press holds (the component never writes the fields itself). */
-  update(p: Partial<Pick<MicHold, 'held' | 'started' | 'done' | 'tick'>>) {
+  update(p: Partial<Pick<MicHold, 'held' | 'starting' | 'take' | 'done' | 'tick'>>) {
     Object.assign(this, p);
   }
   setHandlers(on: MicHold['on']) {
@@ -117,29 +121,34 @@ export function VoiceHoldMic({
   const maxMs = maxMsOf(seconds);
   const [hold] = useState(() => new MicHold());
 
-  const tookNow = () => Math.round(recorder.currentTime * 1000) || (hold.started ? Date.now() - hold.started : 0);
-
   const finish = async (send: boolean) => {
-    if (hold.done) return;
-    hold.update({ done: true });
+    const take = hold.take;
+    if (hold.done || !take) return;
+    // A press right now would prepare the next recording under this one's file.
+    hold.update({ done: true, take: null, starting: true });
     hold.stopTick();
-    const took = tookNow();
-    try {
-      await recorder.stop();
-    } catch {
-      // No file: said below.
-    }
-    hold.update({ started: 0 });
+    const slid = hold.slid;
+    const end = await take.stop();
+    hold.update({ starting: false });
     onState(null);
-    const what = send ? onRelease(took, hold.slid) : 'cancel';
-    if (what === 'cancel') return;
+    if (!send || slid) return;
+    const what = takeEnd(end, VOICE_MIN_MS);
     if (what === 'short') return onTap();
-    const uri = recorder.uri;
-    if (!uri) return showAlert('Kayıt alınamadı', 'Ses kaydı alınamadı. Tekrar dene.');
-    onRecorded(uri, Math.min(took, maxMs));
+    if (what === 'cut') return tellCut('dm', end);
+    if (!end.uri) return showAlert('Kayıt alınamadı', 'Ses kaydı alınamadı. Tekrar dene.');
+    onRecorded(end.uri, Math.min(end.ms, maxMs));
   };
 
   const begin = async () => {
+    if (hold.starting || !hold.done) return;
+    hold.update({ starting: true });
+    try {
+      await record();
+    } finally {
+      hold.update({ starting: false });
+    }
+  };
+  const record = async () => {
     if (Platform.OS === 'web') {
       hold.update({ held: false });
       return showAlert('Telefonda kaydedilir', 'Sesli mesajı uygulamadan, telefonunla kaydet.');
@@ -160,23 +169,23 @@ export function VoiceHoldMic({
       ]);
     }
     if (!hold.held) return onTap();
+    const take = createTake(recorder, mixWithVoices);
     try {
-      mixWithVoices();
-      await recorder.prepareToRecordAsync();
-      recorder.record();
+      await take.start();
     } catch {
       hold.update({ held: false });
       return showAlert('Kayıt başlamadı', 'Mikrofon şu an kullanılamıyor. Başka bir uygulama kullanıyorsa kapatıp tekrar dene.');
     }
-    hold.update({ started: Date.now() });
-    hold.update({ done: false });
+    hold.update({ take, done: false });
     tapHaptic();
     onState({ ms: 0, maxMs, slid: hold.slid });
     hold.update({ tick: setInterval(() => {
-      const ms = tookNow();
-      onState({ ms, maxMs, slid: hold.slid });
-      // The longest one goes by itself.
-      if (ms >= maxMs) hold.on.finish(true);
+      void take.look().then(({ state, ms }) => {
+        if (hold.take !== take) return;
+        onState({ ms, maxMs, slid: hold.slid });
+        // The longest one goes by itself; one the phone stopped for good ends here and says so.
+        if (state === 'lost' || ms >= maxMs) hold.on.finish(true);
+      });
     }, 150) });
     // Let go while it was getting ready.
     if (!hold.held) void finish(true);
@@ -191,8 +200,9 @@ export function VoiceHoldMic({
     () => () => {
       hold.stopTick();
       if (!hold.done) {
-        hold.update({ done: true });
-        void recorder.stop().catch(() => {});
+        const take = hold.take;
+        hold.update({ done: true, take: null });
+        void take?.stop();
       }
     },
     [hold, recorder],
