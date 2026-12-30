@@ -313,7 +313,8 @@ export function reportRoomState(roomId: string, p: Partial<Pick<RoomSession, 'se
 export function setMicWant(on: boolean) {
   const s = state.session;
   if (!s || s.status === 'ended' || s.micWant === on) return;
-  patchSession({ micWant: on });
+  // Refused once, the mic is asked for again with every tap: allowed in the phone's settings meanwhile, it opens.
+  patchSession(on && s.permission === 'denied' ? { micWant: on, permission: 'granted' } : { micWant: on });
 }
 /** "Oda sesi" on or off (the speaker button, Efektler ve ses); for this visit only. */
 export function setRoomSound(on: boolean) {
@@ -392,8 +393,8 @@ export function onAppState(next: 'active' | 'background') {
   setTimeout(resyncVolume, 1500);
   if (wasSuspended) notify('Uygulama arka plandayken oda sesi durdu.', 'warn');
   if (!isOnline()) lostConnection();
-  // Dropped for good while away: back in the app it tries again without waiting for a tap.
-  else if (s.status === 'disconnected') retryNow();
+  // Dropped while away: back in the app it tries again at once, without a tap or the next try's wait.
+  else if (s.status === 'disconnected' || s.status === 'reconnecting') retryNow();
 }
 
 // --- Network and reconnection ----------------------------------------------------------------------------

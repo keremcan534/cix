@@ -31,6 +31,8 @@ kararı değiştirirlerse satır da değişir. Kişi, ajans ya da oda bilgisi ya
   oda sesi o telefonda susar, bitince aramadan önceki düzeyiyle döner. Uygulama içi arama kuralı ayrıdır, ona dokunulmaz.
   Oyun arama değildir: oyun oynarken odanın sesi susmaz, mikrofon kapalı kalmaz.
   Android'de ekrandaki uygulama mikrofonu alır: Similar Club ekrandayken başka uygulama yüzünden oda susmaz.
+- Mikrofon düğmesi açık görünüyorsa ses odaya gider, kapalı görünüyorsa gitmez. Açılamayan mikrofon ekrandayken
+  kendiliğinden yeniden denenir, arka planda asla. Bunun için ekrana durum yazısı konmaz.
 - Odadayken sesli mesaj dinlenir, odadan çıkmak gerekmez: çalarken o telefonda oda susar ve mikrofon durur, bitince ikisi de
   eski hâline kendiliğinden döner. Müzik ve video odayı susturmaz.
 - iPhone'da uygulamadan çıkınca oda mikrofonu susar, dönünce kendiliğinden açılır (WhatsApp'a kaydedilen sesi oda duymasın);
