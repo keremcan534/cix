@@ -6156,6 +6156,8 @@
  "Sesli arama · Çalıyor...": "Voice call · Ringing...",
  "Sesli eşleşme cevap verme": "Voice match answers",
  "Sesli mesaj": "Voice message",
+ "Kayıt yarıda kesildi": "Recording was cut off",
+ "Telefon ses kaydını durdurdu, hiçbir şey gönderilmedi. Yeniden kaydet.": "Your phone stopped the recording, so nothing was sent. Record it again.",
  "Sesli mesaj en az 1 saniye olmalı.": "A voice message must be at least 1 second long.",
  "Sesli mesaj gönderilemedi": "Voice message couldn't be sent",
  "Sesli mesaj gönderiliyor": "Sending voice message",
