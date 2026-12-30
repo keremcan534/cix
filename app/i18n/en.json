@@ -1157,7 +1157,7 @@
  "Aynı mesajı üst üste ikiden fazla gönderemezsin.": "You can't send the same message more than twice in a row.",
  "Aynı veya üst role bu işlem uygulanamaz.": "You can't do this to someone with the same or a higher role.",
  "Aynı veya üst rolü": "someone with the same or a higher role",
- "Aynı şehir": "Same city",
+ "50 km içi": "Within 50 km",
  "Aynı şehirde keşfedilebilir ol": "Be discoverable in the same city",
  "Ayrıca {0} elmas kilitli; süresi dolunca buraya eklenir.": "Another {0} {0|diamond is|diamonds are} locked; they're added here when the lock period ends.",
  "Ayrıcalık": "Perks",

@@ -22,10 +22,14 @@ export function putDistance(serverId: string, d: CityDistance | null | undefined
 /** Their distance, or null when there is none to show or it hasn't been read. */
 export const distanceOf = (serverId: string) => known.get(serverId) ?? null;
 
-/** As the screens show it: "10 km içi" (by the phones, the least there is), "Aynı şehir", "40 km", "1.250 km"; null when there is none. */
+/**
+ * As the screens show it: "10 km içi" (by the phones, the least there is), "50 km içi" (one city, a phone's place not
+ * known; owners, 30 Dec 2026: km, not "Aynı şehir"; the server lists them after 50 km, CITY_AFTER_KM), "40 km", "1.250 km";
+ * null when there is none.
+ */
 export function cityDistanceText(d: Distance | null | undefined): string | null {
   if (!d) return null;
-  if (d.sameCity) return 'Aynı şehir';
+  if (d.sameCity) return '50 km içi';
   if (d.near && d.km <= 10) return '10 km içi';
   return Number.isFinite(d.km) && d.km > 0 ? `${Math.round(d.km).toLocaleString('tr-TR')} km` : null;
 }
