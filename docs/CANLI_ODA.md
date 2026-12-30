@@ -134,6 +134,14 @@ Davranış:
   - yazdığın mesaj "Gönderilemedi · tekrar dene" olarak işaretlenir;
   - gelen olaylar tamponlanır. Bağlantı dönünce zaman sırasına göre eklenir, sunucunun yeniden gönderdiği eski olaylar kimlikten elenir ve "N olay eşitlendi" yazılır.
 
+## Odadayken ekran kapanmaz
+
+Sahiplerin kararı (11 ve 30 Aralık 2026): odadayken, iPhone'da da Android'de de, ekrana dokunulmasa bile ekran kararmaz ve kilitlenmez. Oda küçültülmüşken de böyledir. Odadan çıkınca telefonun kendi süresi geçerli olur. Güç düğmesine basmak ekranı yine kapatır; oda arka planda sürer.
+
+- Kural `app/src/lib/screen-hold.ts`, telefona veren `lib/keep-awake-focus.ts` ve `modules/similar-call-audio` (`keepScreen`). Mesajlar, sohbet ve görüntülü arama da aynı yolu kullanır; biri kapanınca öteki sürüyorsa ekran açık kalır.
+- Ayar bir kez değil, uygulama ekrandayken 4 saniyede bir ve uygulamaya dönünce hemen yeniden verilir. Android uygulama arka plandayken pencereyi yeniden kurabilir ve yeni pencerede ayar yoktur; iPhone'da ayar bütün uygulama için tektir, içindeki başka bir parça kapatabilir.
+- Testler: `app/tests/screen-hold.test.ts`.
+
 ## Hata ve istisna durumları
 
 | Durum | Davranış |

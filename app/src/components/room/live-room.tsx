@@ -1,6 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as ImagePicker from 'expo-image-picker';
-import { useKeepAwake } from 'expo-keep-awake';
 import { type Href } from 'expo-router';
 import { router } from '@/lib/router';
 import * as ScreenCapture from 'expo-screen-capture';
@@ -8,6 +7,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { Keyboard, Platform, Pressable, View, useWindowDimensions, type HostInstance } from 'react-native';
 import { KeyboardAvoid } from '@/components/keyboard-avoid';
 import { useKeyboardOpen } from '@/lib/keyboard-open';
+import { useKeepScreenOn } from '@/lib/keep-awake-focus';
 import { sheetSpace, steadyBox, steadyNext } from '@/lib/room-split';
 import { RoomSheetSpace } from '@/lib/sheet-space';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -373,7 +373,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const isOwn = id === 'yeni';
   // The screen never dims or locks while I'm in a room (owners, 11 Dec 2026: "hiç kapanmaması lazım"); leaving the room
   // lets the phone's own sleep time count again.
-  useKeepAwake('oda');
+  useKeepScreenOn('oda');
   // A room on our server (live mode, lib/live): real people only, no demo bots or demo gifts.
   const real = isLiveRoom(id);
   // While it is on screen, its own news shows no push banner (lib/open-chat quietInApp).
