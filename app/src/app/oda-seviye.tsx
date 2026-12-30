@@ -176,6 +176,7 @@ export default function RoomLevelScreen() {
             <Stat icon="shield-checkmark" value={String(row.staff)} label="Yetkili" theme={th} />
             <Stat icon="musical-notes" value={String(row.djs)} label="DJ" theme={th} />
             <Stat icon="mic" value={String(row.mics)} label="Mikrofon" theme={th} />
+            {rows[rows.length - 1].cams > 0 && <Stat icon="videocam" value={String(row.cams)} label="Kamera" theme={th} />}
           </View>
           {/* Owners, 15 Dec 2026: the owner and one Süper Yönetici are inside the number. */}
           <Text style={s.staffNote}>{`Yetkili: oda sahibi, ${liveSuperCap()} Süper Yönetici ve ${Math.max(0, row.staff - 1 - liveSuperCap())} Yönetici`}</Text>
@@ -385,7 +386,7 @@ const s = StyleSheet.create({
   pct: { color: LEVEL_TEXT.primary, fontSize: 13, fontWeight: '900', minWidth: 34, textAlign: 'right' },
   cardDim: { color: LEVEL_TEXT.secondary, fontSize: 13 },
   arrow: { position: 'absolute', top: '50%', marginTop: -20, width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', borderWidth: 1, backgroundColor: 'rgba(0,0,0,0.35)' },
-  stats: { flexDirection: 'row', gap: 8, paddingHorizontal: 14 },
+  stats: { flexDirection: 'row', gap: 6, paddingHorizontal: 14 },
   stat: { flex: 1, alignItems: 'center', gap: 1, paddingVertical: 8, borderRadius: 14, borderWidth: 1 },
   statValue: { color: LEVEL_TEXT.primary, fontSize: 18, fontWeight: '900' },
   statLabel: { color: LEVEL_TEXT.secondary, fontSize: 13, fontWeight: '700' },

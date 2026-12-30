@@ -7,7 +7,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/text';
-import { layoutSummary, type ModeId, type RoomLayout } from '@/data/room-layouts';
+import { cameraCount, layoutSummary, type ModeId, type RoomLayout } from '@/data/room-layouts';
 import { sheetClosed } from '@/lib/closed-sheet';
 import type { Result } from '@/lib/room-presence';
 import { enabledModes, layoutAccess, layoutsOf, modeById, type StageInfo } from '@/lib/room-modes';
@@ -182,6 +182,8 @@ export function LayoutPickerSheet({
                     <Text style={st.cardName} numberOfLines={1}>
                       {l.name}
                     </Text>
+                    {/* Cards with as many mics differ by their cameras. */}
+                    {cameraCount(l) > 0 && <Text style={st.cams}>{`${cameraCount(l)} kamera`}</Text>}
                     <View style={[st.lv, locked && st.lvLocked]}>
                       {locked && <Ionicons name={access.code === 'level' ? 'lock-closed' : access.code === 'soon' ? 'time-outline' : 'ban'} size={10} color={colors.gold} />}
                       <Text style={[st.lvText, locked && { color: colors.gold }]}>{!access.ok && access.code === 'soon' ? 'Yakında' : `OdaLv.${l.minimumRoomLevel}`}</Text>
@@ -223,6 +225,7 @@ const st = tonedSheet({
   screen: { backgroundColor: 'rgba(255,255,255,0.18)', borderRadius: 4, alignItems: 'center', justifyContent: 'center' },
   tile: { backgroundColor: 'rgba(255,95,162,0.18)', borderRadius: 3, alignItems: 'center', justifyContent: 'center' },
   cardName: { color: colors.text, fontWeight: '800', fontSize: 13 },
+  cams: { color: semantic.action, fontWeight: '700', fontSize: 12, marginTop: -4 },
   lv: { flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: 'rgba(0,0,0,0.3)', borderRadius: radius.pill, paddingHorizontal: 8, paddingVertical: 2 },
   lvLocked: { backgroundColor: 'rgba(246,189,96,0.14)' },
   lvText: { color: colors.textDim, fontSize: 11, fontWeight: '700' },

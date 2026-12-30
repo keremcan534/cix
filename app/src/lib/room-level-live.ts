@@ -3,6 +3,7 @@
 // line in the room and the Oda Seviyesi screen.
 import { liveBossMinLevel, liveMemberLimit, liveMicMinLevel, liveStaffLimit } from '@/lib/live/catalog-live';
 import { HONOUR_RULES } from '@/lib/profile-more';
+import { remoteConfig } from '@/lib/remote-control';
 import type { RoomLevelRules } from '@/lib/room-level-perks';
 import { ROOM_XP_THRESHOLDS } from '@/data/catalog';
 
@@ -12,4 +13,5 @@ export const liveRoomLevelRules = (): RoomLevelRules => ({
   bossMinLevel: liveBossMinLevel(),
   titleLevel: HONOUR_RULES.roomLevel,
   staff: Array.from({ length: ROOM_XP_THRESHOLDS.length }, (_, i) => liveStaffLimit(i + 1)),
+  noCameras: !remoteConfig().videoSeats,
 });

@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { ROOM_LAYOUTS, ROOM_MODES, compileSchema, type RoomLayout } from '@/data/room-layouts';
+import { ROOM_LAYOUTS, ROOM_MODES, cameraCount, camerasAt, compileSchema, type RoomLayout } from '@/data/room-layouts';
 import { getRoom, inviteToMic, resetPresence, seedRoom, setConnection, setLocks, setMicMute, takeSeat } from '@/lib/room-presence';
 import {
   ALL_FEATURES,
@@ -102,9 +102,19 @@ describe('Katalog', () => {
   });
   test('her sekme doğru kartları doğru seviyelerle gösterir', () => {
     assert.deepEqual(cards('audio'), ['2/1', '5pk/1', '6/1', '6/1', '6pk/1', '9pk/1', '9pk/1', '11/1', '12pk/1', '13pk/4', '15pk/1', '15/5', '16pk/6', '20/7', '24/8', '30/9']);
-    assert.deepEqual(cards('video'), ['5/5', '6/5', '6/6', '7/7', '8/5', '8/7', '10/5', '10/8', '11/6', '12/7', '13/8', '15/9']);
+    assert.deepEqual(cards('video'), ['5/4', '6/4', '8/4', '10/4', '6/5', '11/5', '7/6', '12/6', '8/7', '13/7', '9/8', '10/9', '15/9', '12/10', '13/11', '14/12', '15/13', '15/14', '15/15']);
     assert.deepEqual(cards('cinema'), ['2/2', '3/2', '4/2', '7/5']);
     assert.deepEqual(layoutsOf('couple').map((l) => `${l.name}:${l.microphoneCapacity}/${l.minimumRoomLevel}`), ['Randevu:5/1', 'Düğün:10/3']);
+  });
+  // Owners, 30 Dec 2026: cameras start at Lv.4 with one and every level adds one, up to twelve at Lv.15.
+  test('kamera hakkı: Lv.4 ile 1, her seviyede 1 fazla, Lv.15 ile 12; en fazla 15 mikrofon', () => {
+    assert.deepEqual([...Array(15).keys()].map((i) => camerasAt(i + 1)), [0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+    for (const l of layoutsOf('video')) {
+      assert.equal(cameraCount(l), l.minimumRoomLevel - 3, l.id);
+      assert.ok(l.microphoneCapacity <= 15, l.id);
+      // The server gives the camera right by this start of the id (sanctions.mjs videoLayout).
+      assert.match(l.id, /^video-/);
+    }
   });
   test('kapasite her yerleşimde şemadaki yuva sayısına eşit; yuva numaraları 0..n-1', () => {
     for (const l of ROOM_LAYOUTS) {

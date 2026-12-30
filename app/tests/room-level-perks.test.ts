@@ -33,7 +33,12 @@ test('her seviye gerçek kurallardan: eşik, kişi, mikrofon, açılanlar', () =
     [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20],
   );
   assert.equal(rows[14].djs, 18);
-  // Nothing new at Lv.5: an empty list, not a made-up line.
+  assert.deepEqual(
+    rows.map((r) => r.cams),
+    [0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+  );
+  assert.deepEqual(opensAt(rows, 'Kameralı düzenler'), [4]);
+  // Nothing new at Lv.5: an empty list, not a made-up line (its second camera is in what grew).
   assert.deepEqual(rows[4].opens, []);
 });
 
@@ -46,7 +51,8 @@ test('Canlı ayarlar: panelin değerleri tabloya geçer', () => {
 
 test('seviye atlama satırı', () => {
   assert.equal(levelUpText(3, RULES), '🎉 Oda seviyesi Lv.3 oldu! Açılan: Patron koltuğu, 200 kişilik oda');
-  assert.equal(levelUpText(5, RULES), '🎉 Oda seviyesi Lv.5 oldu! Açılan: 500 kişilik oda');
+  assert.equal(levelUpText(5, RULES), '🎉 Oda seviyesi Lv.5 oldu! Açılan: en fazla 2 kamera, 500 kişilik oda');
+  assert.equal(levelUpText(5, { ...RULES, noCameras: true }), '🎉 Oda seviyesi Lv.5 oldu! Açılan: 500 kişilik oda');
   assert.equal(levelUpText(99, RULES), '🎉 Oda seviyesi Lv.99 oldu!');
 });
 
@@ -56,7 +62,7 @@ test('Oda Seviyesi ekranı: ilerleme, birikmiş haklar', () => {
 
   const rows = roomLevelRows(RULES);
   const lv4 = roomPerksUpTo(rows, 4).map((x) => [x.level, x.text]);
-  assert.deepEqual(lv4.map(([lv]) => lv), [1, 1, 2, 3, 4, 4, 4], 'seviye sırasıyla');
+  assert.deepEqual(lv4.map(([lv]) => lv), [1, 1, 2, 3, 4, 4, 4, 4], 'seviye sırasıyla');
   assert.ok(lv4.some(([, t]) => t === 'Patron koltuğu'));
   assert.ok(!roomPerksUpTo(rows, 15).some((x) => /mikrofon$/.test(x.text)), 'mikrofon sayısı kartta yazar');
   // "Önceden açılanlar": only the levels before, so nothing shows twice beside "Lv.N ile açılanlar".
@@ -97,6 +103,11 @@ test('every level above 1 says what grew', () => {
   for (const r of rows.slice(1)) assert.ok(roomLevelGrows(rows, r.level).length || r.opens.length, String(r.level));
   assert.ok(roomLevelGrows(rows, 6).includes('8 yetkili (önce 7)'));
   assert.ok(roomLevelGrows(rows, 15).includes('20 yetkili (önce 16)'));
+  assert.deepEqual(rows.slice(1).map((r) => roomLevelGrows(rows, r.level).find((x) => x.includes('kamera')) ?? null).slice(2, 5), [null, '2 kamera (önce 1)', '3 kamera (önce 2)']);
+  assert.ok(roomLevelGrows(rows, 15).includes('12 kamera (önce 11)'));
+  // Görüntülü mikrofonlar closed from the panel: no word of cameras anywhere.
+  const closed = roomLevelRows({ ...RULES, noCameras: true });
+  assert.ok(closed.every((r) => r.cams === 0 && ![...r.opens, ...roomLevelGrows(closed, r.level)].some((x) => /kamera/i.test(x))));
   // The server's numbers when the catalog sends them.
   assert.equal(roomLevelRows({ ...RULES, staff: RULES.caps.map((_, i) => (i === 0 ? 4 : 5 + i)) })[0].staff, 4);
 });

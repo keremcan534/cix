@@ -6,13 +6,13 @@
 // in the background (token from our API, then the room). Every async step checks that the room is
 // still the current one, so leaving or switching rooms mid-join never leaves a second connection open.
 import { AppState, Platform } from 'react-native';
-import { ConnectionState, DisconnectReason, Room, RoomEvent, Track, VideoPresets, type LocalAudioTrack, type Participant } from 'livekit-client';
+import { ConnectionState, DisconnectReason, Room, RoomEvent, Track, VideoPresets, VideoQuality, type LocalAudioTrack, type Participant } from 'livekit-client';
 
 import type { AudioEngine, DjMode, EngineStats } from '@/lib/audio-engine';
 import type { TrackRef } from '@/lib/call-media';
 import { bindLink, decodeSignal, encodeSignal, parseSeat, parseServerClosed, reportPeers, reportRoomMeta, reportServerSeat, reportSignal, type PeerSignal } from '@/lib/live/room-bus';
 import { listenToVoices, type BeatTrack } from '@/lib/live/beat-voice';
-import { reportCams } from '@/lib/live/room-cams';
+import { reportCams, smallCams } from '@/lib/live/room-cams';
 import { MAX_PEER_PACKET } from '@/lib/live/peer-budget';
 import { parseVia } from '@/lib/follow-room';
 import { djKbps, reportDj, type DjStop } from '@/lib/live/dj-live';
@@ -255,6 +255,12 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
     };
     add('me', r.localParticipant);
     r.remoteParticipants.forEach((p) => add(p.identity, p));
+    // Many cameras: the small picture of each (lib/live/room-cams). The sound isn't touched.
+    const quality = smallCams(m.size) ? VideoQuality.LOW : VideoQuality.HIGH;
+    r.remoteParticipants.forEach((p) => {
+      const pub = p.getTrackPublication(Track.Source.Camera);
+      if (pub?.isSubscribed && pub.videoQuality !== quality) pub.setVideoQuality(quality);
+    });
     reportCams(m);
   };
   const setCam = (r: Room, on: boolean) => {
