@@ -131,8 +131,11 @@ export async function joinCallMedia(callId: number, token: string, video: boolea
     await r.connect(URL, token);
     if (room !== r) return void r.disconnect();
     await r.startAudio().catch(() => {});
+    // Hung up meanwhile: the mic and the camera must not open for a call that is over.
+    if (room !== r) return;
     patch({ status: 'connected' });
     if (mine.micOn) await r.localParticipant.setMicrophoneEnabled(true, CAPTURE).then(micStarted, () => room === r && patch({ micOn: false, error: 'Mikrofon izni yok' }));
+    if (room !== r) return;
     if (video && mine.camOn) await r.localParticipant.setCameraEnabled(true, { facingMode: mine.front ? 'user' : 'environment' }).catch(() => room === r && patch({ camOn: false, error: 'Kamera izni yok' }));
     if (video) beautify(r);
     refresh(r);

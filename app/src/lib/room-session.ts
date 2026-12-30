@@ -80,12 +80,23 @@ type State = {
 /** Reconnect waits (ms): 1, 2, 4, 8, 16 s, then the session shows "disconnected" with a retry. */
 export const RECONNECT_DELAYS = [1_000, 2_000, 4_000, 8_000, 16_000];
 export const CONNECT_MS = 300;
+/** Given up while I am away from the app, where nobody can press "Yeniden dene": tried again this often. */
+export const AWAY_RETRY_MS = 30_000;
+/**
+ * No connection for this long while I am away: the phone lets go of the room's audio (engine.rest). An open room keeps
+ * the phone awake, and a room that stays silent must not do so for hours.
+ */
+export const AWAY_REST_MS = 10 * 60_000;
 
 let state: State = { session: null, leaveDialog: false, leaving: false, switchTo: null, notice: null, recovery: null };
 const listeners = new Set<() => void>();
 let engine: AudioEngine = createSimulatedEngine(() => isOnline());
 let retryTimer: ReturnType<typeof setTimeout> | undefined;
 let connectTimer: ReturnType<typeof setTimeout> | undefined;
+/** Runs while the room is silent and I am away (syncRest). */
+let restTimer: ReturnType<typeof setTimeout> | undefined;
+/** The engine let go of the phone's audio for this silence; it joins again when I am back in the app. */
+let resting = false;
 /** Stops both pending timers and forgets their handles. */
 function stopRetry() {
   clearTimeout(retryTimer);
@@ -188,6 +199,25 @@ function syncEngine() {
   engine.setPublishing(!!s && s.status !== 'ended' && micSending(s), !!s?.micWant && micBlock(s) === 'background');
   if (s) engine.setRoute(s.route);
   syncVolume();
+  syncRest();
+}
+/** No connection and I am away from the app; an outside call may be what cut it, and is waited out (scheduleRetry). */
+const silentAway = (s: RoomSession | null) => !!s && s.appState === 'background' && s.interruption !== 'phone_call' && s.status !== 'connected' && s.status !== 'ended';
+function syncRest() {
+  if (!silentAway(state.session)) {
+    clearTimeout(restTimer);
+    restTimer = undefined;
+    resting = false;
+    return;
+  }
+  if (restTimer !== undefined || resting) return;
+  restTimer = setTimeout(() => {
+    restTimer = undefined;
+    resting = true;
+    stopTimers();
+    if (state.session?.status !== 'disconnected') patchSession({ status: 'disconnected' });
+    engine.rest?.();
+  }, AWAY_REST_MS);
 }
 
 // --- Open, switch, end -------------------------------------------------------------------------------
@@ -377,6 +407,7 @@ export function onAppState(next: 'active' | 'background') {
     patchSession({ appState: 'background', audioSuspended: !engine.capabilities.backgroundAudio, micAway: engine.capabilities.mutesAway === true });
     // The OS may end the process while in the background: keep the room on disk for a safe reconnect.
     persist({ roomId: s.roomId, title: s.title });
+    retryAway();
     return;
   }
   const wasSuspended = s.audioSuspended;
@@ -410,6 +441,7 @@ function scheduleRetry() {
   if (delay === undefined) {
     patchSession({ status: 'disconnected' });
     notify('Oda bağlantısı kurulamadı.', 'warn');
+    retryAway();
     return;
   }
   retryTimer = setTimeout(() => {
@@ -429,6 +461,19 @@ function tryReconnect() {
   }
   patchSession({ status: 'reconnecting', reconnectAttempt: s.reconnectAttempt + 1 });
   scheduleRetry();
+}
+/** Given up and away from the app: the same room is tried slowly until it is back or the phone lets go of it (syncRest). */
+function retryAway() {
+  const s = state.session;
+  if (!s || s.status !== 'disconnected' || s.appState !== 'background' || resting) return;
+  stopRetry();
+  retryTimer = setTimeout(() => {
+    retryTimer = undefined;
+    if (engine.reconnect() && !engine.capabilities.reportsState) {
+      patchSession({ status: 'connected', reconnectAttempt: 0 });
+      if (s.everConnected) notify('Oda bağlantısı yeniden kuruldu.');
+    } else retryAway();
+  }, AWAY_RETRY_MS);
 }
 /** Called when the device's realtime connection goes down or comes back. */
 export function onNetwork(up: boolean) {
@@ -632,6 +677,9 @@ export function resetSession() {
   volume = 1;
   played = -1;
   stopTimers();
+  clearTimeout(restTimer);
+  restTimer = undefined;
+  resting = false;
   pendingLeave = null;
   openers.clear();
   persist = () => {};

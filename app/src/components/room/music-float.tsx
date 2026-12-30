@@ -13,6 +13,7 @@ import type { MusicState } from '@/components/room/panels';
 import { Text } from '@/components/text';
 import { mmss } from '@/lib/live/music';
 import { barArea, clampBar, setMusicBar, useMusicBar, type BarArea } from '@/lib/music-bar';
+import { everyWhileShown } from '@/lib/while-shown';
 import { colors, tonedSheet } from '@/theme';
 
 /** The finger's drag: kept inside `area` as it moves; where it is let go is stored. */
@@ -209,10 +210,10 @@ function Clock({ music, seconds, title, by }: { music: MusicState; seconds: numb
     const base = music.position;
     const step = () => setShown({ from: base, pos: music.playing ? base + (Date.now() - start) / 1000 : base });
     const first = setTimeout(step, 0);
-    const t = music.playing ? setInterval(step, 1000) : null;
+    const stop = music.playing ? everyWhileShown(step, 1000) : null;
     return () => {
       clearTimeout(first);
-      if (t) clearInterval(t);
+      stop?.();
     };
   }, [music.position, music.playing]);
   const position = Math.min(seconds, shown.from === music.position ? shown.pos : music.position);

@@ -111,7 +111,7 @@ export const stillLive = (id: number) => current?.id === id && current.status ==
 /** The call that is ending (I hung up, the server's answer isn't here yet), else null. */
 export const useEnding = () => useSyncExternalStore(subscribe, () => ending, () => ending);
 /** Seconds since the call went live, on the server's clock. */
-export const liveSeconds = (c: CallView) => (c.startedAt ? Math.max(0, Math.floor((Date.now() + offset - Date.parse(c.startedAt)) / 1000)) : 0);
+export const liveSeconds = (c: Pick<CallView, 'startedAt'>) => (c.startedAt ? Math.max(0, Math.floor((Date.now() + offset - Date.parse(c.startedAt)) / 1000)) : 0);
 /** The other person as this phone names them. */
 export const otherId = (c: CallView) => toLocal(c.other.id);
 

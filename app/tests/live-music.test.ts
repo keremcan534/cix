@@ -265,13 +265,17 @@ describe('odanın müzik çaları', () => {
     assert.equal(clockReadIn(nowPlaying(m, 1_000_000 + 179_990)), 250, 'en az 250 ms arayla');
     assert.equal(clockReadIn(nowPlaying(M([T('1', 180)], 1_000_000, 1_050_000), 9_999_999)), 10_000, 'duraklatılmış');
     assert.equal(clockReadIn(null), 10_000);
+    // The app away and the music silent here: nobody hears or sees it, only the next song is waited for.
+    assert.equal(clockReadIn(nowPlaying(m, 1_000_000 + 10_000), true), 170_060);
+    assert.equal(clockReadIn(nowPlaying(M([T('1', 180)], 1_000_000, 1_050_000), 9_999_999), true), null, 'duraklatılmış');
+    assert.equal(clockReadIn(null, true), null);
   });
   test('müzik paneli açıkken oda her saniye çizilmez: panel ve müzik çubuğu saniyeyi kendisi sayar', () => {
     const src = (f: string) => fs.readFileSync(path.resolve(import.meta.dirname, '../src', f), 'utf8');
     const player = src('components/room/room-music.tsx');
     assert.match(player, /export function useRoomMusicPlayer\(music: RoomMusic \| null, enabled: boolean, volume: number, background = false\) \{/);
     assert.doesNotMatch(player, /watching/);
-    assert.match(player, /setTimeout\(\(\) => setTick\(\(n\) => n \+ 1\), clockReadIn\(playingNow\(music\)\)\)/);
+    assert.match(player, /const wait = clockReadIn\(playingNow\(music\), !front && !on\);/);
     // Music coming on here reads the clock at once: the player starts at that point, and the last read can be 10 s old.
     assert.match(player, /if \(on\) setTick\(\(n\) => n \+ 1\);/);
     const start = player.indexOf('type Props = {');

@@ -3,7 +3,7 @@
 // to stop (it stops itself at 15 seconds), listen, then save or record again. The server reads the file and refuses a
 // wrong one (server/api/voice-intro.mjs); the demo keeps mine on this phone only (lib/voice-intro-store).
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { RecordingPresets, requestRecordingPermissionsAsync, useAudioPlayer, useAudioPlayerStatus, useAudioRecorder, type RecordingOptions } from 'expo-audio';
+import { RecordingPresets, requestRecordingPermissionsAsync, useAudioRecorder, type RecordingOptions } from 'expo-audio';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
@@ -13,6 +13,7 @@ import { Text } from '@/components/text';
 import { Button } from '@/components/ui';
 import { showAlert } from '@/lib/alert';
 import { mixWithVoices } from '@/lib/audio-mode';
+import { useClip } from '@/lib/clip-player';
 import { tapHaptic } from '@/lib/haptics';
 import { useHushRoom } from '@/lib/other-sound';
 import { getSession } from '@/lib/room-session';
@@ -40,8 +41,7 @@ function Bars({ seed, played, n = 28 }: { seed: string; played: number; n?: numb
 
 /** Plays a clip: `left` is what is still to hear (ms), `played` 0–1. */
 export function useVoicePlayer(voice: VoiceIntro) {
-  const player = useAudioPlayer({ uri: voice.url });
-  const st = useAudioPlayerStatus(player);
+  const { clip, status: st } = useClip(voice.url, voice.ms > 0);
   useHushRoom(st.playing);
   const total = st.duration > 0 ? st.duration * 1000 : voice.ms;
   const at = st.currentTime * 1000;
@@ -49,14 +49,15 @@ export function useVoicePlayer(voice: VoiceIntro) {
   // At the end it waits at the start again.
   useEffect(() => {
     if (st.didJustFinish) {
-      player.pause();
-      void player.seekTo(0);
+      clip.now()?.pause();
+      void clip.now()?.seekTo(0);
     }
-  }, [st.didJustFinish, player]);
+  }, [st.didJustFinish, clip]);
   const toggle = () => {
     tapHaptic();
-    if (st.playing) return player.pause();
+    if (st.playing) return clip.now()?.pause();
     mixWithVoices();
+    const player = clip.open();
     if (total && at >= total - 50) void player.seekTo(0);
     player.play();
   };

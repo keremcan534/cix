@@ -55,7 +55,10 @@ class PhoneSoundService : Service() {
       projection = p
       p.registerCallback(taken, main)
       mix.begin()
-      capture = PhoneCapture(p, mix) { main.post { finish(WHY_ERROR) } }.also { it.start() }
+      // Kept before it starts: one that fails half way has its recorder open, and release() closes it.
+      val taking = PhoneCapture(p, mix) { main.post { finish(WHY_ERROR) } }
+      capture = taking
+      taking.start()
       if (!AiDenoise.setAfter(mix)) throw IllegalStateException("the voice engine isn't ready")
       running = true
       answer(null)

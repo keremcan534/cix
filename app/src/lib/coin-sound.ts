@@ -7,7 +7,7 @@
 // voices like the game sounds (lib/audio-mode). A nicety: a phone that can't play it never breaks anything.
 import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
 
-import { mixWithVoices } from '@/lib/audio-mode';
+import { UNWATCHED, mixWithVoices } from '@/lib/audio-mode';
 import { coinSoundDue } from '@/lib/coin-notice';
 
 export { isCoinNotice } from '@/lib/coin-notice';
@@ -20,7 +20,7 @@ export function playCoinSound(now = Date.now()): boolean {
   last = now;
   try {
     mixWithVoices();
-    player ??= createAudioPlayer(require('../../assets/sounds/kasa.wav'));
+    player ??= createAudioPlayer(require('../../assets/sounds/kasa.wav'), UNWATCHED);
     player.volume = 0.8;
     void player.seekTo(0).catch(() => {});
     player.play();

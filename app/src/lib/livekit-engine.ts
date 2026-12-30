@@ -581,6 +581,14 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
       if (room.state === ConnectionState.Disconnected) void join(s.roomId, room);
       return true;
     },
+    rest() {
+      const r = room;
+      if (!r || r.state === ConnectionState.Connected) return;
+      // A closed room takes its place, as when leaving: a join still under way ends at its next step instead of
+      // connecting without the phone's audio, and reconnect() joins from the start.
+      room = newRoom();
+      void r.disconnect().finally(() => releaseAudio(r));
+    },
     disconnect(bye = false) {
       if (!s.roomId) return;
       const r = room;

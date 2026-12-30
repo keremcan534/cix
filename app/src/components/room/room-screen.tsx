@@ -11,6 +11,7 @@ import { userById } from '@/data/mock';
 import { showAlert } from '@/lib/alert';
 import { SEEK_STEP_S, expectedPosition, pauseVideo, playVideo, reportPlayer, seekVideo, setVideo, stopVideo, type PlaybackState } from '@/lib/room-modes';
 import type { Result } from '@/lib/room-presence';
+import { everyWhileShown } from '@/lib/while-shown';
 import { thumbnailUrl, watchUrl, ytErrorText } from '@/lib/youtube';
 import { SCRIM, colors, edge, radius, semantic, space, tonedSheet, inMyTone } from '@/theme';
 import { KeyboardAvoid } from '@/components/keyboard-avoid';
@@ -77,8 +78,7 @@ export function RoomScreen({
   const ticking = playback?.playbackStatus === 'playing';
   useEffect(() => {
     if (!ticking) return;
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
+    return everyWhileShown(() => setNow(Date.now()), 1000);
   }, [ticking]);
   // On a short phone a playing video gives way, so the mics under it stay in sight. The empty and error cards keep the
   // full height: their words and button don't fit in the shorter one.

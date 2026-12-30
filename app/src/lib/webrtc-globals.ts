@@ -51,6 +51,8 @@ async function startSession() {
   if (wait > 0) await new Promise((done) => setTimeout(done, wait));
   if (voiceAudio.held() === 0) return;
   await AudioSession.startAudioSession();
+  // Let go while it was starting: releaseAudio has stopped the guard already, and one begun now would never end.
+  if (voiceAudio.held() === 0) return;
   if (guard === undefined && Platform.OS === 'android') guard = setInterval(checkCallMode, GUARD_MS);
 }
 export async function releaseAudio(who: 'room' | 'call') {

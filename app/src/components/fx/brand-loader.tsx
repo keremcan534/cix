@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { Animated, Easing, Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { MAX_FONT_SCALE, Text } from '@/components/text';
+import { useInSight } from '@/lib/motion-scope';
 import { useSettings } from '@/store';
 import { colors as brand, useTheme, tonedSheet } from '@/theme';
 
@@ -24,12 +25,14 @@ export function BrandLoader({ size = 30, label, style }: { size?: number; label?
   const { colors } = useTheme();
   const { reduceMotion } = useSettings();
   const [t] = useState(() => new Animated.Value(0));
+  // Waiting behind another tab or a covering window, nobody sees it move.
+  const inSight = useInSight();
   useEffect(() => {
-    if (reduceMotion) return;
+    if (reduceMotion || !inSight) return;
     const loop = Animated.loop(Animated.timing(t, { toValue: 1, duration: 1500, easing: Easing.inOut(Easing.sin), useNativeDriver: NATIVE }));
     loop.start();
     return () => loop.stop();
-  }, [t, reduceMotion]);
+  }, [t, reduceMotion, inSight]);
   // The S lights up, then the C half a beat later; the pair breathes once a cycle.
   const goldS = reduceMotion ? 0 : t.interpolate({ inputRange: [0, 0.25, 0.5, 1], outputRange: [0, 1, 0, 0] });
   const goldC = reduceMotion ? 0 : t.interpolate({ inputRange: [0, 0.5, 0.75, 1], outputRange: [0, 0, 1, 0] });

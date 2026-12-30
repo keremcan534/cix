@@ -51,6 +51,11 @@ export interface AudioEngine {
   connect(roomId: string): void;
   /** Re-establish the current room's transport after a drop; false when the network isn't back yet. */
   reconnect(): boolean;
+  /**
+   * No connection for a long time while the app is away (room-session AWAY_REST_MS): the phone's audio is let go, so the
+   * room no longer keeps it awake. I am still in the room; reconnect() joins it again.
+   */
+  rest?(): void;
   /** `bye`: the user left on purpose ("Odadan çık", another room): the other phones are told first (room-bus 'bye'). */
   disconnect(bye?: boolean): void;
   /** `keep`: off only because I left the app: the phone goes on recording (nothing is sent), so the mic can open again. */

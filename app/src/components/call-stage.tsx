@@ -29,6 +29,7 @@ import { giftById, giftShelf, useLiveCatalog } from '@/lib/live/catalog-live';
 import { applyMask, maskAvailable, maskName, nextMaskKind, useMaskKind } from '@/lib/mask';
 import { useKeepAwakeWhileFocused } from '@/lib/keep-awake-focus';
 import { beatNow, liveSeconds, MODE_NAME, otherId, useEnding, type CallView } from '@/lib/live/one-on-one';
+import { everyWhileShown } from '@/lib/while-shown';
 import { useApp } from '@/store';
 import { colors, tonedSheet } from '@/theme';
 import { GlyphIcon } from '@/components/UiIcon';
@@ -40,16 +41,35 @@ const CHEER_EVERY = 5;
 
 export const mmss = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 
-/** Seconds since the call went live, ticking every second. */
+/**
+ * Seconds since the call went live, ticking every second while the app is on screen (a call held in the pocket keeps the
+ * app's timers running). Only in the small pieces that show it: whoever calls it is drawn again each second.
+ */
 export function useCallSeconds(call: CallView | null) {
   const [, setTick] = useState(0);
   const live = call?.status === 'live';
-  useEffect(() => {
-    if (!live) return;
-    const t = setInterval(() => setTick((n) => n + 1), 1000);
-    return () => clearInterval(t);
-  }, [live]);
+  useEffect(() => (live ? everyWhileShown(() => setTick((n) => n + 1), 1000) : undefined), [live]);
   return call ? liveSeconds(call) : 0;
+}
+
+/** The line under the name: the call's kind and its clock. */
+function CallLine({ call }: { call: CallView }) {
+  const seconds = useCallSeconds(call);
+  return (
+    <Text style={styles.sub}>
+      {MODE_NAME[call.mode]} {call.kind === 'match' ? 'eşleşme' : 'arama'} · {mmss(seconds)}
+    </Text>
+  );
+}
+
+/** What is left of a free call. */
+function CallLeft({ call, max }: { call: CallView; max: number }) {
+  const left = Math.max(0, max - useCallSeconds(call));
+  return (
+    <View style={[styles.meter, left <= 10 && { backgroundColor: 'rgba(255,80,80,0.55)' }]}>
+      <Text style={[styles.meterText, { color: '#fff' }]}>Kalan {left} sn</Text>
+    </View>
+  );
 }
 
 /**
@@ -132,7 +152,6 @@ export function useSafetyMenu(peer: string, name: string, onBlocked: () => void)
 
 export function CallStage({ call, onEnd, onMinimize, extra, banner }: { call: CallView; onEnd: () => void; /** Makes the call small (a direct call). */ onMinimize?: () => void; /** More controls (Eşleşme: next). */ extra?: ReactNode; /** A line over the controls. */ banner?: ReactNode }) {
   const media = useCallMedia();
-  const seconds = useCallSeconds(call);
   const peer = otherId(call);
   const user = userById(peer);
   const video = call.mode === 'video';
@@ -140,12 +159,15 @@ export function CallStage({ call, onEnd, onMinimize, extra, banner }: { call: Ca
   useKeepAwakeWhileFocused('arama', video);
   const ending = useEnding() === call.id;
   const safety = useSafetyMenu(peer, call.other.name, onEnd);
-  const left = call.free && call.maxSeconds ? Math.max(0, call.maxSeconds - seconds) : null;
+  const freeMax = call.free && call.maxSeconds ? call.maxSeconds : null;
   // A free call's time ran out here: ask the server now, so the call ends on time rather than at the next beat.
-  const timeUp = left === 0 && call.status === 'live';
+  const freeLive = freeMax !== null && call.status === 'live';
+  const startedAt = call.startedAt;
   useEffect(() => {
-    if (timeUp) beatNow();
-  }, [timeUp]);
+    if (!freeLive) return;
+    const t = setTimeout(beatNow, Math.max(0, freeMax - liveSeconds({ startedAt })) * 1000);
+    return () => clearTimeout(t);
+  }, [freeLive, freeMax, startedAt]);
   const avatar = call.other.avatarUrl ?? user.avatar;
   // Güzellik ve filtre: everyone's own camera in a video call; the button opens the panel over my picture.
   const me = useApp().me;
@@ -218,9 +240,7 @@ export function CallStage({ call, onEnd, onMinimize, extra, banner }: { call: Ca
             <Text style={styles.name} numberOfLines={1}>
               {call.other.name}
             </Text>
-            <Text style={styles.sub}>
-              {MODE_NAME[call.mode]} {call.kind === 'match' ? 'eşleşme' : 'arama'} · {mmss(seconds)}
-            </Text>
+            <CallLine call={call} />
           </View>
           {safety.button}
         </View>
@@ -266,11 +286,7 @@ export function CallStage({ call, onEnd, onMinimize, extra, banner }: { call: Ca
               <Text style={styles.meterText}>{priceLine(call)}</Text>
             </View>
           )}
-          {left !== null && (
-            <View style={[styles.meter, left <= 10 && { backgroundColor: 'rgba(255,80,80,0.55)' }]}>
-              <Text style={[styles.meterText, { color: '#fff' }]}>Kalan {left} sn</Text>
-            </View>
-          )}
+          {freeMax !== null && <CallLeft call={call} max={freeMax} />}
         </View>
         {banner}
         <Pop text={cheer} big={!!cheer?.startsWith('Harika')} />
