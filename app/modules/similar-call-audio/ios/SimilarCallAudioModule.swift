@@ -24,8 +24,19 @@ public class SimilarCallAudioModule: Module {
       }
     }
 
+    // The screen stays on while a room is open (lib/screen-hold): one switch for the whole app, so it is only ever set from there.
+    Function("keepScreen") { (on: Bool) -> Bool in
+      DispatchQueue.main.async {
+        if UIApplication.shared.isIdleTimerDisabled != on { UIApplication.shared.isIdleTimerDisabled = on }
+      }
+      return true
+    }
+
     OnDestroy {
-      DispatchQueue.main.async { UIDevice.current.isProximityMonitoringEnabled = false }
+      DispatchQueue.main.async {
+        UIDevice.current.isProximityMonitoringEnabled = false
+        UIApplication.shared.isIdleTimerDisabled = false
+      }
     }
   }
 }
