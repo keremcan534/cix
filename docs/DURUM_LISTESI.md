@@ -15,6 +15,13 @@ Son güncelleme: preview-96 sonrası (Küçült, çanta yağmuru, @bahset düzel
 
 ---
 
+## 30 Aralık 2026: sıfırlanan banlı telefon (panel, sunucu ve yeni derleme)
+
+- **Kurulum bekliyor:** cihaz banı yiyen iPhone fabrika ayarlarına dönse de giremez (Apple anahtarı girilince).
+- **Kurulum bekliyor:** Android'de aynısı (Google'ın onayından sonra panelden açılır).
+- **Telefonda denenmeli:** Android'de sıfırlanan telefon Kaçak şüphesi'ne uyarı düşürür, girişi engellemez.
+- Ayrıntı ve sahiplerin yapacakları: docs/BANLI_TELEFON.md.
+
 ## 28 Aralık 2026: rakip uygulama adı geçince panele bilgi (sunucu ve panel)
 
 - Mesajda, oda sohbetinde, anda, yorumda, aile ya da ajans yazısında veya profilde rakip bir uygulamanın adı geçince

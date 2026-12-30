@@ -17,9 +17,10 @@ import { getRandomBytes } from 'expo-crypto';
 import type { RoomBackground } from '@/data/catalog';
 import { noteContactStrike, type ContactStrike } from '@/lib/contact-filter';
 import type { SignInWay } from '@/lib/delete-wait';
-import { integrityFor } from '@/lib/device-check';
+import { integrityFor, markToken } from '@/lib/device-check';
+import { proofDue } from '@/lib/device-check-core';
 import type { IntegrityField } from '@/lib/device-check-core';
-import { deviceInfo } from '@/lib/device-info';
+import { deviceInfo, type DeviceInfo } from '@/lib/device-info';
 import { parseHereRoom, takeVia } from '@/lib/follow-room';
 import type { GiftBatch } from '@/lib/gift-batch';
 import { LANG } from '@/lib/i18n';
@@ -46,6 +47,7 @@ export type ServerLedgerRow = { id: number; currency: 'coin' | 'diamond'; amount
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? '';
 const DEVICE_KEY = 'similarclub:device-key';
+const PROOF_KEY = 'similarclub:device-proof';
 const SESSION_KEY = 'similarclub:api-session';
 /** How this device signed in: 'google', 'apple', 'email', 'phone' or 'password' (none for the development account). */
 const PROVIDER_KEY = 'similarclub:sign-in';
@@ -387,12 +389,13 @@ async function deviceKey() {
 }
 /**
  * A sign-in's Play Integrity token (Emülatör engeli, lib/device-check) while the server asks for one: `{ integrity }`
- * or nothing. Never fails a sign-in: Play's refusal or no answer in 8 s goes as { error }.
+ * or nothing. Never fails a sign-in: Play's refusal or no answer in 8 s goes as { error }. An iPhone brings Apple's
+ * `markToken` instead, while the server keeps the ban mark (docs/BANLI_TELEFON.md).
  */
-async function integrity(): Promise<{ integrity?: IntegrityField }> {
+async function integrity(): Promise<{ integrity?: IntegrityField; markToken?: string }> {
   try {
-    const x = await integrityFor(await deviceKey());
-    return x ? { integrity: x } : {};
+    const [x, mark] = await Promise.all([integrityFor(await deviceKey()), markToken()]);
+    return { ...(x ? { integrity: x } : {}), ...(mark ? { markToken: mark } : {}) };
   } catch {
     return {};
   }
@@ -403,6 +406,22 @@ async function myDevice() {
     return await deviceInfo(await deviceKey(), () => randomId(24));
   } catch {
     return undefined;
+  }
+}
+
+/**
+ * The ban mark's token (docs/BANLI_TELEFON.md) after an app start, so a phone that never signs in again is known too.
+ * Behind the start, never part of it: Play may take seconds. A ban found here opens the ban screen through onBlocked.
+ */
+async function bringProof(info: DeviceInfo) {
+  try {
+    if (!proofDue(info.platform, Number(await AsyncStorage.getItem(PROOF_KEY)))) return;
+    const proof = await integrity();
+    if (!proof.markToken && !(proof.integrity && 'token' in proof.integrity)) return;
+    await call('POST', '/api/devices/register', { deviceInfo: info, ...proof }, false, true);
+    if (proof.integrity) await AsyncStorage.setItem(PROOF_KEY, String(Date.now()));
+  } catch {
+    // The next start brings it.
   }
 }
 
@@ -418,6 +437,7 @@ async function registerDevice() {
   try {
     await call('POST', '/api/devices/register', { deviceInfo: info }, false, true);
     registered = true;
+    void bringProof(info);
   } catch (e) {
     // Banned: onBlocked already heard it. Anything else: try again on the next start.
     // Emülatör engeli: the session ended there; the reason shows instead of a quiet sign-out.

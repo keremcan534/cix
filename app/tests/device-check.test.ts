@@ -5,11 +5,15 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
-import { SIGNS, cleanSigns, integrityField, integrityStep, nonceSource } from '@/lib/device-check-core';
+import { PROOF_EVERY_MS, SIGNS, cleanDrmId, cleanMarkToken, cleanSigns, integrityField, integrityStep, nonceSource, proofDue } from '@/lib/device-check-core';
 import { EMPTY_CONFIG, parseConfig } from '@/lib/remote-config';
 
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
 const KOTLIN = read('../modules/similar-device-check/android/src/main/java/expo/modules/similardevicecheck/SimilarDeviceCheckModule.kt');
+const SWIFT = read('../modules/similar-device-check/ios/SimilarDeviceCheckModule.swift');
+const JS = read('../modules/similar-device-check/index.ts');
+const MARKS = read('../../server/api/device-marks.mjs');
+const SANCTIONS = read('../../server/api/sanctions.mjs');
 const MANIFEST = read('../modules/similar-device-check/android/src/main/AndroidManifest.xml');
 const SERVER = read('../../server/api/device-env.mjs');
 
@@ -69,5 +73,45 @@ describe('Play Integrity alanı', () => {
     assert.equal(EMPTY_CONFIG.integrity, false);
     assert.equal(parseConfig({ integrity: true }).integrity, true);
     for (const v of [1, 'true', null, undefined, {}]) assert.equal(parseConfig({ integrity: v }).integrity, false, String(v));
+  });
+});
+
+describe('Sıfırlanan banlı telefon', () => {
+  test('DRM kimliği yalnız modülün özeti olarak gider; sunucu aynı biçimi ister', () => {
+    const id = 'a1'.repeat(32);
+    assert.equal(cleanDrmId(id), id);
+    for (const raw of [null, undefined, 7, '', 'A1'.repeat(32), id.slice(1), `${id}0`]) assert.equal(cleanDrmId(raw), undefined);
+    assert.ok(SANCTIONS.includes('/^[0-9a-f]{64}$/.test(d.drmId'));
+    assert.match(KOTLIN, /MessageDigest\.getInstance\("SHA-256"\)\.digest\(id\)/, 'ham kimlik telefondan çıkmaz');
+  });
+
+  test('Apple jetonu tek satır base64; sunucu aynı biçimi ister', () => {
+    const t = `${'aB9+/'.repeat(8)}==`;
+    assert.equal(cleanMarkToken(t), t);
+    for (const raw of [null, 3, 'kısa', `${t}\n${t}`, 'x'.repeat(10_001)]) assert.equal(cleanMarkToken(raw), undefined);
+    assert.ok(MARKS.includes('/^[A-Za-z0-9+/=]{20,10000}$/'));
+  });
+
+  test('JS’in çağırdığı adlar iki yerel modülde de aynı', () => {
+    for (const code of [KOTLIN, SWIFT]) assert.match(code, /Name\("SimilarDeviceCheck"\)/);
+    assert.match(KOTLIN, /AsyncFunction\("drmId"\)/);
+    assert.match(SWIFT, /AsyncFunction\("markToken"\)/);
+    assert.match(JS, /native\.drmId\(\)/);
+    assert.match(JS, /native\.markToken\(\)/);
+  });
+
+  test('açılışta jeton: iPhone her seferinde, Android haftada bir', () => {
+    const now = 1_800_000_000_000;
+    assert.equal(proofDue('ios', now, now), true);
+    for (const last of [0, NaN]) assert.equal(proofDue('android', last, now), true);
+    assert.equal(proofDue('android', now - 1000, now), false);
+    assert.equal(proofDue('android', now - PROOF_EVERY_MS, now), true);
+    assert.equal(proofDue('android', now + 1000, now), true, 'geri alınmış saat susturmaz');
+  });
+
+  test('config: yalnız gerçek true jeton istetir', () => {
+    assert.equal(EMPTY_CONFIG.mark, false);
+    assert.equal(parseConfig({ mark: true }).mark, true);
+    for (const v of [1, 'true', null, undefined, {}]) assert.equal(parseConfig({ mark: v }).mark, false, String(v));
   });
 });

@@ -175,3 +175,60 @@ describe('Emülatör engeli: Play Integrity alanı', () => {
     }
   });
 });
+
+describe('Sıfırlanan banlı telefon: jetonlar', () => {
+  const g = globalThis as { __integrity?: unknown; __markToken?: unknown };
+  const registers = () => seen.filter((s) => s.path === '/api/devices/register').map((s) => s.body);
+  const settle = () => new Promise((r) => setTimeout(r, 30));
+  const opened = (register: Reply = { body: { device: 1 } }) => {
+    store.set('similarclub:api-session', 'S1');
+    route = (s) => (s.path === '/api/me' ? { body: { user: USER } } : s.path === '/api/devices/register' ? register : { body: { session: 'S-a', user: USER, isNew: false } });
+  };
+
+  test('iPhone girişi Apple jetonunu taşır', async () => {
+    const api = await startApp();
+    opened();
+    try {
+      g.__markToken = 'T'.repeat(40);
+      await api.appleSignIn('a.b.c', 'nonce-1', '', 'iPhone');
+      assert.equal(seen.find((s) => s.path === '/api/auth/apple')?.body?.markToken, 'T'.repeat(40));
+    } finally {
+      g.__markToken = undefined;
+    }
+  });
+
+  test('açılış jetonu beklemez; jeton sonra gider, Android’de bir hafta yinelenmez', async () => {
+    opened();
+    try {
+      let give!: (v: unknown) => void;
+      g.__integrity = new Promise((r) => (give = r));
+      await (await startApp()).ensureSignedIn('Ali');
+      assert.equal(registers().length, 1, 'açılış, jeton gelmeden bitti');
+      assert.equal('integrity' in registers()[0]!, false);
+      give({ token: 'x'.repeat(40), step: 3 });
+      await settle();
+      assert.deepEqual(registers()[1]?.integrity, { token: 'x'.repeat(40), step: 3 });
+      await (await startApp()).ensureSignedIn('Ali');
+      await settle();
+      assert.equal(registers().length, 3, 'ikinci açılışta yalnız kayıt');
+    } finally {
+      g.__integrity = undefined;
+    }
+  });
+
+  test('jeton yoksa ikinci istek yok; Play’in hatası da gönderilmez ve haftayı başlatmaz', async () => {
+    opened();
+    try {
+      await (await startApp()).ensureSignedIn('Ali');
+      await settle();
+      assert.equal(registers().length, 1);
+      g.__integrity = { error: 'timeout', step: 3 };
+      await (await startApp()).ensureSignedIn('Ali');
+      await settle();
+      assert.equal(registers().length, 2);
+      assert.equal(store.has('similarclub:device-proof'), false);
+    } finally {
+      g.__integrity = undefined;
+    }
+  });
+});

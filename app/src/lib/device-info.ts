@@ -4,6 +4,8 @@
 //   installId   the app's random device key (lib/api): new after every reinstall
 //   hardwareId  Android: the ANDROID_ID, the same after a reinstall of the same signed app
 //   keychainId  a random id in the secure store; on iOS the keychain keeps it across reinstalls
+//   drmId       Android: the hashed media DRM id, the same after a factory reset; some phones share one, so the
+//               server only warns staff by it (server/api/device-marks.mjs)
 //   emu         the emulator signs this device shows (lib/device-check; [] on a real phone): the server refuses an
 //               emulator's sign-in (server/api/device-env.mjs). Sent by builds after 1.2.8; an older app sends none.
 //
@@ -11,7 +13,7 @@
 // They are one input of several: the server also flags reinstalls and changed ids for staff to look at.
 import { Platform } from 'react-native';
 
-import { emulatorSigns } from '@/lib/device-check';
+import { drmId, emulatorSigns } from '@/lib/device-check';
 
 // Loaded lazily: an older APK without these native modules must not crash at start when it gets this code.
 /* eslint-disable @typescript-eslint/no-require-imports */
@@ -27,7 +29,7 @@ const SecureStore = load(() => require('expo-secure-store') as typeof import('ex
 const Device = load(() => require('expo-device') as typeof import('expo-device'));
 /* eslint-enable @typescript-eslint/no-require-imports */
 
-export type DeviceInfo = { installId: string; hardwareId?: string; keychainId?: string; platform: 'android' | 'ios' | 'web'; model?: string; os?: string; app?: string; emu?: string[] };
+export type DeviceInfo = { installId: string; hardwareId?: string; keychainId?: string; drmId?: string; platform: 'android' | 'ios' | 'web'; model?: string; os?: string; app?: string; emu?: string[] };
 
 const KEYCHAIN_KEY = 'similarclub.device';
 let keychain: Promise<string | undefined> | null = null;
@@ -63,6 +65,7 @@ export async function deviceInfo(installId: string, newId: () => string): Promis
     installId,
     hardwareId,
     keychainId: await keychainId(newId),
+    drmId: await drmId(),
     platform,
     model: platform === 'ios' ? iosModel() : [c?.Brand, c?.Model].filter(Boolean).join(' ') || undefined,
     os: String(Platform.Version),
