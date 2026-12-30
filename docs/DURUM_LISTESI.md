@@ -329,7 +329,7 @@ Ayrıntı: [`AILE_FAZ6.md`](AILE_FAZ6.md).
 ## Kalp, arama ve Bağlar (yeni APK)
 
 - **Sıcaklık (eski adı sohbetteki kalp):** iki kişinin yakınlığı, Bağlar'dan ayrı.
-  - Hediyeler, ücretli mesaj ve dakikalar doldurur (jeton başına 1 puan). Sohbet de yavaş doldurur: mesaj başına 2 puan, günde en çok 60.
+  - Hediyeler, ücretli mesaj ve dakikalar doldurur (jeton başına 1 puan). Sohbet de doldurur: yazılı ve sesli her mesaj 2 puan, günlük sınır yok (30 Ara 2026; önce günde en çok 60).
   - Konuşmayınca yavaş düşer: puan 7 gün tam sayılır, sonra her 14 günde yarıya iner.
   - 5.000 jetonluk bir hediye görüntülü aramayı hemen açar (kalp seviyesi 3). Sesli arama seviye 2'de.
   - Sayıların hepsi Canlı ayarlar › Birebir ve eşleşme'den değişir.

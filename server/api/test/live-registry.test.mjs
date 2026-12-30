@@ -107,7 +107,7 @@ describe('defaults are today', () => {
       heart_voice_level: 2,
       heart_video_level: 3,
       heart_msg_points: 2,
-      heart_msg_daily: 60,
+      heart_msg_daily: 0,
       heart_grace_days: 7,
       heart_half_days: 14,
       backpack_call_task: 1,

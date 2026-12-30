@@ -1730,7 +1730,7 @@
  "Ses Halkası": "Sound Ring",
  "Ses Odası": "Voice room",
  "Ses dalgası": "Voice wave",
- "Ses kaydı en az 1 saniye olmalı": "The recording must be at least 1 second",
+ "Telefon ses kaydını yarıda kesti, yeniden kaydet": "Your phone cut the recording short, record it again",
  "Ses kaydı en çok {0} saniye olabilir": "The recording can be up to {0} {0|second|seconds}",
  "Ses kaydı okunamadı, yeniden kaydet": "The voice recording couldn't be read, record again",
  "Ses kaydı yükleme şu an açık değil": "Voice recording upload isn't open right now",

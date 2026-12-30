@@ -84,10 +84,12 @@ export const heartWarmth = (at, grace, half) =>
 export const HEART_WINDOW = "interval '365 days'";
 /** A day of chat (chat_days, Turkey's days) counts from its noon. */
 export const CHAT_DAY_AT = "(day + time '12:00') AT TIME ZONE 'Europe/Istanbul'";
+/** A day's messages in points (`each` per message; `cap` a day at most, 0: no cap): the query's parameters. */
+export const chatDayPoints = (each, cap) => `CASE WHEN ${cap}::numeric = 0 THEN n * ${each}::numeric ELSE least(n * ${each}::numeric, ${cap}::numeric) END`;
 
 /**
  * Heart points between two people, both ways: the coins they spent on each other (gifts, paid messages, paid
- * minutes) and their messages (chat_days: heart_msg_points each, at most heart_msg_daily a day: trust grows slowly), each as
+ * minutes) and their messages (chat_days, a voice message as a typed one: heart_msg_points each, at most heart_msg_daily a day, 0: no cap), each as
  * much as it still counts (heartWarmth). A 5,000-coin gift is level 3 at once; chatting every day keeps a heart warm.
  */
 export async function heartPoints(c, a, b) {
@@ -100,7 +102,7 @@ export async function heartPoints(c, a, b) {
        SELECT created_at, coins::numeric FROM paid_events
         WHERE ((payer = $1 AND earner = $2) OR (payer = $2 AND earner = $1)) AND created_at > now() - ${HEART_WINDOW}
        UNION ALL
-       SELECT ${CHAT_DAY_AT}, least(n * $3::numeric, $4::numeric) FROM chat_days
+       SELECT ${CHAT_DAY_AT}, ${chatDayPoints('$3', '$4')} FROM chat_days
         WHERE lo = LEAST($1::uuid, $2::uuid) AND hi = GREATEST($1::uuid, $2::uuid) AND day > (now() - ${HEART_WINDOW})::date
      )
      SELECT coalesce(sum(pts * ${heartWarmth('at', '$5', '$6')}), 0) AS points FROM ev`,
