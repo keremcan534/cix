@@ -1,17 +1,7 @@
-// How the Jeton Yükle screen dresses its packs (app/cuzdan): which rim a pack wears as the packs grow, the true
-// "EN AVANTAJLI" pack (most coins per lira, read from the prices the store shows), and the bonus as a percentage.
-// Only what is true is shown: no pack is called popular, nothing counts down, nothing claims to be running out
-// (Google Play's and the consumer law's rules on misleading offers). Plain functions, checked by
-// tests/coin-shop-look.test.ts.
-
-export type PackRim = 'bronze' | 'gold' | 'royal';
-
-/** The rim of the `index`th smallest of `count` packs: the first third bronze, the middle gold, the largest royal. */
-export function packRim(index: number, count: number): PackRim {
-  if (count <= 1) return 'gold';
-  const f = index / (count - 1);
-  return f < 1 / 3 ? 'bronze' : f < 2 / 3 ? 'gold' : 'royal';
-}
+// How the Jeton Yükle screen shows its packs (app/cuzdan): the true "En avantajlı" pack (most coins per lira, read from
+// the prices the store shows) and the cards' size from the room there is. Only what is true is shown: no pack is called
+// popular, nothing counts down, nothing claims to be running out (Google Play's and the consumer law's rules on
+// misleading offers). Plain functions, checked by tests/coin-shop-look.test.ts and tests/card-pay.test.ts.
 
 /**
  * A price as the store wrote it ("29,99 TL", "₺1.279,99", "TRY 23.599,99", "$4.99") in its units, or null when it
@@ -38,5 +28,23 @@ export function bestValue(packs: { key: string; coins: number; price: string }[]
   return sorted[0].rate! >= sorted[1].rate! * 1.01 ? sorted[0].key : null;
 }
 
-/** A pack's bonus as a whole percentage of its coins ("+%100"), 0 when it has none. */
-export const bonusPct = (coins: number, bonus: number) => (coins > 0 && bonus > 0 ? Math.round((bonus / coins) * 100) : 0);
+/** How a pack card is drawn: its height, the space between rows, its picture's size, and lying down (`side`) or not. */
+export type PackLayout = { tile: number; gap: number; art: number; side: boolean };
+const TILE_MIN = 50;
+const TILE_MAX = 128;
+/** Below this the picture on top of the words leaves no room for the picture: it goes to their left. */
+const TILE_UPRIGHT = 84;
+
+/**
+ * The cards for `rows` rows in `space` dp, so that every pack is on the screen at once (owners, 30 Dec 2026: "tüm
+ * paketler sığsın"): as tall as the room allows, up to TILE_MAX (no big empty cards). With less room than the smallest
+ * card needs, the smallest is kept and the list scrolls. `lines`: lines of words on a card (2, or 3 with a gift).
+ */
+export function packLayout(space: number, rows: number, lines: 2 | 3 = 3): PackLayout {
+  const n = Math.max(1, rows);
+  const gap = space / n < 96 ? 6 : 8;
+  const tile = Math.min(TILE_MAX, Math.max(TILE_MIN, Math.floor((space - gap * (n - 1)) / n)));
+  const side = tile < TILE_UPRIGHT;
+  const words = lines === 3 ? 48 : 35;
+  return { tile, gap, side, art: side ? Math.min(34, tile - 16) : Math.min(66, tile - words - 10) };
+}

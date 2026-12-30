@@ -1,5 +1,6 @@
-// Jeton Yükle's "Kredi kartı ile satın al" (web-store-app.mjs): off until staff turn the store setting appLinks on;
-// then the Android app gets a one-time link with Google Play's billing choice token, the link signs the browser in once,
+// Jeton Yükle's "Kredi kartı" tab (web-store-app.mjs): off until staff turn the store setting appLinks on; then the
+// Android app reads the packages, opens an order with Google Play's billing choice token and pays it in its own window;
+// apps before the tab are told it is off (they would open the browser). The older one-time link still works: the app gets a link with Google Play's billing choice token, the link signs the browser in once,
 // the orders of that session carry the token and are reported to Google (web-store-google.mjs) with their refunds; and
 // every top-up rings once with the cash sound (topup-notice.mjs).
 import { after, describe, test } from 'node:test';
@@ -8,7 +9,7 @@ import crypto from 'node:crypto';
 import http from 'node:http';
 
 import { startApi } from './harness.mjs';
-import { SECRET, buyer, coinsOf, order, pkg, setStore, settle, staffOf, storeCall, until } from './web-store-kit.mjs';
+import { SECRET, buyer, coinsOf, login, order, pkg, setStore, settle, staffOf, storeCall, until } from './web-store-kit.mjs';
 
 // Google's Play Developer API, as the server reaches it: a token, and the external transactions it reports.
 const google = { reports: [], refunds: [], fail: 0 };
@@ -74,9 +75,81 @@ describe('Uygulamada kredi kartı seçeneği', () => {
     await setStore(h, admin, { appLinks: true });
     assert.deepEqual((await h.call('GET', '/api/wallet/card-store', null, ada.session))[1], { on: false });
     await setStore(h, admin, { enabled: true });
-    assert.deepEqual((await h.call('GET', '/api/wallet/card-store', null, ada.session))[1], { on: true });
+    // An app before the tab would send the person out to the browser: it is told the card is off.
+    assert.deepEqual((await h.call('GET', '/api/wallet/card-store', null, ada.session))[1], { on: false });
+    assert.equal((await h.call('GET', '/api/wallet/card-store?inApp=1', null, ada.session))[1].on, true);
     // Not without an app session.
     assert.equal((await h.call('GET', '/api/wallet/card-store', null, null))[0], 401);
+  });
+
+  /** The body the app's "Kartla öde" sends for package `p`. */
+  const appOrder = (p, extra = {}) => ({ platform: 'android', extToken: TOKEN, package: p.code, coins: p.coins, bonusCoins: p.bonusCoins, priceKurus: p.priceKurus, currency: p.currency, accepted: true, legalVersion: '2026-12-08', idem: crypto.randomBytes(12).toString('hex'), lang: 'tr', ...extra });
+  const buy = (who, body) => h.call('POST', '/api/wallet/card-store/order', body, who.session);
+
+  test('uygulama içinde: paketler ve hediye kuralı mağazanınkiyle aynı', async () => {
+    const [, tab] = await h.call('GET', '/api/wallet/card-store?inApp=1', null, ada.session);
+    const [, cat] = await storeCall(h, 'GET', '/api/store/catalog');
+    assert.deepEqual(tab.packages, cat.packages);
+    assert.deepEqual(tab.custom, cat.custom);
+    assert.equal(tab.legal.version, cat.legal.version);
+    assert.match(tab.legal.saleUrl, /\/legal\/mesafeli-satis$/);
+  });
+
+  test('uygulama içinde sipariş: yalnız Android, Google jetonu, onay ve gösterilen fiyatla', async () => {
+    const p = await pkg(h, '1000');
+    assert.equal((await buy(ada, appOrder(p, { platform: 'ios' })))[1].code, 'card_store_platform');
+    assert.equal((await buy(ada, appOrder(p, { extToken: undefined })))[0], 400);
+    assert.equal((await buy(ada, appOrder(p, { accepted: false })))[1].code, 'consent_required');
+    assert.equal((await buy(ada, appOrder(p, { legalVersion: '2020-01-01' })))[1].code, 'terms_changed');
+    assert.equal((await buy(ada, appOrder(p, { priceKurus: p.priceKurus - 1 })))[1].code, 'price_changed');
+    assert.equal((await buy(ada, appOrder(p, { bonusCoins: p.bonusCoins + 1 })))[1].code, 'price_changed');
+    assert.equal((await h.call('POST', '/api/wallet/card-store/order', appOrder(p), null))[0], 401);
+    assert.equal((await q('SELECT count(*) AS n FROM store_orders WHERE user_id = $1', [ada.user.id]))[0].n, '0', 'ret hiçbir sipariş bırakmaz');
+  });
+
+  test('uygulama içinde ödeme: jeton bir kez yüklenir, sipariş Google jetonunu taşır, başkası göremez', async () => {
+    // Every account of this file comes from one address: no look before crediting (riskOf).
+    await setStore(h, admin, { risk: { holdScore: 900, blockScore: 1000 } });
+    const eda = await buyer(h, 'Eda Kart');
+    const p = await pkg(h, '1000');
+    const body = appOrder(p);
+    const [st, a] = await buy(eda, body);
+    assert.equal(st, 200, a.error);
+    // The same tap again: the same order.
+    assert.equal((await buy(eda, body))[1].no, a.no);
+    // Twice at the very same moment: one order; the second may come before its payment page is there and is told so.
+    const twin = appOrder(p);
+    const both = await Promise.all([buy(eda, twin), buy(eda, twin)]);
+    assert.ok(both.some(([x]) => x === 200) && both.every(([x, j]) => x === 200 || j.code === 'order_opening'), JSON.stringify(both));
+    assert.equal((await q('SELECT count(*) AS n FROM store_orders WHERE idem_key = $1', [twin.idem]))[0].n, '1');
+    assert.equal(a.returnPath, `/order/${a.no}`);
+    const at = (who) => h.call('GET', `/api/wallet/card-store/order?no=${a.no}`, null, who.session);
+    assert.equal((await at(eda))[1].order.status, 'pending');
+    assert.equal((await at(ada))[0], 404);
+    const row = (await q('SELECT ext_token, consent FROM store_orders WHERE order_no = $1', [a.no]))[0];
+    assert.equal(row.ext_token, TOKEN);
+    assert.deepEqual([row.consent.terms, row.consent.instant, row.consent.version], [true, true, '2026-12-08']);
+    const before = await coinsOf(h, eda.user.id);
+    const cookie = await login(h, eda);
+    await settle(h, cookie, a.checkoutUrl.split('/').pop(), 'paid');
+    await settle(h, cookie, a.checkoutUrl.split('/').pop(), 'paid');
+    assert.equal(await coinsOf(h, eda.user.id), before + p.coins + p.bonusCoins);
+    const o = (await at(eda))[1].order;
+    assert.deepEqual(o, { no: a.no, status: 'credited', coins: p.coins, bonusCoins: p.bonusCoins });
+    // The finished order's own tap again opens nothing to pay.
+    assert.equal((await buy(eda, body))[1].code, 'order_closed');
+  });
+
+  test('uygulama içinde yazılan miktar: sunucunun hesabı, hediyesiyle', async () => {
+    await setStore(h, admin, { limits: { orderMaxKurus: 10_000_000, dailyKurus: 10_000_000, monthlyKurus: 10_000_000, newAccountDailyKurus: 10_000_000, kycMonthlyKurus: 0 } });
+    const [, tab] = await h.call('GET', '/api/wallet/card-store?inApp=1', null, ada.session);
+    const c = tab.custom;
+    const coins = 150_000;
+    const quote = { code: 'custom', coins, bonusCoins: Math.floor((coins * c.bonusPercent) / 100), priceKurus: Math.ceil((coins * c.per1000Kurus) / 1000), currency: 'TRY' };
+    const cem = await buyer(h, 'Cem Kart');
+    assert.equal((await buy(cem, appOrder({ ...quote, bonusCoins: quote.bonusCoins + 1 })))[1].code, 'price_changed');
+    const [st, j] = await buy(cem, appOrder(quote));
+    assert.equal(st, 200, j.error);
   });
 
   test('bağlantı yalnız Android’e ve Google Play’in jetonuyla; adreste kimlik ya da ad yok', async () => {
@@ -179,8 +252,6 @@ describe('Uygulamada kredi kartı seçeneği', () => {
     const notes = async (who) => q("SELECT ref, body, data FROM team_notices WHERE target = $1 AND category = 'topup' ORDER BY id", [who.user.id]);
     await until(async () => (await notes(ada))[0]); // written just after the payment
     assert.equal((await notes(ada)).length, 1, 'Ada’nın kart ödemesi');
-    // Many new accounts from one address by now: no look before crediting (riskOf).
-    await setStore(h, admin, { risk: { holdScore: 900, blockScore: 1000 } });
     const deniz = await buyer(h, 'Deniz Kart');
     const [, j] = await linkFor(deniz);
     const cookie = /sc_store=[^;]+/.exec((await open(j.url))[2])[0];
