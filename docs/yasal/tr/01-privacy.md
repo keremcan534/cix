@@ -12,6 +12,7 @@ SIMILARCLUB LTD, SimilarClub sosyal iletişim ve eğlence hizmetinin veri soruml
 - Cihaz, IP, işlem ve güvenlik kayıtları: hizmet güvenliği, kötüye kullanımın tespiti ve uyuşmazlıkların incelenmesi; meşru menfaat veya uygulanabilir yasal yükümlülük.
 - Jeton, hediye, elmas, satın alma, yayıncı/ajans ve ödeme bilgileri: işlem doğrulama, muhasebe ve uygun kazançların yönetimi; sözleşme ve uygulanabilir yasal yükümlülükler.
 - Kimlik, vergi ve ödeme hesabı bilgileri: yalnızca gerekli doğrulama veya ödeme işlemleri; ilgili yasal yükümlülük veya sözleşme. Yüz doğrulaması açık rızanızla yapılır.
+- Yükleme kaynağı (yalnız Android): Üye olduğunuzda, uygulamayı nereden yüklediğinizi (ör. bir reklam, davet bağlantısı veya Google Play) ve varsa kampanyanın adını, Google Play'in uygulamaya verdiği bilgiden kaydederiz. Bunu reklamlarımızın sonucunu toplu olarak ölçmek için kullanırız; meşru menfaat. Bu kaydı reklam ağlarıyla paylaşmayız; izninize bağlı TikTok ölçümü 4. bölümdedir. Hesabınız silinince silinir.
 - İsteğe bağlı pazarlama, reklam ve zorunlu olmayan izleme: gerekli durumlarda ayrı, geri alınabilir rıza. Veriler doğrudan kullanıcıdan, hizmet kullanımı sırasında veya yetkili ödeme/kimlik sağlayıcılarından elde edilebilir.
 ## 3. Mikrofon, kamera ve moderasyon
 Mikrofon ve kamera izni, ilgili özelliği kullanırken istenir.
@@ -22,7 +23,7 @@ Mikrofon ve kamera izni, ilgili özelliği kullanırken istenir.
 - Otomatik mesajlar ayırt edilebilir biçimde gösterilir; ücretler önceden bildirilir.
 - Kimlik ve yüz doğrulaması isteğe bağlıdır; bazı özellikler için gerekir ve açık rızayla yapılır. Görüntüler Didit tarafından işlenir. Bizde doğrulama sonucu, rıza kaydı ve IP ile kimlik doğrulamasında ad, cinsiyet, 18 yaş sonucu, belge ülkesi ve belge numarasından üretilen geri çevrilemeyen bir iz; yüz doğrulamasında eşleşen fotoğrafın adresi ve varsa cinsiyet tahmini kalır. Selfie ve yüz şablonu bizde saklanmaz.
 ## 4. Alıcılar ve uluslararası aktarımlar
-Verileri satmayız ve reklam için paylaşmayız. Uygulamada reklam veya reklam takip SDK'sı yoktur. Adımıza çalışan sağlayıcılar:
+Verileri satmayız. Uygulamada reklam gösterilmez. İzin verirseniz (yalnız Android), TikTok reklamımızdan gelip gelmediğinizi ölçmek için uygulamayı kurduğunuz ve üye olduğunuz; reklam kimliğiniz, Google Play yükleme kaynağı, IP adresiniz ve cihaz bilgilerinizle birlikte TikTok'a bildirilir. İzni Ayarlar › Yasal bilgiler › Reklam ölçümü'nden istediğiniz zaman kapatabilirsiniz; daha önce gönderilen geri alınmaz. Adımıza çalışan sağlayıcılar:
 - Oracle Cloud (Frankfurt, Almanya): sunucu, veritabanı ve canlı ses/görüntü aktarımı.
 - Cloudflare R2: fotoğraf, ses ve müzik dosyaları.
 - Google Firebase Cloud Messaging, Apple ve Expo: bildirim; cihaz bildirim anahtarı ve bildirim metni (mesaj bildiriminde mesaj metni dahil).

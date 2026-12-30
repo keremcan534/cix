@@ -23,6 +23,7 @@ import { CHANNELS, diamondState } from './wallet.mjs';
 import { roomCode } from './rooms.mjs';
 import { familyRulesOf } from './live-registry.mjs';
 import { live } from './live-settings.mjs';
+import { installSourceOf } from './install-source-rules.mjs';
 import { heartView, relLevelTable } from './relationship-rules.mjs';
 import { verifyStateOf } from './verify.mjs';
 
@@ -66,7 +67,7 @@ async function cardOf(id) {
   const one = (sql, args = [id]) => db.query(sql, args).then((r) => r.rows[0] ?? null);
   const all = (sql, args = [id]) => db.query(sql, args).then((r) => r.rows);
   const docs = docsNow();
-  const [seen, signIn, room, agency, ownAgency, family, rel, bonds, sub, lots, diamonds, purchases, points, transfers, sanctions, sanctionCount, rank, vip, verify] = await Promise.all([
+  const [seen, signIn, room, agency, ownAgency, family, rel, bonds, sub, lots, diamonds, purchases, points, transfers, sanctions, sanctionCount, rank, vip, verify, source] = await Promise.all([
     // Sessions go when an account is banned or signs out; its devices' rows (device_accounts) keep the time too.
     one(`SELECT greatest((SELECT max(last_seen_at) FROM sessions WHERE user_id = $1), (SELECT max(last_seen_at) FROM device_accounts WHERE user_id = $1)) AS at`),
     one(`SELECT coalesce((SELECT array_agg(i.provider ORDER BY i.provider) FROM auth_identities i WHERE i.user_id = $1), '{}') AS list`),
@@ -100,6 +101,7 @@ async function cardOf(id) {
     membershipOf(db, id),
     monthOf(db, u),
     verifyStateOf(id, u),
+    installSourceOf(db, id),
   ]);
   const both = points.get(id) ?? { wealth: 0, charm: 0 };
   const tier = rank.tier ? docs.noble.levels.find((l) => l.level === Number(rank.tier)) : null;
@@ -124,6 +126,8 @@ async function cardOf(id) {
       age: u.birth_date ? ageOf(u.birth_date) : null,
       signIn: [...(signIn?.list ?? []), ...(u.phone ? ['phone'] : [])],
       createdAt: iso(u.created_at),
+      // Where the install came from, as Google Play said it at the sign-up (install-source.mjs); null: not known.
+      source: source && { ...source, at: iso(source.at) },
       lastSeenAt: iso(seen?.at),
       // Online as the app counts it (privacy.mjs presenceOf): seen in the last 5 minutes.
       online: !!seen?.at && Date.now() - new Date(seen.at).getTime() < 5 * 60_000,

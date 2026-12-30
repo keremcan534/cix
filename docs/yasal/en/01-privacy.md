@@ -12,6 +12,7 @@ SIMILARCLUB LTD is the controller of the SimilarClub social communication and en
 - Device, IP, transaction and security logs: security, abuse detection and dispute investigation; legitimate interests or applicable legal obligations.
 - Coins, gifts, diamonds, purchases, host/agency and payment information: transaction validation, accounting and eligible earnings; contract and applicable legal duties.
 - Identity, tax and payout account data: only for necessary verification or payouts; relevant legal obligation or contract. Face verification is based on your explicit consent.
+- Install source (Android only): when you sign up, we record where you installed the app from (for example an ad, an invite link or Google Play) and the campaign name if there is one, from the information Google Play gives the app. We use it to measure the overall results of our ads; legitimate interests. We do not share this record with ad networks; the TikTok measurement that depends on your permission is described in section 4. It is deleted with your account.
 - Optional marketing, advertising and non-essential tracking: separate withdrawable consent where required. Data may be obtained from users, service use or authorised payment/identity providers.
 ## 3. Microphone, camera and moderation
 Microphone and camera permission is requested when you use the relevant feature.
@@ -22,7 +23,7 @@ Microphone and camera permission is requested when you use the relevant feature.
 - Automated messages are shown as such; charges are disclosed in advance.
 - Identity and face verification is optional, required for some features, and based on explicit consent. Images are processed by Didit. We keep the result, the consent record and IP; for identity checks also the name, sex, over-18 result, document country and an irreversible fingerprint of the document number; for face checks the matched photo's address and any gender estimate. We do not store the selfie or a face template.
 ## 4. Recipients and international transfers
-We do not sell data or share it for advertising. The app contains no ads or advertising tracking SDK. Providers working for us:
+We do not sell data. The app shows no ads. If you give permission (Android only), the fact that you installed the app and signed up is reported to TikTok, with your advertising ID, the Google Play install source, your IP address and device information, to measure whether you came from our TikTok ad. You can withdraw the permission at any time in Settings › Legal information › Ad measurement; what was already sent cannot be recalled. Providers working for us:
 - Oracle Cloud (Frankfurt, Germany): server, database and live audio/video transmission.
 - Cloudflare R2: photo, voice and music files.
 - Google Firebase Cloud Messaging, Apple and Expo: notifications; the device push token and notification text (including message text in message notifications).
