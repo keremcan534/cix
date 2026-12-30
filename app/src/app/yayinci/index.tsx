@@ -8,6 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text } from '@/components/text';
 import { Art, type ArtName } from '@/components/Art';
 import { EarnVerifyCard } from '@/components/earn-verify-card';
+import { HostTasksRow } from '@/components/host-tasks';
 import { Card, GradientButton, Header } from '@/components/ui';
 import { AGENCIES } from '@/data/agency';
 import { hostLevel } from '@/data/economy';
@@ -258,6 +259,7 @@ function Dashboard() {
             </View>
           )}
         </LinearGradient>
+        {live && <HostTasksRow />}
 
         <Card style={{ gap: 10 }}>
           <View style={styles.rowBetween}>

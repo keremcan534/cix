@@ -15,7 +15,8 @@
 // Türkiye's day, the week from Monday and the calendar month (diamond-ledger-rules.mjs); `date` is any day of the period, today's
 // without it. What isn't recognised is "Diğer", never left out: test/diamond-ledger.test.mjs lists every place that writes
 // diamonds, so a new one has to be given its kind.
-// No task, event, family or game reward is here: those pay coins, never diamonds.
+// Yayıncı görevleri (host-tasks.mjs) are among Bonuslar. No other task, event, family or game reward is here: those pay
+// coins, never diamonds.
 import { HttpError, PLAN_PER_CALL, REF, auth, db, limit } from './core.mjs';
 import { DIAMOND_KINDS, GIFT_EVENT, GIFT_STARTS, KIND_SQL, PERIODS, SOURCES, giftOf, isDay, periodOf, trDay, wordsOf } from './diamond-ledger-rules.mjs';
 import { luckyOn } from './lucky.mjs';

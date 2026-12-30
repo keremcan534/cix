@@ -71,6 +71,8 @@ export const CHANNELS = {
   asistan: { label: 'Ajans asistanı payı', lock: 'store' },
   // Not a coin lot: the part of a weekly host bonus that gifts still refundable paid for (host-bonus.mjs).
   yayinci_bonus: { label: 'Haftalık yayıncı bonusu', lock: 'store' },
+  // Not a coin lot: a streamer's task reward (host-tasks.mjs).
+  yayinci_gorev: { label: 'Yayıncı görevi', lock: 'store' },
 };
 const lockOf = (channel) => LOCK_HOURS[CHANNELS[channel].lock];
 /** One channel for a ledger row: the lots' channel, or "mixed" when it used several. */

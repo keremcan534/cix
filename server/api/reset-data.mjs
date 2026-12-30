@@ -83,7 +83,7 @@ export const WIPE_EXTRA = [
   'agency_status_history', 'agency_tier_history', 'agency_transitions', 'agency_violations', 'audit_events',
   'auto_chat_jobs', 'banner_stats', 'bd_assignments', 'bd_ledger', 'birthday_gifts', 'chat_days', 'device_bans', 'device_env_refusals', 'device_registry', 'device_signup_refusals', 'evasion_alerts',
   'event_log', 'family_badges', 'family_cooldowns', 'family_monuments', 'family_owned', 'family_stats', 'family_weeks',
-  'finance_outbox', 'finance_sync_failed', 'finance_sync_gaps', 'game_tables', 'host_bonus_runs', 'intro_stats',
+  'finance_outbox', 'finance_sync_failed', 'finance_sync_gaps', 'game_tables', 'host_bonus_runs', 'host_task_runs', 'intro_stats',
   'level_reward_claims', 'match_queue', 'match_rings', 'media_minutes', 'moderation_evidence', 'otp_codes', 'otp_failures',
   'otp_review_lock', 'otp_sends', 'user_passwords', 'phone_claims', 'points_tally', 'relationship_anniversaries', 'relationship_awards',
   'relationship_days', 'relationship_memories', 'relationship_rank_closings', 'relationship_rank_marks',

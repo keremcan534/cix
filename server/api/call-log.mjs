@@ -17,6 +17,7 @@ import { bonusNotice } from './system-notices.mjs';
 import { grantBackpack } from './backpack.mjs';
 import { HttpError, PLAN_PER_CALL, auth, claimRef, db, env, limit, once } from './core.mjs';
 import { unpaidSql } from './earning-rule.mjs';
+import { videoTaskTaken } from './host-tasks.mjs';
 import { live } from './live-settings.mjs';
 import { CHAT_DAY_AT, chatDayPoints, HEART_WINDOW, heartLevel, heartWarmth } from './one-on-one.mjs';
 import { grantTaskRewards, taskItems } from './task-rewards.mjs';
@@ -31,9 +32,11 @@ const NOT_BLOCKED = (me, other) => `NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.
  * Görevler › "1 görüntülü arama yap": a video call I made or answered today that stayed on at least a minute (a call
  * hung up at once doesn't count). The reward is reward coins ('odul', the shop only), once a day, the Çantam gift
  * of the live settings (backpack.mjs grantBackpack, under the same day's ref) and the panel's Görev ödülleri items
- * (task-rewards.mjs).
+ * (task-rewards.mjs). A streamer who took the day's video call of Yayıncı görevleri (host-tasks.mjs) was paid for it there.
  */
 export const CALL_TASK = Object.freeze({ goal: 1, reward: 25, minSeconds: 60 });
+
+const TAKEN_AS_HOST = 'Bugünkü görüntülü arama ödülünü Yayıncı görevlerinden aldın';
 
 /** Today's call task for `uid`: how many such calls, and whether its reward was taken (its ledger ref). */
 async function callTaskOf(q, uid) {
@@ -46,7 +49,9 @@ async function callTaskOf(q, uid) {
   );
   const { done, ref } = r.rows[0];
   const claimed = (await q.query("SELECT 1 FROM ledger WHERE user_id = $1 AND currency = 'coin' AND ref = $2", [uid, ref])).rowCount > 0;
-  return { ref, task: { goal: CALL_TASK.goal, done: Math.min(done, CALL_TASK.goal), reward: CALL_TASK.reward, minSeconds: CALL_TASK.minSeconds, claimed } };
+  // Paid as a streamer's task: shown as taken, never paid twice.
+  const elsewhere = !claimed && (await videoTaskTaken(q, uid, ref.slice(-10)));
+  return { ref, elsewhere, task: { goal: CALL_TASK.goal, done: Math.min(done, CALL_TASK.goal), reward: CALL_TASK.reward, minSeconds: CALL_TASK.minSeconds, claimed: claimed || elsewhere } };
 }
 
 /**
@@ -172,7 +177,8 @@ export const callLogRoutes = {
   async 'POST /api/me/call-task/claim'(req) {
     const me = await auth(req);
     limit(`call-task:${me.id}`, 10);
-    const { ref, task } = await callTaskOf(db, me.id);
+    const { ref, elsewhere, task } = await callTaskOf(db, me.id);
+    if (elsewhere) throw new HttpError(409, TAKEN_AS_HOST);
     if (task.claimed) return { ...(await once(me.id, 'coin', ref, async () => {})), task: { ...task, items: await taskItems('call') }, backpack: null, items: [] };
     if (task.done < task.goal) throw new HttpError(409, 'Görev henüz tamamlanmadı: bugün en az bir dakikalık görüntülü arama yap');
     let backpack = null;
@@ -180,6 +186,7 @@ export const callLogRoutes = {
     const out = await once(me.id, 'coin', ref, async (c) => {
       await c.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [me.id]);
       await claimRef(c, me.id, 'coin', ref);
+      if (await videoTaskTaken(c, me.id, ref.slice(-10))) throw new HttpError(409, TAKEN_AS_HOST);
       await creditCoins(c, me.id, [{ channel: 'odul', amount: CALL_TASK.reward }], 'Görev ödülü: 1 görüntülü arama yap', ref, null, { detail: { task: 'calls' } });
       backpack = await grantBackpack(c, me.id, 'call_task', ref);
       items = await grantTaskRewards(c, me.id, 'call', ref);

@@ -203,6 +203,7 @@ import { RETURN_HTML as PAYONEER_RETURN_HTML, RETURN_PATH as PAYONEER_RETURN, pa
 import { financeGuardRoutes, startFinanceSweep } from './finance-guard.mjs';
 import { startVerifySweep, stopVerifySweep, verifyRoutes } from './verify.mjs';
 import { hostBonusRoutes, startHostBonus, stopHostBonus } from './host-bonus.mjs';
+import { hostTaskRoutes, startHostTasks, stopHostTasks } from './host-tasks.mjs';
 import { diamondLedgerRoutes } from './diamond-ledger.mjs';
 import { startVipMonth, stopVipMonth, vipMonthRoutes } from './vip-month.mjs';
 import { startVipLapse, stopVipLapse, vipLapseRoutes } from './vip-lapse.mjs';
@@ -441,6 +442,7 @@ const routes = {
   ...streamerPenaltyRoutes,
   ...verifyRoutes,
   ...hostBonusRoutes,
+  ...hostTaskRoutes,
   ...vipMonthRoutes,
   ...vipLapseRoutes,
   ...jetonRoutes,
@@ -824,6 +826,7 @@ function shutdown(signal) {
   stopMarkKinds();
   stopBondLooks();
   stopHostBonus();
+  stopHostTasks();
   stopVipMonth();
   stopVipLapse();
   stopStoreJobs();
@@ -924,6 +927,8 @@ startLevelDecay();
 startRoleGifts();
 // Yayıncı haftalık bonusu: closes the week that ended every Monday 00:00 (host-bonus.mjs).
 startHostBonus();
+// Yayıncı görevleri: a look at the rooms once a minute, and each day, week and month closed as it ends (host-tasks.mjs).
+startHostTasks();
 // VIP aylık değerlendirme: every account's month judged on the 1st 00:00 (vip-month.mjs).
 startVipMonth();
 // VIP düşüşü: a lapsed VIP level takes off its worn VIP items and its rooms' passwords (vip-lapse.mjs).

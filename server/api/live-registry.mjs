@@ -33,6 +33,7 @@ import { RIVAL_APPS, rivalListOf } from './rival-apps.mjs';
 import { SUPPORT_AI_AMOUNTS } from './support-ai-rules.mjs';
 import { BIRTHDAY_AMOUNTS, BIRTHDAY_TEXTS } from './birthday-rules.mjs';
 import { CALENDAR_AMOUNTS } from './calendar-rules.mjs';
+import { CONDITION_MAX, HOST_TASKS, HOST_TASKS_DEFAULT, PERIOD_LABEL, REWARD_MAX, goalMax } from './host-tasks-rules.mjs';
 
 /** Every feature that can be switched off (features.mjs ROUTES). A stored list naming one no longer here still loads. */
 export const FEATURES = ['gifts', 'purchases', 'topup', 'exchange', 'jeton', 'dm', 'rooms', 'withdraw', 'shop', 'iliski', 'tables', 'beauty', 'nearby'];
@@ -146,6 +147,7 @@ export function defaultsOf(e = process.env) {
     payout_usd_try: PAYOUT_USD_TRY,
     diamonds_per_usd: EXCHANGE.diamondsPerUsd,
     host_weekly_bonus: HOST_BONUS_DEFAULT,
+    host_tasks: HOST_TASKS_DEFAULT,
     withdraw_max_diamonds: WITHDRAW.maxDiamonds,
     withdraw_weekly_diamonds: WITHDRAW.weeklyDiamonds,
     otp_global_per_hour: perHourOf(e.OTP_GLOBAL_PER_HOUR),
@@ -955,6 +957,8 @@ export const CRITICAL = Object.freeze({
   payout_usd_try: 'any',
   diamonds_per_usd: 'any',
   host_weekly_bonus: 'any',
+  // Yayıncı görevleri (host-tasks.mjs): diamonds given for tasks.
+  host_tasks: 'any',
   pack_setup: 'any',
   campaign: 'any',
   withdraw_max_diamonds: 'up',
@@ -1788,6 +1792,53 @@ export const REGISTRY = {
       return `${t.length} barem: ${fmt(t[0].from)} elmastan ${fmt(t[0].bonus)} bonus … ${fmt(t.at(-1).from)} elmas ve üstü ${fmt(t.at(-1).bonus)} bonus. Değişiklik bir sonraki hafta kapanışında (Pazartesi 00:00) ödenen bonuslarda geçerli; ödenmiş bonuslar değişmez.`;
     },
   },
+  host_tasks: {
+    field: 'hostTasks',
+    group: 'Ödemeler',
+    label: 'Yayıncı görevleri',
+    help: 'Haftalık bonus alabilen yayıncıların günlük, haftalık ve aylık görevleri. Biten görevin elması yayıncı “Al” deyince, almadıysa dönem bitince yüklenir. Bu elmaslar haftalık bonusa ve bonus baremine sayılmaz, ajansa komisyon doğurmaz. Haftalık ve aylık ödüller, o hafta ya da ay en az şu kadar elmas kazanana açılır (0: şartsız). Her görev ayrı açılıp kapanır; hedefi ve elması değişir. Kamera görevleri yalnız Görüntülü mikrofonlar açıkken görünür. Kapalıyken biten gün, hafta ya da ay ödenmez.',
+    type: 'tasks',
+    bounds: {
+      minMax: CONDITION_MAX,
+      rewardMax: REWARD_MAX,
+      tasks: HOST_TASKS.map((t) => ({ id: t.id, period: t.period, area: t.area, unit: t.unit, easy: t.easy, goalMax: goalMax(t), least: t.least })),
+    },
+    /** `stored`: a task the app no longer has is left out; one added since takes its default. */
+    parse(v, ctx = {}) {
+      if (!v || typeof v !== 'object' || Array.isArray(v) || !v.tasks || typeof v.tasks !== 'object' || Array.isArray(v.tasks)) bad('Yayıncı görevleri ayarı eksik');
+      if (typeof v.on !== 'boolean') bad('Yayıncı görevleri: açık / kapalı seçimi geçersiz');
+      const whole = (n, min, max, name) => (Number.isSafeInteger(n) && n >= min && n <= max ? n : bad(`${name} ${fmt(min)}–${fmt(max)} arasında tam sayı olmalı`));
+      const known = new Set(HOST_TASKS.map((t) => t.id));
+      const odd = Object.keys(v.tasks).find((id) => !known.has(id));
+      if (odd && !ctx.stored) bad('Yayıncı görevleri: bilinmeyen görev');
+      const tasks = {};
+      for (const t of HOST_TASKS) {
+        const x = v.tasks[t.id];
+        if (!x) {
+          if (!ctx.stored) bad('Yayıncı görevleri: listede eksik görev var');
+          tasks[t.id] = HOST_TASKS_DEFAULT.tasks[t.id];
+          continue;
+        }
+        const name = `${PERIOD_LABEL[t.period]} görev (${t.id})`;
+        if (typeof x.on !== 'boolean') bad(`${name}: açık / kapalı seçimi geçersiz`);
+        tasks[t.id] = Object.freeze({
+          on: x.on,
+          goal: whole(x.goal, 1, goalMax(t), `${name}: hedef`),
+          reward: whole(x.reward, 1, REWARD_MAX[t.period], `${name}: elmas`),
+          ...(t.unit === 'day' && { least: whole(x.least, 1, 720, `${name}: günlük dakika`) }),
+        });
+      }
+      return Object.freeze({ on: v.on, minWeek: whole(v.minWeek, 0, CONDITION_MAX, 'Haftalık kazanç şartı'), minMonth: whole(v.minMonth, 0, CONDITION_MAX, 'Aylık kazanç şartı'), tasks: Object.freeze(tasks) });
+    },
+    big: (before, after) => !!after && JSON.stringify(after) !== JSON.stringify(before),
+    impact(before, after) {
+      if (!after.on) return 'Yayıncı görevleri kapanır: yayıncılar görev ekranını eskisi gibi görür, kapalıyken biten gün, hafta ve ay ödenmez.';
+      const open = HOST_TASKS.filter((t) => after.tasks[t.id].on);
+      const sum = (p) => open.filter((t) => t.period === p).reduce((n, t) => n + after.tasks[t.id].reward, 0);
+      const month = sum('day') * 30 + sum('week') * 4 + sum('month');
+      return `${open.length} görev açık. Bir yayıncı hepsini bitirirse günde ${fmt(sum('day'))}, haftada ${fmt(sum('week'))}, ayda ${fmt(sum('month'))}; bir ayda toplam en çok ${fmt(month)} elmas. Haftalık ödül için en az ${fmt(after.minWeek)}, aylık için ${fmt(after.minMonth)} elmas kazanç gerekir.`;
+    },
+  },
   diamonds_per_usd: {
     field: 'diamondsPerUsd',
     group: 'Ödemeler',
@@ -2345,6 +2396,7 @@ export function snapshotOf(rows = [], e = process.env, { v = 0 } = {}) {
     payoutUsdTry: val('payout_usd_try'),
     diamondsPerUsd: val('diamonds_per_usd'),
     hostBonus: val('host_weekly_bonus'),
+    hostTasks: val('host_tasks'),
     withdrawMax: val('withdraw_max_diamonds'),
     withdrawWeekly: val('withdraw_weekly_diamonds'),
     otpPerHour: val('otp_global_per_hour'),

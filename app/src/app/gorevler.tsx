@@ -11,10 +11,11 @@ import { Button, CoinPill, GradientButton, Header } from '@/components/ui';
 import { CHECKIN_REWARDS, TASKS, type TaskKey } from '@/data/economy';
 import { RewardBurst, type Reward } from '@/components/fx/reward';
 import { GiftArt } from '@/components/GiftArt';
+import { HostTasksPanel } from '@/components/host-tasks';
 import { giftById } from '@/lib/live/catalog-live';
 import { liveMode, message, oneOnOneOpen } from '@/lib/live';
 import { useBackpack } from '@/lib/live/backpack';
-import { claimLiveCallTask, useLiveCallTask } from '@/lib/live/call-log';
+import { claimLiveCallTask, useLiveCallTask, useLiveHostTasks } from '@/lib/live/call-log';
 import { useRewards } from '@/lib/live/rewards';
 import { inviteBannerText } from '@/lib/invite-view';
 import { showAlert } from '@/lib/alert';
@@ -92,7 +93,11 @@ export default function TaskCenter() {
   const inviteLine = inviteBannerText(liveMode(), rewards);
   // Live: the daily check-in and the tasks other than the call have no server reward yet: "Yakında", nothing paid.
   const checkInOn = checkInOpen(liveMode());
-  const tasks = TASKS.filter((t) => shownTask(t.key));
+  // Yayıncı görevleri: a streamer's page is their tasks (components/host-tasks). The day's video call pays once, theirs or
+  // the ordinary one (server call-log.mjs), so that row is left out where theirs is on.
+  const hostTasks = useLiveHostTasks(liveMode());
+  const tasks = TASKS.filter((t) => shownTask(t.key) && !(t.key === 'calls' && hostTasks?.day.tasks.some((x) => x.area === 'video')));
+  const listTasks = !hostTasks || tasks.length > 0;
 
   const doCheckIn = () => {
     const r = checkIn();
@@ -106,7 +111,8 @@ export default function TaskCenter() {
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
       <Header title="Görev Merkezi" right={<CoinPill coins={coins} />} />
       <ScrollView contentContainerStyle={{ padding: 16, gap: 18, paddingBottom: 40 }}>
-        {!checkInOn ? (
+        {hostTasks && <HostTasksPanel data={hostTasks} timer={<TasksTimer />} onPaid={(title, amount) => setReward({ icon: 'diamond', title: `${title} · tamamlandı`, amount })} />}
+        {hostTasks ? null : !checkInOn ? (
           <View style={styles.card}>
             <View style={styles.rowBetween}>
               <View style={{ flex: 1, gap: 2 }}>
@@ -167,91 +173,95 @@ export default function TaskCenter() {
           </View>
         )}
 
-        <View style={styles.rowBetween}>
-          <Text style={styles.h1}>Günlük görevler</Text>
-          <TasksTimer />
-        </View>
-        <View style={[styles.card, { paddingVertical: 4 }]}>
-          {/* Live: the tasks the server doesn't pay yet are not listed; one line says they come. */}
-          {tasks.length === 0 && <Text style={[styles.dim, { paddingVertical: 10 }]}>Günlük görevler ve ödülleri yakında burada.</Text>}
-          {tasks.map((t, i) => {
-            // Live: the call task as the server counts it (nothing done until it has answered).
-            const server = liveMode() && t.key === 'calls';
-            const goal = server ? (liveCallTask?.goal ?? t.goal) : t.goal;
-            const reward = server ? (liveCallTask?.reward ?? t.reward) : t.reward;
-            const progress = server ? Math.min(liveCallTask?.done ?? 0, goal) : Math.min(stats[t.key], t.goal);
-            const complete = progress >= goal;
-            const claimed = server ? !!liveCallTask?.claimed : claimedTasks.has(t.id);
-            // Live: the items the task also puts in Çantam (Görev ödülleri in the panel).
-            const items = server ? taskItemNames(liveCallTask?.items) : [];
-            const claim = () => {
-              if (!server) {
-                claimTask(t.id);
-                return setReward({ icon: 'tasks', title: `${t.title} tamamlandı`, amount: t.reward });
-              }
-              void claimLiveCallTask()
-                .then((r) => {
-                  const g = r.gift ? giftById(r.gift.giftId) : undefined;
-                  const bag = [...(g && r.gift ? [`${g.name} ×${r.gift.count}`] : []), ...r.items];
-                  if (r.paid) setReward({ icon: 'tasks', title: `${t.title} tamamlandı${bag.length ? ` · çantana ${bag.join(', ')}` : ''}`, amount: r.task.reward });
-                })
-                .catch((e) => showAlert('Ödül alınamadı', message(e)));
-            };
-            return (
-              <View key={t.id} style={[styles.task, i > 0 && styles.sep]}>
-                {t.art ? (
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                    <Art name={t.art} size={26} />
-                    <Text style={[styles.taskTitle, { flexShrink: 1 }]}>{t.title}</Text>
-                  </View>
-                ) : (
-                  <Text style={styles.taskTitle}>
-                    {t.icon} {t.title}
-                  </Text>
-                )}
-                <Text style={styles.dim}>{TASK_INFO[t.key].desc}</Text>
-                <View style={styles.rowBetween}>
-                  <View style={{ flex: 1, gap: 6 }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                      <Icon3D name="coin" size={16} />
-                      <Text style={styles.taskReward}>{reward}</Text>
-                      {server && bagSource && bagGift && (
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }} accessibilityLabel={`ve çantana ${bagSource.count} ${bagGift.name}`}>
-                          <Text style={styles.taskReward}> + </Text>
-                          <GiftArt giftId={bagGift.id} emoji={bagGift.emoji} size={16} textStyle={{ fontSize: 13 }} />
-                          <Text style={styles.taskReward}>×{bagSource.count}</Text>
-                        </View>
-                      )}
-                      {server && items.length > 0 && (
-                        <Text style={[styles.taskReward, { flexShrink: 1, minWidth: 0 }]} numberOfLines={1} accessibilityLabel={`ve Çantam’a ${items.join(', ')}`}>
-                          {' '}
-                          + {items.join(', ')}
-                        </Text>
-                      )}
-                      <Text style={[styles.dim, { marginLeft: 'auto', flexShrink: 0 }]}>
-                        {progress}/{goal}
-                      </Text>
+        {listTasks && (
+          <View style={styles.rowBetween}>
+            <Text style={styles.h1}>{hostTasks ? 'Diğer görevler' : 'Günlük görevler'}</Text>
+            {!hostTasks && <TasksTimer />}
+          </View>
+        )}
+        {listTasks && (
+          <View style={[styles.card, { paddingVertical: 4 }]}>
+            {/* Live: the tasks the server doesn't pay yet are not listed; one line says they come. */}
+            {tasks.length === 0 && <Text style={[styles.dim, { paddingVertical: 10 }]}>Günlük görevler ve ödülleri yakında burada.</Text>}
+            {tasks.map((t, i) => {
+              // Live: the call task as the server counts it (nothing done until it has answered).
+              const server = liveMode() && t.key === 'calls';
+              const goal = server ? (liveCallTask?.goal ?? t.goal) : t.goal;
+              const reward = server ? (liveCallTask?.reward ?? t.reward) : t.reward;
+              const progress = server ? Math.min(liveCallTask?.done ?? 0, goal) : Math.min(stats[t.key], t.goal);
+              const complete = progress >= goal;
+              const claimed = server ? !!liveCallTask?.claimed : claimedTasks.has(t.id);
+              // Live: the items the task also puts in Çantam (Görev ödülleri in the panel).
+              const items = server ? taskItemNames(liveCallTask?.items) : [];
+              const claim = () => {
+                if (!server) {
+                  claimTask(t.id);
+                  return setReward({ icon: 'tasks', title: `${t.title} tamamlandı`, amount: t.reward });
+                }
+                void claimLiveCallTask()
+                  .then((r) => {
+                    const g = r.gift ? giftById(r.gift.giftId) : undefined;
+                    const bag = [...(g && r.gift ? [`${g.name} ×${r.gift.count}`] : []), ...r.items];
+                    if (r.paid) setReward({ icon: 'tasks', title: `${t.title} tamamlandı${bag.length ? ` · çantana ${bag.join(', ')}` : ''}`, amount: r.task.reward });
+                  })
+                  .catch((e) => showAlert('Ödül alınamadı', message(e)));
+              };
+              return (
+                <View key={t.id} style={[styles.task, i > 0 && styles.sep]}>
+                  {t.art ? (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                      <Art name={t.art} size={26} />
+                      <Text style={[styles.taskTitle, { flexShrink: 1 }]}>{t.title}</Text>
                     </View>
-                    <View style={styles.track}>
-                      <View style={[styles.fill, { width: `${(progress / goal) * 100}%` }, complete && { backgroundColor: semantic.success }]} />
-                    </View>
-                  </View>
-                  {claimed ? (
-                    <View style={[styles.goBtn, { opacity: 0.45 }]}>
-                      <Ionicons name="checkmark" size={20} color="#fff" />
-                    </View>
-                  ) : complete ? (
-                    <Pressable style={[styles.goBtn, { backgroundColor: semantic.successFill }]} onPress={claim} accessibilityLabel={`${t.title} ödülünü al`}>
-                      <Text style={styles.goText}>Al</Text>
-                    </Pressable>
                   ) : (
-                    <GradientButton small title="Git" onPress={TASK_INFO[t.key].go} accessibilityLabel={`${t.title} git`} />
+                    <Text style={styles.taskTitle}>
+                      {t.icon} {t.title}
+                    </Text>
                   )}
+                  <Text style={styles.dim}>{TASK_INFO[t.key].desc}</Text>
+                  <View style={styles.rowBetween}>
+                    <View style={{ flex: 1, gap: 6 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                        <Icon3D name="coin" size={16} />
+                        <Text style={styles.taskReward}>{reward}</Text>
+                        {server && bagSource && bagGift && (
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }} accessibilityLabel={`ve çantana ${bagSource.count} ${bagGift.name}`}>
+                            <Text style={styles.taskReward}> + </Text>
+                            <GiftArt giftId={bagGift.id} emoji={bagGift.emoji} size={16} textStyle={{ fontSize: 13 }} />
+                            <Text style={styles.taskReward}>×{bagSource.count}</Text>
+                          </View>
+                        )}
+                        {server && items.length > 0 && (
+                          <Text style={[styles.taskReward, { flexShrink: 1, minWidth: 0 }]} numberOfLines={1} accessibilityLabel={`ve Çantam’a ${items.join(', ')}`}>
+                            {' '}
+                            + {items.join(', ')}
+                          </Text>
+                        )}
+                        <Text style={[styles.dim, { marginLeft: 'auto', flexShrink: 0 }]}>
+                          {progress}/{goal}
+                        </Text>
+                      </View>
+                      <View style={styles.track}>
+                        <View style={[styles.fill, { width: `${(progress / goal) * 100}%` }, complete && { backgroundColor: semantic.success }]} />
+                      </View>
+                    </View>
+                    {claimed ? (
+                      <View style={[styles.goBtn, { opacity: 0.45 }]}>
+                        <Ionicons name="checkmark" size={20} color="#fff" />
+                      </View>
+                    ) : complete ? (
+                      <Pressable style={[styles.goBtn, { backgroundColor: semantic.successFill }]} onPress={claim} accessibilityLabel={`${t.title} ödülünü al`}>
+                        <Text style={styles.goText}>Al</Text>
+                      </Pressable>
+                    ) : (
+                      <GradientButton small title="Git" onPress={TASK_INFO[t.key].go} accessibilityLabel={`${t.title} git`} />
+                    )}
+                  </View>
                 </View>
-              </View>
-            );
-          })}
-        </View>
+              );
+            })}
+          </View>
+        )}
 
         {/* Ödüllü davet: the demo's, or the server's in a live build (its amount; hidden while the owner pauses it). */}
         {inviteLine && (

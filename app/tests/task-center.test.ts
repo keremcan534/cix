@@ -43,8 +43,8 @@ test('mağaza ve ekranlar bu kararları kullanır', () => {
   const screen = read('app/gorevler.tsx');
   assert.match(screen, /taskListed\(key, liveMode\(\), oneOnOneOpen\(\)\)/);
   // The check-in strip and its reward cards (Mesaj kartı, Merhaba kartı) only where the check-in is open.
-  assert.match(screen, /\{!checkInOn \? \(/);
-  assert.ok(screen.indexOf('TOMORROW(CHECKIN_REWARDS[selected])') > screen.indexOf('{!checkInOn ? ('));
+  assert.match(screen, /: !checkInOn \? \(/);
+  assert.ok(screen.indexOf('TOMORROW(CHECKIN_REWARDS[selected])') > screen.indexOf(': !checkInOn ? ('));
   assert.match(read('app/(tabs)/index.tsx'), /dot: tasksDot\(liveMode\(\), checkedInToday\)/);
 });
 

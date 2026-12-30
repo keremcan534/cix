@@ -6,7 +6,8 @@
 // and the older apps' spends, room backgrounds and seat colours, staff's own items deleted while people buy them, items
 // staff give and take back, Çantam, the call task, invites, founding a family, Para Çek (asked, cancelled, refused),
 // a streamer without the gender check, whose earnings are not written, and one whose check comes and goes meanwhile
-// (earning-rule.mjs), the weekly bonus (paid and taken back), Jeton Noktası sales, store refunds, API oyunları (a provider's bets, wins and
+// (earning-rule.mjs), the weekly bonus (paid and taken back), Yayıncı görevleri (taken by hand while the day, week or month
+// closes and puts in the rest), Jeton Noktası sales, store refunds, API oyunları (a provider's bets, wins and
 // bets given back, a rollback before its bet), Rüzgâr (its turns pay coins, gifts
 // and items at once; an item given on), the web store (orders, custom amounts with their gift coins, the mock
 // provider's payments with their webhooks now, late and in copies, the buyer's page asking the provider, the
@@ -25,11 +26,12 @@ import { rnd, startApi } from './harness.mjs';
 import { kindSql } from '../coin-economy-rules.mjs';
 import { signatureOf } from '../game-provider-rules.mjs';
 import { weekStartOf } from '../host-bonus-rules.mjs';
+import { HOST_TASKS, HOST_TASKS_DEFAULT, periodAt } from '../host-tasks-rules.mjs';
 import { SECRET, login, order, orderBody, setStore, settle, storeCall, until } from './web-store-kit.mjs';
 import { DEFAULT_SETTINGS, customQuote } from '../web-store-rules.mjs';
 
 // Locks of 0 days: gifted diamonds can leave at once, so Çevir and diamond sales run on them too.
-const h = startApi({ LIVE_POLL_MS: '100', BOND_SWEEP_MS: '200', ROOM_XP_SWEEP_MS: '200', HOLD_SWEEP_MS: '200', CALL_SWEEP_MS: '200', AUTO_CHAT_SWEEP_MS: '0', HOST_BONUS_JOBS: '0', HOST_BONUS_TEST_CLOCK: '1', HOST_BONUS_TEST_MIN: '100', ROOM_BG_PREVIEW: '1', AUTO_MUTE_REFUSALS: '0', LOCK_DAYS_STORE: '0', LOCK_DAYS_JETON: '0', TEST_TOPUP_DAILY: '100000000', AGENCY_JOBS: '0', S3_ENDPOINT: 'https://acc.r2.cloudflarestorage.com', S3_BUCKET: 'media', S3_KEY: 'testkey', S3_SECRET: 'testsecret', S3_PUBLIC_URL: 'https://cdn.example.com', STORE_MOCK_SECRET: SECRET, STORE_RECONCILE_MS: '0', STORE_SETTINGS_CACHE_MS: '0', RATE_STORE_ORDERS: '1000', RATE_STORE_LOGIN: '1000' });
+const h = startApi({ LIVE_POLL_MS: '100', BOND_SWEEP_MS: '200', ROOM_XP_SWEEP_MS: '200', HOLD_SWEEP_MS: '200', CALL_SWEEP_MS: '200', AUTO_CHAT_SWEEP_MS: '0', HOST_BONUS_JOBS: '0', HOST_TASKS_MS: '0', HOST_BONUS_TEST_CLOCK: '1', HOST_BONUS_TEST_MIN: '100', ROOM_BG_PREVIEW: '1', AUTO_MUTE_REFUSALS: '0', LOCK_DAYS_STORE: '0', LOCK_DAYS_JETON: '0', TEST_TOPUP_DAILY: '100000000', AGENCY_JOBS: '0', S3_ENDPOINT: 'https://acc.r2.cloudflarestorage.com', S3_BUCKET: 'media', S3_KEY: 'testkey', S3_SECRET: 'testsecret', S3_PUBLIC_URL: 'https://cdn.example.com', STORE_MOCK_SECRET: SECRET, STORE_RECONCILE_MS: '0', STORE_SETTINGS_CACHE_MS: '0', RATE_STORE_ORDERS: '1000', RATE_STORE_LOGIN: '1000' });
 const { call, signUp } = h;
 const q = async (sql, args) => (await h.sql.query(sql, args)).rows;
 const ok = async (p, what) => {
@@ -129,6 +131,9 @@ const LABELS = {
   'bonus haftası': { refuse: [429] },
   'bonus ödeme': { refuse: [409, 429] },
   'bonus geri alma': { refuse: [409, 429] },
+  // 403: not a streamer (or her check is missing now); 409: not done yet, or the day's video call paid as the user's task.
+  'yayıncı görevi': { refuse: [403, 409, 429], after: ['hediye'] },
+  'görev dönemi': { refuse: [429] },
   // Web mağazası. 409: a price the page showed before (price_changed), the cap on open orders, a day's limit; 429: the
   // orders of an hour, failed payments of a day.
   'web sipariş': { refuse: [409, 429] },
@@ -186,7 +191,7 @@ describe('Para: aynı anda rastgele işlemler', () => {
     // VIP yükseltme koruma dönemi (vip-month.mjs): on at 1.000 coins; half of them VIP 4 (keep 100.000 since 4 Dec 2026) two days before their
     // evaluation with the month's keep loaded and not moved up, so it is offered to them (once each).
     const live0 = await ok(call('GET', '/api/admin/live-settings', null, admin.session), 'canlı ayarlar');
-    await ok(call('POST', '/api/admin/live-settings', { changes: { vip_extend_price: 1000, vip_extend_offer_days: 15, heart_voice_level: 0, heart_video_level: 0, family_found_min_level: 0, family_found_min_days: 0, games_on: 1, games_min_wealth: 0, wind_min_wealth: 0, provider_min_bet: 0, host_weekly_bonus: { on: true, tiers: [{ from: 100, bonus: 50 }, { from: 1000, bonus: 300 }, { from: 5000, bonus: 1500 }] } }, reason: 'Para testi', baseV: live0.v, confirm: true }, admin.session), 'VIP koruma açık');
+    await ok(call('POST', '/api/admin/live-settings', { changes: { vip_extend_price: 1000, vip_extend_offer_days: 15, heart_voice_level: 0, heart_video_level: 0, family_found_min_level: 0, family_found_min_days: 0, games_on: 1, games_min_wealth: 0, wind_min_wealth: 0, provider_min_bet: 0, host_weekly_bonus: { on: true, tiers: [{ from: 100, bonus: 50 }, { from: 1000, bonus: 300 }, { from: 5000, bonus: 1500 }] }, host_tasks: { ...HOST_TASKS_DEFAULT, on: true, minWeek: 1, minMonth: 1 } }, reason: 'Para testi', baseV: live0.v, confirm: true }, admin.session), 'VIP koruma açık');
     // The message and call prices a newer app shows (it sends them; an old one, or 0 before the pair is read, is a
     // 409 price_changed when it would be paid, and nothing moves).
     const prices = Object.fromEntries(live0.settings.map((s) => [s.key, s.effective]));
@@ -719,6 +724,14 @@ describe('Para: aynı anda rastgele işlemler', () => {
         const [x] = await q('SELECT id FROM host_bonuses WHERE reversed_at IS NULL ORDER BY random() LIMIT 1');
         return x ? ['bonus geri alma', 'POST', '/api/admin/host-bonus/reverse', { id: Number(x.id), reason: 'Hileli hediye' }, pick(bonusAdmins).session] : closeWeek(7);
       }],
+      // Yayıncı görevleri: a reward taken twice at once, while a period's end puts in the ones not taken.
+      [5, ['yayıncı görevi'], async () => {
+        const t = pick(HOST_TASKS.filter((x) => ['gift', 'msg', 'video', 'match'].includes(x.area)));
+        const u = pick(random() < 0.8 ? albumOwners : people);
+        const one = () => ['yayıncı görevi', 'POST', '/api/me/host-tasks/claim', { task: t.id, start: periodAt(t.period).start }, u.session];
+        return random() < 0.5 ? [one(), one()] : one();
+      }],
+      [1, ['görev dönemi'], async () => ['görev dönemi', 'POST', '/api/admin/host-tasks/run', { at: new Date(Date.now() + pick([1, 1, 7, 31]) * 86_400_000).toISOString() }, pick(bonusAdmins).session]],
       // Web mağazası: orders (some with the price a page showed before: 409, nothing opens); the mock provider's answers
       // with their webhooks (now, late, in copies, some for less than the price: held for staff); the buyer's page asking
       // the provider while its webhooks arrive; the provider's own refunds and chargebacks; staff's actions, approved by a
@@ -868,6 +881,14 @@ describe('Para: aynı anda rastgele işlemler', () => {
               (SELECT count(*) FROM store_orders WHERE status IN ('refunded', 'chargeback'))::int AS web_back, (SELECT count(*) FROM store_actions WHERE status = 'done')::int AS web_actions`,
     );
     for (const [k, n] of Object.entries(ran)) assert.ok(n > 0, `${k}: ${JSON.stringify(ran)}; ${summary}`);
+    // Every task's reward has its one ledger row, and nobody got the day's video call twice (call-log.mjs pays one too).
+    const [tasks] = await q(
+      `SELECT (SELECT count(*) FROM host_task_claims)::int AS n, (SELECT count(*) FROM ledger WHERE channel = 'yayinci_gorev')::int AS rows,
+              (SELECT count(*) FROM host_task_claims k JOIN ledger l ON l.user_id = k.user_id AND l.currency = 'diamond' AND l.ref = k.ref AND l.amount = k.reward)::int AS same,
+              (SELECT count(*) FROM host_task_claims k JOIN ledger l ON l.user_id = k.user_id AND l.currency = 'coin' AND l.ref = 'task-call-' || k.start::text WHERE k.task = 'd_video')::int AS twice`,
+    );
+    assert.ok(tasks.n > 0, 'görev ödülü alındı');
+    assert.deepEqual([tasks.rows, tasks.same, tasks.twice], [tasks.n, tasks.n, 0], 'her görev ödülü bir kez');
     const billed = await q(
       `SELECT k.id, k.minutes, k.coins, k.price, count(p.id)::int AS events, coalesce(sum(p.coins), 0) AS paid FROM calls k LEFT JOIN paid_events p ON p.call_id = k.id
         GROUP BY k.id HAVING k.minutes <> count(p.id) OR k.coins <> coalesce(sum(p.coins), 0) OR coalesce(sum(p.coins), 0) <> k.price * k.minutes`,
