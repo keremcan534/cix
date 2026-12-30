@@ -1012,7 +1012,8 @@ export const socialRoutes = {
   /**
    * A refusal the app made before sending (room and group chats, moments, room polls …, lib/contact-filter):
    * nothing reached the server, so the app reports which kind and where, and since Dec 2026 the refused `text`
-   * (its first 500 characters are kept) and, in a room's chat, the `room` id; older apps send neither. It is
+   * (its first 500 characters are kept) and, in a room's chat, the `room` id; older apps send neither. In a
+   * private chat `to`, whom it was written to (apps after 1.2.11): the panel's "Kime". It is
    * counted like the server's own refusals (core.mjs countRefusal, at most 20 a minute), the automatic mute
    * included: the answer carries strikesLeft near the limit, or muted / until when this one started the mute.
    */
@@ -1023,6 +1024,6 @@ export const socialRoutes = {
     if (typeof b.place !== 'string' || b.place.length > 40 || !APP_PLACE.test(b.place)) throw new HttpError(400, 'Geçersiz yer');
     // The count never fails on them: a text that isn't one, or a room id that isn't one (a demo room), is left out.
     const said = typeof b.text === 'string' ? b.text.slice(0, 4000) : null;
-    return { counted: true, ...(await countRefusal(me.id, b.category, b.place, { text: said, room: b.room })) };
+    return { counted: true, ...(await countRefusal(me.id, b.category, b.place, { text: said, room: b.room, to: /^dm(\.|$)/.test(b.place) && UUID.test(b.to ?? '') ? b.to : null })) };
   },
 };
