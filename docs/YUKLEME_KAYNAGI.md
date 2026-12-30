@@ -67,8 +67,8 @@ ya da hak buna bakmaz.
 4. bölümdeki "reklam takip SDK'sı yoktur" cümlesi aynı gün TikTok ölçümünün izinli bildirimiyle değişti
 ([`REKLAM_OLCUMU.md`](REKLAM_OLCUMU.md), 5. adım).
 
-Play Console › **Veri güvenliği**: "Uygulama etkileşimleri" satırının amaçlarına **Analiz** ve **Reklam veya pazarlama**
-eklenir; toplanır: Evet, paylaşılır: bu kayıt için Hayır (TikTok ölçümü açıksa o satır zaten Evet).
+Play Console › **Veri güvenliği**: değişiklik gerekmez. "Uygulama etkileşimleri" satırında **Analiz** ve **Reklam veya
+pazarlama** zaten işaretli (30 Aralık 2026'da mağaza sayfasından okundu; TikTok ölçümüyle girilmiş).
 
 ## Kod
 
