@@ -61,7 +61,7 @@ export const earnerSql = (x) => `(${streamerSql(x)} AND NOT EXISTS (SELECT 1 FRO
 /** Heart points (heartPoints: what the two spent on each other and their messages, cooling when quiet) for each level. */
 export const HEART_LEVELS = [0, 300, 1500, 5000, 15_000, 40_000, 100_000, 250_000, 500_000, 1_000_000, 2_000_000];
 export const heartLevel = (points) => HEART_LEVELS.findLastIndex((p) => points >= p);
-/** A photo in a chat between a streamer and someone who isn't opens at this heart level (messages.mjs). */
+/** A photo in a chat between a streamer and someone who isn't opens at this heart level without a mutual follow (messages.mjs). */
 export const PHOTO_HEART_LEVEL = 3;
 const MODES = ['voice', 'video'];
 const MODE_TEXT = { voice: 'Sesli', video: 'Görüntülü' };
@@ -186,20 +186,20 @@ export async function pairOf(c, me, other) {
     // A Coins Bank account writes free too (owners, 11 Dec 2026): its loaded coins are for selling, not for messages.
     // So does an account with Mesaj izni (dm-right.mjs; owners, 24 Dec 2026).
     dmPrice: payer === me && !mutual && !x.me_staff && !x.me_bank && !x.me_right ? s.dmPrice : 0,
-    heart: { points, level, next: HEART_LEVELS[level + 1] ?? null, floor: HEART_LEVELS[level], voiceAt: needs.voice, videoAt: needs.video, photoAt: PHOTO_HEART_LEVEL },
+    heart: { points, level, next: HEART_LEVELS[level + 1] ?? null, floor: HEART_LEVELS[level], voiceAt: needs.voice, videoAt: needs.video, photoAt: mutual ? 0 : PHOTO_HEART_LEVEL },
     calls: { voice: closed('voice', call('voice')), video: closed('video', call('video')) },
     // Sesli mesaj (messages.mjs): whether the chat offers the microphone and a voice message's longest length. It is a
     // message like a typed one (its price is dmPrice), so nothing else gates it here.
     voice: { open: !!s.dmVoiceOn, seconds: s.dmVoiceSeconds },
     // Ücretli fotoğraf (messages.mjs): its price when I, a streamer, may send one to this person (they pay me); else 0.
     paidPhoto: paid && x.me_s ? s.dmPhotoPrice : 0,
-    // A photo in the chat: with a streamer from the heart level, otherwise between people who follow each other. A
+    // A photo in the chat: between people who follow each other, whoever they are (owners, 30 Dec 2026); with a
+    // streamer the heart level opens it too (photoAt above: 0 once the follow did, so the bar promises nothing). A
     // Coins Bank account sends one to anyone (owners, 11 Dec 2026: its price list is a picture).
-    photo: x.me_bank
-      ? { open: true, why: null }
-      : paid
-      ? { open: level >= PHOTO_HEART_LEVEL, why: level >= PHOTO_HEART_LEVEL ? null : `Mesajda fotoğraf sıcaklık seviyesi ${PHOTO_HEART_LEVEL} olunca açılır` }
-      : { open: mutual, why: mutual ? null : 'Fotoğraf göndermek için karşılıklı takip gerekli' },
+    photo:
+      x.me_bank || mutual || (paid && level >= PHOTO_HEART_LEVEL)
+        ? { open: true, why: null }
+        : { open: false, why: paid ? `Fotoğraf karşılıklı takiple ya da sıcaklık seviyesi ${PHOTO_HEART_LEVEL} olunca açılır` : 'Fotoğraf göndermek için karşılıklı takip gerekli' },
   };
 }
 
