@@ -217,11 +217,13 @@ export default function WalletScreen() {
   // --- The room there is: every pack on the screen at once ---------------------------------------------------------
   const [view, setView] = useState(0);
   const tight = view > 0 && view < 470;
+  // A short phone with its own bars: the card's packs come without their heading.
+  const tiny = view > 0 && view < 400;
   const rows = Math.ceil(packs.length / 3);
   const gifts = packs.some((p) => p.gift);
-  const customH = cardShop?.custom ? (tight ? 32 : 40) : 0;
-  const bandH = cardShop ? (giftPct ? (tight ? 50 : 84) : 0) : tight ? 84 : 116;
-  const headH = tight ? 24 : 32;
+  const customH = cardShop?.custom ? (tiny ? 28 : tight ? 32 : 40) : 0;
+  const bandH = cardShop ? (giftPct ? (tiny ? 36 : tight ? 50 : view < 690 ? 84 : 104) : 0) : tight ? 84 : 116;
+  const headH = tiny && cardShop ? 0 : tight ? 24 : 32;
   const look = packLayout(view - bandH - headH - (cardShop ? 46 : 0) - (customH ? customH + 8 : 0) - 8, rows, gifts ? 3 : 2);
 
   const listed = ledger.filter((r) => r.currency === filter);
@@ -337,8 +339,8 @@ export default function WalletScreen() {
                 </AccountStrip>
                 {giftPct !== null && (
                   <Band art="gift" height={bandH}>
-                    <Text style={[styles.bandTop, tight && { fontSize: 14, lineHeight: 17 }]}>Kartla ödemede</Text>
-                    <Text style={[styles.bandGift, tight && { fontSize: 18, lineHeight: 22 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+                    <Text style={[styles.bandTop, tight && { fontSize: 14, lineHeight: tiny ? 15 : 17 }]}>Kartla ödemede</Text>
+                    <Text style={[styles.bandGift, tight && { fontSize: tiny ? 16 : 18, lineHeight: tiny ? 19 : 22 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
                       %{giftPct.toLocaleString('tr-TR')} hediye jeton
                     </Text>
                   </Band>
@@ -351,14 +353,16 @@ export default function WalletScreen() {
               </Band>
             )}
             {live && walletError && <LoadError text="Bakiyen sunucudan güncellenemedi; son bilinen bakiye gösteriliyor." onRetry={readWallet} style={{ marginHorizontal: 12, marginBottom: 6 }} />}
-            <View style={[styles.packHead, { height: headH }]}>
-              <Text style={[styles.packTitle, tight && { fontSize: 16 }]}>{cardShop ? 'Jeton paketleri' : 'Paket seç'}</Text>
-              {campaign && !cardShop && (
-                <Text style={styles.campaignShort} numberOfLines={1}>
-                  {campaign.label} · +%{campaign.percent}
-                </Text>
-              )}
-            </View>
+            {headH > 0 && (
+              <View style={[styles.packHead, { height: headH }]}>
+                <Text style={[styles.packTitle, tight && { fontSize: 16 }]}>{cardShop ? 'Jeton paketleri' : 'Paket seç'}</Text>
+                {campaign && !cardShop && (
+                  <Text style={styles.campaignShort} numberOfLines={1}>
+                    {campaign.label} · +%{campaign.percent}
+                  </Text>
+                )}
+              </View>
+            )}
             {packs.length > 0 ? (
               view > 0 && (
                 <PackGrid look={look}>

@@ -76,10 +76,11 @@ export const Balance = memo(function Balance({ coins, calm, onArrive, size }: { 
 /** The wave and its picture behind the words: the coin (Google Play) or the gift box (card). */
 export function Band({ art, height, children }: { art: 'coin' | 'gift'; height: number; children: ReactNode }) {
   return (
-    <View style={{ height, justifyContent: 'center', paddingHorizontal: 20 }}>
+    <View style={{ height, justifyContent: 'center', paddingHorizontal: 20, overflow: 'hidden' }}>
       <Image
         source={art === 'coin' ? require('../../assets/store/jeton-yukle-bant.webp') : require('../../assets/store/jeton-yukle-bant-kart.webp')}
-        style={s.band}
+        // By its height, from the right edge: a narrow phone loses the wave's faint start, never the picture.
+        style={{ position: 'absolute', right: 0, top: 0, height, width: Math.round((height * 1200) / 330) }}
         resizeMode="contain"
         accessibilityIgnoresInvertColors
       />
@@ -143,15 +144,22 @@ export const PackCard = memo(function PackCard({ id, coins, gift, price, tag, ch
   const press = usePress(calm);
   const words = (
     <View style={look.side ? { flex: 1 } : { alignItems: 'center', alignSelf: 'stretch' }}>
-      <Text style={[s.coins, look.side && { fontSize: 15.5, lineHeight: 18 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+      <Text style={[s.coins, look.side && { fontSize: 14.5, lineHeight: 17 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
         {coins.toLocaleString('tr-TR')}
       </Text>
-      {!!gift && (
-        <Text style={[s.gift, look.side && { fontSize: 10.5, lineHeight: 13 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
-          +{gift.toLocaleString('tr-TR')} hediye
-        </Text>
-      )}
-      <Text style={[s.price, look.side && { fontSize: 11.5, lineHeight: 14 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+      {!!gift &&
+        (look.side ? (
+          // No room for the word beside the picture: the gift's sign says it.
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+            <Text style={[s.gift, { fontSize: 11, lineHeight: 13 }]}>+{gift.toLocaleString('tr-TR')}</Text>
+            <Ionicons name="gift" size={10} color={NIGHT.green} />
+          </View>
+        ) : (
+          <Text style={s.gift} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+            +{gift.toLocaleString('tr-TR')} hediye
+          </Text>
+        ))}
+      <Text style={[s.price, look.side && { fontSize: 11, lineHeight: 14 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
         {price}
       </Text>
     </View>
@@ -290,7 +298,6 @@ export function PaidWith({ store }: { store: 'play' | 'apple' }) {
 }
 
 const s = StyleSheet.create({
-  band: { position: 'absolute', right: 0, top: 0, width: '100%', height: '100%' },
   payTabs: { flexDirection: 'row', gap: 4, marginHorizontal: 12, padding: 3, borderRadius: 14, borderWidth: 1, borderColor: NIGHT.line, backgroundColor: '#071029' },
   payTab: { flex: 1, height: 38, borderRadius: 11, borderWidth: 1.4, borderColor: 'transparent', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 8 },
   payTabOn: { backgroundColor: '#0A2A33', borderColor: NIGHT.green },
@@ -301,10 +308,10 @@ const s = StyleSheet.create({
   stripId: { color: NIGHT.dim, fontSize: 11, lineHeight: 14 },
   stripBar: { width: 1, height: 24, backgroundColor: NIGHT.line },
   card: { flex: 1, borderRadius: 14, borderWidth: 1.2, borderColor: NIGHT.line, alignItems: 'center', paddingVertical: 4, paddingHorizontal: 5 },
-  cardSide: { flexDirection: 'row', gap: 5, borderRadius: 12, paddingVertical: 2 },
+  cardSide: { flexDirection: 'row', gap: 5, borderRadius: 12, paddingVertical: 2, paddingHorizontal: 4 },
   cardOn: { borderColor: NIGHT.green, borderWidth: 1.6 },
   tick: { position: 'absolute', top: 6, right: 6, width: 18, height: 18, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: NIGHT.green },
-  tag: { position: 'absolute', top: -6, left: 6, maxWidth: '80%', borderRadius: 7, paddingHorizontal: 5, paddingVertical: 1, backgroundColor: NIGHT.gold },
+  tag: { position: 'absolute', top: 5, left: 5, maxWidth: '80%', borderRadius: 7, paddingHorizontal: 5, paddingVertical: 1, backgroundColor: NIGHT.gold },
   tagText: { color: '#2A1600', fontSize: 9.5, lineHeight: 12, fontWeight: '800' },
   coins: { color: NIGHT.text, fontSize: 18, lineHeight: 21, fontWeight: '800', fontVariant: ['tabular-nums'] },
   gift: { color: NIGHT.green, fontSize: 11.5, lineHeight: 14, fontWeight: '700' },

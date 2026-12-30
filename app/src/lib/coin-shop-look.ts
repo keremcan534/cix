@@ -30,7 +30,7 @@ export function bestValue(packs: { key: string; coins: number; price: string }[]
 
 /** How a pack card is drawn: its height, the space between rows, its picture's size, and lying down (`side`) or not. */
 export type PackLayout = { tile: number; gap: number; art: number; side: boolean };
-const TILE_MIN = 50;
+const TILE_MIN = 48;
 const TILE_MAX = 128;
 /** Below this the picture on top of the words leaves no room for the picture: it goes to their left. */
 const TILE_UPRIGHT = 84;
@@ -46,5 +46,5 @@ export function packLayout(space: number, rows: number, lines: 2 | 3 = 3): PackL
   const tile = Math.min(TILE_MAX, Math.max(TILE_MIN, Math.floor((space - gap * (n - 1)) / n)));
   const side = tile < TILE_UPRIGHT;
   const words = lines === 3 ? 48 : 35;
-  return { tile, gap, side, art: side ? Math.min(34, tile - 16) : Math.min(66, tile - words - 10) };
+  return { tile, gap, side, art: side ? Math.min(30, tile - 16) : Math.min(66, tile - words - 10) };
 }

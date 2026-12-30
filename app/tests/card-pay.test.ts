@@ -87,6 +87,6 @@ describe('Paketlerin sığması', () => {
     assert.equal(packLayout(240, 4).side, true);
     assert.equal(packLayout(420, 4).side, false);
     // Too little room even for the smallest card: the list scrolls, the cards stay readable.
-    assert.equal(packLayout(100, 4).tile, 50);
+    assert.equal(packLayout(100, 4).tile, 48);
   });
 });
