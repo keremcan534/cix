@@ -3361,6 +3361,7 @@
  "Güncelleme gerekli": "Update required",
  "Güncelleme indirilemedi": "Couldn't download the update",
  "Güncelleme mevcut": "Update available",
+ "Günlük sınır yok": "No daily limit",
  "Günde en çok {0} puan": "At most {0} {0|point|points} a day",
  "Günde {0} adet": "{0} a day",
  "Günde {0} davet": "{0} {0|invite|invites} a day",

@@ -18,7 +18,7 @@ import { grantBackpack } from './backpack.mjs';
 import { HttpError, PLAN_PER_CALL, auth, claimRef, db, env, limit, once } from './core.mjs';
 import { unpaidSql } from './earning-rule.mjs';
 import { live } from './live-settings.mjs';
-import { CHAT_DAY_AT, HEART_WINDOW, heartLevel, heartWarmth } from './one-on-one.mjs';
+import { CHAT_DAY_AT, chatDayPoints, HEART_WINDOW, heartLevel, heartWarmth } from './one-on-one.mjs';
 import { grantTaskRewards, taskItems } from './task-rewards.mjs';
 import { creditCoins } from './wallet.mjs';
 
@@ -85,7 +85,7 @@ async function heartsOf(me) {
           SELECT CASE WHEN payer = $1 THEN earner ELSE payer END, created_at, coins::numeric FROM paid_events
            WHERE (payer = $1 OR earner = $1) AND earner IS NOT NULL AND payer <> earner AND created_at > now() - ${HEART_WINDOW}
           UNION ALL
-          SELECT CASE WHEN lo = $1 THEN hi ELSE lo END, ${CHAT_DAY_AT}, least(n * $2::numeric, $3::numeric) FROM chat_days
+          SELECT CASE WHEN lo = $1 THEN hi ELSE lo END, ${CHAT_DAY_AT}, ${chatDayPoints('$2', '$3')} FROM chat_days
            WHERE (lo = $1 OR hi = $1) AND day > (now() - ${HEART_WINDOW})::date
         ), t AS (SELECT peer, floor(sum(pts * ${heartWarmth('at', '$4', '$5')})) AS points FROM ev GROUP BY peer)
         SELECT t.peer AS id, t.points FROM t JOIN users u ON u.id = t.peer
