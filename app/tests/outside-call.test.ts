@@ -17,14 +17,16 @@ const g = globalThis as unknown as G;
 
 /** The phone's module: `call(on)` is what it tells; `on` whether it is watched. */
 function phone(event: string, watch: string) {
-  const ls = new Set<(e: { on: boolean }) => void>();
-  const p: { on: boolean; looks: number; call: (on: boolean) => void; module: Record<string, unknown> } = {
+  const ls = new Set<(e: { on: boolean; why?: string }) => void>();
+  const p: { on: boolean; looks: number; denied: number; call: (on: boolean) => void; module: Record<string, unknown> } = {
     on: false,
     looks: 0,
-    call: (on: boolean) => ls.forEach((l) => l({ on })),
+    denied: 0,
+    call: (on: boolean) => ls.forEach((l) => l({ on, ...(event === 'onOutsideCall' ? { why: 'mode 3 mics 7' } : null) })),
     module: {
       addListener: (e: string, l: (e: { on: boolean }) => void) => (assert.equal(e, event), ls.add(l), { remove: () => ls.delete(l) }),
       [watch]: (on: boolean): boolean => ((p.on = on), true),
+      notCall: (): boolean => (p.denied++, true),
       look: (): void => void p.looks++,
     },
   };
@@ -35,8 +37,8 @@ const ios = phone('onCall', 'watch');
 g.__native = { SimilarRoomService: android.module, SimilarOutsideCall: ios.module };
 g.__reports = [];
 
-const { watchOutsideCalls } = await import('@/lib/outside-call');
-const { startRoomActivity, stopRoomActivity } = await import('@/lib/live/room-activity');
+const { notOnCall, watchOutsideCalls } = await import('@/lib/outside-call');
+const { startRoomActivity, stopRoomActivity, tellNotOnCall } = await import('@/lib/live/room-activity');
 const S = await import('@/lib/room-session');
 
 describe('aramayı telefon söyler (lib/outside-call)', () => {
@@ -76,6 +78,48 @@ describe('aramayı telefon söyler (lib/outside-call)', () => {
     calls.stop();
   });
 
+  // 30 Dec 2026: another app held the mic, the room took it for a call and stayed silent with the user in it.
+  for (const [os, p] of [['android', android], ['ios', ios]] as const) {
+    test(`${os}: "Aramada değilim" odayı açar; aynı kayıt yeniden arama sayılmaz, yeni arama sayılır`, () => {
+      g.__os = os;
+      const told: boolean[] = [];
+      const calls = watchOutsideCalls((on) => told.push(on));
+      calls.start();
+      assert.equal(notOnCall(), undefined);
+      assert.deepEqual(told, [], 'arama yokken bir şey yapmaz');
+      p.call(true);
+      assert.equal(notOnCall(), os === 'android' ? 'android mode 3 mics 7' : 'ios', 'neyin arama sanıldığını söyler');
+      assert.deepEqual(told, [true, false]);
+      if (os === 'android') {
+        assert.equal(p.denied, 1, 'hangi kaydın sayılmayacağını telefon modülü tutar');
+      } else {
+        g.__appState('active');
+        p.call(true);
+        assert.deepEqual(told, [true, false], 'dönüşte yine sorulur, aynı arama');
+      }
+      p.call(false);
+      p.call(true);
+      assert.deepEqual(told, [true, false, true]);
+      calls.stop();
+      notOnCall();
+      assert.deepEqual(told, [true, false, true, false]);
+    });
+  }
+
+  test('odadan çıkıp girince "Aramada değilim" unutulur', () => {
+    g.__os = 'ios';
+    const told: boolean[] = [];
+    const calls = watchOutsideCalls((on) => told.push(on));
+    calls.start();
+    ios.call(true);
+    notOnCall();
+    calls.stop();
+    calls.start();
+    ios.call(true);
+    assert.deepEqual(told, [true, false, true]);
+    calls.stop();
+  });
+
   test('eski derlemede ve webde hiçbir şey olmaz', () => {
     const was = g.__native;
     g.__os = 'web';
@@ -109,6 +153,12 @@ describe('sunucuya söylenir (lib/live/room-activity)', () => {
     S.phoneCall(false);
     assert.equal(g.__reports.length, 2);
     assert.deepEqual([last().onCall, last().idleSec], [false, 0], 'bitişi dokunuş sayılır');
+  });
+
+  test('"Aramada değilim": neyin arama sanıldığı sunucuya bir kez gider', () => {
+    tellNotOnCall('android mode 3 mics 7');
+    assert.equal(g.__reports.length, 1);
+    assert.deepEqual([last().room, last().onCall, last().notCall], ['r1', false, 'android mode 3 mics 7']);
   });
 
   test('aramada bağlantı koparsa da söylenir; aramasız kopukken söylenmez', () => {
@@ -156,6 +206,16 @@ describe('dış arama: yerel modüller', () => {
     assert.match(module, /OnActivityEntersForeground \{[^}]*away\(false\)/);
     assert.match(module, /Function\("ownMusic"\)/);
     assert.match(read('src/components/room/room-music.tsx'), /tellOwnMusic\(sounding\)/);
+  });
+
+  test('Android: "Aramada değilim" denen kayıt bitene kadar sayılmaz, telefonun kendi araması da', () => {
+    const src = read(`${kt}OutsideCalls.kt`);
+    // An app that only restarts its recording doesn't bring the banner back; one gone for good is forgotten.
+    assert.match(src, /if \(stillDenied\(others\.isNotEmpty\(\)\)\) emptyList\(\)/);
+    assert.match(src, /postDelayed\(clear, CLEAR_MS\)/);
+    assert.match(src, /if \(!on\) phoneDenied = false/);
+    assert.match(read(`${kt}SimilarRoomServiceModule.kt`), /Function\("notCall"\)/);
+    assert.match(read('src/components/room/session-ui.tsx'), /const why = notOnCall\(\);[\s\S]*?tellNotOnCall\(why\)/);
   });
 
   test('Android: aramadan sonra oda, önceki ses düzeyi ve hoparlörüyle döner', () => {

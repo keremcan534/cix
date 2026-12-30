@@ -2,7 +2,7 @@
 // open room gets a score every `rankEverySec` from who is really in it and what they do, and the Odalar list is
 // ordered by it, after the rooms staff pinned. All on the server: a phone can't send a score.
 //
-//   POST /api/rooms/activity      { room, talkSec, chats, idleSec, background, onCall } → { ok }   (phones in a room, each
+//   POST /api/rooms/activity      { room, talkSec, chats, idleSec, background, onCall, notCall } → { ok }   (phones in a room, each
 //     minute; onCall: an outside call was answered, call-hold.mjs, also said once more when it is over or the room was left)
 //   GET  /api/admin/room-rank                                     → { rooms, pins, rules, computedAt }   (admin, panel)
 //   POST /api/admin/room-rank/pin   { owner, position, until?, note? } → { pin }  (admin; owner: id or 8-digit number)
@@ -404,6 +404,8 @@ export const roomRankRoutes = {
     x.at = now;
     // Holds a place only for someone who was in the room when the call came: else anyone could say it to get into a full one.
     noteCall(room, me.id, b.onCall === true && (onCall(room, me.id, now) || (await inVoice(room, me.id))), now);
+    // "Aramada değilim": what their phone had wrongly taken for a call (app lib/outside-call); only the log keeps it.
+    if (typeof b.notCall === 'string' && /^[\w .+-]{1,120}$/.test(b.notCall)) console.log('not on a call:', me.id, b.notCall);
     // Two hours of reports at most (the widest window is the voice and chat ones, minutes).
     x.talk = x.talk.filter((t) => now - t.at <= 2 * 60 * 60_000).slice(-150);
     x.chats = x.chats.filter((t) => now - t <= 2 * 60 * 60_000).slice(-150);

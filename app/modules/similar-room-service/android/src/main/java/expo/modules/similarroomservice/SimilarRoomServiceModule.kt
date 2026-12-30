@@ -121,14 +121,14 @@ class SimilarRoomServiceModule : Module() {
       true
     }
 
-    // While on, onOutsideCall { on } says when a phone call or another app's call is answered and when none is left
+    // While on, onOutsideCall { on, why } says when a phone call or another app's call is answered and when none is left
     // (lib/outside-call).
     Function("watchCalls") { on: Boolean ->
       val ctx = appContext.reactContext ?: return@Function false
       UiThreadUtil.runOnUiThread {
         try {
           outsideCalls?.stop()
-          outsideCalls = if (on) OutsideCalls(ctx) { call -> sendEvent("onOutsideCall", mapOf("on" to call)) }.also {
+          outsideCalls = if (on) OutsideCalls(ctx) { call, why -> sendEvent("onOutsideCall", mapOf("on" to call, "why" to why)) }.also {
             it.away(away)
             it.ownMusic(ownMusic)
             it.start()
@@ -137,6 +137,12 @@ class SimilarRoomServiceModule : Module() {
           // Not watched: a call then leaves the room's mic as it was before.
         }
       }
+      true
+    }
+
+    // "Aramada değilim" on the room's banner: what is told as a call now is none; onOutsideCall { on: false } follows.
+    Function("notCall") {
+      UiThreadUtil.runOnUiThread { outsideCalls?.notCall() }
       true
     }
 
