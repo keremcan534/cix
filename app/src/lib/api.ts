@@ -1000,6 +1000,8 @@ export const myNearby = () => call<MyNearby>('GET', '/api/me/nearby');
 export const sendNearPlace = (cell: { lat: number; lon: number }) => call<MyNearby>('POST', '/api/me/nearby/location', cell);
 export const forgetNearPlace = () => call<MyNearby>('DELETE', '/api/me/nearby/location');
 export const hideNearDistance = (hidden: boolean) => call<MyNearby>('PATCH', '/api/me/nearby', { hidden });
+/** Yükleme kaynağı (server/api/install-source.mjs): what Google Play passed with the install, once after a sign-up. */
+export const sendInstallSource = (referrer: string) => call<{ saved: boolean }>('POST', '/api/me/install-source', { referrer });
 /** Blocking also ends follows both ways on the server; the other person is not told. */
 export const block = (to: string, on: boolean) => call<{ blocked: boolean }>('POST', '/api/block', { to, block: on }).then((r) => r.blocked);
 export const followingList = () => call<{ users: UserCard[] }>('GET', '/api/following').then((r) => r.users);

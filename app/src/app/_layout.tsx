@@ -39,6 +39,7 @@ import { installCrashGuard, markStarted } from '@/lib/crash-guard';
 import { startNativeGc } from '@/lib/native-gc';
 import { preloadState } from '@/lib/persist';
 import { initReporting } from '@/lib/reporting';
+import { watchInstallSource } from '@/lib/install-source';
 import { readInstallReferrer } from '@/lib/invite-pending';
 import { setNavigationReady } from '@/lib/router';
 import { SPLASH_FADE, SPLASH_WAIT } from '@/lib/splash';
@@ -62,6 +63,8 @@ initReporting();
 
 // Davet bağlantısı: the agency or friend code Google Play passed with this install, read once (lib/invite-pending).
 void readInstallReferrer();
+// Yükleme kaynağı: a new member's, if it couldn't be sent at the sign-up (lib/install-source).
+watchInstallSource();
 
 // Reklam ölçümü: goes on only on a phone whose owner allowed it (lib/ad-measure).
 void adMeasure.boot();

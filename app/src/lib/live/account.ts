@@ -9,6 +9,7 @@ import * as api from '@/lib/api';
 import { appleCredential } from '@/lib/apple-sign-in';
 import { googleAvailable, googleIdToken, googleSignOut } from '@/lib/google-sign-in';
 import { applyServerUser, liveMode, liveSignIn, message, toServer } from '@/lib/live';
+import { noteNewMember } from '@/lib/install-source';
 import { deletedText, pendingFrom, setPendingDelete, type PendingDelete, type SignInWay } from '@/lib/delete-wait';
 import { stopPush } from '@/lib/push';
 import { retrySeconds, reusableCode, type SentCode } from '@/lib/verify-code';
@@ -41,6 +42,7 @@ export async function signInWithGoogle() {
   if (!token) return null;
   const { user, isNew } = await api.googleSignIn(token, deviceLabel()).catch(orWaiting('google'));
   void adMeasure.signedIn(user.id, isNew);
+  noteNewMember(user.id, isNew);
   // The balance into the store, like every other sign-in.
   await liveSignIn(user.name);
   return { user, isNew, needsProfile: isNew || !user.gender || user.age === null };
@@ -56,6 +58,7 @@ export async function signInWithApple() {
   if (!c) return null;
   const { user, isNew } = await api.appleSignIn(c.idToken, c.nonce, c.name, deviceLabel()).catch(orWaiting('apple'));
   void adMeasure.signedIn(user.id, isNew);
+  noteNewMember(user.id, isNew);
   await liveSignIn(user.name);
   return { user, isNew, needsProfile: isNew || !user.gender || user.age === null };
 }
@@ -115,6 +118,7 @@ export async function signInWithCode(kind: CodeKind, target: string, code: strin
   });
   const { user: u, isNew } = r;
   void adMeasure.signedIn(u.id, isNew);
+  noteNewMember(u.id, isNew);
   lastCode = null;
   // The full account (profile, e-mail) and the balance into the store, like every other sign-in.
   const user = (await liveSignIn(u.name)) as api.ServerMe;

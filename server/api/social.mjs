@@ -335,6 +335,8 @@ export async function eraseAccount(c, id, phone) {
     await c.query('DELETE FROM privacy_settings WHERE user_id = $1', [id]);
     // The phone's approximate location and Uzaklığımı gizle (nearby.mjs).
     await c.query('DELETE FROM user_nearby WHERE user_id = $1', [id]);
+    // Where the install came from (install-source.mjs).
+    await c.query('DELETE FROM user_install_source WHERE user_id = $1', [id]);
     // Bildirimler choices (notify-prefs.mjs).
     await c.query('DELETE FROM notify_settings WHERE user_id = $1', [id]);
     await c.query('DELETE FROM call_history_cleared WHERE user_id = $1', [id]);
