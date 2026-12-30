@@ -20,6 +20,10 @@ uygulama yalnız "odadaki oyun simgesi" için bir yer tutar, simgenin resmini ve
 
 - Üç çark: **Klasik** 100, **Yüksek** 250, **Zirve** 550 jeton. Bir basışta 1, 10 ya da 50 tur.
 - Her turun küçük bir payı o çarkın **JACKPOT**'una girer; JACKPOT gelen hepsini alır, sonra baştan birikir.
+- **Günde bir ücretsiz tur** (sahipler, 30 Aralık 2026: "sadece 1 yere", "kazanma şansı düşük olsun"): yalnız Klasik'te, 1
+  turda. Hak varken büyük düğmede fiyat yerine "Ücretsiz" yazar. Oyunu gören herkesin hakkıdır, gece 00.00'da (Türkiye)
+  yenilenir, birikmez. İhtimalleri ayrıdır (`FREE_ODDS`): çoğunlukla en küçük dilim gelir, ortalaması yaklaşık 25 jetondur;
+  JACKPOT çıkmaz, JACKPOT'a pay da girmez. Ücretli turlar ve %80'leri değişmez.
 - Kazananlar, bugün ve geçmiş listesi yoktur. **Sayfada oran, sınır, ihtimal yazmaz**; yeni metin eklerken de yazılmaz.
 - Rüzgâr efekti yavaş yavaş artar, hafif kalır. "Binek" sözü kullanılmaz: çerçeve, giriş efekti, hediye.
 - Çevirince çark hemen kurulur; cevap gecikirse kendi kendine dönmeyi sürdürür, sonuç gelince o dilimde yavaşça durur.
@@ -38,6 +42,9 @@ da kapanır; yeniden açılınca kendiliğinden döner.
 
 - **Hepsi kazananın çantasına.** Hediye soru sorulmadan girer; kişi onu istediği odada, istediği zaman, istediği kişiye
   hediye panelindeki **Çantam**'dan gönderir.
+- **Çantam'dan atılan hediye normal hediyedir** (sahipler, 30 Aralık 2026: "hediye hediyedir"): yayıncının elması ve Yankı'sı,
+  PK, oda seviyesi, oda roketi, Dans Pisti, Patron koltuğu, bağ puanı ve global duyuru jetonla atılan gibi işler. Atan jeton
+  harcamadığı için Cömertlik'i artmaz; ajans komisyonu doğmaz.
 - **Çerçeve ve giriş efekti zaten varsa** sorulur: "Bu zaten sende var. Başkasına göndermek ister misin?" *Evet, gönder*
   kişi seçtirir (8 ya da 12 haneli ID ile arama ve odadakiler), *Çantamda kalsın* süresine eklenir. Pencere kapatılırsa
   eşya çantada kalır. Göndermek için 30 dakika vardır.
@@ -51,6 +58,7 @@ da kapanır; yeniden açılınca kendiliğinden döner.
 |---|---|---|
 | `wind_house_pct` Kasa payı | %20 | Harcanan jetonun uzun vadede bizde kalan payı; kalanı (%80) geri döner. İki kez sorulur, 5–28 arası. |
 | `wind_min_wealth`, `wind_min_charm` | 6, 6 | Simgeyi gören en düşük Cömertlik / Yankı seviyesi (biri yeter). 0: herkes. |
+| `wind_free_on` Günde 1 ücretsiz tur | 1 | 0: ücretsiz tur yok, sayfa eskisi gibi. |
 | `provider_max_bet` ve öteki oyun sınırları | | Çark için geçmez: turların fiyatı bellidir (`game-provider-rules.mjs` `boundsOf`). |
 
 - **%80'in içinde her şey sayılır:** jeton, JACKPOT payı ve başlangıcı, Çarşı eşyası (Çarşı fiyatıyla) ve hediyeler
@@ -62,6 +70,8 @@ da kapanır; yeniden açılınca kendiliğinden döner.
 - Ekip test hesaplarının JACKPOT'u ayrıdır; ödülleri yalnız kendi aralarında gider ([`EKIP_TEST.md`](EKIP_TEST.md)).
 - Panel › Ana panel › **Oyun kazancı** penceresinde Rüzgâr Gülü'nün kendi tablosu vardır: harcanan, verilen jeton, verilen
   ödül, bize kalan, geri dönüş, JACKPOT şimdi (`GET /api/admin/wind/summary`). Oyunlar tablosu yalnız jetonu sayar.
+- Ücretsiz turlar o tabloya ve %80'e girmez, altında ayrı yazar (`free`). Jetonları doğrudan cüzdana yazılır (`ugurlu`, `wind:free:…`),
+  bahis ve oyun cüzdanı kaydı doğmaz; panelde "Ücretsiz verilen coinler"de kendi satırıdır, finansta `ruzgar_ucretsiz`.
 
 ## Nasıl çalışır
 
@@ -73,6 +83,8 @@ da kapanır; yeniden açılınca kendiliğinden döner.
 - **Önce yazılır, sonra ödenir:** tur `wind_spins`'e yazılır, jeton alınır; sonuç, JACKPOT ve çantaya girenler tek işlemde
   yazılır; kazanç sonra ödenir. Aynı `ref` bir kez döner. Yarım kalan 15 saniyede bir ve sunucu açılırken tamamlanır;
   sonucu yazılamayan turun jetonu geri verilir.
+- **Ücretsiz tur** (`free: true`) tek işlemde yazılır, çekilir ve ödenir; günde bir olması veritabanında kilitlidir (göç 345,
+  `wind_spins.free_day`).
 - **Bağlantı koparsa** sayfa aynı `ref` ile yeniden ister; cevap yine gelmezse turu telefonda tutar, bağlanınca ya da oyun
   yeniden açılınca sonucu gösterir.
 - **Kapatılınca** simge kaybolur, açık sayfa "şu an kapalı" der.
@@ -91,5 +103,5 @@ da kapanır; yeniden açılınca kendiliğinden döner.
 ## Testler
 
 `server/api/test/wind.test.mjs` (oran, ödüllerin değeri, aynı istek, aynı anda çok istek, JACKPOT, çanta, gönderme, erişim, yarım
-kalan tur, özet), `money-fuzz.test.mjs` (karışık işlemlerde para), `app/tests/api-games.test.ts` (odadaki simge), panelde
+kalan tur, ücretsiz tur, özet), `money-fuzz.test.mjs` (karışık işlemlerde para), `app/tests/api-games.test.ts` (odadaki simge), panelde
 `tests/oyun-ozeti.test.ts`.

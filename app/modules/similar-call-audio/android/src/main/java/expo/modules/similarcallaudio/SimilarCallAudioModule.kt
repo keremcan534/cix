@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.util.Log
+import android.view.WindowManager
 import com.facebook.react.bridge.ReactContext
 import com.livekit.reactnative.LivekitReactNativeModule
 import com.livekit.reactnative.audio.AudioSwitchManager
@@ -71,6 +72,21 @@ class SimilarCallAudioModule : Module() {
     Function("darkAtEar") { on: Boolean ->
       main.post { setDark(on) }
       Unit
+    }
+
+    // The flag belongs to one window, and Android may rebuild the window: lib/screen-hold says it again and again, and each
+    // time it goes on the window there is now. No window for the moment (the app is away): the next time does it.
+    Function("keepScreen") { on: Boolean ->
+      main.post {
+        try {
+          val window = appContext.currentActivity?.window ?: return@post
+          if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+          else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } catch (e: Exception) {
+          Log.w(TAG, "keepScreen", e)
+        }
+      }
+      true
     }
 
     OnDestroy {

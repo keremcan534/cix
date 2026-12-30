@@ -10105,5 +10105,7 @@
  "Daha fazla seç": "Select more",
  "Fotoğrafı ayarla": "Adjust the photo",
  "Fotoğrafı kaydır, iki parmağınla büyüt": "Drag the photo, pinch to zoom",
- "Başka bir fotoğraf seç.": "Choose another photo."
+ "Başka bir fotoğraf seç.": "Choose another photo.",
+ "Oda arka planda koptu": "The room dropped in the background",
+ "Telefonun pil tasarrufu uygulamayı durdurmuş olabilir. Ayarlarda Pil’e girip “Kısıtlama yok”u seçersen oda arka planda açık kalır.": "Your phone’s battery saver may have stopped the app. Open Battery in settings and choose “Unrestricted” to keep the room open in the background."
 }

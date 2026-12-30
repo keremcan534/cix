@@ -54,7 +54,7 @@ export const CHANNELS = {
   hosgeldin: { label: 'Hoş geldin jetonu', lock: 'store' },
   // Davet ödülü (referrals.mjs): a normal coin since 12 Dec 2026 (owners: like the welcome coins), spent anywhere.
   davet: { label: 'Davet ödülü', lock: 'store' },
-  // Prize coins: Oda roketi's (room-rocket.mjs) and Şanslı hediye's rewards (lucky.mjs; the id is theirs, older than
+  // Prize coins: Oda roketi's (room-rocket.mjs), Rüzgâr's daily free turn (wind.mjs) and Şanslı hediye's rewards (lucky.mjs; the id is theirs, older than
   // the rocket): spent like any coin; what they pay for never counts for Cömertlik. A neutral label: both show it.
   ugurlu: { label: 'Kazanılan ödül', lock: 'store' },
   // Tanıtım jetonu (jeton.mjs, POST /api/admin/jeton/promo): management's own free coins, spent anywhere; like every

@@ -67,6 +67,7 @@
     for (const t of SIRA) { const x = a.arenas[t]; V.arenas[t] = { price: x.price, open: x.open, slices: x.slices, prizes: x.prizes, odul: Object.fromEntries(x.prizes.map((p) => [p.slice, p])) }; }
     fon = a.funds;
     bakiye = a.balance ?? bakiye;
+    V.ucretsiz = a.free === true;
     if (!ADET.includes(h.adet)) h.adet = ADET[0];
   }
   async function baglan() {
@@ -290,11 +291,16 @@
   let gosterilen = 0;
   const bakiyeYaz = (n) => { gosterilen = n; $('bakiye').textContent = fmt(n); };
   function fonYaz(n) { maden($('fonSayi'), fmt(Math.floor(n)), kisa ? 21 : 34, YAZI[alan], kisa ? W * 0.44 : W * 0.86); $('fon').setAttribute('aria-label', `JACKPOT ${fmt(Math.floor(n))} jeton`); }
+  /** The day's free turn: only here, one turn of the first wheel. */
+  const bedavaMi = () => V.ucretsiz === true && alan === SIRA[0] && adet === 1;
+  const BEDAVA = 'Bugünkü ücretsiz turun hazır. Bu turda JACKPOT yok.';
   function dugmeYaz() {
     const doner = hal === 'doner';
+    const bedava = bedavaMi();
     maden($('cevirYazi'), doner ? 'GEÇ' : 'ÇEVİR', kisa ? 23 : 26, YAZI[alan]);
-    $('ucret').textContent = fmt(V.arenas[alan].price * adet);
-    $('cevir').setAttribute('aria-label', doner ? 'Sonuca geç' : `Çevir, ${adet} tur, ${fmt(V.arenas[alan].price * adet)} jeton`);
+    $('ucret').textContent = bedava ? 'Ücretsiz' : fmt(V.arenas[alan].price * adet);
+    $('cevir').classList.toggle('bedava', bedava);
+    $('cevir').setAttribute('aria-label', doner ? 'Sonuca geç' : bedava ? 'Çevir, 1 tur, ücretsiz' : `Çevir, ${adet} tur, ${fmt(V.arenas[alan].price * adet)} jeton`);
   }
   function cantaYaz() { const s = $('cantaSayi'); s.hidden = !h.yeni; s.textContent = h.yeni; $('cantaAc').setAttribute('aria-label', h.yeni ? `Çantam, ${h.yeni} yeni` : 'Çantam'); }
   function sozYaz(y = '', hata = false) { const s = $('soz'); s.textContent = y; s.classList.toggle('hata', hata); $('levha').classList.toggle('sus', !y && !$('taneler').childElementCount); }
@@ -619,11 +625,11 @@
    * Asks for a spin. An answer that got lost is asked for again with the same `ref`, which never takes a second turn; it is
    * kept on the phone till its result has been shown (bekleyenSor), in case the page is closed meanwhile.
    */
-  async function iste(arena, count, stake) {
+  async function iste(arena, count, stake, free) {
     const ref = yeniRef();
     not.yaz('bekleyen', ref);
     for (let i = 0; ; i++) {
-      try { return await post('spin', { arena, count, stake, ref }); } catch (e) {
+      try { return await post('spin', { arena, count, stake, ref, ...(free && { free }) }); } catch (e) {
         if (e.koptu && i < 2) { await bekle(700 * (i + 1)); continue; }
         if (!e.koptu) not.sil('bekleyen');
         throw e;
@@ -634,6 +640,7 @@
   function paraAl(r) {
     if (r.balance !== null && r.balance !== undefined) bakiye = r.balance + (r.spin && !r.spin.paid ? r.spin.coins : 0);
     fon = r.funds;
+    if (r.free !== undefined) V.ucretsiz = r.free;
   }
   function yetmez() {
     Ses.cal('tap', 0.6, 0.7);
@@ -651,7 +658,8 @@
     if (!V.arenas[t].open) { sozYaz('Bu çark şu an kapalı.', true); return; }
     // One whose result never arrived comes first.
     if (not.oku('bekleyen')) { sozYaz('Önceki turunun sonucuna bakılıyor…'); void tazele(); return; }
-    if (bakiye < ucret) { yetmez(); return; }
+    const bedava = bedavaMi();
+    if (!bedava && bakiye < ucret) { yetmez(); return; }
     hal = 'doner';
     oyun.dataset.hal = 'doner';
     basladi = performance.now();
@@ -664,7 +672,7 @@
     kurul();
     const fonOnce = fon[t];
     try {
-      const cevap = await iste(t, n, ucret);
+      const cevap = await iste(t, n, bedava ? 0 : ucret, bedava);
       paraAl(cevap);
       const r = cevap.spin;
       say(gosterilen, bakiye - r.coins, 380, bakiyeYaz);
@@ -680,6 +688,7 @@
     } catch (e) {
       if (tur) await birak();
       $('raf').hidden = false;
+      if (e.neden === 'free_used') V.ucretsiz = false;
       if (e.neden === 'insufficient_funds') { yetmez(); void tazele(); } else sozYaz(e.koptu ? 'Bağlantı koptu. Tur alındıysa sonucu bağlanınca gelir.' : e.message, true);
       if (e.koptu) setTimeout(tazele, 3_000);
     } finally {
@@ -1023,7 +1032,9 @@
       const r = ref ? await post('result', { ref }) : await post('state');
       if (hal !== 'bos') return;
       const once = fon[alan];
+      const vardi = V.ucretsiz;
       paraAl(r);
+      if (vardi !== V.ucretsiz) dugmeYaz();
       if (gosterilen !== bakiye) say(gosterilen, bakiye, 500, bakiyeYaz);
       if (once !== fon[alan] && !geciyor) say(once, fon[alan], 700, fonYaz);
       if (!ref) return;
@@ -1050,6 +1061,8 @@
   adet = h.adet;
   // The wheel of last time, unless it is shut and another turns.
   if (!V.arenas[alan].open) alan = h.alan = SIRA.find((t) => V.arenas[t].open) ?? alan;
+  // The free turn waits on its own wheel, at one turn; what they chose last is kept for the next time.
+  if (V.ucretsiz) { alan = SIRA[0]; adet = 1; }
   masaKur();
   secimYaz();
   oyun.style.setProperty('--tusOran', AY[alan].tus);
@@ -1061,7 +1074,8 @@
   fonYaz(fon[alan]);
   bakiyeYaz(bakiye);
   cantaYaz();
-  sozYaz(V.arenas[alan].open ? '' : 'Çark şu an kapalı. Biraz sonra tekrar gel.', true);
+  if (V.arenas[alan].open && bedavaMi()) sozYaz(BEDAVA);
+  else sozYaz(V.arenas[alan].open ? '' : 'Çark şu an kapalı. Biraz sonra tekrar gel.', true);
   oyun.classList.add('hazir');
   perde('');
   uygulama('closeChangeGameAni');

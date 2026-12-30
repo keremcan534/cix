@@ -88,6 +88,8 @@ const LABELS = {
   'api rastgele geri ödeme': { refuse: [409] },
   'api geç bahis': { refuse: [409], never: true },
   'rüzgâr': { refuse: [402, 429] },
+  // 409: today's is used already.
+  'rüzgâr ücretsiz': { refuse: [409, 429] },
   // 404: the one it goes to has blocked the giver (engel races it), answered as an ID nobody has.
   'rüzgâr hediye etme': { refuse: [403, 404, 409, 429], after: ['rüzgâr'] },
   'arama': { refuse: [403, 409, 429] },
@@ -491,6 +493,8 @@ describe('Para: aynı anda rastgele işlemler', () => {
         const count = pick([1, 10, 50]);
         return ['rüzgâr', 'POST', '/api/wind/spin', { token: windToken.get(u.user.id), arena, count, stake: price * count, ref: rnd(6) }];
       }],
+      // The day's free turn, there or used (one a day, wind.mjs spinFree).
+      [2, ['rüzgâr ücretsiz'], async (u) => ['rüzgâr ücretsiz', 'POST', '/api/wind/spin', { token: windToken.get(u.user.id), arena: 'kiyi', count: 1, stake: 0, free: true, ref: rnd(6) }]],
       [2, ['rüzgâr hediye etme'], async () => {
         // One in five is any prize (given already, or a newer one of the same item came: refused); else one still to give.
         const any = random() < 0.2;
@@ -869,11 +873,11 @@ describe('Para: aynı anda rastgele işlemler', () => {
         GROUP BY k.id HAVING k.minutes <> count(p.id) OR k.coins <> coalesce(sum(p.coins), 0) OR coalesce(sum(p.coins), 0) <> k.price * k.minutes`,
     );
     assert.deepEqual(billed, [], 'aramanın dakikaları ödenen dakikalarla aynı');
-    // Room XP: every coin of every gift sent in the room reached its owner, once (room-xp-add.mjs); a gift from Çantam
-    // cost no coins.
+    // Room XP: every coin of every gift sent in the room reached its owner, once (room-xp-add.mjs), a gift from
+    // Çantam's too.
     const [xp] = await q(
       `SELECT (SELECT room_xp FROM users WHERE id = $1) AS xp,
-              (SELECT coalesce(sum(total), 0) FROM gift_events g WHERE room IN ($2, 'oda-' || $2) AND NOT EXISTS (SELECT 1 FROM backpack_moves m WHERE m.gift_event = g.id)) AS sent,
+              (SELECT coalesce(sum(total), 0) FROM gift_events g WHERE room IN ($2, 'oda-' || $2)) AS sent,
               (SELECT count(*) FROM room_xp_pending) AS waiting`,
       [people[0].user.id, room],
     );

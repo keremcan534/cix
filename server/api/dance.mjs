@@ -12,8 +12,8 @@
 //
 // The level is worked out from room_dance (the coins and when the last gift came): the gift's own transaction adds to it
 // (fuelDance, called by gifts.mjs after boss-seat.mjs bossGift locked the room's row, so one gift at a time per room),
-// and it falls a level for each quiet dance_drop_minutes (dance-rules.mjs settleDance). Bag gifts (backpack.mjs) cost
-// nothing and don't count. Phones get it in the LiveKit room metadata (rooms.mjs pushRoomMeta, field `dance`), and after
+// and it falls a level for each quiet dance_drop_minutes (dance-rules.mjs settleDance). Bag gifts (backpack.mjs)
+// count with their value. Phones get it in the LiveKit room metadata (rooms.mjs pushRoomMeta, field `dance`), and after
 // each gift in that gift's packet (field `dance`), so a gift costs no metadata write unless the level moved.
 //
 //   dance: { level, coins, from, next, dropsAt, clip, scene } | null
