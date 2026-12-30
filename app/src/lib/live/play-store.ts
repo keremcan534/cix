@@ -232,8 +232,8 @@ export function appSubs(): SubsStore | null {
 
 /**
  * Play's billing choice on this phone, the program switched on first: null without Play (or this build's billing
- * library), linkOut false while Play doesn't allow the link (the app isn't enrolled in Play Console, the person isn't
- * in Türkiye, the console's choice screen isn't the developer-rendered one).
+ * library), inApp false while Play doesn't allow it (the app isn't enrolled in Play Console, the person isn't in
+ * Türkiye, the console's choice screen isn't the developer-rendered one).
  */
 export async function playChoice(): Promise<PlayChoice | null> {
   const m = iap();
@@ -244,36 +244,23 @@ export async function playChoice(): Promise<PlayChoice | null> {
   if (ok && !withChoice) ok = await connect(m).catch(() => false);
   if (!ok || !withChoice) return null;
   const a = await m.isBillingProgramAvailableAndroid('billing-choice').catch(() => null);
-  const linkOut = !!a?.isAvailable && a.isExternalLinkAvailable === true && a.choiceScreenType === 'developer-rendered';
-  if (!linkOut) return { linkOut, image: null };
+  const inApp = !!a?.isAvailable && a.choiceScreenType === 'developer-rendered';
+  if (!inApp) return { inApp, image: null };
   const info = await m.getBillingChoiceInfoAndroid({ billingProgram: 'billing-choice', playBillingChoiceImageLayout: 'rectangular-three-by-one' }).catch(() => null);
-  return { linkOut, image: info?.playBillingChoiceImageUrl || null };
+  return { inApp, image: info?.playBillingChoiceImageUrl || null };
 }
 
 /**
- * Before the link out: Play's token for this one (reported with every order it leads to, server
- * web-store-google.mjs) and Google's information screen, which Play shows the first time only. Null when the person
- * closed that screen or Play refused.
+ * Before a card payment in the app: Play's token for this one purchase (its order is reported to Google with it, server
+ * web-store-google.mjs) and Google's information screen, which Play shows when it wants to. Null when the person closed
+ * that screen or Play refused.
  */
-export async function playLinkToken(): Promise<string | null> {
+export async function playPayToken(): Promise<string | null> {
   const m = iap();
   if (!m || !withChoice) return null;
-  const d = await m.createBillingProgramReportingDetailsAndroid({ program: 'billing-choice', developerBillingType: 'external-link' });
+  const d = await m.createBillingProgramReportingDetailsAndroid({ program: 'billing-choice', developerBillingType: 'in-app' });
   const token = d?.externalTransactionToken;
   if (!token) return null;
   const r = await m.showBillingProgramInformationDialogAndroid({ billingProgram: 'billing-choice', externalTransactionToken: token });
   return r?.responseCode === 0 ? token : null;
-}
-
-/** Opens the server's one-time link in the browser through Play (as the program requires): true when opened. */
-export async function playLinkOut(token: string, url: string): Promise<boolean> {
-  const m = iap();
-  if (!m) return false;
-  return !!(await m.launchExternalLinkAndroid({
-    billingProgram: 'billing-choice',
-    externalTransactionToken: token,
-    launchMode: 'launch-in-external-browser-or-app',
-    linkType: 'link-to-digital-content-offer',
-    linkUri: url,
-  }));
 }

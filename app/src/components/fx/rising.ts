@@ -1,4 +1,4 @@
-// The embers rising behind a gold surface (ambient-gold.native): fixed once from a seed, so every phone draws the same.
+// The embers behind the room's dance lights: fixed once from a seed, so every phone draws the same.
 
 /** A small seeded random (mulberry32), so every phone draws the same embers. */
 export function seeded(seed: number) {

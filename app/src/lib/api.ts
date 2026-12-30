@@ -15,6 +15,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getRandomBytes } from 'expo-crypto';
 
 import type { RoomBackground } from '@/data/catalog';
+import { cardShopOf, type CardOrder, type CardPick } from '@/lib/card-pay';
 import { noteContactStrike, type ContactStrike } from '@/lib/contact-filter';
 import type { SignInWay } from '@/lib/delete-wait';
 import { integrityFor } from '@/lib/device-check';
@@ -707,12 +708,27 @@ export const verifyPurchase = (proof: StoreProof) =>
   call<{ user: ServerUser; replay: boolean; coins: number; bonus: number; campaignBonus?: number }>('POST', '/api/wallet/purchase', proof);
 
 /**
- * Jeton Yükle's "Kredi kartı ile satın al" (server/api/web-store-app.mjs): whether the server offers it now (the panel's
- * switch, off by default), and a one-time link to the card payment page for this person, signed in. Android only,
- * with Google Play's billing choice token (lib/live/billing-choice); the address comes from the server, never the app.
+ * Jeton Yükle's "Kredi kartı" tab (server/api/web-store-app.mjs): the packs sold by card while the server offers it (the
+ * panel's switch, off by default), an order with its payment page, and how the order went. Android only, with Google
+ * Play's billing choice token (lib/live/billing-choice); every address comes from the server, never the app. `inApp`: this
+ * app takes the payment in its own window (older ones opened the browser and are told it is off).
  */
-export const cardStoreOn = () => call<{ on: boolean }>('GET', '/api/wallet/card-store').then((r) => r.on === true);
-export const cardStoreLink = (extToken: string) => call<{ url: string; expiresAt: string }>('POST', '/api/wallet/card-store/link', { platform: 'android', extToken });
+export const cardShop = () => call<unknown>('GET', '/api/wallet/card-store?inApp=1').then(cardShopOf);
+export const cardOrder = (extToken: string, pick: CardPick, legalVersion: string, idem: string) =>
+  call<{ no: string; checkoutUrl: string; returnPath: string }>('POST', '/api/wallet/card-store/order', {
+    platform: 'android',
+    extToken,
+    package: pick.code,
+    coins: pick.coins,
+    bonusCoins: pick.bonusCoins,
+    priceKurus: pick.priceKurus,
+    currency: pick.currency,
+    accepted: true,
+    legalVersion,
+    idem,
+    lang: LANG === 'tr' ? 'tr' : 'en',
+  });
+export const cardOrderNow = (no: string) => call<{ order: CardOrder }>('GET', `/api/wallet/card-store/order?no=${encodeURIComponent(no)}`).then((r) => r.order);
 
 /** Abonelik (server/api/vip.mjs): the server checks the store's subscription (or, on a test server, gives the plan's days)
  *  and answers with its end. `replay`: this purchase was already counted. */
