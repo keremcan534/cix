@@ -148,6 +148,7 @@ export async function pairOf(c, me, other) {
               EXISTS (SELECT 1 FROM follows WHERE follower = $1 AND followee = $2) AS i_follow,
               EXISTS (SELECT 1 FROM follows WHERE follower = $2 AND followee = $1) AS they_follow,
               EXISTS (SELECT 1 FROM users WHERE id = $1 AND role IN ('admin', 'moderator')) AS me_staff,
+              EXISTS (SELECT 1 FROM users WHERE id = $1 AND role = 'admin') AS me_admin,
               EXISTS (SELECT 1 FROM users WHERE id = $1 AND role = 'coins_bank') AS me_bank,
               EXISTS (SELECT 1 FROM users WHERE id = $1 AND message_right_at IS NOT NULL) AS me_right,
               (SELECT gender FROM users WHERE id = $1) IS NOT DISTINCT FROM (SELECT gender FROM users WHERE id = $2) AS same_gender`,
@@ -162,6 +163,8 @@ export async function pairOf(c, me, other) {
   // Whether a mutual follow is enough for a photo: not between a man and a woman (owners, 30 Dec 2026: without some
   // trust a bad photo may be sent), nor with someone whose gender only one side has given.
   const followOpens = x.same_gender;
+  // An admin and a Coins Bank account send one to anyone (owners, 30 Dec and 11 Dec 2026: the price list is a picture).
+  const anyPhoto = x.me_admin || x.me_bank;
   const byHeart = paid || !followOpens;
   // A call nobody earns from: free while I have rights, then I pay its minutes (iPay: I'd pay for this call).
   const rights = paid ? null : await callRightsOf(c, me);
@@ -191,7 +194,7 @@ export async function pairOf(c, me, other) {
     // A Coins Bank account writes free too (owners, 11 Dec 2026): its loaded coins are for selling, not for messages.
     // So does an account with Mesaj izni (dm-right.mjs; owners, 24 Dec 2026).
     dmPrice: payer === me && !mutual && !x.me_staff && !x.me_bank && !x.me_right ? s.dmPrice : 0,
-    heart: { points, level, next: HEART_LEVELS[level + 1] ?? null, floor: HEART_LEVELS[level], voiceAt: needs.voice, videoAt: needs.video, photoAt: mutual && followOpens ? 0 : PHOTO_HEART_LEVEL },
+    heart: { points, level, next: HEART_LEVELS[level + 1] ?? null, floor: HEART_LEVELS[level], voiceAt: needs.voice, videoAt: needs.video, photoAt: anyPhoto || (mutual && followOpens) ? 0 : PHOTO_HEART_LEVEL },
     calls: { voice: closed('voice', call('voice')), video: closed('video', call('video')) },
     // Sesli mesaj (messages.mjs): whether the chat offers the microphone and a voice message's longest length. It is a
     // message like a typed one (its price is dmPrice), so nothing else gates it here.
@@ -199,10 +202,9 @@ export async function pairOf(c, me, other) {
     // Ücretli fotoğraf (messages.mjs): its price when I, a streamer, may send one to this person (they pay me); else 0.
     paidPhoto: paid && x.me_s ? s.dmPhotoPrice : 0,
     // A photo in the chat: between two women or two men who follow each other; between a man and a woman, and with a
-    // streamer, from the heart level (photoAt above: 0 once the follow did, so the bar promises nothing). A
-    // Coins Bank account sends one to anyone (owners, 11 Dec 2026: its price list is a picture).
+    // streamer, from the heart level (photoAt above: 0 once the follow did, so the bar promises nothing).
     photo:
-      x.me_bank || (mutual && followOpens) || (byHeart && level >= PHOTO_HEART_LEVEL)
+      anyPhoto || (mutual && followOpens) || (byHeart && level >= PHOTO_HEART_LEVEL)
         ? { open: true, why: null }
         : {
             open: false,

@@ -137,6 +137,16 @@ describe('Mesajda fotoğraf', () => {
       await q("INSERT INTO gift_events (sender, recipient, gift_id, count, unit_price, total, place, ref) VALUES ($1, $2, 'g1', 1, 5000, 5000, 'chat', $3)", [man.user.id, woman.user.id, rnd(6)]);
       for (const [from, to] of [[man, woman], [woman, man]]) assert.ok((await ok(send(from.session, to.user.id, photo(from)), 'sıcaklıkla fotoğraf')).message.image);
     }
+    // An admin account sends one to anyone; the other side and a moderator keep the rule.
+    const admin = await person('Yönetici', 'Erkek');
+    const lady = await person('Yazışan', 'Kadın', true);
+    await q("UPDATE users SET role = 'admin' WHERE id = $1", [admin.user.id]);
+    const own = await pair(admin.session, lady.user.id);
+    assert.deepEqual([own.photo, own.heart.photoAt], [{ open: true, why: null }, 0], 'yönetici takipsiz de gönderir');
+    assert.ok((await ok(send(admin.session, lady.user.id, photo(admin)), 'yönetici fotoğrafı')).message.image);
+    assert.equal((await send(lady.session, admin.user.id, photo(lady)))[0], 403, 'karşı tarafa açılmaz');
+    await q("UPDATE users SET role = 'moderator' WHERE id = $1", [admin.user.id]);
+    assert.equal((await send(admin.session, lady.user.id, photo(admin)))[0], 403, 'moderatöre açılmaz');
     // Someone who hasn't said their gender doesn't get round it.
     const blank = await person('Cinsiyetsiz', null);
     const woman = await person('Kadın', 'Kadın');
