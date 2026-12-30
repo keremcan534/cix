@@ -531,7 +531,7 @@ Güncelleme 7'de geldi; 20 Kasım'da "Muzip hediyeler" ile değişti (aşağıda
 | 9–12 | Eşleşme (3 hak, 58 saniye, ücretler) | Çalışıyor. Ücretsiz eşleşme süresi dolunca kesilir. Erkek, ajans ya da aile sahibi olsa da öder (6 Aralık 2026) | İki karşı cinsten hesap aynı anda aramada olmalı |
 | 13 | Birebir: mesaj, sesli/görüntülü arama | Kurulum bekliyor | Uygulama kapalıyken arama çalması Firebase dosyaları girilince açılır |
 | 14, 16–18 | Ücretler, karşılıklı takipte mesaj ücretsiz | Çalışıyor | Ücretler sadece onaylı ajans yayıncısıyla konuşunca görünür. Yönetim panelinden değişir |
-| 15 | Kalp seviyesiyle arama açılması | Telefonda denenmeli | Arama kilitleri çalışıyor. Mesajda fotoğraf (yayıncıyla kalp Lv.3) depo kurulunca açıldı |
+| 15 | Kalp seviyesiyle arama açılması | Telefonda denenmeli | Arama kilitleri çalışıyor. Mesajda fotoğraf depo kurulunca açıldı: iki kadın ya da iki erkek arasında karşılıklı takip yeter (biri yayıncıysa sıcaklık Lv.3 de açar); erkek ile kadın arasında takip yetmez, sıcaklık Lv.3 gerekir; yönetici ve Coins Bank hesabı herkese gönderir (30 Aralık 2026) |
 | 19 | Mesajda hediye | Çalışıyor | Yeni APK'da animasyonu iki tarafta da oynar (Güncelleme 7); telefonda denenmeli |
 | 20 | Ayarlar'da sürüm ve güncelleme | Çalışıyor | |
 | 21 | Oda sesi kapat düğmesi | Çalışıyor | |
