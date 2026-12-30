@@ -61,7 +61,7 @@ export const earnerSql = (x) => `(${streamerSql(x)} AND NOT EXISTS (SELECT 1 FRO
 /** Heart points (heartPoints: what the two spent on each other and their messages, cooling when quiet) for each level. */
 export const HEART_LEVELS = [0, 300, 1500, 5000, 15_000, 40_000, 100_000, 250_000, 500_000, 1_000_000, 2_000_000];
 export const heartLevel = (points) => HEART_LEVELS.findLastIndex((p) => points >= p);
-/** A photo in a chat between a streamer and someone who isn't opens at this heart level without a mutual follow (messages.mjs). */
+/** A photo in a chat between a man and a woman, or with a streamer, opens at this heart level (messages.mjs). */
 export const PHOTO_HEART_LEVEL = 3;
 const MODES = ['voice', 'video'];
 const MODE_TEXT = { voice: 'Sesli', video: 'Görüntülü' };
@@ -149,7 +149,8 @@ export async function pairOf(c, me, other) {
               EXISTS (SELECT 1 FROM follows WHERE follower = $2 AND followee = $1) AS they_follow,
               EXISTS (SELECT 1 FROM users WHERE id = $1 AND role IN ('admin', 'moderator')) AS me_staff,
               EXISTS (SELECT 1 FROM users WHERE id = $1 AND role = 'coins_bank') AS me_bank,
-              EXISTS (SELECT 1 FROM users WHERE id = $1 AND message_right_at IS NOT NULL) AS me_right`,
+              EXISTS (SELECT 1 FROM users WHERE id = $1 AND message_right_at IS NOT NULL) AS me_right,
+              (SELECT gender FROM users WHERE id = $1) IS NOT DISTINCT FROM (SELECT gender FROM users WHERE id = $2) AS same_gender`,
       [me, other],
     )
   ).rows[0];
@@ -158,6 +159,10 @@ export async function pairOf(c, me, other) {
   const payer = paid ? (x.me_s ? other : me) : null;
   const points = await heartPoints(c, me, other);
   const level = heartLevel(points);
+  // Whether a mutual follow is enough for a photo: not between a man and a woman (owners, 30 Dec 2026: without some
+  // trust a bad photo may be sent), nor with someone whose gender only one side has given.
+  const followOpens = x.same_gender;
+  const byHeart = paid || !followOpens;
   // A call nobody earns from: free while I have rights, then I pay its minutes (iPay: I'd pay for this call).
   const rights = paid ? null : await callRightsOf(c, me);
   // The heart level each call opens at. It protects the streamer from the ones who call her: none when an approved
@@ -186,20 +191,27 @@ export async function pairOf(c, me, other) {
     // A Coins Bank account writes free too (owners, 11 Dec 2026): its loaded coins are for selling, not for messages.
     // So does an account with Mesaj izni (dm-right.mjs; owners, 24 Dec 2026).
     dmPrice: payer === me && !mutual && !x.me_staff && !x.me_bank && !x.me_right ? s.dmPrice : 0,
-    heart: { points, level, next: HEART_LEVELS[level + 1] ?? null, floor: HEART_LEVELS[level], voiceAt: needs.voice, videoAt: needs.video, photoAt: mutual ? 0 : PHOTO_HEART_LEVEL },
+    heart: { points, level, next: HEART_LEVELS[level + 1] ?? null, floor: HEART_LEVELS[level], voiceAt: needs.voice, videoAt: needs.video, photoAt: mutual && followOpens ? 0 : PHOTO_HEART_LEVEL },
     calls: { voice: closed('voice', call('voice')), video: closed('video', call('video')) },
     // Sesli mesaj (messages.mjs): whether the chat offers the microphone and a voice message's longest length. It is a
     // message like a typed one (its price is dmPrice), so nothing else gates it here.
     voice: { open: !!s.dmVoiceOn, seconds: s.dmVoiceSeconds },
     // Ücretli fotoğraf (messages.mjs): its price when I, a streamer, may send one to this person (they pay me); else 0.
     paidPhoto: paid && x.me_s ? s.dmPhotoPrice : 0,
-    // A photo in the chat: between people who follow each other, whoever they are (owners, 30 Dec 2026); with a
-    // streamer the heart level opens it too (photoAt above: 0 once the follow did, so the bar promises nothing). A
+    // A photo in the chat: between two women or two men who follow each other; between a man and a woman, and with a
+    // streamer, from the heart level (photoAt above: 0 once the follow did, so the bar promises nothing). A
     // Coins Bank account sends one to anyone (owners, 11 Dec 2026: its price list is a picture).
     photo:
-      x.me_bank || mutual || (paid && level >= PHOTO_HEART_LEVEL)
+      x.me_bank || (mutual && followOpens) || (byHeart && level >= PHOTO_HEART_LEVEL)
         ? { open: true, why: null }
-        : { open: false, why: paid ? `Fotoğraf karşılıklı takiple ya da sıcaklık seviyesi ${PHOTO_HEART_LEVEL} olunca açılır` : 'Fotoğraf göndermek için karşılıklı takip gerekli' },
+        : {
+            open: false,
+            why: !followOpens
+              ? `Mesajda fotoğraf sıcaklık seviyesi ${PHOTO_HEART_LEVEL} olunca açılır`
+              : paid
+              ? `Fotoğraf karşılıklı takiple ya da sıcaklık seviyesi ${PHOTO_HEART_LEVEL} olunca açılır`
+              : 'Fotoğraf göndermek için karşılıklı takip gerekli',
+          },
   };
 }
 

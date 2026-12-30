@@ -1,5 +1,5 @@
 // A photo in a chat (messages.mjs, one-on-one.mjs pairOf photo, media.mjs dm) against a real Postgres: between
-// people who follow each other, with a streamer also from heart level 3; only one's own chat photo address.
+// two women or two men who follow each other, between a man and a woman from heart level 3; only one's own chat photo address.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -77,7 +77,7 @@ describe('Mesajda fotoğraf', () => {
     assert.deepEqual([p.photo.open, p.heart.photoAt], [false, 3]);
     const [st, j] = await send(fan.session, star.user.id, photo(fan), 'Merhaba');
     assert.equal(st, 403);
-    assert.match(j.error, /karşılıklı takip.*sıcaklık seviyesi 3/);
+    assert.match(j.error, /sıcaklık seviyesi 3/);
     // Heart level 3: 5,000 coins spent on each other.
     await q("INSERT INTO gift_events (sender, recipient, gift_id, count, unit_price, total, place, ref) VALUES ($1, $2, 'g1', 1, 5000, 5000, 'chat', $3)", [fan.user.id, star.user.id, rnd(6)]);
     assert.equal((await pair(fan.session, star.user.id)).photo.open, true);
@@ -86,30 +86,62 @@ describe('Mesajda fotoğraf', () => {
     assert.ok(r.message.image);
   });
 
-  test('karşılıklı takip yayıncıyla da yeter: iki yönden, kadın ya da erkek', async () => {
-    const star = await signUp('Takipli Yayıncı');
-    const [ag] = (await q("INSERT INTO agencies (code, name, level, status) VALUES ($1, $2, 1, 'approved') RETURNING id", [`T${rnd(3).toUpperCase()}`, `Takip ${rnd(3)}`])).rows;
-    await q("INSERT INTO agency_streamers (streamer_id, agency_id, method) VALUES ($1, $2, 'admin')", [star.user.id, ag.id]);
-    for (const gender of ['Kadın', 'Erkek']) {
-      const other = await signUp(`Takipli ${gender}`);
-      await q('UPDATE users SET gender = $2 WHERE id = $1', [other.user.id, gender]);
-      await ok(call('POST', '/api/follow', { to: star.user.id }, other.session), 'takip');
-      const oneWay = await pair(other.session, star.user.id);
-      assert.deepEqual([oneWay.photo.open, oneWay.heart.photoAt], [false, 3], `${gender}: tek yönlü takip yetmez`);
-      assert.equal((await send(star.session, other.user.id, photo(star)))[0], 403, `${gender}: yayıncı da gönderemez`);
-      await ok(call('POST', '/api/follow', { to: other.user.id }, star.session), 'takip');
-      for (const [from, to] of [[other, star], [star, other]]) {
-        const p = await pair(from.session, to.user.id);
-        assert.deepEqual([p.photo, p.heart.level], [{ open: true, why: null }, 0], gender);
-        assert.equal(p.heart.photoAt, 0, 'sıcaklık çubuğu fotoğrafı kilitli göstermez');
-        const { message } = await ok(send(from.session, to.user.id, photo(from)), `${gender}: fotoğraf`);
-        assert.ok(message.image);
-      }
-      // Calls keep their heart level; the streamer's paid photo stays her choice.
-      assert.equal((await pair(other.session, star.user.id)).calls.voice.open, false);
-      assert.ok((await pair(star.session, other.user.id)).paidPhoto > 0);
-      await ok(call('POST', '/api/follow', { to: star.user.id, follow: false }, other.session), 'takibi bırakır');
-      assert.equal((await send(other.session, star.user.id, photo(other)))[0], 403, `${gender}: takip bitince kapanır`);
+  /** Someone with a gender; `streamer`: under an approved agency too. */
+  const person = async (name, gender, streamer = false) => {
+    const u = await signUp(name);
+    await q('UPDATE users SET gender = $2 WHERE id = $1', [u.user.id, gender]);
+    if (streamer) {
+      const [ag] = (await q("INSERT INTO agencies (code, name, level, status) VALUES ($1, $2, 1, 'approved') RETURNING id", [`T${rnd(3).toUpperCase()}`, `Takip ${rnd(3)}`])).rows;
+      await q("INSERT INTO agency_streamers (streamer_id, agency_id, method) VALUES ($1, $2, 'admin')", [u.user.id, ag.id]);
     }
+    return u;
+  };
+  const follow = (a, b, on = true) => ok(call('POST', '/api/follow', { to: b.user.id, follow: on }, a.session), 'takip');
+
+  test('iki kadın: karşılıklı takip yeter, biri yayıncı olsa da', async () => {
+    const star = await person('Takipli Yayıncı', 'Kadın', true);
+    const other = await person('Takipli Kadın', 'Kadın');
+    await follow(other, star);
+    const oneWay = await pair(other.session, star.user.id);
+    assert.deepEqual([oneWay.photo.open, oneWay.heart.photoAt], [false, 3], 'tek yönlü takip yetmez');
+    assert.match(oneWay.photo.why, /karşılıklı takip.*sıcaklık seviyesi 3/);
+    assert.equal((await send(star.session, other.user.id, photo(star)))[0], 403, 'yayıncı da gönderemez');
+    await follow(star, other);
+    for (const [from, to] of [[other, star], [star, other]]) {
+      const p = await pair(from.session, to.user.id);
+      assert.deepEqual([p.photo, p.heart.level], [{ open: true, why: null }, 0]);
+      assert.equal(p.heart.photoAt, 0, 'sıcaklık çubuğu fotoğrafı kilitli göstermez');
+      assert.ok((await ok(send(from.session, to.user.id, photo(from)), 'fotoğraf')).message.image);
+    }
+    // Calls keep their heart level; the streamer's paid photo stays her choice.
+    assert.equal((await pair(other.session, star.user.id)).calls.voice.open, false);
+    assert.ok((await pair(star.session, other.user.id)).paidPhoto > 0);
+    await follow(other, star, false);
+    assert.equal((await send(other.session, star.user.id, photo(other)))[0], 403, 'takip bitince kapanır');
+  });
+
+  test('erkek ile kadın: karşılıklı takip yetmez, sıcaklık seviyesi 3 gerekir; kadın yayıncı olsun olmasın', async () => {
+    for (const streamer of [true, false]) {
+      const man = await person('Takipli Erkek', 'Erkek');
+      const woman = await person('Takipli Kadın', 'Kadın', streamer);
+      await follow(man, woman);
+      await follow(woman, man);
+      for (const [from, to] of [[man, woman], [woman, man]]) {
+        const p = await pair(from.session, to.user.id);
+        assert.deepEqual([p.mutual, p.photo.open, p.heart.photoAt], [true, false, 3], `yayıncı: ${streamer}`);
+        const [st, j] = await send(from.session, to.user.id, photo(from));
+        assert.equal(st, 403);
+        assert.match(j.error, /sıcaklık seviyesi 3/);
+        assert.doesNotMatch(j.error, /takip/, 'takip açmaz, yazısı da öyle demez');
+      }
+      await q("INSERT INTO gift_events (sender, recipient, gift_id, count, unit_price, total, place, ref) VALUES ($1, $2, 'g1', 1, 5000, 5000, 'chat', $3)", [man.user.id, woman.user.id, rnd(6)]);
+      for (const [from, to] of [[man, woman], [woman, man]]) assert.ok((await ok(send(from.session, to.user.id, photo(from)), 'sıcaklıkla fotoğraf')).message.image);
+    }
+    // Someone who hasn't said their gender doesn't get round it.
+    const blank = await person('Cinsiyetsiz', null);
+    const woman = await person('Kadın', 'Kadın');
+    await follow(blank, woman);
+    await follow(woman, blank);
+    assert.equal((await send(blank.session, woman.user.id, photo(blank)))[0], 403);
   });
 });

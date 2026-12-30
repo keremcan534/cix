@@ -1447,6 +1447,7 @@
  "Mesaj ücreti iadesi (yanlış yükleme geri alındı)": "Message fee refund (mistaken top-up reversed)",
  "Mesaj ücreti iadesi (zamanında cevap gelmedi)": "Message fee refund (no reply in time)",
  "Mesaj ücretleri": "Message fees",
+ "Mesajda fotoğraf sıcaklık seviyesi {0} olunca açılır": "Photos in chat open at warmth level {0}",
  "Mesajdan gelen hediyeler": "Gifts from messages",
  "Mesajlaşma": "Messaging",
  "Mesajlaşma hedefi tamamlanmadı": "Messaging goal not met",
