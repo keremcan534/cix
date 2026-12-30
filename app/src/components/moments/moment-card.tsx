@@ -52,7 +52,7 @@ export function MomentCard({
   vipLook?: { vipIcon?: boolean; vipFrame?: boolean };
   frameId?: string;
   showDistance: boolean;
-  /** A live build's distance by city ("Aynı şehir", "350 km"; null: none to show); the demo's sample one without it. */
+  /** A live build's distance by city ("50 km içi", "350 km"; null: none to show); the demo's sample one without it. */
   distanceText?: string | null;
   liked: boolean;
   likeCount: number;

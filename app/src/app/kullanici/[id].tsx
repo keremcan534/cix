@@ -945,7 +945,7 @@ function UserProfile() {
                     <Ionicons name="location-outline" size={14} color={colors.textDim} />
                     <Text style={[styles.statusText, { flexShrink: 1 }]} numberOfLines={1}>
                       {user.city}
-                      {/* Live: the server's distance ("10 km içi", "Aynı şehir", "350 km"), also with no city written; the demo's sample one. */}
+                      {/* Live: the server's distance ("10 km içi", "50 km içi", "350 km"), also with no city written; the demo's sample one. */}
                       {!isMe && settings.cityDiscovery && (live ? (distanceText ? `${user.city ? ' · ' : ''}${distanceText}` : null) : ` · ${user.distanceKm} km`)}
                     </Text>
                   </View>
