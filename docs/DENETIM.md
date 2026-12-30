@@ -827,6 +827,48 @@ Aralık'tan beri yeni donma yok, 1.2.9'da ~300 oturumda 0. Yenisi gelmezse oran 
 - **Açık kalan:** dördüncü kayıt (Xiaomi 11T, Android 12) yalnız ekran kartı sürücüsünde, web penceresi izi yok ve o saatte
   doğrulama da yok: başka bir çökme, tek kayıt, dokunulmadı.
 
+### 30 Aralık 2026: pil ve bellek (yeni AAB / IPA gerekir)
+
+Kod, "telefon uygulamaya bakılmazken ne yapıyor" ve "kapanan şey gerçekten kapanıyor mu" diye baştan okundu. Görünüm ve
+efektler aynı. Sunucuda değişiklik yok.
+
+| Ne | Önce | Şimdi |
+|---|---|---|
+| Oda açıkken cebe atılan telefonda internet gidince | Oda sessizken de telefonu saatlerce uyanık tutuyordu; 5 denemeden sonra da kendiliğinden bir daha denemiyordu | 30 saniyede bir yeniden dener; 10 dakika bağlantı gelmezse sesi bırakır, telefon uyuyabilir; uygulamaya dönünce kendiliğinden bağlanır (`lib/room-session` `AWAY_REST_MS`) |
+| Sesli mesajlar (sohbet, aile, profil) | Ekrana gelen her sesli mesaj, dinlenmese de kendi oynatıcısını açıyor, dosyasını indiriyor ve saniyede 2 kez uyanıyordu | Oynatıcı ancak basınca açılır; dinlenip bitenlerden yalnız sonuncusu açık kalır (`lib/clip-player`) |
+| Masa oyunu sesleri | Bir kez oynanınca bütün sesler uygulama kapanana kadar açık kalıyordu | Son sesten 1 dakika sonra kapanır; oyuna dönünce yeniden açılır (`lib/table-sound`) |
+| Odada geçen dakika | Arka planda her dakika kaydediliyor, her kayıt bütün ekranı yeniden hesaplatıyordu | Arka planda biriktirilir, 15 dakikada bir ve dönünce yazılır; dakika kaybolmaz (`lib/room-minutes`) |
+| Konuşma halkaları | Arka planda da çiziliyordu | Dönünce o an konuşanlar görünür |
+| Oda müziğinin süresi, oda ve görüşme saatleri | Arka planda ve kapalı panelde de sayıyordu; görüşmede her saniye bütün ekran çiziliyordu | Yalnız görünürken sayar; görüşmede yalnız saatin yazısı çizilir |
+| Ajans ve aile sohbeti | Üstüne başka ekran açılınca da 4 saniyede bir okuyordu | Yalnız öndeyken okur, dönünce kaldığı yerden tamamlar |
+| Yükleme işaretleri, Çarşı'nın ses dalgası örnekleri, Anlar'ın alt işareti | Görünmezken de oynuyordu | Yalnız görünürken oynar |
+| Dans Pisti | Tam ekran oyunun (Okey, Pişti, Batak) altında oynamaya devam ediyordu | Oyun kapanana kadar bekler; oda içindeki Ludo ve Fiske'nin yanında eskisi gibi oynar |
+| Bağlanırken kapatılan görüşme | Kamera ya da mikrofon görüşme bittikten sonra açılabiliyordu; bir saat de açık kalabiliyordu | Hiçbiri açılmaz (`lib/call-media`, `lib/webrtc-globals`) |
+| Dil değişince yeniden başlayan uygulama, yarım kalan telefon sesi kaydı | Odanın hizmeti ya da kayıt açık kalabiliyordu | İkisi de kapanır (`modules/similar-room-service`, `modules/similar-phone-sound`) |
+
+**Ölçüm** (sanal telefon, küçültülmüş yayın derlemesi, yerel sunucu; içinde 30 sesli mesaj olan bir sohbet, hiçbirine
+basılmadan; eski ve yeni sırayla):
+
+| | Önce | Şimdi |
+|---|---|---|
+| Sohbet açılınca ses dosyası isteği | 60 | 0 |
+| Uygulamanın iş parçacığı sayısı (oynatıcılarınki) | 232–235 (91) | 71–72 (0) |
+| Sohbet ekranda dururken işlemci (2 koşu) | saniyede 66 ve 216 ms | 31 ve 33 ms |
+| Sohbet açık, uygulama arka planda: işlemci | saniyede 27–33 ms | 2–3 ms |
+| Aynı anda uyanma | saniyede 50–64 | 5–6 |
+
+Yeni sürümde basılan mesaj çaldı, ikincisine basınca birincisi durdu ve yeri korundu. Sohbete 25 kez girip çıkınca bellek
+271 MB'a kadar çıktı; toplama yapılınca başlangıca döndü (223 → 215 MB): birikme yok.
+
+**Ölçülemeyen:** bu bilgisayarda ses sunucusu yok; gerçek sesli odadaki değişiklikler (bağlantısız kalan oda, konuşma
+halkaları, dakikalar, Dans Pisti) testlerle doğrulandı, ölçülmedi. Anlar'ın alt işareti emülatörde iki sürümde de ekranı
+çizdirmedi: orada ölçülebilir kazanç yok. Gerçek telefonda pil ölçülmedi, yüzde verilmiyor.
+
+**Dokunulmayan:** uygulama ekrandayken ilk dokunuştan sonra React Native ana akışı her karede (saniyede ~60 kez) uyandırır;
+kendi düzeni, arka planda durur. Bilinen küçükler: gürültü engelleme modeli telefon yavaş bulunsa da yüklü kalıyor
+(`similar-denoise`), yüz maskesinin algılayıcısı görüşmeden sonra kapanmıyor (`similar-beauty`), resim belleği telefon
+"bellek azaldı" deyince boşalmıyor (`similar-image-cache`), uzun aile üyesi ve yorum listeleri tümüyle çiziliyor.
+
 ## Bağlar, Güncelleme 7 (19 Kasım 2026, sahiplerin kararları)
 
 Ayrıntı: [`BAGLAR.md`](BAGLAR.md). Bağ hediyesi bağı olana normal hediye olarak tekrar gider, puan hediyesiz gecelerde düşer, 30 gün hediyesiz bağ biter, Aile ve Kanka bağları pratikte sınırsız (1000), her bağ değişikliği SimilarClub Sistem'e yazılır.
