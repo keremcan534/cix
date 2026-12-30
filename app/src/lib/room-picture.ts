@@ -3,7 +3,7 @@
 // (data/catalog ROOM_BG_SIZE, ROOM_COVER_SIZE), as a JPEG. Saving it again also drops the file's hidden details
 // (where and on which phone it was taken). The demo keeps the result on the phone; a server room uploads it
 // (lib/live/room-decor).
-import * as ImagePicker from 'expo-image-picker';
+import type { PickPhoto } from '@/components/photo-picker';
 
 import type { PickedImage } from '@/lib/live/profile';
 import { cropRect } from '@/lib/room-decor';
@@ -36,11 +36,11 @@ export async function fitPicture(img: PickedImage, size: Size): Promise<PickedIm
 }
 
 /**
- * Lets the person choose a picture and cuts it to `size`; null when they backed out. Where the phone's own crop
- * screen keeps the shape (Android) they frame it themselves; elsewhere the middle is taken.
+ * Lets the person take or choose a picture (`pick`: components/photo-picker) and cuts it to `size`; null when they
+ * backed out. Where the phone's own crop screen keeps the shape (Android) they frame it themselves; elsewhere the
+ * middle is taken.
  */
-export async function pickRoomPicture(size: Size): Promise<PickedImage | null> {
-  const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [size.width, size.height], quality: 1 });
-  if (res.canceled || !res.assets?.[0]) return null;
-  return fitPicture(res.assets[0], size);
+export async function pickRoomPicture(size: Size, pick: PickPhoto): Promise<PickedImage | null> {
+  const img = await pick({ allowsEditing: true, aspect: [size.width, size.height], quality: 1 });
+  return img && fitPicture(img, size);
 }

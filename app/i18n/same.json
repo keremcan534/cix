@@ -227,7 +227,9 @@
  ],
  "Esprili": [],
  "Eğlence": [],
- "Fotoğraf": [],
+ "Fotoğraf": [
+  "components/photo-grid.tsx"
+ ],
  "Fotoğraf incelemeye gönderildi": [
   "store.tsx"
  ],

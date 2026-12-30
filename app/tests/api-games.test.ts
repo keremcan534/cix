@@ -144,6 +144,19 @@ describe('API oyunları: uygulamadaki yeri', () => {
   });
 });
 
+describe('Oyun merkezi: son kazananlar şeridi', () => {
+  // The phone's layout engine holds a row to its parent's width unless the parent scrolls: the names then ran past the
+  // row's end, and the second copy began on top of them (30 Dec 2026).
+  test('satır kayan bir alanda durur, pencere genişliğine sıkışmaz; ikinci kopya ilkinin üstüne binmez', () => {
+    const src = read('app/oyunlar.tsx');
+    const band = src.slice(src.indexOf('function Winners('), src.indexOf('/** The cashier'));
+    assert.match(band, /<ScrollView\s+horizontal\s+scrollEnabled=\{false\}/);
+    assert.ok(band.indexOf('<ScrollView') < band.indexOf('<Animated.View'), 'kayan satır ScrollView içinde');
+    // One short win: the run still fills the band, so the second copy doesn't pop in at the turn.
+    assert.match(band, /minWidth: room/);
+  });
+});
+
 describe('Odadaki oyun simgesi', () => {
   const room = read('components/room/live-room.tsx');
   const shortcuts = read('components/room/room-shortcuts.tsx');

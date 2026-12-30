@@ -5,7 +5,6 @@
 // a slower poll covers a line that is down. The demo build keeps app/kabile's sample chat.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { RecordingPresets, requestRecordingPermissionsAsync, useAudioPlayer, useAudioPlayerStatus, useAudioRecorder, type RecordingOptions } from 'expo-audio';
-import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from '@/lib/router';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
@@ -13,6 +12,7 @@ import { ActivityIndicator, FlatList, Linking, Platform, Pressable, View } from 
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ActionSheet, type SheetOption } from '@/components/ActionSheet';
+import { usePhotoPicker } from '@/components/photo-picker';
 import { MemberPicker, useFamilyGift } from '@/components/family-center-live';
 import { RankBadge } from '@/components/family-ui';
 import { rankOfServer } from '@/components/rank/use-rank-look';
@@ -263,14 +263,15 @@ export function LiveFamilyChat() {
     if (!draft.trim() || sending || muted) return;
     void deliver({});
   };
+  const photo = usePhotoPicker();
   const sendPhoto = async () => {
     setAttach(false);
-    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.8 });
-    if (r.canceled || !r.assets?.[0]) return;
+    const picked = await photo.pick({ quality: 0.8 });
+    if (!picked) return;
     setSending(true);
     let url: string;
     try {
-      url = await uploadPhoto('familychat', r.assets[0]);
+      url = await uploadPhoto('familychat', picked);
     } catch (e) {
       setSending(false);
       return showAlert('Fotoğraf gönderilemedi', message(e));
@@ -586,6 +587,7 @@ export function LiveFamilyChat() {
           )}
         </KeyboardAvoid>
       )}
+      {photo.sheet}
       <ActionSheet visible={attach} title="Ekle" options={attachments} onClose={() => setAttach(false)} />
       <ActionSheet
         visible={!!menuFor}

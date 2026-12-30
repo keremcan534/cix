@@ -1,5 +1,4 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams } from 'expo-router';
 import { router } from '@/lib/router';
@@ -8,6 +7,7 @@ import { Image, Pressable, ScrollView, Switch, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Text, TextInput } from '@/components/text';
+import { usePhotoPicker } from '@/components/photo-picker';
 import { Art } from '@/components/Art';
 import { KeyboardAvoid } from '@/components/keyboard-avoid';
 import { Button, Card, GradientButton, Header } from '@/components/ui';
@@ -102,12 +102,12 @@ export default function SupportScreen() {
     }
   };
 
+  const photo = usePhotoPicker();
   const addEvidence = async () => {
     if (!live) return showAlert('Kanıt ekleme', 'Ekran görüntüsü ekleme gerçek sürümde dosya seçiciyle yapılır (demo).');
     if (photos.length >= TICKET_MAX_PHOTOS) return showAlert('Kanıt ekleme', `En fazla ${TICKET_MAX_PHOTOS} fotoğraf eklenebilir.`);
-    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.8 });
-    if (res.canceled || !res.assets?.[0]) return;
-    const a = res.assets[0];
+    const a = await photo.pick({ quality: 0.8 });
+    if (!a) return;
     setPhotos((p) => [...p, { uri: a.uri, mimeType: a.mimeType, width: a.width, height: a.height }].slice(0, TICKET_MAX_PHOTOS));
   };
 
@@ -262,6 +262,7 @@ export default function SupportScreen() {
             ))}
         </ScrollView>
       </KeyboardAvoid>
+      {photo.sheet}
     </SafeAreaView>
   );
 }
