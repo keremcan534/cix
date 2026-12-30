@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { register } from 'node:module';
 import { resolve } from 'node:path';
 
-import { MIC_BACK_MS, holdSender, micHeld, senderHeld } from '@/lib/mic-yield';
+import { MIC_BACK_MS, holdSender, micAgainMs, micHeld, senderHeld } from '@/lib/mic-yield';
 
 register('./mic-engine-hooks.mjs', import.meta.url);
 
@@ -99,10 +99,12 @@ async function enter() {
   };
   g.__newRoom = () => r;
   let others: ((on: boolean) => void) | undefined;
+  let failed = () => {};
   const { createLiveKitEngine } = await import('@/lib/livekit-engine');
   const engine = createLiveKitEngine({
     url: 'wss://x', getToken: async () => 't', attachAudio: false,
     shareMic: (l) => ((others = l), () => void (others = undefined)),
+    onMicFailed: (l) => void (failed = l),
   });
   engine.connect('1');
   await settle();
@@ -112,6 +114,8 @@ async function enter() {
     app: async (s: 'active' | 'background') => (g.__appState(s), settle()),
     other: async (on: boolean) => (others?.(on), settle()),
     watching: () => others !== undefined,
+    // The phone couldn't open the mic (or it stopped by itself): nothing is recorded, though the sender says so.
+    fail: async () => ((phone = false), failed(), settle()),
     rec: () => pub !== undefined && enc.active,
     open: () => pub !== undefined && enc.active && !track.muted,
     phone: () => phone,
@@ -166,6 +170,48 @@ describe('mikrofon başka uygulamalara: ses motoru', () => {
     await p.app('active');
     assert.equal(p.open(), true);
     p.engine.disconnect();
+  });
+
+  // 30 Dec 2026, seen on the virtual phone: two apps opened the mic at once and shut each other out; the room showed my mic
+  // on, and nobody could hear me until I left.
+  test('açılamayan mikrofon kendiliğinden yeniden açılır; bu arada kapatılan açılmaz', async () => {
+    const p = await enter();
+    await p.mic(true);
+    await p.fail();
+    await p.fail();
+    assert.equal(p.phone(), false, 'hemen değil');
+    await new Promise((done) => setTimeout(done, micAgainMs(0) + 50));
+    assert.equal(p.phone(), true);
+    assert.equal(p.open(), true);
+    await p.fail();
+    await p.mic(false);
+    await new Promise((done) => setTimeout(done, micAgainMs(1) + 50));
+    assert.equal(p.phone(), false);
+    p.engine.disconnect();
+  });
+
+  // Owners, 30 Dec 2026: "kişi arka plandayken de açılmasın sonra".
+  test('açılamayan mikrofon arka planda asla denenmez; uygulamaya dönünce açılır, arada kapatıldıysa açılmaz', async () => {
+    const p = await enter();
+    await p.mic(true);
+    await p.fail();
+    await p.app('background');
+    await new Promise((done) => setTimeout(done, micAgainMs(0) + 50));
+    assert.equal(p.phone(), false, 'önce bozulup sonra çıkınca');
+    await p.app('active');
+    assert.equal(p.phone(), true);
+    await p.app('background');
+    await p.fail();
+    await new Promise((done) => setTimeout(done, micAgainMs(1) + 50));
+    assert.equal(p.phone(), false, 'arka plandayken bozulunca');
+    await p.mic(false);
+    await p.app('active');
+    assert.equal(p.phone(), false, 'kapattığı mikrofon kapalı kalır');
+    p.engine.disconnect();
+  });
+
+  test('yeniden denemenin arası açılır, en çok 8 saniye', () => {
+    assert.deepEqual([0, 1, 2, 3, 9].map(micAgainMs), [1000, 2000, 4000, 8000, 8000]);
   });
 
   test('bırakılmışken kapatılan mikrofon kayıt bitince açılmaz', async () => {
@@ -307,12 +353,13 @@ describe('mikrofon başka uygulamalara: yerel modül', () => {
     assert.match(src, /unregisterAudioRecordingCallback/);
     assert.match(src, /clientAudioSessionId !in ours/);
     assert.match(src, /catch \(e: Throwable\) \{[\s\S]*?false\s*\}/);
-    assert.match(read(`${kt}SimilarRoomServiceModule.kt`), /Events\("onBubble", "onOtherMic", "onOutsideCall", "onOtherSound"\)[\s\S]*Function\("watchMics"\)/);
+    assert.match(read(`${kt}SimilarRoomServiceModule.kt`), /Events\("onBubble", "onOtherMic", "onOutsideCall", "onOtherSound", "onMicFailed"\)[\s\S]*Function\("watchMics"\)/);
     assert.match(read(`${dir}index.ts`), /typeof native\?\.watchMics !== 'function'/);
   });
 
   test('odaya bağlı; görüşme modu ve arka plan servisi yerinde', () => {
     assert.match(read('src/lib/voice-setup.ts'), /shareMic: watchOtherMics/);
+    assert.match(read('src/lib/voice-setup.ts'), /onMicFailed: watchMicFailures/);
     assert.match(read('src/lib/webrtc-globals.ts'), /restoreCallMode\(\)/);
   });
 });

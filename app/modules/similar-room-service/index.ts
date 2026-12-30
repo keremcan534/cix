@@ -6,7 +6,7 @@ import { requireOptionalNativeModule } from 'expo';
 type BubbleAction = 'open' | 'leave';
 // bubble, canOverlay, overlaySettings and onBubble came with the room bubble (Dec 2026): an older build has none.
 // watchMics and onOtherMic came later in Dec 2026 (lib/mic-yield), watchCalls and onOutsideCall after them (lib/outside-call),
-// watchSounds and onOtherSound on 30 Dec 2026 (lib/other-sound).
+// watchSounds and onOtherSound (lib/other-sound), notCall and onMicFailed on 30 Dec 2026.
 const native = requireOptionalNativeModule<{
   start(title: string, text: string): boolean;
   stop(): boolean;
@@ -16,11 +16,12 @@ const native = requireOptionalNativeModule<{
   overlaySettings?(): boolean;
   watchMics?(on: boolean): boolean;
   watchCalls?(on: boolean): boolean;
+  notCall?(): boolean;
   watchSounds?(on: boolean): boolean;
   ownMusic?(on: boolean): boolean;
   batterySaving?(): boolean;
   appSettings?(): boolean;
-  addListener?(event: 'onBubble' | 'onOtherMic' | 'onOutsideCall' | 'onOtherSound', listener: (e: { action?: unknown; on?: unknown }) => void): { remove(): void };
+  addListener?(event: 'onBubble' | 'onOtherMic' | 'onOutsideCall' | 'onOtherSound' | 'onMicFailed', listener: (e: { action?: unknown; on?: unknown; why?: unknown }) => void): { remove(): void };
 }>('SimilarRoomService');
 
 /** This build can keep a room's audio going in the background. */
@@ -159,6 +160,15 @@ export function watchOtherSounds(listener: (on: boolean) => void): () => void {
   }
 }
 
+/** The phone couldn't open the room's mic, or it stopped by itself (MicStartGuard). Never told on builds without it. */
+export function watchMicFailures(listener: () => void): void {
+  try {
+    native?.addListener?.('onMicFailed', listener);
+  } catch {
+    // Not told: the mic then waits to be turned off and on, as before.
+  }
+}
+
 /** The room's own music plays on this phone: beside another app's mic it is no sign of a game (OutsideCalls). */
 export function tellOwnMusic(on: boolean) {
   try {
@@ -170,16 +180,17 @@ export function tellOwnMusic(on: boolean) {
 
 /**
  * A phone call or another app's call was answered (true) or none goes on any more (false), until `stop` (lib/outside-call).
- * Nothing is told on builds without it. `look` does nothing here: the app stays awake in a room, so no change is missed.
+ * An app's call is told only while ours is away. `notCall`: the user is on no call, though the phone's mode says so. Nothing is told on builds without it. `look` does nothing here: the app stays awake in a room, so no change is missed.
  */
-export function watchAndroidCalls(listener: (on: boolean) => void): { look(): void; stop(): void } {
+export function watchAndroidCalls(listener: (on: boolean, why?: string) => void): { look(): void; stop(): void; notCall?(): void } {
   const none = { look: () => {}, stop: () => {} };
   if (typeof native?.watchCalls !== 'function') return none;
   try {
-    const sub = native.addListener?.('onOutsideCall', (e) => listener(e?.on === true));
+    const sub = native.addListener?.('onOutsideCall', (e) => listener(e?.on === true, typeof e?.why === 'string' ? e.why : ''));
     native.watchCalls(true);
     return {
       look: () => {},
+      notCall: () => void native.notCall?.(),
       stop: () => {
         sub?.remove();
         try {

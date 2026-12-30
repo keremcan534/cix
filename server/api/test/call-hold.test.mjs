@@ -231,6 +231,18 @@ describe('dış aramadaki kişi', () => {
     assert.equal((await token(caller))[0], 200);
   });
 
+  test('"Aramada değilim": telefonun neyi arama sandığı günlüğe düşer, başka yazı düşmez', async () => {
+    const owner = await signUp('Sahip');
+    const room = await openRoom(owner);
+    enter(room, owner, { seat: 0 });
+    const from = h.logs.length;
+    await report(room, owner, { notCall: 'kotu\nsatir' });
+    await report(room, owner, { onCall: false, notCall: 'android mode 3 mics 7+1s sounds 1 ours true away false' });
+    const line = () => h.logs.slice(from).filter((l) => l.startsWith('not on a call:'));
+    assert.ok(await until(() => line().length > 0, 3000));
+    assert.deepEqual(line(), [`not on a call: ${owner.user.id} android mode 3 mics 7+1s sounds 1 ours true away false`]);
+  });
+
   test('söylemeyen eski uygulama eskisi gibi: raporda onCall yoksa hiçbir şey tutulmaz', async () => {
     const owner = await signUp('Sahip');
     const caller = await signUp('Arayan');
