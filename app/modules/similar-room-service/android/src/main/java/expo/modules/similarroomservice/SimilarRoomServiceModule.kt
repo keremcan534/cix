@@ -5,6 +5,7 @@ import android.content.Intent
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 import com.facebook.react.ReactApplication
 import com.facebook.react.bridge.Arguments
@@ -209,6 +210,26 @@ class SimilarRoomServiceModule : Module() {
         } catch (e2: Exception) {
           false
         }
+      }
+    }
+
+    // The phone saves battery on the app: it may stop it in the background (lib/room-battery).
+    Function("batterySaving") {
+      val ctx = appContext.reactContext ?: return@Function false
+      val power = ctx.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return@Function false
+      !power.isIgnoringBatteryOptimizations(ctx.packageName)
+    }
+
+    // The phone's own page of the app, where its battery setting is.
+    Function("appSettings") {
+      val ctx = appContext.reactContext ?: return@Function false
+      val page = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName))
+      try {
+        val activity = appContext.currentActivity
+        if (activity != null) activity.startActivity(page) else ctx.startActivity(page.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        true
+      } catch (e: Exception) {
+        false
       }
     }
 
