@@ -1,5 +1,5 @@
 /// <reference types="node" />
-// Jeton Yükle's "Kredi kartı ile satın al" (lib/card-choice, lib/live/billing-choice) and the coin top-up's cash sound
+// Jeton Yükle's "Kredi kartı" tab (lib/card-choice, lib/live/billing-choice) and the coin top-up's cash sound
 // (lib/coin-notice, lib/coin-sound): when the card shows, and when a top-up rings.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -12,25 +12,26 @@ import { COIN_SOUND_CATEGORIES, COIN_SOUND_GAP_MS, coinSoundDue, isCoinNotice } 
 const APP = resolve(import.meta.dirname, '..');
 
 describe('Kredi kartı seçeneği', () => {
-  const play = { linkOut: true, image: 'https://play.example/choice.png' };
-  test('yalnız sunucu açtıysa, Android’de ve Google Play bağlantıya izin verdiyse görünür', () => {
-    assert.deepEqual(cardStoreOf(true, true, play), { on: true, playImage: play.image });
-    assert.equal(cardStoreOf(false, true, play).on, false, 'panelden kapalı');
-    assert.equal(cardStoreOf(true, false, play).on, false, 'iPhone');
-    assert.equal(cardStoreOf(true, true, null).on, false, 'Google Play yok');
-    assert.equal(cardStoreOf(true, true, { linkOut: false, image: null }).on, false, 'Play Console kaydı yok, kişi Türkiye dışında');
-    // Off, Play's picture isn't shown either.
-    assert.equal(cardStoreOf(false, true, play).playImage, null);
-    assert.deepEqual(cardStoreOf(true, true, { linkOut: true, image: null }), { on: true, playImage: null });
+  const play = { inApp: true, image: 'https://play.example/choice.png' };
+  const shop = { packs: [{ code: '1000', coins: 1000, bonusCoins: 50, priceKurus: 25_300, currency: 'TRY' }], custom: null, legal: { version: 'v', termsUrl: 'https://x.example/a', saleUrl: 'https://x.example/b' } };
+  test('yalnız sunucu açtıysa, Android’de ve Google Play izin verdiyse görünür', () => {
+    assert.deepEqual(cardStoreOf(shop, true, play), { on: true, shop, playImage: play.image });
+    const off = { on: false, shop: null, playImage: null };
+    assert.deepEqual(cardStoreOf(null, true, play), off, 'panelden kapalı');
+    assert.deepEqual(cardStoreOf(shop, false, play), off, 'iPhone');
+    assert.deepEqual(cardStoreOf(shop, true, null), off, 'Google Play yok');
+    assert.deepEqual(cardStoreOf(shop, true, { inApp: false, image: null }), off, 'Play Console kaydı yok, kişi Türkiye dışında');
+    assert.deepEqual(cardStoreOf(shop, true, { inApp: true, image: null }), { on: true, shop, playImage: null });
   });
 
-  test('bağlantı Google Play’in billing choice akışıyla açılır: jeton, bilgi ekranı, Play’in açtığı bağlantı', () => {
+  test('ödeme uygulamanın içinde, Google Play’in billing choice akışıyla: önce jeton ve bilgi ekranı, sonra sipariş', () => {
     const src = readFileSync(join(APP, 'src/lib/live/play-store.ts'), 'utf8');
-    for (const call of ['createBillingProgramReportingDetailsAndroid', 'showBillingProgramInformationDialogAndroid', 'launchExternalLinkAndroid', "'developer-rendered'"]) assert.ok(src.includes(call), call);
+    for (const call of ['createBillingProgramReportingDetailsAndroid', 'showBillingProgramInformationDialogAndroid', "developerBillingType: 'in-app'", "'developer-rendered'"]) assert.ok(src.includes(call), call);
     const flow = readFileSync(join(APP, 'src/lib/live/billing-choice.ts'), 'utf8');
-    // Never a plain link out: no Linking, no in-app browser.
-    for (const way of ['Linking', 'openURL', 'openBrowserAsync', 'WebBrowser']) assert.ok(!flow.includes(way), way);
-    assert.ok(flow.indexOf('playLinkToken()') < flow.indexOf('api.cardStoreLink(') && flow.indexOf('api.cardStoreLink(') < flow.indexOf('playLinkOut('), 'önce jeton ve bilgi ekranı, sonra sunucunun bağlantısı');
+    assert.ok(flow.indexOf('playPayToken()') > 0 && flow.indexOf('playPayToken()') < flow.indexOf('api.cardOrder('), 'önce jeton ve bilgi ekranı, sonra sipariş');
+    // Nobody is sent out of the app (owners, 30 Dec 2026): no browser, no link out, in the flow or its window.
+    const all = [src, flow, readFileSync(join(APP, 'src/components/card-pay-window.tsx'), 'utf8')];
+    for (const way of ['Linking', 'openURL', 'openBrowserAsync', 'WebBrowser', 'launchExternalLinkAndroid', 'external-link']) for (const x of all) assert.ok(!x.includes(way), way);
   });
 });
 

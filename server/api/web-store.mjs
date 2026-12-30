@@ -321,6 +321,7 @@ async function accountProblem(q, s, userId) {
 /**
  * A buyer's order (POST /api/store/orders). `b`: { package, priceKurus, currency, coins, bonusCoins, idem, publicNo,
  * consent: { terms, instant, version }, lang }: the package as the page showed it and the consents it asked for.
+ * `extToken`: Google Play's token when the app opens the order itself (web-store-app.mjs), else the session's.
  * Returns { order, checkoutUrl, replay }.
  */
 /** Google Play's external transaction token of the app link that opened this store session (the latest), or null. */
@@ -329,7 +330,7 @@ export async function sessionExtToken(q, sessionHash) {
   return r.rows[0]?.ext_token ?? null;
 }
 
-export async function createOrder(u, b, { req, ip, userAgent }) {
+export async function createOrder(u, b, { req, ip, userAgent, extToken: playToken = null }) {
   if (typeof b.idem !== 'string' || !IDEM.test(b.idem)) throw new HttpError(400, 'Geçersiz istek kimliği');
   // The same tap again (a retry, a double tap): the order it made, with its payment page if it can still be paid.
   const prev = (await db.query('SELECT * FROM store_orders WHERE user_id = $1 AND idem_key = $2', [u.id, b.idem])).rows[0];
@@ -420,7 +421,7 @@ export async function createOrder(u, b, { req, ip, userAgent }) {
       const consent = { terms: true, instant: true, version: s.legal.version, at: new Date().toISOString(), ip, lang };
       // A session the app opened through Google Play's billing choice (web-store-app.mjs): the order carries Play's
       // token, and is reported to Google once credited.
-      const extToken = u.session_hash ? await sessionExtToken(c, u.session_hash) : null;
+      const extToken = playToken ?? (u.session_hash ? await sessionExtToken(c, u.session_hash) : null);
       let o;
       for (let i = 0; ; i++) {
         try {
