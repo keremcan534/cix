@@ -277,7 +277,7 @@ export function valueText(key: LiveKey, v: LiveValue, { stored = false, names = 
     case 'heart_msg_points':
       return typeof v === 'number' ? (v === 0 ? 'Mesaj saymaz' : `Mesaj başına ${fmtNum(v)} puan`) : String(v);
     case 'heart_msg_daily':
-      return typeof v === 'number' ? (v === 0 ? 'Mesaj saymaz' : `Günde en çok ${fmtNum(v)} puan`) : String(v);
+      return typeof v === 'number' ? (v === 0 ? 'Günlük sınır yok' : `Günde en çok ${fmtNum(v)} puan`) : String(v);
     case 'heart_grace_days':
       return typeof v === 'number' ? (v === 0 ? 'Hemen soğumaya başlar' : `${fmtNum(v)} gün tam sayılır`) : String(v);
     case 'heart_half_days':

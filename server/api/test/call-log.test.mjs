@@ -105,13 +105,13 @@ describe('Yakınlık ve yayıncı arama kazancı', () => {
     assert.deepEqual(hearts.map((x) => x.id), [close.user.id]);
   });
 
-  test('sohbet kalbi yavaş doldurur (mesaj 2 puan, günde en çok 60); sessiz kalan kalp soğur', async () => {
+  test('sohbet kalbi doldurur (mesaj 2 puan, günlük sınır yok); sessiz kalan kalp soğur', async () => {
     const me = await signUp('Sohbet Selin');
     const chatty = await signUp('Konuşkan Kerem');
     const quiet = await signUp('Sessiz Ekin');
     const msgs = (from, to, n, days = 0) =>
       q("INSERT INTO messages (sender, recipient, body, ref, created_at) SELECT $1, $2, 'Selam', md5(random()::text), now() - make_interval(days => $3) FROM generate_series(1, $4)", [from.user.id, to.user.id, days, n]);
-    // Today 10 each way: 20 messages, 40 points. Yesterday 50: 100, but at most 60 a day.
+    // Today 10 each way: 20 messages, 40 points. Yesterday 50: 100, all of it (owner, 30 Dec 2026: no daily cap).
     await msgs(me, chatty, 10);
     await msgs(chatty, me, 10);
     await msgs(me, chatty, 50, 1);
@@ -124,11 +124,11 @@ describe('Yakınlık ve yayıncı arama kazancı', () => {
     await gift(me, quiet, 2000, 63);
     const { hearts } = await ok(call('GET', '/api/me/hearts', null, me.session), 'kalpler');
     assert.deepEqual(hearts, [
-      { id: chatty.user.id, points: 40 + 60 + 500, level: 1 },
+      { id: chatty.user.id, points: 40 + 100 + 500, level: 1 },
       { id: quiet.user.id, points: 125, level: 0 },
     ]);
     const pairPoints = async (other) => (await ok(call('GET', `/api/one-on-one?with=${other.user.id}`, null, me.session), 'birebir')).pair.heart.points;
-    assert.equal(await pairPoints(chatty), 600, 'sohbetin kalbi aynı puanı görür');
+    assert.equal(await pairPoints(chatty), 640, 'sohbetin kalbi aynı puanı görür');
     assert.equal(await pairPoints(quiet), 125);
     assert.deepEqual((await q('SELECT n FROM chat_days WHERE lo = LEAST($1::uuid, $2::uuid) AND hi = GREATEST($1::uuid, $2::uuid) ORDER BY day', [me.user.id, chatty.user.id])).rows, [{ n: 50 }, { n: 20 }]);
 
