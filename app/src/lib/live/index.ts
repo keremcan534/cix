@@ -420,7 +420,7 @@ export async function reloadDiscoverPeople(list: DiscoverList = 'home') {
       putLevels(p.id, p.levels);
       // Whether their Yankı lifts them on Ana Sayfa (they may turn it off).
       putBoost(p.id, p.noBoost);
-      // The card's "10 km içi", "Aynı şehir" or "350 km" (lib/live/distances).
+      // The card's "10 km içi", "50 km içi" or "350 km" (lib/live/distances).
       putDistance(p.id, p.distance, p.near);
       return putServerUser({
         id: p.id,

@@ -312,7 +312,7 @@ export default function DiscoverScreen() {
               user={item.user}
               me={me}
               charm={charmOf(item.user)}
-              // Live: the server's distance between our two cities ("Aynı şehir", "350 km"; none when a city is unknown or
+              // Live: the server's distance between our two cities ("50 km içi", "350 km"; none when a city is unknown or
               // the profile is private); the demo's sample one.
               distance={!showDistance ? null : live ? cityDistanceText(distanceOf(item.user.id)) : preciseKm(item.user)}
               greeted={hasGreeted(item.user.id)}
