@@ -217,6 +217,7 @@ import { ALL_FEATURES, applyServerStage, applyServerVideo, changeLayout, classic
 import { shareVideo, videoPlayback } from '@/lib/live/room-video';
 import { MIC_BLOCK_LABEL, endRoom, getSession, micBlock, micSending, reportRoomState, setLeaving, setMicWant, setPlaybackVolume, setRoomCamera, setRoomSound, useRoomSession, type MicBlock } from '@/lib/room-session';
 import { countRoomMinutes } from '@/lib/room-minutes';
+import { useUnderWindow } from '@/lib/motion-scope';
 import { clearRoomPeople, setRoomPeople } from '@/lib/room-people-now';
 import { shareLink } from '@/lib/links';
 import { balconyOnly, canInviteFollowers, defaultMicQueue, followerCount, followerInviteWho, knownFollowers, shareFriendIds, roomInviteText, seatAccess } from '@/lib/room-invites';
@@ -1122,6 +1123,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const openTable = useCallback(() => (setEmojiOpen(false), setTableOpen(true)), []);
   /** Okey, Pişti, Batak: the table has a window of its own over the room. */
   const inWindow = tableOpen && !tableEnd;
+  const underWindow = useUnderWindow();
   const closeTable = useSteady(() => {
     setTableOpen(false);
     if (inWindow) setEmojiOpen(false);
@@ -4584,12 +4586,13 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   // Narrow phones: the buttons close up, so the chat's field keeps room for its words.
   const narrowBar = win.width < 380;
   // Dans Pisti over the chat, while its song plays and nothing else has that place: YouTube, a DJ live, the mic strip, a
-  // team PK or the field being typed in. A gift's or an entry's video, or the emoji panel over it, makes it wait.
+  // team PK or the field being typed in. A gift's or an entry's video, the emoji panel over it or a game's own window makes it
+  // wait.
   const floorNow: FloorNow | null =
     real && dance && liveMusic && nowMusic?.track.bpm && !offline && !metaVideo && !liveDjNames.length && !strip && !teamPk && !typing && !settings.effectsOff
       ? { dance, track: nowMusic.track, music: liveMusic, paused: nowMusic.paused }
       : null;
-  const floorHold = !visible || emojiOpen || !!entryMedia || bigFx;
+  const floorHold = !visible || underWindow || emojiOpen || !!entryMedia || bigFx;
   return (
     <RoomRoot sheetSpace={sheetRoom}>
       <StageBackdrop theme={theme} background={look.stage} freeId={look.freeId} />

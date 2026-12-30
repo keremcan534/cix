@@ -126,6 +126,12 @@ describe('görünmeyen işler', () => {
     }
   });
 
+  test('Dans Pisti tam ekran oyunun altında bekler; odanın içindeki Ludo ve Fiske yanında oynamaya devam eder', () => {
+    assert.match(src('components/room/live-room.tsx'), /const underWindow = useUnderWindow\(\);/);
+    assert.match(src('components/room/live-room.tsx'), /const floorHold = [^;]*\bunderWindow\b/);
+    assert.match(src('components/tables/screen.tsx'), /<MotionCover window=\{!panel\}>/);
+  });
+
   test('görüşmenin saati yalnız kendi yazısını çizer, bütün ekranı değil', () => {
     const s = src('components/call-stage.tsx');
     const stage = s.slice(s.indexOf('export function CallStage'), s.indexOf('function Tool('));
