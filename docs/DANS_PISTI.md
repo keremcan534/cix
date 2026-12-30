@@ -15,7 +15,7 @@ Planı sahipler Aralık 2026'da onayladı. Durum: **kapalı gelir** (Canlı ayar
 3. 10 dakika hediye gelmezse pist bir seviye iner. Son iki dakikada çubukta geri sayım görünür.
 4. Müzik durursa, başka bir şarkı açılırsa, YouTube ya da canlı DJ başlarsa pist kapanır.
 
-Hediyenin toplam jetonu sayılır (sunucunun çektiği jeton). Çantadan atılan hediyeler bedava olduğu için sayılmaz.
+Hediyenin toplam jetonu sayılır (sunucunun çektiği jeton). Çantadan atılan hediye de değeriyle sayılır (sahipler, 30 Aralık 2026).
 Müzik duraklatılmışken gelen hediye de sayılmaz. Oda boşalınca pist baştan başlar.
 
 | Seviye | Gelen | Manzara | Toplam jeton (varsayılan) |

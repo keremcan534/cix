@@ -83,7 +83,7 @@
 //   reward coins ('odul')          → bonus_grant (hos_geldin, davet_odulu, gorev_odulu, aile_sandigi); taken back → coin_spend
 //   Tanıtım jetonu ('tanitim')     → bonus_grant tanitim_jetonu (no sale, no Coins Bank); taken back → coin_spend
 //                                    tanitim_geri_alindi
-//   prize coins ('ugurlu')         → bonus_grant (ugurlu_odul: Şanslı hediye; oda_roketi: Oda roketi)
+//   prize coins ('ugurlu')         → bonus_grant (ugurlu_odul: Şanslı hediye; oda_roketi: Oda roketi; ruzgar_ucretsiz: the wheel's free turn)
 //   paid message (one-on-one.mjs)  → gift (gift_ref mesaj_ucreti) from the payer's row, which names the earner; one
 //                                    held for the streamer's answer (message-holds.mjs) only once she wins it, from
 //                                    her diamond row but as that payer's row's gift (its key and time); its coins
@@ -113,6 +113,7 @@ import { HttpError, auth, db, env } from './core.mjs';
 import { PACK_BY_PRODUCT, PACK_TL_BEFORE } from './catalog.mjs';
 import { dayMinutes } from './media-minutes.mjs';
 import { OWN_PROVIDERS } from './game-providers.mjs';
+import { WIND_FREE_REASON } from './wind-rules.mjs';
 
 const KEY = env.FINANCE_API_KEY ?? '';
 const URL_ = env.FINANCE_INGEST_URL || 'http://127.0.0.1:4300/api/ingest/events';
@@ -208,7 +209,7 @@ export function eventsOf(r) {
     if (r.channel === 'cevir') return [{ ...base, type: 'bonus_grant', user_ref: r.user_id, coins: amount, campaign_ref: 'elmas_cevirme' }];
     if (r.channel === 'bozdurma') return [{ ...base, type: 'bonus_grant', user_ref: r.user_id, coins: amount, campaign_ref: 'elmas_bozdurma' }];
     // Şanslı hediye's and Oda roketi's prizes share the channel; the rocket's reason says which (room-rocket.mjs).
-    if (r.channel === 'ugurlu') return [{ ...base, type: 'bonus_grant', user_ref: r.user_id, coins: amount, campaign_ref: r.reason?.startsWith('Oda roketi') ? 'oda_roketi' : 'ugurlu_odul' }];
+    if (r.channel === 'ugurlu') return [{ ...base, type: 'bonus_grant', user_ref: r.user_id, coins: amount, campaign_ref: r.reason?.startsWith('Oda roketi') ? 'oda_roketi' : r.reason === WIND_FREE_REASON ? 'ruzgar_ucretsiz' : 'ugurlu_odul' }];
     // Wholesale to a Jeton Noktası (jeton.mjs): a sale at the price booked. Made at 0 TL (management's own free coins, a
     // promotion) it is no sale (the panel refuses a purchase of 0): the coins go as a promotion, toptan_ucretsiz.
     if (r.channel === 'toptan' && d.priceTl !== undefined)

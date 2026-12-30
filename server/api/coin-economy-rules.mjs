@@ -24,7 +24,7 @@ export const ACTIVE_DAYS = 14;
 export const MAX_SPAN = 90;
 /** What coins are spent on, in the page's order. */
 export const USES = ['gift', 'game', 'lucky', 'shop', 'talk', 'bond', 'family', 'other'];
-export const FREE = ['welcome', 'invite', 'task', 'family', 'rocket', 'purchase', 'promo', 'room', 'reward'];
+export const FREE = ['welcome', 'invite', 'task', 'family', 'rocket', 'wheel', 'purchase', 'promo', 'room', 'reward'];
 /** coin_lots channels a payment made. */
 export const PAID_CHANNELS = ['google', 'apple', 'web', 'jeton_noktasi'];
 
@@ -39,6 +39,7 @@ export const kindSql = (g) => `CASE
     WHEN ${g}.detail ? 'refundOf' OR ${g}.detail ? 'refund' THEN 'back:shop'
     WHEN ${g}.channel = 'oyun' THEN 'won:game'
     WHEN ${g}.channel = 'ugurlu' AND (${g}.ref LIKE 'lucky:%' OR ${g}.reason LIKE 'Şanslı%') THEN 'won:lucky'
+    WHEN ${g}.channel = 'ugurlu' AND ${g}.ref LIKE 'wind:free:%' THEN 'free:wheel'
     WHEN ${g}.channel = 'ugurlu' THEN 'free:rocket'
     WHEN ${g}.channel = 'hosgeldin' OR ${g}.reason LIKE 'Hoş geldin%' THEN 'free:welcome'
     WHEN ${g}.channel = 'davet' OR ${g}.reason LIKE 'Davet ödülü%' THEN 'free:invite'

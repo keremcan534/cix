@@ -3,10 +3,10 @@
 // the prizes, the share that goes back). To the rest of the server it is a provider's game (API oyunları, provider
 // 'ruzgar'): every coin moves through the wallet's signed calls. Who sees it: game-providers.mjs windOk.
 //
-//   POST /api/wind/open    { token }                          → { counts, jackpot, arenas, funds, balance }
-//   POST /api/wind/spin    { token, arena, count, stake, ref } → { spin, funds, balance }
-//   POST /api/wind/result  { token, ref }                     → { spin | null, funds, balance }  a turn whose answer got lost
-//   POST /api/wind/state   { token }                          → { funds, balance }
+//   POST /api/wind/open    { token }                          → { counts, jackpot, arenas, funds, balance, free }
+//   POST /api/wind/spin    { token, arena, count, stake, ref, free? } → { spin, funds, balance, free }
+//   POST /api/wind/result  { token, ref }                     → { spin | null, funds, balance, free }  a turn whose answer got lost
+//   POST /api/wind/state   { token }                          → { funds, balance, free }   free: today's free turn is there
 //   POST /api/wind/bag     { token }                          → { items: [{ key, kind, name, days | count }] }
 //   POST /api/wind/people  { token }                          → { people: [{ no, name, face }] }  who is in my room
 //   POST /api/wind/find    { token, no }                      → { person: { no, name, face } }
@@ -21,6 +21,10 @@
 // (state drawn). Only then are the coins paid (credit) under an id made from the row, so the call can be repeated for ever
 // and pays once. What can't be drawn goes back (rollback). recoverWind, at start, and a sweep finish what was cut off.
 //
+// The day's free turn (spinFree; owners, 30 Dec 2026): one turn of the first wheel a day (Turkey's), not saved up. No
+// bet, so nothing for the wallet to answer: the turn, its prizes and its coins ('ugurlu', as any prize coins) are written
+// in one transaction. It leaves the JACKPOT and the share of the paid turns alone.
+//
 // Prizes go to the winner at once (owners): a gift to be sent from Çantam in any room later; a frame or an effect to be
 // worn. The page may ask whether to give an item to someone instead (they had it already, or its `ask`): then it is taken
 // back from the one and given to the other (economy.mjs passItOn), for GIVE_MIN minutes after the spin.
@@ -34,11 +38,12 @@ import { SUMMARY_PERIODS, gamesOn } from './game-providers.mjs';
 import { presenceTracked } from './live.mjs';
 import { testIdsOf } from './live-registry.mjs';
 import { live } from './live-settings.mjs';
-import { FINAL, faceName, isRefusal, ownGame, sleepMs, stubborn } from './own-games.mjs';
+import { FINAL, faceName, isRefusal, ownGame, refusal, sleepMs, stubborn } from './own-games.mjs';
 import { roomNameOf, voiceWhere } from './presence-room.mjs';
 import { whoIs } from './public-no.mjs';
 import { plansNow } from './shop-plan-rules.mjs';
-import { ARENAS, COUNTS, GIFT_COST, JACKPOT, SLICES, TOTAL, WIND_GIFTS, WIND_PROVIDER, backOf, coinsOf, oddsOf, playTurns, seedMilli } from './wind-rules.mjs';
+import { creditCoins } from './wallet.mjs';
+import { ARENAS, COUNTS, FREE_ARENA, FREE_ODDS, GIFT_COST, JACKPOT, SLICES, TOTAL, WIND_FREE_REASON, WIND_GIFTS, WIND_PROVIDER, backOf, coinsOf, oddsOf, playTurns, seedMilli } from './wind-rules.mjs';
 
 export const WIND_PATH = '/api/wind/';
 const SWEEP_MS = Number(env.WIND_SWEEP_MS) >= 50 ? Number(env.WIND_SWEEP_MS) : 15_000;
@@ -98,6 +103,14 @@ function bestOf(arena, t, values) {
   return worth.indexOf(Math.max(...worth));
 }
 
+/** Turkey's day as SQL. */
+const TODAY = "(now() AT TIME ZONE 'Europe/Istanbul')::date";
+/** Whether `uid` has today's free turn still. */
+async function freeNow(uid) {
+  if (!live().windFreeOn || !arenaNow(FREE_ARENA)) return false;
+  return !(await db.query(`SELECT 1 FROM wind_spins WHERE user_id = $1 AND free_day = ${TODAY}`, [uid])).rowCount;
+}
+
 /**
  * Draws a spin that has been paid for, with everything it changes here, in one transaction: the person's row is locked
  * first, then the spin's, then the fund's (every spin of a wheel waits for the one before it there). A spin drawn
@@ -114,47 +127,53 @@ const drawSpin = (id, uid) =>
     await c.query('INSERT INTO wind_funds (arena, crew, milli) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [arena, crew, seedMilli(arena)]);
     const fund = Number((await c.query('SELECT milli FROM wind_funds WHERE arena = $1 AND crew = $2 FOR UPDATE', [arena, crew])).rows[0].milli);
     const t = playTurns(arena, now.odds, count, fund, () => crypto.randomInt(0, TOTAL));
-    const st = await statusOf(c, uid);
-    let goods = 0;
-    let gifts = 0;
-    let turned = 0;
-    const prizes = [];
-    for (const [s, times] of Object.entries(t.prizes)) {
-      const p = now.prizes[s];
-      const ref = `wind:${id}:${p.id}`;
-      if (p.kind === 'gift') {
-        await grantBagGift(c, uid, { giftId: p.id, count: times, source: 'wind', ref });
-        gifts += p.value * times;
-        prizes.push({ id: null, key: p.key, kind: p.kind, name: p.name, days: null, count: times, had: false, ask: false });
-        continue;
-      }
-      // Won more than once in a spin: one term, as long as all of them. What doesn't fit (theirs for good, or further
-      // ahead than a term may reach) is paid in coins at its price.
-      let n = times;
-      let got = null;
-      while (n && got === null) {
-        try {
-          got = await grantInTx(c, uid, p.item, { ref, source: 'wind', price: 0, mode: 'admin', days: p.days * n, origin: 'Rüzgâr' });
-        } catch (e) {
-          const why = e instanceof HttpError ? e.extra?.code : null;
-          if (why !== 'owned' && why !== 'too_far') throw e;
-          n = why === 'owned' ? 0 : n - 1;
-        }
-      }
-      goods += p.value * n;
-      turned += p.value * (times - n);
-      if (got === null) continue;
-      const days = p.days * n;
-      const prize = (await c.query('INSERT INTO wind_prizes (spin, user_id, sku, days, entitlement) VALUES ($1, $2, $3, $4, $5) RETURNING id', [id, uid, p.id, days, got])).rows[0];
-      const may = giftable(p.item);
-      prizes.push({ id: Number(prize.id), key: p.key, kind: p.kind, name: p.name, days, count: null, had: may && st.bySku.has(p.id), ask: may && !!p.ask });
-    }
     await c.query('UPDATE wind_funds SET milli = $3 WHERE arena = $1 AND crew = $2', [arena, crew, t.fund]);
-    const result = { slices: t.slices, wins: t.wins, best: bestOf(arena, t, now.values), prizes, turned, fund: [Math.floor(fund / 1_000), Math.floor(t.fund / 1_000)] };
-    return (
-      await c.query("UPDATE wind_spins SET state = 'drawn', coins = $2, jackpot = $3, goods = $4, gifts = $5, result = $6 WHERE id = $1 RETURNING *", [id, t.coins + turned, t.jackpot, goods, gifts, JSON.stringify(result)])
-    ).rows[0];
+    return writeDrawn(c, row, now, t, { fund: [Math.floor(fund / 1_000), Math.floor(t.fund / 1_000)] });
   });
+
+/** Writes what the turns `t` (playTurns) of spin `row` brought: the prizes into Çantam, then the outcome. → the row. */
+async function writeDrawn(c, row, now, t, extra) {
+  const { id, user_id: uid, arena } = row;
+  const st = await statusOf(c, uid);
+  let goods = 0;
+  let gifts = 0;
+  let turned = 0;
+  const prizes = [];
+  for (const [s, times] of Object.entries(t.prizes)) {
+    const p = now.prizes[s];
+    const ref = `wind:${id}:${p.id}`;
+    if (p.kind === 'gift') {
+      await grantBagGift(c, uid, { giftId: p.id, count: times, source: 'wind', ref });
+      gifts += p.value * times;
+      prizes.push({ id: null, key: p.key, kind: p.kind, name: p.name, days: null, count: times, had: false, ask: false });
+      continue;
+    }
+    // Won more than once in a spin: one term, as long as all of them. What doesn't fit (theirs for good, or further
+    // ahead than a term may reach) is paid in coins at its price.
+    let n = times;
+    let got = null;
+    while (n && got === null) {
+      try {
+        got = await grantInTx(c, uid, p.item, { ref, source: 'wind', price: 0, mode: 'admin', days: p.days * n, origin: 'Rüzgâr' });
+      } catch (e) {
+        const why = e instanceof HttpError ? e.extra?.code : null;
+        if (why !== 'owned' && why !== 'too_far') throw e;
+        n = why === 'owned' ? 0 : n - 1;
+      }
+    }
+    goods += p.value * n;
+    turned += p.value * (times - n);
+    if (got === null) continue;
+    const days = p.days * n;
+    const prize = (await c.query('INSERT INTO wind_prizes (spin, user_id, sku, days, entitlement) VALUES ($1, $2, $3, $4, $5) RETURNING id', [id, uid, p.id, days, got])).rows[0];
+    const may = giftable(p.item);
+    prizes.push({ id: Number(prize.id), key: p.key, kind: p.kind, name: p.name, days, count: null, had: may && st.bySku.has(p.id), ask: may && !!p.ask });
+  }
+  const result = { slices: t.slices, wins: t.wins, best: bestOf(arena, t, now.values), prizes, turned, ...extra };
+  return (
+    await c.query("UPDATE wind_spins SET state = 'drawn', coins = $2, jackpot = $3, goods = $4, gifts = $5, result = $6 WHERE id = $1 RETURNING *", [id, t.coins + turned, t.jackpot, goods, gifts, JSON.stringify(result)])
+  ).rows[0];
+}
 
 /** Pays a drawn spin's coins (0 closes its round in the wallet). Safe to repeat. */
 async function settleDrawn(row) {
@@ -190,7 +209,7 @@ async function undo(id) {
 
 /** What the page shows of a drawn spin. paid: its coins are in the balance told with it (else they are on their way). */
 const spinOut = (row, paid) => ({ paid, arena: row.arena, count: row.count, stake: row.stake, coins: Number(row.coins), jackpot: Number(row.jackpot), ...row.result });
-const answer = async (uid, row, paid = row?.settled) => ({ spin: row && spinOut(row, paid), funds: await fundsOf(uid), balance: balances.get(uid) ?? null });
+const answer = async (uid, row, paid = row?.settled) => ({ spin: row && spinOut(row, paid), funds: await fundsOf(uid), balance: balances.get(uid) ?? null, free: await freeNow(uid) });
 const seen = async (uid, ref) => (await db.query('SELECT * FROM wind_spins WHERE user_id = $1 AND ref = $2', [uid, ref])).rows[0];
 
 /** Spins being played by this process: `uid:ref` → the answer to come. A phone asking again waits for the same one. */
@@ -249,6 +268,35 @@ async function spin(s, b) {
   } finally {
     playing.delete(id);
   }
+}
+const FREE_USED = 'Bugünkü ücretsiz turunu kullandın; yarın yenisi gelir.';
+/** The day's free turn: all of it in one transaction, so it is either played and paid or still there. */
+async function spinFree(s, b) {
+  const { uid } = s;
+  const before = await seen(uid, b.ref);
+  if (before?.state === 'drawn') return answer(uid, before);
+  if (before) throw new HttpError(409, 'Bu tur alınmadı');
+  // As every bet: the launch still lives, the person may play, the game is open.
+  await wallet({ action: 'authenticate', token: b.token }).catch((e) => {
+    throw said(e);
+  });
+  if (!live().windFreeOn) throw refusal(409, 'Ücretsiz tur şu an yok.', { why: 'free_used' });
+  const now = arenaNow(FREE_ARENA);
+  if (!now) throw new HttpError(409, CLOSED);
+  const crew = await isCrew(db, uid);
+  const drawn = await tx(async (c) => {
+    await c.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [uid]);
+    const row = (
+      await c.query(`INSERT INTO wind_spins (user_id, ref, arena, count, stake, crew, free_day) VALUES ($1, $2, $3, 1, 0, $4, ${TODAY}) ON CONFLICT DO NOTHING RETURNING *`, [uid, b.ref, FREE_ARENA, crew])
+    ).rows[0];
+    if (!row) throw refusal(409, FREE_USED, { why: 'free_used' });
+    const done = await writeDrawn(c, row, now, playTurns(FREE_ARENA, FREE_ODDS, 1, 0, () => crypto.randomInt(0, TOTAL)), {});
+    if (Number(done.coins)) await creditCoins(c, uid, [{ channel: 'ugurlu', amount: Number(done.coins) }], WIND_FREE_REASON, `wind:free:${row.id}`);
+    return (await c.query('UPDATE wind_spins SET settled = true WHERE id = $1 RETURNING *', [row.id])).rows[0];
+  });
+  await wallet({ action: 'balance', token: b.token }).then((a) => balances.set(uid, a.balance), logErr('balance'));
+  prune();
+  return answer(uid, drawn, true);
 }
 /** Everything the wallet hasn't been told yet (after an error or a restart). Returns how many it told. */
 export async function settleDue(old = STUCK) {
@@ -329,18 +377,20 @@ export const windRoutes = {
         return [id, { price: a.price, open: !!now, slices, prizes: prizes.map(([slice, p]) => ({ slice: Number(slice), key: p.key, kind: p.kind, name: p.name, days: p.days ?? null })) }];
       }),
     );
-    return { counts: COUNTS, jackpot: JACKPOT, arenas, funds: await fundsOf(s.uid), balance: balances.get(s.uid) ?? null };
+    return { counts: COUNTS, jackpot: JACKPOT, arenas, funds: await fundsOf(s.uid), balance: balances.get(s.uid) ?? null, free: await freeNow(s.uid) };
   },
 
   async 'POST /api/wind/spin'(req) {
     const { b, s } = await session(req);
     if (typeof b.ref !== 'string' || !REF.test(b.ref)) throw new HttpError(400, 'Geçersiz istek kimliği');
     if (typeof b.arena !== 'string' || !Object.hasOwn(ARENAS, b.arena) || !COUNTS.includes(b.count)) throw new HttpError(400, 'Geçersiz tur');
+    const free = b.free === true;
+    if (free && (b.arena !== FREE_ARENA || b.count !== 1 || b.stake !== 0)) throw new HttpError(400, 'Geçersiz tur');
     const key = `${s.uid}:${b.ref}`;
     if (!jobs.has(key)) {
       jobs.set(
         key,
-        spin(s, b).finally(() => jobs.delete(key)),
+        (free ? spinFree(s, b) : spin(s, b)).finally(() => jobs.delete(key)),
       );
     }
     return jobs.get(key);
@@ -363,7 +413,7 @@ export const windRoutes = {
     } catch (e) {
       throw said(e);
     }
-    return { funds: await fundsOf(s.uid), balance: balances.get(s.uid) };
+    return { funds: await fundsOf(s.uid), balance: balances.get(s.uid), free: await freeNow(s.uid) };
   },
 
   /** What the wheel's prizes amount to in my Çantam now, wherever each came from. */
@@ -430,8 +480,9 @@ export const windRoutes = {
 
   /**
    * The panel's Rüzgâr Gülü: each wheel of a period (today, yesterday, 7d, 30d, month) as real people (the default), the
-   * tests or all played it: turns, players, coins taken, coins paid (the JACKPOT among them), what went out as Çarşı items
+   * tests or all played it with coins: turns, players, coins taken, coins paid (the JACKPOT among them), what went out as Çarşı items
    * and as gifts, and what all of it makes of what was taken; the JACKPOT now, the prizes and whether the wheel turns.
+   * `free`: the day's free turns apart (turns, players, and what they gave), which no wheel's share counts.
    */
   async 'GET /api/admin/wind/summary'(req, url) {
     const a = await auth(req);
@@ -442,15 +493,21 @@ export const windRoutes = {
     const WHO = { real: `NOT (coalesce(u.public_no::text, '') = ANY($1::text[])) AND ${notCrew('u.id')}`, test: `(u.public_no::text = ANY($1::text[]) OR ${crewSql('u.id')})`, all: 'cardinality($1::text[]) >= 0' };
     if (!Object.hasOwn(WHO, who)) throw new HttpError(400, 'Kimler real, test ya da all olmalı');
     const [from, to] = SUMMARY_PERIODS[period];
-    const [rows, funds] = await Promise.all([
+    const [rows, funds, gave] = await Promise.all([
       db.query(
         `SELECT w.arena, sum(w.count) AS turns, count(DISTINCT w.user_id) AS players, sum(w.stake) AS stakes, sum(w.coins) AS coins, sum(w.jackpot) AS jackpot,
                 count(*) FILTER (WHERE w.jackpot > 0) AS jackpots, sum(w.goods) AS goods, sum(w.gifts) AS gifts
            FROM wind_spins w JOIN users u ON u.id = w.user_id
-          WHERE w.state = 'drawn' AND w.created_at >= ${from} AND w.created_at < ${to} AND ${WHO[who]} GROUP BY w.arena`,
+          WHERE w.state = 'drawn' AND w.free_day IS NULL AND w.created_at >= ${from} AND w.created_at < ${to} AND ${WHO[who]} GROUP BY w.arena`,
         [testIdsOf(live().testIds) ?? []],
       ),
       db.query('SELECT arena, milli FROM wind_funds WHERE crew = false'),
+      db.query(
+        `SELECT count(*) AS turns, count(DISTINCT w.user_id) AS players, sum(w.coins) AS coins, sum(w.goods) AS goods, sum(w.gifts) AS gifts
+           FROM wind_spins w JOIN users u ON u.id = w.user_id
+          WHERE w.state = 'drawn' AND w.free_day IS NOT NULL AND w.created_at >= ${from} AND w.created_at < ${to} AND ${WHO[who]}`,
+        [testIdsOf(live().testIds) ?? []],
+      ),
     ]);
     const by = new Map(rows.rows.map((r) => [r.arena, r]));
     const fund = new Map(funds.rows.map((r) => [r.arena, Number(r.milli)]));
@@ -466,6 +523,7 @@ export const windRoutes = {
       who,
       on: gamesOn(),
       housePct: live().windHousePct,
+      free: { on: !!live().windFreeOn, turns: n(gave.rows[0].turns), players: n(gave.rows[0].players), coins: n(gave.rows[0].coins), goods: n(gave.rows[0].goods), gifts: Math.round(n(gave.rows[0].gifts) * GIFT_COST) },
       arenas: Object.keys(ARENAS).map((id) => {
         const now = arenaNow(id);
         return {
