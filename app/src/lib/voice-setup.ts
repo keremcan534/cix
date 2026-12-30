@@ -8,7 +8,7 @@ import { createLiveKitEngine } from '@/lib/livekit-engine';
 import { watchSounds } from '@/lib/other-sound';
 import { watchOutsideCalls } from '@/lib/outside-call';
 import { engineEvent, getSession, phoneCall, setEngine, watchSession } from '@/lib/room-session';
-import { audioInBackground, checkCallMode, ensureWebRtc, holdAudio, micStarted, releaseAudio } from '@/lib/webrtc-globals';
+import { audioInBackground, checkCallMode, ensureWebRtc, holdAudio, micStarted, releaseAudio, watchRoomVoices } from '@/lib/webrtc-globals';
 import { watchOtherMics } from '../../modules/similar-room-service';
 
 export function setupVoice(name: () => string) {
@@ -38,23 +38,28 @@ export function setupVoice(name: () => string) {
     if (now) sounds.start();
     else sounds.stop();
   });
-  setEngine(
-    createLiveKitEngine({
-      url,
-      // Rooms are joined as the signed-in server user; the first room signs this device in if needed.
-      getToken: async (room) => {
-        await ensureSignedIn(name());
-        return voiceToken(room);
-      },
-      onError: (m) => console.warn(`[ses] ${m}`),
-      onEvent: engineEvent,
-      attachAudio: false,
-      onRoomOpen: () => holdAudio('room'),
-      onRoomClosed: () => releaseAudio('room'),
-      onCamera: effectsOnNewCameras,
-      backgroundAudio: audioInBackground,
-      onMicStarted: micStarted,
-      shareMic: watchOtherMics,
-    }),
-  );
+  const engine = createLiveKitEngine({
+    url,
+    // Rooms are joined as the signed-in server user; the first room signs this device in if needed.
+    getToken: async (room) => {
+      await ensureSignedIn(name());
+      return voiceToken(room);
+    },
+    onError: (m) => console.warn(`[ses] ${m}`),
+    onEvent: engineEvent,
+    attachAudio: false,
+    onRoomOpen: () => holdAudio('room'),
+    onRoomClosed: () => releaseAudio('room'),
+    onCamera: effectsOnNewCameras,
+    backgroundAudio: audioInBackground,
+    onMicStarted: micStarted,
+    shareMic: watchOtherMics,
+  });
+  watchRoomVoices({
+    due: () => engine.voicesDue?.() ?? false,
+    rejoin: () => engine.rejoin?.(),
+    // The phone is the call's until it is over: nothing is brought back before.
+    calling: () => getSession().session?.interruption === 'phone_call',
+  });
+  setEngine(engine);
 }

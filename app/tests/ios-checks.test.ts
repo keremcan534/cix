@@ -90,6 +90,17 @@ describe('iPhone denetimi', () => {
     assert.ok(pkg.dependencies['expo-image'], 'expo-image bağımlılıklarda');
   });
 
+  test('hareketli çerçeve açılana kadar sabit çerçeve durur (odaya dönünce fotoğraflar çerçevesiz, küçük kalıyordu)', () => {
+    const fa = src('components/fx/frame-art.tsx');
+    assert.match(src('components/moving-image.tsx'), /<ExpoImage [^\n]*onDisplay=\{onDisplay\}/);
+    assert.match(fa, /const waits = MOVES_WITH_EXPO_IMAGE && moving && shownArt !== art;/, 'yalnız iPhone’da');
+    assert.match(fa, /\{\(!moving \|\| waits\) && \(\s*<Animated\.Image\s+key="still"/);
+    assert.match(fa, /<MovingImage source=\{art\.motion!\} key="moving" [^\n]*onDisplay=\{onShown\}/);
+    assert.match(fa, /<SheetFrame key="moving" [^\n]*onShown=\{MOVES_WITH_EXPO_IMAGE \? onShown : undefined\}/);
+    assert.match(fa, /if \(!moving && shownArt\) setShownArt\(null\);/, 'durup yeniden oynayınca da');
+    assert.match(fa, /setTimeout\(onShown, SHOWN_LATEST_MS\)/, 'yüklendi haberi gelmezse en geç 1,5 sn sonra kalkar');
+  });
+
   test('ağdan gelen fotoğraf iPhone’da saydam kalmaz (yüklendi haberi gelmese de görünür)', () => {
     const ph = src('components/photo.tsx');
     assert.match(ph, /export const FADES_IN = Platform\.OS !== 'ios';/);

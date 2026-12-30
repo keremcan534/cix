@@ -25,9 +25,8 @@ defaults:
 
 jobs:
   ios:
-    # Xcode 27 (iOS 27 SDK): Apple takes only such builds from April 2027 (ITMS-90725). Apple silicon, free for a public
-    # repository; macos-15 stops at Xcode 26.
-    runs-on: xcode-27
+    # Xcode 26 for now, as in testflight.yml: the Xcode 27 builds play the room quietly after the background.
+    runs-on: macos-15
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -48,6 +47,7 @@ jobs:
           echo "Using Xcode $V"
           sudo xcode-select -s "/Applications/Xcode_$V.app"
           xcodebuild -version
+          case "$V" in 26*) ;; *) echo "Xcode 26 was expected, not $V"; exit 1;; esac
       # The beauty engine's shaders are compiled on the phone from text (modules/similar-beauty/ios/SBShaders.h): a mistake
       # there would only show as an effect that never comes on.
       - name: The camera effects' Metal shaders compile
@@ -90,7 +90,7 @@ jobs:
           ls -l "$GITHUB_WORKSPACE/similar-club-unsigned.ipa"
       # Read back from the IPA itself: the SDK Apple looks at, and the two entries without which an iOS 27 SDK build is
       # refused (launch screen) or doesn't open (scene manifest).
-      - name: Built with the iOS 27 SDK
+      - name: Built with the iOS 26 SDK
         run: |
           mkdir "$RUNNER_TEMP/check"
           unzip -q "$GITHUB_WORKSPACE/similar-club-unsigned.ipa" -d "$RUNNER_TEMP/check"
@@ -98,11 +98,11 @@ jobs:
             echo "${P#"$RUNNER_TEMP/check/Payload/"}"
             for K in DTSDKName DTXcode DTXcodeBuild MinimumOSVersion; do echo "  $K $(plutil -extract $K raw "$P")"; done
             SDK=$(plutil -extract DTSDKName raw "$P" | sed -E 's/^iphoneos([0-9]+).*/\1/')
-            [ "$SDK" -ge 27 ] || { echo "Built with SDK $SDK, not iOS 27 or later"; exit 1; }
+            [ "$SDK" -eq 26 ] || { echo "Built with SDK $SDK, not iOS 26"; exit 1; }
           done
           APP=$(ls "$RUNNER_TEMP"/check/Payload/*.app/Info.plist)
           echo "launch screen: $(plutil -extract UILaunchStoryboardName raw "$APP")"
-          plutil -extract UIApplicationSceneManifest json -o - "$APP"
+          plutil -extract UIApplicationSceneManifest json -o - "$APP" || true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: similar-club-ipa

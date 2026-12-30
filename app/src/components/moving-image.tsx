@@ -14,12 +14,14 @@ type Props = {
   resizeMode?: 'contain' | 'cover';
   pointerEvents?: 'none' | 'auto';
   accessibilityIgnoresInvertColors?: boolean;
+  /** iPhone: the picture is on screen. Until then its place is empty: whoever has a still one keeps it there. */
+  onDisplay?: () => void;
 };
 
 /** Whether this phone draws moving pictures with expo-image (iOS) rather than React Native's Image. */
 export const MOVES_WITH_EXPO_IMAGE = Platform.OS === 'ios';
 
-export function MovingImage({ source, style, resizeMode = 'contain', pointerEvents, accessibilityIgnoresInvertColors }: Props) {
+export function MovingImage({ source, style, resizeMode = 'contain', pointerEvents, accessibilityIgnoresInvertColors, onDisplay }: Props) {
   if (!MOVES_WITH_EXPO_IMAGE) return <Image source={source} style={style} resizeMode={resizeMode} pointerEvents={pointerEvents} accessibilityIgnoresInvertColors={accessibilityIgnoresInvertColors} />;
-  return <ExpoImage source={source} style={style} contentFit={resizeMode} autoplay cachePolicy="memory-disk" transition={0} pointerEvents={pointerEvents} accessibilityIgnoresInvertColors={accessibilityIgnoresInvertColors} />;
+  return <ExpoImage source={source} style={style} contentFit={resizeMode} autoplay cachePolicy="memory-disk" transition={0} onDisplay={onDisplay} pointerEvents={pointerEvents} accessibilityIgnoresInvertColors={accessibilityIgnoresInvertColors} />;
 }
