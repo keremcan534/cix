@@ -180,7 +180,7 @@ oda susturmasının kanıtı oda, veren ve gerekçedir. Liste (`GET /api/admin/a
 - Ajans açıklaması kaydet düğmesi olmadığı için alandan çıkınca denetlenir; aynı metinle alana girip çıkmak yeni
   ret saymaz (`fieldRefusal`), metin değişince yeniden sayılır.
 - Oda sohbeti sunucudan geçmez (LiveKit veri kanalı): oradaki ret yalnızca uygulamada yapılır ve sunucuya
-  uygulamanın kendi bildirimiyle (`POST /api/contact/refusals`, Aralık 2026'dan beri metin ve oda ile) sayılır. Filtreyi ya da bildirimi atlayan
+  uygulamanın kendi bildirimiyle (`POST /api/contact/refusals`, Aralık 2026'dan beri metin ve oda ile, 1.2.11'den sonraki sürümlerde özel mesajın alıcısıyla) sayılır. Filtreyi ya da bildirimi atlayan
   değiştirilmiş bir uygulama oda sohbetine iletişim bilgisi yazabilir ve bu yüzden sayılmaz, susturulmaz. Susturma
   başladıktan sonra ise oda sohbeti sunucuda kapanır (LiveKit veri izni). Sunucunun kendi denetlediği yerler
   (DM, profil, oda adı ve duyurusu, ajans, Jeton Noktası notu) bu sınırın dışındadır.

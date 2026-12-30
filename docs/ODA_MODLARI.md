@@ -23,13 +23,14 @@ Bu belge "Sahne Düzeni" çalışmasının uygulamasını ve teslim notlarını 
 | Sekme | Yerleşimler (mikrofon · OdaLv) |
 |---|---|
 | Ses | 2·1, 5 PK·1, 6·1, 6 (ızgara)·1, 6 PK takım·1, 9 PK·1, 9 PK takım·1, 11·1, 12 PK takım·1, 13 PK·4, 15 PK takım·1, 15·5, 16 PK·6, 20·7, 24·8, 30·9 |
-| Video | 5·5, 6 (büyük video + yan mikrofonlar)·5, 6 (2 video)·6, 7·7, 8·5, 8 (4 video)·7, 10 (büyük video + yan)·5, 10 (6 video)·8, 11·6, 12·7, 13·8, 15·9 |
+| Video | 1 kamera: 5, 6 (yan mikrofonlu), 8, 10 (yan mikrofonlu)·4 — 2 kamera: 6, 11·5 — 3 kamera: 7, 12·6 — 4 kamera: 8, 13·7 — 5 kamera: 9·8 — 6 kamera: 10, 15·9 — 7 kamera: 12·10 — 8 kamera: 13·11 — 9 kamera: 14·12 — 10 kamera: 15·13 — 11 kamera: 15·14 — 12 kamera: 15·15 |
 | Sinema Salonu | 2·2, 3·2, 4·2, 7·5 (üstte ortak ekran, altta mikrofonlar) |
 | Çift Odası | Randevu 5·1 (sunucu + iki ana katılımcı + 2), Düğün 10·3 (iki büyük ana yuva + 8) |
 
 - Kapasite her zaman şemadaki yuva sayısıdır (test). Aynı kapasitede birden çok yerleşim vardır (Ses 6 ×3, Video 6 ×2, 8 ×2, 10 ×2).
 - Video modundaki turkuaz kutular **görüntülü yuvalardır** (kamerası açılabilen mikrofon yuvaları) ve kapasiteye dahildir. Ortak YouTube ekranı Video'da isteğe bağlıdır (video açılınca görünür), Sinema Salonu'nda her zaman vardır.
 - **Görüntülü mikrofonlar ne zaman açık** (sahipler, 24 Aralık 2026): panel › Canlı ayarlar › Oda kuralları › Görüntülü mikrofonlar. Düğme (`room_video_on`) Kapalı iken Video düzenlerinde "Yakında" yazar. **Kendiliğinden açılma günü** (`room_video_from`, tür `date`, en erken yarın) yazılıysa sunucu o gün İstanbul saatiyle 00.00'da düğmeyi kendisi Açık yapar ve günü siler (`live-settings.mjs` `openVideoOnDay`); sonradan kapatmak için düğme yeter. Uygulama düğmeyi sunucudan okur (`videoSeats`), yeni sürüm gerekmez. Açıldıktan sonra oda seviyesi şartı (Lv.5–9) yine geçerlidir.
+- **Kamera hakkı** (sahipler, 30 Aralık 2026): Lv.4 ile 1 kamera, her seviyede 1 fazla, Lv.15 ile 12 (`camerasAt`). Oda Seviyesi ekranı aynı kaynaktan yazar. Odada 7 ve üstü kamera açıkken her telefon ötekilerin küçük görüntüsünü (180p) alır (`lib/live/room-cams` `smallCams`). Yeni düzenleri eski sürümler tanımaz; oda onlarda klasik düzende görünür.
 - **Güzellik ve filtre** ([`GUZELLIK.md`](GUZELLIK.md)): görüntülü yuvada kendi görüntünün köşesindeki ✨ ya da koltuk menüsü; kamera kapalıyken de önden denenir.
 - "Kilitli" saklanmaz: oda seviyesi `minimumRoomLevel`'ın altındaysa veya gereken özellik (`youtube`, `camera`) yoksa hesaplanır. Kartta da domain'de de aynı `layoutAccess` kullanılır.
 - **Varsayımlar:** 30 mikrofonlu düzen Lv.9, 11 mikrofonlu düzen Lv.1 kabul edildi. PK takım yerleşimlerinin yuva dağılımı (ör. 9 = sunucu + 4 kırmızı + 4 mavi) kapasiteyle tutarlı olacak şekilde seçildi. Seviyeler başlangıç değerleridir.
