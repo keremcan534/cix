@@ -20,12 +20,6 @@ export function maxMsOf(seconds: unknown): number {
 /** Whether a finger that moved (dx, dy) from where it pressed has slid far enough to drop the recording. */
 export const slidOff = (dx: number, dy: number) => dx <= -CANCEL_PX || dy <= -CANCEL_PX;
 
-/** What letting go does: drop it (slid off), nothing but a hint (too short: a tap), or send it. */
-export function onRelease(tookMs: number, slid: boolean): 'cancel' | 'short' | 'send' {
-  if (slid) return 'cancel';
-  return tookMs < VOICE_MIN_MS ? 'short' : 'send';
-}
-
 /** A length as 0:07 / 1:00. */
 export function clock(ms: number) {
   const s = Math.max(0, Math.round((Number.isFinite(ms) ? ms : 0) / 1000));

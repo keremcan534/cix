@@ -33,6 +33,8 @@ import { GIFTS } from '@/data/mock';
 import { showAlert } from '@/lib/alert';
 import { ApiError, translateFamilyLine } from '@/lib/api';
 import { mixWithVoices } from '@/lib/audio-mode';
+import { tellCut } from '@/lib/voice-cut';
+import { createTake, takeEnd, type Take } from '@/lib/voice-take';
 import { takeTurn } from '@/lib/dm-voice-core';
 // A line's time as HH:MM without Intl (about 1 ms a call on Hermes, once per line on every redraw).
 import { clockOf } from '@/lib/dm-thread';
@@ -879,18 +881,18 @@ function VoiceBar({ onCancel, onDone }: { onCancel: () => void; onDone: (uri: st
   const recorder = useAudioRecorder(PRESET);
   const [ms, setMs] = useState(0);
   const [ready, setReady] = useState(false);
-  const started = useRef(0);
+  const take = useRef<Take | null>(null);
   const done = useRef(false);
 
   useEffect(() => {
     let on = true;
     (async () => {
       try {
-        mixWithVoices();
-        await recorder.prepareToRecordAsync();
-        recorder.record();
-        started.current = Date.now();
+        const t = createTake(recorder, mixWithVoices);
+        await t.start();
+        take.current = t;
         if (on) setReady(true);
+        else void t.stop();
       } catch {
         showAlert('Kayıt başlamadı', 'Mikrofon şu an kullanılamıyor. Başka bir uygulama kullanıyorsa kapatıp tekrar dene.');
         onCancel();
@@ -898,7 +900,7 @@ function VoiceBar({ onCancel, onDone }: { onCancel: () => void; onDone: (uri: st
     })();
     return () => {
       on = false;
-      if (recorder.isRecording) void recorder.stop().catch(() => {});
+      if (!done.current) void take.current?.stop();
     };
     // Once, when the bar opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -907,25 +909,23 @@ function VoiceBar({ onCancel, onDone }: { onCancel: () => void; onDone: (uri: st
   const finish = async (send: boolean) => {
     if (done.current) return;
     done.current = true;
-    const took = Math.round(recorder.currentTime * 1000) || Date.now() - started.current;
-    try {
-      await recorder.stop();
-    } catch {
-      // No file: said below.
-    }
+    const end = await take.current?.stop();
     if (!send) return onCancel();
-    const uri = recorder.uri;
-    if (!uri) return (showAlert('Kayıt alınamadı', 'Ses kaydı alınamadı. Tekrar dene.'), onCancel());
-    if (took < VOICE_MIN_MS) return (showAlert('Çok kısa', 'Sesli mesaj en az 1 saniye olmalı.'), onCancel());
-    onDone(uri);
+    if (!end?.uri) return (showAlert('Kayıt alınamadı', 'Ses kaydı alınamadı. Tekrar dene.'), onCancel());
+    const what = takeEnd(end, VOICE_MIN_MS);
+    if (what === 'short') return (showAlert('Çok kısa', 'Sesli mesaj en az 1 saniye olmalı.'), onCancel());
+    if (what === 'cut') return (tellCut('family', end), onCancel());
+    onDone(end.uri);
   };
 
   useEffect(() => {
     if (!ready) return;
     const t = setInterval(() => {
-      const now = Math.round(recorder.currentTime * 1000) || Date.now() - started.current;
-      setMs(now);
-      if (now >= VOICE_MAX_MS) void finish(true);
+      void take.current?.look().then(({ state, ms: now }) => {
+        if (done.current) return;
+        setMs(now);
+        if (state === 'lost' || now >= VOICE_MAX_MS) void finish(true);
+      });
     }, 150);
     return () => clearInterval(t);
     // finish reads refs only.
