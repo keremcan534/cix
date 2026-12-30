@@ -10,6 +10,7 @@ import { Image, Modal, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Switch } from '@/components/luxe-switch';
+import { usePhotoPicker } from '@/components/photo-picker';
 import { ThemePreview, ThemeThumb } from '@/components/events/event-preview';
 import { KeyboardAvoid } from '@/components/keyboard-avoid';
 import { Text, TextInput } from '@/components/text';
@@ -78,9 +79,10 @@ export function EventFormView({ meta, room: roomId, edit, onClose, onSaved }: Pr
   };
   const shift = (by: number) => setStart((s) => Math.max(earliest, s + by));
 
+  const photo = usePhotoPicker();
   const pick = async () => {
     try {
-      const img = await pickRoomPicture(COVER);
+      const img = await pickRoomPicture(COVER, photo.pick);
       if (img) {
         setPicked(img);
         setCover(img.uri);
@@ -305,6 +307,7 @@ export function EventFormView({ meta, room: roomId, edit, onClose, onSaved }: Pr
           />
         )}
       </KeyboardAvoid>
+      {photo.sheet}
     </Modal>
   );
 }

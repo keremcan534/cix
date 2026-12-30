@@ -226,6 +226,8 @@ export function setCallCamera(on: boolean) {
     .then(() => (on && beautify(r), refresh(r)))
     .catch(() => room === r && patch({ camOn: !on }));
 }
+/** My camera is on in a video call now. */
+export const callCameraOn = () => !!room && videoCall && state.camOn;
 /** Front or back camera. */
 export function flipCallCamera() {
   const r = room;

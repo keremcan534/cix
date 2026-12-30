@@ -11,6 +11,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, View, type ImageSourcePropType } from 'react-native';
 
 import { Icon3D } from '@/components/Icon3D';
+import { usePhotoPicker } from '@/components/photo-picker';
 import { MovingImage } from '@/components/moving-image';
 import { Photo } from '@/components/photo';
 import { useTierName } from '@/components/rank/rank-badge';
@@ -80,6 +81,8 @@ type Ctl = {
   pickOwned: (pick: string) => void;
   /** A paid background at the price and days the shelf showed (`days` null: for good). */
   buy: (sku: string, price: number, days: number | null) => void;
+  /** Kamera / Galeri, drawn in the open screen's own window (components/photo-picker). */
+  photoSheet: ReactNode;
   /** Lets the person choose a picture, cut to the stage's shape; null when they backed out or it failed. */
   choose: (size: { width: number; height: number }) => Promise<PickedImage | null>;
   useCustom: (img: PickedImage, price: number, done: () => void) => void;
@@ -173,7 +176,9 @@ export function useRoomLook(o: {
     showAlert('Yetersiz jeton', `Bu süsleme ${fmt(price)} jeton. Cüzdan’dan jeton yükleyebilirsin.`);
     return true;
   };
+  const photo = usePhotoPicker();
   const ctl: Ctl = {
+    photoSheet: photo.sheet,
     view,
     error,
     busy,
@@ -195,7 +200,7 @@ export function useRoomLook(o: {
         : demo('Ücretli oda süslemesi aldı', `Oda süslemesi: ${backgroundName({ kind: 'paid', id: sku, url: null })}`, demoBuy(myRoom.decor, sku, Date.now())),
     choose: async (size) => {
       try {
-        return await pickRoomPicture(size);
+        return await pickRoomPicture(size, photo.pick);
       } catch (e) {
         showAlert('Görsel kullanılamadı', message(e));
         return null;
@@ -254,6 +259,7 @@ function Frame({ visible, onClose, onShow, title, ctl, children }: { visible: bo
     <Modal visible={visible} animationType="slide" onRequestClose={onClose} onShow={onShow}>
       <MotionCover>
       <ModalSafeArea style={s.screen}>
+        {visible && ctl.photoSheet}
         <View style={s.topBar}>
           <Pressable onPress={onClose} hitSlop={10} accessibilityLabel="Geri">
             <Ionicons name="chevron-back" size={26} color="#fff" />

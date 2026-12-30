@@ -16,12 +16,12 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from '@/lib/router';
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import * as ImagePicker from 'expo-image-picker';
 import { ActivityIndicator, AppState, FlatList, Image, Keyboard, Platform, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 import { KeyboardAvoid } from '@/components/keyboard-avoid';
 import { onWebEnter } from '@/lib/enter-sends';
 
 import { ActionSheet, type SheetOption } from '@/components/ActionSheet';
+import { usePhotoPicker } from '@/components/photo-picker';
 import { PhotoViewer } from '@/components/photo-viewer';
 import { useReport } from '@/components/report-sheet';
 import { LineReportSheet, type LineReport } from '@/components/line-report-sheet';
@@ -380,6 +380,7 @@ export function ChatThread({
   const freeOpen = !!pair?.photo?.open;
   const photoOpen = freeOpen || paidPrice > 0;
   const [photoChoice, setPhotoChoice] = useState(false);
+  const photo = usePhotoPicker();
   const photoTap = () => {
     if (paidPrice > 0 && !sendingPhoto && !isBlocked && !missing) return setPhotoChoice(true);
     void sendPhoto(false);
@@ -397,11 +398,11 @@ export function ChatThread({
     }
     const to = toServer(user.id);
     if (!to) return;
-    const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.7 });
-    if (picked.canceled || !picked.assets?.[0]) return;
+    const picked = await photo.pick({ quality: 0.7 });
+    if (!picked) return;
     setSendingPhoto(true);
     try {
-      const url = await uploadPhoto('dm', picked.assets[0]);
+      const url = await uploadPhoto('dm', picked);
       // With the price this chat showed when the photo was chosen: a moved one is refused and nothing is taken.
       await sendSafely(to, { photo: url }, { paid });
       setReplying(null);
@@ -817,6 +818,7 @@ export function ChatThread({
         ]}
         onClose={() => setPhotoChoice(false)}
       />
+      {photo.sheet}
       <ActionSheet
         visible={payOpen && payInfo !== null}
         title="Ödeme bilgisi gönder"
