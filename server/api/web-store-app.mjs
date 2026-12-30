@@ -31,7 +31,7 @@
 import crypto from 'node:crypto';
 
 import { HttpError, allow, auth, clientIp, db, env, liveBan, newSession, readJson, sha, STORE_SESSION_DAYS } from './core.mjs';
-import { popularPacks } from './pack-popular.mjs';
+import { popularCoins } from './pack-popular.mjs';
 import { storeCookie, storeUserOrNull } from './web-store-routes.mjs';
 import { ORDER_NO } from './web-store-rules.mjs';
 import { STORE_ROOT, activePackages, checkOrder, createOrder, customView, orderView, packageView, refuse, storeHome, storeSettings, storeState } from './web-store.mjs';
@@ -64,10 +64,11 @@ export const storeAppRoutes = {
     if (url.searchParams.get('inApp') !== '1' || !(await cardStoreOn(req))) return { on: false };
     const { s } = await storeSettings();
     const home = storeHome(req);
-    const popular = await popularPacks('card');
+    const onSale = await activePackages();
+    const popular = await popularCoins(onSale.map((p) => Number(p.coins)));
     return {
       on: true,
-      packages: (await activePackages()).filter((p) => Number(p.price_kurus) <= s.limits.orderMaxKurus).map((p) => ({ ...packageView(p), ...(popular.has(p.code) ? { popular: true } : {}) })),
+      packages: onSale.filter((p) => Number(p.price_kurus) <= s.limits.orderMaxKurus).map((p) => ({ ...packageView(p), ...(popular.has(Number(p.coins)) ? { popular: true } : {}) })),
       custom: customView(s),
       // The terms a purchase accepts: the version goes back with the order, the pages open in the app's own window.
       legal: { version: s.legal.version, termsUrl: `${home}/legal/kosullar`, saleUrl: `${home}/legal/mesafeli-satis` },

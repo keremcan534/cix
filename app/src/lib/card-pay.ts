@@ -5,7 +5,7 @@
 
 /** What is bought: a pack of the shop, or an amount the person wrote (code 'custom'). */
 export type CardPick = { code: string; coins: number; bonusCoins: number; priceKurus: number; currency: string };
-/** A pack on the shelf. `popular`: most people buy it, by the server's count (server/api/pack-popular.mjs). */
+/** A pack on the shelf. `popular`: people really buy it, by the server's count (server/api/pack-popular.mjs). */
 export type CardPack = CardPick & { popular?: boolean };
 export type CardCustom = { per1000Kurus: number; minCoins: number; maxCoins: number; bonusOverCoins: number; bonusPercent: number };
 export type CardShop = { packs: CardPack[]; custom: CardCustom | null; legal: { version: string; termsUrl: string; saleUrl: string } };

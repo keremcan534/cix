@@ -96,27 +96,48 @@ describe('Uygulamada kredi kartı seçeneği', () => {
     assert.match(tab.legal.saleUrl, /\/legal\/mesafeli-satis$/);
   });
 
-  test('Popüler şeridi gerçek satıştan: kişi sayısına göre ilk iki paket; iade, deneme ve tek kişinin alımı sayılmaz', async () => {
-    const [x, y, z] = [await buyer(h, 'Popüler Bir'), await buyer(h, 'Popüler İki'), await buyer(h, 'Popüler Üç')];
+  test('Popüler şeridi gerçek satıştan: Google Play, kart ve Coins Bank birlikte, en çok kişinin aldığı dört miktar', async () => {
+    const people = [];
+    for (const name of ['Bir', 'İki', 'Üç', 'Dört', 'Beş']) people.push(await buyer(h, `Popüler ${name}`));
+    const some = (k) => people.slice(0, k);
     let n = 0;
-    const sold = (who, product, extra = {}) =>
-      q('INSERT INTO purchases (user_id, platform, product_id, transaction_id, coins, status, sandbox) VALUES ($1, $2, $3, $4, 100, $5, $6)', [who.user.id, extra.platform ?? 'android', product, `populer${++n}`, extra.status ?? 'credited', extra.sandbox ?? false]);
-    const marked = async () => (await h.call('GET', '/api/catalog'))[1].packs.filter((p) => p.popular).map((p) => p.productId);
+    const sold = async (coins, who, x = {}) => {
+      for (const p of who)
+        await q('INSERT INTO purchases (user_id, platform, product_id, transaction_id, coins, status, sandbox) VALUES ($1, $2, $3, $4, $5, $6, $7)', [p.user.id, x.platform ?? 'android', `p_${coins}`, `populer${++n}`, coins, x.status ?? 'credited', x.sandbox ?? false]);
+    };
+    const bank = async (coins, who, kind = 'bank_sale') => {
+      const ids = [];
+      for (const p of who) ids.push((await q('INSERT INTO coin_transfers (kind, from_user, to_user, coins, actor, ref) VALUES ($1, $2, $3, $4, $2, $5) RETURNING id', [kind, admin.user.id, p.user.id, coins, `populer${++n}`]))[0].id);
+      return ids;
+    };
+    const marked = async () => (await h.call('GET', '/api/catalog'))[1].packs.filter((p) => p.popular).map((p) => p.coins);
+    const onCard = async () => (await h.call('GET', '/api/wallet/card-store?inApp=1', null, ada.session))[1].packages.filter((p) => p.popular).map((p) => p.coins);
     assert.deepEqual(await marked(), [], 'satış yokken şerit yok');
-    // One person's many buys, a refund, a sandbox and a test purchase: none makes a pack popular.
-    for (let i = 0; i < 5; i++) await sold(x, 'coins_5000');
-    for (const who of [x, y]) await sold(who, 'coins_10000', { status: 'refunded' });
-    for (const who of [x, y]) await sold(who, 'coins_15000', { sandbox: true });
-    for (const who of [x, y]) await sold(who, 'coins_20000', { platform: 'test' });
+    // None of these makes a pack popular: refunds, sandbox, test, stock sold to a bank, one person's many buys, a sale taken back.
+    await sold(15_000, some(5), { status: 'refunded' });
+    await sold(20_000, some(5), { sandbox: true });
+    await sold(30_000, some(5), { platform: 'test' });
+    await bank(50_000, some(5), 'wholesale');
+    await sold(7_500, [people[0], people[0], people[0], people[1]]);
+    const back = await bank(50_000, some(3), 'admin_load');
+    for (const id of back) await q("INSERT INTO coin_transfers (kind, from_user, to_user, coins, actor, ref, reverses) VALUES ('admin_reverse', $1, $1, 50000, $1, $2, $3)", [admin.user.id, `populer${++n}`, id]);
+    // An amount no shelf has.
+    await bank(4_550, some(5));
     assert.deepEqual(await marked(), []);
-    for (const who of [x, y, z]) await sold(who, 'coins_2500');
-    for (const who of [x, y]) await sold(who, 'coins_1000', { platform: 'ios' });
-    await sold(x, 'coins_7500');
-    await sold(z, 'coins_1000');
-    for (const who of [x, y]) await sold(who, 'coins_30000');
-    assert.deepEqual((await marked()).sort(), ['coins_1000', 'coins_2500'], 'en çok kişinin aldığı iki paket');
-    // The card counts its own orders, not the stores' purchases.
-    assert.deepEqual((await h.call('GET', '/api/wallet/card-store?inApp=1', null, ada.session))[1].packages.filter((p) => p.popular), []);
+    // The ways of buying add up: a third person at the Coins Bank makes it popular on both tabs.
+    await sold(10_000, some(1));
+    await sold(10_000, [people[1]], { platform: 'web' });
+    assert.deepEqual(await marked(), []);
+    await bank(10_000, [people[2]]);
+    assert.deepEqual([await marked(), await onCard()], [[10_000], [10_000]]);
+    await sold(1_000, some(5));
+    await sold(2_500, some(4), { platform: 'ios' });
+    await bank(5_000, some(4));
+    await sold(7_500, [people[2]]);
+    // Five that enough people bought: the four with the most; 7.500 has more sales than 10.000 at as many people.
+    assert.deepEqual((await marked()).sort((a, b) => a - b), [1_000, 2_500, 5_000, 7_500]);
+    await bank(10_000, some(4));
+    assert.deepEqual((await marked()).sort((a, b) => a - b), [1_000, 2_500, 5_000, 10_000]);
   });
 
   test('uygulama içinde sipariş: yalnız Android, Google jetonu, onay ve gösterilen fiyatla', async () => {

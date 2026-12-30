@@ -1,35 +1,37 @@
-// Jeton Yükle's "Popüler" ribbon: the coin packs most people really bought, counted from the paid orders (owners, 30
-// Dec 2026), never written by hand, so the word is always true. Counted by people first, then by sales: one person
-// buying the same pack many times doesn't make it popular. The stores (Google Play and the App Store) and the card are
-// counted apart. Refunded, sandbox and test purchases don't count.
+// Jeton Yükle's "Popüler" ribbon: which coin amounts people really buy, counted from the paid sales (owners, 30 Dec
+// 2026), never written by hand, so the word is always true. Every way of buying counts together: Google Play, the App
+// Store, the card and the Coins Banks' sales of exactly that many coins; so the ribbon is the same on every tab. By
+// people first: one person buying the same amount many times doesn't make it popular. Refunded, taken back, sandbox
+// and test purchases don't count.
 import { db, env } from './core.mjs';
 
 const KEEP_MS = Number(env.POPULAR_PACKS_CACHE_MS ?? 3_600_000);
 /** At most this many packs carry the ribbon, and only one that this many people bought. */
-export const POPULAR_MAX = 2;
-export const POPULAR_MIN_PEOPLE = 2;
+export const POPULAR_MAX = 4;
+export const POPULAR_MIN_PEOPLE = 3;
 
-const SQL = {
-  store: `SELECT product_id AS code FROM purchases
-           WHERE status = 'credited' AND NOT sandbox AND platform IN ('android', 'ios') AND product_id LIKE 'coins\\_%'
-           GROUP BY product_id HAVING count(DISTINCT user_id) >= $1 ORDER BY count(DISTINCT user_id) DESC, count(*) DESC, min(coins) LIMIT $2`,
-  card: `SELECT package_code AS code FROM store_orders
-          WHERE status = 'credited' AND NOT sandbox AND package_code <> 'custom'
-          GROUP BY package_code HAVING count(DISTINCT user_id) >= $1 ORDER BY count(DISTINCT user_id) DESC, count(*) DESC, min(coins) LIMIT $2`,
-};
-const kept = { store: null, card: null };
+const SQL = `SELECT coins::int AS coins FROM (
+    SELECT user_id AS who, coins FROM purchases WHERE status = 'credited' AND NOT sandbox AND platform IN ('android', 'ios', 'web')
+    UNION ALL
+    SELECT t.to_user, t.coins FROM coin_transfers t
+     WHERE t.kind IN ('bank_sale', 'admin_load') AND t.coins <= 1000000 AND NOT EXISTS (SELECT 1 FROM coin_transfers x WHERE x.reverses = t.id)
+  ) sold GROUP BY coins HAVING count(DISTINCT who) >= $1 ORDER BY count(DISTINCT who) DESC, count(*) DESC, coins`;
+let kept = null;
 
-/** The popular packs of `kind` ('store': product ids, 'card': package codes), counted at most once an hour. A failed count keeps the last one: the shop never waits on it or fails for it. */
-export async function popularPacks(kind) {
-  const k = kept[kind];
-  if (k && Date.now() - k.at < KEEP_MS) return k.codes;
-  // Marked first: requests of the same moment don't count again.
-  kept[kind] = { at: Date.now(), codes: k?.codes ?? new Set() };
-  try {
-    const { rows } = await db.query(SQL[kind], [POPULAR_MIN_PEOPLE, POPULAR_MAX]);
-    kept[kind].codes = new Set(rows.map((r) => r.code));
-  } catch (e) {
-    console.error('[popular packs]', kind, String(e?.message ?? e).slice(0, 200));
+/**
+ * The popular ones of `onSale` (the coin amounts of the packs on a shelf), counted at most once an hour. A failed
+ * count keeps the last one: the shop never fails for it.
+ */
+export async function popularCoins(onSale) {
+  if (!kept || Date.now() - kept.at >= KEEP_MS) {
+    // Marked first: requests of the same moment don't count again.
+    const next = (kept = { at: Date.now(), coins: kept?.coins ?? [] });
+    try {
+      next.coins = (await db.query(SQL, [POPULAR_MIN_PEOPLE])).rows.map((r) => r.coins);
+    } catch (e) {
+      console.error('[popular packs]', String(e?.message ?? e).slice(0, 200));
+    }
   }
-  return kept[kind].codes;
+  const shelf = new Set(onSale);
+  return new Set(kept.coins.filter((n) => shelf.has(n)).slice(0, POPULAR_MAX));
 }
