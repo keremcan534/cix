@@ -1,0 +1,23 @@
+// Fotoğraf ızgarası: Android's own photo picker drawn inside our sheet (PhotoGridView).
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.similarclub'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.similarphotogrid"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+  lintOptions {
+    abortOnError false
+  }
+}
+
+dependencies {
+  implementation 'androidx.photopicker:photopicker-embedded:1.0.0-beta01'
+}

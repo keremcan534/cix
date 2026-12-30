@@ -2,7 +2,7 @@
   "ios": {
     "NSCameraUsageDescription": "Foto çəkə bilməyin, video zənglərdə və tanışlıqlarda görünə bilməyin, kameralı yerdə oturmağın və real şəxs olduğunu təsdiqləmək üçün selfi çəkməyin üçün kamerandan istifadə etməliyik.",
     "NSMicrophoneUsageDescription": "Səsli otaqlarda danışa bilməyin, səsli və video zəng edə bilməyin üçün mikrofonuna giriş lazımdır.",
-    "NSPhotoLibraryUsageDescription": "Profil şəkli seçə bilməyin üçün qalereyana giriş lazımdır.",
+    "NSPhotoLibraryUsageDescription": "Foto seçəndə son şəkillərini göstərə bilməyimiz üçün qalereyana giriş lazımdır. Yalnız seçdiyin foto istifadə olunur.",
     "NSFaceIDUsageDescription": "Similar Club hesabının təhlükəsizliyi üçün Face ID-dən istifadə edə bilər.",
     "NSLocationWhenInUseUsageDescription": "Yaxındakılar bölməsində sənə yaxın insanları göstərmək üçün təxmini məkanından istifadə edirik. Dəqiq yerin götürülmür və heç kimə göstərilmir.",
     "NSLocationAlwaysAndWhenInUseUsageDescription": "Yaxındakılar bölməsində sənə yaxın insanları göstərmək üçün təxmini məkanından istifadə edirik. Dəqiq yerin götürülmür və heç kimə göstərilmir.",

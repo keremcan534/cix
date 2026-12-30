@@ -882,16 +882,27 @@ Sahiplerin isteğiyle Ayarlar'dan şunlar kalktı:
 
 ## Fotoğraf düğmelerinde kamera (30 Aralık 2026, yeni AAB + IPA)
 
-- Fotoğraf düğmesine basınca küçük bir pencere açılır: 1. Kamera, 2. Galeri. Telefonun kendi galerisinin içine kamera
-  konamadığı için soru galeriden önce sorulur.
-- Nerede: özel mesaj, aile sohbeti ("Ekle" listesindeki Fotoğraf yerine Kamera ve Galeri), Anlar, profil fotoğrafı, albüm,
-  özel albüm, kapak resmi, üyelikteki profil fotoğrafı, oda kapağı ve süslemesi, etkinlik ve aile kapağı, destek talebi.
+- Fotoğraf düğmesine basınca fotoğraflar doğrudan açılır, önlerinde kamera durur. "Kamera mı, galeri mi" diye bir soru yok.
+- Telefona göre (`app/src/lib/photo-grid.ts` › `gridWay`):
+  - **iPhone** ve **Android 12 ve altı:** kendi ızgaramız, ilk kare kamera. iPhone ilk açılışta galeri izni sorar; Android'de
+    kullanılan depolama izni uygulamada zaten vardı (şarkı listesi).
+  - **Android 14 ve üstü** (fotoğraf seçicisi güncel): telefonun kendi ızgarası penceremizin içinde açılır, kamera düğmesi
+    üstünde durur. Fotoğraf izni istenmez; Google kendi ızgarasının içine kare koydurmuyor
+    (`app/modules/similar-photo-grid`, `androidx.photopicker` 1.0.0-beta01).
+  - **Android 13** ve seçicisi güncel olmayan 14: bir kamera karesi, bir de galeriyi açan kare. Fotoğrafları göstermek
+    Google'ın özel iznini (`READ_MEDIA_IMAGES`) isterdi; `plugins/with-no-media-read` onu kapalı tutar.
+- iPhone'da yalnız bazı fotoğraflara izin verildiyse sonda "Daha fazla seç" karesi çıkar; izin yoksa kameranın yanında
+  "Galeriyi aç" karesi durur ve telefonun galerisi izinsiz açılır.
+- Profil fotoğrafı, kapak ve oda görselleri kendi ekranımızda çerçevelenir (kaydır, iki parmakla büyüt). Kapak artık iPhone'da
+  da kendi oranında kesilir.
+- Nerede: özel mesaj, aile sohbeti (Ekle › Fotoğraf), Anlar, profil fotoğrafı, albüm, özel albüm, kapak resmi, üyelikteki
+  profil fotoğrafı, oda kapağı ve süslemesi, etkinlik ve aile kapağı, destek talebi.
 - Yalnız galeri kalanlar: şikâyet kanıtı (ekran görüntüsü istenir), hareketli profil fotoğrafı ve oda kapağı (video ya da
   GIF). Yüz doğrulaması değişmedi.
-- Kimin fotoğraf gönderebileceği, ücretli fotoğraf, içerik taraması, kırpma ve boyut kuralları aynı.
+- Kimin fotoğraf gönderebileceği, ücretli fotoğraf, içerik taraması ve boyut kuralları aynı.
 - Görüntülü aramada ya da kamera koltuğunda kameran açıkken ikinci kamera açılmaz; "önce görüntünü kapat ya da galeriden
   seç" denir. Kamera izni yoksa ayarlara götüren düğme çıkar.
 - Android kamera açıkken uygulamanın penceresini kapatırsa çekilen fotoğraf kendiliğinden gönderilmez; fotoğraf düğmesine
-  yeniden basınca "Yarım kalan fotoğraf" olarak sunulur (kırpılan yerlerde ve aile sohbetinde sunulmaz).
-- Kod `app/src/components/photo-picker.tsx`, kural `app/src/lib/photo-ask.ts`, testi `app/tests/photo-ask.test.ts`. Telefonda
-  denenmedi.
+  yeniden basınca "Yarım kalan fotoğraf" olarak sunulur (kırpılan yerlerde sunulmaz).
+- Kod `app/src/components/photo-picker.tsx`, `photo-grid.tsx`, `photo-cut.tsx`; testleri `app/tests/photo-grid.test.ts` ve
+  `photo-ask.test.ts`. Gerçek telefonda denenmedi.

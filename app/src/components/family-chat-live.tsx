@@ -12,7 +12,7 @@ import { ActivityIndicator, FlatList, Linking, Platform, Pressable, View } from 
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ActionSheet, type SheetOption } from '@/components/ActionSheet';
-import { photoFrom } from '@/components/photo-picker';
+import { usePhotoPicker } from '@/components/photo-picker';
 import { MemberPicker, useFamilyGift } from '@/components/family-center-live';
 import { RankBadge } from '@/components/family-ui';
 import { rankOfServer } from '@/components/rank/use-rank-look';
@@ -263,9 +263,10 @@ export function LiveFamilyChat() {
     if (!draft.trim() || sending || muted) return;
     void deliver({});
   };
-  const sendPhoto = async (source: 'camera' | 'gallery') => {
+  const photo = usePhotoPicker();
+  const sendPhoto = async () => {
     setAttach(false);
-    const picked = await photoFrom(source, { quality: 0.8 });
+    const picked = await photo.pick({ quality: 0.8 });
     if (!picked) return;
     setSending(true);
     let url: string;
@@ -414,8 +415,7 @@ export function LiveFamilyChat() {
   };
 
   const attachments: SheetOption[] = [
-    { label: 'Kamera', icon: 'camera-outline', onPress: () => void sendPhoto('camera') },
-    { label: 'Galeri', icon: 'image-outline', onPress: () => void sendPhoto('gallery') },
+    { label: 'Fotoğraf', icon: 'image-outline', onPress: () => void sendPhoto() },
     { label: 'Sesli mesaj', icon: 'mic-outline', onPress: () => void startVoice() },
     ...(myRoom ? [{ label: `Odamı paylaş: ${myRoom.title || 'Odam'}`, icon: 'radio-outline' as const, onPress: shareRoom }] : []),
     { label: 'Aileden birine hediye', icon: 'gift-outline', onPress: () => (setAttach(false), setGiftPick(true)) },
@@ -587,6 +587,7 @@ export function LiveFamilyChat() {
           )}
         </KeyboardAvoid>
       )}
+      {photo.sheet}
       <ActionSheet visible={attach} title="Ekle" options={attachments} onClose={() => setAttach(false)} />
       <ActionSheet
         visible={!!menuFor}

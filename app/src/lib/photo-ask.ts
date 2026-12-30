@@ -1,6 +1,5 @@
-// Asking where a photo comes from (owners, 30 Dec 2026: the camera first, so a photo can be taken on the spot). The
-// phone's own gallery can't be given a camera tile, so the app asks first: Kamera, then Galeri. Plain logic, no phone
-// here (tests/photo-ask.test.ts); the sheet and the phone's side are components/photo-picker.
+// Asking where a photo comes from (owners, 30 Dec 2026: a photo can be taken on the spot). Plain logic, no phone here
+// (tests/photo-ask.test.ts); the sheet and the phone's side are components/photo-picker and components/photo-grid.
 
 /**
  * One question at a time. `closed` is the sheet's onClose, which comes before the button's own work (at once on Android,

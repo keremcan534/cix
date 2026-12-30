@@ -1,5 +1,5 @@
-// Kamera ilk sırada (sahipler, 30 Aralık 2026): a photo button asks "Kamera / Galeri" first, so a photo can be taken
-// on the spot. The asking and the camera's refusals are lib/photo-ask; the sheet is components/photo-picker.
+// Fotoğraf düğmeleri (sahipler, 30 Aralık 2026): a photo can be taken on the spot. The asking and the camera's refusals
+// are lib/photo-ask; the photos themselves are components/photo-picker (their order: tests/photo-grid).
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
@@ -125,12 +125,22 @@ describe('Her ekranda', () => {
     ].sort());
   });
 
-  test('Kamera birinci, Galeri ikinci', () => {
+  test('açılışta Kamera/Galeri diye iki seçenek sorulmaz: düğme doğrudan fotoğrafları açar', () => {
     const picker = read('src/components/photo-picker.tsx');
-    assert.ok(picker.indexOf("label: 'Kamera'") > 0 && picker.indexOf("label: 'Kamera'") < picker.indexOf("label: 'Galeri'"));
+    assert.ok(!picker.includes('ActionSheet'));
     const family = read('src/components/family-chat-live.tsx');
-    const list = family.slice(family.indexOf('const attachments'));
-    assert.ok(list.indexOf("label: 'Kamera'") > 0 && list.indexOf("label: 'Kamera'") < list.indexOf("label: 'Galeri'") && list.indexOf("label: 'Galeri'") < list.indexOf("label: 'Sesli mesaj'"));
+    const list = family.slice(family.indexOf('const attachments'), family.indexOf("label: 'Sesli mesaj'"));
+    assert.ok(list.includes("label: 'Fotoğraf'") && !list.includes("'Kamera'") && !list.includes("'Galeri'"));
+  });
+
+  test('yeni fotoğraf izni istenmez (Google Play): Android 13+ okuma izinleri kapalı kalır', () => {
+    const plugin = read('plugins/with-no-media-read.js');
+    for (const p of ['READ_MEDIA_IMAGES', 'READ_MEDIA_VIDEO', 'READ_MEDIA_VISUAL_USER_SELECTED']) assert.ok(plugin.includes(`'android.permission.${p}'`), p);
+    const app = JSON.parse(read('app.json'));
+    const media = app.expo.plugins.find((p: unknown) => Array.isArray(p) && p[0] === 'expo-media-library')[1];
+    assert.deepEqual(media.granularPermissions, ['audio']);
+    // The grid has its own "Daha fazla seç": iPhone doesn't ask by itself at every start.
+    assert.equal(media.preventAutomaticLimitedAccessAlert, true);
   });
 
   test('pencereyi kullanan her ekran onu çizer de', () => {
@@ -148,5 +158,17 @@ describe('Her ekranda', () => {
     assert.match(native('tr'), /fotoğraf çek/i);
     assert.match(native('en'), /take photos/i);
     assert.match(native('az'), /foto çək/i);
+  });
+
+  test('iPhone galeri izni yazısı ızgarayı anlatır, yalnız profil fotoğrafını değil', () => {
+    const app = JSON.parse(read('app.json'));
+    const native = (l: string) => JSON.parse(read(`i18n/native/${l}.json`)).ios.NSPhotoLibraryUsageDescription as string;
+    for (const name of ['expo-image-picker', 'expo-media-library']) {
+      const plugin = app.expo.plugins.find((p: unknown) => Array.isArray(p) && p[0] === name)[1];
+      assert.equal(plugin.photosPermission, native('tr'), name);
+    }
+    assert.match(native('tr'), /son fotoğrafların/i);
+    assert.match(native('en'), /recent photos/i);
+    assert.match(native('az'), /son şəkil/i);
   });
 });

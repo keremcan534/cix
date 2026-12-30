@@ -10095,11 +10095,15 @@
  "Koltukları yukarı ya da aşağı kaydırınca oda değişir.": "Yerləri yuxarı ya da aşağı sürüşdürəndə otaq dəyişir.",
  "Başka bir ses dinliyorsun": "Başqa bir səs dinləyirsən",
  "Başka bir ses dinliyorsun · oda sessizde": "Başqa bir səs dinləyirsən · otaq səssizdir",
- "Galeri": "Qalereya",
  "Yarım kalan fotoğraf": "Yarımçıq qalan foto",
  "Kameran açık": "Kameran açıqdır",
  "Fotoğraf çekmek için önce görüntünü kapat ya da galeriden seç.": "Foto çəkmək üçün əvvəlcə görüntünü bağla və ya qalereyadan seç.",
  "Fotoğraf çekmek için telefonunun ayarlarından kamera izni ver ya da galeriden seç.": "Foto çəkmək üçün telefonunun parametrlərindən kamera icazəsi ver və ya qalereyadan seç.",
  "Kamera açılamadı": "Kamera açılmadı",
- "Tekrar dene ya da galeriden seç.": "Yenidən cəhd et və ya qalereyadan seç."
+ "Tekrar dene ya da galeriden seç.": "Yenidən cəhd et və ya qalereyadan seç.",
+ "Galeriyi aç": "Qalereyanı aç",
+ "Daha fazla seç": "Daha çox seç",
+ "Fotoğrafı ayarla": "Fotonu tənzimlə",
+ "Fotoğrafı kaydır, iki parmağınla büyüt": "Fotonu sürüşdür, iki barmağınla böyüt",
+ "Başka bir fotoğraf seç.": "Başqa foto seç."
 }
