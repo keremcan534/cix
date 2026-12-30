@@ -1379,15 +1379,16 @@ export const markDmRead = (peer: string) => call<{ read: number }>('POST', '/api
 /**
  * A refusal the app made before sending (lib/contact-filter), for the moderators' count: the kind, the place, the
  * refused text (the server keeps its first 500 characters; staff read it on an automatic mute's evidence) and, in a
- * room's chat, the room. It counts towards the automatic mute too; the answer (tries left, or that the mute began)
+ * room's chat, the room, in a private one whom it was written to (its server id). It counts towards the automatic mute too; the answer (tries left, or that the mute began)
  * goes to the contact filter's note.
  */
-export async function countContactRefusal(category: string, place: string, text?: string, room?: string) {
+export async function countContactRefusal(category: string, place: string, text?: string, room?: string, to?: string | null) {
   const r = await call<{ counted: boolean } & ContactStrike>('POST', '/api/contact/refusals', {
     category,
     place,
     ...(text ? { text: text.slice(0, 4000) } : {}),
     ...(room ? { room } : {}),
+    ...(to ? { to } : {}),
   });
   noteContactStrike(r);
   return r;
