@@ -11,7 +11,7 @@ import { showAlert } from '@/lib/alert';
 import { SignInAgain, SignedInElsewhere, countContactRefusal, endedElsewhere } from '@/lib/api';
 import { onContactRefusal } from '@/lib/contact-filter';
 import { isCoinNotice, playCoinSound } from '@/lib/coin-sound';
-import { liveMode, liveSignIn, message, refreshEarnings, refreshWallet } from '@/lib/live';
+import { liveMode, liveSignIn, message, refreshEarnings, refreshWallet, toServer } from '@/lib/live';
 import { signInRetryMs } from '@/lib/live/requests';
 import { resumePurchases } from '@/lib/live/billing';
 import { resumeVip } from '@/lib/live/vip';
@@ -50,7 +50,7 @@ export function LiveSync() {
   // brought an automatic mute). Best effort.
   useEffect(() => {
     if (!liveMode()) return;
-    return onContactRefusal((r) => void countContactRefusal(r.category, r.place, r.text, r.room).catch(() => {}));
+    return onContactRefusal((r) => void countContactRefusal(r.category, r.place, r.text, r.room, r.to ? toServer(r.to) : null).catch(() => {}));
   }, []);
 
   // Dinamik oda sıralaması: what I do in my room, reported about every minute (lib/live/room-activity).

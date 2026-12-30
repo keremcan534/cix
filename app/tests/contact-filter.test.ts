@@ -194,6 +194,18 @@ describe('İletişim filtresi: ekranların kullandığı yardımcılar', () => {
     // The refused one of the texts, for the automatic mute's evidence (owners, 13 Dec 2026).
     assert.deepEqual([first.text, second.text], ['instadan yaz', '0532 123 45 67']);
     contactRefusal('instadan yaz', 'dm');
+    // A private chat's refusal says whom it was written to (the panel's "Kime"); a room's says the room.
+    const told: unknown[] = [];
+    const stop = onContactRefusal((r) => told.push([r.to, r.room]));
+    try {
+      messageRefusal('dm:kisi-1', 'instadan yaz', 'dm');
+      messageRefusal('dm:kisi-2', 'instadan yaz', 'dm', Date.now(), true);
+      messageRefusal('room:oda-1', 'instadan yaz', 'room.chat');
+      messageRefusal('family', 'instadan yaz', 'family.chat');
+    } finally {
+      stop();
+    }
+    assert.deepEqual(told, [['kisi-1', undefined], ['kisi-2', undefined], [undefined, 'oda-1'], [undefined, undefined]]);
     assert.equal(heard.length, 2, 'unsubscribed');
   });
 

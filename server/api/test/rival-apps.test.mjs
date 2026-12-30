@@ -107,6 +107,18 @@ describe('uyarı', () => {
     assert.equal(String(x.recipient.publicNo), await noOf(b));
     assert.equal((await q('SELECT 1 FROM user_sanctions WHERE user_id = $1', [a.user.id])).length, 0);
   });
+  // Panel, 30 Dec 2026: "nasıl bilinmiyor?" — the phone stopped the message itself and said nothing of its recipient.
+  test('uygulamanın kendi durdurduğu özel mesajda da alıcı yazılır; bozuk ve odadaki alıcı yok sayılır', async () => {
+    const [a, b, c, d, e] = await Promise.all(['Yazan Tel', 'Alan Tel', 'Yazan Eski', 'Yazan Bozuk', 'Yazan Oda'].map((n) => signUp(n)));
+    await refuse(a, 'dm', 'sugoda haftalık kazanıyordum', { to: b.user.id });
+    const [x] = await rivals(a);
+    assert.equal(String(x.recipient.publicNo), await noOf(b));
+    assert.equal(x.refused, true);
+    await refuse(c, 'dm', 'sugoda haftalık kazanıyordum');
+    await refuse(d, 'dm', 'sugoda haftalık kazanıyordum', { to: 'u1' });
+    await refuse(e, 'room.chat', 'sugoda haftalık kazanıyordum', { to: b.user.id });
+    for (const w of [c, d, e]) assert.equal((await rivals(w))[0].recipient ?? null, null);
+  });
   test('aynı kişi aynı uygulama için günde bir uyarı; başka uygulama ayrı', async () => {
     const [a, b] = await Promise.all([signUp('Yazan İki'), signUp('Alan İki')]);
     await say(a, b, 'bigoya gel');

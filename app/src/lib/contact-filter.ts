@@ -1198,9 +1198,14 @@ export type ContactRefusal = {
   text: string;
   /** In a room's chat, the room's id (thread 'room:<id>'). */
   room?: string;
+  /** In a private chat, whom it was written to (thread 'dm:<id>', this phone's id): the panel's "Kime". */
+  to?: string;
 };
-/** The room a chat thread is ('room:<id>'), for the refusal's count. */
-const roomOf = (thread: string) => (thread.startsWith('room:') && thread.length > 5 ? { room: thread.slice(5) } : {});
+/** The room or the other person a chat thread is ('room:<id>', 'dm:<id>'), for the refusal's count. */
+const threadOf = (thread: string): { room?: string; to?: string } => {
+  if (thread.startsWith('room:') && thread.length > 5) return { room: thread.slice(5) };
+  return thread.startsWith('dm:') && thread.length > 3 ? { to: thread.slice(3) } : {};
+};
 const refusalListeners = new Set<(r: ContactRefusal) => void>();
 /** A new refusal: the server's word on the last one no longer applies, its answer to this one comes next. */
 const announce = (note: ContactRefusal) => {
@@ -1284,19 +1289,19 @@ export function messageRefusal(thread: string, text: string, place: string, now 
     // A Coins Bank account: a phone number passes, and so does one typed over several messages.
     const r = checkText(text, active, { allowPhone: true });
     if (r.ok) return swearRefusal(text);
-    announce({ category: r.category, place, at: now, text, ...roomOf(thread) });
+    announce({ category: r.category, place, at: now, text, ...threadOf(thread) });
     return CONTACT_MESSAGE;
   }
   const own = checkText(text);
   if (!own.ok) {
-    announce({ category: own.category, place, at: now, text, ...roomOf(thread) });
+    announce({ category: own.category, place, at: now, text, ...threadOf(thread) });
     return CONTACT_MESSAGE;
   }
   const before = lately(thread, now).map((m) => m.text);
   const number = checkSequence(before, text);
   const r = number.ok ? checkRival(before, text) : number;
   if (r.ok) return swearRefusal(text);
-  announce({ category: r.category, place: `${place}.sequence`, at: now, text: [...before, text].join('\n'), ...roomOf(thread) });
+  announce({ category: r.category, place: `${place}.sequence`, at: now, text: [...before, text].join('\n'), ...threadOf(thread) });
   return CONTACT_MESSAGE;
 }
 
