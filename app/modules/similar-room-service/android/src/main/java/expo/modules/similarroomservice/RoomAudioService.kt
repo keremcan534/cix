@@ -11,6 +11,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -31,6 +32,8 @@ import androidx.lifecycle.ProcessLifecycleOwner
  */
 class RoomAudioService : Service() {
   private var wake: PowerManager.WakeLock? = null
+  // Wi-Fi at full power with the screen off too: the phone's saving mode drops the room's packets.
+  private var wifi: WifiManager.WifiLock? = null
   // Already in the foreground: a refresh (the mic allowed later) that Android refuses keeps the service as it was.
   private var foreground = false
   private var bubble: RoomBubble? = null
@@ -120,7 +123,20 @@ class RoomAudioService : Service() {
     if (wake == null) {
       wake = (getSystemService(Context.POWER_SERVICE) as PowerManager)
         .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "similarclub:room")
-        .apply { setReferenceCounted(false); acquire(6 * 60 * 60 * 1000L) }
+        .apply { setReferenceCounted(false); acquire(WAKE_MS) }
+      main.postDelayed(wakeAgain, WAKE_AGAIN_MS)
+    }
+    if (wifi == null) {
+      wifi = try {
+        // The only kind that also works with the screen off (newer Android gives less of it, and that does no harm).
+        @Suppress("DEPRECATION")
+        (applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager)
+          ?.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "similarclub:room")
+          ?.apply { setReferenceCounted(false); acquire() }
+      } catch (e: Exception) {
+        // Without it the room plays on as before.
+        null
+      }
     }
     return START_NOT_STICKY
   }
@@ -128,6 +144,7 @@ class RoomAudioService : Service() {
   override fun onDestroy() {
     if (instance === this) instance = null
     main.removeCallbacks(endIfTaskGone)
+    main.removeCallbacks(wakeAgain)
     try {
       ProcessLifecycleOwner.get().lifecycle.removeObserver(appLife)
     } catch (e: Exception) {
@@ -138,6 +155,8 @@ class RoomAudioService : Service() {
     foreground = false
     wake?.let { if (it.isHeld) it.release() }
     wake = null
+    wifi?.let { if (it.isHeld) it.release() }
+    wifi = null
     super.onDestroy()
   }
 
@@ -154,6 +173,13 @@ class RoomAudioService : Service() {
   }
 
   private val main = Handler(Looper.getMainLooper())
+  // A room may stay open longer than one hold of the wake lock: taken again before it ends.
+  private val wakeAgain = object : Runnable {
+    override fun run() {
+      wake?.acquire(WAKE_MS)
+      main.postDelayed(this, WAKE_AGAIN_MS)
+    }
+  }
   private val endIfTaskGone = Runnable {
     if (appTaskAlive()) {
       Log.i(TAG, "task removed, but the app's task is still there: the room plays on")
@@ -214,6 +240,8 @@ class RoomAudioService : Service() {
 
   companion object {
     private const val TAG = "SimilarRoomService"
+    private const val WAKE_MS = 6 * 60 * 60 * 1000L
+    private const val WAKE_AGAIN_MS = 5 * 60 * 60 * 1000L
     /** How long after onTaskRemoved the app's task is looked for (a real swipe has removed it by then). */
     private const val TASK_CHECK_MS = 700L
     const val CHANNEL = "room_audio"

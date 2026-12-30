@@ -10,6 +10,7 @@ import { isOnline, resetPresence, setConnection } from '@/lib/room-presence';
 import {
   CONNECT_MS,
   RECONNECT_DELAYS,
+  SLOW_RETRY_MS,
   audioFocus,
   cancelSwitch,
   closeLeaveDialog,
@@ -542,6 +543,35 @@ describe('Bağlantı kopması', () => {
     assert.deepEqual([s().status, s().appState, stats().connects], ['connected', 'active', 1]);
   });
 
+  test('arka planda uzun kesinti: oda denemeyi bırakmaz, internet gelince uygulama açılmadan kendiliğinden bağlanır', () => {
+    talking();
+    onAppState('background');
+    setConnection('offline');
+    onNetwork(false);
+    for (const d of RECONNECT_DELAYS) mock.timers.tick(d);
+    assert.equal(s().status, 'disconnected');
+    for (let i = 0; i < 30; i++) mock.timers.tick(SLOW_RETRY_MS);
+    assert.equal(s().status, 'disconnected', 'internet yokken bağlıymış gibi gösterilmez');
+    setConnection('online');
+    mock.timers.tick(SLOW_RETRY_MS);
+    assert.deepEqual([s().status, s().appState, s().reconnectAttempt, stats().connects], ['connected', 'background', 0, 1]);
+    const n = stats().reconnects;
+    mock.timers.tick(SLOW_RETRY_MS * 5);
+    assert.equal(stats().reconnects, n, 'bağlanınca denemeler durur');
+  });
+
+  test('uzun kesintide odadan çıkılırsa denemeler durur', () => {
+    talking();
+    setConnection('offline');
+    onNetwork(false);
+    for (const d of RECONNECT_DELAYS) mock.timers.tick(d);
+    endRoom('left');
+    setConnection('online');
+    const n = stats().reconnects;
+    mock.timers.tick(SLOW_RETRY_MS * 5);
+    assert.deepEqual([getSession().session, stats().reconnects], [null, n]);
+  });
+
   test('uzun kesinti: denemeler bitince "bağlantı kesildi" gösterilir; yeniden dene ile kurulur', () => {
     talking();
     setConnection('offline');
@@ -574,6 +604,25 @@ describe('Gerçek ses motoru durumu bildirir', () => {
     assert.equal(s().status, 'connecting');
     engineEvent('r1', { type: 'connected' });
     assert.equal(s().status, 'connected');
+  });
+
+  test('gerçek motor: denemeler bitince de aralıkla dener, bağlandı deyince oda bağlı', () => {
+    reporting();
+    openRoom('r1', info);
+    engineEvent('r1', { type: 'connected' });
+    engineEvent('r1', { type: 'lost' });
+    for (const d of RECONNECT_DELAYS) mock.timers.tick(d);
+    assert.equal(s().status, 'disconnected');
+    const n = stats().reconnects;
+    mock.timers.tick(SLOW_RETRY_MS);
+    engineEvent('r1', { type: 'failed', final: false, message: 'Ses bağlantısı kurulamadı' });
+    mock.timers.tick(SLOW_RETRY_MS);
+    assert.equal(stats().reconnects, n + 2);
+    assert.equal(s().status, 'disconnected');
+    engineEvent('r1', { type: 'connected' });
+    assert.equal(s().status, 'connected');
+    mock.timers.tick(SLOW_RETRY_MS * 5);
+    assert.equal(stats().reconnects, n + 2);
   });
 
   test('bağlantı kurulamazsa bekleyerek yeniden dener; ilk katılım "yeniden kuruldu" demez, gerçek kopmadan dönüş der', () => {

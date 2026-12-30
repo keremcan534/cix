@@ -10092,5 +10092,7 @@
  "Kaydırarak oda değiştirme": "Swipe to change rooms",
  "Koltukları yukarı ya da aşağı kaydırınca oda değişir.": "Swiping the seats up or down changes the room.",
  "Başka bir ses dinliyorsun": "You are listening to something else",
- "Başka bir ses dinliyorsun · oda sessizde": "Listening to something else · room muted"
+ "Başka bir ses dinliyorsun · oda sessizde": "Listening to something else · room muted",
+ "Oda arka planda koptu": "The room dropped in the background",
+ "Telefonun pil tasarrufu uygulamayı durdurmuş olabilir. Ayarlarda Pil’e girip “Kısıtlama yok”u seçersen oda arka planda açık kalır.": "Your phone’s battery saver may have stopped the app. Open Battery in settings and choose “Unrestricted” to keep the room open in the background."
 }

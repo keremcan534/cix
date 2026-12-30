@@ -79,6 +79,8 @@ type State = {
 
 /** Reconnect waits (ms): 1, 2, 4, 8, 16 s, then the session shows "disconnected" with a retry. */
 export const RECONNECT_DELAYS = [1_000, 2_000, 4_000, 8_000, 16_000];
+/** "Disconnected" still tries this often for as long as the room is open (no phone tells us the internet is back). */
+export const SLOW_RETRY_MS = 10_000;
 export const CONNECT_MS = 300;
 
 let state: State = { session: null, leaveDialog: false, leaving: false, switchTo: null, notice: null, recovery: null };
@@ -410,12 +412,26 @@ function scheduleRetry() {
   if (delay === undefined) {
     patchSession({ status: 'disconnected' });
     notify('Oda bağlantısı kurulamadı.', 'warn');
+    keepTrying();
     return;
   }
   retryTimer = setTimeout(() => {
     retryTimer = undefined;
     tryReconnect();
   }, delay);
+}
+/**
+ * The room stays open, so it never gives up (owners, 30 Dec 2026: a room dropped in the background stayed dropped until
+ * the app was opened). Shown as disconnected meanwhile: each try is quiet, and the join itself brings the session back.
+ */
+function keepTrying() {
+  stopRetry();
+  retryTimer = setTimeout(() => {
+    retryTimer = undefined;
+    if (state.session?.status !== 'disconnected') return;
+    if (engine.reconnect() && !engine.capabilities.reportsState) return engineEvent(state.session.roomId, { type: 'connected' });
+    keepTrying();
+  }, SLOW_RETRY_MS);
 }
 function tryReconnect() {
   const s = state.session;
