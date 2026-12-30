@@ -257,8 +257,8 @@ policy", tarih satırı "December 31, 2026 | KR, TR, ZA"). Düz bir bağlantı *
    `getBillingChoiceInfoAndroid`): kişi için program açık, uygulama içi ödeme izinli ve ekran "developer-rendered" değilse
    sekme görünmez, ekran yalnız Google Play ile çalışır. iPhone'da hiç görünmez.
    Dokuzdan çok paket varsa son üçü "Diğer 3 paketi göster"in altında bekler (`lib/coin-shop-look.ts` `shelved`).
-   **Popüler** şeridi (iki sekmede de aynı) elle yazılmaz: `pack-popular.mjs` gerçek satışları saatte bir sayar (Google
-   Play, App Store, kart ve Coins Bank'ın tam o miktardaki satışları birlikte) ve en çok **kişinin** aldığı dört
+   **Popüler** şeridi (iki sekmede de aynı) elle yazılmaz: `pack-popular.mjs` gerçek satışları saatte bir sayar (son 30 gün;
+   Google Play, App Store, kart ve Coins Bank'ın tam o miktardaki satışları birlikte) ve en çok **kişinin** aldığı iki
    miktarı `popular: true` ile işaretler (en az 3 kişi; iade, geri alma ve deneme alımları sayılmaz).
 3. **"Kartla öde"ye basınca:** Google Play'den bir **dış işlem jetonu** alınır
    (`createBillingProgramReportingDetailsAndroid`, `in-app`), Google'ın **bilgi ekranı** gösterilir

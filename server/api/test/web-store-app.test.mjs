@@ -96,7 +96,7 @@ describe('Uygulamada kredi kartı seçeneği', () => {
     assert.match(tab.legal.saleUrl, /\/legal\/mesafeli-satis$/);
   });
 
-  test('Popüler şeridi gerçek satıştan: Google Play, kart ve Coins Bank birlikte, en çok kişinin aldığı dört miktar', async () => {
+  test('Popüler şeridi gerçek satıştan: Google Play, kart ve Coins Bank birlikte, son 30 günde en çok kişinin aldığı iki miktar', async () => {
     const people = [];
     for (const name of ['Bir', 'İki', 'Üç', 'Dört', 'Beş']) people.push(await buyer(h, `Popüler ${name}`));
     const some = (k) => people.slice(0, k);
@@ -105,9 +105,9 @@ describe('Uygulamada kredi kartı seçeneği', () => {
       for (const p of who)
         await q('INSERT INTO purchases (user_id, platform, product_id, transaction_id, coins, status, sandbox) VALUES ($1, $2, $3, $4, $5, $6, $7)', [p.user.id, x.platform ?? 'android', `p_${coins}`, `populer${++n}`, coins, x.status ?? 'credited', x.sandbox ?? false]);
     };
-    const bank = async (coins, who, kind = 'bank_sale') => {
+    const bank = async (coins, who, kind = 'bank_sale', age = '0 days') => {
       const ids = [];
-      for (const p of who) ids.push((await q('INSERT INTO coin_transfers (kind, from_user, to_user, coins, actor, ref) VALUES ($1, $2, $3, $4, $2, $5) RETURNING id', [kind, admin.user.id, p.user.id, coins, `populer${++n}`]))[0].id);
+      for (const p of who) ids.push((await q('INSERT INTO coin_transfers (kind, from_user, to_user, coins, actor, ref, created_at) VALUES ($1, $2, $3, $4, $2, $5, now() - $6::interval) RETURNING id', [kind, admin.user.id, p.user.id, coins, `populer${++n}`, age]))[0].id);
       return ids;
     };
     const marked = async () => (await h.call('GET', '/api/catalog'))[1].packs.filter((p) => p.popular).map((p) => p.coins);
@@ -121,6 +121,8 @@ describe('Uygulamada kredi kartı seçeneği', () => {
     await sold(7_500, [people[0], people[0], people[0], people[1]]);
     const back = await bank(50_000, some(3), 'admin_load');
     for (const id of back) await q("INSERT INTO coin_transfers (kind, from_user, to_user, coins, actor, ref, reverses) VALUES ('admin_reverse', $1, $1, 50000, $1, $2, $3)", [admin.user.id, `populer${++n}`, id]);
+    // Older than 30 days.
+    await bank(5_000, some(5), 'bank_sale', '30 days 1 minute');
     // An amount no shelf has.
     await bank(4_550, some(5));
     assert.deepEqual(await marked(), []);
@@ -134,10 +136,16 @@ describe('Uygulamada kredi kartı seçeneği', () => {
     await sold(2_500, some(4), { platform: 'ios' });
     await bank(5_000, some(4));
     await sold(7_500, [people[2]]);
-    // Five that enough people bought: the four with the most; 7.500 has more sales than 10.000 at as many people.
-    assert.deepEqual((await marked()).sort((a, b) => a - b), [1_000, 2_500, 5_000, 7_500]);
-    await bank(10_000, some(4));
-    assert.deepEqual((await marked()).sort((a, b) => a - b), [1_000, 2_500, 5_000, 10_000]);
+    // Five that enough people bought: the two with the most people. 7.500 has the most sales at three people, and stays out.
+    await sold(7_500, [people[0], people[0], people[0], people[0]]);
+    assert.deepEqual((await marked()).sort((a, b) => a - b), [1_000, 2_500]);
+    await bank(10_000, some(5), 'bank_sale', '29 days 23 hours');
+    assert.deepEqual([(await marked()).sort((a, b) => a - b), (await onCard()).sort((a, b) => a - b)], [[1_000, 10_000], [1_000, 10_000]]);
+    // Rolling 30 days, in the stores and at the Coins Bank alike: what is older falls out by itself.
+    await q("UPDATE purchases SET created_at = now() - interval '30 days 1 minute' WHERE coins = 1000 AND transaction_id LIKE 'populer%'");
+    assert.deepEqual((await marked()).sort((a, b) => a - b), [2_500, 10_000]);
+    await q("UPDATE purchases SET created_at = now() - interval '29 days 23 hours' WHERE coins = 1000 AND transaction_id LIKE 'populer%'");
+    assert.deepEqual((await marked()).sort((a, b) => a - b), [1_000, 10_000]);
   });
 
   test('uygulama içinde sipariş: yalnız Android, Google jetonu, onay ve gösterilen fiyatla', async () => {
