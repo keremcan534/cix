@@ -879,3 +879,19 @@ Sahiplerin isteğiyle Ayarlar'dan şunlar kalktı:
   tutulan tek şey açılan ilk 3 gün ve sorulduğu an.
 - Kural `app/src/lib/play-review-core.ts`, testi `app/tests/play-review.test.ts`. Telefonda denenmedi: pencere yalnız Google
   Play'den kurulan sürümde açılır.
+
+## Fotoğraf düğmelerinde kamera (30 Aralık 2026, yeni AAB + IPA)
+
+- Fotoğraf düğmesine basınca küçük bir pencere açılır: 1. Kamera, 2. Galeri. Telefonun kendi galerisinin içine kamera
+  konamadığı için soru galeriden önce sorulur.
+- Nerede: özel mesaj, aile sohbeti ("Ekle" listesindeki Fotoğraf yerine Kamera ve Galeri), Anlar, profil fotoğrafı, albüm,
+  özel albüm, kapak resmi, üyelikteki profil fotoğrafı, oda kapağı ve süslemesi, etkinlik ve aile kapağı, destek talebi.
+- Yalnız galeri kalanlar: şikâyet kanıtı (ekran görüntüsü istenir), hareketli profil fotoğrafı ve oda kapağı (video ya da
+  GIF). Yüz doğrulaması değişmedi.
+- Kimin fotoğraf gönderebileceği, ücretli fotoğraf, içerik taraması, kırpma ve boyut kuralları aynı.
+- Görüntülü aramada ya da kamera koltuğunda kameran açıkken ikinci kamera açılmaz; "önce görüntünü kapat ya da galeriden
+  seç" denir. Kamera izni yoksa ayarlara götüren düğme çıkar.
+- Android kamera açıkken uygulamanın penceresini kapatırsa çekilen fotoğraf kendiliğinden gönderilmez; fotoğraf düğmesine
+  yeniden basınca "Yarım kalan fotoğraf" olarak sunulur (kırpılan yerlerde ve aile sohbetinde sunulmaz).
+- Kod `app/src/components/photo-picker.tsx`, kural `app/src/lib/photo-ask.ts`, testi `app/tests/photo-ask.test.ts`. Telefonda
+  denenmedi.

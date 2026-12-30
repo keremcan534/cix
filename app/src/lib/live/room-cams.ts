@@ -29,4 +29,6 @@ const subscribe = (l: () => void) => {
   listeners.add(l);
   return () => void listeners.delete(l);
 };
+/** My camera is on a camera seat now. */
+export const roomCameraOn = () => cams.has('me');
 export const useRoomCams = () => useSyncExternalStore(subscribe, () => cams, () => cams);

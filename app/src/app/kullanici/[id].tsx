@@ -1,5 +1,4 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, type Href } from 'expo-router';
 import { router } from '@/lib/router';
@@ -8,6 +7,7 @@ import { Image, Modal, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text, TextInput } from '@/components/text';
+import { usePhotoPicker } from '@/components/photo-picker';
 import { ActionSheet, type SheetOption } from '@/components/ActionSheet';
 import { GiftArt } from '@/components/GiftArt';
 import { FollowListSheet, MY_LISTS } from '@/components/follow-list-sheet';
@@ -363,11 +363,11 @@ function UserProfile() {
   const [albumBusy, setAlbumBusy] = useState(false);
   /** Live mode: my album as the server answered (after an add or a remove). */
   const takePhotos = (list: NonNullable<SocialCounts['photos']>) => setSocial((s) => (s && s.id === serverId ? { id: s.id, counts: { ...s.counts, photos: list } } : s));
+  const photo = usePhotoPicker();
   const pickPhoto = async (forAlbum: boolean) => {
     if (avatarBusy || albumBusy) return;
-    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: !forAlbum, aspect: [1, 1], quality: 0.7 });
-    if (res.canceled || !res.assets[0]) return;
-    const asset = res.assets[0];
+    const asset = await photo.pick({ allowsEditing: !forAlbum, aspect: [1, 1], quality: 0.7 });
+    if (!asset) return;
     if (forAlbum && live) {
       // Live mode: the photo goes to the server's storage and into my album there; shown once the server has it.
       setAlbumBusy(true);
@@ -408,9 +408,8 @@ function UserProfile() {
   const [coverBusy, setCoverBusy] = useState(false);
   const pickCover = async () => {
     if (coverBusy) return;
-    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [16, 9], quality: 0.8 });
-    if (res.canceled || !res.assets[0]) return;
-    const asset = res.assets[0];
+    const asset = await photo.pick({ allowsEditing: true, aspect: [16, 9], quality: 0.8 });
+    if (!asset) return;
     if (!live) {
       updateMe({ cover: asset.uri });
       return showAlert('Kapak resmin güncellendi');
@@ -1441,10 +1440,12 @@ function UserProfile() {
           myCountry={counts?.extras?.country ?? null}
           photoBusy={avatarBusy}
           onPhoto={() => pickPhoto(false)}
+          photoSheet={photo.sheet}
           onClose={() => setEditOpen(false)}
           onSave={saveEdit}
         />
       )}
+      {!editOpen && photo.sheet}
       {giftStage.node}
       <PhotoViewer uri={viewing} onClose={() => setViewing(null)} />
     </View>
@@ -1714,6 +1715,7 @@ function EditSheet({
   onSave,
   onClose,
   onPhoto,
+  photoSheet,
 }: {
   user: User;
   live: boolean;
@@ -1728,6 +1730,8 @@ function EditSheet({
   onSave: (e: EditResult) => Promise<boolean>;
   onClose: () => void;
   onPhoto: () => void;
+  /** Kamera / Galeri, drawn in this window: iPhone wouldn't show it from the screen behind. */
+  photoSheet: ReactNode;
 }) {
   const { colors, semantic } = useTheme();
   const styles = useStyles();
@@ -1791,6 +1795,7 @@ function EditSheet({
 
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
+      {photoSheet}
       {/* Android draws edge to edge: without this the keyboard covers the fields (and the nav bar the buttons). */}
       <KeyboardAvoid style={{ flex: 1 }}>
         <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Kapat" />

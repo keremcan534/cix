@@ -1,11 +1,12 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import * as ImagePicker from 'expo-image-picker';
+import type { ImagePickerAsset } from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams } from 'expo-router';
 import { router } from '@/lib/router';
 import { useEffect, useState } from 'react';
 import { Image, Pressable, ScrollView, View } from 'react-native';
 import { KeyboardAvoid } from '@/components/keyboard-avoid';
+import { usePhotoPicker } from '@/components/photo-picker';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Text, TextInput } from '@/components/text';
@@ -36,7 +37,7 @@ export default function ProfileSetupScreen() {
   const [photo, setPhoto] = useState<string | null>(null);
   // The picked file itself: in live mode it is uploaded once the account is saved (güncelleme 6: it never was, so
   // other people saw a blank face on the mic and in the Balkon).
-  const [picked, setPicked] = useState<ImagePicker.ImagePickerAsset | null>(null);
+  const [picked, setPicked] = useState<ImagePickerAsset | null>(null);
   // After Google sign-in: the name Google gave, to keep or change.
   const { ad } = useLocalSearchParams<{ ad?: string }>();
   const [name, setName] = useState(typeof ad === 'string' ? ad.slice(0, 20) : '');
@@ -78,11 +79,12 @@ export default function ProfileSetupScreen() {
     };
   }, [inviteOpen]);
 
+  const picker = usePhotoPicker();
   const pickPhoto = async () => {
-    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.7 });
-    if (!res.canceled) {
-      setPhoto(res.assets[0].uri);
-      setPicked(res.assets[0]);
+    const a = await picker.pick({ allowsEditing: true, aspect: [1, 1], quality: 0.7 });
+    if (a) {
+      setPhoto(a.uri);
+      setPicked(a);
     }
   };
 
@@ -240,6 +242,7 @@ Profil › Düzenle’den fotoğrafını yeniden ekleyebilirsin.`);
           <GradientButton title={busy ? 'Hesabın açılıyor…' : 'Devam'} onPress={submit} style={{ opacity: valid && !busy ? 1 : 0.4 }} />
         </View>
       </KeyboardAvoid>
+      {picker.sheet}
     </SafeAreaView>
   );
 }

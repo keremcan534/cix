@@ -1,10 +1,10 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from '@/lib/router';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, FlatList, Image, Modal, Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { KeyboardAvoid } from '@/components/keyboard-avoid';
+import { usePhotoPicker } from '@/components/photo-picker';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text, TextInput } from '@/components/text';
@@ -413,9 +413,9 @@ function Composer({ visible, onClose, onPost }: { visible: boolean; onClose: () 
   const insets = useSafeAreaInsets();
   const paddingBottom = useKeyboardOpen() ? 12 : Math.max(34, insets.bottom + 8);
 
+  const photo = usePhotoPicker();
   const pickImage = async () => {
-    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.7 });
-    const a = !res.canceled ? res.assets[0] : undefined;
+    const a = await photo.pick({ quality: 0.7 });
     if (a) setImage({ uri: a.uri, mimeType: a.mimeType });
   };
 
@@ -485,6 +485,7 @@ function Composer({ visible, onClose, onPost }: { visible: boolean; onClose: () 
           </View>
         </View>
       </KeyboardAvoid>
+      {photo.sheet}
     </Modal>
   );
 }

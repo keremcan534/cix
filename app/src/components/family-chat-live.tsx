@@ -5,7 +5,6 @@
 // a slower poll covers a line that is down. The demo build keeps app/kabile's sample chat.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { RecordingPresets, requestRecordingPermissionsAsync, useAudioPlayer, useAudioPlayerStatus, useAudioRecorder, type RecordingOptions } from 'expo-audio';
-import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from '@/lib/router';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
@@ -13,6 +12,7 @@ import { ActivityIndicator, FlatList, Linking, Platform, Pressable, View } from 
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ActionSheet, type SheetOption } from '@/components/ActionSheet';
+import { photoFrom } from '@/components/photo-picker';
 import { MemberPicker, useFamilyGift } from '@/components/family-center-live';
 import { RankBadge } from '@/components/family-ui';
 import { rankOfServer } from '@/components/rank/use-rank-look';
@@ -263,14 +263,14 @@ export function LiveFamilyChat() {
     if (!draft.trim() || sending || muted) return;
     void deliver({});
   };
-  const sendPhoto = async () => {
+  const sendPhoto = async (source: 'camera' | 'gallery') => {
     setAttach(false);
-    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.8 });
-    if (r.canceled || !r.assets?.[0]) return;
+    const picked = await photoFrom(source, { quality: 0.8 });
+    if (!picked) return;
     setSending(true);
     let url: string;
     try {
-      url = await uploadPhoto('familychat', r.assets[0]);
+      url = await uploadPhoto('familychat', picked);
     } catch (e) {
       setSending(false);
       return showAlert('Fotoğraf gönderilemedi', message(e));
@@ -414,7 +414,8 @@ export function LiveFamilyChat() {
   };
 
   const attachments: SheetOption[] = [
-    { label: 'Fotoğraf', icon: 'image-outline', onPress: () => void sendPhoto() },
+    { label: 'Kamera', icon: 'camera-outline', onPress: () => void sendPhoto('camera') },
+    { label: 'Galeri', icon: 'image-outline', onPress: () => void sendPhoto('gallery') },
     { label: 'Sesli mesaj', icon: 'mic-outline', onPress: () => void startVoice() },
     ...(myRoom ? [{ label: `Odamı paylaş: ${myRoom.title || 'Odam'}`, icon: 'radio-outline' as const, onPress: shareRoom }] : []),
     { label: 'Aileden birine hediye', icon: 'gift-outline', onPress: () => (setAttach(false), setGiftPick(true)) },

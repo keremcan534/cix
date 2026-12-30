@@ -10094,5 +10094,12 @@
  "Kaydırarak oda değiştirme": "Swipe to change rooms",
  "Koltukları yukarı ya da aşağı kaydırınca oda değişir.": "Swiping the seats up or down changes the room.",
  "Başka bir ses dinliyorsun": "You are listening to something else",
- "Başka bir ses dinliyorsun · oda sessizde": "Listening to something else · room muted"
+ "Başka bir ses dinliyorsun · oda sessizde": "Listening to something else · room muted",
+ "Galeri": "Gallery",
+ "Yarım kalan fotoğraf": "Your unfinished photo",
+ "Kameran açık": "Your camera is on",
+ "Fotoğraf çekmek için önce görüntünü kapat ya da galeriden seç.": "To take a photo, turn your video off first or pick one from the gallery.",
+ "Fotoğraf çekmek için telefonunun ayarlarından kamera izni ver ya da galeriden seç.": "To take a photo, allow the camera in your phone's settings or pick one from the gallery.",
+ "Kamera açılamadı": "The camera couldn't open",
+ "Tekrar dene ya da galeriden seç.": "Try again or pick one from the gallery."
 }

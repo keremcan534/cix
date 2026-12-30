@@ -11,6 +11,7 @@ import { Image, Pressable, ScrollView, Switch, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Chip } from '@/components/family-found';
+import { usePhotoPicker } from '@/components/photo-picker';
 import { FamilyEmblem } from '@/components/family-ui';
 import { Backdrop } from '@/components/fx/surface';
 import { SCENES } from '@/components/fx/scenes';
@@ -117,11 +118,12 @@ function SettingsBody({ d, setD, load, categories }: { d: fam.FamilyDetail; setD
       setBusy(false);
     }
   };
+  const photo = usePhotoPicker();
   const cover = async (remove = false) => {
     try {
       let url: string | null = null;
       if (!remove) {
-        const img = await pickRoomPicture(COVER);
+        const img = await pickRoomPicture(COVER, photo.pick);
         if (!img) return;
         url = await putPhoto('familycover', img);
       }
@@ -161,6 +163,7 @@ function SettingsBody({ d, setD, load, categories }: { d: fam.FamilyDetail; setD
     <SafeAreaView style={styles.safe}>
       <Backdrop scene={SCENES.family} />
       <Header title="Aile ayarları" />
+      {photo.sheet}
       <KeyboardAvoid style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
           {f.status !== 'active' && (
