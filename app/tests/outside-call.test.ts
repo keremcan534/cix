@@ -208,11 +208,13 @@ describe('dış arama: yerel modüller', () => {
     assert.match(read('src/components/room/room-music.tsx'), /tellOwnMusic\(sounding\)/);
   });
 
-  test('Android: "Aramada değilim" denen kayıt bitene kadar sayılmaz, telefonun kendi araması da', () => {
+  // Owners, 30 Dec 2026: "aktif pencere kontrolü alır".
+  test('Android: ekrandaki uygulama mikrofonu alır: başka uygulamanın kaydı yalnız arka plandayken aramadır', () => {
     const src = read(`${kt}OutsideCalls.kt`);
-    // An app that only restarts its recording doesn't bring the banner back; one gone for good is forgotten.
-    assert.match(src, /if \(stillDenied\(others\.isNotEmpty\(\)\)\) emptyList\(\)/);
-    assert.match(src, /postDelayed\(clear, CLEAR_MS\)/);
+    assert.match(src, /val calls = if \(!away\) emptyList\(\) else others\.filterNot/);
+    assert.match(src, /if \(!on && last\) settle\(\) else look\(\)/, 'dönünce beklemeden');
+    // The phone's own call goes on over the app on screen; "Aramada değilim" is for a mode left on without one.
+    assert.match(src, /val call = phoneCall\(\) \|\| appCall\(\)/);
     assert.match(src, /if \(!on\) phoneDenied = false/);
     assert.match(read(`${kt}SimilarRoomServiceModule.kt`), /Function\("notCall"\)/);
     assert.match(read('src/components/room/session-ui.tsx'), /const why = notOnCall\(\);[\s\S]*?tellNotOnCall\(why\)/);

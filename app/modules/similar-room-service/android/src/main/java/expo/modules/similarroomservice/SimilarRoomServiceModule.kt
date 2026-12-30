@@ -70,7 +70,7 @@ class SimilarRoomServiceModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("SimilarRoomService")
 
-    Events("onBubble", "onOtherMic", "onOutsideCall", "onOtherSound")
+    Events("onBubble", "onOtherMic", "onOutsideCall", "onOtherSound", "onMicFailed")
 
     OnCreate {
       RoomAudioService.events = { action -> sendEvent("onBubble", mapOf("action" to action)) }
@@ -140,7 +140,7 @@ class SimilarRoomServiceModule : Module() {
       true
     }
 
-    // "Aramada değilim" on the room's banner: what is told as a call now is none; onOutsideCall { on: false } follows.
+    // "Aramada değilim" on the room's banner: the phone's call mode is no call now; onOutsideCall { on: false } follows.
     Function("notCall") {
       UiThreadUtil.runOnUiThread { outsideCalls?.notCall() }
       true
@@ -214,7 +214,7 @@ class SimilarRoomServiceModule : Module() {
 
     Function("start") { title: String, text: String ->
       val ctx = appContext.reactContext ?: return@Function false
-      MicStartGuard.install()
+      MicStartGuard.install { sendEvent("onMicFailed", emptyMap<String, Any>()) }
       val intent = Intent(ctx, RoomAudioService::class.java)
         .putExtra(RoomAudioService.EXTRA_TITLE, title)
         .putExtra(RoomAudioService.EXTRA_TEXT, text)

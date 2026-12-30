@@ -353,8 +353,10 @@ Ayrıntı: [`AILE_FAZ6.md`](AILE_FAZ6.md).
   geçince odanın sesi susuyor, mikrofon da odaya dönene kadar kapalı kalıyordu. Artık oda çalar; oyun mikrofonu kendi
   kullanmıyorsa odadaki mikrofon da açık kalır. Gerçek WhatsApp ve telefon araması eskisi gibi. Sanal telefonda denendi, gerçek
   oyunla ve kulaklıkla denenmeli. Kural: ODA_OTURUMU.md.
-- **"Aramada değilim" (30 Aralık 2026, yeni AAB + IPA):** başka bir uygulama mikrofonu tutunca oda bunu arama sanıp susuyordu;
-  kişi odadayken de duyamıyor, konuşamıyordu. Sarı uyarıya düğme kondu: basınca ses ve mikrofon hemen döner. Kural: ODA_OTURUMU.md.
+- **Ekrandaki uygulama mikrofonu alır (30 Aralık 2026, yeni AAB + IPA):** başka bir uygulama mikrofonu tutunca oda bunu arama sanıp
+  susuyordu; kişi odadayken de duyamıyor, konuşamıyordu. Artık Android'de Similar Club ekrandaysa ses ve mikrofon odanındır.
+  Açılamayan mikrofon kendiliğinden yeniden denenir. Telefonun kendi aramasında ve iPhone'da sarı uyarıya "Aramada değilim" kondu.
+  Kural: ODA_OTURUMU.md.
 - **Yarım kalan arama ve eşleşmeler (Aralık 2026):**
   - **Sunucu (eski APK dahil):** Hemen Tanış'ta beklerken çıkan kişiyi sunucu tam o anda biriyle eşleştirmişse, eşleşme artık çıkışta ücretsiz kapanır. Eskiden çıkan kişinin telefonunda ekransız sürüyordu: karşı taraf sessiz bir görüşme görüyor, ödeyen dakika ücreti ödüyordu. Ayrıntı: [`HEMEN_TANIS.md`](HEMEN_TANIS.md) › Beklerken çıkış.
   - **Yeni APK:** arama kurulurken ("Aranıyor…" yazarken) basılan İptal aramayı iptal eder; eskiden arama karşı tarafta çalmaya devam ediyor, küçük pencereye düşüyordu. Geri tuşu eskisi gibi aramayı küçültür. Görüşme bittikten sonra geç gelen ses bağlantısıyla artık görüşme odasına girilmez; eskiden telefon boş bir görüşmede kalabiliyor, odalar sessiz kalıyor, mikrofon "Görüşmedesin" diyordu. Telefon görüşmenin bittiğini görmeden "açık görüşme yok" bilgisini alırsa da görüşme odasından çıkar. Telefonda denenmeli.

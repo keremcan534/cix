@@ -525,7 +525,7 @@ export function phoneCall(active: boolean) {
   tellCallEnded();
 }
 function tellCallEnded() {
-  if (micSending(state.session)) notify('Arama bitti; mikrofonun yeniden açık.');
+  if (micSending(state.session)) notify('Mikrofonun yeniden açık.');
 }
 /**
  * I listen to something beside the room for a moment (a voice message, here or in another app: lib/other-sound). The room

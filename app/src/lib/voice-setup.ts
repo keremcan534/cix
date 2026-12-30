@@ -9,7 +9,7 @@ import { watchSounds } from '@/lib/other-sound';
 import { watchOutsideCalls } from '@/lib/outside-call';
 import { engineEvent, getSession, phoneCall, setEngine, watchSession } from '@/lib/room-session';
 import { audioInBackground, checkCallMode, ensureWebRtc, holdAudio, micStarted, releaseAudio } from '@/lib/webrtc-globals';
-import { watchOtherMics } from '../../modules/similar-room-service';
+import { watchMicFailures, watchOtherMics } from '../../modules/similar-room-service';
 
 export function setupVoice(name: () => string) {
   const url = process.env.EXPO_PUBLIC_LIVEKIT_URL;
@@ -55,6 +55,7 @@ export function setupVoice(name: () => string) {
       backgroundAudio: audioInBackground,
       onMicStarted: micStarted,
       shareMic: watchOtherMics,
+      onMicFailed: watchMicFailures,
     }),
   );
 }

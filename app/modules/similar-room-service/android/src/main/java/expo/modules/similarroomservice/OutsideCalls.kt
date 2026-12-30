@@ -22,8 +22,10 @@ import java.util.concurrent.Executor
  *    unlike one it goes on playing its own sound, while a call hushes music and games. So while our app is away, a
  *    recording beside such a sound is no call (28 Dec 2026: people in a game heard nothing of the room, and their mic
  *    stayed off until they came back).
- * Any other app that holds the microphone in call quality still looks like a call, also while the user is in the room; so
- * the room's banner has "Aramada değilim" (notCall, 30 Dec 2026: someone was shut out of the room on two devices).
+ * The app on screen has the microphone (owners, 30 Dec 2026: any app that held it in call quality looked like a call, and
+ * someone in the room could neither hear nor speak): another app's recording is a call only while our app is away. Back on
+ * screen the room goes on at once, and Android gives us the microphone and silences the other app's. The phone's own call
+ * goes on over it; "Aramada değilim" on the room's banner (notCall) is for a mode the phone left on without one.
  * Android 10 and newer list another app's recording beside ours; an older phone doesn't, so only the phone's own calls
  * are seen there. When our own recording can't be told apart, other apps' calls are not reported. Main thread only.
  */
@@ -43,16 +45,8 @@ internal class OutsideCalls(context: Context, private val changed: (Boolean, Str
   // Recordings that ran beside a game's or a video's sound → since when.
   private val beside = HashMap<Int, Long>()
 
-  // The user said they are on no call: other apps' recordings are none until all of them have been gone for CLEAR_MS (one
-  // that only restarts is the same one), and the phone's own mode is none until it changes.
-  private var denied = false
+  // The user said they are on no call: the phone's own call mode is none until it changes.
   private var phoneDenied = false
-  private var clearing = false
-  private val clear = Runnable {
-    clearing = false
-    denied = false
-    look()
-  }
 
   /** Our app is off the screen. On it, music and games that sound are our own. */
   private var away = false
@@ -61,7 +55,8 @@ internal class OutsideCalls(context: Context, private val changed: (Boolean, Str
 
   fun away(on: Boolean) {
     away = on
-    look()
+    // Back on screen: an app's call is over for the room at once, not after END_MS.
+    if (!on && last) settle() else look()
   }
 
   fun ownMusic(on: Boolean) {
@@ -69,11 +64,10 @@ internal class OutsideCalls(context: Context, private val changed: (Boolean, Str
     look()
   }
 
-  /** "Aramada değilim": what is taken for a call now is none. The phone's own call is still told after it. */
+  /** "Aramada değilim": the phone's mode is no call now. The next one is told as ever. */
   fun notCall() {
     if (!running || !last) return
-    if (audio.mode == AudioManager.MODE_IN_CALL) phoneDenied = true
-    denied = true
+    phoneDenied = true
     settle()
   }
 
@@ -117,9 +111,6 @@ internal class OutsideCalls(context: Context, private val changed: (Boolean, Str
     told.clear()
     beside.clear()
     handler.removeCallbacks(ask)
-    handler.removeCallbacks(clear)
-    clearing = false
-    denied = false
     phoneDenied = false
     forget()
     sound.stop()
@@ -184,19 +175,6 @@ internal class OutsideCalls(context: Context, private val changed: (Boolean, Str
     return on && !phoneDenied
   }
 
-  /** Whether other apps' recordings are still no call by the user's word. */
-  private fun stillDenied(recording: Boolean): Boolean {
-    if (!denied) return false
-    if (recording) {
-      clearing = false
-      handler.removeCallbacks(clear)
-    } else if (!clearing) {
-      clearing = true
-      handler.postDelayed(clear, CLEAR_MS)
-    }
-    return true
-  }
-
   private fun appCall(): Boolean = try {
     engineSession()?.let { id ->
       if (id !in ours) ours.addLast(id)
@@ -206,7 +184,7 @@ internal class OutsideCalls(context: Context, private val changed: (Boolean, Str
       it.clientAudioSource != MediaRecorder.AudioSource.REMOTE_SUBMIX && it.clientAudioSessionId !in ours
     }
     beside.keys.retainAll(others.map { it.clientAudioSessionId }.toSet())
-    val calls = if (stillDenied(others.isNotEmpty())) emptyList() else others.filterNot { game(it.clientAudioSessionId) }
+    val calls = if (!away) emptyList() else others.filterNot { game(it.clientAudioSessionId) }
     val on = calls.any { it.clientAudioSource == MediaRecorder.AudioSource.VOICE_COMMUNICATION } || (calls.isNotEmpty() && otherCallSound())
     asCall = if (on) calls.map { it.clientAudioSessionId } else emptyList()
     on
@@ -253,7 +231,6 @@ internal class OutsideCalls(context: Context, private val changed: (Boolean, Str
     const val START_MS = 400L
     const val END_MS = 1_000L
     const val GAME_MS = 3_000L
-    const val CLEAR_MS = 5_000L
     // Unknown: what a sound without a stated use is told as.
     val SOUNDS = intArrayOf(AudioAttributes.USAGE_GAME, AudioAttributes.USAGE_MEDIA, AudioAttributes.USAGE_UNKNOWN)
   }

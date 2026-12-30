@@ -30,7 +30,7 @@ kararı değiştirirlerse satır da değişir. Kişi, ajans ya da oda bilgisi ya
   sırasında kimse odadan, mikrofondan ya da uygulamadan düşmez. Arama sürerken
   oda sesi o telefonda susar, bitince aramadan önceki düzeyiyle döner. Uygulama içi arama kuralı ayrıdır, ona dokunulmaz.
   Oyun arama değildir: oyun oynarken odanın sesi susmaz, mikrofon kapalı kalmaz.
-  Aramada olmayan kişi odada sessiz kalmaz: uyarıdaki "Aramada değilim" odayı açar.
+  Android'de ekrandaki uygulama mikrofonu alır: Similar Club ekrandayken başka uygulama yüzünden oda susmaz.
 - Odadayken sesli mesaj dinlenir, odadan çıkmak gerekmez: çalarken o telefonda oda susar ve mikrofon durur, bitince ikisi de
   eski hâline kendiliğinden döner. Müzik ve video odayı susturmaz.
 - iPhone'da uygulamadan çıkınca oda mikrofonu susar, dönünce kendiliğinden açılır (WhatsApp'a kaydedilen sesi oda duymasın);
