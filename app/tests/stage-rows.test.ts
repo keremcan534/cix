@@ -186,7 +186,7 @@ describe('Sıraların yeri', () => {
 });
 
 describe('Kamerası kapalı video karesi', () => {
-  /** Every tile a layout draws: rows of one to three tiles, and a side layout's big video, on every phone width. */
+  /** Every tile a layout draws: rows of one to four tiles, and a side layout's big video, on every phone width. */
   function tiles() {
     const out: { w: number; h: number; at: string }[] = [];
     for (const width of WIDTHS) {
@@ -216,7 +216,8 @@ describe('Kamerası kapalı video karesi', () => {
       const t = tileSeat(w, h);
       seen.add(`${w}x${h}:${t.size}`);
       assert.ok(t.size >= 32 && t.size <= 72, `${at}: yüz ${t.size}`);
-      assert.ok(t.size <= Math.min(w, h) - 40, `${at}: yüz karenin kenarına yakın`);
+      // Four to a row on the narrowest phones (68 px): the least face; the frames below still have to fit whole.
+      assert.ok(t.size <= Math.max(32, Math.min(w, h) - 40), `${at}: yüz karenin kenarına yakın`);
       assert.equal(t.width, w - 8, at);
       assert.equal(t.top, t.y, `${at}: koltuğun üstü yüzün üstü`);
       // Every tile a layout draws is at least 96 px tall: a row's room is always left.

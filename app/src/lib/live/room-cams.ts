@@ -18,6 +18,13 @@ export function reportCams(next: Map<string, TrackRef>) {
   listeners.forEach((l) => l());
 }
 
+/**
+ * From this many live cameras on, each phone takes the small picture (180p) of the others: their tiles are narrow then
+ * (three or four to a row), and twelve full ones would heat the phone and eat its data.
+ */
+export const SMALL_CAMS_FROM = 7;
+export const smallCams = (live: number) => live >= SMALL_CAMS_FROM;
+
 const subscribe = (l: () => void) => {
   listeners.add(l);
   return () => void listeners.delete(l);

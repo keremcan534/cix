@@ -80,7 +80,7 @@ export type TileSeat = { width: number; size: number; top: number; y: number };
  */
 export function tileSeat(w: number, h: number): TileSeat {
   const inner = h - 2 * TILE_BORDER;
-  const most = Math.min(TILE_FACE.max, Math.floor(Math.min(w, h) - 40));
+  const most = Math.max(TILE_FACE.min, Math.min(TILE_FACE.max, Math.floor(Math.min(w, h) - 40)));
   const face = (top: number) => {
     for (let size = most; size >= TILE_FACE.min; size--) if (top + seatHeight(size) <= inner) return size;
     return 0;

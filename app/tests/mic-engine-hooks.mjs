@@ -14,6 +14,7 @@ const STUBS = {
     export const ConnectionState = names(), DisconnectReason = names(), RoomEvent = names();
     export const Track = { Source: names(), Kind: names() };
     export const VideoPresets = { h360: { resolution: {} } };
+    export const VideoQuality = { LOW: 0, MEDIUM: 1, HIGH: 2 };
     export class Room { constructor(options) { return globalThis.__newRoom(options); } }`,
 };
 export async function resolve(specifier, context, next) {

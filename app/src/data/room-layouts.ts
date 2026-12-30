@@ -103,19 +103,27 @@ const LAYOUT_SPECS: Spec[] = [
   { id: 'audio-20', mode: 'audio', level: 7, rows: ['hmmmm', 'mmmmm', 'mmmmm', 'mmmmm'] },
   { id: 'audio-24', mode: 'audio', level: 8, rows: ['hmmmmm', 'mmmmmm', 'mmmmmm', 'mmmmmm'] },
   { id: 'audio-30', mode: 'audio', level: 9, rows: ['hmmmmm', 'mmmmmm', 'mmmmmm', 'mmmmmm', 'mmmmmm'] },
-  // Video: camera tiles are mic slots too (their holders speak), so they count in the capacity.
-  { id: 'video-5', mode: 'video', level: 5, rows: ['H', 'mmmm'], feature: 'camera' },
-  { id: 'video-6-side', mode: 'video', level: 5, rows: ['H'], side: 'mmmmm', feature: 'camera' },
-  { id: 'video-6-duo', mode: 'video', level: 6, rows: ['Hv', 'mmmm'], feature: 'camera' },
-  { id: 'video-7', mode: 'video', level: 7, rows: ['H', 'vv', 'mmmm'], feature: 'camera' },
-  { id: 'video-8', mode: 'video', level: 5, rows: ['H', 'mmmm', 'mmm'], feature: 'camera' },
+  // Video: camera tiles are mic slots too (their holders speak), so they count in the capacity. From Lv.4 every room
+  // level brings one more camera (owners, 30 Dec 2026): Lv.4 one … Lv.15 twelve (camerasAt).
+  { id: 'video-5', mode: 'video', level: 4, rows: ['H', 'mmmm'], feature: 'camera' },
+  { id: 'video-6-side', mode: 'video', level: 4, rows: ['H'], side: 'mmmmm', feature: 'camera' },
+  { id: 'video-8', mode: 'video', level: 4, rows: ['H', 'mmmm', 'mmm'], feature: 'camera' },
+  { id: 'video-10-side', mode: 'video', level: 4, rows: ['H'], side: 'mmmmmmmmm', feature: 'camera' },
+  { id: 'video-6-duo', mode: 'video', level: 5, rows: ['Hv', 'mmmm'], feature: 'camera' },
+  { id: 'video-11', mode: 'video', level: 5, rows: ['Hv', 'mmmmm', 'mmmm'], feature: 'camera' },
+  { id: 'video-7', mode: 'video', level: 6, rows: ['H', 'vv', 'mmmm'], feature: 'camera' },
+  { id: 'video-12', mode: 'video', level: 6, rows: ['H', 'vv', 'mmmmm', 'mmmm'], feature: 'camera' },
   { id: 'video-8-quad', mode: 'video', level: 7, rows: ['Hv', 'vv', 'mmmm'], feature: 'camera' },
-  { id: 'video-10-side', mode: 'video', level: 5, rows: ['H'], side: 'mmmmmmmmm', feature: 'camera' },
-  { id: 'video-10-six', mode: 'video', level: 8, rows: ['Hvv', 'vvv', 'mmmm'], feature: 'camera' },
-  { id: 'video-11', mode: 'video', level: 6, rows: ['Hv', 'mmmmm', 'mmmm'], feature: 'camera' },
-  { id: 'video-12', mode: 'video', level: 7, rows: ['H', 'vv', 'mmmmm', 'mmmm'], feature: 'camera' },
-  { id: 'video-13', mode: 'video', level: 8, rows: ['Hv', 'vv', 'mmmmm', 'mmmm'], feature: 'camera' },
+  { id: 'video-13', mode: 'video', level: 7, rows: ['Hv', 'vv', 'mmmmm', 'mmmm'], feature: 'camera' },
+  { id: 'video-9-five', mode: 'video', level: 8, rows: ['Hv', 'vvv', 'mmmm'], feature: 'camera' },
+  { id: 'video-10-six', mode: 'video', level: 9, rows: ['Hvv', 'vvv', 'mmmm'], feature: 'camera' },
   { id: 'video-15', mode: 'video', level: 9, rows: ['Hvv', 'vvv', 'mmmmm', 'mmmm'], feature: 'camera' },
+  { id: 'video-12-seven', mode: 'video', level: 10, rows: ['Hvv', 'vvvv', 'mmmmm'], feature: 'camera' },
+  { id: 'video-13-eight', mode: 'video', level: 11, rows: ['Hvvv', 'vvvv', 'mmmmm'], feature: 'camera' },
+  { id: 'video-14-nine', mode: 'video', level: 12, rows: ['Hvv', 'vvv', 'vvv', 'mmmmm'], feature: 'camera' },
+  { id: 'video-15-ten', mode: 'video', level: 13, rows: ['Hvv', 'vvv', 'vvvv', 'mmmmm'], feature: 'camera' },
+  { id: 'video-15-eleven', mode: 'video', level: 14, rows: ['Hvv', 'vvvv', 'vvvv', 'mmmm'], feature: 'camera' },
+  { id: 'video-15-twelve', mode: 'video', level: 15, rows: ['Hvvv', 'vvvv', 'vvvv', 'mmm'], feature: 'camera' },
   // Sinema Salonu: the screen is the content area; mics below.
   { id: 'cinema-2', mode: 'cinema', level: 2, rows: ['hm'], feature: 'youtube' },
   { id: 'cinema-3', mode: 'cinema', level: 2, rows: ['hmm'], feature: 'youtube' },
@@ -167,10 +175,15 @@ export const ROOM_LAYOUTS: RoomLayout[] = LAYOUT_SPECS.map((s, i) => {
   };
 });
 
+/** A layout's camera tiles (görüntülü yuva). */
+export const cameraCount = (l: RoomLayout) => l.layoutSchema.slots.filter((x) => x.kind === 'video').length;
+/** The most cameras a room of `level` can have on its stage (0: none yet). */
+export const camerasAt = (level: number) => Math.max(0, ...ROOM_LAYOUTS.filter((l) => l.isEnabled && l.minimumRoomLevel <= level).map(cameraCount));
+
 /** Short description of a layout's shape, for cards and screen readers. */
 export function layoutSummary(l: RoomLayout) {
   const s = l.layoutSchema.slots;
-  const video = s.filter((x) => x.kind === 'video').length;
+  const video = cameraCount(l);
   const red = s.filter((x) => x.team === 'red').length;
   const parts = [`${l.microphoneCapacity} mikrofon`];
   if (video) parts.push(`${video} görüntülü yuva`);
