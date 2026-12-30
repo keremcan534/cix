@@ -6,7 +6,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { rnd, startApi } from './harness.mjs';
-import { ARENAS, COUNTS, GIFT_COST, JACKPOT, TOTAL, WIND_MAX_BET, WIND_MIN_BET, backOf, coinsOf, oddsOf, playTurns, seedMilli, shareMilli, sliceAt } from '../wind-rules.mjs';
+import { ARENAS, COUNTS, FREE_ARENA, FREE_ODDS, GIFT_COST, JACKPOT, TOTAL, WIND_MAX_BET, WIND_MIN_BET, backOf, coinsOf, oddsOf, playTurns, seedMilli, shareMilli, sliceAt } from '../wind-rules.mjs';
 import { REGISTRY, isCritical, validate } from '../live-registry.mjs';
 
 const h = startApi({ LIVE_POLL_MS: '100', WIND_SWEEP_MS: '150' });
@@ -463,5 +463,111 @@ describe('Rüzgâr: kesinti, silme, panel', () => {
     const [st, j] = await call('DELETE', '/api/me', null, p.session);
     if (st === 200) assert.equal((await q('SELECT count(*)::int AS n FROM wind_spins WHERE user_id = $1', [p.id]))[0].n, 0);
     else assert.fail(JSON.stringify(j));
+  });
+});
+
+describe('Rüzgâr: günün ücretsiz turu', () => {
+  const freeSpin = (p, ref = rnd(6), extra = {}) => post('spin', { token: p.token, arena: 'kiyi', count: 1, stake: 0, free: true, ref, ...extra });
+  const lots = (p) => q("SELECT channel, amount::int AS amount, lock_hours, ref FROM coin_lots WHERE user_id = $1 AND ref LIKE 'wind:free:%'", [p.id]);
+
+  test('ihtimalleri: toplamı tam, JACKPOT yok, ortalaması bir turun üçte birinden az, çoğu en küçük dilim', () => {
+    assert.equal(FREE_ODDS.length, 12);
+    assert.equal(FREE_ODDS.reduce((a, b) => a + b, 0), TOTAL);
+    assert.equal(FREE_ODDS[JACKPOT], 0);
+    const worth = FREE_ODDS.map((w, s) => (w / TOTAL) * (ARENAS[FREE_ARENA].prizes[s] ? VALUES.kiyi[s] * GIFT_COST : coinsOf(FREE_ARENA, s)));
+    const mean = worth.reduce((a, b) => a + b, 0);
+    assert.ok(mean > 20 && mean < 30, String(mean));
+    // At least the price of a turn comes back in fewer than one in forty.
+    const good = FREE_ODDS.reduce((n, w, s) => n + (ARENAS[FREE_ARENA].prizes[s] || coinsOf(FREE_ARENA, s) >= ARENAS[FREE_ARENA].price ? w : 0), 0);
+    assert.ok(good < TOTAL / 40, String(good));
+  });
+
+  test('jetonsuz da döner, jeton almaz, kazancı bir kez yazar; günde bir; ertesi gün yeniden, birikmez', async () => {
+    const p = await player('Ücretsiz çeviren', 0);
+    assert.equal(p.open.free, true);
+    const funds = async () => q('SELECT arena, milli FROM wind_funds ORDER BY arena, crew');
+    const before = await funds();
+    const ref = rnd(6);
+    const both = await Promise.all([1, 2, 3].map(() => ok(freeSpin(p, ref))));
+    const r = both[0];
+    assert.deepEqual([r.spin.arena, r.spin.count, r.spin.stake, r.spin.jackpot, r.spin.paid, r.free], ['kiyi', 1, 0, 0, true, false]);
+    assert.deepEqual(both[1].spin, r.spin, 'aynı istek aynı sonuç');
+    assert.deepEqual((await ok(post('result', { token: p.token, ref }))).spin, r.spin);
+    assert.equal(await coinsOfUser(p.id), r.spin.coins);
+    assert.equal(r.balance, r.spin.coins);
+    assert.deepEqual((await lots(p)).map((x) => [x.channel, x.amount, x.lock_hours]), r.spin.coins ? [['ugurlu', r.spin.coins, 168]] : []);
+    assert.deepEqual(await funds(), before, 'JACKPOT’a dokunmaz');
+    assert.equal((await q('SELECT count(*)::int AS n FROM game_wallet_tx WHERE user_id = $1', [p.id]))[0].n, 0, 'oyun cüzdanında bahis yok');
+    await refused(freeSpin(p), 409, /yarın/);
+    assert.equal((await ok(post('state', { token: p.token }))).free, false);
+    assert.equal((await ok(post('open', { token: p.token }))).free, false);
+    // Three days later there is one again, not three.
+    await q("UPDATE wind_spins SET free_day = free_day - 3 WHERE user_id = $1", [p.id]);
+    assert.equal((await ok(post('state', { token: p.token }))).free, true);
+    await ok(freeSpin(p));
+    await refused(freeSpin(p), 409, /yarın/);
+  });
+
+  test('aynı anda gelen ayrı istekler: yalnız biri döner', async () => {
+    const p = await player('Çift basan', 0);
+    const all = await Promise.all(Array.from({ length: 6 }, () => freeSpin(p)));
+    assert.deepEqual(all.map(([st]) => st).sort(), [200, 409, 409, 409, 409, 409]);
+    assert.equal((await q('SELECT count(*)::int AS n FROM wind_spins WHERE user_id = $1', [p.id]))[0].n, 1);
+    assert.equal(await coinsOfUser(p.id), all.find(([st]) => st === 200)[1].spin.coins);
+  });
+
+  test('yalnız Klasik’te ve tek turda; ücretli tur hakkı yemez, ücreti ve kazancı değişmez', async () => {
+    const p = await player('Sınır deneyen', 1_000);
+    await refused(freeSpin(p, rnd(6), { arena: 'acik' }), 400);
+    await refused(freeSpin(p, rnd(6), { count: 10 }), 400);
+    await refused(freeSpin(p, rnd(6), { stake: 100 }), 400);
+    const paid = await ok(spin(p, 'kiyi', 1));
+    assert.deepEqual([paid.spin.stake, paid.free], [100, true]);
+    // An older page asks for no free turn and pays as before.
+    await refused(spin(p, 'kiyi', 1, rnd(6), 0), 409, /Fiyat/);
+    await settled();
+    assert.equal(await coinsOfUser(p.id), 900 + paid.spin.coins);
+  });
+
+  test('ayar kapalıyken hak yok; oyun kapanınca ücretsiz tur da dönmez', async () => {
+    const p = await player('Kapalı ayar', 0);
+    await h.setLive({ wind_free_on: 0 });
+    await until(async () => (await ok(post('state', { token: p.token }))).free === false, 'ayar okundu', 15_000, POLL_PAGE);
+    await refused(freeSpin(p), 409);
+    await h.setLive({ wind_free_on: null });
+    await until(async () => (await ok(post('state', { token: p.token }))).free === true, 'ayar açıldı', 15_000, POLL_PAGE);
+    await ok(call('POST', '/api/admin/games/game', { id: 'ruzgar', status: 'off' }, admin.session));
+    try {
+      await refused(freeSpin(p), 409, /kapalı/);
+    } finally {
+      await ok(call('POST', '/api/admin/games/game', { id: 'ruzgar', status: 'on' }, admin.session));
+    }
+    assert.equal((await q('SELECT count(*)::int AS n FROM wind_spins WHERE user_id = $1', [p.id]))[0].n, 0);
+  });
+
+  test('ödülü doğruca Çantam’a girer, odada normal hediye gibi gider', async () => {
+    const p = await player('Ücretsiz ödül', 0);
+    // Turned till a prize comes, a day at a time, is too long: the row a free win leaves is what is checked.
+    await q("INSERT INTO backpack_moves (user_id, gift_id, delta, source, ref) VALUES ($1, 'a28', 1, 'wind', $2)", [p.id, rnd(6)]);
+    await q("INSERT INTO backpack_items (user_id, gift_id, count) VALUES ($1, 'a28', 1)", [p.id]);
+    const host = await signUp('Ücretsiz hediye alan');
+    const room = await roomOf(host);
+    await ok(call('POST', '/api/backpack/send', { to: host.user.id, giftId: 'a28', count: 1, room, ref: rnd(6) }, p.session), 'gönderme');
+    const [u] = await q('SELECT diamonds::int AS d, room_xp::int AS xp FROM users WHERE id = $1', [host.user.id]);
+    assert.deepEqual([u.d, u.xp], [249, 249]);
+  });
+
+  test('panelde ayrı durur: çarkın %80 hesabına girmez, ücretsiz verilen coine girer', async () => {
+    const sum = async () => ok(call('GET', '/api/admin/wind/summary?period=today', null, admin.session));
+    const was = await sum();
+    const p = await player('Panelde ücretsiz', 0);
+    const r = await ok(freeSpin(p));
+    const now = await sum();
+    assert.deepEqual(now.arenas.map((a) => [a.turns, a.stakes, a.coins]), was.arenas.map((a) => [a.turns, a.stakes, a.coins]));
+    assert.deepEqual([now.free.on, now.free.turns, now.free.players, now.free.coins], [true, was.free.turns + 1, was.free.players + 1, was.free.coins + r.spin.coins]);
+    const free = await ok(call('GET', '/api/admin/economy/free-coins?period=today', null, admin.session));
+    const wheel = free.sources.find((x) => x.key === 'wheel');
+    assert.equal(wheel.group, 'gift');
+    assert.ok(wheel.coins >= r.spin.coins);
   });
 });

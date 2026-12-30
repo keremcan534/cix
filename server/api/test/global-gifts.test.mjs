@@ -146,6 +146,20 @@ describe('Global hediye', () => {
     assert.equal((await ok(update({ id: 'c6', global: true }), 'yine global')).gift.global, true);
   });
 
+  test('Çantam’dan atılan global hediye de duyurulur', async () => {
+    const [owner, sender, watcher] = [await h.signUp('Çanta Odası'), await h.signUp('Çantadan Atan'), await h.signUp('Bakan')];
+    const room = (await ok(call('POST', '/api/rooms', { title: 'Çanta' }, owner.session), 'oda')).room;
+    await q("INSERT INTO backpack_moves (user_id, gift_id, delta, source, ref) VALUES ($1, 'c6', 1, 'wind', $2)", [sender.user.id, rnd()]);
+    await q("INSERT INTO backpack_items (user_id, gift_id, count) VALUES ($1, 'c6', 1)", [sender.user.id]);
+    const line = await open(watcher.session);
+    try {
+      await ok(call('POST', '/api/backpack/send', { to: owner.user.id, giftId: 'c6', count: 1, room: room.id, ref: rnd() }, sender.session), 'çantadan');
+      assert.match(JSON.stringify(await line.next('global_gift')), /"c6"/);
+    } finally {
+      line.close();
+    }
+  });
+
   test('duyuru: yalnız yeni uygulamanın hattına, gönderenin ülkesine, engelsiz olanlara; tekrar gönderim duyurulmaz; ad gizlenebilir', async () => {
     await setLive({ global_gift_gap_seconds: 0 });
     const owner = await h.signUp('Oda Sahibi');

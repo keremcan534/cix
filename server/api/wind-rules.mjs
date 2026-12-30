@@ -54,6 +54,15 @@ export const ARENAS = Object.freeze({
     prizes: Object.freeze({ 1: item('masal', 'entry', 'se8', 15, { ask: true }), 5: item('ejder', 'frame', 'sf105', 30), 9: gift('otomobil', 'a25') }),
   }),
 });
+/**
+ * The day's free turn (owners, 30 Dec 2026: "sadece 1 yere", "kazanma şansı düşük olsun"): one turn of this wheel, at
+ * chances of its own that no price moves and that leave the paid turns' share as it is. It never stops on the JACKPOT,
+ * nor adds to it; about a quarter of a turn's price comes back on average, mostly as the smallest slice.
+ */
+export const FREE_ARENA = 'kiyi';
+/** The free turn's coins in the ledger; the finance panel hears them by it (finance-sync.mjs). */
+export const WIND_FREE_REASON = 'Rüzgâr: ücretsiz tur';
+export const FREE_ODDS = Object.freeze([780_000, 100, 15_000, 10, 150_000, 100, 400, 0, 50_000, 100, 4_289, 1]);
 /** The gifts the wheel gives (backpack.mjs bagGift: one is worth no more than its price on the shelf). */
 export const WIND_GIFTS = new Set(Object.values(ARENAS).flatMap((a) => Object.values(a.prizes).filter((p) => p.kind === 'gift').map((p) => p.id)));
 

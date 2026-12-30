@@ -12,7 +12,7 @@
 // Çantam, `count` of it (backpack.mjs grantBagGift, source 'rocket'), sent on later from the gift panel without coins
 // as the call task's Kalp is: its value reaches the finance panel when it is sent (finance-sync.mjs canta_hediyesi).
 // What counts: a paid gift's coins in an open server room
-// (gifts.mjs); a free gift from Çantam doesn't.
+// (gifts.mjs), and so does a gift from Çantam, with its value (backpack.mjs).
 //
 //   GET  /api/rooms/rocket?room=<id or oda-id>   the room's rocket today for the phones (see roomRocket)
 //   GET  /api/admin/rocket                       → { config, version, updatedAt, limits, items, recent }

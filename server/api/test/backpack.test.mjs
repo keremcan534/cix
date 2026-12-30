@@ -109,7 +109,7 @@ describe('Çantam', () => {
     assert.equal((await me(a)).wealthXp, 0, 'Cömertlik puanı yok: jeton harcanmadı');
     const charm = await ok(call('GET', '/api/rankings?board=charm&period=day', null, a.session), 'sıralama');
     assert.ok(charm.rows.some((x) => x.user.id === host.user.id && x.score === KALP.price));
-    // Nothing that counts coins: no spending, no bond coins.
+    // No coins moved, and no agency commission.
     assert.equal((await q("SELECT count(*)::int AS n FROM ledger WHERE user_id = $1 AND currency = 'coin' AND amount < 0", [a.user.id]))[0].n, 0);
     const income = await q("SELECT source_type FROM income_events WHERE source_ref = 'gift:' || (SELECT id FROM gift_events WHERE sender = $1)::text", [a.user.id]);
     assert.deepEqual(income, [{ source_type: 'bonus' }]);

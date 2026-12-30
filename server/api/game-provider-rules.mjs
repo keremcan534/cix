@@ -355,6 +355,17 @@ export const GAME_API_AMOUNTS = Object.freeze({
     help: 'Odadaki Rüzgâr Gülü simgesi, Yankı seviyesi en az bu kadar olana da görünür (Cömertlik ya da Yankı, biri yeter). 0: herkes görür.',
     text: (a, b) => `Rüzgâr Gülü için Yankı Lv.${a} → Lv.${b}.`,
   },
+  // Owners, 30 Dec 2026: one free turn a day, on the first wheel only (wind-rules.mjs FREE_ODDS).
+  wind_free_on: {
+    group: GAME_API_GROUP,
+    field: 'windFreeOn',
+    label: 'Rüzgâr Gülü: günde 1 ücretsiz tur',
+    default: 1,
+    bounds: { min: 0, max: 1, step: 1 },
+    unit: '',
+    help: '1: Rüzgâr Gülü’nü gören herkes Klasik çarkı günde bir kez jetonsuz çevirir; hak gece 00.00’da yenilenir, birikmez. Kazanma ihtimali düşüktür, JACKPOT çıkmaz; ücretli turların kasa payı değişmez. 0: ücretsiz tur yok.',
+    text: (a, b) => `Rüzgâr Gülü günlük ücretsiz tur: ${a === '1' ? 'açık' : 'kapalı'} → ${b === '1' ? 'açık' : 'kapalı'}.`,
+  },
 });
 
 // --- Gecenin oyunu (owners, 22 Dec 2026: "her gece otomatik değişsin ve son 24 saatte en çok kişinin oynadığı oyun

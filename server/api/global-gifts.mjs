@@ -17,7 +17,7 @@
 // photo goes out for them (the phones write "Bir kullanıcı"). Only a paid send (POST /api/gifts/send) in an open
 // server room is announced, never a replay of one; a send from a one-to-one chat, a profile, the family chat or Anlar
 // is a gift between two people and stays between them (only the room's gift sheet shows the Global badge and shelf;
-// the review of Güncelleme 7). Çantam's free gifts aren't announced (backpack.mjs).
+// the review of Güncelleme 7). A global gift sent from Çantam is announced too (backpack.mjs).
 //
 // Which room it names: the room only when anyone could see that the two are in it. Not a room for its members only
 // (room_type 'private') or one with a password, not a resting room, and not when the sender or the receiver turned
