@@ -24,6 +24,8 @@ export const NIGHT = {
   greenInk: '#04131F',
   gold: '#FFD65C',
   line: 'rgba(122,128,220,0.5)',
+  /** A pack card's own edge: clearer than the other lines. */
+  edge: '#6F78D8',
   card: ['#0B1636', '#060F29'] as const,
   chosen: ['#0A3138', '#07222C'] as const,
 };
@@ -137,7 +139,7 @@ export function AccountStrip({ avatar, name, id, children }: { avatar?: string; 
 
 /**
  * One pack: its picture, coins, gift and price; the chosen one is green with a tick. A tap chooses it, the button at the
- * bottom buys. `tag`: a short true word on its edge (welcome gift, campaign, best value). Drawn again only when its own
+ * bottom buys. `tag`: a short true word on its corner (welcome gift, campaign, popular, best value). Drawn again only when its own
  * look changes (memo; `onPick(id)` is stable).
  */
 export const PackCard = memo(function PackCard({ id, coins, gift, price, tag, chosen, onPick, look, calm }: { id: string; coins: number; gift?: number; price: string; tag?: string; chosen: boolean; onPick: (id: string) => void; look: PackLayout; calm: boolean }) {
@@ -186,14 +188,15 @@ export const PackCard = memo(function PackCard({ id, coins, gift, price, tag, ch
           )}
           {words}
         </LinearGradient>
+        {chosen && <View style={[s.glow, look.side && { borderRadius: 12 }]} pointerEvents="none" />}
         {chosen && (
           <View style={[s.tick, look.side && { top: 3, right: 3, width: 14, height: 14 }]}>
             <Ionicons name="checkmark" size={look.side ? 10 : 12} color={NIGHT.greenInk} />
           </View>
         )}
         {!!tag && (
-          <View style={s.tag} pointerEvents="none">
-            <Text style={s.tagText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+          <View style={[s.tag, look.side && { borderTopLeftRadius: 11, paddingVertical: 0 }]} pointerEvents="none">
+            <Text style={[s.tagText, look.side && { fontSize: 8.5, lineHeight: 11 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
               {tag}
             </Text>
           </View>
@@ -218,6 +221,16 @@ export function PackGrid({ look, children }: { look: PackLayout; children: React
         </View>
       ))}
     </View>
+  );
+}
+
+/** "Diğer 3 paketi göster": the packs waiting under the grid, and back. */
+export function MoreRow({ count, open, onPress, height }: { count: number; open: boolean; onPress: () => void; height: number }) {
+  return (
+    <Pressable onPress={onPress} hitSlop={6} accessibilityRole="button" accessibilityState={{ expanded: open }} style={[s.more, { height }]}>
+      <Text style={s.moreText}>{open ? 'Daha az göster' : `Diğer ${count} paketi göster`}</Text>
+      <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={16} color={NIGHT.dim} />
+    </Pressable>
   );
 }
 
@@ -307,16 +320,20 @@ const s = StyleSheet.create({
   stripName: { color: NIGHT.text, fontSize: 13, lineHeight: 16, fontWeight: '800' },
   stripId: { color: NIGHT.dim, fontSize: 11, lineHeight: 14 },
   stripBar: { width: 1, height: 24, backgroundColor: NIGHT.line },
-  card: { flex: 1, borderRadius: 14, borderWidth: 1.2, borderColor: NIGHT.line, alignItems: 'center', paddingVertical: 4, paddingHorizontal: 5 },
+  card: { flex: 1, borderRadius: 14, borderWidth: 1.5, borderColor: NIGHT.edge, alignItems: 'center', paddingVertical: 4, paddingHorizontal: 5 },
   cardSide: { flexDirection: 'row', gap: 5, borderRadius: 12, paddingVertical: 2, paddingHorizontal: 4 },
-  cardOn: { borderColor: NIGHT.green, borderWidth: 1.6 },
+  cardOn: { borderColor: NIGHT.green, borderWidth: 1.8 },
+  glow: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 14, boxShadow: '0 0 14px 1px rgba(64,224,240,0.55), inset 0 0 18px rgba(64,224,240,0.28)' },
+  more: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 6 },
+  moreText: { color: NIGHT.dim, fontSize: 14, fontWeight: '700' },
   tick: { position: 'absolute', top: 6, right: 6, width: 18, height: 18, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: NIGHT.green },
-  tag: { position: 'absolute', top: 5, left: 5, maxWidth: '80%', borderRadius: 7, paddingHorizontal: 5, paddingVertical: 1, backgroundColor: NIGHT.gold },
+  // A ribbon in the card's own corner, clear of the tick.
+  tag: { position: 'absolute', top: 0, left: 0, maxWidth: '78%', borderTopLeftRadius: 13, borderBottomRightRadius: 10, paddingLeft: 8, paddingRight: 8, paddingVertical: 1.5, backgroundColor: NIGHT.gold },
   tagText: { color: '#2A1600', fontSize: 9.5, lineHeight: 12, fontWeight: '800' },
   coins: { color: NIGHT.text, fontSize: 18, lineHeight: 21, fontWeight: '800', fontVariant: ['tabular-nums'] },
   gift: { color: NIGHT.green, fontSize: 11.5, lineHeight: 14, fontWeight: '700' },
   price: { color: NIGHT.dim, fontSize: 13, lineHeight: 16, fontWeight: '600' },
-  custom: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 12, marginTop: 8, paddingHorizontal: 10, borderRadius: 12, borderWidth: 1.2, borderColor: NIGHT.line, backgroundColor: '#0B0F33' },
+  custom: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 12, marginTop: 8, paddingHorizontal: 10, borderRadius: 12, borderWidth: 1.5, borderColor: NIGHT.edge, backgroundColor: '#0B0F33' },
   customText: { flex: 1, color: NIGHT.text, fontSize: 13.5, fontWeight: '700' },
   customGift: { color: NIGHT.gold, fontSize: 14, fontWeight: '800' },
   sheet: { backgroundColor: '#0B1430', borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1, borderColor: NIGHT.line, padding: 18, paddingBottom: 26, gap: 12 },

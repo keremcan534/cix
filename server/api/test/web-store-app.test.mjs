@@ -44,6 +44,7 @@ const h = startApi({
   RATE_STORE_ORDERS: '1000',
   RATE_STORE_LOGIN: '1000',
   RATE_CARD_STORE_LINKS: '1000',
+  POPULAR_PACKS_CACHE_MS: '0',
   GOOGLE_SERVICE_ACCOUNT: JSON.stringify({ client_email: 'play@test.iam.gserviceaccount.com', private_key: crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs8', format: 'pem' }) }),
   GOOGLE_API_URL: G,
   GOOGLE_TOKEN_URL: `${G}/token`,
@@ -93,6 +94,29 @@ describe('Uygulamada kredi kartı seçeneği', () => {
     assert.deepEqual(tab.custom, cat.custom);
     assert.equal(tab.legal.version, cat.legal.version);
     assert.match(tab.legal.saleUrl, /\/legal\/mesafeli-satis$/);
+  });
+
+  test('Popüler şeridi gerçek satıştan: kişi sayısına göre ilk iki paket; iade, deneme ve tek kişinin alımı sayılmaz', async () => {
+    const [x, y, z] = [await buyer(h, 'Popüler Bir'), await buyer(h, 'Popüler İki'), await buyer(h, 'Popüler Üç')];
+    let n = 0;
+    const sold = (who, product, extra = {}) =>
+      q('INSERT INTO purchases (user_id, platform, product_id, transaction_id, coins, status, sandbox) VALUES ($1, $2, $3, $4, 100, $5, $6)', [who.user.id, extra.platform ?? 'android', product, `populer${++n}`, extra.status ?? 'credited', extra.sandbox ?? false]);
+    const marked = async () => (await h.call('GET', '/api/catalog'))[1].packs.filter((p) => p.popular).map((p) => p.productId);
+    assert.deepEqual(await marked(), [], 'satış yokken şerit yok');
+    // One person's many buys, a refund, a sandbox and a test purchase: none makes a pack popular.
+    for (let i = 0; i < 5; i++) await sold(x, 'coins_5000');
+    for (const who of [x, y]) await sold(who, 'coins_10000', { status: 'refunded' });
+    for (const who of [x, y]) await sold(who, 'coins_15000', { sandbox: true });
+    for (const who of [x, y]) await sold(who, 'coins_20000', { platform: 'test' });
+    assert.deepEqual(await marked(), []);
+    for (const who of [x, y, z]) await sold(who, 'coins_2500');
+    for (const who of [x, y]) await sold(who, 'coins_1000', { platform: 'ios' });
+    await sold(x, 'coins_7500');
+    await sold(z, 'coins_1000');
+    for (const who of [x, y]) await sold(who, 'coins_30000');
+    assert.deepEqual((await marked()).sort(), ['coins_1000', 'coins_2500'], 'en çok kişinin aldığı iki paket');
+    // The card counts its own orders, not the stores' purchases.
+    assert.deepEqual((await h.call('GET', '/api/wallet/card-store?inApp=1', null, ada.session))[1].packages.filter((p) => p.popular), []);
   });
 
   test('uygulama içinde sipariş: yalnız Android, Google jetonu, onay ve gösterilen fiyatla', async () => {

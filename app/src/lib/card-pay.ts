@@ -5,8 +5,10 @@
 
 /** What is bought: a pack of the shop, or an amount the person wrote (code 'custom'). */
 export type CardPick = { code: string; coins: number; bonusCoins: number; priceKurus: number; currency: string };
+/** A pack on the shelf. `popular`: most people buy it, by the server's count (server/api/pack-popular.mjs). */
+export type CardPack = CardPick & { popular?: boolean };
 export type CardCustom = { per1000Kurus: number; minCoins: number; maxCoins: number; bonusOverCoins: number; bonusPercent: number };
-export type CardShop = { packs: CardPick[]; custom: CardCustom | null; legal: { version: string; termsUrl: string; saleUrl: string } };
+export type CardShop = { packs: CardPack[]; custom: CardCustom | null; legal: { version: string; termsUrl: string; saleUrl: string } };
 export type CardOrder = { no: string; status: string; coins: number; bonusCoins: number };
 
 const obj = (v: unknown) => (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
@@ -18,10 +20,10 @@ export function cardShopOf(answer: unknown): CardShop | null {
   const a = obj(answer);
   const l = obj(a.legal);
   if (a.on !== true || !text(l.version) || !text(l.termsUrl) || !text(l.saleUrl)) return null;
-  const packs = (Array.isArray(a.packages) ? a.packages : []).flatMap((x): CardPick[] => {
+  const packs = (Array.isArray(a.packages) ? a.packages : []).flatMap((x): CardPack[] => {
     const p = obj(x);
     return text(p.code) && whole(p.coins) && p.coins > 0 && whole(p.bonusCoins) && whole(p.priceKurus) && p.priceKurus > 0 && text(p.currency)
-      ? [{ code: p.code, coins: p.coins, bonusCoins: p.bonusCoins, priceKurus: p.priceKurus, currency: p.currency }]
+      ? [{ code: p.code, coins: p.coins, bonusCoins: p.bonusCoins, priceKurus: p.priceKurus, currency: p.currency, ...(p.popular === true ? { popular: true } : {}) }]
       : [];
   });
   if (!packs.length) return null;

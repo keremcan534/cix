@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 import { cardShopOf, customPick, giftPctOfPacks, payNav, payOutcome, tl } from '@/lib/card-pay';
-import { packLayout } from '@/lib/coin-shop-look';
+import { packLayout, shelved } from '@/lib/coin-shop-look';
 
 const pack = (coins: number, bonusCoins: number, priceKurus: number) => ({ id: 1, code: String(coins), coins, bonusCoins, priceKurus, currency: 'TRY', badge: null, title: '', rev: 1 });
 const custom = { per1000Kurus: 25_300, minCoins: 100_001, maxCoins: 400_000, bonusOverCoins: 100_000, bonusPercent: 7, currency: 'TRY' };
@@ -21,6 +21,11 @@ describe('Kredi kartı sekmesinin paketleri', () => {
     // One malformed pack is left out, the rest stay; without the custom rule the row goes away.
     assert.equal(cardShopOf({ ...answer, packages: [...answer.packages, { code: 'x', coins: '5' }] })!.packs.length, 2);
     assert.equal(cardShopOf({ ...answer, custom: null })!.custom, null);
+  });
+
+  test('Popüler yalnız sunucu öyle derse', () => {
+    const s = cardShopOf({ ...answer, packages: [{ ...pack(1000, 50, 25_300), popular: true }, { ...pack(2500, 125, 63_250), popular: 'evet' }] })!;
+    assert.deepEqual(s.packs.map((p) => p.popular), [true, undefined]);
   });
 
   test('başlıktaki hediye yüzdesi yalnız bütün paketler aynıysa', () => {
@@ -73,6 +78,19 @@ describe('Ödeme penceresi', () => {
     assert.equal(payOutcome(o('pending'), false).kind, 'closed');
     assert.equal(payOutcome(o('expired'), false).kind, 'closed');
     assert.equal(payOutcome(null, false).kind, 'closed');
+  });
+});
+
+describe('Saklanan paketler', () => {
+  const list = (n: number, popular: number[] = []) => Array.from({ length: n }, (_, i) => ({ id: String(i + 1), popular: popular.includes(i + 1) }));
+  const ids = (l: { id: string }[]) => l.map((p) => Number(p.id));
+  test('12 paketten son 3ü saklanır; popüler olan hiç saklanmaz; 9 ve altında saklanan yok', () => {
+    assert.deepEqual(ids(shelved(list(12)).hidden), [10, 11, 12]);
+    assert.deepEqual(ids(shelved(list(12)).shown), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    assert.deepEqual(ids(shelved(list(12, [1, 11])).hidden), [9, 10, 12]);
+    assert.deepEqual(shelved(list(9)).hidden, []);
+    assert.deepEqual(ids(shelved(list(4)).shown), [1, 2, 3, 4]);
+    assert.equal(shelved(list(12, Array.from({ length: 12 }, (_, i) => i + 1))).hidden.length, 0);
   });
 });
 

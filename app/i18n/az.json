@@ -10124,5 +10124,6 @@
  "Ödemen işleniyor": "Ödənişin emal olunur",
  "Ödemen kontrol ediliyor. Onaylanınca jetonların hesabına kendiliğinden eklenir.": "Ödənişin yoxlanılır. Təsdiqlənəndə jetonların hesabına özü əlavə olunur.",
  "Ödemen tamamlandıysa jetonların birazdan hesabına kendiliğinden eklenir.": "Ödənişin tamamlanıbsa, jetonların bir azdan hesabına özü əlavə olunur.",
- "%{0} hediye": "{0}% hədiyyə"
+ "%{0} hediye": "{0}% hədiyyə",
+ "Diğer {0} paketi göster": "Digər {0} paketi göstər"
 }

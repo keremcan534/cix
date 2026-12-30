@@ -54,6 +54,7 @@ import { danceFx, danceGrew, fuelDance } from './dance.mjs';
 import { live } from './live-settings.mjs';
 import { familyRulesOf, roomNumbersOf } from './live-registry.mjs';
 import { chatChanged } from './family-assistant.mjs';
+import { popularPacks } from './pack-popular.mjs';
 import { forgetRoomPk } from './pk-cache.mjs';
 import { scorePkGift } from './pk.mjs';
 import { notify } from './push.mjs';
@@ -283,6 +284,9 @@ export const giftRoutes = {
    */
   async 'GET /api/catalog'(req, url) {
     const c = catalogNow(url);
+    // The packs most people bought, for Jeton Yükle's "Popüler" ribbon (pack-popular.mjs); an older app ignores it.
+    const popular = await popularPacks('store');
+    c.packs = c.packs.map((p) => (popular.has(p.productId) ? { ...p, popular: true } : p));
     const have = url?.searchParams.get('have');
     if (have === null || have === undefined) return c;
     const tag = catalogTag(c);

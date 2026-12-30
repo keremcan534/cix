@@ -15,8 +15,8 @@
 // gives the words the App Store's name; Google Play's words are unchanged.
 
 /** A pack from the server's catalog (GET /api/catalog). `extra`: coins on top of every purchase of it (the panel's
- *  Jeton paketleri; 0 from an older server). */
-export type CatalogPack = { productId: string; coins: number; firstBonus: number; extra?: number };
+ *  Jeton paketleri; 0 from an older server). `popular`: most people buy it, by the server's count. */
+export type CatalogPack = { productId: string; coins: number; firstBonus: number; extra?: number; popular?: boolean };
 /** The catalog as the wallet needs it. `android` / `ios`: whether the server can verify that store's payments,
  *  null when the server doesn't say (an older server). */
 export type ShopCatalog = { packs: CatalogPack[]; testTopup: boolean; android: boolean | null; ios: boolean | null };
@@ -154,6 +154,7 @@ export function parseCatalog(raw: unknown): ShopCatalog {
             coins: Number(x.coins),
             firstBonus: Number.isFinite(x.firstBonus) ? Number(x.firstBonus) : 0,
             ...(Number.isSafeInteger(x.extra) && (x.extra as number) > 0 ? { extra: x.extra as number } : {}),
+            ...(x.popular === true ? { popular: true } : {}),
           },
         ]
       : [];

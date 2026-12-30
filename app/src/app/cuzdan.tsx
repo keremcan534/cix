@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from '@/lib/router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { AppState, FlatList, Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -18,11 +18,11 @@ import { Art } from '@/components/Art';
 
 import { Coins } from '@/components/fx/coins';
 import { CardPayWindow, type PayPage } from '@/components/card-pay-window';
-import { AccountStrip, Balance, Band, CustomRow, CustomSheet, NIGHT, PackCard, PackGrid, PaidWith, PayButton, PayTabs } from '@/components/coin-shop';
+import { AccountStrip, Balance, Band, CustomRow, CustomSheet, MoreRow, NIGHT, PackCard, PackGrid, PaidWith, PayButton, PayTabs } from '@/components/coin-shop';
 import { cosmeticById } from '@/data/catalog';
 import { publicIdOf } from '@/data/profile';
 import { customPick, giftPctOfPacks, tl, type CardPick } from '@/lib/card-pay';
-import { bestValue, packLayout } from '@/lib/coin-shop-look';
+import { bestValue, packLayout, shelved } from '@/lib/coin-shop-look';
 import { successHaptic } from '@/lib/haptics';
 import { IS_DEMO } from '@/lib/build';
 import { raw, shown } from '@/lib/i18n';
@@ -44,7 +44,7 @@ import { RowSkeleton, Skeletons } from '@/components/fx/skeleton';
 import { finishCardPayment, refreshCardStore, startCardPayment, useCardStore, type CardPayment } from '@/lib/live/billing-choice';
 
 /** A pack as its card shows it, whichever way it is paid. */
-type ShownPack = { id: string; coins: number; gift?: number; price: string; tag?: string };
+type ShownPack = { id: string; coins: number; gift?: number; price: string; tag?: string; popular?: boolean };
 
 export default function WalletScreen() {
   const { coins, buyPack, firstBuys, ledger, spentToday, settings, svipLevel, svipXp, addCoins, me, equipped } = useApp();
@@ -119,13 +119,17 @@ export default function WalletScreen() {
           // The server's first-purchase gift for this pack while I haven't bought it (GET /api/rewards).
           const first = firstBonusOf(rewards, p.productId);
           const more = campaign ? campaignCoins(p.coins, campaign.percent) : 0;
-          return { id: p.productId, coins: p.coins, gift: first + (p.extra ?? 0) + more || undefined, price: p.price, tag: first > 0 ? 'Hoş geldin' : campaign ? `+%${campaign.percent} kampanya` : p.extra ? 'Ek jetonlu' : undefined };
+          return { id: p.productId, coins: p.coins, gift: first + (p.extra ?? 0) + more || undefined, price: p.price, tag: first > 0 ? 'Hoş geldin' : campaign ? `+%${campaign.percent} kampanya` : p.extra ? 'Ek jetonlu' : undefined, popular: p.popular };
         })
       : [];
   const best = bestValue(storePacks.map((p) => ({ key: p.id, coins: p.coins + (live ? (shop.packs.find((x) => x.productId === p.id)?.extra ?? 0) : 0), price: p.price })));
-  const packs: ShownPack[] = cardShop
-    ? cardShop.packs.map((p) => ({ id: p.code, coins: p.coins, gift: p.bonusCoins || undefined, price: tl(p.priceKurus) }))
-    : storePacks.map((p) => (p.id === best && !p.tag ? { ...p, tag: 'En avantajlı' } : p));
+  const packs: ShownPack[] = (cardShop ? cardShop.packs.map((p): ShownPack => ({ id: p.code, coins: p.coins, gift: p.bonusCoins || undefined, price: tl(p.priceKurus), popular: p.popular })) : storePacks).map((p) => ({
+    ...p,
+    tag: p.tag ?? (p.popular ? 'Popüler' : !cardShop && p.id === best ? 'En avantajlı' : undefined),
+  }));
+  // By card there are more packs than three rows take: the last ones wait behind "Diğer 3 paketi göster".
+  const [more, setMore] = useState(false);
+  const shelf = cardShop ? shelved(packs) : { shown: packs, hidden: [] };
   const testPacks: ShownPack[] = live && shop.testTopup && !cardShop ? RECHARGE_PACKS.filter((p) => TEST_PACKS.includes(p.coins)).map((p) => ({ id: p.id, coins: p.coins, price: 'Ücretsiz' })) : [];
   const giftPct = cardShop ? giftPctOfPacks(cardShop.packs) : null;
 
@@ -219,12 +223,24 @@ export default function WalletScreen() {
   const tight = view > 0 && view < 470;
   // A short phone with its own bars: the card's packs come without their heading.
   const tiny = view > 0 && view < 400;
-  const rows = Math.ceil(packs.length / 3);
+  // Opening the rest keeps the cards' size: the list scrolls instead.
+  const rows = Math.ceil(shelf.shown.length / 3);
+  const moreH = shelf.hidden.length ? (tight ? 24 : 32) : 0;
   const gifts = packs.some((p) => p.gift);
   const customH = cardShop?.custom ? (tiny ? 28 : tight ? 32 : 40) : 0;
   const bandH = cardShop ? (giftPct ? (tiny ? 36 : tight ? 50 : view < 690 ? 84 : 104) : 0) : tight ? 84 : 116;
   const headH = tiny && cardShop ? 0 : tight ? 24 : 32;
-  const look = packLayout(view - bandH - headH - (cardShop ? 46 : 0) - (customH ? customH + 8 : 0) - 8, rows, gifts ? 3 : 2);
+  const look = packLayout(view - bandH - headH - (cardShop ? 46 : 0) - (customH ? customH + 8 : 0) - (moreH ? moreH + 6 : 0) - 8, rows, gifts ? 3 : 2);
+
+  const list = useRef<ComponentRef<typeof ScrollView>>(null);
+  // The packs just opened are brought onto the screen once they are laid out.
+  const opened = useRef(false);
+  const onMore = () => {
+    opened.current = !more;
+    // Closing over a chosen pack would hide what the button buys: the choice goes back to the first ones.
+    if (more && shelf.hidden.some((p) => p.id === picked.card)) setPicked((p) => ({ ...p, card: null }));
+    setMore(!more);
+  };
 
   const listed = ledger.filter((r) => r.currency === filter);
   const day = today();
@@ -330,7 +346,7 @@ export default function WalletScreen() {
       ) : (
         <>
           {card.on && <PayTabs tab={way} onTab={setWay} playImage={card.playImage} />}
-          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 16 }} onLayout={(e) => setView(Math.round(e.nativeEvent.layout.height))}>
+          <ScrollView ref={list} style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 16 }} onLayout={(e) => setView(Math.round(e.nativeEvent.layout.height))} onContentSizeChange={() => opened.current && ((opened.current = false), list.current?.scrollToEnd({ animated: !calm }))}>
             {cardShop ? (
               <>
                 <View style={{ height: 6 }} />
@@ -366,7 +382,7 @@ export default function WalletScreen() {
             {packs.length > 0 ? (
               view > 0 && (
                 <PackGrid look={look}>
-                  {packs.map((p) => (
+                  {(more ? packs : shelf.shown).map(({ popular: _, ...p }) => (
                     <PackCard key={p.id} {...p} chosen={chosen?.id === p.id} onPick={onPick} look={look} calm={calm} />
                   ))}
                 </PackGrid>
@@ -376,6 +392,7 @@ export default function WalletScreen() {
             ) : shop.status !== 'ready' ? (
               <Text style={styles.shopNotice}>{shopNotice(STORE)[shop.status]}</Text>
             ) : null}
+            {moreH > 0 && view > 0 && <MoreRow count={shelf.hidden.length} open={more} onPress={onMore} height={moreH} />}
             {cardShop?.custom && <CustomRow custom={cardShop.custom} coins={custom?.ok ? amount : null} chosen={customOn} onPress={() => setWriting(true)} height={customH} />}
             {/* Below the packs: reached by scrolling where the screen is short. */}
             {campaign && !cardShop && (

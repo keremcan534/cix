@@ -10124,5 +10124,6 @@
  "Ödemen işleniyor": "Your payment is being processed",
  "Ödemen kontrol ediliyor. Onaylanınca jetonların hesabına kendiliğinden eklenir.": "Your payment is being checked. Your coins are added by themselves once it is approved.",
  "Ödemen tamamlandıysa jetonların birazdan hesabına kendiliğinden eklenir.": "If your payment went through, your coins are added by themselves shortly.",
- "%{0} hediye": "{0}% gift"
+ "%{0} hediye": "{0}% gift",
+ "Diğer {0} paketi göster": "Show {0} more packs"
 }

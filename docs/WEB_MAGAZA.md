@@ -256,6 +256,10 @@ policy", tarih satırı "December 31, 2026 | KR, TR, ZA"). Düz bir bağlantı *
    çıkan eski düğme görünmez. Uygulama ayrıca Google Play'e sorar (`isBillingProgramAvailableAndroid('billing-choice')`,
    `getBillingChoiceInfoAndroid`): kişi için program açık, uygulama içi ödeme izinli ve ekran "developer-rendered" değilse
    sekme görünmez, ekran yalnız Google Play ile çalışır. iPhone'da hiç görünmez.
+   Dokuzdan çok paket varsa son üçü "Diğer 3 paketi göster"in altında bekler (`lib/coin-shop-look.ts` `shelved`).
+   **Popüler** şeridi (iki sekmede de) elle yazılmaz: `pack-popular.mjs` gerçek satışları saatte bir sayar, en çok
+   **kişinin** aldığı iki paketi `popular: true` ile işaretler (en az 2 kişi; iade ve deneme alımları sayılmaz). Kart
+   siparişleri ve mağaza alımları (`GET /api/catalog` › `packs`) ayrı sayılır.
 3. **"Kartla öde"ye basınca:** Google Play'den bir **dış işlem jetonu** alınır
    (`createBillingProgramReportingDetailsAndroid`, `in-app`), Google'ın **bilgi ekranı** gösterilir
    (`showBillingProgramInformationDialogAndroid`; ebeveyn denetimi de burada). Kişi devam ederse

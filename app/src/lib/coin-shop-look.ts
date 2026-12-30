@@ -1,6 +1,6 @@
 // How the Jeton Yükle screen shows its packs (app/cuzdan): the true "En avantajlı" pack (most coins per lira, read from
-// the prices the store shows) and the cards' size from the room there is. Only what is true is shown: no pack is called
-// popular, nothing counts down, nothing claims to be running out (Google Play's and the consumer law's rules on
+// the prices the store shows) and the cards' size from the room there is. Only what is true is shown: a pack is called
+// popular only by the server's count of real buyers (server/api/pack-popular.mjs), nothing counts down, nothing claims to be running out (Google Play's and the consumer law's rules on
 // misleading offers). Plain functions, checked by tests/coin-shop-look.test.ts and tests/card-pay.test.ts.
 
 /**
@@ -47,4 +47,16 @@ export function packLayout(space: number, rows: number, lines: 2 | 3 = 3): PackL
   const side = tile < TILE_UPRIGHT;
   const words = lines === 3 ? 48 : 35;
   return { tile, gap, side, art: side ? Math.min(30, tile - 16) : Math.min(66, tile - words - 10) };
+}
+
+/** The card's packs shown before "Diğer 3 paketi göster" (owners, 30 Dec 2026: three rows, nothing squeezed). */
+export const SHOWN_FIRST = 9;
+/**
+ * Which packs wait behind the "show the others" row: the last ones that aren't popular, so that SHOWN_FIRST stay.
+ * With no more than that many packs nothing is hidden.
+ */
+export function shelved<T extends { id: string; popular?: boolean }>(packs: T[], keep = SHOWN_FIRST): { shown: T[]; hidden: T[] } {
+  const out = new Set<string>();
+  for (let i = packs.length - 1; i >= 0 && packs.length - out.size > keep; i--) if (!packs[i].popular) out.add(packs[i].id);
+  return { shown: packs.filter((p) => !out.has(p.id)), hidden: packs.filter((p) => out.has(p.id)) };
 }
