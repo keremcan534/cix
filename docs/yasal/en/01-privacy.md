@@ -12,6 +12,7 @@ SIMILARCLUB LTD is the controller of the SimilarClub social communication and en
 - Device, IP, transaction and security logs: security, abuse detection and dispute investigation; legitimate interests or applicable legal obligations.
 - Coins, gifts, diamonds, purchases, host/agency and payment information: transaction validation, accounting and eligible earnings; contract and applicable legal duties.
 - Identity, tax and payout account data: only for necessary verification or payouts; relevant legal obligation or contract. Face verification is based on your explicit consent.
+- Install source (Android only): when you sign up, we record where you installed the app from (for example an ad, an invite link or Google Play) and the campaign name if there is one, from the information Google Play gives the app. We use it to measure the overall results of our ads; legitimate interests. We do not share it with ad networks. It is deleted with your account.
 - Optional marketing, advertising and non-essential tracking: separate withdrawable consent where required. Data may be obtained from users, service use or authorised payment/identity providers.
 ## 3. Microphone, camera and moderation
 Microphone and camera permission is requested when you use the relevant feature.

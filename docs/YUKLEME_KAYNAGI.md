@@ -48,9 +48,10 @@ bilgi **saklanmaz**; reklam ağlarına hiçbir şey gitmez (TikTok'a giden ayrı
 Kişinin veri kopyasında (`privacy.installSource`) bulunur, hesap silinince silinir. Kaynak telefonun sözüdür: ödül, fiyat
 ya da hak buna bakmaz.
 
-### Yayından önce sahibin onaylayacağı metin
+### Gizlilik Politikası maddesi
 
-Site › Gizlilik Politikası, 2. bölüme bir madde (avukata da gösterin):
+Site › Gizlilik Politikası, 2. bölüme bir madde. Sahip 30 Aralık 2026'da yayınlanmasını onayladı; `docs/yasal/` metinlerine
+eklendi, **siteye yüklenmesi bekliyor** (avukat görmedi):
 
 > - Yükleme kaynağı (yalnız Android): Üye olduğunuzda, uygulamayı nereden yüklediğinizi (ör. bir reklam, davet bağlantısı
 >   veya Google Play) ve varsa kampanyanın adını, Google Play'in uygulamaya verdiği bilgiden kaydederiz. Bunu reklamlarımızın

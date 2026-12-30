@@ -12,6 +12,7 @@ SIMILARCLUB LTD, SimilarClub sosyal iletişim ve eğlence hizmetinin veri soruml
 - Cihaz, IP, işlem ve güvenlik kayıtları: hizmet güvenliği, kötüye kullanımın tespiti ve uyuşmazlıkların incelenmesi; meşru menfaat veya uygulanabilir yasal yükümlülük.
 - Jeton, hediye, elmas, satın alma, yayıncı/ajans ve ödeme bilgileri: işlem doğrulama, muhasebe ve uygun kazançların yönetimi; sözleşme ve uygulanabilir yasal yükümlülükler.
 - Kimlik, vergi ve ödeme hesabı bilgileri: yalnızca gerekli doğrulama veya ödeme işlemleri; ilgili yasal yükümlülük veya sözleşme. Yüz doğrulaması açık rızanızla yapılır.
+- Yükleme kaynağı (yalnız Android): Üye olduğunuzda, uygulamayı nereden yüklediğinizi (ör. bir reklam, davet bağlantısı veya Google Play) ve varsa kampanyanın adını, Google Play'in uygulamaya verdiği bilgiden kaydederiz. Bunu reklamlarımızın sonucunu toplu olarak ölçmek için kullanırız; meşru menfaat. Reklam ağlarıyla paylaşmayız. Hesabınız silinince silinir.
 - İsteğe bağlı pazarlama, reklam ve zorunlu olmayan izleme: gerekli durumlarda ayrı, geri alınabilir rıza. Veriler doğrudan kullanıcıdan, hizmet kullanımı sırasında veya yetkili ödeme/kimlik sağlayıcılarından elde edilebilir.
 ## 3. Mikrofon, kamera ve moderasyon
 Mikrofon ve kamera izni, ilgili özelliği kullanırken istenir.
