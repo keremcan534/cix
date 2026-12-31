@@ -23,6 +23,7 @@ import { IntroScreenHost } from '@/components/intro-screen';
 import { InviteLinkJoin } from '@/components/invite-link-join';
 import { EventCenterHost } from '@/components/events/event-center';
 import { BeautyKeeper } from '@/components/beauty/gate';
+import { CallQualityKeeper } from '@/components/call-quality-sheet';
 import { NearbyKeeper } from '@/components/nearby-keeper';
 import { FeatureGate, RemoteControl } from '@/components/remote-control';
 import { ASKS_REVIEW, PlayReview } from '@/components/play-review';
@@ -296,6 +297,7 @@ const Screens = memo(function Screens({ loggedIn }: { loggedIn: boolean }) {
       <RemoteControl />
       {/* Güzellik ve filtre: my camera's settings, ready before a call or a room opens it. */}
       {loggedIn && <BeautyKeeper />}
+      {loggedIn && <CallQualityKeeper />}
       {loggedIn && <NearbyKeeper />}
       {/* A newer APK is out: download and install it from inside the app (components/update-prompt). */}
       <UpdatePrompt />
