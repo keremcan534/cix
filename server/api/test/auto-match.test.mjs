@@ -35,6 +35,8 @@ async function streamer(name) {
   await q("INSERT INTO agency_streamers (streamer_id, agency_id, method) VALUES ($1, $2, 'admin')", [a.user.id, ag.id]);
   return a;
 }
+/** The Abonelik runs for `days` more (negative: it ended). */
+const subscribed = (a, days = 5) => q("UPDATE users SET vip_sub_until = now() + make_interval(days => $2) WHERE id = $1", [a.user.id, days]);
 let admin = null;
 const round = () => ok(call('POST', '/api/admin/auto-chat/round', {}, admin.session), 'tur');
 async function setLive(changes) {
@@ -87,6 +89,7 @@ describe('Eşleştirme', () => {
     const off = await person('Kapalı', 'Erkek');
     const blocker = await person('Engelleyen', 'Erkek');
     const talked = await person('Yazışan', 'Erkek');
+    await subscribed(off);
     await ok(call('PATCH', '/api/me/privacy', { autoReceive: false }, off.session), 'kapat');
     await q('INSERT INTO blocks (blocker, blocked) VALUES ($1, $2) ON CONFLICT DO NOTHING', [blocker.user.id, star.user.id]);
     await ok(call('POST', '/api/messages', { to: talked.user.id, text: 'Önceden yazdım', ref: rnd(6) }, star.session), 'önceki mesaj');
@@ -102,6 +105,68 @@ describe('Eşleştirme', () => {
     await ok(call('PATCH', '/api/me/privacy', { autoSend: true }, star.session), 'gönder');
     assert.equal((await round()).streamer, 1);
     assert.deepEqual((await sends(star.user.id)).map((x) => x.recipient), [fresh.user.id]);
+  });
+
+  test('otomatik mesajları kapatmak Abonelik ayrıcalığı: abonesiz kapatamaz, abonelik bitince yeniden gelir, yenilenince seçim geri döner', async () => {
+    const man = await person('Abone', 'Erkek');
+    const receives = async () => (await ok(call('GET', '/api/auto-chat/me', null, man.session), 'tercih')).receive;
+    const choose = (autoReceive) => call('PATCH', '/api/me/privacy', { autoReceive }, man.session);
+    /** Whether a new streamer's round reaches him now (she may write to him alone). */
+    const reached = async () => {
+      const star = await streamer('Yıldız');
+      const n = (await round()).streamer;
+      await q('UPDATE users SET gender = NULL WHERE id = $1', [star.user.id]);
+      // The gap between two automatic messages is over for the next look.
+      await later(star.user.id, 24 * 60);
+      return n === 1;
+    };
+    const [st, j] = await choose(false);
+    assert.deepEqual([st, j.code, j.perk], [403, 'privacy_perk', 'auto_messages']);
+    assert.match(j.error, /Abonelik ayrıcalığı/);
+    assert.equal(await receives(), true);
+    assert.equal(await reached(), true, 'abonesize gelir');
+
+    await subscribed(man);
+    assert.equal(await reached(), true, 'abone kapatmadıysa gelir');
+    await ok(choose(false), 'kapat');
+    assert.equal(await receives(), false);
+    assert.equal(await reached(), false, 'kapatan aboneye gelmez');
+
+    await subscribed(man, -1);
+    assert.equal(await receives(), true, 'abonelik bitti');
+    assert.equal(await reached(), true);
+    await subscribed(man, 30);
+    assert.equal(await receives(), false, 'yenilenince seçimi durur');
+    assert.equal(await reached(), false);
+
+    // The panel takes the right off the Abonelik: the choice stops counting, and can't be made.
+    const save = async (on) => {
+      const v = (await ok(call('GET', '/api/admin/levels', null, admin.session), 'seviye ayarları')).systems.find((x) => x.system === 'sub');
+      const doc = { ...v.doc, perks: v.doc.perks.map((p) => (p.key === 'auto_messages' ? { ...p, on } : p)) };
+      await ok(call('POST', '/api/admin/levels/save', { system: 'sub', doc, rev: v.rev, confirm: true }, admin.session), 'kayıt');
+    };
+    await save(false);
+    assert.equal(await receives(), true);
+    assert.equal(await reached(), true);
+    assert.equal((await choose(false))[0], 403);
+    await save(true);
+    assert.equal(await receives(), false);
+    // On again is always his to choose, subscribed or not.
+    await subscribed(man, -1);
+    await ok(choose(true), 'aç');
+    await subscribed(man);
+    assert.equal(await receives(), true);
+  });
+
+  test('kapatan abone kadına erkeğin sohbet başlangıcı da gelmez', async () => {
+    const man = await person('Başlatan', 'Erkek');
+    await ok(call('PATCH', '/api/me/privacy', { autoOpenerSeen: true }, man.session), 'gördü');
+    const woman = await person('Abone Kadın', 'Kadın');
+    await subscribed(woman);
+    await ok(call('PATCH', '/api/me/privacy', { autoReceive: false }, woman.session), 'kapat');
+    assert.equal((await round()).opener, 0);
+    await subscribed(woman, -1);
+    assert.equal((await round()).opener, 1);
   });
 
   test('günlük hak dolunca durur ve bir kez haber verilir; eski günün hakkı saymaz; meşgul yayıncıya gitmez', async () => {

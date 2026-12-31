@@ -179,6 +179,10 @@ jobs:
           PRIVATE_KEY: ${{ steps.sign.outputs.private }}
           EXPO_PUBLIC_API_URL: https://130-61-230-94.sslip.io
           EXPO_PUBLIC_LIVEKIT_URL: wss://130-61-230-94.sslip.io
+          # Real people install this APK from similarclub.online/huawei, so the demo shortcuts are out, as in the store
+          # build. Only here, not at prebuild: there '0' would also take away the APK's own update permission
+          # (plugins/with-app-self-update).
+          EXPO_PUBLIC_DEMO: '0'
           # Ayarlar › Uygulama sürümü: this APK's build number (the preview-N release), checked against the latest.
           EXPO_PUBLIC_BUILD: ${{ github.run_number }}
           # "Google ile devam et": the web client id from Google Cloud, kept as a repository variable

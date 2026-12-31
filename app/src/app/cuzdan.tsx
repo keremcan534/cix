@@ -43,7 +43,7 @@ import { blockedFeature } from '@/lib/remote-control';
 import { today } from '@/lib/persist';
 import { stampLabel } from '@/lib/tr';
 import { RowSkeleton, Skeletons } from '@/components/fx/skeleton';
-import { finishCardPayment, refreshCardStore, startCardPayment, useCardStore, type CardPayment } from '@/lib/live/billing-choice';
+import { CARD_WAY, finishCardPayment, refreshCardStore, startCardPayment, useCardStore, type CardPayment } from '@/lib/live/billing-choice';
 
 /** A pack as its card shows it, whichever way it is paid. */
 type ShownPack = { id: string; coins: number; gift?: number; price: string; tag?: string; popular?: boolean };
@@ -83,7 +83,8 @@ export default function WalletScreen() {
     if (live) readWallet();
   }, [live]);
   // The "Kredi kartı" tab (lib/live/billing-choice): only while the server and Google Play allow it; without it the
-  // screen is Google Play's (or the App Store's) alone. Back in the app, the balance is read again.
+  // screen is Google Play's (or the App Store's) alone. On the iPhone build we sign ourselves the App Store can't sell, so
+  // while the card is on it has the screen to itself, without tabs. Back in the app, the balance is read again.
   const card = useCardStore();
   useEffect(() => {
     if (!live) return;
@@ -94,7 +95,8 @@ export default function WalletScreen() {
     return () => sub.remove();
   }, [live]);
   const [way, setWay] = useState<'play' | 'card'>('play');
-  const cardShop = card.on && way === 'card' ? card.shop : null;
+  const cardOnly = CARD_WAY === 'direct';
+  const cardShop = card.on && (cardOnly || way === 'card') ? card.shop : null;
 
   const { colors } = useTheme();
   const styles = useStyles();
@@ -355,7 +357,7 @@ export default function WalletScreen() {
         </>
       ) : (
         <>
-          {card.on && <PayTabs tab={way} onTab={setWay} playImage={card.playImage} />}
+          {card.on && !cardOnly && <PayTabs tab={way} onTab={setWay} playImage={card.playImage} />}
           <ScrollView ref={list} style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 16 }} onLayout={(e) => setView(Math.round(e.nativeEvent.layout.height))} onContentSizeChange={() => opened.current && ((opened.current = false), list.current?.scrollToEnd({ animated: !calm }))}>
             {cardShop ? (
               <>
@@ -398,7 +400,7 @@ export default function WalletScreen() {
                 </PackGrid>
               )
             ) : shop.status === 'offline' ? (
-              <LoadError text={shopNotice(STORE).offline} onRetry={() => void openShop()} style={{ marginHorizontal: 16, marginTop: 4 }} />
+              <LoadError text={shopNotice(STORE).offline} onRetry={() => (void openShop(), void refreshCardStore())} style={{ marginHorizontal: 16, marginTop: 4 }} />
             ) : shop.status !== 'ready' ? (
               <Text style={styles.shopNotice}>{shopNotice(STORE)[shop.status]}</Text>
             ) : null}

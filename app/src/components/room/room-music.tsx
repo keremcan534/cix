@@ -1,7 +1,9 @@
 // Music in a server room (lib/live/music): the sheet and the player that keeps this phone on the room's clock.
 // The sheet is my own list ("Çalma listesi": up to 200 shortcuts to songs on this phone, lib/live/my-songs; nobody sees
 // another's): a search, the rows (the playing one lit), and a small player under them: previous, play/pause, next and
-// repeat for the owner, the room's admins and its DJs; the progress and this phone's volume for everyone. "Müzik ekle"
+// repeat for the owner, the room's admins and its DJs; the progress and this phone's volume for everyone. For those who
+// play, the list has the room (owners, 31 Dec 2026): the head, the rows and the player are tight, and the three volumes
+// (Odada, Bu telefonda, Mikrofonlar) come out with the player's speaker button, closed each time the sheet opens. "Müzik ekle"
 // opens Kütüphanem: my songs, several of them picked at once and put on the list, more added from the phone, or taken
 // out. Songs stay on both until the person takes them out, whatever has played. lib/live/song-feeder plays the list in
 // the room: it sends a song's file for its turn, and every phone plays the same thing at the point the server's clock
@@ -21,7 +23,7 @@ import { LoadError } from '@/components/load-error';
 import { DeviceSongs } from '@/components/room/device-songs';
 import { useFeederView } from '@/components/room/my-music';
 import { useSheetBottom } from '@/components/room/parts';
-import { PhoneSoundRow, PhoneSoundView } from '@/components/room/phone-sound';
+import { HEAD_SLOP, PhoneSoundButton, PhoneSoundLine, PhoneSoundView } from '@/components/room/phone-sound';
 import { VolumeSlider } from '@/components/room/volume-slider';
 import { SwipeRow, swipeActions, type SwipeButton } from '@/components/swipe-row';
 import { Text, TextInput } from '@/components/text';
@@ -318,9 +320,12 @@ export function LiveMusicSheet({ visible, onClose, room, music, canPlay, feeder,
   const roomSpace = useRoomSheetSpace();
   const compactPlayer = roomSpace !== null && roomSpace < 600;
   const [view, setView] = useState<'list' | 'library' | 'phone'>('list');
+  // The volumes under the player, for who plays: closed each time the sheet opens, so the list has their room.
+  const [volumes, setVolumes] = useState(false);
   const [was, setWas] = useState(false);
   if (was !== visible) {
     setWas(visible);
+    setVolumes(false);
     if (visible) setView(onPhone ? 'phone' : 'list');
   }
   const [query, setQuery] = useState('');
@@ -440,33 +445,50 @@ export function LiveMusicSheet({ visible, onClose, room, music, canPlay, feeder,
             <PhoneSoundView room={room} mic={mic} onBack={() => setView('list')} onClose={close} onDone={onDone} />
           ) : (
             <>
-              <View style={s.head}>
-                <Text style={s.title} accessibilityRole="header">
-                  Çalma listesi <Text style={s.count}>({mine.length})</Text>
-                </Text>
-                {may && onDance && (
-                  <Pressable style={s.addBtn} onPress={onDance} accessibilityRole="button" hitSlop={6}>
-                    <Text style={s.addBtnText}>🕺 Dans Pisti</Text>
+              {may ? (
+                <View style={[s.headTight, onDance && s.headFull]}>
+                  <View style={s.titleTight}>
+                    <Text style={s.titleTightText} numberOfLines={1} accessibilityRole="header">
+                      Çalma listesi
+                    </Text>
+                    <Text style={s.countTight}>({mine.length})</Text>
+                  </View>
+                  {onDance && (
+                    <Pressable style={s.roundBtn} onPress={onDance} hitSlop={HEAD_SLOP} accessibilityRole="button" accessibilityLabel="Dans Pisti">
+                      <Text style={s.roundBtnText}>🕺</Text>
+                    </Pressable>
+                  )}
+                  <PhoneSoundButton room={room} onOpen={() => setView('phone')} />
+                  <Pressable style={s.addTight} onPress={() => setView('library')} hitSlop={HEAD_SLOP} accessibilityRole="button" accessibilityLabel="Müzik ekle">
+                    <Ionicons name="add-circle" size={18} color={t.semantic.actionText} />
+                    {/* A short word beside Dans Pisti's button, so the title keeps its place. */}
+                    <Text style={s.addBtnText} numberOfLines={1}>
+                      {onDance ? 'Ekle' : 'Müzik ekle'}
+                    </Text>
                   </Pressable>
-                )}
-                {may && (
-                  <Pressable style={s.addBtn} onPress={() => setView('library')} accessibilityRole="button" hitSlop={6}>
-                    <Ionicons name="add-circle" size={20} color={t.semantic.actionText} />
-                    <Text style={s.addBtnText}>Müzik ekle</Text>
+                  <Pressable onPress={close} hitSlop={{ top: 11, bottom: 11, left: 4, right: 18 }} accessibilityLabel="Kapat" accessibilityRole="button">
+                    <Ionicons name="close" size={22} color={t.colors.textDim} />
                   </Pressable>
-                )}
-                <Pressable onPress={close} hitSlop={10} accessibilityLabel="Kapat" accessibilityRole="button">
-                  <Ionicons name="close" size={22} color={t.colors.textDim} />
-                </Pressable>
-              </View>
+                </View>
+              ) : (
+                <View style={s.head}>
+                  <Text style={s.title} accessibilityRole="header">
+                    Çalma listesi <Text style={s.count}>({mine.length})</Text>
+                  </Text>
+                  <Pressable onPress={close} hitSlop={10} accessibilityLabel="Kapat" accessibilityRole="button">
+                    <Ionicons name="close" size={22} color={t.colors.textDim} />
+                  </Pressable>
+                </View>
+              )}
 
-              {may && <PhoneSoundRow room={room} onOpen={() => setView('phone')} />}
+              {may && <PhoneSoundLine onOpen={() => setView('phone')} />}
 
               {mine.length > 0 && (
                 <View style={s.search}>
                   <Ionicons name="search" size={16} color={t.colors.textDim} />
                   <TextInput
                     style={s.searchInput}
+                    hitSlop={{ top: 5, bottom: 5 }}
                     value={query}
                     onChangeText={setQuery}
                     placeholder="Parça ya da sanatçı ara"
@@ -503,7 +525,7 @@ export function LiveMusicSheet({ visible, onClose, room, music, canPlay, feeder,
                 }
               />
 
-              <Player music={shown} has={mine.length > 0 || !!np} np={np} may={may} busy={busy} waiting={!!preparing} act={act} go={(to) => go(to === 'next' ? feeder?.skip() : to === 'prev' ? feeder?.prev() : feeder?.start(to))} level={level} setLevel={setLevel} onMute={toggleMute} roomLevel={roomLevel} setRoomLevel={setRoomLevel} compact={compactPlayer} />
+              <Player music={shown} has={mine.length > 0 || !!np} np={np} may={may} busy={busy} waiting={!!preparing} act={act} go={(to) => go(to === 'next' ? feeder?.skip() : to === 'prev' ? feeder?.prev() : feeder?.start(to))} level={level} setLevel={setLevel} onMute={toggleMute} roomLevel={roomLevel} setRoomLevel={setRoomLevel} compact={compactPlayer} volumes={volumes} onVolumes={() => setVolumes((v) => !v)} />
             </>
           )}
         </View>
@@ -576,10 +598,10 @@ function Playlist({
         const why = r.refused ?? bad[r.id];
         return (
           <SwipeRow trailing={may ? [{ label: 'Listeden çıkar', tone: 'red', onPress: () => onRemove(r) }] : undefined}>
-          <View style={[s.row, on && s.rowOn]}>
+          <View style={[s.song, on && s.rowOn]}>
             {/* The row's text plays it (who may play); its buttons sit beside it, not inside. */}
             <Pressable
-              style={({ pressed }) => [s.rowMain, pressed && may && !on && s.rowPressed]}
+              style={({ pressed }) => [s.songMain, pressed && may && !on && s.rowPressed]}
               onPress={may && !on ? () => onPlay(r) : undefined}
               disabled={!may || on}
               accessibilityRole={may && !on ? 'button' : 'text'}
@@ -588,10 +610,10 @@ function Playlist({
             >
               {r.id === preparing ? <ActivityIndicator size="small" color={t.semantic.actionText} /> : on && <Ionicons name={paused ? 'pause' : 'volume-high'} size={16} color={t.semantic.actionText} />}
               <View style={{ flex: 1 }}>
-                <Text style={[s.rowTitle, on && s.rowTitleOn]} numberOfLines={1}>
+                <Text style={[s.rowTitle, s.songTitle, on && s.rowTitleOn]} numberOfLines={1}>
                   {r.title}
                 </Text>
-                <Text style={s.rowSub} numberOfLines={why ? 2 : 1}>
+                <Text style={[s.rowSub, s.songSub]} numberOfLines={why ? 2 : 1}>
                   {why ?? subOf(r)}
                 </Text>
               </View>
@@ -622,7 +644,10 @@ function Playlist({
   );
 }
 
-/** The small player under the list: progress and this phone's volume for everyone, the controls for who plays. */
+/**
+ * The small player under the list. Who plays: the title with its times, the progress, the controls, and the volumes
+ * behind the speaker button. Everyone else: the progress and this phone's volumes, always there.
+ */
 function Player({
   music,
   has,
@@ -638,6 +663,8 @@ function Player({
   roomLevel,
   setRoomLevel,
   compact,
+  volumes,
+  onVolumes,
 }: {
   music: RoomMusic;
   /** Something plays, or my list has a song to start. */
@@ -658,6 +685,9 @@ function Player({
   setRoomLevel: (v: number) => void;
   /** Over the room (the sheet stops at the Balkon line): three short rows. */
   compact?: boolean;
+  /** Who plays: the three volumes are open under the controls. */
+  volumes: boolean;
+  onVolumes: () => void;
 }) {
   const s = useStyles();
   const { settings, setSetting } = useApp();
@@ -691,14 +721,14 @@ function Player({
     <Pressable
       onPress={() => (np ? act({ action: np.paused ? 'resume' : 'pause' }) : go('first'))}
       disabled={!!busy || !has}
-      style={[s.play, compact && s.playSmall, !has && s.off]}
+      style={[s.play, !has && s.off]}
       accessibilityRole="button"
       accessibilityLabel={np && !np.paused ? 'Duraklat' : 'Çal'}
     >
       {busy === 'pause' || busy === 'resume' || (waiting && !np) ? (
         <ActivityIndicator color={t.semantic.actionInk} />
       ) : (
-        <Ionicons name={np && !np.paused ? 'pause' : 'play'} size={compact ? 22 : 26} color={t.semantic.actionInk} style={np && !np.paused ? undefined : { marginLeft: 3 }} />
+        <Ionicons name={np && !np.paused ? 'pause' : 'play'} size={22} color={t.semantic.actionInk} style={np && !np.paused ? undefined : { marginLeft: 3 }} />
       )}
     </Pressable>
   );
@@ -713,7 +743,7 @@ function Player({
     </Pressable>
   );
   const progress = (
-    <View style={[s.bar, compact && s.barInline]} accessibilityRole="progressbar" accessibilityValue={track ? { min: 0, max: track.seconds, now: Math.floor(pos) } : undefined}>
+    <View style={[s.bar, may ? s.barTight : compact && s.barInline]} accessibilityRole="progressbar" accessibilityValue={track ? { min: 0, max: track.seconds, now: Math.floor(pos) } : undefined}>
       <View style={[s.barFill, { width: track ? `${Math.min(100, (pos / track.seconds) * 100)}%` : '0%' }]} />
     </View>
   );
@@ -722,28 +752,83 @@ function Player({
     <>
       <Ionicons name="people" size={20} color={roomLevel === 0 ? t.colors.textDim : t.semantic.actionText} />
       <VolumeSlider value={roomLevel} onChange={setRoomLevel} label="Odadaki herkes için müziğin sesi" />
-      <Text style={s.volumeNote}>Odada</Text>
+      <Text style={[s.volumeNote, s.volumeNoteTight]}>Odada</Text>
     </>
   );
   const here = (
     <>
       {muteBtn}
       <VolumeSlider value={level} onChange={setLevel} />
-      <Text style={s.volumeNote}>Bu telefonda</Text>
+      <Text style={[s.volumeNote, may && s.volumeNoteTight]}>Bu telefonda</Text>
     </>
   );
   // Music someone's mic picks up comes with the voices, out of the music's own slider's reach (owners, 3 Dec 2026).
   const voices = (
-    <View style={s.volume}>
+    <>
       <Ionicons name={settings.voiceVolume === 0 ? 'mic-off' : 'mic'} size={20} color={settings.voiceVolume === 0 ? t.colors.textDim : t.colors.text} />
       <VolumeSlider value={settings.voiceVolume} onChange={(v) => setSetting('voiceVolume', v)} label="Bu telefonda mikrofonların sesi" />
-      <Text style={s.volumeNote}>Mikrofonlar</Text>
-    </View>
+      <Text style={[s.volumeNote, may && s.volumeNoteTight]}>Mikrofonlar</Text>
+    </>
+  );
+  // The button that opens the volumes says what is silent, so nobody forgets it with the sliders closed: the music on
+  // this phone (crossed out, red), or the room's music or the mics (a red dot).
+  const silent = level === 0;
+  const otherSilent = roomLevel === 0 || settings.voiceVolume === 0;
+  const volumesBtn = (
+    <Pressable
+      onPress={onVolumes}
+      style={s.ctrl}
+      accessibilityRole="button"
+      accessibilityState={{ expanded: volumes }}
+      accessibilityLabel={silent ? 'Ses çubukları. Bu telefonda müzik kapalı' : otherSilent ? 'Ses çubukları. Kapalı ses var' : 'Ses çubukları'}
+    >
+      <View style={[s.volumesIcon, volumes && s.volumesOpen]}>
+        <Ionicons name={silent ? 'volume-mute' : 'volume-high'} size={22} color={silent ? t.semantic.danger : volumes ? t.semantic.actionText : t.colors.text} />
+        {otherSilent && !silent && <View style={s.silentDot} />}
+      </View>
+    </Pressable>
   );
   const title = track ? track.title : has ? 'Şu an çalan yok' : 'Müzik yok';
 
-  // Over the room the sheet stops at the Balkon line: the player keeps to three short rows (the title with who
-  // added it, the progress between its times, the controls beside this phone's volume), so the list keeps its rows.
+  if (may) {
+    return (
+      <View style={[s.player, s.playerTight]}>
+        <View style={s.npLine}>
+          {/* Apart, so a long title gives way and whoever added it stays in sight. */}
+          <View style={s.npNames}>
+            <Text style={[s.npTitle, s.npTitleTight, !track && s.npIdle]} numberOfLines={1}>
+              {title}
+              {!!track?.artist && <Text style={s.npSubInline}> · {track.artist}</Text>}
+            </Text>
+            {!!track?.byName && (
+              <Text style={[s.npSubInline, s.npBy]} numberOfLines={1}>
+                {' · '}
+                {`${track.byName} ekledi`}
+              </Text>
+            )}
+          </View>
+          <Text style={s.time}>{track ? `${mmss(pos)} / ${mmss(track.seconds)}` : '0:00'}</Text>
+        </View>
+        {progress}
+        <View style={s.controlsTight}>
+          {repeatBtn}
+          {prevBtn}
+          {playBtn}
+          {skipBtn}
+          {volumesBtn}
+        </View>
+        {volumes && (
+          <>
+            <View style={s.volumeTight}>{inRoom}</View>
+            <View style={s.volumeTight}>{here}</View>
+            <View style={s.volumeTight}>{voices}</View>
+          </>
+        )}
+      </View>
+    );
+  }
+
+  // Who only listens. Over the room the sheet stops at the Balkon line: short rows there.
   if (compact) {
     return (
       <View style={[s.player, s.playerCompact]}>
@@ -757,18 +842,9 @@ function Player({
           <Text style={s.time}>{track ? mmss(track.seconds) : '0:00'}</Text>
         </View>
         <View style={s.controlsCompact}>
-          {may && (
-            <>
-              {repeatBtn}
-              {prevBtn}
-              {playBtn}
-              {skipBtn}
-            </>
-          )}
-          <View style={s.volumeInline}>{may ? inRoom : here}</View>
+          <View style={s.volumeInline}>{here}</View>
         </View>
-        {may && <View style={s.volume}>{here}</View>}
-        {voices}
+        <View style={s.volume}>{voices}</View>
       </View>
     );
   }
@@ -789,20 +865,8 @@ function Player({
         <Text style={s.time}>{track ? mmss(track.seconds) : '0:00'}</Text>
       </View>
 
-      {may && (
-        <View style={s.controls}>
-          {repeatBtn}
-          {prevBtn}
-          {playBtn}
-          {skipBtn}
-          {/* Balances the repeat button, so play stays in the middle. */}
-          <View style={s.ctrl} />
-        </View>
-      )}
-
-      {may && <View style={s.volume}>{inRoom}</View>}
       <View style={s.volume}>{here}</View>
-      {voices}
+      <View style={s.volume}>{voices}</View>
     </View>
   );
 }
@@ -1141,13 +1205,25 @@ const useStyles = makeStyles(({ colors, semantic, surface, edge, ink }) => ({
   head: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginBottom: space.md, minHeight: 32 },
   title: { flex: 1, color: colors.text, fontSize: 17, fontWeight: '800' },
   count: { color: colors.textDim, fontSize: 15, fontWeight: '600' },
-  addBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: space.md, paddingVertical: 6, borderRadius: radius.pill, backgroundColor: semantic.tonal },
+  // Tight head (who plays): the buttons are 34 high and pressed over 44 (HEAD_SLOP).
+  headTight: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginBottom: 6, minHeight: 34 },
+  headFull: { gap: 6 },
+  titleTight: { flex: 1, flexDirection: 'row', alignItems: 'baseline', gap: 4 },
+  titleTightText: { flexShrink: 1, color: colors.text, fontSize: 15, fontWeight: '800' },
+  countTight: { color: colors.textDim, fontSize: 13, fontWeight: '600' },
+  addTight: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 34, paddingHorizontal: 10, borderRadius: radius.pill, backgroundColor: semantic.tonal },
+  roundBtn: { width: 36, height: 34, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: semantic.tonal },
+  roundBtnText: { fontSize: 15 },
   addBtnText: { color: semantic.tonalText, fontSize: 13, fontWeight: '700' },
-  search: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.md, height: 40, borderRadius: radius.pill, backgroundColor: ink(0.06), marginBottom: space.sm },
+  search: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.md, height: 34, borderRadius: radius.pill, backgroundColor: ink(0.06), marginBottom: 6 },
   searchInput: { flex: 1, color: colors.text, fontSize: 14, paddingVertical: 0 },
   rows: { flex: 1 },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: 10, paddingHorizontal: space.sm, borderRadius: radius.md },
-  rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md, alignSelf: 'stretch', borderRadius: radius.sm },
+  // A song of Çalma listesi: two lines in 44, the whole height pressed.
+  song: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.sm, borderRadius: radius.md },
+  songMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 44, paddingVertical: 4, borderRadius: radius.sm },
+  songTitle: { lineHeight: 19 },
+  songSub: { marginTop: 0, lineHeight: 16 },
   rowOn: { backgroundColor: semantic.tonal },
   rowPicked: { backgroundColor: ink(0.04) },
   rowPressed: { backgroundColor: surface.pressed },
@@ -1171,10 +1247,9 @@ const useStyles = makeStyles(({ colors, semantic, surface, edge, ink }) => ({
   barFill: { height: 4, borderRadius: 2, backgroundColor: semantic.action },
   times: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 },
   time: { color: colors.textDim, fontSize: 11, fontVariant: ['tabular-nums'] },
-  controls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: space.xs, paddingHorizontal: space.sm },
   ctrl: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   repeatOne: { position: 'absolute', right: 6, top: 6, color: semantic.actionText, fontSize: 10, fontWeight: '800' },
-  play: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: semantic.action, boxShadow: '0 6px 18px rgba(255,95,162,0.3)' },
+  play: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: semantic.action, boxShadow: '0 6px 18px rgba(255,95,162,0.3)' },
   off: { opacity: 0.35 },
   volume: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginTop: space.sm, paddingVertical: space.xs },
   volumeNote: { color: colors.textDim, fontSize: 11 },
@@ -1184,8 +1259,21 @@ const useStyles = makeStyles(({ colors, semantic, surface, edge, ink }) => ({
   timesInline: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: 6 },
   barInline: { flex: 1, marginTop: 0 },
   controlsCompact: { flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: 2 },
-  playSmall: { width: 44, height: 44, borderRadius: 22 },
   volumeInline: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.sm, marginLeft: space.sm },
+  // Tight player (who plays): the title with its times, the progress, the controls; the volumes open under them.
+  playerTight: { paddingTop: 6 },
+  npLine: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  npNames: { flex: 1, flexDirection: 'row', alignItems: 'baseline' },
+  npTitleTight: { flexShrink: 1, fontSize: 14 },
+  npBy: { flexShrink: 0, maxWidth: '60%' },
+  barTight: { marginTop: 4 },
+  controlsTight: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 },
+  volumesIcon: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  volumesOpen: { backgroundColor: semantic.tonal },
+  silentDot: { position: 'absolute', right: 5, top: 5, width: 8, height: 8, borderRadius: 4, backgroundColor: semantic.danger },
+  // The slider is pressed over the whole 44 (volume-slider's hitSlop); the words share a width, so the sliders line up.
+  volumeTight: { flexDirection: 'row', alignItems: 'center', gap: space.md, height: 44 },
+  volumeNoteTight: { minWidth: 72, marginLeft: 4 },
   // Library
   delBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: space.sm, paddingVertical: 4 },
   delText: { color: semantic.danger, fontSize: 13, fontWeight: '700' },

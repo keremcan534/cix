@@ -15,6 +15,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getRandomBytes } from 'expo-crypto';
 
 import type { RoomBackground } from '@/data/catalog';
+import type { CardFrom } from '@/lib/card-choice';
 import { cardShopOf, type CardOrder, type CardPick } from '@/lib/card-pay';
 import { noteContactStrike, type ContactStrike } from '@/lib/contact-filter';
 import type { SignInWay } from '@/lib/delete-wait';
@@ -714,10 +715,9 @@ export const verifyPurchase = (proof: StoreProof) =>
  * app takes the payment in its own window (older ones opened the browser and are told it is off).
  */
 export const cardShop = () => call<unknown>('GET', '/api/wallet/card-store?inApp=1').then(cardShopOf);
-export const cardOrder = (extToken: string, pick: CardPick, legalVersion: string, idem: string) =>
+export const cardOrder = (from: CardFrom, pick: CardPick, legalVersion: string, idem: string) =>
   call<{ no: string; checkoutUrl: string; returnPath: string }>('POST', '/api/wallet/card-store/order', {
-    platform: 'android',
-    extToken,
+    ...from,
     package: pick.code,
     coins: pick.coins,
     bonusCoins: pick.bonusCoins,

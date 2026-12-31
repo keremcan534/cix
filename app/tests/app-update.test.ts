@@ -3,7 +3,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { updateFrom, versionLabel } from '@/lib/app-update';
+import { APK_PAGE, requiredUpdateUrl, updateFrom, versionLabel } from '@/lib/app-update';
 
 const rel = (tag: string, assets: unknown[] = [{ name: 'similar-club.apk', browser_download_url: 'https://github.com/x/y/releases/download/p/similar-club.apk' }]) => ({ tag_name: tag, html_url: 'https://github.com/x/y/releases/tag/p', assets });
 
@@ -23,6 +23,12 @@ describe('app-update', () => {
     assert.equal(updateFrom({ tag_name: 'v2' }, 93), null);
     assert.equal(updateFrom(rel('preview-95', []), 93)?.url, 'https://github.com/x/y/releases/tag/p');
     assert.equal(updateFrom({ tag_name: 'preview-95', html_url: 'javascript:alert(1)' }, 93), null);
+  });
+  test('a required update: our own APK opens its download page, a store build its store', () => {
+    const c = { updateUrl: 'https://play.example/app', updateUrlIos: 'https://apps.example/app' };
+    assert.equal(requiredUpdateUrl('android', c, 93), APK_PAGE);
+    assert.equal(requiredUpdateUrl('android', c, 0), c.updateUrl);
+    assert.equal(requiredUpdateUrl('ios', c, 0), c.updateUrlIos);
   });
   test('label', () => {
     assert.equal(versionLabel('1.0.0', 93), '1.0.0 · yapı 93');

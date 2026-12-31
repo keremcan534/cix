@@ -5,7 +5,8 @@ YouTube'dan çalan şarkı odaya gitmiyordu. Karar: Android'de telefonun kendi s
 
 ## Ne yapar
 
-Odada **Menü › Müzik › Telefonunda çalanı odaya ver › Başlat**. Android ekran paylaşma izni sorar (her seferinde; bunu
+Odada **Menü › Müzik › “Müzik ekle”nin yanındaki telefon simgesi › Başlat**. Ses giderken simge dolu renkli olur, altında
+“Telefonunun sesi odaya gidiyor” satırı ve **Durdur** çıkar. Android ekran paylaşma izni sorar (her seferinde; bunu
 uygulama kaldıramaz), onaylanınca YouTube gibi bir uygulamada ne çalıyorsa odadakiler duyar. Ekran görüntüsü
 alınmaz. Oda arkada açık kalır, telefonda "Telefonunun sesi odaya gidiyor" bildirimi durur ve **Durdur** düğmesi vardır.
 
@@ -47,7 +48,7 @@ alınmaz. Oda arkada açık kalır, telefonda "Telefonunun sesi odaya gidiyor" b
 ## Google Play beyanı (bu sürüm yüklenirken bir kez)
 
 Play Console › Uygulama içeriği › **Ön plan hizmeti izinleri** yeni bir tür ister: *Media projection*. Kısa bir video da
-istenir (odada Müzik › Telefonunda çalanı odaya ver › Başlat › izin › YouTube'da müzik). Açıklama için hazır yazı:
+istenir (odada Müzik › telefon simgesi › Başlat › izin › YouTube'da müzik). Açıklama için hazır yazı:
 
 > In a voice room, the host can choose to share the audio playing on their device (for example a music app) with the people
 > in the room. The user starts it with a button, confirms Android's own capture dialog every time, sees an ongoing

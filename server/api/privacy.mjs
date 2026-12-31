@@ -26,7 +26,9 @@
 //   - pushCloseOnly on: only people close to me notify: we follow each other, or there is a heart level between us.
 //   - invitesFrom: inviteRefusal / mayInvite, for room and mic invites.
 //   - autoReceive, autoOpener, autoOpenerSeen, autoSend: Otomatik mesaj (auto-chat.mjs). autoOpenerSeen can only be
-//     turned on (the app says it showed what a conversation start in my name is).
+//     turned on (the app says it showed what a conversation start in my name is). autoReceive off is an Abonelik right
+//     (owners, 31 Dec 2026; levels.mjs auto_messages): refused without it, and a kept "off" counts only while the
+//     Abonelik runs (takesAuto), so it comes back by itself when the person renews.
 //   - marksFrom ("Kimler profilime iz bırakabilir", profile-marks.mjs): who may send me a gift that leaves a profile
 //     mark; anyone else's is refused before any coin moves. "following" (the people I follow) at first, the owners'
 //     decision (20 Nov 2026), also for everyone who never chose, older apps included. profileMarks ("Profilime iz
@@ -45,7 +47,7 @@
 //   These four are ON_PERKS: only someone with the right may turn one on; off is always mine to choose.
 // A block either way refuses all three. The other person is never told which setting refused them beyond the
 // reason the demo shows ("… yalnızca takip ettiği kişilerden mesaj alıyor").
-import { HttpError, PLAN_PER_CALL, anyId, auth, db, idsValue, limit, publicNoOf, readJson } from './core.mjs';
+import { HttpError, PLAN_PER_CALL, anyId, auth, db, idsValue, limit, publicNoOf, readJson, subActive } from './core.mjs';
 import { MARKS_FROM, MARKS_FROM_DEFAULT, marksRuleOf } from './profile-mark-rules.mjs';
 
 export const PRIVACY_DEFAULTS = Object.freeze({
@@ -182,6 +184,13 @@ export function stopPrivacyPerks() {
   clearInterval(perkTimer);
   perkTimer = null;
 }
+
+/** Abonelik's right to stop the automatic messages (levels.mjs). */
+export const AUTO_PERK = 'auto_messages';
+/** Whether `u` (a users row) may turn them off now. levels.mjs is imported here for the reason privacyPerksOf gives. */
+const mayStopAuto = async (u) => (await import('./levels.mjs')).hasPerk(AUTO_PERK, { sub: subActive(u) });
+/** Whether automatic messages reach `u` (a users row) whose settings are `p`: "off" counts only with the right. */
+export const takesAuto = async (u, p) => p.autoReceive || !(await mayStopAuto(u));
 
 const ON_NAME = { silentVisit: 'Sessiz ziyaret', vipIcon: 'VIP ikonu', vipFrame: 'VIP çerçevesi', discoverBoost: "Ana Sayfa'da öne çıkma" };
 const CHOICES = { dmFrom: ['everyone', 'following', 'mutual'], callsFrom: ['everyone', 'following', 'nobody'], invitesFrom: ['everyone', 'following', 'nobody'], marksFrom: MARKS_FROM };
@@ -398,6 +407,8 @@ export const privacyRoutes = {
       const where = [at.vip !== null && `VIP ${at.vip}`, at.noble !== null && 'Rütbe', at.charm != null && `Yankı ${at.charm}`].filter(Boolean).join(' ya da ');
       throw Object.assign(new HttpError(403, `${ON_NAME[k]} ${where || 'VIP'} ayrıcalığıdır.`), { extra: { code: 'privacy_perk', perk } });
     }
+    if (body?.autoReceive === false && !(await mayStopAuto(me)))
+      throw Object.assign(new HttpError(403, 'Otomatik mesajları kapatmak Abonelik ayrıcalığıdır.'), { extra: { code: 'privacy_perk', perk: AUTO_PERK } });
     const looksWere = 'vip_icon' in set || 'vip_frame' in set ? await privacyOf(db, me.id) : null;
     const cols = Object.keys(set);
     // Profil izleri: who may mark me is in my look (marksFrom, noMarks), which the rooms I'm in hear when it changes.

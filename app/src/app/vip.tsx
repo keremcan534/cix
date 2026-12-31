@@ -7,7 +7,7 @@ import { Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions 
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/text';
-import { subPlansOf, subRightsOf, vipLevelsOf, vipRightsOf } from '@/lib/levels-live-core';
+import { hasPerkLive, subGives, subPlansOf, subRightsOf, vipLevelsOf, vipRightsOf } from '@/lib/levels-live-core';
 import { useLevels } from '@/lib/live/levels-live';
 import { goBack } from '@/lib/nav';
 import { showAlert } from '@/lib/alert';
@@ -18,6 +18,7 @@ import { SCENES } from '@/components/fx/scenes';
 import { Backdrop } from '@/components/fx/surface';
 import { ApiError, saveExtras } from '@/lib/api';
 import { liveMode, message, myServerId } from '@/lib/live';
+import { loadAutoMe, setAutoChoice, useAutoMe } from '@/lib/live/auto-chat';
 import { loadPublicProfile } from '@/lib/live/profile';
 import { buyVip, openPlaySubscriptions, openVipShop, useVipShop } from '@/lib/live/vip';
 import { vipProductOf } from '@/lib/live/vip-core';
@@ -29,6 +30,7 @@ import { RightsGrid, RightsHeading, VipPointsInfo, tintOfLevel } from '@/compone
 import { PrivilegeTopBar, VipSubTabs } from '@/components/vip/vip-tabs';
 import { SUB } from '@/components/vip/sub-look';
 import { PlanCards, SubBuyButton, SubStatus } from '@/components/vip/sub-plans';
+import { SubAutoMessages } from '@/components/vip/sub-auto-messages';
 import { SubHeading, SubPerks } from '@/components/vip/sub-rights';
 import { SubCompare } from '@/components/vip/sub-compare';
 import { SubHideLevels } from '@/components/vip/sub-hide-levels';
@@ -296,6 +298,28 @@ function Vip() {
       ]);
     setSetting(k, v);
   };
+  // "Otomatik mesaj al": the server's setting, read again when the screen opens (it may have been changed on another
+  // phone, or the Abonelik ended: then it reads on). Turning it off is the Abonelik's right; on is anyone's.
+  const autoMe = useAutoMe();
+  const [demoAuto, setDemoAuto] = useState(true);
+  const [savingAuto, setSavingAuto] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (live) void loadAutoMe(true).catch(() => {});
+  }, [live, vipDays]);
+  const mayStopAuto = hasPerkLive(levels, 'auto_messages', { sub: vipDays > 0 });
+  const takesAuto = savingAuto ?? (live ? (autoMe?.receive ?? true) : demoAuto || !mayStopAuto);
+  const toggleAuto = (v: boolean) => {
+    if (!v && !mayStopAuto)
+      return showAlert('Abonelik ayrıcalığı', 'Otomatik mesajları kapatmak Abonelik ayrıcalığıdır.', [
+        { text: 'Vazgeç', style: 'cancel' },
+        { text: 'Abonelik Satın Al', onPress: buy },
+      ]);
+    if (!live) return setDemoAuto(v);
+    setSavingAuto(v);
+    setAutoChoice('autoReceive', v)
+      .catch((e) => showAlert('Kaydedilemedi', message(e)))
+      .finally(() => setSavingAuto(null));
+  };
   const status = subStatusText(vipDays);
   const hint = p ? `${p.label} planı seçili` : undefined;
   return (
@@ -346,6 +370,15 @@ function Vip() {
         hidden={{ hideWealth: mayHide && settings.hideWealth, hideCharm: mayHide && settings.hideCharm }}
         onToggle={toggleHide}
       />
+
+      {subGives(levels, 'auto_messages') && (
+        <>
+          <View style={sub.heading}>
+            <SubHeading title="Otomatik Mesajlar" both />
+          </View>
+          <SubAutoMessages on={takesAuto} busy={savingAuto !== null} onToggle={toggleAuto} />
+        </>
+      )}
 
       {live && sale.mode === 'test' && <Text style={[sub.note, { marginTop: 14, textAlign: 'center' }]}>Test sürümü · abonelik ücretsiz, gerçek ödeme alınmaz</Text>}
       <Text style={[sub.note, { marginTop: 12 }]}>
