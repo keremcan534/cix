@@ -1,6 +1,7 @@
 // Kameralı düzenler with many cameras (owners, 30 Dec 2026: up to twelve): from the seventh live camera on, each phone
 // takes the small picture of the others, and the full one again when fewer are left (lib/live/room-cams smallCams).
 // The real voice engine in a fake room; the stand-ins are tests/mic-engine-hooks.mjs.
+import { readFileSync } from 'node:fs';
 import { register } from 'node:module';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -57,4 +58,12 @@ test('7. kameradan sonra ötekilerin küçük görüntüsü alınır; azalınca 
   } finally {
     globalThis.setInterval = timer;
   }
+});
+
+// Owners, 1 Jan 2027: the camera opened by itself on whoever came to a camera seat.
+test('oda kamerasını yalnız kişinin kendi basışı açar', () => {
+  const src = readFileSync(new URL('../src/components/room/live-room.tsx', import.meta.url), 'utf8');
+  const turns = [...src.matchAll(/setCamOn\((.*)\);/g)].map((m) => m[1]).filter((x) => x !== 'false');
+  assert.deepEqual(turns, ['!camOn'], 'yalnız toggleCam');
+  assert.equal(src.match(/toggleCam\b/g)?.length, 3, 'tanımı, koltuk menüsü ve koltuktaki simge');
 });
