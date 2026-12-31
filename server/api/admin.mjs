@@ -32,8 +32,8 @@
 //     women's face rule (woman-rule.mjs) holds as for anyone. Audited 'gender_fix'.
 //   POST /api/admin/users/name { id, name, reason }  → { name, before }   changes the profile name (owners, 21 Dec 2026:
 //     an offensive or nonsense one), 1–40 characters; audited 'name_fix'. The person may change it again in the app.
-//   Both: admins only, a reason of 5–300 characters, not your own account, staff's only from higher up (correctable; for
-//   the Süper yönetici too, unlike the birth date).
+//   Both as the birth date: admins only, a reason of 5–300 characters, not your own account, staff's only from higher
+//   up; the finance panel's Süper yönetici anyone's.
 // The search also takes a number (public-no.mjs whoIs): someone's own (their profile's ID and their room's), a special
 // ID, or an older app's 8-digit room ID, of a room closed since too: that person is listed.
 // A staff account and your own can't be deleted here. `tests: true` deletes the accounts smoke-test.mjs makes:
@@ -65,13 +65,21 @@ function reasonOf(v) {
   return reason;
 }
 
-/** The account a correction touches (inside a transaction, locked): not a panel actor, a staff account only from higher up. */
+/**
+ * The finance panel's Süper yönetici: nobody stands above them, so a correction (birth date, gender, name) isn't held to
+ * "not your own, not your rank or above" (owner, 31 Dec 2026). An app admin's account ranks as one whatever its owner's
+ * panel role (an Operasyon yöneticisi's too), so signing in with it outside the panel isn't enough.
+ */
+const panelSuper = (me) => me.panel?.role === 'super_admin';
+
+/** The account a correction touches (inside a transaction, locked): not a panel actor, a staff account only from higher up (panelSuper: any). */
 async function correctable(c, me, id, what) {
-  if (ownAccounts(me).includes(id)) throw new HttpError(409, `Kendi hesabının ${what} değiştiremezsin; başka bir yetkili değiştirsin`);
+  const top = panelSuper(me);
+  if (!top && ownAccounts(me).includes(id)) throw new HttpError(409, `Kendi hesabının ${what} değiştiremezsin; başka bir yetkili değiştirsin`);
   const t = (await c.query('SELECT id, role, name, gender FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [id])).rows[0];
   if (!t || isPanelActor(id)) throw new HttpError(404, 'Kullanıcı bulunamadı');
   const rank = t.role === 'admin' ? STAFF_RANK.super_admin : t.role === 'moderator' ? STAFF_RANK.moderator : 0;
-  if (rank && staffRank(me) <= rank) throw new HttpError(403, `Kendi yetki seviyende veya üstündeki birinin ${what} değiştiremezsin`);
+  if (!top && rank && staffRank(me) <= rank) throw new HttpError(403, `Kendi yetki seviyende veya üstündeki birinin ${what} değiştiremezsin`);
   return t;
 }
 
@@ -379,9 +387,7 @@ export const adminRoutes = {
     const age = checkBirthDate(birthDate);
     const reason = typeof b.reason === 'string' ? b.reason.trim().replace(/\s+/g, ' ') : '';
     if (reason.length < 5 || reason.length > 300) throw new HttpError(400, 'Gerekçe 5–300 karakter olmalı');
-    // Nobody stands above the panel's Süper yönetici, so the two rules below don't hold for them. An app admin's account
-    // ranks as one whatever its owner's panel role (an Operasyon yöneticisi's too), so signing in with it isn't enough.
-    const top = me.panel?.role === 'super_admin';
+    const top = panelSuper(me);
     if (!top && ownAccounts(me).includes(id)) throw new HttpError(409, 'Kendi hesabının doğum tarihini düzeltemezsin; başka bir yetkili düzeltsin');
     const before = await tx(async (c) => {
       // As text: pg reads a date as local midnight, which toISOString can put on the day before.

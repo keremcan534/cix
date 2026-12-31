@@ -129,14 +129,4 @@ describe('Doğum tarihini düzelt', () => {
     assert.equal(logs.length, 2, 'her düzeltme kayıtta');
     assert.ok(logs.some((l) => l.detail.panelUser?.email === SUPER.email && l.detail.after === yearsAgo(26) && l.detail.reason === 'Kimlikte başka yıl'));
   });
-
-  test('cinsiyet ve ad düzeltmenin yetki kuralı değişmedi', async () => {
-    const mine = await h.account('Doğum Komşu Kendi', 'admin');
-    const other = await h.account('Doğum Komşu Öteki', 'admin');
-    const me = { ...SUPER, appUsers: [mine.user.id] };
-    for (const [path, b] of [['/api/admin/users/gender', { gender: 'Erkek' }], ['/api/admin/users/name', { name: 'Yeni Ad' }]]) {
-      await status(panel(path, { id: mine.user.id, reason: 'Yanlış girilmiş', ...b }, me), 409, `${path} kendisi`);
-      await status(panel(path, { id: other.user.id, reason: 'Yanlış girilmiş', ...b }, me), 403, `${path} başka yönetici`);
-    }
-  });
 });

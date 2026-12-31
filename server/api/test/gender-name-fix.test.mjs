@@ -1,7 +1,8 @@
 // Cinsiyeti ve adı değiştir (owners, 21 Dec 2026: an account opened as Kadın by mistake; a nonsense or offensive name):
 // the app takes the gender once (PATCH /api/me), the panel corrects it (admin.mjs POST /api/admin/users/gender) with a
 // reason, audited, refused while the account is an agency streamer or has a withdrawal waiting; GET tells the panel
-// what a change does. The name: POST /api/admin/users/name, the same way.
+// what a change does. The name: POST /api/admin/users/name, the same way. Staff correct neither their own account nor one of
+// their rank or above; the panel's Süper yönetici corrects anyone's, their own too (owner, 31 Dec 2026).
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -106,7 +107,7 @@ describe('Cinsiyeti değiştir', () => {
     await status(panel('GET', `${GENDER}?id=${gone.user.id}`, null, OPS), 404, 'silinmiş önizleme');
   });
 
-  test('yalnız yönetici; kendi hesabı yok; yetkili hesabı yalnız üstten', async () => {
+  test('yalnız yönetici; alt yetki kendi hesabını, seviyesini ve üstünü değiştiremez', async () => {
     const p = await woman('Cinsiyet Yetki');
     const mod = await h.account('Cinsiyet Moderatör', 'moderator');
     const admin = await h.account('Cinsiyet Yönetici', 'admin');
@@ -117,7 +118,9 @@ describe('Cinsiyeti değiştir', () => {
     await status(panel('POST', GENDER, body(p.user.id), { ...OPS, appUsers: [p.user.id] }), 409, 'kendi hesabı');
     await status(panel('POST', GENDER, body(mod.user.id), { ...OPS, role: 'moderator' }), 403, 'moderatör moderatöre');
     const other = await h.account('Cinsiyet Yönetici İki', 'admin');
-    await status(panel('POST', GENDER, body(other.user.id), SUPER), 403, 'yönetici hesabı');
+    await status(panel('POST', GENDER, body(other.user.id), OPS), 403, 'operasyon yöneticiye');
+    await status(call('POST', GENDER, body(other.user.id), admin.session), 403, 'panel dışında yönetici yöneticiye');
+    await status(call('POST', GENDER, body(admin.user.id), admin.session), 409, 'panel dışında kendisi');
     await status(call('POST', GENDER, body(p.user.id), admin.session), 200, 'yönetici');
   });
 });
@@ -146,5 +149,32 @@ describe('Adı değiştir', () => {
     await q('UPDATE users SET deleted_at = now() WHERE id = $1', [gone.user.id]);
     await status(panel('POST', NAME, { ...body(), id: gone.user.id }, OPS), 404, 'silinmiş hesap');
     assert.equal((await logs('name_fix', p.user.id)).length, 1, 'reddedilenler kayıt yazmadı');
+  });
+});
+
+describe('Süper yönetici', () => {
+  test('cinsiyeti ve adı herkeste değiştirir: başka Süper yönetici ve kendi hesabı; engeller ve kayıt aynı', async () => {
+    const mine = await h.account('Süper Kendi', 'admin');
+    const other = await h.account('Süper Öteki', 'admin');
+    await q("UPDATE users SET gender = 'Kadın' WHERE id = ANY($1)", [[mine.user.id, other.user.id]]);
+    const me = { ...SUPER, appUsers: [mine.user.id] };
+    // What the change itself forbids holds for them too: an agency streamer can't become a man.
+    const [ag] = await q("INSERT INTO agencies (code, name, level, status) VALUES ($1, 'Süper Ajans', 1, 'approved') RETURNING id", [`G${rnd(3).toUpperCase()}`]);
+    await q("INSERT INTO agency_streamers (streamer_id, agency_id, method) VALUES ($1, $2, 'admin')", [other.user.id, ag.id]);
+    const no = await status(panel('POST', GENDER, { id: other.user.id, gender: 'Erkek', reason: 'Yanlış seçmiş' }, me), 409, 'ajans yayıncısı');
+    assert.match(no.error, /ajans yayıncısı olamaz/);
+    await q('UPDATE agency_streamers SET ended_at = now() WHERE streamer_id = $1', [other.user.id]);
+    for (const [who, p] of [['kendisi', mine], ['başka yönetici', other]]) {
+      await status(panel('POST', GENDER, { id: p.user.id, gender: 'Erkek', reason: '' }, me), 400, `cinsiyet gerekçesiz: ${who}`);
+      await status(panel('POST', GENDER, { id: p.user.id, gender: 'Erkek', reason: 'Yanlış seçmiş' }, me), 200, `cinsiyet: ${who}`);
+      assert.equal(await genderOf(p.user.id), 'Erkek');
+      await status(panel('POST', NAME, { id: p.user.id, name: 'Düzeltilen Ad', reason: 'Uygunsuz ad' }, OPS), 403, `operasyon ad: ${who}`);
+      await status(panel('POST', NAME, { id: p.user.id, name: 'Düzeltilen Ad', reason: 'Uygunsuz ad' }, me), 200, `ad: ${who}`);
+      for (const action of ['gender_fix', 'name_fix']) {
+        const l = await logs(action, p.user.id);
+        assert.equal(l.length, 1);
+        assert.equal(l[0].detail.panelUser.email, SUPER.email);
+      }
+    }
   });
 });
