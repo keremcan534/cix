@@ -12,6 +12,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ActionSheet } from '@/components/ActionSheet';
 import { useBeautyOffered } from '@/components/beauty/gate';
 import { BeautyStudio } from '@/components/beauty/studio';
+import { CallQualitySheet } from '@/components/call-quality-sheet';
 import { CallVideo } from '@/components/call-video';
 import { useGiftStage } from '@/components/fx/gift-stage';
 import { useChatGift } from '@/components/one-on-one-bar';
@@ -24,6 +25,7 @@ import { useBeauty } from '@/lib/beauty';
 import { nothingOn } from '@/lib/beauty-core';
 import { callGifts } from '@/lib/call-gifts';
 import { flipCallCamera, pressCallSpeaker, setCallCamera, setCallMic, useCallMedia } from '@/lib/call-media';
+import { cameraQuality, useCallQuality } from '@/lib/call-quality';
 import { raw } from '@/lib/i18n';
 import { giftById, giftShelf, useLiveCatalog } from '@/lib/live/catalog-live';
 import { applyMask, maskAvailable, maskName, nextMaskKind, useMaskKind } from '@/lib/mask';
@@ -144,6 +146,9 @@ export function CallStage({ call, onEnd, onMinimize, extra, banner }: { call: Ca
   const hasBeauty = useBeautyOffered();
   const beautyOn = !nothingOn(useBeauty());
   const [studio, setStudio] = useState(false);
+  // Görüntü kalitesi: 720p, or 1080p by my own choice; the button says which one my camera is at.
+  useCallQuality();
+  const [qualityOpen, setQualityOpen] = useState(false);
   // Maske: what covers a woman's face on her camera (one tap: the next mask). It stays on through a voice call, so the
   // next video call starts covered; her own small video shows what the other side sees.
   const maskMine = me.gender === 'Kadın';
@@ -214,6 +219,11 @@ export function CallStage({ call, onEnd, onMinimize, extra, banner }: { call: Ca
               {MODE_NAME[call.mode]} {call.kind === 'match' ? 'eşleşme' : 'arama'} · {mmss(seconds)}
             </Text>
           </View>
+          {video && (
+            <Pressable onPress={() => setQualityOpen(true)} hitSlop={5} style={styles.menuBtn} accessibilityRole="button" accessibilityLabel="Görüntü kalitesini seç">
+              <Text style={styles.quality}>{cameraQuality() === 'hd' ? '1080p' : '720p'}</Text>
+            </Pressable>
+          )}
           {safety.button}
         </View>
 
@@ -296,6 +306,7 @@ export function CallStage({ call, onEnd, onMinimize, extra, banner }: { call: Ca
           corner={media.remoteVideo ? <CallVideo track={media.remoteVideo} style={{ flex: 1 }} onTop /> : <Photo uri={avatar} kind="face" seed={peer} style={{ flex: 1 }} />}
         />
       )}
+      {video && <CallQualitySheet visible={qualityOpen} onClose={() => setQualityOpen(false)} />}
       {safety.sheet}
       {gift.sheet}
       {stage.node}
@@ -335,6 +346,7 @@ const styles = tonedSheet({
   fill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   top: { flexDirection: 'row', alignItems: 'center', padding: 16, gap: 10 },
   menuBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' },
+  quality: { color: '#fff', fontSize: 11, fontWeight: '800' },
   center: { alignItems: 'center', marginTop: 60, gap: 18 },
   state: { color: 'rgba(255,255,255,0.85)', fontSize: 14, fontWeight: '600', textAlign: 'center', paddingHorizontal: 24 },
   selfView: { position: 'absolute', right: 16, top: 110, width: 104, height: 156, borderRadius: 16, overflow: 'hidden', borderWidth: 2, borderColor: 'rgba(255,255,255,0.9)', backgroundColor: '#1B2333' },

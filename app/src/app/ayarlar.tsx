@@ -10,6 +10,7 @@ import { ChoiceChips, ListBlock, ListGroup, ListRow, ListSwitch } from '@/compon
 import { AdConsentSwitch } from '@/components/ad-consent';
 import { useBeautyOffered } from '@/components/beauty/gate';
 import { BeautyStudio } from '@/components/beauty/studio';
+import { CallQualityChips, useQualityNote } from '@/components/call-quality-sheet';
 import { LicensesSheet } from '@/components/licenses-sheet';
 import { Avatar, Header } from '@/components/ui';
 import { userById } from '@/data/mock';
@@ -124,6 +125,17 @@ function AppearancePicker() {
         options={APPEARANCE.map(([v, label, icon]) => [v, label, <Ionicons key={v} name={icon} size={14} color={settings.appearance === v ? t.colors.text : t.colors.textDim} />])}
         onChange={(v) => setSetting('appearance', v)}
       />
+    </ListBlock>
+  );
+}
+
+function CallQualityPicker() {
+  const note = useQualityNote();
+  const styles = useStyles();
+  return (
+    <ListBlock title="Görüntülü aramada kameran">
+      <CallQualityChips />
+      <Text style={styles.blockHint}>{note ?? '1080p daha net görünür; daha çok internet harcar, telefonu daha çok ısıtır.'}</Text>
     </ListBlock>
   );
 }
@@ -393,6 +405,7 @@ export default function SettingsScreen() {
           <LanguagePicker />
           <AppearancePicker />
           {beautyOffered && <ListRow icon="sparkles-outline" title="Güzellik ve filtre" subtitle="Görüntülü aramada ve odada kameran. Önce burada dene." onPress={() => setBeautyOpen(true)} />}
+          <CallQualityPicker />
           <Toggle k="haptics" icon="pulse-outline" title="Dokunuş titreşimi" />
           <Toggle k="reduceMotion" icon="contrast-outline" title="Hareketi azalt" subtitle="Geçişler ve titreşimli efektler sadeleştirilir." />
           <Toggle k="lowData" icon="cellular-outline" title="Düşük veri modu" subtitle="Düşük çözünürlük, otomatik oynatma kapalı." />
