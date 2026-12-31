@@ -3,6 +3,8 @@
 // Hemen Tanış's card is the same one (owners, 27 Dec 2026: "farklı bir tasarım olmasın"): a man who waits rings every
 // fitting streamer in the app (server/api/match-rings.mjs); the first to press "Katıl" talks to him, and it opens as an
 // answered call does, so a mic in a room goes to the Balkon the same way (lib/call-media).
+// A streamer who waits rings the men the same way (owners, 31 Dec 2026), only while they are in no room; that card says
+// what a minute costs him, and without the coins for it "Katıl" says so and offers "Jeton yükle".
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useGlobalSearchParams, usePathname } from 'expo-router';
 import { router } from '@/lib/router';
@@ -13,9 +15,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { priceLine } from '@/components/call-stage';
 import { Photo } from '@/components/photo';
 import { Text } from '@/components/text';
+import { showAlert } from '@/lib/alert';
 import { heldCall } from '@/lib/live/call-session';
 import type { MatchRing } from '@/lib/live/match-ring';
+import { coinsShort, ringLine } from '@/lib/live/match-words';
 import { acceptRing, currentCall, dropRing, endCall, isOpen, liveCalls, MODE_NAME, otherId, pressedRing, refusal, ringOpened, useCall, useEnding, useRing, watchCalls, type CallView } from '@/lib/live/one-on-one';
+import { adultSaid, sayAdult } from '@/lib/match-adult';
+import { useRoomSession } from '@/lib/room-session';
 import { colors, semantic, tonedSheet } from '@/theme';
 
 /** The buzz of a ringing call: wait, buzz, pause, buzz, then again from the start. */
@@ -63,6 +69,7 @@ export function IncomingCall() {
   const path = usePathname();
   const { call: opened } = useGlobalSearchParams<{ call?: string }>();
   const ring = useRing();
+  const inRoom = !!useRoomSession().session;
   // Declined with no connection: the card goes at once, the server hears it when it can (endCall).
   const ending = useEnding();
   if (!liveCalls()) return null;
@@ -73,7 +80,7 @@ export function IncomingCall() {
     return <CallCard key={`call-${call.id}`} call={call} path={path} />;
   }
   // A call for me goes first; in a call of mine no card comes.
-  return <RingCard ring={isOpen(call) ? null : ring} call={call} path={path} />;
+  return <RingCard ring={isOpen(call) || (ring?.cost && inRoom) ? null : ring} call={call} path={path} />;
 }
 
 function CallCard({ call, path }: { call: CallView; path: string }) {
@@ -110,6 +117,19 @@ function CallCard({ call, path }: { call: CallView; path: string }) {
 /** How long a late press's sentence stays on the card. */
 const NOTE_MS = 3500;
 
+const TITLE = 'Biri tanışmak istiyor';
+const TITLE_MAN = 'Biri seninle tanışmak istiyor';
+/** Hemen Tanış's 18+ question, once on a phone: a man who never opened its screen answers it here before he is connected. */
+async function adultFirst(): Promise<boolean> {
+  if (await adultSaid()) return true;
+  return new Promise((done) =>
+    showAlert('Başlamadan önce', 'Hemen Tanış seni tanımadığın biriyle görüştürür; yalnız 18 yaş ve üzeri içindir. Çıplaklık, cinsel içerik ve taciz yasaktır.', [
+      { text: 'Vazgeç', style: 'cancel', onPress: () => done(false) },
+      { text: '18 yaşından büyüğüm, kabul ediyorum', onPress: () => (sayAdult(), done(true)) },
+    ]),
+  );
+}
+
 /** Opens the match I joined: the call screen, as for an answered call. */
 function openMatch(call: CallView, path: string) {
   const to = { pathname: '/arama/[id]' as const, params: { id: otherId(call), mode: call.mode === 'voice' ? 'sesli' : 'goruntulu', call: String(call.id) } };
@@ -120,7 +140,7 @@ function openMatch(call: CallView, path: string) {
 
 function RingCard({ ring, call, path }: { ring: MatchRing | null; call: CallView | null; path: string }) {
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<string | null>(null);
+  const [note, setNote] = useState<{ text: string; title: string } | null>(null);
   useEffect(() => {
     if (!note) return;
     const t = setTimeout(() => setNote(null), NOTE_MS);
@@ -140,16 +160,24 @@ function RingCard({ ring, call, path }: { ring: MatchRing | null; call: CallView
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lost]);
 
-  if (note) return <Card photo={<Face />} title="Biri tanışmak istiyor" line={note} />;
+  if (note) return <Card photo={<Face />} title={note.title} line={note.text} />;
   if (!ring) return null;
   const join = async () => {
     if (busy) return;
     setBusy(true);
     try {
-      const c = await acceptRing(ring.id, !onMatch);
+      if (ring.cost && !(await adultFirst())) return dropRing(ring.id);
+      const c = await acceptRing(ring.id, !onMatch, ring.cost?.price);
       if (!onMatch) openMatch(c, path);
     } catch (e) {
-      setNote(refusal(e).text);
+      const { text, coins } = refusal(e);
+      if (coins && ring.cost) {
+        const short = coinsShort(ring.cost.price);
+        showAlert(short.title, short.text, [
+          { text: 'Vazgeç', style: 'cancel' },
+          { text: 'Jeton yükle', onPress: () => router.push('/cuzdan') },
+        ]);
+      } else setNote({ text, title: ring.cost ? TITLE_MAN : TITLE });
     } finally {
       setBusy(false);
     }
@@ -157,9 +185,9 @@ function RingCard({ ring, call, path }: { ring: MatchRing | null; call: CallView
   return (
     <Card
       photo={<Face />}
-      title="Biri tanışmak istiyor"
-      // Paid: what a minute brings. A free one says nothing about it (owners, 27 Dec 2026).
-      line={ring.earn > 0 ? `${MODE_NAME[ring.mode]} · Her dakika ${ring.earn.toLocaleString('tr-TR')} elmas kazanırsın` : MODE_NAME[ring.mode]}
+      title={ring.cost ? TITLE_MAN : TITLE}
+      titleLines={2}
+      line={ringLine(ring)}
       onDecline={() => !busy && dropRing(ring.id)}
       declineLabel="Reddet"
       accept={
@@ -180,13 +208,13 @@ function Face() {
   );
 }
 
-function Card({ photo, title, line, onDecline, declineLabel, accept }: { photo: ReactNode; title: string; line: string; onDecline?: () => void; declineLabel?: string; accept?: ReactNode }) {
+function Card({ photo, title, titleLines = 1, line, onDecline, declineLabel, accept }: { photo: ReactNode; title: string; /** A sentence, not a name: it wraps on a narrow phone instead of shrinking. */ titleLines?: number; line: string; onDecline?: () => void; declineLabel?: string; accept?: ReactNode }) {
   return (
     <SafeAreaView edges={['top']} style={s.wrap} pointerEvents="box-none">
       <View style={s.card} accessibilityLiveRegion="assertive">
         {photo}
         <View style={{ flex: 1 }}>
-          <Text style={s.name} numberOfLines={accept ? 1 : 2} adjustsFontSizeToFit minimumFontScale={0.8}>
+          <Text style={s.name} numberOfLines={accept ? titleLines : 2} adjustsFontSizeToFit minimumFontScale={0.8}>
             {title}
           </Text>
           {/* Wraps instead of cutting: what the call earns or costs comes last and is read before answering. */}

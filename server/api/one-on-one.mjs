@@ -11,8 +11,8 @@
 //   GET  /api/calls/ready?call=           → { state }  may I tell the streamer whose call was cut for my coins (readyOf)
 //   POST /api/calls/ready   { id }        → { sent, replay }   "Şimdi müsaitim, arayabilirsin" to her, free, once a call
 //   POST /api/match/join    { mode }      → { state, call, rights }   (state: waiting | matched)
-//   POST /api/match/state   { ring? }     → { state, call, rights, nobody? }   (state: idle | waiting | matched)
-//   POST /api/match/accept  { ring }      → { call, rights }   I join the man whose card I see (match-rings.mjs)
+//   POST /api/match/state   { ring? }     → { state, call, rights, nobody?, quiet? }   (state: idle | waiting | matched)
+//   POST /api/match/accept  { ring, price? } → { call, rights }   I join the one whose card I see (match-rings.mjs)
 //   POST /api/match/leave                 → { state, call, rights }
 //
 // Who pays: between a streamer (streamer-rule.mjs; never a man here, earnerSql) and anyone else, the other one pays and the streamer
@@ -23,7 +23,8 @@
 // hours, each at most call_free_seconds long and one right however long it lasts (a call declined or never
 // answered gives its right back). Past them the caller pays its minutes (call_plain_*_price). In a match of two
 // people who aren't streamers the man pays and nobody earns. Non-streamers get match_free free matches in 24
-// hours, each at most match_free_seconds long.
+// hours, each at most match_free_seconds long, for the matches they ask for themselves: a man who joins a streamer from her
+// card (she asked) pays from the first minute and keeps his free ones (owners, 31 Dec 2026).
 // Prices are live settings (live-registry.mjs, "Birebir ve eşleşme"); a call keeps the price it started with. A newer
 // app sends what a minute costs the caller as its screen showed it (`price`, 0 when they don't pay, Dec 2026): another
 // price when they'd pay is a 409 price_changed and nothing rings; an older app sends none.
@@ -43,7 +44,7 @@ import { HttpError, PLAN_PER_CALL, REF, auth, blockedBetween, db, env, limit, re
 import { line, lineMessage } from './live-line.mjs';
 import { live } from './live-settings.mjs';
 import { deleteVoiceRoom, liveKitJwt } from './live.mjs';
-import { QUEUE_S, RING_S as MATCH_RING_S, endRings, inCallSql, mayPairSql, ringById, ringsFor, startRing, sweepRings } from './match-rings.mjs';
+import { QUEUE_S, RING_S as MATCH_RING_S, cardJoined, endRings, inCallSql, matchPrice, mayPairSql, ringById, ringsFor, startRing, sweepRings } from './match-rings.mjs';
 import { callRefusals, dmRefusal, privacyOf } from './privacy.mjs';
 import { notify } from './push.mjs';
 import { callXp } from './relationship-xp.mjs';
@@ -503,24 +504,28 @@ async function matchState(c, me, ring = false) {
     });
     return gone ? { state: 'idle', mode: null, call: null, rights, nobody: true } : matchState(c, me);
   }
-  return { state: q.rowCount ? 'waiting' : 'idle', mode: q.rows[0]?.mode ?? null, call: null, rights };
+  // `quiet`: her ring to the men is over and nobody joined; she waits on (whoever starts a match still gets her).
+  return { state: q.rowCount ? 'waiting' : 'idle', mode: q.rows[0]?.mode ?? null, call: null, rights, ...(me.gender === 'Kadın' && q.rows[0]?.over && { quiet: true }) };
 }
 
 /**
  * Puts `me` ({ id, gender, streamer }) in a match with `other`, who waits in the queue (the pairing lock held): the
- * price by the payer's free matches, both out of the queue, their rings over. { id } of the live call, or { payer,
+ * price by the payer's free matches (`asked` false: the payer didn't ask for this match, so it is paid and none of them goes), both out of the queue, their rings over. { id } of the live call, or { payer,
  * short } when the payer can't pay its first minute; then nothing is written.
  */
-async function makeMatch(c, me, other, mode) {
+async function makeMatch(c, me, other, mode, asked = true) {
   const s = live();
   const { payer, earner } = matchRoles(me, other);
   // Nobody pays (two streamers): free as well, so it ends at its time like every other free match.
   let free = true;
   let price = 0;
-  if (payer) {
+  if (payer && !asked) {
+    free = false;
+    price = matchPrice(mode);
+  } else if (payer) {
     const used = (await c.query("SELECT count(*)::int AS n FROM calls WHERE kind = 'match' AND free AND payer = $1 AND created_at > now() - interval '24 hours'", [payer])).rows[0].n;
     free = used < s.matchFree;
-    price = free ? 0 : mode === 'voice' ? s.matchVoice : s.matchVideo;
+    price = free ? 0 : matchPrice(mode);
   }
   await lockUsers(c, [me.id, other.id]);
   // A short balance, or a payer at their daily spending limit (spend-limit.mjs).
@@ -583,8 +588,8 @@ async function pairUp(me, mode) {
     );
     if (!same) {
       await endRings(c, [me.id]);
-      // Only a waiting man rings, and only women streamers (match-rings.mjs).
-      if (me.gender === 'Erkek') await startRing(c, me.id, mode);
+      // A waiting man rings the women streamers, a waiting woman streamer the men (match-rings.mjs).
+      if (me.gender === 'Erkek' || mine.streamer) await startRing(c, me.id, mode, me.gender !== 'Erkek');
     }
     return { state: 'waiting', mode, call: null };
   });
@@ -593,17 +598,21 @@ async function pairUp(me, mode) {
 const ringOverError = () => Object.assign(new HttpError(409, 'Karşıdaki kişi artık beklemiyor.'), { extra: { code: 'ring_over' } });
 
 /**
- * I join the man behind card `ringId`: the first to press gets him, under the pairing lock, so one ring makes one
- * match whoever else presses, joins the queue or whether he leaves at that moment. The same press again gives the same call.
+ * I join the one who waits behind card `ringId` (a man; a streamer when I'm a man): the first to press gets them, under
+ * the pairing lock, so one ring makes one match whoever else presses, joins the queue or whether they leave at that
+ * moment. The same press again gives the same call (`replay`). A man
+ * pays from the first minute, at the price his card showed (`shown`; none or another one: refused, nothing moves); one who can't
+ * hears so (insufficient) and her ring rings on.
  */
-async function joinRing(me, ringId) {
+async function joinRing(me, ringId, shown) {
+  const man = me.gender === 'Erkek';
   const out = await tx(async (c) => {
     await c.query('SELECT pg_advisory_xact_lock(28028)');
-    const ring = await ringById(c, ringId, me.id);
+    const ring = await ringById(c, ringId, me);
     if (ring?.call_id) {
       const k = await callById(c, ring.call_id);
       if (k.caller !== me.id && k.callee !== me.id) throw Object.assign(new HttpError(409, 'Başka biri senden önce katıldı.'), { extra: { code: 'ring_taken' } });
-      return k.status === 'live' ? { call: k } : { over: true };
+      return k.status === 'live' ? { call: k, replay: true } : { over: true };
     }
     if (!ring?.fits) {
       if (await openCallOf(c, me.id)) throw new HttpError(409, 'Zaten bir görüşmedesin');
@@ -613,16 +622,23 @@ async function joinRing(me, ringId) {
     // A call either of them started while the lock was awaited.
     if (await openCallOf(c, me.id)) throw new HttpError(409, 'Zaten bir görüşmedesin');
     if (await openCallOf(c, ring.user_id)) return { over: true };
-    const made = await makeMatch(c, { id: me.id, gender: me.gender, streamer: true }, { id: ring.user_id, gender: ring.gender, streamer: false }, ring.mode);
-    if (made.id) return { call: await callById(c, made.id), man: ring.user_id };
+    const price = matchPrice(ring.mode);
+    if (man && shown !== price)
+      throw Object.assign(new HttpError(409, `Görüşmenin ücreti değişti: artık dakikası ${price.toLocaleString('tr-TR')} jeton. İstersen yeniden katıl.`), { extra: { code: 'price_changed', price } });
+    const made = await makeMatch(c, { id: me.id, gender: me.gender, streamer: !man }, { id: ring.user_id, gender: ring.gender, streamer: man }, ring.mode, !man);
+    if (made.id) {
+      if (man) await cardJoined(c, ringId, me.id);
+      return { call: await callById(c, made.id), waited: ring.user_id };
+    }
+    if (made.payer === me.id) throw made.short;
     // He spent his coins while he waited: out of the queue, everyone's card closes.
     await leaveQueue(c, ring.user_id);
     return { over: true };
   });
   if (out.over) throw ringOverError();
   // The one who was waiting hears of the match at once.
-  if (out.man) line([out.man], 'call', { call: Number(out.call.id) });
-  return view(out.call, me.id);
+  if (out.waited) line([out.waited], 'call', { call: Number(out.call.id) });
+  return { call: view(out.call, me.id), ...(out.replay && { replay: true }) };
 }
 
 // --- Sweep ---------------------------------------------------------------------------------------------------
@@ -755,7 +771,7 @@ export const oneOnOneRoutes = {
     const me = await auth(req);
     const k = await openCallOf(db, me.id);
     // Hemen Tanış's cards (match-rings.mjs) with it, for an app that shows them; none while I'm in a call.
-    const rings = url.searchParams.get('rings') === '1' ? { rings: k ? [] : await ringsFor(db, me) } : {};
+    const rings = url.searchParams.get('rings') === '1' ? { rings: k ? [] : await ringsFor(db, me, url.searchParams.get('meet') === '1') } : {};
     return { call: k ? view(await withGifts(db, k), me.id) : null, ...rings };
   },
 
@@ -892,11 +908,11 @@ export const oneOnOneRoutes = {
     const me = await auth(req);
     await assertMay(me, 'call');
     limit(`match-accept:${me.id}`, 30, 'Çok sık deniyorsun, biraz bekle');
-    const ring = (await readJson(req)).ring;
+    const { ring, price } = await readJson(req);
     if (!Number.isSafeInteger(ring) || ring <= 0) throw new HttpError(400, 'Geçersiz istek');
     assertWoman(me);
-    const call = await joinRing(me, ring);
-    return { call, rights: await rightsOf(db, me) };
+    const joined = await joinRing(me, ring, price);
+    return { ...joined, rights: await rightsOf(db, me) };
   },
 
   async 'POST /api/match/leave'(req) {

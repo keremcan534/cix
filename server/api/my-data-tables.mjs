@@ -120,6 +120,7 @@ export const NOT_EXPORTED = {
   room_cross_pks: 'two rooms’ match record; the gifts in it are in gift_events',
   room_cross_pk_gifts: 'the same gifts as gift_events',
   match_queue: 'kept for seconds while waiting for a match',
+  match_ring_cards: 'which of those rings showed me a card, kept 30 days; a match I joined from one is in calls',
   match_rings: 'when a wait for a match rang the streamers, kept 30 days; the match it made is in calls',
   room_mic_queue: 'kept while waiting for a seat in a room',
   room_mic_guests: 'kept while on a mic the room’s staff gave',

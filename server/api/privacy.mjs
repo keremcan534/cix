@@ -22,6 +22,8 @@
 //   - callsFrom: POST /api/calls through pairOf (one-on-one.mjs, callRefusal). Someone I called in the last 24 hours
 //     may call me back. Eşleşme is not affected: both people join its queue themselves.
 //   - voiceCalls, videoCalls off: nobody can call me that way, whoever they are (callRefusals). Eşleşme is not affected.
+//   - matchCards off (Hemen Tanış, on at first): a waiting streamer's "Biri seninle tanışmak istiyor" card doesn't come to
+//     him (match-rings.mjs); neither does one of a kind of call he doesn't take (voiceCalls, videoCalls).
 //   - messagePush off: messages still arrive, my phone shows no notification for them (one-on-one.mjs wantsMessagePush).
 //   - pushCloseOnly on: only people close to me notify: we follow each other, or there is a heart level between us.
 //   - invitesFrom: inviteRefusal / mayInvite, for room and mic invites.
@@ -60,6 +62,7 @@ export const PRIVACY_DEFAULTS = Object.freeze({
   invitesFrom: 'everyone',
   voiceCalls: true,
   videoCalls: true,
+  matchCards: true,
   messagePush: true,
   pushCloseOnly: true,
   // Otomatik mesaj (auto-chat.mjs): automatic conversation starts reach me; the system may start conversations in my
@@ -88,6 +91,7 @@ const COLUMN = {
   invitesFrom: 'invites_from',
   voiceCalls: 'voice_calls',
   videoCalls: 'video_calls',
+  matchCards: 'match_cards',
   messagePush: 'message_push',
   pushCloseOnly: 'push_close_only',
   autoReceive: 'auto_receive',
