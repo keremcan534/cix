@@ -51,8 +51,6 @@ export type RoomSession = {
   appState: 'active' | 'background';
   /** The engine can't run audio in the background, so audio is paused until the app is back. */
   audioSuspended: boolean;
-  /** iPhone: I left the app with the room open; my mic is quiet until I am back (engine mutesAway). */
-  micAway: boolean;
   /**
    * "Oda sesi" is off on this phone (the speaker button): the room's voices, music and sounds are silent here,
    * my own mic keeps going out. It belongs to this visit: minimizing or the app going to the background keep it,
@@ -140,7 +138,7 @@ export function micBlock(s: RoomSession | null): MicBlock {
   if (s.inAppCall) return 'in_app_call';
   if (s.permission === 'denied') return 'permission';
   if (s.interruption) return s.interruption;
-  if (s.audioSuspended || s.micAway) return 'background';
+  if (s.audioSuspended) return 'background';
   if (s.status !== 'connected') return 'connection';
   return null;
 }
@@ -187,7 +185,7 @@ function syncEngine() {
   const s = state.session;
   // Before the mic: in a call the phone stops recording for the room, and after it records again before the mic opens.
   engine.setOutsideCall?.(s?.interruption === 'phone_call');
-  engine.setPublishing(!!s && s.status !== 'ended' && micSending(s), !!s?.micWant && micBlock(s) === 'background');
+  engine.setPublishing(!!s && s.status !== 'ended' && micSending(s));
   if (s) engine.setRoute(s.route);
   syncVolume();
 }
@@ -234,7 +232,6 @@ function start(roomId: string, info: { title: string; cover: string; via?: strin
     route: engine.stats().route,
     appState: 'active',
     audioSuspended: false,
-    micAway: false,
     // Every entry starts with the room's sound on (owners, 19 Dec 2026). Turned off, it stays off for this whole visit:
     // the background, the mini card, the locked screen and a lost connection are the same visit.
     soundOff: false,
@@ -370,21 +367,21 @@ export const hasOpener = (roomId: string) => openers.has(roomId);
 
 // --- App lifecycle ---------------------------------------------------------------------------------------
 /**
- * Background never ends the session or touches the mic setting (micWant). On iPhone the mic is quiet meanwhile (micAway). With an engine that can't play audio in the
+ * Background never ends the session or touches the mic setting. With an engine that can't play audio in the
  * background, audio pauses until the app is back (shown as such, never as "connected and talking").
  */
 export function onAppState(next: 'active' | 'background') {
   const s = state.session;
   if (!s || s.status === 'ended' || s.appState === next) return;
   if (next === 'background') {
-    patchSession({ appState: 'background', audioSuspended: !engine.capabilities.backgroundAudio, micAway: engine.capabilities.mutesAway === true });
+    patchSession({ appState: 'background', audioSuspended: !engine.capabilities.backgroundAudio });
     // The OS may end the process while in the background: keep the room on disk for a safe reconnect.
     persist({ roomId: s.roomId, title: s.title });
     return;
   }
   const wasSuspended = s.audioSuspended;
   const callEnded = s.interruption === 'call_ended';
-  patchSession({ appState: 'active', audioSuspended: false, micAway: false, ...(callEnded ? { interruption: besides.size ? ('focus_loss' as const) : null } : null) });
+  patchSession({ appState: 'active', audioSuspended: false, ...(callEnded ? { interruption: besides.size ? ('focus_loss' as const) : null } : null) });
   if (callEnded) tellCallEnded();
   // Back from the background the phone may play the voices at full again (Android restarts its audio): the
   // chosen volume is given once more, 0 while "Oda sesi" is off.

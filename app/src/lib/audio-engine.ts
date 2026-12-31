@@ -26,11 +26,6 @@ export type EngineCapabilities = {
    * Without it (the simulated engine) the session counts a join or a reconnect as done at once.
    */
   reportsState?: boolean;
-  /**
-   * My mic goes quiet when I leave the app and opens again when I am back (iPhone; owners, 30 Dec 2026): a WhatsApp voice
-   * message I record there was heard in the room, and iOS tells no app that another one records.
-   */
-  mutesAway?: boolean;
 };
 export type EngineStats = {
   roomId: string | null;
@@ -53,8 +48,7 @@ export interface AudioEngine {
   reconnect(): boolean;
   /** `bye`: the user left on purpose ("Odadan çık", another room): the other phones are told first (room-bus 'bye'). */
   disconnect(bye?: boolean): void;
-  /** `keep`: off only because I left the app: the phone goes on recording (nothing is sent), so the mic can open again. */
-  setPublishing(on: boolean, keep?: boolean): void;
+  setPublishing(on: boolean): void;
   setRoute(route: AudioRoute): void;
   /** A phone or WhatsApp call goes on: the phone doesn't record for the room until it is over (lib/outside-call). */
   setOutsideCall?(on: boolean): void;

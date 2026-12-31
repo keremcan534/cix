@@ -29,14 +29,18 @@ kararı değiştirirlerse satır da değişir. Kişi, ajans ya da oda bilgisi ya
 - Dış arama (telefon, WhatsApp) yanıtlanınca odadaki mikrofon kendi kapanır, arama bitip odaya dönünce kendi açılır. Arama
   sırasında kimse odadan, mikrofondan ya da uygulamadan düşmez. Arama sürerken
   oda sesi o telefonda susar, bitince aramadan önceki düzeyiyle döner. Uygulama içi arama kuralı ayrıdır, ona dokunulmaz.
+  Boş görünen mikrofona herkes oturur, "telefon görüşmesinde" uyarısı çıkmaz; aramadan dönen, koltuğu doluysa boş bir
+  mikrofona geçer, oturan kalkmaz.
   Oyun arama değildir: oyun oynarken odanın sesi susmaz, mikrofon kapalı kalmaz.
   Android'de ekrandaki uygulama mikrofonu alır: Similar Club ekrandayken başka uygulama yüzünden oda susmaz.
 - Mikrofon düğmesi açık görünüyorsa ses odaya gider, kapalı görünüyorsa gitmez. Açılamayan mikrofon ekrandayken
   kendiliğinden yeniden denenir, arka planda asla. Bunun için ekrana durum yazısı konmaz.
 - Odadayken sesli mesaj dinlenir, odadan çıkmak gerekmez: çalarken o telefonda oda susar ve mikrofon durur, bitince ikisi de
   eski hâline kendiliğinden döner. Müzik ve video odayı susturmaz.
-- iPhone'da uygulamadan çıkınca oda mikrofonu susar, dönünce kendiliğinden açılır (WhatsApp'a kaydedilen sesi oda duymasın);
-  oda duyulmaya devam eder. Android'de arka planda konuşma sürer.
+- Uygulamadan çıkınca oda mikrofonu kapanmaz, iPhone'da da: açık mikrofon arka planda ve ekran kilitliyken odaya gider. Onu
+  yalnız kişinin kendisi, oda yönetimi, yanıtlanan bir arama ya da dinlenen sesli mesaj kapatır; Android'de bir de
+  mikrofonu kullanan başka uygulama. iPhone başka uygulamanın kayıt yaptığını söylemez: WhatsApp'a kaydedilen sesi oda
+  duyar diye her çıkışta kapatmak denendi (30 Aralık 2026), sahip istemedi.
 - Müziğe dokunan bir iş ses ayarlarını bozmaz. Herkes müzik listesinde yalnız kendi eklediğini görür.
 - Çalma listesi telefondaki şarkılara kısayoldur: en çok 200, çalınca ya da oda kapanınca silinmez, sunucuda yer tutmaz.
   Müzik penceresinin görünüşü istenmeden değiştirilmez. Müzik çubuğunda çalan kişinin adı hep görünür; yer yetmezse

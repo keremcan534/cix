@@ -413,7 +413,8 @@ export async function voiceGrant(uid, roomName) {
   // camera only from one of their görüntülü yuva), so elsewhere no connection may send one.
   return { canPublish: r.mic && !mutes.some((s) => STOPS.room_voice(s, room)), canPublishData: !mutes.some((s) => STOPS.room_text(s, room)), camera: r.camera };
 }
-async function roomRights(roomId, uid) {
+/** What the room itself lets them do (mic: a members-only room's mics are for its staff, members and mic guests). */
+export async function roomRights(roomId, uid) {
   const r = await db.query(
     `SELECT r.owner, r.rules->>'micPermission' AS perm, r.layout_id,
             EXISTS (SELECT 1 FROM room_admins a WHERE a.room_id = r.id AND a.user_id::text = $2) AS admin,
