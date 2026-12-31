@@ -175,13 +175,11 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
   // The phone's microphone for other apps while ours is in the background (lib/mic-yield).
   let away = false;
   let others = false;
-  /** My mic is off only because I left the app (setPublishing `keep`). */
-  let kept = false;
   let call = false;
   let micBack: ReturnType<typeof setTimeout> | undefined;
   let unwatchMics: (() => void) | undefined;
   const micSender = (r: Room) => r.localParticipant.getTrackPublication(Track.Source.Microphone)?.track?.sender as MicSender | undefined;
-  const micHeldNext = (sender: MicSender) => micHeld({ platform: Platform.OS, away, want: s.publishing, others, kept, call }, senderHeld(sender));
+  const micHeldNext = (sender: MicSender) => micHeld({ platform: Platform.OS, away, want: s.publishing, others, call }, senderHeld(sender));
   // One change after another, each by what is wanted when its turn comes.
   let holding: Promise<void> = Promise.resolve();
   const syncHold = (r: Room) => {
@@ -653,10 +651,6 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
         return cfg.backgroundAudio?.() ?? false;
       },
       reportsState: true,
-      // Not a DJ's: the mixer's sound is the room's music, nothing said beside the phone.
-      get mutesAway() {
-        return Platform.OS === 'ios' && !dj;
-      },
     },
     connect(roomId) {
       if (s.roomId === roomId) return;
@@ -717,15 +711,9 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
         void said.then(() => r.disconnect()).finally(() => releaseAudio(r));
       }
     },
-    setPublishing(on, keep = false) {
+    setPublishing(on) {
       if (!s.roomId) on = false;
-      const was = kept;
-      kept = !on && keep;
-      if (on === s.publishing) {
-        // A call came while I was away: now the recording may stop as well.
-        if (was !== kept && room) void syncHold(room);
-        return;
-      }
+      if (on === s.publishing) return;
       if (on) s.publishStarts++;
       s.publishing = on;
       if (room) setMic(room, on);
