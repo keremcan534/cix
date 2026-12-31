@@ -243,7 +243,8 @@ describe('Android: Google işareti', () => {
       const key = rnd(24);
       const a = await ok(p, key);
       const s = await ban(p, a.user);
-      await until('işaret yazılmadı', () => google.bits.get(p.name) === true);
+      // Our row follows Google's answer; the reset phone is looked up by it.
+      await until('işaret yazılmadı', async () => google.bits.get(p.name) === true && (await deviceOf(p)).mark_state === 'set');
       p.reset();
       const [st, j] = await signIn(p);
       assert.equal(st, 403);
