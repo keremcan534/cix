@@ -33,6 +33,7 @@ export function StageLayout({
   pkRoom,
   cameraOf,
   videoOf,
+  onSeat,
   onCamera,
   onBeauty,
   top = SEAT_TOP,
@@ -50,6 +51,8 @@ export function StageLayout({
   cameraOf: (uid: string) => boolean;
   /** A server room: the seat holder's live camera, drawn over the whole tile (lib/live/room-cams). */
   videoOf?: (uid: string) => TrackRef | null;
+  /** The seat's own press: a tile someone sits on answers it all over, not only on the small seat in its corner. */
+  onSeat: (index: number) => void;
   /** Turns my camera on or off: the camera mark on my own tile is this button. */
   onCamera: () => void;
   /** Opens Güzellik ve filtre: the small button on my own tile (none: this phone has no panel). */
@@ -86,6 +89,8 @@ export function StageLayout({
     return (
       <View key={x.index} style={[st.tile, { width: w, height: h }, cam && st.tileLive]} accessibilityLabel={`Görüntülü yuva ${x.index + 1}${cam ? ', kamera açık' : uid ? ', kamera kapalı' : ''}`}>
         {video && <CallVideo track={video} style={st.tileVideo} mirror={uid === 'me'} />}
+        {/* Under the seat and the buttons, which keep their own presses. A screen reader has the seat for it. */}
+        {uid && <Pressable style={st.tileVideo} onPress={() => onSeat(x.index)} accessible={false} />}
         {uid !== 'me' && (
           <View style={st.tileIcon}>
             <Ionicons name={cam ? 'videocam' : 'videocam-off-outline'} size={12} color={cam ? semantic.live : colors.textDim} />
