@@ -1,4 +1,4 @@
-// The app's language: Türkçe, English or Azərbaycanca. The source is written in Turkish; when the app is built every
+// The app's language: Türkçe, English or Azerbaycan Türkçesi. The source is written in Turkish; when the app is built every
 // word people read goes through `t` here or `tx` (lib/i18n-jsx) (i18n/plugin.js) and comes out in the phone's language. A word with no
 // translation stays in Turkish. The language is known before the first module runs and holds until the app starts again:
 // choosing another one in Ayarlar restarts it (lib/language). docs/DIL.md.

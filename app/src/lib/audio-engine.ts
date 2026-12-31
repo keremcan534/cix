@@ -60,8 +60,8 @@ export interface AudioEngine {
   setDjMode?(dj: DjMode | null): void;
   /** How loud the other people in the room play on this phone, 0 (room sound off) to 1. */
   setPlaybackVolume?(volume: number): void;
-  /** My camera in a Video layout's camera seat (görüntülü yuva); engines without real media skip it. */
-  setCamera?(on: boolean): void;
+  /** My camera in a Video layout's camera seat (görüntülü yuva); engines without real media skip it. `hd`: a big tile's 720p. */
+  setCamera?(on: boolean, hd?: boolean): void;
   stats(): EngineStats;
 }
 

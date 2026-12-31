@@ -54,6 +54,8 @@ export const EDUCATION = ['Lise', 'Ön lisans', 'Lisans', 'Yüksek lisans'];
 /** Kişilik Etiketleri, by label (the app adds the emoji). */
 export const TAGS = ['Basketbol', 'Mangal', 'Punk', 'Karaoke', 'Kahve', 'Oyuncu', 'Kitap kurdu', 'Gezgin', 'Gece kuşu', 'Esprili', 'Kedisever', 'Dans'];
 export const LANGUAGES = ['Türkçe', 'English', 'Deutsch', 'العربية', 'Français', 'Español', 'Русский', 'Azərbaycanca', 'Nederlands', 'Kurdî'];
+/** A language as people read it (the app's lib/profile-more languageName): Azerbaijani by the name the owners chose. */
+export const languageName = (l) => (l === 'Azərbaycanca' ? 'Azerbaycan Türkçesi' : l);
 /** Ülke: the countries the app offers (without "Tüm ülkeler"). */
 export const COUNTRIES = ['TR', 'AZ', 'DE', 'NL', 'CY'];
 

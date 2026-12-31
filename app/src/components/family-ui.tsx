@@ -7,6 +7,7 @@ import { Image, Pressable, View } from 'react-native';
 import { Text } from '@/components/text';
 import { colorOf, emblemOf } from '@/data/family-look';
 import { shown } from '@/lib/i18n';
+import { languageName } from '@/lib/profile-more';
 import * as fam from '@/lib/live/family';
 import { makeStyles, useTheme, inMyTone } from '@/theme';
 
@@ -87,7 +88,7 @@ export function accessLine(f: fam.LiveFamily) {
   const parts = [fam.ACCESS_NAME[f.access]];
   if (c.minLevel) parts.push(`seviye ${c.minLevel}+`);
   if (c.minDays) parts.push(`hesap ${c.minDays} gün+`);
-  if (c.language) parts.push(c.language);
+  if (c.language) parts.push(languageName(c.language));
   return parts.join(' · ');
 }
 

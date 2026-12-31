@@ -50,7 +50,7 @@ import { familyRulesOf } from './live-registry.mjs';
 import { live } from './live-settings.mjs';
 import { isStreamer } from './streamer-rule.mjs';
 import { FAMILY_COLORS, FAMILY_EMBLEMS, JOIN_MODES, RANK_FAMILY_EMBLEMS, RANK_IDS, rankOfRole, rankStep, roleOfRank } from './family-rules.mjs';
-import { COUNTRIES, LANGUAGES } from './profile-rules.mjs';
+import { COUNTRIES, LANGUAGES, languageName } from './profile-rules.mjs';
 import { INTERESTS } from './social.mjs';
 import { levelsOf } from './profiles.mjs';
 import { assistantSay } from './family-assistant.mjs';
@@ -298,7 +298,7 @@ export async function assertConditions(c, u, f) {
   if (f.join_min_level > 0 && (await userLevel(u.id)) < f.join_min_level) throw Object.assign(new HttpError(409, `Bu aileye katılmak için Cömertlik ya da Yankı seviyen en az ${f.join_min_level} olmalı`), { extra: { code: 'family_condition' } });
   if (f.join_language || f.join_country) {
     const x = (await c.query('SELECT languages, country FROM profile_extras WHERE user_id = $1', [u.id])).rows[0];
-    if (f.join_language && !(x?.languages ?? []).includes(f.join_language)) throw Object.assign(new HttpError(409, `Bu aile ${f.join_language} konuşanları alıyor: profilinde bu dili seç`), { extra: { code: 'family_condition' } });
+    if (f.join_language && !(x?.languages ?? []).includes(f.join_language)) throw Object.assign(new HttpError(409, `Bu aile ${languageName(f.join_language)} konuşanları alıyor: profilinde bu dili seç`), { extra: { code: 'family_condition' } });
     if (f.join_country && x?.country !== f.join_country) throw Object.assign(new HttpError(409, 'Bu aile başka bir ülkeden üye alıyor: profilindeki ülke uymuyor'), { extra: { code: 'family_condition' } });
   }
 }

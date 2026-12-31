@@ -6,7 +6,7 @@ import { Pressable, View } from 'react-native';
 import { Text, TextInput } from '@/components/text';
 import { EDUCATION, PERSONALITY_TAGS, RELATIONSHIP, ZODIACS } from '@/data/profile';
 import { shown } from '@/lib/i18n';
-import { EXTRA_LIMITS, LANGUAGE_OPTIONS, toggleIn, type ExtrasDraft, type ExtrasErrors } from '@/lib/profile-more';
+import { EXTRA_LIMITS, LANGUAGE_OPTIONS, languageName, toggleIn, type ExtrasDraft, type ExtrasErrors } from '@/lib/profile-more';
 import { makeStyles, useTheme } from '@/theme';
 
 export function ProfileExtrasForm({ draft, errors, onChange }: { draft: ExtrasDraft; errors: ExtrasErrors; onChange: (d: ExtrasDraft) => void }) {
@@ -38,7 +38,7 @@ export function ProfileExtrasForm({ draft, errors, onChange }: { draft: ExtrasDr
       {errors.job && <Text style={styles.error}>{errors.job}</Text>}
 
       <Text style={styles.label}>{`Diller · ${draft.languages.length}/${EXTRA_LIMITS.languages}`}</Text>
-      <Chips options={LANGUAGE_OPTIONS.map((l) => [l, l])} on={(v) => draft.languages.includes(v)} onPress={(v) => set('languages', toggleIn(draft.languages, v, EXTRA_LIMITS.languages))} />
+      <Chips options={LANGUAGE_OPTIONS.map((l) => [l, languageName(l)])} on={(v) => draft.languages.includes(v)} onPress={(v) => set('languages', toggleIn(draft.languages, v, EXTRA_LIMITS.languages))} />
 
       <Text style={styles.label}>Burç</Text>
       <Chips options={ZODIACS.map((z) => [z, shown(z)])} on={(v) => draft.zodiac === v} onPress={(v) => pick('zodiac', v)} />
