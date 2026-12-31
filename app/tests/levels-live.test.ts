@@ -69,7 +69,7 @@ const today = () => ({
   },
   sub: {
     plans: VIP_PLANS.map((p) => ({ productId: `vip_${p.days}d`, days: p.days, label: p.label, tl: p.tl, was: p.was })),
-    perks: [{ key: 'visitors', from: 1 }, { key: 'hide_levels', from: 1 }, { key: 'auto_messages', from: 1 }],
+    perks: [{ key: 'visitors', from: 1 }, { key: 'hide_levels', from: 1 }, { key: 'auto_messages', from: 1 }, { key: 'sub_badge', from: 1 }],
   },
   room: { points: [...ROOM_XP_THRESHOLDS] },
 });

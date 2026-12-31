@@ -25,6 +25,9 @@ import { EntryBox } from '@/components/room/entry-box';
 import { ActionTiles, ClubPills, ManageRow, SHOW, WallLinks, type WallKey } from '@/components/person-showcase';
 import { useSheetBottom } from '@/components/room/parts';
 import { FramedAvatar, LevelBubble, LevelLink, VipBadge, VipTitle, vipShown } from '@/components/ui';
+import { SubBadge } from '@/components/vip/sub-badge';
+import { hasPerkLive } from '@/lib/levels-live-core';
+import { useLevels } from '@/lib/live/levels-live';
 import { userById } from '@/data/mock';
 import { wealthCharmOf } from '@/data/profile';
 import { countryArt } from '@/data/rooms-ui';
@@ -77,7 +80,8 @@ export type PersonCardProps = {
 
 export function PersonCard({ uid, note, onClose, onGift, onMention, onReport, onManage }: PersonCardProps) {
   const myFrame = useMyFrame();
-  const { following, toggleFollow, takeServerSocial, blocked, equipped, vipLevel, nobleTier, charmLevel, wealthLevel, settings } = useApp();
+  const levels = useLevels();
+  const { following, toggleFollow, takeServerSocial, blocked, equipped, vipLevel, vipDays, nobleTier, charmLevel, wealthLevel, settings } = useApp();
   const u = userById(uid);
   const isMe = uid === 'me';
   const live = liveMode();
@@ -123,6 +127,8 @@ export function PersonCard({ uid, note, onClose, onGift, onMention, onReport, on
   const theirs: CardLook | undefined = isMe ? undefined : ((serverId ? lookOf(serverId) : undefined) ?? mine?.look ?? undefined);
   const frameId = isMe ? myFrame : (theirs?.frame ?? undefined);
   const vip = isMe ? vipLevel : (theirs?.vipLevel ?? 0);
+  // The Abonelik's badge: mine while it runs, someone else's as the server says.
+  const subBadge = isMe ? hasPerkLive(levels, 'sub_badge', { sub: vipDays > 0 }) : theirs?.sub === true;
   // Their Rütbe (badge, name style, the tier's card) as the server says others see it; mine the same way.
   const myRank = useMyRankLook();
   const rank = isMe ? myRank : rankLookOf(theirs?.rank);
@@ -193,6 +199,7 @@ export function PersonCard({ uid, note, onClose, onGift, onMention, onReport, on
         <LevelBubble kind="charm" level={charm} />
       </LevelLink>
     ),
+    subBadge && <SubBadge key="sub" />,
     ],
     [
     vip > 0 ? <VipTitle key="vip" level={vip} size={BADGE_ROW} /> : u.vip ? <VipBadge key="vip" /> : null,
