@@ -157,6 +157,11 @@ describe('odanın saati', () => {
     // The line with "Durdur" takes room only while it goes; where the phone can't do it, no button.
     assert.match(phone, /export function PhoneSoundLine[\s\S]{0,200}if \(!on\) return null;/);
     assert.match(phone, /export function PhoneSoundButton[\s\S]{0,120}if \(!phoneSoundAvailable\(\)\) return null;/);
+    // Android and iPhone get the same window (owners, 31 Dec 2026); only the phone's module decides the button.
+    assert.doesNotMatch(src.slice(src.indexOf('export function LiveMusicSheet'), src.indexOf('const lengthOf')), /Platform\.OS/);
+    assert.doesNotMatch(phone, /Platform\.OS/);
+    const cfg = path.resolve(import.meta.dirname, '../modules/similar-phone-sound/expo-module.config.json');
+    assert.deepEqual(JSON.parse(fs.readFileSync(cfg, 'utf8')).platforms, ['android']);
     // Closed at first and again each time the sheet opens (iPhone keeps a closed sheet's state).
     assert.match(src, /const \[volumes, setVolumes\] = useState\(false\);/);
     assert.match(src, /if \(was !== visible\) \{\n\s+setWas\(visible\);\n\s+setVolumes\(false\);/);
