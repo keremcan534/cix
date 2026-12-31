@@ -69,6 +69,10 @@ describe('Açılış ekranı', () => {
     admin = await signUp('Yönetici');
     await q("UPDATE users SET role = 'admin' WHERE id = $1", [admin.user.id]);
     user = await signUp('Kullanıcı');
+    const [seed] = await q("SELECT id, ends_at FROM intro_screens WHERE art = 'cok-yakinda'");
+    assert.ok(seed.ends_at < new Date('2027-01-02'), 'yıl sonunda kendiliğinden biter');
+    // Its day has passed since: kept on so the rest can be tried.
+    await q("UPDATE intro_screens SET ends_at = now() + interval '1 day' WHERE id = $1", [seed.id]);
     const p = await phone();
     assert.equal(p.art, 'cok-yakinda');
     assert.deepEqual(
@@ -76,7 +80,6 @@ describe('Açılış ekranı', () => {
       ['art', 'countdownAt', 'countdownLabel', 'countdownSize', 'countdownSpot', 'countdownTo', 'endsAt', 'eventFrom', 'eventTo', 'id', 'imageUrl', 'link', 'perDay', 'rev', 'seconds', 'showText', 'skipAfter', 'title'],
     );
     assert.deepEqual([p.title, p.seconds, p.skipAfter, p.perDay, p.showText], ['Çok Yakında', 5, 0, 0, false]);
-    assert.ok(Date.parse(p.endsAt) < Date.parse('2027-01-02'), 'yıl sonunda kendiliğinden biter');
     const all = await list();
     assert.equal(all.length, 1);
     assert.deepEqual([all[0].state, all[0].showing], ['live', true]);
