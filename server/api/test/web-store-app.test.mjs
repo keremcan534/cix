@@ -160,6 +160,34 @@ describe('Uygulamada kredi kartı seçeneği', () => {
     assert.equal((await q('SELECT count(*) AS n FROM store_orders WHERE user_id = $1', [ada.user.id]))[0].n, '0', 'ret hiçbir sipariş bırakmaz');
   });
 
+  test('kendi imzaladığımız iPhone sürümü: Google jetonu istenmez, sipariş Google’a bildirilmez; öteki iPhone’lar kapalı', async () => {
+    const p = await pkg(h, '1000');
+    const ela = await buyer(h, 'Ela Kart');
+    const iphone = (x = {}) => appOrder(p, { platform: 'ios', build: 'direct', extToken: undefined, ...x });
+    for (const build of [undefined, 'appstore', '', 1, { a: 1 }]) assert.equal((await buy(ela, iphone({ build })))[1].code, 'card_store_platform', String(build));
+    // `build` opens nothing on Android: Google's token is still asked for.
+    assert.equal((await buy(ela, appOrder(p, { build: 'direct', extToken: undefined })))[0], 400);
+    // The same checks as everywhere else.
+    assert.equal((await buy(ela, iphone({ accepted: false })))[1].code, 'consent_required');
+    assert.equal((await buy(ela, iphone({ priceKurus: p.priceKurus - 1 })))[1].code, 'price_changed');
+    // The one-time link to the browser stays Android's.
+    assert.equal((await linkFor(ela, { platform: 'ios', build: 'direct' }))[1].code, 'card_store_platform');
+    assert.equal((await q('SELECT count(*) AS n FROM store_orders WHERE user_id = $1', [ela.user.id]))[0].n, '0');
+    // The panel's switch closes it here too.
+    await setStore(h, admin, { appLinks: false });
+    assert.equal((await buy(ela, iphone()))[1].code, 'card_store_off');
+    await setStore(h, admin, { appLinks: true, risk: { holdScore: 900, blockScore: 1000 } });
+    // A token sent along isn't kept: nothing of an iPhone order goes to Google.
+    const [st, a] = await buy(ela, iphone({ extToken: TOKEN }));
+    assert.equal(st, 200, a.error);
+    assert.equal(a.returnPath, `/order/${a.no}`);
+    assert.equal((await q('SELECT ext_token FROM store_orders WHERE order_no = $1', [a.no]))[0].ext_token, null);
+    const before = await coinsOf(h, ela.user.id);
+    await settle(h, await login(h, ela), a.checkoutUrl.split('/').pop(), 'paid');
+    assert.equal(await coinsOf(h, ela.user.id), before + p.coins + p.bonusCoins);
+    assert.equal((await h.call('GET', `/api/wallet/card-store/order?no=${a.no}`, null, ela.session))[1].order.status, 'credited');
+  });
+
   test('uygulama içinde ödeme: jeton bir kez yüklenir, sipariş Google jetonunu taşır, başkası göremez', async () => {
     // Every account of this file comes from one address: no look before crediting (riskOf).
     await setStore(h, admin, { risk: { holdScore: 900, blockScore: 1000 } });
