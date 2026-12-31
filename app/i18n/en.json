@@ -10129,5 +10129,13 @@
  "Diğer {0} paketi göster": "Show {0} more packs",
  "{0} ulaşmana {1} puan kaldı!": "{1} {1|point|points} left to reach {0}!",
  "Bu yüklemeyle VIP {0} olacaksın!": "This top-up takes you to VIP {0}!",
- "Yükleme sonrası bakiyen": "Balance after top-up"
+ "Yükleme sonrası bakiyen": "Balance after top-up",
+ "Biri seninle tanışmak istiyor": "Someone wants to meet you",
+ "Hemen Tanış seni tanımadığın biriyle görüştürür; yalnız 18 yaş ve üzeri içindir. Çıplaklık, cinsel içerik ve taciz yasaktır.": "Meet Now connects you with someone you don't know; it is only for ages 18 and over. Nudity, sexual content and harassment are forbidden.",
+ "Henüz katılan olmadı. Sıradasın, biri gelince hemen bağlanırsın.": "No one has joined yet. You are in the queue and will be connected as soon as someone comes.",
+ "Tanışma isteği al": "Get meet requests",
+ "Kapalıyken “Biri seninle tanışmak istiyor” kartı çıkmaz.": "When off, the “Someone wants to meet you” card does not appear.",
+ "Erkeklere kart çıkmaz": "Men get no card",
+ "Günde en çok {0} kart": "At most {0} cards a day",
+ "kart": "cards"
 }

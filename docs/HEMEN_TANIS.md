@@ -28,6 +28,36 @@ Fiyat, ücretsiz hak ve elmas kuralları değişmedi: ücretsiz eşleşmede yay�
 
 **Testler:** `server/api/test/match-ring.test.mjs`, `money-fuzz.test.mjs` (aynı karta aynı anda basma), `app/tests/match-ring.test.ts`.
 
+## Canlı sürüm: yayıncı bekleyince erkeklere kart (31 Aralık 2026)
+
+Aynı kart ters yönde de çalışır: kadın yayıncı sıraya girer ve bekleyen erkek yoksa uygulaması açık erkeklere "Biri seninle tanışmak istiyor · Katıl" çıkar, ilk basan görüşür. Fiyat, ücretsiz hak, kimin ödediği ve yayıncının kazancı değişmedi. Bildirim gitmez.
+
+| Konu | Kural |
+|---|---|
+| Kim çaldırır | Yalnız kadın yayıncı (Hemen Tanış'ta zaten yayıncı sayılan). Uygulamasının eski olması fark etmez. |
+| Kime çıkar | Uygulaması açık (canlı hattı bağlı) ve hiçbir odada olmayan erkeklere (küçültülmüş oda da odadır). Ücretsiz eşleşme hakkı ya da o türün ilk dakikasına yeten jetonu olmalı; ödül jetonu sayılmaz, günlük harcama sınırı hesaba katılır. |
+| Kime çıkmaz | Görüşmede olan, "Tanışma isteği al"ı ya da o türün aramasını kapatan, engelleşen, son 10 dakikada onunla eşleşen, arama yaptırımı olan, 18 yaşından küçük, ekip/test duvarının öteki yanındaki. |
+| Günlük sayı | Bir erkeğe günde en çok 3 kart (Canlı ayarlar › Birebir ve eşleşme › **Erkeğe tanışma kartı**; 0: erkeklere hiç çıkmaz), iki kart arası en az 10 dakika. Gün Türkiye saatiyle döner. Kart, erkeğin telefonu onu **okuyunca** sayılır (`match_ring_cards`); telefona varmayan kart sayılmaz. |
+| Kart ne yazar | "Sesli · Ücretsiz eşleşme · 58 saniye" ya da "Sesli · Ücretli arama". Jeton miktarı yazmaz, kim olduğu katılınca görünür. |
+| Katıl | Karttan önce Hemen Tanış'a hiç girmemiş erkeğe 18 yaş sorusu bir kez sorulur. Kart ücretsiz gösterip hak bu arada bittiyse görüşme açılmaz, cümlesi gelir (409 `price_changed`). Jetonu bu arada bittiyse "yetersiz jeton" ve **Jeton yükle** çıkar; yayıncı beklemeye devam eder. |
+| Aynı anda basanlar | Tek görüşme, tek ücret (kilit 28028). Erkek ve yayıncı aynı anda birbirinin kartına bassa da tek görüşme olur. |
+| 40 saniyede kimse gelmezse | Kart kapanır. Yayıncı sırada kalır, ekranında "Henüz katılan olmadı. Sıradasın, biri gelince hemen bağlanırsın." yazar. |
+| Kart yağmuru | Son 10 dakikada kimsenin katılmadığı 5 çağrısı olan yayıncının yeni beklemesi kart çıkarmaz. |
+| Kapatma | Ana Sayfa'daki gülen yüz › Arama tercihleri › **Tanışma isteği al** (yalnız erkekte görünür, açık gelir). |
+| Eski uygulama | Kartı istemez, sunucu göndermez. |
+
+**Uçlar:** `GET /api/live?match=1&meet=1` ve `GET /api/calls/current?rings=1&meet=1` → erkekte `rings: [{id, mode, seconds, earn: 0, cost: {free, seconds}}]` · `POST /api/match/accept` `{ring, free}` · `match/state` → `quiet: true` · `PATCH /api/me/privacy` `{matchCards}`. Göç 349 (`match_ring_cards`, `privacy_settings.match_cards`).
+
+**Sonucu okumak** (bildirim kararı bundan sonra; gün gün kaç karta kaç kişi katıldı):
+
+```sql
+SELECT (created_at AT TIME ZONE 'Europe/Istanbul')::date AS gun, count(*) AS kart, count(DISTINCT user_id) AS erkek,
+       count(DISTINCT ring_id) AS cagri, count(joined_at) AS katilan
+  FROM match_ring_cards GROUP BY 1 ORDER BY 1;
+```
+
+**Testler:** `server/api/test/match-ring-men.test.mjs`, `money-fuzz.test.mjs` (erkeğin karta basması), `app/tests/match-ring.test.ts`.
+
 ## Dosyalar
 
 | Dosya | Görevi |

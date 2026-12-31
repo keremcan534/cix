@@ -347,8 +347,9 @@ export const apiRequest = <T>(method: 'GET' | 'POST', path: string, body?: objec
 
 /** The live line, with the global gifts of my country (server/api/live-line.mjs lineGlobal; lib/live/global-gift), my
  *  family chat's changes (lineFamily; the chat screen reads it again) and every message to me, also those that send no
- *  push (lineMessage; an open chat reads on it, lib/live/messages), and Hemen Tanış's cards (lineMatch; lib/live/one-on-one). */
-const LIVE_LINE = '/api/live?global=1&family=1&dm=1&wins=1&match=1';
+ *  push (lineMessage; an open chat reads on it, lib/live/messages), and Hemen Tanış's cards (lineMatch; lib/live/one-on-one), a man's too
+ *  (meet: a streamer waits, server/api/match-rings.mjs). */
+const LIVE_LINE = '/api/live?global=1&family=1&dm=1&wins=1&match=1&meet=1';
 /**
  * Opens my live line (lib/live/live-line): a request that stays open while the server writes events into it.
  * Null when there is no server or no session yet. Not compressed, so each event comes through as it is written.
@@ -1504,6 +1505,8 @@ export type ServerPrivacy = {
   invitesFrom: 'everyone' | 'following' | 'nobody';
   voiceCalls: boolean;
   videoCalls: boolean;
+  /** Hemen Tanış (server/api/match-rings.mjs): a waiting streamer's card comes to me, a man. An older server doesn't say. */
+  matchCards?: boolean;
   messagePush: boolean;
   pushCloseOnly: boolean;
   /** Profil izleri (server/api/profile-marks.mjs): others may leave a mark on my photo; an older server sends none. */
@@ -1945,6 +1948,7 @@ export type OneOnOneKey =
   | 'featured_gift_coins'
   | 'match_free'
   | 'match_free_seconds'
+  | 'match_card_daily'
   | 'heart_voice_level'
   | 'heart_video_level'
   | 'heart_msg_points'

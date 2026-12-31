@@ -15,6 +15,7 @@ import { liveCalls, once, refreshWallet, rememberUser, toLocal } from '@/lib/liv
 import { holdCall } from '@/lib/live/call-session';
 import { lineOpen, onLine } from '@/lib/live/live-line';
 import { firstRing, readRings, type MatchRing } from '@/lib/live/match-ring';
+import { getSession } from '@/lib/room-session';
 import { callCheckMs, callReadDue } from '@/lib/live/pace';
 
 export type CallMode = 'voice' | 'video';
@@ -63,7 +64,7 @@ export type Pair = {
 };
 /** `can`: Hemen Tanış is open to me (a gender chosen, a woman checked). Missing from an older server. */
 export type MatchRights = { can?: boolean; streamer: boolean; free: number; freeLeft: number; nextFreeAt: string | null; seconds: number; price: { voice: number; video: number } };
-export type MatchAnswer = { state: 'idle' | 'waiting' | 'matched'; mode?: CallMode | null; call: CallView | null; rights: MatchRights; /** Nobody joined in 40 seconds: out of the queue, nothing paid. */ nobody?: boolean };
+export type MatchAnswer = { state: 'idle' | 'waiting' | 'matched'; mode?: CallMode | null; call: CallView | null; rights: MatchRights; /** Nobody joined in 40 seconds: out of the queue, nothing paid. */ nobody?: boolean; /** A waiting streamer's 40 seconds of cards are over; she waits on. */ quiet?: boolean };
 
 export { liveCalls };
 
@@ -149,7 +150,7 @@ async function tick(asked = true) {
     else if (current && isOpen(current)) put((await api.apiRequest<{ call: CallView }>('POST', '/api/calls/beat', { id: current.id })).call);
     else {
       // Nothing open: a call that rings now shows (an ended one this phone still shows stays until dismissed).
-      const r = await api.apiRequest<{ call: CallView | null; rings?: unknown }>('GET', CURRENT);
+      const r = await api.apiRequest<{ call: CallView | null; rings?: unknown }>('GET', current1v1());
       if (r.call) put(r.call);
       takeRings(r.rings);
     }
@@ -165,8 +166,11 @@ async function tick(asked = true) {
 }
 
 // --- Hemen Tanış's card --------------------------------------------------------------------------------------
-/** My open call, and the men who wait for somebody to join (server/api/match-rings.mjs; an older server sends none). */
-const CURRENT = '/api/calls/current?rings=1';
+/**
+ * My open call, and who waits for somebody to join (server/api/match-rings.mjs; an older server sends none). `meet`: a
+ * streamer's card may come to me, a man; not asked for while I'm in a room, small or not, so none is counted as shown.
+ */
+const current1v1 = () => `/api/calls/current?rings=1${getSession().session ? '' : '&meet=1'}`;
 let rings: MatchRing[] = [];
 let shownRing: MatchRing | null = null;
 /** Cards I declined, or that ended before my press: never again on this phone. */
@@ -196,15 +200,16 @@ export function dropRing(id: number) {
   showRing();
 }
 /**
- * "Katıl": the match with the man behind the card, if I was the first. `hold`: the call screen shows it, as a call I
+ * "Katıl": the match with the one behind the card, if I was the first. `free`: a man's card said it is one of his free ones
+ * (the server refuses it when it no longer is). `hold`: the call screen shows it, as a call I
  * answered (CallHost joins its voice, going back makes it small); not on the Hemen Tanış screen, which shows its own.
  * Refused, the card goes and the server's sentence comes back; with no connection it stays, and the same press again
  * gives the same match.
  */
-export async function acceptRing(id: number, hold: boolean) {
+export async function acceptRing(id: number, hold: boolean, free?: boolean) {
   pressed = true;
   try {
-    const r = await api.apiRequest<{ call: CallView }>('POST', '/api/match/accept', { ring: id });
+    const r = await api.apiRequest<{ call: CallView }>('POST', '/api/match/accept', { ring: id, ...(free !== undefined && { free }) });
     pressed = false;
     if (hold) holdCall({ id: r.call.id, peer: toLocal(r.call.other.id) });
     put(r.call);
@@ -251,7 +256,7 @@ export function watchCalls() {
 export const beatNow = () => void tick();
 /** Reads the open call now (a screen that just opened). */
 export async function refreshCall() {
-  const r = await api.apiRequest<{ call: CallView | null; rings?: unknown }>('GET', CURRENT);
+  const r = await api.apiRequest<{ call: CallView | null; rings?: unknown }>('GET', current1v1());
   put(r.call);
   takeRings(r.rings);
   return r.call;

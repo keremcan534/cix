@@ -9,8 +9,8 @@
 //   POST /api/calls/join    { id }        → { token }  a live call's LiveKit token (after a reconnect)
 //   POST /api/calls/end     { id }        → { call }   hang up, decline or cancel
 //   POST /api/match/join    { mode }      → { state, call, rights }   (state: waiting | matched)
-//   POST /api/match/state   { ring? }     → { state, call, rights, nobody? }   (state: idle | waiting | matched)
-//   POST /api/match/accept  { ring }      → { call, rights }   I join the man whose card I see (match-rings.mjs)
+//   POST /api/match/state   { ring? }     → { state, call, rights, nobody?, quiet? }   (state: idle | waiting | matched)
+//   POST /api/match/accept  { ring, free? } → { call, rights }   I join the one whose card I see (match-rings.mjs)
 //   POST /api/match/leave                 → { state, call, rights }
 //
 // Who pays: between a streamer (streamer-rule.mjs; never a man here, earnerSql) and anyone else, the other one pays and the streamer
@@ -41,7 +41,7 @@ import { HttpError, PLAN_PER_CALL, REF, auth, blockedBetween, db, env, limit, re
 import { line } from './live-line.mjs';
 import { live } from './live-settings.mjs';
 import { deleteVoiceRoom, liveKitJwt } from './live.mjs';
-import { QUEUE_S, RING_S as MATCH_RING_S, endRings, inCallSql, mayPairSql, ringById, ringsFor, startRing, sweepRings } from './match-rings.mjs';
+import { QUEUE_S, RING_S as MATCH_RING_S, cardJoined, endRings, inCallSql, mayPairSql, ringById, ringsFor, startRing, sweepRings } from './match-rings.mjs';
 import { callRefusals, privacyOf } from './privacy.mjs';
 import { notify } from './push.mjs';
 import { callXp } from './relationship-xp.mjs';
@@ -463,15 +463,17 @@ async function matchState(c, me, ring = false) {
     });
     return gone ? { state: 'idle', mode: null, call: null, rights, nobody: true } : matchState(c, me);
   }
-  return { state: q.rowCount ? 'waiting' : 'idle', mode: q.rows[0]?.mode ?? null, call: null, rights };
+  // `quiet`: her ring to the men is over and nobody joined; she waits on (whoever starts a match still gets her).
+  return { state: q.rowCount ? 'waiting' : 'idle', mode: q.rows[0]?.mode ?? null, call: null, rights, ...(me.gender === 'Kadın' && q.rows[0]?.over && { quiet: true }) };
 }
 
 /**
  * Puts `me` ({ id, gender, streamer }) in a match with `other`, who waits in the queue (the pairing lock held): the
  * price by the payer's free matches, both out of the queue, their rings over. { id } of the live call, or { payer,
- * short } when the payer can't pay its first minute; then nothing is written.
+ * short } when the payer can't pay its first minute; then nothing is written. `shownFree`: my card said the match is one
+ * of my free ones: if it no longer is, it is refused rather than charged.
  */
-async function makeMatch(c, me, other, mode) {
+async function makeMatch(c, me, other, mode, shownFree = false) {
   const s = live();
   const { payer, earner } = matchRoles(me, other);
   // Nobody pays (two streamers): free as well, so it ends at its time like every other free match.
@@ -482,6 +484,8 @@ async function makeMatch(c, me, other, mode) {
     free = used < s.matchFree;
     price = free ? 0 : mode === 'voice' ? s.matchVoice : s.matchVideo;
   }
+  if (shownFree && payer === me.id && price > 0)
+    throw Object.assign(new HttpError(409, 'Ücretsiz hakkın bitti, bu görüşme artık ücretli. İstersen Hemen Tanış’tan başlat.'), { extra: { code: 'price_changed', price } });
   await lockUsers(c, [me.id, other.id]);
   // A short balance, or a payer at their daily spending limit (spend-limit.mjs).
   const short = price > 0 ? ((await paidCoins(c, payer)) < price ? insufficient() : await limitRefusal(c, payer, price)) : null;
@@ -543,8 +547,8 @@ async function pairUp(me, mode) {
     );
     if (!same) {
       await endRings(c, [me.id]);
-      // Only a waiting man rings, and only women streamers (match-rings.mjs).
-      if (me.gender === 'Erkek') await startRing(c, me.id, mode);
+      // A waiting man rings the women streamers, a waiting woman streamer the men (match-rings.mjs).
+      if (me.gender === 'Erkek' || mine.streamer) await startRing(c, me.id, mode, me.gender !== 'Erkek');
     }
     return { state: 'waiting', mode, call: null };
   });
@@ -553,17 +557,19 @@ async function pairUp(me, mode) {
 const ringOverError = () => Object.assign(new HttpError(409, 'Karşıdaki kişi artık beklemiyor.'), { extra: { code: 'ring_over' } });
 
 /**
- * I join the man behind card `ringId`: the first to press gets him, under the pairing lock, so one ring makes one
- * match whoever else presses, joins the queue or whether he leaves at that moment. The same press again gives the same call.
+ * I join the one who waits behind card `ringId` (a man; a streamer when I'm a man): the first to press gets them, under
+ * the pairing lock, so one ring makes one match whoever else presses, joins the queue or whether they leave at that
+ * moment. The same press again gives the same call (`replay`). A man who can't pay hears so (insufficient) and her ring rings on.
  */
-async function joinRing(me, ringId) {
+async function joinRing(me, ringId, shownFree) {
+  const man = me.gender === 'Erkek';
   const out = await tx(async (c) => {
     await c.query('SELECT pg_advisory_xact_lock(28028)');
-    const ring = await ringById(c, ringId, me.id);
+    const ring = await ringById(c, ringId, me);
     if (ring?.call_id) {
       const k = await callById(c, ring.call_id);
       if (k.caller !== me.id && k.callee !== me.id) throw Object.assign(new HttpError(409, 'Başka biri senden önce katıldı.'), { extra: { code: 'ring_taken' } });
-      return k.status === 'live' ? { call: k } : { over: true };
+      return k.status === 'live' ? { call: k, replay: true } : { over: true };
     }
     if (!ring?.fits) {
       if (await openCallOf(c, me.id)) throw new HttpError(409, 'Zaten bir görüşmedesin');
@@ -573,16 +579,20 @@ async function joinRing(me, ringId) {
     // A call either of them started while the lock was awaited.
     if (await openCallOf(c, me.id)) throw new HttpError(409, 'Zaten bir görüşmedesin');
     if (await openCallOf(c, ring.user_id)) return { over: true };
-    const made = await makeMatch(c, { id: me.id, gender: me.gender, streamer: true }, { id: ring.user_id, gender: ring.gender, streamer: false }, ring.mode);
-    if (made.id) return { call: await callById(c, made.id), man: ring.user_id };
+    const made = await makeMatch(c, { id: me.id, gender: me.gender, streamer: !man }, { id: ring.user_id, gender: ring.gender, streamer: man }, ring.mode, shownFree);
+    if (made.id) {
+      if (man) await cardJoined(c, ringId, me.id);
+      return { call: await callById(c, made.id), waited: ring.user_id };
+    }
+    if (made.payer === me.id) throw made.short;
     // He spent his coins while he waited: out of the queue, everyone's card closes.
     await leaveQueue(c, ring.user_id);
     return { over: true };
   });
   if (out.over) throw ringOverError();
   // The one who was waiting hears of the match at once.
-  if (out.man) line([out.man], 'call', { call: Number(out.call.id) });
-  return view(out.call, me.id);
+  if (out.waited) line([out.waited], 'call', { call: Number(out.call.id) });
+  return { call: view(out.call, me.id), ...(out.replay && { replay: true }) };
 }
 
 // --- Sweep ---------------------------------------------------------------------------------------------------
@@ -715,7 +725,7 @@ export const oneOnOneRoutes = {
     const me = await auth(req);
     const k = await openCallOf(db, me.id);
     // Hemen Tanış's cards (match-rings.mjs) with it, for an app that shows them; none while I'm in a call.
-    const rings = url.searchParams.get('rings') === '1' ? { rings: k ? [] : await ringsFor(db, me) } : {};
+    const rings = url.searchParams.get('rings') === '1' ? { rings: k ? [] : await ringsFor(db, me, url.searchParams.get('meet') === '1') } : {};
     return { call: k ? view(await withGifts(db, k), me.id) : null, ...rings };
   },
 
@@ -814,11 +824,11 @@ export const oneOnOneRoutes = {
     const me = await auth(req);
     await assertMay(me, 'call');
     limit(`match-accept:${me.id}`, 30, 'Çok sık deniyorsun, biraz bekle');
-    const ring = (await readJson(req)).ring;
+    const { ring, free } = await readJson(req);
     if (!Number.isSafeInteger(ring) || ring <= 0) throw new HttpError(400, 'Geçersiz istek');
     assertWoman(me);
-    const call = await joinRing(me, ring);
-    return { call, rights: await rightsOf(db, me) };
+    const joined = await joinRing(me, ring, free === true);
+    return { ...joined, rights: await rightsOf(db, me) };
   },
 
   async 'POST /api/match/leave'(req) {

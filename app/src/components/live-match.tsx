@@ -4,7 +4,6 @@
 // after that every minute is charged. The first use asks for an 18+ confirmation (kept on this phone).
 // Leaving the screen leaves the queue and ends the match. A man nobody joins in 40 seconds sees "Şu an müsait kimse yok"
 // with who is online; "Başka biriyle tanış" after an unanswered call opens this screen already searching (takeMatchAsk).
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useRef, useState } from 'react';
 
 import { CallStage, Ctrl } from '@/components/call-stage';
@@ -37,9 +36,9 @@ import {
 import { heldCall, useHeldCall } from '@/lib/live/call-session';
 import { takeMatchAsk } from '@/lib/live/match-ring';
 import { useKeepAwakeWhileFocused } from '@/lib/keep-awake-focus';
+import { adultSaid, sayAdult } from '@/lib/match-adult';
 import { useApp } from '@/store';
 
-const ADULT_KEY = 'similarclub:match-18';
 /** The queue forgets a phone that doesn't ask for 12 s (server/api/one-on-one.mjs QUEUE_S). */
 const POLL_MS = 2_500;
 
@@ -55,6 +54,8 @@ export function LiveMatch() {
   const [error, setError] = useState<{ text: string; coins: boolean } | null>(null);
   const [matchId, setMatchId] = useState<number | null>(null);
   const [starting, setStarting] = useState(false);
+  // A streamer whose 40 seconds of cards brought nobody waits on; the screen says so (the server's `quiet`).
+  const [quiet, setQuiet] = useState(false);
   // Nobody joined in the ring's 40 seconds (the server's answer): the kind I waited for.
   const [nobody, setNobody] = useState<CallMode | null>(null);
   // "Başka biriyle tanış": starts by itself once the 18+ question and my rights are known.
@@ -92,6 +93,7 @@ export function LiveMatch() {
   const answer = (r: MatchAnswer) => {
     if (!alive.current) return void dropMatchAnswer(r).catch(() => {});
     setRights(r.rights);
+    setQuiet(r.state === 'waiting' && r.quiet === true);
     // Joined from its card on another screen: the call screen has it.
     if (r.call && heldCall()?.id === r.call.id) return setPhase('pick');
     if (r.nobody) setNobody(modeRef.current);
@@ -104,9 +106,7 @@ export function LiveMatch() {
   };
 
   useEffect(() => {
-    void AsyncStorage.getItem(ADULT_KEY)
-      .then((v) => setAdult(v === '1'))
-      .catch(() => setAdult(false));
+    void adultSaid().then(setAdult);
     void matchState()
       .then(answer)
       .catch(() => {});
@@ -217,13 +217,13 @@ export function LiveMatch() {
       waiting={waiting}
       nobody={waiting ? null : nobody}
       people={<OnlinePeople />}
-      status={waiting ? `${MODE_NAME[mode]} · sana uygun biri aranıyor…` : match ? endText(match) : 'Rastgele biriyle sesli ya da görüntülü tanış'}
+      status={waiting ? (quiet ? 'Henüz katılan olmadı. Sıradasın, biri gelince hemen bağlanırsın.' : `${MODE_NAME[mode]} · sana uygun biri aranıyor…`) : match ? endText(match) : 'Rastgele biriyle sesli ya da görüntülü tanış'}
       still={settings.reduceMotion || settings.effectsOff}
       gate={minor ? 'minor' : adult === false ? 'adult' : adult === null ? 'loading' : null}
       rights={rights}
       busy={starting}
       error={error}
-      onAccept={() => (setAdult(true), void AsyncStorage.setItem(ADULT_KEY, '1').catch(() => {}))}
+      onAccept={() => (setAdult(true), sayAdult())}
       onStart={(m) => void start(m)}
       onCancel={cancel}
     />

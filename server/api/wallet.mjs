@@ -142,10 +142,12 @@ export async function creditCoins(c, userId, portions, reason, ref, counterparty
   return lots;
 }
 
+/** paidCoins as SQL over alias `u` of users. */
+export const paidCoinsSql = (u) => `(${u}.coins - coalesce((SELECT sum(remaining) FROM coin_lots WHERE user_id = ${u}.id AND channel = 'odul' AND remaining > 0), 0))`;
 /** The account's coins without its reward coins ('odul'): what may pay for anything outside the shop. */
 export async function paidCoins(c, userId) {
   const r = await c.query(
-    `SELECT u.coins - coalesce((SELECT sum(remaining) FROM coin_lots WHERE user_id = u.id AND channel = 'odul' AND remaining > 0), 0) AS n FROM users u WHERE u.id = $1`,
+    `SELECT ${paidCoinsSql('u')} AS n FROM users u WHERE u.id = $1`,
     [userId],
   );
   return Number(r.rows[0].n);

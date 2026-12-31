@@ -80,7 +80,7 @@ test('tek kart: en çok bekleyen; reddedilen ve süresi biten atlanır', () => {
 
 test('kart okunur, reddedilince gider ve aynı çağrı bir daha çıkmaz', async () => {
   await show(ring(11), ring(12));
-  assert.equal(seen[0].path, '/api/calls/current?rings=1');
+  assert.equal(seen[0].path, '/api/calls/current?rings=1&meet=1');
   assert.equal(k.currentRing()?.id, 11);
   k.dropRing(11);
   assert.equal(k.currentRing()?.id, 12, 'sıradaki');
@@ -96,6 +96,25 @@ test('katıl: görüşme açılır ve arama ekranı için tutulur, kart gider', 
   assert.deepEqual([c.id, k.currentCall()?.id, heldCall()?.id], [900, 900, 900]);
   assert.equal(k.currentRing(), null);
   assert.equal(k.pressedRing(), false);
+});
+test('erkeğin kartı: ücretsiz mi ücretli mi olduğu okunur; anlaşılmayan ücretli sayılır, ücretsiz demez', () => {
+  const costs = [{ free: true, seconds: 58 }, { free: false, seconds: 0 }, { free: true }, null, 'x'].map((cost, i) => ({ ...ring(i + 1), cost }));
+  const paid = { free: false, seconds: 0 };
+  assert.deepEqual(readRings(costs, 0).map((r) => r.cost), [{ free: true, seconds: 58 }, paid, paid, paid, paid]);
+  assert.equal('cost' in readRings([ring(1)], 0)[0], false, 'yayıncının kartı');
+});
+test('erkeğin kartına basınca gördüğü (ücretsiz ya da ücretli) sunucuya gider; değiştiyse görüşme açılmaz', async () => {
+  await show({ ...ring(25), cost: { free: true, seconds: 58 } });
+  assert.deepEqual(k.currentRing()?.cost, { free: true, seconds: 58 });
+  route = () => ({ status: 409, error: 'Ücretsiz hakkın bitti', code: 'price_changed' });
+  await assert.rejects(k.acceptRing(25, true, true), /hakkın bitti/);
+  assert.deepEqual(seen.at(-1)?.body, { ring: 25, free: true });
+  assert.equal(k.currentRing(), null);
+});
+test('odadayken erkeğin kartı istenmez: çıkmayan kart günlük sayıdan düşmez', () => {
+  const src = readFileSync(resolve(import.meta.dirname, '../src/lib/live/one-on-one.ts'), 'utf8');
+  assert.match(src, /getSession\(\)\.session \? '' : '&meet=1'/);
+  assert.equal(src.match(/'GET', current1v1\(\)/g)?.length, 2, 'iki okuma da aynı adresi kullanır');
 });
 test('Hemen Tanış ekranındayken katılınca o ekran gösterir: arama ekranı için tutulmaz', async () => {
   await show(ring(22));

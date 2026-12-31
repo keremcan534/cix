@@ -56,7 +56,7 @@ export function useCallSeconds(call: CallView | null) {
  * The call in one line while it rings: the payer saw its price before calling, so here it is only "paid"; the
  * earner sees what each minute brings.
  */
-export function priceLine(c: CallView) {
+export function priceLine(c: Pick<CallView, 'kind' | 'free' | 'maxSeconds' | 'iPay' | 'iEarn' | 'price'>) {
   if (c.free) return c.maxSeconds ? `Ücretsiz ${c.kind === 'match' ? 'eşleşme' : 'arama'} · ${c.maxSeconds} saniye` : 'Ücretsiz';
   if (c.iPay && c.price > 0) return 'Ücretli arama';
   if (c.iEarn && c.price > 0) return `Her dakika ${fmt(c.price)} elmas kazanırsın`;

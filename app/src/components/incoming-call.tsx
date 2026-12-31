@@ -3,6 +3,8 @@
 // Hemen Tanış's card is the same one (owners, 27 Dec 2026: "farklı bir tasarım olmasın"): a man who waits rings every
 // fitting streamer in the app (server/api/match-rings.mjs); the first to press "Katıl" talks to him, and it opens as an
 // answered call does, so a mic in a room goes to the Balkon the same way (lib/call-media).
+// A streamer who waits rings the men the same way (owners, 31 Dec 2026), only while they are in no room; that card says
+// what the match is to him, in the call card's own words (priceLine).
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { usePathname } from 'expo-router';
 import { router } from '@/lib/router';
@@ -13,9 +15,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { priceLine } from '@/components/call-stage';
 import { Photo } from '@/components/photo';
 import { Text } from '@/components/text';
+import { showAlert } from '@/lib/alert';
 import { heldCall } from '@/lib/live/call-session';
 import type { MatchRing } from '@/lib/live/match-ring';
 import { acceptRing, currentCall, dropRing, endCall, isOpen, liveCalls, MODE_NAME, otherId, pressedRing, refusal, ringOpened, useCall, useEnding, useRing, watchCalls, type CallView } from '@/lib/live/one-on-one';
+import { adultSaid, sayAdult } from '@/lib/match-adult';
+import { useRoomSession } from '@/lib/room-session';
 import { colors, semantic, tonedSheet } from '@/theme';
 
 /** The buzz of a ringing call: wait, buzz, pause, buzz, then again from the start. */
@@ -62,12 +67,13 @@ export function IncomingCall() {
   const call = useCall();
   const path = usePathname();
   const ring = useRing();
+  const inRoom = !!useRoomSession().session;
   // Declined with no connection: the card goes at once, the server hears it when it can (endCall).
   const ending = useEnding();
   if (!liveCalls()) return null;
   if (call && call.id !== ending && call.incoming && call.status === 'ringing') return path.startsWith('/arama') ? null : <CallCard key={`call-${call.id}`} call={call} />;
   // A call for me goes first; in a call of mine no card comes.
-  return <RingCard ring={isOpen(call) ? null : ring} call={call} path={path} />;
+  return <RingCard ring={isOpen(call) || (ring?.cost && inRoom) ? null : ring} call={call} path={path} />;
 }
 
 function CallCard({ call }: { call: CallView }) {
@@ -97,8 +103,27 @@ function CallCard({ call }: { call: CallView }) {
   );
 }
 
-/** How long a late press's sentence stays on the card. */
+/** How long a late press's sentence stays on the card; with "Jeton yükle" beside it, long enough to press that. */
 const NOTE_MS = 3500;
+const COINS_NOTE_MS = 10_000;
+
+const TITLE = 'Biri tanışmak istiyor';
+const TITLE_MAN = 'Biri seninle tanışmak istiyor';
+/** The card's line: the kind, and what a minute brings her (a free one says nothing about it: owners, 27 Dec 2026) or what the match is to him. */
+function ringLine(r: MatchRing) {
+  if (r.cost) return `${MODE_NAME[r.mode]} · ${priceLine({ kind: 'match', free: r.cost.free, maxSeconds: r.cost.seconds, iPay: true, iEarn: false, price: r.cost.free ? 0 : 1 })}`;
+  return r.earn > 0 ? `${MODE_NAME[r.mode]} · Her dakika ${r.earn.toLocaleString('tr-TR')} elmas kazanırsın` : MODE_NAME[r.mode];
+}
+/** Hemen Tanış's 18+ question, once on a phone: a man who never opened its screen answers it here before he is connected. */
+async function adultFirst(): Promise<boolean> {
+  if (await adultSaid()) return true;
+  return new Promise((done) =>
+    showAlert('Başlamadan önce', 'Hemen Tanış seni tanımadığın biriyle görüştürür; yalnız 18 yaş ve üzeri içindir. Çıplaklık, cinsel içerik ve taciz yasaktır.', [
+      { text: 'Vazgeç', style: 'cancel', onPress: () => done(false) },
+      { text: '18 yaşından büyüğüm, kabul ediyorum', onPress: () => (sayAdult(), done(true)) },
+    ]),
+  );
+}
 
 /** Opens the match I joined: the call screen, as for an answered call. */
 function openMatch(call: CallView, path: string) {
@@ -110,10 +135,10 @@ function openMatch(call: CallView, path: string) {
 
 function RingCard({ ring, call, path }: { ring: MatchRing | null; call: CallView | null; path: string }) {
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<string | null>(null);
+  const [note, setNote] = useState<{ text: string; title: string; coins: boolean } | null>(null);
   useEffect(() => {
     if (!note) return;
-    const t = setTimeout(() => setNote(null), NOTE_MS);
+    const t = setTimeout(() => setNote(null), note.coins ? COINS_NOTE_MS : NOTE_MS);
     return () => clearTimeout(t);
   }, [note]);
   useRingBuzz(!!ring && !busy && !note);
@@ -130,16 +155,32 @@ function RingCard({ ring, call, path }: { ring: MatchRing | null; call: CallView
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lost]);
 
-  if (note) return <Card photo={<Face />} title="Biri tanışmak istiyor" line={note} />;
+  if (note)
+    return (
+      <Card
+        photo={<Face />}
+        title={note.title}
+        line={note.text}
+        accept={
+          note.coins ? (
+            <Pressable onPress={() => (setNote(null), router.push('/cuzdan'))} style={[s.btn, s.join, { backgroundColor: '#F6BD60' }]} accessibilityRole="button">
+              <Text style={[s.joinText, { color: '#2B1B00' }]}>Jeton yükle</Text>
+            </Pressable>
+          ) : undefined
+        }
+      />
+    );
   if (!ring) return null;
   const join = async () => {
     if (busy) return;
     setBusy(true);
     try {
-      const c = await acceptRing(ring.id, !onMatch);
+      if (ring.cost && !(await adultFirst())) return dropRing(ring.id);
+      const c = await acceptRing(ring.id, !onMatch, ring.cost?.free);
       if (!onMatch) openMatch(c, path);
     } catch (e) {
-      setNote(refusal(e).text);
+      const { text, coins } = refusal(e);
+      setNote({ text, coins: coins && !!ring.cost, title: ring.cost ? TITLE_MAN : TITLE });
     } finally {
       setBusy(false);
     }
@@ -147,9 +188,8 @@ function RingCard({ ring, call, path }: { ring: MatchRing | null; call: CallView
   return (
     <Card
       photo={<Face />}
-      title="Biri tanışmak istiyor"
-      // Paid: what a minute brings. A free one says nothing about it (owners, 27 Dec 2026).
-      line={ring.earn > 0 ? `${MODE_NAME[ring.mode]} · Her dakika ${ring.earn.toLocaleString('tr-TR')} elmas kazanırsın` : MODE_NAME[ring.mode]}
+      title={ring.cost ? TITLE_MAN : TITLE}
+      line={ringLine(ring)}
       onDecline={() => !busy && dropRing(ring.id)}
       declineLabel="Reddet"
       accept={
