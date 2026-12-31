@@ -12,9 +12,11 @@ import { AppState } from 'react-native';
 import * as api from '@/lib/api';
 import type { CallGifts } from '@/lib/call-gifts';
 import { liveCalls, once, refreshWallet, rememberUser, toLocal } from '@/lib/live';
+import { noteCut } from '@/lib/live/call-ready';
 import { holdCall } from '@/lib/live/call-session';
 import { lineOpen, onLine } from '@/lib/live/live-line';
 import { firstRing, readRings, type MatchRing } from '@/lib/live/match-ring';
+import { getSession } from '@/lib/room-session';
 import { callCheckMs, callReadDue } from '@/lib/live/pace';
 
 export type CallMode = 'voice' | 'video';
@@ -63,7 +65,7 @@ export type Pair = {
 };
 /** `can`: Hemen Tanış is open to me (a gender chosen, a woman checked). Missing from an older server. */
 export type MatchRights = { can?: boolean; streamer: boolean; free: number; freeLeft: number; nextFreeAt: string | null; seconds: number; price: { voice: number; video: number } };
-export type MatchAnswer = { state: 'idle' | 'waiting' | 'matched'; mode?: CallMode | null; call: CallView | null; rights: MatchRights; /** Nobody joined in 40 seconds: out of the queue, nothing paid. */ nobody?: boolean };
+export type MatchAnswer = { state: 'idle' | 'waiting' | 'matched'; mode?: CallMode | null; call: CallView | null; rights: MatchRights; /** Nobody joined in 40 seconds: out of the queue, nothing paid. */ nobody?: boolean; /** A waiting streamer's 40 seconds of cards are over; she waits on. */ quiet?: boolean };
 
 export { liveCalls };
 
@@ -89,6 +91,8 @@ function put(c: CallView | null) {
   }
   const was = current;
   current = c;
+  // Cut for my coins: "Jetonun hazır" may follow once I have some (lib/live/call-ready).
+  if (c && !isOpen(c)) noteCut(c);
   if (ending !== null && !(c?.id === ending && isOpen(c))) ending = null;
   // Money moved (a minute or a match charged): the wallet follows.
   if (c && was && c.id === was.id && c.coins !== was.coins && c.iPay) void refreshWallet().catch(() => {});
@@ -149,7 +153,7 @@ async function tick(asked = true) {
     else if (current && isOpen(current)) put((await api.apiRequest<{ call: CallView }>('POST', '/api/calls/beat', { id: current.id })).call);
     else {
       // Nothing open: a call that rings now shows (an ended one this phone still shows stays until dismissed).
-      const r = await api.apiRequest<{ call: CallView | null; rings?: unknown }>('GET', CURRENT);
+      const r = await api.apiRequest<{ call: CallView | null; rings?: unknown }>('GET', current1v1());
       if (r.call) put(r.call);
       takeRings(r.rings);
     }
@@ -165,8 +169,11 @@ async function tick(asked = true) {
 }
 
 // --- Hemen Tanış's card --------------------------------------------------------------------------------------
-/** My open call, and the men who wait for somebody to join (server/api/match-rings.mjs; an older server sends none). */
-const CURRENT = '/api/calls/current?rings=1';
+/**
+ * My open call, and who waits for somebody to join (server/api/match-rings.mjs; an older server sends none). `meet`: a
+ * streamer's card may come to me, a man; not asked for while I'm in a room, small or not.
+ */
+const current1v1 = () => `/api/calls/current?rings=1${getSession().session ? '' : '&meet=1'}`;
 let rings: MatchRing[] = [];
 let shownRing: MatchRing | null = null;
 /** Cards I declined, or that ended before my press: never again on this phone. */
@@ -179,7 +186,7 @@ function showRing() {
   const next = firstRing(rings, goneRings, Date.now());
   // Its time is over on this phone too, with no news from the server.
   if (next) ringTimer = setTimeout(showRing, next.endsAt - Date.now() + 20);
-  if (next?.id === shownRing?.id) return;
+  if (next?.id === shownRing?.id && next?.cost?.price === shownRing?.cost?.price) return;
   shownRing = next;
   listeners.forEach((l) => l());
 }
@@ -196,15 +203,16 @@ export function dropRing(id: number) {
   showRing();
 }
 /**
- * "Katıl": the match with the man behind the card, if I was the first. `hold`: the call screen shows it, as a call I
+ * "Katıl": the match with the one behind the card, if I was the first. `price`: what a man's card said a minute costs
+ * (another one now is refused, nothing is paid, and the card stays with the new one). `hold`: the call screen shows it, as a call I
  * answered (CallHost joins its voice, going back makes it small); not on the Hemen Tanış screen, which shows its own.
  * Refused, the card goes and the server's sentence comes back; with no connection it stays, and the same press again
  * gives the same match.
  */
-export async function acceptRing(id: number, hold: boolean) {
+export async function acceptRing(id: number, hold: boolean, price?: number) {
   pressed = true;
   try {
-    const r = await api.apiRequest<{ call: CallView }>('POST', '/api/match/accept', { ring: id });
+    const r = await api.apiRequest<{ call: CallView }>('POST', '/api/match/accept', { ring: id, ...(price !== undefined && { price }) });
     pressed = false;
     if (hold) holdCall({ id: r.call.id, peer: toLocal(r.call.other.id) });
     put(r.call);
@@ -213,7 +221,11 @@ export async function acceptRing(id: number, hold: boolean) {
   } catch (e) {
     if (e instanceof api.ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429) {
       pressed = false;
-      dropRing(id);
+      const now = api.movedPrice(e);
+      if (now) {
+        rings = rings.map((r) => (r.id === id ? { ...r, cost: { price: now } } : r));
+        showRing();
+      } else dropRing(id);
     } else void tick();
     throw e;
   }
@@ -251,7 +263,7 @@ export function watchCalls() {
 export const beatNow = () => void tick();
 /** Reads the open call now (a screen that just opened). */
 export async function refreshCall() {
-  const r = await api.apiRequest<{ call: CallView | null; rings?: unknown }>('GET', CURRENT);
+  const r = await api.apiRequest<{ call: CallView | null; rings?: unknown }>('GET', current1v1());
   put(r.call);
   takeRings(r.rings);
   return r.call;
@@ -356,12 +368,24 @@ export async function dropMatchAnswer(r: MatchAnswer) {
 // --- Words ---------------------------------------------------------------------------------------------------
 export const MODE_NAME: Record<CallMode, string> = { voice: 'Sesli', video: 'Görüntülü' };
 
+/** Ended for the payer's coins (or none to begin with). */
+export const outOfCoins = (c: Pick<CallView, 'status' | 'endReason'>) => c.status === 'ended' && c.endReason === 'coins';
+/** Answered while the payer had no coins: the server ended it in the same moment, so nobody talked. */
+export const neverBegan = (c: Pick<CallView, 'status' | 'endReason' | 'startedAt' | 'endedAt' | 'minutes'>) =>
+  outOfCoins(c) && c.minutes === 0 && !!c.startedAt && !!c.endedAt && Date.parse(c.endedAt) - Date.parse(c.startedAt) < 1000;
+/** The end screen's title: the other person, or that they called when their call never began for my coins. */
+export const endTitle = (c: CallView) => (c.iPay && c.incoming && neverBegan(c) ? `${c.other.name} seni aradı` : c.other.name);
+
 /** Why an ended call ended, for the end screen. */
 export function endText(c: CallView): string {
   if (c.status === 'missed') return c.incoming ? 'Cevapsız arama' : 'Cevap yok';
   if (c.status === 'declined') return c.incoming ? 'Aramayı reddettin' : `${c.other.name} aramayı reddetti`;
   if (c.status === 'cancelled') return c.incoming ? `${c.other.name} aramayı iptal etti` : 'Arama iptal edildi';
+  // A streamer reads nothing about "ücretsiz" (lib/live/match-words).
+  if (c.endReason === 'time' && c.iEarn) return 'Görüşme süresi doldu';
   if (c.endReason === 'time') return c.kind === 'match' ? 'Ücretsiz eşleşme süresi doldu' : 'Ücretsiz arama süresi doldu';
+  // The owners' words (31 Dec 2026); nothing about what was or wasn't charged.
+  if (neverBegan(c)) return c.iPay ? 'Konuşmak için jeton yükle.' : 'Jetonu olmadığı için görüşme başlamadı';
   if (c.endReason === 'coins') return c.iPay ? 'Jetonun bittiği için görüşme bitti' : 'Karşı tarafın jetonu bittiği için görüşme bitti';
   // The payer's daily spending limit (server/api/spend-limit.mjs): private to them, so the other side isn't told why.
   if (c.endReason === 'limit') return c.iPay ? 'Günlük harcama limitin dolduğu için görüşme bitti' : 'Görüşme bitti';

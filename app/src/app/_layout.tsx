@@ -18,11 +18,13 @@ import { ThemeFade } from '@/components/fx/theme-fade';
 import { ScreenEnter } from '@/components/fx/screen-enter';
 import { MatchLayer } from '@/components/match-layer';
 import { CallHost } from '@/components/call-mini';
+import { ReadyOfferHost } from '@/components/ready-offer';
 import { IncomingCall } from '@/components/incoming-call';
 import { IntroScreenHost } from '@/components/intro-screen';
 import { InviteLinkJoin } from '@/components/invite-link-join';
 import { EventCenterHost } from '@/components/events/event-center';
 import { BeautyKeeper } from '@/components/beauty/gate';
+import { CallQualityKeeper } from '@/components/call-quality-sheet';
 import { NearbyKeeper } from '@/components/nearby-keeper';
 import { FeatureGate, RemoteControl } from '@/components/remote-control';
 import { ASKS_REVIEW, PlayReview } from '@/components/play-review';
@@ -190,6 +192,7 @@ const Screens = memo(function Screens({ loggedIn }: { loggedIn: boolean }) {
           <Stack.Screen name="cuzdan" options={{ presentation: 'modal' }} />
           <Stack.Screen name="kullanici/[id]" />
           <Stack.Screen name="arama/[id]" options={{ animation: 'fade', gestureEnabled: false }} />
+          <Stack.Screen name="jeton-hazir" options={{ animation: 'fade' }} />
           <Stack.Screen name="eslesme" />
           <Stack.Screen name="tanis" options={{ animation: 'slide_from_bottom', gestureEnabled: false }} />
           <Stack.Screen name="yayinci/index" />
@@ -278,6 +281,7 @@ const Screens = memo(function Screens({ loggedIn }: { loggedIn: boolean }) {
       {loggedIn && <MatchLayer />}
       {loggedIn && <IncomingCall />}
       {loggedIn && <CallHost />}
+      {loggedIn && liveMode() && <ReadyOfferHost />}
       {/* Etkinlik Merkezi, opened from the Odalar calendar, a room or a notice (components/events/open). */}
       {loggedIn && <EventCenterHost />}
       {/* Kalp Seviyesi kutlaması: our relationship reached a new level (live mode). */}
@@ -296,6 +300,7 @@ const Screens = memo(function Screens({ loggedIn }: { loggedIn: boolean }) {
       <RemoteControl />
       {/* Güzellik ve filtre: my camera's settings, ready before a call or a room opens it. */}
       {loggedIn && <BeautyKeeper />}
+      {loggedIn && <CallQualityKeeper />}
       {loggedIn && <NearbyKeeper />}
       {/* A newer APK is out: download and install it from inside the app (components/update-prompt). */}
       <UpdatePrompt />

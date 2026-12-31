@@ -14,6 +14,7 @@ import { Icon3D } from '@/components/Icon3D';
 import { Photo } from '@/components/photo';
 import { Text } from '@/components/text';
 import { Button } from '@/components/ui';
+import { modePill } from '@/lib/live/match-words';
 import { MODE_NAME, type CallMode, type MatchRights } from '@/lib/live/one-on-one';
 import { goBack } from '@/lib/nav';
 
@@ -21,12 +22,7 @@ const INK = { deep: '#54103C', text: '#6A2752', line: 'rgba(84,16,60,0.28)' };
 const GOLD = '#E0A23C';
 const RING = 148;
 
-/** What the pill on a start card says. */
-export function modePill(rights: MatchRights | null, mode: CallMode) {
-  if (!rights) return '';
-  if (rights.streamer) return 'Ücretsiz';
-  return rights.freeLeft > 0 ? `Ücretsiz · ${rights.seconds} sn` : `${rights.price[mode].toLocaleString('tr-TR')} jeton/dk`;
-}
+export { modePill };
 
 export type LobbyGate = 'minor' | 'adult' | 'loading' | null;
 
@@ -42,12 +38,14 @@ type Props = {
   rights: MatchRights | null;
   busy: boolean;
   error: { text: string; coins: boolean } | null;
+  /** My coins ended the match just now: "Jeton yükle" under why it ended. */
+  topUp: boolean;
   onAccept: () => void;
   onStart: (mode: CallMode) => void;
   onCancel: () => void;
 };
 
-export function MatchLobby({ avatar, waiting, nobody, people, status, still, gate, rights, busy, error, onAccept, onStart, onCancel }: Props) {
+export function MatchLobby({ avatar, waiting, nobody, people, status, still, gate, rights, busy, error, topUp, onAccept, onStart, onCancel }: Props) {
   const insets = useSafeAreaInsets();
   return (
     <View style={s.screen}>
@@ -96,6 +94,11 @@ export function MatchLobby({ avatar, waiting, nobody, people, status, still, gat
               <Text style={[s.status, nobody && s.nobody]} accessibilityLiveRegion="polite">
                 {nobody ? 'Şu an müsait kimse yok' : status}
               </Text>
+              {topUp && !error && (
+                <Pressable style={s.topUp} onPress={() => router.push('/cuzdan')} accessibilityRole="button">
+                  <Text style={s.topUpText}>Jeton yükle</Text>
+                </Pressable>
+              )}
               <View style={s.divider}>
                 <View style={s.dividerLine} />
                 <Ionicons name="heart-outline" size={18} color={GOLD} />
@@ -254,11 +257,11 @@ function RightsCard({ rights }: { rights: MatchRights }) {
     return (
       <Glass style={s.goldEdge}>
         <View style={s.cardHead}>
-          <Icon3D name="gift" size={40} />
+          <Icon3D name="diamond" size={40} />
           <View style={s.bar} />
-          <Text style={[s.cardTitle, { flex: 1 }]}>Yayıncı olarak eşleşmelerin ücretsiz</Text>
+          <Text style={[s.cardTitle, { flex: 1 }]}>Konuştukça elmas kazan</Text>
         </View>
-        <Text style={s.line}>Karşındaki kişi dakika ücretini öderse her dakika için elmas kazanırsın.</Text>
+        <Text style={s.line}>Kartına katılan erkekle konuştuğun her dakika elmas kazanırsın.</Text>
       </Glass>
     );
   }
@@ -331,6 +334,8 @@ function AdultGate({ onAccept }: { onAccept: () => void }) {
 }
 
 const s = StyleSheet.create({
+  topUp: { alignSelf: 'center', minHeight: 48, justifyContent: 'center', paddingHorizontal: 32, borderRadius: 18, backgroundColor: '#F6BD60' },
+  topUpText: { color: '#2B1B00', fontSize: 16, fontWeight: '800' },
   screen: { flex: 1, backgroundColor: '#FFEAF4', overflow: 'hidden' },
   blob: { position: 'absolute', borderRadius: 200, backgroundColor: 'rgba(255,255,255,0.4)' },
   scroll: { paddingHorizontal: 16, gap: 14, width: '100%', maxWidth: 520, alignSelf: 'center' },

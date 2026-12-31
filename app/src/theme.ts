@@ -85,8 +85,6 @@ export type Theme = {
     blurTint: 'dark' | 'light';
     /** r,g,b of the veil laid over screen photos (fx/surface Backdrop). */
     veil: string;
-    /** How much of the screen photo shows through (multiplies the Backdrop strength). */
-    photo: number;
     /** How strong the ambient color glows are. */
     glow: number;
     /** DepthCard gradient. */
@@ -233,7 +231,6 @@ const DARK: Theme = {
     glass: 'rgba(22,14,18,0.55)',
     blurTint: 'dark',
     veil: '22,14,18',
-    photo: 1,
     glow: 1,
     depth: ['#2F1D27', '#24161D'],
     rim: 'rgba(255,255,255,0.07)',
@@ -302,7 +299,6 @@ const LIGHT: Theme = {
     glass: 'rgba(255,255,255,0.74)',
     blurTint: 'light',
     veil: '251,244,247',
-    photo: 0.32,
     glow: 0.55,
     depth: ['#FFFFFF', '#F8FAFD'],
     rim: 'rgba(42,21,32,0.07)',

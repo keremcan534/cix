@@ -24,7 +24,7 @@ import { userById } from '@/data/mock';
 import { askFirstLine, myMinutePrice, priceParam } from '@/lib/call-link';
 import { callGifts } from '@/lib/call-gifts';
 import { toServer } from '@/lib/live';
-import { answerCall, currentCall, dismissCall, endCall, endText, isOpen, loadPair, matchState, MODE_NAME, offersMatch, otherId, refreshCall, refusal, startCall, useCall, useEnding, type CallMode, type CallView, type MatchRights, type Pair } from '@/lib/live/one-on-one';
+import { answerCall, currentCall, dismissCall, endCall, endText, endTitle, isOpen, loadPair, matchState, MODE_NAME, neverBegan, offersMatch, otherId, outOfCoins, refreshCall, refusal, startCall, useCall, useEnding, type CallMode, type CallView, type MatchRights, type Pair } from '@/lib/live/one-on-one';
 import { holdCall, releaseCall } from '@/lib/live/call-session';
 import { askMatch } from '@/lib/live/match-ring';
 import { goBack } from '@/lib/nav';
@@ -173,7 +173,7 @@ function CallOf() {
         onMessage={() => router.replace({ pathname: '/sohbet/[id]', params: { id } })}
         action={
           refused.coins
-            ? { label: 'Jeton yükle', onPress: () => router.replace('/cuzdan') }
+            ? { label: 'Jeton yükle', lead: true, onPress: () => router.replace('/cuzdan') }
             : moved !== undefined
               ? { label: `Ara · dakikası ${moved.toLocaleString('tr-TR')} jeton`, onPress: () => atPrice(moved) }
               : other
@@ -189,20 +189,35 @@ function CallOf() {
     // The earner sees what the call brought (minutes and gifts); the payer only how long it was (the coins are in
     // the wallet's history).
     const earned = call.iEarn && call.coins > 0 ? call.coins + callGifts(call).received : 0;
+    // My coins ended it (or I had none when I answered): the way on is a top-up. Calling again could only be refused.
+    // After it the wallet offers to tell her (lib/live/call-ready).
+    const broke = call.iPay && outOfCoins(call);
     return (
       <CallEnd
-        name={call.other.name}
+        name={endTitle(call)}
         avatar={call.other.avatarUrl ?? peer.avatar}
         seed={peer.id}
         reason={endText(call)}
         unanswered={!call.startedAt}
         video={call.mode === 'video'}
-        duration={call.startedAt ? mmss(seconds) : null}
+        duration={call.startedAt && !neverBegan(call) ? mmss(seconds) : null}
         earned={earned}
         onClose={close}
-        onAgain={call.kind === 'call' ? again : undefined}
+        onAgain={call.kind === 'call' && !broke ? again : undefined}
         onMessage={() => router.replace({ pathname: '/sohbet/[id]', params: { id } })}
-        action={other}
+        action={
+          broke
+            ? {
+                label: 'Jeton yükle',
+                lead: true,
+                onPress: () => {
+                  dismissCall(call.id);
+                  releaseCall(call.id);
+                  router.replace('/cuzdan');
+                },
+              }
+            : other
+        }
       />
     );
   }

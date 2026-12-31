@@ -15,6 +15,13 @@ Son güncelleme: preview-96 sonrası (Küçült, çanta yağmuru, @bahset düzel
 
 ---
 
+## 30 Aralık 2026: sıfırlanan banlı telefon (panel, sunucu ve yeni derleme)
+
+- **Kurulum bekliyor:** cihaz banı yiyen iPhone fabrika ayarlarına dönse de giremez (Apple anahtarı girilince).
+- **Kurulum bekliyor:** Android'de aynısı (Google'ın onayından sonra panelden açılır).
+- **Telefonda denenmeli:** Android'de sıfırlanan telefon Kaçak şüphesi'ne uyarı düşürür, girişi engellemez.
+- Ayrıntı ve sahiplerin yapacakları: docs/BANLI_TELEFON.md.
+
 ## 28 Aralık 2026: rakip uygulama adı geçince panele bilgi (sunucu ve panel)
 
 - Mesajda, oda sohbetinde, anda, yorumda, aile ya da ajans yazısında veya profilde rakip bir uygulamanın adı geçince
@@ -378,6 +385,7 @@ Ayrıntı: [`AILE_FAZ6.md`](AILE_FAZ6.md).
   - **Panelden bağ işaretleri (yeni APK, 21 Kasım; [`BAGLAR.md`](BAGLAR.md)):** panelde Hediyeler › Bağ işaretleri: her bağ türünün 20 seviyesine durağan resim, hareketli WebP ya da SVGA ve boyut. Yeni APK odada ve profilde tasarımı çizer (tasarım bir üst tasarıma kadar sürer); eski APK kendi işaretini çizer. Telefonda denenmeli: hareketli WebP'nin odada oynaması ve büyük boyutun yüzlere taşması.
   - Telefonda denenmeli: odadaki işaretin büyüklüğü ve "Lv" etiketinin okunması küçük ekranlı telefonlarda.
 - **Güzellik ve filtre (yeni AAB + IPA; [`GUZELLIK.md`](GUZELLIK.md)):** 40 ayar, 4 hazır set, 36 filtre; görüntülü aramada (Güzellik düğmesi), odada kamera koltuğunda (✨ ya da koltuk menüsü) ve Ayarlar › Görünüm ve erişilebilirlik'te. Herkese açık, Android ve iPhone. Kapatma: panel › Canlı ayarlar › Kapalı özellikler. Telefonda denenmeli (liste belgede).
+- **Görüntülü arama kalitesi (yeni AAB + IPA; [`ARAMA_KALITESI.md`](ARAMA_KALITESI.md)):** standart 720p'nin hız sınırı 1,7 → 2,5 Mbps; isteyen 1080p'yi kendisi seçer (aramada üst çubuktaki 720p / 1080p düğmesi, Ayarlar › Görünüm ve erişilebilirlik). Aynı düğme giden ve gelen gerçek kaliteyi gösterir. Telefonda denenmeli (liste belgede).
 - **Maske (görüntülü arama ve eşleşme, kadınlar, Android):** kendi küçük görüntüsünün altındaki **Maske** düğmesi sırayla Kapalı → Göz maskesi → Mozaik yüz → Emoji yüz yapar. Güzellik düğmesi de oraya taşındı. Seçim telefonda kalır, bir sonraki aramada da açık başlar.
   - **Yenilendi (27 Kasım 2026, sahiplerin şikâyeti: maske yüzü takip etmiyor, kayıyor, çirkin):**
     - Yüzü artık Google ML Kit buluyor. Modeli APK'nın içinde geldiği için internet gerekmez. Yüzü saniyede 25 kereye kadar arıyor ve göz noktalarını da veriyor.
@@ -908,3 +916,11 @@ Sahiplerin isteğiyle Ayarlar'dan şunlar kalktı:
   yeniden basınca "Yarım kalan fotoğraf" olarak sunulur (kırpılan yerlerde sunulmaz).
 - Kod `app/src/components/photo-picker.tsx`, `photo-grid.tsx`, `photo-cut.tsx`; testleri `app/tests/photo-grid.test.ts` ve
   `photo-ask.test.ts`. Gerçek telefonda denenmedi.
+
+## Aramada jeton bitince (31 Aralık 2026, sunucu + yeni AAB + IPA)
+
+- Gelen aramayı jetonsuz açan erkek "<ad> seni aradı · Konuşmak için jeton yükle." ve altın "Jeton yükle" düğmesini görür;
+  "Tekrar ara" çıkmaz. Süren arama ve ücretli Hemen Tanış jetondan bitince de "Jeton yükle" çıkar.
+- Jeton gelince "Jetonun hazır" açılır; "Haber ver" yayıncıya ücretsiz "Şimdi müsaitim, arayabilirsin" gönderir (arama
+  başına bir kez, 24 saat içinde). Yayıncı isterse yeniden arar. Ayrıntı: [`ARAMA_JETON.md`](ARAMA_JETON.md).
+- **Telefonda denenmeli**: gerçek satın alma, bildirim ve iPhone denenmedi.

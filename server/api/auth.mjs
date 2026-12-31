@@ -109,6 +109,7 @@ import { dayText, restoreAccount } from './account-wait.mjs';
 import { endOtherSessions } from './single-device.mjs';
 import { CREW_DEVICE_MAX } from './crew-rule.mjs';
 import { envGate } from './device-env.mjs';
+import { knowPhone, noteReturned } from './device-marks.mjs';
 import { changeTries, hashPassword, passwordMatches, passwordProblem, signInTries, takeTry } from './password.mjs';
 import { audit, deviceSignals, linkDevice, registerDevice } from './sanctions.mjs';
 import { SMS_PROVIDERS, checkByProvider, codeByProvider, sendCode, smsProvider } from './sms.mjs';
@@ -274,22 +275,24 @@ export async function withSignIn(u, q = db) {
 async function deviceOf(b) {
   const sig = deviceSignals(b);
   // platform and app go with it for the record of a refused second account (refuseSecondAccount).
-  return sig ? { ...(await registerDevice(sig)), platform: sig.platform, app: sig.app || null } : null;
+  return sig ? knowPhone({ ...(await registerDevice(sig)), platform: sig.platform, app: sig.app || null }, b) : null;
 }
 
 /**
  * Refuses a banned device before an account is made. `existing()` looks the account up without creating it: a
  * known account gets an appeal session with the refusal, so the person can read the ban and appeal it.
  */
-async function deviceGate(dev, b, existing) {
+async function deviceGate(dev, b, existing, route) {
   if (!dev) return;
-  const ban = await liveBan(db, null, dev.matched);
+  const ban = await liveBan(db, null, dev.banIds);
   if (!ban) return;
   const u = await existing();
   await audit(db, { actor: u?.id ?? null, role: 'user', action: 'sign_in', sanction: ban.id, target: u?.id ?? null, device: dev.id, result: 'blocked' });
+  await noteReturned(dev, u?.id, route, ban);
   if (!u) throw bannedError(ban);
   await linkDevice(dev, u.id);
-  throw bannedError(ban, { appealSession: await newSession(u.id, b.device, { deviceId: dev.id, scope: 'appeal' }) });
+  // A reset phone's session stands on the banned row, so the ban screen and the appeal find the ban.
+  throw bannedError(ban, { appealSession: await newSession(u.id, b.device, { deviceId: dev.returned ? ban.device_registry_id : dev.id, scope: 'appeal' }) });
 }
 
 /**
@@ -297,7 +300,7 @@ async function deviceGate(dev, b, existing) {
  * A new account (more.isNew) gets its welcome coins first (referrals.mjs), so `user` carries them.
  */
 async function signedIn(u, dev, b, more = {}, byPassword = false) {
-  const ban = await liveBan(db, u.id, dev?.matched ?? []);
+  const ban = await liveBan(db, u.id, dev?.banIds ?? []);
   if (dev) await linkDevice(dev, u.id);
   if (ban) {
     await audit(db, { actor: u.id, role: 'user', action: 'sign_in', sanction: ban.id, target: u.id, device: dev?.id ?? null, result: 'blocked' });
@@ -912,7 +915,7 @@ export const authRoutes = {
     const hash = sha(`device:${deviceKey}`);
     const find = async () => (await db.query(`SELECT * FROM users u WHERE device_key_hash = $1 AND ${canSignIn('u')}`, [hash])).rows[0] ?? null;
     const dev = await deviceOf(b);
-    await deviceGate(dev, b, find);
+    await deviceGate(dev, b, find, 'dev');
     await envGate(dev, b, find, 'dev');
     let u = await find();
     if (!u) {
@@ -949,7 +952,7 @@ export const authRoutes = {
       if (found || !validKey(b.deviceKey)) return found ?? null;
       return (await db.query(`SELECT * FROM users u WHERE device_key_hash = $1 AND phone IS NULL AND ${canSignIn('u')}`, [sha(`device:${b.deviceKey}`)])).rows[0] ?? null;
     };
-    await deviceGate(dev, b, find);
+    await deviceGate(dev, b, find, 'phone');
     await envGate(dev, b, find, 'phone');
     const { u, isNew } = await accountFor(phone, b.name, dev, b.deviceKey);
     const out = await signedIn(u, dev, b, { isNew });
@@ -984,7 +987,7 @@ export const authRoutes = {
     if (!good) throw Object.assign(new HttpError(400, 'ID, telefon numarası ya da şifre yanlış'), { extra: { code: 'wrong_password' } });
     await tried.right();
     const find = async () => (await db.query(`SELECT * FROM users u WHERE id = $1 AND ${canSignIn('u')}`, [row.id])).rows[0] ?? null;
-    await deviceGate(dev, b, find);
+    await deviceGate(dev, b, find, 'password');
     await envGate(dev, b, find, 'password');
     const u = await find();
     if (!u) throw new HttpError(404, 'Hesap bulunamadı');
@@ -1030,7 +1033,7 @@ export const authRoutes = {
     if (!u) throw over();
     const dev = await deviceOf(b);
     const find = async () => u;
-    await deviceGate(dev, b, find);
+    await deviceGate(dev, b, find, 'restore');
     await envGate(dev, b, find, 'restore');
     return signedIn(u, dev, { ...b, askRestore: false }, { isNew: false }, s.by_password);
   },
@@ -1053,7 +1056,7 @@ export const authRoutes = {
     if (!(await checkCode('email', email, code, b.challenge, clientIp(req)))) throw new HttpError(400, 'Kod yanlış');
     const dev = await deviceOf(b);
     const find = async () => (await db.query(BY_IDENTITY, ['email', email])).rows[0] ?? (await googleAccountWith(db, email)) ?? (await deviceAccountWithout(db, b.deviceKey, 'email'));
-    await deviceGate(dev, b, find);
+    await deviceGate(dev, b, find, 'email');
     await envGate(dev, b, find, 'email');
     const { u, isNew } = await accountForEmail(email, dev, b.deviceKey);
     return signedIn(u, dev, b, { isNew });
@@ -1066,7 +1069,7 @@ export const authRoutes = {
     const g = await verifyGoogleIdToken(b.idToken);
     const dev = await deviceOf(b);
     const find = async () => (await db.query(BY_IDENTITY, ['google', g.sub])).rows[0] ?? (await emailAccountFor(db, g));
-    await deviceGate(dev, b, find);
+    await deviceGate(dev, b, find, 'google');
     await envGate(dev, b, find, 'google');
     const { u, isNew } = await accountForGoogle(g, dev, b.deviceKey);
     return signedIn(u, dev, b, { isNew });
@@ -1079,7 +1082,7 @@ export const authRoutes = {
     const a = await verifyAppleIdToken(b.idToken, b.nonce);
     const dev = await deviceOf(b);
     const find = async () => (await db.query(BY_IDENTITY, ['apple', a.sub])).rows[0] ?? null;
-    await deviceGate(dev, b, find);
+    await deviceGate(dev, b, find, 'apple');
     await envGate(dev, b, find, 'apple');
     const { u, isNew } = await accountForApple(a, b.name, dev, b.deviceKey);
     return signedIn(u, dev, b, { isNew });

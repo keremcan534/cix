@@ -89,6 +89,8 @@ export type Settings = {
   /** Mesajlar's preferences (components/message-prefs): the calls I take, the messages that notify my phone. */
   voiceCalls: boolean;
   videoCalls: boolean;
+  /** "Tanışma isteği al": Hemen Tanış's card when a streamer waits (men). */
+  matchCards: boolean;
   messagePush: boolean;
   pushCloseOnly: boolean;
   /** Profil izleri: others may leave a mark on my photo (Gizlilik's "Profilime iz bırakılmasın" is its opposite). */
@@ -578,6 +580,7 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
       callsFrom: 'everyone',
       voiceCalls: true,
       videoCalls: true,
+      matchCards: true,
       messagePush: true,
       pushCloseOnly: true,
       profileMarks: true,

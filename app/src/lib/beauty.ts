@@ -47,11 +47,20 @@ export function useBeauty(): BeautyState {
 }
 export const beautyNow = () => shown;
 
+/** A slide whose end never came (the panel closed or the app left under the finger) is kept this long after its last step. */
+export const KEEP_AFTER_MS = 400;
+let keeping: ReturnType<typeof setTimeout> | undefined;
+const save = () => {
+  clearTimeout(keeping);
+  void AsyncStorage.setItem(KEY, JSON.stringify(chosen)).catch(() => {});
+};
 /** A change from the panel: on my camera at once; `keep` false while a finger is still on the slider. */
 export function changeBeauty(next: BeautyState, keep = true) {
   chosen = next;
   changed();
-  if (keep) void AsyncStorage.setItem(KEY, JSON.stringify(next)).catch(() => {});
+  if (keep) return save();
+  clearTimeout(keeping);
+  keeping = setTimeout(save, KEEP_AFTER_MS);
 }
 
 /** Whose phone this is: before a first choice a woman's camera has the light "Doğal" set, everyone else's nothing. */

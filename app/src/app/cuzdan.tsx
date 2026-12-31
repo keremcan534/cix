@@ -30,6 +30,7 @@ import { IS_DEMO } from '@/lib/build';
 import { raw, shown } from '@/lib/i18n';
 import { liveMode, liveTopup, message, refreshWallet, TEST_PACKS } from '@/lib/live';
 import { LEDGER_PAGE, useLiveLedger } from '@/lib/live/earnings';
+import { useReadyOffer } from '@/lib/live/call-ready';
 import { useServerSpendLimit } from '@/lib/live/spend-limit';
 import { coinsAddedOn, ledgerTime } from '@/lib/ledger-view';
 import { buyCoins, openShop, STORE, useShop } from '@/lib/live/billing';
@@ -98,7 +99,9 @@ export default function WalletScreen() {
   const cardOnly = CARD_WAY === 'direct';
   const cardShop = card.on && (cardOnly || way === 'card') ? card.shop : null;
 
-  const { colors } = useTheme();
+  const { colors, dark } = useTheme();
+  // The amounts of Hareketler stand straight on the daylight photo in the light theme: a deeper green and red read there.
+  const sums = dark ? { plus: colors.green, minus: colors.red } : { plus: '#166534', minus: '#A61E2A' };
   const styles = useStyles();
   // Jeton Yükle has its own night look in every colour scheme; the coin shower rests with motion reduced or effects off.
   const lux = tab === 'buy';
@@ -225,6 +228,9 @@ export default function WalletScreen() {
     else if (chosen && live && !free) buyLive(chosen.id);
     else if (chosen) buyDemo(chosen.id);
   };
+  // A streamer's call was cut because I had no coins: with coins in, and no payment or window open, "Jetonun hazır" comes
+  // in this screen's place (app/jeton-hazir).
+  useReadyOffer(live && !processing && !page && !writing, coins, () => router.replace('/jeton-hazir'));
   // The sale's terms, in the same window. The hosts and paths are the server's.
   const openSale = (title: string, url: string) => setPage({ title, url, returnPath: null });
 
@@ -324,7 +330,7 @@ export default function WalletScreen() {
                         {ledgerTime(item.createdAt)} · {item.ref}
                       </Text>
                     </View>
-                    <Text style={{ color: item.amount < 0 ? colors.red : colors.green, fontWeight: '800' }}>
+                    <Text style={{ color: item.amount < 0 ? sums.minus : sums.plus, fontWeight: '800' }}>
                       {item.amount > 0 ? '+' : ''}
                       {item.amount.toLocaleString('tr-TR')}
                     </Text>
@@ -346,7 +352,7 @@ export default function WalletScreen() {
                     {stampLabel(item.day, item.time)} · {shown(item.status)} · {item.ref}
                   </Text>
                 </View>
-                <Text style={{ color: item.amount < 0 ? colors.red : colors.green, fontWeight: '800' }}>
+                <Text style={{ color: item.amount < 0 ? sums.minus : sums.plus, fontWeight: '800' }}>
                   {item.amount > 0 ? '+' : ''}
                   {item.amount.toLocaleString('tr-TR')}
                 </Text>

@@ -53,6 +53,8 @@ kararı değiştirirlerse satır da değişir. Kişi, ajans ya da oda bilgisi ya
 - Oyun masası açıkken kazanan bandı odanın üstünde kalır, masanın altına inmez; ilk mikrofon sırası görünür.
 - Ajansta kişi seçtiren liste (Ekip › Ekibe ekle) bütün yayıncıları kapsar, ID ve adla aranır; silinmiş hesap çıkmaz.
 - Kişi kartında önce Cömertlik, sonra Yankı gelir.
+- Hemen Tanış kartı erkeği rahatsız etmez (31 Aralık 2026): odadayken ve aramadayken çıkmaz, isteyen gülen yüzden kapatır; günlük
+  sınır konmaz (sahipler: "istemeyen kapatsın"). Yayıncının çağrısı erkeğin ücretsiz hakkından gitmez, kart dakika ücretini yazar. Uygulaması kapalı olana bildirim gitmez; bildirim ancak kartın sonucu görülünce konuşulur.
 
 ## Panel
 

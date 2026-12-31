@@ -17,7 +17,7 @@ import { callGifts } from '@/lib/call-gifts';
 import { callMediaId, joinCallMedia, leaveCallMedia, setCallMic, useCallMedia, useRejoin } from '@/lib/call-media';
 import { liveCalls } from '@/lib/live';
 import { heldCall, releaseCall, useHeldCall } from '@/lib/live/call-session';
-import { callToken, currentCall, dismissCall, endCall, endText, hangUp, isOpen, otherId, stillLive, useCall, useEnding, type CallView } from '@/lib/live/one-on-one';
+import { callToken, currentCall, dismissCall, endCall, endText, endTitle, hangUp, isOpen, neverBegan, otherId, outOfCoins, stillLive, useCall, useEnding, type CallView } from '@/lib/live/one-on-one';
 import { colors, tonedSheet } from '@/theme';
 
 /** How long the "görüşme bitti" card stays. */
@@ -176,12 +176,23 @@ function EndedCall({ call }: { call: CallView }) {
       <Photo uri={call.other.avatarUrl ?? undefined} kind="face" seed={otherId(call)} style={s.endedPhoto} />
       <View style={{ flex: 1 }}>
         <Text style={s.endedName} numberOfLines={1}>
-          {call.other.name}
+          {endTitle(call)}
         </Text>
         <Text style={s.endedText} numberOfLines={2}>
-          {[endText(call), call.startedAt ? mmss(seconds) : '', earned > 0 ? `+${earned.toLocaleString('tr-TR')} 💎` : ''].filter(Boolean).join(' · ')}
+          {[endText(call), call.startedAt && !neverBegan(call) ? mmss(seconds) : '', earned > 0 ? `+${earned.toLocaleString('tr-TR')} 💎` : ''].filter(Boolean).join(' · ')}
         </Text>
       </View>
+      {call.iPay && outOfCoins(call) && (
+        <Pressable
+          onPress={() => {
+            close(call);
+            router.push('/cuzdan');
+          }}
+          style={s.topUp}
+          accessibilityRole="button">
+          <Text style={s.topUpText}>Jeton yükle</Text>
+        </Pressable>
+      )}
       <Pressable onPress={() => close(call)} hitSlop={8} style={s.x} accessibilityRole="button" accessibilityLabel="Kapat">
         <Ionicons name="close" size={20} color="#fff" />
       </Pressable>
@@ -202,5 +213,7 @@ const s = tonedSheet({
   endedPhoto: { width: 44, height: 44, borderRadius: 22 },
   endedName: { color: '#fff', fontSize: 15, fontWeight: '800' },
   endedText: { color: 'rgba(255,255,255,0.8)', fontSize: 12, marginTop: 2 },
+  topUp: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 14, backgroundColor: '#F6BD60' },
+  topUpText: { color: '#2B1B00', fontSize: 13, fontWeight: '800' },
   x: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.14)' },
 });

@@ -48,7 +48,7 @@ Bir işaretin gerçek telefonlarda da çıktığı görülürse sunucuda `STRONG
 ## Retleri görmek
 
 Panel › Şikâyet ve ceza › Yaptırımlar › Kişi: **Emülatör ve cihaz doğrulama retleri** kartı. Bugün, 7 ve 30 günde kaç ret
-(emülatör / Play Integrity), son 50 ret: saat, neden ve işaretler, giriş yolu, hesap (biliniyorsa, "Kaydı aç"), cihaz,
+(emülatör / Play Integrity / sıfırlanmış banlı telefon, docs/BANLI_TELEFON.md), son 50 ret: saat, neden ve işaretler, giriş yolu, hesap (biliniyorsa, "Kaydı aç"), cihaz,
 sürüm. Kayıt `device_env_refusals` tablosunda (göç 309; cihaz ve neden başına dakikada en çok bir satır).
 `GET /api/admin/sanctions/env-refusals` (Yaptırımlar yetkisi).
 

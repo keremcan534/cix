@@ -26,11 +26,17 @@ export type CallEndProps = {
   onClose: () => void;
   onAgain?: () => void;
   onMessage?: () => void;
-  /** Another way on (Jeton yükle, Başka biriyle tanış); `note`: what it costs, small under it. */
-  action?: { label: string; note?: string; onPress: () => void };
+  /** Another way on (Jeton yükle, Başka biriyle tanış); `note`: small under it. `lead`: the main one, above the others. */
+  action?: { label: string; note?: string; lead?: boolean; busy?: boolean; onPress: () => void };
 };
 
 export function CallEnd({ name, avatar, seed, reason, unanswered, video, duration, earned = 0, onClose, onAgain, onMessage, action }: CallEndProps) {
+  const main = action && (
+    <Pressable onPress={action.onPress} disabled={action.busy} accessibilityRole="button" style={({ pressed }) => [s.main, (pressed || action.busy) && { opacity: 0.7 }]}>
+      <Text style={s.mainText}>{action.label}</Text>
+      {!!action.note && <Text style={s.mainNote}>{action.note}</Text>}
+    </Pressable>
+  );
   return (
     <View style={s.root}>
       <LinearGradient colors={unanswered ? ['#3A1424', '#150B1C', '#0A0712'] : ['#1B2C5E', '#151233', '#0A0716']} style={StyleSheet.absoluteFill} pointerEvents="none" />
@@ -52,10 +58,12 @@ export function CallEnd({ name, avatar, seed, reason, unanswered, video, duratio
               <Ionicons name={video ? 'videocam' : 'call'} size={18} color="#fff" style={unanswered && !video ? { transform: [{ rotate: '135deg' }] } : undefined} />
             </View>
           </View>
-          <Text style={s.name} numberOfLines={1}>
+          <Text style={s.name} numberOfLines={2}>
             {name}
           </Text>
-          <Text style={s.reason}>{reason}</Text>
+          <Text style={s.reason} accessibilityLiveRegion="polite">
+            {reason}
+          </Text>
 
           {(!!duration || earned > 0) && (
             <View style={s.facts}>
@@ -67,6 +75,7 @@ export function CallEnd({ name, avatar, seed, reason, unanswered, video, duratio
         </View>
 
         <View style={s.bottom}>
+          {action?.lead && main}
           {(onAgain || onMessage) && (
             <View style={s.row}>
               {onAgain && (
@@ -75,12 +84,7 @@ export function CallEnd({ name, avatar, seed, reason, unanswered, video, duratio
               {onMessage && <Big icon="chatbubble-ellipses" label="Mesaj gönder" onPress={onMessage} />}
             </View>
           )}
-          {action && (
-            <Pressable onPress={action.onPress} accessibilityRole="button" style={({ pressed }) => [s.main, pressed && { opacity: 0.85 }]}>
-              <Text style={s.mainText}>{action.label}</Text>
-              {!!action.note && <Text style={s.mainNote}>{action.note}</Text>}
-            </Pressable>
-          )}
+          {!action?.lead && main}
           <Pressable onPress={onClose} accessibilityRole="button" style={({ pressed }) => [s.shut, pressed && { opacity: 0.8 }]}>
             <Text style={s.shutText}>Kapat</Text>
           </Pressable>

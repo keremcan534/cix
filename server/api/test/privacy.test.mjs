@@ -75,6 +75,8 @@ describe('Gizlilik ayarları', () => {
       invitesFrom: 'everyone',
       voiceCalls: true,
       videoCalls: true,
+      // Hemen Tanış (match-rings.mjs): a waiting streamer's card comes until he turns it off.
+      matchCards: true,
       messagePush: true,
       pushCloseOnly: true,
       // Otomatik mesaj (auto-chat.mjs): on, a man's start in his name on too (the owners' decision) once his app told him.

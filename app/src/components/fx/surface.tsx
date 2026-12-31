@@ -7,6 +7,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { memo, useMemo, useState, type ReactNode } from 'react';
 import { Animated, Image, Pressable, StyleSheet, View, type GestureResponderEvent, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
 
+import { backdropLook } from '@/components/fx/backdrop-look';
 import { introScreenDrawn } from '@/components/fx/intro';
 import { SkyMotion } from '@/components/fx/sky-motion';
 import { useCycle } from '@/lib/beat';
@@ -56,25 +57,18 @@ export function Gloss({ radius = 999, strength = 0.4 }: { radius?: number; stren
  * The screen's own sea photo (fx/scenes) under a veil of the background color, with a soft glow of the screen's
  * accent behind the header. The veil is thickest at the top and bottom, where headers and tab bars sit, so the
  * photo shows mostly between cards; bright photos carry a stronger `veil`. `strength` is the photo's opacity (0–1).
- * The light scheme shows the photo faintly under a paper veil, as a cool wash rather than a picture.
+ * The light scheme shows the photo's daylight version under a thin paper veil (fx/backdrop-look).
  */
 export function Backdrop({ scene, strength = 0.9 }: { scene: Scene; strength?: number }) {
   const { surface, dark } = useTheme();
-  const v = scene.veil ?? 0.18;
-  const c = surface.veil;
-  const a = (x: number) => (dark ? x : Math.min(x + 0.22, 0.94));
+  const look = backdropLook(scene, strength, dark, surface.veil);
+  const photo = <Image source={dark ? scene.photo : scene.day} onLoad={introScreenDrawn} resizeMode="cover" style={[StyleSheet.absoluteFill, { width: '100%', height: '100%', opacity: look.opacity }]} />;
   return (
     <View style={[StyleSheet.absoluteFill, { pointerEvents: 'none', overflow: 'hidden' }]}>
       {/* Its photo drawn: on the first launch, the opening over the first screen may uncover it now (components/fx/intro). */}
-      {scene.motion === 'sky' ? (
-        <SkyMotion>
-          <Image source={scene.photo} onLoad={introScreenDrawn} resizeMode="cover" style={[StyleSheet.absoluteFill, { width: '100%', height: '100%', opacity: strength * surface.photo }]} />
-        </SkyMotion>
-      ) : (
-        <Image source={scene.photo} onLoad={introScreenDrawn} resizeMode="cover" style={[StyleSheet.absoluteFill, { width: '100%', height: '100%', opacity: strength * surface.photo }]} />
-      )}
+      {scene.motion === 'sky' ? <SkyMotion>{photo}</SkyMotion> : photo}
       <LinearGradient
-        colors={[`rgba(${c},${a(scene.veilTop ?? 0.7)})`, `rgba(${c},${a(v)})`, `rgba(${c},${a(Math.min(v + 0.12, 0.9))})`, `rgba(${c},${a(0.86)})`]}
+        colors={look.colors}
         locations={[0, 0.3, 0.66, 1]}
         style={StyleSheet.absoluteFill}
       />

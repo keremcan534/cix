@@ -330,7 +330,7 @@ export function ChatThread({
   // server checks; a paid message's fee says so here).
   const canUnsend = (m: ChatMessage) =>
     real && m.fromMe && m.sid !== undefined && !m.retracted && !m.gift && !extras(m.sid)?.fee && m.paidPhoto?.state !== 'open' && !!m.at && serverNowMs() - Date.parse(m.at) < UNSEND_MS;
-  const canReply = (m: ChatMessage) => real && m.sid !== undefined && !m.retracted && !m.follow && !m.missed && !(m.paidPhoto && m.paidPhoto.state !== 'open' && !m.fromMe);
+  const canReply = (m: ChatMessage) => real && m.sid !== undefined && !m.retracted && !m.follow && !m.missed && !m.ready && !(m.paidPhoto && m.paidPhoto.state !== 'open' && !m.fromMe);
   const unsend = async (m: ChatMessage) => {
     if (m.sid === undefined) return;
     try {
@@ -933,6 +933,35 @@ const DmRow = memo(function DmRow({
         <Text style={styles.missedGo}>{item.fromMe ? 'Tekrar ara' : 'Geri ara'}</Text>
       </Pressable>
     );
+  // He has coins now and asks her to call again (the server's line): on her side a tap calls.
+  if (item.ready) {
+    const note = (
+      <>
+        <View style={[styles.missedIcon, { backgroundColor: '#22A565' }]}>
+          <Ionicons name={item.ready === 'video' ? 'videocam' : 'call'} size={14} color="#fff" />
+        </View>
+        <View style={{ flexShrink: 1 }}>
+          <Text style={[styles.followNoteText, styles.missedText]} numberOfLines={2}>
+            Şimdi müsaitim, arayabilirsin
+          </Text>
+          <Text style={styles.followNoteText} numberOfLines={1}>
+            {item.fromMe ? 'Haber verdin' : peerName} · {messageTime(item)}
+          </Text>
+        </View>
+      </>
+    );
+    if (item.fromMe) return <View style={[styles.followNote, styles.missedNote]}>{note}</View>;
+    return (
+      <Pressable
+        style={[styles.followNote, styles.missedNote]}
+        onPress={() => router.push({ pathname: '/arama/[id]', params: { id: peerId, mode: item.ready === 'video' ? 'goruntulu' : 'sesli' } })}
+        accessibilityRole="button"
+        accessibilityLabel={`${peerName}: Şimdi müsaitim, arayabilirsin. Aramak için dokun`}>
+        {note}
+        <Text style={styles.missedGo}>Ara</Text>
+      </Pressable>
+    );
+  }
   const reply = answerable ? () => acts.reply(item) : undefined;
   if (item.fromMe)
     return (

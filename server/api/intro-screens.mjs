@@ -6,8 +6,8 @@
 //
 //   GET  /api/admin/intro-screens                 → { screens, now }   every one not removed, newest first, with its
 //                                                                      state and the last 7 days' numbers
-//   POST /api/admin/intro-screens  { id?, title, eventFrom?, eventTo?, countdownTo?, countdownLabel?, link?, imageUrl?,
-//                                    art?, showText?, seconds?, skipAfter?, perDay?, startsAt?, endsAt?, enabled? }
+//   POST /api/admin/intro-screens  { id?, title, eventFrom?, eventTo?, countdownTo?, countdownLabel?,
+//                                    countdownSpot?: {x, y}|null, countdownSize?: big|small, link?, imageUrl?, art?, showText?, seconds?, skipAfter?, perDay?, startsAt?, endsAt?, enabled? }
 //                                                → { screen }          new (no id) or changed
 //   POST /api/admin/intro-screens/toggle { id, enabled }  → { screen }
 //   POST /api/admin/intro-screens/remove { id }           → { removed }
@@ -27,6 +27,7 @@ import { readStored, verifyUpload } from './media.mjs';
 const LINK = /^\/(?!\/)[A-Za-z0-9/_?=&.%-]{0,119}$/;
 const DAY_TEXT = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_BYTES = 5 * 1024 * 1024;
+const SIZES = ['big', 'small'];
 
 async function admin(req) {
   const u = await auth(req);
@@ -76,6 +77,9 @@ async function checkPoster(url) {
   if (err) throw new HttpError(400, err);
 }
 
+/** Where the countdown was dragged to (thousandths of the screen's height, 350_intro_countdown_spot.sql), or null: the old place. */
+const spotOf = (s) => (s.countdown_y === null ? null : { x: s.countdown_x, y: s.countdown_y });
+
 const view = (s, now) => ({
   id: String(s.id),
   title: s.title,
@@ -83,6 +87,8 @@ const view = (s, now) => ({
   eventTo: dayText(s.event_to),
   countdownTo: s.countdown_to?.toISOString() ?? null,
   countdownLabel: s.countdown_label,
+  countdownSpot: spotOf(s),
+  countdownSize: s.countdown_size,
   link: s.link ?? null,
   imageUrl: s.image_url ?? null,
   art: s.art ?? null,
@@ -96,15 +102,22 @@ const view = (s, now) => ({
   state: stateOf(s, now),
   updatedAt: s.updated_at.toISOString(),
 });
-/** What a phone draws. `rev` changes with every save, so a phone counts a changed one afresh. */
+/**
+ * What a phone draws. `rev` changes with every save, so a phone counts a changed one afresh. An app up to 1.2.12 knows
+ * only the big countdown in the middle: with any other choice it gets no countdownTo, so it draws none rather than one
+ * over the picture's own words. A newer app reads countdownAt.
+ */
 export const phoneView = (s) => ({
   id: String(s.id),
   rev: String(+s.updated_at),
   title: s.title,
   eventFrom: dayText(s.event_from),
   eventTo: dayText(s.event_to),
-  countdownTo: s.countdown_to?.toISOString() ?? null,
+  countdownTo: s.countdown_y === null && s.countdown_size === 'big' ? (s.countdown_to?.toISOString() ?? null) : null,
+  countdownAt: s.countdown_to?.toISOString() ?? null,
   countdownLabel: s.countdown_label,
+  countdownSpot: spotOf(s),
+  countdownSize: s.countdown_size,
   link: s.link ?? null,
   imageUrl: s.image_url ?? null,
   art: s.art ?? null,
@@ -148,6 +161,15 @@ async function fieldsOf(b, prev) {
   if (eventFrom && eventTo && eventTo < eventFrom) throw new HttpError(400, 'Etkinliğin bitiş günü başlangıcından önce olamaz');
   const countdownTo = has('countdownTo') ? timeOf(b.countdownTo, 'Geri sayım') : (prev?.countdown_to ?? null);
   const countdownLabel = has('countdownLabel') ? text(b.countdownLabel ?? '', 0, 40, 'Geri sayım yazısı') : (prev?.countdown_label ?? '');
+  let countdownX = prev?.countdown_x ?? null;
+  let countdownY = prev?.countdown_y ?? null;
+  if (has('countdownSpot')) {
+    countdownX = b.countdownSpot === null ? null : int(b.countdownSpot?.x, -500, 500);
+    countdownY = b.countdownSpot === null ? null : int(b.countdownSpot?.y, 0, 1000);
+    if (b.countdownSpot !== null && (countdownX === null || countdownY === null)) throw new HttpError(400, 'Geri sayımın yeri ekranın içinde olmalı');
+  }
+  const countdownSize = has('countdownSize') ? b.countdownSize : (prev?.countdown_size ?? 'big');
+  if (!SIZES.includes(countdownSize)) throw new HttpError(400, 'Geri sayım büyük ya da küçük olabilir');
   let link = prev?.link ?? null;
   if (has('link')) {
     link = b.link === null || b.link === '' ? null : typeof b.link === 'string' && LINK.test(b.link.trim()) ? b.link.trim() : undefined;
@@ -177,7 +199,7 @@ async function fieldsOf(b, prev) {
   if (startsAt && endsAt && endsAt <= startsAt) throw new HttpError(400, 'Bitiş başlangıçtan sonra olmalı');
   if (has('endsAt') && endsAt && endsAt <= new Date() && (!prev || +endsAt !== +(prev.ends_at ?? 0))) throw new HttpError(400, 'Bitiş geçmişte olamaz');
   const enabled = has('enabled') ? b.enabled === true : (prev?.enabled ?? false);
-  return { title, eventFrom, eventTo, countdownTo, countdownLabel, link, imageUrl, art, showText, seconds, skipAfter, perDay, startsAt, endsAt, enabled };
+  return { title, eventFrom, eventTo, countdownTo, countdownLabel, link, imageUrl, art, showText, seconds, skipAfter, perDay, startsAt, endsAt, enabled, countdownX, countdownY, countdownSize };
 }
 
 /** One person's view, tap or skip counts once a day (in memory: a restart may count one twice). */
@@ -221,19 +243,20 @@ export const introRoutes = {
     const prev = id ? (await db.query('SELECT * FROM intro_screens WHERE id = $1 AND removed_at IS NULL', [id])).rows[0] : null;
     if (id && !prev) throw new HttpError(404, 'Açılış ekranı bulunamadı');
     const f = await fieldsOf(b, prev);
-    const vals = [f.title, f.eventFrom, f.eventTo, f.countdownTo, f.countdownLabel, f.link, f.imageUrl, f.art, f.showText, f.seconds, f.skipAfter, f.perDay, f.startsAt, f.endsAt, f.enabled, me.id];
+    const vals = [f.title, f.eventFrom, f.eventTo, f.countdownTo, f.countdownLabel, f.link, f.imageUrl, f.art, f.showText, f.seconds, f.skipAfter, f.perDay, f.startsAt, f.endsAt, f.enabled, me.id, f.countdownX, f.countdownY, f.countdownSize];
     const row = (
       prev
         ? await db.query(
             `UPDATE intro_screens SET title = $1, event_from = $2, event_to = $3, countdown_to = $4, countdown_label = $5, link = $6, image_url = $7, art = $8,
                show_text = $9, seconds = $10, skip_after = $11, per_day = $12, starts_at = $13, ends_at = $14, enabled = $15,
-               first_on_at = coalesce(first_on_at, CASE WHEN $15 THEN now() END), updated_by = $16, updated_at = now() WHERE id = $17 RETURNING *`,
+               first_on_at = coalesce(first_on_at, CASE WHEN $15 THEN now() END), updated_by = $16, countdown_x = $17, countdown_y = $18, countdown_size = $19,
+               updated_at = now() WHERE id = $20 RETURNING *`,
             [...vals, id],
           )
         : await db.query(
             `INSERT INTO intro_screens (title, event_from, event_to, countdown_to, countdown_label, link, image_url, art, show_text, seconds, skip_after, per_day,
-               starts_at, ends_at, enabled, first_on_at, created_by, updated_by)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15, CASE WHEN $15 THEN now() END, $16, $16) RETURNING *`,
+               starts_at, ends_at, enabled, first_on_at, created_by, updated_by, countdown_x, countdown_y, countdown_size)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15, CASE WHEN $15 THEN now() END, $16, $16, $17, $18, $19) RETURNING *`,
             vals,
           )
     ).rows[0];

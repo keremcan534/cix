@@ -10,6 +10,7 @@ import { ChoiceChips, ListBlock, ListGroup, ListRow, ListSwitch } from '@/compon
 import { AdConsentSwitch } from '@/components/ad-consent';
 import { useBeautyOffered } from '@/components/beauty/gate';
 import { BeautyStudio } from '@/components/beauty/studio';
+import { CallQualityChips, useQualityNote } from '@/components/call-quality-sheet';
 import { LicensesSheet } from '@/components/licenses-sheet';
 import { Avatar, Header } from '@/components/ui';
 import { userById } from '@/data/mock';
@@ -124,6 +125,17 @@ function AppearancePicker() {
         options={APPEARANCE.map(([v, label, icon]) => [v, label, <Ionicons key={v} name={icon} size={14} color={settings.appearance === v ? t.colors.text : t.colors.textDim} />])}
         onChange={(v) => setSetting('appearance', v)}
       />
+    </ListBlock>
+  );
+}
+
+function CallQualityPicker() {
+  const note = useQualityNote();
+  const styles = useStyles();
+  return (
+    <ListBlock title="Görüntülü aramada kameran">
+      <CallQualityChips />
+      <Text style={styles.blockHint}>{note ?? '1080p daha net görünür; daha çok internet harcar, telefonu daha çok ısıtır.'}</Text>
     </ListBlock>
   );
 }
@@ -316,6 +328,8 @@ export default function SettingsScreen() {
           footer={live ? 'Engellediklerin sana hiç ulaşamaz.' : undefined}
         >
           {/* Koruma off and the threshold are kept on the server; they are set on Benim Koruma (app/koruma). */}
+          {/* Hemen Tanış's card when a streamer waits: the same switch as the smiley's (components/message-prefs). */}
+          {live && me.gender === 'Erkek' && <PrivacyToggle k="matchCards" icon="heart-outline" title="Tanışma isteği al" subtitle="Kapalıyken “Biri seninle tanışmak istiyor” kartı çıkmaz." />}
           {live && <ListRow icon="shield-half-outline" title="Koruma" subtitle="Korumayı kapat ya da koruma alanı eşiğini ayarla." onPress={() => router.push({ pathname: '/koruma', params: { ayar: '1' } })} />}
           {/* Profil izleri (server/api/privacy.mjs marksFrom): a gift that leaves a mark from anyone else is refused before
               any coin moves. "Yalnız takip ettiklerim" is the default, also for whoever never chose. */}
@@ -391,6 +405,7 @@ export default function SettingsScreen() {
           <LanguagePicker />
           <AppearancePicker />
           {beautyOffered && <ListRow icon="sparkles-outline" title="Güzellik ve filtre" subtitle="Görüntülü aramada ve odada kameran. Önce burada dene." onPress={() => setBeautyOpen(true)} />}
+          <CallQualityPicker />
           <Toggle k="haptics" icon="pulse-outline" title="Dokunuş titreşimi" />
           <Toggle k="reduceMotion" icon="contrast-outline" title="Hareketi azalt" subtitle="Geçişler ve titreşimli efektler sadeleştirilir." />
           <Toggle k="lowData" icon="cellular-outline" title="Düşük veri modu" subtitle="Düşük çözünürlük, otomatik oynatma kapalı." />

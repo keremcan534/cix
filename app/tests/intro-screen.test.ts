@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 
 import { READY_ART } from '../../server/api/intro-rules.mjs';
-import { INTRO_ARTS, afterShown, countdownText, daysText, introOf, mayShow, pickIntro, shownOf, trDay, type IntroScreen } from '@/lib/intro-screen';
+import { INTRO_ARTS, afterShown, countdownText, daysText, introOf, mayShow, pickIntro, shownOf, spotCorner, spotScale, trDay, type IntroScreen } from '@/lib/intro-screen';
 
 const answer = {
   id: '7',
@@ -18,6 +18,8 @@ const answer = {
   eventTo: '2026-12-26',
   countdownTo: '2026-12-01T17:00:00.000Z',
   countdownLabel: 'Başlangıca kalan',
+  countdownSpot: null,
+  countdownSize: 'big',
   link: '/?etkinlik=12',
   imageUrl: null,
   art: 'sahne',
@@ -42,6 +44,32 @@ describe('Açılış ekranı', () => {
     // Out-of-range numbers fall back to safe ones; Atla never waits past the end.
     const odd = introOf({ ...answer, seconds: 99, skipAfter: 12, perDay: -1, link: '//evil.example', countdownTo: 'yarın' });
     assert.deepEqual([odd?.seconds, odd?.skipAfter, odd?.perDay, odd?.link, odd?.countdownTo], [5, 5, 0, null, null]);
+  });
+
+  test('geri sayımın yeri ve boyu; eski sunucu ve saklı eski cevap eski yerinde büyük kalır', () => {
+    const at = '2027-01-01T21:00:00.000Z';
+    const s = introOf({ ...answer, countdownTo: null, countdownAt: at, countdownSpot: { x: -40, y: 830 }, countdownSize: 'small' });
+    assert.deepEqual([s?.countdownTo, s?.countdownSpot, s?.countdownSize], [at, { x: -40, y: 830 }, 'small']);
+    // Kept on the phone and read back: the same.
+    assert.deepEqual(introOf(JSON.parse(JSON.stringify(s))), s);
+    assert.equal(introOf({ ...answer, countdownAt: null })?.countdownTo, null);
+    const { countdownSpot: _p, countdownSize: _s, ...old } = answer;
+    assert.deepEqual([introOf(old)?.countdownSpot, introOf(old)?.countdownSize, introOf(old)?.countdownTo], [null, 'big', answer.countdownTo]);
+    for (const countdownSpot of [{ x: 0 }, { x: 0, y: 2000 }, { x: 'a', y: 1 }, { x: NaN, y: 1 }, 'orta', 5]) assert.equal(introOf({ ...answer, countdownSpot })?.countdownSpot, null);
+    assert.equal(introOf({ ...answer, countdownSize: 7 })?.countdownSize, 'big');
+  });
+
+  test('geri sayım sürüklendiği yerde: görselin aynı noktasında, ekrandan taşmaz', () => {
+    const none = { top: 0, bottom: 0 };
+    const box = { width: 100, height: 60 };
+    assert.deepEqual(spotCorner({ x: 0, y: 500 }, { width: 390, height: 844 }, box, none), { left: 145, top: 392 });
+    // A shorter, wider screen shows more of the picture's sides: the same distance from the middle, by height.
+    const mid = (w: number, h: number) => (spotCorner({ x: 100, y: 500 }, { width: w, height: h }, box, none).left + 50 - w / 2) / h;
+    assert.ok(Math.abs(mid(390, 844) - 0.1) < 1e-9 && Math.abs(mid(412, 732) - 0.1) < 1e-9);
+    const corner = (x: number, y: number) => spotCorner({ x, y }, { width: 320, height: 568 }, box, { top: 24, bottom: 34 });
+    assert.deepEqual(corner(-500, 0), { left: 8, top: 32 });
+    assert.deepEqual(corner(500, 1000), { left: 212, top: 466 });
+    assert.deepEqual([spotScale(844), spotScale(932), spotScale(422)], [1, 1, 0.5]);
   });
 
   test('hazır görseller sunucununkiyle aynı ve uygulamanın içinde', () => {

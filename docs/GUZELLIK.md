@@ -18,7 +18,10 @@ hâlini gösterir: yalnız sana, karşı tarafın görüntüsü değişmez. **S�
 
 ## Kurallar
 
-- Seçim yalnız telefonda durur (`similarclub:beauty:v2`). Eski düğmenin seçimi taşınır: Kapalı → kapalı, Hafif → Doğal,
+- Seçim yalnız telefonda durur (`similarclub:beauty:v2`): her ayar, filtre, her filtrenin ve her hazır setin gücü. Uygulama
+  kapanınca, oda ya da koltuk değişince, kamera kapanıp açılınca ve hesap değişince aynı seçim gelir; kamera kendiliğinden açılmaz.
+  Panelin önizleme kamerası da `openCamera` ile açılır; kitaplığın kendi `mediaDevices` nesnesinden açılan kamera efektsiz kalır.
+- Eski düğmenin seçimi taşınır: Kapalı → kapalı, Hafif → Doğal,
   Orta → Taze, Güçlü → Işıltılı.
 - Hiç seçim yapmamış kadınlarda **Doğal** açık başlar (eskiden de "Hafif" açık başlıyordu); herkes için panel var,
   ötekilerde kapalı başlar.
@@ -60,6 +63,8 @@ Filtrelerin küçük resimleri de aynı renk tablosuyla, üretilmiş bir portred
 
 ## Telefonda denenecekler
 
+0. Hatırlama, Android ve iPhone: filtre ve ayar seç, uygulamayı kapat aç. Ayarlar › Güzellik ve filtre'de kendi kameran seçiminle mi
+   geliyor? Odada kamerayı aç, kapat aç, koltuktan inip bin, başka odaya geç; görüntülü ara: hiçbirinde yeniden ayarlamadan aynı mı?
 1. Görüntülü arama, iki telefon: panelden her sekmede birkaç ayar; karşı taraf aynısını görüyor mu, Karşılaştır'ı görmüyor mu?
 2. Başı hızlı çevir, gözlük tak, elini yüzünün önünden geçir, ışığı kıs: yüzün kenarında titreme var mı?
 3. Kamerayı çevir, telefonu yan çevir, aramayı arka plana alıp dön.

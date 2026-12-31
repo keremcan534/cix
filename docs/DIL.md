@@ -9,7 +9,7 @@ hep Türkçe açılır**.
 
 1. Ayarlar › Görünüm ve erişilebilirlik › **Dil**'de seçilen dil (telefonda `dil.txt` dosyasında durur).
 2. Türkiye saatinde olan ya da bölgesi Türkiye olan telefon: Türkçe (telefonun dili ne olursa olsun).
-3. Azerbaycan saatinde olan ya da bölgesi Azerbaycan olan telefon: Azerbaycanca.
+3. Azerbaycan saatinde olan ya da bölgesi Azerbaycan olan telefon: Azerbaycan Türkçesi (`az`, ə ile yazılır).
 4. Telefonun dillerinden uygulamada olan ilki (Almanya'daki Türkçe telefon Türkçe açılır).
 5. İngilizce.
 
