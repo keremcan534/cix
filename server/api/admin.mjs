@@ -21,6 +21,7 @@
 //     (the app takes it once, PATCH /api/me; owners, 18 Dec 2026: streamers who entered it wrong ask support). The
 //     app's checks (social.mjs checkBirthDate), a reason of 5–300 characters, the old and new date audited
 //     ('birth_date_fix'). Not one of your own accounts; a staff account's only from higher up (sanctions.mjs staffRank).
+//     A Süper yönetici (panel.mjs superAdmin) corrects anyone's, another one's and their own too (owner, 31 Dec 2026).
 //   GET  /api/admin/users/gender?id=  → { gender, to, blocks, notes }   what changing the gender would do (the panel's
 //     confirm shows it): blocks refuse it, notes are what the person loses or keeps.
 //   POST /api/admin/users/gender { id, gender, reason }  → { gender, before }   corrects the gender (Erkek / Kadın; the
@@ -30,8 +31,8 @@
 //     women's face rule (woman-rule.mjs) holds as for anyone. Audited 'gender_fix'.
 //   POST /api/admin/users/name { id, name, reason }  → { name, before }   changes the profile name (owners, 21 Dec 2026:
 //     an offensive or nonsense one), 1–40 characters; audited 'name_fix'. The person may change it again in the app.
-//   All three as the birth date: admins only, a reason of 5–300 characters, not your own account, staff's only from
-//   higher up.
+//   Both: admins only, a reason of 5–300 characters, not your own account, staff's only from higher up (correctable; the
+//   Süper yönetici too, unlike the birth date).
 // The search also takes a number (public-no.mjs whoIs): someone's own (their profile's ID and their room's), a special
 // ID, or an older app's 8-digit room ID, of a room closed since too: that person is listed.
 // A staff account and your own can't be deleted here. `tests: true` deletes the accounts smoke-test.mjs makes:
@@ -44,7 +45,7 @@ import { womanSql } from './woman-rule.mjs';
 import { STAFF_RANK, applySanction, audit, liftSanction, mayLift, permsOf, staffActor, staffRank } from './sanctions.mjs';
 import { checkBirthDate, eraseAccount } from './social.mjs';
 import { syncWoman } from './verify.mjs';
-import { isPanelActor, ownAccounts, panelDetail } from './panel.mjs';
+import { isPanelActor, ownAccounts, panelDetail, superAdmin } from './panel.mjs';
 import { removeFiles, removeUserFiles } from './media.mjs';
 import { announceRoom } from './live.mjs';
 import { ROOM_MAX_LEVEL, liveKitName, roomCode, roomLevel } from './rooms.mjs';
@@ -377,14 +378,16 @@ export const adminRoutes = {
     const age = checkBirthDate(birthDate);
     const reason = typeof b.reason === 'string' ? b.reason.trim().replace(/\s+/g, ' ') : '';
     if (reason.length < 5 || reason.length > 300) throw new HttpError(400, 'Gerekçe 5–300 karakter olmalı');
-    if (ownAccounts(me).includes(id)) throw new HttpError(409, 'Kendi hesabının doğum tarihini düzeltemezsin; başka bir yetkili düzeltsin');
+    // Nobody stands above a Süper yönetici, so the two rules below would leave their accounts with no one to correct them.
+    const top = superAdmin(me);
+    if (!top && ownAccounts(me).includes(id)) throw new HttpError(409, 'Kendi hesabının doğum tarihini düzeltemezsin; başka bir yetkili düzeltsin');
     const before = await tx(async (c) => {
       // As text: pg reads a date as local midnight, which toISOString can put on the day before.
       const t = (await c.query("SELECT role, to_char(birth_date, 'YYYY-MM-DD') AS birth FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE", [id])).rows[0];
       if (!t || isPanelActor(id)) throw new HttpError(404, 'Kullanıcı bulunamadı');
-      // A staff account: only from higher up (an app admin's from nobody here).
+      // A staff account: only from higher up (an app admin's from a Süper yönetici).
       const rank = t.role === 'admin' ? STAFF_RANK.super_admin : t.role === 'moderator' ? STAFF_RANK.moderator : 0;
-      if (rank && staffRank(me) <= rank) throw new HttpError(403, 'Kendi yetki seviyende veya üstündeki birinin doğum tarihini düzeltemezsin');
+      if (!top && rank && staffRank(me) <= rank) throw new HttpError(403, 'Kendi yetki seviyende veya üstündeki birinin doğum tarihini düzeltemezsin');
       const old = t.birth ?? null;
       if (old === birthDate) throw new HttpError(400, 'Doğum tarihi zaten bu');
       await c.query('UPDATE users SET birth_date = $2 WHERE id = $1', [id, birthDate]);
