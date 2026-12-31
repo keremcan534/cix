@@ -8,7 +8,7 @@ import { Image, Pressable, ScrollView, View, type ScrollViewInstance } from 'rea
 import { ICONS, LOOK_ART } from '@/components/beauty/art';
 import { BeautySlider } from '@/components/beauty/slider';
 import { Text } from '@/components/text';
-import { EMPTY, GROUPS, ITEMS, itemOf, LOOK_GROUPS, LOOKS, lookOf, lookStrength, SETS, setOf, withLook, withLookStrength, withSet, withValue, type BeautyId, type BeautyState, type LookId, type SetId } from '@/lib/beauty-core';
+import { EMPTY, GROUPS, ITEMS, itemOf, LOOK_GROUPS, LOOKS, lookOf, lookStrength, SETS, setOf, setStrength, withLook, withLookStrength, withSet, withSetStrength, withValue, type BeautyId, type BeautyState, type LookId, type SetId } from '@/lib/beauty-core';
 import { tapHaptic } from '@/lib/haptics';
 import { colors, tonedSheet } from '@/theme';
 
@@ -34,7 +34,7 @@ export function BeautyPanel({ state, onChange, onCompare }: { state: BeautyState
   // A set's slider keeps the finger's own number: two strengths can round to the same settings.
   const [setAt, setSetAt] = useState(100);
   const slider = set
-    ? { name: SETS.find((x) => x.id === set)!.name, value: ready?.id === set ? (withSet(state, set, setAt).values.smooth === state.values.smooth ? setAt : ready.strength) : setAt, both: false, move: (v: number, done: boolean) => (setSetAt(v), onChange(withSet(state, set, v), done)) }
+    ? { name: SETS.find((x) => x.id === set)!.name, value: ready?.id === set ? (withSet(state, set, setAt).values.smooth === state.values.smooth ? setAt : ready.strength) : setAt, both: false, move: (v: number, done: boolean) => (setSetAt(v), onChange(withSetStrength(state, set, v), done)) }
     : item
       ? { name: item.name, value: state.values[item.id] ?? 0, both: !!item.both, move: (v: number, done: boolean) => onChange(withValue(state, item.id, v), done) }
       : look
@@ -57,8 +57,9 @@ export function BeautyPanel({ state, onChange, onCompare }: { state: BeautyState
       return onChange({ ...state, values: EMPTY.values }, true);
     }
     setPick({ set: id });
-    setSetAt(100);
-    onChange(withSet(state, id), true);
+    const strength = setStrength(state, id);
+    setSetAt(strength);
+    onChange(withSet(state, id, strength), true);
   };
   const onLook = (id: LookId | null) => (tapHaptic(), onChange(withLook(state, id), true));
 
