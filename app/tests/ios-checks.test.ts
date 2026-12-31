@@ -58,7 +58,7 @@ describe('iPhone denetimi', () => {
   test('zorunlu güncelleme iPhone’u yalnız App Store sayfasına gönderir', () => {
     const rc = src('components/remote-control.tsx');
     assert.match(rc, /if \(Platform\.OS === 'ios' && !config\.updateUrlIos\) return null;/);
-    assert.match(rc, /Platform\.OS === 'ios' \? config\.updateUrlIos : config\.updateUrl/);
+    assert.match(rc, /requiredUpdateUrl\(Platform\.OS, config\)/);
   });
 
   test('iPad: yalnız iPhone uygulaması (dikey ekran, iPad incelemesi yok)', () => {

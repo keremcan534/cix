@@ -7,14 +7,15 @@
 // tab shows only when all of these hold:
 //   - the server offers it (the panel's switch "Uygulamada kredi kartı", off by default; GET /api/wallet/card-store),
 //   - this is the Android app with Google Play, and Play allows it (lib/live/play-store playChoice).
-// No address is in the app: the server gives the payment page with the order. iPhone: never (the App Store has no such
-// program in Türkiye).
+// No address is in the app: the server gives the payment page with the order. iPhone: only the build the owners sign
+// themselves (lib/card-choice cardWayOf), where there is no store to ask; never in the App Store's or TestFlight's (the
+// App Store has no such program in Türkiye).
 import { useSyncExternalStore } from 'react';
 import { Platform } from 'react-native';
 
 import * as api from '@/lib/api';
 import { liveMode, message, refreshWallet } from '@/lib/live';
-import { CARD_OFF, cardStoreOf, type CardStore } from '@/lib/card-choice';
+import { CARD_OFF, cardFrom, cardStoreOf, cardWayOf, type CardStore } from '@/lib/card-choice';
 import { payOutcome, type CardOrder, type CardPick, type PayOutcome } from '@/lib/card-pay';
 import { playChoice, playPayToken } from '@/lib/live/play-store';
 
@@ -22,6 +23,9 @@ import { playChoice, playPayToken } from '@/lib/live/play-store';
 export type CardPayment = { no: string; checkoutUrl: string; returnPath: string };
 /** What "Kartla öde" ends in: the page to show, given up at Google's screen (nothing to say), or a sentence to show. */
 export type CardStart = { kind: 'pay'; payment: CardPayment } | { kind: 'closed' } | { kind: 'failed'; message: string };
+
+/** How this build takes a card, null when it never does. */
+export const CARD_WAY = cardWayOf(Platform.OS);
 
 let state: CardStore = CARD_OFF;
 const listeners = new Set<() => void>();
@@ -39,12 +43,11 @@ export const useCardStore = () => useSyncExternalStore(subscribe, () => state, (
 let reading: Promise<void> | null = null;
 /** Asks the server and Play again (when Jeton Yükle opens). Off on any doubt. */
 export function refreshCardStore(): Promise<void> {
-  const android = Platform.OS === 'android';
-  if (!liveMode() || !android) return Promise.resolve(set(CARD_OFF));
+  if (!liveMode() || !CARD_WAY) return Promise.resolve(set(CARD_OFF));
   reading ??= (async () => {
     const shop = await api.cardShop().catch(() => null);
     // Play's program is switched on only once the server offers the option.
-    set(cardStoreOf(shop, android, shop ? await playChoice().catch(() => null) : null));
+    set(cardStoreOf(shop, CARD_WAY, shop && CARD_WAY === 'play' ? await playChoice().catch(() => null) : null));
   })().finally(() => (reading = null));
   return reading;
 }
@@ -55,17 +58,17 @@ const keyOf = (p: CardPick) => [p.code, p.coins, p.bonusCoins, p.priceKurus].joi
 const still = (o: CardOrder | null) => o?.status === 'pending' || o?.status === 'created';
 
 let starting = false;
-/** "Kartla öde": Play's token and information screen, then the server's order and its payment page. */
+/** "Kartla öde": Play's token and information screen (not on our own iPhone build), then the server's order and its payment page. */
 export async function startCardPayment(pick: CardPick): Promise<CardStart> {
-  if (!state.on || starting) return { kind: 'closed' };
+  if (!state.on || !CARD_WAY || starting) return { kind: 'closed' };
   starting = true;
   try {
     const key = keyOf(pick);
     if (left?.key === key && still(await api.cardOrderNow(left.payment.no).catch(() => null))) return { kind: 'pay', payment: left.payment };
     left = null;
-    const token = await playPayToken();
-    if (!token) return { kind: 'closed' };
-    const payment = await api.cardOrder(token, pick, state.shop.legal.version, api.newRef());
+    const from = cardFrom(CARD_WAY, CARD_WAY === 'play' ? await playPayToken() : null);
+    if (!from) return { kind: 'closed' };
+    const payment = await api.cardOrder(from, pick, state.shop.legal.version, api.newRef());
     left = { key, payment };
     return { kind: 'pay', payment };
   } catch (e) {

@@ -238,8 +238,8 @@ Her değişiklik, gerekçesiyle uygulamanın denetim kaydına (`audit_events`, `
 ## Google Play ve App Store
 
 Web mağazası kendi kanalından (WhatsApp, site, sosyal medya) duyurulur. Uygulama içinde "web'den daha ucuz al" gibi bir
-söz olmamalı. APK'da web mağazasının adresi, yolu ya da çerezi geçmez (`app/tests/web-store-link.test.ts`); iPhone'da
-hiçbir zaman bağlantı yok.
+söz olmamalı. APK'da web mağazasının adresi, yolu ya da çerezi geçmez (`app/tests/web-store-link.test.ts`); App Store ve
+TestFlight derlemesinde kartla ödeme de bağlantı da hiçbir zaman yok (kendi imzaladığımız iPhone sürümü aşağıda).
 
 ### Uygulamadan kartla alma (Android, Türkiye, varsayılan kapalı)
 
@@ -255,7 +255,7 @@ policy", tarih satırı "December 31, 2026 | KR, TR, ZA"). Düz bir bağlantı *
    sayıları mağazanın kendi ayarından gelir. `inApp=1` göndermeyen eski sürümler `{ on: false }` alır: bağlantıyla dışarı
    çıkan eski düğme görünmez. Uygulama ayrıca Google Play'e sorar (`isBillingProgramAvailableAndroid('billing-choice')`,
    `getBillingChoiceInfoAndroid`): kişi için program açık, uygulama içi ödeme izinli ve ekran "developer-rendered" değilse
-   sekme görünmez, ekran yalnız Google Play ile çalışır. iPhone'da hiç görünmez.
+   sekme görünmez, ekran yalnız Google Play ile çalışır. App Store ve TestFlight sürümünde hiç görünmez.
    Dokuzdan çok paket varsa son üçü "Diğer 3 paketi göster"in altında bekler (`lib/coin-shop-look.ts` `shelved`).
    **Popüler** şeridi (iki sekmede de aynı) elle yazılmaz: `pack-popular.mjs` gerçek satışları saatte bir sayar (son 30 gün;
    Google Play, App Store, kart ve Coins Bank'ın tam o miktardaki satışları birlikte) ve en çok **kişinin** aldığı iki
@@ -275,6 +275,14 @@ policy", tarih satırı "December 31, 2026 | KR, TR, ZA"). Düz bir bağlantı *
    (`externalTransactions`, iade `:refund`; `server/api/web-store-google.mjs`). Google **24 saat** içinde rapor istiyor:
    hata olursa uzlaştırma turu yeniden dener; panelde `google: { on, reported, waiting, failing }` sayıları görünür.
    Tutar KDV'siz ve vergi ayrı (`priceMicros` / `taxMicros`, TRY, `regionCode: TR`).
+
+**Kendi imzaladığımız iPhone sürümü** (sahiplerin isteği, 31 Aralık 2026): `similarclub.online/iphone`'dan kurulan sürümün
+arkasında mağaza yok, App Store ödemesi orada çalışmıyor (31 Aralık 2026'ya kadar iPhone'dan tek satış olmadı). Bu sürümde
+Jeton Yükle, panelin **Uygulamada kredi kartı** düğmesi açıkken doğrudan kartla açılır; sekme satırı yoktur. Düğme kapanınca
+eski App Store ekranına döner. Google'a sorulmaz, jeton istenmez, sipariş `ext_token` taşımaz ve Google'a bildirilmez; paketler,
+hediyeler, sınırlar, risk ve ülke kuralları aynıdır. Uygulama siparişi `platform: 'ios', build: 'direct'` ile verir. Ayrımı
+derleme yapar: yalnız `.github/workflows/ios.yml` `EXPO_PUBLIC_IOS_DIRECT=1` koyar. `testflight.yml`'a **konmaz**: Apple
+reddeder (`app/tests/card-store.test.ts` bunu denetler). `/link` yolu iPhone'a kapalıdır.
 
 **Sahiplerin yapacakları (31 Aralık'tan sonra):** Play Console › Hesabı yönet › Play uygulama ayarları › Para kazanma
 ayarları › **Billing choice** kaydı ve şartların kabulü; ekran türü **developer-rendered**, ödeme yeri **uygulama içi**; sipariş
