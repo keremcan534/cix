@@ -335,6 +335,8 @@ function UserProfile() {
   useLooks(serverId && !isMe ? [serverId] : [], live);
   // Live mode: someone else's look (their frame, VIP level and special ID).
   const look = live && !isMe ? lookOf(serverId) : undefined;
+  // The Abonelik's badge: mine while it runs, someone else's as the server says.
+  const subBadge = isMe ? hasPerkLive(liveLevels, 'sub_badge', { sub: vipDays > 0 }) : look?.sub === true;
   // Hareketli profil fotoğrafı: mine as the server keeps it (shown only while my Rütbe gives it).
   const myMoving = useMyAnimatedAvatar(live && isMe);
   // Their Rütbe badge and name style as the server says others see them (mine the same way).
@@ -966,6 +968,7 @@ function UserProfile() {
                 hideWealth={levels.wealth === null || (isMe && myHidden.wealth)}
                 hideCharm={levels.charm === null || (isMe && myHidden.charm)}
                 link={isMe ? 'mine' : 'theirs'}
+                sub={subBadge}
               />
             )}
             {isMe ? <VipTitle level={vipLevel} /> : look?.vipLevel ? <VipTitle level={look.vipLevel} /> : user.vip && <VipBadge />}

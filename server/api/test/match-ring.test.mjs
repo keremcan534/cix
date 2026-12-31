@@ -178,16 +178,17 @@ describe('Hemen Tanış çağrısı: kime gider', () => {
     ln.close();
   });
 
-  test('bekleyen kadın varsa hemen eşleşir, kimseye çalmaz; bekleyen kadının sırası da kimseye çalmaz', async () => {
+  test('bekleyen kadın varsa hemen eşleşir, kimseye çalmaz; bekleyen kadının sırası yayıncılara çalmaz (erkeklere: match-ring-men.test.mjs)', async () => {
     await fresh();
     const m = await man();
     const [waiting, other] = [await star('Bekleyen'), await star('Diğer')];
     const l = await line(other);
     assert.equal((await ok(join(waiting), 'kadın bekler')).state, 'waiting');
+    assert.deepEqual(await rings(other), []);
     assert.equal((await ok(join(m), 'erkek')).state, 'matched');
     await sleep(150);
     assert.equal(l.seen(true).length, 0);
-    assert.equal((await q('SELECT count(*)::int AS n FROM match_rings WHERE user_id = ANY($1::uuid[])', [[m.user.id, waiting.user.id]]))[0].n, 0);
+    assert.equal((await q('SELECT count(*)::int AS n FROM match_rings WHERE user_id = $1', [m.user.id]))[0].n, 0);
     l.close();
   });
 });

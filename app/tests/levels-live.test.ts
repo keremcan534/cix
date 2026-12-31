@@ -69,7 +69,7 @@ const today = () => ({
   },
   sub: {
     plans: VIP_PLANS.map((p) => ({ productId: `vip_${p.days}d`, days: p.days, label: p.label, tl: p.tl, was: p.was })),
-    perks: [{ key: 'visitors', from: 1 }, { key: 'hide_levels', from: 1 }],
+    perks: [{ key: 'visitors', from: 1 }, { key: 'hide_levels', from: 1 }, { key: 'auto_messages', from: 1 }, { key: 'sub_badge', from: 1 }],
   },
   room: { points: [...ROOM_XP_THRESHOLDS] },
 });
@@ -258,6 +258,8 @@ describe('Rütbe paketleri ve hakları', () => {
     assert.equal(hasPerkLive(null, 'room_password', { sub: true }), false);
     assert.equal(hasPerkLive(null, 'hide_levels', { sub: true }), true);
     assert.equal(hasPerkLive(null, 'visitors', { svipLevel: 9 }), false);
+    assert.equal(hasPerkLive(null, 'auto_messages', { svipLevel: 9, nobleTier: 5 }), false, 'yalnız abone');
+    assert.equal(hasPerkLive(null, 'auto_messages', { sub: true }), true);
     // The panel moved the lock to VIP 3 and Kont, and took hide_levels off the Abonelik.
     const l = {
       vip: { levels: [], perks: [{ key: 'room_password', from: 3 }], decay: null },

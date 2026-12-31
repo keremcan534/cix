@@ -12,7 +12,7 @@ export const GLOBAL_GIFT_AMOUNTS = {
     // it asks twice.
     bounds: { min: 1_000, max: 1_000_000, step: 1_000, money: true },
     unit: ' jeton',
-    help: 'Yönetim › Hediyeler’de bir hediye yalnız bu fiyattan itibaren "Global" işaretlenebilir; global hediye gönderilince ülkedeki bütün odalarda duyurulur. Yükseltirseniz altında kalan global hediyeler duyurulmaz (işaretleri durur).',
+    help: 'Yönetim › Hediyeler’de bir hediye yalnız bu fiyattan itibaren "Global" işaretlenebilir; global hediye gönderilince bütün odalarda duyurulur. Yükseltirseniz altında kalan global hediyeler duyurulmaz (işaretleri durur).',
     text: (a, b) => `Global hediye en az ${a} → ${b} jeton. Altında kalan global hediyeler duyurulmaz.`,
   },
   global_gift_gap_seconds: {

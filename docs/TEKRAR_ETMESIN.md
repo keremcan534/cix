@@ -9,6 +9,8 @@ kararı değiştirirlerse satır da değişir. Kişi, ajans ya da oda bilgisi ya
 - Kural bir yerde değil, göründüğü her yerde uygulanır: sayıların "k" kısaltması, erkeklerde pembe olmayan renkler, adlar.
 - Koyu ve açık modda ayrı ayrı bakılır.
 - İkon, kart ve yazı yanındakinden büyük olmaz.
+- Yan yana duran rozetler aynı kalıptan çıkar (31 Aralık 2026): aynı çerçeve, aynı yükseklik, aynı hiza. İçi boş duran
+  rozet daraltılır, kenarında boşluk kalmaz.
 - Sunucu kimliği hiçbir yerde görünmez, paylaşılan bağlantıda da.
 - Aynı şeyin tek adı olur. "Binek" yok, adı Giriş efekti.
 - Hediyeler, emojiler ve Çarşı geç yüklenmez, katalog büyüse de ([`HIZLI_YUKLEME.md`](HIZLI_YUKLEME.md)). Uzun liste
@@ -43,13 +45,16 @@ kararı değiştirirlerse satır da değişir. Kişi, ajans ya da oda bilgisi ya
   duyar diye her çıkışta kapatmak denendi (30 Aralık 2026), sahip istemedi.
 - Müziğe dokunan bir iş ses ayarlarını bozmaz. Herkes müzik listesinde yalnız kendi eklediğini görür.
 - Çalma listesi telefondaki şarkılara kısayoldur: en çok 200, çalınca ya da oda kapanınca silinmez, sunucuda yer tutmaz.
-  Müzik penceresinin görünüşü istenmeden değiştirilmez. Müzik çubuğunda çalan kişinin adı hep görünür; yer yetmezse
+  Müzik penceresinde yer şarkı listesinindir (31 Aralık 2026): telefon sesi başlıkta simge, ses çubukları hoparlör
+  simgesiyle açılır ve kapalı gelir. Android ve iPhone'da aynıdır. Müzik penceresinin görünüşü istenmeden değiştirilmez. Müzik çubuğunda çalan kişinin adı hep görünür; yer yetmezse
   şarkının adı kısalır.
 - Ajans sahibi 60 dakika kuralıyla mikten düşmez, 1. koltukta da.
 - Odadan çıkmış kişinin kartında oda yöneticisi için Yönet durur.
 - Oyun masası açıkken kazanan bandı odanın üstünde kalır, masanın altına inmez; ilk mikrofon sırası görünür.
 - Ajansta kişi seçtiren liste (Ekip › Ekibe ekle) bütün yayıncıları kapsar, ID ve adla aranır; silinmiş hesap çıkmaz.
 - Kişi kartında önce Cömertlik, sonra Yankı gelir.
+- Hemen Tanış kartı erkeği rahatsız etmez (31 Aralık 2026): odadayken ve aramadayken çıkmaz, isteyen gülen yüzden kapatır; günlük
+  sınır konmaz (sahipler: "istemeyen kapatsın"). Yayıncının çağrısı erkeğin ücretsiz hakkından gitmez, kart dakika ücretini yazar. Uygulaması kapalı olana bildirim gitmez; bildirim ancak kartın sonucu görülünce konuşulur.
 
 ## Panel
 

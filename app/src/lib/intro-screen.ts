@@ -3,6 +3,10 @@
 // date line and big countdown, how many times a day a phone shows it, and when it may still be shown at all. No
 // React Native here, so the node tests read the same.
 
+/** Where the panel's preview dragged the countdown's centre: thousandths of the screen's height, x from its middle. */
+export type CountSpot = { x: number; y: number };
+export type CountSize = 'big' | 'small';
+
 /** One poster as the phone draws it (server/api/intro-screens.mjs phoneView). */
 export type IntroScreen = {
   id: string;
@@ -13,6 +17,9 @@ export type IntroScreen = {
   eventTo: string | null;
   countdownTo: string | null;
   countdownLabel: string;
+  /** Where the countdown stands (null: where it always stood) and how big it is (the panel's choice, 31 Dec 2026). */
+  countdownSpot: CountSpot | null;
+  countdownSize: CountSize;
   link: string | null;
   imageUrl: string | null;
   art: string | null;
@@ -35,6 +42,27 @@ const str = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max
 const time = (v: unknown) => (typeof v === 'string' && Number.isFinite(Date.parse(v)) ? v : null);
 const whole = (v: unknown, min: number, max: number, fallback: number) => (typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max ? v : fallback);
 
+function spotOf(v: unknown): CountSpot | null {
+  const s = v && typeof v === 'object' ? (v as Record<string, unknown>) : null;
+  if (typeof s?.x !== 'number' || typeof s.y !== 'number' || !(Math.abs(s.x) <= 500) || !(s.y >= 0 && s.y <= 1000)) return null;
+  return { x: s.x, y: s.y };
+}
+
+type Size = { width: number; height: number };
+/** Letters placed by hand shrink with a screen shorter than the one they were placed on, never grow. */
+export const spotScale = (screenHeight: number) => Math.min(1, screenHeight / 844);
+/**
+ * The countdown's top left corner for its spot, kept whole on the screen. x is in the height's thousandths too: the
+ * picture fills the height and loses its sides, so the spot stays on the same point of the picture on every phone.
+ */
+export function spotCorner(spot: CountSpot, screen: Size, box: Size, edge: { top: number; bottom: number }): { left: number; top: number } {
+  const within = (v: number, min: number, max: number) => Math.max(min, Math.min(v, max));
+  return {
+    left: within(screen.width / 2 + (spot.x * screen.height) / 1000 - box.width / 2, 8, Math.max(8, screen.width - box.width - 8)),
+    top: within((spot.y * screen.height) / 1000 - box.height / 2, edge.top + 8, Math.max(edge.top + 8, screen.height - edge.bottom - box.height - 8)),
+  };
+}
+
 /** The server's answer read defensively: anything malformed is no poster at all, never half of one. */
 export function introOf(v: unknown): IntroScreen | null {
   if (!v || typeof v !== 'object') return null;
@@ -51,8 +79,11 @@ export function introOf(v: unknown): IntroScreen | null {
     title,
     eventFrom: typeof x.eventFrom === 'string' && DAY.test(x.eventFrom) ? x.eventFrom : null,
     eventTo: typeof x.eventTo === 'string' && DAY.test(x.eventTo) ? x.eventTo : null,
-    countdownTo: time(x.countdownTo),
+    // An app up to 1.2.12 gets countdownTo only for the big one in the middle; countdownAt is the time itself.
+    countdownTo: time(x.countdownAt === undefined ? x.countdownTo : x.countdownAt),
     countdownLabel: str(x.countdownLabel, 40),
+    countdownSpot: spotOf(x.countdownSpot),
+    countdownSize: x.countdownSize === 'small' ? 'small' : 'big',
     link: typeof x.link === 'string' && x.link.startsWith('/') && !x.link.startsWith('//') ? x.link : null,
     imageUrl,
     art,

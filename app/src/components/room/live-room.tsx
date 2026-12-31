@@ -1257,17 +1257,24 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const toggleCam = async () => {
     if (devicesBusy()) return;
     if (!camOn && !(await cameraAllowed())) return;
-    setCamOn((c) => !c);
+    // Off the camera seat, or in a call, while the phone asked: a later seat must not start with the camera on.
+    if (!camOn && (!camSeat.current || getMedia().call)) return;
+    setCamOn(!camOn);
     addMsg({ system: true, text: camOn ? `${ME.name} kamerasını kapattı` : `📹 ${ME.name} kamerasını açtı` });
   };
-  // A video seat (görüntülü yuva) of the active layout turns the camera on; leaving it, or a layout without
-  // that slot, switches the camera off in the same render.
+  // A video seat (görüntülü yuva) only lets its holder turn their camera on (their own press; owners,
+  // 1 Jan 2027: it opened by itself on whoever came to such a seat). Leaving it, or a layout without that slot,
+  // switches the camera off in the same render.
   const camAllowed = mySeat >= 0 && layout?.layoutSchema.slots.find((x) => x.index === mySeat)?.kind === 'video';
   const [sawCamAllowed, setSawCamAllowed] = useState(camAllowed);
   if (camAllowed !== sawCamAllowed) {
     setSawCamAllowed(camAllowed);
     if (!camAllowed) setCamOn(false);
   }
+  const camSeat = useRef(false);
+  useEffect(() => {
+    camSeat.current = camAllowed;
+  }, [camAllowed]);
   // Server room: my camera goes out from a camera seat while the room is on screen and the app in front (a 1v1 call
   // takes it); every live camera fills its seat's tile (lib/live/room-cams).
   const roomCams = useRoomCams();
@@ -1470,7 +1477,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     // The room's add-line and the alert read the latest state each time (as the effects above).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, real]);
-  // Global hediye (lib/live/global-gift): a global gift sent in another room of my country gets a line here, and its animation.
+  // Global hediye (lib/live/global-gift): a global gift sent in another room gets a line here, and its animation.
   useGlobalGiftLines(id, blocked, addMsg, playAwayGift);
   // Room staff's timed mutes (server room only); the note shows on my screen.
   const roomMute = useRoomMute(id, myRole === 'owner', (text) => {
@@ -1694,19 +1701,9 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     const t = nowMs();
     fxStage.set((st) => resumeCue(st, t));
   };
-  // Taking a video seat turns the camera on (after the permission prompt on phones).
+  // On a video seat: how to turn the camera on.
   useEffect(() => {
-    if (!camAllowed || getMedia().call) return;
-    let live = true;
-    (Platform.OS === 'web' ? Promise.resolve(true) : ImagePicker.requestCameraPermissionsAsync().then((p) => p.granted)).then((ok) => {
-      if (!live) return;
-      if (!ok) return addMsg({ system: true, text: '📹 Kamera izni verilmedi; koltukta sesli devam ediyorsun.' });
-      setCamOn(true);
-      addMsg({ system: true, text: `📹 Video koltuğuna çıktın, ${ME.name} kamerasını açtı` });
-    });
-    return () => {
-      live = false;
-    };
+    if (camAllowed && !getMedia().call) addMsg({ system: true, text: '📹 Kameralı koltuktasın, kameran kapalı. Açmak için koltuğundaki kamera simgesine dokun.' });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [camAllowed]);
   useEffect(() => {
@@ -4536,6 +4533,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
           pkRoom={theme === 'pk'}
           cameraOf={(uid) => (uid === 'me' ? camOn : !!camOf(uid))}
           videoOf={camOf}
+          onCamera={() => void toggleCam()}
           onBeauty={beautyOffered ? () => setBeautyOpen(true) : undefined}
           top={stageTop({ boss: bossOn, boards, layout: true })}
           bonded={(a, b) => !!bondParts(roomBonds, allSeats, a, { index: b, gap: 0 }, undefined, linkCouples).line}

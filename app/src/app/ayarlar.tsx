@@ -272,7 +272,7 @@ export default function SettingsScreen() {
             value={settings.marksFrom === 'nobody'}
             onChange={(v) => setPrivacy('marksFrom', v ? 'nobody' : 'following')}
           />}
-          {/* Global hediye (server/api/global-gifts.mjs): a gift I send or get is announced in every room of the country. */}
+          {/* Global hediye (server/api/global-gifts.mjs): a gift I send or get is announced in every room. */}
           {may('globalHideName') && <PrivacyToggle k="globalHideName" icon="earth-outline" title="Adım genel duyurularda görünmesin" subtitle="Global hediyelerde adın ve fotoğrafın yerine “Bir kullanıcı” yazar, odanın adı da yazmaz." />}
           {!live && (
             <>
@@ -316,6 +316,8 @@ export default function SettingsScreen() {
           footer={live ? 'Engellediklerin sana hiç ulaşamaz.' : undefined}
         >
           {/* Koruma off and the threshold are kept on the server; they are set on Benim Koruma (app/koruma). */}
+          {/* Hemen Tanış's card when a streamer waits: the same switch as the smiley's (components/message-prefs). */}
+          {live && me.gender === 'Erkek' && <PrivacyToggle k="matchCards" icon="heart-outline" title="Tanışma isteği al" subtitle="Kapalıyken “Biri seninle tanışmak istiyor” kartı çıkmaz." />}
           {live && <ListRow icon="shield-half-outline" title="Koruma" subtitle="Korumayı kapat ya da koruma alanı eşiğini ayarla." onPress={() => router.push({ pathname: '/koruma', params: { ayar: '1' } })} />}
           {/* Profil izleri (server/api/privacy.mjs marksFrom): a gift that leaves a mark from anyone else is refused before
               any coin moves. "Yalnız takip ettiklerim" is the default, also for whoever never chose. */}

@@ -8,10 +8,10 @@
  */
 const ALWAYS_DARK = /^(oda|ajans|asistan|siralama)(\/|$)/;
 /**
- * A call and Hemen Tanış are full-screen calls, so they are dark too, but only while calls exist: without them
+ * A call (and "Jetonun hazır" after one) and Hemen Tanış are full-screen calls, so they are dark too, but only while calls exist: without them
  * (lib/live oneOnOneOpen) the same routes show the "Yakında" placeholder, which follows the app's theme like
  * /eslesme does (gorsel-22 g).
  */
-const CALL_SCREENS = /^(arama|tanis)(\/|$)/;
+const CALL_SCREENS = /^(arama|tanis|jeton-hazir)(\/|$)/;
 
 export const isDarkRoute = (route: string, callsOn: boolean) => ALWAYS_DARK.test(route) || (callsOn && CALL_SCREENS.test(route));

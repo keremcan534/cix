@@ -14,16 +14,19 @@ import { useApp } from '@/store';
 import { makeStyles, SCRIM, useTheme } from '@/theme';
 
 type IconName = keyof typeof Ionicons.glyphMap;
-type PrefKey = 'voiceCalls' | 'videoCalls' | 'messagePush' | 'pushCloseOnly';
+type PrefKey = 'voiceCalls' | 'videoCalls' | 'matchCards' | 'messagePush' | 'pushCloseOnly';
 
-const ROWS: { key: PrefKey; icon: IconName; title: string; sub: string }[] = [
+const ROWS: { key: PrefKey; icon: IconName; title: string; sub: string; men?: boolean }[] = [
+  // Hemen Tanış's card when a streamer waits (server/api/match-rings.mjs): only men get it, and this is the one way to
+  // stop it (owners, 31 Dec 2026: "istemeyen kapatsın"), so it comes first. Also in Ayarlar › Kimler ulaşabilir.
+  { key: 'matchCards', icon: 'heart', title: 'Tanışma isteği al', sub: 'Kapalıyken “Biri seninle tanışmak istiyor” kartı çıkmaz.', men: true },
   { key: 'voiceCalls', icon: 'call', title: 'Sesli arama kabul et', sub: 'Kapalıyken kimse seni sesli arayamaz.' },
   { key: 'videoCalls', icon: 'videocam', title: 'Görüntülü arama kabul et', sub: 'Kapalıyken kimse seni görüntülü arayamaz.' },
   // Turning message notifications or automatic messages off is no longer offered here (owners, 26 Nov 2026).
 ];
 
 function PrefsSheet({ onClose }: { onClose: () => void }) {
-  const { settings } = useApp();
+  const { settings, me } = useApp();
   const { colors } = useTheme();
   const s = useStyles();
   const { bottom } = useSafeAreaInsets();
@@ -38,7 +41,7 @@ function PrefsSheet({ onClose }: { onClose: () => void }) {
         <Text style={s.title} accessibilityRole="header">
           Arama tercihleri
         </Text>
-        {ROWS.map((r) => {
+        {ROWS.filter((r) => !r.men || me.gender === 'Erkek').map((r) => {
           // Only close people's notifications: there is nothing to narrow while message notifications are off.
           const off = r.key === 'pushCloseOnly' && !settings.messagePush;
           return (

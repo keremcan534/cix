@@ -23,6 +23,7 @@ describe('Koyu ekranlar', () => {
   test('arama ve Hemen Tanış yalnızca aramalar açıkken koyu; kapalıyken "Yakında" temayı izler', () => {
     assert.equal(isDarkRoute('tanis', true), true);
     assert.equal(isDarkRoute('arama/[id]', true), true);
+    assert.equal(isDarkRoute('jeton-hazir', true), true);
     assert.equal(isDarkRoute('tanis', false), false);
     assert.equal(isDarkRoute('arama/[id]', false), false);
   });

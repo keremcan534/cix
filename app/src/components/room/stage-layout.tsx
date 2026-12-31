@@ -33,6 +33,7 @@ export function StageLayout({
   pkRoom,
   cameraOf,
   videoOf,
+  onCamera,
   onBeauty,
   top = SEAT_TOP,
   bonded,
@@ -49,6 +50,8 @@ export function StageLayout({
   cameraOf: (uid: string) => boolean;
   /** A server room: the seat holder's live camera, drawn over the whole tile (lib/live/room-cams). */
   videoOf?: (uid: string) => TrackRef | null;
+  /** Turns my camera on or off: the camera mark on my own tile is this button. */
+  onCamera: () => void;
   /** Opens Güzellik ve filtre: the small button on my own tile (none: this phone has no panel). */
   onBeauty?: () => void;
   /**
@@ -83,9 +86,11 @@ export function StageLayout({
     return (
       <View key={x.index} style={[st.tile, { width: w, height: h }, cam && st.tileLive]} accessibilityLabel={`Görüntülü yuva ${x.index + 1}${cam ? ', kamera açık' : uid ? ', kamera kapalı' : ''}`}>
         {video && <CallVideo track={video} style={st.tileVideo} mirror={uid === 'me'} />}
-        <View style={st.tileIcon}>
-          <Ionicons name={cam ? 'videocam' : 'videocam-off-outline'} size={12} color={cam ? semantic.live : colors.textDim} />
-        </View>
+        {uid !== 'me' && (
+          <View style={st.tileIcon}>
+            <Ionicons name={cam ? 'videocam' : 'videocam-off-outline'} size={12} color={cam ? semantic.live : colors.textDim} />
+          </View>
+        )}
         {/* With the picture on, the seat (name, mic, gifts, menu) shrinks to the tile's corner. Off, it stands in the
             tile's middle with a row's room above its face (lib/stage-rows tileSeat). The tile cuts what passes its edge:
             a seat's frame keeps to the room the tile leaves above its face. */}
@@ -94,8 +99,13 @@ export function StageLayout({
         ) : (
           <View style={st.tileSeat}>{renderSeat(x.index, tileCornerSeat(h))}</View>
         )}
+        {uid === 'me' && (
+          <Pressable style={[st.tileButton, st.tileCamera]} onPress={onCamera} hitSlop={8} accessibilityRole="button" accessibilityLabel={cam ? 'Kamerayı kapat' : 'Kamerayı aç'}>
+            <Ionicons name={cam ? 'videocam' : 'videocam-off'} size={14} color={cam ? semantic.live : '#fff'} />
+          </Pressable>
+        )}
         {uid === 'me' && onBeauty && (
-          <Pressable style={st.tileBeauty} onPress={onBeauty} hitSlop={8} accessibilityRole="button" accessibilityLabel="Güzellik ve filtre ayarlarını aç">
+          <Pressable style={[st.tileButton, st.tileBeauty]} onPress={onBeauty} hitSlop={8} accessibilityRole="button" accessibilityLabel="Güzellik ve filtre ayarlarını aç">
             <Ionicons name="sparkles" size={14} color="#fff" />
           </Pressable>
         )}
@@ -199,7 +209,9 @@ const st = tonedSheet({
   tile: { backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: radius.md, borderWidth: TILE_BORDER, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   tileLive: { borderColor: semantic.live },
   tileIcon: { position: 'absolute', left: 6, top: 6 },
-  tileBeauty: { position: 'absolute', right: 5, top: 5, width: 26, height: 26, borderRadius: 13, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center' },
+  tileCamera: { left: 5 },
+  tileBeauty: { right: 5 },
+  tileButton: { position: 'absolute', top: 5, width: 26, height: 26, borderRadius: 13, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center' },
   tileVideo: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 },
   tileSeat: { position: 'absolute', left: TILE_INSET, bottom: TILE_INSET },
   // The camera-off seat: across the tile, its top where lib/stage-rows tileSeat puts it.

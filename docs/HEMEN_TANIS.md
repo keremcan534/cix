@@ -28,6 +28,46 @@ Fiyat, ücretsiz hak ve elmas kuralları değişmedi: ücretsiz eşleşmede yay�
 
 **Testler:** `server/api/test/match-ring.test.mjs`, `money-fuzz.test.mjs` (aynı karta aynı anda basma), `app/tests/match-ring.test.ts`.
 
+## Canlı sürüm: yayıncı bekleyince erkeklere kart (31 Aralık 2026)
+
+Aynı kart ters yönde de çalışır: kadın yayıncı sıraya girer ve bekleyen erkek yoksa uygulaması açık erkeklere "Biri seninle tanışmak istiyor · Katıl" çıkar, ilk basan görüşür. Bildirim gitmez.
+
+**Kim istediyse onun kuralı** (sahipler: "yayıncı arıyorsa niye erkeğin ücretsiz hakkından gitsin"):
+
+| Eşleşme nasıl oldu | Erkeğin ücretsiz hakkı |
+|---|---|
+| Yayıncı bekliyordu, erkek onun **kartına** bastı | Kullanılmaz, sayılmaz. İlk dakikadan ücretli, süre sınırı yok, yayıncı kazanır (10 ve 30 saniye kuralları aynı). |
+| Erkek Hemen Tanış'tan kendisi başlattı (yayıncı onun kartına bassa da, o beklerken yayıncı sıraya girse de, yayıncı beklerken o girse de) | Eskisi gibi: hakkı varsa ücretsiz ve süreli, yayıncı kazanmaz; hakkı bittiyse ücretli. |
+
+| Konu | Kural |
+|---|---|
+| Kim çaldırır | Yalnız kadın yayıncı (Hemen Tanış'ta zaten yayıncı sayılan). Uygulamasının eski olması fark etmez. |
+| Kime çıkar | Uygulaması açık (canlı hattı bağlı), hiçbir odada (küçültülmüş oda da odadır) ve hiçbir görüşmede olmayan bütün erkeklere. **Jetonu olmayana da çıkar**: basınca jeton yüklerse görüşebileceğini öğrenir. |
+| Kime çıkmaz | "Tanışma isteği al"ı ya da o türün aramasını kapatan, engelleşen, son 10 dakikada onunla eşleşen, arama yaptırımı olan, 18 yaşından küçük, ekip/test duvarının öteki yanındaki, kendi koyduğu günlük harcama sınırı bir dakikaya yetmeyen (jeton yüklemesi işe yaramaz). |
+| Ne sıklıkla | Sınır yok (sahipler: "sınır koyma, istemeyen kapatsın"). Kart, erkeğin telefonu onu okuyunca `match_ring_cards` tablosuna yazılır. |
+| Kart ne yazar | "Biri seninle tanışmak istiyor", altında "Sesli · Dakikası 60 jeton" ya da "Görüntülü · Dakikası 100 jeton"; ücret sunucudan (Canlı ayarlar › Birebir ve eşleşme). Ücreti okunamayan kart hiç çıkmaz. Kim olduğu katılınca görünür. |
+| Katıl | Hemen Tanış'a hiç girmemiş erkeğe önce 18 yaş sorusu bir kez sorulur. Uygulama kartta yazan ücreti gönderir; ücret değiştiyse ya da hiç gönderilmediyse görüşme açılmaz, jeton gitmez, kart yeni ücretle durur (409 `price_changed`). |
+| Jetonu yetmeyen basınca | Jetona sunucu o anda bakar (ödül jetonu sayılmaz). Görüşme açılmaz, hiçbir şey kesilmez, kart ötekilerde çalmaya devam eder. Pencere: "Jetonun yetmiyor · Bu aramaya katılmak için jetonun olmalı. Dakikası 60 jeton. Jeton yükle, sen de görüş." **Jeton yükle** Cüzdan'ı açar, **Vazgeç** kapatır. |
+| Aynı anda basanlar | Tek görüşme, tek ücret (kilit 28028). Erkek ve yayıncı aynı anda birbirinin kartına bassa da tek görüşme olur. |
+| 40 saniyede kimse gelmezse | Kart kapanır. Yayıncı sırada kalır, ekranında "Henüz katılan olmadı. Sıradasın, biri gelince hemen bağlanırsın." yazar. |
+| Kart yağmuru | Son 10 dakikada kimsenin katılmadığı 5 çağrısı olan yayıncının yeni beklemesi kart çıkarmaz. |
+| Kapatma | Ana Sayfa'daki gülen yüz › **Tanışma isteği al** (ilk sırada) ya da Ayarlar › Kimler ulaşabilir. Yalnız erkekte görünür, açık gelir. |
+| Eski uygulama | Kartı istemez, sunucu göndermez. |
+
+**Uçlar:** `GET /api/live?match=1&meet=1` ve `GET /api/calls/current?rings=1&meet=1` → erkekte `rings: [{id, mode, seconds, earn: 0, cost: {price}}]` · `POST /api/match/accept` `{ring, price}` · `match/state` → `quiet: true` · `PATCH /api/me/privacy` `{matchCards}`. Göç 349 (`match_ring_cards`, `privacy_settings.match_cards`).
+
+**Yayıncı "ücretsiz" okumaz** (sahipler, 31 Aralık 2026): Hemen Tanış düğmelerinde "60 💎/dk", kutuda "Konuştukça elmas kazan" yazar; erkeğin ücretsiz hakkıyla olan görüşmede yalnız kalan süreyi, bitince "Görüşme süresi doldu"yu görür. Erkek ve yayıncı olmayan kadın eskisi gibi ücretsiz hakkını görür (`app/src/lib/live/match-words.ts`).
+
+**Sonucu okumak** (bildirim kararı bundan sonra; gün gün kaç karta kaç kişi katıldı):
+
+```sql
+SELECT (created_at AT TIME ZONE 'Europe/Istanbul')::date AS gun, count(*) AS kart, count(DISTINCT user_id) AS erkek,
+       count(DISTINCT ring_id) AS cagri, count(joined_at) AS katilan
+  FROM match_ring_cards GROUP BY 1 ORDER BY 1;
+```
+
+**Testler:** `server/api/test/match-ring-men.test.mjs`, `money-fuzz.test.mjs` (erkeğin karta basması), `app/tests/match-ring.test.ts`.
+
 ## Dosyalar
 
 | Dosya | Görevi |
@@ -54,6 +94,7 @@ Fiyat, ücretsiz hak ve elmas kuralları değişmedi: ücretsiz eşleşmede yay�
   - Kabul edince mikrofon koltuğu (patron koltuğu dahil) boşaltılır, mikrofon ve kamera kapanır, konuşmacı sırasından çıkılır. Kullanıcı odada kalır.
   - Görüşme boyunca odada koltuğa oturma, mikrofon, kamera ve sıraya girme kilitlidir; dokununca nedeni yazar.
   - Görüşme bitince hiçbir şey kendiliğinden açılmaz.
+  - Ödeyenin jetonu bittiği için biten eşleşmede "Jeton yükle" düğmesi çıkar ([`ARAMA_JETON.md`](ARAMA_JETON.md)).
   - Görüşme sürerken odaya giren kişi dinleyici olarak başlar.
 - **Meşgul:** Başka bir bire bir görüşmedeyken yeni eşleşme başlamaz, bulunan eşleşme "meşgul" ile kapanır. Doğrudan arama da "Meşgulsün" uyarısıyla reddedilir.
 - **Güvenlik:** Görüşme ekranından şikâyet etme ve "engelle ve görüşmeyi bitir" var. Eşleşme havuzu engellenenleri, arama kabul etmeyenleri ve kısıtlı hesapları dışarıda bırakır.

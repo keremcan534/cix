@@ -1,5 +1,5 @@
-// Global hediye (server/api/global-gifts.mjs): a gift the admins marked global is told, once paid, to every phone of
-// the sender's country on the live line (opened with ?global=1, lib/api LIVE_LINE): a banner on top of the room I am
+// Global hediye (server/api/global-gifts.mjs): a gift the admins marked global is told, once paid, to every phone
+// on the live line (opened with ?global=1, lib/api LIVE_LINE): a banner on top of the room I am
 // in (lib/broadcast, components/fx/global-gift-banner) and a line in its chat (lib/live/global-gift). The catalog
 // marks such gifts `global: true` (lib/live/catalog-live), for the gift panel's Global shelf and the tile's badge.
 // Pure: the parsing and the words, for the unit tests. Anything malformed is left out, never thrown.

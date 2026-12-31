@@ -59,7 +59,7 @@ const MARKED = {
   ],
   'room-follow.mjs': ['`${PLAN_PER_CALL} SELECT count(*)::int AS n ${OPEN_RECIPIENTS}`', '`${PLAN_PER_CALL} SELECT f.user_id ${OPEN_RECIPIENTS} ORDER BY f.created_at DESC'],
   'auto-chat.mjs': [
-    "`${PLAN_PER_CALL} SELECT 1 FROM messages WHERE sender = $1 AND recipient = $2 AND source NOT IN ('follow', 'call') AND created_at > now() - interval '7 days' LIMIT 1`",
+    "`${PLAN_PER_CALL} SELECT 1 FROM messages WHERE sender = $1 AND recipient = $2 AND source NOT IN ('follow', 'call', 'ready') AND created_at > now() - interval '7 days' LIMIT 1`",
     '`${PLAN_PER_CALL} SELECT sender AS a, recipient AS b FROM messages WHERE sender = ANY($1::uuid[])',
     "`${PLAN_PER_CALL} SELECT u.id, u.name, (SELECT count(*)::int FROM message_holds h WHERE h.earner = u.id AND h.status <> 'pending'",
     "`${PLAN_PER_CALL} SELECT u.id, u.name FROM users u WHERE u.gender = 'Erkek' AND u.deleted_at IS NULL AND EXISTS (SELECT 1 FROM privacy_settings p WHERE p.user_id = u.id AND p.auto_opener",

@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.hardware.Sensor
 import android.hardware.SensorManager
+import android.media.MediaDrm
 import android.os.Build
 import android.util.Base64
 import com.google.android.play.core.integrity.IntegrityManagerFactory
@@ -14,11 +15,13 @@ import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.io.File
 import java.security.MessageDigest
+import java.util.UUID
 
 /**
  * JS: signs() → the emulator signs this device shows (short codes, lib/device-check); the server decides which of them
  * refuse a sign-in (server/api/device-env.mjs STRONG), the rest are only noted. integrityToken(nonceSource) → a Play
  * Integrity token ({ token }) whose nonce is the SHA-256 of nonceSource, or { error } when Play can't give one.
+ * drmId() → the SHA-256 (hex) of the phone's media DRM id, which a factory reset leaves (docs/BANLI_TELEFON.md), or null.
  */
 class SimilarDeviceCheckModule : Module() {
   override fun definition() = ModuleDefinition {
@@ -28,6 +31,8 @@ class SimilarDeviceCheckModule : Module() {
       val context = appContext.reactContext ?: return@Function emptyList<String>()
       DeviceCheck.signs(context)
     }
+
+    AsyncFunction("drmId") { DeviceCheck.drmId() }
 
     AsyncFunction("integrityToken") { nonceSource: String, promise: Promise ->
       val context = appContext.reactContext
@@ -90,6 +95,28 @@ object DeviceCheck {
 
   /** Read once per app run (a device doesn't change while it runs), so a sign-in never waits on it twice. */
   fun signs(context: Context): List<String> = cached ?: read(context).also { cached = it }
+
+  private val WIDEVINE = UUID.fromString("edef8ba9-79d6-4ace-a3c8-27dcd51d21ed")
+
+  /** Hashed here: the id itself never leaves the phone. Null on a phone without Widevine or one that won't tell. */
+  fun drmId(): String? =
+    try {
+      val drm = MediaDrm(WIDEVINE)
+      try {
+        val id = drm.getPropertyByteArray(MediaDrm.PROPERTY_DEVICE_UNIQUE_ID)
+        // An empty or all-zero id is no id: every such phone would look like the same one.
+        if (id.isEmpty() || id.all { it == 0.toByte() }) null
+        else MessageDigest.getInstance("SHA-256").digest(id).joinToString("") { "%02x".format(it) }
+      } finally {
+        if (Build.VERSION.SDK_INT >= 28) drm.close()
+        else {
+          @Suppress("DEPRECATION")
+          drm.release()
+        }
+      }
+    } catch (e: Throwable) {
+      null
+    }
 
   private fun read(context: Context): List<String> {
     val out = linkedSetOf<String>()

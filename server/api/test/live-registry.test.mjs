@@ -50,6 +50,10 @@ describe('defaults are today', () => {
       emulator_allow_ids: '',
       emulator_block_on: 1,
       integrity_on: 0,
+      ios_mark_on: 1,
+      android_mark_on: 0,
+      drm_alert_on: 1,
+      drm_block_on: 0,
       kasa_bank_ids: '10100002',
       room_rules_notice: 'Müstehcen, şiddet içeren ve yasa dışı içerik yasak. Görürsen kişinin kartından şikâyet et.',
       ad_terms: AD_TERMS,
@@ -995,6 +999,10 @@ describe('defaults are today', () => {
       'family_guard_alert',
       'emulator_block_on',
       'integrity_on',
+      'ios_mark_on',
+      'android_mark_on',
+      'drm_alert_on',
+      'drm_block_on',
       'admin_site',
     ]);
     for (const k of ['need_level', 'need_points', 'min_age', 'lucky_min_age', 'coin_diamond_ratio', 'lock_hours', 'test_daily', 'allow_test_topup', 'gift_prices', 'pack_prices', 'pack_coins', 'product_ids', 'sms_provider', '__proto__', 'constructor', 'toString']) {

@@ -325,7 +325,7 @@ Sahiplerin isteği: Aile ve Dost rafında Koruma Kartı açık kalsın; Kanka Ki
 
 ## Global hediye (Güncelleme 7, madde 12)
 
-Çok pahalı bir hediye "Global" işaretlenirse biri onu **bir odada** birine gönderdiğinde, gönderenin ülkesindeki **bütün
+Çok pahalı bir hediye "Global" işaretlenirse biri onu **bir odada** birine gönderdiğinde **bütün
 odalarda** üstte bir bant ve odanın sohbetinde bir satır çıkar: "Kaan → Artemis’e 🚀 Roket gönderdi · Gece Sohbeti
 odasında".
 Sunucu: `server/api/global-gifts.mjs` (kurallar `global-gift-rules.mjs`, tablo sütunu `102_global_gifts.sql`), uygulama:
@@ -341,7 +341,7 @@ Sunucu: `server/api/global-gifts.mjs` (kurallar `global-gift-rules.mjs`, tablo s
 | Nereden | Yalnız **odada** gönderilen (odanın hediye panelinde Global sekmesi ve rozeti var). Birebir sohbetten, profilden, aile sohbetinden ya da Anlar'dan gönderilen global hediye normal hediye gibi gider, **duyurulmaz**: oradaki hediye panelinde Global rozeti ve uyarı yok, iki kişi arasındaki bir hediye ülkeye duyurulmaz (Kasım 2026 incelemesi) |
 | Oda adı | Banttaki "· Gece Sohbeti odasında" yalnız herkesin girebileceği açık bir odada yazar. Oda **özel** (yalnız üyeler) ya da **şifreliyse**, dinlenmedeyse, gönderen ya da alıcı Gizlilik › **"Bulunduğum odayı göster"**i kapattıysa ya da adını gizlediyse duyuru oda adı olmadan gider ("Gizli Buluşma" adlı özel bir odada iki kişinin birlikte olduğu ülkeye duyurulmasın; "Kaan'ın odası" gibi bir oda adı gizlenen adı ele vermesin). Profildeki "Şu an odada" ile aynı kural |
 | Hiçbir zaman | Bağ hediyeleri (bağ isteği ya da bağı olana bağ puanı olarak gider), Koruma Kartı, profil izi bırakan ya da temizleyen hediyeler (Kaka, Su ve yöneticinin iz kurallı hediyeleri: alıcıyı bütün ülkenin önünde küçük düşürür; kutu ile iz kuralı birlikte kaydedilemez, [`PROFIL_IZLERI.md`](PROFIL_IZLERI.md)). Çantam'dan bedava gönderim de duyurulmaz |
-| Ülke | Gönderenin profilindeki ülke (`profile_extras.country`); ülkesi boş olan **TR** sayılır. Duyuruyu profil ülkesi aynı olanlar görür (bugün neredeyse herkes TR) |
+| Ülke | Ayrım yok: hangi ülkeden olursa olsun herkes görür (sahipler, 31 Aralık 2026: "Türkiye Azerbaycan aynı yerdeyiz"; önceden yalnız gönderenin ülkesi görürdü) |
 | Aralık | En çok **10 saniyede bir** duyuru (`global_gift_gap_seconds`, 0: beklemeden). Beklerken aynı kişinin aynı kişiye aynı hediyesi tek duyuruda toplanır (×3). En çok 20 duyuru bekler, 3 dakikadan eskisi atlanır |
 | Görünüm | Bant (odanın üstünde, ~4,5 saniye) + o odanın sohbetinde bir satır. Hediyenin animasyonu diğer odalarda da tam ekran ve **sessiz** oynar (sahipler, 2 Aralık 2026; yeni APK). Odanın kendi hediyeleriyle aynı sıraya girer, sıra dolarsa önce o atlanır; Efekt ayarları kapalıysa oynamaz. Canlı ayarlar › Global hediye › "animasyon bütün odalarda" (`global_gift_fx_on`, 1) kapatılırsa diğer odalarda yalnız bant kalır. Gönderildiği odadakilere `fx` gitmez: onlar hediyeyi zaten görür |
 | İsim | Ayarlar › Gizlilik › "Adım genel duyurularda görünmesin" (`globalHideName`, ilk başta kapalı): açıksa o kişi (gönderen de alıcı da) "Bir kullanıcı" yazar, fotoğrafı, kimliği ve oda adı gitmez. Bu düğme yalnız yeni uygulamada var: **eski APK kullananlar adlarını gizleyemez** (alıcı da). Engelleşen kişiler birbirinin duyurusunu görmez (gönderenle ya da alıcıyla engeli olan) |

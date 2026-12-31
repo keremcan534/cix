@@ -146,7 +146,7 @@ describe('nothing saved', () => {
         ...['family_compete_on', 'family_app_active_target', 'family_app_task_target', 'family_app_social_target', 'family_app_room_target', 'family_app_gift_target', 'family_app_min_members', 'family_week_axp_1', 'family_week_prestige_1', 'family_week_axp_2', 'family_week_prestige_2', 'family_week_axp_3', 'family_week_prestige_3', 'family_challenge_win_axp', 'family_challenge_play_axp', 'family_challenge_win_prestige', 'family_challenge_gift_pct', 'family_challenge_dispute_hours', 'family_rank_active_pts', 'family_rank_gift_coins', 'family_rank_gift_cap', 'family_rank_chat_per', 'family_rank_chat_cap'],
         ...['family_eco_on', 'family_chest_abp_1', 'family_chest_abp_2', 'family_chest_abp_3', 'family_chest_abp_4', 'family_monument_goals', 'family_monument_axp', 'family_monument_abp'],
         ...['family_guard_on', 'family_guard_every_min', 'family_guard_device_accounts', 'family_guard_hops', 'family_guard_ring_coins', 'family_guard_reward_families', 'family_guard_alert'],
-        ...['emulator_block_on', 'integrity_on'],
+        ...['emulator_block_on', 'integrity_on', 'ios_mark_on', 'android_mark_on', 'drm_alert_on', 'drm_block_on'],
         'admin_site',
       ],
     );

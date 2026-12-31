@@ -15,6 +15,13 @@ Son güncelleme: preview-96 sonrası (Küçült, çanta yağmuru, @bahset düzel
 
 ---
 
+## 30 Aralık 2026: sıfırlanan banlı telefon (panel, sunucu ve yeni derleme)
+
+- **Kurulum bekliyor:** cihaz banı yiyen iPhone fabrika ayarlarına dönse de giremez (Apple anahtarı girilince).
+- **Kurulum bekliyor:** Android'de aynısı (Google'ın onayından sonra panelden açılır).
+- **Telefonda denenmeli:** Android'de sıfırlanan telefon Kaçak şüphesi'ne uyarı düşürür, girişi engellemez.
+- Ayrıntı ve sahiplerin yapacakları: docs/BANLI_TELEFON.md.
+
 ## 28 Aralık 2026: rakip uygulama adı geçince panele bilgi (sunucu ve panel)
 
 - Mesajda, oda sohbetinde, anda, yorumda, aile ya da ajans yazısında veya profilde rakip bir uygulamanın adı geçince
@@ -365,7 +372,7 @@ Ayrıntı: [`AILE_FAZ6.md`](AILE_FAZ6.md).
 - **Mesajlar'da çevrimiçi durumu (Aralık 2026, yeni APK):** yeşil nokta, "Çevrimiçi" süzgeci, sohbetin başlığındaki "Çevrimiçi" ve odadaki Mesajlar penceresi artık sunucunun sohbet listesinden gelir (15 saniyede bir; açık sohbette birkaç saniyede bir, 5 Aralık 2026'dan beri yeni APK'da sohbette bir şey olunca hemen, yoksa 30 saniyede bir). Kişi "Çevrimiçi durumumu göster"i kapattıysa ya da aranızda engel varsa çevrimiçi görünmez. Eski APK'lar eskisi gibi Keşfet'in ya da takip listesinin son söylediğini gösterir (bazen yanlış ya da eski).
 - **Sahte hediye satırı (sunucu, eski APK dahil):** "Hediye gönderdi: …" diye başlayan yazılı mesaj reddedilir ("Hediye satırını yalnızca gerçek bir hediye yazar…"); bu satırı yalnız sunucu, gerçek hediyeyle yazar. Dolandırıcının sahte hediye göstermesini önler.
 - **Hediye paneli rafları (Güncelleme 7, yeni APK):** İkili rafının adı **Çift** (altındaki yanlış "%2 yakınlık" yazısı kalktı; aile görevindeki "Çift hediyesi" de bu adla); **Çantam** rafı yazı yerine 3B çanta simgesi, üstünde kaç çeşit hediye olduğunu gösteren rozet. Odalar listesindeki "İkili" sekmesi ve "En Uyumlu İkili" sıralaması aynı kaldı. Eski APK'lar eski adları gösterir.
-- **Global hediye (Güncelleme 7, yeni APK):** yönetici 300.000 jeton ve üstü bir hediyeyi Hediyeler'de "Global" işaretler (kutu finans panelinde sonra gelecek; sunucu hazır). Biri onu **bir odada** gönderince gönderenin ülkesindeki bütün odalarda bant ve sohbet satırı çıkar: "Kaan → Artemis’e 🚀 Roket gönderdi"; sohbetten, profilden, aile sohbetinden ve Anlar'dan gönderilen duyurulmaz. Banda dokununca o odaya gider; özel ya da şifreli odada, "Bulunduğum odayı göster" kapalıyken ya da ad gizliyken oda adı yazmaz, dokununca yalnız kapanır. Video yalnız gönderildiği odada oynar. Hediye panelinde Global sekmesi ve rozet; Gizlilik'te "Adım genel duyurularda görünmesin". Eski APK'lar duyuruyu görmez. Telefonda denenmeli: iki telefon, iki ayrı oda. Ayrıntı: [`HEDIYE_YONETIMI.md`](HEDIYE_YONETIMI.md) › Global hediye.
+- **Global hediye (Güncelleme 7, yeni APK):** yönetici 300.000 jeton ve üstü bir hediyeyi Hediyeler'de "Global" işaretler (kutu finans panelinde sonra gelecek; sunucu hazır). Biri onu **bir odada** gönderince, ülke ayrımı olmadan, bütün odalarda bant ve sohbet satırı çıkar: "Kaan → Artemis’e 🚀 Roket gönderdi"; sohbetten, profilden, aile sohbetinden ve Anlar'dan gönderilen duyurulmaz. Banda dokununca o odaya gider; özel ya da şifreli odada, "Bulunduğum odayı göster" kapalıyken ya da ad gizliyken oda adı yazmaz, dokununca yalnız kapanır. Video yalnız gönderildiği odada oynar. Hediye panelinde Global sekmesi ve rozet; Gizlilik'te "Adım genel duyurularda görünmesin". Eski APK'lar duyuruyu görmez. Telefonda denenmeli: iki telefon, iki ayrı oda. Ayrıntı: [`HEDIYE_YONETIMI.md`](HEDIYE_YONETIMI.md) › Global hediye.
 - **Bağlar:** "Aile ve Dost" boşken Kardeş, Bacı, Ağabey, Abla, Yenge, Enişte ve Kanka resimleri ve fiyatlarıyla görünür. Başkasının profilinde birine dokununca fiyat bir kez sorulur, sonra istek gider.
 - **Bağlar, Güncelleme 7 (madde 3, 3a, 3b; [`BAGLAR.md`](BAGLAR.md)):**
   - **Bağ hediyesi yeniden (yeni APK):** bağın olan kişiye aynı bağ hediyesi normal hediye olarak, istediğin adette gider ve bağ puanı getirir (odanın Aile ve Dost rafından, profilde her bağın "Bağ hediyesi gönder" düğmesinden). Eski APK'da bağı olan kişiye bağ hediyesi gitmez, "uygulamayı güncelle" denir.
@@ -406,6 +413,8 @@ Ayrıntı: [`OTOMATIK_MESAJ.md`](OTOMATIK_MESAJ.md).
 - **Otomatik Mesajlarım (yeni APK, Yayıncı Merkezi):** onaylı kadın yayıncı 10 mesajını kendi yazar ya da varsayılan kalır; günde 10 otomatik mesaj, çevrimiçiyken yeni erkek kullanıcılara gider. Karşı tarafta "Otomatik mesaj" yazar.
 - **Hazır cevap (yeni APK):** sohbette ⚡ düğmesi, günde 10 hak. Bitince yazarak cevap verip kazanmaya devam eder.
 - **Erkeğin ücretsiz sohbet başlangıcı (yeni APK):** varsayılan açık; ilk seferde Mesajlar'da ne olduğu anlatılır, "İstemiyorum" ile kapanır. Anlatılmadan (eski APK) hiç gitmez. Ücretsizdir, elmas kazandırmaz.
+- **Abone rozeti (31 Aralık 2026, yeni sürüm):** aboneliği süren kişinin seviyelerinin yanında taç; profilde, Ben'de ve odadaki kişi kartında, herkes görür; bitince kalkar. Panelden kapanır (Seviye ve VIP ayarları › Abonelik).
+- **Otomatik mesajları kapatmak (31 Aralık 2026, yeni sürüm):** VIP › Abonelik'te "Otomatik mesaj al" anahtarı; yalnız abone kapatır, abonelik bitince mesajlar yeniden gelir, yenilenince seçim geri döner.
 - **Mesaj Performansım (yeni APK):** ortalama cevap süresi, 5 dakikada cevap oranı, kazanılan ve kaçırılan elmas; bugün, 7 gün, 30 gün, tarih aralığı.
 - **Ajans ofisi › Mesaj performansı (yeni APK):** ajansın yayıncıları tek tek, yalnız sayılar.
 - **SimilarClub Sistem:** Mesajlar'daki "Similar Ekibi" yeni APK'da bu adla açılır, cevap yazılamaz. Arama kazancı, görüşme bilgisi, günlük mesaj özeti, PK sonucu, roket, etkinlik, çanta hediyesi, bonus ve uyarılar buraya düşer. Eski APK'da aynı bildirimler Similar Ekibi'nde ödül/duyuru kartı olarak görünür.
@@ -906,3 +915,11 @@ Sahiplerin isteğiyle Ayarlar'dan şunlar kalktı:
   yeniden basınca "Yarım kalan fotoğraf" olarak sunulur (kırpılan yerlerde sunulmaz).
 - Kod `app/src/components/photo-picker.tsx`, `photo-grid.tsx`, `photo-cut.tsx`; testleri `app/tests/photo-grid.test.ts` ve
   `photo-ask.test.ts`. Gerçek telefonda denenmedi.
+
+## Aramada jeton bitince (31 Aralık 2026, sunucu + yeni AAB + IPA)
+
+- Gelen aramayı jetonsuz açan erkek "<ad> seni aradı · Konuşmak için jeton yükle." ve altın "Jeton yükle" düğmesini görür;
+  "Tekrar ara" çıkmaz. Süren arama ve ücretli Hemen Tanış jetondan bitince de "Jeton yükle" çıkar.
+- Jeton gelince "Jetonun hazır" açılır; "Haber ver" yayıncıya ücretsiz "Şimdi müsaitim, arayabilirsin" gönderir (arama
+  başına bir kez, 24 saat içinde). Yayıncı isterse yeniden arar. Ayrıntı: [`ARAMA_JETON.md`](ARAMA_JETON.md).
+- **Telefonda denenmeli**: gerçek satın alma, bildirim ve iPhone denenmedi.

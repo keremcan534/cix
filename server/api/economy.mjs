@@ -28,9 +28,9 @@
 // without `days`) gets update_required once the item differs from its compiled row, so nobody pays for other days or
 // another price than shown.
 import { itemNotice, systemNotice } from './system-notices.mjs';
-import { HttpError, REF, UUID, anyId, auth, blockedBetween, claimRef, clientIp, db, env, idsValue, int, limit, once, readJson, text, tx, userId } from './core.mjs';
+import { HttpError, REF, UUID, anyId, auth, blockedBetween, claimRef, clientIp, db, env, idsValue, int, limit, once, readJson, subActive, text, tx, userId } from './core.mjs';
 import { FREE_MICFX, MAX_AHEAD_DAYS, PAID_ONLY, SHOP, SHOP_PAUSED, SLOTS, labelOf } from './catalog.mjs';
-import { nobleItem, vipItemNeed, vipLevelOf } from './levels.mjs';
+import { hasPerk, nobleItem, vipItemNeed, vipLevelOf } from './levels.mjs';
 import { GIFT_KINDS, allShopItems, holdShopItem, ownShopSkus, shopItem } from './shop-items.mjs';
 import { dmRefusal } from './privacy.mjs';
 import { assertMay } from './sanctions.mjs';
@@ -548,6 +548,8 @@ export async function looksOf(ids, q = db, viewer = null) {
       // ON_PERKS): sent only when off, so an older app (which draws both from vipLevel) reads nothing new.
       ...(x.vip_icon === false && { vipIcon: false }),
       ...(x.vip_frame === false && { vipFrame: false }),
+      // Their Abonelik runs: its badge beside their levels (levels.mjs sub_badge); an older app doesn't read it.
+      ...(hasPerk('sub_badge', { sub: subActive(x) }) && { sub: true }),
       gender: shownGender(x),
       // Their name and photo: a room knows its people from the voice connection by id and name only, so someone no
       // screen has read yet (a new account) would sit on a mic without their photo.
