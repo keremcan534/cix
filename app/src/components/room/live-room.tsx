@@ -4533,6 +4533,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
           pkRoom={theme === 'pk'}
           cameraOf={(uid) => (uid === 'me' ? camOn : !!camOf(uid))}
           videoOf={camOf}
+          onSeat={pressSeat}
           onCamera={() => void toggleCam()}
           onBeauty={beautyOffered ? () => setBeautyOpen(true) : undefined}
           top={stageTop({ boss: bossOn, boards, layout: true })}

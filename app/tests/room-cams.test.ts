@@ -67,3 +67,19 @@ test('oda kamerasını yalnız kişinin kendi basışı açar', () => {
   assert.deepEqual(turns, ['!camOn'], 'yalnız toggleCam');
   assert.equal(src.match(/toggleCam\b/g)?.length, 3, 'tanımı, koltuk menüsü ve koltuktaki simge');
 });
+
+// Owners, 1 Jan 2027: only the small seat in the picture's corner opened the person's card, so a gift was hard to send.
+test('kamera koltuğunun tamamı kişinin kartını açar; düğmeler ve küçük koltuk onun üstünde', () => {
+  const src = readFileSync(new URL('../src/components/room/stage-layout.tsx', import.meta.url), 'utf8');
+  const tile = src.slice(src.indexOf('const videoTile'), src.indexOf('const mainSeat'));
+  const at = (x: string) => {
+    const i = tile.indexOf(x);
+    assert.ok(i > 0, x);
+    return i;
+  };
+  const press = at('onPress={() => onSeat(x.index)}');
+  assert.ok(at('<CallVideo') < press, 'görüntünün üstünde');
+  for (const over of ['renderSeat(x.index', 'onPress={onCamera}', 'onPress={onBeauty}']) assert.ok(press < at(over), over);
+  const room = readFileSync(new URL('../src/components/room/live-room.tsx', import.meta.url), 'utf8');
+  assert.match(room, /onSeat=\{pressSeat\}/, 'koltuğun kendi basışıyla aynı');
+});
