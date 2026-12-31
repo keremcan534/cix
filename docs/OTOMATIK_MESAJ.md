@@ -60,7 +60,7 @@ Uygulama: `app/src/lib/live/auto-chat.ts`, `lib/auto-chat-core.ts`, `lib/msg-rew
 **Erkek aday:**
 
 - Erkek, yayıncı değil.
-- "Otomatik sohbet başlangıçlarını al" açık.
+- Otomatik mesajları kapatmamış (yalnız abone kapatabilir, aşağıda).
 - Son 24 saatte uygulamaya girmiş.
 - Son 2 saatte otomatik mesaj almamış.
 - Günlük sınırının (3) altında. Otomatik mesajların beşte birinden azına cevap veriyorsa sınır %50 düşer.
@@ -95,6 +95,16 @@ Otomatik mesaj karşı tarafta **"Otomatik mesaj"** etiketiyle görünür. Erke�
 - Ücretsizdir, jeton düşmez.
 - **Elmas kazandırmaz.** Şartnamenin güvenli kuralı: kadının bu mesaja cevabı ödül getirmez; erkeğin sonraki gerçek mesajı normal kurala girer.
 - Gönderende "Senin adına gönderilen ücretsiz sohbet başlangıcı", alanda "Otomatik sohbet başlangıcı" yazar. Sunucuda `messages.source = auto_opener` olarak işaretli.
+
+## Otomatik mesajları kapatmak (Abonelik ayrıcalığı, 31 Aralık 2026)
+
+- VIP › Abonelik › **Otomatik Mesajlar › "Otomatik mesaj al"**. Herkeste açık başlar, yalnız **abone** kapatabilir.
+- Kapatana yayıncıların otomatik mesajı da, erkek adına giden sohbet başlangıcı da gelmez. Gerçek kişilerin yazdığı
+  mesajlar, eski konuşmalar ve yayıncının kendi gönderdiği otomatik mesajlar değişmez.
+- Abonelik bitince mesajlar yeniden gelir. Seçim silinmez: abonelik yenilenince kendiliğinden yine kapalı olur.
+- Abone olmayan kapatmak isterse uygulama aboneliği önerir; sunucu da kabul etmez (403 `privacy_perk`).
+- Panel: Seviye ve VIP ayarları › Abonelik › "Otomatik mesajları kapat". Kapatılırsa uygulamadaki anahtar ve satırlar
+  kaybolur, otomatik mesajlar herkese gider.
 
 ## Hazır cevap
 

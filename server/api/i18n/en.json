@@ -2769,5 +2769,7 @@
  "Karşıdaki kişi artık beklemiyor.": "The other person is no longer waiting.",
  "Müzik şu an odaya verilemiyor": "Music can't be played in the room right now",
  "Sıradaki şarkıların bitmesini bekle": "Wait for the next songs to finish",
- "Konumun okunamadı, tekrar dene": "We couldn't read your location, try again"
+ "Konumun okunamadı, tekrar dene": "We couldn't read your location, try again",
+ "Otomatik mesajları kapat": "Turn off auto messages",
+ "Otomatik mesajları kapatmak Abonelik ayrıcalığıdır.": "Turning off auto messages is a Subscription perk."
 }

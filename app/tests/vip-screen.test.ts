@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { SVIP_SHOWN, VIP_PLANS } from '@/data/status';
-import { parseLiveLevels, subPlansOf, subRightsOf, vipLevelsOf, vipRightsOf } from '@/lib/levels-live-core';
+import { parseLiveLevels, subGives, subPlansOf, subRightsOf, vipLevelsOf, vipRightsOf } from '@/lib/levels-live-core';
 import {
   BADGE,
   HERO_ART,
@@ -436,6 +436,11 @@ describe('Abonelik sekmesi', () => {
     // The rows are the server's: what it turns off is not listed.
     const l = parseLiveLevels({ sub: { plans: [{ productId: 'vip_30d', days: 30, label: '1 Ay', tl: 285, was: 1199 }], perks: [{ key: 'visitors', from: 1 }] } });
     assert.deepEqual(subRightsOf(l).compare, [['Profiline bakanları gör', false, true]]);
+    assert.equal(subGives(l, 'auto_messages'), false, 'panelde kapalıysa anahtarı da görünmez');
+    const all = parseLiveLevels({ sub: { plans: [{ productId: 'vip_30d', days: 30, label: '1 Ay', tl: 285, was: 1199 }], perks: ['auto_messages', 'visitors', 'hide_levels'].map((key) => ({ key, from: 1 })) } });
+    assert.deepEqual(subRightsOf(all).compare.map((r) => r[0]), ['Profiline bakanları gör', 'Seviyeleri gizle', 'Otomatik mesajları kapat']);
+    assert.deepEqual(subRightsOf(all).perks.map((r) => r.icon), ['eye', 'eye-off', 'chatbubble-ellipses']);
+    assert.ok(subGives(all, 'auto_messages') && subGives(null, 'auto_messages'));
   });
 
   test('haklar iki sütunda; çok dar panelde tek sütun', () => {
@@ -445,7 +450,7 @@ describe('Abonelik sekmesi', () => {
     assert.equal(perkMetrics(356).circle, 35.6, 'tasarımın ikon dairesi');
     assert.deepEqual(
       rowsOf(subRightsOf(null).perks, perkMetrics(356).cols).map((r) => r.map((x) => x.name)),
-      [['Ziyaretçiler', 'Seviyeleri gizle']],
+      [['Ziyaretçiler', 'Seviyeleri gizle'], ['Otomatik mesajlar']],
     );
   });
 

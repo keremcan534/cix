@@ -265,6 +265,7 @@ const PERK_DEFAULTS: Record<string, { vip: number | null; noble: number | null; 
   room_password: { vip: 1, noble: 1, sub: false },
   hide_levels: { vip: 1, noble: 1, sub: true },
   visitors: { vip: null, noble: null, sub: true },
+  auto_messages: { vip: null, noble: null, sub: true },
 };
 /**
  * Whether one with these has `key` from any system that gives it, as the server decides it (levels.mjs hasPerk): VIP
@@ -296,20 +297,18 @@ export function subPlansOf(l: LiveLevels | null): { productId: string; days: num
   const list = l?.sub?.plans ?? VIP_PLANS.map((p) => ({ productId: `vip_${p.days}d`, days: p.days, label: p.label, tl: p.tl, was: p.was }));
   return list.map((p) => ({ ...p, save: p.was > p.tl ? Math.floor((1 - p.tl / p.was) * 100) : 0 }));
 }
+/** The server's key of each row of data/status VIP_COMPARE and VIP_PERKS. */
+const SUB_KEYS = ['visitors', 'hide_levels', 'auto_messages'];
 /** The subscription's rights: the comparison rows and the carousel, as the server gives them. */
 export function subRightsOf(l: LiveLevels | null): { compare: typeof VIP_COMPARE; perks: typeof VIP_PERKS } {
   if (!l?.sub) return { compare: VIP_COMPARE, perks: VIP_PERKS };
   const on = new Set(l.sub.perks.map((p) => p.key));
-  const rows: [string, string, string][] = [
-    ['visitors', 'Profiline bakanları gör', 'Ziyaretçiler'],
-    ['hide_levels', 'Seviyeleri gizle', 'Seviyeleri gizle'],
-  ];
-  const kept = rows.filter(([k]) => on.has(k));
-  return {
-    compare: kept.map(([, n]) => [n, false, true]),
-    perks: kept.map(([k, n, short]) => ({ name: short, desc: k === 'hide_levels' ? 'Cömertlik ve Yankı seviyeni gizle' : n, icon: k === 'visitors' ? 'eye' : 'eye-off' })),
-  };
+  // The compiled lists' own rows, in their order.
+  const kept = SUB_KEYS.flatMap((k, i) => (on.has(k) ? [i] : []));
+  return { compare: kept.map((i) => VIP_COMPARE[i]), perks: kept.map((i) => VIP_PERKS[i]) };
 }
+/** Whether the Abonelik gives `key` now: a right the panel turned off, or an older server doesn't know, isn't offered. */
+export const subGives = (l: LiveLevels | null, key: string) => (l?.sub ? l.sub.perks.some((p) => p.key === key) : !!PERK_DEFAULTS[key]?.sub);
 
 // --- The level drop ---------------------------------------------------------------------------------------------------
 const ACTIVITY = { vip: 'jeton yüklemezsen', wealth: 'jeton harcamazsan', charm: 'hediye almazsan' } as const;

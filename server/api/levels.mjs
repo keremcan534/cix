@@ -53,6 +53,8 @@ export const PERKS = Object.freeze(
     { key: 'privacy_marks', name: 'Profilime iz bırakılmasın', systems: ['vip', 'noble'], ready: true },
     { key: 'privacy_profile', name: 'Profilimi gizle', systems: ['vip', 'noble'], ready: true },
     { key: 'visitors', name: 'Profiline bakanları gör', systems: ['vip', 'sub'], ready: true },
+    // Owners, 31 Dec 2026: a subscriber may stop the system's automatic messages (privacy.mjs autoReceive, auto-chat.mjs).
+    { key: 'auto_messages', name: 'Otomatik mesajları kapat', systems: ['sub'], ready: true, added: true },
     { key: 'discover_boost', name: "Ana Sayfa'da öne çıkma", systems: ['charm'], ready: true },
     { key: 'moments_post', name: "Anlar'da paylaşım", systems: ['charm'], ready: true, gate: true },
     // Not built yet (Güncelleme 6 hid them in the app).
@@ -136,7 +138,7 @@ export const DEFAULTS = Object.freeze({
   },
   sub: {
     plans: VIP_SUBS.map((p) => ({ productId: p.productId, days: p.days, visible: true, label: LABEL[p.days] ?? `${p.days} Gün`, tl: p.tl, was: WAS[p.days] ?? 0 })),
-    perks: [perk('visitors'), perk('hide_levels')],
+    perks: [perk('visitors'), perk('hide_levels'), perk('auto_messages')],
   },
   // Lv.1–15; Lv.1 starts at 0 (every room has a level). Only the points: what each level opens is the rooms' own rules.
   room: { levels: ROOM_XP_THRESHOLDS.map((points, i) => ({ level: i + 1, points })) },
