@@ -173,6 +173,7 @@ import { danceRoutes, sendDanceFile, startDance, stopDance } from './dance.mjs';
 import { roomVideoRoutes } from './room-video.mjs';
 import { roomSeatColorRoutes, startSeatColorSweep } from './room-seat-color.mjs';
 import { roomRankRoutes, startRoomRank } from './room-rank.mjs';
+import { soundTraceRoutes } from './sound-trace.mjs';
 import { cilveRoutes } from './cilve.mjs';
 import { roomFxRoutes } from './room-fx.mjs';
 import { rankEmojiPack, rankEmojiRoutes } from './rank-emoji.mjs';
@@ -527,6 +528,7 @@ const routes = {
   ...roomVideoRoutes,
   ...roomSeatColorRoutes,
   ...roomRankRoutes,
+  ...soundTraceRoutes,
   ...cilveRoutes,
   ...roomFxRoutes,
   ...rankEmojiRoutes,

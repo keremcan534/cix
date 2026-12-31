@@ -5,7 +5,10 @@ import { requireOptionalNativeModule } from 'expo';
 const native = requireOptionalNativeModule<{
   watch(on: boolean): void;
   look(): void;
+  /** Missing in builds before 31 Dec 2026. */
+  trace?(on: boolean): void;
   addListener(event: 'onCall', listener: (e: { on?: unknown }) => void): { remove(): void };
+  addListener(event: 'onSound', listener: (e: { at?: unknown; what?: unknown }) => void): { remove(): void };
 }>('SimilarOutsideCall');
 
 /** Tells on every change until `stop`, and once at the start and on each `look`. */
@@ -22,5 +25,22 @@ export function watchIosCalls(listener: (on: boolean) => void): { look(): void; 
     };
   } catch {
     return { look: () => {}, stop: () => {} };
+  }
+}
+
+/** How the phone's sound changes, from now until the function given back is called; undefined where it can't be read. */
+export function traceIosSound(listener: (at: number, what: string) => void): (() => void) | undefined {
+  if (!native?.trace) return undefined;
+  try {
+    const sub = native.addListener('onSound', (e) => {
+      if (typeof e?.at === 'number' && typeof e.what === 'string') listener(e.at, e.what);
+    });
+    native.trace(true);
+    return () => {
+      sub.remove();
+      native.trace?.(false);
+    };
+  } catch {
+    return undefined;
   }
 }

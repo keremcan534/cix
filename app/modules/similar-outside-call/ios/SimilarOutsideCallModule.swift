@@ -22,14 +22,16 @@ private final class CallList: NSObject, CXCallObserverDelegate {
 }
 
 /// JS: watch(on) while a room is open; onCall { on } on every change and on look() (lib/outside-call).
+/// trace(on) while the app is away with my mic on; onSound { at, what } on every change of the phone's sound (lib/sound-trace).
 public class SimilarOutsideCallModule: Module {
   // Only touched on the main thread.
   private var list: CallList?
+  private var sound: SoundTrace?
 
   public func definition() -> ModuleDefinition {
     Name("SimilarOutsideCall")
 
-    Events("onCall")
+    Events("onCall", "onSound")
 
     Function("watch") { (on: Bool) in
       DispatchQueue.main.async {
@@ -48,8 +50,19 @@ public class SimilarOutsideCallModule: Module {
       DispatchQueue.main.async { self.look() }
     }
 
+    Function("trace") { (on: Bool) in
+      DispatchQueue.main.async {
+        self.sound?.stop()
+        self.sound = on ? SoundTrace { [weak self] at, what in self?.sendEvent("onSound", ["at": at, "what": what]) } : nil
+      }
+    }
+
     OnDestroy {
-      DispatchQueue.main.async { self.list = nil }
+      DispatchQueue.main.async {
+        self.list = nil
+        self.sound?.stop()
+        self.sound = nil
+      }
     }
   }
 
