@@ -56,7 +56,7 @@ export const NOT_EXPORTED = {
   crew_devices: 'staff settings: which phones are the team’s (Ekip cihazı) and which staff member said so',
   crew_accounts: 'staff settings: which accounts are the team’s test accounts, the role each one tries and who set it',
   evasion_alerts: 'staff warnings: an account signed in on the phone of a sanctioned one (ceza kaçağı şüphesi)',
-  device_env_refusals: 'staff record of sign-ins refused on an emulator or by Play Integrity (device-env.mjs), not something the person made',
+  device_env_refusals: 'staff record of sign-ins refused on an emulator, by Play Integrity (device-env.mjs) or on a reset banned phone (device-marks.mjs), not something the person made',
   device_signup_refusals: 'staff record of new accounts refused on a phone that already had one (support finds the person by the time)',
   sanction_policies: 'platform rules, set by staff',
   staff_roles: 'platform roles, set by staff',

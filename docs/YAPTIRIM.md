@@ -121,6 +121,9 @@ Uygulama girişte üç işaret gönderir: kurulum kimliği, Android kimliği (An
 silerek aşılabilir. Emülatörden giriş engeli ve Play Integrity (Android, açıkken; `device_verification_status`
 doğrulandı/başarısız olur): docs/EMULATOR.md. App Attest (iPhone) bağlı değildir.
 
+Fabrika ayarlarına dönen telefon bu üç işaretin hepsini değiştirir. Banlı telefonun yine de tanınması:
+docs/BANLI_TELEFON.md.
+
 Cihazın modeli de gelir: Android'de marka ve model ("samsung SM-A515F"), iPhone'da `expo-device` ile "Apple iPhone 15
 Pro" (adı bilinmeyen yeni modelde "Apple iPhone16,1"). Bu sürümden önceki iPhone uygulamaları modeli göndermez; panelde
 iPhone'ların modeli boş görünür, yeni sürüme geçen telefon bir sonraki girişte dolar.

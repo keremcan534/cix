@@ -73,6 +73,7 @@ import { whoIs } from './public-no.mjs';
 import { explainRefusal } from './contact-filter.mjs';
 import { reportReasonCode } from './report-reasons.mjs';
 import { envGateSession } from './device-env.mjs';
+import { knowPhone, markAfter, noteReturned, warnOldPhone } from './device-marks.mjs';
 
 export const TYPES = Object.keys(SANCTION_LABEL);
 const MUTES = ['mute_room_text', 'mute_room_voice', 'mute_global_text', 'mute_global_voice', 'mute_all'];
@@ -228,10 +229,13 @@ export function deviceSignals(b) {
   const hw = HW.test(d.hardwareId ?? '') ? d.hardwareId : null;
   const kc = HW.test(d.keychainId ?? '') ? d.keychainId : null;
   if (!install && !hw && !kc) return null;
+  const drm = platform === 'android' && /^[0-9a-f]{64}$/.test(d.drmId ?? '') ? d.drmId : null;
   return {
     install: install && sha(`dev-install:${install}`),
     hardware: hw && sha(`dev-hw:${platform}:${hw}`),
     keychain: kc && sha(`dev-kc:${kc}`),
+    // Outlasts a factory reset but may be shared (device-marks.mjs), so it never makes two rows one device here.
+    drm: drm && sha(`dev-drm:${drm}`),
     platform,
     model: clip(d.model, 60),
     os: clip(d.os, 30),
@@ -259,8 +263,8 @@ export async function registerDevice(sig) {
     );
     if (!r.rowCount) {
       const ins = await c.query(
-        'INSERT INTO device_registry (platform, install_hash, hardware_hash, keychain_hash, model, os_version, app_version) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id',
-        [sig.platform, sig.install, sig.hardware, sig.keychain, sig.model, sig.os, sig.app],
+        'INSERT INTO device_registry (platform, install_hash, hardware_hash, keychain_hash, model, os_version, app_version, drm_hash) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id',
+        [sig.platform, sig.install, sig.hardware, sig.keychain, sig.model, sig.os, sig.app, sig.drm],
       );
       return { id: Number(ins.rows[0].id), matched: [Number(ins.rows[0].id)], risk: 'normal' };
     }
@@ -284,9 +288,10 @@ export async function registerDevice(sig) {
     await c.query(
       `UPDATE device_registry SET last_seen_at = now(), risk_status = $2, risk_note = CASE WHEN $3 = '' THEN risk_note ELSE left($3 || ' · ' || risk_note, 300) END,
          install_hash = CASE WHEN $4 THEN $5 ELSE install_hash END, hardware_hash = coalesce(hardware_hash, $6), keychain_hash = coalesce(keychain_hash, $7),
-         model = CASE WHEN $8 = '' THEN model ELSE $8 END, os_version = CASE WHEN $9 = '' THEN os_version ELSE $9 END, app_version = CASE WHEN $10 = '' THEN app_version ELSE $10 END
+         model = CASE WHEN $8 = '' THEN model ELSE $8 END, os_version = CASE WHEN $9 = '' THEN os_version ELSE $9 END, app_version = CASE WHEN $10 = '' THEN app_version ELSE $10 END,
+         drm_hash = coalesce($11, drm_hash)
        WHERE id = $1`,
-      [d.id, risk, notes.join(', '), !!takeInstall, sig.install, sig.hardware, sig.keychain, sig.model, sig.os, sig.app],
+      [d.id, risk, notes.join(', '), !!takeInstall, sig.install, sig.hardware, sig.keychain, sig.model, sig.os, sig.app, sig.drm],
     );
     if (notes.length) await audit(c, { action: 'device_risk', device: d.id, detail: { risk, notes } });
     return { id: Number(d.id), matched: r.rows.map((x) => Number(x.id)), risk };
@@ -302,6 +307,7 @@ export async function registerDevice(sig) {
 export async function linkDevice(dev, uid) {
   await db.query('INSERT INTO device_accounts (device_id, user_id) VALUES ($1, $2) ON CONFLICT (device_id, user_id) DO UPDATE SET last_seen_at = now()', [dev.id, uid]);
   await carryMutes(dev, uid).catch((e) => console.error('carry mutes', uid, e.message));
+  await warnOldPhone(dev, uid).catch((e) => console.error('old phone alert', uid, e.message));
   const others = await db.query(
     `SELECT a.user_id, EXISTS (SELECT 1 FROM user_sanctions s WHERE s.user_id = a.user_id AND s.sanction_type = 'account_ban' AND ${LIVE_SANCTION}) AS banned,
             (SELECT s.id FROM user_sanctions s WHERE s.user_id = a.user_id AND s.scope IN ('account', 'global') AND ${LIVE_SANCTION} ORDER BY s.id DESC LIMIT 1) AS sanction
@@ -542,6 +548,7 @@ async function takeEffect(s) {
     const n = await db.query('DELETE FROM sessions WHERE device_id = $1 OR (user_id = $2 AND device_id IS NULL) RETURNING user_id', [s.device_registry_id, s.user_id]);
     await db.query('UPDATE device_bans SET sessions_ended = $2 WHERE sanction_id = $1', [s.id, n.rowCount]);
     for (const uid of new Set(n.rows.map((x) => x.user_id))) await outOfVoice(uid);
+    void markAfter(s.device_registry_id).catch((e) => console.error('device mark', s.device_registry_id, e.message));
   } else {
     await refreshVoice(s.user_id);
   }
@@ -641,6 +648,7 @@ export async function liftSanction(actor, s, why) {
   // room: a room mute's room, so the room's Moderasyon geçmişi (room-modlog.mjs) lists its lifting too.
   await audit(db, { actor: actor.id, role: actor.role, panelRole: actor.panelRole, action: 'lift', sanction: s.id, target: s.user_id, device: s.device_registry_id, detail: { reason: why, wasLive: live(s), ...(s.room_id ? { room: s.room_id } : {}) } });
   if (MUTES.includes(s.sanction_type)) await refreshVoice(s.user_id);
+  if (s.sanction_type === 'device_ban') void markAfter(s.device_registry_id).catch((e) => console.error('device mark', s.device_registry_id, e.message));
   return sanctionRow(db, s.id);
 }
 
@@ -1653,7 +1661,7 @@ export const sanctionRoutes = {
     const zero = { today: 0, week: 0, month: 0 };
     const by = Object.fromEntries(counts.rows.map((x) => [x.reason, { today: x.today, week: x.week, month: x.month }]));
     return {
-      counts: { emulator: by.emulator ?? zero, integrity: by.integrity ?? zero },
+      counts: { emulator: by.emulator ?? zero, integrity: by.integrity ?? zero, returned: by.returned ?? zero },
       refusals: rows.rows.map((r) => ({
         id: Number(r.id),
         at: r.created_at,
@@ -1691,6 +1699,7 @@ export const sanctionRoutes = {
       account: { id: e.user_id, name: e.new_name, publicNo: publicNoOf({ public_no: e.new_public_no }), deleted: !!e.new_deleted, createdAt: e.new_created },
       sanctioned: { id: e.sanctioned_user, name: e.old_name, publicNo: publicNoOf({ public_no: e.old_public_no }), deleted: !!e.old_deleted },
       sanction: { id: Number(e.sanction_id), type: e.sanction_type, status: e.status, expiresAt: e.expires_at },
+      why: e.why,
       seenAt: e.seen_at,
       seenBy: e.seen_name ?? null,
     }));
@@ -1779,16 +1788,17 @@ export const sanctionRoutes = {
     const body = await readJson(req);
     const sig = deviceSignals(body);
     if (!sig) throw new HttpError(400, 'Geçersiz cihaz bilgisi');
-    const dev = await registerDevice(sig);
-    const ban = await liveBan(db, me.id, dev.matched);
+    const dev = await knowPhone({ ...(await registerDevice(sig)), platform: sig.platform, app: sig.app || null }, body);
+    const ban = await liveBan(db, me.id, dev.banIds);
     if (ban) {
       await db.query('DELETE FROM sessions WHERE token_hash = $1', [me.session_hash]);
       await audit(db, { actor: me.id, role: 'user', action: 'device_blocked', target: me.id, device: dev.id, result: 'blocked', sanction: ban.id });
+      await noteReturned(dev, me.id, 'register', ban);
       await linkDevice(dev, me.id);
-      throw bannedError(ban, { appealSession: await newSession(me.id, me.device ?? '', { deviceId: dev.id, scope: 'appeal' }) });
+      throw bannedError(ban, { appealSession: await newSession(me.id, me.device ?? '', { deviceId: dev.returned ? ban.device_registry_id : dev.id, scope: 'appeal' }) });
     }
     // Emülatör engeli (device-env.mjs): an emulator's session ends here; the person reads why.
-    await envGateSession(me, { ...dev, platform: sig.platform, app: sig.app || null }, body);
+    await envGateSession(me, dev, body);
     await db.query('UPDATE sessions SET device_id = $2 WHERE token_hash = $1', [me.session_hash, dev.id]);
     await linkDevice(dev, me.id);
     return { device: { registered: true } };
@@ -1796,10 +1806,11 @@ export const sanctionRoutes = {
 
   /** Before sign-in: is this device shut out? Says nothing about how the device was recognised. */
   async 'POST /api/devices/check'(req) {
-    const sig = deviceSignals(await readJson(req));
+    const body = await readJson(req);
+    const sig = deviceSignals(body);
     if (!sig) throw new HttpError(400, 'Geçersiz cihaz bilgisi');
-    const dev = await registerDevice(sig);
-    const ban = await liveBan(db, null, dev.matched);
+    const dev = await knowPhone(await registerDevice(sig), body);
+    const ban = await liveBan(db, null, dev.banIds);
     return ban ? { banned: true, sanction: sanctionView(ban), serverNow: new Date().toISOString() } : { banned: false };
   },
 };

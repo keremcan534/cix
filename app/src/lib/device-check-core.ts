@@ -33,3 +33,18 @@ let wanted = false;
 /** The server asks for a Play Integrity token at sign-in (lib/remote-control, from GET /api/config `integrity`). */
 export const setIntegrityWanted = (on: boolean) => void (wanted = on);
 export const integrityWanted = () => wanted;
+
+let marked = false;
+/** The server keeps a mark on banned phones (GET /api/config `mark`, docs/BANLI_TELEFON.md) and wants this phone's token. */
+export const setMarkWanted = (on: boolean) => void (marked = on);
+export const markWanted = () => marked;
+
+/** A DRM id as the module hashes it, or undefined. */
+export const cleanDrmId = (raw: unknown) => (typeof raw === 'string' && /^[0-9a-f]{64}$/.test(raw) ? raw : undefined);
+/** Apple's token as the server takes it (base64, one line), or undefined. */
+export const cleanMarkToken = (raw: unknown) => (typeof raw === 'string' && /^[A-Za-z0-9+/=]{20,10000}$/.test(raw) ? raw : undefined);
+
+/** Google counts each token and a kept one lasts it 14 days, so an app start brings a new one once a week. */
+export const PROOF_EVERY_MS = 7 * 86_400_000;
+/** An app start brings the phone's token: on an iPhone each time, on Android a week after the last (or a wrong clock). */
+export const proofDue = (platform: string, last: number, now = Date.now()) => platform === 'ios' || !(last > 0) || now - last >= PROOF_EVERY_MS || last > now;
