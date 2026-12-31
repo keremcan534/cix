@@ -10129,5 +10129,13 @@
  "Diğer {0} paketi göster": "Digər {0} paketi göstər",
  "{0} ulaşmana {1} puan kaldı!": "{0} səviyyəsinə çatmağına {1} xal qaldı!",
  "Bu yüklemeyle VIP {0} olacaksın!": "Bu yükləmə ilə VIP {0} olacaqsan!",
- "Yükleme sonrası bakiyen": "Yükləmədən sonrakı balansın"
+ "Yükleme sonrası bakiyen": "Yükləmədən sonrakı balansın",
+ "Kapalı: otomatik mesaj gelmiyor": "Bağlıdır: avtomatik mesaj gəlmir",
+ "Kapatırsan otomatik mesaj gelmez": "Bağlasan, avtomatik mesaj gəlməz",
+ "Otomatik Mesajlar": "Avtomatik Mesajlar",
+ "Otomatik mesaj al": "Avtomatik mesaj al",
+ "Otomatik mesajlar": "Avtomatik mesajlar",
+ "Otomatik mesajları kapat": "Avtomatik mesajları bağla",
+ "Otomatik mesajları kapatmak Abonelik ayrıcalığıdır.": "Avtomatik mesajları bağlamaq Abunəlik imtiyazıdır.",
+ "İstediğinde kapat": "İstədiyin vaxt bağla"
 }
