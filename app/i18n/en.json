@@ -10140,5 +10140,19 @@
  "İstediğinde kapat": "Turn off anytime",
  "Abone rozeti": "Subscriber badge",
  "Profilinde abone rozeti": "Subscriber badge on your profile",
- "Profilinde taç görünür": "A crown on your profile"
+ "Profilinde taç görünür": "A crown on your profile",
+ "Haber ver": "Let them know",
+ "Haber ver, {0} seni yeniden arasın.": "Let {0} know, so they can call you again.",
+ "Haber verdin": "You let them know",
+ "Haber verildi": "Note sent",
+ "Jetonu olmadığı için görüşme başlamadı": "The call didn't start because they had no coins",
+ "Jetonun hazır": "Your coins are ready",
+ "Konuşmak için jeton yükle.": "Top up coins to talk.",
+ "{0} müsait olunca seni yeniden arayabilir.": "{0} can call you again when they're free.",
+ "{0} seni aradı": "{0} called you",
+ "{0}: Şimdi müsaitim, arayabilirsin. Aramak için dokun": "{0}: I'm free now, you can call. Tap to call",
+ "Şimdi müsaitim, arayabilirsin": "I'm free now, you can call",
+ "“Şimdi müsaitim, arayabilirsin”": "“I'm free now, you can call”",
+ "📞 Şimdi müsaitim, arayabilirsin": "📞 I'm free now, you can call",
+ "📹 Şimdi müsaitim, arayabilirsin": "📹 I'm free now, you can call"
 }

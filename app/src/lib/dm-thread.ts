@@ -43,6 +43,8 @@ const SOURCES = ['auto_streamer', 'auto_opener', 'quick_reply'];
 const followOf = (d: ServerDm) => (d.source === 'follow' ? { follow: true as const } : null);
 /** A call nobody answered (newer servers, server/api/one-on-one.mjs missedLine): a note with "Geri ara", not a message. */
 const missedOf = (d: ServerDm) => (d.source === 'call' ? { missed: (/görüntülü/i.test(d.text) ? 'video' : 'voice') as 'voice' | 'video' } : null);
+/** "Şimdi müsaitim, arayabilirsin" (servers from Jan 2027, one-on-one.mjs /api/calls/ready): the emoji says which kind of call it answers. */
+const readyOf = (d: ServerDm) => (d.source === 'ready' ? { ready: (d.text.startsWith('📹') ? 'video' : 'voice') as 'voice' | 'video' } : null);
 /** The source of an automatic message or a quick reply, or nothing (a message typed by its writer, an older server). */
 const sourceOf = (d: ServerDm) => (typeof d.source === 'string' && SOURCES.includes(d.source) ? { source: d.source as 'auto_streamer' | 'auto_opener' | 'quick_reply' } : null);
 /** A gift's line: its gift, or nothing (a typed message, an older server, a malformed field). */
@@ -99,6 +101,8 @@ const paidOf = (d: ServerDm) => {
 const textOf = (d: ServerDm, mine: boolean) => {
   const p = paidOf(d)?.paidPhoto;
   if (p && p.state === 'locked' && !mine) return `🔒 Ücretli fotoğraf · ${p.price} jeton`;
+  const ready = readyOf(d);
+  if (ready) return ready.ready === 'video' ? '📹 Şimdi müsaitim, arayabilirsin' : '📞 Şimdi müsaitim, arayabilirsin';
   // The server's words for a voice message ask older apps to update; this one plays it.
   return voiceOf(d) ? VOICE_LABEL : d.text;
 };
@@ -176,7 +180,7 @@ export function mergeThread(local: readonly ChatMessage[], server: readonly Serv
     // refused (noRetry) was never stored, so it never takes the id.
     let pending = -1;
     // A gift's line is the server's (never sent ahead from this phone), so it matches no local message either.
-    if (mine && !giftOf(d) && !followOf(d) && !missedOf(d) && !cardOf(d) && !shopGiftOf(d)) {
+    if (mine && !giftOf(d) && !followOf(d) && !missedOf(d) && !readyOf(d) && !cardOf(d) && !shopGiftOf(d)) {
       // A photo is never sent ahead on this phone (it comes in from the server), so it matches no local message.
       // A voice message neither: it goes to the storage first and comes back from the server.
       const unconfirmed = (m: ChatMessage) => !d.image && !voiceOf(d) && m.fromMe && m.sid === undefined && !m.noRetry && m.text === d.text;
@@ -189,7 +193,7 @@ export function mergeThread(local: readonly ChatMessage[], server: readonly Serv
       out[pending] = { ...sent, sid: d.id, at: d.createdAt, ...replyOf(d, sync.peer), ...seen };
       known.set(d.id, pending);
     } else {
-      out.push({ id: `s${d.id}`, fromMe: mine, text: textOf(d, mine), time: clockOf(d.createdAt), at: d.createdAt, sid: d.id, ...(d.image && { image: d.image }), ...voiceOf(d), ...eventCard(d), ...sourceOf(d), ...giftOf(d), ...followOf(d), ...missedOf(d), ...replyOf(d, sync.peer), ...retractedOf(d), ...paidOf(d), ...cardOf(d), ...shopGiftOf(d), ...seen });
+      out.push({ id: `s${d.id}`, fromMe: mine, text: textOf(d, mine), time: clockOf(d.createdAt), at: d.createdAt, sid: d.id, ...(d.image && { image: d.image }), ...voiceOf(d), ...eventCard(d), ...sourceOf(d), ...giftOf(d), ...followOf(d), ...missedOf(d), ...readyOf(d), ...replyOf(d, sync.peer), ...retractedOf(d), ...paidOf(d), ...cardOf(d), ...shopGiftOf(d), ...seen });
       known.set(d.id, out.length - 1);
       if (!mine) incoming++;
     }

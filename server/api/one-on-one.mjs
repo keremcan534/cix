@@ -8,6 +8,8 @@
 //   POST /api/calls/answer  { id }        → { call, token }
 //   POST /api/calls/join    { id }        → { token }  a live call's LiveKit token (after a reconnect)
 //   POST /api/calls/end     { id }        → { call }   hang up, decline or cancel
+//   GET  /api/calls/ready?call=           → { state }  may I tell the streamer whose call was cut for my coins (readyOf)
+//   POST /api/calls/ready   { id }        → { sent, replay }   "Şimdi müsaitim, arayabilirsin" to her, free, once a call
 //   POST /api/match/join    { mode }      → { state, call, rights }   (state: waiting | matched)
 //   POST /api/match/state   { ring? }     → { state, call, rights, nobody? }   (state: idle | waiting | matched)
 //   POST /api/match/accept  { ring }      → { call, rights }   I join the man whose card I see (match-rings.mjs)
@@ -38,11 +40,11 @@ import crypto from 'node:crypto';
 
 import { recordIncome } from './agency-lib.mjs';
 import { HttpError, PLAN_PER_CALL, REF, auth, blockedBetween, db, env, limit, readJson, tx, userId } from './core.mjs';
-import { line } from './live-line.mjs';
+import { line, lineMessage } from './live-line.mjs';
 import { live } from './live-settings.mjs';
 import { deleteVoiceRoom, liveKitJwt } from './live.mjs';
 import { QUEUE_S, RING_S as MATCH_RING_S, endRings, inCallSql, mayPairSql, ringById, ringsFor, startRing, sweepRings } from './match-rings.mjs';
-import { callRefusals, privacyOf } from './privacy.mjs';
+import { callRefusals, dmRefusal, privacyOf } from './privacy.mjs';
 import { notify } from './push.mjs';
 import { callXp } from './relationship-xp.mjs';
 import { assertMay } from './sanctions.mjs';
@@ -418,6 +420,44 @@ async function ownCall(c, id, me) {
   return k;
 }
 
+// --- "Jetonun hazır" (owners, 31 Dec 2026) ----------------------------------------------------------------------
+/** How long after the cut he may still tell her. Hours: a purchase can be credited late, or the app was closed. */
+const READY_HOURS = 24;
+/** The line and the push she gets; the emoji says which kind of call it was (the app's "Ara" on the line). */
+const READY_TEXT = { voice: '📞 Şimdi müsaitim, arayabilirsin', video: '📹 Şimdi müsaitim, arayabilirsin' };
+const readyRef = (id) => `ready:${id}`;
+
+/**
+ * Whether `me` may tell the streamer who called him that he has coins now, about call `id`:
+ *   ready  she called him, he pays, the call ended for his coins in the last day, and she could call him now and he
+ *          could pay its first minute
+ *   short  the same, but he can't pay that minute yet (`why`: the refusal)
+ *   sent   he told her about this call already
+ *   over   any other call, or they talked since, or one of them no longer takes the other's calls or messages
+ * A call he made himself has no such notice (he can call again), nor has a match.
+ */
+async function readyOf(c, me, id) {
+  const k = Number.isSafeInteger(id) && id > 0 ? await callById(c, id) : null;
+  const cut = k?.kind === 'call' && k.callee === me && k.payer === me && k.earner === k.caller && k.status === 'ended' && k.end_reason === 'coins';
+  if (!cut) return { state: 'over' };
+  if ((await c.query('SELECT 1 FROM messages WHERE sender = $1 AND ref = $2', [me, readyRef(id)])).rowCount) return { state: 'sent', k };
+  if (Date.parse(k.now) - Date.parse(k.ended_at) > READY_HOURS * 3600_000) return { state: 'over' };
+  // Answered since (they talked, or a newer call was cut: that one has its own notice), whoever called.
+  const since = await c.query(
+    `SELECT 1 FROM calls WHERE id > $3 AND kind = 'call' AND started_at IS NOT NULL AND created_at >= $4
+        AND ((caller = $1 AND callee = $2) OR (caller = $2 AND callee = $1)) LIMIT 1`,
+    [k.caller, me, k.id, k.created_at],
+  );
+  if (since.rowCount) return { state: 'over' };
+  // Blocks, a deleted account and her "Bana kimler mesaj gönderebilir?"; then whether her call would ring him now.
+  if (await dmRefusal(c, me, k.caller)) return { state: 'over' };
+  const pair = await pairOf(c, k.caller, me);
+  const gate = pair.calls[k.mode];
+  if (!gate.open || pair.payer !== me || !(gate.price > 0)) return { state: 'over' };
+  const why = (await paidCoins(c, me)) < gate.price ? insufficient() : await limitRefusal(c, me, gate.price);
+  return why ? { state: 'short', why } : { state: 'ready', k };
+}
+
 // --- Matches -------------------------------------------------------------------------------------------------
 /** Free matches left in the last 24 hours, and when the oldest of them frees up again. */
 async function rightsOf(c, me) {
@@ -783,6 +823,44 @@ export const oneOnOneRoutes = {
     if (gaveUp) tellMissed(gaveUp);
     line([peek.caller, peek.callee], 'call', { call: Number(id) });
     return { call: view(await callById(db, id), me.id) };
+  },
+
+  /** Asked by a phone whose incoming call was cut for its owner's coins, when his coins change (lib/live/call-ready). */
+  async 'GET /api/calls/ready'(req, url) {
+    const me = await auth(req);
+    limit(`call-ready-look:${me.id}`, 60);
+    return { state: (await readyOf(db, me.id, Number(url.searchParams.get('call')))).state };
+  },
+
+  /**
+   * "Haber ver": a line in their chat and a push, from him to her. No coins move and nobody earns; its own source keeps
+   * it out of reply rewards, heart points and automatic messages (migration 348).
+   */
+  async 'POST /api/calls/ready'(req) {
+    const me = await auth(req);
+    await assertMay(me, 'call');
+    await assertMay(me, 'dm');
+    limit(`call-ready:${me.id}`, 10);
+    const id = idOf(await readJson(req));
+    const to = (await ownCall(db, id, me.id)).caller;
+    const { replay, body } = await tx(async (c) => {
+      await lockUsers(c, [me.id, to]);
+      const r = await readyOf(c, me.id, id);
+      if (r.state === 'sent') return { replay: true };
+      if (r.state === 'short') throw r.why;
+      if (r.state !== 'ready') throw Object.assign(new HttpError(409, 'Bu arama için artık haber verilemiyor.'), { extra: { code: 'ready_over' } });
+      const body = READY_TEXT[r.k.mode];
+      await c.query("INSERT INTO messages (sender, recipient, body, ref, source) VALUES ($1, $2, $3, $4, 'ready')", [me.id, to, body, readyRef(id)]);
+      return { replay: false, body };
+    });
+    if (!replay) {
+      line([me.id], 'message', { from: to });
+      // It answers a call of hers, so "yalnız yakınlarım" doesn't hold its push back; her other choices do.
+      privacyOf(db, to)
+        .then((p) => (p.messagePush ? notify([to], { title: me.name, body, data: { type: 'message', from: me.id } }) : lineMessage([to], { from: me.id })))
+        .catch((e) => console.error('ready push', e.message));
+    }
+    return { sent: true, replay };
   },
 
   async 'POST /api/match/join'(req) {

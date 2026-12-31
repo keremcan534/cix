@@ -390,7 +390,7 @@ describe('Para: aynı anda rastgele işlemler', () => {
       [2, ['hazır cevap'], async () => {
         // Mostly to a man who wrote to her. A refused one counts in her messages of the minute too: sent only at random,
         // they used those up and none went through.
-        const wrote = "SELECT sender, recipient FROM messages WHERE sender = ANY($1::uuid[]) AND recipient = ANY($2::uuid[]) AND source NOT IN ('follow', 'call') ORDER BY random() LIMIT 1";
+        const wrote = "SELECT sender, recipient FROM messages WHERE sender = ANY($1::uuid[]) AND recipient = ANY($2::uuid[]) AND source NOT IN ('follow', 'call', 'ready') ORDER BY random() LIMIT 1";
         const [m] = random() < 0.7 ? await q(wrote, [men, women].map((x) => x.map((p) => p.user.id))) : [];
         return ['hazır cevap', 'POST', '/api/messages', { to: m?.sender ?? pick(men).user.id, quick: 1, ref: rnd(6) }, (m ? personOf(m.recipient) : pick(women)).session];
       }],

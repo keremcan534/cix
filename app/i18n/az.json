@@ -10140,5 +10140,19 @@
  "İstediğinde kapat": "İstədiyin vaxt bağla",
  "Abone rozeti": "Abunə nişanı",
  "Profilinde abone rozeti": "Profilində abunə nişanı",
- "Profilinde taç görünür": "Profilində tac görünür"
+ "Profilinde taç görünür": "Profilində tac görünür",
+ "Haber ver": "Xəbər ver",
+ "Haber ver, {0} seni yeniden arasın.": "Xəbər ver, {0} sənə yenidən zəng etsin.",
+ "Haber verdin": "Xəbər verdin",
+ "Haber verildi": "Xəbər verildi",
+ "Jetonu olmadığı için görüşme başlamadı": "Jetonu olmadığı üçün zəng başlamadı",
+ "Jetonun hazır": "Jetonun hazırdır",
+ "Konuşmak için jeton yükle.": "Danışmaq üçün jeton yüklə.",
+ "{0} müsait olunca seni yeniden arayabilir.": "{0} müsait olanda sənə yenidən zəng edə bilər.",
+ "{0} seni aradı": "{0} sənə zəng etdi",
+ "{0}: Şimdi müsaitim, arayabilirsin. Aramak için dokun": "{0}: İndi müsaidəm, zəng edə bilərsən. Zəng etmək üçün toxun",
+ "Şimdi müsaitim, arayabilirsin": "İndi müsaidəm, zəng edə bilərsən",
+ "“Şimdi müsaitim, arayabilirsin”": "“İndi müsaidəm, zəng edə bilərsən”",
+ "📞 Şimdi müsaitim, arayabilirsin": "📞 İndi müsaidəm, zəng edə bilərsən",
+ "📹 Şimdi müsaitim, arayabilirsin": "📹 İndi müsaidəm, zəng edə bilərsən"
 }

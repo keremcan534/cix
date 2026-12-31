@@ -2772,5 +2772,8 @@
  "Konumun okunamadı, tekrar dene": "We couldn't read your location, try again",
  "Otomatik mesajları kapat": "Turn off auto messages",
  "Otomatik mesajları kapatmak Abonelik ayrıcalığıdır.": "Turning off auto messages is a Subscription perk.",
- "Abone rozeti": "Subscriber badge"
+ "Abone rozeti": "Subscriber badge",
+ "📞 Şimdi müsaitim, arayabilirsin": "📞 I'm free now, you can call",
+ "📹 Şimdi müsaitim, arayabilirsin": "📹 I'm free now, you can call",
+ "Bu arama için artık haber verilemiyor.": "You can no longer send a note for this call."
 }

@@ -54,6 +54,7 @@ Fiyat, ücretsiz hak ve elmas kuralları değişmedi: ücretsiz eşleşmede yay�
   - Kabul edince mikrofon koltuğu (patron koltuğu dahil) boşaltılır, mikrofon ve kamera kapanır, konuşmacı sırasından çıkılır. Kullanıcı odada kalır.
   - Görüşme boyunca odada koltuğa oturma, mikrofon, kamera ve sıraya girme kilitlidir; dokununca nedeni yazar.
   - Görüşme bitince hiçbir şey kendiliğinden açılmaz.
+  - Ödeyenin jetonu bittiği için biten eşleşmede "Jeton yükle" düğmesi çıkar ([`ARAMA_JETON.md`](ARAMA_JETON.md)).
   - Görüşme sürerken odaya giren kişi dinleyici olarak başlar.
 - **Meşgul:** Başka bir bire bir görüşmedeyken yeni eşleşme başlamaz, bulunan eşleşme "meşgul" ile kapanır. Doğrudan arama da "Meşgulsün" uyarısıyla reddedilir.
 - **Güvenlik:** Görüşme ekranından şikâyet etme ve "engelle ve görüşmeyi bitir" var. Eşleşme havuzu engellenenleri, arama kabul etmeyenleri ve kısıtlı hesapları dışarıda bırakır.

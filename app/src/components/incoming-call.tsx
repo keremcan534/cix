@@ -4,7 +4,7 @@
 // fitting streamer in the app (server/api/match-rings.mjs); the first to press "Katıl" talks to him, and it opens as an
 // answered call does, so a mic in a room goes to the Balkon the same way (lib/call-media).
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { usePathname } from 'expo-router';
+import { useGlobalSearchParams, usePathname } from 'expo-router';
 import { router } from '@/lib/router';
 import { useEffect, useState, type ReactNode } from 'react';
 import { AppState, Platform, Pressable, Vibration, View } from 'react-native';
@@ -61,21 +61,31 @@ export function IncomingCall() {
   useEffect(() => (liveCalls() ? watchCalls() : undefined), []);
   const call = useCall();
   const path = usePathname();
+  const { call: opened } = useGlobalSearchParams<{ call?: string }>();
   const ring = useRing();
   // Declined with no connection: the card goes at once, the server hears it when it can (endCall).
   const ending = useEnding();
   if (!liveCalls()) return null;
-  if (call && call.id !== ending && call.incoming && call.status === 'ringing') return path.startsWith('/arama') ? null : <CallCard key={`call-${call.id}`} call={call} />;
+  if (call && call.id !== ending && call.incoming && call.status === 'ringing') {
+    // The call screen shows this one itself; the end of an earlier call left open there doesn't (it hid the card, so
+    // somebody who called again right after rang unseen).
+    if (path.startsWith('/arama') && opened === String(call.id)) return null;
+    return <CallCard key={`call-${call.id}`} call={call} path={path} />;
+  }
   // A call for me goes first; in a call of mine no card comes.
   return <RingCard ring={isOpen(call) ? null : ring} call={call} path={path} />;
 }
 
-function CallCard({ call }: { call: CallView }) {
+function CallCard({ call, path }: { call: CallView; path: string }) {
   const [busy, setBusy] = useState(false);
   useRingBuzz(true);
   const peer = otherId(call);
-  const answer = () =>
-    router.push({ pathname: '/arama/[id]', params: { id: peer, mode: call.mode === 'voice' ? 'sesli' : 'goruntulu', call: String(call.id), answer: '1' } });
+  const answer = () => {
+    const params = { id: peer, mode: call.mode === 'voice' ? 'sesli' : 'goruntulu', call: String(call.id), answer: '1' };
+    // Over an ended call's screen, or the note that asked for this call: in its place (`again` starts the screen over).
+    if (path.startsWith('/arama') || path === '/jeton-hazir') router.replace({ pathname: '/arama/[id]', params: { ...params, again: String(call.id) } });
+    else router.push({ pathname: '/arama/[id]', params });
+  };
   const decline = () => {
     if (busy) return;
     setBusy(true);
