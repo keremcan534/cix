@@ -232,7 +232,7 @@ export function LiveSync() {
         void refreshWallet().catch(() => {});
         return;
       }
-      // A global gift of my country (lib/live/global-gift): a banner and a chat line, nothing to read again.
+      // A global gift (lib/live/global-gift): a banner and a chat line, nothing to read again.
       if (takeGlobalGiftEvent(e)) return;
       // A big win or a rocket launch somewhere (lib/live/win-news): a banner, nothing to read again.
       if (takeWinEvent(e)) return;

@@ -3,7 +3,7 @@
 // that room's chat as a line of its own (useGlobalGiftLines, components/room/live-room). The room it was sent in shows
 // the gift itself as before (its video, its chat line), so it gets the banner only; another room plays
 // the animation too, without sound, when the server says so (`fx`).
-// The server already leaves out phones of another country and anyone in a block; this phone also skips the people
+// The server already leaves out anyone in a block; this phone also skips the people
 // it blocked since.
 import { useEffect, useRef } from 'react';
 

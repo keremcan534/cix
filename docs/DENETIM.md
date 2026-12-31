@@ -924,7 +924,7 @@ Mesajlar'daki "Yalnızca samimi kişilerden bildirim al" seçeneği herkeste aç
 
 ## Global hediye (19 Kasım 2026, Güncelleme 7 madde 12)
 
-Yöneticinin "Global" işaretlediği pahalı hediye (en az 300.000 jeton) gönderilince gönderenin ülkesindeki bütün odalarda
+Yöneticinin "Global" işaretlediği pahalı hediye (en az 300.000 jeton) gönderilince, ülke ayrımı olmadan, bütün odalarda
 adlarıyla duyurulur ([`HEDIYE_YONETIMI.md`](HEDIYE_YONETIMI.md) › Global hediye).
 
 - **Moderasyon (siz: bilin):** gönderenin ve alıcının adı bütün platformda görünür; alıcı buna onay vermedi. Biri bunu
