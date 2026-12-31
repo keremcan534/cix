@@ -200,6 +200,9 @@ async function record(u, platform, plan, proof) {
   }).catch(taken);
 }
 
+/** The rooms they are in read their look again (the Abonelik's badge). Best effort; loaded here as in purchases.mjs. */
+const newLook = (uid) => void import('./economy.mjs').then((m) => m.announceLook(uid)).catch(() => {});
+
 /** The plan's price in Seviye ayarları (levels.mjs, what the app shows), else the compiled one. */
 const listTlOf = (productId) => subPlans().find((p) => p.productId === productId)?.tl ?? VIP_SUB_BY_PRODUCT.get(productId)?.tl ?? 0;
 
@@ -274,7 +277,8 @@ export const recheckSubscriptionsOnce = () =>
  */
 export async function endVoidedSubscription(token, { orderId = null, kind = 'refund' } = {}) {
   if (typeof token !== 'string' || !token) return null;
-  return tx(async (c) => {
+  let whose = null;
+  const ended = await tx(async (c) => {
     const row = (await c.query("SELECT id, user_id, state, order_id FROM vip_subscriptions WHERE platform = 'android' AND store_ref = $1", [token])).rows[0];
     if (!row) return null;
     if (row.state === 'revoked') return false;
@@ -285,8 +289,11 @@ export async function endVoidedSubscription(token, { orderId = null, kind = 'ref
     const sale = order ? subscriptionKey('android', order) : null;
     if (sale && (await wasQueued(c, sale))) await queueEvent(c, subscriptionRefund({ saleKey: sale, at: new Date(), kind }));
     console.log(`google voided subscription ${row.id} ended`);
+    whose = row.user_id;
     return true;
   });
+  if (whose) newLook(whose);
+  return ended;
 }
 
 let timer = null;
@@ -343,6 +350,8 @@ export const vipRoutes = {
     // A test account pays no real money (crew-rule.mjs; purchases.mjs says what the store does then).
     if (!proof.sandbox && (await isCrew(db, u.id))) throw crewBuy();
     const out = await record(u, b.platform, plan, proof);
+    // Its badge beside their levels: the rooms they are in show it at once.
+    if (!out.replay) newLook(u.id);
     await proof.finish();
     const me = (await db.query('SELECT * FROM users WHERE id = $1', [u.id])).rows[0];
     return { user: selfUser(me), replay: out.replay, until: subUntil(me), days: plan.days };

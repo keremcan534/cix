@@ -31,6 +31,8 @@ export type Look = {
   /** False: they turned off their VIP icon / ring (Ayarlar › VIP ayrıcalıklarım); sent only when off. */
   vipIcon?: boolean;
   vipFrame?: boolean;
+  /** Their Abonelik runs: its badge beside their levels (components/vip/sub-badge); sent only while it does. */
+  sub?: boolean;
   /** Colors their speaking ring; none when hidden (an older server sends no field). */
   gender?: 'Kadın' | 'Erkek' | null;
   /** Their name; an older server, or someone who blocked me, sends none. */
