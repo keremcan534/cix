@@ -73,7 +73,7 @@ describe('Açılış ekranı', () => {
     assert.equal(p.art, 'cok-yakinda');
     assert.deepEqual(
       Object.keys(p).sort(),
-      ['art', 'countdownLabel', 'countdownTo', 'endsAt', 'eventFrom', 'eventTo', 'id', 'imageUrl', 'link', 'perDay', 'rev', 'seconds', 'showText', 'skipAfter', 'title'],
+      ['art', 'countdownAt', 'countdownLabel', 'countdownSize', 'countdownSpot', 'countdownTo', 'endsAt', 'eventFrom', 'eventTo', 'id', 'imageUrl', 'link', 'perDay', 'rev', 'seconds', 'showText', 'skipAfter', 'title'],
     );
     assert.deepEqual([p.title, p.seconds, p.skipAfter, p.perDay, p.showText], ['Çok Yakında', 5, 0, 0, false]);
     assert.ok(Date.parse(p.endsAt) < Date.parse('2027-01-02'), 'yıl sonunda kendiliğinden biter');
@@ -100,6 +100,8 @@ describe('Açılış ekranı', () => {
     await bad({ title: 'Süre', art: 'sahne', seconds: 30 }, /3 ile 15/);
     await bad({ title: 'Atla', art: 'sahne', seconds: 5, skipAfter: 6 }, /Atla/);
     await bad({ title: 'Kaç kez', art: 'sahne', perDay: 11 }, /Günde kaç kez/);
+    for (const countdownSpot of [{ x: 0, y: 1001 }, { x: 501, y: 10 }, { x: 0 }, { x: 1.5, y: 2 }, { x: '1', y: 2 }, 'orta']) await bad({ title: 'Sayaç yeri', art: 'sahne', countdownSpot }, /Geri sayımın yeri/);
+    await bad({ title: 'Sayaç boyu', art: 'sahne', countdownSize: 'huge' }, /büyük ya da küçük/);
     await bad({ title: 'Duyuru resmi', imageUrl: 'https://pub-test.r2.dev/notice/00000000-0000-0000-0000-000000000000/a.png' }, /Geçersiz görsel/);
   });
 
@@ -139,6 +141,30 @@ describe('Açılış ekranı', () => {
     await refused(call('POST', '/api/admin/intro-screens/remove', { id: sample.id }, admin.session), 404);
     const acts = (await q("SELECT action FROM audit_events WHERE action LIKE 'intro.%' ORDER BY id")).map((r) => r.action);
     assert.deepEqual(acts, ['intro.create', 'intro.toggle', 'intro.update', 'intro.toggle', 'intro.create', 'intro.remove']);
+  });
+
+  test('geri sayımın yeri ve boyu: seçilmezse eski yerinde büyük; başka seçimde eski uygulama sayaç almaz', async () => {
+    const to = '2031-01-01T00:00:00+03:00';
+    const at = new Date(to).toISOString();
+    const s = (await ok(save({ title: 'Sayaçlı', art: 'sahne', countdownTo: to, countdownLabel: 'Kalan süre', enabled: true }), 'sayaçlı')).screen;
+    assert.deepEqual([s.countdownSpot, s.countdownSize], [null, 'big']);
+    const seen = async () => {
+      const p = await phone();
+      assert.equal(p.id, s.id);
+      return [p.countdownSpot, p.countdownSize, p.countdownAt, p.countdownTo];
+    };
+    assert.deepEqual(await seen(), [null, 'big', at, at]);
+    for (const [countdownSpot, countdownSize] of [[{ x: 0, y: 830 }, 'small'], [{ x: -120, y: 0 }, 'big'], [null, 'small'], [{ x: 40, y: 700 }, 'small']]) {
+      const c = (await ok(save({ id: s.id, countdownSpot, countdownSize }), 'yer')).screen;
+      assert.deepEqual([c.countdownSpot, c.countdownSize, c.countdownTo], [countdownSpot, countdownSize, at], 'panel hedefi hep görür');
+      assert.deepEqual(await seen(), [countdownSpot, countdownSize, at, null]);
+    }
+    // A save that doesn't name them (an older panel) keeps them; null puts it back where it always was.
+    const kept = (await ok(save({ id: s.id, seconds: 6 }), 'eski panel')).screen;
+    assert.deepEqual([kept.countdownSpot, kept.countdownSize, kept.seconds], [{ x: 40, y: 700 }, 'small', 6]);
+    await ok(save({ id: s.id, countdownSpot: null, countdownSize: 'big' }), 'eski yerine');
+    assert.deepEqual(await seen(), [null, 'big', at, at]);
+    await ok(call('POST', '/api/admin/intro-screens/remove', { id: s.id }, admin.session), 'kaldır');
   });
 
   test('yüklenen görsel telefon ekranı gibi dikey olmalı', async () => {

@@ -20,7 +20,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/text';
 import { openingEndedAt, whenOpeningOver } from '@/components/fx/intro';
-import { afterShown, countdownText, daysText, introOf, mayShow, pickIntro, shownOf, type IntroArt, type IntroScreen } from '@/lib/intro-screen';
+import { afterShown, countdownText, daysText, introOf, mayShow, pickIntro, shownOf, spotCorner, spotScale, type IntroArt, type IntroScreen } from '@/lib/intro-screen';
 import { liveMode } from '@/lib/live';
 import { fetchIntro, introSeen } from '@/lib/live/intro-screen';
 import { noticeHref } from '@/lib/notice-links';
@@ -130,6 +130,10 @@ export function IntroPoster({ s, onClose }: { s: IntroScreen; onClose: () => voi
   const days = s.showText ? daysText(s) : '';
   const count = countdownText(s.countdownTo);
   const canSkip = s.seconds - left >= s.skipAfter;
+  // A countdown placed by hand waits for its own size and the screen's (the poster is still fading in then).
+  const [screen, setScreen] = useState<{ width: number; height: number } | null>(null);
+  const [box, setBox] = useState<{ width: number; height: number } | null>(null);
+  const corner = s.countdownSpot && screen && box ? spotCorner(s.countdownSpot, screen, box, insets) : null;
 
   const close = useCallback(
     (then?: () => void) => {
@@ -176,11 +180,11 @@ export function IntroPoster({ s, onClose }: { s: IntroScreen; onClose: () => voi
   const scale = fade.interpolate({ inputRange: [0, 1], outputRange: [1.04, 1] });
 
   return (
-    <Animated.View style={[StyleSheet.absoluteFill, styles.root, { opacity: fade }]} accessibilityViewIsModal>
+    <Animated.View style={[StyleSheet.absoluteFill, styles.root, { opacity: fade }]} accessibilityViewIsModal onLayout={(e) => setScreen(e.nativeEvent.layout)}>
       <Pressable style={StyleSheet.absoluteFill} onPress={open} disabled={!href} accessibilityRole={href ? 'button' : 'image'} accessibilityLabel={[s.title, days, count ? `${s.countdownLabel} ${count[0]} ${count[1]}` : ''].filter(Boolean).join(', ')}>
         <Animated.Image source={sourceOf(s)} style={[styles.cover, { transform: [{ scale }] }]} resizeMode="cover" accessibilityIgnoresInvertColors />
         {s.showText && <LinearGradient pointerEvents="none" colors={['rgba(10,4,24,0.78)', 'rgba(10,4,24,0.35)', 'rgba(10,4,24,0)']} locations={[0, 0.55, 1]} style={[styles.topShade, { height: insets.top + 260 }]} />}
-        {count && <LinearGradient pointerEvents="none" colors={['rgba(10,4,24,0)', 'rgba(10,4,24,0.45)', 'rgba(10,4,24,0)']} style={styles.midShade} />}
+        {count && s.countdownSize === 'big' && !s.countdownSpot && <LinearGradient pointerEvents="none" colors={['rgba(10,4,24,0)', 'rgba(10,4,24,0.45)', 'rgba(10,4,24,0)']} style={styles.midShade} />}
 
         <View pointerEvents="none" style={[styles.words, { paddingTop: insets.top + 58 }]}>
           {s.showText && (
@@ -199,23 +203,14 @@ export function IntroPoster({ s, onClose }: { s: IntroScreen; onClose: () => voi
           )}
         </View>
 
-        {count && (
+        {count && !s.countdownSpot && (
           <View pointerEvents="none" style={styles.count}>
-            {!!s.countdownLabel && (
-              <View style={styles.labelRow}>
-                <LinearGradient colors={['rgba(255,231,168,0)', '#FFE7A8']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.rule} />
-                <Text style={styles.label} numberOfLines={2} maxFontSizeMultiplier={1}>
-                  {s.countdownLabel}
-                </Text>
-                <LinearGradient colors={['#FFE7A8', 'rgba(255,231,168,0)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.rule} />
-              </View>
-            )}
-            <Text style={styles.number} maxFontSizeMultiplier={1}>
-              {count[0]}
-            </Text>
-            <Text style={styles.unit} maxFontSizeMultiplier={1}>
-              {count[1]}
-            </Text>
+            <Countdown s={s} count={count} k={1} />
+          </View>
+        )}
+        {count && s.countdownSpot && screen && (
+          <View pointerEvents="none" style={[styles.spot, { maxWidth: screen.width - 16 }, corner ?? styles.unplaced]} onLayout={(e) => setBox(e.nativeEvent.layout)}>
+            <Countdown s={s} count={count} k={spotScale(screen.height)} />
           </View>
         )}
 
@@ -244,6 +239,43 @@ export function IntroPoster({ s, onClose }: { s: IntroScreen; onClose: () => voi
   );
 }
 
+/** The countdown: its line, then the number with its unit under it (big) or beside it on a dark plate (small). `k` shrinks its letters. */
+function Countdown({ s, count, k }: { s: IntroScreen; count: [number, string]; k: number }) {
+  if (s.countdownSize === 'small') {
+    return (
+      <View style={styles.plate}>
+        {!!s.countdownLabel && (
+          <Text style={[styles.plateLabel, { fontSize: 14 * k, lineHeight: 19 * k }]} numberOfLines={2} maxFontSizeMultiplier={1}>
+            {s.countdownLabel}
+          </Text>
+        )}
+        <Text style={[styles.plateCount, { fontSize: 30 * k, lineHeight: 37 * k }]} numberOfLines={1} maxFontSizeMultiplier={1}>
+          {count[0]} {count[1]}
+        </Text>
+      </View>
+    );
+  }
+  return (
+    <View style={styles.big}>
+      {!!s.countdownLabel && (
+        <View style={styles.labelRow}>
+          <LinearGradient colors={['rgba(255,231,168,0)', '#FFE7A8']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.rule} />
+          <Text style={[styles.label, { fontSize: 18 * k, lineHeight: 23 * k }]} numberOfLines={2} maxFontSizeMultiplier={1}>
+            {s.countdownLabel}
+          </Text>
+          <LinearGradient colors={['#FFE7A8', 'rgba(255,231,168,0)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.rule} />
+        </View>
+      )}
+      <Text style={[styles.number, { fontSize: 150 * k, lineHeight: 160 * k }]} maxFontSizeMultiplier={1}>
+        {count[0]}
+      </Text>
+      <Text style={[styles.unit, { fontSize: 30 * k }]} maxFontSizeMultiplier={1}>
+        {count[1]}
+      </Text>
+    </View>
+  );
+}
+
 const GOLD = '#FFD36B';
 const styles = StyleSheet.create({
   root: { zIndex: 1000, elevation: 1000, backgroundColor: '#12061A', overflow: 'hidden' },
@@ -264,13 +296,26 @@ const styles = StyleSheet.create({
   daysBand: { paddingHorizontal: 34, paddingVertical: 5 },
   days: { color: '#3B2300', fontSize: 16, fontWeight: '800', letterSpacing: 0.5 },
   count: { position: 'absolute', left: 0, right: 0, top: '36%', alignItems: 'center' },
+  spot: { position: 'absolute', alignItems: 'center' },
+  unplaced: { left: 0, top: 0, opacity: 0 },
+  big: { alignItems: 'center' },
+  plate: {
+    maxWidth: 330,
+    alignItems: 'center',
+    paddingHorizontal: 22,
+    paddingVertical: 9,
+    borderRadius: 18,
+    backgroundColor: 'rgba(20,8,40,0.62)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,231,168,0.6)',
+  },
+  plateLabel: { color: '#FFF4D6', fontWeight: '700', textAlign: 'center' },
+  plateCount: { color: GOLD, fontWeight: '800' },
   labelRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 24, marginBottom: 4 },
   rule: { height: 2, width: 36, borderRadius: 1 },
   label: {
     flexShrink: 1,
     color: '#FFF4D6',
-    fontSize: 18,
-    lineHeight: 23,
     fontWeight: '700',
     textAlign: 'center',
     textShadowColor: 'rgba(0,0,0,0.75)',
@@ -279,8 +324,6 @@ const styles = StyleSheet.create({
   },
   number: {
     color: GOLD,
-    fontSize: 150,
-    lineHeight: 160,
     fontWeight: '800',
     textShadowColor: 'rgba(138,82,8,0.95)',
     textShadowOffset: { width: 0, height: 5 },
@@ -289,7 +332,6 @@ const styles = StyleSheet.create({
   unit: {
     marginTop: -8,
     color: '#FFE39A',
-    fontSize: 30,
     fontWeight: '800',
     textShadowColor: 'rgba(107,58,6,0.95)',
     textShadowOffset: { width: 0, height: 2 },

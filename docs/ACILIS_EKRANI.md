@@ -25,6 +25,7 @@ Banner Yönetimi'nin ([`BANNER_YONETIMI.md`](BANNER_YONETIMI.md)) yanında durur
 | Başlık | 2–60 karakter. "Yazıları göster" açıksa afişin üstünde altın renkte görünür. |
 | Etkinlik günleri | Başlangıç ve bitiş günü, isteğe bağlı. Başlığın altında "1.12.2026 – 26.12.2026" diye görünür. |
 | Geri sayım hedefi ve yazısı | Boşsa sayaç yok. Doluysa ortada büyük sayı: bir günden fazla kaldıysa "N Gün", sonra "N Saat", sonra "N Dakika". Zamanı gelince sayaç kalkar. Yazı en çok 40 karakter (ör. "Başlangıca kalan"). |
+| Geri sayımın yeri ve boyu | Önizlemede sayaç **tutulup sürüklenir** (ok tuşlarıyla da kayar, ortaya yaklaşınca ortalanır); telefonda görselin aynı noktasında durur, ekrandan taşmaz. "Eski yerine al" düğmesi geri döndürür. Boyu büyük ya da küçük (koyu zeminli kutu). Seçilmezse ortada ve büyük. Sahipler, 31 Aralık 2026: sayaç hep ortadaydı, görselin kendi "2027" yazısının üstüne biniyordu. 1.2.12 ve öncesi yalnız eski yerinde büyüğü çizebilir; başka seçimde o telefonlarda sayaç hiç görünmez, afiş temiz kalır. |
 | Dokununca açılır | Bağlantı yok, Etkinlik Merkezi'nde bir etkinlik (numarasıyla), sıralamalar, Çarşı, VIP, Cüzdan, Görevler, Aile, Davet ya da uygulama içi bir yol. |
 | Görsel | Hazır "Çok Yakında" afişi, hazır yazısız "Sahne" ya da yükleme. Yüklenen görsel dikey olmalı (telefon ekranı gibi, en iyisi 1080 × 1920). JPEG, PNG ya da WebP, en çok 5 MB, en az 540 piksel genişlikte, boy/en oranı 1,6 ile 2,45 arası. Sunucu dosyanın kendisinden ölçer. |
 | Yazıları göster | Görselin kendi yazısı varsa kapatılır. Geri sayım yine görünür. |
@@ -77,6 +78,7 @@ Eski uygulamalar `GET /api/intro`'yu hiç çağırmaz, afiş görmez. Hiçbir es
   - Her yönetici işlemi `audit_events`'e yazılır (`intro.create|update|toggle|remove`).
   - Telefonların cevabı 30 saniye önbellekte tutulur (`INTRO_CACHE_MS`). Panelden bir değişiklik önbelleği hemen boşaltır.
 - **Göç:** `180_intro_screens.sql` (`intro_screens`, `intro_stats`). Satırlar silinmez, kaldırılan afiş `removed_at` alır. `intro_screens` kişinin veri kopyasına girmez (yalnız hangi yöneticinin değiştirdiğini tutar; `my-data-tables.mjs`).
+- **Göç:** `350_intro_countdown_spot.sql` (`countdown_x`, `countdown_y`: sayacın ortası, ekran yüksekliğinin binde biri olarak, x ekranın ortasından; ikisi boşsa eski yeri. `countdown_size`). Telefon hedefi `countdownAt`'ten okur; `countdownTo` yalnız eski yerinde ve büyükken doludur (eski uygulamalar için).
 - **Yükleme türü:** `intro` (yalnız yönetici; `media.mjs` `KINDS`, `FILE_KEY`; panelde `UPLOADS`). Şirketin dosyasıdır, hesap silinince silinmez.
 - **Uygulama:**
   - Kurallar: `src/lib/intro-screen.ts`.
