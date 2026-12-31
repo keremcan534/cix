@@ -2772,5 +2772,6 @@
  "Konumun okunamadı, tekrar dene": "We couldn't read your location, try again",
  "Görüşmenin ücreti değişti: artık dakikası {0} jeton. İstersen yeniden katıl.": "The price of this call has changed: a minute is now {0} coins. Join again if you like.",
  "Otomatik mesajları kapat": "Turn off auto messages",
- "Otomatik mesajları kapatmak Abonelik ayrıcalığıdır.": "Turning off auto messages is a Subscription perk."
+ "Otomatik mesajları kapatmak Abonelik ayrıcalığıdır.": "Turning off auto messages is a Subscription perk.",
+ "Abone rozeti": "Subscriber badge"
 }

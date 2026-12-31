@@ -266,6 +266,7 @@ const PERK_DEFAULTS: Record<string, { vip: number | null; noble: number | null; 
   hide_levels: { vip: 1, noble: 1, sub: true },
   visitors: { vip: null, noble: null, sub: true },
   auto_messages: { vip: null, noble: null, sub: true },
+  sub_badge: { vip: null, noble: null, sub: true },
 };
 /**
  * Whether one with these has `key` from any system that gives it, as the server decides it (levels.mjs hasPerk): VIP
@@ -298,7 +299,7 @@ export function subPlansOf(l: LiveLevels | null): { productId: string; days: num
   return list.map((p) => ({ ...p, save: p.was > p.tl ? Math.floor((1 - p.tl / p.was) * 100) : 0 }));
 }
 /** The server's key of each row of data/status VIP_COMPARE and VIP_PERKS. */
-const SUB_KEYS = ['visitors', 'hide_levels', 'auto_messages'];
+const SUB_KEYS = ['visitors', 'hide_levels', 'auto_messages', 'sub_badge'];
 /** The subscription's rights: the comparison rows and the carousel, as the server gives them. */
 export function subRightsOf(l: LiveLevels | null): { compare: typeof VIP_COMPARE; perks: typeof VIP_PERKS } {
   if (!l?.sub) return { compare: VIP_COMPARE, perks: VIP_PERKS };

@@ -9,6 +9,8 @@ kararı değiştirirlerse satır da değişir. Kişi, ajans ya da oda bilgisi ya
 - Kural bir yerde değil, göründüğü her yerde uygulanır: sayıların "k" kısaltması, erkeklerde pembe olmayan renkler, adlar.
 - Koyu ve açık modda ayrı ayrı bakılır.
 - İkon, kart ve yazı yanındakinden büyük olmaz.
+- Yan yana duran rozetler aynı kalıptan çıkar (31 Aralık 2026): aynı çerçeve, aynı yükseklik, aynı hiza. İçi boş duran
+  rozet daraltılır, kenarında boşluk kalmaz.
 - Sunucu kimliği hiçbir yerde görünmez, paylaşılan bağlantıda da.
 - Aynı şeyin tek adı olur. "Binek" yok, adı Giriş efekti.
 - Hediyeler, emojiler ve Çarşı geç yüklenmez, katalog büyüse de ([`HIZLI_YUKLEME.md`](HIZLI_YUKLEME.md)). Uzun liste

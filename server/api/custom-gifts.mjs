@@ -25,7 +25,7 @@
 // video reaches every app since the admins' gifts came (preview with /api/fx/g/); a gift put back on the shelves only
 // the apps that trust the server's list (gifts=2) show, the others keep the compiled pause list (catalog.mjs).
 //
-// global: true marks a Global hediye (global-gifts.mjs, 102: announced in every room of the sender's country), from
+// global: true marks a Global hediye (global-gifts.mjs, 102: announced in every room), from
 // Canlı ayarlar' minimum price on (GET answers it as globalMinPrice), never a bond gift or Koruma Kartı (globalSave).
 //
 // Admins only; every change is an audit_events row (who, what, before and after, from where). `icon` and `video.url`
@@ -1335,7 +1335,7 @@ function markCols(v) {
  * - A gift that cleans a mark must cost more than a gift that leaves it (profile-mark-rules.mjs markPriceProblem).
  * - A bond gift or Koruma Kartı leaves or cleans no mark: they start or feed a bond or a Koruma, and bonds.mjs
  *   bondGiftOf never applies one, so the catalog would promise what the send doesn't do.
- * - A gift that leaves or cleans a mark is never global (global-gifts.mjs): a Kaka told to every room of the country
+ * - A gift that leaves or cleans a mark is never global (global-gifts.mjs): a Kaka told to every room
  *   would shame its receiver in front of everyone, and a Su would tell everyone they had been marked.
  * - Its kind is one of Hediyeler › İz türleri (mark_kinds, 105, mark-kinds.mjs): its row is held (FOR SHARE) till the
  *   save commits, so a kind deleted in the same moment waits and then sees this gift use it.

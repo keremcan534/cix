@@ -44,6 +44,8 @@ import { useBagUnseen } from '@/lib/bag-seen';
 import { useVisitorsUnseen } from '@/lib/visitors-seen';
 import { useDemoVoice } from '@/lib/voice-intro-store';
 import { GlyphIcon } from '@/components/UiIcon';
+import { hasPerkLive } from '@/lib/levels-live-core';
+import { useLevels } from '@/lib/live/levels-live';
 
 const BEN_BG = require('../../../assets/bg/sahne-ben.jpg');
 /** The same picture in the logo's blue, for a man's own profile (lib/tone). */
@@ -71,6 +73,7 @@ const SUPPORT: Item[] = [
 
 export default function ProfileScreen() {
   const myFrame = useMyFrame();
+  const levels = useLevels();
   const { coins, isHost, following, blocked, me, logout, vipLevel, equipped, wealthLevel, charmLevel, agencyId, agencyRole, myRoom, svipLevel, nobleTier, inventory, vipDays, settings } = useApp();
   const { colors, semantic, dark, tone } = useTheme();
   const styles = useStyles();
@@ -201,7 +204,7 @@ export default function ProfileScreen() {
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
               {/* A size up here: under the big name the small chips' pictures were too small to read. */}
               <GenderChip user={me} owner size="md" />
-              <LevelChips wealth={wealthLevel} charm={charmLevel} link="mine" />
+              <LevelChips wealth={wealthLevel} charm={charmLevel} link="mine" sub={hasPerkLive(levels, 'sub_badge', { sub: vipDays > 0 })} />
             </View>
             <AffiliationPills user={me} />
             {publicId !== null && (

@@ -10,6 +10,7 @@ import { vipIconFor, vipTier } from '@/data/economy';
 import { charmTier } from '@/data/charm';
 import { wealthTier, type LevelTier } from '@/data/wealth';
 import { tierFor, tiersOf, vipLevelCount } from '@/lib/levels-live-core';
+import { SubBadge } from '@/components/vip/sub-badge';
 import { useLevels } from '@/lib/live/levels-live';
 import { AnimatedFrame, FRAME_LOOKS, type FrameFx } from '@/components/fx/frames';
 import { goBack } from '@/lib/nav';
@@ -480,9 +481,9 @@ export function LevelLink({ kind, level, mine, onOpen, children }: { kind: Level
 
 /**
  * Cömertlik then Yankı level bubbles (LevelBubble; separate from VIP). `link`: each opens its level screen, on my
- * progress ('mine') or on this person's level ('theirs').
+ * progress ('mine') or on this person's level ('theirs'). `sub`: an Abonelik runs, its badge ends the row.
  */
-export function LevelChips({ wealth, charm, hideWealth, hideCharm, link }: { wealth: number; charm: number; hideWealth?: boolean; hideCharm?: boolean; link?: 'mine' | 'theirs' }) {
+export function LevelChips({ wealth, charm, hideWealth, hideCharm, link, sub }: { wealth: number; charm: number; hideWealth?: boolean; hideCharm?: boolean; link?: 'mine' | 'theirs'; sub?: boolean }) {
   const w = !hideWealth && <LevelBubble kind="wealth" level={wealth} />;
   const c = !hideCharm && <LevelBubble kind="charm" level={charm} />;
   return (
@@ -501,6 +502,7 @@ export function LevelChips({ wealth, charm, hideWealth, hideCharm, link }: { wea
       ) : (
         c
       )}
+      {sub && <SubBadge />}
     </View>
   );
 }

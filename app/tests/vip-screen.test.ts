@@ -437,9 +437,9 @@ describe('Abonelik sekmesi', () => {
     const l = parseLiveLevels({ sub: { plans: [{ productId: 'vip_30d', days: 30, label: '1 Ay', tl: 285, was: 1199 }], perks: [{ key: 'visitors', from: 1 }] } });
     assert.deepEqual(subRightsOf(l).compare, [['Profiline bakanları gör', false, true]]);
     assert.equal(subGives(l, 'auto_messages'), false, 'panelde kapalıysa anahtarı da görünmez');
-    const all = parseLiveLevels({ sub: { plans: [{ productId: 'vip_30d', days: 30, label: '1 Ay', tl: 285, was: 1199 }], perks: ['auto_messages', 'visitors', 'hide_levels'].map((key) => ({ key, from: 1 })) } });
-    assert.deepEqual(subRightsOf(all).compare.map((r) => r[0]), ['Profiline bakanları gör', 'Seviyeleri gizle', 'Otomatik mesajları kapat']);
-    assert.deepEqual(subRightsOf(all).perks.map((r) => r.icon), ['eye', 'eye-off', 'chatbubble-ellipses']);
+    const all = parseLiveLevels({ sub: { plans: [{ productId: 'vip_30d', days: 30, label: '1 Ay', tl: 285, was: 1199 }], perks: ['auto_messages', 'visitors', 'sub_badge', 'hide_levels'].map((key) => ({ key, from: 1 })) } });
+    assert.deepEqual(subRightsOf(all).compare.map((r) => r[0]), ['Profiline bakanları gör', 'Seviyeleri gizle', 'Otomatik mesajları kapat', 'Profilinde abone rozeti']);
+    assert.deepEqual(subRightsOf(all).perks.map((r) => r.icon), ['eye', 'eye-off', 'chatbubble-ellipses', 'ribbon']);
     assert.ok(subGives(all, 'auto_messages') && subGives(null, 'auto_messages'));
   });
 
@@ -450,7 +450,7 @@ describe('Abonelik sekmesi', () => {
     assert.equal(perkMetrics(356).circle, 35.6, 'tasarımın ikon dairesi');
     assert.deepEqual(
       rowsOf(subRightsOf(null).perks, perkMetrics(356).cols).map((r) => r.map((x) => x.name)),
-      [['Ziyaretçiler', 'Seviyeleri gizle'], ['Otomatik mesajlar']],
+      [['Ziyaretçiler', 'Seviyeleri gizle'], ['Otomatik mesajlar', 'Abone rozeti']],
     );
   });
 

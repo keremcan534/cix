@@ -1470,7 +1470,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     // The room's add-line and the alert read the latest state each time (as the effects above).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, real]);
-  // Global hediye (lib/live/global-gift): a global gift sent in another room of my country gets a line here, and its animation.
+  // Global hediye (lib/live/global-gift): a global gift sent in another room gets a line here, and its animation.
   useGlobalGiftLines(id, blocked, addMsg, playAwayGift);
   // Room staff's timed mutes (server room only); the note shows on my screen.
   const roomMute = useRoomMute(id, myRole === 'owner', (text) => {

@@ -3226,7 +3226,7 @@
  "Gönderiliyor…": "Göndərilir…",
  "Gönderim": "Göndərilmə",
  "Gönderim: {0}": "Göndərilib: {0}",
- "Gönderince ülkendeki bütün odalarda adınla duyurulur. Adını Ayarlar › Gizlilik’ten gizleyebilirsin.": "Göndərəndə ölkəndəki bütün otaqlarda adınla elan olunur. Adını Parametrlər › Məxfilik bölməsindən gizlədə bilərsən.",
+ "Gönderince bütün odalarda adınla duyurulur. Adını Ayarlar › Gizlilik’ten gizleyebilirsin.": "Göndərəndə bütün otaqlarda adınla elan olunur. Adını Parametrlər › Məxfilik bölməsindən gizlədə bilərsən.",
  "Göndermeden önce bilgilerini kontrol et. Gönderdikten sonra yalnız senden ek bilgi istenirse güncelleyebilirsin.": "Göndərməzdən əvvəl məlumatlarını yoxla. Göndərdikdən sonra yalnız səndən əlavə məlumat istənilsə, yeniləyə bilərsən.",
  "Göndermeden önce: {0}": "Göndərməzdən əvvəl: {0}",
  "Gönül Bağı": "Könül Bağı",
@@ -10145,5 +10145,8 @@
  "Görüşme süresi doldu": "Zəng vaxtı bitdi",
  "Konuştukça elmas kazan": "Danışdıqca almaz qazan",
  "Kartına katılan erkekle konuştuğun her dakika elmas kazanırsın.": "Kartına qoşulan kişi ilə danışdığın hər dəqiqə almaz qazanırsan.",
- "{0} · Dakikası {1} jeton": "{0} · Dəqiqəsi {1} jeton"
+ "{0} · Dakikası {1} jeton": "{0} · Dəqiqəsi {1} jeton",
+ "Abone rozeti": "Abunə nişanı",
+ "Profilinde abone rozeti": "Profilində abunə nişanı",
+ "Profilinde taç görünür": "Profilində tac görünür"
 }
