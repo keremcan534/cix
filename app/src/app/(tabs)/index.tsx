@@ -138,7 +138,9 @@ export default function RoomsScreen() {
       ? live
         ? roomsState === 'loading'
           ? 'Odalar yükleniyor…'
-          : 'Şu an açık oda yok. Sağ alttaki + ile ilk odayı sen aç.'
+          : visible.length
+            ? 'Bu kategoride şu an açık oda yok.'
+            : 'Şu an açık oda yok. Sağ alttaki + ile ilk odayı sen aç.'
         : 'Bu kategoride şu an açık oda yok.'
       : mineTab === 'recent'
         ? 'Henüz bir odaya girmedin.'
