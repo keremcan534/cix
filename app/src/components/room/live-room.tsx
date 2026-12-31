@@ -102,6 +102,8 @@ import { topThreeKey } from '@/lib/room-contrib';
 import { InboxSheet, useInboxUnread } from '@/components/room/inbox-sheet';
 import { LayoutPickerSheet } from '@/components/room/layout-picker';
 import { RoomScreen } from '@/components/room/room-screen';
+import { hdCamera } from '@/data/room-layouts';
+import { FullCamera } from '@/components/room/full-camera';
 import { StageBackdrop } from '@/components/room/stage-backdrop';
 import { DanceBackdrop, DanceStage, type FloorNow } from '@/components/room/dance-floor';
 import { DanceSheet } from '@/components/room/dance-sheet';
@@ -1279,10 +1281,11 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   // takes it); every live camera fills its seat's tile (lib/live/room-cams).
   const roomCams = useRoomCams();
   const camOf = (uid: string | null) => (real && uid ? (roomCams.get(uid === 'me' ? 'me' : (toServer(uid) ?? '')) ?? null) : null);
+  const camHd = hdCamera(layout);
   const camLive = real && full && camOn && camAllowed && !callActive && session?.appState !== 'background';
   useEffect(() => {
-    if (real) setRoomCamera(camLive);
-  }, [real, camLive]);
+    if (real) setRoomCamera(camLive, camHd);
+  }, [real, camLive, camHd]);
   useEffect(() => () => void (real && setRoomCamera(false)), [real]);
   const seatedKey = [...seatedOthers, bossId && bossId !== 'me' ? bossId : ''].join(',');
   // Balkon: people in the room who are not on a mic (from the presence model, never a separate list).
@@ -4529,6 +4532,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
           layout={layout}
           width={win.width}
           face={f.face}
+          tile={f.tile}
           seats={allSeats}
           pkRoom={theme === 'pk'}
           cameraOf={(uid) => (uid === 'me' ? camOn : !!camOf(uid))}
@@ -4588,12 +4592,15 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     real && dance && liveMusic && nowMusic?.track.bpm && !offline && !metaVideo && !liveDjNames.length && !strip && !teamPk && !typing && !settings.effectsOff
       ? { dance, track: nowMusic.track, music: liveMusic, paused: nowMusic.paused }
       : null;
+  // Tam ekran: the camera seat's picture is the room's back.
+  const fullCam = layout?.layoutSchema.tile === 'full' && !teamPk ? camOf(allSeats[0]) : null;
   const floorHold = !visible || emojiOpen || !!entryMedia || bigFx;
   return (
     <RoomRoot sheetSpace={sheetRoom}>
       <StageBackdrop theme={theme} background={look.stage} freeId={look.freeId} />
       {floorNow && !danceSmall && <DanceBackdrop floor={floorNow} still={settings.reduceMotion} hold={floorHold} plain={settings.lowData} />}
       {real && <EventThemeLayer event={centreEvents?.running ?? null} />}
+      {fullCam && <FullCamera track={fullCam} mirror={allSeats[0] === 'me'} />}
       {/* A gift's video marked to play here (Yönetim › Hediyeler › Oynatma katmanı): over the background, under the mics and chat. */}
       <StageFx stage={fxStage} muted={fxMuted} still={settings.reduceMotion} lite={settings.lowData} onDone={closeCue} layer="back" />
 

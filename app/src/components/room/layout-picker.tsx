@@ -18,6 +18,10 @@ const GAP = 10;
 const PREVIEW_H = 64;
 const TEAM_TINT = { red: '#FF6576', blue: '#38BDF8' } as const;
 
+/** A mic under big camera tiles. */
+const BIG_DOT = 11;
+const rowsOf = (s: RoomLayout['layoutSchema']) => [...Array(s.rows).keys()].map((r) => s.slots.filter((x) => x.area === 'stage' && x.row === r));
+
 /** Small drawing of a layout schema (content screen, video tiles, mics, team zones, couple pairs). */
 export function LayoutPreview({ layout, width, pkRoom }: { layout: RoomLayout; width: number; pkRoom: boolean }) {
   const s = layout.layoutSchema;
@@ -38,15 +42,18 @@ export function LayoutPreview({ layout, width, pkRoom }: { layout: RoomLayout; w
   const byVideo = videoMax ? (width - 8 - (videoMax - 1) * 3) / (videoMax * 2.6) : 99;
   const dot = Math.max(4, Math.min(11, Math.floor(Math.min(byHeight, byWidth, byVideo))));
   const paired = new Set(s.pairs.flat());
+  // Big camera tiles fill the preview as they fill the stage (data/room-layouts tile): its width, and the height the mics leave.
+  const videoRows = rowsOf(s).filter((r) => r.some((x) => x.kind === 'video')).length;
+  const bigH = s.tile ? Math.floor((PREVIEW_H - 8 - (s.rows - 1) * 3 - (s.rows - videoRows) * BIG_DOT) / videoRows) : 0;
   const slot = (i: number) => {
     const x = s.slots[i];
     if (x.kind === 'video')
       return (
-        <View key={i} style={[st.tile, { width: dot * 2.6, height: dot * 1.9 }]}>
+        <View key={i} style={[st.tile, s.tile ? { width: Math.floor((width - 12) / rowsOf(s)[x.row].length) - 3, height: bigH } : { width: dot * 2.6, height: dot * 1.9 }]}>
           <Ionicons name="videocam" size={Math.max(7, dot)} color={semantic.action} />
         </View>
       );
-    const size = x.kind === 'main' ? dot * 1.7 : dot;
+    const size = x.kind === 'main' ? dot * 1.7 : s.tile ? BIG_DOT : dot;
     const tint = x.team && pkRoom ? TEAM_TINT[x.team] : undefined;
     return <View key={i} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: tint ?? 'rgba(255,255,255,0.45)' }} />;
   };

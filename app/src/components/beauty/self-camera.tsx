@@ -1,11 +1,11 @@
 // My own camera before it goes anywhere: the studio's preview when no call or room has the camera on. It is opened with
 // the same effects a call's camera gets, seen on this phone only, and let go when the studio closes.
-import { mediaDevices, RTCView, type MediaStream } from '@livekit/react-native-webrtc';
+import { RTCView, type MediaStream } from '@livekit/react-native-webrtc';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useState } from 'react';
 import { AppState, StyleSheet } from 'react-native';
 
-import { effectsOnNewCameras } from '@/lib/camera-effects';
+import { openCamera } from '@/lib/camera-effects';
 import { ensureWebRtc } from '@/lib/webrtc-globals';
 
 export type SelfCameraState = 'opening' | 'on' | 'denied' | 'failed';
@@ -31,8 +31,7 @@ export function SelfCamera({ front, onState }: { front: boolean; onState: (s: Se
       if (!live) return;
       if (!allowed?.granted) return onState('denied');
       ensureWebRtc();
-      effectsOnNewCameras();
-      const m = (await mediaDevices.getUserMedia({ audio: false, video: { facingMode: front ? 'user' : 'environment', width: 1280, height: 720, frameRate: 30 } })) as MediaStream;
+      const m = (await openCamera({ audio: false, video: { facingMode: front ? 'user' : 'environment', width: 1280, height: 720, frameRate: 30 } })) as MediaStream;
       if (!live) return close(m);
       mine = m;
       setStream(m);

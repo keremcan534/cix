@@ -50,7 +50,7 @@ const chatInFlow: ViewStyle = { flex: 1, minHeight: 0 };
 /** Three of the chat's short typing lines (17 px each) over the lower mics. */
 const chatOverMics: ViewStyle = { position: 'absolute', left: 0, right: 0, bottom: 0, height: 64, backgroundColor: 'rgba(12,8,20,0.88)', zIndex: 5 };
 
-const same = (a: Fitted | null, b: Fitted) => !!a && a.face === b.face && a.cols === b.cols && a.height === b.height && a.slot === b.slot && a.host === b.host;
+const same = (a: Fitted | null, b: Fitted) => !!a && a.face === b.face && a.cols === b.cols && a.height === b.height && a.slot === b.slot && a.host === b.host && a.tile === b.tile;
 
 export function FitStage({
   fit,

@@ -6,7 +6,7 @@
 // in the background (token from our API, then the room). Every async step checks that the room is
 // still the current one, so leaving or switching rooms mid-join never leaves a second connection open.
 import { AppState, Platform } from 'react-native';
-import { ConnectionState, DisconnectReason, Room, RoomEvent, Track, VideoPresets, VideoQuality, type LocalAudioTrack, type Participant } from 'livekit-client';
+import { ConnectionState, DisconnectReason, Room, RoomEvent, Track, VideoPresets, VideoQuality, type LocalAudioTrack, type LocalTrack, type Participant } from 'livekit-client';
 
 import type { AudioEngine, DjMode, EngineStats } from '@/lib/audio-engine';
 import type { TrackRef } from '@/lib/call-media';
@@ -87,6 +87,9 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
   let seat: number | null = null;
   // My camera, wanted by the room screen (a camera seat of a Video layout); put on again after a reconnect.
   let camera = false;
+  /** A big camera tile (data/room-layouts hdCamera): 720p instead of 360p; and what my published camera was opened with. */
+  let camHd = false;
+  let sentHd = false;
   // My own `seat` writes the server hasn't echoed yet: their echo is not the owner or an admin moving me.
   let pendingSeats: { v: string; at: number }[] = [];
   const fail = (what: string, e: unknown) => cfg.onError?.(`${what}: ${e instanceof Error ? e.message : String(e)}`);
@@ -338,7 +341,13 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
     // A voice mute takes everything I send away, the camera too.
     if (on && !grant(r).canPublish) return;
     if (on) cfg.onCamera?.();
-    r.localParticipant.setCameraEnabled(on, on ? { facingMode: 'user', resolution: VideoPresets.h360.resolution } : undefined).then(
+    const me = r.localParticipant;
+    // LiveKit only unmutes a camera published before, at its old size: another size is published anew.
+    const old = on && sentHd !== camHd ? me.getTrackPublication(Track.Source.Camera)?.track : undefined;
+    if (on) sentHd = camHd;
+    const open = () => me.setCameraEnabled(on, on ? { facingMode: 'user', resolution: (sentHd ? VideoPresets.h720 : VideoPresets.h360).resolution } : undefined);
+    // Turned off, or the room left, while the old one went: it stays off.
+    (old ? me.unpublishTrack(old as LocalTrack).then(() => (camera && room === r ? open() : undefined)) : open()).then(
       () => showCams(r),
       (e) => fail('Kamera', e),
     );
@@ -718,9 +727,11 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
       s.publishing = on;
       if (room) setMic(room, on);
     },
-    setCamera(on) {
+    setCamera(on, hd = false) {
       if (!s.roomId) on = false;
-      if (on === camera) return;
+      const resize = hd !== camHd;
+      camHd = hd;
+      if (on === camera && !(on && resize)) return;
       camera = on;
       if (room) setCam(room, on);
     },

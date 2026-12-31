@@ -93,7 +93,7 @@ import { useMyFrame, useMyRankLook } from '@/components/rank/use-rank-look';
 import { rankLookOf } from '@/lib/rank-core';
 import { cityDistanceText, distanceOf } from '@/lib/live/distances';
 import { myCompletion } from '@/lib/me-view';
-import { MEDAL_HOWTO, TITLE_HOWTO, draftFromExtras, extrasFromServer, noteExtrasRefusal, showcaseView, validateExtras, type ExtrasDraft, type ShowcaseView } from '@/lib/profile-more';
+import { MEDAL_HOWTO, TITLE_HOWTO, draftFromExtras, extrasFromServer, languageName, noteExtrasRefusal, showcaseView, validateExtras, type ExtrasDraft, type ShowcaseView } from '@/lib/profile-more';
 import { ProfileExtrasForm } from '@/components/profile-extras-form';
 import { PostSkeleton, Skeletons } from '@/components/fx/skeleton';
 import { LoadError } from '@/components/load-error';
@@ -1214,7 +1214,7 @@ function UserProfile() {
                       {extras.height > 0 && <PChip icon="resize-outline" label={`${extras.height}cm`} />}
                       {extras.weight > 0 && <PChip icon="barbell-outline" label={`${extras.weight}kg`} />}
                       {!!extras.job && <PChip icon="briefcase-outline" label={extras.job} />}
-                      {extras.languages.length > 0 && <PChip icon="language-outline" label={extras.languages.join(', ')} />}
+                      {extras.languages.length > 0 && <PChip icon="language-outline" label={extras.languages.map(languageName).join(', ')} />}
                       {!!extras.zodiac && <PChip icon="star-outline" label={shown(extras.zodiac)} />}
                       {(user.interests ?? []).map(splitInterest).map((x) => (
                         <PChip key={x.label} emoji={x.emoji} label={shown(x.label)} />

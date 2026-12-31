@@ -154,6 +154,63 @@ test('kamera açıldığı an efektlerini alır: odada güzellik, aramada maske 
   }
 });
 
+test('önizleme kamerası da efektlerini alır: panel seçimi gösterir, çıplak görüntüyü değil', async () => {
+  // As the WebRTC library's registerGlobals does it: the library's own object and the global one are two, and only a
+  // camera opened through the global one gets the effects.
+  const got: string[][] = [];
+  const library = { getUserMedia: async () => ({ getVideoTracks: () => [{ kind: 'video', _setVideoEffects: (n: string[]) => void got.push(n) }] }) };
+  const was = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', { value: { mediaDevices: { getUserMedia: library.getUserMedia.bind(library) } }, configurable: true });
+  try {
+    const { openCamera } = await import('@/lib/camera-effects');
+    await openCamera({ audio: false, video: true });
+    assert.deepEqual(got, [['similar-beauty']]);
+    await openCamera({ audio: false, video: true });
+    assert.equal(got.length, 2, 'yeniden açılan her kameraya');
+  } finally {
+    if (was) Object.defineProperty(globalThis, 'navigator', was);
+  }
+  // Nobody opens a camera past the effects, through the library's own object.
+  const files = fs.readdirSync(path.join(root, 'src'), { recursive: true, encoding: 'utf8' }).filter((f) => /\.tsx?$/.test(f));
+  const past = files.filter((f) => /import \{[^}]*\bmediaDevices\b[^}]*\} from '@livekit\/react-native-webrtc'/.test(read(path.join('src', f))));
+  assert.deepEqual(past, []);
+});
+
+test('uygulama yeniden açılınca seçimin tamamı kameraya gider: ayarlar, filtre ve gücü', async () => {
+  store.clear();
+  const m = await startApp();
+  const s = core.withLookStrength(core.withLook(core.withValue(core.withSet(core.EMPTY, 'taze', 60), 'chin', -20), 'bal'), 'bal', 35);
+  m.changeBeauty(s);
+  const before = sent.at(-1);
+  sent.length = 0;
+  const again = await startApp();
+  assert.deepEqual(again.beautyNow(), s);
+  assert.deepEqual(sent.at(-1), before);
+  again.beautyFor(true);
+  assert.deepEqual(sent.at(-1), before, 'başka hesap da seçimi değiştirmez');
+});
+
+test('parmak kalkmadan biten kaydırma da saklanır', async () => {
+  store.clear();
+  const m = await startApp();
+  const s = core.withValue(core.EMPTY, 'smooth', 70);
+  m.changeBeauty(core.withValue(core.EMPTY, 'smooth', 69), false);
+  m.changeBeauty(s, false);
+  await new Promise((r) => setTimeout(r, m.KEEP_AFTER_MS + 50));
+  assert.deepEqual((await startApp()).beautyNow(), s);
+});
+
+test('hazır setin gücü hatırlanır: sete yeniden dokununca bırakılan güçte gelir', () => {
+  assert.equal(core.setStrength(core.EMPTY, 'taze'), 100);
+  const s = core.withSetStrength(core.EMPTY, 'taze', 60);
+  assert.deepEqual(s.values, core.withSet(core.EMPTY, 'taze', 60).values);
+  const back = core.parseState(JSON.stringify(core.withSet(s, 'sahne')))!;
+  assert.equal(core.setStrength(back, 'taze'), 60);
+  assert.equal(core.setStrength(back, 'sahne'), 100);
+  assert.equal(core.setStrength(core.withSetStrength(s, 'taze', 0), 'taze'), 100, 'sıfıra çekilen set dokununca yine görünür');
+  assert.equal(core.setStrength(core.parseState('{"sets":{"taze":"x","sahne":900}}')!, 'taze'), 100);
+});
+
 test('iPhone ve Android aynı modelleri ve aynı motoru kullanır', () => {
   const pod = read('modules/similar-beauty/SimilarBeauty.podspec');
   assert.match(pod, /'cpp\/\*\*\/\*\.\{h,cpp\}'/);

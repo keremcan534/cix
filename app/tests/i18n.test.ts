@@ -96,7 +96,7 @@ describe('Uygulamanın açıldığı dil', () => {
     assert.equal(langOf(['de-DE'], 'Europe/Berlin'), 'en');
   });
   test('her dilin kendi adı ve tarih yazımı var', () => {
-    assert.deepEqual(LANGS.map((l) => l.name), ['Türkçe', 'English', 'Azərbaycanca']);
+    assert.deepEqual(LANGS.map((l) => l.name), ['Türkçe', 'English', 'Azerbaycan Türkçesi']);
     for (const l of LANGS) assert.ok(new Intl.DateTimeFormat(LOCALE_OF[l.code]).format(new Date()));
   });
 });

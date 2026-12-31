@@ -5,7 +5,7 @@ export type Lang = 'tr' | 'en' | 'az';
 export const LANGS: { code: Lang; name: string }[] = [
   { code: 'tr', name: 'Türkçe' },
   { code: 'en', name: 'English' },
-  { code: 'az', name: 'Azərbaycanca' },
+  { code: 'az', name: 'Azerbaycan Türkçesi' },
 ];
 export const isLang = (v: unknown): v is Lang => v === 'tr' || v === 'en' || v === 'az';
 
