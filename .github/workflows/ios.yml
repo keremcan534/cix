@@ -69,6 +69,9 @@ jobs:
           EXPO_PUBLIC_API_URL: https://130-61-230-94.sslip.io
           EXPO_PUBLIC_LIVEKIT_URL: wss://130-61-230-94.sslip.io
           EXPO_PUBLIC_BUILD: ${{ github.run_number }}
+          # Jeton Yükle takes cards in this build only (app/src/lib/card-choice.ts): it is given out on our own site. Never
+          # in testflight.yml: the App Store refuses it.
+          EXPO_PUBLIC_IOS_DIRECT: '1'
           EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
           EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: ${{ vars.GOOGLE_IOS_CLIENT_ID }}
         run: |

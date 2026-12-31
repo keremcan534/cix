@@ -20,7 +20,9 @@
 // the store sells now. Google Play's payment rules allow it only through its billing choice program (Türkiye from 31
 // Dec 2026, once the app is enrolled in Play Console): so only the Android app asks, and only with the external
 // transaction token Play gave it for this purchase (lib/live/billing-choice); its orders carry the token and are
-// reported to Google (web-store-google.mjs). The App Store has no such program in Türkiye: an iPhone is refused.
+// reported to Google (web-store-google.mjs). The App Store has no such program in Türkiye: an iPhone is refused, except
+// the build the owners sign themselves and give out on their own site (owners, 31 Dec 2026; .github/workflows/ios.yml),
+// which sends `build: 'direct'`: no store stands behind it, so there is no token to ask for and nothing to report.
 //
 // The price, the limits, the risk checks and the crediting are the web store's own (web-store.mjs createOrder): the app
 // sends the package as it showed it, and a moved price is a 409 price_changed.
@@ -49,13 +51,18 @@ export async function cardStoreOn(req) {
   return s.appLinks && storeState(s, req).open && !!storeHome(req);
 }
 
-/** The refusals every card purchase from the app begins with: off, not Android, no token from Play. */
-async function cardAsk(req, u, b) {
+/**
+ * The refusals every card purchase from the app begins with: off, not Android, no token from Play. `direct`: this route
+ * also takes the owners' own iPhone build. Returns Play's token, null for that build (one it sends is not kept).
+ */
+async function cardAsk(req, u, b, { direct = false } = {}) {
   if (!allow(`card-store-link:${u.id}`, LINKS_PER_MIN)) throw refuse(429, 'slow_down', 'Çok sık denedin; biraz sonra tekrar dene');
   if (!(await cardStoreOn(req))) throw refuse(403, 'card_store_off', 'Kredi kartıyla satın alma şu an kapalı');
+  if (direct && b.platform === 'ios' && b.build === 'direct') return null;
   if (b.platform !== 'android') throw refuse(403, 'card_store_platform', 'Kredi kartıyla satın alma bu cihazda yok');
   // Google Play's billing choice: no token, no payment outside Play (it is against Play's rules).
   if (typeof b.extToken !== 'string' || !EXT_TOKEN.test(b.extToken)) throw new HttpError(400, 'Google Play onayı eksik; tekrar dene');
+  return b.extToken;
 }
 
 export const storeAppRoutes = {
@@ -78,11 +85,11 @@ export const storeAppRoutes = {
   async 'POST /api/wallet/card-store/order'(req) {
     const u = await auth(req);
     const b = await readJson(req, 4_000);
-    await cardAsk(req, u, b);
+    const extToken = await cardAsk(req, u, b, { direct: true });
     // "Kartla öde" under the sentence that names both is the consent; the app sends the version it showed.
     const consent = { terms: b.accepted === true, instant: b.accepted === true, version: b.legalVersion };
     const order = { package: b.package, coins: b.coins, bonusCoins: b.bonusCoins, priceKurus: b.priceKurus, currency: b.currency, idem: b.idem, lang: b.lang, consent };
-    const r = await createOrder(u, order, { req, ip: clientIp(req), userAgent: String(req.headers['user-agent'] ?? '').slice(0, 200), extToken: b.extToken });
+    const r = await createOrder(u, order, { req, ip: clientIp(req), userAgent: String(req.headers['user-agent'] ?? '').slice(0, 200), extToken });
     if (!r.checkoutUrl && r.order.status === 'created') throw refuse(409, 'order_opening', 'Ödeme sayfası hazırlanıyor; birkaç saniye sonra tekrar dene');
     if (!r.checkoutUrl) throw refuse(409, 'order_closed', 'Bu ödeme artık açık değil; tekrar dene');
     return { no: r.order.no, checkoutUrl: r.checkoutUrl, returnPath: `/order/${r.order.no}` };
