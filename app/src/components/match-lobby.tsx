@@ -254,7 +254,7 @@ function RightsCard({ rights }: { rights: MatchRights }) {
           <View style={s.bar} />
           <Text style={[s.cardTitle, { flex: 1 }]}>Konuştukça elmas kazan</Text>
         </View>
-        <Text style={s.line}>Sen başlattığında, katılan erkekle konuştuğun her dakika elmas kazanırsın.</Text>
+        <Text style={s.line}>Kartına katılan erkekle konuştuğun her dakika elmas kazanırsın.</Text>
       </Glass>
     );
   }

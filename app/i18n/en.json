@@ -10144,6 +10144,6 @@
  "Bu aramaya katılmak için jetonun olmalı. Dakikası {0} jeton. Jeton yükle, sen de görüş.": "You need coins to join this call. It costs {0} {0|coin|coins} a minute. Top up and talk too.",
  "Görüşme süresi doldu": "The call time ran out",
  "Konuştukça elmas kazan": "Earn diamonds as you talk",
- "Sen başlattığında, katılan erkekle konuştuğun her dakika elmas kazanırsın.": "When you start it, you earn diamonds for every minute you talk with the man who joins.",
+ "Kartına katılan erkekle konuştuğun her dakika elmas kazanırsın.": "You earn diamonds for every minute you talk with a man who joins from your card.",
  "{0} · Dakikası {1} jeton": "{0} · {1} {1|coin|coins} a minute"
 }
