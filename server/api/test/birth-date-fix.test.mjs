@@ -1,7 +1,7 @@
 // Doğum tarihini düzelt (owners, 18 Dec 2026: streamers can't change their age, nor could the owners): the app still
 // takes the birth date once (PATCH /api/me), the panel corrects it (admin.mjs POST /api/admin/users/birth-date) with
 // the app's own checks, a reason, and the old and new date in the audit log; a staff account only from higher up,
-// except by a Süper yönetici, who corrects anyone's, another Süper yönetici's and their own too (owner, 31 Dec 2026).
+// except by the panel's Süper yönetici, who corrects anyone's, another Süper yönetici's and their own too (owner, 31 Dec 2026).
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -118,16 +118,15 @@ describe('Doğum tarihini düzelt', () => {
     await status(panel(FIX, body(mine.user.id), me), 200, 'kendi yönetici hesabı');
     await status(panel(FIX, body(plain.user.id), me), 200, 'kendi üye hesabı');
     await status(panel(FIX, body(mine.user.id, 27), SUPER), 200, 'panele bağlanmamış kendi hesabı');
-    // The app's own Yönetim: an admin there is a Süper yönetici too.
-    await status(call('POST', FIX, body(other.user.id, 28), mine.session), 200, 'uygulamada başka yönetici');
-    const r = await status(call('POST', FIX, body(mine.user.id, 28), mine.session), 200, 'uygulamada kendisi');
-    assert.equal(r.before, yearsAgo(27));
+    // Outside the panel an app admin has no such right: an Operasyon yöneticisi's app account can be one.
+    await status(call('POST', FIX, body(other.user.id, 28), mine.session), 403, 'uygulamada başka yönetici');
+    await status(call('POST', FIX, body(mine.user.id, 28), mine.session), 409, 'uygulamada kendisi');
     // Age, reason and the audit log hold for them as for anyone.
     await status(panel(FIX, body(mine.user.id, 17), me), 403, '18 yaş altı');
     await status(panel(FIX, { ...body(mine.user.id, 30), reason: '' }, me), 400, 'gerekçesiz');
-    await status(panel(FIX, body(mine.user.id, 28), me), 400, 'zaten bu');
+    await status(panel(FIX, body(mine.user.id, 27), me), 400, 'zaten bu');
     const logs = await q("SELECT detail FROM sanction_audit_logs WHERE action = 'birth_date_fix' AND target_user = $1", [mine.user.id]);
-    assert.equal(logs.length, 3, 'her düzeltme kayıtta');
+    assert.equal(logs.length, 2, 'her düzeltme kayıtta');
     assert.ok(logs.some((l) => l.detail.panelUser?.email === SUPER.email && l.detail.after === yearsAgo(26) && l.detail.reason === 'Kimlikte başka yıl'));
   });
 
