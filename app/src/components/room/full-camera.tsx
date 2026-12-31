@@ -11,7 +11,7 @@ export function FullCamera({ track, mirror }: { track: TrackRef; mirror?: boolea
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none">
       <CallVideo track={track} style={StyleSheet.absoluteFill as object} mirror={mirror} />
-      <LinearGradient colors={['rgba(0,0,0,0.5)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0.6)']} locations={[0, 0.18, 0.5, 1]} style={StyleSheet.absoluteFill} />
+      <LinearGradient colors={['rgba(0,0,0,0.55)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0.62)', 'rgba(0,0,0,0.78)']} locations={[0, 0.18, 0.4, 0.6, 1]} style={StyleSheet.absoluteFill} />
     </View>
   );
 }
