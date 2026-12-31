@@ -406,6 +406,7 @@ Ayrıntı: [`OTOMATIK_MESAJ.md`](OTOMATIK_MESAJ.md).
 - **Otomatik Mesajlarım (yeni APK, Yayıncı Merkezi):** onaylı kadın yayıncı 10 mesajını kendi yazar ya da varsayılan kalır; günde 10 otomatik mesaj, çevrimiçiyken yeni erkek kullanıcılara gider. Karşı tarafta "Otomatik mesaj" yazar.
 - **Hazır cevap (yeni APK):** sohbette ⚡ düğmesi, günde 10 hak. Bitince yazarak cevap verip kazanmaya devam eder.
 - **Erkeğin ücretsiz sohbet başlangıcı (yeni APK):** varsayılan açık; ilk seferde Mesajlar'da ne olduğu anlatılır, "İstemiyorum" ile kapanır. Anlatılmadan (eski APK) hiç gitmez. Ücretsizdir, elmas kazandırmaz.
+- **Otomatik mesajları kapatmak (31 Aralık 2026, yeni sürüm):** VIP › Abonelik'te "Otomatik mesaj al" anahtarı; yalnız abone kapatır, abonelik bitince mesajlar yeniden gelir, yenilenince seçim geri döner.
 - **Mesaj Performansım (yeni APK):** ortalama cevap süresi, 5 dakikada cevap oranı, kazanılan ve kaçırılan elmas; bugün, 7 gün, 30 gün, tarih aralığı.
 - **Ajans ofisi › Mesaj performansı (yeni APK):** ajansın yayıncıları tek tek, yalnız sayılar.
 - **SimilarClub Sistem:** Mesajlar'daki "Similar Ekibi" yeni APK'da bu adla açılır, cevap yazılamaz. Arama kazancı, görüşme bilgisi, günlük mesaj özeti, PK sonucu, roket, etkinlik, çanta hediyesi, bonus ve uyarılar buraya düşer. Eski APK'da aynı bildirimler Similar Ekibi'nde ödül/duyuru kartı olarak görünür.

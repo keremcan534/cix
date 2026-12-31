@@ -10137,5 +10137,13 @@
  "Kapalıyken “Biri seninle tanışmak istiyor” kartı çıkmaz.": "When off, the “Someone wants to meet you” card does not appear.",
  "Erkeklere kart çıkmaz": "Men get no card",
  "Günde en çok {0} kart": "At most {0} cards a day",
- "kart": "cards"
+ "kart": "cards",
+ "Kapalı: otomatik mesaj gelmiyor": "Off: no auto messages reach you",
+ "Kapatırsan otomatik mesaj gelmez": "Turn it off and no auto messages reach you",
+ "Otomatik Mesajlar": "Auto Messages",
+ "Otomatik mesaj al": "Receive auto messages",
+ "Otomatik mesajlar": "Auto messages",
+ "Otomatik mesajları kapat": "Turn off auto messages",
+ "Otomatik mesajları kapatmak Abonelik ayrıcalığıdır.": "Turning off auto messages is a Subscription perk.",
+ "İstediğinde kapat": "Turn off anytime"
 }

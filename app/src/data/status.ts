@@ -168,11 +168,13 @@ export const VIP_PLANS = [
 export const VIP_COMPARE: [string, string | boolean, string | boolean][] = [
   ['Profiline bakanları gör', false, true],
   ['Seviyeleri gizle', false, true],
+  ['Otomatik mesajları kapat', false, true],
 ];
-/** "VIP Ayrıcalıkları" carousel (Ionicons names): the same two, as above. */
+/** "VIP Ayrıcalıkları" carousel (Ionicons names): the same rights, as above. */
 export const VIP_PERKS: { name: string; desc: string; icon: string }[] = [
   { name: 'Ziyaretçiler', desc: 'Profiline bakanları gör', icon: 'eye' },
   { name: 'Seviyeleri gizle', desc: 'Cömertlik ve Yankı seviyeni gizle', icon: 'eye-off' },
+  { name: 'Otomatik mesajlar', desc: 'İstediğinde kapat', icon: 'chatbubble-ellipses' },
 ];
 /** "Hoş Geldin Kutusu": meant to come with every plan; the server doesn't grant it yet, so the page doesn't show it. */
 export const VIP_GIFT_PACK: { name: string; emoji: string; art: ArtName; days: number; qty: number }[] = [

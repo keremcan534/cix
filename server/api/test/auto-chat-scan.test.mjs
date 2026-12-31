@@ -60,6 +60,8 @@ describe('Otomatik mesaj adayları', () => {
     const woman = await one({ gender: 'Kadın' });
     skipped.receivesNone = await one();
     await q('INSERT INTO privacy_settings (user_id, auto_receive) VALUES ($1, false)', [skipped.receivesNone]);
+    // Only a subscriber's choice counts (levels.mjs auto_messages).
+    await q("UPDATE users SET vip_sub_until = now() + interval '5 days' WHERE id = $1", [skipped.receivesNone]);
     skipped.gotOne = await one();
     await q("INSERT INTO auto_sends (kind, sender, recipient, message_id, template_no, created_at) VALUES ('streamer', $1, $2, 1, 1, now() - interval '30 minutes')", [woman, skipped.gotOne]);
     skipped.chatting = await one();

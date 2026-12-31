@@ -10137,5 +10137,13 @@
  "Kapalıyken “Biri seninle tanışmak istiyor” kartı çıkmaz.": "Bağlı olanda “Biri səninlə tanış olmaq istəyir” kartı çıxmır.",
  "Erkeklere kart çıkmaz": "Kişilərə kart çıxmır",
  "Günde en çok {0} kart": "Gündə ən çox {0} kart",
- "kart": "kart"
+ "kart": "kart",
+ "Kapalı: otomatik mesaj gelmiyor": "Bağlıdır: avtomatik mesaj gəlmir",
+ "Kapatırsan otomatik mesaj gelmez": "Bağlasan, avtomatik mesaj gəlməz",
+ "Otomatik Mesajlar": "Avtomatik Mesajlar",
+ "Otomatik mesaj al": "Avtomatik mesaj al",
+ "Otomatik mesajlar": "Avtomatik mesajlar",
+ "Otomatik mesajları kapat": "Avtomatik mesajları bağla",
+ "Otomatik mesajları kapatmak Abonelik ayrıcalığıdır.": "Avtomatik mesajları bağlamaq Abunəlik imtiyazıdır.",
+ "İstediğinde kapat": "İstədiyin vaxt bağla"
 }
