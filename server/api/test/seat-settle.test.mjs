@@ -3,10 +3,11 @@
 // 13 Dec 2026: B sat on mic 2 where everyone else saw A; B's phone showed only B.
 import { after, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import http from 'node:http';
 
 import { rnd, startApi } from './harness.mjs';
-import { seatClashes } from '../seat-settle-rules.mjs';
+import { CLASSIC_MICS, freeMic, seatClashes } from '../seat-settle-rules.mjs';
 
 const lkCalls = [];
 // LiveKit's rooms: name → Map(identity → participant as LiveKit's JSON has it).
@@ -87,6 +88,25 @@ describe('seatClashes: kim kalır', () => {
     assert.deepEqual(seatClashes([p('b', 4, 2000), p('a', 4, 1000, true)]).get(4), ['a', 'b']);
     assert.deepEqual(seatClashes([p('b', 4, 2000), p('a', 4, 3000)]).get(4), ['b', 'a']);
     assert.deepEqual(seatClashes([p('z', 4, 2000), p('y', 4, 2000), p('x', 4, 2000)]).get(4), ['x', 'y', 'z']);
+  });
+  test('aramadan dönen (back), mikrofonu açık ve önce girmiş olsa da oturana yer verir; 0 numara yine sahibinin', () => {
+    const [back, sat] = [{ identity: 'a', seat: 4, joinedAt: 1, micOn: true }, { identity: 'b', seat: 4, joinedAt: 2, micOn: false }];
+    assert.deepEqual([...seatClashes([back, sat], new Map(), null, new Set(['a']))], [[4, ['b', 'a']]]);
+    const zero = [back, sat].map((p) => ({ ...p, seat: 0 }));
+    assert.deepEqual([...seatClashes(zero, new Map(), 'a', new Set(['a']))], [[0, ['a', 'b']]]);
+  });
+  test('freeMic: en küçük boş mikrofon, 1. koltuk en son; düzenin dışına, kilitliye ve bu turda verilene konmaz', () => {
+    const at = (...seats) => seats.map((seat, i) => ({ identity: `k${i}`, seat }));
+    assert.equal(freeMic(at(4, 4, 1), 'k0', { mics: 6 }), 2);
+    assert.equal(freeMic(at(4, 4, 1), 'k0', { mics: 6, locked: new Set([2]), taken: new Set([3]) }), 5);
+    assert.equal(freeMic(at(1, 1), 'k0', { mics: 2 }), 0);
+    assert.equal(freeMic(at(1, 1), 'k0', { mics: 2, kept: true }), null);
+    // The classic grid: its own count, never past what every phone has, unless someone else sits further.
+    const full = at(0, 1, 2, 3, 4, 4);
+    assert.equal(freeMic(full, 'k5', { classic: 5 }), null);
+    assert.equal(freeMic(full, 'k5', {}), 5);
+    assert.equal(freeMic(at(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 9), 'k10', { classic: 15 }), null);
+    assert.equal(CLASSIC_MICS, Number(/STANDARD_MICS = (\d+)/.exec(readFileSync(new URL('../../../app/src/data/catalog.ts', import.meta.url), 'utf8'))[1]));
   });
   test('0 numara oda sahibinin', () => {
     assert.deepEqual(seatClashes([p('misafir', 0, 1000, true), p('sahip', 0, 9000)], new Map([[0, 'misafir']]), 'sahip').get(0), ['sahip', 'misafir']);

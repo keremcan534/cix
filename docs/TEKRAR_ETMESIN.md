@@ -29,6 +29,8 @@ kararı değiştirirlerse satır da değişir. Kişi, ajans ya da oda bilgisi ya
 - Dış arama (telefon, WhatsApp) yanıtlanınca odadaki mikrofon kendi kapanır, arama bitip odaya dönünce kendi açılır. Arama
   sırasında kimse odadan, mikrofondan ya da uygulamadan düşmez. Arama sürerken
   oda sesi o telefonda susar, bitince aramadan önceki düzeyiyle döner. Uygulama içi arama kuralı ayrıdır, ona dokunulmaz.
+  Boş görünen mikrofona herkes oturur, "telefon görüşmesinde" uyarısı çıkmaz; aramadan dönen, koltuğu doluysa boş bir
+  mikrofona geçer, oturan kalkmaz.
   Oyun arama değildir: oyun oynarken odanın sesi susmaz, mikrofon kapalı kalmaz.
   Android'de ekrandaki uygulama mikrofonu alır: Similar Club ekrandayken başka uygulama yüzünden oda susmaz.
 - Mikrofon düğmesi açık görünüyorsa ses odaya gider, kapalı görünüyorsa gitmez. Açılamayan mikrofon ekrandayken

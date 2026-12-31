@@ -66,7 +66,6 @@ import { bossOf, bossRulesChanged, clearBoss } from './boss-seat.mjs';
 import { activePins, afkHoldLeft, rankOf as roomRankOf } from './room-rank.mjs';
 import { rankOrder } from './room-rank-rules.mjs';
 import { dropCall, onCall } from './call-hold.mjs';
-import { heldSeat } from './seat-settle.mjs';
 import { HELD_OWNER, HELD_ROOM, heldByClosedAgency } from './agency-room-hold.mjs';
 
 const TYPES = ['free', 'stage', 'qa', 'music', 'event', 'private'];
@@ -409,7 +408,6 @@ async function ownSeat(room, me, b) {
     // The owner's priority on their crowned mic: whoever sits there makes way (ownerBump).
     if (there && !(seat === 0 && room.owner === me)) throw new HttpError(409, 'Bu mikrofon dolu; boş başka bir koltuk seç');
     if (!(await rankOf(room, me))) {
-      if (heldSeat(name, seat, people)) throw new HttpError(409, 'Bu mikrofondaki kişi telefon görüşmesinde; boş başka bir koltuk seç');
       if (room.mic_queue && mine.seat === null) throw new HttpError(409, 'Bu odada mikrofon sırayla: el kaldır, yetkili seni mikrofona alsın');
       const member = (await db.query("SELECT 1 FROM room_members WHERE room_id = $1 AND user_id = $2 AND status = 'member'", [room.id, me])).rowCount > 0;
       if (rulesOf(room.rules).micPermission === 'members' && !member) throw new HttpError(403, 'Bu odada mikrofon yalnızca oda üyelerine açık; önce oda üyesi ol');
