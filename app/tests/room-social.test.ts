@@ -172,6 +172,19 @@ describe('Odalar satırı (sunucu)', () => {
     for (const id of [undefined, 'audio-11', 'couple-date']) assert.equal(matchesTab(at(id), 'Görüntülü'), false, String(id));
   });
 
+  test('PK ve İkili sekmeleri: PK ve çift düzenindeki sunucu odaları; PK rozeti yalnız süren PK’de', () => {
+    const at = (layoutId?: string) => ({ ...server({ pk: false }), layoutId });
+    for (const id of ['audio-9-pk', 'audio-9-team']) assert.deepEqual([matchesTab(at(id), 'PK'), rowExtra(at(id)).pk, matchesTab(at(id), 'İkili')], [true, false, false], id);
+    for (const id of ['couple-date', 'couple-wedding']) assert.deepEqual([matchesTab(at(id), 'İkili'), matchesTab(at(id), 'PK')], [true, false], id);
+    for (const id of [undefined, 'audio-11', 'video-8-quad']) assert.deepEqual([matchesTab(at(id), 'İkili'), matchesTab(at(id), 'PK')], [false, false], String(id));
+  });
+
+  test('Sahne sekmesi: sahne ve müzik odaları, bir de Sinema Salonu düzeni', () => {
+    const at = (r: object) => ({ ...server({ pk: false }), roomType: 'free' as const, theme: 'chat' as const, ...r });
+    for (const r of [{ roomType: 'stage' }, { roomType: 'music' }, { theme: 'music' }, { layoutId: 'cinema-4' }]) assert.equal(matchesTab(at(r), 'Sahne'), true, JSON.stringify(r));
+    for (const r of [{}, { layoutId: 'audio-11' }, { layoutId: 'couple-date' }]) assert.equal(matchesTab(at(r), 'Sahne'), false, JSON.stringify(r));
+  });
+
   test('demo odaları kendi tablosundan, değişmeden', () => {
     const r2 = ROOMS.find((r) => r.id === 'r2')!;
     assert.deepEqual([rowExtra(r2).top, rowExtra(r2).pk], [1, true]);

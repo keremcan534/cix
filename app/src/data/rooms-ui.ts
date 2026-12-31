@@ -4,6 +4,7 @@ import type { ArtName } from '@/components/Art';
 import { AGENCIES } from '@/data/agency';
 import { FAMILIES, LEADERBOARDS } from '@/data/economy';
 import { ROOMS, userById, type Room } from '@/data/mock';
+import { ROOM_LAYOUTS } from '@/data/room-layouts';
 
 // --- Top-level ranking cards (horizontal row under the tabs) ----------------------------------
 export type RankCard = { key: string; title: string; board: string; colors: readonly [string, string]; avatars: string[] };
@@ -57,12 +58,12 @@ const ROOM_EXTRA: Record<string, RoomExtra> = {
 export const roomExtra = (id: string): RoomExtra => ROOM_EXTRA[id] ?? {};
 /**
  * A row's extras: a server room's from what the server knows (Room.serverChips: the owner's agency or family, a
- * running PK, this week's place) and its layout (camera seats: the `video-…` ones); nothing else of a server room is made up. A demo room's from the table above.
+ * running PK, this week's place) and its layout (camera seats: the `video-…` ones, a pair's: `couple-…`); nothing else of a server room is made up. A demo room's from the table above.
  */
 export const rowExtra = (room: Room): RoomExtra & { agencyName?: string; familyName?: string; familyTag?: string; familyLocked?: boolean } => {
   const c = room.serverChips;
   if (!c) return roomExtra(room.id);
-  return { pk: c.pk, ...(room.layoutId?.startsWith('video-') && { video: true }), ...(c.weekRank && { top: c.weekRank }), ...(c.agency && { agencyName: c.agency }), ...(c.family && { familyName: c.family }), ...(c.familyTag && { familyTag: c.familyTag }), ...(c.familyLocked && { familyLocked: true }) };
+  return { pk: c.pk, ...(room.layoutId?.startsWith('video-') && { video: true }), ...(room.layoutId?.startsWith('couple-') && { cp: true }), ...(c.weekRank && { top: c.weekRank }), ...(c.agency && { agencyName: c.agency }), ...(c.family && { familyName: c.family }), ...(c.familyTag && { familyTag: c.familyTag }), ...(c.familyLocked && { familyLocked: true }) };
 };
 export const roomCountry = (id: string): Exclude<CountryId, 'ALL'> => roomExtra(id).country ?? 'TR';
 
@@ -88,6 +89,8 @@ export const roomAnnouncement = (room: Room) => {
   return agency ? `Ajans davet kodu ${agency.code}` : 'Odaya hoş geldin, keyifli sohbetler!';
 };
 
+/** The layouts the picker marks PK: such a room is under PK before its battle starts too (the pill only while one runs). */
+const PK_LAYOUTS = new Set(ROOM_LAYOUTS.filter((l) => l.isPkLayout).map((l) => l.id));
 const THEME_TAG: Record<string, string> = { chat: 'Sohbet', pk: 'PK', music: 'Şarkı söyle', party: 'Parti', friends: 'Arkadaşlık' };
 const CATEGORY_TAG: Record<string, string> = { Sohbet: 'Sohbet', Müzik: 'Şarkı söyle', Oyun: 'Oyun', Arkadaşlık: 'Parti' };
 export const roomTagLabel = (room: Room) => (room.theme ? THEME_TAG[room.theme] : undefined) ?? CATEGORY_TAG[room.category] ?? 'Parti';
@@ -101,11 +104,11 @@ export const matchesTab = (room: Room, tab: RoomTab) => {
     case 'Görüntülü':
       return !!x.video;
     case 'PK':
-      return room.theme === 'pk' || !!x.pk || room.tags.includes('PK');
+      return room.theme === 'pk' || !!x.pk || room.tags.includes('PK') || PK_LAYOUTS.has(room.layoutId ?? '');
     case 'İkili':
       return !!x.cp || room.theme === 'friends' || room.category === 'Arkadaşlık';
     case 'Sahne':
-      return room.theme === 'music' || room.roomType === 'music' || room.roomType === 'stage';
+      return room.theme === 'music' || room.roomType === 'music' || room.roomType === 'stage' || !!room.layoutId?.startsWith('cinema-');
   }
 };
 
