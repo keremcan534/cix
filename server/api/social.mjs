@@ -327,6 +327,8 @@ export async function eraseAccount(c, id, phone) {
     // Their level drops and what the drops took off (levels-admin.mjs): no accounting record, nobody else's.
     await c.query('DELETE FROM level_drops WHERE user_id = $1', [id]);
     await c.query('DELETE FROM level_offsets WHERE user_id = $1', [id]);
+    // Yayıncı görevleri: the minutes counted; the rewards paid stay with the ledger.
+    await c.query('DELETE FROM host_task_minutes WHERE user_id = $1', [id]);
     // Kimlik ve yüz doğrulaması (verify.mjs): the document data and the photo's address go now; the provider's copy
     // and then the rows go with the sweep, started right after.
     await eraseChecks(c, id);

@@ -316,6 +316,16 @@ export async function exportOf(c, uid) {
       sentAt: x.sent_at,
       doneAt: x.done_at,
     })),
+    // Yayıncı görevleri (host-tasks.mjs): the rewards I got, and the minutes counted for me by day.
+    hostTasks: many('SELECT task, start::text AS start, goal, done, reward, created_at FROM host_task_claims WHERE user_id = $1 ORDER BY created_at, task', (x) => ({
+      task: x.task,
+      start: x.start,
+      goal: x.goal,
+      done: x.done,
+      reward: num(x.reward),
+      at: x.created_at,
+    })),
+    hostTaskMinutes: many('SELECT day::text AS day, mic, cam FROM host_task_minutes WHERE user_id = $1 ORDER BY day', (x) => ({ day: x.day, mic: x.mic, cam: x.cam })),
     // Yayıncı haftalık bonusu (host-bonus.mjs): the weeks I got one, and any taken back.
     hostBonuses: many('SELECT week_start::text AS week, earned, tier_from, bonus, created_at, reversed_at, reversed_amount, reverse_reason FROM host_bonuses WHERE user_id = $1 ORDER BY week_start', (x) => ({
       week: x.week,

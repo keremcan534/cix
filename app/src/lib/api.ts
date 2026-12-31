@@ -1566,6 +1566,9 @@ export type ServerCallTask = { goal: number; done: number; reward: number; minSe
 export const myCallTask = () => call<{ task: ServerCallTask }>('GET', '/api/me/call-task').then((r) => r.task);
 export const claimCallTask = () =>
   call<{ user: ServerUser; replay: boolean; task: ServerCallTask; backpack?: { giftId: string; count: number } | null; items?: unknown }>('POST', '/api/me/call-task/claim', {});
+/** Yayıncı görevleri (server/api/host-tasks.mjs): my day, week and month (lib/host-tasks reads the answer), and taking a reward of the period on the screen. */
+export const myHostTasks = () => call<unknown>('GET', '/api/me/host-tasks');
+export const claimHostTask = (task: string, start: string) => call<{ user: ServerUser; replay: boolean; task: { id: string; reward: number } }>('POST', '/api/me/host-tasks/claim', { task, start });
 // Room social (server/api/room-social.mjs): mic invites, the room poll, upcoming events, my rooms, follower invites.
 export type MicInviteStatus = 'pending' | 'accepted' | 'declined' | 'expired' | 'failed' | 'cancelled';
 /** `expiresIn`: ms left to answer by the server's clock (0 once answered); `seat` null: any free mic. */

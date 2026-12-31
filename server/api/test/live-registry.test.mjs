@@ -9,6 +9,7 @@ import path from 'node:path';
 import { EXCHANGE, GIFTS, PACKS, SHOP, WITHDRAW, exchangeCoins } from '../catalog.mjs';
 import { DEFAULT_OPENERS, DEFAULT_QUICK, DEFAULT_TEMPLATES, NOTICE_CATEGORIES, NOTICE_LABEL } from '../auto-chat-rules.mjs';
 import { HOST_BONUS_TIERS } from '../host-bonus-rules.mjs';
+import { HOST_TASKS_DEFAULT } from '../host-tasks-rules.mjs';
 import { DEFAULT_BODY as BIRTHDAY_BODY, DEFAULT_TITLE as BIRTHDAY_TITLE } from '../birthday-rules.mjs';
 import {
   DEFAULTS,
@@ -66,6 +67,7 @@ describe('defaults are today', () => {
       coin_value_tl: 220,
       jeton_wholesale_tl: 220,
       host_weekly_bonus: { on: true, tiers: HOST_BONUS_TIERS },
+      host_tasks: HOST_TASKS_DEFAULT,
       diamonds_per_usd: 1000,
       payout_usd_try: 49,
       withdraw_max_diamonds: WITHDRAW.maxDiamonds,
@@ -548,6 +550,7 @@ describe('defaults are today', () => {
       'coin_value_tl',
       'jeton_wholesale_tl',
       'host_weekly_bonus',
+      'host_tasks',
       'diamonds_per_usd',
       'payout_usd_try',
       'withdraw_max_diamonds',

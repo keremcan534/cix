@@ -48,7 +48,7 @@ export const KIND_SQL = `CASE
     WHEN ${CALLS.map((c) => `l.reason LIKE '${c.title}%'`).join(' OR ')} THEN 'call'
     WHEN l.reason LIKE 'Ceza: %' OR l.reason LIKE 'Ceza iptal: %' OR l.reason = 'Ceza borcu ödendi' THEN 'fine'
     WHEN l.reason LIKE 'İade: %' OR (l.amount < 0 AND (l.reason LIKE 'Haftalık yayıncı bonusu geri alındı%' OR l.reason LIKE 'Ajans asistanı payı geri alındı%')) THEN 'taken'
-    WHEN l.reason = 'Haftalık yayıncı bonusu' THEN 'bonus'
+    WHEN l.reason = 'Haftalık yayıncı bonusu' OR l.reason LIKE 'Yayıncı görevi: %' THEN 'bonus'
     WHEN l.reason LIKE 'Elmas bozdurma: %' OR l.reason IN ('Elmas bozdurma iade edildi', 'Ajans hak edişi reddedildi')
       OR (l.reason = 'Ajans hak edişi: alınan elmas' AND l.channel = 'bozdurma') THEN 'stock'
     WHEN l.reason = 'Ajans asistanı payı' OR l.reason LIKE 'Ajans hak edişi: %' THEN 'agency'

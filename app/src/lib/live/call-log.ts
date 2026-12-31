@@ -8,6 +8,7 @@ import { refreshBag } from '@/lib/live/bag';
 import { focusStore } from '@/lib/live/focus-store';
 import { parseWeek } from '@/lib/week';
 import { parseHostBonus } from '@/lib/host-bonus';
+import { parseHostTasks } from '@/lib/host-tasks';
 
 // --- Aramalar ------------------------------------------------------------------------------------------------
 type CallPage = { calls: api.ServerCallLog[]; next: number | null };
@@ -61,6 +62,21 @@ export const useLiveHostBonus = (on = true) => bonus.useData(on);
 const task = focusStore(api.myCallTask);
 /** Today's call task as the server counts it, or null until read. */
 export const useLiveCallTask = (on = true) => task.useData(on);
+
+const hostTasks = focusStore(async () => parseHostTasks(await api.myHostTasks()));
+/** Yayıncı görevleri: my day, week and month, or null until read, while they are closed and for who is no streamer. */
+export const useLiveHostTasks = (on = true) => hostTasks.useData(on);
+
+/** Takes a task's diamonds on the server; false for a repeat. The list is read again either way: another day may have begun. */
+export async function claimLiveHostTask(id: string, start: string) {
+  try {
+    const r = await api.claimHostTask(id, start);
+    applyServerUser(r, 'Yayıncı görevi');
+    return !r.replay;
+  } finally {
+    await hostTasks.refreshFresh();
+  }
+}
 
 /**
  * Takes the call task's reward on the server; the answer's balance reaches the wallet. `paid`: false for a repeat.

@@ -263,7 +263,8 @@ export async function writeSeat(room, identity, seat, p = undefined, { guest = f
 
 /**
  * Dinamik oda sıralaması (room-rank.mjs): everyone in a voice room with when they came in (ms) and whether they sit on a
- * mic with their microphone on (an audio track that isn't muted). null without a voice server.
+ * mic with their microphone on (an audio track that isn't muted) and
+ * with their camera on (Yayıncı görevleri, host-tasks.mjs). null without a voice server.
  */
 export async function voiceParticipantsDetail(room) {
   if (!env.LIVEKIT_API_URL) return null;
@@ -280,7 +281,8 @@ export async function voiceParticipantsDetail(room) {
     // LiveKit's JSON: joinedAt in seconds (a string), tracks with their type or source and muted.
     const joined = Number(p.joinedAt ?? p.joined_at ?? 0);
     const mic = (p.tracks ?? []).some((t) => (t.type === 'AUDIO' || t.source === 'MICROPHONE') && !t.muted);
-    return { identity: String(p.identity ?? ''), seat: /^\d{1,2}$/.test(p.attributes?.seat ?? '') ? Number(p.attributes.seat) : null, joinedAt: joined > 0 ? joined * 1000 : Date.now(), micOn: mic };
+    const cam = (p.tracks ?? []).some((t) => (t.type === 'VIDEO' || t.source === 'CAMERA') && !t.muted);
+    return { identity: String(p.identity ?? ''), seat: /^\d{1,2}$/.test(p.attributes?.seat ?? '') ? Number(p.attributes.seat) : null, joinedAt: joined > 0 ? joined * 1000 : Date.now(), micOn: mic, camOn: cam };
   });
 }
 

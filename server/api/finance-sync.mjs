@@ -274,7 +274,7 @@ export function eventsOf(r) {
 export const FREE_WHOLESALE = 'toptan_ucretsiz';
 
 /** The panel's publisher_bonus kind of a diamond row's channel: diamonds credited (or taken back) outside a gift. */
-const BONUS_KINDS = Object.freeze({ yayinci_bonus: 'host_bonus', asistan: 'assistant_share' });
+const BONUS_KINDS = Object.freeze({ yayinci_bonus: 'host_bonus', asistan: 'assistant_share', yayinci_gorev: 'host_task' });
 
 /** The campaign of a reward coin grant ('odul'), from its ledger reason. */
 const rewardOf = (reason) =>
@@ -417,10 +417,11 @@ const ROWS = `SELECT l.id, l.user_id, l.currency, l.amount, l.reason, l.ref, l.c
               CASE WHEN l.counterparty IS NOT NULL THEN ${playOf('l.detail')} OR (s.id IS NOT NULL AND ${playOf('s.detail')}) END AS play,
               o.id AS o_id, o.reason AS o_reason, op.id AS op_id, op.detail AS op_detail,
               CASE WHEN k.id IS NOT NULL THEN (o.id IS NOT NULL AND ${playOf('o.detail')}) OR (op.id IS NOT NULL AND ${playOf('op.detail')}) END AS o_play,
-              -- The agency a weekly host bonus (its host_bonuses row) or an assistant's share (detail.agency; a reversal
-              -- names only the commission) came through.
+              -- The agency a weekly host bonus (its host_bonuses row), a streamer's task (detail.agency) or an assistant's
+              -- share (detail.agency; a reversal names only the commission) came through.
               CASE WHEN l.currency = 'diamond' AND l.channel = 'yayinci_bonus'
                      THEN (SELECT hb.agency_id::text FROM host_bonuses hb WHERE hb.id = ${idOf("l.detail->>'hostBonus'")})
+                   WHEN l.currency = 'diamond' AND l.channel = 'yayinci_gorev' THEN l.detail->>'agency'
                    WHEN l.currency = 'diamond' AND l.channel = 'asistan'
                      THEN coalesce(l.detail->>'agency', (SELECT kc.agency_id::text FROM agency_commissions kc WHERE kc.id = ${idOf("l.detail->>'commission'")})) END AS bonus_agency,
               gs.id AS stake_id,

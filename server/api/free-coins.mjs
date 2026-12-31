@@ -31,7 +31,7 @@
 // what 1.000 diamonds are worth (Canlı ayarlar › elmas değeri and kur). The Test hesapları (Canlı ayarlar › test_ids)
 // are apart (`test`), never in the figures. Days are Turkey's; `week` starts on Monday. Read only.
 import { HttpError, auth, db } from './core.mjs';
-import { crewSql } from './crew-rule.mjs';
+import { crewSql, notCrew } from './crew-rule.mjs';
 import { SHOP } from './catalog.mjs';
 import { giftOf } from './custom-gifts.mjs';
 import { testIdsOf } from './live-registry.mjs';
@@ -152,6 +152,19 @@ export function itemValue(item, days) {
   return Math.round((item.price * days) / item.days);
 }
 
+/** What the tasks paid since `from` (a timestamp): { count, people, diamonds }, the Test hesapları (`ids`) left out. */
+export async function taskCost(from, ids = []) {
+  const x = (
+    await db.query(
+      `SELECT count(*)::int AS count, count(DISTINCT k.user_id)::int AS people, coalesce(sum(k.reward), 0) AS diamonds
+         FROM host_task_claims k JOIN users u ON u.id = k.user_id
+        WHERE k.created_at >= $1 AND NOT (coalesce(u.public_no::text, '') = ANY($2::text[])) AND ${notCrew('k.user_id')}`,
+      [from, ids],
+    )
+  ).rows[0];
+  return { count: x.count, people: x.people, diamonds: Number(x.diamonds) };
+}
+
 export const freeCoinRoutes = {
   async 'GET /api/admin/economy/free-coins'(req, url) {
     const me = await auth(req);
@@ -166,7 +179,7 @@ export const freeCoinRoutes = {
     const range = (await db.query(`SELECT ${from} AS from_at, now() AS to_at`)).rows[0];
     const at = [ids, range.from_at];
     const lots = LOTS('$2');
-    const [bySource, totals, days, test, play, rocketItems, backpack] = await Promise.all([
+    const [bySource, totals, days, test, play, rocketItems, backpack, hostTasks] = await Promise.all([
       db.query(
         `${lots} SELECT f.source, count(*) AS count, count(DISTINCT f.user_id) AS people, sum(f.amount) AS coins, sum(f.remaining) AS left_coins,
                 coalesce(sum(d.diamonds), 0) AS diamonds, coalesce(sum(d.agency), 0) AS agency, coalesce(sum(d.bd), 0) AS bd, coalesce(sum(d.bonus), 0) AS bonus
@@ -210,6 +223,7 @@ export const freeCoinRoutes = {
           GROUP BY 1`,
         at,
       ),
+      taskCost(range.from_at, ids),
     ]);
 
     const rows = new Map(bySource.rows.map((r) => [r.source, r]));
@@ -260,6 +274,8 @@ export const freeCoinRoutes = {
         rocket: { count: itemsSum(rocket, 'count'), coins: itemsSum(rocket, 'coins'), tl: tlOf(itemsSum(rocket, 'coins'), coinTl), rows: rocket },
         backpack: { given: itemsSum(bag, 'given'), givenCoins: itemsSum(bag, 'givenCoins'), sent: itemsSum(bag, 'sent'), sentCoins: itemsSum(bag, 'sentCoins'), tl: tlOf(itemsSum(bag, 'givenCoins'), coinTl), rows: bag },
       },
+      // Yayıncı görevleri (host-tasks.mjs): diamonds straight to the streamers, no coin behind them, so in no sum above.
+      hostTasks: { ...hostTasks, tl: tlOf(hostTasks.diamonds, diamondTl) },
       days: days.rows.map((r) => ({ day: r.day, gift: n(r.gift), play: n(r.play) })),
       daysFrom: first,
       test: { people: n(test.rows[0].people), coins: n(test.rows[0].coins), ids: ids.length },

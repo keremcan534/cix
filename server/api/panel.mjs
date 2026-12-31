@@ -159,6 +159,8 @@ export const PANEL_ROUTES = new Set([
   'GET /api/admin/host-bonus',
   'POST /api/admin/host-bonus/pay',
   'POST /api/admin/host-bonus/reverse',
+  // Yayıncı görevleri (host-tasks.mjs): what the tasks paid, for which task, to whom. The tasks are Canlı ayarlar.
+  'GET /api/admin/host-tasks',
   // Ajans ödemeleri (agency-admin.mjs) and the payout policy they follow.
   'GET /api/admin/agency/payouts',
   'POST /api/admin/agency/payouts/decide',
