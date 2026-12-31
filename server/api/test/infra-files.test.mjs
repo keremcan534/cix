@@ -229,4 +229,9 @@ describe('Preview APK', () => {
     has(wf, /android\.injected\.signing\.store\.file/);
     has(wf, /CN=Android Debug/);
   });
+  it('is the APK real people install (similarclub.online/huawei): no demo shortcuts, its own updates kept', () => {
+    const at = wf.indexOf('- name: Build APK');
+    assert.ok(at > 0 && wf.indexOf("EXPO_PUBLIC_DEMO: '0'") > at, 'EXPO_PUBLIC_DEMO=0 belongs to the APK step only');
+    has(wf.slice(at), /EXPO_PUBLIC_BUILD:/);
+  });
 });
