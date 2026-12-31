@@ -754,6 +754,9 @@ export const roomSeatColor = (room: string) => call<RoomSeatColors>('GET', `/api
 export const setRoomSeatColor = (room: string, color: string, shown: { price: number; days: number | null }, ref = newRef()) =>
   call<RoomSeatColors & { price: number; user?: ServerUser; replay?: boolean }>('POST', '/api/rooms/seat-color', { room, color, price: shown.price, days: shown.days ?? 0, ref });
 
+/** iPhone: what its sound did while I was away with my mic on (lib/sound-trace); the server's log keeps it. */
+export const soundTrace = (text: string) => call<{ ok: boolean }>('POST', '/api/rooms/sound-trace', { text });
+
 /** Dinamik oda sıralaması: what this phone did in its room in about the last minute (lib/live/room-activity). */
 export const roomActivity = (room: string, a: { talkSec: number; chats: number; idleSec: number; background: boolean; onCall: boolean; notCall?: string }) => call<{ ok: boolean }>('POST', '/api/rooms/activity', { room, ...a });
 
