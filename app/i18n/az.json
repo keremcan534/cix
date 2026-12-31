@@ -4095,7 +4095,6 @@
  "Karşılıklı takip olmadan mesaj başı {0} jeton.": "Qarşılıqlı izləmə olmadan hər mesaj {0} jetondur.",
  "Karşılıklı takipleştiklerin Arkadaşlar'da.": "Qarşılıqlı izləşdiklərin Dostlar bölməsindədir.",
  "Karşılıklı takipleştiğin kişiler burada görünür.": "Qarşılıqlı izlədiyin insanlar burada görünür.",
- "Karşındaki kişi dakika ücretini öderse her dakika için elmas kazanırsın.": "Qarşındakı şəxs dəqiqə haqqını ödəsə, hər dəqiqə üçün almaz qazanırsan.",
  "Kas": "Noy",
  "Kasa aile üyelerine açıktır": "Xəzinə ailə üzvləri üçündür",
  "Kasa kuralları": "Xəzinə qaydaları",
@@ -7182,7 +7181,6 @@
  "Yayıncı merkezini aç (demo)": "Yayımçı mərkəzini aç (demo)",
  "Yayıncı ol": "Yayımçı ol",
  "Yayıncı ol, kazanmaya başla": "Yayımçı ol, qazanmağa başla",
- "Yayıncı olarak eşleşmelerin ücretsiz": "Yayımçı kimi tanışlıqların pulsuzdur",
  "Yayıncı olduğun için {0} gün başka bir aileye katılamazsın.": "Yayımçı olduğun üçün {0} gün başqa ailəyə qoşula bilməzsən.",
  "Yayıncı olmak için önce gerçek kişi doğrulaması yapmalısın. Bu demo sürümünde başvurun yine de onaylandı.": "Yayımçı olmaq üçün əvvəlcə real şəxs təsdiqindən keçməlisən. Bu demo versiyada müraciətin yenə də təsdiqləndi.",
  "Yayıncı olmak için önce gerçek kişi doğrulamasını (canlı selfie) tamamlamalısın; kazancını çekmek için de bu doğrulama istenebilir. Ben › Kimlik Doğrulamam’da.": "Yayımçı olmaq üçün əvvəlcə real şəxs təsdiqini (canlı selfi) tamamlamalısan; qazancını çıxarmaq üçün də bu təsdiq istənilə bilər. Mən › Kimlik təsdiqim bölməsindədir.",
@@ -10135,9 +10133,6 @@
  "Henüz katılan olmadı. Sıradasın, biri gelince hemen bağlanırsın.": "Hələ qoşulan olmadı. Növbədəsən, biri gələn kimi dərhal qoşulacaqsan.",
  "Tanışma isteği al": "Tanışlıq istəyi al",
  "Kapalıyken “Biri seninle tanışmak istiyor” kartı çıkmaz.": "Bağlı olanda “Biri səninlə tanış olmaq istəyir” kartı çıxmır.",
- "Erkeklere kart çıkmaz": "Kişilərə kart çıxmır",
- "Günde en çok {0} kart": "Gündə ən çox {0} kart",
- "kart": "kart",
  "Kapalı: otomatik mesaj gelmiyor": "Bağlıdır: avtomatik mesaj gəlmir",
  "Kapatırsan otomatik mesaj gelmez": "Bağlasan, avtomatik mesaj gəlməz",
  "Otomatik Mesajlar": "Avtomatik Mesajlar",
@@ -10145,5 +10140,10 @@
  "Otomatik mesajlar": "Avtomatik mesajlar",
  "Otomatik mesajları kapat": "Avtomatik mesajları bağla",
  "Otomatik mesajları kapatmak Abonelik ayrıcalığıdır.": "Avtomatik mesajları bağlamaq Abunəlik imtiyazıdır.",
- "İstediğinde kapat": "İstədiyin vaxt bağla"
+ "İstediğinde kapat": "İstədiyin vaxt bağla",
+ "Bu aramaya katılmak için jetonun olmalı. Dakikası {0} jeton. Jeton yükle, sen de görüş.": "Bu zəngə qoşulmaq üçün jetonun olmalıdır. Dəqiqəsi {0} jetondur. Jeton yüklə, sən də danış.",
+ "Görüşme süresi doldu": "Zəng vaxtı bitdi",
+ "Konuştukça elmas kazan": "Danışdıqca almaz qazan",
+ "Sen başlattığında, katılan erkekle konuştuğun her dakika elmas kazanırsın.": "Sən başlatdıqda, qoşulan kişi ilə danışdığın hər dəqiqə almaz qazanırsan.",
+ "{0} · Dakikası {1} jeton": "{0} · Dəqiqəsi {1} jeton"
 }

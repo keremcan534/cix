@@ -17,10 +17,11 @@ type IconName = keyof typeof Ionicons.glyphMap;
 type PrefKey = 'voiceCalls' | 'videoCalls' | 'matchCards' | 'messagePush' | 'pushCloseOnly';
 
 const ROWS: { key: PrefKey; icon: IconName; title: string; sub: string; men?: boolean }[] = [
+  // Hemen Tanış's card when a streamer waits (server/api/match-rings.mjs): only men get it, and this is the one way to
+  // stop it (owners, 31 Dec 2026: "istemeyen kapatsın"), so it comes first. Also in Ayarlar › Kimler ulaşabilir.
+  { key: 'matchCards', icon: 'heart', title: 'Tanışma isteği al', sub: 'Kapalıyken “Biri seninle tanışmak istiyor” kartı çıkmaz.', men: true },
   { key: 'voiceCalls', icon: 'call', title: 'Sesli arama kabul et', sub: 'Kapalıyken kimse seni sesli arayamaz.' },
   { key: 'videoCalls', icon: 'videocam', title: 'Görüntülü arama kabul et', sub: 'Kapalıyken kimse seni görüntülü arayamaz.' },
-  // Hemen Tanış's card when a streamer waits (server/api/match-rings.mjs): only men get it.
-  { key: 'matchCards', icon: 'heart', title: 'Tanışma isteği al', sub: 'Kapalıyken “Biri seninle tanışmak istiyor” kartı çıkmaz.', men: true },
   // Turning message notifications or automatic messages off is no longer offered here (owners, 26 Nov 2026).
 ];
 

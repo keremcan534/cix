@@ -4,7 +4,7 @@
 // fitting streamer in the app (server/api/match-rings.mjs); the first to press "Katıl" talks to him, and it opens as an
 // answered call does, so a mic in a room goes to the Balkon the same way (lib/call-media).
 // A streamer who waits rings the men the same way (owners, 31 Dec 2026), only while they are in no room; that card says
-// what the match is to him, in the call card's own words (priceLine).
+// what a minute costs him, and without the coins for it "Katıl" says so and offers "Jeton yükle".
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { usePathname } from 'expo-router';
 import { router } from '@/lib/router';
@@ -18,6 +18,7 @@ import { Text } from '@/components/text';
 import { showAlert } from '@/lib/alert';
 import { heldCall } from '@/lib/live/call-session';
 import type { MatchRing } from '@/lib/live/match-ring';
+import { coinsShort, ringLine } from '@/lib/live/match-words';
 import { acceptRing, currentCall, dropRing, endCall, isOpen, liveCalls, MODE_NAME, otherId, pressedRing, refusal, ringOpened, useCall, useEnding, useRing, watchCalls, type CallView } from '@/lib/live/one-on-one';
 import { adultSaid, sayAdult } from '@/lib/match-adult';
 import { useRoomSession } from '@/lib/room-session';
@@ -103,17 +104,11 @@ function CallCard({ call }: { call: CallView }) {
   );
 }
 
-/** How long a late press's sentence stays on the card; with "Jeton yükle" beside it, long enough to press that. */
+/** How long a late press's sentence stays on the card. */
 const NOTE_MS = 3500;
-const COINS_NOTE_MS = 10_000;
 
 const TITLE = 'Biri tanışmak istiyor';
 const TITLE_MAN = 'Biri seninle tanışmak istiyor';
-/** The card's line: the kind, and what a minute brings her (a free one says nothing about it: owners, 27 Dec 2026) or what the match is to him. */
-function ringLine(r: MatchRing) {
-  if (r.cost) return `${MODE_NAME[r.mode]} · ${priceLine({ kind: 'match', free: r.cost.free, maxSeconds: r.cost.seconds, iPay: true, iEarn: false, price: r.cost.free ? 0 : 1 })}`;
-  return r.earn > 0 ? `${MODE_NAME[r.mode]} · Her dakika ${r.earn.toLocaleString('tr-TR')} elmas kazanırsın` : MODE_NAME[r.mode];
-}
 /** Hemen Tanış's 18+ question, once on a phone: a man who never opened its screen answers it here before he is connected. */
 async function adultFirst(): Promise<boolean> {
   if (await adultSaid()) return true;
@@ -135,10 +130,10 @@ function openMatch(call: CallView, path: string) {
 
 function RingCard({ ring, call, path }: { ring: MatchRing | null; call: CallView | null; path: string }) {
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<{ text: string; title: string; coins: boolean } | null>(null);
+  const [note, setNote] = useState<{ text: string; title: string } | null>(null);
   useEffect(() => {
     if (!note) return;
-    const t = setTimeout(() => setNote(null), note.coins ? COINS_NOTE_MS : NOTE_MS);
+    const t = setTimeout(() => setNote(null), NOTE_MS);
     return () => clearTimeout(t);
   }, [note]);
   useRingBuzz(!!ring && !busy && !note);
@@ -155,32 +150,24 @@ function RingCard({ ring, call, path }: { ring: MatchRing | null; call: CallView
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lost]);
 
-  if (note)
-    return (
-      <Card
-        photo={<Face />}
-        title={note.title}
-        line={note.text}
-        accept={
-          note.coins ? (
-            <Pressable onPress={() => (setNote(null), router.push('/cuzdan'))} style={[s.btn, s.join, { backgroundColor: '#F6BD60' }]} accessibilityRole="button">
-              <Text style={[s.joinText, { color: '#2B1B00' }]}>Jeton yükle</Text>
-            </Pressable>
-          ) : undefined
-        }
-      />
-    );
+  if (note) return <Card photo={<Face />} title={note.title} line={note.text} />;
   if (!ring) return null;
   const join = async () => {
     if (busy) return;
     setBusy(true);
     try {
       if (ring.cost && !(await adultFirst())) return dropRing(ring.id);
-      const c = await acceptRing(ring.id, !onMatch, ring.cost?.free);
+      const c = await acceptRing(ring.id, !onMatch, ring.cost?.price);
       if (!onMatch) openMatch(c, path);
     } catch (e) {
       const { text, coins } = refusal(e);
-      setNote({ text, coins: coins && !!ring.cost, title: ring.cost ? TITLE_MAN : TITLE });
+      if (coins && ring.cost) {
+        const short = coinsShort(ring.cost.price);
+        showAlert(short.title, short.text, [
+          { text: 'Vazgeç', style: 'cancel' },
+          { text: 'Jeton yükle', onPress: () => router.push('/cuzdan') },
+        ]);
+      } else setNote({ text, title: ring.cost ? TITLE_MAN : TITLE });
     } finally {
       setBusy(false);
     }
@@ -189,6 +176,7 @@ function RingCard({ ring, call, path }: { ring: MatchRing | null; call: CallView
     <Card
       photo={<Face />}
       title={ring.cost ? TITLE_MAN : TITLE}
+      titleLines={2}
       line={ringLine(ring)}
       onDecline={() => !busy && dropRing(ring.id)}
       declineLabel="Reddet"
@@ -210,13 +198,13 @@ function Face() {
   );
 }
 
-function Card({ photo, title, line, onDecline, declineLabel, accept }: { photo: ReactNode; title: string; line: string; onDecline?: () => void; declineLabel?: string; accept?: ReactNode }) {
+function Card({ photo, title, titleLines = 1, line, onDecline, declineLabel, accept }: { photo: ReactNode; title: string; /** A sentence, not a name: it wraps on a narrow phone instead of shrinking. */ titleLines?: number; line: string; onDecline?: () => void; declineLabel?: string; accept?: ReactNode }) {
   return (
     <SafeAreaView edges={['top']} style={s.wrap} pointerEvents="box-none">
       <View style={s.card} accessibilityLiveRegion="assertive">
         {photo}
         <View style={{ flex: 1 }}>
-          <Text style={s.name} numberOfLines={accept ? 1 : 2} adjustsFontSizeToFit minimumFontScale={0.8}>
+          <Text style={s.name} numberOfLines={accept ? titleLines : 2} adjustsFontSizeToFit minimumFontScale={0.8}>
             {title}
           </Text>
           {/* Wraps instead of cutting: what the call earns or costs comes last and is read before answering. */}

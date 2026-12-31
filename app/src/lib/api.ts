@@ -1948,7 +1948,6 @@ export type OneOnOneKey =
   | 'featured_gift_coins'
   | 'match_free'
   | 'match_free_seconds'
-  | 'match_card_daily'
   | 'heart_voice_level'
   | 'heart_video_level'
   | 'heart_msg_points'

@@ -1,6 +1,7 @@
 // Hemen Tanış rings the men too (match-rings.mjs, one-on-one.mjs, migration 349; owners, 31 Dec 2026): a woman streamer who
-// starts to wait rings every man with the app open who is in no room and no call and can have the match; the first to
-// join talks to her. At most match_card_daily cards a man a day, 10 minutes apart; "Tanışma isteği al" turns them off.
+// starts to wait rings every man with the app open who is in no room and no call, with or without coins; the first to
+// join talks to her and pays from the first minute: his free matches are for the ones he asks for himself. The card says
+// the price of a minute. No number a day: "Tanışma isteği al" turns them off.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -46,16 +47,15 @@ async function payingMan(name, coins = 1000) {
 const join = (p, mode = 'voice') => call('POST', '/api/match/join', { mode }, p.session);
 const leave = (p) => ok(call('POST', '/api/match/leave', null, p.session), 'çık');
 const state = (p, body = { ring: true }) => ok(call('POST', '/api/match/state', body, p.session), 'durum');
-const accept = (p, ring, free) => call('POST', '/api/match/accept', { ring, ...(free !== undefined && { free }) }, p.session);
+/** "Katıl" on a man's card, with the price it showed (undefined: an app that says none). */
+const accept = (p, ring, price) => call('POST', '/api/match/accept', { ring, ...(price !== undefined && { price }) }, p.session);
+/** His free matches left, as Hemen Tanış's screen says. */
+const freeLeft = async (p) => (await state(p)).rights.freeLeft;
 const hangUp = (p, id) => ok(call('POST', '/api/calls/end', { id }, p.session), 'bitir');
 /** The cards this person's app would show now (`meet=1`: an app that shows men theirs). */
 const cards = async (p, query = '?rings=1&meet=1') => (await ok(call('GET', `/api/calls/current${query}`, null, p.session), 'kartlar')).rings;
 const me = async (p) => (await ok(call('GET', '/api/me', null, p.session), 'ben')).user;
 const given = async (p) => (await q('SELECT count(*)::int AS n FROM match_ring_cards WHERE user_id = $1', [p.user.id]))[0].n;
-/** The 10 minutes after his last card are over. */
-const later = (p) => q("UPDATE match_ring_cards SET created_at = now() - interval '11 minutes' WHERE user_id = $1", [p.user.id]);
-/** In Türkiye's first minutes of a day a card of 11 minutes ago is yesterday's: the day's count can't be tested then. */
-const justPastMidnight = () => (Date.now() + 3 * 3600_000) % 86_400_000 < 13 * 60_000;
 const fresh = async () => {
   await q('DELETE FROM match_queue');
   await q('UPDATE match_rings SET ended_at = now() WHERE ended_at IS NULL');
@@ -88,7 +88,7 @@ async function line(p, query = '?match=1&meet=1') {
 const inRoom = (p) => q('INSERT INTO room_presence (room, identity) VALUES ($1, $2)', [`oda-${crypto.randomUUID()}`, p.user.id]);
 
 describe('yayıncının çağrısı: kime gider', () => {
-  test('yayıncı girince uygulaması açık erkeğe kart çıkar; ücretsiz hakkı yazar, kim olduğu yazmaz; bildirim gitmez', async () => {
+  test('yayıncı girince uygulaması açık erkeğe kart çıkar; dakika ücretini yazar, kim olduğunu yazmaz; bildirim gitmez', async () => {
     await fresh();
     const [w, m] = [await star('Gizli Ece'), await man()];
     const l = await line(m);
@@ -96,7 +96,7 @@ describe('yayıncının çağrısı: kime gider', () => {
     await until(() => l.seen(true).length === 1, 'hat olayı');
     assert.deepEqual(l.seen(true)[0], { ring: id, on: true, type: 'match_ring' });
     const [{ seconds, ...r }] = await cards(m);
-    assert.deepEqual(r, { id, mode: 'voice', earn: 0, cost: { free: true, seconds: 58 } });
+    assert.deepEqual(r, { id, mode: 'voice', earn: 0, cost: { price: 60 } });
     assert.ok(seconds > 30 && seconds <= 40);
     const text = JSON.stringify([r, l.events]);
     assert.ok(!text.includes('Gizli') && !text.includes(w.user.id));
@@ -104,30 +104,21 @@ describe('yayıncının çağrısı: kime gider', () => {
     l.close();
   });
 
-  test('hakkı bitene ücretli olduğunu söyler, jeton sayısı yazmaz; o türün ilk dakikasına jetonu yetmeyene gitmez', async () => {
+  test('jetonu olmayana da çıkar (yalnız ödül jetonu olana da); ücret türe göre ve canlı ayardan', async () => {
+    await fresh();
     const w = await star();
-    const [rich, sixty, poor] = [await payingMan('Jetonlu', 100), await payingMan('Az Jetonlu', 60), await payingMan('Jetonsuz', 0)];
+    const [rich, poor, prize] = [await payingMan('Jetonlu', 100), await payingMan('Jetonsuz', 0), await payingMan('Ödüllü', 0)];
+    await h.credit(prize.user.id, 500, { channel: 'odul' });
     const lp = await line(poor);
-    await fresh();
     await ok(join(w, 'video'), 'görüntülü');
-    assert.deepEqual((await cards(rich))[0].cost, { free: false, seconds: 0 });
-    assert.deepEqual(await cards(sixty), [], 'görüntülünün dakikası 100');
-    assert.deepEqual(await cards(poor), []);
-    assert.equal(await given(sixty), 0, 'görmediği kart sayılmaz');
+    await until(() => lp.seen(true).length === 1, 'jetonsuz da duyar');
+    for (const p of [rich, poor, prize]) assert.deepEqual((await cards(p)).map((r) => [r.mode, r.cost]), [['video', { price: 100 }]], p.user.name);
     await leave(w);
+    await h.setLive({ match_voice_price: 75 });
     await ok(join(w, 'voice'), 'sesli');
-    assert.equal((await cards(sixty)).length, 1, 'seslinin dakikası 60');
-    await sleep(100);
-    assert.equal(lp.seen(true).length, 0);
+    assert.deepEqual((await cards(poor))[0].cost, { price: 75 });
+    await h.setLive({ match_voice_price: 60 });
     lp.close();
-  });
-
-  test('ödül jetonu görüşme ödemez: yalnız o jetonu olana gitmez', async () => {
-    await fresh();
-    const [w, m] = [await star(), await payingMan('Ödüllü', 0)];
-    await h.credit(m.user.id, 500, { channel: 'odul' });
-    await ok(join(w), 'bekler');
-    assert.deepEqual(await cards(m), []);
   });
 
   test('günlük harcama sınırına takılana gitmez', async () => {
@@ -137,7 +128,6 @@ describe('yayıncının çağrısı: kime gider', () => {
     await ok(join(w, 'video'), 'görüntülü 100');
     assert.equal((await cards(m)).length, 1, 'sınıra tam sığar');
     await leave(w);
-    await q('DELETE FROM match_ring_cards WHERE user_id = $1', [m.user.id]);
     await q("UPDATE spend_limits SET spent = 50, spent_day = (now() AT TIME ZONE 'Europe/Istanbul')::date WHERE user_id = $1", [m.user.id]);
     await ok(join(w), 'sesli 60');
     assert.deepEqual(await cards(m), []);
@@ -172,7 +162,7 @@ describe('yayıncının çağrısı: kime gider', () => {
     for (let i = 1; i < all.length; i++) {
       assert.equal(lines[i].seen(true).length, 0, `${all[i].user.name} duymaz`);
       assert.deepEqual(await cards(all[i]), [], `${all[i].user.name} görmez`);
-      const [st] = await accept(all[i], id);
+      const [st] = await accept(all[i], id, 60);
       assert.equal(st, all[i] === muted ? 403 : 409, `${all[i].user.name} katılamaz`);
       assert.equal(await given(all[i]), 0);
     }
@@ -204,7 +194,7 @@ describe('yayıncının çağrısı: kime gider', () => {
     await sleep(100);
     assert.deepEqual(lo.events, []);
     assert.deepEqual(await cards(old, '?rings=1'), []);
-    assert.equal((await accept(old, id))[0], 409, 'kart verilmeden katılınmaz');
+    assert.equal((await accept(old, id, 60))[0], 409, 'kart verilmeden katılınmaz');
     assert.equal(await given(old), 0);
     lo.close();
     ln.close();
@@ -230,17 +220,17 @@ describe('yayıncının çağrısı: kime gider', () => {
 describe('yayıncının çağrısı: katılma', () => {
   test('ilk basan görüşür: erkek öder, yayıncı kazanır; ötekilerin kartı kapanır, geç basan cümleyi görür', async () => {
     await fresh();
-    const [w, a, b] = [await star(), await payingMan('İlk'), await man('Geç')];
+    const [w, a, b] = [await star(), await payingMan('İlk'), await payingMan('Geç')];
     const [lw, lb] = [await line(w), await line(b)];
     const id = await ringing(w, a);
     assert.equal((await cards(b)).length, 1);
-    const got = await ok(accept(a, id, false), 'katıl');
+    const got = await ok(accept(a, id, 60), 'katıl');
     assert.deepEqual([got.call.kind, got.call.status, got.call.iPay, got.call.free, got.call.price, got.call.other.name], ['match', 'live', true, false, 60, 'Bekleyen Ece']);
     await until(() => lb.seen(false).length === 1, 'kart kapanır');
     assert.deepEqual(await cards(b), []);
-    const [st, j] = await accept(b, id);
+    const [st, j] = await accept(b, id, 60);
     assert.deepEqual([st, j.code, j.error], [409, 'ring_taken', 'Başka biri senden önce katıldı.']);
-    assert.equal((await ok(accept(a, id, false), 'tekrar')).call.id, got.call.id, 'cevabı kaybolan yeniden basar');
+    assert.equal((await ok(accept(a, id, 60), 'tekrar')).call.id, got.call.id, 'cevabı kaybolan yeniden basar');
     const hers = await state(w);
     assert.deepEqual([hers.state, hers.call.id, hers.call.iEarn], ['matched', got.call.id, true]);
     await until(() => lw.events.some((e) => e.type === 'call' && e.call === got.call.id), 'yayıncı hemen duyar');
@@ -261,7 +251,7 @@ describe('yayıncının çağrısı: katılma', () => {
       const men = await Promise.all([1, 2, 3, 4, 5].map((n) => payingMan(`Yarışan ${round}-${n}`)));
       const id = await ringing(w, men[0]);
       await Promise.all(men.map((m) => cards(m)));
-      const out = await Promise.all(men.map((m) => accept(m, id, false)));
+      const out = await Promise.all(men.map((m) => accept(m, id, 60)));
       assert.equal(out.filter(([st]) => st === 200).length, 1, 'yalnız biri görüşür');
       for (const [st, j] of out) if (st !== 200) assert.deepEqual([st, j.code], [409, 'ring_taken']);
       assert.equal((await q("SELECT 1 FROM calls WHERE $1 IN (caller, callee) AND status = 'live'", [w.user.id])).length, 1);
@@ -273,12 +263,12 @@ describe('yayıncının çağrısı: katılma', () => {
   test('erkekle yayıncı aynı anda birbirinin kartına basarsa: tek görüşme, ikisi de aynı görüşmede', async () => {
     for (let round = 0; round < 4; round++) {
       await fresh();
-      const [w, m] = [await star(`Karşılıklı ${round}`), await man(`Karşılıklı Can ${round}`)];
+      const [w, m] = [await star(`Karşılıklı ${round}`), await payingMan(`Karşılıklı Can ${round}`)];
       // Two kinds: neither pairs with the other from the queue, and both ring.
       await ok(join(m, 'video'), 'erkek görüntülü');
       const hers = (await cards(w))[0].id;
       const his = await ringing(w, m, 'voice');
-      const [x, y] = await Promise.all([accept(m, his), accept(w, hers)]);
+      const [x, y] = await Promise.all([accept(m, his, 60), accept(w, hers)]);
       assert.deepEqual([x[0], y[0]], [200, 200], `${x[1].error} ${y[1].error}`);
       assert.equal(x[1].call.id, y[1].call.id);
       assert.equal((await q("SELECT 1 FROM calls WHERE $1 IN (caller, callee) AND status = 'live'", [m.user.id])).length, 1);
@@ -290,9 +280,9 @@ describe('yayıncının çağrısı: katılma', () => {
   test('katılırken yayıncı çıkarsa ya da başka erkek sıraya girerse ikinci görüşme olmaz', async () => {
     for (let round = 0; round < 4; round++) {
       await fresh();
-      const [w, a, b] = [await star(`Çıkan ${round}`), await man(`Basan ${round}`), await man(`Sıraya Giren ${round}`)];
+      const [w, a, b] = [await star(`Çıkan ${round}`), await payingMan(`Basan ${round}`), await man(`Sıraya Giren ${round}`)];
       const id = await ringing(w, a);
-      const out = await Promise.all([accept(a, id), round % 2 ? join(b) : call('POST', '/api/match/leave', null, w.session)]);
+      const out = await Promise.all([accept(a, id, 60), round % 2 ? join(b) : call('POST', '/api/match/leave', null, w.session)]);
       for (const [st, j] of out) assert.ok(st === 200 || (st === 409 && /^ring_/.test(j.code)), `${st} ${j.error}`);
       const live = await q("SELECT id FROM calls WHERE status = 'live' AND $1 IN (caller, callee)", [w.user.id]);
       assert.ok(live.length <= 1);
@@ -301,92 +291,135 @@ describe('yayıncının çağrısı: katılma', () => {
     }
   });
 
-  test('kart açıkken jetonu biten basınca "yetersiz jeton" duyar; yayıncı beklemeye, kart ötekilerde çalmaya devam eder', async () => {
+  test('jetonu yetmeyen basınca "yetersiz" duyar, hiçbir şey kesilmez; kart ötekilerde çalmaya devam eder, jetonu olan görüşür', async () => {
     await fresh();
-    const [w, a, b] = [await star(), await payingMan('Harcayan', 100), await man('Öteki')];
+    const [w, a, b] = [await star(), await payingMan('Az Jetonlu', 59), await payingMan('Jetonlu', 60)];
+    const lb = await line(b);
     const id = await ringing(w, a);
     await cards(b);
-    await h.debit(a.user.id, 90);
-    const [st, j] = await accept(a, id, false);
+    const [st, j] = await accept(a, id, 60);
     assert.deepEqual([st, j.code], [409, 'insufficient']);
+    assert.equal((await me(a)).coins, 59);
     assert.equal((await state(w)).state, 'waiting');
-    assert.equal((await ok(accept(b, id), 'öteki katılır')).call.free, true);
+    assert.equal(lb.seen(false).length, 0, 'ötekinin kartı kapanmaz');
+    const got = await ok(accept(b, id, 60), 'jetonlu katılır');
+    assert.deepEqual([got.call.free, got.call.price], [false, 60]);
+    lb.close();
   });
 
-  test('kart "ücretsiz" gösterdiyse sonradan ücretliye dönen görüşme açılmaz, jeton gitmez', async () => {
+  test('ödül jetonu görüşme ödemez: yalnız o jetonu olan basınca "yetersiz" duyar', async () => {
     await fresh();
-    const [w, m] = [await star(), await man('Hakkı Biten')];
-    await topUp(m, 500);
+    const [w, m] = [await star(), await payingMan('Ödüllü', 0)];
+    await h.credit(m.user.id, 500, { channel: 'odul' });
+    const [st, j] = await accept(m, await ringing(w, m), 60);
+    assert.deepEqual([st, j.code], [409, 'insufficient']);
+  });
+
+  test('kartın yazdığı ücret değiştiyse ya da uygulama ücret söylemediyse görüşme açılmaz, jeton gitmez; yeni ücreti söyler', async () => {
+    await fresh();
+    const [w, m] = [await star(), await payingMan('Fiyatı Gören', 500)];
     const id = await ringing(w, m);
-    await useFree(m);
-    const [st, j] = await accept(m, id, true);
-    assert.deepEqual([st, j.code], [409, 'price_changed']);
+    await h.setLive({ match_voice_price: 80 });
+    for (const shown of [60, undefined, 0]) {
+      const [st, j] = await accept(m, id, shown);
+      assert.deepEqual([st, j.code, j.price], [409, 'price_changed', 80], String(shown));
+    }
     assert.equal((await me(m)).coins, 500);
     assert.equal((await q("SELECT 1 FROM calls WHERE status = 'live' AND $1 IN (caller, callee)", [m.user.id])).length, 0);
-    assert.deepEqual((await cards(m))[0].cost, { free: false, seconds: 0 }, 'yeniden okunan kart doğrusunu yazar');
+    assert.deepEqual((await cards(m))[0].cost, { price: 80 }, 'yeniden okunan kart doğrusunu yazar');
+    assert.equal((await ok(accept(m, id, 80), 'yeni ücretle')).call.price, 80);
+    await h.setLive({ match_voice_price: 60 });
   });
 });
 
-describe('yayıncının çağrısı: rahatsız etmez', () => {
-  test('günde en çok 3 kart, iki kart arası en az 10 dakika; ertesi gün yeniden', async (t) => {
-    if (justPastMidnight()) return t.skip('gece yarısı');
+describe('ücretsiz hak yalnız erkeğin kendi istediği eşleşmede kullanılır', () => {
+  /** `seconds` into the call, a beat charges what is due. */
+  const lasted = async (p, id, seconds) => {
+    await q("UPDATE calls SET started_at = now() - make_interval(secs => $2), caller_seen = now(), callee_seen = now() WHERE id = $1", [id, seconds]);
+    return (await ok(call('POST', '/api/calls/beat', { id }, p.session), 'sinyal')).call;
+  };
+
+  test('yayıncının çağrısına katılan baştan öder: hakkı ne kullanılır ne sayılır, süre sınırı yok, yayıncı kazanır', async () => {
+    await fresh();
+    const [w, m] = [await star(), await man('Hakkı Duran')];
+    await topUp(m, 200);
+    assert.equal(await freeLeft(m), 3);
+    const { call: k } = await ok(accept(m, await ringing(w, m), 60), 'katıl');
+    assert.deepEqual([k.free, k.price, k.maxSeconds, k.iPay], [false, 60, null, true]);
+    assert.equal((await lasted(m, k.id, 31)).coins, 60, 'birinci dakika');
+    const still = await lasted(m, k.id, 61);
+    assert.deepEqual([still.status, still.coins], ['live', 120], 'ücretsiz süre sınırında bitmez, ikinci dakika');
+    await hangUp(m, k.id);
+    assert.deepEqual([(await me(m)).coins, (await me(w)).diamonds], [80, 120]);
+    assert.equal(await freeLeft(m), 3, 'hakkı duruyor');
+  });
+
+  test('hakkı olsa da jetonu yoksa yayıncının çağrısına katılamaz', async () => {
+    await fresh();
+    const [w, m] = [await star(), await man('Yalnız Hakkı Olan')];
+    const [st, j] = await accept(m, await ringing(w, m), 60);
+    assert.deepEqual([st, j.code], [409, 'insufficient']);
+    assert.equal(await freeLeft(m), 3);
+  });
+
+  test('erkek istediğinde hakkı kullanılır: yayıncı onun kartına bassa da, o beklerken yayıncı girse de, yayıncı beklerken o girse de', async () => {
+    const ways = {
+      'yayıncı kartına basar': async (w, m) => {
+        await ok(join(m), 'erkek bekler');
+        return (await ok(accept(w, (await cards(w))[0].id), 'yayıncı katılır')).call;
+      },
+      'yayıncı sıraya girer': async (w, m) => {
+        await ok(join(m), 'erkek bekler');
+        return (await ok(join(w), 'yayıncı girer')).call;
+      },
+      'yayıncı beklerken erkek girer': async (w, m) => {
+        await ringing(w, m);
+        return (await ok(join(m), 'erkek girer')).call;
+      },
+    };
+    for (const [what, go] of Object.entries(ways)) {
+      await fresh();
+      const [w, m] = [await star(), await man()];
+      const k = await go(w, m);
+      assert.deepEqual([k.kind, k.free, k.price, k.maxSeconds], ['match', true, 0, 58], what);
+      assert.equal(await freeLeft(m), 2, what);
+      await hangUp(m, k.id);
+      assert.equal((await me(w)).diamonds, 0, what);
+    }
+  });
+
+  test('ikisi aynı anda sıraya girerse tek görüşme olur, erkek istediği için hakkından gider', async () => {
+    for (let round = 0; round < 4; round++) {
+      await fresh();
+      const [w, m] = [await star(`Birlikte ${round}`), await man(`Birlikte Can ${round}`)];
+      const out = await Promise.all([join(w), join(m)]);
+      const made = out.map(([st, j]) => (assert.equal(st, 200, j.error), j)).filter((j) => j.state === 'matched');
+      assert.equal(made.length, 1);
+      assert.deepEqual([made[0].call.free, made[0].call.price], [true, 0]);
+      assert.equal((await q("SELECT 1 FROM calls WHERE $1 IN (caller, callee)", [m.user.id])).length, 1);
+      await hangUp(m, made[0].call.id);
+    }
+  });
+});
+
+describe('yayıncının çağrısı: ne sıklıkla', () => {
+  test('günlük sınır ve ara yok: her bekleyen yayıncının kartı çıkar, aynı anda bekleyenlerin hepsi, en çok bekleyen önce', async () => {
     const m = await man();
     const l = await line(m);
-    for (let i = 1; i <= 3; i++) {
+    for (let i = 1; i <= 6; i++) {
       await fresh();
-      await ringing(await star(`Gün ${i}`), m);
-      assert.equal(await given(m), i);
-      // Another one right after: nothing, neither the event nor a card.
-      await fresh();
+      await ringing(await star(`Art Arda ${i}`), m);
       await until(() => l.seen(true).length === i, 'duyar');
-      await ok(join(await star(`Hemen Ardından ${i}`)), 'bekler');
-      assert.deepEqual(await cards(m), []);
-      await sleep(80);
-      assert.equal(l.seen(true).length, i, '10 dakika dolmadan çalmaz');
-      await later(m);
     }
     await fresh();
-    await ok(join(await star('Dördüncü')), 'bekler');
-    assert.deepEqual(await cards(m), [], 'günün hakkı doldu');
-    await q("UPDATE match_ring_cards SET created_at = created_at - interval '1 day' WHERE user_id = $1", [m.user.id]);
-    assert.equal((await cards(m)).length, 1, 'yeni gün');
-    l.close();
-  });
-
-  test('iki telefonu aynı anda okusa da, iki yayıncı birlikte girse de tek kart sayılır', async () => {
-    await fresh();
-    const m = await man();
-    const [w1, w2] = [await star('Bir'), await star('İki')];
-    await ok(join(w1), 'bir');
-    await ok(join(w2), 'iki');
+    const [first, second] = [await star('Bir'), await star('İki')];
+    await ok(join(first), 'bir');
+    await ok(join(second, 'video'), 'iki');
+    // Two phones at once: the same cards, each kept once.
     const out = await Promise.all(Array.from({ length: 8 }, () => cards(m)));
-    assert.deepEqual([...new Set(out.map((r) => r.map((x) => x.id).join()))].length, 1, 'hepsi aynı kart');
-    assert.equal(out[0].length, 1);
-    assert.equal(await given(m), 1);
-  });
-
-  test('panel sayısı: 1 ise ikincisi çıkmaz; 0 ise erkeklere hiç çalmaz, erkeğin çağrısı değişmez', async (t) => {
-    if (justPastMidnight()) return t.skip('gece yarısı');
-    const set = (v) => h.setLive({ match_card_daily: v });
-    await fresh();
-    await set(1);
-    const m = await man();
-    await ringing(await star('Tek'), m);
-    await later(m);
-    await fresh();
-    const again = await star('İkinci');
-    await ok(join(again), 'bekler');
-    assert.deepEqual(await cards(m), [], 'günde bir');
-    await fresh();
-    await set(0);
-    const [w, m2] = [await star('Sessiz'), await man('Başka')];
-    assert.equal((await ok(join(w), 'bekler')).state, 'waiting');
-    assert.deepEqual(await cards(m2), []);
-    assert.equal((await q('SELECT count(*)::int AS n FROM match_rings WHERE user_id = $1', [w.user.id]))[0].n, 0);
-    await fresh();
-    await ok(join(m2), 'erkek bekler');
-    assert.equal((await cards(w)).length, 1);
-    await set(3);
+    for (const r of out) assert.deepEqual(r.map((x) => [x.mode, x.cost.price]), [['voice', 60], ['video', 100]]);
+    assert.equal(await given(m), 8);
+    l.close();
   });
 
   test('girip çıkan yayıncı kart yağdıramaz: 10 dakikada en çok 5 boş çağrı', async () => {
@@ -412,7 +445,7 @@ describe('yayıncının çağrısı: bitiş', () => {
       else await leave(w);
       await until(() => l.seen(false).length === 1, 'kapandı');
       assert.deepEqual(await cards(m), []);
-      const [st, j] = await accept(m, id);
+      const [st, j] = await accept(m, id, 60);
       assert.deepEqual([st, j.code, j.error], [409, 'ring_over', 'Karşıdaki kişi artık beklemiyor.']);
       l.close();
     }

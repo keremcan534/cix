@@ -5,24 +5,24 @@
 //   GET /api/calls/current?rings=1   → { call, rings }   the cards my app shows now (ringsFor), read on every event
 //   the live line (?match=1)         → { type: 'match_ring', ring, on }   a card opens or closes
 //
-// The other way round (owners, 31 Dec 2026): a woman streamer who starts to wait rings the men who have the app open, are in
-// no room and no call, can have the match (a free one left, or the coins and the daily limit for its first minute) and
-// want such cards (Ana Sayfa's smiley, privacy.mjs matchCards). A man gets at most match_card_daily of them a day (Canlı
-// ayarlar; 0: none at all), MEN_GAP_MIN apart; each card his app is given is a row in match_ring_cards. No push goes out.
+// The other way round (owners, 31 Dec 2026): a woman streamer who starts to wait rings every man who has the app open, is in
+// no room and no call and wants such cards (Ana Sayfa's smiley, privacy.mjs matchCards), however many a day and whether he
+// has coins or not: a man without them learns at "Katıl" that he could talk if he had some. She asked, so he pays from
+// the first minute and his free matches stay (one-on-one.mjs joinRing); the card says what a minute costs. Each card his
+// app is given is a row in match_ring_cards. No push goes out.
 //
-//   GET /api/calls/current?rings=1&meet=1   → his one card, { …, cost: { free, seconds } }: what the match is to him
+//   GET /api/calls/current?rings=1&meet=1   → his cards, { …, cost: { price } }: the coins a minute costs him
 //   the live line (&meet=1)                 → the same event
 //
 // Both name no one: who it is shows once joined, as in any match. An app that doesn't know the cards (1.2.10 and
 // before; a man's, 1.2.12 and before) asks for neither and goes on as before. Whom a ring reaches is one rule (fitsSql,
 // fitsManSql), asked when it is sent, when the app reads its cards and again, under the locks, when somebody joins.
-import { LIVE_SANCTION, PLAN_PER_CALL, afterCommit, db, tx } from './core.mjs';
+import { LIVE_SANCTION, PLAN_PER_CALL, afterCommit, db } from './core.mjs';
 import { sameSide } from './crew-rule.mjs';
 import { lineMatch, matchListeners } from './live-line.mjs';
 import { live } from './live-settings.mjs';
 import { underLimitSql } from './spend-limit.mjs';
 import { streamerSql } from './streamer-rule.mjs';
-import { paidCoinsSql } from './wallet.mjs';
 import { womanSql } from './woman-rule.mjs';
 
 /** A ring nobody joins ends after this many seconds; a waiting phone that stops asking leaves the queue after QUEUE_S. */
@@ -35,8 +35,6 @@ export const QUEUE_S = 12;
 const RAIN_MAX = 5;
 const RAIN_MIN = 10;
 const KEEP_DAYS = 30;
-/** At least this many minutes between two cards to one man: a few streamers joining together don't use up his day at once. */
-const MEN_GAP_MIN = 10;
 /** At most this many cards wait behind each other in one app. */
 const CARDS_MAX = 20;
 
@@ -67,25 +65,18 @@ const fitsSql = () => `(q.gender = 'Erkek' AND u.deleted_at IS NULL AND u.gender
              OR (p.calls_from = 'following' AND NOT EXISTS (SELECT 1 FROM follows f WHERE f.follower = u.id AND f.followee = r.user_id))))
   AND NOT ${mutedSql} AND NOT ${inCallSql('u.id')} AND ${mayPairSql('u.id', 'r.user_id')})`;
 
-/** Whether a match now is one of man u's free ones; and whether he has a paid one's first minute. */
-const freeForSql = () => `(SELECT count(*) FROM calls k WHERE k.kind = 'match' AND k.free AND k.payer = u.id AND k.created_at > now() - interval '24 hours') < ${Number(live().matchFree)}`;
-const canPaySql = (price) => `(${paidCoinsSql('u')} >= ${Number(price)} AND ${underLimitSql('u.id', price)})`;
+/** The coins a minute of a match costs its payer. */
+export const matchPrice = (mode) => (mode === 'voice' ? live().matchVoice : live().matchVideo);
 /** Whether ring r of a waiting streamer may be joined by u (users): a man who takes calls of this kind, not under 18 by the birth date he gave (the app keeps him out of Hemen Tanış's own screen), not muted for calls, in no call, who may be paired with her. */
 const joinsManSql = () => `(q.gender = 'Kadın' AND u.deleted_at IS NULL AND u.gender = 'Erkek'
   AND (u.birth_date IS NULL OR u.birth_date <= (now() AT TIME ZONE 'Europe/Istanbul')::date - interval '18 years')
   AND NOT EXISTS (SELECT 1 FROM privacy_settings p WHERE p.user_id = u.id AND NOT CASE r.mode WHEN 'voice' THEN p.voice_calls ELSE p.video_calls END)
   AND NOT ${mutedSql} AND NOT ${inCallSql('u.id')} AND ${mayPairSql('u.id', 'r.user_id')})`;
-/** Whether it shows him its card too: he wants them, is in no room, and can have the match. */
+/** Whether it shows him its card too: he wants them, is in no room, and his own daily spending limit (coins wouldn't help) allows its first minute. */
 const fitsManSql = () => `(${joinsManSql()}
   AND NOT EXISTS (SELECT 1 FROM privacy_settings p WHERE p.user_id = u.id AND NOT p.match_cards)
   AND NOT EXISTS (SELECT 1 FROM room_presence rp WHERE rp.identity = u.id::text AND rp.room LIKE 'oda-%')
-  AND (${freeForSql()} OR CASE r.mode WHEN 'voice' THEN ${canPaySql(live().matchVoice)} ELSE ${canPaySql(live().matchVideo)} END))`;
-/** Whether u may be given one more card now: under the day's number (Türkiye's day), none in the last MEN_GAP_MIN minutes. */
-const roomForCardSql = () => `(NOT EXISTS (SELECT 1 FROM match_ring_cards g WHERE g.user_id = u.id AND g.created_at > now() - make_interval(mins => ${MEN_GAP_MIN}))
-  AND (SELECT count(*) FROM match_ring_cards d WHERE d.user_id = u.id
-         AND d.created_at >= date_trunc('day', now() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul') < ${Number(live().matchCardDaily)})`;
-/** Whether men get cards at all. */
-const menOn = () => live().matchCardDaily > 0;
+  AND CASE r.mode WHEN 'voice' THEN ${underLimitSql('u.id', matchPrice('voice'))} ELSE ${underLimitSql('u.id', matchPrice('video'))} END)`;
 
 /** Who was told of a ring, so the same phones hear that it is over (one API process, as the lines themselves). */
 const asked = new Map();
@@ -98,16 +89,13 @@ function remember(id, to) {
   setTimeout(() => asked.delete(id), (RING_S + 20) * 1000).unref();
 }
 
-/**
- * Tells the open apps it reaches that ring `id` rings; `toMen`: a streamer's. A man's app then reads its card, and that is
- * when it counts as given (manRing): an app that went to the background just now costs him none of his day's.
- */
+/** Tells the open apps it reaches that ring `id` rings; `toMen`: a streamer's. Each app then reads its cards (ringsFor). */
 async function ringOut(id, toMen) {
   const ids = matchListeners(toMen);
   if (!ids.length) return;
   const r = await db.query(
     `${PLAN_PER_CALL} SELECT u.id FROM match_rings r JOIN match_queue q ON q.user_id = r.user_id JOIN users u ON u.id = ANY($2::uuid[])
-      WHERE r.id = $1 AND ${RINGING} AND ${toMen ? `${fitsManSql()} AND ${roomForCardSql()}` : fitsSql()}`,
+      WHERE r.id = $1 AND ${RINGING} AND ${toMen ? fitsManSql() : fitsSql()}`,
     [id, ids],
   );
   const to = r.rows.map((x) => x.id);
@@ -127,7 +115,6 @@ function ringOver(ids) {
  * streamers, a streamer the men (`toMen`).
  */
 export async function startRing(c, uid, mode, toMen = false) {
-  if (toMen && !menOn()) return;
   const r = await c.query(
     `INSERT INTO match_rings (user_id, mode) SELECT $1, $2
       WHERE (SELECT count(*) FROM match_rings WHERE user_id = $1 AND call_id IS NULL AND created_at > now() - make_interval(mins => $3)) < $4
@@ -149,7 +136,7 @@ export async function endRings(c, uids, callId = null) {
  * "karşı tarafta ücretsiz yazmasın", "ücretli de bildirilsin").
  */
 export async function ringsFor(c, me, meet = false) {
-  if (me.gender === 'Erkek') return meet && menOn() ? manRing(c, me) : [];
+  if (me.gender === 'Erkek') return meet ? manRings(c, me) : [];
   if (me.gender !== 'Kadın' || !(await c.query('SELECT 1 FROM match_rings WHERE ended_at IS NULL LIMIT 1')).rowCount) return [];
   const s = live();
   const r = await c.query(
@@ -159,42 +146,25 @@ export async function ringsFor(c, me, meet = false) {
       WHERE ${RINGING} AND ${fitsSql()} ORDER BY r.created_at, r.id LIMIT ${CARDS_MAX}`,
     [me.id, s.matchFree],
   );
-  return r.rows.map((x) => ({ id: Number(x.id), mode: x.mode, seconds: Math.ceil(Number(x.seconds)), earn: !x.paid ? 0 : x.mode === 'voice' ? s.matchVoice : s.matchVideo }));
+  return r.rows.map((x) => ({ id: Number(x.id), mode: x.mode, seconds: Math.ceil(Number(x.seconds)), earn: x.paid ? matchPrice(x.mode) : 0 }));
 }
 
-/**
- * A man's card, at most one: the streamer's ring that still rings and was given to him, else the longest waiting one he may
- * be given now, counted in the same moment. `cost`: whether the match is one of his free ones (and how long that lasts)
- * or paid; how many coins a minute costs isn't on a call's card (owners).
- */
-async function manRing(c, me) {
+/** A man's cards, the longest waiting first, and what a minute of each costs him (owners: "barında ücreti göster, açarsa ödesin"). */
+async function manRings(c, me) {
   if (!(await c.query("SELECT 1 FROM match_rings r JOIN match_queue q ON q.user_id = r.user_id WHERE r.ended_at IS NULL AND q.gender = 'Kadın' LIMIT 1")).rowCount) return [];
-  const given = () =>
-    c.query(
-      `${PLAN_PER_CALL} SELECT r.id, r.mode, extract(epoch FROM r.created_at + make_interval(secs => ${RING_S}) - now()) AS seconds, ${freeForSql()} AS free
-         FROM match_ring_cards g JOIN match_rings r ON r.id = g.ring_id JOIN match_queue q ON q.user_id = r.user_id JOIN users u ON u.id = g.user_id
-        WHERE g.user_id = $1 AND g.created_at > now() - make_interval(mins => ${MEN_GAP_MIN}) AND ${RINGING} AND ${fitsManSql()} ORDER BY r.created_at, r.id LIMIT 1`,
-      [me.id],
-    );
-  let r = await given();
-  if (!r.rowCount) {
-    const id = await tx(async (t) => {
-      // One at a time for one man, so two phones or two rings at once can't pass his number of the day.
-      await t.query('SELECT pg_advisory_xact_lock(28029, hashtext($1))', [me.id]);
-      const x = await t.query(
-        `${PLAN_PER_CALL} INSERT INTO match_ring_cards (ring_id, user_id)
-         SELECT r.id, u.id FROM match_rings r JOIN match_queue q ON q.user_id = r.user_id JOIN users u ON u.id = $1
-          WHERE ${RINGING} AND ${fitsManSql()} AND ${roomForCardSql()} ORDER BY r.created_at, r.id LIMIT 1
-         ON CONFLICT DO NOTHING RETURNING ring_id`,
-        [me.id],
-      );
-      return x.rows[0]?.ring_id ?? null;
-    });
-    if (id !== null) remember(Number(id), [me.id]);
-    // None given here: his other phone may have been given it while this one waited.
-    r = await given();
+  const r = await c.query(
+    `${PLAN_PER_CALL} SELECT r.id, r.mode, extract(epoch FROM r.created_at + make_interval(secs => ${RING_S}) - now()) AS seconds,
+            EXISTS (SELECT 1 FROM match_ring_cards g WHERE g.ring_id = r.id AND g.user_id = u.id) AS given
+       FROM match_rings r JOIN match_queue q ON q.user_id = r.user_id JOIN users u ON u.id = $1
+      WHERE ${RINGING} AND ${fitsManSql()} ORDER BY r.created_at, r.id LIMIT ${CARDS_MAX}`,
+    [me.id],
+  );
+  const first = r.rows.filter((x) => !x.given).map((x) => x.id);
+  if (first.length) {
+    await c.query('INSERT INTO match_ring_cards (ring_id, user_id) SELECT unnest($1::bigint[]), $2 ON CONFLICT DO NOTHING', [first, me.id]);
+    for (const id of first) remember(Number(id), [me.id]);
   }
-  return r.rows.map((x) => ({ id: Number(x.id), mode: x.mode, seconds: Math.ceil(Number(x.seconds)), earn: 0, cost: { free: x.free, seconds: x.free ? live().matchSeconds : 0 } }));
+  return r.rows.map((x) => ({ id: Number(x.id), mode: x.mode, seconds: Math.ceil(Number(x.seconds)), earn: 0, cost: { price: matchPrice(x.mode) } }));
 }
 /** He joined from his card (one-on-one.mjs joinRing). */
 export const cardJoined = (c, id, uid) => c.query('UPDATE match_ring_cards SET joined_at = now() WHERE ring_id = $1 AND user_id = $2', [id, uid]);

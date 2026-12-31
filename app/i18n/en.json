@@ -4095,7 +4095,6 @@
  "Karşılıklı takip olmadan mesaj başı {0} jeton.": "Without a mutual follow, it's {0} {0|coin|coins} per message.",
  "Karşılıklı takipleştiklerin Arkadaşlar'da.": "People you follow who follow you back are in Friends.",
  "Karşılıklı takipleştiğin kişiler burada görünür.": "People you follow who follow you back show up here.",
- "Karşındaki kişi dakika ücretini öderse her dakika için elmas kazanırsın.": "If the other person pays the per-minute price, you earn diamonds for every minute.",
  "Kas": "Nov",
  "Kasa aile üyelerine açıktır": "The vault is for family members",
  "Kasa kuralları": "Vault rules",
@@ -7182,7 +7181,6 @@
  "Yayıncı merkezini aç (demo)": "Open host center (demo)",
  "Yayıncı ol": "Become a host",
  "Yayıncı ol, kazanmaya başla": "Become a host, start earning",
- "Yayıncı olarak eşleşmelerin ücretsiz": "As a host, your matches are free",
  "Yayıncı olduğun için {0} gün başka bir aileye katılamazsın.": "As a host, you can't join another family for {0} {0|day|days}.",
  "Yayıncı olmak için önce gerçek kişi doğrulaması yapmalısın. Bu demo sürümünde başvurun yine de onaylandı.": "To become a host, you must first verify you're a real person. In this demo version your application was approved anyway.",
  "Yayıncı olmak için önce gerçek kişi doğrulamasını (canlı selfie) tamamlamalısın; kazancını çekmek için de bu doğrulama istenebilir. Ben › Kimlik Doğrulamam’da.": "To become a host, you must first complete real person verification (live selfie); it may also be required to withdraw your earnings. Find it in Me › My identity verification.",
@@ -10135,9 +10133,6 @@
  "Henüz katılan olmadı. Sıradasın, biri gelince hemen bağlanırsın.": "No one has joined yet. You are in the queue and will be connected as soon as someone comes.",
  "Tanışma isteği al": "Get meet requests",
  "Kapalıyken “Biri seninle tanışmak istiyor” kartı çıkmaz.": "When off, the “Someone wants to meet you” card does not appear.",
- "Erkeklere kart çıkmaz": "Men get no card",
- "Günde en çok {0} kart": "At most {0} cards a day",
- "kart": "cards",
  "Kapalı: otomatik mesaj gelmiyor": "Off: no auto messages reach you",
  "Kapatırsan otomatik mesaj gelmez": "Turn it off and no auto messages reach you",
  "Otomatik Mesajlar": "Auto Messages",
@@ -10145,5 +10140,10 @@
  "Otomatik mesajlar": "Auto messages",
  "Otomatik mesajları kapat": "Turn off auto messages",
  "Otomatik mesajları kapatmak Abonelik ayrıcalığıdır.": "Turning off auto messages is a Subscription perk.",
- "İstediğinde kapat": "Turn off anytime"
+ "İstediğinde kapat": "Turn off anytime",
+ "Bu aramaya katılmak için jetonun olmalı. Dakikası {0} jeton. Jeton yükle, sen de görüş.": "You need coins to join this call. It costs {0} {0|coin|coins} a minute. Top up and talk too.",
+ "Görüşme süresi doldu": "The call time ran out",
+ "Konuştukça elmas kazan": "Earn diamonds as you talk",
+ "Sen başlattığında, katılan erkekle konuştuğun her dakika elmas kazanırsın.": "When you start it, you earn diamonds for every minute you talk with the man who joins.",
+ "{0} · Dakikası {1} jeton": "{0} · {1} {1|coin|coins} a minute"
 }

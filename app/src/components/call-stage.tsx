@@ -28,12 +28,14 @@ import { raw } from '@/lib/i18n';
 import { giftById, giftShelf, useLiveCatalog } from '@/lib/live/catalog-live';
 import { applyMask, maskAvailable, maskName, nextMaskKind, useMaskKind } from '@/lib/mask';
 import { useKeepAwakeWhileFocused } from '@/lib/keep-awake-focus';
+import { matchTimeLine, priceLine } from '@/lib/live/match-words';
 import { beatNow, liveSeconds, MODE_NAME, otherId, useEnding, type CallView } from '@/lib/live/one-on-one';
 import { useApp } from '@/store';
 import { colors, tonedSheet } from '@/theme';
 import { GlyphIcon } from '@/components/UiIcon';
 import { callOutputAvailable } from '../../modules/similar-call-audio';
 
+export { priceLine };
 const fmt = (n: number) => n.toLocaleString('tr-TR');
 /** Every this many minutes the earner's cheer is a bigger one. */
 const CHEER_EVERY = 5;
@@ -50,17 +52,6 @@ export function useCallSeconds(call: CallView | null) {
     return () => clearInterval(t);
   }, [live]);
   return call ? liveSeconds(call) : 0;
-}
-
-/**
- * The call in one line while it rings: the payer saw its price before calling, so here it is only "paid"; the
- * earner sees what each minute brings.
- */
-export function priceLine(c: Pick<CallView, 'kind' | 'free' | 'maxSeconds' | 'iPay' | 'iEarn' | 'price'>) {
-  if (c.free) return c.maxSeconds ? `Ücretsiz ${c.kind === 'match' ? 'eşleşme' : 'arama'} · ${c.maxSeconds} saniye` : 'Ücretsiz';
-  if (c.iPay && c.price > 0) return 'Ücretli arama';
-  if (c.iEarn && c.price > 0) return `Her dakika ${fmt(c.price)} elmas kazanırsın`;
-  return 'Ücretsiz';
 }
 
 /**
@@ -146,6 +137,7 @@ export function CallStage({ call, onEnd, onMinimize, extra, banner }: { call: Ca
   useEffect(() => {
     if (timeUp) beatNow();
   }, [timeUp]);
+  const freeLine = matchTimeLine(call);
   const avatar = call.other.avatarUrl ?? user.avatar;
   // Güzellik ve filtre: everyone's own camera in a video call; the button opens the panel over my picture.
   const me = useApp().me;
@@ -261,9 +253,9 @@ export function CallStage({ call, onEnd, onMinimize, extra, banner }: { call: Ca
               <Text style={styles.earnSub}>her dakika +{fmt(call.price)}</Text>
             </View>
           )}
-          {call.free && (
+          {freeLine && (
             <View style={styles.meter}>
-              <Text style={styles.meterText}>{priceLine(call)}</Text>
+              <Text style={styles.meterText}>{freeLine}</Text>
             </View>
           )}
           {left !== null && (

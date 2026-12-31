@@ -639,10 +639,8 @@ describe('Para: aynı anda rastgele işlemler', () => {
           [r] = await q('SELECT id, user_id, mode FROM match_rings WHERE user_id = $1 AND ended_at IS NULL', [w.id]);
           if (!r) return null;
         }
-        // Cards of other days: the number a day and the 10 minutes between two would soon leave nobody to press.
-        await q("UPDATE match_ring_cards SET created_at = created_at - interval '2 days' WHERE created_at > now() - interval '1 day' AND ring_id <> $1", [r.id]);
         const got = await Promise.all(men.map(async (m) => [m, (await call('GET', '/api/calls/current?rings=1&meet=1', null, m.session))[1].rings?.find((x) => x.id === Number(r.id))]));
-        const out = got.map(([m, card]) => ['erkeğin karta basması', 'POST', '/api/match/accept', { ring: Number(r.id), free: card?.cost.free === true }, m.session]);
+        const out = got.map(([m, card]) => ['erkeğin karta basması', 'POST', '/api/match/accept', { ring: Number(r.id), price: card?.cost.price }, m.session]);
         const x = random();
         if (x < 0.2) out.push(['eşleşmeden çıkış', 'POST', '/api/match/leave', null, personOf(r.user_id).session]);
         else if (x < 0.4) out.push(['eşleşme', 'POST', '/api/match/join', { mode: r.mode }, pick(men).session]);
@@ -952,6 +950,8 @@ describe('Para: aynı anda rastgele işlemler', () => {
     assert.ok(cards.joined > 0, 'karta basılıp görüşüldü');
     const [his] = await q('SELECT count(*)::int AS n, count(joined_at)::int AS joined, count(*) FILTER (WHERE joined_at IS NOT NULL AND r.call_id IS NULL)::int AS lost FROM match_ring_cards g JOIN match_rings r ON r.id = g.ring_id');
     assert.ok(his.joined > 0 && his.lost === 0, `erkekler de karta basıp görüştü: ${JSON.stringify(his)}`);
+    const [asked] = await q('SELECT count(*)::int AS n FROM match_ring_cards g JOIN match_rings r ON r.id = g.ring_id JOIN calls k ON k.id = r.call_id AND k.payer = g.user_id WHERE g.joined_at IS NOT NULL AND (k.free OR k.price = 0)');
+    assert.equal(asked.n, 0, 'yayıncının çağrısına katılan ücretsiz hakkıyla görüşmez');
     assert.deepEqual([cards.twice, cards.other], [0, 0], `kart başına tek görüşme: ${JSON.stringify(cards)}`);
     console.log(
       `para karıştırma: tohum ${startSeed}; ${summary}; kendiliğinden biten bağ: ${idle.n}; oda XP: ${xp.xp}; iz satırı: ${marks.total}; eşleşme: ${matches.paid} ücretli, ${matches.free} ücretsiz; çıkışın kestiği ilk dakika: ${leaveCharged} / ${leftPaid.size}`,

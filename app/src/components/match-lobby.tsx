@@ -14,6 +14,7 @@ import { Icon3D } from '@/components/Icon3D';
 import { Photo } from '@/components/photo';
 import { Text } from '@/components/text';
 import { Button } from '@/components/ui';
+import { modePill } from '@/lib/live/match-words';
 import { MODE_NAME, type CallMode, type MatchRights } from '@/lib/live/one-on-one';
 import { goBack } from '@/lib/nav';
 
@@ -21,12 +22,7 @@ const INK = { deep: '#54103C', text: '#6A2752', line: 'rgba(84,16,60,0.28)' };
 const GOLD = '#E0A23C';
 const RING = 148;
 
-/** What the pill on a start card says. */
-export function modePill(rights: MatchRights | null, mode: CallMode) {
-  if (!rights) return '';
-  if (rights.streamer) return 'Ücretsiz';
-  return rights.freeLeft > 0 ? `Ücretsiz · ${rights.seconds} sn` : `${rights.price[mode].toLocaleString('tr-TR')} jeton/dk`;
-}
+export { modePill };
 
 export type LobbyGate = 'minor' | 'adult' | 'loading' | null;
 
@@ -254,11 +250,11 @@ function RightsCard({ rights }: { rights: MatchRights }) {
     return (
       <Glass style={s.goldEdge}>
         <View style={s.cardHead}>
-          <Icon3D name="gift" size={40} />
+          <Icon3D name="diamond" size={40} />
           <View style={s.bar} />
-          <Text style={[s.cardTitle, { flex: 1 }]}>Yayıncı olarak eşleşmelerin ücretsiz</Text>
+          <Text style={[s.cardTitle, { flex: 1 }]}>Konuştukça elmas kazan</Text>
         </View>
-        <Text style={s.line}>Karşındaki kişi dakika ücretini öderse her dakika için elmas kazanırsın.</Text>
+        <Text style={s.line}>Sen başlattığında, katılan erkekle konuştuğun her dakika elmas kazanırsın.</Text>
       </Glass>
     );
   }

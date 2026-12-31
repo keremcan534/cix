@@ -179,7 +179,6 @@ export const ONE_ON_ONE_KEYS: { key: OneOnOneKey; unit: string }[] = [
   { key: 'call_plain_video_price', unit: ' jeton' },
   { key: 'match_free', unit: '' },
   { key: 'match_free_seconds', unit: ' saniye' },
-  { key: 'match_card_daily', unit: ' kart' },
   { key: 'match_voice_price', unit: ' jeton' },
   { key: 'match_video_price', unit: ' jeton' },
 ];
@@ -283,8 +282,6 @@ export function valueText(key: LiveKey, v: LiveValue, { stored = false, names = 
       return typeof v === 'number' ? (v === 0 ? 'Hemen soğumaya başlar' : `${fmtNum(v)} gün tam sayılır`) : String(v);
     case 'heart_half_days':
       return typeof v === 'number' ? `${fmtNum(v)} günde yarıya iner` : String(v);
-    case 'match_card_daily':
-      return typeof v === 'number' ? (v === 0 ? 'Erkeklere kart çıkmaz' : `Günde en çok ${fmtNum(v)} kart`) : String(v);
     case 'call_free':
     case 'match_free':
       return typeof v === 'number' ? `24 saatte ${v}` : String(v);
