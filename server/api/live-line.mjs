@@ -5,7 +5,7 @@
 //
 //   GET /api/live   (Bearer)  → text/event-stream: "data: {"type":"message","from":"…"}" lines, a comment
 //                               every LIVE_BEAT_MS (20 s) so idle connections stay open and dead ones are found.
-//   GET /api/live?global=1    the same, and the global gifts of my country (lineGlobal, global-gifts.mjs).
+//   GET /api/live?global=1    the same, and the global gifts (lineGlobal, global-gifts.mjs).
 //   GET /api/live?wins=1      the same, and the wins and rocket launches announced to everyone (lineWin, win-news.mjs).
 //   GET /api/live?family=1    the same, and my family chat's changes (lineFamily, family-chat.mjs): a newer app asks;
 //                             an older one would take each line of a busy family for "read everything again".

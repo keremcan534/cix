@@ -272,7 +272,7 @@ export default function SettingsScreen() {
             value={settings.marksFrom === 'nobody'}
             onChange={(v) => setPrivacy('marksFrom', v ? 'nobody' : 'following')}
           />}
-          {/* Global hediye (server/api/global-gifts.mjs): a gift I send or get is announced in every room of the country. */}
+          {/* Global hediye (server/api/global-gifts.mjs): a gift I send or get is announced in every room. */}
           {may('globalHideName') && <PrivacyToggle k="globalHideName" icon="earth-outline" title="Adım genel duyurularda görünmesin" subtitle="Global hediyelerde adın ve fotoğrafın yerine “Bir kullanıcı” yazar, odanın adı da yazmaz." />}
           {!live && (
             <>

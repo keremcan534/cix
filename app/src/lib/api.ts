@@ -345,7 +345,7 @@ export async function retrySignIn(): Promise<boolean> {
 /** Any route of the API with this session (the agency panels go through lib/agency-net). */
 export const apiRequest = <T>(method: 'GET' | 'POST', path: string, body?: object) => call<T>(method, path, body);
 
-/** The live line, with the global gifts of my country (server/api/live-line.mjs lineGlobal; lib/live/global-gift), my
+/** The live line, with the global gifts (server/api/live-line.mjs lineGlobal; lib/live/global-gift), my
  *  family chat's changes (lineFamily; the chat screen reads it again) and every message to me, also those that send no
  *  push (lineMessage; an open chat reads on it, lib/live/messages), and Hemen Tanış's cards (lineMatch; lib/live/one-on-one). */
 const LIVE_LINE = '/api/live?global=1&family=1&dm=1&wins=1&match=1';
