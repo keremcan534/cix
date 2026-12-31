@@ -155,7 +155,9 @@ describe('Web mağazası: sipariş ve ödeme', () => {
   });
 
   test('yaş ve doğum tarihi: 18 altı ve doğum tarihi olmayan alamaz', async () => {
-    const young = await buyer(h, 'Genç Biri', { birth: `${new Date().getUTCFullYear() - 17}-01-01` });
+    // The year in Türkiye, as the shop counts ages: by the UTC year this buyer was 18 in the first three hours of a new year.
+    const year = Number(new Date().toLocaleString('en', { timeZone: 'Europe/Istanbul', year: 'numeric' }));
+    const young = await buyer(h, 'Genç Biri', { birth: `${year - 17}-01-01` });
     const yc = await login(h, young);
     const p = await pkg(h, '500');
     assert.deepEqual((await storeCall(h, 'POST', '/api/store/orders', orderBody(p, young), yc)).slice(0, 2).map((x, i) => (i ? x.code : x)), [403, 'age']);
