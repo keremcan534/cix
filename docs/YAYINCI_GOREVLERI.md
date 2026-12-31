@@ -11,8 +11,7 @@ ve görevleri › Görev ödemeleri** ve **Görev ayarları**. Ayar `host_tasks`
 - **Ödül elmas.** Haftalık bonusa, bonus baremine ve görevlerin kendi kazanç şartına sayılmaz; ajansa komisyon doğurmaz.
 - **Şart:** haftalık ödüller o hafta en az 1.000, aylık ödüller o ay en az 5.000 elmas kazanana açılır; günlükler şartsız.
 - **Dönem:** gün, Pazartesi başlayan hafta ve ay Türkiye saatiyle 00:00'da döner.
-- **Alma:** biten görevde "Al". Alınmayan ödül dönem bitince kendiliğinden yatar, SimilarClub Sistem haber verir (görevler
-  dönem biterken açıksa). Aynı kişi, görev ve dönem bir kez ödenir (`host_task_claims` birincil anahtarı).
+- **Alma:** biten görevde "Al". Alınmayan ödül dönem bitince silinir, sonradan ödenmez (sahip, 31 Aralık 2026). Aynı kişi, görev ve dönem bir kez ödenir (`host_task_claims` birincil anahtarı).
 
 ## Neyin sayıldığı
 
@@ -37,5 +36,5 @@ görevi açıkken yayıncıda onun yerine geçer, ikisi aynı gün ödenmez.
 ## Kayıt ve maliyet
 
 Elmaslar `diamond_ledger`'a "Yayıncı görevi: …" nedeniyle yazılır, finans paneline `publisher_bonus` / `host_task` olarak
-gider (**panel sunucudan önce birleşir**). Ücretsiz jeton sayfasında ayrı kutu. `host_task_minutes` günün dakikaları,
-`host_task_runs` kapanan dönemler (göç `347`). Testler: `test/host-tasks.test.mjs`, `test/money-fuzz.test.mjs`.
+gider (**panel sunucudan önce birleşir**). Ücretsiz jeton sayfasında ayrı kutu. `host_task_minutes` günün dakikaları
+(göç `347`). Testler: `test/host-tasks.test.mjs`, `test/money-fuzz.test.mjs`.

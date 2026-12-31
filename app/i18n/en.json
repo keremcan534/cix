@@ -10127,7 +10127,7 @@
  "Bu yüklemeyle VIP {0} olacaksın!": "This top-up takes you to VIP {0}!",
  "Yükleme sonrası bakiyen": "Balance after top-up",
  "/ {0} elmas": "/ {0} diamonds",
- "Almayı unuttuğun ödül, süre bitince kendiliğinden hesabına yatar.": "A reward you forget to take is added to your account when the time is up.",
+ "Biten görevin ödülünü süre dolmadan al: almadığın ödül silinir.": "Take a finished reward before the time is up: one you don't take is deleted.",
  "Aramada yalnız karşı tarafın jetonuyla konuşulan dakikalar sayılır.": "In calls, only the minutes the other person pays for count.",
  "Aynı kişi aynı dönemde bir kez sayılır. Ücretsiz hediyeler sayılmaz.": "The same person counts once in a period. Free gifts don't count.",
  "Bir an paylaş": "Share a moment",

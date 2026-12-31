@@ -10127,7 +10127,7 @@
  "Bu yüklemeyle VIP {0} olacaksın!": "Bu yükləmə ilə VIP {0} olacaqsan!",
  "Yükleme sonrası bakiyen": "Yükləmədən sonrakı balansın",
  "/ {0} elmas": "/ {0} almaz",
- "Almayı unuttuğun ödül, süre bitince kendiliğinden hesabına yatar.": "Götürməyi unutduğun mükafat vaxt bitəndə özü hesabına yazılır.",
+ "Biten görevin ödülünü süre dolmadan al: almadığın ödül silinir.": "Bitmiş tapşırığın mükafatını vaxt bitmədən götür: götürmədiyin mükafat silinir.",
  "Aramada yalnız karşı tarafın jetonuyla konuşulan dakikalar sayılır.": "Zənglərdə yalnız qarşı tərəfin jetonu ilə danışılan dəqiqələr sayılır.",
  "Aynı kişi aynı dönemde bir kez sayılır. Ücretsiz hediyeler sayılmaz.": "Eyni adam eyni dövrdə bir dəfə sayılır. Pulsuz hədiyyələr sayılmır.",
  "Bir an paylaş": "Bir an paylaş",

@@ -2779,11 +2779,8 @@
  "Hemen Tanış": "Meet Now",
  "{0} gün, günde {1} dakika": "{0} {0|day|days}, {1} {1|minute|minutes} a day",
  "{0} kişi": "{0} {0|person|people}",
- "🎁 Görev Ödülün Yüklendi": "🎁 Your Task Reward Was Added",
- "Yayıncı görevleri": "Host tasks",
- "Bitirip almadığın görevler:": "Tasks you finished but didn't take:",
  "Geçersiz görev": "Invalid task",
- "Bu görevin süresi doldu. Tamamladıysan ödülün kendiliğinden hesabına yüklenir.": "This task's time is up. If you finished it, the reward is added to your account by itself.",
+ "Bu görevin süresi doldu. Süresinde alınmayan ödül silinir.": "This task's time is up. A reward not taken in time is deleted.",
  "Bu görev şu an kapalı": "This task is closed right now",
  "Bu görevler yayıncılar için": "These tasks are for hosts",
  "Bu ödül için bu hafta en az {0} elmas kazanmalısın": "You need to earn at least {0} diamonds this week for this reward",
@@ -2795,6 +2792,5 @@
  "Kamera açık": "Camera on",
  "Mesajlara cevap": "Message replies",
  "An paylaşma": "Sharing moments",
- "en az {0} dakika": "at least {0} {0|minute|minutes}",
- "{0} · {1} · {2}: {3} elmas yüklendi": "{0} · {1} · {2}: {3} diamonds added"
+ "en az {0} dakika": "at least {0} {0|minute|minutes}"
 }

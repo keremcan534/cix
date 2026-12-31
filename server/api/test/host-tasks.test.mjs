@@ -1,12 +1,12 @@
 // Yayıncı görevleri (host-tasks.mjs) against a real Postgres and a fake LiveKit: what counts and what doesn't, the earning
-// the weekly and monthly rewards ask for, a reward paid once however it is asked, an untaken one put in when its period
+// the weekly and monthly rewards ask for, a reward paid once however it is asked, an untaken one gone when its period
 // ends, and the diamonds never counted in the weekly bonus.
 import { after, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 
 import { rnd, startApi } from './harness.mjs';
-import { HOST_TASKS, HOST_TASKS_DEFAULT, MATCH_SECONDS, doneOf, openTasks, periodAt, periodBefore } from '../host-tasks-rules.mjs';
+import { HOST_TASKS, HOST_TASKS_DEFAULT, MATCH_SECONDS, doneOf, openTasks, periodAt } from '../host-tasks-rules.mjs';
 import { REGISTRY, validate } from '../live-registry.mjs';
 import { PANEL_ROUTES } from '../panel.mjs';
 
@@ -64,7 +64,7 @@ const track = (type, muted = false) => ({ type, source: type === 'AUDIO' ? 'MICR
 const person = (who, ...tracks) => ({ identity: who.id, tracks });
 let clock = Date.now();
 /** One look at the rooms, a minute after the last. */
-const look = async (at = (clock += 60_000)) => ok(await admin.post('/api/admin/host-tasks/run', { sample: true, at: new Date(at).toISOString() })).people;
+const look = async (at = (clock += 60_000)) => ok(await admin.post('/api/admin/host-tasks/run', { at: new Date(at).toISOString() })).people;
 const paidCall = (host, man, { mode = 'video', seconds = 200, coins = 0, kind = 'call', free = false, at = 'now()' } = {}) =>
   q(
     `INSERT INTO calls (kind, mode, caller, callee, payer, earner, price, free, status, started_at, ended_at, created_at, notice_at, coins, ref)
@@ -189,7 +189,7 @@ describe('Yayıncı görevleri: canlı', () => {
     assert.equal(await diamonds(host), before + 10);
     assert.equal(ok(await claim(host, 'd_mic_easy')).user.diamonds, before + 10);
     assert.equal(task(await mine(host), 'd_mic_easy').state, 'taken');
-    refused(await claim(host, 'd_mic', periodBefore(day).start), 409, /süresi doldu/);
+    refused(await claim(host, 'd_mic', periodAt('day', +day.from - 1000).start), 409, /süresi doldu/);
     refused(await claim(host, 'd_mic', 'x'), 409);
     refused(await claim(host, 'yok', day.start), 400);
     const bonus = ok(await host.get('/api/wallet/host-bonus'));
@@ -280,28 +280,20 @@ describe('Yayıncı görevleri: canlı', () => {
     ok(await claim(host, 'w_gift'));
   });
 
-  test('gün bitince alınmayan ödül kendiliğinden yatar, bir kez; bildirimi gider', async () => {
-    const before = await diamonds(host);
-    const waiting = (await mine(host)).day.tasks.filter((t) => t.state === 'ready');
-    assert.ok(waiting.length >= 3, waiting.map((t) => t.id).join());
-    const sum = waiting.reduce((n, t) => n + t.reward, 0);
-    const next = new Date(+day.to + 60_000).toISOString();
-    await Promise.all([1, 2, 3].map(async () => ok(await admin.post('/api/admin/host-tasks/run', { at: next }))));
-    ok(await admin.post('/api/admin/host-tasks/run', { at: next }));
-    assert.equal(await diamonds(host), before + sum);
-    const [run] = await q("SELECT is_on, done_at, people FROM host_task_runs WHERE period = 'day' AND start = $1", [day.start]);
-    assert.deepEqual([run.is_on, !!run.done_at], [true, true]);
-    assert.equal((await q("SELECT count(*)::int AS n FROM host_task_claims WHERE user_id = $1 AND auto", [host.id]))[0].n, waiting.length);
-    assert.equal((await q('SELECT count(*)::int AS n FROM team_notices WHERE target = $1 AND ref = $2', [host.id, `htask:day:${day.start}`]))[0].n, 1);
+  test('gün bitince alınmayan ödül silinir: sonradan alınmaz, kendiliğinden yatmaz', async () => {
+    // Yesterday's work, finished and not taken.
+    const past = periodAt('day', +day.from - 1000);
+    await q('INSERT INTO host_task_minutes (user_id, day, mic, last_minute) VALUES ($1, $2, 200, 0)', [other.id, past.start]);
+    const before = await diamonds(other);
+    await look();
+    refused(await claim(other, 'd_mic', past.start), 409, /süresi doldu.*silinir/);
+    assert.equal(await diamonds(other), before);
+    assert.equal((await q('SELECT count(*)::int AS n FROM host_task_claims WHERE user_id = $1 AND start = $2', [other.id, past.start]))[0].n, 0);
+    assert.equal(task(await mine(other), 'd_mic').done, 0, 'yeni gün sıfırdan');
   });
 
-  test('kapalıyken biten gün ödenmez', async () => {
+  test('kapatılınca yayıncı da görmez', async () => {
     await setLive({ host_tasks: HOST_TASKS_DEFAULT });
-    const p = periodBefore(periodBefore(day));
-    await q("DELETE FROM host_task_runs");
-    ok(await admin.post('/api/admin/host-tasks/run', { at: new Date(+p.to + 60_000).toISOString() }));
-    const [run] = await q("SELECT is_on, done_at FROM host_task_runs WHERE period = 'day' AND start = $1", [p.start]);
-    assert.deepEqual([run.is_on, !!run.done_at], [false, true]);
     assert.equal((await mine(host)).on, false);
   });
 

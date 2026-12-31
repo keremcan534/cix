@@ -927,7 +927,7 @@ startLevelDecay();
 startRoleGifts();
 // Yayıncı haftalık bonusu: closes the week that ended every Monday 00:00 (host-bonus.mjs).
 startHostBonus();
-// Yayıncı görevleri: a look at the rooms once a minute, and each day, week and month closed as it ends (host-tasks.mjs).
+// Yayıncı görevleri: a look at the rooms once a minute (host-tasks.mjs).
 startHostTasks();
 // VIP aylık değerlendirme: every account's month judged on the 1st 00:00 (vip-month.mjs).
 startVipMonth();

@@ -2,7 +2,6 @@
 // for the weekly bonus. Pure: no database, so the registry and the tests import it. The counting and the paying:
 // host-tasks.mjs.
 import { trDay, periodOf } from './diamond-ledger-rules.mjs';
-import { addDays } from './host-bonus-rules.mjs';
 
 export const TASK_PERIODS = Object.freeze(['day', 'week', 'month']);
 export const PERIOD_LABEL = Object.freeze({ day: 'Günlük', week: 'Haftalık', month: 'Aylık' });
@@ -107,5 +106,3 @@ export function doneOf(t, m) {
 
 /** The period of kind `kind` that `at` falls in: { period, start, end, from, to }. */
 export const periodAt = (kind, at = Date.now()) => periodOf(kind, trDay(at));
-/** The one before `p`. */
-export const periodBefore = (p) => periodOf(p.period, addDays(p.start, -1));

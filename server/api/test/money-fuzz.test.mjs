@@ -133,7 +133,6 @@ const LABELS = {
   'bonus geri alma': { refuse: [409, 429] },
   // 403: not a streamer (or her check is missing now); 409: not done yet, or the day's video call paid as the user's task.
   'yayıncı görevi': { refuse: [403, 409, 429], after: ['hediye'] },
-  'görev dönemi': { refuse: [429] },
   // Web mağazası. 409: a price the page showed before (price_changed), the cap on open orders, a day's limit; 429: the
   // orders of an hour, failed payments of a day.
   'web sipariş': { refuse: [409, 429] },
@@ -724,14 +723,13 @@ describe('Para: aynı anda rastgele işlemler', () => {
         const [x] = await q('SELECT id FROM host_bonuses WHERE reversed_at IS NULL ORDER BY random() LIMIT 1');
         return x ? ['bonus geri alma', 'POST', '/api/admin/host-bonus/reverse', { id: Number(x.id), reason: 'Hileli hediye' }, pick(bonusAdmins).session] : closeWeek(7);
       }],
-      // Yayıncı görevleri: a reward taken twice at once, while a period's end puts in the ones not taken.
+      // Yayıncı görevleri: a reward taken twice at once.
       [5, ['yayıncı görevi'], async () => {
         const t = pick(HOST_TASKS.filter((x) => ['gift', 'msg', 'video', 'match'].includes(x.area)));
         const u = pick(random() < 0.8 ? albumOwners : people);
         const one = () => ['yayıncı görevi', 'POST', '/api/me/host-tasks/claim', { task: t.id, start: periodAt(t.period).start }, u.session];
         return random() < 0.5 ? [one(), one()] : one();
       }],
-      [1, ['görev dönemi'], async () => ['görev dönemi', 'POST', '/api/admin/host-tasks/run', { at: new Date(Date.now() + pick([1, 1, 7, 31]) * 86_400_000).toISOString() }, pick(bonusAdmins).session]],
       // Web mağazası: orders (some with the price a page showed before: 409, nothing opens); the mock provider's answers
       // with their webhooks (now, late, in copies, some for less than the price: held for staff); the buyer's page asking
       // the provider while its webhooks arrive; the provider's own refunds and chargebacks; staff's actions, approved by a

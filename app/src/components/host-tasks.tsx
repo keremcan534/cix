@@ -31,7 +31,7 @@ const RULES = [
   'Mesajda sana önce yazanlara kendi elinle yazdığın cevaplar sayılır.',
   'Aynı kişi aynı dönemde bir kez sayılır. Ücretsiz hediyeler sayılmaz.',
   'Görev elmasları haftalık bonusa eklenmez.',
-  'Almayı unuttuğun ödül, süre bitince kendiliğinden hesabına yatar.',
+  'Biten görevin ödülünü süre dolmadan al: almadığın ödül silinir.',
 ];
 
 /** The three tabs and their tasks. `timer`: the day's countdown (it ticks on its own); `onPaid`: the reward moment. */

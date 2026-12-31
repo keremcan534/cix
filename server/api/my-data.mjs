@@ -317,13 +317,12 @@ export async function exportOf(c, uid) {
       doneAt: x.done_at,
     })),
     // Yayıncı görevleri (host-tasks.mjs): the rewards I got, and the minutes counted for me by day.
-    hostTasks: many('SELECT task, start::text AS start, goal, done, reward, auto, created_at FROM host_task_claims WHERE user_id = $1 ORDER BY created_at, task', (x) => ({
+    hostTasks: many('SELECT task, start::text AS start, goal, done, reward, created_at FROM host_task_claims WHERE user_id = $1 ORDER BY created_at, task', (x) => ({
       task: x.task,
       start: x.start,
       goal: x.goal,
       done: x.done,
       reward: num(x.reward),
-      auto: x.auto,
       at: x.created_at,
     })),
     hostTaskMinutes: many('SELECT day::text AS day, mic, cam FROM host_task_minutes WHERE user_id = $1 ORDER BY day', (x) => ({ day: x.day, mic: x.mic, cam: x.cam })),

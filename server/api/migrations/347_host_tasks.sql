@@ -13,8 +13,8 @@ CREATE TABLE host_task_minutes (
 );
 CREATE INDEX host_task_minutes_day ON host_task_minutes (day);
 
--- host_task_claims: a reward paid, once per person, task and period (its primary key is what stops a second one). auto: put
--- in by the server when the period ended, because the streamer had not taken it.
+-- host_task_claims: a reward paid, once per person, task and period (its primary key is what stops a second one). A reward
+-- not taken before its period ends is gone: no row.
 CREATE TABLE host_task_claims (
   user_id    uuid NOT NULL REFERENCES users(id),
   task       text NOT NULL CHECK (char_length(task) <= 32),
@@ -24,21 +24,8 @@ CREATE TABLE host_task_claims (
   done       int NOT NULL CHECK (done >= goal),
   reward     bigint NOT NULL CHECK (reward > 0),
   agency_id  uuid REFERENCES agencies(id),
-  auto       boolean NOT NULL DEFAULT false,
   ref        text NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (user_id, task, start)
 );
 CREATE INDEX host_task_claims_time ON host_task_claims (created_at);
-
--- host_task_runs: each period closed once; is_on false: the tasks were off then, nothing is paid for it.
-CREATE TABLE host_task_runs (
-  period   text NOT NULL CHECK (period IN ('day', 'week', 'month')),
-  start    date NOT NULL,
-  is_on    boolean NOT NULL,
-  ran_at   timestamptz NOT NULL DEFAULT now(),
-  done_at  timestamptz,
-  people   int NOT NULL DEFAULT 0,
-  diamonds bigint NOT NULL DEFAULT 0,
-  PRIMARY KEY (period, start)
-);

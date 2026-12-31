@@ -2779,11 +2779,8 @@
  "Hemen Tanış": "İndi tanış ol",
  "{0} gün, günde {1} dakika": "{0} gün, gündə {1} dəqiqə",
  "{0} kişi": "{0} nəfər",
- "🎁 Görev Ödülün Yüklendi": "🎁 Tapşırıq Mükafatın Yükləndi",
- "Yayıncı görevleri": "Yayımçı tapşırıqları",
- "Bitirip almadığın görevler:": "Bitirib götürmədiyin tapşırıqlar:",
  "Geçersiz görev": "Yanlış tapşırıq",
- "Bu görevin süresi doldu. Tamamladıysan ödülün kendiliğinden hesabına yüklenir.": "Bu tapşırığın vaxtı bitdi. Tamamlamısansa, mükafatın özü hesabına yüklənir.",
+ "Bu görevin süresi doldu. Süresinde alınmayan ödül silinir.": "Bu tapşırığın vaxtı bitdi. Vaxtında götürülməyən mükafat silinir.",
  "Bu görev şu an kapalı": "Bu tapşırıq hazırda bağlıdır",
  "Bu görevler yayıncılar için": "Bu tapşırıqlar yayımçılar üçündür",
  "Bu ödül için bu hafta en az {0} elmas kazanmalısın": "Bu mükafat üçün bu həftə ən azı {0} almaz qazanmalısan",
@@ -2795,6 +2792,5 @@
  "Kamera açık": "Kamera açıq",
  "Mesajlara cevap": "Mesajlara cavab",
  "An paylaşma": "An paylaşma",
- "en az {0} dakika": "ən azı {0} dəqiqə",
- "{0} · {1} · {2}: {3} elmas yüklendi": "{0} · {1} · {2}: {3} almaz yükləndi"
+ "en az {0} dakika": "ən azı {0} dəqiqə"
 }

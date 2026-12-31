@@ -322,9 +322,9 @@ Odadaki boş ve kilitli mikrofonların rengi; odadaki herkes aynı rengi görür
 | Çağrı | Ne yapar |
 |---|---|
 | `GET /api/me/host-tasks` | Görev Merkezi: açık görevler, ilerleme, dönemin kazanç şartı. Yayıncı değilse ya da kapalıysa `{on: false}`. |
-| `POST /api/me/host-tasks/claim` `{task, start}` | Biten görevin elmasını yükler. Aynı görev ve dönem ikinci kez ödenmez. |
+| `POST /api/me/host-tasks/claim` `{task, start}` | Biten görevin elmasını yükler. Aynı görev ve dönem ikinci kez ödenmez; dönem bitince alınmayan ödül silinir. |
 | `GET /api/admin/host-tasks?period=today\|week\|month\|all` | Yönetici ve panel (Görev ödemeleri): görev başına ödenen, en çok alan yayıncılar, maliyet. |
-| `POST /api/admin/host-tasks/run` | Yalnız testlerde (`HOST_BONUS_TEST_CLOCK=1`): biten dönemleri verilen saatle kapatır. |
+| `POST /api/admin/host-tasks/run` | Yalnız testlerde (`HOST_BONUS_TEST_CLOCK=1`): verilen saatle odalara bir kez bakar. |
 
 **VIP aylık değerlendirme (`vip-month.mjs`, sahipler 24 Kasım 2026)**: her ayın 1'i 00:00'da (Türkiye) VIP hesapların önceki ayı değerlendirilir: ay içinde yükselen yeni seviyede kalır, seviyenin aylık koruma puanını (seviyenin puanı eksi bir alttakinin) yükleyen korur, yüklemeyen ya da yetmeyen bir seviye düşer, ertesi ay da tutmazsa VIP 0; ilk VIP ayı değerlendirilmez (puanı sonraki aya taşınır). Her ay seviyenin kendi puanından başlar. Puanlar zamanıyla `vip_points`'te (mağaza, Jeton Noktası, yönetim yüklemesi; iade ve geri alma eksi). Kararlar `vip_evaluations`, düşüşler `level_drops`, bildirim SimilarClub Sistem `vip` kategorisi. İş 5 dakikada bir (`VIP_MONTH_JOBS=0` kapatır). Ayrıntı: [`SEVIYE_AYARLARI.md`](SEVIYE_AYARLARI.md).
 

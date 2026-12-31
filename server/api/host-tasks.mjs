@@ -4,7 +4,7 @@
 //   GET  /api/me/host-tasks          → { on, eligible, day, week, month }   each: { start, end, min, earned, met, tasks }
 //   POST /api/me/host-tasks/claim    { task, start } → { user, replay, task }   "Al"
 //   GET  /api/admin/host-tasks?period=today|week|month|all   the panel: what was paid, for which tasks, to whom
-//   POST /api/admin/host-tasks/run   closes the periods that ended (the timer does it; `at` only with the test clock)
+//   POST /api/admin/host-tasks/run   one look at the rooms, for the tests (only with the test clock)
 //
 // - Who: whoever can get the weekly bonus (host-bonus.mjs eligibleAt). The rest get { eligible: false }.
 // - The diamonds go in with no counterparty, so they are no earning: not in the weekly bonus or its tier, not in the earning
@@ -14,17 +14,16 @@
 // - A call: one the other side paid coins for. A match: whoever she was paired with as its earner, MATCH_SECONDS or more.
 //   Messages: people (not streamers) she wrote back to by hand, after they had written to her. Gifts: people who paid for
 //   theirs (nothing from Çantam, nothing free). Everyone counts once a period, and nobody on her own phone counts.
-// - Once per person, task and period: host_task_claims' primary key and the ledger's ref. A reward done but not taken is put in
-//   when its period ends (closePeriods), so nothing is lost.
+// - Once per person, task and period: host_task_claims' primary key and the ledger's ref. A reward done but not taken is gone
+//   when its period ends (owners, 31 Dec 2026): nothing pays it later.
 // - "1 görüntülü arama yap" (call-log.mjs) and the daily video call here are never both paid for the same day.
 import { HttpError, PLAN_PER_CALL, auth, db, env, limit, move, readJson, selfUser, tx } from './core.mjs';
 import { crewOf, notCrew } from './crew-rule.mjs';
 import { taskCost } from './free-coins.mjs';
 import { earnedOf, eligibleAt } from './host-bonus.mjs';
-import { HOST_TASKS_DEFAULT, MATCH_SECONDS, PERIOD_LABEL, TASK_BY_ID, TASK_PERIODS, doneOf, minOf, openTasks, periodAt, periodBefore } from './host-tasks-rules.mjs';
+import { HOST_TASKS_DEFAULT, MATCH_SECONDS, PERIOD_LABEL, TASK_BY_ID, TASK_PERIODS, doneOf, minOf, openTasks, periodAt } from './host-tasks-rules.mjs';
 import { live } from './live-settings.mjs';
 import { listVoiceRooms, voiceParticipantsDetail } from './live.mjs';
-import { bonusNotice } from './system-notices.mjs';
 
 export const TASK_CHANNEL = 'yayinci_gorev';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -183,13 +182,13 @@ async function periodView(uid, p, own, list, s) {
 
 // --- Paying --------------------------------------------------------------------------------------------------------
 /** Writes the reward of `t` for `uid` inside `c`, her row locked. False when it was paid before. */
-async function pay(c, uid, t, p, done, agencyId, auto) {
+async function pay(c, uid, t, p, done, agencyId) {
   if (t.id === 'd_video' && (await c.query("SELECT 1 FROM ledger WHERE user_id = $1 AND currency = 'coin' AND ref = $2", [uid, callTaskRef(p.start)])).rowCount) return false;
   const ref = refOf(t.id, p.start);
   const r = await c.query(
-    `INSERT INTO host_task_claims (user_id, task, start, period, goal, done, reward, agency_id, auto, ref) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+    `INSERT INTO host_task_claims (user_id, task, start, period, goal, done, reward, agency_id, ref) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
      ON CONFLICT (user_id, task, start) DO NOTHING`,
-    [uid, t.id, p.start, p.period, t.goal, done, t.reward, agencyId, auto, ref],
+    [uid, t.id, p.start, p.period, t.goal, done, t.reward, agencyId, ref],
   );
   if (!r.rowCount) return false;
   const [period, what, goal] = wordsOfTask(t);
@@ -207,111 +206,16 @@ const AREA = {
   gift: { label: 'Hediye' },
   moment: { label: 'An paylaşma' },
 };
-/** ['Günlük', 'Mikrofon açık', 'en az 120 dakika']: a task in the ledger, the notice and the panel (each in i18n/en.json). */
+/** ['Günlük', 'Mikrofon açık', 'en az 120 dakika']: a task in the ledger and the panel (each in i18n/en.json). */
 function wordsOfTask(t) {
   const n = fmt(t.goal);
   const goal = { min: { label: `en az ${n} dakika` }, day: { label: `${n} gün, günde ${t.least} dakika` }, call: { label: `${n} arama, en az ${t.least} dakika` }, person: { label: `${n} kişi` }, post: { label: `${n} gün` } }[t.unit].label;
   return [PERIOD_LABEL[t.period], AREA[t.area].label, goal];
 }
 export const taskText = (t) => wordsOfTask(t).join(' · ');
-/** Its line in the notice of a period's end. */
-function noticeLine(t) {
-  const [period, what, goal] = wordsOfTask(t);
-  return `${period} · ${what} · ${goal}: ${fmt(t.reward)} elmas yüklendi`;
-}
-
-// --- The end of a period --------------------------------------------------------------------------------------------
-/** Everyone who did something the tasks count in period `p`. */
-async function activeIn(p) {
-  const r = await db.query(
-    `SELECT user_id AS id FROM host_task_minutes WHERE day BETWEEN $3::date AND $4::date
-     UNION SELECT earner FROM calls WHERE started_at >= $1 AND started_at < $2 AND earner IS NOT NULL
-     UNION SELECT recipient FROM gift_events WHERE created_at >= $1 AND created_at < $2 AND total > 0
-     UNION SELECT author FROM moments WHERE created_at >= $1 AND created_at < $2 AND deleted_at IS NULL
-     UNION SELECT sender FROM messages WHERE created_at >= $1 AND created_at < $2 AND source = 'manual'`,
-    [p.from, p.to, p.start, p.end],
-  );
-  return r.rows.map((x) => x.id);
-}
-
-/** Pays what was done in `p` and not taken, to whoever counted when it ended. */
-async function closePeriod(p) {
-  const s = setting();
-  const list = tasksNow().filter((t) => t.period === p.period);
-  if (list.length) {
-    const who = await eligibleAt(db, await activeIn(p), p.to);
-    const min = minOf(s, p.period);
-    const earned = min > 0 ? await earnedOf(db, [...who.keys()], p.from, p.to, min) : null;
-    for (const [uid, e] of who) {
-      if (earned && !earned.has(uid)) continue;
-      const taken = await takenOf(db, uid, p);
-      const left = list.filter((t) => !taken.has(t.id));
-      if (!left.length) continue;
-      const m = await countedOf(db, uid, p, await samePhone(db, uid));
-      const due = left.map((t) => ({ t, done: doneOf(t, m) })).filter((x) => x.done >= x.t.goal);
-      if (!due.length) continue;
-      const paid = await tx(async (c) => {
-        await c.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [uid]);
-        const out = [];
-        for (const { t, done } of due) if (await pay(c, uid, t, p, done, e.agencyId, true)) out.push(t);
-        return out;
-      });
-      if (!paid.length) continue;
-      const sum = paid.reduce((n, t) => n + t.reward, 0);
-      await bonusNotice({
-        target: uid,
-        ref: `htask:${p.period}:${p.start}`,
-        title: '🎁 Görev Ödülün Yüklendi',
-        origin: 'Yayıncı görevleri',
-        what: `${fmt(sum)} elmas`,
-        detail: ['Bitirip almadığın görevler:', ...paid.map(noticeLine)],
-        data: { period: p.period, start: p.start, diamonds: sum },
-        link: '/gorevler',
-      });
-    }
-  }
-  await db.query(
-    `UPDATE host_task_runs r SET done_at = now(), people = x.n, diamonds = x.d
-       FROM (SELECT count(DISTINCT user_id)::int AS n, coalesce(sum(reward), 0) AS d FROM host_task_claims WHERE period = $1 AND start = $2) x
-      WHERE r.period = $1 AND r.start = $2`,
-    [p.period, p.start],
-  );
-}
-
-/** How many ended periods a server that was down catches up on. */
-const BACK = { day: 7, week: 2, month: 1 };
-let closing = null;
-/** Closes every period that ended before `now`, each once; one that didn't finish (a crash, a deploy) is finished. */
-export function closePeriods(now = Date.now()) {
-  closing ??= (async () => {
-    try {
-      const on = !!setting().on;
-      for (const kind of TASK_PERIODS) {
-        const known = new Map((await db.query('SELECT start::text AS start, is_on, done_at FROM host_task_runs WHERE period = $1 ORDER BY start DESC LIMIT 40', [kind])).rows.map((x) => [x.start, x]));
-        const due = [];
-        let p = periodBefore(periodAt(kind, now));
-        for (let i = 0; i < BACK[kind]; i++, p = periodBefore(p)) {
-          const run = known.get(p.start);
-          if (!run || (run.is_on && !run.done_at)) due.push(p);
-          // Nothing was ever closed: the tasks begin now, only the period that just ended is written.
-          if (!known.size) break;
-        }
-        for (const x of due.reverse()) {
-          await db.query('INSERT INTO host_task_runs (period, start, is_on, done_at) VALUES ($1, $2, $3, CASE WHEN $3 THEN NULL ELSE now() END) ON CONFLICT DO NOTHING', [kind, x.start, on]);
-          const run = (await db.query('SELECT is_on, done_at FROM host_task_runs WHERE period = $1 AND start = $2', [kind, x.start])).rows[0];
-          if (run.is_on && !run.done_at) await closePeriod(x);
-        }
-      }
-    } finally {
-      closing = null;
-    }
-  })();
-  return closing;
-}
-
+// --- The timer -----------------------------------------------------------------------------------------------------
 let timer = null;
 let lastMinute = 0;
-let closedDay = '';
 let sampling = false;
 const LOOK_MS = Number(env.HOST_TASKS_MS ?? 15_000);
 export function startHostTasks() {
@@ -323,14 +227,9 @@ export function startHostTasks() {
     lastMinute = minute;
     sampling = true;
     try {
-      await sampleRooms(now).catch((e) => console.error('host tasks sample failed', String(e?.message ?? e).slice(0, 200)));
-      const day = periodAt('day', now).start;
-      if (day !== closedDay) {
-        await closePeriods(now);
-        closedDay = day;
-      }
+      await sampleRooms(now);
     } catch (e) {
-      console.error('host tasks close failed', String(e?.message ?? e).slice(0, 200));
+      console.error('host tasks sample failed', String(e?.message ?? e).slice(0, 200));
     } finally {
       sampling = false;
     }
@@ -380,7 +279,7 @@ export const hostTaskRoutes = {
     const answer = async (replay) => ({ user: selfUser((await db.query('SELECT * FROM users WHERE id = $1', [me.id])).rows[0]), replay, task: known.id });
     const paidFor = async () => (await db.query('SELECT 1 FROM host_task_claims WHERE user_id = $1 AND task = $2 AND start::text = $3', [me.id, known.id, b.start])).rowCount > 0;
     if (await paidFor()) return answer(true);
-    if (b.start !== p.start) throw new HttpError(409, 'Bu görevin süresi doldu. Tamamladıysan ödülün kendiliğinden hesabına yüklenir.');
+    if (b.start !== p.start) throw new HttpError(409, 'Bu görevin süresi doldu. Süresinde alınmayan ödül silinir.');
     const t = tasksNow().find((x) => x.id === known.id);
     if (!t) throw new HttpError(409, 'Bu görev şu an kapalı');
     const e = (await eligibleAt(db, [me.id], new Date())).get(me.id);
@@ -391,7 +290,7 @@ export const hostTaskRoutes = {
     if (done < t.goal) throw new HttpError(409, 'Görev henüz tamamlanmadı');
     const paid = await tx(async (c) => {
       await c.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [me.id]);
-      return pay(c, me.id, t, p, done, e.agencyId, false);
+      return pay(c, me.id, t, p, done, e.agencyId);
     });
     if (!paid && !(await paidFor())) throw new HttpError(409, 'Bugünkü görüntülü arama ödülünü zaten aldın');
     return answer(!paid);
@@ -405,7 +304,7 @@ export const hostTaskRoutes = {
     const from = (await db.query(`SELECT ${SINCE[period]} AS t`)).rows[0].t;
     const [total, byTask, people] = await Promise.all([
       taskCost(from),
-      db.query('SELECT task, count(*)::int AS count, count(DISTINCT user_id)::int AS people, sum(reward) AS diamonds, count(*) FILTER (WHERE auto)::int AS auto FROM host_task_claims WHERE created_at >= $1 GROUP BY task', [from]),
+      db.query('SELECT task, count(*)::int AS count, count(DISTINCT user_id)::int AS people, sum(reward) AS diamonds FROM host_task_claims WHERE created_at >= $1 GROUP BY task', [from]),
       db.query(
         `SELECT k.user_id, u.name, u.public_no, count(*)::int AS count, sum(k.reward) AS diamonds, max(k.created_at) AS last,
                 (SELECT a.name FROM agency_streamers m JOIN agencies a ON a.id = m.agency_id WHERE m.streamer_id = k.user_id AND m.ended_at IS NULL AND m.contract = 'approved' LIMIT 1) AS agency
@@ -429,7 +328,7 @@ export const hostTaskRoutes = {
         const x = s.tasks[d.id];
         const t = { ...d, goal: x.goal, reward: x.reward, least: x.least ?? d.least };
         const r = paid.get(d.id);
-        return { id: d.id, period: d.period, easy: d.easy, text: taskText(t), reward: t.reward, on: s.on && x.on && (d.area !== 'cam' || video), count: r?.count ?? 0, people: r?.people ?? 0, auto: r?.auto ?? 0, diamonds: Number(r?.diamonds ?? 0) };
+        return { id: d.id, period: d.period, easy: d.easy, text: taskText(t), reward: t.reward, on: s.on && x.on && (d.area !== 'cam' || video), count: r?.count ?? 0, people: r?.people ?? 0, diamonds: Number(r?.diamonds ?? 0) };
       }),
       people: people.rows.map((x) => ({ userId: x.user_id, publicNo: x.public_no === null ? null : String(x.public_no), name: x.name, agency: x.agency ?? '', count: x.count, diamonds: Number(x.diamonds), last: x.last })),
     };
@@ -439,9 +338,7 @@ export const hostTaskRoutes = {
     const a = await admin(req);
     limit(`host-tasks-admin:${a.id}`, 20, 'Çok fazla deneme, biraz bekle');
     const b = await readJson(req);
-    const at = env.HOST_BONUS_TEST_CLOCK === '1' && typeof b.at === 'string' && !Number.isNaN(Date.parse(b.at)) ? Date.parse(b.at) : Date.now();
-    if (env.HOST_BONUS_TEST_CLOCK === '1' && b.sample === true) return { ok: true, people: await sampleRooms(at) };
-    await closePeriods(at);
-    return { ok: true };
+    if (env.HOST_BONUS_TEST_CLOCK !== '1') throw new HttpError(404, 'Bulunamadı');
+    return { ok: true, people: await sampleRooms(typeof b.at === 'string' && !Number.isNaN(Date.parse(b.at)) ? Date.parse(b.at) : Date.now()) };
   },
 };
