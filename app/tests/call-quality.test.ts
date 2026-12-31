@@ -253,9 +253,9 @@ describe('Ekranlar ve sınırlar', () => {
     assert.match(src('components/call-stage.tsx'), /<CallQualitySheet /);
     assert.match(src('app/ayarlar.tsx'), /<CallQualityChips /);
   });
-  test('odanın kamerası küçük kalır, bu ayarı görmez', () => {
+  test('odanın kamerası bu ayarı görmez, kendi boyunu kendi seçer', () => {
     const engine = src('lib/livekit-engine.ts');
-    assert.match(engine, /resolution: VideoPresets\.h360\.resolution/);
+    assert.match(engine, /VideoPresets\.h360/);
     assert.doesNotMatch(engine, /call-quality/);
   });
   test('ses ayarları olduğu gibi', () => {
