@@ -57,12 +57,12 @@ const ROOM_EXTRA: Record<string, RoomExtra> = {
 export const roomExtra = (id: string): RoomExtra => ROOM_EXTRA[id] ?? {};
 /**
  * A row's extras: a server room's from what the server knows (Room.serverChips: the owner's agency or family, a
- * running PK, this week's place); nothing else of a server room is made up. A demo room's from the table above.
+ * running PK, this week's place) and its layout (camera seats: the `video-…` ones); nothing else of a server room is made up. A demo room's from the table above.
  */
 export const rowExtra = (room: Room): RoomExtra & { agencyName?: string; familyName?: string; familyTag?: string; familyLocked?: boolean } => {
   const c = room.serverChips;
   if (!c) return roomExtra(room.id);
-  return { pk: c.pk, ...(c.weekRank && { top: c.weekRank }), ...(c.agency && { agencyName: c.agency }), ...(c.family && { familyName: c.family }), ...(c.familyTag && { familyTag: c.familyTag }), ...(c.familyLocked && { familyLocked: true }) };
+  return { pk: c.pk, ...(room.layoutId?.startsWith('video-') && { video: true }), ...(c.weekRank && { top: c.weekRank }), ...(c.agency && { agencyName: c.agency }), ...(c.family && { familyName: c.family }), ...(c.familyTag && { familyTag: c.familyTag }), ...(c.familyLocked && { familyLocked: true }) };
 };
 export const roomCountry = (id: string): Exclude<CountryId, 'ALL'> => roomExtra(id).country ?? 'TR';
 

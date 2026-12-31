@@ -166,6 +166,12 @@ describe('Odalar satırı (sunucu)', () => {
     assert.ok(popularScore(server({ pk: false, weekRank: 1 }, 1)) > popularScore(server({ pk: false }, 900)), 'haftanın ilk odası önde');
   });
 
+  test('Görüntülü sekmesi: kameralı düzendeki her sunucu odası, başka hiçbiri', () => {
+    const at = (layoutId?: string) => ({ ...server({ pk: false }), layoutId });
+    for (const id of ['video-8-quad', 'video-10-side']) assert.equal(matchesTab(at(id), 'Görüntülü'), true, id);
+    for (const id of [undefined, 'audio-11', 'couple-date']) assert.equal(matchesTab(at(id), 'Görüntülü'), false, String(id));
+  });
+
   test('demo odaları kendi tablosundan, değişmeden', () => {
     const r2 = ROOMS.find((r) => r.id === 'r2')!;
     assert.deepEqual([rowExtra(r2).top, rowExtra(r2).pk], [1, true]);
