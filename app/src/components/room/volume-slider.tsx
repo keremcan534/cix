@@ -28,6 +28,7 @@ export function VolumeSlider({ value, onChange, label = 'Bu telefonda müziğin 
   return (
     <View
       style={s.slider}
+      hitSlop={{ top: 8, bottom: 8 }}
       onLayout={(e) => (width.current = Math.max(1, e.nativeEvent.layout.width))}
       onStartShouldSetResponder={() => true}
       onMoveShouldSetResponder={() => true}

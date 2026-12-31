@@ -1,6 +1,6 @@
 // Telefon sesi (lib/live/phone-sound, docs/TELEFON_SESI.md): what another app plays on this phone goes to the room. Its
-// row in the music sheet and its page there (components/room/room-music), and the bar every phone in the room shows
-// while someone's phone is heard. On Android 10 and newer builds only: elsewhere the row isn't there, the bar is.
+// button in the music sheet's head and its page there (components/room/room-music), and the bar every phone in the room
+// shows while someone's phone is heard. On Android 10 and newer builds only: elsewhere the button isn't there, the bar is.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -18,8 +18,11 @@ import { phoneSoundAvailable, phoneSoundLevel } from '../../../modules/similar-p
 
 type Mic = { seated: boolean; on: boolean; open: () => void };
 
-/** The last thing the server said about it, so the row doesn't come and go each time the sheet opens. */
+/** The last thing the server said about it, so the button doesn't come and go each time the sheet opens. */
 let openNow = true;
+
+/** The head's small round buttons (34 high) are pressed over 44. */
+export const HEAD_SLOP = { top: 5, bottom: 5, left: 4, right: 4 };
 
 /** What the server says now; read again when it starts or ends here. */
 function useInfo(room: string, on: boolean) {
@@ -40,31 +43,40 @@ function useInfo(room: string, on: boolean) {
   return info;
 }
 
-/** The music sheet's row: opens the page; with a stop on it while the sound goes. For who may play music here. */
-export function PhoneSoundRow({ room, onOpen }: { room: string; onOpen: () => void }) {
+/** The music sheet's button beside "Müzik ekle": opens the page; lit while the sound goes. For who may play music here. */
+export function PhoneSoundButton({ room, onOpen }: { room: string; onOpen: () => void }) {
   if (!phoneSoundAvailable()) return null;
-  return <Row room={room} onOpen={onOpen} />;
+  return <HeadButton room={room} onOpen={onOpen} />;
 }
 
-function Row({ room, onOpen }: { room: string; onOpen: () => void }) {
+function HeadButton({ room, onOpen }: { room: string; onOpen: () => void }) {
   const s = useStyles();
   const t = useTheme();
   const { on } = usePhoneSound();
   const info = useInfo(room, on);
   if (!on && !(info ? info.phone.open : openNow)) return null;
   return (
-    <Pressable style={[s.row, on && s.rowOn]} onPress={onOpen} accessibilityRole="button">
-      <Ionicons name="phone-portrait-outline" size={18} color={on ? t.semantic.actionText : t.colors.text} />
-      <Text style={[s.rowText, on && s.rowTextOn]} numberOfLines={1}>
-        {on ? 'Telefonunun sesi odaya gidiyor' : 'Telefonunda çalanı odaya ver'}
+    <Pressable style={[s.headBtn, on && s.headBtnOn]} onPress={onOpen} hitSlop={HEAD_SLOP} accessibilityRole="button" accessibilityLabel={on ? 'Telefonunun sesi odaya gidiyor' : 'Telefonunda çalanı odaya ver'}>
+      <Ionicons name={on ? 'phone-portrait' : 'phone-portrait-outline'} size={18} color={on ? t.semantic.actionInk : t.semantic.actionText} />
+    </Pressable>
+  );
+}
+
+/** Under the sheet's head, only while my phone's sound goes to the room: says so, with a stop on it. */
+export function PhoneSoundLine({ onOpen }: { onOpen: () => void }) {
+  const s = useStyles();
+  const t = useTheme();
+  const { on } = usePhoneSound();
+  if (!on) return null;
+  return (
+    <Pressable style={s.row} onPress={onOpen} hitSlop={{ top: 4, bottom: 4 }} accessibilityRole="button">
+      <Ionicons name="radio" size={16} color={t.semantic.actionText} />
+      <Text style={s.rowText} numberOfLines={1}>
+        Telefonunun sesi odaya gidiyor
       </Text>
-      {on ? (
-        <Pressable style={s.rowStop} onPress={phoneSound.stop} hitSlop={8} accessibilityRole="button" accessibilityLabel="Telefon sesini durdur">
-          <Text style={s.rowStopText}>Durdur</Text>
-        </Pressable>
-      ) : (
-        <Ionicons name="chevron-forward" size={16} color={t.colors.textDim} />
-      )}
+      <Pressable style={s.rowStop} onPress={phoneSound.stop} hitSlop={10} accessibilityRole="button" accessibilityLabel="Telefon sesini durdur">
+        <Text style={s.rowStopText}>Durdur</Text>
+      </Pressable>
     </Pressable>
   );
 }
@@ -226,11 +238,11 @@ export function PhoneSoundBar({ names, me, micOn, onOpen }: { names: string[]; m
 }
 
 const useStyles = makeStyles(({ colors, semantic, ink }) => ({
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.sm, height: 40, paddingHorizontal: space.md, borderRadius: radius.md, backgroundColor: ink(0.06), marginBottom: space.sm },
-  rowOn: { backgroundColor: semantic.tonal },
-  rowText: { flex: 1, color: colors.text, fontSize: 13, fontWeight: '600' },
-  rowTextOn: { color: semantic.tonalText, fontWeight: '700' },
-  rowStop: { paddingHorizontal: space.md, paddingVertical: 5, borderRadius: radius.pill, backgroundColor: ink(0.12) },
+  headBtn: { width: 36, height: 34, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: semantic.tonal },
+  headBtnOn: { backgroundColor: semantic.action },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 36, paddingLeft: space.md, paddingRight: 6, borderRadius: radius.md, backgroundColor: semantic.tonal, marginBottom: 6 },
+  rowText: { flex: 1, color: semantic.tonalText, fontSize: 13, fontWeight: '700' },
+  rowStop: { paddingHorizontal: space.md, paddingVertical: 4, borderRadius: radius.pill, backgroundColor: ink(0.12) },
   rowStopText: { color: colors.text, fontSize: 12, fontWeight: '700' },
   head: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginBottom: space.md, minHeight: 32 },
   title: { flex: 1, color: colors.text, fontSize: 17, fontWeight: '800' },
