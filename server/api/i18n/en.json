@@ -2769,5 +2769,8 @@
  "Karşıdaki kişi artık beklemiyor.": "The other person is no longer waiting.",
  "Müzik şu an odaya verilemiyor": "Music can't be played in the room right now",
  "Sıradaki şarkıların bitmesini bekle": "Wait for the next songs to finish",
- "Konumun okunamadı, tekrar dene": "We couldn't read your location, try again"
+ "Konumun okunamadı, tekrar dene": "We couldn't read your location, try again",
+ "📞 Şimdi müsaitim, arayabilirsin": "📞 I'm free now, you can call",
+ "📹 Şimdi müsaitim, arayabilirsin": "📹 I'm free now, you can call",
+ "Bu arama için artık haber verilemiyor.": "You can no longer send a note for this call."
 }

@@ -10129,5 +10129,19 @@
  "Diğer {0} paketi göster": "Show {0} more packs",
  "{0} ulaşmana {1} puan kaldı!": "{1} {1|point|points} left to reach {0}!",
  "Bu yüklemeyle VIP {0} olacaksın!": "This top-up takes you to VIP {0}!",
- "Yükleme sonrası bakiyen": "Balance after top-up"
+ "Yükleme sonrası bakiyen": "Balance after top-up",
+ "Haber ver": "Let them know",
+ "Haber ver, {0} seni yeniden arasın.": "Let {0} know, so they can call you again.",
+ "Haber verdin": "You let them know",
+ "Haber verildi": "Note sent",
+ "Jetonu olmadığı için görüşme başlamadı": "The call didn't start because they had no coins",
+ "Jetonun hazır": "Your coins are ready",
+ "Konuşmak için jeton yükle.": "Top up coins to talk.",
+ "{0} müsait olunca seni yeniden arayabilir.": "{0} can call you again when they're free.",
+ "{0} seni aradı": "{0} called you",
+ "{0}: Şimdi müsaitim, arayabilirsin. Aramak için dokun": "{0}: I'm free now, you can call. Tap to call",
+ "Şimdi müsaitim, arayabilirsin": "I'm free now, you can call",
+ "“Şimdi müsaitim, arayabilirsin”": "“I'm free now, you can call”",
+ "📞 Şimdi müsaitim, arayabilirsin": "📞 I'm free now, you can call",
+ "📹 Şimdi müsaitim, arayabilirsin": "📹 I'm free now, you can call"
 }

@@ -107,7 +107,7 @@ export type PickLine = { key: string; place: 'room' | 'dm'; text: string; at?: n
  */
 export function dmLines(messages: readonly ChatMessage[], show: (text: string) => string = (t) => t): { sid: number; text: string; at?: number }[] {
   return messages.flatMap((m) => {
-    if (m.fromMe || m.sid === undefined || m.follow || m.missed || m.gift || m.shopGift || m.retracted === 'expired') return [];
+    if (m.fromMe || m.sid === undefined || m.follow || m.missed || m.ready || m.gift || m.shopGift || m.retracted === 'expired') return [];
     if (m.source === 'auto_streamer' || m.source === 'auto_opener') return [];
     const text = m.retracted ? 'Geri aldığı mesaj' : show(m.text).trim();
     const at = m.at ? Date.parse(m.at) : NaN;

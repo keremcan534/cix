@@ -10129,5 +10129,19 @@
  "Diğer {0} paketi göster": "Digər {0} paketi göstər",
  "{0} ulaşmana {1} puan kaldı!": "{0} səviyyəsinə çatmağına {1} xal qaldı!",
  "Bu yüklemeyle VIP {0} olacaksın!": "Bu yükləmə ilə VIP {0} olacaqsan!",
- "Yükleme sonrası bakiyen": "Yükləmədən sonrakı balansın"
+ "Yükleme sonrası bakiyen": "Yükləmədən sonrakı balansın",
+ "Haber ver": "Xəbər ver",
+ "Haber ver, {0} seni yeniden arasın.": "Xəbər ver, {0} sənə yenidən zəng etsin.",
+ "Haber verdin": "Xəbər verdin",
+ "Haber verildi": "Xəbər verildi",
+ "Jetonu olmadığı için görüşme başlamadı": "Jetonu olmadığı üçün zəng başlamadı",
+ "Jetonun hazır": "Jetonun hazırdır",
+ "Konuşmak için jeton yükle.": "Danışmaq üçün jeton yüklə.",
+ "{0} müsait olunca seni yeniden arayabilir.": "{0} müsait olanda sənə yenidən zəng edə bilər.",
+ "{0} seni aradı": "{0} sənə zəng etdi",
+ "{0}: Şimdi müsaitim, arayabilirsin. Aramak için dokun": "{0}: İndi müsaidəm, zəng edə bilərsən. Zəng etmək üçün toxun",
+ "Şimdi müsaitim, arayabilirsin": "İndi müsaidəm, zəng edə bilərsən",
+ "“Şimdi müsaitim, arayabilirsin”": "“İndi müsaidəm, zəng edə bilərsən”",
+ "📞 Şimdi müsaitim, arayabilirsin": "📞 İndi müsaidəm, zəng edə bilərsən",
+ "📹 Şimdi müsaitim, arayabilirsin": "📹 İndi müsaidəm, zəng edə bilərsən"
 }

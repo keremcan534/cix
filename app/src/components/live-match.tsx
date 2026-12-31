@@ -24,6 +24,7 @@ import {
   matchState,
   MODE_NAME,
   otherId,
+  outOfCoins,
   quitMatch,
   refusal,
   stillLive,
@@ -223,6 +224,7 @@ export function LiveMatch() {
       rights={rights}
       busy={starting}
       error={error}
+      topUp={!waiting && !nobody && !!match && match.iPay && outOfCoins(match)}
       onAccept={() => (setAdult(true), void AsyncStorage.setItem(ADULT_KEY, '1').catch(() => {}))}
       onStart={(m) => void start(m)}
       onCancel={cancel}

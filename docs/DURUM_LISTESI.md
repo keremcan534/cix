@@ -906,3 +906,11 @@ Sahiplerin isteğiyle Ayarlar'dan şunlar kalktı:
   yeniden basınca "Yarım kalan fotoğraf" olarak sunulur (kırpılan yerlerde sunulmaz).
 - Kod `app/src/components/photo-picker.tsx`, `photo-grid.tsx`, `photo-cut.tsx`; testleri `app/tests/photo-grid.test.ts` ve
   `photo-ask.test.ts`. Gerçek telefonda denenmedi.
+
+## Aramada jeton bitince (31 Aralık 2026, sunucu + yeni AAB + IPA)
+
+- Gelen aramayı jetonsuz açan erkek "<ad> seni aradı · Konuşmak için jeton yükle." ve altın "Jeton yükle" düğmesini görür;
+  "Tekrar ara" çıkmaz. Süren arama ve ücretli Hemen Tanış jetondan bitince de "Jeton yükle" çıkar.
+- Jeton gelince "Jetonun hazır" açılır; "Haber ver" yayıncıya ücretsiz "Şimdi müsaitim, arayabilirsin" gönderir (arama
+  başına bir kez, 24 saat içinde). Yayıncı isterse yeniden arar. Ayrıntı: [`ARAMA_JETON.md`](ARAMA_JETON.md).
+- **Telefonda denenmeli**: gerçek satın alma, bildirim ve iPhone denenmedi.

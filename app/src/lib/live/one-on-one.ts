@@ -12,6 +12,7 @@ import { AppState } from 'react-native';
 import * as api from '@/lib/api';
 import type { CallGifts } from '@/lib/call-gifts';
 import { liveCalls, once, refreshWallet, rememberUser, toLocal } from '@/lib/live';
+import { noteCut } from '@/lib/live/call-ready';
 import { holdCall } from '@/lib/live/call-session';
 import { lineOpen, onLine } from '@/lib/live/live-line';
 import { firstRing, readRings, type MatchRing } from '@/lib/live/match-ring';
@@ -89,6 +90,8 @@ function put(c: CallView | null) {
   }
   const was = current;
   current = c;
+  // Cut for my coins: "Jetonun hazır" may follow once I have some (lib/live/call-ready).
+  if (c && !isOpen(c)) noteCut(c);
   if (ending !== null && !(c?.id === ending && isOpen(c))) ending = null;
   // Money moved (a minute or a match charged): the wallet follows.
   if (c && was && c.id === was.id && c.coins !== was.coins && c.iPay) void refreshWallet().catch(() => {});
@@ -356,12 +359,22 @@ export async function dropMatchAnswer(r: MatchAnswer) {
 // --- Words ---------------------------------------------------------------------------------------------------
 export const MODE_NAME: Record<CallMode, string> = { voice: 'Sesli', video: 'Görüntülü' };
 
+/** Ended for the payer's coins (or none to begin with). */
+export const outOfCoins = (c: Pick<CallView, 'status' | 'endReason'>) => c.status === 'ended' && c.endReason === 'coins';
+/** Answered while the payer had no coins: the server ended it in the same moment, so nobody talked. */
+export const neverBegan = (c: Pick<CallView, 'status' | 'endReason' | 'startedAt' | 'endedAt' | 'minutes'>) =>
+  outOfCoins(c) && c.minutes === 0 && !!c.startedAt && !!c.endedAt && Date.parse(c.endedAt) - Date.parse(c.startedAt) < 1000;
+/** The end screen's title: the other person, or that they called when their call never began for my coins. */
+export const endTitle = (c: CallView) => (c.iPay && c.incoming && neverBegan(c) ? `${c.other.name} seni aradı` : c.other.name);
+
 /** Why an ended call ended, for the end screen. */
 export function endText(c: CallView): string {
   if (c.status === 'missed') return c.incoming ? 'Cevapsız arama' : 'Cevap yok';
   if (c.status === 'declined') return c.incoming ? 'Aramayı reddettin' : `${c.other.name} aramayı reddetti`;
   if (c.status === 'cancelled') return c.incoming ? `${c.other.name} aramayı iptal etti` : 'Arama iptal edildi';
   if (c.endReason === 'time') return c.kind === 'match' ? 'Ücretsiz eşleşme süresi doldu' : 'Ücretsiz arama süresi doldu';
+  // The owners' words (31 Dec 2026); nothing about what was or wasn't charged.
+  if (neverBegan(c)) return c.iPay ? 'Konuşmak için jeton yükle.' : 'Jetonu olmadığı için görüşme başlamadı';
   if (c.endReason === 'coins') return c.iPay ? 'Jetonun bittiği için görüşme bitti' : 'Karşı tarafın jetonu bittiği için görüşme bitti';
   // The payer's daily spending limit (server/api/spend-limit.mjs): private to them, so the other side isn't told why.
   if (c.endReason === 'limit') return c.iPay ? 'Günlük harcama limitin dolduğu için görüşme bitti' : 'Görüşme bitti';

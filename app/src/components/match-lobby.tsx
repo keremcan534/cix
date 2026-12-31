@@ -42,12 +42,14 @@ type Props = {
   rights: MatchRights | null;
   busy: boolean;
   error: { text: string; coins: boolean } | null;
+  /** My coins ended the match just now: "Jeton yükle" under why it ended. */
+  topUp: boolean;
   onAccept: () => void;
   onStart: (mode: CallMode) => void;
   onCancel: () => void;
 };
 
-export function MatchLobby({ avatar, waiting, nobody, people, status, still, gate, rights, busy, error, onAccept, onStart, onCancel }: Props) {
+export function MatchLobby({ avatar, waiting, nobody, people, status, still, gate, rights, busy, error, topUp, onAccept, onStart, onCancel }: Props) {
   const insets = useSafeAreaInsets();
   return (
     <View style={s.screen}>
@@ -96,6 +98,11 @@ export function MatchLobby({ avatar, waiting, nobody, people, status, still, gat
               <Text style={[s.status, nobody && s.nobody]} accessibilityLiveRegion="polite">
                 {nobody ? 'Şu an müsait kimse yok' : status}
               </Text>
+              {topUp && !error && (
+                <Pressable style={s.topUp} onPress={() => router.push('/cuzdan')} accessibilityRole="button">
+                  <Text style={s.topUpText}>Jeton yükle</Text>
+                </Pressable>
+              )}
               <View style={s.divider}>
                 <View style={s.dividerLine} />
                 <Ionicons name="heart-outline" size={18} color={GOLD} />
@@ -331,6 +338,8 @@ function AdultGate({ onAccept }: { onAccept: () => void }) {
 }
 
 const s = StyleSheet.create({
+  topUp: { alignSelf: 'center', minHeight: 48, justifyContent: 'center', paddingHorizontal: 32, borderRadius: 18, backgroundColor: '#F6BD60' },
+  topUpText: { color: '#2B1B00', fontSize: 16, fontWeight: '800' },
   screen: { flex: 1, backgroundColor: '#FFEAF4', overflow: 'hidden' },
   blob: { position: 'absolute', borderRadius: 200, backgroundColor: 'rgba(255,255,255,0.4)' },
   scroll: { paddingHorizontal: 16, gap: 14, width: '100%', maxWidth: 520, alignSelf: 'center' },

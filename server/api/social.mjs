@@ -887,7 +887,7 @@ export const socialRoutes = {
     }
     // The messages picked: only what this person wrote to me themselves.
     const picks = wanted.length && b.id !== me.id
-      ? (await db.query('SELECT id, body FROM messages WHERE id = ANY($1::bigint[]) AND sender = $2 AND recipient = $3 AND source <> ALL($4) ORDER BY id', [wanted, b.id, me.id, [...AUTO_SOURCES, 'follow', 'call']])).rows
+      ? (await db.query('SELECT id, body FROM messages WHERE id = ANY($1::bigint[]) AND sender = $2 AND recipient = $3 AND source <> ALL($4) ORDER BY id', [wanted, b.id, me.id, [...AUTO_SOURCES, 'follow', 'call', 'ready']])).rows
       : [];
     // Nothing for staff to judge by: refused, with what to add. A message, an Anlar post or a comment is its own
     // evidence; a repeat of an open report only adds to it. An older app's report (it picks nothing) also passes with
@@ -897,7 +897,7 @@ export const socialRoutes = {
         `SELECT 1 FROM (SELECT m.sender, m.source FROM messages m
                          WHERE LEAST(m.sender, m.recipient) = LEAST($1::uuid, $2::uuid) AND GREATEST(m.sender, m.recipient) = GREATEST($1::uuid, $2::uuid)
                          ORDER BY m.id DESC LIMIT $3) t WHERE t.sender = $2::uuid AND t.source <> ALL($4) LIMIT 1`,
-        [me.id, b.id, REPORT_CHAT, [...AUTO_SOURCES, 'follow', 'call']],
+        [me.id, b.id, REPORT_CHAT, [...AUTO_SOURCES, 'follow', 'call', 'ready']],
       )).rowCount;
       if (!wrote) {
         throw Object.assign(new HttpError(400, `Şikâyetinde bakacağımız bir şey yok. Ne olduğunu en az ${PROOF_NOTE} karakterle yaz ya da ekran görüntüsü ekle; ekibimiz buna bakarak karar verir.`), {
