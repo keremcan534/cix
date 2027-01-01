@@ -24,7 +24,7 @@ const native = requireOptionalNativeModule<{
   cameraNote?(on: boolean): boolean;
   batterySaving?(): boolean;
   appSettings?(): boolean;
-  addListener?(event: 'onBubble' | 'onOtherMic' | 'onOutsideCall' | 'onOtherSound' | 'onMicFailed' | 'onCameraState' | 'onCameraOff' | 'onCameraFree', listener: (e: { action?: unknown; on?: unknown; why?: unknown; held?: unknown; locked?: unknown; front?: unknown }) => void): { remove(): void };
+  addListener?(event: 'onBubble' | 'onOtherMic' | 'onOutsideCall' | 'onOtherSound' | 'onMicFailed' | 'onCameraState' | 'onCameraOff' | 'onCameraFree', listener: (e: { action?: unknown; on?: unknown; why?: unknown; held?: unknown; locked?: unknown; front?: unknown; still?: unknown }) => void): { remove(): void };
 }>('SimilarRoomService');
 
 /** This build can keep a room's audio going in the background. */
@@ -251,12 +251,13 @@ export function onRoomCameraOff(listener: () => void): () => void {
 }
 
 /**
- * One of the phone's cameras is used by nobody now (`front`: the one at my face). While mine should be running that means
- * another app took it, or has just let it go (lib/livekit-engine).
+ * While my room camera is wanted: one of the phone's cameras was let go (`front`: the one at my face), at once and, when
+ * nobody took it meanwhile, a moment later (`still`). When it should be mine, another app took it or has just left it
+ * (lib/livekit-engine).
  */
-export function watchCameraFree(listener: (front: boolean) => void): void {
+export function watchCameraFree(listener: (front: boolean, still: boolean) => void): void {
   try {
-    native?.addListener?.('onCameraFree', (e) => listener(e?.front === true));
+    native?.addListener?.('onCameraFree', (e) => listener(e?.front === true, e?.still === true));
   } catch {
     // Not told: a camera another app took stays off until it is turned off and on, as before.
   }

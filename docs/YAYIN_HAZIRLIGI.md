@@ -33,6 +33,7 @@ Bunlar olmadan ilgili mühendislik işi bitemez. Sıra, yayına etkisine göre.
 | 18 | **Didit hesabı (kimlik ve yüz doğrulaması):** şirket adına hesap, DPA, iki iş akışı, webhook, GitHub sır ve değişkenleri | Para çekmede kimlik şartı ve mavi rozet bunsuz kapalı. Adımlar [`YUZ_DOGRULAMA.md`](YUZ_DOGRULAMA.md) › Kurulum. Biyometrik veri: DPIA ve KVKK standart sözleşmesi avukatla. | ⛔ |
 | 19 | **Web mağazası (uygulama dışında jeton satışı):** ödeme kuruluşunun onayı ve sözleşmesi, avukat onayı (mesafeli satış, cayma, iade), şirket bilgileri, ETBİS, e-Arşiv fatura, KDV, fiyat kararı | Mağaza kodda hazır ve testli, kapalı; gerçek para bu onaylar gelmeden açılmaz. Tam liste ve açılış sırası: [`WEB_MAGAZA_YAYIN.md`](WEB_MAGAZA_YAYIN.md). Uygulamadan mağazaya bağlantı yok (Google Play ve App Store yasaklıyor). | ⛔ |
 | 20 | **Google Play: Telefon sesi beyanı** (telefonda çalanı odaya verme; yalnız Android) | Bu özelliğin olduğu ilk AAB yüklenirken Play Console › Uygulama içeriği › Ön plan hizmeti izinleri › *Media projection* doldurulur, kısa video eklenir; doldurulmadan sürüm gönderilemez. Hazır yazı: [`TELEFON_SESI.md`](TELEFON_SESI.md). | ⛔ |
+| 21 | **Google Play: oda kamerası beyanı** (arka planda açık kalan kamera; yalnız Android) | Bu özelliğin olduğu ilk AAB yüklenirken Play Console › Uygulama içeriği › Ön plan hizmeti izinleri › *Camera* doldurulur, kısa video eklenir; doldurulmadan sürüm gönderilemez. Hazır yazı: [`KAMERA_ARKA_PLAN.md`](KAMERA_ARKA_PLAN.md). | ⛔ |
 
 ---
 
