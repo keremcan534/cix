@@ -924,3 +924,16 @@ Sahiplerin isteğiyle Ayarlar'dan şunlar kalktı:
 - Jeton gelince "Jetonun hazır" açılır; "Haber ver" yayıncıya ücretsiz "Şimdi müsaitim, arayabilirsin" gönderir (arama
   başına bir kez, 24 saat içinde). Yayıncı isterse yeniden arar. Ayrıntı: [`ARAMA_JETON.md`](ARAMA_JETON.md).
 - **Telefonda denenmeli**: gerçek satın alma, bildirim ve iPhone denenmedi.
+
+## Odada büyük kameralar (1 Ocak 2027, yeni AAB + IPA)
+
+- Kameralı düzenlerde görüntüler kenardan kenara, mikrofonlar küçük; çerçeveli küçük profil resmi kalktı, yalnız ad (PK ya da
+  Cilveli Mod açıkken puan) kaldı. Takım PK'da kameralar artık ekranda kalır.
+- Yeni düğmeler: "Görüntüyü büyüt" (izleyen için), "Kamerayı çevir" (kendi görüntünde), Güzellik ve filtre › **Yakınlaştır**.
+- Ayrıntı: [`ODA_MODLARI.md`](ODA_MODLARI.md), [`GUZELLIK.md`](GUZELLIK.md).
+- **Telefonda denenmeli** (hiçbiri gerçek telefonda denenmedi):
+  - Android ve iPhone'da yakınlaştırma; filtre kapalı ve açık, ön ve arka kamera.
+  - Kamerayı çevirince ses kesiliyor mu, öteki telefonda görüntü donuyor mu? Hızlı hızlı çevir, çevirirken kapat.
+  - Büyütünce görüntü birkaç saniyede netleşiyor mu? Küçültünce ötekiler geri geliyor mu?
+  - 4, 7 ve 12 kamerada ısınma ve veri; eski sürümlü telefon odayı görüyor mu?
+  - Takım PK, hediye uçuşu, tepki, masa oyunu açıkken sahne.
