@@ -2,7 +2,7 @@
 // call, a room's camera seat, the studio's own preview. They go on a camera track the moment getUserMedia hands it over
 // (camera on, turned back on, flipped), before LiveKit sends a frame of it: put on after the track is out, its first
 // frames could leave without them. Loaded on phones only through getUserMedia itself: the web has no effects.
-import { BEAUTY_EFFECT, registerBeauty } from '../../modules/similar-beauty';
+import { allowCameraAway, BEAUTY_EFFECT, registerBeauty } from '../../modules/similar-beauty';
 
 export type CameraTrack = { kind?: string; _setVideoEffects?: (names: string[]) => void };
 const withEffects = new WeakSet<object>();
@@ -22,6 +22,9 @@ const justBeauty = () => (registerBeauty() ? [BEAUTY_EFFECT] : null);
 let callEffects: () => string[] | null = () => null;
 export const callCamera = (effects: () => string[] | null) => void (callEffects = effects);
 
+/** The studio's preview is opening its camera. */
+let ownCamera = false;
+
 type GetUserMedia = (constraints: unknown) => Promise<{ getVideoTracks?: () => CameraTrack[] }>;
 const watched = new WeakSet<object>();
 /** Once, after the WebRTC globals are in and before a camera opens. */
@@ -32,6 +35,9 @@ export function effectsOnNewCameras() {
   if (!devices || !getUserMedia || watched.has(devices)) return;
   watched.add(devices);
   devices.getUserMedia = async (constraints) => {
+    const callNames = callEffects();
+    // iPhone: only the room's camera may go on behind the app (lib/cam-away-ios).
+    allowCameraAway(!callNames && !ownCamera);
     const stream = await getUserMedia.call(devices, constraints);
     try {
       const names = callEffects() ?? justBeauty();
@@ -50,5 +56,11 @@ export function effectsOnNewCameras() {
  */
 export async function openCamera(constraints: unknown): Promise<unknown> {
   effectsOnNewCameras();
-  return (globalThis.navigator as unknown as { mediaDevices: { getUserMedia: GetUserMedia } }).mediaDevices.getUserMedia(constraints);
+  ownCamera = true;
+  try {
+    // The wrapper above reads `ownCamera` before its first wait.
+    return (globalThis.navigator as unknown as { mediaDevices: { getUserMedia: GetUserMedia } }).mediaDevices.getUserMedia(constraints);
+  } finally {
+    ownCamera = false;
+  }
 }

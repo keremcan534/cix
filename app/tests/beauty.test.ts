@@ -247,6 +247,6 @@ test('yakınlaştırma iki telefonda da gönderilen görüntüyü keser, motor k
   assert.ok(process.indexOf('zoomed(camera)') > 0 && process.indexOf('zoomed(camera)') < process.indexOf('BeautyEngine.on()'));
   assert.match(android, /cropAndScale\(/);
   const ios = read('modules/similar-beauty/ios/SBBeauty.mm');
-  assert.match(ios, /return \[self zoomed:\[self beautified:frame from:capturer\]\];/);
+  assert.match(ios, /made = \[self beautified:frame from:capturer\];[\s\S]*?made = \[self zoomed:made \?: frame\];[\s\S]*?return made;/);
   for (const f of ['android/src/main/java/expo/modules/similarbeauty/SimilarBeautyModule.kt', 'ios/SimilarBeautyModule.swift']) assert.match(read(`modules/similar-beauty/${f}`), /Function\("setZoom"\)/);
 });

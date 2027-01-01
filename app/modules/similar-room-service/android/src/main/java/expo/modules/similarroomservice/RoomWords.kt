@@ -26,6 +26,14 @@ internal class RoomWords(context: Context) {
     "Tətbiq arxa planda olanda otağın səsi və mikrofonun açıq qalır",
   )
   val leave get() = pick("Odadan çık", "Leave room", "Otaqdan çıx")
+  val cameraOn get() = pick("Kameran açık, oda seni görüyor", "Your camera is on, the room can see you", "Kameran açıqdır, otaq səni görür")
+  val cameraOff get() = pick("Kamerayı kapat", "Turn camera off", "Kameranı bağla")
+  val cameraChannel get() = pick("Açık kamera", "Camera on", "Açıq kamera")
+  val cameraChannelAbout get() = pick(
+    "Uygulama arka plandayken kameranın açık olduğunu söyler, oradan kapatabilirsin",
+    "Tells you your camera is on while the app is in the background, and lets you turn it off",
+    "Tətbiq arxa planda olanda kameranın açıq olduğunu bildirir, oradan bağlaya bilərsən",
+  )
   fun liveRoom(title: String) = pick("Canlı oda: $title", "Live room: $title", "Canlı otaq: $title")
 
   private companion object {
