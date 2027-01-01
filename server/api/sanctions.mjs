@@ -69,6 +69,7 @@ import { accessOf, permsOn, settingsAt } from './agency-lib.mjs';
 import { isPanelActor } from './panel.mjs';
 import { deleteVoiceRoom, openVoiceRooms, participantOf, removeFromVoice, roomService, voiceRoomsNow } from './live.mjs';
 import { live as liveNow } from './live-settings.mjs';
+import { endCrossPkOfRoom } from './pk-cross.mjs';
 import { whoIs } from './public-no.mjs';
 import { explainRefusal } from './contact-filter.mjs';
 import { reportReasonCode } from './report-reasons.mjs';
@@ -539,8 +540,19 @@ async function takeEffect(s) {
   if (s.sanction_type === 'account_ban') {
     const n = await db.query('DELETE FROM sessions WHERE user_id = $1', [s.user_id]);
     await db.query('UPDATE account_bans SET sessions_ended = $2 WHERE sanction_id = $1', [s.id, n.rowCount]);
-    const rooms = await db.query('UPDATE rooms SET closed_at = now() WHERE owner = $1 AND closed_at IS NULL RETURNING id', [s.user_id]);
-    for (const x of rooms.rows) await deleteVoiceRoom(`oda-${x.id}`);
+    // A timed ban only rests their room (paused_at, as room-autoclose.mjs does): it keeps its admins, members, blacklist
+    // and settings, nobody opens it while the ban runs (rooms.mjs openRefusal), and its owner does after it. A closed
+    // room never opens again, so only a permanent ban closes it (owners, 1 Jan 2027: a 6 hour ban had cost a room).
+    const rooms = await db.query(
+      s.is_permanent
+        ? 'UPDATE rooms SET closed_at = now() WHERE owner = $1 AND closed_at IS NULL RETURNING id'
+        : 'UPDATE rooms SET paused_at = coalesce(paused_at, now()), no_staff_since = NULL, empty_since = NULL WHERE owner = $1 AND closed_at IS NULL RETURNING id',
+      [s.user_id],
+    );
+    for (const x of rooms.rows) {
+      await endCrossPkOfRoom(x.id);
+      await deleteVoiceRoom(`oda-${x.id}`);
+    }
     await outOfVoice(s.user_id);
   } else if (s.sanction_type === 'device_ban') {
     // Sessions opened on that device (any account), and the account's own sessions from before devices were
