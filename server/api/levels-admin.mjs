@@ -20,6 +20,7 @@
 import { HttpError, PLAN_PER_CALL, auth, clientIp, db, env, int, limit, readJson, tx } from './core.mjs';
 import {
   DECAYING, DEFAULTS, PERKS, SYSTEMS, SYSTEM_NAMES, charmLevel, docsNow, pointsAt, refreshLevels, roomLevelOf, settingsOf, svipLevel, validate, wealthLevel,
+  roomDoc,
 } from './levels.mjs';
 import { panelDetail } from './panel.mjs';
 import { notify } from './push.mjs';
@@ -305,7 +306,9 @@ export const levelRoutes = {
     limit(`levels-admin:${a.id}`, 30, 'Çok fazla deneme, biraz bekle');
     const b = await readJson(req);
     const system = systemOf(b.system);
-    return store(req, a, system, validate(system, b.doc), b, 'levels.save');
+    // An older panel sends the rooms' XP only: what else their levels give stays as it is (room-levels-admin.mjs).
+    const doc = system === 'room' ? { ...roomDoc(), ...b.doc, levels: Array.isArray(b.doc?.levels) ? b.doc.levels.map((l, i) => ({ ...roomDoc().levels[i], ...l })) : b.doc?.levels } : b.doc;
+    return store(req, a, system, validate(system, doc), b, 'levels.save');
   },
 
   async 'POST /api/admin/levels/reset'(req) {

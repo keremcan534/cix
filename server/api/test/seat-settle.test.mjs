@@ -234,6 +234,8 @@ describe('Düzen küçülünce kimse dışarıda kalmaz (22 Ara)', () => {
     const rest = [];
     for (let i = 0; i < n; i++) rest.push(await signUp(`Kişi ${i}`));
     const room = `oda-${await openRoom(owner)}`;
+    // Every layout open: the server holds each to its room level.
+    await h.sql.query('UPDATE users SET room_xp = 1000000000 WHERE id = $1', [owner.user.id]);
     await ok(call('POST', '/api/rooms/admin', { room: room.slice(4), user: admin.user.id }, owner.session));
     return { owner, admin, rest, room };
   };

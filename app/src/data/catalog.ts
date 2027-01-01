@@ -2,6 +2,7 @@
 import { raw } from '@/lib/i18n';
 import type { BubbleLook, Plate, WaveLook } from '@/lib/shop-live-core';
 import type { Season } from '@/lib/season-core';
+import { djsAt, micsAt, roomLevelValues } from '@/data/room-level-values';
 
 // --- Cosmetics store ---------------------------------------------------------
 export type CosmeticKind = 'frame' | 'entry' | 'ride' | 'bubble' | 'specialId' | 'wave';
@@ -642,8 +643,8 @@ export const roomLevel = (xp: number) => {
 };
 /** Mic seats (including the host seat). Absolute max 15. */
 export const micCapacity = (agencyRoom: boolean, level: number) =>
-  agencyRoom ? AGENCY_MICS : Math.min(15, STANDARD_MICS + (level >= 8 ? 2 : 0) + (level >= 15 ? 3 : 0));
-/** Süper Yönetici a room may have, at every level, inside its staff (server/api/room-rules.mjs SUPER_CAP). */
+  agencyRoom ? (roomLevelValues().agencyMics ?? AGENCY_MICS) : (micsAt(level) ?? Math.min(15, STANDARD_MICS + (level >= 8 ? 2 : 0) + (level >= 15 ? 3 : 0)));
+/** Süper Yönetici a room may have, inside its staff, until the server says each level's (server/api/room-rules.mjs superCap). */
 export const SUPER_ADMIN_CAP = 1;
 /** Everyone who may run a room of `level`, the owner counted (Lv.1 3 … Lv.15 20). */
 export const staffCapacity = (level: number) => ROOM_LIMITS[Math.min(Math.max(level, 1), ROOM_LIMITS.length) - 1].staff;
@@ -653,7 +654,7 @@ export const adminCapacity = (level: number) => staffCapacity(level) - 1;
 export const staffCapText = (level: number, staff = staffCapacity(level), supers = SUPER_ADMIN_CAP) =>
   `Lv.${level} odada en fazla ${staff} yetkili olabilir: sen, ${supers} Süper Yönetici ve ${Math.max(0, staff - 1 - supers)} Yönetici`;
 /** DJs (only the room's music, nothing else): 3, rising at the admins' rate (server/api/music.mjs DJ_LIMITS). */
-export const djCapacity = (level: number) => ROOM_LIMITS[level - 1].djs;
+export const djCapacity = (level: number) => djsAt(level) ?? ROOM_LIMITS[level - 1].djs;
 // Room settings gates ("Oda Ayarları").
 export const ROOM_THEMES = [
   { id: 'chat', name: 'Sohbet', emoji: '💬' },
@@ -664,7 +665,8 @@ export const ROOM_THEMES = [
 ] as const;
 export type RoomTheme = (typeof ROOM_THEMES)[number]['id'];
 export const roomThemeInfo = (t: RoomTheme) => ROOM_THEMES.find((x) => x.id === t) ?? ROOM_THEMES[0];
-export const LOCK_MIN_LEVEL = 4; // or any VIP (soyluluk) level
+/** Oda şifresi, as compiled; or any VIP (soyluluk) level. The panel's: data/room-level-values rightLevel('lock'). */
+export const LOCK_MIN_LEVEL = 4;
 export const MIC_PERMISSION_MIN_LEVEL = 4;
 export const BOSS_SEAT_MIN_LEVEL = 3;
 /** Boss seat goes to the session's top gifter once they pass this many coins. */

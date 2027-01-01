@@ -2778,5 +2778,15 @@
  "Azerbaycan Türkçesi": "Azərbaycan türkcəsi",
  "📞 Şimdi müsaitim, arayabilirsin": "📞 İndi müsaidəm, zəng edə bilərsən",
  "📹 Şimdi müsaitim, arayabilirsin": "📹 İndi müsaidəm, zəng edə bilərsən",
- "Bu arama için artık haber verilemiyor.": "Bu zəng üçün artıq xəbər vermək olmur."
+ "Bu arama için artık haber verilemiyor.": "Bu zəng üçün artıq xəbər vermək olmur.",
+ "Oda kilidi VIP ya da Rütbe ile açılır": "Otaq kilidi VIP və ya Rütbə ilə açılır",
+ "Mikrofon izni şu an kapalı": "Mikrofon icazəsi hazırda bağlıdır",
+ "Patron koltuğu şu an kapalı": "Patron yeri hazırda bağlıdır",
+ "{0} teması şu an kapalı": "{0} mövzusu hazırda bağlıdır",
+ "Bu düzen Lv.{0} odada açılır": "Bu düzən Lv.{0} otaqda açılır",
+ "Bu düzen şu an kapalı": "Bu düzən hazırda bağlıdır",
+ "Lv.{0} odada en fazla {1} yetkili olabilir: sen ve {2} Süper Yönetici": "Lv.{0} otaqda ən çoxu {1} səlahiyyətli ola bilər: sən və {2} Super Admin",
+ "{0} için odanın şifresi kaldırıldı.{1} VIP ya da Rütbe ile yeniden şifre koyabilirsin.": "{0} üçün otağının şifrəsi götürüldü.{1} VIP və ya Rütbə ilə yenidən şifrə qoya bilərsən.",
+ "Ücretsiz renk hakkın kalmadı": "Pulsuz rəng haqqın qalmayıb",
+ "Lv.{0} odada en fazla {1} Süper Yönetici olabilir; önce birini Yönetici yap.": "Lv.{0} otaqda ən çoxu {1} Super Admin ola bilər; əvvəlcə birini Admin et."
 }

@@ -4,6 +4,7 @@
 import { useEffect } from 'react';
 
 import { GlobalGiftBanner } from '@/components/fx/global-gift-banner';
+import { RoomLevelBanner } from '@/components/fx/room-level-banner';
 import { RocketBanner, WinBanner } from '@/components/fx/win-banner';
 import { shiftWinNews, useWinNews } from '@/lib/broadcast';
 import { globalGiftBlocked } from '@/lib/global-gift-core';
@@ -20,7 +21,7 @@ export function NewsBanner({ top = 96, still, onGo }: { top?: number; /** reduce
   const news = queue[0];
   const hidden =
     !!news &&
-    ((!news.global && !news.win) || (!!news.uid && blocked.has(news.uid)) || (!!news.global && globalGiftBlocked(news.global, blocked)) || (!!news.win && winBlocked(news.win, blocked)));
+    ((!news.global && !news.win && !news.roomLevel) || (!!news.uid && blocked.has(news.uid)) || (!!news.global && globalGiftBlocked(news.global, blocked)) || (!!news.win && winBlocked(news.win, blocked)));
   useEffect(() => {
     if (news && hidden) shiftWinNews(news.id);
   }, [news, hidden]);
@@ -28,5 +29,6 @@ export function NewsBanner({ top = 96, still, onGo }: { top?: number; /** reduce
   if (news.global) return <GlobalGiftBanner key={news.id} news={news} gift={news.global} top={top} still={still} onGo={onGo} />;
   if (news.win?.kind === 'rocket') return <RocketBanner key={news.id} news={news} win={news.win} top={top} still={still} onGo={onGo} />;
   if (news.win) return <WinBanner key={news.id} news={news} win={news.win} top={top} still={still} />;
+  if (news.roomLevel) return <RoomLevelBanner key={news.id} news={news} item={news.roomLevel} top={top} still={still} onGo={onGo} />;
   return null;
 }

@@ -9,6 +9,9 @@ Oda süslemesinin genel kuralları (özel görsel, kapak, denetim) [`SUNUCU.md`]
 
 - **Düzenle:** ad, fiyat (0 = ücretsiz), gün (0 = süresiz), satışta / satış dışı, sıra (yukarı / aşağı) ve resim.
   Ücretsiz arka planlarda fiyat yerine açıldığı oda seviyesi (Lv.1–15) değişir.
+  Var olan ücretsiz arka planın seviyesi 1 Ocak 2027'den beri panel › Odalar ve oyunlar › Oda seviyeleri'nden değişir
+  (orada taşınır ya da kapatılır); yenisi eklenirken ilk seviyesi burada seçilir. Aynı ekran "Kendi resmi ücretsiz arka
+  plan" ve "Hareketli oda kapağı" haklarının seviyesini, seviye başına ücretsiz koltuk rengi sayısını da tutar.
 - **Ekle:** kendi resmiyle yeni ücretli ya da ücretsiz arka plan (1080 × 1920 dikey önerilir; JPEG/PNG/WebP, en çok
   4 MB). Kimliği sunucu verir (`rbg…`).
 - **Orijinale dön:** uygulamanın kendi arka planını derlenmiş haline döndürür; silinmişse geri getirir.

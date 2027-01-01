@@ -24,6 +24,7 @@ export const KEEP = {
   schema_migrations: 'which migrations ran',
   live_settings: 'Canlı ayarlar: prices, rates, limits, switches (history kept)',
   level_settings: 'Seviye ayarları',
+  room_level_changes: 'Oda seviyeleri: who changed what each room level gives (history kept)',
   agency_settings: 'agency rules set by staff',
   guard_rate: 'Koruma: jeton başına puan (Canlı ayarlar › Koruma)',
   calendar_events: 'Takvim ve Özel Günler: burçlar ve özel günler (panelde hazırlanan)',

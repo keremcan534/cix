@@ -15,6 +15,8 @@
 import { HttpError, db, env, int, text } from './core.mjs';
 import { ROOM_XP_THRESHOLDS, SHOP, SVIP_XP, VIP_KEEP, VIP_SUBS } from './catalog.mjs';
 import { CHARM_XP, WEALTH_XP } from './profile-rules.mjs';
+import { checkRoomDoc } from './room-level-check.mjs';
+import { opensAt, roomDefaults } from './room-level-rules.mjs';
 
 const positive = (v, d) => {
   const n = Number(v);
@@ -142,8 +144,9 @@ export const DEFAULTS = Object.freeze({
     plans: VIP_SUBS.map((p) => ({ productId: p.productId, days: p.days, visible: true, label: LABEL[p.days] ?? `${p.days} Gün`, tl: p.tl, was: WAS[p.days] ?? 0 })),
     perks: [perk('visitors'), perk('hide_levels'), perk('auto_messages'), perk('sub_badge')],
   },
-  // Lv.1–15; Lv.1 starts at 0 (every room has a level). Only the points: what each level opens is the rooms' own rules.
-  room: { levels: ROOM_XP_THRESHOLDS.map((points, i) => ({ level: i + 1, points })) },
+  // Lv.1–15; Lv.1 starts at 0 (every room has a level). Each level's XP and what it gives (room-level-rules.mjs); the
+  // panel's Oda seviyeleri screen saves it (room-levels-admin.mjs).
+  room: roomDefaults(ROOM_XP_THRESHOLDS),
 });
 
 // --- Checking a document the panel sends -----------------------------------------------------------------------
@@ -311,19 +314,8 @@ export function validate(system, input) {
     return { plans: out, perks: perksOf('sub', doc.perks, 1, 1) };
   }
   if (system === 'room') {
-    const levels = listOf(doc.levels, 'Seviye');
-    if (levels.length !== ROOM_XP_THRESHOLDS.length) throw bad(`Oda Lv.1–${ROOM_XP_THRESHOLDS.length} olmak üzere ${ROOM_XP_THRESHOLDS.length} seviyedir`);
-    let prev = -1;
-    return {
-      levels: levels.map((l, i) => {
-        const points = int(obj(l)?.points, 0, LIMITS.points);
-        if (points === null) throw bad(`Oda Lv.${i + 1}: XP 0 ile ${LIMITS.points.toLocaleString('tr-TR')} arasında tam sayı olmalı`);
-        if (i === 0 && points !== 0) throw bad("Oda Lv.1 0 XP'dir (her oda en az Lv.1)");
-        if (points <= prev) throw bad(`Oda Lv.${i + 1} XP'si bir öncekinden büyük olmalı`);
-        prev = points;
-        return { level: i + 1, points };
-      }),
-    };
+    // A field left out (a document from before it) is its default.
+    return checkRoomDoc(doc, DEFAULTS.room);
   }
   throw bad('Bilinmeyen seviye sistemi');
 }
@@ -412,6 +404,10 @@ export const charmLevel = (points, docs = snap.docs) => highest(docs.charm.level
 export const roomLevelOf = (xp, docs = snap.docs) => Math.max(1, highest(docs.room.levels, Number(xp) || 0));
 /** The XP each room level starts at, Lv.1 first (15 values). */
 export const roomPoints = (docs = snap.docs) => docs.room.levels.map((l) => l.points);
+/** What the room levels give now (room-level-rules.mjs). */
+export const roomDoc = () => snap.docs.room;
+/** Whether `key` ('layout:…', 'theme:…', 'right:…', 'frame:…') is open in a room of `level` now. */
+export const roomOpens = (key, level) => opensAt(snap.docs.room, key, level);
 /** The points `level` starts at in `system` (vip, wealth, charm); 0 below the first. */
 export const pointsAt = (system, level, docs = snap.docs) => docs[system].levels.find((l) => l.level === level)?.points ?? (level <= 0 ? 0 : docs[system].levels.at(-1).points);
 /** The top level's points (test servers put admins there, test-admin.mjs). */

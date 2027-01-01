@@ -96,21 +96,37 @@ type Spec = {
 const LAYOUT_SPECS: Spec[] = [
   // Ses
   { id: 'audio-2', mode: 'audio', level: 1, rows: ['hm'] },
+  // The ones with `enabled: false` came with the app after 1.2.13 (owners, 1 Jan 2027): each opens once the panel's Oda
+  // seviyeleri gives it a level (layoutsAt), its `level` here the one the owners approved.
+  { id: 'audio-4', mode: 'audio', level: 1, rows: ['hmmm'], enabled: false },
   { id: 'audio-5-pk', mode: 'audio', level: 1, rows: ['h', 'mmmm'], pk: true },
   { id: 'audio-6', mode: 'audio', level: 1, rows: ['h', 'mmmmm'] },
   { id: 'audio-6-grid', mode: 'audio', level: 1, rows: ['hmm', 'mmm'] },
   { id: 'audio-6-team', mode: 'audio', level: 1, rows: ['rrr', 'bbb'], pk: true },
+  { id: 'audio-8', mode: 'audio', level: 1, rows: ['hmmm', 'mmmm'], enabled: false },
   { id: 'audio-9-pk', mode: 'audio', level: 1, rows: ['h', 'mmmm', 'mmmm'], pk: true },
   { id: 'audio-9-team', mode: 'audio', level: 1, rows: ['h', 'rrrr', 'bbbb'], pk: true },
   { id: 'audio-11', mode: 'audio', level: 1, rows: ['h', 'mmmmm', 'mmmmm'] },
+  { id: 'audio-11-team', mode: 'audio', level: 3, rows: ['h', 'rrrrr', 'bbbbb'], pk: true, enabled: false },
+  { id: 'audio-12', mode: 'audio', level: 2, rows: ['hmmm', 'mmmm', 'mmmm'], enabled: false },
   { id: 'audio-12-team', mode: 'audio', level: 1, rows: ['rrrrrr', 'bbbbbb'], pk: true },
   { id: 'audio-13-pk', mode: 'audio', level: 4, rows: ['h', 'mmmm', 'mmmm', 'mmmm'], pk: true },
+  { id: 'audio-14', mode: 'audio', level: 3, rows: ['hmmmm', 'mmmmm', 'mmmm'], enabled: false },
   { id: 'audio-15-team', mode: 'audio', level: 1, rows: ['h', 'rrrrrrr', 'bbbbbbb'], pk: true },
   { id: 'audio-15', mode: 'audio', level: 5, rows: ['hmmmm', 'mmmmm', 'mmmmm'] },
   { id: 'audio-16-pk', mode: 'audio', level: 6, rows: ['hmmm', 'mmmm', 'mmmm', 'mmmm'], pk: true },
+  { id: 'audio-17-team', mode: 'audio', level: 5, rows: ['h', 'rrrr', 'rrrr', 'bbbb', 'bbbb'], pk: true, enabled: false },
+  { id: 'audio-18', mode: 'audio', level: 5, rows: ['hmmmmm', 'mmmmmm', 'mmmmmm'], enabled: false },
   { id: 'audio-20', mode: 'audio', level: 7, rows: ['hmmmm', 'mmmmm', 'mmmmm', 'mmmmm'] },
+  { id: 'audio-21', mode: 'audio', level: 6, rows: ['hmmmmmm', 'mmmmmmm', 'mmmmmmm'], enabled: false },
+  { id: 'audio-21-team', mode: 'audio', level: 6, rows: ['h', 'rrrrr', 'rrrrr', 'bbbbb', 'bbbbb'], pk: true, enabled: false },
   { id: 'audio-24', mode: 'audio', level: 8, rows: ['hmmmmm', 'mmmmmm', 'mmmmmm', 'mmmmmm'] },
+  { id: 'audio-25-team', mode: 'audio', level: 8, rows: ['h', 'rrrrrr', 'rrrrrr', 'bbbbbb', 'bbbbbb'], pk: true, enabled: false },
+  { id: 'audio-27', mode: 'audio', level: 8, rows: ['hmmmmmm', 'mmmmmmm', 'mmmmmmm', 'mmmmmm'], enabled: false },
   { id: 'audio-30', mode: 'audio', level: 9, rows: ['hmmmmm', 'mmmmmm', 'mmmmmm', 'mmmmmm', 'mmmmmm'] },
+  { id: 'audio-32', mode: 'audio', level: 10, rows: ['hmmmmmmm', 'mmmmmmmm', 'mmmmmmmm', 'mmmmmmmm'], enabled: false },
+  { id: 'audio-35', mode: 'audio', level: 12, rows: ['hmmmmmm', 'mmmmmmm', 'mmmmmmm', 'mmmmmmm', 'mmmmmmm'], enabled: false },
+  { id: 'audio-40', mode: 'audio', level: 14, rows: ['hmmmmmmm', 'mmmmmmmm', 'mmmmmmmm', 'mmmmmmmm', 'mmmmmmmm'], enabled: false },
   // Video: camera tiles are mic slots too (their holders speak), so they count in the capacity. From Lv.4 every room
   // level brings one more camera (owners, 30 Dec 2026): Lv.4 one … Lv.15 twelve (camerasAt).
   // Fewer mics, bigger cameras (owners, 1 Jan 2027). An app before 1.2.13 doesn't know them and shows the classic grid.
@@ -142,10 +158,15 @@ const LAYOUT_SPECS: Spec[] = [
   { id: 'cinema-2', mode: 'cinema', level: 2, rows: ['hm'], feature: 'youtube' },
   { id: 'cinema-3', mode: 'cinema', level: 2, rows: ['hmm'], feature: 'youtube' },
   { id: 'cinema-4', mode: 'cinema', level: 2, rows: ['hmmm'], feature: 'youtube' },
+  { id: 'cinema-5', mode: 'cinema', level: 4, rows: ['hmmmm'], feature: 'youtube', enabled: false },
   { id: 'cinema-7', mode: 'cinema', level: 5, rows: ['hmmm', 'mmm'], feature: 'youtube' },
+  { id: 'cinema-10', mode: 'cinema', level: 6, rows: ['hmmmm', 'mmmmm'], feature: 'youtube', enabled: false },
+  { id: 'cinema-12', mode: 'cinema', level: 8, rows: ['hmmmmm', 'mmmmmm'], feature: 'youtube', enabled: false },
   // Çift Odası
   { id: 'couple-date', mode: 'couple', level: 1, name: 'Randevu', rows: ['h', 'MM', 'mm'], pairs: [[1, 2]] },
   { id: 'couple-wedding', mode: 'couple', level: 3, name: 'Düğün', rows: ['MM', 'mmmm', 'mmmm'], pairs: [[0, 1]] },
+  { id: 'couple-engagement', mode: 'couple', level: 6, name: 'Nişan', rows: ['MM', 'mmmm', 'mmmm', 'mmmm'], pairs: [[0, 1]], enabled: false },
+  { id: 'couple-ball', mode: 'couple', level: 9, name: 'Balo', rows: ['MM', 'mmmmmm', 'mmmmmm', 'mmmmmm'], pairs: [[0, 1]], enabled: false },
 ];
 
 const KIND: Record<string, Pick<LayoutSlot, 'kind' | 'host' | 'team'>> = {
@@ -189,6 +210,15 @@ export const ROOM_LAYOUTS: RoomLayout[] = LAYOUT_SPECS.map((s, i) => {
   };
 });
 
+/** The layouts with the levels the server says (data/room-level-values `layouts`; null: closed); one it doesn't name stays as compiled. */
+export const layoutsAt = (levels: Record<string, number | null> | undefined): RoomLayout[] =>
+  !levels
+    ? ROOM_LAYOUTS
+    : ROOM_LAYOUTS.map((l) => {
+        const at = levels[l.id];
+        return at === undefined ? l : at === null ? { ...l, isEnabled: false } : { ...l, isEnabled: true, minimumRoomLevel: at };
+      });
+
 /** A layout's camera tiles (görüntülü yuva). */
 export const cameraCount = (l: RoomLayout) => l.layoutSchema.slots.filter((x) => x.kind === 'video').length;
 /**
@@ -200,7 +230,7 @@ export const cameraSize = (l: RoomLayout | undefined): CameraSize => {
   return cameras === 1 ? 720 : cameras >= 2 && cameras <= 6 ? 540 : 360;
 };
 /** The most cameras a room of `level` can have on its stage (0: none yet). */
-export const camerasAt = (level: number) => Math.max(0, ...ROOM_LAYOUTS.filter((l) => l.isEnabled && l.minimumRoomLevel <= level).map(cameraCount));
+export const camerasAt = (level: number, layouts: readonly RoomLayout[] = ROOM_LAYOUTS) => Math.max(0, ...layouts.filter((l) => l.isEnabled && l.minimumRoomLevel <= level).map(cameraCount));
 
 /** Short description of a layout's shape, for cards and screen readers. */
 export function layoutSummary(l: RoomLayout) {

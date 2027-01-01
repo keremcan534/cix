@@ -58,7 +58,7 @@ describe('Koltuk rengi', () => {
     const room = await roomOf(owner, 'Renk');
     const set = (color, ref = rnd(6)) => call('POST', '/api/rooms/seat-color', { room, color, ref }, owner.session);
 
-    assert.deepEqual(await ok(call('GET', `/api/rooms/seat-color?room=${room}`, null, owner.session), 'oku'), { color: SEAT_DEFAULT, owned: [], until: {} });
+    assert.deepEqual(await ok(call('GET', `/api/rooms/seat-color?room=${room}`, null, owner.session), 'oku'), { color: SEAT_DEFAULT, owned: [], until: {}, freeLeft: 0 });
 
     const ref = rnd(6);
     const bought = await ok(set('pembe', ref), 'pembe');
@@ -74,7 +74,7 @@ describe('Koltuk rengi', () => {
     assert.equal(again.price, 0, 'ikinci kez ödenmez');
     assert.equal(await coinsOf(owner), 500);
     assert.equal(lastMeta(room).seatColor, 'pembe');
-    assert.deepEqual(await ok(call('GET', `/api/rooms/seat-color?room=${room}`, null, owner.session), 'oku'), { color: 'pembe', owned: ['pembe'], until: {} });
+    assert.deepEqual(await ok(call('GET', `/api/rooms/seat-color?room=${room}`, null, owner.session), 'oku'), { color: 'pembe', owned: ['pembe'], until: {}, freeLeft: 0 });
   });
 
   test('yetersiz jeton 409 ve hiçbir şey değişmez; yönetici ve üye değiştiremez; bozuk renk 400; kapalı oda 410', async () => {
@@ -158,7 +158,7 @@ describe('Koltuk rengi', () => {
     await q("UPDATE room_seat_colors SET ends_at = now() - interval '1 minute' WHERE room_id = $1 AND color = 'pembe'", [room]);
     await sleep(800);
     assert.equal(lastMeta(room).seatColor, SEAT_DEFAULT, 'süre bitti');
-    assert.deepEqual(await ok(call('GET', `/api/rooms/seat-color?room=${room}`, null, owner.session), 'oku'), { color: SEAT_DEFAULT, owned: [], until: {} });
+    assert.deepEqual(await ok(call('GET', `/api/rooms/seat-color?room=${room}`, null, owner.session), 'oku'), { color: SEAT_DEFAULT, owned: [], until: {}, freeLeft: 0 });
     const rebought = await ok(buy('pembe', { price: 1500, days: 30 }), 'yeniden');
     assert.deepEqual([rebought.price, rebought.owned], [1500, ['pembe']]);
 

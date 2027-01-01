@@ -87,6 +87,12 @@ export const PANEL_ROUTES = new Set([
   'POST /api/admin/levels/save',
   'POST /api/admin/levels/reset',
   'GET /api/admin/levels/drops',
+  // Oda seviyeleri (room-levels-admin.mjs): everything each room level gives on one screen, its preview, history and undo.
+  'GET /api/admin/room-levels',
+  'POST /api/admin/room-levels/preview',
+  'POST /api/admin/room-levels/save',
+  'GET /api/admin/room-levels/history',
+  'POST /api/admin/room-levels/undo',
   // Rütbe ayrıcalıkları (rank-privileges-admin.mjs): the matrix, its versions, one person's Rütbe and a suspension.
   'GET /api/admin/ranks/privileges',
   'POST /api/admin/ranks/privileges/save',

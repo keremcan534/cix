@@ -12,6 +12,7 @@
 //   GET /api/live?dm=1        the same, and every message to me, also those that send me no push (lineMessage): a
 //                             newer app reads its open chat on the line and only seldom on its own.
 //   GET /api/live?match=1     the same, and Hemen Tanış's cards opening and closing (lineMatch, match-rings.mjs).
+//   GET /api/live?roomlevel=1 the same, and a room reaching a high level (lineRoomLevel, room-celebrate.mjs; an app after 1.2.13).
 //   GET /api/live?meet=1      the same, and the cards men get when a streamer waits (an app after 1.2.12).
 //
 // Server-Sent Events: plain HTTP, no extra package, and Caddy passes the stream through as it is written. An event
@@ -36,6 +37,8 @@ const dmLines = new WeakSet();
 const matchLines = new WeakSet();
 /** The lines of an app that shows a man the card of a waiting streamer, with what it costs him (an older one can't say it). */
 const meetLines = new WeakSet();
+/** The lines of an app that shows Seviye kutlaması (room-celebrate.mjs; an older one: "read everything again"). */
+const roomLevelLines = new WeakSet();
 /** The session (its hash) each line was opened with: a sign-in on another phone ends those lines (endSessionLines). */
 const lineSession = new WeakMap();
 const MAX_PER_USER = 3;
@@ -52,6 +55,7 @@ export async function openLine(req, res) {
   if (ask.get('dm') === '1') dmLines.add(res);
   if (ask.get('match') === '1') matchLines.add(res);
   if (ask.get('meet') === '1') meetLines.add(res);
+  if (ask.get('roomlevel') === '1') roomLevelLines.add(res);
   lineSession.set(res, me.session_hash);
   // no-transform: nothing on the way (Caddy's compression) may hold the events back to pack them.
   res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store, no-transform', 'X-Accel-Buffering': 'no' });
@@ -163,6 +167,27 @@ export function lineMatch(userIds, data = {}, meet = false) {
   for (const uid of new Set(userIds.map(String))) {
     for (const res of lines.get(uid) ?? []) {
       if (!asked.has(res)) continue;
+      try {
+        res.write(event);
+      } catch {
+        // A line that just broke: its 'close' removes it.
+      }
+    }
+  }
+}
+
+/** Who has a line open that asked for Seviye kutlaması (room-celebrate.mjs leaves out those in a block with the owner). */
+export function roomLevelListeners() {
+  const out = [];
+  for (const [uid, mine] of lines) if ([...mine].some((res) => roomLevelLines.has(res))) out.push(uid);
+  return out;
+}
+/** A room's new level to these people's lines that asked for it: `json` is the event as it goes. Never throws. */
+export function lineRoomLevel(userIds, json) {
+  const event = `data: ${json}\n\n`;
+  for (const uid of new Set([...userIds].map(String))) {
+    for (const res of lines.get(uid) ?? []) {
+      if (!roomLevelLines.has(res)) continue;
       try {
         res.write(event);
       } catch {

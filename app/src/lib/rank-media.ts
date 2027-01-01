@@ -12,7 +12,7 @@ const int = (v: unknown, d: number) => (typeof v === 'number' && Number.isSafeIn
 export const movingFace = (v: unknown): string | null => (typeof v === 'string' && /^https?:\/\/\S+$/.test(v) ? v : null);
 
 /** A right as these screens need it: its state and from which tier it opens. */
-export type MediaRight = { status: RankStatus; available: boolean; active: boolean; requiredRank: number | null; requiredRankName: string | null };
+export type MediaRight = { status: RankStatus; available: boolean; active: boolean; requiredRank: number | null; requiredRankName: string | null; /** It comes with the room's level, not the Rütbe. */ byLevel?: boolean };
 export function parseMediaRight(v: unknown): MediaRight {
   const x = obj(v) ?? {};
   const status = STATUSES.includes(x.status as RankStatus) ? (x.status as RankStatus) : 'soon';
@@ -22,6 +22,7 @@ export function parseMediaRight(v: unknown): MediaRight {
     active: x.active === true,
     requiredRank: typeof x.requiredRank === 'number' && x.requiredRank >= 1 && x.requiredRank <= 5 ? x.requiredRank : null,
     requiredRankName: typeof x.requiredRankName === 'string' ? x.requiredRankName : null,
+    ...(x.byLevel === true && { byLevel: true }),
   };
 }
 

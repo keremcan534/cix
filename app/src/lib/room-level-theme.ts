@@ -5,6 +5,8 @@
 // dark ground the level's page and cards stand on; `accent`, `onPrimary` and `locked` are the colours made readable
 // on it (WCAG AA: tests/room-level-theme.test.ts). Pure: no pictures here, `badgeAsset` names the file RoomArt draws.
 
+import { roomLevelValues } from '@/data/room-level-values';
+
 export type RoomLevelTheme = {
   level: number;
   name: string;
@@ -115,8 +117,15 @@ export const ROOM_LEVEL_THEMES: readonly RoomLevelTheme[] = Object.freeze(
   }),
 );
 
-/** A level's theme; a level out of range gets the nearest one. */
-export const roomLevelTheme = (level: number): RoomLevelTheme => ROOM_LEVEL_THEMES[Math.min(ROOM_LEVEL_THEMES.length, Math.max(1, Math.round(level) || 1)) - 1];
+/** A level's theme; a level out of range gets the nearest one. Its name as the panel has it (Oda seviyeleri). */
+export const roomLevelTheme = (level: number): RoomLevelTheme => {
+  const i = Math.min(ROOM_LEVEL_THEMES.length, Math.max(1, Math.round(level) || 1)) - 1;
+  const name = roomLevelValues().names?.[i];
+  const th = ROOM_LEVEL_THEMES[i];
+  return !name || name === th.name ? th : { ...th, name };
+};
+/** Whether the level still has the name its ribbon picture was drawn with. */
+export const ribbonNameHolds = (level: number) => roomLevelTheme(level).name === ROOM_LEVEL_THEMES[roomLevelTheme(level).level - 1].name;
 
 /**
  * The colours a level's page is drawn with, all from its theme so a level picked repaints the whole page in its colour:

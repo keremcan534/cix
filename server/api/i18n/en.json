@@ -2778,5 +2778,15 @@
  "Azerbaycan Türkçesi": "Azerbaijani Turkish",
  "📞 Şimdi müsaitim, arayabilirsin": "📞 I'm free now, you can call",
  "📹 Şimdi müsaitim, arayabilirsin": "📹 I'm free now, you can call",
- "Bu arama için artık haber verilemiyor.": "You can no longer send a note for this call."
+ "Bu arama için artık haber verilemiyor.": "You can no longer send a note for this call.",
+ "Oda kilidi VIP ya da Rütbe ile açılır": "The room lock unlocks with VIP or a Rank",
+ "Mikrofon izni şu an kapalı": "Mic permission is closed right now",
+ "Patron koltuğu şu an kapalı": "The boss seat is closed right now",
+ "{0} teması şu an kapalı": "The {0} theme is closed right now",
+ "Bu düzen Lv.{0} odada açılır": "This layout opens in a Lv.{0} room",
+ "Bu düzen şu an kapalı": "This layout is closed right now",
+ "Lv.{0} odada en fazla {1} yetkili olabilir: sen ve {2} Süper Yönetici": "A Lv.{0} room can have up to {1} staff: you and {2} Super {2|Admin|Admins}",
+ "{0} için odanın şifresi kaldırıldı.{1} VIP ya da Rütbe ile yeniden şifre koyabilirsin.": "Your room's password was removed because {0}.{1} You can set a password again with VIP or a Rank.",
+ "Ücretsiz renk hakkın kalmadı": "You have no free colours left",
+ "Lv.{0} odada en fazla {1} Süper Yönetici olabilir; önce birini Yönetici yap.": "A Lv.{0} room can have up to {1} Super Admins; make one of them an Admin first."
 }

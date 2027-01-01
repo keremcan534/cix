@@ -416,6 +416,9 @@ describe('Ses hakları', () => {
     const view = await ok(call('GET', '/api/admin/live-settings', null, admin.session), 'ayarlar');
     await ok(call('POST', '/api/admin/live-settings', { changes: { room_video_on: 1 }, reason: 'Görüntülü mikrofon testi', baseV: view.v, confirm: true }, admin.session), 'aç');
     assert.equal((await ok(call('GET', '/api/config', null), 'config')).videoSeats, true);
+    // Its level (Oda seviyeleri, Lv.4 by default) is the server's rule too, as the app's own list has it.
+    await refused(call('POST', '/api/rooms/update', { id: room, layoutId: 'video-5' }, owner.session), 403, /Lv\.4 odada açılır/);
+    await h.sql.query('UPDATE users SET room_xp = 25000 WHERE id = $1', [owner.user.id]);
     // On: a Video layout brings the camera, for everyone connected now and in new tokens.
     await ok(call('POST', '/api/rooms/update', { id: room, layoutId: 'video-5' }, owner.session), 'video düzeni');
     assert.ok(await until(() => peer(name, a).permission.canPublishSources.includes('CAMERA') && peer(name, c).permission?.canPublishSources?.includes('CAMERA')), 'kamera izni gelir');
