@@ -15,25 +15,27 @@ register('./mic-engine-hooks.mjs', import.meta.url);
 
 const { QUIET_MS, VOICE_BACK_MS, createPhoneSound, endText, gainOf, quietWatch } = await import('@/lib/live/phone-sound');
 
-const TEXTS = { title: 'a', text: 'b', stop: 'c', channel: 'd' };
+const TEXTS = { title: 'a', text: 'b', stop: 'c', channel: 'd', pausedTitle: 'e', pausedText: 'f' };
 
 /** The controller with a phone, a server and an engine that only write down what they are asked. */
 function setup(over: { seat?: boolean; android?: string; refuse?: string } = {}) {
   const log: string[] = [];
-  const env = { seat: over.seat ?? true, here: 'r1' as string | null, engine: { on: false, kbps: 0, stopped: null } as DjState };
+  const env = { refuse: over.refuse, seat: over.seat ?? true, here: 'r1' as string | null, engine: { on: false, kbps: 0, stopped: null } as DjState };
   let changed = () => {};
+  let moved = () => {};
   let ended: (why: 'user' | 'system' | 'error') => void = () => {};
   const engineIs = (s: DjState) => ((env.engine = s), changed());
   const p = createPhoneSound({
     ask: async (room, on) => {
       log.push(`server ${room} ${on}`);
-      if (on && over.refuse) throw new Error(over.refuse);
+      if (on && env.refuse) throw new Error(env.refuse);
       return { kbps: 96 };
     },
     phone: {
       start: async () => (log.push('android'), (over.android ?? 'on') as 'on'),
       stop: () => void log.push('stop'),
       set: (volume, voice) => void log.push(`set ${volume.toFixed(2)} ${voice}`),
+      say: (title, text) => void log.push(`say ${title} ${text}`),
       onEnd: (l) => void (ended = l),
     },
     engine: {
@@ -46,9 +48,11 @@ function setup(over: { seat?: boolean; android?: string; refuse?: string } = {})
       onState: (l) => void (changed = l),
     },
     here: () => env.here,
+    seated: () => env.seat,
+    onPlace: (l) => void (moved = l),
     micOff: () => void log.push('mic off'),
   });
-  return { p, log, env, engineIs, android: (why: 'user' | 'system' | 'error') => ended(why), take: () => log.splice(0) };
+  return { p, log, env, engineIs, place: (to: Partial<typeof env>) => (Object.assign(env, to), moved()), android: (why: 'user' | 'system' | 'error') => ended(why), take: () => log.splice(0) };
 }
 
 describe('telefon sesi: sıra', () => {
@@ -162,6 +166,122 @@ describe('telefon sesi: bitişi', () => {
   });
 });
 
+describe('telefon sesi: duraklatma (1 Ocak 2027: izin her seferinde sorulmasın)', () => {
+  beforeEach(() => mock.timers.enable({ apis: ['setTimeout'] }));
+  afterEach(() => mock.timers.reset());
+  const LOUD = gainOf(0.8).toFixed(2);
+  const paused = async () => {
+    const x = setup();
+    await x.p.start('r1', TEXTS);
+    x.take();
+    x.p.pause();
+    return x;
+  };
+
+  test('duraklatınca odaya ses gitmez ve yer boşalır, ama Android’in izni durur', async () => {
+    const { p, take } = await paused();
+    const log = take();
+    assert.deepEqual(log, ['set 0.00 true', 'engine off', 'server r1 false', 'say e f']);
+    assert.ok(!log.includes('stop'), 'izin bırakılmaz');
+    assert.deepEqual([p.state().on, p.state().paused], [false, true]);
+  });
+
+  test('devam edince Android yeniden sormaz', async () => {
+    const { p, take } = await paused();
+    take();
+    assert.equal(await p.resume(), 'on');
+    assert.deepEqual(take(), ['server r1 true', 'engine 96 true', `set ${LOUD} true`, 'say a b']);
+    assert.deepEqual([p.state().on, p.state().paused, p.state().starting], [true, false, false]);
+  });
+
+  test('Başlat da duraklatılmışken izni yeniden sormaz', async () => {
+    const { p, take } = await paused();
+    take();
+    assert.equal(await p.start('r1', TEXTS), 'on');
+    assert.ok(!take().includes('android'));
+  });
+
+  test('o arada odada müzik başladıysa devam etmez, izin yine durur', async () => {
+    const { p, env, take } = await paused();
+    take();
+    env.refuse = 'Odada şu an müzik çalıyor';
+    await assert.rejects(p.resume(), /müzik çalıyor/);
+    assert.deepEqual(take(), ['server r1 true']);
+    assert.deepEqual([p.state().paused, p.state().starting], [true, false]);
+    env.refuse = undefined;
+    assert.equal(await p.resume(), 'on');
+  });
+
+  test('duraklatılmışken mikrofondan inince, odadan çıkınca izin biter', async () => {
+    for (const [to, text] of [[{ seat: false }, /Mikrofondan indiğin/], [{ here: null }, /Odadan çıktığın/], [{ here: 'r2' }, /Odadan çıktığın/]] as const) {
+      const { p, place, take } = await paused();
+      take();
+      place({});
+      assert.deepEqual(take(), [], 'yerimdeyken bir şey olmaz');
+      place(to);
+      assert.deepEqual(take(), ['stop']);
+      assert.equal(p.state().paused, false);
+      assert.match(endText(p.state())[0], text);
+    }
+  });
+
+  test('Durdur, bildirim ve Android duraklatılmışken de bitirir', async () => {
+    const mine = await paused();
+    mine.take();
+    mine.p.stop();
+    assert.deepEqual(mine.take(), ['stop']);
+    assert.deepEqual(endText(mine.p.state()), ['Telefon sesi kapandı.']);
+    const his = await paused();
+    his.take();
+    his.android('system');
+    assert.deepEqual(his.take(), ['stop']);
+    assert.match(endText(his.p.state())[0], /Android durdurdu/);
+  });
+
+  test('devam edilirken durdurulursa açılmaz, yer geri verilir', async () => {
+    const { p, take } = await paused();
+    take();
+    const going = p.resume();
+    p.stop();
+    assert.equal(await going, 'refused');
+    assert.ok(!take().some((x) => x.startsWith('engine')));
+    assert.deepEqual([p.state().on, p.state().paused, p.state().starting], [false, false, false]);
+  });
+
+  test('“Sesim de gitsin” kapalıysa duraklatınca da duyulmaz; bitince mikrofon kapanır', async () => {
+    const { p, take } = setup();
+    await p.start('r1', TEXTS);
+    p.setVoice(false);
+    take();
+    p.pause();
+    assert.equal(take()[0], 'set 0.00 false');
+    p.setVolume(0.5);
+    assert.equal(take().at(-1), 'set 0.00 false', 'çubuk duraklatılmış sesi açmaz');
+    p.stop();
+    assert.deepEqual(take(), ['mic off', 'stop']);
+    mock.timers.tick(VOICE_BACK_MS);
+    assert.deepEqual(take(), [`set ${gainOf(0.5).toFixed(2)} true`]);
+  });
+
+  test('duraklatılmışken DJ modu açılırsa izin biter, DJ’in sesi kısılmaz', async () => {
+    const { p, engineIs, take } = setup();
+    await p.start('r1', TEXTS);
+    p.setVoice(false);
+    p.pause();
+    take();
+    engineIs({ on: true, kbps: 96, stopped: null });
+    assert.deepEqual(take(), [`set ${LOUD} true`, 'stop']);
+    assert.equal(p.state().paused, false);
+  });
+
+  test('açık değilken duraklatma ve devam bir şey yapmaz', async () => {
+    const { p, take } = setup();
+    p.pause();
+    assert.equal(await p.resume(), 'refused');
+    assert.deepEqual(take(), []);
+  });
+});
+
 type G = { __appState: (s: string) => void; __newRoom: (options: unknown) => unknown; __native?: Record<string, unknown> };
 const g = globalThis as unknown as G;
 const settle = () => new Promise<void>((done) => setTimeout(done, 5));
@@ -257,6 +377,14 @@ describe('telefon sesi: Android parçası', () => {
     const foreground = service.indexOf('startForeground(');
     assert.ok(foreground > 0 && foreground < service.indexOf('.getMediaProjection('), 'önce servis öne çıkar');
     assert.ok(service.indexOf('registerCallback(') < service.indexOf('PhoneCapture('));
+  });
+
+  test('duraklatınca bildirim “odaya gidiyor” demez, servis ve izin durur', () => {
+    const service = phone(`${KT}PhoneSoundService.kt`);
+    const say = service.slice(service.indexOf('private fun say('), service.indexOf('/** Over by itself'));
+    assert.match(say, /\.notify\(NOTIFICATION_ID, build\(/);
+    assert.doesNotMatch(say, /release|stopSelf|projection/);
+    assert.match(phone(`${KT}SimilarPhoneSoundModule.kt`), /Function\("say"\)/);
   });
 
   test('uygulamanın kendi sesleri ve konuşmalar odaya geri gitmez', () => {

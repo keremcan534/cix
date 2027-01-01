@@ -6,13 +6,19 @@ YouTube'dan çalan şarkı odaya gitmiyordu. Karar: Android'de telefonun kendi s
 ## Ne yapar
 
 Odada **Menü › Müzik › “Müzik ekle”nin yanındaki telefon simgesi › Başlat**. Ses giderken simge dolu renkli olur, altında
-“Telefonunun sesi odaya gidiyor” satırı ve **Durdur** çıkar. Android ekran paylaşma izni sorar (her seferinde; bunu
+“Telefonunun sesi odaya gidiyor” satırı, duraklatma simgesi ve **Durdur** çıkar. Android ekran paylaşma izni sorar (her seferinde; bunu
 uygulama kaldıramaz), onaylanınca YouTube gibi bir uygulamada ne çalıyorsa odadakiler duyar. Ekran görüntüsü
 alınmaz. Oda arkada açık kalır, telefonda "Telefonunun sesi odaya gidiyor" bildirimi durur ve **Durdur** düğmesi vardır.
 
 - **Odaya giden ses:** çubukla ayarlanır.
 - **Sesim de gitsin:** kapatılınca yalnız telefonda çalan gider. Bu kapalıyken yayın biterse mikrofon da kapatılır; kişi
   sesinin gitmediğini sanırken odaya duyulmaz.
+- **Duraklat / Devam et** (1 Ocak 2027): Android'in izni saklanamaz, her yeni başlatmada sorulur. Duraklatınca yalnız izin
+  açık kalır: telefonda çalan odaya gitmez, odanın müzik yeri boşalır (başkası çalabilir), bildirim "duraklatıldı" der.
+  Devam edince Android sormaz, sunucu yeniden sorulur; o arada odada müzik başladıysa devam etmez, duraklatılmış kalır.
+  Mikrofondan inince, odadan çıkınca, DJ modu açılınca ya da Durdur'a basınca izin biter. "Sesim de gitsin" kapalıyken
+  duraklatılırsa kişinin sesi de gitmez, sayfa bunu yazar.
+- Başlat'ın üstünde Android'in penceresi önceden anlatılır (şifre ve mesaj yazısı Android'in kendi yazısıdır).
 - Odadaki herkes üstte "… telefonundan çalıyor" şeridini görür.
 - 5 saniye ses gelmezse sayfada yazar: ya müzik açılmamıştır ya da o uygulama sesini vermiyordur.
 
@@ -87,4 +93,5 @@ Bu bizim hatamız değildir; denerken önce buna bakılır.
 1. YouTube Music, Spotify, TikTok: hangisinin sesi gidiyor?
 2. Hoparlörden çalarken karşı tarafta yankı ya da çift ses var mı? Kulaklıkla nasıl?
 3. Samsung ve Xiaomi'de uygulama arkadayken 10 dakika kesintisiz sürüyor mu?
-4. Kapattıktan sonra mikrofon eskisi gibi mi (gürültü engelleme, yankı)?
+4. Duraklatıp 10 dakika bekledikten sonra Devam et: izin sorulmadan ses geliyor mu, bildirim yazısı değişiyor mu?
+5. Kapattıktan sonra mikrofon eskisi gibi mi (gürültü engelleme, yankı)?
