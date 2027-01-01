@@ -89,13 +89,18 @@ describe('gösterilmeyen yanıtlar', () => {
   test('1 Ocak 2027 konuları bilgi metninde', () => {
     const k = knowledge();
     for (const s of [
-      'Yayıncı Merkezi', 'Otomatik mesajlarım gönderilsin', 'Otomatik mesaj al', 'Performans', 'Oyun masası', 'Ajanstan ayrıl', 'Hemen Tanış',
+      'Yayıncı Merkezi', 'Otomatik mesajlarım gönderilsin', 'Otomatik mesaj al', 'Performans', 'Oyun masası', 'Hemen Tanış',
       'Sesli arama kabul et', 'Sahne Düzeni', 'Güzellik ve filtre', 'Telefondan ekle', 'Yakındakileri göster', 'Kazanç Detayları', 'Ayarlar > Dil', 'Aile ve Dost',
     ])
       assert.ok(k.includes(s), s);
     // Read as text: one-on-one.mjs itself starts only with the live server's keys.
     const heart = /PHOTO_HEART_LEVEL = (\d+)/.exec(readFileSync(new URL('../one-on-one.mjs', import.meta.url), 'utf8'))?.[1];
     assert.ok(heart && k.includes(`sıcaklık Lv.${heart}`));
+  });
+  // A woman who streams for an agency can't open the agency screens (app lib/me-view agencyScreensHidden), so the way
+  // this text gave for leaving one led nowhere: the question is staff's until she has a button.
+  test('ajanstan ayrılmanın yolu anlatılmaz', () => {
+    assert.doesNotMatch(knowledge(), /Ajanstan ayrıl|Üyeliğim/);
   });
   // Owners, 1 Jan 2027: "sadece masa oyunları, diğerleri hakkında bilgi yok".
   test('oyunlardan yalnız masa oyunları anlatılır', () => {

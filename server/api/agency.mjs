@@ -537,9 +537,11 @@ export const agencyRoutes = {
                 (SELECT count(*) FROM agencies WHERE parent_id = $1 AND status = 'approved')::int AS active_subs,
                 (SELECT count(*) FROM agencies WHERE parent_id = $1 AND status IN ('draft', 'pending'))::int AS pending_subs,
                 0 AS sub_streamers,
-                (SELECT count(*) FROM agency_requests WHERE agency_id = $1 AND status = 'pending' AND kind = 'join')::int AS pending_requests,
+                -- The Talepler tab's number: joins, and the leave requests still to answer for who may answer them.
+                ((SELECT count(*) FROM agency_requests WHERE agency_id = $1 AND status = 'pending' AND kind = 'join')
+                 + (SELECT count(*) FROM agency_leaves WHERE agency_id = $1 AND status = 'pending' AND $3::boolean))::int AS pending_requests,
                 (SELECT count(*) FROM agency_transfers WHERE status = 'pending' AND kind IN ('streamer_move', 'streamer_leave') AND $1 IN (from_agency_id, to_agency_id))::int AS pending_transfers`,
-        [a.id, x.s.performance.active_days],
+        [a.id, x.s.performance.active_days, perms.has('leaves.manage')],
       )
     ).rows[0];
     let earnings = null;
