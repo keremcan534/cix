@@ -28,8 +28,8 @@ import { live, refreshLive, writeLiveIn } from './live-settings.mjs';
 import { panelDetail } from './panel.mjs';
 import { allRoomBgs, appRoomBg, refreshRoomBgs, setRow } from './room-bgs.mjs';
 import { checkRoomDoc } from './room-level-check.mjs';
-import { LAYOUTS, LIMITS, NEW_LAYOUTS_SINCE, OPEN_KEYS, RIGHTS, ROOM_LEVELS, openDef, roomSuggested, versionAtLeast } from './room-level-rules.mjs';
-import { ROOM_MEMBER_CAPS, rulesOf } from './room-rules.mjs';
+import { LIMITS, NEW_LAYOUTS_SINCE, OPEN_KEYS, RIGHTS, ROOM_LEVELS, openDef, roomSuggested } from './room-level-rules.mjs';
+import { ROOM_MEMBER_CAPS, newLayoutsOpen, rulesOf } from './room-rules.mjs';
 import { mayLockNow } from './vip-lapse.mjs';
 
 const LIVE_RIGHTS = RIGHTS.filter((r) => r.live);
@@ -66,15 +66,8 @@ const defaultState = () =>
     { ...Object.fromEntries(ROOM_MEMBER_CAPS.map((n, i) => [`roomCapLv${i + 1}`, n])), roomBossMinLevel: 3, roomMicMinLevel: 4, titleRoomLevel: 10, eventMinRoomLevel: 1, roomOpenMinWealth: 10 },
     freeBgs().map((b) => appRoomBg(b.id) ?? b),
   );
-/** The layouts a phone must be new enough for may be opened once Zorunlu sürüm is at least their first version. */
-const newLayoutsOpen = () => versionAtLeast(live().minVersion, NEW_LAYOUTS_SINCE);
-/** What the owners approved on 1 Jan 2027, on top of what is there now; the new layouts only once they may be opened. */
-function suggestedState() {
-  const now = stateNow();
-  const next = stateOf(roomSuggested(roomDoc()), live(), freeBgs());
-  if (!newLayoutsOpen()) for (const l of LAYOUTS) if (l.isNew) next.opens[`layout:${l.id}`] = now.opens[`layout:${l.id}`];
-  return next;
-}
+/** What the owners approved on 1 Jan 2027, on top of what is there now; the new layouts wait at their level (room-rules.mjs). */
+const suggestedState = () => stateOf(roomSuggested(roomDoc()), live(), freeBgs());
 const keyOrder = (v) => (Array.isArray(v) ? v.map(keyOrder) : obj(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, keyOrder(v[k])])) : v);
 const revOf = (state) => crypto.createHash('sha256').update(JSON.stringify(keyOrder(state))).digest('base64url').slice(0, 20);
 
@@ -114,8 +107,6 @@ function checkState(raw) {
     const x = Object.hasOwn(v.opens, k) ? v.opens[k] : now.opens[k];
     opens[k] = x === null ? null : whole(x, 1, ROOM_LEVELS, `${itemName(k)}: seviye`);
   }
-  const shut = newLayoutsOpen() ? [] : LAYOUTS.filter((l) => l.isNew && opens[`layout:${l.id}`] !== null && now.opens[`layout:${l.id}`] === null);
-  if (shut.length) throw bad(`${itemName(`layout:${shut[0].id}`)} henüz açılamaz: eski sürümlerde oda bozuk görünür. ${NEW_LAYOUTS_SINCE} sürümü zorunlu olunca açılır`);
   return {
     levels: doc.levels.map((l, i) => {
       const people = whole(v.levels[i]?.people, 10, 5_000, `Oda Lv.${i + 1}: kişi sayısı`);
@@ -175,8 +166,14 @@ async function effectsOf(a, b, changes) {
   if (down) say('loss', `${down} odanın seviyesi düşer`);
   if (up) say('gain', `${up} odanın seviyesi yükselir`);
   const idle = [];
+  let waiting = 0;
   for (const c of changes.filter((x) => x.path.startsWith('opens.'))) {
     const key = c.path.slice(6);
+    // A new layout before its version is required: kept with its level, and no room gains or loses it yet.
+    if (!newLayoutsOpen() && key.startsWith('layout:') && openDef(key)?.isNew) {
+      waiting++;
+      continue;
+    }
     const has = (level, at) => at !== null && level >= at;
     // By the levels as they will be, so a level that moved isn't counted again for each thing it opens.
     const lose = rooms.filter((r) => has(r.now, c.before) && !has(r.now, c.after));
@@ -207,6 +204,7 @@ async function effectsOf(a, b, changes) {
     say('loss', `${c.label}: ${lose.length} oda kaybeder${using ? `; şu an kullanan ${using} odada ${after}` : ''}`);
   }
   if (idle.length) say('note', idle.length === 1 ? `${idle[0]}: bugün hiçbir açık odayı değiştirmez` : `${idle.length} özellik bugün hiçbir açık odayı değiştirmez; o seviyeye çıkan oda kullanır`);
+  if (waiting) say('note', `${waiting} yeni düzen seviyesini şimdiden alır ama kilitli kalır; ${NEW_LAYOUTS_SINCE} zorunlu sürüm olunca kendiliğinden açılır`);
   const at = (s, r, f) => s.levels[r.now - 1][f];
   const less = (f) => changes.some((c) => c.path.endsWith(`.${f}`) && c.after < c.before);
   if (less('staff')) {

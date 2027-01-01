@@ -39,10 +39,10 @@ import { crewSeen } from './crew-rule.mjs';
 import { announceRoom, deleteVoiceRoom, presenceNewer, presenceTracked, removeFromVoice, roomPacket, roomService, voiceCounts, voiceParticipants, writeSeat } from './live.mjs';
 import { applySanction, applyVoice, audit, liftSanction, videoLayout } from './sanctions.mjs';
 import { notify } from './push.mjs';
-import { adminCap, applyRules, joinModeOf, memberCap, micFor, opensText, rulesOf, staffCapText, superCap } from './room-rules.mjs';
+import { adminCap, applyRules, joinModeOf, layoutLevel, memberCap, micFor, opensText, rulesOf, staffCapText, superCap } from './room-rules.mjs';
 import { fitPlan, layoutMics } from './seat-settle-rules.mjs';
 import { ROOM_COVERS, ROOM_THEMES, ROOM_XP_THRESHOLDS, SEAT_DEFAULT } from './catalog.mjs';
-import { pointsAt, roomDoc, roomLevelOf, roomOpens, wealthLevel } from './levels.mjs';
+import { pointsAt, roomLevelOf, wealthLevel } from './levels.mjs';
 import { live } from './live-settings.mjs';
 import { wealthPoints } from './wealth-points.mjs';
 import { freeRoomBg } from './room-bgs.mjs';
@@ -960,8 +960,8 @@ export const roomRoutes = {
     if (videoLayout(layoutId) && layoutId !== room.layout_id && !live().roomVideoOn) throw new HttpError(403, 'Görüntülü mikrofonlar yakında açılacak');
     // A layout opens at its room level (the panel's Oda seviyeleri). The one the room has stays, whatever its level now;
     // an id this server doesn't know is a newer app's and passes as before.
-    if (layoutId !== null && layoutId !== room.layout_id && roomDoc().opens[`layout:${layoutId}`] !== undefined && !roomOpens(`layout:${layoutId}`, roomLevel(room.owner_room_xp ?? 0))) {
-      const need = roomDoc().opens[`layout:${layoutId}`];
+    const need = layoutId !== null && layoutId !== room.layout_id ? layoutLevel(layoutId) : undefined;
+    if (need === null || need > roomLevel(room.owner_room_xp ?? 0)) {
       throw new HttpError(403, opensText(need, `Bu düzen Lv.${need} odada açılır`, 'Bu düzen şu an kapalı'));
     }
     if (b.micQueue !== undefined && typeof b.micQueue !== 'boolean') throw new HttpError(400, 'Mikrofon kuyruğu açık ya da kapalı olmalı');
