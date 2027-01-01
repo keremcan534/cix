@@ -1,6 +1,6 @@
-// Draws a room's mic layout from its schema (data/room-layouts); one with camera seats is room/camera-stage's. Seats themselves are the room's normal Seat
-// (gifts, menus, reactions, PK points keep working): this only decides where each numbered mic goes and how big
-// it is. The sizes come from lib/seat-fit, which the room also uses to fit the stage to the height the chat
+// Draws a room's mic layout from its schema (data/room-layouts); one with camera seats is room/camera-stage's. Seats
+// themselves are the room's normal Seat (gifts, menus, reactions, PK points keep working): this only decides where
+// each numbered mic goes and how big it is. The sizes come from lib/seat-fit, which the room also uses to fit the stage to the height the chat
 // leaves it (`face`), so what is measured there is what is drawn here. Everything is in normal flow (no absolute
 // positioning), so the stage never overlaps the chat. A frame's crown may rise into the room above its face (lib/seat-cell
 // SEAT_TOP: the row gap and the row above's points line); every row of seats has that room, the first one

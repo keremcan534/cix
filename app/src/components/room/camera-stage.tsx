@@ -1,7 +1,7 @@
 // Draws the stage of a layout with camera seats (owners, 1 Jan 2027: the cameras as big as they can be): every tile and
 // mic where lib/camera-stage puts it, edge to edge. The seats are the room's own (live-room renderSeat); this adds the
-// buttons on the pictures: my camera on or off, its side, and Güzellik ve filtre on mine, "büyüt" on the others'. With one enlarged, the
-// others are small pictures down the right side, over the button that brings the stage back.
+// buttons on the pictures: my camera on or off, its side, and Güzellik ve filtre on mine, "büyüt" on the others'. With
+// one enlarged, the others are small pictures down the right side, under the button that brings the stage back.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, type ReactNode } from 'react';
 import { BackHandler, Pressable, ScrollView, View } from 'react-native';
