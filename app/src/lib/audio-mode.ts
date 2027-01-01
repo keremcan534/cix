@@ -21,10 +21,23 @@ let set = false;
  */
 export const UNWATCHED = { updateInterval: 3_600_000 };
 
-export function mixWithVoices() {
-  if (!ownSoundsMaySetMode(Platform.OS, voiceAudio.held(), set)) return;
+const setMode = () => {
   set = true;
-  void setAudioModeAsync({ interruptionMode: 'mixWithOthers', allowsRecording: true, playsInSilentMode: true, shouldPlayInBackground: false }).catch(() => {});
+  return setAudioModeAsync({ interruptionMode: 'mixWithOthers', allowsRecording: true, playsInSilentMode: true, shouldPlayInBackground: false }).catch(() => {});
+};
+
+export function mixWithVoices() {
+  if (ownSoundsMaySetMode(Platform.OS, voiceAudio.held(), set)) void setMode();
+}
+
+/**
+ * Before a voice recording (lib/room-take). On iPhone also while a room is open: without this mode expo-audio refuses to
+ * record, and its recorder sets the same category by itself. The room's mic is let go by then, so no voice processing is
+ * disturbed, and the room's own category is put back right after the recording (lib/webrtc-globals roomAudioBack).
+ */
+export async function mixForTake() {
+  if (Platform.OS === 'ios') await setMode();
+  else mixWithVoices();
 }
 
 /** At start-up, before any room or call (Android only, see above). */

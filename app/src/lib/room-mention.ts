@@ -21,30 +21,59 @@ export function insertMention(draft: string, name: string): string {
   return `${base}@${name} `;
 }
 
+/**
+ * Letters names are drawn with that the contact filter leaves as they are (it must not read them as Latin there); here
+ * they only help to find a person. What is a letter to Unicode but an ornament in a name (𓄂, ツ, ـ) parts words.
+ */
+const LOOKS: Record<string, string> = {
+  я: 'r', и: 'n', ғ: 'f', є: 'e', ҝ: 'k', ł: 'l', ø: 'o', ð: 'd', ɽ: 'r', ɾ: 'r', ʀ: 'r', ɍ: 'y', ɏ: 'y', ʉ: 'u', ɨ: 'i', ɛ: 'e', ɠ: 'g', ȶ: 't', ȵ: 'n', ⱬ: 'z', ⱸ: 'e',
+  '₭': 'k', '₮': 't', '₵': 'c', '฿': 'b', '∂': 'd',
+  ꭺ: 'a', ꮓ: 'z', ꮢ: 'r', ꭿ: 'a', ꮴ: 'v', ꭵ: 'i', ꮖ: 'i', ꮶ: 'k', ꮑ: 'n',
+  ㄩ: 'u', 尺: 'r', 卂: 'a', ㄥ: 'l', 丂: 's', 丨: 'i', 乙: 'z',
+  ᗩ: 'a', ᗰ: 'm', ᔕ: 's', ᖇ: 'r', ᐯ: 'v', ꫀ: 'e', ꪜ: 'v', ᧁ: 'g', ᥙ: 'u', ᥣ: 'l', ᥱ: 'e', ო: 'm', վ: 'y', ց: 'g', մ: 'u', տ: 's',
+};
+const LOOKS_RE = new RegExp(`[${Object.keys(LOOKS).join('')}]`, 'gu');
+const ORNAMENT = /[\u{13000}-\u{1342F}ツヅـજ]/gu;
+/** A lone 🅰 … 🆉 with no letter beside it is a family's tag ("Melek⤤🅰️⤣"), not an "a" in the name. */
+const TAG = /(?<![\p{L}\u{1F170}-\u{1F189}]\uFE0F?)[\u{1F170}-\u{1F189}]\uFE0F?(?!\uFE0F?[\p{L}\u{1F170}-\u{1F189}])/gu;
+
+const plainText = (s: string) =>
+  normalizeText(s.replace(TAG, ' '))
+    .replace(LOOKS_RE, (c) => LOOKS[c])
+    .replace(ORNAMENT, ' ');
+
 /** Names in plain letters, kept: every keystroke after an "@" looks at the same people again. */
 const plain = new Map<string, string>();
-/** The name in plain letters without what comes before the first of them: "✨𝓔𝓬𝓮" and "ᴇᴄᴇ" are found by "ec". */
+/** The name's words in plain letters, one space between them: "✨𝓔𝓬𝓮" and "ᴇᴄᴇ" are "ece", "♔ 𓄂𝔸𝕊𝕃𝔸ℕ࿐" is "aslan". */
 function plainName(name: string): string {
   let p = plain.get(name);
   if (p === undefined) {
     if (plain.size > 2_000) plain.clear();
-    p = normalizeText(name).replace(/^[^\p{L}\p{N}]+/u, '');
+    p = plainText(name).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
     plain.set(name, p);
   }
   return p;
 }
 
-/** People whose name starts with (first) or contains what was typed, as written or in plain letters; at most `max`. */
+/**
+ * The people what was typed fits, as written or in plain letters; at most `max`: the names that start with it, then
+ * those with a word that does, then those that have it inside. One letter is inside nearly every name, so for it the
+ * last kind comes only when nobody's starts with it (owner, 1 Jan 2027: the list must narrow as one types).
+ */
 export function mentionPicks<T extends { name: string }>(people: T[], q: string, max = 8): T[] {
   const k = lower(q.trim());
   if (!k) return people.slice(0, max);
-  const flat = normalizeText(k);
+  const flat = plainText(k).trim();
   const at = (p: T) => {
-    if (lower(p.name).startsWith(k) || (flat && plainName(p.name).startsWith(flat))) return 0;
-    return lower(p.name).includes(k) || (flat && plainName(p.name).includes(flat)) ? 1 : 2;
+    const name = plainName(p.name);
+    if (lower(p.name).startsWith(k) || (flat && name.startsWith(flat))) return 0;
+    if (flat && name.includes(` ${flat}`)) return 1;
+    return lower(p.name).includes(k) || (flat && name.includes(flat)) ? 2 : 3;
   };
-  const placed = people.map((p) => [at(p), p] as const);
-  return [0, 1].flatMap((n) => placed.filter(([x]) => x === n).map(([, p]) => p)).slice(0, max);
+  const by: T[][] = [[], [], [], []];
+  for (const p of people) by[at(p)].push(p);
+  const starts = [...by[0], ...by[1]];
+  return (starts.length && [...k].length === 1 ? starts : [...starts, ...by[2]]).slice(0, max);
 }
 
 /** How many names seen in the room a visit keeps (the oldest go first). */

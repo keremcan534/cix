@@ -8,6 +8,9 @@
 //  - reconnect() restores the same room's transport, it is not a new join;
 //  - the microphone track is published only while setPublishing(true).
 
+/** How my camera is sent: its lines (data/room-layouts cameraSize) and which side of the phone it looks from. */
+export type RoomCamera = { size: 360 | 540 | 720; front: boolean };
+
 export type AudioRoute = 'speaker' | 'bluetooth';
 /**
  * DJ modu (lib/live/dj-live): the mic sent without any voice processing at `kbps`, from a picked input: `nativeInput`
@@ -52,6 +55,8 @@ export interface AudioEngine {
   setRoute(route: AudioRoute): void;
   /** A phone or WhatsApp call goes on: the phone doesn't record for the room until it is over (lib/outside-call). */
   setOutsideCall?(on: boolean): void;
+  /** I record a voice message: the phone records nothing for the room meanwhile. Resolves once the phone's mic is free (lib/room-take). */
+  setRecording?(on: boolean): Promise<void>;
   /** "Gürültü Engelleme": the AI cleaning on the live mic, on top of the always-on noise suppression (engines without a real mic skip it). */
   setNoiseSuppression?(on: boolean): void;
   /** "Ham mikrofon": no voice processing at all (no noise suppression, echo cancellation or gain control), for singing. */
@@ -60,8 +65,8 @@ export interface AudioEngine {
   setDjMode?(dj: DjMode | null): void;
   /** How loud the other people in the room play on this phone, 0 (room sound off) to 1. */
   setPlaybackVolume?(volume: number): void;
-  /** My camera in a Video layout's camera seat (görüntülü yuva); engines without real media skip it. `hd`: a big tile's 720p. */
-  setCamera?(on: boolean, hd?: boolean): void;
+  /** My camera in a Video layout's camera seat (görüntülü yuva); engines without real media skip it. */
+  setCamera?(on: boolean, camera?: RoomCamera): void;
   stats(): EngineStats;
 }
 

@@ -16,6 +16,10 @@ public class SimilarBeautyModule: Module {
         values.map { NSNumber(value: $0) }, look: look.map { NSNumber(value: $0) }, strength: Float(lookStrength))
     }
 
+    Function("setZoom") { (times: Double) in
+      SBBeauty.shared.setZoom(Float(times))
+    }
+
     AsyncFunction("original") { () -> String? in
       SBBeauty.shared.original()
     }

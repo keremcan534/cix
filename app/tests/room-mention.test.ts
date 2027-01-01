@@ -2,6 +2,8 @@
 // Room chat @mentions (lib/room-mention): "@" offers the room's people, a pick writes "@Name ", a line naming me stands out.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 
 import { checkText } from '@/lib/contact-filter';
 import { formerNames, noteName } from '@/lib/former-names';
@@ -52,6 +54,36 @@ describe('@bahset', () => {
     assert.deepEqual(found('cag'), ['Çağla']);
     assert.deepEqual(found('أح'), ['أحمد'], 'kendi harfiyle');
     assert.deepEqual(found('✨'), ['✨𝓔𝓬𝓮✨'], 'yalnız simge herkesi getirmez');
+  });
+
+  // 1 Jan 2027: in a family of 66 whose names all end in "⤤🅰️⤣", "a" left 60 of them; the list looked as if it didn't filter.
+  test('addaki 🅰 etiketi harf sayılmaz; tek harf yalnız adı (ya da bir sözü) o harfle başlayanları bırakır', () => {
+    const people = ['Melek⤤🅰️⤣', 'Defne⤤🅰️⤣', 'Ayperi⤤🅰️⤣', 'Eda Arya⤤🅰️⤣', '✘Alin⤤🅰️⤣╋━', 'Berra⤤🅰️⤣'].map((name) => ({ name }));
+    const found = (q: string) => mentionPicks(people, q, 30).map((p) => p.name);
+    assert.deepEqual(found('a'), ['Ayperi⤤🅰️⤣', '✘Alin⤤🅰️⤣╋━', 'Eda Arya⤤🅰️⤣']);
+    assert.deepEqual(found('ay'), ['Ayperi⤤🅰️⤣']);
+    assert.deepEqual(found('m'), ['Melek⤤🅰️⤣']);
+    assert.deepEqual(found('er'), ['Ayperi⤤🅰️⤣', 'Berra⤤🅰️⤣'], 'iki harften sonra adın içinde de aranır');
+    assert.deepEqual(found('l'), ['Melek⤤🅰️⤣', '✘Alin⤤🅰️⤣╋━'], 'o harfle başlayan yoksa içinde geçenler');
+    assert.deepEqual(found('z'), []);
+    assert.deepEqual(mentionPicks([{ name: '🅰🆈🅾' }, { name: 'Can' }], 'a').map((p) => p.name), ['🅰🆈🅾'], 'harf harf yazılmış ad etiket değildir');
+  });
+
+  test('süsle başlayan ve benzer harfle yazılmış adlar da ilk harfinden bulunur', () => {
+    const people = ['♔ 𓄂𝔸𝕊𝕃𝔸ℕ࿐ ♔', '✮⃝⋆⃝ Masal🦅', 'ᎪᏃᏒᎪ⤤🅰️⤣', '₭ÜⱤ₮₭łⱫł', '☾☆ρıяℓαитα'].map((name) => ({ name }));
+    const found = (q: string) => mentionPicks(people, q).map((p) => p.name);
+    assert.deepEqual(found('a'), ['♔ 𓄂𝔸𝕊𝕃𝔸ℕ࿐ ♔', 'ᎪᏃᏒᎪ⤤🅰️⤣']);
+    assert.deepEqual(found('azra'), ['ᎪᏃᏒᎪ⤤🅰️⤣']);
+    assert.deepEqual(found('kürt'), ['₭ÜⱤ₮₭łⱫł']);
+    assert.deepEqual(found('pir'), ['☾☆ρıяℓαитα']);
+    assert.deepEqual(found('mas'), ['✮⃝⋆⃝ Masal🦅']);
+  });
+
+  test('harf yazıldıkça şerit başa döner (aile, ajans ve oda sohbeti)', () => {
+    for (const f of ['mention-picks.tsx', 'room/chat-draft.tsx']) {
+      const src = fs.readFileSync(path.join(import.meta.dirname, '..', 'src', 'components', f), 'utf8');
+      assert.match(src, /scrollTo\(\{ x: 0, animated: false \}\)/, f);
+    }
   });
 
   test('grup sohbeti: kimler etiketlenir (listeden seçilen, elle yazılan)', () => {
