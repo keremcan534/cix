@@ -540,6 +540,8 @@ export const agencyRoutes = {
                 -- The Talepler tab's number: joins, and the leave requests still to answer for who may answer them.
                 ((SELECT count(*) FROM agency_requests WHERE agency_id = $1 AND status = 'pending' AND kind = 'join')
                  + (SELECT count(*) FROM agency_leaves WHERE agency_id = $1 AND status = 'pending' AND $3::boolean))::int AS pending_requests,
+                -- Those leave requests alone: the office shows them in red.
+                (SELECT count(*) FROM agency_leaves WHERE agency_id = $1 AND status = 'pending' AND $3::boolean)::int AS pending_leaves,
                 (SELECT count(*) FROM agency_transfers WHERE status = 'pending' AND kind IN ('streamer_move', 'streamer_leave') AND $1 IN (from_agency_id, to_agency_id))::int AS pending_transfers`,
         [a.id, x.s.performance.active_days, perms.has('leaves.manage')],
       )

@@ -8,6 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text } from '@/components/text';
 import { Art, type ArtName } from '@/components/Art';
 import { EarnVerifyCard } from '@/components/earn-verify-card';
+import { LeaveFoot } from '@/components/leave-foot';
 import { Card, GradientButton, Header } from '@/components/ui';
 import { AGENCIES } from '@/data/agency';
 import { hostLevel } from '@/data/economy';
@@ -25,7 +26,7 @@ import { bonusSteps, demoHostBonus, type HostBonus } from '@/lib/host-bonus';
 import { WEEK_DAYS, type WeekDays } from '@/lib/week';
 import { useLiveEarnings, useLiveLedger } from '@/lib/live/earnings';
 import { diamondIncome, giftOfReason, ledgerTime, type LedgerEntry } from '@/lib/ledger-view';
-import { useMyAgencyCommission, useMyServerAgency } from '@/lib/live/me-stats';
+import { refreshMyCommission, useMyAgencyCommission, useMyServerAgency } from '@/lib/live/me-stats';
 import { agencyScreensHidden } from '@/lib/me-view';
 import { useServerWithdrawals } from '@/lib/live/withdraw';
 import { offersCashOut } from '@/lib/withdraw-rules';
@@ -357,6 +358,8 @@ function Dashboard() {
         </Card>
 
         <GradientButton title="Yayın aç" icon="radio" onPress={() => router.push('/oda/yeni')} />
+        {/* Her agency's screens are closed to her, so the way to ask to leave is here, last and small. */}
+        {agency && !agencyOpens && <LeaveFoot onLeft={() => void refreshMyCommission().catch(() => {})} />}
       </ScrollView>
     </SafeAreaView>
   );

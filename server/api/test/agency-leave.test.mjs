@@ -275,6 +275,19 @@ describe('Ajanstan ayrılma: ajans kararı', () => {
     assert.equal(await count(DO), own, 'ücret yazıldı: sıra yayıncıda');
   });
 
+  // Owners, 2 Jan 2027: the office shows leave requests in red, so they come apart from the joins.
+  test('cevap bekleyen ayrılma talepleri ayrı sayılır (kırmızı uyarı); yetkisiz personelde sıfır', async () => {
+    const count = async (who) => ok(await who.get(`/api/agency/overview?id=${D.id}`)).counts.pending_leaves;
+    const s = await account('Kırmızı yayıncı');
+    await join(s, D);
+    const own = await count(DO);
+    const l = await ask(s);
+    assert.equal(await count(DO), own + 1);
+    assert.equal(await count(plain), 0);
+    ok(await decide(DO, D, l.id, { mode: 'paid', fee: 100 }));
+    assert.equal(await count(DO), own);
+  });
+
   test('ajans sahibinin bildirimi ajansını taşır (Talepler açılsın), yayıncınınki taşımaz', async () => {
     const phone = async (who) => {
       const token = `ExponentPushToken[${rnd(12)}]`;
