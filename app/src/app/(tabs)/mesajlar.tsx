@@ -39,6 +39,7 @@ import { agencyScreensHidden } from '@/lib/me-view';
 import { loadPair } from '@/lib/live/one-on-one';
 import { Photo } from '@/components/photo';
 import { PeopleSearch } from '@/components/people-search';
+import { familyRow } from '@/lib/unread';
 import { useKeepAwakeWhileFocused } from '@/lib/keep-awake-focus';
 import { chatListRows, visibleChats } from '@/lib/chat-list';
 
@@ -343,11 +344,12 @@ export default function MessagesScreen() {
             <SystemRow
               icon={<FamilyEmblem emblem={family.emblem} color={family.color} size={34} />}
               title="Aile sohbeti"
-              subtitle={family.name}
+              subtitle={familyRow(family.name, family.unread).text}
+              fresh={family.unread > 0}
               onPress={() => router.push(KABILE_ROUTES.sohbet)}
               right={
                 <View style={styles.sysRight}>
-                  {family.unread > 0 && <CountBadge n={family.unread} />}
+                  {family.unread > 0 && <CountBadge text={familyRow(family.name, family.unread).badge!} />}
                   <Ionicons name="chevron-forward" size={18} color={colors.textDim} />
                 </View>
               }
@@ -601,11 +603,11 @@ function HubTile({ title, sub, art, look, badge = 0, onPress }: { title: string;
   );
 }
 
-function CountBadge({ n }: { n: number }) {
+function CountBadge({ text }: { text: string }) {
   const styles = useStyles();
   return (
     <View style={styles.badge}>
-      <Text style={styles.badgeText}>{n > 99 ? '99+' : n}</Text>
+      <Text style={styles.badgeText}>{text}</Text>
     </View>
   );
 }
@@ -615,6 +617,7 @@ function SystemRow({
   iconColors,
   title,
   subtitle,
+  fresh = false,
   right,
   onPress,
 }: {
@@ -623,6 +626,8 @@ function SystemRow({
   iconColors?: readonly [string, string, ...string[]];
   title: string;
   subtitle: string;
+  /** Something new waits there: the line under the title reads in the full ink, as an unread chat's. */
+  fresh?: boolean;
   right?: ReactNode;
   onPress: () => void;
 }) {
@@ -641,7 +646,7 @@ function SystemRow({
         <Text style={styles.name} numberOfLines={1}>
           {title}
         </Text>
-        <Text style={styles.last} numberOfLines={2}>
+        <Text style={[styles.last, fresh && { color: colors.text }]} numberOfLines={2}>
           {subtitle}
         </Text>
       </View>
