@@ -937,3 +937,15 @@ Sahiplerin isteğiyle Ayarlar'dan şunlar kalktı:
   - Büyütünce görüntü birkaç saniyede netleşiyor mu? Küçültünce ötekiler geri geliyor mu?
   - 4, 7 ve 12 kamerada ısınma ve veri; eski sürümlü telefon odayı görüyor mu?
   - Takım PK, hediye uçuşu, tepki, masa oyunu açıkken sahne.
+
+## Oda kamerası arka planda açık kalır (1 Ocak 2027, yeni AAB; iPhone ayrı)
+
+- Kamera açıkken uygulamadan çıkınca, WhatsApp sesli aramasında ve normal aramada görüntü kapanmaz. Arama yokken ekran
+  kilitlenince kapanır, kilit açılınca gelir. Kapalı kamera kendiliğinden açılmaz.
+- Bildirimde "Kameran açık, oda seni görüyor" ve **Kamerayı kapat** düğmesi. Kural, Play beyanı:
+  [`KAMERA_ARKA_PLAN.md`](KAMERA_ARKA_PLAN.md).
+- **Telefonda denenmeli** (gerçek telefonda denenmedi):
+  - Gerçek WhatsApp sesli ve görüntülü araması, normal arama; telefon kulaktayken görüntü.
+  - Samsung ve Xiaomi'de 15 dakika arka planda; ısınma ve pil.
+  - Ekran kilidi, parmak izi ve yüzle açma; bildirim düğmesi kilit ekranında.
+  - Güzellik, filtre ve yakınlaştırma açıkken arka plan; ön ve arka kamera.

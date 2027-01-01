@@ -41,6 +41,8 @@ export type LiveKitConfig = {
   onRoomClosed?: () => Promise<void> | void;
   /** Native: my camera is about to open (its effects go on it, lib/camera-effects). */
   onCamera?: () => void;
+  /** Android: a camera of the phone was let go, and still is free a moment later (modules/similar-room-service RoomCamera). */
+  onCameraFree?: (listener: (front: boolean, still: boolean) => void) => void;
   /** Native: the room's audio keeps going in the background right now (Android foreground service, webrtc-globals). */
   backgroundAudio?: () => boolean;
   /** Native: my mic track is on (the background service then keeps the mic going too). */
@@ -60,6 +62,12 @@ export type LiveKitConfig = {
 
 /** A `dj` attribute "" that reaches me this soon after DJ modu went on is the server's older write, not a stop. */
 const DJ_SETTLE_MS = 3_000;
+
+/** What the phone tells of its camera this soon after I opened, closed or turned it is my own doing. */
+const CAM_OWN_MS = 2_000;
+/** Opened again this many times in a row, each within CAM_FINE_MS of the last: no more until I am back in the app. */
+const CAM_AGAINS = 4;
+const CAM_FINE_MS = 15_000;
 
 /** A mic that failed this long after its last failure had worked in between. */
 const MIC_FINE_MS = 20_000;
@@ -93,6 +101,13 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
   let cam: RoomCamera = { size: 360, front: true };
   let sent = cam;
   let turning = false;
+  /** When I last opened, closed or turned it: what the phone tells right after is my own doing. */
+  let camAt = 0;
+  /** Another app has my camera: no picture goes out until it is free, or I am back in the app. */
+  let camTaken = false;
+  // How often in a row it was opened again, and when last.
+  let agains = 0;
+  let againAt = 0;
   // My own `seat` writes the server hasn't echoed yet: their echo is not the owner or an admin moving me.
   let pendingSeats: { v: string; at: number }[] = [];
   const fail = (what: string, e: unknown) => cfg.onError?.(`${what}: ${e instanceof Error ? e.message : String(e)}`);
@@ -350,12 +365,14 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
     const track = r.localParticipant.getTrackPublication(Track.Source.Camera)?.track as LocalVideoTrack | undefined;
     if (!track || turning) return;
     turning = true;
+    camAt = Date.now();
     sent = cam;
     track
       .restartTrack(shot(sent))
       .catch((e) => fail('Kamera', e))
       .then(() => {
         turning = false;
+        camAt = Date.now();
         // Turned off, or the room left, while it was starting: it must not stay on.
         if (!camera || room !== r) return track.mediaStreamTrack.stop();
         if (sent.front !== cam.front) turnCam(r);
@@ -366,6 +383,8 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
     // A voice mute takes everything I send away, the camera too.
     if (on && !grant(r).canPublish) return;
     if (on) cfg.onCamera?.();
+    camTaken = false;
+    camAt = Date.now();
     const me = r.localParticipant;
     // LiveKit only unmutes a camera published before, as it was: another size or side is published anew.
     const old = on && (sent.size !== cam.size || sent.front !== cam.front) ? me.getTrackPublication(Track.Source.Camera)?.track : undefined;
@@ -373,10 +392,45 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
     const open = () => me.setCameraEnabled(on, on ? shot(sent) : undefined);
     // Turned off, or the room left, while the old one went: it stays off.
     (old ? me.unpublishTrack(old as LocalTrack).then(() => (camera && room === r ? open() : undefined)) : open()).then(
-      () => showCams(r),
+      () => {
+        camAt = Date.now();
+        showCams(r);
+      },
       (e) => fail('Kamera', e),
     );
   };
+  // Another app took my camera (a WhatsApp video call; owners, 1 Jan 2027). The voice engine says nothing and would leave my
+  // last picture frozen on the others' phones: it goes off for them, while the room goes on wanting it, and is opened anew
+  // once the phone's camera is free. Nobody leaves the room or their seat for it.
+  cfg.onCameraFree?.((front, still) => {
+    const r = room;
+    if (!r || !camera || turning || front !== sent.front) return;
+    const pub = r.localParticipant.getTrackPublication(Track.Source.Camera);
+    // One that never went out (the server refused it, the phone couldn't open it) was not taken from me.
+    if (!pub?.track) return;
+    if (still) {
+      // A camera that won't stay open isn't opened for ever: a few times, then back in the app.
+      if (Date.now() - againAt > CAM_FINE_MS) agains = 0;
+      if (++agains > CAM_AGAINS) return;
+      againAt = Date.now();
+      return camAgain(r);
+    }
+    if (camTaken || pub.isMuted || Date.now() - camAt < CAM_OWN_MS) return;
+    camTaken = true;
+    r.localParticipant.setCameraEnabled(false).then(() => showCams(r), (e) => fail('Kamera', e));
+  });
+  /** Closed first: LiveKit opens a camera again only when it had turned it off. */
+  const camAgain = (r: Room) => {
+    camTaken = true;
+    r.localParticipant.setCameraEnabled(false).then(
+      () => void (camera && room === r && camTaken && setCam(r, true)),
+      (e) => fail('Kamera', e),
+    );
+  };
+  // Back in the app, which the phone prefers to one behind it.
+  if (cfg.onCameraFree) AppState.addEventListener('change', (next) => {
+    if (next === 'active' && camTaken && camera && room) camAgain(room);
+  });
 
   // Rooms holding the phone's audio session. A left room closes only after its disconnect finishes, which can be
   // after the next room opened the session: the session stops when the last room lets go, not on every close.
