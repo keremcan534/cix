@@ -167,6 +167,7 @@ import { checkSwear } from '@/lib/swear-filter';
 import { ContactNote } from '@/components/contact-note';
 import { animById, getAnimations, isLive, isSentAnim, newAnimRequestId, playRoomAnim, sendAnimation, simulateRemoteSend, subscribeRoom } from '@/lib/animations';
 import { loadLooks, lookOf, putLook, useLooks, type Look } from '@/lib/live/looks';
+import { onCameraOffOutside, useCamAway } from '@/lib/cam-away-phone';
 import { focusCam, useRoomCams } from '@/lib/live/room-cams';
 import { giftGather } from '@/lib/gift-batch';
 import type { GlobalGift } from '@/lib/global-gift-core';
@@ -1290,12 +1291,13 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   useEffect(() => {
     camSeat.current = camAllowed;
   }, [camAllowed]);
-  // Server room: my camera goes out from a camera seat while the room is on screen and the app in front (a 1v1 call
-  // takes it); every live camera fills its seat's tile (lib/live/room-cams).
+  // Server room: my camera goes out from a camera seat while the room is on screen in the app (a 1v1 call takes it), and
+  // goes on when the app is left (lib/cam-away); every live camera fills its seat's tile (lib/live/room-cams).
   const roomCams = useRoomCams();
   const camOf = (uid: string | null) => (real && uid ? (roomCams.get(uid === 'me' ? 'me' : (toServer(uid) ?? '')) ?? null) : null);
   const camSize = cameraSize(layout);
-  const camLive = real && full && camOn && camAllowed && !callActive && session?.appState !== 'background';
+  const camWanted = real && full && camOn && camAllowed && !callActive;
+  const camLive = useCamAway(camWanted, session?.appState === 'background', session?.interruption === 'phone_call');
   useEffect(() => {
     if (real) setRoomCamera(camLive, { size: camSize, front: camFront });
   }, [real, camLive, camSize, camFront]);
@@ -1403,6 +1405,13 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     else feed.set((list) => mergeFeed(list, [m]));
   };
   usePhoneSoundEnd((text) => addMsg({ system: true, text }));
+  // "Kamerayı kapat" on the room's notification: off here too, as with the seat's own button.
+  const camOffOutside = useSteady(() => {
+    if (!camOn) return;
+    setCamOn(false);
+    addMsg({ system: true, text: `${ME.name} kamerasını kapattı` });
+  });
+  useEffect(() => onCameraOffOutside(camOffOutside), [camOffOutside]);
   // The floor's gift (onServerDance above) with this render's floor, names and chat.
   useEffect(() => {
     danceNow.current = dance;

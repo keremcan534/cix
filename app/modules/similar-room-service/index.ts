@@ -6,7 +6,8 @@ import { requireOptionalNativeModule } from 'expo';
 type BubbleAction = 'open' | 'leave';
 // bubble, canOverlay, overlaySettings and onBubble came with the room bubble (Dec 2026): an older build has none.
 // watchMics and onOtherMic came later in Dec 2026 (lib/mic-yield), watchCalls and onOutsideCall after them (lib/outside-call),
-// watchSounds and onOtherSound (lib/other-sound), notCall and onMicFailed on 30 Dec 2026.
+// watchSounds and onOtherSound (lib/other-sound), notCall and onMicFailed on 30 Dec 2026, the room camera's (lib/cam-away-phone)
+// on 1 Jan 2027.
 const native = requireOptionalNativeModule<{
   start(title: string, text: string): boolean;
   stop(): boolean;
@@ -19,9 +20,11 @@ const native = requireOptionalNativeModule<{
   notCall?(): boolean;
   watchSounds?(on: boolean): boolean;
   ownMusic?(on: boolean): boolean;
+  roomCamera?(on: boolean): boolean;
+  cameraNote?(on: boolean): boolean;
   batterySaving?(): boolean;
   appSettings?(): boolean;
-  addListener?(event: 'onBubble' | 'onOtherMic' | 'onOutsideCall' | 'onOtherSound' | 'onMicFailed', listener: (e: { action?: unknown; on?: unknown; why?: unknown }) => void): { remove(): void };
+  addListener?(event: 'onBubble' | 'onOtherMic' | 'onOutsideCall' | 'onOtherSound' | 'onMicFailed' | 'onCameraState' | 'onCameraOff' | 'onCameraFree', listener: (e: { action?: unknown; on?: unknown; why?: unknown; held?: unknown; locked?: unknown; front?: unknown }) => void): { remove(): void };
 }>('SimilarRoomService');
 
 /** This build can keep a room's audio going in the background. */
@@ -202,5 +205,59 @@ export function watchAndroidCalls(listener: (on: boolean, why?: string) => void)
     };
   } catch {
     return none;
+  }
+}
+
+/**
+ * My room camera is wanted, from now until the returned stop (lib/cam-away-phone): the room's service takes the camera type
+ * while the app is in front, so the camera may run on in the background. Tells whether it may (`held`) and whether the
+ * phone is locked, at once and on every change. An older build tells nothing: the camera goes off in the background there.
+ */
+export function watchAndroidCamera(tell: (now: { held: boolean; locked: boolean }) => void): () => void {
+  if (typeof native?.roomCamera !== 'function') return () => {};
+  try {
+    const sub = native.addListener?.('onCameraState', (e) => tell({ held: e?.held === true, locked: e?.locked === true }));
+    native.roomCamera(true);
+    return () => {
+      sub?.remove();
+      try {
+        native.roomCamera?.(false);
+      } catch {
+        // Already gone.
+      }
+    };
+  } catch {
+    return () => {};
+  }
+}
+
+/** The others see me now: the room's notification says so and offers "Kamerayı kapat". */
+export function setRoomCameraNote(on: boolean) {
+  try {
+    native?.cameraNote?.(on);
+  } catch {
+    // An older build: its notification has no such words.
+  }
+}
+
+/** "Kamerayı kapat" on the room's notification was pressed. */
+export function onRoomCameraOff(listener: () => void): () => void {
+  try {
+    const sub = native?.addListener?.('onCameraOff', () => listener());
+    return () => sub?.remove();
+  } catch {
+    return () => {};
+  }
+}
+
+/**
+ * One of the phone's cameras is used by nobody now (`front`: the one at my face). While mine should be running that means
+ * another app took it, or has just let it go (lib/livekit-engine).
+ */
+export function watchCameraFree(listener: (front: boolean) => void): void {
+  try {
+    native?.addListener?.('onCameraFree', (e) => listener(e?.front === true));
+  } catch {
+    // Not told: a camera another app took stays off until it is turned off and on, as before.
   }
 }
