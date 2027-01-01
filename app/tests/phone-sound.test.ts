@@ -4,7 +4,7 @@
 // and the owners' own rule: the mic's and the room's sound settings stay exactly as they were.
 import { afterEach, beforeEach, describe, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { register } from 'node:module';
 import { resolve } from 'node:path';
 
@@ -276,10 +276,5 @@ describe('telefon sesi: Android parçası', () => {
   test('odanın mikrofonu, telefonun sesi alınıyor diye arka planda susmaz', () => {
     const src = read('modules/similar-room-service/android/src/main/java/expo/modules/similarroomservice/OtherMics.kt');
     assert.match(src, /clientAudioSource != MediaRecorder\.AudioSource\.REMOTE_SUBMIX && it\.clientAudioSessionId !in ours/);
-  });
-
-  test('iPhone’da yok', () => {
-    assert.deepEqual(JSON.parse(read('modules/similar-phone-sound/expo-module.config.json')).platforms, ['android']);
-    assert.equal(existsSync(resolve(APP, 'modules/similar-phone-sound/ios')), false);
   });
 });

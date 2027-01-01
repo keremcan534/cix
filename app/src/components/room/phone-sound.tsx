@@ -1,6 +1,6 @@
 // Telefon sesi (lib/live/phone-sound, docs/TELEFON_SESI.md): what another app plays on this phone goes to the room. Its
 // button in the music sheet's head and its page there (components/room/room-music), and the bar every phone in the room
-// shows while someone's phone is heard. On Android 10 and newer builds only: elsewhere the button isn't there, the bar is.
+// shows while someone's phone is heard. On Android 10, iOS 27.2 and newer only: elsewhere the button isn't there, the bar is.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -11,8 +11,8 @@ import { Text } from '@/components/text';
 import { showAlert } from '@/lib/alert';
 import { message, myServerId } from '@/lib/live';
 import { djLiveGet, type DjLiveInfo } from '@/lib/live/dj-live';
-import { START_TEXT, endText, quietWatch } from '@/lib/live/phone-sound';
-import { phoneSound, usePhoneSound } from '@/lib/phone-sound';
+import { START_TEXT, quietWatch } from '@/lib/live/phone-sound';
+import { phoneEndText, phoneNotes, phoneSound, phoneSteps, usePhoneSound } from '@/lib/phone-sound';
 import { makeStyles, radius, space, useTheme } from '@/theme';
 import { phoneSoundAvailable, phoneSoundLevel } from '../../../modules/similar-phone-sound';
 
@@ -96,18 +96,6 @@ function useQuiet(on: boolean) {
   return quiet;
 }
 
-const STEPS = [
-  'Başlat’a bas. Android ekran paylaşma izni sorar, onayla. Ekranın görülmez; odaya yalnızca ses gider.',
-  'YouTube gibi bir uygulamada müziği aç. Oda arkada açık kalır.',
-  'Bitince buradan ya da bildirimden durdur.',
-];
-const NOTES = [
-  'Telefonda çalan başka videolar ve sesler de odaya gider.',
-  'Mikrofonunu kapatırsan müzik de durur.',
-  'Chrome gibi bazı uygulamalar sesini vermez; onlarda odaya ses gitmez.',
-  'Kulaklık takarsan ses odaya daha temiz gider.',
-];
-
 /** The music sheet's page. */
 export function PhoneSoundView({ room, mic, onBack, onClose, onDone }: { room: string; mic: Mic; onBack: () => void; onClose: () => void; onDone?: (text: string) => void }) {
   const s = useStyles();
@@ -178,7 +166,7 @@ export function PhoneSoundView({ room, mic, onBack, onClose, onDone }: { room: s
         ) : (
           <>
             <Text style={s.lead}>Telefonunda ne çalıyorsa odadakiler de duyar.</Text>
-            {STEPS.map((x, i) => (
+            {phoneSteps.map((x, i) => (
               <View key={x} style={s.step}>
                 <Text style={s.stepNo}>{i + 1}</Text>
                 <Text style={s.stepText}>{x}</Text>
@@ -188,7 +176,7 @@ export function PhoneSoundView({ room, mic, onBack, onClose, onDone }: { room: s
           </>
         )}
         <View style={s.notes}>
-          {NOTES.map((x) => (
+          {phoneNotes.map((x) => (
             <Text key={x} style={s.dim}>
               • {x}
             </Text>
@@ -216,7 +204,7 @@ export function usePhoneSoundEnd(tell: (text: string) => void) {
     to.current = tell;
   });
   useEffect(() => {
-    if (was.current && !st.on) endText(st).forEach((x) => to.current(x));
+    if (was.current && !st.on) phoneEndText(st).forEach((x) => to.current(x));
     was.current = st.on;
   }, [st]);
 }

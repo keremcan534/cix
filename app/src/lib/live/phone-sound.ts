@@ -1,6 +1,6 @@
 // Telefon sesi (owners, 26 Dec 2026: "telefonda çalıyorsam odaya gitsin"; docs/TELEFON_SESI.md): what other apps play on
 // the phone (YouTube…) goes to the room in my mic's track. This is the order of it: the server allows it and
-// takes the room's place for it (server/api/dj-live.mjs), Android asks the user, the voice engine moves the mic's track
+// takes the room's place for it (server/api/dj-live.mjs), the phone asks the user, the voice engine moves the mic's track
 // to music quality (lib/livekit-engine), and whichever of them ends it ends the rest. The phone's own parts are given
 // from outside (lib/phone-sound), so Node tests can run it.
 import { useSyncExternalStore } from 'react';
@@ -142,6 +142,7 @@ export const START_TEXT: Record<PhoneSoundResult, string | null> = {
   mixer: 'DJ modu açık. Önce onu kapat.',
   error: 'Telefon buna izin vermedi. Yeniden dene.',
 };
+const SYSTEM_IPHONE = 'Telefon sesi kapandı: iPhone durdurdu. Yeniden açabilirsin.';
 const END_TEXT: Record<PhoneSoundEnd | DjStop, string> = {
   user: 'Telefon sesi kapandı.',
   system: 'Telefon sesi kapandı: telefon kilitlendi ya da Android durdurdu. Yeniden açabilirsin.',
@@ -151,7 +152,38 @@ const END_TEXT: Record<PhoneSoundEnd | DjStop, string> = {
   room: 'Odadan çıktığın için telefon sesi kapandı.',
 };
 /** What the room says to me when it has ended, by itself or by me. */
-export const endText = (s: PhoneSoundState) => (s.micOff ? [END_TEXT[s.ended ?? 'user'], 'Mikrofonun da kapandı.'] : [END_TEXT[s.ended ?? 'user']]);
+export const endText = (s: PhoneSoundState, iphone = false) => {
+  const why = iphone && s.ended === 'system' ? SYSTEM_IPHONE : END_TEXT[s.ended ?? 'user'];
+  return s.micOff ? [why, 'Mikrofonun da kapandı.'] : [why];
+};
+
+/** The page's words: the same page on both phones, only what the phone itself asks and shows differs. */
+export const STEPS = {
+  android: [
+    'Başlat’a bas. Android ekran paylaşma izni sorar, onayla. Ekranın görülmez; odaya yalnızca ses gider.',
+    'YouTube gibi bir uygulamada müziği aç. Oda arkada açık kalır.',
+    'Bitince buradan ya da bildirimden durdur.',
+  ],
+  ios: [
+    'Başlat’a bas. iPhone ekran paylaşma izni sorar, onayla. Ekranın görülmez; odaya yalnızca ses gider.',
+    'YouTube gibi bir uygulamada müziği aç. Oda arkada açık kalır.',
+    'Bitince buraya dönüp durdur.',
+  ],
+};
+export const NOTES = {
+  android: [
+    'Telefonda çalan başka videolar ve sesler de odaya gider.',
+    'Mikrofonunu kapatırsan müzik de durur.',
+    'Chrome gibi bazı uygulamalar sesini vermez; onlarda odaya ses gitmez.',
+    'Kulaklık takarsan ses odaya daha temiz gider.',
+  ],
+  ios: [
+    'Telefonda çalan başka videolar ve sesler de odaya gider.',
+    'Mikrofonunu kapatırsan müzik de durur.',
+    'Bazı uygulamalar sesini vermez; onlarda odaya ses gitmez.',
+    'Kulaklık takarsan ses odaya daha temiz gider.',
+  ],
+};
 
 /** Below this nothing is heard: no app plays, or it doesn't give its sound. */
 const SILENT = 0.001;

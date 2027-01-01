@@ -1,5 +1,8 @@
-// Telefon sesi on this phone: lib/live/phone-sound with the real server, the Android module and the voice engine.
-import { createPhoneSound, usePhoneSoundState } from '@/lib/live/phone-sound';
+// Telefon sesi on this phone: lib/live/phone-sound with the real server, the phone's own module and the voice
+// engine, and the words that fit this phone (the page itself is the same on both).
+import { Platform } from 'react-native';
+
+import { createPhoneSound, endText, NOTES, STEPS, usePhoneSoundState, type PhoneSoundState } from '@/lib/live/phone-sound';
 import { djLiveSet, djState, onDjState } from '@/lib/live/dj-live';
 import { getSession, setDjMode, setMicWant } from '@/lib/room-session';
 
@@ -12,4 +15,8 @@ export const phoneSound = createPhoneSound({
   here: () => getSession().session?.roomId ?? null,
   micOff: () => setMicWant(false),
 });
+const IPHONE = Platform.OS === 'ios';
+export const phoneSteps = STEPS[IPHONE ? 'ios' : 'android'];
+export const phoneNotes = NOTES[IPHONE ? 'ios' : 'android'];
+export const phoneEndText = (s: PhoneSoundState) => endText(s, IPHONE);
 export const usePhoneSound = () => usePhoneSoundState(phoneSound);

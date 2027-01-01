@@ -19,8 +19,10 @@
         "ITSAppUsesNonExemptEncryption": false,
         "NSSupportsLiveActivities": true,
         "UIBackgroundModes": [
-          "audio"
+          "audio",
+          "screen-capture"
         ],
+        "NSScreenCaptureUsageDescription": "Odada telefonunda çalan müziği paylaşabilmen için ekran paylaşma iznine ihtiyacımız var. Ekranın kaydedilmez ve gösterilmez; odaya yalnız ses gider.",
         "LSSupportsOpeningDocumentsInPlace": false,
         "CFBundleDocumentTypes": [
           {

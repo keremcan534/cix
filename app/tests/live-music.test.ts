@@ -161,7 +161,7 @@ describe('odanın saati', () => {
     assert.doesNotMatch(src.slice(src.indexOf('export function LiveMusicSheet'), src.indexOf('const lengthOf')), /Platform\.OS/);
     assert.doesNotMatch(phone, /Platform\.OS/);
     const cfg = path.resolve(import.meta.dirname, '../modules/similar-phone-sound/expo-module.config.json');
-    assert.deepEqual(JSON.parse(fs.readFileSync(cfg, 'utf8')).platforms, ['android']);
+    assert.deepEqual(JSON.parse(fs.readFileSync(cfg, 'utf8')).platforms, ['apple', 'android']);
     // Closed at first and again each time the sheet opens (iPhone keeps a closed sheet's state).
     assert.match(src, /const \[volumes, setVolumes\] = useState\(false\);/);
     assert.match(src, /if \(was !== visible\) \{\n\s+setWas\(visible\);\n\s+setVolumes\(false\);/);
