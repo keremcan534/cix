@@ -115,6 +115,16 @@ export async function endOutput() {
   await AudioSession.selectAudioOutput('default').catch(() => {});
 }
 
+/**
+ * A voice message was recorded while a room was open (lib/room-take). iPhone: the recorder left its own audio settings; the
+ * room's are set again, so its voices stay on the speaker or the headset as before. My mic, when it opens next, brings the
+ * talking ones itself. In a call the audio is the call's.
+ */
+export async function roomAudioBack() {
+  if (Platform.OS !== 'ios' || !voiceAudio.has('room') || voiceAudio.has('call')) return;
+  await iosNow(false);
+}
+
 // Android stops the app's timers in the background unless a headless task runs. The room service holds this one for as
 // long as it runs (SimilarRoomServiceModule), so a call keeps beating and a room can reconnect while the app is away.
 if (Platform.OS === 'android') AppRegistry.registerHeadlessTask('SimilarKeepAlive', () => () => new Promise<void>(() => {}));

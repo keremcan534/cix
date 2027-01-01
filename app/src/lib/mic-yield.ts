@@ -19,6 +19,8 @@
 // - On screen nothing changes: the mic is ours, and off/on stays instant.
 // - An outside call goes on (lib/outside-call, 27 Dec 2026): the recording stops, on screen or not, until it is over; else
 //   whoever I talk to on WhatsApp could hear nothing. An app's call is one only while ours is away (30 Dec 2026).
+// - I record a voice message in our app while in a room (lib/room-take, 1 Jan 2027): the recording for the room stops until
+//   it is over, on both phones, so the message has the microphone to itself.
 // - The phone couldn't open the mic, or it stopped by itself (Android): let go and taken again until
 //   it opens, only on screen.
 
@@ -32,6 +34,8 @@ export type MicHold = {
   others: boolean;
   /** A phone or WhatsApp call goes on. iPhone hands the mic to the call itself. */
   call?: boolean;
+  /** A voice message of mine is being recorded in our app. */
+  recording?: boolean;
 };
 
 /** Another app's recording ended: ours starts again this much later (a second voice note often follows at once). */
@@ -41,7 +45,8 @@ export const MIC_BACK_MS = 1_000;
 export const micAgainMs = (tries: number) => Math.min(1_000 * 2 ** tries, 8_000);
 
 /** Whether the phone should record for the room now; `now`: whether it does. */
-export function micHeld({ platform, away, want, others, call }: MicHold, now: boolean): boolean {
+export function micHeld({ platform, away, want, others, call, recording }: MicHold, now: boolean): boolean {
+  if (recording) return false;
   if (call && platform === 'android') return false;
   // Off: let go in the background; on screen it is left as it is (let go stays let go until the mic is turned on).
   if (!want) return away ? false : now;

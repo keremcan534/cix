@@ -38,8 +38,8 @@ export function takeEnd({ heldMs, ms, cut }: Pick<TakeEnd, 'heldMs' | 'ms' | 'cu
   return heldMs - ms > LATE_MS ? 'cut' : 'short';
 }
 
-/** `ready` sets the phone's audio mode (lib/audio-mode mixWithVoices) before each beginning. */
-export function createTake(rec: TakeRecorder, ready: () => void, now: () => number = Date.now) {
+/** `ready` sets the phone's audio mode (lib/audio-mode mixForTake) before each beginning. */
+export function createTake(rec: TakeRecorder, ready: () => void | Promise<void>, now: () => number = Date.now) {
   let pressed = 0;
   let begun = 0;
   let tries = 0;
@@ -50,7 +50,7 @@ export function createTake(rec: TakeRecorder, ready: () => void, now: () => numb
 
   const begin = async () => {
     tries += 1;
-    ready();
+    await ready();
     await rec.prepareToRecordAsync();
     if (over) return;
     rec.record();

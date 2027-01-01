@@ -12,13 +12,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '@/components/text';
 import { Button } from '@/components/ui';
 import { showAlert } from '@/lib/alert';
-import { mixWithVoices } from '@/lib/audio-mode';
+import { mixForTake, mixWithVoices } from '@/lib/audio-mode';
 import { useClip } from '@/lib/clip-player';
-import { tellCut } from '@/lib/voice-cut';
-import { createTake, takeEnd, type Take } from '@/lib/voice-take';
+import { tellCut, tellLeft } from '@/lib/voice-cut';
+import { takeEnd, type Take } from '@/lib/voice-take';
 import { tapHaptic } from '@/lib/haptics';
 import { useHushRoom } from '@/lib/other-sound';
-import { getSession } from '@/lib/room-session';
+import { createRoomTake, useLeaveInRoom } from '@/lib/room-take';
 import { VOICE_MAX_MS, VOICE_MIN_MS, recordingLeft, voiceBars, voiceClock, type VoiceIntro } from '@/lib/voice-intro-core';
 import { makeStyles, SCRIM, useTheme } from '@/theme';
 import { inTone } from '@/lib/tone';
@@ -120,6 +120,8 @@ function RecorderBody({ current, onClose, save, remove }: { current: VoiceIntro 
   const [busy, setBusy] = useState(false);
   const stopping = useRef(false);
   const take = useRef<Take | null>(null);
+  const gone = useRef(false);
+  const starting = useRef(false);
 
   const stop = async () => {
     if (phase.at !== 'recording' || stopping.current || !take.current) return;
@@ -160,33 +162,44 @@ function RecorderBody({ current, onClose, save, remove }: { current: VoiceIntro 
   }, [phase.at]);
 
   // Closing in the middle of a recording ends it.
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
       void take.current?.stop();
-    },
-    [],
-  );
+    };
+  }, []);
+  useLeaveInRoom(phase.at === 'recording', () => {
+    const t = take.current;
+    if (!t || stopping.current) return;
+    take.current = null;
+    void t.stop();
+    setPhase({ at: 'idle' });
+    tellLeft();
+  });
 
   const start = async () => {
     tapHaptic();
     if (Platform.OS === 'web') return showAlert('Telefonda kaydedilir', 'Ses tanıtımını uygulamadan, telefonunla kaydet.');
-    // The room holds the microphone: recording beside it would cut voices or the room's own sound.
-    const room = getSession().session;
-    if (room && room.status !== 'ended') return showAlert('Odadasın', 'Odadayken ses kaydı yapılamaz. Önce odadan çık, sonra kaydet.');
-    // A call holds it the same way (on iPhone recording beside it took the call's sound to the earpiece or failed).
-    if (voiceAudio.held() > 0) return showAlert('Görüşmedesin', 'Görüşme sürerken ses kaydı yapılamaz. Görüşme bitince kaydet.');
+    // In a room it works (lib/room-take). A call holds the microphone (on iPhone recording beside it took the call's sound to the earpiece or failed).
+    if (voiceAudio.has('call')) return showAlert('Görüşmedesin', 'Görüşme sürerken ses kaydı yapılamaz. Görüşme bitince kaydet.');
     const perm = await requestRecordingPermissionsAsync().catch(() => null);
     if (!perm?.granted)
       return showAlert('Mikrofon izni gerekli', 'Ses tanıtımı kaydetmek için mikrofon izni ver.', [
         { text: 'Vazgeç', style: 'cancel' },
         { text: 'Ayarları aç', onPress: () => void Linking.openSettings() },
       ]);
-    const t = createTake(recorder, mixWithVoices);
+    if (starting.current) return;
+    starting.current = true;
+    const t = createRoomTake(recorder, mixForTake);
     try {
       await t.start();
+      if (gone.current) return void t.stop();
       take.current = t;
     } catch {
       return showAlert('Kayıt başlamadı', 'Mikrofon şu an kullanılamıyor. Başka bir uygulama kullanıyorsa kapatıp tekrar dene.');
+    } finally {
+      starting.current = false;
     }
     setElapsed(0);
     setPhase({ at: 'recording', started: Date.now() });

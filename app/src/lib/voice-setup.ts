@@ -9,7 +9,7 @@ import { watchSounds } from '@/lib/other-sound';
 import { watchOutsideCalls } from '@/lib/outside-call';
 import { watchRoomBattery } from '@/lib/room-battery';
 import { engineEvent, getSession, phoneCall, setEngine, watchSession } from '@/lib/room-session';
-import { audioInBackground, checkCallMode, ensureWebRtc, holdAudio, micStarted, releaseAudio } from '@/lib/webrtc-globals';
+import { audioInBackground, checkCallMode, ensureWebRtc, holdAudio, micStarted, releaseAudio, roomAudioBack } from '@/lib/webrtc-globals';
 import { watchMicFailures, watchOtherMics } from '../../modules/similar-room-service';
 
 export function setupVoice(name: () => string) {
@@ -59,6 +59,7 @@ export function setupVoice(name: () => string) {
       onMicStarted: micStarted,
       shareMic: watchOtherMics,
       onMicFailed: watchMicFailures,
+      onRecorded: roomAudioBack,
     }),
   );
 }

@@ -62,6 +62,8 @@ export type RoomSession = {
    *  never "the connection dropped", and nothing on screen is a stale copy of what was loaded. */
   everConnected: boolean;
   miniHidden: boolean;
+  /** I record a voice message now (voiceTake); `interruption` is 'focus_loss' meanwhile. */
+  recording?: boolean;
 };
 export type Notice = { id: number; text: string; tone: 'info' | 'warn' };
 type State = {
@@ -103,6 +105,8 @@ let pendingLeave: (() => void) | null = null;
 let outsideCall = false;
 /** What I listen to beside the room now (audioFocus): kept apart from the session too. */
 const besides = new Set<string>();
+/** Those of them that are my own voice recordings (voiceTake). */
+const takes = new Set<string>();
 /** Between two rooms the engine keeps the last room's silence, so nothing is heard on the way out. */
 let lastSoundOff = false;
 
@@ -238,6 +242,7 @@ function start(roomId: string, info: { title: string; cover: string; via?: strin
     reconnectAttempt: 0,
     everConnected: false,
     miniHidden: false,
+    recording: takes.size > 0,
   };
   // Came following someone from their profile: this visit's first voice token names them (lib/follow-room).
   wantVia(roomId, info.via);
@@ -303,8 +308,9 @@ export function reportRoomState(roomId: string, p: Partial<Pick<RoomSession, 'se
   const s = state.session;
   if (!s || s.roomId !== roomId || s.status === 'ended') return;
   if ((Object.keys(p) as (keyof typeof p)[]).every((k) => s[k] === p[k])) return;
-  // Taken off the mic during an outside call: the call's end must not open it, nor a later mic (owners, 27 Dec 2026).
-  const takenOff = p.seated === false && s.seated && onOutsideCall(s);
+  // Taken off the mic during an outside call or while I record a message: its end must not open it, nor a later mic
+  // (owners, 27 Dec 2026).
+  const takenOff = p.seated === false && s.seated && (onOutsideCall(s) || !!s.recording);
   patchSession(takenOff ? { ...p, micWant: false } : p);
 }
 export function setMicWant(on: boolean) {
@@ -559,6 +565,22 @@ export function audioFocus(gone: boolean, who = 'phone') {
     resyncVolume();
   }
 }
+/**
+ * I record a voice message (lib/room-take; owners, 1 Jan 2027): the room as while I listen to one, and the phone stops
+ * recording for the room too. Resolves once the microphone is free for the message. What I asked for with the mic button
+ * isn't touched: after it a mic that was on is on again, one that was off stays off.
+ */
+export function voiceTake(on: boolean, who: string): Promise<void> {
+  if (on) takes.add(who);
+  else takes.delete(who);
+  const recording = takes.size > 0;
+  // Before the mic is wanted again: the engine lets the phone record first.
+  const free = engine.setRecording?.(recording) ?? Promise.resolve();
+  const s = state.session;
+  if (s && s.status !== 'ended' && !!s.recording !== recording) patchSession({ recording });
+  audioFocus(on, who);
+  return free;
+}
 export function setRoute(route: AudioRoute) {
   const s = state.session;
   if (!s || s.route === route) return;
@@ -641,6 +663,7 @@ export function holdForCall(on: boolean) {
 export function resetSession() {
   outsideCall = false;
   besides.clear();
+  takes.clear();
   callHold = false;
   lastSoundOff = false;
   volume = 1;
