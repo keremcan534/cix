@@ -67,6 +67,8 @@ export interface AudioEngine {
   setPlaybackVolume?(volume: number): void;
   /** My camera in a Video layout's camera seat (görüntülü yuva); engines without real media skip it. */
   setCamera?(on: boolean, camera?: RoomCamera): void;
+  /** iPhone holds my camera back, or gives it back (lib/camera-hold): it stays on, its picture waits. */
+  setCameraTaken?(on: boolean): void;
   stats(): EngineStats;
 }
 

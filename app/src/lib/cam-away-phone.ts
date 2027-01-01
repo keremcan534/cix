@@ -1,9 +1,10 @@
 // lib/cam-away on this phone: what its module tells (may the camera run in the background, is the phone locked), and the
-// room's answer. Android: modules/similar-room-service (RoomCamera.kt). iPhone: none yet (lib/cam-away IOS_CAM_AWAY).
+// room's answer. Android: modules/similar-room-service (RoomCamera.kt). iPhone: lib/cam-away-ios.
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Platform } from 'react-native';
 
 import { camAwayOn, camStays } from '@/lib/cam-away';
+import { watchIosCamera } from '@/lib/cam-away-ios';
 import { roomCameraOn, useRoomCams } from '@/lib/live/room-cams';
 import { onRoomCameraOff, setRoomCameraNote, watchAndroidCamera } from '../../modules/similar-room-service';
 
@@ -25,7 +26,7 @@ const subscribe = (l: () => void) => {
 };
 
 /** Each platform's watch: from the call until the returned stop, tells at once and on every change. */
-const WATCH: Record<string, Watch | undefined> = { android: watchAndroidCamera };
+const WATCH: Record<string, Watch | undefined> = { android: watchAndroidCamera, ios: watchIosCamera };
 
 /** Called while my camera is wanted, with the app in front: Android lets a camera service begin only then. */
 export function holdCamera(): () => void {

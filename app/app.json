@@ -19,7 +19,8 @@
         "ITSAppUsesNonExemptEncryption": false,
         "NSSupportsLiveActivities": true,
         "UIBackgroundModes": [
-          "audio"
+          "audio",
+          "voip"
         ],
         "LSSupportsOpeningDocumentsInPlace": false,
         "CFBundleDocumentTypes": [

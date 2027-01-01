@@ -17,9 +17,9 @@
 // (camAwayOn) and the phone's word that it will let the camera run in the background NOW (`held`), so an older build, a
 // refused permission or a refused service behaves as before.
 //
-// iPHONE: off until its own native part is in. To turn it on: IOS_CAM_AWAY = true here, and a watch for 'ios' in
-// lib/cam-away-phone that tells { held, locked }.
-export const IOS_CAM_AWAY: boolean = false;
+// iPHONE: only with the small floating window iOS asks for; closed there, the camera is off until the return
+// (lib/cam-away-ios). IOS_CAM_AWAY = false makes every iPhone behave as before.
+export const IOS_CAM_AWAY: boolean = true;
 
 export type CamAway = {
   /** This phone keeps a camera running in the background. */

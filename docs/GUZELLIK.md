@@ -56,6 +56,7 @@ Bir kare: kamera → `cpp/` motoru → (Android'de maske) → LiveKit. Aynı C++
   hazır setlerin sayıları da (`beauty-core.ts` `SETS`) ona göre ayarlanır ki setler doğal kalsın.
 - Ayar eklemek: `sb_params.h` ve `beauty-core.ts` `ENGINE_ORDER` listelerinin **sonuna** (sıra değişirse eski ayarlar karışır; `tests/beauty.test.ts` bakar),
   simge `scripts/beauty-icons.mjs`.
+- iPhone'da oda kamerası arka plandayken güzellik ve yakınlaştırma: `docs/KAMERA_ARKA_PLAN_IPHONE.md`.
 - Kamera etkilerini takan yer: `app/src/lib/camera-effects.ts`; kamera açıldığı an, ilk kare gitmeden.
 
 ## Bilgisayarda deneme
