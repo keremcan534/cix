@@ -101,7 +101,7 @@ export type Overview = {
   perms: string[];
   /** Sub-agencies by name only for me (server subsHidden, 22 Nov 2026); an older server sends none. */
   subsHidden?: boolean;
-  counts: { streamers: number; active: number; subs: number; active_subs: number; pending_subs: number; sub_streamers: number; pending_requests: number; pending_transfers: number };
+  counts: { streamers: number; active: number; subs: number; active_subs: number; pending_subs: number; sub_streamers: number; pending_requests: number; /** Leave requests still to answer, counted in pending_requests too; absent from an older server (agency-leave-view waitingLeaves). */ pending_leaves?: number; pending_transfers: number };
   rate: RateView;
   earnings: {
     today: number;

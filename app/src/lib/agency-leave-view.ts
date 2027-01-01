@@ -25,3 +25,11 @@ export function checkNote(raw: string): { note: string | null } | { error: strin
 
 const n = (v: number) => v.toLocaleString('tr-TR');
 export const feeText = (fee: number) => `${n(fee)} elmas`;
+
+/** Where a streamer stands: no open request (she may ask), one waiting for the agency, or a fee to pay. */
+export function leaveStep(leave: { status: string } | null): 'ask' | 'waiting' | 'pay' {
+  return leave?.status === 'pending' ? 'waiting' : leave?.status === 'awaiting_payment' ? 'pay' : 'ask';
+}
+
+/** Leave requests the agency still has to answer: its office shows them in red. An older server sends none. */
+export const waitingLeaves = (counts: { pending_leaves?: number } | undefined) => counts?.pending_leaves ?? 0;
