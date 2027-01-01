@@ -135,7 +135,7 @@ export const redact = (s) =>
 // --- Which replies are thrown away --------------------------------------------------------------------------------
 // Nobody looked at the account and nothing was done on it, so a reply that says so, or promises it, is not shown.
 const PROMISE =
-  /(?:^| )(?:iade(?:n|niz)? (?:et|ed|yap|al|onay)|iadeniz|(?:yukle|ekle|tanimla|yatir)(?:dik|dim|yoruz|yecegiz|ndi(?!yse|g)|necek|diler)|gonder(?:dik|dim|iyoruz|ecegiz|ildi(?!yse|g))|(?:ban|ceza|kisitlama|yasak)\p{L}* (?:kaldir|kalk|ac)|hesab\p{L}* (?:incele|bakt|actik|actim|onayla|kontrol et)|islem\p{L}* (?:ettik|yaptik|onaylandi|tamamlandi)|garanti|soz ver|telafi|hediye ed)/u;
+  /(?:^| )(?:iade(?:n|niz)? (?:et|ed|yap|al|onay)|iadeniz|(?:yukle|ekle|tanimla|yatir)(?:dik(?!ce)|dim|yoruz|yecegiz|ndi(?!yse|g)|necek|diler)|gonder(?:dik(?!ce)|dim|iyoruz|ecegiz|ildi(?!yse|g))|(?:ban|ceza|kisitlama|yasak)\p{L}* (?:kaldir|kalk|ac)|hesab\p{L}* (?:incele|bakt|actik|actim|onayla|kontrol et)|islem\p{L}* (?:ettik|yaptik|onaylandi|tamamlandi)|garanti|soz ver|telafi|hediye ed)/u;
 const digitsOf = (s) => (s.match(/\d[\d.,]*/g) ?? []).map((x) => x.replace(/\D/g, '')).filter((x) => x.length > 1);
 
 /**
