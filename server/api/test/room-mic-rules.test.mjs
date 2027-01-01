@@ -273,7 +273,7 @@ const packetsOf = (room, from) =>
     .map((c) => JSON.parse(Buffer.from(c.body.data, 'base64').toString()));
 
 describe('Taçlı 1. koltuk (14 Ara 2026)', () => {
-  test('herkes oturur; sahip gelince oturan boş mikrofona, boş yoksa Balkona geçer ve haber alır', async () => {
+  test('herkes oturur; sahip koltuğa kendi dokununca oturan boş mikrofona, boş yoksa Balkona geçer ve haber alır', async () => {
     const owner = await signUp('Taç Sahip');
     const guest = await signUp('Taç Misafir');
     const other = await signUp('Taç Öteki');
@@ -287,7 +287,7 @@ describe('Taçlı 1. koltuk (14 Ara 2026)', () => {
     // Someone else than the owner: full is full.
     await refused(call('POST', '/api/rooms/seat', { room, action: 'take', seat: 0 }, other.session), 409, /dolu/);
 
-    // The owner comes: the guest goes to the free mic the owner's phone asked for.
+    // The owner taps it: the guest goes to the free mic the owner's phone asked for.
     let from = lkCalls.length;
     assert.equal((await ok(call('POST', '/api/rooms/seat', { room, action: 'take', seat: 0, bump: 2 }, owner.session), 'sahip')).seat, 0);
     assert.deepEqual([onMic(room, 0), seatOf(room, guest)], [[owner.user.id], '2']);

@@ -150,19 +150,20 @@ export const canManageStage = (roomId: string, actorId: string) => stagePermissi
 /**
  * Where the people beyond a smaller capacity go (`seat` null: the Balkon), in the order to move them; the same rule as
  * the server's (server/api/seat-settle-rules.mjs fitPlan, owners, 22 Dec 2026). The layout always changes: the owner
- * beyond it goes to mic 1, which every layout has, and whoever sits there makes way; everyone else goes to a free,
- * unlocked mic in order (mic 1 last and only when `crown`: lib/crown-seat, the owner doesn't keep it), or to the Balkon.
- * Empty: nobody sits beyond it.
+ * beyond it goes to mic 1 when it is empty, else to the lowest free mic (whoever sits on mic 1 stays; that one makes way
+ * only when no mic is free); everyone else goes to a free, unlocked mic in order (mic 1 last and only when `crown`:
+ * lib/crown-seat, the owner doesn't keep it), or to the Balkon. Empty: nobody sits beyond it.
  */
 export function planInside(seats: (string | null)[], locked: number[], capacity: number, hostId: string, crown = false): { uid: string; seat: number | null }[] {
   const beyond = seats.slice(capacity).filter((uid): uid is string => !!uid);
   const ownerOut = beyond.includes(hostId);
   const free = Array.from({ length: capacity }, (_, i) => i).filter((i) => i > 0 && !seats[i] && !locked.includes(i));
   if (!ownerOut && crown && !seats[0] && !locked.includes(0)) free.push(0);
+  const ownerTo = ownerOut && seats[0] ? (free.shift() ?? 0) : 0;
   const give = (uid: string) => ({ uid, seat: free.shift() ?? null });
   return [
-    ...(ownerOut && seats[0] ? [give(seats[0])] : []),
-    ...(ownerOut ? [{ uid: hostId, seat: 0 }] : []),
+    ...(ownerOut && seats[0] && ownerTo === 0 ? [give(seats[0])] : []),
+    ...(ownerOut ? [{ uid: hostId, seat: ownerTo }] : []),
     ...beyond.filter((uid) => uid !== hostId).map(give),
   ];
 }

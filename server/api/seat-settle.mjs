@@ -11,21 +11,22 @@
 // claim one mic, keeps one and writes the others off it (`seat` ""), in the room's seat turn; whoever sits on a locked
 // mic comes off it too (14 Dec 2026: their phone showed them seated, every other phone the lock and them in the Balkon). Their phone follows the
 // server's write, as for an admin's "Mikrofondan indir" (app lib/livekit-engine seatFromServer): this needs no new app.
-// Who keeps it: the room owner on mic 0 (the one there goes to a free mic: seat-settle-rules.mjs crownBumpSeat); else whoever the server last knew alone on it (sat there first, or was given
-// it by the server: noteSeat); else, as every phone draws it (app lib/live/seat-claims), the one whose mic is on, then
-// who came into the room first, then the lower id.
+// Who keeps it: whoever the server last knew alone on it (sat there first, or was given it by the server: noteSeat);
+// else, as every phone draws it (app lib/live/seat-claims), the one whose mic is on, then who came into the room first,
+// then the lower id. The room owner has no priority on mic 0 (owner, 1 Jan 2027: coming into the room they took whoever
+// sat there off it, camera and all): their phone writing it over someone puts them on a free mic instead.
 //
 // Someone who dropped out during an outside call (call-hold.mjs) writes their old mic again when they are back. Still
 // empty, it is theirs. Taken meanwhile, whoever sits there stays and they go to a free mic, the Balkon only when there
 // is none (owners, 31 Dec 2026; before, the mic was refused to everyone while every phone drew it empty).
 import { HOLD_MS, callersOf, onCall } from './call-hold.mjs';
 import { db, env } from './core.mjs';
-import { listVoiceRooms, roomPacket, voiceParticipantsDetail, writeSeat } from './live.mjs';
+import { listVoiceRooms, voiceParticipantsDetail, writeSeat } from './live.mjs';
 import { sweepMicGuests } from './mic-guests.mjs';
 import { rulesOf } from './room-rules.mjs';
 import { inTurn, unlockCrown } from './rooms.mjs';
 import { roomRights } from './sanctions.mjs';
-import { crownBumpSeat, freeMic, layoutMics, seatClashes } from './seat-settle-rules.mjs';
+import { freeMic, layoutMics, seatClashes } from './seat-settle-rules.mjs';
 
 const ROOM = /^oda-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 
@@ -83,7 +84,7 @@ export async function settleRoom(name) {
     return 0;
   }
   const known = holders.get(name) ?? new Map();
-  // The mics the server knew before this look (where the owner sat before they wrote themself onto mic 0).
+  // The mics the server knew before this look (where the owner sat before they wrote themself onto another).
   const before = new Map(known);
   // Who sits alone on a mic now is its holder from here on; a mic nobody claims has none.
   const claims = new Map();
@@ -132,19 +133,17 @@ export async function settleRoom(name) {
     }
     const taken = new Set();
     const back = droppedOf(name);
-    for (const [seat, [keep, ...rest]] of seatClashes(now ?? [], holders.get(name) ?? known, owner, back)) {
+    for (const [seat, [keep, ...rest]] of seatClashes(now ?? [], holders.get(name) ?? known, back)) {
       for (const id of rest) {
         try {
-          // The owner came back to their crowned mic (their phone wrote it itself): the one there goes to a free mic,
-          // as with the server's own take (rooms.mjs ownerBump), the Balkon only when none is known free.
-          const crown = seat === 0 && keep === owner;
           let to = null;
-          if (crown) {
-            const ownerWas = [...before].find(([s, who]) => who === owner && s !== 0)?.[0] ?? null;
-            to = crownBumpSeat(now ?? [], lockedNow, ownerWas, taken);
-          } else if (back.has(id) && (await roomRights(m[1], id)).mic) {
-            // Back from an outside call, their mic taken meanwhile: a free one, as if they had never left.
-            to = freeMic(now, id, { mics: layoutMics(room?.layout_id), classic: room?.mic_count, locked: lockedNow, taken, kept: rulesOf(room?.rules).ownerSeatOnly });
+          if (id === owner || (back.has(id) && (await roomRights(m[1], id)).mic)) {
+            // Back from an outside call, their mic taken meanwhile: a free one, as if they had never left. The room
+            // owner too, whose own phone wrote a mic someone sits on (an older app, opening the room): the one they
+            // came from while it is free.
+            const was = id === owner ? [...before].find(([s, who]) => who === owner && s !== seat)?.[0] : undefined;
+            const wasFree = was !== undefined && !lockedNow.has(was) && !taken.has(was) && !(now ?? []).some((p) => p.seat === was);
+            to = wasFree ? was : freeMic(now, id, { mics: layoutMics(room?.layout_id), classic: room?.mic_count, locked: lockedNow, taken, kept: rulesOf(room?.rules).ownerSeatOnly });
           }
           let done = await writeSeat(name, id, to);
           if (!done && to !== null) done = await writeSeat(name, id, (to = null));
@@ -154,7 +153,6 @@ export async function settleRoom(name) {
             taken.add(to);
             noteSeat(name, id, to);
           }
-          if (crown) await roomPacket(name, { type: 'ownerSeat', user: id, seat: to });
         } catch (e) {
           console.error('seat settle', name, String(e).slice(0, 200));
         }

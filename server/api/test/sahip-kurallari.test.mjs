@@ -3,10 +3,11 @@
 //
 // 1. Mikrofonda AFK never takes the room owner, the Patron koltuğu's holder or the owner of an approved agency off a
 //    mic (owners, 13 Dec 2026: "Ajans sahipleri mikten düşmesin"), on any mic, the crowned mic 1 (seat 0) included.
-// 2. The room owner coming back to the crowned mic 1 moves whoever sits there to a free mic, the Balkon only when no
-//    free mic is known; this is not AFK, and it holds for agency owners too (14 Dec 2026). Owners, 15 Dec 2026: agency
-//    owners on mic 1 went to the Balkon each time the owner came in, never on mic 2: "bir yeri yaparken niye bu temel
-//    kural gözden kaçıyor".
+// 2. The room owner coming into the room takes nobody off a mic, the crowned mic 1 (seat 0) included (owner, 1 Jan 2027:
+//    "Oda sahibi odaya girince 1. koltukta oturan kişiyi kameradan micten atıyor.. şu 1. koltuk takıntını artık düzelt";
+//    this replaces 14-15 Dec 2026, when whoever sat there made way). Mic 1 empty: the owner sits there; taken: on
+//    another free mic, the Balkon when there is none. Only the owner's own tap on it ("Koltuğuma geç") moves the one
+//    there, to a free mic, the Balkon only when none is.
 // 3. Nobody stays on a locked mic (14 Dec 2026), agency owners included: a lock is the room staff's decision, not AFK.
 //    Except the room owner on their own crowned mic 1: their sitting there lifts its lock (owners, 15 Dec 2026: mic 1
 //    could be locked but an older app had no way to unlock it).
@@ -17,7 +18,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 
 import { afkExempt, afkSeatAction } from '../afk-seat-rules.mjs';
-import { crownBumpSeat, seatClashes } from '../seat-settle-rules.mjs';
+import { fitPlan, seatClashes } from '../seat-settle-rules.mjs';
 import { rnd, startApi } from './harness.mjs';
 
 const SEATS = Array.from({ length: 15 }, (_, i) => i);
@@ -38,18 +39,21 @@ describe('Değişmez sahip kuralları: kural (sunucusuz)', () => {
       assert.equal(asleep('kisi', seat, 56), 'warn');
     });
 
-  test('sahip 1. koltuğu geri alınca oradaki kişi bir mikrofona: bildiği boş mikrofon, yoksa Balkon', () => {
-    const p = (identity, seat) => ({ identity, seat, joinedAt: 1, micOn: false });
-    // The owner (their phone wrote seat 0 itself) wins mic 0, wherever the agency owner sat first.
-    assert.deepEqual(seatClashes([p('ajans', 0), p('sahip', 0)], new Map([[0, 'ajans']]), 'sahip').get(0), ['sahip', 'ajans']);
-    // The mic the owner left.
-    assert.equal(crownBumpSeat([p('ajans', 0), p('sahip', 0), p('x', 1)], new Set(), 4), 4);
-    // Else the lowest free one below the highest mic in use (it exists), never a locked one.
-    assert.equal(crownBumpSeat([p('ajans', 0), p('sahip', 0), p('x', 1), p('y', 5)], new Set([2])), 3);
-    assert.equal(crownBumpSeat([p('ajans', 0), p('sahip', 0), p('y', 5)], new Set(), null, new Set([1])), 2);
-    // No mic known to be free: the Balkon.
-    assert.equal(crownBumpSeat([p('ajans', 0), p('sahip', 0)]), null);
-    assert.equal(crownBumpSeat([p('ajans', 0), p('sahip', 0), p('x', 1), p('y', 2)], new Set(), 2), null);
+  test('sahip 1. koltuktakinin üstüne yazarsa oturan kalır', () => {
+    const p = (identity, seat, joinedAt = 1, micOn = false) => ({ identity, seat, joinedAt, micOn });
+    assert.deepEqual(seatClashes([p('ajans', 0), p('sahip', 0)], new Map([[0, 'ajans']])).get(0), ['ajans', 'sahip']);
+    // The owner sitting there first keeps it the same way.
+    assert.deepEqual(seatClashes([p('kisi', 0, 1, true), p('sahip', 0, 9)], new Map([[0, 'sahip']])).get(0), ['sahip', 'kisi']);
+  });
+
+  test('düzen küçülünce dışarıda kalan sahip boş mikrofona geçer, 1. koltuktaki yerinde kalır; boş yoksa sahip yerini alır', () => {
+    const at = (...xs) => xs.map(([identity, seat]) => ({ identity, seat }));
+    assert.deepEqual(fitPlan(at(['x', 0], ['a', 1], ['sahip', 5]), { mics: 3, owner: 'sahip' }), [{ identity: 'sahip', from: 5, to: 2 }]);
+    assert.deepEqual(fitPlan(at(['a', 1], ['sahip', 5]), { mics: 3, owner: 'sahip', kept: true }), [{ identity: 'sahip', from: 5, to: 0 }]);
+    assert.deepEqual(fitPlan(at(['x', 0], ['a', 1], ['sahip', 5]), { mics: 2, owner: 'sahip' }), [
+      { identity: 'x', from: 0, to: null },
+      { identity: 'sahip', from: 5, to: 0 },
+    ]);
   });
 });
 
@@ -172,7 +176,7 @@ describe('Değişmez sahip kuralları: sunucuda', () => {
     assert.equal(seatOf(room, boss), '0', 'Patron 1. koltuktan indi');
   });
 
-  test('sahip kendi telefonundan 1. koltuğa yazdı (odaya girdi): ajans sahibi Balkon’a değil boş mikrofona', async () => {
+  test('sahip kendi telefonundan 1. koltuğa yazdı (eski uygulama): oturan yerinde kalır, sahip boş mikrofona', async () => {
     const owner = await signUp('Oda Sahibi');
     const a = await agencyOwner('Ajans Sahibi A');
     const x = await signUp('X');
@@ -182,23 +186,40 @@ describe('Değişmez sahip kuralları: sunucuda', () => {
     enter(room, owner);
     await wait(300);
     sitOwn(room, owner, 0);
-    assert.ok(await until(() => seatOf(room, a) !== '0'), 'ajans sahibi 0’dan kalkmadı');
-    assert.equal(seatOf(room, owner), '0');
-    assert.equal(seatOf(room, a), '1', 'boş mikrofona geçmeliydi');
+    assert.ok(await until(() => seatOf(room, owner) !== '0'), 'sahip oturanın üstünde kaldı');
     await wait(300);
-    assert.deepEqual([seatOf(room, owner), seatOf(room, a), seatOf(room, x)], ['0', '1', '3'], 'yerleşti');
+    assert.deepEqual([seatOf(room, a), seatOf(room, owner), seatOf(room, x)], ['0', '1', '3']);
   });
 
-  test('sahip 2. mikrofondan 1. koltuğa kendi geçti: oradaki sahibin bıraktığı mikrofona', async () => {
+  test('sahip odaya yeni girdi, 1.2.13 oturanı kaldırmak istiyor: sunucu oturanı yerinde bırakır, sahibi boş mikrofona koyar', async () => {
     const owner = await signUp('Oda Sahibi');
-    const a = await agencyOwner('Ajans Sahibi A');
-    const room = `oda-${await openRoom(owner)}`;
+    const a = await signUp('Kameradaki');
+    const roomId = await openRoom(owner);
+    const room = `oda-${roomId}`;
+    const joined = (ago) => (voice.get(room).get(owner.user.id).joinedAt = String(Math.floor(Date.now() / 1000) - ago));
     enter(room, a, 0);
-    enter(room, owner, 5);
-    await wait(300);
-    sitOwn(room, owner, 0);
-    assert.ok(await until(() => seatOf(room, a) === '5'), `sahibin bıraktığı 5’e geçmeliydi, ${seatOf(room, a)}`);
-    assert.equal(seatOf(room, owner), '0');
+    enter(room, owner);
+    joined(2);
+    await wait(200);
+    const take = (more) => call('POST', '/api/rooms/seat', { room: roomId, action: 'take', seat: 0, ...more }, owner.session);
+    const [st, j] = await take({ bump: 2 });
+    assert.deepEqual([st, seatOf(room, a), seatOf(room, owner)], [409, '0', '2'], j.error);
+    // No free mic named: the owner stays in the Balkon.
+    await ok(call('POST', '/api/rooms/seat', { room: roomId, action: 'leave' }, owner.session), 'in');
+    assert.equal((await take({}))[0], 409);
+    assert.deepEqual([seatOf(room, a), seatOf(room, owner)], ['0', null]);
+    // The owner's own tap, said so by a newer app, or long after coming in: as they wish.
+    assert.equal((await ok(take({ bump: 2, tap: true }), 'dokunuş')).seat, 0);
+    assert.deepEqual([seatOf(room, a), seatOf(room, owner)], ['2', '0']);
+    await ok(call('POST', '/api/rooms/seat', { room: roomId, action: 'leave' }, owner.session), 'in 2');
+    await ok(call('POST', '/api/rooms/seat', { room: roomId, action: 'take', seat: 0 }, a.session), 'yine');
+    joined(60);
+    assert.equal((await ok(take({ bump: 3 }), 'eski uygulamada dokunuş')).seat, 0);
+    assert.equal(seatOf(room, a), '3');
+    // Mic 1 empty: the owner coming in sits there as before.
+    await ok(call('POST', '/api/rooms/seat', { room: roomId, action: 'leave' }, owner.session), 'in 3');
+    joined(1);
+    assert.equal((await ok(take({}), 'boşken')).seat, 0);
   });
 
   test('sahip sunucudan 1. koltuğu aldı (Koltuğuma geç): ajans sahibi telefonun seçtiği boş mikrofona', async () => {

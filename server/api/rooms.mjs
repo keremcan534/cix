@@ -371,8 +371,8 @@ export function inTurn(roomId, fn) {
  * My own mic (POST /api/rooms/seat take | leave), for an app whose voice token is seat-bound (GET /token?seats=1): the
  * server checks the mic is mine to take and gives the right to speak with it (live.mjs writeSeat). Mic 0 (the crowned
  * mic 1) is anyone's unless the owner keeps it (room-rules.mjs micFor); a locked or taken mic is no one's, but the owner
- * coming to mic 0 moves whoever sits there to mic `b.bump` (the owner's phone picks a free one; else the Balkon) and
- * the room hears of it ('ownerSeat' packet). With the mic queue on (always in a Sahne room) a member off the mics asks
+ * tapping "Koltuğuma geç" on mic 0 (`b.tap`) moves whoever sits there to mic `b.bump` (the owner's phone picks a free
+ * one; else the Balkon) and the room hears of it ('ownerSeat' packet). Just coming into the room moves nobody (ownerEntry). With the mic queue on (always in a Sahne room) a member off the mics asks
  * there; a members-only mic needs membership; someone taken off for AFK waits out the hold. Staff skip the last
  * three, as the app lets them. A mute leaves me sitting without the right to speak (sanctions.mjs voicePermission).
  * Answers the mic I am on now (null: none).
@@ -405,8 +405,13 @@ async function ownSeat(room, me, b) {
       locked = locked.filter((s) => s !== 0);
     }
     const there = people.find((p) => p.identity !== me && p.seat === seat);
-    // The owner's priority on their crowned mic: whoever sits there makes way (ownerBump).
+    // The owner's own tap on their crowned mic: whoever sits there makes way (ownerBump).
     if (there && !(seat === 0 && room.owner === me)) throw new HttpError(409, 'Bu mikrofon dolu; boş başka bir koltuk seç');
+    if (there && ownerEntry(mine, b)) {
+      const free = ownerBumpSeat(b.bump, { people, me, locked });
+      if (free !== null) await seatWrite(name, me, free, mine);
+      throw new HttpError(409, '1. koltukta biri oturuyor, yerinde kaldı; boş bir mikrofona geçebilirsin');
+    }
     if (!(await rankOf(room, me))) {
       if (room.mic_queue && mine.seat === null) throw new HttpError(409, 'Bu odada mikrofon sırayla: el kaldır, yetkili seni mikrofona alsın');
       const member = (await db.query("SELECT 1 FROM room_members WHERE room_id = $1 AND user_id = $2 AND status = 'member'", [room.id, me])).rowCount > 0;
@@ -421,6 +426,14 @@ async function ownSeat(room, me, b) {
     return seat;
   });
 }
+/**
+ * Whether the owner's take of mic 0 is their phone's own, on coming into the room, not a tap. Apps up to 1.2.13 sent
+ * the same request for both, a second or two after connecting, and so took whoever sat there off the mic, camera and
+ * all, each time the owner came in (owner, 1 Jan 2027: nobody is moved for that). Those phones take a refusal silently;
+ * the free mic they named for the other person is given to the owner instead. A newer app says `tap`.
+ */
+const OWNER_ENTRY_MS = 8_000;
+const ownerEntry = (mine, b) => b.tap !== true && mine.seat === null && mine.joinedAt !== null && Date.now() - mine.joinedAt < OWNER_ENTRY_MS;
 /**
  * The room owner sat on their crowned mic 1 (seat 0) while it was locked: the lock comes off, as the owner would
  * have done first. Owners, 15 Dec 2026: mic 1 could be locked (an older app's person card locks the mic it takes
@@ -447,7 +460,7 @@ export function ownerBumpSeat(v, { people, me, locked }) {
 /**
  * The owner sat on mic 0 where `there` sat: they go to mic `to` (null: the Balkon), in the same seat turn, and every
  * phone in the room hears it (app lib/live/room-bus parseOwnerSeat: a line in the chat, a notice on their phone). A
- * failed write leaves them for seat-settle.mjs, which keeps the owner on mic 0 (an older app keeps no other mic).
+ * failed write leaves them for seat-settle.mjs, which keeps the owner on mic 0 (the server put them there: noteSeat).
  */
 async function ownerBump(room, name, there, to) {
   const done = await seatWrite(name, there.identity, to, there).catch(() => false);
