@@ -12,7 +12,7 @@ Sunucu: `server/api/sanctions.mjs`, tablo yapısı: `migrations/014_sanctions.sq
 | Genel yazılı susturma | `mute_global_text` | Tüm odalarda yazamaz; istenirse DM de | live.mjs, messages.mjs |
 | Genel sesli susturma | `mute_global_voice` | Tüm odalarda konuşamaz; istenirse aramalar da | live.mjs |
 | Tüm iletişim susturması | `mute_all` | Yazı, ses, DM, arama | Hepsi |
-| Hesap banı | `account_ban` | Her istek reddedilir, oturumlar kapanır, odası kapanır | core.mjs `auth()`, auth.mjs giriş |
+| Hesap banı | `account_ban` | Her istek reddedilir, oturumlar kapanır. Süreli banda odası dinlenir: yöneticileri, üyeleri, kara listesi ve ayarları kalır, ban sürerken kimse açamaz, ban bitince ya da kaldırılınca sahibi açar. Ömür boyu banda odası kalıcı kapanır | core.mjs `auth()`, auth.mjs giriş |
 | Cihaz banı | `device_ban` | O cihazdan hiçbir hesapla giriş / kayıt olmaz | core.mjs, auth.mjs `deviceGate` |
 
 Her yaptırım ayrı bir satırdır; birini kaldırmak diğerini kaldırmaz. Süreler sunucu saatiyle (Postgres `now()`)

@@ -711,6 +711,8 @@ export async function mayStay(name, identity) {
   const room = r.rows[0];
   const staff = room.owner === identity || (await isAdmin(room.id, identity));
   if (room.paused_at && !staff) return 'no';
+  // An admin back with a token they still hold doesn't bring the room of a suspended owner to life (openRefusal).
+  if (room.paused_at && room.owner !== identity && (await adminBarred(room, identity))) return 'no';
   const u = await db.query(
     `SELECT u.role FROM users u WHERE u.id = $1 AND u.deleted_at IS NULL
        AND NOT EXISTS (SELECT 1 FROM user_sanctions s WHERE s.user_id = u.id AND s.sanction_type = 'account_ban' AND ${LIVE_SANCTION})`,
