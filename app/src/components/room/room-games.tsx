@@ -35,6 +35,12 @@ export function RoomGames({ visible, only, onClose }: { visible: boolean; only: 
     setPlaying(null);
     if (only) onClose();
   }, [playing, only, onClose]);
+  // Another game opened since, on a screen over this room: back to the games.
+  useEffect(() => {
+    if (!s.taken) return;
+    const t = setTimeout(back, 0);
+    return () => clearTimeout(t);
+  }, [s.taken, back]);
   const topUp = useCallback(() => router.push('/cuzdan'), []);
   // A tap on the room above closes the games, a game being played too (owners, 14 Dec 2026).
   const closeAll = useCallback(() => {
