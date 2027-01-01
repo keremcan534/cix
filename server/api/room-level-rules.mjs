@@ -1,6 +1,7 @@
 // What each room level (Lv.1–15) gives, as the owners set it in the finance panel (Oda seviyeleri, 1 Jan 2027;
-// docs/SEVIYE_AYARLARI.md › Oda seviyeleri). Pure: the defaults, the checks and the small readers; levels.mjs keeps the
-// document (level_settings system 'room') and room-levels-admin.mjs is the panel's screen.
+// docs/SEVIYE_AYARLARI.md › Oda seviyeleri). Pure: the defaults and the small readers, which the
+// app's tests load too (no core.mjs here: it needs the database package). room-level-check.mjs checks a document,
+// levels.mjs keeps it (level_settings system 'room') and room-levels-admin.mjs is the panel's screen.
 //
 // The document: levels [{ level, points, name, staff, supers, dj, mics, seatColors }] · opens { key: level | null } (null: closed,
 // nobody picks it) · off { boss, mic, title } (the three whose level is a Canlı ayar: closed though they have one) ·
@@ -9,7 +10,6 @@
 //
 // No document, or one from before a field: the defaults here, which are what the app and the server had compiled until
 // 1 Jan 2027, so a deploy changes nothing. What is new since then starts closed.
-import { HttpError, int, text } from './core.mjs';
 import { THEMES } from './event-rules.mjs';
 
 export const ROOM_LEVELS = 15;
@@ -152,56 +152,6 @@ export const roomSuggested = (doc) => ({
   levels: doc.levels.map((l, i) => ({ ...l, supers: SUPERS_NEW[i], seatColors: SEAT_COLORS[i] })),
   opens: { ...doc.opens, ...Object.fromEntries([...DEFS].filter(([, d]) => d.suggest).map(([k, d]) => [k, d.suggest])) },
 });
-
-const bad = (message) => new HttpError(400, message);
-const fmt = (n) => Number(n).toLocaleString('tr-TR');
-const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : null);
-/** `doc` checked, each missing field from `base` (the defaults, or the document now). Throws a 400 in Turkish. */
-export function checkRoomDoc(doc, base) {
-  const d = obj(doc) ?? {};
-  if (!Array.isArray(d.levels) || d.levels.length !== ROOM_LEVELS) throw bad(`Oda Lv.1–${ROOM_LEVELS} olmak üzere ${ROOM_LEVELS} seviyedir`);
-  const numberOf = (v, [min, max], what) => {
-    const n = int(v, min, max);
-    if (n === null) throw bad(`${what} ${fmt(min)} ile ${fmt(max)} arasında tam sayı olmalı`);
-    return n;
-  };
-  let prev = -1;
-  const levels = d.levels.map((raw, i) => {
-    const l = { ...base.levels[i], ...(obj(raw) ?? { points: null }) };
-    const at = `Oda Lv.${i + 1}`;
-    const points = numberOf(l.points, [0, LIMITS.points], `${at}: XP`);
-    if (i === 0 && points !== 0) throw bad("Oda Lv.1 0 XP'dir (her oda en az Lv.1)");
-    if (points <= prev) throw bad(`Oda Lv.${i + 1} XP'si bir öncekinden büyük olmalı`);
-    prev = points;
-    const staff = numberOf(l.staff, LIMITS.staff, `${at}: yetkili sayısı`);
-    const supers = numberOf(l.supers, LIMITS.supers, `${at}: Süper Yönetici sayısı`);
-    if (supers > staff - 1) throw bad(`${at}: Süper Yönetici sayısı, oda sahibi dışındaki yetkililerden (${staff - 1}) çok olamaz`);
-    return {
-      level: i + 1,
-      points,
-      name: text(l.name, LIMITS.name[0], LIMITS.name[1], `${at} adı`).replace(/\s+/g, ' '),
-      staff,
-      supers,
-      dj: numberOf(l.dj, LIMITS.dj, `${at}: DJ sayısı`),
-      mics: numberOf(l.mics, LIMITS.mics, `${at}: klasik mikrofon sayısı`),
-      seatColors: numberOf(l.seatColors, LIMITS.seatColors, `${at}: ücretsiz koltuk rengi`),
-    };
-  });
-  const given = obj(d.opens) ?? {};
-  const opens = {};
-  // A key this server doesn't know (a newer one's, before a rollback) is left out.
-  for (const [key, def] of DEFS) {
-    const v = Object.hasOwn(given, key) ? given[key] : base.opens[key];
-    if (v !== null && int(v, 1, ROOM_LEVELS) === null) throw bad(`${def.name}: seviye 1–${ROOM_LEVELS} olmalı ya da kapalı`);
-    opens[key] = v;
-  }
-  const off = {};
-  for (const k of Object.keys(base.off)) {
-    off[k] = obj(d.off)?.[k] ?? base.off[k];
-    if (typeof off[k] !== 'boolean') throw bad('Açık / kapalı seçimi geçersiz');
-  }
-  return { levels, opens, off, agencyMics: numberOf(d.agencyMics ?? base.agencyMics, LIMITS.agencyMics, 'Ajans odasının mikrofon sayısı') };
-}
 
 /** Where `key` opens for a room of `level`: true when it is open there (a closed one never). */
 export const opensAt = (doc, key, level) => doc.opens[key] !== null && doc.opens[key] !== undefined && level >= doc.opens[key];

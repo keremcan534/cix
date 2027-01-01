@@ -27,7 +27,8 @@ import { DEFAULTS, docsNow, refreshLevels, roomDoc, roomLevelOf } from './levels
 import { live, refreshLive, writeLiveIn } from './live-settings.mjs';
 import { panelDetail } from './panel.mjs';
 import { allRoomBgs, appRoomBg, refreshRoomBgs, setRow } from './room-bgs.mjs';
-import { LAYOUTS, LIMITS, NEW_LAYOUTS_SINCE, OPEN_KEYS, RIGHTS, ROOM_LEVELS, checkRoomDoc, openDef, roomSuggested, versionAtLeast } from './room-level-rules.mjs';
+import { checkRoomDoc } from './room-level-check.mjs';
+import { LAYOUTS, LIMITS, NEW_LAYOUTS_SINCE, OPEN_KEYS, RIGHTS, ROOM_LEVELS, openDef, roomSuggested, versionAtLeast } from './room-level-rules.mjs';
 import { ROOM_MEMBER_CAPS, rulesOf } from './room-rules.mjs';
 import { mayLockNow } from './vip-lapse.mjs';
 

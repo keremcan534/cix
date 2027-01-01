@@ -15,7 +15,8 @@
 import { HttpError, db, env, int, text } from './core.mjs';
 import { ROOM_XP_THRESHOLDS, SHOP, SVIP_XP, VIP_KEEP, VIP_SUBS } from './catalog.mjs';
 import { CHARM_XP, WEALTH_XP } from './profile-rules.mjs';
-import { checkRoomDoc, opensAt, roomDefaults } from './room-level-rules.mjs';
+import { checkRoomDoc } from './room-level-check.mjs';
+import { opensAt, roomDefaults } from './room-level-rules.mjs';
 
 const positive = (v, d) => {
   const n = Number(v);

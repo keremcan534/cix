@@ -7,7 +7,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { LAYOUTS, checkRoomDoc, roomDefaults, roomSuggested, versionAtLeast } from '../room-level-rules.mjs';
+import { checkRoomDoc } from '../room-level-check.mjs';
+import { LAYOUTS, roomDefaults, roomSuggested, versionAtLeast } from '../room-level-rules.mjs';
 import { layoutMics } from '../seat-settle-rules.mjs';
 import { ROOM_XP_THRESHOLDS } from '../catalog.mjs';
 import { ROOM_MEMBER_CAPS, ROOM_STAFF_CAPS } from '../room-rules.mjs';
