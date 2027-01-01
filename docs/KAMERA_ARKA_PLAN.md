@@ -56,5 +56,21 @@ gönderilemez.
   kamera istenirken `camera` türünü de alır; yalnız uygulama ekrandayken alınabilir, arka planda bırakılabilir. Android 10 ve
   altında böyle bir tür yoktur. Bildirim kamera açıkken ayrı, sessiz ama katlanmayan bir kanaldan çıkar, düğme görünsün diye.
 - Ses motoru kamerayı başka uygulamanın aldığını söylemez ve kendisi yeniden açmaz. Android'in "bu kamera artık boş" haberi
-  kullanılır: bizim olması gereken kamera boşsa görüntü kapatılır, 1,5 saniye boş kalınca yeniden açılır (`livekit-engine.ts`).
+  kullanılır: bizim olması gereken kamera boşsa görüntü kapatılır; telefonun **hiçbir** kamerası 1,5 saniye
+  kullanılmıyorsa yeniden açılır (`livekit-engine.ts`). Başka uygulama arka kamerayı açınca bizim ön kamera da düşer ve boş
+  görünür ama açılmaz, o yüzden hepsine bakılır. Art arda en çok 4 kez denenir, sonra uygulamaya dönünce.
 - Testler: `app/tests/cam-away.test.ts`, `cam-taken.test.ts`.
+
+## Ne denendi
+
+2 Ocak 2027, sanal Android telefon, kendi deneme sunucumuz; odadaki ikinci kişi her saniye gelen görüntüyü saydı:
+
+- Uygulamadan çıkınca görüntü kesilmedi. Bildirimde yazı ve düğme görünüyor.
+- Arama yokken kilitlenince kapandı, kilit açılınca (uygulama arkadayken de) geldi.
+- Normal arama: kamera açık kaldı, ekran kapalıyken de; mikrofon kapandı, odaya dönünce geldi.
+- Başka uygulama kamerayı alınca görüntü kapandı; bırakınca arka planda, bırakmadan odaya dönülünce de geri geldi.
+- Bildirimdeki "Kamerayı kapat" odada da kapattı, dönünce kapalı kaldı.
+- Hiçbirinde kişi odadan düşmedi.
+
+**Gerçek telefonda denenmedi:** WhatsApp sesli ve görüntülü araması, ekranın kulakta kararması, şifreli kilit ekranı, Samsung ve
+Xiaomi'nin pil ayarları, uzun süre arkada kalınca ısınma ve pil, güzellik/filtre açıkken arka plan.

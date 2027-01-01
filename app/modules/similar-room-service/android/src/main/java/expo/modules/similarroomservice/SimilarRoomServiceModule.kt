@@ -95,7 +95,7 @@ class SimilarRoomServiceModule : Module() {
     OnActivityEntersForeground {
       backgroundFrames.stop()
       away = false
-      roomCamera?.look()
+      roomCamera?.front()
       outsideCalls?.away(false)
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) otherSounds?.away(false)
     }

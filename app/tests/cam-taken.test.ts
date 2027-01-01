@@ -119,6 +119,18 @@ describe('kamerayı başka uygulama alınca', () => {
     assert.ok(calls.includes('aç'));
   });
 
+  test('boş denince açılamayan kamera, telefon yine boş deyince bir daha denenir', async () => {
+    free(true, false);
+    await settle();
+    free(true, true);
+    await settle();
+    later(20_000);
+    calls.length = 0;
+    free(true, true);
+    await settle();
+    assert.deepEqual(calls, ['kapat', 'aç']);
+  });
+
   test('bu arada kapatılan kamera boşalınca açılmaz', async () => {
     free(true, false);
     await settle();
