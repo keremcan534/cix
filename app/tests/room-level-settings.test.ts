@@ -99,7 +99,7 @@ describe('panelin değerleri', () => {
       themes: [{ name: 'Gala', level: 9 }], coverLevel: 10, ownBgLevel: 8, celebrateLevel: 10,
       frames: [{ id: 'altin', level: 5 }, { id: 'satir-kristal', level: 8 }, { id: 'satir-anka', level: null }],
       seatColors: [0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8],
-      supers: [1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 3, 4, 5, 5, 5],
+      supers: [1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 3, 4, 5, 6, 7],
     });
     const has = (level: number, s: string) => assert.ok(rows[level - 1].opens.some((o) => o.includes(s)), `Lv.${level} ${s}: ${rows[level - 1].opens.join(' | ')}`);
     has(5, 'Ses düzeni: 15, 18');
@@ -107,8 +107,8 @@ describe('panelin değerleri', () => {
     has(5, 'Oda resmine çerçeve');
     has(10, '2 Süper Yönetici');
     has(11, '3 Süper Yönetici');
-    has(13, '5 Süper Yönetici');
-    assert.ok(!rows[14].opens.some((o) => o.includes('Süper Yönetici')));
+    has(15, '7 Süper Yönetici');
+    assert.ok(!rows[8].opens.some((o) => o.includes('Süper Yönetici')));
     has(8, 'Oda kartının tamamına çerçeve');
     has(8, 'Kendi resmin');
     has(8, '1 ücretsiz koltuk rengi');

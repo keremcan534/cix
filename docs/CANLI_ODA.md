@@ -70,7 +70,7 @@ Mikrofon izni "Oda üyeleri" olan odada sahibin ya da yöneticinin mikrofona ald
 ### Oda yetkilileri kontenjanı (15 Aralık 2026)
 
 1 Ocak 2027'den beri yetkili ve Süper Yönetici sayısı seviye seviye panelden değişir (Odalar ve oyunlar › Oda
-seviyeleri); aşağıdakiler başlangıç değerleridir. Sahiplerin yeni isteği: Lv.10'dan sonra her seviyede bir artar (Lv.10 2, Lv.11 3, Lv.12 4), Lv.13–15 5 Süper Yönetici.
+seviyeleri); aşağıdakiler başlangıç değerleridir. Sahiplerin yeni isteği: Lv.10'dan sonra her seviyede bir artar (Lv.10 2, Lv.11 3 … Lv.15 7 Süper Yönetici).
 
 Sahiplerin kararı: "1 seviye 3 (1 ajans sahibi 1 süper yönetici) / 2 seviye 4 / 3 seviye 5 … 1 ajans sahibi 1 süper
 yönetici her zaman toplam yönetici sayısının içinde olmalı", "yetki bunların üzerinde olmamalı" (ajans sahibi burada

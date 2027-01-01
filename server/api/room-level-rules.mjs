@@ -131,8 +131,8 @@ const NAMES = ['Başlangıç', 'Gelişim', 'Samimiyet', 'Birlik', 'Yükseliş', 
 const STAFF = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20];
 /** Süper Yönetici inside the staff, until the panel changes it: one at every level (owners, 15 Dec 2026). */
 const SUPERS = Array(ROOM_LEVELS).fill(1);
-/** What the owners want from 1 Jan 2027: one more at each level from Lv.10, up to the five of Lv.15. */
-const SUPERS_NEW = [1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 3, 4, 5, 5, 5];
+/** What the owners want from 1 Jan 2027: one more at each level from Lv.10, seven at Lv.15. */
+const SUPERS_NEW = [1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 3, 4, 5, 6, 7];
 const DJS = [3, 3, 3, 3, 3, 4, 5, 7, 8, 9, 10, 12, 14, 16, 18];
 /** The classic grid's mics, and every agency room's. */
 const MICS = [10, 10, 10, 10, 10, 10, 10, 12, 12, 12, 12, 12, 12, 12, 15];

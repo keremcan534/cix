@@ -53,7 +53,7 @@ describe('Kurallar', () => {
     assert.deepEqual(d.levels.map((l) => l.dj), DJ_LIMITS);
     assert.deepEqual(d.levels.map((l) => l.seatColors), Array(15).fill(0));
     assert.deepEqual(d.levels.map((l) => l.supers), Array(15).fill(1));
-    assert.deepEqual(roomSuggested(d).levels.map((l) => l.supers), [1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 3, 4, 5, 5, 5]);
+    assert.deepEqual(roomSuggested(d).levels.map((l) => l.supers), [1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 3, 4, 5, 6, 7]);
     for (const l of LAYOUTS) assert.equal(l.isNew ? d.opens[`layout:${l.id}`] : d.opens[`layout:${l.id}`] >= 1, l.isNew ? null : true, l.id);
     for (const k of ['right:ownbg', 'right:cover', 'right:celebrate', 'frame:altin', 'frame:yakut', 'frame:efsane', 'frame:satir-kristal', 'frame:satir-zirve', 'frame:satir-kraliyet', 'frame:satir-anka']) assert.equal(d.opens[k], null, k);
     assert.equal(ROOM_MEMBER_CAPS.length, 15);
@@ -107,15 +107,15 @@ describe('Ekran ve kayıt', () => {
     assert.equal(cat.rooms.layouts['audio-40'], null);
   });
 
-  test('Süper Yönetici sayısı: Lv.10 ve üstünde birer artar, en çok beş; azalınca kimse düşmez, yenisi eklenmez', async () => {
+  test('Süper Yönetici sayısı: Lv.10 ve üstünde birer artar, Lv.15’te yedi; azalınca kimse düşmez, yenisi eklenmez', async () => {
     // Someone else of the staff: the saves of one person in a minute are limited.
     const was = admin;
     admin = await signUp('Panel 2');
     await h.sql.query("UPDATE users SET role = 'admin' WHERE id = $1", [admin.user.id]);
-    await edit((s) => s.levels.forEach((l) => (l.supers = Math.min(5, Math.max(1, l.level - 8)))));
+    await edit((s) => s.levels.forEach((l) => (l.supers = Math.max(1, l.level - 8))));
     const cat = await ok(call('GET', '/api/catalog'));
-    assert.deepEqual([cat.rooms.superCap, cat.rooms.supers[8], ...cat.rooms.supers.slice(9)], [1, 1, 2, 3, 4, 5, 5, 5]);
-    const people = await Promise.all(Array.from({ length: 7 }, (_, i) => signUp(`Süper ${i}`)));
+    assert.deepEqual([cat.rooms.superCap, cat.rooms.supers[8], ...cat.rooms.supers.slice(9)], [1, 1, 2, 3, 4, 5, 6, 7]);
+    const people = await Promise.all(Array.from({ length: 8 }, (_, i) => signUp(`Süper ${i}`)));
     const name = (r, i) => call('POST', '/api/rooms/admin', { room: r.id, user: people[i].user.id, admin: true, super: true }, r.owner.session);
     const nine = await roomAt(9);
     await ok(name(nine, 0), 'Lv.9 birinci');
@@ -124,15 +124,15 @@ describe('Ekran ve kayıt', () => {
     for (const i of [0, 1]) await ok(name(ten, i), `Lv.10 ${i}`);
     await refused(name(ten, 2), 409, /Lv\.10 odada en fazla 2 Süper Yönetici olabilir; önce birini Yönetici yap/);
     const top = await roomAt(15);
-    for (const i of [0, 1, 2, 3, 4]) await ok(name(top, i), `Lv.15 ${i}`);
-    await refused(name(top, 5), 409, /en fazla 5/);
+    for (const i of [0, 1, 2, 3, 4, 5, 6]) await ok(name(top, i), `Lv.15 ${i}`);
+    await refused(name(top, 7), 409, /en fazla 7/);
     const v = await screen();
     v.state.levels[14].supers = 3;
     const plan = await ok(call('POST', '/api/admin/room-levels/preview', { state: v.state }, admin.session));
     assert.ok(plan.effects.some((e) => e.tone === 'loss' && /1 odada fazlası var, kalırlar/.test(e.text)), JSON.stringify(plan.effects));
     await edit((s) => (s.levels[14].supers = 3));
-    assert.equal((await h.sql.query('SELECT count(*)::int AS n FROM room_admins WHERE room_id = $1 AND super', [top.id])).rows[0].n, 5);
-    await refused(name(top, 5), 409, /en fazla 3/);
+    assert.equal((await h.sql.query('SELECT count(*)::int AS n FROM room_admins WHERE room_id = $1 AND super', [top.id])).rows[0].n, 7);
+    await refused(name(top, 7), 409, /en fazla 3/);
     await edit((s) => s.levels.forEach((l) => (l.supers = 1)));
     admin = was;
   });

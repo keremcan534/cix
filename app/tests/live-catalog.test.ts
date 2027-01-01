@@ -225,9 +225,9 @@ describe('Canlı katalog: odanın yetkili sayıları', () => {
   test('sunucunun yetkili sayıları (sahip dahil) ve Süper Yönetici sınırı kullanılır', () => {
     const c = of({ ...base, staff: staff.map((n) => n + 1), superCap: 1 });
     assert.deepEqual([liveStaffLimit(1, c), liveStaffLimit(15, c), liveSuperCap(1, c)], [4, 21, 1]);
-    const by = of({ ...base, staff, superCap: 1, supers: [1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 3, 4, 5, 5, 5] });
-    assert.deepEqual([liveSuperCap(9, by), liveSuperCap(10, by), liveSuperCap(15, by)], [1, 2, 5]);
-    assert.equal(liveStaffCapText(15, by), 'Lv.15 odada en fazla 20 yetkili olabilir: sen, 5 Süper Yönetici ve 14 Yönetici');
+    const by = of({ ...base, staff, superCap: 1, supers: [1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 3, 4, 5, 6, 7] });
+    assert.deepEqual([liveSuperCap(9, by), liveSuperCap(10, by), liveSuperCap(15, by)], [1, 2, 7]);
+    assert.equal(liveStaffCapText(15, by), 'Lv.15 odada en fazla 20 yetkili olabilir: sen, 7 Süper Yönetici ve 12 Yönetici');
     assert.equal(liveStaffCapText(1, c), 'Lv.1 odada en fazla 4 yetkili olabilir: sen, 1 Süper Yönetici ve 2 Yönetici');
   });
 

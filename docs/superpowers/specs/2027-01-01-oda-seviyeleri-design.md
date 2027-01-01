@@ -1,6 +1,6 @@
 # Oda seviyeleri ekranı: tasarım
 
-**İstek (sahipler, 1 Ocak 2027):** Oda seviyeleri rehberindeki her ayrıntı panelden elle eklenip çıkarılabilsin: hangi seviyede ne açılır, ne verilir. Ekranın görünüşü sahiplerce onaylandı. Aynı gün istenen yenilikler: daha çok mikrofon düzeni, Nişan ve Balo, oda resmine ve kartın tamamına çerçeve, Seviye kutlaması, Lv.8'de kendi resmi ücretsiz arka plan, ücretsiz koltuk renkleri, hareketli kapak, yeni arka planlar, Lv.10'da 2, Lv.11'de 3, Lv.12'de 4, Lv.13–15'te 5 Süper Yönetici.
+**İstek (sahipler, 1 Ocak 2027):** Oda seviyeleri rehberindeki her ayrıntı panelden elle eklenip çıkarılabilsin: hangi seviyede ne açılır, ne verilir. Ekranın görünüşü sahiplerce onaylandı. Aynı gün istenen yenilikler: daha çok mikrofon düzeni, Nişan ve Balo, oda resmine ve kartın tamamına çerçeve, Seviye kutlaması, Lv.8'de kendi resmi ücretsiz arka plan, ücretsiz koltuk renkleri, hareketli kapak, yeni arka planlar, Lv.10'da 2, her seviyede bir fazla, Lv.15'te 7 Süper Yönetici.
 
 ## Hedefler
 - Tek ekran; kaydetmeden önce kaç odanın kaybettiği, kazandığı görünür; geçmiş ve geri alma.
