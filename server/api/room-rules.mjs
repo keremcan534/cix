@@ -25,7 +25,7 @@ import { HttpError, int } from './core.mjs';
 import { levelsRev, roomDoc } from './levels.mjs';
 import { roomNumbersOf } from './live-registry.mjs';
 import { live } from './live-settings.mjs';
-import { FRAMES } from './room-level-rules.mjs';
+import { FRAMES, LAYOUTS, NEW_LAYOUTS_SINCE, versionAtLeast } from './room-level-rules.mjs';
 
 /** A level no room reaches: what the owners closed in the panel (Oda seviyeleri). */
 const CLOSED = 99;
@@ -38,6 +38,15 @@ export const roomNumbers = () => {
   const { off } = roomDoc();
   return { ...n, ...(off.mic && { micMinLevel: CLOSED }), ...(off.boss && { bossMinLevel: CLOSED }) };
 };
+const NEW_LAYOUTS = new Set(LAYOUTS.filter((l) => l.isNew).map((l) => l.id));
+/** Older apps can't draw the new layouts: they wait, whatever their level, until Zorunlu sürüm is their first version. */
+export const newLayoutsOpen = (s = live()) => versionAtLeast(s?.minVersion, NEW_LAYOUTS_SINCE);
+/**
+ * The level layout `id` opens at now: null when closed or still waiting, undefined when this server doesn't know it.
+ * The level given in the panel is kept meanwhile, so the day the version is required it opens by itself (owners, 1 Jan
+ * 2027: "zorunlu sürüm yapınca açılsın").
+ */
+export const layoutLevel = (id, s = live()) => (NEW_LAYOUTS.has(id) && !newLayoutsOpen(s) ? null : roomDoc().opens[`layout:${id}`]);
 /** The refusal for what opens at `level`: `opens` ("… Lv.4 odada açılır"), or `closed` when no level opens it. */
 export const opensText = (level, opens, closed) => (level === null || level >= CLOSED ? closed : opens);
 
@@ -63,7 +72,7 @@ export function roomLevelCatalog(s = live()) {
     mics: d.levels.map((l) => l.mics),
     agencyMics: d.agencyMics,
     seatColors: d.levels.map((l) => l.seatColors),
-    layouts: part('layout:'),
+    layouts: Object.fromEntries(Object.keys(part('layout:')).map((id) => [id, layoutLevel(id, s)])),
     themes: { sade: 1, ...part('theme:') },
     rights: { ...part('right:'), boss: d.off.boss ? null : bossMinLevel, mic: d.off.mic ? null : micMinLevel, title: d.off.title ? null : (Number.isSafeInteger(s?.titleRoomLevel) ? s.titleRoomLevel : 10) },
     frames: FRAMES.map((id) => ({ id, level: d.opens[`frame:${id}`] })),

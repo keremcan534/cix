@@ -213,10 +213,16 @@ describe('Ekran ve kayıt', () => {
   test('yeni düzenler sürüm zorunlu olmadan açılmaz', async () => {
     const v = await screen();
     assert.equal(v.newLayouts.open, false);
-    assert.equal(v.suggested.opens['layout:audio-40'], null);
+    assert.equal(v.suggested.opens['layout:audio-40'], 14);
     assert.deepEqual([v.suggested.opens['layout:audio-15'], v.suggested.opens['right:cover'], v.suggested.levels[7].seatColors, v.suggested.levels[8].seatColors], [4, 10, 1, 2]);
     v.state.opens['layout:audio-40'] = 14;
-    await refused(call('POST', '/api/admin/room-levels/save', { state: v.state, rev: v.rev, reason: 'Deneme', confirm: true }, admin.session), 400, /1\.2\.14/);
+    const p = await ok(call('POST', '/api/admin/room-levels/preview', { state: v.state }, admin.session), 'önizleme');
+    assert.deepEqual([p.loses, p.effects.map((e) => e.tone)], [false, ['note']]);
+    assert.match(p.effects[0].text, /1 yeni düzen .*1\.2\.14 zorunlu sürüm olunca kendiliğinden/);
+    await edit((s) => (s.opens['layout:audio-40'] = 14));
+    assert.equal((await screen()).state.opens['layout:audio-40'], 14, 'seviyesi saklanır');
+    assert.equal((await ok(call('GET', '/api/catalog'), 'katalog')).rooms.layouts['audio-40'], null, 'uygulama kapalı görür');
+    await refused(update(await roomAt(15), { layoutId: 'audio-40' }), 403, /kapalı/);
   });
 });
 
@@ -355,6 +361,9 @@ describe('Sunucu her değeri uygular', () => {
     await h.sql.query("INSERT INTO live_settings (batch, key, value, reason, set_by) VALUES (gen_random_uuid(), 'min_version', '\"1.2.14\"', 'deneme', $1)", [admin.user.id]);
     await new Promise((r) => setTimeout(r, 900));
     const v = await screen();
+    // Kept from before: open now with no save.
+    assert.equal((await ok(call('GET', '/api/catalog'), 'katalog')).rooms.layouts['audio-40'], 14);
+    await ok(update(await roomAt(14), { layoutId: 'audio-40' }), 'kaydetmeden açıldı');
     assert.deepEqual([v.newLayouts.open, v.suggested.opens['layout:audio-40'], v.suggested.opens['layout:couple-ball']], [true, 14, 9]);
     await edit((s) => Object.assign(s, v.suggested));
     const r = await roomAt(14);
