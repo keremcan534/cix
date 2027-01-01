@@ -26,6 +26,20 @@ girişin kapattığı eski telefona da gelir (`push.mjs`, son bir gün).
 şifre değiştirmek için SMS koduyla, Google, Apple ya da e-postayla girilmiş olmalı (`sessions.by_password`, 403
 `reauth_required`). Şifresini öğrenen biri girse bile sahibi SMS koduyla hesabını geri alır.
 
+## Hesabına giremeyene telefonla giriş tanımlamak (`server/api/phone-login.mjs`)
+
+Telefonuna format atan kişi Google adresini hatırlamıyorsa hesabına giremez; Google, Apple ya da e-postayla açılan hesaba
+numarayla da girilmez (numara orada yalnız doğrulanmış işaretidir). Çözüm yönetim panelinde, **Kullanıcılar › Kişi kartı ›
+Hesap ve güvenlik › Giriş** (1 Ocak 2027, sahiplerin isteği):
+
+- **Hangi adresle girdiği** yazar. Süper yönetici tam görür, öbürleri gizli (`ki•••4@gmail.com`).
+- **Telefon tanımla** (yalnız Süper yönetici; `POST /api/admin/users/phone-login` `{id, phone, reason}`): kişi 7 gün içinde
+  giriş ekranında o numarayı yazıp SMS kodunu girince bu hesaba girer, şifresini belirler, eski telefonun oturumu kapanır.
+  Numara ancak o anda hesaba yazılır ve kalıcı giriş yolu olur. Google girişi de durur.
+- Başka hesabın numarası, kod gitmeyen ülke ve mağaza inceleme numarası kabul edilmez. Yeni numara bekleyenin yerine geçer.
+- Denetim kaydına gerekçe ve gizlenmiş numara yazılır (`phone_login_grant`); hesaba güvenlik bildirimi gider.
+- Tablo: `phone_logins` (352). Test: `server/api/test/phone-login-grant.test.mjs`.
+
 ## Güvenlik (`server/api/password.mjs`)
 
 - Yalnız özet saklanır: `user_passwords` (316), her şifreye ayrı tuzlu scrypt (N=32768, r=8, p=3). Şifre ve özeti

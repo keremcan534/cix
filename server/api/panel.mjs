@@ -253,6 +253,8 @@ export const PANEL_ROUTES = new Set([
   'GET /api/admin/users/gender',
   'POST /api/admin/users/gender',
   'POST /api/admin/users/name',
+  // Telefonla giriş tanımla (admin.mjs, phone-login.mjs): a number that signs in to the account; Süper yönetici only.
+  'POST /api/admin/users/phone-login',
   // Profil izleri (profile-marks.mjs): a person's marks, and taking the ones showing off (an offensive one, a complaint).
   'GET /api/admin/marks',
   'POST /api/admin/marks/clear',

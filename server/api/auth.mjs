@@ -103,6 +103,7 @@ import { HttpError, auth, bannedError, canSignIn, clientIp, countRefusal, db, en
 import { appleClientIds, verifyAppleIdToken } from './apple.mjs';
 import { googleClientIds, verifyGoogleIdToken } from './google.mjs';
 import { live } from './live-settings.mjs';
+import { phoneLoginFor, phoneLoginOpen, provePhoneLogin } from './phone-login.mjs';
 import { assertDeliverable, assertMailOn, isGmail, mailboxOf, normalizeEmail, sendMail, sendNotice } from './mail.mjs';
 import { welcomeNewAccount } from './referrals.mjs';
 import { dayText, restoreAccount } from './account-wait.mjs';
@@ -195,6 +196,8 @@ export function normalizePhone(v) {
   if (d.startsWith('+90') && !/^\+90[1-9]\d{9}$/.test(d)) return null;
   return /^\+[1-9]\d{7,14}$/.test(d) ? d : null;
 }
+/** The store reviewers' number: never given to an account. */
+export const isReviewPhone = (phone) => isReview('sms', phone);
 /** True when SMS codes / phone checks are open for this number's country (OTP_COUNTRIES). */
 export const phoneCountryOk = (phone) => COUNTRIES.some((p) => phone.startsWith(p));
 
@@ -673,17 +676,28 @@ const HAS_IDENTITY = 'EXISTS (SELECT 1 FROM auth_identities i WHERE i.user_id = 
 /**
  * The account for a verified phone (PHONE_SIGN_IN): its own, the device's development account, or a new one
  * (after the one-account-per-phone rule). An account that signs in by Google or e-mail is refused: its phone is
- * only a badge, not a way in.
+ * only a badge, not a way in, unless the panel named a number for it (phone-login.mjs). That number, proved by the code
+ * just checked, becomes the account's own here.
  */
 async function accountFor(phone, name, dev, deviceKey, retried = false) {
   const found = (await db.query(`SELECT u.*, ${HAS_IDENTITY} AS has_identity FROM users u WHERE u.phone = $1`, [phone])).rows[0];
   if (found) {
-    if (found.has_identity && !isReview('sms', phone)) throw new HttpError(409, 'Bu numaranın hesabına Google, Apple ya da e-postayla giriliyor; o yolla giriş yap');
+    if (found.has_identity && !isReview('sms', phone)) {
+      if (!(await phoneLoginOpen(found.id, phone))) throw new HttpError(409, 'Bu numaranın hesabına Google, Apple ya da e-postayla giriliyor; o yolla giriş yap');
+      await provePhoneLogin(db, found.id);
+    }
     return { u: found, isNew: false };
   }
   try {
     const n = cleanName(name);
     const out = await tx(async (c) => {
+      const named = await phoneLoginFor(phone, c, true);
+      if (named) {
+        const u = (await c.query('UPDATE users SET phone = $2 WHERE id = $1 RETURNING *', [named.id, phone])).rows[0];
+        await provePhoneLogin(c, u.id);
+        await auditEvent(c, u.id, 'phone_verified', { via: 'panel', changed: !!named.phone });
+        return { u, isNew: false };
+      }
       if (validKey(deviceKey)) {
         const r = await c.query(`UPDATE users u SET phone = $2 WHERE device_key_hash = $1 AND phone IS NULL AND ${canSignIn('u')} AND NOT ${HAS_IDENTITY} RETURNING *`, [
           sha(`device:${deviceKey}`),
@@ -948,7 +962,7 @@ export const authRoutes = {
     if (!(await checkCode('sms', phone, code, b.challenge, clientIp(req)))) throw new HttpError(400, 'Kod yanlış');
     const dev = await deviceOf(b);
     const find = async () => {
-      const found = (await db.query(`SELECT * FROM users u WHERE phone = $1 AND ${canSignIn('u')}`, [phone])).rows[0];
+      const found = (await db.query(`SELECT * FROM users u WHERE phone = $1 AND ${canSignIn('u')}`, [phone])).rows[0] ?? (await phoneLoginFor(phone));
       if (found || !validKey(b.deviceKey)) return found ?? null;
       return (await db.query(`SELECT * FROM users u WHERE device_key_hash = $1 AND phone IS NULL AND ${canSignIn('u')}`, [sha(`device:${b.deviceKey}`)])).rows[0] ?? null;
     };
