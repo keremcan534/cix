@@ -24,8 +24,10 @@ const until = async (fn, what) => {
   }
   assert.fail(`beklenen olmadı: ${what}`);
 };
-const person = async (name, gender, { daysOld = 0 } = {}) => {
+/** A person; `opener` false: a man who switched off the conversation starts sent in his name (streamers' tests). */
+const person = async (name, gender, { daysOld = 0, opener = true } = {}) => {
   const a = await signUp(name);
+  if (!opener) await ok(call('PATCH', '/api/me/privacy', { autoOpener: false }, a.session), 'başlangıç kapalı');
   await q("UPDATE users SET gender = $2, created_at = now() - make_interval(days => $3) WHERE id = $1", [a.user.id, gender, daysOld]);
   return a;
 };
@@ -59,8 +61,8 @@ beforeEach(async () => {
 describe('Eşleştirme', () => {
   test('yeni erkek önce; yayıncının mesajları arayla gider, aynı kişiye bir kez; kendi şablonundan', async () => {
     const star = await streamer('Zeynep');
-    const fresh = await person('Yeni', 'Erkek');
-    const old = await person('Eski', 'Erkek', { daysOld: 40 });
+    const fresh = await person('Yeni', 'Erkek', { opener: false });
+    const old = await person('Eski', 'Erkek', { daysOld: 40, opener: false });
     await ok(call('POST', '/api/auto-chat/templates', { no: 1, text: 'Merhaba, bugün nasılsın?' }, star.session), 'şablon');
     assert.equal((await round()).streamer, 1);
     let s = await sends(star.user.id);
@@ -86,16 +88,16 @@ describe('Eşleştirme', () => {
 
   test('kapatan, engelleyen, zaten yazışan ve çevrimdışı yayıncı eşleşmez; erkek yayıncı olamaz', async () => {
     const star = await streamer('Melek');
-    const off = await person('Kapalı', 'Erkek');
-    const blocker = await person('Engelleyen', 'Erkek');
-    const talked = await person('Yazışan', 'Erkek');
+    const off = await person('Kapalı', 'Erkek', { opener: false });
+    const blocker = await person('Engelleyen', 'Erkek', { opener: false });
+    const talked = await person('Yazışan', 'Erkek', { opener: false });
     await subscribed(off);
     await ok(call('PATCH', '/api/me/privacy', { autoReceive: false }, off.session), 'kapat');
     await q('INSERT INTO blocks (blocker, blocked) VALUES ($1, $2) ON CONFLICT DO NOTHING', [blocker.user.id, star.user.id]);
     await ok(call('POST', '/api/messages', { to: talked.user.id, text: 'Önceden yazdım', ref: rnd(6) }, star.session), 'önceki mesaj');
     assert.equal((await round()).streamer, 0);
     // Offline: nobody sends in her name.
-    const fresh = await person('Taze', 'Erkek');
+    const fresh = await person('Taze', 'Erkek', { opener: false });
     await q("UPDATE sessions SET last_seen_at = now() - interval '2 hours' WHERE user_id = $1", [star.user.id]);
     assert.equal((await round()).streamer, 0);
     await q("UPDATE sessions SET last_seen_at = now() WHERE user_id = $1", [star.user.id]);
@@ -108,7 +110,7 @@ describe('Eşleştirme', () => {
   });
 
   test('otomatik mesajları kapatmak Abonelik ayrıcalığı: abonesiz kapatamaz, abonelik bitince yeniden gelir, yenilenince seçim geri döner', async () => {
-    const man = await person('Abone', 'Erkek');
+    const man = await person('Abone', 'Erkek', { opener: false });
     const receives = async () => (await ok(call('GET', '/api/auto-chat/me', null, man.session), 'tercih')).receive;
     const choose = (autoReceive) => call('PATCH', '/api/me/privacy', { autoReceive }, man.session);
     /** Whether a new streamer's round reaches him now (she may write to him alone). */
@@ -173,7 +175,7 @@ describe('Eşleştirme', () => {
     await setLive({ auto_daily: 2 });
     try {
       const star = await streamer('Sena');
-      const men = await Promise.all([1, 2, 3].map((i) => person(`Erkek ${i}`, 'Erkek')));
+      const men = await Promise.all([1, 2, 3].map((i) => person(`Erkek ${i}`, 'Erkek', { opener: false })));
       assert.equal((await round()).streamer, 1);
       await later(star.user.id);
       assert.equal((await round()).streamer, 1);
@@ -200,12 +202,10 @@ describe('Eşleştirme', () => {
     }
   });
 
-  test('erkeğin ücretsiz başlangıcı yalnız uygulaması anlattıktan sonra; ücretsiz, işaretli, elmas getirmez', async () => {
+  test('erkeğin başlangıcı herkeste açık gelir; ücretsiz, işaretli, elmas getirmez', async () => {
     const man = await person('Onur', 'Erkek');
     const woman = await person('Gül', 'Kadın');
     await ok(call('POST', '/api/wallet/test-topup', { amount: 1000, ref: rnd(6) }, man.session), 'yükleme');
-    assert.equal((await round()).opener, 0, 'anlatılmadan gitmez (eski APK)');
-    await ok(call('PATCH', '/api/me/privacy', { autoOpenerSeen: true }, man.session), 'gördüm');
     assert.equal((await round()).opener, 1);
     const m = (await q('SELECT recipient, source, body FROM messages WHERE sender = $1', [man.user.id])).rows;
     assert.equal(m.length, 1);
@@ -220,6 +220,86 @@ describe('Eşleştirme', () => {
     await q("UPDATE auto_sends SET created_at = created_at - interval '3 hours' WHERE sender = $1", [man.user.id]);
     await person('Başka Kadın', 'Kadın');
     assert.equal((await round()).opener, 0);
+  });
+
+  test('kartı hiç yanıtlamamış erkek adına da gider; karttan kapatınca durur', async () => {
+    const man = await person('Kartsız', 'Erkek');
+    const woman = await person('Selin', 'Kadın');
+    assert.equal((await round()).opener, 1);
+    assert.deepEqual((await sends(man.user.id)).map((x) => x.recipient), [woman.user.id]);
+    // The card in Mesajlar stays until he answers it.
+    assert.equal((await ok(call('GET', '/api/auto-chat/me', null, man.session), 'haklarım')).opener.seen, false);
+    await ok(call('PATCH', '/api/me/privacy', { autoOpener: false }, man.session), 'İstemiyorum');
+    await later(man.user.id);
+    await person('Başka', 'Kadın');
+    assert.equal((await round()).opener, 0);
+  });
+});
+
+describe('Kesilen sohbet', () => {
+  test('erkek adına giden başlangıç onu yazışıyor saymaz: yayıncının mesajı beklemez', async () => {
+    const man = await person('Açık', 'Erkek');
+    await person('Hanım', 'Kadın');
+    assert.equal((await round()).opener, 1);
+    const star = await streamer('Yıldız');
+    assert.equal((await round()).streamer, 1);
+    assert.deepEqual((await sends(star.user.id)).map((x) => x.recipient), [man.user.id]);
+  });
+
+  const quiet = (a, b, days) => q('UPDATE messages SET created_at = created_at - make_interval(days => $3) WHERE (sender = $1 AND recipient = $2) OR (sender = $2 AND recipient = $1)', [a.user.id, b.user.id, days]);
+  const aged = (a, b, days) => q('UPDATE auto_sends SET created_at = created_at - make_interval(days => $3) WHERE (sender = $1 AND recipient = $2) OR (sender = $2 AND recipient = $1)', [a.user.id, b.user.id, days]);
+  const write = (a, b, text) => ok(call('POST', '/api/messages', { to: b.user.id, text, ref: rnd(6) }, a.session), 'mesaj');
+
+  test('konuşma ayarlanan gün kadar kesilince iki yönde de yeniden otomatik mesaj gider; sürerken gitmez', async () => {
+    const star = await streamer('Derya');
+    const man = await person('Eski Dost', 'Erkek');
+    await ok(call('PATCH', '/api/me/privacy', { autoOpenerSeen: true }, man.session), 'gördüm');
+    await write(star, man, 'Selam, nasılsın?');
+    await quiet(star, man, 2);
+    let r = await round();
+    assert.deepEqual([r.streamer, r.opener], [0, 0], 'iki gün: henüz kesilmiş sayılmaz');
+    await quiet(star, man, 2);
+    r = await round();
+    assert.equal(r.streamer, 1, 'dört gün sonra yeniden');
+    assert.deepEqual((await sends(star.user.id)).map((x) => x.recipient), [man.user.id]);
+    assert.equal(r.opener, 0, 'yeni giden otomatik mesajın üstüne erkeğinki gitmez');
+  });
+
+  test('erkek adına da kesilen sohbete gider', async () => {
+    const man = await person('Arayan', 'Erkek');
+    const woman = await person('Nil', 'Kadın');
+    await ok(call('PATCH', '/api/me/privacy', { autoOpenerSeen: true }, man.session), 'gördüm');
+    await write(woman, man, 'Merhaba oradaydım');
+    assert.equal((await round()).opener, 0);
+    await quiet(man, woman, 4);
+    assert.equal((await round()).opener, 1);
+  });
+
+  test('cevapsız kalan otomatik mesajın arkasından bir daha gitmez; cevap verdiyse gider; engel hep kapatır', async () => {
+    const star = await streamer('Pelin');
+    const man = await person('Sessiz', 'Erkek');
+    assert.equal((await round()).streamer, 1);
+    await quiet(star, man, 9);
+    await aged(star, man, 9);
+    assert.equal((await round()).streamer, 0, 'cevap vermedi');
+    await q('UPDATE auto_sends SET replied_at = created_at WHERE sender = $1', [star.user.id]);
+    assert.equal((await round()).streamer, 1, 'cevap vermişti');
+    await quiet(star, man, 9);
+    await aged(star, man, 9);
+    await q('UPDATE auto_sends SET replied_at = created_at WHERE sender = $1', [star.user.id]);
+    await q('INSERT INTO blocks (blocker, blocked) VALUES ($1, $2)', [man.user.id, star.user.id]);
+    assert.equal((await round()).streamer, 0, 'engelledi');
+  });
+
+  test('0: bir kez yazışana bir daha gitmez (eski kural)', async () => {
+    await setLive({ auto_again_days: 0 });
+    const star = await streamer('Ayla');
+    const man = await person('Önceki', 'Erkek');
+    await write(star, man, 'Önceden yazmıştım');
+    await quiet(star, man, 90);
+    assert.equal((await round()).streamer, 0);
+    await setLive({ auto_again_days: 3 });
+    assert.equal((await round()).streamer, 1);
   });
 });
 

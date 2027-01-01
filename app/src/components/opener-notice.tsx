@@ -1,6 +1,6 @@
-// Mesajlar: what a free conversation start in my name is, told once to a man before the first one goes
-// (docs/OTOMATIK_MESAJ.md §6.2, the owners' choice: on from the start, closable). Until this app says it was shown
-// (autoOpenerSeen), the server sends none in his name: an older APK, which can't show it, never sends any.
+// Mesajlar: what a free conversation start in my name is, told to a man until he answers
+// (docs/OTOMATIK_MESAJ.md). They are on from the start and go without an answer too (owners, 1 Jan 2027); later he
+// switches them in Ana Sayfa's smiley (message-prefs.tsx).
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
 import { View } from 'react-native';
@@ -8,6 +8,7 @@ import { View } from 'react-native';
 import { Text } from '@/components/text';
 import { Button } from '@/components/ui';
 import { showAlert } from '@/lib/alert';
+import { openerCard } from '@/lib/auto-chat-core';
 import { message } from '@/lib/live';
 import { setAutoChoice, useAutoMe } from '@/lib/live/auto-chat';
 import { makeStyles, useTheme } from '@/theme';
@@ -18,7 +19,7 @@ export function OpenerNotice() {
   const s = useStyles();
   const [busy, setBusy] = useState(false);
   const o = a?.opener;
-  if (!o || o.seen || !o.on) return null;
+  if (!o || !openerCard(o)) return null;
   const answer = async (keep: boolean) => {
     setBusy(true);
     try {
@@ -38,7 +39,7 @@ export function OpenerNotice() {
       </View>
       <Text style={s.text}>
         SimilarClub senin adına günde en çok {o.total} ücretsiz sohbet başlangıcı (“Merhaba, nasılsın?” gibi) gönderebilir. Senden jeton
-        düşmez. Sonraki mesajların her zamanki gibidir. İstediğin zaman Mesaj tercihlerinden kapatabilirsin.
+        düşmez. Sonraki mesajların her zamanki gibidir. İstediğin zaman Ana Sayfa’daki gülen yüzden kapatabilirsin.
       </Text>
       <View style={{ flexDirection: 'row', gap: 8 }}>
         <Button title="Anladım, açık kalsın" small disabled={busy} onPress={() => void answer(true)} style={{ flex: 1 }} />
