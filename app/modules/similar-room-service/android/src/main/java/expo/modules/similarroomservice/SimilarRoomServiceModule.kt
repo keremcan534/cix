@@ -97,6 +97,9 @@ class SimilarRoomServiceModule : Module() {
 
     OnDestroy {
       RoomAudioService.events = null
+      // The app starts over in the same process (a changed language): a room left a moment before may not have closed its
+      // service yet, and the new start knows nothing of it. The phone was then kept awake with no room open.
+      appContext.reactContext?.let { it.stopService(Intent(it, RoomAudioService::class.java)) }
       UiThreadUtil.runOnUiThread {
         backgroundFrames.stop()
         otherMics?.stop()

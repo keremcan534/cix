@@ -59,7 +59,7 @@ import { RocketPill, RocketSheet } from '@/components/room/room-rocket';
 import { RoomFollowHeart } from '@/components/room/members';
 import { BossSeat, BossSeatSheet, RoomInfoSheet, RoomSettingsScreen, type BossPick, type GiftLogRow, type SettingsSection } from '@/components/room/owner';
 import { GiftSheet } from '@/components/room/gift-sheet';
-import { ComboWheel, GiftAir, LuckyAir, RoomFeed, StageFx, bigFxOn, type Combo, type ComboSpec, type StagePlay } from '@/components/room/room-air';
+import { ComboWheel, GiftAir, LuckyAir, RoomFeed, StageFx, appAway, bigFxOn, onAppChange, type Combo, type ComboSpec, type StagePlay } from '@/components/room/room-air';
 import { STRIP_HOLD_MS, rollMs, type LuckyStrip } from '@/components/room/lucky-banner';
 import { luckyGift, type LuckyRecord } from '@/lib/lucky';
 import type { RoomGame } from '@/lib/api-games-core';
@@ -218,6 +218,8 @@ import { blockedFeature, featureOff, remoteConfig, useRemoteConfig } from '@/lib
 import { ALL_FEATURES, applyServerStage, applyServerVideo, changeLayout, classicRefusal, layoutById, layoutRefusal, modeById, seedStage, setClassicCapacity, setStageInfo, slotStates, stagePermission, useStages, type PlaybackState, type StageInfo } from '@/lib/room-modes';
 import { shareVideo, videoPlayback } from '@/lib/live/room-video';
 import { MIC_BLOCK_LABEL, endRoom, getSession, micBlock, micSending, reportRoomState, setLeaving, setMicWant, setPlaybackVolume, setRoomCamera, setRoomSound, useRoomSession, type MicBlock } from '@/lib/room-session';
+import { countRoomMinutes } from '@/lib/room-minutes';
+import { useUnderWindow } from '@/lib/motion-scope';
 import { clearRoomPeople, setRoomPeople } from '@/lib/room-people-now';
 import { shareLink } from '@/lib/links';
 import { balconyOnly, canInviteFollowers, defaultMicQueue, followerCount, followerInviteWho, knownFollowers, shareFriendIds, roomInviteText, seatAccess } from '@/lib/room-invites';
@@ -639,7 +641,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const [inboxOpen, setInboxOpen] = useState(false);
   const inboxUnread = useInboxUnread();
   // Who is talking: each seat follows its own person, so talking never draws the whole room again (lib/live/talkers).
-  const [talkers] = useState(newTalkers);
+  const [talkers] = useState(() => newTalkers(appAway, onAppChange));
   // Entry banners on screen, one at a time (lib/entry-queue): mine when I come in, then the entrances I see while I'm
   // here, each with the entering person's own look (or a bonded pair's joint banner), never mine.
   const [entries, setEntries] = useState<EntryLine<EntryShow>>(() => emptyEntryLine());
@@ -1123,6 +1125,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const openTable = useCallback(() => (setEmojiOpen(false), setTableOpen(true)), []);
   /** Okey, Pişti, Batak: the table has a window of its own over the room. */
   const inWindow = tableOpen && !tableEnd;
+  const underWindow = useUnderWindow();
   const closeTable = useSteady(() => {
     setTableOpen(false);
     if (inWindow) setEmojiOpen(false);
@@ -1944,13 +1947,12 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
 
   // Minutes in room: daily task + room XP + fan points.
   useEffect(() => {
-    const t = setInterval(() => {
-      bump('roomMinutes');
-      setMinutes((m) => m + 1);
-      gainXp(10);
-      if (!isOwn) addFanPoints(hostId, 2, 'Odada 1 dk aktif kaldın');
-    }, 60_000);
-    return () => clearInterval(t);
+    return countRoomMinutes((n, today) => {
+      if (today) bump('roomMinutes', today);
+      setMinutes((m) => m + n);
+      gainXp(10 * n);
+      if (!isOwn) for (let i = 0; i < n; i++) addFanPoints(hostId, 2, 'Odada 1 dk aktif kaldın');
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -4587,14 +4589,15 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   // Narrow phones: the buttons close up, so the chat's field keeps room for its words.
   const narrowBar = win.width < 380;
   // Dans Pisti over the chat, while its song plays and nothing else has that place: YouTube, a DJ live, the mic strip, a
-  // team PK or the field being typed in. A gift's or an entry's video, or the emoji panel over it, makes it wait.
+  // team PK or the field being typed in. A gift's or an entry's video, the emoji panel over it or a game's own window makes it
+  // wait.
   const floorNow: FloorNow | null =
     real && dance && liveMusic && nowMusic?.track.bpm && !offline && !metaVideo && !liveDjNames.length && !strip && !teamPk && !typing && !settings.effectsOff
       ? { dance, track: nowMusic.track, music: liveMusic, paused: nowMusic.paused }
       : null;
   // Tam ekran: the camera seat's picture is the room's back.
   const fullCam = layout?.layoutSchema.tile === 'full' && !teamPk ? camOf(allSeats[0]) : null;
-  const floorHold = !visible || emojiOpen || !!entryMedia || bigFx;
+  const floorHold = !visible || underWindow || emojiOpen || !!entryMedia || bigFx;
   return (
     <RoomRoot sheetSpace={sheetRoom}>
       <StageBackdrop theme={theme} background={look.stage} freeId={look.freeId} />

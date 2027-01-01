@@ -112,7 +112,7 @@ export function heardAt(key: string): number | null {
 /**
  * Plays the room's music on this phone at the point the room's clock gives (`enabled` off or volume 0: silent
  * here only, and no file is loaded). Answers what plays now. It is read again when the track ends, every 10 s (the
- * player is kept on the room's clock then) and when the music comes on here. Never each second: the whole room redraws
+ * player is kept on the room's clock then; not while the app is away and silent) and when the music comes on here. Never each second: the whole room redraws
  * with each read, and the bar (components/room/music-float) and the music sheet count the seconds themselves.
  *
  * `background`: the music goes on while the app is in the background (the bar's headset button, lib/music-bar).
@@ -124,18 +124,24 @@ export function heardAt(key: string): number | null {
 export function useRoomMusicPlayer(music: RoomMusic | null, enabled: boolean, volume: number, background = false) {
   const [tick, setTick] = useState(0);
   const active = !!music && music.tracks.length > 0 && music.startedAt !== null;
-  useEffect(() => {
-    if (!active) return;
-    const t = setTimeout(() => setTick((n) => n + 1), clockReadIn(playingNow(music)));
-    return () => clearTimeout(t);
-  }, [active, music, tick]);
   // On the screen ("inactive" too: a pulled-down shade or an incoming call's banner), or in the background.
   const [front, setFront] = useState(AppState.currentState !== 'background');
   useEffect(() => {
-    const sub = AppState.addEventListener('change', (st) => setFront(st !== 'background'));
+    const sub = AppState.addEventListener('change', (st) => {
+      setFront(st !== 'background');
+      // The last read can be a whole song old.
+      if (st === 'active') setTick((n) => n + 1);
+    });
     return () => sub.remove();
   }, []);
   const on = enabled && volume > 0 && (front || background);
+  useEffect(() => {
+    if (!active) return;
+    const wait = clockReadIn(playingNow(music), !front && !on);
+    if (wait === null) return;
+    const t = setTimeout(() => setTick((n) => n + 1), wait);
+    return () => clearTimeout(t);
+  }, [active, music, tick, front, on]);
   // Music coming on here (the sheet's volume, a call ending) reads the clock at once: the player starts at the read's
   // point, and the last read can be 10 s old.
   const [wasOn, setWasOn] = useState(on);

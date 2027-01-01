@@ -117,8 +117,8 @@ export const ComboWheel = memo(function ComboWheel({ combo, onPress, onExpire, u
   );
 });
 
-const appAway = () => AppState.currentState === 'background';
-const onAppChange = (listener: () => void) => {
+export const appAway = () => AppState.currentState === 'background';
+export const onAppChange = (listener: () => void) => {
   const sub = AppState.addEventListener('change', listener);
   return () => sub.remove();
 };

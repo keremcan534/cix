@@ -15,6 +15,12 @@ import { createStayAwake } from '@/lib/stay-awake';
 
 let set = false;
 
+/**
+ * For a player whose status nobody reads (a game sound, the cash sound). expo-audio reports on every player twice a second
+ * from its first sound until it is let go, playing or not, and wakes the app's main thread for each: once an hour here.
+ */
+export const UNWATCHED = { updateInterval: 3_600_000 };
+
 export function mixWithVoices() {
   if (!ownSoundsMaySetMode(Platform.OS, voiceAudio.held(), set)) return;
   set = true;
@@ -38,7 +44,7 @@ let keeper: AudioPlayer | undefined;
 export function keepSessionForVoices() {
   if (Platform.OS !== 'ios' || keeper) return;
   try {
-    keeper = createAudioPlayer(require('../../assets/sfx/tap.wav'), { keepAudioSessionActive: true });
+    keeper = createAudioPlayer(require('../../assets/sfx/tap.wav'), { ...UNWATCHED, keepAudioSessionActive: true });
     keeper.volume = 0;
     keeper.play();
   } catch {

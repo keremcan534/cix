@@ -4,8 +4,9 @@
 // decides again); gifts to members. New lines come on the live line ('family_chat', only to a newer app that asked);
 // a slower poll covers a line that is down. The demo build keeps app/kabile's sample chat.
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { RecordingPresets, requestRecordingPermissionsAsync, useAudioPlayer, useAudioPlayerStatus, useAudioRecorder, type RecordingOptions } from 'expo-audio';
+import { RecordingPresets, requestRecordingPermissionsAsync, useAudioRecorder, type RecordingOptions } from 'expo-audio';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useFocusEffect } from 'expo-router';
 import { router } from '@/lib/router';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, FlatList, Linking, Platform, Pressable, View } from 'react-native';
@@ -33,6 +34,7 @@ import { GIFTS } from '@/data/mock';
 import { showAlert } from '@/lib/alert';
 import { ApiError, translateFamilyLine } from '@/lib/api';
 import { mixWithVoices } from '@/lib/audio-mode';
+import { useClip } from '@/lib/clip-player';
 import { tellCut } from '@/lib/voice-cut';
 import { createTake, takeEnd, type Take } from '@/lib/voice-take';
 import { takeTurn } from '@/lib/dm-voice-core';
@@ -163,6 +165,14 @@ export function LiveFamilyChat() {
       (r) => setMyRoom(r.mine),
       () => undefined,
     );
+  }, [pullLatest]);
+
+  // Read on only while this chat is in front: under a profile or a room opened from it, it asked every 4 s for nobody
+  // and its new lines counted as read. Coming back reads what was missed: new lines, then deletes and pins.
+  const wasFront = useRef(false);
+  useFocusEffect(useCallback(() => {
+    if (wasFront.current) void pullAfter().then(pullLatest);
+    wasFront.current = true;
     // A new line is read after the newest shown; a delete or a pin reads the latest page again.
     const off = onLine((e) => {
       if (e.type !== 'family_chat') return;
@@ -181,7 +191,7 @@ export function LiveFamilyChat() {
       off();
       stop();
     };
-  }, [pullLatest, pullAfter]);
+  }, [pullLatest, pullAfter]));
 
   // What I've seen is read: Merkez's Sohbet badge and the family's unread count go down.
   useEffect(() => {
@@ -796,24 +806,24 @@ function Line({ m, me, names, myName, grouped, rankOf, rankBubble, translation, 
 function VoiceNote({ url, ms, mine }: { url: string; ms: number | null; mine: boolean }) {
   const styles = useStyles();
   const { colors } = useTheme();
-  const player = useAudioPlayer({ uri: url });
-  const st = useAudioPlayerStatus(player);
+  const { clip, status: st } = useClip(url, !!ms);
   useHushRoom(st.playing);
   const total = st.duration > 0 ? st.duration * 1000 : (ms ?? 0);
   const at = st.currentTime * 1000;
   const played = st.playing || at > 0 ? Math.min(1, total ? at / total : 0) : 0;
   useEffect(() => {
     if (st.didJustFinish) {
-      player.pause();
-      void player.seekTo(0);
+      clip.now()?.pause();
+      void clip.now()?.seekTo(0);
     }
-  }, [st.didJustFinish, player]);
+  }, [st.didJustFinish, clip]);
   const giveBack = useRef<(() => void) | null>(null);
   useEffect(() => () => giveBack.current?.(), []);
   const toggle = () => {
     tapHaptic();
-    if (st.playing) return player.pause();
+    if (st.playing) return clip.now()?.pause();
     mixWithVoices();
+    const player = clip.open();
     // One note at a time, with the messages' own (lib/dm-voice-core).
     giveBack.current = takeTurn(() => {
       try {

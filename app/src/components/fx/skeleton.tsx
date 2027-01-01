@@ -6,6 +6,7 @@ import { useEffect, type ReactElement } from 'react';
 import { Animated, Easing, Platform, StyleSheet, View, useWindowDimensions, type DimensionValue, type StyleProp, type ViewStyle } from 'react-native';
 
 import { DepthCard } from '@/components/fx/surface';
+import { useInSight } from '@/lib/motion-scope';
 import { useSettings } from '@/store';
 import { useTheme } from '@/theme';
 
@@ -40,7 +41,7 @@ export function Skeleton({ width = '100%', height, radius = 8, style }: { width?
   const { dark } = useTheme();
   const { reduceMotion } = useSettings();
   const { width: screen } = useWindowDimensions();
-  useSweep(!reduceMotion);
+  useSweep(useInSight() && !reduceMotion);
   const translateX = sweep.interpolate({ inputRange: [0, 1], outputRange: [-LIGHT_W, screen] });
   return (
     <View style={[{ width, height, borderRadius: radius, overflow: 'hidden', backgroundColor: dark ? 'rgba(255,255,255,0.07)' : 'rgba(42,21,32,0.06)' }, style]}>

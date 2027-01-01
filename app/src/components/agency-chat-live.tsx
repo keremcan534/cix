@@ -2,7 +2,7 @@
 // while open, and its members with who is online, in which room and when they were last seen. Only the agency's
 // streamers, its owner and its staff get in (the server decides); everyone else sees the closed note.
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useLocalSearchParams } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { router } from '@/lib/router';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { FlatList, Pressable, ScrollView, View, type ListRenderItem } from 'react-native';
@@ -83,10 +83,14 @@ export function LiveAgencyChat() {
     setClosed(false);
   }
 
-  useEffect(() => {
+  // Only while this chat is in front: under a profile or a room opened from it, it asked every 4 s for nobody and held
+  // back the notification of a line that names me. Coming back reads on from the last line at once.
+  const readFor = useRef<string | undefined>(undefined);
+  useFocusEffect(useCallback(() => {
     if (!gid) return;
     let on = true;
-    last.current = undefined;
+    if (readFor.current !== gid) last.current = undefined;
+    readFor.current = gid;
     const pull = () =>
       ac.chat(gid, last.current).then(
         (m) => {
@@ -110,10 +114,10 @@ export function LiveAgencyChat() {
       off();
       left();
     };
-  }, [gid]);
+  }, [gid]));
 
   // Who is here: read on opening (the header's count) and kept fresh while the list is on screen.
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     if (!gid) return;
     let on = true;
     const pull = () =>
@@ -127,7 +131,7 @@ export function LiveAgencyChat() {
       on = false;
       stop?.();
     };
-  }, [gid, tab]);
+  }, [gid, tab]));
 
   const sorted = useMemo(() => (members ? [...members].sort(ac.byPresence) : []), [members]);
   const onlineCount = sorted.filter((m) => m.online === true || m.room).length;

@@ -7,8 +7,6 @@ import {
   RecordingPresets,
   getRecordingPermissionsAsync,
   requestRecordingPermissionsAsync,
-  useAudioPlayer,
-  useAudioPlayerStatus,
   useAudioRecorder,
   type RecordingOptions,
 } from 'expo-audio';
@@ -18,6 +16,7 @@ import { ActivityIndicator, Linking, PanResponder, Platform, Pressable, View } f
 import { Text } from '@/components/text';
 import { showAlert } from '@/lib/alert';
 import { mixWithVoices } from '@/lib/audio-mode';
+import { useClip } from '@/lib/clip-player';
 import { VOICE_LABEL } from '@/lib/dm-thread';
 import { VOICE_MIN_MS, audioBusy, barsOf, clock, maxMsOf, slidOff, takeTurn } from '@/lib/dm-voice-core';
 import { tapHaptic } from '@/lib/haptics';
@@ -252,8 +251,7 @@ export function VoiceStrip({ rec, hint }: { rec: VoiceRecording; hint: boolean }
 export function DmVoiceNote({ url, ms, mine, onLongPress }: { url: string; ms: number; mine: boolean; onLongPress?: () => void }) {
   const styles = useStyles();
   const { colors } = useTheme();
-  const player = useAudioPlayer({ uri: url });
-  const st = useAudioPlayerStatus(player);
+  const { clip, status: st } = useClip(url, ms > 0);
   useHushRoom(st.playing);
   const total = st.duration > 0 ? st.duration * 1000 : ms;
   const at = st.currentTime * 1000;
@@ -262,21 +260,22 @@ export function DmVoiceNote({ url, ms, mine, onLongPress }: { url: string; ms: n
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     if (!st.didJustFinish) return;
-    player.pause();
-    void player.seekTo(0);
+    clip.now()?.pause();
+    void clip.now()?.seekTo(0);
     giveBack.current?.();
-  }, [st.didJustFinish, player]);
+  }, [st.didJustFinish, clip]);
   // Leaving the chat stops it.
   useEffect(() => () => giveBack.current?.(), []);
   const toggle = () => {
     tapHaptic();
     if (st.playing) {
       giveBack.current?.();
-      return player.pause();
+      return clip.now()?.pause();
     }
     if (busy('play')) return;
     try {
       mixWithVoices();
+      const player = clip.open();
       giveBack.current = takeTurn(() => {
         try {
           player.pause();

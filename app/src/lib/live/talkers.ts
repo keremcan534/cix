@@ -10,19 +10,35 @@ export type Talkers = {
   subscribe: (l: () => void) => () => void;
 };
 
-export function newTalkers(): Talkers {
+/**
+ * While `away` (the app in the background; `change` tells when that changes) the rings stay as they were: with a room
+ * open the app goes on there, and every seat was drawn again each time someone spoke. The way back shows who talks then.
+ */
+export function newTalkers(away: () => boolean = () => false, change: (listener: () => void) => () => void = () => () => {}): Talkers {
   let now: ReadonlySet<string> = new Set();
+  let next = now;
+  let stop: (() => void) | null = null;
   const listeners = new Set<() => void>();
+  const show = () => {
+    if (away() || (now.size === next.size && [...next].every((u) => now.has(u)))) return;
+    now = next;
+    listeners.forEach((l) => l());
+  };
   return {
     has: (uid) => now.has(uid),
     set(ids) {
-      if (now.size === ids.size && [...ids].every((u) => now.has(u))) return;
-      now = ids;
-      listeners.forEach((l) => l());
+      next = ids;
+      show();
     },
     subscribe(l) {
       listeners.add(l);
-      return () => void listeners.delete(l);
+      stop ??= change(show);
+      return () => {
+        listeners.delete(l);
+        if (listeners.size) return;
+        stop?.();
+        stop = null;
+      };
     },
   };
 }
