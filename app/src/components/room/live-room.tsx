@@ -90,7 +90,7 @@ import { bondParts, gridBeside, type Beside, type SeatCouple } from '@/lib/bond-
 import { BAR_BTN, ChatLine, MicBtn, REACTION_MS, RESULT_MS, RoomSoundBtn, RoundBtn, Seat, linePeople, seatFace, type ChatMsg, type RoomRole, type SeatReactionData } from '@/components/room/parts';
 import { isRankMicFx, micFxWave } from '@/components/room/voice-wave';
 import { type StaffMark } from '@/components/room/role-mark';
-import { CrossPkInvitePrompt, PkBoard, PkSetupSheet, SoloPkPill, TeamArena, nameOf, type ArenaSlot } from '@/components/room/pk';
+import { CrossPkInvitePrompt, PkBoard, PkSetupSheet, SoloPkPill, TeamArena, TeamBoard, nameOf, type ArenaSlot } from '@/components/room/pk';
 import { CrownScreen, PkResultScreen } from '@/components/room/pk-result';
 import { BalconyBar, MicInvitePrompt, ParticipantsSheet, type ParticipantActions } from '@/components/room/balcony';
 import { SessionBanner, SessionTestSheet, closeRoomScreen } from '@/components/room/session-ui';
@@ -102,12 +102,14 @@ import { topThreeKey } from '@/lib/room-contrib';
 import { InboxSheet, useInboxUnread } from '@/components/room/inbox-sheet';
 import { LayoutPickerSheet } from '@/components/room/layout-picker';
 import { RoomScreen } from '@/components/room/room-screen';
-import { hdCamera } from '@/data/room-layouts';
+import { cameraSize } from '@/data/room-layouts';
 import { FullCamera } from '@/components/room/full-camera';
 import { StageBackdrop } from '@/components/room/stage-backdrop';
 import { DanceBackdrop, DanceStage, type FloorNow } from '@/components/room/dance-floor';
 import { DanceSheet } from '@/components/room/dance-sheet';
 import { useRoomLook } from '@/components/room/decor';
+import { CamSeat, type CamLook } from '@/components/room/cam-seat';
+import { CameraStage } from '@/components/room/camera-stage';
 import { StageLayout } from '@/components/room/stage-layout';
 import { FitStage } from '@/components/room/fit-stage';
 import { bondGiftRefused, useRoomBonds } from '@/components/room/room-bonds';
@@ -165,7 +167,7 @@ import { checkSwear } from '@/lib/swear-filter';
 import { ContactNote } from '@/components/contact-note';
 import { animById, getAnimations, isLive, isSentAnim, newAnimRequestId, playRoomAnim, sendAnimation, simulateRemoteSend, subscribeRoom } from '@/lib/animations';
 import { loadLooks, lookOf, putLook, useLooks, type Look } from '@/lib/live/looks';
-import { useRoomCams } from '@/lib/live/room-cams';
+import { focusCam, useRoomCams } from '@/lib/live/room-cams';
 import { giftGather } from '@/lib/gift-batch';
 import type { GlobalGift } from '@/lib/global-gift-core';
 import { useGlobalGiftLines } from '@/lib/live/global-gift';
@@ -239,6 +241,7 @@ import { similarity } from '@/lib/similarity';
 import { useSteady } from '@/lib/use-steady';
 import { roomRow } from '@/lib/tables/room-row';
 import { ROW_GAP, STAGE_PAD_TOP, fitGrid, fitLayout, layoutPlan, type FitOpts, type Fitted } from '@/lib/seat-fit';
+import { bigShape, cameraShape, fitCameras, isCameraStage, teamShape } from '@/lib/camera-stage';
 import { gridPlace, stageTop } from '@/lib/stage-rows';
 import { BOSS_SEAT_DEFAULTS, bossLine, bossStep, patronOnSeat, type BossSitting } from '@/lib/patron-seat';
 import { RPS, isMovePick, moveArt, moveLine, moveOfPick, moveShuffle, needsMic, sideTarget, throwFlight, type Move, type Rect as MicRect, type Throw } from '@/lib/room-moves';
@@ -638,6 +641,11 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   // Room camera. Only on a video seat of the layout: on when I take one, off when I leave it or a one-to-one
   // call takes the devices; I can still switch it off from my own seat's menu.
   const [camOn, setCamOn] = useState(false);
+  /** My camera looks at my face (else the phone's back one). */
+  const [camFront, setCamFront] = useState(true);
+  const flipCam = useSteady(() => setCamFront((f) => !f));
+  /** Whose camera this phone enlarged. */
+  const [bigCam, setBigCam] = useState<string | null>(null);
   const [inboxOpen, setInboxOpen] = useState(false);
   const inboxUnread = useInboxUnread();
   // Who is talking: each seat follows its own person, so talking never draws the whole room again (lib/live/talkers).
@@ -1265,6 +1273,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     // Off the camera seat, or in a call, while the phone asked: a later seat must not start with the camera on.
     if (!camOn && (!camSeat.current || getMedia().call)) return;
     setCamOn(!camOn);
+    // It always opens on my face: the room around me is never shown by surprise.
+    setCamFront(true);
     addMsg({ system: true, text: camOn ? `${ME.name} kamerasını kapattı` : `📹 ${ME.name} kamerasını açtı` });
   };
   // A video seat (görüntülü yuva) only lets its holder turn their camera on (their own press; owners,
@@ -1284,11 +1294,11 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   // takes it); every live camera fills its seat's tile (lib/live/room-cams).
   const roomCams = useRoomCams();
   const camOf = (uid: string | null) => (real && uid ? (roomCams.get(uid === 'me' ? 'me' : (toServer(uid) ?? '')) ?? null) : null);
-  const camHd = hdCamera(layout);
+  const camSize = cameraSize(layout);
   const camLive = real && full && camOn && camAllowed && !callActive && session?.appState !== 'background';
   useEffect(() => {
-    if (real) setRoomCamera(camLive, camHd);
-  }, [real, camLive, camHd]);
+    if (real) setRoomCamera(camLive, { size: camSize, front: camFront });
+  }, [real, camLive, camSize, camFront]);
   useEffect(() => () => void (real && setRoomCamera(false)), [real]);
   const seatedKey = [...seatedOthers, bossId && bossId !== 'me' ? bossId : ''].join(',');
   // Balkon: people in the room who are not on a mic (from the presence model, never a separate list).
@@ -3024,6 +3034,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     if (uid === 'me') {
       const items: SeatMenuItem[] = [{ key: 'profile', label: 'Profilim', icon: 'person-circle-outline', onPress: () => router.push('/kullanici/me') }];
       if (camAllowed) items.push({ key: 'cam', label: camOn ? 'Kamerayı kapat' : 'Kamerayı aç', icon: camOn ? 'videocam-off-outline' : 'videocam-outline', onPress: toggleCam });
+      if (camAllowed && camOn) items.push({ key: 'flip', label: 'Kamerayı çevir', icon: 'camera-reverse-outline', onPress: flipCam });
       if (camAllowed && beautyOffered) items.push({ key: 'beauty', label: 'Güzellik ve filtre', icon: 'sparkles-outline', onPress: () => setBeautyOpen(true) });
       if (real && canManage && cilve.on) items.push({ key: 'cilve', label: 'Cilvemi sıfırla', icon: 'heart-dislike-outline', onPress: () => confirmCilveReset('me') });
       if (!isOwn || index !== 0) items.push({ key: 'leave', label: 'Koltuktan in', icon: 'arrow-down-circle-outline', onPress: () => !offlineBlocked() && removeFromSeat('me') });
@@ -4332,6 +4343,20 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   // move or resize a single mic; a cross-room PK's board is added to the stage like any board and the chat gives way.
   const fitOpts: FitOpts = { boss: bossOn };
   const plan = layout ? layoutPlan(layout.layoutSchema, win.width, theme === 'pk') : null;
+  // A layout with camera seats (lib/camera-stage): the cameras as big as they can be; a Takım PK keeps them, each team on
+  // its side. "Büyüt" gives one person's camera the whole stage on this phone, until it goes off or they leave the seat.
+  const camSeats = layout && isCameraStage(layout.layoutSchema) ? cameraShape(layout.layoutSchema) : null;
+  const bigSeat = bigCam && camSeats && !strip && camOf(bigCam) ? camSeats.cams.flat().find((i) => allSeats[i] === bigCam) : undefined;
+  if (bigCam && bigSeat === undefined) setBigCam(null);
+  const camShape = !camSeats ? null : bigSeat !== undefined ? bigShape(camSeats, bigSeat) : teamPk ? teamShape(camSeats, allSeats.map((uid) => (uid ? teamOf(teamPk, uid)?.id : null))) : camSeats;
+  const fullCam = layout?.layoutSchema.tile === 'full' && !teamPk;
+  const bigId = bigSeat === undefined ? null : toServer(bigCam!);
+  useEffect(() => {
+    focusCam(bigId);
+    return () => focusCam(null);
+  }, [bigId]);
+  const enlarge = useSteady((i: number) => setBigCam(allSeats[i]));
+  const shrink = useSteady(() => setBigCam(null));
   // --- Odalar arası kaydırma (owners, 21 Nov 2026): up on the stage, the next open room; down, the one before -----
   useServerRoomRow(id);
   const switchRoom = (dir: 1 | -1) => {
@@ -4357,7 +4382,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       ]);
     go();
   };
-  const stageFit = strip || teamPk ? null : (h: number, like?: Fitted) => (layout && plan ? fitLayout(layout.layoutSchema, plan, h, fitOpts, like) : fitGrid(allSeats.length, win.width, h, fitOpts, like));
+  const stageFit = strip || (teamPk && !camShape) ? null : (h: number, like?: Fitted, spare?: number) => (camShape ? fitCameras(camShape, win.width, h, fitOpts, like, spare) : layout && plan ? fitLayout(layout.layoutSchema, plan, h, fitOpts, like) : fitGrid(allSeats.length, win.width, h, fitOpts, like));
   // The strip's mics: a tenth of the row each, so ten fit and fewer stay together on the left.
   const stripW = Math.floor((Math.min(win.width, 640) - 16) / 10);
   const stripSlot: ArenaSlot = { width: stripW, size: Math.max(24, Math.min(34, stripW - 8)) };
@@ -4376,12 +4401,36 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const pressCombo = useSteady(tapCombo);
   const endCombo = useSteady(() => combo.set(null));
   const entryDone = useSteady(nextEntry);
-  const renderSeat = (i: number, extra?: { host?: boolean; compact?: boolean; slot?: ArenaSlot; grid?: ArenaSlot; next?: Beside; prev?: Beside; mini?: boolean; layer?: number; /** On the row over an open table; 'window': inside a full-screen one. */ row?: boolean | 'window' }) => {
+  const seatLocked = (i: number) => lockedSeats.includes(i) || ((i > 0 || !crownKept) && !amSeated && seatAccess(micQueue, myRole) === 'request');
+  const renderSeat = (i: number, extra?: { host?: boolean; compact?: boolean; slot?: ArenaSlot; grid?: ArenaSlot; next?: Beside; prev?: Beside; mini?: boolean; layer?: number; /** A camera seat as its picture (lib/camera-stage). */ cam?: CamLook; /** On the row over an open table; 'window': inside a full-screen one. */ row?: boolean | 'window' }) => {
     const uid = allSeats[i];
     // Lv4 bond line: this seat draws the line to the next one behind both frames, the knot of the one from the seat
     // before over them (lib/bond-link).
     const link = bondParts(roomBonds, allSeats, i, extra?.next, extra?.prev, linkCouples);
     const host = extra?.slot ? false : (extra?.host ?? i === 0);
+    if (extra?.cam)
+      return (
+        <CamSeat
+          key={i}
+          {...extra.cam}
+          index={i}
+          userId={uid}
+          crown={i === 0 && uid === hostId}
+          front={camFront}
+          muted={uid === 'me' ? !sending : !!uid && peersMicOff.has(uid)}
+          modMuted={!!uid && mutedUsers.has(uid)}
+          talkers={talkers}
+          teamColor={teamColorOf(uid)}
+          pkPoints={pkPointsOf(uid)}
+          cilve={cilveOf(uid)}
+          cilveTop={!!uid && cilveFirst.has(uid)}
+          reactions={settings.seatReactions ? reactions : undefined}
+          still={settings.reduceMotion}
+          anchorRef={seatAnchor(uid, i)}
+          face={seatFace(uid)}
+          onPress={extra.cam.thumb && extra.cam.track ? enlarge : pressSeat}
+        />
+      );
     return (
       <Seat
         key={i}
@@ -4404,7 +4453,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         // The owner on the host's mic has the crown by the name already.
         staff={uid && !(host && uid === hostId) ? staffOf(uid) : undefined}
         // A locked mic 1 shows its lock whatever the rule, so whoever may unlock it sees why it is empty.
-        locked={!uid && (lockedSeats.includes(i) || ((i > 0 || !crownKept) && !amSeated && seatAccess(micQueue, myRole) === 'request'))}
+        locked={!uid && seatLocked(i)}
         compact={extra?.compact}
         reactions={settings.seatReactions ? reactions : undefined}
         still={settings.reduceMotion}
@@ -4504,7 +4553,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
    * frames' crowns, whatever is over them (lib/stage-rows stageTop).
    */
   const stageSeats = (f: Fitted | null, boards: boolean) =>
-    teamPk ? (
+    teamPk && !camShape ? (
       <>
         {bossOn && (
           <View style={[styles.topRow, { marginTop: 6 }]}>
@@ -4525,22 +4574,38 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
             <BossSeat userId={bossId} talkers={talkers} onPress={onBossPress} dress={eventDress} reactions={bossReactions} still={settings.reduceMotion} anchor={bossAnchor} pkPoints={pkPointsOf(bossId)} />
           </View>
         )}
-        <StageLayout
-          layout={layout}
-          width={win.width}
-          face={f.face}
-          tile={f.tile}
-          seats={allSeats}
-          pkRoom={theme === 'pk'}
-          cameraOf={(uid) => (uid === 'me' ? camOn : !!camOf(uid))}
-          videoOf={camOf}
-          onSeat={pressSeat}
-          onCamera={() => void toggleCam()}
-          onBeauty={beautyOffered ? () => setBeautyOpen(true) : undefined}
-          top={stageTop({ boss: bossOn, boards, layout: true })}
-          bonded={(a, b) => !!bondParts(roomBonds, allSeats, a, { index: b, gap: 0 }, undefined, linkCouples).line}
-          renderSeat={(i, slot, next, prev) => renderSeat(i, { slot, next, prev })}
-        />
+        {camShape ? (
+          <CameraStage
+            shape={camShape}
+            width={win.width}
+            face={f.face}
+            tile={f.tile}
+            seats={allSeats}
+            kept={(i) => seatLocked(i) || slots[i]?.state === 'invited'}
+            full={fullCam}
+            big={bigSeat ?? null}
+            others={bigSeat === undefined ? [] : camSeats!.cams.flat().filter((i) => i !== bigSeat && allSeats[i])}
+            videoOf={camOf}
+            camOn={camOn}
+            onCamera={() => void toggleCam()}
+            onFlip={flipCam}
+            onBeauty={beautyOffered ? () => setBeautyOpen(true) : undefined}
+            onBig={enlarge}
+            onSmall={shrink}
+            renderSeat={renderSeat}
+          />
+        ) : (
+          <StageLayout
+            layout={layout}
+            width={win.width}
+            face={f.face}
+            seats={allSeats}
+            pkRoom={theme === 'pk'}
+            top={stageTop({ boss: bossOn, boards, layout: true })}
+            bonded={(a, b) => !!bondParts(roomBonds, allSeats, a, { index: b, gap: 0 }, undefined, linkCouples).line}
+            renderSeat={(i, slot, next, prev) => renderSeat(i, { slot, next, prev })}
+          />
+        )}
       </>
     ) : (
       <View style={styles.seatGrid}>
@@ -4590,15 +4655,16 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     real && dance && liveMusic && nowMusic?.track.bpm && !offline && !metaVideo && !liveDjNames.length && !strip && !teamPk && !typing && !settings.effectsOff
       ? { dance, track: nowMusic.track, music: liveMusic, paused: nowMusic.paused }
       : null;
-  // Tam ekran: the camera seat's picture is the room's back.
-  const fullCam = layout?.layoutSchema.tile === 'full' && !teamPk ? camOf(allSeats[0]) : null;
+  // Tam ekran, or someone enlarged: that camera's picture is the room's back.
+  const backUid = bigSeat !== undefined ? allSeats[bigSeat] : fullCam ? allSeats[0] : null;
+  const backCam = camOf(backUid);
   const floorHold = !visible || underWindow || emojiOpen || !!entryMedia || bigFx;
   return (
     <RoomRoot sheetSpace={sheetRoom}>
       <StageBackdrop theme={theme} background={look.stage} freeId={look.freeId} />
       {floorNow && !danceSmall && <DanceBackdrop floor={floorNow} still={settings.reduceMotion} hold={floorHold} plain={settings.lowData} />}
       {real && <EventThemeLayer event={centreEvents?.running ?? null} />}
-      {fullCam && <FullCamera track={fullCam} mirror={allSeats[0] === 'me'} />}
+      {backCam && <FullCamera key={backUid} track={backCam} mirror={backUid === 'me' && camFront} />}
       {/* A gift's video marked to play here (Yönetim › Hediyeler › Oynatma katmanı): over the background, under the mics and chat. */}
       <StageFx stage={fxStage} muted={fxMuted} still={settings.reduceMotion} lite={settings.lowData} onDone={closeCue} layer="back" />
 
@@ -4689,7 +4755,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
               closes the panel (as does the back button). */}
           <FitStage
             fit={stageFit}
-            pkTop={pk?.kind === 'cross' ? <PkBoard pk={pk} viewerRoomId={id} canManage={canManage && !offline} /> : null}
+            pkTop={pk?.kind === 'cross' ? <PkBoard pk={pk} viewerRoomId={id} canManage={canManage && !offline} /> : teamPk && camShape ? <TeamBoard pk={teamPk} canManage={canManage && !offline} /> : null}
             box={steadyBox(roomH, headerH, controlsH)}
             floor={strip ? 0 : 120}
             onLine={setBalkonLine}
@@ -5351,7 +5417,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       {full && real && canManage && incomingPk && !myInvite && !offline && <CrossPkInvitePrompt key={incomingPk.id} invite={incomingPk} busy={pkAnswering} top={promptTop} onAnswer={answerIncomingPk} />}
       {session && <SessionTestSheet visible={panel === 'session'} session={session} onClose={closePanel} onKickMe={kickMeTest} />}
       <SeatMenu anchor={seatMenu?.anchor ?? null} title={seatMenu?.title} items={seatMenu?.items ?? []} onClose={() => setSeatMenu(null)} />
-      {beautyOffered && <BeautyStudio visible={beautyOpen && !!camAllowed && full && !callActive} onClose={() => setBeautyOpen(false)} track={camOf('me')} busy={camLive} />}
+      {beautyOffered && <BeautyStudio visible={beautyOpen && !!camAllowed && full && !callActive} onClose={() => setBeautyOpen(false)} track={camOf('me')} busy={camLive} front={camFront} onFlip={flipCam} />}
       {person && (
         <PersonCard
           uid={person.uid}

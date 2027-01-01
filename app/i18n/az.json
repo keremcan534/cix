@@ -86,8 +86,6 @@
  ", ilk kilit {0} sonra açılır": ", ilk kilid {0} sonra açılır",
  ", jetonlar gönderene döndü": ", jetonlar göndərənə qayıtdı",
  ", kalktı": ", uçdu",
- ", kamera açık": ", kamera açıqdır",
- ", kamera kapalı": ", kamera bağlıdır",
  ", kameran kapandı": ", kameran söndü",
  ", kilitli": ", kilidli",
  ", kilitli: {0}": ", kilidli: {0}",
@@ -3303,7 +3301,6 @@
  "Görüntülü aramalarda dakika başı kazan.": "Video zənglərdə dəqiqəbaşı qazan.",
  "Görüntülü eşleşme cevap verme": "Video uyğunlaşmalara cavab",
  "Görüntülü mikrofonlar yakında açılacak.": "Video mikrofonlar tezliklə açılacaq.",
- "Görüntülü yuva {0}{1}": "Video yuvası {0}{1}",
  "Görüntülü yuvalar": "Video yerləri",
  "Görüntülü yuvalar ve mikrofonlar": "Video yerləri və mikrofonlar",
  "Görünüm": "Görünüş",
@@ -10175,5 +10172,14 @@
  "Şimdi müsaitim, arayabilirsin": "İndi müsaidəm, zəng edə bilərsən",
  "“Şimdi müsaitim, arayabilirsin”": "“İndi müsaidəm, zəng edə bilərsən”",
  "📞 Şimdi müsaitim, arayabilirsin": "📞 İndi müsaidəm, zəng edə bilərsən",
- "📹 Şimdi müsaitim, arayabilirsin": "📹 İndi müsaidəm, zəng edə bilərsən"
+ "📹 Şimdi müsaitim, arayabilirsin": "📹 İndi müsaidəm, zəng edə bilərsən",
+ ", büyüt": ", böyüt",
+ "Görüntüyü büyüt": "Görüntünü böyüt",
+ "Görüntüyü küçült": "Görüntünü kiçilt",
+ "Uzaklaştır": "Uzaqlaşdır",
+ "Yakınlaştır": "Yaxınlaşdır",
+ "kamerası açık": "kamerası açıq",
+ "kamerası kapalı": "kamerası bağlı",
+ "{0}. mikrofon, boş görüntülü yuva": "{0}. mikrofon, boş görüntülü yer",
+ "{0}. mikrofon, {1}, {2}{3}{4}{5}{6}": "{0}. mikrofon, {1}, {2}{3}{4}{5}{6}"
 }

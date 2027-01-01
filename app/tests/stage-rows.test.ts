@@ -1,5 +1,5 @@
 // Where the stage's seats sit and how much room their frames have above the faces (lib/stage-rows): every row of seats,
-// the first one included (under the header, under a board, under the Patron seat), and the row under a video tile,
+// the first one included (under the header, under a board, under the Patron seat)
 // has a row's room (SEAT_TOP), so the same frame is as big on every row and nothing is cut; a camera-off tile leaves
 // it too. A row higher on the screen is drawn over the rows under it, and what it draws over a crown's tip (the points
 // pill, a team's name line) is opaque or shadowed.
@@ -10,7 +10,9 @@ import { resolve } from 'node:path';
 
 import { FRAME_ART_SIZES } from '@/data/frame-art';
 import { ROOM_LAYOUTS, type LayoutSchema } from '@/data/room-layouts';
+import { cameraShape, fitCameras, isCameraStage, placeCameras } from '@/lib/camera-stage';
 import { PILL_BASE, pkPillFill, tintOver } from '@/lib/pk';
+import { fitMics } from '@/lib/room-split';
 import { seatArt, seatPhotoDisc, seatRoom } from '@/lib/seat-cell';
 import {
   BOARD_GAP,
@@ -22,20 +24,20 @@ import {
   STAGE_PAD_TOP,
   drawnRows,
   fitGrid,
-  isVideoRow,
   layoutHeight,
   layoutPlan,
   layoutSizes,
-  rowGapOver,
   seatHeight,
-  videoTile,
+  type Fitted,
   type LayoutPlan,
 } from '@/lib/seat-fit';
-import { SIDE_GAP, TILE_BORDER, TILE_TOP_MIN, firstRowRoom, gridPlace, layoutRows, sidePlace, stageTop, tileCornerSeat, tileSeat, type StageTopOpts } from '@/lib/stage-rows';
+import { TILE_TOP_MIN, firstRowRoom, gridPlace, layoutRows, stageTop, tileSeat, type StageTopOpts } from '@/lib/stage-rows';
 
 const SRC = resolve(import.meta.dirname, '..', 'src');
 const read = (path: string) => readFileSync(resolve(SRC, path), 'utf8');
 const FRAMES = Object.entries(FRAME_ART_SIZES);
+/** The layouts drawn in rows of seats; the ones with cameras: tests/camera-stage.test.ts. */
+const LAYOUTS = ROOM_LAYOUTS.filter((l) => !isCameraStage(l.layoutSchema));
 const WIDTHS = [320, 360, 390, 412, 480, 640];
 /** Every case of what is over the first row. */
 const OVER: StageTopOpts[] = [false, true].flatMap((boss) => [false, true].map((boards) => ({ boss, boards })));
@@ -43,7 +45,6 @@ const OVER: StageTopOpts[] = [false, true].flatMap((boss) => [false, true].map((
 /** A layout row's height as stage-layout draws it (lib/seat-fit rowHeight). */
 function rowHeight(s: LayoutSchema, plan: LayoutPlan, face: number, r: number) {
   const xs = s.slots.filter((x) => x.area === 'stage' && x.row === r);
-  if (isVideoRow(s, r)) return videoTile(plan, xs.length).h;
   const sizes = layoutSizes(plan, face);
   const tallest = xs.some((x) => x.kind === 'main') ? sizes.main.size : xs.length === 1 && xs[0].host ? sizes.host.size : sizes.mic.size;
   return seatHeight(tallest) + (plan.bands && xs[0].team ? 34 : 0);
@@ -89,7 +90,6 @@ describe('Sahnenin ilk sırası', () => {
     const layout = read('components/room/stage-layout.tsx');
     assert.match(layout, /wrap: \{[^}]*paddingTop: STAGE_PAD_TOP, gap: ROW_GAP,/);
     assert.match(layout, /new Map\(layoutRows\(s, top\)\.map/);
-    assert.match(layout, /marginTop: Math\.max\(0, p\.gap - ROW_GAP\)/);
   });
 });
 
@@ -116,7 +116,7 @@ describe('Sıraların yeri', () => {
   });
 
   test('her düzen, panolu panosuz, Patronlu Patronsuz: her koltuk sırasının üstünde bir sıranın payı gerçekten var', () => {
-    for (const l of ROOM_LAYOUTS) {
+    for (const l of LAYOUTS) {
       const s = l.layoutSchema;
       for (const o of OVER) {
         const first = stageTop({ ...o, layout: true });
@@ -128,85 +128,44 @@ describe('Sıraların yeri', () => {
         );
         rows.forEach((r, k) => {
           const at = `${l.id} ${r.row}. sıra, patron ${o.boss}, pano ${o.boards}`;
-          assert.equal(r.video, isVideoRow(s, r.row), at);
-          assert.equal(r.gap, rowGapOver(s, r.row), at);
           assert.equal(r.layer, rows.length - k, `${at}: üstteki sıra üstte çizilir`);
-          if (r.video) return;
           assert.equal(r.top, SEAT_TOP, `${at}: her sırada aynı pay`);
-          // The px really there: the first row's from the stage; else the gap and, under a row of seats, its points line
-          // (a side layout's first row is its big video and the column beside it).
-          const prev = rows[k - 1];
-          const sided = s.slots.some((x) => x.area === 'side');
-          const room = !prev ? firstRowRoom({ ...o, layout: true }) : r.gap + (prev.video || (sided && prev.row === 0) ? 0 : PK_LINE);
+          // The px really there: the first row's from the stage; else the gap and the points line of the row above.
+          const room = k === 0 ? firstRowRoom({ ...o, layout: true }) : ROW_GAP + PK_LINE;
           assert.ok(room >= r.top, `${at}: ${room} px var, ${r.top} söylenir`);
         });
       }
     }
   });
 
-  test('video karesinin altındaki koltuk sırası bir puan satırı kadar daha aşağıda; sahne boyu tam bunu sayar', () => {
-    let under = 0;
-    for (const l of ROOM_LAYOUTS) {
+  test('sahne boyu çizilenin tam toplamı', () => {
+    for (const l of LAYOUTS) {
       const s = l.layoutSchema;
       const drawn = drawnRows(s);
-      const sided = s.slots.some((x) => x.area === 'side');
-      drawn.forEach((r, k) => {
-        const prev = drawn[k - 1];
-        const want = k === 0 ? 0 : ROW_GAP + ((isVideoRow(s, prev) || (sided && prev === 0)) && !isVideoRow(s, r) ? PK_LINE : 0);
-        assert.equal(rowGapOver(s, r), want, `${l.id} ${r}. sıra`);
-        if (want > ROW_GAP) under++;
-      });
-      if (sided) continue;
-      // lib/seat-fit layoutHeight counts what stage-layout draws: its top padding, each row and the gap over it.
-      for (const width of [360, 390]) {
+      // lib/seat-fit layoutHeight counts what stage-layout draws: its top padding, each row and the gap between them.
+      for (const width of [360, 390])
         for (const pkRoom of [false, true]) {
           const plan = layoutPlan(s, width, pkRoom);
           for (const face of [30, 44, 52]) {
-            const sum = STAGE_PAD_TOP + drawn.reduce((h, r) => h + rowGapOver(s, r) + rowHeight(s, plan, face, r), 0);
+            const sum = STAGE_PAD_TOP + ROW_GAP * (drawn.length - 1) + drawn.reduce((h, r) => h + rowHeight(s, plan, face, r), 0);
             assert.equal(layoutHeight(s, plan, face), sum, `${l.id} ${width} px, yüz ${face}`);
           }
         }
-      }
-    }
-    assert.ok(under >= 6, `video altında ${under} sıra`);
-  });
-
-  test('yan sütun: ilk koltuklar sahnenin payını, alttakiler aradaki boşlukla üstündekinin puan satırını alır', () => {
-    for (const cols of [1, 2, 3]) {
-      for (let count = 1; count <= 9; count++) {
-        const rows = Math.ceil(count / cols);
-        for (let k = 0; k < count; k++) {
-          const p = sidePlace(k, cols, rows, SEAT_TOP);
-          assert.equal(p.top, k < cols ? SEAT_TOP : SIDE_GAP + PK_LINE);
-          assert.equal(p.layer, rows - Math.floor(k / cols));
-        }
-      }
     }
   });
 });
 
 describe('Kamerası kapalı video karesi', () => {
-  /** Every tile a layout draws: rows of one to four tiles, and a side layout's big video, on every phone width. */
+  /** Every tile a layout draws, on every phone width, in a tall room and in a short one. */
   function tiles() {
     const out: { w: number; h: number; at: string }[] = [];
-    for (const width of WIDTHS) {
-      for (const l of ROOM_LAYOUTS) {
-        const s = l.layoutSchema;
-        const plan = layoutPlan(s, width, false);
-        for (const r of drawnRows(s).filter((r) => isVideoRow(s, r))) {
-          const n = s.slots.filter((x) => x.area === 'stage' && x.row === r).length;
-          const side = s.slots.filter((x) => x.area === 'side');
-          if (side.length && r === 0) {
-            // stage-layout's big video beside the column (lib/seat-fit layoutHeight's block).
-            const sideCols = side.length > 6 ? 3 : side.length > 3 ? 2 : 1;
-            const bigW = plan.inner - 60 * sideCols - 8;
-            const sideRows = Math.ceil(side.length / sideCols);
-            const bigH = Math.max(Math.round(Math.max(150, Math.min(320, bigW * 0.95))), sideRows * seatHeight(38) + (sideRows - 1) * SIDE_GAP);
-            out.push({ w: bigW, h: Math.round(bigH / n), at: `${l.id} ${width} px büyük video` });
-          } else out.push({ ...videoTile(plan, n), at: `${l.id} ${width} px, sırada ${n}` });
+    for (const width of WIDTHS)
+      for (const l of ROOM_LAYOUTS.filter((x) => isCameraStage(x.layoutSchema)))
+        for (const box of [500, 636]) {
+          const shape = cameraShape(l.layoutSchema);
+          const fit = fitMics<Fitted>((h, like, spare) => fitCameras(shape, width, h, {}, like, spare), null, box, 48, 280, 0);
+          for (const t of placeCameras(shape, width, fit).tiles) out.push({ w: t.w, h: t.h, at: `${l.id} ${width} px, oda ${box}` });
         }
-      }
-    }
     return out;
   }
 
@@ -220,9 +179,8 @@ describe('Kamerası kapalı video karesi', () => {
       assert.ok(t.size <= Math.max(32, Math.min(w, h) - 40), `${at}: yüz karenin kenarına yakın`);
       assert.equal(t.width, w - 8, at);
       assert.equal(t.top, t.y, `${at}: koltuğun üstü yüzün üstü`);
-      // Every tile a layout draws is at least 96 px tall: a row's room is always left.
-      assert.ok(t.top >= SEAT_TOP, `${at}: üstte ${t.top} px`);
-      assert.ok(t.y + seatHeight(t.size) <= h - 2 * TILE_BORDER, `${at}: koltuk karenin altından taşar`);
+      assert.ok(t.top >= TILE_TOP_MIN, `${at}: üstte ${t.top} px`);
+      assert.ok(t.y + seatHeight(t.size) <= h, `${at}: koltuk karenin altından taşar`);
       for (const [id, art] of FRAMES) {
         const s = seatArt(art, t.size, seatRoom(t.size, t.width, t.top));
         assert.ok(!s.clip && !s.still, `${at}, ${id}: kesilir ya da durur`);
@@ -231,25 +189,17 @@ describe('Kamerası kapalı video karesi', () => {
     }
     assert.ok(seen.size >= 10, 'farklı kare boyları denendi');
     // The tiles the owners' phones draw (360 and 390 px): two to a row and three to a row.
-    assert.deepEqual(tileSeat(164, 118), { width: 156, size: 56, top: SEAT_TOP, y: SEAT_TOP });
-    assert.deepEqual(tileSeat(179, 129), { width: 171, size: 67, top: SEAT_TOP, y: SEAT_TOP });
-    assert.deepEqual(tileSeat(106, 96), { width: 98, size: 35, top: SEAT_TOP, y: SEAT_TOP });
+    assert.deepEqual(tileSeat(164, 118), { width: 156, size: 58, top: SEAT_TOP, y: SEAT_TOP });
+    assert.deepEqual(tileSeat(179, 129), { width: 171, size: 69, top: SEAT_TOP, y: SEAT_TOP });
+    assert.deepEqual(tileSeat(106, 96), { width: 98, size: 37, top: SEAT_TOP, y: SEAT_TOP });
     assert.equal(tileSeat(241, 170).size, 72, 'tek büyük karede ev sahibi kadar');
   });
 
   test('çok alçak bir karede en az 16 px üstte kalır, yüz 32’nin altına inmez', () => {
-    const t = tileSeat(120, 2 * TILE_BORDER + TILE_TOP_MIN + seatHeight(32));
+    const t = tileSeat(120, TILE_TOP_MIN + seatHeight(32));
     assert.equal(t.size, 32);
     assert.ok(t.top >= TILE_TOP_MIN && t.top < SEAT_TOP, `${t.top}`);
     assert.equal(tileSeat(60, 60).size, 32);
-  });
-
-  test('kamera açıkken köşedeki küçük koltuk karenin kalan yerini bilir', () => {
-    for (const h of [96, 118, 170]) {
-      const c = tileCornerSeat(h);
-      assert.equal(c.size, 28);
-      assert.equal(c.top, h - 2 * TILE_BORDER - 2 - seatHeight(28));
-    }
   });
 });
 

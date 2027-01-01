@@ -41,13 +41,14 @@ export const STAGE_PAD = 4;
  * are with no boards and no PK (`calm`; `fit` when there's no PK), with the chat's least height deciding the rows and
  * CHAT_ROOM the faces: on a short phone the faces get smaller so the chat shows whole messages. Boards and banners, a
  * PK's board and the points under the names take from the same height. `fit(height, like)` sizes them for a height,
- * in `like`'s columns with faces at most its size. `box`: the room's steady share (steadyBox), so a keyboard, the emoji
+ * in `like`'s columns with faces at most its size; its third number is what the chat could still give past that height,
+ * down to its least (small camera tiles take it: lib/camera-stage). `box`: the room's steady share (steadyBox), so a keyboard, the emoji
  * panel or a note over the controls never comes into it.
  */
-export function fitMics<F>(fit: (height: number, like?: F) => F, calm: ((height: number) => F) | null | undefined, box: number, bar: number, basis: number, boards: number): F {
+export function fitMics<F>(fit: (height: number, like?: F, spare?: number) => F, calm: ((height: number) => F) | null | undefined, box: number, bar: number, basis: number, boards: number): F {
   const least = box - bar - STAGE_PAD - Math.min(basis, CHAT_LEAST);
   const most = box - bar - STAGE_PAD - Math.min(basis, CHAT_ROOM);
-  return fit(most - boards, (calm ?? fit)(least));
+  return fit(most - boards, (calm ?? fit)(least), least - most);
 }
 
 /**

@@ -6,13 +6,13 @@
 // in the background (token from our API, then the room). Every async step checks that the room is
 // still the current one, so leaving or switching rooms mid-join never leaves a second connection open.
 import { AppState, Platform } from 'react-native';
-import { ConnectionState, DisconnectReason, Room, RoomEvent, Track, VideoPresets, VideoQuality, type LocalAudioTrack, type LocalTrack, type Participant } from 'livekit-client';
+import { ConnectionState, DisconnectReason, Room, RoomEvent, Track, VideoPresets, VideoQuality, type LocalAudioTrack, type LocalTrack, type LocalVideoTrack, type Participant } from 'livekit-client';
 
-import type { AudioEngine, DjMode, EngineStats } from '@/lib/audio-engine';
+import type { AudioEngine, DjMode, EngineStats, RoomCamera } from '@/lib/audio-engine';
 import type { TrackRef } from '@/lib/call-media';
 import { bindLink, decodeSignal, encodeSignal, parseSeat, parseServerClosed, reportPeers, reportRoomMeta, reportServerSeat, reportSignal, type PeerSignal } from '@/lib/live/room-bus';
 import { listenToVoices, type BeatTrack } from '@/lib/live/beat-voice';
-import { reportCams, smallCams } from '@/lib/live/room-cams';
+import { camPull, onCamFocus, reportCams } from '@/lib/live/room-cams';
 import { MAX_PEER_PACKET } from '@/lib/live/peer-budget';
 import { parseVia } from '@/lib/follow-room';
 import { djKbps, reportDj, type DjStop } from '@/lib/live/dj-live';
@@ -89,9 +89,10 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
   let seat: number | null = null;
   // My camera, wanted by the room screen (a camera seat of a Video layout); put on again after a reconnect.
   let camera = false;
-  /** A big camera tile (data/room-layouts hdCamera): 720p instead of 360p; and what my published camera was opened with. */
-  let camHd = false;
-  let sentHd = false;
+  /** How it is to go out, and how the published one does. */
+  let cam: RoomCamera = { size: 360, front: true };
+  let sent = cam;
+  let turning = false;
   // My own `seat` writes the server hasn't echoed yet: their echo is not the owner or an admin moving me.
   let pendingSeats: { v: string; at: number }[] = [];
   const fail = (what: string, e: unknown) => cfg.onError?.(`${what}: ${e instanceof Error ? e.message : String(e)}`);
@@ -331,13 +332,34 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
     };
     add('me', r.localParticipant);
     r.remoteParticipants.forEach((p) => add(p.identity, p));
-    // Many cameras: the small picture of each (lib/live/room-cams). The sound isn't touched.
-    const quality = smallCams(m.size) ? VideoQuality.LOW : VideoQuality.HIGH;
+    reportCams(m);
+    // Each in the picture its tile needs, the small one when there are many (lib/live/room-cams). The sound isn't touched.
     r.remoteParticipants.forEach((p) => {
       const pub = p.getTrackPublication(Track.Source.Camera);
+      const quality = { low: VideoQuality.LOW, medium: VideoQuality.MEDIUM, high: VideoQuality.HIGH }[camPull(m.size, p.identity)];
       if (pub?.isSubscribed && pub.videoQuality !== quality) pub.setVideoQuality(quality);
     });
-    reportCams(m);
+  };
+  onCamFocus(() => room && showCams(room));
+  const shot = (c: RoomCamera) => ({
+    facingMode: c.front ? ('user' as const) : ('environment' as const),
+    resolution: { 360: VideoPresets.h360, 540: VideoPresets.h540, 720: VideoPresets.h720 }[c.size].resolution,
+  });
+  /** "Kamerayı çevir" while it is on: the same track from the other side, so the others keep its picture. */
+  const turnCam = (r: Room) => {
+    const track = r.localParticipant.getTrackPublication(Track.Source.Camera)?.track as LocalVideoTrack | undefined;
+    if (!track || turning) return;
+    turning = true;
+    sent = cam;
+    track
+      .restartTrack(shot(sent))
+      .catch((e) => fail('Kamera', e))
+      .then(() => {
+        turning = false;
+        // Turned off, or the room left, while it was starting: it must not stay on.
+        if (!camera || room !== r) return track.mediaStreamTrack.stop();
+        if (sent.front !== cam.front) turnCam(r);
+      });
   };
   const setCam = (r: Room, on: boolean) => {
     if (r.state !== ConnectionState.Connected) return;
@@ -345,10 +367,10 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
     if (on && !grant(r).canPublish) return;
     if (on) cfg.onCamera?.();
     const me = r.localParticipant;
-    // LiveKit only unmutes a camera published before, at its old size: another size is published anew.
-    const old = on && sentHd !== camHd ? me.getTrackPublication(Track.Source.Camera)?.track : undefined;
-    if (on) sentHd = camHd;
-    const open = () => me.setCameraEnabled(on, on ? { facingMode: 'user', resolution: (sentHd ? VideoPresets.h720 : VideoPresets.h360).resolution } : undefined);
+    // LiveKit only unmutes a camera published before, as it was: another size or side is published anew.
+    const old = on && (sent.size !== cam.size || sent.front !== cam.front) ? me.getTrackPublication(Track.Source.Camera)?.track : undefined;
+    if (on) sent = cam;
+    const open = () => me.setCameraEnabled(on, on ? shot(sent) : undefined);
     // Turned off, or the room left, while the old one went: it stays off.
     (old ? me.unpublishTrack(old as LocalTrack).then(() => (camera && room === r ? open() : undefined)) : open()).then(
       () => showCams(r),
@@ -730,11 +752,15 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
       s.publishing = on;
       if (room) setMic(room, on);
     },
-    setCamera(on, hd = false) {
+    setCamera(on, next = { size: 360, front: true }) {
       if (!s.roomId) on = false;
-      const resize = hd !== camHd;
-      camHd = hd;
-      if (on === camera && !(on && resize)) return;
+      const was = cam;
+      cam = next;
+      if (on && camera && was.size === next.size) {
+        if (was.front !== next.front && room) turnCam(room);
+        return;
+      }
+      if (on === camera && !on) return;
       camera = on;
       if (room) setCam(room, on);
     },

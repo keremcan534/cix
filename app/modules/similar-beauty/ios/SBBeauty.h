@@ -12,6 +12,8 @@ NS_ASSUME_NONNULL_BEGIN
 - (BOOL)registerEffect;
 /// The panel's settings, from the camera's next frame: the engine's order, -1..1; a look's numbers or none; its strength.
 - (void)configureValues:(NSArray<NSNumber *> *)values look:(NSArray<NSNumber *> *)look strength:(float)strength;
+/// The picture this many times nearer (1: whole .. 3), with or without the other effects.
+- (void)setZoom:(float)times NS_SWIFT_NAME(setZoom(_:));
 /// The camera's picture before the effects, upright, as a JPEG data address; nil when no camera is running.
 - (nullable NSString *)original;
 /// step, mean ms, faces, the networks' ms, frames; nil when the engine isn't at work.

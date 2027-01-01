@@ -128,6 +128,8 @@ export type BeautyState = {
   strengths: Partial<Record<LookId, number>>;
   /** The strength each ready set was left at, once its slider was moved. */
   sets?: Partial<Record<SetId, number>>;
+  /** Yakınlaştır: how many times nearer, when it isn't 1. */
+  zoom?: number;
 };
 export const EMPTY: BeautyState = { values: {}, look: null, strengths: {} };
 
@@ -162,6 +164,15 @@ export function withSet(s: BeautyState, id: SetId, strength = 100): BeautyState 
   }
   return { ...s, values };
 }
+
+/** Yakınlaştır: from the whole picture (1) to three times, in tenths. */
+export const ZOOM_MOST = 3;
+export function withZoom(s: BeautyState, v: number): BeautyState {
+  const { zoom: _was, ...rest } = s;
+  const n = Math.round(Math.max(1, Math.min(ZOOM_MOST, Number.isFinite(v) ? v : 1)) * 10) / 10;
+  return n === 1 ? rest : { ...rest, zoom: n };
+}
+export const zoomOf = (s: BeautyState) => s.zoom ?? 1;
 
 const sameValues = (a: BeautyState['values'], b: BeautyState['values']) => ITEMS.every((i) => (a[i.id] ?? 0) === (b[i.id] ?? 0));
 /** The set the values are exactly at now, for its mark in the row, and how strong. */
@@ -199,13 +210,14 @@ export function fromOldLevel(raw: string | null): BeautyState | null {
 export function parseState(raw: string | null): BeautyState | null {
   if (!raw) return null;
   try {
-    const o = JSON.parse(raw) as { values?: Record<string, unknown>; look?: unknown; strengths?: Record<string, unknown>; sets?: Record<string, unknown> } | null;
+    const o = JSON.parse(raw) as { values?: Record<string, unknown>; look?: unknown; strengths?: Record<string, unknown>; sets?: Record<string, unknown>; zoom?: unknown } | null;
     if (!o || typeof o !== 'object') return null;
     let s = EMPTY;
     for (const i of ITEMS) {
       const v = o.values?.[i.id];
       if (typeof v === 'number') s = withValue(s, i.id, v);
     }
+    if (typeof o.zoom === 'number') s = withZoom(s, o.zoom);
     for (const l of LOOKS) {
       const v = o.strengths?.[l.id];
       if (typeof v === 'number') s = withLookStrength(s, l.id, v);

@@ -33,7 +33,8 @@ describe('Değişmez sahip kuralları (uygulama)', () => {
     assert.match(room, /const crownLocked = index === 0 && lockedSeats\.includes\(0\) && canManage;/);
     assert.match(room, /if \(index === 0 && crownKept && !crownLocked\)/);
     assert.match(room, /label: locked \? 'Kilidi aç' : 'Mikrofonu kilitle'/);
-    assert.match(room, /locked=\{!uid && \(lockedSeats\.includes\(i\) \|\|/);
+    assert.match(room, /locked=\{!uid && seatLocked\(i\)\}/);
+    assert.match(room, /const seatLocked = \(i: number\) => lockedSeats\.includes\(i\) \|\|/);
   });
 });
 

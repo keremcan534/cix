@@ -4,8 +4,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
 
-import { firstState, fromOldLevel, parseState, toEngine, type BeautyState } from '@/lib/beauty-core';
-import { hasEngine, setBeauty } from '../../modules/similar-beauty';
+import { firstState, fromOldLevel, parseState, toEngine, zoomOf, type BeautyState } from '@/lib/beauty-core';
+import { hasEngine, setBeauty, setZoom } from '../../modules/similar-beauty';
 
 const KEY = 'similarclub:beauty:v2';
 /** The old one-button filter's level (Kapalı, Hafif, Orta, Güçlü). */
@@ -24,6 +24,7 @@ const NOTHING = toEngine({ values: {}, look: null, strengths: {} });
 const send = () => {
   const e = off ? NOTHING : toEngine(shown);
   setBeauty(e.values, e.look, e.lookStrength);
+  setZoom(off ? 1 : zoomOf(shown));
 };
 const changed = () => {
   shown = now();

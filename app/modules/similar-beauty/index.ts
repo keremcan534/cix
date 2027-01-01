@@ -17,6 +17,7 @@ const native = requireOptionalNativeModule<{
   register(): boolean;
   setStrength?(value: number): void;
   configure?(values: number[], look: number[], lookStrength: number): void;
+  setZoom?(times: number): void;
   original?(): Promise<string | null>;
   stats?(): number[] | null;
   registerMask?(): boolean;
@@ -46,6 +47,17 @@ export function setBeauty(values: number[], look: number[], lookStrength: number
     else native?.setStrength?.(Math.max(0, Math.min(100, Math.round((values[0] ?? 0) * 100))));
   } catch {
     // No filter on this phone.
+  }
+}
+
+/** Whether this build can bring my camera's picture nearer. */
+export const hasZoom = () => typeof native?.setZoom === 'function';
+/** My camera's picture this many times nearer (1: whole) from its next frame, with or without the other effects. */
+export function setZoom(times: number) {
+  try {
+    native?.setZoom?.(times);
+  } catch {
+    // No zoom on this phone.
   }
 }
 
