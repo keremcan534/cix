@@ -59,9 +59,10 @@ Claude yalnız `server/api/support-ai-knowledge.mjs` içindeki sorulardan yanıt
 orası da değişmeli. `support-ai-rules.test.mjs` sayıları sunucunun kurallarıyla karşılaştırır.
 
 1 Ocak 2027'de sonradan gelen bölümler eklendi: otomatik mesajlar, mesaj kazancı, Kazanç Detayları, ajanstan ayrılma,
-oyunlar, masa oyunları, Hemen Tanış, arama ayarları, Yakındakiler, Anlar, sohbette fotoğraf, sahne düzeni, kamera, oda
+masa oyunları, Hemen Tanış, arama ayarları, Yakındakiler, Anlar, sohbette fotoğraf, sahne düzeni, kamera, oda
 seviyesi, müzik, bağlar, dil ve abonelik iptali. Panelden değişebilen sayı (hak, süre, ücret, seviye) yazılmaz; yanıt
-hangi ekranda göründüğünü söyler.
+hangi ekranda göründüğünü söyler. Oyunlardan yalnız ücretsiz masa oyunları anlatılır
+(sahipler); öbür oyunları soran yetkiliye kalır.
 
 ## Yanıttaki düğme (16 Aralık 2026)
 

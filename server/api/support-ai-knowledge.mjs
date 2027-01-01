@@ -110,11 +110,7 @@ export const qa = () => [
     'Ajansımdan nasıl ayrılırım, başka ajansa nasıl geçerim?',
     "Ben > Ajans Merkezi > Üyeliğim bölümünde Ajanstan ayrıl'a dokun. Talebin ajans sahibine gider: seni ücretsiz bırakabilir ya da elmasla bir ayrılma ücreti yazabilir; cevap vermezse süre sonunda ücretsiz ayrılırsın. Süre ekranda yazar. Ayrıldıktan sonra yeni ajansın koduyla katılırsın. Ajans sahibi kendi ajansından bu yolla ayrılamaz.",
   ],
-  // Oyunlar: GET /api/games hides them below Cömertlik games_min_wealth (Canlı ayarlar: no number here); live-room.tsx Menü
-  [
-    'Oyunlar nerede, oyunlara neden giremiyorum?',
-    "Ben ekranındaki Oyun merkezi'nden ya da odada Menü > Oyunlar'dan açılır. Cömertlik seviyen yetmiyorsa oyunlar hiç çıkmaz; seviyeni Ben > Cömertlik ve Yankı ekranında görürsün, hediye gönderdikçe yükselir. Oyun açılıyor ama oynanmıyorsa jetonunun o oyunun en düşük miktarına yettiğine bak. Hiç açılmıyorsa internetini kontrol et ve uygulamayı güncelle; düzelmezse oyunun adını ve ekranda ne gördüğünü buraya yaz, ekip bakar.",
-  ],
+  // Games: only the free tables (owners, 1 Jan 2027: "sadece masa oyunları"); any other game is staff's (support-ai.mjs RULES).
   ['Odada Ludo gibi masa oyunları nasıl açılır?', "Odada Menü > Oyun masası. Masayı oda sahibi ve yetkililer açar, odadaki herkes görebilir. Masa oyunları ücretsizdir."],
   // Genel bilgi, yönetim (owners, 16 Dec 2026, TK-10004: the Yönetim odası is staff's practice, not a screen: "genellikle")
   [
