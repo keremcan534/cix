@@ -4,6 +4,7 @@
 // that number with an SMS code within PHONE_LOGIN_DAYS signs in to it (auth.mjs accountFor). Only then is the number
 // written to the account, so a wrong one never stands there as verified. Table phone_logins (352).
 import { HttpError, canSignIn, db } from './core.mjs';
+import { systemNotice } from './system-notices.mjs';
 
 export const PHONE_LOGIN_DAYS = 7;
 
@@ -51,3 +52,14 @@ export async function phoneLoginOpen(id, phone) {
 
 /** The number was proved by a code: the grant no longer runs out. */
 export const provePhoneLogin = (c, id) => c.query('UPDATE phone_logins SET used_at = now(), phone = NULL WHERE user_id = $1 AND used_at IS NULL', [id]);
+
+/** Tells the account that a number was named for it, so its owner can object. */
+export const phoneLoginNotice = (id, phone, until) =>
+  systemNotice({
+    target: id,
+    category: 'security',
+    ref: `phone-login:${until.getTime()}`,
+    title: 'Hesabına telefonla giriş tanımlandı',
+    body: [`Destek ekibi, sonu ${phone.slice(-2)} olan telefon numarasıyla hesabına girilebilmesini sağladı.`, 'Bunu sen istemediysen hemen Destek’e yaz.'].join('\n'),
+    link: '/destek',
+  });

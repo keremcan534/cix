@@ -50,8 +50,7 @@ import { womanSql } from './woman-rule.mjs';
 import { STAFF_RANK, applySanction, audit, liftSanction, mayLift, permsOf, staffActor, staffRank } from './sanctions.mjs';
 import { checkBirthDate, eraseAccount } from './social.mjs';
 import { isReviewPhone, normalizePhone, phoneCountryOk } from './auth.mjs';
-import { grantPhoneLogin, maskedPhone } from './phone-login.mjs';
-import { systemNotice } from './system-notices.mjs';
+import { grantPhoneLogin, maskedPhone, phoneLoginNotice } from './phone-login.mjs';
 import { syncWoman } from './verify.mjs';
 import { isPanelActor, ownAccounts, panelDetail } from './panel.mjs';
 import { removeFiles, removeUserFiles } from './media.mjs';
@@ -476,14 +475,7 @@ export const adminRoutes = {
       await audit(c, { actor: me.id, role: me.role, action: 'phone_login_grant', target: id, detail: { phone: maskedPhone(phone), reason, ...panelDetail(me) } });
       return end;
     });
-    await systemNotice({
-      target: id,
-      category: 'security',
-      ref: `phone-login:${until.getTime()}`,
-      title: 'Hesabına telefonla giriş tanımlandı',
-      body: [`Destek ekibi, sonu ${phone.slice(-2)} olan telefon numarasıyla hesabına girilebilmesini sağladı.`, 'Bunu sen istemediysen hemen Destek’e yaz.'].join('\n'),
-      link: '/destek',
-    });
+    await phoneLoginNotice(id, phone, until);
     return { phone, until: until.toISOString() };
   },
 
