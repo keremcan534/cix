@@ -10,6 +10,7 @@ import { ConnectionState, DisconnectReason, Room, RoomEvent, Track, VideoPresets
 
 import type { AudioEngine, DjMode, EngineStats, RoomCamera } from '@/lib/audio-engine';
 import type { TrackRef } from '@/lib/call-media';
+import { createCameraHold } from '@/lib/camera-hold';
 import { bindLink, decodeSignal, encodeSignal, parseSeat, parseServerClosed, reportPeers, reportRoomMeta, reportServerSeat, reportSignal, type PeerSignal } from '@/lib/live/room-bus';
 import { listenToVoices, type BeatTrack } from '@/lib/live/beat-voice';
 import { camPull, onCamFocus, reportCams } from '@/lib/live/room-cams';
@@ -346,6 +347,7 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
       if (pub?.track && !pub.isMuted) m.set(id, { participant: p, publication: pub, source: Track.Source.Camera });
     };
     add('me', r.localParticipant);
+    camHold.again();
     r.remoteParticipants.forEach((p) => add(p.identity, p));
     reportCams(m);
     // Each in the picture its tile needs, the small one when there are many (lib/live/room-cams). The sound isn't touched.
@@ -378,6 +380,10 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
         if (sent.front !== cam.front) turnCam(r);
       });
   };
+  const camHold = createCameraHold(
+    () => room?.localParticipant.getTrackPublication(Track.Source.Camera)?.track as LocalVideoTrack | undefined,
+    (e) => fail('Kamera', e),
+  );
   const setCam = (r: Room, on: boolean) => {
     if (r.state !== ConnectionState.Connected) return;
     // A voice mute takes everything I send away, the camera too.
@@ -817,6 +823,9 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
       if (on === camera && !on) return;
       camera = on;
       if (room) setCam(room, on);
+    },
+    setCameraTaken(on) {
+      camHold.set(on);
     },
     setPlaybackVolume(v) {
       volume = v;

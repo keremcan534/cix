@@ -16,8 +16,8 @@
 | Bildirimde "Kamerayı kapat" | Odada da kapanır |
 | Oda küçültüldü, koltuktan inildi, düzen kamerasız oldu, uygulama içi arama başladı | Eskisi gibi kapanır |
 
-Eski sürümlerde ve telefon izin vermediğinde eskisi gibidir: arka planda kapanır, dönünce açılır. iPhone kendi işi bitene
-kadar böyledir (`IOS_CAM_AWAY`).
+Eski sürümlerde ve telefon izin vermediğinde eskisi gibidir: arka planda kapanır, dönünce açılır. iPhone'da küçük
+yüzen pencere gerekir, iOS 18 ve üstü: [`KAMERA_ARKA_PLAN_IPHONE.md`](KAMERA_ARKA_PLAN_IPHONE.md).
 
 ## Google Play beyanı (bu sürüm yüklenirken bir kez)
 
