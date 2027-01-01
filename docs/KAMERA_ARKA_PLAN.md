@@ -24,6 +24,10 @@ kadar böyledir (`IOS_CAM_AWAY`).
 Play Console › Uygulama içeriği › **Ön plan hizmeti izinleri** yeni bir tür ister: **Camera**. Doldurulmadan sürüm
 gönderilemez.
 
+2 Ocak 2027'de bakıldı: form yalnız yüklenmiş paketlerdeki izinleri gösterir, *Camera* bölümü bu AAB yüklenmeden çıkmaz,
+önceden doldurulamaz. Öbür üç türde form yalnız bir kutu ve video bağlantısı istiyor; aynıysa kutu işaretlenir, bağlantı
+yapıştırılır. Aşağıdaki yazılar form açıklama isterse diye hazır.
+
 - **Kullanım alanı:** *Background Camera Streaming*
 - **Özelliğin açıklaması:**
 
