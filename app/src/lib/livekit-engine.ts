@@ -61,12 +61,13 @@ export type LiveKitConfig = {
 };
 
 /** A `dj` attribute "" that reaches me this soon after DJ modu went on is the server's older write, not a stop. */
+const DJ_SETTLE_MS = 3_000;
+
 /** What the phone tells of its camera this soon after I opened, closed or turned it is my own doing. */
 const CAM_OWN_MS = 2_000;
 /** Opened again this many times in a row, each within CAM_FINE_MS of the last: no more until I am back in the app. */
 const CAM_AGAINS = 4;
 const CAM_FINE_MS = 15_000;
-const DJ_SETTLE_MS = 3_000;
 
 /** A mic that failed this long after its last failure had worked in between. */
 const MIC_FINE_MS = 20_000;
