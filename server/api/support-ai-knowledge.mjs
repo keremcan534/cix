@@ -105,11 +105,6 @@ export const qa = () => [
     "Onaylı yayıncıysan evet: karşılıklı takip olmadan sana yazan kişinin ücretli mesajına, mesajın altındaki süre dolmadan cevap verirsen elmas kazanırsın. Süre dolarsa mesajın jetonu gönderene döner. Otomatik mesaj cevap sayılmaz; sohbetteki şimşek simgesiyle gönderilen hazır cevap sayılır. Cevap süren ve mesaj kazancın Ben > Yayıncı Merkezi > Performans'ta görünür. Yayıncı olmayanlar mesajdan elmas kazanmaz.",
   ],
   ['Kazancımı gün gün nerede görürüm?', "Ben > Gelir ekranındaki kazanç listesinde Tümünü gör'e dokun; Kazanç Detayları açılır, günlük, haftalık ve aylık bakabilirsin."],
-  // agency-net-hub.tsx LeaveFlow, agency-leave.mjs; moving straight to another agency is closed (owners, 10 Dec 2026)
-  [
-    'Ajansımdan nasıl ayrılırım, başka ajansa nasıl geçerim?',
-    "Ben > Ajans Merkezi > Üyeliğim bölümünde Ajanstan ayrıl'a dokun. Talebin ajans sahibine gider: seni ücretsiz bırakabilir ya da elmasla bir ayrılma ücreti yazabilir; cevap vermezse süre sonunda ücretsiz ayrılırsın. Süre ekranda yazar. Ayrıldıktan sonra yeni ajansın koduyla katılırsın. Ajans sahibi kendi ajansından bu yolla ayrılamaz.",
-  ],
   // Games: only the free tables (owners, 1 Jan 2027: "sadece masa oyunları"); any other game is staff's (support-ai.mjs RULES).
   ['Odada Ludo gibi masa oyunları nasıl açılır?', "Odada Menü > Oyun masası. Masayı oda sahibi ve yetkililer açar, odadaki herkes görebilir. Masa oyunları ücretsizdir."],
   // Genel bilgi, yönetim (owners, 16 Dec 2026, TK-10004: the Yönetim odası is staff's practice, not a screen: "genellikle")

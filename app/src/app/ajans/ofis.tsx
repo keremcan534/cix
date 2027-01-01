@@ -103,13 +103,14 @@ const METHOD_TEXT: Record<string, string> = { code: 'Kod', link: 'Bağlantı', i
 
 export default function AgencyOffice() {
   // hub=1: opened as the owner's agency entry (components/agency-net-hub), so the entry's other sections are a tab.
-  const params = useLocalSearchParams<{ id?: string; hub?: string }>();
+  const params = useLocalSearchParams<{ id?: string; hub?: string; sekme?: string }>();
   const id = typeof params.id === 'string' ? params.id : '';
   const hub = params.hub === '1';
   const live = liveMode();
   const { me } = useApp();
   const q = useNet(me.name, () => agencyNet.overview(id), () => demoOverview(id || 'demo-top'), [id]);
-  const [tab, setTab] = useState<Tab>('summary');
+  // sekme=talepler: a leave request's notification (lib/push-target).
+  const [tab, setTab] = useState<Tab>(params.sekme === 'talepler' ? 'requests' : 'summary');
   const [askNode, ask] = useAsk();
   const o = q.data;
   const can = (p: string) => !!o?.perms.includes(p);

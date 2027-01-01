@@ -29,6 +29,9 @@ export function pushTarget(data: Record<string, unknown> | undefined): Href | nu
     // A line of an agency's group chat that names me (server/api/agency-chat.mjs): that agency's chat.
     case 'agency_chat':
       return (s('agency') ? `/ajans/sohbet?id=${encodeURIComponent(s('agency')!)}` : '/ajans/sohbet') as Href;
+    // A streamer asks to leave my agency (server/api/agency-leave.mjs): my office on Talepler. Her own notices name no agency.
+    case 'agency_leave':
+      return (s('agency') ? `/ajans/ofis?id=${encodeURIComponent(s('agency')!)}&hub=1&sekme=talepler` : '/bildirimler') as Href;
     case 'withdrawal':
       return '/cuzdan';
     // An invite reward paid (server/api/referrals.mjs): Arkadaşını Getir.

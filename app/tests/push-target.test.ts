@@ -29,6 +29,11 @@ describe('Bildirime dokununca açılan ekran', () => {
     assert.equal(pushTarget({ type: 'visit', sender: 'u4' }), '/kullanici/u4');
   });
 
+  test('ayrılma talebi: ajans sahibini Talepler sekmesine götürür, yayıncıyı eskisi gibi bildirimlere', () => {
+    assert.equal(pushTarget({ type: 'agency_leave', agency: 'a 1' }), '/ajans/ofis?id=a%201&hub=1&sekme=talepler');
+    assert.equal(pushTarget({ type: 'agency_leave' }), '/bildirimler');
+  });
+
   test('profil ziyareti: abonelikle bakan kişi, abonelik yoksa bulanık ziyaretçi listesi', () => {
     assert.equal(pushTarget({ type: 'visit', from: 'u4' }), '/kullanici/u4');
     assert.equal(pushTarget({ type: 'visit' }), '/(tabs)/profil?ziyaretciler=1');
