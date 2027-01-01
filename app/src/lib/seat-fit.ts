@@ -192,7 +192,8 @@ export function layoutPlan(s: LayoutSchema, width: number, pkRoom: boolean): Lay
   const micCols = Math.max(3, ...[...Array(s.rows).keys()].map((r) => stage.filter((x) => x.row === r && x.kind === 'mic').length));
   const micGap = 0;
   const rowW = inner - (bands ? 12 : 0);
-  const micW = Math.floor(clamp(rowW / micCols, 40, STEP_MAX));
+  // 36: eight across (32 and 40 mikrofon) on a 320 px phone.
+  const micW = Math.floor(clamp(rowW / micCols, 36, STEP_MAX));
   // Seven team mics on a narrow phone leave less than a face and its margins: they keep the smallest face.
   return { inner, micGap, micW, maxFace: Math.max(FACE_MIN, Math.min(FACE_MAX, micW - SIDE)), bands };
 }

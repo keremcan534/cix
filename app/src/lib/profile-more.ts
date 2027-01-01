@@ -4,6 +4,7 @@
 // answers and catches mistakes before a save. Pure, for node --test (tests/profile-more.test.ts).
 import { COSMETICS } from '@/data/catalog';
 import { type Gift } from '@/data/mock';
+import { rightLevel } from '@/data/room-level-values';
 import { everyGift } from '@/lib/live/catalog-live';
 import { MEDALS, NO_EXTRAS, PERSONALITY_TAGS, TITLES, type Medal, type ProfileExtras, type Title } from '@/data/profile';
 import type { ServerExtras, Showcase } from '@/lib/api';
@@ -114,7 +115,12 @@ export const toggleIn = (list: readonly string[], v: string, max: number) => (li
 export const HONOUR_RULES = { weekTop: 3, generousPeople: 10, friends: 20, roomLevel: 10, risingCharm: 5, risingDays: 30 } as const;
 const R = HONOUR_RULES;
 export const MEDAL_HOWTO = `Haftanın Yıldızı: haftanın Yankı sıralamasında ilk ${R.weekTop}. Cömert Kalp: ${R.generousPeople} farklı kişiye hediye. Sosyal Kelebek: ${R.friends} arkadaş (karşılıklı takip).`;
-export const TITLE_HOWTO = `Oda Efsanesi: odan Lv.${R.roomLevel} olunca. Yükselen Yıldız: katıldıktan sonraki ${R.risingDays} gün içinde Yankı Lv.${R.risingCharm}.`;
+/** How the titles are earned; the room's level as the panel has it (Oda seviyeleri; closed: not said). */
+export const titleHowto = () => {
+  const room = rightLevel('title', R.roomLevel);
+  return `${room === null ? '' : `Oda Efsanesi: odan Lv.${room} olunca. `}${RISING_HOWTO}`;
+};
+const RISING_HOWTO = `Yükselen Yıldız: katıldıktan sonraki ${R.risingDays} gün içinde Yankı Lv.${R.risingCharm}.`;
 
 export type Pedestal = { id: string; emoji: string; name: string };
 export type ShowcaseView = { medals: Medal[]; titles: Title[]; entries: Pedestal[]; giftWall: (Gift & { count: number })[] };

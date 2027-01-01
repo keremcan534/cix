@@ -76,11 +76,19 @@ import { live } from './live-settings.mjs';
 import { keyOf, verifyUpload } from './media.mjs';
 import { panelDetail } from './panel.mjs';
 import { notify } from './push.mjs';
+import { roomDoc, roomOpens } from './levels.mjs';
+import { opensText } from './room-rules.mjs';
 import { adminBarred, liveKitName, rankOf, roomLevel, roomRow } from './rooms.mjs';
 
 const PAGE = 20;
 const MAX_SKIP = 400;
 const ROOM_NAME = /^oda-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
+
+/** The room level a theme opens at now (the panel's Oda seviyeleri; null: closed). 'sade' always opens. */
+const themeLevel = (id) => (id === 'sade' ? 1 : roomDoc().opens[`theme:${id}`]);
+const themeOpen = (id, level) => id === 'sade' || roomOpens(`theme:${id}`, level);
+/** The themes with their levels now, without the closed ones. */
+const themesNow = () => THEMES.map((t) => ({ ...t, minLevel: themeLevel(t.id) })).filter((t) => t.minLevel !== null);
 
 /** The limits in effect (Canlı ayarlar › Etkinlikler). */
 function rules() {
@@ -315,9 +323,9 @@ async function formOf(b, me, room, r, keepCover = null, keepTheme = null) {
   const chosen = b.theme !== undefined && b.theme !== null;
   // Left unchosen, the category's theme, or the plain one when the room hasn't reached it yet.
   const fallback = themeOf(cat.theme);
-  const theme = chosen ? themeOf(b.theme) : fallback && fallback.minLevel <= level ? fallback : themeOf('sade');
+  const theme = chosen ? themeOf(b.theme) : fallback && themeOpen(fallback.id, level) ? fallback : themeOf('sade');
   if (!theme) throw new HttpError(400, 'Geçersiz tema');
-  const locked = theme.minLevel > level ? `${theme.name} teması Lv.${theme.minLevel} odada açılır` : null;
+  const locked = themeOpen(theme.id, level) ? null : opensText(themeLevel(theme.id), `${theme.name} teması Lv.${themeLevel(theme.id)} odada açılır`, `${theme.name} teması şu an kapalı`);
   if (locked && theme.id !== keepTheme) throw new HttpError(403, locked);
   const startsAt = typeof b.startsAt === 'string' && b.startsAt.length <= 40 ? Date.parse(b.startsAt) : NaN;
   const capacity = b.capacity === undefined || b.capacity === null ? null : b.capacity;
@@ -824,7 +832,7 @@ export const eventRoutes = {
     const until = rooms.length && rooms.every((x) => x.blockedUntil) ? rooms.map((x) => x.blockedUntil).sort()[0] : null;
     return {
       categories: cats.rows,
-      themes: THEMES,
+      themes: themesNow(),
       rules: { minRoomLevel: r.minLevel, minLeadMinutes: r.minLead, maxMinutes: r.maxMinutes, maxCapacity: r.maxCapacity, graceMinutes: r.grace, earlyMinutes: EARLY_START_MINUTES, strikeLimit: r.strikeLimit, blockDays: r.blockDays, reminders: r.reminders },
       rooms,
       blockedUntil: until,

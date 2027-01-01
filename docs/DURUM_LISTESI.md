@@ -108,7 +108,7 @@ Son güncelleme: preview-96 sonrası (Küçült, çanta yağmuru, @bahset düzel
   "Odadan çıkar"la değiştiremez: "Odadan çıkarılamadı · Bu kişinin yasağını senden yetkili biri koydu; yalnızca o ya da
   oda sahibi değiştirebilir". Önceden 1 dakikalık çıkarmayla kara listeyi kendi yasağına çevirip kaldırabiliyordu.
 - **Yetkili kontenjanı (15 Aralık 2026, sahiplerin kararı):** odanın toplam yetkilisi oda sahibi ve 1 Süper Yönetici dahil
-  Lv.1 3, Lv.2 4 … Lv.14 16, Lv.15 20; her odada en çok 1 Süper Yönetici. Sunucu uygular (eski APK'da da); yeni APK
+  Lv.1 3, Lv.2 4 … Lv.14 16, Lv.15 20; her odada en çok 1 Süper Yönetici (1 Ocak 2027: ikisi de seviye seviye panelden değişir, `docs/SEVIYE_AYARLARI.md`). Sunucu uygular (eski APK'da da); yeni APK
   sayıları "sen dahil" gösterir, odada Süper Yönetici varken ikincisini yapma düğmesi nedenini söyler. Fazla Süper
   Yöneticiler göçle Yönetici oldu (en önce atanan kaldı); fazla yöneticiler çıkarılmadı, oda sınırın altına inene kadar
   yeni yönetici alınmaz.

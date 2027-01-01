@@ -240,7 +240,8 @@ describe('Sunucu kataloğu uygulamayla aynı', () => {
     const rules = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'server', 'api', 'room-rules.mjs'), 'utf8');
     const caps = /export const ROOM_STAFF_CAPS = \[([^\]]+)\]/.exec(rules)?.[1].split(',').map(Number);
     assert.deepEqual(caps, ROOM_LIMITS.map((r) => r.staff));
-    assert.equal(Number(/export const SUPER_CAP = (\d+);/.exec(rules)?.[1]), SUPER_ADMIN_CAP);
+    const levels = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'server', 'api', 'room-level-rules.mjs'), 'utf8');
+    assert.equal(Number(/const SUPERS = Array\(ROOM_LEVELS\)\.fill\((\d+)\);/.exec(levels)?.[1]), SUPER_ADMIN_CAP);
     assert.equal(staffCapText(1), 'Lv.1 odada en fazla 3 yetkili olabilir: sen, 1 Süper Yönetici ve 1 Yönetici');
     assert.deepEqual([adminCapacity(1), adminCapacity(15)], [2, 19]);
   });

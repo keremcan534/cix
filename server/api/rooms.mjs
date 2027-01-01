@@ -39,13 +39,14 @@ import { crewSeen } from './crew-rule.mjs';
 import { announceRoom, deleteVoiceRoom, presenceNewer, presenceTracked, removeFromVoice, roomPacket, roomService, voiceCounts, voiceParticipants, writeSeat } from './live.mjs';
 import { applySanction, applyVoice, audit, liftSanction, videoLayout } from './sanctions.mjs';
 import { notify } from './push.mjs';
-import { SUPER_CAP, adminCap, applyRules, joinModeOf, memberCap, micFor, rulesOf, staffCapText } from './room-rules.mjs';
+import { adminCap, applyRules, joinModeOf, memberCap, micFor, opensText, rulesOf, staffCapText, superCap } from './room-rules.mjs';
 import { fitPlan, layoutMics } from './seat-settle-rules.mjs';
 import { ROOM_COVERS, ROOM_THEMES, ROOM_XP_THRESHOLDS, SEAT_DEFAULT } from './catalog.mjs';
-import { pointsAt, roomLevelOf, wealthLevel } from './levels.mjs';
+import { pointsAt, roomDoc, roomLevelOf, roomOpens, wealthLevel } from './levels.mjs';
 import { live } from './live-settings.mjs';
 import { wealthPoints } from './wealth-points.mjs';
-import { LOCK_MIN_LEVEL, mayLockNow } from './vip-lapse.mjs';
+import { freeRoomBg } from './room-bgs.mjs';
+import { lockMinLevel, mayLockNow } from './vip-lapse.mjs';
 // music.mjs imports this file too; its functions are only used inside handlers, after both have loaded.
 import { clearRoomMusic, roomMusic } from './music.mjs';
 // dance.mjs reaches this file too; its functions are only used inside handlers, after both have loaded.
@@ -87,12 +88,13 @@ export const roomLevel = (xp) => roomLevelOf(xp);
  */
 export const roomCode = (id) => String(10_000_000 + [...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 9_000_000, 7));
 const LAYOUT = /^[A-Za-z0-9_-]{1,40}$/;
-// A password lock needs a Lv.4 room (app data/catalog LOCK_MIN_LEVEL) or the `room_password` perk where Seviye
+// A password lock needs a room of the panel's level (Oda seviyeleri, Lv.4 by default) or the `room_password` perk where Seviye
 // ayarları give it (VIP 1 and every Rütbe tier until the panel moves it, levels.mjs). The same rule takes a lock off
 // once its owner loses it (vip-lapse.mjs).
 async function mayLock(me) {
   if (await mayLockNow(me)) return;
-  throw new HttpError(403, `Oda kilidi Lv.${LOCK_MIN_LEVEL} odada, VIP ya da Rütbe ile açılır`);
+  const level = lockMinLevel();
+  throw new HttpError(403, level === null ? 'Oda kilidi VIP ya da Rütbe ile açılır' : `Oda kilidi Lv.${level} odada, VIP ya da Rütbe ile açılır`);
 }
 
 const out = (r) => ({
@@ -956,6 +958,12 @@ export const roomRoutes = {
     if (layoutId !== null && (typeof layoutId !== 'string' || !LAYOUT.test(layoutId))) throw new HttpError(400, 'Geçersiz düzen');
     // Görüntülü mikrofonlar off (Canlı ayarlar › Odalar room_video_on): no Video layout is picked.
     if (videoLayout(layoutId) && layoutId !== room.layout_id && !live().roomVideoOn) throw new HttpError(403, 'Görüntülü mikrofonlar yakında açılacak');
+    // A layout opens at its room level (the panel's Oda seviyeleri). The one the room has stays, whatever its level now;
+    // an id this server doesn't know is a newer app's and passes as before.
+    if (layoutId !== null && layoutId !== room.layout_id && roomDoc().opens[`layout:${layoutId}`] !== undefined && !roomOpens(`layout:${layoutId}`, roomLevel(room.owner_room_xp ?? 0))) {
+      const need = roomDoc().opens[`layout:${layoutId}`];
+      throw new HttpError(403, opensText(need, `Bu düzen Lv.${need} odada açılır`, 'Bu düzen şu an kapalı'));
+    }
     if (b.micQueue !== undefined && typeof b.micQueue !== 'boolean') throw new HttpError(400, 'Mikrofon kuyruğu açık ya da kapalı olmalı');
     // A Sahne room's speakers always ask first: its mic queue stays on.
     if (b.micQueue === false && (b.roomType ?? room.room_type) === 'stage') throw new HttpError(400, 'Sahne odasında mikrofon kuyruğu hep açıktır');
@@ -965,7 +973,8 @@ export const roomRoutes = {
     if (b.coverId !== undefined) {
       const c = b.coverId === null ? null : ROOM_COVERS.find((x) => x.id === b.coverId);
       if (c === undefined) throw new HttpError(400, 'Geçersiz kapak');
-      if (c && roomLevel(room.owner_room_xp ?? 0) < c.minLevel) throw new HttpError(403, `Bu kapak Lv.${c.minLevel} odada açılır`);
+      const from = c && (freeRoomBg(c.id)?.minLevel ?? c.minLevel);
+      if (c && roomLevel(room.owner_room_xp ?? 0) < from) throw new HttpError(403, `Bu kapak Lv.${from} odada açılır`);
       coverId = c ? c.id : null;
     }
     if (b.theme !== undefined && !ROOM_THEMES.includes(b.theme)) throw new HttpError(400, 'Geçersiz tema');
@@ -1040,10 +1049,11 @@ export const roomRoutes = {
     // A new admin takes one of the level's places (room-rules ROOM_STAFF_CAPS, the owner counted; app data/catalog
     // ROOM_LIMITS, which the app checks first): else a changed app adds any number, each with a kick and past the room's
     // people limit. Admins are added one at a time per room, so two can't both take its last place; a rank change takes
-    // none, and admins beyond a lower cap stay (no new one until the room is under it). At most SUPER_CAP of them are
-    // Süper Yönetici (owners, 15 Dec 2026); migration 261 brought rooms with more down to one.
+    // none, and admins beyond a lower cap stay (no new one until the room is under it). At most superCap of them
+    // are Süper Yönetici (the panel's Oda seviyeleri; those beyond a lowered cap stay too); migration 261 brought rooms with more down to one.
     const level = roomLevel(room.owner_room_xp ?? 0);
     const max = adminCap(level);
+    const supers = superCap(level);
     // super left out: an admin keeps the rank they have (a new one starts as Yönetici). The upsert itself says what
     // changed: a row only when it was inserted (xmax = 0) or its rank really moved (checked on the locked row), so a
     // double tap logs one 'room_admin_add' and an unchanged rank logs nothing.
@@ -1059,7 +1069,7 @@ export const roomRoutes = {
           'SELECT count(*)::int AS n FROM room_admins a JOIN users u ON u.id = a.user_id WHERE a.room_id = $1 AND a.super AND a.user_id <> $2 AND u.deleted_at IS NULL',
           [room.id, target],
         );
-        if (s.rows[0].n >= SUPER_CAP) return 'super';
+        if (s.rows[0].n >= supers) return 'super';
       }
       return c.query(
         `INSERT INTO room_admins (room_id, user_id, super) VALUES ($1, $2, coalesce($3::boolean, false))
@@ -1070,7 +1080,7 @@ export const roomRoutes = {
       );
     });
     if (up === 'full') throw new HttpError(409, `Yetkili kontenjanı dolu. ${staffCapText(level)}.`);
-    if (up === 'super') throw new HttpError(409, 'Bu odada zaten bir Süper Yönetici var; önce onu Yönetici yap.');
+    if (up === 'super') throw new HttpError(409, supers === 1 ? 'Bu odada zaten bir Süper Yönetici var; önce onu Yönetici yap.' : `Lv.${level} odada en fazla ${supers} Süper Yönetici olabilir; önce birini Yönetici yap.`);
     const changed = up.rows[0] ?? null;
     const r = changed ? up : await db.query('SELECT super FROM room_admins WHERE room_id = $1 AND user_id = $2', [room.id, target]);
     if (!r.rows[0]) throw new HttpError(409, 'Yönetici değişti, tekrar dene');

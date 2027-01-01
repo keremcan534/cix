@@ -54,6 +54,8 @@ export const CLASSIC_MICS = 10;
 export function layoutMics(id) {
   if (id === 'couple-date') return 5;
   if (id === 'couple-wedding') return 10;
+  if (id === 'couple-engagement') return 14;
+  if (id === 'couple-ball') return 20;
   const m = /^(?:audio|video|cinema)-(\d{1,2})(?:-|$)/.exec(id ?? '');
   return m ? Number(m[1]) : null;
 }

@@ -18,6 +18,7 @@ import { icon3dSource } from '@/components/Icon3D';
 import { SimilarityChip } from '@/components/similarity';
 import { Avatar, Button } from '@/components/ui';
 import { roomIdText } from '@/data/catalog';
+import { coverFrameAt, rowFrameAt } from '@/data/room-level-values';
 import { lookup } from '@/lib/api';
 import type { Lookup } from '@/lib/public-no';
 import { ROOMS, USERS, userById, type Room, type User } from '@/data/mock';
@@ -43,6 +44,7 @@ import { closestRooms, type RoomMatch } from '@/lib/closest';
 import { similarity } from '@/lib/similarity';
 import { useApp } from '@/store';
 import { isLockedRoom, liveMode, message as errorText, oneOnOneOpen, reloadServerRooms, rememberUser, toLocal, useServerRooms, useServerRoomsState } from '@/lib/live';
+import { useLiveCatalog } from '@/lib/live/catalog-live';
 import { setRoomFollow, useFollowedRooms } from '@/lib/live/room-follow';
 import { openStaffRoom, useJoinedRooms, useManagedRooms } from '@/lib/live/room-social';
 import { openEvents } from '@/components/events/open';
@@ -53,6 +55,7 @@ import { inTone } from '@/lib/tone';
 import { SteadyList } from '@/components/steady-list';
 import { Photo } from '@/components/photo';
 import { RoomCoverPhoto } from '@/components/room-cover';
+import { CoverFrameArt, FRAME_GLOW, RowFrameArt } from '@/components/room-frames';
 import { RoomCardSkeleton, Skeletons } from '@/components/fx/skeleton';
 import { shown } from '@/lib/i18n';
 
@@ -552,6 +555,9 @@ const RoomRow = memo(function RoomRow({
   const { dark } = useTheme();
   const x = rowExtra(room);
   const closed = !!mine?.closed;
+  // The levels' frames come with the live catalog: drawn again when it changes.
+  useLiveCatalog();
+  const frame = closed ? null : rowFrameAt(room.level ?? 1);
   // The week's first three keep a lit card each (gold, silver, bronze); no rank badges on the other rows.
   const rank = !closed && (x.top === 1 || x.top === 2 || x.top === 3) ? x.top : null;
   const top = rank ? { ...TOP_LOOK[rank], ...(dark ? {} : TOP_LOOK_LIGHT[rank]) } : null;
@@ -590,6 +596,7 @@ const RoomRow = memo(function RoomRow({
           <DepthCard style={styles.roomCard}>{content}</DepthCard>
         </StillRow>
       )}
+      {frame && <RowFrameArt frame={frame} />}
     </PressableScale>
   );
 });
@@ -614,13 +621,15 @@ function RoomRowBody({
   const { colors } = useTheme();
   const styles = useStyles();
   const badge = roomBadge(room);
+  const frame = closed ? null : coverFrameAt(room.level ?? 1);
   return (
     <>
-      <View style={styles.coverFrame}>
+      <View style={[styles.coverFrame, frame && { boxShadow: `0 0 10px ${FRAME_GLOW[frame]}` }]}>
         <RoomCoverPhoto room={room} style={styles.cover}>
           <Photo uri={room.cover} kind="cover" seed={room.id} style={styles.cover} />
         </RoomCoverPhoto>
         <EdgeLight inset={8} strength={0.4} />
+        {frame && <CoverFrameArt frame={frame} size={ROW_COVER} />}
         {medal && (
           <Text style={styles.medal} accessibilityElementsHidden>
             {medal}

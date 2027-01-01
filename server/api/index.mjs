@@ -171,6 +171,7 @@ import { djLiveRoutes } from './dj-live.mjs';
 import { musicRoutes, startMusicSweep, stopMusicSweep } from './music.mjs';
 import { danceRoutes, sendDanceFile, startDance, stopDance } from './dance.mjs';
 import { roomVideoRoutes } from './room-video.mjs';
+import { roomLevelsAdminRoutes } from './room-levels-admin.mjs';
 import { roomSeatColorRoutes, startSeatColorSweep } from './room-seat-color.mjs';
 import { roomRankRoutes, startRoomRank } from './room-rank.mjs';
 import { cilveRoutes } from './cilve.mjs';
@@ -455,6 +456,7 @@ const routes = {
   ...luckyRoutes,
   ...emojiRoutes,
   ...levelRoutes,
+  ...roomLevelsAdminRoutes,
   ...rankPrivilegeRoutes,
   ...rankPrivilegeAdminRoutes,
   ...rankWelcomeRoutes,

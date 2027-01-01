@@ -7,6 +7,7 @@
 import { useSyncExternalStore } from 'react';
 
 import type { GlobalGift } from '@/lib/global-gift-core';
+import type { RoomLevelNews } from '@/lib/room-level-news-core';
 import { mergeWins, winKey, type WinItem } from '@/lib/win-news-core';
 
 export type WinNews = {
@@ -30,6 +31,8 @@ export type WinNews = {
   global?: GlobalGift;
   /** A win or a rocket launch (components/fx/win-banner). */
   win?: WinItem;
+  /** A room that reached a high level (components/fx/room-level-banner). */
+  roomLevel?: RoomLevelNews;
 };
 export const NEWS_TTL_MS = 30_000;
 
@@ -86,6 +89,11 @@ export function announceWin(w: WinItem) {
     const item: WinNews = { id: rid(), at: Date.now(), userName: w.from?.name ?? '', source: w.gift?.name ?? w.game?.name ?? 'Oda roketi', amount: w.coins, win: w, ...(key ? { key } : {}), ...(w.from?.id ? { uid: w.from.id } : {}) };
     queue = trim([...queue, item]);
   }
+  emit();
+}
+/** A room's new high level (lib/live/room-level-news), at the end of the banner line. */
+export function announceRoomLevel(n: RoomLevelNews) {
+  queue = trim([...queue, { id: rid(), at: Date.now(), userName: '', source: 'Seviye kutlaması', amount: 0, roomLevel: n }]);
   emit();
 }
 /** Tests: an empty line. */

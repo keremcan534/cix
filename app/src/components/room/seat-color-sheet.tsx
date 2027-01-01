@@ -53,6 +53,8 @@ export function SeatColorSheet({ visible, onClose, room, current, onDone }: Prop
   const [tries, setTries] = useState(0);
   const [until, setUntil] = useState<Record<SeatColorId, string>>({});
   const [now, setNow] = useState(() => Date.now());
+  /** Colors the room's level gives free now (server). */
+  const [freeLeft, setFreeLeft] = useState(0);
   const [busy, setBusy] = useState<SeatColorId | null>(null);
   const [picked, setPicked] = useState<SeatColorId | null>(null);
   const shown = picked ?? current ?? SEAT_DEFAULT;
@@ -60,6 +62,7 @@ export function SeatColorSheet({ visible, onClose, room, current, onDone }: Prop
   const read = (r: api.RoomSeatColors) => {
     setOwned(r.owned.filter(isSeatColorId));
     setUntil(untilOf(r.until));
+    setFreeLeft(typeof r.freeLeft === 'number' && r.freeLeft > 0 ? Math.floor(r.freeLeft) : 0);
     setNow(Date.now());
   };
 
@@ -81,10 +84,10 @@ export function SeatColorSheet({ visible, onClose, room, current, onDone }: Prop
     };
   }, [visible, room, tries]);
 
-  const apply = async (c: SeatColor) => {
+  const apply = async (c: SeatColor, free = false) => {
     setBusy(c.id);
     try {
-      const r = await liveSetSeatColor(room, c.id, { price: c.price, days: c.days });
+      const r = await liveSetSeatColor(room, c.id, { price: c.price, days: c.days, free });
       read(r);
       setPicked(c.id);
       onDone?.(r.price > 0 ? `Koltuklar artık ${c.name}` : `Koltuk rengi: ${c.name}`);
@@ -98,6 +101,16 @@ export function SeatColorSheet({ visible, onClose, room, current, onDone }: Prop
   const choose = (c: SeatColor) => {
     if (busy || c.id === shown) return;
     if (c.isDefault || owned?.includes(c.id)) return void apply(c);
+    if (c.price > 0 && freeLeft > 0) {
+      return showAlert(
+        `${c.name} koltuk`,
+        c.days ? `Oda seviyenin ücretsiz rengi: jeton ödenmez, renk ${c.days} gün bu odanın olur.` : 'Oda seviyenin ücretsiz rengi: jeton ödenmez, renk süresiz bu odanın olur.',
+        [
+          { text: 'Vazgeç', style: 'cancel' },
+          { text: 'Ücretsiz al', onPress: () => void apply(c, true) },
+        ],
+      );
+    }
     // A free one (price 0, Yönetim › Mağaza) is taken for the room the same way, with nothing paid.
     const cost = c.price > 0 ? `${fmt(c.price)} jeton ödenir.` : 'Ücretsiz.';
     showAlert(
@@ -128,6 +141,7 @@ export function SeatColorSheet({ visible, onClose, room, current, onDone }: Prop
         <Text style={s.hint}>
           Boş mikrofonların rengi, odadaki herkes görür. {seatColorOf(SEAT_DEFAULT).name} ücretsiz; alınan renk süresince odanın olur, ona ücretsiz dönersin.
         </Text>
+        {freeLeft > 0 && <Text style={s.freeNote}>{`Oda seviyen ${freeLeft} rengi ücretsiz veriyor`}</Text>}
         {owned === null && failed ? (
           <LoadError text="Odanın renkleri okunamadı" onRetry={() => (setFailed(false), setTries((n) => n + 1))} style={{ marginVertical: space.lg }} />
         ) : owned === null ? (
@@ -160,9 +174,9 @@ export function SeatColorSheet({ visible, onClose, room, current, onDone }: Prop
                     <Text style={s.tagHave}>{c.isDefault ? 'Ücretsiz' : left ? `${left} gün kaldı` : 'Odanın'}</Text>
                   ) : (
                     <View style={s.priceRow}>
-                      {c.price > 0 ? <Icon3D name="coin" size={14} /> : null}
+                      {c.price > 0 && !freeLeft ? <Icon3D name="coin" size={14} /> : null}
                       <Text style={s.price}>
-                        {c.price > 0 ? fmt(c.price) : 'Ücretsiz'}
+                        {c.price > 0 && !freeLeft ? fmt(c.price) : 'Ücretsiz'}
                         {term}
                       </Text>
                     </View>
@@ -196,6 +210,7 @@ const useStyles = makeStyles(({ colors, semantic, edge, ink }) => ({
   title: { flex: 1, color: colors.text, fontSize: 17, fontWeight: '800' },
   close: { color: colors.textDim },
   hint: { color: colors.textDim, fontSize: 13, lineHeight: 18, marginTop: 2, marginBottom: space.md },
+  freeNote: { color: semantic.actionText, fontSize: 13, fontWeight: '800', marginTop: -space.sm, marginBottom: space.md },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: space.md, paddingBottom: space.md },
   cell: { width: '31%', alignItems: 'center', gap: 4, paddingVertical: space.sm, borderRadius: radius.lg, borderWidth: 2, borderColor: 'transparent', backgroundColor: ink(0.05) },
   cellOn: { borderColor: semantic.action, backgroundColor: ink(0.09) },

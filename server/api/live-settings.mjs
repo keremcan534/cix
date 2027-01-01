@@ -373,6 +373,37 @@ async function apply(req, a, b, changes, rollbackOf = null, { proposal = null } 
   return { batch, v, preview, ...(approving && { approved: Number(approving.id) }) };
 }
 
+/**
+ * Values saved by another screen in its own transaction (room-levels-admin.mjs: the rooms' numbers together with what
+ * else their levels give): checked and written as a save here is, with its audit row, so Canlı ayarlar's history shows
+ * them. `changes`: [{ key, value }]. Not for a critical finance setting (Çift onay): those are saved here only. The
+ * caller calls refreshLive() after the commit.
+ */
+export async function writeLiveIn(c, a, changes, reason, ip) {
+  if (LIVE_SAFE_MODE) throw new HttpError(503, 'Canlı ayarlar güvenli modda kapalı');
+  await c.query('LOCK TABLE live_settings IN SHARE ROW EXCLUSIVE MODE');
+  const st = await readState(c);
+  const clean = changes.map((x) => ({ key: x.key, value: checked(() => validate(x.key, x.value)) }));
+  const before = effectiveOf(snapshotOf(st.rows, env, { v: st.v }));
+  const todo = clean.filter((x) => before[x.key] !== x.value);
+  if (!todo.length) return null;
+  const keys = new Set(todo.map((x) => x.key));
+  const next = effectiveOf(snapshotOf([...st.rows.filter((r) => !keys.has(r.key)), ...todo], env));
+  for (const x of todo) {
+    if (isCritical(x.key, before[x.key], next[x.key])) throw new HttpError(403, `${REGISTRY[x.key].label} yalnız Canlı ayarlardan değişir`);
+    checked(() => checkChange(x.key, before[x.key], next[x.key], { env: ENV, raw: x.value, now: Date.now() }));
+  }
+  checked(() => checkCombination(next, keys));
+  const batch = crypto.randomUUID();
+  for (const x of todo) await c.query('INSERT INTO live_settings (batch, key, value, reason, set_by, ip) VALUES ($1, $2, $3, $4, $5, $6)', [batch, x.key, JSON.stringify(x.value), reason, a.id, ip]);
+  await c.query("INSERT INTO audit_events (actor, action, target, detail, ip) VALUES ($1, 'live_settings.set', NULL, $2, $3)", [
+    a.id,
+    JSON.stringify({ batch, reason, changes: todo.map((x) => ({ key: x.key, before: before[x.key], after: x.value })) }),
+    ip,
+  ]);
+  return batch;
+}
+
 const nameOf = (row) => ({ id: row.set_by, name: row.set_by_name ?? null });
 
 export const liveSettingsRoutes = {

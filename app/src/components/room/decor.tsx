@@ -532,6 +532,12 @@ function CustomTab({ view, ctl, now, draft, setDraft }: { view: RoomDecor; ctl: 
   const byRank = !term && !!r && r.active;
   const useRank = () => {
     if (!draft) return;
+    if (r?.byLevel) {
+      return showAlert('Ücretsiz arka plan', `Bu görsel ücretsiz olarak ${c.days} gün odanın arka planı olur; bitince yeniden ücretsiz yüklersin. Süre içinde ücretsiz değiştirebilir veya kaldırabilirsin.`, [
+        { text: 'Vazgeç', style: 'cancel' },
+        { text: 'Kullan', onPress: () => ctl.useRankCustom(draft, () => setDraft(null)) },
+      ]);
+    }
     showAlert('Rütbenle özel arka plan', `Bu görsel ücretsiz olarak odanın arka planı olur; rütben sürdükçe (en çok ${c.days} gün) kalır, rütben bitince ya da durunca kalkar. Süre içinde ücretsiz değiştirebilir veya kaldırabilirsin. Kurallara aykırı görseller kaldırılır.`, [
       { text: 'Vazgeç', style: 'cancel' },
       { text: 'Kullan', onPress: () => ctl.useRankCustom(draft, () => setDraft(null)) },
@@ -565,15 +571,15 @@ function CustomTab({ view, ctl, now, draft, setDraft }: { view: RoomDecor; ctl: 
             Görsel {fmt(ROOM_BG_SIZE.width)} × {fmt(ROOM_BG_SIZE.height)} piksele (dikey) kırpılır.
           </Text>
           {term && view.owner && <Text style={s.dim}>Bugün {c.changesLeft} kez daha değiştirebilirsin.</Text>}
-          {term && c.rank && <Text style={s.dim}>Rütbenle ücretsiz; rütben bitince kalkar.</Text>}
-          {!term && view.owner && r && r.status !== 'soon' && <Text style={s.dim}>{byRank ? 'Rütben bunu ücretsiz veriyor.' : `Rütbeyle ücretsiz: ${lockText(r, null)}`}</Text>}
+          {term && c.rank && <Text style={s.dim}>{r?.byLevel ? 'Oda seviyenle ücretsiz.' : 'Rütbenle ücretsiz; rütben bitince kalkar.'}</Text>}
+          {!term && view.owner && r && r.status !== 'soon' && <Text style={s.dim}>{byRank ? (r.byLevel ? 'Oda seviyen bunu ücretsiz veriyor.' : 'Rütben bunu ücretsiz veriyor.') : `Rütbeyle ücretsiz: ${lockText(r, null)}`}</Text>}
         </View>
       </View>
       {c.removed && <Notice danger text="Önceki görselin kurallara aykırı bulunduğu için kaldırıldı ve süslemenin süresi bitti. Kaldırılan süsleme için iade yapılmaz." />}
       {!c.on && !term && <Notice text="Özel süsleme şu an satışta değil." />}
       {draft ? (
         <>
-          {byRank && <Btn primary disabled={ctl.busy} title="Rütbenle ücretsiz kullan" onPress={useRank} />}
+          {byRank && <Btn primary disabled={ctl.busy} title={r.byLevel ? 'Ücretsiz kullan' : 'Rütbenle ücretsiz kullan'} onPress={useRank} />}
           {(term || c.on) && <Btn primary={!byRank} disabled={ctl.busy} title={term ? 'Bu görseli kullan (ücretsiz)' : `Bu görseli kullan · ${fmt(c.price)} jeton`} onPress={use} />}
           <Btn disabled={ctl.busy} title="Başka görsel seç" onPress={choose} />
           <Btn disabled={ctl.busy} title="Vazgeç" onPress={() => setDraft(null)} />
@@ -662,9 +668,11 @@ function AnimatedCoverCard({ view, ctl }: { view: RoomDecor; ctl: Ctl }) {
   const open = r.active || (r.available && r.status === 'quota_exhausted' && view.cover.animShown);
   return (
     <View style={{ gap: 8, padding: 14, borderRadius: 14, backgroundColor: '#2A2931' }}>
-      <Text style={s.h2}>Hareketli kapak (Rütbe)</Text>
+      <Text style={s.h2}>{r.byLevel ? 'Hareketli kapak' : 'Hareketli kapak (Rütbe)'}</Text>
       <Text style={s.dim}>
-        {open
+        {open && r.byLevel
+          ? `Kısa bir video ya da GIF seç; ilk ${view.cover.limits?.maxSeconds ?? 5} saniyesi sessiz ve döngülü kare kapak olur. İlk karesi durağan kapak olarak kalır. Oda seviyenle ücretsiz.`
+          : open
           ? `Kısa bir video ya da GIF seç; ilk ${view.cover.limits?.maxSeconds ?? 5} saniyesi sessiz ve döngülü kare kapak olur. İlk karesi durağan kapak olarak kalır: eski uygulamalar ve rütben bitince herkes onu görür.`
           : `🔒 ${lockText(r, need || null)}`}
       </Text>

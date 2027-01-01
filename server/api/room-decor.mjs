@@ -44,6 +44,8 @@
 //   never past the Rütbe's end (rank-media.mjs keeps it there and ends it when the right goes); inside it the picture is
 //   replaced or removed as in a paid term. Staff remove it as any owner's picture. The paid purchase is unchanged and
 //   isn't open while a Rütbe term runs (already_running), as with a paid one.
+// Both of these rights also come with the room's level, from the level the panel's Oda seviyeleri opens them at
+//   (rank-media.mjs mediaRight; owners, 1 Jan 2027), with the same routes and terms.
 // Dinamik oda kapağı (Rütbe RANK_DYNAMIC_ROOM_COVER, rank-media.mjs): the owner's video or GIF ('animsrc') made into a
 //   short animated WebP for the card (anim-media.mjs), its first frame a JPEG put up as the ordinary cover. Phones read
 //   the animated one in an added field (coverAnimUrl) while the owner's right holds (rooms.cover_anim_until, kept by
@@ -57,10 +59,10 @@ import { assertOn } from './features.mjs';
 import { announceRoom } from './live.mjs';
 import { live } from './live-settings.mjs';
 import { keyOf, kindMax, readStored, removeFiles, verifyUpload } from './media.mjs';
-import { BACKGROUND, COVER, RANK_REF, ahead, assignmentAccess, coverLimits, rankEnd, rightView } from './rank-media.mjs';
+import { BACKGROUND, COVER, RANK_REF, ahead, assignmentAccess, coverLimits, mediaEnd, mediaRight, rightView } from './rank-media.mjs';
 import { imageInfo, makeAnimated } from './anim-media.mjs';
 import { PRIVILEGE } from './rank-privilege-rules.mjs';
-import { membershipOf, privilegeOf, ruleFor } from './rank-privileges.mjs';
+import { ruleFor } from './rank-privileges.mjs';
 import { allRoomBgs, appRoomBg, buyLock, freeRoomBg, paidRoomBg, roomBgItem, roomBgUrl } from './room-bgs.mjs';
 // rooms.mjs imports this file too; its functions are only used inside handlers, after both have loaded.
 import { liveKitName, rankOf, roomLevel, roomOut, roomRow, withVoiceCounts } from './rooms.mjs';
@@ -163,7 +165,7 @@ async function decorOf(room, rank, full = false) {
       // Özel oda arka planı (Rütbe): the term running is the Rütbe's, and for the owner the right (an older app reads
       // neither: a Rütbe term looks like a paid one to it, and it replaces or removes the picture as in one).
       rank: term && String(d.custom_ref ?? '').startsWith(RANK_REF),
-      rankRight: rank === OWNER ? rightView(await privilegeOf(db, room.owner, BACKGROUND)) : null,
+      rankRight: rank === OWNER ? rightView(await mediaRight(db, room.owner, BACKGROUND)) : null,
     },
     cover: {
       url: room.cover_url ?? null,
@@ -171,7 +173,7 @@ async function decorOf(room, rank, full = false) {
       // owner the Rütbe right (null for a Süper Yönetici: it is the owner's) and its limits.
       animUrl: room.cover_anim_url ?? null,
       animShown: !!room.cover_anim_url && ahead(room.cover_anim_until),
-      right: rank === OWNER ? rightView(await privilegeOf(db, room.owner, COVER)) : null,
+      right: rank === OWNER ? rightView(await mediaRight(db, room.owner, COVER)) : null,
       limits: coverLimits(),
     },
   };
@@ -449,7 +451,7 @@ export const roomDecorRoutes = {
         if ((await c.query('SELECT 1 FROM room_decor WHERE owner = $1 AND custom_until > now()', [me.id])).rowCount) throw err(409, 'Özel süslemen zaten sürüyor; görselini ücretsiz değiştirebilirsin', 'already_running');
         // Checked again under the lock, with the Rütbe's end the term may not pass.
         await assignmentAccess(c, me.id, BACKGROUND, false, true);
-        const end = rankEnd(await membershipOf(c, me.id));
+        const end = await mediaEnd(c, me.id, BACKGROUND);
         await c.query(
           `INSERT INTO room_decor (owner, pick, custom_url, custom_until, custom_paid_at, custom_price, custom_ref)
            VALUES ($1, 'custom', $2, least($3::timestamptz, now() + make_interval(days => $4::int)), now(), 0, $5)
@@ -546,7 +548,7 @@ export const roomDecorRoutes = {
       throw e;
     }
     const made = await makeAnimated(b.url, me.id, coverLimits(), { kind: 'animcover', still: 'roomcover' });
-    const until = rankEnd(await membershipOf(db, me.id));
+    const until = await mediaEnd(db, me.id, COVER);
     const r = await db.query(
       `UPDATE rooms r SET cover_url = $2, cover_anim_url = $3, cover_anim_src = $4, cover_anim_until = $5, cover_anim_at = now()
          FROM (SELECT id, cover_url, cover_anim_url FROM rooms WHERE id = $1 AND owner = $6 FOR UPDATE) old WHERE r.id = old.id AND r.closed_at IS NULL

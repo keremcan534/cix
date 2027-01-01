@@ -35,7 +35,7 @@ export const qa = () => [
   // Çarşı, seviyeler
   ['VIP, Abonelik, Rütbe ve seviye nerede?', 'Ben ekranındaki VIP, Abonelik ve Rütbe kartlarına dokun. Seviyelerin Ben > Cömertlik ve Yankı ekranındadır.'],
   ['Çerçeve ya da giriş efekti nereden alınır, nasıl takılır?', "Ben > Çarşı'dan satın al, sonra Kullan'a dokun. Aldıkların Ben > Çantam'dadır; oradan Kullan ya da Çıkar diyebilirsin. Kalan süre her ürünün yanında yazar."],
-  // Oda (Lv.4: rooms.mjs LOCK_MIN_LEVEL; 10 dakika: app room-presence.ts KICK_BAN_MIN)
+  // Oda (Lv.4: the panel's Oda seviyeleri, right:lock, room-level-rules.mjs; 10 dakika: app room-presence.ts KICK_BAN_MIN)
   ['Kendi odamı nasıl açarım (oda oluşturma)?', "Odalar sekmesindeki Oda oluştur'a ya da Ben > Odanı aç'a dokun; oda adı, duyuru ve türü doldurup Odayı aç de."],
   ['Başkasının odasına nasıl girilir?', 'Odalar sekmesindeki listeden bir odaya dokun. Aradığın odayı üstteki büyüteçle oda adı ya da oda ID ile bulabilirsin. Kilitli bir odaya girmek için şifresini oda sahibinden öğrenmelisin.'],
   ['Odaya şifre nasıl konur?', "Odada üstteki oda adına dokun > Oda ayarları > Oda kilitli'yi aç, şifreyi yazıp Kaydet de. Oda en az Lv.4 olmalı ya da VIP ayrıcalığın olmalı. Şifreyi yalnız oda sahibi değiştirir."],

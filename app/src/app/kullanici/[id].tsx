@@ -93,7 +93,7 @@ import { useMyFrame, useMyRankLook } from '@/components/rank/use-rank-look';
 import { rankLookOf } from '@/lib/rank-core';
 import { cityDistanceText, distanceOf } from '@/lib/live/distances';
 import { myCompletion } from '@/lib/me-view';
-import { MEDAL_HOWTO, TITLE_HOWTO, draftFromExtras, extrasFromServer, languageName, noteExtrasRefusal, showcaseView, validateExtras, type ExtrasDraft, type ShowcaseView } from '@/lib/profile-more';
+import { MEDAL_HOWTO, titleHowto, draftFromExtras, extrasFromServer, languageName, noteExtrasRefusal, showcaseView, validateExtras, type ExtrasDraft, type ShowcaseView } from '@/lib/profile-more';
 import { ProfileExtrasForm } from '@/components/profile-extras-form';
 import { PostSkeleton, Skeletons } from '@/components/fx/skeleton';
 import { LoadError } from '@/components/load-error';
@@ -1625,7 +1625,7 @@ function OnurTab({
         <Pedestals items={medals} />
       </PCard>
 
-      <PCard style={{ gap: 4 }} label="Unvanlar" onPress={explain('Unvanlar', server ? TITLE_HOWTO : 'Sıralamalarda ve etkinliklerde derece yaparak unvan kazan.')}>
+      <PCard style={{ gap: 4 }} label="Unvanlar" onPress={explain('Unvanlar', server ? titleHowto() : 'Sıralamalarda ve etkinliklerde derece yaparak unvan kazan.')}>
         <CardHead icon="ribbon-outline" tone="soft" small title="Unvanlar" sub="Yalnızca dinamik unvanlar" right={count(String(titles.length))} chevron />
         <View style={styles.titleGrid}>
           {[0, 1, 2, 3, 4, 5].map((i) => {

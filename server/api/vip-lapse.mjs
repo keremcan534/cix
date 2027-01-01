@@ -20,7 +20,7 @@
 // level rewards are given).
 import { HttpError, auth, db, env, subActive } from './core.mjs';
 import { SHOP, SLOTS } from './catalog.mjs';
-import { hasPerk, pointsAt, roomLevelOf, svipLevel, vipItemNeed } from './levels.mjs';
+import { hasPerk, pointsAt, roomDoc, roomLevelOf, roomOpens, svipLevel, vipItemNeed } from './levels.mjs';
 import { allShopItems, shopItem } from './shop-items.mjs';
 import { systemNotice } from './system-notices.mjs';
 
@@ -34,11 +34,11 @@ export function wearNeed(sku) {
 /** Whether `u` may wear `sku` by VIP level now. */
 export const mayWearVip = (u, sku, now = Date.now()) => vipLevelNow(u, now) >= wearNeed(sku);
 
-/** A password lock needs a Lv.4 room (app data/catalog LOCK_MIN_LEVEL) or the `room_password` right (VIP, Rütbe). */
-export const LOCK_MIN_LEVEL = 4;
+/** A password lock needs a room of this level (the panel's Oda seviyeleri, Lv.4 by default; null: no level gives it) or the `room_password` right (VIP, Rütbe). */
+export const lockMinLevel = () => roomDoc().opens['right:lock'];
 /** Whether `u` (a users row: room_xp, svip_xp) may lock a room now. */
 export async function mayLockNow(u, q = db) {
-  if (roomLevelOf(u.room_xp ?? 0) >= LOCK_MIN_LEVEL) return true;
+  if (roomOpens('right:lock', roomLevelOf(u.room_xp ?? 0))) return true;
   const { rankTierOf } = await import('./rank-privileges.mjs');
   return hasPerk('room_password', { svipXp: u.svip_xp, nobleTier: await rankTierOf(q, u.id) });
 }
@@ -146,12 +146,16 @@ export async function squareVip(uid, q = db) {
       const r = await q.query('UPDATE rooms SET password_hash = NULL WHERE id = $1 AND password_hash IS NOT NULL', [room.id]);
       if (!r.rowCount) continue;
       unlocked.push(room.id);
+      const named = room.title ? ` (${String(room.title).slice(0, 40)})` : '';
       await systemNotice({
         target: uid,
         category: 'vip',
         ref: `viplock:${room.id}:${Date.now()}`,
         title: 'Odanın şifresi kaldırıldı',
-        body: `${WHY[why]} için odanın şifresi kaldırıldı.${room.title ? ` (${String(room.title).slice(0, 40)})` : ''} VIP ya da Rütbe ile ya da odan Lv.${LOCK_MIN_LEVEL} olunca yeniden şifre koyabilirsin.`,
+        body:
+          lockMinLevel() === null
+            ? `${WHY[why]} için odanın şifresi kaldırıldı.${named} VIP ya da Rütbe ile yeniden şifre koyabilirsin.`
+            : `${WHY[why]} için odanın şifresi kaldırıldı.${named} VIP ya da Rütbe ile ya da odan Lv.${lockMinLevel()} olunca yeniden şifre koyabilirsin.`,
         data: { room: room.id, reason: why },
         link: '/vip',
       });

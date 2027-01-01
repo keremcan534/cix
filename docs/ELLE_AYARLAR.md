@@ -72,6 +72,9 @@ Canlı ayarlar › Destek: `support_ai_on` (kapalı gelir), `support_ai_total_us
 
 ## 3. adım (19 Kasım): Oda seviyeleri ve profil rozetleri
 
+> 1 Ocak 2027: bu bölümdeki seviye ayarlarının hepsi panelde tek ekrana taşındı: Odalar ve oyunlar › Oda seviyeleri
+> (docs/SEVIYE_AYARLARI.md).
+
 | Grup | Ayar | Varsayılan |
 | --- | --- | --- |
 | Oda seviyeleri | Mikrofon izni: oda seviyesi | Lv.4 |

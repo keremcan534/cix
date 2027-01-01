@@ -2888,14 +2888,19 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       }),
     });
   };
-  // One Süper Yönetici per room (owners, 15 Dec 2026; the server refuses a second): while someone else holds the rank
+  // As many Süper Yönetici as the level has (the panel's Oda seviyeleri; the server refuses more): while others fill it
   // the button stays and says why instead of asking the server.
   const superTakenBy = (uid: string) => {
     const others = superIds.filter((x) => x !== uid);
-    return others.length >= liveSuperCap() ? (others[0] ?? null) : null;
+    return others.length >= liveSuperCap(level) ? (others[0] ?? null) : null;
   };
   const superFull = (holder: string) =>
-    showAlert('Süper Yönetici dolu', `Bu odada zaten bir Süper Yönetici var (${userById(holder).name}); önce onu Yönetici yap. Her odada en çok ${liveSuperCap()} Süper Yönetici olabilir.`);
+    showAlert(
+      'Süper Yönetici dolu',
+      liveSuperCap(level) === 1
+        ? `Bu odada zaten bir Süper Yönetici var (${userById(holder).name}); önce onu Yönetici yap.`
+        : `Lv.${level} odada en fazla ${liveSuperCap(level)} Süper Yönetici olabilir; önce birini Yönetici yap.`,
+    );
   // Server room: the admins and their rank, as the server lists them. The owner changes a rank or takes it away.
   const dropAdmin = (uid: string) => {
     const target = toServer(uid);
@@ -2933,7 +2938,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
             title: label(uid),
             options: [
               {
-                label: isSuper ? 'Süper Yöneticilikten al' : holder ? 'Süper Yönetici yap (odada var)' : 'Süper Yönetici yap',
+                label: isSuper ? 'Süper Yöneticilikten al' : holder ? 'Süper Yönetici yap (dolu)' : 'Süper Yönetici yap',
                 icon: 'star-half-outline' as const,
                 onPress: () => {
                   if (holder) return superFull(holder);
@@ -3162,7 +3167,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
             ? [
                 {
                   key: 'super',
-                  label: superIds.includes(uid) ? 'Süper Yöneticilikten al' : superTakenBy(uid) ? 'Süper Yönetici yap (odada var)' : 'Süper Yönetici yap',
+                  label: superIds.includes(uid) ? 'Süper Yöneticilikten al' : superTakenBy(uid) ? 'Süper Yönetici yap (dolu)' : 'Süper Yönetici yap',
                   icon: 'star-half-outline' as const,
                   onPress: () => {
                     const on = !superIds.includes(uid);
@@ -4075,7 +4080,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
                       label: 'Oda yetkilileri',
                       // The owner counts (owners, 15 Dec 2026): "2/3" in a Lv.1 room with one admin.
                       value: `${staff.admins.length + 1}/${liveStaffLimit(level)}`,
-                      hint: `Sen dahil; en çok ${liveSuperCap()} Süper Yönetici (oda adı, bülten ve etkinlikler)`,
+                      hint: `Sen dahil; en çok ${liveSuperCap(level)} Süper Yönetici (oda adı, bülten ve etkinlikler)`,
                       onPress: fromSettings(openAdmins),
                     },
                     ...(myRole === 'owner'

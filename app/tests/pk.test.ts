@@ -584,19 +584,19 @@ describe('Koltuk altındaki PK puanı her mikrofon düzeninde okunur', () => {
   });
 
   test('rozet koltuk için sabit genişlikte: puan büyüdükçe genişlemez, koltuktan taşmaz', () => {
-    const widths = new Set<number>([40, 44, 56, 60, 64, 80, 96]);
+    const widths = new Set<number>([36, 37, 38, 40, 44, 56, 60, 64, 80, 96]);
     for (const phone of [320, 360, 390, 412, 430])
       for (const l of ROOM_LAYOUTS) for (const pkRoom of [false, true]) widths.add(layoutPlan(l.layoutSchema, phone, pkRoom).micW);
     for (const phone of [320, 360, 390, 412]) for (const mics of [4, 10, 15]) for (const h of [200, 300, 420]) widths.add(fitGrid(mics, phone, h).slot);
     for (const width of widths) {
       const box = pkPillBox(width);
-      assert.ok(box.width <= width - 4 || box.width === 30, `${width} px: rozet ${box.width}`);
+      assert.ok(box.width <= (width < 40 ? width : width - 4) || box.width === 30, `${width} px: rozet ${box.width}`);
       assert.ok(box.height <= PK_LINE, 'rozet puan satırına sığar');
       // Every value in the same pill: its width never depends on the score.
       for (const value of [0, 7, 940, 9_999, 16_450, 61_990, 123_456, 999_999, 1_250_000, 9_999_999, 2_500_000_000]) {
         const text = pkPointsText(value, box.chars);
         // Counted at the pill's generous width per character, the text fits beside the icon, on every real seat
-        // (the narrowest is 40 px: it no longer shrinks to fit).
+        // (the narrowest is 36 px: it no longer shrinks to fit).
         const drawn = 2 + 2 * box.pad + (box.icon ? box.size + 2 : 0) + text.length * CHAR_EM * box.size;
         assert.ok(drawn <= box.width + 0.5, `${width} px, ${value}: "${text}" ${drawn.toFixed(1)} > ${box.width}`);
         assert.ok(!text.includes('…'));
