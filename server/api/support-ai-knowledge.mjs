@@ -1,5 +1,5 @@
 // What Destek's AI (support-ai.mjs) may say: short questions and answers, each checked against the app's screens and the
-// server's rules on 2 Dec 2026 (docs/DESTEK_YAPAY_ZEKA.md). It answers only from this text; a question that isn't here
+// server's rules on 2 Dec 2026, widened on 1 Jan 2027 (docs/DESTEK_YAPAY_ZEKA.md). It answers only from this text; a question that isn't here
 // goes to staff. Numbers come from the code, or are constants named in the comment beside them. A number staff can change
 // (Canlı ayarlar) is never written: the answer says which screen shows it. When a screen's name or a rule here changes,
 // change it here too. test/support-ai-rules.test.mjs checks that every answer passes the reply rules.
@@ -43,6 +43,11 @@ export const qa = () => [
   ['Odada biri nasıl susturulur ya da çıkarılır?', "Koltuktaki kişiye dokun > Yönet; Mikrofonunu sustur, Süreli sustur, Mikrodan at ya da Odadan at'ı seç. Odadan atılan kişi 10 dakika giremez. Kendi rütbendekilere ve üstüne işlem yapamazsın."],
   ['Oda yöneticisi nasıl atanır, giriş yasağı nasıl kaldırılır?', 'Oda sahibi, koltuktaki kişiye dokunup Yönet > Yönetici yap ile atar. Atamalar Oda ayarları > Oda yöneticileri, yasaklar Oda ayarları > Giriş yasakları bölümündedir.'],
   ['Ses gelmiyor ya da bağlantı zayıf', "Odada alttaki Oda sesi düğmesini ve Menü > Efektler ve ses'teki Oda sesini kapat ayarını kontrol et. Zayıf bağlantıda aynı yerden Hafif efektler'i, Ben > Ayarlar'dan Düşük veri modu'nu aç. Düzelmezse buraya yaz, ekip bakar."],
+  // live-room.tsx, owner.tsx (Sahne Düzeni), room-music.tsx, room-level-perks.ts ROOM_XP_HOWTO. Levels: the panel's Oda seviyeleri.
+  ['Odanın mikrofon sayısı ve düzeni nasıl değişir?', "Odada üstteki oda adına dokun > Oda ayarları > Sahne Düzeni. Hangi düzenin hangi oda seviyesinde açıldığı kartın üstünde yazar."],
+  ['Odada kamera nasıl açılır, güzellik filtresi nerede?', "Oda sahibi Sahne Düzeni'nde Video sekmesinden kameralı bir düzen seçer. Kameralı bir koltuğa oturunca kendi koltuğuna dokun: Kamerayı aç, Kamerayı çevir ve Güzellik ve filtre oradadır. Kamera kendiliğinden açılmaz."],
+  ['Oda seviyesi nasıl yükselir?', "Odada gönderilen her hediyenin jetonu odaya XP yazar: 1 jeton 1 XP. Çantadan gönderilen hediyeler sayılmaz. Seviye düşmez. Hangi seviyede ne açıldığını oda seviyesine dokununca görürsün."],
+  ['Odada müzik nasıl çalınır?', "Odada Menü > Müzik > Telefondan ekle ile telefonundaki müzik dosyalarını seç. Müziği oda sahibi, yöneticiler ve DJ'ler çalabilir. Android'de aynı ekrandaki telefon simgesi, telefonunda çalan sesi odaya verir; mikrofonda olman gerekir ve bazı uygulamalar sesini vermez."],
   // Kişiler (aile: families.mjs POST /api/families refuses someone already in a family)
   ['Biri nasıl engellenir, engel nasıl kaldırılır?', "Profilinde üstteki üç nokta > Engelle. Kaldırmak için aynı yerden Engeli kaldır'a ya da Ben > Ayarlar > Engellenenler'e git."],
   ['Biri nasıl şikâyet edilir?', 'Profilinde üstteki üç nokta > Şikâyet et ve bir neden seç. Kimliğin karşı tarafla paylaşılmaz.'],
@@ -52,6 +57,19 @@ export const qa = () => [
   ['Aileden nasıl ayrılınır?', 'Ben > Ailem > Aileden ayrıl. Ayrıldıktan sonra bir süre hiçbir aileye katılamazsın; süre onay penceresinde yazar. Aile Reisi önce reisliği devretmeli ya da aileyi dağıtmalı.'],
   ['İlişki (Çift) nasıl kurulur?', 'Kişinin profilinde Bağlar > Bağ kur > İlişki teklifi. İki tarafın da doğum tarihi ekli olmalı ve hesaplar yeterince eski olmalı. Kabul edilmeyen teklifin jetonu geri gelir.'],
   ['İlişki nasıl bitirilir?', 'Kendi profilinde Bağlar > İlişki Merkezi > İlişkiyi bitir. Ücretsizdir, karşı tarafın onayı gerekmez. Aynı kişiyle yeniden kurmak için bekleme süresi ekranda yazar.'],
+  // docs/BAGLAR.md
+  ['Kanka, kardeş, abla gibi bağlar nasıl kurulur?', "Kişinin profilinde Bağlar sekmesinden türü seç ya da odada hediye panelindeki Aile ve Dost rafından o bağın hediyesini gönder. Karşı taraf kabul edince bağ kurulur; kabul etmezse jetonun geri gelir."],
+  // Mesaj ve arama: one-on-one.mjs (photo), PHOTO_HEART_LEVEL; app components/message-prefs (the smiley on Ana Sayfa)
+  [
+    'Sohbette fotoğraf neden gönderilmiyor?',
+    'Kadın ve erkek arasında fotoğraf, sohbetin sıcaklık Lv.3 olunca açılır; karşılıklı takip tek başına yetmez. İki kadın ya da iki erkek arasında karşılıklı takip yeterlidir. Sıcaklık, mesajlaştıkça ve hediyeyle yükselir.',
+  ],
+  ['Mesaj göndermek ücretli mi?', "Karşılıklı takipleşmediğin kişiye yazmak ücretli olabilir; öyleyse mesaj başına kaç jeton olduğu sohbette yazar. Karşılıklı takip olunca mesajlaşma ücretsizdir."],
+  ['Hemen Tanış nedir, nasıl kullanılır?', "Ana Sayfa'daki ya da Odalar sekmesindeki Hemen Tanış'a dokunup sesli ya da görüntülü seç; o an uygun biriyle eşleşirsin. Ücretsiz hakkın varsa ekranda yazar, sonrası dakika ücretlidir."],
+  ['Aramaları ya da tanışma isteklerini nasıl kapatırım?', "Ana Sayfa'da üstteki gülen yüz simgesine dokun; Sesli arama kabul et ve Görüntülü arama kabul et'i oradan kapat. Erkek hesaplarda Tanışma isteği al da oradadır."],
+  ['Yakındakiler nasıl açılır, uzaklığımı nasıl gizlerim?', "Ana Sayfa > Yakındakiler sekmesi. Açıp kapatmak için Ben > Ayarlar > Yakındakileri göster. Uzaklığının görünmesini istemezsen aynı yerde Uzaklığımı gizle'yi aç."],
+  // Anlar: moments.mjs momentsNeed (Seviye ayarları: no number)
+  ["Anlar'da nasıl paylaşım yapılır?", "Anlar sekmesindeki Paylaş düğmesine dokun, yazını yaz, istersen fotoğraf ekle ve Paylaş de. Paylaşım belli bir Yankı seviyesinde açılır; seviyen yetmiyorsa kaç puan gerektiği ekranda yazar."],
   // Hesap (20 karakter: app profile-rules.ts LIMITS.name; 60 saniye: auth.mjs RESEND_SECONDS; 10 dakika: REAUTH_MINUTES)
   ['Fotoğraf ya da görünen ad nasıl değişir?', "Ben'de adına dokun > kalem simgesi. Fotoğrafı değiştir ve Görünen ad (en çok 20 karakter) oradadır. Kullanıcı adı değiştirme şimdilik kapalıdır."],
   ['Kullanıcı ID nerede?', 'Ben ekranında adının altındaki ID satırında. Dokununca kopyalanır.'],
@@ -62,6 +80,8 @@ export const qa = () => [
   ['Bildirimler nasıl ayarlanır?', "Ben > Ayarlar > Bildirimler'de türleri tek tek aç ya da kapat. Bildirimleri ertele ile 1, 8 ya da 24 saat susturabilirsin. Ödeme ve Sistem bildirimleri her zaman açıktır."],
   ['Yüz doğrulaması ne işe yarar?', 'Ben > Kimlik Doğrulamam. Yüzün profil fotoğrafınla eşleşirse profilinde mavi rozet görünür; fotoğrafını değiştirirsen rozet düşer.'],
   ['Yaş sınırı var mı?', 'Evet, uygulama 18 yaş ve üzeri içindir.'],
+  ['Uygulamanın dili ve teması nasıl değişir?', "Dil için Ben > Ayarlar > Dil: Türkçe, İngilizce ya da Azerbaycan Türkçesi. Açık ya da koyu görünüm aynı yerdeki Tema'dadır."],
+  ['Abonelik nasıl iptal edilir?', "Google Play'den aldıysan Google Play > Abonelikler'den, iPhone'da App Store aboneliklerinden iptal edersin. Uygulamayı silmek aboneliği bitirmez."],
   ['Uygulama nasıl güncellenir?', "Yeni sürüm varsa Ben > Ayarlar'daki Güncelleme mevcut satırına dokun."],
   // Görev, davet (00:00: call-log.mjs; 7 gün: referrals.mjs ENTER_DAYS)
   ['Günlük görevler nerede, ne zaman sıfırlanır?', "Ben > Jeton Kazan ile Görev Merkezi açılır; biten görevin ödülünü Al ile alırsın. Görevler her gün 00:00'da (Türkiye saati) sıfırlanır."],
@@ -73,6 +93,25 @@ export const qa = () => [
     'Kendi ajansını açmak için ajans başvurusu yaparsın: Odalar sekmesinin üstündeki Ajans Başvurusu afişine dokun, ajans adını ve bilgilerini yazıp Başvuruyu gönder de. Seni bir ajans getirdiyse onun kodunu Referans ajans kodu alanına yazabilirsin. Başvuruyu yönetim değerlendirir, sonuç bildirim olarak gelir. Aynı anda tek ajansın yöneticisi olabilirsin; afiş bir ajansa bağlı olmayanlara görünür.',
   ],
   ['Yayıncı nasıl olunur, var olan bir ajansa nasıl katılınır?', "Var olan bir ajansa yayıncı olarak katılmak için: ajansı olmayan kadın hesaplar Ben > Yayıncı ol'a dokunup Davet koduyla katıl bölümüne ajansın kodunu yazar. Kodla katılma süresi ekranda yazar. Aynı anda tek ajansa bağlı olabilirsin. Bu, kendi ajansını açmak değildir; onun için ajans başvurusu yapılır."],
+  // Yayıncı (1 Jan 2027, owners: a streamer asked how to change her automatic messages). Screens: app yayinci/index, yayinci/mesajlar,
+  // yayinci/performans, vip/sub-auto-messages. Rights, times and prices are Canlı ayarlar: no number, the screen shows them.
+  [
+    'Otomatik mesajlarımı nasıl değiştiririm, nasıl kapatırım (yayıncı)?',
+    "Ben > Yayıncı Merkezi'ni aç, elmas bakiyesinin yanındaki Mesajlar kutusuna dokun. Değiştirmek istediğin mesajı yazıp altındaki Kaydet'e bas; Varsayılana dön ile eski haline alırsın. Hiç gitmesin istersen aynı ekranda Otomatik mesajlarım gönderilsin'i kapat. İletişim bilgisi yazılamaz. Kalan hakkın aynı ekranda yazar. Bu bölüm onaylı kadın yayıncılarda görünür.",
+  ],
+  ['Bana gelen otomatik mesajları nasıl kapatırım?', "Ben > Abonelik ekranındaki Otomatik mesaj al'ı kapat. Bu, Abonelik ayrıcalığıdır; aboneliğin bitince otomatik mesajlar yeniden gelir."],
+  [
+    'Mesajlardan kazanç olur mu, hazır cevap nedir?',
+    "Onaylı yayıncıysan evet: karşılıklı takip olmadan sana yazan kişinin ücretli mesajına, mesajın altındaki süre dolmadan cevap verirsen elmas kazanırsın. Süre dolarsa mesajın jetonu gönderene döner. Otomatik mesaj cevap sayılmaz; sohbetteki şimşek simgesiyle gönderilen hazır cevap sayılır. Cevap süren ve mesaj kazancın Ben > Yayıncı Merkezi > Performans'ta görünür. Yayıncı olmayanlar mesajdan elmas kazanmaz.",
+  ],
+  ['Kazancımı gün gün nerede görürüm?', "Ben > Gelir ekranındaki kazanç listesinde Tümünü gör'e dokun; Kazanç Detayları açılır, günlük, haftalık ve aylık bakabilirsin."],
+  // agency-net-hub.tsx LeaveFlow, agency-leave.mjs; moving straight to another agency is closed (owners, 10 Dec 2026)
+  [
+    'Ajansımdan nasıl ayrılırım, başka ajansa nasıl geçerim?',
+    "Ben > Ajans Merkezi > Üyeliğim bölümünde Ajanstan ayrıl'a dokun. Talebin ajans sahibine gider: seni ücretsiz bırakabilir ya da elmasla bir ayrılma ücreti yazabilir; cevap vermezse süre sonunda ücretsiz ayrılırsın. Süre ekranda yazar. Ayrıldıktan sonra yeni ajansın koduyla katılırsın. Ajans sahibi kendi ajansından bu yolla ayrılamaz.",
+  ],
+  // Games: only the free tables (owners, 1 Jan 2027: "sadece masa oyunları"); any other game is staff's (support-ai.mjs RULES).
+  ['Odada Ludo gibi masa oyunları nasıl açılır?', "Odada Menü > Oyun masası. Masayı oda sahibi ve yetkililer açar, odadaki herkes görebilir. Masa oyunları ücretsizdir."],
   // Genel bilgi, yönetim (owners, 16 Dec 2026, TK-10004: the Yönetim odası is staff's practice, not a screen: "genellikle")
   [
     'Uygulama hakkında genel bilgi almak istiyorum, yönetime nasıl ulaşırım?',

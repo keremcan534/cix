@@ -58,6 +58,12 @@ Alarmlar: `support_ai_limit` (sınır doldu), `support_ai_failing` (anahtar, kre
 Claude yalnız `server/api/support-ai-knowledge.mjs` içindeki sorulardan yanıt verir. Bir ekranın adı ya da kural değişince
 orası da değişmeli. `support-ai-rules.test.mjs` sayıları sunucunun kurallarıyla karşılaştırır.
 
+1 Ocak 2027'de sonradan gelen bölümler eklendi: otomatik mesajlar, mesaj kazancı, Kazanç Detayları, ajanstan ayrılma,
+masa oyunları, Hemen Tanış, arama ayarları, Yakındakiler, Anlar, sohbette fotoğraf, sahne düzeni, kamera, oda
+seviyesi, müzik, bağlar, dil ve abonelik iptali. Panelden değişebilen sayı (hak, süre, ücret, seviye) yazılmaz; yanıt
+hangi ekranda göründüğünü söyler. Oyunlardan yalnız ücretsiz masa oyunları anlatılır
+(sahipler); öbür oyunları soran yetkiliye kalır.
+
 ## Yanıttaki düğme (16 Aralık 2026)
 
 Bir yanıtın altında uygulamanın bir ekranını açan tek bir düğme olabilir: "Ajans başvurusu yap" ajans başvuru ekranını

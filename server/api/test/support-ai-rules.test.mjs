@@ -2,6 +2,7 @@
 // what a call costs, which replies are thrown away, and that every answer it may give passes its own rules.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import { EXCHANGE, WITHDRAW } from '../catalog.mjs';
 import { LOCK_HOURS } from '../wallet.mjs';
@@ -70,6 +71,9 @@ describe('gösterilmeyen yanıtlar', () => {
     for (const s of ['Instagram: ali', 'www.ornek.com', 'https://ornek.com', '0532 123 45 67 numarasını ara']) assert.equal(bad(s), 'contact', s);
     assert.equal(bad('En az 50.000 elmas gerekir.'), 'number');
     assert.equal(bad('En az 50.000 elmas gerekir.', 'Benim 50.000 elmasım var'), null);
+    // "gönderdikçe" (the more you send) is no promise; "gönderdik" (we sent) is.
+    for (const s of ['Seviyen hediye gönderdikçe yükselir.', 'Jeton yükledikçe VIP puanın artar.']) assert.equal(bad(s), null, s);
+    assert.equal(bad('Jetonunu gönderdik'), 'promise');
     assert.equal(bad(''), 'empty');
     assert.equal(bad(undefined), 'empty');
     assert.equal(bad('a'.repeat(MAX_REPLY_CHARS + 1)), 'long');
@@ -79,7 +83,23 @@ describe('gösterilmeyen yanıtlar', () => {
       assert.equal(bad(a), null, a);
       assert.equal(staffReason({ category: 'Teknik', photos: [] }, [q]), q === 'Biri nasıl şikâyet edilir?' ? 'words' : null, q);
     }
-    assert.ok(Buffer.byteLength(knowledge()) < 20_000);
+    assert.ok(Buffer.byteLength(knowledge()) < 30_000);
+  });
+  // 1 Oca 2027, sahipler: a streamer asked how to change her automatic messages and the AI didn't know the screen.
+  test('1 Ocak 2027 konuları bilgi metninde', () => {
+    const k = knowledge();
+    for (const s of [
+      'Yayıncı Merkezi', 'Otomatik mesajlarım gönderilsin', 'Otomatik mesaj al', 'Performans', 'Oyun masası', 'Ajanstan ayrıl', 'Hemen Tanış',
+      'Sesli arama kabul et', 'Sahne Düzeni', 'Güzellik ve filtre', 'Telefondan ekle', 'Yakındakileri göster', 'Kazanç Detayları', 'Ayarlar > Dil', 'Aile ve Dost',
+    ])
+      assert.ok(k.includes(s), s);
+    // Read as text: one-on-one.mjs itself starts only with the live server's keys.
+    const heart = /PHOTO_HEART_LEVEL = (\d+)/.exec(readFileSync(new URL('../one-on-one.mjs', import.meta.url), 'utf8'))?.[1];
+    assert.ok(heart && k.includes(`sıcaklık Lv.${heart}`));
+  });
+  // Owners, 1 Jan 2027: "sadece masa oyunları, diğerleri hakkında bilgi yok".
+  test('oyunlardan yalnız masa oyunları anlatılır', () => {
+    assert.doesNotMatch(knowledge(), /Oyun merkezi|Menü > Oyunlar|Rüzgâr|Yörünge|Jumanji/i);
   });
   test('sayılar sunucunun kurallarıyla aynı', () => {
     const k = knowledge();
