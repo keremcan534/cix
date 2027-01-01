@@ -8,13 +8,14 @@ export type PhoneSoundStart = 'on' | 'refused' | 'mic' | 'error';
 /** Why it ended by itself: the notification's button, Android (its own stop, the lock screen), or a failure. */
 export type PhoneSoundEnd = 'user' | 'system' | 'error';
 /** The words of its notification; the app gives them in the user's language. */
-export type PhoneSoundTexts = { title: string; text: string; stop: string; channel: string };
+export type PhoneSoundTexts = { title: string; text: string; stop: string; channel: string; pausedTitle: string; pausedText: string };
 
 const native = requireOptionalNativeModule<{
   available(): boolean;
   start(texts: PhoneSoundTexts): Promise<unknown>;
   stop(): Promise<void>;
   set(volume: number, voice: boolean): boolean;
+  say(title: string, text: string): boolean;
   status(): { on?: unknown; level?: unknown };
   addListener(event: 'onStop', listener: (e: { why?: unknown }) => void): { remove(): void };
 }>('SimilarPhoneSound');
@@ -48,6 +49,15 @@ export function setPhoneSound(volume: number, voice: boolean) {
     native?.set(volume, voice);
   } catch {
     // An older build: nothing to set.
+  }
+}
+
+/** Its notification's words while it runs (paused, going on again). */
+export function sayPhoneSound(title: string, text: string) {
+  try {
+    native?.say(title, text);
+  } catch {
+    // An older build: the first words stay.
   }
 }
 

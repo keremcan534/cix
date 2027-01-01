@@ -132,6 +132,12 @@ class SimilarPhoneSoundModule : Module() {
       true
     }
 
+    /** The running notification's words: paused, or going on again. */
+    Function("say") { title: String, text: String ->
+      if (supported) main.post { PhoneSoundService.say(title, text) }
+      true
+    }
+
     Function("status") {
       mapOf(
         "on" to (supported && PhoneSoundService.running),
