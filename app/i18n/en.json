@@ -86,8 +86,6 @@
  ", ilk kilit {0} sonra açılır": ", first lock opens in {0}",
  ", jetonlar gönderene döndü": ", coins went back to the sender",
  ", kalktı": ", launched",
- ", kamera açık": ", camera on",
- ", kamera kapalı": ", camera off",
  ", kameran kapandı": ", your camera turned off",
  ", kilitli": ", locked",
  ", kilitli: {0}": ", locked: {0}",
@@ -3301,7 +3299,6 @@
  "Görüntülü aramalarda dakika başı kazan.": "Earn per minute on video calls.",
  "Görüntülü eşleşme cevap verme": "Video match answers",
  "Görüntülü mikrofonlar yakında açılacak.": "Video mics are coming soon.",
- "Görüntülü yuva {0}{1}": "Video slot {0}{1}",
  "Görüntülü yuvalar": "Video seats",
  "Görüntülü yuvalar ve mikrofonlar": "Video seats and mics",
  "Görünüm": "Appearance",
@@ -10176,5 +10173,14 @@
  "Şimdi müsaitim, arayabilirsin": "I'm free now, you can call",
  "“Şimdi müsaitim, arayabilirsin”": "“I'm free now, you can call”",
  "📞 Şimdi müsaitim, arayabilirsin": "📞 I'm free now, you can call",
- "📹 Şimdi müsaitim, arayabilirsin": "📹 I'm free now, you can call"
+ "📹 Şimdi müsaitim, arayabilirsin": "📹 I'm free now, you can call",
+ ", büyüt": ", enlarge",
+ "Görüntüyü büyüt": "Enlarge the video",
+ "Görüntüyü küçült": "Shrink the video",
+ "Uzaklaştır": "Zoom out",
+ "Yakınlaştır": "Zoom",
+ "kamerası açık": "camera on",
+ "kamerası kapalı": "camera off",
+ "{0}. mikrofon, boş görüntülü yuva": "Mic {0}, empty camera seat",
+ "{0}. mikrofon, {1}, {2}{3}{4}{5}{6}": "Mic {0}, {1}, {2}{3}{4}{5}{6}"
 }

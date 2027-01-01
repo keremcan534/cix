@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 register('./mic-engine-hooks.mjs', import.meta.url);
 
 const LOW = 0;
+const MEDIUM = 1;
 const HIGH = 2;
 const settle = () => new Promise<void>((done) => setTimeout(done, 5));
 
@@ -41,10 +42,14 @@ test('7. kameradan sonra ötekilerin küçük görüntüsü alınır; azalınca 
     engine.connect('1');
     await settle();
     const changed = () => on.get('TrackMuted')!.at(-1)!();
-    for (let n = 1; n <= 6; n++) join(n);
+    for (let n = 1; n <= 3; n++) join(n);
     changed();
-    assert.ok(pubs.every((p) => p.videoQuality === HIGH), '6 kamera: tam görüntü');
+    assert.ok(pubs.every((p) => p.videoQuality === HIGH), '3 kamera: en net görüntü');
     assert.equal(sets, 0, 'gereksiz istek gitmez');
+    for (let n = 4; n <= 6; n++) join(n);
+    changed();
+    assert.ok(pubs.every((p) => p.videoQuality === MEDIUM), '4–6 kamera: orta görüntü');
+    sets = 0;
     join(7);
     changed();
     assert.ok(pubs.every((p) => p.videoQuality === LOW), '7 kamera: küçük görüntü');
@@ -52,7 +57,14 @@ test('7. kameradan sonra ötekilerin küçük görüntüsü alınır; azalınca 
     assert.equal(sets, 7, 'aynı durumda yeniden istenmez');
     pubs[0].isMuted = true;
     changed();
-    assert.ok(pubs.every((p) => p.videoQuality === HIGH), 'biri kapatınca tam görüntü döner');
+    assert.ok(pubs.slice(1).every((p) => p.videoQuality === MEDIUM), 'biri kapatınca orta görüntü döner');
+    pubs[0].isMuted = false;
+    changed();
+    const { focusCam } = await import('@/lib/live/room-cams');
+    focusCam('u3');
+    assert.deepEqual(pubs.map((p) => p.videoQuality), [LOW, LOW, HIGH, LOW, LOW, LOW, LOW], 'büyütülen net, ötekiler küçük; ortam değişmeden hemen');
+    focusCam(null);
+    assert.ok(pubs.every((p) => p.videoQuality === LOW), 'küçültünce eskisi gibi');
     engine.disconnect();
     await settle();
   } finally {
@@ -69,17 +81,12 @@ test('oda kamerasını yalnız kişinin kendi basışı açar', () => {
 });
 
 // Owners, 1 Jan 2027: only the small seat in the picture's corner opened the person's card, so a gift was hard to send.
-test('kamera koltuğunun tamamı kişinin kartını açar; düğmeler ve küçük koltuk onun üstünde', () => {
-  const src = readFileSync(new URL('../src/components/room/stage-layout.tsx', import.meta.url), 'utf8');
-  const tile = src.slice(src.indexOf('const videoTile'), src.indexOf('const mainSeat'));
-  const at = (x: string) => {
-    const i = tile.indexOf(x);
-    assert.ok(i > 0, x);
-    return i;
-  };
-  const press = at('onPress={() => onSeat(x.index)}');
-  assert.ok(at('<CallVideo') < press, 'görüntünün üstünde');
-  for (const over of ['renderSeat(x.index', 'onPress={onCamera}', 'onPress={onBeauty}']) assert.ok(press < at(over), over);
-  const room = readFileSync(new URL('../src/components/room/live-room.tsx', import.meta.url), 'utf8');
-  assert.match(room, /onSeat=\{pressSeat\}/, 'koltuğun kendi basışıyla aynı');
+test('kameranın her yeri kişinin kartını açar; düğmeler onun üstünde; küçük çerçeveli resim yok', () => {
+  const tile = readFileSync(new URL('../src/components/room/cam-seat.tsx', import.meta.url), 'utf8');
+  assert.match(tile, /<Pressable[^>]*style=\{StyleSheet\.absoluteFill\}[^>]*onPress=\{\(\) => onPress\(index\)\}/);
+  assert.doesNotMatch(tile, /FramedAvatar/, 'çerçeveli resim yok');
+  assert.match(tile, /\{!track && user && <Photo/, 'fotoğraf yalnız kamerası kapalı olanın küçük kutusunda');
+  const stage = readFileSync(new URL('../src/components/room/camera-stage.tsx', import.meta.url), 'utf8');
+  const press = stage.indexOf('renderSeat(t.index');
+  for (const over of ['onPress={onCamera}', 'onPress={onBeauty}', 'onPress={() => onBig(']) assert.ok(press > 0 && press < stage.indexOf(over), over);
 });

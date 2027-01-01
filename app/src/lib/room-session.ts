@@ -7,7 +7,7 @@
 // the mini card, navigating, or the app going to the background never do.
 import { useSyncExternalStore } from 'react';
 
-import { createSimulatedEngine, type AudioEngine, type AudioRoute, type DjMode } from '@/lib/audio-engine';
+import { createSimulatedEngine, type AudioEngine, type AudioRoute, type DjMode, type RoomCamera } from '@/lib/audio-engine';
 import { wantVia } from '@/lib/follow-room';
 import { isOnline } from '@/lib/room-presence';
 
@@ -624,7 +624,7 @@ function resyncVolume() {
   syncVolume();
 }
 /** My camera in the room (a Video layout's camera seat): the room screen decides when; only a real engine sends it. */
-export const setRoomCamera = (on: boolean, hd = false) => engine.setCamera?.(on, hd);
+export const setRoomCamera = (on: boolean, camera?: RoomCamera) => engine.setCamera?.(on, camera);
 /**
  * A 1v1 call (lib/call-media) holds the room instead of ending it: I stay in the room (its screen takes me off my
  * mic to the Balkon and says so) while its voices go quiet on this phone, and my mic in it is off. When the call

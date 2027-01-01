@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/text';
 import { cameraCount, layoutSummary, type ModeId, type RoomLayout } from '@/data/room-layouts';
+import { cameraShape, fitCameras, isCameraStage, placeCameras } from '@/lib/camera-stage';
 import { sheetClosed } from '@/lib/closed-sheet';
 import type { Result } from '@/lib/room-presence';
 import { enabledModes, layoutAccess, layoutsOf, modeById, type StageInfo } from '@/lib/room-modes';
@@ -16,44 +17,57 @@ import { SCRIM, colors, edge, radius, semantic, space, tonedSheet } from '@/them
 
 const GAP = 10;
 const PREVIEW_H = 64;
+const MIC_DOT = 7;
 const TEAM_TINT = { red: '#FF6576', blue: '#38BDF8' } as const;
 
-/** A mic under big camera tiles. */
-const BIG_DOT = 11;
-const rowsOf = (s: RoomLayout['layoutSchema']) => [...Array(s.rows).keys()].map((r) => s.slots.filter((x) => x.area === 'stage' && x.row === r));
+/**
+ * A layout with camera seats, drawn from the very places its stage has (lib/camera-stage): on a 360 px phone, squeezed
+ * into the card.
+ */
+function CameraPreview({ layout, width }: { layout: RoomLayout; width: number }) {
+  const shape = cameraShape(layout.layoutSchema);
+  const fit = fitCameras(shape, 360, 428);
+  const at = placeCameras(shape, 360, fit);
+  const [kx, ky] = [(width - 8) / 360, (PREVIEW_H - 8) / at.height];
+  return (
+    <View style={[st.preview, { width }]} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+      <View style={{ width: width - 8, height: PREVIEW_H - 8 }}>
+        {at.tiles.map((t) => (
+          <View key={t.index} style={[st.tile, { position: 'absolute', left: t.x * kx, top: t.y * ky, width: t.w * kx - 1, height: t.h * ky - 1 }]}>
+            <Ionicons name="videocam" size={Math.max(7, Math.min(11, t.h * ky * 0.6))} color={semantic.action} />
+          </View>
+        ))}
+        {at.mics.map((m) => (
+          <View key={m.index} style={{ position: 'absolute', left: (m.x + m.w / 2) * kx - MIC_DOT / 2, top: m.y * ky, width: MIC_DOT, height: MIC_DOT, borderRadius: MIC_DOT / 2, backgroundColor: 'rgba(255,255,255,0.45)' }} />
+        ))}
+      </View>
+    </View>
+  );
+}
 
 /** Small drawing of a layout schema (content screen, video tiles, mics, team zones, couple pairs). */
-export function LayoutPreview({ layout, width, pkRoom }: { layout: RoomLayout; width: number; pkRoom: boolean }) {
+export function LayoutPreview(p: { layout: RoomLayout; width: number; pkRoom: boolean }) {
+  return isCameraStage(p.layout.layoutSchema) ? <CameraPreview {...p} /> : <SeatPreview {...p} />;
+}
+
+function SeatPreview({ layout, width, pkRoom }: { layout: RoomLayout; width: number; pkRoom: boolean }) {
   const s = layout.layoutSchema;
   const stage = s.slots.filter((x) => x.area === 'stage');
-  const side = s.slots.filter((x) => x.area === 'side');
   const cols = Math.max(s.columns, 4);
   const screen = modeById(layout.modeId).content === 'always';
   const screenH = screen ? Math.round((width - 16) * 0.32) + 3 : 0;
-  // Fit both ways: row heights in dot units (video tile 1.9, couple main 1.7, mic 1) plus 3 px between rows.
+  // Fit both ways: row heights in dot units (couple main 1.7, mic 1) plus 3 px between rows.
   const units = [...Array(s.rows).keys()].reduce((sum, r) => {
     const row = stage.filter((x) => x.row === r);
-    return sum + (row.some((x) => x.kind === 'video') ? 1.9 : row.some((x) => x.kind === 'main') ? 1.7 : 1);
+    return sum + (row.some((x) => x.kind === 'main') ? 1.7 : 1);
   }, 0);
   const byHeight = (PREVIEW_H - 8 - screenH - (s.rows - 1) * 3) / units;
-  const byWidth = (width - 8 - (side.length ? 14 : 0)) / (cols * 1.45);
-  // A row of video tiles (each 2.6 dots wide, 3 px apart) has to fit the preview too.
-  const videoMax = Math.max(0, ...[...Array(s.rows).keys()].map((r) => stage.filter((x) => x.row === r && x.kind === 'video').length));
-  const byVideo = videoMax ? (width - 8 - (videoMax - 1) * 3) / (videoMax * 2.6) : 99;
-  const dot = Math.max(4, Math.min(11, Math.floor(Math.min(byHeight, byWidth, byVideo))));
+  const byWidth = (width - 8) / (cols * 1.45);
+  const dot = Math.max(4, Math.min(11, Math.floor(Math.min(byHeight, byWidth))));
   const paired = new Set(s.pairs.flat());
-  // Big camera tiles fill the preview as they fill the stage (data/room-layouts tile): its width, and the height the mics leave.
-  const videoRows = rowsOf(s).filter((r) => r.some((x) => x.kind === 'video')).length;
-  const bigH = s.tile ? Math.floor((PREVIEW_H - 8 - (s.rows - 1) * 3 - (s.rows - videoRows) * BIG_DOT) / videoRows) : 0;
   const slot = (i: number) => {
     const x = s.slots[i];
-    if (x.kind === 'video')
-      return (
-        <View key={i} style={[st.tile, s.tile ? { width: Math.floor((width - 12) / rowsOf(s)[x.row].length) - 3, height: bigH } : { width: dot * 2.6, height: dot * 1.9 }]}>
-          <Ionicons name="videocam" size={Math.max(7, dot)} color={semantic.action} />
-        </View>
-      );
-    const size = x.kind === 'main' ? dot * 1.7 : s.tile ? BIG_DOT : dot;
+    const size = x.kind === 'main' ? dot * 1.7 : dot;
     const tint = x.team && pkRoom ? TEAM_TINT[x.team] : undefined;
     return <View key={i} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: tint ?? 'rgba(255,255,255,0.45)' }} />;
   };
@@ -78,7 +92,6 @@ export function LayoutPreview({ layout, width, pkRoom }: { layout: RoomLayout; w
             </View>
           ))}
         </View>
-        {side.length > 0 && <View style={{ gap: 2, flexWrap: 'wrap', maxHeight: PREVIEW_H - 8, width: dot * 2.4 }}>{side.map((x) => slot(x.index))}</View>}
       </View>
     </View>
   );

@@ -8,6 +8,9 @@
 //  - reconnect() restores the same room's transport, it is not a new join;
 //  - the microphone track is published only while setPublishing(true).
 
+/** How my camera is sent: its lines (data/room-layouts cameraSize) and which side of the phone it looks from. */
+export type RoomCamera = { size: 360 | 540 | 720; front: boolean };
+
 export type AudioRoute = 'speaker' | 'bluetooth';
 /**
  * DJ modu (lib/live/dj-live): the mic sent without any voice processing at `kbps`, from a picked input: `nativeInput`
@@ -60,8 +63,8 @@ export interface AudioEngine {
   setDjMode?(dj: DjMode | null): void;
   /** How loud the other people in the room play on this phone, 0 (room sound off) to 1. */
   setPlaybackVolume?(volume: number): void;
-  /** My camera in a Video layout's camera seat (görüntülü yuva); engines without real media skip it. `hd`: a big tile's 720p. */
-  setCamera?(on: boolean, hd?: boolean): void;
+  /** My camera in a Video layout's camera seat (görüntülü yuva); engines without real media skip it. */
+  setCamera?(on: boolean, camera?: RoomCamera): void;
   stats(): EngineStats;
 }
 
