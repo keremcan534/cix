@@ -217,7 +217,12 @@ export async function checkAll() {
     );
 
   // Store refunds nobody has followed up yet (refunds.mjs İade edenler): staff reach every buyer who refunds (owners, 11 Dec 2026).
-  const uncalled = (await db.query("SELECT count(*) AS n FROM purchases WHERE status = 'refunded' AND refund_contacted_at IS NULL AND refunded_at > now() - interval '90 days'")).rows[0];
+  const uncalled = (
+    await db.query(
+      `SELECT (SELECT count(*) FROM purchases WHERE status = 'refunded' AND refund_contacted_at IS NULL AND refunded_at > now() - interval '90 days')
+            + (SELECT count(*) FROM vip_subscriptions WHERE NOT test AND refund_contacted_at IS NULL AND refunded_at > now() - interval '90 days') AS n`,
+    )
+  ).rows[0];
   if (Number(uncalled.n) > 0) add('refund_contact_open', `${Number(uncalled.n)} mağaza iadesinde kişiyle henüz iletişime geçilmedi (İadeler › İade edenler)`, Number(uncalled.n), 0);
 
   // Chargebacks and refunds that come after the store lock: the platform pays for the diamonds that stayed.

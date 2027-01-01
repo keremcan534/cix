@@ -250,6 +250,50 @@ describe('Yenileme, iade ve bitiş', () => {
     assert.equal(resend.until, null);
     stores.voided.length = 0;
   });
+
+  test('iade edilen abonelik İade edenler’de: süresi, tutarı, kişi; arandı diye işaretlenir; deneme alımı girmez', async () => {
+    const admin = await h.account('Abonelik İade Yöneticisi', 'admin');
+    const a = await signUp('Haftalık İade');
+    const b = await signUp('Deneme İadesi');
+    const token = googleSub(a, 'vip_7d', { expiry: Date.now() + 7 * DAY });
+    await ok(googleBuy(a, 'vip_7d', token));
+    await ok(testBuy(b));
+    await q("UPDATE vip_subscriptions SET state = 'revoked', refunded_at = now() WHERE user_id = $1", [b.user.id]);
+    const refunds = () => ok(call('GET', '/api/admin/purchases/refunds', null, admin.session), 'iadeler');
+    const before = await refunds();
+    stores.voided.push({ orderId: `GPA.${token.slice(0, 20)}`, purchaseToken: token, voidedTimeMillis: String(Date.now()), voidedReason: 7 });
+    assert.equal((await ok(call('POST', '/api/admin/purchases/voided-sync', null, admin.session))).subscriptionsEnded, 1);
+    stores.voided.length = 0;
+
+    const list = await refunds();
+    assert.equal(list.open, before.open + 1, 'aranmadı sayısına girer');
+    const [sub] = await q('SELECT id FROM vip_subscriptions WHERE store_ref = $1', [token]);
+    const mine = (l) => l.refunds.find((x) => x.type === 'subscription' && x.id === Number(sub.id));
+    const row = mine(list);
+    const no = String((await q('SELECT public_no FROM users WHERE id = $1', [a.user.id]))[0].public_no);
+    assert.deepEqual([row.kind, row.days, row.priceTl, row.platform, row.user.publicNo, row.user.name, row.contacted], ['chargeback', 7, 155, 'android', no, 'Haftalık İade', null]);
+    assert.deepEqual([row.coins, row.coinsBack, row.unrecoveredDiamonds, row.keptBy], [0, 0, 0, []]);
+    near(row.refundedAt, Date.now());
+    assert.ok(list.refunds.every((x, i, all) => !i || Date.parse(all[i - 1].refundedAt) >= Date.parse(x.refundedAt)), 'en yeni üstte');
+    assert.ok(!list.refunds.some((x) => x.user.name === 'Deneme İadesi'), 'para ödenmeyen alım iade sayılmaz');
+    const alarm = async () => (await ok(call('GET', '/api/admin/alerts', null, admin.session))).warnings.find((w) => w.code === 'refund_contact_open')?.value ?? 0;
+    assert.equal(await alarm(), list.open);
+
+    const contact = (body, u = admin) => call('POST', '/api/admin/purchases/refund-contact', body, u.session);
+    assert.equal((await contact({ subscription: row.id, note: '' }))[0], 400);
+    assert.equal((await contact({ subscription: row.id, purchase: row.id, note: 'x' }))[0], 400, 'ikisi birden olmaz');
+    assert.equal((await contact({ subscription: row.id, note: 'x' }, a))[0], 403);
+    assert.equal((await contact({ subscription: 999999999, note: 'x' }))[0], 404);
+    const live = googleSub(b, 'vip_30d');
+    await ok(googleBuy(b, 'vip_30d', live));
+    const [running] = await q('SELECT id FROM vip_subscriptions WHERE store_ref = $1', [live]);
+    assert.equal((await contact({ subscription: Number(running.id), note: 'x' }))[0], 409, 'iade edilmemiş');
+    await ok(contact({ subscription: row.id, note: 'Arandı' }));
+    const after = await refunds();
+    assert.equal(mine(after).contacted.note, 'Arandı');
+    assert.equal(after.open, list.open - 1);
+    assert.equal(await alarm(), after.open);
+  });
 });
 
 describe('App Store aboneliği', () => {
