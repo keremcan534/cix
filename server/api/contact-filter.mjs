@@ -50,6 +50,8 @@ export const DEFAULT_RULES = {
       'instagram', 'insta', 'inst', 'ig',
       // Typed without its vowels to get past (owners, 19 Dec 2026: 'İnsgrm', 'Tigrm').
       'insgrm', 'insgram', 'instgrm', 'instgr', 'insgr', 'ingrm', 'tigrm', 'tlgrm', 'telgrm', 'tgrm', 'tligrm', 'whtsp', 'whtsapp', 'wtsp', 'wtsapp', 'vtsp', 'snpchat', 'snpcht', 'fcbk', 'fcbook',
+      // More of the same inside the app (owners, 1 Jan 2027: 'intgrm', 'intrm'), and its letters swapped ('intsa').
+      'intgrm', 'intrm', 'intgram', 'intgr', 'intg', 'instg', 'instrm', 'intsgrm', 'isntgrm', 'istgrm', 'itgrm', 'igrm', 'nstgrm', 'enstgrm', 'enstagram', 'intagrm', 'intrgm', 'intsa', 'isnta', 'itnsa', 'instga', 'imsta',
       'whatsapp', 'whatsap', 'watsap', 'vatsap', 'vatsab', 'wp', 'wsp', 'wa',
       'telegram', 'tele', 'tg', 'tlg',
       'snapchat', 'snap', 'sc',
