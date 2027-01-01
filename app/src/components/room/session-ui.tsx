@@ -75,6 +75,7 @@ export function sessionStatus(s: RoomSession, invited = false): { text: string; 
   if (s.status === 'disconnected') return { text: s.everConnected ? 'Bağlantı kesildi' : 'Bağlanılamadı', tone: 'bad', icon: 'cloud-offline' };
   if (s.status === 'reconnecting') return { text: s.everConnected ? 'Yeniden bağlanıyor…' : 'Bağlanılamadı · yeniden deneniyor', tone: 'warn', icon: 'sync' };
   // Joining is shown as the room itself (owners, 29 Nov 2026: no "Bağlanıyor").
+  if (s.recording && s.interruption === 'focus_loss') return { text: 'Sesli mesaj kaydediyorsun · oda sessizde', tone: 'warn', icon: 'mic-off' };
   if (s.interruption === 'focus_loss') return { text: 'Başka bir ses dinliyorsun · oda sessizde', tone: 'warn', icon: 'volume-mute' };
   if (invited) return { text: 'Mikrofon daveti · aç', tone: 'warn', icon: 'mic' };
   if (s.micWant && micSending(s)) return { text: 'Mikrofonun açık', tone: 'live', icon: 'mic' };

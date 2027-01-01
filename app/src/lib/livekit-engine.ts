@@ -52,6 +52,8 @@ export type LiveKitConfig = {
   shareMic?: (listener: (others: boolean) => void) => () => void;
   /** Native: tells when the phone couldn't open the mic, or it stopped by itself (Android). */
   onMicFailed?: (listener: () => void) => void;
+  /** Native: a voice message was recorded while the room was open; the phone's audio is set for the room again before its mic opens. */
+  onRecorded?: () => Promise<void> | void;
   /** Web: the browser records a stereo input in stereo (a phone's voice engine records mono). DJ modu sends it so. */
   stereoCapture?: boolean;
 };
@@ -179,10 +181,11 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
   let away = false;
   let others = false;
   let call = false;
+  let recording = false;
   let micBack: ReturnType<typeof setTimeout> | undefined;
   let unwatchMics: (() => void) | undefined;
   const micSender = (r: Room) => r.localParticipant.getTrackPublication(Track.Source.Microphone)?.track?.sender as MicSender | undefined;
-  const micHeldNext = (sender: MicSender) => micHeld({ platform: Platform.OS, away, want: s.publishing, others, call }, senderHeld(sender));
+  const micHeldNext = (sender: MicSender) => micHeld({ platform: Platform.OS, away, want: s.publishing, others, call, recording }, senderHeld(sender));
   // One change after another, each by what is wanted when its turn comes.
   let holding: Promise<void> = Promise.resolve();
   const syncHold = (r: Room) => {
@@ -772,6 +775,12 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
       if (on === call) return;
       call = on;
       if (room) void syncHold(room);
+    },
+    setRecording(on) {
+      if (on === recording) return holding;
+      recording = on;
+      if (!on && room) holding = holding.then(() => cfg.onRecorded?.()).catch((e) => fail('Mikrofon', e));
+      return room ? syncHold(room) : holding;
     },
     setRoute(route) {
       // The system picks the output device; the route is kept for the session's state only.

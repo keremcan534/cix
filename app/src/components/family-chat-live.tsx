@@ -33,10 +33,10 @@ import { CHAT_GIFT_IDS, KABILE_ROUTES } from '@/data/kabile';
 import { GIFTS } from '@/data/mock';
 import { showAlert } from '@/lib/alert';
 import { ApiError, translateFamilyLine } from '@/lib/api';
-import { mixWithVoices } from '@/lib/audio-mode';
+import { mixForTake, mixWithVoices } from '@/lib/audio-mode';
 import { useClip } from '@/lib/clip-player';
-import { tellCut } from '@/lib/voice-cut';
-import { createTake, takeEnd, type Take } from '@/lib/voice-take';
+import { tellCut, tellLeft } from '@/lib/voice-cut';
+import { takeEnd, type Take } from '@/lib/voice-take';
 import { takeTurn } from '@/lib/dm-voice-core';
 // A line's time as HH:MM without Intl (about 1 ms a call on Hermes, once per line on every redraw).
 import { clockOf } from '@/lib/dm-thread';
@@ -52,7 +52,7 @@ import { everyWhileActive } from '@/lib/live/while-active';
 import { uploadPhoto } from '@/lib/live/profile';
 import { insertMention, mentionedIds, mentionQuery } from '@/lib/room-mention';
 import { useHushRoom } from '@/lib/other-sound';
-import { getSession } from '@/lib/room-session';
+import { createRoomTake, useLeaveInRoom } from '@/lib/room-take';
 import { makeStyles, useTheme, inMyTone } from '@/theme';
 import { voiceAudio } from '@/lib/ios-audio-policy';
 
@@ -303,11 +303,8 @@ export function LiveFamilyChat() {
   const startVoice = async () => {
     setAttach(false);
     if (Platform.OS === 'web') return showAlert('Telefonda kaydedilir', 'Sesli mesajı uygulamadan, telefonunla kaydet.');
-    // The room holds the microphone: recording beside it would cut voices or the room's own sound.
-    const room = getSession().session;
-    if (room && room.status !== 'ended') return showAlert('Odadasın', 'Odadayken sesli mesaj kaydedilemez. Önce odadan çık.');
-    // A call holds it the same way (on iPhone recording beside it took the call's sound to the earpiece or failed).
-    if (voiceAudio.held() > 0) return showAlert('Görüşmedesin', 'Görüşme sürerken ses kaydı yapılamaz. Görüşme bitince kaydet.');
+    // In a room it works (lib/room-take). A call holds the microphone (on iPhone recording beside it took the call's sound to the earpiece or failed).
+    if (voiceAudio.has('call')) return showAlert('Görüşmedesin', 'Görüşme sürerken ses kaydı yapılamaz. Görüşme bitince kaydet.');
     const perm = await requestRecordingPermissionsAsync().catch(() => null);
     if (!perm?.granted)
       return showAlert('Mikrofon izni gerekli', 'Sesli mesaj için mikrofon izni ver.', [
@@ -900,7 +897,7 @@ function VoiceBar({ onCancel, onDone }: { onCancel: () => void; onDone: (uri: st
     let on = true;
     (async () => {
       try {
-        const t = createTake(recorder, mixWithVoices);
+        const t = createRoomTake(recorder, mixForTake);
         await t.start();
         take.current = t;
         if (on) setReady(true);
@@ -943,6 +940,11 @@ function VoiceBar({ onCancel, onDone }: { onCancel: () => void; onDone: (uri: st
     // finish reads refs only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready]);
+  useLeaveInRoom(ready, () => {
+    if (done.current) return;
+    void finish(false);
+    tellLeft();
+  });
 
   return (
     <View style={styles.composer}>
