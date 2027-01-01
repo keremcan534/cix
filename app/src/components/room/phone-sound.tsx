@@ -88,7 +88,7 @@ export function PhoneSoundLine({ onOpen }: { onOpen: () => void }) {
       <Pressable style={s.rowIcon} onPress={paused ? goOn : phoneSound.pause} disabled={starting} hitSlop={{ top: 8, bottom: 8, left: 8, right: 3 }} accessibilityRole="button" accessibilityLabel={paused ? 'Telefon sesine devam et' : 'Telefon sesini duraklat'}>
         <Ionicons name={paused ? 'play' : 'pause'} size={14} color={t.colors.text} />
       </Pressable>
-      <Pressable style={s.rowStop} onPress={phoneSound.stop} hitSlop={10} accessibilityRole="button" accessibilityLabel="Telefon sesini durdur">
+      <Pressable style={s.rowStop} onPress={phoneSound.stop} hitSlop={{ top: 10, bottom: 10, left: 4, right: 10 }} accessibilityRole="button" accessibilityLabel="Telefon sesini durdur">
         <Text style={s.rowStopText}>Durdur</Text>
       </Pressable>
     </Pressable>
