@@ -13,7 +13,7 @@
 // The list includes subscriptions (type 1): a refunded or revoked Abonelik ends now, for good (vip.mjs), counted in
 // `subscriptionsEnded`.
 import { HttpError, PLAN_PER_CALL, UUID, auth, clientIp, db, env, readJson, sha, tx } from './core.mjs';
-import { PACK_BY_PRODUCT, PACK_TL_BEFORE } from './catalog.mjs';
+import { PACK_BY_PRODUCT, PACK_TL_BEFORE, VIP_SUB_BY_PRODUCT } from './catalog.mjs';
 import { refundPurchase } from './jeton.mjs';
 import { googleAccessToken, googleAppUrl } from './purchases.mjs';
 import { endVoidedSubscription } from './vip.mjs';
@@ -170,6 +170,7 @@ const pub = (n) => (n === null || n === undefined ? null : String(n));
  * refund staff made), newest first, with who to reach (the buyer's ID, name, phone), what the refund took back, the
  * diamonds it couldn't (the people who kept them, by ID) and whether someone has reached the buyer yet. Since 11 Dec
  * 2026 gifts' diamonds aren't locked, so a refund mostly can't take them back: staff call the buyer (owners).
+ * Refunded subscriptions (`type` 'subscription', their `days`) are in it too since 2 Jan 2027: no coins or diamonds.
  */
 async function refundedPurchases(days = 90) {
   const r = await db.query(
@@ -182,7 +183,8 @@ async function refundedPurchases(days = 90) {
   );
   const keepers = [...new Set(r.rows.flatMap((p) => (Array.isArray(p.detail?.unrecoveredBy) ? p.detail.unrecoveredBy.map((k) => k.user) : [])))];
   const who = new Map(keepers.length ? (await db.query('SELECT id, name, public_no FROM users WHERE id = ANY($1::uuid[])', [keepers])).rows.map((x) => [x.id, x]) : []);
-  return r.rows.map((p) => ({
+  const packs = r.rows.map((p) => ({
+    type: 'pack',
     id: Number(p.id),
     platform: p.platform,
     productId: p.product_id,
@@ -195,8 +197,42 @@ async function refundedPurchases(days = 90) {
     coinsBack: Number(p.refund_coins ?? 0),
     unrecoveredDiamonds: Number(p.detail?.unrecoveredDiamonds ?? 0),
     keptBy: (Array.isArray(p.detail?.unrecoveredBy) ? p.detail.unrecoveredBy : []).map((k) => ({ name: who.get(k.user)?.name ?? '—', publicNo: pub(who.get(k.user)?.public_no), diamonds: Number(k.diamonds) })),
-    user: { name: p.name, publicNo: pub(p.public_no), phone: p.phone ?? null },
-    contacted: p.refund_contacted_at ? { at: p.refund_contacted_at, by: p.by_name ?? null, byNo: pub(p.by_no), note: p.refund_contact_note ?? '' } : null,
+    ...buyerOf(p),
+  }));
+  return [...packs, ...(await refundedSubscriptions(days))].sort((a, b) => b.refundedAt - a.refundedAt).slice(0, 200);
+}
+
+/** Who to reach about a refund, and whether someone has. */
+const buyerOf = (p) => ({
+  user: { name: p.name, publicNo: pub(p.public_no), phone: p.phone ?? null },
+  contacted: p.refund_contacted_at ? { at: p.refund_contacted_at, by: p.by_name ?? null, byNo: pub(p.by_no), note: p.refund_contact_note ?? '' } : null,
+});
+
+/** The paid subscriptions the store took back in the last `days` days, as rows of İade edenler. */
+async function refundedSubscriptions(days) {
+  const r = await db.query(
+    `SELECT v.*, u.name, u.public_no, u.phone, s.name AS by_name, s.public_no AS by_no
+       FROM vip_subscriptions v JOIN users u ON u.id = v.user_id LEFT JOIN users s ON s.id = v.refund_contacted_by
+      WHERE v.refunded_at > now() - make_interval(days => $1::int) AND NOT v.test
+      ORDER BY v.refunded_at DESC LIMIT 200`,
+    [days],
+  );
+  return r.rows.map((v) => ({
+    type: 'subscription',
+    id: Number(v.id),
+    platform: v.platform,
+    productId: v.product_id,
+    transactionId: v.order_id,
+    kind: v.refund_kind ?? 'refund',
+    days: VIP_SUB_BY_PRODUCT.get(v.product_id)?.days ?? null,
+    coins: 0,
+    priceTl: v.refund_tl === null ? null : Number(v.refund_tl),
+    createdAt: v.created_at,
+    refundedAt: v.refunded_at,
+    coinsBack: 0,
+    unrecoveredDiamonds: 0,
+    keptBy: [],
+    ...buyerOf(v),
   }));
 }
 
@@ -222,21 +258,23 @@ export const refundSyncRoutes = {
     return { refunds, open: refunds.filter((x) => !x.contacted).length };
   },
 
-  /** Marks a refunded purchase's buyer as reached, with what was said (`note`, up to 500 characters). */
+  /** Marks a refunded `purchase`'s or `subscription`'s buyer as reached, with what was said (`note`, up to 500 characters). */
   async 'POST /api/admin/purchases/refund-contact'(req) {
     const u = await admin(req);
     const b = await readJson(req);
-    const id = Number(b.purchase);
-    if (!Number.isSafeInteger(id) || id <= 0) throw new HttpError(400, 'Geçersiz satın alma');
+    const sub = b.subscription !== undefined;
+    const id = Number(sub ? b.subscription : b.purchase);
+    if (!Number.isSafeInteger(id) || id <= 0 || (sub && b.purchase !== undefined)) throw new HttpError(400, 'Geçersiz satın alma');
     const note = String(b.note ?? '').trim();
     if (!note) throw new HttpError(400, 'Görüşmeyi kısaca yazın');
     if (note.length > 500) throw new HttpError(400, 'Not en fazla 500 karakter');
     return tx(async (c) => {
-      const p = (await c.query('SELECT id, user_id, status FROM purchases WHERE id = $1 FOR UPDATE', [id])).rows[0];
+      const table = sub ? 'vip_subscriptions' : 'purchases';
+      const p = (await c.query(`SELECT user_id, ${sub ? 'refunded_at IS NOT NULL AND NOT test' : "status = 'refunded'"} AS refunded FROM ${table} WHERE id = $1 FOR UPDATE`, [id])).rows[0];
       if (!p) throw new HttpError(404, 'Satın alma bulunamadı');
-      if (p.status !== 'refunded') throw new HttpError(409, 'Bu satın alma iade edilmemiş');
-      await c.query('UPDATE purchases SET refund_contacted_at = now(), refund_contacted_by = $2, refund_contact_note = $3 WHERE id = $1', [id, u.id, note]);
-      await c.query('INSERT INTO audit_events (actor, action, target, detail, ip) VALUES ($1, $2, $3, $4, $5)', [u.id, 'purchase.refund_contact', p.user_id, JSON.stringify({ purchase: id, note }), clientIp(req)]);
+      if (!p.refunded) throw new HttpError(409, 'Bu satın alma iade edilmemiş');
+      await c.query(`UPDATE ${table} SET refund_contacted_at = now(), refund_contacted_by = $2, refund_contact_note = $3 WHERE id = $1`, [id, u.id, note]);
+      await c.query('INSERT INTO audit_events (actor, action, target, detail, ip) VALUES ($1, $2, $3, $4, $5)', [u.id, 'purchase.refund_contact', p.user_id, JSON.stringify({ [sub ? 'subscription' : 'purchase']: id, note }), clientIp(req)]);
       return { ok: true };
     });
   },

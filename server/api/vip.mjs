@@ -279,14 +279,20 @@ export async function endVoidedSubscription(token, { orderId = null, kind = 'ref
   if (typeof token !== 'string' || !token) return null;
   let whose = null;
   const ended = await tx(async (c) => {
-    const row = (await c.query("SELECT id, user_id, state, order_id FROM vip_subscriptions WHERE platform = 'android' AND store_ref = $1", [token])).rows[0];
+    const row = (await c.query("SELECT id, user_id, state, order_id, product_id FROM vip_subscriptions WHERE platform = 'android' AND store_ref = $1", [token])).rows[0];
     if (!row) return null;
     if (row.state === 'revoked') return false;
     await c.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [row.user_id]);
-    await c.query("UPDATE vip_subscriptions SET state = 'revoked', expires_at = least(expires_at, now()), auto_renewing = false, updated_at = now() WHERE id = $1", [row.id]);
-    await syncUntil(c, row.user_id);
     const order = typeof orderId === 'string' && orderId ? orderId : row.order_id;
     const sale = order ? subscriptionKey('android', order) : null;
+    // What it was sold for (the finance panel's sale), for İade edenler (refunds.mjs); the plan's price now when unknown.
+    const paid = sale ? (await c.query("SELECT event->>'amount' AS tl FROM finance_outbox WHERE key = $1 AND event->>'currency' = 'TRY'", [sale])).rows[0]?.tl : null;
+    await c.query(
+      `UPDATE vip_subscriptions SET state = 'revoked', expires_at = least(expires_at, now()), auto_renewing = false, updated_at = now(),
+         refunded_at = now(), refund_kind = $2, refund_tl = $3 WHERE id = $1`,
+      [row.id, kind, paid ?? (listTlOf(row.product_id) || null)],
+    );
+    await syncUntil(c, row.user_id);
     if (sale && (await wasQueued(c, sale))) await queueEvent(c, subscriptionRefund({ saleKey: sale, at: new Date(), kind }));
     console.log(`google voided subscription ${row.id} ended`);
     whose = row.user_id;
