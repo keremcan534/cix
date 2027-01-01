@@ -147,7 +147,7 @@ import { useFollowerInvite, useServerMicInvites, useServerPoll } from '@/lib/liv
 import { everyWhileActive } from '@/lib/live/while-active';
 import { useShareTargets } from '@/lib/live/share-targets';
 import { followerInviteAt, inviteSeat as pickInviteSeat, roomShareText, serverInviteId } from '@/lib/room-social';
-import { bumpMic, crownBumpLine, crownBumpNotice, freeMic } from '@/lib/crown-seat';
+import { bumpMic, crownBumpLine, crownBumpNotice, entryMic, freeMic } from '@/lib/crown-seat';
 import { liveDm } from '@/lib/live/messages';
 import { FloatingMusicBar } from '@/components/room/music-float';
 import { useSongFeeder } from '@/components/room/my-music';
@@ -2562,7 +2562,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     ownerEntry.current = false;
     // From one mic to another (the Patron seat included) the mic stays as it was: off stays off, on stays on.
     const wasOnMic = amSeated;
-    // The owner's priority on the crowned mic (lib/crown-seat): whoever sits there makes way to a free mic (the one
+    // The owner's own tap on the crowned mic (lib/crown-seat): whoever sits there makes way to a free mic (the one
     // the owner leaves counts), else to the Balkon; the server moves them and every phone hears it ('ownerSeat').
     const there = getRoom(id)?.seats[index];
     const bumped = index === 0 && hostId === 'me' && !!there && there !== 'me' ? there : null;
@@ -2587,7 +2587,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     if (there && there !== 'me' && !bumped) return showAlert('Bu mikrofona geçilemedi', 'Bu mikrofon dolu.');
     if (seatAsking.current) return;
     seatAsking.current = true;
-    void roomSeat(id, { action: 'take', seat: index, ...(bump !== null && { bump }) })
+    void roomSeat(id, { action: 'take', seat: index, tap: true, ...(bump !== null && { bump }) })
       // The answer after I left the room: no mic is opened and nothing is said.
       .then(() => gone.current || sit(), (e) => {
         if (gone.current) return;
@@ -2597,10 +2597,10 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       .finally(() => (seatAsking.current = false));
   };
   /**
-   * Own server room, just connected: the owner takes the crowned mic 1 through the server (rooms.mjs ownSeat), as a
-   * tap would. Whoever sits there goes to a free mic (bumpMic, the server checks it); with no free mic they stay, and
-   * the owner can still take it from the seat ("Koltuğuma geç"). A moment's wait first, so lib/live/room has drawn the
-   * voice server's list.
+   * Own server room, just connected: the owner takes mic 1 through the server (rooms.mjs ownSeat) when it is empty, else
+   * the first free mic (lib/crown-seat entryMic). Nobody is moved for it, whoever sits on mic 1 stays there with their
+   * camera (owner, 1 Jan 2027); with no free mic the owner waits in the Balkon and can still take mic 1 by a tap
+   * ("Koltuğuma geç"). A moment's wait first, so lib/live/room has drawn the voice server's list.
    */
   const meJoinedAt = roomMeta.meJoinedAt;
   useEffect(() => {
@@ -2611,20 +2611,15 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       const r = getRoom(id);
       // Locked mic 1: the owner sitting there lifts the lock (server/api/rooms.mjs unlockCrown).
       if (!r || r.seats.includes('me')) return;
-      const there = r.seats[0];
-      const bump = there ? bumpMic(r.seats, r.locked, -1) : null;
-      if (there && bump === null) return;
+      const seat = entryMic(r.seats, r.locked);
+      if (seat === null) return;
       seatAsking.current = true;
-      void roomSeat(id, { action: 'take', seat: 0, ...(bump !== null && { bump }) })
+      void roomSeat(id, { action: 'take', seat })
         .then(
           () => {
             if (gone.current) return;
-            if (there && bump !== null && getRoom(id)?.seats[0] === there) {
-              leaveSeat(id, there);
-              takeSeat(id, there, bump);
-            }
-            if (getRoom(id)?.locked.includes(0)) setLocks(id, getRoom(id)!.locked.filter((s) => s !== 0));
-            if (takeSeat(id, 'me', 0).ok && !getSession().session?.recovered) setMicWant(true);
+            if (seat === 0 && getRoom(id)?.locked.includes(0)) setLocks(id, getRoom(id)!.locked.filter((s) => s !== 0));
+            if (takeSeat(id, 'me', seat).ok && !getSession().session?.recovered) setMicWant(true);
           },
           // Refused (taken meanwhile, locked): the owner stays off the mic, as anyone whose tap was refused.
           () => {},
