@@ -28,10 +28,10 @@
 // a streamer, takes automatic messages (autoReceive; only a subscriber may turn it off), was on in the last day, got none in auto_man_gap_minutes, is
 // under his daily cap (auto_man_daily, cut by auto_quiet_cut when he rarely answers), and isn't chatting right now
 // (auto_active_minutes). Candidates are scored (manScore: new accounts first, then those who answer, those online,
-// a little chance). A pair never gets an automatic message when they ever wrote to each other, when either blocked
-// the other, when she already sent him one, or when his "Bana kimler mesaj gönderebilir?" refuses her.
-// A man's free start goes the same way the other direction: he must have it on and his app must have told him what it
-// is (autoOpenerSeen); it goes to a woman who takes automatic messages and was on in the last day. It is free (no
+// a little chance). A pair gets none when they wrote to each other in the last auto_again_days (0: ever), when
+// the last automatic message between them went unanswered, when either blocked the other, or when his "Bana kimler mesaj gönderebilir?" refuses her.
+// A man's free start goes the same way the other direction: on for everyone from the start, and whoever doesn't
+// want it switches it off (autoOpener; owners, 1 Jan 2027: no longer held until he answers the card in Mesajlar); it goes to a woman who takes automatic messages and was on in the last day. It is free (no
 // coins move), marked as automatic for both, and earns nobody anything (the spec's safe rule, §7.5): her answer earns
 // only on his next real paid message.
 import crypto from 'node:crypto';
@@ -166,17 +166,21 @@ const prefSql = (x, col) => `coalesce((SELECT p.${col} FROM privacy_settings p W
  */
 const takesSql = (u) => (perkFrom('sub', AUTO_PERK) === null ? 'true' : `(${prefSql(`${u}.id`, 'auto_receive')} OR ${u}.vip_sub_until IS NULL OR ${u}.vip_sub_until <= now())`);
 
-/** The pairs among streamers/senders `a` and recipients `b` that may never get an automatic message. */
+/**
+ * The pairs among streamers/senders `a` and recipients `b` that get no automatic message now: a block either way; they
+ * wrote to each other, or an automatic message went between them, in the last autoAgainDays (owners, 1 Jan 2027: a
+ * chat that stopped may be started again; 0 = ever); or the last automatic message between them was never answered.
+ */
 async function closedPairs(a, b) {
   if (!a.length || !b.length) return new Set();
   const r = await db.query(
-    `${PLAN_PER_CALL} SELECT sender AS a, recipient AS b FROM messages WHERE sender = ANY($1::uuid[]) AND recipient = ANY($2::uuid[]) AND source NOT IN ('follow', 'call', 'ready')
-     UNION SELECT recipient, sender FROM messages WHERE sender = ANY($2::uuid[]) AND recipient = ANY($1::uuid[]) AND source NOT IN ('follow', 'call', 'ready')
+    `${PLAN_PER_CALL} SELECT sender AS a, recipient AS b FROM messages WHERE sender = ANY($1::uuid[]) AND recipient = ANY($2::uuid[]) AND source NOT IN ('follow', 'call', 'ready') AND ($3 = 0 OR created_at > now() - make_interval(days => $3))
+     UNION SELECT recipient, sender FROM messages WHERE sender = ANY($2::uuid[]) AND recipient = ANY($1::uuid[]) AND source NOT IN ('follow', 'call', 'ready') AND ($3 = 0 OR created_at > now() - make_interval(days => $3))
      UNION SELECT blocker, blocked FROM blocks WHERE blocker = ANY($1::uuid[]) AND blocked = ANY($2::uuid[])
      UNION SELECT blocked, blocker FROM blocks WHERE blocker = ANY($2::uuid[]) AND blocked = ANY($1::uuid[])
-     UNION SELECT sender, recipient FROM auto_sends WHERE sender = ANY($1::uuid[]) AND recipient = ANY($2::uuid[])
-     UNION SELECT recipient, sender FROM auto_sends WHERE sender = ANY($2::uuid[]) AND recipient = ANY($1::uuid[])`,
-    [a, b],
+     UNION SELECT sender, recipient FROM auto_sends WHERE sender = ANY($1::uuid[]) AND recipient = ANY($2::uuid[]) AND ($3 = 0 OR replied_at IS NULL OR created_at > now() - make_interval(days => $3))
+     UNION SELECT recipient, sender FROM auto_sends WHERE sender = ANY($2::uuid[]) AND recipient = ANY($1::uuid[]) AND ($3 = 0 OR replied_at IS NULL OR created_at > now() - make_interval(days => $3))`,
+    [a, b, live().autoAgainDays],
   );
   return new Set(r.rows.map((x) => `${x.a}:${x.b}`));
 }
@@ -220,7 +224,7 @@ export function candidateRead(s) {
              OFFSET 0) u
       WHERE ${takesSql('u')} AND ${notCrew('u.id')}
         AND NOT coalesce((SELECT true FROM auto_sends a WHERE a.recipient = u.id AND a.created_at > now() - make_interval(mins => $3) LIMIT 1), false)
-        AND ($4 = 0 OR NOT EXISTS (SELECT 1 FROM messages m WHERE m.sender = u.id AND m.created_at > now() - make_interval(mins => $4)))
+        AND ($4 = 0 OR NOT EXISTS (SELECT 1 FROM messages m WHERE m.sender = u.id AND m.source <> 'auto_opener' AND m.created_at > now() - make_interval(mins => $4)))
         AND NOT ${streamerSql('u.id')}
       ORDER BY u.online DESC, u.created_at DESC
       LIMIT 500`,
@@ -341,7 +345,7 @@ async function openerRound(batch) {
   const men = await db.query(
     `${PLAN_PER_CALL} SELECT u.id, u.name FROM users u
       WHERE u.gender = 'Erkek' AND u.deleted_at IS NULL
-        AND EXISTS (SELECT 1 FROM privacy_settings p WHERE p.user_id = u.id AND p.auto_opener AND p.auto_opener_seen)
+        AND ${prefSql('u.id', 'auto_opener')}
         AND ${notCrew('u.id')}
         AND ${onlineSql('u.id', '$1')}
         AND coalesce((SELECT q.used FROM auto_quota q WHERE q.user_id = u.id AND q.day = ${TODAY} AND q.kind = 'opener'), 0) < $2

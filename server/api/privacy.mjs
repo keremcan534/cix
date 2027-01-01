@@ -28,7 +28,7 @@
 //   - pushCloseOnly on: only people close to me notify: we follow each other, or there is a heart level between us.
 //   - invitesFrom: inviteRefusal / mayInvite, for room and mic invites.
 //   - autoReceive, autoOpener, autoOpenerSeen, autoSend: Otomatik mesaj (auto-chat.mjs). autoOpenerSeen can only be
-//     turned on (the app says it showed what a conversation start in my name is). autoReceive off is an Abonelik right
+//     turned on (I answered the card about conversation starts in my name; they go without it too). autoReceive off is an Abonelik right
 //     (owners, 31 Dec 2026; levels.mjs auto_messages): refused without it, and a kept "off" counts only while the
 //     Abonelik runs (takesAuto), so it comes back by itself when the person renews.
 //   - marksFrom ("Kimler profilime iz bırakabilir", profile-marks.mjs): who may send me a gift that leaves a profile

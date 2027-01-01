@@ -74,7 +74,7 @@ describe('Sohbet eşitleme: kaynak', () => {
 
 describe('Otomatik mesaj sunucu cevapları (lib/live/auto-chat)', () => {
   test('haklarım: kadın yayıncının, erkeğin, eski sunucunun cevabı', async () => {
-    const { autoMeOf, NO_AUTO } = await live();
+    const { autoMeOf, NO_AUTO, openerCard } = await live();
     const star = autoMeOf({
       tools: true,
       auto: { total: 10, used: 3, left: 7, on: true, sending: true, done: null },
@@ -87,6 +87,11 @@ describe('Otomatik mesaj sunucu cevapları (lib/live/auto-chat)', () => {
     assert.deepEqual([star.auto?.left, star.quick?.left, star.quick?.replies.length, star.replyMinutes], [7, 0, 1, 5]);
     assert.match(star.quick?.done ?? '', /hazır cevap hakkını kullandın/);
     const man = autoMeOf({ tools: false, auto: null, quick: null, opener: { total: 2, used: 0, left: 2, on: true, sending: true, seen: false }, receive: false });
+    assert.equal(openerCard(man.opener), true, 'yanıtlanana kadar durur');
+    assert.equal(openerCard({ ...man.opener!, seen: true }), false);
+    assert.equal(openerCard({ ...man.opener!, sending: false }), false, 'kapatana kart çıkmaz');
+    assert.equal(openerCard({ ...man.opener!, on: false }), false);
+    assert.equal(openerCard(null), false);
     assert.deepEqual([man.tools, man.opener?.seen, man.opener?.sending, man.receive], [false, false, true, false]);
     assert.deepEqual(autoMeOf(undefined), NO_AUTO);
     assert.deepEqual(autoMeOf('çöp'), NO_AUTO);

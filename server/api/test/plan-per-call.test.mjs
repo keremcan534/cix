@@ -62,7 +62,7 @@ const MARKED = {
     "`${PLAN_PER_CALL} SELECT 1 FROM messages WHERE sender = $1 AND recipient = $2 AND source NOT IN ('follow', 'call', 'ready') AND created_at > now() - interval '7 days' LIMIT 1`",
     '`${PLAN_PER_CALL} SELECT sender AS a, recipient AS b FROM messages WHERE sender = ANY($1::uuid[])',
     "`${PLAN_PER_CALL} SELECT u.id, u.name, (SELECT count(*)::int FROM message_holds h WHERE h.earner = u.id AND h.status <> 'pending'",
-    "`${PLAN_PER_CALL} SELECT u.id, u.name FROM users u WHERE u.gender = 'Erkek' AND u.deleted_at IS NULL AND EXISTS (SELECT 1 FROM privacy_settings p WHERE p.user_id = u.id AND p.auto_opener",
+    "`${PLAN_PER_CALL} SELECT u.id, u.name FROM users u WHERE u.gender = 'Erkek' AND u.deleted_at IS NULL AND ${prefSql('u.id', 'auto_opener')}",
   ],
   'wallet.mjs': ["`${PLAN_PER_CALL} SELECT CASE WHEN g.room IS NOT NULL THEN 'room' ELSE coalesce(g.place, 'other') END AS source,"],
   // A person's own diamonds by day, week or month: how many rows that is depends on whose and which period.
