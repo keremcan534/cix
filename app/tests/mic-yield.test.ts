@@ -317,7 +317,7 @@ describe('mikrofon başka uygulamalara: yerel modül', () => {
     assert.match(src, /unregisterAudioRecordingCallback/);
     assert.match(src, /clientAudioSessionId !in ours/);
     assert.match(src, /catch \(e: Throwable\) \{[\s\S]*?false\s*\}/);
-    assert.match(read(`${kt}SimilarRoomServiceModule.kt`), /Events\("onBubble", "onOtherMic", "onOutsideCall", "onOtherSound", "onMicFailed"\)[\s\S]*Function\("watchMics"\)/);
+    assert.match(read(`${kt}SimilarRoomServiceModule.kt`), /Events\("onBubble", "onOtherMic", "onOutsideCall", "onOtherSound", "onMicFailed"[^)]*\)[\s\S]*Function\("watchMics"\)/);
     assert.match(read(`${dir}index.ts`), /typeof native\?\.watchMics !== 'function'/);
   });
 
