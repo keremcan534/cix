@@ -273,23 +273,23 @@ describe('Dans Pisti: oda', () => {
     assert.ok(p.dance.dropsAt > Date.now() + 590_000 && p.dance.dropsAt < Date.now() + 601_000);
     assert.ok(await until(() => lastMeta(room).dance.level === 2 && metas(room).length > before), 'yeni seviye odanın bilgisinde');
 
-    // A bag gift cost nothing: it shows, and counts nothing.
+    // A bag gift counts with its value, as any gift.
     await h.sql.query("INSERT INTO backpack_moves (user_id, gift_id, delta, source, ref) VALUES ($1, 'g2', 1, 'call_task', $2)", [giver.user.id, rnd(6)]);
     await h.sql.query("INSERT INTO backpack_items (user_id, gift_id, count) VALUES ($1, 'g2', 1)", [giver.user.id]);
     await ok(call('POST', '/api/backpack/send', { to: owner.user.id, giftId: 'g2', count: 1, room, ref: rnd(6) }, giver.session), 'çanta');
-    assert.equal((await rowOf(room)).coins, 2_009);
-    assert.equal(giftPackets(room).pop().dance, undefined);
+    assert.equal((await rowOf(room)).coins, 2_059);
+    assert.equal(giftPackets(room).pop().dance.coins, 2_059);
 
     // Two levels at once.
     await ok(gave(giver, owner, room, 'h20')); // 24.999
     await ok(gave(giver, owner, room, 'h20'));
     p = giftPackets(room).pop();
-    assert.deepEqual([p.dance.level, p.dance.coins], [4, 2_009 + 2 * 24_999]);
+    assert.deepEqual([p.dance.level, p.dance.coins], [4, 2_059 + 2 * 24_999]);
 
     // Paused: the dancers stand, gifts don't count.
     await ok(music(room, owner, { action: 'pause' }));
     await ok(gave(giver, owner, room, 'g1'));
-    assert.equal((await rowOf(room)).coins, 2_009 + 2 * 24_999);
+    assert.equal((await rowOf(room)).coins, 2_059 + 2 * 24_999);
     await ok(music(room, owner, { action: 'resume' }));
 
     // Ten quiet minutes: one level down, to that level's start; the next gift adds to that.

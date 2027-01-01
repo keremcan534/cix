@@ -241,6 +241,7 @@ function Marquee({ font, calm }: { font: string; calm: boolean }) {
 function Winners({ wins, calm }: { wins: ApiWin[]; calm: boolean }) {
   const [x] = useState(() => new Animated.Value(0));
   const [w, setW] = useState(0);
+  const [room, setRoom] = useState(0);
   useEffect(() => {
     if (calm || !w) return;
     x.setValue(0);
@@ -249,7 +250,7 @@ function Winners({ wins, calm }: { wins: ApiWin[]; calm: boolean }) {
     return () => loop.stop();
   }, [calm, w, x]);
   const line = (key: string) => (
-    <View key={key} style={s.tickRun} onLayout={key === 'a' ? (e) => setW(e.nativeEvent.layout.width) : undefined}>
+    <View key={key} style={[s.tickRun, { minWidth: room }]} onLayout={key === 'a' ? (e) => setW(e.nativeEvent.layout.width) : undefined}>
       {wins.map((v, i) => (
         <Text key={i} style={s.tickText}>
           <Text style={s.tickGold}>{v.name ?? 'Bir kullanıcı'}</Text> {v.game} oyununda <Text style={s.tickGold}>{fmt(v.coins)}</Text> jeton kazandı
@@ -264,12 +265,14 @@ function Winners({ wins, calm }: { wins: ApiWin[]; calm: boolean }) {
       <LinearGradient colors={GOLD_FILL} style={s.cup}>
         <Ionicons name="trophy" size={16} color={INK} />
       </LinearGradient>
-      <View style={s.tickWindow}>
+      {/* In a ScrollView the run takes its full width: in a plain View it is held to the band's, and the second copy
+          began on top of the first one's names. */}
+      <ScrollView horizontal scrollEnabled={false} showsHorizontalScrollIndicator={false} style={s.tickWindow} onLayout={(e) => setRoom(e.nativeEvent.layout.width)}>
         <Animated.View style={{ flexDirection: 'row', transform: [{ translateX: x }] }}>
           {line('a')}
           {!calm && line('b')}
         </Animated.View>
-      </View>
+      </ScrollView>
     </View>
   );
 }

@@ -53,7 +53,7 @@ describe('Alan ve yuvarlama', () => {
 });
 
 describe('Yakındakiler', () => {
-  test('yakından uzağa, 100 km sonrası aynı şehirden sonra ve sınırsız; koordinat hiç çıkmaz', async () => {
+  test('yakından uzağa, 50 km sonrası aynı şehirden ("50 km içi") sonra ve sınırsız; koordinat hiç çıkmaz', async () => {
     const me = await person('Bakan', { gender: 'Erkek', city: 'İstanbul', at: KADIKOY });
     const close = await person('Yakın', { city: 'Bursa', at: BESIKTAS });
     const mid = await person('Orta', { at: GEBZE });
@@ -67,12 +67,13 @@ describe('Yakındakiler', () => {
     noPlace(j, 'liste');
     assert.equal(j.located, true);
     const ids = j.users.map((u) => u.id);
-    assert.deepEqual(ids, [close, mid, far, town, out, baku].map((a) => a.user.id));
+    assert.deepEqual(ids, [close, mid, town, far, out, baku].map((a) => a.user.id));
     assert.deepEqual(j.users.slice(4).map((u) => u.near), [{ km: 350 }, { km: 1800 }]);
     assert.deepEqual(j.users[0].near, { km: 10 });
     assert.ok(j.users[1].near.km > 30 && j.users[1].near.km <= 50, String(j.users[1].near.km));
-    assert.equal(j.users[3].near, undefined);
-    assert.equal(j.users[3].distance.sameCity, true);
+    assert.equal(j.users[2].near, undefined);
+    assert.equal(j.users[2].distance.sameCity, true);
+    assert.ok(j.users[3].near.km > 50 && j.users[3].near.km <= 100, String(j.users[3].near.km));
     for (const x of [other, man, me]) assert.ok(!ids.includes(x.user.id));
     // The same distance on the profile and in Anlar; the old field stays the cities'.
     const p = (await ok(call('GET', `/api/user?id=${close.user.id}`, null, me.session), 'profil')).user;

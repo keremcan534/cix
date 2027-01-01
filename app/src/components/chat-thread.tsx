@@ -16,12 +16,12 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from '@/lib/router';
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import * as ImagePicker from 'expo-image-picker';
 import { ActivityIndicator, AppState, FlatList, Image, Keyboard, Platform, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 import { KeyboardAvoid } from '@/components/keyboard-avoid';
 import { onWebEnter } from '@/lib/enter-sends';
 
 import { ActionSheet, type SheetOption } from '@/components/ActionSheet';
+import { usePhotoPicker } from '@/components/photo-picker';
 import { PhotoViewer } from '@/components/photo-viewer';
 import { useReport } from '@/components/report-sheet';
 import { LineReportSheet, type LineReport } from '@/components/line-report-sheet';
@@ -330,7 +330,7 @@ export function ChatThread({
   // server checks; a paid message's fee says so here).
   const canUnsend = (m: ChatMessage) =>
     real && m.fromMe && m.sid !== undefined && !m.retracted && !m.gift && !extras(m.sid)?.fee && m.paidPhoto?.state !== 'open' && !!m.at && serverNowMs() - Date.parse(m.at) < UNSEND_MS;
-  const canReply = (m: ChatMessage) => real && m.sid !== undefined && !m.retracted && !m.follow && !m.missed && !(m.paidPhoto && m.paidPhoto.state !== 'open' && !m.fromMe);
+  const canReply = (m: ChatMessage) => real && m.sid !== undefined && !m.retracted && !m.follow && !m.missed && !m.ready && !(m.paidPhoto && m.paidPhoto.state !== 'open' && !m.fromMe);
   const unsend = async (m: ChatMessage) => {
     if (m.sid === undefined) return;
     try {
@@ -380,6 +380,7 @@ export function ChatThread({
   const freeOpen = !!pair?.photo?.open;
   const photoOpen = freeOpen || paidPrice > 0;
   const [photoChoice, setPhotoChoice] = useState(false);
+  const photo = usePhotoPicker();
   const photoTap = () => {
     if (paidPrice > 0 && !sendingPhoto && !isBlocked && !missing) return setPhotoChoice(true);
     void sendPhoto(false);
@@ -397,11 +398,11 @@ export function ChatThread({
     }
     const to = toServer(user.id);
     if (!to) return;
-    const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.7 });
-    if (picked.canceled || !picked.assets?.[0]) return;
+    const picked = await photo.pick({ quality: 0.7 });
+    if (!picked) return;
     setSendingPhoto(true);
     try {
-      const url = await uploadPhoto('dm', picked.assets[0]);
+      const url = await uploadPhoto('dm', picked);
       // With the price this chat showed when the photo was chosen: a moved one is refused and nothing is taken.
       await sendSafely(to, { photo: url }, { paid });
       setReplying(null);
@@ -817,6 +818,7 @@ export function ChatThread({
         ]}
         onClose={() => setPhotoChoice(false)}
       />
+      {photo.sheet}
       <ActionSheet
         visible={payOpen && payInfo !== null}
         title="Ödeme bilgisi gönder"
@@ -931,6 +933,35 @@ const DmRow = memo(function DmRow({
         <Text style={styles.missedGo}>{item.fromMe ? 'Tekrar ara' : 'Geri ara'}</Text>
       </Pressable>
     );
+  // He has coins now and asks her to call again (the server's line): on her side a tap calls.
+  if (item.ready) {
+    const note = (
+      <>
+        <View style={[styles.missedIcon, { backgroundColor: '#22A565' }]}>
+          <Ionicons name={item.ready === 'video' ? 'videocam' : 'call'} size={14} color="#fff" />
+        </View>
+        <View style={{ flexShrink: 1 }}>
+          <Text style={[styles.followNoteText, styles.missedText]} numberOfLines={2}>
+            Şimdi müsaitim, arayabilirsin
+          </Text>
+          <Text style={styles.followNoteText} numberOfLines={1}>
+            {item.fromMe ? 'Haber verdin' : peerName} · {messageTime(item)}
+          </Text>
+        </View>
+      </>
+    );
+    if (item.fromMe) return <View style={[styles.followNote, styles.missedNote]}>{note}</View>;
+    return (
+      <Pressable
+        style={[styles.followNote, styles.missedNote]}
+        onPress={() => router.push({ pathname: '/arama/[id]', params: { id: peerId, mode: item.ready === 'video' ? 'goruntulu' : 'sesli' } })}
+        accessibilityRole="button"
+        accessibilityLabel={`${peerName}: Şimdi müsaitim, arayabilirsin. Aramak için dokun`}>
+        {note}
+        <Text style={styles.missedGo}>Ara</Text>
+      </Pressable>
+    );
+  }
   const reply = answerable ? () => acts.reply(item) : undefined;
   if (item.fromMe)
     return (

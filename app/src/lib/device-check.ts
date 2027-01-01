@@ -3,8 +3,8 @@
 // lib/remote-control). Never fails or slows a sign-in on its own: no module, no answer in time → nothing or { error }.
 import { Platform } from 'react-native';
 
-import { nativeIntegrityToken, nativeSigns } from '../../modules/similar-device-check';
-import { cleanSigns, integrityField, integrityStep, integrityWanted, nonceSource, type IntegrityField, type Sign } from '@/lib/device-check-core';
+import { nativeDrmId, nativeIntegrityToken, nativeMarkToken, nativeSigns } from '../../modules/similar-device-check';
+import { cleanDrmId, cleanMarkToken, cleanSigns, integrityField, integrityStep, integrityWanted, markWanted, nonceSource, type IntegrityField, type Sign } from '@/lib/device-check-core';
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 const Device = (() => {
@@ -34,9 +34,9 @@ export function emulatorSigns(): Sign[] {
 
 const TIMEOUT_MS = 8_000;
 
-/** The sign-in's `integrity` field: only on Android while the server asks for it; undefined otherwise. */
+/** The `integrity` field: only on Android while the server asks for it (the check, or the ban mark); undefined otherwise. */
 export async function integrityFor(installId: string): Promise<IntegrityField | undefined> {
-  if (!integrityWanted() || Platform.OS !== 'android') return undefined;
+  if (!(integrityWanted() || markWanted()) || Platform.OS !== 'android') return undefined;
   const step = integrityStep();
   const late = new Promise<unknown>((resolve) => setTimeout(() => resolve({ error: 'timeout' }), TIMEOUT_MS));
   try {
@@ -44,4 +44,29 @@ export async function integrityFor(installId: string): Promise<IntegrityField | 
   } catch {
     return { error: 'failed', step };
   }
+}
+
+/** `ask`'s answer, or null when it fails or takes longer than `ms`. */
+async function within(ask: () => Promise<unknown>, ms: number): Promise<unknown> {
+  let t: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([ask(), new Promise<null>((resolve) => (t = setTimeout(() => resolve(null), ms)))]);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+let drm: Promise<string | undefined> | null = null;
+/** Android: the hashed DRM id, read once a run (docs/BANLI_TELEFON.md); undefined where there is none. */
+export function drmId(): Promise<string | undefined> {
+  if (Platform.OS !== 'android') return Promise.resolve(undefined);
+  return (drm ??= within(nativeDrmId, 3_000).then(cleanDrmId));
+}
+
+/** iPhone: Apple's token for the ban mark while the server asks for it; undefined otherwise. */
+export async function markToken(): Promise<string | undefined> {
+  if (Platform.OS !== 'ios' || !markWanted()) return undefined;
+  return cleanMarkToken(await within(nativeMarkToken, 5_000));
 }

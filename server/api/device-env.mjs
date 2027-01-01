@@ -114,33 +114,43 @@ async function accessToken() {
  */
 export async function checkIntegrity(b) {
   const x = b?.integrity;
-  const installId = typeof b?.deviceInfo?.installId === 'string' ? b.deviceInfo.installId : typeof b?.deviceKey === 'string' ? b.deviceKey : '';
   if (!x || typeof x !== 'object') return { status: 'skipped', why: 'none' };
   if (typeof x.token !== 'string' || x.token.length < 20 || x.token.length > 20_000) return { status: 'skipped', why: typeof x.error === 'string' ? `play:${x.error.slice(0, 40)}` : 'none' };
   try {
-    const r = await fetch(`${INTEGRITY_API}/v1/${PACKAGE}:decodeIntegrityToken`, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${await accessToken()}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ integrity_token: x.token }),
-      signal: AbortSignal.timeout(8_000),
-    });
-    // A token Google can't read (made up, for another app) is a no; Google's own trouble is not the person's.
-    if (r.status === 400) return { status: 'failed', why: 'token' };
-    if (!r.ok) {
-      console.error('play integrity', r.status);
-      return { status: 'skipped', why: `google:${r.status}` };
-    }
-    const j = await r.json();
-    return judge(j.tokenPayloadExternal, installId, Number(x.step));
+    return judge(await decodedOf(b), installOf(b), Number(x.step));
   } catch (e) {
+    // A token Google can't read (made up, for another app) is a no; Google's own trouble is not the person's.
+    if (e.status === 400) return { status: 'failed', why: 'token' };
     console.error('play integrity', e.message);
-    return { status: 'skipped', why: 'google' };
+    return { status: 'skipped', why: e.status ? `google:${e.status}` : 'google' };
   }
 }
+const installOf = (b) => (typeof b?.deviceInfo?.installId === 'string' ? b.deviceInfo.installId : typeof b?.deviceKey === 'string' ? b.deviceKey : '');
+
+async function google(path, body) {
+  const r = await fetch(`${INTEGRITY_API}/v1/${path}`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${await accessToken()}`, 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(8_000),
+  });
+  if (!r.ok) throw Object.assign(new Error(`play-integrity ${r.status}`), { status: r.status });
+  return r.json().catch(() => ({}));
+}
+const decoded = new WeakMap();
+/** The verdict in this request's token, asked of Google once however many checks read it (device-marks.mjs too). */
+export function decodedOf(b) {
+  if (!decoded.has(b)) decoded.set(b, google(`${PACKAGE}:decodeIntegrityToken`, { integrity_token: b.integrity.token }).then((j) => j.tokenPayloadExternal));
+  return decoded.get(b);
+}
+/** The verdict is this very install's and new, whatever it says about the phone and the app. */
+export const freshFor = (p, b) => !['package', 'nonce', 'stale'].includes(judge(p, installOf(b), Number(b?.integrity?.step)).why);
+/** Google's kept mark for the phone behind a checked token (device recall, docs/BANLI_TELEFON.md). */
+export const writeRecall = (token, on) => google(`${PACKAGE}/deviceRecall:write`, { integrityToken: token, newValues: { bitFirst: on } });
 
 // --- The gate --------------------------------------------------------------------------------------------------
 /** Writes a refusal once a minute per device and reason; never fails the answer. */
-async function noteRefusal(dev, uid, reason, signs, route) {
+export async function noteRefusal(dev, uid, reason, signs, route) {
   await db
     .query(
       `INSERT INTO device_env_refusals (device_id, user_id, reason, signs, route, app_version, platform)
@@ -157,7 +167,7 @@ const refusal = (reason) =>
 /**
  * The emulator and Play Integrity checks of a sign-in, before any account is made or session given. `existing()`
  * finds the account the sign-in would reach (null for a new one): staff and allowed IDs pass. Throws the refusal.
- * `route`: dev, phone, email, google, apple, password.
+ * `route`: dev, phone, email, google, apple, password, restore.
  */
 export async function envGate(dev, b, existing, route) {
   const s = live();

@@ -57,17 +57,20 @@ const ART: Record<string, number> = {
 
 export const storeArtOf = (id?: string | null): number | undefined => (id ? ART[id] : undefined);
 
-/** Coin packs grow with their size: a coin, stacks, a bag, a chest (assets/store/jeton-paketi-1…9). */
+/** Coin packs grow with their size: coins, stacks, bags, chests; one picture for each pack on sale (jeton-yukle-01…12). */
 const COIN_PACK_ART: { from: number; art: number }[] = [
-  { from: 0, art: require('../../assets/store/jeton-paketi-1.webp') },
-  { from: 5_000, art: require('../../assets/store/jeton-paketi-2.webp') },
-  { from: 10_000, art: require('../../assets/store/jeton-paketi-3.webp') },
-  { from: 20_000, art: require('../../assets/store/jeton-paketi-4.webp') },
-  { from: 50_000, art: require('../../assets/store/jeton-paketi-5.webp') },
-  { from: 100_000, art: require('../../assets/store/jeton-paketi-6.webp') },
-  { from: 200_000, art: require('../../assets/store/jeton-paketi-7.webp') },
-  { from: 500_000, art: require('../../assets/store/jeton-paketi-8.webp') },
-  { from: 1_000_000, art: require('../../assets/store/jeton-paketi-9.webp') },
+  { from: 0, art: require('../../assets/store/jeton-yukle-01.webp') },
+  { from: 2_500, art: require('../../assets/store/jeton-yukle-02.webp') },
+  { from: 5_000, art: require('../../assets/store/jeton-yukle-03.webp') },
+  { from: 7_500, art: require('../../assets/store/jeton-yukle-04.webp') },
+  { from: 10_000, art: require('../../assets/store/jeton-yukle-05.webp') },
+  { from: 15_000, art: require('../../assets/store/jeton-yukle-06.webp') },
+  { from: 20_000, art: require('../../assets/store/jeton-yukle-07.webp') },
+  { from: 25_000, art: require('../../assets/store/jeton-yukle-08.webp') },
+  { from: 30_000, art: require('../../assets/store/jeton-yukle-09.webp') },
+  { from: 50_000, art: require('../../assets/store/jeton-yukle-10.webp') },
+  { from: 75_000, art: require('../../assets/store/jeton-yukle-11.webp') },
+  { from: 100_000, art: require('../../assets/store/jeton-yukle-12.webp') },
 ];
 
 /** The picture for a pack of `coins` (a live store pack of any size takes the largest step it reaches). */

@@ -26,11 +26,6 @@ export type EngineCapabilities = {
    * Without it (the simulated engine) the session counts a join or a reconnect as done at once.
    */
   reportsState?: boolean;
-  /**
-   * My mic goes quiet when I leave the app and opens again when I am back (iPhone; owners, 30 Dec 2026): a WhatsApp voice
-   * message I record there was heard in the room, and iOS tells no app that another one records.
-   */
-  mutesAway?: boolean;
 };
 export type EngineStats = {
   roomId: string | null;
@@ -51,15 +46,9 @@ export interface AudioEngine {
   connect(roomId: string): void;
   /** Re-establish the current room's transport after a drop; false when the network isn't back yet. */
   reconnect(): boolean;
-  /**
-   * No connection for a long time while the app is away (room-session AWAY_REST_MS): the phone's audio is let go, so the
-   * room no longer keeps it awake. I am still in the room; reconnect() joins it again.
-   */
-  rest?(): void;
   /** `bye`: the user left on purpose ("Odadan çık", another room): the other phones are told first (room-bus 'bye'). */
   disconnect(bye?: boolean): void;
-  /** `keep`: off only because I left the app: the phone goes on recording (nothing is sent), so the mic can open again. */
-  setPublishing(on: boolean, keep?: boolean): void;
+  setPublishing(on: boolean): void;
   setRoute(route: AudioRoute): void;
   /** A phone or WhatsApp call goes on: the phone doesn't record for the room until it is over (lib/outside-call). */
   setOutsideCall?(on: boolean): void;
@@ -71,8 +60,8 @@ export interface AudioEngine {
   setDjMode?(dj: DjMode | null): void;
   /** How loud the other people in the room play on this phone, 0 (room sound off) to 1. */
   setPlaybackVolume?(volume: number): void;
-  /** My camera in a Video layout's camera seat (görüntülü yuva); engines without real media skip it. */
-  setCamera?(on: boolean): void;
+  /** My camera in a Video layout's camera seat (görüntülü yuva); engines without real media skip it. `hd`: a big tile's 720p. */
+  setCamera?(on: boolean, hd?: boolean): void;
   stats(): EngineStats;
 }
 

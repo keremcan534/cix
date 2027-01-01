@@ -10,7 +10,7 @@ Eski üretim listesi `docs/GORSEL_URETIM_LISTESI.md` teslim kaydıdır. Bu dosya
 
 Tasarımcıdan gelen üç dosya uygulamaya kondu. İlgili satırlar tablolarda **✅** ile işaretli (36 satır):
 - **Oda simgeleri (16 adet, `app/assets/icons/ui`):** mikrofon açık/kapalı, kum saati, emoji, menü (üç nokta), profil, kilit, kilit açık, çıkış, yer değiştir, kulaklık, yasak, şikâyet, kamera açık/kapalı, ayarlar. `components/UiIcon.tsx` bu Ionicons adlarını kendiliğinden 3D resme çeviriyor. Bağlandığı yerler: koltuk menüsü, Balkon kişi işlemleri, alt çubuk (menü, emoji, mikrofon, sıradayken kum saati), oda üst çubuğundaki ayarlar, açılır menüler (ActionSheet: şikâyet, engelle, sil…), görüntülü/sesli arama düğmeleri, Ben menüsündeki Ayarlar ve Çıkış, hediye panelinde dinleyici etiketi (🎧 yerine kulaklık).
-- **Jeton paketleri (9 adet, `app/assets/store/jeton-paketi-1…9.png`):** Cüzdan › Jeton yükle ızgarası, paketin büyüklüğüne göre tek jetondan hazine sandığına.
+- **Jeton paketleri (12 adet, `app/assets/store/jeton-yukle-01…12.webp`):** Jeton Yükle ızgarası, paketin büyüklüğüne göre tek jetondan hazine sandığına.
 - **Ben ekranı arka planı (`app/assets/bg/sahne-ben.jpg`):** yalnız açık (pembe) temada; koyu tema düz kalır.
 
 Sayılar ve öncelik sırası bu güncellemeden önceki durumu gösterir; işaretli satırlar artık eksik değil.

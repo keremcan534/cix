@@ -109,7 +109,7 @@ describe('nothing saved', () => {
         ...['heart_msg_points', 'heart_msg_daily', 'heart_grace_days', 'heart_half_days'],
         'backpack_call_task',
         ...['rewards_off', 'welcome_coins', 'invite_coins', 'invite_daily_cap'],
-        ...['games_on', 'games_min_wealth', 'games_min_charm', 'provider_min_bet', 'provider_max_bet', 'provider_max_win_x', 'games_provider_fee_pct', 'orbit_house_pct', 'orbit_max_win', 'wind_house_pct', 'wind_min_wealth', 'wind_min_charm'],
+        ...['games_on', 'games_min_wealth', 'games_min_charm', 'provider_min_bet', 'provider_max_bet', 'provider_max_win_x', 'games_provider_fee_pct', 'orbit_house_pct', 'orbit_max_win', 'wind_house_pct', 'wind_min_wealth', 'wind_min_charm', 'wind_free_on'],
         ...['room_decor_off', 'room_bg_custom_price', 'room_bg_custom_days'],
         ...['room_open_min_wealth', 'room_staff_away_minutes', 'room_empty_close_on', 'room_empty_minutes', 'room_admin_open', 'boss_seat_coins', 'room_owner_bonus_pct', 'boss_seat_minutes', 'dj_live_kbps', 'room_video_on', 'dj_live_per_room', 'phone_sound_on', 'family_found_price', 'family_cashout_members', 'family_rejoin_days', 'family_found_min_level', 'family_found_min_days', 'family_rejoin_hours', 'family_requests_max', 'family_quota_deputy', 'family_quota_manager', 'family_quota_senior', 'family_transfer_hours', 'family_disband_hours', 'family_pins_max', 'family_voice_seconds', 'family_mute_max_hours', 'family_link_days', 'family_perm_profile', 'family_perm_announce', 'family_perm_members', 'family_perm_link', 'family_perm_ranks', 'family_perm_kick', 'family_perm_log', 'family_perm_chat', 'family_perm_rooms', 'family_perm_challenge', 'family_perm_treasury', 'private_album_price', 'verify_payout_required', 'withdraw_two_person', 'payoneer_on', 'verify_monthly_usd', 'vip_extend_price', 'vip_extend_days', 'vip_extend_offer_days'],
         ...['bond_max_cift', 'bond_max_kin', 'bond_max_kanka', 'bond_pending_max', 'bond_answer_days', 'bond_cooldown_days', 'bond_talk_daily', 'bond_drop_pct', 'bond_drop_flat', 'bond_idle_end_days', 'bond_idle_warn_days'],
@@ -146,7 +146,7 @@ describe('nothing saved', () => {
         ...['family_compete_on', 'family_app_active_target', 'family_app_task_target', 'family_app_social_target', 'family_app_room_target', 'family_app_gift_target', 'family_app_min_members', 'family_week_axp_1', 'family_week_prestige_1', 'family_week_axp_2', 'family_week_prestige_2', 'family_week_axp_3', 'family_week_prestige_3', 'family_challenge_win_axp', 'family_challenge_play_axp', 'family_challenge_win_prestige', 'family_challenge_gift_pct', 'family_challenge_dispute_hours', 'family_rank_active_pts', 'family_rank_gift_coins', 'family_rank_gift_cap', 'family_rank_chat_per', 'family_rank_chat_cap'],
         ...['family_eco_on', 'family_chest_abp_1', 'family_chest_abp_2', 'family_chest_abp_3', 'family_chest_abp_4', 'family_monument_goals', 'family_monument_axp', 'family_monument_abp'],
         ...['family_guard_on', 'family_guard_every_min', 'family_guard_device_accounts', 'family_guard_hops', 'family_guard_ring_coins', 'family_guard_reward_families', 'family_guard_alert'],
-        ...['emulator_block_on', 'integrity_on'],
+        ...['emulator_block_on', 'integrity_on', 'ios_mark_on', 'android_mark_on', 'drm_alert_on', 'drm_block_on'],
         'admin_site',
       ],
     );

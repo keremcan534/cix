@@ -7,6 +7,13 @@ import { useEffect, useState } from 'react';
 export const APP_BUILD = Math.max(0, Math.floor(Number(process.env.EXPO_PUBLIC_BUILD) || 0));
 const LATEST = 'https://api.github.com/repos/keremcan534/cix/releases/latest';
 
+/** Where our own APK is downloaded (phones without Google Play, such as newer Huaweis). */
+export const APK_PAGE = 'https://similarclub.online/huawei';
+
+/** The address "Güncelleme gerekli" opens: our own APK can't be updated by Google Play, so it goes to its own page. */
+export const requiredUpdateUrl = (os: string, config: { updateUrl: string | null; updateUrlIos: string | null }, build = APP_BUILD) =>
+  os === 'ios' ? config.updateUrlIos : build > 0 ? APK_PAGE : config.updateUrl;
+
 /** "1.0.0 · yapı 93" (or the version alone when there is no build number). */
 export const versionLabel = (version: string, build = APP_BUILD) => (build > 0 ? `${version} · yapı ${build}` : version);
 

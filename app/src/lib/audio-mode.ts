@@ -11,6 +11,7 @@ import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-aud
 import { Platform } from 'react-native';
 
 import { ownSoundsMaySetMode, voiceAudio } from '@/lib/ios-audio-policy';
+import { createStayAwake } from '@/lib/stay-awake';
 
 let set = false;
 
@@ -50,3 +51,23 @@ export function keepSessionForVoices() {
     keeper = undefined;
   }
 }
+
+/**
+ * iPhone: a room or a call is open and the app is in the background (`on`), so the app must not fall asleep
+ * (lib/stay-awake). Its own player, silent, in the session as the voices left it: neither the mode nor the room's volume
+ * is touched, and like the keeper above it never makes expo-audio close the session.
+ */
+let awakeSound: AudioPlayer | undefined;
+const awake = createStayAwake({
+  play: () => {
+    if (!awakeSound) {
+      awakeSound = createAudioPlayer(require('../../assets/sfx/sessiz.wav'), { keepAudioSessionActive: true });
+      awakeSound.volume = 0;
+      awakeSound.loop = true;
+    }
+    awakeSound.play();
+  },
+  pause: () => awakeSound?.pause(),
+  playing: () => awakeSound?.playing ?? false,
+});
+export const awakeForVoices = (on: boolean) => awake.set(on);

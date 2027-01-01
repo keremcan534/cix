@@ -13,11 +13,17 @@ import java.util.concurrent.atomic.AtomicBoolean
  * crashes of 1.2.2 in Play vitals, Dec 2026). WebRTC tells its error listener about the refusal before it returns: ours
  * takes the mark back there, so the next try is a first one again.
  *
+ * A microphone that didn't open, or stopped by itself, sends nothing while the room shows it on: `failed` is told, and the
+ * room opens it again (lib/livekit-engine, 30 Dec 2026: two apps opening it at once can shut each other out).
+ *
  * Reached by reflection, through the LiveKit class the release build keeps by name (plugins/with-android-release-build):
  * where a newer WebRTC has no such mark, or a listener of its own, nothing is changed.
  */
 internal object MicStartGuard {
-  fun install() {
+  @Volatile private var failed: () -> Unit = {}
+
+  fun install(onFailed: () -> Unit) {
+    failed = onFailed
     try {
       val kit = Class.forName("com.livekit.reactnative.LiveKitReactNative")
       val module = kit.getMethod("getAudioDeviceModule").invoke(kit.getField("INSTANCE").get(null)) ?: return
@@ -28,7 +34,12 @@ internal object MicStartGuard {
         .get(input) as AtomicBoolean
       listener.set(input, Proxy.newProxyInstance(listener.type.classLoader, arrayOf(listener.type)) { self, method, args ->
         when (method.name) {
-          "onWebRtcAudioRecordStartError" -> started.set(false).let { null }
+          "onWebRtcAudioRecordStartError" -> {
+            started.set(false)
+            failed()
+            null
+          }
+          "onWebRtcAudioRecordInitError", "onWebRtcAudioRecordError" -> failed().let { null }
           "equals" -> self === args?.firstOrNull()
           "hashCode" -> System.identityHashCode(self)
           "toString" -> "MicStartGuard"

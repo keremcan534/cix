@@ -15,11 +15,14 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getRandomBytes } from 'expo-crypto';
 
 import type { RoomBackground } from '@/data/catalog';
+import type { CardFrom } from '@/lib/card-choice';
+import { cardShopOf, type CardOrder, type CardPick } from '@/lib/card-pay';
 import { noteContactStrike, type ContactStrike } from '@/lib/contact-filter';
 import type { SignInWay } from '@/lib/delete-wait';
-import { integrityFor } from '@/lib/device-check';
+import { integrityFor, markToken } from '@/lib/device-check';
+import { proofDue } from '@/lib/device-check-core';
 import type { IntegrityField } from '@/lib/device-check-core';
-import { deviceInfo } from '@/lib/device-info';
+import { deviceInfo, type DeviceInfo } from '@/lib/device-info';
 import { parseHereRoom, takeVia } from '@/lib/follow-room';
 import type { GiftBatch } from '@/lib/gift-batch';
 import { LANG } from '@/lib/i18n';
@@ -46,6 +49,7 @@ export type ServerLedgerRow = { id: number; currency: 'coin' | 'diamond'; amount
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? '';
 const DEVICE_KEY = 'similarclub:device-key';
+const PROOF_KEY = 'similarclub:device-proof';
 const SESSION_KEY = 'similarclub:api-session';
 /** How this device signed in: 'google', 'apple', 'email', 'phone' or 'password' (none for the development account). */
 const PROVIDER_KEY = 'similarclub:sign-in';
@@ -343,10 +347,11 @@ export async function retrySignIn(): Promise<boolean> {
 /** Any route of the API with this session (the agency panels go through lib/agency-net). */
 export const apiRequest = <T>(method: 'GET' | 'POST', path: string, body?: object) => call<T>(method, path, body);
 
-/** The live line, with the global gifts of my country (server/api/live-line.mjs lineGlobal; lib/live/global-gift), my
+/** The live line, with the global gifts (server/api/live-line.mjs lineGlobal; lib/live/global-gift), my
  *  family chat's changes (lineFamily; the chat screen reads it again) and every message to me, also those that send no
- *  push (lineMessage; an open chat reads on it, lib/live/messages), and Hemen Tanış's cards (lineMatch; lib/live/one-on-one). */
-const LIVE_LINE = '/api/live?global=1&family=1&dm=1&wins=1&match=1';
+ *  push (lineMessage; an open chat reads on it, lib/live/messages), and Hemen Tanış's cards (lineMatch; lib/live/one-on-one), a man's too
+ *  (meet: a streamer waits, server/api/match-rings.mjs). */
+const LIVE_LINE = '/api/live?global=1&family=1&dm=1&wins=1&match=1&meet=1';
 /**
  * Opens my live line (lib/live/live-line): a request that stays open while the server writes events into it.
  * Null when there is no server or no session yet. Not compressed, so each event comes through as it is written.
@@ -387,12 +392,13 @@ async function deviceKey() {
 }
 /**
  * A sign-in's Play Integrity token (Emülatör engeli, lib/device-check) while the server asks for one: `{ integrity }`
- * or nothing. Never fails a sign-in: Play's refusal or no answer in 8 s goes as { error }.
+ * or nothing. Never fails a sign-in: Play's refusal or no answer in 8 s goes as { error }. An iPhone brings Apple's
+ * `markToken` instead, while the server keeps the ban mark (docs/BANLI_TELEFON.md).
  */
-async function integrity(): Promise<{ integrity?: IntegrityField }> {
+async function integrity(): Promise<{ integrity?: IntegrityField; markToken?: string }> {
   try {
-    const x = await integrityFor(await deviceKey());
-    return x ? { integrity: x } : {};
+    const [x, mark] = await Promise.all([integrityFor(await deviceKey()), markToken()]);
+    return { ...(x ? { integrity: x } : {}), ...(mark ? { markToken: mark } : {}) };
   } catch {
     return {};
   }
@@ -403,6 +409,22 @@ async function myDevice() {
     return await deviceInfo(await deviceKey(), () => randomId(24));
   } catch {
     return undefined;
+  }
+}
+
+/**
+ * The ban mark's token (docs/BANLI_TELEFON.md) after an app start, so a phone that never signs in again is known too.
+ * Behind the start, never part of it: Play may take seconds. A ban found here opens the ban screen through onBlocked.
+ */
+async function bringProof(info: DeviceInfo) {
+  try {
+    if (!proofDue(info.platform, Number(await AsyncStorage.getItem(PROOF_KEY)))) return;
+    const proof = await integrity();
+    if (!proof.markToken && !(proof.integrity && 'token' in proof.integrity)) return;
+    await call('POST', '/api/devices/register', { deviceInfo: info, ...proof }, false, true);
+    if (proof.integrity) await AsyncStorage.setItem(PROOF_KEY, String(Date.now()));
+  } catch {
+    // The next start brings it.
   }
 }
 
@@ -418,6 +440,7 @@ async function registerDevice() {
   try {
     await call('POST', '/api/devices/register', { deviceInfo: info }, false, true);
     registered = true;
+    void bringProof(info);
   } catch (e) {
     // Banned: onBlocked already heard it. Anything else: try again on the next start.
     // Emülatör engeli: the session ended there; the reason shows instead of a quiet sign-out.
@@ -707,12 +730,26 @@ export const verifyPurchase = (proof: StoreProof) =>
   call<{ user: ServerUser; replay: boolean; coins: number; bonus: number; campaignBonus?: number }>('POST', '/api/wallet/purchase', proof);
 
 /**
- * Jeton Yükle's "Kredi kartı ile satın al" (server/api/web-store-app.mjs): whether the server offers it now (the panel's
- * switch, off by default), and a one-time link to the card payment page for this person, signed in. Android only,
- * with Google Play's billing choice token (lib/live/billing-choice); the address comes from the server, never the app.
+ * Jeton Yükle's "Kredi kartı" tab (server/api/web-store-app.mjs): the packs sold by card while the server offers it (the
+ * panel's switch, off by default), an order with its payment page, and how the order went. Android only, with Google
+ * Play's billing choice token (lib/live/billing-choice); every address comes from the server, never the app. `inApp`: this
+ * app takes the payment in its own window (older ones opened the browser and are told it is off).
  */
-export const cardStoreOn = () => call<{ on: boolean }>('GET', '/api/wallet/card-store').then((r) => r.on === true);
-export const cardStoreLink = (extToken: string) => call<{ url: string; expiresAt: string }>('POST', '/api/wallet/card-store/link', { platform: 'android', extToken });
+export const cardShop = () => call<unknown>('GET', '/api/wallet/card-store?inApp=1').then(cardShopOf);
+export const cardOrder = (from: CardFrom, pick: CardPick, legalVersion: string, idem: string) =>
+  call<{ no: string; checkoutUrl: string; returnPath: string }>('POST', '/api/wallet/card-store/order', {
+    ...from,
+    package: pick.code,
+    coins: pick.coins,
+    bonusCoins: pick.bonusCoins,
+    priceKurus: pick.priceKurus,
+    currency: pick.currency,
+    accepted: true,
+    legalVersion,
+    idem,
+    lang: LANG === 'tr' ? 'tr' : 'en',
+  });
+export const cardOrderNow = (no: string) => call<{ order: CardOrder }>('GET', `/api/wallet/card-store/order?no=${encodeURIComponent(no)}`).then((r) => r.order);
 
 /** Abonelik (server/api/vip.mjs): the server checks the store's subscription (or, on a test server, gives the plan's days)
  *  and answers with its end. `replay`: this purchase was already counted. */
@@ -739,7 +776,7 @@ export const setRoomSeatColor = (room: string, color: string, shown: { price: nu
   call<RoomSeatColors & { price: number; user?: ServerUser; replay?: boolean }>('POST', '/api/rooms/seat-color', { room, color, price: shown.price, days: shown.days ?? 0, ref });
 
 /** Dinamik oda sıralaması: what this phone did in its room in about the last minute (lib/live/room-activity). */
-export const roomActivity = (room: string, a: { talkSec: number; chats: number; idleSec: number; background: boolean; onCall: boolean }) => call<{ ok: boolean }>('POST', '/api/rooms/activity', { room, ...a });
+export const roomActivity = (room: string, a: { talkSec: number; chats: number; idleSec: number; background: boolean; onCall: boolean; notCall?: string }) => call<{ ok: boolean }>('POST', '/api/rooms/activity', { room, ...a });
 
 /**
  * Cilveli Mod (server/api/cilve.mjs): while on, each person's gift coins in this room today under their mic (server
@@ -1488,6 +1525,8 @@ export type ServerPrivacy = {
   invitesFrom: 'everyone' | 'following' | 'nobody';
   voiceCalls: boolean;
   videoCalls: boolean;
+  /** Hemen Tanış (server/api/match-rings.mjs): a waiting streamer's card comes to me, a man. An older server doesn't say. */
+  matchCards?: boolean;
   messagePush: boolean;
   pushCloseOnly: boolean;
   /** Profil izleri (server/api/profile-marks.mjs): others may leave a mark on my photo; an older server sends none. */

@@ -191,6 +191,8 @@ export type Conversation = {
     follow?: true;
     /** Live mode: a call nobody answered (lib/dm-thread): drawn as a note in the middle that calls (back). */
     missed?: 'voice' | 'video';
+    /** Live mode: "Şimdi müsaitim, arayabilirsin" after a call cut for coins (lib/dm-thread): a note that calls. */
+    ready?: 'voice' | 'video';
     /** Live mode: the message it answers (Yanıtla), quoted over it. */
     replyTo?: { sid: number; fromMe: boolean; text: string; photo: boolean };
     /** Live mode: taken back by its writer, or a paid photo not opened in time. */

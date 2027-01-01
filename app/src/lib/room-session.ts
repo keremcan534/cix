@@ -51,8 +51,6 @@ export type RoomSession = {
   appState: 'active' | 'background';
   /** The engine can't run audio in the background, so audio is paused until the app is back. */
   audioSuspended: boolean;
-  /** iPhone: I left the app with the room open; my mic is quiet until I am back (engine mutesAway). */
-  micAway: boolean;
   /**
    * "Oda sesi" is off on this phone (the speaker button): the room's voices, music and sounds are silent here,
    * my own mic keeps going out. It belongs to this visit: minimizing or the app going to the background keep it,
@@ -79,24 +77,15 @@ type State = {
 
 /** Reconnect waits (ms): 1, 2, 4, 8, 16 s, then the session shows "disconnected" with a retry. */
 export const RECONNECT_DELAYS = [1_000, 2_000, 4_000, 8_000, 16_000];
+/** "Disconnected" still tries this often for as long as the room is open (no phone tells us the internet is back). */
+export const SLOW_RETRY_MS = 10_000;
 export const CONNECT_MS = 300;
-/** Given up while I am away from the app, where nobody can press "Yeniden dene": tried again this often. */
-export const AWAY_RETRY_MS = 30_000;
-/**
- * No connection for this long while I am away: the phone lets go of the room's audio (engine.rest). An open room keeps
- * the phone awake, and a room that stays silent must not do so for hours.
- */
-export const AWAY_REST_MS = 10 * 60_000;
 
 let state: State = { session: null, leaveDialog: false, leaving: false, switchTo: null, notice: null, recovery: null };
 const listeners = new Set<() => void>();
 let engine: AudioEngine = createSimulatedEngine(() => isOnline());
 let retryTimer: ReturnType<typeof setTimeout> | undefined;
 let connectTimer: ReturnType<typeof setTimeout> | undefined;
-/** Runs while the room is silent and I am away (syncRest). */
-let restTimer: ReturnType<typeof setTimeout> | undefined;
-/** The engine let go of the phone's audio for this silence; it joins again when I am back in the app. */
-let resting = false;
 /** Stops both pending timers and forgets their handles. */
 function stopRetry() {
   clearTimeout(retryTimer);
@@ -149,7 +138,7 @@ export function micBlock(s: RoomSession | null): MicBlock {
   if (s.inAppCall) return 'in_app_call';
   if (s.permission === 'denied') return 'permission';
   if (s.interruption) return s.interruption;
-  if (s.audioSuspended || s.micAway) return 'background';
+  if (s.audioSuspended) return 'background';
   if (s.status !== 'connected') return 'connection';
   return null;
 }
@@ -196,28 +185,9 @@ function syncEngine() {
   const s = state.session;
   // Before the mic: in a call the phone stops recording for the room, and after it records again before the mic opens.
   engine.setOutsideCall?.(s?.interruption === 'phone_call');
-  engine.setPublishing(!!s && s.status !== 'ended' && micSending(s), !!s?.micWant && micBlock(s) === 'background');
+  engine.setPublishing(!!s && s.status !== 'ended' && micSending(s));
   if (s) engine.setRoute(s.route);
   syncVolume();
-  syncRest();
-}
-/** No connection and I am away from the app; an outside call may be what cut it, and is waited out (scheduleRetry). */
-const silentAway = (s: RoomSession | null) => !!s && s.appState === 'background' && s.interruption !== 'phone_call' && s.status !== 'connected' && s.status !== 'ended';
-function syncRest() {
-  if (!silentAway(state.session)) {
-    clearTimeout(restTimer);
-    restTimer = undefined;
-    resting = false;
-    return;
-  }
-  if (restTimer !== undefined || resting) return;
-  restTimer = setTimeout(() => {
-    restTimer = undefined;
-    resting = true;
-    stopTimers();
-    if (state.session?.status !== 'disconnected') patchSession({ status: 'disconnected' });
-    engine.rest?.();
-  }, AWAY_REST_MS);
 }
 
 // --- Open, switch, end -------------------------------------------------------------------------------
@@ -262,7 +232,6 @@ function start(roomId: string, info: { title: string; cover: string; via?: strin
     route: engine.stats().route,
     appState: 'active',
     audioSuspended: false,
-    micAway: false,
     // Every entry starts with the room's sound on (owners, 19 Dec 2026). Turned off, it stays off for this whole visit:
     // the background, the mini card, the locked screen and a lost connection are the same visit.
     soundOff: false,
@@ -341,7 +310,8 @@ export function reportRoomState(roomId: string, p: Partial<Pick<RoomSession, 'se
 export function setMicWant(on: boolean) {
   const s = state.session;
   if (!s || s.status === 'ended' || s.micWant === on) return;
-  patchSession({ micWant: on });
+  // Refused once, the mic is asked for again with every tap: allowed in the phone's settings meanwhile, it opens.
+  patchSession(on && s.permission === 'denied' ? { micWant: on, permission: 'granted' } : { micWant: on });
 }
 /** "Oda sesi" on or off (the speaker button, Efektler ve ses); for this visit only. */
 export function setRoomSound(on: boolean) {
@@ -397,22 +367,21 @@ export const hasOpener = (roomId: string) => openers.has(roomId);
 
 // --- App lifecycle ---------------------------------------------------------------------------------------
 /**
- * Background never ends the session or touches the mic setting (micWant). On iPhone the mic is quiet meanwhile (micAway). With an engine that can't play audio in the
+ * Background never ends the session or touches the mic setting. With an engine that can't play audio in the
  * background, audio pauses until the app is back (shown as such, never as "connected and talking").
  */
 export function onAppState(next: 'active' | 'background') {
   const s = state.session;
   if (!s || s.status === 'ended' || s.appState === next) return;
   if (next === 'background') {
-    patchSession({ appState: 'background', audioSuspended: !engine.capabilities.backgroundAudio, micAway: engine.capabilities.mutesAway === true });
+    patchSession({ appState: 'background', audioSuspended: !engine.capabilities.backgroundAudio });
     // The OS may end the process while in the background: keep the room on disk for a safe reconnect.
     persist({ roomId: s.roomId, title: s.title });
-    retryAway();
     return;
   }
   const wasSuspended = s.audioSuspended;
   const callEnded = s.interruption === 'call_ended';
-  patchSession({ appState: 'active', audioSuspended: false, micAway: false, ...(callEnded ? { interruption: besides.size ? ('focus_loss' as const) : null } : null) });
+  patchSession({ appState: 'active', audioSuspended: false, ...(callEnded ? { interruption: besides.size ? ('focus_loss' as const) : null } : null) });
   if (callEnded) tellCallEnded();
   // Back from the background the phone may play the voices at full again (Android restarts its audio): the
   // chosen volume is given once more, 0 while "Oda sesi" is off.
@@ -421,8 +390,8 @@ export function onAppState(next: 'active' | 'background') {
   setTimeout(resyncVolume, 1500);
   if (wasSuspended) notify('Uygulama arka plandayken oda sesi durdu.', 'warn');
   if (!isOnline()) lostConnection();
-  // Dropped for good while away: back in the app it tries again without waiting for a tap.
-  else if (s.status === 'disconnected') retryNow();
+  // Dropped while away: back in the app it tries again at once, without a tap or the next try's wait.
+  else if (s.status === 'disconnected' || s.status === 'reconnecting') retryNow();
 }
 
 // --- Network and reconnection ----------------------------------------------------------------------------
@@ -441,13 +410,26 @@ function scheduleRetry() {
   if (delay === undefined) {
     patchSession({ status: 'disconnected' });
     notify('Oda bağlantısı kurulamadı.', 'warn');
-    retryAway();
+    keepTrying();
     return;
   }
   retryTimer = setTimeout(() => {
     retryTimer = undefined;
     tryReconnect();
   }, delay);
+}
+/**
+ * The room stays open, so it never gives up (owners, 30 Dec 2026: a room dropped in the background stayed dropped until
+ * the app was opened). Shown as disconnected meanwhile: each try is quiet, and the join itself brings the session back.
+ */
+function keepTrying() {
+  stopRetry();
+  retryTimer = setTimeout(() => {
+    retryTimer = undefined;
+    if (state.session?.status !== 'disconnected') return;
+    if (engine.reconnect() && !engine.capabilities.reportsState) return engineEvent(state.session.roomId, { type: 'connected' });
+    keepTrying();
+  }, SLOW_RETRY_MS);
 }
 function tryReconnect() {
   const s = state.session;
@@ -461,19 +443,6 @@ function tryReconnect() {
   }
   patchSession({ status: 'reconnecting', reconnectAttempt: s.reconnectAttempt + 1 });
   scheduleRetry();
-}
-/** Given up and away from the app: the same room is tried slowly until it is back or the phone lets go of it (syncRest). */
-function retryAway() {
-  const s = state.session;
-  if (!s || s.status !== 'disconnected' || s.appState !== 'background' || resting) return;
-  stopRetry();
-  retryTimer = setTimeout(() => {
-    retryTimer = undefined;
-    if (engine.reconnect() && !engine.capabilities.reportsState) {
-      patchSession({ status: 'connected', reconnectAttempt: 0 });
-      if (s.everConnected) notify('Oda bağlantısı yeniden kuruldu.');
-    } else retryAway();
-  }, AWAY_RETRY_MS);
 }
 /** Called when the device's realtime connection goes down or comes back. */
 export function onNetwork(up: boolean) {
@@ -570,7 +539,7 @@ export function phoneCall(active: boolean) {
   tellCallEnded();
 }
 function tellCallEnded() {
-  if (micSending(state.session)) notify('Arama bitti; mikrofonun yeniden açık.');
+  if (micSending(state.session)) notify('Mikrofonun yeniden açık.');
 }
 /**
  * I listen to something beside the room for a moment (a voice message, here or in another app: lib/other-sound). The room
@@ -655,7 +624,7 @@ function resyncVolume() {
   syncVolume();
 }
 /** My camera in the room (a Video layout's camera seat): the room screen decides when; only a real engine sends it. */
-export const setRoomCamera = (on: boolean) => engine.setCamera?.(on);
+export const setRoomCamera = (on: boolean, hd = false) => engine.setCamera?.(on, hd);
 /**
  * A 1v1 call (lib/call-media) holds the room instead of ending it: I stay in the room (its screen takes me off my
  * mic to the Balkon and says so) while its voices go quiet on this phone, and my mic in it is off. When the call
@@ -677,9 +646,6 @@ export function resetSession() {
   volume = 1;
   played = -1;
   stopTimers();
-  clearTimeout(restTimer);
-  restTimer = undefined;
-  resting = false;
   pendingLeave = null;
   openers.clear();
   persist = () => {};

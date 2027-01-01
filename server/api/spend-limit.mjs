@@ -65,6 +65,12 @@ export async function limitRefusal(c, uid, amount) {
   });
 }
 
+/** Whether `x` (an SQL expression) could spend `amount` more today (limitRefusal, without its row lock): for picking people, never for a spend. */
+export const underLimitSql = (x, amount) =>
+  SPEND_LIMITS && amount > 0
+    ? `NOT EXISTS (SELECT 1 FROM (SELECT ${STATE} FROM spend_limits WHERE user_id = ${x}) sl WHERE sl.lim IS NOT NULL AND sl.spent + ${Number(amount)} > sl.lim)`
+    : 'true';
+
 /**
  * Inside a coin spend, before anything moves (the account row is locked): refuses `amount` past today's limit
  * (limitRefusal). Nothing is written, so a caller that ends a call on a refusal can go on with its transaction.

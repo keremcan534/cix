@@ -145,6 +145,32 @@ describe('odanın saati', () => {
     assert.doesNotMatch(src, /\.list\.map\(\(r\)|shown\.list|music\.list/, 'başkalarının satırları pencereye girmez');
   });
 
+  // Owners, 31 Dec 2026: "liste çok az görünüyor ... ses çubuklarını da daraltıp açabilelim".
+  test('müzik penceresinde yer listenin: telefon sesi başlıkta simge, ses çubukları kapalı açılır', () => {
+    const read = (f: string) => fs.readFileSync(path.resolve(import.meta.dirname, '../src/components/room', f), 'utf8');
+    const src = read('room-music.tsx');
+    const phone = read('phone-sound.tsx');
+    // The phone's button is in the head beside "Müzik ekle", and says what the row said, lit while the sound goes.
+    assert.match(src, /<PhoneSoundButton room=\{room\}[\s\S]{0,200}accessibilityLabel="Müzik ekle"/);
+    assert.match(phone, /accessibilityLabel=\{on \? 'Telefonunun sesi odaya gidiyor' : 'Telefonunda çalanı odaya ver'\}/);
+    assert.match(phone, /style=\{\[s\.headBtn, on && s\.headBtnOn\]\}/);
+    // The line with "Durdur" takes room only while it goes; where the phone can't do it, no button.
+    assert.match(phone, /export function PhoneSoundLine[\s\S]{0,200}if \(!on\) return null;/);
+    assert.match(phone, /export function PhoneSoundButton[\s\S]{0,120}if \(!phoneSoundAvailable\(\)\) return null;/);
+    // Android and iPhone get the same window (owners, 31 Dec 2026); only the phone's module decides the button.
+    assert.doesNotMatch(src.slice(src.indexOf('export function LiveMusicSheet'), src.indexOf('const lengthOf')), /Platform\.OS/);
+    assert.doesNotMatch(phone, /Platform\.OS/);
+    const cfg = path.resolve(import.meta.dirname, '../modules/similar-phone-sound/expo-module.config.json');
+    assert.deepEqual(JSON.parse(fs.readFileSync(cfg, 'utf8')).platforms, ['android']);
+    // Closed at first and again each time the sheet opens (iPhone keeps a closed sheet's state).
+    assert.match(src, /const \[volumes, setVolumes\] = useState\(false\);/);
+    assert.match(src, /if \(was !== visible\) \{\n\s+setWas\(visible\);\n\s+setVolumes\(false\);/);
+    assert.match(src, /\{volumes && \(\n\s+<>\n\s+<View style=\{s\.volumeTight\}>\{inRoom\}<\/View>\n\s+<View style=\{s\.volumeTight\}>\{here\}<\/View>\n\s+<View style=\{s\.volumeTight\}>\{voices\}<\/View>/);
+    // Silent on this phone shows on the button, so nobody forgets it.
+    assert.match(src, /const silent = level === 0;/);
+    assert.match(src, /name=\{silent \? 'volume-mute' : 'volume-high'\}/);
+  });
+
   test('arama Türkçe harfleri ayırt etmez; ad, sanatçı ya da ekleyende arar', async () => {
     const { matchTrack } = await music();
     const t = { title: 'Şarkı İçin', artist: 'Işık Grubu', byName: 'Deniz' };

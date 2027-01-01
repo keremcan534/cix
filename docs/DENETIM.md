@@ -834,7 +834,6 @@ efektler aynı. Sunucuda değişiklik yok.
 
 | Ne | Önce | Şimdi |
 |---|---|---|
-| Oda açıkken cebe atılan telefonda internet gidince | Oda sessizken de telefonu saatlerce uyanık tutuyordu; 5 denemeden sonra da kendiliğinden bir daha denemiyordu | 30 saniyede bir yeniden dener; 10 dakika bağlantı gelmezse sesi bırakır, telefon uyuyabilir; uygulamaya dönünce kendiliğinden bağlanır (`lib/room-session` `AWAY_REST_MS`) |
 | Sesli mesajlar (sohbet, aile, profil) | Ekrana gelen her sesli mesaj, dinlenmese de kendi oynatıcısını açıyor, dosyasını indiriyor ve saniyede 2 kez uyanıyordu | Oynatıcı ancak basınca açılır; dinlenip bitenlerden yalnız sonuncusu açık kalır (`lib/clip-player`) |
 | Masa oyunu sesleri | Bir kez oynanınca bütün sesler uygulama kapanana kadar açık kalıyordu | Son sesten 1 dakika sonra kapanır; oyuna dönünce yeniden açılır (`lib/table-sound`) |
 | Odada geçen dakika | Arka planda her dakika kaydediliyor, her kayıt bütün ekranı yeniden hesaplatıyordu | Arka planda biriktirilir, 15 dakikada bir ve dönünce yazılır; dakika kaybolmaz (`lib/room-minutes`) |
@@ -860,9 +859,12 @@ basılmadan; eski ve yeni sırayla):
 Yeni sürümde basılan mesaj çaldı, ikincisine basınca birincisi durdu ve yeri korundu. Sohbete 25 kez girip çıkınca bellek
 271 MB'a kadar çıktı; toplama yapılınca başlangıca döndü (223 → 215 MB): birikme yok.
 
-**Ölçülemeyen:** bu bilgisayarda ses sunucusu yok; gerçek sesli odadaki değişiklikler (bağlantısız kalan oda, konuşma
-halkaları, dakikalar, Dans Pisti) testlerle doğrulandı, ölçülmedi. Anlar'ın alt işareti emülatörde iki sürümde de ekranı
+**Ölçülemeyen:** bu bilgisayarda ses sunucusu yok; gerçek sesli odadaki değişiklikler (konuşma halkaları, dakikalar,
+Dans Pisti) testlerle doğrulandı, ölçülmedi. Anlar'ın alt işareti emülatörde iki sürümde de ekranı
 çizdirmedi: orada ölçülebilir kazanç yok. Gerçek telefonda pil ölçülmedi, yüzde verilmiyor.
+
+**Bilerek böyle (sahipler, 30 Aralık 2026):** oda açıkken telefon uyumaz; bağlantı kopunca oda 10 saniyede bir denemeyi
+bırakmaz ([`CANLI_ODA.md`](CANLI_ODA.md)). Uzun süre bağlantısız kalan açık oda bu yüzden pil harcamayı sürdürür.
 
 **Dokunulmayan:** uygulama ekrandayken ilk dokunuştan sonra React Native ana akışı her karede (saniyede ~60 kez) uyandırır;
 kendi düzeni, arka planda durur. Bilinen küçükler: gürültü engelleme modeli telefon yavaş bulunsa da yüklü kalıyor
@@ -966,7 +968,7 @@ Mesajlar'daki "Yalnızca samimi kişilerden bildirim al" seçeneği herkeste aç
 
 ## Global hediye (19 Kasım 2026, Güncelleme 7 madde 12)
 
-Yöneticinin "Global" işaretlediği pahalı hediye (en az 300.000 jeton) gönderilince gönderenin ülkesindeki bütün odalarda
+Yöneticinin "Global" işaretlediği pahalı hediye (en az 300.000 jeton) gönderilince, ülke ayrımı olmadan, bütün odalarda
 adlarıyla duyurulur ([`HEDIYE_YONETIMI.md`](HEDIYE_YONETIMI.md) › Global hediye).
 
 - **Moderasyon (siz: bilin):** gönderenin ve alıcının adı bütün platformda görünür; alıcı buna onay vermedi. Biri bunu

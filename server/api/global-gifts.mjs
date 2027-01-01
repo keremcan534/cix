@@ -1,6 +1,6 @@
 // Global hediye (Güncelleme 7, item 12; docs/HEDIYE_YONETIMI.md "Global hediye"): a gift the admins marked global in
-// Yönetim › Hediyeler (custom_gifts.global, 102) is told, once its send is paid, to everyone with the app open in the
-// sender's country: a banner on top of the room they are in and a line in its chat ("Kaan → Artemis'e 🚀 Roket
+// Yönetim › Hediyeler (custom_gifts.global, 102) is told, once its send is paid, to everyone with the app open,
+// in whatever country: a banner on top of the room they are in and a line in its chat ("Kaan → Artemis'e 🚀 Roket
 // gönderdi"). Its animation plays there too, without sound (`fx`, owners 2 Dec 2026; Canlı ayarlar global_gift_fx_on).
 //
 // Which gift may be global: one of at least Canlı ayarlar › Global hediye › "en düşük fiyat" (global_gift_min_price,
@@ -11,13 +11,14 @@
 // global (globalNow): no banner, no `global` in the catalog.
 //
 // Who hears it: the live lines opened with ?global=1 (live-line.mjs lineGlobal; an older app's line never asks, since
-// it would take an unknown event for "read everything again") whose owner's profile country (profile_extras.country,
-// none counts as TR) is the sender's, and who isn't in a block either way with the sender or the receiver. Each of
+// it would take an unknown event for "read everything again") whose owner isn't in a block either way with the sender
+// or the receiver. Every country, since the app is one place for all of them (owners, 31 Dec 2026; until then only the
+// sender's own country heard it). Each of
 // the two may choose in Gizlilik "Adım genel duyurularda görünmesin" (privacy.mjs globalHideName): then no id, name or
 // photo goes out for them (the phones write "Bir kullanıcı"). Only a paid send (POST /api/gifts/send) in an open
 // server room is announced, never a replay of one; a send from a one-to-one chat, a profile, the family chat or Anlar
 // is a gift between two people and stays between them (only the room's gift sheet shows the Global badge and shelf;
-// the review of Güncelleme 7). Çantam's free gifts aren't announced (backpack.mjs).
+// the review of Güncelleme 7). A global gift sent from Çantam is announced too (backpack.mjs).
 //
 // Which room it names: the room only when anyone could see that the two are in it. Not a room for its members only
 // (room_type 'private') or one with a password, not a resting room, and not when the sender or the receiver turned
@@ -95,13 +96,12 @@ export async function announceGlobalGift({ sender, to, gift, count, eventId, roo
     // As Postgres writes them, so the merge key and the lookups below match.
     sender = String(sender).toLowerCase();
     to = String(to).toLowerCase();
-    // A test account's gift (crew-rule.mjs) is no news for the country.
+    // A test account's gift (crew-rule.mjs) isn't announced.
     if (await isCrew(db, sender)) return;
     const [people, room] = await Promise.all([
       db.query(
-        `SELECT u.id, u.name, u.avatar_url, coalesce(p.global_hide_name, false) AS hide, coalesce(p.show_current_room, true) AS shows_room,
-                coalesce(x.country, 'TR') AS country
-           FROM users u LEFT JOIN privacy_settings p ON p.user_id = u.id LEFT JOIN profile_extras x ON x.user_id = u.id
+        `SELECT u.id, u.name, u.avatar_url, coalesce(p.global_hide_name, false) AS hide, coalesce(p.show_current_room, true) AS shows_room
+           FROM users u LEFT JOIN privacy_settings p ON p.user_id = u.id
           WHERE u.id = ANY($1::uuid[])`,
         [[sender, to]],
       ),
@@ -120,7 +120,6 @@ export async function announceGlobalGift({ sender, to, gift, count, eventId, roo
       at: Date.now(),
       sender,
       to,
-      country: a.country,
       roomId: r.id,
       event: {
         type: 'global_gift',
@@ -171,16 +170,15 @@ function pump() {
     });
 }
 
-/** To the lines that asked for global gifts whose owner is of the sender's country and in no block with either. */
+/** To the lines that asked for global gifts whose owner is in no block with either. */
 async function deliver(item) {
   const ids = globalListeners();
   if (!ids.length) return;
   const r = await db.query(
-    `SELECT x.id, EXISTS (SELECT 1 FROM room_presence rp WHERE rp.identity = x.id::text AND rp.room = $4) AS there
-       FROM unnest($1::uuid[]) AS x(id) LEFT JOIN profile_extras p ON p.user_id = x.id
-      WHERE coalesce(p.country, 'TR') = $2
-        AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker = x.id AND b.blocked = ANY($3::uuid[])) OR (b.blocked = x.id AND b.blocker = ANY($3::uuid[])))`,
-    [ids, item.country, [item.sender, item.to], `oda-${item.roomId}`],
+    `SELECT x.id, EXISTS (SELECT 1 FROM room_presence rp WHERE rp.identity = x.id::text AND rp.room = $3) AS there
+       FROM unnest($1::uuid[]) AS x(id)
+      WHERE NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker = x.id AND b.blocked = ANY($2::uuid[])) OR (b.blocked = x.id AND b.blocker = ANY($2::uuid[])))`,
+    [ids, [item.sender, item.to], `oda-${item.roomId}`],
   );
   // The photo and the icon at the address phones load them (core.mjs filesOut), like every HTTP answer.
   const fx = live().globalGiftFxOn === 1;

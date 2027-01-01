@@ -18,7 +18,7 @@ import { showAlert } from '@/lib/alert';
 import { raw, shown } from '@/lib/i18n';
 import { applyServerUser, message, once } from '@/lib/live';
 import * as fam from '@/lib/live/family';
-import { LANGUAGE_OPTIONS } from '@/lib/profile-more';
+import { LANGUAGE_OPTIONS, languageName } from '@/lib/profile-more';
 import { makeStyles, useTheme } from '@/theme';
 
 const fmt = (n: number) => n.toLocaleString('tr-TR');
@@ -118,7 +118,7 @@ export function FoundFamily({ price: shownPrice, onBack, onDone }: { price: numb
           <Field label="Ailenin dili">
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
               {LANGUAGE_OPTIONS.map((l) => (
-                <Chip key={l} label={shown(l)} on={language === l} onPress={() => setLanguage(l)} />
+                <Chip key={l} label={languageName(l)} on={language === l} onPress={() => setLanguage(l)} />
               ))}
             </ScrollView>
           </Field>

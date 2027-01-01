@@ -146,7 +146,21 @@ describe('Global hediye', () => {
     assert.equal((await ok(update({ id: 'c6', global: true }), 'yine global')).gift.global, true);
   });
 
-  test('duyuru: yalnız yeni uygulamanın hattına, gönderenin ülkesine, engelsiz olanlara; tekrar gönderim duyurulmaz; ad gizlenebilir', async () => {
+  test('Çantam’dan atılan global hediye de duyurulur', async () => {
+    const [owner, sender, watcher] = [await h.signUp('Çanta Odası'), await h.signUp('Çantadan Atan'), await h.signUp('Bakan')];
+    const room = (await ok(call('POST', '/api/rooms', { title: 'Çanta' }, owner.session), 'oda')).room;
+    await q("INSERT INTO backpack_moves (user_id, gift_id, delta, source, ref) VALUES ($1, 'c6', 1, 'wind', $2)", [sender.user.id, rnd()]);
+    await q("INSERT INTO backpack_items (user_id, gift_id, count) VALUES ($1, 'c6', 1)", [sender.user.id]);
+    const line = await open(watcher.session);
+    try {
+      await ok(call('POST', '/api/backpack/send', { to: owner.user.id, giftId: 'c6', count: 1, room: room.id, ref: rnd() }, sender.session), 'çantadan');
+      assert.match(JSON.stringify(await line.next('global_gift')), /"c6"/);
+    } finally {
+      line.close();
+    }
+  });
+
+  test('duyuru: yalnız yeni uygulamanın hattına, hangi ülkeden olursa olsun herkese, engelsiz olanlara; tekrar gönderim duyurulmaz; ad gizlenebilir', async () => {
     await setLive({ global_gift_gap_seconds: 0 });
     const owner = await h.signUp('Oda Sahibi');
     const room = (await ok(call('POST', '/api/rooms', { title: `Gece ${rnd().slice(0, 4)}` }, owner.session), 'oda')).room;
@@ -188,7 +202,8 @@ describe('Global hediye', () => {
     assert.deepEqual(bare(await own.next('global_gift')), event);
     // Written to every line in one go: the others had it by now, if they were to.
     assert.deepEqual(await old.globalsSoFar(), [], 'eski uygulamanın hattı');
-    assert.deepEqual(await de.globalsSoFar(), [], 'başka ülke');
+    // Another country hears it too, with its animation (owners, 31 Dec 2026).
+    assert.deepEqual(bare(await de.next('global_gift')), event);
     assert.deepEqual(await b1.globalsSoFar(), [], 'göndereni engelleyen');
     assert.deepEqual(await b2.globalsSoFar(), [], 'alıcının engellediği');
 
@@ -228,11 +243,13 @@ describe('Global hediye', () => {
     const anon = await w.next('global_gift');
     assert.deepEqual([anon.from, anon.to.name, anon.room], [{ id: null, name: null, avatar: null }, 'Artemis', null]);
 
-    // The sender in Germany: Germany hears it, Turkey doesn't.
-    await ok(call('PATCH', '/api/me/extras', { country: 'DE' }, kaan.session), 'gönderen ülke');
-    await ok(send(rnd()), 'almanya');
-    assert.equal((await de.next('global_gift')).gift.id, 'c6');
-    assert.deepEqual(await w.globalsSoFar(), [], 'türkiye duymaz');
+    // The sender in Azerbaijan: Turkey and Germany hear it.
+    await ok(call('PATCH', '/api/me/extras', { country: 'AZ' }, kaan.session), 'gönderen ülke');
+    const fromAz = rnd();
+    await ok(send(fromAz), 'azerbaycan');
+    const azId = await eventOf(kaan.user.id, fromAz);
+    assert.equal((await w.next('global_gift')).id, azId, 'türkiye duyar');
+    assert.ok((await de.globalsSoFar()).some((e) => e.id === azId), 'almanya duyar');
     await ok(call('PATCH', '/api/me/extras', { country: null }, kaan.session), 'ülke boş: TR');
 
     // A photo goes out at the address phones load it (core.mjs filesOut), not the storage's own; an admin's gift with

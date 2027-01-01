@@ -1,6 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as ImagePicker from 'expo-image-picker';
-import { useKeepAwake } from 'expo-keep-awake';
 import { type Href } from 'expo-router';
 import { router } from '@/lib/router';
 import * as ScreenCapture from 'expo-screen-capture';
@@ -8,6 +7,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { Keyboard, Platform, Pressable, View, useWindowDimensions, type HostInstance } from 'react-native';
 import { KeyboardAvoid } from '@/components/keyboard-avoid';
 import { useKeyboardOpen } from '@/lib/keyboard-open';
+import { useKeepScreenOn } from '@/lib/keep-awake-focus';
 import { sheetSpace, steadyBox, steadyNext } from '@/lib/room-split';
 import { RoomSheetSpace } from '@/lib/sheet-space';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -102,6 +102,8 @@ import { topThreeKey } from '@/lib/room-contrib';
 import { InboxSheet, useInboxUnread } from '@/components/room/inbox-sheet';
 import { LayoutPickerSheet } from '@/components/room/layout-picker';
 import { RoomScreen } from '@/components/room/room-screen';
+import { hdCamera } from '@/data/room-layouts';
+import { FullCamera } from '@/components/room/full-camera';
 import { StageBackdrop } from '@/components/room/stage-backdrop';
 import { DanceBackdrop, DanceStage, type FloorNow } from '@/components/room/dance-floor';
 import { DanceSheet } from '@/components/room/dance-sheet';
@@ -375,7 +377,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const isOwn = id === 'yeni';
   // The screen never dims or locks while I'm in a room (owners, 11 Dec 2026: "hiç kapanmaması lazım"); leaving the room
   // lets the phone's own sleep time count again.
-  useKeepAwake('oda');
+  useKeepScreenOn('oda');
   // A room on our server (live mode, lib/live): real people only, no demo bots or demo gifts.
   const real = isLiveRoom(id);
   // While it is on screen, its own news shows no push banner (lib/open-chat quietInApp).
@@ -1260,25 +1262,33 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const toggleCam = async () => {
     if (devicesBusy()) return;
     if (!camOn && !(await cameraAllowed())) return;
-    setCamOn((c) => !c);
+    // Off the camera seat, or in a call, while the phone asked: a later seat must not start with the camera on.
+    if (!camOn && (!camSeat.current || getMedia().call)) return;
+    setCamOn(!camOn);
     addMsg({ system: true, text: camOn ? `${ME.name} kamerasını kapattı` : `📹 ${ME.name} kamerasını açtı` });
   };
-  // A video seat (görüntülü yuva) of the active layout turns the camera on; leaving it, or a layout without
-  // that slot, switches the camera off in the same render.
+  // A video seat (görüntülü yuva) only lets its holder turn their camera on (their own press; owners,
+  // 1 Jan 2027: it opened by itself on whoever came to such a seat). Leaving it, or a layout without that slot,
+  // switches the camera off in the same render.
   const camAllowed = mySeat >= 0 && layout?.layoutSchema.slots.find((x) => x.index === mySeat)?.kind === 'video';
   const [sawCamAllowed, setSawCamAllowed] = useState(camAllowed);
   if (camAllowed !== sawCamAllowed) {
     setSawCamAllowed(camAllowed);
     if (!camAllowed) setCamOn(false);
   }
+  const camSeat = useRef(false);
+  useEffect(() => {
+    camSeat.current = camAllowed;
+  }, [camAllowed]);
   // Server room: my camera goes out from a camera seat while the room is on screen and the app in front (a 1v1 call
   // takes it); every live camera fills its seat's tile (lib/live/room-cams).
   const roomCams = useRoomCams();
   const camOf = (uid: string | null) => (real && uid ? (roomCams.get(uid === 'me' ? 'me' : (toServer(uid) ?? '')) ?? null) : null);
+  const camHd = hdCamera(layout);
   const camLive = real && full && camOn && camAllowed && !callActive && session?.appState !== 'background';
   useEffect(() => {
-    if (real) setRoomCamera(camLive);
-  }, [real, camLive]);
+    if (real) setRoomCamera(camLive, camHd);
+  }, [real, camLive, camHd]);
   useEffect(() => () => void (real && setRoomCamera(false)), [real]);
   const seatedKey = [...seatedOthers, bossId && bossId !== 'me' ? bossId : ''].join(',');
   // Balkon: people in the room who are not on a mic (from the presence model, never a separate list).
@@ -1473,7 +1483,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     // The room's add-line and the alert read the latest state each time (as the effects above).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, real]);
-  // Global hediye (lib/live/global-gift): a global gift sent in another room of my country gets a line here, and its animation.
+  // Global hediye (lib/live/global-gift): a global gift sent in another room gets a line here, and its animation.
   useGlobalGiftLines(id, blocked, addMsg, playAwayGift);
   // Room staff's timed mutes (server room only); the note shows on my screen.
   const roomMute = useRoomMute(id, myRole === 'owner', (text) => {
@@ -1697,19 +1707,9 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     const t = nowMs();
     fxStage.set((st) => resumeCue(st, t));
   };
-  // Taking a video seat turns the camera on (after the permission prompt on phones).
+  // On a video seat: how to turn the camera on.
   useEffect(() => {
-    if (!camAllowed || getMedia().call) return;
-    let live = true;
-    (Platform.OS === 'web' ? Promise.resolve(true) : ImagePicker.requestCameraPermissionsAsync().then((p) => p.granted)).then((ok) => {
-      if (!live) return;
-      if (!ok) return addMsg({ system: true, text: '📹 Kamera izni verilmedi; koltukta sesli devam ediyorsun.' });
-      setCamOn(true);
-      addMsg({ system: true, text: `📹 Video koltuğuna çıktın, ${ME.name} kamerasını açtı` });
-    });
-    return () => {
-      live = false;
-    };
+    if (camAllowed && !getMedia().call) addMsg({ system: true, text: '📹 Kameralı koltuktasın, kameran kapalı. Açmak için koltuğundaki kamera simgesine dokun.' });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [camAllowed]);
   useEffect(() => {
@@ -4534,10 +4534,13 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
           layout={layout}
           width={win.width}
           face={f.face}
+          tile={f.tile}
           seats={allSeats}
           pkRoom={theme === 'pk'}
           cameraOf={(uid) => (uid === 'me' ? camOn : !!camOf(uid))}
           videoOf={camOf}
+          onSeat={pressSeat}
+          onCamera={() => void toggleCam()}
           onBeauty={beautyOffered ? () => setBeautyOpen(true) : undefined}
           top={stageTop({ boss: bossOn, boards, layout: true })}
           bonded={(a, b) => !!bondParts(roomBonds, allSeats, a, { index: b, gap: 0 }, undefined, linkCouples).line}
@@ -4592,12 +4595,15 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     real && dance && liveMusic && nowMusic?.track.bpm && !offline && !metaVideo && !liveDjNames.length && !strip && !teamPk && !typing && !settings.effectsOff
       ? { dance, track: nowMusic.track, music: liveMusic, paused: nowMusic.paused }
       : null;
+  // Tam ekran: the camera seat's picture is the room's back.
+  const fullCam = layout?.layoutSchema.tile === 'full' && !teamPk ? camOf(allSeats[0]) : null;
   const floorHold = !visible || underWindow || emojiOpen || !!entryMedia || bigFx;
   return (
     <RoomRoot sheetSpace={sheetRoom}>
       <StageBackdrop theme={theme} background={look.stage} freeId={look.freeId} />
       {floorNow && !danceSmall && <DanceBackdrop floor={floorNow} still={settings.reduceMotion} hold={floorHold} plain={settings.lowData} />}
       {real && <EventThemeLayer event={centreEvents?.running ?? null} />}
+      {fullCam && <FullCamera track={fullCam} mirror={allSeats[0] === 'me'} />}
       {/* A gift's video marked to play here (Yönetim › Hediyeler › Oynatma katmanı): over the background, under the mics and chat. */}
       <StageFx stage={fxStage} muted={fxMuted} still={settings.reduceMotion} lite={settings.lowData} onDone={closeCue} layer="back" />
 

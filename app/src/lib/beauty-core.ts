@@ -126,6 +126,8 @@ export type BeautyState = {
   look: LookId | null;
   /** The strength each look was left at. */
   strengths: Partial<Record<LookId, number>>;
+  /** The strength each ready set was left at, once its slider was moved. */
+  sets?: Partial<Record<SetId, number>>;
 };
 export const EMPTY: BeautyState = { values: {}, look: null, strengths: {} };
 
@@ -171,6 +173,17 @@ export function setOf(s: BeautyState): { id: SetId; strength: number } | null {
       if (Math.round((x.values.smooth * k) / 100) === smooth && sameValues(withSet(s, x.id, k).values, s.values)) return { id: x.id, strength: k };
   return null;
 }
+/** A ready set from its slider: the strength stays the set's own. At 0 it is forgotten, or a tap on the set would show nothing. */
+export function withSetStrength(s: BeautyState, id: SetId, v: number): BeautyState {
+  const n = Math.max(0, Math.min(100, Math.round(Number.isFinite(v) ? v : 100)));
+  const { [id]: _was, ...rest } = s.sets ?? {};
+  return { ...withSet(s, id, n), sets: n === 0 ? rest : { ...rest, [id]: n } };
+}
+/** How strong a tap puts a set on: as it was left (one kept before `sets` was: as it is on now), else as it is listed. */
+export const setStrength = (s: BeautyState, id: SetId): number => {
+  const on = setOf(s);
+  return s.sets?.[id] ?? (on?.id === id ? on.strength : 100);
+};
 export const nothingOn = (s: BeautyState) => Object.keys(s.values).length === 0 && !s.look;
 
 /** Before the first choice: women keep a light, natural touch (they had "Hafif" on by default), everyone else has none. */
@@ -186,7 +199,7 @@ export function fromOldLevel(raw: string | null): BeautyState | null {
 export function parseState(raw: string | null): BeautyState | null {
   if (!raw) return null;
   try {
-    const o = JSON.parse(raw) as { values?: Record<string, unknown>; look?: unknown; strengths?: Record<string, unknown> } | null;
+    const o = JSON.parse(raw) as { values?: Record<string, unknown>; look?: unknown; strengths?: Record<string, unknown>; sets?: Record<string, unknown> } | null;
     if (!o || typeof o !== 'object') return null;
     let s = EMPTY;
     for (const i of ITEMS) {
@@ -196,6 +209,10 @@ export function parseState(raw: string | null): BeautyState | null {
     for (const l of LOOKS) {
       const v = o.strengths?.[l.id];
       if (typeof v === 'number') s = withLookStrength(s, l.id, v);
+    }
+    for (const x of SETS) {
+      const v = o.sets?.[x.id];
+      if (typeof v === 'number' && v >= 1 && v <= 100) s = { ...s, sets: { ...s.sets, [x.id]: Math.round(v) } };
     }
     return withLook(s, typeof o.look === 'string' ? (lookOf(o.look)?.id ?? null) : null);
   } catch {

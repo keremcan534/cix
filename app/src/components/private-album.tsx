@@ -3,13 +3,13 @@
 // else's: how many photos it holds and its price, a button that opens it (coins become their diamonds, as a gift's),
 // then the photos, for good. Live mode only; nothing shows when there is nothing to show (lib/private-album-core).
 import Ionicons from '@expo/vector-icons/Ionicons';
-import * as ImagePicker from 'expo-image-picker';
 import { router } from '@/lib/router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useCallback, useEffect, useState } from 'react';
 import { Image, Pressable, ScrollView, View } from 'react-native';
 
 import { CardHead, PCard } from '@/components/profile-design';
+import { usePhotoPicker } from '@/components/photo-picker';
 import { PhotoViewer } from '@/components/photo-viewer';
 import { Text } from '@/components/text';
 import { Button } from '@/components/ui';
@@ -29,6 +29,7 @@ export function PrivateAlbumCard({ serverId, ownerName }: { serverId: string; ow
   const s = useS();
   const { glass } = useTheme();
   const [album, setAlbum] = useState<PrivateAlbum | null>(null);
+  const photo = usePhotoPicker();
   const [busy, setBusy] = useState(false);
   const [viewing, setViewing] = useState<string | null>(null);
   const reload = useCallback(() => {
@@ -78,11 +79,11 @@ export function PrivateAlbumCard({ serverId, ownerName }: { serverId: string; ow
 
   const add = async () => {
     if (busy) return;
-    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.9 });
-    if (res.canceled || !res.assets[0]) return;
+    const picked = await photo.pick({ quality: 0.9 });
+    if (!picked) return;
     setBusy(true);
     try {
-      setAlbum(await addPrivatePhoto(res.assets[0]));
+      setAlbum(await addPrivatePhoto(picked));
       successHaptic();
     } catch (e) {
       errorHaptic();
@@ -119,6 +120,7 @@ export function PrivateAlbumCard({ serverId, ownerName }: { serverId: string; ow
 
   return (
     <PCard style={{ gap: 12 }}>
+      {photo.sheet}
       <CardHead icon={show === 'locked' ? 'lock-closed' : 'sparkles'} tone="pink" small title={show === 'mine' ? `Özel albüm · ${album.count}/${album.max}` : 'Özel albüm'} sub={sub} />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -14 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 14 }}>
         {show === 'mine' && album.can && album.count < album.max && (

@@ -110,6 +110,9 @@ export function signInOf(e = env, cap = smsPerHourOf(e)) {
  * decode the tokens with (the Play purchases one). Here, not in device-env.mjs, so this light module stays light.
  */
 export const integrityOn = (s = live(), e = env) => Number(s.integrityOn) === 1 && !!e.GOOGLE_SERVICE_ACCOUNT;
+/** Sıfırlanan telefon (device-marks.mjs): the mark Google keeps for a banned Android, Apple for a banned iPhone. */
+export const androidMarkOn = (s = live(), e = env) => Number(s.androidMarkOn) === 1 && !!e.GOOGLE_SERVICE_ACCOUNT;
+export const iosMarkOn = (s = live(), e = env) => Number(s.iosMarkOn) === 1 && !!(e.DEVICECHECK_KEY_B64 && e.DEVICECHECK_KEY_ID && e.APNS_TEAM_ID);
 
 const off = (name) => ENV_OFF.has(name) || live().featuresOff.has(name);
 
@@ -151,6 +154,7 @@ export const configRoutes = {
     // such field (or a server without it) shows nothing of it; never on an iPhone (lucky.mjs luckyFor). games: the API games are on (Canlı ayarlar › API
     // oyunları games_on, game-providers.mjs), the same way. integrity: Android sign-ins ask Play for a token
     // (Canlı ayarlar › Cihaz güvenliği integrity_on with a service account, device-env.mjs); an older app ignores it.
-    return { minVersion, updateUrl, updateUrlIos: CONFIG.updateUrlIos, notice: s.notice, roomRules: s.roomRulesNotice, adminSite: s.adminSite, videoSeats: !!s.roomVideoOn, featuresOff: [...new Set([...CONFIG.featuresOff, ...s.featuresOff])], ...(s.luckyGiftsOn && !iphone ? { luckyGifts: true } : {}), ...(s.gamesOn ? { games: true } : {}), ...(integrityOn(s) ? { integrity: true } : {}), v: catalogV(s), ...signInOf(env, s.otpPerHour) };
+    // mark: sign-ins and app starts bring the phone's token for the ban mark (device-marks.mjs), Apple's or Google's.
+    return { minVersion, updateUrl, updateUrlIos: CONFIG.updateUrlIos, notice: s.notice, roomRules: s.roomRulesNotice, adminSite: s.adminSite, videoSeats: !!s.roomVideoOn, featuresOff: [...new Set([...CONFIG.featuresOff, ...s.featuresOff])], ...(s.luckyGiftsOn && !iphone ? { luckyGifts: true } : {}), ...(s.gamesOn ? { games: true } : {}), ...(integrityOn(s) ? { integrity: true } : {}), ...((iphone ? iosMarkOn(s) : androidMarkOn(s)) ? { mark: true } : {}), v: catalogV(s), ...signInOf(env, s.otpPerHour) };
   },
 };

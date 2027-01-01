@@ -8,12 +8,14 @@ import { everyGift } from '@/lib/live/catalog-live';
 import { MEDALS, NO_EXTRAS, PERSONALITY_TAGS, TITLES, type Medal, type ProfileExtras, type Title } from '@/data/profile';
 import type { ServerExtras, Showcase } from '@/lib/api';
 import { CONTACT_MESSAGE, checkText, contactRefusal } from '@/lib/contact-filter';
-import { raw } from '@/lib/i18n';
+import { raw, shown } from '@/lib/i18n';
 
 /** The same limits as the server (server/api/profile-rules.mjs EXTRA_LIMITS). */
 export const EXTRA_LIMITS = { heightMin: 120, heightMax: 230, weightMin: 30, weightMax: 250, job: 30, slogan: 80, languages: 5, tags: 5 } as const;
 /** The languages the form offers (server/api/profile-rules.mjs LANGUAGES). */
 export const LANGUAGE_OPTIONS = raw(['Türkçe', 'English', 'Deutsch', 'العربية', 'Français', 'Español', 'Русский', 'Azərbaycanca', 'Nederlands', 'Kurdî'] as const);
+/** A language as shown: Azerbaijani by the name the owners chose (1 Jan 2027). What is saved stays, for profiles and older versions. */
+export const languageName = (l: string) => (l === 'Azərbaycanca' ? raw('Azerbaycan Türkçesi') : shown(l));
 
 /** The server's extras as the profile screen shows them; nothing given is empty, never a sample value. */
 export function extrasFromServer(x: ServerExtras | null | undefined): ProfileExtras {

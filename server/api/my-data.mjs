@@ -793,7 +793,7 @@ export async function exportOf(c, uid) {
     voice: (await all('SELECT voice_url, voice_ms, voice_at FROM users WHERE id = $1 AND voice_url IS NOT NULL', (x) => ({ url: x.voice_url, ms: x.voice_ms, at: x.voice_at })))[0] ?? null,
   };
   const privacy = {
-    settings: (await all('SELECT profile_public, show_online, show_last_seen, show_current_room, dm_from, calls_from, invites_from, voice_calls, video_calls, message_push, push_close_only, auto_receive, auto_opener, auto_opener_seen, auto_send, profile_marks, marks_from, global_hide_name, silent_visit, vip_icon, vip_frame, discover_boost, updated_at FROM privacy_settings WHERE user_id = $1'))[0] ?? null,
+    settings: (await all('SELECT profile_public, show_online, show_last_seen, show_current_room, dm_from, calls_from, invites_from, voice_calls, video_calls, match_cards, message_push, push_close_only, auto_receive, auto_opener, auto_opener_seen, auto_send, profile_marks, marks_from, global_hide_name, silent_visit, vip_icon, vip_frame, discover_boost, updated_at FROM privacy_settings WHERE user_id = $1'))[0] ?? null,
     // Yakındakiler (nearby.mjs): my phone's last approximate location (the middle of a cell of about 5.5 km) and whether I hide my distance.
     nearby: (await all('SELECT lat, lon, located_at, hidden, moved_at, moves FROM user_nearby WHERE user_id = $1'))[0] ?? null,
     // Yükleme kaynağı (install-source.mjs): where Google Play said my install came from (an ad network, an invite …).

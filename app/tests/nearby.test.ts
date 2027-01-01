@@ -36,7 +36,7 @@ describe('Uzaklık yazısı', () => {
     assert.equal(cityDistanceText(shownDistance(city, { km: 10 })), '10 km içi');
     assert.equal(cityDistanceText(shownDistance(city, { km: 40 })), '40 km');
     assert.equal(cityDistanceText(shownDistance(null, { km: 20 })), '20 km');
-    assert.equal(cityDistanceText(shownDistance(city)), 'Aynı şehir');
+    assert.equal(cityDistanceText(shownDistance(city)), '50 km içi');
     assert.equal(cityDistanceText(shownDistance({ km: 10, sameCity: false })), '10 km', 'şehirler arası 10 km eskisi gibi');
     assert.equal(cityDistanceText(shownDistance(null)), null);
   });

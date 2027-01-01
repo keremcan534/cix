@@ -15,6 +15,7 @@ import { AppState, Linking, Modal, Platform, Pressable, View } from 'react-nativ
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text as T } from '@/components/text';
+import { requiredUpdateUrl } from '@/lib/app-update';
 import { useIsAdmin } from '@/lib/live/admin';
 import { featureLabel, needsUpdate, offMessage, routeGate, type Feature } from '@/lib/remote-config';
 import { refreshRemoteConfig, useRemoteConfig } from '@/lib/remote-control';
@@ -112,7 +113,7 @@ function UpdateWindow({ config }: { config: ReturnType<typeof useRemoteConfig> }
   const isAdmin = useIsAdmin();
   const [skipped, setSkipped] = useState(false);
   if (skipped) return null;
-  const url = Platform.OS === 'ios' ? config.updateUrlIos : config.updateUrl;
+  const url = requiredUpdateUrl(Platform.OS, config);
   const update = () => {
     if (Platform.OS === 'web') return globalThis.location?.reload();
     if (url) Linking.openURL(url).catch(() => {});

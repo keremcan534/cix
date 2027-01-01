@@ -88,6 +88,8 @@ const LABELS = {
   'api rastgele geri ödeme': { refuse: [409] },
   'api geç bahis': { refuse: [409], never: true },
   'rüzgâr': { refuse: [402, 429] },
+  // 409: today's is used already.
+  'rüzgâr ücretsiz': { refuse: [409, 429] },
   // 404: the one it goes to has blocked the giver (engel races it), answered as an ID nobody has.
   'rüzgâr hediye etme': { refuse: [403, 404, 409, 429], after: ['rüzgâr'] },
   'arama': { refuse: [403, 409, 429] },
@@ -104,6 +106,7 @@ const LABELS = {
   'eşleşme ilk dakikası': { refuse: [], after: ['arama bitirme'] },
   // 409: another woman was first, he left or found somebody else, or his coins went meanwhile.
   'eşleşmeye katılma': { refuse: [409, 429], after: ['arama bitirme'] },
+  'erkeğin karta basması': { refuse: [409, 429], after: ['arama bitirme'] },
   'Çantam': { refuse: [403, 409, 429], after: ['arama görevi'] },
   'eski uygulama harcaması': { refuse: [409] },
   'davet kodu': { refuse: [409, 429] },
@@ -388,7 +391,7 @@ describe('Para: aynı anda rastgele işlemler', () => {
       [2, ['hazır cevap'], async () => {
         // Mostly to a man who wrote to her. A refused one counts in her messages of the minute too: sent only at random,
         // they used those up and none went through.
-        const wrote = "SELECT sender, recipient FROM messages WHERE sender = ANY($1::uuid[]) AND recipient = ANY($2::uuid[]) AND source NOT IN ('follow', 'call') ORDER BY random() LIMIT 1";
+        const wrote = "SELECT sender, recipient FROM messages WHERE sender = ANY($1::uuid[]) AND recipient = ANY($2::uuid[]) AND source NOT IN ('follow', 'call', 'ready') ORDER BY random() LIMIT 1";
         const [m] = random() < 0.7 ? await q(wrote, [men, women].map((x) => x.map((p) => p.user.id))) : [];
         return ['hazır cevap', 'POST', '/api/messages', { to: m?.sender ?? pick(men).user.id, quick: 1, ref: rnd(6) }, (m ? personOf(m.recipient) : pick(women)).session];
       }],
@@ -491,6 +494,8 @@ describe('Para: aynı anda rastgele işlemler', () => {
         const count = pick([1, 10, 50]);
         return ['rüzgâr', 'POST', '/api/wind/spin', { token: windToken.get(u.user.id), arena, count, stake: price * count, ref: rnd(6) }];
       }],
+      // The day's free turn, there or used (one a day, wind.mjs spinFree).
+      [2, ['rüzgâr ücretsiz'], async (u) => ['rüzgâr ücretsiz', 'POST', '/api/wind/spin', { token: windToken.get(u.user.id), arena: 'kiyi', count: 1, stake: 0, free: true, ref: rnd(6) }]],
       [2, ['rüzgâr hediye etme'], async () => {
         // One in five is any prize (given already, or a newer one of the same item came: refused); else one still to give.
         const any = random() < 0.2;
@@ -602,7 +607,7 @@ describe('Para: aynı anda rastgele işlemler', () => {
       // Hemen Tanış's card (match-rings.mjs): every woman presses at once, now and then as he leaves or as one of them joins
       // the queue: one match at most, its minutes charged by the call entries above.
       [4, ['eşleşmeye katılma'], async () => {
-        let [r] = await q('SELECT r.id, r.user_id, r.mode FROM match_rings r JOIN match_queue m ON m.user_id = r.user_id WHERE r.ended_at IS NULL ORDER BY random() LIMIT 1');
+        let [r] = await q("SELECT r.id, r.user_id, r.mode FROM match_rings r JOIN match_queue m ON m.user_id = r.user_id WHERE r.ended_at IS NULL AND m.gender = 'Erkek' ORDER BY random() LIMIT 1");
         if (!r) {
           // Nobody waits with a card: a man who is free starts to (the limit against raining cards looks 10 minutes back).
           const [m] = await q("SELECT m.id FROM unnest($1::uuid[]) AS m(id) WHERE NOT EXISTS (SELECT 1 FROM calls c WHERE c.status IN ('ringing', 'live') AND m.id IN (c.caller, c.callee)) ORDER BY random() LIMIT 1", [men.map((p) => p.user.id)]);
@@ -618,6 +623,27 @@ describe('Para: aynı anda rastgele işlemler', () => {
         const x = random();
         if (x < 0.2) out.push(['eşleşmeden çıkış', 'POST', '/api/match/leave', null, personOf(r.user_id).session]);
         else if (x < 0.4) out.push(['eşleşme', 'POST', '/api/match/join', { mode: r.mode }, pick(women).session]);
+        return out;
+      }],
+      // The other way round: a streamer waits, every man's app reads its card and all press at once, now and then as she
+      // leaves or as another man joins the queue.
+      [4, ['erkeğin karta basması'], async () => {
+        let [r] = await q("SELECT r.id, r.user_id, r.mode FROM match_rings r JOIN match_queue m ON m.user_id = r.user_id WHERE r.ended_at IS NULL AND m.gender = 'Kadın' ORDER BY random() LIMIT 1");
+        if (!r) {
+          const [w] = await q("SELECT w.id FROM unnest($1::uuid[]) AS w(id) WHERE NOT EXISTS (SELECT 1 FROM calls c WHERE c.status IN ('ringing', 'live') AND w.id IN (c.caller, c.callee)) ORDER BY random() LIMIT 1", [women.map((p) => p.user.id)]);
+          if (!w) return null;
+          await q("UPDATE match_rings SET created_at = created_at - interval '11 minutes' WHERE user_id = $1 AND ended_at IS NOT NULL", [w.id]);
+          await q("UPDATE calls SET created_at = created_at - interval '11 minutes' WHERE kind = 'match' AND status = 'ended' AND created_at > now() - interval '10 minutes' AND $1 IN (caller, callee)", [w.id]);
+          const [st, j] = await call('POST', '/api/match/join', { mode: random() < 0.7 ? 'voice' : 'video' }, personOf(w.id).session);
+          assert.ok(LABELS['eşleşme'].refuse.concat(200).includes(st), `eşleşme: ${st} ${j.error}`);
+          [r] = await q('SELECT id, user_id, mode FROM match_rings WHERE user_id = $1 AND ended_at IS NULL', [w.id]);
+          if (!r) return null;
+        }
+        const got = await Promise.all(men.map(async (m) => [m, (await call('GET', '/api/calls/current?rings=1&meet=1', null, m.session))[1].rings?.find((x) => x.id === Number(r.id))]));
+        const out = got.map(([m, card]) => ['erkeğin karta basması', 'POST', '/api/match/accept', { ring: Number(r.id), price: card?.cost.price }, m.session]);
+        const x = random();
+        if (x < 0.2) out.push(['eşleşmeden çıkış', 'POST', '/api/match/leave', null, personOf(r.user_id).session]);
+        else if (x < 0.4) out.push(['eşleşme', 'POST', '/api/match/join', { mode: r.mode }, pick(men).session]);
         return out;
       }],
       // The call task (call-log.mjs): reward coins and a gift into Çantam, once a day each; that gift sent from the bag.
@@ -869,11 +895,11 @@ describe('Para: aynı anda rastgele işlemler', () => {
         GROUP BY k.id HAVING k.minutes <> count(p.id) OR k.coins <> coalesce(sum(p.coins), 0) OR coalesce(sum(p.coins), 0) <> k.price * k.minutes`,
     );
     assert.deepEqual(billed, [], 'aramanın dakikaları ödenen dakikalarla aynı');
-    // Room XP: every coin of every gift sent in the room reached its owner, once (room-xp-add.mjs); a gift from Çantam
-    // cost no coins.
+    // Room XP: every coin of every gift sent in the room reached its owner, once (room-xp-add.mjs), a gift from
+    // Çantam's too.
     const [xp] = await q(
       `SELECT (SELECT room_xp FROM users WHERE id = $1) AS xp,
-              (SELECT coalesce(sum(total), 0) FROM gift_events g WHERE room IN ($2, 'oda-' || $2) AND NOT EXISTS (SELECT 1 FROM backpack_moves m WHERE m.gift_event = g.id)) AS sent,
+              (SELECT coalesce(sum(total), 0) FROM gift_events g WHERE room IN ($2, 'oda-' || $2)) AS sent,
               (SELECT count(*) FROM room_xp_pending) AS waiting`,
       [people[0].user.id, room],
     );
@@ -914,13 +940,18 @@ describe('Para: aynı anda rastgele işlemler', () => {
     for (const [k, coins] of Object.entries(told)) assert.equal(kinds[k] ?? 0, coins, `${k}: tohum ${startSeed}; kendi kaydıyla aynı`);
     const [idle] = await q("SELECT count(*) AS n FROM bonds WHERE end_reason = 'idle'");
     const [matches] = await q("SELECT count(*) FILTER (WHERE price > 0) AS paid, count(*) FILTER (WHERE free) AS free FROM calls WHERE kind = 'match' AND started_at > now() - interval '30 minutes'");
-    // However many pressed at once: a card made one match at most, with its own man, and nobody ended up in two.
+    // However many pressed at once: a card made one match at most, with the one who waited, and nobody ended up in two (a
+    // man and a streamer who both waited each have a card of the same match).
     const [cards] = await q(
-      `SELECT count(*) FILTER (WHERE r.call_id IS NOT NULL)::int AS joined, count(r.call_id)::int - count(DISTINCT r.call_id)::int AS twice,
+      `SELECT count(*) FILTER (WHERE r.call_id IS NOT NULL)::int AS joined, count(r.call_id)::int - count(DISTINCT (r.call_id, r.user_id)) FILTER (WHERE r.call_id IS NOT NULL)::int AS twice,
               count(*) FILTER (WHERE k.id IS NOT NULL AND r.user_id NOT IN (k.caller, k.callee))::int AS other
          FROM match_rings r LEFT JOIN calls k ON k.id = r.call_id`,
     );
     assert.ok(cards.joined > 0, 'karta basılıp görüşüldü');
+    const [his] = await q('SELECT count(*)::int AS n, count(joined_at)::int AS joined, count(*) FILTER (WHERE joined_at IS NOT NULL AND r.call_id IS NULL)::int AS lost FROM match_ring_cards g JOIN match_rings r ON r.id = g.ring_id');
+    assert.ok(his.joined > 0 && his.lost === 0, `erkekler de karta basıp görüştü: ${JSON.stringify(his)}`);
+    const [asked] = await q('SELECT count(*)::int AS n FROM match_ring_cards g JOIN match_rings r ON r.id = g.ring_id JOIN calls k ON k.id = r.call_id AND k.payer = g.user_id WHERE g.joined_at IS NOT NULL AND (k.free OR k.price = 0)');
+    assert.equal(asked.n, 0, 'yayıncının çağrısına katılan ücretsiz hakkıyla görüşmez');
     assert.deepEqual([cards.twice, cards.other], [0, 0], `kart başına tek görüşme: ${JSON.stringify(cards)}`);
     console.log(
       `para karıştırma: tohum ${startSeed}; ${summary}; kendiliğinden biten bağ: ${idle.n}; oda XP: ${xp.xp}; iz satırı: ${marks.total}; eşleşme: ${matches.paid} ücretli, ${matches.free} ücretsiz; çıkışın kestiği ilk dakika: ${leaveCharged} / ${leftPaid.size}`,

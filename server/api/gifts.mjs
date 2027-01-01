@@ -26,7 +26,7 @@
 // 403 vip_required, after the ref claim).
 // A gift sent in a server room is announced to the room's voice connection from here, after it is paid
 // (LiveKit SendData, so no phone can fake one); the phones draw only these, never a peer's own claim. A global gift
-// (global-gifts.mjs) is also told, once paid, to every room of the sender's country; the catalog marks it `global`.
+// (global-gifts.mjs) is also told, once paid, to every room; the catalog marks it `global`.
 import crypto from 'node:crypto';
 
 import { seasonalOff } from './calendar.mjs';
@@ -54,6 +54,7 @@ import { danceFx, danceGrew, fuelDance } from './dance.mjs';
 import { live } from './live-settings.mjs';
 import { familyRulesOf, roomNumbersOf } from './live-registry.mjs';
 import { chatChanged } from './family-assistant.mjs';
+import { popularCoins } from './pack-popular.mjs';
 import { forgetRoomPk } from './pk-cache.mjs';
 import { scorePkGift } from './pk.mjs';
 import { notify } from './push.mjs';
@@ -283,6 +284,9 @@ export const giftRoutes = {
    */
   async 'GET /api/catalog'(req, url) {
     const c = catalogNow(url);
+    // The packs people really buy, for Jeton Yükle's "Popüler" ribbon (pack-popular.mjs); an older app ignores it.
+    const popular = await popularCoins(c.packs.map((p) => p.coins));
+    c.packs = c.packs.map((p) => (popular.has(p.coins) ? { ...p, popular: true } : p));
     const have = url?.searchParams.get('have');
     if (have === null || have === undefined) return c;
     const tag = catalogTag(c);
@@ -462,7 +466,7 @@ export const giftRoutes = {
     if (!out.replay && !room && gift.bond && eventId !== null) void bondGiftNotice({ from: u, to, label, total, eventId, kind: gift.bond, giftId: gift.id, count, written });
     if (!out.replay && guardNew) guardStarted(u, to);
     if (!out.replay && familyLine) chatChanged(familyLine);
-    // Global hediye (global-gifts.mjs): sent in a server room, every room of the sender's country hears of it, paced
+    // Global hediye (global-gifts.mjs): sent in a server room, every room hears of it, paced
     // (not awaited). A send from a chat, a profile, the family chat or Anlar stays between the two.
     if (!out.replay && eventId !== null && gift.global && lkRoom) void announceGlobalGift({ sender: u.id, to, gift, count, eventId, roomId: lkRoom.slice(4) });
     // A leave gift that left nothing because another kind's mark shows: `mark: null` and the sentence the new app shows

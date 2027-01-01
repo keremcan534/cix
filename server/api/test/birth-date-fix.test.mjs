@@ -1,6 +1,7 @@
 // Doğum tarihini düzelt (owners, 18 Dec 2026: streamers can't change their age, nor could the owners): the app still
 // takes the birth date once (PATCH /api/me), the panel corrects it (admin.mjs POST /api/admin/users/birth-date) with
-// the app's own checks, a reason, and the old and new date in the audit log; a staff account only from higher up.
+// the app's own checks, a reason, and the old and new date in the audit log; a staff account only from higher up,
+// except by the panel's Süper yönetici, who corrects anyone's, another Süper yönetici's and their own too (owner, 31 Dec 2026).
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -83,7 +84,7 @@ describe('Doğum tarihini düzelt', () => {
     assert.equal(r.before, null);
   });
 
-  test('yalnız yönetici; kendi hesabı yok; yetkili hesabı yalnız üstten', async () => {
+  test('yalnız yönetici; alt yetki kendi hesabını, seviyesini ve üstünü düzeltemez', async () => {
     const p = await h.signUp('Doğum Yetki');
     const mod = await h.account('Doğum Moderatör', 'moderator');
     const admin = await h.account('Doğum Yönetici İki', 'admin');
@@ -92,13 +93,40 @@ describe('Doğum tarihini düzelt', () => {
     await status(call('POST', FIX, body(p.user.id), mod.session), 403, 'uygulamadaki moderatör');
     // One of the panel user's own app accounts: someone else corrects it.
     await status(panel(FIX, body(p.user.id), { ...OPS, appUsers: [p.user.id] }), 409, 'kendi hesabı');
-    await status(call('POST', FIX, body(admin.user.id), admin.session), 409, 'uygulamada kendisi');
     // A moderator's account: an Operasyon yöneticisi is above, a Moderatör panel user is not.
     await status(panel(FIX, body(mod.user.id), { ...OPS, role: 'moderator' }), 403, 'moderatör moderatöre');
     await status(panel(FIX, body(mod.user.id), OPS), 200, 'operasyon moderatöre');
-    // An app admin's: nobody here, not even the Süper yönetici.
-    const other = await h.account('Doğum Yönetici Üç', 'admin');
-    await status(panel(FIX, body(other.user.id), SUPER), 403, 'yönetici hesabı');
-    await status(call('POST', FIX, body(other.user.id), admin.session), 403, 'yönetici yöneticiye');
+    // An app admin's account is a Süper yönetici's: nobody below one, theirs or not.
+    await status(panel(FIX, body(admin.user.id), OPS), 403, 'operasyon yöneticiye');
+    await status(panel(FIX, body(admin.user.id), { ...OPS, role: 'moderator' }), 403, 'moderatör yöneticiye');
+    await status(panel(FIX, body(admin.user.id), { ...OPS, appUsers: [admin.user.id] }), 409, 'operasyonun kendi yönetici hesabı');
+    // A panel role made in Panel kullanıcıları counts as a Moderatör; one sent without a role too.
+    await status(panel(FIX, body(admin.user.id), { ...OPS, role: 'ozel_rol' }), 403, 'özel rol yöneticiye');
+    await status(panel(FIX, body(admin.user.id), { ...OPS, role: undefined }), 403, 'rolsüz yöneticiye');
+    const [row] = await q('SELECT birth_date FROM users WHERE id = $1', [admin.user.id]);
+    assert.equal(row.birth_date, null, 'hiçbiri değiştirmedi');
+  });
+
+  test('Süper yönetici herkeste düzeltir: başka Süper yönetici ve kendi hesabı; öteki kurallar aynı', async () => {
+    const mine = await h.account('Doğum Süper Kendi', 'admin');
+    const other = await h.account('Doğum Süper Öteki', 'admin');
+    const plain = await h.signUp('Doğum Süper Üye Hesabı');
+    const me = { ...SUPER, appUsers: [mine.user.id, plain.user.id] };
+    const body = (id, years = 26) => ({ id, birthDate: yearsAgo(years), reason: 'Kimlikte başka yıl' });
+    await status(panel(FIX, body(other.user.id), me), 200, 'başka Süper yönetici');
+    // The app account the panel knows as theirs, whatever its role, and the same account when the panel doesn't.
+    await status(panel(FIX, body(mine.user.id), me), 200, 'kendi yönetici hesabı');
+    await status(panel(FIX, body(plain.user.id), me), 200, 'kendi üye hesabı');
+    await status(panel(FIX, body(mine.user.id, 27), SUPER), 200, 'panele bağlanmamış kendi hesabı');
+    // Outside the panel an app admin has no such right: an Operasyon yöneticisi's app account can be one.
+    await status(call('POST', FIX, body(other.user.id, 28), mine.session), 403, 'uygulamada başka yönetici');
+    await status(call('POST', FIX, body(mine.user.id, 28), mine.session), 409, 'uygulamada kendisi');
+    // Age, reason and the audit log hold for them as for anyone.
+    await status(panel(FIX, body(mine.user.id, 17), me), 403, '18 yaş altı');
+    await status(panel(FIX, { ...body(mine.user.id, 30), reason: '' }, me), 400, 'gerekçesiz');
+    await status(panel(FIX, body(mine.user.id, 27), me), 400, 'zaten bu');
+    const logs = await q("SELECT detail FROM sanction_audit_logs WHERE action = 'birth_date_fix' AND target_user = $1", [mine.user.id]);
+    assert.equal(logs.length, 2, 'her düzeltme kayıtta');
+    assert.ok(logs.some((l) => l.detail.panelUser?.email === SUPER.email && l.detail.after === yearsAgo(26) && l.detail.reason === 'Kimlikte başka yıl'));
   });
 });

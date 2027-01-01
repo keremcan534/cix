@@ -34,6 +34,7 @@ import { FAMILY_XP } from '@/data/rules';
 import { ago } from '@/lib/admin-format';
 import { showAlert } from '@/lib/alert';
 import { shown } from '@/lib/i18n';
+import { languageName } from '@/lib/profile-more';
 import { message, myServerId, rememberUser } from '@/lib/live';
 import { followRoute } from '@/data/presence';
 import * as fam from '@/lib/live/family';
@@ -514,7 +515,7 @@ function Hero({ f }: { f: fam.LiveFamily }) {
           </View>
           <Text style={styles.heroMeta} numberOfLines={1}>
             Aile ID {f.id}
-            {f.category ? ` · ${shown(f.category)}` : ''} · {f.language}
+            {f.category ? ` · ${shown(f.category)}` : ''} · {languageName(f.language)}
           </Text>
           {!!f.slogan && (
             <Text style={styles.slogan} numberOfLines={2}>

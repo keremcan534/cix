@@ -1,5 +1,4 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, type Href } from 'expo-router';
 import { router } from '@/lib/router';
@@ -8,6 +7,7 @@ import { Image, Modal, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text, TextInput } from '@/components/text';
+import { usePhotoPicker } from '@/components/photo-picker';
 import { ActionSheet, type SheetOption } from '@/components/ActionSheet';
 import { GiftArt } from '@/components/GiftArt';
 import { FollowListSheet, MY_LISTS } from '@/components/follow-list-sheet';
@@ -93,7 +93,7 @@ import { useMyFrame, useMyRankLook } from '@/components/rank/use-rank-look';
 import { rankLookOf } from '@/lib/rank-core';
 import { cityDistanceText, distanceOf } from '@/lib/live/distances';
 import { myCompletion } from '@/lib/me-view';
-import { MEDAL_HOWTO, TITLE_HOWTO, draftFromExtras, extrasFromServer, noteExtrasRefusal, showcaseView, validateExtras, type ExtrasDraft, type ShowcaseView } from '@/lib/profile-more';
+import { MEDAL_HOWTO, TITLE_HOWTO, draftFromExtras, extrasFromServer, languageName, noteExtrasRefusal, showcaseView, validateExtras, type ExtrasDraft, type ShowcaseView } from '@/lib/profile-more';
 import { ProfileExtrasForm } from '@/components/profile-extras-form';
 import { PostSkeleton, Skeletons } from '@/components/fx/skeleton';
 import { LoadError } from '@/components/load-error';
@@ -335,6 +335,8 @@ function UserProfile() {
   useLooks(serverId && !isMe ? [serverId] : [], live);
   // Live mode: someone else's look (their frame, VIP level and special ID).
   const look = live && !isMe ? lookOf(serverId) : undefined;
+  // The Abonelik's badge: mine while it runs, someone else's as the server says.
+  const subBadge = isMe ? hasPerkLive(liveLevels, 'sub_badge', { sub: vipDays > 0 }) : look?.sub === true;
   // Hareketli profil fotoğrafı: mine as the server keeps it (shown only while my Rütbe gives it).
   const myMoving = useMyAnimatedAvatar(live && isMe);
   // Their Rütbe badge and name style as the server says others see them (mine the same way).
@@ -363,11 +365,11 @@ function UserProfile() {
   const [albumBusy, setAlbumBusy] = useState(false);
   /** Live mode: my album as the server answered (after an add or a remove). */
   const takePhotos = (list: NonNullable<SocialCounts['photos']>) => setSocial((s) => (s && s.id === serverId ? { id: s.id, counts: { ...s.counts, photos: list } } : s));
+  const photo = usePhotoPicker();
   const pickPhoto = async (forAlbum: boolean) => {
     if (avatarBusy || albumBusy) return;
-    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: !forAlbum, aspect: [1, 1], quality: 0.7 });
-    if (res.canceled || !res.assets[0]) return;
-    const asset = res.assets[0];
+    const asset = await photo.pick({ allowsEditing: !forAlbum, aspect: [1, 1], quality: 0.7 });
+    if (!asset) return;
     if (forAlbum && live) {
       // Live mode: the photo goes to the server's storage and into my album there; shown once the server has it.
       setAlbumBusy(true);
@@ -408,9 +410,8 @@ function UserProfile() {
   const [coverBusy, setCoverBusy] = useState(false);
   const pickCover = async () => {
     if (coverBusy) return;
-    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [16, 9], quality: 0.8 });
-    if (res.canceled || !res.assets[0]) return;
-    const asset = res.assets[0];
+    const asset = await photo.pick({ allowsEditing: true, aspect: [16, 9], quality: 0.8 });
+    if (!asset) return;
     if (!live) {
       updateMe({ cover: asset.uri });
       return showAlert('Kapak resmin güncellendi');
@@ -945,7 +946,7 @@ function UserProfile() {
                     <Ionicons name="location-outline" size={14} color={colors.textDim} />
                     <Text style={[styles.statusText, { flexShrink: 1 }]} numberOfLines={1}>
                       {user.city}
-                      {/* Live: the server's distance ("10 km içi", "Aynı şehir", "350 km"), also with no city written; the demo's sample one. */}
+                      {/* Live: the server's distance ("10 km içi", "50 km içi", "350 km"), also with no city written; the demo's sample one. */}
                       {!isMe && settings.cityDiscovery && (live ? (distanceText ? `${user.city ? ' · ' : ''}${distanceText}` : null) : ` · ${user.distanceKm} km`)}
                     </Text>
                   </View>
@@ -967,6 +968,7 @@ function UserProfile() {
                 hideWealth={levels.wealth === null || (isMe && myHidden.wealth)}
                 hideCharm={levels.charm === null || (isMe && myHidden.charm)}
                 link={isMe ? 'mine' : 'theirs'}
+                sub={subBadge}
               />
             )}
             {isMe ? <VipTitle level={vipLevel} /> : look?.vipLevel ? <VipTitle level={look.vipLevel} /> : user.vip && <VipBadge />}
@@ -1212,7 +1214,7 @@ function UserProfile() {
                       {extras.height > 0 && <PChip icon="resize-outline" label={`${extras.height}cm`} />}
                       {extras.weight > 0 && <PChip icon="barbell-outline" label={`${extras.weight}kg`} />}
                       {!!extras.job && <PChip icon="briefcase-outline" label={extras.job} />}
-                      {extras.languages.length > 0 && <PChip icon="language-outline" label={extras.languages.join(', ')} />}
+                      {extras.languages.length > 0 && <PChip icon="language-outline" label={extras.languages.map(languageName).join(', ')} />}
                       {!!extras.zodiac && <PChip icon="star-outline" label={shown(extras.zodiac)} />}
                       {(user.interests ?? []).map(splitInterest).map((x) => (
                         <PChip key={x.label} emoji={x.emoji} label={shown(x.label)} />
@@ -1441,10 +1443,12 @@ function UserProfile() {
           myCountry={counts?.extras?.country ?? null}
           photoBusy={avatarBusy}
           onPhoto={() => pickPhoto(false)}
+          photoSheet={photo.sheet}
           onClose={() => setEditOpen(false)}
           onSave={saveEdit}
         />
       )}
+      {!editOpen && photo.sheet}
       {giftStage.node}
       <PhotoViewer uri={viewing} onClose={() => setViewing(null)} />
     </View>
@@ -1714,6 +1718,7 @@ function EditSheet({
   onSave,
   onClose,
   onPhoto,
+  photoSheet,
 }: {
   user: User;
   live: boolean;
@@ -1728,6 +1733,8 @@ function EditSheet({
   onSave: (e: EditResult) => Promise<boolean>;
   onClose: () => void;
   onPhoto: () => void;
+  /** Kamera / Galeri, drawn in this window: iPhone wouldn't show it from the screen behind. */
+  photoSheet: ReactNode;
 }) {
   const { colors, semantic } = useTheme();
   const styles = useStyles();
@@ -1791,6 +1798,7 @@ function EditSheet({
 
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
+      {photoSheet}
       {/* Android draws edge to edge: without this the keyboard covers the fields (and the nav bar the buttons). */}
       <KeyboardAvoid style={{ flex: 1 }}>
         <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Kapat" />

@@ -8,10 +8,9 @@ import assert from 'node:assert/strict';
 import { createSimulatedEngine } from '@/lib/audio-engine';
 import { isOnline, resetPresence, setConnection } from '@/lib/room-presence';
 import {
-  AWAY_REST_MS,
-  AWAY_RETRY_MS,
   CONNECT_MS,
   RECONNECT_DELAYS,
+  SLOW_RETRY_MS,
   audioFocus,
   cancelSwitch,
   closeLeaveDialog,
@@ -252,7 +251,7 @@ describe('Dış arama (telefon, WhatsApp)', () => {
     phoneCall(false);
     assert.deepEqual([s().interruption, s().micWant, ...mic()], [null, true, null, true]);
     assert.deepEqual([stats().connects, stats().reconnects], [1, 0]);
-    assert.match(getSession().notice!.text, /mikrofonun yeniden açık/);
+    assert.match(getSession().notice!.text, /^Mikrofonun yeniden açık/);
   });
 
   test('başka uygulamadayken biterse mikrofon odaya dönünce açılır, önce değil', () => {
@@ -544,17 +543,33 @@ describe('Bağlantı kopması', () => {
     assert.deepEqual([s().status, s().appState, stats().connects], ['connected', 'active', 1]);
   });
 
-  test('denemeler bittikten sonra internet gelirse arka planda da kendiliğinden bağlanır', () => {
+  test('arka planda uzun kesinti: oda denemeyi bırakmaz, internet gelince uygulama açılmadan kendiliğinden bağlanır', () => {
     talking();
     onAppState('background');
     setConnection('offline');
     onNetwork(false);
     for (const d of RECONNECT_DELAYS) mock.timers.tick(d);
-    mock.timers.tick(AWAY_RETRY_MS);
     assert.equal(s().status, 'disconnected');
+    for (let i = 0; i < 30; i++) mock.timers.tick(SLOW_RETRY_MS);
+    assert.equal(s().status, 'disconnected', 'internet yokken bağlıymış gibi gösterilmez');
     setConnection('online');
-    mock.timers.tick(AWAY_RETRY_MS);
-    assert.deepEqual([s().status, s().appState, stats().connects], ['connected', 'background', 1]);
+    mock.timers.tick(SLOW_RETRY_MS);
+    assert.deepEqual([s().status, s().appState, s().reconnectAttempt, stats().connects], ['connected', 'background', 0, 1]);
+    const n = stats().reconnects;
+    mock.timers.tick(SLOW_RETRY_MS * 5);
+    assert.equal(stats().reconnects, n, 'bağlanınca denemeler durur');
+  });
+
+  test('uzun kesintide odadan çıkılırsa denemeler durur', () => {
+    talking();
+    setConnection('offline');
+    onNetwork(false);
+    for (const d of RECONNECT_DELAYS) mock.timers.tick(d);
+    endRoom('left');
+    setConnection('online');
+    const n = stats().reconnects;
+    mock.timers.tick(SLOW_RETRY_MS * 5);
+    assert.deepEqual([getSession().session, stats().reconnects], [null, n]);
   });
 
   test('uzun kesinti: denemeler bitince "bağlantı kesildi" gösterilir; yeniden dene ile kurulur', () => {
@@ -589,6 +604,25 @@ describe('Gerçek ses motoru durumu bildirir', () => {
     assert.equal(s().status, 'connecting');
     engineEvent('r1', { type: 'connected' });
     assert.equal(s().status, 'connected');
+  });
+
+  test('gerçek motor: denemeler bitince de aralıkla dener, bağlandı deyince oda bağlı', () => {
+    reporting();
+    openRoom('r1', info);
+    engineEvent('r1', { type: 'connected' });
+    engineEvent('r1', { type: 'lost' });
+    for (const d of RECONNECT_DELAYS) mock.timers.tick(d);
+    assert.equal(s().status, 'disconnected');
+    const n = stats().reconnects;
+    mock.timers.tick(SLOW_RETRY_MS);
+    engineEvent('r1', { type: 'failed', final: false, message: 'Ses bağlantısı kurulamadı' });
+    mock.timers.tick(SLOW_RETRY_MS);
+    assert.equal(stats().reconnects, n + 2);
+    assert.equal(s().status, 'disconnected');
+    engineEvent('r1', { type: 'connected' });
+    assert.equal(s().status, 'connected');
+    mock.timers.tick(SLOW_RETRY_MS * 5);
+    assert.equal(stats().reconnects, n + 2);
   });
 
   test('bağlantı kurulamazsa bekleyerek yeniden dener; ilk katılım "yeniden kuruldu" demez, gerçek kopmadan dönüş der', () => {
@@ -642,87 +676,6 @@ describe('Gerçek ses motoru durumu bildirir', () => {
     // Another room's word changes nothing here.
     engineEvent('r2', { type: 'grant', canPublish: false, canChat: false });
     assert.equal(s().sanctionMuted, false);
-  });
-});
-
-describe('Arka planda sessiz kalan oda telefonu uyanık tutmaz', () => {
-  /** Like the LiveKit engine, with the times it was asked to let go of the phone's audio. */
-  const resting = () => {
-    const e = createSimulatedEngine(() => isOnline());
-    const count = { rests: 0 };
-    setEngine({ ...e, name: e.name, capabilities: { ...e.capabilities, backgroundAudio: true, reportsState: true }, rest: () => void count.rests++ });
-    openRoom('r1', info);
-    engineEvent('r1', { type: 'connected' });
-    return count;
-  };
-  const giveUp = () => {
-    for (const d of RECONNECT_DELAYS) mock.timers.tick(d);
-    assert.equal(s().status, 'disconnected');
-  };
-
-  test('bağlantı 10 dakika gelmezse ses bırakılır ve denemeler durur; uygulamaya dönünce yeniden bağlanır', () => {
-    const count = resting();
-    onAppState('background');
-    engineEvent('r1', { type: 'lost' });
-    giveUp();
-    mock.timers.tick(AWAY_RETRY_MS);
-    const tried = stats().reconnects;
-    assert.equal(tried, RECONNECT_DELAYS.length + 1, 'arka planda yavaşça denenir');
-    mock.timers.tick(AWAY_REST_MS);
-    assert.equal(count.rests, 1);
-    const last = stats().reconnects;
-    mock.timers.tick(AWAY_REST_MS * 3);
-    assert.deepEqual([count.rests, stats().reconnects], [1, last], 'bıraktıktan sonra telefon uyandırılmaz');
-    assert.deepEqual([s().roomId, s().status], ['r1', 'disconnected'], 'odadan çıkılmaz');
-    onAppState('active');
-    assert.deepEqual([s().status, stats().reconnects], ['reconnecting', last + 1]);
-    engineEvent('r1', { type: 'connected' });
-    assert.equal(s().status, 'connected');
-  });
-
-  test('uygulama açıkken kopup vazgeçilen oda da, uygulamadan çıkılınca aynı kurala girer', () => {
-    const count = resting();
-    engineEvent('r1', { type: 'lost' });
-    giveUp();
-    mock.timers.tick(AWAY_REST_MS * 2);
-    assert.equal(count.rests, 0, 'uygulama açıkken ses bırakılmaz');
-    onAppState('background');
-    mock.timers.tick(AWAY_REST_MS);
-    assert.equal(count.rests, 1);
-  });
-
-  test('bağlantı süre dolmadan gelirse ses bırakılmaz; bağlı oda hiç bırakılmaz', () => {
-    const count = resting();
-    onAppState('background');
-    mock.timers.tick(AWAY_REST_MS * 2);
-    engineEvent('r1', { type: 'lost' });
-    giveUp();
-    mock.timers.tick(AWAY_REST_MS / 2);
-    engineEvent('r1', { type: 'connected' });
-    mock.timers.tick(AWAY_REST_MS * 2);
-    assert.deepEqual([count.rests, s().status], [0, 'connected']);
-  });
-
-  test('dış arama sürerken bırakılmaz; arama bitip bağlantı yine gelmezse bırakılır', () => {
-    const count = resting();
-    onAppState('background');
-    phoneCall(true);
-    engineEvent('r1', { type: 'lost' });
-    mock.timers.tick(AWAY_REST_MS * 3);
-    assert.deepEqual([count.rests, s().status], [0, 'reconnecting']);
-    phoneCall(false);
-    mock.timers.tick(AWAY_REST_MS);
-    assert.deepEqual([count.rests, s().status], [1, 'disconnected']);
-  });
-
-  test('odadan çıkınca bekleyen iş kalmaz', () => {
-    const count = resting();
-    onAppState('background');
-    engineEvent('r1', { type: 'lost' });
-    giveUp();
-    endRoom('left');
-    mock.timers.tick(AWAY_REST_MS * 2);
-    assert.equal(count.rests, 0);
   });
 });
 

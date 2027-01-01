@@ -102,7 +102,7 @@ describe('Katalog', () => {
   });
   test('her sekme doğru kartları doğru seviyelerle gösterir', () => {
     assert.deepEqual(cards('audio'), ['2/1', '5pk/1', '6/1', '6/1', '6pk/1', '9pk/1', '9pk/1', '11/1', '12pk/1', '13pk/4', '15pk/1', '15/5', '16pk/6', '20/7', '24/8', '30/9']);
-    assert.deepEqual(cards('video'), ['5/4', '6/4', '8/4', '10/4', '6/5', '11/5', '7/6', '12/6', '8/7', '13/7', '9/8', '10/9', '15/9', '12/10', '13/11', '14/12', '15/13', '15/14', '15/15']);
+    assert.deepEqual(cards('video'), ['1/4', '3/4', '4/5', '3/6', '4/7', '5/4', '6/4', '8/4', '10/4', '6/5', '11/5', '7/6', '12/6', '8/7', '13/7', '9/8', '10/9', '15/9', '12/10', '13/11', '14/12', '15/13', '15/14', '15/15']);
     assert.deepEqual(cards('cinema'), ['2/2', '3/2', '4/2', '7/5']);
     assert.deepEqual(layoutsOf('couple').map((l) => `${l.name}:${l.microphoneCapacity}/${l.minimumRoomLevel}`), ['Randevu:5/1', 'Düğün:10/3']);
   });

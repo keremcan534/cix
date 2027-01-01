@@ -15,6 +15,13 @@ Son güncelleme: preview-96 sonrası (Küçült, çanta yağmuru, @bahset düzel
 
 ---
 
+## 30 Aralık 2026: sıfırlanan banlı telefon (panel, sunucu ve yeni derleme)
+
+- **Kurulum bekliyor:** cihaz banı yiyen iPhone fabrika ayarlarına dönse de giremez (Apple anahtarı girilince).
+- **Kurulum bekliyor:** Android'de aynısı (Google'ın onayından sonra panelden açılır).
+- **Telefonda denenmeli:** Android'de sıfırlanan telefon Kaçak şüphesi'ne uyarı düşürür, girişi engellemez.
+- Ayrıntı ve sahiplerin yapacakları: docs/BANLI_TELEFON.md.
+
 ## 28 Aralık 2026: rakip uygulama adı geçince panele bilgi (sunucu ve panel)
 
 - Mesajda, oda sohbetinde, anda, yorumda, aile ya da ajans yazısında veya profilde rakip bir uygulamanın adı geçince
@@ -353,6 +360,10 @@ Ayrıntı: [`AILE_FAZ6.md`](AILE_FAZ6.md).
   geçince odanın sesi susuyor, mikrofon da odaya dönene kadar kapalı kalıyordu. Artık oda çalar; oyun mikrofonu kendi
   kullanmıyorsa odadaki mikrofon da açık kalır. Gerçek WhatsApp ve telefon araması eskisi gibi. Sanal telefonda denendi, gerçek
   oyunla ve kulaklıkla denenmeli. Kural: ODA_OTURUMU.md.
+- **Ekrandaki uygulama mikrofonu alır (30 Aralık 2026, yeni AAB + IPA):** başka bir uygulama mikrofonu tutunca oda bunu arama sanıp
+  susuyordu; kişi odadayken de duyamıyor, konuşamıyordu. Artık Android'de Similar Club ekrandaysa ses ve mikrofon odanındır.
+  Açılamayan mikrofon kendiliğinden yeniden denenir. Telefonun kendi aramasında ve iPhone'da sarı uyarıya "Aramada değilim" kondu.
+  Kural: ODA_OTURUMU.md.
 - **Yarım kalan arama ve eşleşmeler (Aralık 2026):**
   - **Sunucu (eski APK dahil):** Hemen Tanış'ta beklerken çıkan kişiyi sunucu tam o anda biriyle eşleştirmişse, eşleşme artık çıkışta ücretsiz kapanır. Eskiden çıkan kişinin telefonunda ekransız sürüyordu: karşı taraf sessiz bir görüşme görüyor, ödeyen dakika ücreti ödüyordu. Ayrıntı: [`HEMEN_TANIS.md`](HEMEN_TANIS.md) › Beklerken çıkış.
   - **Yeni APK:** arama kurulurken ("Aranıyor…" yazarken) basılan İptal aramayı iptal eder; eskiden arama karşı tarafta çalmaya devam ediyor, küçük pencereye düşüyordu. Geri tuşu eskisi gibi aramayı küçültür. Görüşme bittikten sonra geç gelen ses bağlantısıyla artık görüşme odasına girilmez; eskiden telefon boş bir görüşmede kalabiliyor, odalar sessiz kalıyor, mikrofon "Görüşmedesin" diyordu. Telefon görüşmenin bittiğini görmeden "açık görüşme yok" bilgisini alırsa da görüşme odasından çıkar. Telefonda denenmeli.
@@ -361,7 +372,7 @@ Ayrıntı: [`AILE_FAZ6.md`](AILE_FAZ6.md).
 - **Mesajlar'da çevrimiçi durumu (Aralık 2026, yeni APK):** yeşil nokta, "Çevrimiçi" süzgeci, sohbetin başlığındaki "Çevrimiçi" ve odadaki Mesajlar penceresi artık sunucunun sohbet listesinden gelir (15 saniyede bir; açık sohbette birkaç saniyede bir, 5 Aralık 2026'dan beri yeni APK'da sohbette bir şey olunca hemen, yoksa 30 saniyede bir). Kişi "Çevrimiçi durumumu göster"i kapattıysa ya da aranızda engel varsa çevrimiçi görünmez. Eski APK'lar eskisi gibi Keşfet'in ya da takip listesinin son söylediğini gösterir (bazen yanlış ya da eski).
 - **Sahte hediye satırı (sunucu, eski APK dahil):** "Hediye gönderdi: …" diye başlayan yazılı mesaj reddedilir ("Hediye satırını yalnızca gerçek bir hediye yazar…"); bu satırı yalnız sunucu, gerçek hediyeyle yazar. Dolandırıcının sahte hediye göstermesini önler.
 - **Hediye paneli rafları (Güncelleme 7, yeni APK):** İkili rafının adı **Çift** (altındaki yanlış "%2 yakınlık" yazısı kalktı; aile görevindeki "Çift hediyesi" de bu adla); **Çantam** rafı yazı yerine 3B çanta simgesi, üstünde kaç çeşit hediye olduğunu gösteren rozet. Odalar listesindeki "İkili" sekmesi ve "En Uyumlu İkili" sıralaması aynı kaldı. Eski APK'lar eski adları gösterir.
-- **Global hediye (Güncelleme 7, yeni APK):** yönetici 300.000 jeton ve üstü bir hediyeyi Hediyeler'de "Global" işaretler (kutu finans panelinde sonra gelecek; sunucu hazır). Biri onu **bir odada** gönderince gönderenin ülkesindeki bütün odalarda bant ve sohbet satırı çıkar: "Kaan → Artemis’e 🚀 Roket gönderdi"; sohbetten, profilden, aile sohbetinden ve Anlar'dan gönderilen duyurulmaz. Banda dokununca o odaya gider; özel ya da şifreli odada, "Bulunduğum odayı göster" kapalıyken ya da ad gizliyken oda adı yazmaz, dokununca yalnız kapanır. Video yalnız gönderildiği odada oynar. Hediye panelinde Global sekmesi ve rozet; Gizlilik'te "Adım genel duyurularda görünmesin". Eski APK'lar duyuruyu görmez. Telefonda denenmeli: iki telefon, iki ayrı oda. Ayrıntı: [`HEDIYE_YONETIMI.md`](HEDIYE_YONETIMI.md) › Global hediye.
+- **Global hediye (Güncelleme 7, yeni APK):** yönetici 300.000 jeton ve üstü bir hediyeyi Hediyeler'de "Global" işaretler (kutu finans panelinde sonra gelecek; sunucu hazır). Biri onu **bir odada** gönderince, ülke ayrımı olmadan, bütün odalarda bant ve sohbet satırı çıkar: "Kaan → Artemis’e 🚀 Roket gönderdi"; sohbetten, profilden, aile sohbetinden ve Anlar'dan gönderilen duyurulmaz. Banda dokununca o odaya gider; özel ya da şifreli odada, "Bulunduğum odayı göster" kapalıyken ya da ad gizliyken oda adı yazmaz, dokununca yalnız kapanır. Video yalnız gönderildiği odada oynar. Hediye panelinde Global sekmesi ve rozet; Gizlilik'te "Adım genel duyurularda görünmesin". Eski APK'lar duyuruyu görmez. Telefonda denenmeli: iki telefon, iki ayrı oda. Ayrıntı: [`HEDIYE_YONETIMI.md`](HEDIYE_YONETIMI.md) › Global hediye.
 - **Bağlar:** "Aile ve Dost" boşken Kardeş, Bacı, Ağabey, Abla, Yenge, Enişte ve Kanka resimleri ve fiyatlarıyla görünür. Başkasının profilinde birine dokununca fiyat bir kez sorulur, sonra istek gider.
 - **Bağlar, Güncelleme 7 (madde 3, 3a, 3b; [`BAGLAR.md`](BAGLAR.md)):**
   - **Bağ hediyesi yeniden (yeni APK):** bağın olan kişiye aynı bağ hediyesi normal hediye olarak, istediğin adette gider ve bağ puanı getirir (odanın Aile ve Dost rafından, profilde her bağın "Bağ hediyesi gönder" düğmesinden). Eski APK'da bağı olan kişiye bağ hediyesi gitmez, "uygulamayı güncelle" denir.
@@ -374,6 +385,7 @@ Ayrıntı: [`AILE_FAZ6.md`](AILE_FAZ6.md).
   - **Panelden bağ işaretleri (yeni APK, 21 Kasım; [`BAGLAR.md`](BAGLAR.md)):** panelde Hediyeler › Bağ işaretleri: her bağ türünün 20 seviyesine durağan resim, hareketli WebP ya da SVGA ve boyut. Yeni APK odada ve profilde tasarımı çizer (tasarım bir üst tasarıma kadar sürer); eski APK kendi işaretini çizer. Telefonda denenmeli: hareketli WebP'nin odada oynaması ve büyük boyutun yüzlere taşması.
   - Telefonda denenmeli: odadaki işaretin büyüklüğü ve "Lv" etiketinin okunması küçük ekranlı telefonlarda.
 - **Güzellik ve filtre (yeni AAB + IPA; [`GUZELLIK.md`](GUZELLIK.md)):** 40 ayar, 4 hazır set, 36 filtre; görüntülü aramada (Güzellik düğmesi), odada kamera koltuğunda (✨ ya da koltuk menüsü) ve Ayarlar › Görünüm ve erişilebilirlik'te. Herkese açık, Android ve iPhone. Kapatma: panel › Canlı ayarlar › Kapalı özellikler. Telefonda denenmeli (liste belgede).
+- **Görüntülü arama kalitesi (yeni AAB + IPA; [`ARAMA_KALITESI.md`](ARAMA_KALITESI.md)):** standart 720p'nin hız sınırı 1,7 → 2,5 Mbps; isteyen 1080p'yi kendisi seçer (aramada üst çubuktaki 720p / 1080p düğmesi, Ayarlar › Görünüm ve erişilebilirlik). Aynı düğme giden ve gelen gerçek kaliteyi gösterir. Telefonda denenmeli (liste belgede).
 - **Maske (görüntülü arama ve eşleşme, kadınlar, Android):** kendi küçük görüntüsünün altındaki **Maske** düğmesi sırayla Kapalı → Göz maskesi → Mozaik yüz → Emoji yüz yapar. Güzellik düğmesi de oraya taşındı. Seçim telefonda kalır, bir sonraki aramada da açık başlar.
   - **Yenilendi (27 Kasım 2026, sahiplerin şikâyeti: maske yüzü takip etmiyor, kayıyor, çirkin):**
     - Yüzü artık Google ML Kit buluyor. Modeli APK'nın içinde geldiği için internet gerekmez. Yüzü saniyede 25 kereye kadar arıyor ve göz noktalarını da veriyor.
@@ -402,6 +414,8 @@ Ayrıntı: [`OTOMATIK_MESAJ.md`](OTOMATIK_MESAJ.md).
 - **Otomatik Mesajlarım (yeni APK, Yayıncı Merkezi):** onaylı kadın yayıncı 10 mesajını kendi yazar ya da varsayılan kalır; günde 10 otomatik mesaj, çevrimiçiyken yeni erkek kullanıcılara gider. Karşı tarafta "Otomatik mesaj" yazar.
 - **Hazır cevap (yeni APK):** sohbette ⚡ düğmesi, günde 10 hak. Bitince yazarak cevap verip kazanmaya devam eder.
 - **Erkeğin ücretsiz sohbet başlangıcı (yeni APK):** varsayılan açık; ilk seferde Mesajlar'da ne olduğu anlatılır, "İstemiyorum" ile kapanır. Anlatılmadan (eski APK) hiç gitmez. Ücretsizdir, elmas kazandırmaz.
+- **Abone rozeti (31 Aralık 2026, yeni sürüm):** aboneliği süren kişinin seviyelerinin yanında taç; profilde, Ben'de ve odadaki kişi kartında, herkes görür; bitince kalkar. Panelden kapanır (Seviye ve VIP ayarları › Abonelik).
+- **Otomatik mesajları kapatmak (31 Aralık 2026, yeni sürüm):** VIP › Abonelik'te "Otomatik mesaj al" anahtarı; yalnız abone kapatır, abonelik bitince mesajlar yeniden gelir, yenilenince seçim geri döner.
 - **Mesaj Performansım (yeni APK):** ortalama cevap süresi, 5 dakikada cevap oranı, kazanılan ve kaçırılan elmas; bugün, 7 gün, 30 gün, tarih aralığı.
 - **Ajans ofisi › Mesaj performansı (yeni APK):** ajansın yayıncıları tek tek, yalnız sayılar.
 - **SimilarClub Sistem:** Mesajlar'daki "Similar Ekibi" yeni APK'da bu adla açılır, cevap yazılamaz. Arama kazancı, görüşme bilgisi, günlük mesaj özeti, PK sonucu, roket, etkinlik, çanta hediyesi, bonus ve uyarılar buraya düşer. Eski APK'da aynı bildirimler Similar Ekibi'nde ödül/duyuru kartı olarak görünür.
@@ -875,3 +889,38 @@ Sahiplerin isteğiyle Ayarlar'dan şunlar kalktı:
   tutulan tek şey açılan ilk 3 gün ve sorulduğu an.
 - Kural `app/src/lib/play-review-core.ts`, testi `app/tests/play-review.test.ts`. Telefonda denenmedi: pencere yalnız Google
   Play'den kurulan sürümde açılır.
+
+## Fotoğraf düğmelerinde kamera (30 Aralık 2026, yeni AAB + IPA)
+
+- Fotoğraf düğmesine basınca fotoğraflar doğrudan açılır, önlerinde kamera durur. "Kamera mı, galeri mi" diye bir soru yok.
+- Telefona göre (`app/src/lib/photo-grid.ts` › `gridWay`):
+  - **iPhone** ve **Android 12 ve altı:** kendi ızgaramız, ilk kare kamera. iPhone ilk açılışta galeri izni sorar; Android'de
+    kullanılan depolama izni uygulamada zaten vardı (şarkı listesi).
+  - **Android 14 ve üstü** (fotoğraf seçicisi güncel): telefonun kendi ızgarası penceremizin içinde açılır, kamera düğmesi
+    üstünde durur. Fotoğraf izni istenmez; Google kendi ızgarasının içine kare koydurmuyor
+    (`app/modules/similar-photo-grid`, `androidx.photopicker` 1.0.0-beta01).
+  - **Android 13** ve seçicisi güncel olmayan 14: bir kamera karesi, bir de galeriyi açan kare. Fotoğrafları göstermek
+    Google'ın özel iznini (`READ_MEDIA_IMAGES`) isterdi; `plugins/with-no-media-read` onu kapalı tutar.
+- iPhone'da yalnız bazı fotoğraflara izin verildiyse sonda "Daha fazla seç" karesi çıkar; izin yoksa kameranın yanında
+  "Galeriyi aç" karesi durur ve telefonun galerisi izinsiz açılır.
+- Profil fotoğrafı, kapak ve oda görselleri kendi ekranımızda çerçevelenir (kaydır, iki parmakla büyüt). Kapak artık iPhone'da
+  da kendi oranında kesilir.
+- Nerede: özel mesaj, aile sohbeti (Ekle › Fotoğraf), Anlar, profil fotoğrafı, albüm, özel albüm, kapak resmi, üyelikteki
+  profil fotoğrafı, oda kapağı ve süslemesi, etkinlik ve aile kapağı, destek talebi.
+- Yalnız galeri kalanlar: şikâyet kanıtı (ekran görüntüsü istenir), hareketli profil fotoğrafı ve oda kapağı (video ya da
+  GIF). Yüz doğrulaması değişmedi.
+- Kimin fotoğraf gönderebileceği, ücretli fotoğraf, içerik taraması ve boyut kuralları aynı.
+- Görüntülü aramada ya da kamera koltuğunda kameran açıkken ikinci kamera açılmaz; "önce görüntünü kapat ya da galeriden
+  seç" denir. Kamera izni yoksa ayarlara götüren düğme çıkar.
+- Android kamera açıkken uygulamanın penceresini kapatırsa çekilen fotoğraf kendiliğinden gönderilmez; fotoğraf düğmesine
+  yeniden basınca "Yarım kalan fotoğraf" olarak sunulur (kırpılan yerlerde sunulmaz).
+- Kod `app/src/components/photo-picker.tsx`, `photo-grid.tsx`, `photo-cut.tsx`; testleri `app/tests/photo-grid.test.ts` ve
+  `photo-ask.test.ts`. Gerçek telefonda denenmedi.
+
+## Aramada jeton bitince (31 Aralık 2026, sunucu + yeni AAB + IPA)
+
+- Gelen aramayı jetonsuz açan erkek "<ad> seni aradı · Konuşmak için jeton yükle." ve altın "Jeton yükle" düğmesini görür;
+  "Tekrar ara" çıkmaz. Süren arama ve ücretli Hemen Tanış jetondan bitince de "Jeton yükle" çıkar.
+- Jeton gelince "Jetonun hazır" açılır; "Haber ver" yayıncıya ücretsiz "Şimdi müsaitim, arayabilirsin" gönderir (arama
+  başına bir kez, 24 saat içinde). Yayıncı isterse yeniden arar. Ayrıntı: [`ARAMA_JETON.md`](ARAMA_JETON.md).
+- **Telefonda denenmeli**: gerçek satın alma, bildirim ve iPhone denenmedi.

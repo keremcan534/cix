@@ -42,3 +42,13 @@ export function effectsOnNewCameras() {
     return stream;
   };
 }
+
+/**
+ * A camera opened by ourselves (the studio's preview), with the effects LiveKit's cameras get. Never through the WebRTC
+ * library's own `mediaDevices`: that is another object than the global one, and its cameras come without effects, so the
+ * panel showed a bare face whatever was chosen and kept.
+ */
+export async function openCamera(constraints: unknown): Promise<unknown> {
+  effectsOnNewCameras();
+  return (globalThis.navigator as unknown as { mediaDevices: { getUserMedia: GetUserMedia } }).mediaDevices.getUserMedia(constraints);
+}

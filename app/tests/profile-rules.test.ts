@@ -187,8 +187,9 @@ describe('18 yaş sınırı', () => {
 // server's age; the form locks only on the server's age.
 describe('Doğum tarihi: telefonun hatırladığı tarih', () => {
   test('sunucunun yaşını veren tarih görünür; başka her durumda görünmez', () => {
-    const today = new Date();
-    const date = `${today.getFullYear() - 30}-01-01`;
+    // The year on Türkiye's calendar, which the age is counted on: a computer on UTC is a year behind until 03:00.
+    const today = new Date(Date.now() + 3 * 3_600_000);
+    const date = `${today.getUTCFullYear() - 30}-01-01`;
     assert.equal(birthShown(date, 30), date);
     assert.equal(birthShown(date, null), '');
     assert.equal(birthShown(date, 24), '');

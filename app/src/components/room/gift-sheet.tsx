@@ -8,7 +8,7 @@
 // used only for the money action, and a short balance turns the action into "top up" instead of
 // failing after the tap. Product rule: no gift ever asks for a confirmation; one tap sends.
 // Gifts the owner hid in Yönetim › Canlı ayarlar are left off every shelf (lib/live/catalog-live visibleGifts).
-// Global: the gifts the server marks global (Global hediye, announced in every room of the country), gathered from
+// Global: the gifts the server marks global (Global hediye, announced in every room), gathered from
 // their own shelves (no shelf of their own on the server, so an older app keeps them where the admin put them), each
 // with a Global badge.
 // Çantam: free gifts from rewards. A live build shows the server's backpack (lib/live/backpack), read each time the
@@ -82,7 +82,7 @@ const SHELF_NOTE: Record<Exclude<Shelf, OwnShelf>, string> = {
   privilege: 'VIP üyelerine özel hediyeler.',
   rank: 'Rütbelere özel hediyeler: rütben açıyorsa jetonla gönderirsin. Alıcıya rütbe şartı yok.',
   ayricalik: 'VIP seviyenin ve rütbenin açtığı hediyeler; jetonla gönderilir, alıcıya şart yok.',
-  global: 'Gönderince ülkendeki bütün odalarda adınla duyurulur. Adını Ayarlar › Gizlilik’ten gizleyebilirsin.',
+  global: 'Gönderince bütün odalarda adınla duyurulur. Adını Ayarlar › Gizlilik’ten gizleyebilirsin.',
   fav: 'Bir hediyeye uzun basarak favorilere ekle veya çıkar.',
   bag: 'Görev ve giriş ödüllerin. Gönderirken jeton harcanmaz.',
 };
@@ -822,7 +822,7 @@ function GiftTileView({
   locked: boolean;
   /** Can't go to the people picked (they refuse the profile mark it leaves): drawn faded, without a lock. */
   muted?: boolean;
-  /** Global hediye: announced in every room of the country; its badge takes the corner. */
+  /** Global hediye: announced in every room; its badge takes the corner. */
   global?: boolean;
   /** Yakında (owners, 22 Nov 2026): greyed with the word instead of its price; not sent. */
   soon?: boolean;

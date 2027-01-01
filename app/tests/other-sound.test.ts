@@ -23,23 +23,21 @@ const phone = (on: boolean) => ls.forEach((l) => l({ on }));
   },
 };
 const { watchSounds } = await import('@/lib/other-sound');
+const { micHeld } = await import('@/lib/mic-yield');
 const S = await import('@/lib/room-session');
 
 const s = () => S.getSession().session!;
 let volumes: number[] = [];
 let publishing = false;
-let mutesAway = false;
-let kept: boolean | undefined;
 beforeEach(() => {
   S.resetSession();
   volumes = [];
   publishing = false;
-  mutesAway = false;
   S.setEngine({
-    capabilities: { backgroundAudio: true, get mutesAway() { return mutesAway; } },
+    capabilities: { backgroundAudio: true },
     connect: () => {},
     disconnect: () => {},
-    setPublishing: (on: boolean, keep?: boolean) => void ((publishing = on), (kept = keep)),
+    setPublishing: (on: boolean) => void (publishing = on),
     setRoute: () => {},
     setPlaybackVolume: (v: number) => void volumes.push(v),
     stats: () => ({ route: 'speaker', publishing }),
@@ -141,45 +139,31 @@ describe('sesli mesajı çalan her yer ve odanın her sesi', () => {
   });
 });
 
-// Owners, 30 Dec 2026: "iphone'da whatsappdan mesaj atarken odadakiler de duyuyor"; the mic closes as I leave the app.
-describe("iPhone'da uygulamadan çıkınca", () => {
-  test('mikrofon susar, oda duyulmaya devam eder; dönünce mikrofon kendiliğinden açılır', () => {
-    mutesAway = true;
+// Owners, 31 Dec 2026: "bu durumda mik kapansın istemedik hiç bir zaman"; "arama gelince kapansın".
+describe('uygulamadan çıkınca mikrofon', () => {
+  test('açık kalır: arama yoksa oda beni duymaya devam eder, ben de odayı', () => {
     talk();
-    S.setPlaybackVolume(0.6);
     S.onAppState('background');
-    assert.deepEqual([publishing, kept, S.micBlock(s())], [false, true, 'background']);
-    assert.equal(volumes.at(-1), 0.6, 'odayı duymaya devam eder');
-    assert.deepEqual([s().seated, s().micWant, S.hearing(s())], [true, true, true]);
+    assert.deepEqual([publishing, S.micBlock(s()), S.micSending(s()), S.hearing(s())], [true, null, true, true]);
     S.onAppState('active');
     assert.equal(publishing, true);
   });
 
-  test('kapalı mikrofon dönünce de kapalıdır, kaydı bırakılır', () => {
-    mutesAway = true;
-    talk();
-    S.setMicWant(false);
-    S.onAppState('background');
-    assert.deepEqual([publishing, kept], [false, false]);
-    S.onAppState('active');
-    assert.equal(publishing, false);
-  });
-
-  test('dışarıdayken arama gelip biterse mikrofon ancak dönünce açılır', () => {
-    mutesAway = true;
+  test('arka plandayken arama yanıtlanınca kapanır, bitip odaya dönünce açılır', () => {
     talk();
     S.onAppState('background');
     S.phoneCall(true);
-    assert.deepEqual([publishing, kept], [false, false]);
-    S.phoneCall(false);
     assert.equal(publishing, false);
+    S.phoneCall(false);
     S.onAppState('active');
     assert.equal(publishing, true);
   });
 
-  test("Android'de arka planda konuşma sürer", () => {
-    talk();
-    S.onAppState('background');
-    assert.equal(publishing, true);
+  test("iPhone'da açık mikrofonun kaydı arka planda sürer", () => {
+    assert.equal(micHeld({ platform: 'ios', away: true, want: true, others: false }, true), true);
+  });
+
+  test('ses motoru uygulamadan çıkışa göre mikrofon kapatmaz', () => {
+    for (const f of ['audio-engine', 'livekit-engine', 'room-session']) assert.doesNotMatch(read(`src/lib/${f}.ts`), /mutesAway|micAway/, f);
   });
 });

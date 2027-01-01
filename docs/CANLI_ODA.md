@@ -134,6 +134,30 @@ Davranış:
   - yazdığın mesaj "Gönderilemedi · tekrar dene" olarak işaretlenir;
   - gelen olaylar tamponlanır. Bağlantı dönünce zaman sırasına göre eklenir, sunucunun yeniden gönderdiği eski olaylar kimlikten elenir ve "N olay eşitlendi" yazılır.
 
+### Arka planda uyumama ve geri bağlanma (30 Aralık 2026)
+
+Sahiplerin kuralı: kişi odada kalmayı seçtiyse bağlantısını biz koparmayız; hareketsiz kalan mikrofondan Balkon'a alınır,
+odadan çıkarılmaz.
+
+- **Denemeyi bırakmaz** (`lib/room-session`): 1, 2, 4, 8, 16 saniyelik beş denemeden sonra "Oda bağlantısı kesildi" yazar ama oda
+  açık kaldığı sürece her 10 saniyede bir (`SLOW_RETRY_MS`) sessizce yeniden dener. Odadan çıkınca durur.
+- **iPhone** (`lib/stay-awake`): iPhone, sesi duran uygulamayı arka planda uyutur; ses motoru da bağlantı kopunca ya da odada
+  çalan ses kalmayınca telefonun ses oturumunu kapatır. Oda ya da arama açık ve uygulama arka plandayken sessiz bir ses
+  (`assets/sfx/sessiz.wav`) çalar, durdurulursa bir saniyede yeniden başlar. Ses moduna ve oda sesine dokunmaz.
+- **Android** (`RoomAudioService`): uyanık tutma 6 saatte bitmez, oda sürdükçe yenilenir; Wi-Fi de açık tutulur. Telefonun pil
+  kısıtlaması yine de uygulamayı durdurabilir: oda arka planda 15 saniyeden uzun kopuk kaldıysa dönüşte, haftada en çok bir kez,
+  telefonun ayar sayfasını açan bir pencere çıkar (`lib/room-battery`). Google Play izni istenmez.
+- Uygulama son açılanlardan kaydırılıp kapatılırsa oda kapanır (eskisi gibi).
+- Gerçek telefonda denenmedi.
+
+## Odadayken ekran kapanmaz
+
+Sahiplerin kararı (11 ve 30 Aralık 2026): odadayken, iPhone'da da Android'de de, ekrana dokunulmasa bile ekran kararmaz ve kilitlenmez. Oda küçültülmüşken de böyledir. Odadan çıkınca telefonun kendi süresi geçerli olur. Güç düğmesine basmak ekranı yine kapatır; oda arka planda sürer.
+
+- Kural `app/src/lib/screen-hold.ts`, telefona veren `lib/keep-awake-focus.ts` ve `modules/similar-call-audio` (`keepScreen`). Mesajlar, sohbet ve görüntülü arama da aynı yolu kullanır; biri kapanınca öteki sürüyorsa ekran açık kalır.
+- Ayar bir kez değil, uygulama ekrandayken 4 saniyede bir ve uygulamaya dönünce hemen yeniden verilir. Android uygulama arka plandayken pencereyi yeniden kurabilir ve yeni pencerede ayar yoktur; iPhone'da ayar bütün uygulama için tektir, içindeki başka bir parça kapatabilir.
+- Testler: `app/tests/screen-hold.test.ts`.
+
 ## Hata ve istisna durumları
 
 | Durum | Davranış |
@@ -194,6 +218,8 @@ Playwright (web, 390/360/320 px): sayaç ve pencere başlığı tutarlılığı,
 ## Odadaki müziğin sesi
 
 Müzik mikrofondan gitmez: her telefon şarkıyı kendisi çalar. Müziği yöneten (oda sahibi, yönetici, DJ) müzik penceresindeki **Odada** çubuğuyla müziği herkes için kısar (`POST /api/rooms/music`, `action: 'volume'`, 0–100; `rooms.music_volume`). Müzik çubuğundaki hoparlör düğmesi tek dokunuşla konuşma sesine (35) indirir, ikinci dokunuş eski yerine getirir. Çubukta şarkının adı ve çalan kişi yazar; yer yetmezse şarkının adı kısalır, kişinin adı kalır (27 Aralık 2026). Her telefon kendi müzik sesini bununla çarpar (0,4 sn yumuşak geçiş). Konuşma sesine, mikrofona, gürültü ve yankı engellemeye, Oda sesine dokunmaz. Eski uygulamalar kısılmayı bilmez, müziği eskisi gibi duyar.
+
+**Müzik penceresinde yer listenindir (31 Aralık 2026):** müziği yönetenin penceresinde başlık, arama, şarkı satırları ve alt oynatıcı sıkıdır; dokunma alanları 44'ün altına inmez. **Odada**, **Bu telefonda** ve **Mikrofonlar** çubukları oynatıcının sağındaki hoparlör simgesiyle açılıp kapanır, pencere her açıldığında kapalı gelir. Bu telefonda müzik kapalıysa simge üstü çizili ve kırmızıdır; odanın müziği ya da mikrofonlar sıfırdaysa simgede kırmızı nokta durur. Telefon sesi “Müzik ekle”nin yanındaki telefon simgesindedir ([`TELEFON_SESI.md`](TELEFON_SESI.md)). Pencere Android ve iPhone'da aynıdır; iPhone başka uygulamanın sesini vermediği için telefon simgesi orada çıkmaz, yeri boş kalmaz. 375×812 ekranda görünen şarkı Android'de 3'ten, iPhone'da 4'ten 7'ye çıktı. Yalnız dinleyenin penceresi değişmedi: onun iki ses çubuğu hep açıktır.
 
 **iPhone'da müzik sesi (26 Aralık 2026):** iPhone, yankı engelleme çalışırken konuşma dışındaki sesleri kendiliğinden kısar; bu, yankı engelleme kapatılmadan kapanmaz. Bu yüzden “Bu telefonda” çubuğu iPhone'da daha çabuk yükselir (`lib/live/music` `playerVolume`): çubuğun başladığı yerde müzik eskisinin yaklaşık iki katı güçle çalar, sonda aynıdır. Android, mikrofon, konuşma sesi ve ses oturumu değişmez.
 

@@ -33,8 +33,8 @@ test('Rütbe Ayrıcalıklarım shows the failure with Tekrar dene', () => {
 
 test('Jeton Yükle: an unreachable package list can be tried again and its notice reads on the night background', () => {
   const s = src('app/cuzdan.tsx');
-  assert.match(s, /shop\.status === 'offline' \? \(\s*<LoadError[^>]*onRetry=\{\(\) => void openShop\(\)\}/);
-  assert.match(s, /shopNotice: \{ color: LUX\.dim/);
+  assert.match(s, /shop\.status === 'offline' \? \(\s*<LoadError[^>]*onRetry=\{\(\) => \(void openShop\(\), void refreshCardStore\(\)\)\}/);
+  assert.match(s, /shopNotice: \{ color: NIGHT\.dim/);
 });
 
 test('Sıralama: a failed board has Tekrar dene', () => {

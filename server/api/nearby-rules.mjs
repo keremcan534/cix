@@ -14,8 +14,8 @@ export const MOVE_MINUTES = 15;
 export const MOVES_A_DAY = 12;
 /** People on one Yakındakiler list. */
 export const NEAR_PAGE = 100;
-/** The people of my city whose phone's place I don't know come after those this near, before those farther away. */
-export const CITY_AFTER_KM = 100;
+/** The people of my city whose phone's place I don't know come after those this near, before those farther away: the app writes "50 km içi" for them. */
+export const CITY_AFTER_KM = 50;
 
 const round6 = (x) => Math.round(x * 1e6) / 1e6;
 const mid = (x, step) => (Math.floor(x / step + 1e-9) + 0.5) * step;

@@ -247,6 +247,14 @@ test('cevapsız arama: not olarak gelir, kendi yazdığım mesajla eşleşmez', 
   assert.equal(mergeThread([], [dm(8, PEER, '📞 Cevapsız sesli arama')], { peer: PEER, after: 0 }).messages[0].missed, undefined);
 });
 
+// "Şimdi müsaitim, arayabilirsin" (owners, 31 Dec 2026): the server's line (source 'ready') after a call cut for his coins.
+test('müsaitim notu: türüyle gelir; aynı sözü yazan kişi not olmaz', () => {
+  const { messages } = mergeThread([], [dm(9, PEER, '📹 Şimdi müsaitim, arayabilirsin', { source: 'ready' })], { peer: PEER, after: 0 });
+  assert.equal(messages[0].ready, 'video');
+  assert.equal(mergeThread([], [dm(10, PEER, '📞 Şimdi müsaitim, arayabilirsin', { source: 'ready' })], { peer: PEER, after: 0 }).messages[0].ready, 'voice');
+  assert.equal(mergeThread([], [dm(11, PEER, '📞 Şimdi müsaitim, arayabilirsin')], { peer: PEER, after: 0 }).messages[0].ready, undefined);
+});
+
 // Takip satırı (owners, 22 Nov 2026): they followed me; the server's line (source 'follow') is a note, not a message.
 describe('Takip satırı', () => {
   test('takip satırı not olarak gelir; benim gönderilmemiş mesajımla eşleşmez', () => {

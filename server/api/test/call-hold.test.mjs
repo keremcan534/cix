@@ -8,6 +8,8 @@ import { rnd, startApi } from './harness.mjs';
 import { HOLD_MS, callersOf, dropCall, noteCall, onCall } from '../call-hold.mjs';
 
 const lkCalls = [];
+/** Called with each UpdateParticipant before LiveKit takes it (a race at that very moment). */
+let onWrite = null;
 // LiveKit's rooms: name → Map(identity → participant as LiveKit's JSON has it).
 const voice = new Map();
 const lk = http.createServer((req, res) => {
@@ -28,6 +30,7 @@ const lk = http.createServer((req, res) => {
       case 'GetParticipant':
         return p ? send(200, p) : send(404, { code: 'not_found' });
       case 'UpdateParticipant':
+        onWrite?.(b);
         if (!p) return send(404, { code: 'not_found' });
         for (const [k, v] of Object.entries(b.attributes ?? {})) if (v === '') delete p.attributes[k];
         else p.attributes[k] = v;
@@ -125,56 +128,168 @@ describe('dış aramadaki kişi', () => {
     assert.equal(seatOf(room, caller), null);
   });
 
-  test('bağlantısı aramada koparsa mikrofonu tutulur: üye oturamaz, dönünce yerine geçer', async () => {
+  /** A room with its owner on mic 0, the caller on mic 4 and a guest on none; the caller then drops out during a call. */
+  async function dropped({ layout = 'audio-6-grid', callerSeat = 4 } = {}) {
     const owner = await signUp('Sahip');
     const caller = await signUp('Arayan');
     const guest = await signUp('Misafir');
     const room = await openRoom(owner);
+    await h.sql.query('UPDATE rooms SET layout_id = $2 WHERE id = $1', [room, layout]);
     enter(room, owner, { seat: 0 });
-    enter(room, caller, { seat: 4 });
+    enter(room, caller, { seat: callerSeat });
     enter(room, guest);
     await looks();
     await report(room, caller, { onCall: true });
     gone(room, caller);
     await looks();
+    return { owner, caller, guest, room };
+  }
+
+  test('31 Ara: aramada kopanın boş görünen mikrofonuna üye oturur, uyarı çıkmaz', async () => {
+    const { guest, room } = await dropped();
     const [st, j] = await take(room, guest, 4);
-    assert.equal(st, 409, 'aramadakinin mikrofonu verildi');
-    assert.match(j.error, /telefon görüşmesinde/);
-    // An older app sits there from its own screen: whoever is on the call has it back on their return.
-    enter(room, guest, { seat: 4 });
-    await looks();
-    enter(room, caller, { seat: 4 });
-    assert.ok(await until(() => seatOf(room, guest) === null), 'dönen, mikrofonunu geri almadı');
-    assert.equal(seatOf(room, caller), '4');
-    // The call over, a mic they leave is anyone's.
-    await report(room, caller, { onCall: false });
-    gone(room, caller);
-    await looks();
-    assert.equal((await take(room, guest, 4))[0], 200);
+    assert.equal(st, 200, j.error);
+    assert.equal(seatOf(room, guest), '4');
   });
 
-  test('yetkili, aramadakinin boş duran mikrofonuna oturabilir; odadan çıkarılanın yeri tutulmaz', async () => {
+  test('dönünce koltuğu boşsa eski yerine oturur', async () => {
+    const { caller, guest, room } = await dropped();
+    enter(room, caller, { seat: 4, micOn: true });
+    await looks();
+    assert.equal(seatOf(room, caller), '4');
+    assert.equal((await take(room, guest, 4))[0], 409, 'yeniden dolu');
+  });
+
+  for (const over of [false, true])
+    test(`koltuğu doluysa oturan kalır, dönen boş bir mikrofona geçer (arama ${over ? 'bitmiş' : 'sürüyor'})`, async () => {
+      const { caller, guest, room } = await dropped();
+      assert.equal((await take(room, guest, 4))[0], 200);
+      if (over) await report(room, caller, { onCall: false });
+      await looks();
+      // Their phone writes its old mic itself, its microphone already on.
+      enter(room, caller, { seat: 4, micOn: true });
+      assert.ok(await until(() => seatOf(room, caller) !== '4'), 'iki kişi bir mikrofonda');
+      await looks();
+      assert.equal(seatOf(room, guest), '4', 'oturan kaldırıldı');
+      assert.equal(seatOf(room, caller), '1');
+    });
+
+  test('eski uygulama o koltuğa kendi oturduysa da dönen onu kaldırmaz', async () => {
+    const { caller, guest, room } = await dropped();
+    enter(room, guest, { seat: 4 });
+    enter(room, caller, { seat: 4, micOn: true });
+    assert.ok(await until(() => seatOf(room, caller) === '1'));
+    assert.equal(seatOf(room, guest), '4');
+  });
+
+  test('odada yalnız bir kişi kaldıysa da kopan bilinir: arama bitince dönen boş mikrofona geçer', async () => {
     const owner = await signUp('Sahip');
     const caller = await signUp('Arayan');
-    const guest = await signUp('Misafir');
     const room = await openRoom(owner);
-    enter(room, owner, { seat: 0 });
+    await h.sql.query("UPDATE rooms SET layout_id = 'audio-6-grid' WHERE id = $1", [room]);
+    enter(room, owner);
     enter(room, caller, { seat: 4 });
-    enter(room, guest);
     await looks();
     await report(room, caller, { onCall: true });
     gone(room, caller);
     await looks();
-    assert.equal((await take(room, owner, 4))[0], 200, 'sahip oturabilir');
-    assert.equal((await take(room, owner, 0))[0], 200);
+    await report(room, caller, { onCall: false });
+    assert.equal((await take(room, owner, 4))[0], 200);
+    enter(room, caller, { seat: 4, micOn: true });
+    assert.ok(await until(() => seatOf(room, caller) === '1'));
+    assert.equal(seatOf(room, owner), '4');
+  });
+
+  test('boş mikrofon yoksa dönen Balkona geçer ve odada kalır; kilitli mikrofona konmaz', async () => {
+    const { owner, caller, guest, room } = await dropped({ layout: 'audio-3', callerSeat: 1 });
+    assert.equal((await take(room, guest, 1))[0], 200);
+    await ok(call('POST', '/api/rooms/seat', { room, action: 'lock', seat: 2 }, owner.session), 'kilit');
+    enter(room, caller, { seat: 1, micOn: true });
+    assert.ok(await until(() => seatOf(room, caller) === null), 'Balkona geçmedi');
+    await looks();
+    assert.equal(seatOf(room, caller), null);
+    assert.ok(voice.get(`oda-${room}`).has(caller.user.id), 'odadan düştü');
+    assert.equal(seatOf(room, guest), '1');
+  });
+
+  test('sahibine ayrılmış 1. koltuk dönene verilmez; herkese açıkken en son o verilir', async () => {
+    for (const kept of [true, false]) {
+      const { owner, caller, guest, room } = await dropped({ layout: 'audio-3', callerSeat: 1 });
+      await h.sql.query("UPDATE rooms SET locked_seats = '{2}', rules = coalesce(rules, '{}'::jsonb) || $2::jsonb WHERE id = $1", [room, JSON.stringify({ ownerSeatOnly: kept })]);
+      delete voice.get(`oda-${room}`).get(owner.user.id).attributes.seat;
+      assert.equal((await take(room, guest, 1))[0], 200);
+      enter(room, caller, { seat: 1 });
+      assert.ok(await until(() => seatOf(room, caller) !== '1'));
+      assert.equal(seatOf(room, caller), kept ? null : '0');
+    }
+  });
+
+  test('yalnız üyelere açık mikrofonda üye olmayan dönen boş mikrofona konmaz', async () => {
+    const { owner, caller, room } = await dropped();
+    await h.sql.query("UPDATE rooms SET rules = coalesce(rules, '{}'::jsonb) || '{\"micPermission\":\"members\"}'::jsonb WHERE id = $1", [room]);
+    assert.equal((await take(room, owner, 4))[0], 200);
+    enter(room, caller, { seat: 4 });
+    assert.ok(await until(() => seatOf(room, caller) !== '4'));
+    assert.equal(seatOf(room, caller), null);
+  });
+
+  test('mikrofon sırası açıkken sıradaki üye kopanın koltuğuna kendi oturamaz (kural aynen)', async () => {
+    const { guest, room } = await dropped();
+    await h.sql.query('UPDATE rooms SET mic_queue = true WHERE id = $1', [room]);
+    const [st, j] = await take(room, guest, 4);
+    assert.equal(st, 409);
+    assert.match(j.error, /sırayla/);
+  });
+
+  test('yarış: dönen ile oturan aynı anda; koltukta tek kişi kalır, oturan kalkmaz', async () => {
+    for (let i = 0; i < 6; i++) {
+      const { caller, guest, room } = await dropped();
+      // The returning phone writes its old mic in the very moment the server is giving it to the guest.
+      onWrite = (b) => {
+        if (b.identity !== guest.user.id) return;
+        onWrite = null;
+        enter(room, caller, { seat: 4, micOn: true });
+      };
+      assert.equal((await take(room, guest, 4))[0], 200);
+      assert.equal(onWrite, null);
+      assert.ok(await until(() => seatOf(room, caller) === '1'), 'dönen boş mikrofona geçmedi');
+      assert.equal(seatOf(room, guest), '4');
+    }
+  });
+
+  test('yarış: aynı koltuğu isteyen iki üyeden yalnız biri oturur; iki dönen aynı boş mikrofona konmaz', async () => {
+    const { owner, caller, guest, room } = await dropped();
     const other = await signUp('Öteki');
-    enter(room, other, { seat: 5 });
+    const second = await signUp('İkinci');
+    enter(room, other);
+    enter(room, second, { seat: 5 });
     await looks();
-    await report(room, other, { onCall: true });
-    await ok(call('POST', '/api/rooms/ban', { room, user: other.user.id, minutes: null }, owner.session), 'çıkarma');
-    gone(room, other);
+    await report(room, second, { onCall: true });
+    gone(room, second);
     await looks();
-    assert.equal((await take(room, guest, 5))[0], 200);
+    const both = await Promise.all([take(room, guest, 4), take(room, other, 4)]);
+    assert.deepEqual(both.map((x) => x[0]).sort(), [200, 409]);
+    const sitter = both[0][0] === 200 ? guest : other;
+    assert.equal((await take(room, sitter === guest ? other : guest, 5))[0], 200);
+    enter(room, caller, { seat: 4 });
+    enter(room, second, { seat: 5 });
+    assert.ok(await until(() => seatOf(room, caller) !== '4' && seatOf(room, second) !== '5'));
+    await looks();
+    const all = [owner, caller, second, guest, other].map((w) => seatOf(room, w));
+    assert.equal(new Set(all).size, 5, String(all));
+    assert.ok(!all.includes(null), String(all));
+  });
+
+  test('başka odaya geçen, eski odasında aramada sayılmaz', async () => {
+    const { caller, room } = await dropped();
+    await setLive({ room_empty_close_on: 1 });
+    // In another room now: the first one no longer counts them as in it.
+    const elsewhere = await openRoom(caller);
+    enter(elsewhere, caller, { seat: 0 });
+    await report(elsewhere, caller, {});
+    voice.delete(`oda-${room}`);
+    assert.ok(await until(async () => (await rowOf(room)).empty_since !== null), 'başka odadaki kişi eski odada sayıldı');
+    await setLive({ room_empty_close_on: null });
   });
 
   test('tek yetkili aramada kopunca oda kapanma sayımı başlamaz; arama bitip dönmezse başlar', async () => {
@@ -229,6 +344,18 @@ describe('dış aramadaki kişi', () => {
     // The rooms' counts are read at most every few seconds.
     assert.ok(await until(async () => (await token(fresh))[0] === 403, 15_000), 'oda dolu');
     assert.equal((await token(caller))[0], 200);
+  });
+
+  test('"Aramada değilim": telefonun neyi arama sandığı günlüğe düşer, başka yazı düşmez', async () => {
+    const owner = await signUp('Sahip');
+    const room = await openRoom(owner);
+    enter(room, owner, { seat: 0 });
+    const from = h.logs.length;
+    await report(room, owner, { notCall: 'kotu\nsatir' });
+    await report(room, owner, { onCall: false, notCall: 'android mode 3 mics 7+1s sounds 1 ours true away false' });
+    const line = () => h.logs.slice(from).filter((l) => l.startsWith('not on a call:'));
+    assert.ok(await until(() => line().length > 0, 3000));
+    assert.deepEqual(line(), [`not on a call: ${owner.user.id} android mode 3 mics 7+1s sounds 1 ours true away false`]);
   });
 
   test('söylemeyen eski uygulama eskisi gibi: raporda onCall yoksa hiçbir şey tutulmaz', async () => {

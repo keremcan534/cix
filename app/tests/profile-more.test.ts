@@ -15,7 +15,7 @@ import { COUNTRIES } from '@/data/social-ui';
 import { WEALTH_XP } from '@/data/wealth';
 import { LIMITS } from '@/lib/profile-rules';
 import { CONTACT_MESSAGE } from '@/lib/contact-filter';
-import { EXTRA_LIMITS, HONOUR_RULES, LANGUAGE_OPTIONS, draftFromExtras, extrasFromServer, extrasPatch, showcaseView, toggleIn, validateExtras } from '@/lib/profile-more';
+import { EXTRA_LIMITS, HONOUR_RULES, LANGUAGE_OPTIONS, languageName, draftFromExtras, extrasFromServer, extrasPatch, showcaseView, toggleIn, validateExtras } from '@/lib/profile-more';
 // Plain JavaScript module of the server; TypeScript reads it through allowJs.
 import * as server from '../../server/api/profile-rules.mjs';
 
@@ -32,6 +32,9 @@ describe('Sunucunun profil kuralları uygulamayla aynı', () => {
     assert.deepEqual(server.EDUCATION, [...EDUCATION]);
     assert.deepEqual(server.TAGS, PERSONALITY_TAGS.map((t) => t.label));
     assert.deepEqual(server.LANGUAGES, [...LANGUAGE_OPTIONS]);
+    // Shown by the name the owners chose (1 Jan 2027); saved as before, so older versions and saved profiles keep working.
+    assert.deepEqual(LANGUAGE_OPTIONS.map(languageName).filter((l, i) => l !== LANGUAGE_OPTIONS[i]), ['Azerbaycan Türkçesi']);
+    assert.equal(languageName('Azərbaycanca'), 'Azerbaycan Türkçesi');
     assert.deepEqual(server.COUNTRIES, COUNTRIES.filter((c) => c.code !== 'ALL').map((c) => c.code));
     assert.deepEqual(server.EXTRA_LIMITS, { ...EXTRA_LIMITS });
     assert.equal(server.ALBUM_MAX, LIMITS.photos);

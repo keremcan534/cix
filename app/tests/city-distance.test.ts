@@ -1,6 +1,6 @@
 /// <reference types="node" />
 // How far people are in a live build (lib/live/distances): the server's rounded distance between two profile
-// cities (server/api/city-coords.mjs) reads "Aynı şehir" or "350 km", nothing when there is none, and the profile
+// cities (server/api/city-coords.mjs) reads "50 km içi" (one city) or "350 km", nothing when there is none, and the profile
 // and Anlar keep what the server sent for Keşfet, the profile and the post cards. The phone's storage is a
 // stand-in (tests/api-stub-hooks.mjs); fetch is a fake server.
 import { register } from 'node:module';
@@ -16,7 +16,7 @@ process.env.EXPO_PUBLIC_API_URL = 'http://api.test';
 
 describe('Uzaklık yazısı', () => {
   test('aynı şehir, km, binlik nokta; yoksa hiçbir şey', () => {
-    assert.equal(cityDistanceText({ km: 0, sameCity: true }), 'Aynı şehir');
+    assert.equal(cityDistanceText({ km: 0, sameCity: true }), '50 km içi');
     assert.equal(cityDistanceText({ km: 40, sameCity: false }), '40 km');
     assert.equal(cityDistanceText({ km: 350, sameCity: false }), '350 km');
     assert.equal(cityDistanceText({ km: 1250, sameCity: false }), '1.250 km');
@@ -27,7 +27,7 @@ describe('Uzaklık yazısı', () => {
     assert.equal(cityDistanceText(cityDistance('İstanbul', 'Ankara')), '350 km');
     assert.equal(cityDistanceText(cityDistance('Ankara', 'Kırıkkale')), '60 km');
     assert.equal(cityDistanceText(cityDistance('Edirne', 'Hakkari')), '1.550 km');
-    assert.equal(cityDistanceText(cityDistance('Kadıköy, İstanbul', 'ISTANBUL')), 'Aynı şehir');
+    assert.equal(cityDistanceText(cityDistance('Kadıköy, İstanbul', 'ISTANBUL')), '50 km içi');
     assert.equal(cityDistanceText(cityDistance('Bodrum', 'Muğla')), null, 'bilinmeyen şehir');
     assert.equal(cityDistanceText(cityDistance('', 'Ankara')), null, 'şehir yok');
   });
@@ -81,8 +81,8 @@ describe('Canlı okumalar uzaklığı saklar', () => {
     const post = (id: string, a: ReturnType<typeof author>) => ({ id, author: a, text: 'Merhaba', imageUrl: null, topic: null, likes: 0, comments: 0, liked: false, createdAt: '2026-11-07T10:00:00.000Z' });
     route = (s) => (s.path.startsWith('/api/moments?') ? { body: { moments: [post('1', author(THEM, { km: 0, sameCity: true })), post('2', author(SHY, null))] } } : { status: 404 });
     const list = await feed({ tab: 'recent' });
-    assert.equal(cityDistanceText(list[0].author.distance), 'Aynı şehir');
-    assert.equal(cityDistanceText(distanceOf(THEM)), 'Aynı şehir', 'en son okunan geçerli');
+    assert.equal(cityDistanceText(list[0].author.distance), '50 km içi');
+    assert.equal(cityDistanceText(distanceOf(THEM)), '50 km içi', 'en son okunan geçerli');
     assert.equal(distanceOf(SHY), null);
   });
 });

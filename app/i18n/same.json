@@ -70,6 +70,9 @@
  "Atama": [
   "lib/agency-apps.ts"
  ],
+ "Azerbaycan Türkçesi": [
+  "lib/profile-more.ts"
+ ],
  "Açık": [
   "app/oda-seviye.tsx",
   "components/room/live-room.tsx",
@@ -227,7 +230,9 @@
  ],
  "Esprili": [],
  "Eğlence": [],
- "Fotoğraf": [],
+ "Fotoğraf": [
+  "components/photo-grid.tsx"
+ ],
  "Fotoğraf incelemeye gönderildi": [
   "store.tsx"
  ],
@@ -654,11 +659,10 @@
  ],
  "Ücretsiz": [
   "app/magaza.tsx",
-  "components/call-stage.tsx",
-  "components/match-lobby.tsx",
   "components/relationship.tsx",
   "components/room/decor.tsx",
   "components/room/gift-sheet.tsx",
+  "lib/live/match-words.ts",
   "store.tsx"
  ],
  "Ücretsiz onaylandı": [

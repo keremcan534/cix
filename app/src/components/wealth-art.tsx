@@ -118,7 +118,7 @@ const STONE: Partial<Record<TierLook, number>> = {
 /** The stone's width over its height: Cömertlik's 11 are cut alike (2.19–2.22), Yankı's 10 too (2.09–2.15). */
 const STONE_RATIO: Record<LevelKind, number> = { wealth: 2.21, charm: 2.12 };
 /** How far the stone reaches above and below the badge's row. */
-const STONE_BLEED = 2;
+export const STONE_BLEED = 2;
 
 /** Whether a group has its stone. */
 export const hasStone = (look: TierLook | undefined): look is TierLook => !!look && !!STONE[look];

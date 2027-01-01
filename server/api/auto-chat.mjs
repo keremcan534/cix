@@ -25,7 +25,7 @@
 // automatic message is auto_gap_minutes old and she isn't busy (auto_busy_pending waiting paid messages). The queue
 // orders streamers by answers in 5 minutes weighed by auto_streamer_coef, the rest chance, a new streamer counting as
 // average (auto-chat-rules.mjs streamerScore), so nobody is left out. A man is a candidate when he is a man who isn't
-// a streamer, takes automatic messages (autoReceive), was on in the last day, got none in auto_man_gap_minutes, is
+// a streamer, takes automatic messages (autoReceive; only a subscriber may turn it off), was on in the last day, got none in auto_man_gap_minutes, is
 // under his daily cap (auto_man_daily, cut by auto_quiet_cut when he rarely answers), and isn't chatting right now
 // (auto_active_minutes). Candidates are scored (manScore: new accounts first, then those who answer, those online,
 // a little chance). A pair never gets an automatic message when they ever wrote to each other, when either blocked
@@ -41,9 +41,10 @@ import { notCrew } from './crew-rule.mjs';
 import { unpaidSql } from './earning-rule.mjs';
 import { panelDetail } from './panel.mjs';
 import { DEFAULT_OPENERS, DEFAULT_QUICK, DEFAULT_TEMPLATES, TEMPLATE_COUNT, linesOf, manCap, manScore, streamerScore } from './auto-chat-rules.mjs';
+import { perkFrom } from './levels.mjs';
 import { live } from './live-settings.mjs';
 import { wantsMessagePush } from './one-on-one.mjs';
-import { dmRefusal, privacyOf } from './privacy.mjs';
+import { AUTO_PERK, dmRefusal, privacyOf, takesAuto } from './privacy.mjs';
 import { notify } from './push.mjs';
 import { lineMessage } from './live-line.mjs';
 import { muteFor } from './sanctions.mjs';
@@ -133,7 +134,7 @@ export async function quickReplyOf(me, to, no) {
   const pool = quickPool();
   if (!Number.isSafeInteger(no) || no < 1 || no > pool.length) throw new HttpError(400, 'Geçersiz hazır cevap');
   // A follow's line (social.mjs) is no message they wrote.
-  const wrote = await db.query(`${PLAN_PER_CALL} SELECT 1 FROM messages WHERE sender = $1 AND recipient = $2 AND source NOT IN ('follow', 'call') AND created_at > now() - interval '7 days' LIMIT 1`, [to, me.id]);
+  const wrote = await db.query(`${PLAN_PER_CALL} SELECT 1 FROM messages WHERE sender = $1 AND recipient = $2 AND source NOT IN ('follow', 'call', 'ready') AND created_at > now() - interval '7 days' LIMIT 1`, [to, me.id]);
   if (!wrote.rowCount) throw Object.assign(new HttpError(403, 'Hazır cevap yalnız sana yazan kişiye gönderilir'), { extra: { code: 'quick_not_reply' } });
   return pool[no - 1];
 }
@@ -159,12 +160,18 @@ export async function noteAutoReply(me, to) {
 const onlineSql = (x, minutes) => `EXISTS (SELECT 1 FROM sessions o WHERE o.user_id = ${x} AND o.last_seen_at > now() - make_interval(mins => ${minutes}))`;
 const prefSql = (x, col) => `coalesce((SELECT p.${col} FROM privacy_settings p WHERE p.user_id = ${x}), true)`;
 
+/**
+ * SQL: whether automatic messages reach `u` (a users row in the query, with vip_sub_until): "off" counts only while
+ * their Abonelik runs and gives the right (privacy.mjs takesAuto, the same rule for one person).
+ */
+const takesSql = (u) => (perkFrom('sub', AUTO_PERK) === null ? 'true' : `(${prefSql(`${u}.id`, 'auto_receive')} OR ${u}.vip_sub_until IS NULL OR ${u}.vip_sub_until <= now())`);
+
 /** The pairs among streamers/senders `a` and recipients `b` that may never get an automatic message. */
 async function closedPairs(a, b) {
   if (!a.length || !b.length) return new Set();
   const r = await db.query(
-    `${PLAN_PER_CALL} SELECT sender AS a, recipient AS b FROM messages WHERE sender = ANY($1::uuid[]) AND recipient = ANY($2::uuid[]) AND source NOT IN ('follow', 'call')
-     UNION SELECT recipient, sender FROM messages WHERE sender = ANY($2::uuid[]) AND recipient = ANY($1::uuid[]) AND source NOT IN ('follow', 'call')
+    `${PLAN_PER_CALL} SELECT sender AS a, recipient AS b FROM messages WHERE sender = ANY($1::uuid[]) AND recipient = ANY($2::uuid[]) AND source NOT IN ('follow', 'call', 'ready')
+     UNION SELECT recipient, sender FROM messages WHERE sender = ANY($2::uuid[]) AND recipient = ANY($1::uuid[]) AND source NOT IN ('follow', 'call', 'ready')
      UNION SELECT blocker, blocked FROM blocks WHERE blocker = ANY($1::uuid[]) AND blocked = ANY($2::uuid[])
      UNION SELECT blocked, blocker FROM blocks WHERE blocker = ANY($2::uuid[]) AND blocked = ANY($1::uuid[])
      UNION SELECT sender, recipient FROM auto_sends WHERE sender = ANY($1::uuid[]) AND recipient = ANY($2::uuid[])
@@ -206,12 +213,12 @@ export function candidateRead(s) {
             (SELECT count(*)::int FROM auto_sends a WHERE a.recipient = u.id AND a.kind = 'streamer' AND a.created_at > now() - interval '30 days') AS received,
             (SELECT count(*)::int FROM auto_sends a WHERE a.recipient = u.id AND a.kind = 'streamer' AND a.created_at > now() - interval '30 days' AND a.replied_at IS NOT NULL) AS replied,
             (SELECT count(*)::int FROM auto_sends a WHERE a.recipient = u.id AND a.kind = 'streamer' AND a.created_at >= ${DAY_START}) AS today
-       FROM (SELECT u.id, u.created_at, u.id IN (${seenSql('$2')}) AS online
+       FROM (SELECT u.id, u.created_at, u.vip_sub_until, u.id IN (${seenSql('$2')}) AS online
                FROM users u
               WHERE u.gender = 'Erkek' AND u.deleted_at IS NULL AND u.id IN (${seenSql('1440')})
               ORDER BY online DESC, u.created_at DESC
              OFFSET 0) u
-      WHERE ${prefSql('u.id', 'auto_receive')} AND ${notCrew('u.id')}
+      WHERE ${takesSql('u')} AND ${notCrew('u.id')}
         AND NOT coalesce((SELECT true FROM auto_sends a WHERE a.recipient = u.id AND a.created_at > now() - make_interval(mins => $3) LIMIT 1), false)
         AND ($4 = 0 OR NOT EXISTS (SELECT 1 FROM messages m WHERE m.sender = u.id AND m.created_at > now() - make_interval(mins => $4)))
         AND NOT ${streamerSql('u.id')}
@@ -347,7 +354,7 @@ async function openerRound(batch) {
   if (!men.rowCount) return 0;
   const women = await matchRead(
     `SELECT u.id, ${streamerSql('u.id')} AS streamer, ${onlineSql('u.id', '$1')} AS online FROM users u
-      WHERE ${womanSql('u')} AND u.deleted_at IS NULL AND ${prefSql('u.id', 'auto_receive')} AND ${notCrew('u.id')}
+      WHERE ${womanSql('u')} AND u.deleted_at IS NULL AND ${takesSql('u')} AND ${notCrew('u.id')}
         AND ${onlineSql('u.id', '1440')}
         AND NOT EXISTS (SELECT 1 FROM auto_sends a WHERE a.recipient = u.id AND a.kind = 'opener' AND a.created_at > now() - make_interval(mins => $2))
         AND (SELECT count(*) FROM auto_sends a WHERE a.recipient = u.id AND a.kind = 'opener' AND a.created_at >= ${DAY_START}) < $3
@@ -578,7 +585,7 @@ async function meState(me) {
     auto: tools ? { ...right(s.autoDaily, used.auto, !off('streamer')), sending: p.autoSend, done: used.auto >= s.autoDaily ? AUTO_DONE : null } : null,
     quick: tools ? { ...right(s.quickDaily, used.quick, !off('quick')), replies: quickPool().map((text, i) => ({ no: i + 1, text })), done: used.quick >= s.quickDaily ? quickDoneText() : null } : null,
     opener: man ? { ...right(s.openerDaily, used.opener, !off('opener') && s.openerDaily > 0), sending: p.autoOpener, seen: p.autoOpenerSeen } : null,
-    receive: p.autoReceive,
+    receive: await takesAuto(me, p),
     reply: { minutes: s.replyMinutes, graceSeconds: s.replyGraceSeconds },
     resetsAt: resetsAt(),
   };

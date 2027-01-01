@@ -137,6 +137,8 @@ canvas, img { display: block; }
 .cevir:active, .cevir.basili { transform: translateY(2px) scale(.985); filter: drop-shadow(0 2px 4px rgb(2 6 28 / .7)) brightness(.92); }
 .cevir .ucret { display: flex; align-items: center; gap: 5px; margin-top: -3px; font-weight: 800; font-size: 14px; line-height: 1.2; color: #fff3d0; text-shadow: 0 1px 4px rgb(2 10 34 / .9); font-variant-numeric: tabular-nums; }
 .cevir .ucret img { width: 17px; height: 17px; }
+.cevir.bedava .ucret { font-size: 15px; color: #fff; }
+.cevir.bedava .ucret img { display: none; }
 [data-hal='doner'] .cevir .ucret { visibility: hidden; height: 0; }
 [data-hal='doner'] .alanlar, [data-hal='doner'] .adetler { opacity: .5; }
 .alanlar, .adetler { transition: opacity .3s; }

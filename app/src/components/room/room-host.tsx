@@ -3,6 +3,7 @@
 // full screen. Elsewhere the same instance stays mounted but hidden, and the mini card stands in for it.
 // Also connects the session to the OS: app foreground/background, the realtime connection, and the saved
 // room for a restart.
+import { getRecordingPermissionsAsync } from 'expo-audio';
 import { usePathname } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { AppState, StyleSheet, View } from 'react-native';
@@ -15,7 +16,7 @@ import { MotionScope } from '@/lib/motion-scope';
 import { useOnline } from '@/lib/room-presence';
 import { askBubbleIfNeeded, bubbleSupported, onRoomOutside, showRoomOutside, useBubblePref } from '@/lib/room-bubble';
 import { bubbleCover, bubbleMic } from '@/lib/room-bubble-rules';
-import { endRoom, getSession, micSending, onAppState, onNetwork, setPersist, setRecovery, useRoomSession } from '@/lib/room-session';
+import { endRoom, getSession, micSending, onAppState, onNetwork, setPermission, setPersist, setRecovery, useRoomSession } from '@/lib/room-session';
 import { loadSavedRoom, saveRoom } from '@/lib/room-session-persist';
 import { ThemeScope, tonedSheet } from '@/theme';
 
@@ -43,7 +44,13 @@ export function RoomHost() {
   // Foreground / background (web: page visibility). Background never ends the session.
   useEffect(() => {
     const sub = AppState.addEventListener('change', (next) => {
-      if (next === 'active') onAppState('active');
+      if (next === 'active') {
+        onAppState('active');
+        // Back from the phone's settings: the mic allowed there opens by itself.
+        if (getSession().session?.permission === 'denied') {
+          getRecordingPermissionsAsync().then((p) => p.granted && setPermission(true), () => {});
+        }
+      }
       else if (next === 'background') onAppState('background');
     });
     return () => sub.remove();

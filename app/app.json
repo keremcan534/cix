@@ -2,7 +2,7 @@
   "expo": {
     "name": "Similar Club",
     "slug": "similar-club",
-    "version": "1.2.12",
+    "version": "1.2.13",
     "runtimeVersion": {
       "policy": "appVersion"
     },
@@ -60,8 +60,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Profil fotoğrafı seçmek için galerine erişmemiz gerekiyor.",
-          "cameraPermission": "Görüntülü arama ve eşleşmede kendini gösterebilmen, kamera koltuğunda görünebilmen ve gerçek kişi doğrulaması için selfie çekebilmen için kameranı kullanmamız gerekiyor.",
+          "photosPermission": "Fotoğraf seçerken son fotoğraflarını gösterebilmemiz için galerine erişmemiz gerekiyor. Yalnız seçtiğin fotoğraf kullanılır.",
+          "cameraPermission": "Fotoğraf çekebilmen, görüntülü arama ve eşleşmede kendini gösterebilmen, kamera koltuğunda görünebilmen ve gerçek kişi doğrulaması için selfie çekebilmen için kameranı kullanmamız gerekiyor.",
           "microphonePermission": "Sesli odalarda konuşabilmen ve sesli/görüntülü arama yapabilmen için mikrofonuna erişmemiz gerekiyor."
         }
       ],
@@ -89,7 +89,7 @@
       [
         "@config-plugins/react-native-webrtc",
         {
-          "cameraPermission": "Görüntülü arama ve eşleşmede kendini gösterebilmen için kameranı kullanmamız gerekiyor.",
+          "cameraPermission": "Fotoğraf çekebilmen, görüntülü arama ve eşleşmede kendini gösterebilmen, kamera koltuğunda görünebilmen ve gerçek kişi doğrulaması için selfie çekebilmen için kameranı kullanmamız gerekiyor.",
           "microphonePermission": "Sesli odalarda, aramalarda ve eşleşmede konuşabilmen için mikrofonuna erişmemiz gerekiyor."
         }
       ],
@@ -112,8 +112,9 @@
       [
         "expo-media-library",
         {
-          "photosPermission": "Profil fotoğrafı seçmek için galerine erişmemiz gerekiyor.",
+          "photosPermission": "Fotoğraf seçerken son fotoğraflarını gösterebilmemiz için galerine erişmemiz gerekiyor. Yalnız seçtiğin fotoğraf kullanılır.",
           "savePhotosPermission": false,
+          "preventAutomaticLimitedAccessAlert": true,
           "isAccessMediaLocationEnabled": false,
           "granularPermissions": ["audio"]
         }

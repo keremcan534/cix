@@ -8,9 +8,11 @@ const before = (a, b) => {
 
 /**
  * Of LiveKit's people in a room (voiceParticipantsDetail), mic → [the one who keeps it, ...those written off]: only
- * mics two or more claim. `known`: mic → identity the server last knew there; `owner`: the room owner's id.
+ * mics two or more claim. `known`: mic → identity the server last knew there; `owner`: the room owner's id; `back`:
+ * who dropped out during an outside call and is back (seat-settle.mjs): whoever sat down meanwhile stays.
  */
-export function seatClashes(people, known = new Map(), owner = null) {
+export function seatClashes(people, known = new Map(), owner = null, back = new Set()) {
+  const order = (a, b) => back.has(a.identity) - back.has(b.identity) || before(a, b);
   const bySeat = new Map();
   for (const p of people) {
     if (p.seat === null) continue;
@@ -21,8 +23,8 @@ export function seatClashes(people, known = new Map(), owner = null) {
   const out = new Map();
   for (const [seat, list] of bySeat) {
     if (list.length < 2) continue;
-    const first = (seat === 0 && list.find((p) => p.identity === owner)) || list.find((p) => p.identity === known.get(seat)) || [...list].sort(before)[0];
-    out.set(seat, [first.identity, ...list.filter((p) => p !== first).sort(before).map((p) => p.identity)]);
+    const first = (seat === 0 && list.find((p) => p.identity === owner)) || list.find((p) => p.identity === known.get(seat)) || [...list].sort(order)[0];
+    out.set(seat, [first.identity, ...list.filter((p) => p !== first).sort(order).map((p) => p.identity)]);
   }
   return out;
 }
@@ -43,6 +45,23 @@ export function crownBumpSeat(people, locked = new Set(), ownerWas = null, taken
   for (let s = 1; s < top; s++) if (free(s)) return s;
   return null;
 }
+
+/**
+ * A free mic for someone back from an outside call whose own was taken meanwhile: the lowest one, mic 1 (seat 0) last
+ * and never while the owner keeps it (`kept`); null: none, the Balkon. `mics`: how many the room's layout has; null
+ * for the classic grid, where only mics every phone has are given: `classic` (its count) up to the fewest a room's
+ * level gives, or below the highest one someone else sits on.
+ */
+export function freeMic(people, who, { mics = null, classic = null, locked = new Set(), taken = new Set(), kept = false } = {}) {
+  const claimed = new Set(people.filter((p) => p.seat !== null).map((p) => p.seat));
+  const top = Math.max(-1, ...people.filter((p) => p.identity !== who && p.seat !== null).map((p) => p.seat));
+  const n = mics ?? Math.max(top + 1, Math.min(classic ?? CLASSIC_MICS, CLASSIC_MICS));
+  const free = (s) => !claimed.has(s) && !locked.has(s) && !taken.has(s);
+  for (let s = 1; s < n; s++) if (free(s)) return s;
+  return !kept && free(0) ? 0 : null;
+}
+/** The classic grid's mics at the lowest room level (app data/catalog micCapacity). */
+export const CLASSIC_MICS = 10;
 
 /**
  * How many mics a stage layout has, from its id (app data/room-layouts: `audio-6-grid` has 6; the couple ones by name);

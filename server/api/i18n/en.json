@@ -2769,6 +2769,13 @@
  "Karşıdaki kişi artık beklemiyor.": "The other person is no longer waiting.",
  "Müzik şu an odaya verilemiyor": "Music can't be played in the room right now",
  "Sıradaki şarkıların bitmesini bekle": "Wait for the next songs to finish",
- "Bu mikrofondaki kişi telefon görüşmesinde; boş başka bir koltuk seç": "The person on this mic is on a phone call; pick another free seat",
- "Konumun okunamadı, tekrar dene": "We couldn't read your location, try again"
+ "Konumun okunamadı, tekrar dene": "We couldn't read your location, try again",
+ "Görüşmenin ücreti değişti: artık dakikası {0} jeton. İstersen yeniden katıl.": "The price of this call has changed: a minute is now {0} coins. Join again if you like.",
+ "Otomatik mesajları kapat": "Turn off auto messages",
+ "Otomatik mesajları kapatmak Abonelik ayrıcalığıdır.": "Turning off auto messages is a Subscription perk.",
+ "Abone rozeti": "Subscriber badge",
+ "Azerbaycan Türkçesi": "Azerbaijani Turkish",
+ "📞 Şimdi müsaitim, arayabilirsin": "📞 I'm free now, you can call",
+ "📹 Şimdi müsaitim, arayabilirsin": "📹 I'm free now, you can call",
+ "Bu arama için artık haber verilemiyor.": "You can no longer send a note for this call."
 }

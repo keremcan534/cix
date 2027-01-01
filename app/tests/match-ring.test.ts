@@ -28,6 +28,7 @@ globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) =>
 const k = await import('@/lib/live/one-on-one');
 const { heldCall, releaseCall } = await import('@/lib/live/call-session');
 const { firstRing, readRings, takeMatchAsk, askMatch } = await import('@/lib/live/match-ring');
+const { coinsShort, matchTimeLine, modePill, priceLine, ringLine } = await import('@/lib/live/match-words');
 
 const NOW = '2026-12-27T12:00:00.000Z';
 const match = (id: number, status = 'live') => ({
@@ -80,7 +81,7 @@ test('tek kart: en çok bekleyen; reddedilen ve süresi biten atlanır', () => {
 
 test('kart okunur, reddedilince gider ve aynı çağrı bir daha çıkmaz', async () => {
   await show(ring(11), ring(12));
-  assert.equal(seen[0].path, '/api/calls/current?rings=1');
+  assert.equal(seen[0].path, '/api/calls/current?rings=1&meet=1');
   assert.equal(k.currentRing()?.id, 11);
   k.dropRing(11);
   assert.equal(k.currentRing()?.id, 12, 'sıradaki');
@@ -96,6 +97,46 @@ test('katıl: görüşme açılır ve arama ekranı için tutulur, kart gider', 
   assert.deepEqual([c.id, k.currentCall()?.id, heldCall()?.id], [900, 900, 900]);
   assert.equal(k.currentRing(), null);
   assert.equal(k.pressedRing(), false);
+});
+test('erkeğin kartı dakika ücretini yazar; ücreti okunamayan kart hiç çıkmaz', () => {
+  const costs = [{ price: 60 }, { price: 0 }, { price: '60' }, {}, null, { free: true, seconds: 58 }].map((cost, i) => ({ ...ring(i + 1), cost }));
+  assert.deepEqual(readRings(costs, 0).map((r) => [r.id, r.cost]), [[1, { price: 60 }]]);
+  assert.equal('cost' in readRings([ring(1)], 0)[0], false, 'yayıncının kartı');
+  const line = (mode: 'voice' | 'video', price: number) => ringLine({ id: 1, mode, earn: 0, cost: { price }, endsAt: 0 });
+  assert.equal(line('voice', 60), 'Sesli · Dakikası 60 jeton');
+  assert.equal(line('video', 1000), 'Görüntülü · Dakikası 1.000 jeton');
+});
+test('erkek katılınca kartın gösterdiği ücret sunucuya gider; ücret değiştiyse görüşme açılmaz, kart yeni ücretle durur', async () => {
+  await show({ ...ring(25), cost: { price: 60 } });
+  route = () => ({ status: 409, error: 'Görüşmenin ücreti değişti', code: 'price_changed', price: 80 });
+  await assert.rejects(k.acceptRing(25, true, 60), /ücreti değişti/);
+  assert.deepEqual(seen.at(-1)?.body, { ring: 25, price: 60 });
+  assert.deepEqual([k.currentRing()?.id, k.currentRing()?.cost], [25, { price: 80 }]);
+});
+test('jetonu yetmeyen basınca pencere: neden katılamadığı, dakikası ve jeton yükleme; kart onda kapanır', async () => {
+  await show({ ...ring(26), cost: { price: 60 } });
+  route = () => ({ status: 409, error: 'Yetersiz jeton', code: 'insufficient' });
+  await assert.rejects(k.acceptRing(26, true, 60), (e) => k.refusal(e).coins);
+  assert.equal(k.currentRing(), null);
+  assert.deepEqual(coinsShort(60), { title: 'Jetonun yetmiyor', text: 'Bu aramaya katılmak için jetonun olmalı. Dakikası 60 jeton. Jeton yükle, sen de görüş.' });
+});
+test('odadayken erkeğin kartı istenmez', () => {
+  const src = readFileSync(resolve(import.meta.dirname, '../src/lib/live/one-on-one.ts'), 'utf8');
+  assert.match(src, /getSession\(\)\.session \? '' : '&meet=1'/);
+  assert.equal(src.match(/'GET', current1v1\(\)/g)?.length, 2, 'iki okuma da aynı adresi kullanır');
+});
+test('yayıncı eşleşmede "ücretsiz" okumaz: dakikanın elmasını görür; erkek ve üye kadın eskisi gibi', () => {
+  const rights = { streamer: false, free: 3, freeLeft: 2, nextFreeAt: null, seconds: 58, price: { voice: 60, video: 100 } };
+  assert.deepEqual([modePill({ ...rights, streamer: true }, 'voice'), modePill({ ...rights, streamer: true }, 'video')], ['60 💎/dk', '100 💎/dk']);
+  assert.deepEqual([modePill(rights, 'voice'), modePill({ ...rights, freeLeft: 0 }, 'video'), modePill(null, 'voice')], ['Ücretsiz · 58 sn', '100 jeton/dk', '']);
+  const free = { ...match(1), free: true, price: 0, maxSeconds: 58 } as Parameters<typeof k.endText>[0];
+  const his = { ...free, iEarn: false, iPay: true };
+  assert.equal(priceLine(free), '58 saniye');
+  assert.equal(priceLine(his), 'Ücretsiz eşleşme · 58 saniye');
+  assert.deepEqual([matchTimeLine(free), matchTimeLine(his)], [null, 'Ücretsiz eşleşme · 58 saniye']);
+  const over = { status: 'ended', endReason: 'time' } as const;
+  assert.equal(k.endText({ ...free, ...over }), 'Görüşme süresi doldu');
+  assert.equal(k.endText({ ...his, ...over }), 'Ücretsiz eşleşme süresi doldu');
 });
 test('Hemen Tanış ekranındayken katılınca o ekran gösterir: arama ekranı için tutulmaz', async () => {
   await show(ring(22));
