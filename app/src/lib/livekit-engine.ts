@@ -63,6 +63,9 @@ export type LiveKitConfig = {
 /** A `dj` attribute "" that reaches me this soon after DJ modu went on is the server's older write, not a stop. */
 /** What the phone tells of its camera this soon after I opened, closed or turned it is my own doing. */
 const CAM_OWN_MS = 2_000;
+/** Opened again this many times in a row, each within CAM_FINE_MS of the last: no more until I am back in the app. */
+const CAM_AGAINS = 4;
+const CAM_FINE_MS = 15_000;
 const DJ_SETTLE_MS = 3_000;
 
 /** A mic that failed this long after its last failure had worked in between. */
@@ -101,6 +104,9 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
   let camAt = 0;
   /** Another app has my camera: no picture goes out until it is free, or I am back in the app. */
   let camTaken = false;
+  // How often in a row it was opened again, and when last.
+  let agains = 0;
+  let againAt = 0;
   // My own `seat` writes the server hasn't echoed yet: their echo is not the owner or an admin moving me.
   let pendingSeats: { v: string; at: number }[] = [];
   const fail = (what: string, e: unknown) => cfg.onError?.(`${what}: ${e instanceof Error ? e.message : String(e)}`);
@@ -398,10 +404,17 @@ export function createLiveKitEngine(cfg: LiveKitConfig): AudioEngine {
   cfg.onCameraFree?.((front, still) => {
     const r = room;
     if (!r || !camera || turning || front !== sent.front) return;
-    if (still) return camAgain(r);
-    if (camTaken || Date.now() - camAt < CAM_OWN_MS) return;
     const pub = r.localParticipant.getTrackPublication(Track.Source.Camera);
-    if (!pub?.track || pub.isMuted) return;
+    // One that never went out (the server refused it, the phone couldn't open it) was not taken from me.
+    if (!pub?.track) return;
+    if (still) {
+      // A camera that won't stay open isn't opened for ever: a few times, then back in the app.
+      if (Date.now() - againAt > CAM_FINE_MS) agains = 0;
+      if (++agains > CAM_AGAINS) return;
+      againAt = Date.now();
+      return camAgain(r);
+    }
+    if (camTaken || pub.isMuted || Date.now() - camAt < CAM_OWN_MS) return;
     camTaken = true;
     r.localParticipant.setCameraEnabled(false).then(() => showCams(r), (e) => fail('Kamera', e));
   });

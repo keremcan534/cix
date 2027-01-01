@@ -92,6 +92,33 @@ describe('kamerayı başka uygulama alınca', () => {
     assert.deepEqual(calls, []);
   });
 
+  test('hiç yayına çıkamayan kamera (sunucu reddetti) durmadan açılıp kapanmaz', async () => {
+    pub = undefined;
+    for (let i = 0; i < 5; i++) {
+      free(true, false);
+      free(true, true);
+      await settle();
+      later(2_000);
+    }
+    assert.deepEqual(calls, []);
+  });
+
+  test('açık durmayan kamera birkaç kez denenir, sonra uygulamaya dönünce', async () => {
+    for (let i = 0; i < 8; i++) {
+      free(true, true);
+      await settle();
+      later(2_000);
+    }
+    assert.equal(calls.filter((c) => c === 'aç').length, 4);
+    later(3_000);
+    free(true, false);
+    await settle();
+    calls.length = 0;
+    g.__appState!('active');
+    await settle();
+    assert.ok(calls.includes('aç'));
+  });
+
   test('bu arada kapatılan kamera boşalınca açılmaz', async () => {
     free(true, false);
     await settle();
