@@ -6,6 +6,7 @@ const STUBS = {
     export const AppState = { currentState: 'active', addEventListener: () => ({ remove() {} }) };
     export const AppRegistry = { registerHeadlessTask() {} };`,
   expo: `export const requireOptionalNativeModule = () => null;`,
+  '@react-native-async-storage/async-storage': `export default { getItem: async () => null, setItem: async () => {}, removeItem: async () => {} };`,
   'expo-audio': `export const createAudioPlayer = () => ({}), setAudioModeAsync = async () => {};`,
   '@livekit/react-native': `
     export const registerGlobals = () => {}, setupIOSAudioManagement = () => {};
@@ -14,6 +15,7 @@ const STUBS = {
     const names = () => new Proxy({}, { get: (_t, k) => String(k) });
     export const ConnectionState = names(), RoomEvent = names();
     export const Track = { Source: names(), Kind: names() };
+    export class VideoPreset {}
     export class Room { constructor() { return globalThis.__newRoom(); } }`,
 };
 export async function resolve(specifier, context, next) {
