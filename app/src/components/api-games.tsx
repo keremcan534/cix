@@ -9,6 +9,7 @@ import { Text } from '@/components/text';
 import type { ApiGame } from '@/lib/api-games-core';
 import { message } from '@/lib/live';
 import { launchApiGame } from '@/lib/live/api-games';
+import { openGame } from '@/lib/open-game';
 import { useApp } from '@/store';
 import { makeStyles, useTheme } from '@/theme';
 
@@ -67,19 +68,32 @@ export function GameGrid({ games, onOpen, dark }: { games: ApiGame[]; onOpen: (g
 }
 
 /** One game's session: asks the server when `id` is set (and again from retry); the address, or why not. An answer
- *  belongs to the open it was asked for (`key`): one for a game since left, or before a retry, is not shown. */
+ *  belongs to the open it was asked for (`key`): one for a game since left, or before a retry, is not shown. `taken`:
+ *  another game has opened on this phone since (lib/open-game); this one is gone and its place closes. */
 export function useGameSession(id: string | null) {
   const [attempt, setAttempt] = useState(0);
   const [got, setGot] = useState<{ key: string; url: string | null; error: string | null } | null>(null);
+  const [takenKey, setTakenKey] = useState<string | null>(null);
   const key = id ? `${id}#${attempt}` : null;
   useEffect(() => {
     if (!id || !key) return;
     let alive = true;
+    let leave: (() => void) | null = null;
     launchApiGame(id)
-      .then((r) => alive && setGot({ key, url: r.url, error: null }))
+      .then((r) => {
+        if (!alive) return;
+        // Only now: a game the server refuses closes nothing.
+        leave = openGame(() => {
+          setGot(null);
+          setTakenKey(key);
+        });
+        setGot({ key, url: r.url, error: null });
+      })
       .catch((e) => alive && setGot({ key, url: null, error: message(e) }));
     return () => {
       alive = false;
+      leave?.();
+      setTakenKey(null);
       // Left: opened again it waits for its new session, not a moment on the old one.
       setGot((g) => (g?.key === key ? null : g));
     };
@@ -87,7 +101,7 @@ export function useGameSession(id: string | null) {
   const mine = got && got.key === key ? got : null;
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
   const fail = useCallback((why: string) => setGot((g) => (g ? { ...g, url: null, error: why } : g)), []);
-  return { url: mine?.url ?? null, error: mine?.error ?? null, busy: !!key && !mine, retry, fail };
+  return { url: mine?.url ?? null, error: mine?.error ?? null, busy: !!key && !mine, taken: !!key && takenKey === key, retry, fail };
 }
 
 const useStyles = makeStyles(({ colors }) => ({
